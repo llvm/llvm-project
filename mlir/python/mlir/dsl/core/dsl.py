@@ -269,6 +269,7 @@ class BaseDSL:
             param = sig.parameters[name]
             dtype = param.annotation
             if not isinstance(dtype, t.NumericMeta):
+                # TODO: support containers that hold runtime values.
                 continue
             if param.kind is param.VAR_POSITIONAL:
                 arg = tuple(self.convert_annotated_arg(name, dtype, a) for a in arg)
@@ -285,7 +286,7 @@ class BaseDSL:
         """Convert ``arg`` to the DSL type ``dtype`` of its annotation. A DSL
         overrides this to change the rule, such as to truncate a float."""
         if isinstance(arg, dtype):
-            return arg
+            return arg  # the caller passed a DSL value
         cause = None
         # A family (`Integer`) names no dtype to convert a number to, and a
         # Python float is not an integer: only an explicit `Int32(2.5)`
@@ -383,7 +384,11 @@ class BaseDSL:
         block_args = iter(block.arguments)
 
         def exec_arg(arg: Any) -> Any:
-            return type(arg)(next(block_args)) if isinstance(arg, t.Numeric) else arg
+            if not isinstance(arg, t.Numeric):
+                return arg
+            # `Int32(5)` at the call is `Int32(%arg0)` in the body.
+            dtype = type(arg)
+            return dtype(next(block_args))
 
         return (
             [exec_arg(arg) for arg in args],

@@ -4,11 +4,10 @@
 
 """The scalar types: ``Boolean``, ``Int32``, ``Int64``, ``Float32``, ``Float64``.
 
-A ``Numeric`` holds a Python scalar (a compile-time value that folds) or an
-``ir.Value`` (a runtime value). Its operators promote the operands, fold
-Python payloads in Python and emit the rest through the ``type_ops`` plugin of
-the tracing DSL, which also answers every SSA type: this module imports no
-dialect.
+A ``Numeric`` holds a Python value, known while tracing, or a runtime value,
+an ``ir.Value``. Its operators promote the operands, fold Python values in
+Python and emit the rest through the ``type_ops`` plugin of the tracing DSL,
+which also answers every SSA type: this module imports no dialect.
 """
 
 import ctypes
@@ -152,7 +151,7 @@ def _binary_op(
     op: Callable[..., Any], promote_bool: bool = False, flip: bool = False
 ) -> Callable[..., Any]:
     """A binary operator of ``Numeric``: promote the operands, then fold two
-    Python payloads through ``op`` or emit through the type ops."""
+    Python values through ``op`` or emit through the type ops."""
 
     def wrapper(lhs: "Numeric", rhs: Any) -> Any:
         if not isinstance(rhs, (bool, int, float, Numeric)):
@@ -163,7 +162,7 @@ def _binary_op(
         operand_type = lhs.dtype
         lhs_val, rhs_val = (rhs.value, lhs.value) if flip else (lhs.value, rhs.value)
         if isinstance(lhs_val, ir.Value) or isinstance(rhs_val, ir.Value):
-            # A Python payload becomes a constant of the promoted dtype.
+            # A Python value becomes a constant of the promoted dtype.
             lhs_val = _emitter().const(lhs_val, operand_type)
             rhs_val = _emitter().const(rhs_val, operand_type)
             signed = getattr(operand_type, "signed", None)
@@ -186,15 +185,14 @@ def _binary_op(
 class Numeric(metaclass=NumericMeta, is_abstract=True):
     """Base of the scalar types.
 
-    :ivar value: A Python scalar (a compile-time value) or an ``ir.Value``
-        (a runtime value)
+    :ivar value: A Python value or a runtime value (an ``ir.Value``)
     """
 
     def __init__(self, value: Any) -> None:
         self.value = value
 
     def __str__(self) -> str:
-        """The Python payload, or ``?`` for a runtime value."""
+        """The Python value, or ``?`` for a runtime value."""
         return "?" if isinstance(self.value, ir.Value) else str(self.value)
 
     def __repr__(self) -> str:
@@ -209,7 +207,7 @@ class Numeric(metaclass=NumericMeta, is_abstract=True):
         return self if dtype is type(self) else dtype(self)
 
     def ir_value(self) -> ir.Value:
-        """The SSA value; a Python payload becomes a constant."""
+        """The SSA value; a Python value becomes a constant."""
         if isinstance(self.value, ir.Value):
             return self.value
         return _emitter().const(self.value, type(self))
@@ -273,8 +271,8 @@ def as_numeric(obj: Any) -> Numeric:
 
 
 def _payload(x: Any, ty: type) -> Any:
-    """The operand of the constructor of ``ty``: the payload of a ``ty`` or of
-    a compile-time scalar, else ``x`` itself (a Python number, a runtime scalar
+    """The operand of the constructor of ``ty``: what a ``ty`` or a scalar with
+    a Python value holds, else ``x`` itself (a Python number, a runtime value
     of another dtype, or an ``ir.Value`` already of the type of ``ty``)."""
     if isinstance(x, Numeric) and (type(x) is ty or not isinstance(x.value, ir.Value)):
         return x.value
@@ -294,9 +292,9 @@ def _payload(x: Any, ty: type) -> Any:
 
 class Integer(Numeric, metaclass=IntegerMeta, is_abstract=True):
     """An integer. ``signed`` chooses the ops of a runtime value; every dtype
-    wider than one bit is signed so far, and so are a Python payload and the
+    wider than one bit is signed so far, and so are a Python value and the
     value passed to compiled code. A Python number truncates toward zero and
-    wraps to the width; a runtime scalar converts through the type ops."""
+    wraps to the width; a runtime value converts through the type ops."""
 
     def __init__(self, x: Any) -> None:
         ty = type(self)
@@ -313,7 +311,7 @@ class Integer(Numeric, metaclass=IntegerMeta, is_abstract=True):
 
 class Float(Numeric, is_abstract=True):
     """A float. A Python number keeps its precision until it is emitted; a
-    runtime scalar converts through the type ops."""
+    runtime value converts through the type ops."""
 
     def __init__(self, x: Any) -> None:
         ty = type(self)

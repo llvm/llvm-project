@@ -274,7 +274,7 @@ def folded(a: Int32) -> Int32:
     return a + Int32(2) * 3
 
 
-# Python payloads fold; the result is one constant.
+# Python values fold; the result is one constant.
 # CHECK-LABEL: func.func @folded(
 # CHECK-SAME: %[[A:.+]]: i32) -> i32
 # CHECK-NEXT: %[[C:.+]] = arith.constant 6 : i32
