@@ -1220,10 +1220,11 @@ define i64 @nuw_ptrdiff_shl_nsw_gep_multiuse(ptr %base, i64 %idx) {
   ret i64 %diff
 }
 
-; Here the gep would already be poison for a negative offset.
+; TODO: The shl could be nuw here, because the gep is poison for a negative
+; offset.
 define i64 @nuw_ptrdiff_shl_nsw_nuw_gep_multiuse(ptr %base, i64 %idx) {
 ; CHECK-LABEL: @nuw_ptrdiff_shl_nsw_nuw_gep_multiuse(
-; CHECK-NEXT:    [[OFFSET:%.*]] = shl nuw nsw i64 [[IDX:%.*]], 3
+; CHECK-NEXT:    [[OFFSET:%.*]] = shl nsw i64 [[IDX:%.*]], 3
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE:%.*]], i64 [[OFFSET]]
 ; CHECK-NEXT:    call void @use(ptr [[GEP]])
 ; CHECK-NEXT:    ret i64 [[OFFSET]]

@@ -2376,13 +2376,10 @@ Value *InstCombinerImpl::OptimizePointerDifference(Value *LHS, Value *RHS,
 
   // If this is a single inbounds GEP and the original sub was nuw,
   // then the final multiplication is also nuw. If the GEP already uses the
-  // multiplication, this must also be valid for other users of the GEP: either
-  // there are none, or the GEP itself is nuw.
+  // multiplication, this is only valid if the sub is the only user of the GEP.
   if (auto *I = dyn_cast<OverflowingBinaryOperator>(Result))
     if (IsNUW && match(Offset2, m_Zero()) && Base.LHSNW.isInBounds() &&
-        (I->use_empty() ||
-         (I->hasOneUse() &&
-          (OnlyUsedBySub || Base.LHSNW.hasNoUnsignedWrap()))) &&
+        (I->use_empty() || (I->hasOneUse() && OnlyUsedBySub)) &&
         I->hasNoSignedWrap() && !I->hasNoUnsignedWrap() &&
         ((I->getOpcode() == Instruction::Mul &&
           match(I->getOperand(1), m_NonNegative())) ||
