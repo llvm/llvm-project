@@ -361,16 +361,29 @@ add_header_library(
 )
 
 add_header_library(
-  atan2
+  atan2_double_eval
   HDRS
-    atan2.h
+    atan2_double_eval.h
   DEPENDS
     .atan_utils
+    libc.hdr.fenv_macros
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.nearest_integer
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
+  atan2
+  HDRS
+    atan2.h
+  DEPENDS
+    .atan2_double_eval
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
 
