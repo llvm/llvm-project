@@ -32,7 +32,10 @@ cc_library(
             "JSONGenerator.cpp",
         ],
     ),
-    hdrs = glob(["*.h"]),
+    hdrs = glob(
+        ["*.h"],
+        exclude = ["Generators.h"],
+    ),
     includes = ["."],
     deps = [
         "//clang:ast",
