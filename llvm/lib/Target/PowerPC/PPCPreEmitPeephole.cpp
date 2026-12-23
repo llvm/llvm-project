@@ -665,9 +665,10 @@ static void salvageDebugUsesOfErasedLI(MachineInstr &DefMI, MachineInstr &UseMI,
             int64_t KnownValue = CRSetOp == PPC::CRSET ? 1 : 0;
             salvageCRBitDebugUses(std::next(CRSetMI->getIterator()),
                                   Br->getIterator(), CRBit, KnownValue, TRI);
-            // CRBit is not live into any successor, but a successor can still
-            // have debug uses of it. The known value only holds there if this
-            // block is its only predecessor.
+            // CRBit is not live into any successor, but a direct successor can
+            // still have debug uses of it. Blocks further away are not updated.
+            // The known value only holds there if this block is its only
+            // predecessor.
             for (MachineBasicBlock *SuccMBB : MBB.successors())
               salvageCRBitDebugUses(SuccMBB->begin(), SuccMBB->end(), CRBit,
                                     SuccMBB->pred_size() == 1
