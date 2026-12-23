@@ -73,7 +73,8 @@ struct __includes<__statpart_backend_tag, _ExecutionPolicy> {
 
             // 3rd: find a subrange within the first input where the equivalent elements can be located.
             _ForwardIterator1 __trimmed_first1 = std::lower_bound(__first1, __last1, *__brick_first, __comp);
-            _ForwardIterator1 __trimmed_last1  = std::upper_bound(__first1, __last1, *(__brick_last - 1), __comp);
+            _ForwardIterator1 __trimmed_last1 =
+                std::upper_bound(__trimmed_first1, __last1, *(__brick_last - 1), __comp);
 
             // Check for an early return shortcut if the first subrange is shorter.
             if ((__trimmed_last1 - __trimmed_first1) < (__brick_last - __brick_first))
