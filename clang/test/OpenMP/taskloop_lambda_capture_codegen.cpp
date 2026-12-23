@@ -163,15 +163,14 @@ void task_in_lambda(int n) {
   }();
 }
 
-// The loop counter is a lambda capture. In simd-only mode the loop updates
-// it through the capture.
+// The loop counter is a lambda capture. It is private, so in simd-only mode
+// the loop uses its own copy and does not update the capture.
 // CHECK-LABEL: define internal void @"_ZZ7counteriENK3$_0clEv"(
 // CHECK:         call void @__kmpc_taskloop(
 //
 // SIMD-LABEL: define internal void @"_ZZ7counteriENK3$_0clEv"(
-// SIMD:         [[IGEP:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 0
-// SIMD-NEXT:    [[I:%.*]] = load ptr, ptr [[IGEP]], align 8
-// SIMD-NEXT:    store i32 0, ptr [[I]], align 4
+// SIMD:         [[I:%.*]] = alloca i32, align 4
+// SIMD:         store i32 0, ptr [[I]], align 4
 // SIMD:         store i32 {{%.*}}, ptr [[I]], align 4
 void counter(int n) {
   int i;

@@ -109,6 +109,69 @@ void private_global_firstprivate() {
   }();
 }
 
+// The loop counter is a by-copy lambda capture. The loop uses its own copy,
+// so the lambda's copy is not written.
+// SIMD-LABEL: define internal void @"_ZZ15by_copy_counteriENK3$_0clEv"(
+// SIMD:         [[C:%.+]] = alloca i32, align 4
+// SIMD:         [[THIS:%.+]] = load ptr, ptr
+// SIMD:         store i32 0, ptr [[C]], align 4
+// SIMD:         store i32 {{%.+}}, ptr [[C]], align 4
+// SIMD:         [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 4
+// SIMD-NEXT:    [[V:%.+]] = load i32, ptr [[F]], align 4
+// SIMD-NEXT:    call void @_Z3bari(i32 noundef [[V]])
+void by_copy_counter(int n) {
+  int c = 42;
+  [=] {
+#pragma omp for
+    for (c = 0; c < n; ++c)
+      bar(c);
+    bar(c);
+  }();
+}
+
+// The same with ordered(2): both counters are by-copy captures.
+// SIMD-LABEL: define internal void @"_ZZ23by_copy_ordered_counteriENK3$_0clEv"(
+// SIMD:         [[I:%.+]] = alloca i32, align 4
+// SIMD-NEXT:    [[J:%.+]] = alloca i32, align 4
+// SIMD:         [[THIS:%.+]] = load ptr, ptr
+// SIMD:         store i32 0, ptr [[I]], align 4
+// SIMD:         store i32 0, ptr [[J]], align 4
+// SIMD:         store i32 {{%.+}}, ptr [[J]], align 4
+// SIMD:         store i32 {{%.+}}, ptr [[I]], align 4
+// SIMD:         [[FI:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 4
+// SIMD-NEXT:    [[VI:%.+]] = load i32, ptr [[FI]], align 4
+// SIMD-NEXT:    [[FJ:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
+// SIMD-NEXT:    [[VJ:%.+]] = load i32, ptr [[FJ]], align 4
+// SIMD-NEXT:    call void @_Z4bar2ii(i32 noundef [[VI]], i32 noundef [[VJ]])
+void by_copy_ordered_counter(int n) {
+  int i = 42, j = 42;
+  [=] {
+#pragma omp for ordered(2)
+    for (i = 0; i < n; ++i)
+      for (j = 0; j < n; ++j)
+        bar2(i, j);
+    bar2(i, j);
+  }();
+}
+
+// The counter of a simd loop is lastprivate: the loop writes the
+// variable that the lambda captures.
+// SIMD-LABEL: define internal void @"_ZZ21taskloop_simd_counteriENK3$_0clEv"(
+// SIMD:         [[THIS:%.+]] = load ptr, ptr
+// SIMD:         [[F:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 0
+// SIMD-NEXT:    [[CREF:%.+]] = load ptr, ptr [[F]], align 8
+// SIMD:         store i32 {{%.+}}, ptr [[CREF]], align 4{{$}}
+// SIMD:         ret void
+void taskloop_simd_counter(int n) {
+  int c = 42;
+  [&] {
+#pragma omp taskloop simd
+    for (c = 0; c < n; ++c)
+      bar(c);
+  }();
+  bar(c);
+}
+
 int main() {
   for_counter(4);
   combined(4);
@@ -116,6 +179,9 @@ int main() {
   ordered_counter(4);
   private_global_taskloop(4);
   private_global_firstprivate();
+  by_copy_counter(4);
+  by_copy_ordered_counter(4);
+  taskloop_simd_counter(4);
   return 0;
 }
 #else
@@ -143,9 +209,48 @@ void private_global_task_block() {
   }();
 }
 
+// The loop counter is a by-copy block capture. The loop uses its own copy,
+// so the block's copy is not written.
+// BLOCKS-SIMD-LABEL: define {{.*}}@___Z21by_copy_counter_blocki_block_invoke(
+// BLOCKS-SIMD:         [[C:%.+]] = alloca i32, align 4
+// BLOCKS-SIMD:         store i32 0, ptr [[C]], align 4
+// BLOCKS-SIMD:         store i32 {{%.+}}, ptr [[C]], align 4
+// BLOCKS-SIMD:         [[CAP:%.+]] = getelementptr {{.*}}, i64 36
+// BLOCKS-SIMD-NEXT:    [[V:%.+]] = load i32, ptr [[CAP]], align 4
+// BLOCKS-SIMD-NEXT:    call void @_Z3bari(i32 noundef [[V]])
+void by_copy_counter_block(int n) {
+  int c = 42;
+  ^{
+#pragma omp for
+    for (c = 0; c < n; ++c)
+      bar(c);
+    bar(c);
+  }();
+}
+
+// A directive nested in another directive, in a block.
+// BLOCKS-SIMD-LABEL: define internal void @___Z15nested_in_blocki_block_invoke(
+// BLOCKS-SIMD:         [[C:%.+]] = alloca i32, align 4
+// BLOCKS-SIMD:         store i32 0, ptr [[C]], align 4
+// BLOCKS-SIMD:         call void @_Z3bari(
+void nested_in_block(int n) {
+  int c = 0;
+  ^{
+#pragma omp parallel
+    {
+#pragma omp for
+      for (c = 0; c < n; ++c)
+        bar(c);
+    }
+    bar(c);
+  }();
+}
+
 int main() {
   for_counter_block(4);
   private_global_task_block();
+  by_copy_counter_block(4);
+  nested_in_block(4);
   return 0;
 }
 #endif
