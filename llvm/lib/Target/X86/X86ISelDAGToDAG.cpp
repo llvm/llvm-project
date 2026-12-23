@@ -1117,8 +1117,13 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
       // still be folded into that user.
       SDValue Src = N->getOperand(0);
       auto *Ld = dyn_cast<LoadSDNode>(Src);
-      if (!Ld || !Ld->isSimple() || Ld->getRanges() || !Src.hasOneUse() ||
-          !N->hasOneUse() || !N->getValueType(0).isScalarInteger())
+      if (!Ld || !Ld->isSimple() || !Src.hasOneUse() || !N->hasOneUse() ||
+          N->getValueType(0).isVector())
+        break;
+      // Known bits from a range or from a memory type that isn't byte-sized
+      // (e.g. a zextload from i1) only hold if the loaded value is well
+      // defined, so selection must not use them for the frozen value.
+      if (Ld->getRanges() || !Ld->getMemoryVT().isByteSized())
         break;
       --I;
       CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Src);
