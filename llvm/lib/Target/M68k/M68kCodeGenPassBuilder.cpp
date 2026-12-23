@@ -61,7 +61,7 @@ void M68kCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
 Error M68kCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(M68kISelDAGToDAGPass(getTM()), PMW);
-  // TODO(boomanaiden154): Add M68kGlobalBaseRegPass when it has been ported.
+  addMachineFunctionPass(M68kGlobalBaseRegPass(), PMW);
   return Error::success();
 }
 

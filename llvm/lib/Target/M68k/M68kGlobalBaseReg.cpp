@@ -25,34 +25,39 @@ using namespace llvm;
 #define DEBUG_TYPE "m68k-create-global-base-reg"
 #define PASS_NAME "M68k PIC Global Base Reg Initialization"
 
+static bool runM68kGlobalBaseReg(MachineFunction &MF) {
+  const M68kSubtarget &STI = MF.getSubtarget<M68kSubtarget>();
+  M68kMachineFunctionInfo *MxFI = MF.getInfo<M68kMachineFunctionInfo>();
+
+  unsigned GlobalBaseReg = MxFI->getGlobalBaseReg();
+
+  // If we didn't need a GlobalBaseReg, don't insert code.
+  if (GlobalBaseReg == 0)
+    return false;
+
+  // Insert the set of GlobalBaseReg into the first MBB of the function
+  MachineBasicBlock &FirstMBB = MF.front();
+  MachineBasicBlock::iterator MBBI = FirstMBB.begin();
+  DebugLoc DL = FirstMBB.findDebugLoc(MBBI);
+  const M68kInstrInfo *TII = STI.getInstrInfo();
+
+  // Generate lea (__GLOBAL_OFFSET_TABLE_,%PC), %A5
+  BuildMI(FirstMBB, MBBI, DL, TII->get(M68k::LEA32q), GlobalBaseReg)
+      .addExternalSymbol("_GLOBAL_OFFSET_TABLE_", M68kII::MO_GOTPCREL);
+
+  return true;
+}
+
 namespace {
 /// This initializes the PIC global base register
-struct M68kGlobalBaseReg : public MachineFunctionPass {
+class M68kGlobalBaseRegLegacy : public MachineFunctionPass {
+public:
+  M68kGlobalBaseRegLegacy() : MachineFunctionPass(ID) {}
   static char ID;
-  M68kGlobalBaseReg() : MachineFunctionPass(ID) {}
 
 protected:
   bool runOnMachineFunction(MachineFunction &MF) override {
-    const M68kSubtarget &STI = MF.getSubtarget<M68kSubtarget>();
-    M68kMachineFunctionInfo *MxFI = MF.getInfo<M68kMachineFunctionInfo>();
-
-    unsigned GlobalBaseReg = MxFI->getGlobalBaseReg();
-
-    // If we didn't need a GlobalBaseReg, don't insert code.
-    if (GlobalBaseReg == 0)
-      return false;
-
-    // Insert the set of GlobalBaseReg into the first MBB of the function
-    MachineBasicBlock &FirstMBB = MF.front();
-    MachineBasicBlock::iterator MBBI = FirstMBB.begin();
-    DebugLoc DL = FirstMBB.findDebugLoc(MBBI);
-    const M68kInstrInfo *TII = STI.getInstrInfo();
-
-    // Generate lea (__GLOBAL_OFFSET_TABLE_,%PC), %A5
-    BuildMI(FirstMBB, MBBI, DL, TII->get(M68k::LEA32q), GlobalBaseReg)
-        .addExternalSymbol("_GLOBAL_OFFSET_TABLE_", M68kII::MO_GOTPCREL);
-
-    return true;
+    return runM68kGlobalBaseReg(MF);
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
@@ -60,11 +65,20 @@ protected:
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
-char M68kGlobalBaseReg::ID = 0;
+char M68kGlobalBaseRegLegacy::ID = 0;
 } // namespace
 
-INITIALIZE_PASS(M68kGlobalBaseReg, DEBUG_TYPE, PASS_NAME, false, false)
+INITIALIZE_PASS(M68kGlobalBaseRegLegacy, DEBUG_TYPE, PASS_NAME, false, false)
 
-FunctionPass *llvm::createM68kGlobalBaseRegPass() {
-  return new M68kGlobalBaseReg();
+PreservedAnalyses M68kGlobalBaseRegPass::run(MachineFunction &MF,
+                                             MachineFunctionAnalysisManager &) {
+  if (!runM68kGlobalBaseReg(MF))
+    return PreservedAnalyses::all();
+  auto PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}
+
+FunctionPass *llvm::createM68kGlobalBaseRegLegacyPass() {
+  return new M68kGlobalBaseRegLegacy();
 }

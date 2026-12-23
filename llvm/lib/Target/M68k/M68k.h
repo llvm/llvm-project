@@ -15,6 +15,7 @@
 #ifndef LLVM_LIB_TARGET_M68K_M68K_H
 #define LLVM_LIB_TARGET_M68K_M68K_H
 
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 
 namespace llvm {
@@ -42,7 +43,14 @@ FunctionPass *createM68kISelDagLegacyPass(M68kTargetMachine &TM);
 FunctionPass *createM68kExpandPseudoPass();
 
 /// This pass initializes a global base register for PIC on M68k.
-FunctionPass *createM68kGlobalBaseRegPass();
+class M68kGlobalBaseRegPass
+    : public RequiredPassInfoMixin<M68kGlobalBaseRegPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createM68kGlobalBaseRegLegacyPass();
 
 /// Finds sequential MOVEM instruction and collapse them into a single one. This
 /// pass has to be run after all pseudo expansions and prologue/epilogue
@@ -56,7 +64,7 @@ createM68kInstructionSelector(const M68kTargetMachine &, const M68kSubtarget &,
 void initializeM68kAsmPrinterPass(PassRegistry &);
 void initializeM68kDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeM68kExpandPseudoPass(PassRegistry &);
-void initializeM68kGlobalBaseRegPass(PassRegistry &);
+void initializeM68kGlobalBaseRegLegacyPass(PassRegistry &);
 void initializeM68kCollapseMOVEMPass(PassRegistry &);
 
 } // namespace llvm

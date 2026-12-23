@@ -16,5 +16,6 @@
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("m68k-create-global-base-reg", M68kGlobalBaseRegPass())
 MACHINE_FUNCTION_PASS("m68k-isel", M68kISelDAGToDAGPass(*this))
 #undef MACHINE_FUNCTION_PASS

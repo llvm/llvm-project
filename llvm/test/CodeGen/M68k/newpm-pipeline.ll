@@ -36,6 +36,7 @@
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     m68k-isel
+; CHECK-NEXT:     m68k-create-global-base-reg
 ; CHECK-NEXT:     finalize-isel
 ; CHECK-NEXT:     early-tailduplication
 ; CHECK-NEXT:     opt-phis
