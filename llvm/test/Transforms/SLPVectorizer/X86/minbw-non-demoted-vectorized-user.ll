@@ -982,3 +982,251 @@ define i8 @gather_trunc_nuw_user(i32 %base, i32 %x, ptr %bytes, ptr %out) {
   store i8 %r3, ptr %out3
   ret i8 %sc_tr
 }
+
+define void @trim_demoted_nuw_user(ptr %a, ptr %b, ptr %out, ptr %p0, ptr %p1, ptr %p2, ptr %p3) {
+; CHECK-LABEL: define void @trim_demoted_nuw_user(
+; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[OUT:%.*]], ptr [[P0:%.*]], ptr [[P1:%.*]], ptr [[P2:%.*]], ptr [[P3:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Q0:%.*]] = load i32, ptr [[P0]], align 4
+; CHECK-NEXT:    [[Q1:%.*]] = load i32, ptr [[P1]], align 4
+; CHECK-NEXT:    [[Q2:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    [[Q3:%.*]] = load i32, ptr [[P3]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[A]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i8>, ptr [[B]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <4 x i8> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x i8> [[TMP3]], i64 0
+; CHECK-NEXT:    [[TMP13:%.*]] = sext i8 [[TMP12]] to i32
+; CHECK-NEXT:    [[K0:%.*]] = mul i32 [[Q0]], [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i8> [[TMP3]], i64 1
+; CHECK-NEXT:    [[TMP15:%.*]] = sext i8 [[TMP14]] to i32
+; CHECK-NEXT:    [[K1:%.*]] = xor i32 [[Q1]], [[TMP15]]
+; CHECK-NEXT:    [[TMP23:%.*]] = extractelement <4 x i8> [[TMP3]], i64 2
+; CHECK-NEXT:    [[TMP24:%.*]] = sext i8 [[TMP23]] to i32
+; CHECK-NEXT:    [[K2:%.*]] = mul i32 [[Q2]], [[TMP24]]
+; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x i8> [[TMP3]], i64 3
+; CHECK-NEXT:    [[TMP26:%.*]] = sext i8 [[TMP25]] to i32
+; CHECK-NEXT:    [[K3:%.*]] = xor i32 [[Q3]], [[TMP26]]
+; CHECK-NEXT:    [[E0:%.*]] = sub nuw i32 [[TMP13]], [[K0]]
+; CHECK-NEXT:    [[E1:%.*]] = mul nuw i32 [[TMP15]], [[K1]]
+; CHECK-NEXT:    [[E2:%.*]] = sub nuw i32 [[TMP24]], [[K2]]
+; CHECK-NEXT:    [[E3:%.*]] = mul nuw i32 [[TMP26]], [[K3]]
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc i32 [[E0]] to i8
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i8> poison, i8 [[TMP4]], i64 0
+; CHECK-NEXT:    [[TMP6:%.*]] = trunc i32 [[E1]] to i8
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i8> [[TMP5]], i8 [[TMP6]], i64 1
+; CHECK-NEXT:    [[TMP8:%.*]] = trunc i32 [[E2]] to i8
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x i8> [[TMP7]], i8 [[TMP8]], i64 2
+; CHECK-NEXT:    [[TMP10:%.*]] = trunc i32 [[E3]] to i8
+; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <4 x i8> [[TMP9]], i8 [[TMP10]], i64 3
+; CHECK-NEXT:    [[TMP16:%.*]] = add <4 x i8> [[TMP3]], [[TMP11]]
+; CHECK-NEXT:    [[TMP17:%.*]] = xor <4 x i8> [[TMP16]], [[TMP1]]
+; CHECK-NEXT:    [[TMP18:%.*]] = add <4 x i8> [[TMP17]], [[TMP2]]
+; CHECK-NEXT:    [[TMP19:%.*]] = xor <4 x i8> [[TMP18]], [[TMP1]]
+; CHECK-NEXT:    [[TMP20:%.*]] = add <4 x i8> [[TMP19]], [[TMP2]]
+; CHECK-NEXT:    [[TMP21:%.*]] = xor <4 x i8> [[TMP20]], [[TMP1]]
+; CHECK-NEXT:    [[TMP22:%.*]] = add <4 x i8> [[TMP21]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i8> [[TMP22]], ptr [[OUT]], align 1
+; CHECK-NEXT:    ret void
+;
+  %a1 = getelementptr i8, ptr %a, i64 1
+  %a2 = getelementptr i8, ptr %a, i64 2
+  %a3 = getelementptr i8, ptr %a, i64 3
+  %la0 = load i8, ptr %a
+  %la1 = load i8, ptr %a1
+  %la2 = load i8, ptr %a2
+  %la3 = load i8, ptr %a3
+  %za0 = zext i8 %la0 to i32
+  %za1 = zext i8 %la1 to i32
+  %za2 = zext i8 %la2 to i32
+  %za3 = zext i8 %la3 to i32
+  %b1 = getelementptr i8, ptr %b, i64 1
+  %b2 = getelementptr i8, ptr %b, i64 2
+  %b3 = getelementptr i8, ptr %b, i64 3
+  %lb0 = load i8, ptr %b
+  %lb1 = load i8, ptr %b1
+  %lb2 = load i8, ptr %b2
+  %lb3 = load i8, ptr %b3
+  %zb0 = zext i8 %lb0 to i32
+  %zb1 = zext i8 %lb1 to i32
+  %zb2 = zext i8 %lb2 to i32
+  %zb3 = zext i8 %lb3 to i32
+  %x0 = sub i32 %za0, %zb0
+  %x1 = sub i32 %za1, %zb1
+  %x2 = sub i32 %za2, %zb2
+  %x3 = sub i32 %za3, %zb3
+  %q0 = load i32, ptr %p0
+  %q1 = load i32, ptr %p1
+  %q2 = load i32, ptr %p2
+  %q3 = load i32, ptr %p3
+  %k0 = mul i32 %q0, %x0
+  %k1 = xor i32 %q1, %x1
+  %k2 = mul i32 %q2, %x2
+  %k3 = xor i32 %q3, %x3
+  %e0 = sub nuw i32 %x0, %k0
+  %e1 = mul nuw i32 %x1, %k1
+  %e2 = sub nuw i32 %x2, %k2
+  %e3 = mul nuw i32 %x3, %k3
+  %v0 = add i32 %x0, %e0
+  %v1 = add i32 %x1, %e1
+  %v2 = add i32 %x2, %e2
+  %v3 = add i32 %x3, %e3
+  %u0 = xor i32 %v0, %za0
+  %u1 = xor i32 %v1, %za1
+  %u2 = xor i32 %v2, %za2
+  %u3 = xor i32 %v3, %za3
+  %w0 = add i32 %u0, %zb0
+  %w1 = add i32 %u1, %zb1
+  %w2 = add i32 %u2, %zb2
+  %w3 = add i32 %u3, %zb3
+  %w20 = xor i32 %w0, %za0
+  %w21 = xor i32 %w1, %za1
+  %w22 = xor i32 %w2, %za2
+  %w23 = xor i32 %w3, %za3
+  %w30 = add i32 %w20, %zb0
+  %w31 = add i32 %w21, %zb1
+  %w32 = add i32 %w22, %zb2
+  %w33 = add i32 %w23, %zb3
+  %w40 = xor i32 %w30, %za0
+  %w41 = xor i32 %w31, %za1
+  %w42 = xor i32 %w32, %za2
+  %w43 = xor i32 %w33, %za3
+  %w50 = add i32 %w40, %zb0
+  %w51 = add i32 %w41, %zb1
+  %w52 = add i32 %w42, %zb2
+  %w53 = add i32 %w43, %zb3
+  %tr0 = trunc i32 %w50 to i8
+  %tr1 = trunc i32 %w51 to i8
+  %tr2 = trunc i32 %w52 to i8
+  %tr3 = trunc i32 %w53 to i8
+  %out1 = getelementptr i8, ptr %out, i64 1
+  %out2 = getelementptr i8, ptr %out, i64 2
+  %out3 = getelementptr i8, ptr %out, i64 3
+  store i8 %tr0, ptr %out
+  store i8 %tr1, ptr %out1
+  store i8 %tr2, ptr %out2
+  store i8 %tr3, ptr %out3
+  ret void
+}
+
+define void @trim_demoted_child_nuw_user(ptr %a, ptr %b, ptr %out, ptr %p0, ptr %p1, ptr %p2, ptr %p3) {
+; CHECK-LABEL: define void @trim_demoted_child_nuw_user(
+; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[OUT:%.*]], ptr [[P0:%.*]], ptr [[P1:%.*]], ptr [[P2:%.*]], ptr [[P3:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[Q0:%.*]] = load i32, ptr [[P0]], align 4
+; CHECK-NEXT:    [[Q1:%.*]] = load i32, ptr [[P1]], align 4
+; CHECK-NEXT:    [[Q2:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    [[Q3:%.*]] = load i32, ptr [[P3]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i8>, ptr [[A]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i8>, ptr [[B]], align 1
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <4 x i8> [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x i8> [[TMP3]], i64 0
+; CHECK-NEXT:    [[TMP13:%.*]] = sext i8 [[TMP12]] to i32
+; CHECK-NEXT:    [[K0:%.*]] = mul nuw i32 [[Q0]], [[TMP13]]
+; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <4 x i8> [[TMP3]], i64 1
+; CHECK-NEXT:    [[TMP15:%.*]] = sext i8 [[TMP14]] to i32
+; CHECK-NEXT:    [[K1:%.*]] = xor i32 [[Q1]], [[TMP15]]
+; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <4 x i8> [[TMP3]], i64 2
+; CHECK-NEXT:    [[TMP17:%.*]] = sext i8 [[TMP16]] to i32
+; CHECK-NEXT:    [[K2:%.*]] = mul nuw i32 [[Q2]], [[TMP17]]
+; CHECK-NEXT:    [[TMP25:%.*]] = extractelement <4 x i8> [[TMP3]], i64 3
+; CHECK-NEXT:    [[TMP26:%.*]] = sext i8 [[TMP25]] to i32
+; CHECK-NEXT:    [[K3:%.*]] = xor i32 [[Q3]], [[TMP26]]
+; CHECK-NEXT:    [[E0:%.*]] = sub i32 [[TMP13]], [[K0]]
+; CHECK-NEXT:    [[E1:%.*]] = mul i32 [[TMP15]], [[K1]]
+; CHECK-NEXT:    [[E2:%.*]] = sub i32 [[TMP17]], [[K2]]
+; CHECK-NEXT:    [[E3:%.*]] = mul i32 [[TMP26]], [[K3]]
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc i32 [[E0]] to i8
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i8> poison, i8 [[TMP4]], i64 0
+; CHECK-NEXT:    [[TMP6:%.*]] = trunc i32 [[E1]] to i8
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i8> [[TMP5]], i8 [[TMP6]], i64 1
+; CHECK-NEXT:    [[TMP8:%.*]] = trunc i32 [[E2]] to i8
+; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x i8> [[TMP7]], i8 [[TMP8]], i64 2
+; CHECK-NEXT:    [[TMP10:%.*]] = trunc i32 [[E3]] to i8
+; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <4 x i8> [[TMP9]], i8 [[TMP10]], i64 3
+; CHECK-NEXT:    [[TMP18:%.*]] = add <4 x i8> [[TMP3]], [[TMP11]]
+; CHECK-NEXT:    [[TMP19:%.*]] = xor <4 x i8> [[TMP18]], [[TMP1]]
+; CHECK-NEXT:    [[TMP20:%.*]] = add <4 x i8> [[TMP19]], [[TMP2]]
+; CHECK-NEXT:    [[TMP21:%.*]] = xor <4 x i8> [[TMP20]], [[TMP1]]
+; CHECK-NEXT:    [[TMP22:%.*]] = add <4 x i8> [[TMP21]], [[TMP2]]
+; CHECK-NEXT:    [[TMP23:%.*]] = xor <4 x i8> [[TMP22]], [[TMP1]]
+; CHECK-NEXT:    [[TMP24:%.*]] = add <4 x i8> [[TMP23]], [[TMP2]]
+; CHECK-NEXT:    store <4 x i8> [[TMP24]], ptr [[OUT]], align 1
+; CHECK-NEXT:    ret void
+;
+  %a1 = getelementptr i8, ptr %a, i64 1
+  %a2 = getelementptr i8, ptr %a, i64 2
+  %a3 = getelementptr i8, ptr %a, i64 3
+  %la0 = load i8, ptr %a
+  %la1 = load i8, ptr %a1
+  %la2 = load i8, ptr %a2
+  %la3 = load i8, ptr %a3
+  %za0 = zext i8 %la0 to i32
+  %za1 = zext i8 %la1 to i32
+  %za2 = zext i8 %la2 to i32
+  %za3 = zext i8 %la3 to i32
+  %b1 = getelementptr i8, ptr %b, i64 1
+  %b2 = getelementptr i8, ptr %b, i64 2
+  %b3 = getelementptr i8, ptr %b, i64 3
+  %lb0 = load i8, ptr %b
+  %lb1 = load i8, ptr %b1
+  %lb2 = load i8, ptr %b2
+  %lb3 = load i8, ptr %b3
+  %zb0 = zext i8 %lb0 to i32
+  %zb1 = zext i8 %lb1 to i32
+  %zb2 = zext i8 %lb2 to i32
+  %zb3 = zext i8 %lb3 to i32
+  %x0 = sub i32 %za0, %zb0
+  %x1 = sub i32 %za1, %zb1
+  %x2 = sub i32 %za2, %zb2
+  %x3 = sub i32 %za3, %zb3
+  %q0 = load i32, ptr %p0
+  %q1 = load i32, ptr %p1
+  %q2 = load i32, ptr %p2
+  %q3 = load i32, ptr %p3
+  %k0 = mul nuw i32 %q0, %x0
+  %k1 = xor i32 %q1, %x1
+  %k2 = mul nuw i32 %q2, %x2
+  %k3 = xor i32 %q3, %x3
+  %e0 = sub i32 %x0, %k0
+  %e1 = mul i32 %x1, %k1
+  %e2 = sub i32 %x2, %k2
+  %e3 = mul i32 %x3, %k3
+  %v0 = add i32 %x0, %e0
+  %v1 = add i32 %x1, %e1
+  %v2 = add i32 %x2, %e2
+  %v3 = add i32 %x3, %e3
+  %u0 = xor i32 %v0, %za0
+  %u1 = xor i32 %v1, %za1
+  %u2 = xor i32 %v2, %za2
+  %u3 = xor i32 %v3, %za3
+  %w0 = add i32 %u0, %zb0
+  %w1 = add i32 %u1, %zb1
+  %w2 = add i32 %u2, %zb2
+  %w3 = add i32 %u3, %zb3
+  %w20 = xor i32 %w0, %za0
+  %w21 = xor i32 %w1, %za1
+  %w22 = xor i32 %w2, %za2
+  %w23 = xor i32 %w3, %za3
+  %w30 = add i32 %w20, %zb0
+  %w31 = add i32 %w21, %zb1
+  %w32 = add i32 %w22, %zb2
+  %w33 = add i32 %w23, %zb3
+  %w40 = xor i32 %w30, %za0
+  %w41 = xor i32 %w31, %za1
+  %w42 = xor i32 %w32, %za2
+  %w43 = xor i32 %w33, %za3
+  %w50 = add i32 %w40, %zb0
+  %w51 = add i32 %w41, %zb1
+  %w52 = add i32 %w42, %zb2
+  %w53 = add i32 %w43, %zb3
+  %tr0 = trunc i32 %w50 to i8
+  %tr1 = trunc i32 %w51 to i8
+  %tr2 = trunc i32 %w52 to i8
+  %tr3 = trunc i32 %w53 to i8
+  %out1 = getelementptr i8, ptr %out, i64 1
+  %out2 = getelementptr i8, ptr %out, i64 2
+  %out3 = getelementptr i8, ptr %out, i64 3
+  store i8 %tr0, ptr %out
+  store i8 %tr1, ptr %out1
+  store i8 %tr2, ptr %out2
+  store i8 %tr3, ptr %out3
+  ret void
+}
