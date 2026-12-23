@@ -899,10 +899,13 @@ void SystemZInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
         RI.getMatchingSuperReg(RI.getSubReg(DestReg, SystemZ::subreg_l64),
                                SystemZ::subreg_h64, &SystemZ::VR128BitRegClass);
 
-    if (DestRegHi != SrcReg.asMCReg())
+    // If SrcReg is the high part of DestReg then it must not be killed.
+    bool SrcIsDestHi = DestRegHi == SrcReg.asMCReg();
+    if (!SrcIsDestHi)
       copyPhysReg(MBB, MBBI, DL, DestRegHi, SrcReg, false);
     BuildMI(MBB, MBBI, DL, get(SystemZ::VREPG), DestRegLo)
-      .addReg(SrcReg, getKillRegState(KillSrc)).addImm(1);
+        .addReg(SrcReg, getKillRegState(KillSrc && !SrcIsDestHi))
+        .addImm(1);
     return;
   }
 

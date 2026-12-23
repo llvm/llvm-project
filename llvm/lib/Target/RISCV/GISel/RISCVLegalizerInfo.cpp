@@ -680,7 +680,18 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .libcallFor({{f64, f32}})
       .libcallFor(ST.is64Bit(), {{f128, f32}, {f128, f64}});
 
+  // Vector compares need vector support for the FP element type.
+  LegalityPredicate FCmpVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT EltTy = Query.Types[1].getElementType();
+    return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+           (EltTy == f32 && ST.hasVInstructionsF32()) ||
+           (EltTy == f64 && ST.hasVInstructionsF64());
+  };
+
   getActionDefinitionsBuilder(G_FCMP)
+      // Vector predicates without an instruction are rewritten.
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
@@ -1901,6 +1912,68 @@ bool RISCVLegalizerInfo::legalizeSelect(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
+                                      MachineIRBuilder &MIB) const {
+  auto &Cmp = cast<GFCmp>(MI);
+  CmpInst::Predicate Pred = Cmp.getCond();
+  Register Dst = Cmp.getReg(0);
+  Register LHS = Cmp.getLHSReg();
+  Register RHS = Cmp.getRHSReg();
+  LLT MaskTy = MIB.getMRI()->getType(Dst);
+  uint32_t Flags = MI.getFlags();
+
+  switch (Pred) {
+  case CmpInst::FCMP_OEQ:
+  case CmpInst::FCMP_OLT:
+  case CmpInst::FCMP_OLE:
+  case CmpInst::FCMP_UNE:
+    // These map directly to vmfeq, vmflt, vmfle and vmfne.
+    return true;
+  case CmpInst::FCMP_OGT:
+  case CmpInst::FCMP_OGE:
+    // Swap the operands to use vmflt and vmfle.
+    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Dst, RHS, LHS, Flags);
+    break;
+  case CmpInst::FCMP_ONE: {
+    // (a < b) | (b < a)
+    auto Lt = MIB.buildFCmp(CmpInst::FCMP_OLT, MaskTy, LHS, RHS, Flags);
+    auto Gt = MIB.buildFCmp(CmpInst::FCMP_OLT, MaskTy, RHS, LHS, Flags);
+    MIB.buildOr(Dst, Gt, Lt);
+    break;
+  }
+  case CmpInst::FCMP_ORD: {
+    // (a == a) & (b == b)
+    auto R = MIB.buildFCmp(CmpInst::FCMP_OEQ, MaskTy, RHS, RHS, Flags);
+    auto L = MIB.buildFCmp(CmpInst::FCMP_OEQ, MaskTy, LHS, LHS, Flags);
+    MIB.buildAnd(Dst, L, R);
+    break;
+  }
+  case CmpInst::FCMP_UNO: {
+    // (a != a) | (b != b)
+    auto R = MIB.buildFCmp(CmpInst::FCMP_UNE, MaskTy, RHS, RHS, Flags);
+    auto L = MIB.buildFCmp(CmpInst::FCMP_UNE, MaskTy, LHS, LHS, Flags);
+    MIB.buildOr(Dst, L, R);
+    break;
+  }
+  case CmpInst::FCMP_UEQ:
+  case CmpInst::FCMP_UGT:
+  case CmpInst::FCMP_UGE:
+  case CmpInst::FCMP_ULT:
+  case CmpInst::FCMP_ULE: {
+    // Invert the inverse ordered compare, which is legalized again.
+    auto Inv = MIB.buildFCmp(CmpInst::getInversePredicate(Pred), MaskTy, LHS,
+                             RHS, Flags);
+    MIB.buildNot(Dst, Inv);
+    break;
+  }
+  default:
+    return false;
+  }
+
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2366,6 +2439,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
     return legalizeInsertVectorElt(MI, MIRBuilder);
   case TargetOpcode::G_SELECT:
     return legalizeSelect(MI, MIRBuilder);
+  case TargetOpcode::G_FCMP:
+    return legalizeFCmp(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:

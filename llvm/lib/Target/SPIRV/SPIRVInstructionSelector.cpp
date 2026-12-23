@@ -511,7 +511,7 @@ private:
   Register buildVectorSplat(Register ScalarReg, unsigned NumElts,
                             MachineInstr &I) const;
 
-  bool wrapIntoSpecConstantOp(MachineInstr &I,
+  bool wrapIntoSpecConstantOp(MachineInstr &I, SPIRVTypeInst ResType,
                               SmallVector<Register> &CompositeArgs) const;
 
   SPIRVTypeInst getUcharPtrType(MachineInstr &I,
@@ -2312,8 +2312,7 @@ bool SPIRVInstructionSelector::selectStore(MachineInstr &I) const {
 
   SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(Ptr));
   SPIRVTypeInst StoreTy = GR.getSPIRVTypeForVReg(StoreVal);
-  if (PointeeTy && PointeeTy->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-      StoreTy->getOpcode() != SPIRV::OpTypeVectorIdEXT &&
+  if (PointeeTy && isVectorType(PointeeTy) && !isVectorType(StoreTy) &&
       GR.getScalarOrVectorComponentCount(PointeeTy) == 1) {
     MachineInstr *StoreValDef = getVRegDef(*MRI, StoreVal);
     Register Reg = StoreValDef->getOperand(0).getReg();
@@ -5114,7 +5113,7 @@ bool SPIRVInstructionSelector::selectConst(Register ResVReg,
     MachineBasicBlock &DepMBB = I.getMF()->front();
     MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
     Reg = GR.getOrCreateConstNullPtr(MIRBuilder, ResType);
-  } else if (TpOpcode == SPIRV::OpTypeVectorIdEXT) {
+  } else if (isVectorType(ResType)) {
     // We ended up here coming from a splat on a <1 x T> type, which
     // IRTranslator translated into a scalar, so we have to restore the
     // vectorness.
@@ -5343,7 +5342,8 @@ bool SPIRVInstructionSelector::selectGEP(Register ResVReg,
 
 // Maybe wrap a value into OpSpecConstantOp
 bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
-    MachineInstr &I, SmallVector<Register> &CompositeArgs) const {
+    MachineInstr &I, SPIRVTypeInst ResType,
+    SmallVector<Register> &CompositeArgs) const {
   unsigned Lim = I.getNumExplicitOperands();
   for (unsigned i = I.getNumExplicitDefs() + 1; i < Lim; ++i) {
     Register OpReg = I.getOperand(i).getReg();
@@ -5358,18 +5358,33 @@ bool SPIRVInstructionSelector::wrapIntoSpecConstantOp(
       CompositeArgs.push_back(OpReg);
       continue;
     }
-    MachineFunction *MF = I.getMF();
-    Register WrapReg = GR.find(OpDefine, MF);
-    if (WrapReg.isValid()) {
-      CompositeArgs.push_back(WrapReg);
-      continue;
-    }
     SPIRVTypeInst WrapType = OpType;
+    // A function pointer takes the type of the member it initializes.
     if (OpType->getOpcode() == SPIRV::OpTypePointer &&
         GR.getPointerStorageClass(OpType) ==
             SPIRV::StorageClass::CodeSectionINTEL) {
-      WrapType = GR.changePointerStorageClass(OpType,
-                                              SPIRV::StorageClass::Function, I);
+      const MachineInstr *MemberTypes = ResType;
+      unsigned MemberIdx = ResType->getOpcode() == SPIRV::OpTypeStruct
+                               ? i - I.getNumExplicitDefs()
+                               : 1;
+      // Members past the word count limit are in OpTypeStructContinuedINTEL.
+      while (MemberIdx >= MemberTypes->getNumOperands()) {
+        MemberIdx -= MemberTypes->getNumOperands();
+        MemberTypes = MemberTypes->getNextNode();
+      }
+      WrapType =
+          GR.getSPIRVTypeForVReg(MemberTypes->getOperand(MemberIdx).getReg());
+      if (WrapType == OpType) {
+        CompositeArgs.push_back(OpReg);
+        continue;
+      }
+    }
+    MachineFunction *MF = I.getMF();
+    Register WrapReg = GR.find(OpDefine, MF);
+    // A function pointer wrapper may be typed for another member.
+    if (WrapReg.isValid() && GR.getSPIRVTypeForVReg(WrapReg) == WrapType) {
+      CompositeArgs.push_back(WrapReg);
+      continue;
     }
     WrapReg = createTempVReg(WrapType);
     CompositeArgs.push_back(WrapReg);
@@ -5529,7 +5544,7 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
 
     // skip type MD node we already used when generated assign.type for this
     if (!IsNull) {
-      if (!wrapIntoSpecConstantOp(I, CompositeArgs))
+      if (!wrapIntoSpecConstantOp(I, ResType, CompositeArgs))
         return false;
       // All nulls of an address space share one constant, typed for one use.
       // A null element takes the element type of the array or vector instead.
@@ -5612,8 +5627,11 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
+  // Merges are terminators and must follow all intervening instructions,
+  // including debug values.
   case Intrinsic::spv_loop_merge: {
-    auto MIB = BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpLoopMerge));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpLoopMerge));
     for (unsigned i = 1; i < I.getNumExplicitOperands(); ++i) {
       if (I.getOperand(i).isMBB())
         MIB.addMBB(I.getOperand(i).getMBB());
@@ -5624,16 +5642,16 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     return true;
   }
   case Intrinsic::spv_loop_control_intel: {
-    auto MIB =
-        BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpLoopControlINTEL));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpLoopControlINTEL));
     for (unsigned J = 1; J < I.getNumExplicitOperands(); ++J)
       MIB.addImm(foldImm(I.getOperand(J), MRI));
     MIB.constrainAllUses(TII, TRI, RBI);
     return true;
   }
   case Intrinsic::spv_selection_merge: {
-    auto MIB =
-        BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpSelectionMerge));
+    auto MIB = BuildMI(BB, BB.getFirstTerminator(), I.getDebugLoc(),
+                       TII.get(SPIRV::OpSelectionMerge));
     assert(I.getOperand(1).isMBB() &&
            "operand 1 to spv_selection_merge must be a basic block");
     MIB.addMBB(I.getOperand(1).getMBB());
