@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 -emit-llvm -o - -triple=i386-pc-win32 -std=c++20 %s -fcxx-exceptions -fms-extensions | FileCheck %s
 // RUN: %clang_cc1 -emit-llvm -o - -triple=thumbv7-windows-msvc -std=c++20 %s -fcxx-exceptions -fms-extensions | FileCheck %s --check-prefix=ARM
+// RUN: %clang_cc1 -emit-llvm -o - -triple=i386-pc-win32 -std=c++20 %s -fcxx-exceptions -fexceptions -fms-extensions | FileCheck %s --check-prefix=NOEXCEPT
 
 // CHECK-DAG: @"??_R0?AUY@@@8" = linkonce_odr global %rtti.TypeDescriptor7 { ptr @"??_7type_info@@6B@", ptr null, [8 x i8] c".?AUY@@\00" }, comdat
 // CHECK-DAG: @"_CT??_R0?AUY@@@8??0Y@@QAE@ABU0@@Z8" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 4, ptr @"??_R0?AUY@@@8", i32 0, i32 -1, i32 0, i32 8, ptr @"??0Y@@QAE@ABU0@@Z" }, section ".xdata", comdat
@@ -107,6 +108,36 @@ void h3(DefaultCtorIsCopyCtor &d) {
 // CHECK: call {{.*}} @"??0DefaultCtorIsCopyCtor@@QAE@ABU0@H@Z"({{.*}} %[[foo]], i32 noundef 456)
 // CHECK-LABEL: @"??_ODefaultCtorIsCopyCtor@@QAEXABU0@@Z"
 // CHECK: call {{.*}} @"??0DefaultCtorIsCopyCtor@@QAE@ABU0@H@Z"({{.*}} i32 noundef 456)
+
+// A copying closure is a linkonce_odr definition, so it must not inherit
+// dllimport or dllexport from the constructor.
+struct __declspec(dllexport) DllExportCopy {
+  DllExportCopy(const DllExportCopy &, int = 42);
+};
+void throwDllExportCopy(DllExportCopy &d) {
+  throw d;
+}
+// CHECK-LABEL: define linkonce_odr x86_thiscallcc void @"??_ODllExportCopy@@QAEXABU0@@Z"
+
+struct __declspec(dllimport) DllImportCopy {
+  DllImportCopy(const DllImportCopy &, int = 42);
+};
+void throwDllImportCopy(DllImportCopy &d) {
+  throw d;
+}
+// CHECK-LABEL: define linkonce_odr x86_thiscallcc void @"??_ODllImportCopy@@QAEXABU0@@Z"
+
+// Default arguments are evaluated outside the constructor's noexcept
+// specification, so the closure must not inherit nounwind.
+int mayThrow();
+struct NoexceptCtor {
+  NoexceptCtor(const NoexceptCtor &, int = mayThrow()) noexcept;
+};
+void throwNoexceptCtor(NoexceptCtor &d) {
+  throw d;
+}
+// NOEXCEPT: define linkonce_odr x86_thiscallcc void @"??_ONoexceptCtor@@QAEXABU0@@Z"({{.*}}) #[[ATTR:[0-9]+]]
+// NOEXCEPT: attributes #[[ATTR]] = { {{(noinline )?}}"min-legal-vector-width"
 
 struct DeletedCopy {
   DeletedCopy();
