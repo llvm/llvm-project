@@ -58,13 +58,17 @@ TEST_F(LlvmLibcFloat16ConversionTest, ToFloatPositiveRange) {
     MPFRNumber mpfr_num{f16_num};
 
     // float16 to float
-    float mpfr_float = mpfr_num.as<float>();
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_float, static_cast<float>(f16_num));
+    auto to_float_expected = [f16_num](RoundingMode mode) {
+      return mpfr(f16_num, mode).as<float>();
+    };
+    EXPECT_FLOAT16_ALL_ROUNDING(to_float_expected, static_cast<float>(f16_num));
 
     // float to float16
-    MPFRNumber mpfr_num_2{mpfr_float};
-    Float16 mpfr_f16 = mpfr_num_2.as<Float16>();
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, Float16(mpfr_float));
+    float mpfr_float = mpfr_num.as<float>();
+    auto from_float_expected = [mpfr_float](RoundingMode mode) {
+      return MPFRNumber(mpfr_float, MPFR_PREC, mode).as<Float16>();
+    };
+    EXPECT_FLOAT16_ALL_ROUNDING(from_float_expected, Float16(mpfr_float));
   }
 }
 
@@ -74,13 +78,17 @@ TEST_F(LlvmLibcFloat16ConversionTest, ToFloatNegativeRange) {
     MPFRNumber mpfr_num{f16_num};
 
     // float16 to float
-    float mpfr_float = mpfr_num.as<float>();
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_float, static_cast<float>(f16_num));
+    auto to_float_expected = [f16_num](RoundingMode mode) {
+      return mpfr(f16_num, mode).as<float>();
+    };
+    EXPECT_FLOAT16_ALL_ROUNDING(to_float_expected, static_cast<float>(f16_num));
 
     // float to float16
-    MPFRNumber mpfr_num_2{mpfr_float};
-    Float16 mpfr_f16 = mpfr_num_2.as<Float16>();
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, Float16(mpfr_float));
+    float mpfr_float = mpfr_num.as<float>();
+    auto from_float_expected = [mpfr_float](RoundingMode mode) {
+      return MPFRNumber(mpfr_float, MPFR_PREC, mode).as<Float16>();
+    };
+    EXPECT_FLOAT16_ALL_ROUNDING(from_float_expected, Float16(mpfr_float));
   }
 }
 
