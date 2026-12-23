@@ -160,6 +160,196 @@ exit:
   ret void
 }
 
+; Loads of src[3i + j*stride + {0,1,2}] in the inner loop. %stride is invariant
+; in the outer loop, so the loads have outer-loop stride 3 at each inner
+; iteration and form a group.
+define void @load_group_in_inner_loop(ptr noalias %dst, ptr noalias %src, i64 %stride, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'load_group_in_inner_loop'
+; CHECK:        INTERLEAVE-GROUP with factor 3, ir<%p0>
+; CHECK:          ir<%v0> = load from index 0
+; CHECK:          ir<%v1> = load from index 1
+; CHECK:          ir<%v2> = load from index 2
+; CHECK:        WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i3 = mul nsw i64 %i, 3
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %jn = mul nsw i64 %j, %stride
+  %idx = add nsw i64 %i3, %jn
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %p2 = getelementptr inbounds i8, ptr %p0, i64 8
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %v2 = load i32, ptr %p2, align 4
+  %s01 = add i32 %v0, %v1
+  %s = add i32 %s01, %v2
+  store i32 %s, ptr %gep.dst, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Stores to dst[3i + j*stride + {0,1,2}] in the inner loop form a group.
+define void @store_group_in_inner_loop(ptr noalias %dst, i64 %stride, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'store_group_in_inner_loop'
+; CHECK:        INTERLEAVE-GROUP with factor 3, ir<%d0>
+; CHECK:          store ir<%t> to index 0
+; CHECK:          store ir<%t1> to index 1
+; CHECK:          store ir<%t2> to index 2
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i3 = mul nsw i64 %i, 3
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %t = trunc i64 %j to i32
+  %t1 = add i32 %t, 1
+  %t2 = add i32 %t, 2
+  %jn = mul nsw i64 %j, %stride
+  %idx = add nsw i64 %i3, %jn
+  %d0 = getelementptr inbounds i32, ptr %dst, i64 %idx
+  %d1 = getelementptr inbounds i8, ptr %d0, i64 4
+  %d2 = getelementptr inbounds i8, ptr %d0, i64 8
+  store i32 %t, ptr %d0, align 4
+  store i32 %t1, ptr %d1, align 4
+  store i32 %t2, ptr %d2, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Load group in the innermost of three loops, at
+; src[2i + k*stride + j*stride + {0,1}].
+define void @load_group_in_innermost_of_three_loops(ptr noalias %dst, ptr noalias %src, i64 %stride, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'load_group_in_innermost_of_three_loops'
+; CHECK:          INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:            ir<%v0> = load from index 0
+; CHECK:            ir<%v1> = load from index 1
+; CHECK:          WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %middle.header
+
+middle.header:
+  %k = phi i64 [ 0, %outer.header ], [ %k.next, %middle.latch ]
+  %kn = mul nsw i64 %k, %stride
+  %base = add nsw i64 %i2, %kn
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %middle.header ], [ %j.next, %inner ]
+  %jn = mul nsw i64 %j, %stride
+  %idx = add nsw i64 %base, %jn
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  store i32 %s, ptr %gep.dst, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %middle.latch, label %inner
+
+middle.latch:
+  %k.next = add nuw nsw i64 %k, 1
+  %middle.ec = icmp eq i64 %k.next, %M
+  br i1 %middle.ec, label %outer.latch, label %middle.header
+
+outer.latch:
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Load group in the innermost of three loops, at src[2i + j*k + {0,1}], where
+; the inner step %k is the IV of the middle loop.
+define void @load_group_inner_step_from_middle_loop(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'load_group_inner_step_from_middle_loop'
+; CHECK:          INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:            ir<%v0> = load from index 0
+; CHECK:            ir<%v1> = load from index 1
+; CHECK:          WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %middle.header
+
+middle.header:
+  %k = phi i64 [ 0, %outer.header ], [ %k.next, %middle.latch ]
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %middle.header ], [ %j.next, %inner ]
+  %jk = mul nsw i64 %j, %k
+  %idx = add nsw i64 %i2, %jk
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  store i32 %s, ptr %gep.dst, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %middle.latch, label %inner
+
+middle.latch:
+  %k.next = add nuw nsw i64 %k, 1
+  %middle.ec = icmp eq i64 %k.next, %M
+  br i1 %middle.ec, label %outer.latch, label %middle.header
+
+outer.latch:
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
 ; Negative tests.
 
 ; A call that may write memory is between the loads and between the stores,
@@ -204,10 +394,9 @@ exit:
   ret void
 }
 
-; A load of A[3i] and a store to it in the inner loop, and a load of A[3i + 1]
-; in the outer loop. Accesses in nested loops are not grouped: grouping the
-; loads would hoist the load of A[3i] above the store of the previous inner
-; iteration.
+; A load of A[2i] and a store to it in the inner loop, and a load of A[2i + 1]
+; in the outer loop. Group members must be in the same loop, otherwise grouping
+; would hoist A[2i] above the store from the previous inner iteration.
 define void @no_group_with_access_in_nested_loop(ptr noalias %A, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'no_group_with_access_in_nested_loop'
 ; CHECK:      WIDEN ir<%v1> = load ir<%p1>, align 4
@@ -219,8 +408,8 @@ entry:
 
 outer.header:
   %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
-  %i3 = mul nsw i64 %i, 3
-  %p0 = getelementptr inbounds i32, ptr %A, i64 %i3
+  %i2 = mul nsw i64 %i, 2
+  %p0 = getelementptr inbounds i32, ptr %A, i64 %i2
   %p1 = getelementptr inbounds i8, ptr %p0, i64 4
   %v1 = load i32, ptr %p1, align 4
   br label %inner
@@ -230,6 +419,221 @@ inner:
   %v0 = load i32, ptr %p0, align 4
   %add = add i32 %v0, %v1
   store i32 %add, ptr %p0, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; The loads are in sibling inner loops, so no group is formed.
+define void @no_group_members_in_sibling_inner_loops(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_members_in_sibling_inner_loops'
+; CHECK:        WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:        WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %i2
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %inner.1
+
+inner.1:
+  %j1 = phi i64 [ 0, %outer.header ], [ %j1.next, %inner.1 ]
+  %v0 = load i32, ptr %p0, align 4
+  %j1.next = add nuw nsw i64 %j1, 1
+  %inner.1.ec = icmp eq i64 %j1.next, %M
+  br i1 %inner.1.ec, label %inner.2.ph, label %inner.1
+
+inner.2.ph:
+  %v0.lcssa = phi i32 [ %v0, %inner.1 ]
+  br label %inner.2
+
+inner.2:
+  %j2 = phi i64 [ 0, %inner.2.ph ], [ %j2.next, %inner.2 ]
+  %v1 = load i32, ptr %p1, align 4
+  %j2.next = add nuw nsw i64 %j2, 1
+  %inner.2.ec = icmp eq i64 %j2.next, %M
+  br i1 %inner.2.ec, label %outer.latch, label %inner.2
+
+outer.latch:
+  %v1.lcssa = phi i32 [ %v1, %inner.2 ]
+  %s = add i32 %v0.lcssa, %v1.lcssa
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Loads of src[3i + j + {0,2}] in the inner loop. A group with a gap requires
+; non-wrapping pointers; %p0 and %p2 are inbounds and <nuw> in the inner loop,
+; but %p.outer may still wrap in the outer loop.
+define void @no_group_with_gap_in_inner_loop_may_wrap(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_with_gap_in_inner_loop_may_wrap'
+; CHECK:        WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:        WIDEN ir<%v2> = load ir<%p2>, align 4
+; CHECK:        WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i3 = mul i64 %i, 3
+  %p.outer = getelementptr i32, ptr %src, i64 %i3
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %p0 = getelementptr inbounds i32, ptr %p.outer, i64 %j
+  %p2 = getelementptr inbounds i8, ptr %p0, i64 8
+  %v0 = load i32, ptr %p0, align 4
+  %v2 = load i32, ptr %p2, align 4
+  %s = add i32 %v0, %v2
+  store i32 %s, ptr %gep.dst, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %i.next = add i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; A store that may alias the loads is between them in the inner loop, so no
+; group is formed.
+define void @no_group_store_between_members_in_inner_loop(ptr noalias %dst, ptr %src, ptr %other, i64 %stride, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_store_between_members_in_inner_loop'
+; CHECK:        WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:        WIDEN store ir<%other>, ir<0>, align 4
+; CHECK:        WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:        WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %jn = mul nsw i64 %j, %stride
+  %idx = add nsw i64 %i2, %jn
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  store i32 0, ptr %other, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  store i32 %s, ptr %gep.dst, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; Loads of src[2i + j*i + {0,1}] in the inner loop. The inner step %i differs
+; between lanes, so the loads have no outer-loop stride and form no group.
+define void @no_group_inner_step_varies_across_lanes(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_inner_step_varies_across_lanes'
+; CHECK:        WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:        WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %i2 = mul nsw i64 %i, 2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %ji = mul nsw i64 %j, %i
+  %off = add nsw i64 %i2, %ji
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %off
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %j.next = add nuw nsw i64 %j, 1
+  %inner.ec = icmp eq i64 %j.next, %M
+  br i1 %inner.ec, label %outer.latch, label %inner
+
+outer.latch:
+  %v0.lcssa = phi i32 [ %v0, %inner ]
+  %v1.lcssa = phi i32 [ %v1, %inner ]
+  %s = add i32 %v0.lcssa, %v1.lcssa
+  store i32 %s, ptr %gep.dst, align 4
+  %i.next = add nuw nsw i64 %i, 1
+  %outer.ec = icmp eq i64 %i.next, %N
+  br i1 %outer.ec, label %exit, label %outer.header, !llvm.loop !0
+
+exit:
+  ret void
+}
+
+; %stride is loaded in the outer loop, so SCEV treats it as variant in the
+; outer loop and finds no constant outer-loop stride.
+; TODO: Use that %stride is the same for all lanes.
+define void @no_group_step_loaded_in_outer_loop(ptr noalias %dst, ptr noalias %src, ptr noalias %stride.ptr, i64 %N, i64 %M) {
+; CHECK-LABEL: VPlan for loop in 'no_group_step_loaded_in_outer_loop'
+; CHECK:      WIDEN ir<%stride> = load ir<%stride.ptr>, align 8
+; CHECK:        WIDEN ir<%v0> = load ir<%p0>, align 4
+; CHECK:        WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:        WIDEN store ir<%gep.dst>, ir<%s>, align 4
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %stride = load i64, ptr %stride.ptr, align 8
+  %i2 = mul nsw i64 %i, 2
+  %gep.dst = getelementptr inbounds i32, ptr %dst, i64 %i
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer.header ], [ %j.next, %inner ]
+  %jn = mul nsw i64 %j, %stride
+  %idx = add nsw i64 %i2, %jn
+  %p0 = getelementptr inbounds i32, ptr %src, i64 %idx
+  %p1 = getelementptr inbounds i8, ptr %p0, i64 4
+  %v0 = load i32, ptr %p0, align 4
+  %v1 = load i32, ptr %p1, align 4
+  %s = add i32 %v0, %v1
+  store i32 %s, ptr %gep.dst, align 4
   %j.next = add nuw nsw i64 %j, 1
   %inner.ec = icmp eq i64 %j.next, %M
   br i1 %inner.ec, label %outer.latch, label %inner
