@@ -5670,10 +5670,12 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     if ((SizeInBits % SrcEltSizeInBits) != 0)
       return false;
 
+    // Collect straight into EltBits if no bitcast is needed.
     APInt UndefSrcElts;
     SmallVector<APInt, 64> SrcEltBits;
-    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, SrcEltBits) &&
-           CastBitData(UndefSrcElts, std::move(SrcEltBits));
+    SmallVectorImpl<APInt> &Bits = NumSrcElts == NumElts ? EltBits : SrcEltBits;
+    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, Bits) &&
+           CastBitData(UndefSrcElts, std::move(Bits));
   }
 
   // Extract constant bits from a broadcasted constant pool scalar.
@@ -37422,7 +37424,7 @@ bool X86TargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
   if (!Subtarget.hasVLX() && !VT.is512BitVector())
     return false;
-  if (!VT.isVector() || VT.getScalarType() == MVT::i1)
+  if (!VT.isVector())
     return false;
 
   return true;
