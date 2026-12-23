@@ -4,8 +4,7 @@
 ; RUN: llc -mtriple=amdgpu12.50 -mattr=+real-true16 < %s | FileCheck -check-prefixes=GCN,REAL16 %s
 ; RUN: not llc -global-isel=1 -mtriple=amdgpu12.50 -mattr=+real-true16 < %s 2>&1 | FileCheck -check-prefix=GISEL-ERR %s
 
-; FIXME: GlobalISel does not work with bf16. These RUN lines check that the
-; failure is still reported; turn them into regular checks once fixed.
+; FIXME: GlobalISel does not work with bf16.
 ; GISEL-ERR: LLVM ERROR: unable to legalize instruction: {{.*}} = G_FCOS {{.*}} (in function: cos_bf16)
 
 declare bfloat @llvm.cos.bf16(bfloat) #0
