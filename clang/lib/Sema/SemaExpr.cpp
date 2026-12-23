@@ -19083,7 +19083,7 @@ static bool isInitializerImmediateFunctionContext(const Sema &SemaRef,
 
 /// Explain why \p Value is consteval-only, at the location of the entity that
 /// makes it so if any, or at \p Loc otherwise.
-static void NoteConstevalOnlyValue(Sema &SemaRef, const APValue &Value,
+static void noteConstevalOnlyValue(Sema &SemaRef, const APValue &Value,
                                    SourceLocation Loc) {
   const APValue *Constituent = Value.getConstevalOnlyConstituent();
   if (!Constituent)
@@ -19116,7 +19116,7 @@ static void NoteConstevalOnlyValue(Sema &SemaRef, const APValue &Value,
   }
 }
 
-void Sema::CheckConstevalOnlyInitializer(const VarDecl *VD) {
+void Sema::checkConstevalOnlyInitializer(const VarDecl *VD) {
   // C++26 [expr.const.const]:
   //   Every immediate object shall be the object associated with a
   //   constexpr variable or a subobject thereof, [...]
@@ -19129,7 +19129,7 @@ void Sema::CheckConstevalOnlyInitializer(const VarDecl *VD) {
   const Expr *Init = VD->getInit();
   Diag(VD->getLocation(), diag::err_non_constexpr_var_consteval_only_value)
       << VD << Init->getSourceRange();
-  NoteConstevalOnlyValue(*this, *Value, Init->getExprLoc());
+  noteConstevalOnlyValue(*this, *Value, Init->getExprLoc());
 }
 
 ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
@@ -19264,7 +19264,7 @@ static void EvaluateAndDiagnoseImmediateInvocation(
     if (!FD->isConsteval())
       SemaRef.DiagnoseImmediateEscalatingReason(FD);
     if (ConstevalOnlyValue)
-      NoteConstevalOnlyValue(SemaRef, *ConstevalOnlyValue, CE->getBeginLoc());
+      noteConstevalOnlyValue(SemaRef, *ConstevalOnlyValue, CE->getBeginLoc());
     for (auto &Note : Notes)
       SemaRef.Diag(Note.first, Note.second);
     return;
@@ -19415,7 +19415,7 @@ static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
                  dyn_cast_if_present<TemplateParamObjectDecl>(D)) {
     SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_immediate_object_use)
         << /*template parameter object*/ 1 << TPO << E->getSourceRange();
-    NoteConstevalOnlyValue(SemaRef, TPO->getValue(), E->getBeginLoc());
+    noteConstevalOnlyValue(SemaRef, TPO->getValue(), E->getBeginLoc());
   } else if (D) {
     SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_immediate_object_use)
         << /*variable*/ 0 << D << E->getSourceRange();
@@ -19423,12 +19423,12 @@ static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
     SemaRef.Diag(Def->getLocation(), diag::note_declared_at);
     // The value of a deserialized variable may not be computed yet.
     if (const APValue *Value = Def->evaluateValue())
-      NoteConstevalOnlyValue(SemaRef, *Value, Def->getLocation());
+      noteConstevalOnlyValue(SemaRef, *Value, Def->getLocation());
   } else if (auto *Subst = dyn_cast<SubstNonTypeTemplateParmExpr>(E)) {
     SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_immediate_object_use)
         << /*template parameter*/ 2 << Subst->getParameter()
         << E->getSourceRange();
-    NoteConstevalOnlyValue(
+    noteConstevalOnlyValue(
         SemaRef,
         cast<ConstantExpr>(Subst->getReplacement())->getAPValueResult(),
         E->getBeginLoc());

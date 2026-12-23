@@ -7976,7 +7976,7 @@ public:
 
   /// Diagnose \p VD if it is not constexpr but its initializer produces a
   /// consteval-only value.
-  void CheckConstevalOnlyInitializer(const VarDecl *VD);
+  void checkConstevalOnlyInitializer(const VarDecl *VD);
 
   // Check that the SME attributes for PSTATE.ZA and PSTATE.SM are compatible.
   bool IsInvalidSMECallConversion(QualType FromType, QualType ToType);

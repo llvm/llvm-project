@@ -100,7 +100,7 @@ public:
   const APValue *find(const APValue &Value) {
     const APValue *Found = nullptr;
     Value.visit([&](const APValue &V) {
-      if (isConstevalOnlyScalar(V))
+      if (isConstevalOnlyValue(V))
         Found = &V;
       return !Found;
     });
@@ -108,7 +108,7 @@ public:
   }
 
 private:
-  bool isConstevalOnlyScalar(const APValue &V) {
+  bool isConstevalOnlyValue(const APValue &V) {
     switch (V.getKind()) {
     case APValue::Reflection:
       return V.getReflectionOperandKind() != ReflectionKind::Null;

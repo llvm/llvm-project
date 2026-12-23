@@ -549,6 +549,7 @@ public:
 
   /// Returns the constituent value (a reflection, lvalue or member pointer)
   /// that makes this value consteval-only, or null if it is not.
+  /// \p Incomplete whether this refers to a variable not defined yet.
   const APValue *getConstevalOnlyConstituent(bool *Incomplete = nullptr) const;
 
   bool isAbsent() const { return Kind == None; }

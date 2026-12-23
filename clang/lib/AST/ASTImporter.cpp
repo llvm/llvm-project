@@ -2706,6 +2706,8 @@ Error ASTNodeImporter::ImportInitializer(VarDecl *From, VarDecl *To) {
     EvaluatedStmt *ToEval = To->ensureEvaluatedStmt();
     ToEval->HasConstantInitialization = FromEval->HasConstantInitialization;
     ToEval->HasConstantDestruction = FromEval->HasConstantDestruction;
+    ToEval->IsImmediate = From->declaresOrRefersToImmediateObject();
+    ToEval->CheckedForImmediate = FromEval->CheckedForImmediate;
     // FIXME: Also import the initializer value.
   }
 
