@@ -197,6 +197,7 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Scalar.h"
+#include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/GuardUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
@@ -932,6 +933,10 @@ bool LoopPredication::isLoopProfitableToPredicate() {
   const auto LatchProbabilityThreshold = LatchExitProbability * ScaleFactor;
 
   for (const auto &ExitEdge : ExitEdges) {
+    // Like BranchProbabilityInfo, treat exits to deopt or unreachable as never
+    // taken.
+    if (IsBlockFollowedByDeoptOrUnreachable(ExitEdge.second))
+      continue;
     BranchProbability ExitingBlockProbability =
         ComputeBranchProbability(ExitEdge.first, ExitEdge.second);
     // Some exiting edge has higher probability than the latch exiting edge.

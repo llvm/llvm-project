@@ -715,14 +715,13 @@ void Preprocessor::HandlePragmaIncludeAlias(Token &Tok) {
     return;
 
   StringRef SourceFileName;
-  SmallString<128> FileNameBuffer;
+  SmallString<128> SourceBuffer;
   if (SourceFilenameTok.is(tok::header_name)) {
-    SourceFileName = getSpelling(SourceFilenameTok, FileNameBuffer);
+    SourceFileName = getSpelling(SourceFilenameTok, SourceBuffer);
   } else {
     Diag(Tok, diag::warn_pragma_include_alias_expected_filename);
     return;
   }
-  FileNameBuffer.clear();
 
   // Now we expect a comma, followed by another include name
   Lex(Tok);
@@ -736,8 +735,9 @@ void Preprocessor::HandlePragmaIncludeAlias(Token &Tok) {
     return;
 
   StringRef ReplaceFileName;
+  SmallString<128> ReplaceBuffer;
   if (ReplaceFilenameTok.is(tok::header_name)) {
-    ReplaceFileName = getSpelling(ReplaceFilenameTok, FileNameBuffer);
+    ReplaceFileName = getSpelling(ReplaceFilenameTok, ReplaceBuffer);
   } else {
     Diag(Tok, diag::warn_pragma_include_alias_expected_filename);
     return;

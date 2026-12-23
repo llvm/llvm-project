@@ -245,9 +245,6 @@ function (add_flangrt_library name)
       target_compile_options(${tgtname} PRIVATE
         # Always enable preprocessor regardless of file extension
         "$<$<COMPILE_LANGUAGE:Fortran>:-cpp>"
-
-        # Missing type descriptors are expected for intrinsic modules
-        "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-mmlir;SHELL:-ignore-missing-type-desc>"
       )
     endif ()
 

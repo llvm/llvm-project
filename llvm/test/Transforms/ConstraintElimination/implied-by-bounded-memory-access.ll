@@ -192,15 +192,12 @@ next:
   ret i8 %add
 }
 
-; Negative tests.
-
 define i8 @load_global_overaligned(i64 %idx) {
 ; CHECK-LABEL: define i8 @load_global_overaligned(
 ; CHECK-SAME: i64 [[IDX:%.*]]) {
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr nuw i8, ptr @g_overaligned, i64 [[IDX]]
 ; CHECK-NEXT:    [[LOAD:%.*]] = load i8, ptr [[GEP]], align 1
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IDX]], 5
-; CHECK-NEXT:    [[ZEXT:%.*]] = zext i1 [[CMP]] to i8
+; CHECK-NEXT:    [[ZEXT:%.*]] = zext i1 true to i8
 ; CHECK-NEXT:    [[ADD:%.*]] = add i8 [[LOAD]], [[ZEXT]]
 ; CHECK-NEXT:    ret i8 [[ADD]]
 ;
@@ -211,6 +208,8 @@ define i8 @load_global_overaligned(i64 %idx) {
   %add = add i8 %load, %zext
   ret i8 %add
 }
+
+; Negative tests.
 
 define i8 @load_global_external(i64 %idx) {
 ; CHECK-LABEL: define i8 @load_global_external(

@@ -76,8 +76,7 @@ private:
   void spillCalleeSavedRegisterWithoutBlockOps(
       MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
       const CalleeSavedInfo &CS, const SIInstrInfo *TII,
-      const SIRegisterInfo &TRI,
-      const std::optional<SparseBitVector<>> &LiveInRoots) const;
+      const SIRegisterInfo &TRI, const SparseBitVector<> &LiveInRoots) const;
 
 public:
   bool spillCalleeSavedRegisters(MachineBasicBlock &MBB,

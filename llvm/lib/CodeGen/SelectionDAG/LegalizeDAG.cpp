@@ -4706,17 +4706,9 @@ bool SelectionDAGLegalize::ExpandNode(SDNode *Node) {
     Results.push_back(Node->getOperand(0));
     break;
   case ISD::LRINT:
-  case ISD::LLRINT: {
-    SDValue Arg = Node->getOperand(0);
-    EVT ArgVT = Arg.getValueType();
-    EVT ResVT = Node->getValueType(0);
-    SDLoc DL(Node);
-    SDValue RoundNode = DAG.getNode(ISD::FRINT, DL, ArgVT, Arg);
-    SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
-    // Non-deterministic results are equivalent to freeze poison.
-    Results.push_back(DAG.getFreeze(ConvertNode));
+  case ISD::LLRINT:
+    Results.push_back(TLI.expandXRINT(Node, DAG));
     break;
-  }
   case ISD::ADDRSPACECAST:
     Results.push_back(DAG.UnrollVectorOp(Node));
     break;

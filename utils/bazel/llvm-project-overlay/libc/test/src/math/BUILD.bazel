@@ -123,6 +123,50 @@ math_mpfr_test(
     ],
 )
 
+math_mpfr_test(
+    name = "bf16addl",
+    hdrs = ["AddTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_mpfr_test(
+    name = "bf16divl",
+    hdrs = ["DivTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
+math_mpfr_test(
+    name = "bf16fmal",
+    hdrs = ["FmaTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+        "//libc/src/stdlib:rand",
+        "//libc/src/stdlib:srand",
+    ],
+)
+
+math_mpfr_test(
+    name = "bf16mull",
+    hdrs = ["MulTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+        "//libc/src/stdlib:rand",
+        "//libc/src/stdlib:srand",
+    ],
+)
+
+math_mpfr_test(
+    name = "bf16subl",
+    hdrs = ["SubTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
+    ],
+)
+
 math_mpfr_test(name = "cbrt")
 
 math_mpfr_test(
@@ -175,6 +219,11 @@ math_mpfr_test(
 
 math_mpfr_test(
     name = "copysignf",
+    hdrs = ["CopySignTest.h"],
+)
+
+math_mpfr_test(
+    name = "copysignl",
     hdrs = ["CopySignTest.h"],
 )
 
@@ -267,9 +316,9 @@ math_mpfr_test(
     name = "dmulf128",
     hdrs = ["MulTest.h"],
     deps = [
-        "//libc:rand",
-        "//libc:srand",
         "//libc/src/__support/FPUtil:float128",
+        "//libc/src/stdlib:rand",
+        "//libc/src/stdlib:srand",
     ],
 )
 
@@ -441,6 +490,11 @@ math_mpfr_test(
 
 math_mpfr_test(
     name = "fdim",
+    hdrs = ["FDimTest.h"],
+)
+
+math_mpfr_test(
+    name = "fdiml",
     hdrs = ["FDimTest.h"],
 )
 
@@ -647,6 +701,16 @@ math_mpfr_test(
 )
 
 math_mpfr_test(
+    name = "fmaxl",
+    hdrs = ["FMaxTest.h"],
+)
+
+math_mpfr_test(
+    name = "fminl",
+    hdrs = ["FMinTest.h"],
+)
+
+math_mpfr_test(
     name = "frexpf16",
     hdrs = ["FrexpTest.h"],
 )
@@ -708,6 +772,10 @@ math_mpfr_test(
 math_mpfr_test(
     name = "hypot",
     hdrs = ["HypotTest.h"],
+    deps = [
+        "//libc/src/__support/math:hypot_double_eval",
+        "//libc/src/__support/math:hypot_integer_eval",
+    ],
 )
 
 math_mpfr_test(
@@ -723,6 +791,10 @@ math_mpfr_test(
     hdrs = [
         "HypotTest.h",
         "hypotf_hard_to_round.h",
+    ],
+    deps = [
+        "//libc/src/__support/math:hypotf_double_eval",
+        "//libc/src/__support/math:hypotf_integer_eval",
     ],
 )
 
@@ -744,12 +816,22 @@ math_mpfr_test(
 )
 
 math_mpfr_test(
+    name = "ilogbl",
+    hdrs = ["ILogbTest.h"],
+)
+
+math_mpfr_test(
     name = "ldexp",
     hdrs = ["LdExpTest.h"],
 )
 
 math_mpfr_test(
     name = "ldexpf",
+    hdrs = ["LdExpTest.h"],
+)
+
+math_mpfr_test(
+    name = "ldexpl",
     hdrs = ["LdExpTest.h"],
 )
 
@@ -807,6 +889,11 @@ math_mpfr_test(
 math_mpfr_test(
     name = "llroundl",
     hdrs = ["RoundToIntegerTest.h"],
+)
+
+math_mpfr_test(
+    name = "logbl",
+    hdrs = ["LogbTest.h"],
 )
 
 math_mpfr_test(
@@ -926,6 +1013,11 @@ math_mpfr_test(
 )
 
 math_mpfr_test(
+    name = "modfl",
+    hdrs = ["ModfTest.h"],
+)
+
+math_mpfr_test(
     name = "modff",
     hdrs = ["ModfTest.h"],
 )
@@ -984,6 +1076,11 @@ math_mpfr_test(
 
 math_mpfr_test(
     name = "nextafterf",
+    hdrs = ["NextAfterTest.h"],
+)
+
+math_mpfr_test(
+    name = "nextafterl",
     hdrs = ["NextAfterTest.h"],
 )
 
@@ -1117,6 +1214,14 @@ math_mpfr_test(
 
 math_mpfr_test(
     name = "scalbn",
+    hdrs = [
+        "LdExpTest.h",
+        "ScalbnTest.h",
+    ],
+)
+
+math_mpfr_test(
+    name = "scalbnl",
     hdrs = [
         "LdExpTest.h",
         "ScalbnTest.h",

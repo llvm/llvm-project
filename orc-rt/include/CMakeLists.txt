@@ -16,17 +16,19 @@ set(ORC_RT_HEADERS
     orc-rt-c/support/RTTI.h
     orc-rt-c/support/WrapperFunction.h
     orc-rt/bedrock/BootstrapInfo.h
+    orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h
     orc-rt/bedrock/ExecutorProcessInfo.h
     orc-rt/bedrock/InProcessControllerAccess.h
     orc-rt/bedrock/NativeDylibManager.h
     orc-rt/bedrock/LoaderEngine.h
-    orc-rt/bedrock/QueueingRunner.h
+    orc-rt/bedrock/QueueingTaskDispatcher.h
     orc-rt/bedrock/Service.h
     orc-rt/bedrock/Session.h
     orc-rt/bedrock/SimpleNativeMemoryMap.h
     orc-rt/bedrock/SimpleSymbolTable.h
+    orc-rt/bedrock/TaskDispatcher.h
     orc-rt/bedrock/TaskGroup.h
-    orc-rt/bedrock/ThreadPoolRunner.h
+    orc-rt/bedrock/ThreadPoolTaskDispatcher.h
     orc-rt/bedrock/sps/AllSPSCI.h
     orc-rt/bedrock/sps/CallSPSCI.h
     orc-rt/bedrock/sps/GDBJITRegistrarSPSCI.h

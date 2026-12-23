@@ -54,6 +54,25 @@ TEST(LinkGraphTest, AddressAccess) {
   EXPECT_EQ(B1.getFixupAddress(E1), B1Addr + 8) << "Incorrect fixup address";
 }
 
+TEST(LinkGraphTest, EdgeOffsetAbove4GiB) {
+  // A block covers a whole section, which (e.g. for debug info) can exceed
+  // 4 GiB. Check that edge offsets past 4 GiB are not truncated.
+  LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
+              Triple("x86_64-unknown-linux-gnu"), 8, SubtargetFeatures(),
+              getGenericEdgeKindName);
+  auto &Sec = G.createSection(".debug_line", orc::MemProt::Read);
+  orc::ExecutorAddr BAddr(0x1000);
+  auto &B = G.createContentBlock(Sec, BlockContent, BAddr, 8, 0);
+  auto &S = G.addDefinedSymbol(B, 0, "S", 4, Linkage::Strong, Scope::Default,
+                               false, false);
+  constexpr Edge::OffsetT Offset = (1ULL << 32) + 0x10;
+  B.addEdge(Edge::FirstRelocation, Offset, S, 0);
+  auto &E = *B.edges().begin();
+
+  EXPECT_EQ(E.getOffset(), Offset) << "Edge offset truncated";
+  EXPECT_EQ(B.getFixupAddress(E), BAddr + Offset) << "Incorrect fixup address";
+}
+
 TEST(LinkGraphTest, DefinedSymbolProperties) {
   // Check that Section::empty behaves as expected.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
