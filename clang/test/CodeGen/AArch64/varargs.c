@@ -890,7 +890,8 @@ v2u8 simple_v2u8(void) {
 
 // CHECK: [[VAARG_IN_REG]]
 // CHECK: [[REG_TOP:%.+]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @the_list, i64 8)
-// CHECK: [[REG_ADDR:%.+]] = getelementptr inbounds i8, ptr [[REG_TOP]], i32 [[GR_OFFS]]
+// CHECK: [[GR_OFFS_EXT:%.+]] = sext i32 [[GR_OFFS]] to i64
+// CHECK: [[REG_ADDR:%.+]] = getelementptr inbounds i8, ptr [[REG_TOP]], i64 [[GR_OFFS_EXT]]
 // CHECK-BE: [[REG_ADDR_ALIGNED:%.+]] = getelementptr inbounds i8, ptr [[REG_ADDR]], i64 6
 // CHECK: br label %[[VAARG_END:.+]]
 
