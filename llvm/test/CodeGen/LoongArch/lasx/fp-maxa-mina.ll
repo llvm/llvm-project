@@ -835,3 +835,135 @@ entry:
   %r = select <8 x i1> %cmp.a, <8 x float> %a, <8 x float> %sel.b
   ret <8 x float> %r
 }
+
+; The constants are padded with poison elements when widening the vectors.
+define <6 x float> @fmaxa_const_v6f32(<6 x float> %a) nounwind {
+; CHECK-LABEL: fmaxa_const_v6f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
+; CHECK-NEXT:    xvldi $xr2, -1424
+; CHECK-NEXT:    xvfmax.s $xr3, $xr0, $xr2
+; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr1, $xr2
+; CHECK-NEXT:    xvbitsel.v $xr3, $xr3, $xr2, $xr4
+; CHECK-NEXT:    xvfcmp.clt.s $xr1, $xr2, $xr1
+; CHECK-NEXT:    xvbitsel.v $xr0, $xr3, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %abs.a = call <6 x float> @llvm.fabs.v6f32(<6 x float> %a)
+  %m = call <6 x float> @llvm.maxnum.v6f32(<6 x float> %a, <6 x float> <float 1.0, float 1.0, float 1.0, float 1.0, float 1.0, float 1.0>)
+  %cmp.c = fcmp ogt <6 x float> <float 1.0, float 1.0, float 1.0, float 1.0, float 1.0, float 1.0>, %abs.a
+  %sel.c = select <6 x i1> %cmp.c, <6 x float> <float 1.0, float 1.0, float 1.0, float 1.0, float 1.0, float 1.0>, <6 x float> %m
+  %cmp.a = fcmp ogt <6 x float> %abs.a, <float 1.0, float 1.0, float 1.0, float 1.0, float 1.0, float 1.0>
+  %r = select <6 x i1> %cmp.a, <6 x float> %a, <6 x float> %sel.c
+  ret <6 x float> %r
+}
+
+define <5 x float> @fmaxa_nonsplat_const_v5f32(<5 x float> %a) nounwind {
+; CHECK-LABEL: fmaxa_nonsplat_const_v5f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI32_0)
+; CHECK-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI32_0)
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI32_1)
+; CHECK-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI32_1)
+; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
+; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
+; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr3, $xr2
+; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr5
+; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
+; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    ret
+entry:
+  %abs.a = call <5 x float> @llvm.fabs.v5f32(<5 x float> %a)
+  %m = call <5 x float> @llvm.maxnum.v5f32(<5 x float> %a, <5 x float> <float 1.0, float -2.0, float 3.0, float -4.0, float 5.0>)
+  %cmp.c = fcmp ogt <5 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0>, %abs.a
+  %sel.c = select <5 x i1> %cmp.c, <5 x float> <float 1.0, float -2.0, float 3.0, float -4.0, float 5.0>, <5 x float> %m
+  %cmp.a = fcmp ogt <5 x float> %abs.a, <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0>
+  %r = select <5 x i1> %cmp.a, <5 x float> %a, <5 x float> %sel.c
+  ret <5 x float> %r
+}
+
+define <3 x double> @fmina_negative_const_v3f64(<3 x double> %a) nounwind {
+; LA32-LABEL: fmina_negative_const_v3f64:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI33_0)
+; LA32-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI33_0)
+; LA32-NEXT:    xvand.v $xr1, $xr0, $xr1
+; LA32-NEXT:    xvldi $xr2, -896
+; LA32-NEXT:    xvfmin.d $xr3, $xr0, $xr2
+; LA32-NEXT:    xvldi $xr4, -1024
+; LA32-NEXT:    xvfcmp.clt.d $xr5, $xr4, $xr1
+; LA32-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
+; LA32-NEXT:    xvfcmp.clt.d $xr1, $xr1, $xr4
+; LA32-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: fmina_negative_const_v3f64:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    xvbitclri.d $xr1, $xr0, 63
+; LA64-NEXT:    xvldi $xr2, -896
+; LA64-NEXT:    xvfmin.d $xr3, $xr0, $xr2
+; LA64-NEXT:    xvldi $xr4, -1024
+; LA64-NEXT:    xvfcmp.clt.d $xr5, $xr4, $xr1
+; LA64-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
+; LA64-NEXT:    xvfcmp.clt.d $xr1, $xr1, $xr4
+; LA64-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
+; LA64-NEXT:    ret
+entry:
+  %abs.a = call <3 x double> @llvm.fabs.v3f64(<3 x double> %a)
+  %m = call <3 x double> @llvm.minnum.v3f64(<3 x double> %a, <3 x double> <double -2.0, double -2.0, double -2.0>)
+  %cmp.c = fcmp olt <3 x double> <double 2.0, double 2.0, double 2.0>, %abs.a
+  %sel.c = select <3 x i1> %cmp.c, <3 x double> <double -2.0, double -2.0, double -2.0>, <3 x double> %m
+  %cmp.a = fcmp olt <3 x double> %abs.a, <double 2.0, double 2.0, double 2.0>
+  %r = select <3 x i1> %cmp.a, <3 x double> %a, <3 x double> %sel.c
+  ret <3 x double> %r
+}
+
+; Poison elements of the compared constant can be ignored.
+define <8 x float> @fmaxa_poison_const_v8f32(<8 x float> %a) nounwind {
+; CHECK-LABEL: fmaxa_poison_const_v8f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI34_0)
+; CHECK-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI34_0)
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI34_1)
+; CHECK-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI34_1)
+; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
+; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
+; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr3, $xr2
+; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr5
+; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
+; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    ret
+entry:
+  %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
+  %m = call <8 x float> @llvm.maxnum.v8f32(<8 x float> %a, <8 x float> <float 1.0, float -2.0, float 3.0, float -4.0, float 5.0, float -6.0, float 7.0, float -8.0>)
+  %cmp.c = fcmp ogt <8 x float> <float 1.0, float poison, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float poison>, %abs.a
+  %sel.c = select <8 x i1> %cmp.c, <8 x float> <float 1.0, float -2.0, float 3.0, float -4.0, float 5.0, float -6.0, float 7.0, float -8.0>, <8 x float> %m
+  %cmp.a = fcmp ogt <8 x float> %abs.a, <float 1.0, float poison, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float poison>
+  %r = select <8 x i1> %cmp.a, <8 x float> %a, <8 x float> %sel.c
+  ret <8 x float> %r
+}
+
+; Negative test: the constant compared is defined where the one selected is not.
+define <8 x float> @no_fmaxa_poison_const_v8f32(<8 x float> %a) nounwind {
+; CHECK-LABEL: no_fmaxa_poison_const_v8f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI35_0)
+; CHECK-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI35_0)
+; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI35_1)
+; CHECK-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI35_1)
+; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
+; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
+; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr3, $xr2
+; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr5
+; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
+; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    ret
+entry:
+  %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
+  %m = call <8 x float> @llvm.maxnum.v8f32(<8 x float> %a, <8 x float> <float 1.0, float -2.0, float 3.0, float -4.0, float 5.0, float -6.0, float 7.0, float poison>)
+  %cmp.c = fcmp ogt <8 x float> <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0>, %abs.a
+  %sel.c = select <8 x i1> %cmp.c, <8 x float> <float 1.0, float -2.0, float 3.0, float -4.0, float 5.0, float -6.0, float 7.0, float poison>, <8 x float> %m
+  %cmp.a = fcmp ogt <8 x float> %abs.a, <float 1.0, float 2.0, float 3.0, float 4.0, float 5.0, float 6.0, float 7.0, float 8.0>
+  %r = select <8 x i1> %cmp.a, <8 x float> %a, <8 x float> %sel.c
+  ret <8 x float> %r
+}
