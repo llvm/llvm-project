@@ -49,42 +49,24 @@ TEST_CONSTEXPR_CXX20 bool test()
     return true;
 }
 
+// Test a range that is large enough to not always use the heap-based implementation.
 template <class T, class Iter>
 void test_large() {
-  const int n     = 300;
-  const int ks[]  = {0, 1, 32, 64, 65, 150, 299, 300};
-  int orig[n]     = {};
-  int expected[n] = {};
-  T work[n];
-  for (int pat = 0; pat < 5; ++pat) {
-    unsigned state = 98765u + static_cast<unsigned>(pat) * 131u;
-    for (int i = 0; i < n; ++i) {
-      if (pat == 0)
-        orig[i] = i;
-      else if (pat == 1)
-        orig[i] = n - i;
-      else if (pat == 2)
-        orig[i] = 7;
-      else if (pat == 3)
-        orig[i] = (i < n / 2) ? i : (n - i);
-      else {
-        state   = state * 1664525u + 1013904223u;
-        orig[i] = static_cast<int>(state >> 16);
-      }
-      expected[i] = orig[i];
-    }
-    std::sort(expected, expected + n);
+  const int n = 300;
+  for (int m = 0; m <= n; ++m) {
+    // 0, 1, ..., 149, 150, 149, ..., 1: both ends are small, which leads to bad pivots.
+    T work[n];
+    for (int i = 0; i < n; ++i)
+      work[i] = T(i < n / 2 ? i : n - i);
 
-    for (unsigned ki = 0; ki < sizeof(ks) / sizeof(ks[0]); ++ki) {
-      const int k = ks[ki];
-      for (int i = 0; i < n; ++i)
-        work[i] = T(orig[i]);
-      std::partial_sort(Iter(work), Iter(work + k), Iter(work + n));
-      for (int i = 0; i < k; ++i)
-        assert(work[i] == T(expected[i]));
-      for (int i = k; i < n; ++i)
-        assert(k == 0 || !(work[i] < work[k - 1]));
-    }
+    std::partial_sort(Iter(work), Iter(work + m), Iter(work + n));
+
+    // The smallest elements are sorted, and sorting the others must sort the whole range.
+    for (int i = 0; i < m; ++i)
+      assert(work[i] == T((i + 1) / 2));
+    std::sort(work + m, work + n);
+    for (int i = m; i < n; ++i)
+      assert(work[i] == T((i + 1) / 2));
   }
 }
 
