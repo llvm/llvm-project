@@ -889,7 +889,7 @@ protected:
   using WorkListElement = const MemRegion *;
   using WorkList = SmallVector<WorkListElement, 10>;
 
-  llvm::SmallPtrSet<const MemRegion *, 16> Visited;
+  llvm::SmallPtrSet<WorkListElement, 16> Visited;
 
   WorkList WL;
 
