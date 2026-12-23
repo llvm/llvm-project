@@ -87,7 +87,7 @@ Error M68kCodeGenPassBuilder::addGlobalInstructionSelect(
 }
 
 void M68kCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kExpandPseudoPass when it has been ported.
+  addMachineFunctionPass(M68kExpandPseudoPass(), PMW);
 }
 
 void M68kCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
