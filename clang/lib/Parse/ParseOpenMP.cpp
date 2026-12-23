@@ -3433,6 +3433,7 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
   case OMPC_depth:
   case OMPC_align:
   case OMPC_message:
+  case OMPC_graph_id:
   case OMPC_ompx_dyn_cgroup_mem:
   case OMPC_dyn_groupprivate:
   case OMPC_transparent:
@@ -3566,6 +3567,7 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
   case OMPC_reverse_offload:
   case OMPC_dynamic_allocators:
   case OMPC_full:
+  case OMPC_graph_reset:
     // OpenMP [2.7.1, Restrictions, p. 9]
     //  Only one ordered clause can appear on a loop directive.
     // OpenMP [2.7.1, Restrictions, C/C++, p. 4]
@@ -3579,8 +3581,9 @@ OMPClause *Parser::ParseOpenMPClause(OpenMPDirectiveKind DKind,
       ErrorFound = true;
     }
 
-    if (getLangOpts().OpenMP >= 60 &&
-        (CKind == OMPC_nowait || CKind == OMPC_nogroup) &&
+    if (((getLangOpts().OpenMP >= 60 &&
+          (CKind == OMPC_nowait || CKind == OMPC_nogroup)) ||
+         CKind == OMPC_graph_reset) &&
         PP.LookAhead(/*N=*/0).is(tok::l_paren))
       Clause = ParseOpenMPSingleExprClause(CKind, WrongDirective);
     else
