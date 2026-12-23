@@ -15085,16 +15085,17 @@ SDValue SITargetLowering::performAndCombine(SDNode *N,
         unsigned Shift = CShift->getZExtValue();
         unsigned NB = CRHS->getAPIntValue().countr_zero();
         unsigned Offset = NB + Shift;
-        if ((Offset & (Bits - 1)) == 0) { // Starts at a byte or word boundary.
+        // Skip the high byte to avoid an infinite loop. A bfe of the high
+        // byte is folded to a srl, and the generic combine turns the
+        // resulting shl (srl) back into this and.
+        if ((Offset & (Bits - 1)) == 0 && // Starts at a byte or word boundary.
+            (Bits != 8 || Offset != 24)) {
           SDLoc SL(N);
           SDValue BFE =
               DAG.getNode(AMDGPUISD::BFE_U32, SL, MVT::i32, LHS->getOperand(0),
                           DAG.getConstant(Offset, SL, MVT::i32),
                           DAG.getConstant(Bits, SL, MVT::i32));
-          EVT NarrowVT = EVT::getIntegerVT(*DAG.getContext(), Bits);
-          SDValue Ext = DAG.getNode(ISD::AssertZext, SL, VT, BFE,
-                                    DAG.getValueType(NarrowVT));
-          SDValue Shl = DAG.getNode(ISD::SHL, SDLoc(LHS), VT, Ext,
+          SDValue Shl = DAG.getNode(ISD::SHL, SDLoc(LHS), VT, BFE,
                                     DAG.getConstant(NB, SDLoc(CRHS), MVT::i32));
           return Shl;
         }
