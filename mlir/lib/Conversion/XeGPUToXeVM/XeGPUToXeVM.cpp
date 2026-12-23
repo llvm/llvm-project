@@ -555,6 +555,28 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
       return rewriter.notifyMatchFailure(
           op, "Expected element type bit width to be multiple of 8.");
     auto tileW = tdescTy.getDimSize(tileRank - 1);
+    // Widen a plain 64-byte-wide 2D block load (one 32-bit dword per lane:
+    // tileW = 32 for 16-bit, 64 for 8-bit, 128 for 4-bit) with array_length = 1
+    // to a 32-bit block load (elem_size_in_bits = 32, tile_width = 16).
+    if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {
+      if (tileRank >= 2 && tdescTy.getArrayLength() == 1 &&
+          !op.getPacked().value_or(false) && !op.getTranspose() &&
+          elemBitSize < 32 && (32 % elemBitSize == 0)) {
+        int64_t packFactor = 32 / elemBitSize;
+        if (tileW == executionSize * packFactor) {
+          if (auto column = getConstantIntValue(mixedOffsets[tileRank - 1]);
+              column && *column % packFactor != 0)
+            return op.emitOpError(
+                "32-bit widened block load requires a dword-aligned column "
+                "offset");
+          elemType = rewriter.getI32Type();
+          elemBitSize = 32;
+          isSubByte = false;
+          tileW = executionSize;
+          wScaleFactor = packFactor;
+        }
+      }
+    }
     // For sub byte types, only 4bits are currently supported.
     if (isSubByte) {
       if (elemBitSize != 4)
