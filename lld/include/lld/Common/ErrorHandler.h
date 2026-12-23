@@ -159,23 +159,26 @@ enum class DiagLevel { None, Log, Msg, Warn, Err, Fatal };
 // if the tasks ran serially.
 class DeferredDiags {
   struct Diag {
-    size_t task;
+    size_t taskIdx;
     ErrorHandler *e;
     DiagLevel level;
     std::string msg;
+    // The stream for DiagLevel::Msg.
+    llvm::raw_ostream *os;
   };
   std::mutex mu;
   std::vector<Diag> diags;
 
 public:
-  // Run fn, buffering its diagnostics. A fatal error in fn reports the buffered
-  // diagnostics and exits immediately.
-  void run(size_t task, llvm::function_ref<void()> fn);
+  // Run fn, buffering its diagnostics. A fatal error in fn is reported
+  // immediately and discards the buffered diagnostics.
+  void run(size_t taskIdx, llvm::function_ref<void()> fn);
   // Report the buffered diagnostics.
   void flush();
 
   // If the current thread is in run(), buffer the diagnostic and return true.
-  static bool defer(ErrorHandler &e, DiagLevel level, const Twine &msg);
+  static bool defer(ErrorHandler &e, DiagLevel level, const Twine &msg,
+                    llvm::raw_ostream *os = nullptr);
 };
 
 // A class that synchronizes thread writing to the same stream similar
