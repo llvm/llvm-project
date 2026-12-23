@@ -18,7 +18,6 @@ from mlir.dsl.plugins.decorators.jit import func
 from mlir.dsl.plugins.type_ops import UpstreamDialectTypeOps, arith
 from mlir.dsl.types.typing import Boolean, Float32, Float64, Int32, Int64, Integer
 
-
 # ===----------------------------------------------------------------------===
 # ===----           sub-DSL Implementation                         ====----===
 # ===----------------------------------------------------------------------===
@@ -151,8 +150,7 @@ def casts(a: Int32, w: Int64, x: Float64) -> Float32:
 casts(1, 2, 3.0)
 
 
-class Bit(Integer, width=1, mlir_type=T.bool):
-    ...
+class Bit(Integer, width=1, mlir_type=T.bool): ...
 
 
 @jit

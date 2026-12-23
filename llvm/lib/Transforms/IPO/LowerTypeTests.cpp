@@ -580,20 +580,18 @@ public:
 
 struct ICallBranchFunnel final
     : TrailingObjects<ICallBranchFunnel, GlobalTypeMember *> {
-  static ICallBranchFunnel *create(BumpPtrAllocator &Alloc, CallInst *CI,
+  static ICallBranchFunnel *create(BumpPtrAllocator &Alloc,
                                    ArrayRef<GlobalTypeMember *> Targets,
                                    unsigned UniqueId) {
     auto *Call = static_cast<ICallBranchFunnel *>(
         Alloc.Allocate(totalSizeToAlloc<GlobalTypeMember *>(Targets.size()),
                        alignof(ICallBranchFunnel)));
-    Call->CI = CI;
     Call->UniqueId = UniqueId;
     Call->NTargets = Targets.size();
     llvm::copy(Targets, Call->getTrailingObjects());
     return Call;
   }
 
-  CallInst *CI;
   ArrayRef<GlobalTypeMember *> targets() const {
     return getTrailingObjects(NTargets);
   }
@@ -2932,9 +2930,9 @@ bool LowerTypeTestsModule::lower() {
       }
 
       GlobalClasses.unionSets(
-          CurSet, GlobalClasses.findLeader(
-                      GlobalClasses.insert(ICallBranchFunnel::create(
-                          Alloc, CI, Targets, ++CurUniqueId))));
+          CurSet,
+          GlobalClasses.findLeader(GlobalClasses.insert(
+              ICallBranchFunnel::create(Alloc, Targets, ++CurUniqueId))));
     }
   }
 

@@ -25,7 +25,7 @@
                  __min_vector_width__(128)))
 
 #define _mm_cvtts_roundsd_i32(__A, __R)                                        \
-  ((int)__builtin_ia32_vcvttsd2sis32((__v2df)(__m128)(__A), (const int)(__R)))
+  ((int)__builtin_ia32_vcvttsd2sis32((__v2df)(__m128d)(__A), (const int)(__R)))
 
 #define _mm_cvtts_roundsd_si32(__A, __R)                                       \
   ((int)__builtin_ia32_vcvttsd2sis32((__v2df)(__m128d)(__A), (const int)(__R)))
@@ -151,7 +151,7 @@ _mm_mask_cvtts_pd_epi32(__m128i __W, __mmask8 __U, __m128d __A) {
 }
 
 static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_maskz_cvtts_pd_epi32(__mmask16 __U, __m128d __A) {
+_mm_maskz_cvtts_pd_epi32(__mmask8 __U, __m128d __A) {
   return ((__m128i)__builtin_ia32_vcvttpd2dqs128_mask(
       (__v2df)__A, (__v4si)(__m128i)_mm_setzero_si128(), __U));
 }

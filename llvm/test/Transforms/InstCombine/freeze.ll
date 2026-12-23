@@ -1059,6 +1059,35 @@ exit:                                             ; preds = %loop
   ret void
 }
 
+; Make sure we drop the poison-generating flags on the phi.
+define void @fold_phi_drop_phi_flags(float %init, float %n) {
+; CHECK-LABEL: define void @fold_phi_drop_phi_flags(
+; CHECK-SAME: float [[INIT:%.*]], float [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze float [[INIT]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[I:%.*]] = phi float [ [[INIT_FR]], %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[I_NEXT]] = fadd float [[I]], 1.000000e+00
+; CHECK-NEXT:    [[COND:%.*]] = fcmp oeq float [[I_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi nnan ninf float [ %init, %entry ], [ %i.next, %loop ]
+  %i.fr = freeze float %i
+  %i.next = fadd nnan ninf float %i.fr, 1.0
+  %cond = fcmp oeq float %i.next, %n
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 define void @fold_phi_non_add(i32 %init, i32 %n) {
 ; CHECK-LABEL: define void @fold_phi_non_add(
 ; CHECK-SAME: i32 [[INIT:%.*]], i32 [[N:%.*]]) {
@@ -1553,6 +1582,110 @@ exit:
   ret void
 }
 
+; Make sure we reinfer the flags on %step after folding the freeze.
+define void @fold_phi_drop_flags_reinfer(i32 %init, i32 noundef range(i32 0, 256) %x, i1 %c) {
+; CHECK-LABEL: define void @fold_phi_drop_flags_reinfer(
+; CHECK-SAME: i32 [[INIT:%.*]], i32 noundef range(i32 0, 256) [[X:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[STEP:%.*]] = shl nuw nsw i32 [[X]], 2
+; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze i32 [[INIT]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[INIT_FR]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use_i32(i32 [[IV]])
+; CHECK-NEXT:    [[IV_NEXT]] = add i32 [[IV]], [[STEP]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %step = shl nuw nsw i32 %x, 2
+  br label %loop
+
+loop:
+  %iv = phi i32 [ %init, %entry ], [ %iv.next, %loop ]
+  %iv.fr = freeze i32 %iv
+  call void @use_i32(i32 %iv.fr)
+  %iv.next = add nuw nsw i32 %iv.fr, %step
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+declare void @use_nxv2i32(<vscale x 2 x i32>)
+declare void @use_v4i32(<4 x i32>)
+
+define void @fold_phi_splat_step_scalable(<vscale x 2 x i32> %init, i32 noundef %x, i1 %c) {
+; CHECK-LABEL: define void @fold_phi_splat_step_scalable(
+; CHECK-SAME: <vscale x 2 x i32> [[INIT:%.*]], i32 noundef [[X:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[STEP:%.*]] = shl i32 [[X]], 2
+; CHECK-NEXT:    [[STEP_INS:%.*]] = insertelement <vscale x 2 x i32> poison, i32 [[STEP]], i64 0
+; CHECK-NEXT:    [[STEP_SPLAT:%.*]] = shufflevector <vscale x 2 x i32> [[STEP_INS]], <vscale x 2 x i32> poison, <vscale x 2 x i32> zeroinitializer
+; CHECK-NEXT:    [[INIT_FR:%.*]] = freeze <vscale x 2 x i32> [[INIT]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV_FR:%.*]] = phi <vscale x 2 x i32> [ [[INIT_FR]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use_nxv2i32(<vscale x 2 x i32> [[IV_FR]])
+; CHECK-NEXT:    [[IV_NEXT]] = add <vscale x 2 x i32> [[IV_FR]], [[STEP_SPLAT]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %step = shl nuw nsw i32 %x, 2
+  %step.ins = insertelement <vscale x 2 x i32> poison, i32 %step, i64 0
+  %step.splat = shufflevector <vscale x 2 x i32> %step.ins, <vscale x 2 x i32> poison, <vscale x 2 x i32> zeroinitializer
+  br label %loop
+
+loop:
+  %iv = phi <vscale x 2 x i32> [ %init, %entry ], [ %iv.next, %loop ]
+  %iv.fr = freeze <vscale x 2 x i32> %iv
+  call void @use_nxv2i32(<vscale x 2 x i32> %iv.fr)
+  %iv.next = add nuw nsw <vscale x 2 x i32> %iv.fr, %step.splat
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+; Negative test: Even though this is a splat, it contains a poison lane, so the
+; freeze can't be moved out of the loop.
+define void @fold_phi_splat_step_poison_mask_lane(<4 x i32> %init, i32 noundef %x, i1 %c) {
+; CHECK-LABEL: define void @fold_phi_splat_step_poison_mask_lane(
+; CHECK-SAME: <4 x i32> [[INIT:%.*]], i32 noundef [[X:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[STEP:%.*]] = shl nuw nsw i32 [[X]], 2
+; CHECK-NEXT:    [[STEP_INS:%.*]] = insertelement <4 x i32> poison, i32 [[STEP]], i64 0
+; CHECK-NEXT:    [[STEP_SPLAT:%.*]] = shufflevector <4 x i32> [[STEP_INS]], <4 x i32> poison, <4 x i32> <i32 0, i32 poison, i32 0, i32 0>
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi <4 x i32> [ [[INIT]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IV_FR:%.*]] = freeze <4 x i32> [[IV]]
+; CHECK-NEXT:    call void @use_v4i32(<4 x i32> [[IV_FR]])
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw <4 x i32> [[IV_FR]], [[STEP_SPLAT]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %step = shl nuw nsw i32 %x, 2
+  %step.ins = insertelement <4 x i32> poison, i32 %step, i64 0
+  %step.splat = shufflevector <4 x i32> %step.ins, <4 x i32> poison, <4 x i32> <i32 0, i32 poison, i32 0, i32 0>
+  br label %loop
+
+loop:
+  %iv = phi <4 x i32> [ %init, %entry ], [ %iv.next, %loop ]
+  %iv.fr = freeze <4 x i32> %iv
+  call void @use_v4i32(<4 x i32> %iv.fr)
+  %iv.next = add nuw nsw <4 x i32> %iv.fr, %step.splat
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 define ptr @freeze_load_noundef(ptr %ptr) {
 ; CHECK-LABEL: define ptr @freeze_load_noundef(
 ; CHECK-SAME: ptr [[PTR:%.*]]) {
@@ -1999,6 +2132,19 @@ define ptr @freeze_of_gep_global_off_bad2(i1 %cond) {
 ; CHECK-NEXT:    ret ptr [[S]]
 ;
   %s = freeze ptr getelementptr inbounds nuw (i8, ptr @glob, i64 16)
+  ret ptr %s
+}
+
+%"opaque_struct" = type opaque
+@opaque_glob = external global %"opaque_struct"
+
+define ptr @freeze_of_gep_opaque_global(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_opaque_global(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @opaque_glob, i64 4)
+; CHECK-NEXT:    ret ptr [[S]]
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @opaque_glob, i64 4)
   ret ptr %s
 }
 

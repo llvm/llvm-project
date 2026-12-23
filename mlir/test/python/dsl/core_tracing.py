@@ -14,7 +14,6 @@ from mlir.dsl.core.common import get_bool_env_var, get_current_dsl
 from mlir.dsl.core.diagnostics import DiagId
 from mlir.dsl.plugins.decorators.jit import func
 
-
 # ===----------------------------------------------------------------------===
 # ===----           sub-DSL Implementation                         ====----===
 # ===----------------------------------------------------------------------===

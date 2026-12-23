@@ -17,7 +17,7 @@
 ; SCOP:    }
 ;
 ; CHECK-LABEL: polly.preload.begin:
-; CHECK-NEXT:    %polly.access.buff = getelementptr i16, ptr %buff, i64 31
+; CHECK-NEXT:    %polly.access.buff = getelementptr i8, ptr %buff, i64 62
 ; CHECK-NEXT:    %polly.access.buff.load = load i32, ptr %polly.access.buff, align 4
 ; CHECK-NEXT:    store i32 %polly.access.buff.load, ptr %tmp1.preload.s2a
 ;

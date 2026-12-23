@@ -32,7 +32,6 @@ from .common import (
 from .diagnostics import DiagId
 from .plugin import DecoratorPlugin, PluginSet
 
-
 # ===----------------------------------------------------------------------===
 # DSL Class Construction
 # ===----------------------------------------------------------------------===

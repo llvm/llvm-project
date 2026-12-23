@@ -1905,7 +1905,8 @@ define i1 @issubnormal_or_inf_nnan_logical_select(half %x) {
 
 define i1 @issubnormal_and_ninf_nnan_logical_select(half %x) {
 ; CHECK-LABEL: @issubnormal_and_ninf_nnan_logical_select(
-; CHECK-NEXT:    [[CLASS:%.*]] = call i1 @llvm.is.fpclass.f16(half [[X:%.*]], /* (zero sub) */ i32 240)
+; CHECK-NEXT:    [[FABS:%.*]] = call nnan half @llvm.fabs.f16(half [[X:%.*]])
+; CHECK-NEXT:    [[CLASS:%.*]] = fcmp olt half [[FABS]], 6.103520e-05
 ; CHECK-NEXT:    ret i1 [[CLASS]]
 ;
   %fabs = call nnan half @llvm.fabs.f16(half %x)

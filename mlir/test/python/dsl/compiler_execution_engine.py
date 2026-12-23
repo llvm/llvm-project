@@ -12,7 +12,6 @@ from mlir.dsl.plugins.decorators.jit import func
 from mlir.dsl.plugins.type_ops import UpstreamDialectTypeOps, arith
 from mlir.dsl.types.typing import Boolean, Float32, Float64, Int32, Int64
 
-
 # ===----------------------------------------------------------------------===
 # ===----           sub-DSL Implementation                         ====----===
 # ===----------------------------------------------------------------------===

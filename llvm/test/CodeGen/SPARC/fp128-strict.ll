@@ -574,22 +574,24 @@ define i32 @fptoui_f128_i32(fp128 %a) nounwind strictfp {
 ; HARD32-NEXT:  ! %bb.1:
 ; HARD32-NEXT:    mov %o0, %o1
 ; HARD32-NEXT:    cmp %o1, 0
-; HARD32-NEXT:    bne .LBB10_3
-; HARD32-NEXT:    nop
-; HARD32-NEXT:    ba .LBB10_4
-; HARD32-NEXT:    nop
+; HARD32-NEXT:    bne,a .LBB10_7
+; HARD32-NEXT:    sethi %hi(.LCPI10_1), %o2
+; HARD32-NEXT:    ba .LBB10_8
+; HARD32-NEXT:    fsubq %f0, %f4, %f0
 ; HARD32-NEXT:  .LBB10_2:
 ; HARD32-NEXT:    mov 1, %o1
 ; HARD32-NEXT:    cmp %o1, 0
-; HARD32-NEXT:    be .LBB10_4
-; HARD32-NEXT:    nop
-; HARD32-NEXT:  .LBB10_3:
+; HARD32-NEXT:    be,a .LBB10_8
+; HARD32-NEXT:    fsubq %f0, %f4, %f0
+; HARD32-NEXT:  ! %bb.3:
 ; HARD32-NEXT:    sethi %hi(.LCPI10_1), %o2
+; HARD32-NEXT:  .LBB10_7:
 ; HARD32-NEXT:    ldd [%o2+%lo(.LCPI10_1)], %f4
 ; HARD32-NEXT:    add %o2, %lo(.LCPI10_1), %o2
 ; HARD32-NEXT:    ldd [%o2+8], %f6
-; HARD32-NEXT:  .LBB10_4:
+; HARD32-NEXT:  ! %bb.4:
 ; HARD32-NEXT:    fsubq %f0, %f4, %f0
+; HARD32-NEXT:  .LBB10_8:
 ; HARD32-NEXT:    fqtoi %f0, %f0
 ; HARD32-NEXT:    cmp %o1, 0
 ; HARD32-NEXT:    bne .LBB10_6
@@ -772,22 +774,26 @@ define fp128 @uitofp_i32_f128(i32 %a) nounwind strictfp {
 ;
 ; HARD32-LABEL: uitofp_i32_f128:
 ; HARD32:       ! %bb.0:
-; HARD32-NEXT:    add %sp, -104, %sp
-; HARD32-NEXT:    add %sp, 96, %o1
-; HARD32-NEXT:    or %o1, 4, %o1
-; HARD32-NEXT:    st %o0, [%o1]
-; HARD32-NEXT:    sethi 1100800, %o0
-; HARD32-NEXT:    st %o0, [%sp+96]
-; HARD32-NEXT:    ldd [%sp+96], %f0
+; HARD32-NEXT:    add %sp, -96, %sp
+; HARD32-NEXT:    mov %o0, %o1
+; HARD32-NEXT:    st %o0, [%sp+92]
+; HARD32-NEXT:    ld [%sp+92], %f0
 ; HARD32-NEXT:    sethi %hi(.LCPI13_0), %o0
 ; HARD32-NEXT:    ldd [%o0+%lo(.LCPI13_0)], %f2
-; HARD32-NEXT:    ld [%sp+168], %o0
-; HARD32-NEXT:    fsubd %f0, %f2, %f0
-; HARD32-NEXT:    fdtoq %f0, %f0
+; HARD32-NEXT:    ld [%sp+160], %o0
+; HARD32-NEXT:    fitod %f0, %f0
+; HARD32-NEXT:    cmp %o1, 0
+; HARD32-NEXT:    bl .LBB13_2
+; HARD32-NEXT:    faddd %f0, %f2, %f2
+; HARD32-NEXT:  ! %bb.1:
+; HARD32-NEXT:    fmovs %f0, %f2
+; HARD32-NEXT:    fmovs %f1, %f3
+; HARD32-NEXT:  .LBB13_2:
+; HARD32-NEXT:    fdtoq %f2, %f0
 ; HARD32-NEXT:    std %f2, [%o0+8]
 ; HARD32-NEXT:    std %f0, [%o0]
 ; HARD32-NEXT:    jmp %o7+12
-; HARD32-NEXT:    add %sp, 104, %sp
+; HARD32-NEXT:    add %sp, 96, %sp
 ;
 ; HARD-LABEL: uitofp_i32_f128:
 ; HARD:       ! %bb.0:

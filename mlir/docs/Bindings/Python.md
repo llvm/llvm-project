@@ -18,6 +18,11 @@
 
     Enables building the Python bindings. Defaults to `OFF`.
 
+*   **`MLIR_PYTHON_SOURCE_INSTALL_DIR`**:`STRING`
+
+    Directory for Python and C++ binding sources used by downstream CMake
+    projects, relative to `CMAKE_INSTALL_PREFIX`. Defaults to `src/python`.
+
 *   **`Python3_EXECUTABLE`**:`STRING`
 
     Specifies the `python` executable used for the LLVM build, including for

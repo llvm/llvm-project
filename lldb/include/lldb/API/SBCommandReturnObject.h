@@ -145,7 +145,6 @@ public:
 
 protected:
   friend class SBCommandInterpreter;
-  friend class SBOptions;
 
   friend class lldb_private::CommandPluginInterfaceImplementation;
   friend class lldb_private::python::SWIGBridge;

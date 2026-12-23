@@ -4505,6 +4505,28 @@ TEST_F(FormatTest, FormatsNamespaces) {
                "} // namespace out",
                Style);
 
+  Style.NamespaceIndentation = FormatStyle::NI_NonAnonymous;
+  verifyFormat("namespace A {\n"
+               "  int A;\n"
+               "}\n"
+               "namespace {\n"
+               "int A;\n"
+               "}",
+               Style);
+
+  Style.FixNamespaceComments = false;
+  verifyFormat("namespace A {\n"
+               "  namespace {\n"
+               "  int A;\n"
+               "  }\n"
+               "}\n"
+               "namespace {\n"
+               "namespace B {\n"
+               "  int B;\n"
+               "}\n"
+               "}",
+               Style);
+
   FormatStyle ShortInlineFunctions = getLLVMStyle();
   ShortInlineFunctions.NamespaceIndentation = FormatStyle::NI_All;
   ShortInlineFunctions.AllowShortFunctionsOnASingleLine =
@@ -6540,6 +6562,20 @@ TEST_F(FormatTest, LayoutMacroDefinitionsStatementsSpanningBlocks) {
                "    g();  \\\n"
                "  });",
                getLLVMStyleWithColumns(11));
+}
+
+TEST_F(FormatTest, RejectsIncludeGuardFollowedByAnotherDirective) {
+  auto Style = getLLVMStyle();
+  Style.IndentPPDirectives = FormatStyle::PPDIS_BeforeHash;
+  verifyFormat("#ifndef HEADER_H\n"
+               "  #define HEADER_H\n"
+               "#endif\n"
+               "#define OTHER",
+               "#ifndef HEADER_H\n"
+               "#define HEADER_H\n"
+               "#endif\n"
+               "#define OTHER",
+               Style);
 }
 
 TEST_F(FormatTest, IndentPreprocessorDirectives) {
