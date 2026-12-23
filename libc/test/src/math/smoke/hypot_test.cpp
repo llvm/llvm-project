@@ -112,12 +112,38 @@ public:
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
 
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        EXPECT_FP_EQ(min_normal, func(max_denormal, b_lo));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                                 ? FE_INEXACT
+                                 : (FE_UNDERFLOW | FE_INEXACT);
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    expected_exc);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
         EXPECT_FP_EQ(0x1.0000000000001p-1022,
                      func(max_denormal, 0x0.0000005a8279ap-1022));
 #ifndef LIBC_MATH_HAS_NO_EXCEPT
         if (math_errhandling & MATH_ERREXCEPT) {
           EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
                     FE_INEXACT);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+      }
+    }
+    {
+      LIBC_NAMESPACE::fputil::testing::ForceRoundingMode rounding(
+          LIBC_NAMESPACE::fputil::testing::RoundingMode::Downward);
+      if (rounding.success) {
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        EXPECT_FP_EQ(max_denormal, func(max_denormal, b_hi));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    FE_UNDERFLOW | FE_INEXACT);
         }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
       }

@@ -16,21 +16,289 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/except_value_utils.h"
-#include "src/__support/FPUtil/hypot.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/sqrt.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
+#include "src/__support/uint128.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 namespace double_eval {
+
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
+namespace internal {
+
+// Round a truncated double significand with exact round and sticky bits in
+// hardware double arithmetic without querying the rounding mode.
+//
+// Inputs:
+//   out_exp in [0, MAX_BIASED_EXPONENT - 1]
+//   y_mant  in [0, 2^FRAC - 1] (52-bit trailing fraction)
+//   round_bit, sticky encode the exact fractional remainder in units of ulp:
+//     (0, 0) -> exact value (tail = 0)
+//     (0, 1) -> strictly in (0, 0.5) * ulp  (represented by tail = 0.25 * ulp)
+//     (1, 0) -> exact midpoint 0.5 * ulp    (represented by tail = 0.50 * ulp)
+//     (1, 1) -> strictly in (0.5, 1) * ulp  (represented by tail = 0.75 * ulp)
+//
+// In all four cases, base + tail rounds identically to the exact value for all
+// four IEEE 754 rounding modes, handles mantissa carry into out_exp + 1, sets
+// FE_INEXACT iff (round_bit || sticky), and raises FE_OVERFLOW on overflow.
+LIBC_INLINE double finish_round_double(uint64_t out_exp, uint64_t y_mant,
+                                       bool round_bit, bool sticky) {
+  using FPBits = fputil::FPBits<double>;
+  constexpr int FRAC = FPBits::FRACTION_LEN;
+  constexpr uint64_t HALF_MANT = uint64_t(1) << (FRAC - 1);
+
+  bool inexact = round_bit || sticky;
+  // 0.25 and 0.50 have zero fraction; 0.75 = 1.5 * 2^-1 has fraction HALF_MANT.
+  uint64_t tail_mant = (round_bit && sticky) ? HALF_MANT : 0;
+
+  if (LIBC_LIKELY(out_exp >= static_cast<uint64_t>(FRAC + 3))) {
+    // Since out_exp >= FRAC + 3, tail_exp >= 1 even when round_bit == 0, so
+    //   tail = (0.5 * round_bit + 0.25 * sticky) * ulp(base)
+    // is a normal double.
+    uint64_t tail_exp =
+        (out_exp - (FRAC + 2)) + static_cast<uint64_t>(round_bit);
+    uint64_t tail_bits = inexact ? ((tail_exp << FRAC) | tail_mant) : 0;
+    double base = cpp::bit_cast<double>((out_exp << FRAC) | y_mant);
+    double tail = cpp::bit_cast<double>(tail_bits);
+    LIBC_DO_NOT_OPTIMIZE_ROUNDING(tail);
+    double res = base + tail;
+    if (LIBC_UNLIKELY(out_exp == FPBits::MAX_BIASED_EXPONENT - 1 &&
+                      FPBits(res).is_inf()))
+      fputil::set_errno_if_required(ERANGE);
+    return res;
+  }
+
+  // Small normal (1 <= out_exp <= FRAC + 2) or subnormal (out_exp == 0):
+  // directly forming tail = 0.25 * ulp(base) would underflow into subnormals.
+  // Instead, round at unit-ULP scale:
+  //   base = 2^FRAC + y_mant   (ulp(base) = 1)
+  //   tail = 0.5 * round_bit + 0.25 * sticky
+  // Subtracting UNIT_ULP_EXP = (EXP_BIAS + FRAC) << FRAC leaves either y_mant,
+  // y_mant + 1, or (1 << FRAC) on carry out of bit FRAC - 1, so adding
+  // (out_exp << FRAC) restores the exact biased exponent (including 0 -> 1).
+  constexpr uint64_t UNIT_ULP_EXP =
+      static_cast<uint64_t>(FPBits::EXP_BIAS + FRAC) << FRAC;
+  uint64_t tail_exp = static_cast<uint64_t>(FPBits::EXP_BIAS - 2) +
+                      static_cast<uint64_t>(round_bit);
+  uint64_t tail_bits = inexact ? ((tail_exp << FRAC) | tail_mant) : 0;
+  double base = cpp::bit_cast<double>(UNIT_ULP_EXP | y_mant);
+  double tail = cpp::bit_cast<double>(tail_bits);
+  LIBC_DO_NOT_OPTIMIZE_ROUNDING(tail);
+  double rounded = base + tail;
+  uint64_t res_bits =
+      (cpp::bit_cast<uint64_t>(rounded) - UNIT_ULP_EXP) + (out_exp << FRAC);
+  return cpp::bit_cast<double>(res_bits);
+}
+
+// Exact 128-bit integer-aligned accurate path initialized by hardware double
+// sqrt.
+//
+// Assumes finite ordered magnitudes a_abs >= b_abs > 0 with
+//   (a_abs >> 52) - (b_abs >> 52) <= 54.
+//
+// Algorithm:
+//   1. Represent |a| and |b| as scaled 54-bit even integers (shifted left by 1
+//      to include the half-ULP rounding bit, with implicit leading bit
+//      ONE = 2^53 for normal inputs):
+//        a^2 + b^2 = (a_mant^2 + b_mant^2 * 2^(-shift_length)) * 2^(2*(e_a-53))
+//      where shift_length = 2 * (a_exp - b_exp) in [0, 108].
+//   2. Split the scaled sum of squares into its integer part and fractional
+//      tail:
+//        a_mant^2 + b_mant^2 * 2^(-shift_length) = sum + theta,  theta in [0,1)
+//      where sum fits in UInt128 (sum < 2^109) and sticky_bits = (theta > 0).
+//      Because sum is an integer and theta in [0, 1),
+//        floor(sqrt(sum + theta)) = floor(sqrt(sum)),
+//      and sqrt(sum + theta) is exact iff (sum - y_new^2 == 0 && !sticky_bits).
+//   3. Overlap a hardware double sqrt approximation r_approx with the UInt128
+//      squaring, then refine y_new = floor(sqrt(sum)) via an exact signed
+//      64-bit residual rem = sum - y_new^2.
+//   4. Round via finish_round_double without querying the rounding mode.
+LIBC_NOINLINE LIBC_COLD LIBC_INLINE double hypot_accurate(uint64_t a_abs,
+                                                          uint64_t b_abs) {
+  using FPBits = fputil::FPBits<double>;
+  constexpr int FRAC = FPBits::FRACTION_LEN;
+  constexpr uint64_t ONE = uint64_t(1) << (FRAC + 1);
+
+  uint64_t a_exp = a_abs >> FRAC;
+  uint64_t b_exp = b_abs >> FRAC;
+  uint64_t out_exp = a_exp;
+
+  // Shift significands left by 1 bit to include the half-ULP rounding bit.
+  uint64_t a_mant = (a_abs & FPBits::FRACTION_MASK) << 1;
+  uint64_t b_mant = (b_abs & FPBits::FRACTION_MASK) << 1;
+
+  double r_approx = 0.0;
+
+  // Compute hardware sqrt estimate
+  //   r_approx ~ sqrt(a_mant^2 + b_mant^2 * 2^(-2 * (a_exp - b_exp)))
+  // early so it overlaps the 128-bit sum-of-squares below.
+  constexpr uint64_t TARGET_EXP =
+      static_cast<uint64_t>(FPBits::EXP_BIAS + FRAC + 1) << FRAC;
+  if (LIBC_LIKELY(b_exp != 0)) {
+    // Both inputs are normal with a_exp - b_exp <= 54. Shifting both exponents
+    // by off places da = a_mant in [2^53, 2^54) and
+    //   db_s = b_mant * 2^(-(a_exp - b_exp)) in [2^-1, 2^54)
+    // exactly, so da^2 + db_s^2 in [2^106, 2^109) cannot overflow or underflow.
+    uint64_t off = TARGET_EXP - (a_abs & FPBits::EXP_MASK);
+    double da = cpp::bit_cast<double>(a_abs + off);
+    double db_s = cpp::bit_cast<double>(b_abs + off);
+    double db_sq = db_s * db_s;
+    double s_approx = fputil::multiply_add(da, da, db_sq);
+    r_approx = fputil::sqrt<double>(s_approx);
+    a_mant |= ONE;
+    b_mant |= ONE;
+  } else {
+    // TARGET_EXP | frac == 2^53 + 2 * frac == 2^53 + mant.
+    // For normal a (a_exp != 0), a_mant = 2^53 + 2 * frac = TARGET_EXP | frac.
+    // For subnormal inputs (exp == 0), subtracting 2^53 is exact by Sterbenz's
+    // Lemma for all four rounding modes, avoiding 64-bit integer-to-double
+    // conversion libcalls on 32-bit targets.
+    constexpr double TWO_53 = 0x1.0p+53;
+    double da =
+        cpp::bit_cast<double>(TARGET_EXP | (a_abs & FPBits::FRACTION_MASK));
+    if (a_exp != 0) {
+      a_mant |= ONE;
+    } else {
+      da -= TWO_53;
+      a_exp = 1;
+    }
+    b_exp = 1;
+    double db_biased =
+        cpp::bit_cast<double>(TARGET_EXP | (b_abs & FPBits::FRACTION_MASK));
+    double db = db_biased - TWO_53;
+    double b_scale = cpp::bit_cast<double>(
+        static_cast<uint64_t>(FPBits::EXP_BIAS - (a_exp - b_exp)) << FRAC);
+    double db_s = db * b_scale;
+    double db_sq = db_s * db_s;
+    double s_approx = fputil::multiply_add(da, da, db_sq);
+    r_approx = fputil::sqrt<double>(s_approx);
+  }
+
+  UInt128 a_mant_sq = static_cast<UInt128>(a_mant) * a_mant;
+  UInt128 b_mant_sq = static_cast<UInt128>(b_mant) * b_mant;
+
+  // Align b_mant^2 to a_mant^2 by shifting right by 2 * (a_exp - b_exp),
+  // recording any shifted-out non-zero bits in sticky_bits.
+  unsigned shift_length = static_cast<unsigned>(2 * (a_exp - b_exp));
+  UInt128 b_shifted = b_mant_sq >> shift_length;
+  bool sticky_bits = (b_shifted << shift_length) != b_mant_sq;
+
+  UInt128 sum = a_mant_sq + b_shifted;
+  bool normal_carry = false;
+  if (LIBC_LIKELY(out_exp != 0)) {
+    // For normal |a|, sum in [2^106, 2^109). If sum >= (2 * ONE)^2 = 2^108,
+    // sqrt(sum) >= 2 * ONE enters the next binade: shift sum right by 2 bits
+    // (halving sqrt(sum) back into [ONE, 2 * ONE)), fold the 2 shifted-out bits
+    // into sticky_bits, and increment out_exp.
+    constexpr UInt128 NORMAL_CARRY_BOUND = UInt128(1) << (2 * (FRAC + 1) + 2);
+    normal_carry = sum >= NORMAL_CARRY_BOUND;
+    sticky_bits = sticky_bits ||
+                  (normal_carry && ((static_cast<uint64_t>(sum) & 3ULL) != 0));
+    sum = normal_carry ? (sum >> 2) : sum;
+    out_exp += normal_carry ? 1ULL : 0ULL;
+    if (LIBC_UNLIKELY(out_exp >= FPBits::MAX_BIASED_EXPONENT)) {
+      // Exact hypot >= 2^1024, which overflows for all four rounding modes.
+      return fputil::set_overflow<double>();
+    }
+  }
+
+  // Refine the hardware sqrt estimate to the exact integer square root
+  //   y_new = floor(sqrt(sum)),  rem = sum - y_new^2 in [0, 2 * y_new].
+  //
+  // Error bound for all four rounding modes (FMA and non-FMA):
+  //   - s_approx has relative error < (2 + 2^-52) * 2^-52, so r_approx has
+  //     relative error < (2 + 2^-50) * 2^-52 against
+  //     sqrt(a_mant^2 + b_mant^2 * 2^-shift).
+  //   - After shifting right by normal_carry, sqrt(sum) < 2^54, so including
+  //     the truncated tail theta in [0, 1) and integer truncation:
+  //       |y_new - sqrt(sum)| < (2 + 2^-50) * 2^-52 * 2^54 + 5/4 < 10.
+  //   - Therefore:
+  //       |sum - y_new^2| = |y_new - sqrt(sum)| * (y_new + sqrt(sum))
+  //                       < 10 * (2 * 2^54 + 10) < 2^59 < 2^63,
+  //     so signed int64_t rem and the step updates (2 * y_new +/- 1 < 2^55)
+  //     are exact without overflow.
+  // Extract floor(r_approx) >> normal_carry directly from IEEE 754 bits to
+  // avoid 64-bit double-to-integer conversion libcalls on 32-bit targets.
+  // Since r_approx in (2, 2^55), r_shift = e - 52 - normal_carry in [-51, 2].
+  uint64_t r_bits = cpp::bit_cast<uint64_t>(r_approx);
+  uint64_t r_sig = (r_bits & FPBits::FRACTION_MASK) | (uint64_t(1) << FRAC);
+  int r_shift = static_cast<int>(r_bits >> FRAC) - (FPBits::EXP_BIAS + FRAC) -
+                static_cast<int>(normal_carry);
+  uint64_t y_new = (r_shift >= 0) ? (r_sig << r_shift) : (r_sig >> (-r_shift));
+  int64_t rem = static_cast<int64_t>(sum - static_cast<UInt128>(y_new) * y_new);
+  // (y_new - 1)^2 = y_new^2 - (2 * y_new - 1)
+  while (rem < 0) {
+    rem += static_cast<int64_t>(2 * y_new - 1);
+    --y_new;
+  }
+  // (y_new + 1)^2 = y_new^2 + (2 * y_new + 1)
+  while (rem >= static_cast<int64_t>(2 * y_new + 1)) {
+    rem -= static_cast<int64_t>(2 * y_new + 1);
+    ++y_new;
+  }
+
+  // Bit 0 of y_new is the half-ULP rounding bit. Strip the implicit leading
+  // bit ONE = 2^53; if both inputs were subnormal (out_exp == 0) and
+  // y_new >= ONE, the exact result is >= min_normal, so promote out_exp to 1.
+  bool round_bit = (y_new & 1ULL) != 0;
+  if (y_new >= ONE) {
+    y_new -= ONE;
+    if (out_exp == 0)
+      out_exp = 1;
+  }
+
+  bool rem_nonzero = sticky_bits || (rem != 0);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+  if (LIBC_UNLIKELY(out_exp == 0 && (round_bit || rem_nonzero))) {
+    bool underflow = true;
+    // IEEE 754 after-rounding tininess at min_normal:
+    // When out_exp == 0, both inputs are subnormal and
+    //   hypot(a, b) = sqrt(sum) * 2^-1075 < ONE * 2^-1075 = 2^-1022,
+    // where 1 unit of y_new equals 1 ULP (2^-1075) of the unbounded-exponent
+    // binade [2^-1023, 2^-1022).
+    // - If y_new <= ONE - 2, then hypot(a, b) < (ONE - 1) * 2^-1075, so
+    //   53-bit unbounded rounding stays < min_normal in all rounding modes.
+    // - If y_new == ONE - 1, then sum = 4(A^2 + B^2) = 0 (mod 4) while
+    //   (ONE - 1)^2 = 1 (mod 4), so rem >= 3 and sqrt(sum) lies strictly in
+    //   (ONE - 1, ONE), crossing the midpoint ONE - 1/2 iff
+    //     sum > (ONE - 1)^2 + (ONE - 1) + 1/4  <=>  rem >= ONE.
+    //   Adding 0.75 (rem >= ONE) or 0.25 (rem < ONE) to 2^53 - 1 carries to
+    //   2^53 in the exact rounding modes where unbounded rounding reaches
+    //   min_normal (RN/RU for rem >= ONE; RU only for rem < ONE).
+    if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING) {
+      if (y_new == ONE - 1) {
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+        underflow = (rem < static_cast<int64_t>(ONE));
+#else
+        constexpr double MAX_UNB = 0x1.fffffffffffffp+52;
+        double tail_unb = (rem >= static_cast<int64_t>(ONE)) ? 0.75 : 0.25;
+        LIBC_DO_NOT_OPTIMIZE_ROUNDING(tail_unb);
+        underflow = (MAX_UNB + tail_unb) < 0x1.0p+53;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      }
+    }
+    if (underflow)
+      fputil::raise_underflow_except_if_required<double>();
+  }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+  return finish_round_double(out_exp, y_new >> 1, round_bit, rem_nonzero);
+}
+
+} // namespace internal
+
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 LIBC_ALWAYS_INLINE double hypot(double x, double y) {
   using FPBits = fputil::FPBits<double>;
@@ -96,7 +364,7 @@ LIBC_ALWAYS_INLINE double hypot(double x, double y) {
       // Both inputs are non-zero subnormals; delegate directly to the exact
       // integer path to avoid double rounding and subnormal microcode assists.
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-      return fputil::hypot(x, y);
+      return internal::hypot_accurate(a_abs, b_abs);
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
     }
 
@@ -210,7 +478,7 @@ LIBC_ALWAYS_INLINE double hypot(double x, double y) {
     return upper * scale_back;
   }
 
-  return fputil::hypot(x, y);
+  return internal::hypot_accurate(a_abs, b_abs);
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 }
 
