@@ -2291,12 +2291,10 @@ public:
   /// Check if \p V is a peeled reassociated scalar still owned by a live
   /// (non-deleted, non-gathered) tree entry.
   bool isReassocScalarVectorized(const Value *V) const {
-    auto It = Shared.ReassocScalarToTreeEntries.find(V);
-    return It != Shared.ReassocScalarToTreeEntries.end() &&
-           any_of(It->second, [&](const TreeEntry *E) {
-             return !Shared.DeletedNodes.contains(E) &&
-                    !Shared.TransformedToGatherNodes.contains(E);
-           });
+    return any_of(getReassocTreeEntries(V), [&](const TreeEntry *E) {
+      return !Shared.DeletedNodes.contains(E) &&
+             !Shared.TransformedToGatherNodes.contains(E);
+    });
   }
 
   /// Checks if the user \p UserInst of a vectorized scalar is deleted or
@@ -3563,6 +3561,15 @@ private:
     assert(V && "V cannot be nullptr.");
     auto It = Shared.ScalarToTreeEntries.find(V);
     if (It == Shared.ScalarToTreeEntries.end())
+      return {};
+    return It->getSecond();
+  }
+
+  /// Get list of vector entries owning a peeled reassociated scalar \p V.
+  ArrayRef<const TreeEntry *> getReassocTreeEntries(const Value *V) const {
+    assert(V && "V cannot be nullptr.");
+    auto It = Shared.ReassocScalarToTreeEntries.find(V);
+    if (It == Shared.ReassocScalarToTreeEntries.end())
       return {};
     return It->getSecond();
   }
@@ -23225,6 +23232,8 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
   const bool HasDeletedNodes = !Shared.DeletedNodes.empty();
   const bool HasSplatSubtrees = !Candidate.SplatGatheredScalarsRoots.empty();
   const bool NeedValNodePairs = CollectCandidates || !Forced.empty();
+  const unsigned TargetBW =
+      ScalarTy->isIntOrIntVectorTy() ? ScalarTy->getScalarSizeInBits() : 0;
   SmallVector<const TreeEntry *> ExtraGatherNodes;
   for (Value *V : VL) {
     if (isConstant(V) || !VisitedValue.insert(V).second)
@@ -23279,6 +23288,10 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
            any_of(TEPtr->CombinedEntriesWithIndices, [&](const auto &P) {
              return Candidate.VectorizableTree[P.first]->hasInexactCopyables();
            })))
+        continue;
+      // Do not extend a narrower demoted gather back to a wider type.
+      if (uint64_t SrcBW = Candidate.MinBWs.lookup(TEPtr).first;
+          SrcBW && SrcBW < TargetBW)
         continue;
       assert(any_of(TEPtr->Scalars,
                     [&](Value *V) { return GatheredScalars.contains(V); }) &&
@@ -32181,8 +32194,11 @@ void BoUpSLP::computeMinimumValueSizes() {
                  (!V->hasNUsesOrMore(UsesLimit) &&
                   none_of(V->users(), [&](User *U) {
                     ArrayRef<TreeEntry *> TEs = getTreeEntries(U);
+                    ArrayRef<const TreeEntry *> ReassocTEs =
+                        getReassocTreeEntries(U);
                     const TreeEntry *UserTE = E.UserTreeIndex.UserTE;
-                    if (TEs.empty() || is_contained(TEs, UserTE))
+                    if ((TEs.empty() && ReassocTEs.empty()) ||
+                        is_contained(TEs, UserTE))
                       return false;
                     if (!isa<CastInst, BinaryOperator, FreezeInst, PHINode,
                              SelectInst>(U) ||
@@ -32194,11 +32210,11 @@ void BoUpSLP::computeMinimumValueSizes() {
                       return true;
                     unsigned UserTESz = DL->getTypeSizeInBits(
                         UserTE->Scalars.front()->getType());
-                    if (all_of(TEs, [&](const TreeEntry *TE) {
-                          auto It = Candidate.MinBWs.find(TE);
-                          return It != Candidate.MinBWs.end() &&
-                                 It->second.first > UserTESz;
-                        }))
+                    auto IsWiderMinBW = [&](const TreeEntry *TE) {
+                      return Candidate.MinBWs.lookup(TE).first > UserTESz;
+                    };
+                    if (all_of(TEs, IsWiderMinBW) &&
+                        all_of(ReassocTEs, IsWiderMinBW))
                       return true;
                     return DL->getTypeSizeInBits(U->getType()) > UserTESz;
                   }));
@@ -32445,14 +32461,19 @@ void BoUpSLP::computeMinimumValueSizes() {
     unsigned MaxBitWidth = ComputeMaxBitWidth(
         *Candidate.VectorizableTree[NodeIdx], IsTopRoot,
         IsProfitableToDemoteRoot, Limit, IsTruncRoot, IsSignedCmp);
+    auto IsDemotedEntry = [&](const TreeEntry *TE, bool AllowTrunc = false) {
+      // The user in a wider type extends the scalar back.
+      if (uint64_t BW = Candidate.MinBWs.lookup(TE).first)
+        return BW <= MaxBitWidth;
+      if (AllowTrunc && TE->State == TreeEntry::Vectorize &&
+          TE->getOpcode() == Instruction::Trunc && !TE->isAltShuffle() &&
+          TE->getMainOp()->getType()->getScalarSizeInBits() <= MaxBitWidth)
+        return true;
+      return is_contained(ToDemote, TE->Idx);
+    };
     auto IsDemotedUser = [&](const Instruction *UI) {
-      return isVectorized(UI) &&
-             all_of(getTreeEntries(UI), [&](const TreeEntry *TE) {
-               // The user in a wider type extends the scalar back.
-               if (uint64_t BW = Candidate.MinBWs.lookup(TE).first)
-                 return BW <= MaxBitWidth;
-               return is_contained(ToDemote, TE->Idx);
-             });
+      return isVectorized(UI) && all_of(getTreeEntries(UI), IsDemotedEntry) &&
+             all_of(getReassocTreeEntries(UI), IsDemotedEntry);
     };
     // The extension, demoted below its source width, becomes a truncation of
     // the source, which the vectorized users in the original type extend back.
@@ -32504,8 +32525,14 @@ void BoUpSLP::computeMinimumValueSizes() {
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
-          return !TE.isGather() && !Candidate.MinBWs.contains(&TE) &&
-                 any_of(TE.Scalars,
+          // A gather does not replace scalar uses, and wider gathers cannot
+          // reuse narrower demoted gathers, so only its tree user can extend
+          // it.
+          if (Candidate.MinBWs.contains(&TE) ||
+              (TE.isGather() && TE.UserTreeIndex &&
+               IsDemotedEntry(TE.UserTreeIndex.UserTE, /*AllowTrunc=*/true)))
+            return false;
+          return any_of(TE.Scalars,
                         std::bind(HasUnsafeScalarUsers, _1, IsSignedEntry(TE)));
         }))
       MaxBitWidth = 0;
