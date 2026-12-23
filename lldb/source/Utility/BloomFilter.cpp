@@ -57,11 +57,25 @@ struct FilterSize {
 FilterSize GetFilterSize(size_t num_entries, double false_positive_rate) {
   assert(false_positive_rate > 0 && false_positive_rate < 1 &&
          "the false positive rate must be between 0 and 1, exclusive");
-  // The optimal filter for n = num_entries strings at a false positive rate
-  // of p = false_positive_rate has n * -ln(p) / ln(2)^2 bits and -log2(p)
-  // hashes.  The hash count is clamped to [1, kMaxNumHashes], so clamp p to
-  // the matching [2^-kMaxNumHashes, 1/2]; that also keeps a NaN or out of
-  // range p from making the size infinite or negative.
+  // This is the usual sizing for a Bloom filter that will hold n strings
+  // (num_entries) with a false positive rate of p (false_positive_rate).  It
+  // has m bits and is probed with k hashes:
+  //
+  //     m = n * -ln(p) / ln(2)^2
+  //     k = (m / n) * ln(2) = -log2(p)
+  //
+  // With these, the false positive rate is about p once all n strings are in
+  // the filter.  bits_per_entry below is m / n, the number of bits per string.
+  //
+  // For example, n = 1000 strings and p = 0.01 give m / n = 9.6 bits per
+  // string, so m = 9585 bits, rounded up to 150 64-bit words, and k = 6.6
+  // hashes, rounded to 7.
+  //
+  // The hash count is clamped to [1, kMaxNumHashes], so clamp p to the
+  // matching [2^-kMaxNumHashes, 1/2]; that also keeps a NaN or out of range p
+  // from making the size infinite or negative.  n is taken to be at least 1,
+  // and m is capped at kMaxNumBits, past which more strings mean a higher
+  // false positive rate than p.
   const double min_rate = std::ldexp(1.0, -static_cast<int>(kMaxNumHashes));
   if (!(false_positive_rate >= min_rate)) // Also true for a NaN.
     false_positive_rate = min_rate;

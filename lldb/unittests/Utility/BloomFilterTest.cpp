@@ -422,10 +422,10 @@ TEST(BloomFilterTest, DecodeCopiesWhenTheAddressIsNotAligned) {
 }
 
 // The hash function and the probing scheme are part of the format of the cache
-// files, which lldbs of different versions share: a change to either, or to
-// LLVM's xxh3_64bits(), would make every existing file rule out names that it
-// has.  The expected values here are fixed, so such a change fails this test;
-// update them and kFormatVersion together.
+// files, which lldb builds with different versions share: a change to either,
+// or to LLVM's xxh3_64bits(), would make every existing file rule out names
+// that it has.  The expected values here are fixed, so such a change fails this
+// test; update them and kFormatVersion together.
 TEST(BloomFilterTest, HashAndProbesAreTheFormat) {
   EXPECT_EQ(BloomFilter::kFormatVersion, 1u);
   // The hash of the empty string, a short one, and ones of different lengths,
