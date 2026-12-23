@@ -3766,11 +3766,13 @@ defvar LibmFiniteLDbl =
     !filter(entry, LibmFiniteImpls, !isa<LongDoubleLibcallImpl>(entry));
 defvar LibmFiniteF32F64 = !listremove(LibmFiniteImpls, LibmFiniteLDbl);
 
-defvar LibmCoreImpls_core_noFrexpLdexp =
+// The functions with no restrictions beyond the long double format. Everything
+// removed here is re-added in LibmImpls under its own availability predicate.
+defvar LibmCommonImpls_core =
     !listremove(LibmCoreImpls_core,
                 !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
                             LibmC89F32));
-defvar LibmCoreImpls_ldbl_noFrexpLdexp =
+defvar LibmCommonImpls_ldbl =
     !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
                 LibmExp10LDbl);
 
@@ -3796,10 +3798,10 @@ def isLongDoubleF128NotDarwin : RuntimeLibcallAvailability<
 // The libm body shared by every libm variant. The `l`-suffixed functions are
 // selected by the module's long double format.
 defvar LibmImpls =
-  (add LibmCoreImpls_core_noFrexpLdexp,
+  (add LibmCommonImpls_core,
        LibcallImpls<(add LibmFrexpLdexpF32), isNotOSWindowsOrIsCygwinMinGW>,
        LibcallImpls<(add LibmExp10F32F64), hasExp10>,
-       LibcallImpls<(add LibmCoreImpls_ldbl_noFrexpLdexp), isLongDoubleWide>,
+       LibcallImpls<(add LibmCommonImpls_ldbl), isLongDoubleWide>,
        LibcallImpls<(add LibmFrexpLdexpLDbl), isLongDoubleWideNotWinMath>,
        LibcallImpls<(add LibmExp10LDbl), isLongDoubleWideNotDarwin>,
        LibcallImpls<(add LibmC89F32), isNotX86_32WindowsMSVCOrItanium>,
