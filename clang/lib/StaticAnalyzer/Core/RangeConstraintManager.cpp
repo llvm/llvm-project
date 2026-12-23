@@ -1019,7 +1019,10 @@ public:
   bool operator==(const EquivalenceClass &Other) const {
     return ID == Other.ID;
   }
-  bool operator<(const EquivalenceClass &Other) const { return ID < Other.ID; }
+  bool operator<(const EquivalenceClass &Other) const {
+    return getRepresentativeSymbol()->getSymbolID() <
+           Other.getRepresentativeSymbol()->getSymbolID();
+  }
   bool operator!=(const EquivalenceClass &Other) const {
     return !operator==(Other);
   }
