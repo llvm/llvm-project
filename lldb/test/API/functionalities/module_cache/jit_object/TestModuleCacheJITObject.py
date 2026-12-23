@@ -1,6 +1,6 @@
 """
-JITLoaderGDB loads a JIT object's symbols when it registers the object, even
-when a Bloom filter deferred loading them.
+Test that JITLoaderGDB loads a JIT object's symbols when it registers the
+object, even when a Bloom filter deferred loading them.
 """
 
 import json
@@ -29,7 +29,7 @@ class ModuleCacheJITObjectTestCase(TestBase):
         self.jit_object = self.getBuildArtifact("jit.o")
 
     def run_to_registered(self):
-        """Runs the program until it has registered the JIT object."""
+        """Run the program until it has registered the JIT object."""
         target, process, _, _ = lldbutil.run_to_name_breakpoint(
             self,
             "registered",
@@ -61,8 +61,8 @@ class ModuleCacheJITObjectTestCase(TestBase):
         return [name for name in os.listdir(self.cache_dir) if "JIT(" in name]
 
     def check_jit_function(self, target):
-        """jit_function is at the start of the object's __text section, in the
-        program's copy of the object."""
+        """Check that jit_function is at the start of the object's __text
+        section, in the program's copy of the object."""
         jit_image = target.FindFirstGlobalVariable("jit_image")
         self.assertTrue(jit_image.IsValid())
         expected = jit_image.GetAddress().GetLoadAddress(target) + self.TEXT_FILE_OFFSET
@@ -77,7 +77,7 @@ class ModuleCacheJITObjectTestCase(TestBase):
         # Not in setUp(), which runs before the decorators can skip the test.
         self.build()
         self.yaml2obj(os.path.join(self.getSourceDir(), "jit.yaml"), self.jit_object)
-        # The first run caches the JIT object's symbol table and Bloom filter.
+        # First run:  the JIT object's symbol table and Bloom filter are cached.
         target, process = self.run_to_registered()
         self.check_jit_function(target)
         jit_module_stats = self.get_jit_module_stats()
@@ -90,8 +90,9 @@ class ModuleCacheJITObjectTestCase(TestBase):
             self.jit_cache_files(),
         )
 
-        # In the next run the Bloom filter defers loading the symbols, and
-        # JITLoaderGDB loads them.
+        # Second run:  the Bloom filter defers loading the symbols, and
+        # JITLoaderGDB loads them when it registers the object.  The lookup in
+        # check_jit_function() would load them too, with another reason.
         target, process = self.run_to_registered()
         self.check_jit_function(target)
         if self.get_jit_module_stats()["path"] != jit_module_path:

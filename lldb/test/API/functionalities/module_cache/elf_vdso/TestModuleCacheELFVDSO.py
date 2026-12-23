@@ -1,7 +1,7 @@
 """
-LLDB reads the vdso out of the process's memory. Its symbol table and Bloom
-filter are cached like a file's, and the next session defers loading its
-symbols until a lookup might find them.
+Test that the vdso, which lldb reads out of the process's memory, has its
+symbol table and Bloom filter cached like a file's, and that the next session
+defers loading its symbols until a lookup might find them.
 """
 
 import json
@@ -39,7 +39,7 @@ class ModuleCacheELFVDSOTestCase(TestBase):
         return sorted(name for name in os.listdir(self.cache_dir) if "[vdso]" in name)
 
     def find_symbol(self, target, name):
-        """Returns the file address of name in the vdso."""
+        """Return the file address of name in the vdso."""
         symbols = target.FindSymbols(name)
         vdso = self.get_vdso(target)
         addresses = [
@@ -55,6 +55,8 @@ class ModuleCacheELFVDSOTestCase(TestBase):
     def test(self):
         # Not in setUp(), which runs before the decorators can skip the test.
         self.build()
+        # First run:  the vdso's symbols are parsed, and its symbol table and
+        # Bloom filter are cached.
         target, process, _, _ = lldbutil.run_to_name_breakpoint(self, "main")
         vdso = self.get_vdso(target)
         if not vdso.GetUUIDString():
@@ -74,6 +76,8 @@ class ModuleCacheELFVDSOTestCase(TestBase):
         self.assertTrue(any("-symtab-" in f for f in cache_files), cache_files)
         self.assertTrue(any("-bloomfilter-" in f for f in cache_files), cache_files)
 
+        # Second run:  a name that the Bloom filter rules out leaves the symbols
+        # deferred, and a name in the vdso loads them.
         target, process, _, _ = lldbutil.run_to_name_breakpoint(self, "main")
         deferred_load = self.get_vdso_stats()["symbolTableDeferredLoad"]
         self.assertFalse(deferred_load["loaded"])

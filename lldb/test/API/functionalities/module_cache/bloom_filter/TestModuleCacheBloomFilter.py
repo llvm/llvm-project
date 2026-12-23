@@ -180,8 +180,8 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_deferred_load_statistics(self):
-        # A deferred load can happen at any time, on any thread, so "statistics
-        # dump" says what it cost, and where and why it happened.
+        """Test that `statistics dump` reports a deferred load and its cause."""
+        # First session:  nothing is deferred, so there is nothing to report.
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
         stats = self.get_stats()
@@ -189,6 +189,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(stats["totalSymbolTablesDeferred"], 0)
         self.assertEqual(stats["totalDeferredSymbolTableLoads"], 0)
 
+        # Second session:  the symbols are deferred until a name lookup.
         module = None
         self.delete_target()
         module = self.create_module()
@@ -225,7 +226,8 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(slowest["time"], deferred_load["time"])
         self.assertEqual(slowest["indexTime"], deferred_load["indexTime"])
 
-        # For other loads, the reason is the function that needed the symbols.
+        # Third session:  for other loads, the reason is the function that
+        # needed the symbols, and there is no matched name.
         module = None
         self.delete_target()
         module = self.create_module()
@@ -243,10 +245,10 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_deferred_load_statistics_totals(self):
-        # "statistics dump" adds up every deferred load and says which was the
-        # slowest, so check that against several modules' own numbers.
-        # Without the symbol table cache, the lookup after a deferred load
-        # builds the name indexes, which is what "indexTime" is for.
+        """Test that `statistics dump` adds up the deferred loads of several
+        modules and names the slowest one."""
+        # Without the symbol table cache, the lookup after each deferred load
+        # builds the name indexes, so every indexTime is nonzero.
         self.runCmd("settings set symbols.lldb-index-cache.type.symtab false")
         exes = ["a.out", "b.out", "c.out"]
         for exe in exes[1:]:
@@ -267,7 +269,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
                     module.FindSymbols("bloom_filter_test_function").GetSize(), 1
                 )
 
-        # Building the name indexes saves the Bloom filters.
+        # First session:  building the name indexes saves the Bloom filters.
         modules = create_modules()
         lookup(modules)
         self.assertEqual(
@@ -275,6 +277,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
             len(exes),
         )
 
+        # Second session:  each module's lookup loads its deferred symbols.
         modules = None
         self.delete_target()
         modules = create_modules()

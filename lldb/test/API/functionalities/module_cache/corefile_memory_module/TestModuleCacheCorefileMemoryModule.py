@@ -138,6 +138,8 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
         self.assertTrue(
             exe_module.GetSymtabState() & lldb.eSymtabStateParsedFromObjectFile
         )
+        # Only a module whose symbols a Bloom filter deferred has a
+        # symbolTableDeferredLoad, so this shows that loading was deferred.
         return_obj = lldb.SBCommandReturnObject()
         self.ci.HandleCommand("statistics dump", return_obj, False)
         stats = json.loads(return_obj.GetOutput())

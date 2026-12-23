@@ -386,7 +386,7 @@ public:
   bool AreSymbolsLoaded() const { return m_symbols_loaded; }
 
   /// Statistics about loading the symbols that a Bloom filter deferred, for
-  /// "statistics dump".
+  /// `statistics dump`.
   struct DeferredLoadStats {
     bool loaded = false;
     /// Seconds that loading the symbols took, including lock_wait_time.
@@ -394,20 +394,24 @@ public:
     /// Seconds spent waiting for the module's mutex and this symbol table's.
     double lock_wait_time = 0.0;
     /// Seconds that the first build of the name indexes after the load took,
-    /// including saving a pending Bloom filter. Zero if they haven't been built
-    /// since, or if the load built them (part of \a time). Rebuilds after a
-    /// symbol file adds symbols don't count.
+    /// including saving a pending Bloom filter.  Zero if they haven't been
+    /// built since, or if the load built them (part of time).  Rebuilds after
+    /// a symbol file adds symbols don't count.
     double index_time = 0.0;
-    /// The function that needed the symbols.
+    /// The function that needed the symbols: a Symtab method, or the caller
+    /// of LoadSymbolsIfDeferred().
     std::string reason;
     /// The name that a name lookup looked up, if one loaded the symbols: one
-    /// that a Bloom filter might have, or a synthetic symbol's name.
+    /// that a Bloom filter might have, or a synthetic symbol's name.  Empty
+    /// if something else loaded them, or if the filter couldn't be used.
     std::string matched_name;
     /// The thread that loaded the symbols: its name, or its ID if it has none.
     std::string thread;
   };
 
-  /// Returns nothing if a Bloom filter never deferred loading the symbols.
+  /// Return the statistics of the deferred load, or nothing if a Bloom filter
+  /// never deferred loading the symbols.  This waits for a load in progress,
+  /// which holds m_mutex.
   std::optional<DeferredLoadStats> GetDeferredLoadStats() const;
 
   /// Load the symbols now if loading them was deferred.
@@ -638,12 +642,14 @@ protected:
   /// setters, SetSymbolFileAddedSymbols().
   std::optional<PendingBloomFilter> m_pending_bloom_filter;
 
-  /// Never cleared, so that only the first build of the name indexes after a
+  /// Set when the name indexes are first built, or decoded from the symbol
+  /// table cache, and never cleared, so that only the first build after a
   /// deferred load counts toward DeferredLoadStats::index_time.
   bool m_name_indexes_ever_built = false;
 
-  /// Not cleared by ClearDeferredBloomFilter(): it describes the load that
-  /// happened after the symbols were deferred.
+  /// Set when a Bloom filter first defers loading the symbols.  Not cleared by
+  /// ClearDeferredBloomFilter(): it describes the load that happened after
+  /// the symbols were deferred.
   std::optional<DeferredLoadStats> m_deferred_load_stats;
 
 private:

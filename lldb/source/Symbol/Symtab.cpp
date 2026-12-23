@@ -513,6 +513,8 @@ void Symtab::InitNameIndexes() {
   if (m_pending_bloom_filter)
     SavePendingBloomFilter();
 
+  // A build during the deferred load, before it sets loaded, is part of the
+  // load's time.
   if (first_build && m_deferred_load_stats && m_deferred_load_stats->loaded)
     m_deferred_load_stats->index_time =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start)

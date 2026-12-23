@@ -412,8 +412,9 @@ llvm::json::Value DebuggerStats::ReportStatistics(
           ++deferred_symtab_loads;
           deferred_symtab_load_time += deferred_load->time;
           deferred_symtab_index_time += deferred_load->index_time;
-          // What the thread that needed the symbols waited for, including name
-          // indexing.
+          // Rank the loads by what a lookup waited for: the load, and the name
+          // indexing that a name lookup does right after it.  index_time can
+          // also come from a later lookup, on another thread.
           auto stall_time = [](const Symtab::DeferredLoadStats &stats) {
             return stats.time + stats.index_time;
           };
@@ -423,7 +424,8 @@ llvm::json::Value DebuggerStats::ReportStatistics(
             slowest_deferred_load_path = module->GetFileSpec().GetPath();
           }
         } else {
-          // Only the tables whose symbols haven't been loaded yet.
+          // totalSymbolTablesDeferred counts only the symbol tables that are
+          // still deferred.
           ++symtabs_deferred;
         }
       }

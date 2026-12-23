@@ -1,6 +1,8 @@
 # An x86-64 Mach-O object file with a UUID, so that the index cache keeps its
 # symbol table and Bloom filter, and one function, at the start of __text,
-# which is at file offset 0x200.
+# which is at file offset 0x200 (TEXT_FILE_OFFSET in the test).  Relocatable
+# object files don't get Bloom filters, but JITLoaderGDB makes this one
+# eTypeJIT before it creates the symbol table.
 --- !mach-o
 IsLittleEndian:  true
 FileHeader:

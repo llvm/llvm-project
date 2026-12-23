@@ -1,8 +1,7 @@
 """
-A stripped ELF executable's local symbols are in its separate debug file, which
-LLDB finds through .gnu_debuglink. The Bloom filter that a session caches with
-the debug file has those symbols, and one cached without the debug file isn't
-used when the debug file is there.
+Test that the Bloom filter of a stripped ELF executable has the local symbols
+from its separate debug file, which lldb finds through .gnu_debuglink, and that
+a filter cached without the debug file isn't used once the debug file is there.
 """
 
 import gc
@@ -25,7 +24,7 @@ class ModuleCacheELFDebugFileTestCase(TestBase):
         self.debug_file = self.getBuildArtifact("a.out.debug")
 
     def new_target(self):
-        """Returns a target with a new a.out module."""
+        """Return a target with a new a.out module."""
         if self.dbg.GetNumTargets():
             # Nothing may keep the module alive, or the target would reuse it.
             self.dbg.DeleteTarget(self.dbg.GetTargetAtIndex(0))
@@ -43,7 +42,7 @@ class ModuleCacheELFDebugFileTestCase(TestBase):
         self.fail("a.out is not in the statistics")
 
     def find_local_function(self, target):
-        """Returns the file addresses of local_function's symbols."""
+        """Return the file addresses of local_function's symbols."""
         return [
             s.GetSymbol().GetStartAddress().GetFileAddress()
             for s in target.FindSymbols("local_function")
@@ -53,13 +52,15 @@ class ModuleCacheELFDebugFileTestCase(TestBase):
     def test(self):
         # Not in setUp(), which runs before the decorators can skip the test.
         self.build()
+        # First session:  the symbols are parsed, and building the name
+        # indexes saves the Bloom filter.
         target = self.new_target()
         addresses = self.find_local_function(target)
         self.assertEqual(len(addresses), 1)
         self.assertNotIn("symbolTableDeferredLoad", self.get_a_out_stats())
 
-        # The next session defers loading the symbols, and the Bloom filter has
-        # local_function.
+        # Second session:  loading the symbols is deferred, and the Bloom filter
+        # has local_function.
         target = self.new_target()
         self.assertEqual(target.FindSymbols("no_such_function").GetSize(), 0)
         self.assertFalse(self.get_a_out_stats()["symbolTableDeferredLoad"]["loaded"])
@@ -68,8 +69,9 @@ class ModuleCacheELFDebugFileTestCase(TestBase):
         self.assertTrue(deferred_load["loaded"])
         self.assertEqual(deferred_load["matchedName"], "local_function")
 
-        # Without the debug file, there is no local_function, and the Bloom
-        # filter cached for that doesn't rule it out once the debug file is back.
+        # Without the debug file, there is no local_function.  The debug file is
+        # in the cache keys, so the Bloom filter cached without it isn't used
+        # once the debug file is back.
         os.rename(self.debug_file, self.debug_file + ".hidden")
         target = self.new_target()
         self.assertEqual(self.find_local_function(target), [])

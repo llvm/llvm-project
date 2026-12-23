@@ -25,8 +25,8 @@ void __attribute__((noinline)) __jit_debug_register_code(void) {
 struct jit_descriptor __jit_debug_descriptor = {1, JIT_NOACTION, 0, 0};
 
 // The object is read into a static buffer, so that its address, which names
-// the module that the debugger makes for it, is the same each time the program
-// runs without ASLR.
+// the module that lldb makes for it, is the same each time the program runs
+// without ASLR.
 static char jit_image[16384] __attribute__((aligned(4096)));
 static struct jit_code_entry jit_entry;
 
