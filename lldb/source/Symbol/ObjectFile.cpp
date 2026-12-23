@@ -704,10 +704,7 @@ ObjectFile::GetLoadableData(Target &target) {
     // We can skip sections like bss
     if (section_sp->GetFileSize() == 0)
       continue;
-    DataExtractor section_data;
-    section_sp->GetSectionData(section_data);
-    loadable.Contents = section_data.GetData();
-    loadable.ContentsBuffer = section_data.GetSharedDataBuffer();
+    section_sp->GetSectionData(loadable.Contents);
     loadables.push_back(loadable);
   }
   return loadables;

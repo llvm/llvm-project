@@ -125,3 +125,49 @@ symbols:         []
             24u);
   EXPECT_EQ(buffer, expected);
 }
+
+// A section with no data in the file, like .bss, has no data to extract. The
+// overload that copies to a buffer still returns zeros.
+TEST_F(SectionSizeTest, NoDataInFile) {
+  llvm::Expected<TestFile> ExpectedFile = TestFile::fromYaml(
+      R"(
+--- !COFF
+OptionalHeader:
+  SectionAlignment: 4096
+  FileAlignment:   8
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name:            .bss
+    VirtualAddress:  4096
+    VirtualSize:     24
+    Characteristics: [ IMAGE_SCN_CNT_UNINITIALIZED_DATA, IMAGE_SCN_MEM_READ, IMAGE_SCN_MEM_WRITE ]
+    SectionData:     ''
+
+symbols:         []
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  ModuleSP module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  ObjectFile *object_file = module_sp->GetObjectFile();
+  ASSERT_NE(object_file, nullptr);
+
+  SectionList *section_list = object_file->GetSectionList();
+  ASSERT_NE(section_list, nullptr);
+  SectionSP section_sp = section_list->FindSectionByName(".bss");
+  ASSERT_NE(section_sp, nullptr);
+  ASSERT_EQ(section_sp->GetFileSize(), 0u);
+  ASSERT_EQ(section_sp->GetByteSize(), 24u);
+
+  DataExtractor section_data;
+  EXPECT_EQ(object_file->ReadSectionData(section_sp.get(), section_data), 0u);
+  EXPECT_EQ(section_data.GetByteSize(), 0u);
+
+  std::vector<uint8_t> buffer(24, 0xff);
+  EXPECT_EQ(object_file->ReadSectionData(section_sp.get(), 0, buffer.data(),
+                                         buffer.size()),
+            24u);
+  EXPECT_EQ(buffer, std::vector<uint8_t>(24, 0));
+}

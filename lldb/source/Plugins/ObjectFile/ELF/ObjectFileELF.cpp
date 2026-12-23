@@ -4209,10 +4209,7 @@ ObjectFileELF::GetLoadableData(Target &target) {
       continue;
     if (H.p_filesz == 0)
       continue;
-    auto segment_data = GetSegmentData(H);
-    loadable.Contents = llvm::ArrayRef<uint8_t>(segment_data.GetDataStart(),
-                                                segment_data.GetByteSize());
-    loadable.ContentsBuffer = segment_data.GetSharedDataBuffer();
+    loadable.Contents = GetSegmentData(H);
     loadables.push_back(loadable);
   }
   return loadables;

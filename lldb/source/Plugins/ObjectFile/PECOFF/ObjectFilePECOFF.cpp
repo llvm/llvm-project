@@ -1083,8 +1083,10 @@ size_t ObjectFilePECOFF::ReadSectionData(Section *section,
   if (section->GetObjectFile() != this || IsInMemory())
     return bytes_read;
 
+  const uint64_t file_size = section->GetFileSize();
   const uint64_t vm_size = section->GetByteSize();
-  if (vm_size <= section->GetFileSize())
+  // Skip sections like .bss that have no data in the file.
+  if (file_size == 0 || vm_size <= file_size)
     return bytes_read;
 
   // The zero-filled tail is not in the file, so the data cannot be a view of
