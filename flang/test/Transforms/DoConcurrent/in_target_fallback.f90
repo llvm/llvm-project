@@ -208,37 +208,10 @@ end subroutine
 ! CHECK-NEXT:    {{^ *}}}{{$}}
 
 ! The upper bound `n` is read from a mapped variable the body never writes,
-! but the body writes the loop's private copy of the LOCAL variable `t`.
-! fir::AliasAnalysis does not classify the loop's LOCAL region arguments as
-! separate storage here, so a store to the copy may alias `n`, and the pass
-! falls back.
-! TODO: this gets the teams nest once the alias analysis classifies the
-! loop's LOCAL copies as separate storage (as allocations).
-subroutine bound_with_local(a, n, t)
-  implicit none
-  integer :: n, i
-  real :: a(100), t
-  !$omp target map(tofrom: a) map(to: n, t)
-  do concurrent (i = 1:n) local(t)
-    t = a(i) * 2.0
-    a(i) = t + 1.0
-  end do
-  !$omp end target
-end subroutine
-
-! CHECK-LABEL: func.func @_QPbound_with_local
-! CHECK:         omp.target kernel_type(generic)
-! CHECK-NOT:     host_eval
-! CHECK-SAME:    map_entries(
-! CHECK-NOT:       omp.teams
-! CHECK:           omp.parallel {
-! CHECK:             omp.wsloop private(
-! CHECK:           } {omp.combined}
-! CHECK:           omp.terminator
-! CHECK-NEXT:    {{^ *}}}{{$}}
-
-! Same with a REDUCE variable: the body writes the loop's copy of `s`, which
-! fir::AliasAnalysis does not classify as separate storage either.
+! but the body writes the loop's copy of the REDUCE variable `s`, which
+! fir::AliasAnalysis does not classify as separate storage, so a store to it
+! may alias `n` and the pass falls back. (LOCAL copies are classified as
+! allocations; see bound_with_local in in_target_teams.f90.)
 ! TODO: this gets the teams nest once the alias analysis treats REDUCE
 ! copies like LOCAL copies.
 subroutine bound_with_reduce(a, n, s)

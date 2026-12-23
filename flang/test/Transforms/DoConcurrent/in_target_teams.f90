@@ -392,3 +392,35 @@ end subroutine
 ! CHECK:           } {omp.combined}
 ! CHECK:           omp.terminator
 ! CHECK-NEXT:    } {omp.combined}
+
+! The upper bound `n` is read from a mapped variable the body never writes,
+! and the body writes the loop's private copy of the LOCAL variable `t`. The
+! alias analysis classifies LOCAL copies as separate storage (allocations),
+! so the store to `t` does not alias `n` and the loop gets the teams nest,
+! with `t` privatized on omp.parallel.
+subroutine bound_with_local(a, n, t)
+  implicit none
+  integer :: n, i
+  real :: a(100), t
+  !$omp target map(tofrom: a) map(to: n, t)
+  do concurrent (i = 1:n) local(t)
+    t = a(i) * 2.0
+    a(i) = t + 1.0
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPbound_with_local
+! HOST:          omp.target kernel_type(spmd) host_eval(
+! DEVICE:        omp.target kernel_type(spmd)
+! DEVICE-NOT:    host_eval
+! DEVICE-SAME:   map_entries(
+! CHECK:           omp.teams {
+! CHECK-NEXT:        omp.parallel private(@{{.*}}Et_private_f32.omp %{{.*}} -> %{{.*}} : !fir.ref<f32>) {
+! DEVICE:              fir.load %{{.*}}#0 : !fir.ref<i32>
+! CHECK:               omp.distribute {
+! CHECK-NEXT:            omp.wsloop {
+! CHECK-NEXT:              omp.loop_nest
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
