@@ -78,6 +78,11 @@ TEST_F(LlvmLibcFloat16ConversionTest, FromInteger) {
 }
 
 TEST_F(LlvmLibcFloat16ConversionTest, FromIntegerMinValue) {
+  // 8-bit integers are narrower than Float16's significand.
+  EXPECT_FP_EQ(Float16(-128.0f),
+               Float16(LIBC_NAMESPACE::cpp::numeric_limits<int8_t>::min()));
+  EXPECT_FP_EQ(Float16(255.0f),
+               Float16(LIBC_NAMESPACE::cpp::numeric_limits<uint8_t>::max()));
   EXPECT_FP_EQ(Float16(-32768.0f),
                Float16(LIBC_NAMESPACE::cpp::numeric_limits<int16_t>::min()));
   EXPECT_FP_EQ(neg_inf,

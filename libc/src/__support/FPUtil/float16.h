@@ -15,6 +15,7 @@
 #define LLVM_LIBC_SRC___SUPPORT_FPUTIL_FLOAT16_H
 
 #include "hdr/stdint_proxy.h"
+#include "src/__support/CPP/algorithm.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
@@ -45,8 +46,7 @@ struct Float16 {
 
   template <size_t Bits>
   LIBC_INLINE constexpr explicit Float16(const DyadicFloat<Bits> &df)
-      : bits(df.template as<Float16, /*ShouldSignalExceptions=*/false>().bits) {
-  }
+      : bits(df.template as<Float16, /*ShouldSignalExceptions=*/true>().bits) {}
 
   template <typename T>
   LIBC_INLINE constexpr explicit Float16(T value)
@@ -67,8 +67,11 @@ struct Float16 {
         }
       }
 
-      fputil::DyadicFloat<cpp::numeric_limits<UnsignedT>::digits> xd(
-          sign, 0, unsigned_value);
+      // DyadicFloat must be wider than Float16's fraction, which 8-bit integers
+      // are not.
+      constexpr size_t BITS = cpp::max(cpp::numeric_limits<UnsignedT>::digits,
+                                       FPBits<Float16>::STORAGE_LEN);
+      fputil::DyadicFloat<BITS> xd(sign, 0, unsigned_value);
       bits = xd.template as<Float16, /*ShouldSignalExceptions=*/true>().bits;
 
     } else if constexpr (cpp::is_convertible_v<T, Float16>) {

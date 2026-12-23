@@ -506,6 +506,7 @@ libc_support_library(
         ":fp_bits",
         "//libc/hdr:stdint_proxy",
         "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:algorithm",
         "//libc/src/__support/CPP:limits",
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/macros:attributes",
