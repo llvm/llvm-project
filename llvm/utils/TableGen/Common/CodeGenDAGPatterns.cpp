@@ -4526,10 +4526,12 @@ void CodeGenDAGPatterns::ParseOnePattern(
   }
 
   // immAllOnes depends on the inferred type.
-  if (InferredAllPatternTypes)
+  if (InferredAllPatternTypes) {
     for (const TreePatternNodePtr &T : Pattern.getTrees())
       if (T->hasPossibleType())
         T->resolveAllOnes(Pattern);
+  }
+  
   if (Pattern.hasError())
     return;
 
