@@ -341,6 +341,10 @@ public:
   /// Enable the use of the early if conversion pass.
   virtual bool enableEarlyIfConversion() const { return false; }
 
+  /// Enable early if-conversion of cascades: chains of hard to predict
+  /// branches that all exit to the same block.
+  virtual bool enableEarlyIfConversionCascades() const { return false; }
+
   /// Return PBQPConstraint(s) for the target.
   ///
   /// Override to provide custom PBQP constraints.
