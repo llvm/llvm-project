@@ -268,6 +268,13 @@ protected:
                             const Twine &C = "", const Twine &D = "");
   ///@}
 
+  /// Runs the tool given by --offload-arch-tool=, or else \p DefaultTool, with
+  /// \p ToolArgs, and returns the GPU names it prints, one per line, e.g.
+  /// "gfx90a". Returns an error that names \p Vendor if it prints none.
+  Expected<SmallVector<std::string>>
+  runGPUArchTool(const llvm::opt::ArgList &Args, const char *DefaultTool,
+                 ArrayRef<StringRef> ToolArgs, StringRef Vendor) const;
+
 public:
   static void addSystemInclude(const llvm::opt::ArgList &DriverArgs,
                                llvm::opt::ArgStringList &CC1Args,

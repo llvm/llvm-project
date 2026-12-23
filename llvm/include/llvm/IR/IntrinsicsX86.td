@@ -6027,6 +6027,32 @@ let TargetPrefix = "x86" in {
                         [ImmArg<ArgIndex<2>>]>;
 }
 
+// ACE_OP_FP16 / ACE_OP_FP32
+
+let TargetPrefix = "x86" in {
+  // ACE FP16/FP32 outer products - user-facing intrinsics
+  def int_x86_acev2_top2phps : ClangBuiltin<"__builtin_ia32_top2phps">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v32f16_ty, llvm_v32f16_ty],
+                        [ImmArg<ArgIndex<0>>]>;
+  def int_x86_acev2_top1ps : ClangBuiltin<"__builtin_ia32_top1ps_round">,
+              Intrinsic<[], [llvm_i8_ty, llvm_v16f32_ty, llvm_v16f32_ty,
+                             llvm_i32_ty],
+                        [ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<3>>]>;
+
+  // ACE FP16/FP32 outer products - internal intrinsics
+  def int_x86_acev2_top2phps_internal :
+              ClangBuiltin<"__builtin_ia32_top2phps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_x86amx_ty,
+                         llvm_v32f16_ty, llvm_v32f16_ty], []>;
+  def int_x86_acev2_top1ps_internal :
+              ClangBuiltin<"__builtin_ia32_top1ps_internal">,
+              Intrinsic<[llvm_x86amx_ty],
+                        [llvm_i16_ty, llvm_i16_ty, llvm_x86amx_ty,
+                         llvm_v16f32_ty, llvm_v16f32_ty, llvm_i32_ty],
+                        [ImmArg<ArgIndex<5>>]>;
+}
+
 //===----------------------------------------------------------------------===//
 let TargetPrefix = "x86" in {
 // CMPCCXADD
@@ -7654,6 +7680,29 @@ def int_x86_avx10_vunpackb_256 : ClangBuiltin<"__builtin_ia32_vunpackb256">,
 def int_x86_avx10_vunpackb_512 : ClangBuiltin<"__builtin_ia32_vunpackb512">,
         DefaultAttrsIntrinsic<[llvm_v64i8_ty], [llvm_v64i8_ty, llvm_i8_ty],
                               [IntrNoMem, ImmArg<ArgIndex<1>>]>;
+}
+
+//===----------------------------------------------------------------------===//
+// AVX10 VPMLDSABFLYDQ
+let TargetPrefix = "x86" in {
+def int_x86_avx10_vpmldsabflydq_128 :
+        ClangBuiltin<"__builtin_ia32_mldsabflydq128">,
+        DefaultAttrsIntrinsic<[llvm_v4i32_ty],
+                              [llvm_v4i32_ty, llvm_v4i32_ty, llvm_v4i32_ty,
+                               llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<3>>]>;
+def int_x86_avx10_vpmldsabflydq_256 :
+        ClangBuiltin<"__builtin_ia32_mldsabflydq256">,
+        DefaultAttrsIntrinsic<[llvm_v8i32_ty],
+                              [llvm_v8i32_ty, llvm_v8i32_ty, llvm_v8i32_ty,
+                               llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<3>>]>;
+def int_x86_avx10_vpmldsabflydq_512 :
+        ClangBuiltin<"__builtin_ia32_mldsabflydq512">,
+        DefaultAttrsIntrinsic<[llvm_v16i32_ty],
+                              [llvm_v16i32_ty, llvm_v16i32_ty, llvm_v16i32_ty,
+                               llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<3>>]>;
 }
 
 //===----------------------------------------------------------------------===//

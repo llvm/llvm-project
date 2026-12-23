@@ -904,8 +904,8 @@ public:
       LazyBool move_to_nearest_code);
 
   // Use this to create a breakpoint from a load address
-  lldb::BreakpointSP CreateBreakpoint(lldb::addr_t load_addr, bool internal,
-                                      bool request_hardware);
+  lldb::BreakpointSP CreateBreakpoint(const ProcessAddress &load_addr,
+                                      bool internal, bool request_hardware);
 
   // Use this to create a breakpoint from a file address and a module file spec
   lldb::BreakpointSP CreateAddressInModuleBreakpoint(lldb::addr_t file_addr,

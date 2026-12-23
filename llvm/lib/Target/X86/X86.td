@@ -366,6 +366,10 @@ def FeatureAVX10_V2_AUX : SubtargetFeature<"avx10v2aux", "HasAVX10_V2_AUX", "tru
 def FeatureAVX10_3 : SubtargetFeature<"avx10.3", "HasAVX10_3", "true",
                                       "Support AVX10.3 instructions",
                                       [FeatureAVX10_2, FeatureAVX10_V2_AUX]>;
+def FeatureAVX10VPMLDSABFLYDQ
+    : SubtargetFeature<"avx10vpmldsabflydq", "HasAVX10VPMLDSABFLYDQ", "true",
+                       "Support AVX10 VPMLDSABFLYDQ instructions",
+                       [FeatureAVX10_1]>;
 // AMX-TILE is not implied. ACE configures tile palette 2, which supports only
 // LDTILECFG, STTILECFG, TILEZERO and TILERELEASE; those are predicated on
 // HasAMXTILE_Or_ACEV1. A target with both palettes needs -mamx-tile as well.
@@ -375,6 +379,12 @@ def FeatureACEV1 : SubtargetFeature<"acev1", "HasACEV1", "true",
 def FeatureACEV2 : SubtargetFeature<"acev2", "HasACEV2", "true",
                                     "Support ACEV2 (AI Compute Extensions v2) instructions",
                                     [FeatureACEV1]>;
+def FeatureACE_OP_FP16 : SubtargetFeature<"aceopfp16", "HasACE_OP_FP16", "true",
+                                          "Support ACE FP16 rank-2 outer product instructions",
+                                          [FeatureACEV1]>;
+def FeatureACE_OP_FP32 : SubtargetFeature<"aceopfp32", "HasACE_OP_FP32", "true",
+                                          "Support ACE FP32 rank-1 outer product instructions",
+                                          [FeatureACEV1]>;
 def FeatureEGPR : SubtargetFeature<"egpr", "HasEGPR", "true",
                                    "Support extended general purpose register">;
 def FeaturePush2Pop2 : SubtargetFeature<"push2pop2", "HasPush2Pop2", "true",
