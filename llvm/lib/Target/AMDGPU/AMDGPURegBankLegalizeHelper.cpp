@@ -179,9 +179,9 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   // | SI_WATERFALL_LOOP LoopBB                                          |-----|
   // +----------------|--------------------------------------------------+
   //                  V
-  // +-RestoreExecBB--------------------------+
-  // | $exec_lo = S_MOV_B32_term %SaveExecReg |
-  // +----------------|-----------------------+
+  // +-RestoreExecBB---------------------+
+  // | $exec_lo = S_MOV_B32 %SaveExecReg |
+  // +----------------|------------------+
   //                  V
   // +-RemainderBB:----------------------+
   // | %1 = G_INST_2                     |
@@ -373,9 +373,11 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   B.setInsertPt(MBB, MBB.end());
   B.buildInstr(LMC.MovOpc).addDef(SaveExecReg).addReg(LMC.ExecReg);
 
-  // Restore the EXEC mask after the loop.
+  // Restore the EXEC mask after the loop. Not a terminator: the loop leaves
+  // EXEC zero, and register allocation puts spill and split code before a
+  // block's terminators.
   B.setInsertPt(*RestoreExecBB, RestoreExecBB->begin());
-  B.buildInstr(LMC.MovTermOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
+  B.buildInstr(LMC.MovOpc).addDef(LMC.ExecReg).addReg(SaveExecReg);
 
   // Set the insert point after the original instruction, so any new
   // instructions will be in the remainder.
@@ -385,14 +387,19 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
 }
 
 // Analyze a combined offset from an llvm.amdgcn.s.buffer intrinsic and store
-// the three offsets (voffset, soffset and instoffset)
+// the three offsets (voffset, soffset and instoffset). `Align` constrains the
+// alignment of each component of the result, and `MaxExtraImm` indicates the
+// largest value the caller will add to the returned `InstOffsetVal` if it's
+// splitting a large load.
 unsigned RegBankLegalizeHelper::setBufferOffsets(
     MachineIRBuilder &B, Register CombinedOffset, Register &VOffsetReg,
-    Register &SOffsetReg, int64_t &InstOffsetVal, Align Alignment) {
+    Register &SOffsetReg, int64_t &InstOffsetVal, unsigned MaxExtraImm,
+    Align Alignment) {
   if (std::optional<int64_t> Imm =
           getIConstantVRegSExtVal(CombinedOffset, MRI)) {
     uint32_t SOffset, ImmOffset;
-    if (TII.splitMUBUFOffset(*Imm, SOffset, ImmOffset, Alignment)) {
+    if (TII.splitMUBUFOffset(*Imm, SOffset, ImmOffset, MaxExtraImm,
+                             Alignment)) {
       VOffsetReg = B.buildConstant(VgprRB_I32, 0).getReg(0);
       SOffsetReg = B.buildConstant(SgprRB_I32, SOffset).getReg(0);
       InstOffsetVal = ImmOffset;
@@ -405,7 +412,8 @@ unsigned RegBankLegalizeHelper::setBufferOffsets(
       /*CheckNUW=*/CheckNUW);
   uint32_t SOffset, ImmOffset;
   if (static_cast<int32_t>(Offset) > 0 &&
-      TII.splitMUBUFOffset(Offset, SOffset, ImmOffset, Alignment)) {
+      TII.splitMUBUFOffset(Offset, SOffset, ImmOffset, MaxExtraImm,
+                           Alignment)) {
     if (Base.isValid() && MRI.getRegBank(Base) == VgprRB) {
       VOffsetReg = Base;
       SOffsetReg = B.buildConstant(SgprRB_I32, SOffset).getReg(0);
@@ -731,13 +739,16 @@ bool RegBankLegalizeHelper::lowerSBufToBuf(MachineInstr &MI,
   for (int I = 0; I < NumLoads; ++I)
     LoadParts.emplace_back(MRI.createVirtualRegister({VgprRB, Ty}));
   MachineMemOperand *OrigMMO = *MI.memoperands_begin();
-  const Align Alignment = OrigMMO->getAlign();
+
   MachineFunction &MF = B.getMF();
   Register SOffset;
   Register VOffset;
   int64_t ImmOffset = 0;
-  unsigned MMOOffset = setBufferOffsets(B, MI.getOperand(2).getReg(), VOffset,
-                                        SOffset, ImmOffset, Alignment);
+
+  // Vbuffer instructions don't separately constrain the immediate's alignment.
+  unsigned MMOOffset = setBufferOffsets(
+      B, MI.getOperand(2).getReg(), VOffset, SOffset, ImmOffset,
+      /*MaxExtraImm=*/(NumLoads - 1) * 16, Align(1));
   const unsigned MemSize = divideCeil(OrigMMO->getSize().getValue(), NumLoads);
   MachineMemOperand *BaseMMO = MF.getMachineMemOperand(OrigMMO, 0, MemSize);
   if (MMOOffset != 0)
@@ -1143,17 +1154,20 @@ bool RegBankLegalizeHelper::lowerExtrVecEltToSel(MachineInstr &MI) {
   LLT VecTy = MRI.getType(Src);
   LLT ScalarTy = VecTy.getScalarType();
   unsigned NumElts = VecTy.getNumElements();
-  MachineRegisterInfo::VRegAttrs VgprRB_EltTy = {VgprRB, ScalarTy};
+  const RegisterBank *SrcRB = MRI.getRegBank(Src);
+  bool IsSGPR = SrcRB == SgprRB;
+  MachineRegisterInfo::VRegAttrs SrcRB_EltTy = {SrcRB, ScalarTy};
 
-  auto Unmerge = B.buildUnmerge(VgprRB_EltTy, Src);
+  auto Unmerge = B.buildUnmerge(SrcRB_EltTy, Src);
 
-  if (ScalarTy.getSizeInBits() == 32) {
+  if (IsSGPR || ScalarTy.getSizeInBits() == 32) {
+    MachineRegisterInfo::VRegAttrs CmpTy = IsSGPR ? SgprRB_I32 : VccRB_S1;
     Register PrevSelect = Unmerge.getReg(0);
     for (unsigned I = 1; I < NumElts; ++I) {
       auto IdxConst = B.buildConstant({SgprRB, MRI.getType(Idx)}, I);
-      auto Cmp = B.buildICmp(CmpInst::ICMP_EQ, VccRB_S1, Idx, IdxConst);
+      auto Cmp = B.buildICmp(CmpInst::ICMP_EQ, CmpTy, Idx, IdxConst);
       PrevSelect =
-          B.buildSelect(VgprRB_EltTy, Cmp, Unmerge.getReg(I), PrevSelect)
+          B.buildSelect(SrcRB_EltTy, Cmp, Unmerge.getReg(I), PrevSelect)
               .getReg(0);
     }
     B.buildCopy(Dst, PrevSelect);
@@ -2018,7 +2032,8 @@ LLT RegBankLegalizeHelper::getBTyFromID(RegBankLLTMappingApplyID ID, LLT Ty) {
   case SgprB64_ReadFirstLane:
   case UniInVgprB64:
     if (Ty == LLT::scalar(64) || Ty == LLT::fixed_vector(2, 32) ||
-        Ty == LLT::fixed_vector(4, 16) || isAnyPtr(Ty, 64))
+        Ty == LLT::fixed_vector(4, 16) || isAnyPtr(Ty, 64) ||
+        (Ty.isPointerVector() && Ty.getSizeInBits() == 64))
       return Ty;
     return LLT();
   case SgprB96:

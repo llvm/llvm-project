@@ -323,8 +323,8 @@ struct RawBufferOpLowering : public ConvertOpToLLVMPattern<GpuOp> {
     // If we want to load a vector<NxT> with total size <= 32
     // bits, use a scalar load and bitcast it. Similarly, if bitsize(T) < 32
     // and the total load size is >= 32, use a vector load of N / (bitsize(T) /
-    // 32) x i32 and bitcast. Also, the CAS intrinsic requires integer operands,
-    // so bitcast any floats to integers.
+    // 32) x i32 and bitcast. Also, the CAS intrinsic requires scalar integer
+    // operands, so bitcast any floats or vectors to integers of the same width.
     Type llvmBufferValType = llvmWantedDataType;
     if (atomicCmpData) {
       if (auto floatType = dyn_cast<FloatType>(wantedDataType))
@@ -332,10 +332,11 @@ struct RawBufferOpLowering : public ConvertOpToLLVMPattern<GpuOp> {
             rewriter.getIntegerType(floatType.getWidth()));
     }
     if (auto dataVector = dyn_cast<VectorType>(wantedDataType)) {
-      uint32_t vecLen = dataVector.getNumElements();
-      uint32_t elemBits =
+      uint64_t vecLen = dataVector.getNumElements();
+      uint64_t elemBits =
           dataLayout.getTypeSizeInBits(dataVector.getElementType());
-      uint32_t totalBits = elemBits * vecLen;
+      // Saturate, so that huge vectors still exceed the width limit below.
+      uint64_t totalBits = llvm::SaturatingMultiply(elemBits, vecLen);
       bool usePackedFp16 =
           isa_and_present<RawBufferAtomicFaddOp>(*gpuOp) && vecLen == 2;
       if (totalBits > maxVectorOpWidth)
@@ -344,7 +345,19 @@ struct RawBufferOpLowering : public ConvertOpToLLVMPattern<GpuOp> {
             Twine(maxVectorOpWidth) + " bits, but we call for " +
             Twine(totalBits) +
             " bits. This should've been caught in validation");
-      if (!usePackedFp16 && elemBits < 32) {
+      if (atomicCmpData) {
+        // Only pack fixed-size vectors of whole-byte integers or floats as wide
+        // as the memref elements, whose offsets are computed correctly here.
+        // For example, `index` elements may be narrower after conversion.
+        if (dataVector.isScalable() ||
+            !dataVector.getElementType().isIntOrFloat() || elemBits % 8 != 0 ||
+            elemBits !=
+                dataLayout.getTypeSizeInBits(memrefType.getElementType()))
+          return gpuOp.emitOpError("compare-and-swap does not support ")
+                 << gpuOp.getODSOperands(0)[0].getType();
+        llvmBufferValType = this->typeConverter->convertType(
+            rewriter.getIntegerType(totalBits));
+      } else if (!usePackedFp16 && elemBits < 32) {
         if (totalBits > 32) {
           if (totalBits % 32 != 0)
             return gpuOp.emitOpError("Load or store of more than 32-bits that "
@@ -363,6 +376,11 @@ struct RawBufferOpLowering : public ConvertOpToLLVMPattern<GpuOp> {
       if (vecType.getNumElements() == 1)
         llvmBufferValType = vecType.getElementType();
     }
+    if (atomicCmpData && !llvmBufferValType.isInteger(32) &&
+        !llvmBufferValType.isInteger(64))
+      return gpuOp.emitOpError(
+                 "compare-and-swap requires a 32-bit or 64-bit value, got ")
+             << gpuOp.getODSOperands(0)[0].getType();
 
     SmallVector<Value, 6> args;
     if (storeData) {
