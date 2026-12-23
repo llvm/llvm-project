@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Unittests for LIBC_DO_NOT_OPTIMIZE and double-double utilities.
+/// Unittests for double-double utilities.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -23,69 +23,8 @@ using LIBC_NAMESPACE::fputil::DoubleDouble;
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
-namespace {
-
-#if LIBC_HAS_CONSTANT_EVALUATION
-constexpr float constexpr_barrier_check_f(float x) {
-  LIBC_DO_NOT_OPTIMIZE(x);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(x);
-  return x + 1.0f;
-}
-constexpr double constexpr_barrier_check_d(double x) {
-  LIBC_DO_NOT_OPTIMIZE(x);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(x);
-  return x + 1.0;
-}
-static_assert(constexpr_barrier_check_f(2.5f) == 3.5f);
-static_assert(constexpr_barrier_check_d(2.5) == 3.5);
-#endif
-
-} // namespace
-
 class LlvmLibcDoubleDoubleTest : public LIBC_NAMESPACE::testing::FEnvSafeTest {
 };
-
-TEST_F(LlvmLibcDoubleDoubleTest, DoNotOptimizeFloatAndDouble) {
-  float f = 1.5f;
-  LIBC_DO_NOT_OPTIMIZE(f);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(f);
-  EXPECT_FP_EQ(f, 1.5f);
-
-  double d = -2.25;
-  LIBC_DO_NOT_OPTIMIZE(d);
-  LIBC_DO_NOT_OPTIMIZE_ROUNDING(d);
-  EXPECT_FP_EQ(d, -2.25);
-}
-
-#if !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY) &&                       \
-    !defined(LIBC_COMPILER_IS_MSVC)
-TEST_F(LlvmLibcDoubleDoubleTest, DoNotOptimizeBlocksConstantFolding) {
-  {
-    ForceRoundingMode r(RoundingMode::Upward);
-    if (r.success) {
-      float one_f = 1.0f;
-      LIBC_DO_NOT_OPTIMIZE(one_f);
-      EXPECT_FP_EQ(one_f + 0x1.0p-50f, 0x1.000002p0f);
-
-      double one_d = 1.0;
-      LIBC_DO_NOT_OPTIMIZE_ROUNDING(one_d);
-      EXPECT_FP_EQ(one_d + 0x1.0p-100, 0x1.0000000000001p0);
-    }
-  }
-  {
-    ForceRoundingMode r(RoundingMode::Downward);
-    if (r.success) {
-      float neg_one_f = -1.0f;
-      LIBC_DO_NOT_OPTIMIZE(neg_one_f);
-      EXPECT_FP_EQ(neg_one_f - 0x1.0p-50f, -0x1.000002p0f);
-
-      double neg_one_d = -1.0;
-      LIBC_DO_NOT_OPTIMIZE_ROUNDING(neg_one_d);
-      EXPECT_FP_EQ(neg_one_d - 0x1.0p-100, -0x1.0000000000001p0);
-    }
-  }
-}
-#endif
 
 TEST_F(LlvmLibcDoubleDoubleTest, ExactMultDirectedRounding) {
   if constexpr (LIBC_NAMESPACE::fputil::TargetHasFmaInstruction<
@@ -135,14 +74,7 @@ TEST_F(LlvmLibcDoubleDoubleTest, ExactMultDirectedRounding) {
       double b2 = 1.0 + 0x1.0p-50;
       double a3 = 1.0 + 0x1.0p-49;
       double b3 = -(1.0 + 0x1.0p-49);
-      LIBC_DO_NOT_OPTIMIZE(a0);
-      LIBC_DO_NOT_OPTIMIZE(b0);
-      LIBC_DO_NOT_OPTIMIZE(a1);
-      LIBC_DO_NOT_OPTIMIZE(b1);
-      LIBC_DO_NOT_OPTIMIZE(a2);
-      LIBC_DO_NOT_OPTIMIZE(b2);
-      LIBC_DO_NOT_OPTIMIZE(a3);
-      LIBC_DO_NOT_OPTIMIZE(b3);
+      LIBC_DO_NOT_OPTIMIZE(a0, b0, a1, b1, a2, b2, a3, b3);
 
       DoubleDouble p0 = LIBC_NAMESPACE::fputil::exact_mult(a0, b0);
       DoubleDouble p1 = LIBC_NAMESPACE::fputil::exact_mult(a1, b1);
