@@ -1861,6 +1861,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - The `__interface` tag specifier now implicitly applies `__declspec(novtable)`
   to the declaration, which matches the documented behavior of the keyword. #GH232046
 
+- Clang no longer uses an explicit constructor to copy an exception object if
+  the class has another viable copy constructor, which matches MSVC. This caused
+  crashes or loss of the nested exception with `std::throw_with_nested` of the
+  Microsoft STL. (#GH191462)
+
 #### LoongArch Support
 
 - `loongarch32-*-none-elf` and `loongarch64-*-none-elf` targets now use the

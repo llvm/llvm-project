@@ -18,6 +18,11 @@
 // CHECK-DAG: @"_CT??_R0?AUMoveOnly@@@84" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUMoveOnly@@@8", i32 0, i32 -1, i32 0, i32 4, ptr null }, section ".xdata", comdat
 // CHECK-DAG: @"_CT??_R0?AUVariadic@@@8??_OVariadic@@QAEXAAU0@@Z1" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUVariadic@@@8", i32 0, i32 -1, i32 0, i32 1, ptr @"??_OVariadic@@QAEXAAU0@@Z" }, section ".xdata", comdat
 // CHECK-DAG: @"_CT??_R0?AUTemplateWithDefault@@@8??$?_OH@TemplateWithDefault@@QAEXAAU0@@Z1" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUTemplateWithDefault@@@8", i32 0, i32 -1, i32 0, i32 1, ptr @"??$?_OH@TemplateWithDefault@@QAEXAAU0@@Z" }, section ".xdata", comdat
+// CHECK-DAG: @"_CT??_R0?AUExplicitTemplate@@@8??0ExplicitTemplate@@QAE@ABU0@@Z1" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUExplicitTemplate@@@8", i32 0, i32 -1, i32 0, i32 1, ptr @"??0ExplicitTemplate@@QAE@ABU0@@Z" }, section ".xdata", comdat
+// CHECK-DAG: @"_CT??_R0?AUImplicitTemplate@@@8??$?0AAUImplicitTemplate@@@ImplicitTemplate@@QAE@AAU0@@Z1" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUImplicitTemplate@@@8", i32 0, i32 -1, i32 0, i32 1, ptr @"??$?0AAUImplicitTemplate@@@ImplicitTemplate@@QAE@AAU0@@Z" }, section ".xdata", comdat
+// CHECK-DAG: @"_CT??_R0?AUExplicitNonConst@@@8??0ExplicitNonConst@@QAE@ABU0@@Z1" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUExplicitNonConst@@@8", i32 0, i32 -1, i32 0, i32 1, ptr @"??0ExplicitNonConst@@QAE@ABU0@@Z" }, section ".xdata", comdat
+// CHECK-DAG: @"_CT??_R0?AUExplicitCopy@@@8??0ExplicitCopy@@QAE@ABU0@@Z1" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUExplicitCopy@@@8", i32 0, i32 -1, i32 0, i32 1, ptr @"??0ExplicitCopy@@QAE@ABU0@@Z" }, section ".xdata", comdat
+// CHECK-DAG: @"_CT??_R0?AUDeletedCopyTemplate@@@81" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 0, ptr @"??_R0?AUDeletedCopyTemplate@@@8", i32 0, i32 -1, i32 0, i32 1, ptr null }, section ".xdata", comdat
 // CHECK-DAG: @"_CTA2$$T" = linkonce_odr unnamed_addr constant %eh.CatchableTypeArray.2 { i32 2, [2 x ptr] [ptr @"_CT??_R0$$T@84", ptr @"_CT??_R0PAX@84"] }, section ".xdata", comdat
 // CHECK-DAG: @"_CT??_R0P6AXXZ@84" = linkonce_odr unnamed_addr constant %eh.CatchableType { i32 1, ptr @"??_R0P6AXXZ@8", i32 0, i32 -1, i32 0, i32 4, ptr null }, section ".xdata", comdat
 // CHECK-DAG: @_CTA1P6AXXZ = linkonce_odr unnamed_addr constant %eh.CatchableTypeArray.1 { i32 1, [1 x ptr] [ptr @"_CT??_R0P6AXXZ@84"] }, section ".xdata", comdat
@@ -132,6 +137,44 @@ struct MoveOnly {
 };
 
 void throwMoveOnly() { throw MoveOnly(); }
+
+// GH191462: the exception object is copy-initialized, so explicit constructors
+// are used only if there is no other viable constructor.
+struct NonTrivialCopy {
+  NonTrivialCopy();
+  NonTrivialCopy(const NonTrivialCopy &);
+};
+
+// Like the exception type thrown by std::throw_with_nested in the MSVC STL.
+struct ExplicitTemplate : NonTrivialCopy {
+  template <typename T> explicit ExplicitTemplate(T &&);
+};
+void throwExplicitTemplate() { throw ExplicitTemplate(0); }
+
+struct ImplicitTemplate {
+  ImplicitTemplate(const ImplicitTemplate &);
+  template <typename T> ImplicitTemplate(T &&);
+};
+void throwImplicitTemplate() { throw ImplicitTemplate(0); }
+
+struct ExplicitNonConst {
+  ExplicitNonConst();
+  ExplicitNonConst(const ExplicitNonConst &);
+  explicit ExplicitNonConst(ExplicitNonConst &);
+};
+void throwExplicitNonConst() { throw ExplicitNonConst(); }
+
+struct ExplicitCopy {
+  explicit ExplicitCopy(const ExplicitCopy &);
+  template <typename T> explicit ExplicitCopy(T &&);
+};
+void throwExplicitCopy() { throw ExplicitCopy(0); }
+
+struct DeletedCopyTemplate {
+  DeletedCopyTemplate(const DeletedCopyTemplate &) = delete;
+  template <typename T> explicit DeletedCopyTemplate(T &&);
+};
+void throwDeletedCopyTemplate() { throw DeletedCopyTemplate(0); }
 
 struct Variadic {
   Variadic(Variadic &, ...);
