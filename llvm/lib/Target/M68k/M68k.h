@@ -15,6 +15,8 @@
 #ifndef LLVM_LIB_TARGET_M68K_M68K_H
 #define LLVM_LIB_TARGET_M68K_M68K_H
 
+#include "llvm/CodeGen/SelectionDAGISel.h"
+
 namespace llvm {
 
 class FunctionPass;
@@ -26,7 +28,12 @@ class PassRegistry;
 
 /// This pass converts a legalized DAG into a M68k-specific DAG, ready for
 /// instruction scheduling.
-FunctionPass *createM68kISelDag(M68kTargetMachine &TM);
+class M68kISelDAGToDAGPass : public SelectionDAGISelPass {
+public:
+  M68kISelDAGToDAGPass(M68kTargetMachine &TM);
+};
+
+FunctionPass *createM68kISelDagLegacyPass(M68kTargetMachine &TM);
 
 /// Return a Machine IR pass that expands M68k-specific pseudo
 /// instructions into a sequence of actual instructions. This pass
