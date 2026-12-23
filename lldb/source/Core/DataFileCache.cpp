@@ -52,8 +52,11 @@ llvm::CachePruningPolicy DataFileCache::GetLLDBIndexCachePolicy() {
 
 std::chrono::seconds
 DataFileCache::GetMarkUsedInterval(const llvm::CachePruningPolicy &policy) {
-  // At most a day: that is far below LLDB's expiration, and keeps the LRU
-  // order that size based pruning uses about right.
+  // A file used again within the interval keeps its older access time, so
+  // pruning by age can remove it up to one interval early.  With half the
+  // expiration, a file is kept for at least that long after its last use.  A
+  // day at most keeps the least recently used order, which pruning by size
+  // goes by, about right.
   std::chrono::seconds interval = std::chrono::hours(24);
   if (policy.Expiration != std::chrono::seconds(0))
     interval = std::min(interval, policy.Expiration / 2);
@@ -168,7 +171,9 @@ static std::error_code ReadCacheFile(int fd,
 
 std::shared_ptr<const llvm::MemoryBuffer>
 DataFileCache::MapOrReadCachedData(llvm::StringRef key) {
-  // No lock needed: this only reads the cache directory.
+  // No lock: m_mutex serializes the use of m_cache_callback and
+  // m_mem_buff_up, which this doesn't touch, and other lldb processes use the
+  // same directory anyway.
   const std::string path = GetCacheFilePath(key).GetPath();
   // Whether reading or mapping a file updates its access time depends on the
   // file system, so RefreshAccessTime() sets it explicitly, through the
@@ -263,9 +268,11 @@ bool DataFileCache::SetCachedData(llvm::StringRef key,
       if (file_or_err) {
         llvm::CachedFileStream *cfs = file_or_err->get();
         // raw_fd_ostream calls reportFatalUsageError() if it is destroyed with
-        // a write error (e.g. a full disk), which would end LLDB, so check for
-        // the error and clear it first.
-        // llvm::localCache() writes to a raw_fd_ostream, see Caching.cpp.
+        // a write error (e.g. a full disk), which would end lldb, so check for
+        // the error, which may only show up at the flush, and clear it first.
+        // llvm::localCache() streams to a raw_fd_ostream unless it is asked to
+        // rename files into the cache (CacheRename), which the constructor
+        // doesn't do; see Caching.cpp.
         assert(cfs->OS && "the cache file's stream is missing");
         auto &os = static_cast<llvm::raw_fd_ostream &>(*cfs->OS);
         os.write((const char *)data.data(), data.size());

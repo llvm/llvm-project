@@ -67,9 +67,11 @@ protected:
 };
 } // namespace
 
-// MapOrReadCachedData() marks a file used if it wasn't used for a day, or for
-// half the expiration time if that is shorter. (It doesn't touch a file used
-// more recently, but the system may still update its access time.)
+// Test that MapOrReadCachedData() marks a file used if it wasn't used for a
+// day, or for half the expiration time if that is shorter.  Only that case can
+// be tested on a real file, and even it can pass for the wrong reason: Linux's
+// relatime updates the access time when a file is read or mapped and its
+// access time is older than its change time, which SetAge() just set to now.
 TEST_F(DataFileCacheTest, MapOrReadCachedDataMarksTheFileUsed) {
   const std::vector<uint8_t> data = {1, 2, 3, 4};
   for (seconds expiration : {seconds(hours(7 * 24)), seconds(hours(1))}) {
@@ -156,7 +158,9 @@ TEST_F(DataFileCacheTest, MapOrReadCachedDataRemovesAnEmptyFile) {
   EXPECT_TRUE(cache.MapOrReadCachedData("empty"));
 }
 
-// A file that can't be read is kept: the failure might be temporary.
+// A file that can't be read is kept: the failure might be temporary.  Taking
+// away the file's permissions makes the open fail, so this doesn't reach the
+// path for a file that opens but can't be mapped or read.
 TEST_F(DataFileCacheTest, MapOrReadCachedDataKeepsAFileItCantRead) {
 #ifdef _WIN32
   GTEST_SKIP() << "no way to make a file unreadable";
@@ -185,8 +189,9 @@ TEST_F(DataFileCacheTest, MapOrReadCachedDataKeepsAFileItCantRead) {
 
 // MapOrReadCachedData() maps a file, except that on systems whose pages are at
 // least kLargePageSize, it reads a file smaller than kSmallFileSize into the
-// heap: a mapping takes whole pages. Either way the data is the file's, and
-// aligned to 8 bytes, which a Bloom filter needs to use its bits in place.
+// heap: a mapping takes whole pages.  Either way the data is the file's, and
+// aligned to 8 bytes, which a Bloom filter needs to use its bits in place.  On
+// a host with smaller pages, only mapping is tested.
 TEST_F(DataFileCacheTest, MapOrReadCachedDataReadsSmallFilesOnLargePages) {
   DataFileCache cache(m_dir, llvm::CachePruningPolicy());
   const bool large_pages = llvm::sys::Process::getPageSizeEstimate() >=
@@ -214,11 +219,12 @@ TEST_F(DataFileCacheTest, MapOrReadCachedDataReadsSmallFilesOnLargePages) {
   }
 }
 
-// A write that fails, as when the disk is full or a quota is exceeded, makes
-// SetCachedData() fail and leave nothing behind. The stream that LLVM's cache
-// writes to ends the process when it is destroyed with an error that nobody
-// cleared, which would end LLDB for a full disk. The file size limit makes
-// writes fail the same way, once the signal that goes with it is ignored.
+// Test that a write that fails, as when the disk is full or a quota is
+// exceeded, makes SetCachedData() fail and leave nothing behind.  The
+// raw_fd_ostream that llvm::localCache() writes to calls
+// reportFatalUsageError() when it is destroyed with an error nobody cleared,
+// which would end lldb on a full disk.  The file size limit makes writes fail
+// the same way, once the SIGXFSZ that goes with it is ignored.
 TEST_F(DataFileCacheTest, SetCachedDataSurvivesAWriteError) {
 #ifdef _WIN32
   GTEST_SKIP() << "no file size limit to make a write fail";
