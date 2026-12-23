@@ -374,8 +374,27 @@ void complex_typedefs() {
   // CHECK-FIXES: const char literal3[] = "three";
   // clang-format on
 }
-
+template <int T>
+struct StructWithSize{
+     int arr[T];
+     StructWithSize();  
+};
 void coincide_decl(){
+  {
+    struct SomeVar{};
+    SomeVar SomeVar,OtherVar;
+    // CHECK-MESSAGES: [[@LINE-1]]:5: warning: multiple declarations in a single statement reduces readability
+    // CHECK-FIXES: SomeVar SomeVar,OtherVar;
+  }
+  {
+   
+    const int SomeVar=10;
+    {
+      StructWithSize<SomeVar> SomeVar,OtherVar;
+      // CHECK-MESSAGES: [[@LINE-1]]:7: warning: multiple declarations in a single statement reduces readability
+      // CHECK-FIXES: StructWithSize<SomeVar> SomeVar,OtherVar;
+    }
+  }
   using SomeVar = int;
   {
     SomeVar SomeVar,OtherVar;
