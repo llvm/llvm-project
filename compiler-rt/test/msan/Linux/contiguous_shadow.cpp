@@ -19,6 +19,7 @@ typedef uint64_t __attribute__((aligned(1))) unaligned_uint64_t;
 
 static void CheckContiguous(char *mid) {
   const int kSize = 128;
+  const uint32_t kOrigin = 0x1234;
   char *beg = mid - kSize / 2;
 
   // Runtime.
@@ -27,7 +28,6 @@ static void CheckContiguous(char *mid) {
     assert(__msan_test_shadow(beg + i, 1) == 0);
 
   if (__msan_get_track_origins()) {
-    const uint32_t kOrigin = 0x1234;
     __msan_set_origin(beg, kSize, kOrigin);
     for (int i = 0; i < kSize; ++i)
       assert(__msan_get_origin(beg + i) == kOrigin);
@@ -38,6 +38,22 @@ static void CheckContiguous(char *mid) {
   for (int i = 0; i < kSize; ++i) {
     bool stored = beg + i >= mid - 4 && beg + i < mid + 4;
     assert(__msan_test_shadow(beg + i, 1) == (stored ? -1 : 0));
+  }
+
+  uint64_t v = 0;
+  __msan_poison(&v, sizeof(v));
+  if (__msan_get_track_origins())
+    __msan_set_origin(&v, sizeof(v), 0x5678);
+  *(volatile unaligned_uint64_t *)(mid - 4) = v;
+  for (int i = 0; i < kSize; ++i)
+    assert(__msan_test_shadow(beg + i, 1) == 0);
+  if (__msan_get_track_origins()) {
+    const uint32_t stored_origin = __msan_get_origin(mid - 4);
+    assert(stored_origin && stored_origin != kOrigin);
+    for (int i = 0; i < kSize; ++i) {
+      bool stored = beg + i >= mid - 4 && beg + i < mid + 4;
+      assert(__msan_get_origin(beg + i) == (stored ? stored_origin : kOrigin));
+    }
   }
 }
 
