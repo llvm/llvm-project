@@ -215,6 +215,20 @@ LIBC_ALWAYS_INLINE DoubleDouble atan2_octant_const(uint64_t octant,
   return {f_lo, f_hi};
 }
 
+// Combine CONST_ADJ[octant].adj + final_sign * ATAN_I_SMALL[idx].
+// Since ATAN_I_SMALL[idx].hi is a multiple of 2^-51 and adj.hi is in
+// {0, +-pi/2, +-pi} (lsb >= 2^-51), f_hi is exact for all rounding modes.
+LIBC_ALWAYS_INLINE DoubleDouble atan2_octant_const_small(uint64_t octant,
+                                                         unsigned idx,
+                                                         double &final_sign) {
+  final_sign = CONST_ADJ[octant].final_sign;
+  double f_hi = fputil::multiply_add(ATAN_I_SMALL[idx].hi, final_sign,
+                                     CONST_ADJ[octant].adj.hi);
+  double f_lo = fputil::multiply_add(ATAN_I_SMALL[idx].lo, final_sign,
+                                     CONST_ADJ[octant].adj.lo);
+  return {f_lo, f_hi};
+}
+
 // Convert integer idx in [0, 64] to double(idx) without int-to-double
 // conversion (avoiding SSE2 false register dependencies on non-FMA).
 LIBC_ALWAYS_INLINE double idx_to_double(unsigned idx) {

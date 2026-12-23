@@ -31,6 +31,10 @@ LIBC_NOINLINE double atan2_double_eval_fast(double y, double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::atan2(y, x);
 }
 
+LIBC_NOINLINE double atan2_double_eval_small(double y, double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::atan2(y, x);
+}
+
 class Atan2Test : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_special_numbers(double (*func)(double, double)) {
@@ -200,6 +204,7 @@ public:
 LIST_ATAN2_TESTS(Default, LIBC_NAMESPACE::atan2);
 LIST_ATAN2_TESTS(DoubleEval, atan2_double_eval);
 LIST_ATAN2_TESTS(DoubleEvalFast, atan2_double_eval_fast);
+LIST_ATAN2_TESTS(DoubleEvalSmall, atan2_double_eval_small);
 
 #if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
     !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
@@ -234,5 +239,14 @@ TEST_F(LlvmLibcAtan2TestDoubleEvalFast, DAZMode) {
 }
 TEST_F(LlvmLibcAtan2TestDoubleEvalFast, FTZDAZMode) {
   test_ftzdaz(&atan2_double_eval_fast);
+}
+TEST_F(LlvmLibcAtan2TestDoubleEvalSmall, FTZMode) {
+  test_ftz(&atan2_double_eval_small);
+}
+TEST_F(LlvmLibcAtan2TestDoubleEvalSmall, DAZMode) {
+  test_daz(&atan2_double_eval_small);
+}
+TEST_F(LlvmLibcAtan2TestDoubleEvalSmall, FTZDAZMode) {
+  test_ftzdaz(&atan2_double_eval_small);
 }
 #endif // LIBC_TEST_FTZ_DAZ
