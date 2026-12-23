@@ -31,6 +31,14 @@ class SPIRV_CLOp<string mnemonic, int opcode, list<Trait> traits = []> :
   ];
 }
 
+class SPIRV_StorageClassIs<string operand, list<string> values> : PredOpTrait<
+  "`" # operand # "` points to " # !interleave(values, " or ") # " storage",
+  CPred<"::llvm::is_contained({::mlir::spirv::StorageClass::" #
+          !interleave(values, ", ::mlir::spirv::StorageClass::") # "}, "
+        "::llvm::cast<::mlir::spirv::PointerType>($" # operand #
+          ".getType()).getStorageClass())">
+>;
+
 // Base class for OpenCL unary ops.
 class SPIRV_CLUnaryOp<string mnemonic, int opcode, Type resultType,
                       Type operandType, list<Trait> traits = []> :
@@ -59,7 +67,7 @@ class SPIRV_CLUnaryArithmeticOp<string mnemonic, int opcode, Type type,
 // Base class for OpenCL binary ops.
 class SPIRV_CLBinaryOp<string mnemonic, int opcode, Type resultType,
                        Type operandType, list<Trait> traits = []> :
-  SPIRV_CLOp<mnemonic, opcode, !listconcat([Pure], traits)> {
+  SPIRV_CLOp<mnemonic, opcode, !listconcat([NoMemoryEffect], traits)> {
 
   let arguments = (ins
     SPIRV_ScalarOrVectorOf<operandType>:$lhs,
@@ -113,7 +121,7 @@ class SPIRV_CLTernaryArithmeticOp<string mnemonic, int opcode, Type type,
 
 // -----
 
-def SPIRV_CLAtan2Op : SPIRV_CLBinaryArithmeticOp<"atan2", 7, SPIRV_Float > {
+def SPIRV_CLAtan2Op : SPIRV_CLBinaryArithmeticOp<"atan2", 7, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute the arc tangent of y / x.";
 
   let description = [{
@@ -319,7 +327,7 @@ def SPIRV_CLCeilOp : SPIRV_CLUnaryArithmeticOp<"ceil", 12, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLCopysignOp : SPIRV_CLBinaryArithmeticOp<"copysign", 13, SPIRV_Float> {
+def SPIRV_CLCopysignOp : SPIRV_CLBinaryArithmeticOp<"copysign", 13, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Computes the value with the magnitude of x and the sign of y.";
 
   let description = [{
@@ -537,7 +545,7 @@ def SPIRV_CLFAbsOp : SPIRV_CLUnaryArithmeticOp<"fabs", 23, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float> {
+def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Return maximum of two floating-point operands";
 
   let description = [{
@@ -561,7 +569,31 @@ def SPIRV_CLFMaxOp : SPIRV_CLBinaryArithmeticOp<"fmax", 27, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float> {
+def SPIRV_CLFMaxCommonOp : SPIRV_CLBinaryArithmeticOp<"fmax_common", 97, SPIRV_Float> {
+  let summary = "Return maximum of two finite floating-point operands";
+
+  let description = [{
+    Returns y if x < y, otherwise it returns x. If x or y are infinite or NaN,
+    the resulting values are poison.
+
+    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.fmax_common %0, %1 : f32
+    %3 = spirv.CL.fmax_common %0, %1 : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Return minimum of two floating-point operands";
 
   let description = [{
@@ -577,6 +609,30 @@ def SPIRV_CLFMinOp : SPIRV_CLBinaryArithmeticOp<"fmin", 28, SPIRV_Float> {
     ```mlir
     %2 = spirv.CL.fmin %0, %1 : f32
     %3 = spirv.CL.fmin %0, %1 : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLFMinCommonOp : SPIRV_CLBinaryArithmeticOp<"fmin_common", 98, SPIRV_Float> {
+  let summary = "Return minimum of two finite floating-point operands";
+
+  let description = [{
+    Returns y if y < x, otherwise it returns x. If x or y are infinite or NaN,
+    the resulting values are poison.
+
+    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.fmin_common %0, %1 : f32
+    %3 = spirv.CL.fmin_common %0, %1 : vector<3xf16>
     ```
   }];
 }
@@ -607,7 +663,7 @@ def SPIRV_CLFClampOp : SPIRV_CLTernaryArithmeticOp<"fclamp", 95, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFdimOp : SPIRV_CLBinaryArithmeticOp<"fdim", 24, SPIRV_Float> {
+def SPIRV_CLFdimOp : SPIRV_CLBinaryArithmeticOp<"fdim", 24, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute the positive difference between x and y.";
 
   let description = [{
@@ -630,7 +686,7 @@ def SPIRV_CLFdimOp : SPIRV_CLBinaryArithmeticOp<"fdim", 24, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
+def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = [{
     Modulus. Returns x - y * trunc(x / y), with the same sign as x.
   }];
@@ -653,7 +709,104 @@ def SPIRV_CLFmodOp : SPIRV_CLBinaryArithmeticOp<"fmod", 29, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLHypotOp : SPIRV_CLBinaryArithmeticOp<"hypot", 32, SPIRV_Float> {
+def SPIRV_CLFractOp : SPIRV_CLOp<"fract", 30, [
+    AllTypesMatch<["x", "result"]>,
+    TypesMatchWith<"`x` type matches pointee type of `ptr`",
+                   "ptr", "x",
+                   "::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"ptr", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
+  let summary = "Compute the fractional part of x.";
+
+  let description = [{
+    Result is fmin(x - floor(x), 0x1.fffffep-1f) and floor(x) is written to
+    the memory that ptr points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The ptr operand must be a pointer to a value of the same type as x, in
+    the CrossWorkgroup, Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %fract = spirv.CL.fract %x, %ptr : f32, !spirv.ptr<f32, Function> -> f32
+    %fract = spirv.CL.fract %x, %ptr : vector<3xf32>,
+               !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$ptr
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $ptr `:` type($x) `,` type($ptr) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
+}
+
+// -----
+
+def SPIRV_CLFrexpOp : SPIRV_CLOp<"frexp", 31, [
+    AllTypesMatch<["x", "result"]>,
+    SPIRV_StorageClassIs<"exp", ["CrossWorkgroup", "Workgroup", "Function",
+                                 "Generic"]>]> {
+  let summary = "Extract the mantissa and exponent from x.";
+
+  let description = [{
+    The mantissa is the return value and the exponent is written to the
+    memory that exp points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The exp operand must be a pointer to a 32-bit integer scalar or vector
+    with the same number of components as x, in the CrossWorkgroup,
+    Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %mant = spirv.CL.frexp %x, %exp : f32, !spirv.ptr<i32, Function> -> f32
+    %mant = spirv.CL.frexp %x, %exp : vector<3xf32>,
+              !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$exp
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $exp `:` type($x) `,` type($exp) `->` type($result)
+  }];
+
+  let hasVerifier = 1;
+}
+
+// -----
+
+def SPIRV_CLHypotOp : SPIRV_CLBinaryArithmeticOp<"hypot", 32, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute the square root of x^2 + y^2.";
 
   let description = [{
@@ -720,6 +873,44 @@ def SPIRV_CLFmaOp : SPIRV_CLTernaryArithmeticOp<"fma", 26, SPIRV_Float, [AlwaysS
     %1 = spirv.CL.fma %a, %b, %c : vector<3xf16>
     ```
   }];
+}
+
+// -----
+
+def SPIRV_CLIlogbOp : SPIRV_CLOp<"ilogb", 33, [Pure, SameOperandsAndResultShape]> {
+  let summary = "Return the exponent as an integer value.";
+
+  let description = [{
+    Result is the unbiased binary exponent of x, as a signed integer value.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    Result Type must be a scalar or vector whose component type is a 32-bit
+    integer. The number of components in x and Result Type must be the same.
+    Results are computed per component.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.ilogb %0 : f32 -> i32
+    %3 = spirv.CL.ilogb %1 : vector<3xf32> -> vector<3xi32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<AnyI32>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `:` type($x) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
 }
 
 // -----
@@ -850,6 +1041,30 @@ def SPIRV_CLLog1pOp : SPIRV_CLUnaryArithmeticOp<"log1p", 40, SPIRV_Float> {
 
 // -----
 
+def SPIRV_CLMadOp : SPIRV_CLTernaryArithmeticOp<"mad", 42, SPIRV_Float, [AlwaysSpeculatable]> {
+  let summary = "Compute a * b + c, possibly with reduced accuracy.";
+
+  let description = [{
+    mad may compute a * b + c with reduced accuracy in the embedded profile.
+    On some hardware it may be faster than the expanded computation.
+
+    Result Type, a, b and c must be floating-point or vector(2,3,4,8,16) of
+    floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.CL.mad %a, %b, %c : f32
+    %1 = spirv.CL.mad %a, %b, %c : vector<3xf16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Returns the linear blend of x & y implemented as: x + (y - x) * a";
 
@@ -874,7 +1089,191 @@ def SPIRV_CLMixOp : SPIRV_CLTernaryArithmeticOp<"mix", 99, SPIRV_Float, [AlwaysS
 
 // -----
 
-def SPIRV_CLPowOp : SPIRV_CLBinaryArithmeticOp<"pow", 48, SPIRV_Float> {
+def SPIRV_CLNativeCosOp : SPIRV_CLUnaryArithmeticOp<"native_cos", 81, SPIRV_Float32> {
+  let summary = "Compute cosine of x radians over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_cos %0 : f32
+    %3 = spirv.CL.native_cos %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeExpOp : SPIRV_CLUnaryArithmeticOp<"native_exp", 83, SPIRV_Float32> {
+  let summary = "Compute the base-e exponential of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_exp %0 : f32
+    %3 = spirv.CL.native_exp %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeExp2Op : SPIRV_CLUnaryArithmeticOp<"native_exp2", 84, SPIRV_Float32> {
+  let summary = "Compute the base-2 exponential of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_exp2 %0 : f32
+    %3 = spirv.CL.native_exp2 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLogOp : SPIRV_CLUnaryArithmeticOp<"native_log", 86, SPIRV_Float32> {
+  let summary = "Compute natural logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log %0 : f32
+    %3 = spirv.CL.native_log %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLog2Op : SPIRV_CLUnaryArithmeticOp<"native_log2", 87, SPIRV_Float32> {
+  let summary = "Compute a base 2 logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log2 %0 : f32
+    %3 = spirv.CL.native_log2 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeLog10Op : SPIRV_CLUnaryArithmeticOp<"native_log10", 88, SPIRV_Float32> {
+  let summary = "Compute a base 10 logarithm of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_log10 %0 : f32
+    %3 = spirv.CL.native_log10 %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeSinOp : SPIRV_CLUnaryArithmeticOp<"native_sin", 92, SPIRV_Float32> {
+  let summary = "Compute sine of x radians over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_sin %0 : f32
+    %3 = spirv.CL.native_sin %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLNativeSqrtOp : SPIRV_CLUnaryArithmeticOp<"native_sqrt", 93, SPIRV_Float32> {
+  let summary = "Compute square root of x over an implementation-defined range.";
+
+  let description = [{
+    The maximum error is implementation-defined.
+
+    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of
+    32-bit floating-point values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.native_sqrt %0 : f32
+    %3 = spirv.CL.native_sqrt %1 : vector<4xf32>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLPowOp : SPIRV_CLBinaryArithmeticOp<"pow", 48, SPIRV_Float, [AlwaysSpeculatable]> {
   let summary = "Compute x to the power y.";
 
   let description = [{
@@ -1065,6 +1464,54 @@ def SPIRV_CLSAbsOp : SPIRV_CLUnaryArithmeticOp<"s_abs", 141, SPIRV_Integer> {
 
 // -----
 
+def SPIRV_CLSAddSatOp : SPIRV_CLBinaryArithmeticOp<"s_add_sat", 143, SPIRV_Integer, [AlwaysSpeculatable]> {
+  let summary = "Saturating addition of two signed integer operands";
+
+  let description = [{
+    Returns the saturated value of x + y, where x and y are treated as
+    signed integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.s_add_sat %0, %1 : i32
+    %3 = spirv.CL.s_add_sat %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLUAddSatOp : SPIRV_CLBinaryArithmeticOp<"u_add_sat", 144, SPIRV_Integer, [AlwaysSpeculatable]> {
+  let summary = "Saturating addition of two unsigned integer operands";
+
+  let description = [{
+    Returns the saturated value of x + y, where x and y are treated as
+    unsigned integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.u_add_sat %0, %1 : i32
+    %3 = spirv.CL.u_add_sat %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
 def SPIRV_CLSClampOp : SPIRV_CLTernaryArithmeticOp<"s_clamp", 149, SPIRV_Integer> {
   let summary = "Clamp x between min and max values.";
 
@@ -1138,7 +1585,32 @@ def SPIRV_CLClzOp : SPIRV_CLUnaryArithmeticOp<"clz", 151, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLSMaxOp : SPIRV_CLBinaryArithmeticOp<"s_max", 156, SPIRV_Integer> {
+def SPIRV_CLCtzOp : SPIRV_CLUnaryArithmeticOp<"ctz", 152, SPIRV_Integer> {
+  let summary = "Count trailing zeros in operand";
+
+  let description = [{
+    Returns the number of least-significant 0-bits in x. If x is 0, the
+    result is the bit width of x, or of the component type of x if x is a
+    vector.
+
+    Result Type and x must be integer or vector(2,3,4,8,16) of
+    integer values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.ctz %0 : i32
+    %3 = spirv.CL.ctz %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLSMaxOp : SPIRV_CLBinaryArithmeticOp<"s_max", 156, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return maximum of two signed integer operands";
 
   let description = [{
@@ -1159,7 +1631,7 @@ def SPIRV_CLSMaxOp : SPIRV_CLBinaryArithmeticOp<"s_max", 156, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer> {
+def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return minimum of two signed integer operands";
 
   let description = [{
@@ -1174,6 +1646,54 @@ def SPIRV_CLSMinOp : SPIRV_CLBinaryArithmeticOp<"s_min", 158, SPIRV_Integer> {
     ```mlir
     %2 = spirv.CL.s_min %0, %1 : i32
     %3 = spirv.CL.s_min %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLSSubSatOp : SPIRV_CLBinaryArithmeticOp<"s_sub_sat", 162, SPIRV_Integer, [AlwaysSpeculatable]> {
+  let summary = "Saturating subtraction of two signed integer operands";
+
+  let description = [{
+    Returns the saturated value of x - y, where x and y are treated as
+    signed integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.s_sub_sat %0, %1 : i32
+    %3 = spirv.CL.s_sub_sat %0, %1 : vector<3xi16>
+    ```
+  }];
+}
+
+// -----
+
+def SPIRV_CLUSubSatOp : SPIRV_CLBinaryArithmeticOp<"u_sub_sat", 163, SPIRV_Integer, [AlwaysSpeculatable]> {
+  let summary = "Saturating subtraction of two unsigned integer operands";
+
+  let description = [{
+    Returns the saturated value of x - y, where x and y are treated as
+    unsigned integers.
+
+    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer
+    values.
+
+    All of the operands, including the Result Type operand, must be of the
+    same type.
+
+    #### Example:
+
+    ```mlir
+    %2 = spirv.CL.u_sub_sat %0, %1 : i32
+    %3 = spirv.CL.u_sub_sat %0, %1 : vector<3xi16>
     ```
   }];
 }
@@ -1197,6 +1717,56 @@ def SPIRV_CLSinOp : SPIRV_CLUnaryArithmeticOp<"sin", 57, SPIRV_Float> {
     %3 = spirv.CL.sin %1 : vector<3xf16>
     ```
   }];
+}
+
+// -----
+
+def SPIRV_CLSincosOp : SPIRV_CLOp<"sincos", 58, [
+    AllTypesMatch<["x", "result"]>,
+    TypesMatchWith<"`x` type matches pointee type of `cosval`",
+                   "cosval", "x",
+                   "::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                     ".getPointeeType()">,
+    SPIRV_StorageClassIs<"cosval", ["CrossWorkgroup", "Workgroup", "Function",
+                                    "Generic"]>]> {
+  let summary = "Compute sine and cosine of x radians.";
+
+  let description = [{
+    The computed sine is the return value and the computed cosine is written
+    to the memory that cosval points to.
+
+    The operand x must be a scalar or vector whose component type is
+    floating-point.
+
+    The cosval operand must be a pointer to a value of the same type as x,
+    in the CrossWorkgroup, Workgroup, Function, or Generic storage class.
+
+    Result Type must be the same type as the type of x. Results are computed
+    per component.
+
+    #### Example:
+
+    ```mlir
+    %sin = spirv.CL.sincos %x, %cosval : f32, !spirv.ptr<f32, Function> -> f32
+    %sin = spirv.CL.sincos %x, %cosval : vector<3xf32>,
+             !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>
+    ```
+  }];
+
+  let arguments = (ins
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$x,
+    Arg<SPIRV_AnyPtr, "", [MemWrite]>:$cosval
+  );
+
+  let results = (outs
+    SPIRV_ScalarOrVectorOf<SPIRV_Float>:$result
+  );
+
+  let assemblyFormat = [{
+    attr-dict $x `,` $cosval `:` type($x) `,` type($cosval) `->` type($result)
+  }];
+
+  let hasVerifier = 0;
 }
 
 // -----
@@ -1306,7 +1876,7 @@ def SPIRV_CLTruncOp : SPIRV_CLUnaryArithmeticOp<"trunc", 66, SPIRV_Float> {
 
 // -----
 
-def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer> {
+def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return maximum of two unsigned integer operands";
 
   let description = [{
@@ -1327,7 +1897,7 @@ def SPIRV_CLUMaxOp : SPIRV_CLBinaryArithmeticOp<"u_max", 157, SPIRV_Integer> {
 
 // -----
 
-def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer> {
+def SPIRV_CLUMinOp : SPIRV_CLBinaryArithmeticOp<"u_min", 159, SPIRV_Integer, [AlwaysSpeculatable]> {
   let summary = "Return minimum of two unsigned integer operands";
 
   let description = [{
@@ -1376,12 +1946,15 @@ def SPIRV_CLPrintfOp : SPIRV_CLOp<"printf", 184, []> {
   }];
 
   let arguments = (ins
-    SPIRV_AnyPtr:$format,
+    Type<And<[SPIRV_IsPtrType,
+              CPred<"::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                    ".getPointeeType().isInteger(8)">]>,
+         "pointer to 8-bit integer">:$format,
     Variadic<SPIRV_Type>:$arguments
   );
   
    let results = (outs
-    SPIRV_Integer:$result
+    SPIRV_Int32:$result
   );
 
   let assemblyFormat = [{

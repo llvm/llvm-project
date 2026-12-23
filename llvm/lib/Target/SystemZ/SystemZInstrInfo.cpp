@@ -570,9 +570,8 @@ bool SystemZInstrInfo::analyzeCompare(const MachineInstr &MI, Register &SrcReg,
 bool SystemZInstrInfo::canInsertSelect(const MachineBasicBlock &MBB,
                                        ArrayRef<MachineOperand> Pred,
                                        Register DstReg, Register TrueReg,
-                                       Register FalseReg, int &CondCycles,
-                                       int &TrueCycles,
-                                       int &FalseCycles) const {
+                                       Register FalseReg,
+                                       SelectExpansion &Exp) const {
   // Not all subtargets have LOCR instructions.
   if (!STI.hasLoadStoreOnCond())
     return false;
@@ -591,9 +590,9 @@ bool SystemZInstrInfo::canInsertSelect(const MachineBasicBlock &MBB,
        SystemZ::GRX32BitRegClass.hasSubClassEq(RC)) ||
       SystemZ::GR32BitRegClass.hasSubClassEq(RC) ||
       SystemZ::GR64BitRegClass.hasSubClassEq(RC)) {
-    CondCycles = 2;
-    TrueCycles = 2;
-    FalseCycles = 2;
+    Exp.CondCycles = 2;
+    Exp.TrueCycles = 2;
+    Exp.FalseCycles = 2;
     return true;
   }
 
@@ -900,10 +899,13 @@ void SystemZInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
         RI.getMatchingSuperReg(RI.getSubReg(DestReg, SystemZ::subreg_l64),
                                SystemZ::subreg_h64, &SystemZ::VR128BitRegClass);
 
-    if (DestRegHi != SrcReg.asMCReg())
+    // If SrcReg is the high part of DestReg then it must not be killed.
+    bool SrcIsDestHi = DestRegHi == SrcReg.asMCReg();
+    if (!SrcIsDestHi)
       copyPhysReg(MBB, MBBI, DL, DestRegHi, SrcReg, false);
     BuildMI(MBB, MBBI, DL, get(SystemZ::VREPG), DestRegLo)
-      .addReg(SrcReg, getKillRegState(KillSrc)).addImm(1);
+        .addReg(SrcReg, getKillRegState(KillSrc && !SrcIsDestHi))
+        .addImm(1);
     return;
   }
 

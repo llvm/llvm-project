@@ -47,6 +47,7 @@
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/Alignment.h"
@@ -69,6 +70,7 @@ namespace llvm {
 class AssumptionCache;
 class CCState;
 class CCValAssign;
+class CombinerHelper;
 enum class ComplexDeinterleavingOperation;
 enum class ComplexDeinterleavingRotation;
 class Constant;
@@ -215,6 +217,10 @@ public:
 
 /// This base class for TargetLowering contains the SelectionDAG-independent
 /// parts that can be used from the rest of CodeGen.
+///
+/// Virtual methods here should express a fundamental property of the
+/// target. These should be reusable in different contexts, and not be used to
+/// control a specific transformation.
 class LLVM_ABI TargetLoweringBase {
 public:
   /// This enum indicates whether operations are valid for a target, and if not,
@@ -325,6 +331,7 @@ public:
     AddAnd = 1, // Fold with `Add` op and `And` op is preferable.
     NotAnd = 2, // Fold with `Not` op and `And` op is preferable.
     ABS = 4,    // Fold with `llvm.abs` op is preferable.
+    UMin = 8,   // Fold with `llvm.umin` op is preferable.
   };
 
   class ArgListEntry {
@@ -360,13 +367,21 @@ public:
           IsPreallocated(false), IsReturned(false), IsSwiftSelf(false),
           IsSwiftAsync(false), IsSwiftError(false), IsCFGuardTarget(false) {}
 
-    explicit ArgListEntry(Value *Val, SDValue Node = SDValue())
-        : ArgListEntry(Val, Node, Val->getType()) {}
+    explicit ArgListEntry(Value *Val, SDValue Node = SDValue(),
+                          Attribute::AttrKind ExtAttr = Attribute::None)
+        : ArgListEntry(Val, Node, Val->getType()) {
+      setExtAttribute(ExtAttr);
+    }
 
-    ArgListEntry(SDValue Node, Type *Ty) : ArgListEntry(nullptr, Node, Ty) {}
+    ArgListEntry(SDValue Node, Type *Ty,
+                 Attribute::AttrKind ExtAttr = Attribute::None)
+        : ArgListEntry(nullptr, Node, Ty) {
+      setExtAttribute(ExtAttr);
+    }
 
     LLVM_ABI void setAttributes(const CallBase *Call, unsigned ArgIdx);
     LLVM_ABI void setAttributes(const AttributeList &Attrs, unsigned ArgIdx);
+    LLVM_ABI void setExtAttribute(Attribute::AttrKind Attr);
   };
   using ArgListTy = std::vector<ArgListEntry>;
 
@@ -1014,11 +1029,11 @@ public:
   virtual EVT getSetCCResultType(const DataLayout &DL, LLVMContext &Context,
                                  EVT VT) const;
 
-  /// Return the ValueType for comparison libcalls. Comparison libcalls include
-  /// floating point comparison calls, and Ordered/Unordered check calls on
-  /// floating point numbers.
-  virtual MVT::SimpleValueType getCmpLibcallReturnType() const {
-    return MVT::i32; // return the default value
+  /// Return the integer type returned by comparison libcalls. Comparison
+  /// libcalls include floating point comparison calls, and Ordered/Unordered
+  /// check calls on floating point numbers.
+  virtual IntegerType *getCmpLibcallReturnType(LLVMContext &Ctx) const {
+    return Type::getInt32Ty(Ctx);
   }
 
   /// For targets without i1 registers, this gives the nature of the high-bits
@@ -1031,18 +1046,17 @@ public:
   /// selects between the two kinds.  For example on X86 a scalar boolean should
   /// be zero extended from i1, while the elements of a vector of booleans
   /// should be sign extended from i1.
-  ///
-  /// Some cpus also treat floating point types the same way as they treat
-  /// vectors instead of the way they treat scalars.
-  BooleanContent getBooleanContents(bool isVec, bool isFloat) const {
-    if (isVec)
-      return BooleanVectorContents;
-    return isFloat ? BooleanFloatContents : BooleanContents;
+  BooleanContent getBooleanContents(bool isVec) const {
+    return isVec ? BooleanVectorContents : BooleanContents;
   }
 
   BooleanContent getBooleanContents(EVT Type) const {
-    return getBooleanContents(Type.isVector(), Type.isFloatingPoint());
+    return getBooleanContents(Type.isVector());
   }
+
+  // MVT::SimpleValueType would otherwise convert to bool and pick the isVec
+  // overload. Use getBooleanContents(EVT) or pass isVec.
+  BooleanContent getBooleanContents(MVT::SimpleValueType) const = delete;
 
   /// Promote the given target boolean to a target boolean of the given type.
   /// A target boolean is an integer value, not necessarily of type i1, the bits
@@ -1217,6 +1231,18 @@ public:
     }
   }
 
+  /// For vector types that are widened, this returns the type reached by
+  /// widening repeatedly, i.e. the first type whose action is not
+  /// TypeWidenVector. Unlike getLegalTypeToTransformTo, this does not follow
+  /// other actions, so the result may still be illegal (e.g. if it is split).
+  /// For vector types that are not widened, this is an identity function.
+  EVT getTypeToWidenTo(LLVMContext &Context, EVT VT) const {
+    assert(VT.isVector());
+    while (getTypeAction(Context, VT) == TypeWidenVector)
+      VT = getTypeToTransformTo(Context, VT);
+    return VT;
+  }
+
   /// Vector types are broken down into some number of legal first class types.
   /// For example, EVT::v8f32 maps to 2 EVT::v4f32 with Altivec or SSE1, or 8
   /// promoted EVT::f64 values with the X86 FP stack.  Similarly, EVT::v2i64
@@ -1264,6 +1290,14 @@ public:
     // value representing memory location
     PointerUnion<const Value *, const PseudoSourceValue *> ptrVal;
 
+    // Cache hint metadata for this memory access.
+    const MDNode *memCacheHint = nullptr;
+
+    void setPointerOperand(const CallBase &I, unsigned ArgNo) {
+      ptrVal = I.getArgOperand(ArgNo);
+      memCacheHint = getMemCacheHint(I, ArgNo);
+    }
+
     // Fallback address space for use if ptrVal is nullptr. std::nullopt means
     // unknown address space.
     std::optional<unsigned> fallbackAddressSpace;
@@ -1289,12 +1323,34 @@ public:
                                   const CallBase &I, MachineFunction &MF,
                                   unsigned Intrinsic) const {}
 
-  /// Returns true if the target can instruction select the specified FP
-  /// immediate natively. If false, the legalizer will materialize the FP
-  /// immediate as a load from a constant pool.
-  virtual bool isFPImmLegal(const APFloat & /*Imm*/, EVT /*VT*/,
-                            bool ForCodeSize = false) const {
-    return false;
+  /// How the legalizer should materialize a floating-point immediate.
+  enum class FPImmAction {
+    /// The target can instruction select the immediate natively.
+    Legal,
+    /// Build the immediate as a bitcast of an integer constant with the same
+    /// bits.
+    Bitcast,
+    /// Load the immediate from the constant pool.
+    ConstantPool,
+  };
+
+  /// Returns how the legalizer should materialize the specified FP immediate.
+  virtual FPImmAction getFPImmAction(const APFloat & /*Imm*/, EVT /*VT*/,
+                                     bool ForCodeSize = false) const {
+    return FPImmAction::ConstantPool;
+  }
+
+  /// \copydoc getFPImmAction(const APFloat&,EVT,bool) const
+  virtual FPImmAction getFPImmAction(const APFloat & /*Imm*/, LLT /*Ty*/,
+                                     bool ForCodeSize = false) const {
+    return FPImmAction::ConstantPool;
+  }
+
+  /// Returns true if the specified FP immediate can be materialized without a
+  /// load from the constant pool.
+  bool isFPImmLegal(const APFloat &Imm, EVT VT,
+                    bool ForCodeSize = false) const {
+    return getFPImmAction(Imm, VT, ForCodeSize) != FPImmAction::ConstantPool;
   }
 
   /// Targets can use this to indicate that they only support *some*
@@ -1304,12 +1360,6 @@ public:
   virtual bool isShuffleMaskLegal(ArrayRef<int> /*Mask*/, EVT /*VT*/) const {
     return true;
   }
-
-  /// Returns true if the operation can trap for the value type.
-  ///
-  /// VT must be a legal type. By default, we optimistically assume most
-  /// operations don't trap except for integer divide and remainder.
-  virtual bool canOpTrap(unsigned Op, EVT VT) const;
 
   /// Similar to isShuffleMaskLegal. Targets can use this to indicate if there
   /// is a suitable VECTOR_SHUFFLE that can be used to replace a VAND with a
@@ -1528,13 +1578,13 @@ public:
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
-  /// through `setLoadExtAction` and `setAtomicLoadExtAction`) yield
-  /// `LegalizeAction::Custom`. Allows targets to use builtin behaviors (e.g.
-  /// Legal, Promote) specialized by Alignment and AddrSpace, rather than just
-  /// types.
-  virtual LegalizeAction
-  getCustomLoadAction(EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace,
-                      unsigned ExtType, bool Atomic) const {
+  /// through `setLoadExtAction`) yield `LegalizeAction::Custom`. Allows targets
+  /// to use builtin behaviors (e.g. Legal, Promote) specialized by Alignment
+  /// and AddrSpace, rather than just types.
+  virtual LegalizeAction getCustomLoadAction(EVT ValVT, EVT MemVT,
+                                             Align Alignment,
+                                             unsigned AddrSpace,
+                                             unsigned ExtType) const {
     return LegalizeAction::Custom;
   }
 
@@ -1542,8 +1592,7 @@ public:
   /// needs to be promoted to a larger size, needs to be expanded to some other
   /// code sequence, or the target has a custom expander for it.
   LegalizeAction getLoadAction(EVT ValVT, EVT MemVT, Align Alignment,
-                               unsigned AddrSpace, unsigned ExtType,
-                               bool Atomic) const {
+                               unsigned AddrSpace, unsigned ExtType) const {
     if (ValVT.isExtended() || MemVT.isExtended())
       return Expand;
     unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
@@ -1551,40 +1600,49 @@ public:
     assert(ExtType < ISD::LAST_LOADEXT_TYPE && ValI < MVT::VALUETYPE_SIZE &&
            MemI < MVT::VALUETYPE_SIZE && "Table isn't big enough!");
     unsigned Shift = 4 * ExtType;
+    LegalizeAction Action =
+        (LegalizeAction)((LoadExtActions[ValI][MemI] >> Shift) & 0xf);
 
-    LegalizeAction Action;
-    if (Atomic) {
-      Action =
-          (LegalizeAction)((AtomicLoadExtActions[ValI][MemI] >> Shift) & 0xf);
-      assert((Action == Legal || Action == Expand) &&
-             "Unsupported atomic load extension action.");
-    } else {
-      Action = (LegalizeAction)((LoadExtActions[ValI][MemI] >> Shift) & 0xf);
-    }
-
-    if (Action == LegalizeAction::Custom) {
-      return getCustomLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType,
-                                 Atomic);
-    }
+    if (Action == LegalizeAction::Custom)
+      return getCustomLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
 
     return Action;
   }
 
   /// Return true if the specified load with extension is legal on this target.
   bool isLoadLegal(EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace,
-                   unsigned ExtType, bool Atomic) const {
-    return getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic) ==
-           Legal;
+                   unsigned ExtType) const {
+    return getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType) == Legal;
   }
 
   /// Return true if the specified load with extension is legal or custom
   /// on this target.
   bool isLoadLegalOrCustom(EVT ValVT, EVT MemVT, Align Alignment,
-                           unsigned AddrSpace, unsigned ExtType,
-                           bool Atomic) const {
+                           unsigned AddrSpace, unsigned ExtType) const {
     LegalizeAction Action =
-        getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType, Atomic);
+        getLoadAction(ValVT, MemVT, Alignment, AddrSpace, ExtType);
     return Action == Legal || Action == Custom;
+  }
+
+  /// Return how this atomic load with extension should be treated: either it
+  /// is legal, needs to be promoted to a larger size, needs to be expanded to
+  /// some other code sequence, or the target has a custom expander for it.
+  LegalizeAction getAtomicLoadAction(EVT ValVT, EVT MemVT,
+                                     unsigned ExtType) const {
+    if (ValVT.isExtended() || MemVT.isExtended())
+      return Expand;
+    unsigned ValI = (unsigned)ValVT.getSimpleVT().SimpleTy;
+    unsigned MemI = (unsigned)MemVT.getSimpleVT().SimpleTy;
+    assert(ExtType < ISD::LAST_LOADEXT_TYPE && ValI < MVT::VALUETYPE_SIZE &&
+           MemI < MVT::VALUETYPE_SIZE && "Table isn't big enough!");
+    unsigned Shift = 4 * ExtType;
+    return (LegalizeAction)((AtomicLoadExtActions[ValI][MemI] >> Shift) & 0xf);
+  }
+
+  /// Return true if the specified atomic load with extension is legal on this
+  /// target.
+  bool isAtomicLoadLegal(EVT ValVT, EVT MemVT, unsigned ExtType) const {
+    return getAtomicLoadAction(ValVT, MemVT, ExtType) == Legal;
   }
 
   /// Returns an alternative action to use when the coarser lookups (configured
@@ -1762,6 +1820,10 @@ public:
                                            EVT InputVT) const {
     assert(Opc == ISD::PARTIAL_REDUCE_SMLA || Opc == ISD::PARTIAL_REDUCE_UMLA ||
            Opc == ISD::PARTIAL_REDUCE_SUMLA || Opc == ISD::PARTIAL_REDUCE_FMLA);
+    // If the inputs aren't simple (e.g. non-power-of-two element type), just
+    // expand.
+    if (!AccVT.isSimple() || !InputVT.isSimple())
+      return Expand;
     PartialReduceActionTypes Key = {Opc, AccVT.getSimpleVT().SimpleTy,
                                     InputVT.getSimpleVT().SimpleTy};
     auto It = PartialReduceMLAActions.find(Key);
@@ -2175,13 +2237,15 @@ public:
   /// Return the preferred function alignment.
   Align getPrefFunctionAlignment() const { return PrefFunctionAlignment; }
 
-  /// Return the preferred loop alignment. \p BlockToAlign, when non-null, is
-  /// the block that will actually be aligned; after loop rotation this need not
-  /// be the LoopInfo header. Targets whose alignment depends on the block
-  /// contents should use it. Callers that are not aligning a particular block,
-  /// such as llvm-exegesis and ARM constant islands, leave it null.
+  /// Return the preferred loop alignment for loops in \p MF. The "align-loops"
+  /// function attribute replaces the target's default. \p BlockToAlign, when
+  /// non-null, is the block that will actually be aligned; after loop rotation
+  /// this need not be the LoopInfo header. Targets whose alignment depends on
+  /// the block contents should use it. Callers that are not aligning a
+  /// particular block, such as llvm-exegesis and ARM constant islands, leave it
+  /// null.
   virtual Align
-  getPrefLoopAlignment(MachineLoop *ML = nullptr,
+  getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML = nullptr,
                        const MachineBasicBlock *BlockToAlign = nullptr) const;
 
   /// Return the maximum amount of bytes allowed to be emitted when padding for
@@ -2225,10 +2289,17 @@ public:
                                   const LibcallLoweringInfo &Libcalls) const;
 
 protected:
-  Value *getDefaultSafeStackPointerLocation(IRBuilderBase &IRB,
-                                            bool UseTLS) const;
+  Value *
+  getDefaultSafeStackPointerLocation(IRBuilderBase &IRB,
+                                     const LibcallLoweringInfo &Libcalls) const;
 
 public:
+  /// Emits a call to the libcall returning the address of the unsafe stack
+  /// pointer. Returns nullptr if the libcall is unavailable.
+  Value *
+  getSafeStackPointerAddressCall(IRBuilderBase &IRB,
+                                 const LibcallLoweringInfo &Libcalls) const;
+
   /// Returns the target-specific address of the unsafe stack pointer.
   virtual Value *
   getSafeStackPointerLocation(IRBuilderBase &IRB,
@@ -2320,6 +2391,11 @@ public:
   virtual bool shouldInsertFencesForAtomic(const Instruction *I) const {
     return false;
   }
+
+  /// Whether a fence between the load-linked and the store-conditional can
+  /// clear the reservation. If true, AtomicExpandPass places the release fence
+  /// of a weak cmpxchg before the load-linked. Defaults to false.
+  virtual bool fenceClearsLoadLinkedReservation() const { return false; }
 
   /// Whether AtomicExpandPass should automatically insert a seq_cst trailing
   /// fence without reducing the ordering for this atomic store. Defaults to
@@ -2503,7 +2579,8 @@ public:
 
   /// Returns how the given (atomic) load should be expanded by the
   /// IR-level AtomicExpand pass.
-  virtual AtomicExpansionKind shouldExpandAtomicLoadInIR(LoadInst *LI) const {
+  virtual AtomicExpansionKind
+  shouldExpandAtomicLoadInIR(const LoadInst *LI) const {
     return AtomicExpansionKind::None;
   }
 
@@ -2518,7 +2595,8 @@ public:
   /// Returns how the given (atomic) store should be expanded by the IR-level
   /// AtomicExpand pass into. For instance AtomicExpansionKind::CustomExpand
   /// will try to use an atomicrmw xchg.
-  virtual AtomicExpansionKind shouldExpandAtomicStoreInIR(StoreInst *SI) const {
+  virtual AtomicExpansionKind
+  shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
     return AtomicExpansionKind::None;
   }
 
@@ -2539,9 +2617,12 @@ public:
   }
 
   /// Returns how the IR-level AtomicExpand pass should expand the given
-  /// AtomicRMW, if at all. Default is to never expand.
+  /// AtomicRMW, if at all. By default, elementwise operations are expanded and
+  /// floating-point operations use are expanded to a compare-exchange loop.
   virtual AtomicExpansionKind
   shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+    if (RMW->isElementwise())
+      return AtomicExpansionKind::Expand;
     if (RMW->isFloatingPointOperation())
       return AtomicExpansionKind::CmpXChg;
     if (RMW->getType()->isVectorTy())
@@ -2673,10 +2754,10 @@ public:
   /// If optimizing for size, expansion is only considered beneficial for upto
   /// 5 multiplies and a divide (if the exponent is negative).
   bool isBeneficialToExpandPowI(int64_t Exponent, bool OptForSize) const {
+    uint64_t Magnitude = static_cast<uint64_t>(Exponent);
     if (Exponent < 0)
-      Exponent = -Exponent;
-    uint64_t E = static_cast<uint64_t>(Exponent);
-    return !OptForSize || (llvm::popcount(E) + Log2_64(E) < 7);
+      Magnitude = -Magnitude;
+    return !OptForSize || (llvm::popcount(Magnitude) + Log2_64(Magnitude) < 7);
   }
 
   //===--------------------------------------------------------------------===//
@@ -2684,19 +2765,9 @@ public:
   // the derived class constructor to configure this object for the target.
   //
 protected:
-  /// Specify how the target extends the result of integer and floating point
-  /// boolean values from i1 to a wider type.  See getBooleanContents.
-  void setBooleanContents(BooleanContent Ty) {
-    BooleanContents = Ty;
-    BooleanFloatContents = Ty;
-  }
-
-  /// Specify how the target extends the result of integer and floating point
-  /// boolean values from i1 to a wider type.  See getBooleanContents.
-  void setBooleanContents(BooleanContent IntTy, BooleanContent FloatTy) {
-    BooleanContents = IntTy;
-    BooleanFloatContents = FloatTy;
-  }
+  /// Specify how the target extends the result of a boolean value from i1 to a
+  /// wider type.  See getBooleanContents.
+  void setBooleanContents(BooleanContent Ty) { BooleanContents = Ty; }
 
   /// Specify how the target extends the result of a vector boolean value from a
   /// vector of i1 to a wider type.  See getBooleanContents.
@@ -3158,7 +3229,6 @@ public:
     case ISD::SADDO:
     case ISD::UADDO:
     case ISD::ADDC:
-    case ISD::ADDE:
     case ISD::SADDSAT:
     case ISD::UADDSAT:
     case ISD::FMINNUM:
@@ -3199,6 +3269,8 @@ public:
     case ISD::UREM:
     case ISD::SSUBSAT:
     case ISD::USUBSAT:
+    case ISD::AVGSUBFLOORS:
+    case ISD::AVGSUBFLOORU:
     case ISD::FSUB:
     case ISD::FDIV:
     case ISD::FREM:
@@ -3235,6 +3307,9 @@ public:
 
   /// Return true if truncating the specific node Val to type VT2 is free.
   virtual bool isTruncateFree(SDValue Val, EVT VT2) const {
+    if (ISD::isExtOpcode(Val.getOpcode()) &&
+        Val.getOperand(0).getValueType() == VT2)
+      return true;
     // Fallback to type matching.
     return isTruncateFree(Val.getValueType(), VT2);
   }
@@ -3296,7 +3371,7 @@ public:
     }
 
     return isLoadLegal(VT, LoadVT, Load->getAlign(),
-                       Load->getPointerAddressSpace(), LType, false);
+                       Load->getPointerAddressSpace(), LType);
   }
 
   /// Return true if any actual instruction that defines a value of type FromTy
@@ -3347,6 +3422,10 @@ public:
   virtual bool
   optimizeExtendOrTruncateConversion(Instruction *I, Loop *L,
                                      const TargetTransformInfo &TTI) const {
+    return false;
+  }
+
+  virtual bool optimizeVectorCrossLaneOperation(Instruction *I, Loop *L) const {
     return false;
   }
 
@@ -3783,14 +3862,6 @@ public:
     return RTLIB::RuntimeLibcallsInfo::getLibcallImplName(Call);
   }
 
-  RTLIB::LibcallImpl getMemcpyImpl() const { return Libcalls.getMemcpyImpl(); }
-
-  /// Get the CallingConv that should be used for the specified libcall
-  /// implementation.
-  CallingConv::ID getLibcallImplCallingConv(RTLIB::LibcallImpl Call) const {
-    return Libcalls.getLibcallImplCallingConv(Call);
-  }
-
   /// Get the CallingConv that should be used for the specified libcall.
   // FIXME: Remove this wrapper and directly use the used LibcallImpl
   CallingConv::ID getLibcallCallingConv(RTLIB::Libcall Call) const {
@@ -3837,10 +3908,6 @@ private:
   /// Information about the contents of the high-bits in boolean values held in
   /// a type wider than i1. See getBooleanContents.
   BooleanContent BooleanContents;
-
-  /// Information about the contents of the high-bits in boolean values held in
-  /// a type wider than i1. See getBooleanContents.
-  BooleanContent BooleanFloatContents;
 
   /// Information about the contents of the high-bits in boolean vector values
   /// when the element type is wider than i1. See getBooleanContents.
@@ -3936,8 +4003,9 @@ private:
   /// for each of the 4 load ext types.
   uint16_t LoadExtActions[MVT::VALUETYPE_SIZE][MVT::VALUETYPE_SIZE];
 
-  /// Similar to LoadExtActions, but for atomic loads. Only Legal or Expand
-  /// (default) values are supported.
+  /// Similar to LoadExtActions, but for atomic loads. Only Legal, Custom,
+  /// Promote or Expand values are supported. All extending atomic loads
+  /// default to Expand.
   uint16_t AtomicLoadExtActions[MVT::VALUETYPE_SIZE][MVT::VALUETYPE_SIZE];
 
   /// For each value type pair keep a LegalizeAction that indicates whether a
@@ -4307,6 +4375,14 @@ public:
     return false;
   }
 
+  /// Return true if a function used as an inline asm address operand (e.g.
+  /// "p", or a call target that isInlineAsmTargetBranch() recognizes) can be
+  /// the bare function symbol, in an operand of kind InlineAsm::Kind::Func.
+  /// The target then has to select the symbol as an address and print it with
+  /// AsmPrinter::PrintAsmOperand(). Otherwise the function's address is
+  /// computed like that of any other global.
+  virtual bool supportsInlineAsmFuncOperands() const { return false; }
+
   bool isInTailCallPosition(SelectionDAG &DAG, SDNode *Node,
                             SDValue &Chain) const;
 
@@ -4347,10 +4423,7 @@ public:
                                           EVT RetVT, ArrayRef<SDValue> Ops,
                                           MakeLibCallOptions CallOptions,
                                           const SDLoc &dl,
-                                          SDValue Chain = SDValue()) const {
-    return makeLibCall(DAG, getLibcallImpl(LC), RetVT, Ops, CallOptions, dl,
-                       Chain);
-  }
+                                          SDValue Chain = SDValue()) const;
 
   /// Build a call argument list for \p FuncTy, taking the argument node values
   /// from \p Ops and the parameter types and ABI attributes from \p FuncTy and
@@ -4622,6 +4695,30 @@ public:
                                                  TargetLoweringOpt &TLO,
                                                  unsigned Depth = 0) const;
 
+  /// GlobalISel version of SimplifyDemandedBitsForTargetNode, called by
+  /// CombinerHelper::simplifyDemandedBits for target-specific opcodes and
+  /// intrinsics without side effects, as SelectionDAG does; generic opcodes
+  /// are handled by the generic analysis instead. Only \p DemandedBits of the
+  /// result of \p MI are used. For vectors, this mask applies to each element.
+  /// Translate that into the bits demanded from each operand and pass them
+  /// to \p Helper.simplifyDemandedBits with \p DoRewrite and Depth + 1.
+  /// Return true if an operand was simplified, or would be if \p DoRewrite
+  /// is false. MIR must not be modified when \p DoRewrite is false.
+  /// On success, set \p Known to the known bits of the result; these facts
+  /// only need to be accurate for \p DemandedBits. On failure, the generic
+  /// caller obtains known bits through GISelValueTracking, including
+  /// computeKnownBitsForTargetInstr.
+  ///
+  /// The generic caller has already checked the recursion depth and handled
+  /// multiple uses. CombinerHelper::matchSimplifyDemandedBitsForTargetInstr
+  /// also calls this hook at depth zero with all result bits demanded to
+  /// start operand analysis from a target combine rule.
+  virtual bool simplifyDemandedBitsForTargetInstr(
+      const CombinerHelper &Helper, MachineInstr &MI, const APInt &DemandedBits,
+      KnownBits &Known, unsigned Depth, bool DoRewrite) const {
+    return false;
+  }
+
   /// More limited version of SimplifyDemandedBits that can be used to "look
   /// through" ops that don't contribute to the DemandedBits/DemandedElts -
   /// bitwise ops etc.
@@ -4806,7 +4903,7 @@ public:
     return true;
   }
 
-  // Return AndOrSETCCFoldKind::{AddAnd, ABS} if its desirable to try and
+  // Return AndOrSETCCFoldKind::{AddAnd, ABS, UMin} if its desirable to try and
   // optimize LogicOp(SETCC0, SETCC1). An example (what is implemented as of
   // writing this) is:
   //    With C as a power of 2 and C != 0 and C != INT_MIN:
@@ -4820,6 +4917,11 @@ public:
   //            -> (icmp eq Abs(A), C)
   //     (icmp ne A, C) & (icmp ne A, -C)w
   //            -> (icmp ne Abs(A), C)
+  //    UMin:
+  //     (icmp eq A, 0) | (icmp eq B, 0)
+  //            -> (icmp eq umin(A, B), 0)
+  //     (icmp ne A, 0) & (icmp ne B, 0)
+  //            -> (icmp ne umin(A, B), 0)
   //
   // @param LogicOp the logic op
   // @param SETCC0 the first of the SETCC nodes
@@ -5214,10 +5316,11 @@ public:
     bool IsReturnValueUsed : 1;
     bool IsPostTypeLegalization : 1;
     bool IsSoften : 1;
+    bool IsTailCall : 1;
 
     MakeLibCallOptions()
         : IsSigned(false), DoesNotReturn(false), IsReturnValueUsed(true),
-          IsPostTypeLegalization(false), IsSoften(false) {}
+          IsPostTypeLegalization(false), IsSoften(false), IsTailCall(false) {}
 
     MakeLibCallOptions &setIsSigned(bool Value = true) {
       IsSigned = Value;
@@ -5748,6 +5851,13 @@ public:
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandCLMUL(SDNode *N, SelectionDAG &DAG) const;
 
+  /// Expand MODF node into fractional and integer parts.
+  /// \param N Node to expand
+  /// \param Results Vector to store the resulting fractional and integer parts
+  /// \returns true if the node has been expanded, false if it has not
+  bool expandMODF(SDNode *N, SelectionDAG &DAG,
+                  SmallVectorImpl<SDValue> &Results) const;
+
   /// Expand parallel bit extract (compress).
   /// \param N Node to expand
   /// \returns The expansion if successful, SDValue() otherwise
@@ -5757,6 +5867,11 @@ public:
   /// \param N Node to expand
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandPDEP(SDNode *N, SelectionDAG &DAG) const;
+
+  /// Expand parallel bit deposit when the source has one set bit per lane.
+  /// \param N Node to expand
+  /// \returns The expansion if successful, SDValue() otherwise
+  SDValue expandSingleBitPDEP(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand rotations.
   /// \param N Node to expand
@@ -5816,6 +5931,10 @@ public:
   SDValue expandRoundInexactToOdd(EVT ResultVT, SDValue Op, const SDLoc &DL,
                                   SelectionDAG &DAG) const;
 
+  /// Expand LRINT/LLRINT with freeze(fp_to_sint(frint)). Vector nodes are only
+  /// expanded if FRINT and FP_TO_SINT are legal or custom.
+  SDValue expandXRINT(SDNode *Node, SelectionDAG &DAG) const;
+
   /// Expand round(fp) to fp conversion
   /// \param N Node to expand
   /// \returns The expansion result
@@ -5859,6 +5978,11 @@ public:
   /// \returns The expansion result or SDValue() if it fails.
   SDValue expandCTLZ(SDNode *N, SelectionDAG &DAG) const;
 
+  /// Expands a CTLZ node into a sequence of floating point operations.
+  /// \param N Node to expand
+  /// \returns The expansion result or SDValue() if it fails.
+  SDValue expandCTLZWithFP(SDNode *N, SelectionDAG &DAG) const;
+
   /// Expand CTLS (count leading sign bits) nodes.
   /// CTLS(x) = CTLZ(OR(SHL(XOR(x, SRA(x, BW-1)), 1), 1))
   /// \param N Node to expand
@@ -5891,6 +6015,11 @@ public:
   /// \param N Node to expand
   /// \returns The expansion result or SDValue() if it fails.
   SDValue expandVectorFindLastActive(SDNode *N, SelectionDAG &DAG) const;
+
+  /// Expand GET_ACTIVE_LANE_MASK nodes
+  /// \param N Node to expand
+  /// \returns The expansion result or SDValue() if it fails.
+  SDValue expandGetActiveLaneMask(SDNode *N, SelectionDAG &DAG) const;
 
   /// Expand LOOP_DEPENDENCE_MASK nodes
   /// \param N Node to expand
@@ -6070,9 +6199,20 @@ public:
   /// method accepts vectors as its arguments.
   SDValue expandVectorSplice(SDNode *Node, SelectionDAG &DAG) const;
 
+  /// Expand a VECTOR_INTERLEAVE without introducing wider vector types.
+  void expandVectorInterleave(SDNode *Node, SmallVectorImpl<SDValue> &Results,
+                              SelectionDAG &DAG) const;
+
+  /// Expand a VECTOR_DEINTERLEAVE without introducing wider vector types.
+  void expandVectorDeinterleave(SDNode *Node, SmallVectorImpl<SDValue> &Results,
+                                SelectionDAG &DAG) const;
+
   /// Expand a vector VECTOR_COMPRESS into a sequence of extract element, store
   /// temporarily, advance store position, before re-loading the final vector.
   SDValue expandVECTOR_COMPRESS(SDNode *Node, SelectionDAG &DAG) const;
+
+  /// Expand a VECTOR_SHUFFLE_VAR into variable-index element extracts.
+  SDValue expandVECTOR_SHUFFLE_VAR(SDNode *Node, SelectionDAG &DAG) const;
 
   /// Expand a CTTZ_ELTS or CTTZ_ELTS_ZERO_POISON by calculating (VL - i) for
   /// each active lane (i), getting the maximum and subtracting it from VL.

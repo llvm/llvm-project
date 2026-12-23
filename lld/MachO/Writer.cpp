@@ -15,6 +15,7 @@
 #include "MapFile.h"
 #include "OutputSection.h"
 #include "OutputSegment.h"
+#include "Relocations.h"
 #include "SectionPriorities.h"
 #include "SymbolTable.h"
 #include "Symbols.h"
@@ -24,8 +25,10 @@
 
 #include "lld/Common/Arrays.h"
 #include "lld/Common/CommonLinkerContext.h"
+#include "lld/Common/Parallel.h"
 #include "llvm/BinaryFormat/MachO.h"
 #include "llvm/Config/llvm-config.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -668,8 +671,97 @@ void Writer::treatSpecialUndefineds() {
 // depends on which reference the relocation scan reaches first.
 static void addNonLazyPointerEntry(Symbol *sym) { in.got->addEntry(sym); }
 
+LLVM_ATTRIBUTE_NOINLINE static bool
+validateTlvRelocation(const Symbol *sym, const InputSection *isec,
+                      const Relocation &r, const RelocAttrs &relocAttrs) {
+  bool valid = true;
+  auto message = [&](const Twine &diagnostic) {
+    valid = false;
+    return (isec->getLocation(r.offset) + ": " + relocAttrs.name +
+            " relocation " + diagnostic)
+        .str();
+  };
+
+  // A GOT relocation against a thread-local is valid: the slot holds the
+  // address of the TLV descriptor, which is what such a reference asks for.
+  // Branch and unsigned relocations can likewise refer to the descriptor via
+  // a stub or pointer. ld-prime accepts all three kinds.
+  //
+  // A direct relocation against an imported TLV is not valid because an
+  // imported descriptor has no link-time address. Conversely, a TLV
+  // relocation against a symbol known not to be thread-local would interpret
+  // the referent's first word as a resolver function. Keep rejecting both.
+  //
+  // A dynamic-lookup symbol has no defining dylib, and Mach-O cannot express
+  // thread-locality on an undefined reference, so its kind is unknowable here.
+  // dyld resolves it at load time; rejecting it would refuse a valid link.
+  const auto *dysym = dyn_cast<DylibSymbol>(sym);
+  if (dysym && dysym->isDynamicLookup())
+    return true;
+
+  const bool isTlvReloc = relocAttrs.hasAttr(RelocAttrBits::TLV);
+  const bool permitsTlvDescriptor = isTlvReloc ||
+                                    relocAttrs.hasAttr(RelocAttrBits::GOT) ||
+                                    relocAttrs.hasAttr(RelocAttrBits::BRANCH) ||
+                                    relocAttrs.hasAttr(RelocAttrBits::UNSIGNED);
+  const bool isImportedTlv = dysym && dysym->isTlv();
+
+  if (isTlvReloc && !sym->isTlv())
+    error(message(Twine("requires that symbol ") + sym->getName() +
+                  " be thread-local"));
+  else if (isImportedTlv && !permitsTlvDescriptor)
+    error(message(Twine("cannot reference imported thread-local symbol ") +
+                  sym->getName() +
+                  "; its TLV descriptor has no address at link time"));
+
+  return valid;
+}
+
+static bool needsTlvValidation(const Symbol *sym,
+                               const RelocAttrs &relocAttrs) {
+  const auto *dysym = dyn_cast<DylibSymbol>(sym);
+  return relocAttrs.hasAttr(RelocAttrBits::TLV) || (dysym && dysym->isTlv());
+}
+
+static bool validateSymbolRelocation(const Symbol *sym,
+                                     const InputSection *isec,
+                                     const Relocation &r,
+                                     const RelocAttrs &relocAttrs) {
+  return !needsTlvValidation(sym, relocAttrs) ||
+         validateTlvRelocation(sym, isec, r, relocAttrs);
+}
+
+namespace {
+// What a relocation against a symbol needs set up in the output.
+enum class RelocPrep { None, Stub, Got, AuthGot, Binding };
+} // namespace
+
+// Only reads state, so scanRelocations() can call it from several threads.
+static RelocPrep getRelocPrep(const Symbol *sym, const InputSection *isec,
+                              const RelocAttrs &relocAttrs) {
+  if (relocAttrs.hasAttr(RelocAttrBits::BRANCH))
+    return needsBinding(sym) ? RelocPrep::Stub : RelocPrep::None;
+  if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
+    if (!relocAttrs.hasAttr(RelocAttrBits::POINTER) && !needsBinding(sym))
+      return RelocPrep::None;
+    return usesAuthGot(*isec) ? RelocPrep::AuthGot : RelocPrep::Got;
+  }
+  if (relocAttrs.hasAttr(RelocAttrBits::TLV))
+    return needsBinding(sym) ? RelocPrep::Got : RelocPrep::None;
+  if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
+    // References from thread-local variable sections are treated as offsets
+    // relative to the start of the referent section, and therefore have no
+    // need of rebase opcodes. Authenticated pointers are pointers, not offsets.
+    if (relocAttrs.hasAttr(RelocAttrBits::AUTH) ||
+        !(isThreadLocalVariables(isec->getFlags()) && isa<Defined>(sym)))
+      return RelocPrep::Binding;
+  }
+  return RelocPrep::None;
+}
+
 static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
-                                    const Relocation &r) {
+                                    const Relocation &r,
+                                    const RelocAttrs &relocAttrs) {
   if (!sym->isLive()) {
     if (Defined *defined = dyn_cast<Defined>(sym)) {
       if (config->emitInitOffsets &&
@@ -681,71 +773,111 @@ static void prepareSymbolRelocation(Symbol *sym, const InputSection *isec,
     assert(false && "referenced symbol must be live");
   }
 
-  const RelocAttrs &relocAttrs = target->getRelocAttrs(r.type);
+  switch (getRelocPrep(sym, isec, relocAttrs)) {
+  case RelocPrep::None:
+    break;
+  case RelocPrep::Stub:
+    in.stubs->addEntry(sym);
+    break;
+  case RelocPrep::Got:
+    addNonLazyPointerEntry(sym);
+    break;
+  case RelocPrep::AuthGot:
+    in.authGot->addEntry(sym);
+    break;
+  case RelocPrep::Binding:
+    addNonLazyBindingEntries(
+        sym, isec, r.offset, r.getAddend(),
+        /*forceOutlineAuth=*/relocAttrs.hasAttr(RelocAttrBits::AUTH) ||
+            getImplicitAuthInfo(isec, sym));
+    break;
+  }
+}
 
-  if (relocAttrs.hasAttr(RelocAttrBits::BRANCH)) {
-    if (needsBinding(sym))
-      in.stubs->addEntry(sym);
-  } else if (relocAttrs.hasAttr(RelocAttrBits::GOT)) {
-    if (relocAttrs.hasAttr(RelocAttrBits::POINTER) || needsBinding(sym))
-      addNonLazyPointerEntry(sym);
-  } else if (relocAttrs.hasAttr(RelocAttrBits::TLV)) {
-    if (needsBinding(sym))
-      addNonLazyPointerEntry(sym);
-  } else if (relocAttrs.hasAttr(RelocAttrBits::UNSIGNED)) {
-    // References from thread-local variable sections are treated as offsets
-    // relative to the start of the referent section, and therefore have no
-    // need of rebase opcodes.
-    if (!(isThreadLocalVariables(isec->getFlags()) && isa<Defined>(sym)))
-      addNonLazyBindingEntries(sym, isec, r.offset, r.addend);
+// Scans the relocations of `isecs` in two passes. Most relocations need nothing
+// set up, and finding that out is most of the work, so the first pass does it
+// in parallel. What is left changes state whose order matters (stub and GOT
+// indices, binding ordinals, diagnostics), so the second pass does that on this
+// thread, in input order.
+static void scanRelocationsIn(ArrayRef<ConcatInputSection *> isecs) {
+  struct PendingReloc {
+    const InputSection *isec;
+    Relocation *r;
+  };
+  const ArrayRef<RelocAttrs> targetRelocAttrs = target->relocAttrs;
+  auto chunks = split(isecs, /*chunkSize=*/4096);
+  std::vector<SmallVector<PendingReloc, 0>> pending(chunks.size());
+
+  parallelFor(0, chunks.size(), [&](size_t i) {
+    // Adding a stub or GOT entry for a symbol a second time does nothing, so
+    // pass on only the first relocation per chunk that asks for one.
+    DenseSet<std::pair<Symbol *, unsigned>> seen;
+    for (ConcatInputSection *isec : chunks[i]) {
+      if (isec->shouldOmitFromOutput())
+        continue;
+
+      for (auto it = isec->relocs.begin(); it != isec->relocs.end(); ++it) {
+        const RelocAttrs &relocAttrs =
+            TargetInfo::getRelocAttrs(targetRelocAttrs, it->type);
+        // Skip over the UNSIGNED relocation following a SUBTRAHEND -- it's just
+        // there as the minuend, and doesn't have the usual UNSIGNED semantics.
+        // We don't want to emit rebase opcodes for it.
+        const bool isSubtrahend = relocAttrs.hasAttr(RelocAttrBits::SUBTRAHEND);
+        if (isSubtrahend)
+          ++it;
+        Relocation &r = *it;
+
+        // Canonicalize the referent so that later accesses in Writer won't
+        // have to worry about it.
+        auto *sym = dyn_cast_if_present<Symbol *>(r.referent);
+        if (auto *isecRef = dyn_cast_if_present<InputSection *>(r.referent))
+          r.referent = isecRef->canonical();
+        if (isSubtrahend || (!sym && r.pcrel))
+          continue;
+
+        // The second pass reports undefined symbols, references to dead symbols
+        // and invalid TLV relocations.
+        if (sym && !isa<Undefined>(sym) && sym->isLive() &&
+            !needsTlvValidation(sym, relocAttrs)) {
+          RelocPrep prep = getRelocPrep(sym, isec, relocAttrs);
+          if (prep == RelocPrep::None ||
+              (prep != RelocPrep::Binding &&
+               !seen.insert({sym, unsigned(prep)}).second))
+            continue;
+        }
+        pending[i].push_back({isec, &r});
+      }
+    }
+  });
+
+  for (ArrayRef<PendingReloc> chunk : pending) {
+    for (auto [isec, r] : chunk) {
+      if (auto *sym = dyn_cast_if_present<Symbol *>(r->referent)) {
+        const RelocAttrs &relocAttrs =
+            TargetInfo::getRelocAttrs(targetRelocAttrs, r->type);
+        if (auto *undefined = dyn_cast<Undefined>(sym))
+          treatUndefinedSymbol(*undefined, isec, r->offset);
+        // treatUndefinedSymbol() can replace sym with a DylibSymbol; re-check.
+        if (!isa<Undefined>(sym) &&
+            validateSymbolRelocation(sym, isec, *r, relocAttrs))
+          prepareSymbolRelocation(sym, isec, *r, relocAttrs);
+      } else if (config->emitChainedFixups) {
+        in.chainedFixups->addRebase(isec, r->offset);
+      } else {
+        in.rebase->addEntry(isec, r->offset);
+      }
+    }
   }
 }
 
 void Writer::scanRelocations() {
   TimeTraceScope timeScope("Scan relocations");
 
-  // This can't use a for-each loop: It calls treatUndefinedSymbol(), which can
-  // add to inputSections, which invalidates inputSections's iterators.
-  for (size_t i = 0; i < inputSections.size(); ++i) {
-    ConcatInputSection *isec = inputSections[i];
-
-    if (isec->shouldOmitFromOutput())
-      continue;
-
-    for (auto it = isec->relocs.begin(); it != isec->relocs.end(); ++it) {
-      Relocation &r = *it;
-
-      // Canonicalize the referent so that later accesses in Writer won't
-      // have to worry about it.
-      if (auto *referentIsec = dyn_cast_if_present<InputSection *>(r.referent))
-        r.referent = referentIsec->canonical();
-
-      if (target->hasAttr(r.type, RelocAttrBits::SUBTRAHEND)) {
-        // Skip over the following UNSIGNED relocation -- it's just there as the
-        // minuend, and doesn't have the usual UNSIGNED semantics. We don't want
-        // to emit rebase opcodes for it.
-        ++it;
-        // Canonicalize the referent so that later accesses in Writer won't
-        // have to worry about it.
-        if (auto *referentIsec = it->referent.dyn_cast<InputSection *>())
-          it->referent = referentIsec->canonical();
-        continue;
-      }
-      if (auto *sym = dyn_cast_if_present<Symbol *>(r.referent)) {
-        if (auto *undefined = dyn_cast<Undefined>(sym))
-          treatUndefinedSymbol(*undefined, isec, r.offset);
-        // treatUndefinedSymbol() can replace sym with a DylibSymbol; re-check.
-        if (!isa<Undefined>(sym) && validateSymbolRelocation(sym, isec, r))
-          prepareSymbolRelocation(sym, isec, r);
-      } else {
-        if (!r.pcrel) {
-          if (config->emitChainedFixups)
-            in.chainedFixups->addRebase(isec, r.offset);
-          else
-            in.rebase->addEntry(isec, r.offset);
-        }
-      }
-    }
+  // treatUndefinedSymbol() can add to inputSections; go around again for
+  // those sections.
+  for (size_t begin = 0, end; begin < inputSections.size(); begin = end) {
+    end = inputSections.size();
+    scanRelocationsIn(ArrayRef(inputSections).slice(begin));
   }
 
   in.unwindInfo->prepare();
@@ -767,8 +899,6 @@ void Writer::scanSymbols() {
         continue;
       if (defined->overridesWeakDef)
         addNonWeakDefinition(defined);
-      if (!defined->isAbsolute() && isCodeSection(defined->isec()))
-        in.unwindInfo->addSymbol(defined);
     } else if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
       // This branch intentionally doesn't check isLive().
       if (dysym->isDynamicLookup())
@@ -787,19 +917,6 @@ void Writer::scanSymbols() {
         in.objcStubs->addEntry(sym);
       }
     }
-  }
-
-  for (const InputFile *file : inputFiles) {
-    if (auto *objFile = dyn_cast<ObjFile>(file))
-      for (Symbol *sym : objFile->symbols) {
-        if (auto *defined = dyn_cast_or_null<Defined>(sym)) {
-          if (!defined->isLive())
-            continue;
-          if (!defined->isExternal() && !defined->isAbsolute() &&
-              isCodeSection(defined->isec()))
-            in.unwindInfo->addSymbol(defined);
-        }
-      }
   }
 }
 
@@ -991,7 +1108,7 @@ static void orderObjCStubsByCallerPriority(
   // priority lookup, but scan the original section's relocations.
   DenseMap<const Symbol *, int> stubPriority;
   for (const ConcatInputSection *isec : inputSections) {
-    if (!isCodeSection(isec))
+    if (!isCodeSection(*isec))
       continue;
     const auto *priorityIsec = cast<ConcatInputSection>(isec->canonical());
     if (priorityIsec->shouldOmitFromOutput())
@@ -1267,7 +1384,7 @@ void Writer::applyOptimizationHints() {
 
   uint8_t *buf = buffer->getBufferStart();
   TimeTraceScope timeScope("Apply linker optimization hints");
-  parallelForEach(inputFiles, [buf](const InputFile *file) {
+  parallelForEachFineGrained(inputFiles, [buf](const InputFile *file) {
     if (const auto *objFile = dyn_cast<ObjFile>(file))
       macho::applyOptimizationHints(buf, *objFile);
   });
@@ -1308,7 +1425,6 @@ void Writer::buildFixupChains() {
   TimeTraceScope timeScope("Build fixup chains");
 
   const uint64_t pageSize = target->getPageSize();
-  constexpr uint32_t stride = 4; // for DYLD_CHAINED_PTR_64
 
   for (size_t i = 0, count = loc.size(); i < count;) {
     const OutputSegment *oseg = loc[i].isec->parent->parent;
@@ -1319,24 +1435,27 @@ void Writer::buildFixupChains() {
     while (i < count && loc[i].isec->parent->parent == oseg &&
            (loc[i].offset / pageSize) == pageIdx) {
       uint64_t offset = loc[i].offset - loc[i - 1].offset;
-
-      auto fail = [&](Twine message) {
+      if (offset < target->wordSize) {
         error(loc[i].isec->getSegName() + "," + loc[i].isec->getName() +
               ", offset " +
               Twine(loc[i].offset - loc[i].isec->parent->getSegmentOffset()) +
-              ": " + message);
-      };
-
-      if (offset < target->wordSize)
-        return fail("fixups overlap");
-      if (offset % stride != 0)
-        return fail(
-            "fixups are unaligned (offset " + Twine(offset) +
-            " is not a multiple of the stride). Re-link with -no_fixup_chains");
+              ": fixups overlap");
+        return;
+      }
 
       // The "next" field is in the same location for bind and rebase entries.
-      reinterpret_cast<dyld_chained_ptr_64_bind *>(buf + loc[i - 1].offset)
-          ->next = offset / stride;
+      uint8_t *prev = buf + loc[i - 1].offset;
+      if (config->arch() == AK_arm64e) {
+        auto *entry =
+            reinterpret_cast<dyld_chained_ptr_arm64e_auth_bind *>(prev);
+        entry->next = offset / ChainedFixupsSection::chainStride();
+      } else {
+        // These fixups may be only 4-byte aligned.
+        dyld_chained_ptr_64_bind entry;
+        memcpy(&entry, prev, sizeof(entry));
+        entry.next = offset / ChainedFixupsSection::chainStride();
+        memcpy(prev, &entry, sizeof(entry));
+      }
       ++i;
     }
   }
@@ -1446,6 +1565,8 @@ void macho::createSyntheticSections() {
   }
   in.exports = make<ExportSection>();
   in.got = make<GotSection>();
+  if (config->arch() == AK_arm64e)
+    in.authGot = make<AuthGotSection>();
   in.stubs = make<StubsSection>();
   in.objcStubs = make<ObjCStubsSection>();
   in.unwindInfo = makeUnwindInfoSection();

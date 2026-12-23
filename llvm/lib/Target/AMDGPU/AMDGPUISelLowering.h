@@ -45,7 +45,31 @@ public:
   /// original size will not change the value.
   static unsigned numBitsSigned(SDValue Op, SelectionDAG &DAG);
 
+  /// \returns The known bits of a 24-bit multiply (MUL_U24/MUL_I24) with a
+  /// \p BitWidth wide result, given the known bits of its operands. Only the
+  /// low 24 bits of each operand are used, zero- or sign-extended depending on
+  /// \p IsSigned.
+  static KnownBits computeKnownBitsForMul24(const KnownBits &LHSKnown,
+                                            const KnownBits &RHSKnown,
+                                            unsigned BitWidth, bool IsSigned,
+                                            bool SelfMultiply);
+
 protected:
+  // Packed FP8/BF8 conversions (llvm.amdgcn.cvt.pk.{fp8,bf8}.f32 and
+  // llvm.amdgcn.cvt.pk.fp8.f32.e5m3) write one 16-bit half of their result and
+  // keep the other half from their tied destination input (vdst_in, the
+  // intrinsic's old operand).
+  // DAG operands: intrinsic ID, src0, src1, vdst_in, word_sel. MIR operands
+  // start with the result, so their indices are one higher.
+  static constexpr unsigned CvtPkF8VDstInIdx = 3;
+  static constexpr unsigned CvtPkF8WordSelIdx = 4;
+  static constexpr unsigned CvtPkF8VDstInMIIdx = CvtPkF8VDstInIdx + 1;
+  static constexpr unsigned CvtPkF8WordSelMIIdx = CvtPkF8WordSelIdx + 1;
+
+  /// Return the result bits that a packed FP8/BF8 conversion keeps from
+  /// vdst_in, given its word_sel operand.
+  static APInt getCvtPkF8VDstInBits(bool WordSel);
+
   SDValue LowerEXTRACT_SUBVECTOR(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerCONCAT_VECTORS(SDValue Op, SelectionDAG &DAG) const;
   /// Split a vector store into multiple scalar stores.
@@ -111,7 +135,6 @@ protected:
   /// Check whether value Val can be supported by v_mov_b64, for the current
   /// target.
   bool isInt64ImmLegal(SDNode *Val, SelectionDAG &DAG) const;
-  bool shouldCombineMemoryType(EVT VT) const;
   SDValue performLoadCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performStoreCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performAssertSZExtCombine(SDNode *N, DAGCombinerInfo &DCI) const;
@@ -221,14 +244,15 @@ public:
   unsigned getVectorIdxWidth(const DataLayout &) const override;
   bool isSelectSupported(SelectSupportKind) const override;
 
-  bool isFPImmLegal(const APFloat &Imm, EVT VT,
-                    bool ForCodeSize) const override;
+  FPImmAction getFPImmAction(const APFloat &Imm, EVT VT,
+                             bool ForCodeSize) const override;
   bool ShouldShrinkFPConstant(EVT VT) const override;
   bool shouldReduceLoadWidth(SDNode *Load, ISD::LoadExtType ExtType, EVT ExtVT,
                              std::optional<unsigned> ByteOffset) const override;
 
   bool isLoadBitCastBeneficial(EVT, EVT, const SelectionDAG &DAG,
                                const MachineMemOperand &MMO) const final;
+  bool shouldCombineMemoryType(EVT VT) const;
 
   bool storeOfVectorConstantIsCheap(bool IsZero, EVT MemVT,
                                     unsigned NumElem,
@@ -285,6 +309,12 @@ public:
                                          KnownBits &Known,
                                          TargetLoweringOpt &TLO,
                                          unsigned Depth) const override;
+
+  bool simplifyDemandedBitsForTargetInstr(const CombinerHelper &Helper,
+                                          MachineInstr &MI,
+                                          const APInt &DemandedBits,
+                                          KnownBits &Known, unsigned Depth,
+                                          bool DoRewrite) const override;
 
   void ReplaceNodeResults(SDNode * N,
                           SmallVectorImpl<SDValue> &Results,

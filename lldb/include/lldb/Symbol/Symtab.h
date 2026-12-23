@@ -13,8 +13,10 @@
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Utility/RangeMap.h"
 #include "lldb/lldb-private.h"
+#include <atomic>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 namespace lldb_private {
@@ -40,6 +42,48 @@ public:
   Symbol *Resize(size_t count);
   uint32_t AddSymbol(const Symbol &symbol);
   size_t GetNumSymbols() const;
+
+  /// Set whether this symbol table has a debug map.
+  ///
+  /// A debug map is a set of symbols that refer to object files containing
+  /// the debug information, such as the N_OSO entries in a Mach-O symbol
+  /// table. Object file plug-ins whose formats have debug maps set this when
+  /// they parse the symbol table, so clients can find out if it is worth
+  /// searching the symbol table for those symbols without needing to iterate
+  /// over all of the symbols themselves. This value is saved in the symbol
+  /// table cache.
+  ///
+  /// AddSymbol() doesn't change this value, so code that adds debug map
+  /// symbols after the symbol table is parsed, such as a SymbolFile's
+  /// AddOrModifySymbols(), must call this as well.
+  void SetHasDebugMap(bool has_debug_map);
+
+  /// Check if this symbol table has a debug map, see SetHasDebugMap().
+  ///
+  /// \return
+  ///   True if the object file plug-in found a debug map when it parsed this
+  ///   symbol table, false otherwise.
+  bool HasDebugMap() const;
+
+  /// Set whether this symbol table contains any source file symbols.
+  ///
+  /// Object file plug-ins that know this when they parse the symbol table
+  /// can set it, so HasSourceFiles() doesn't need to iterate over all of the
+  /// symbols. This value is saved in the symbol table cache.
+  void SetHasSourceFiles(bool has_source_files);
+
+  /// Check if this symbol table contains any source file symbols.
+  ///
+  /// If the object file plug-in didn't set this value with
+  /// SetHasSourceFiles(), it is calculated the first time it is requested and
+  /// then cached. AddSymbol() updates the value, and Resize() clears it so it
+  /// is calculated again. Modifying symbols directly, through the pointer
+  /// returned by Resize() or SymbolAtIndex(), does not update the value.
+  ///
+  /// \return
+  ///   True if any symbol is an eSymbolTypeSourceFile symbol, false otherwise.
+  bool HasSourceFiles() const;
+
   void SectionFileAddressesChanged();
   void
   Dump(Stream *s, Target *target, SortOrder sort_type,
@@ -130,10 +174,6 @@ public:
 
   void Finalize();
 
-  void AppendSymbolNamesToMap(const IndexCollection &indexes,
-                              bool add_demangled, bool add_mangled,
-                              NameToIndexMap &name_to_index_map) const;
-
   ObjectFile *GetObjectFile() const { return m_objfile; }
 
   /// Decode a serialized version of this object from data.
@@ -145,15 +185,10 @@ public:
   ///   A pointer that contains the offset from which the data will be decoded
   ///   from that gets updated as data gets decoded.
   ///
-  /// \param[out] uuid_mismatch
-  ///   Set to true if a cache file exists but the UUID didn't match, false
-  ///   otherwise.
-  ///
   /// \return
   ///   True if the symbol table is successfully decoded and can be used,
   ///   false otherwise.
-  bool Decode(const DataExtractor &data, lldb::offset_t *offset_ptr,
-              bool &uuid_mismatch);
+  bool Decode(const DataExtractor &data, lldb::offset_t *offset_ptr);
 
   /// Encode this object into a data encoder object.
   ///
@@ -181,8 +216,14 @@ public:
   /// This means we might have two symbol tables cached in the index cache, one
   /// for the main executable and one for the symbol file.
   ///
+  /// The key ends with a hash of the names of the enabled language plugins,
+  /// as they determine how symbol names are demangled and indexed. An LLDB
+  /// with different language plugins, for example one that supports Swift,
+  /// uses its own cache file for the same object file.
+  ///
   /// \return
-  ///   The unique cache key used to save and retrieve data from the index cache.
+  ///   The unique cache key used to save and retrieve data from the index
+  ///   cache.
   std::string GetCacheKey();
 
   /// Save the symbol table data out into a cache.
@@ -225,19 +266,24 @@ public:
   /// index is saved to the cache, debug sessions can be slower. These accessors
   /// can be accessed by the statistics and emitted to help track these costs.
   /// \{
-  bool GetWasLoadedFromCache() const {
-    return m_loaded_from_cache;
-  }
   void SetWasLoadedFromCache() {
-    m_loaded_from_cache = true;
+    SetStateFlags(lldb::eSymtabStateLoadedFromCache);
   }
-  bool GetWasSavedToCache() const {
-    return m_saved_to_cache;
-  }
-  void SetWasSavedToCache() {
-    m_saved_to_cache = true;
-  }
+  void SetWasSavedToCache() { SetStateFlags(lldb::eSymtabStateSavedToCache); }
   /// \}
+
+  /// Returns a bitmask of lldb::SymtabState flags describing the state of this
+  /// symbol table.
+  ///
+  /// This doesn't take the symbol table's mutex, so it doesn't wait for a
+  /// parse on another thread to finish.
+  uint32_t GetState() const { return m_state.load(); }
+  void SetWasParsedFromObjectFile() {
+    SetStateFlags(lldb::eSymtabStateParsedFromObjectFile);
+  }
+  void SetSymbolFileAddedSymbols() {
+    SetStateFlags(lldb::eSymtabStateSymbolFileAddedSymbols);
+  }
 
 protected:
   typedef std::vector<Symbol> collection;
@@ -269,6 +315,7 @@ protected:
       FileRangeToIndexMap;
   void InitNameIndexes();
   void InitAddressIndexes();
+  void CalculateHasSourceFiles() const;
 
   /// Provide thread safety for this symbol table.
   mutable std::recursive_mutex m_mutex;
@@ -282,10 +329,19 @@ protected:
       m_name_to_symbol_indices;
   bool m_file_addr_to_index_computed = false;
   bool m_name_indexes_computed = false;
-  bool m_loaded_from_cache = false;
-  bool m_saved_to_cache = false;
+
+  /// Set by the object file plug-in, see SetHasDebugMap().
+  bool m_has_debug_map = false;
+
+  /// Set by the object file plug-in, or calculated and cached by
+  /// HasSourceFiles(). Unset when neither has happened yet.
+  mutable std::optional<bool> m_has_source_files;
+
+  /// A bitmask of lldb::SymtabState flags.
+  std::atomic<uint32_t> m_state = lldb::eSymtabStateNone;
 
 private:
+  void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
   UniqueCStringMap<uint32_t> &
   GetNameToSymbolIndexMap(lldb::FunctionNameType type) {
     auto map = m_name_to_symbol_indices.find(type);
@@ -346,9 +402,9 @@ private:
                                         SymbolContextList &sc_list);
 
   void RegisterMangledNameEntry(
-      uint32_t value, std::set<const char *> &class_contexts,
-      std::vector<std::pair<NameToIndexMap::Entry, const char *>> &backlog,
-      RichManglingContext &rmc);
+      uint32_t value, const Mangled::FunctionNameParts &parts,
+      std::set<const char *> &class_contexts,
+      std::vector<std::pair<NameToIndexMap::Entry, const char *>> &backlog);
 
   void RegisterBacklogEntry(const NameToIndexMap::Entry &entry,
                             const char *decl_context,

@@ -26,12 +26,8 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include <optional>
 
-namespace mlir {
-namespace memref {
 #define GEN_PASS_DEF_EXPANDSTRIDEDMETADATAPASS
 #include "mlir/Dialect/MemRef/Transforms/Passes.h.inc"
-} // namespace memref
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::affine;
@@ -230,7 +226,7 @@ public:
 /// the replacements for the original `extract_strided_metadata`.
 struct ExtractStridedMetadataOpSubviewFolder
     : OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(memref::ExtractStridedMetadataOp op,
                                 PatternRewriter &rewriter) const override {
@@ -645,7 +641,7 @@ public:
 /// the replacements for the original `extract_strided_metadata`.
 struct ExtractStridedMetadataOpCollapseShapeFolder
     : OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(memref::ExtractStridedMetadataOp op,
                                 PatternRewriter &rewriter) const override {
@@ -682,7 +678,7 @@ struct ExtractStridedMetadataOpCollapseShapeFolder
 /// and dividing up dimensions into static and dynamic parts as needed.
 struct ExtractStridedMetadataOpExpandShapeFolder
     : OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(memref::ExtractStridedMetadataOp op,
                                 PatternRewriter &rewriter) const override {
@@ -885,6 +881,11 @@ public:
 /// underlying buffer, offset, sizes, or strides, extracting strided metadata
 /// from its result is equivalent to extracting it from its source. This
 /// canonicalization removes the unnecessary indirection.
+///
+/// It is only part of `populateResolveExtractStridedMetadataPatterns`, where
+/// only the metadata is used: when the base buffer is used, e.g. to expand a
+/// subview, the `assume_alignment` would lose its last use and its assumption
+/// would be dropped.
 struct ExtractStridedMetadataOpAssumeAlignmentFolder
     : public OpRewritePattern<memref::ExtractStridedMetadataOp> {
 public:
@@ -907,7 +908,7 @@ public:
 /// source of the ViewLikeOp.
 class RewriteExtractAlignedPointerAsIndexOfViewLikeOp
     : public OpRewritePattern<memref::ExtractAlignedPointerAsIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(memref::ExtractAlignedPointerAsIndexOp extractOp,
@@ -942,7 +943,7 @@ class RewriteExtractAlignedPointerAsIndexOfViewLikeOp
 /// on the offset, sizes, and strides.
 class ExtractStridedMetadataOpReinterpretCastFolder
     : public OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(memref::ExtractStridedMetadataOp extractStridedMetadataOp,
@@ -1004,7 +1005,7 @@ class ExtractStridedMetadataOpReinterpretCastFolder
 /// In other words, propagate metadata extraction accross memory space casts.
 class ExtractStridedMetadataOpMemorySpaceCastFolder
     : public OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(memref::ExtractStridedMetadataOp extractStridedMetadataOp,
@@ -1048,7 +1049,7 @@ class ExtractStridedMetadataOpMemorySpaceCastFolder
 /// ```
 class ExtractStridedMetadataOpExtractStridedMetadataFolder
     : public OpRewritePattern<memref::ExtractStridedMetadataOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(memref::ExtractStridedMetadataOp extractStridedMetadataOp,
@@ -1084,7 +1085,6 @@ void memref::populateExpandStridedMetadataPatterns(
                ExtractStridedMetadataOpReinterpretCastFolder,
                ExtractStridedMetadataOpSubviewFolder,
                ExtractStridedMetadataOpMemorySpaceCastFolder,
-               ExtractStridedMetadataOpAssumeAlignmentFolder,
                ExtractStridedMetadataOpExtractStridedMetadataFolder>(
       patterns.getContext());
 }

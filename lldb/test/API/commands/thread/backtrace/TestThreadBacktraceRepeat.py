@@ -2,7 +2,6 @@
 Test that we page getting a long backtrace on more than one thread
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -32,7 +31,7 @@ class TestThreadBacktracePage(TestBase):
         # that hit the breakpoint, and continue till the second thread hits
         # the breakpoint:
 
-        (breakpoint_threads, other_threads) = ([], [])
+        breakpoint_threads, other_threads = ([], [])
         lldbutil.sort_stopped_threads(
             self.process,
             breakpoint_threads=breakpoint_threads,
@@ -128,9 +127,6 @@ class TestThreadBacktracePage(TestBase):
     # the comments whether it was getting two threads to the same breakpoint that was
     # problematic, or the step-out part.  This test stops at the rendevous point so I'm
     # removing the skipIfLinux to see if we see any flakiness in just this part of the test.
-    @skipIfWindows  # This test will hang on windows llvm.org/pr21753
-    @expectedFailureAll(oslist=["windows"])
-    @expectedFailureNetBSD
     def test_thread_backtrace_two_threads(self):
         """Test that repeat works even when backtracing on more than one thread."""
         self.build()
@@ -148,7 +144,7 @@ class TestThreadBacktracePage(TestBase):
         # that hit the breakpoint, and continue till the second thread hits
         # the breakpoint:
 
-        (breakpoint_threads, other_threads) = ([], [])
+        breakpoint_threads, other_threads = ([], [])
         lldbutil.sort_stopped_threads(
             self.process,
             breakpoint_threads=breakpoint_threads,

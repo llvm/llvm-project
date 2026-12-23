@@ -42,6 +42,7 @@ bool isEmptyFieldForABI(const ASTContext &context, const FieldDecl *fd);
 bool isEmptyRecordForABI(const ASTContext &context, QualType t);
 
 class CIRGenFunction;
+class LValue;
 
 class TargetCIRGenInfo {
   std::unique_ptr<ABIInfo> info;
@@ -70,6 +71,13 @@ public:
                                           cir::LangAddressSpace::Default);
   }
 
+  /// Get the CIR address space attribute for a global in AST address space
+  /// \p as.
+  virtual mlir::ptr::MemorySpaceAttrInterface
+  getGlobalCIRAddressSpace(clang::LangAS as) const {
+    return cir::toCIRAddressSpaceAttr(info->cgt.getMLIRContext(), as);
+  }
+
   /// Get the CIR value of a null pointer of type \p ptrTy, where \p qt is the
   /// source pointer type.
   virtual mlir::Value getNullPointer(CIRGenModule &cgm, cir::PointerType ptrTy,
@@ -77,6 +85,13 @@ public:
 
   virtual mlir::Type getCUDADeviceBuiltinSurfaceDeviceType() const {
     return nullptr;
+  }
+
+  /// Emit the device-side copy of the builtin surface type.
+  virtual bool emitCUDADeviceBuiltinSurfaceDeviceCopy(CIRGenFunction &cgf,
+                                                      const LValue &dest,
+                                                      const LValue &src) const {
+    return false;
   }
 
   virtual mlir::Type getCUDADeviceBuiltinTextureDeviceType() const {
@@ -193,6 +208,9 @@ std::unique_ptr<TargetCIRGenInfo> createNVPTXTargetCIRGenInfo(CIRGenTypes &cgt);
 
 std::unique_ptr<TargetCIRGenInfo>
 createCommonSPIRTargetCIRGenInfo(CIRGenTypes &cgt);
+
+std::unique_ptr<TargetCIRGenInfo>
+createSystemZTargetCIRGenInfo(CIRGenTypes &cgt);
 
 } // namespace clang::CIRGen
 

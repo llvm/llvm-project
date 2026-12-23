@@ -13,6 +13,7 @@ add_llvm_component_library(LLVMLoongArchDesc
   LINK_COMPONENTS
   MC
   LoongArchInfo
+  Option
   Support
   TargetParser
 

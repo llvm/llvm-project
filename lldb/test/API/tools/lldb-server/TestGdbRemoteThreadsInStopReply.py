@@ -81,7 +81,7 @@ class TestGdbRemoteThreadsInStopReply(gdbremote_testcase.GdbRemoteTestCaseBase):
         process_info = self.parse_process_info_response(context)
         endian = process_info.get("endian")
         reg_info = self.parse_register_info_packets(context)
-        (pc_lldb_reg_index, pc_reg_info) = self.find_pc_reg_info(reg_info)
+        pc_lldb_reg_index, pc_reg_info = self.find_pc_reg_info(reg_info)
 
         hw_info = dict()
         hw_info["pc_register"] = pc_lldb_reg_index
@@ -133,7 +133,6 @@ class TestGdbRemoteThreadsInStopReply(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.assertIsNotNone(context)
 
     @skipIfNetBSD
-    @expectedFailureAll(oslist=["windows"])  # Extra threads present
     def test_stop_reply_reports_multiple_threads(self):
         self.build()
         self.set_inferior_startup_launch()
@@ -143,7 +142,11 @@ class TestGdbRemoteThreadsInStopReply(gdbremote_testcase.GdbRemoteTestCaseBase):
             self.ENABLE_THREADS_IN_STOP_REPLY_ENTRIES, True
         )
         stop_reply_threads = self.gather_stop_reply_threads(5)
-        self.assertEqual(len(stop_reply_threads), 5)
+        if self.getPlatform() == "windows":
+            # The process can also have thread pool threads started by Windows.
+            self.assertGreaterEqual(len(stop_reply_threads), 5)
+        else:
+            self.assertEqual(len(stop_reply_threads), 5)
 
     @skipIfNetBSD
     def test_no_QListThreadsInStopReply_supplies_no_threads(self):
@@ -254,7 +257,6 @@ class TestGdbRemoteThreadsInStopReply(gdbremote_testcase.GdbRemoteTestCaseBase):
         self.assertTrue(saw_stopped, "no jThreadsInfo entry for the stopped thread")
 
     @skipIfNetBSD
-    @skipIfWindows  # Flaky on Windows
     def test_stop_reply_contains_thread_pcs(self):
         self.build()
         self.set_inferior_startup_launch()

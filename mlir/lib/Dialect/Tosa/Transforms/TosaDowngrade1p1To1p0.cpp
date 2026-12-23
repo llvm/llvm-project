@@ -21,12 +21,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSADOWNGRADE1P1TO1P0PASS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;
@@ -35,7 +31,7 @@ namespace {
 
 class BoolFp32CastRewrite : public OpRewritePattern<tosa::CastOp> {
 public:
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(tosa::CastOp op,
                                 PatternRewriter &rewriter) const override {
@@ -71,7 +67,7 @@ public:
 
 class BoolGatherRewrite : public OpRewritePattern<tosa::GatherOp> {
 public:
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(tosa::GatherOp op,
                                 PatternRewriter &rewriter) const override {
@@ -106,7 +102,7 @@ public:
 
 class BoolScatterRewrite : public OpRewritePattern<tosa::ScatterOp> {
 public:
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(tosa::ScatterOp op,
                                 PatternRewriter &rewriter) const override {
@@ -173,7 +169,7 @@ static LogicalResult isMatMulTTypeCompatibleForDowngrade(tosa::MatMulTOp op) {
 
 class MatMulTRewrite : public OpRewritePattern<tosa::MatMulTOp> {
 public:
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(tosa::MatMulTOp op,
                                 PatternRewriter &rewriter) const override {

@@ -16,6 +16,8 @@
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/rounding_mode.h"
+#include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/math/expf_double_eval.h"
 #include "src/__support/math/expf_float_eval.h"
 #include "src/__support/math/expf_integer_eval.h"
@@ -35,6 +37,19 @@ public:
     }
     if (check_errno)
       EXPECT_MATH_ERRNO(0);
+
+    // A signaling NaN with its sign bit set takes the underflow branch.
+    const float neg_sNaN = LIBC_NAMESPACE::testing::opaque(
+        FPBits::signaling_nan(Sign::NEG).get_val());
+    if (check_snan_invalid) {
+      EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_sNaN), FE_INVALID);
+    } else {
+      EXPECT_FP_EQ(aNaN, func(neg_sNaN));
+    }
+    if (check_errno)
+      EXPECT_MATH_ERRNO(0);
+    EXPECT_TRUE(FPBits(func(sNaN)).is_quiet_nan());
+    EXPECT_TRUE(FPBits(func(neg_sNaN)).is_quiet_nan());
 
     EXPECT_FP_EQ_ALL_ROUNDING(aNaN, func(aNaN));
     if (check_errno)
@@ -61,6 +76,7 @@ public:
                      bool check_exception_and_errno = true) {
     constexpr float VALUES[] = {
         FPBits(0x7f7fffffU).get_val(),
+        FPBits(0x42b17218U).get_val(),
         FPBits(0x42cffff8U).get_val(),
         FPBits(0x42d00008U).get_val(),
     };
@@ -120,12 +136,17 @@ LIST_EXPF_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::expf,
 LIST_EXPF_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::expf,
                 /*check_snan_invalid=*/false,
                 /*check_exception_and_errno=*/true, /*check_errno=*/true)
+#ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
+LIST_EXPF_TESTS(FloatEvalCrRn, LIBC_NAMESPACE::math::float_eval_cr_rn::expf,
+                /*check_snan_invalid=*/false,
+                /*check_exception_and_errno=*/false, /*check_errno=*/false)
+#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
 LIST_EXPF_TESTS(IntegerEval, LIBC_NAMESPACE::math::integer_eval::expf,
                 /*check_snan_invalid=*/false,
                 /*check_exception_and_errno=*/false, /*check_errno=*/false)
 
 static float expf_static_rounding(float x) {
-  return LIBC_NAMESPACE::shared::math::static_rounding::expf(
+  return LIBC_NAMESPACE::math::static_rounding::expf(
       x, LIBC_NAMESPACE::fputil::quick_get_round());
 }
 

@@ -12,7 +12,6 @@ from lldbsuite.test.lldbtest import *
 class TestWasHit(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @expectedFailureAll(oslist=["windows"], bugnumber="llvm.org/pr24528")
     @requireExpressionEvaluation  # (was_hit evaluates change_him())
     def test_was_hit_resolver(self):
         """Use facade breakpoints to emulate hitting some locations"""
@@ -57,7 +56,7 @@ class TestWasHit(TestBase):
         self.assertTrue(bkpt.IsValid(), "Found the right breakpoint")
 
         # Now continue.  We should hit locations 1, 3 and 4:
-        (target, process, thread, bkpt) = lldbutil.run_to_breakpoint_do_run(
+        target, process, thread, bkpt = lldbutil.run_to_breakpoint_do_run(
             self, target, bkpt
         )
         # This location should be bkpt_no.1:

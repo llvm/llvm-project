@@ -3,7 +3,6 @@ Test lldb ability to unwind a stack with a function containing a call to the
 '__builtin_trap' intrinsic, which GCC (4.6) encodes to an illegal opcode.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -19,8 +18,9 @@ class BuiltinTrapTestCase(TestBase):
 
     # gcc generates incorrect linetable
     @expectedFailureAll(archs="arm$", compiler="gcc", triple=".*-android")
-    @expectedFailureAll(archs=["aarch64"], oslist=no_match(["freebsd", "linux"]))
-    @skipIfWindows
+    @expectedFailureAll(
+        archs=["aarch64"], oslist=no_match(["freebsd", "linux", "windows"])
+    )
     def test_with_run_command(self):
         """Test that LLDB handles a function with __builtin_trap correctly."""
         self.build()

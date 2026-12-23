@@ -53,21 +53,25 @@ define signext i1 @ashr_i1(i1 signext %a, i1 signext %b) {
 ;
 ; MIPS3-LABEL: ashr_i1:
 ; MIPS3:       # %bb.0: # %entry
+; MIPS3-NEXT:    # kill: def $r2 killed $r2 killed $r2_64
 ; MIPS3-NEXT:    jr $ra
 ; MIPS3-NEXT:    move $2, $4
 ;
 ; MIPS64-LABEL: ashr_i1:
 ; MIPS64:       # %bb.0: # %entry
+; MIPS64-NEXT:    # kill: def $r2 killed $r2 killed $r2_64
 ; MIPS64-NEXT:    jr $ra
 ; MIPS64-NEXT:    move $2, $4
 ;
 ; MIPS64R2-LABEL: ashr_i1:
 ; MIPS64R2:       # %bb.0: # %entry
+; MIPS64R2-NEXT:    # kill: def $r2 killed $r2 killed $r2_64
 ; MIPS64R2-NEXT:    jr $ra
 ; MIPS64R2-NEXT:    move $2, $4
 ;
 ; MIPS64R6-LABEL: ashr_i1:
 ; MIPS64R6:       # %bb.0: # %entry
+; MIPS64R6-NEXT:    # kill: def $r2 killed $r2 killed $r2_64
 ; MIPS64R6-NEXT:    jr $ra
 ; MIPS64R6-NEXT:    move $2, $4
 ;
@@ -283,7 +287,8 @@ define signext i64 @ashr_i64(i64 signext %a, i64 signext %b) {
 ; MIPS32-NEXT:    sllv $2, $3, $2
 ; MIPS32-NEXT:    or $3, $2, $1
 ; MIPS32-NEXT:    srav $2, $4, $7
-; MIPS32-NEXT:    andi $1, $7, 32
+; MIPS32-NEXT:    srl $1, $7, 5
+; MIPS32-NEXT:    andi $1, $1, 1
 ; MIPS32-NEXT:    movn $3, $2, $1
 ; MIPS32-NEXT:    sra $4, $4, 31
 ; MIPS32-NEXT:    jr $ra
@@ -297,7 +302,7 @@ define signext i64 @ashr_i64(i64 signext %a, i64 signext %b) {
 ; 32R2-NEXT:    sllv $2, $3, $2
 ; 32R2-NEXT:    or $3, $2, $1
 ; 32R2-NEXT:    srav $2, $4, $7
-; 32R2-NEXT:    andi $1, $7, 32
+; 32R2-NEXT:    ext $1, $7, 5, 1
 ; 32R2-NEXT:    movn $3, $2, $1
 ; 32R2-NEXT:    sra $4, $4, 31
 ; 32R2-NEXT:    jr $ra
@@ -306,7 +311,7 @@ define signext i64 @ashr_i64(i64 signext %a, i64 signext %b) {
 ; 32R6-LABEL: ashr_i64:
 ; 32R6:       # %bb.0: # %entry
 ; 32R6-NEXT:    srav $1, $4, $7
-; 32R6-NEXT:    andi $3, $7, 32
+; 32R6-NEXT:    ext $3, $7, 5, 1
 ; 32R6-NEXT:    seleqz $2, $1, $3
 ; 32R6-NEXT:    sra $6, $4, 31
 ; 32R6-NEXT:    selnez $6, $6, $3
@@ -349,16 +354,16 @@ define signext i64 @ashr_i64(i64 signext %a, i64 signext %b) {
 ; MMR3-NEXT:    sllv $3, $3, $1
 ; MMR3-NEXT:    or16 $3, $2
 ; MMR3-NEXT:    srav $2, $4, $7
-; MMR3-NEXT:    andi16 $5, $7, 32
-; MMR3-NEXT:    movn $3, $2, $5
-; MMR3-NEXT:    sra $1, $4, 31
+; MMR3-NEXT:    ext $1, $7, 5, 1
+; MMR3-NEXT:    movn $3, $2, $1
+; MMR3-NEXT:    sra $4, $4, 31
 ; MMR3-NEXT:    jr $ra
-; MMR3-NEXT:    movn $2, $1, $5
+; MMR3-NEXT:    movn $2, $4, $1
 ;
 ; MMR6-LABEL: ashr_i64:
 ; MMR6:       # %bb.0: # %entry
 ; MMR6-NEXT:    srav $1, $4, $7
-; MMR6-NEXT:    andi16 $3, $7, 32
+; MMR6-NEXT:    ext $3, $7, 5, 1
 ; MMR6-NEXT:    seleqz $2, $1, $3
 ; MMR6-NEXT:    sra $6, $4, 31
 ; MMR6-NEXT:    selnez $6, $6, $3
@@ -571,6 +576,7 @@ define signext i128 @ashr_i128(i128 signext %a, i128 signext %b) {
 ; MIPS64-NEXT:    or $3, $2, $1
 ; MIPS64-NEXT:    dsrav $2, $4, $7
 ; MIPS64-NEXT:    andi $1, $5, 64
+; MIPS64-NEXT:    srl $1, $1, 6
 ; MIPS64-NEXT:    movn $3, $2, $1
 ; MIPS64-NEXT:    dsra $4, $4, 63
 ; MIPS64-NEXT:    jr $ra
@@ -586,6 +592,7 @@ define signext i128 @ashr_i128(i128 signext %a, i128 signext %b) {
 ; MIPS64R2-NEXT:    or $3, $2, $1
 ; MIPS64R2-NEXT:    dsrav $2, $4, $7
 ; MIPS64R2-NEXT:    andi $1, $5, 64
+; MIPS64R2-NEXT:    srl $1, $1, 6
 ; MIPS64R2-NEXT:    movn $3, $2, $1
 ; MIPS64R2-NEXT:    dsra $4, $4, 63
 ; MIPS64R2-NEXT:    jr $ra
@@ -596,6 +603,7 @@ define signext i128 @ashr_i128(i128 signext %a, i128 signext %b) {
 ; MIPS64R6-NEXT:    dsrav $1, $4, $7
 ; MIPS64R6-NEXT:    sll $3, $7, 0
 ; MIPS64R6-NEXT:    andi $2, $3, 64
+; MIPS64R6-NEXT:    srl $2, $2, 6
 ; MIPS64R6-NEXT:    sll $6, $2, 0
 ; MIPS64R6-NEXT:    seleqz $2, $1, $6
 ; MIPS64R6-NEXT:    dsra $8, $4, 63
@@ -630,25 +638,25 @@ define signext i128 @ashr_i128(i128 signext %a, i128 signext %b) {
 ; MMR3-NEXT:    lw $3, 68($sp)
 ; MMR3-NEXT:    srl16 $4, $3, 3
 ; MMR3-NEXT:    andi $4, $4, 12
-; MMR3-NEXT:    subu16 $5, $2, $4
-; MMR3-NEXT:    lwp $6, 4($5)
-; MMR3-NEXT:    andi16 $2, $3, 31
-; MMR3-NEXT:    srlv $16, $7, $2
-; MMR3-NEXT:    sll16 $3, $6, 1
-; MMR3-NEXT:    xori $1, $2, 31
+; MMR3-NEXT:    subu16 $2, $2, $4
+; MMR3-NEXT:    lwp $5, 4($2)
+; MMR3-NEXT:    andi16 $7, $3, 31
+; MMR3-NEXT:    srlv $16, $6, $7
+; MMR3-NEXT:    sll16 $3, $5, 1
+; MMR3-NEXT:    xori $1, $7, 31
 ; MMR3-NEXT:    sllv $4, $3, $1
-; MMR3-NEXT:    srlv $6, $6, $2
-; MMR3-NEXT:    lw16 $17, 0($5)
+; MMR3-NEXT:    srlv $5, $5, $7
+; MMR3-NEXT:    lw16 $17, 0($2)
 ; MMR3-NEXT:    sll16 $3, $17, 1
 ; MMR3-NEXT:    sllv $3, $3, $1
-; MMR3-NEXT:    or16 $3, $6
+; MMR3-NEXT:    or16 $3, $5
 ; MMR3-NEXT:    or16 $4, $16
-; MMR3-NEXT:    lw16 $5, 12($5)
-; MMR3-NEXT:    srlv $6, $5, $2
-; MMR3-NEXT:    sll16 $5, $7, 1
+; MMR3-NEXT:    lw16 $2, 12($2)
+; MMR3-NEXT:    srlv $2, $2, $7
+; MMR3-NEXT:    sll16 $5, $6, 1
 ; MMR3-NEXT:    sllv $5, $5, $1
-; MMR3-NEXT:    or16 $5, $6
-; MMR3-NEXT:    srav $2, $17, $2
+; MMR3-NEXT:    or16 $5, $2
+; MMR3-NEXT:    srav $2, $17, $7
 ; MMR3-NEXT:    lwp $16, 32($sp)
 ; MMR3-NEXT:    addiusp 40
 ; MMR3-NEXT:    jrc $ra

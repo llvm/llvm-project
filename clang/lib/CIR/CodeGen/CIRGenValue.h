@@ -20,6 +20,7 @@
 #include "clang/AST/Type.h"
 
 #include "CIRGenRecordLayout.h"
+#include "CIRGenTBAA.h"
 #include "mlir/IR/Value.h"
 
 #include "clang/CIR/MissingFeatures.h"
@@ -168,17 +169,20 @@ class LValue {
   // this is the alignment of the whole vector)
   unsigned alignment;
   mlir::Value v;
-  mlir::Value vectorIdx;      // Index for vector subscript
+  mlir::Value vectorIdx;      // Index for vector subscript & MatrixElt row idx
+  mlir::Value matrixColIdx;   // Matrix column index for MatrixElt
   mlir::Attribute vectorElts; // ExtVector element subset: V.xyx
   mlir::Type elementType;
   LValueBaseInfo baseInfo;
+  TBAAAccessInfo tbaaInfo;
   const CIRGenBitFieldInfo *bitFieldInfo{nullptr};
   // This flag shows if a nontemporal load/stores should be used when accessing
   // this lvalue.
   bool nontemporal;
 
   void initialize(clang::QualType type, clang::Qualifiers quals,
-                  clang::CharUnits alignment, LValueBaseInfo baseInfo) {
+                  clang::CharUnits alignment, LValueBaseInfo baseInfo,
+                  TBAAAccessInfo tbaaInfo = {}) {
     assert((!alignment.isZero() || type->isIncompleteType()) &&
            "initializing l-value with zero alignment!");
     this->type = type;
@@ -190,6 +194,7 @@ class LValue {
     assert(this->alignment == alignment.getQuantity() &&
            "Alignment exceeds allowed max!");
     this->baseInfo = baseInfo;
+    this->tbaaInfo = tbaaInfo;
     this->nontemporal = false;
   }
 
@@ -239,8 +244,11 @@ public:
   LValueBaseInfo getBaseInfo() const { return baseInfo; }
   void setBaseInfo(LValueBaseInfo info) { baseInfo = info; }
 
+  TBAAAccessInfo getTBAAInfo() const { return tbaaInfo; }
+  void setTBAAInfo(TBAAAccessInfo info) { tbaaInfo = info; }
+
   static LValue makeAddr(Address address, clang::QualType t,
-                         LValueBaseInfo baseInfo) {
+                         LValueBaseInfo baseInfo, TBAAAccessInfo tbaaInfo) {
     // Classic codegen sets the objc gc qualifier here. That requires an
     // ASTContext, which is passed in from CIRGenFunction::makeAddrLValue.
     assert(!cir::MissingFeatures::objCGC());
@@ -249,7 +257,8 @@ public:
     r.lvType = Simple;
     r.v = address.getPointer();
     r.elementType = address.getElementType();
-    r.initialize(t, t.getQualifiers(), address.getAlignment(), baseInfo);
+    r.initialize(t, t.getQualifiers(), address.getAlignment(), baseInfo,
+                 tbaaInfo);
     return r;
   }
 
@@ -291,6 +300,34 @@ public:
     r.elementType = vecAddress.getElementType();
     r.vectorIdx = index;
     r.initialize(t, t.getQualifiers(), vecAddress.getAlignment(), baseInfo);
+    return r;
+  }
+
+  Address getMatrixAddress() const {
+    assert(isMatrixElt());
+    return Address(v, elementType, getAlignment());
+  }
+
+  mlir::Value getMatrixRowIdx() const {
+    assert(isMatrixElt());
+    return vectorIdx;
+  }
+
+  mlir::Value getMatrixColumnIdx() const {
+    assert(isMatrixElt());
+    return matrixColIdx;
+  }
+
+  static LValue makeMatrixElt(Address matAddress, mlir::Value rowIdx,
+                              mlir::Value colIdx, clang::QualType t,
+                              LValueBaseInfo baseInfo) {
+    LValue r;
+    r.lvType = MatrixElt;
+    r.v = matAddress.getPointer();
+    r.elementType = matAddress.getElementType();
+    r.vectorIdx = rowIdx;
+    r.matrixColIdx = colIdx;
+    r.initialize(t, t.getQualifiers(), matAddress.getAlignment(), baseInfo);
     return r;
   }
 
@@ -444,6 +481,7 @@ public:
   Overlap_t mayOverlap() const { return Overlap_t(overlapFlag); }
 
   IsZeroed_t isZeroed() const { return IsZeroed_t(zeroedFlag); }
+  void setZeroed(bool zeroed = true) { zeroedFlag = zeroed; }
 
   IsAliased_t isPotentiallyAliased() const { return IsAliased_t(aliasedFlag); }
 
@@ -452,6 +490,15 @@ public:
       return RValue::getIgnored();
     assert(!cir::MissingFeatures::aggValueSlot());
     return RValue::getAggregate(getAddress());
+  }
+
+  /// Get the preferred size to use when storing a value to this slot. This
+  /// is the type size unless that might overlap another object, in which
+  /// case it's the dsize.
+  clang::CharUnits getPreferredSize(clang::ASTContext &ctx,
+                                    clang::QualType type) const {
+    return mayOverlap() ? ctx.getTypeInfoDataSizeInChars(type).Width
+                        : ctx.getTypeSizeInChars(type);
   }
 };
 

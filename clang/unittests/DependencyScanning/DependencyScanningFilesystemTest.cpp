@@ -9,6 +9,7 @@
 #include "clang/DependencyScanning/DependencyScanningFilesystem.h"
 #include "clang/DependencyScanning/DependencyScanningService.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Testing/Support/SupportHelpers.h"
 #include "gtest/gtest.h"
@@ -364,6 +365,68 @@ TEST(DependencyScanningFilesystem, DiagnoseCachedFileSizeChange) {
   ASSERT_EQ(SizeInfo->ActualSize, 8u);
 }
 
+namespace {
+/// Reports a stale size from status of both paths and opened files, as if the
+/// file changed between the stat and the read.
+class StaleSizeFS : public llvm::vfs::ProxyFileSystem {
+  static llvm::ErrorOr<llvm::vfs::Status>
+  makeStale(llvm::ErrorOr<llvm::vfs::Status> Stat) {
+    if (!Stat || Stat->isDirectory())
+      return Stat;
+    return llvm::vfs::Status::copyWithNewSize(*Stat, Stat->getSize() + 42);
+  }
+
+  class StaleSizeFile : public llvm::vfs::File {
+    std::unique_ptr<llvm::vfs::File> F;
+
+  public:
+    StaleSizeFile(std::unique_ptr<llvm::vfs::File> F) : F(std::move(F)) {}
+    llvm::ErrorOr<llvm::vfs::Status> status() override {
+      return makeStale(F->status());
+    }
+    llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>
+    getBuffer(const llvm::Twine &Name, int64_t FileSize,
+              bool RequiresNullTerminator, bool IsVolatile) override {
+      return F->getBuffer(Name, FileSize, RequiresNullTerminator, IsVolatile);
+    }
+    std::error_code close() override { return F->close(); }
+  };
+
+public:
+  using ProxyFileSystem::ProxyFileSystem;
+  llvm::ErrorOr<llvm::vfs::Status> status(const llvm::Twine &Path) override {
+    return makeStale(ProxyFileSystem::status(Path));
+  }
+  llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>
+  openFileForRead(const llvm::Twine &Path) override {
+    auto F = ProxyFileSystem::openFileForRead(Path);
+    if (!F)
+      return F;
+    return std::make_unique<StaleSizeFile>(std::move(*F));
+  }
+};
+} // namespace
+
+TEST(DependencyScanningFilesystem, StatusSizeMatchesContents) {
+  auto InMemoryFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  InMemoryFS->setCurrentWorkingDirectory("/");
+  InMemoryFS->addFile("/foo", 0, llvm::MemoryBuffer::getMemBuffer("content"));
+  auto FS = llvm::makeIntrusiveRefCnt<StaleSizeFS>(InMemoryFS);
+
+  DependencyScanningService Service({});
+  DependencyScanningWorkerFilesystem DepFS(Service, FS);
+
+  auto Stat = DepFS.status("/foo");
+  ASSERT_TRUE(Stat);
+  EXPECT_EQ(Stat->getSize(), 7u);
+
+  auto File = DepFS.openFileForRead("/foo");
+  ASSERT_TRUE(File);
+  auto FileStat = (*File)->status();
+  ASSERT_TRUE(FileStat);
+  EXPECT_EQ(FileStat->getSize(), 7u);
+}
+
 TEST(DependencyScanningFilesystem, DoNotDiagnoseDirSizeChange) {
   llvm::SmallString<128> Dir;
   ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("tmp", Dir));
@@ -406,23 +469,24 @@ TEST(DependencyScanningWorkerFilesystem, ConcurrentSameFilenameDeduplicates) {
   DependencyScanningService Service({});
 
   constexpr unsigned NumWorkers = 16;
-  auto Results = runConcurrentWorkers<llvm::ErrorOr<EntryRef>>(
-      Service, TracingFS, NumWorkers, std::error_code{},
-      [&](DependencyScanningWorkerFilesystem &W, unsigned) {
-        return W.getOrCreateFileSystemEntry(TmpFile.path());
-      });
+  auto Results =
+      runConcurrentWorkers<llvm::ErrorOr<const CachedFileSystemEntry &>>(
+          Service, TracingFS, NumWorkers, std::error_code{},
+          [&](DependencyScanningWorkerFilesystem &W, unsigned) {
+            return W.getOrCreateFileSystemEntry(TmpFile.path());
+          });
 
   EXPECT_EQ(TracingFS->NumStatusCalls.load(), 1u);
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 1u);
 
   // All workers must have observed the same underlying entry.
   ASSERT_TRUE(Results[0]);
-  llvm::sys::fs::UniqueID FirstUID = Results[0]->getStatus().getUniqueID();
-  const char *FirstContents = Results[0]->getContents().data();
+  llvm::sys::fs::UniqueID FirstUID = Results[0]->getUniqueID();
+  const char *FirstContents = Results[0]->getOriginalContents().data();
   for (unsigned I = 0; I < NumWorkers; ++I) {
     ASSERT_TRUE(Results[I]) << "worker " << I << " failed";
-    EXPECT_EQ(Results[I]->getStatus().getUniqueID(), FirstUID);
-    EXPECT_EQ(Results[I]->getContents().data(), FirstContents);
+    EXPECT_EQ(Results[I]->getUniqueID(), FirstUID);
+    EXPECT_EQ(Results[I]->getOriginalContents().data(), FirstContents);
   }
 }
 
@@ -446,13 +510,14 @@ TEST(DependencyScanningWorkerFilesystem,
   DependencyScanningService Service({});
 
   constexpr unsigned NumWorkers = 16;
-  auto Results = runConcurrentWorkers<llvm::ErrorOr<EntryRef>>(
-      Service, TracingFS, NumWorkers, std::error_code{},
-      [&](DependencyScanningWorkerFilesystem &W, unsigned I) {
-        llvm::StringRef Path = (I % 2 == 0) ? llvm::StringRef(RealPath)
-                                            : llvm::StringRef(AliasPath);
-        return W.getOrCreateFileSystemEntry(Path);
-      });
+  auto Results =
+      runConcurrentWorkers<llvm::ErrorOr<const CachedFileSystemEntry &>>(
+          Service, TracingFS, NumWorkers, std::error_code{},
+          [&](DependencyScanningWorkerFilesystem &W, unsigned I) {
+            llvm::StringRef Path = (I % 2 == 0) ? llvm::StringRef(RealPath)
+                                                : llvm::StringRef(AliasPath);
+            return W.getOrCreateFileSystemEntry(Path);
+          });
 
   // Each filename's slot dedupes its own stats; with two filenames we expect
   // at most two stats. The UID slot then collapses the actual reads.
@@ -460,10 +525,10 @@ TEST(DependencyScanningWorkerFilesystem,
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 1u);
 
   ASSERT_TRUE(Results[0]);
-  llvm::sys::fs::UniqueID FirstUID = Results[0]->getStatus().getUniqueID();
+  llvm::sys::fs::UniqueID FirstUID = Results[0]->getUniqueID();
   for (unsigned I = 0; I < NumWorkers; ++I) {
     ASSERT_TRUE(Results[I]) << "worker " << I << " failed";
-    EXPECT_EQ(Results[I]->getStatus().getUniqueID(), FirstUID);
+    EXPECT_EQ(Results[I]->getUniqueID(), FirstUID);
   }
 }
 #endif // !_WIN32
@@ -549,4 +614,163 @@ TEST(DependencyScanningWorkerFilesystem,
   DependencyScanningWorkerFilesystem PostWorker(Service, TracingFS);
   EXPECT_FALSE(PostWorker.status(MissingPath));
   EXPECT_EQ(TracingFS->NumStatusCalls.load(), StatsAfterBurst + 1);
+}
+
+TEST(DependencyScanningWorkerFilesystem, LocalFS) {
+  auto GlobalFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  GlobalFS->setCurrentWorkingDirectory("/");
+  GlobalFS->addFile("/glob.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+
+  DependencyScanningServiceOptions Opts;
+  DependencyScanningService Service(std::move(Opts));
+
+  {
+    auto InstrGlobalFS =
+        llvm::makeIntrusiveRefCnt<llvm::vfs::TracingFileSystem>(GlobalFS);
+    auto LocalFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+    LocalFS->setCurrentWorkingDirectory("/");
+    LocalFS->addFile("/loc1.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+    auto InstrLocalFS =
+        llvm::makeIntrusiveRefCnt<llvm::vfs::TracingFileSystem>(LocalFS);
+
+    DependencyScanningWorkerFilesystem DepFS(Service, InstrGlobalFS,
+                                             InstrLocalFS);
+
+    DepFS.status("/glob.c");
+    EXPECT_EQ(InstrGlobalFS->NumStatusCalls, 1u);
+
+    DepFS.status("/glob.c");
+    EXPECT_EQ(InstrGlobalFS->NumStatusCalls, 1u); // Cached, no increase.
+
+    // LocalFS got a stat call for "/glob.c".
+    EXPECT_EQ(InstrLocalFS->NumStatusCalls, 1u);
+
+    auto Stat = DepFS.status("/loc1.c");
+    ASSERT_TRUE(Stat);
+    EXPECT_EQ(InstrLocalFS->NumStatusCalls, 2u);
+
+    DepFS.status("/loc1.c");
+    EXPECT_EQ(InstrLocalFS->NumStatusCalls, 2u); // Cached, no increase.
+  }
+
+  {
+    auto InstrGlobalFS =
+        llvm::makeIntrusiveRefCnt<llvm::vfs::TracingFileSystem>(GlobalFS);
+    auto LocalFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+    LocalFS->setCurrentWorkingDirectory("/");
+    auto InstrLocalFS =
+        llvm::makeIntrusiveRefCnt<llvm::vfs::TracingFileSystem>(LocalFS);
+
+    DependencyScanningWorkerFilesystem DepFS(Service, InstrGlobalFS,
+                                             InstrLocalFS);
+
+    DepFS.status("/glob.c");
+    EXPECT_EQ(InstrGlobalFS->NumStatusCalls, 0u); // Cached, no increase.
+
+    // LocalFS got a stat call for "/glob.c".
+    EXPECT_EQ(InstrLocalFS->NumStatusCalls, 1u);
+
+    auto Stat = DepFS.status("/loc1.c");
+    ASSERT_FALSE(Stat);
+    EXPECT_EQ(InstrLocalFS->NumStatusCalls, 2u); // not using global cache.
+  }
+}
+
+namespace {
+/// Returns real paths prefixed with "/local-real", to tell them apart from real
+/// paths returned by other filesystems.
+class LocalRealPathFileSystem : public llvm::vfs::ProxyFileSystem {
+public:
+  using ProxyFileSystem::ProxyFileSystem;
+
+  std::error_code getRealPath(const llvm::Twine &Path,
+                              llvm::SmallVectorImpl<char> &Output) override {
+    llvm::SmallString<128> RealPath;
+    if (std::error_code EC = ProxyFileSystem::getRealPath(Path, RealPath))
+      return EC;
+    llvm::StringRef Prefix = "/local-real";
+    Output.assign(Prefix.begin(), Prefix.end());
+    Output.append(RealPath.begin(), RealPath.end());
+    return {};
+  }
+};
+} // namespace
+
+TEST(DependencyScanningWorkerFilesystem, LocalFSRealPath) {
+  auto GlobalFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  GlobalFS->setCurrentWorkingDirectory("/");
+  GlobalFS->addFile("/both.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+  GlobalFS->addFile("/glob.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+
+  auto LocalInMemoryFS =
+      llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  LocalInMemoryFS->setCurrentWorkingDirectory("/");
+  LocalInMemoryFS->addFile("/both.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+  LocalInMemoryFS->addFile("/loc.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+  auto LocalFS =
+      llvm::makeIntrusiveRefCnt<LocalRealPathFileSystem>(LocalInMemoryFS);
+
+  DependencyScanningServiceOptions Opts;
+  DependencyScanningService Service(std::move(Opts));
+
+  auto GetRealPath = [](DependencyScanningWorkerFilesystem &DepFS,
+                        llvm::StringRef Path) -> std::string {
+    llvm::SmallString<128> Result;
+    if (DepFS.getRealPath(Path, Result))
+      return "<error>";
+    // InMemoryFileSystem returns real paths with native separators.
+    return llvm::sys::path::convert_to_slash(Result);
+  };
+
+  // Populate the shared cache for "/glob.c" from a worker without LocalFS.
+  {
+    DependencyScanningWorkerFilesystem DepFS(Service, GlobalFS);
+    EXPECT_EQ(GetRealPath(DepFS, "/glob.c"), "/glob.c");
+  }
+
+  // LocalFS takes precedence over the global FS, like for status().
+  {
+    DependencyScanningWorkerFilesystem DepFS(Service, GlobalFS, LocalFS);
+    EXPECT_EQ(GetRealPath(DepFS, "/loc.c"), "/local-real/loc.c");
+    EXPECT_EQ(GetRealPath(DepFS, "/both.c"), "/local-real/both.c");
+    EXPECT_EQ(GetRealPath(DepFS, "/glob.c"), "/glob.c");
+  }
+
+  // Real paths from LocalFS don't leak to other workers via the shared cache.
+  {
+    DependencyScanningWorkerFilesystem DepFS(Service, GlobalFS);
+    EXPECT_EQ(GetRealPath(DepFS, "/loc.c"), "/loc.c");
+    EXPECT_EQ(GetRealPath(DepFS, "/both.c"), "/both.c");
+  }
+}
+
+TEST(DependencyScanningWorkerFilesystem, LocalFSDirectoryIteration) {
+  auto GlobalFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  GlobalFS->setCurrentWorkingDirectory("/");
+  GlobalFS->addFile("/dir/both", 0, llvm::MemoryBuffer::getMemBuffer(""));
+  GlobalFS->addFile("/dir/glob.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+
+  auto LocalFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  LocalFS->setCurrentWorkingDirectory("/");
+  LocalFS->addFile("/dir/both/loc.c", 0, llvm::MemoryBuffer::getMemBuffer(""));
+
+  DependencyScanningServiceOptions Opts;
+  DependencyScanningService Service(std::move(Opts));
+  DependencyScanningWorkerFilesystem DepFS(Service, GlobalFS, LocalFS);
+
+  // "/dir/both" is a directory in LocalFS, which takes precedence.
+  auto Stat = DepFS.status("/dir/both");
+  ASSERT_TRUE(Stat);
+  EXPECT_TRUE(Stat->isDirectory());
+
+  // Directory iteration is consistent with status().
+  std::error_code EC;
+  llvm::StringMap<llvm::sys::fs::file_type> Entries;
+  for (llvm::vfs::directory_iterator It = DepFS.dir_begin("/dir", EC), End;
+       !EC && It != End; It.increment(EC))
+    Entries[llvm::sys::path::filename(It->path())] = It->type();
+  ASSERT_FALSE(EC);
+  EXPECT_EQ(Entries.size(), 2u);
+  EXPECT_EQ(Entries.lookup("both"), llvm::sys::fs::file_type::directory_file);
+  EXPECT_EQ(Entries.lookup("glob.c"), llvm::sys::fs::file_type::regular_file);
 }

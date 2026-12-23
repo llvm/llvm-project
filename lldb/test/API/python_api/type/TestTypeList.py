@@ -8,8 +8,10 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 from lldbsuite.test import lldbplatformutil
 
+
 class TypeAndTypeListTestCase(TestBase):
     SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         # Call super's setUp().
         TestBase.setUp(self)
@@ -74,6 +76,7 @@ class TypeAndTypeListTestCase(TestBase):
         self.assertFalse(static_mutable_field.GetConstantValue(self.target()))
 
     @skipIf(compiler="clang", compiler_version=["<", "17.0"])
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test(self):
         """Exercise SBType and SBTypeList API."""
         d = {"EXE": self.exe_name}
@@ -275,6 +278,7 @@ class TypeAndTypeListTestCase(TestBase):
             self.DebugSBType(int_enum_uchar)
             self.assertEqual(int_enum_uchar.GetName(), "unsigned char")
 
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test_nested_typedef(self):
         """Exercise FindDirectNestedType for typedefs."""
         self.build()
@@ -291,7 +295,6 @@ class TypeAndTypeListTestCase(TestBase):
         self.assertTrue(the_typedef)
         self.assertEqual(the_typedef.GetTypedefedType().GetName(), "int")
 
-    @expectedFailureWindows  # Dynamic type resolution not implemented
     def test_dynamic_values(self):
         """Test FindDirectNestedType on dynamic values"""
 
@@ -332,6 +335,7 @@ class TypeAndTypeListTestCase(TestBase):
         self.assertTrue(get_function_type.is_function)
         self.assertFalse(get_function_type.is_reference)
 
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test_GetByteAlign(self):
         """Exercise SBType::GetByteAlign"""
         self.build()
@@ -352,3 +356,23 @@ class TypeAndTypeListTestCase(TestBase):
 
         # And an over-aligned type.
         self.assertEqual(module.FindFirstType("OverAlignedStruct").GetByteAlign(), 128)
+
+    def test_GetByteStride(self):
+        """Exercise SBType::GetByteStride"""
+        self.build()
+        spec = lldb.SBModuleSpec()
+        spec.SetFileSpec(lldb.SBFileSpec(self.getBuildArtifact()))
+        module = lldb.SBModule(spec)
+        self.assertTrue(module)
+
+        # Invalid types should not crash.
+        self.assertEqual(lldb.SBType().GetByteStride(), 0)
+
+        # For naturally aligned types, the stride is the size.
+        int_type = module.GetBasicType(lldb.eBasicTypeInt)
+        self.assertEqual(int_type.GetByteStride(), int_type.GetByteSize())
+
+        # Struct sizes already include tail padding.
+        over_aligned_struct = module.FindFirstType("OverAlignedStruct")
+        self.assertEqual(over_aligned_struct.GetByteSize(), 128)
+        self.assertEqual(over_aligned_struct.GetByteStride(), 128)

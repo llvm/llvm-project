@@ -154,6 +154,8 @@ public:
 
   std::unique_ptr<lldb_private::CallFrameInfo> CreateCallFrameInfo() override;
 
+  lldb::addr_t GetTlsIndexAddress();
+
 protected:
   bool NeedsEndianSwap() const;
 
@@ -267,6 +269,9 @@ protected:
   static lldb::SectionType GetSectionType(llvm::StringRef sect_name,
                                           const section_header_t &sect);
   size_t GetSectionDataSize(lldb_private::Section *section) override;
+  size_t ReadSectionData(lldb_private::Section *section,
+                         lldb::offset_t section_offset, void *dst,
+                         size_t dst_len) override;
 
   typedef std::vector<section_header_t> SectionHeaderColl;
   typedef SectionHeaderColl::iterator SectionHeaderCollIter;

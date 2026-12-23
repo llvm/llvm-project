@@ -12,11 +12,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/IR2Vec.h"
+#include "AnalysisOptions.h"
 
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/IR/CFG.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/Debug.h"
@@ -34,35 +36,12 @@ using namespace ir2vec;
 STATISTIC(VocabMissCounter,
           "Number of lookups to entities not present in the vocabulary");
 
-namespace llvm {
-namespace ir2vec {
-cl::OptionCategory IR2VecCategory("IR2Vec Options");
-
-// FIXME: Use a default vocab when not specified
-cl::opt<std::string>
-    VocabFile("ir2vec-vocab-path",
-              cl::desc("Path to the vocabulary file for IR2Vec"), cl::init(""),
-              cl::cat(IR2VecCategory));
-cl::opt<float> OpcWeight("ir2vec-opc-weight", cl::init(1.0),
-                         cl::desc("Weight for opcode embeddings"),
-                         cl::cat(IR2VecCategory));
-cl::opt<float> TypeWeight("ir2vec-type-weight", cl::init(0.5),
-                          cl::desc("Weight for type embeddings"),
-                          cl::cat(IR2VecCategory));
-cl::opt<float> ArgWeight("ir2vec-arg-weight", cl::init(0.2),
-                         cl::desc("Weight for argument embeddings"),
-                         cl::cat(IR2VecCategory));
-cl::opt<IR2VecKind> IR2VecEmbeddingKind(
-    "ir2vec-kind",
-    cl::values(clEnumValN(IR2VecKind::Symbolic, "symbolic",
-                          "Generate symbolic embeddings"),
-               clEnumValN(IR2VecKind::FlowAware, "flow-aware",
-                          "Generate flow-aware embeddings")),
-    cl::init(IR2VecKind::Symbolic), cl::desc("IR2Vec embedding kind"),
-    cl::cat(IR2VecCategory));
-
-} // namespace ir2vec
-} // namespace llvm
+StringRef llvm::ir2vec::getVocabFile(const LLVMContext &C) {
+  return getAnalysisOptions(C).ir2vec_vocab_path;
+}
+IR2VecKind llvm::ir2vec::getEmbeddingKind(const LLVMContext &C) {
+  return getAnalysisOptions(C).ir2vec_kind;
+}
 
 AnalysisKey IR2VecVocabAnalysis::Key;
 
@@ -178,9 +157,9 @@ Embedding Embedder::computeEmbeddings() const {
 Embedding Embedder::computeEmbeddings(const BasicBlock &BB) const {
   Embedding BBVector(Dimension, 0);
 
-  // We consider only the non-debug and non-pseudo instructions
+  // We consider only the non-pseudo instructions
   for (const auto &I : BB)
-    if (!I.isDebugOrPseudoInst())
+    if (!isa<PseudoProbeInst>(I))
       BBVector += computeEmbeddings(I);
   return BBVector;
 }
@@ -189,10 +168,14 @@ Embedding SymbolicEmbedder::computeEmbeddings(const Instruction &I) const {
   // Currently, we always (re)compute the embeddings for symbolic embedder.
   // This is cheaper than caching the vectors.
   Embedding ArgEmb(Dimension, 0);
-  for (const auto &Op : I.operands())
+  for (const auto &Op : I.operands()) {
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
+    if (isa<MetadataAsValue>(Op))
+      continue;
     ArgEmb += Vocab[*Op];
-  auto InstVector =
-      Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
+  }
+  auto InstVector = Vocab[I.getOpcode()] + Vocab[*I.getType()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
     InstVector += Vocab[IC->getPredicate()];
   return InstVector;
@@ -208,6 +191,10 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   // For now, we treat them like other instructions
   Embedding ArgEmb(Dimension, 0);
   for (const auto &Op : I.operands()) {
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
+    if (isa<MetadataAsValue>(Op))
+      continue;
     // If the operand is defined elsewhere, we use its embedding
     if (const auto *DefInst = dyn_cast<Instruction>(Op)) {
       auto DefIt = InstVecMap.find(DefInst);
@@ -222,8 +209,10 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
       // the operand instruction is in a different basic block that has not
       // been processed yet. This can be fixed by processing the basic blocks
       // in a topological order.
+      //
+      // Vocabulary operands are pre-scaled by ArgWeight, so scale defs too.
       if (DefIt != InstVecMap.end())
-        ArgEmb += DefIt->second;
+        ArgEmb.scaleAndAdd(DefIt->second, Vocab.getArgWeight());
       else
         ArgEmb += Vocab[*Op];
     }
@@ -237,8 +226,7 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   }
   // Create the instruction vector by combining opcode, type, and arguments
   // embeddings
-  auto InstVector =
-      Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
+  auto InstVector = Vocab[I.getOpcode()] + Vocab[*I.getType()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
     InstVector += Vocab[IC->getPredicate()];
   InstVecMap[&I] = InstVector;
@@ -249,7 +237,8 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
 // VocabStorage
 //===----------------------------------------------------------------------===//
 
-VocabStorage::VocabStorage(std::vector<std::vector<Embedding>> &&SectionData)
+VocabStorage::VocabStorage(std::vector<std::vector<Embedding>> &&SectionData,
+                           std::vector<SparseSection> &&SparseSectionData)
     : Sections(std::move(SectionData)), TotalSize([&] {
         assert(!Sections.empty() && "Vocabulary has no sections");
         // Compute total size across all sections
@@ -280,7 +269,41 @@ VocabStorage::VocabStorage(std::vector<std::vector<Embedding>> &&SectionData)
                "All embeddings must have the same dimension");
 
         return ExpectedDim;
-      }()) {}
+      }()) {
+  for (SparseSection &Sparse : SparseSectionData) {
+    std::vector<unsigned> &Keys = SparseKeys.emplace_back();
+    std::vector<Embedding> &Embeddings = Sections.emplace_back();
+    for (auto &[Key, Emb] : Sparse) {
+      assert(Emb.size() == Dimension &&
+             "All embeddings must have the same dimension");
+      Keys.push_back(Key);
+      Embeddings.push_back(std::move(Emb));
+    }
+    TotalSize += Embeddings.size();
+  }
+}
+
+const Embedding *VocabStorage::find(unsigned SectionId,
+                                    unsigned LocalIndex) const {
+  assert(SectionId < Sections.size() && "Invalid section ID");
+  const std::vector<Embedding> &Section = Sections[SectionId];
+  unsigned NumDense = getNumDenseSections();
+  if (SectionId < NumDense)
+    return LocalIndex < Section.size() ? &Section[LocalIndex] : nullptr;
+  const std::vector<unsigned> &Keys = SparseKeys[SectionId - NumDense];
+  auto It = llvm::lower_bound(Keys, LocalIndex);
+  if (It == Keys.end() || *It != LocalIndex)
+    return nullptr;
+  return &Section[It - Keys.begin()];
+}
+
+unsigned VocabStorage::const_iterator::getLocalIndex() const {
+  assert(SectionId < Storage->Sections.size() && "Invalid section ID");
+  unsigned NumDense = Storage->getNumDenseSections();
+  if (SectionId < NumDense)
+    return LocalIndex;
+  return Storage->SparseKeys[SectionId - NumDense][LocalIndex];
+}
 
 const Embedding &VocabStorage::const_iterator::operator*() const {
   assert(SectionId < Storage->Sections.size() && "Invalid section ID");
@@ -291,9 +314,9 @@ const Embedding &VocabStorage::const_iterator::operator*() const {
 
 VocabStorage::const_iterator &VocabStorage::const_iterator::operator++() {
   ++LocalIndex;
-  // Check if we need to move to the next section
-  if (SectionId < Storage->getNumSections() &&
-      LocalIndex >= Storage->Sections[SectionId].size()) {
+  // Move to the next non-empty section. Only sparse sections can be empty.
+  while (SectionId < Storage->getNumSections() &&
+         LocalIndex >= Storage->Sections[SectionId].size()) {
     assert(LocalIndex == Storage->Sections[SectionId].size() &&
            "Local index should be at the end of the current section");
     LocalIndex = 0;
@@ -373,6 +396,8 @@ Vocabulary::OperandKind Vocabulary::getOperandKind(const Value *Op) {
     return OperandKind::PointerID;
   if (isa<Constant>(Op))
     return OperandKind::ConstantID;
+  if (isa<BasicBlock>(Op))
+    return OperandKind::LabelID;
   return OperandKind::VariableID;
 }
 
@@ -405,8 +430,19 @@ StringRef Vocabulary::getVocabKeyForPredicate(CmpInst::Predicate Pred) {
   return PredNameBuffer;
 }
 
+unsigned Vocabulary::getIndex(const const_iterator &It) {
+  static constexpr unsigned SectionBaseOffsets[] = {
+      0, MaxOpcodes, OperandBaseOffset, PredicateBaseOffset,
+      IntrinsicBaseOffset};
+  static_assert(std::size(SectionBaseOffsets) ==
+                static_cast<unsigned>(Section::MaxSections));
+  return SectionBaseOffsets[It.getSectionId()] + It.getLocalIndex();
+}
+
 StringRef Vocabulary::getStringKey(unsigned Pos) {
-  assert(Pos < NumCanonicalEntries && "Position out of bounds in vocabulary");
+  assert(Pos < NumEntities && "Position out of bounds in vocabulary");
+  if (Pos >= IntrinsicBaseOffset)
+    return Intrinsic::getBaseName(Pos - IntrinsicBaseOffset + 1);
   // Opcode
   if (Pos < MaxOpcodes)
     return getVocabKeyForOpcode(Pos + 1);
@@ -435,7 +471,7 @@ VocabStorage Vocabulary::createDummyVocabForTest(unsigned Dim) {
   // Create sections for opcodes, types, operands, and predicates
   // Order must match Vocabulary::Section enum
   std::vector<std::vector<Embedding>> Sections;
-  Sections.reserve(4);
+  Sections.reserve(static_cast<unsigned>(Section::MaxSections));
 
   // Opcodes section
   std::vector<Embedding> OpcodeSec;
@@ -473,7 +509,10 @@ VocabStorage Vocabulary::createDummyVocabForTest(unsigned Dim) {
   }
   Sections.push_back(std::move(PredicateSec));
 
-  return VocabStorage(std::move(Sections));
+  // Intrinsics section
+  std::vector<VocabStorage::SparseSection> SparseSections(1);
+
+  return VocabStorage(std::move(Sections), std::move(SparseSections));
 }
 
 namespace {
@@ -586,9 +625,24 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
     handleMissingEntity(VocabKey.str());
   }
 
+  // Handle Intrinsics: sparse, only those present in ArgVocab by base name.
+  VocabStorage::SparseSection IntrinsicEmbeddings;
+  for (const auto &[Key, Emb] : ArgVocab) {
+    StringRef Name = Key;
+    if (!Name.starts_with("llvm."))
+      continue;
+    Intrinsic::ID IID = Intrinsic::lookupIntrinsicID(Name);
+    if (IID != Intrinsic::not_intrinsic && Intrinsic::getBaseName(IID) == Name)
+      IntrinsicEmbeddings.try_emplace(IID - 1, Emb);
+    else
+      LLVM_DEBUG(errs() << Key
+                        << " is not an intrinsic base name, ignoring it\n");
+  }
+
   // Create section-based storage instead of flat vocabulary
   // Order must match Vocabulary::Section enum
-  std::vector<std::vector<Embedding>> Sections(4);
+  std::vector<std::vector<Embedding>> Sections(
+      static_cast<unsigned>(Section::Intrinsics));
   Sections[static_cast<unsigned>(Section::Opcodes)] =
       std::move(NumericOpcodeEmbeddings); // Section::Opcodes
   Sections[static_cast<unsigned>(Section::CanonicalTypes)] =
@@ -598,8 +652,12 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
   Sections[static_cast<unsigned>(Section::Predicates)] =
       std::move(NumericPredEmbeddings); // Section::Predicates
 
+  // Sparse sections follow the dense ones, starting at Section::Intrinsics
+  std::vector<VocabStorage::SparseSection> SparseSections;
+  SparseSections.push_back(std::move(IntrinsicEmbeddings));
+
   // Create VocabStorage from organized sections
-  return VocabStorage(std::move(Sections));
+  return VocabStorage(std::move(Sections), std::move(SparseSections));
 }
 
 // ==----------------------------------------------------------------------===//
@@ -624,7 +682,15 @@ Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
   scaleVocabSection(ArgVocab, ArgWeight);
 
   // Generate the numeric lookup vocabulary
-  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab));
+  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab),
+                    ArgWeight);
+}
+
+Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
+                                          const LLVMContext &C) {
+  const AnalysisOptions &Opts = getAnalysisOptions(C);
+  return fromFile(VocabFilePath, Opts.ir2vec_opc_weight,
+                  Opts.ir2vec_type_weight, Opts.ir2vec_arg_weight);
 }
 
 // ==----------------------------------------------------------------------===//
@@ -643,16 +709,15 @@ IR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
   if (Vocab.has_value())
     return Vocabulary(std::move(Vocab.value()));
 
-  // Otherwise, try to read from the vocabulary file specified via CLI.
+  const LLVMContext &Context = M.getContext();
+  StringRef VocabFile = getVocabFile(Context);
   if (VocabFile.empty())
     // FIXME: Use default vocabulary
     reportFatalUsageError(
         "IR2Vec vocabulary file path not specified; You may need to "
         "set it using --ir2vec-vocab-path");
 
-  // Use the static factory method to load the vocabulary.
-  auto VocabOrErr =
-      Vocabulary::fromFile(VocabFile, OpcWeight, TypeWeight, ArgWeight);
+  auto VocabOrErr = Vocabulary::fromFile(VocabFile, Context);
   if (!VocabOrErr)
     emitError(VocabOrErr.takeError());
 
@@ -668,8 +733,9 @@ PreservedAnalyses IR2VecPrinterPass::run(Module &M,
   auto &Vocabulary = MAM.getResult<IR2VecVocabAnalysis>(M);
   assert(Vocabulary.isValid() && "IR2Vec Vocabulary is invalid");
 
+  IR2VecKind Kind = getAnalysisOptions(M).ir2vec_kind;
   for (Function &F : M) {
-    auto Emb = Embedder::create(IR2VecEmbeddingKind, F, Vocabulary);
+    auto Emb = Embedder::create(Kind, F, Vocabulary);
     if (!Emb) {
       OS << "Error creating IR2Vec embeddings \n";
       continue;
@@ -703,10 +769,10 @@ PreservedAnalyses IR2VecVocabPrinterPass::run(Module &M,
   assert(IR2VecVocabulary.isValid() && "IR2Vec Vocabulary is invalid");
 
   // Print each entry
-  unsigned Pos = 0;
-  for (const auto &Entry : IR2VecVocabulary) {
-    OS << "Key: " << IR2VecVocabulary.getStringKey(Pos++) << ": ";
-    Entry.print(OS);
+  for (auto It = IR2VecVocabulary.begin(), End = IR2VecVocabulary.end();
+       It != End; ++It) {
+    OS << "Key: " << Vocabulary::getStringKey(Vocabulary::getIndex(It)) << ": ";
+    (*It).print(OS);
   }
   return PreservedAnalyses::all();
 }

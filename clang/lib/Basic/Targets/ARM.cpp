@@ -328,7 +328,7 @@ ARMTargetInfo::ARMTargetInfo(const llvm::Triple &Triple,
   if (Triple.getOS() == llvm::Triple::Linux ||
       Triple.getOS() == llvm::Triple::UnknownOS)
     this->MCountName =
-        Triple.isGNUEnvironment() ? "llvm.arm.gnu.eabi.mcount" : "\01mcount";
+        Triple.isGNUEnvironment() ? "llvm.arm.gnu.eabi.mcount" : "mcount";
 
   SoftFloatABI = llvm::is_contained(Opts.FeaturesAsWritten, "+soft-float-abi");
 }
@@ -371,14 +371,16 @@ bool ARMTargetInfo::isBranchProtectionSupportedArch(StringRef Arch) const {
   return a.isArmT32() && (Profile == llvm::ARM::ProfileKind::M);
 }
 
-bool ARMTargetInfo::validateBranchProtection(StringRef Spec, StringRef Arch,
+bool ARMTargetInfo::validateBranchProtection(const ParsedTargetAttr &Attr,
                                              BranchProtectionInfo &BPI,
                                              const LangOptions &LO,
                                              StringRef &Err) const {
   llvm::ARM::ParsedBranchProtection PBP;
-  if (!llvm::ARM::parseBranchProtection(Spec, PBP, Err, getTriple()))
+  if (!llvm::ARM::parseBranchProtection(Attr.BranchProtection, PBP, Err,
+                                        getTriple()))
     return false;
 
+  StringRef Arch = Attr.CPU.empty() ? getTargetOpts().CPU : Attr.CPU;
   if (!isBranchProtectionSupportedArch(Arch))
     return false;
 
@@ -477,7 +479,6 @@ bool ARMTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
   FPU = 0;
   MVE = 0;
   CRC = 0;
-  Crypto = 0;
   SHA2 = 0;
   AES = 0;
   DSP = 0;
@@ -532,8 +533,6 @@ bool ARMTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HWDiv |= HWDivARM;
     } else if (Feature == "+crc") {
       CRC = 1;
-    } else if (Feature == "+crypto") {
-      Crypto = 1;
     } else if (Feature == "+sha2") {
       SHA2 = 1;
     } else if (Feature == "+aes") {
@@ -645,6 +644,7 @@ bool ARMTargetInfo::isValidCPUName(StringRef Name) const {
 }
 
 void ARMTargetInfo::fillValidCPUList(SmallVectorImpl<StringRef> &Values) const {
+  Values.emplace_back("generic");
   llvm::ARM::fillValidCPUArchList(Values);
 }
 
@@ -947,8 +947,7 @@ void ARMTargetInfo::getTargetDefines(const LangOptions &Opts,
                         "0x" + Twine::utohexstr(getARMCDECoprocMask()));
   }
 
-  Builder.defineMacro("__ARM_SIZEOF_WCHAR_T",
-                      Twine(Opts.WCharSize ? Opts.WCharSize : 4));
+  Builder.defineMacro("__ARM_SIZEOF_WCHAR_T", Twine(getWCharWidth() / 8));
 
   Builder.defineMacro("__ARM_SIZEOF_MINIMAL_ENUM", Opts.ShortEnums ? "1" : "4");
 
@@ -1461,6 +1460,7 @@ WindowsARMTargetInfo::checkCallingConvention(CallingConv CC) const {
   case CC_X86ThisCall:
   case CC_X86FastCall:
   case CC_X86VectorCall:
+  case CC_AAPCS_VFP:
     return CCCR_Ignore;
   case CC_C:
   case CC_DeviceKernel:

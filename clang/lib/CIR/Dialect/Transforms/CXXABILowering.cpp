@@ -23,17 +23,14 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
-#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CXXABILOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 // Check an attribute for legality. An attribute is only currently potentially
@@ -66,6 +63,11 @@ bool isCXXABIAttributeLegal(const mlir::TypeConverter &tc,
           >(attr))
     return true;
 
+  // A distinct attribute (such as the id of a loop) is only an identity, so
+  // there is nothing in it to lower.
+  if (isa<mlir::DistinctAttr>(attr))
+    return true;
+
   // Data Member and method are ALWAYS illegal.
   if (isa<cir::DataMemberAttr, cir::DataMemberOffsetAttr, cir::MethodAttr>(
           attr))
@@ -83,6 +85,9 @@ bool isCXXABIAttributeLegal(const mlir::TypeConverter &tc,
           [&tc](mlir::TypeAttr ta) { return tc.isLegal(ta.getValue()); })
       .Case<cir::ConstPtrAttr>(
           [&tc](cir::ConstPtrAttr cpa) { return tc.isLegal(cpa.getType()); })
+      .Case<cir::VTableOffsetAttr>([&tc](cir::VTableOffsetAttr voa) {
+        return tc.isLegal(voa.getType());
+      })
       .Case<cir::CXXCtorAttr>(
           [&tc](cir::CXXCtorAttr ca) { return tc.isLegal(ca.getType()); })
       .Case<cir::CXXDtorAttr>(
@@ -171,6 +176,12 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
         return cir::ConstPtrAttr::get(tc.convertType(cpa.getType()),
                                       cpa.getValue());
       })
+      .Case<cir::VTableOffsetAttr>([&tc, ctx](cir::VTableOffsetAttr voa) {
+        return cir::VTableOffsetAttr::get(
+            ctx,
+            mlir::cast<cir::VTableEntryType>(tc.convertType(voa.getType())),
+            voa.getValue());
+      })
       .Case<cir::CXXCtorAttr>([&tc](cir::CXXCtorAttr ca) {
         return cir::CXXCtorAttr::get(tc.convertType(ca.getType()),
                                      ca.getCtorKind(), ca.getIsTrivial());
@@ -215,13 +226,15 @@ mlir::Attribute rewriteAttribute(const mlir::TypeConverter &tc,
       })
       .Case<cir::GlobalOffsetAttr>([&tc](cir::GlobalOffsetAttr goa) {
         return cir::GlobalOffsetAttr::get(tc.convertType(goa.getType()),
-                                          goa.getSymbol(), goa.getOffset());
+                                          goa.getSymbol(), goa.getOffset(),
+                                          goa.getInbounds());
       })
       .Case<cir::VTableAttr>([&tc, ctx](cir::VTableAttr vta) {
         return cir::VTableAttr::get(
             tc.convertType(vta.getType()),
             mlir::cast<mlir::ArrayAttr>(
-                rewriteAttribute(tc, ctx, vta.getData())));
+                rewriteAttribute(tc, ctx, vta.getData())),
+            vta.getAddressPoints());
       })
       .Case<cir::TypeInfoAttr>([&tc, ctx](cir::TypeInfoAttr tia) {
         return cir::TypeInfoAttr::get(
@@ -286,7 +299,8 @@ public:
     if (llvm::isa<cir::AllocaOp, cir::BaseDataMemberOp, cir::BaseMethodOp,
                   cir::CastOp, cir::CmpOp, cir::ConstantOp, cir::DeleteArrayOp,
                   cir::DerivedDataMemberOp, cir::DerivedMethodOp, cir::FuncOp,
-                  cir::GetMethodOp, cir::GetRuntimeMemberOp, cir::GlobalOp>(op))
+                  cir::GetMethodOp, cir::GetRuntimeMemberOp, cir::GlobalOp,
+                  cir::NewArrayOp>(op))
       return mlir::failure();
 
     const mlir::TypeConverter *typeConverter = getTypeConverter();
@@ -321,13 +335,15 @@ public:
       loweredResultTypes.push_back(typeConverter->convertType(result));
     loweredOpState.addTypes(loweredResultTypes);
 
-    // Lower all regions
+    // Convert all regions before moving any blocks.
+    for (mlir::Region &region : op->getRegions()) {
+      if (mlir::failed(
+              rewriter.convertRegionTypes(&region, *getTypeConverter())))
+        return mlir::failure();
+    }
     for (mlir::Region &region : op->getRegions()) {
       mlir::Region *loweredRegion = loweredOpState.addRegion();
       rewriter.inlineRegionBefore(region, *loweredRegion, loweredRegion->end());
-      if (mlir::failed(
-              rewriter.convertRegionTypes(loweredRegion, *getTypeConverter())))
-        return mlir::failure();
     }
 
     // Clone the operation with lowered operand types and result types
@@ -355,7 +371,7 @@ mlir::LogicalResult CIRAllocaOpABILowering::matchAndRewrite(
       op.getAlignmentAttr(), /*dynAllocSize=*/adaptor.getDynAllocSize());
   loweredOp.setInit(op.getInit());
   loweredOp.setConstant(op.getConstant());
-  loweredOp.setAnnotationsAttr(op.getAnnotationsAttr());
+  loweredOp.setReturnSlot(op.getReturnSlot());
 
   rewriter.replaceOp(op, loweredOp);
   return mlir::success();
@@ -409,6 +425,12 @@ static mlir::TypedAttr lowerInitialValue(const LowerModule *lowerModule,
                                          const mlir::TypeConverter &tc,
                                          mlir::Type ty,
                                          mlir::Attribute initVal) {
+  if (mlir::isa_and_present<cir::UndefAttr>(initVal))
+    return cir::UndefAttr::get(tc.convertType(ty));
+
+  if (mlir::isa_and_present<cir::PoisonAttr>(initVal))
+    return cir::PoisonAttr::get(tc.convertType(ty));
+
   if (mlir::isa<cir::DataMemberType>(ty)) {
     // Members without a CIR field index (e.g. no_unique_address empty fields)
     // are represented by an explicit byte offset instead of a field path.
@@ -469,14 +491,6 @@ static mlir::TypedAttr lowerInitialValue(const LowerModule *lowerModule,
     if (auto recVal = mlir::dyn_cast_if_present<cir::ZeroAttr>(initVal))
       return cir::ZeroAttr::get(convertedTy);
 
-    if (auto undefVal = mlir::dyn_cast_if_present<cir::UndefAttr>(initVal))
-      return cir::UndefAttr::get(convertedTy);
-
-    // This might not be possible from Clang directly, but we can get here with
-    // hand-written IR.
-    if (auto poisonVal = mlir::dyn_cast_if_present<cir::PoisonAttr>(initVal))
-      return cir::PoisonAttr::get(convertedTy);
-
     if (auto recVal =
             mlir::dyn_cast_if_present<cir::ConstRecordAttr>(initVal)) {
       auto recordMembers = mlir::cast<ArrayAttr>(recVal.getMembers());
@@ -509,7 +523,7 @@ static mlir::TypedAttr lowerInitialValue(const LowerModule *lowerModule,
 
     if (auto goa = mlir::dyn_cast_if_present<cir::GlobalOffsetAttr>(initVal))
       return cir::GlobalOffsetAttr::get(convertedTy, goa.getSymbol(),
-                                        goa.getOffset());
+                                        goa.getOffset(), goa.getInbounds());
 
     if (auto blockAddr =
             mlir::dyn_cast_if_present<cir::BlockAddrInfoAttr>(initVal)) {
@@ -585,6 +599,11 @@ mlir::LogicalResult CIRFuncOpABILowering::matchAndRewrite(
       cir::FuncType::get(signatureConversion.getConvertedTypes(),
                          loweredResultType, /*isVarArg=*/opFuncType.isVarArg());
 
+  // Convert the body types before moving it.
+  if (mlir::failed(rewriter.convertRegionTypes(
+          &op.getBody(), *getTypeConverter(), &signatureConversion)))
+    return mlir::failure();
+
   // Create a new cir.func operation for the CXXABI-lowered function.
   cir::FuncOp loweredFuncOp = rewriter.cloneWithoutRegions(op);
   loweredFuncOp.setFunctionType(loweredFuncType);
@@ -595,9 +614,6 @@ mlir::LogicalResult CIRFuncOpABILowering::matchAndRewrite(
       });
   rewriter.inlineRegionBefore(op.getBody(), loweredFuncOp.getBody(),
                               loweredFuncOp.end());
-  if (mlir::failed(rewriter.convertRegionTypes(
-          &loweredFuncOp.getBody(), *getTypeConverter(), &signatureConversion)))
-    return mlir::failure();
 
   rewriter.eraseOp(op);
   return mlir::success();
@@ -648,6 +664,18 @@ mlir::LogicalResult CIRBaseMethodOpABILowering::matchAndRewrite(
   return mlir::success();
 }
 
+// Returns true if an exception escaping \p op terminates the program before it
+// reaches a catch handler or an EH cleanup. The body of a catch-parameter copy
+// thunk is a terminate scope.
+static bool isInTerminateScope(mlir::Operation *op) {
+  if (mlir::Operation *scope = cir::getEnclosingEHScope(op)) {
+    auto tryOp = mlir::dyn_cast<cir::TryOp>(scope);
+    return tryOp && cir::isTerminateScope(tryOp);
+  }
+  auto func = op->getParentOfType<cir::FuncOp>();
+  return func && func->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName());
+}
+
 mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
     cir::DeleteArrayOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -659,7 +687,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   if (!deleteParams)
     deleteParams = cir::UsualDeleteParamsAttr::get(op.getContext(), false,
                                                    std::nullopt, false, false);
-  bool cookieRequired = deleteParams.getSize() || op.getElementDtorAttr();
+  bool cookieRequired = op.hasArrayCookie();
 
   assert(!deleteParams.getDestroyingDelete() &&
          "destroying delete not legal on arrays");
@@ -677,7 +705,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   // total-size computation), so it must dominate both regions.
   mlir::Value deletePtr;
   mlir::Value numElements;
-  cir::PointerType ptrTy;
+  auto ptrTy = mlir::cast<cir::PointerType>(loweredAddress.getType());
   clang::CharUnits cookieSize;
   mlir::DataLayout dl(op->getParentOfType<mlir::ModuleOp>());
   unsigned ptrWidth =
@@ -685,54 +713,63 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   cir::IntType sizeTy = cirBuilder.getUIntNTy(ptrWidth);
 
   if (cookieRequired) {
-    ptrTy = mlir::cast<cir::PointerType>(loweredAddress.getType());
     clang::CharUnits elementAlign =
-        clang::CharUnits::fromQuantity(op.getElementAlign());
+        clang::CharUnits::fromQuantity(*op.getElementAlign());
     cxxABI.readArrayCookie(loc, loweredAddress, elementAlign, dl, cirBuilder,
                            numElements, deletePtr, cookieSize);
   } else {
-    deletePtr = cir::CastOp::create(rewriter, loc, cirBuilder.getVoidPtrTy(),
-                                    cir::CastKind::bitcast, loweredAddress);
+    deletePtr = cir::CastOp::create(
+        rewriter, loc, cirBuilder.getVoidPtrTy(ptrTy.getAddrSpace()),
+        cir::CastKind::bitcast, loweredAddress);
   }
 
   // Create a cleanup scope to wrap the ArrayDtor operation (if needed) and
-  // call the array delete operator from the cleanup region. If no exceptions
-  // are thrown during the array dtor, the normal control flow will call the
-  // delete operator. The ArrayDtor operation will get its own cleanup region
-  // when it is expanded during LoweringPrepare. If an exception is thrown, the
-  // exception handling flow will be connected to the cleanup region here to
-  // call the delete operator on the exception path.
+  // call the array delete operator from the cleanup region. The normal path
+  // always runs the cleanup region after the array dtor completes. When the
+  // element dtor may throw, exceptions are enabled, and the op is not in a
+  // terminate scope, the cleanup scope also runs on the exception path, and the
+  // ArrayDtor is marked 'dtor_may_throw' so that LoweringPrepare gives it an EH
+  // cleanup that destroys the remaining elements. Otherwise, the exception path
+  // neither destroys the remaining elements nor calls the delete operator.
   mlir::FlatSymbolRefAttr dtorFn = op.getElementDtorAttr();
 
-  // Make sure the calls and the callees agree on calling convention.
-  auto getCalleeCallingConv = [&](mlir::FlatSymbolRefAttr callee) {
-    if (auto fn =
-            mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, callee))
-      return fn.getCallingConv();
-    return cir::CallingConv::C;
-  };
+  auto deleteFnOp =
+      mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, deleteFn);
+  assert(deleteFnOp && "operator delete[] must be declared");
 
+  // Some ABIs return 'this' for their destructors, so make sure we get the
+  // return type correctly.
+  cir::FuncOp dtorFnOp;
+  if (dtorFn) {
+    dtorFnOp =
+        mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, dtorFn);
+    assert(dtorFnOp && "element destructor must be declared");
+  }
+
+  bool emitEHCleanups = op.getDtorMayThrow() &&
+                        lowerModule->getLangOpts().Exceptions &&
+                        !isInTerminateScope(op);
   cir::CleanupKind cleanupKind =
-      op.getDtorMayThrow() ? cir::CleanupKind::All : cir::CleanupKind::Normal;
+      emitEHCleanups ? cir::CleanupKind::All : cir::CleanupKind::Normal;
   cir::CleanupScopeOp::create(
       rewriter, loc, cleanupKind,
       /*bodyBuilder=*/
       [&](mlir::OpBuilder &b, mlir::Location l) {
         if (dtorFn) {
-          auto eltPtrTy = cir::PointerType::get(ptrTy.getPointee());
           auto arrayDtor = cir::ArrayDtor::create(
               b, l, loweredAddress, numElements,
               [&](mlir::OpBuilder &bb, mlir::Location ll) {
                 mlir::Value arg =
-                    bb.getInsertionBlock()->addArgument(eltPtrTy, ll);
+                    bb.getInsertionBlock()->addArgument(ptrTy, ll);
                 auto dtorCall = cir::CallOp::create(
-                    bb, ll, dtorFn, cir::VoidType(), mlir::ValueRange{arg});
-                dtorCall.setCallingConv(getCalleeCallingConv(dtorFn));
+                    bb, ll, dtorFn, dtorFnOp.getFunctionType().getReturnType(),
+                    mlir::ValueRange{arg});
+                dtorCall.setCallingConv(dtorFnOp.getCallingConv());
                 if (!op.getDtorMayThrow())
                   dtorCall.setNothrowAttr(bb.getUnitAttr());
                 cir::YieldOp::create(bb, ll);
               });
-          if (op.getDtorMayThrow())
+          if (emitEHCleanups)
             arrayDtor.setDtorMayThrow(true);
         }
         cir::YieldOp::create(b, l);
@@ -761,7 +798,14 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
 
         auto deleteCall =
             cir::CallOp::create(b, l, deleteFn, cir::VoidType(), callArgs);
-        deleteCall.setCallingConv(getCalleeCallingConv(deleteFn));
+        deleteCall.setCallingConv(deleteFnOp.getCallingConv());
+        // The call takes the same parameter attributes (noundef, allocptr) as
+        // the callee's declaration.
+        if (mlir::ArrayAttr calleeArgAttrs = deleteFnOp.getArgAttrsAttr()) {
+          assert(calleeArgAttrs.size() == callArgs.size() &&
+                 "delete call arguments must match the callee's parameters");
+          deleteCall.setArgAttrsAttr(calleeArgAttrs);
+        }
         // operator delete[] is implicitly nothrow per [basic.stc.dynamic],
         // matching classic CodeGen's `nounwind` attribute on the call.
         deleteCall.setNothrowAttr(b.getUnitAttr());
@@ -769,6 +813,20 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
       });
 
   rewriter.eraseOp(op);
+  return mlir::success();
+}
+
+mlir::LogicalResult CIRNewArrayOpABILowering::matchAndRewrite(
+    cir::NewArrayOp op, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  // The allocation is a call to the allocation function, which has the
+  // attributes of this operation.
+  mlir::Type allocationTy =
+      getTypeConverter()->convertType(op.getAllocation().getType());
+  auto call = cir::CallOp::create(rewriter, op.getLoc(), op.getCalleeAttr(),
+                                  allocationTy, adaptor.getArgs());
+  call->setAttrs(op->getAttrDictionary());
+  rewriter.replaceOp(op, call.getResult());
   return mlir::success();
 }
 
@@ -848,6 +906,13 @@ public:
       return convertType(abiType);
     });
   }
+
+protected:
+  // Only member pointer types are rewritten. Records that reach none of them
+  // are left alone.
+  bool typeMayChange(mlir::Type type) const override {
+    return mlir::isa<cir::DataMemberType, cir::MethodType>(type);
+  }
 };
 } // namespace
 
@@ -887,6 +952,27 @@ populateCXXABIConversionTarget(mlir::ConversionTarget &target,
                            });
       });
 
+  // TargetLowering leaves same-type casts behind. Keep them illegal so the
+  // conversion driver folds them away.
+  target.addDynamicallyLegalOp<cir::CastOp>([&typeConverter](cir::CastOp op) {
+    if (op.getSrc().getType() == op.getType()) {
+      switch (op.getKind()) {
+      case cir::CastKind::bitcast:
+      case cir::CastKind::address_space:
+      case cir::CastKind::float_complex:
+      case cir::CastKind::int_complex:
+        return false;
+      default:
+        break;
+      }
+    }
+    if (!typeConverter.isLegal(op.getOperation()))
+      return false;
+    // CastOp has no regions, so operand/result types and inherent
+    // attributes are the whole legality check.
+    return areCXXABIInherentAttrsLegal(op, typeConverter);
+  });
+
   // Some CIR ops needs special checking for legality
   target.addDynamicallyLegalOp<cir::FuncOp>([&typeConverter](cir::FuncOp op) {
     bool attrs = areCXXABIInherentAttrsLegal(op, typeConverter);
@@ -901,6 +987,7 @@ populateCXXABIConversionTarget(mlir::ConversionTarget &target,
   // illegal to trigger processing here.
   target.addIllegalOp<cir::DeleteArrayOp>();
   target.addIllegalOp<cir::DynamicCastOp>();
+  target.addIllegalOp<cir::NewArrayOp>();
   target.addIllegalOp<cir::VTableGetTypeInfoOp>();
 }
 
@@ -913,11 +1000,19 @@ void CXXABILoweringPass::runOnOperation() {
   mlir::MLIRContext *ctx = mod.getContext();
 
   std::unique_ptr<cir::LowerModule> lowerModule = cir::createLowerModule(mod);
-  // If lower module is not available, skip the ABI lowering pass.
-  if (!lowerModule) {
-    mod.emitWarning("Cannot create a CIR lower module, skipping the ")
-        << getName() << " pass";
-    return;
+  assert(lowerModule && "LowerModule shouldn't be null");
+  if (!lowerModule->hasTarget()) {
+    mod.emitError() << getArgument() << " requires a module with a supported '"
+                    << cir::CIRDialect::getTripleAttrName() << "' attribute";
+    return signalPassFailure();
+  }
+
+  if (!lowerModule->hasCXXABI()) {
+    mod.emitError() << "C++ ABI '"
+                    << clang::TargetCXXABI::getSpelling(
+                           lowerModule->getCXXABIKind())
+                    << "' is not yet supported by CIR";
+    return signalPassFailure();
   }
 
   mlir::DataLayout dataLayout(mod);
@@ -939,7 +1034,12 @@ void CXXABILoweringPass::runOnOperation() {
   ops.push_back(mod);
   cir::collectUnreachable(mod, ops);
 
-  if (failed(mlir::applyPartialConversion(ops, target, std::move(patterns))))
+  // One-shot conversion (no pattern rollback): rewrites materialize
+  // immediately, skipping the IRRewrite/value-mapping bookkeeping.
+  mlir::ConversionConfig config;
+  config.allowPatternRollback = false;
+  if (failed(mlir::applyPartialConversion(ops, target, std::move(patterns),
+                                          config)))
     signalPassFailure();
 
   typeConverter.restoreRecordTypeNames();

@@ -19,8 +19,7 @@
 
 namespace mlir {
 class RewritePatternSet;
-
-namespace func {
+} // namespace mlir
 
 #define GEN_PASS_DECL_DUPLICATEFUNCTIONELIMINATIONPASS
 #include "mlir/Dialect/Func/Transforms/Passes.h.inc"
@@ -32,8 +31,5 @@ namespace func {
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Func/Transforms/Passes.h.inc"
-
-} // namespace func
-} // namespace mlir
 
 #endif // MLIR_DIALECT_FUNC_TRANSFORMS_PASSES_H

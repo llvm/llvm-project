@@ -8,14 +8,18 @@ define i32 @test(i32 noundef %x, i32 noundef %y) !dbg !10 {
 ; CHECK-SAME: i32 noundef [[X:%.*]], i32 noundef [[Y:%.*]]) !dbg [[DBG10:![0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[CMP_NOT:%.*]] = icmp eq i32 [[X]], 0
-; CHECK-NEXT:      #dbg_value(i1 [[CMP_NOT]], [[META15:![0-9]+]], !DIExpression(DW_OP_not, DW_OP_LLVM_convert, 1, DW_ATE_unsigned, DW_OP_LLVM_convert, 32, DW_ATE_unsigned, DW_OP_stack_value), [[META16:![0-9]+]])
-; CHECK-NEXT:      #dbg_value(!DIArgList(i1 false, i1 [[CMP_NOT]]), [[META17:![0-9]+]], !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_not, DW_OP_or, DW_OP_LLVM_convert, 1, DW_ATE_unsigned, DW_OP_LLVM_convert, 8, DW_ATE_unsigned, DW_OP_stack_value), [[META16]])
+; CHECK-NEXT:      #dbg_value(i1 [[CMP_NOT]], [[META16:![0-9]+]], !DIExpression(DW_OP_not, DW_OP_stack_value), [[META18:![0-9]+]])
+; CHECK-NEXT:      #dbg_value(i1 [[CMP_NOT]], [[META19:![0-9]+]], !DIExpression(DW_OP_not, DW_OP_stack_value, DW_OP_LLVM_fragment, 0, 1), [[META18]])
+; CHECK-NEXT:      #dbg_value(i1 [[CMP_NOT]], [[META15:![0-9]+]], !DIExpression(DW_OP_not, DW_OP_LLVM_convert, 1, DW_ATE_unsigned, DW_OP_LLVM_convert, 32, DW_ATE_unsigned, DW_OP_stack_value), [[META18]])
+; CHECK-NEXT:      #dbg_value(!DIArgList(i1 false, i1 [[CMP_NOT]]), [[META20:![0-9]+]], !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_not, DW_OP_or, DW_OP_LLVM_convert, 1, DW_ATE_unsigned, DW_OP_LLVM_convert, 8, DW_ATE_unsigned, DW_OP_stack_value), [[META18]])
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[Y]], 1
 ; CHECK-NEXT:    [[AND:%.*]] = select i1 [[CMP_NOT]], i32 0, i32 [[TMP0]]
 ; CHECK-NEXT:    ret i32 [[AND]]
 ;
 entry:
   %cmp = icmp ne i32 %x, 0
+    #dbg_value(i1 %cmp, !20, !DIExpression(), !16)
+    #dbg_value(i1 %cmp, !21, !DIExpression(DW_OP_LLVM_fragment, 0, 1), !16)
   %conv = zext i1 %cmp to i32
     #dbg_value(i32 %conv, !15, !DIExpression(), !16)
     #dbg_value(!DIArgList(i1 false, i1 %cmp), !17, !DIExpression(DW_OP_LLVM_arg, 0, DW_OP_LLVM_arg, 1, DW_OP_or, DW_OP_LLVM_convert, 1, DW_ATE_unsigned, DW_OP_LLVM_convert, 8, DW_ATE_unsigned, DW_OP_stack_value), !18)
@@ -46,15 +50,21 @@ entry:
 !16 = !DILocation(line: 0, scope: !10)
 !17 = !DILocalVariable(name: "w", scope: !10, file: !1, line: 3, type: !13)
 !18 = !DILocation(line: 0, scope: !10)
+!19 = !DIBasicType(name: "_Bool", size: 8, encoding: DW_ATE_boolean)
+!20 = !DILocalVariable(name: "a", scope: !10, file: !1, line: 4, type: !19)
+!21 = !DILocalVariable(name: "b", scope: !10, file: !1, line: 5, type: !19)
 ;.
 ; CHECK: [[META0:![0-9]+]] = distinct !DICompileUnit(language: DW_LANG_C11, file: [[META1:![0-9]+]], producer: "{{.*}}clang version {{.*}}", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug, splitDebugInlining: false, nameTableKind: None)
-; CHECK: [[META1]] = !DIFile(filename: "{{.*}}test.c", directory: {{.*}})
+; CHECK: [[META1]] = !DIFile(filename: "{{.*}}test.c", directory: {{.*}}, checksumkind: CSK_MD5, checksum: "b2d9ffc7905684d8b7c3b52a3136e57c")
 ; CHECK: [[DBG10]] = distinct !DISubprogram(name: "test", scope: [[META1]], file: [[META1]], line: 1, type: [[META11:![0-9]+]], scopeLine: 1, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]], retainedNodes: [[META14:![0-9]+]])
 ; CHECK: [[META11]] = !DISubroutineType(types: [[META12:![0-9]+]])
 ; CHECK: [[META12]] = !{[[META13:![0-9]+]], [[META13]], [[META13]]}
 ; CHECK: [[META13]] = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
 ; CHECK: [[META14]] = !{[[META15]]}
 ; CHECK: [[META15]] = !DILocalVariable(name: "z", scope: [[DBG10]], file: [[META1]], line: 2, type: [[META13]])
-; CHECK: [[META16]] = !DILocation(line: 0, scope: [[DBG10]])
-; CHECK: [[META17]] = !DILocalVariable(name: "w", scope: [[DBG10]], file: [[META1]], line: 3, type: [[META13]])
+; CHECK: [[META16]] = !DILocalVariable(name: "a", scope: [[DBG10]], file: [[META1]], line: 4, type: [[META17:![0-9]+]])
+; CHECK: [[META17]] = !DIBasicType(name: "_Bool", size: 8, encoding: DW_ATE_boolean)
+; CHECK: [[META18]] = !DILocation(line: 0, scope: [[DBG10]])
+; CHECK: [[META19]] = !DILocalVariable(name: "b", scope: [[DBG10]], file: [[META1]], line: 5, type: [[META17]])
+; CHECK: [[META20]] = !DILocalVariable(name: "w", scope: [[DBG10]], file: [[META1]], line: 3, type: [[META13]])
 ;.

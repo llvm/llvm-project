@@ -54,6 +54,47 @@ static int getNumBits(Type type) {
 }
 
 namespace {
+struct MemoryRequirements {
+  spirv::MemoryAccessAttr memoryAccess;
+  IntegerAttr alignment;
+};
+} // namespace
+
+/// PhysicalStorageBuffer pointers always need Aligned, derived from pointee
+/// element size unless preferredAlignment is set. Other storage classes may
+/// omit it.
+static FailureOr<MemoryRequirements>
+calculateMemoryRequirements(Value accessedPtr, uint64_t preferredAlignment) {
+  if (preferredAlignment >= std::numeric_limits<uint32_t>::max())
+    return failure();
+
+  MLIRContext *ctx = accessedPtr.getContext();
+  auto ptrType = cast<spirv::PointerType>(accessedPtr.getType());
+  bool mayOmitAlignment =
+      !preferredAlignment &&
+      ptrType.getStorageClass() != spirv::StorageClass::PhysicalStorageBuffer;
+  if (mayOmitAlignment)
+    return MemoryRequirements{spirv::MemoryAccessAttr{}, IntegerAttr{}};
+
+  // PhysicalStorageBuffer pointers require Aligned. The vector pointer is a
+  // bitcast of a scalar element pointer, so only element alignment is known.
+  std::optional<int64_t> sizeInBytes;
+  Type pointeeType = getElementTypeOrSelf(ptrType.getPointeeType());
+  if (auto scalarType = dyn_cast<spirv::ScalarType>(pointeeType))
+    sizeInBytes = scalarType.getSizeInBytes();
+
+  if (!sizeInBytes)
+    return failure();
+
+  auto memoryAccess =
+      spirv::MemoryAccessAttr::get(ctx, spirv::MemoryAccess::Aligned);
+  uint64_t alignmentValue =
+      preferredAlignment ? preferredAlignment : *sizeInBytes;
+  auto alignment = IntegerAttr::get(IntegerType::get(ctx, 32), alignmentValue);
+  return MemoryRequirements{memoryAccess, alignment};
+}
+
+namespace {
 
 struct VectorShapeCast final : public OpConversionPattern<vector::ShapeCastOp> {
   using Base::Base;
@@ -764,22 +805,6 @@ struct VectorLoadOpConverter final
 
     auto vectorPtrType = spirv::PointerType::get(spirvVectorType, storageClass);
 
-    std::optional<uint64_t> alignment = loadOp.getAlignment();
-    if (alignment > std::numeric_limits<uint32_t>::max()) {
-      return rewriter.notifyMatchFailure(loadOp,
-                                         "invalid alignment requirement");
-    }
-
-    auto memoryAccess = spirv::MemoryAccess::None;
-    spirv::MemoryAccessAttr memoryAccessAttr;
-    IntegerAttr alignmentAttr;
-    if (alignment.has_value()) {
-      memoryAccess |= spirv::MemoryAccess::Aligned;
-      memoryAccessAttr =
-          spirv::MemoryAccessAttr::get(rewriter.getContext(), memoryAccess);
-      alignmentAttr = rewriter.getI32IntegerAttr(alignment.value());
-    }
-
     // For single element vectors, we don't need to bitcast the access chain to
     // the original vector type. Both is going to be the same, a pointer
     // to a scalar.
@@ -789,9 +814,15 @@ struct VectorLoadOpConverter final
             : spirv::BitcastOp::create(rewriter, loc, vectorPtrType,
                                        accessChain);
 
-    rewriter.replaceOpWithNewOp<spirv::LoadOp>(loadOp, spirvVectorType,
-                                               castedAccessChain,
-                                               memoryAccessAttr, alignmentAttr);
+    auto memoryRequirements = calculateMemoryRequirements(
+        castedAccessChain, loadOp.getAlignment().value_or(0));
+    if (failed(memoryRequirements))
+      return rewriter.notifyMatchFailure(
+          loadOp, "failed to determine memory requirements");
+
+    auto [memoryAccess, alignment] = *memoryRequirements;
+    rewriter.replaceOpWithNewOp<spirv::LoadOp>(
+        loadOp, spirvVectorType, castedAccessChain, memoryAccess, alignment);
 
     return success();
   }
@@ -820,12 +851,6 @@ struct VectorStoreOpConverter final
       return rewriter.notifyMatchFailure(
           storeOp, "failed to get memref element pointer");
 
-    std::optional<uint64_t> alignment = storeOp.getAlignment();
-    if (alignment > std::numeric_limits<uint32_t>::max()) {
-      return rewriter.notifyMatchFailure(storeOp,
-                                         "invalid alignment requirement");
-    }
-
     spirv::StorageClass storageClass = attr.getValue();
     auto vectorType = storeOp.getVectorType();
     // Use the converted vector type instead of original (single element vector
@@ -845,19 +870,16 @@ struct VectorStoreOpConverter final
             : spirv::BitcastOp::create(rewriter, loc, vectorPtrType,
                                        accessChain);
 
-    auto memoryAccess = spirv::MemoryAccess::None;
-    spirv::MemoryAccessAttr memoryAccessAttr;
-    IntegerAttr alignmentAttr;
-    if (alignment.has_value()) {
-      memoryAccess |= spirv::MemoryAccess::Aligned;
-      memoryAccessAttr =
-          spirv::MemoryAccessAttr::get(rewriter.getContext(), memoryAccess);
-      alignmentAttr = rewriter.getI32IntegerAttr(alignment.value());
-    }
+    auto memoryRequirements = calculateMemoryRequirements(
+        castedAccessChain, storeOp.getAlignment().value_or(0));
+    if (failed(memoryRequirements))
+      return rewriter.notifyMatchFailure(
+          storeOp, "failed to determine memory requirements");
 
-    rewriter.replaceOpWithNewOp<spirv::StoreOp>(
-        storeOp, castedAccessChain, adaptor.getValueToStore(), memoryAccessAttr,
-        alignmentAttr);
+    auto [memoryAccess, alignment] = *memoryRequirements;
+    rewriter.replaceOpWithNewOp<spirv::StoreOp>(storeOp, castedAccessChain,
+                                                adaptor.getValueToStore(),
+                                                memoryAccess, alignment);
 
     return success();
   }
@@ -890,20 +912,24 @@ struct VectorReductionToIntDotProd final
       return rewriter.notifyMatchFailure(
           op, "reduction operand is not 'arith.muli'");
 
-    if (succeeded(handleCase<arith::ExtSIOp, arith::ExtSIOp, spirv::SDotOp,
-                             spirv::SDotAccSatOp, false>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtSIOp, arith::ExtSIOp, spirv::SDotOp, false>(
+                op, mul, rewriter)))
       return success();
 
-    if (succeeded(handleCase<arith::ExtUIOp, arith::ExtUIOp, spirv::UDotOp,
-                             spirv::UDotAccSatOp, false>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtUIOp, arith::ExtUIOp, spirv::UDotOp, false>(
+                op, mul, rewriter)))
       return success();
 
-    if (succeeded(handleCase<arith::ExtSIOp, arith::ExtUIOp, spirv::SUDotOp,
-                             spirv::SUDotAccSatOp, false>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtSIOp, arith::ExtUIOp, spirv::SUDotOp, false>(
+                op, mul, rewriter)))
       return success();
 
-    if (succeeded(handleCase<arith::ExtUIOp, arith::ExtSIOp, spirv::SUDotOp,
-                             spirv::SUDotAccSatOp, true>(op, mul, rewriter)))
+    if (succeeded(
+            handleCase<arith::ExtUIOp, arith::ExtSIOp, spirv::SUDotOp, true>(
+                op, mul, rewriter)))
       return success();
 
     return failure();
@@ -911,7 +937,7 @@ struct VectorReductionToIntDotProd final
 
 private:
   template <typename LhsExtensionOp, typename RhsExtensionOp, typename DotOp,
-            typename DotAccOp, bool SwapOperands>
+            bool SwapOperands>
   static LogicalResult handleCase(vector::ReductionOp op, arith::MulIOp mul,
                                   PatternRewriter &rewriter) {
     auto lhs = mul.getLhs().getDefiningOp<LhsExtensionOp>();
@@ -930,10 +956,10 @@ private:
     if (!rhsInType.getElementType().isInteger(8))
       return failure();
 
+    Location loc = op.getLoc();
     if (op.getSourceVectorType().getNumElements() == 3) {
       IntegerType i8Type = rewriter.getI8Type();
       auto v4i8Type = VectorType::get({4}, i8Type);
-      Location loc = op.getLoc();
       Value zero = spirv::ConstantOp::getZero(i8Type, loc, rewriter);
       lhsIn = spirv::CompositeConstructOp::create(rewriter, loc, v4i8Type,
                                                   ValueRange{lhsIn, zero});
@@ -946,14 +972,13 @@ private:
     if (SwapOperands)
       std::swap(lhsIn, rhsIn);
 
-    if (Value acc = op.getAcc()) {
-      rewriter.replaceOpWithNewOp<DotAccOp>(op, op.getType(), lhsIn, rhsIn, acc,
-                                            nullptr);
-    } else {
-      rewriter.replaceOpWithNewOp<DotOp>(op, op.getType(), lhsIn, rhsIn,
-                                         nullptr);
-    }
-
+    // The reduction wraps on overflow, so the accumulator is added with `IAdd`
+    // and not with a `*DotAccSat` op, which saturates.
+    Value result =
+        DotOp::create(rewriter, loc, op.getType(), lhsIn, rhsIn, nullptr);
+    if (Value acc = op.getAcc())
+      result = spirv::IAddOp::create(rewriter, loc, result, acc);
+    rewriter.replaceOp(op, result);
     return success();
   }
 };

@@ -15,6 +15,7 @@
 #include "RISCVInstPrinter.h"
 #include "RISCVMCAsmInfo.h"
 #include "RISCVMCObjectFileInfo.h"
+#include "RISCVMCOptions.h"
 #include "RISCVTargetStreamer.h"
 #include "TargetInfo/RISCVTargetInfo.h"
 #include "llvm/MC/MCAsmBackend.h"
@@ -28,6 +29,7 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Option/LibraryOptions.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -43,6 +45,9 @@
 
 #define GET_SUBTARGETINFO_MC_DESC
 #include "RISCVGenSubtargetInfo.inc"
+
+#define OPTIONS_STRUCT_DEFS
+#include "RISCVMCOptions.inc"
 
 using namespace llvm;
 
@@ -85,6 +90,20 @@ createRISCVMCObjectFileInfo(MCContext &Ctx, bool PIC,
 }
 
 void RISCV::updateCZceFeatureImplications(MCSubtargetInfo &STI) {
+  // Zce implies Zcmp and Zcmt, except on RV64Y where they conflict with Zcy.
+  if (STI.hasFeature(RISCV::FeatureStdExtZce) &&
+      !(STI.hasFeature(RISCV::Feature64Bit) &&
+        STI.hasFeature(RISCV::FeatureStdExtY)))
+    STI.SetFeatureBitsTransitively(
+        {RISCV::FeatureStdExtZcmp, RISCV::FeatureStdExtZcmt});
+
+  // Add Zcy if Y and C or Zce are enabled.
+  if (STI.hasFeature(RISCV::FeatureStdExtY) &&
+      (STI.hasFeature(RISCV::FeatureStdExtC) ||
+       STI.hasFeature(RISCV::FeatureStdExtZce)) &&
+      !STI.hasFeature(RISCV::FeatureStdExtZcy))
+    STI.ToggleFeature(RISCV::FeatureStdExtZcy);
+
   // Add Zcd if C and D are enabled and we aren't targeting 64-bit RVY.
   if (STI.hasFeature(RISCV::FeatureStdExtC) &&
       STI.hasFeature(RISCV::FeatureStdExtD) &&
@@ -428,6 +447,7 @@ static MCInstrAnalysis *createRISCVInstrAnalysis(const MCInstrInfo *Info) {
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeRISCVTargetMC() {
+  static opt::RegisterLibraryOptions<RISCVMCOptions> O;
   for (Target *T : {&getTheRISCV32Target(), &getTheRISCV64Target(),
                     &getTheRISCV32beTarget(), &getTheRISCV64beTarget()}) {
     TargetRegistry::RegisterMCAsmInfo(*T, createRISCVMCAsmInfo);

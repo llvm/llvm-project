@@ -7,11 +7,11 @@
 //===----------------------------------------------------------------------===//
 //
 // This file implements support for context disambiguation of allocation
-// calls for profile guided heap optimization. Specifically, it uses Memprof
-// profiles which indicate context specific allocation behavior (currently
-// distinguishing cold vs hot memory allocations). Cloning is performed to
-// expose the cold allocation call contexts, and the allocation calls are
-// subsequently annotated with an attribute for later transformation.
+// calls for profile-guided memory optimization (MemPGO). Specifically, it uses
+// MemProf profiles which indicate context specific allocation behavior
+// (currently distinguishing cold vs hot memory allocations). Cloning is
+// performed to expose the cold allocation call contexts, and the allocation
+// calls are subsequently annotated with an attribute for later transformation.
 //
 // The transformations can be performed either directly on IR (regular LTO), or
 // on a ThinLTO index (and later applied to the IR during the ThinLTO backend).
@@ -21,6 +21,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/MemProfContextDisambiguation.h"
+#include "IPOOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
@@ -34,6 +35,7 @@
 #include "llvm/Analysis/ModuleSummaryAnalysis.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Bitcode/BitcodeReader.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/ModuleSummaryIndex.h"
@@ -67,11 +69,17 @@ STATISTIC(AllocTypeNotCold, "Number of not cold static allocations (possibly "
                             "cloned) during whole program analysis");
 STATISTIC(AllocTypeCold, "Number of cold static allocations (possibly cloned) "
                          "during whole program analysis");
+STATISTIC(AllocTypeAmbiguous,
+          "Number of ambiguous static allocations (possibly cloned) during "
+          "whole program analysis");
 STATISTIC(AllocTypeNotColdThinBackend,
           "Number of not cold static allocations (possibly cloned) during "
           "ThinLTO backend");
 STATISTIC(AllocTypeColdThinBackend, "Number of cold static allocations "
                                     "(possibly cloned) during ThinLTO backend");
+STATISTIC(AllocTypeAmbiguousThinBackend,
+          "Number of ambiguous static allocations (possibly cloned) during "
+          "ThinLTO backend");
 STATISTIC(OrigAllocsThinBackend,
           "Number of original (not cloned) allocations with memprof profiles "
           "during ThinLTO backend");
@@ -93,6 +101,12 @@ STATISTIC(FoundProfiledCalleeMaxDepth,
           "Maximum depth of profiled callees found via tail calls");
 STATISTIC(FoundProfiledCalleeNonUniquelyCount,
           "Number of profiled callees found via multiple tail call chains");
+STATISTIC(FoundProfiledCalleeIndirectTailCallCount,
+          "Number of tail calls in chains to profiled callees that are "
+          "indirect (thin link)");
+STATISTIC(IndirectTailCallsRecordedForICPThinBackend,
+          "Number of indirect tail calls recorded for ICP for cloning during "
+          "ThinLTO backend");
 STATISTIC(DeferredBackedges, "Number of backedges with deferred cloning");
 STATISTIC(NewMergedNodes, "Number of new nodes created during merging");
 STATISTIC(NonNewMergedNodes, "Number of non new nodes used during merging");
@@ -109,134 +123,42 @@ STATISTIC(NumImportantContextIds, "Number of important context ids");
 STATISTIC(NumFixupEdgeIdsInserted, "Number of fixup edge ids inserted");
 STATISTIC(NumFixupEdgesAdded, "Number of fixup edges added");
 STATISTIC(NumFixedContexts, "Number of contexts with fixed edges");
+STATISTIC(NumImplicitCallersAssigned,
+          "Number of callsite clones without an edge to a callee's clones "
+          "assigned the callee function clone of their original node");
+STATISTIC(NumImplicitCallersSourced,
+          "Number of calls in function clones whose callee was taken from a "
+          "callsite clone an implicit caller requires");
+STATISTIC(NumTrimmedContextIds,
+          "Number of context ids with call stacks trimmed at a callsite");
+STATISTIC(NumImplicitCallersUnresolved,
+          "Number of callsite clones without an edge to a callee's clones "
+          "left in a function clone calling a conflicting callee clone");
 STATISTIC(AliaseesPrevailingInDiffModuleFromAlias,
           "Number of aliasees prevailing in a different module than its alias");
-
-static cl::opt<std::string> DotFilePathPrefix(
-    "memprof-dot-file-path-prefix", cl::init(""), cl::Hidden,
-    cl::value_desc("filename"),
-    cl::desc("Specify the path prefix of the MemProf dot files."));
-
-static cl::opt<bool> ExportToDot("memprof-export-to-dot", cl::init(false),
-                                 cl::Hidden,
-                                 cl::desc("Export graph to dot files."));
-
-// TODO: Remove this option once new handling is validated more widely.
-static cl::opt<bool> DoMergeIteration(
-    "memprof-merge-iteration", cl::init(true), cl::Hidden,
-    cl::desc("Iteratively apply merging on a node to catch new callers"));
-
-// How much of the graph to export to dot.
-enum DotScope {
-  All,     // The full CCG graph.
-  Alloc,   // Only contexts for the specified allocation.
-  Context, // Only the specified context.
-};
-
-static cl::opt<DotScope> DotGraphScope(
-    "memprof-dot-scope", cl::desc("Scope of graph to export to dot"),
-    cl::Hidden, cl::init(DotScope::All),
-    cl::values(
-        clEnumValN(DotScope::All, "all", "Export full callsite graph"),
-        clEnumValN(DotScope::Alloc, "alloc",
-                   "Export only nodes with contexts feeding given "
-                   "-memprof-dot-alloc-id"),
-        clEnumValN(DotScope::Context, "context",
-                   "Export only nodes with given -memprof-dot-context-id")));
-
-static cl::opt<unsigned>
-    AllocIdForDot("memprof-dot-alloc-id", cl::init(0), cl::Hidden,
-                  cl::desc("Id of alloc to export if -memprof-dot-scope=alloc "
-                           "or to highlight if -memprof-dot-scope=all"));
-
-static cl::opt<unsigned> ContextIdForDot(
-    "memprof-dot-context-id", cl::init(0), cl::Hidden,
-    cl::desc("Id of context to export if -memprof-dot-scope=context or to "
-             "highlight otherwise"));
-
-static cl::opt<bool>
-    DumpCCG("memprof-dump-ccg", cl::init(false), cl::Hidden,
-            cl::desc("Dump CallingContextGraph to stdout after each stage."));
-
-static cl::opt<bool>
-    VerifyCCG("memprof-verify-ccg", cl::init(false), cl::Hidden,
-              cl::desc("Perform verification checks on CallingContextGraph."));
-
-static cl::opt<bool>
-    VerifyNodes("memprof-verify-nodes", cl::init(false), cl::Hidden,
-                cl::desc("Perform frequent verification checks on nodes."));
-
-static cl::opt<std::string> MemProfImportSummary(
-    "memprof-import-summary",
-    cl::desc("Import summary to use for testing the ThinLTO backend via opt"),
-    cl::Hidden);
-
-static cl::opt<unsigned>
-    TailCallSearchDepth("memprof-tail-call-search-depth", cl::init(5),
-                        cl::Hidden,
-                        cl::desc("Max depth to recursively search for missing "
-                                 "frames through tail calls."));
-
-// Optionally enable cloning of callsites involved with recursive cycles
-static cl::opt<bool> AllowRecursiveCallsites(
-    "memprof-allow-recursive-callsites", cl::init(true), cl::Hidden,
-    cl::desc("Allow cloning of callsites involved in recursive cycles"));
-
-static cl::opt<bool> CloneRecursiveContexts(
-    "memprof-clone-recursive-contexts", cl::init(true), cl::Hidden,
-    cl::desc("Allow cloning of contexts through recursive cycles"));
-
-// Generally this is needed for correct assignment of allocation clones to
-// function clones, however, allow it to be disabled for debugging while the
-// functionality is new and being tested more widely.
-static cl::opt<bool>
-    MergeClones("memprof-merge-clones", cl::init(true), cl::Hidden,
-                cl::desc("Merge clones before assigning functions"));
-
-// When disabled, try to detect and prevent cloning of recursive contexts.
-// This is only necessary until we support cloning through recursive cycles.
-// Leave on by default for now, as disabling requires a little bit of compile
-// time overhead and doesn't affect correctness, it will just inflate the cold
-// hinted bytes reporting a bit when -memprof-report-hinted-sizes is enabled.
-static cl::opt<bool> AllowRecursiveContexts(
-    "memprof-allow-recursive-contexts", cl::init(true), cl::Hidden,
-    cl::desc("Allow cloning of contexts having recursive cycles"));
-
-// Set the minimum absolute count threshold for allowing inlining of indirect
-// calls promoted during cloning.
-static cl::opt<unsigned> MemProfICPNoInlineThreshold(
-    "memprof-icp-noinline-threshold", cl::init(0), cl::Hidden,
-    cl::desc("Minimum absolute count for promoted target to be inlinable"));
+STATISTIC(NumClonedCalleeCallsites,
+          "Number of summary callsites assigned to call a cloned callee (thin "
+          "link)");
+STATISTIC(NumClonedCalleeIndirectCallsites,
+          "Number of summary callsites assigned to call a cloned callee with "
+          "an indirect call edge (thin link)");
+STATISTIC(NumClonedCalleeEdgesMarkedRequiresDeclImport,
+          "Number of summary indirect call edges to cloned callees marked as "
+          "requiring a declaration import (thin link)");
+STATISTIC(NumCallsAssignedTrimmedInlinedContexts,
+          "Number of calls assigned contexts trimmed within their inlined "
+          "stack id sequence");
+STATISTIC(NumTrimmedInlinedContextIds,
+          "Number of (duplicated) context ids for contexts trimmed within a "
+          "call's inlined stack id sequence");
+STATISTIC(NumFuncsSkippedUnsafeToClone,
+          "Number of functions with memprof metadata or summaries not "
+          "considered for cloning because copying them is unsafe");
 
 namespace llvm {
-cl::opt<bool> EnableMemProfContextDisambiguation(
-    "enable-memprof-context-disambiguation", cl::Hidden,
-    cl::desc("Enable MemProf context disambiguation"));
-
-// Indicate we are linking with an allocator that supports hot/cold operator
-// new interfaces.
-cl::opt<bool> SupportsHotColdNew(
-    "supports-hot-cold-new", cl::init(false), cl::Hidden,
-    cl::desc("Linking with hot/cold operator new interfaces"));
-
-static cl::opt<bool> MemProfRequireDefinitionForPromotion(
-    "memprof-require-definition-for-promotion", cl::init(false), cl::Hidden,
-    cl::desc(
-        "Require target function definition when promoting indirect calls"));
-
 extern cl::opt<bool> MemProfReportHintedSizes;
 extern cl::opt<unsigned> MinClonedColdBytePercent;
-
-cl::opt<unsigned> MemProfTopNImportant(
-    "memprof-top-n-important", cl::init(10), cl::Hidden,
-    cl::desc("Number of largest cold contexts to consider important"));
-
-cl::opt<bool> MemProfFixupImportant(
-    "memprof-fixup-important", cl::init(true), cl::Hidden,
-    cl::desc("Enables edge fixup for important contexts"));
-
-extern cl::opt<unsigned> MaxSummaryIndirectEdges;
-
+extern cl::opt<bool> MemProfUseAmbiguousAttributes;
 } // namespace llvm
 
 namespace {
@@ -258,7 +180,7 @@ namespace {
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 class CallsiteContextGraph {
 public:
-  CallsiteContextGraph() = default;
+  CallsiteContextGraph(const IPOOptions &Opts) : Opts(Opts) {}
   CallsiteContextGraph(const CallsiteContextGraph &) = default;
   CallsiteContextGraph(CallsiteContextGraph &&) = default;
 
@@ -357,13 +279,18 @@ public:
     // for contexts including this node.
     uint8_t AllocTypes = 0;
 
+    // The graph's -memprof-clone-recursive-contexts, and whether it allows
+    // both recursive callsites and contexts.
+    bool CloneRecursiveContexts : 1;
+    bool AllowRecursiveCallsitesAndContexts : 1;
+
     // The corresponding allocation or interior call. This is the primary call
     // for which we have created this node.
     CallInfo Call;
 
     // List of other calls that can be treated the same as the primary call
     // through cloning. I.e. located in the same function and have the same
-    // (possibly pruned) stack ids. They will be updated the same way as the
+    // (possibly trimmed) stack ids. They will be updated the same way as the
     // primary call when assigning to function clones.
     SmallVector<CallInfo, 0> MatchingCalls;
 
@@ -392,7 +319,7 @@ public:
       // allowing recursive callsites and contexts this will be violated for
       // incompletely cloned recursive cycles.
       assert(!CalleeEdges.empty() || CallerEdges.empty() || IsAllocation ||
-             (AllowRecursiveCallsites && AllowRecursiveContexts));
+             AllowRecursiveCallsitesAndContexts);
       // When cloning for a recursive context, during cloning we might be in the
       // midst of cloning for a recurrence and have moved context ids off of a
       // caller edge onto the clone but not yet off of the incoming caller
@@ -455,16 +382,57 @@ public:
       return true;
     }
 
+    // Whether the given context id is among this node's context ids.
+    bool hasContextId(uint32_t Id) const {
+      auto Edges = llvm::concat<const std::shared_ptr<ContextEdge>>(
+          CalleeEdges, useCallerEdgesForContextInfo()
+                           ? CallerEdges
+                           : std::vector<std::shared_ptr<ContextEdge>>());
+      for (const auto &Edge : Edges) {
+        if (Edge->getContextIds().contains(Id))
+          return true;
+      }
+      return false;
+    }
+
+    // Removes from Ids any that are not on this node (i.e. on none of the
+    // edges its context ids are computed from). Walks the edges once for all
+    // ids, stopping early once every id has been found.
+    void removeContextIdsNotPresent(DenseSet<uint32_t> &Ids) const {
+      DenseSet<uint32_t> NotFound = Ids;
+      auto Edges = llvm::concat<const std::shared_ptr<ContextEdge>>(
+          CalleeEdges, useCallerEdgesForContextInfo()
+                           ? CallerEdges
+                           : std::vector<std::shared_ptr<ContextEdge>>());
+      for (const auto &Edge : Edges) {
+        const auto &EdgeIds = Edge->getContextIds();
+        // Iterate over the smaller of the two sets.
+        if (EdgeIds.size() < NotFound.size()) {
+          for (auto Id : EdgeIds)
+            NotFound.erase(Id);
+        } else {
+          NotFound.remove_if(
+              [&EdgeIds](uint32_t Id) { return EdgeIds.contains(Id); });
+        }
+        if (NotFound.empty())
+          return;
+      }
+      set_subtract(Ids, NotFound);
+    }
+
     // List of clones of this ContextNode, initially empty.
     std::vector<ContextNode *> Clones;
 
     // If a clone, points to the original uncloned node.
     ContextNode *CloneOf = nullptr;
 
-    ContextNode(bool IsAllocation) : IsAllocation(IsAllocation), Call() {}
-
-    ContextNode(bool IsAllocation, CallInfo C)
-        : IsAllocation(IsAllocation), Call(C) {}
+    ContextNode(const IPOOptions &Opts, bool IsAllocation, CallInfo C)
+        : IsAllocation(IsAllocation),
+          CloneRecursiveContexts(Opts.memprof_clone_recursive_contexts),
+          AllowRecursiveCallsitesAndContexts(
+              Opts.memprof_allow_recursive_callsites &&
+              Opts.memprof_allow_recursive_contexts),
+          Call(C) {}
 
     void addClone(ContextNode *Clone) {
       if (CloneOf) {
@@ -478,6 +446,12 @@ public:
     }
 
     ContextNode *getOrigNode() {
+      if (!CloneOf)
+        return this;
+      return CloneOf;
+    }
+
+    const ContextNode *getOrigNode() const {
       if (!CloneOf)
         return this;
       return CloneOf;
@@ -504,7 +478,7 @@ public:
       // also empty, or this is an allocation (leaf node). However, if we are
       // allowing recursive callsites and contexts this will be violated for
       // incompletely cloned recursive cycles.
-      assert((AllowRecursiveCallsites && AllowRecursiveContexts) ||
+      assert(AllowRecursiveCallsitesAndContexts ||
              (AllocTypes == (uint8_t)AllocationType::None) ==
                  emptyContextIds());
       return AllocTypes == (uint8_t)AllocationType::None;
@@ -588,11 +562,13 @@ public:
                                        DenseSet<const ContextNode *> &Visited);
 
 protected:
-  /// Get a list of nodes corresponding to the stack ids in the given callsite
-  /// context.
+  const IPOOptions &Opts;
+
+  /// Get the list of context nodes for the stack ids in the given callsite
+  /// context, stopping at the first stack id that does not have a node.
   template <class NodeT, class IteratorT>
-  std::vector<uint64_t>
-  getStackIdsWithContextNodes(CallStack<NodeT, IteratorT> &CallsiteContext);
+  std::vector<ContextNode *>
+  getStackNodesForCallsite(CallStack<NodeT, IteratorT> &CallsiteContext);
 
   /// Adds nodes for the given allocation and any stack ids on its memprof MIB
   /// metadata (or summary).
@@ -617,7 +593,8 @@ protected:
   /// ids in the context. With recursion it is particularly difficult to get the
   /// edge updates correct as in the general case we have lost the original
   /// stack id ordering for the context. Do more expensive fixup for the largest
-  /// contexts, controlled by MemProfTopNImportant and MemProfFixupImportant.
+  /// contexts, controlled by -memprof-top-n-important and
+  /// -memprof-fixup-important.
   void fixupImportantContexts();
 
   /// Update graph to conservatively handle any callsite stack nodes that target
@@ -646,6 +623,18 @@ protected:
   /// Map from callsite node to the enclosing caller function.
   std::map<const ContextNode *, const FuncTy *> NodeToCallingFunc;
 
+  const FuncTy *getCallingFunc(const ContextNode *N) const {
+    auto It = NodeToCallingFunc.find(N);
+    return It != NodeToCallingFunc.end() ? It->second : nullptr;
+  }
+
+  /// Functions that are referenced (called directly, or address-taken) in the
+  /// module or summary index. Only populated, at the start of reporting, when
+  /// -memprof-report-hinted-sizes-detail is enabled; used to distinguish
+  /// allocation functions with no references at all from those whose callers
+  /// simply did not match the profile.
+  DenseSet<const FuncTy *> FunctionsWithCallers;
+
   // When exporting to dot, and an allocation id is specified, contains the
   // context ids on that allocation.
   DenseSet<uint32_t> DotAllocContextIds;
@@ -659,13 +648,22 @@ private:
   struct CallContextInfo {
     // The callsite we're trying to match.
     CallTy Call;
-    // The callsites stack ids that have a context node in the graph.
-    std::vector<uint64_t> StackIds;
+    // The context nodes for the callsite's stack ids that have one, saved to
+    // avoid repeatedly looking them up. The stack ids are available via the
+    // nodes' OrigStackOrAllocId. Since each stack id has its own node, and the
+    // stack id to node map is not modified while matching calls, two calls
+    // have the same stack ids iff they have the same nodes.
+    std::vector<ContextNode *> StackNodes;
     // The function containing this callsite.
     const FuncTy *Func;
     // Initially empty, if needed this will be updated to contain the context
     // ids for use in a new context node created for this callsite.
     DenseSet<uint32_t> ContextIds;
+    // Duplicates, created for this callsite, of the ids of contexts trimmed at
+    // a stack id before the last one in StackNodes (see
+    // -memprof-assign-trimmed-inlined-contexts). Any new node created for this
+    // callsite gets these in addition to ContextIds.
+    DenseSet<uint32_t> TrimmedInlinedDupIds;
   };
 
   /// Helper to remove edge from graph, updating edge iterator if it is provided
@@ -691,21 +689,38 @@ private:
 
   /// Duplicates the given set of context ids, updating the provided
   /// map from each original id with the newly generated context ids,
-  /// and returning the new duplicated id set.
+  /// and returning the new duplicated id set. If provided, OnDuplicate is
+  /// invoked with each original id and its new duplicate.
   DenseSet<uint32_t> duplicateContextIds(
       const DenseSet<uint32_t> &StackSequenceContextIds,
-      DenseMap<uint32_t, DenseSet<uint32_t>> &OldToNewContextIds);
+      DenseMap<uint32_t, DenseSet<uint32_t>> &OldToNewContextIds,
+      function_ref<void(uint32_t OldId, uint32_t NewId)> OnDuplicate = nullptr);
 
   /// Propagates all duplicated context ids across the graph.
   void propagateDuplicateContextIds(
       const DenseMap<uint32_t, DenseSet<uint32_t>> &OldToNewContextIds);
 
+  /// Cache of the ids of contexts trimmed at each node (i.e. that are on the
+  /// node but not on any of its caller edges). The sets are stored in a vector
+  /// and looked up by index, so that references to them are not invalidated
+  /// by adding more entries.
+  struct TrimmedAtNodeCache {
+    DenseMap<const ContextNode *, unsigned> NodeToIndex;
+    std::vector<DenseSet<uint32_t>> TrimmedAtNodeIds;
+  };
+
+  /// Returns the ids of contexts that were trimmed at a stack node before the
+  /// last one in the given call's inlined stack node sequence (see the
+  /// definition for details).
+  DenseSet<uint32_t>
+  computeTrimmedInlinedContextIds(ArrayRef<ContextNode *> StackNodes,
+                                  TrimmedAtNodeCache &Cache);
+
   /// Connect the NewNode to OrigNode's callees if TowardsCallee is true,
   /// else to its callers. Also updates OrigNode's edges to remove any context
   /// ids moved to the newly created edge.
   void connectNewNode(ContextNode *NewNode, ContextNode *OrigNode,
-                      bool TowardsCallee,
-                      DenseSet<uint32_t> RemainingContextIds);
+                      bool TowardsCallee, const DenseSet<uint32_t> &ContextIds);
 
   /// Get the stack id corresponding to the given Id or Index (for IR this will
   /// return itself, for a summary index this will return the id recorded in the
@@ -745,11 +760,10 @@ private:
     return static_cast<DerivedCCG *>(this)->sameCallee(Call1, Call2);
   }
 
-  /// Get a list of nodes corresponding to the stack ids in the given
-  /// callsite's context.
-  std::vector<uint64_t> getStackIdsWithContextNodesForCall(CallTy Call) {
-    return static_cast<DerivedCCG *>(this)->getStackIdsWithContextNodesForCall(
-        Call);
+  /// Get the list of context nodes for the stack ids in the given callsite's
+  /// context, stopping at the first stack id that does not have a node.
+  std::vector<ContextNode *> getStackNodesForCall(CallTy Call) {
+    return static_cast<DerivedCCG *>(this)->getStackNodesForCall(Call);
   }
 
   /// Get the last stack id in the context for callsite.
@@ -759,7 +773,12 @@ private:
 
   /// Update the allocation call to record type of allocated memory.
   void updateAllocationCall(CallInfo &Call, AllocationType AllocType) {
-    AllocType == AllocationType::Cold ? AllocTypeCold++ : AllocTypeNotCold++;
+    if (AllocType == AllocationType::Cold)
+      AllocTypeCold++;
+    else if (isAmbiguousAllocType((uint8_t)AllocType))
+      AllocTypeAmbiguous++;
+    else
+      AllocTypeNotCold++;
     static_cast<DerivedCCG *>(this)->updateAllocationCall(Call, AllocType);
   }
 
@@ -791,10 +810,37 @@ private:
     return static_cast<const DerivedCCG *>(this)->getLabel(Func, Call, CloneNo);
   }
 
+  /// Gets the function name (with optional clone suffix) for reporting.
+  std::string getFuncName(const FuncTy *Func, unsigned CloneNo = 0) const {
+    return static_cast<const DerivedCCG *>(this)->getFuncName(Func, CloneNo);
+  }
+
+  /// Returns true if the given function was marked dead by ThinLTO dead symbol
+  /// analysis.
+  bool isFuncDead(const FuncTy *Func) const {
+    return static_cast<const DerivedCCG *>(this)->isFuncDead(Func);
+  }
+
+  /// Populates FunctionsWithCallers (-memprof-report-hinted-sizes-detail only).
+  void populateFunctionsWithCallers() {
+    static_cast<DerivedCCG *>(this)->populateFunctionsWithCallers();
+  }
+
+  /// Records, before identifyClones(), the chain of (uncloned) nodes of every
+  /// context and how far it matched (-memprof-report-hinted-sizes-detail only).
+  void capturePreCloningContextInfo();
+
+  /// Formats the detail suffix for the report line of context Id, whose
+  /// (possibly cloned) allocation node is Node
+  /// (-memprof-report-hinted-sizes-detail only). See the option description for
+  /// the format.
+  std::string formatContextReportSuffix(const ContextNode *Node,
+                                        uint32_t Id) const;
+
   // Create and return a new ContextNode.
   ContextNode *createNewNode(bool IsAllocation, const FuncTy *F = nullptr,
                              CallInfo C = CallInfo()) {
-    NodeOwner.push_back(std::make_unique<ContextNode>(IsAllocation, C));
+    NodeOwner.push_back(std::make_unique<ContextNode>(Opts, IsAllocation, C));
     auto *NewNode = NodeOwner.back().get();
     if (F)
       NodeToCallingFunc[NewNode] = F;
@@ -873,6 +919,40 @@ private:
   void identifyClones(ContextNode *Node, DenseSet<const ContextNode *> &Visited,
                       const DenseSet<uint32_t> &AllocContextIds);
 
+  /// Records which clone of a callsite node an implicit caller requires (see
+  /// assignImplicitCallers). The call to that callsite in a given function
+  /// clone (the map key below) must call the same callee version as Source.
+  struct ImplicitSource {
+    /// The required clone of the callsite node.
+    const ContextNode *Source;
+    /// One of the trimmed context ids that made Source required. If Source is
+    /// later emptied by further cloning, this id is used to find the clone
+    /// that now carries the trimmed contexts (see resolveImplicitSource).
+    uint32_t ContextId;
+  };
+  /// Map from (original callsite node, function clone number) to the clone of
+  /// that callsite node that the call in that function clone must follow.
+  using ImplicitSourceMap =
+      DenseMap<std::pair<const ContextNode *, unsigned>, ImplicitSource>;
+
+  /// Assign the implicit callers of the clones of Node (callsite clones without
+  /// an edge to any clone of Node which contexts trimmed at Node's frame would
+  /// have reached) the function clone called by the caller carrying those
+  /// contexts, and record the clone of Node their calls must follow. See
+  /// assignFunctions for the maps.
+  void assignImplicitCallers(
+      ContextNode *Node, const DenseSet<uint32_t> &TrimmedContextIds,
+      DenseMap<ContextNode *, FuncInfo> &CallsiteToCalleeFuncCloneMap,
+      const std::map<FuncInfo, ContextNode *> &FuncCloneToCurNodeCloneMap,
+      ImplicitSourceMap &ImplicitSources);
+
+  /// Returns the clone of Node (the original callsite node) that the implicit
+  /// source Src refers to: Src.Source unless it has since been emptied, in
+  /// which case the clone that now carries Src.ContextId (null if none does,
+  /// which is not expected).
+  static const ContextNode *resolveImplicitSource(const ContextNode *Node,
+                                                  const ImplicitSource &Src);
+
   /// Map from each context ID to the AllocationType assigned to that context.
   DenseMap<uint32_t, AllocationType> ContextIdToAllocationType;
 
@@ -889,7 +969,7 @@ private:
   DenseMap<uint64_t, ContextNode *> StackEntryIdToContextNodeMap;
 
   /// Saves information for the contexts identified as important (the largest
-  /// cold contexts up to MemProfTopNImportant).
+  /// cold contexts up to -memprof-top-n-important).
   struct ImportantContextInfo {
     // The original list of leaf first stack ids corresponding to this context.
     std::vector<uint64_t> StackIds;
@@ -906,15 +986,15 @@ private:
   DenseMap<uint32_t, ImportantContextInfo> ImportantContextIdInfo;
 
   // For each important context id found in Node (if any), records the list of
-  // stack ids that corresponded to the given callsite Node. There can be more
-  // than one in the case of inlining.
-  void recordStackNode(std::vector<uint64_t> &StackIds, ContextNode *Node,
+  // stack ids (those of the given StackNodes) that corresponded to the given
+  // callsite Node. There can be more than one in the case of inlining.
+  void recordStackNode(ArrayRef<ContextNode *> StackNodes, ContextNode *Node,
                        // We pass in the Node's context ids to avoid the
                        // overhead of computing them as the caller already has
                        // them in some cases.
                        const DenseSet<uint32_t> &NodeContextIds,
                        const DenseSet<uint32_t> &ImportantContextIds) {
-    if (!MemProfTopNImportant) {
+    if (!Opts.memprof_top_n_important) {
       assert(ImportantContextIds.empty());
       return;
     }
@@ -922,6 +1002,10 @@ private:
         set_intersection(NodeContextIds, ImportantContextIds);
     if (Ids.empty())
       return;
+    std::vector<uint64_t> StackIds;
+    StackIds.reserve(StackNodes.size());
+    for (const ContextNode *N : StackNodes)
+      StackIds.push_back(N->OrigStackOrAllocId);
     auto Size = StackIds.size();
     for (auto Id : Ids) {
       auto &Entry = ImportantContextIdInfo[Id];
@@ -944,6 +1028,60 @@ private:
 
   /// Keeps track of the last unique context id assigned.
   unsigned int LastContextId = 0;
+
+  /// Per-context information captured before identifyClones() when
+  /// -memprof-report-hinted-sizes-detail is enabled, so that the report can
+  /// relate the final (cloned) state back to the original context. "Frames"
+  /// below are CCG nodes, not profile stack frames: a node matched to a call
+  /// covers all of that call's inlined stack frames, so a chain can be shorter
+  /// than the profiled stack.
+  struct PreCloningContextInfo {
+    // Ordered chain of uncloned ContextNodes for this context ID from the leaf
+    // allocation node (Chain[0]) up to the outermost node in the CCG for this
+    // context.
+    std::vector<const ContextNode *> Chain;
+    // Index in Chain of the outermost matched callsite node, i.e. the
+    // outermost node such that it and all nodes below it
+    // (Chain[1..MaxMatchedFrame]) were matched to a call in the IR/summary
+    // (hasCall() == true). If the whole context matched, this is the
+    // context's outermost node (possibly where the context was trimmed);
+    // otherwise it is the last matched node below the first unmatched one. The
+    // function containing it (the "outermost matched caller") is where the
+    // reported post-cloning paths start. 0 if no caller of the allocation
+    // matched.
+    unsigned MaxMatchedFrame = 0;
+    // True if the outermost matched node had caller edges for other contexts,
+    // i.e. the context was trimmed below callers that other contexts reach.
+    bool OutermostMatchedNodeHasOtherCallers = false;
+    // If MaxMatchedFrame + 1 < Chain.size(), why did Chain[MaxMatchedFrame + 1]
+    // not have a call: it was a recursive cycle node, or its calling function
+    // was found but the call there did not match the callee (mismatched
+    // callee); otherwise the caller had no !callsite for this stack id.
+    bool StoppedAtRecursive = false;
+    bool StoppedAtMismatchedCallee = false;
+    // Stack id and (when known) calling function of the first unmatched node.
+    uint64_t UnmatchedStackId = 0;
+    const FuncTy *UnmatchedCallingFunc = nullptr;
+  };
+  /// Map from context id to its pre-cloning information.
+  DenseMap<uint32_t, PreCloningContextInfo> PreCloningContextInfoMap;
+  /// Allocation nodes (uncloned) that had at least one matched caller before
+  /// cloning.
+  DenseSet<const ContextNode *> PreCloningAllocHasMatchedCaller;
+  /// Map from function to the number of function clones assigned to it
+  /// (including the original), recorded during assignFunctions().
+  DenseMap<const FuncTy *, unsigned> FuncToNumClones;
+  /// Map from (original callsite node, clone number of the function clone
+  /// containing the call) to the clone number of the callee function the call
+  /// was updated to in assignFunctions(). Used to follow the post-cloning call
+  /// path from a caller clone down to the allocation clone it reaches.
+  DenseMap<std::pair<const ContextNode *, unsigned>, unsigned>
+      OrigNodeAndCloneToCalleeClone;
+  /// Map from (original allocation node, clone number of the function clone
+  /// containing the allocation) to the allocation node in that clone, whose
+  /// call carries the final hint.
+  DenseMap<std::pair<const ContextNode *, unsigned>, const ContextNode *>
+      OrigAllocAndCloneToNode;
 };
 
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
@@ -983,7 +1121,7 @@ private:
       std::vector<std::pair<Instruction *, Function *>> &FoundCalleeChain,
       bool &FoundMultipleCalleeChains);
   uint64_t getLastStackId(Instruction *Call);
-  std::vector<uint64_t> getStackIdsWithContextNodesForCall(Instruction *Call);
+  std::vector<ContextNode *> getStackNodesForCall(Instruction *Call);
   void updateAllocationCall(CallInfo &Call, AllocationType AllocType);
   AllocationType getAllocationCallType(const CallInfo &Call) const;
   void updateCall(CallInfo &CallerCall, FuncInfo CalleeFunc);
@@ -995,6 +1133,9 @@ private:
                            unsigned CloneNo);
   std::string getLabel(const Function *Func, const Instruction *Call,
                        unsigned CloneNo) const;
+  std::string getFuncName(const Function *Func, unsigned CloneNo = 0) const;
+  bool isFuncDead(const Function *Func) const { return false; }
+  void populateFunctionsWithCallers();
 
   const Module &Mod;
   llvm::function_ref<OptimizationRemarkEmitter &(Function *)> OREGetter;
@@ -1043,7 +1184,7 @@ class IndexCallsiteContextGraph
                                   IndexCall> {
 public:
   IndexCallsiteContextGraph(
-      ModuleSummaryIndex &Index,
+      const IPOOptions &Opts, ModuleSummaryIndex &Index,
       llvm::function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
           isPrevailing);
 
@@ -1072,10 +1213,10 @@ private:
   bool sameCallee(IndexCall &Call1, IndexCall &Call2);
   bool findProfiledCalleeThroughTailCalls(
       ValueInfo ProfiledCallee, ValueInfo CurCallee, unsigned Depth,
-      std::vector<std::pair<IndexCall, FunctionSummary *>> &FoundCalleeChain,
+      std::vector<std::pair<ValueInfo, FunctionSummary *>> &FoundCalleeChain,
       bool &FoundMultipleCalleeChains);
   uint64_t getLastStackId(IndexCall &Call);
-  std::vector<uint64_t> getStackIdsWithContextNodesForCall(IndexCall &Call);
+  std::vector<ContextNode *> getStackNodesForCall(IndexCall &Call);
   void updateAllocationCall(CallInfo &Call, AllocationType AllocType);
   AllocationType getAllocationCallType(const CallInfo &Call) const;
   void updateCall(CallInfo &CallerCall, FuncInfo CalleeFunc);
@@ -1087,6 +1228,10 @@ private:
                            unsigned CloneNo);
   std::string getLabel(const FunctionSummary *Func, const IndexCall &Call,
                        unsigned CloneNo) const;
+  std::string getFuncName(const FunctionSummary *Func,
+                          unsigned CloneNo = 0) const;
+  bool isFuncDead(const FunctionSummary *Func) const;
+  void populateFunctionsWithCallers();
   DenseSet<GlobalValue::GUID> findAliaseeGUIDsPrevailingInDifferentModule();
 
   // Saves mapping from function summaries containing memprof records back to
@@ -1441,17 +1586,18 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::addStackNodesForMIB(
     auto &Entry = ContextIdToContextSizeInfos[LastContextId];
     // If this is a cold allocation, and we are collecting non-zero largest
     // contexts, see if this is a candidate.
-    if (AllocType == AllocationType::Cold && MemProfTopNImportant > 0) {
+    if (AllocType == AllocationType::Cold && Opts.memprof_top_n_important > 0) {
       uint64_t TotalCold = 0;
       for (auto &CSI : ContextSizeInfo)
         TotalCold += CSI.TotalSize;
       // Record this context if either we haven't found the first top-n largest
       // yet, or if it is larger than the smallest already recorded.
-      if (TotalSizeToContextIdTopNCold.size() < MemProfTopNImportant ||
+      if (TotalSizeToContextIdTopNCold.size() < Opts.memprof_top_n_important ||
           // Since TotalSizeToContextIdTopNCold is a std::map, it is implicitly
           // sorted in ascending size of its key which is the size.
           TotalCold > TotalSizeToContextIdTopNCold.begin()->first) {
-        if (TotalSizeToContextIdTopNCold.size() == MemProfTopNImportant) {
+        if (TotalSizeToContextIdTopNCold.size() ==
+            Opts.memprof_top_n_important) {
           // Remove old one and its associated entries.
           auto IdToRemove = TotalSizeToContextIdTopNCold.begin()->second;
           TotalSizeToContextIdTopNCold.erase(
@@ -1491,7 +1637,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::addStackNodesForMIB(
     }
     // Marking a node recursive will prevent its cloning completely, even for
     // non-recursive contexts flowing through it.
-    if (!AllowRecursiveCallsites) {
+    if (!Opts.memprof_allow_recursive_callsites) {
       auto Ins = StackIdSet.insert(StackId);
       if (!Ins.second)
         StackNode->Recursive = true;
@@ -1506,11 +1652,15 @@ template <typename DerivedCCG, typename FuncTy, typename CallTy>
 DenseSet<uint32_t>
 CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::duplicateContextIds(
     const DenseSet<uint32_t> &StackSequenceContextIds,
-    DenseMap<uint32_t, DenseSet<uint32_t>> &OldToNewContextIds) {
+    DenseMap<uint32_t, DenseSet<uint32_t>> &OldToNewContextIds,
+    function_ref<void(uint32_t OldId, uint32_t NewId)> OnDuplicate) {
   DenseSet<uint32_t> NewContextIds;
+  NewContextIds.reserve(StackSequenceContextIds.size());
   for (auto OldId : StackSequenceContextIds) {
     NewContextIds.insert(++LastContextId);
     OldToNewContextIds[OldId].insert(LastContextId);
+    if (OnDuplicate)
+      OnDuplicate(OldId, LastContextId);
     assert(ContextIdToAllocationType.count(OldId));
     // The new context has the same allocation type and size info as original.
     ContextIdToAllocationType[LastContextId] = ContextIdToAllocationType[OldId];
@@ -1566,52 +1716,20 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::connectNewNode(
     ContextNode *NewNode, ContextNode *OrigNode, bool TowardsCallee,
-    // This must be passed by value to make a copy since it will be adjusted
-    // as ids are moved.
-    DenseSet<uint32_t> RemainingContextIds) {
+    const DenseSet<uint32_t> &ContextIds) {
   auto &OrigEdges =
       TowardsCallee ? OrigNode->CalleeEdges : OrigNode->CallerEdges;
-  DenseSet<uint32_t> RecursiveContextIds;
-  DenseSet<uint32_t> AllCallerContextIds;
-  if (AllowRecursiveCallsites) {
-    // Identify which context ids are recursive which is needed to properly
-    // update the RemainingContextIds set. The relevant recursive context ids
-    // are those that are in multiple edges.
-    for (auto &CE : OrigEdges) {
-      AllCallerContextIds.reserve(CE->getContextIds().size());
-      for (auto Id : CE->getContextIds())
-        if (!AllCallerContextIds.insert(Id).second)
-          RecursiveContextIds.insert(Id);
-    }
-  }
   // Increment iterator in loop so that we can remove edges as needed.
   for (auto EI = OrigEdges.begin(); EI != OrigEdges.end();) {
     auto Edge = *EI;
     DenseSet<uint32_t> NewEdgeContextIds;
     // Remove any matching context ids from Edge, return set that were found and
     // removed, these are the new edge's context ids.
-    set_subtract(Edge->getContextIds(), RemainingContextIds, NewEdgeContextIds);
+    set_subtract(Edge->getContextIds(), ContextIds, NewEdgeContextIds);
     // If no matching context ids for this edge, skip it.
     if (NewEdgeContextIds.empty()) {
       ++EI;
       continue;
-    }
-    // Update the remaining context ids set for the later edges. This is a
-    // compile time optimization.
-    if (RecursiveContextIds.empty()) {
-      set_subtract(RemainingContextIds, NewEdgeContextIds);
-    } else {
-      // Keep the recursive ids in the remaining set as we expect to see those
-      // on another edge. We can remove the non-recursive remaining ids that
-      // were seen on this edge, however. We already have the set of remaining
-      // ids that were on this edge (in NewEdgeContextIds). Figure out which are
-      // non-recursive and only remove those. Note that despite the higher
-      // overhead of updating the remaining context ids set when recursion
-      // handling is enabled, it was found to be at worst performance neutral
-      // and in one case a clear win.
-      DenseSet<uint32_t> NonRecursiveRemainingCurEdgeIds =
-          set_difference(NewEdgeContextIds, RecursiveContextIds);
-      set_subtract(RemainingContextIds, NonRecursiveRemainingCurEdgeIds);
     }
     if (TowardsCallee) {
       uint8_t NewAllocType = computeAllocType(NewEdgeContextIds);
@@ -1626,11 +1744,13 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::connectNewNode(
       NewNode->CallerEdges.push_back(NewEdge);
       NewEdge->Caller->CalleeEdges.push_back(NewEdge);
     }
-    // Remove old edge if context ids empty.
+    // Remove old edge if context ids empty, otherwise update its alloc type to
+    // reflect the removed context ids.
     if (Edge->getContextIds().empty()) {
       removeEdgeFromGraph(Edge.get(), &EI, TowardsCallee);
       continue;
     }
+    Edge->AllocTypes = computeAllocType(Edge->getContextIds());
     ++EI;
   }
 }
@@ -1667,7 +1787,7 @@ static void checkNode(const ContextNode<DerivedCCG, FuncTy, CallTy> *Node,
     // node and some are longer. If we are allowing recursive callsites and
     // contexts this will be violated for incompletely cloned recursive cycles,
     // so skip the checking in that case.
-    assert((AllowRecursiveCallsites && AllowRecursiveContexts) ||
+    assert(Node->AllowRecursiveCallsitesAndContexts ||
            NodeContextIds == CallerEdgeContextIds ||
            set_is_subset(CallerEdgeContextIds, NodeContextIds));
   }
@@ -1682,7 +1802,7 @@ static void checkNode(const ContextNode<DerivedCCG, FuncTy, CallTy> *Node,
     // If we are allowing recursive callsites and contexts this will be violated
     // for incompletely cloned recursive cycles, so skip the checking in that
     // case.
-    assert((AllowRecursiveCallsites && AllowRecursiveContexts) ||
+    assert(Node->AllowRecursiveCallsitesAndContexts ||
            NodeContextIds == CalleeEdgeContextIds);
   }
   // FIXME: Since this checking is only invoked under an option, we should
@@ -1739,17 +1859,21 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
   // In this case there is no need to create any new context nodes, simply
   // assign the context node for stack id to this Call.
   if (Calls.size() == 1) {
-    auto &[Call, Ids, Func, SavedContextIds] = Calls[0];
-    if (Ids.size() == 1) {
+    auto &[Call, StackNodes, Func, SavedContextIds, TrimmedInlinedDupIds] =
+        Calls[0];
+    if (StackNodes.size() == 1) {
       assert(SavedContextIds.empty());
+      // Only calls with inlined frames get these.
+      assert(TrimmedInlinedDupIds.empty());
       // It should be this Node
-      assert(Node == getNodeForStackId(Ids[0]));
+      assert(Node == StackNodes[0]);
       if (Node->Recursive)
         return;
       Node->setCall(Call);
       NonAllocationCallToContextNodeMap[Call] = Node;
       NodeToCallingFunc[Node] = Func;
-      recordStackNode(Ids, Node, Node->getContextIds(), ImportantContextIds);
+      recordStackNode(StackNodes, Node, Node->getContextIds(),
+                      ImportantContextIds);
       return;
     }
   }
@@ -1775,10 +1899,11 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
   for (unsigned I = 0; I < Calls.size();
        I++, PrevIterCreatedNode = CreatedNode) {
     CreatedNode = false;
-    auto &[Call, Ids, Func, SavedContextIds] = Calls[I];
+    auto &[Call, StackNodes, Func, SavedContextIds, TrimmedInlinedDupIds] =
+        Calls[I];
     // Skip any for which we didn't assign any ids, these don't get a node in
     // the graph.
-    if (SavedContextIds.empty()) {
+    if (SavedContextIds.empty() && TrimmedInlinedDupIds.empty()) {
       // If this call has a matching call (located in the same function and
       // having the same stack ids), simply add it to the context node created
       // for its matching call earlier. These can be treated the same through
@@ -1798,7 +1923,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
       continue;
     }
 
-    assert(LastId == Ids.back());
+    assert(LastNode == StackNodes.back());
 
     // Recompute the context ids for this stack id sequence (the
     // intersection of the context ids of the corresponding nodes).
@@ -1808,12 +1933,12 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
     // removed them already during the post order traversal.
     set_intersect(SavedContextIds, LastNodeContextIds);
     ContextNode *PrevNode = LastNode;
-    bool Skip = false;
-    // Iterate backwards through the stack Ids, starting after the last Id
+    bool Skip = SavedContextIds.empty();
+    // Iterate backwards through the stack nodes, starting after the last one
     // in the list, which was handled once outside for all Calls.
-    for (auto IdIter = Ids.rbegin() + 1; IdIter != Ids.rend(); IdIter++) {
-      auto Id = *IdIter;
-      ContextNode *CurNode = getNodeForStackId(Id);
+    for (auto NodeIter = StackNodes.rbegin() + 1;
+         !Skip && NodeIter != StackNodes.rend(); NodeIter++) {
+      ContextNode *CurNode = *NodeIter;
       // We should only have kept stack ids that had nodes and weren't
       // recursive.
       assert(CurNode);
@@ -1837,6 +1962,18 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
       }
     }
     if (Skip)
+      SavedContextIds.clear();
+    // Add the duplicates created for this call (see updateStackNodes) that are
+    // still on its first node. Other calls given them end below that node and
+    // leave them on it, but a recursive context may traverse this call's
+    // initial nodes more than once with different continuations, in which
+    // case a call assigned one of the other traversals may have been processed
+    // first and claimed them (as happens to the original ids too).
+    if (!TrimmedInlinedDupIds.empty()) {
+      StackNodes[0]->removeContextIdsNotPresent(TrimmedInlinedDupIds);
+      SavedContextIds.insert_range(TrimmedInlinedDupIds);
+    }
+    if (SavedContextIds.empty())
       continue;
 
     // Create new context node.
@@ -1845,7 +1982,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
     CreatedNode = true;
     NewNode->AllocTypes = computeAllocType(SavedContextIds);
 
-    ContextNode *FirstNode = getNodeForStackId(Ids[0]);
+    ContextNode *FirstNode = StackNodes[0];
     assert(FirstNode);
 
     // Connect to callees of innermost stack frame in inlined call chain.
@@ -1861,8 +1998,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
     // Now we need to remove context ids from edges/nodes between First and
     // Last Node.
     PrevNode = nullptr;
-    for (auto Id : Ids) {
-      ContextNode *CurNode = getNodeForStackId(Id);
+    for (ContextNode *CurNode : StackNodes) {
       // We should only have kept stack ids that had nodes.
       assert(CurNode);
 
@@ -1879,6 +2015,8 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
         set_subtract(PrevEdge->getContextIds(), SavedContextIds);
         if (PrevEdge->getContextIds().empty())
           removeEdgeFromGraph(PrevEdge);
+        else
+          PrevEdge->AllocTypes = computeAllocType(PrevEdge->getContextIds());
       }
       // Since we update the edges from leaf to tail, only look at the callee
       // edges. This isn't an alloc node, so if there are no callee edges, the
@@ -1889,12 +2027,11 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
       PrevNode = CurNode;
     }
 
-    recordStackNode(Ids, NewNode, SavedContextIds, ImportantContextIds);
+    recordStackNode(StackNodes, NewNode, SavedContextIds, ImportantContextIds);
 
-    if (VerifyNodes) {
+    if (Opts.memprof_verify_nodes) {
       checkNode<DerivedCCG, FuncTy, CallTy>(NewNode, /*CheckEdges=*/true);
-      for (auto Id : Ids) {
-        ContextNode *CurNode = getNodeForStackId(Id);
+      for (ContextNode *CurNode : StackNodes) {
         // We should only have kept stack ids that had nodes.
         assert(CurNode);
         checkNode<DerivedCCG, FuncTy, CallTy>(CurNode, /*CheckEdges=*/true);
@@ -1912,10 +2049,10 @@ void CallsiteContextGraph<DerivedCCG, FuncTy,
   // Update statistics as we are done building this map at this point.
   NumImportantContextIds = ImportantContextIdInfo.size();
 
-  if (!MemProfFixupImportant)
+  if (!Opts.memprof_fixup_important)
     return;
 
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("beforestackfixup");
 
   // For each context we identified as important, walk through the saved context
@@ -2019,13 +2156,99 @@ void CallsiteContextGraph<DerivedCCG, FuncTy,
   }
 }
 
+// Returns the ids of contexts whose stacks end partway through the given
+// call's inlined sequence of stack nodes: those that follow the sequence from
+// StackNodes[0] (the innermost inlined callee frame) through some node before
+// the last, and were trimmed at that node, i.e. have no caller edge out of it.
+// For example, given nodes [A, B, C], a context whose stack ends at A, or that
+// follows A->B and ends at B, is returned, but one that follows A->B->C (which
+// is assigned to the call normally) or A->D is not.
+//
+// Nothing is returned if the sequence contains a recursive node before the
+// last, as updateStackNodes does not assign such calls a node at all.
+template <typename DerivedCCG, typename FuncTy, typename CallTy>
+DenseSet<uint32_t> CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
+    computeTrimmedInlinedContextIds(ArrayRef<ContextNode *> StackNodes,
+                                    TrimmedAtNodeCache &Cache) {
+  assert(StackNodes.size() >= 2);
+  DenseSet<uint32_t> Result;
+
+  // Returns the index in the cache of the ids of contexts trimmed at the given
+  // node. This only depends on the node, which is often shared by many calls'
+  // inlined sequences, so it is computed once per node.
+  auto GetTrimmedAtNodeIndex = [&Cache](const ContextNode *Node) {
+    auto [It, Inserted] =
+        Cache.NodeToIndex.try_emplace(Node, Cache.TrimmedAtNodeIds.size());
+    unsigned Index = It->second;
+    if (!Inserted)
+      return Index;
+    // All of the node's context ids flow in through its callee edges. Those
+    // not flowing out through a caller edge were trimmed here.
+    DenseSet<uint32_t> &Trimmed = Cache.TrimmedAtNodeIds.emplace_back();
+    for (const auto &CalleeEdge : Node->CalleeEdges)
+      Trimmed.insert_range(CalleeEdge->getContextIds());
+    for (const auto &CallerEdge : Node->CallerEdges) {
+      set_subtract(Trimmed, CallerEdge->getContextIds());
+      if (Trimmed.empty())
+        break;
+    }
+    return Index;
+  };
+
+  // Collect the cache index for each node but the last. Skip the walk
+  // entirely if no contexts were trimmed at any of them (the common case).
+  SmallVector<unsigned, 8> TrimmedAtNodeIdsIndices;
+  bool AnyTrimmed = false;
+  for (ContextNode *Node : StackNodes.drop_back()) {
+    assert(Node);
+    if (Node->Recursive)
+      return Result;
+    unsigned Index = GetTrimmedAtNodeIndex(Node);
+    AnyTrimmed |= !Cache.TrimmedAtNodeIds[Index].empty();
+    TrimmedAtNodeIdsIndices.push_back(Index);
+  }
+  if (!AnyTrimmed)
+    return Result;
+
+  // Walk the sequence from the innermost node outward, tracking in
+  // PrefixContextIds the contexts that follow the call's stack nodes from the
+  // first through the current one. Any of those contexts that were trimmed at
+  // the current node end partway through the call's sequence, so add them to
+  // Result. All contexts on the first node trivially follow the sequence up to
+  // it, so start with all those trimmed there, and start PrefixContextIds with
+  // the ids on the edge out of the first node (rather than the possibly very
+  // large set of ids on the first node itself).
+  //
+  // If an edge is missing between two of the nodes, the contexts trimmed at
+  // the nodes before it (in particular all those trimmed at the first node)
+  // are deliberately kept, even though updateStackNodes does not assign such
+  // a call any contexts otherwise: a trimmed context is unambiguous for every
+  // continuation, including an inlined sequence never observed in the profile.
+  Result = Cache.TrimmedAtNodeIds[TrimmedAtNodeIdsIndices[0]];
+  DenseSet<uint32_t> PrefixContextIds;
+  for (unsigned I = 1; I < TrimmedAtNodeIdsIndices.size(); I++) {
+    auto *Edge = StackNodes[I]->findEdgeFromCallee(StackNodes[I - 1]);
+    if (!Edge)
+      break;
+    if (I == 1)
+      PrefixContextIds = Edge->getContextIds();
+    else
+      set_intersect(PrefixContextIds, Edge->getContextIds());
+    if (PrefixContextIds.empty())
+      break;
+    Result.insert_range(set_intersection(
+        PrefixContextIds, Cache.TrimmedAtNodeIds[TrimmedAtNodeIdsIndices[I]]));
+  }
+  return Result;
+}
+
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
   // Map of stack id to all calls with that as the last (outermost caller)
-  // callsite id that has a context node (some might not due to pruning
+  // callsite id that has a context node (some might not due to trimming
   // performed during matching of the allocation profile contexts).
-  // The CallContextInfo contains the Call and a list of its stack ids with
-  // ContextNodes, the function containing Call, and the set of context ids
+  // The CallContextInfo contains the Call and a list of the context nodes for
+  // its stack ids, the function containing Call, and the set of context ids
   // the analysis will eventually identify for use in any new node created
   // for that callsite.
   DenseMap<uint64_t, std::vector<CallContextInfo>> StackIdToMatchingCalls;
@@ -2034,16 +2257,69 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
       // Ignore allocations, already handled.
       if (AllocationCallToContextNodeMap.count(Call))
         continue;
-      auto StackIdsWithContextNodes =
-          getStackIdsWithContextNodesForCall(Call.call());
+      std::vector<ContextNode *> StackNodes = getStackNodesForCall(Call.call());
       // If there were no nodes created for MIBs on allocs (maybe this was in
-      // the unambiguous part of the MIB stack that was pruned), ignore.
-      if (StackIdsWithContextNodes.empty())
+      // the unambiguous part of the MIB stack that was trimmed), ignore.
+      if (StackNodes.empty())
         continue;
-      // Otherwise, record this Call along with the list of ids for the last
+      // Otherwise, record this Call along with the list of nodes for the last
       // (outermost caller) stack id with a node.
-      StackIdToMatchingCalls[StackIdsWithContextNodes.back()].push_back(
-          {Call.call(), StackIdsWithContextNodes, Func, {}});
+      uint64_t LastId = StackNodes.back()->OrigStackOrAllocId;
+      StackIdToMatchingCalls[LastId].push_back(
+          {Call.call(), std::move(StackNodes), Func, {}, {}});
+    }
+  }
+
+  // In order to do the best and maximal matching of inlined calls to context
+  // node sequences, sort the calls with each last stack id by the length of
+  // their stack node sequences in descending order, and within each length,
+  // lexicographically by stack id. The latter is so that we can specially
+  // handle calls that have identical stack id sequences (either due to cloning
+  // or artificially because of the MIB context trimming). Those with the same
+  // stack ids are then sorted by function to facilitate efficiently mapping
+  // them to the same context node. Because the functions are pointers, to
+  // ensure a stable sort first assign each function pointer to its first index
+  // in the Calls array, and then use that to sort by. The stack nodes are
+  // compared by stack id rather than by pointer, for a deterministic order.
+  auto StackIdsLess = [](ArrayRef<ContextNode *> A, ArrayRef<ContextNode *> B) {
+    return std::lexicographical_compare(
+        A.begin(), A.end(), B.begin(), B.end(),
+        [](const ContextNode *X, const ContextNode *Y) {
+          return X->OrigStackOrAllocId < Y->OrigStackOrAllocId;
+        });
+  };
+  // Save a map from each call to any that are found to match it. I.e. located
+  // in the same function and have the same (possibly trimmed) stack ids. We use
+  // this to avoid creating extra graph nodes as they can be treated the same.
+  DenseMap<CallInfo, CallInfo> CallToMatchingCall;
+  for (auto &Entry : StackIdToMatchingCalls) {
+    auto &Calls = Entry.second;
+    if (Calls.size() == 1)
+      continue;
+    DenseMap<const FuncTy *, unsigned> FuncToIndex;
+    for (const auto &[Idx, CallCtxInfo] : enumerate(Calls))
+      FuncToIndex.insert({CallCtxInfo.Func, Idx});
+    auto CallLess = [&FuncToIndex, &StackIdsLess](const CallContextInfo &A,
+                                                  const CallContextInfo &B) {
+      return A.StackNodes.size() > B.StackNodes.size() ||
+             (A.StackNodes.size() == B.StackNodes.size() &&
+              (StackIdsLess(A.StackNodes, B.StackNodes) ||
+               (A.StackNodes == B.StackNodes &&
+                FuncToIndex[A.Func] < FuncToIndex[B.Func])));
+    };
+    llvm::stable_sort(Calls, CallLess);
+    // Matching calls are now adjacent. Record each run's calls after the first
+    // as matching it. Comparing the stack nodes is equivalent to comparing the
+    // stack ids, as each stack id has its own node and the stack id to node
+    // map is not modified here.
+    unsigned FirstInRun = 0;
+    for (unsigned I = 1; I < Calls.size(); I++) {
+      if (Calls[I].Func != Calls[FirstInRun].Func ||
+          Calls[I].StackNodes != Calls[FirstInRun].StackNodes) {
+        FirstInRun = I;
+        continue;
+      }
+      CallToMatchingCall[Calls[I].Call] = Calls[FirstInRun].Call;
     }
   }
 
@@ -2054,48 +2330,127 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
   // there is more than one call with the same stack ids. Their (possibly newly
   // duplicated) context ids are saved in the StackIdToMatchingCalls map.
   DenseMap<uint32_t, DenseSet<uint32_t>> OldToNewContextIds;
-  // Save a map from each call to any that are found to match it. I.e. located
-  // in the same function and have the same (possibly pruned) stack ids. We use
-  // this to avoid creating extra graph nodes as they can be treated the same.
-  DenseMap<CallInfo, CallInfo> CallToMatchingCall;
+
+  // First, give each call with inlined frames duplicates of the ids of any
+  // contexts trimmed at a stack id before the last one in its sequence (see
+  // computeTrimmedInlinedContextIds), saved in its TrimmedInlinedDupIds.
+  // Those contexts are also assigned, with their original ids, to calls whose
+  // last stack id with a node is the earlier id, so this call gets its own
+  // copies. This pass only reads the graph, as does the main loop below (the
+  // duplicates are only added to the graph afterwards, by
+  // propagateDuplicateContextIds), so it can run first; that lets the main
+  // loop hand these duplicates to the other calls that should also get them
+  // (see AddTrimmedInlinedDups).
+
+  // The stack nodes of each call that duplicates were created for. These
+  // reference the vectors in StackIdToMatchingCalls, which is not modified
+  // after this point.
+  std::vector<ArrayRef<ContextNode *>> TrimmedInlinedDupCreatorNodes;
+  // Map from each original trimmed context id to its duplicates, each paired
+  // with the index in TrimmedInlinedDupCreatorNodes of the creating call.
+  DenseMap<uint32_t, SmallVector<std::pair<uint32_t, unsigned>, 1>>
+      OrigToTrimmedInlinedDups;
+  if (Opts.memprof_assign_trimmed_inlined_contexts) {
+    TrimmedAtNodeCache Cache;
+    for (auto &Entry : StackIdToMatchingCalls) {
+      auto &Calls = Entry.second;
+      // The main loop below skips these, see the comments there. All calls in
+      // this entry share the same last node.
+      if (Calls[0].StackNodes.back()->Recursive)
+        continue;
+      for (unsigned I = 0; I < Calls.size(); I++) {
+        auto &CallCtxInfo = Calls[I];
+        auto &StackNodes = CallCtxInfo.StackNodes;
+        // Calls are sorted longest sequence first, so no later call has
+        // inlined frames either.
+        if (StackNodes.size() < 2)
+          break;
+        // Calls matching an earlier call in the same function will share its
+        // context node, so only give duplicates to the first.
+        if (CallToMatchingCall.contains(CallCtxInfo.Call))
+          continue;
+        auto Trimmed = computeTrimmedInlinedContextIds(StackNodes, Cache);
+        if (Trimmed.empty())
+          continue;
+        unsigned CreatorIdx = TrimmedInlinedDupCreatorNodes.size();
+        TrimmedInlinedDupCreatorNodes.push_back(StackNodes);
+        CallCtxInfo.TrimmedInlinedDupIds = duplicateContextIds(
+            Trimmed, OldToNewContextIds, [&](uint32_t OldId, uint32_t NewId) {
+              OrigToTrimmedInlinedDups[OldId].push_back({NewId, CreatorIdx});
+            });
+        NumCallsAssignedTrimmedInlinedContexts++;
+        NumTrimmedInlinedContextIds += Trimmed.size();
+      }
+    }
+  }
+
+  // Adds to the given saved context ids, for a call with the given last stack
+  // node, the trimmed inlined duplicates of any of those ids created for other
+  // calls. The saved context ids are computed from the graph, which does not
+  // include the duplicates until propagateDuplicateContextIds below adds them
+  // to all of the same nodes and edges as the originals. A call assigned an
+  // original should also be assigned its duplicates; otherwise, when that
+  // call's new node takes the originals, the duplicates would be left behind
+  // on the original stack nodes, which have no call to clone.
+  //
+  // TODO: The saved context ids may themselves be duplicates (created for a
+  // call with the same stack ids in a different function), in which case the
+  // original context id is not found here and the trimmed inlined duplicates
+  // are not added. In the future, handle that by looking up the originals of
+  // the saved ids.
+  auto AddTrimmedInlinedDups = [&](DenseSet<uint32_t> &SavedContextIds,
+                                   const ContextNode *LastNode) {
+    SmallVector<uint32_t> DupIdsToAdd;
+    // Collects the duplicates of one original id that this call should get.
+    auto AddDups = [&](ArrayRef<std::pair<uint32_t, unsigned>> Dups) {
+      for (auto [DupId, CreatorIdx] : Dups) {
+        ArrayRef<ContextNode *> CreatorNodes =
+            TrimmedInlinedDupCreatorNodes[CreatorIdx];
+        // Skip the duplicate if this call ends at any node of the creating
+        // call's sequence. Such a call overlaps the stretch of the context
+        // the creating call needs the duplicate on, and could claim the
+        // duplicate first (the post order processes the creating call first
+        // only when all edges along its sequence exist); being assigned the
+        // original there is enough for it. Calls ending below the creating
+        // call's first node only cover the callee side of the context, and
+        // leave the duplicate on that first node for the creating call.
+        if (is_contained(CreatorNodes, LastNode))
+          continue;
+        DupIdsToAdd.push_back(DupId);
+      }
+    };
+    // Iterate over the smaller of the two.
+    if (OrigToTrimmedInlinedDups.size() < SavedContextIds.size()) {
+      for (auto &[OrigId, Dups] : OrigToTrimmedInlinedDups)
+        if (SavedContextIds.contains(OrigId))
+          AddDups(Dups);
+    } else {
+      for (auto Id : SavedContextIds) {
+        auto It = OrigToTrimmedInlinedDups.find(Id);
+        if (It != OrigToTrimmedInlinedDups.end())
+          AddDups(It->second);
+      }
+    }
+    SavedContextIds.insert_range(DupIdsToAdd);
+  };
   for (auto &It : StackIdToMatchingCalls) {
     auto &Calls = It.getSecond();
     // Skip single calls with a single stack id. These don't need a new node.
     if (Calls.size() == 1) {
-      auto &Ids = Calls[0].StackIds;
-      if (Ids.size() == 1)
+      auto &StackNodes = Calls[0].StackNodes;
+      if (StackNodes.size() == 1)
         continue;
     }
-    // In order to do the best and maximal matching of inlined calls to context
-    // node sequences we will sort the vectors of stack ids in descending order
-    // of length, and within each length, lexicographically by stack id. The
-    // latter is so that we can specially handle calls that have identical stack
-    // id sequences (either due to cloning or artificially because of the MIB
-    // context pruning). Those with the same Ids are then sorted by function to
-    // facilitate efficiently mapping them to the same context node.
-    // Because the functions are pointers, to ensure a stable sort first assign
-    // each function pointer to its first index in the Calls array, and then use
-    // that to sort by.
-    DenseMap<const FuncTy *, unsigned> FuncToIndex;
-    for (const auto &[Idx, CallCtxInfo] : enumerate(Calls))
-      FuncToIndex.insert({CallCtxInfo.Func, Idx});
-    llvm::stable_sort(
-        Calls,
-        [&FuncToIndex](const CallContextInfo &A, const CallContextInfo &B) {
-          return A.StackIds.size() > B.StackIds.size() ||
-                 (A.StackIds.size() == B.StackIds.size() &&
-                  (A.StackIds < B.StackIds ||
-                   (A.StackIds == B.StackIds &&
-                    FuncToIndex[A.Func] < FuncToIndex[B.Func])));
-        });
 
     // Find the node for the last stack id, which should be the same
     // across all calls recorded for this id, and is the id for this
     // entry in the StackIdToMatchingCalls map.
     uint64_t LastId = It.getFirst();
-    ContextNode *LastNode = getNodeForStackId(LastId);
+    // All calls in this entry share the same last node.
+    ContextNode *LastNode = Calls[0].StackNodes.back();
     // We should only have kept stack ids that had nodes.
     assert(LastNode);
+    assert(LastNode == getNodeForStackId(LastId));
 
     if (LastNode->Recursive)
       continue;
@@ -2114,16 +2469,38 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
 #endif
 
     for (unsigned I = 0; I < Calls.size(); I++) {
-      auto &[Call, Ids, Func, SavedContextIds] = Calls[I];
+      auto &[Call, StackNodes, Func, SavedContextIds, TrimmedInlinedDupIds] =
+          Calls[I];
       assert(SavedContextIds.empty());
-      assert(LastId == Ids.back());
+      assert(LastNode == StackNodes.back());
 
 #ifndef NDEBUG
       // If this call has a different set of ids than the last one, clear the
       // set used to ensure they are sorted properly.
-      if (I > 0 && Ids != Calls[I - 1].StackIds)
+      if (I > 0 && StackNodes != Calls[I - 1].StackNodes)
         MatchingIdsFuncSet.clear();
 #endif
+
+      // Skip the calls matching this one (recorded in CallToMatchingCall when
+      // sorting above), which are adjacent to it, so that they get assigned to
+      // the same context node. Also note whether a call in a different
+      // function has the same stack ids.
+      bool DuplicateContextIds = false;
+      for (unsigned J = I + 1; J < Calls.size(); J++) {
+        auto &CallCtxInfo = Calls[J];
+        if (CallCtxInfo.StackNodes != StackNodes)
+          break;
+        auto *NextFunc = CallCtxInfo.Func;
+        if (NextFunc != Func) {
+          // We have another Call with the same ids but that cannot share this
+          // node, must duplicate ids for it.
+          DuplicateContextIds = true;
+          break;
+        }
+        assert(CallToMatchingCall.lookup(CallCtxInfo.Call).call() == Call);
+        // Update I so that it gets incremented correctly to skip this call.
+        I = J;
+      }
 
       // First compute the context ids for this stack id sequence (the
       // intersection of the context ids of the corresponding nodes).
@@ -2135,11 +2512,11 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
       ContextNode *CurNode = LastNode;
       bool Skip = false;
 
-      // Iterate backwards through the stack Ids, starting after the last Id
-      // in the list, which was handled once outside for all Calls.
-      for (auto IdIter = Ids.rbegin() + 1; IdIter != Ids.rend(); IdIter++) {
-        auto Id = *IdIter;
-        CurNode = getNodeForStackId(Id);
+      // Iterate backwards through the stack nodes, starting after the last
+      // one in the list, which was handled once outside for all Calls.
+      for (auto NodeIter = StackNodes.rbegin() + 1;
+           NodeIter != StackNodes.rend(); NodeIter++) {
+        CurNode = *NodeIter;
         // We should only have kept stack ids that had nodes.
         assert(CurNode);
 
@@ -2178,11 +2555,11 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
         continue;
 
       // If some of this call's stack ids did not have corresponding nodes (due
-      // to pruning), don't include any context ids for contexts that extend
+      // to trimming), don't include any context ids for contexts that extend
       // beyond these nodes. Otherwise we would be matching part of unrelated /
       // not fully matching stack contexts. To do this, subtract any context ids
       // found in caller nodes of the last node found above.
-      if (Ids.back() != getLastStackId(Call)) {
+      if (LastId != getLastStackId(Call)) {
         for (const auto &PE : LastNode->CallerEdges) {
           set_subtract(StackSequenceContextIds, PE->getContextIds());
           if (StackSequenceContextIds.empty())
@@ -2204,29 +2581,6 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
       MatchingIdsFuncSet.insert(Func);
 #endif
 
-      // Check if the next set of stack ids is the same (since the Calls vector
-      // of tuples is sorted by the stack ids we can just look at the next one).
-      // If so, save them in the CallToMatchingCall map so that they get
-      // assigned to the same context node, and skip them.
-      bool DuplicateContextIds = false;
-      for (unsigned J = I + 1; J < Calls.size(); J++) {
-        auto &CallCtxInfo = Calls[J];
-        auto &NextIds = CallCtxInfo.StackIds;
-        if (NextIds != Ids)
-          break;
-        auto *NextFunc = CallCtxInfo.Func;
-        if (NextFunc != Func) {
-          // We have another Call with the same ids but that cannot share this
-          // node, must duplicate ids for it.
-          DuplicateContextIds = true;
-          break;
-        }
-        auto &NextCall = CallCtxInfo.Call;
-        CallToMatchingCall[NextCall] = Call;
-        // Update I so that it gets incremented correctly to skip this call.
-        I = J;
-      }
-
       // If we don't have duplicate context ids, then we can assign all the
       // context ids computed for the original node sequence to this call.
       // If there are duplicate calls with the same stack ids then we synthesize
@@ -2240,6 +2594,8 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
               ? duplicateContextIds(StackSequenceContextIds, OldToNewContextIds)
               : StackSequenceContextIds;
       assert(!SavedContextIds.empty());
+      if (!OrigToTrimmedInlinedDups.empty())
+        AddTrimmedInlinedDups(SavedContextIds, LastNode);
 
       if (!DuplicateContextIds) {
         // Update saved last node's context ids to remove those that are
@@ -2255,7 +2611,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
   // Propagate the duplicate context ids over the graph.
   propagateDuplicateContextIds(OldToNewContextIds);
 
-  if (VerifyCCG)
+  if (Opts.memprof_verify_ccg)
     check();
 
   // Now perform a post-order traversal over the graph, starting with the
@@ -2272,7 +2628,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::updateStackNodes() {
 
   fixupImportantContexts();
 
-  if (VerifyCCG)
+  if (Opts.memprof_verify_ccg)
     check();
 }
 
@@ -2290,18 +2646,12 @@ uint64_t IndexCallsiteContextGraph::getLastStackId(IndexCall &Call) {
   return Index.getStackIdAtIndex(CallsiteContext.back());
 }
 
-static const std::string MemProfCloneSuffix = ".memprof.";
-
 static std::string getMemProfFuncName(Twine Base, unsigned CloneNo) {
   // We use CloneNo == 0 to refer to the original version, which doesn't get
   // renamed with a suffix.
   if (!CloneNo)
     return Base.str();
   return (Base + MemProfCloneSuffix + Twine(CloneNo)).str();
-}
-
-static bool isMemProfClone(const Function &F) {
-  return F.getName().contains(MemProfCloneSuffix);
 }
 
 // Return the clone number of the given function by extracting it from the
@@ -2342,50 +2692,146 @@ std::string IndexCallsiteContextGraph::getLabel(const FunctionSummary *Func,
   }
 }
 
-std::vector<uint64_t>
-ModuleCallsiteContextGraph::getStackIdsWithContextNodesForCall(
-    Instruction *Call) {
-  CallStack<MDNode, MDNode::op_iterator> CallsiteContext(
-      Call->getMetadata(LLVMContext::MD_callsite));
-  return getStackIdsWithContextNodes<MDNode, MDNode::op_iterator>(
-      CallsiteContext);
+std::string ModuleCallsiteContextGraph::getFuncName(const Function *Func,
+                                                    unsigned CloneNo) const {
+  if (!Func)
+    return "<unknown>";
+  return getMemProfFuncName(Func->getName(), CloneNo);
 }
 
-std::vector<uint64_t>
-IndexCallsiteContextGraph::getStackIdsWithContextNodesForCall(IndexCall &Call) {
+void ModuleCallsiteContextGraph::populateFunctionsWithCallers() {
+  // Any use (direct call, address taken, alias, etc.) means the function is
+  // referenced and may be reached by callers above the profiled context.
+  for (const auto &F : Mod)
+    if (!F.use_empty())
+      FunctionsWithCallers.insert(&F);
+}
+
+std::string IndexCallsiteContextGraph::getFuncName(const FunctionSummary *Func,
+                                                   unsigned CloneNo) const {
+  if (!Func)
+    return "<unknown>";
+  auto VI = FSToVIMap.find(Func);
+  if (VI != FSToVIMap.end()) {
+    if (!VI->second.name().empty())
+      return getMemProfFuncName(VI->second.name(), CloneNo);
+    return getMemProfFuncName("GUID:" + std::to_string(VI->second.getGUID()),
+                              CloneNo);
+  }
+  return getMemProfFuncName("<unknown>", CloneNo);
+}
+
+bool IndexCallsiteContextGraph::isFuncDead(const FunctionSummary *Func) const {
+  return Index.withGlobalValueDeadStripping() && Func && !Func->isLive();
+}
+
+void IndexCallsiteContextGraph::populateFunctionsWithCallers() {
+  for (const auto &I : Index) {
+    auto VI = Index.getValueInfo(I);
+    for (const auto &S : VI.getSummaryList()) {
+      if (!GlobalValue::isLocalLinkage(S->linkage()) &&
+          !isPrevailing(VI.getGUID(), S.get()))
+        continue;
+      if (Index.withGlobalValueDeadStripping() && !S->isLive())
+        continue;
+      auto AddReferenced = [&](ValueInfo RefVI) {
+        for (const auto &RefS : RefVI.getSummaryList()) {
+          const GlobalValueSummary *Base = RefS->getBaseObject();
+          if (const auto *RefFS = dyn_cast<FunctionSummary>(Base))
+            FunctionsWithCallers.insert(RefFS);
+        }
+      };
+      // Address-taken references (e.g. from vtables or function pointers).
+      for (const auto &RefVI : S->refs())
+        AddReferenced(RefVI);
+      // Direct calls.
+      if (const auto *FS = dyn_cast<FunctionSummary>(S.get()))
+        for (const auto &CallEdge : FS->calls())
+          AddReferenced(CallEdge.first);
+    }
+  }
+}
+
+std::vector<ModuleCallsiteContextGraph::ContextNode *>
+ModuleCallsiteContextGraph::getStackNodesForCall(Instruction *Call) {
+  CallStack<MDNode, MDNode::op_iterator> CallsiteContext(
+      Call->getMetadata(LLVMContext::MD_callsite));
+  return getStackNodesForCallsite<MDNode, MDNode::op_iterator>(CallsiteContext);
+}
+
+std::vector<IndexCallsiteContextGraph::ContextNode *>
+IndexCallsiteContextGraph::getStackNodesForCall(IndexCall &Call) {
   assert(isa<CallsiteInfo *>(Call));
   CallStack<CallsiteInfo, SmallVector<unsigned>::const_iterator>
       CallsiteContext(dyn_cast_if_present<CallsiteInfo *>(Call));
-  return getStackIdsWithContextNodes<CallsiteInfo,
-                                     SmallVector<unsigned>::const_iterator>(
+  return getStackNodesForCallsite<CallsiteInfo,
+                                  SmallVector<unsigned>::const_iterator>(
       CallsiteContext);
 }
 
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 template <class NodeT, class IteratorT>
-std::vector<uint64_t>
-CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::getStackIdsWithContextNodes(
+std::vector<
+    typename CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::ContextNode *>
+CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::getStackNodesForCallsite(
     CallStack<NodeT, IteratorT> &CallsiteContext) {
-  std::vector<uint64_t> StackIds;
+  std::vector<ContextNode *> StackNodes;
   for (auto IdOrIndex : CallsiteContext) {
     auto StackId = getStackId(IdOrIndex);
     ContextNode *Node = getNodeForStackId(StackId);
     if (!Node)
       break;
-    StackIds.push_back(StackId);
+    StackNodes.push_back(Node);
   }
-  return StackIds;
+  return StackNodes;
+}
+
+// Returns true if the address of one of F's blocks escapes F, e.g. through a
+// computed-goto jump table in a global variable. CloneFunction only remaps
+// block addresses used within the function body, so a clone of such a function
+// would load the original function's block addresses and jump into the
+// original function. This is the condition ModuleSummaryAnalysis uses to mark a
+// function not eligible for import.
+static bool hasEscapingBlockAddress(const Function &F) {
+  for (const BasicBlock &BB : F) {
+    if (!BB.hasAddressTaken())
+      continue;
+    for (const User *U :
+         BlockAddress::get(const_cast<BasicBlock *>(&BB))->users())
+      if (!isa<CallBrInst>(U))
+        return true;
+  }
+  return false;
 }
 
 ModuleCallsiteContextGraph::ModuleCallsiteContextGraph(
     Module &M,
     llvm::function_ref<OptimizationRemarkEmitter &(Function *)> OREGetter)
-    : Mod(M), OREGetter(OREGetter) {
+    : CallsiteContextGraph(getIPOOptions(M)), Mod(M), OREGetter(OREGetter) {
   // Map for keeping track of the largest cold contexts up to the number given
-  // by MemProfTopNImportant. Must be a std::map (not DenseMap) because keys
+  // by -memprof-top-n-important. Must be a std::map (not DenseMap) because keys
   // must be sorted.
   std::map<uint64_t, uint32_t> TotalSizeToContextIdTopNCold;
   for (auto &F : M) {
+    // Don't consider functions whose block addresses escape for cloning (see
+    // hasEscapingBlockAddress). Strip their memprof metadata so their
+    // allocations keep the default behavior.
+    if (hasEscapingBlockAddress(F)) {
+      bool HasMemProfMetadata = false;
+      for (auto &BB : F) {
+        for (auto &I : BB) {
+          if (!I.getMetadata(LLVMContext::MD_memprof) &&
+              !I.getMetadata(LLVMContext::MD_callsite))
+            continue;
+          HasMemProfMetadata = true;
+          I.setMetadata(LLVMContext::MD_memprof, nullptr);
+          I.setMetadata(LLVMContext::MD_callsite, nullptr);
+        }
+      }
+      if (HasMemProfMetadata)
+        NumFuncsSkippedUnsafeToClone++;
+      continue;
+    }
     std::vector<CallInfo> CallsWithMetadata;
     for (auto &BB : F) {
       for (auto &I : BB) {
@@ -2426,7 +2872,8 @@ ModuleCallsiteContextGraph::ModuleCallsiteContextGraph(
           }
           // If exporting the graph to dot and an allocation id of interest was
           // specified, record all the context ids for this allocation node.
-          if (ExportToDot && AllocNode->OrigStackOrAllocId == AllocIdForDot)
+          if (Opts.memprof_export_to_dot &&
+              AllocNode->OrigStackOrAllocId == Opts.memprof_dot_alloc_id)
             DotAllocContextIds = AllocNode->getContextIds();
           assert(AllocNode->AllocTypes != (uint8_t)AllocationType::None);
           // Memprof and callsite metadata on memory allocations no longer
@@ -2444,17 +2891,17 @@ ModuleCallsiteContextGraph::ModuleCallsiteContextGraph(
       FuncToCallsWithMetadata[&F] = CallsWithMetadata;
   }
 
-  if (DumpCCG) {
+  if (Opts.memprof_dump_ccg) {
     dbgs() << "CCG before updating call stack chains:\n";
     dbgs() << *this;
   }
 
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("prestackupdate");
 
   updateStackNodes();
 
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("poststackupdate");
 
   handleCallsitesWithMultipleTargets();
@@ -2503,10 +2950,10 @@ IndexCallsiteContextGraph::findAliaseeGUIDsPrevailingInDifferentModule() {
 }
 
 IndexCallsiteContextGraph::IndexCallsiteContextGraph(
-    ModuleSummaryIndex &Index,
+    const IPOOptions &Opts, ModuleSummaryIndex &Index,
     llvm::function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing)
-    : Index(Index), isPrevailing(isPrevailing) {
+    : CallsiteContextGraph(Opts), Index(Index), isPrevailing(isPrevailing) {
   // Since we use the aliasee summary info to create the necessary clones for
   // its aliases, conservatively skip recording the aliasee function's callsites
   // in the CCG for any that are prevailing in a different module than one of
@@ -2515,7 +2962,7 @@ IndexCallsiteContextGraph::IndexCallsiteContextGraph(
   DenseSet<GlobalValue::GUID> GUIDsToSkip =
       findAliaseeGUIDsPrevailingInDifferentModule();
   // Map for keeping track of the largest cold contexts up to the number given
-  // by MemProfTopNImportant. Must be a std::map (not DenseMap) because keys
+  // by -memprof-top-n-important. Must be a std::map (not DenseMap) because keys
   // must be sorted.
   std::map<uint64_t, uint32_t> TotalSizeToContextIdTopNCold;
   // Sort by GUID for deterministic graph construction order.
@@ -2540,6 +2987,15 @@ IndexCallsiteContextGraph::IndexCallsiteContextGraph(
       auto *FS = dyn_cast<FunctionSummary>(S.get());
       if (!FS)
         continue;
+      // ModuleSummaryAnalysis marks functions whose block addresses escape with
+      // HasEscapingBlockAddress (see hasEscapingBlockAddress). Don't consider
+      // those for cloning. Their allocation versions stay unassigned, so the
+      // backends leave those allocations with the default behavior.
+      if (FS->fflags().HasEscapingBlockAddress) {
+        if (!FS->allocs().empty() || !FS->callsites().empty())
+          NumFuncsSkippedUnsafeToClone++;
+        continue;
+      }
       std::vector<CallInfo> CallsWithMetadata;
       if (!FS->allocs().empty()) {
         for (auto &AN : FS->mutableAllocs()) {
@@ -2576,7 +3032,8 @@ IndexCallsiteContextGraph::IndexCallsiteContextGraph(
           }
           // If exporting the graph to dot and an allocation id of interest was
           // specified, record all the context ids for this allocation node.
-          if (ExportToDot && AllocNode->OrigStackOrAllocId == AllocIdForDot)
+          if (Opts.memprof_export_to_dot &&
+              AllocNode->OrigStackOrAllocId == Opts.memprof_dot_alloc_id)
             DotAllocContextIds = AllocNode->getContextIds();
           assert(AllocNode->AllocTypes != (uint8_t)AllocationType::None);
           // Initialize version 0 on the summary alloc node to the current alloc
@@ -2601,17 +3058,17 @@ IndexCallsiteContextGraph::IndexCallsiteContextGraph(
     }
   }
 
-  if (DumpCCG) {
+  if (Opts.memprof_dump_ccg) {
     dbgs() << "CCG before updating call stack chains:\n";
     dbgs() << *this;
   }
 
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("prestackupdate");
 
   updateStackNodes();
 
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("poststackupdate");
 
   handleCallsitesWithMultipleTargets();
@@ -2966,7 +3423,7 @@ bool ModuleCallsiteContextGraph::findProfiledCalleeThroughTailCalls(
     bool &FoundMultipleCalleeChains) {
   // Stop recursive search if we have already explored the maximum specified
   // depth.
-  if (Depth > TailCallSearchDepth)
+  if (Depth > Opts.memprof_tail_call_search_depth)
     return false;
 
   auto SaveCallsiteInfo = [&](Instruction *Callsite, Function *F) {
@@ -3087,6 +3544,16 @@ bool ModuleCallsiteContextGraph::calleeMatchesFunc(
     return false;
   }
 
+  // Reject the discovered tail-call chain if any intermediate function is
+  // unsafe to clone (see hasEscapingBlockAddress). Checking here rather than
+  // during the search preserves multi-chain ambiguity detection.
+  if (llvm::any_of(FoundCalleeChain, [](const auto &Entry) {
+        return hasEscapingBlockAddress(*Entry.second);
+      })) {
+    FoundCalleeChain.clear();
+    return false;
+  }
+
   return true;
 }
 
@@ -3107,25 +3574,38 @@ bool ModuleCallsiteContextGraph::sameCallee(Instruction *Call1,
 
 bool IndexCallsiteContextGraph::findProfiledCalleeThroughTailCalls(
     ValueInfo ProfiledCallee, ValueInfo CurCallee, unsigned Depth,
-    std::vector<std::pair<IndexCall, FunctionSummary *>> &FoundCalleeChain,
+    std::vector<std::pair<ValueInfo, FunctionSummary *>> &FoundCalleeChain,
     bool &FoundMultipleCalleeChains) {
   // Stop recursive search if we have already explored the maximum specified
   // depth.
-  if (Depth > TailCallSearchDepth)
+  if (Depth > Opts.memprof_tail_call_search_depth)
     return false;
 
-  auto CreateAndSaveCallsiteInfo = [&](ValueInfo Callee, FunctionSummary *FS) {
-    // Make a CallsiteInfo for each discovered callee, if one hasn't already
-    // been synthesized.
-    if (!FunctionCalleesToSynthesizedCallsiteInfos.count(FS) ||
-        !FunctionCalleesToSynthesizedCallsiteInfos[FS].count(Callee))
-      // StackIds is empty (we don't have debug info available in the index for
-      // these callsites)
-      FunctionCalleesToSynthesizedCallsiteInfos[FS][Callee] =
-          std::make_unique<CallsiteInfo>(Callee, SmallVector<unsigned>());
-    CallsiteInfo *NewCallsiteInfo =
-        FunctionCalleesToSynthesizedCallsiteInfos[FS][Callee].get();
-    FoundCalleeChain.push_back({NewCallsiteInfo, FS});
+  // Record each discovered tail call (callee and calling function) in the
+  // chain. The CallsiteInfo records are only synthesized by the caller once
+  // the search succeeds, since the chain is discarded if the profiled callee
+  // is found through multiple chains.
+  auto SaveTailCall = [&](ValueInfo Callee, FunctionSummary *FS) {
+    FoundCalleeChain.push_back({Callee, FS});
+  };
+
+  // Returns true if the given tail call callee is the profiled callee, or is
+  // an alias of it. Only the aliasee's function summary gets a context node
+  // (see calleeMatchesFunc), so the profiled callee is always the aliasee. The
+  // synthesized callsite record is still keyed by the alias (the callee of the
+  // call edge), which is what the ThinLTO backend looks up for the tail call
+  // (see findValueInfoForGV).
+  auto IsProfiledCallee = [&](ValueInfo Callee) {
+    if (Callee == ProfiledCallee)
+      return true;
+    for (auto &S : Callee.getSummaryList()) {
+      if (!GlobalValue::isLocalLinkage(S->linkage()) &&
+          !isPrevailing(Callee.getGUID(), S.get()))
+        continue;
+      auto *AS = dyn_cast<AliasSummary>(S.get());
+      return AS && AS->getAliaseeVI() == ProfiledCallee;
+    }
+    return false;
   };
 
   // Look for tail calls in this function, and check if they either call the
@@ -3147,7 +3627,13 @@ bool IndexCallsiteContextGraph::findProfiledCalleeThroughTailCalls(
     for (auto &CallEdge : FS->calls()) {
       if (!CallEdge.second.hasTailCall())
         continue;
-      if (CallEdge.first == ProfiledCallee) {
+      // Edges marked indirect are the profiled targets of indirect calls.
+      // If the tail call is indirect, the ThinLTO backend will perform
+      // ICP to the target in order to call a clone of it.
+      if (CallEdge.second.hasIndirectCall() &&
+          !Opts.memprof_indirect_tail_call_search)
+        continue;
+      if (IsProfiledCallee(CallEdge.first)) {
         if (FoundSingleCalleeChain) {
           FoundMultipleCalleeChains = true;
           return false;
@@ -3157,7 +3643,9 @@ bool IndexCallsiteContextGraph::findProfiledCalleeThroughTailCalls(
         FoundProfiledCalleeDepth += Depth;
         if (Depth > FoundProfiledCalleeMaxDepth)
           FoundProfiledCalleeMaxDepth = Depth;
-        CreateAndSaveCallsiteInfo(CallEdge.first, FS);
+        if (CallEdge.second.hasIndirectCall())
+          FoundProfiledCalleeIndirectTailCallCount++;
+        SaveTailCall(CallEdge.first, FS);
         // Add FS to FSToVIMap  in case it isn't already there.
         assert(!FSToVIMap.count(FS) || FSToVIMap[FS] == FSVI);
         FSToVIMap[FS] = FSVI;
@@ -3172,7 +3660,9 @@ bool IndexCallsiteContextGraph::findProfiledCalleeThroughTailCalls(
           return false;
         }
         FoundSingleCalleeChain = true;
-        CreateAndSaveCallsiteInfo(CallEdge.first, FS);
+        if (CallEdge.second.hasIndirectCall())
+          FoundProfiledCalleeIndirectTailCallCount++;
+        SaveTailCall(CallEdge.first, FS);
         // Add FS to FSToVIMap  in case it isn't already there.
         assert(!FSToVIMap.count(FS) || FSToVIMap[FS] == FSVI);
         FSToVIMap[FS] = FSVI;
@@ -3221,8 +3711,10 @@ bool IndexCallsiteContextGraph::calleeMatchesFunc(
   // bookkeeping of the created chain of new nodes for each mismatch.
   unsigned Depth = 1;
   bool FoundMultipleCalleeChains = false;
-  if (!findProfiledCalleeThroughTailCalls(
-          FuncVI, Callee, Depth, FoundCalleeChain, FoundMultipleCalleeChains)) {
+  std::vector<std::pair<ValueInfo, FunctionSummary *>> FoundCalleeVIChain;
+  if (!findProfiledCalleeThroughTailCalls(FuncVI, Callee, Depth,
+                                          FoundCalleeVIChain,
+                                          FoundMultipleCalleeChains)) {
     LLVM_DEBUG(dbgs() << "Not found through unique tail call chain: " << FuncVI
                       << " from " << FSToVIMap[CallerFunc]
                       << " that actually called " << Callee
@@ -3233,6 +3725,30 @@ bool IndexCallsiteContextGraph::calleeMatchesFunc(
     if (FoundMultipleCalleeChains)
       FoundProfiledCalleeNonUniquelyCount++;
     return false;
+  }
+
+  // Reject the discovered tail-call chain if any intermediate function has
+  // escaping block addresses and is therefore unsafe to clone. Checking here
+  // rather than during the search preserves multi-chain ambiguity detection.
+  if (llvm::any_of(FoundCalleeVIChain, [](const auto &Entry) {
+        return Entry.second->fflags().HasEscapingBlockAddress;
+      }))
+    return false;
+
+  // Now that we know the chain is unique, synthesize a CallsiteInfo for each
+  // tail call in it, if one hasn't already been synthesized (e.g. for a chain
+  // to a different profiled callee through the same tail call). These are only
+  // added to the function summaries once the graph is destroyed (see
+  // ~IndexCallsiteContextGraph).
+  for (auto &[CalleeVI, FS] : FoundCalleeVIChain) {
+    auto &CallsiteInfoPtr =
+        FunctionCalleesToSynthesizedCallsiteInfos[FS][CalleeVI];
+    if (!CallsiteInfoPtr)
+      // StackIds is empty (we don't have debug info available in the index for
+      // these callsites)
+      CallsiteInfoPtr =
+          std::make_unique<CallsiteInfo>(CalleeVI, SmallVector<unsigned>());
+    FoundCalleeChain.push_back({CallsiteInfoPtr.get(), FS});
   }
 
   return true;
@@ -3336,6 +3852,271 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::print(
 }
 
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
+void CallsiteContextGraph<DerivedCCG, FuncTy,
+                          CallTy>::capturePreCloningContextInfo() {
+  for (const auto &Entry : AllocationCallToContextNodeMap) {
+    const ContextNode *AllocNode = Entry.second;
+    // Remember whether any caller of this allocation matched a call, so that
+    // the report can distinguish "no matched callers" from an allocation whose
+    // callers are simply not part of this context.
+    for (const auto &Edge : AllocNode->CallerEdges) {
+      if (!Edge->isRemoved() && Edge->Caller->hasCall()) {
+        PreCloningAllocHasMatchedCaller.insert(AllocNode);
+        break;
+      }
+    }
+    DenseSet<uint32_t> ContextIds = AllocNode->getContextIds();
+    for (uint32_t Id : ContextIds) {
+      PreCloningContextInfo Info;
+      // Walk the caller edges carrying this context id from the allocation
+      // node outwards to build the chain of nodes for this context. Each node
+      // is visited once; backedges (recursive cycles) are only followed when
+      // no other caller edge carries the id, so that the chain reflects the
+      // context's stack order rather than looping.
+      Info.Chain.push_back(AllocNode);
+      SmallPtrSet<const ContextNode *, 16> Visited;
+      Visited.insert(AllocNode);
+      const ContextNode *Cur = AllocNode;
+      while (true) {
+        const ContextNode *Next = nullptr;
+        for (const auto &Edge : Cur->CallerEdges) {
+          if (Edge->isRemoved() || Edge->IsBackedge)
+            continue;
+          if (Edge->getContextIds().contains(Id) &&
+              !Visited.contains(Edge->Caller)) {
+            Next = Edge->Caller;
+            break;
+          }
+        }
+        if (!Next) {
+          for (const auto &Edge : Cur->CallerEdges) {
+            if (Edge->isRemoved())
+              continue;
+            if (Edge->getContextIds().contains(Id) &&
+                !Visited.contains(Edge->Caller)) {
+              Next = Edge->Caller;
+              break;
+            }
+          }
+        }
+        if (!Next)
+          break;
+        Visited.insert(Next);
+        Info.Chain.push_back(Next);
+        Cur = Next;
+      }
+
+      // Find the outermost node (walking from the allocation) such that it
+      // and all nodes below it matched a call, and record why the first
+      // unmatched node (if any) did not match.
+      Info.MaxMatchedFrame = 0;
+      for (unsigned I = 1; I < Info.Chain.size(); ++I) {
+        if (Info.Chain[I]->hasCall()) {
+          Info.MaxMatchedFrame = I;
+        } else {
+          const ContextNode *Unmatched = Info.Chain[I];
+          Info.UnmatchedStackId = Unmatched->OrigStackOrAllocId;
+          Info.StoppedAtRecursive = Unmatched->Recursive;
+          // A calling function is known for the unmatched node only when a
+          // call in that function was considered and rejected because its
+          // callee did not match the node's callee.
+          if (auto It = NodeToCallingFunc.find(Unmatched);
+              It != NodeToCallingFunc.end()) {
+            Info.StoppedAtMismatchedCallee = true;
+            Info.UnmatchedCallingFunc = It->second;
+          }
+          break;
+        }
+      }
+
+      // If the whole context matched, check whether its outermost node has
+      // matched callers reached by other contexts: then this context was
+      // trimmed below them, and clones of those callers can change which
+      // allocation clone it reaches.
+      if (Info.MaxMatchedFrame > 0 &&
+          Info.MaxMatchedFrame + 1 == Info.Chain.size()) {
+        const ContextNode *OutermostMatchedNode =
+            Info.Chain[Info.MaxMatchedFrame];
+        for (const auto &Edge : OutermostMatchedNode->CallerEdges) {
+          if (!Edge->isRemoved() && Edge->Caller->hasCall()) {
+            Info.OutermostMatchedNodeHasOtherCallers = true;
+            break;
+          }
+        }
+      }
+
+      PreCloningContextInfoMap[Id] = std::move(Info);
+    }
+  }
+}
+
+template <typename DerivedCCG, typename FuncTy, typename CallTy>
+std::string
+CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::formatContextReportSuffix(
+    const ContextNode *Node, uint32_t Id) const {
+  auto InfoIt = PreCloningContextInfoMap.find(Id);
+  if (InfoIt == PreCloningContextInfoMap.end())
+    return "";
+  const PreCloningContextInfo &Info = InfoIt->second;
+
+  // 1. The allocation function (clone) the context's allocation node ended up
+  // in, with a qualifier when it is dead, or when the context has callers in
+  // the profile but none of the allocation's callers matched (either because
+  // nothing references the function at all, or because the references did not
+  // match the profiled callsites).
+  const ContextNode *OrigAlloc = Node->getOrigNode();
+  const FuncTy *AllocFunc = getCallingFunc(OrigAlloc);
+  unsigned AllocCloneNo = Node->Call.cloneNo();
+  std::string AllocFuncStr = getFuncName(AllocFunc, AllocCloneNo);
+  if (isFuncDead(AllocFunc)) {
+    AllocFuncStr += " (dead)";
+  } else if (!PreCloningAllocHasMatchedCaller.contains(OrigAlloc) &&
+             Info.Chain.size() > 1) {
+    // Distinguish a function with no references in the IR/summary (it may
+    // still be referenced from native objects) from one whose references did
+    // not match.
+    AllocFuncStr += AllocFunc && !FunctionsWithCallers.contains(AllocFunc)
+                        ? " (no references in IR/summary)"
+                        : " (no matched callers)";
+  }
+
+  // 2. How far the context matched: all of it ("matched N frames to F", or
+  // "trimmed at frame N in F" when F has callers above that the context does
+  // not cover), or up to an unmatched node (with the reason and stack id).
+  unsigned TotalFrames = Info.Chain.size() > 0 ? Info.Chain.size() - 1 : 0;
+  unsigned Matched = Info.MaxMatchedFrame;
+  std::string StatusStr;
+  if (TotalFrames == 0) {
+    StatusStr = "inlined into leaf";
+  } else if (Matched < TotalFrames) {
+    // Where and why matching stopped: the first unmatched node was either a
+    // recursive callsite (not matched when recursive callsites are disabled),
+    // a callsite whose IR callee did not match the profiled callee, or a
+    // callsite with no matching call at all.
+    if (Info.StoppedAtRecursive)
+      StatusStr = "unmatched recursive callsite";
+    else if (Info.StoppedAtMismatchedCallee)
+      StatusStr = "unmatched callsite (mismatched callee in " +
+                  getFuncName(Info.UnmatchedCallingFunc, 0) + ")";
+    else
+      StatusStr = "unmatched callsite";
+    StatusStr += " at frame " + std::to_string(Matched + 1) + "/" +
+                 std::to_string(TotalFrames) + " (stack id " +
+                 std::to_string(Info.UnmatchedStackId) + ")";
+  } else {
+    const ContextNode *OutermostMatchedNode = Info.Chain[Matched];
+    const FuncTy *OutermostMatchedFunc = getCallingFunc(OutermostMatchedNode);
+    unsigned NumOutermostMatchedFuncClones =
+        std::max<unsigned>(1, FuncToNumClones.lookup(OutermostMatchedFunc));
+    bool HasCallersAbove =
+        NumOutermostMatchedFuncClones > 1 ||
+        Info.OutermostMatchedNodeHasOtherCallers ||
+        (OutermostMatchedFunc &&
+         FunctionsWithCallers.contains(OutermostMatchedFunc));
+    if (HasCallersAbove) {
+      StatusStr = "trimmed at frame " + std::to_string(Matched) + " in " +
+                  getFuncName(OutermostMatchedFunc, 0);
+    } else {
+      StatusStr = "matched " + std::to_string(Matched) + " frames to " +
+                  getFuncName(OutermostMatchedFunc, 0);
+    }
+  }
+
+  // 3. The post-cloning call paths: starting from each function clone of the
+  // outermost matched caller, follow the callee clones assigned to the
+  // context's callsites down to the allocation clone reached, and report the
+  // hint that clone ended up with. Paths reaching the same allocation clone
+  // are reported once.
+  std::string ReachesStr;
+  if (Matched >= 1) {
+    const ContextNode *OutermostMatchedNode = Info.Chain[Matched];
+    const FuncTy *OutermostMatchedFunc = getCallingFunc(OutermostMatchedNode);
+    unsigned NumOutermostMatchedFuncClones =
+        std::max<unsigned>(1, FuncToNumClones.lookup(OutermostMatchedFunc));
+    ReachesStr = "; reaches ";
+    // Allocation clones (by clone number) already reported for this context.
+    // Different function clones of the outermost matched caller often lead to
+    // the same allocation clone; such paths are reported only once, for the
+    // first caller clone reaching that allocation clone.
+    SmallSet<unsigned, 4> ReportedAllocClones;
+    bool FirstPath = true;
+    for (unsigned OutermostMatchedFuncClone = 0;
+         OutermostMatchedFuncClone < NumOutermostMatchedFuncClones;
+         ++OutermostMatchedFuncClone) {
+      // PathFuncs/PathClones[S] is the function and clone number at step S of
+      // the path, from the outermost matched caller (S = 0) down to the
+      // allocation function (S = Matched).
+      std::vector<const FuncTy *> PathFuncs(Matched + 1);
+      std::vector<unsigned> PathClones(Matched + 1);
+      PathFuncs[0] = OutermostMatchedFunc;
+      PathClones[0] = OutermostMatchedFuncClone;
+      unsigned CurClone = OutermostMatchedFuncClone;
+      for (unsigned Step = 0; Step < Matched; ++Step) {
+        unsigned FrameIdx = Matched - Step;
+        const ContextNode *CallNode = Info.Chain[FrameIdx];
+        unsigned NextClone =
+            OrigNodeAndCloneToCalleeClone.lookup({CallNode, CurClone});
+        const FuncTy *CalleeFunc = getCallingFunc(Info.Chain[FrameIdx - 1]);
+        PathFuncs[Step + 1] = CalleeFunc;
+        PathClones[Step + 1] = NextClone;
+        CurClone = NextClone;
+      }
+
+      if (!ReportedAllocClones.insert(CurClone).second)
+        continue;
+      if (!FirstPath)
+        ReachesStr += ", ";
+      FirstPath = false;
+
+      const ContextNode *ReachedAlloc =
+          OrigAllocAndCloneToNode.lookup({OrigAlloc, CurClone});
+      // Report the hint actually applied to the reached allocation clone
+      // (which accounts for allocTypeToUse and MinClonedColdBytePercent),
+      // rather than the graph node's (possibly ambiguous) AllocTypes.
+      std::string ReachedTypeStr;
+      if (ReachedAlloc)
+        ReachedTypeStr = getAllocTypeString(
+            (uint8_t)getAllocationCallType(ReachedAlloc->Call));
+      else if (CurClone == 0)
+        ReachedTypeStr =
+            getAllocTypeString((uint8_t)getAllocationCallType(OrigAlloc->Call));
+      else
+        ReachedTypeStr = "None";
+
+      // Print the path, eliding runs of uncloned (or cloned) functions in the
+      // middle of paths longer than
+      // -memprof-report-hinted-sizes-detail-max-path-len; the ends and every
+      // transition between cloned and uncloned functions are kept.
+      std::string PathStr;
+      bool SkippedPrev = false;
+      bool PrintFullPath =
+          Matched + 1 <= Opts.memprof_report_hinted_sizes_detail_max_path_len;
+      for (unsigned S = 0; S <= Matched; ++S) {
+        bool IsCloned = PathClones[S] > 0;
+        bool PrevCloned = S > 0 ? (PathClones[S - 1] > 0) : IsCloned;
+        bool NextCloned = S + 1 <= Matched ? (PathClones[S + 1] > 0) : IsCloned;
+        bool Include = PrintFullPath || (S <= 1) || (S + 1 >= Matched) ||
+                       (IsCloned != PrevCloned) || (IsCloned != NextCloned);
+        if (!Include) {
+          if (!SkippedPrev) {
+            PathStr += " -> ...";
+            SkippedPrev = true;
+          }
+          continue;
+        }
+        SkippedPrev = false;
+        if (!PathStr.empty())
+          PathStr += " -> ";
+        PathStr += getFuncName(PathFuncs[S], PathClones[S]);
+      }
+      ReachesStr += ReachedTypeStr + " via " + PathStr;
+    }
+  }
+
+  return " [alloc in " + AllocFuncStr + "; " + StatusStr + ReachesStr + "]";
+}
+
+template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::printTotalSizes(
     raw_ostream &OS,
     function_ref<void(StringRef, StringRef, const Twine &)> EmitRemark) const {
@@ -3352,6 +4133,17 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::printTotalSizes(
     for (auto Id : SortedIds) {
       auto TypeI = ContextIdToAllocationType.find(Id);
       assert(TypeI != ContextIdToAllocationType.end());
+      std::string Suffix;
+      bool ComputedSuffix = false;
+      auto GetSuffix = [&]() -> const std::string & {
+        if (!ComputedSuffix) {
+          Suffix = Opts.memprof_report_hinted_sizes_detail
+                       ? formatContextReportSuffix(Node, Id)
+                       : "";
+          ComputedSuffix = true;
+        }
+        return Suffix;
+      };
       auto CSI = ContextIdToContextSizeInfos.find(Id);
       if (CSI != ContextIdToContextSizeInfos.end()) {
         for (auto &Info : CSI->second) {
@@ -3360,13 +4152,14 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::printTotalSizes(
               " full allocation context " + std::to_string(Info.FullStackId) +
               " with total size " + std::to_string(Info.TotalSize) + " is " +
               getAllocTypeString(Node->AllocTypes) + " after cloning";
-          if (allocTypeToUse(Node->AllocTypes) != AllocTypeFromCall)
+          if (allocTypeToUse(Node->AllocTypes) !=
+              allocTypeToUse((uint8_t)AllocTypeFromCall))
             Msg += " marked " + getAllocTypeString((uint8_t)AllocTypeFromCall) +
                    " due to cold byte percent";
           // Print the internal context id to aid debugging and visualization.
           Msg += " (internal context id " + std::to_string(Id) + ")";
           if (MemProfReportHintedSizes)
-            OS << Msg << "\n";
+            OS << Msg << GetSuffix() << "\n";
           if (EmitRemark)
             EmitRemark(DEBUG_TYPE, "MemProfReport", Msg);
         }
@@ -3376,13 +4169,14 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::printTotalSizes(
             "MemProf hinting: " + getAllocTypeString((uint8_t)TypeI->second) +
             " context is " + getAllocTypeString(Node->AllocTypes) +
             " after cloning";
-        if (allocTypeToUse(Node->AllocTypes) != AllocTypeFromCall)
+        if (allocTypeToUse(Node->AllocTypes) !=
+            allocTypeToUse((uint8_t)AllocTypeFromCall))
           Msg += " marked " + getAllocTypeString((uint8_t)AllocTypeFromCall) +
                  " due to cold byte percent";
         // Print the internal context id to aid debugging and visualization.
         Msg += " (internal context id " + std::to_string(Id) + ")";
         if (MemProfReportHintedSizes)
-          OS << Msg << "\n";
+          OS << Msg << GetSuffix() << "\n";
         if (EmitRemark)
           EmitRemark(DEBUG_TYPE, "MemProfReport", Msg);
       }
@@ -3447,16 +4241,7 @@ struct GraphTraits<const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *> {
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 struct DOTGraphTraits<const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *>
     : public DefaultDOTGraphTraits {
-  DOTGraphTraits(bool IsSimple = false) : DefaultDOTGraphTraits(IsSimple) {
-    // If the user requested the full graph to be exported, but provided an
-    // allocation id, or if the user gave a context id and requested more than
-    // just a specific context to be exported, note that highlighting is
-    // enabled.
-    DoHighlight =
-        (AllocIdForDot.getNumOccurrences() && DotGraphScope == DotScope::All) ||
-        (ContextIdForDot.getNumOccurrences() &&
-         DotGraphScope != DotScope::Context);
-  }
+  DOTGraphTraits(bool IsSimple = false) : DefaultDOTGraphTraits(IsSimple) {}
 
   using GraphType = const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *;
   using GTraits = GraphTraits<GraphType>;
@@ -3494,12 +4279,13 @@ struct DOTGraphTraits<const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *>
     // If highlighting enabled, see if this node contains any of the context ids
     // of interest. If so, it will use a different color and a larger fontsize
     // (which makes the node larger as well).
+    const IPOOptions &Opts = G->Opts;
+    bool DoHighlight = doHighlight(Opts);
     bool Highlight = false;
     if (DoHighlight) {
-      assert(ContextIdForDot.getNumOccurrences() ||
-             AllocIdForDot.getNumOccurrences());
-      if (ContextIdForDot.getNumOccurrences())
-        Highlight = ContextIds.contains(ContextIdForDot);
+      assert(Opts.memprof_dot_context_id || Opts.memprof_dot_alloc_id);
+      if (Opts.memprof_dot_context_id)
+        Highlight = ContextIds.contains(*Opts.memprof_dot_context_id);
       else
         Highlight = set_intersects(ContextIds, G->DotAllocContextIds);
     }
@@ -3510,7 +4296,8 @@ struct DOTGraphTraits<const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *>
     if (Highlight)
       AttributeString += ",fontsize=\"30\"";
     AttributeString +=
-        (Twine(",fillcolor=\"") + getColor(Node->AllocTypes, Highlight) + "\"")
+        (Twine(",fillcolor=\"") +
+         getColor(Node->AllocTypes, Highlight, DoHighlight) + "\"")
             .str();
     if (Node->CloneOf) {
       AttributeString += ",color=\"blue\"";
@@ -3527,16 +4314,17 @@ struct DOTGraphTraits<const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *>
     // of interest. If so, it will use a different color and a heavier arrow
     // size and weight (the larger weight makes the highlighted path
     // straighter).
+    const IPOOptions &Opts = G->Opts;
+    bool DoHighlight = doHighlight(Opts);
     bool Highlight = false;
     if (DoHighlight) {
-      assert(ContextIdForDot.getNumOccurrences() ||
-             AllocIdForDot.getNumOccurrences());
-      if (ContextIdForDot.getNumOccurrences())
-        Highlight = Edge->ContextIds.contains(ContextIdForDot);
+      assert(Opts.memprof_dot_context_id || Opts.memprof_dot_alloc_id);
+      if (Opts.memprof_dot_context_id)
+        Highlight = Edge->ContextIds.contains(*Opts.memprof_dot_context_id);
       else
         Highlight = set_intersects(Edge->ContextIds, G->DotAllocContextIds);
     }
-    auto Color = getColor(Edge->AllocTypes, Highlight);
+    auto Color = getColor(Edge->AllocTypes, Highlight, DoHighlight);
     std::string AttributeString =
         (Twine("tooltip=\"") + getContextIds(Edge->ContextIds) + "\"" +
          // fillcolor is the arrow head and color is the line
@@ -3556,16 +4344,28 @@ struct DOTGraphTraits<const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *>
   static bool isNodeHidden(NodeRef Node, GraphType G) {
     if (Node->isRemoved())
       return true;
+    const IPOOptions &Opts = G->Opts;
     // If a scope smaller than the full graph was requested, see if this node
     // contains any of the context ids of interest.
-    if (DotGraphScope == DotScope::Alloc)
+    if (Opts.memprof_dot_scope == MemProfDotScope::Alloc)
       return !set_intersects(Node->getContextIds(), G->DotAllocContextIds);
-    if (DotGraphScope == DotScope::Context)
-      return !Node->getContextIds().contains(ContextIdForDot);
+    if (Opts.memprof_dot_scope == MemProfDotScope::Context)
+      return !Node->getContextIds().contains(*Opts.memprof_dot_context_id);
     return false;
   }
 
 private:
+  // True if we should highlight a specific context or allocation's contexts in
+  // the emitted graph: the user requested the full graph to be exported, but
+  // provided an allocation id, or the user gave a context id and requested
+  // more than just a specific context to be exported.
+  static bool doHighlight(const IPOOptions &Opts) {
+    return (Opts.memprof_dot_alloc_id &&
+            Opts.memprof_dot_scope == MemProfDotScope::All) ||
+           (Opts.memprof_dot_context_id &&
+            Opts.memprof_dot_scope != MemProfDotScope::Context);
+  }
+
   static std::string getContextIds(const DenseSet<uint32_t> &ContextIds) {
     std::string IdString = "ContextIds:";
     if (ContextIds.size() < 100) {
@@ -3579,7 +4379,8 @@ private:
     return IdString;
   }
 
-  static std::string getColor(uint8_t AllocTypes, bool Highlight) {
+  static std::string getColor(uint8_t AllocTypes, bool Highlight,
+                              bool DoHighlight) {
     // If DoHighlight is not enabled, we want to use the highlight colors for
     // NotCold and Cold, and the non-highlight color for NotCold+Cold. This is
     // both compatible with the color scheme before highlighting was supported,
@@ -3602,22 +4403,14 @@ private:
     std::string Result = SStream.str();
     return Result;
   }
-
-  // True if we should highlight a specific context or allocation's contexts in
-  // the emitted graph.
-  static bool DoHighlight;
 };
-
-template <typename DerivedCCG, typename FuncTy, typename CallTy>
-bool DOTGraphTraits<
-    const CallsiteContextGraph<DerivedCCG, FuncTy, CallTy> *>::DoHighlight =
-    false;
 
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::exportToDot(
     std::string Label) const {
-  WriteGraph(this, "", false, Label,
-             DotFilePathPrefix + "ccg." + Label + ".dot");
+  WriteGraph(
+      this, "", false, Label,
+      (Opts.memprof_dot_file_path_prefix + "ccg." + Label + ".dot").str());
 }
 
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
@@ -3752,7 +4545,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
   // OldCallee alloc type should be None iff its context id set is now empty.
   assert((OldCallee->AllocTypes == (uint8_t)AllocationType::None) ==
          OldCallee->emptyContextIds());
-  if (VerifyCCG) {
+  if (Opts.memprof_verify_ccg) {
     checkNode<DerivedCCG, FuncTy, CallTy>(OldCallee, /*CheckEdges=*/false);
     checkNode<DerivedCCG, FuncTy, CallTy>(NewCallee, /*CheckEdges=*/false);
     for (const auto &OldCalleeEdge : OldCallee->CalleeEdges)
@@ -3847,7 +4640,8 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
       auto *ExistingCallerEdge = NewCaller->findEdgeFromCaller(OldCallerCaller);
       // Since we would have skipped caller edges when moving a direct recursive
       // edge, this may not hold true when recursive handling enabled.
-      assert(IsNewNode || ExistingCallerEdge || AllowRecursiveCallsites);
+      assert(IsNewNode || ExistingCallerEdge ||
+             Opts.memprof_allow_recursive_callsites);
       if (ExistingCallerEdge) {
         ExistingCallerEdge->getContextIds().insert_range(EdgeContextIdsToMove);
         ExistingCallerEdge->AllocTypes |=
@@ -3867,7 +4661,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
   // OldCaller alloc type should be None iff its context id set is now empty.
   assert((OldCaller->AllocTypes == (uint8_t)AllocationType::None) ==
          OldCaller->emptyContextIds());
-  if (VerifyCCG) {
+  if (Opts.memprof_verify_ccg) {
     checkNode<DerivedCCG, FuncTy, CallTy>(OldCaller, /*CheckEdges=*/false);
     checkNode<DerivedCCG, FuncTy, CallTy>(NewCaller, /*CheckEdges=*/false);
     for (const auto &OldCallerEdge : OldCaller->CallerEdges)
@@ -3910,7 +4704,7 @@ template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::markBackedges() {
   // If we are cloning recursive contexts, find and mark backedges from all root
   // callers, using the typical DFS based backedge analysis.
-  if (!CloneRecursiveContexts)
+  if (!Opts.memprof_clone_recursive_contexts)
     return;
   DenseSet<const ContextNode *> Visited;
   DenseSet<const ContextNode *> CurrentStack;
@@ -3960,7 +4754,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::identifyClones() {
   Visited.clear();
   for (auto &Entry : AllocationCallToContextNodeMap)
     recursivelyRemoveNoneTypeCalleeEdges(Entry.second, Visited);
-  if (VerifyCCG)
+  if (Opts.memprof_verify_ccg)
     check();
 }
 
@@ -3976,7 +4770,7 @@ template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::identifyClones(
     ContextNode *Node, DenseSet<const ContextNode *> &Visited,
     const DenseSet<uint32_t> &AllocContextIds) {
-  if (VerifyNodes)
+  if (Opts.memprof_verify_nodes)
     checkNode<DerivedCCG, FuncTy, CallTy>(Node, /*CheckEdges=*/false);
   assert(!Node->CloneOf);
 
@@ -4016,7 +4810,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::identifyClones(
       if (Edge->IsBackedge) {
         // We should only mark these if cloning recursive contexts, where we
         // need to do this deferral.
-        assert(CloneRecursiveContexts);
+        assert(Opts.memprof_clone_recursive_contexts);
         continue;
       }
       // Ignore any caller we previously visited via another edge.
@@ -4072,10 +4866,12 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::identifyClones(
   assert(Node->AllocTypes != (uint8_t)AllocationType::None);
 
   DenseSet<uint32_t> RecursiveContextIds;
-  assert(AllowRecursiveContexts || !CloneRecursiveContexts);
+  assert(Opts.memprof_allow_recursive_contexts ||
+         !Opts.memprof_clone_recursive_contexts);
   // If we are allowing recursive callsites, but have also disabled recursive
   // contexts, look for context ids that show up in multiple caller edges.
-  if (AllowRecursiveCallsites && !AllowRecursiveContexts) {
+  if (Opts.memprof_allow_recursive_callsites &&
+      !Opts.memprof_allow_recursive_contexts) {
     DenseSet<uint32_t> AllCallerContextIds;
     for (auto &CE : Node->CallerEdges) {
       // Resize to the largest set of caller context ids, since we know the
@@ -4159,7 +4955,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::identifyClones(
     if (CallerEdge->IsBackedge) {
       // We should only mark these if cloning recursive contexts, where we
       // need to do this deferral.
-      assert(CloneRecursiveContexts);
+      assert(Opts.memprof_clone_recursive_contexts);
       DeferredBackedges++;
     }
 
@@ -4280,17 +5076,25 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::identifyClones(
   // Sanity check that no alloc types on node or edges are None.
   assert(Node->AllocTypes != (uint8_t)AllocationType::None);
 
-  if (VerifyNodes)
+  if (Opts.memprof_verify_nodes)
     checkNode<DerivedCCG, FuncTy, CallTy>(Node, /*CheckEdges=*/false);
 }
 
 void ModuleCallsiteContextGraph::updateAllocationCall(
     CallInfo &Call, AllocationType AllocType) {
   std::string AllocTypeString = getAllocTypeAttributeString(AllocType);
-  removeAnyExistingAmbiguousAttribute(cast<CallBase>(Call.call()));
-  auto A = llvm::Attribute::get(Call.call()->getFunction()->getContext(),
-                                "memprof", AllocTypeString);
-  cast<CallBase>(Call.call())->addFnAttr(A);
+  auto *CB = cast<CallBase>(Call.call());
+  if (isAmbiguousAllocType((uint8_t)AllocType)) {
+    // The contexts reaching this allocation could not be disambiguated, so it
+    // keeps (or gets) the ambiguous attribute added during matching rather than
+    // the default not cold attribute.
+    addAmbiguousAttribute(CB);
+  } else {
+    removeAnyExistingAmbiguousAttribute(CB);
+    auto A = llvm::Attribute::get(CB->getFunction()->getContext(), "memprof",
+                                  AllocTypeString);
+    CB->addFnAttr(A);
+  }
   OREGetter(Call.call()->getFunction())
       .emit(OptimizationRemark(DEBUG_TYPE, "MemprofAttribute", Call.call())
             << ore::NV("AllocationCall", Call.call()) << " in clone "
@@ -4312,9 +5116,14 @@ ModuleCallsiteContextGraph::getAllocationCallType(const CallInfo &Call) const {
   const auto *CB = cast<CallBase>(Call.call());
   if (!CB->getAttributes().hasFnAttr("memprof"))
     return AllocationType::None;
-  return CB->getAttributes().getFnAttr("memprof").getValueAsString() == "cold"
-             ? AllocationType::Cold
-             : AllocationType::NotCold;
+  StringRef AllocTypeString =
+      CB->getAttributes().getFnAttr("memprof").getValueAsString();
+  if (AllocTypeString == "cold")
+    return AllocationType::Cold;
+  if (AllocTypeString == "ambiguous")
+    return (AllocationType)((uint8_t)AllocationType::NotCold |
+                            (uint8_t)AllocationType::Cold);
+  return AllocationType::NotCold;
 }
 
 AllocationType
@@ -4396,8 +5205,14 @@ ModuleCallsiteContextGraph::cloneFunctionForCallsite(
     FuncInfo &Func, CallInfo &Call, DenseMap<CallInfo, CallInfo> &CallMap,
     std::vector<CallInfo> &CallsWithMetadataInFunc, unsigned CloneNo) {
   // Use existing LLVM facilities for cloning and obtaining Call in clone
+  assert(!hasEscapingBlockAddress(*Func.func()) &&
+         "Attempting to clone function with escaping block address");
   ValueToValueMapTy VMap;
   auto *NewFunc = CloneFunction(Func.func(), VMap);
+  // Clones are only called directly and never have their address taken, so
+  // strip !kcfi_type to avoid emitting KCFI type preambles/symbols on them or
+  // making them valid KCFI indirect-call targets.
+  NewFunc->setMetadata(LLVMContext::MD_kcfi_type, nullptr);
   std::string Name = getMemProfFuncName(Func.func()->getName(), CloneNo);
   assert(!Func.func()->getParent()->getFunction(Name));
   NewFunc->setName(Name);
@@ -4467,7 +5282,7 @@ IndexCallsiteContextGraph::cloneFunctionForCallsite(
 // to calling the wrong allocation clone.
 template <typename DerivedCCG, typename FuncTy, typename CallTy>
 void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::mergeClones() {
-  if (!MergeClones)
+  if (!Opts.memprof_merge_clones)
     return;
 
   // Generate a map from context id to the associated allocation node for use
@@ -4501,14 +5316,14 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::mergeClones() {
       mergeClones(Clone, Visited, ContextIdToAllocationNode);
   }
 
-  if (DumpCCG) {
+  if (Opts.memprof_dump_ccg) {
     dbgs() << "CCG after merging:\n";
     dbgs() << *this;
   }
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("aftermerge");
 
-  if (VerifyCCG) {
+  if (Opts.memprof_verify_ccg) {
     check();
   }
 }
@@ -4541,7 +5356,7 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::mergeClones(
         continue;
       // If we found an unvisited caller, note that we should check the caller
       // edges again as mergeClones may add or change caller nodes.
-      if (DoMergeIteration && !Visited.contains(CallerEdge->Caller))
+      if (Opts.memprof_merge_iteration && !Visited.contains(CallerEdge->Caller))
         FoundUnvisited = true;
       mergeClones(CallerEdge->Caller, Visited, ContextIdToAllocationNode);
     }
@@ -4801,6 +5616,287 @@ void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::
   }
 }
 
+template <typename DerivedCCG, typename FuncTy, typename CallTy>
+const typename CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::ContextNode *
+CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::resolveImplicitSource(
+    const ContextNode *Node, const ImplicitSource &Src) {
+  if (!Src.Source->emptyContextIds())
+    return Src.Source;
+  // Src.Source lost its contexts to another clone (e.g. its last caller was
+  // moved to a new clone when specializing a function clone further). The
+  // trimmed contexts stay together, so the clone carrying one of them is the
+  // version the implicit caller requires.
+  if (Node->hasContextId(Src.ContextId))
+    return Node;
+  for (const ContextNode *C : Node->Clones)
+    if (C->hasContextId(Src.ContextId))
+      return C;
+  // Context ids only move between the clones of a node during function
+  // assignment, so the id should still be on one of them. Return null, which
+  // makes the call follow the original node, rather than an emptied clone.
+  assert(false && "trimmed context id on no clone of its callsite node");
+  return nullptr;
+}
+
+// Contexts whose call stacks were trimmed at a callsite node's frame are on
+// its callee edges but on none of its caller edges. When that node, or one
+// below it on the path of such a context, is cloned for the contexts of
+// another allocation reaching it through a caller edge, the trimmed contexts
+// stay with the node that was cloned, and the clone gets no edge to the callee
+// nodes the trimmed contexts flow through. The clone is therefore not a caller
+// of any clone of such a callee node, and would otherwise be assigned a
+// function clone of the callee without regard to it, possibly one calling the
+// wrong version of the callee for the trimmed contexts, which are agnostic to
+// the callers of the node they were trimmed at and apply to the clone equally.
+//
+// This is called once the clones of callsite Node have been assigned to
+// function clones. For each caller Y of a clone of Node whose edge carries
+// trimmed contexts, each clone K of Y's original node that has no edge to any
+// clone of Node, and which some of those trimmed contexts would reach (see
+// ImpliesContextIds), is an implicit caller of Node. For example, with a
+// context t trimmed at the frame of Y's callsite:
+//
+//        (callers of Y)   (callers of K)
+//               |               |
+//               Y               K        clones of the same callsite node
+//               |                \
+//             t |                 \      K has no edge to any clone of Node
+//               v                  v
+//           Required          (other callsites in Node's function)
+//      (clone of Node called
+//       by Y, assigned to
+//       Y's function clone)
+//
+// Had t not been trimmed, it would also be on an edge from K, so K should get
+// the same version of Node's function as Y:
+// - If K was not yet assigned a function clone, assign it Y's, so that the
+//   assignment of the callsites it does have edges to takes it into account
+//   (creating further function clones derived from it if needed).
+// - If K was already assigned to a function clone without a clone of Node,
+//   record that the Node call in that function clone should follow Required.
+// - Otherwise K's function clone calls a conflicting clone of Node, which is
+//   left as is (and counted).
+template <typename DerivedCCG, typename FuncTy, typename CallTy>
+void CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignImplicitCallers(
+    ContextNode *Node, const DenseSet<uint32_t> &TrimmedContextIds,
+    DenseMap<ContextNode *, FuncInfo> &CallsiteToCalleeFuncCloneMap,
+    const std::map<FuncInfo, ContextNode *> &FuncCloneToCurNodeCloneMap,
+    ImplicitSourceMap &ImplicitSources) {
+  auto HasEdgeToNodeFamily = [&](const ContextNode *N) {
+    return llvm::any_of(N->CalleeEdges,
+                        [&](const std::shared_ptr<ContextEdge> &E) {
+                          return E->Callee->getOrigNode() == Node;
+                        });
+  };
+  // Returns true if any of the trimmed context ids Ids, which are on (the
+  // clone) Y but not on K, a clone of the same callsite node, would reach K had
+  // they not been trimmed:
+  // - An id terminating at Y applies to all clones of Y's original node (see
+  //   the example above assignImplicitCallers).
+  // - An id reaching Y from a caller Z applies to K only if it would equally
+  //   apply to some caller C of K that is a clone of Z's original node, i.e.
+  //   it is not on C (if it were, C explicitly directs it to a callee other
+  //   than K) and, recursively, it applies to C the way it applies to Z (e.g.
+  //   because it terminates at Z, so it applies to all clones of Z's original
+  //   node). The id would then flow from C to K just as it flows from Z to Y,
+  //   had it not been trimmed:
+  //
+  //        ...             ...      t terminates at Z or one of its callers
+  //         |
+  //         Z               C       clones of the same callsite node
+  //         |               :
+  //       t |               : (t)   t is not on C or K; it applies to them
+  //         v               v       because it was trimmed above
+  //         Y               K       clones of the same callsite node
+  //         |
+  //       t v
+  //      Required
+  //
+  //   This is checked recursively on (C, Z) with the ids not on C. If C == Z,
+  //   Z explicitly directs the ids to Y rather than K, so they don't apply to
+  //   K.
+  //
+  // Visited records the ids already examined for each (K, Y) pair, which
+  // guards against cycles from recursion while still examining ids first seen
+  // for the pair on a reconverging caller chain.
+  auto ImpliesContextIds =
+      [&](ContextNode *K, ContextNode *Y, const DenseSet<uint32_t> &Ids,
+          DenseMap<std::pair<ContextNode *, ContextNode *>, DenseSet<uint32_t>>
+              &Visited,
+          auto &&ImpliesContextIds) -> bool {
+    assert(K->getOrigNode() == Y->getOrigNode());
+    DenseSet<uint32_t> &VisitedIds = Visited[{K, Y}];
+    DenseSet<uint32_t> NewIds;
+    for (auto Id : Ids)
+      if (VisitedIds.insert(Id).second)
+        NewIds.insert(Id);
+    if (NewIds.empty())
+      return false;
+    // The ids found on each caller edge of Y, with that edge's caller Z, and
+    // their union (a set rather than a count, as a recursive context can put
+    // the same id on several caller edges).
+    SmallVector<std::pair<ContextNode *, DenseSet<uint32_t>>> IdsFromCallers;
+    DenseSet<uint32_t> IdsOnCallerEdges;
+    for (auto &YEdge : Y->CallerEdges) {
+      DenseSet<uint32_t> IdsFromZ =
+          set_intersection(NewIds, YEdge->getContextIds());
+      if (IdsFromZ.empty())
+        continue;
+      set_union(IdsOnCallerEdges, IdsFromZ);
+      IdsFromCallers.push_back({YEdge->Caller, std::move(IdsFromZ)});
+    }
+    // Any ids on none of Y's caller edges terminate at Y, and so apply to all
+    // clones of Y's original node, including K.
+    if (IdsOnCallerEdges.size() < NewIds.size())
+      return true;
+    // Otherwise check whether the ids reaching Y from a caller Z also apply to
+    // K through a caller C of K that is a clone of Z's original node.
+    for (auto &[Z, IdsFromZ] : IdsFromCallers) {
+      for (auto &KEdge : K->CallerEdges) {
+        ContextNode *C = KEdge->Caller;
+        if (C == Z || C->getOrigNode() != Z->getOrigNode())
+          continue;
+        // Only the ids not on C can apply to C implicitly (C directs the ones
+        // it has elsewhere); recursively check whether they do.
+        DenseSet<uint32_t> IdsNotOnC;
+        for (auto Id : IdsFromZ)
+          if (!C->hasContextId(Id))
+            IdsNotOnC.insert(Id);
+        if (!IdsNotOnC.empty() &&
+            ImpliesContextIds(C, Z, IdsNotOnC, Visited, ImpliesContextIds))
+          return true;
+      }
+    }
+    return false;
+  };
+  // Returns true if the given clones of Node are interchangeable for an
+  // implicit caller: the same clone, allocations with the same hint, or
+  // callsites already assigned to call the same function clone.
+  auto SameVersion = [&](const ContextNode *A, const ContextNode *B) {
+    if (A == B)
+      return true;
+    if (Node->IsAllocation)
+      return allocTypeToUse(A->AllocTypes) == allocTypeToUse(B->AllocTypes);
+    auto AIt = CallsiteToCalleeFuncCloneMap.find(A);
+    auto BIt = CallsiteToCalleeFuncCloneMap.find(B);
+    return AIt != CallsiteToCalleeFuncCloneMap.end() &&
+           BIt != CallsiteToCalleeFuncCloneMap.end() &&
+           AIt->second == BIt->second;
+  };
+  // The clones already identified as implicit callers of Node, so that each is
+  // handled once (for the first caller edge whose trimmed contexts reach it).
+  DenseSet<const ContextNode *> ImplicitCallers;
+  // Handles the caller edge Edge of a clone of Node (or of Node itself): finds
+  // the implicit callers among the clones of its caller Y's original node, and
+  // assigns them, or records the clone of Node their calls must follow, as
+  // described above.
+  auto ProcessCaller = [&](const std::shared_ptr<ContextEdge> &Edge) {
+    ContextNode *Y = Edge->Caller;
+    ContextNode *Orig = Y->getOrigNode();
+    if (!Y->hasCall() || Orig->Clones.empty())
+      return;
+    DenseSet<uint32_t> TrimmedIds =
+        set_intersection(Edge->getContextIds(), TrimmedContextIds);
+    if (TrimmedIds.empty())
+      return;
+    auto YIt = CallsiteToCalleeFuncCloneMap.find(Y);
+    if (YIt == CallsiteToCalleeFuncCloneMap.end())
+      return;
+    // Copy, as recording assignments below may grow the map.
+    const FuncInfo YFuncClone = YIt->second;
+    // The clone of Node called by Y, which must be assigned to the same
+    // function clone.
+    auto RequiredIt = FuncCloneToCurNodeCloneMap.find(YFuncClone);
+    assert(RequiredIt != FuncCloneToCurNodeCloneMap.end());
+    const ContextNode *Required = RequiredIt->second;
+    // Record in ImplicitSources that the Node call in function clone F must
+    // follow the callsite clone Src. This is consulted when the calls in
+    // function clones without their own clone of Node are collected (see
+    // UnassignedCallClones in assignFunctions), and makes the requirement
+    // survive if Src is later moved to another function clone derived from F
+    // (when one of its callers conflicts at another callsite), after which the
+    // call in F would otherwise follow the function clone F was derived from.
+    auto RecordImplicitSource = [&](const FuncInfo &F, const ContextNode *Src) {
+      // The calls in the original function (clone 0) are not collected there,
+      // so nothing can be recorded for it.
+      if (F.cloneNo() != 0)
+        ImplicitSources.try_emplace({Node, F.cloneNo()},
+                                    ImplicitSource{Src, *TrimmedIds.begin()});
+    };
+    // Check each clone of Y's original node (and the original itself) without
+    // an edge to any clone of Node.
+    for (ContextNode *K : llvm::concat<ContextNode *const>(
+             Orig->Clones, ArrayRef<ContextNode *>(Orig))) {
+      if (K == Y || !K->hasCall() || K->emptyContextIds() ||
+          HasEdgeToNodeFamily(K) || ImplicitCallers.contains(K))
+        continue;
+      DenseMap<std::pair<ContextNode *, ContextNode *>, DenseSet<uint32_t>>
+          Visited;
+      if (!ImpliesContextIds(K, Y, TrimmedIds, Visited, ImpliesContextIds))
+        continue;
+      // K is an implicit caller of Node.
+      ImplicitCallers.insert(K);
+      auto KIt = CallsiteToCalleeFuncCloneMap.find(K);
+      if (KIt == CallsiteToCalleeFuncCloneMap.end()) {
+        // Not yet assigned: give it Y's function clone, in which the Node call
+        // then follows Required.
+        CallsiteToCalleeFuncCloneMap[K] = YFuncClone;
+        RecordImplicitSource(YFuncClone, Required);
+        NumImplicitCallersAssigned++;
+        continue;
+      }
+      const FuncInfo KFuncClone = KIt->second;
+      if (KFuncClone == YFuncClone) {
+        // Already in Y's function clone.
+        RecordImplicitSource(YFuncClone, Required);
+        continue;
+      }
+      unsigned KCloneNo = KFuncClone.cloneNo();
+      auto KNodeCloneIt = FuncCloneToCurNodeCloneMap.find(KFuncClone);
+      if (KNodeCloneIt == FuncCloneToCurNodeCloneMap.end()) {
+        // K's function clone has no clone of Node.
+        if (KCloneNo == 0) {
+          // The call in the original function keeps calling the original
+          // callee function, or stays unhinted for an allocation. That
+          // satisfies the requirement only if Required is that version.
+          if (Node->IsAllocation) {
+            if (allocTypeToUse(Required->AllocTypes) == AllocationType::NotCold)
+              continue;
+          } else if (auto It = CallsiteToCalleeFuncCloneMap.find(Required);
+                     It != CallsiteToCalleeFuncCloneMap.end() &&
+                     It->second.cloneNo() == 0)
+            continue;
+        } else {
+          // Record that the Node call in K's function clone must follow
+          // Required, unless an earlier implicit caller already recorded a
+          // conflicting clone.
+          auto [It, Inserted] = ImplicitSources.try_emplace(
+              {Node, KCloneNo}, ImplicitSource{Required, *TrimmedIds.begin()});
+          if (Inserted)
+            NumImplicitCallersSourced++;
+          if (SameVersion(It->second.Source, Required))
+            continue;
+        }
+      } else if (SameVersion(KNodeCloneIt->second, Required)) {
+        // K's function clone has a clone of Node interchangeable with
+        // Required.
+        RecordImplicitSource(KFuncClone, KNodeCloneIt->second);
+        continue;
+      }
+      // K's function clone calls a conflicting clone of Node.
+      NumImplicitCallersUnresolved++;
+    }
+  };
+  // Process the caller edges of Node itself and of each of its clones: any of
+  // them may carry trimmed contexts (a trimmed context stays with the clone
+  // that was cloned, which may be Node or a clone made earlier).
+  for (auto &Edge : Node->CallerEdges)
+    ProcessCaller(Edge);
+  for (auto *Clone : Node->Clones)
+    for (auto &Edge : Clone->CallerEdges)
+      ProcessCaller(Edge);
+}
+
 // This method assigns cloned callsites to functions, cloning the functions as
 // needed. The assignment is greedy and proceeds roughly as follows:
 //
@@ -4848,6 +5944,28 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
 
   mergeClones();
 
+  // Context ids terminating at a non-allocation node which has or had callers
+  // (i.e. is not a root), meaning their call stacks were trimmed there. Used
+  // to identify implicit callers (see assignImplicitCallers).
+  DenseSet<uint32_t> TrimmedContextIds;
+  for (auto &NodePtr : NodeOwner) {
+    ContextNode *N = NodePtr.get();
+    if (N->IsAllocation || N->CalleeEdges.empty() ||
+        (N->CallerEdges.empty() && N->Clones.empty() && !N->CloneOf))
+      continue;
+    // A context id trimmed at N is on a callee edge but on no caller edge.
+    // Compare distinct ids rather than edge sizes: a recursive context can put
+    // the same id on several callee and caller edges of N.
+    DenseSet<uint32_t> CallerIds;
+    for (auto &E : N->CallerEdges)
+      set_union(CallerIds, E->getContextIds());
+    for (auto &CalleeEdge : N->CalleeEdges)
+      for (auto Id : CalleeEdge->getContextIds())
+        if (!CallerIds.contains(Id))
+          TrimmedContextIds.insert(Id);
+  }
+  NumTrimmedContextIds += TrimmedContextIds.size();
+
   // Keep track of the assignment of nodes (callsites) to function clones they
   // call.
   DenseMap<ContextNode *, FuncInfo> CallsiteToCalleeFuncCloneMap;
@@ -4871,11 +5989,11 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
 
   // Map to keep track of information needed to update calls in function clones
   // when their corresponding callsite node was not itself cloned for that
-  // function clone. Because of call context pruning (i.e. we only keep as much
+  // function clone. Because of call context trimming (i.e. we only keep as much
   // caller information as needed to distinguish hot vs cold), we may not have
   // caller edges coming to each callsite node from all possible function
   // callers. A function clone may get created for other callsites in the
-  // function for which there are caller edges that were not pruned. Any other
+  // function for which there are caller edges that were not trimmed. Any other
   // callsites in that function clone, which were not themselved cloned for
   // that function clone, should get updated the same way as the corresponding
   // callsite in the original function (which may call a clone of its callee).
@@ -4892,9 +6010,21 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
   // The alternative is creating new callsite clone nodes below as we clone the
   // function, but that is tricker to get right and likely more overhead.
   //
+  // Each entry also records the callsite node whose callee assignment the
+  // calls should follow (Source). By default that is the callsite clone (if
+  // any) in the function clone the function clone was derived from, following
+  // the chain of derivations to the original function, since a function clone
+  // created to specialize another one should otherwise behave like it. It can
+  // also be the callsite clone required by an implicit caller (see
+  // assignImplicitCallers). A null Source means the original node.
+  //
   // Inner map is a std::map so sorted by key (clone number), in order to get
   // ordered remarks in the full LTO case.
-  DenseMap<const ContextNode *, std::map<unsigned, SmallVector<CallInfo, 0>>>
+  struct UnassignedCallCloneInfo {
+    SmallVector<CallInfo, 0> Calls;
+    const ContextNode *Source = nullptr;
+  };
+  DenseMap<const ContextNode *, std::map<unsigned, UnassignedCallCloneInfo>>
       UnassignedCallClones;
 
   // Walk all functions for which we saw calls with memprof metadata, and handle
@@ -4906,10 +6036,36 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
     // the vector is the clone number, as function clones are created and
     // numbered sequentially.
     std::vector<FuncCloneInfo> FuncCloneInfos;
+    // For each function clone number, the clone number of the function clone
+    // it was derived from (created to further specialize, when a caller
+    // already assigned to it needed a different clone of some callsite), or 0
+    // for clones created from the original function. Used to decide which
+    // callsite clone the calls not themselves cloned for a function clone
+    // should follow (see UnassignedCallClones).
+    std::vector<unsigned> FuncCloneParent;
+    // Callsite clones required for calls in specific function clones by
+    // implicit callers (see assignImplicitCallers).
+    ImplicitSourceMap ImplicitSources;
+    // Map from each original callsite node in this function to its original
+    // call and matching calls (clone 0). The calls recorded on an original node
+    // are updated to the calls in a function clone if that node is assigned to
+    // a function clone, after which they can no longer be used to index the
+    // function clone CallMaps (which are keyed by the original calls). No node
+    // in this function has been assigned yet at this point.
+    struct OrigCallsInfo {
+      CallInfo Call;
+      SmallVector<CallInfo, 0> MatchingCalls;
+    };
+    DenseMap<const ContextNode *, OrigCallsInfo> OrigNodeToOrigCalls;
+    for (auto &Call : CallsWithMetadata) {
+      ContextNode *Node = getNodeForInst(Call);
+      if (Node && Node->Call == Call)
+        OrigNodeToOrigCalls[Node] = {Call, Node->MatchingCalls};
+    }
     for (auto &Call : CallsWithMetadata) {
       ContextNode *Node = getNodeForInst(Call);
       // Skip call if we do not have a node for it (all uses of its stack ids
-      // were either on inlined chains or pruned from the MIBs), or if we did
+      // were either on inlined chains or trimmed from the MIBs), or if we did
       // not create any clones for it.
       if (!Node || Node->Clones.empty())
         continue;
@@ -4936,13 +6092,18 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
         if (auto It = CallMap.find(Call); It != CallMap.end())
           CallClone = It->second;
         CallsiteClone->setCall(CallClone);
-        // Need to do the same for all matching calls.
-        for (auto &MatchingCall : Node->MatchingCalls) {
-          CallInfo CallClone(MatchingCall);
-          if (auto It = CallMap.find(MatchingCall); It != CallMap.end())
+        // Need to do the same for all matching calls. Rebuild the list of
+        // CallsiteClone from the original matching calls (it may have been
+        // copied from a node whose calls were already remapped), using the
+        // same mapping as for Call.
+        assert(OrigNodeToOrigCalls.count(Node));
+        CallsiteClone->MatchingCalls.clear();
+        for (const CallInfo &OrigMatchingCall :
+             OrigNodeToOrigCalls[Node].MatchingCalls) {
+          CallInfo CallClone(OrigMatchingCall);
+          if (auto It = CallMap.find(OrigMatchingCall); It != CallMap.end())
             CallClone = It->second;
-          // Updates the call in the list.
-          MatchingCall = CallClone;
+          CallsiteClone->MatchingCalls.push_back(CallClone);
         }
       };
 
@@ -4982,7 +6143,7 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
         ContextNode *Clone = ClonesWorklist.front();
         ClonesWorklist.pop_front();
         NodeCloneCount++;
-        if (VerifyNodes)
+        if (Opts.memprof_verify_nodes)
           checkNode<DerivedCCG, FuncTy, CallTy>(Clone);
 
         // Need to create a new function clone if we have more callsite clones
@@ -5003,6 +6164,7 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
             // and its callers, and skip to the next clone.
             FuncCloneInfos.push_back(
                 {OrigFunc, DenseMap<CallInfo, CallInfo>()});
+            FuncCloneParent.push_back(0);
             AssignCallsiteCloneToFuncClone(
                 OrigFunc, Call, Clone,
                 AllocationCallToContextNodeMap.count(Call));
@@ -5042,6 +6204,11 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
           FuncInfo NewFuncClone = cloneFunctionForCallsite(
               OrigFunc, Call, NewCallMap, CallsWithMetadata, CloneNo);
           FuncCloneInfos.push_back({NewFuncClone, std::move(NewCallMap)});
+          // Record the function clone it is derived from (if any), whose
+          // callers it will take over below.
+          FuncCloneParent.push_back(CallerAssignedToCloneOfFunc
+                                        ? PreviousAssignedFuncClone.cloneNo()
+                                        : 0);
           FunctionClonesAnalysis++;
           Changed = true;
 
@@ -5132,24 +6299,26 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
               // that each caller can only call callsites within the same
               // function, so we are guaranteed that Callee Call is in the
               // current OrigFunc.
-              // CallMap is set up as indexed by original Call at clone 0.
-              CallInfo OrigCall(Callee->getOrigNode()->Call);
-              OrigCall.setCloneNo(0);
+              // CallMap is set up as indexed by original calls at clone 0. Note
+              // that we cannot simply use the calls recorded on Callee's
+              // original node, as those are updated to the calls in a function
+              // clone if the original node was itself assigned to a function
+              // clone.
+              assert(OrigNodeToOrigCalls.count(Callee->getOrigNode()));
+              auto &OrigCalls = OrigNodeToOrigCalls[Callee->getOrigNode()];
               DenseMap<CallInfo, CallInfo> &CallMap =
                   FuncCloneInfos[NewFuncClone.cloneNo()].CallMap;
-              assert(CallMap.count(OrigCall));
-              CallInfo NewCall(CallMap[OrigCall]);
+              assert(CallMap.count(OrigCalls.Call));
+              CallInfo NewCall(CallMap[OrigCalls.Call]);
               assert(NewCall);
               NewClone->setCall(NewCall);
               // Need to do the same for all matching calls.
-              for (auto &MatchingCall : NewClone->MatchingCalls) {
-                CallInfo OrigMatchingCall(MatchingCall);
-                OrigMatchingCall.setCloneNo(0);
+              NewClone->MatchingCalls.clear();
+              for (auto &OrigMatchingCall : OrigCalls.MatchingCalls) {
                 assert(CallMap.count(OrigMatchingCall));
                 CallInfo NewCall(CallMap[OrigMatchingCall]);
                 assert(NewCall);
-                // Updates the call in the list.
-                MatchingCall = NewCall;
+                NewClone->MatchingCalls.push_back(NewCall);
               }
             }
           }
@@ -5325,7 +6494,10 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
               /*IsAlloc=*/AllocationCallToContextNodeMap.contains(Call));
         }
       }
-      if (VerifyCCG) {
+      assignImplicitCallers(Node, TrimmedContextIds,
+                            CallsiteToCalleeFuncCloneMap,
+                            FuncCloneToCurNodeCloneMap, ImplicitSources);
+      if (Opts.memprof_verify_ccg) {
         checkNode<DerivedCCG, FuncTy, CallTy>(Node);
         for (const auto &PE : Node->CalleeEdges)
           checkNode<DerivedCCG, FuncTy, CallTy>(PE->Callee);
@@ -5341,6 +6513,8 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
       }
     }
 
+    if (Opts.memprof_report_hinted_sizes_detail)
+      FuncToNumClones[Func] = std::max<unsigned>(1, FuncCloneInfos.size());
     if (FuncCloneInfos.size() < 2)
       continue;
 
@@ -5351,30 +6525,55 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
       ContextNode *Node = getNodeForInst(Call);
       if (!Node || !Node->hasCall() || Node->emptyContextIds())
         continue;
-      // If Node has enough clones already to cover all function clones, we can
-      // skip it. Need to add one for the original copy.
-      // Use >= in case there were clones that were skipped due to having empty
-      // context ids
-      if (Node->Clones.size() + 1 >= FuncCloneInfos.size())
-        continue;
-      // First collect all function clones we cloned this callsite node for.
-      // They may not be sequential due to empty clones e.g.
-      DenseSet<unsigned> NodeCallClones;
+      // First collect the function clones that have a clone of this callsite
+      // node (or the node itself). They may not be sequential due to empty
+      // clones e.g.
+      DenseMap<unsigned, const ContextNode *> FuncCloneToNodeClone;
+      FuncCloneToNodeClone[Node->Call.cloneNo()] = Node;
+      // A clone left without context ids (its callers were all moved to other
+      // clones while assigning function clones) has no edges and is not
+      // reached by the call updates below, so the call in its function clone
+      // keeps the original callee. If an implicit caller recorded the callsite
+      // clone that call must follow, treat the function clone as having no
+      // clone of this node, so that the call follows the recorded source like
+      // any other call not cloned for its function clone.
       for (auto *C : Node->Clones)
-        NodeCallClones.insert(C->Call.cloneNo());
-      unsigned I = 0;
+        if (!C->emptyContextIds() ||
+            !ImplicitSources.contains({Node, C->Call.cloneNo()}))
+          FuncCloneToNodeClone[C->Call.cloneNo()] = C;
+      // If Node has enough clones already to cover all function clones, we can
+      // skip it.
+      if (FuncCloneToNodeClone.size() >= FuncCloneInfos.size())
+        continue;
       // Now check all the function clones.
       for (auto &FC : FuncCloneInfos) {
-        // Function clones should be sequential.
-        assert(FC.FuncClone.cloneNo() == I);
+        unsigned I = FC.FuncClone.cloneNo();
         // Skip the first clone which got the original call.
         // Also skip any other clones created for this Node.
-        if (++I == 1 || NodeCallClones.contains(I)) {
+        if (I == 0 || FuncCloneToNodeClone.contains(I)) {
           continue;
         }
         // Record the call clones created for this callsite in this function
-        // clone.
-        auto &CallVector = UnassignedCallClones[Node][I];
+        // clone, and the callsite node whose callee they should follow: the
+        // one required by an implicit caller, if any, else the clone of this
+        // callsite node in the nearest function clone in the chain of function
+        // clones this one was derived from (null for the original node).
+        auto &Info = UnassignedCallClones[Node][I];
+        auto &CallVector = Info.Calls;
+        for (unsigned P = I;; P = FuncCloneParent[P]) {
+          if (auto It = ImplicitSources.find({Node, P});
+              It != ImplicitSources.end()) {
+            Info.Source = resolveImplicitSource(Node, It->second);
+            break;
+          }
+          if (auto It = FuncCloneToNodeClone.find(P);
+              It != FuncCloneToNodeClone.end()) {
+            Info.Source = It->second;
+            break;
+          }
+          if (P == 0)
+            break;
+        }
         DenseMap<CallInfo, CallInfo> &CallMap = FC.CallMap;
         if (auto It = CallMap.find(Call); It != CallMap.end()) {
           CallInfo CallClone = It->second;
@@ -5384,9 +6583,13 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
           // for all calls.
           assert(false && "Expected to find call in CallMap");
         }
-        // Need to do the same for all matching calls.
-        for (auto &MatchingCall : Node->MatchingCalls) {
-          if (auto It = CallMap.find(MatchingCall); It != CallMap.end()) {
+        // Need to do the same for all matching calls. Use the original
+        // matching calls, as those on Node may have been remapped to the calls
+        // of a function clone if Node was assigned to one.
+        assert(OrigNodeToOrigCalls.count(Node));
+        for (const CallInfo &OrigMatchingCall :
+             OrigNodeToOrigCalls[Node].MatchingCalls) {
+          if (auto It = CallMap.find(OrigMatchingCall); It != CallMap.end()) {
             CallInfo CallClone = It->second;
             CallVector.push_back(CallClone);
           } else {
@@ -5420,63 +6623,112 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
     if (!Node->hasCall() || Node->emptyContextIds())
       return;
 
+    // Returns the recorded call clones in function clones which don't have a
+    // clone of this callsite node, along with the node whose decision each
+    // should follow (the Source recorded earlier, falling back to Node).
+    auto GetUnassignedCallClones = [&](ContextNode *Node) {
+      SmallVector<std::pair<const ContextNode *, MutableArrayRef<CallInfo>>>
+          Unassigned;
+      auto UnassignedIt = UnassignedCallClones.find(Node);
+      if (UnassignedIt == UnassignedCallClones.end())
+        return Unassigned;
+      DenseSet<unsigned> NodeCallClones;
+      for (auto *C : Node->Clones)
+        if (!C->emptyContextIds())
+          NodeCallClones.insert(C->Call.cloneNo());
+      for (auto &[CloneNo, Info] : UnassignedIt->second) {
+        // Should start at 1 as we never create an entry for original node.
+        assert(CloneNo > 0);
+        // If we subsequently created a clone, skip this one.
+        if (NodeCallClones.contains(CloneNo))
+          continue;
+        Unassigned.push_back({Info.Source ? Info.Source : Node, Info.Calls});
+      }
+      return Unassigned;
+    };
+
     if (Node->IsAllocation) {
-      auto AT = allocTypeToUse(Node->AllocTypes);
-      // If the allocation type is ambiguous, and more aggressive hinting
-      // has been enabled via the MinClonedColdBytePercent flag, see if this
-      // allocation should be hinted cold anyway because its fraction cold bytes
-      // allocated is at least the given threshold.
-      if (Node->AllocTypes == BothTypes && MinClonedColdBytePercent < 100 &&
-          !ContextIdToContextSizeInfos.empty()) {
-        uint64_t TotalCold = 0;
-        uint64_t Total = 0;
-        for (auto Id : Node->getContextIds()) {
-          auto TypeI = ContextIdToAllocationType.find(Id);
-          assert(TypeI != ContextIdToAllocationType.end());
-          auto CSI = ContextIdToContextSizeInfos.find(Id);
-          if (CSI != ContextIdToContextSizeInfos.end()) {
-            for (auto &Info : CSI->second) {
-              Total += Info.TotalSize;
-              if (TypeI->second == AllocationType::Cold)
-                TotalCold += Info.TotalSize;
+      auto GetAllocTypeToUse = [&](const ContextNode *Node) {
+        auto AT = allocTypeToUse(Node->AllocTypes);
+        // If the allocation type is still ambiguous after cloning, record
+        // that as the allocation type (the attribute stays "ambiguous") rather
+        // than falling back to the default not cold, unless ambiguous
+        // attributes are disabled.
+        if (Node->AllocTypes == BothTypes && MemProfUseAmbiguousAttributes)
+          AT = (AllocationType)BothTypes;
+        // If the allocation type is ambiguous, and more aggressive hinting
+        // has been enabled via the MinClonedColdBytePercent flag, see if this
+        // allocation should be hinted cold anyway because its fraction cold
+        // bytes allocated is at least the given threshold.
+        if (Node->AllocTypes == BothTypes && MinClonedColdBytePercent < 100 &&
+            !ContextIdToContextSizeInfos.empty()) {
+          uint64_t TotalCold = 0;
+          uint64_t Total = 0;
+          for (auto Id : Node->getContextIds()) {
+            auto TypeI = ContextIdToAllocationType.find(Id);
+            assert(TypeI != ContextIdToAllocationType.end());
+            auto CSI = ContextIdToContextSizeInfos.find(Id);
+            if (CSI != ContextIdToContextSizeInfos.end()) {
+              for (auto &Info : CSI->second) {
+                Total += Info.TotalSize;
+                if (TypeI->second == AllocationType::Cold)
+                  TotalCold += Info.TotalSize;
+              }
             }
           }
+          if (TotalCold * 100 >= Total * MinClonedColdBytePercent)
+            AT = AllocationType::Cold;
         }
-        if (TotalCold * 100 >= Total * MinClonedColdBytePercent)
-          AT = AllocationType::Cold;
-      }
-      updateAllocationCall(Node->Call, AT);
+        return AT;
+      };
+      updateAllocationCall(Node->Call, GetAllocTypeToUse(Node));
+      if (Opts.memprof_report_hinted_sizes_detail)
+        OrigAllocAndCloneToNode[{Node->getOrigNode(), Node->Call.cloneNo()}] =
+            Node;
       assert(Node->MatchingCalls.empty());
+      // Update the allocation calls in function clones without a clone of this
+      // node the same way as the node they should follow.
+      for (auto &[Source, Calls] : GetUnassignedCallClones(Node)) {
+        auto AT = GetAllocTypeToUse(Source);
+        for (auto &Call : Calls) {
+          updateAllocationCall(Call, AT);
+          // For the report, such an allocation clone follows Source's hint.
+          if (Opts.memprof_report_hinted_sizes_detail)
+            OrigAllocAndCloneToNode[{Node->getOrigNode(), Call.cloneNo()}] =
+                Source;
+        }
+      }
       return;
     }
 
-    if (!CallsiteToCalleeFuncCloneMap.count(Node))
-      return;
-
-    auto CalleeFunc = CallsiteToCalleeFuncCloneMap[Node];
-    updateCall(Node->Call, CalleeFunc);
-    // Update all the matching calls as well.
-    for (auto &Call : Node->MatchingCalls)
-      updateCall(Call, CalleeFunc);
+    auto CalleeFuncIt = CallsiteToCalleeFuncCloneMap.find(Node);
+    if (CalleeFuncIt != CallsiteToCalleeFuncCloneMap.end()) {
+      auto &CalleeFunc = CalleeFuncIt->second;
+      updateCall(Node->Call, CalleeFunc);
+      if (Opts.memprof_report_hinted_sizes_detail)
+        OrigNodeAndCloneToCalleeClone[{
+            Node->getOrigNode(), Node->Call.cloneNo()}] = CalleeFunc.cloneNo();
+      // Update all the matching calls as well.
+      for (auto &Call : Node->MatchingCalls)
+        updateCall(Call, CalleeFunc);
+    }
 
     // Now update all calls recorded earlier that are still in function clones
-    // which don't have a clone of this callsite node.
-    if (!UnassignedCallClones.contains(Node))
-      return;
-    DenseSet<unsigned> NodeCallClones;
-    for (auto *C : Node->Clones)
-      NodeCallClones.insert(C->Call.cloneNo());
-    // Note that we already confirmed Node is in this map a few lines above.
-    auto &ClonedCalls = UnassignedCallClones[Node];
-    for (auto &[CloneNo, CallVector] : ClonedCalls) {
-      // Should start at 1 as we never create an entry for original node.
-      assert(CloneNo > 0);
-      // If we subsequently created a clone, skip this one.
-      if (NodeCallClones.contains(CloneNo))
+    // which don't have a clone of this callsite node, the same way as the
+    // node they should follow.
+    for (auto &[Source, Calls] : GetUnassignedCallClones(Node)) {
+      auto It = CallsiteToCalleeFuncCloneMap.find(Source);
+      // Fall back to the original Node's callee function.
+      if (It == CallsiteToCalleeFuncCloneMap.end())
+        It = CalleeFuncIt;
+      if (It == CallsiteToCalleeFuncCloneMap.end())
         continue;
-      // Use the original Node's CalleeFunc.
-      for (auto &Call : CallVector)
-        updateCall(Call, CalleeFunc);
+      for (auto &Call : Calls) {
+        updateCall(Call, It->second);
+        if (Opts.memprof_report_hinted_sizes_detail)
+          OrigNodeAndCloneToCalleeClone[{Node->getOrigNode(), Call.cloneNo()}] =
+              It->second.cloneNo();
+      }
     }
   };
 
@@ -5496,9 +6748,20 @@ bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::assignFunctions() {
 // in the summary, to use in detection of duplicate clones.
 uint64_t ComputeHash(const FunctionSummary *FS, unsigned I) {
   SHA1 Hasher;
+  // Add a record for the callsite or alloc at the given index in the summary,
+  // with the given version. The index must be included, since two clones that
+  // assign the same versions to different callsites or allocs are not
+  // duplicates.
+  auto AddRecord = [&](char Kind, uint32_t Index, uint32_t Version) {
+    uint8_t Data[1 + 2 * sizeof(uint32_t)];
+    Data[0] = Kind;
+    support::endian::write32le(&Data[1], Index);
+    support::endian::write32le(&Data[1 + sizeof(uint32_t)], Version);
+    Hasher.update(Data);
+  };
   // Update hash with any callsites that call non-default (non-zero) callee
   // versions.
-  for (auto &SN : FS->callsites()) {
+  for (auto [Index, SN] : enumerate(FS->callsites())) {
     // In theory all callsites and allocs in this function should have the same
     // number of clone entries, but handle any discrepancies gracefully below
     // for NDEBUG builds.
@@ -5507,12 +6770,10 @@ uint64_t ComputeHash(const FunctionSummary *FS, unsigned I) {
         "Callsite summary has fewer entries than other summaries in function");
     if (SN.Clones.size() <= I || !SN.Clones[I])
       continue;
-    uint8_t Data[sizeof(SN.Clones[I])];
-    support::endian::write32le(Data, SN.Clones[I]);
-    Hasher.update(Data);
+    AddRecord('c', Index, SN.Clones[I]);
   }
   // Update hash with any allocs that have non-default (non-None) hints.
-  for (auto &AN : FS->allocs()) {
+  for (auto [Index, AN] : enumerate(FS->allocs())) {
     // In theory all callsites and allocs in this function should have the same
     // number of clone entries, but handle any discrepancies gracefully below
     // for NDEBUG builds.
@@ -5521,10 +6782,31 @@ uint64_t ComputeHash(const FunctionSummary *FS, unsigned I) {
     if (AN.Versions.size() <= I ||
         (AllocationType)AN.Versions[I] == AllocationType::None)
       continue;
-    Hasher.update(ArrayRef<uint8_t>(&AN.Versions[I], 1));
+    AddRecord('a', Index, AN.Versions[I]);
   }
   return support::endian::read64le(Hasher.result().data());
 }
+
+#ifndef NDEBUG
+// Check that clones I and J of FS have identical callsite and alloc versions.
+static bool clonesHaveSameVersions(const FunctionSummary *FS, unsigned I,
+                                   unsigned J) {
+  for (auto &SN : FS->callsites()) {
+    assert(SN.Clones.size() > I && SN.Clones.size() > J &&
+           "Callsite summary has fewer entries than other summaries in "
+           "function");
+    if (SN.Clones[I] != SN.Clones[J])
+      return false;
+  }
+  for (auto &AN : FS->allocs()) {
+    assert(AN.Versions.size() > I && AN.Versions.size() > J &&
+           "Alloc summary has fewer entries than other summaries in function");
+    if (AN.Versions[I] != AN.Versions[J])
+      return false;
+  }
+  return true;
+}
+#endif
 
 static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
     Function &F, unsigned NumClones, Module &M, OptimizationRemarkEmitter &ORE,
@@ -5565,8 +6847,8 @@ static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
   FunctionsClonedThinBackend++;
 
   // Map of hash of callsite/alloc versions to the instantiated function clone
-  // (possibly the original) implementing those calls. Used to avoid
-  // instantiating duplicate function clones.
+  // (possibly the original) implementing those calls and its clone number. Used
+  // to avoid instantiating duplicate function clones.
   // FIXME: Ideally the thin link would not generate such duplicate clones to
   // start with, but right now it happens due to phase ordering in the function
   // assignment and possible new clones that produces. We simply make each
@@ -5574,10 +6856,10 @@ static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
   // (except for available_externally which are made declarations as they would
   // be aliases in the prevailing module, and available_externally aliases are
   // not well supported right now).
-  DenseMap<uint64_t, Function *> HashToFunc;
+  DenseMap<uint64_t, std::pair<Function *, unsigned>> HashToFunc;
 
   // Save the hash of the original function version.
-  HashToFunc[ComputeHash(FS, 0)] = &F;
+  HashToFunc[ComputeHash(FS, 0)] = {&F, 0};
 
   for (unsigned I = 1; I < NumClones; I++) {
     VMaps.emplace_back(std::make_unique<ValueToValueMapTy>());
@@ -5586,9 +6868,11 @@ static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
     // If this clone would duplicate a previously seen clone, don't generate the
     // duplicate clone body, just make an alias to satisfy any (potentially
     // cross-module) references.
-    if (HashToFunc.contains(Hash)) {
+    if (auto It = HashToFunc.find(Hash); It != HashToFunc.end()) {
       FunctionCloneDuplicatesThinBackend++;
-      auto *Func = HashToFunc[Hash];
+      auto [Func, OrigI] = It->second;
+      assert(clonesHaveSameVersions(FS, I, OrigI) &&
+             "Duplicate clone hash collision");
       if (Func->hasAvailableExternallyLinkage()) {
         // Skip these as EliminateAvailableExternallyPass does not handle
         // available_externally aliases correctly and we end up with an
@@ -5611,9 +6895,13 @@ static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
       CloneFuncAliases(Func, I);
       continue;
     }
+    assert(!hasEscapingBlockAddress(F) &&
+           "Attempting to clone function with escaping block address");
     auto *NewF = CloneFunction(&F, *VMaps.back());
-    HashToFunc[Hash] = NewF;
+    HashToFunc[Hash] = {NewF, I};
     FunctionClonesThinBackend++;
+    // Strip !kcfi_type (see comment in cloneFunctionForCallsite).
+    NewF->setMetadata(LLVMContext::MD_kcfi_type, nullptr);
     // Strip memprof and callsite metadata from clone as they are no longer
     // needed.
     for (auto &BB : *NewF) {
@@ -5637,45 +6925,64 @@ static SmallVector<std::unique_ptr<ValueToValueMapTy>, 4> createFunctionClones(
   return VMaps;
 }
 
-// Locate the summary for F. This is complicated by the fact that it might
-// have been internalized or promoted.
-static ValueInfo findValueInfoForFunc(const Function &F, const Module &M,
-                                      const ModuleSummaryIndex *ImportSummary,
-                                      const Function *CallingFunc = nullptr) {
+// If F is an imported copy of an alias (materialized as a Function by
+// replaceAliasWithAliasee during FunctionImport while preserving the aliasee's
+// !guid metadata for body-level passes), return the original alias GUID
+// recorded in its thinlto_alias_guid metadata.
+static std::optional<GlobalValue::GUID>
+getImportedAliasGUID(const Function &F) {
+  if (auto *MD = F.getMetadata("thinlto_alias_guid"))
+    return mdconst::extract<ConstantInt>(MD->getOperand(0))->getZExtValue();
+  return std::nullopt;
+}
+
+// Locate the summary for GV. This is complicated by the fact that it might
+// have been internalized, promoted, or imported as a copy of an alias.
+static ValueInfo findValueInfoForGV(const GlobalValue &GV, const Module &M,
+                                    const ModuleSummaryIndex *ImportSummary,
+                                    const Function *CallingFunc = nullptr) {
+  if (const auto *F = dyn_cast<Function>(&GV))
+    if (auto AliasGUID = getImportedAliasGUID(*F)) {
+      ValueInfo AliasVI = ImportSummary->getValueInfo(*AliasGUID);
+      assert(AliasVI && "Expected ValueInfo for imported alias GUID");
+      return AliasVI;
+    }
+
   // FIXME: Ideally we would retain the original GUID in some fashion on the
   // function (e.g. as metadata), but for now do our best to locate the
   // summary without that information.
-  ValueInfo TheFnVI = ImportSummary->getValueInfo(F.getGUID());
+  ValueInfo TheFnVI = ImportSummary->getValueInfo(GV.getGUID());
   if (!TheFnVI)
-    // See if theFn was internalized, by checking index directly with
+    // See if GV was internalized, by checking index directly with
     // original name (this avoids the name adjustment done by getGUID() for
     // internal symbols).
     TheFnVI = ImportSummary->getValueInfo(
-        GlobalValue::getGUIDAssumingExternalLinkage(F.getName()));
+        GlobalValue::getGUIDAssumingExternalLinkage(GV.getName()));
   if (TheFnVI)
     return TheFnVI;
   // Now query with the original name before any promotion was performed.
   StringRef OrigName =
-      ModuleSummaryIndex::getOriginalNameBeforePromote(F.getName());
+      ModuleSummaryIndex::getOriginalNameBeforePromote(GV.getName());
   // When this pass is enabled, we always add thinlto_src_file provenance
   // metadata to imported function definitions, which allows us to recreate the
   // original internal symbol's GUID.
-  auto SrcFileMD = F.getMetadata("thinlto_src_file");
+  const auto *GO = dyn_cast<GlobalObject>(&GV);
+  MDNode *SrcFileMD = GO ? GO->getMetadata("thinlto_src_file") : nullptr;
   // If this is a call to an imported/promoted local for which we didn't import
   // the definition, the metadata will not exist on the declaration. However,
   // since we are doing this early, before any inlining in the LTO backend, we
   // can simply look at the metadata on the calling function which must have
-  // been from the same module if F was an internal symbol originally.
-  if (!SrcFileMD && F.isDeclaration()) {
+  // been from the same module if GV was an internal symbol originally.
+  if (!SrcFileMD && GV.isDeclaration()) {
     // We would only call this for a declaration for a direct callsite, in which
     // case the caller would have provided the calling function pointer.
     assert(CallingFunc);
     SrcFileMD = CallingFunc->getMetadata("thinlto_src_file");
-    // If this is a promoted local (OrigName != F.getName()), since this is a
+    // If this is a promoted local (OrigName != GV.getName()), since this is a
     // declaration, it must be imported from a different module and therefore we
     // should always find the metadata on its calling function. Any call to a
     // promoted local that came from this module should still be a definition.
-    assert(SrcFileMD || OrigName == F.getName());
+    assert(SrcFileMD || OrigName == GV.getName());
   }
   StringRef SrcFile = M.getSourceFileName();
   if (SrcFileMD)
@@ -5689,9 +6996,9 @@ static ValueInfo findValueInfoForFunc(const Function &F, const Module &M,
   // automatically during IR linking for naming conflicts. It would have to
   // still be internal in that case (otherwise it would have been renamed on
   // promotion in which case we wouldn't have a naming conflict).
-  if (!TheFnVI && OrigName == F.getName() && F.hasLocalLinkage() &&
-      F.getName().contains('.')) {
-    OrigName = F.getName().rsplit('.').first;
+  if (!TheFnVI && OrigName == GV.getName() && GV.hasLocalLinkage() &&
+      GV.getName().contains('.')) {
+    OrigName = GV.getName().rsplit('.').first;
     OrigId = GlobalValue::getGlobalIdentifier(
         OrigName, GlobalValue::InternalLinkage, SrcFile);
     TheFnVI = ImportSummary->getValueInfo(
@@ -5700,8 +7007,84 @@ static ValueInfo findValueInfoForFunc(const Function &F, const Module &M,
   // The only way we may not have a VI is if this is a declaration created for
   // an imported reference. For distributed ThinLTO we may not have a VI for
   // such declarations in the distributed summary.
-  assert(TheFnVI || F.isDeclaration());
+  assert(TheFnVI || GV.isDeclaration());
   return TheFnVI;
+}
+
+// Find the CallsiteInfo record synthesized by the thin link for profiled target
+// CandidateGUID of an indirect tail call, in MapTailCallCalleeVIToCallsite
+// (which maps each synthesized record's callee to the record). Returns null if
+// there is none. OrigNameGUIDToTailCallCallsite caches a map from the original
+// name GUID of each record's callee to the record, and is built on first use
+// (along with AliasVIToGV, which caches alias ValueInfos in M).
+static const CallsiteInfo *findIndirectTailCallCallsite(
+    uint64_t CandidateGUID,
+    const DenseMap<ValueInfo, CallsiteInfo> &MapTailCallCalleeVIToCallsite,
+    std::optional<DenseMap<uint64_t, const CallsiteInfo *>>
+        &OrigNameGUIDToTailCallCallsite,
+    std::optional<DenseMap<ValueInfo, const GlobalAlias *>> &AliasVIToGV,
+    const Module &M, const ModuleSummaryIndex *ImportSummary,
+    InstrProfSymtab &Symtab) {
+  auto End = MapTailCallCalleeVIToCallsite.end();
+  // The callee of the synthesized record is normally the VP metadata GUID, so
+  // check that first.
+  if (ValueInfo VI = ImportSummary->getValueInfo(CandidateGUID)) {
+    auto It = MapTailCallCalleeVIToCallsite.find(VI);
+    if (It != End)
+      return &It->second;
+  }
+  // For local targets the VP metadata may contain the GUID of the original
+  // name without the source file prefix, which the thin link translates to the
+  // actual GUID of the local function (see updateValueInfoForIndirectCalls).
+  if (auto LocalGUID = ImportSummary->getGUIDFromOriginalID(CandidateGUID)) {
+    if (ValueInfo LocalVI = ImportSummary->getValueInfo(LocalGUID)) {
+      auto It = MapTailCallCalleeVIToCallsite.find(LocalVI);
+      if (It != End)
+        return &It->second;
+    }
+  }
+  // The index for a distributed ThinLTO backend does not record the original
+  // names of local functions, in which case the above lookup via
+  // getGUIDFromOriginalID fails. Instead, compute the original name GUID of
+  // each record's callee from its function or alias in this module, using its
+  // name before any promotion.
+  if (!OrigNameGUIDToTailCallCallsite) {
+    // Construct the (initially empty) map so that it is marked as built, even
+    // if no entries are added below, to avoid rebuilding it on later calls.
+    OrigNameGUIDToTailCallCallsite.emplace();
+    for (const auto &[CalleeVI, Callsite] : MapTailCallCalleeVIToCallsite) {
+      const GlobalValue *Callee = Symtab.getFunction(CalleeVI.getGUID());
+      if (!Callee) {
+        // InstrProfSymtab only indexes Functions, not GlobalAliases (imported
+        // alias copies are materialized as Functions with thinlto_alias_guid
+        // metadata and are found via Symtab above). Lazily build a module-wide
+        // map for same-module function GlobalAliases once per module so we can
+        // recover the alias's pre-promotion name.
+        if (!AliasVIToGV) {
+          AliasVIToGV.emplace();
+          for (const GlobalAlias &A : M.aliases()) {
+            if (isMemProfClone(A) ||
+                !isa_and_nonnull<Function>(A.getAliaseeObject()))
+              continue;
+            if (ValueInfo VI = findValueInfoForGV(A, M, ImportSummary))
+              AliasVIToGV->try_emplace(VI, &A);
+          }
+        }
+        Callee = AliasVIToGV->lookup(CalleeVI);
+        if (!Callee)
+          continue;
+      }
+      StringRef OrigName =
+          ModuleSummaryIndex::getOriginalNameBeforePromote(Callee->getName());
+      auto [It, Inserted] = OrigNameGUIDToTailCallCallsite->try_emplace(
+          GlobalValue::getGUIDAssumingExternalLinkage(OrigName), &Callsite);
+      // If multiple callees have the same original name, we can't tell which
+      // corresponds to the profiled target.
+      if (!Inserted && It->second != &Callsite)
+        It->second = nullptr;
+    }
+  }
+  return OrigNameGUIDToTailCallCallsite->lookup(CandidateGUID);
 }
 
 bool MemProfContextDisambiguation::initializeIndirectCallPromotionInfo(
@@ -5718,7 +7101,16 @@ bool MemProfContextDisambiguation::initializeIndirectCallPromotionInfo(
   // promoted and global function names shouldn't need any special handling
   // (they should not get the ".llvm.*" suffix that the canonicalization
   // handling is attempting to strip).
-  if (Error E = Symtab->create(M, /*InLTO=*/true, /*AddCanonical=*/false)) {
+  // Key imported copies of aliases by the alias's GUID rather than the
+  // aliasee's GUID retained in their !guid metadata, since we rely on the
+  // looked up function's name (to compute its original name GUID and the names
+  // of its clones), and so that they don't shadow the aliasee's own function
+  // when both are in the module. See AliaseeGUIDToImportedAlias for how
+  // performICP handles profiled targets that are the aliasee of an imported
+  // alias copy when the aliasee itself is not in the module.
+  AliaseeGUIDToImportedAlias.reset();
+  if (Error E = Symtab->create(M, /*InLTO=*/true, /*AddCanonical=*/false,
+                               /*KeyImportedAliasesByAliasGUID=*/true)) {
     std::string SymtabFailure = toString(std::move(E));
     M.getContext().emitError("Failed to create symtab: " + SymtabFailure);
     return false;
@@ -5736,6 +7128,17 @@ static void checkAllocContextIds(
   auto MIBIter = AllocNode.MIBs.begin();
   for (auto &MDOp : MemProfMD->operands()) {
     assert(MIBIter != AllocNode.MIBs.end());
+    // The combined index may have been written without the MIB contexts (see
+    // -combined-index-memprof-context, which defaults to false in NDEBUG
+    // builds), e.g. if the thin link was performed by a release build while
+    // this backend has assertions enabled. Since the MIB context in the summary
+    // can never be empty after trimming the allocation's callsite context, an
+    // empty list means the context was not serialized, and there is nothing to
+    // check.
+    if (MIBIter->StackIdIndices.empty()) {
+      MIBIter++;
+      continue;
+    }
     auto StackIdIndexIter = MIBIter->StackIdIndices.begin();
     auto *MIBMD = cast<const MDNode>(MDOp);
     MDNode *StackMDNode = getMIBStackNode(MIBMD);
@@ -5765,8 +7168,9 @@ static void checkAllocContextIds(
 }
 #endif
 
-bool MemProfContextDisambiguation::applyImport(Module &M) {
-  assert(ImportSummary);
+bool MemProfContextDisambiguation::applyImport(
+    Module &M, const ModuleSummaryIndex *Summary) {
+  assert(Summary);
   bool Changed = false;
 
   // We also need to clone any aliases that reference cloned functions, because
@@ -5782,6 +7186,11 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
 
   if (!initializeIndirectCallPromotionInfo(M))
     return false;
+
+  // Lazily populated map from alias ValueInfo to the corresponding same-module
+  // GlobalAlias, used by findIndirectTailCallCallsite when a local alias target
+  // is not in Symtab.
+  std::optional<DenseMap<ValueInfo, const GlobalAlias *>> AliasVIToGV;
 
   for (auto &F : M) {
     if (F.isDeclaration() || isMemProfClone(F))
@@ -5872,16 +7281,16 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
     };
 
     // Locate the summary for F.
-    ValueInfo TheFnVI = findValueInfoForFunc(F, M, ImportSummary);
+    ValueInfo TheFnVI = findValueInfoForGV(F, M, Summary);
     // If not found, this could be an imported local (see comment in
-    // findValueInfoForFunc). Skip for now as it will be cloned in its original
+    // findValueInfoForGV). Skip for now as it will be cloned in its original
     // module (where it would have been promoted to global scope so should
     // satisfy any reference in this module).
     if (!TheFnVI)
       continue;
 
     auto *GVSummary =
-        ImportSummary->findSummaryInModule(TheFnVI, M.getModuleIdentifier());
+        Summary->findSummaryInModule(TheFnVI, M.getModuleIdentifier());
     if (!GVSummary) {
       // Must have been imported, use the summary which matches the definition。
       // (might be multiple if this was a linkonce_odr).
@@ -5896,19 +7305,8 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
           break;
         }
       }
-      // TODO: Put back the assert once we have metadata on imported copies of
-      // aliases linking them back to the original alias GUID, which would allow
-      // us to locate the alias summary here.
-      // assert(GVSummary && GVSummary->modulePath() == SrcModule);
+      assert(GVSummary && GVSummary->modulePath() == SrcModule);
     }
-
-    // GVSummary can be null if this is a function imported as a copy of an
-    // alias, and we don't have the aliasee's summary in our distributed index.
-    // TODO: Once we can locate the original GUID for imported aliases (e.g. via
-    // TBD additional metadata), we should find the alias summary instead, and
-    // we can remove this check and fall back to the original check below.
-    if (!GVSummary)
-      continue;
 
     // If this was an imported alias skip it as we won't have the function
     // summary, and it should be cloned in the original module.
@@ -5939,6 +7337,10 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
         break;
       MapTailCallCalleeVIToCallsite.insert({Callsite.Callee, Callsite});
     }
+    // Maps the original name GUID of each synthesized callsite info's callee to
+    // the callsite info, built on first use by findIndirectTailCallCallsite.
+    std::optional<DenseMap<uint64_t, const CallsiteInfo *>>
+        OrigNameGUIDToTailCallCallsite;
 
     // Keeps track of needed ICP for the function.
     SmallVector<ICallAnalysisData> ICallAnalysisInfo;
@@ -5993,8 +7395,7 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
           auto &AllocNode = *(AI++);
 
 #ifndef NDEBUG
-          checkAllocContextIds(AllocNode, MemProfMD, CallsiteContext,
-                               ImportSummary);
+          checkAllocContextIds(AllocNode, MemProfMD, CallsiteContext, Summary);
 #endif
 
           // Perform cloning if not yet done.
@@ -6006,28 +7407,18 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
             MaxAllocVersionsThinBackend = AllocNode.Versions.size();
 
           // If there is only one version that means we didn't end up
-          // considering this function for cloning, and in that case the alloc
-          // will still be none type or should have gotten the default NotCold.
-          // Skip that after calling clone helper since that does some sanity
-          // checks that confirm we haven't decided yet that we need cloning.
-          // We might have a single version that is cold due to the
-          // MinClonedColdBytePercent heuristic, make sure we don't skip in that
-          // case.
+          // considering this function for cloning. Count that as unclonable
+          // unless the single version is cold due to the
+          // MinClonedColdBytePercent heuristic. The alloc may still be none
+          // type (not reached during whole program analysis), in which case
+          // there is nothing to apply; otherwise it got the type the whole
+          // program analysis resolved it to (not cold, or both types when the
+          // contexts could not be disambiguated), which is applied below like
+          // for cloned functions so that the attribute matches the regular
+          // LTO result.
           if (AllocNode.Versions.size() == 1 &&
-              (AllocationType)AllocNode.Versions[0] != AllocationType::Cold) {
-            assert((AllocationType)AllocNode.Versions[0] ==
-                       AllocationType::NotCold ||
-                   (AllocationType)AllocNode.Versions[0] ==
-                       AllocationType::None);
+              (AllocationType)AllocNode.Versions[0] != AllocationType::Cold)
             UnclonableAllocsThinBackend++;
-            continue;
-          }
-
-          // All versions should have a singular allocation type.
-          assert(llvm::none_of(AllocNode.Versions, [](uint8_t Type) {
-            return Type == ((uint8_t)AllocationType::NotCold |
-                            (uint8_t)AllocationType::Cold);
-          }));
 
           // Update the allocation types per the summary info.
           for (unsigned J = 0; J < AllocNode.Versions.size(); J++) {
@@ -6039,11 +7430,20 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
             if (AllocNode.Versions[J] == (uint8_t)AllocationType::None)
               continue;
             AllocationType AllocTy = (AllocationType)AllocNode.Versions[J];
-            AllocTy == AllocationType::Cold ? AllocTypeColdThinBackend++
-                                            : AllocTypeNotColdThinBackend++;
+            // The whole program analysis only records both types when
+            // ambiguous attributes are enabled; if the backend runs without
+            // them, fall back to the not cold default.
+            if (isAmbiguousAllocType((uint8_t)AllocTy) &&
+                !MemProfUseAmbiguousAttributes)
+              AllocTy = AllocationType::NotCold;
+            const bool IsAmbiguous = isAmbiguousAllocType((uint8_t)AllocTy);
+            if (AllocTy == AllocationType::Cold)
+              AllocTypeColdThinBackend++;
+            else if (IsAmbiguous)
+              AllocTypeAmbiguousThinBackend++;
+            else
+              AllocTypeNotColdThinBackend++;
             std::string AllocTypeString = getAllocTypeAttributeString(AllocTy);
-            auto A = llvm::Attribute::get(F.getContext(), "memprof",
-                                          AllocTypeString);
             CallBase *CBClone;
             // Copy 0 is the original function.
             if (!J)
@@ -6053,8 +7453,15 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
               // clone J-1 (J==0 is the original clone and does not have a VMaps
               // entry).
               CBClone = cast<CallBase>((*VMaps[J - 1])[CB]);
-            removeAnyExistingAmbiguousAttribute(CBClone);
-            CBClone->addFnAttr(A);
+            if (IsAmbiguous) {
+              // The contexts could not be disambiguated: keep (or add) the
+              // ambiguous attribute from matching instead of a specific type.
+              addAmbiguousAttribute(CBClone);
+            } else {
+              removeAnyExistingAmbiguousAttribute(CBClone);
+              CBClone->addFnAttr(llvm::Attribute::get(F.getContext(), "memprof",
+                                                      AllocTypeString));
+            }
             ORE.emit(OptimizationRemark(DEBUG_TYPE, "MemprofAttribute", CBClone)
                      << ore::NV("AllocationCall", CBClone) << " in clone "
                      << ore::NV("Caller", CBClone->getFunction())
@@ -6074,9 +7481,28 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
             // This is an indirect call, see if we have profile information and
             // whether any clones were recorded for the profiled targets (that
             // we synthesized CallsiteInfo summary records for when building the
-            // index).
-            auto NumClones =
-                recordICPInfo(CB, FS->callsites(), SI, ICallAnalysisInfo);
+            // index). These records are the next ones in the function's
+            // callsites, one per profiled target.
+            auto NumClones = recordICPInfo(
+                CB,
+                [&](const InstrProfValueData &Candidate) {
+                  assert(SI != FS->callsites().end());
+#ifndef NDEBUG
+                  auto CalleeValueInfo = Summary->getValueInfo(Candidate.Value);
+                  auto LocalGUID =
+                      Summary->getGUIDFromOriginalID(Candidate.Value);
+#endif
+                  // We might not have a ValueInfo if this is a distributed
+                  // ThinLTO backend and decided not to import that function.
+                  // The thin link may also have updated the callee from the
+                  // original name GUID recorded in the VP metadata to the GUID
+                  // of the local target function (see
+                  // updateValueInfoForIndirectCalls).
+                  assert(!CalleeValueInfo || SI->Callee == CalleeValueInfo ||
+                         (SI->Callee && SI->Callee.getGUID() == LocalGUID));
+                  return &*(SI++);
+                },
+                ICallAnalysisInfo);
 
             // Perform cloning if not yet done. This is done here in case
             // we don't need to do ICP, but might need to clone this
@@ -6096,8 +7522,7 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
             auto StackIdIndexIter = StackNode.StackIdIndices.begin();
             for (auto StackId : CallsiteContext) {
               assert(StackIdIndexIter != StackNode.StackIdIndices.end());
-              assert(ImportSummary->getStackIdAtIndex(*StackIdIndexIter) ==
-                     StackId);
+              assert(Summary->getStackIdAtIndex(*StackIdIndexIter) == StackId);
               StackIdIndexIter++;
             }
 #endif
@@ -6107,19 +7532,40 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
         } else if (CB->isTailCall() && CalledFunction) {
           // Locate the synthesized callsite info for the callee VI, if any was
           // created, and use that for cloning.
-          ValueInfo CalleeVI =
-              findValueInfoForFunc(*CalledFunction, M, ImportSummary, &F);
+          ValueInfo CalleeVI = findValueInfoForGV(
+              *cast<GlobalValue>(CalledValue), M, Summary, &F);
           if (CalleeVI && MapTailCallCalleeVIToCallsite.count(CalleeVI)) {
             auto Callsite = MapTailCallCalleeVIToCallsite.find(CalleeVI);
             assert(Callsite != MapTailCallCalleeVIToCallsite.end());
             CloneCallsite(Callsite->second, CB, CalledFunction, FS);
           }
+        } else if (CB->isTailCall() && !CalledFunction &&
+                   !MapTailCallCalleeVIToCallsite.empty()) {
+          // An indirect tail call, which the thin link may have identified as
+          // being on profiled contexts with a missing frame, via the profiled
+          // targets in its VP metadata. If so, the callsite infos synthesized
+          // for those targets are used to perform ICP so that each clone of
+          // this function calls the assigned clone of the target.
+          auto PrevNumICallAnalysisInfo = ICallAnalysisInfo.size();
+          auto NumClones = recordICPInfo(
+              CB,
+              [&](const InstrProfValueData &Candidate) {
+                return findIndirectTailCallCallsite(
+                    Candidate.Value, MapTailCallCalleeVIToCallsite,
+                    OrigNameGUIDToTailCallCallsite, AliasVIToGV, M, Summary,
+                    *Symtab);
+              },
+              ICallAnalysisInfo);
+          if (ICallAnalysisInfo.size() > PrevNumICallAnalysisInfo)
+            IndirectTailCallsRecordedForICPThinBackend++;
+          if (NumClones)
+            CloneFuncIfNeeded(NumClones, FS);
         }
       }
     }
 
     // Now do any promotion required for cloning.
-    performICP(M, FS->callsites(), VMaps, ICallAnalysisInfo, ORE);
+    performICP(M, VMaps, ICallAnalysisInfo, ORE);
   }
 
   // We skip some of the functions and instructions above, so remove all the
@@ -6143,58 +7589,54 @@ bool MemProfContextDisambiguation::applyImport(Module &M) {
 }
 
 unsigned MemProfContextDisambiguation::recordICPInfo(
-    CallBase *CB, ArrayRef<CallsiteInfo> AllCallsites,
-    ArrayRef<CallsiteInfo>::iterator &SI,
+    CallBase *CB,
+    function_ref<const CallsiteInfo *(const InstrProfValueData &)> GetCallsite,
     SmallVector<ICallAnalysisData> &ICallAnalysisInfo) {
   // First see if we have profile information for this indirect call.
   uint32_t NumCandidates;
   uint64_t TotalCount;
   auto CandidateProfileData =
       ICallAnalysis->getPromotionCandidatesForInstruction(
-          CB, TotalCount, NumCandidates, MaxSummaryIndirectEdges);
+          CB, TotalCount, NumCandidates,
+          getMaxSummaryIndirectEdges(CB->getContext()));
   if (CandidateProfileData.empty())
     return 0;
 
   // Iterate through all of the candidate profiled targets along with the
-  // CallsiteInfo summary records synthesized for them when building the index,
-  // and see if any are cloned and/or refer to clones.
+  // CallsiteInfo summary records synthesized for them, and see if any are
+  // cloned and/or refer to clones.
   bool ICPNeeded = false;
   unsigned NumClones = 0;
-  size_t CallsiteInfoStartIndex = std::distance(AllCallsites.begin(), SI);
+  SmallVector<const CallsiteInfo *> Callsites;
   for (const auto &Candidate : CandidateProfileData) {
-#ifndef NDEBUG
-    auto CalleeValueInfo =
-#endif
-        ImportSummary->getValueInfo(Candidate.Value);
-    // We might not have a ValueInfo if this is a distributed
-    // ThinLTO backend and decided not to import that function.
-    assert(!CalleeValueInfo || SI->Callee == CalleeValueInfo);
-    assert(SI != AllCallsites.end());
-    auto &StackNode = *(SI++);
+    const CallsiteInfo *Callsite = GetCallsite(Candidate);
+    Callsites.push_back(Callsite);
+    if (!Callsite)
+      continue;
     // See if any of the clones of the indirect callsite for this
     // profiled target should call a cloned version of the profiled
     // target. We only need to do the ICP here if so.
-    ICPNeeded |= llvm::any_of(StackNode.Clones,
+    ICPNeeded |= llvm::any_of(Callsite->Clones,
                               [](unsigned CloneNo) { return CloneNo != 0; });
     // Every callsite in the same function should have been cloned the same
     // number of times.
-    assert(!NumClones || NumClones == StackNode.Clones.size());
-    NumClones = StackNode.Clones.size();
+    assert(!NumClones || NumClones == Callsite->Clones.size());
+    NumClones = Callsite->Clones.size();
   }
   if (!ICPNeeded)
     return NumClones;
   // Save information for ICP, which is performed later to avoid messing up the
   // current function traversal.
   ICallAnalysisInfo.push_back({CB, CandidateProfileData.vec(), NumCandidates,
-                               TotalCount, CallsiteInfoStartIndex});
+                               TotalCount, NumClones, std::move(Callsites)});
   return NumClones;
 }
 
 void MemProfContextDisambiguation::performICP(
-    Module &M, ArrayRef<CallsiteInfo> AllCallsites,
-    ArrayRef<std::unique_ptr<ValueToValueMapTy>> VMaps,
+    Module &M, ArrayRef<std::unique_ptr<ValueToValueMapTy>> VMaps,
     ArrayRef<ICallAnalysisData> ICallAnalysisInfo,
     OptimizationRemarkEmitter &ORE) {
+  const IPOOptions &Opts = getIPOOptions(M);
   // Now do any promotion required for cloning. Specifically, for each
   // recorded ICP candidate (which was only recorded because one clone of that
   // candidate should call a cloned target), we perform ICP (speculative
@@ -6203,29 +7645,65 @@ void MemProfContextDisambiguation::performICP(
   // version of the target, which is what is in the vtable.
   for (auto &Info : ICallAnalysisInfo) {
     auto *CB = Info.CB;
-    auto CallsiteIndex = Info.CallsiteInfoStartIndex;
     auto TotalCount = Info.TotalCount;
-    unsigned NumClones = 0;
+    unsigned NumClones = Info.NumClones;
     SmallVector<InstrProfValueData, 8> RemainingCandidates;
 
-    for (auto &Candidate : Info.CandidateProfileData) {
-      auto &StackNode = AllCallsites[CallsiteIndex++];
-
+    assert(Info.CandidateProfileData.size() == Info.Callsites.size());
+    for (unsigned I = 0; I < Info.CandidateProfileData.size(); I++) {
+      auto &Candidate = Info.CandidateProfileData[I];
+      const CallsiteInfo *StackNode = Info.Callsites[I];
       // All calls in the same function must have the same number of clones.
-      assert(!NumClones || NumClones == StackNode.Clones.size());
-      NumClones = StackNode.Clones.size();
+      assert(!StackNode || NumClones == StackNode->Clones.size());
 
       // See if the target is in the module. If it wasn't imported, it is
       // possible that this profile could have been collected on a different
       // target (or version of the code), and we need to be conservative
       // (similar to what is done in the ICP pass).
       Function *TargetFunction = Symtab->getFunction(Candidate.Value);
+      // If not found, try the GUID of the callee recorded in the summary. For
+      // local targets the VP metadata may contain the GUID of the original
+      // name without the source file prefix (e.g. if it was synthesized from
+      // the MemProf profile's callee GUIDs or from a SamplePGO profile), which
+      // the thin link translates to the actual GUID of the local function
+      // (see updateValueInfoForIndirectCalls). The latter is recorded in the
+      // function's !guid metadata, which is preserved across promotion and
+      // importing, and is added to the Symtab. If there is no summary record,
+      // the target was not cloned, so we conservatively only promote it if
+      // found directly via the VP metadata GUID.
+      if (!TargetFunction && StackNode && StackNode->Callee &&
+          StackNode->Callee.getGUID() != Candidate.Value)
+        TargetFunction = Symtab->getFunction(StackNode->Callee.getGUID());
+      // The target may be the aliasee of an alias imported as a copy of the
+      // aliasee, without the aliasee itself being imported (e.g. an IRPGO value
+      // profile records the aliasee for calls through the alias, as the alias
+      // has no profile data of its own). The Symtab keys such a copy by the
+      // alias GUID (see initializeIndirectCallPromotionInfo), so look for one
+      // with the target's GUID as its aliasee GUID. Promoting to the copy is
+      // correct as it has the same address, and its clones are aliases of the
+      // aliasee's clones in the defining module.
+      if (!TargetFunction) {
+        if (!AliaseeGUIDToImportedAlias) {
+          AliaseeGUIDToImportedAlias.emplace();
+          for (Function &Fn : M) {
+            if (isMemProfClone(Fn) || !getImportedAliasGUID(Fn))
+              continue;
+            if (auto AliaseeGUID = Fn.getGUIDIfAssigned())
+              AliaseeGUIDToImportedAlias->try_emplace(*AliaseeGUID, &Fn);
+          }
+        }
+        TargetFunction = AliaseeGUIDToImportedAlias->lookup(Candidate.Value);
+        if (!TargetFunction && StackNode && StackNode->Callee &&
+            StackNode->Callee.getGUID() != Candidate.Value)
+          TargetFunction =
+              AliaseeGUIDToImportedAlias->lookup(StackNode->Callee.getGUID());
+      }
       if (TargetFunction == nullptr ||
           // Any ThinLTO global dead symbol removal should have already
           // occurred, so it should be safe to promote when the target is a
           // declaration.
           // TODO: Remove internal option once more fully tested.
-          (MemProfRequireDefinitionForPromotion &&
+          (Opts.memprof_require_definition_for_promotion &&
            TargetFunction->isDeclaration())) {
         ORE.emit([&]() {
           return OptimizationRemarkMissed(DEBUG_TYPE, "UnableToFindTarget", CB)
@@ -6275,12 +7753,12 @@ void MemProfContextDisambiguation::performICP(
                                      TotalCount, isSamplePGO, &ORE);
         auto *TargetToUse = TargetFunction;
         // Call original if this version calls the original version of its
-        // callee.
-        if (StackNode.Clones[J]) {
+        // callee (always the case if there is no summary record).
+        if (StackNode && StackNode->Clones[J]) {
           TargetToUse =
               cast<Function>(M.getOrInsertFunction(
                                   getMemProfFuncName(TargetFunction->getName(),
-                                                     StackNode.Clones[J]),
+                                                     StackNode->Clones[J]),
                                   TargetFunction->getFunctionType())
                                  .getCallee());
         }
@@ -6291,8 +7769,8 @@ void MemProfContextDisambiguation::performICP(
         // the ability to generate this synthetic VP metadata. Optionally apply
         // a noinline attribute to promoted direct calls, where the threshold is
         // set to capture synthetic VP metadata targets which get a count of 1.
-        if (MemProfICPNoInlineThreshold &&
-            Candidate.Count < MemProfICPNoInlineThreshold)
+        if (Opts.memprof_icp_noinline_threshold &&
+            Candidate.Count < Opts.memprof_icp_noinline_threshold)
           DirectCall.setIsNoInline();
         ORE.emit(OptimizationRemark(DEBUG_TYPE, "MemprofCall", CBClone)
                  << ore::NV("Call", CBClone) << " in clone "
@@ -6330,53 +7808,96 @@ template <typename DerivedCCG, typename FuncTy, typename CallTy>
 bool CallsiteContextGraph<DerivedCCG, FuncTy, CallTy>::process(
     function_ref<void(StringRef, StringRef, const Twine &)> EmitRemark,
     bool AllowExtraAnalysis) {
-  if (DumpCCG) {
+  if (Opts.memprof_dump_ccg) {
     dbgs() << "CCG before cloning:\n";
     dbgs() << *this;
   }
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("postbuild");
 
-  if (VerifyCCG) {
+  if (Opts.memprof_verify_ccg) {
     check();
   }
+
+  // The detail suffix needs the pre-cloning state of each context; only
+  // capture it (extra memory and time) when it will be printed.
+  if (MemProfReportHintedSizes && Opts.memprof_report_hinted_sizes_detail)
+    capturePreCloningContextInfo();
 
   identifyClones();
 
-  if (VerifyCCG) {
+  if (Opts.memprof_verify_ccg) {
     check();
   }
 
-  if (DumpCCG) {
+  if (Opts.memprof_dump_ccg) {
     dbgs() << "CCG after cloning:\n";
     dbgs() << *this;
   }
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("cloned");
 
   bool Changed = assignFunctions();
 
-  if (DumpCCG) {
+  if (Opts.memprof_dump_ccg) {
     dbgs() << "CCG after assigning function clones:\n";
     dbgs() << *this;
   }
-  if (ExportToDot)
+  if (Opts.memprof_export_to_dot)
     exportToDot("clonefuncassign");
 
-  if (MemProfReportHintedSizes || AllowExtraAnalysis)
+  // AllowExtraAnalysis is set when the hinted size messages were enabled via
+  // remarks (-pass-remarks=memprof-context-disambiguation).
+  // TODO: Consider also supporting the detail suffix for the remark output.
+  if (MemProfReportHintedSizes || AllowExtraAnalysis) {
+    // The referenced-function set can be large; build it only now, when it is
+    // used by the detail suffix, rather than keeping it across cloning.
+    if (MemProfReportHintedSizes && Opts.memprof_report_hinted_sizes_detail)
+      populateFunctionsWithCallers();
     printTotalSizes(errs(), EmitRemark);
+  }
 
   return Changed;
+}
+
+static std::unique_ptr<ModuleSummaryIndex>
+loadImportSummaryForTesting(StringRef Filename) {
+  auto ReadSummaryFile = errorOrToExpected(MemoryBuffer::getFile(Filename));
+  if (!ReadSummaryFile) {
+    logAllUnhandledErrors(ReadSummaryFile.takeError(), errs(),
+                          "Error loading file '" + Filename + "': ");
+    return nullptr;
+  }
+  auto ImportSummaryForTestingOrErr = getModuleSummaryIndex(**ReadSummaryFile);
+  if (!ImportSummaryForTestingOrErr) {
+    logAllUnhandledErrors(ImportSummaryForTestingOrErr.takeError(), errs(),
+                          "Error parsing file '" + Filename + "': ");
+    return nullptr;
+  }
+  return std::move(*ImportSummaryForTestingOrErr);
 }
 
 bool MemProfContextDisambiguation::processModule(
     Module &M,
     llvm::function_ref<OptimizationRemarkEmitter &(Function *)> OREGetter) {
 
+  const IPOOptions &Opts = getIPOOptions(M);
+  const ModuleSummaryIndex *Summary = ImportSummary;
+  // -memprof-import-summary is only used for testing ThinLTO distributed
+  // backend handling via opt, in which case we don't have a summary from the
+  // pass pipeline.
+  std::unique_ptr<ModuleSummaryIndex> SummaryForTesting;
+  assert(Opts.memprof_import_summary.empty() || !Summary);
+  if (!Summary && !Opts.memprof_import_summary.empty()) {
+    SummaryForTesting =
+        loadImportSummaryForTesting(Opts.memprof_import_summary);
+    Summary = SummaryForTesting.get();
+  }
+
   // If we have an import summary, then the cloning decisions were made during
   // the thin link on the index. Apply them and return.
-  if (ImportSummary)
-    return applyImport(M);
+  if (Summary)
+    return applyImport(M, Summary);
 
   // TODO: If/when other types of memprof cloning are enabled beyond just for
   // hot and cold, we will need to change this to individually control the
@@ -6386,7 +7907,7 @@ bool MemProfContextDisambiguation::processModule(
   // clang processes, which won't necessarily have visibility into the linker
   // dependences. Instead the information is communicated from the LTO link to
   // the backends via the combined summary index.
-  if (!SupportsHotColdNew)
+  if (!Opts.supports_hot_cold_new)
     return false;
 
   ModuleCallsiteContextGraph CCG(M, OREGetter);
@@ -6397,52 +7918,39 @@ bool MemProfContextDisambiguation::processModule(
 
 MemProfContextDisambiguation::MemProfContextDisambiguation(
     const ModuleSummaryIndex *Summary, bool isSamplePGO)
-    : ImportSummary(Summary), isSamplePGO(isSamplePGO) {
-  // Check the dot graph printing options once here, to make sure we have valid
-  // and expected combinations.
-  if (DotGraphScope == DotScope::Alloc && !AllocIdForDot.getNumOccurrences())
+    : ImportSummary(Summary), isSamplePGO(isSamplePGO) {}
+
+bool MemProfContextDisambiguation::isEnabled(
+    const cl::LibraryOptionsContext &C) {
+  return C.get<IPOOptions>().memprof_context_disambiguation;
+}
+
+bool MemProfContextDisambiguation::supportsHotColdNew(
+    const cl::LibraryOptionsContext &C) {
+  return C.get<IPOOptions>().supports_hot_cold_new;
+}
+
+// Check the dot graph printing options, to make sure we have valid and expected
+// combinations.
+static void checkDotOptions(const IPOOptions &Opts) {
+  if (Opts.memprof_dot_scope == MemProfDotScope::Alloc &&
+      !Opts.memprof_dot_alloc_id)
     llvm::report_fatal_error(
         "-memprof-dot-scope=alloc requires -memprof-dot-alloc-id");
-  if (DotGraphScope == DotScope::Context &&
-      !ContextIdForDot.getNumOccurrences())
+  if (Opts.memprof_dot_scope == MemProfDotScope::Context &&
+      !Opts.memprof_dot_context_id)
     llvm::report_fatal_error(
         "-memprof-dot-scope=context requires -memprof-dot-context-id");
-  if (DotGraphScope == DotScope::All && AllocIdForDot.getNumOccurrences() &&
-      ContextIdForDot.getNumOccurrences())
+  if (Opts.memprof_dot_scope == MemProfDotScope::All &&
+      Opts.memprof_dot_alloc_id && Opts.memprof_dot_context_id)
     llvm::report_fatal_error(
         "-memprof-dot-scope=all can't have both -memprof-dot-alloc-id and "
         "-memprof-dot-context-id");
-  if (ImportSummary) {
-    // The MemProfImportSummary should only be used for testing ThinLTO
-    // distributed backend handling via opt, in which case we don't have a
-    // summary from the pass pipeline.
-    assert(MemProfImportSummary.empty());
-    return;
-  }
-  if (MemProfImportSummary.empty())
-    return;
-
-  auto ReadSummaryFile =
-      errorOrToExpected(MemoryBuffer::getFile(MemProfImportSummary));
-  if (!ReadSummaryFile) {
-    logAllUnhandledErrors(ReadSummaryFile.takeError(), errs(),
-                          "Error loading file '" + MemProfImportSummary +
-                              "': ");
-    return;
-  }
-  auto ImportSummaryForTestingOrErr = getModuleSummaryIndex(**ReadSummaryFile);
-  if (!ImportSummaryForTestingOrErr) {
-    logAllUnhandledErrors(ImportSummaryForTestingOrErr.takeError(), errs(),
-                          "Error parsing file '" + MemProfImportSummary +
-                              "': ");
-    return;
-  }
-  ImportSummaryForTesting = std::move(*ImportSummaryForTestingOrErr);
-  ImportSummary = ImportSummaryForTesting.get();
 }
 
 PreservedAnalyses MemProfContextDisambiguation::run(Module &M,
                                                     ModuleAnalysisManager &AM) {
+  checkDotOptions(getIPOOptions(M));
   auto &FAM = AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   auto OREGetter = [&](Function *F) -> OptimizationRemarkEmitter & {
     return FAM.getResult<OptimizationRemarkEmitterAnalysis>(*F);
@@ -6452,25 +7960,101 @@ PreservedAnalyses MemProfContextDisambiguation::run(Module &M,
   return PreservedAnalyses::none();
 }
 
+// After the thin link cloning decisions have been recorded in the summary
+// callsite records, mark the summary indirect call edges to any callee that a
+// callsite was assigned to call a (non-original) clone of as requiring a
+// declaration import.
+// See the comments for -memprof-import-cloned-indirect-targets.
+static void updateClonedCalleeEdgesForImport(
+    ModuleSummaryIndex &Index,
+    llvm::function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+        isPrevailing) {
+  // Map from callee to the corresponding call edge in the current function
+  // summary, so that we don't need to walk the function's call edges for each
+  // callsite assigned to call a cloned callee. Note that there is a single call
+  // edge per callee. The map is built lazily, the first time we encounter such
+  // a callsite in a given function summary, since most functions have none
+  // (the map is cleared before processing each function summary). The
+  // pointers into the call edge vector remain valid since it isn't modified
+  // while the map is in use.
+  SmallDenseMap<ValueInfo, CalleeInfo *> CalleeToEdge;
+  for (auto &I : Index) {
+    auto VI = Index.getValueInfo(I);
+    for (auto &S : VI.getSummaryList()) {
+      // Only the prevailing copies were added to the CCG (see the
+      // IndexCallsiteContextGraph constructor).
+      if (!GlobalValue::isLocalLinkage(S->linkage()) &&
+          !isPrevailing(VI.getGUID(), S.get()))
+        continue;
+      auto *FS = dyn_cast<FunctionSummary>(S.get());
+      if (!FS || FS->callsites().empty())
+        continue;
+      CalleeToEdge.clear();
+      for (auto &CI : FS->callsites()) {
+        if (!CI.Callee || llvm::all_of(CI.Clones, [](unsigned CloneNo) {
+              return CloneNo == 0;
+            }))
+          continue;
+        // Note that we mark the edge even if the callee is defined in the
+        // same module as the caller, since the caller may be imported into
+        // other modules. The function importer will skip importing the callee
+        // into any module that already defines it.
+        NumClonedCalleeCallsites++;
+        // Lazily build the map on the first such callsite in this function.
+        if (CalleeToEdge.empty())
+          for (auto &[CalleeVI, Edge] : FS->mutableCalls())
+            CalleeToEdge[CalleeVI] = &Edge;
+        auto It = CalleeToEdge.find(CI.Callee);
+        if (It == CalleeToEdge.end())
+          continue;
+        CalleeInfo *Edge = It->second;
+        // Direct calls don't require importing the callee. Note that the
+        // edge is marked indirect if any call to the callee in this function
+        // is indirect, in which case we can't distinguish whether this
+        // callsite is direct and conservatively treat it as indirect.
+        if (!Edge->hasIndirectCall())
+          continue;
+        NumClonedCalleeIndirectCallsites++;
+        if (!Edge->requiresDeclImport()) {
+          Edge->setRequiresDeclImport(true);
+          NumClonedCalleeEdgesMarkedRequiresDeclImport++;
+        }
+      }
+    }
+  }
+}
+
 void MemProfContextDisambiguation::run(
     ModuleSummaryIndex &Index,
     llvm::function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     LLVMContext &Ctx,
     function_ref<void(StringRef, StringRef, const Twine &)> EmitRemark) {
+  const IPOOptions &Opts = getIPOOptions(Ctx);
+  checkDotOptions(Opts);
   // TODO: If/when other types of memprof cloning are enabled beyond just for
   // hot and cold, we will need to change this to individually control the
   // AllocationType passed to addStackNodesForMIB during CCG construction.
   // The index was set from the option, so these should be in sync.
-  assert(Index.withSupportsHotColdNew() == SupportsHotColdNew);
-  if (!SupportsHotColdNew)
+  assert(Index.withSupportsHotColdNew() == Opts.supports_hot_cold_new);
+  if (!Opts.supports_hot_cold_new)
     return;
 
   bool AllowExtraAnalysis =
       OptimizationRemarkEmitter::allowExtraAnalysis(Ctx, DEBUG_TYPE);
 
-  IndexCallsiteContextGraph CCG(Index, isPrevailing);
-  CCG.process(EmitRemark, AllowExtraAnalysis);
+  bool Changed = false;
+  {
+    IndexCallsiteContextGraph CCG(Opts, Index, isPrevailing);
+    Changed = CCG.process(EmitRemark, AllowExtraAnalysis);
+  }
+  // Note this must be done after the CCG is destroyed, which is when the
+  // callsite records synthesized for missing tail call frames are added to the
+  // function summaries. Importing declarations is only useful if MemProf ICP
+  // is allowed to promote to a declaration of the target.
+  if (Changed && Opts.memprof_import_cloned_indirect_targets &&
+      !Opts.memprof_require_definition_for_promotion)
+    updateClonedCalleeEdgesForImport(Index, isPrevailing);
 }
 
 // Strips MemProf attributes and metadata. Can be invoked by the pass pipeline
