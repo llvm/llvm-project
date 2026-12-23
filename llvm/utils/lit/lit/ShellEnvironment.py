@@ -15,7 +15,7 @@ from lit.ShCommands import Arg, Command, GlobItem
 if TYPE_CHECKING:
     # What can be connected to a standard fd of a child process: a subprocess
     # sentinel such as PIPE, an open file, or nothing.
-    StdStream = int | IO[str] | IO[bytes] | None
+    RedirectTarget = int | IO[str] | IO[bytes] | None
 
 kIsWindows = platform.system() == "Windows"
 
@@ -141,20 +141,23 @@ class FileRedirect:
     """A redirect of a standard stream to or from a file.
 
     fd is None until the file is opened. A redirect that is shared by stdout
-    and stderr is opened only once.
+    and stderr is opened only once. path is the path that was opened, or None
+    if the file is not opened by path (for example a temporary file that
+    replaces /dev/null).
     """
 
     filename: Arg
     mode: str
     fd: IO[str] | None = None
+    path: str | None = None
 
 
 def processRedirects(
     cmd: Command,
-    stdin_source: StdStream,
+    stdin_source: RedirectTarget,
     cmd_shenv: ShellEnvironment,
-    opened_files: list[tuple[Arg | None, str | None, IO[str], str | None]],
-) -> list[StdStream]:
+    opened_files: list[FileRedirect],
+) -> list[RedirectTarget]:
     """Return the standard fds for cmd after applying redirects
 
     Returns the three standard file descriptors for the new child process.  Each
@@ -187,7 +190,7 @@ def processRedirects(
             )
 
     # Open file descriptors in a second pass.
-    std_fds: list[StdStream] = [None, None, None]
+    std_fds: list[RedirectTarget] = [None, None, None]
     for index, r in enumerate(redirects):
         # Handle the default streams up front.
         if isinstance(r, int):
@@ -241,7 +244,8 @@ def processRedirects(
         # Store the file in the redirect so that we can redirect stdout and
         # stderr to the same place without opening the file twice.
         r.fd = fd
-        opened_files.append((r.filename, r.mode, fd, redir_filename))
+        r.path = redir_filename
+        opened_files.append(r)
         std_fds[index] = fd
 
     return std_fds

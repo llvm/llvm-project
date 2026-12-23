@@ -10,6 +10,7 @@ from io import StringIO, BytesIO, TextIOWrapper
 
 import lit.util
 from lit.ShellEnvironment import (
+    FileRedirect,
     InternalShellError,
     ShellCommandResult,
     expand_glob_expressions,
@@ -80,7 +81,7 @@ def executeBuiltinEcho(cmd, cmd_shenv):
         # The versions of echo we are replacing on Windows all emit plain LF,
         # and the LLVM tests now depend on this.
         stdout = open(stdout.name, stdout.mode, encoding="utf-8", newline="")
-        opened_files.append((None, None, stdout, None))
+        opened_files.append(FileRedirect(stdout.name, stdout.mode, stdout))
 
     # Implement echo flags. We only support -e and -n, and not yet in
     # combination. We have to ignore unknown flags, because `echo "-D FOO"`
@@ -157,8 +158,8 @@ def executeBuiltinEcho(cmd, cmd_shenv):
     if write_newline:
         stdout.write("\n")
 
-    for name, mode, f, path in opened_files:
-        f.close()
+    for redirect in opened_files:
+        redirect.fd.close()
 
     output = ""
     if not is_redirected:

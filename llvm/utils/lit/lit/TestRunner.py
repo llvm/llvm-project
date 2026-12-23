@@ -867,8 +867,8 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
     # need to release any handles we may have on the temporary files (important
     # on Win32, for example). Since we have already spawned the subprocess, our
     # handles have already been transferred so we do not need them anymore.
-    for (name, mode, f, path) in opened_files:
-        f.close()
+    for redirect in opened_files:
+        redirect.fd.close()
 
     # FIXME: There is probably still deadlock potential here. Yawn.
     procData = [None] * len(procs)
@@ -922,15 +922,15 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
         # Gather the redirected output files for failed commands.
         output_files = []
         if res != 0:
-            for (name, mode, f, path) in sorted(opened_files):
-                if path is not None and mode in ("w", "a"):
+            for redirect in sorted(opened_files, key=lambda r: (r.filename, r.mode)):
+                if redirect.path is not None and redirect.mode in ("w", "a"):
                     try:
-                        with open(path, "rb") as f:
+                        with open(redirect.path, "rb") as f:
                             data = f.read()
                     except OSError:
                         data = None
                     if data is not None:
-                        output_files.append((name, path, data))
+                        output_files.append((redirect.filename, redirect.path, data))
 
         results.append(
             ShellCommandResult(
