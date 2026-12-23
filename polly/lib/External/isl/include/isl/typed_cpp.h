@@ -270,10 +270,7 @@ struct aff<Anonymous> : public isl::aff {
   inline typed::aff<Anonymous> mod(const typed::val<Anonymous> &mod) const;
   inline typed::aff<Anonymous> mod(long mod) const;
   inline typed::aff<Anonymous> neg() const;
-  inline typed::set<> neg_set() const;
-  inline typed::set<> nonpos_set() const;
   inline typed::set<> params() const;
-  inline typed::set<> pos_set() const;
   inline typed::pw_multi_aff<Anonymous> preimage_domain_wrapped_domain(const typed::pw_multi_aff<> &pma2) const = delete;
   inline typed::union_pw_multi_aff<Anonymous> preimage_domain_wrapped_domain(const typed::union_pw_multi_aff<> &upma2) const = delete;
   template <typename Range>
@@ -333,7 +330,6 @@ struct aff<Anonymous> : public isl::aff {
   inline typed::pw_multi_aff<Anonymous> union_add(const typed::pw_multi_aff<Anonymous> &pma2) const;
   inline typed::union_pw_aff<Anonymous> union_add(const typed::union_pw_aff<Anonymous> &upa2) const;
   inline typed::union_pw_multi_aff<Anonymous> union_add(const typed::union_pw_multi_aff<Anonymous> &upma2) const;
-  inline typed::set<> zero_set() const;
 };
 
 template <typename Domain>
@@ -486,10 +482,7 @@ struct aff<Domain, Anonymous> : public isl::aff {
   inline typed::aff<Domain, Anonymous> mod(const typed::val<Anonymous> &mod) const;
   inline typed::aff<Domain, Anonymous> mod(long mod) const;
   inline typed::aff<Domain, Anonymous> neg() const;
-  inline typed::set<Domain> neg_set() const;
-  inline typed::set<Domain> nonpos_set() const;
   inline typed::set<> params() const;
-  inline typed::set<Domain> pos_set() const;
   inline typed::pw_multi_aff<Domain, Anonymous> preimage_domain_wrapped_domain(const typed::pw_multi_aff<> &pma2) const = delete;
   inline typed::union_pw_multi_aff<Domain, Anonymous> preimage_domain_wrapped_domain(const typed::union_pw_multi_aff<> &upma2) const = delete;
   template <typename Domain2, typename Range2>
@@ -563,7 +556,6 @@ struct aff<Domain, Anonymous> : public isl::aff {
   inline typed::pw_multi_aff<Domain, Anonymous> union_add(const typed::pw_multi_aff<Domain, Anonymous> &pma2) const;
   inline typed::union_pw_aff<Domain, Anonymous> union_add(const typed::union_pw_aff<Domain, Anonymous> &upa2) const;
   inline typed::union_pw_multi_aff<Domain, Anonymous> union_add(const typed::union_pw_multi_aff<Domain, Anonymous> &upma2) const;
-  inline typed::set<Domain> zero_set() const;
 };
 
 template <typename Domain2, typename Range2>
@@ -717,10 +709,7 @@ struct aff<pair<Domain2, Range2>, Anonymous> : public isl::aff {
   inline typed::aff<pair<Domain2, Range2>, Anonymous> mod(const typed::val<Anonymous> &mod) const;
   inline typed::aff<pair<Domain2, Range2>, Anonymous> mod(long mod) const;
   inline typed::aff<pair<Domain2, Range2>, Anonymous> neg() const;
-  inline typed::set<pair<Domain2, Range2>> neg_set() const;
-  inline typed::set<pair<Domain2, Range2>> nonpos_set() const;
   inline typed::set<> params() const;
-  inline typed::set<pair<Domain2, Range2>> pos_set() const;
   template <typename Domain3>
   inline typed::pw_multi_aff<pair<Domain3, Range2>, Anonymous> preimage_domain_wrapped_domain(const typed::pw_multi_aff<Domain3, Domain2> &pma2) const;
   template <typename Domain3>
@@ -796,7 +785,6 @@ struct aff<pair<Domain2, Range2>, Anonymous> : public isl::aff {
   inline typed::pw_multi_aff<pair<Domain2, Range2>, Anonymous> union_add(const typed::pw_multi_aff<pair<Domain2, Range2>, Anonymous> &pma2) const;
   inline typed::union_pw_aff<pair<Domain2, Range2>, Anonymous> union_add(const typed::union_pw_aff<pair<Domain2, Range2>, Anonymous> &upa2) const;
   inline typed::union_pw_multi_aff<pair<Domain2, Range2>, Anonymous> union_add(const typed::union_pw_multi_aff<pair<Domain2, Range2>, Anonymous> &upma2) const;
-  inline typed::set<pair<Domain2, Range2>> zero_set() const;
 };
 
 template <>
@@ -7512,10 +7500,7 @@ struct pw_aff<Anonymous> : public isl::pw_aff {
   inline typed::pw_aff<Anonymous> mod(const typed::val<Anonymous> &mod) const;
   inline typed::pw_aff<Anonymous> mod(long mod) const;
   inline typed::pw_aff<Anonymous> neg() const;
-  inline typed::set<> neg_set() const;
-  inline typed::set<> nonpos_set() const;
   inline typed::set<> params() const;
-  inline typed::set<> pos_set() const;
   inline typed::pw_multi_aff<Anonymous> preimage_domain_wrapped_domain(const typed::pw_multi_aff<> &pma2) const = delete;
   inline typed::union_pw_multi_aff<Anonymous> preimage_domain_wrapped_domain(const typed::union_pw_multi_aff<> &upma2) const = delete;
   template <typename Range>
@@ -7571,7 +7556,6 @@ struct pw_aff<Anonymous> : public isl::pw_aff {
   inline typed::union_pw_aff<Anonymous> union_add(const typed::union_pw_aff<Anonymous> &upa2) const;
   inline typed::union_pw_multi_aff<Anonymous> union_add(const typed::union_pw_multi_aff<Anonymous> &upma2) const;
   inline typed::pw_aff<Anonymous> union_add(const typed::aff<Anonymous> &pwaff2) const;
-  inline typed::set<> zero_set() const;
 };
 
 template <typename Domain>
@@ -7727,10 +7711,7 @@ struct pw_aff<Domain, Anonymous> : public isl::pw_aff {
   inline typed::pw_aff<Domain, Anonymous> mod(const typed::val<Anonymous> &mod) const;
   inline typed::pw_aff<Domain, Anonymous> mod(long mod) const;
   inline typed::pw_aff<Domain, Anonymous> neg() const;
-  inline typed::set<Domain> neg_set() const;
-  inline typed::set<Domain> nonpos_set() const;
   inline typed::set<> params() const;
-  inline typed::set<Domain> pos_set() const;
   inline typed::pw_multi_aff<Domain, Anonymous> preimage_domain_wrapped_domain(const typed::pw_multi_aff<> &pma2) const = delete;
   inline typed::union_pw_multi_aff<Domain, Anonymous> preimage_domain_wrapped_domain(const typed::union_pw_multi_aff<> &upma2) const = delete;
   template <typename Domain2, typename Range2>
@@ -7797,7 +7778,6 @@ struct pw_aff<Domain, Anonymous> : public isl::pw_aff {
   inline typed::union_pw_aff<Domain, Anonymous> union_add(const typed::union_pw_aff<Domain, Anonymous> &upa2) const;
   inline typed::union_pw_multi_aff<Domain, Anonymous> union_add(const typed::union_pw_multi_aff<Domain, Anonymous> &upma2) const;
   inline typed::pw_aff<Domain, Anonymous> union_add(const typed::aff<Domain, Anonymous> &pwaff2) const;
-  inline typed::set<Domain> zero_set() const;
 };
 
 template <typename Domain2, typename Range2>
@@ -7954,10 +7934,7 @@ struct pw_aff<pair<Domain2, Range2>, Anonymous> : public isl::pw_aff {
   inline typed::pw_aff<pair<Domain2, Range2>, Anonymous> mod(const typed::val<Anonymous> &mod) const;
   inline typed::pw_aff<pair<Domain2, Range2>, Anonymous> mod(long mod) const;
   inline typed::pw_aff<pair<Domain2, Range2>, Anonymous> neg() const;
-  inline typed::set<pair<Domain2, Range2>> neg_set() const;
-  inline typed::set<pair<Domain2, Range2>> nonpos_set() const;
   inline typed::set<> params() const;
-  inline typed::set<pair<Domain2, Range2>> pos_set() const;
   template <typename Domain3>
   inline typed::pw_multi_aff<pair<Domain3, Range2>, Anonymous> preimage_domain_wrapped_domain(const typed::pw_multi_aff<Domain3, Domain2> &pma2) const;
   template <typename Domain3>
@@ -8026,7 +8003,6 @@ struct pw_aff<pair<Domain2, Range2>, Anonymous> : public isl::pw_aff {
   inline typed::union_pw_aff<pair<Domain2, Range2>, Anonymous> union_add(const typed::union_pw_aff<pair<Domain2, Range2>, Anonymous> &upa2) const;
   inline typed::union_pw_multi_aff<pair<Domain2, Range2>, Anonymous> union_add(const typed::union_pw_multi_aff<pair<Domain2, Range2>, Anonymous> &upma2) const;
   inline typed::pw_aff<pair<Domain2, Range2>, Anonymous> union_add(const typed::aff<pair<Domain2, Range2>, Anonymous> &pwaff2) const;
-  inline typed::set<pair<Domain2, Range2>> zero_set() const;
 };
 
 template <>
@@ -14855,27 +14831,9 @@ typed::aff<Anonymous> typed::aff<Anonymous>::neg() const
   return typed::aff<Anonymous>(res);
 }
 
-typed::set<> typed::aff<Anonymous>::neg_set() const
-{
-  auto res = isl::aff::neg_set();
-  return typed::set<>(res);
-}
-
-typed::set<> typed::aff<Anonymous>::nonpos_set() const
-{
-  auto res = isl::aff::nonpos_set();
-  return typed::set<>(res);
-}
-
 typed::set<> typed::aff<Anonymous>::params() const
 {
   auto res = isl::aff::params();
-  return typed::set<>(res);
-}
-
-typed::set<> typed::aff<Anonymous>::pos_set() const
-{
-  auto res = isl::aff::pos_set();
   return typed::set<>(res);
 }
 
@@ -15099,12 +15057,6 @@ typed::union_pw_multi_aff<Anonymous> typed::aff<Anonymous>::union_add(const type
 {
   auto res = isl::aff::union_add(upma2);
   return typed::union_pw_multi_aff<Anonymous>(res);
-}
-
-typed::set<> typed::aff<Anonymous>::zero_set() const
-{
-  auto res = isl::aff::zero_set();
-  return typed::set<>(res);
 }
 
 template <typename Domain>
@@ -15563,31 +15515,10 @@ typed::aff<Domain, Anonymous> typed::aff<Domain, Anonymous>::neg() const
 }
 
 template <typename Domain>
-typed::set<Domain> typed::aff<Domain, Anonymous>::neg_set() const
-{
-  auto res = isl::aff::neg_set();
-  return typed::set<Domain>(res);
-}
-
-template <typename Domain>
-typed::set<Domain> typed::aff<Domain, Anonymous>::nonpos_set() const
-{
-  auto res = isl::aff::nonpos_set();
-  return typed::set<Domain>(res);
-}
-
-template <typename Domain>
 typed::set<> typed::aff<Domain, Anonymous>::params() const
 {
   auto res = isl::aff::params();
   return typed::set<>(res);
-}
-
-template <typename Domain>
-typed::set<Domain> typed::aff<Domain, Anonymous>::pos_set() const
-{
-  auto res = isl::aff::pos_set();
-  return typed::set<Domain>(res);
 }
 
 template <typename Domain>
@@ -15974,13 +15905,6 @@ typed::union_pw_multi_aff<Domain, Anonymous> typed::aff<Domain, Anonymous>::unio
 {
   auto res = isl::aff::union_add(upma2);
   return typed::union_pw_multi_aff<Domain, Anonymous>(res);
-}
-
-template <typename Domain>
-typed::set<Domain> typed::aff<Domain, Anonymous>::zero_set() const
-{
-  auto res = isl::aff::zero_set();
-  return typed::set<Domain>(res);
 }
 
 template <typename Domain2, typename Range2>
@@ -16460,31 +16384,10 @@ typed::aff<pair<Domain2, Range2>, Anonymous> typed::aff<pair<Domain2, Range2>, A
 }
 
 template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::aff<pair<Domain2, Range2>, Anonymous>::neg_set() const
-{
-  auto res = isl::aff::neg_set();
-  return typed::set<pair<Domain2, Range2>>(res);
-}
-
-template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::aff<pair<Domain2, Range2>, Anonymous>::nonpos_set() const
-{
-  auto res = isl::aff::nonpos_set();
-  return typed::set<pair<Domain2, Range2>>(res);
-}
-
-template <typename Domain2, typename Range2>
 typed::set<> typed::aff<pair<Domain2, Range2>, Anonymous>::params() const
 {
   auto res = isl::aff::params();
   return typed::set<>(res);
-}
-
-template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::aff<pair<Domain2, Range2>, Anonymous>::pos_set() const
-{
-  auto res = isl::aff::pos_set();
-  return typed::set<pair<Domain2, Range2>>(res);
 }
 
 template <typename Domain2, typename Range2>
@@ -16887,13 +16790,6 @@ typed::union_pw_multi_aff<pair<Domain2, Range2>, Anonymous> typed::aff<pair<Doma
 {
   auto res = isl::aff::union_add(upma2);
   return typed::union_pw_multi_aff<pair<Domain2, Range2>, Anonymous>(res);
-}
-
-template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::aff<pair<Domain2, Range2>, Anonymous>::zero_set() const
-{
-  auto res = isl::aff::zero_set();
-  return typed::set<pair<Domain2, Range2>>(res);
 }
 
 typed::aff_list<Anonymous>::aff_list(const isl::ctx &ctx, int n)
@@ -35807,27 +35703,9 @@ typed::pw_aff<Anonymous> typed::pw_aff<Anonymous>::neg() const
   return typed::pw_aff<Anonymous>(res);
 }
 
-typed::set<> typed::pw_aff<Anonymous>::neg_set() const
-{
-  auto res = isl::pw_aff::neg_set();
-  return typed::set<>(res);
-}
-
-typed::set<> typed::pw_aff<Anonymous>::nonpos_set() const
-{
-  auto res = isl::pw_aff::nonpos_set();
-  return typed::set<>(res);
-}
-
 typed::set<> typed::pw_aff<Anonymous>::params() const
 {
   auto res = isl::pw_aff::params();
-  return typed::set<>(res);
-}
-
-typed::set<> typed::pw_aff<Anonymous>::pos_set() const
-{
-  auto res = isl::pw_aff::pos_set();
   return typed::set<>(res);
 }
 
@@ -36026,12 +35904,6 @@ typed::pw_aff<Anonymous> typed::pw_aff<Anonymous>::union_add(const typed::aff<An
 {
   auto res = isl::pw_aff::union_add(pwaff2);
   return typed::pw_aff<Anonymous>(res);
-}
-
-typed::set<> typed::pw_aff<Anonymous>::zero_set() const
-{
-  auto res = isl::pw_aff::zero_set();
-  return typed::set<>(res);
 }
 
 template <typename Domain>
@@ -36517,31 +36389,10 @@ typed::pw_aff<Domain, Anonymous> typed::pw_aff<Domain, Anonymous>::neg() const
 }
 
 template <typename Domain>
-typed::set<Domain> typed::pw_aff<Domain, Anonymous>::neg_set() const
-{
-  auto res = isl::pw_aff::neg_set();
-  return typed::set<Domain>(res);
-}
-
-template <typename Domain>
-typed::set<Domain> typed::pw_aff<Domain, Anonymous>::nonpos_set() const
-{
-  auto res = isl::pw_aff::nonpos_set();
-  return typed::set<Domain>(res);
-}
-
-template <typename Domain>
 typed::set<> typed::pw_aff<Domain, Anonymous>::params() const
 {
   auto res = isl::pw_aff::params();
   return typed::set<>(res);
-}
-
-template <typename Domain>
-typed::set<Domain> typed::pw_aff<Domain, Anonymous>::pos_set() const
-{
-  auto res = isl::pw_aff::pos_set();
-  return typed::set<Domain>(res);
 }
 
 template <typename Domain>
@@ -36890,13 +36741,6 @@ typed::pw_aff<Domain, Anonymous> typed::pw_aff<Domain, Anonymous>::union_add(con
 {
   auto res = isl::pw_aff::union_add(pwaff2);
   return typed::pw_aff<Domain, Anonymous>(res);
-}
-
-template <typename Domain>
-typed::set<Domain> typed::pw_aff<Domain, Anonymous>::zero_set() const
-{
-  auto res = isl::pw_aff::zero_set();
-  return typed::set<Domain>(res);
 }
 
 template <typename Domain2, typename Range2>
@@ -37403,31 +37247,10 @@ typed::pw_aff<pair<Domain2, Range2>, Anonymous> typed::pw_aff<pair<Domain2, Rang
 }
 
 template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::pw_aff<pair<Domain2, Range2>, Anonymous>::neg_set() const
-{
-  auto res = isl::pw_aff::neg_set();
-  return typed::set<pair<Domain2, Range2>>(res);
-}
-
-template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::pw_aff<pair<Domain2, Range2>, Anonymous>::nonpos_set() const
-{
-  auto res = isl::pw_aff::nonpos_set();
-  return typed::set<pair<Domain2, Range2>>(res);
-}
-
-template <typename Domain2, typename Range2>
 typed::set<> typed::pw_aff<pair<Domain2, Range2>, Anonymous>::params() const
 {
   auto res = isl::pw_aff::params();
   return typed::set<>(res);
-}
-
-template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::pw_aff<pair<Domain2, Range2>, Anonymous>::pos_set() const
-{
-  auto res = isl::pw_aff::pos_set();
-  return typed::set<pair<Domain2, Range2>>(res);
 }
 
 template <typename Domain2, typename Range2>
@@ -37792,13 +37615,6 @@ typed::pw_aff<pair<Domain2, Range2>, Anonymous> typed::pw_aff<pair<Domain2, Rang
 {
   auto res = isl::pw_aff::union_add(pwaff2);
   return typed::pw_aff<pair<Domain2, Range2>, Anonymous>(res);
-}
-
-template <typename Domain2, typename Range2>
-typed::set<pair<Domain2, Range2>> typed::pw_aff<pair<Domain2, Range2>, Anonymous>::zero_set() const
-{
-  auto res = isl::pw_aff::zero_set();
-  return typed::set<pair<Domain2, Range2>>(res);
 }
 
 typed::pw_aff_list<Anonymous>::pw_aff_list(const isl::ctx &ctx, int n)
