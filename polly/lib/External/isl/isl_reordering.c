@@ -56,6 +56,15 @@ static __isl_give isl_reordering *isl_reordering_set_dst_len_from_space(
 	return r;
 }
 
+__isl_give isl_reordering *isl_reordering_copy(__isl_keep isl_reordering *exp)
+{
+	if (!exp)
+		return NULL;
+
+	exp->ref++;
+	return exp;
+}
+
 __isl_give isl_reordering *isl_reordering_dup(__isl_keep isl_reordering *r)
 {
 	int i;
@@ -78,10 +87,16 @@ __isl_give isl_reordering *isl_reordering_dup(__isl_keep isl_reordering *r)
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_reordering
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_reordering *isl_reordering_cow(__isl_take isl_reordering *r)
+{
+	if (!r)
+		return NULL;
+
+	if (r->ref == 1)
+		return r;
+	r->ref--;
+	return isl_reordering_dup(r);
+}
 
 __isl_null isl_reordering *isl_reordering_free(__isl_take isl_reordering *exp)
 {
@@ -103,18 +118,21 @@ isl_ctx *isl_reordering_get_ctx(__isl_keep isl_reordering *r)
 	return isl_space_get_ctx(isl_reordering_peek_space(r));
 }
 
-#undef TYPE
-#define TYPE	isl_reordering
+/* Return the space of "r".
+ */
+__isl_keep isl_space *isl_reordering_peek_space(__isl_keep isl_reordering *r)
+{
+	if (!r)
+		return NULL;
+	return r->space;
+}
 
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_space
-#undef FIELD_NAME
-#define FIELD_NAME	space
-#undef PROPERTY
-#define PROPERTY	space
-
-#include "isl_peek_templ.c"
-#include "isl_get_templ.c"
+/* Return a copy of the space of "r".
+ */
+__isl_give isl_space *isl_reordering_get_space(__isl_keep isl_reordering *r)
+{
+	return isl_space_copy(isl_reordering_peek_space(r));
+}
 
 /* Construct a reordering that maps the parameters of "alignee"
  * to the corresponding parameters in a new dimension specification
