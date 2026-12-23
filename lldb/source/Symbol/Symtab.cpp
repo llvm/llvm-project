@@ -1714,10 +1714,21 @@ bool Symtab::LoadBloomFilterFromCache() {
     return false;
   }
 
-  // A memory module's symbols are expensive to read, so a deferred load uses
-  // its symbol table cache file. That file must have the symbols that the
-  // filter was built from. If not, one of them could be from an incomplete
-  // read: remove both and read the symbols now, while the process can be read.
+  // MapOrReadCachedData() marked the Bloom filter's file as used, so pruning
+  // keeps it.  A file module's symbol table cache file isn't read until the
+  // symbols are loaded, so pruning can remove it: a file module's symbols can
+  // always be parsed again.  A memory module's is checked below, which marks
+  // it as used too.
+
+  // A memory module's symbols are expensive to read, and its process might not
+  // be readable by the time a lookup needs them, so when its symbol table is
+  // cached, a deferred load reads that cache file.  Only defer if the file is
+  // there and has the symbols that the filter was built from.  If not, remove
+  // the Bloom filter and symbol table cache files and read the symbols now,
+  // while the process can be read, so that both are rebuilt from the same read:
+  // when they differ, either one could be from an incomplete read.  A file that
+  // exists but can't be read might be readable later, so keep both then.
+  // Without symbol table caching, the filter alone defers loading.
   std::optional<CacheFile> symtab_cache_file;
   if (m_objfile->IsInMemory()) {
     if (DataFileCache *symtab_cache = GetSymtabCacheForObjectFile(m_objfile)) {
@@ -1859,7 +1870,8 @@ void Symtab::LoadSymbols() {
   if (SourcesChangedSinceLoad())
     return;
   SaveToCache();
-  // Not if the process is gone, like SaveToCache().
+  // Like SaveToCache(), don't save a filter once a memory module's process is
+  // gone.  Symbols loaded from the cache, above, were complete when saved.
   if (GetBloomFilterCacheForObjectFile(m_objfile) &&
       !IsMemoryModuleWithoutProcess(m_objfile))
     SaveBloomFilterToCache();
@@ -1947,15 +1959,19 @@ void Symtab::LoadDeferredSymbols(const char *caller,
           (GetState() & eSymtabStateLoadedFromCache) != 0;
       // A memory module's symbols might have been read incompletely, when the
       // filter was built or now, and there is no telling which, so remove the
-      // filter, and the symbol table cache file if the symbols came from it.
-      // Other object files are read from a file, so the filter is rebuilt.
+      // filter rather than rebuild it, and the symbol table cache file too if
+      // the symbols came from it.  The next session then reads the symbols
+      // when it creates the module, and saves a new filter.  Other object files
+      // are read from a file, so their filter is rebuilt from these symbols.
       //
-      // Keep the filter if the symbols were just read from a process that can't
-      // be read any more, or the object file reported an incomplete read (this
-      // read is the incomplete one), or if the symbols' files changed without
-      // SymtabSourcesChanged() being called: the filter and the symbol table
-      // cache file are right for the files in its key. Then save a filter for
-      // the new files if there is none.
+      // Keep the filter if this read is the incomplete one: the symbols were
+      // read from memory after the module's process was destroyed, or the
+      // object file reported an incomplete read.  Also keep it, and the symbol
+      // table cache file, if the cache key changed since the filter was
+      // chosen: the symbols' files changed without SymtabSourcesChanged()
+      // switching filters, or the enabled language plug-ins changed.  Then
+      // they may be right for their own keys.  Save a filter for the new key
+      // if there is none, unless this is a memory module.
       const bool in_memory = m_objfile->IsInMemory();
       sources_changed = m_deferred_bloom_filter_key != GetBloomFilterCacheKey();
       const bool read_without_process = in_memory && !loaded_from_cache &&
@@ -2321,6 +2337,7 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
 bool Symtab::LoadFromCache() {
   DataFileCache *cache;
   std::string key;
+  // The file that matched the Bloom filter, whatever the settings say now.
   if (m_deferred_symtab_cache_file) {
     cache = m_deferred_symtab_cache_file->cache;
     key = m_deferred_symtab_cache_file->key;
@@ -2362,7 +2379,8 @@ llvm::Error Symtab::CheckSymtabCacheFileMatches(const CacheFile &file,
                                                 uint32_t flags,
                                                 bool &unreadable) {
   unreadable = false;
-  // Map it rather than read it, as only the header's pages are used.
+  // Map it rather than read it: only the pages of the signature and the
+  // headers are touched, as the string table's strings aren't read.
   std::shared_ptr<const llvm::MemoryBuffer> buffer_sp =
       file.cache->MapOrReadCachedData(file.key);
   if (!buffer_sp) {
@@ -2389,6 +2407,7 @@ llvm::Error Symtab::CheckSymtabCacheFileMatches(const CacheFile &file,
         "its symbol table's cache file has %u symbols, but its Bloom filter "
         "was built from %u",
         file_num_symbols, num_symbols);
+  // Both files hold the same kSymtabFlag* bits.
   if (symtab_flags != flags)
     return llvm::createStringError(
         "its symbol table's cache file and its Bloom filter disagree about "

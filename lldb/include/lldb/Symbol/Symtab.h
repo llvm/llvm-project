@@ -564,8 +564,8 @@ protected:
   DataFileCache *m_deferred_bloom_filter_cache = nullptr;
 
   /// For a memory module, the symbol table cache file that was checked against
-  /// the Bloom filter, which the deferred load reads rather than whatever the
-  /// settings and the cache key say at symtab-loading-time.
+  /// the Bloom filter.  The deferred load reads this file, not the one that the
+  /// settings and the cache key name by then.
   struct CacheFile {
     DataFileCache *cache = nullptr;
     std::string key;
@@ -598,7 +598,8 @@ private:
   /// The cache file's signature has the object file's UUID and modification
   /// times, and the cache file is used only if they still match.  Only
   /// LoadSymbols() may call this: it adds the symbols, and a deferred load
-  /// would add them again.
+  /// would add them again.  A deferred memory module reads
+  /// m_deferred_symtab_cache_file.
   ///
   /// \return
   ///   True if the symbol table was successfully loaded from the index cache,
@@ -618,6 +619,11 @@ private:
   /// Call this before anything else can use the symbol table: methods that
   /// see the symbols as loaded don't check again.  SymtabSourcesChanged() also
   /// calls it, for a symbol table whose symbols are already deferred.
+  ///
+  /// When the settings cache a memory module's symbol table, loading is only
+  /// deferred if that cache file has the symbols that the filter was built
+  /// from, see CheckSymtabCacheFileMatches().  If it doesn't, or is missing,
+  /// this removes both files.
   ///
   /// \return
   ///     True if loading the symbols is deferred.
@@ -662,16 +668,25 @@ private:
   BuildBloomFiltersFromNameIndexes(double false_positive_rate,
                                    size_t *num_names_out = nullptr) const;
 
-  /// Check that the symbol table cache file can be used by LoadFromCache() and
-  /// has the symbols that a Bloom filter was built from, given the values that
-  /// the Bloom filter's cache file recorded. Only the signature, the string
-  /// table and the symbol table's header are decoded, so this doesn't find
-  /// damage to the symbols themselves. Reading the file marks it as used, see
+  /// Check that the symbol table cache \a file can be used by LoadFromCache()
+  /// and has the symbols that the Bloom filter was built from.  Only the
+  /// signature, the string table and the symbol table's header are decoded,
+  /// so this doesn't find damage to the symbols themselves.  Mapping or
+  /// reading the file marks it as used, see
   /// DataFileCache::MapOrReadCachedData().
   ///
+  /// \param[in] num_symbols
+  ///     The number of symbols that the Bloom filter's cache file recorded.
+  ///
+  /// \param[in] flags
+  ///     The kSymtabFlag* bits that the Bloom filter's cache file recorded.
+  ///
   /// \param[out] unreadable
-  ///   Set if the file exists but couldn't be mapped or read, which might not
-  ///   happen again, rather than not matching or not being there.
+  ///     Set if the file exists but couldn't be mapped or read, which might
+  ///     not happen again, rather than not matching or not being there.
+  ///
+  /// \return
+  ///     Why the file can't be used, for the log.
   llvm::Error CheckSymtabCacheFileMatches(const CacheFile &file,
                                           uint32_t num_symbols, uint32_t flags,
                                           bool &unreadable);

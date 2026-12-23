@@ -122,7 +122,8 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
         self.assertEqual(len(self.get_cache_files("a.out", "bloomfilter")), 1)
 
         # The next session defers loading the symbols until something needs
-        # them: here, a.out's debug map symbol file, when symbols are preloaded.
+        # them, here a.out's debug map symbol file when symbols are preloaded,
+        # and then reads them out of the corefile's memory.
         exe_module = None
         self.dbg.DeleteTarget(target)
         self.dbg.MemoryPressureDetected()

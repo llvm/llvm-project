@@ -114,7 +114,10 @@ class MemoryReadModuleSymtabTestCase(TestBase):
         attach to the process again, and should get the symbol table
         from the DataFileCache.
         Check the packet log to ensure that no reads were made of the
-        binary's symbol table."""
+        binary's symbol table.
+        On the third and fourth attach, check that the Bloom filter defers
+        loading the symbols only if the symbol table is in the cache, and
+        what a deferred load finds once it isn't."""
         self.build()
         exe = self.getBuildArtifact("a.out")
 
@@ -224,10 +227,10 @@ class MemoryReadModuleSymtabTestCase(TestBase):
                 % (read_start, read_end, linkedit_startaddr, linkedit_endaddr),
             )
 
-        # Third attach: without the symbol table in the cache, the memory
-        # module's symbols are read out of memory, and cached again, as soon as
-        # it is created rather than deferred until the process might not be
-        # readable any more.
+        # Third attach:  Without the symbol table in the cache, the Bloom
+        # filter is removed too, and the memory module's symbols are read out
+        # of memory and cached again as soon as it is created, rather than
+        # deferred until the process might not be readable any more.
         del exe_module, exe_text, exe_linkedit
         self.detach_and_delete_target(target, process)
         self.remove_symtab_cache_file(cache_dir)
@@ -240,10 +243,10 @@ class MemoryReadModuleSymtabTestCase(TestBase):
         )
         self.confirm_datafilecache_dir_contents(cache_dir)
 
-        # Fourth attach: loading the symbols is deferred. If the symbol table's
-        # cache file goes away and the process can't be read when a lookup
-        # needs the symbols, there are none, and the empty symbol table isn't
-        # cached.
+        # Fourth attach:  Loading the symbols is deferred.  If the symbol
+        # table's cache file goes away and the process can't be read by the
+        # time a lookup needs the symbols, there are none, and the empty symbol
+        # table isn't cached.
         self.detach_and_delete_target(target, process)
         self.runCmd("log enable -f %s lldb symbol" % log_path)
         target, process = self.attach_to_process(pid)

@@ -316,7 +316,8 @@ public:
   }
 
   /// A process that isn't alive, like one that exited or was detached from,
-  /// can't read any memory.
+  /// can't read any memory.  Unlike after DestroyProcess(), the modules'
+  /// ObjectFile::HasProcess() is still true.
   void SetAlive(bool alive) {
     m_alive = alive;
     m_memory_cache.Clear();
@@ -454,8 +455,8 @@ protected:
     static_cast<TargetHack *>(m_target_sp.get())->SetProcess(process_sp);
   }
 
-  /// Destroys the process. The modules it read refer to it weakly, so they
-  /// outlive it.
+  /// Destroy the process.  The modules that it read refer to it weakly, so
+  /// they outlive it, and their ObjectFile::HasProcess() becomes false.
   void DestroyProcess() {
     SetTargetProcess(nullptr);
     m_process_sp.reset();
@@ -495,8 +496,10 @@ protected:
     return paths;
   }
 
-  /// \a edit gets the file's bytes and the offset of its symbol table header,
-  /// which starts with "SYMB".
+  /// Rewrite the symbol table cache file with what \a edit makes of its bytes.
+  /// \a edit also gets the offset of the symbol table's header, which starts
+  /// with "SYMB".  The string table comes before it, and none of the image's
+  /// names contain "SYMB".
   void EditSymtabCacheFile(std::function<void(std::string &, size_t)> edit) {
     std::vector<std::string> paths = GetCacheFiles("-symtab-");
     ASSERT_EQ(paths.size(), 1u);
@@ -532,7 +535,8 @@ protected:
   }
 
   /// Check that the next module loads its symbols straight away, from where
-  /// \a state says, and that the one after defers loading them again.
+  /// \a state says, and saves both cache files again, and that the module
+  /// after it defers loading them.
   void CheckNotDeferredThenDeferred(SymtabState state) {
     Symtab *symtab = ReadSymtab();
     ASSERT_TRUE(symtab);
@@ -566,8 +570,9 @@ protected:
 
 // When a memory module's symbol table is cached, loading its symbols is only
 // deferred if they can be loaded from the cache file later, when the process
-// might not be readable. The cache file must be usable, not just be there, and
-// must have the symbols that the Bloom filter was built from.
+// might not be readable.  The cache file must be there, be usable, and have
+// the symbols that the Bloom filter was built from.  If not, both files are
+// rebuilt from the symbols that are read now.
 TEST_F(MemoryModuleSymtabCacheTest, DeferralChecksTheSymtabCacheFile) {
   Symtab *symtab = ReadSymtab();
   ASSERT_TRUE(symtab);
@@ -602,7 +607,7 @@ TEST_F(MemoryModuleSymtabCacheTest, DeferralChecksTheSymtabCacheFile) {
     SCOPED_TRACE("the symbol table cache file doesn't match the Bloom filter");
     EditSymtabCacheFile([](std::string &bytes, size_t header_offset) {
       // The flags come after the identifier and the version, in the host's
-      // byte order. Flip the one that says whether there are source files.
+      // byte order.  Flip bit 1, kSymtabFlagHasSourceFiles.
       const size_t flags_offset = header_offset + 8;
       ASSERT_GE(bytes.size(), flags_offset + 4);
       uint32_t flags = 0;
@@ -707,9 +712,9 @@ TEST_F(MemoryModuleSymtabCacheTest, DeferralWithoutSymtabCache) {
   EXPECT_TRUE(GetCacheFiles("-symtab-").empty());
 }
 
-// When a memory module's symbol table is cached, a deferred load reads the
-// symbols from the cache file, all of them, and neither file is removed, so
-// this works after the process is gone.
+// When a memory module's symbol table is cached, a deferred load reads all of
+// the symbols from the cache file, so it works after the process can't be
+// read any more, and neither file is removed.
 TEST_F(MemoryModuleSymtabCacheTest,
        DeferredLoadFromTheSymtabCacheAfterTheProcessIsGone) {
   Symtab *symtab = ReadSymtab();
@@ -738,10 +743,11 @@ TEST_F(MemoryModuleSymtabCacheTest,
   EXPECT_EQ(GetCacheFiles("-bloomfilter-"), filter_files);
 }
 
-// A symbol table cache file that exists but can't be read, which might not stay
-// that way, isn't a reason to remove it, or the Bloom filter that was built
-// from the same symbols. The symbols are read out of the process as if the
-// cache file weren't there.
+// A symbol table cache file that exists but can't be read, which might not
+// stay that way, isn't a reason to remove it, or the Bloom filter that was
+// built from the same symbols.  Loading isn't deferred: the symbols are read
+// out of the process now, and the next module defers again once the cache
+// file can be read.
 TEST_F(MemoryModuleSymtabCacheTest, UnreadableSymtabCacheFileKeepsBothFiles) {
 #ifdef _WIN32
   GTEST_SKIP() << "removing read permission doesn't work on Windows";
@@ -814,12 +820,12 @@ TEST_F(MemoryModuleSymtabCacheTest, UnreadableSymtabCacheFileKeepsBothFiles) {
 #endif
 }
 
-// Process::IsAlive() locks the process's state, and Module::PreloadSymbols()
-// calls into the symbol table with the module's mutex locked, so the symbol
-// table never asks it: it would be a lock order that other threads, which hold
-// the process's state while they use modules, can reverse. A process that
-// can't be read makes the object file's reads fail instead, and that is
-// reported as an incomplete symbol table.
+// The symbol table never calls Process::IsAlive(), which locks the process's
+// state: the symbol table runs with the module's mutex held, as in
+// Module::PreloadSymbols(), and threads that hold the process's state while
+// they use modules take the two in the other order.  A process that can't be
+// read makes the object file's reads fail instead, which marks the symbol
+// table incomplete.
 TEST_F(MemoryModuleSymtabCacheTest, SymbolTableNeverAsksIfTheProcessIsAlive) {
   const int before = GetImageProcess().GetNumIsAliveCalls();
   // Parsing the symbols and saving them.
@@ -829,7 +835,7 @@ TEST_F(MemoryModuleSymtabCacheTest, SymbolTableNeverAsksIfTheProcessIsAlive) {
   symtab->SaveToCache();
   EXPECT_EQ(GetCacheFiles("-symtab-").size(), 1u);
   EXPECT_EQ(GetCacheFiles("-bloomfilter-").size(), 1u);
-  // A deferred load, from the symbol table cache, after the process is gone.
+  // A deferred load, from the symbol table cache, after the process exited.
   symtab = ReadSymtab();
   ASSERT_TRUE(symtab);
   ASSERT_FALSE(symtab->AreSymbolsLoaded());
@@ -855,12 +861,14 @@ TEST_F(MemoryModuleSymtabCacheTest, SymbolTableNeverAsksIfTheProcessIsAlive) {
   EXPECT_EQ(GetImageProcess().GetNumIsAliveCalls(), before);
 }
 
-// A process that can't be read (SetAlive(false)) is not the same as one that
-// was destroyed: ObjectFile::HasProcess() is only false for the second.
+// A memory module's symbol table isn't saved once its process is destroyed,
+// even if its symbols are complete.  That is not the same as a process that
+// can't be read (SetAlive(false)): ObjectFile::HasProcess() is only false
+// once the process is destroyed.
 TEST_F(MemoryModuleSymtabCacheTest,
        SymtabIsNotSavedAfterTheProcessIsDestroyed) {
-  // Nothing is saved while the symbols are read, so they are complete when the
-  // process is destroyed.
+  // Don't cache the symbols while they are read, so that SaveToCache() below
+  // is the first save, of complete symbols.
   SetMemoryModuleSymtabCacheEnabled(false);
   Symtab *symtab = ReadSymtab();
   ASSERT_TRUE(symtab);
@@ -876,8 +884,10 @@ TEST_F(MemoryModuleSymtabCacheTest,
   EXPECT_TRUE(GetCacheFiles("-symtab-").empty());
 }
 
-// The module's reads fail too, so this doesn't tell apart the object file's
-// incomplete read from the process being gone, but it does read without one.
+// A deferred load from memory after the process is destroyed finds no symbols,
+// and keeps the Bloom filter.  The object file's reads fail too, so it also
+// reports the symbol table incomplete: this doesn't tell which of the two
+// keeps the filter, only that a load without a process works.
 TEST_F(MemoryModuleSymtabCacheTest, DeferredLoadAfterTheProcessIsDestroyed) {
   SetMemoryModuleSymtabCacheEnabled(false);
   Symtab *symtab = ReadSymtab();
@@ -939,8 +949,8 @@ TEST_F(MemoryModuleSymtabCacheTest, IncompleteSymbolTableIsNotCached) {
   symtab->PreloadSymbols();
   EXPECT_TRUE(GetCacheFiles("-symtab-").empty());
   EXPECT_TRUE(GetCacheFiles("-bloomfilter-").empty());
-  // The object file of a module read out of memory has no path, so the
-  // messages name the module.
+  // A memory module's object file has no path, so the messages name the
+  // module, see Symtab::GetFileSpecForLog().
   EXPECT_TRUE(llvm::StringRef(log_text).contains(
       "not saving the symbol table of a.out to the index cache, the object "
       "file couldn't read all of it"))
@@ -1075,9 +1085,9 @@ TEST_F(MemoryModuleSymtabCacheTest, ELFImageWithSectionHeaders) {
 }
 
 // A module that has section headers gets its symbol table from the sections
-// that they describe. If a section is bigger than what the process returns
-// for it, or isn't a table of symbols, the symbol table is incomplete, so it
-// isn't cached.
+// that they describe.  If a section is bigger than what the process returns
+// for it, or isn't a table of symbols, the symbol table is incomplete, so
+// neither it nor its Bloom filter is cached.
 TEST_F(MemoryModuleSymtabCacheTest, ELFSectionsThatCantBeReadAreIncomplete) {
   UseELFImage();
   namespace endian = llvm::support::endian;
@@ -1169,9 +1179,10 @@ TEST_F(MemoryModuleSymtabCacheTest, DeferredLoadWithoutReadableSymbols) {
 }
 
 // If the process has exited or was detached from by the time a lookup needs a
-// deferred memory module's uncached symbols, the lookup finds nothing. The
-// symbols read don't match the filter, but this read is clearly the incomplete
-// one, so the filter is kept for the next session.
+// deferred memory module's uncached symbols, the lookup finds nothing.  The
+// symbols read don't match the filter, but the object file's reads failed, so
+// it reports the symbol table incomplete, and the filter is kept for the next
+// session.
 TEST_F(MemoryModuleSymtabCacheTest,
        DeferredLoadAfterTheProcessIsGoneKeepsTheFilter) {
   SetMemoryModuleSymtabCacheEnabled(false);
@@ -1211,9 +1222,9 @@ TEST_F(MemoryModuleSymtabCacheTest,
   EXPECT_EQ(GetCacheFiles("-bloomfilter-"), paths);
 }
 
-// A deferred load that reads a memory module's symbols out of memory, and
-// finds a different number of them than its Bloom filter recorded, can't tell
-// whether this read or the one that the filter was built from was incomplete.
+// A deferred load that reads all of a memory module's symbols out of memory,
+// but finds a different number of them than its Bloom filter recorded, can't
+// tell whether this read or the one that the filter was built from is wrong.
 // So it removes the filter rather than rebuilding it from these symbols, and
 // the next module reads the symbols when it is created and saves a new one.
 TEST_F(MemoryModuleSymtabCacheTest, OutOfDateFilterIsRemovedNotRebuilt) {
@@ -1279,7 +1290,7 @@ TEST_F(MemoryModuleSymtabCacheTest, FilterWithWrongFlagsIsRemovedNotRebuilt) {
   ASSERT_EQ(paths.size(), 1u);
   {
     // The version, the number of symbols, then the flags, in the host's byte
-    // order. Bit 0 says that there is a debug map.
+    // order.  Bit 0 is kSymtabFlagHasDebugMap.
     auto buffer_or_err = llvm::MemoryBuffer::getFile(paths[0]);
     ASSERT_TRUE(buffer_or_err);
     std::string bytes = (*buffer_or_err)->getBuffer().str();
@@ -1323,7 +1334,8 @@ TEST_F(MemoryModuleSymtabCacheTest, OutOfDateFilterAndSymtabCacheFileRemoved) {
   m_num_symbols = first_symtab->GetNumSymbols();
   ASSERT_EQ(GetCacheFiles("-symtab-").size(), 1u);
   ASSERT_EQ(GetCacheFiles("-bloomfilter-").size(), 1u);
-  // ReadSymtab() replaces m_module_sp, keep the first module's symbol table.
+  // ReadSymtab() replaces m_module_sp; keep the first module, and with it its
+  // symbol table, alive.
   ModuleSP first_module_sp = m_module_sp;
 
   Symtab *symtab = ReadSymtab();
