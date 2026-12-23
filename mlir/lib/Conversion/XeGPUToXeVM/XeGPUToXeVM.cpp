@@ -22,6 +22,7 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/SCF/Transforms/Patterns.h"
+#include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Dialect/Vector/Transforms/LoweringPatterns.h"
@@ -1898,6 +1899,11 @@ class TruncfToXeVMPattern : public OpConversionPattern<arith::TruncFOp> {
 // result type could exceed the bitcast-shuffle lowering's 64-bit fragment
 // limit. Signed widening preserves the eventual signed interpretation of each
 // nibble; unsigned widening preserves its unsigned interpretation.
+//
+// Besides shape casts, slices, extracts, broadcasts and transposes, the data
+// movement can contain single-source vector.shuffle ops, as vector
+// linearization makes of slices: their second operand is either the first one
+// or a poison, which is widened too.
 template <typename ExtOp>
 class HoistI4ExtensionAboveLaneShuffle final : public OpRewritePattern<ExtOp> {
 public:
@@ -1911,7 +1917,12 @@ public:
         dstTy.getElementTypeBitWidth() < 8)
       return failure();
 
-    auto isMover = [](Operation *def) {
+    auto isPoison = [](Value v) {
+      return isa_and_present<ub::PoisonOp>(v.getDefiningOp());
+    };
+    auto isMover = [&](Operation *def) {
+      if (auto shuffle = dyn_cast<vector::ShuffleOp>(def))
+        return shuffle.getV1() == shuffle.getV2() || isPoison(shuffle.getV2());
       return isa<vector::ShapeCastOp, vector::ExtractStridedSliceOp,
                  vector::ExtractOp, vector::BroadcastOp, vector::TransposeOp>(
           def);
@@ -1968,6 +1979,18 @@ public:
         rewriter, shuffle.getLoc(), wideTy, wide, shuffle.getMode());
     IRMapping mapping;
     mapping.map(shuffle.getResult(), result);
+    // The poison operands of single-source shuffles, widened next to the
+    // shuffle, which dominates every mover.
+    for (Operation *mover : movers) {
+      for (Value operand : mover->getOperands()) {
+        if (mapping.contains(operand) || !isPoison(operand))
+          continue;
+        auto operandTy = cast<VectorType>(operand.getType());
+        mapping.map(operand,
+                    ub::PoisonOp::create(rewriter, shuffle.getLoc(),
+                                         operandTy.clone(rewriter.getI8Type())));
+      }
+    }
     for (Operation *mover : llvm::reverse(movers)) {
       rewriter.setInsertionPoint(mover);
       Operation *clone = rewriter.clone(*mover, mapping);

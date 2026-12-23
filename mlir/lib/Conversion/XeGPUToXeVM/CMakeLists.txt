@@ -21,6 +21,7 @@ add_mlir_conversion_library(MLIRXeGPUToXeVM
   MLIRArithDialect
   MLIRIndexDialect
   MLIRSCFDialect
+  MLIRUBDialect
   MLIRXeGPUDialect
   MLIRXeGPUUtils
   MLIRPass

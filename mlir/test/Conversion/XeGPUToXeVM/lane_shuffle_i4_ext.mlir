@@ -291,3 +291,48 @@ gpu.func @extsi_from_i16(%a: vector<1xi16>) -> vector<4xi8> {
   gpu.return %res : vector<4xi8>
 }
 }
+
+// -----
+
+// Vector linearization turns the slices of a 1-D fragment into single-source
+// vector.shuffle ops with a poison second operand. They move data too: widen
+// the fragment before the shuffle, and the poison with it.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @unpack_poison_shuffle_extui
+// CHECK-SAME: %[[SRC:.*]]: vector<1xi8>
+gpu.func @unpack_poison_shuffle_extui(%a: vector<1xi8>) -> (vector<1xi32>, vector<1xi32>) {
+  // CHECK-DAG: %[[POISON:.*]] = ub.poison : vector<2xi8>
+  // CHECK-DAG: %[[WIDE:.*]] = xevm.bitcast_shuffle {{.*}} : (i16) -> vector<2xi8>
+  // CHECK: %[[LO:.*]] = vector.shuffle %[[WIDE]], %[[POISON]] [0] : vector<2xi8>, vector<2xi8>
+  // CHECK: %[[HI:.*]] = vector.shuffle %[[WIDE]], %[[POISON]] [1] : vector<2xi8>, vector<2xi8>
+  // CHECK: %[[RLO:.*]] = arith.extui %[[LO]] : vector<1xi8> to vector<1xi32>
+  // CHECK: %[[RHI:.*]] = arith.extui %[[HI]] : vector<1xi8> to vector<1xi32>
+  // CHECK: gpu.return %[[RLO]], %[[RHI]] : vector<1xi32>, vector<1xi32>
+  %poison = ub.poison : vector<2xi4>
+  %nibbles = vector.bitcast %a : vector<1xi8> to vector<2xi4>
+  %shuffled = xegpu.lane_shuffle %nibbles unpack : vector<2xi4>
+  %lo = vector.shuffle %shuffled, %poison [0] : vector<2xi4>, vector<2xi4>
+  %hi = vector.shuffle %shuffled, %poison [1] : vector<2xi4>, vector<2xi4>
+  %rlo = arith.extui %lo : vector<1xi4> to vector<1xi32>
+  %rhi = arith.extui %hi : vector<1xi4> to vector<1xi32>
+  gpu.return %rlo, %rhi : vector<1xi32>, vector<1xi32>
+}
+}
+
+// -----
+
+// A shuffle of the fragment with itself moves data too.
+gpu.module @test {
+// CHECK-LABEL: gpu.func @pack_self_shuffle_extsi
+// CHECK: %[[WIDE:.*]] = llvm.bitcast {{.*}} : i32 to vector<4xi8>
+// CHECK: %[[REV:.*]] = vector.shuffle %[[WIDE]], %[[WIDE]] [3, 2, 1, 0] : vector<4xi8>, vector<4xi8>
+// CHECK: %[[RES:.*]] = arith.extsi %[[REV]] : vector<4xi8> to vector<4xi32>
+// CHECK: gpu.return %[[RES]] : vector<4xi32>
+gpu.func @pack_self_shuffle_extsi(%a: vector<2xi8>) -> vector<4xi32> {
+  %nibbles = vector.bitcast %a : vector<2xi8> to vector<4xi4>
+  %shuffled = xegpu.lane_shuffle %nibbles pack : vector<4xi4>
+  %rev = vector.shuffle %shuffled, %shuffled [3, 2, 1, 0] : vector<4xi4>, vector<4xi4>
+  %res = arith.extsi %rev : vector<4xi4> to vector<4xi32>
+  gpu.return %res : vector<4xi32>
+}
+}
