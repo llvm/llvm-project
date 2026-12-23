@@ -70,6 +70,28 @@ enum class NdTdescOffset : uint32_t {
 static constexpr int64_t maxNdTdescLeadingDims{3};
 static constexpr int64_t maxNdTdescRank{2 + maxNdTdescLeadingDims};
 
+/// Returns the dword pack factor (32 / elemBits) if `tdescTy` is a 5D or 6D
+/// plain descriptor for a 6D panel-stacked VNNI surface
+/// `[K/panelH, bands, panelH/pack, N/panelW, 16, pack]`, with trailing tile
+/// dims `[bands, k_dw, 1, 16, pack]` (and unit dim 0 when 6D).
+static std::optional<int64_t>
+getPanelStacked6DPackFactor(xegpu::TensorDescType tdescTy) {
+  int64_t rank = tdescTy.getRank();
+  if (rank != 5 && rank != 6)
+    return std::nullopt;
+  if (rank == 6 && tdescTy.getDimSize(0) != 1)
+    return std::nullopt;
+  unsigned elemBits = tdescTy.getElementTypeBitWidth();
+  if (elemBits >= 32 || 32 % elemBits != 0)
+    return std::nullopt;
+  int64_t pack = 32 / elemBits;
+  if (tdescTy.getDimSize(rank - 1) != pack ||
+      tdescTy.getDimSize(rank - 2) != executionSize ||
+      tdescTy.getDimSize(rank - 3) != 1)
+    return std::nullopt;
+  return pack;
+}
+
 static int32_t getNumericXeVMAddrSpace(xegpu::MemorySpace xeGpuMemspace) {
   switch (xeGpuMemspace) {
   case xegpu::MemorySpace::Global:
@@ -280,12 +302,25 @@ class CreateNdDescToXeVMPattern
     // together when the source is not fully static. `getMixedSizes` /
     // `getMixedStrides` are only consulted for an integer source, where the op
     // itself holds the extents.
+    auto tdescTy = op.getType();
+    std::optional<int64_t> panel6DPack = getPanelStacked6DPackFactor(tdescTy);
     std::optional<int64_t> widthElems;
     std::optional<int64_t> pitchElems;
-    if (auto memrefTy = dyn_cast<MemRefType>(op.getSource().getType())) {
+    if (panel6DPack) {
+      if (auto memrefTy = dyn_cast<MemRefType>(op.getSource().getType())) {
+        if (!ShapedType::isDynamic(memrefTy.getDimSize(3)) &&
+            !ShapedType::isDynamic(memrefTy.getDimSize(4)))
+          widthElems = memrefTy.getDimSize(3) * memrefTy.getDimSize(4);
+        SmallVector<int64_t> staticStrides;
+        int64_t staticOffset;
+        if (succeeded(
+                memrefTy.getStridesAndOffset(staticStrides, staticOffset)) &&
+            !ShapedType::isDynamic(staticStrides[2]))
+          pitchElems = staticStrides[2] / *panel6DPack;
+      }
+    } else if (auto memrefTy = dyn_cast<MemRefType>(op.getSource().getType())) {
       if (!ShapedType::isDynamic(memrefTy.getDimSize(rank - 1)))
         widthElems = memrefTy.getDimSize(rank - 1);
-      // The source is known to be strided; the caller checked that already.
       SmallVector<int64_t> staticStrides;
       int64_t staticOffset;
       if (succeeded(
@@ -298,7 +333,7 @@ class CreateNdDescToXeVMPattern
     }
 
     unsigned elemBitSize =
-        op.getType().getElementType().getIntOrFloatBitWidth();
+        panel6DPack ? 32 : tdescTy.getElementType().getIntOrFloatBitWidth();
     // The restrictions are expressed in bytes, but a sub-byte element type can
     // leave the width or the pitch on a fraction of a byte, so the comparisons
     // are done in bits. Such a size meets no byte alignment at all and is
@@ -367,39 +402,96 @@ class CreateNdDescToXeVMPattern
       return rewriter.notifyMatchFailure(op,
                                          "Expected ranked Memref or integer.");
     }
-    if (sourceRank != rank)
-      return rewriter.notifyMatchFailure(
-          op, "Expected descriptor rank to match source rank; subview the "
-              "source down to the descriptor rank.");
-    if (rank > maxNdTdescRank)
-      return rewriter.notifyMatchFailure(
-          op, "Batched nd descriptor supports at most " +
-                  std::to_string(maxNdTdescLeadingDims) +
-                  " leading dims (rank <= " + std::to_string(maxNdTdescRank) +
-                  ").");
-    // Limitation 1 above; dynamic strides are assumed to divide evenly.
-    if (rank > 2) {
-      SmallVector<std::optional<int64_t>> constStrides(rank, std::nullopt);
+    std::optional<int64_t> panel6DPack = getPanelStacked6DPackFactor(op.getType());
+    if (panel6DPack) {
+      if (sourceRank != 6)
+        return rewriter.notifyMatchFailure(
+            op, "Panel-stacked 5D/6D descriptor requires a rank-6 source.");
+      SmallVector<std::optional<int64_t>> constSizes(6, std::nullopt);
+      SmallVector<std::optional<int64_t>> constStrides(6, std::nullopt);
       if (memrefTy) {
+        for (int64_t d = 0; d < 6; ++d)
+          if (!ShapedType::isDynamic(memrefTy.getDimSize(d)))
+            constSizes[d] = memrefTy.getDimSize(d);
         SmallVector<int64_t> staticStrides;
         int64_t staticOffset;
         if (succeeded(
                 memrefTy.getStridesAndOffset(staticStrides, staticOffset)))
-          for (int64_t d = 0; d < rank; ++d)
+          for (int64_t d = 0; d < 6; ++d)
             if (!ShapedType::isDynamic(staticStrides[d]))
               constStrides[d] = staticStrides[d];
       } else {
-        SmallVector<OpFoldResult> mixed = op.getMixedStrides();
-        for (int64_t d = 0; d < rank; ++d)
-          constStrides[d] = getConstantIntValue(mixed[d]);
+        auto mixedSz = op.getMixedSizes();
+        auto mixedSt = op.getMixedStrides();
+        for (int64_t d = 0; d < 6; ++d) {
+          constSizes[d] = getConstantIntValue(mixedSz[d]);
+          constStrides[d] = getConstantIntValue(mixedSt[d]);
+        }
       }
-      if (std::optional<int64_t> pitch = constStrides[rank - 2]) {
-        for (int64_t d = 0; d < rank - 2; ++d) {
-          std::optional<int64_t> leading = constStrides[d];
-          if (leading && (*pitch == 0 || *leading % *pitch != 0))
+      int64_t pack = *panel6DPack;
+      if (constSizes[5] != pack || constStrides[5] != 1 ||
+          constStrides[4] != pack || !constSizes[4] ||
+          constStrides[3] != *constSizes[4] * pack)
+        return rewriter.notifyMatchFailure(
+            op, "Panel-stacked 6D source requires contiguous inner X dims "
+                "[N/panelW, 16, pack].");
+      if (std::optional<int64_t> pitch = constStrides[2];
+          pitch && (*pitch == 0 || *pitch % pack != 0))
+        return rewriter.notifyMatchFailure(
+            op, "Panel-stacked 6D source requires row pitch to be a multiple of "
+                "the pack factor.");
+      int64_t tileBands = op.getType().getDimSize(rank - 5);
+      int64_t tileKDw = op.getType().getDimSize(rank - 4);
+      if (tileBands > 1 &&
+          (!constSizes[2] || tileKDw != *constSizes[2] || !constStrides[1] ||
+           !constStrides[2] ||
+           *constStrides[1] != *constSizes[2] * *constStrides[2]))
+        return rewriter.notifyMatchFailure(
+            op, "Multi-band tile in panel-stacked 6D descriptor requires "
+                "contiguous dims 1 and 2.");
+      if (std::optional<int64_t> pitch = constStrides[2]) {
+        for (int64_t d : {0, 1}) {
+          if (constStrides[d] && (*pitch == 0 || *constStrides[d] % *pitch != 0))
             return rewriter.notifyMatchFailure(
-                op, "Expected each leading (batch) stride to be a multiple of "
-                    "the row stride; the source has gaps between planes.");
+                op, "Panel-stacked 6D leading row strides must be multiples of "
+                    "the row pitch.");
+        }
+      }
+    } else {
+      if (sourceRank != rank)
+        return rewriter.notifyMatchFailure(
+            op, "Expected descriptor rank to match source rank; subview the "
+                "source down to the descriptor rank.");
+      if (rank > maxNdTdescRank)
+        return rewriter.notifyMatchFailure(
+            op, "Batched nd descriptor supports at most " +
+                    std::to_string(maxNdTdescLeadingDims) +
+                    " leading dims (rank <= " +
+                    std::to_string(maxNdTdescRank) + ").");
+      if (rank > 2) {
+        SmallVector<std::optional<int64_t>> constStrides(rank, std::nullopt);
+        if (memrefTy) {
+          SmallVector<int64_t> staticStrides;
+          int64_t staticOffset;
+          if (succeeded(
+                  memrefTy.getStridesAndOffset(staticStrides, staticOffset)))
+            for (int64_t d = 0; d < rank; ++d)
+              if (!ShapedType::isDynamic(staticStrides[d]))
+                constStrides[d] = staticStrides[d];
+        } else {
+          SmallVector<OpFoldResult> mixed = op.getMixedStrides();
+          for (int64_t d = 0; d < rank; ++d)
+            constStrides[d] = getConstantIntValue(mixed[d]);
+        }
+        if (std::optional<int64_t> pitch = constStrides[rank - 2]) {
+          for (int64_t d = 0; d < rank - 2; ++d) {
+            std::optional<int64_t> leading = constStrides[d];
+            if (leading && (*pitch == 0 || *leading % *pitch != 0))
+              return rewriter.notifyMatchFailure(
+                  op,
+                  "Expected each leading (batch) stride to be a multiple of "
+                  "the row stride; the source has gaps between planes.");
+          }
         }
       }
     }
@@ -455,31 +547,34 @@ class CreateNdDescToXeVMPattern
       val = getValueOrCreateCastToIndexLike(rewriter, loc, payloadElemTy, val);
       return val;
     };
-    // The descriptor's innermost 2 dims are the 2D tile (H, W).
-    Value baseShapeW = createOffset(mixedSizes, rank - 1);
-    // Pitch is the stride of dim rank-2 (the row stride of the 2D tile).
-    Value basePitch = createOffset(mixedStrides, rank - 2);
-    // Leading (batch) strides as a number of rows (`stride[d] / pitch`).
+    Value baseShapeW, basePitch, baseShapeH;
     SmallVector<Value> leadingRowStrides;
-    for (int64_t d = 0; d < rank - 2; ++d) {
-      std::optional<int64_t> leading = getConstantIntValue(mixedStrides[d]);
-      std::optional<int64_t> pitch =
-          getConstantIntValue(mixedStrides[rank - 2]);
-      if (leading && pitch && *pitch != 0)
-        leadingRowStrides.push_back(arith::ConstantIntOp::create(
-            rewriter, loc, payloadElemTy, *leading / *pitch));
+    if (panel6DPack) {
+      int64_t pack = *panel6DPack;
+      baseShapeW = rewriter.createOrFold<arith::MulIOp>(
+          loc, createOffset(mixedSizes, 3), createOffset(mixedSizes, 4));
+      Value rawPitch = createOffset(mixedStrides, 2);
+      if (auto constPitch = getConstantIntValue(mixedStrides[2]))
+        basePitch = arith::ConstantIntOp::create(rewriter, loc, payloadElemTy,
+                                                 *constPitch / pack);
       else
-        leadingRowStrides.push_back(arith::DivUIOp::create(
-            rewriter, loc, createOffset(mixedStrides, d), basePitch));
-    }
-    // Height of the flattened plane: every leading (batch) plane is stacked
-    // into the surface, so the boundary check covers an out-of-range batch.
-    //   base_height = size[R-2] + sum_d (size[d] - 1) * leadingRowStride[d]
-    // For rank 2 this is just size[0].
-    Value baseShapeH = createOffset(mixedSizes, rank - 2);
-    if (rank > 2) {
+        basePitch = arith::DivUIOp::create(
+            rewriter, loc, rawPitch,
+            arith::ConstantIntOp::create(rewriter, loc, payloadElemTy, pack));
+      for (int64_t d : {0, 1}) {
+        std::optional<int64_t> leading = getConstantIntValue(mixedStrides[d]);
+        std::optional<int64_t> pitch = getConstantIntValue(mixedStrides[2]);
+        if (leading && pitch && *pitch != 0)
+          leadingRowStrides.push_back(arith::ConstantIntOp::create(
+              rewriter, loc, payloadElemTy, *leading / *pitch));
+        else
+          leadingRowStrides.push_back(arith::DivUIOp::create(
+              rewriter, loc, createOffset(mixedStrides, d), rawPitch));
+      }
+      leadingRowStrides.push_back(createOffset(mixedSizes, 4));
+      baseShapeH = createOffset(mixedSizes, 2);
       Value one = arith::ConstantIntOp::create(rewriter, loc, payloadElemTy, 1);
-      for (int64_t d = 0; d < rank - 2; ++d) {
+      for (int64_t d : {0, 1}) {
         Value planesBelow = rewriter.createOrFold<arith::SubIOp>(
             loc, createOffset(mixedSizes, d), one);
         Value rows = rewriter.createOrFold<arith::MulIOp>(loc, planesBelow,
@@ -487,8 +582,34 @@ class CreateNdDescToXeVMPattern
         baseShapeH =
             rewriter.createOrFold<arith::AddIOp>(loc, baseShapeH, rows);
       }
+    } else {
+      baseShapeW = createOffset(mixedSizes, rank - 1);
+      basePitch = createOffset(mixedStrides, rank - 2);
+      for (int64_t d = 0; d < rank - 2; ++d) {
+        std::optional<int64_t> leading = getConstantIntValue(mixedStrides[d]);
+        std::optional<int64_t> pitch =
+            getConstantIntValue(mixedStrides[rank - 2]);
+        if (leading && pitch && *pitch != 0)
+          leadingRowStrides.push_back(arith::ConstantIntOp::create(
+              rewriter, loc, payloadElemTy, *leading / *pitch));
+        else
+          leadingRowStrides.push_back(arith::DivUIOp::create(
+              rewriter, loc, createOffset(mixedStrides, d), basePitch));
+      }
+      baseShapeH = createOffset(mixedSizes, rank - 2);
+      if (rank > 2) {
+        Value one =
+            arith::ConstantIntOp::create(rewriter, loc, payloadElemTy, 1);
+        for (int64_t d = 0; d < rank - 2; ++d) {
+          Value planesBelow = rewriter.createOrFold<arith::SubIOp>(
+              loc, createOffset(mixedSizes, d), one);
+          Value rows = rewriter.createOrFold<arith::MulIOp>(
+              loc, planesBelow, leadingRowStrides[d]);
+          baseShapeH =
+              rewriter.createOrFold<arith::AddIOp>(loc, baseShapeH, rows);
+        }
+      }
     }
-    // Populate payload.
     Value payLoadAsI64 =
         vector::BitCastOp::create(rewriter, loc, payloadI64Ty, payload);
     payLoadAsI64 =
@@ -504,10 +625,7 @@ class CreateNdDescToXeVMPattern
     payload =
         vector::InsertOp::create(rewriter, loc, basePitch, payload,
                                  static_cast<int>(NdTdescOffset::BasePitch));
-    // The leading (batch) row strides go into the spare payload slots; the
-    // load/store/prefetch lowering turns the batch offsets into a row offset
-    // with them.
-    for (int64_t d = 0; d < rank - 2; ++d)
+    for (size_t d = 0; d < leadingRowStrides.size(); ++d)
       payload = vector::InsertOp::create(
           rewriter, loc, leadingRowStrides[d], payload,
           static_cast<int>(NdTdescOffset::LeadingStride0) + d);
@@ -533,28 +651,40 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
     auto tdesc = adaptor.getTensorDesc();
     auto tdescTy = op.getTensorDescType();
     auto tileRank = tdescTy.getRank();
-    if (opOffsetsSize != tileRank)
-      return rewriter.notifyMatchFailure(
-          op, "Expected offset rank to match descriptor rank.");
-    if (tileRank > 2 && llvm::any_of(tdescTy.getShape().drop_back(2),
-                                     [](int64_t d) { return d != 1; }))
-      return rewriter.notifyMatchFailure(
-          op, "Expected leading (batch) descriptor dims to be unit.");
-    if (tileRank > maxNdTdescRank)
-      return rewriter.notifyMatchFailure(
-          op, "Expected descriptor rank <= " + std::to_string(maxNdTdescRank) +
-                  ".");
-    auto elemType = tdescTy.getElementType();
+    std::optional<int64_t> panel6DPack = getPanelStacked6DPackFactor(tdescTy);
+    if (panel6DPack) {
+      if (opOffsetsSize != 6)
+        return rewriter.notifyMatchFailure(
+            op, "Panel-stacked 5D/6D descriptor requires 6 offsets.");
+      if (auto packOff = getConstantIntValue(mixedOffsets[5]);
+          !packOff || *packOff != 0)
+        return rewriter.notifyMatchFailure(
+            op, "Panel-stacked 5D/6D descriptor requires zero pack offset.");
+    } else {
+      if (opOffsetsSize != tileRank)
+        return rewriter.notifyMatchFailure(
+            op, "Expected offset rank to match descriptor rank.");
+      if (tileRank > 2 && llvm::any_of(tdescTy.getShape().drop_back(2),
+                                       [](int64_t d) { return d != 1; }))
+        return rewriter.notifyMatchFailure(
+            op, "Expected leading (batch) descriptor dims to be unit.");
+      if (tileRank > maxNdTdescRank)
+        return rewriter.notifyMatchFailure(
+            op, "Expected descriptor rank <= " +
+                    std::to_string(maxNdTdescRank) + ".");
+    }
+    auto elemType =
+        panel6DPack ? rewriter.getI32Type() : tdescTy.getElementType();
     auto elemBitSize = elemType.getIntOrFloatBitWidth();
     bool isSubByte = elemBitSize < 8;
     uint64_t wScaleFactor = 1;
-    // Set for a one-row sub byte load that is lowered to a 1D block read.
     bool useBlockLoad1D = false;
 
     if (!isSubByte && (elemBitSize % 8 != 0))
       return rewriter.notifyMatchFailure(
           op, "Expected element type bit width to be multiple of 8.");
-    auto tileW = tdescTy.getDimSize(tileRank - 1);
+    auto tileW =
+        panel6DPack ? executionSize : tdescTy.getDimSize(tileRank - 1);
     // For sub byte types, only 4bits are currently supported.
     if (isSubByte) {
       if (elemBitSize != 4)
@@ -659,30 +789,58 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
       Value basePitch = vector::ExtractOp::create(
           rewriter, loc, tdesc, static_cast<int>(NdTdescOffset::BasePitch));
 
-      Value offsetW = getValueOrCreateConstantIntOp(rewriter, loc,
-                                                    mixedOffsets[tileRank - 1]);
-      offsetW = getValueOrCreateCastToIndexLike(rewriter, loc,
-                                                rewriter.getI32Type(), offsetW);
-      Value offsetH = getValueOrCreateConstantIntOp(rewriter, loc,
-                                                    mixedOffsets[tileRank - 2]);
-      offsetH = getValueOrCreateCastToIndexLike(rewriter, loc,
-                                                rewriter.getI32Type(), offsetH);
-      // Turn the leading (batch) offsets into a row offset into the flattened
-      // plane, using the row-unit batch strides encoded at create time:
-      //   offsetH += sum_d offset[d] * leadingRowStride[d]
-      // The base pointer stays at the true base, so an out-of-range batch index
-      // is caught by the HW boundary check instead of moving the surface to
-      // unmapped memory.
-      for (int64_t d = 0; d < tileRank - 2; ++d) {
-        Value off =
-            getValueOrCreateConstantIntOp(rewriter, loc, mixedOffsets[d]);
-        off = getValueOrCreateCastToIndexLike(rewriter, loc,
-                                              rewriter.getI32Type(), off);
-        Value rowStride = vector::ExtractOp::create(
+      Value offsetW, offsetH;
+      if (panel6DPack) {
+        Value offNPanel =
+            getValueOrCreateConstantIntOp(rewriter, loc, mixedOffsets[3]);
+        offNPanel = getValueOrCreateCastToIndexLike(
+            rewriter, loc, rewriter.getI32Type(), offNPanel);
+        Value xPanelStride = vector::ExtractOp::create(
             rewriter, loc, tdesc,
-            static_cast<int>(NdTdescOffset::LeadingStride0) + d);
-        Value term = arith::MulIOp::create(rewriter, loc, off, rowStride);
-        offsetH = arith::AddIOp::create(rewriter, loc, offsetH, term);
+            static_cast<int>(NdTdescOffset::LeadingStride2));
+        Value offLane =
+            getValueOrCreateConstantIntOp(rewriter, loc, mixedOffsets[4]);
+        offLane = getValueOrCreateCastToIndexLike(
+            rewriter, loc, rewriter.getI32Type(), offLane);
+        offsetW = arith::AddIOp::create(
+            rewriter, loc,
+            arith::MulIOp::create(rewriter, loc, offNPanel, xPanelStride),
+            offLane);
+
+        offsetH = getValueOrCreateConstantIntOp(rewriter, loc, mixedOffsets[2]);
+        offsetH = getValueOrCreateCastToIndexLike(
+            rewriter, loc, rewriter.getI32Type(), offsetH);
+        for (int64_t d : {0, 1}) {
+          Value off =
+              getValueOrCreateConstantIntOp(rewriter, loc, mixedOffsets[d]);
+          off = getValueOrCreateCastToIndexLike(rewriter, loc,
+                                                rewriter.getI32Type(), off);
+          Value rowStride = vector::ExtractOp::create(
+              rewriter, loc, tdesc,
+              static_cast<int>(NdTdescOffset::LeadingStride0) + d);
+          Value term = arith::MulIOp::create(rewriter, loc, off, rowStride);
+          offsetH = arith::AddIOp::create(rewriter, loc, offsetH, term);
+        }
+      } else {
+        offsetW = getValueOrCreateConstantIntOp(rewriter, loc,
+                                                mixedOffsets[tileRank - 1]);
+        offsetW = getValueOrCreateCastToIndexLike(
+            rewriter, loc, rewriter.getI32Type(), offsetW);
+        offsetH = getValueOrCreateConstantIntOp(rewriter, loc,
+                                                mixedOffsets[tileRank - 2]);
+        offsetH = getValueOrCreateCastToIndexLike(
+            rewriter, loc, rewriter.getI32Type(), offsetH);
+        for (int64_t d = 0; d < tileRank - 2; ++d) {
+          Value off =
+              getValueOrCreateConstantIntOp(rewriter, loc, mixedOffsets[d]);
+          off = getValueOrCreateCastToIndexLike(rewriter, loc,
+                                                rewriter.getI32Type(), off);
+          Value rowStride = vector::ExtractOp::create(
+              rewriter, loc, tdesc,
+              static_cast<int>(NdTdescOffset::LeadingStride0) + d);
+          Value term = arith::MulIOp::create(rewriter, loc, off, rowStride);
+          offsetH = arith::AddIOp::create(rewriter, loc, offsetH, term);
+        }
       }
       // Convert base pointer (i64) to LLVM pointer type.
       Value basePtrLLVM =
@@ -708,8 +866,9 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
         offsetW =
             arith::ShRSIOp::create(rewriter, loc, offsetW, wScaleFactorValLog2);
       }
-      // Get tile height from the tensor descriptor type (second-to-last dim).
-      auto tileH = tdescTy.getDimSize(tileRank - 2);
+      auto tileH = panel6DPack ? tdescTy.getDimSize(tileRank - 5) *
+                                     tdescTy.getDimSize(tileRank - 4)
+                               : tdescTy.getDimSize(tileRank - 2);
       // Get vblocks from the tensor descriptor type.
       int32_t vblocks = tdescTy.getArrayLength();
       if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {

@@ -177,10 +177,22 @@ struct SgToLaneLoadNd : public OpConversionPattern<xegpu::LoadNdOp> {
         adaptor.getTensorDesc(), op.getMixedOffsets(), op.getPackedAttr(),
         op.getTransposeAttr(), op.getL1HintAttr(), op.getL2HintAttr(),
         op.getL3HintAttr(), /**layout**/ nullptr);
+    auto descTy = op.getTensorDescType();
+    auto laneLayout = layout.getEffectiveLaneLayoutAsInt();
+    auto laneData = layout.getEffectiveLaneDataAsInt();
+    unsigned elemBits = descTy.getElementTypeBitWidth();
+    bool packedDword =
+        descTy.getRank() >= 3 && elemBits < 32 && (32 % elemBits == 0) &&
+        descTy.getDimSize(descTy.getRank() - 1) ==
+            static_cast<int64_t>(32 / elemBits) &&
+        laneLayout.back() == 1 &&
+        laneData.back() == descTy.getDimSize(descTy.getRank() - 1);
     // Set the packed attribute if the layout requires it.
-    newOp.setPacked(xegpu::requirePacked(cast<xegpu::LayoutAttr>(layout)));
+    newOp.setPacked(!packedDword &&
+                    xegpu::requirePacked(cast<xegpu::LayoutAttr>(layout)));
     // Set the transpose attribute if the layout requires it.
-    if (xegpu::requireTranspose(cast<xegpu::LayoutAttr>(layout), uArch))
+    if (!packedDword &&
+        xegpu::requireTranspose(cast<xegpu::LayoutAttr>(layout), uArch))
       newOp.setTranspose(DenseI64ArrayAttr::get(rewriter.getContext(), {1, 0}));
     rewriter.replaceOp(op, castValueTo(rewriter, newOp.getResult(),
                                        expectedLaneResultTyOrFailure.value()));
