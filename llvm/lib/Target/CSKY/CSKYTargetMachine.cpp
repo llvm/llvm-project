@@ -32,7 +32,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeCSKYTarget() {
   RegisterTargetMachine<CSKYTargetMachine> X(getTheCSKYTarget());
 
   PassRegistry *Registry = PassRegistry::getPassRegistry();
-  initializeCSKYConstantIslandsPass(*Registry);
+  initializeCSKYConstantIslandLegacyPass(*Registry);
   initializeCSKYDAGToDAGISelLegacyPass(*Registry);
 }
 
@@ -127,5 +127,5 @@ bool CSKYPassConfig::addInstSelector() {
 }
 
 void CSKYPassConfig::addPreEmitPass() {
-  addPass(createCSKYConstantIslandPass());
+  addPass(createCSKYConstantIslandLegacyPass());
 }

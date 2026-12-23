@@ -179,24 +179,23 @@ isl_ctx *isl_union_set_get_ctx(__isl_keep isl_union_set *uset)
 	return uset ? uset->dim->ctx : NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_union_map
-
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_space
-#undef FIELD_NAME
-#define FIELD_NAME	dim
-#undef PROPERTY
-#define PROPERTY	space
-
-#include "isl_peek_templ.c"
-#include "isl_get_templ.c"
+/* Return the space of "umap".
+ */
+__isl_keep isl_space *isl_union_map_peek_space(__isl_keep isl_union_map *umap)
+{
+	return umap ? umap->dim : NULL;
+}
 
 /* Return the space of "uset".
  */
 __isl_keep isl_space *isl_union_set_peek_space(__isl_keep isl_union_set *uset)
 {
 	return isl_union_map_peek_space(uset_to_umap(uset));
+}
+
+__isl_give isl_space *isl_union_map_get_space(__isl_keep isl_union_map *umap)
+{
+	return isl_space_copy(isl_union_map_peek_space(umap));
 }
 
 /* Return the position of the parameter with the given name
@@ -260,10 +259,16 @@ error:
 	return NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_union_map
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_union_map *isl_union_map_cow(__isl_take isl_union_map *umap)
+{
+	if (!umap)
+		return NULL;
+
+	if (umap->ref == 1)
+		return umap;
+	umap->ref--;
+	return isl_union_map_dup(umap);
+}
 
 struct isl_union_align {
 	isl_reordering *exp;
@@ -392,6 +397,15 @@ __isl_give isl_union_set *isl_union_set_union(__isl_take isl_union_set *uset1,
 	__isl_take isl_union_set *uset2)
 {
 	return isl_union_map_union(uset1, uset2);
+}
+
+__isl_give isl_union_map *isl_union_map_copy(__isl_keep isl_union_map *umap)
+{
+	if (!umap)
+		return NULL;
+
+	umap->ref++;
+	return umap;
 }
 
 __isl_give isl_union_set *isl_union_set_copy(__isl_keep isl_union_set *uset)
@@ -3122,7 +3136,7 @@ isl_bool isl_union_map_is_injective(__isl_keep isl_union_map *umap)
  * In particular, if the domain and range spaces are the same,
  * then the map is not considered to obviously not be an identity relation.
  * Otherwise, the map is considered to obviously not be an identity relation
- * if it is is non-empty.
+ * if it is non-empty.
  *
  * If "map" is determined to obviously not be an identity relation,
  * then the search is aborted.
