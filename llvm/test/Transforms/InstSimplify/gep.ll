@@ -385,7 +385,11 @@ define ptr @D98611_3_not_exact(ptr %c1, i64 %offset) {
 define ptr @gep_sub_ptrtoint_launder_invariant_group(ptr %p) {
 ; CHECK-LABEL: @gep_sub_ptrtoint_launder_invariant_group(
 ; CHECK-NEXT:    [[Q:%.*]] = call ptr @llvm.launder.invariant.group.p0(ptr [[P:%.*]])
-; CHECK-NEXT:    ret ptr [[Q]]
+; CHECK-NEXT:    [[P_INT:%.*]] = ptrtoint ptr [[P]] to i64
+; CHECK-NEXT:    [[Q_INT:%.*]] = ptrtoint ptr [[Q]] to i64
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[Q_INT]], [[P_INT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i64 [[SUB]]
+; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %q = call ptr @llvm.launder.invariant.group.p0(ptr %p)
   %p.int = ptrtoint ptr %p to i64
@@ -397,7 +401,12 @@ define ptr @gep_sub_ptrtoint_launder_invariant_group(ptr %p) {
 
 define ptr @gep_sub_ptrtoint_launder_invariant_group_base(ptr %p) {
 ; CHECK-LABEL: @gep_sub_ptrtoint_launder_invariant_group_base(
-; CHECK-NEXT:    ret ptr [[P:%.*]]
+; CHECK-NEXT:    [[Q:%.*]] = call ptr @llvm.launder.invariant.group.p0(ptr [[P:%.*]])
+; CHECK-NEXT:    [[P_INT:%.*]] = ptrtoint ptr [[P]] to i64
+; CHECK-NEXT:    [[Q_INT:%.*]] = ptrtoint ptr [[Q]] to i64
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[P_INT]], [[Q_INT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[Q]], i64 [[SUB]]
+; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %q = call ptr @llvm.launder.invariant.group.p0(ptr %p)
   %p.int = ptrtoint ptr %p to i64

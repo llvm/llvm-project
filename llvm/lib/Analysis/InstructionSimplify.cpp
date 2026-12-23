@@ -5398,8 +5398,13 @@ static Value *simplifyGEPInst(Type *SrcTy, Value *Ptr,
       if (Indices[0]->getType()->getScalarSizeInBits() >=
           Q.DL.getAddressSizeInBits(AS)) {
         auto CanSimplify = [GEPTy, &P, Ptr]() -> bool {
+          // Don't reuse isPointerAlwaysReplaceable as its constant global
+          // assumption causes miscompilations here.
           return P->getType() == GEPTy &&
-                 getUnderlyingObject(P) == getUnderlyingObject(Ptr);
+                 getUnderlyingObject(P, MaxLookupSearchDepth,
+                                     /*MustPreserveProvenance=*/true) ==
+                     getUnderlyingObject(Ptr, MaxLookupSearchDepth,
+                                         /*MustPreserveProvenance=*/true);
         };
         // getelementptr V, (sub P, V) -> P if P points to a type of size 1.
         if (TyAllocSize == 1 &&
