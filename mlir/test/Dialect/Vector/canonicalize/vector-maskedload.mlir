@@ -79,8 +79,8 @@ func.func @fold_select_scalable_mask(%base: memref<?xi32>, %idx: index,
 
 // -----
 
-// Fold even if SelectBroadcastCondition scalarizes the select's broadcast
-// condition first.
+// Fold into the masked load before SelectBroadcastCondition scalarizes the
+// select's broadcast condition.
 // CHECK-LABEL: func.func @fold_select_broadcast_mask(
 // CHECK-SAME: %[[PASSTHROUGH:[^:]+]]: vector<4xf32>) -> vector<4xf32>
 // CHECK: %[[LOAD:.*]] = vector.maskedload {{.*}}, %[[PASSTHROUGH]] :
@@ -92,23 +92,6 @@ func.func @fold_select_broadcast_mask(%base: memref<?xf32>, %idx: index,
   %load = vector.maskedload %base[%idx], %mask, %old_passthrough
       : memref<?xf32>, vector<4xi1>, vector<4xf32> into vector<4xf32>
   %result = arith.select %mask, %load, %passthrough : vector<4xi1>, vector<4xf32>
-  return %result : vector<4xf32>
-}
-
-// -----
-
-// Fold when the select uses the scalar condition broadcast into the load's mask.
-// CHECK-LABEL: func.func @fold_select_scalar_cond_broadcast_mask(
-// CHECK-SAME: %[[PASSTHROUGH:[^:]+]]: vector<4xf32>) -> vector<4xf32>
-// CHECK: %[[LOAD:.*]] = vector.maskedload {{.*}}, %[[PASSTHROUGH]] :
-// CHECK-NEXT: return %[[LOAD]]
-func.func @fold_select_scalar_cond_broadcast_mask(%base: memref<?xf32>,
-    %idx: index, %cond: i1, %old_passthrough: vector<4xf32>,
-    %passthrough: vector<4xf32>) -> vector<4xf32> {
-  %mask = vector.broadcast %cond : i1 to vector<4xi1>
-  %load = vector.maskedload %base[%idx], %mask, %old_passthrough
-      : memref<?xf32>, vector<4xi1>, vector<4xf32> into vector<4xf32>
-  %result = arith.select %cond, %load, %passthrough : vector<4xf32>
   return %result : vector<4xf32>
 }
 

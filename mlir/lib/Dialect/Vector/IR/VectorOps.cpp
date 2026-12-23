@@ -8742,19 +8742,6 @@ struct SelectBroadcastCondition : OpRewritePattern<arith::SelectOp> {
   }
 };
 
-/// Returns true if the select condition matches the masked load's mask, either
-/// directly or as the scalar i1 condition broadcast into the load's mask.
-bool hasMatchingMask(arith::SelectOp select, MaskedLoadOp load) {
-  Value cond = select.getCondition();
-  Value mask = load.getMask();
-  if (cond == mask)
-    return true;
-  if (!cond.getType().isSignlessInteger(1))
-    return false;
-  auto broadcast = mask.getDefiningOp<BroadcastOp>();
-  return broadcast && broadcast.getSource() == cond;
-}
-
 /// Use the select's false value as the masked load's passthrough.
 ///
 /// Before:
@@ -8777,7 +8764,7 @@ struct FoldSelectIntoMaskedLoad final : OpRewritePattern<arith::SelectOp> {
                                 PatternRewriter &rewriter) const override {
     auto load = select.getTrueValue().getDefiningOp<MaskedLoadOp>();
     if (!load || !load.getResult().hasOneUse() ||
-        !hasMatchingMask(select, load))
+        select.getCondition() != load.getMask())
       return failure();
 
     // A rewrite scoped to the select's region cannot update an enclosing load.
@@ -8807,7 +8794,9 @@ struct FoldSelectIntoMaskedLoad final : OpRewritePattern<arith::SelectOp> {
 
 void VectorDialect::getCanonicalizationPatterns(
     RewritePatternSet &results) const {
-  results.add<SelectBroadcastCondition, FoldSelectIntoMaskedLoad>(getContext());
+  // Run before SelectBroadcastCondition scalarizes the mask to i1.
+  results.add<FoldSelectIntoMaskedLoad>(getContext(), /*benefit=*/2);
+  results.add<SelectBroadcastCondition>(getContext());
 }
 
 //===----------------------------------------------------------------------===//
