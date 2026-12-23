@@ -27,6 +27,18 @@
     ret void
   }
 
+  define i32 @test_diamond_tail_asm_goto(i32 %c, i32 %a) {
+    ret i32 0
+  }
+
+  define i32 @test_triangle_join_asm_goto(i32 %c, i32 %a) {
+    ret i32 0
+  }
+
+  define i32 @test_triangle_true_block_asm_goto(i32 %c, i32 %a) {
+    ret i32 0
+  }
+
 ...
 ---
 name:            tusb1210_chg_det_work
@@ -126,4 +138,181 @@ body:             |
     INLINEASM_BR &".word b, ${1:l}, ${0:c}\0A\09", sideeffect mayload attdialect, imm, 0, imm, %bb.2
     B %bb.3
 
+...
+
+# A diamond whose tail block ends in an asm goto. The sides can be analyzed, so
+# they merge into the head without their edges, and the tail merges after them
+# with its edges, the asm's indirect target among them, each with the tail's
+# probability.
+---
+name:            test_diamond_tail_asm_goto
+body:             |
+  ; CHECK-LABEL: name: test_diamond_tail_asm_goto
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $r0, $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   CMPri killed $r0, 0, 14 /* CC::al */, $noreg, implicit-def $cpsr
+  ; CHECK-NEXT:   $r1 = MOVi 2, 0 /* CC::eq */, $cpsr, $noreg
+  ; CHECK-NEXT:   $r1 = MOVi 1, 1 /* CC::ne */, killed $cpsr, $noreg, implicit killed $r1
+  ; CHECK-NEXT:   INLINEASM_BR &"", sideeffect attdialect, imm, %bb.1
+  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1 (machine-block-address-taken, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   $r0 = MVNi 0, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   BX_RET 14 /* CC::al */, $noreg, implicit $r0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   liveins: $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $r0 = MOVr killed $r1, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   BX_RET 14 /* CC::al */, $noreg, implicit $r0
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r1
+
+    CMPri killed $r0, 0, 14 /* CC::al */, $noreg, implicit-def $cpsr
+    Bcc %bb.2, 0 /* CC::eq */, killed $cpsr
+
+  bb.1:
+    successors: %bb.5
+
+    $r1 = MOVi 1, 14 /* CC::al */, $noreg, $noreg
+    B %bb.5
+
+  bb.2:
+    successors: %bb.5
+
+    $r1 = MOVi 2, 14 /* CC::al */, $noreg, $noreg
+    B %bb.5
+
+  bb.3 (machine-block-address-taken, inlineasm-br-indirect-target):
+    $r0 = MVNi 0, 14 /* CC::al */, $noreg, $noreg
+    BX_RET 14 /* CC::al */, $noreg, implicit $r0
+
+  bb.4:
+    liveins: $r1
+
+    $r0 = MOVr killed $r1, 14 /* CC::al */, $noreg, $noreg
+    BX_RET 14 /* CC::al */, $noreg, implicit $r0
+
+  bb.5:
+    successors: %bb.4, %bb.3
+    liveins: $r1
+
+    INLINEASM_BR &"", sideeffect attdialect, imm, %bb.3
+    B %bb.4
+...
+
+# A triangle whose join ends in an asm goto. The join isn't the head's layout
+# successor, so it merges into the head with its edges, the asm's indirect
+# target among them.
+---
+name:            test_triangle_join_asm_goto
+body:             |
+  ; CHECK-LABEL: name: test_triangle_join_asm_goto
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $r0, $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   CMPri killed $r0, 0, 14 /* CC::al */, $noreg, implicit-def $cpsr
+  ; CHECK-NEXT:   $r1 = MOVi 1, 1 /* CC::ne */, killed $cpsr, $noreg, implicit killed $r1
+  ; CHECK-NEXT:   INLINEASM_BR &"", sideeffect attdialect, imm, %bb.1
+  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1 (machine-block-address-taken, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   $r0 = MVNi 0, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   BX_RET 14 /* CC::al */, $noreg, implicit $r0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   liveins: $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $r0 = MOVr killed $r1, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   BX_RET 14 /* CC::al */, $noreg, implicit $r0
+  bb.0:
+    successors: %bb.5, %bb.1
+    liveins: $r0, $r1
+
+    CMPri killed $r0, 0, 14 /* CC::al */, $noreg, implicit-def $cpsr
+    Bcc %bb.5, 0 /* CC::eq */, killed $cpsr
+
+  bb.1:
+    successors: %bb.5
+
+    $r1 = MOVi 1, 14 /* CC::al */, $noreg, $noreg
+    B %bb.5
+
+  bb.3 (machine-block-address-taken, inlineasm-br-indirect-target):
+    $r0 = MVNi 0, 14 /* CC::al */, $noreg, $noreg
+    BX_RET 14 /* CC::al */, $noreg, implicit $r0
+
+  bb.4:
+    liveins: $r1
+
+    $r0 = MOVr killed $r1, 14 /* CC::al */, $noreg, $noreg
+    BX_RET 14 /* CC::al */, $noreg, implicit $r0
+
+  bb.5:
+    successors: %bb.4, %bb.3
+    liveins: $r1
+
+    INLINEASM_BR &"", sideeffect attdialect, imm, %bb.3
+    B %bb.4
+...
+
+# A triangle whose conditional block ends in an asm goto. No target can
+# predicate an INLINEASM_BR, so the block stays as it is. MergeBlocks() relies
+# on this, since it merges a predicated block without its edges.
+---
+name:            test_triangle_true_block_asm_goto
+body:             |
+  ; CHECK-LABEL: name: test_triangle_true_block_asm_goto
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $r0, $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   CMPri killed $r0, 0, 14 /* CC::al */, $noreg, implicit-def $cpsr
+  ; CHECK-NEXT:   Bcc %bb.2, 0 /* CC::eq */, killed $cpsr
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.3(0x40000000)
+  ; CHECK-NEXT:   liveins: $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $r1 = MOVi 1, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   INLINEASM_BR &"", sideeffect attdialect, imm, %bb.3
+  ; CHECK-NEXT:   B %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   liveins: $r1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $r0 = MOVr killed $r1, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   BX_RET 14 /* CC::al */, $noreg, implicit $r0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3 (machine-block-address-taken, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   $r0 = MVNi 0, 14 /* CC::al */, $noreg, $noreg
+  ; CHECK-NEXT:   BX_RET 14 /* CC::al */, $noreg, implicit $r0
+  bb.0:
+    successors: %bb.2, %bb.1
+    liveins: $r0, $r1
+
+    CMPri killed $r0, 0, 14 /* CC::al */, $noreg, implicit-def $cpsr
+    Bcc %bb.2, 0 /* CC::eq */, killed $cpsr
+
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r1
+
+    $r1 = MOVi 1, 14 /* CC::al */, $noreg, $noreg
+    INLINEASM_BR &"", sideeffect attdialect, imm, %bb.3
+    B %bb.2
+
+  bb.2:
+    liveins: $r1
+
+    $r0 = MOVr killed $r1, 14 /* CC::al */, $noreg, $noreg
+    BX_RET 14 /* CC::al */, $noreg, implicit $r0
+
+  bb.3 (machine-block-address-taken, inlineasm-br-indirect-target):
+    $r0 = MVNi 0, 14 /* CC::al */, $noreg, $noreg
+    BX_RET 14 /* CC::al */, $noreg, implicit $r0
 ...

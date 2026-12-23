@@ -2254,12 +2254,13 @@ void IfConverterImpl::MergeBlocks(BBInfo &ToBBI, BBInfo &FromBBI,
   assert(!FromMBB.hasAddressTaken() &&
          "Removing a BB whose address is taken!");
 
-  // If we're about to splice an INLINEASM_BR from FromBBI, we need to update
-  // ToBBI's successor list accordingly.
-  if (const MachineInstr *AsmBr = FromMBB.getInlineAsmBr())
-    for (const MachineOperand &MO : AsmBr->operands())
-      if (MO.isMBB() && !ToBBI.BB->isSuccessor(MO.getMBB()))
-        ToBBI.BB->addSuccessor(MO.getMBB(), BranchProbability::getZero());
+  // Only a merge with AddEdges gives ToBBI's block FromMBB's successors, an
+  // INLINEASM_BR's indirect targets among them. The other merges are of a
+  // predicated block, which can't end in an INLINEASM_BR since no target can
+  // predicate one, and of the sides of a diamond whose tail is known, which
+  // can't either, since a block that ends in one can't be analyzed.
+  assert((AddEdges || !FromMBB.getInlineAsmBr()) &&
+         "Merging an INLINEASM_BR's block without its successors");
 
   // In case FromMBB contains terminators (e.g. return instruction),
   // first move the non-terminator instructions, then the terminators.
