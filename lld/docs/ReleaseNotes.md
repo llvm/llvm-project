@@ -32,6 +32,17 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 * Added `--pass-plugin-arg=<plugin>,<arg>`, which passes `<arg>` to the pass plugin named `<plugin>`.
 * `--mmap-output-file` and `--no-mmap-output-file` were swapped in LLVM 21 and 22.
   They now mean what they say again; the default behavior is unchanged.
+* SPARC: calls using `R_SPARC_WDISP30` now go through the PLT like
+  `R_SPARC_WPLT30`, so non-PIC calls to functions in shared objects and
+  `-shared` links work. `-z rel` and `--check-dynamic-relocations` no longer
+  fail on SPARC dynamic relocations with an implicit addend.
+  `R_SPARC_TLS_DTPOFF32` and `R_SPARC_TLS_DTPOFF64` are now supported in
+  debug sections, where they give the location of thread-local variables.
+  `R_SPARC_5`, `R_SPARC_6`, `R_SPARC_7`, `R_SPARC_10`, `R_SPARC_11`,
+  `R_SPARC_22`, `R_SPARC_H34`, `R_SPARC_PC_HH22`, `R_SPARC_PC_HM10`,
+  `R_SPARC_PC_LM22`, `R_SPARC_WDISP10` and `R_SPARC_OLO10` are now
+  supported. `R_SPARC_32` and `R_SPARC_UA32` now accept values in
+  [-2^31, 2^32).
 
 ### Breaking changes
 
