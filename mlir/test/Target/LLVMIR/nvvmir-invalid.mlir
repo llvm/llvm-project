@@ -93,7 +93,7 @@ llvm.func @convert_float_to_tf32_no_rnd_mode(%src : f32) -> i32 {
 // -----
 
 llvm.func @convert_float_to_tf32_sat_mode(%src : f32) -> i32 {
-  // expected-error @below {{Only {none,satfinite} saturation modes supported for ConvertFloatToTF32Op.}}
+  // expected-error @below {{attribute 'sat' failed to satisfy constraint: Describes the saturation mode whose value is one of {none, satfinite}}}
   %res = nvvm.convert.float.to.tf32 %src rnd = <rn> sat = <sat>
   llvm.return %res : i32
 }
