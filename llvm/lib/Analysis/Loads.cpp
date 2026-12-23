@@ -1114,7 +1114,7 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
 
   // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
   // - With nusw: `Idx * Stride` does not wrap as signed, and the following
-  //   enumeration over ArrayElementCount is valid so long as the stride is
+  //   enumeration over ElementCount is valid so long as the stride is
   //   positive.
   // - Without nusw or nuw: `Idx * Stride` is computed modulo 2^N (see
   //   getIndex), and the masking we may do in `buildCanonicalIndex` is only
@@ -1144,16 +1144,17 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   int64_t OffsetIdx = divideFloorSigned(ExprOffset, StrideZeroExt);
   int64_t Offset = ExprOffset - (OffsetIdx * StrideZeroExt);
 
+  // Let S = Stride, B = Offset (byte offset, within the stride),
+  // G = GlobalSize, L = LoadSize, O = OffsetIdx (index offset).
   // Count number of Is satisfying:
-  //   0 <= ((OffsetIdx + I) * Stride) + Offset <= GlobalSize - LoadSize
-  // or
-  //   -Offset <= (OffsetIdx + I) * Stride <= GlobalSize - LoadSize - Offset
-  //   (-Offset).sdivUp(Stride) <= OffsetIdx + I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride)
-  //   (-Offset).sdivUp(Stride) - OffsetIdx <= I <= (GlobalSize - LoadSize - Offset).sdivDown(Stride) - OffsetIdx
+  //                  0 <= ((O + I) * S) + B <= G - L
+  //                 -B <= (O + I) * S       <= G - L - B
+  //       ceil(-B / S) <= O + I             <= floor((G - L - B) / S)
+  //   ceil(-B / S) - O <= I                 <= floor((G - L - B) / S) - O
   // So the count is:
-  //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) - (-Offset).sdivUp(Stride) + 1
-  // `Offset` is smaller than `Stride`, so this simplifies to:
-  //   (GlobalSize - LoadSize - Offset).sdivDown(Stride) + 1
+  //   floor((G - L - B) / S) - ceil(-B / S) + 1
+  // `Offset` (B) is smaller than `Stride` (S), so this simplifies to:
+  //   floor((G - L - B) / S) + 1
   //
   // When `Offset` is larger than `GlobalSize - LoadSize` (call it `MaxOffset`)
   // no element can be loaded. Check for this first, as the subtraction can
