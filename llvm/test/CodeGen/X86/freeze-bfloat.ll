@@ -7,56 +7,26 @@
 define void @freeze_bfloat_copy(ptr %p, ptr %q) nounwind {
 ; NO-SSE2-LABEL: freeze_bfloat_copy:
 ; NO-SSE2:       # %bb.0:
-; NO-SSE2-NEXT:    pushq %rbx
-; NO-SSE2-NEXT:    subq $16, %rsp
-; NO-SSE2-NEXT:    movq %rsi, %rbx
 ; NO-SSE2-NEXT:    movzwl (%rdi), %eax
-; NO-SSE2-NEXT:    shll $16, %eax
-; NO-SSE2-NEXT:    movl %eax, {{[0-9]+}}(%rsp)
-; NO-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; NO-SSE2-NEXT:    callq __truncsfbf2@PLT
-; NO-SSE2-NEXT:    movw %ax, (%rbx)
-; NO-SSE2-NEXT:    addq $16, %rsp
-; NO-SSE2-NEXT:    popq %rbx
+; NO-SSE2-NEXT:    movw %ax, (%rsi)
 ; NO-SSE2-NEXT:    retq
 ;
 ; SSE2-LABEL: freeze_bfloat_copy:
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movzwl (%rdi), %eax
-; SSE2-NEXT:    shll $16, %eax
-; SSE2-NEXT:    btl $16, %eax
-; SSE2-NEXT:    movl %eax, %ecx
-; SSE2-NEXT:    adcl $32767, %ecx # imm = 0x7FFF
-; SSE2-NEXT:    movd %eax, %xmm0
-; SSE2-NEXT:    orl $4194304, %eax # imm = 0x400000
-; SSE2-NEXT:    ucomiss %xmm0, %xmm0
-; SSE2-NEXT:    cmovnpl %ecx, %eax
-; SSE2-NEXT:    shrl $16, %eax
 ; SSE2-NEXT:    movw %ax, (%rsi)
 ; SSE2-NEXT:    retq
 ;
 ; AVX2-LABEL: freeze_bfloat_copy:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    movzwl (%rdi), %eax
-; AVX2-NEXT:    shll $16, %eax
-; AVX2-NEXT:    btl $16, %eax
-; AVX2-NEXT:    movl %eax, %ecx
-; AVX2-NEXT:    adcl $32767, %ecx # imm = 0x7FFF
-; AVX2-NEXT:    vmovd %eax, %xmm0
-; AVX2-NEXT:    orl $4194304, %eax # imm = 0x400000
-; AVX2-NEXT:    vucomiss %xmm0, %xmm0
-; AVX2-NEXT:    cmovnpl %ecx, %eax
-; AVX2-NEXT:    shrl $16, %eax
 ; AVX2-NEXT:    movw %ax, (%rsi)
 ; AVX2-NEXT:    retq
 ;
 ; AVX512BF16-LABEL: freeze_bfloat_copy:
 ; AVX512BF16:       # %bb.0:
 ; AVX512BF16-NEXT:    movzwl (%rdi), %eax
-; AVX512BF16-NEXT:    shll $16, %eax
-; AVX512BF16-NEXT:    vmovd %eax, %xmm0
-; AVX512BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
-; AVX512BF16-NEXT:    vpextrw $0, %xmm0, (%rsi)
+; AVX512BF16-NEXT:    movw %ax, (%rsi)
 ; AVX512BF16-NEXT:    retq
   %x = load bfloat, ptr %p, align 2
   %y = freeze bfloat %x
@@ -67,35 +37,19 @@ define void @freeze_bfloat_copy(ptr %p, ptr %q) nounwind {
 define i1 @freeze_bfloat_cmp(ptr %p) nounwind {
 ; NO-SSE2-LABEL: freeze_bfloat_cmp:
 ; NO-SSE2:       # %bb.0:
-; NO-SSE2-NEXT:    pushq %rax
 ; NO-SSE2-NEXT:    movzwl (%rdi), %eax
 ; NO-SSE2-NEXT:    shll $16, %eax
-; NO-SSE2-NEXT:    movl %eax, {{[0-9]+}}(%rsp)
-; NO-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; NO-SSE2-NEXT:    callq __truncsfbf2@PLT
-; NO-SSE2-NEXT:    # kill: def $ax killed $ax def $eax
-; NO-SSE2-NEXT:    shll $16, %eax
-; NO-SSE2-NEXT:    movl %eax, (%rsp)
+; NO-SSE2-NEXT:    movl %eax, -{{[0-9]+}}(%rsp)
 ; NO-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
 ; NO-SSE2-NEXT:    xorps %xmm1, %xmm1
 ; NO-SSE2-NEXT:    ucomiss %xmm1, %xmm0
 ; NO-SSE2-NEXT:    seta %al
-; NO-SSE2-NEXT:    popq %rcx
 ; NO-SSE2-NEXT:    retq
 ;
 ; SSE2-LABEL: freeze_bfloat_cmp:
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movzwl (%rdi), %eax
-; SSE2-NEXT:    shll $16, %eax
-; SSE2-NEXT:    btl $16, %eax
-; SSE2-NEXT:    movl %eax, %ecx
-; SSE2-NEXT:    adcl $32767, %ecx # imm = 0x7FFF
 ; SSE2-NEXT:    movd %eax, %xmm0
-; SSE2-NEXT:    orl $4194304, %eax # imm = 0x400000
-; SSE2-NEXT:    ucomiss %xmm0, %xmm0
-; SSE2-NEXT:    cmovnpl %ecx, %eax
-; SSE2-NEXT:    movd %eax, %xmm0
-; SSE2-NEXT:    psrld $16, %xmm0
 ; SSE2-NEXT:    pslld $16, %xmm0
 ; SSE2-NEXT:    xorps %xmm1, %xmm1
 ; SSE2-NEXT:    ucomiss %xmm1, %xmm0
@@ -105,18 +59,9 @@ define i1 @freeze_bfloat_cmp(ptr %p) nounwind {
 ; AVX2-LABEL: freeze_bfloat_cmp:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    movzwl (%rdi), %eax
-; AVX2-NEXT:    shll $16, %eax
-; AVX2-NEXT:    btl $16, %eax
-; AVX2-NEXT:    movl %eax, %ecx
-; AVX2-NEXT:    adcl $32767, %ecx # imm = 0x7FFF
 ; AVX2-NEXT:    vmovd %eax, %xmm0
-; AVX2-NEXT:    orl $4194304, %eax # imm = 0x400000
-; AVX2-NEXT:    vucomiss %xmm0, %xmm0
-; AVX2-NEXT:    cmovnpl %ecx, %eax
-; AVX2-NEXT:    vmovd %eax, %xmm0
-; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX2-NEXT:    vpblendw {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3],xmm1[4],xmm0[5],xmm1[6],xmm0[7]
-; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; AVX2-NEXT:    vpslld $16, %xmm0, %xmm0
+; AVX2-NEXT:    vxorps %xmm1, %xmm1, %xmm1
 ; AVX2-NEXT:    vucomiss %xmm1, %xmm0
 ; AVX2-NEXT:    seta %al
 ; AVX2-NEXT:    retq
@@ -124,9 +69,7 @@ define i1 @freeze_bfloat_cmp(ptr %p) nounwind {
 ; AVX512BF16-LABEL: freeze_bfloat_cmp:
 ; AVX512BF16:       # %bb.0:
 ; AVX512BF16-NEXT:    movzwl (%rdi), %eax
-; AVX512BF16-NEXT:    shll $16, %eax
 ; AVX512BF16-NEXT:    vmovd %eax, %xmm0
-; AVX512BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
 ; AVX512BF16-NEXT:    vpslld $16, %xmm0, %xmm0
 ; AVX512BF16-NEXT:    vxorps %xmm1, %xmm1, %xmm1
 ; AVX512BF16-NEXT:    vucomiss %xmm1, %xmm0
@@ -144,9 +87,6 @@ define void @freeze_bfloat_poison(ptr %q) nounwind {
 ; NO-SSE2-NEXT:    pushq %rbx
 ; NO-SSE2-NEXT:    subq $16, %rsp
 ; NO-SSE2-NEXT:    movq %rdi, %rbx
-; NO-SSE2-NEXT:    xorps %xmm0, %xmm0
-; NO-SSE2-NEXT:    callq __truncsfbf2@PLT
-; NO-SSE2-NEXT:    # kill: def $ax killed $ax def $eax
 ; NO-SSE2-NEXT:    shll $16, %eax
 ; NO-SSE2-NEXT:    movl %eax, {{[0-9]+}}(%rsp)
 ; NO-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
@@ -159,13 +99,7 @@ define void @freeze_bfloat_poison(ptr %q) nounwind {
 ;
 ; SSE2-LABEL: freeze_bfloat_poison:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    xorps %xmm0, %xmm0
-; SSE2-NEXT:    ucomiss %xmm0, %xmm0
-; SSE2-NEXT:    movl $4194304, %eax # imm = 0x400000
-; SSE2-NEXT:    movl $32767, %ecx # imm = 0x7FFF
-; SSE2-NEXT:    cmovpl %eax, %ecx
-; SSE2-NEXT:    movd %ecx, %xmm0
-; SSE2-NEXT:    psrld $16, %xmm0
+; SSE2-NEXT:    movd %eax, %xmm0
 ; SSE2-NEXT:    pslld $16, %xmm0
 ; SSE2-NEXT:    addss %xmm0, %xmm0
 ; SSE2-NEXT:    movd %xmm0, %eax
@@ -181,14 +115,8 @@ define void @freeze_bfloat_poison(ptr %q) nounwind {
 ;
 ; AVX2-LABEL: freeze_bfloat_poison:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vxorps %xmm0, %xmm0, %xmm0
-; AVX2-NEXT:    vucomiss %xmm0, %xmm0
-; AVX2-NEXT:    movl $4194304, %eax # imm = 0x400000
-; AVX2-NEXT:    movl $32767, %ecx # imm = 0x7FFF
-; AVX2-NEXT:    cmovpl %eax, %ecx
-; AVX2-NEXT:    vmovd %ecx, %xmm0
-; AVX2-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; AVX2-NEXT:    vpblendw {{.*#+}} xmm0 = xmm1[0],xmm0[1],xmm1[2],xmm0[3],xmm1[4],xmm0[5],xmm1[6],xmm0[7]
+; AVX2-NEXT:    vmovd %eax, %xmm0
+; AVX2-NEXT:    vpslld $16, %xmm0, %xmm0
 ; AVX2-NEXT:    vaddss %xmm0, %xmm0, %xmm0
 ; AVX2-NEXT:    vmovd %xmm0, %eax
 ; AVX2-NEXT:    btl $16, %eax
@@ -203,8 +131,7 @@ define void @freeze_bfloat_poison(ptr %q) nounwind {
 ;
 ; AVX512BF16-LABEL: freeze_bfloat_poison:
 ; AVX512BF16:       # %bb.0:
-; AVX512BF16-NEXT:    vxorps %xmm0, %xmm0, %xmm0
-; AVX512BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
+; AVX512BF16-NEXT:    vmovd %eax, %xmm0
 ; AVX512BF16-NEXT:    vpslld $16, %xmm0, %xmm0
 ; AVX512BF16-NEXT:    vaddss %xmm0, %xmm0, %xmm0
 ; AVX512BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
@@ -219,13 +146,8 @@ define void @freeze_bfloat_poison(ptr %q) nounwind {
 define void @freeze_half_copy(ptr %p, ptr %q) nounwind {
 ; NO-SSE2-LABEL: freeze_half_copy:
 ; NO-SSE2:       # %bb.0:
-; NO-SSE2-NEXT:    pushq %rbx
-; NO-SSE2-NEXT:    movq %rsi, %rbx
-; NO-SSE2-NEXT:    movzwl (%rdi), %edi
-; NO-SSE2-NEXT:    callq __extendhfsf2@PLT
-; NO-SSE2-NEXT:    callq __truncsfhf2@PLT
-; NO-SSE2-NEXT:    movw %ax, (%rbx)
-; NO-SSE2-NEXT:    popq %rbx
+; NO-SSE2-NEXT:    movzwl (%rdi), %eax
+; NO-SSE2-NEXT:    movw %ax, (%rsi)
 ; NO-SSE2-NEXT:    retq
 ;
 ; SSE2-LABEL: freeze_half_copy:
