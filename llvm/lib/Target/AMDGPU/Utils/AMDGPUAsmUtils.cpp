@@ -7,7 +7,9 @@
 //===----------------------------------------------------------------------===//
 #include "AMDGPUAsmUtils.h"
 #include "AMDGPUBaseInfo.h"
+#include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIDefines.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 
 namespace llvm::AMDGPU {
 
@@ -80,6 +82,10 @@ const int DEP_CTR_SIZE =
 
 } // namespace DepCtr
 
+static bool hasEarlyDispatchRelease(const MCSubtargetInfo &STI) {
+  return STI.hasFeature(AMDGPU::FeatureEarlyDispatchRelease);
+}
+
 namespace SendMsg {
 
 // Disable lint checking here since it makes these tables unreadable.
@@ -99,6 +105,7 @@ static constexpr CustomOperand MsgOperands[] = {
   {{"MSG_EARLY_PRIM_DEALLOC"},  ID_EARLY_PRIM_DEALLOC,      isGFX9_GFX10},
   {{"MSG_GS_ALLOC_REQ"},        ID_GS_ALLOC_REQ,            isGFX9Plus},
   {{"MSG_GET_DOORBELL"},        ID_GET_DOORBELL,            isGFX9_GFX10},
+  {{"MSG_EARLY_EXIT_HINT"},     ID_EARLY_EXIT_HINT,         hasEarlyDispatchRelease},
   {{"MSG_GET_DDID"},            ID_GET_DDID,                isGFX10},
   {{"MSG_SYSMSG"},              ID_SYSMSG},
   {{"MSG_RTN_GET_DOORBELL"},    ID_RTN_GET_DOORBELL,        isGFX11Plus},
@@ -163,7 +170,9 @@ static constexpr CustomOperand WaitEventOperands[] = {
   {{"{ export_ready: 0 }"},           0,                      isGFX12Plus},
   {{"{ dont_wait_export_ready: 0 }"}, 0,                      isGFX11},
   {{"{ dont_wait_export_ready: 1 }"}, DONT_WAIT_EXPORT_READY, isGFX11},
-  {{"{ export_ready: 1 }"},           EXPORT_READY,           isGFX12Plus}
+  {{"{ export_ready: 1 }"},           EXPORT_READY,           isGFX12Plus},
+  {{"{ early_dispatch_released: 1 }"}, EARLY_DISPATCH_RELEASED, hasEarlyDispatchRelease},
+  {{"{ export_ready: 1, early_dispatch_released: 1 }"}, EXPORT_READY | EARLY_DISPATCH_RELEASED, hasEarlyDispatchRelease}
 };
 // clang-format on
 

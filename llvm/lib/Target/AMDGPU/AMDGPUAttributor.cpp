@@ -115,6 +115,11 @@ intrinsicToAttrMask(Intrinsic::ID ID, bool &NonKernelOnly, bool &NeedsImplicit,
   }
 }
 
+static bool isSendmsgIntrinsic(Intrinsic::ID IID) {
+  return IID == Intrinsic::amdgcn_s_sendmsg ||
+         IID == Intrinsic::amdgcn_s_sendmsghalt;
+}
+
 static bool castRequiresQueuePtr(unsigned SrcAS) {
   return SrcAS == AMDGPUAS::LOCAL_ADDRESS || SrcAS == AMDGPUAS::PRIVATE_ADDRESS;
 }
@@ -206,6 +211,10 @@ public:
     if (!R)
       return std::nullopt;
     return std::make_pair(R->first, *(R->second));
+  }
+
+  const GCNSubtarget &getSubtarget(const Function &F) const {
+    return TM.getSubtarget<GCNSubtarget>(F);
   }
 
   std::pair<unsigned, unsigned>
@@ -545,7 +554,13 @@ struct AAAMDAttributesFunction : public AAAMDAttributes {
     const AMDGPU::AMDGPUFeatureBitset &Features = InfoCache.getFeatures();
     bool HasApertureRegs = Features.test(AMDGPU::FEAT_APERTURE_REGS);
     bool SupportsGetDoorbellID = Features.test(AMDGPU::FEAT_GET_DOORBELL_ID);
+    bool HasEarlyDispatchRelease =
+        Features.test(AMDGPU::FEAT_EARLY_DISPATCH_RELEASE);
     unsigned COV = InfoCache.getCodeObjectVersion();
+
+    // Assume that asm may have used s_sendmsg or s_wait_event
+    bool SeenSendMsg = AAEdges->hasUnknownCallee();
+    bool SeenWaitEvent = SeenSendMsg;
 
     for (Function *Callee : AAEdges->getOptimisticEdges()) {
       Intrinsic::ID IID = Callee->getIntrinsicID();
@@ -555,6 +570,18 @@ struct AAAMDAttributesFunction : public AAAMDAttributes {
         if (!AAAMD || !AAAMD->isValidState())
           return indicatePessimisticFixpoint();
         *this &= *AAAMD;
+        continue;
+      }
+
+      // If we're inferring attributes based on s_sendmsg or s_wait_event, we
+      // need to know the arguments.
+      if (isSendmsgIntrinsic(IID)) {
+        SeenSendMsg = true;
+        continue;
+      }
+
+      if (IID == Intrinsic::amdgcn_s_wait_event) {
+        SeenWaitEvent = true;
         continue;
       }
 
@@ -631,6 +658,30 @@ struct AAAMDAttributesFunction : public AAAMDAttributes {
 
     if (isAssumed(FLAT_SCRATCH_INIT) && needFlatScratchInit(A))
       removeAssumedBits(FLAT_SCRATCH_INIT);
+
+    if (isAssumed(EARLY_EXIT_HINT)) {
+      // If a s_sendmsg may have been called, we need to do an inspection of the
+      // specific immediate values used. Only bother checking this if we
+      // actually saw either asm or the intrinsic call.
+      //
+      // Technically, decoding the s_sendmsg immediate depends on the subtarget.
+      // The only value we care about here is EARLY_EXIT_HINT. It just so
+      // happens the message ID does not conflict with any valid message types
+      // on prior subtargets. Conservatively avoid inferring anything based on
+      // this decoding relies on the subtarget on the off chance future targets
+      // break the encoding.
+      if (!HasEarlyDispatchRelease ||
+          (SeenSendMsg &&
+           maySendMessage(A, AMDGPU::SendMsg::ID_EARLY_EXIT_HINT)))
+        removeAssumedBits(EARLY_EXIT_HINT);
+    }
+
+    if (isAssumed(DISPATCH_AHEAD)) {
+      if (!HasEarlyDispatchRelease ||
+          (SeenWaitEvent &&
+           mayWaitForEvent(A, AMDGPU::WaitEvent::EARLY_DISPATCH_RELEASED)))
+        removeAssumedBits(DISPATCH_AHEAD);
+    }
 
     return getAssumed() != OrigAssumed ? ChangeStatus::CHANGED
                                        : ChangeStatus::UNCHANGED;
@@ -776,6 +827,65 @@ private:
                                            UsedAssumedInformation))
       return All;
     return Retrieved;
+  }
+
+  static bool isNotSideEffectAsm(const Instruction &I) {
+    const InlineAsm *Asm = dyn_cast<InlineAsm>(&I);
+    return !Asm || Asm->hasSideEffects();
+  }
+
+  /// \return true if it's possible for the function to emit an s_sendmsg with
+  /// the message ID \p MsgKind.
+  bool maySendMessage(Attributor &A, AMDGPU::SendMsg::Id MsgKind) {
+    auto &InfoCache = static_cast<AMDGPUInformationCache &>(A.getInfoCache());
+
+    auto DoesNotSendMsg = [=, &InfoCache](const Instruction &I) {
+      const IntrinsicInst *II = dyn_cast<IntrinsicInst>(&I);
+      if (!II) {
+        // Assume only asm sideeffect can use s_sendmsg.
+        return isNotSideEffectAsm(I);
+      }
+
+      Intrinsic::ID IID = II->getIntrinsicID();
+      if (!isSendmsgIntrinsic(IID))
+        return true;
+
+      const GCNSubtarget &Subtarget =
+          InfoCache.getSubtarget(*II->getFunction());
+      uint16_t MsgId, OpId, StreamId;
+      uint64_t ImmVal = cast<ConstantInt>(II->getArgOperand(0))->getZExtValue();
+      AMDGPU::SendMsg::decodeMsg(ImmVal, MsgId, OpId, StreamId, Subtarget);
+      return MsgId != MsgKind;
+    };
+
+    bool UsedAssumedInformation = false;
+    return !A.checkForAllCallLikeInstructions(DoesNotSendMsg, *this,
+                                              UsedAssumedInformation);
+  }
+
+  /// \return true if it's possible for the function to emit an s_wait_event
+  /// with the ID \p WaitEventKind.
+  bool mayWaitForEvent(Attributor &A, AMDGPU::WaitEvent::Id WaitKind) {
+    auto DoesNotWaitEvent = [=](const Instruction &I) {
+      const IntrinsicInst *II = dyn_cast<IntrinsicInst>(&I);
+      if (!II) {
+        // Assume only asm sideeffect can use s_wait_event
+        return isNotSideEffectAsm(I);
+      }
+
+      Intrinsic::ID IID = II->getIntrinsicID();
+      if (IID != Intrinsic::amdgcn_s_wait_event)
+        return true;
+
+      assert(WaitKind == AMDGPU::WaitEvent::EARLY_DISPATCH_RELEASED &&
+             "only supported event");
+      return (WaitKind &
+              cast<ConstantInt>(II->getArgOperand(0))->getZExtValue()) == 0;
+    };
+
+    bool UsedAssumedInformation = false;
+    return !A.checkForAllCallLikeInstructions(DoesNotWaitEvent, *this,
+                                              UsedAssumedInformation);
   }
 
   // Returns true if FlatScratchInit is needed, i.e., no-flat-scratch-init is

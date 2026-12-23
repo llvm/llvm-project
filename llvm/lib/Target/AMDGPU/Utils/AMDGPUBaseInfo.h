@@ -1432,6 +1432,13 @@ bool msgDoesNotUseM0(int64_t MsgId, const MCSubtargetInfo &STI);
 
 } // namespace SendMsg
 
+namespace WaitEvent {
+
+LLVM_READONLY
+bool isValidWaitEventId(int64_t EventId, const MCSubtargetInfo &STI);
+
+} // namespace WaitEvent
+
 unsigned getInitialPSInputAddr(const Function &F);
 
 bool getHasColorExport(const Function &F);

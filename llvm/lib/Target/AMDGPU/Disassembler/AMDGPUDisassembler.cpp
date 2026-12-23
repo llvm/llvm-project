@@ -2929,7 +2929,22 @@ Expected<bool> AMDGPUDisassembler::decodeCOMPUTE_PGM_RSRC3(
                                    "must be zero on gfx10+");
     }
 
-    // Bits [22-30].
+    // Bits [22]
+    if (STI.hasFeature(AMDGPU::FeatureEarlyDispatchRelease)) {
+      PRINT_DIRECTIVE(".amdhsa_early_exit_hint_disable",
+                      COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE);
+      PRINT_DIRECTIVE(".amdhsa_dispatch_ahead",
+                      COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD);
+    } else {
+      CHECK_RESERVED_BITS_DESC_MSG(
+          COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE, "COMPUTE_PGM_RSRC3",
+          "must be zero on gfx10+");
+      CHECK_RESERVED_BITS_DESC_MSG(COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD,
+                                   "COMPUTE_PGM_RSRC3",
+                                   "must be zero on gfx10+");
+    }
+
+    // Bits [24-30].
     CHECK_RESERVED_BITS_DESC_MSG(COMPUTE_PGM_RSRC3_GFX10_PLUS_RESERVED5,
                                  "COMPUTE_PGM_RSRC3", "must be zero on gfx10+");
 

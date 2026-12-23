@@ -397,6 +397,9 @@ def LDSRequiresM0Init : Predicate<"Subtarget->ldsRequiresM0Init()">;
 def NotLDSRequiresM0Init : Predicate<"!Subtarget->ldsRequiresM0Init()">;
 def HasUsableDSOffset : Predicate<"Subtarget->hasUsableDSOffset()">;
 
+def HasWaitEventInst : Predicate<"Subtarget->hasWaitEvent()">,
+  AssemblerPredicate<(any_of FeatureExportInsts, FeatureEarlyDispatchRelease)>;
+
 def HasVINTERPEncoding : Predicate<"Subtarget->hasVINTERPEncoding()">,
   AssemblerPredicate<(any_of FeatureGFX13Insts, (all_of FeatureGFX11Insts, (none_of FeatureGFX1250Insts)))>;
 

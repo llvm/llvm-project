@@ -200,9 +200,6 @@ exp pos0 v4, v3, v2, v1
 exp pos3 v4, v3, v2, v1
 // GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: instruction not supported on this GPU
 
-s_wait_event 0x3141
-// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: instruction not supported on this GPU
-
 s_wait_expcnt 0x1234
 // GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: instruction not supported on this GPU
 

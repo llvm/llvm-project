@@ -621,6 +621,10 @@ defm SBarrierLeaveImm : AMDGPUSubtargetFeature<"s-barrier-leave-imm",
   "s_barrier_leave takes an immediate operand"
 >;
 
+defm EarlyDispatchRelease : AMDGPUSubtargetFeature<"early-dispatch-release",
+  "Messages can be sent to indicate the wave expects to exit soon"
+>;
+
 defm MTBUFInsts : AMDGPUSubtargetFeature<"mtbuf-insts",
   "Has memory typed buffer instructions."
 >;
@@ -2877,7 +2881,8 @@ def FeatureISAVersion12_60 : FeatureSet<
   !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
     [FeatureGFX1260Insts,
      FeatureVMEMPrefetch512B,
-     FeatureHalfPrecisionExpInsts])>;
+     FeatureHalfPrecisionExpInsts,
+     FeatureEarlyDispatchRelease])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
@@ -2986,7 +2991,7 @@ def AMDGPUFrontendVisibleFeatures {
   FeatureDot13Insts, FeatureDot1Insts, FeatureDot2Insts,
   FeatureDot3Insts, FeatureDot4Insts, FeatureDot5Insts,
   FeatureDot6Insts, FeatureDot7Insts, FeatureDot8Insts,
-  FeatureDot9Insts, FeatureExclusiveScanInsts, FeatureExtendedImageInsts, FeatureF16BF16ToFP6BF6ConversionScaleInsts,
+  FeatureDot9Insts, FeatureEarlyDispatchRelease, FeatureExclusiveScanInsts, FeatureExtendedImageInsts, FeatureF16BF16ToFP6BF6ConversionScaleInsts,
   FeatureF32ToF16BF16ConversionSRInsts, FeatureF32ToFP6BF6ConversionScaleInsts, FeatureFP4ConversionScaleInsts,
   FeatureFP6BF6ConversionScaleInsts, FeatureFP8ConversionInsts, FeatureFP8ConversionScaleInsts,
   FeatureBlock16ConversionScaleInsts, FeatureFP8E5M3Insts, FeatureFP8Insts,

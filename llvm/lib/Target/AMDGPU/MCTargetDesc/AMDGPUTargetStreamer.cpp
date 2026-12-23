@@ -15,6 +15,7 @@
 #include "AMDGPUMCKernelDescriptor.h"
 #include "AMDGPUMCTargetDesc.h"
 #include "AMDGPUPTNote.h"
+#include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "Utils/AMDGPUBaseInfo.h"
 #include "Utils/AMDKernelCodeTUtils.h"
 #include "llvm/BinaryFormat/AMDGPUMetadataVerifier.h"
@@ -458,6 +459,17 @@ void AMDGPUTargetAsmStreamer::EmitAmdhsaKernelDescriptor(
                amdhsa::COMPUTE_PGM_RSRC3_GFX125_NAMED_BAR_CNT_SHIFT,
                amdhsa::COMPUTE_PGM_RSRC3_GFX125_NAMED_BAR_CNT,
                ".amdhsa_named_barrier_count");
+
+  if (STI.hasFeature(AMDGPU::FeatureEarlyDispatchRelease)) {
+    PrintField(KD.compute_pgm_rsrc3,
+               amdhsa::COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE_SHIFT,
+               amdhsa::COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE,
+               ".amdhsa_early_exit_hint_disable");
+    PrintField(KD.compute_pgm_rsrc3,
+               amdhsa::COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD_SHIFT,
+               amdhsa::COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD,
+               ".amdhsa_dispatch_ahead");
+  }
 
   OS << "\t\t.amdhsa_reserve_vcc ";
   EmitMCExpr(ReserveVCC);

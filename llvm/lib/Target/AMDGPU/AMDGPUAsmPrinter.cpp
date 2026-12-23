@@ -1341,6 +1341,14 @@ void AMDGPUAsmPrinter::getSIProgramInfo(SIProgramInfo &ProgInfo,
       GetSymRefExpr(RIK::RIK_NumNamedBarrier), BarBlkConst, Ctx);
   ProgInfo.NamedBarCnt = MCBinaryExpr::createDiv(AlignToBlk, BarBlkConst, Ctx);
 
+  if (STM.hasEarlyDispatchRelease()) {
+    const Function &F = MF.getFunction();
+    ProgInfo.EarlyExitHintDisable = MCConstantExpr::create(
+        F.hasFnAttribute("amdgpu-no-early-exit-hint"), Ctx);
+    ProgInfo.DispatchAhead = MCConstantExpr::create(
+        !F.hasFnAttribute("amdgpu-no-dispatch-ahead"), Ctx);
+  }
+
   const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
 
   // The calculations related to SGPR/VGPR blocks are
@@ -1576,6 +1584,17 @@ void AMDGPUAsmPrinter::getSIProgramInfo(SIProgramInfo &ProgInfo,
         setBits(ProgInfo.ComputePGMRSrc3, ProgInfo.NamedBarCnt,
                 amdhsa::COMPUTE_PGM_RSRC3_GFX125_NAMED_BAR_CNT,
                 amdhsa::COMPUTE_PGM_RSRC3_GFX125_NAMED_BAR_CNT_SHIFT, Ctx);
+
+  if (STM.hasEarlyDispatchRelease()) {
+    ProgInfo.ComputePGMRSrc3 = setBits(
+        ProgInfo.ComputePGMRSrc3, ProgInfo.EarlyExitHintDisable,
+        amdhsa::COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE,
+        amdhsa::COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE_SHIFT, Ctx);
+    ProgInfo.ComputePGMRSrc3 =
+        setBits(ProgInfo.ComputePGMRSrc3, ProgInfo.DispatchAhead,
+                amdhsa::COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD,
+                amdhsa::COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD_SHIFT, Ctx);
+  }
 
   ProgInfo.Occupancy = createOccupancy(
       STM.getOccupancyWithWorkGroupSizes(MF).second,

@@ -6096,6 +6096,9 @@ bool AMDGPUAsmParser::ParseDirectiveAMDHSAKernel() {
   const MCExpr *NextFreeVGPR = ZeroExpr;
   const MCExpr *AccumOffset = MCConstantExpr::create(0, getContext());
   const MCExpr *NamedBarCnt = ZeroExpr;
+  const MCExpr *EarlyExitHintDisable = ZeroExpr;
+  const MCExpr *DispatchAhead = ZeroExpr;
+
   uint64_t SharedVGPRCount = 0;
   uint64_t PreloadLength = 0;
   uint64_t PreloadOffset = 0;
@@ -6423,6 +6426,24 @@ bool AMDGPUAsmParser::ParseDirectiveAMDHSAKernel() {
                          COMPUTE_PGM_RSRC3_GFX12_PLUS_INST_PREF_SIZE, ExprVal,
                          ValRange);
       }
+    } else if (ID == ".amdhsa_early_exit_hint_disable") {
+      if (!getSTI().hasFeature(AMDGPU::FeatureEarlyDispatchRelease))
+        return Error(IDRange.Start, "directive requires early-dispatch-release",
+                     IDRange);
+
+      PARSE_BITS_ENTRY(KD.compute_pgm_rsrc3,
+                       COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE,
+                       ExprVal, ValRange);
+      EarlyExitHintDisable = ExprVal;
+    } else if (ID == ".amdhsa_dispatch_ahead") {
+      if (!getSTI().hasFeature(AMDGPU::FeatureEarlyDispatchRelease))
+        return Error(IDRange.Start, "directive requires early-dispatch-release",
+                     IDRange);
+
+      PARSE_BITS_ENTRY(KD.compute_pgm_rsrc3,
+                       COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD, ExprVal,
+                       ValRange);
+      DispatchAhead = ExprVal;
     } else if (ID == ".amdhsa_exception_fp_ieee_invalid_op") {
       PARSE_BITS_ENTRY(
           KD.compute_pgm_rsrc2,
@@ -6577,6 +6598,17 @@ bool AMDGPUAsmParser::ParseDirectiveAMDHSAKernel() {
                                  COMPUTE_PGM_RSRC3_GFX125_NAMED_BAR_CNT_SHIFT,
                                  COMPUTE_PGM_RSRC3_GFX125_NAMED_BAR_CNT,
                                  getContext());
+
+  if (STI->hasFeature(AMDGPU::FeatureEarlyDispatchRelease)) {
+    MCKernelDescriptor::bits_set(
+        KD.compute_pgm_rsrc3, EarlyExitHintDisable,
+        COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE_SHIFT,
+        COMPUTE_PGM_RSRC3_GFX126_EARLY_EXIT_HINT_DISABLE, getContext());
+    MCKernelDescriptor::bits_set(KD.compute_pgm_rsrc3, DispatchAhead,
+                                 COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD_SHIFT,
+                                 COMPUTE_PGM_RSRC3_GFX126_DISPATCH_AHEAD,
+                                 getContext());
+  }
 
   if (ISA.Major >= 10 && ISA.Major < 12) {
     // SharedVGPRCount < 16 checked by PARSE_ENTRY_BITS
@@ -8591,18 +8623,28 @@ ParseStatus AMDGPUAsmParser::parseWaitEvent(OperandVector &Operands) {
   StructuredOpField DontWaitExportReady("dont_wait_export_ready", "bit value",
                                         1, 0);
   StructuredOpField ExportReady("export_ready", "bit value", 1, 0);
+  StructuredOpField EarlyDispatchReleased("early_dispatch_released",
+                                          "bit value", 1, 0);
 
   StructuredOpField *TargetBitfield =
       isGFX11() ? &DontWaitExportReady : &ExportReady;
 
-  ParseStatus Res = parseStructuredOpFields({TargetBitfield});
+  ParseStatus Res =
+      parseStructuredOpFields({TargetBitfield, &EarlyDispatchReleased});
   if (Res.isNoMatch() && parseExpr(ImmVal, "structured immediate"))
     Res = ParseStatus::Success;
   else if (Res.isSuccess()) {
-    if (!validateStructuredOpFields({TargetBitfield}))
+    if (!validateStructuredOpFields({TargetBitfield, &EarlyDispatchReleased}))
       return ParseStatus::Failure;
+
+    if (EarlyDispatchReleased.Val)
+      ImmVal |= EARLY_DISPATCH_RELEASED;
+
     if (TargetBitfield->Val)
-      ImmVal = isGFX11() ? DONT_WAIT_EXPORT_READY : EXPORT_READY;
+      ImmVal |= isGFX11() ? DONT_WAIT_EXPORT_READY : EXPORT_READY;
+
+    if (!AMDGPU::WaitEvent::isValidWaitEventId(ImmVal, getSTI()))
+      return Error(Loc, "unsupported event type for target");
   }
 
   if (!Res.isSuccess())
