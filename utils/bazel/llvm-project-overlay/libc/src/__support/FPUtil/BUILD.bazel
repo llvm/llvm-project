@@ -239,7 +239,7 @@ libc_support_library(
 
 libc_support_library(
     name = "hypot",
-    hdrs = ["Hypot.h"],
+    hdrs = ["hypot.h"],
     deps = [
         ":cast",
         ":except_value_utils",
