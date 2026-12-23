@@ -389,6 +389,11 @@ Value *llvm::findScalarElement(Value *V, uint64_t EltNo) {
     if (!match(III->getOperand(2), m_ConstantInt(IIElt)))
       return nullptr;
 
+    // An out-of-bounds insert produces a full poison vector.
+    if (auto *FVTy = dyn_cast<FixedVectorType>(VTy);
+        FVTy && IIElt >= FVTy->getNumElements())
+      return PoisonValue::get(FVTy->getElementType());
+
     // If this is an insert to the element we are looking for, return the
     // inserted value.
     if (EltNo == IIElt)
