@@ -598,7 +598,8 @@ public:
     return ST->enableSelectOptimize();
   }
 
-  bool shouldTreatInstructionLikeSelect(const Instruction *I) const override;
+  bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                        bool IsLeader) const override;
 
   bool
   shouldCopyAttributeWhenOutliningFrom(const Function *Caller,

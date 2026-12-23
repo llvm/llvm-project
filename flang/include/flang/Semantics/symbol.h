@@ -16,7 +16,10 @@
 #include "flang/Semantics/module-dependences.h"
 #include "flang/Semantics/omp-declare-variant.h"
 #include "flang/Support/Fortran.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Frontend/OpenMP/OMP.h"
 
 #include <array>
@@ -859,25 +862,28 @@ llvm::raw_ostream &operator<<(llvm::raw_ostream &, const GenericDetails &);
 // with the same name) to use for a given type.
 class UserReductionDetails {
 public:
-  using TypeVector = std::vector<const DeclTypeSpec *>;
-  using DeclVector = std::vector<const parser::OpenMPDeclarativeConstruct *>;
+  // For each type, map it to the DECLARE_REDUCTION directives that
+  // list this type for the given reduction identifier. In a valid
+  // scenario there should only be one such directive.
+  using DeclSet =
+      llvm::SmallPtrSet<const parser::OpenMPDeclarativeConstruct *, 2>;
+  using TypeMap = llvm::DenseMap<const DeclTypeSpec *, DeclSet>;
 
   UserReductionDetails() = default;
-
-  void AddType(const DeclTypeSpec &type) { typeList_.push_back(&type); }
-  const TypeVector &GetTypeList() const { return typeList_; }
-
+  void AddDecl(const parser::OpenMPDeclarativeConstruct *decl);
   bool SupportsType(const DeclTypeSpec &type) const;
 
-  void AddDecl(const parser::OpenMPDeclarativeConstruct *decl) {
-    declList_.emplace_back(decl);
-  }
-  const DeclVector &GetDeclList() const { return declList_; }
+  const TypeMap &GetTypeMap() const { return typeMap_; }
+  // Return a list of unique directives (with respect to their address)
+  // ordered in a stable manner (independent of map key ordering).
+  llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>
+  GetSortedDirectives(SemanticsContext &semaCtx) const;
 
 private:
-  TypeVector typeList_;
-  DeclVector declList_;
+  TypeMap typeMap_;
 };
+llvm::raw_ostream &operator<<(
+    llvm::raw_ostream &os, const UserReductionDetails &x);
 
 // Used for OpenMP DECLARE MAPPER, it holds the declaration constructs
 // so they can be serialized into module files and later re-parsed when

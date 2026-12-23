@@ -10,7 +10,7 @@ define <4 x i32> @vload_v4i32_zero_evl(ptr %ptr, <4 x i1> %m) {
 ; CHECK-LABEL: vload_v4i32_zero_evl:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  %v = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %ptr, <4 x i1> %m, i32 0)
+  %v = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %ptr, <4 x i1> %m, i32 0)
   ret <4 x i32> %v
 }
 
@@ -18,7 +18,7 @@ define <4 x i32> @vload_v4i32_false_mask(ptr %ptr, i32 %evl) {
 ; CHECK-LABEL: vload_v4i32_false_mask:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  %v = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %ptr, <4 x i1> zeroinitializer, i32 %evl)
+  %v = call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %ptr, <4 x i1> zeroinitializer, i32 %evl)
   ret <4 x i32> %v
 }
 
@@ -26,7 +26,7 @@ define <4 x i32> @vgather_v4i32_v4i32_zero_evl(<4 x ptr> %ptrs, <4 x i1> %m) {
 ; CHECK-LABEL: vgather_v4i32_v4i32_zero_evl:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  %v = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> %m, i32 0)
+  %v = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> %m, i32 0)
   ret <4 x i32> %v
 }
 
@@ -34,7 +34,7 @@ define <4 x i32> @vgather_v4i32_v4i32_false_mask(<4 x ptr> %ptrs, i32 %evl) {
 ; CHECK-LABEL: vgather_v4i32_v4i32_false_mask:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  %v = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> %ptrs, <4 x i1> zeroinitializer, i32 %evl)
+  %v = call <4 x i32> @llvm.vp.gather.v4i32.v4p0(<4 x ptr> align 4 %ptrs, <4 x i1> zeroinitializer, i32 %evl)
   ret <4 x i32> %v
 }
 
@@ -42,7 +42,7 @@ define void @vstore_v4i32_zero_evl(<4 x i32> %val, ptr %ptr, <4 x i1> %m) {
 ; CHECK-LABEL: vstore_v4i32_zero_evl:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %ptr, <4 x i1> %m, i32 0)
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %ptr, <4 x i1> %m, i32 0)
   ret void
 }
 
@@ -50,7 +50,7 @@ define void @vstore_v4i32_false_mask(<4 x i32> %val, ptr %ptr, i32 %evl) {
 ; CHECK-LABEL: vstore_v4i32_false_mask:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr %ptr, <4 x i1> zeroinitializer, i32 %evl)
+  call void @llvm.vp.store.v4i32.p0(<4 x i32> %val, ptr align 4 %ptr, <4 x i1> zeroinitializer, i32 %evl)
   ret void
 }
 
@@ -58,7 +58,7 @@ define void @vscatter_v4i32_zero_evl(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> %
 ; CHECK-LABEL: vscatter_v4i32_zero_evl:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> %m, i32 0)
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> %m, i32 0)
   ret void
 }
 
@@ -66,7 +66,7 @@ define void @vscatter_v4i32_false_mask(<4 x i32> %val, <4 x ptr> %ptrs, i32 %evl
 ; CHECK-LABEL: vscatter_v4i32_false_mask:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> %ptrs, <4 x i1> zeroinitializer, i32 %evl)
+  call void @llvm.vp.scatter.v4i32.v4p0(<4 x i32> %val, <4 x ptr> align 4 %ptrs, <4 x i1> zeroinitializer, i32 %evl)
   ret void
 }
 

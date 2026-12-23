@@ -35,6 +35,12 @@ func.func @valid_vector(%base: vector<2xi32>, %offset: i32) -> (vector<2xf4E2M1F
   return %0, %1, %2, %3 : vector<2xf4E2M1FN>, vector<2xf6E2M3FN>, vector<2xf6E3M2FN>, vector<2xf8E8M0FNU>
 }
 
+// CHECK: spirv.Constant 64 : i8 : mxi8
+func.func @mxi8_constant() -> mxi8 {
+  %0 = spirv.Constant 64 : i8 : mxi8
+  return %0 : mxi8
+}
+
 // -----
 
 // CHECK-LABEL: func.func @allowed_storage

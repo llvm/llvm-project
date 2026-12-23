@@ -17,6 +17,8 @@
 # RUN:   -DCMAKE_CXX_COMPILER="%cmake_cxx_compiler" \
 # RUN:   -DCMAKE_CXX_COMPILER_ARG1="%cmake_cxx_compiler_arg1" \
 # RUN:   -DCMAKE_MAKE_PROGRAM="%cmake_make_program" \
+# RUN:   -DCMAKE_AR="%cmake_ar" \
+# RUN:   -DCMAKE_RANLIB="%cmake_ranlib" \
 # RUN:   -DMLIR_DIR="%mlir_cmake_dir"
 # RUN: %{build} obj.PostHocConsumer
 # RUN: %{build} obj.PostHocDownstream

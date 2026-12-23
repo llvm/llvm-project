@@ -24,6 +24,8 @@
 #include <isl_space_private.h>
 #include <isl_mat_private.h>
 #include <isl_vec_private.h>
+#include <isl_constraint_private.h>
+#include <isl_val_private.h>
 
 #include <bset_to_bmap.c>
 #include <bset_from_bmap.c>
@@ -942,7 +944,7 @@ static int *detect_opposites(struct isl_constraint_index *ci,
  * change the position of the other divs that still need to
  * be removed.
  */
-static __isl_give isl_basic_map *remove_duplicate_divs(
+__isl_give isl_basic_map *isl_basic_map_remove_duplicate_divs(
 	__isl_take isl_basic_map *bmap, int *progress)
 {
 	unsigned int size;
@@ -2032,6 +2034,8 @@ static __isl_give isl_basic_map *check_for_residue_div(
 					progress);
 		bmap = set_residue_div(bmap, l, sum, div, v_div, total, j, i,
 					progress);
+		if (!bmap)
+			return NULL;
 	}
 
 	return bmap;
@@ -2083,6 +2087,8 @@ static __isl_give isl_basic_map *check_for_div_constraints(
 			continue;
 		bmap = check_for_residue_div(bmap, opposite, c, sum, i,
 						&div_set);
+		if (!bmap)
+			return NULL;
 		bmap = set_div_from_lower_bound_if_better(bmap, i,
 						bmap->ineq[c], &div_set);
 		if (!bmap)
@@ -2095,6 +2101,104 @@ static __isl_give isl_basic_map *check_for_div_constraints(
 	return bmap;
 }
 
+/* Does "fn" run successfully on all pairs of inequality constraints of
+ * "bmap" with opposite coefficients?  These are described by "opposite",
+ * an array of size "n" (the number of inequality constraints of "bmap")
+ * with as entries either
+ * - zero, if the constraint has no opposite, or
+ * - 1 + the position of the opposite constraint.
+ *
+ * "fn" is only called on each pair once (with k < l).
+ */
+static isl_bool every_opposite_constraint_pair(int n, int *opposite,
+	__isl_keep isl_basic_map *bmap,
+	isl_bool (*fn)(int *opposite, int k, int l, isl_int sum, void *user),
+	void *user)
+{
+	isl_bool ok = isl_bool_true;
+	int k, l;
+	isl_int sum;
+
+	isl_int_init(sum);
+	for (k = 0; k < n - 1; ++k) {
+		if (!opposite[k])
+			continue;
+		l = opposite[k] - 1;
+		if (l < k)
+			continue;
+		isl_int_add(sum, bmap->ineq[k][0], bmap->ineq[l][0]);
+		ok = fn(opposite, k, l, sum, user);
+		if (ok < 0 || !ok)
+			break;
+	}
+	isl_int_clear(sum);
+	free(opposite);
+
+	return ok;
+}
+
+/* Internal data structure for exploit_constraint_pair.
+ *
+ * "bmap" is the basic map being analyzed.
+ * "progress" is set if any progress is made.
+ * "detect_divs" determines whether to detect integer division definitions.
+ */
+struct isl_exploit_constraint_pair_data {
+	isl_basic_map *bmap;
+	int *progress;
+	int detect_divs;
+};
+
+/* Exploit the pair of inequality constraints with opposite coefficients
+ * "k" and "l" with "sum" equal to the sum of the constant terms and
+ * return isl_bool_true if further pairs of inequality constraints
+ * should be considered after this pair.
+ *
+ * If the sum is smaller than zero, then the constraints conflict.
+ * If the sum is equal to zero, then the constraints form
+ * an equality constraint.
+ * If the sum is greater than zero, then check whether this pair
+ * can be used to simplify any other constraints and/or,
+ * if "detect_divs" is set, whether a (better) integer division definition
+ * can be read off from the pair.
+ */
+static isl_bool exploit_constraint_pair(int *opposite, int k, int l,
+	isl_int sum, void *user)
+{
+	struct isl_exploit_constraint_pair_data *data = user;
+
+	if (isl_int_is_pos(sum)) {
+		int residue = 0;
+
+		data->bmap = check_for_residues(data->bmap, k, l, sum,
+			&residue);
+		if (data->detect_divs)
+			data->bmap = check_for_div_constraints(data->bmap,
+					opposite, k, l, sum, data->progress);
+		if (!data->bmap)
+			return isl_bool_error;
+		if (!residue)
+			return isl_bool_true;
+		mark_progress(data->progress);
+		return isl_bool_false;
+	}
+	if (isl_int_is_zero(sum)) {
+		/* We need to break out of the loop after these
+		 * changes since the contents of the hash
+		 * will no longer be valid.
+		 * Plus, we probably we want to regauss first.
+		 */
+		mark_progress(data->progress);
+		isl_basic_map_drop_inequality(data->bmap, l);
+		isl_basic_map_inequality_to_equality(data->bmap, k);
+	} else
+		data->bmap = isl_basic_map_set_to_empty(data->bmap);
+
+	if (!data->bmap)
+		return isl_bool_error;
+	return isl_bool_false;
+}
+
 /* Exploit the pairs of inequality constraints of "bmap"
  * with opposite coefficients.  They are described by "opposite",
  * an array of size equal to the number of inequality constraints
@@ -2103,65 +2207,25 @@ static __isl_give isl_basic_map *check_for_div_constraints(
  * - 1 + the position of the opposite constraint.
  * Detect (better) integer division expressions if "detect_divs" is set.
  * Set *progress if any progress is made.
- *
- * For each pair of constraints with opposite coefficients,
- * consider the sum of the constant terms.
- * If the sum is smaller than zero, then the constraints conflict.
- * If the sum is equal to zero, then the constraints form
- * an equality constraint.
- * If the sum is greater than zero, then check whether this pair
- * can be used to simplify any other constraints and/or,
- * if "detect_divs" is set, whether a (better) integer division definition
- * can be read off from the pair.
- *
- * Only check each pair once (with k < l).
  */
 static __isl_give isl_basic_map *exploit_opposite_constraints(
 	__isl_take isl_basic_map *bmap, int *opposite,
 	int *progress, int detect_divs)
 {
-	int k, l;
-	isl_int sum;
+	struct isl_exploit_constraint_pair_data data =
+		{ bmap, progress, detect_divs };
+	isl_size n;
 
 	if (!opposite)
 		return bmap;
-	isl_int_init(sum);
-	for (k = 0; bmap && k < bmap->n_ineq-1; ++k) {
-		if (!opposite[k])
-			continue;
-		l = opposite[k] - 1;
-		if (l < k)
-			continue;
-		isl_int_add(sum, bmap->ineq[k][0], bmap->ineq[l][0]);
-		if (isl_int_is_pos(sum)) {
-			int residue = 0;
+	n = isl_basic_map_n_inequality(data.bmap);
+	if (n < 0)
+		return isl_basic_map_free(data.bmap);
+	if (every_opposite_constraint_pair(n, opposite, data.bmap,
+					&exploit_constraint_pair, &data) < 0)
+		return isl_basic_map_free(data.bmap);
 
-			bmap = check_for_residues(bmap, k, l, sum, &residue);
-			if (detect_divs)
-				bmap = check_for_div_constraints(bmap, opposite,
-							k, l, sum, progress);
-			if (!residue)
-				continue;
-			mark_progress(progress);
-			break;
-		}
-		if (isl_int_is_zero(sum)) {
-			/* We need to break out of the loop after these
-			 * changes since the contents of the hash
-			 * will no longer be valid.
-			 * Plus, we probably we want to regauss first.
-			 */
-			mark_progress(progress);
-			isl_basic_map_drop_inequality(bmap, l);
-			isl_basic_map_inequality_to_equality(bmap, k);
-		} else
-			bmap = isl_basic_map_set_to_empty(bmap);
-		break;
-	}
-	isl_int_clear(sum);
-	free(opposite);
-
-	return bmap;
+	return data.bmap;
 }
 
 /* Look for pairs of constraints that have equal or opposite coefficients.
@@ -2205,6 +2269,79 @@ __isl_give isl_basic_map *isl_basic_map_remove_duplicate_constraints(
 	constraint_index_free(&ci);
 	return exploit_opposite_constraints(bmap, opposite, progress,
 								detect_divs);
+}
+
+/* Internal data structure for call_on_constraint.
+ *
+ * "bset" is the basic set containing the constraint.
+ * "fn" is the callback function.
+ * "user" is the user-specified callback function argument.
+ */
+struct isl_call_on_constraint_data {
+	__isl_keep isl_basic_set *bset;
+	isl_stat (*fn)(__isl_take isl_constraint *c, __isl_take isl_val *d,
+		void *user);
+	void *user;
+};
+
+/* Call data->fn on one of the pair of constraints "k" and "l"
+ * with opposite coefficients, with "sum" equal to the sum
+ * of the constant terms, and return isl_bool_true if any further
+ * pairs of inequality constraints should be considered after this pair.
+ * The latter is always the case.
+ */
+static isl_bool call_on_constraint(int *opposite, int k, int l, isl_int sum,
+	void *user)
+{
+	struct isl_call_on_constraint_data *data = user;
+	isl_local_space *ls;
+	isl_vec *v;
+	isl_constraint *c;
+	isl_ctx *ctx;
+	isl_val *d;
+
+	ls = isl_basic_set_get_local_space(data->bset);
+	v = isl_basic_set_get_inequality(data->bset, k);
+	c = isl_constraint_alloc_vec(0, ls, v);
+	ctx = isl_constraint_get_ctx(c);
+	d = isl_val_int_from_isl_int(ctx, sum);
+	if (data->fn(c, d, data->user) < 0)
+		return isl_bool_error;
+	return isl_bool_true;
+}
+
+/* Call "fn" on each pair of constraints in "bset" with opposite coefficients.
+ * The value "d" passed to the callback is the sum of the constant terms.
+ * The constraint "c" is one of the two constraints with opposite coefficients.
+ */
+isl_stat isl_basic_set_foreach_opposite_constraint_pair(
+	__isl_keep isl_basic_set *bset,
+	isl_stat (*fn)(__isl_take isl_constraint *c, __isl_take isl_val *d,
+		void *user), void *user)
+{
+	struct isl_call_on_constraint_data data = { bset, fn, user };
+	struct isl_constraint_index ci;
+	int *opposite;
+	isl_size n;
+	isl_bool all;
+
+	n = isl_basic_set_n_inequality(bset);
+	if (n < 0)
+		return isl_stat_error;
+	if (n < 2)
+		return isl_stat_ok;
+
+	if (setup_constraint_index(&ci, bset) < 0)
+		return isl_stat_error;
+
+	opposite = detect_opposites(&ci, bset);
+	constraint_index_free(&ci);
+
+	if (!opposite)
+		return isl_stat_error;
+	all = every_opposite_constraint_pair(n, opposite, bset_to_bmap(bset),
+			&call_on_constraint, &data);
+	return isl_stat_non_error_bool(all);
 }
 
 /* Detect all pairs of inequalities that form an equality.
@@ -2439,7 +2576,7 @@ __isl_give isl_basic_map *isl_basic_map_simplify(__isl_take isl_basic_map *bmap)
 		bmap = isl_basic_map_normalize_constraints(bmap);
 		bmap = reduce_div_coefficients(bmap);
 		bmap = normalize_div_expressions(bmap);
-		bmap = remove_duplicate_divs(bmap, &progress);
+		bmap = isl_basic_map_remove_duplicate_divs(bmap, &progress);
 		bmap = eliminate_unit_divs(bmap, &progress);
 		bmap = eliminate_divs_eq(bmap, &progress);
 		bmap = eliminate_divs_ineq(bmap, &progress);
@@ -3358,7 +3495,6 @@ static __isl_give isl_basic_set *update_ineq(__isl_take isl_basic_set *bset,
 {
 	int i;
 	unsigned n_ineq;
-	unsigned n_eq;
 	int found_equality = 0;
 
 	if (!bset)
@@ -3368,6 +3504,8 @@ static __isl_give isl_basic_set *update_ineq(__isl_take isl_basic_set *bset,
 
 	n_ineq = bset->n_ineq;
 	for (i = n_ineq - 1; i >= 0; --i) {
+		isl_bool is_eq, red;
+
 		if (row[i] < 0) {
 			if (isl_basic_set_drop_inequality(bset, i) < 0)
 				return isl_basic_set_free(bset);
@@ -3375,11 +3513,18 @@ static __isl_give isl_basic_set *update_ineq(__isl_take isl_basic_set *bset,
 		}
 		if (!tab)
 			continue;
-		n_eq = tab->n_eq;
-		if (isl_tab_is_equality(tab, n_eq + row[i])) {
+		is_eq = isl_tab_ineq_is_equality(tab, row[i]);
+		if (is_eq < 0)
+			return isl_basic_set_free(bset);
+		if (is_eq) {
 			isl_basic_map_inequality_to_equality(bset, i);
 			found_equality = 1;
-		} else if (isl_tab_is_redundant(tab, n_eq + row[i])) {
+			continue;
+		}
+		red = isl_tab_ineq_is_redundant(tab, row[i]);
+		if (red < 0)
+			return isl_basic_set_free(bset);
+		if (red) {
 			if (isl_basic_set_drop_inequality(bset, i) < 0)
 				return isl_basic_set_free(bset);
 		}
@@ -3501,12 +3646,15 @@ static __isl_give isl_basic_set *uset_gist_full(__isl_take isl_basic_set *bset,
 		goto error;
 	for (i = bset->n_ineq - 1; i >= 0; --i) {
 		isl_basic_set *test;
-		int is_empty;
+		isl_bool red, is_empty;
 
 		if (row[i] < 0)
 			continue;
 		r = row[i];
-		if (tab->con[n_eq + r].is_redundant)
+		red = isl_tab_ineq_is_redundant(tab, r);
+		if (red < 0)
+			goto error;
+		if (red)
 			continue;
 		test = isl_basic_set_dup(combined);
 		test = isl_inequality_negate(test, r);
@@ -3515,8 +3663,10 @@ static __isl_give isl_basic_set *uset_gist_full(__isl_take isl_basic_set *bset,
 		isl_basic_set_free(test);
 		if (is_empty < 0)
 			goto error;
-		if (is_empty)
-			tab->con[n_eq + r].is_redundant = 1;
+		if (is_empty) {
+			if (isl_tab_mark_ineq_redundant(tab, r) < 0)
+				goto error;
+		}
 	}
 	bset = update_ineq_free(bset, ineq, context, row, tab);
 	if (bset) {
@@ -6420,6 +6570,15 @@ static __isl_give isl_basic_map *reduce_coefficients(
  * the data used during the reduction is formulated in terms
  * of the original variables.
  *
+ * The variable elimination performed by isl_basic_map_gauss may also result
+ * in pairs of integer divisions with an identical representation.
+ * These need to be removed.  If this happens, then this may leave
+ * the equality constraints in a form that is different from row-echelon.
+ * Therefore isl_basic_map_gauss has to be called again.
+ * At this point, reduction needs to be applied again,
+ * but the data used for this reduction is no longer valid,
+ * so the entire function is called recursively.
+ *
  * Tightening may also result in some other constraints becoming
  * (rationally) redundant with respect to the tightened constraint
  * (in combination with other constraints).  The basic map may
@@ -6479,6 +6638,13 @@ __isl_give isl_basic_map *isl_basic_map_reduce_coefficients(
 			if (!empty)
 				bmap = reduce_coefficients(bmap, &data);
 			bmap = eliminate_divs_eq(bmap, &progress);
+			progress = 0;
+			bmap = isl_basic_map_remove_duplicate_divs(bmap,
+								&progress);
+			if (progress) {
+				bmap = isl_basic_map_gauss(bmap, NULL);
+				bmap = isl_basic_map_reduce_coefficients(bmap);
+			}
 		}
 	}
 

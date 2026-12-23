@@ -255,7 +255,7 @@ static int n_non_redundant(isl_ctx *ctx, struct isl_tab *tab,
 		return -1;
 
 	for (n = 0, i = 0; i < n_test; ++i) {
-		int r;
+		isl_bool r;
 		r = isl_tab_is_redundant(tab, offset + i);
 		if (r < 0)
 			return -1;

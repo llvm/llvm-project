@@ -1039,8 +1039,13 @@ static int tab_shift_cone(struct isl_tab *tab,
 	U = isl_mat_drop_cols(U, 0, tab->n_var - tab->n_unbounded);
 	for (i = 0; i < bset->n_ineq; ++i) {
 		int ok;
+		isl_bool is_eq;
 		struct isl_vec *row = NULL;
-		if (isl_tab_is_equality(tab_cone, tab_cone->n_eq + i))
+
+		is_eq = isl_tab_ineq_is_equality(tab_cone, i);
+		if (is_eq < 0)
+			goto error;
+		if (is_eq)
 			continue;
 		row = isl_vec_alloc(bset->ctx, tab_cone->n_var);
 		if (!row)

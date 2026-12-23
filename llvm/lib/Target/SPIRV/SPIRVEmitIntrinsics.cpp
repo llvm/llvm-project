@@ -370,7 +370,8 @@ class SPIRVEmitIntrinsicsImpl
   void replaceUsesOfWithSpvPtrcast(Value *Op, Type *ElemTy, Instruction *I,
                                    DenseMap<Function *, CallInst *> Ptrcasts);
   void propagateElemType(Value *Op, Type *ElemTy,
-                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
+                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst,
+                         bool CastLoweredGEPs = true);
   void
   propagateElemTypeRec(Value *Op, Type *PtrElemTy, Type *CastElemTy,
                        DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
@@ -733,18 +734,23 @@ void SPIRVEmitIntrinsicsImpl::replaceUsesOfWithSpvPtrcast(
 
 void SPIRVEmitIntrinsicsImpl::propagateElemType(
     Value *Op, Type *ElemTy,
-    DenseSet<std::pair<Value *, Value *>> &VisitedSubst) {
+    DenseSet<std::pair<Value *, Value *>> &VisitedSubst, bool CastLoweredGEPs) {
   DenseMap<Function *, CallInst *> Ptrcasts;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    // spv_gep strides by its base type, which logical SPIR-V retypes on a cast.
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
+    if (!isa<Instruction>(U) ||
+        (isSpvIntrinsic(U) && !(CastLoweredGEPs && IsLoweredGEP)))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || IsLoweredGEP ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, ElemTy, UI, Ptrcasts);
   }
 }
@@ -767,14 +773,17 @@ void SPIRVEmitIntrinsicsImpl::propagateElemTypeRec(
     return;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
+    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !IsLoweredGEP))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || IsLoweredGEP ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, CastElemTy, UI, Ptrcasts);
   }
 }
@@ -1368,15 +1377,15 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementType(Value *I,
   return IntegerType::getInt8Ty(I->getContext());
 }
 
-static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, Instruction *I,
+static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, const Value *V,
                                     Value *PointerOperand) {
   Type *PointeeTy = GR->findDeducedElementType(PointerOperand);
   if (PointeeTy && !isUntypedPointerTy(PointeeTy))
     return nullptr;
-  auto *PtrTy = dyn_cast<PointerType>(I->getType());
+  auto *PtrTy = dyn_cast<PointerType>(V->getType());
   if (!PtrTy)
-    return I->getType();
-  if (Type *NestedTy = GR->findDeducedElementType(I))
+    return V->getType();
+  if (Type *NestedTy = GR->findDeducedElementType(V))
     return getTypedPointerWrapper(NestedTy, PtrTy->getAddressSpace());
   return nullptr;
 }
@@ -1622,9 +1631,10 @@ void SPIRVEmitIntrinsicsImpl::deduceOperandElementType(
     Ops.push_back(std::make_pair(Ref->getPointerOperand(),
                                  StoreInst::getPointerOperandIndex()));
   } else if (auto *Ref = dyn_cast<AtomicCmpXchgInst>(I)) {
-    KnownElemTy = isPointerTy(I->getType())
-                      ? getAtomicElemTy(GR, I, Ref->getPointerOperand())
-                      : I->getType();
+    Value *ValOp = Ref->getNewValOperand();
+    KnownElemTy = isPointerTy(ValOp->getType())
+                      ? getAtomicElemTy(GR, ValOp, Ref->getPointerOperand())
+                      : ValOp->getType();
     if (!KnownElemTy)
       return;
     Incomplete = isTodoType(Ref->getPointerOperand());
@@ -1814,7 +1824,7 @@ void SPIRVEmitIntrinsicsImpl::replaceMemInstrUses(Instruction *Old,
       llvm_unreachable("illegal aggregate intrinsic user");
     }
   }
-  New->copyMetadata(*Old);
+  New->setAAMetadata(Old->getAAMetadata());
   GR->removeAssignPtrTypeInstr(Old); // Old's address could be re-used.
   TypeValidated.erase(Old);
   Old->eraseFromParent();
@@ -2135,15 +2145,25 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitCallInst(CallInst &Call) {
 // Use a tip about rounding mode to create a decoration.
 void SPIRVEmitIntrinsicsImpl::useRoundingMode(ConstrainedFPIntrinsic *FPI,
                                               IRBuilder<> &B) {
-  // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
-  // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
-  if (FPI->getIntrinsicID() == Intrinsic::experimental_constrained_fdiv ||
-      FPI->getIntrinsicID() == Intrinsic::experimental_constrained_sqrt) {
+  switch (FPI->getIntrinsicID()) {
+  case Intrinsic::experimental_constrained_fptrunc:
+  case Intrinsic::experimental_constrained_sitofp:
+  case Intrinsic::experimental_constrained_uitofp:
+    break;
+  case Intrinsic::experimental_constrained_fdiv:
+  case Intrinsic::experimental_constrained_sqrt: {
+    // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
+    // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
     Type *ElemTy = FPI->getType()->getScalarType();
     if (!TM.getSubtargetImpl(*CurrF)->canUseExtension(
             SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) ||
         !(ElemTy->isHalfTy() || ElemTy->isFloatTy() || ElemTy->isDoubleTy()))
       return;
+    break;
+  }
+  default:
+    // No other operation accepts FPRoundingMode.
+    return;
   }
 
   std::optional<RoundingMode> RM = FPI->getRoundingMode();
@@ -2921,7 +2941,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitStoreInst(StoreInst &I) {
   }
   Instruction *NewI = B.CreateIntrinsicWithoutFolding(
       IntrinsicId, {I.getValueOperand()->getType(), PtrOp->getType()}, Args);
-  NewI->copyMetadata(I);
+  NewI->setAAMetadata(I.getAAMetadata());
   I.eraseFromParent();
   return NewI;
 }
@@ -4129,7 +4149,12 @@ bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   for (auto &I : instructions(Func)) {
     if (StoreInst *SI = dyn_cast<StoreInst>(&I)) {
       Type *ElTy = SI->getValueOperand()->getType();
-      if (ElTy->isAggregateType() || ElTy->isVectorTy())
+      // Stores of vectors that are accessed through an array pointer are left
+      // as they are, so that the legalizer splits them into one store per
+      // element.
+      if (ElTy->isAggregateType() ||
+          (ElTy->isVectorTy() &&
+           !getLegalizedVectorPointeeType(ElTy, Func.getDataLayout(), ST)))
         AggrStores.insert(&I);
       continue;
     }
@@ -4279,7 +4304,9 @@ bool SPIRVEmitIntrinsicsImpl::postprocessTypes(Module &M) {
       if (Type *ElemTy = deduceElementTypeHelper(Op, Visited, false, true)) {
         if (ElemTy != KnownTy) {
           DenseSet<std::pair<Value *, Value *>> VisitedSubst;
-          propagateElemType(CI, ElemTy, VisitedSubst);
+          // CI keeps KnownTy, so lowered GEPs need no cast.
+          propagateElemType(CI, ElemTy, VisitedSubst,
+                            /*CastLoweredGEPs=*/false);
           eraseTodoType(Op);
           continue;
         }

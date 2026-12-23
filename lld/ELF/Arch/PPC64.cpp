@@ -179,9 +179,8 @@ public:
                 uint64_t pltEntryAddr) const override;
   void writeIplt(uint8_t *buf, const Symbol &sym,
                  uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
-                       unsigned shard);
-  void scanSection(InputSectionBase &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   void writeGotHeader(uint8_t *buf) const override;
@@ -331,7 +330,7 @@ void elf::addPPC64SaveRestore(Ctx &ctx) {
 // Find the R_PPC64_ADDR64 in .rela.toc with matching offset.
 template <typename ELFT>
 static std::pair<Defined *, int64_t>
-getRelaTocSymAndAddend(InputSectionBase *tocSec, uint64_t offset) {
+getRelaTocSymAndAddend(InputSection *tocSec, uint64_t offset) {
   // .rela.toc contains exclusively R_PPC64_ADDR64 relocations sorted by
   // r_offset: 0, 8, 16, etc. For a given Offset, Offset / 8 gives us the
   // relocation index in most cases.
@@ -386,12 +385,12 @@ static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const Relocation &rel,
 
   // If the symbol is not the .toc section, this isn't a toc-indirection.
   Defined *defSym = dyn_cast<Defined>(rel.sym);
-  if (!defSym || !defSym->isSection() || defSym->section->name != ".toc")
+  if (!defSym || !defSym->isSection() || defSym->section->name() != ".toc")
     return false;
 
   Defined *d;
   int64_t addend;
-  auto *tocISB = cast<InputSectionBase>(defSym->section);
+  auto *tocISB = defSym->section;
   std::tie(d, addend) =
       ctx.arg.isLE ? getRelaTocSymAndAddend<ELF64LE>(tocISB, rel.addend)
                    : getRelaTocSymAndAddend<ELF64BE>(tocISB, rel.addend);
@@ -617,17 +616,11 @@ PPC64::PPC64(Ctx &ctx) : TargetInfo(ctx) {
   write32(ctx, trapInstr.data(), 0x7fe00008);
 }
 
-static uint32_t getEFlags(InputFile *file) {
-  if (file->ekind == ELF64BEKind)
-    return cast<ObjFile<ELF64BE>>(file)->getObj().getHeader().e_flags;
-  return cast<ObjFile<ELF64LE>>(file)->getObj().getHeader().e_flags;
-}
-
 // This file implements v2 ABI. This function makes sure that all
 // object files have v2 or an unspecified version as an ABI version.
 uint32_t PPC64::calcEFlags() const {
   for (InputFile *f : ctx.objectFiles) {
-    uint32_t flag = getEFlags(f);
+    uint32_t flag = f->eflags;
     if (flag == 1)
       ErrAlways(ctx) << f << ": ABI version 1 is not supported";
     else if (flag > 2)
@@ -1082,10 +1075,9 @@ static bool isTocOptType(RelType type) {
 // Return true if the section has GD/LD GOT relocations without
 // R_PPC64_TLSGD/R_PPC64_TLSLD markers. Old IBM XL compilers generate GD/LD code
 // sequences without markers; disable GD/LD to IE/LE relaxation for the section.
-static bool missingTlsGdLdMarker(InputSectionBase &sec,
-                                 ArrayRef<ELF64LE::Rela> rels) {
+static bool missingTlsGdLdMarker(InputSection &sec, ArrayRef<Elf_Rela> rels) {
   bool hasGotGdLd = false;
-  for (const ELF64LE::Rela &rel : rels) {
+  for (const Elf_Rela &rel : rels) {
     RelType type = rel.getType(false);
     switch (type) {
     case R_PPC64_TLSGD:
@@ -1113,7 +1105,7 @@ static bool missingTlsGdLdMarker(InputSectionBase &sec,
   return hasGotGdLd;
 }
 
-void PPC64::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
@@ -1195,7 +1187,7 @@ void PPC64::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
     case R_PPC64_TOC16_LO:
       // Record the TOC entry (.toc + addend) as not relaxable.
       if (sym.isSection() && isa<Defined>(sym) &&
-          cast<Defined>(sym).section->name == ".toc") {
+          cast<Defined>(sym).section->name() == ".toc") {
         std::lock_guard<std::mutex> lock(ctx.relocMutex);
         ctx.ppc64noTocRelax.insert({&sym, addend});
       }
@@ -1349,14 +1341,10 @@ void PPC64::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
       ctx.in.got->hasGotOffRel.store(true, std::memory_order_relaxed);
     rs.process(expr, type, offset, sym, addend);
   }
-}
-
-void PPC64::scanSection(InputSectionBase &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
 
   // Sort relocations by offset for .toc sections. This is needed so that
   // sections addressed with small code model relocations come first.
-  if (sec.name == ".toc")
+  if (sec.name() == ".toc")
     llvm::stable_sort(sec.relocs(),
                       [](const Relocation &lhs, const Relocation &rhs) {
                         return lhs.offset < rhs.offset;
