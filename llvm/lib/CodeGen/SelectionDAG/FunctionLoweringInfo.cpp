@@ -407,7 +407,7 @@ Register FunctionLoweringInfo::InitializeRegForValue(const Value *V) {
 /// GetLiveOutRegInfo - Gets LiveOutInfo for a register, returning NULL if the
 /// register is a PHI destination and the PHI's LiveOutInfo is not valid. If
 /// the register's LiveOutInfo is for a smaller bit width, it is extended to
-/// the larger bit width by zero extension. The bit width must be no smaller
+/// the larger bit width by any extension. The bit width must be no smaller
 /// than the LiveOutInfo's existing bit width.
 const FunctionLoweringInfo::LiveOutInfo *
 FunctionLoweringInfo::GetLiveOutRegInfo(Register Reg, unsigned BitWidth) {
@@ -465,6 +465,7 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
     if (isa<UndefValue>(V) || isa<ConstantExpr>(V)) {
       DestLOI.NumSignBits = 1;
       DestLOI.Known = KnownBits(BitWidth);
+      DestLOI.NoPoison = false;
       continue;
     }
 
@@ -477,6 +478,7 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
       APInt Extracted = Val.extractBits(BitWidth, BitWidth * RegIdx);
       DestLOI.NumSignBits = Extracted.getNumSignBits();
       DestLOI.Known = KnownBits::makeConstant(Extracted);
+      DestLOI.NoPoison = true;
     } else {
       assert(ValueMap.count(V) &&
              "V should have been placed in ValueMap when its"
@@ -505,6 +507,7 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
       if (isa<UndefValue>(V) || isa<ConstantExpr>(V)) {
         DestLOI.NumSignBits = 1;
         DestLOI.Known = KnownBits(BitWidth);
+        DestLOI.NoPoison = false;
         break;
       }
 
@@ -538,6 +541,7 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
       }
       DestLOI.NumSignBits = std::min(DestLOI.NumSignBits, SrcLOI->NumSignBits);
       DestLOI.Known = DestLOI.Known.intersectWith(SrcLOI->Known);
+      DestLOI.NoPoison &= SrcLOI->NoPoison;
     }
   }
 }

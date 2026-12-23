@@ -6090,7 +6090,33 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
   unsigned Opcode = Op.getOpcode();
   switch (Opcode) {
   case ISD::AssertSext:
-  case ISD::AssertZext:
+  case ISD::AssertZext: {
+    if (!includesPoison(Kind))
+      return false;
+
+    // If the operand is a virtual register CopyFromReg whose LiveOutInfo
+    // proves the exported value is not poison and satisfies the asserted
+    // leading bits, the assertion cannot fail.
+    EVT VT = Op.getValueType();
+    SDValue Src = Op.getOperand(0);
+    if (!FLI || !VT.isScalarInteger() || Src.getOpcode() != ISD::CopyFromReg)
+      return true;
+
+    Register Reg = cast<RegisterSDNode>(Src.getOperand(1))->getReg();
+    if (!Reg.isVirtual())
+      return true;
+
+    const FunctionLoweringInfo::LiveOutInfo *LOI = FLI->GetLiveOutRegInfo(Reg);
+    unsigned VTBits = VT.getSizeInBits();
+    if (!LOI || !LOI->NoPoison || LOI->Known.getBitWidth() != VTBits)
+      return true;
+
+    unsigned AssertBits =
+        cast<VTSDNode>(Op.getOperand(1))->getVT().getSizeInBits();
+    if (Opcode == ISD::AssertZext)
+      return LOI->Known.countMinLeadingZeros() < VTBits - AssertBits;
+    return LOI->NumSignBits < VTBits - AssertBits + 1;
+  }
   case ISD::AssertAlign:
   case ISD::AssertNoFPClass:
     // Assertion nodes can create poison if the assertion fails.

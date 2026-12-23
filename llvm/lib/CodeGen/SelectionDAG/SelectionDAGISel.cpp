@@ -929,7 +929,12 @@ void SelectionDAGISel::ComputeLiveOutVRegInfo() {
 
     unsigned NumSignBits = CurDAG->ComputeNumSignBits(Src);
     Known = CurDAG->computeKnownBits(Src);
-    FuncInfo->AddLiveOutRegInfo(DestReg, NumSignBits, Known);
+    if (NumSignBits == 1 && Known.isUnknown())
+      continue;
+
+    bool NoPoison =
+        SrcVT.isScalarInteger() && CurDAG->isGuaranteedNotToBePoison(Src);
+    FuncInfo->AddLiveOutRegInfo(DestReg, NumSignBits, Known, NoPoison);
   } while (!Worklist.empty());
 }
 

@@ -186,11 +186,14 @@ public:
   MachineBasicBlock::iterator InsertPt;
 
   struct LiveOutInfo {
-    unsigned NumSignBits : 31;
+    unsigned NumSignBits : 30;
     unsigned IsValid : 1;
+    // True if the value exported by CopyToReg is guaranteed not to be poison,
+    // so Known and NumSignBits hold for the actual register bits at runtime.
+    unsigned NoPoison : 1;
     KnownBits Known;
 
-    LiveOutInfo() : NumSignBits(0), IsValid(true), Known(1) {}
+    LiveOutInfo() : NumSignBits(0), IsValid(true), NoPoison(false), Known(1) {}
   };
 
   /// Record the preferred extend type (ISD::SIGN_EXTEND or ISD::ZERO_EXTEND)
@@ -268,14 +271,14 @@ public:
   /// GetLiveOutRegInfo - Gets LiveOutInfo for a register, returning NULL if the
   /// register is a PHI destination and the PHI's LiveOutInfo is not valid. If
   /// the register's LiveOutInfo is for a smaller bit width, it is extended to
-  /// the larger bit width by zero extension. The bit width must be no smaller
+  /// the larger bit width by any extension. The bit width must be no smaller
   /// than the LiveOutInfo's existing bit width.
   LLVM_ABI const LiveOutInfo *GetLiveOutRegInfo(Register Reg,
                                                 unsigned BitWidth);
 
   /// AddLiveOutRegInfo - Adds LiveOutInfo for a register.
   void AddLiveOutRegInfo(Register Reg, unsigned NumSignBits,
-                         const KnownBits &Known) {
+                         const KnownBits &Known, bool NoPoison) {
     // Only install this information if it tells us something.
     if (NumSignBits == 1 && Known.isUnknown())
       return;
@@ -283,6 +286,7 @@ public:
     LiveOutRegInfo.grow(Reg);
     LiveOutInfo &LOI = LiveOutRegInfo[Reg];
     LOI.NumSignBits = NumSignBits;
+    LOI.NoPoison = NoPoison;
     LOI.Known.One = Known.One;
     LOI.Known.Zero = Known.Zero;
   }

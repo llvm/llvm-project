@@ -9,7 +9,7 @@ define i32 @assertzext_nopoison(i32 %a, i1 %c, ptr %p) nounwind {
 ; CHECK-NEXT:    testb $1, %sil
 ; CHECK-NEXT:    je .LBB0_2
 ; CHECK-NEXT:  # %bb.1: # %bb1
-; CHECK-NEXT:    shrl $8, %eax
+; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:  .LBB0_2: # %bb2
 ; CHECK-NEXT:    retq
 entry:
@@ -29,15 +29,10 @@ bb2:
 define i32 @assertsext_nopoison(i32 %a, i1 %c, ptr %p) nounwind {
 ; CHECK-LABEL: assertsext_nopoison:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    sarl $24, %edi
-; CHECK-NEXT:    movl %edi, (%rdx)
-; CHECK-NEXT:    testb $1, %sil
-; CHECK-NEXT:    je .LBB1_2
-; CHECK-NEXT:  # %bb.1: # %bb1
-; CHECK-NEXT:    movsbl %dil, %eax
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB1_2: # %bb2
 ; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    sarl $24, %eax
+; CHECK-NEXT:    movl %eax, (%rdx)
+; CHECK-NEXT:    testb $1, %sil
 ; CHECK-NEXT:    retq
 entry:
   %x = ashr i32 %a, 24
@@ -57,14 +52,13 @@ bb2:
 define i32 @assertzext_phi_nopoison(i32 %a, i1 %c, ptr %p) nounwind {
 ; CHECK-LABEL: assertzext_phi_nopoison:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    movl $42, %eax
 ; CHECK-NEXT:    testb $1, %sil
 ; CHECK-NEXT:    je .LBB2_2
 ; CHECK-NEXT:  # %bb.1: # %bb1
 ; CHECK-NEXT:    movzbl %dil, %eax
 ; CHECK-NEXT:    movl %eax, (%rdx)
 ; CHECK-NEXT:  .LBB2_2: # %merge
-; CHECK-NEXT:    shrl $8, %eax
+; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    retq
 entry:
   br i1 %c, label %bb1, label %bb2
@@ -95,7 +89,6 @@ define i32 @assertsext_phi_nopoison(i32 %a, i1 %c, ptr %p) nounwind {
 ; CHECK-NEXT:    movl %edi, (%rdx)
 ; CHECK-NEXT:    movl %edi, %eax
 ; CHECK-NEXT:  .LBB3_2: # %merge
-; CHECK-NEXT:    movsbl %al, %eax
 ; CHECK-NEXT:    retq
 entry:
   br i1 %c, label %bb1, label %bb2
