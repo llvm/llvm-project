@@ -1270,12 +1270,7 @@ void CodeGenModule::Release() {
       AddGlobalCtor(ObjCInitFunction);
   if (Context.getLangOpts().CUDA && CUDARuntime) {
     if (llvm::Function *CudaCtorFunction = CUDARuntime->finalizeModule())
-      // A static initializer may access a managed variable, so the device
-      // binary has to be registered before any of them run. 410 leaves room
-      // above the reserved 0..100 range and sorts after Windows COFF
-      // init_seg(compiler)=200 and init_seg(lib)=400.
-      AddGlobalCtor(CudaCtorFunction,
-                    /*Priority=*/LangOpts.HIP ? 65535 : 410);
+      AddGlobalCtor(CudaCtorFunction);
   }
   if (LangOpts.SYCLIsHost && !CodeGenOpts.OffloadBinaryToEmbedFile.empty()) {
     if (llvm::Function *SYCLCtorFunction = embedSYCLDeviceBinary())

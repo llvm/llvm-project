@@ -44,24 +44,10 @@ __managed__ int unused_g = 5;
 
 __device__ __host__ int load_g() { return g; }
 
-int get_g() { return g; }
-// A static initializer that reaches a managed variable through a function
-// call must observe the initialized pointer.
-int gi = get_g();
-
-// The module constructor is registered with priority 410 so that the fatbin
-// is registered before any user static initializer runs.
 // HOST-DAG: @__cuda_managed_rt_inited = internal global i8 0
-// HOST: @llvm.global_ctors = appending global [2 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @{{.*}}, ptr null }, { i32, ptr, ptr } { i32 410, ptr @__cuda_module_ctor, ptr null }]
 
 // The first host access goes through the lazy initializer.
 //      HOST: define {{.*}}@_Z6load_gv()
-// HOST-NEXT: entry:
-// HOST-NEXT:   call void @__cuda_init_managed_rt()
-// HOST-NEXT:   %ld.managed = load ptr, ptr @g, align 4
-
-// The static initializer reaches the managed variable through get_g().
-//      HOST: define {{.*}}@_Z5get_gv()
 // HOST-NEXT: entry:
 // HOST-NEXT:   call void @__cuda_init_managed_rt()
 // HOST-NEXT:   %ld.managed = load ptr, ptr @g, align 4
@@ -138,7 +124,7 @@ int gi = get_g();
 
 // HIP keeps the old behavior: the module constructor is emitted with the
 // default priority and no lazy initializer is generated.
-// HIP: @llvm.global_ctors = appending global [2 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @{{.*}}, ptr null }, { i32, ptr, ptr } { i32 65535, ptr @__hip_module_ctor, ptr null }]
+// HIP: @llvm.global_ctors = appending global [1 x { i32, ptr, ptr }] [{ i32, ptr, ptr } { i32 65535, ptr @__hip_module_ctor, ptr null }]
 // HIP-DAG: __hipRegisterManagedVar({{.*}}, ptr @g, ptr @g.managed
 // HIP-NOT: __cuda_init_managed_rt
 

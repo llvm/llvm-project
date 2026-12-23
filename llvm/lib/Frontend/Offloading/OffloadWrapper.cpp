@@ -694,10 +694,8 @@ void createRegisterFatbinFunction(Module &M, GlobalVariable *FatbinDesc,
   DtorBuilder.CreateCall(UnregFatbin, BinaryHandle);
   DtorBuilder.CreateRetVoid();
 
-  // Add this function to constructors. For CUDA, use the same priority as the
-  // non-RDC module constructor (see CodeGenModule::Release); HIP keeps the
-  // existing priority.
-  appendToGlobalCtors(M, CtorFunc, /*Priority=*/IsHIP ? 101 : 410);
+  // Add this function to constructors.
+  appendToGlobalCtors(M, CtorFunc, /*Priority=*/101);
 }
 
 /// SYCLWrapper helper class that creates all LLVM IRs wrapping given images.
