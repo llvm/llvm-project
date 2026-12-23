@@ -368,19 +368,16 @@ uint64_t GCNTTIImpl::getMaxMemIntrinsicInlineSizeThreshold() const {
   return 1024;
 }
 
+/// Return true if both the load and the store of a memcpy can use \p VT.
 bool GCNTTIImpl::allowsMemcpyAccess(LLVMContext &Context, EVT VT,
                                     unsigned SrcAddrSpace,
                                     unsigned DestAddrSpace, Align SrcAlign,
                                     Align DestAlign) const {
   const DataLayout &DL = getDataLayout();
-  auto AllowsAccess = [&](unsigned AS, Align Alignment) {
-    // Only the global alignment restrictions force sub-dword splits for p7.
-    if (AS == AMDGPUAS::BUFFER_FAT_POINTER)
-      AS = AMDGPUAS::GLOBAL_ADDRESS;
-    return TLI->allowsMemoryAccessForAlignment(Context, DL, VT, AS, Alignment);
-  };
-  return AllowsAccess(SrcAddrSpace, SrcAlign) &&
-         AllowsAccess(DestAddrSpace, DestAlign);
+  return TLI->allowsMemoryAccessForAlignment(Context, DL, VT, SrcAddrSpace,
+                                             SrcAlign) &&
+         TLI->allowsMemoryAccessForAlignment(Context, DL, VT, DestAddrSpace,
+                                             DestAlign);
 }
 
 Type *GCNTTIImpl::getMemcpyLoopLoweringType(
@@ -426,20 +423,34 @@ void GCNTTIImpl::getMemcpyLoopResidualLoweringType(
         OpsOut, Context, RemainingBytes, SrcAddrSpace, DestAddrSpace, SrcAlign,
         DestAlign, AtomicCpySize);
 
-  const std::pair<Type *, EVT> Ops[] = {
-      {FixedVectorType::get(Type::getInt32Ty(Context), 4), MVT::v4i32},
-      {Type::getInt64Ty(Context), MVT::i64},
-      {Type::getInt32Ty(Context), MVT::i32},
-      {Type::getInt16Ty(Context), MVT::i16}};
-  for (auto [Ty, VT] : Ops) {
-    unsigned Size = VT.getStoreSize();
-    EVT CheckVT = Size >= 4 ? MVT::i32 : VT;
-    if (RemainingBytes < Size ||
-        !allowsMemcpyAccess(Context, CheckVT, SrcAddrSpace, DestAddrSpace,
-                            SrcAlign, DestAlign))
-      continue;
-    for (; RemainingBytes >= Size; RemainingBytes -= Size)
-      OpsOut.push_back(Ty);
+  // Wider types would be split into bytes if dword accesses aren't allowed.
+  bool AllowsDword = allowsMemcpyAccess(Context, MVT::i32, SrcAddrSpace,
+                                        DestAddrSpace, SrcAlign, DestAlign);
+
+  Type *I32x4Ty = FixedVectorType::get(Type::getInt32Ty(Context), 4);
+  while (AllowsDword && RemainingBytes >= 16) {
+    OpsOut.push_back(I32x4Ty);
+    RemainingBytes -= 16;
+  }
+
+  Type *I64Ty = Type::getInt64Ty(Context);
+  while (AllowsDword && RemainingBytes >= 8) {
+    OpsOut.push_back(I64Ty);
+    RemainingBytes -= 8;
+  }
+
+  Type *I32Ty = Type::getInt32Ty(Context);
+  while (AllowsDword && RemainingBytes >= 4) {
+    OpsOut.push_back(I32Ty);
+    RemainingBytes -= 4;
+  }
+
+  bool AllowsWord = allowsMemcpyAccess(Context, MVT::i16, SrcAddrSpace,
+                                       DestAddrSpace, SrcAlign, DestAlign);
+  Type *I16Ty = Type::getInt16Ty(Context);
+  while (AllowsWord && RemainingBytes >= 2) {
+    OpsOut.push_back(I16Ty);
+    RemainingBytes -= 2;
   }
 
   Type *I8Ty = Type::getInt8Ty(Context);
