@@ -2348,12 +2348,18 @@ Value *LibCallSimplifier::replacePowWithExp(CallInst *Pow, IRBuilderBase &B) {
 
       // Create new exp{,2}() with the product as its argument.
       Value *FMul = B.CreateFMul(BaseFn->getArgOperand(0), Expo, "mul");
-      ExpFn = (BaseFn->doesNotAccessMemory() &&
-               !BaseFn->hasFnAttr(VFABI::MappingsAttrName))
-                  ? B.CreateUnaryIntrinsic(ID, FMul, nullptr, ExpName)
-                  : emitUnaryFloatFnCall(FMul, TLI, LibFnDouble, LibFnFloat,
-                                         LibFnLongDouble, B,
-                                         BaseFn->getAttributes());
+      if (BaseFn->doesNotAccessMemory() &&
+          !BaseFn->hasFnAttr(VFABI::MappingsAttrName)) {
+        ExpFn = B.CreateUnaryIntrinsic(ID, FMul, nullptr, ExpName);
+      } else {
+        // Keep the mapping, but attributes on x and exp(x) need not hold
+        // for x * y and exp(x * y).
+        AttributeList Attrs =
+            AttributeList::get(B.getContext(), AttributeList::FunctionIndex,
+                               BaseFn->getAttributes().getFnAttrs());
+        ExpFn = emitUnaryFloatFnCall(FMul, TLI, LibFnDouble, LibFnFloat,
+                                     LibFnLongDouble, B, Attrs);
+      }
 
       // Since the new exp{,2}() is different from the original one, dead code
       // elimination cannot be trusted to remove it, since it may have side

@@ -21,13 +21,14 @@ define double @nested_exp_mapped(double %x, double %y) {
   ret double %r
 }
 
-; When both calls are mapped, only the mapping of the remaining call survives.
+; Neither x nor exp(x) is zero. The product can be zero, and exp(x * y)
+; can underflow. Only the mapping of the remaining call survives.
 define double @both_mapped(double %x, double %y) {
 ; CHECK-LABEL: @both_mapped(
 ; CHECK-NEXT: %[[MUL:.+]] = fmul fast double %x, %y
 ; CHECK-NEXT: %[[EXP:.+]] = call fast double @exp(double %[[MUL]]) #[[EXP_ATTR]]
 ; CHECK-NEXT: ret double %[[EXP]]
-  %e = call fast double @exp(double %x) #1
+  %e = call fast nofpclass(zero) double @exp(double nofpclass(zero) %x) #1
   %r = call fast double @pow(double %e, double %y) #2
   ret double %r
 }
@@ -37,7 +38,7 @@ define double @both_mapped_exp2(double %x, double %y) {
 ; CHECK-NEXT: %[[MUL:.+]] = fmul fast double %x, %y
 ; CHECK-NEXT: %[[EXP:.+]] = call fast double @exp2(double %[[MUL]]) #[[EXP2_ATTR:[0-9]+]]
 ; CHECK-NEXT: ret double %[[EXP]]
-  %e = call fast double @exp2(double %x) #4
+  %e = call fast nofpclass(zero) double @exp2(double nofpclass(zero) %x) #4
   %r = call fast double @pow(double %e, double %y) #2
   ret double %r
 }
