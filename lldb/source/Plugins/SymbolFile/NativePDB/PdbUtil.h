@@ -159,6 +159,9 @@ GetCompilerTypeForSimpleKind(llvm::codeview::SimpleTypeKind kind);
 
 PdbTypeSymId GetBestPossibleDecl(PdbTypeSymId id, llvm::pdb::TpiStream &tpi);
 
+llvm::codeview::TypeIndex
+GetEnumUnderlyingType(const llvm::codeview::EnumRecord &er);
+
 size_t GetSizeOfType(PdbTypeSymId id, llvm::pdb::TpiStream &tpi);
 
 std::optional<PdbTypeSymId> GetFunctionType(llvm::codeview::CVSymbol symbol);
