@@ -3,17 +3,196 @@
 ; RUN: llc -mtriple=aarch64-linux-android < %s | FileCheck -check-prefix=HAS-FP128 %s
 
 ; fp128 ldexp lowers to ldexpl where long double is fp128 (Linux, including
-; Android), and diagnoses a missing libcall where it is not.
+; Android), and is expanded inline where it is not.
 
-; RUN: not llc -mtriple=aarch64-apple-macosx -filetype=null %s 2>&1 | FileCheck -check-prefix=ERR %s
-; RUN: not llc -mtriple=aarch64-windows-msvc -filetype=null %s 2>&1 | FileCheck -check-prefix=ERR %s
-
-; ERR: error: no libcall available for fldexp
+; RUN: llc -mtriple=aarch64-apple-macosx < %s | FileCheck -check-prefix=DARWIN %s
+; RUN: llc -mtriple=aarch64-windows-msvc < %s | FileCheck -check-prefix=WINDOWS %s
 
 define fp128 @test_ldexp_f128_i32(fp128 %val, i32 %a) {
 ; HAS-FP128-LABEL: test_ldexp_f128_i32:
 ; HAS-FP128:       // %bb.0:
 ; HAS-FP128-NEXT:    b ldexpl
+;
+; DARWIN-LABEL: test_ldexp_f128_i32:
+; DARWIN:       ; %bb.0:
+; DARWIN-NEXT:    sub sp, sp, #128
+; DARWIN-NEXT:    stp x22, x21, [sp, #80] ; 16-byte Folded Spill
+; DARWIN-NEXT:    stp x20, x19, [sp, #96] ; 16-byte Folded Spill
+; DARWIN-NEXT:    stp x29, x30, [sp, #112] ; 16-byte Folded Spill
+; DARWIN-NEXT:    .cfi_def_cfa_offset 128
+; DARWIN-NEXT:    .cfi_offset w30, -8
+; DARWIN-NEXT:    .cfi_offset w29, -16
+; DARWIN-NEXT:    .cfi_offset w19, -24
+; DARWIN-NEXT:    .cfi_offset w20, -32
+; DARWIN-NEXT:    .cfi_offset w21, -40
+; DARWIN-NEXT:    .cfi_offset w22, -48
+; DARWIN-NEXT:    mov w8, #49149 ; =0xbffd
+; DARWIN-NEXT:    mov w10, #-32766 ; =0xffff8002
+; DARWIN-NEXT:    mov w9, #-16383 ; =0xffffc001
+; DARWIN-NEXT:    cmp w0, w8
+; DARWIN-NEXT:    mov w19, w0
+; DARWIN-NEXT:    add w20, w0, w9
+; DARWIN-NEXT:    csel w8, w0, w8, lt
+; DARWIN-NEXT:    add w21, w8, w10
+; DARWIN-NEXT:  Lloh0:
+; DARWIN-NEXT:    adrp x8, lCPI0_0@PAGE
+; DARWIN-NEXT:  Lloh1:
+; DARWIN-NEXT:    ldr q1, [x8, lCPI0_0@PAGEOFF]
+; DARWIN-NEXT:    str q1, [sp, #16] ; 16-byte Spill
+; DARWIN-NEXT:    str q0, [sp, #48] ; 16-byte Spill
+; DARWIN-NEXT:    bl ___multf3
+; DARWIN-NEXT:    ldr q1, [sp, #16] ; 16-byte Reload
+; DARWIN-NEXT:    str q0, [sp, #32] ; 16-byte Spill
+; DARWIN-NEXT:    bl ___multf3
+; DARWIN-NEXT:    mov w8, #32766 ; =0x7ffe
+; DARWIN-NEXT:    cmp w19, w8
+; DARWIN-NEXT:    csel w20, w21, w20, hi
+; DARWIN-NEXT:    b.ls LBB0_2
+; DARWIN-NEXT:  ; %bb.1:
+; DARWIN-NEXT:    str q0, [sp, #32] ; 16-byte Spill
+; DARWIN-NEXT:  LBB0_2:
+; DARWIN-NEXT:    mov w8, #-48920 ; =0xffff40e8
+; DARWIN-NEXT:    mov w10, #32538 ; =0x7f1a
+; DARWIN-NEXT:    ldr q0, [sp, #48] ; 16-byte Reload
+; DARWIN-NEXT:    cmp w19, w8
+; DARWIN-NEXT:    mov w9, #16269 ; =0x3f8d
+; DARWIN-NEXT:    csel w8, w19, w8, gt
+; DARWIN-NEXT:    add w21, w19, w9
+; DARWIN-NEXT:    add w22, w8, w10
+; DARWIN-NEXT:  Lloh2:
+; DARWIN-NEXT:    adrp x8, lCPI0_1@PAGE
+; DARWIN-NEXT:  Lloh3:
+; DARWIN-NEXT:    ldr q1, [x8, lCPI0_1@PAGEOFF]
+; DARWIN-NEXT:    str q1, [sp] ; 16-byte Spill
+; DARWIN-NEXT:    bl ___multf3
+; DARWIN-NEXT:    ldr q1, [sp] ; 16-byte Reload
+; DARWIN-NEXT:    str q0, [sp, #16] ; 16-byte Spill
+; DARWIN-NEXT:    bl ___multf3
+; DARWIN-NEXT:    mov w8, #-32651 ; =0xffff8075
+; DARWIN-NEXT:    cmp w19, w8
+; DARWIN-NEXT:    csel w8, w22, w21, lo
+; DARWIN-NEXT:    b.hs LBB0_4
+; DARWIN-NEXT:  ; %bb.3:
+; DARWIN-NEXT:    str q0, [sp, #16] ; 16-byte Spill
+; DARWIN-NEXT:  LBB0_4:
+; DARWIN-NEXT:    mov w9, #-16382 ; =0xffffc002
+; DARWIN-NEXT:    cmp w19, w9
+; DARWIN-NEXT:    b.ge LBB0_6
+; DARWIN-NEXT:  ; %bb.5:
+; DARWIN-NEXT:    ldr q0, [sp, #16] ; 16-byte Reload
+; DARWIN-NEXT:    str q0, [sp, #48] ; 16-byte Spill
+; DARWIN-NEXT:  LBB0_6:
+; DARWIN-NEXT:    csel w8, w8, w19, lt
+; DARWIN-NEXT:    cmp w19, #4, lsl #12 ; =16384
+; DARWIN-NEXT:    b.lt LBB0_8
+; DARWIN-NEXT:  ; %bb.7:
+; DARWIN-NEXT:    ldr q0, [sp, #32] ; 16-byte Reload
+; DARWIN-NEXT:    str q0, [sp, #48] ; 16-byte Spill
+; DARWIN-NEXT:  LBB0_8:
+; DARWIN-NEXT:    csel w8, w20, w8, ge
+; DARWIN-NEXT:    mov w9, #16383 ; =0x3fff
+; DARWIN-NEXT:    add w8, w8, w9
+; DARWIN-NEXT:    ldp x29, x30, [sp, #112] ; 16-byte Folded Reload
+; DARWIN-NEXT:    lsl x8, x8, #48
+; DARWIN-NEXT:    ldp x20, x19, [sp, #96] ; 16-byte Folded Reload
+; DARWIN-NEXT:    ldp x22, x21, [sp, #80] ; 16-byte Folded Reload
+; DARWIN-NEXT:    stp xzr, x8, [sp, #64]
+; DARWIN-NEXT:    ldp q0, q1, [sp, #48] ; 16-byte Folded Reload
+; DARWIN-NEXT:    add sp, sp, #128
+; DARWIN-NEXT:    b ___multf3
+; DARWIN-NEXT:    .loh AdrpLdr Lloh0, Lloh1
+; DARWIN-NEXT:    .loh AdrpLdr Lloh2, Lloh3
+;
+; WINDOWS-LABEL: test_ldexp_f128_i32:
+; WINDOWS:       .seh_proc test_ldexp_f128_i32
+; WINDOWS-NEXT:  // %bb.0:
+; WINDOWS-NEXT:    sub sp, sp, #128
+; WINDOWS-NEXT:    .seh_stackalloc 128
+; WINDOWS-NEXT:    stp x19, x20, [sp, #80] // 16-byte Folded Spill
+; WINDOWS-NEXT:    .seh_save_regp x19, 80
+; WINDOWS-NEXT:    stp x21, x22, [sp, #96] // 16-byte Folded Spill
+; WINDOWS-NEXT:    .seh_save_regp x21, 96
+; WINDOWS-NEXT:    str x30, [sp, #112] // 8-byte Spill
+; WINDOWS-NEXT:    .seh_save_reg x30, 112
+; WINDOWS-NEXT:    .seh_endprologue
+; WINDOWS-NEXT:    mov w8, #49149 // =0xbffd
+; WINDOWS-NEXT:    mov w10, #-32766 // =0xffff8002
+; WINDOWS-NEXT:    mov w9, #-16383 // =0xffffc001
+; WINDOWS-NEXT:    cmp w0, w8
+; WINDOWS-NEXT:    mov w19, w0
+; WINDOWS-NEXT:    add w20, w0, w9
+; WINDOWS-NEXT:    csel w8, w0, w8, lt
+; WINDOWS-NEXT:    add w21, w8, w10
+; WINDOWS-NEXT:    adrp x8, "__xmm@7ffe0000000000000000000000000000"
+; WINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@7ffe0000000000000000000000000000"]
+; WINDOWS-NEXT:    str q1, [sp, #16] // 16-byte Spill
+; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
+; WINDOWS-NEXT:    bl __multf3
+; WINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; WINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
+; WINDOWS-NEXT:    bl __multf3
+; WINDOWS-NEXT:    mov w8, #32766 // =0x7ffe
+; WINDOWS-NEXT:    cmp w19, w8
+; WINDOWS-NEXT:    csel w20, w21, w20, hi
+; WINDOWS-NEXT:    b.ls .LBB0_2
+; WINDOWS-NEXT:  // %bb.1:
+; WINDOWS-NEXT:    str q0, [sp, #32] // 16-byte Spill
+; WINDOWS-NEXT:  .LBB0_2:
+; WINDOWS-NEXT:    mov w8, #-48920 // =0xffff40e8
+; WINDOWS-NEXT:    mov w10, #32538 // =0x7f1a
+; WINDOWS-NEXT:    ldr q0, [sp, #48] // 16-byte Reload
+; WINDOWS-NEXT:    cmp w19, w8
+; WINDOWS-NEXT:    mov w9, #16269 // =0x3f8d
+; WINDOWS-NEXT:    csel w8, w19, w8, gt
+; WINDOWS-NEXT:    add w21, w19, w9
+; WINDOWS-NEXT:    add w22, w8, w10
+; WINDOWS-NEXT:    adrp x8, "__xmm@00720000000000000000000000000000"
+; WINDOWS-NEXT:    ldr q1, [x8, :lo12:"__xmm@00720000000000000000000000000000"]
+; WINDOWS-NEXT:    str q1, [sp] // 16-byte Spill
+; WINDOWS-NEXT:    bl __multf3
+; WINDOWS-NEXT:    ldr q1, [sp] // 16-byte Reload
+; WINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
+; WINDOWS-NEXT:    bl __multf3
+; WINDOWS-NEXT:    mov w8, #-32651 // =0xffff8075
+; WINDOWS-NEXT:    cmp w19, w8
+; WINDOWS-NEXT:    csel w8, w22, w21, lo
+; WINDOWS-NEXT:    b.hs .LBB0_4
+; WINDOWS-NEXT:  // %bb.3:
+; WINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
+; WINDOWS-NEXT:  .LBB0_4:
+; WINDOWS-NEXT:    mov w9, #-16382 // =0xffffc002
+; WINDOWS-NEXT:    cmp w19, w9
+; WINDOWS-NEXT:    b.ge .LBB0_6
+; WINDOWS-NEXT:  // %bb.5:
+; WINDOWS-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
+; WINDOWS-NEXT:  .LBB0_6:
+; WINDOWS-NEXT:    csel w8, w8, w19, lt
+; WINDOWS-NEXT:    cmp w19, #4, lsl #12 // =16384
+; WINDOWS-NEXT:    b.lt .LBB0_8
+; WINDOWS-NEXT:  // %bb.7:
+; WINDOWS-NEXT:    ldr q0, [sp, #32] // 16-byte Reload
+; WINDOWS-NEXT:    str q0, [sp, #48] // 16-byte Spill
+; WINDOWS-NEXT:  .LBB0_8:
+; WINDOWS-NEXT:    csel w8, w20, w8, ge
+; WINDOWS-NEXT:    mov w9, #16383 // =0x3fff
+; WINDOWS-NEXT:    add w8, w8, w9
+; WINDOWS-NEXT:    lsl x8, x8, #48
+; WINDOWS-NEXT:    stp xzr, x8, [sp, #64]
+; WINDOWS-NEXT:    ldp q0, q1, [sp, #48] // 16-byte Folded Reload
+; WINDOWS-NEXT:    .seh_startepilogue
+; WINDOWS-NEXT:    ldr x30, [sp, #112] // 8-byte Reload
+; WINDOWS-NEXT:    .seh_save_reg x30, 112
+; WINDOWS-NEXT:    ldp x21, x22, [sp, #96] // 16-byte Folded Reload
+; WINDOWS-NEXT:    .seh_save_regp x21, 96
+; WINDOWS-NEXT:    ldp x19, x20, [sp, #80] // 16-byte Folded Reload
+; WINDOWS-NEXT:    .seh_save_regp x19, 80
+; WINDOWS-NEXT:    add sp, sp, #128
+; WINDOWS-NEXT:    .seh_stackalloc 128
+; WINDOWS-NEXT:    .seh_endepilogue
+; WINDOWS-NEXT:    b __multf3
+; WINDOWS-NEXT:    .seh_endfunclet
+; WINDOWS-NEXT:    .seh_endproc
   %call = tail call fp128 @llvm.ldexp.f128.i32(fp128 %val, i32 %a)
   ret fp128 %call
 }
