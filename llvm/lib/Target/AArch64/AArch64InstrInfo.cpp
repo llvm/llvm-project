@@ -10639,13 +10639,14 @@ static bool predictCompactUnwindFrameRecordForOutlinedFunction(
     return false;
 
   // FP is free in the outlined function only if it is free in every candidate.
-  return llvm::all_of(RepeatedSequenceLocs, [&TRI](outliner::Candidate &C) {
-    return C.isAvailableInsideSeq(AArch64::FP, TRI);
-  });
+  return llvm::all_of(RepeatedSequenceLocs,
+                      [&TRI](const outliner::Candidate &C) {
+                        return C.isAvailableInsideSeq(AArch64::FP, TRI);
+                      });
 }
 
 Register
-AArch64InstrInfo::findRegisterToSaveLRTo(outliner::Candidate &C) const {
+AArch64InstrInfo::findRegisterToSaveLRTo(const outliner::Candidate &C) const {
   MachineFunction *MF = C.getMF();
   const TargetRegisterInfo &TRI = *MF->getSubtarget().getRegisterInfo();
   const AArch64RegisterInfo *ARI =
@@ -11092,7 +11093,7 @@ AArch64InstrInfo::getOutliningCandidateInfo(
   // outline them all for correctness. If we do not, the address offsets will be
   // incorrect between the two sections of the program.
   for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    std::vector<MCCFIInstruction> CFIInstructions =
+    const std::vector<MCCFIInstruction> &CFIInstructions =
         C.getMF()->getFrameInstructions();
 
     if (CFICount > 0 && CFICount != CFIInstructions.size())
@@ -11301,12 +11302,13 @@ AArch64InstrInfo::getOutliningCandidateInfo(
       // LR to (ie one extra stack save/restore).
       //
       if (FlagsSetInAll & MachineOutlinerMBBFlags::HasCalls) {
-        erase_if(RepeatedSequenceLocs, [this, &TRI](outliner::Candidate &C) {
-          auto IsCall = [](const MachineInstr &MI) { return MI.isCall(); };
-          return (llvm::any_of(C, IsCall)) &&
-                 (!C.isAvailableAcrossAndOutOfSeq(AArch64::LR, TRI) ||
-                  !findRegisterToSaveLRTo(C));
-        });
+        erase_if(
+            RepeatedSequenceLocs, [this, &TRI](const outliner::Candidate &C) {
+              auto IsCall = [](const MachineInstr &MI) { return MI.isCall(); };
+              return (llvm::any_of(C, IsCall)) &&
+                     (!C.isAvailableAcrossAndOutOfSeq(AArch64::LR, TRI) ||
+                      !findRegisterToSaveLRTo(C));
+            });
       }
     }
 

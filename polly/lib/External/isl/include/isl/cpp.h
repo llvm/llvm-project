@@ -266,6 +266,7 @@ public:
 } // namespace isl
 
 #include <isl/id.h>
+#include <isl/id_set.h>
 #include <isl/id_to_id.h>
 #include <isl/space.h>
 #include <isl/val.h>
@@ -329,6 +330,7 @@ class basic_set;
 class fixed_box;
 class id;
 class id_list;
+class id_set;
 class id_to_ast_expr;
 class id_to_id;
 class map;
@@ -492,6 +494,10 @@ class aff {
   inline isl::set ne_set(isl::aff aff2) const;
   inline isl::set ne_set(const isl::pw_aff &pwaff2) const;
   inline isl::aff neg() const;
+  inline isl::set neg_set() const;
+  inline isl::set non_zero_set() const;
+  inline isl::set nonneg_set() const;
+  inline isl::set nonpos_set() const;
   inline isl::set params() const;
   inline bool plain_is_empty() const;
   inline bool plain_is_equal(const isl::aff &aff2) const;
@@ -502,6 +508,7 @@ class aff {
   inline bool plain_is_equal(const isl::pw_multi_aff &pma2) const;
   inline bool plain_is_equal(const isl::union_pw_aff &upa2) const;
   inline bool plain_is_equal(const isl::union_pw_multi_aff &upma2) const;
+  inline isl::set pos_set() const;
   inline isl::pw_multi_aff preimage_domain_wrapped_domain(const isl::pw_multi_aff &pma2) const;
   inline isl::union_pw_multi_aff preimage_domain_wrapped_domain(const isl::union_pw_multi_aff &upma2) const;
   inline isl::multi_aff product(const isl::multi_aff &multi2) const;
@@ -562,6 +569,7 @@ class aff {
   inline isl::union_pw_aff union_add(const isl::union_pw_aff &upa2) const;
   inline isl::union_pw_multi_aff union_add(const isl::union_pw_multi_aff &upma2) const;
   static inline isl::aff zero_on_domain(isl::space space);
+  inline isl::set zero_set() const;
 };
 
 // declarations for isl::aff_list
@@ -1898,6 +1906,40 @@ class id_list {
   inline unsigned size() const;
 };
 
+// declarations for isl::id_set
+inline id_set manage(__isl_take isl_id_set *ptr);
+inline id_set manage_copy(__isl_keep isl_id_set *ptr);
+
+class id_set {
+  friend inline id_set manage(__isl_take isl_id_set *ptr);
+  friend inline id_set manage_copy(__isl_keep isl_id_set *ptr);
+
+ protected:
+  isl_id_set *ptr = nullptr;
+
+  inline explicit id_set(__isl_take isl_id_set *ptr);
+
+ public:
+  inline /* implicit */ id_set();
+  inline /* implicit */ id_set(const id_set &obj);
+  inline explicit id_set(isl::ctx ctx, int min_size);
+  inline explicit id_set(isl::ctx ctx, const std::string &str);
+  inline id_set &operator=(id_set obj);
+  inline ~id_set();
+  inline __isl_give isl_id_set *copy() const &;
+  inline __isl_give isl_id_set *copy() && = delete;
+  inline __isl_keep isl_id_set *get() const;
+  inline __isl_give isl_id_set *release();
+  inline bool is_null() const;
+  inline isl::ctx ctx() const;
+
+  inline isl::id_set drop(isl::id key) const;
+  inline isl::id_set drop(const std::string &key) const;
+  inline isl::id_set insert(isl::id el) const;
+  inline isl::id_set insert(const std::string &el) const;
+  inline bool is_equal(const isl::id_set &hbase2) const;
+};
+
 // declarations for isl::id_to_ast_expr
 inline id_to_ast_expr manage(__isl_take isl_id_to_ast_expr *ptr);
 inline id_to_ast_expr manage_copy(__isl_keep isl_id_to_ast_expr *ptr);
@@ -1925,7 +1967,9 @@ class id_to_ast_expr {
   inline bool is_null() const;
   inline isl::ctx ctx() const;
 
-  inline bool is_equal(const isl::id_to_ast_expr &hmap2) const;
+  inline isl::id_to_ast_expr drop(isl::id key) const;
+  inline isl::id_to_ast_expr drop(const std::string &key) const;
+  inline bool is_equal(const isl::id_to_ast_expr &hbase2) const;
   inline isl::id_to_ast_expr set(isl::id key, isl::ast_expr val) const;
   inline isl::id_to_ast_expr set(const std::string &key, const isl::ast_expr &val) const;
 };
@@ -1957,7 +2001,9 @@ class id_to_id {
   inline bool is_null() const;
   inline isl::ctx ctx() const;
 
-  inline bool is_equal(const isl::id_to_id &hmap2) const;
+  inline isl::id_to_id drop(isl::id key) const;
+  inline isl::id_to_id drop(const std::string &key) const;
+  inline bool is_equal(const isl::id_to_id &hbase2) const;
   inline isl::id_to_id set(isl::id key, isl::id val) const;
   inline isl::id_to_id set(const isl::id &key, const std::string &val) const;
   inline isl::id_to_id set(const std::string &key, const isl::id &val) const;
@@ -2922,6 +2968,10 @@ class pw_aff {
   inline unsigned n_piece() const;
   inline isl::set ne_set(isl::pw_aff pwaff2) const;
   inline isl::pw_aff neg() const;
+  inline isl::set neg_set() const;
+  inline isl::set non_zero_set() const;
+  inline isl::set nonneg_set() const;
+  inline isl::set nonpos_set() const;
   static inline isl::pw_aff param_on_domain(isl::set domain, isl::id id);
   inline isl::set params() const;
   inline bool plain_is_empty() const;
@@ -2932,6 +2982,7 @@ class pw_aff {
   inline bool plain_is_equal(const isl::union_pw_aff &upa2) const;
   inline bool plain_is_equal(const isl::union_pw_multi_aff &upma2) const;
   inline bool plain_is_equal(const isl::aff &pwaff2) const;
+  inline isl::set pos_set() const;
   inline isl::pw_multi_aff preimage_domain_wrapped_domain(const isl::pw_multi_aff &pma2) const;
   inline isl::union_pw_multi_aff preimage_domain_wrapped_domain(const isl::union_pw_multi_aff &upma2) const;
   inline isl::multi_pw_aff product(const isl::multi_pw_aff &multi2) const;
@@ -2988,6 +3039,7 @@ class pw_aff {
   inline isl::union_pw_aff union_add(const isl::union_pw_aff &upa2) const;
   inline isl::union_pw_multi_aff union_add(const isl::union_pw_multi_aff &upma2) const;
   inline isl::pw_aff union_add(const isl::aff &pwaff2) const;
+  inline isl::set zero_set() const;
 };
 
 // declarations for isl::pw_aff_list
@@ -5420,6 +5472,39 @@ isl::aff aff::neg() const
   return manage(res);
 }
 
+isl::set aff::neg_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_aff_neg_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::set aff::non_zero_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return isl::pw_aff(*this).non_zero_set();
+}
+
+isl::set aff::nonneg_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return isl::pw_aff(*this).nonneg_set();
+}
+
+isl::set aff::nonpos_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return isl::pw_aff(*this).nonpos_set();
+}
+
 isl::set aff::params() const
 {
   if (!ptr)
@@ -5493,6 +5578,18 @@ bool aff::plain_is_equal(const isl::union_pw_multi_aff &upma2) const
   if (!ptr)
     exception::throw_invalid("NULL input", __FILE__, __LINE__);
   return isl::pw_aff(*this).plain_is_equal(upma2);
+}
+
+isl::set aff::pos_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_aff_pos_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
 }
 
 isl::pw_multi_aff aff::preimage_domain_wrapped_domain(const isl::pw_multi_aff &pma2) const
@@ -5945,6 +6042,18 @@ isl::aff aff::zero_on_domain(isl::space space)
   auto saved_ctx = space.ctx();
   options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
   auto res = isl_aff_zero_on_domain_space(space.release());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::set aff::zero_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_aff_zero_set(copy());
   if (!res)
     exception::throw_last_error(saved_ctx);
   return manage(res);
@@ -11465,6 +11574,157 @@ inline std::ostream &operator<<(std::ostream &os, const id_list &obj)
   return os;
 }
 
+// implementations for isl::id_set
+id_set manage(__isl_take isl_id_set *ptr) {
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return id_set(ptr);
+}
+id_set manage_copy(__isl_keep isl_id_set *ptr) {
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = isl_id_set_get_ctx(ptr);
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  ptr = isl_id_set_copy(ptr);
+  if (!ptr)
+    exception::throw_last_error(saved_ctx);
+  return id_set(ptr);
+}
+
+id_set::id_set(__isl_take isl_id_set *ptr)
+    : ptr(ptr) {}
+
+id_set::id_set()
+    : ptr(nullptr) {}
+
+id_set::id_set(const id_set &obj)
+    : ptr(nullptr)
+{
+  if (!obj.ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = isl_id_set_get_ctx(obj.ptr);
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  ptr = obj.copy();
+  if (!ptr)
+    exception::throw_last_error(saved_ctx);
+}
+
+id_set::id_set(isl::ctx ctx, int min_size)
+{
+  auto saved_ctx = ctx;
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_set_alloc(ctx.release(), min_size);
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  ptr = res;
+}
+
+id_set::id_set(isl::ctx ctx, const std::string &str)
+{
+  auto saved_ctx = ctx;
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_set_read_from_str(ctx.release(), str.c_str());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  ptr = res;
+}
+
+id_set &id_set::operator=(id_set obj) {
+  std::swap(this->ptr, obj.ptr);
+  return *this;
+}
+
+id_set::~id_set() {
+  if (ptr)
+    isl_id_set_free(ptr);
+}
+
+__isl_give isl_id_set *id_set::copy() const & {
+  return isl_id_set_copy(ptr);
+}
+
+__isl_keep isl_id_set *id_set::get() const {
+  return ptr;
+}
+
+__isl_give isl_id_set *id_set::release() {
+  isl_id_set *tmp = ptr;
+  ptr = nullptr;
+  return tmp;
+}
+
+bool id_set::is_null() const {
+  return ptr == nullptr;
+}
+
+isl::ctx id_set::ctx() const {
+  return isl::ctx(isl_id_set_get_ctx(ptr));
+}
+
+isl::id_set id_set::drop(isl::id key) const
+{
+  if (!ptr || key.is_null())
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_set_drop(copy(), key.release());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::id_set id_set::drop(const std::string &key) const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return this->drop(isl::id(ctx(), key));
+}
+
+isl::id_set id_set::insert(isl::id el) const
+{
+  if (!ptr || el.is_null())
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_set_insert(copy(), el.release());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::id_set id_set::insert(const std::string &el) const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return this->insert(isl::id(ctx(), el));
+}
+
+bool id_set::is_equal(const isl::id_set &hbase2) const
+{
+  if (!ptr || hbase2.is_null())
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_set_is_equal(get(), hbase2.get());
+  if (res < 0)
+    exception::throw_last_error(saved_ctx);
+  return res;
+}
+
+inline std::ostream &operator<<(std::ostream &os, const id_set &obj)
+{
+  if (!obj.get())
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = isl_id_set_get_ctx(obj.get());
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  char *str = isl_id_set_to_str(obj.get());
+  if (!str)
+    exception::throw_last_error(saved_ctx);
+  os << str;
+  free(str);
+  return os;
+}
+
 // implementations for isl::id_to_ast_expr
 id_to_ast_expr manage(__isl_take isl_id_to_ast_expr *ptr) {
   if (!ptr)
@@ -11552,13 +11812,32 @@ isl::ctx id_to_ast_expr::ctx() const {
   return isl::ctx(isl_id_to_ast_expr_get_ctx(ptr));
 }
 
-bool id_to_ast_expr::is_equal(const isl::id_to_ast_expr &hmap2) const
+isl::id_to_ast_expr id_to_ast_expr::drop(isl::id key) const
 {
-  if (!ptr || hmap2.is_null())
+  if (!ptr || key.is_null())
     exception::throw_invalid("NULL input", __FILE__, __LINE__);
   auto saved_ctx = ctx();
   options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
-  auto res = isl_id_to_ast_expr_is_equal(get(), hmap2.get());
+  auto res = isl_id_to_ast_expr_drop(copy(), key.release());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::id_to_ast_expr id_to_ast_expr::drop(const std::string &key) const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return this->drop(isl::id(ctx(), key));
+}
+
+bool id_to_ast_expr::is_equal(const isl::id_to_ast_expr &hbase2) const
+{
+  if (!ptr || hbase2.is_null())
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_to_ast_expr_is_equal(get(), hbase2.get());
   if (res < 0)
     exception::throw_last_error(saved_ctx);
   return res;
@@ -11684,13 +11963,32 @@ isl::ctx id_to_id::ctx() const {
   return isl::ctx(isl_id_to_id_get_ctx(ptr));
 }
 
-bool id_to_id::is_equal(const isl::id_to_id &hmap2) const
+isl::id_to_id id_to_id::drop(isl::id key) const
 {
-  if (!ptr || hmap2.is_null())
+  if (!ptr || key.is_null())
     exception::throw_invalid("NULL input", __FILE__, __LINE__);
   auto saved_ctx = ctx();
   options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
-  auto res = isl_id_to_id_is_equal(get(), hmap2.get());
+  auto res = isl_id_to_id_drop(copy(), key.release());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::id_to_id id_to_id::drop(const std::string &key) const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  return this->drop(isl::id(ctx(), key));
+}
+
+bool id_to_id::is_equal(const isl::id_to_id &hbase2) const
+{
+  if (!ptr || hbase2.is_null())
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_id_to_id_is_equal(get(), hbase2.get());
   if (res < 0)
     exception::throw_last_error(saved_ctx);
   return res;
@@ -19124,6 +19422,54 @@ isl::pw_aff pw_aff::neg() const
   return manage(res);
 }
 
+isl::set pw_aff::neg_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_pw_aff_neg_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::set pw_aff::non_zero_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_pw_aff_non_zero_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::set pw_aff::nonneg_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_pw_aff_nonneg_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
+isl::set pw_aff::nonpos_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_pw_aff_nonpos_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
+}
+
 isl::pw_aff pw_aff::param_on_domain(isl::set domain, isl::id id)
 {
   if (domain.is_null() || id.is_null())
@@ -19207,6 +19553,18 @@ bool pw_aff::plain_is_equal(const isl::aff &pwaff2) const
   if (!ptr)
     exception::throw_invalid("NULL input", __FILE__, __LINE__);
   return this->plain_is_equal(isl::pw_aff(pwaff2));
+}
+
+isl::set pw_aff::pos_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_pw_aff_pos_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
 }
 
 isl::pw_multi_aff pw_aff::preimage_domain_wrapped_domain(const isl::pw_multi_aff &pma2) const
@@ -19662,6 +20020,18 @@ isl::pw_aff pw_aff::union_add(const isl::aff &pwaff2) const
   if (!ptr)
     exception::throw_invalid("NULL input", __FILE__, __LINE__);
   return this->union_add(isl::pw_aff(pwaff2));
+}
+
+isl::set pw_aff::zero_set() const
+{
+  if (!ptr)
+    exception::throw_invalid("NULL input", __FILE__, __LINE__);
+  auto saved_ctx = ctx();
+  options_scoped_set_on_error saved_on_error(saved_ctx, exception::on_error);
+  auto res = isl_pw_aff_zero_set(copy());
+  if (!res)
+    exception::throw_last_error(saved_ctx);
+  return manage(res);
 }
 
 inline std::ostream &operator<<(std::ostream &os, const pw_aff &obj)
