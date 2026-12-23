@@ -768,7 +768,7 @@ define i32 @freeze_neon_smaxv_v16i8(<16 x i8> %a0) nounwind {
 ; CHECK-SD-LABEL: freeze_neon_smaxv_v16i8:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    smaxv b0, v0.16b
-; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: freeze_neon_smaxv_v16i8:
@@ -786,7 +786,7 @@ define i32 @freeze_neon_sminv_v16i8(<16 x i8> %a0) nounwind {
 ; CHECK-SD-LABEL: freeze_neon_sminv_v16i8:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sminv b0, v0.16b
-; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: freeze_neon_sminv_v16i8:
@@ -804,7 +804,7 @@ define i32 @freeze_neon_umaxv_v16i8(<16 x i8> %a0) nounwind {
 ; CHECK-SD-LABEL: freeze_neon_umaxv_v16i8:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    umaxv b0, v0.16b
-; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: freeze_neon_umaxv_v16i8:
@@ -822,7 +822,7 @@ define i32 @freeze_neon_uminv_v16i8(<16 x i8> %a0) nounwind {
 ; CHECK-SD-LABEL: freeze_neon_uminv_v16i8:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    uminv b0, v0.16b
-; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    fmov w0, s0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: freeze_neon_uminv_v16i8:
