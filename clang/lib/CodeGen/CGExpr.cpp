@@ -7363,6 +7363,7 @@ RValue CodeGenFunction::EmitCall(QualType CalleeType,
     const FunctionDecl *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl);
     if (FD && FD->getIdentifier() && FD->getName() == "sqrt" &&
         FD->getDeclContext()->getRedeclContext()->isTranslationUnit() &&
+        FD->isExternallyVisible() && !FD->isFunctionTemplateSpecialization() &&
         FD->getNumParams() == 1 &&
         getContext().hasSameUnqualifiedType(FD->getParamDecl(0)->getType(),
                                             FD->getReturnType()) &&

@@ -70,4 +70,16 @@ __device__ float sqrtcall(float a) {
   return sqrt(a);
 }
 
+static __device__ _Float16 sqrt(_Float16 x) { return x; }
+
+template <typename T> __device__ T sqrt(T x) { return x; }
+
+// Static functions and template specializations are not the library sqrt.
+// COMMON-LABEL: @_Z14sqrtnonlibcall
+// COMMON: call{{.*}} half @_ZL4sqrtDF16_({{[^!]*$}}
+// COMMON: call{{.*}} float @_Z4sqrtIfET_S0_({{[^!]*$}}
+__device__ float sqrtnonlibcall(_Float16 h, float f) {
+  return sqrt(h) + sqrt<float>(f);
+}
+
 // NCRSQRT: ![[MD]] = !{float 2.500000e+00}
