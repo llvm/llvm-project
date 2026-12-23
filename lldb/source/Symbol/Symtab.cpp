@@ -1199,8 +1199,8 @@ static uint32_t GetLanguagePluginsHash() {
     if (info.enabled)
       names.push_back(info.name);
   llvm::sort(names);
-  // Equals the hash of the names joined with commas. It is in cache file names,
-  // so it must not change.
+  // The same as djbHash(join(names, ",")), without building the joined
+  // string.  The hash is in cache file names, so it must not change.
   uint32_t hash = llvm::djbHash("");
   for (auto [i, name] : llvm::enumerate(names)) {
     if (i != 0)
@@ -1210,9 +1210,11 @@ static uint32_t GetLanguagePluginsHash() {
   return hash;
 }
 
-/// Returns the index cache key for data of type \a kind derived from the
-/// symbol table of \a objfile. The key has hashes of the language plugins and
-/// of ObjectFile::GetSymtabSourcesHash(), which determine the data's names.
+/// Return the index cache key for data of type \a kind made from \a objfile's
+/// symbol table.  \a kind includes the version of that data's cache file
+/// format.  The key has a hash of the enabled language plugins and, if there
+/// is one, ObjectFile::GetSymtabSourcesHash(), as both decide which names the
+/// data holds.
 static std::string GetCacheKeyForKind(ObjectFile *objfile,
                                       llvm::StringRef kind) {
   std::string key;

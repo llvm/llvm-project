@@ -781,9 +781,14 @@ public:
   /// like DataFileCache's CacheSignature does.
   uint32_t GetCacheHash();
 
-  /// A hash of the other object files that ParseSymtab() parses symbols from
-  /// (e.g. an ELF file's separate debug file or .gnu_debugdata), or 0 if there
-  /// are none. Symtab's cache keys include it, see Symtab::GetCacheKey().
+  /// Return a hash that identifies the other object file that ParseSymtab()
+  /// parses this file's symbols from, e.g. an ELF file's separate debug file
+  /// or decompressed .gnu_debugdata, or 0 if there is none.
+  ///
+  /// A nonzero hash is in Symtab's cache keys, see Symtab::GetCacheKey(), so
+  /// it must be the same from one lldb session to the next.  ObjectFileELF
+  /// returns the other file's GetCacheHash(), a hash of its path, type and
+  /// strata, not of its contents.
   virtual uint32_t GetSymtabSourcesHash() { return 0; }
 
   static lldb::DataBufferSP MapFileData(const FileSpec &file, uint64_t Size,

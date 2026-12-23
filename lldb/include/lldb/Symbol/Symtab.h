@@ -270,12 +270,15 @@ public:
   /// so lldb builds with different versions use different cache files, rather
   /// than removing each other's.
   ///
-  /// The key ends with a hash of the names of the enabled language plugins,
-  /// as they determine how symbol names are demangled and indexed. An LLDB
-  /// with different language plugins, for example one that supports Swift,
-  /// uses its own cache file for the same object file. A hash of any other
-  /// files that the symbols are parsed from follows, see
-  /// ObjectFile::GetSymtabSourcesHash().
+  /// After the object file's hash comes a hash of the names of the enabled
+  /// language plugins, as they determine how symbol names are demangled and
+  /// indexed.  An lldb with different language plugins, for example one that
+  /// supports Swift, uses its own cache file for the same object file.
+  ///
+  /// If the symbols are parsed from another file, e.g. an ELF file's separate
+  /// debug file, the key ends with a hash of that file, see
+  /// ObjectFile::GetSymtabSourcesHash().  So a module with the debug file
+  /// doesn't load the symbol table that was cached without it.
   ///
   /// \return
   ///   The unique cache key used to save and retrieve data from the index

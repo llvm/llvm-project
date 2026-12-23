@@ -832,10 +832,11 @@ Symbols:
   ASSERT_NE(nullptr, real);
 }
 
-// Only an LLDB that can decompress an ELF file's .gnu_debugdata parses the
-// symbols from the .symtab in it, so then the symbol table's cache keys end
-// with a hash of the decompressed file, see GetSymtabSourcesHash(). Other
-// files' keys have no such hash.
+// Test that the cache key of a symbol table parsed from the .symtab inside
+// .gnu_debugdata ends with a hash of the decompressed file, and that a file
+// whose symbols are all its own has no such hash.  Only an lldb with xz
+// support decompresses .gnu_debugdata; without it, all we can check is that
+// the hash is 0.
 TEST_F(ObjectFileELFTest, SymtabSourcesHash) {
   // The input of minidebuginfo-find-symbols.yaml.
   auto mini_debug_info = TestFile::fromYaml(R"(

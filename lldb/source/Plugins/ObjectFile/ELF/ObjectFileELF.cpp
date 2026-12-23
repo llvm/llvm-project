@@ -3544,8 +3544,9 @@ uint32_t ObjectFileELF::GetSymtabSourcesHash() {
   if (module_obj_file && module_obj_file != this)
     return module_obj_file->GetSymtabSourcesHash();
 
-  // The symbol table section that ParseSymtab() parses can be another object
-  // file's, from a separate debug file or a decompressed .gnu_debugdata. That
+  // ParseModuleSymbolTables() parses the first .symtab in the module's section
+  // list, which can be another object file's: SymbolVendorELF adds a separate
+  // debug file's, and CreateSections() a decompressed .gnu_debugdata's.  That
   // file decides which symbols there are.
   SectionList *section_list = module_sp->GetSectionList();
   if (!section_list)

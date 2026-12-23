@@ -1462,9 +1462,10 @@ Symbols:
 ...
 )";
 
-/// Keeps \a temp_file, which closes it, and returns its path; the caller
-/// removes the file. On Windows a TempFile that isn't kept is delete-pending,
-/// and no one else can open it, like the object file of a separate debug file.
+/// Keep \a temp_file, which closes it, and return its path; the caller
+/// removes the file.  On Windows a TempFile that isn't kept is
+/// delete-pending and no one else can open it, so lldb couldn't open it as
+/// a separate debug file.
 static llvm::Expected<std::string>
 KeepTempFile(llvm::sys::fs::TempFile &temp_file) {
   std::string path = temp_file.TmpName;
@@ -1473,14 +1474,17 @@ KeepTempFile(llvm::sys::fs::TempFile &temp_file) {
   return path;
 }
 
-// On ELF, a separate debug file's .symtab replaces the module's, see
-// SymbolVendorELF, as does the .symtab in a .gnu_debugdata section if LLDB can
-// decompress it. So the symbol table's cache key says which file the symbols
-// come from, or the stripped library's cached symbol table would be used with
-// the debug file, without the names that only the debug file has.
+// SymbolVendorELF adds a separate debug file's .symtab to the module's
+// sections, in place of the module's own if it has one, and ObjectFileELF
+// does the same with the .symtab inside .gnu_debugdata.  Test that the symbol
+// table's cache key says which file the symbols come from, so that a module
+// with the debug file doesn't load the stripped library's cached symbol
+// table, which lacks the names only the debug file has.
 TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeys) {
   SubsystemRAII<SymbolLocatorDefault, SymbolVendorELF> plugins;
   // A stripped library, whose symbol table is cached without a debug file.
+  // It must load from the cache, or the module with the debug file below
+  // would parse its symbols even if it had the stripped library's key.
   CachedSymbolsFile file;
   ASSERT_THAT_ERROR(file.CreateFromYaml(kStrippedLibraryYAML.str()),
                     llvm::Succeeded());
@@ -1512,7 +1516,9 @@ TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeys) {
         Symtab::eVisibilityAny);
   };
 
-  // Module::GetSymtab() finds the debug file before the symbols are parsed.
+  // Module::GetSymtab() runs SymbolVendorELF, which adds the debug file's
+  // .symtab to the module's sections, before the symbols are parsed or
+  // loaded from the cache.
   ModuleSP module_sp = make_module_with_debug_file();
   Symtab *symtab = module_sp->GetSymtab();
   ASSERT_NE(symtab, nullptr);
@@ -3125,8 +3131,9 @@ Symbols:
   const std::pair<const char *, std::function<std::string()>> kinds[] = {
       {"symtab", [&] { return symtab->GetCacheKey(); }},
   };
-  // The key ends with a hash of the enabled language plugins' names. It is in
-  // the names of cache files, so this format must not change.
+  // The file has no separate debug file, so the key ends with the hash of the
+  // enabled language plugins' names.  It is in cache file names, so it must
+  // stay the djbHash of the sorted names joined with commas.
   auto expected_suffix = [] {
     std::vector<std::string> names;
     for (const RegisteredPluginInfo &info :
