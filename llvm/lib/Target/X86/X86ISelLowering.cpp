@@ -52711,7 +52711,8 @@ static SDValue combineShiftRightLogical(SDNode *N, SelectionDAG &DAG,
       CC = ISD::SETEQ;
     else
       X = N0;
-    if (X.getOpcode() == ISD::VECREDUCE_UMAX) {
+    if (X.getOpcode() == ISD::VECREDUCE_OR ||
+        X.getOpcode() == ISD::VECREDUCE_UMAX) {
       SDValue V = X.getOperand(0);
       EVT VecVT = V.getValueType();
       if (DAG.getTargetLoweringInfo().isTypeLegal(VecVT) &&

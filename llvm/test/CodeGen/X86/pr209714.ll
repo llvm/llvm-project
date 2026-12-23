@@ -207,62 +207,41 @@ define i32 @reduce_umax_v4i32_signbit(ptr %pa, ptr %pb) {
 define i32 @reduce_or_v4f32_signbit(<4 x float> %a, <4 x float> %b) {
 ; X86-SSE-LABEL: reduce_or_v4f32_signbit:
 ; X86-SSE:       # %bb.0:
-; X86-SSE-NEXT:    pand %xmm1, %xmm0
-; X86-SSE-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
-; X86-SSE-NEXT:    por %xmm0, %xmm1
-; X86-SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[1,1,1,1]
-; X86-SSE-NEXT:    por %xmm1, %xmm0
-; X86-SSE-NEXT:    movd %xmm0, %eax
-; X86-SSE-NEXT:    notl %eax
-; X86-SSE-NEXT:    shrl $31, %eax
+; X86-SSE-NEXT:    andps %xmm1, %xmm0
+; X86-SSE-NEXT:    movmskps %xmm0, %ecx
+; X86-SSE-NEXT:    xorl %eax, %eax
+; X86-SSE-NEXT:    testl %ecx, %ecx
+; X86-SSE-NEXT:    sete %al
 ; X86-SSE-NEXT:    retl
 ;
 ; X64-SSE-LABEL: reduce_or_v4f32_signbit:
 ; X64-SSE:       # %bb.0:
-; X64-SSE-NEXT:    pand %xmm1, %xmm0
-; X64-SSE-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
-; X64-SSE-NEXT:    por %xmm0, %xmm1
-; X64-SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[1,1,1,1]
-; X64-SSE-NEXT:    por %xmm1, %xmm0
-; X64-SSE-NEXT:    movd %xmm0, %eax
-; X64-SSE-NEXT:    notl %eax
-; X64-SSE-NEXT:    shrl $31, %eax
+; X64-SSE-NEXT:    andps %xmm1, %xmm0
+; X64-SSE-NEXT:    movmskps %xmm0, %ecx
+; X64-SSE-NEXT:    xorl %eax, %eax
+; X64-SSE-NEXT:    testl %ecx, %ecx
+; X64-SSE-NEXT:    sete %al
 ; X64-SSE-NEXT:    retq
 ;
 ; X86-AVX-LABEL: reduce_or_v4f32_signbit:
 ; X86-AVX:       # %bb.0:
-; X86-AVX-NEXT:    vpand %xmm0, %xmm1, %xmm0
-; X86-AVX-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
-; X86-AVX-NEXT:    vpor %xmm1, %xmm0, %xmm0
-; X86-AVX-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
-; X86-AVX-NEXT:    vpor %xmm1, %xmm0, %xmm0
-; X86-AVX-NEXT:    vmovd %xmm0, %eax
-; X86-AVX-NEXT:    notl %eax
-; X86-AVX-NEXT:    shrl $31, %eax
+; X86-AVX-NEXT:    xorl %eax, %eax
+; X86-AVX-NEXT:    vtestps %xmm0, %xmm1
+; X86-AVX-NEXT:    sete %al
 ; X86-AVX-NEXT:    retl
 ;
 ; X64-AVX-LABEL: reduce_or_v4f32_signbit:
 ; X64-AVX:       # %bb.0:
-; X64-AVX-NEXT:    vpand %xmm0, %xmm1, %xmm0
-; X64-AVX-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
-; X64-AVX-NEXT:    vpor %xmm1, %xmm0, %xmm0
-; X64-AVX-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
-; X64-AVX-NEXT:    vpor %xmm1, %xmm0, %xmm0
-; X64-AVX-NEXT:    vmovd %xmm0, %eax
-; X64-AVX-NEXT:    notl %eax
-; X64-AVX-NEXT:    shrl $31, %eax
+; X64-AVX-NEXT:    xorl %eax, %eax
+; X64-AVX-NEXT:    vtestps %xmm0, %xmm1
+; X64-AVX-NEXT:    sete %al
 ; X64-AVX-NEXT:    retq
 ;
 ; AVX512-LABEL: reduce_or_v4f32_signbit:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpand %xmm0, %xmm1, %xmm0
-; AVX512-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
-; AVX512-NEXT:    vpor %xmm1, %xmm0, %xmm0
-; AVX512-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
-; AVX512-NEXT:    vpor %xmm1, %xmm0, %xmm0
-; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    notl %eax
-; AVX512-NEXT:    shrl $31, %eax
+; AVX512-NEXT:    xorl %eax, %eax
+; AVX512-NEXT:    vtestps %xmm0, %xmm1
+; AVX512-NEXT:    sete %al
 ; AVX512-NEXT:    retq
   %ai = bitcast <4 x float> %a to <4 x i32>
   %bi = bitcast <4 x float> %b to <4 x i32>
