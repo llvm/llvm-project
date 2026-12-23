@@ -50,6 +50,18 @@ define i32 @shl_lt_srl_no_nuw(i32 %x) {
   ret i32 %srl
 }
 
+; The shift amounts are equal but not constant. Only the
+; (srl (shl nuw x, y), y) -> x fold applies.
+define i32 @shl_srl_same_var(i32 %x, i32 %y) {
+; CHECK-LABEL: shl_srl_same_var:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    retq
+  %shl = shl nuw i32 %x, %y
+  %srl = lshr i32 %shl, %y
+  ret i32 %srl
+}
+
 ; The mask fold requires a single use of the shl. This one does not.
 define i32 @shl_gt_srl_multi_use(i32 %x, ptr %p) {
 ; CHECK-LABEL: shl_gt_srl_multi_use:
