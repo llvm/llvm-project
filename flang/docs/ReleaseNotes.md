@@ -168,7 +168,44 @@ page](https://llvm.org/releases/).
   built against. For instance, they are 8 bytes on 64-bit Linux with glibc
   instead of 2 and 4 bytes.
 
+- The kind constants of the intrinsic modules `ISO_FORTRAN_ENV` and
+  `ISO_C_BINDING` now reflect the target and the
+  `-fdisable-integer-N` and `-fdisable-real-N` options of the compilation that
+  uses the module, instead of the configuration used to build the module files.
+  In particular:
+  - `-fdisable-integer-N` now also disables `UNSIGNED(N)`, but not
+    `LOGICAL(N)`. The INTEGER and UNSIGNED constants follow it, e.g. `INT16`,
+    `UINT16`, `INT128`, `UINT128`, `C_INT16_T`, `C_SHORT`, `C_INT_LEAST16_T`,
+    `C_INT128_T`, and `C_UINT128_T` become negative when the kind is disabled,
+    and `INTEGER_KINDS` omits the disabled kinds. `LOGICAL16` and
+    `LOGICAL_KINDS` are not affected.
+  - `BFLOAT16`, `REAL80`, `REAL128`, `C_LONG_DOUBLE`, and `C_FLOAT128` become
+    negative when disabled by `-fdisable-real-N`, and `REAL_KINDS` omits the
+    disabled kinds. `REAL16` (kind 2) is not affected.
+  - `C_UINTMAX_T` is now `C_UINT64_T` on all targets, matching `C_INTMAX_T`.
+    It was `C_UINT128_T` on targets other than PowerPC and Windows.
+  - Flang-RT no longer defines the `_QMiso_fortran_env_implEC*` symbols for
+    these constants; the compilation that uses the module defines them
+    instead. Object files compiled by earlier Flang versions that reference
+    these symbols need to be recompiled.
+
+  All compilation units of a program should be compiled with the same
+  `-fdisable-*` and `-fdefault-*` options. Array constants such as
+  `INTEGER_KINDS` are emitted with the same symbol name into every object
+  file that needs them, and the linker keeps only one copy, so units compiled
+  with different options can observe the other unit's values. Similarly, with
+  OpenMP offloading the host and device compilations evaluate these constants
+  for their own targets and can see different values, e.g. for
+  `C_LONG_DOUBLE`.
+
+
 ## New Compiler Flags
+- Added `-fdisable-real-16`, which disables REAL(KIND=16) and COMPLEX(KIND=16)
+  like the existing `-fdisable-real-3` and `-fdisable-real-10`. The
+  `-fdisable-real-N` and `-fdisable-integer-N` options are now forwarded by the
+  compiler driver to the frontend; previously they had to be passed with
+  `-Xflang`.
+
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
   for the change in default behavior.

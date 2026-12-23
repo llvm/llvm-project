@@ -229,7 +229,8 @@ end
 * When kind-param is used for REAL literals, allow a matching exponent letter
 * Quad precision REAL literals with `Q`
 * The `ISO_C_BINDING` module exports the named constants `c_float128` and
-  `c_float128_complex` (both with the value 16), the kind parameter for
+  `c_float128_complex` (both with the value 16, unless using
+  -fdisable-real-16), the kind parameter for
   128-bit (quad precision) real and complex C interoperable types. These
   extensions are gfortran-compatible.
 * The `ISO_C_BINDING` module exports the named constants `c_float16` and

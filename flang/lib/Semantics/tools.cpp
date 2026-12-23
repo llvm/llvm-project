@@ -65,6 +65,24 @@ const Scope *FindModuleFileContaining(const Scope &start) {
       start, [](const Scope &scope) { return scope.IsModuleFile(); });
 }
 
+bool AllowsDisabledIntrinsicKinds(const Scope &scope) {
+  // Intrinsic module files might be USE'd into a cross-compilation or into a
+  // compilation with a disabled REAL kind.
+  if (const Scope *modFileScope = FindModuleFileContaining(scope);
+      modFileScope && modFileScope->parent().IsIntrinsicModules()) {
+    return true;
+  }
+
+  // When building ieee_arithmetic itself, which declares specific
+  // procedures for all REAL kinds, enabled or not.
+  if (const Scope *module = FindModuleContaining(scope);
+      module && module->GetName() == "ieee_arithmetic") {
+    return true;
+  }
+
+  return false;
+}
+
 const Scope &GetProgramUnitContaining(const Scope &start) {
   CHECK(!start.IsTopLevel());
   return DEREF(FindScopeContaining(start, [](const Scope &scope) {

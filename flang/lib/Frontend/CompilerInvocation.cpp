@@ -658,6 +658,9 @@ static void parseTargetArgs(TargetOptions &opts, llvm::opt::ArgList &args) {
   if (args.hasArg(clang::options::OPT_fdisable_real_10))
     opts.disabledRealKinds.push_back(10);
 
+  if (args.hasArg(clang::options::OPT_fdisable_real_16))
+    opts.disabledRealKinds.push_back(16);
+
   if (args.hasArg(clang::options::OPT_fdisable_real_3))
     opts.disabledRealKinds.push_back(3);
 
@@ -2130,6 +2133,14 @@ void CompilerInvocation::setDefaultPredefinitions() {
     fortranOptions.predefinitions.emplace_back("__linux__", "1");
   } else if (targetTriple.isOSAIX()) {
     fortranOptions.predefinitions.emplace_back("_AIX", "1");
+  } else if (targetTriple.isOSDarwin()) {
+    fortranOptions.predefinitions.emplace_back("__APPLE__", "1");
+  } else if (targetTriple.isOSWindows()) {
+    fortranOptions.predefinitions.emplace_back("_WIN32", "1");
+    if (targetTriple.isWindowsGNUEnvironment()) {
+      fortranOptions.predefinitions.emplace_back("__MINGW32__", "1");
+      fortranOptions.predefinitions.emplace_back("__MINGW64__", "1");
+    }
   }
 
   switch (targetTriple.getArch()) {

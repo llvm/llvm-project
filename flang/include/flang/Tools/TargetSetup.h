@@ -76,8 +76,10 @@ namespace Fortran::tools {
     targetCharacteristics.DisableType(common::TypeCategory::Complex, realKind);
   }
 
-  for (auto intKind : targetOptions.disabledIntegerKinds)
+  for (auto intKind : targetOptions.disabledIntegerKinds) {
     targetCharacteristics.DisableType(common::TypeCategory::Integer, intKind);
+    targetCharacteristics.DisableType(common::TypeCategory::Unsigned, intKind);
+  }
 
   targetCharacteristics.set_compilerOptionsString(compilerOptions)
       .set_compilerVersionString(compilerVersion);
