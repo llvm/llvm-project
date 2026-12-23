@@ -1037,7 +1037,7 @@ public:
   /// \p Predicate on Range.Start, possibly decreasing Range.End such that the
   /// returned value holds for the entire \p Range.
   static bool
-  getDecisionAndClampRange(const std::function<bool(ElementCount)> &Predicate,
+  getDecisionAndClampRange(function_ref<bool(ElementCount)> Predicate,
                            VFRange &Range);
 
   /// \return A VPlan for the most profitable epilogue vectorization, with its
