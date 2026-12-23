@@ -1065,6 +1065,16 @@ public:
                               LiveIntervals &LIS) const
   { return true; }
 
+  /// Return false if the coalescer must not replace \p VirtReg with the
+  /// reserved register \p PhysReg. A COPY has no register class constraints, so
+  /// a target has to refuse when that would leave a copy between \p PhysReg and
+  /// a register that it cannot be copied to or from.
+  virtual bool
+  shouldCoalesceReservedPhysReg(Register VirtReg, MCRegister PhysReg,
+                                const MachineRegisterInfo &MRI) const {
+    return true;
+  }
+
   /// Region split has a high compile time cost especially for large live range.
   /// This method is used to decide whether or not \p VirtReg should
   /// go through this expensive splitting heuristic.
