@@ -866,28 +866,32 @@ public:
     const MemoryBuffer *MB = SM.getMemoryBuffer(CheckBufferID);
     const char *BufStart = MB->getBufferStart();
     StringRef Pat(BufStart, MB->getBufferEnd() - BufStart);
-    size_t CheckLocStart = CheckLoc.getPointer() - BufStart;
 
-    // Find the end of the directive (e.g., "CHECK:") or command-line option
-    // (e.g., "-implicit-check-not=") before CheckLoc.
-    size_t P = Pat.rfind_if_not(isSpace, CheckLocStart);
+    // If this is a directive, extract it from the buffer.
     auto IsEOL = [](char C) { return C == '\n' || C == '\r'; };
-    assert(P != StringRef::npos &&
-           Pat.substr(P, CheckLocStart - P).find_if(IsEOL) == StringRef::npos &&
-           "expected directive or command-line option on the pattern line");
+    if (CheckBufferID == CheckFileBufferID) {
+      // Find the end of the directive (e.g., "CHECK:").
+      size_t CheckLocStart = CheckLoc.getPointer() - BufStart;
+      size_t P = Pat.rfind_if_not(isSpace, CheckLocStart);
+      assert(P != StringRef::npos &&
+             Pat.substr(P, CheckLocStart - P).find_if(IsEOL) ==
+                 StringRef::npos &&
+             "expected directive on the pattern line");
 
-    // Skip any modifier list, which might contain spaces (e.g.,
-    // "CHECK{ LITERAL, LITERAL }:").
-    if (Pat.take_front(P + 1).ends_with("}:"))
-      P = Pat.rfind('{', P);
+      // Skip any directive modifier list (e.g., "CHECK{ LITERAL, LITERAL }:").
+      if (Pat.take_front(P + 1).ends_with("}:"))
+        P = Pat.rfind('{', P);
 
-    // Find the start, and trim off everything before it.
-    P = Pat.rfind_if(isSpace, P);
-    if (P != StringRef::npos)
-      Pat = Pat.drop_front(P + 1);
+      // Find the start, and trim off everything before it.  The start might be
+      // preceded immediately by a non-whitespace character (e.g., "#CHECK:").
+      P = Pat.rfind_if(
+          [](char C) { return !isAlnum(C) && C != '-' && C != '_'; }, P);
+      if (P != StringRef::npos)
+        Pat = Pat.drop_front(P + 1);
 
-    // Trim off all lines after the pattern.
-    Pat = Pat.take_until(IsEOL);
+      // Trim off all lines after the pattern.
+      Pat = Pat.take_until(IsEOL);
+    }
 
     // Add the annotations.
     addAnnotation(MRD, "for: " + std::string(Pat));

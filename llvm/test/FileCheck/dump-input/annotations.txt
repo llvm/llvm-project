@@ -1308,43 +1308,111 @@
 ;    SEARCH-LINE-BOUNDS-NEXT:>>>>>>
 
 ;--------------------------------------------------
-; Directive modifier list
+; Directive formatting
 ;
-; Check that spaces in the modifier list do not break "at:" annotations.
+; Check that "for:" annotations can handle various characters in modifier lists,
+; prefixes, and formatting.
 ;--------------------------------------------------
 
-; RUN: echo 'x: foo' >  %t.in
-; RUN: echo 'y: foo' >> %t.in
+; RUN: echo '1: foo' >  %t.in
+; RUN: echo '2: foo' >> %t.in
+; RUN: echo '3: foo' >> %t.in
+; RUN: echo '4: foo' >> %t.in
+; RUN: echo '5: foo' >> %t.in
+; RUN: echo '6: foo' >> %t.in
+; RUN: echo '7: foo' >> %t.in
+; RUN: echo '8: foo' >> %t.in
 
-; RUN: echo 'CHECK-LABEL: x:'                >  %t.chk
+; RUN: echo 'CHECK-LABEL: 1:'                >  %t.chk
 ; RUN: echo 'CHECK{LITERAL}: bar'            >> %t.chk
-; RUN: echo 'CHECK-LABEL: y:'                >> %t.chk
+; RUN: echo 'CHECK-LABEL: 2:'                >> %t.chk
 ; RUN: echo 'CHECK{ LITERAL, LITERAL }: bar' >> %t.chk
+; RUN: echo 'CHECK-LABEL: 3:'                >> %t.chk
+; RUN: echo 'CHECK:bar'                      >> %t.chk
+; RUN: echo 'CHECK-LABEL: 4:'                >> %t.chk
+; RUN: echo ' CHECK: bar'                    >> %t.chk
+; RUN: echo 'CHECK-LABEL: 5:'                >> %t.chk
+; RUN: echo '; CHECK: bar'                   >> %t.chk
+; RUN: echo 'CHECK-LABEL: 6:'                >> %t.chk
+; RUN: echo ';CHECK: bar'                    >> %t.chk
+; RUN: echo 'CHECK-LABEL: 7:'                >> %t.chk
+; RUN: echo '#CHECK: bar'                    >> %t.chk
+; RUN: echo 'CHECK-LABEL: 8:'                >> %t.chk
+; RUN: echo 'check-012_XYZ: bar'             >> %t.chk
 
-; REDEFINE: %{pre} = LITERAL
+; REDEFINE: %{opts} = -check-prefixes=CHECK,check-012_XYZ
+; REDEFINE: %{pre} = DIR-FORMAT
 ; RUN: not %{run-vv}
 ; RUN: not %{run-v}
 ; RUN: not %{run}
+; REDEFINE: %{opts} =
 
 ; Verbose diagnostics are suppressed but not errors.
-; LITERAL:{{.*}}error:{{.*}}
-; LITERAL:{{.*}}error:{{.*}}
+; DIR-FORMAT-COUNT-8:{{.*}}error:{{.*}}
 
-;         LITERAL:<<<<<<
-;    LITERAL-NEXT:              1: x: foo 
-;  LITERAL-V-NEXT:label:1'0        ^~
-;  LITERAL-V-NEXT:label:1'1        ^~
-;    LITERAL-NEXT:check:2'0         {       search range start (exclusive)
-;    LITERAL-NEXT:check:2'1                 error: no match found in search range
-;    LITERAL-NEXT:check:2'2                 for: CHECK{LITERAL}: bar
-;    LITERAL-NEXT:check:2'3                 at: [[CHK_FILE]]:2
-;    LITERAL-NEXT:check:2'4           ?     possible intended match
-;    LITERAL-NEXT:              2: y: foo 
-;  LITERAL-V-NEXT:label:3          ^~
-;    LITERAL-NEXT:check:2'5          }      search range end (exclusive)
-;    LITERAL-NEXT:check:4'0         {     } search range (exclusive bounds)
-;    LITERAL-NEXT:check:4'1                 error: no match found in search range
-;    LITERAL-NEXT:check:4'2                 for: CHECK{ LITERAL, LITERAL }: bar
-;    LITERAL-NEXT:check:4'3                 at: [[CHK_FILE]]:4
-;    LITERAL-NEXT:check:4'4           ?     possible intended match
-;    LITERAL-NEXT:>>>>>>
+;         DIR-FORMAT:<<<<<<
+;    DIR-FORMAT-NEXT:              1: 1: foo 
+;  DIR-FORMAT-V-NEXT:label:1'0        ^~
+;  DIR-FORMAT-V-NEXT:label:1'1        ^~
+;    DIR-FORMAT-NEXT:check:2'0         {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:2'1                 error: no match found in search range
+;    DIR-FORMAT-NEXT:check:2'2                 for: CHECK{LITERAL}: bar
+;    DIR-FORMAT-NEXT:check:2'3                 at: [[CHK_FILE]]:2
+;    DIR-FORMAT-NEXT:check:2'4           ?     possible intended match
+;    DIR-FORMAT-NEXT:              2: 2: foo 
+;  DIR-FORMAT-V-NEXT:label:3          ^~
+;    DIR-FORMAT-NEXT:check:2'5          }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:4'0         {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:4'1                 error: no match found in search range
+;    DIR-FORMAT-NEXT:check:4'2                 for: CHECK{ LITERAL, LITERAL }: bar
+;    DIR-FORMAT-NEXT:check:4'3                 at: [[CHK_FILE]]:4
+;    DIR-FORMAT-NEXT:check:4'4           ?     possible intended match
+;    DIR-FORMAT-NEXT:              3: 3: foo 
+;  DIR-FORMAT-V-NEXT:label:5          ^~
+;    DIR-FORMAT-NEXT:check:4'5          }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:6'0         {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:6'1                 error: no match found in search range
+;    DIR-FORMAT-NEXT:check:6'2                 for: CHECK:bar
+;    DIR-FORMAT-NEXT:check:6'3                 at: [[CHK_FILE]]:6
+;    DIR-FORMAT-NEXT:check:6'4           ?     possible intended match
+;    DIR-FORMAT-NEXT:              4: 4: foo 
+;  DIR-FORMAT-V-NEXT:label:7          ^~
+;    DIR-FORMAT-NEXT:check:6'5          }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:8'0         {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:8'1                 error: no match found in search range
+;    DIR-FORMAT-NEXT:check:8'2                 for: CHECK: bar
+;    DIR-FORMAT-NEXT:check:8'3                 at: [[CHK_FILE]]:8
+;    DIR-FORMAT-NEXT:check:8'4           ?     possible intended match
+;    DIR-FORMAT-NEXT:              5: 5: foo 
+;  DIR-FORMAT-V-NEXT:label:9          ^~
+;    DIR-FORMAT-NEXT:check:8'5          }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:10'0        {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:10'1                error: no match found in search range
+;    DIR-FORMAT-NEXT:check:10'2                for: CHECK: bar
+;    DIR-FORMAT-NEXT:check:10'3                at: [[CHK_FILE]]:10
+;    DIR-FORMAT-NEXT:check:10'4          ?     possible intended match
+;    DIR-FORMAT-NEXT:              6: 6: foo 
+;  DIR-FORMAT-V-NEXT:label:11         ^~
+;    DIR-FORMAT-NEXT:check:10'5         }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:12'0        {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:12'1                error: no match found in search range
+;    DIR-FORMAT-NEXT:check:12'2                for: CHECK: bar
+;    DIR-FORMAT-NEXT:check:12'3                at: [[CHK_FILE]]:12
+;    DIR-FORMAT-NEXT:check:12'4          ?     possible intended match
+;    DIR-FORMAT-NEXT:              7: 7: foo 
+;  DIR-FORMAT-V-NEXT:label:13         ^~
+;    DIR-FORMAT-NEXT:check:12'5         }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:14'0        {       search range start (exclusive)
+;    DIR-FORMAT-NEXT:check:14'1                error: no match found in search range
+;    DIR-FORMAT-NEXT:check:14'2                for: CHECK: bar
+;    DIR-FORMAT-NEXT:check:14'3                at: [[CHK_FILE]]:14
+;    DIR-FORMAT-NEXT:check:14'4          ?     possible intended match
+;    DIR-FORMAT-NEXT:              8: 8: foo 
+;  DIR-FORMAT-V-NEXT:label:15         ^~
+;    DIR-FORMAT-NEXT:check:14'5         }      search range end (exclusive)
+;    DIR-FORMAT-NEXT:check:16'0        {     } search range (exclusive bounds)
+;    DIR-FORMAT-NEXT:check:16'1                error: no match found in search range
+;    DIR-FORMAT-NEXT:check:16'2                for: check-012_XYZ: bar
+;    DIR-FORMAT-NEXT:check:16'3                at: [[CHK_FILE]]:16
+;    DIR-FORMAT-NEXT:check:16'4          ?     possible intended match
+;    DIR-FORMAT-NEXT:>>>>>>
