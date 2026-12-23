@@ -2458,6 +2458,19 @@ static void computeKnownBitsFromOperator(const Operator *I,
         Known = Known.unionWith(KnownBits::add(MbcntKnown, Known2));
         break;
       }
+      case Intrinsic::amdgcn_readfirstlane: {
+        // The result is the operand's value in the first active lane, which
+        // need not be this lane. Every active lane executes this call, so a
+        // fact about the operand that holds here holds in that lane too. A
+        // fact that holds only at a later context instruction, or under the
+        // query's condition context, may hold in this lane only.
+        SimplifyQuery RecQ = Q.getWithoutCondContext().getWithInstruction(
+            II->getParent() ? II : nullptr);
+        computeKnownBits(I->getOperand(0), DemandedElts, Known2, RecQ,
+                         Depth + 1);
+        Known = Known.unionWith(Known2);
+        break;
+      }
       case Intrinsic::vscale: {
         if (!II->getParent() || !II->getFunction())
           break;
