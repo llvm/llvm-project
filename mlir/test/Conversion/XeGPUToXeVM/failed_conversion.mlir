@@ -346,3 +346,17 @@ gpu.module @test_kernel [#xevm.target<chip = "pvc">] {
     gpu.return
   }
 }
+
+// -----
+
+// A static memref offset of 2 x i4 moves the surface base by 1 byte, so it is
+// rejected on every target.
+
+gpu.module @test_kernel {
+  gpu.func @create_nd_tdesc_base_offset_misaligned(%src: memref<64x120xi4, strided<[128, 1], offset: 2>>) kernel {
+    // expected-error@+2 {{Block IO base address must be a multiple of 4 bytes, but the source memref offset is 2 x i4.}}
+    // expected-error@+1 {{failed to legalize operation 'xegpu.create_nd_tdesc' that was explicitly marked illegal}}
+    %t = xegpu.create_nd_tdesc %src : memref<64x120xi4, strided<[128, 1], offset: 2>> -> !xegpu.tensor_desc<1x64xi4>
+    gpu.return
+  }
+}

@@ -43,6 +43,7 @@
 
 #include "llvm/ADT/TypeSwitch.h"
 
+#include <numeric>
 #include <string>
 
 #define GEN_PASS_DEF_CONVERTXEGPUTOXEVMPASS
@@ -345,6 +346,32 @@ class CreateNdDescToXeVMPattern
     return success();
   }
 
+  // Checks that a static memref offset keeps the surface base 4 byte aligned.
+  // Every block op needs at least that: the 1D block read needs 4 bytes, and
+  // the 2D block ops ask for more. The base pointer is the caller's contract,
+  // but a static offset moves it by a known amount, so an offset that is not a
+  // multiple of 4 bytes is an error on every target. A dynamic offset is
+  // assumed to be aligned, as the base pointer is.
+  static LogicalResult checkStaticBaseOffset(xegpu::CreateNdDescOp op,
+                                             MemRefType memrefTy) {
+    constexpr int64_t minBaseAlignmentBits = 4 * 8;
+    SmallVector<int64_t> strides;
+    int64_t offset;
+    if (failed(memrefTy.getStridesAndOffset(strides, offset)) ||
+        ShapedType::isDynamic(offset))
+      return success();
+    int64_t elemBits = memrefTy.getElementTypeBitWidth();
+    // Compare in elements so that a large offset cannot overflow.
+    int64_t alignmentElems =
+        minBaseAlignmentBits / std::gcd(elemBits, minBaseAlignmentBits);
+    if (offset % alignmentElems == 0)
+      return success();
+    return op.emitError(
+        llvm::formatv("Block IO base address must be a multiple of 4 bytes, "
+                      "but the source memref offset is {0} x {1}.",
+                      offset, memrefTy.getElementType()));
+  }
+
   LogicalResult
   matchAndRewrite(xegpu::CreateNdDescOp op,
                   xegpu::CreateNdDescOp::Adaptor adaptor,
@@ -403,6 +430,10 @@ class CreateNdDescToXeVMPattern
         }
       }
     }
+    // A rank-1 descriptor is a plain address. The access offset is added to it
+    // and can restore the alignment, so it is left to the caller.
+    if (rank >= 2 && memrefTy && failed(checkStaticBaseOffset(op, memrefTy)))
+      return failure();
     // Enforce the target's 2D block memory restrictions. A rank-1 descriptor is
     // just a base address and is not consumed by a 2D block op, so it is
     // exempt.
