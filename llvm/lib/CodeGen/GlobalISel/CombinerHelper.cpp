@@ -4786,8 +4786,8 @@ bool CombinerHelper::matchBitfieldExtractFromAnd(MachineInstr &MI,
   if (Size < 64)
     MaybeMask &= maskTrailingOnes<uint64_t>(Size);
 
-  // The mask is a mask of the low bits iff imm & (imm+1) == 0.
-  if (MaybeMask & (MaybeMask + 1))
+  // The mask must be a non-empty mask of the low bits.
+  if (!isMask_64(MaybeMask))
     return false;
 
   // LSB must fit within the register.
