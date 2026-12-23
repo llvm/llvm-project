@@ -558,16 +558,10 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
   return RegGlobalsFn;
 }
 
-// Create the hidden slow path of the per-TU lazy managed runtime initializer
-// emitted by clang's codegen. The guard keeps multiple TUs of a module from
-// entering __cudaInitModule more than once. The function is hidden so that a
-// main executable and a dlopen'ed DSO bind to their own copies instead of
-// interposing each other.
-//
-// This assumes the CUDA RDC model of a single linked image per module: the
-// helper is emitted once and always initializes the first wrapped fatbin. A
-// consumer that only declares `extern __managed__` variables and has no CUDA
-// device code of its own is not supported across DSOs.
+// Create the hidden slow path of the per-TU lazy managed runtime initializer.
+// It is hidden so a main executable and a dlopen'ed DSO bind to their own
+// copy. This assumes a single linked image per module (cross-DSO extern
+// __managed__ is unsupported; see HIPManagedAttrDocs).
 static void createInitManagedRtFunction(Module &M,
                                         GlobalVariable *BinaryHandleGlobal) {
   if (M.getFunction("__cuda_init_managed_rt_module"))
@@ -590,10 +584,9 @@ static void createInitManagedRtFunction(Module &M,
   auto *InitBB = BasicBlock::Create(C, "init", Fn);
   auto *ExitBB = BasicBlock::Create(C, "exit", Fn);
   IRBuilder<> Builder(EntryBB);
-  // Use acquire/release ordering to avoid a data race on the flag and to order
-  // the managed pointer writes performed by __cudaInitModule before subsequent
-  // accesses. Concurrent first accesses may both invoke __cudaInitModule,
-  // which is idempotent and thread-safe in the CUDA runtime.
+  // Acquire/release orders the managed pointer writes done by
+  // __cudaInitModule before subsequent accesses; concurrent first accesses
+  // are fine because __cudaInitModule is idempotent and thread-safe.
   LoadInst *InitedV = Builder.CreateLoad(Int8Ty, Inited);
   InitedV->setAtomic(AtomicOrdering::Acquire);
   Builder.CreateCondBr(
@@ -678,9 +671,7 @@ void createRegisterFatbinFunction(Module &M, GlobalVariable *FatbinDesc,
   CtorBuilder.CreateCall(AtExit, DtorFunc);
   CtorBuilder.CreateRetVoid();
 
-  // Emit the hidden slow path used by the per-TU lazy managed runtime
-  // initializer in clang's codegen. It is hidden so that a main executable
-  // and a dlopen'ed DSO each bind to their own copy instead of interposing.
+  // Hidden slow path called by the per-TU lazy managed init helper.
   if (!IsHIP)
     createInitManagedRtFunction(M, BinaryHandleGlobal);
 

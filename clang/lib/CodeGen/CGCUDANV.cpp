@@ -684,10 +684,8 @@ llvm::Function *CGNVCUDARuntime::makeRegisterGlobalsFn() {
   llvm::Argument &GpuBinaryHandlePtr = *RegisterKernelsFunc->arg_begin();
 
   // The nvcc-compatible RDC ABI has no __cuda_gpubin_handle global. Save the
-  // handle passed to the linked-binary registration callback so the managed
-  // runtime can be initialized lazily on the first access. This relies on
-  // transformManagedVars() having already run and created ManagedRtInitFn if
-  // any managed variable is accessed on the host.
+  // handle passed to the linked-binary registration callback for the lazy
+  // managed init (transformManagedVars() has already created ManagedRtInitFn).
   if (ManagedRtInitFn && CGM.getLangOpts().CUDANVCCABI &&
       RelocatableDeviceCode) {
     ManagedRtHandle = new llvm::GlobalVariable(
@@ -1309,19 +1307,16 @@ void CGNVCUDARuntime::handleVarRegistration(const VarDecl *D,
   }
 }
 
-// Transform managed variables to pointers to managed memory. For HIP this
-// applies to both host and device code; for CUDA it applies to host code only
-// (and inserts a lazy runtime initializer call before each access). Each use
-// of the original managed variable is replaced by a load from the transformed
-// shadow pointer populated by the runtime.
+// Transform managed variables to pointers to managed memory. For CUDA this
+// applies to host code only, where each access is preceded by a lazy runtime
+// initializer call; HIP transforms both host and device code.
 void CGNVCUDARuntime::transformManagedVars() {
   // CUDA managed variables are directly accessed in device code.
   if (!CGM.getLangOpts().HIP && CGM.getLangOpts().CUDAIsDevice)
     return;
-  // For CUDA host code initialize the managed runtime lazily on the first
-  // access instead of eagerly in the module constructor, like nvcc. This
-  // avoids creating a CUDA context before main() for programs that never
-  // touch a managed variable. The LLVM offloading runtime is unaffected.
+  // Like nvcc, initialize the CUDA managed runtime lazily on first host
+  // access instead of in the module ctor, which would create a CUDA context
+  // before main(). The LLVM offloading runtime handles this itself.
   const bool LazyInit =
       !CGM.getLangOpts().HIP && !CGM.getLangOpts().OffloadViaLLVM;
   for (auto &&Info : DeviceVars) {
@@ -1399,10 +1394,9 @@ void CGNVCUDARuntime::emitManagedRtInit() {
       llvm::BasicBlock::Create(Context, "exit", ManagedRtInitFn);
 
   llvm::IRBuilder<> Builder(EntryBB);
-  // Use acquire/release ordering to avoid a data race on the flag and to order
-  // the managed pointer writes performed by __cudaInitModule before subsequent
-  // accesses. Concurrent first accesses may both invoke __cudaInitModule,
-  // which is idempotent and thread-safe in the CUDA runtime.
+  // Acquire/release orders the managed pointer writes done by
+  // __cudaInitModule before subsequent accesses; concurrent first accesses
+  // are fine because __cudaInitModule is idempotent and thread-safe.
   llvm::LoadInst *Inited = Builder.CreateLoad(Int8Ty, ManagedRtInited);
   Inited->setAtomic(llvm::AtomicOrdering::Acquire);
   Builder.CreateCondBr(Builder.CreateICmpNE(Inited, Builder.getInt8(0)), ExitBB,
@@ -1474,10 +1468,9 @@ void CGNVCUDARuntime::createOffloadingEntries() {
              : 0);
     if (I.Flags.getKind() == DeviceVarFlags::Variable) {
       if (I.Flags.isManaged()) {
-        // Extern managed declarations are recorded for host pointer rewriting
-        // but are registered by the TU that defines them. Emitting a weak
-        // offloading entry here would be concatenated, not merged, and result
-        // in a duplicate registration against the wrong fatbin across DSOs.
+        // Extern managed declarations are registered by the defining TU. A
+        // weak entry here would be concatenated by the linker, causing
+        // duplicate registration across TUs or DSOs.
         if (I.Var->isDeclaration())
           continue;
         assert(I.Var->getName().ends_with(".managed") &&
@@ -1673,8 +1666,7 @@ llvm::Function *CGNVCUDARuntime::finalizeModule() {
         continue;
       if (Info.Flags.isManaged()) {
         // HIP managed variables were already added by transformManagedVars.
-        // CUDA device code accesses managed variables directly, so keep them
-        // in the device image even when this TU does not use them: the host
+        // Keep CUDA ones in the device image even if unused: the host
         // registers them by name, including from other TUs in RDC mode.
         if (!CGM.getLangOpts().HIP && !Info.D->hasAttr<UsedAttr>())
           CGM.addCompilerUsedGlobal(Info.Var);
