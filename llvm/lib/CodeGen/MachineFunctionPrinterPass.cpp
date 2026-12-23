@@ -10,6 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/MachineFunctionPrinterPass.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/Passes.h"
@@ -37,17 +39,25 @@ bool shouldPrintMachineFunction(const MachineFunction &MF) {
   return false;
 }
 
+void printMachineFunction(const MachineFunction &MF, raw_ostream &OS,
+                          StringRef Banner, const SlotIndexes *SI) {
+  if (!shouldPrintMachineFunction(MF))
+    return;
+  OS << "# " << Banner << ":\n";
+  MF.print(OS, SI);
+}
+
 /// MachineFunctionPrinterPass - This is a pass to dump the IR of a
 /// MachineFunction.
 ///
-struct MachineFunctionPrinterPass : public MachineFunctionPass {
+struct MachineFunctionPrinterLegacy : public MachineFunctionPass {
   static char ID;
 
   raw_ostream &OS;
   const std::string Banner;
 
-  MachineFunctionPrinterPass() : MachineFunctionPass(ID), OS(dbgs()) { }
-  MachineFunctionPrinterPass(raw_ostream &os, const std::string &banner)
+  MachineFunctionPrinterLegacy() : MachineFunctionPass(ID), OS(dbgs()) {}
+  MachineFunctionPrinterLegacy(raw_ostream &os, const std::string &banner)
       : MachineFunctionPass(ID), OS(os), Banner(banner) {}
 
   StringRef getPassName() const override { return "MachineFunction Printer"; }
@@ -59,20 +69,18 @@ struct MachineFunctionPrinterPass : public MachineFunctionPass {
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override {
-    if (!shouldPrintMachineFunction(MF))
-      return false;
-    OS << "# " << Banner << ":\n";
     auto *SIWrapper = getAnalysisIfAvailable<SlotIndexesWrapperPass>();
-    MF.print(OS, SIWrapper ? &SIWrapper->getSI() : nullptr);
+    printMachineFunction(MF, OS, Banner,
+                         SIWrapper ? &SIWrapper->getSI() : nullptr);
     return false;
   }
 };
 
-char MachineFunctionPrinterPass::ID = 0;
-}
+char MachineFunctionPrinterLegacy::ID = 0;
+} // namespace
 
-char &llvm::MachineFunctionPrinterPassID = MachineFunctionPrinterPass::ID;
-INITIALIZE_PASS(MachineFunctionPrinterPass, "machineinstr-printer",
+char &llvm::MachineFunctionPrinterPassID = MachineFunctionPrinterLegacy::ID;
+INITIALIZE_PASS(MachineFunctionPrinterLegacy, "machine-instr-printer",
                 "Machine Function Printer", false, false)
 
 /// Returns a newly-created MachineFunction Printer pass. The
@@ -81,5 +89,15 @@ INITIALIZE_PASS(MachineFunctionPrinterPass, "machineinstr-printer",
 MachineFunctionPass *
 llvm::createMachineFunctionPrinterPass(raw_ostream &OS,
                                        const std::string &Banner) {
-  return new MachineFunctionPrinterPass(OS, Banner);
+  return new MachineFunctionPrinterLegacy(OS, Banner);
+}
+
+MachineFunctionPrinterPass::MachineFunctionPrinterPass() : OS(dbgs()) {}
+
+PreservedAnalyses
+MachineFunctionPrinterPass::run(MachineFunction &MF,
+                                MachineFunctionAnalysisManager &MAM) {
+  SlotIndexes *SI = MAM.getCachedResult<SlotIndexesAnalysis>(MF);
+  printMachineFunction(MF, OS, Banner, SI);
+  return PreservedAnalyses::all();
 }

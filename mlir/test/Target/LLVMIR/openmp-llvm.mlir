@@ -1494,16 +1494,16 @@ llvm.func @omp_ordered(%arg0 : i32, %arg1 : i32, %arg2 : i32, %arg3 : i64,
 
   omp.wsloop ordered(1) {
     omp.loop_nest (%arg7) : i32 = (%arg0) to (%arg1) step (%arg2) {
-      // CHECK: [[TMP:%.*]] = getelementptr inbounds [1 x i64], ptr [[ADDR]], i64 0, i64 0
+      // CHECK: [[TMP:%.*]] = getelementptr inbounds i8, ptr [[ADDR]], i64 0
       // CHECK: store i64 [[ARG0:%.*]], ptr [[TMP]], align 8
-      // CHECK: [[TMP2:%.*]] = getelementptr inbounds [1 x i64], ptr [[ADDR]], i64 0, i64 0
+      // CHECK: [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[ADDR]], i64 0
       // CHECK: [[OMP_THREAD2:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB3:[0-9]+]])
       // CHECK: call void @__kmpc_doacross_wait(ptr @[[GLOB3]], i32 [[OMP_THREAD2]], ptr [[TMP2]])
       omp.ordered depend_type(dependsink) depend_vec(%arg3 : i64) num_loops(1)
 
-      // CHECK: [[TMP3:%.*]] = getelementptr inbounds [1 x i64], ptr [[ADDR3]], i64 0, i64 0
+      // CHECK: [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[ADDR3]], i64 0
       // CHECK: store i64 [[ARG0]], ptr [[TMP3]], align 8
-      // CHECK: [[TMP4:%.*]] = getelementptr inbounds [1 x i64], ptr [[ADDR3]], i64 0, i64 0
+      // CHECK: [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[ADDR3]], i64 0
       // CHECK: [[OMP_THREAD4:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB5:[0-9]+]])
       // CHECK: call void @__kmpc_doacross_post(ptr @[[GLOB5]], i32 [[OMP_THREAD4]], ptr [[TMP4]])
       omp.ordered depend_type(dependsource) depend_vec(%arg3 : i64) num_loops(1)
@@ -1514,27 +1514,27 @@ llvm.func @omp_ordered(%arg0 : i32, %arg1 : i32, %arg2 : i32, %arg3 : i64,
 
   omp.wsloop ordered(2) {
     omp.loop_nest (%arg7) : i32 = (%arg0) to (%arg1) step (%arg2) {
-      // CHECK: [[TMP5:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR5]], i64 0, i64 0
+      // CHECK: [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[ADDR5]], i64 0
       // CHECK: store i64 [[ARG0]], ptr [[TMP5]], align 8
-      // CHECK: [[TMP6:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR5]], i64 0, i64 1
+      // CHECK: [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[ADDR5]], i64 8
       // CHECK: store i64 [[ARG1:%.*]], ptr [[TMP6]], align 8
-      // CHECK: [[TMP7:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR5]], i64 0, i64 0
+      // CHECK: [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[ADDR5]], i64 0
       // CHECK: [[OMP_THREAD6:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB7:[0-9]+]])
       // CHECK: call void @__kmpc_doacross_wait(ptr @[[GLOB7]], i32 [[OMP_THREAD6]], ptr [[TMP7]])
-      // CHECK: [[TMP8:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR7]], i64 0, i64 0
+      // CHECK: [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[ADDR7]], i64 0
       // CHECK: store i64 [[ARG2:%.*]], ptr [[TMP8]], align 8
-      // CHECK: [[TMP9:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR7]], i64 0, i64 1
+      // CHECK: [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[ADDR7]], i64 8
       // CHECK: store i64 [[ARG3:%.*]], ptr [[TMP9]], align 8
-      // CHECK: [[TMP10:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR7]], i64 0, i64 0
+      // CHECK: [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[ADDR7]], i64 0
       // CHECK: [[OMP_THREAD8:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB7]])
       // CHECK: call void @__kmpc_doacross_wait(ptr @[[GLOB7]], i32 [[OMP_THREAD8]], ptr [[TMP10]])
       omp.ordered depend_type(dependsink) depend_vec(%arg3, %arg4, %arg5, %arg6 : i64, i64, i64, i64) num_loops(2)
 
-      // CHECK: [[TMP11:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR9]], i64 0, i64 0
+      // CHECK: [[TMP11:%.*]] = getelementptr inbounds i8, ptr [[ADDR9]], i64 0
       // CHECK: store i64 [[ARG0]], ptr [[TMP11]], align 8
-      // CHECK: [[TMP12:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR9]], i64 0, i64 1
+      // CHECK: [[TMP12:%.*]] = getelementptr inbounds i8, ptr [[ADDR9]], i64 8
       // CHECK: store i64 [[ARG1]], ptr [[TMP12]], align 8
-      // CHECK: [[TMP13:%.*]] = getelementptr inbounds [2 x i64], ptr [[ADDR9]], i64 0, i64 0
+      // CHECK: [[TMP13:%.*]] = getelementptr inbounds i8, ptr [[ADDR9]], i64 0
       // CHECK: [[OMP_THREAD10:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB9:[0-9]+]])
       // CHECK: call void @__kmpc_doacross_post(ptr @[[GLOB9]], i32 [[OMP_THREAD10]], ptr [[TMP13]])
       omp.ordered depend_type(dependsource) depend_vec(%arg3, %arg4 : i64, i64) num_loops(2)
@@ -1581,7 +1581,7 @@ llvm.func @omp_atomic_read_implicit_cast () {
 //CHECK: %[[Y:.*]] = alloca double, i64 1, align 8
 //CHECK: %[[X:.*]] = alloca [2 x { float, float }], i64 1, align 8
 //CHECK: %[[W:.*]] = alloca i32, i64 1, align 4
-//CHECK: %[[X_ELEMENT:.*]] = getelementptr { float, float }, ptr %3, i64 0
+//CHECK: %[[X_ELEMENT:.*]] = getelementptr i8, ptr %3, i64 0
   %0 = llvm.mlir.constant(1 : i64) : i64
   %1 = llvm.alloca %0 x f32 {bindc_name = "z"} : (i64) -> !llvm.ptr
   %2 = llvm.mlir.constant(1 : i64) : i64
@@ -3536,39 +3536,39 @@ llvm.func @omp_task_attrs() -> () attributes {
 // CHECK-SAME: (ptr @{{.+}}, i32 %[[omp_global_thread_num]], i32 1, i64 40,
 // CHECK-SAME:  i64 0, ptr @[[outlined_fn:.+]])
 
-// CHECK:  %[[dep_arr_addr_0:.+]] = getelementptr inbounds [1 x %struct.kmp_dep_info], ptr %[[dep_arr_addr]], i64 0, i64 0
-// CHECK:  %[[dep_arr_addr_0_val:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[dep_arr_addr_0]], i32 0, i32 0
+// CHECK:  %[[dep_arr_addr_0:.+]] = getelementptr inbounds i8, ptr %[[dep_arr_addr]], i64 0
+// CHECK:  %[[dep_arr_addr_0_val:.+]] = getelementptr inbounds nuw i8, ptr %[[dep_arr_addr_0]], i64 0
 // CHECK:  %[[dep_arr_addr_0_val_int:.+]] = ptrtoint ptr %0 to i64
 // CHECK:  store i64 %[[dep_arr_addr_0_val_int]], ptr %[[dep_arr_addr_0_val]], align 4
-// CHECK:  %[[dep_arr_addr_0_size:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[dep_arr_addr_0]], i32 0, i32 1
+// CHECK:  %[[dep_arr_addr_0_size:.+]] = getelementptr inbounds nuw i8, ptr %[[dep_arr_addr_0]], i64 8
 // CHECK:  store i64 8, ptr %[[dep_arr_addr_0_size]], align 4
-// CHECK:  %[[dep_arr_addr_0_kind:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[dep_arr_addr_0]], i32 0, i32 2
+// CHECK:  %[[dep_arr_addr_0_kind:.+]] = getelementptr inbounds nuw i8, ptr %[[dep_arr_addr_0]], i64 16
 // CHECK: store i8 1, ptr %[[dep_arr_addr_0_kind]], align 1
 
 // CHECK: call i32 @__kmpc_omp_task_with_deps(ptr @{{.+}}, i32 %[[omp_global_thread_num]], ptr %[[task_data]], {{.*}})
 // -----
 // dependence_type: Out
-// CHECK:  %[[DEP_ARR_ADDR_1:.+]] = getelementptr inbounds [1 x %struct.kmp_dep_info], ptr %[[DEP_ARR_ADDR1]], i64 0, i64 0
+// CHECK:  %[[DEP_ARR_ADDR_1:.+]] = getelementptr inbounds i8, ptr %[[DEP_ARR_ADDR1]], i64 0
 //         [...]
-// CHECK:  %[[DEP_TYPE_1:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[DEP_ARR_ADDR_1]], i32 0, i32 2
+// CHECK:  %[[DEP_TYPE_1:.+]] = getelementptr inbounds nuw i8, ptr %[[DEP_ARR_ADDR_1]], i64 16
 // CHECK:  store i8 3, ptr %[[DEP_TYPE_1]], align 1
 // -----
 // dependence_type: Inout
-// CHECK:  %[[DEP_ARR_ADDR_2:.+]] = getelementptr inbounds [1 x %struct.kmp_dep_info], ptr %[[DEP_ARR_ADDR2]], i64 0, i64 0
+// CHECK:  %[[DEP_ARR_ADDR_2:.+]] = getelementptr inbounds i8, ptr %[[DEP_ARR_ADDR2]], i64 0
 //         [...]
-// CHECK:  %[[DEP_TYPE_2:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[DEP_ARR_ADDR_2]], i32 0, i32 2
+// CHECK:  %[[DEP_TYPE_2:.+]] = getelementptr inbounds nuw i8, ptr %[[DEP_ARR_ADDR_2]], i64 16
 // CHECK:  store i8 3, ptr %[[DEP_TYPE_2]], align 1
 // -----
 // dependence_type: Mutexinoutset
-// CHECK:  %[[DEP_ARR_ADDR_3:.+]] = getelementptr inbounds [1 x %struct.kmp_dep_info], ptr %[[DEP_ARR_ADDR3]], i64 0, i64 0
+// CHECK:  %[[DEP_ARR_ADDR_3:.+]] = getelementptr inbounds i8, ptr %[[DEP_ARR_ADDR3]], i64 0
 //         [...]
-// CHECK:  %[[DEP_TYPE_3:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[DEP_ARR_ADDR_3]], i32 0, i32 2
+// CHECK:  %[[DEP_TYPE_3:.+]] = getelementptr inbounds nuw i8, ptr %[[DEP_ARR_ADDR_3]], i64 16
 // CHECK:  store i8 4, ptr %[[DEP_TYPE_3]], align 1
 // -----
 // dependence_type: Inoutset
-// CHECK:  %[[DEP_ARR_ADDR_4:.+]] = getelementptr inbounds [1 x %struct.kmp_dep_info], ptr %[[DEP_ARR_ADDR4]], i64 0, i64 0
+// CHECK:  %[[DEP_ARR_ADDR_4:.+]] = getelementptr inbounds i8, ptr %[[DEP_ARR_ADDR4]], i64 0
 //         [...]
-// CHECK:  %[[DEP_TYPE_4:.+]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[DEP_ARR_ADDR_4]], i32 0, i32 2
+// CHECK:  %[[DEP_TYPE_4:.+]] = getelementptr inbounds nuw i8, ptr %[[DEP_ARR_ADDR_4]], i64 16
 // CHECK:  store i8 8, ptr %[[DEP_TYPE_4]], align 1
 llvm.func @omp_task_with_deps(%zaddr: !llvm.ptr) {
   omp.task depend(taskdependin -> %zaddr : !llvm.ptr) {
@@ -3706,7 +3706,7 @@ llvm.func @task(%arg0 : !llvm.ptr) {
 // CHECK:         br label %omp.private.init
 // CHECK:       omp.private.init:
 // CHECK:         %[[TASK_STRUCT:.*]] = tail call ptr @malloc(i64 4)
-// CHECK:         %[[GEP:.*]] = getelementptr { i32 }, ptr %[[TASK_STRUCT:.*]], i32 0, i32 0
+// CHECK:         %[[GEP:.*]] = getelementptr i8, ptr %[[TASK_STRUCT:.*]], i64 0
 // CHECK:         br label %omp.private.copy1
 // CHECK:       omp.private.copy1:
 // CHECK:         %[[LOADED:.*]] = load i32, ptr %[[ARG]], align 4
@@ -3724,7 +3724,7 @@ llvm.func @task(%arg0 : !llvm.ptr) {
 // CHECK:         %[[VAL_14:.*]] = load ptr, ptr %[[VAL_13]], align 8
 // CHECK:         br label %task.body
 // CHECK:       task.body:                                        ; preds = %task.alloca
-// CHECK:         %[[VAL_15:.*]] = getelementptr { i32 }, ptr %[[VAL_14]], i32 0, i32 0
+// CHECK:         %[[VAL_15:.*]] = getelementptr i8, ptr %[[VAL_14]], i64 0
 // CHECK:         br label %omp.task.region
 // CHECK:       omp.task.region:                                  ; preds = %task.body
 // CHECK:         call void @foo(ptr %[[VAL_15]])
@@ -3795,9 +3795,6 @@ llvm.func @omp_taskgroup_task(%x: i32, %y: i32, %zaddr: !llvm.ptr) {
 // CHECK:         %[[omp_global_thread_num:.+]] = call i32 @__kmpc_global_thread_num(ptr @{{.+}})
 // CHECK:         call void @__kmpc_taskgroup(ptr @{{.+}}, i32 %[[omp_global_thread_num]])
 // CHECK:         br label %[[omp_taskgroup_region:[^,]+]]
-// CHECK:       [[omp_taskgroup_region1:.+]]:
-// CHECK:         call void @foo()
-// CHECK:         br label %[[omp_region_cont:[^,]+]]
 // CHECK:       [[omp_taskgroup_region]]:
 // CHECK:         %{{.+}} = alloca i8, align 1
 // CHECK:         br label %[[omp_private_init:[^,]+]]
@@ -3805,6 +3802,9 @@ llvm.func @omp_taskgroup_task(%x: i32, %y: i32, %zaddr: !llvm.ptr) {
 // CHECK:         br label %[[omp_private_copy:[^,]+]]
 // CHECK:       [[omp_private_copy]]:
 // CHECK:         br label %[[omp_task_start:[^,]+]]
+// CHECK:       [[omp_taskgroup_region1:.+]]:
+// CHECK:         call void @foo()
+// CHECK:         br label %[[omp_region_cont:[^,]+]]
 
 // CHECK:       [[omp_region_cont:[^,]+]]:
 // CHECK:         br label %[[taskgroup_exit:[^,]+]]
@@ -3851,9 +3851,9 @@ llvm.func @_QPomp_task_priority() {
   %4 = llvm.load %1 : !llvm.ptr -> i32
 // CHECK:   %[[GID_01:.*]] = call i32 @__kmpc_global_thread_num(ptr {{.*}})
 // CHECK:   %[[I_01:.*]] = call ptr @__kmpc_omp_task_alloc(ptr {{.*}}, i32 %[[GID_01]], i32 33, i64 40, i64 0, ptr @{{.*}})
-// CHECK:   %[[I_02:.*]] = getelementptr inbounds { ptr }, ptr %[[I_01]], i32 0, i32 0
-// CHECK:   %[[I_03:.*]] = getelementptr inbounds { ptr, ptr, i32, ptr, ptr }, ptr %[[I_02]], i32 0, i32 4
-// CHECK:   %[[I_04:.*]] = getelementptr inbounds { ptr, ptr }, ptr %[[I_03]], i32 0, i32 0
+// CHECK:   %[[I_02:.*]] = getelementptr inbounds i8, ptr %[[I_01]], i64 0
+// CHECK:   %[[I_03:.*]] = getelementptr inbounds i8, ptr %[[I_02]], i64 32
+// CHECK:   %[[I_04:.*]] = getelementptr inbounds i8, ptr %[[I_03]], i64 0
 // CHECK:   store i32 {{.*}}, ptr %[[I_04]], align 4
 // CHECK:   %{{.*}} = call i32 @__kmpc_omp_task(ptr {{.*}}, i32 %[[GID_01]], ptr %[[I_01]])
   omp.task priority(%4 : i32) {
@@ -3862,9 +3862,9 @@ llvm.func @_QPomp_task_priority() {
   }
 // CHECK:   %[[GID_02:.*]] = call i32 @__kmpc_global_thread_num(ptr {{.*}})
 // CHECK:   %[[I_05:.*]] = call ptr @__kmpc_omp_task_alloc(ptr {{.*}}, i32 %[[GID_02]], i32 35, i64 40, i64 0, ptr @{{.*}})
-// CHECK:   %[[I_06:.*]] = getelementptr inbounds { ptr }, ptr %[[I_05]], i32 0, i32 0
-// CHECK:   %[[I_07:.*]] = getelementptr inbounds { ptr, ptr, i32, ptr, ptr }, ptr %[[I_06]], i32 0, i32 4
-// CHECK:   %[[I_08:.*]] = getelementptr inbounds { ptr, ptr }, ptr %[[I_07]], i32 0, i32 0
+// CHECK:   %[[I_06:.*]] = getelementptr inbounds i8, ptr %[[I_05]], i64 0
+// CHECK:   %[[I_07:.*]] = getelementptr inbounds i8, ptr %[[I_06]], i64 32
+// CHECK:   %[[I_08:.*]] = getelementptr inbounds i8, ptr %[[I_07]], i64 0
 // CHECK:   store i32 4, ptr %[[I_08]], align 4
 // CHECK:   %{{.*}} = call i32 @__kmpc_omp_task(ptr {{.*}}, i32 %[[GID_02]], ptr %[[I_05]])
   omp.task final(%3) priority(%2 : i32) {
@@ -4284,8 +4284,8 @@ llvm.func @nested_task_with_deps() {
 // CHECK:         %[[PRIV_ALLOC:omp.private.alloc]] = alloca i32, align 4
 
 // CHECK:         %[[TASK:.*]] = call ptr @__kmpc_omp_task_alloc
-// CHECK:         %[[DEP_STRUCT_GEP:.*]] = getelementptr inbounds [1 x %struct.kmp_dep_info], ptr %[[DEP_ARR_2]], i64 0, i64 0
-// CHECK:         %[[DEP_GEP:.*]] = getelementptr inbounds nuw %struct.kmp_dep_info, ptr %[[DEP_STRUCT_GEP]], i32 0, i32 0
+// CHECK:         %[[DEP_STRUCT_GEP:.*]] = getelementptr inbounds i8, ptr %[[DEP_ARR_2]], i64 0
+// CHECK:         %[[DEP_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[DEP_STRUCT_GEP]], i64 0
 // CHECK:         %[[PRIV_ALLOC_TO_INT:.*]] = ptrtoint ptr %[[PRIV_ALLOC]] to i64
 // CHECK:         store i64 %[[PRIV_ALLOC_TO_INT]], ptr %[[DEP_GEP]], align 4
 // CHECK:         call i32 @__kmpc_omp_task_with_deps(ptr @{{.*}}, i32 %{{.*}}, ptr %{{.*}}, i32 1, ptr %[[DEP_ARR_2]], i32 0, ptr null)
@@ -4293,7 +4293,7 @@ llvm.func @nested_task_with_deps() {
 // CHECK:         ret void
 // CHECK:       }
 
-llvm.func @task_affinity_plain(%arr: !llvm.ptr {llvm.nocapture}) {
+llvm.func @task_affinity_plain(%arr: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   %len = llvm.mlir.constant(4 : i64) : i64
 
   omp.parallel {
@@ -4314,16 +4314,16 @@ llvm.func @task_affinity_plain(%arr: !llvm.ptr {llvm.nocapture}) {
 // CHECK-LABEL: define internal void @task_affinity_plain
 // CHECK: [[BASE:%.*]] = load ptr, ptr %gep_, align 8
 // CHECK: [[AFFLIST:%.*]] = alloca { i64, i64, i32 }, i64 1, align 8
-// CHECK: [[ENTRY:%.*]] = getelementptr inbounds { i64, i64, i32 }, ptr [[AFFLIST]], i64 0
+// CHECK: [[ENTRY:%.*]] = getelementptr inbounds i8, ptr [[AFFLIST]], i64 0
 // addr
 // CHECK: [[ADDRI64:%.*]] = ptrtoint ptr [[BASE]] to i64
-// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 0
+// CHECK: [[ADDRGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 0
 // CHECK: store i64 [[ADDRI64]], ptr [[ADDRGEP]]
 // len
-// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 1
+// CHECK: [[LENGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 8
 // CHECK: store i64 4, ptr [[LENGEP]]
 // flags is always 0
-// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw { i64, i64, i32 }, ptr [[ENTRY]], i32 0, i32 2
+// CHECK: [[FLAGGEP:%.*]] = getelementptr inbounds nuw i8, ptr [[ENTRY]], i64 16
 // CHECK: store i32 0, ptr [[FLAGGEP]]
 // CHECK: call i32 @__kmpc_omp_reg_task_with_affinity{{.*}}i32 1, ptr [[AFFLIST]]
 

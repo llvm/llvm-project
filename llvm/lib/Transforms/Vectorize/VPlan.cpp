@@ -74,19 +74,6 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const VPRecipeBase &R) {
 }
 #endif
 
-Value *VPLane::getAsRuntimeExpr(IRBuilderBase &Builder,
-                                const ElementCount &VF) const {
-  switch (LaneKind) {
-  case VPLane::Kind::ScalableLast:
-    // Lane = RuntimeVF - VF.getKnownMinValue() + Lane
-    return Builder.CreateSub(getRuntimeVF(Builder, Builder.getInt32Ty(), VF),
-                             Builder.getInt32(VF.getKnownMinValue() - Lane));
-  case VPLane::Kind::First:
-    return Builder.getInt64(Lane);
-  }
-  llvm_unreachable("Unknown lane kind");
-}
-
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPValue::print(raw_ostream &OS, VPSlotTracker &SlotTracker) const {
   if (const VPRecipeBase *R = getDefiningRecipe())
@@ -213,14 +200,6 @@ VPBlockBase *VPBlockBase::getEnclosingBlockWithSuccessors() {
   return Parent->getEnclosingBlockWithSuccessors();
 }
 
-VPBlockBase *VPBlockBase::getEnclosingBlockWithPredecessors() {
-  if (!Predecessors.empty() || !Parent)
-    return this;
-  assert(Parent->getEntry() == this &&
-         "Block w/o predecessors not the entry of its parent.");
-  return Parent->getEnclosingBlockWithPredecessors();
-}
-
 VPBasicBlock::iterator VPBasicBlock::getFirstNonPhi() {
   iterator It = begin();
   while (It != end() && It->isPhi())
@@ -236,44 +215,22 @@ VPTransformState::VPTransformState(const TargetTransformInfo *TTI,
     : TTI(TTI), VF(VF), CFG(DT), LI(LI), AC(AC), Builder(Builder), Plan(Plan),
       CurrentParentLoop(CurrentParentLoop), VPDT(*Plan) {}
 
-Value *VPTransformState::get(const VPValue *Def, const VPLane &Lane) {
-  assert(!isa<VPRegionValue>(Def) &&
-         "VPRegionValue must be materialized before VPTransformState::get");
-  if (isa<VPIRValue, VPSymbolicValue>(Def))
-    return Def->getUnderlyingValue();
-
-  if (hasScalarValue(Def, Lane))
-    return Data.VPV2Scalars[Def][Lane.mapToCacheIndex(VF)];
-
-  if (!Lane.isFirstLane() && vputils::isSingleScalar(Def) &&
-      hasScalarValue(Def, VPLane::getFirstLane())) {
-    return Data.VPV2Scalars[Def][0];
-  }
-
-  assert(hasVectorValue(Def));
-  auto *VecPart = Data.VPV2Vector[Def];
-  if (!VecPart->getType()->isVectorTy()) {
-    assert(Lane.isFirstLane() && "cannot get lane > 0 for scalar");
-    return VecPart;
-  }
-  // TODO: Cache created scalar values.
-  Value *LaneV = Lane.getAsRuntimeExpr(Builder, VF);
-  auto *Extract = Builder.CreateExtractElement(VecPart, LaneV);
-  // set(Def, Extract, Instance);
-  return Extract;
-}
-
 Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
   assert(!isa<VPRegionValue>(Def) &&
          "VPRegionValue must be materialized before VPTransformState::get");
   if (NeedsSingleScalar) {
-    assert((VF.isScalar() || isa<VPIRValue, VPSymbolicValue>(Def) ||
-            hasVectorValue(Def) || !vputils::onlyFirstLaneUsed(Def) ||
-            (hasScalarValue(Def, VPLane(0)) &&
-             Data.VPV2Scalars[Def].size() == 1)) &&
-           "Trying to access a single scalar per part but has multiple scalars "
-           "per part.");
-    return get(Def, VPLane(0));
+    if (isa<VPIRValue, VPSymbolicValue>(Def))
+      return Def->getUnderlyingValue();
+
+    if (Value *V = Data.VPV2Scalars.lookup(Def))
+      return V;
+
+    assert(hasVectorValue(Def));
+    auto *VecPart = Data.VPV2Vector[Def];
+    if (!VecPart->getType()->isVectorTy())
+      return VecPart;
+    // TODO: Cache created scalar values.
+    return Builder.CreateExtractElement(VecPart, Builder.getInt64(0));
   }
 
   // If Values have been set for this Def return the one relevant for \p Part.
@@ -288,14 +245,11 @@ Value *VPTransformState::get(const VPValue *Def, bool NeedsSingleScalar) {
     return Shuf;
   };
 
-  Value *ScalarValue = get(Def, VPLane(0));
-  VPLane LastLane = VPLane::getLastLaneForVF(VF);
+  Value *ScalarValue = get(Def, /*NeedsSingleScalar=*/true);
   IRBuilderBase::InsertPointGuard Guard(Builder);
-  if (auto *LastInst = dyn_cast<Instruction>(get(Def, LastLane)))
-    // Set the insert point after the last scalarized instruction. This
-    // ensures the insertelement sequence will directly follow the scalar
-    // definitions.
-    if (auto InsertPt = LastInst->getInsertionPointAfterDef())
+  if (auto *ScalarInst = dyn_cast<Instruction>(ScalarValue))
+    // Insert the broadcast directly after the scalar definition.
+    if (auto InsertPt = ScalarInst->getInsertionPointAfterDef())
       Builder.SetInsertPoint(*InsertPt);
   Value *VectorValue = GetBroadcastInstrs(ScalarValue);
   set(Def, VectorValue);
@@ -512,8 +466,6 @@ void VPBasicBlock::executeRecipes(VPTransformState *State, BasicBlock *BB) {
   LLVM_DEBUG(dbgs() << "LV: vectorizing VPBB: " << getName()
                     << " in BB: " << BB->getName() << '\n');
 
-  State->CFG.PrevVPBB = this;
-
   for (VPRecipeBase &Recipe : Recipes) {
     State->setDebugLocFrom(Recipe.getDebugLoc());
     Recipe.execute(*State);
@@ -683,9 +635,9 @@ VPBlockUtils::cloneFrom(VPBlockBase *Entry) {
 #if !defined(NDEBUG)
   // Verify that the order of predecessors and successors matches in the cloned
   // version.
-  for (const auto &[OldBB, NewBB] :
-       zip(vp_depth_first_shallow(Entry),
-           vp_depth_first_shallow(Old2NewVPBlocks[Entry]))) {
+  auto OldIter = vp_depth_first_shallow(Entry);
+  auto NewIter = vp_depth_first_shallow(Old2NewVPBlocks[Entry]);
+  for (const auto &[OldBB, NewBB] : zip(OldIter, NewIter)) {
     for (const auto &[OldPred, NewPred] :
          zip(OldBB->getPredecessors(), NewBB->getPredecessors()))
       assert(NewPred == Old2NewVPBlocks[OldPred] && "Different predecessors");
@@ -939,7 +891,6 @@ void VPlan::execute(VPTransformState *State) {
          "all region blocks must be dissolved before ::execute");
 
   // Initialize CFG state.
-  State->CFG.PrevVPBB = nullptr;
   State->CFG.ExitBB = State->CFG.PrevBB->getSingleSuccessor();
 
   // Update VPDominatorTree since VPBasicBlock may be removed after State was
@@ -1088,6 +1039,20 @@ bool VPlan::isOuterLoop() const {
   return any_of(VPBlockUtils::blocksOnly<const VPRegionBlock>(
                     vp_depth_first_shallow(LoopRegion->getEntry())),
                 [](const VPRegionBlock *R) { return !R->isReplicator(); });
+}
+
+ElementCount VPlan::getEffectiveVF(ElementCount VF) const {
+  assert(hasVF(VF) && "VF not in plan");
+  assert(!UF.isMaterialized() && "must be called before unrolling");
+  VPInstruction *CanIVInc =
+      vputils::findCanonicalIVIncrement(const_cast<VPlan &>(*this));
+  assert(CanIVInc && "expected a canonical IV increment");
+  VPValue *Step = CanIVInc->getOperand(1);
+  // Transformations may reduce the number of iterations processed by the loop
+  // region to a single or vscale iterations, independent of VF.
+  if (Step == &UF || match(Step, m_c_Mul(m_VScale(), m_Specific(&UF))))
+    return ElementCount::get(1, VF.isScalable());
+  return VF;
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -1822,12 +1787,9 @@ void LoopVectorizationPlanner::printPlans(raw_ostream &O) {
 
 bool llvm::canConstantBeExtended(const APInt *C, Type *NarrowType,
                                  TTI::PartialReductionExtendKind ExtKind) {
-  APInt TruncatedVal = C->trunc(NarrowType->getScalarSizeInBits());
-  unsigned WideSize = C->getBitWidth();
-  APInt ExtendedVal = ExtKind == TTI::PR_SignExtend
-                          ? TruncatedVal.sext(WideSize)
-                          : TruncatedVal.zext(WideSize);
-  return ExtendedVal == *C;
+  unsigned N = NarrowType->getScalarSizeInBits();
+  assert(N <= C->getBitWidth() && "NarrowType must be narrower than constant");
+  return ExtKind == TTI::PR_SignExtend ? C->isSignedIntN(N) : C->isIntN(N);
 }
 
 TargetTransformInfo::OperandValueInfo
@@ -1875,7 +1837,9 @@ InstructionCost VPCostContext::getScalarizationOverhead(
   for (auto *Op : Operands) {
     if (isa<VPIRValue>(Op) ||
         (!AlwaysIncludeReplicatingR &&
-         isa<VPReplicateRecipe, VPPredInstPHIRecipe>(Op)) ||
+         (isa<VPReplicateRecipe>(Op) ||
+          (isa<VPPredInstPHIRecipe>(Op) &&
+           vputils::onlyScalarValuesOrLanesUsed(Op)))) ||
         (isa<VPReplicateRecipe>(Op) &&
          cast<VPReplicateRecipe>(Op)->getOpcode() == Instruction::Load) ||
         !UniqueOperands.insert(Op).second)

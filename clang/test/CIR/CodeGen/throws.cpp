@@ -184,7 +184,6 @@ int rethrow_from_block(int a, int b) {
 // CIR:  %[[RESULT:.*]] = cir.load %[[RES_ADDR]] : !cir.ptr<!s32i>, !s32i
 // CIR:  cir.return %[[RESULT]] : !s32i
 
-// LLVM: %[[RES_ADDR:.*]] = alloca i32, align 4
 // LLVM: %[[A_ADDR:.*]] = alloca i32, align 4
 // LLVM: %[[B_ADDR:.*]] = alloca i32, align 4
 // LLVM: store i32 %{{.*}}, ptr %[[A_ADDR]], align 4
@@ -201,9 +200,7 @@ int rethrow_from_block(int a, int b) {
 // LLVM:  %[[TMP_A:.*]] = load i32, ptr %[[A_ADDR]], align 4
 // LLVM:  %[[TMP_B:.*]] = load i32, ptr %[[B_ADDR]], align 4
 // LLVM:  %[[DIV_A_B:.*]] = sdiv i32 %[[TMP_A]], %[[TMP_B]]
-// LLVM:  store i32 %[[DIV_A_B]], ptr %[[RES_ADDR]], align 4
-// LLVM:  %[[RESULT:.*]] = load i32, ptr %[[RES_ADDR]], align 4
-// LLVM:  ret i32 %[[RESULT]]
+// LLVM:  ret i32 %[[DIV_A_B]]
 
 // OGCG: %[[A_ADDR:.*]] = alloca i32, align 4
 // OGCG: %[[B_ADDR:.*]] = alloca i32, align 4
@@ -274,8 +271,8 @@ void throw_complex_expr() {
 // LLVM: call void @__cxa_throw(ptr %[[EXCEPTION_ADDR]], ptr @_ZTICf, ptr null)
 
 // OGCG: %[[EXCEPTION_ADDR:.*]] = call ptr @__cxa_allocate_exception(i64 8)
-// OGCG: %[[EXCEPTION_REAL:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[EXCEPTION_ADDR]], i32 0, i32 0
-// OGCG: %[[EXCEPTION_IMAG:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[EXCEPTION_ADDR]], i32 0, i32 1
+// OGCG: %[[EXCEPTION_REAL:.*]] = getelementptr inbounds nuw i8, ptr %[[EXCEPTION_ADDR]], i64 0
+// OGCG: %[[EXCEPTION_IMAG:.*]] = getelementptr inbounds nuw i8, ptr %[[EXCEPTION_ADDR]], i64 4
 // OGCG: store float 1.100000e+00, ptr %[[EXCEPTION_REAL]], align 16
 // OGCG: store float 2.200000e+00, ptr %[[EXCEPTION_IMAG]], align 4
 // OGCG: call void @__cxa_throw(ptr %[[EXCEPTION_ADDR]], ptr @_ZTICf, ptr null)

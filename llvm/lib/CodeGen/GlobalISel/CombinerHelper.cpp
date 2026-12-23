@@ -39,10 +39,10 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/DivisionByConstantInfo.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FPFold.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Target/TargetMachine.h"
-#include <cmath>
 #include <optional>
 #include <tuple>
 
@@ -73,10 +73,6 @@ CombinerHelper::CombinerHelper(GISelChangeObserver &Observer,
 
 const TargetLowering &CombinerHelper::getTargetLowering() const {
   return *Builder.getMF().getSubtarget().getTargetLowering();
-}
-
-const MachineFunction &CombinerHelper::getMachineFunction() const {
-  return Builder.getMF();
 }
 
 LLVMContext &CombinerHelper::getContext() const { return Builder.getContext(); }
@@ -173,6 +169,18 @@ bool CombinerHelper::isLegalOrHasFewerElements(
   LegalizeAction Action = LI->getAction(Query).Action;
   return Action == LegalizeActions::Legal ||
          Action == LegalizeActions::FewerElements;
+}
+
+bool CombinerHelper::isLegalOrHasNarrowScalar(
+    const LegalityQuery &Query) const {
+  LegalizeActionStep Step = LI->getAction(Query);
+  if (Step.Action == LegalizeActions::Legal)
+    return true;
+  if (Step.Action != LegalizeActions::NarrowScalar)
+    return false;
+  LLT Ty = Query.Types[Step.TypeIdx];
+  return Ty.isScalar() && Step.NewType.isScalar() &&
+         Ty.getSizeInBits() % Step.NewType.getSizeInBits() == 0;
 }
 
 bool CombinerHelper::isImmConstantLegalOrBeforeLegalizer(unsigned Opc,
@@ -533,6 +541,21 @@ void CombinerHelper::applyCombineShuffleOfBuildVector(MachineInstr &MI) const {
     Builder.buildCopy(MI.getOperand(0).getReg(), Extracts[0]);
   else
     Builder.buildBuildVector(MI.getOperand(0).getReg(), Extracts);
+  MI.eraseFromParent();
+}
+
+void CombinerHelper::applyCombineTruncOfShuffle(MachineInstr &MI) const {
+  Register DstReg = MI.getOperand(0).getReg();
+  auto *Shuffle = getOpcodeDef<GShuffleVector>(MI.getOperand(1).getReg(), MRI);
+  Register SrcVec1 = Shuffle->getSrc1Reg();
+  Register SrcVec2 = Shuffle->getSrc2Reg();
+  LLT SrcTy = MRI.getType(SrcVec1);
+  LLT DstTy = MRI.getType(DstReg);
+  LLT TruncVT = SrcTy.changeElementType(DstTy.getScalarType());
+
+  SrcVec1 = Builder.buildTrunc(TruncVT, SrcVec1).getReg(0);
+  SrcVec2 = Builder.buildTrunc(TruncVT, SrcVec2).getReg(0);
+  Builder.buildShuffleVector(DstReg, SrcVec1, SrcVec2, Shuffle->getMask());
   MI.eraseFromParent();
 }
 
@@ -2149,23 +2172,35 @@ void CombinerHelper::applyLshrOfTruncOfLshr(
 
 bool CombinerHelper::matchCombineMulToShl(MachineInstr &MI,
                                           unsigned &ShiftVal) const {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL && "Expected a G_MUL");
+  assert((MI.getOpcode() == TargetOpcode::G_MUL ||
+          MI.getOpcode() == TargetOpcode::G_SMULL ||
+          MI.getOpcode() == TargetOpcode::G_UMULL) &&
+         "Expected a Mul variant");
   auto MaybeImmVal =
       getIConstantVRegValWithLookThrough(MI.getOperand(2).getReg(), MRI);
   if (!MaybeImmVal)
     return false;
-
-  ShiftVal = MaybeImmVal->Value.exactLogBase2();
+  APInt C = MaybeImmVal->Value;
+  if (MI.getOpcode() == TargetOpcode::G_SMULL)
+    C = C.sext(MRI.getType(MI.getOperand(0).getReg()).getScalarSizeInBits());
+  else if (MI.getOpcode() == TargetOpcode::G_UMULL)
+    C = C.zext(MRI.getType(MI.getOperand(0).getReg()).getScalarSizeInBits());
+  ShiftVal = C.exactLogBase2();
   return (static_cast<int32_t>(ShiftVal) != -1);
 }
 
 void CombinerHelper::applyCombineMulToShl(MachineInstr &MI,
                                           unsigned &ShiftVal) const {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL && "Expected a G_MUL");
   MachineIRBuilder MIB(MI);
   LLT ShiftTy = MRI.getType(MI.getOperand(0).getReg());
   auto ShiftCst = MIB.buildConstant(ShiftTy, ShiftVal);
   Observer.changingInstr(MI);
+  if (MI.getOpcode() == TargetOpcode::G_SMULL)
+    MI.getOperand(1).setReg(
+        MIB.buildSExt(ShiftTy, MI.getOperand(1).getReg()).getReg(0));
+  else if (MI.getOpcode() == TargetOpcode::G_UMULL)
+    MI.getOperand(1).setReg(
+        MIB.buildZExt(ShiftTy, MI.getOperand(1).getReg()).getReg(0));
   MI.setDesc(MIB.getTII().get(TargetOpcode::G_SHL));
   MI.getOperand(2).setReg(ShiftCst.getReg(0));
   if (ShiftVal == ShiftTy.getScalarSizeInBits() - 1)
@@ -3455,6 +3490,73 @@ void CombinerHelper::applyCombineBuildUnmerge(MachineInstr &MI,
 
   Register UndefVec = B.buildUndef(MRI.getType(UnmergeSrc)).getReg(0);
   B.buildConcatVectors(MI.getOperand(0), {UnmergeSrc, UndefVec});
+
+  MI.eraseFromParent();
+}
+
+// This pattern aims to match the following shape to avoid extra mov
+// instructions
+// G_BUILD_VECTOR(
+//   G_UNMERGE_VALUES(src1, 0)
+//   G_UNMERGE_VALUES(src1, 1)
+//   G_IMPLICIT_DEF
+//   G_UNMERGE_VALUES(src2, 1)
+// )
+// ->
+// shuffle_vector(src1, src2, mask)
+bool CombinerHelper::matchCombineBuildUnmergeToShuffle(
+    MachineInstr &MI, MachineRegisterInfo &MRI,
+    ShuffleRegsAndMask &ShuffleInfo) const {
+  auto &BV = cast<GBuildVector>(MI);
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+
+  if (!IsPreLegalize && !isLegal({TargetOpcode::G_SHUFFLE_VECTOR, {Ty, Ty}}))
+    return false;
+
+  unsigned RealLanes = 0;
+  for (unsigned I = 0; I < BV.getNumSources(); ++I) {
+    Register OpReg = BV.getSourceReg(I);
+    auto *Op = MRI.getVRegDef(OpReg);
+    if (Op->getOpcode() == TargetOpcode::G_IMPLICIT_DEF) {
+      ShuffleInfo.Mask.push_back(PoisonMaskElem);
+      continue;
+    }
+
+    auto *Unmerge = dyn_cast<GUnmerge>(Op);
+    if (!Unmerge || MRI.getType(Unmerge->getSourceReg()) != Ty)
+      return false;
+
+    unsigned Idx = 0;
+    for (; Idx < Unmerge->getNumDefs(); Idx++)
+      if (Unmerge->getOperand(Idx).getReg() == OpReg)
+        break;
+
+    Register Src = Unmerge->getSourceReg();
+    RealLanes++;
+
+    if (!ShuffleInfo.Src1.isValid() || ShuffleInfo.Src1 == Src) {
+      ShuffleInfo.Src1 = Src;
+      ShuffleInfo.Mask.push_back(Idx);
+    } else if (!ShuffleInfo.Src2.isValid() || ShuffleInfo.Src2 == Src) {
+      ShuffleInfo.Src2 = Src;
+      ShuffleInfo.Mask.push_back(Idx + Ty.getNumElements());
+    } else {
+      return false;
+    }
+  }
+
+  return RealLanes > 1 && ShuffleInfo.Src1.isValid();
+}
+
+void CombinerHelper::applyCombineBuildUnmergeToShuffle(
+    MachineInstr &MI, MachineRegisterInfo &MRI, MachineIRBuilder &B,
+    ShuffleRegsAndMask &ShuffleInfo) const {
+  B.setInstrAndDebugLoc(MI);
+
+  if (!ShuffleInfo.Src2.isValid())
+    ShuffleInfo.Src2 = B.buildUndef(MRI.getType(ShuffleInfo.Src1)).getReg(0);
+  B.buildShuffleVector(MI.getOperand(0), ShuffleInfo.Src1, ShuffleInfo.Src2,
+                       ShuffleInfo.Mask);
 
   MI.eraseFromParent();
 }
@@ -5203,21 +5305,6 @@ bool CombinerHelper::matchConstantFoldBinOp(MachineInstr &MI,
   return true;
 }
 
-// Vector FP constant folding assumes IEEE denormal arithmetic. Flush-to-zero
-// and dynamic modes can produce a different value, so skip those folds.
-// Targets such as RISC-V represent FP values as untyped scalars
-// (s16/s32/s64/s128). getFltSemanticForLLT maps those onto the IEEE formats.
-//
-// TODO: Honor non-IEEE and dynamic denormal modes instead of skipping the
-// vector folds. Scalar folds have the same limitation and stay unchanged here.
-static bool vectorFPFoldUsesIEEEDenormals(const MachineFunction &MF, LLT Ty) {
-  LLT ScalarTy = Ty.getScalarType();
-  if (!ScalarTy.isFloat() && !ScalarTy.isAnyScalar())
-    return true;
-  return MF.getDenormalMode(getFltSemanticForLLT(ScalarTy)) ==
-         DenormalMode::getIEEE();
-}
-
 bool CombinerHelper::matchConstantFoldFPBinOp(MachineInstr &MI,
                                               BuildFnTy &MatchInfo) const {
   Register Dst = MI.getOperand(0).getReg();
@@ -5229,8 +5316,6 @@ bool CombinerHelper::matchConstantFoldFPBinOp(MachineInstr &MI,
     return false;
 
   if (DstTy.isFixedVector()) {
-    if (!vectorFPFoldUsesIEEEDenormals(getMachineFunction(), DstTy))
-      return false;
     SmallVector<APFloat> Csts =
         ConstantFoldVectorFPBinop(MI.getOpcode(), Op1, Op2, MRI);
     if (Csts.empty())
@@ -5255,16 +5340,8 @@ bool CombinerHelper::matchConstantFoldFPUnary(MachineInstr &MI,
   Register Dst = MI.getOperand(0).getReg();
   Register Src = MI.getOperand(1).getReg();
   LLT DstTy = MRI.getType(Dst);
-  LLT SrcTy = MRI.getType(Src);
 
   if (!isFPConstantLegalOrBeforeLegalizer(DstTy))
-    return false;
-
-  // Source and destination element types can differ (G_FPEXT/G_FPTRUNC) and
-  // can have different denormal modes.
-  if (SrcTy.isVector() &&
-      (!vectorFPFoldUsesIEEEDenormals(getMachineFunction(), SrcTy) ||
-       !vectorFPFoldUsesIEEEDenormals(getMachineFunction(), DstTy)))
     return false;
 
   SmallVector<APFloat> Csts =
@@ -5288,19 +5365,21 @@ bool CombinerHelper::matchConstantFoldFMA(MachineInstr &MI,
   auto [_, Op1, Op2, Op3] = MI.getFirst4Regs();
   LLT DstTy = MRI.getType(Dst);
 
-  auto FoldFMA = [](const APFloat &A, const APFloat &B,
-                    const APFloat &C) -> APFloat {
-    APFloat Res(A);
-    Res.fusedMultiplyAdd(B, C, APFloat::rmNearestTiesToEven);
-    return Res;
+  auto FoldFMA = [&](const APFloat &A, const APFloat &B,
+                     const APFloat &C) -> std::optional<APFloat> {
+    auto DM = MI.getMF()->getDenormalMode(A.getSemantics());
+    if (MI.getOpcode() == TargetOpcode::G_FMAD) {
+      if (auto Product = tryFoldFP(FPOp::Mul, {A, B}, DM))
+        return getFPValue(tryFoldFP(FPOp::Add, {Product->Value, C}, DM));
+      return std::nullopt;
+    }
+    return getFPValue(tryFoldFP(FPOp::FMA, {A, B, C}, DM));
   };
 
   if (DstTy.isScalableVector())
     return false;
 
   if (DstTy.isFixedVector()) {
-    if (!vectorFPFoldUsesIEEEDenormals(getMachineFunction(), DstTy))
-      return false;
     auto *BV1 = getOpcodeDef<GBuildVector>(Op1, MRI);
     auto *BV2 = getOpcodeDef<GBuildVector>(Op2, MRI);
     auto *BV3 = getOpcodeDef<GBuildVector>(Op3, MRI);
@@ -5316,8 +5395,11 @@ bool CombinerHelper::matchConstantFoldFMA(MachineInstr &MI,
       const ConstantFP *C3 = getConstantFPVRegVal(BV3->getSourceReg(I), MRI);
       if (!C1 || !C2 || !C3)
         return false;
-      Csts.push_back(
-          FoldFMA(C1->getValueAPF(), C2->getValueAPF(), C3->getValueAPF()));
+      auto Res =
+          FoldFMA(C1->getValueAPF(), C2->getValueAPF(), C3->getValueAPF());
+      if (!Res)
+        return false;
+      Csts.push_back(std::move(*Res));
     }
     MatchInfo = [Dst, Csts = std::move(Csts)](MachineIRBuilder &B) {
       B.buildBuildVectorFConstant(Dst, Csts);
@@ -5331,9 +5413,13 @@ bool CombinerHelper::matchConstantFoldFMA(MachineInstr &MI,
   if (!Op1Cst || !Op2Cst || !Op3Cst)
     return false;
 
-  APFloat Res = FoldFMA(Op1Cst->getValueAPF(), Op2Cst->getValueAPF(),
-                        Op3Cst->getValueAPF());
-  MatchInfo = [Dst, Res](MachineIRBuilder &B) { B.buildFConstant(Dst, Res); };
+  auto Res = FoldFMA(Op1Cst->getValueAPF(), Op2Cst->getValueAPF(),
+                     Op3Cst->getValueAPF());
+  if (!Res)
+    return false;
+  MatchInfo = [Dst, Res = std::move(*Res)](MachineIRBuilder &B) {
+    B.buildFConstant(Dst, Res);
+  };
   return true;
 }
 
@@ -5757,9 +5843,12 @@ bool CombinerHelper::matchSDivOrSRemByConst(MachineInstr &MI) const {
     if (!isLegalOrBeforeLegalizer({TargetOpcode::G_MUL, {DstTy, DstTy}}))
       return false;
     if (isPreLegalize()) {
-      // The legalizer can still split a vector G_SMULH or lower it through a
-      // wider G_MUL.
+      // The legalizer can still split a vector G_SMULH or G_SMULL, narrow a
+      // scalar G_SMULH, or lower it through a wider G_MUL.
       if (!isLegalOrHasFewerElements({TargetOpcode::G_SMULH, {DstTy}}) &&
+          !isLegalOrHasFewerElements(
+              {TargetOpcode::G_SMULL, {WideTy, DstTy}}) &&
+          !isLegalOrHasNarrowScalar({TargetOpcode::G_SMULH, {DstTy}}) &&
           !isLegalOrHasWidenScalar({TargetOpcode::G_MUL, {WideTy, WideTy}}))
         return false;
     } else if (!isLegal({TargetOpcode::G_SMULH, {DstTy}})) {
@@ -6130,6 +6219,158 @@ void CombinerHelper::applyUMulHToLShr(MachineInstr &MI) const {
       Builder.buildSub(Ty, Builder.buildConstant(Ty, NumEltBits), LogBase2);
   auto Trunc = Builder.buildZExtOrTrunc(ShiftAmtTy, ShiftAmt);
   Builder.buildLShr(Dst, LHS, Trunc);
+  MI.eraseFromParent();
+}
+
+// Match mul({z/s}ext , {z/s}ext) => {u/s}mull
+bool CombinerHelper::matchExtMulToMULL(
+    MachineInstr &MI, MachineRegisterInfo &MRI, GISelValueTracking *KB,
+    std::tuple<bool, Register, Register> &MatchInfo) const {
+  // Get the instructions that defined the source operand
+  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+  MachineInstr *I1 = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
+  MachineInstr *I2 = getDefIgnoringCopies(MI.getOperand(2).getReg(), MRI);
+  unsigned I1Opc = I1->getOpcode();
+  unsigned I2Opc = I2->getOpcode();
+  unsigned EltSize = DstTy.getScalarSizeInBits();
+
+  if (I1->getNumOperands() < 2 || I2->getNumOperands() < 2 ||
+      !isPowerOf2_64(EltSize) || EltSize < 16)
+    return false;
+
+  auto isAtLeastDoubleExtend = [&](Register R) {
+    LLT Ty = MRI.getType(R);
+    return EltSize >= Ty.getScalarSizeInBits() * 2;
+  };
+
+  auto isLegalMull = [&](unsigned Opc) {
+    LLT HalfTy = DstTy.changeElementSize(DstTy.getScalarSizeInBits() / 2);
+    auto Action = LI->getAction({Opc, {DstTy, HalfTy}}).Action;
+    return Action != LegalizeActions::Unsupported &&
+           (isPreLegalize() || Action == LegalizeActions::Legal);
+  };
+
+  // If the source operands were EXTENDED before, then {U/S}MULL can be used
+  bool IsZExt1 =
+      I1Opc == TargetOpcode::G_ZEXT || I1Opc == TargetOpcode::G_ANYEXT;
+  bool IsZExt2 =
+      I2Opc == TargetOpcode::G_ZEXT || I2Opc == TargetOpcode::G_ANYEXT;
+  if (IsZExt1 && IsZExt2 && isAtLeastDoubleExtend(I1->getOperand(1).getReg()) &&
+      isAtLeastDoubleExtend(I2->getOperand(1).getReg()) &&
+      isLegalMull(TargetOpcode::G_UMULL)) {
+    get<0>(MatchInfo) = true;
+    get<1>(MatchInfo) = I1->getOperand(1).getReg();
+    get<2>(MatchInfo) = I2->getOperand(1).getReg();
+    return true;
+  }
+
+  bool IsSExt1 =
+      I1Opc == TargetOpcode::G_SEXT || I1Opc == TargetOpcode::G_ANYEXT;
+  bool IsSExt2 =
+      I2Opc == TargetOpcode::G_SEXT || I2Opc == TargetOpcode::G_ANYEXT;
+  if (IsSExt1 && IsSExt2 && isAtLeastDoubleExtend(I1->getOperand(1).getReg()) &&
+      isAtLeastDoubleExtend(I2->getOperand(1).getReg()) &&
+      isLegalMull(TargetOpcode::G_SMULL)) {
+    get<0>(MatchInfo) = false;
+    get<1>(MatchInfo) = I1->getOperand(1).getReg();
+    get<2>(MatchInfo) = I2->getOperand(1).getReg();
+    return true;
+  }
+
+  // Select UMULL if we can replace the other operand with an extend.
+  unsigned HalfSize = EltSize / 2;
+  APInt Mask = APInt::getHighBitsSet(EltSize, HalfSize);
+  if (KB && (IsZExt1 || IsZExt2) &&
+      isAtLeastDoubleExtend(IsZExt1 ? I1->getOperand(1).getReg()
+                                    : I2->getOperand(1).getReg()) &&
+      isLegalMull(TargetOpcode::G_UMULL)) {
+    Register ZExtOp =
+        IsZExt1 ? MI.getOperand(2).getReg() : MI.getOperand(1).getReg();
+    if (KB->maskedValueIsZero(ZExtOp, Mask)) {
+      get<0>(MatchInfo) = true;
+      get<1>(MatchInfo) = IsZExt1 ? I1->getOperand(1).getReg() : ZExtOp;
+      get<2>(MatchInfo) = IsZExt1 ? ZExtOp : I2->getOperand(1).getReg();
+      return true;
+    }
+  }
+
+  if (KB && (IsSExt1 || IsSExt2) &&
+      isAtLeastDoubleExtend(IsSExt1 ? I1->getOperand(1).getReg()
+                                    : I2->getOperand(1).getReg()) &&
+      isLegalMull(TargetOpcode::G_SMULL)) {
+    Register SExtOp =
+        IsSExt1 ? MI.getOperand(2).getReg() : MI.getOperand(1).getReg();
+    if (KB->computeNumSignBits(SExtOp) > HalfSize) {
+      get<0>(MatchInfo) = false;
+      get<1>(MatchInfo) = IsSExt1 ? I1->getOperand(1).getReg() : SExtOp;
+      get<2>(MatchInfo) = IsSExt1 ? SExtOp : I2->getOperand(1).getReg();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// Match mul({z/s}ext , {z/s}ext) => {u/s}mull more aggressively, even at the
+// expense of inserting truncates.
+bool CombinerHelper::matchAggressiveExtMulToMULL(
+    MachineInstr &MI, MachineRegisterInfo &MRI, GISelValueTracking *KB,
+    std::tuple<bool, Register, Register> &MatchInfo,
+    std::function<bool(LLT)> Condition) const {
+  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+  unsigned EltSize = DstTy.getScalarSizeInBits();
+
+  if (!isPowerOf2_64(EltSize) || EltSize < 16 || !Condition(DstTy))
+    return false;
+
+  unsigned HalfSize = EltSize / 2;
+  APInt Mask = APInt::getHighBitsSet(EltSize, HalfSize);
+
+  // Check UMULL from known-bits
+  if (KB && KB->maskedValueIsZero(MI.getOperand(1).getReg(), Mask) &&
+      KB->maskedValueIsZero(MI.getOperand(2).getReg(), Mask)) {
+    get<0>(MatchInfo) = true;
+    get<1>(MatchInfo) = MI.getOperand(1).getReg();
+    get<2>(MatchInfo) = MI.getOperand(2).getReg();
+    return true;
+  }
+
+  // Check SMULL from sign-bits
+  if (KB && KB->computeNumSignBits(MI.getOperand(1).getReg()) > HalfSize &&
+      KB->computeNumSignBits(MI.getOperand(2).getReg()) > HalfSize) {
+    get<0>(MatchInfo) = false;
+    get<1>(MatchInfo) = MI.getOperand(1).getReg();
+    get<2>(MatchInfo) = MI.getOperand(2).getReg();
+    return true;
+  }
+
+  return false;
+}
+
+void CombinerHelper::applyExtMulToMULL(
+    MachineInstr &MI, MachineRegisterInfo &MRI, MachineIRBuilder &B,
+    GISelChangeObserver &Observer,
+    std::tuple<bool, Register, Register> &MatchInfo) const {
+  assert(MI.getOpcode() == TargetOpcode::G_MUL &&
+         "Expected a G_MUL instruction");
+
+  // Get the instructions that defined the source operand
+  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+  bool IsZExt = get<0>(MatchInfo);
+  Register Src1Reg = get<1>(MatchInfo);
+  Register Src2Reg = get<2>(MatchInfo);
+  LLT Src1Ty = MRI.getType(Src1Reg);
+  LLT Src2Ty = MRI.getType(Src2Reg);
+  LLT HalfDstTy = DstTy.changeElementSize(DstTy.getScalarSizeInBits() / 2);
+  unsigned ExtOpc = IsZExt ? TargetOpcode::G_ZEXT : TargetOpcode::G_SEXT;
+
+  if (Src1Ty.getScalarSizeInBits() * 2 != DstTy.getScalarSizeInBits())
+    Src1Reg = B.buildExtOrTrunc(ExtOpc, {HalfDstTy}, {Src1Reg}).getReg(0);
+  if (Src2Ty.getScalarSizeInBits() * 2 != DstTy.getScalarSizeInBits())
+    Src2Reg = B.buildExtOrTrunc(ExtOpc, {HalfDstTy}, {Src2Reg}).getReg(0);
+
+  B.buildInstr(IsZExt ? TargetOpcode::G_UMULL : TargetOpcode::G_SMULL,
+               {MI.getOperand(0).getReg()}, {Src1Reg, Src2Reg});
   MI.eraseFromParent();
 }
 
@@ -8937,6 +9178,30 @@ bool CombinerHelper::simplifyDemandedBitsImpl(MachineInstr &MI, unsigned OpNo,
                                           : LHSKnown | RHSKnown;
     return Changed;
   }
+
+  case TargetOpcode::G_ADD:
+  case TargetOpcode::G_SUB: {
+    // The low bits of a sum or a difference only depend on the low bits of the
+    // operands, as carries and borrows only propagate upwards.
+    APInt OpDemand = APInt::getLowBitsSet(BW, Demanded.getActiveBits());
+    KnownBits LHSKnown(BW), RHSKnown(BW);
+    bool Changed = simplifyDemandedBitsImpl(*DefMI, /*OpNo=*/1, OpDemand,
+                                            LHSKnown, Depth + 1, DoRewrite);
+    Changed |= simplifyDemandedBitsImpl(*DefMI, /*OpNo=*/2, OpDemand, RHSKnown,
+                                        Depth + 1, DoRewrite);
+    if (Changed) {
+      DropPoisonFlags();
+      InvalidateDebugUses(Demanded);
+    }
+    // Changing an operand drops the flags, so only use them if nothing changed.
+    bool NSW = !Changed && DefMI->getFlag(MachineInstr::NoSWrap);
+    bool NUW = !Changed && DefMI->getFlag(MachineInstr::NoUWrap);
+    Known = Opcode == TargetOpcode::G_ADD
+                ? KnownBits::add(LHSKnown, RHSKnown, NSW, NUW)
+                : KnownBits::sub(LHSKnown, RHSKnown, NSW, NUW);
+    return Changed;
+  }
+
   case TargetOpcode::G_SHL:
   case TargetOpcode::G_LSHR:
   case TargetOpcode::G_ASHR: {
@@ -8989,17 +9254,60 @@ bool CombinerHelper::simplifyDemandedBitsImpl(MachineInstr &MI, unsigned OpNo,
     }
     return Changed;
   }
-  default:
-    return GiveUp();
+  default: {
+    // Like SelectionDAG, only ask the target about its own opcodes and
+    // intrinsics without side effects. Generic opcodes belong in the cases
+    // above.
+    auto *Intrin = dyn_cast<GIntrinsic>(DefMI);
+    if (!isTargetSpecificOpcode(Opcode) &&
+        (!Intrin || Intrin->hasSideEffects()))
+      return GiveUp();
+    // Let the target describe the operands its own instructions demand.
+    if (!getTargetLowering().simplifyDemandedBitsForTargetInstr(
+            *this, *DefMI, Demanded, Known, Depth, DoRewrite))
+      return GiveUp();
+    // The hook only guarantees facts about the demanded bits.
+    Known.Zero &= Demanded;
+    Known.One &= Demanded;
+    DropPoisonFlags();
+    InvalidateDebugUses(Demanded);
+    return true;
+  }
   }
 }
 
 bool CombinerHelper::simplifyDemandedBits(MachineInstr &MI, unsigned OpNo,
                                           const APInt &DemandedBits,
-                                          KnownBits &Known,
-                                          unsigned Depth) const {
+                                          KnownBits &Known, unsigned Depth,
+                                          bool DoRewrite) const {
   return simplifyDemandedBitsImpl(MI, OpNo, DemandedBits, Known, Depth,
-                                  /*DoRewrite=*/true);
+                                  DoRewrite);
+}
+
+bool CombinerHelper::matchSimplifyDemandedBitsForTargetInstr(
+    MachineInstr &MI, BuildFnTy &MatchInfo) const {
+  if (!VT || MI.getNumExplicitDefs() != 1)
+    return false;
+
+  Register Dst = MI.getOperand(0).getReg();
+  if (!Dst.isVirtual())
+    return false;
+  LLT Ty = MRI.getType(Dst);
+  if (!Ty.isScalar())
+    return false;
+
+  APInt Demanded = APInt::getAllOnes(Ty.getScalarSizeInBits());
+  KnownBits Known(Demanded.getBitWidth());
+  if (!getTargetLowering().simplifyDemandedBitsForTargetInstr(
+          *this, MI, Demanded, Known, /*Depth=*/0, /*DoRewrite=*/false))
+    return false;
+
+  MatchInfo = [this, &MI, Demanded](MachineIRBuilder &) {
+    KnownBits K(Demanded.getBitWidth());
+    getTargetLowering().simplifyDemandedBitsForTargetInstr(
+        *this, MI, Demanded, K, /*Depth=*/0, /*DoRewrite=*/true);
+  };
+  return true;
 }
 
 bool CombinerHelper::matchSimplifyDemandedBits(MachineInstr &MI,
@@ -9018,7 +9326,8 @@ bool CombinerHelper::matchSimplifyDemandedBits(MachineInstr &MI,
 
     MatchInfo = [this, &MI, OpNo, OpDemand](MachineIRBuilder &) {
       KnownBits K(OpDemand.getBitWidth());
-      simplifyDemandedBits(MI, OpNo, OpDemand, K);
+      simplifyDemandedBits(MI, OpNo, OpDemand, K, /*Depth=*/0,
+                           /*DoRewrite=*/true);
     };
     return true;
   };

@@ -30,8 +30,6 @@ def LunarlakePModel : SchedMachineModel {
   // This flag is set to allow the scheduler to assign a default model to
   // unrecognized opcodes.
   let CompleteModel = 0;
-  // FIXME: Remove when all errors have been fixed.
-  let WarnRedundantInstRW = 0;
 }
 
 let SchedModel = LunarlakePModel in {
@@ -184,9 +182,7 @@ defm : X86WriteRes<WritePBLENDDXLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 7,
 def  : WriteRes<WritePBLENDDY, [LNLPVPort00_01_02_03]>;
 defm : X86WriteRes<WritePBLENDDYLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 8, [1, 7], 2>;
 
-def  : WriteRes<WritePBLENDWX, [LNLPVPort02_03]>;
 defm : X86WriteRes<WritePBLENDWXLd, [LNLPVPort02_03, LNLPPort20_21_22], 7, [1, 6], 2>;
-def  : WriteRes<WritePBLENDWY, [LNLPVPort02_03]>;
 defm : X86WriteRes<WritePBLENDWYLd, [LNLPVPort02_03, LNLPPort20_21_22], 8, [1, 7], 2>;
 
 defm : LNLPWriteResPair<WriteCLMul, [LNLPVPort02_03], 3, [1], 1, 7>;
@@ -314,10 +310,9 @@ def  : WriteRes<WriteFAdd, [LNLPVPort02_03]> {
 }
 // FIXME: Latency
 defm : X86WriteRes<WriteFAddLd, [LNLPVPort02_03, LNLPPort20_21_22], 10, [1,1], 2>;  // 8
-defm : LNLPWriteResPair<WriteFAdd64, [LNLPVPort02_03], 3, [1], 1, 7>;
-defm : LNLPWriteResPair<WriteFAdd64X, [LNLPVPort02_03], 3, [1], 1, 7>;
-defm : LNLPWriteResPair<WriteFAdd64Y, [LNLPVPort02_03], 3, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteFAdd64Z>;
+def  : WriteRes<WriteFAdd64, [LNLPVPort02_03]> {
+  let Latency = 3;
+}
 defm : LNLPWriteResPair<WriteFAddX, [LNLPVPort02_03], 3, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFAddY, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteFAddZ>;
@@ -336,31 +331,6 @@ def : WriteRes<WriteFCmpLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 6];
   let Latency = 10;
 }
-def : WriteRes<WriteFCmp64, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 6];
-  let Latency = 10;
-}
-def : WriteRes<WriteFCmp64X, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 6];
-  let Latency = 10;
-}
-def : WriteRes<WriteFCmp64Y, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 7];
-  let Latency = 11;
-}
-defm : X86WriteResPairUnsupported<WriteFCmp64Z>;
 def : WriteRes<WriteFCmpX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -417,7 +387,6 @@ def : WriteRes<WriteFDiv64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [10, 7];
   let Latency = 17;
 }
-defm : X86WriteResPairUnsupported<WriteFDiv64Z>;
 def : WriteRes<WriteFDivX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [7];
   let Latency = 7;
@@ -512,31 +481,6 @@ def : WriteRes<WriteFMulLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [3, 6];
   let Latency = 9;
 }
-def : WriteRes<WriteFMul64, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 6];
-  let Latency = 9;
-}
-def : WriteRes<WriteFMul64X, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 6];
-  let Latency = 9;
-}
-def : WriteRes<WriteFMul64Y, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 7];
-  let Latency = 10;
-}
-defm : X86WriteResPairUnsupported<WriteFMul64Z>;
 def : WriteRes<WriteFMulX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
   let Latency = 3;
@@ -647,7 +591,6 @@ def : WriteRes<WriteFSqrt64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [15, 7];
   let Latency = 22;
 }
-defm : X86WriteResPairUnsupported<WriteFSqrt64Z>;
 def : WriteRes<WriteFSqrt80, [LNLPPortInvalid, LNLPVPort00_01]> {
   let ReleaseAtCycles = [7, 1];
   let Latency = 21;
@@ -1201,9 +1144,6 @@ def : InstRW<[LNLPWriteResGroupX39], (instregex "^J(E|R)CXZ$")>;
 def : InstRW<[LNLPWriteResGroupX39], (instrs CWD)>;
 
 def LNLPWriteResGroupX40 : SchedWriteRes<[LNLPPort00_01_02_03_04_05]>;
-def : InstRW<[LNLPWriteResGroupX40], (instregex "^(LD|ST)_Frr$",
-                                               "^MOV16s(m|r)$",
-                                               "^MOV(32|64)sr$")>;
 def : InstRW<[LNLPWriteResGroupX40], (instrs DEC16r_alt,
                                             SALC,
                                             ST_FPrr,
@@ -1400,8 +1340,6 @@ def LNLPWriteResGroupX78 : SchedWriteRes<[LNLPPort20_21_22]> {
 }
 def : InstRW<[LNLPWriteResGroupX78], (instrs INC32r_alt)>;
 
-def LNLPWriteResGroupX85 : SchedWriteRes<[LNLPPort00_02_04]>;
-def : InstRW<[LNLPWriteResGroupX85], (instrs JMP64r_REX)>;
 def LNLPWriteResGroupX86 : SchedWriteRes<[]> {
   let Latency = 0;
   let NumMicroOps = 0;
@@ -1611,13 +1549,6 @@ def LNLPWriteResGroupX158 : SchedWriteRes<[LNLPVPort00_01_02_03]> {
 }
 def : InstRW<[LNLPWriteResGroupX158], (instregex "^MUL_F(P?)rST0$")>;
 def : InstRW<[LNLPWriteResGroupX158], (instrs MUL_FST0r)>;
-def LNLPWriteResGroupX155 : SchedWriteRes<[LNLPPort01_03_05]>;
-def : InstRW<[LNLPWriteResGroupX155], (instregex "^MOVSX(16|32|64)rr(8|16|32)$")>;
-def : InstRW<[LNLPWriteResGroupX155], (instrs MOVSX32rr8_NOREX)>;
-def LNLPWriteResGroupX173 : SchedWriteRes<[LNLPVPort02_03]>;
-def : InstRW<[LNLPWriteResGroupX173], (instregex "^(V?)PALIGNRrri$",
-                                                "^VPBROADCAST(B|D|Q|W)rr$")>;
-def : InstRW<[LNLPWriteResGroupX173], (instrs VPALIGNRYrri)>;
 def LNLPWriteResGroupX176 : SchedWriteRes<[LNLPVPort02_03, LNLPPort10_11, LNLPPort25_26_27]> {
   let Latency = 12;
   let NumMicroOps = 3;
@@ -1775,11 +1706,6 @@ def LNLPWriteResGroupX218 : SchedWriteRes<[LNLPPort00_01_02_03_04_05, LNLPPort00
   let NumMicroOps = 7;
 }
 def : InstRW<[LNLPWriteResGroupX218], (instrs SERIALIZE)>;
-def LNLPWriteResGroupX219 : SchedWriteRes<[LNLPPort10_11, LNLPPort25_26_27]> {
-  let Latency = 2;
-  let NumMicroOps = 2;
-}
-def : InstRW<[LNLPWriteResGroupX219], (instrs SFENCE)>;
 def LNLPWriteResGroupX220 : SchedWriteRes<[LNLPPort00_01_02_03_04_05, LNLPPort01_03_05, LNLPPort10_11, LNLPPort25_26_27]> {
   let ReleaseAtCycles = [1, 2, 2, 2];
   let Latency = 21;
@@ -1938,11 +1864,6 @@ def LNLPWriteResGroupX262 : SchedWriteRes<[LNLPPort10_11, LNLPPort25_26_27]> {
   let NumMicroOps = 2;
 }
 def : InstRW<[LNLPWriteResGroupX262], (instrs VMOVNTPSmr)>;
-def LNLPWriteResGroupX264 : SchedWriteRes<[LNLPVPort02_03, LNLPPort20_21_22]> {
-  let Latency = 9;
-  let NumMicroOps = 2;
-}
-def : InstRW<[LNLPWriteResGroupX264, ReadAfterVecYLd], (instregex "^VSHUFP(D|S)Yrmi$")>;
 def LNLPWriteResGroupX267 : SchedWriteRes<[LNLPPort01_03_05, LNLPPort00_01_02_03_04_05, LNLPPort00_02_04, LNLPPort01_03_05, LNLPPort01_03_05]> {
   let ReleaseAtCycles = [1, 2, 3, 3, 1];
   let Latency = 16;

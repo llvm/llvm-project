@@ -348,8 +348,17 @@ DistributeLayoutAttr setupInterleaveResultLayout(
 ///   Each lane owns two runs of 4 elements, 16 apart, instead of the 8
 ///   contiguous source elements the collapsed lane_data = [1, 8] claims.
 ///
-/// Only the inst_data and lane phases are handled; a subgroup-level layout is
-/// returned unchanged.
+/// At subgroup level, if a group's sg tile is not contiguous in the collapsed
+/// source dim, the group's subgroups are moved to its outermost dims; the
+/// consumer then receives its layout through a convert_layout.
+///
+/// Example:
+///   shape_cast: vector<32x1024xbf16> -> vector<32x32x32xbf16>
+///   Consumer layout: sg_layout = [2, 1, 2], sg_data = [16, 32, 16]
+///   Adjusted:        sg_layout = [2, 2, 1], sg_data = [16, 16, 32]
+///   The consumer's sg tile 32x16 is not contiguous in the collapsed dim 1024,
+///   so it has no source layout. The adjusted sg tile 16x32 is, and collapses
+///   to sg_layout = [2, 2], sg_data = [16, 512].
 DistributeLayoutAttr
 setupShapeCastResultLayout(LayoutKind layoutKind, VectorType srcVectorTy,
                            VectorType resVectorTy,
@@ -441,17 +450,20 @@ std::optional<DistributeLayoutAttr> completeBlockLoadLaneLayoutFromInstData(
 /// Sets up the anchor layout for a store_nd operation. StoreNd does not
 /// consider a consumer layout (it is a data sink), and picks its layout from
 /// uArch block parameters. `numSg` is only used for Subgroup-kind layouts.
-DistributeLayoutAttr setupStoreNdAnchorLayout(LayoutKind layoutKind,
-                                              VectorType vectorTy, int numSg,
-                                              const uArch::uArch *uArch);
+/// See setupLoadNdAnchorLayout for `lowLevelAnchorLayout`.
+DistributeLayoutAttr
+setupStoreNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy, int numSg,
+                         const uArch::uArch *uArch,
+                         DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layout for a prefetch_nd operation. PrefetchNd has no
 /// value result and thus no consumer; it picks its layout from uArch block
 /// parameters. `numSg` is only used for Subgroup-kind layouts.
-DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
-                                                 TensorDescType tdescTy,
-                                                 int numSg,
-                                                 const uArch::uArch *uArch);
+/// See setupLoadNdAnchorLayout for `lowLevelAnchorLayout`.
+DistributeLayoutAttr setupPrefetchNdAnchorLayout(
+    LayoutKind layoutKind, TensorDescType tdescTy, int numSg,
+    const uArch::uArch *uArch,
+    DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layout for a load_nd operation. LoadNd takes a
 /// (downstream) consumer layout and validates it against uArch constraints;
@@ -459,10 +471,18 @@ DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
 /// Otherwise defaults derived from uArch block parameters are used.
 /// Use the block load's default when `consumerLayout` is absent.
 /// `numSg` is needed only for that default in Subgroup mode.
+/// `lowLevelAnchorLayout` carries only levels below `layoutKind` (e.g.
+/// inst_data for LayoutKind::Subgroup); an anchor that already has the
+/// `layoutKind` level is used as is by propagation and never reaches here.
+/// For LayoutKind::Subgroup, the user's inst_data is kept on the consumer's
+/// sg_data, or on a grid chosen to fit it if there is no consumer; returns
+/// null if sg_data is not a multiple of it, or if the user's order differs from
+/// the consumer's.
 DistributeLayoutAttr
 setupLoadNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
                         DistributeLayoutAttr consumerLayout, int numSg,
-                        const uArch::uArch *uArch);
+                        const uArch::uArch *uArch,
+                        DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layouts for a dpas operands (A, B, and C/D).
 /// The numSg and consumerLayout (optional) are only used by sg layout creation.
@@ -471,6 +491,20 @@ std::optional<std::tuple<DistributeLayoutAttr, DistributeLayoutAttr,
 setupDpasLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
                 VectorType cdTy, DistributeLayoutAttr consumerLayout, int numSg,
                 const uArch::uArch *uArch);
+
+/// Infers the DPAS A and B anchor layouts from a user-provided C/D anchor, for
+/// dpas ops that specify only layout_cd. For `layoutKind`:
+///   - Subgroup: A / B reuse the C/D sg_layout and the M / N sg_data, with the
+///     K dim broadcast (each subgroup holds the full K extent).
+///   - InstData: A / B take the C/D M / N inst_data and the uArch K; the
+///     result carries only inst_data (see completeDpasLaneLayoutFromInstData).
+///   - Lane: A / B use the default DPAS lane layouts; the C/D lane layout
+///     must be the native one.
+/// Returns nullopt if the C/D layout cannot be realized by DPAS.
+std::optional<std::pair<DistributeLayoutAttr, DistributeLayoutAttr>>
+inferDpasABLayoutsFromCD(LayoutKind layoutKind, DistributeLayoutAttr cdLayout,
+                         VectorType aTy, VectorType bTy, VectorType cdTy,
+                         const uArch::uArch *uArch);
 
 /// Sets up the anchor layouts for dpas_mx operands (A, B, C/D, A_scale, and
 /// B_scale). The numSg and consumerLayout (optional) are only used by sg layout

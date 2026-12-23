@@ -228,6 +228,10 @@ private:
 
   /// Tear down the read thread and disconnect m_stdio_communication.
   void StopStdioForwarding();
+
+  /// Wait until the stdio read thread has handed everything already in the
+  /// ConPTY pipe to the delegate.
+  void DrainStdioOutput();
 };
 
 //------------------------------------------------------------------

@@ -252,9 +252,6 @@ struct OMPInformationCache : public InformationCache {
 
     /// Getter RTL function associated with this ICV.
     RuntimeFunction Getter;
-
-    /// RTL Function corresponding to the override clause of this ICV
-    RuntimeFunction Clause;
   };
 
   /// Generic information that describes a runtime function
@@ -268,9 +265,6 @@ struct OMPInformationCache : public InformationCache {
 
     /// Flag to indicate a variadic function.
     bool IsVarArg;
-
-    /// The return type of the function.
-    Type *ReturnType;
 
     /// The argument types of the function.
     SmallVector<Type *, 8> ArgumentTypes;
@@ -584,7 +578,6 @@ struct OMPInformationCache : public InformationCache {
       RFI.Kind = _Enum;                                                        \
       RFI.Name = _Name;                                                        \
       RFI.IsVarArg = _IsVarArg;                                                \
-      RFI.ReturnType = OMPBuilder._ReturnType;                                 \
       RFI.ArgumentTypes = std::move(ArgsTypes);                                \
       RFI.Declaration = F;                                                     \
       unsigned NumUses = collectUses(RFI);                                     \
@@ -827,8 +820,6 @@ struct KernelInfoState : AbstractState {
 /// Used to map the values physically (in the IR) stored in an offload
 /// array, to a vector in memory.
 struct OffloadArray {
-  /// Physical array (in the IR).
-  AllocaInst *Array = nullptr;
   /// Mapped values.
   SmallVector<Value *, 8> StoredValues;
   /// Last stores made in the offload array.
@@ -841,11 +832,7 @@ struct OffloadArray {
   /// fails.
   /// This MUST be used immediately after the construction of the object.
   bool initialize(AllocaInst &Array, Instruction &Before) {
-    if (!getValues(Array, Before))
-      return false;
-
-    this->Array = &Array;
-    return true;
+    return getValues(Array, Before);
   }
 
   static const unsigned DeviceIDArgNum = 1;
@@ -1155,8 +1142,8 @@ private:
       // broadcast their values to them.
       for (Instruction &I : *SeqStartBB) {
         SmallPtrSet<Instruction *, 4> OutsideUsers;
-        for (User *Usr : I.users()) {
-          Instruction &UsrI = *cast<Instruction>(Usr);
+        for (Instruction *Usr : I.users()) {
+          Instruction &UsrI = *Usr;
           // Ignore outputs to LT intrinsics, code extraction for the merged
           // parallel region will fix them.
           if (UsrI.isLifetimeStartOrEnd())
@@ -5652,8 +5639,8 @@ void OpenMPOpt::registerAAs(bool IsModulePass) {
   if (IsModulePass) {
     // Ensure we create the AAKernelInfo AAs first and without triggering an
     // update. This will make sure we register all value simplification
-    // callbacks before any other AA has the chance to create an AAValueSimplify
-    // or similar.
+    // callbacks before any other AA has the chance to create an
+    // AAPotentialValues or similar.
     auto CreateKernelInfoCB = [&](Use &, Function &Kernel) {
       A.getOrCreateAAFor<AAKernelInfo>(
           IRPosition::function(Kernel), /* QueryingAA */ nullptr,
@@ -5734,7 +5721,6 @@ void OpenMPOpt::registerAAsForFunction(Attributor &A, const Function &F) {
     FunctionUsesSharedAlloc = SharedAllocUses && !SharedAllocUses->empty();
   }
   bool HasHeapToStackCandidate = false;
-  const TargetLibraryInfo *TLI = nullptr;
 
   for (auto &I : instructions(F)) {
     if (auto *LI = dyn_cast<LoadInst>(&I)) {
@@ -5747,10 +5733,7 @@ void OpenMPOpt::registerAAsForFunction(Attributor &A, const Function &F) {
     }
     if (auto *CI = dyn_cast<CallBase>(&I)) {
       if (A.Opts.openmp_opt_deglobalization && !HasHeapToStackCandidate) {
-        if (!TLI)
-          TLI = A.getInfoCache().getTargetLibraryInfoForFunction(F);
-        HasHeapToStackCandidate =
-            isRemovableAlloc(CI, TLI) || getFreedOperand(CI, TLI);
+        HasHeapToStackCandidate = isRemovableAlloc(CI) || getFreedOperand(CI);
       }
       if (CI->isIndirectCall())
         A.getOrCreateAAFor<AAIndirectCallInfo>(

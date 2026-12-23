@@ -186,14 +186,16 @@ define noalias ptr @call_realloc(ptr nocapture %0, i64 %1) local_unnamed_addr #0
 declare void @nofree_function() nofree readnone #0
 
 define void @call_nofree_function() #0 {
-; TUNIT: Function Attrs: mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable
+; TUNIT: Function Attrs: nofree noinline nosync nounwind memory(none) uwtable
 ; TUNIT-LABEL: define {{[^@]+}}@call_nofree_function
-; TUNIT-SAME: () #[[ATTR4]] {
+; TUNIT-SAME: () #[[ATTR6:[0-9]+]] {
+; TUNIT-NEXT:    tail call void @nofree_function() #[[ATTR15:[0-9]+]]
 ; TUNIT-NEXT:    ret void
 ;
-; CGSCC: Function Attrs: mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable
+; CGSCC: Function Attrs: nofree noinline nosync nounwind memory(none) uwtable
 ; CGSCC-LABEL: define {{[^@]+}}@call_nofree_function
 ; CGSCC-SAME: () #[[ATTR5:[0-9]+]] {
+; CGSCC-NEXT:    tail call void @nofree_function() #[[ATTR14:[0-9]+]]
 ; CGSCC-NEXT:    ret void
 ;
   tail call void @nofree_function()
@@ -228,6 +230,7 @@ define void @call_both() #0 {
 ; CHECK-LABEL: define {{[^@]+}}@call_both
 ; CHECK-SAME: () #[[ATTR1]] {
 ; CHECK-NEXT:    tail call void @maybe_free() #[[ATTR0]]
+; CHECK-NEXT:    tail call void @nofree_function() #[[ATTR0]]
 ; CHECK-NEXT:    ret void
 ;
   tail call void @maybe_free()
@@ -252,11 +255,17 @@ define void @call_floor(float %a) #0 {
 }
 
 define float @call_floor2(float %a) #0 {
-; CHECK: Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
-; CHECK-LABEL: define {{[^@]+}}@call_floor2
-; CHECK-SAME: (float [[A:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[C:%.*]] = tail call nofpclass(sub) float @llvm.floor.f32(float [[A]]) #[[ATTR14:[0-9]+]]
-; CHECK-NEXT:    ret float [[C]]
+; TUNIT: Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
+; TUNIT-LABEL: define {{[^@]+}}@call_floor2
+; TUNIT-SAME: (float [[A:%.*]]) #[[ATTR3]] {
+; TUNIT-NEXT:    [[C:%.*]] = tail call nofpclass(sub) float @llvm.floor.f32(float [[A]]) #[[ATTR16:[0-9]+]]
+; TUNIT-NEXT:    ret float [[C]]
+;
+; CGSCC: Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
+; CGSCC-LABEL: define {{[^@]+}}@call_floor2
+; CGSCC-SAME: (float [[A:%.*]]) #[[ATTR3]] {
+; CGSCC-NEXT:    [[C:%.*]] = tail call nofpclass(sub) float @llvm.floor.f32(float [[A]]) #[[ATTR15:[0-9]+]]
+; CGSCC-NEXT:    ret float [[C]]
 ;
   %c = tail call float @llvm.floor.f32(float %a)
   ret float %c
@@ -266,14 +275,16 @@ define float @call_floor2(float %a) #0 {
 ; Check propagation.
 
 define void @f1() #0 {
-; TUNIT: Function Attrs: mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable
+; TUNIT: Function Attrs: nofree noinline nosync nounwind memory(none) uwtable
 ; TUNIT-LABEL: define {{[^@]+}}@f1
-; TUNIT-SAME: () #[[ATTR4]] {
+; TUNIT-SAME: () #[[ATTR6]] {
+; TUNIT-NEXT:    tail call void @nofree_function() #[[ATTR15]]
 ; TUNIT-NEXT:    ret void
 ;
-; CGSCC: Function Attrs: mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable
+; CGSCC: Function Attrs: nofree noinline nosync nounwind memory(none) uwtable
 ; CGSCC-LABEL: define {{[^@]+}}@f1
 ; CGSCC-SAME: () #[[ATTR5]] {
+; CGSCC-NEXT:    tail call void @nofree_function() #[[ATTR14]]
 ; CGSCC-NEXT:    ret void
 ;
   tail call void @nofree_function()
@@ -281,14 +292,16 @@ define void @f1() #0 {
 }
 
 define void @f2() #0 {
-; TUNIT: Function Attrs: mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable
+; TUNIT: Function Attrs: nofree noinline nosync nounwind memory(none) uwtable
 ; TUNIT-LABEL: define {{[^@]+}}@f2
-; TUNIT-SAME: () #[[ATTR4]] {
+; TUNIT-SAME: () #[[ATTR6]] {
+; TUNIT-NEXT:    tail call void @f1() #[[ATTR17:[0-9]+]]
 ; TUNIT-NEXT:    ret void
 ;
-; CGSCC: Function Attrs: mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable
+; CGSCC: Function Attrs: nofree noinline nosync nounwind memory(none) uwtable
 ; CGSCC-LABEL: define {{[^@]+}}@f2
 ; CGSCC-SAME: () #[[ATTR5]] {
+; CGSCC-NEXT:    tail call void @f1() #[[ATTR14]]
 ; CGSCC-NEXT:    ret void
 ;
   tail call void @f1()
@@ -297,13 +310,21 @@ define void @f2() #0 {
 
 ; TEST 12 NoFree argument - positive.
 define double @test12(ptr nocapture readonly %a) {
-; CHECK: Function Attrs: nofree nounwind
-; CHECK-LABEL: define {{[^@]+}}@test12
-; CHECK-SAME: (ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[A:%.*]]) #[[ATTR7:[0-9]+]] {
-; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = load double, ptr [[A]], align 8
-; CHECK-NEXT:    [[CALL:%.*]] = tail call double @cos(double [[TMP0]]) #[[ATTR8:[0-9]+]]
-; CHECK-NEXT:    ret double [[CALL]]
+; TUNIT: Function Attrs: nofree nounwind
+; TUNIT-LABEL: define {{[^@]+}}@test12
+; TUNIT-SAME: (ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[A:%.*]]) #[[ATTR8:[0-9]+]] {
+; TUNIT-NEXT:  entry:
+; TUNIT-NEXT:    [[TMP0:%.*]] = load double, ptr [[A]], align 8
+; TUNIT-NEXT:    [[CALL:%.*]] = tail call double @cos(double [[TMP0]]) #[[ATTR9:[0-9]+]]
+; TUNIT-NEXT:    ret double [[CALL]]
+;
+; CGSCC: Function Attrs: nofree nounwind
+; CGSCC-LABEL: define {{[^@]+}}@test12
+; CGSCC-SAME: (ptr nofree noundef nonnull readonly align 8 captures(none) dereferenceable(8) [[A:%.*]]) #[[ATTR7:[0-9]+]] {
+; CGSCC-NEXT:  entry:
+; CGSCC-NEXT:    [[TMP0:%.*]] = load double, ptr [[A]], align 8
+; CGSCC-NEXT:    [[CALL:%.*]] = tail call double @cos(double [[TMP0]]) #[[ATTR8:[0-9]+]]
+; CGSCC-NEXT:    ret double [[CALL]]
 ;
 entry:
   %0 = load double, ptr %a, align 8
@@ -345,19 +366,29 @@ define void @test14(ptr nocapture %0, ptr nocapture %1) {
 
 ; FIXME: function is nofree
 define weak void @implied_nofree1() readnone {
-; CHECK: Function Attrs: nosync memory(none)
-; CHECK-LABEL: define {{[^@]+}}@implied_nofree1
-; CHECK-SAME: () #[[ATTR9:[0-9]+]] {
-; CHECK-NEXT:    ret void
+; TUNIT: Function Attrs: nosync memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@implied_nofree1
+; TUNIT-SAME: () #[[ATTR10:[0-9]+]] {
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: nosync memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@implied_nofree1
+; CGSCC-SAME: () #[[ATTR9:[0-9]+]] {
+; CGSCC-NEXT:    ret void
 ;
   ret void
 }
 ; FIXME: function is nofree
 define weak void @implied_nofree2() readonly {
-; CHECK: Function Attrs: nosync memory(read)
-; CHECK-LABEL: define {{[^@]+}}@implied_nofree2
-; CHECK-SAME: () #[[ATTR10:[0-9]+]] {
-; CHECK-NEXT:    ret void
+; TUNIT: Function Attrs: nosync memory(read)
+; TUNIT-LABEL: define {{[^@]+}}@implied_nofree2
+; TUNIT-SAME: () #[[ATTR11:[0-9]+]] {
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: nosync memory(read)
+; CGSCC-LABEL: define {{[^@]+}}@implied_nofree2
+; CGSCC-SAME: () #[[ATTR10:[0-9]+]] {
+; CGSCC-NEXT:    ret void
 ;
   ret void
 }
@@ -377,18 +408,28 @@ define weak void @implied_nofree4(ptr readonly %a) {
 }
 ; FIXME: %a is nofree
 define weak void @implied_nofree5(ptr %a) readonly {
-; CHECK: Function Attrs: nosync memory(read)
-; CHECK-LABEL: define {{[^@]+}}@implied_nofree5
-; CHECK-SAME: (ptr [[A:%.*]]) #[[ATTR10]] {
-; CHECK-NEXT:    ret void
+; TUNIT: Function Attrs: nosync memory(read)
+; TUNIT-LABEL: define {{[^@]+}}@implied_nofree5
+; TUNIT-SAME: (ptr [[A:%.*]]) #[[ATTR11]] {
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: nosync memory(read)
+; CGSCC-LABEL: define {{[^@]+}}@implied_nofree5
+; CGSCC-SAME: (ptr [[A:%.*]]) #[[ATTR10]] {
+; CGSCC-NEXT:    ret void
 ;
   ret void
 }
 define weak void @implied_nofree6(ptr %a) nofree {
-; CHECK: Function Attrs: nofree
-; CHECK-LABEL: define {{[^@]+}}@implied_nofree6
-; CHECK-SAME: (ptr nofree [[A:%.*]]) #[[ATTR11:[0-9]+]] {
-; CHECK-NEXT:    ret void
+; TUNIT: Function Attrs: nofree
+; TUNIT-LABEL: define {{[^@]+}}@implied_nofree6
+; TUNIT-SAME: (ptr nofree [[A:%.*]]) #[[ATTR12:[0-9]+]] {
+; TUNIT-NEXT:    ret void
+;
+; CGSCC: Function Attrs: nofree
+; CGSCC-LABEL: define {{[^@]+}}@implied_nofree6
+; CGSCC-SAME: (ptr nofree [[A:%.*]]) #[[ATTR11:[0-9]+]] {
+; CGSCC-NEXT:    ret void
 ;
   ret void
 }
@@ -410,22 +451,25 @@ attributes #2 = { nobuiltin nounwind }
 ; TUNIT: attributes #[[ATTR3]] = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable }
 ; TUNIT: attributes #[[ATTR4]] = { mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable }
 ; TUNIT: attributes #[[ATTR5:[0-9]+]] = { nofree noinline nounwind memory(none) uwtable }
-; TUNIT: attributes #[[ATTR6:[0-9]+]] = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
-; TUNIT: attributes #[[ATTR7]] = { nofree nounwind }
-; TUNIT: attributes #[[ATTR8]] = { nobuiltin nofree nounwind }
-; TUNIT: attributes #[[ATTR9]] = { nosync memory(none) }
-; TUNIT: attributes #[[ATTR10]] = { nosync memory(read) }
-; TUNIT: attributes #[[ATTR11]] = { nofree }
-; TUNIT: attributes #[[ATTR12:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
-; TUNIT: attributes #[[ATTR13:[0-9]+]] = { nounwind willreturn }
-; TUNIT: attributes #[[ATTR14]] = { nofree nosync willreturn }
+; TUNIT: attributes #[[ATTR6]] = { nofree noinline nosync nounwind memory(none) uwtable }
+; TUNIT: attributes #[[ATTR7:[0-9]+]] = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
+; TUNIT: attributes #[[ATTR8]] = { nofree nounwind }
+; TUNIT: attributes #[[ATTR9]] = { nobuiltin nofree nounwind }
+; TUNIT: attributes #[[ATTR10]] = { nosync memory(none) }
+; TUNIT: attributes #[[ATTR11]] = { nosync memory(read) }
+; TUNIT: attributes #[[ATTR12]] = { nofree }
+; TUNIT: attributes #[[ATTR13:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
+; TUNIT: attributes #[[ATTR14:[0-9]+]] = { nounwind willreturn }
+; TUNIT: attributes #[[ATTR15]] = { nofree nosync nounwind }
+; TUNIT: attributes #[[ATTR16]] = { nofree nosync willreturn }
+; TUNIT: attributes #[[ATTR17]] = { nofree nosync nounwind memory(none) }
 ;.
 ; CGSCC: attributes #[[ATTR0]] = { nounwind }
 ; CGSCC: attributes #[[ATTR1]] = { noinline nounwind uwtable }
 ; CGSCC: attributes #[[ATTR2]] = { nobuiltin nounwind }
 ; CGSCC: attributes #[[ATTR3]] = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable }
 ; CGSCC: attributes #[[ATTR4:[0-9]+]] = { nofree noinline nounwind memory(none) uwtable }
-; CGSCC: attributes #[[ATTR5]] = { mustprogress nofree noinline nosync nounwind willreturn memory(none) uwtable }
+; CGSCC: attributes #[[ATTR5]] = { nofree noinline nosync nounwind memory(none) uwtable }
 ; CGSCC: attributes #[[ATTR6:[0-9]+]] = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
 ; CGSCC: attributes #[[ATTR7]] = { nofree nounwind }
 ; CGSCC: attributes #[[ATTR8]] = { nobuiltin nofree nounwind }
@@ -434,5 +478,6 @@ attributes #2 = { nobuiltin nounwind }
 ; CGSCC: attributes #[[ATTR11]] = { nofree }
 ; CGSCC: attributes #[[ATTR12:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
 ; CGSCC: attributes #[[ATTR13:[0-9]+]] = { nounwind willreturn }
-; CGSCC: attributes #[[ATTR14]] = { nofree nosync willreturn }
+; CGSCC: attributes #[[ATTR14]] = { nofree nosync nounwind }
+; CGSCC: attributes #[[ATTR15]] = { nofree nosync willreturn }
 ;.
