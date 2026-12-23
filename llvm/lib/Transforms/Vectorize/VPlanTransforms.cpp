@@ -3581,32 +3581,31 @@ static bool handleUncountableExitsWithSideEffects(
 
 // Returns true if the loop contains stores, the only writes legality accepts in
 // early-exit loops.
-static bool loopHasStores(VPBasicBlock *HeaderVPBB) {
-  return any_of(vp_rpo_plain_cfg_loop_body(HeaderVPBB), [](VPBasicBlock *VPBB) {
-    return any_of(*VPBB, [VPBB](VPRecipeBase &R) {
-      (void)VPBB;
-      if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
-        return false;
-      if (!R.mayWriteToMemory()) {
-        assert((!R.mayHaveSideEffects() || &R == VPBB->getTerminator() ||
-                R.isSafeToSpeculativelyExecute()) &&
-               "legality only accepts recipes with side effects that are "
-               "safe to speculate");
-        return false;
-      }
-      assert(match(&R, m_VPInstruction<Instruction::Store>()) &&
-             "legality only accepts stores as writes in early-exit loops");
-      return true;
-    });
-  });
+static SmallVector<VPBasicBlock *> blocksWithStores(VPBasicBlock *HeaderVPBB) {
+  return to_vector(make_filter_range(
+      vp_rpo_plain_cfg_loop_body(HeaderVPBB), [](VPBasicBlock *VPBB) {
+        return any_of(*VPBB, [VPBB](VPRecipeBase &R) {
+          (void)VPBB;
+          if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
+            return false;
+          if (!R.mayWriteToMemory()) {
+            assert((!R.mayHaveSideEffects() || &R == VPBB->getTerminator() ||
+                    R.isSafeToSpeculativelyExecute()) &&
+                   "legality only accepts recipes with side effects that are "
+                   "safe to speculate");
+            return false;
+          }
+          assert(match(&R, m_VPInstruction<Instruction::Store>()) &&
+                 "legality only accepts stores as writes in early-exit loops");
+          return true;
+        });
+      }));
 }
 
 bool VPlanTransforms::handleUncountableExits(
     VPlan &Plan, OptimizationRemarkEmitter *ORE, Loop *TheLoop,
     PredicatedScalarEvolution &PSE, DominatorTree &DT, AssumptionCache *AC) {
-#ifndef NDEBUG
   VPDominatorTree VPDT(Plan);
-#endif
 
   auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
   auto [HeaderVPBB, LatchVPBB] = VPBlockUtils::getPlainCFGHeaderAndLatch(Plan);
@@ -3623,18 +3622,30 @@ bool VPlanTransforms::handleUncountableExits(
         vputils::recursivelyDeleteDeadRecipes(Op);
     }
 
-  bool ReadOnly = !loopHasStores(HeaderVPBB);
+  bool HandleExitInVectorLoop = true;
+  // If all side effects are dominated by the early exits, we can mask in the
+  // vector loop. Otherwise we need to handle side effects in the scalar loop.
+  // TODO: Legality only allows side effects that the scalar loop style can
+  // handle, relax it for side effects after all the early exits.
+  SmallVector<VPBasicBlock *> SideEffectVPBBs = blocksWithStores(HeaderVPBB);
+  if (!SideEffectVPBBs.empty()) {
+    auto EarlyExits = vputils::getEarlyExits(Plan, MiddleVPBB);
+    for (auto [EarlyExitingVPBB, _] : EarlyExits)
+      for (VPBasicBlock *VPBB : SideEffectVPBBs)
+        if (!VPDT.properlyDominates(EarlyExitingVPBB, VPBB))
+          HandleExitInVectorLoop = false;
+  }
 
-  // Dereferenceability is checked separately for uncountable exit loops with
-  // stores, as only the loads contributing to the exit condition need to
-  // be checked.
-  if (ReadOnly &&
+  if (HandleExitInVectorLoop &&
       !areAllLoadsDereferenceable(HeaderVPBB, TheLoop, PSE, DT, AC)) {
-    reportVectorizationFailure(
-        "Auto-vectorization of early exit loops with potentially "
-        "faulting loads is not supported",
-        "EarlyExitFaultingLoads", ORE, TheLoop);
-    return false;
+    if (SideEffectVPBBs.empty()) {
+      reportVectorizationFailure(
+          "Auto-vectorization of early exit loops with potentially "
+          "faulting loads is not supported",
+          "EarlyExitFaultingLoads", ORE, TheLoop);
+      return false;
+    }
+    HandleExitInVectorLoop = false;
   }
 
   VPBuilder LatchBuilder(LatchVPBB->getTerminator());
@@ -3691,7 +3702,7 @@ bool VPlanTransforms::handleUncountableExits(
     });
   }
 
-  if (ReadOnly) {
+  if (HandleExitInVectorLoop) {
     // Lanes past the exit can be poison that the scalar loop never branched on,
     // so freeze them to prevent branching on poison.
     for (VPBasicBlock *VPBB : vp_rpo_plain_cfg_loop_body(HeaderVPBB)) {
@@ -3699,6 +3710,49 @@ bool VPlanTransforms::handleUncountableExits(
       if (!Term || VPBB == LatchVPBB)
         continue;
       Term->setOperand(0, VPBuilder(Term).createFreeze(Term->getOperand(0)));
+    }
+
+    if (!SideEffectVPBBs.empty()) {
+      // Split the latch in case it has recipes with side effects.
+      LatchVPBB = LatchVPBB->splitAt(LatchVPBB->getTerminator()->getIterator());
+      LatchBuilder.setInsertPoint(LatchVPBB->getTerminator());
+
+      // Branch to the latch to skip any side effects past the exiting lane.
+      for (EarlyExitInfo &Exit : Exits) {
+        VPBasicBlock *EarlyExitingVPBB = Exit.EarlyExitingVPBB;
+        VPBuilder ExitingBuilder(EarlyExitingVPBB->getTerminator());
+        VPValue *ExitMask = ExitingBuilder.createWidenIntrinsic(
+            Intrinsic::mask_beforefirst,
+            ExitingBuilder.createFreeze(ExitingBuilder.createNaryOp(
+                VPInstruction::MaskedCond, Exit.CondToExit)),
+            Type::getInt1Ty(Plan.getContext()));
+        EarlyExitingVPBB->getTerminator()->setOperand(0, ExitMask);
+        VPBlockUtils::connectBlocks(EarlyExitingVPBB, LatchVPBB);
+      }
+
+      // The latch's exit condition may be poison on lanes past the exit, freeze
+      // it.
+      VPRecipeBase *LatchTerm = LatchVPBB->getTerminator();
+      LatchTerm->setOperand(
+          0, VPBuilder(LatchTerm).createFreeze(LatchTerm->getOperand(0)));
+
+      // If we took the exiting branch then any uses in the latch and beyond are
+      // poison.
+      VPDT.recalculate(Plan);
+      for (VPBasicBlock *VPBB : {LatchVPBB, MiddleVPBB}) {
+        for (VPRecipeBase &R :
+             make_range(VPBB->getFirstNonPhi(), VPBB->end())) {
+          for (auto [I, Op] : enumerate(R.operands())) {
+            VPRecipeBase *DefR = Op->getDefiningRecipe();
+            if (!DefR || VPDT.dominates(DefR->getParent(), VPBB))
+              continue;
+            DenseMap<VPBasicBlock *, VPValue *> Defs = {
+                {HeaderVPBB, Plan.getPoison(Op->getScalarType())}};
+            Defs[DefR->getParent()] = Op;
+            R.setOperand(I, vputils::reconstructSSA(LatchVPBB, Defs));
+          }
+        }
+      }
     }
 
     // An exit's condition is false on any path that didn't go through its
@@ -3768,7 +3822,7 @@ bool VPlanTransforms::handleUncountableExits(
                             {IsAnyExitTaken, IsLatchExitTaken}, LatchDL);
   LatchVPBB->clearSuccessors();
 
-  if (!ReadOnly)
+  if (!HandleExitInVectorLoop)
     return handleUncountableExitsWithSideEffects(Plan, Exits, HeaderVPBB,
                                                  LatchVPBB, MiddleVPBB, ORE,
                                                  TheLoop, PSE, DT, AC);
@@ -3850,7 +3904,8 @@ bool VPlanTransforms::handleUncountableExits(
       ExitIRI.addIncoming(NewIncoming);
     }
 
-    EarlyExitingVPBB->getTerminator()->eraseFromParent();
+    if (EarlyExitingVPBB->getNumSuccessors() == 2)
+      EarlyExitingVPBB->getTerminator()->eraseFromParent();
     VPBlockUtils::disconnectBlocks(EarlyExitingVPBB, EarlyExitVPBB);
     VPBlockUtils::connectBlocks(VectorEarlyExitVPBB, EarlyExitVPBB);
   }
