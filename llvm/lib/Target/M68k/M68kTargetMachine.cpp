@@ -17,6 +17,7 @@
 #include "M68kSubtarget.h"
 #include "M68kTargetObjectFile.h"
 #include "TargetInfo/M68kTargetInfo.h"
+#include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/Legalizer.h"
@@ -41,9 +42,9 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeM68kTarget() {
   initializeGlobalISel(*PR);
   initializeM68kAsmPrinterPass(*PR);
   initializeM68kDAGToDAGISelLegacyPass(*PR);
-  initializeM68kExpandPseudoPass(*PR);
-  initializeM68kGlobalBaseRegPass(*PR);
-  initializeM68kCollapseMOVEMPass(*PR);
+  initializeM68kExpandPseudoLegacyPass(*PR);
+  initializeM68kGlobalBaseRegLegacyPass(*PR);
+  initializeM68kCollapseMOVEMLegacyPass(*PR);
 }
 
 namespace {
@@ -139,8 +140,14 @@ public:
   bool addInstSelector() override;
   void addPreSched2() override;
   void addPreEmitPass() override;
+
+  std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
 };
 } // namespace
+
+std::unique_ptr<CSEConfigBase> M68kPassConfig::getCSEConfig() const {
+  return getStandardCSEConfigForOpt(TM->getOptLevel());
+}
 
 TargetPassConfig *M68kTargetMachine::createPassConfig(PassManagerBase &PM) {
   return new M68kPassConfig(*this, PM);
@@ -153,8 +160,8 @@ void M68kPassConfig::addIRPasses() {
 
 bool M68kPassConfig::addInstSelector() {
   // Install an instruction selector.
-  addPass(createM68kISelDag(getM68kTargetMachine()));
-  addPass(createM68kGlobalBaseRegPass());
+  addPass(createM68kISelDagLegacyPass(getM68kTargetMachine()));
+  addPass(createM68kGlobalBaseRegLegacyPass());
   return false;
 }
 
@@ -178,8 +185,10 @@ bool M68kPassConfig::addGlobalInstructionSelect() {
   return false;
 }
 
-void M68kPassConfig::addPreSched2() { addPass(createM68kExpandPseudoPass()); }
+void M68kPassConfig::addPreSched2() {
+  addPass(createM68kExpandPseudoLegacyPass());
+}
 
 void M68kPassConfig::addPreEmitPass() {
-  addPass(createM68kCollapseMOVEMPass());
+  addPass(createM68kCollapseMOVEMLegacyPass());
 }
