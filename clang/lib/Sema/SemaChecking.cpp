@@ -2515,22 +2515,39 @@ static bool isValidMathElementType(QualType T) {
          (T->isRealType() && !T->isBooleanType() && !T->isEnumeralType());
 }
 
+static QualType getVectorElementType(ASTContext &Context, QualType VecTy) {
+  if (const auto *TyA = VecTy->getAs<VectorType>())
+    return TyA->getElementType();
+  if (VecTy->isSizelessVectorType())
+    return VecTy->getSizelessVectorEltType(Context);
+  return QualType();
+}
+
 // Check if \p Ty is a valid type for the elementwise math builtins. If it is
 // not a valid type, emit an error message and return true. Otherwise return
 // false.
 static bool
 checkMathBuiltinElementType(Sema &S, SourceLocation Loc, QualType ArgTy,
                             Sema::EltwiseBuiltinArgTyRestriction ArgTyRestr,
-                            int ArgOrdinal) {
-  clang::QualType EltTy =
-      ArgTy->isVectorType()   ? ArgTy->getAs<VectorType>()->getElementType()
-      : ArgTy->isMatrixType() ? ArgTy->getAs<MatrixType>()->getElementType()
-                              : ArgTy;
+                            int ArgOrdinal, bool AllowSizeless = false) {
+  // We support only these SVE types for now
+  const auto *BuiltinTy = ArgTy->getAs<BuiltinType>();
+  bool isAllowedSizelessVec =
+      AllowSizeless && BuiltinTy &&
+      (BuiltinTy->getKind() == BuiltinType::SveFloat16 ||
+       BuiltinTy->getKind() == BuiltinType::SveFloat32 ||
+       BuiltinTy->getKind() == BuiltinType::SveFloat64);
+
+  QualType EltTy = ArgTy;
+  if (ArgTy->isVectorType() || isAllowedSizelessVec)
+    EltTy = getVectorElementType(S.Context, ArgTy);
+  else if (ArgTy->isMatrixType())
+    EltTy = ArgTy->getAs<MatrixType>()->getElementType();
 
   switch (ArgTyRestr) {
   case Sema::EltwiseBuiltinArgTyRestriction::None:
     if (!ArgTy->getAs<VectorType>() && !ArgTy->getAs<MatrixType>() &&
-        !isValidMathElementType(ArgTy)) {
+        !isAllowedSizelessVec && !isValidMathElementType(ArgTy)) {
       return S.Diag(Loc, diag::err_builtin_invalid_arg_type)
              << ArgOrdinal << /* vector */ 2 << /* integer */ 1 << /* fp */ 1
              << ArgTy;
@@ -3239,14 +3256,6 @@ static ExprResult BuiltinVectorMathConversions(Sema &S, Expr *E) {
 
   // Promote floating-point types.
   return S.UsualUnaryFPConversions(Res.get());
-}
-
-static QualType getVectorElementType(ASTContext &Context, QualType VecTy) {
-  if (const auto *TyA = VecTy->getAs<VectorType>())
-    return TyA->getElementType();
-  if (VecTy->isSizelessVectorType())
-    return VecTy->getSizelessVectorEltType(Context);
-  return QualType();
 }
 
 static bool checkConstantArgValueRange(Sema &S, CallExpr *TheCall,
@@ -4085,14 +4094,18 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
     break;
   }
 
+  case Builtin::BI__builtin_elementwise_minimumnum:
+  case Builtin::BI__builtin_elementwise_maximumnum:
+    if (BuiltinElementwiseMath(TheCall, EltwiseBuiltinArgTyRestriction::FloatTy,
+                               /*AllowSizeless=*/true))
+      return ExprError();
+    break;
   // These builtins restrict the element type to floating point
   // types only, and take in two arguments.
   case Builtin::BI__builtin_elementwise_minnum:
   case Builtin::BI__builtin_elementwise_maxnum:
   case Builtin::BI__builtin_elementwise_minimum:
   case Builtin::BI__builtin_elementwise_maximum:
-  case Builtin::BI__builtin_elementwise_minimumnum:
-  case Builtin::BI__builtin_elementwise_maximumnum:
   case Builtin::BI__builtin_elementwise_atan2:
   case Builtin::BI__builtin_elementwise_fmod:
   case Builtin::BI__builtin_elementwise_pow:
@@ -17515,8 +17528,10 @@ bool Sema::PrepareBuiltinElementwiseMathOneArgCall(
 }
 
 bool Sema::BuiltinElementwiseMath(CallExpr *TheCall,
-                                  EltwiseBuiltinArgTyRestriction ArgTyRestr) {
-  if (auto Res = BuiltinVectorMath(TheCall, ArgTyRestr); Res.has_value()) {
+                                  EltwiseBuiltinArgTyRestriction ArgTyRestr,
+                                  bool AllowSizeless) {
+  if (auto Res = BuiltinVectorMath(TheCall, ArgTyRestr, AllowSizeless);
+      Res.has_value()) {
     TheCall->setType(*Res);
     return false;
   }
@@ -17599,7 +17614,8 @@ static bool checkBuiltinVectorMathArgTypes(Sema &SemaRef,
 
 std::optional<QualType>
 Sema::BuiltinVectorMath(CallExpr *TheCall,
-                        EltwiseBuiltinArgTyRestriction ArgTyRestr) {
+                        EltwiseBuiltinArgTyRestriction ArgTyRestr,
+                        bool AllowSizeless) {
   if (checkArgCount(TheCall, 2))
     return std::nullopt;
 
@@ -17619,7 +17635,8 @@ Sema::BuiltinVectorMath(CallExpr *TheCall,
   SourceLocation LocA = Args[0]->getBeginLoc();
   QualType TyA = Args[0]->getType();
 
-  if (checkMathBuiltinElementType(*this, LocA, TyA, ArgTyRestr, 1))
+  if (checkMathBuiltinElementType(*this, LocA, TyA, ArgTyRestr, 1,
+                                  AllowSizeless))
     return std::nullopt;
 
   if (checkBuiltinVectorMathArgTypes(*this, Args))

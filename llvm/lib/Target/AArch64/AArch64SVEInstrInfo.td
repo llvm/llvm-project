@@ -305,16 +305,18 @@ multiclass def_strict_fp_4op<string short_opcode, SDTypeProfile typeprof>
      (!cast<SDPatternOperator>(NAME # "_strict")    node:$op1, node:$op2, node:$op3, node:$op4)]>;
 }
 
-defm AArch64fadd_p   : def_strict_fp_3op<"FADD_PRED",   SDT_AArch64Arith>;
-defm AArch64fdiv_p   : def_strict_fp_3op<"FDIV_PRED",   SDT_AArch64Arith>;
-defm AArch64fma_p    : def_strict_fp_4op<"FMA_PRED",    SDT_AArch64FMA>;
-defm AArch64fmax_p   : def_strict_fp_3op<"FMAX_PRED",   SDT_AArch64Arith>;
-defm AArch64fmaxnm_p : def_strict_fp_3op<"FMAXNM_PRED", SDT_AArch64Arith>;
-defm AArch64fmin_p   : def_strict_fp_3op<"FMIN_PRED",   SDT_AArch64Arith>;
-defm AArch64fminnm_p : def_strict_fp_3op<"FMINNM_PRED", SDT_AArch64Arith>;
-defm AArch64fmul_p   : def_strict_fp_3op<"FMUL_PRED",   SDT_AArch64Arith>;
-defm AArch64fscale_p : def_strict_fp_3op<"FLDEXP_PRED", SDT_AArch64FSCALE>;
-defm AArch64fsub_p   : def_strict_fp_3op<"FSUB_PRED",   SDT_AArch64Arith>;
+defm AArch64fadd_p    : def_strict_fp_3op<"FADD_PRED",    SDT_AArch64Arith>;
+defm AArch64fdiv_p    : def_strict_fp_3op<"FDIV_PRED",    SDT_AArch64Arith>;
+defm AArch64fma_p     : def_strict_fp_4op<"FMA_PRED",     SDT_AArch64FMA>;
+defm AArch64fmax_p    : def_strict_fp_3op<"FMAX_PRED",    SDT_AArch64Arith>;
+defm AArch64fmaxnm_p  : def_strict_fp_3op<"FMAXNM_PRED",  SDT_AArch64Arith>;
+defm AArch64fmaxinm_p : def_strict_fp_3op<"FMAXINM_PRED", SDT_AArch64Arith>;
+defm AArch64fmin_p    : def_strict_fp_3op<"FMIN_PRED",    SDT_AArch64Arith>;
+defm AArch64fminnm_p  : def_strict_fp_3op<"FMINNM_PRED",  SDT_AArch64Arith>;
+defm AArch64fmininm_p : def_strict_fp_3op<"FMININM_PRED", SDT_AArch64Arith>;
+defm AArch64fmul_p    : def_strict_fp_3op<"FMUL_PRED",    SDT_AArch64Arith>;
+defm AArch64fscale_p  : def_strict_fp_3op<"FLDEXP_PRED",  SDT_AArch64FSCALE>;
+defm AArch64fsub_p    : def_strict_fp_3op<"FSUB_PRED",    SDT_AArch64Arith>;
 
 def AArch64fadd_p_contract : PatFrag<(ops node:$op1, node:$op2, node:$op3),
                                      (AArch64fadd_p node:$op1, node:$op2, node:$op3), [{
@@ -5556,8 +5558,8 @@ let Predicates = [HasSVE2p3_or_SME2p3, HasFPv2] in {
   defm FMAXMG_ZPmZZ    : sve_fp_2op_p_zds_minmax<0b1, 0b10, "fmaxmg", int_aarch64_sve_fmaxmg>;
   defm FMINMG_ZPmZZ    : sve_fp_2op_p_zds_minmax<0b1, 0b11, "fminmg", int_aarch64_sve_fminmg>;
 
-  defm FMAXINM_ZPZZ   : sve_fp_bin_pred_hfd<"FMAXINM_ZPmZZ", int_aarch64_sve_fmaxinm_u>;
-  defm FMININM_ZPZZ   : sve_fp_bin_pred_hfd<"FMININM_ZPmZZ", int_aarch64_sve_fmininm_u>;
+  defm FMAXINM_ZPZZ   : sve_fp_bin_pred_hfd<"FMAXINM_ZPmZZ", AArch64fmaxinm_p>;
+  defm FMININM_ZPZZ   : sve_fp_bin_pred_hfd<"FMININM_ZPmZZ", AArch64fmininm_p>;
   defm FMAXMGINM_ZPZZ : sve_fp_bin_pred_hfd<"FMAXMGINM_ZPmZZ", int_aarch64_sve_fmaxmginm_u>;
   defm FMINMGINM_ZPZZ : sve_fp_bin_pred_hfd<"FMINMGINM_ZPmZZ", int_aarch64_sve_fminmginm_u>;
   defm FMAXMG_ZPZZ    : sve_fp_bin_pred_hfd<"FMAXMG_ZPmZZ", int_aarch64_sve_fmaxmg_u>;
