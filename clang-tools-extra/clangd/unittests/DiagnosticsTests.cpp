@@ -689,6 +689,26 @@ TEST(DiagnosticTest, ClangTidySuppressionComment) {
           diagName("bugprone-integer-division")))));
 }
 
+TEST(DiagnosticTest, ClangTidySuppressionInMacroDefinition) {
+  Annotations Main(R"cpp(
+    #include "macro.h"
+    DEFINE_SUPPRESSED(hidden)
+    DEFINE_VAR([[visible]])
+  )cpp");
+  auto TU = TestTU::withCode(Main.code());
+  TU.AdditionalFiles["macro.h"] = R"cpp(
+    #define DEFINE_SUPPRESSED(var) \
+      /* NOLINTNEXTLINE */ \
+      static bool var = false;
+    #define DEFINE_VAR(var) static bool var = false;
+  )cpp";
+  TU.ClangTidyProvider = addTidyChecks("misc-use-anonymous-namespace");
+  EXPECT_THAT(
+      TU.build().getDiagnostics(),
+      ifTidyChecks(ElementsAre(AllOf(diagName("misc-use-anonymous-namespace"),
+                                     hasRange(Main.range())))));
+}
+
 TEST(DiagnosticTest, ClangTidySystemMacro) {
   Annotations Main(R"cpp(
     #include "user.h"
@@ -696,16 +716,12 @@ TEST(DiagnosticTest, ClangTidySystemMacro) {
     int i = 3;
     double x = $inline[[8]] / i;
     double y = $user[[DIVIDE_USER]](i);
-    double suppressed = DIVIDE_SUPPRESSED(i);
     double z = DIVIDE_SYS(i);
   )cpp");
 
   auto TU = TestTU::withCode(Main.code());
   TU.AdditionalFiles["user.h"] = R"cpp(
     #define DIVIDE_USER(Y) 8/Y
-    #define DIVIDE_SUPPRESSED(Y) \
-      /* NOLINTNEXTLINE */ \
-      8/Y
   )cpp";
   TU.AdditionalFiles["system.h"] = R"cpp(
     #pragma clang system_header
