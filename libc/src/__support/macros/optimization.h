@@ -101,6 +101,21 @@ LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
   (static_cast<void>(first), ..., static_cast<void>(rest));
 }
 
+// Hide the base pointer of a constant table from the optimizer on targets
+// where loading paired constants from memory (such as AArch64 ldp) is cheaper
+// than materializing each floating-point constant individually.
+// Intentionally not `constexpr`: its argument is typically a constant address
+// `&TABLE`, so a `constexpr` wrapper guarded by `is_constant_evaluated()`
+// would be constant-evaluated by the front-end for `const T &c = *...`,
+// dropping the barrier.
+template <typename T>
+LIBC_ALWAYS_INLINE const T *load_constants_from(const T *table) {
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) && !defined(LIBC_COMPILER_IS_MSVC)
+  asm("" : "+r"(table));
+#endif // LIBC_TARGET_ARCH_IS_AARCH64 && !LIBC_COMPILER_IS_MSVC
+  return table;
+}
+
 } // namespace details
 } // namespace LIBC_NAMESPACE_DECL
 
