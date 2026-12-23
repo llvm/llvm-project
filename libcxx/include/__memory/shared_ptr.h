@@ -267,6 +267,21 @@ inline const bool __shared_ptr_nullptr_deleter_ctor_reqs_v =
 #  define _LIBCPP_SHARED_PTR_TRIVIAL_ABI
 #endif
 
+template <class _Tp, class _Yp>
+struct __copy_arrayness_to {
+  using type _LIBCPP_NODEBUG = _Yp;
+};
+
+template <class _Tp, class _Yp>
+struct __copy_arrayness_to<_Tp[], _Yp> {
+  using type _LIBCPP_NODEBUG = _Yp[];
+};
+
+template <class _Tp, size_t _Count, class _Yp>
+struct __copy_arrayness_to<_Tp[_Count], _Yp> {
+  using type _LIBCPP_NODEBUG = _Yp[];
+};
+
 template <class _Tp>
 class _LIBCPP_SHARED_PTR_TRIVIAL_ABI shared_ptr {
   struct __nullptr_sfinae_tag {};
@@ -303,7 +318,7 @@ public:
                               ,
                           int> = 0>
   _LIBCPP_HIDE_FROM_ABI explicit shared_ptr(_Yp* __p) : __ptr_(__p) {
-    unique_ptr<_Yp> __hold(__p);
+    unique_ptr<typename __copy_arrayness_to<_Tp, _Yp>::type> __hold(__p);
     typedef typename __shared_ptr_default_allocator<_Yp>::type _AllocT;
     typedef __shared_ptr_pointer<_Yp*, __shared_ptr_default_delete<_Tp, _Yp>, _AllocT> _CntrlBlk;
     __cntrl_ = new _CntrlBlk(__p, __shared_ptr_default_delete<_Tp, _Yp>(), _AllocT());
@@ -817,8 +832,8 @@ __allocate_shared_unbounded_array(const _Alloc& __a, size_t __n, _Arg&&... __arg
   using _AlignedStorage = __sp_aligned_storage<alignof(_ControlBlock)>;
   using _StorageAlloc   = __allocator_traits_rebind_t<_Alloc, _AlignedStorage>;
   __allocation_guard<_StorageAlloc> __guard(__a, _ControlBlock::__bytes_for(__n) / sizeof(_AlignedStorage));
-  _ControlBlock* __control_block = reinterpret_cast<_ControlBlock*>(std::addressof(*__guard.__get()));
-  std::__construct_at(__control_block, __a, __n, std::forward<_Arg>(__arg)...);
+  _ControlBlock* __control_block = ::new (static_cast<void*>(std::addressof(*__guard.__get())))
+      _ControlBlock(__a, __n, std::forward<_Arg>(__arg)...);
   __guard.__release_ptr();
   return shared_ptr<_Array>::__create_with_control_block(__control_block->__get_data(), __control_block);
 }
@@ -1523,7 +1538,8 @@ atomic_compare_exchange_strong(shared_ptr<_Tp>* __p, shared_ptr<_Tp>* __v, share
   shared_ptr<_Tp> __temp;
   __sp_mut& __m = std::__get_sp_mut(__p);
   __m.lock();
-  if (__p->__owner_equivalent(*__v)) {
+  // Two shared_ptrs are equivalent if they store the same pointer and either share ownership or are both empty.
+  if (__p->__owner_equivalent(*__v) && __p->get() == __v->get()) {
     std::swap(__temp, *__p);
     *__p = __w;
     __m.unlock();

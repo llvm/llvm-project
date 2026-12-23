@@ -18,6 +18,7 @@
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -91,7 +92,7 @@ TEST_F(VectorUtilsTest, PropagateCacheHintToMaskedLoad) {
   )");
 
   Instruction *Masked = A->getNextNode();
-  propagateMetadata(Masked, {A});
+  propagateMetadataForVectorization(Masked, {A});
   EXPECT_EQ(Masked->getMetadata(LLVMContext::MD_mem_cache_hint),
             A->getMetadata(LLVMContext::MD_mem_cache_hint));
   EXPECT_FALSE(verifyModule(*M, &errs()));
@@ -115,7 +116,7 @@ TEST_F(VectorUtilsTest, PropagateCacheHintToMaskedScatter) {
 
   Instruction *Store = A->getNextNode();
   Instruction *Scatter = Store->getNextNode();
-  propagateMetadata(Scatter, {Store});
+  propagateMetadataForVectorization(Scatter, {Store});
   EXPECT_EQ(Scatter->getMetadata(LLVMContext::MD_mem_cache_hint),
             Store->getMetadata(LLVMContext::MD_mem_cache_hint));
   EXPECT_FALSE(verifyModule(*M, &errs()));
@@ -137,7 +138,7 @@ TEST_F(VectorUtilsTest, DoNotPropagateCacheHintToTargetIntrinsic) {
   Instruction *Predicated = A->getNextNode();
   // Hexagon vector alignment creates this intrinsic from ordinary loads, but
   // its pointer is operand 1. Copying the source hint would name the predicate.
-  propagateMetadata(Predicated, {A});
+  propagateMetadataForVectorization(Predicated, {A});
   EXPECT_EQ(Predicated->getMetadata(LLVMContext::MD_mem_cache_hint), nullptr);
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
@@ -154,7 +155,7 @@ TEST_F(VectorUtilsTest, DoNotPropagateStoreCacheHintToLoad) {
   )");
 
   // A load synthesized while expanding a store must not inherit its policy.
-  propagateMetadata(A, {A->getPrevNode()});
+  propagateMetadataForVectorization(A, {A->getPrevNode()});
   EXPECT_EQ(A->getMetadata(LLVMContext::MD_mem_cache_hint), nullptr);
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
@@ -482,6 +483,42 @@ TEST_F(VectorUtilsTest, isSplatValue_Binop) {
       "  ret <2 x i8> %A\n"
       "}\n");
   EXPECT_TRUE(isSplatValue(A));
+}
+
+TEST_F(VectorUtilsTest, isSplatValue_Cmp) {
+  parseAssembly("define <2 x i1> @test(<2 x i8> %x) {\n"
+                "  %v0 = shufflevector <2 x i8> %x, \n"
+                "      <2 x i8> undef, <2 x i32> <i32 0, i32 0>\n"
+                "  %v1 = shufflevector <2 x i8> %x, \n"
+                "      <2 x i8> undef, <2 x i32> <i32 1, i32 1>\n"
+                "  %A = icmp slt <2 x i8> %v0, %v1\n"
+                "  ret <2 x i1> %A\n"
+                "}\n");
+  EXPECT_TRUE(isSplatValue(A));
+  EXPECT_FALSE(isSplatValue(A, 0));
+}
+
+TEST_F(VectorUtilsTest, isSplatValue_FCmp) {
+  parseAssembly("define <2 x i1> @test(<2 x float> %x) {\n"
+                "  %v0 = shufflevector <2 x float> %x, \n"
+                "      <2 x float> poison, <2 x i32> <i32 0, i32 0>\n"
+                "  %v1 = shufflevector <2 x float> %x, \n"
+                "      <2 x float> poison, <2 x i32> <i32 1, i32 1>\n"
+                "  %A = fcmp olt <2 x float> %v0, %v1\n"
+                "  ret <2 x i1> %A\n"
+                "}\n");
+  EXPECT_TRUE(isSplatValue(A));
+  EXPECT_FALSE(isSplatValue(A, 0));
+}
+
+TEST_F(VectorUtilsTest, isSplatValue_FCmp_NotOp1) {
+  parseAssembly("define <2 x i1> @test(<2 x float> %x) {\n"
+                "  %v0 = shufflevector <2 x float> %x, \n"
+                "      <2 x float> undef, <2 x i32> <i32 1, i32 1>\n"
+                "  %A = fcmp olt <2 x float> %v0, %x\n"
+                "  ret <2 x i1> %A\n"
+                "}\n");
+  EXPECT_FALSE(isSplatValue(A));
 }
 
 TEST_F(VectorUtilsTest, isSplatValue_Binop_index0) {

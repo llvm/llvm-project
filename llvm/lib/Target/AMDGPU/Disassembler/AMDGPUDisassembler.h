@@ -188,6 +188,7 @@ public:
   bool isGFX12() const;
   bool isGFX12Plus() const;
   bool isGFX1250() const;
+  bool isGFX1260Only() const;
   bool isGFX1250Plus() const;
   bool isGFX13() const;
   bool isGFX13Plus() const;

@@ -38,7 +38,7 @@ static mlir::LowerToLLVMOptions MakeLowerOptions(mlir::ModuleOp module) {
   auto options = mlir::LowerToLLVMOptions(module.getContext());
   auto llvmDL = llvm::DataLayout(dataLayoutString);
   if (llvmDL.getPointerSizeInBits(0) == 32) {
-    // FIXME: Should translateDataLayout in the MLIR layer be doing this?
+    // FIXME: Should importDataLayout in the MLIR layer be doing this?
     options.overrideIndexBitwidth(32);
   }
   options.dataLayout = llvmDL;

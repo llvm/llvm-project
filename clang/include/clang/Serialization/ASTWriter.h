@@ -328,6 +328,11 @@ private:
   llvm::DenseMap<const IdentifierInfo *, uint32_t>
       IdentMacroDirectivesOffsetMap;
 
+  /// Identifiers whose serialized macro block in this module file has
+  /// additional imported ModuleMacros in dependency AST files that were not
+  /// re-emitted here.
+  llvm::DenseSet<const IdentifierInfo *> IdentHasMacroDefInDeps;
+
   /// @name FlushStmt Caches
   /// @{
 
@@ -438,6 +443,8 @@ private:
   void prepareLazyUpdates();
   /// Apply lazy update if the update is touched during the writing process.
   void getLazyUpdates(const Decl *D);
+  /// Preserve lazy updates for subobject destructors implicitly invoked by DD.
+  void preserveSubobjectDestructors(const CXXDestructorDecl *DD);
 
   /// Mapping from decl templates and its new specialization in the
   /// current TU.
@@ -445,12 +452,6 @@ private:
       llvm::MapVector<const NamedDecl *, SmallVector<const Decl *>>;
   SpecializationUpdateMap SpecializationsUpdates;
   SpecializationUpdateMap PartialSpecializationsUpdates;
-
-  using FirstLatestDeclMap = llvm::DenseMap<Decl *, Decl *>;
-
-  /// Map of first declarations from a chained PCH that point to the
-  /// most recent declarations in another PCH.
-  FirstLatestDeclMap FirstLatestDecls;
 
   /// Declarations encountered that might be external
   /// definitions.
@@ -488,10 +489,6 @@ private:
   /// The set of Objective-C class that have categories we
   /// should serialize.
   llvm::SetVector<ObjCInterfaceDecl *> ObjCClassesWithCategories;
-
-  /// The set of declarations that may have redeclaration chains that
-  /// need to be serialized.
-  llvm::SmallVector<const Decl *, 16> Redeclarations;
 
   /// A cache of the first local declaration for "interesting"
   /// redeclaration chains.
@@ -650,6 +647,7 @@ private:
   void WriteFloatControlPragmaOptions(Sema &SemaRef);
   void WriteDeclsWithEffectsToVerify(Sema &SemaRef);
   void WriteOpenMPRequiresDecls(Sema &SemaRef);
+  void WriteOpenMPDeferredOffloadVTables(Sema &SemaRef);
   void WriteModuleFileExtension(Sema &SemaRef,
                                 ModuleFileExtensionWriter &Writer);
   void WriteRISCVIntrinsicPragmas(Sema &SemaRef);
@@ -790,6 +788,12 @@ public:
   serialization::MacroID getMacroRef(MacroInfo *MI, const IdentifierInfo *Name);
 
   uint32_t getMacroDirectivesOffset(const IdentifierInfo *Name);
+
+  /// Whether the given identifier has additional module macro definitions in
+  /// dependency AST files that were not re-emitted in this module file.
+  bool hasMacroDefinitionInDeps(const IdentifierInfo *Name) const {
+    return IdentHasMacroDefInDeps.contains(Name);
+  }
 
   /// Emit a reference to a type.
   void AddTypeRef(ASTContext &Context, QualType T, RecordDataImpl &Record);

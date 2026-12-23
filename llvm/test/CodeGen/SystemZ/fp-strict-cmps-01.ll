@@ -15,8 +15,8 @@ define i64 @f0(i64 %a, i64 %b, half %f1, half %f2) #0 {
 ; CHECK: brasl %r14, __extendhfsf2@PLT
 ; CHECK: kebr %f0, %f9
 ; CHECK-SCALAR-NEXT: je
-; CHECK-SCALAR: lgr %r13, %r12
-; CHECK-SCALAR: lgr %r2, %r13
+; CHECK-SCALAR: lgr %r12, %r13
+; CHECK-SCALAR: lgr %r2, %r12
 ; CHECK-VECTOR: locgrne %r12, %r13
 ; CHECK-VECTOR: lgr %r2, %r12
 ; CHECK: br %r14

@@ -1394,8 +1394,11 @@ llvm::MDNode *CodeGenFunction::buildAllocToken(QualType AllocType) {
 void CodeGenFunction::EmitAllocToken(llvm::CallBase *CB, QualType AllocType) {
   assert(SanOpts.has(SanitizerKind::AllocToken) &&
          "Only needed with -fsanitize=alloc-token");
-  CB->setMetadata(llvm::LLVMContext::MD_alloc_token,
-                  buildAllocToken(AllocType));
+  if (CGM.getCodeGenOpts().SanitizeAllocTokenExtended)
+    CB->addFnAttr(
+        llvm::Attribute::get(getLLVMContext(), "alloc-token-extended"));
+  if (llvm::MDNode *MDN = buildAllocToken(AllocType))
+    CB->setMetadata(llvm::LLVMContext::MD_alloc_token, MDN);
 }
 
 llvm::MDNode *CodeGenFunction::buildAllocToken(const CallExpr *E) {
@@ -1404,10 +1407,7 @@ llvm::MDNode *CodeGenFunction::buildAllocToken(const CallExpr *E) {
 }
 
 void CodeGenFunction::EmitAllocToken(llvm::CallBase *CB, const CallExpr *E) {
-  assert(SanOpts.has(SanitizerKind::AllocToken) &&
-         "Only needed with -fsanitize=alloc-token");
-  if (llvm::MDNode *MDN = buildAllocToken(E))
-    CB->setMetadata(llvm::LLVMContext::MD_alloc_token, MDN);
+  EmitAllocToken(CB, infer_alloc::inferPossibleType(E, getContext(), CurCast));
 }
 
 CodeGenFunction::ComplexPairTy CodeGenFunction::
@@ -1508,7 +1508,7 @@ static Address emitPointerArithmetic(CodeGenFunction &CGF,
                            CGF.getContext().getTypeSizeInChars(PointeeTy));
   return Address(Res, CGF.ConvertTypeForMem(PointeeTy), Align,
                  CGF.CGM.getPointerAuthInfoForPointeeType(PointeeTy),
-                 /*Offset=*/nullptr, IsKnownNonNull);
+                 /*Offset=*/nullptr, IsKnownNonNull, BaseAddr.isInvariant());
 }
 
 static Address EmitPointerWithAlignment(const Expr *E, LValueBaseInfo *BaseInfo,
@@ -2234,6 +2234,9 @@ llvm::Value *CodeGenFunction::EmitLoadOfScalar(Address Addr, bool Volatile,
       Addr.withElementType(convertTypeForLoadStore(Ty, Addr.getElementType()));
 
   llvm::LoadInst *Load = Builder.CreateLoad(Addr, Volatile);
+  if (Addr.isInvariant())
+    Load->setMetadata(llvm::LLVMContext::MD_invariant_load,
+                      llvm::MDNode::get(Load->getContext(), {}));
   if (isNontemporal) {
     llvm::MDNode *Node = llvm::MDNode::get(
         Load->getContext(), llvm::ConstantAsMetadata::get(Builder.getInt32(1)));
@@ -3492,7 +3495,9 @@ static LValue EmitGlobalVarDeclLValue(CodeGenFunction &CGF,
 
   llvm::Type *RealVarTy = CGF.getTypes().ConvertTypeForMem(VD->getType());
   CharUnits Alignment = CGF.getContext().getDeclAlign(VD);
-  Address Addr(V, RealVarTy, Alignment);
+  Address Addr(V, RealVarTy, Alignment, NotKnownNonNull,
+               CGF.CGM.isGlobalVarInvariant(VD) ? KnownInvariant
+                                                : NotKnownInvariant);
   // Emit reference to the private copy of the variable if it is an OpenMP
   // threadprivate variable.
   if (CGF.getLangOpts().OpenMP && !CGF.getLangOpts().OpenMPSimd &&
@@ -4521,7 +4526,7 @@ void CodeGenFunction::EmitCfiCheckStub() {
       llvm::FunctionType::get(VoidTy, {Int64Ty, VoidPtrTy, VoidPtrTy}, false),
       llvm::GlobalValue::WeakAnyLinkage, "__cfi_check", M);
   CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, F, /*IsThunk=*/false);
-  CGM.SetLLVMFunctionAttributesForDefinition(nullptr, F);
+  CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), F);
   F->setAlignment(llvm::Align(4096));
   CGM.setDSOLocal(F);
 
@@ -4566,7 +4571,7 @@ void CodeGenFunction::EmitCfiCheckFail() {
       llvm::GlobalValue::WeakODRLinkage, "__cfi_check_fail", &CGM.getModule());
 
   CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, F, /*IsThunk=*/false);
-  CGM.SetLLVMFunctionAttributesForDefinition(nullptr, F);
+  CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), F);
   F->setVisibility(llvm::GlobalValue::HiddenVisibility);
 
   StartFunction(GlobalDecl(), CGM.getContext().VoidTy, F, FI, Args,
@@ -5492,6 +5497,22 @@ static Address emitOMPArraySectionBase(CodeGenFunction &CGF, const Expr *Base,
     return Address(CGF.Builder.CreateLoad(BaseLVal.getAddress()),
                    CGF.ConvertTypeForMem(ElTy), Align);
   }
+  if (auto *OAShE =
+          dyn_cast<OMPArrayShapingExpr>(Base->IgnoreParenImpCasts())) {
+    // The shaped pointer is the address of the array; capture the variable
+    // dimensions of the shape first.
+    QualType ShapedTy = OAShE->getShapedType();
+    if (ShapedTy->isVariablyModifiedType())
+      CGF.EmitVariablyModifiedType(ShapedTy);
+    LValueBaseInfo TypeBaseInfo;
+    TBAAAccessInfo TypeTBAAInfo;
+    CharUnits Align =
+        CGF.CGM.getNaturalTypeAlignment(ElTy, &TypeBaseInfo, &TypeTBAAInfo);
+    BaseInfo.mergeForCast(TypeBaseInfo);
+    TBAAInfo = CGF.CGM.mergeTBAAInfoForCast(TBAAInfo, TypeTBAAInfo);
+    return Address(CGF.EmitScalarExpr(OAShE->getBase()),
+                   CGF.ConvertTypeForMem(ElTy), Align);
+  }
   return CGF.EmitPointerWithAlignment(Base, &BaseInfo, &TBAAInfo);
 }
 
@@ -6402,6 +6423,7 @@ LValue CodeGenFunction::EmitCastLValue(const CastExpr *E) {
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLArrayRValue:
@@ -7470,6 +7492,14 @@ static LValueOrRValue emitPseudoObjectExpr(CodeGenFunction &CGF,
       result.RV = RValue::get(CGF.EmitScalarExpr(DRE));
       return result;
     }
+
+  // Otherwise, its semantic form is a __builtin_preserve_enum_value() call,
+  // whose value is converted to the type of the enumerator.
+  llvm::SaveAndRestore SaveBPFPreserveAIEnumerator(CGF.BPFPreserveAIEnumerator);
+  if (CGF.getTarget().getTriple().isBPF())
+    if (const auto *DRE = dyn_cast<DeclRefExpr>(E->getSyntacticForm()))
+      if (const auto *ECD = dyn_cast<EnumConstantDecl>(DRE->getDecl()))
+        CGF.BPFPreserveAIEnumerator = ECD;
 
   for (PseudoObjectExpr::const_semantics_iterator
          i = E->semantics_begin(), e = E->semantics_end(); i != e; ++i) {

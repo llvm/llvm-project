@@ -596,18 +596,20 @@ vector bool short test36(void) {
   return vec_cmpne (vusa, vusb);
 }
 vector bool long long test37(void) {
-// CHECK-BE: @llvm.ppc.altivec.vcmpequd(<2 x i64>
+// CHECK-BE: @llvm.ppc.vsx.xvcmpeqdp(<2 x double>
 // CHECK-BE: xor <2 x i64>
 // CHECK-BE-NEXT: ret <2 x i64>
-// CHECK: @llvm.ppc.altivec.vcmpequd(<2 x i64>
+// CHECK: @llvm.ppc.vsx.xvcmpeqdp(<2 x double>
 // CHECK: xor <2 x i64>
 // CHECK-NEXT: ret <2 x i64>
   return vec_cmpne (vda, vdb);
 }
 vector bool int test38(void) {
-// CHECK-BE: @llvm.ppc.altivec.vcmpnew(<4 x i32>
+// CHECK-BE: @llvm.ppc.vsx.xvcmpeqsp(<4 x float>
+// CHECK-BE: xor <4 x i32>
 // CHECK-BE-NEXT: ret <4 x i32>
-// CHECK: @llvm.ppc.altivec.vcmpnew(<4 x i32>
+// CHECK: @llvm.ppc.vsx.xvcmpeqsp(<4 x float>
+// CHECK: xor <4 x i32>
 // CHECK-NEXT: ret <4 x i32>
   return vec_cmpne (vfa, vfb);
 }

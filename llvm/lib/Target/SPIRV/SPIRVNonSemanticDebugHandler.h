@@ -28,6 +28,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/CodeGen/DebugHandlerBase.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCRegister.h"
@@ -38,9 +39,8 @@
 namespace llvm {
 
 class GlobalVariable;
-struct SPIRVOptions;
-class MachineDominatorTree;
 class SPIRVSubtarget;
+class SPIRVTargetMachine;
 
 /// AsmPrinter handler that emits NonSemantic.Shader.DebugInfo.100 (NSDI)
 /// instructions for the SPIR-V backend. Registered with SPIRVAsmPrinter when
@@ -54,16 +54,17 @@ class SPIRVSubtarget;
 /// - emitNonSemanticDebugStrings() flushes the NSDI OpStrings in section 7.
 /// - emitNonSemanticGlobalDebugInfo() flushes the module-scope NSDI in
 ///   section 10.
-/// - beginFunctionImpl() prepares per-function DebugFunctionDefinition state
-///   and runs analyzeDebugRecords() over the whole function.
+/// - beginFunctionImpl() prepares per-function DebugFunctionDefinition state.
 /// - endInstruction() emits DebugFunctionDefinition after the last function-
 ///   level OpVariable; SPIRVAsmPrinter calls notifyEntryLabelEmitted() after
 ///   the synthesized entry OpLabel when there are no OpVariables.
-/// - beginInstruction() emits the DebugScope and DebugLine for the instruction
-///   being printed, and the DebugDeclare and DebugValue anchored on it.
+/// - beginInstruction() emits DebugScope and DebugLine as needed, and the
+///   DebugDeclare or DebugValue for each DBG_VALUE it can describe.
 /// - endFunctionImpl() resets per-function state.
 class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
-  const SPIRVOptions &CLOpts;
+  bool UseLexicalBlockDiscriminatorScope = false;
+  bool UseDebugScopeForwardRefs = false;
+  bool AllowDebugDeclareUntypedVariable = false;
 
   static constexpr unsigned NSSet = static_cast<unsigned>(
       SPIRV::InstructionSet::NonSemantic_Shader_DebugInfo_100);
@@ -153,8 +154,8 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
   // Types and scopes whose instruction is currently being built.
   SmallDenseMap<const DIScope *, InProgressScope, 8> ScopesInProgress;
 
-  // True when -spirv-debug-scope-forward-refs is set and prepareModuleOutput
-  // saw that SPV_KHR_relaxed_extended_instruction may be used.
+  // True when UseDebugScopeForwardRefs is set and prepareModuleOutput saw
+  // that SPV_KHR_relaxed_extended_instruction may be used.
   bool CanUseForwardRefs = false;
 
   // True once an OpExtInstWithForwardRefsKHR was built.
@@ -287,16 +288,12 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
   // once per module in prepareModuleOutput().
   DenseSet<MCRegister> ModuleScopeIds;
 
-  /// A DebugDeclare or DebugValue waiting for its anchor to be printed.
-  struct DebugRecord {
-    const MachineInstr *MI; ///< The DBG_VALUE this came from.
-    SPIRV::NonSemanticExtInst::NonSemanticExtInst Opcode;
-    MCRegister LocationReg; ///< The Variable or Value operand.
-  };
+  // Dominator tree of the current function, built on demand by getDomTree().
+  std::optional<MachineDominatorTree> DomTree;
 
-  // Records to emit before their anchor is printed, built once per function by
-  // analyzeDebugRecords() and only read afterwards.
-  DenseMap<const MachineInstr *, SmallVector<DebugRecord>> Records;
+  /// Resolve each NSDI option from its command-line flag, falling back to the
+  /// default for the target triple when the flag is not given.
+  void initOptions(const SPIRVTargetMachine &TM);
 
 public:
   explicit SPIRVNonSemanticDebugHandler(AsmPrinter &AP);
@@ -601,30 +598,15 @@ private:
                                                 MCRegister ExtInstSetReg,
                                                 SPIRV::ModuleAnalysisInfo &MAI);
 
-  /// Fill \c Records from the debug records in \p MF.
+  /// Emit the \c DebugDeclare or \c DebugValue for the record \p MI.
   ///
-  /// Where a record may legally sit is a property of the whole function, and
-  /// emission is unbuffered, so it is settled here rather than while printing.
-  void analyzeDebugRecords(const MachineFunction &MF);
-
-  /// Place the single record \p MI. \p LastEmitted is the nearest preceding
-  /// instruction in this block that reaches the output, or null when there is
-  /// none.
-  ///
-  /// Places nothing when this backend cannot name the record: an unavailable
+  /// Emits nothing when this backend cannot name the record: an unavailable
   /// location, a declare whose storage is not an \c OpVariable, a constant
   /// with no module-scope id, a physical register, a variadic value, an
   /// instruction reference, or a definition that does not dominate \p MI.
-  void resolveDebugRecord(const MachineInstr &MI,
-                          const MachineInstr *LastEmitted,
-                          const MachineDominatorTree &DomTree);
+  void emitDebugRecord(const MachineInstr &MI);
 
-  /// Store \p MI on \p Anchor, to emit before \p Anchor is printed.
-  void placeRecord(SPIRV::NonSemanticExtInst::NonSemanticExtInst Opcode,
-                   const MachineInstr &MI, MCRegister LocationReg,
-                   const MachineInstr *Anchor);
-
-  void emitAnalyzedRecords(const MachineInstr *Anchor);
+  const MachineDominatorTree &getDomTree();
 
   /// The \c OpConstant id for the constant \p MI assigns, or \c std::nullopt
   /// when \p MI assigns no constant this backend emitted.
@@ -768,7 +750,7 @@ private:
   ///
   /// A \c DIType, \c DILexicalBlock, \c DINamespace, or \c DISubprogram scope
   /// is created through \c getOrCreateDebugScope. When
-  /// \c -spirv-debug-lexical-block-discriminator-scope is enabled, a
+  /// \c UseLexicalBlockDiscriminatorScope is set, a
   /// \c DILexicalBlockFile is also created this way, becoming a
   /// \c DebugLexicalBlockDiscriminator; otherwise it is unwrapped to its
   /// enclosing scope first. When \p Scope is null, a \c DIFile, or another

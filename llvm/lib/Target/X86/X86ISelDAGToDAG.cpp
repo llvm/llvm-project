@@ -224,7 +224,7 @@ namespace {
     bool matchAddressBase(SDValue N, X86ISelAddressMode &AM);
     bool selectAddr(SDNode *Parent, SDValue N, SDValue &Base, SDValue &Scale,
                     SDValue &Index, SDValue &Disp, SDValue &Segment,
-                    bool HasNDDM = true);
+                    bool AllowNonRIP = true);
     bool selectNDDAddr(SDNode *Parent, SDValue N, SDValue &Base, SDValue &Scale,
                        SDValue &Index, SDValue &Disp, SDValue &Segment);
     bool selectVectorAddr(MemSDNode *Parent, SDValue BasePtr, SDValue IndexOp,
@@ -1296,8 +1296,24 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
     case ISD::ANY_EXTEND_VECTOR_INREG: {
       // Replace vector any extend with the zero extend equivalents so we don't
       // need 2 sets of patterns. Ignore vXi1 extensions.
-      if (!N->getValueType(0).isVector())
-        break;
+      if (!N->getValueType(0).isVector()) {
+        // Reuse an existing zext of a mask bitcast so that only one mask to
+        // GPR move is emitted.
+        SDValue N0 = N->getOperand(0);
+        if (N->getOpcode() != ISD::ANY_EXTEND ||
+            N0.getOpcode() != ISD::BITCAST ||
+            N0.getOperand(0).getValueType().getScalarType() != MVT::i1)
+          break;
+        SDNode *ZExt =
+            CurDAG->getNodeIfExists(ISD::ZERO_EXTEND, N->getVTList(), N0);
+        if (!ZExt)
+          break;
+        --I;
+        CurDAG->ReplaceAllUsesWith(N, ZExt);
+        ++I;
+        MadeChange = true;
+        continue;
+      }
 
       unsigned NewOpc;
       if (N->getOperand(0).getScalarValueSizeInBits() == 1) {
@@ -2784,9 +2800,12 @@ bool X86DAGToDAGISel::matchAddressRecursively(SDValue N, X86ISelAddressMode &AM,
     break;
 
   case ISD::FrameIndex:
+    // Frame index elimination adds the frame offset to the displacement, so a
+    // displacement near the limit must not share an address with a frame
+    // index on any target; 32-bit targets report the overflow as an error.
     if (AM.BaseType == X86ISelAddressMode::RegBase &&
         AM.Base_Reg.getNode() == nullptr &&
-        (!Subtarget->is64Bit() || isDispSafeForFrameIndexOrRegBase(AM.Disp))) {
+        isDispSafeForFrameIndexOrRegBase(AM.Disp)) {
       AM.BaseType = X86ISelAddressMode::FrameIndexBase;
       AM.Base_FrameIndex = cast<FrameIndexSDNode>(N)->getIndex();
       return false;
@@ -3255,7 +3274,7 @@ bool X86DAGToDAGISel::selectVectorAddr(MemSDNode *Parent, SDValue BasePtr,
 /// checking memory operands for inline asm nodes.
 bool X86DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base,
                                  SDValue &Scale, SDValue &Index, SDValue &Disp,
-                                 SDValue &Segment, bool HasNDDM) {
+                                 SDValue &Segment, bool AllowNonRIP) {
   X86ISelAddressMode AM;
 
   if (Parent &&
@@ -3285,7 +3304,7 @@ bool X86DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base,
   if (matchAddress(N, AM))
     return false;
 
-  if (!HasNDDM && !AM.isRIPRelative())
+  if (!AllowNonRIP && !AM.isRIPRelative())
     return false;
 
   getAddressOperands(AM, DL, VT, Base, Scale, Index, Disp, Segment);
@@ -3295,8 +3314,14 @@ bool X86DAGToDAGISel::selectAddr(SDNode *Parent, SDValue N, SDValue &Base,
 bool X86DAGToDAGISel::selectNDDAddr(SDNode *Parent, SDValue N, SDValue &Base,
                                     SDValue &Scale, SDValue &Index,
                                     SDValue &Disp, SDValue &Segment) {
-  return selectAddr(Parent, N, Base, Scale, Index, Disp, Segment,
-                    Subtarget->hasNDDM());
+  // Without NDDM, fold only RIP-relative loads, except into CMOVs when
+  // X86CmovConversion converts memory operand CMOVs to branches.
+  bool AllowNonRIP = Subtarget->hasNDDM();
+  if (!AllowNonRIP && Parent && X86::foldNDDCmovLoads(*Subtarget, TM))
+    AllowNonRIP = llvm::any_of(Parent->users(), [](const SDNode *U) {
+      return U->getOpcode() == X86ISD::CMOV;
+    });
+  return selectAddr(Parent, N, Base, Scale, Index, Disp, Segment, AllowNonRIP);
 }
 
 bool X86DAGToDAGISel::selectMOV64Imm32(SDValue N, SDValue &Imm) {
@@ -5591,6 +5616,8 @@ static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
   case Intrinsic::x86_acev1_top4mxhbf8ps:
   case Intrinsic::x86_acev1_top4mxbf8ps:
   case Intrinsic::x86_acev1_top4mxbssps:
+  case Intrinsic::x86_acev2_top2phps:
+  case Intrinsic::x86_acev2_top1ps:
     Model = ACEProgModelEnum::ACE_DirectReg;
     break;
   case Intrinsic::x86_acev1_tilezero_internal:
@@ -5612,6 +5639,8 @@ static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbssps_internal:
+  case Intrinsic::x86_acev2_top2phps_internal:
+  case Intrinsic::x86_acev2_top1ps_internal:
     Model = ACEProgModelEnum::ACE_ManagedRA;
     break;
   }

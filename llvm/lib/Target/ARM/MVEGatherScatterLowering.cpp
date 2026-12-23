@@ -46,10 +46,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "arm-mve-gather-scatter-lowering"
 
-cl::opt<bool> EnableMaskedGatherScatters(
-    "enable-arm-maskedgatscat", cl::Hidden, cl::init(true),
-    cl::desc("Enable the generation of masked gathers and scatters"));
-
 namespace {
 
 class MVEGatherScatterLowering : public FunctionPass {
@@ -70,11 +66,13 @@ public:
     AU.setPreservesCFG();
     AU.addRequired<TargetPassConfig>();
     AU.addRequired<LoopInfoWrapperPass>();
+    AU.addRequired<DominatorTreeWrapperPass>();
     FunctionPass::getAnalysisUsage(AU);
   }
 
 private:
   LoopInfo *LI = nullptr;
+  DominatorTree *DT = nullptr;
   const DataLayout *DL;
 
   // Check this is a valid gather with correct alignment
@@ -296,7 +294,7 @@ Value *MVEGatherScatterLowering::decomposeGEP(Value *&Offsets,
   if (Ty != Offsets->getType()) {
     if ((Ty->getElementType()->getScalarSizeInBits() <
          OffsetType->getElementType()->getScalarSizeInBits())) {
-      Offsets = Builder.CreateTrunc(Offsets, Ty);
+      Offsets = Builder.CreateTrunc(Offsets, VectorType::getInteger(Ty));
     } else {
       Offsets = Builder.CreateZExt(Offsets, VectorType::getInteger(Ty));
     }
@@ -503,7 +501,7 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherOffset(
       // If the gather has a single extend of the correct type, use an extending
       // gather and replace the ext. In which case the correct root to replace
       // is not the CallInst itself, but the instruction which extends it.
-      Instruction* User = cast<Instruction>(*I->users().begin());
+      Instruction *User = *I->users().begin();
       if (isa<SExtInst>(User) &&
           User->getType()->getPrimitiveSizeInBits() == 128) {
         LLVM_DEBUG(dbgs() << "masked gathers: Incorporating extend: "
@@ -727,7 +725,8 @@ Instruction *MVEGatherScatterLowering::tryCreateIncrementingGatScat(
     return nullptr;
   // Incrementing gathers are not beneficial outside of a loop
   Loop *L = LI->getLoopFor(I->getParent());
-  if (L == nullptr)
+  if (L == nullptr || !L->getLoopLatch() ||
+      !DT->dominates(I->getParent(), L->getLoopLatch()))
     return nullptr;
 
   // Decompose the GEP into Base and Offsets
@@ -1228,14 +1227,13 @@ bool MVEGatherScatterLowering::optimiseAddress(Value *Address, BasicBlock *BB,
 }
 
 bool MVEGatherScatterLowering::runOnFunction(Function &F) {
-  if (!EnableMaskedGatherScatters)
-    return false;
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<TargetMachine>();
   auto *ST = &TM.getSubtarget<ARMSubtarget>(F);
-  if (!ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().maskedgatscat || !ST->hasMVEIntegerOps())
     return false;
   LI = &getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+  DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   DL = &F.getDataLayout();
   SmallVector<IntrinsicInst *, 4> Gathers;
   SmallVector<IntrinsicInst *, 4> Scatters;

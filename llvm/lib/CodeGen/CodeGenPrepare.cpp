@@ -814,8 +814,18 @@ bool CodeGenPrepare::eliminateMostlyEmptyBlocks(Function &F, bool &ResetLI) {
   // Note that this intentionally skips the entry block.
   for (auto &Block : llvm::drop_begin(F)) {
     // Delete phi nodes that could block deleting other empty blocks.
-    if (Opts.cgp_delete_phis)
+    if (Opts.cgp_delete_phis) {
+      for (PHINode &P : llvm::make_early_inc_range(Block.phis())) {
+        if (Value *V = P.hasConstantValue()) {
+          P.replaceAllUsesWith(V);
+          KnownNonDeadPHIs.erase(&P);
+          P.eraseFromParent();
+          ++NumPHIsElim;
+          MadeChange = true;
+        }
+      }
       MadeChange |= DeleteDeadPHIs(&Block, TLInfo, nullptr, &KnownNonDeadPHIs);
+    }
   }
 
   for (auto &Block : llvm::drop_begin(F)) {
@@ -990,14 +1000,9 @@ static void replaceAllUsesWith(Value *Old, Value *New,
                                SmallPtrSet<BasicBlock *, 32> &FreshBBs,
                                bool IsHuge) {
   auto *OldI = dyn_cast<Instruction>(Old);
-  if (OldI) {
-    for (Instruction::user_iterator UI = OldI->user_begin(),
-                                    E = OldI->user_end();
-         UI != E; ++UI) {
-      Instruction *User = cast<Instruction>(*UI);
-      if (IsHuge)
-        FreshBBs.insert(User->getParent());
-    }
+  if (OldI && IsHuge) {
+    for (Instruction *User : OldI->users())
+      FreshBBs.insert(User->getParent());
   }
   Old->replaceAllUsesWith(New);
 }
@@ -1197,7 +1202,6 @@ simplifyRelocatesOffABase(GCRelocateInst *RelocatedBase,
 
     // Insert after RelocatedBase
     IRBuilder<> Builder(RelocatedBase->getNextNode());
-    Builder.disableGEPCanonicalization();
     Builder.SetCurrentDebugLocation(ToReplace->getDebugLoc());
 
     Value *Replacement = Builder.CreateGEP(Derived->getSourceElementType(),
@@ -1266,7 +1270,7 @@ static bool SinkCast(CastInst *CI) {
   for (Instruction::user_iterator UI = CI->user_begin(), E = CI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Figure out which BB this cast is used in.  For PHI's this is the
     // appropriate predecessor block.
@@ -1776,7 +1780,7 @@ static bool sinkCmpExpression(CmpInst *Cmp, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = Cmp->user_begin(), E = Cmp->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2206,7 +2210,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
 
   // Nothing to do for single use in same basic block.
   if (AndI->hasOneUse() &&
-      AndI->getParent() == cast<Instruction>(*AndI->user_begin())->getParent())
+      AndI->getParent() == (*AndI->user_begin())->getParent())
     return false;
 
   // Try to avoid cases where sinking/duplicating is likely to increase register
@@ -2238,7 +2242,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = AndI->user_begin(), E = AndI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2299,7 +2303,7 @@ SinkShiftAndTruncate(BinaryOperator *ShiftI, Instruction *User, ConstantInt *CI,
        TruncUI != TruncE;) {
 
     Use &TruncTheUse = TruncUI.getUse();
-    Instruction *TruncUser = cast<Instruction>(*TruncUI);
+    Instruction *TruncUser = *TruncUI;
     // Preincrement use iterator so we don't invalidate it.
 
     ++TruncUI;
@@ -2394,7 +2398,7 @@ static bool OptimizeExtractBits(BinaryOperator *ShiftI, ConstantInt *CI,
                                   E = ShiftI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
 
@@ -4778,10 +4782,10 @@ bool TypePromotionHelper::canGetThrough(const Instruction *Inst,
   //          poisoned value                    regular value
   // It should be OK since undef covers valid value.
   if (Inst->getOpcode() == Instruction::Shl && Inst->hasOneUse()) {
-    const auto *ExtInst = cast<const Instruction>(*Inst->user_begin());
+    const auto *ExtInst = *Inst->user_begin();
     if (ExtInst->hasOneUse()) {
-      const auto *AndInst = dyn_cast<const Instruction>(*ExtInst->user_begin());
-      if (AndInst && AndInst->getOpcode() == Instruction::And) {
+      const auto *AndInst = *ExtInst->user_begin();
+      if (AndInst->getOpcode() == Instruction::And) {
         const auto *Cst = dyn_cast<ConstantInt>(AndInst->getOperand(1));
         if (Cst &&
             Cst->getValue().isIntN(Inst->getType()->getIntegerBitWidth()))
@@ -6156,7 +6160,6 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     auto NumElts = cast<VectorType>(Ptr->getType())->getElementCount();
 
     IRBuilder<> Builder(MemoryInst);
-    Builder.disableGEPCanonicalization();
 
     if (OffsetTy)
       Ops[0] = Builder.CreateGEP(OffsetTy, Ops[0], OffsetIdxs);
@@ -6202,7 +6205,6 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     auto NumElts = cast<VectorType>(Ptr->getType())->getElementCount();
 
     IRBuilder<> Builder(MemoryInst);
-    Builder.disableGEPCanonicalization();
 
     // Emit a vector GEP with a scalar pointer and all 0s vector index.
     Type *ScalarIndexTy = DL->getIndexType(V->getType()->getScalarType());
@@ -6675,6 +6677,12 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
   bool Changed = false;
   for (auto &Entry : LargeOffsetGEPMap) {
     Value *OldBase = Entry.first;
+    // The new base goes right after an instruction base. That isn't possible
+    // after a callbr, whose result is available in all of its destinations,
+    // or in a block that ends in a catchswitch.
+    if (auto *BaseI = dyn_cast<Instruction>(OldBase);
+        BaseI && !BaseI->getInsertionPointAfterDef())
+      continue;
     SmallVectorImpl<std::pair<AssertingVH<GetElementPtrInst>, int64_t>>
         &LargeOffsetGEPs = Entry.second;
     auto compareGEPOffset =
@@ -6707,16 +6715,14 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
       BasicBlock *NewBaseInsertBB;
       if (auto *BaseI = dyn_cast<Instruction>(OldBase)) {
         // If the base of the struct is an instruction, the new base will be
-        // inserted close to it.
-        NewBaseInsertBB = BaseI->getParent();
-        if (isa<PHINode>(BaseI))
-          NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
-        else if (InvokeInst *Invoke = dyn_cast<InvokeInst>(BaseI)) {
-          NewBaseInsertBB =
-              SplitEdge(NewBaseInsertBB, Invoke->getNormalDest(), &getDT(), LI);
+        // inserted close to it. The result of an invoke is only available on
+        // its normal edge, so the new base goes into a block split from it.
+        if (InvokeInst *Invoke = dyn_cast<InvokeInst>(BaseI)) {
+          NewBaseInsertBB = SplitEdge(BaseI->getParent(),
+                                      Invoke->getNormalDest(), &getDT(), LI);
           NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
         } else
-          NewBaseInsertPt = std::next(BaseI->getIterator());
+          NewBaseInsertPt = *BaseI->getInsertionPointAfterDef();
       } else {
         // If the current base is an argument or global value, the new base
         // will be inserted to the entry block.
@@ -7266,8 +7272,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
     return false;
 
   // Skip loads we've already transformed.
-  if (Load->hasOneUse() &&
-      InsertedInsts.count(cast<Instruction>(*Load->user_begin())))
+  if (Load->hasOneUse() && InsertedInsts.count(*Load->user_begin()))
     return false;
 
   // Look at all uses of Load, looking through phis, to determine how many bits
@@ -7343,7 +7348,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   uint32_t ActiveBits = DemandBits.getActiveBits();
   // Avoid hoisting (and (load x) 1) since it is unlikely to be folded by the
   // target even if isLoadLegal says an i1 EXTLOAD is valid.  For example,
-  // for the AArch64 target isLoadLegal(i32, i1, ..., ZEXTLOAD, false) returns
+  // for the AArch64 target isLoadLegal(i32, i1, ..., ZEXTLOAD) returns
   // true, but (and (load x) 1) is not matched as a single instruction, rather
   // as a LDR followed by an AND.
   // TODO: Look into removing this restriction by fixing backends to either
@@ -7363,7 +7368,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   // Reject cases that won't be matched as extloads.
   if (!LoadResultVT.bitsGT(TruncVT) || !TruncVT.isRound() ||
       !TLI->isLoadLegal(LoadResultVT, TruncVT, Load->getAlign(),
-                        Load->getPointerAddressSpace(), ISD::ZEXTLOAD, false))
+                        Load->getPointerAddressSpace(), ISD::ZEXTLOAD))
     return false;
 
   IRBuilder<> Builder(Load->getNextNode());
@@ -7453,13 +7458,19 @@ static bool isFormingBranchFromSelectProfitable(const TargetTransformInfo *TTI,
 /// false value of \p SI. If the true/false value of \p SI is defined by any
 /// select instructions in \p Selects, look through the defining select
 /// instruction until the true/false value is not defined in \p Selects.
+/// In unreachable code, the result can be a select in \p Selects.
 static Value *
 getTrueOrFalseValue(SelectInst *SI, bool isTrue,
                     const SmallPtrSet<const Instruction *, 2> &Selects) {
   Value *V = nullptr;
 
-  for (SelectInst *DefSI = SI; DefSI != nullptr && Selects.count(DefSI);
-       DefSI = dyn_cast<SelectInst>(V)) {
+  // In reachable code, the walk visits each select at most once. In
+  // unreachable code, the selects can use themselves or each other in a cycle,
+  // so stop after as many steps as there are selects.
+  size_t Steps = 0;
+  for (SelectInst *DefSI = SI;
+       DefSI != nullptr && Selects.count(DefSI) && Steps != Selects.size();
+       DefSI = dyn_cast<SelectInst>(V), ++Steps) {
     assert(DefSI->getCondition() == SI->getCondition() &&
            "The condition of DefSI does not match with SI");
     V = (isTrue ? DefSI->getTrueValue() : DefSI->getFalseValue());
@@ -8324,7 +8335,7 @@ bool CodeGenPrepare::optimizeExtractElementInst(Instruction *Inst) {
   // If the transition has more than one use, assume this is not going to be
   // beneficial.
   while (Inst->hasOneUse()) {
-    Instruction *ToBePromoted = cast<Instruction>(*Inst->user_begin());
+    Instruction *ToBePromoted = *Inst->user_begin();
     LLVM_DEBUG(dbgs() << "Use: " << *ToBePromoted << '\n');
 
     if (ToBePromoted->getParent() != Parent) {
@@ -8449,7 +8460,6 @@ static bool splitMergedValStore(StoreInst &SI, const DataLayout &DL,
 
   // Start to split store.
   IRBuilder<> Builder(&SI);
-  Builder.disableGEPCanonicalization();
 
   // If LValue/HValue is a bitcast in another BB, create a new one in current
   // BB so it may be merged with the splitted stores by dag combiner.
@@ -8465,9 +8475,8 @@ static bool splitMergedValStore(StoreInst &SI, const DataLayout &DL,
     Align Alignment = SI.getAlign();
     const bool IsOffsetStore = (IsLE && Upper) || (!IsLE && !Upper);
     if (IsOffsetStore) {
-      Addr = Builder.CreateGEP(
-          SplitStoreType, Addr,
-          ConstantInt::get(Type::getInt32Ty(SI.getContext()), 1));
+      // The halves are a store size apart, not an alloc size: 3 bytes for i24.
+      Addr = Builder.CreatePtrAddWithUnsignedOffset(Addr, HalfValBitSize / 8);
 
       // When splitting the store in half, naturally one half will retain the
       // alignment of the original wider store, regardless of whether it was
@@ -8872,8 +8881,11 @@ bool CodeGenPrepare::optimizeInst(Instruction *I, ModifyDT &ModifiedDT) {
     // Look for simple GEPs on scalable vectors used as data which may
     // introduce unnecessary multiplies in the loop.
     // TODO: Support fixed vectors too.
-    if (P->getType()->isScalableTy())
-      AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+    if (P->getType()->isScalableTy()) {
+      resetIteratorIfInvalidatedWhileCalling(I->getParent(), [&]() {
+        AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+      });
+    }
     return AnyChange;
   }
 

@@ -72,6 +72,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -2168,8 +2169,7 @@ ValueTrackerResult ValueTracker::getNextSourceFromSubregToReg() {
   if (Def->getOperand(1).getSubReg())
     return ValueTrackerResult();
 
-  return ValueTrackerResult(Def->getOperand(1).getReg(),
-                            Def->getOperand(2).getImm());
+  return ValueTrackerResult(Def->getOperand(1).getReg(), 0);
 }
 
 /// Explore each PHI incoming operand and return its sources.
