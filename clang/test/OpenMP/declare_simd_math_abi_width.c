@@ -12,6 +12,9 @@
 // RUN: %clang_cc1 -triple i386-unknown-linux-gnu -target-feature +sse2 -O2 \
 // RUN:   -disable-llvm-passes -fopenmp -ffast-math -emit-llvm %s -o - \
 // RUN:   | FileCheck %s --check-prefix=I386
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -O2 -disable-llvm-passes \
+// RUN:   -fopenmp -ffast-math -target-feature +avx2 -mprefer-vector-width=128 \
+// RUN:   -emit-llvm %s -o - | FileCheck %s --check-prefix=SSE
 
 // Both the argument and the return value must fit a single register.
 #pragma omp declare simd notinbranch simdlen(4)
@@ -32,14 +35,14 @@ int test_arg(double x) { return ilogb(x); }
 // AVX2-DAG: attributes #[[MAPPED]] = {{.*}}"vector-function-abi-variant"="_ZGVdN4v_sin"
 // AVX2-DAG: attributes #[[ARG]] = {{.*}}"vector-function-abi-variant"="_ZGVdN4v_ilogb"
 
-// On an SSE caller the <4 x double> return would need a hidden sret pointer in
-// the SysV VFABI, which does not match LLVM's two-register return lowering, so
-// no variant is usable and no mapping is emitted.
+// Only SSE is available with -mprefer-vector-width=128 or without AVX.
+// The SSE variant returns <4 x double> through a hidden pointer, whereas
+// LLVM would expect the result in two registers.
 // ilogb returns <4 x i32>, but its split argument could be passed in a
 // single ymm register after inlining into an AVX caller.
 // SSE-NOT: @llvm.compiler.used
 // SSE-LABEL: define{{.*}} double @test(
-// SSE: call{{.*}} double @sin(
+// SSE: call{{.*}} double @llvm.sin.f64(
 // SSE-LABEL: define{{.*}} i32 @test_arg(
 // SSE: call{{.*}} i32 @ilogb(
 // SSE-NOT: vector-function-abi-variant

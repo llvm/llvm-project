@@ -1080,7 +1080,7 @@ CGOpenMPRuntime::CGOpenMPRuntime(CodeGenModule &CGM)
 
 void CGOpenMPRuntime::clear() {
   InternalVars.clear();
-  DeclareSimdVariantDecls.clear();
+  DeclareSimdCalls.clear();
   // Clean non-target variable declarations possibly used only in debug info.
   for (const auto &Data : EmittedNonTargetVariables) {
     if (!Data.getValue().pointsToAliveValue())
@@ -12479,15 +12479,15 @@ static bool hasCompatibleVectorABI(llvm::VFISAKind ISA,
                       [&](llvm::Type *Ty) { return CheckTy(Ty, false); });
 }
 
-static const llvm::StringMap<bool> &
-getCallerFeatureMap(const CodeGenFunction &CGF) {
-  return CGF.getContext().getFunctionFeatureMap(
-      CGF.CurCodeDecl == CGF.CurGD.getDecl() ? CGF.CurGD : GlobalDecl());
+// Keep the MultiVersionIndex for cpu_specific and target_clones. A block
+// uses the TU features even if the enclosing function has a target attribute.
+static GlobalDecl getDeclareSimdCaller(const CodeGenFunction &CGF) {
+  return CGF.CurCodeDecl == CGF.CurGD.getDecl() ? CGF.CurGD : GlobalDecl();
 }
 
-bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
-                                                    const FunctionDecl *FD) {
-  if (!FD || FD->hasAttr<AsmLabelAttr>())
+static bool isDeclareSimdLibFunction(const CodeGenFunction &CGF,
+                                     const FunctionDecl *FD) {
+  if (!FD || !FD->getIdentifier() || FD->hasAttr<AsmLabelAttr>())
     return false;
 
   unsigned BuiltinID = FD->getBuiltinID();
@@ -12512,16 +12512,22 @@ bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
       }))
     return false;
 
+  if (Caller &&
+      (Caller->hasFnAttribute("no-builtins") ||
+       Caller->hasFnAttribute(SmallString<32>({"no-builtin-", FD->getName()}))))
+    return false;
+
   // An aggregate can be coerced to a scalar or passed indirectly without
   // a byval attribute, e.g. a large struct on AArch64.
-  if (FD->getReturnType()->isVoidType() ||
+  if (!FD->getNumParams() || FD->isVariadic() ||
+      FD->getReturnType()->isVoidType() ||
       !CodeGenFunction::hasScalarEvaluationKind(FD->getReturnType()) ||
       llvm::any_of(FD->parameters(), [](const ParmVarDecl *P) {
         return !CodeGenFunction::hasScalarEvaluationKind(P->getType());
       }))
     return false;
 
-  const llvm::StringMap<bool> &Features = getCallerFeatureMap(CGF);
+  const auto &Features = Ctx.getFunctionFeatureMap(getDeclareSimdCaller(CGF));
   const llvm::Triple &TT = Ctx.getTargetInfo().getTriple();
   if (TT.getArch() == llvm::Triple::x86_64) {
     // Windows and UEFI x86 calling conventions do not pass vectors the way the
@@ -12551,33 +12557,49 @@ bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
   return true;
 }
 
-// Uniform and linear parameters retain the scalar calling convention.
-static llvm::Attribute getParamExtAttr(const llvm::Function &Fn, unsigned I) {
-  for (auto Kind :
-       {llvm::Attribute::SExt, llvm::Attribute::ZExt, llvm::Attribute::NoExt})
-    if (llvm::Attribute Attr = Fn.getParamAttribute(I, Kind); Attr.isValid())
-      return Attr;
-  return {};
+// The only ABI attributes we can reproduce on scalar arguments of a
+// variant are integer extensions. In particular, a byval argument and an
+// ordinary pointer have the same LLVM type.
+static bool hasUnsupportedABIAttrs(llvm::AttributeList Attrs) {
+  for (llvm::AttributeSet AS : Attrs)
+    for (llvm::Attribute Attr : AS) {
+      if (!Attr.hasKindAsEnum())
+        continue;
+      auto Kind = Attr.getKindAsEnum();
+      if (llvm::Attribute::isABIAttr(Kind) && Kind != llvm::Attribute::SExt &&
+          Kind != llvm::Attribute::ZExt && Kind != llvm::Attribute::NoExt)
+        return true;
+    }
+  return false;
 }
 
-std::string
-CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
-                                               llvm::Function *Fn) {
+namespace {
+struct DeclareSimdVariant {
+  llvm::VFShape Shape;
+  unsigned Rank;
+  llvm::CallingConv::ID CC;
+  llvm::FunctionType *VectorTy;
+  llvm::Function *VecFn;
+  StringRef Name;
+};
+} // namespace
+
+// When deciding whether to emit an intrinsic, stop at the first usable
+// variant. Only emit declarations once we have a call to attach them to.
+static bool collectDeclareSimdVariants(
+    CodeGenModule &CGM, GlobalDecl Caller, llvm::Function *Fn,
+    llvm::AttributeSet FnAttrs,
+    llvm::SmallVectorImpl<DeclareSimdVariant> *Variants) {
   llvm::FunctionType *ScalarFTy = Fn->getFunctionType();
   llvm::Type *RetTy = ScalarFTy->getReturnType();
-  if (ScalarFTy->isVarArg() || !llvm::VectorType::isValidElementType(RetTy) ||
-      llvm::any_of(Fn->args(), [](const llvm::Argument &Arg) {
-        return Arg.hasPointeeInMemoryValueAttr() ||
-               !llvm::VectorType::isValidElementType(Arg.getType());
-      }))
-    return {};
+  if (Fn->getCallingConv() != llvm::CallingConv::C ||
+      Fn->hasFnAttribute(llvm::Attribute::NoBuiltin) ||
+      hasUnsupportedABIAttrs(Fn->getAttributes()) || ScalarFTy->isVarArg() ||
+      !llvm::VectorType::isValidElementType(RetTy) ||
+      !llvm::all_of(ScalarFTy->params(), llvm::VectorType::isValidElementType))
+    return false;
 
-  // Filter by the caller features: a function may have its own target
-  // features, and full LTO keeps a single declaration of the scalar function.
-  // CurGD is used instead of CurCodeDecl to keep the MultiVersionIndex, so
-  // that cpu_specific/cpu_dispatch/target_clones functions get the features of
-  // the version being compiled.
-  const llvm::StringMap<bool> &Features = getCallerFeatureMap(CGF);
+  const auto &Features = CGM.getContext().getFunctionFeatureMap(Caller);
 
   // Respect -mprefer-vector-width, otherwise the vectorizer can pick a variant
   // wider than the preferred width, e.g. a 512-bit call with
@@ -12588,16 +12610,7 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
     (void)PreferVectorWidth.getAsInteger(10, PreferWidth);
 
   const llvm::DataLayout &DL = CGM.getDataLayout();
-  struct Variant {
-    llvm::VFShape Shape;
-    unsigned Rank;
-    llvm::CallingConv::ID CC;
-    llvm::FunctionType *VectorTy;
-    llvm::Function *VecFn;
-    StringRef Name;
-  };
-  llvm::SmallVector<Variant> Variants;
-  for (llvm::Attribute Attr : Fn->getAttributes().getFnAttrs()) {
+  for (llvm::Attribute Attr : FnAttrs) {
     if (!Attr.isStringAttribute())
       continue;
 
@@ -12607,8 +12620,8 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
 
     std::optional<llvm::VFInfo> Info =
         llvm::VFABI::tryDemangleForVFABI(VariantName, ScalarFTy);
-    if (!Info || !Info->Shape.VF.isVector() ||
-        !isVFISASupported(Info->ISA, Features))
+    if (!Info || Info->ScalarName != Fn->getName() ||
+        !Info->Shape.VF.isVector() || !isVFISASupported(Info->ISA, Features))
       continue;
 
     // Only the scalable predicate ISAs lower <vscale x N x i1> to the VFABI
@@ -12634,69 +12647,120 @@ CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
     if (auto *GV = CGM.getModule().getNamedValue(VariantName)) {
       VecFn = dyn_cast<llvm::Function>(GV);
       if (!VecFn || VecFn->getFunctionType() != VectorTy ||
-          VecFn->getCallingConv() != CC)
+          VecFn->getCallingConv() != CC ||
+          hasUnsupportedABIAttrs(VecFn->getAttributes()))
         continue;
       if (llvm::any_of(VecFn->args(), [&](const llvm::Argument &Arg) {
             unsigned I = Arg.getArgNo();
             return Arg.getType()->isIntegerTy() &&
-                   getParamExtAttr(*VecFn, I) != getParamExtAttr(*Fn, I);
+                   VecFn->getAttributes().getParamExtAttr(I) !=
+                       Fn->getAttributes().getParamExtAttr(I);
           }))
         continue;
     }
-    Variants.push_back({std::move(Info->Shape), getVFISARank(Info->ISA), CC,
-                        VectorTy, VecFn, VariantName});
+    if (!Variants)
+      return true;
+    Variants->push_back({std::move(Info->Shape), getVFISARank(Info->ISA), CC,
+                         VectorTy, VecFn, VariantName});
+  }
+  return Variants && !Variants->empty();
+}
+
+bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
+                                                    const FunctionDecl *FD) {
+  if (!isDeclareSimdLibFunction(CGF, FD))
+    return false;
+  auto *Fn = dyn_cast<llvm::Function>(CGF.CGM.getRawFunctionPointer(FD));
+  return Fn &&
+         collectDeclareSimdVariants(CGF.CGM, getDeclareSimdCaller(CGF), Fn,
+                                    Fn->getAttributes().getFnAttrs(), nullptr);
+}
+
+void CGOpenMPRuntime::recordDeclareSimdCall(const CodeGenFunction &CGF,
+                                            const FunctionDecl *FD,
+                                            llvm::CallInst *Call) {
+  llvm::Function *Fn = Call->getCalledFunction();
+  if (!Fn || !isDeclareSimdLibFunction(CGF, FD) ||
+      Call->getCallingConv() != llvm::CallingConv::C || Call->isNoBuiltin() ||
+      hasUnsupportedABIAttrs(Call->getAttributes()))
+    return;
+
+  // An early declaration of a _ZGV symbol can hide ABI attributes on a
+  // later definition, e.g. byval on an argument of type ptr.
+  DeclareSimdCalls.push_back(
+      {Call, getDeclareSimdCaller(CGF), Fn->getAttributes().getFnAttrs()});
+}
+
+static llvm::Function *createDeclareSimdVariant(CodeGenModule &CGM,
+                                                llvm::Function *Fn,
+                                                const DeclareSimdVariant &Var) {
+  llvm::FunctionType *VectorTy = Var.VectorTy;
+  llvm::Function *VecFn = llvm::Function::Create(
+      VectorTy, llvm::GlobalValue::ExternalLinkage, Var.Name, CGM.getModule());
+  VecFn->setCallingConv(Var.CC);
+  for (llvm::Attribute::AttrKind Kind :
+       {llvm::Attribute::NoUnwind, llvm::Attribute::WillReturn,
+        llvm::Attribute::NoFree, llvm::Attribute::NoSync,
+        llvm::Attribute::NoCallback})
+    if (Fn->hasFnAttribute(Kind))
+      VecFn->addFnAttr(Kind);
+
+  for (auto [I, Ty] : llvm::enumerate(VectorTy->params())) {
+    if (!Ty->isIntegerTy())
+      continue;
+    if (auto Attr = Fn->getAttributes().getParamExtAttr(I))
+      VecFn->addParamAttr(I, Attr);
   }
 
-  llvm::SmallVector<StringRef> Mappings;
-  for (const Variant &Var : Variants) {
-    // Keep only the most capable ISA class for a given vector shape. The
-    // mapping does not imply a preference order.
-    if (llvm::any_of(Variants, [&](const Variant &Other) {
-          return Other.Shape == Var.Shape && Other.Rank > Var.Rank;
-        }))
+  // The vector variant computes the same function, so the memory effects
+  // can be copied unless they depend on the argument memory and the
+  // pointer arguments become vector parameters.
+  if (llvm::Attribute Mem = Fn->getFnAttribute(llvm::Attribute::Memory);
+      Mem.isValid() &&
+      (Mem.getMemoryEffects().getModRef(llvm::IRMemLocation::ArgMem) ==
+           llvm::ModRefInfo::NoModRef ||
+       llvm::none_of(VectorTy->params(), [](llvm::Type *Ty) {
+         return Ty->isVectorTy() && Ty->isPtrOrPtrVectorTy();
+       })))
+    VecFn->addFnAttr(Mem);
+  return VecFn;
+}
+
+void CGOpenMPRuntime::emitDeclareSimdVariantMappings() {
+  llvm::SmallPtrSet<llvm::Function *, 8> Used;
+  for (const DeclareSimdCall &Info : DeclareSimdCalls) {
+    auto *Call = dyn_cast_or_null<llvm::CallInst>(Info.Call);
+    if (!Call)
+      continue;
+    llvm::Function *Fn = Call->getCalledFunction();
+    llvm::SmallVector<DeclareSimdVariant> Variants;
+    if (!Fn || !collectDeclareSimdVariants(CGM, Info.Caller, Fn, Info.FnAttrs,
+                                           &Variants))
       continue;
 
-    llvm::FunctionType *VectorTy = Var.VectorTy;
-    llvm::Function *VecFn = Var.VecFn;
-    if (!VecFn) {
-      VecFn =
-          llvm::Function::Create(VectorTy, llvm::GlobalValue::ExternalLinkage,
-                                 Var.Name, CGM.getModule());
-      VecFn->setCallingConv(Var.CC);
-      for (llvm::Attribute::AttrKind Kind :
-           {llvm::Attribute::NoUnwind, llvm::Attribute::WillReturn,
-            llvm::Attribute::NoFree, llvm::Attribute::NoSync,
-            llvm::Attribute::NoCallback})
-        if (Fn->hasFnAttribute(Kind))
-          VecFn->addFnAttr(Kind);
+    llvm::SmallVector<StringRef> Mappings;
+    for (const DeclareSimdVariant &Var : Variants) {
+      // Keep only the most capable ISA class for a given vector shape. The
+      // mapping does not imply a preference order.
+      if (llvm::any_of(Variants, [&](const DeclareSimdVariant &Other) {
+            return Other.Shape == Var.Shape && Other.Rank > Var.Rank;
+          }))
+        continue;
 
-      for (auto [I, Ty] : llvm::enumerate(VectorTy->params())) {
-        if (!Ty->isIntegerTy())
-          continue;
-        if (llvm::Attribute Attr = getParamExtAttr(*Fn, I); Attr.isValid())
-          VecFn->addParamAttr(I, Attr);
-      }
-
-      // The vector variant computes the same function, so the memory effects
-      // can be copied unless they depend on the argument memory and the
-      // pointer arguments become vector parameters.
-      if (llvm::Attribute Mem = Fn->getFnAttribute(llvm::Attribute::Memory);
-          Mem.isValid() &&
-          (Mem.getMemoryEffects().getModRef(llvm::IRMemLocation::ArgMem) ==
-               llvm::ModRefInfo::NoModRef ||
-           llvm::none_of(VectorTy->params(), [](llvm::Type *Ty) {
-             return Ty->isVectorTy() && Ty->isPtrOrPtrVectorTy();
-           })))
-        VecFn->addFnAttr(Mem);
+      llvm::Function *VecFn = Var.VecFn;
+      if (!VecFn)
+        VecFn = createDeclareSimdVariant(CGM, Fn, Var);
+      // The mapping alone does not keep GlobalOpt from dropping the
+      // declaration before vectorization.
+      if (Used.insert(VecFn).second)
+        CGM.addCompilerUsedGlobal(VecFn);
+      Mappings.push_back(Var.Name);
     }
-    // The mapping attribute is not a use, so keep the vector function in the
-    // module; otherwise GlobalOpt drops its declaration before vectorization.
-    if (DeclareSimdVariantDecls.insert(VecFn).second)
-      CGM.addCompilerUsedGlobal(VecFn);
-    Mappings.push_back(Var.Name);
-  }
 
-  return llvm::join(Mappings, ",");
+    Call->addFnAttr(llvm::Attribute::get(CGM.getLLVMContext(),
+                                         llvm::VFABI::MappingsAttrName,
+                                         llvm::join(Mappings, ",")));
+  }
 }
 
 // This are the Functions that are needed to mangle the name of the

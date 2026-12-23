@@ -48,6 +48,8 @@ double asm_label_call(double x) { return cos(x); }
 
 // CHECK-LABEL: define{{.*}} @complex_call(
 // CHECK-NOT: "vector-function-abi-variant"
+// CHECK-LABEL: define{{.*}} @collision_call(
+// CHECK: call{{.*}} double @llvm.sin.f64(
 // CHECK-LABEL: define{{.*}} @acosh_ok(
 // CHECK: call{{.*}} double @acosh({{.*}}) #[[MAPPED:[0-9]+]]
 // CHECK-LABEL: define{{.*}} @asm_label_call(

@@ -33,6 +33,7 @@
 
 namespace llvm {
 class ArrayType;
+class CallInst;
 class Constant;
 class FunctionType;
 class GlobalVariable;
@@ -312,8 +313,13 @@ public:
 protected:
   CodeGenModule &CGM;
 
-  /// Vector variant declarations that have been added to llvm.compiler.used.
-  llvm::SmallPtrSet<llvm::Function *, 8> DeclareSimdVariantDecls;
+  /// Keep the declare simd attributes visible at the point of the call.
+  struct DeclareSimdCall {
+    llvm::WeakVH Call;
+    GlobalDecl Caller;
+    llvm::AttributeSet FnAttrs;
+  };
+  llvm::SmallVector<DeclareSimdCall> DeclareSimdCalls;
 
   /// An OpenMP-IR-Builder instance.
   llvm::OpenMPIRBuilder OMPBuilder;
@@ -1586,10 +1592,13 @@ public:
   static bool hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
                                             const FunctionDecl *FD);
 
-  /// Returns the vector variant mappings of \p Fn that the function emitted by
-  /// \p CGF can call.
-  std::string getDeclareSimdVariantMappings(CodeGenFunction &CGF,
-                                            llvm::Function *Fn);
+  /// Record a library call that may have declare simd variants.
+  void recordDeclareSimdCall(const CodeGenFunction &CGF, const FunctionDecl *FD,
+                             llvm::CallInst *Call);
+
+  /// Emit vector declarations and call-site mappings after all definitions
+  /// in the translation unit are available.
+  void emitDeclareSimdVariantMappings();
 
   /// Emit initialization for doacross loop nesting support.
   /// \param D Loop-based construct used in doacross nesting construct.

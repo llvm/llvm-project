@@ -9,6 +9,6 @@ double sin(double);
 
 double test(double x) { return sin(x); }
 
-// CHECK: call{{.*}}double @sin(
-// CHECK-NOT: vector-function-abi-variant
 // CHECK-NOT: @llvm.compiler.used
+// CHECK: call{{.*}}double @llvm.sin.f64(
+// CHECK-NOT: vector-function-abi-variant

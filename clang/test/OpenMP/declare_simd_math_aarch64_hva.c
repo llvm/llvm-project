@@ -32,17 +32,17 @@ long double wide(long double x) { return sinl(x); }
 // <8 x double> is 512 bits, four registers: kept.
 // CHECK-LABEL: define{{.*}} double @test_8(
 // CHECK: call{{.*}} double @sin({{.*}}) #[[MAPPED:[0-9]+]]
-// CHECK: declare aarch64_vector_pcs <8 x double> @_ZGVnN8v_sin(<8 x double>)
 
 // <16 x double> is 1024 bits, beyond the HVA limit: no vector declaration is
 // created and no mapping names it.
 // CHECK-LABEL: define{{.*}} double @test_16(
-// CHECK: call{{.*}} double @cos(
+// CHECK: call{{.*}} double @llvm.cos.f64(
 // CHECK-LABEL: define{{.*}} double @fits(
 // CHECK: call{{.*}} double @pow({{.*}}) #[[POW:[0-9]+]]
 // CHECK-LABEL: define{{.*}} double @split(
-// CHECK: call{{.*}} double @fma(
+// CHECK: call{{.*}} double @llvm.fma.f64(
 // CHECK-LABEL: define{{.*}} fp128 @wide(
-// CHECK: call{{.*}} fp128 @sinl(
+// CHECK: call{{.*}} fp128 @llvm.sin.f128(
+// CHECK: declare aarch64_vector_pcs <8 x double> @_ZGVnN8v_sin(<8 x double>)
 // CHECK: attributes #[[MAPPED]] = {{.*}}"vector-function-abi-variant"="_ZGVnN8v_sin"
 // CHECK: attributes #[[POW]] = {{.*}}"vector-function-abi-variant"="_ZGVnN8vv_pow"

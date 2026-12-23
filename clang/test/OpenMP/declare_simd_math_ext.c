@@ -24,8 +24,6 @@ void loop(double *restrict d, const double *restrict x, signed char a,
 
 // EXT: call <2 x double> @_ZGVbN2vuu_recv(<2 x double> {{.*}}, i8 signext %a, i16 zeroext %b)
 // NOEXT: call <2 x double> @_ZGVbN2vuu_recv(<2 x double> {{.*}}, i8 %a, i16 %b)
-// DECL: declare <2 x double> @_ZGVbN2vuu_recv(<2 x double>, i8 signext, i16 zeroext)
-// NODECL: declare <2 x double> @_ZGVbN2vuu_recv(<2 x double>, i8, i16)
 
 #pragma omp declare simd notinbranch linear(a : 1) uniform(b) simdlen(2)
 double poll(double x, signed char a, unsigned short b);
@@ -33,9 +31,6 @@ double poll(double x, signed char a, unsigned short b);
 double linear(double x, signed char a, unsigned short b) {
   return poll(x, a, b);
 }
-
-// DECL: declare <2 x double> @_ZGVbN2vlu_poll(<2 x double>, i8 signext, i16 zeroext)
-// NODECL: declare <2 x double> @_ZGVbN2vlu_poll(<2 x double>, i8, i16)
 
 // An existing variant has the right type but the wrong extension.
 typedef double v2df __attribute__((vector_size(16)));
@@ -46,4 +41,9 @@ double conflict(double x, signed char y) { return umask(x, y); }
 
 // DECL-LABEL: define{{.*}} double @conflict(
 // DECL: call double @umask(
+// DECL: declare <2 x double> @_ZGVbN2vuu_recv(<2 x double>, i8 signext, i16 zeroext) #[[RECV:[0-9]+]]
+// NODECL: declare <2 x double> @_ZGVbN2vuu_recv(<2 x double>, i8, i16) #[[RECV:[0-9]+]]
+// DECL: declare <2 x double> @_ZGVbN2vlu_poll(<2 x double>, i8 signext, i16 zeroext)
+// NODECL: declare <2 x double> @_ZGVbN2vlu_poll(<2 x double>, i8, i16)
+// EXT: attributes #[[RECV]] = { {{.*}}nounwind willreturn memory(none) }
 // DECL-NOT: "vector-function-abi-variant"="_ZGVbN2vu_umask"

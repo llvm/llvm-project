@@ -1279,6 +1279,7 @@ void CodeGenModule::Release() {
       AddGlobalCtor(SYCLCtorFunction, /*Priority=*/101);
   }
   if (OpenMPRuntime) {
+    OpenMPRuntime->emitDeclareSimdVariantMappings();
     OpenMPRuntime->createOffloadEntriesAndInfoMetadata();
     OpenMPRuntime->clear();
   }

@@ -19,9 +19,7 @@ void loop_sin(double *restrict d, const double *restrict x, int n) {
 
 double cos_call(double x) { return cos(x); }
 
-// CHECK-NOT: "vector-function-abi-variant"="{{[^"]*}}M
-// CHECK-NOT: "vector-function-abi-variant"="{{[^"]*}}cos
-// CHECK-NOT: ptr @_ZGVbM
-// CHECK-NOT: ptr @_ZGVbN2v_cos
-// CHECK-NOT: call{{.*}}@_ZGVbM
+// CHECK: @llvm.compiler.used = appending global [1 x ptr] [ptr @_ZGVbN2v_sin]
+// CHECK-LABEL: define{{.*}} @cos_call(
+// CHECK: call{{.*}} double @llvm.cos.f64(
 // CHECK: "vector-function-abi-variant"="_ZGVbN2v_sin"

@@ -15,5 +15,5 @@ v2df _ZGVnN2v_sin(v2df x) { return x; }
 double test(double x) { return sin(x); }
 
 // CHECK-LABEL: define{{.*}} double @test(
-// CHECK: call{{.*}} double @sin(
+// CHECK: call{{.*}} double @llvm.sin.f64(
 // CHECK-NOT: vector-function-abi-variant
