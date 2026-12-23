@@ -197,8 +197,9 @@ void Parsing::EmitPreprocessedSource(
             ompConditionalLine = true;
           }
           // A conditional compilation line can hold an INCLUDE line.
-          atStatementStart = directive == "$"s || directive == "@acc"s ||
-              directive == "@cuf"s;
+          const std::string sentinel{ToLowerCaseLetters(directive)};
+          atStatementStart =
+              sentinel == "$"s || sentinel == "@acc"s || sentinel == "@cuf"s;
         }
       }
 
