@@ -584,7 +584,7 @@ namespace {
 
     // Indicates we should prefer to use a non-temporal load for this load.
     bool useNonTemporalLoad(LoadSDNode *N) const {
-      if (!N->isNonTemporal())
+      if (!N->isNonTemporal() || N->getExtensionType() != ISD::NON_EXTLOAD)
         return false;
 
       unsigned StoreSize = N->getMemoryVT().getStoreSize();
@@ -593,16 +593,14 @@ namespace {
         return false;
 
       switch (StoreSize) {
-      default: llvm_unreachable("Unsupported store size");
-      case 4:
-      case 8:
-        return false;
       case 16:
         return Subtarget->hasSSE41();
       case 32:
         return Subtarget->hasAVX2();
       case 64:
         return Subtarget->hasAVX512();
+      default:
+        return false;
       }
     }
 

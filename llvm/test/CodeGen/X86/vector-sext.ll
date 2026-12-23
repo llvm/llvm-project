@@ -2078,24 +2078,10 @@ define <2 x i64> @load_sext_4i8_to_4i64_extract(ptr%ptr) {
 ; SSE41-NEXT:    pmovsxbq 2(%rdi), %xmm0
 ; SSE41-NEXT:    retq
 ;
-; AVX1-LABEL: load_sext_4i8_to_4i64_extract:
-; AVX1:       # %bb.0:
-; AVX1-NEXT:    vpmovsxbq 2(%rdi), %xmm0
-; AVX1-NEXT:    retq
-;
-; AVX2-LABEL: load_sext_4i8_to_4i64_extract:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovsxbq (%rdi), %ymm0
-; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; AVX2-NEXT:    vzeroupper
-; AVX2-NEXT:    retq
-;
-; AVX512-LABEL: load_sext_4i8_to_4i64_extract:
-; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpmovsxbq (%rdi), %ymm0
-; AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm0
-; AVX512-NEXT:    vzeroupper
-; AVX512-NEXT:    retq
+; AVX-LABEL: load_sext_4i8_to_4i64_extract:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpmovsxbq 2(%rdi), %xmm0
+; AVX-NEXT:    retq
 ;
 ; X86-SSE2-LABEL: load_sext_4i8_to_4i64_extract:
 ; X86-SSE2:       # %bb.0:
