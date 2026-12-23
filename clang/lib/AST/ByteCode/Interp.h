@@ -2694,7 +2694,7 @@ static inline bool IncDecPtrHelper(InterpState &S, CodePtr OpPC,
 
   using OneT = Char<false>;
 
-  const Pointer &P = Ptr.deref<Pointer>();
+  Pointer P = Ptr.deref<Pointer>().expand();
   if (!CheckNull(S, OpPC, P, CSK_ArrayIndex))
     return false;
 

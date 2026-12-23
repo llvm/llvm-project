@@ -10,6 +10,7 @@
 #define LLDB_BREAKPOINT_STOPPOINTSITE_H
 
 #include "lldb/Breakpoint/StoppointHitCounter.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/UserID.h"
 #include "lldb/lldb-private.h"
 
@@ -17,16 +18,22 @@ namespace lldb_private {
 
 class StoppointSite {
 public:
-  StoppointSite(lldb::break_id_t bid, lldb::addr_t m_addr, bool hardware);
+  StoppointSite(lldb::break_id_t bid, const ProcessAddress &addr,
+                bool hardware);
 
-  StoppointSite(lldb::break_id_t bid, lldb::addr_t m_addr,
+  StoppointSite(lldb::break_id_t bid, const ProcessAddress &addr,
                 uint32_t byte_size, bool hardware);
 
   virtual ~StoppointSite() = default;
 
-  virtual lldb::addr_t GetLoadAddress() const { return m_addr; }
+  /// Same as GetProcessAddress, but returns just the lldb::addr_t, without the
+  /// address space.
+  virtual lldb::addr_t GetLoadAddress() const { return m_addr.GetValue(); }
 
-  virtual void SetLoadAddress(lldb::addr_t addr) { m_addr = addr; }
+  /// The load address together with the address space it is in.
+  const ProcessAddress &GetProcessAddress() const { return m_addr; }
+
+  virtual void SetLoadAddress(const ProcessAddress &addr) { m_addr = addr; }
 
   uint32_t GetByteSize() const { return m_byte_size; }
 
@@ -54,7 +61,7 @@ protected:
   lldb::break_id_t m_id;
 
   /// The load address of this stop point.
-  lldb::addr_t m_addr;
+  ProcessAddress m_addr;
 
   /// True if this point is required to use hardware (which may fail due to
   /// the lack of resources).

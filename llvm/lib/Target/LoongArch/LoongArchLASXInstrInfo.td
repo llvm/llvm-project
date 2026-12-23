@@ -2209,6 +2209,7 @@ defm : PatShiftXrUimm<loongarch_vsrli, "XVSRLI">;
 
 // XVSRLR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrlr, "XVSRLR">;
+defm : PatShiftXrXr<loongarch_vsrlr, "XVSRLR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrlr, "XVSRLRI">;
 
 // XVSRA[I]_{B/H/W/D}
@@ -2218,6 +2219,7 @@ defm : PatShiftXrSplatUimm<sra, "XVSRAI">;
 
 // XVSRAR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrar, "XVSRAR">;
+defm : PatShiftXrXr<loongarch_vsrar, "XVSRAR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrar, "XVSRARI">;
 
 // XVROTR[I]_{B/H/W/D}
@@ -2447,6 +2449,9 @@ def : Pat<(fma_nsz (fneg v4f64:$xj), v4f64:$xk, v4f64:$xa),
 
 // XVFSQRT_{S/D}
 defm : PatXrF<fsqrt, "XVFSQRT">;
+
+// XVFLOGB_{S/D}
+defm : PatXrF<loongarch_vflogb, "XVFLOGB">;
 
 // XVRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v8f32:$xj),

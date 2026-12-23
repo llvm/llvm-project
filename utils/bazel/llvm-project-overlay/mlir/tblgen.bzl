@@ -449,6 +449,7 @@ def gentbl_cc_library(
         skip_opts = ["-gen-op-doc"],
         **kwargs
     )
+    cc_features = kwargs.pop("features", []) + ["-header_modules"]
     cc_library(
         name = name,
         # strip_include_prefix does not apply to textual_hdrs.
@@ -457,6 +458,7 @@ def gentbl_cc_library(
         strip_include_prefix = strip_include_prefix,
         textual_hdrs = [":" + filegroup_name],
         copts = copts,
+        features = cc_features,
         **kwargs
     )
 

@@ -1300,7 +1300,10 @@ struct UnrollTransferReadConversion
   vector::InsertOp getInsertOp(TransferReadOp xferOp) const {
     if (xferOp->hasOneUse()) {
       Operation *xferOpUser = *xferOp->getUsers().begin();
-      if (auto insertOp = dyn_cast<vector::InsertOp>(xferOpUser))
+      // The unrolled reads are inserted into the destination of this InsertOp,
+      // so the result must be the inserted value, not the destination.
+      auto insertOp = dyn_cast<vector::InsertOp>(xferOpUser);
+      if (insertOp && insertOp.getValueToStore() == xferOp.getResult())
         return insertOp;
     }
 

@@ -439,6 +439,12 @@ def CSR_Interrupt_32 : CalleeSavedRegs<(add (sequence "R%u", 7, 4),
                                             (sequence "R%u", 15, 8),
                                             R31, R30, R28, R1, LO0, HI0)>;
 
+// With the DSP ASE an interrupt handler also saves the other accumulators,
+// like GCC does.
+def CSR_Interrupt_32_DSP : CalleeSavedRegs<(add CSR_Interrupt_32,
+                                                (sequence "HI%u", 1, 3),
+                                                (sequence "LO%u", 1, 3))>;
+
 def CSR_Interrupt_64R6 : CalleeSavedRegs<(add (sequence "R%u_64", 7, 4),
                                               (sequence "R%u_64", 3, 2),
                                               (sequence "R%u_64", 23, 16),

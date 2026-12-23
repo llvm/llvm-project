@@ -51,10 +51,10 @@ TEST(ModuleTest, FindFunctionsCppMangledName) {
       return file_path.ends_with(".swift");
     }
 
-    std::pair<lldb::FunctionNameType, std::optional<ConstString>>
-    GetFunctionNameInfo(ConstString name) const override {
+    std::pair<lldb::FunctionNameType, std::optional<std::string>>
+    GetFunctionNameInfo(llvm::StringRef name) const override {
       // Say that every function is a selector.
-      return {lldb::eFunctionNameTypeSelector, ConstString("BOGUS_BASENAME")};
+      return {lldb::eFunctionNameTypeSelector, "BOGUS_BASENAME"};
     }
 
     static void Initialize() {

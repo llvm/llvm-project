@@ -79,9 +79,6 @@ ReductionOperator translateAtomicRMWKind(arith::AtomicRMWKind kind) {
 
 std::optional<arith::AtomicRMWKind>
 translateACCReductionOperator(ReductionOperator redOp, Type type) {
-  if (type.isInteger() && type.isUnsignedInteger())
-    return std::nullopt;
-
   if (auto reducible = dyn_cast<ReducibleType>(type)) {
     if (std::optional<arith::AtomicRMWKind> kind =
             reducible.getAtomicRMWKind(redOp))

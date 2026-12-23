@@ -68,7 +68,7 @@ static uint64_t getSymVA(Ctx &ctx, const Symbol &sym, int64_t addend) {
   switch (sym.kind()) {
   case Symbol::DefinedKind: {
     auto &d = cast<Defined>(sym);
-    InputSectionBase *isec = d.section;
+    InputSection *isec = d.section;
 
     // This is an absolute symbol.
     if (!isec)
@@ -335,7 +335,7 @@ void elf::maybeWarnUnorderableSymbol(Ctx &ctx, const Symbol *sym) {
   if (auto *d = dyn_cast<Defined>(sym)) {
     if (!d->section)
       report(": unable to order absolute symbol: ");
-    else if (d->section->kind() == InputSectionBase::Anchor)
+    else if (d->section->kind() == InputSection::Anchor)
       report(": unable to order synthetic symbol: ");
     else if (!d->section->isLive())
       report(": unable to order discarded symbol: ");
@@ -553,7 +553,7 @@ bool Symbol::shouldReplace(Ctx &ctx, const Defined &other) const {
 }
 
 void elf::reportDuplicate(Ctx &ctx, const Symbol &sym, const InputFile *newFile,
-                          InputSectionBase *errSec, uint64_t errOffset) {
+                          InputSection *errSec, uint64_t errOffset) {
   if (ctx.arg.allowMultipleDefinition)
     return;
   // In glibc<2.32, crti.o has .gnu.linkonce.t.__x86.get_pc_thunk.bx, which
