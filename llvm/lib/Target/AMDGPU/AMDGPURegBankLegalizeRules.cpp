@@ -2594,7 +2594,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Div(S64, {{Vgpr64}, {IntrId, Vgpr64, Vgpr32}})
       .Uni(S64, {{UniInVgprS64}, {IntrId, Vgpr64, Vgpr32}});
 
-  addRulesForIOpcs({amdgcn_exp2})
+  addRulesForIOpcs({amdgcn_exp2_f32, amdgcn_exp2_f16, amdgcn_exp2_bf16})
       .Any({{DivS16}, {{Vgpr16}, {IntrId, Vgpr16}}})
       .Any({{UniBF16}, {{UniInVgprS16}, {IntrId, Vgpr16}}})
       .Any({{UniS16}, {{Sgpr16}, {IntrId, Sgpr16}}}, hasPST)

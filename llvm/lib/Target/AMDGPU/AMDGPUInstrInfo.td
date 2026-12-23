@@ -473,10 +473,12 @@ def AMDGPUlog : PatFrags<(ops node:$src), [(int_amdgcn_log node:$src),
 def AMDGPUlogf16 : PatFrags<(ops node:$src), [(int_amdgcn_log node:$src),
                                               (flog2 node:$src)]>;
 
-def AMDGPUexp : PatFrags<(ops node:$src), [(int_amdgcn_exp2 node:$src),
+def AMDGPUexp : PatFrags<(ops node:$src), [(int_amdgcn_exp2_f32 node:$src),
                                            (AMDGPUexp_impl node:$src)]>;
-def AMDGPUexpf16 : PatFrags<(ops node:$src), [(int_amdgcn_exp2 node:$src),
+def AMDGPUexpf16 : PatFrags<(ops node:$src), [(int_amdgcn_exp2_f16 node:$src),
                                               (fexp2 node:$src)]>;
+def AMDGPUexpbf16 : PatFrags<(ops node:$src), [(int_amdgcn_exp2_bf16 node:$src),
+                                               (fexp2 node:$src)]>;
 
 def AMDGPUfp_class : PatFrags<(ops node:$src0, node:$src1),
   [(int_amdgcn_class node:$src0, node:$src1),

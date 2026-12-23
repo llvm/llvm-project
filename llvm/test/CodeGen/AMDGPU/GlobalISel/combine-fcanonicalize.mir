@@ -350,10 +350,10 @@ body: |
     ; CHECK: liveins: $vgpr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(s32) = COPY $vgpr0
-    ; CHECK-NEXT: [[INT:%[0-9]+]]:_(s32) = G_INTRINSIC intrinsic(@llvm.amdgcn.exp2), [[COPY]](s32)
+    ; CHECK-NEXT: [[INT:%[0-9]+]]:_(s32) = G_INTRINSIC intrinsic(@llvm.amdgcn.exp2.f32), [[COPY]](s32)
     ; CHECK-NEXT: $vgpr0 = COPY [[INT]](s32)
     %0:_(s32) = COPY $vgpr0
-    %1:_(s32) = G_INTRINSIC intrinsic(@llvm.amdgcn.exp2), %0
+    %1:_(s32) = G_INTRINSIC intrinsic(@llvm.amdgcn.exp2.f32), %0
     %2:_(s32) = G_FCANONICALIZE %1
     $vgpr0 = COPY %2(s32)
 ...

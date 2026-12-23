@@ -2006,3 +2006,11 @@ gpu.module @module_2 [#rocdl.target<chip = "gfx900">, #rocdl.target<chip = "gfx9
 
 gpu.module @module_3 [#rocdl.target<O = 1, chip = "gfx900", abi = "600", link = ["my_device_lib.bc"], flags = {fast, daz, unsafe_math}>] {
 }
+
+// -----
+
+llvm.func @rocdl_exp2_f64(%a : f64) {
+  // expected-error@below {{'rocdl.exp2' op operand #0 must be 16-bit float or bfloat16 type or 32-bit float, but got 'f64'}}
+  %0 = rocdl.exp2 %a f64 -> f64
+  llvm.return
+}

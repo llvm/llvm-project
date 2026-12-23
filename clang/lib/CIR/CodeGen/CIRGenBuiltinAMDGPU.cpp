@@ -624,10 +624,6 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
   case AMDGPU::BI__builtin_amdgcn_log_bf16: {
     return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.log").getValue();
   }
-  case AMDGPU::BI__builtin_amdgcn_exp2f:
-  case AMDGPU::BI__builtin_amdgcn_exp2_bf16: {
-    return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.exp2").getValue();
-  }
   case AMDGPU::BI__builtin_amdgcn_log_clampf: {
     return emitBuiltinWithOneOverloadedType<1>(expr, "amdgcn.log.clamp")
         .getValue();

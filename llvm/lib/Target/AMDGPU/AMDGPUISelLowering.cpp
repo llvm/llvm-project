@@ -2625,7 +2625,9 @@ static bool valueIsKnownNeverF32Denorm(SDValue Src) {
     case Intrinsic::amdgcn_frexp_mant:
     case Intrinsic::amdgcn_log:
     case Intrinsic::amdgcn_log_clamp:
-    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16:
     case Intrinsic::amdgcn_sqrt:
       return true;
     default:
@@ -2654,7 +2656,9 @@ static std::optional<float> getKnownFiniteMinF32(SDValue Src) {
     switch (Src.getConstantOperandVal(0)) {
     case Intrinsic::amdgcn_frexp_mant:
       return -1.0f;
-    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16:
     case Intrinsic::amdgcn_sqrt:
       return 0.0f;
     case Intrinsic::amdgcn_log:

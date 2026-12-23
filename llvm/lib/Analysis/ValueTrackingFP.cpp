@@ -900,15 +900,16 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     case Intrinsic::exp:
     case Intrinsic::exp2:
     case Intrinsic::exp10:
-    case Intrinsic::amdgcn_exp2: {
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16: {
       KnownFPClass KnownSrc;
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedClasses,
                           KnownSrc, Q, Depth + 1);
 
       Known = KnownFPClass::exp(KnownSrc);
 
-      Type *EltTy = II->getType()->getScalarType();
-      if (IID == Intrinsic::amdgcn_exp2 && EltTy->isFloatTy())
+      if (IID == Intrinsic::amdgcn_exp2_f32)
         Known.knownNot(fcSubnormal);
 
       break;

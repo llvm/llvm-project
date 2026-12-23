@@ -16634,7 +16634,9 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
     case Intrinsic::amdgcn_trig_preop:
     case Intrinsic::amdgcn_tanh:
     case Intrinsic::amdgcn_log:
-    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16:
     case Intrinsic::amdgcn_sqrt:
       return true;
     default:
@@ -16764,7 +16766,9 @@ bool SITargetLowering::isCanonicalized(Register Reg, const MachineFunction &MF,
     case Intrinsic::amdgcn_sin:
     case Intrinsic::amdgcn_cos:
     case Intrinsic::amdgcn_log:
-    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_exp2_f32:
+    case Intrinsic::amdgcn_exp2_f16:
+    case Intrinsic::amdgcn_exp2_bf16:
     case Intrinsic::amdgcn_log_clamp:
     case Intrinsic::amdgcn_rcp:
     case Intrinsic::amdgcn_rcp_legacy:
