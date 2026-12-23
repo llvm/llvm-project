@@ -28,17 +28,11 @@ import sys
 
 from UpdateTestChecks import common
 
-SUBST = {
-    "%clang": [],
-    "%clang_cc1": ["-cc1"],
-    "%clangxx": ["--driver-mode=g++"],
-}
 
-
-def get_line2func_list(args, clang_args, globals_name_prefix):
+def get_line2func_list(clang_exe, clang_args, globals_name_prefix, env=None):
     ret = collections.defaultdict(list)
     # Use clang's JSON AST dump to get the mangled name
-    json_dump_args = [args.clang] + clang_args + ["-fsyntax-only", "-o", "-"]
+    json_dump_args = [clang_exe] + clang_args + ["-fsyntax-only", "-o", "-"]
     if "-cc1" not in json_dump_args:
         # For tests that invoke %clang instead if %clang_cc1 we have to use
         # -Xclang -ast-dump=json instead:
@@ -51,6 +45,7 @@ def get_line2func_list(args, clang_args, globals_name_prefix):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         universal_newlines=True,
+        env=env,
     )
     stdout, stderr = popen.communicate()
     if popen.returncode != 0:
@@ -224,30 +219,20 @@ def config():
     args = common.parse_commandline_args(parser)
     infer_dependent_args(args)
 
-    if not find_executable(args.clang):
+    clang_exe = find_executable(args.clang)
+    if not clang_exe:
         print("Please specify --llvm-bin or --clang", file=sys.stderr)
         sys.exit(1)
 
-    # Determine the builtin includes directory so that we can update tests that
-    # depend on the builtin headers. See get_clang_builtin_include_dir() and
-    # use_clang() in llvm/utils/lit/lit/llvm/config.py.
-    try:
-        builtin_include_dir = (
-            subprocess.check_output([args.clang, "-print-file-name=include"])
-            .decode()
-            .strip()
-        )
-        SUBST["%clang_cc1"] = [
-            "-cc1",
-            "-internal-isystem",
-            builtin_include_dir,
-            "-nostdsysteminc",
-        ]
-    except subprocess.CalledProcessError:
-        common.warn(
-            "Could not determine clang builtins directory, some tests "
-            "might not update correctly."
-        )
+    llvm_config = common.make_lit_config(verbose=args.verbose)
+    clang_exe = os.path.abspath(clang_exe)
+    llvm_config.config.environment["CLANG"] = clang_exe
+    triple = llvm_config.get_process_output([clang_exe, "-print-target-triple"])[
+        0
+    ].strip()
+    if triple.count("-") >= 2:
+        llvm_config.config.target_triple = triple
+    llvm_config.use_clang(required=True)
 
     if not find_executable(args.opt):
         # Many uses of this tool will not need an opt binary, because it's only
@@ -255,7 +240,7 @@ def config():
         # defer this error message until we find that opt is actually needed.
         args.opt = None
 
-    return args, parser
+    return args, parser, llvm_config.config
 
 
 def replace_opt_binary(commands, opt_binary, filename):
@@ -290,7 +275,7 @@ def get_function_body(builder, clang_args, prefixes, raw_tool_output):
         sys.exit(1)
 
 
-def update_test(ti: common.TestInfo):
+def update_test(ti: common.TestInfo, clang_exe: str):
     # Build a list of filechecked and non-filechecked RUN lines.
     run_list = []
     line2func_list = collections.defaultdict(list)
@@ -303,15 +288,13 @@ def update_test(ti: common.TestInfo):
 
         # Execute non-clang runline.
         clang_cmd = commands[0]
-        clang_exe = clang_cmd.args[0]
-        if not isinstance(clang_exe, str) or clang_exe not in SUBST:
+        if clang_cmd.args[0] != clang_exe:
             run_list.append((None, replace_opt_binary(commands, ti.args.opt, ti.path)))
             continue
 
-        # This is a clang runline, apply %clang substitution rule and append
-        # args.clang_args
-        clang_args = SUBST[clang_exe] + clang_cmd.args[1:] + ti.args.clang_args
-        clang_cmd = common.Command([ti.args.clang] + clang_args, clang_cmd.redirects)
+        clang_cmd = common.Command(
+            clang_cmd.args + ti.args.clang_args, clang_cmd.redirects
+        )
         pipeline = [clang_cmd] + replace_opt_binary(commands[1:], ti.args.opt, ti.path)
         if run.filecheck is None:
             # Execute non-filechecked clang runline.
@@ -368,7 +351,10 @@ def update_test(ti: common.TestInfo):
         # Invoke clang -Xclang -ast-dump=json to get mapping from start lines to
         # mangled names. Forward all clang args for now.
         for k, v in get_line2func_list(
-            ti.args, clang_args, common.get_globals_name_prefix(raw_tool_output)
+            clang_exe,
+            clang_args,
+            common.get_globals_name_prefix(raw_tool_output),
+            env=ti.env,
         ).items():
             line2func_list[k].extend(v)
 
@@ -541,7 +527,7 @@ def update_test(ti: common.TestInfo):
 
 
 def main():
-    initial_args, parser = config()
+    initial_args, parser, testing_config = config()
     script_name = os.path.basename(__file__)
 
     returncode = 0
@@ -551,9 +537,10 @@ def main():
         "utils/" + script_name,
         comment_prefix="//",
         argparse_callback=infer_dependent_args,
+        testing_config=testing_config,
     ):
         try:
-            update_test(ti)
+            update_test(ti, testing_config.clang)
         except Exception:
             stderr.write(f"Error: Failed to update test {ti.path}\n")
             print_exc()
