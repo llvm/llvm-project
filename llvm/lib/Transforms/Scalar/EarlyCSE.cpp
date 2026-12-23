@@ -1184,34 +1184,23 @@ Value *EarlyCSE::getMatchingValue(LoadValue &InVal, ParseMemoryInst &MemInst,
   return Result;
 }
 
-static void combineIRFlags(Instruction &From, Value *To) {
+static void patchCSEReplacement(Instruction &From, Value *To) {
+  if (isa<CallBase>(&From) && isa<CallBase>(To)) {
+    patchReplacementInstruction(&From, To);
+    return;
+  }
+
   if (auto *I = dyn_cast<Instruction>(To)) {
-    // If I being poison triggers UB, there is no need to drop those
-    // flags. Otherwise, only retain flags present on both I and Inst.
+    // patchReplacementInstruction would intersect the flags here even if a
+    // poison result from I already guarantees undefined behavior. EarlyCSE
+    // can keep I's flags in that case.
     // TODO: Currently some fast-math flags are not treated as
     // poison-generating even though they should. Until this is fixed,
-    // always retain flags present on both I and Inst for floating point
+    // always retain flags present on both I and From for floating point
     // instructions.
     if (isa<FPMathOperator>(I) ||
         (I->hasPoisonGeneratingFlags() && !programUndefinedIfPoison(I)))
       I->andIRFlags(&From);
-  }
-  if (isa<CallBase>(&From) && isa<CallBase>(To)) {
-    // NB: Intersection of attrs between InVal.first and Inst is overly
-    // conservative. Since we only CSE readonly functions that have the same
-    // memory state, we can preserve (or possibly in some cases combine)
-    // more attributes. Likewise this implies when checking equality of
-    // callsite for CSEing, we can probably ignore more attributes.
-    // Generally poison generating attributes need to be handled with more
-    // care as they can create *new* UB if preserved/combined and violated.
-    // Attributes that imply immediate UB on the other hand would have been
-    // violated either way.
-    bool Success =
-        cast<CallBase>(To)->tryIntersectAttributes(cast<CallBase>(&From));
-    assert(Success && "Failed to intersect attributes in callsites that "
-                      "passed identical check");
-    // For NDEBUG Compile.
-    (void)Success;
   }
 }
 
@@ -1444,7 +1433,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
-        combineIRFlags(Inst, V);
+        patchCSEReplacement(Inst, V);
         Inst.replaceAllUsesWith(V);
         salvageKnowledge(&Inst, &AC);
         removeMSSA(Inst);
@@ -1546,7 +1535,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
-        combineIRFlags(Inst, InVal.first);
+        patchCSEReplacement(Inst, InVal.first);
         if (!Inst.use_empty())
           Inst.replaceAllUsesWith(InVal.first);
         salvageKnowledge(&Inst, &AC);
@@ -1577,7 +1566,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *V = AvailableGEPs.lookup(GEPVal)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE GEP: " << Inst << "  to: " << *V
                           << '\n');
-        combineIRFlags(Inst, V);
+        patchCSEReplacement(Inst, V);
         Inst.replaceAllUsesWith(V);
         salvageKnowledge(&Inst, &AC);
         removeMSSA(Inst);
