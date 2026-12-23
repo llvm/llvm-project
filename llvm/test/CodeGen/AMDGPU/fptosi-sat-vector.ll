@@ -6911,14 +6911,15 @@ define <4 x i8> @test_signed_v4f32_v4i8(<4 x float> %f) {
 ; GFX12-GI-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GI-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GI-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GI-NEXT:    v_cvt_pk_i16_f32 v0, v0, v1
-; GFX12-GI-NEXT:    v_cvt_pk_i16_f32 v1, v2, v3
-; GFX12-GI-NEXT:    v_pk_min_i16 v0, v0, 0x7f007f
-; GFX12-GI-NEXT:    v_pk_min_i16 v1, v1, 0x7f007f
-; GFX12-GI-NEXT:    v_pk_max_i16 v0, v0, 0xff80ff80
-; GFX12-GI-NEXT:    v_pk_max_i16 v2, v1, 0xff80ff80
-; GFX12-GI-NEXT:    v_mov_b16_e32 v1.l, v0.h
-; GFX12-GI-NEXT:    v_mov_b16_e32 v3.l, v2.h
+; GFX12-GI-NEXT:    v_mov_b32_e32 v4, 0xffffff80
+; GFX12-GI-NEXT:    v_cvt_i32_f32_e32 v0, v0
+; GFX12-GI-NEXT:    v_cvt_i32_f32_e32 v1, v1
+; GFX12-GI-NEXT:    v_cvt_i32_f32_e32 v2, v2
+; GFX12-GI-NEXT:    v_cvt_i32_f32_e32 v3, v3
+; GFX12-GI-NEXT:    v_med3_i32 v0, v0, v4, 0x7f
+; GFX12-GI-NEXT:    v_med3_i32 v1, v1, v4, 0x7f
+; GFX12-GI-NEXT:    v_med3_i32 v2, v2, v4, 0x7f
+; GFX12-GI-NEXT:    v_med3_i32 v3, v3, v4, 0x7f
 ; GFX12-GI-NEXT:    s_setpc_b64 s[30:31]
     %x = call <4 x i8> @llvm.fptosi.sat.v4f32.v4i8(<4 x float> %f)
     ret <4 x i8> %x
@@ -7089,43 +7090,23 @@ define <4 x i8> @test_s_signed_v4f32_v4i8(<4 x float> inreg %f) {
 ; GFX12-GI-NEXT:    s_wait_samplecnt 0x0
 ; GFX12-GI-NEXT:    s_wait_bvhcnt 0x0
 ; GFX12-GI-NEXT:    s_wait_kmcnt 0x0
-; GFX12-GI-NEXT:    v_cvt_pk_i16_f32 v0, s0, s1
-; GFX12-GI-NEXT:    v_cvt_pk_i16_f32 v1, s2, s3
-; GFX12-GI-NEXT:    s_sext_i32_i16 s2, 0x7f007f
-; GFX12-GI-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX12-GI-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX12-GI-NEXT:    s_sext_i32_i16 s3, s0
-; GFX12-GI-NEXT:    s_ashr_i32 s0, s0, 16
-; GFX12-GI-NEXT:    s_sext_i32_i16 s4, s1
-; GFX12-GI-NEXT:    s_ashr_i32 s1, s1, 16
+; GFX12-GI-NEXT:    s_cvt_i32_f32 s0, s0
+; GFX12-GI-NEXT:    s_cvt_i32_f32 s1, s1
+; GFX12-GI-NEXT:    s_cvt_i32_f32 s2, s2
+; GFX12-GI-NEXT:    s_cvt_i32_f32 s3, s3
 ; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    s_min_i32 s3, s3, s2
 ; GFX12-GI-NEXT:    s_min_i32 s0, s0, 0x7f
-; GFX12-GI-NEXT:    s_min_i32 s2, s4, s2
 ; GFX12-GI-NEXT:    s_min_i32 s1, s1, 0x7f
+; GFX12-GI-NEXT:    s_min_i32 s2, s2, 0x7f
+; GFX12-GI-NEXT:    s_min_i32 s3, s3, 0x7f
 ; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    s_pack_ll_b32_b16 s0, s3, s0
-; GFX12-GI-NEXT:    s_pack_ll_b32_b16 s1, s2, s1
-; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    s_sext_i32_i16 s2, s0
-; GFX12-GI-NEXT:    s_sext_i32_i16 s3, 0xff80ff80
-; GFX12-GI-NEXT:    s_ashr_i32 s0, s0, 16
-; GFX12-GI-NEXT:    s_sext_i32_i16 s4, s1
-; GFX12-GI-NEXT:    s_ashr_i32 s1, s1, 16
-; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    s_max_i32 s2, s2, s3
 ; GFX12-GI-NEXT:    s_max_i32 s0, s0, 0xffffff80
-; GFX12-GI-NEXT:    s_max_i32 s3, s4, s3
 ; GFX12-GI-NEXT:    s_max_i32 s1, s1, 0xffffff80
+; GFX12-GI-NEXT:    s_max_i32 s2, s2, 0xffffff80
+; GFX12-GI-NEXT:    s_max_i32 s3, s3, 0xffffff80
 ; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    s_pack_ll_b32_b16 s0, s2, s0
-; GFX12-GI-NEXT:    s_pack_ll_b32_b16 s1, s3, s1
-; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    s_lshr_b32 s2, s0, 16
-; GFX12-GI-NEXT:    s_lshr_b32 s3, s1, 16
-; GFX12-GI-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GI-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s2
-; GFX12-GI-NEXT:    v_dual_mov_b32 v2, s1 :: v_dual_mov_b32 v3, s3
+; GFX12-GI-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX12-GI-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX12-GI-NEXT:    s_setpc_b64 s[30:31]
     %x = call <4 x i8> @llvm.fptosi.sat.v4f32.v4i8(<4 x float> %f)
     ret <4 x i8> %x
