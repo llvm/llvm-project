@@ -152,10 +152,8 @@ def YAMASK : RVY_r_xx<0b00000, "yamask">;
 //
 def LY : Load_ri<0b001, "ly", YGPR, opcode=OPC_RVY_A>,
          Sched<[/* TODO: WriteLDY, */ ReadMemBase]>;
-def PseudoLY : PseudoLoad<"ly", YGPRNoX0>;
 def SY : Store_rri<0b010, "sy", YGPR, opcode=OPC_RVY_A>,
          Sched<[/* TODO: WriteSTY, */ ReadStoreData, ReadMemBase]>;
-def PseudoSY : PseudoStore<"sy", YGPR>;
 } // Predicates = [HasYInstructions]
 
 //
@@ -258,3 +256,12 @@ def YMODEW : RVY_rr<0b0101011, "ymodew", YGPRNoX0, YGPR, GPR>;
 def YMODESWY : RVY_modesw<0b00000, "ymodeswy">;
 def YMODESWI : RVY_modesw<0b00001, "ymodeswi">;
 } // Predicates = [HasStdExtZyhybrid]
+
+//===----------------------------------------------------------------------===//
+// Pseudo-instructions and codegen patterns
+//===----------------------------------------------------------------------===//
+
+let Predicates = [HasYInstructions] in {
+def PseudoLY : PseudoLoad<"ly", YGPRNoX0>;
+def PseudoSY : PseudoStore<"sy", YGPR>;
+} // Predicates = [HasYInstructions]
