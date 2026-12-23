@@ -925,6 +925,25 @@ public:
     });
   }
 
+  [[nodiscard]] bool lowerRayQueryTraceRayInline(Function &F) {
+    IRBuilder<> &IRB = OpBuilder.getIRB();
+
+    return replaceFunction(F, [&](CallInst *CI) -> Error {
+      IRB.SetInsertPoint(CI);
+      SmallVector<Value *, 12> Args(CI->args());
+      // Operand 1 is the acceleration structure resource handle.
+      Args[1] = createTmpHandleCast(Args[1], OpBuilder.getHandleType());
+
+      Expected<CallInst *> OpCall =
+          OpBuilder.tryCreateOp(OpCode::RayQuery_TraceRayInline, Args);
+      if (Error E = OpCall.takeError())
+        return E;
+
+      CI->eraseFromParent();
+      return Error::success();
+    });
+  }
+
   [[nodiscard]] bool lowerUpdateCounter(Function &F) {
     IRBuilder<> &IRB = OpBuilder.getIRB();
     Type *Int32Ty = IRB.getInt32Ty();
@@ -1471,6 +1490,9 @@ public:
         break;
       case Intrinsic::dx_resource_updatecounter:
         HasErrors |= lowerUpdateCounter(F);
+        break;
+      case Intrinsic::dx_rayquery_trace_ray_inline:
+        HasErrors |= lowerRayQueryTraceRayInline(F);
         break;
       case Intrinsic::dx_barrier_by_memory_handle:
         HasErrors |= lowerBarrierByMemoryHandle(F);

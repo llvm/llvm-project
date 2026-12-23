@@ -9634,6 +9634,19 @@ detail of clang's HLSL implementation. For more information see
   }];
 }
 
+def HLSLIsAccelerationStructureDocs : Documentation {
+  let Category = DocCatType;
+  let Content = [{
+The `hlsl::is_acceleration_structure` attribute specifies that the HLSL
+resource represented by a member variable of type `__hlsl_resource_t` is a
+raytracing acceleration structure.
+
+This attribute is only valid for resource handles, and is an implementation
+detail of clang's HLSL implementation. For more information see
+{doc}`HLSL Resource Types <HLSL/ResourceTypes>`.
+  }];
+}
+
 def HLSLIsMultiSampledDocs : Documentation {
   let Category = DocCatType;
   let Content = [{

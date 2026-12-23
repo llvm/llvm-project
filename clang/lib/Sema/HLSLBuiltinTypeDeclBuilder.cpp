@@ -138,6 +138,16 @@ void addDerivativeAvailabilityAttrs(ASTContext &AST, FunctionDecl *FD) {
         &AST.Idents.get(Stage.Environment), /*InferredAttr=*/nullptr));
 }
 
+// Ray tracing methods require shader model 6.5.
+void addRayTracingAvailabilityAttr(ASTContext &AST, FunctionDecl *FD) {
+  FD->addAttr(AvailabilityAttr::CreateImplicit(
+      AST, &AST.Idents.get("shadermodel"), VersionTuple(6, 5),
+      /*Deprecated=*/VersionTuple(), /*Obsoleted=*/VersionTuple(),
+      /*Unavailable=*/false, /*Message=*/"", /*Strict=*/false,
+      /*Replacement=*/"", Sema::AP_Explicit, /*Environment=*/nullptr,
+      /*InferredAttr=*/nullptr));
+}
+
 } // namespace
 
 // Builder for template arguments of builtin types. Used internally
@@ -1106,6 +1116,134 @@ BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addTextureHandle(
   addResourceMember("__handle", RC, RD, IsROV, /*RawBuffer=*/false,
                     /*IsCounter=*/false, IsArray, getHandleElementType(),
                     SampleCountExpr, Access);
+  return *this;
+}
+
+// Adds the handle member of RaytracingAccelerationStructure: an SRV resource
+// handle with no contained type.
+BuiltinTypeDeclBuilder &
+BuiltinTypeDeclBuilder::addAccelerationStructureHandle() {
+  assert(!Record->isCompleteDefinition() && "record is already complete");
+  ASTContext &AST = SemaRef.getASTContext();
+  SmallVector<const Attr *> Attrs = {
+      HLSLResourceClassAttr::CreateImplicit(AST, ResourceClass::SRV),
+      HLSLIsAccelerationStructureAttr::CreateImplicit(AST)};
+  QualType HandleTy;
+  if (CreateHLSLAttributedResourceType(SemaRef, AST.HLSLResourceTy, Attrs,
+                                       HandleTy, /*LocInfo=*/nullptr,
+                                       /*SampleCountExpr=*/nullptr))
+    addMemberVariable("__handle", HandleTy, {}, AccessSpecifier::AS_private);
+  return *this;
+}
+
+BuiltinTypeDeclBuilder &
+BuiltinTypeDeclBuilder::addRayQueryTemplateParams(StringRef FlagsName) {
+  if (Record->isCompleteDefinition()) {
+    assert(Template && "existing record it not a template");
+    assert(Template->getTemplateParameters()->size() == 1 &&
+           "template param count mismatch");
+    return *this;
+  }
+
+  ASTContext &AST = SemaRef.getASTContext();
+  TemplateParameterListBuilder Builder = TemplateParameterListBuilder(*this);
+  Builder.addNonTypeParameter(FlagsName, AST.UnsignedIntTy);
+  return Builder.finalizeTemplateArgs(/*CD=*/nullptr);
+}
+
+BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addRayQueryHandle() {
+  return addMemberVariable("__handle", SemaRef.getASTContext().HLSLRayQueryTy,
+                           {}, AccessSpecifier::AS_private);
+}
+
+// Adds the RayQuery constructor, which allocates the ray query:
+// RayQuery::RayQuery() {
+//   __handle = __builtin_hlsl_rayquery_allocate(flags);
+// }
+BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addRayQueryConstructor(
+    NonTypeTemplateParmDecl *FlagsParam) {
+  assert(!Record->isCompleteDefinition() && "record is already complete");
+
+  using PH = BuiltinTypeMethodBuilder::PlaceHolder;
+  ASTContext &AST = SemaRef.getASTContext();
+  QualType HandleType = getResourceHandleField()->getType();
+  Expr *FlagsExpr = SemaRef.BuildDeclRefExpr(FlagsParam, FlagsParam->getType(),
+                                             VK_PRValue, SourceLocation());
+  return BuiltinTypeMethodBuilder(*this, "", AST.VoidTy, false, true)
+      .callBuiltin("__builtin_hlsl_rayquery_allocate", HandleType, FlagsExpr)
+      .assign(PH::Handle, PH::LastStmt)
+      .finalize();
+}
+
+// Adds the RayQuery methods:
+// void TraceRayInline(RaytracingAccelerationStructure AccelerationStructure,
+//                     uint RayFlags, uint InstanceInclusionMask, RayDesc Ray);
+// bool Proceed();
+// uint CommittedStatus();
+BuiltinTypeDeclBuilder &BuiltinTypeDeclBuilder::addRayQueryMethods(
+    NonTypeTemplateParmDecl *FlagsParam) {
+  assert(!Record->isCompleteDefinition() && "record is already complete");
+
+  using PH = BuiltinTypeMethodBuilder::PlaceHolder;
+  ASTContext &AST = SemaRef.getASTContext();
+  DeclContext *DC = Record->getDeclContext();
+  auto MakeFlagsExpr = [&]() -> Expr * {
+    return SemaRef.BuildDeclRefExpr(FlagsParam, FlagsParam->getType(),
+                                    VK_PRValue, SourceLocation());
+  };
+
+  QualType ASTy =
+      lookupBuiltinType(SemaRef, "RaytracingAccelerationStructure", DC);
+  QualType RayDescTy = lookupBuiltinType(SemaRef, "RayDesc", DC);
+  CXXRecordDecl *RayDescDecl = RayDescTy->getAsCXXRecordDecl();
+  auto GetRayDescField = [&](StringRef Name) -> FieldDecl * {
+    for (NamedDecl *D :
+         RayDescDecl->lookup(&AST.Idents.get(Name, tok::TokenKind::identifier)))
+      if (auto *F = dyn_cast<FieldDecl>(D))
+        return F;
+    llvm_unreachable("RayDesc field not found");
+  };
+
+  BuiltinTypeMethodBuilder Trace(*this, "TraceRayInline", AST.VoidTy);
+  Trace.addParam("AccelerationStructure", ASTy)
+      .addParam("RayFlags", AST.UnsignedIntTy)
+      .addParam("InstanceInclusionMask", AST.UnsignedIntTy)
+      .addParam("Ray", RayDescTy)
+      .accessHandleFieldOnResource(PH::_0);
+  Expr *ASHandle = Trace.convertPlaceholder(PH::LastStmt);
+  Expr *Origin = Trace.createMemberExpr(PH::_3, GetRayDescField("Origin"));
+  Expr *TMin = Trace.createMemberExpr(PH::_3, GetRayDescField("TMin"));
+  Expr *Direction =
+      Trace.createMemberExpr(PH::_3, GetRayDescField("Direction"));
+  Expr *TMax = Trace.createMemberExpr(PH::_3, GetRayDescField("TMax"));
+  Trace
+      .callBuiltin("__builtin_hlsl_rayquery_trace_ray_inline", AST.VoidTy,
+                   PH::Handle, ASHandle, MakeFlagsExpr(), PH::_1, PH::_2,
+                   Origin, TMin, Direction, TMax)
+      .finalize();
+
+  // The methods that only query the ray query. Each calls a builtin on the
+  // handle.
+  struct StateMethod {
+    StringRef Name;
+    QualType ReturnTy;
+    StringRef Builtin;
+  };
+  const StateMethod StateMethods[] = {
+      {"Proceed", AST.BoolTy, "__builtin_hlsl_rayquery_proceed"},
+      {"CommittedStatus", AST.UnsignedIntTy,
+       "__builtin_hlsl_rayquery_committed_status"},
+  };
+  for (const StateMethod &M : StateMethods)
+    BuiltinTypeMethodBuilder(*this, M.Name, M.ReturnTy)
+        .callBuiltin(M.Builtin, M.ReturnTy, PH::Handle)
+        .finalize();
+
+  // All of the ray query methods require shader model 6.5.
+  for (Decl *D : Record->decls())
+    if (auto *MD = dyn_cast<CXXMethodDecl>(D);
+        MD && !isa<CXXConstructorDecl>(MD))
+      addRayTracingAvailabilityAttr(AST, MD);
   return *this;
 }
 
@@ -2546,7 +2684,8 @@ BuiltinTypeDeclBuilder::addGatherCmpMethods(ResourceDimension Dim,
 FieldDecl *BuiltinTypeDeclBuilder::getResourceHandleField() const {
   auto I = Fields.find("__handle");
   assert(I != Fields.end() &&
-         I->second->getType()->isHLSLAttributedResourceType() &&
+         (I->second->getType()->isHLSLAttributedResourceType() ||
+          I->second->getType()->isHLSLRayQueryType()) &&
          "record does not have resource handle field");
   return I->second;
 }

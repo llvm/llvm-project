@@ -267,8 +267,26 @@ void HLSLExternalSemaSource::defineHeapResourceInfoTypes() {
         .completeDefinition();
 }
 
+// struct RayDesc { float3 Origin; float TMin; float3 Direction; float TMax; };
+void HLSLExternalSemaSource::defineRayDescType() {
+  ASTContext &AST = SemaPtr->getASTContext();
+  CXXRecordDecl *Decl =
+      BuiltinTypeDeclBuilder(*SemaPtr, HLSLNamespace, "RayDesc")
+          .finalizeForwardDeclaration();
+  if (Decl->isCompleteDefinition())
+    return;
+  QualType Float3Ty = AST.getExtVectorType(AST.FloatTy, 3);
+  BuiltinTypeDeclBuilder(*SemaPtr, Decl)
+      .addMemberVariable("Origin", Float3Ty, {}, AccessSpecifier::AS_public)
+      .addMemberVariable("TMin", AST.FloatTy, {}, AccessSpecifier::AS_public)
+      .addMemberVariable("Direction", Float3Ty, {}, AccessSpecifier::AS_public)
+      .addMemberVariable("TMax", AST.FloatTy, {}, AccessSpecifier::AS_public)
+      .completeDefinition();
+}
+
 void HLSLExternalSemaSource::defineInternalHLSLTypes() {
   defineHeapResourceInfoTypes();
+  defineRayDescType();
 }
 
 /// Set up common members and attributes for buffer types
@@ -293,6 +311,29 @@ static BuiltinTypeDeclBuilder setupSamplerType(CXXRecordDecl *Decl, Sema &S) {
       .addCopyAssignmentOperator()
       .addHeapSamplerInfoConstructor()
       .addStaticInitializationFunctions(false);
+}
+
+/// Set up members for RaytracingAccelerationStructure
+static BuiltinTypeDeclBuilder
+setupAccelerationStructureType(CXXRecordDecl *Decl, Sema &S) {
+  return BuiltinTypeDeclBuilder(S, Decl)
+      .addAccelerationStructureHandle()
+      .addDefaultHandleConstructor()
+      .addCopyConstructor()
+      .addCopyAssignmentOperator()
+      .addStaticInitializationFunctions(false);
+}
+
+/// Set up members for RayQuery<uint flags>
+static BuiltinTypeDeclBuilder setupRayQueryType(CXXRecordDecl *Decl, Sema &S) {
+  ClassTemplateDecl *CTD = Decl->getDescribedClassTemplate();
+  assert(CTD && "RayQuery must be a class template");
+  auto *FlagsParam =
+      cast<NonTypeTemplateParmDecl>(CTD->getTemplateParameters()->getParam(0));
+  return BuiltinTypeDeclBuilder(S, Decl)
+      .addRayQueryHandle()
+      .addRayQueryConstructor(FlagsParam)
+      .addRayQueryMethods(FlagsParam);
 }
 
 namespace {
@@ -840,6 +881,20 @@ void HLSLExternalSemaSource::defineHLSLTypesWithForwardDeclarations() {
              .finalizeForwardDeclaration();
   onCompletion(Decl, [this](CXXRecordDecl *Decl) {
     setupSamplerType(Decl, *SemaPtr).completeDefinition();
+  });
+
+  Decl = BuiltinTypeDeclBuilder(*SemaPtr, HLSLNamespace,
+                                "RaytracingAccelerationStructure")
+             .finalizeForwardDeclaration();
+  onCompletion(Decl, [this](CXXRecordDecl *Decl) {
+    setupAccelerationStructureType(Decl, *SemaPtr).completeDefinition();
+  });
+
+  Decl = BuiltinTypeDeclBuilder(*SemaPtr, HLSLNamespace, "RayQuery")
+             .addRayQueryTemplateParams("flags")
+             .finalizeForwardDeclaration();
+  onCompletion(Decl, [this](CXXRecordDecl *Decl) {
+    setupRayQueryType(Decl, *SemaPtr).completeDefinition();
   });
 
   Decl =

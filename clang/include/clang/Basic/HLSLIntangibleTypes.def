@@ -29,5 +29,6 @@
 //===----------------------------------------------------------------------===//
 
 HLSL_INTANGIBLE_TYPE(__hlsl_resource_t, HLSLResource, HLSLResourceTy)
+HLSL_INTANGIBLE_TYPE(__hlsl_rayquery_t, HLSLRayQuery, HLSLRayQueryTy)
 
 #undef HLSL_INTANGIBLE_TYPE

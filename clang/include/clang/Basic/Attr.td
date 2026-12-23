@@ -5426,6 +5426,12 @@ def HLSLIsArray : TypeAttr {
   let Documentation = [HLSLIsArrayDocs];
 }
 
+def HLSLIsAccelerationStructure : TypeAttr {
+  let Spellings = [CXX11<"hlsl", "is_acceleration_structure">];
+  let LangOpts = [HLSL];
+  let Documentation = [HLSLIsAccelerationStructureDocs];
+}
+
 def HLSLIsMultiSampled : TypeAttr {
   let Spellings = [CXX11<"hlsl", "is_ms">];
   let LangOpts = [HLSL];

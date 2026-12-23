@@ -1663,6 +1663,45 @@ def WaveMultiPrefixBitCount : DXILOp<167, waveMultiPrefixBitCount> {
   let attributes = [Attributes<DXIL1_5, []>];
 }
 
+def AllocateRayQuery : DXILOp<178, allocateRayQuery> {
+  let Doc = "allocates space for RayQuery and return handle";
+  let intrinsics = [IntrinSelect<int_dx_rayquery_allocate>];
+  let arguments = [Int32Ty];
+  let result = Int32Ty;
+  let stages = [Stages<DXIL1_5, [all_stages]>];
+  let attributes = [Attributes<DXIL1_5, []>];
+}
+
+// The resource handle operand needs a custom lowering (no IntrinSelect).
+def RayQuery_TraceRayInline : DXILOp<179, rayQuery_TraceRayInline> {
+  let Doc = "initializes RayQuery for raytrace";
+  let arguments = [Int32Ty, HandleTy, Int32Ty, Int32Ty, FloatTy, FloatTy,
+                   FloatTy, FloatTy, FloatTy, FloatTy, FloatTy, FloatTy];
+  let result = VoidTy;
+  let stages = [Stages<DXIL1_5, [all_stages]>];
+  let attributes = [Attributes<DXIL1_5, []>];
+}
+
+def RayQuery_Proceed : DXILOp<180, rayQuery_Proceed> {
+  let Doc = "advances a ray query";
+  let intrinsics = [IntrinSelect<int_dx_rayquery_proceed>];
+  let arguments = [Int32Ty];
+  let result = OverloadTy;
+  let overloads = [Overloads<DXIL1_5, [Int1Ty]>];
+  let stages = [Stages<DXIL1_5, [all_stages]>];
+  let attributes = [Attributes<DXIL1_5, []>];
+}
+
+def RayQuery_CommittedStatus : DXILOp<184, rayQuery_StateScalar> {
+  let Doc = "returns uint status (COMMITTED_STATUS) of the committed hit";
+  let intrinsics = [IntrinSelect<int_dx_rayquery_committed_status>];
+  let arguments = [Int32Ty];
+  let result = OverloadTy;
+  let overloads = [Overloads<DXIL1_5, [Int32Ty]>];
+  let stages = [Stages<DXIL1_5, [all_stages]>];
+  let attributes = [Attributes<DXIL1_5, [DXILReadOnly]>];
+}
+
 def AnnotateHandle : DXILOp<216, annotateHandle> {
   let Doc = "annotate handle with resource properties";
   let arguments = [HandleTy, ResPropsTy];

@@ -287,6 +287,9 @@ void ModuleShaderFlags::updateFunctionFlags(ComputedShaderFlags &CSF,
     case Intrinsic::dx_inner_coverage:
       CSF.InnerCoverage = true;
       break;
+    case Intrinsic::dx_rayquery_allocate:
+      CSF.Raytracing_Tier_1_1 = true;
+      break;
     case Intrinsic::dx_resource_handlefrombinding: {
       dxil::ResourceTypeInfo &RTI = DRTM[cast<TargetExtType>(II->getType())];
 

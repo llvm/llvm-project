@@ -7189,6 +7189,10 @@ public:
     LLVM_PREFERRED_TYPE(bool)
     uint8_t IsArray : 1;
 
+    /// Set for RaytracingAccelerationStructure handles.
+    LLVM_PREFERRED_TYPE(bool)
+    uint8_t IsAccelerationStructure : 1;
+
     /// The N in Texture2DMS<T, N>; null for every resource that is not
     /// multisampled. A multisampled resource always carries a sample count,
     /// defaulting to 0, which means the count comes from the bound resource
@@ -7199,10 +7203,12 @@ public:
                llvm::dxil::ResourceDimension ResourceDimension,
                bool IsROV = false, bool RawBuffer = false,
                bool IsCounter = false, bool IsArray = false,
-               Expr *SampleCountExpr = nullptr)
+               Expr *SampleCountExpr = nullptr,
+               bool IsAccelerationStructure = false)
         : ResourceClass(ResourceClass), ResourceDimension(ResourceDimension),
           IsROV(IsROV), RawBuffer(RawBuffer), IsCounter(IsCounter),
-          IsArray(IsArray), SampleCountExpr(SampleCountExpr) {}
+          IsArray(IsArray), IsAccelerationStructure(IsAccelerationStructure),
+          SampleCountExpr(SampleCountExpr) {}
 
     Attributes(llvm::dxil::ResourceClass ResourceClass)
         : Attributes(ResourceClass, llvm::dxil::ResourceDimension::Unknown) {}
@@ -7216,10 +7222,10 @@ public:
     friend bool operator==(const Attributes &LHS, const Attributes &RHS) {
       return std::tie(LHS.ResourceClass, LHS.ResourceDimension, LHS.IsROV,
                       LHS.RawBuffer, LHS.IsCounter, LHS.IsArray,
-                      LHS.SampleCountExpr) ==
+                      LHS.SampleCountExpr, LHS.IsAccelerationStructure) ==
              std::tie(RHS.ResourceClass, RHS.ResourceDimension, RHS.IsROV,
                       RHS.RawBuffer, RHS.IsCounter, RHS.IsArray,
-                      RHS.SampleCountExpr);
+                      RHS.SampleCountExpr, RHS.IsAccelerationStructure);
     }
     friend bool operator!=(const Attributes &LHS, const Attributes &RHS) {
       return !(LHS == RHS);

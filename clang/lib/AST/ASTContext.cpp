@@ -13339,6 +13339,10 @@ static QualType DecodeTypeFromStr(const char *&Str, const ASTContext &Context,
       Type = Context.HLSLResourceTy;
       break;
     }
+    case 'q': {
+      Type = Context.HLSLRayQueryTy;
+      break;
+    }
     default:
       llvm_unreachable("Unexpected target builtin type");
     }

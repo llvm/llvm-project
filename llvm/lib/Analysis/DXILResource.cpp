@@ -222,6 +222,9 @@ ResourceTypeInfo::ResourceTypeInfo(TargetExtType *HandleTy,
   } else if (isa<SamplerExtType>(HandleTy)) {
     RC = ResourceClass::Sampler;
     Kind = ResourceKind::Sampler;
+  } else if (isa<RTASExtType>(HandleTy)) {
+    RC = ResourceClass::SRV;
+    Kind = ResourceKind::RTAccelerationStructure;
   } else
     llvm_unreachable("Unknown handle type");
 }
@@ -380,8 +383,10 @@ StructType *ResourceTypeInfo::createElementStruct(StringRef CBufferName) {
     return getOrCreateElementStruct(Type::getInt32Ty(HandleTy->getContext()),
                                     TypeName);
   }
-  case ResourceKind::TBuffer:
   case ResourceKind::RTAccelerationStructure:
+    return getOrCreateElementStruct(Type::getInt32Ty(HandleTy->getContext()),
+                                    "RaytracingAccelerationStructure");
+  case ResourceKind::TBuffer:
     llvm_unreachable("Unhandled resource kind");
   case ResourceKind::Invalid:
   case ResourceKind::NumEntries:
@@ -710,6 +715,11 @@ MDTuple *ResourceInfo::getAsMetadata(Module &M,
       Tags.push_back(
           getIntMD(llvm::to_underlying(ExtPropTags::SamplerFeedbackKind)));
       Tags.push_back(getIntMD(llvm::to_underlying(RTI.getFeedbackType())));
+    } else if (RTI.getResourceKind() ==
+               dxil::ResourceKind::RTAccelerationStructure) {
+      // The validator requires an element type, which dxc sets to i32.
+      Tags.push_back(getIntMD(llvm::to_underlying(ExtPropTags::ElementType)));
+      Tags.push_back(getIntMD(llvm::to_underlying(dxil::ElementType::I32)));
     }
     MDVals.push_back(Tags.empty() ? nullptr : MDNode::get(Ctx, Tags));
   }

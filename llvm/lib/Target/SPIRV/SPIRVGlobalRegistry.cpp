@@ -558,6 +558,10 @@ struct LLVMTypeRestorer {
       return TargetExtType::get(Ctx, "spirv.Sampler");
     case SPIRV::OpTypeEvent:
       return TargetExtType::get(Ctx, "spirv.Event");
+    case SPIRV::OpTypeRayQueryKHR:
+      return TargetExtType::get(Ctx, "spirv.RayQueryKHR");
+    case SPIRV::OpTypeAccelerationStructureKHR:
+      return TargetExtType::get(Ctx, "spirv.AccelerationStructureKHR");
     case SPIRV::OpTypeDeviceEvent:
       return TargetExtType::get(Ctx, "spirv.DeviceEvent");
     case SPIRV::OpTypeQueue:

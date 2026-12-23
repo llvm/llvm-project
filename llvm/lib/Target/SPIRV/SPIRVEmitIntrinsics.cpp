@@ -25,9 +25,11 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/IR/Dominators.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/InstVisitor.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/PatternMatch.h"
@@ -4093,6 +4095,43 @@ void SPIRVEmitIntrinsicsImpl::emitUnstructuredLoopControls(Function &F,
   }
 }
 
+static bool isRayQueryVariable(const Value *V) {
+  V = V->stripPointerCasts();
+  Type *Ty = nullptr;
+  if (auto *AI = dyn_cast<AllocaInst>(V))
+    Ty = AI->getAllocatedType();
+  else if (auto *GV = dyn_cast<GlobalVariable>(V))
+    Ty = GV->getValueType();
+  auto *TET = dyn_cast_or_null<TargetExtType>(Ty);
+  return TET && TET->getName() == "spirv.RayQueryKHR";
+}
+
+// A ray query can only be used in place, by the ray query operations. Front
+// ends refer to a ray query by a pointer to its variable, and the optimizer
+// replaces the pointers with the variables, but it cannot do that when
+// different ray queries reach the same use, for example through a select or a
+// phi, or when a pointer is stored. Diagnose those, instead of emitting invalid
+// SPIR-V.
+static void checkRayQueryUses(Function &F) {
+  for (Instruction &I : instructions(F)) {
+    if (auto *II = dyn_cast<IntrinsicInst>(&I)) {
+      // The ray query operations, and the intrinsics that this pass adds.
+      if (II->getCalledFunction()->getName().starts_with("llvm.spv."))
+        continue;
+      if (II->isLifetimeStartOrEnd())
+        continue;
+    } else if (isa<CallInst>(I)) {
+      continue; // Passed to a function.
+    } else if (isa<AddrSpaceCastInst>(I) || isa<BitCastInst>(I)) {
+      continue; // The uses of the result are checked.
+    }
+    if (llvm::any_of(I.operands(), isRayQueryVariable))
+      report_fatal_error("unsupported use of a ray query: it can only be used "
+                         "in place, by ray query operations",
+                         false);
+  }
+}
+
 bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   if (Func.isDeclaration())
     return false;
@@ -4117,6 +4156,7 @@ bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   AggrConstTypes.clear();
   AggrStores.clear();
 
+  checkRayQueryUses(Func);
   scalarizeVectorPtrCasts(Func);
   processParamTypesByFunHeader(CurrF, B);
 

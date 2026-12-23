@@ -718,6 +718,9 @@ let Class = HLSLAttributedResourceType in {
   def : Property<"isArray", Bool> {
     let Read = [{ node->getAttrs().IsArray }];
   }
+  def : Property<"isAccelerationStructure", Bool> {
+    let Read = [{ node->getAttrs().IsAccelerationStructure }];
+  }
   def : Property<"sampleCountExpr", Optional<ExprRef>> {
     let Read = [{ makeOptionalFromPointer(node->getSampleCountExpr()) }];
   }
@@ -726,7 +729,7 @@ let Class = HLSLAttributedResourceType in {
         static_cast<llvm::dxil::ResourceClass>(resClass),
         static_cast<llvm::dxil::ResourceDimension>(resDimension), isROV,
         rawBuffer, isCounter, isArray,
-        makePointerFromOptional(sampleCountExpr));
+        makePointerFromOptional(sampleCountExpr), isAccelerationStructure);
     return ctx.getHLSLAttributedResourceType(wrappedTy, containedTy, attrs);
   }]>;
 }

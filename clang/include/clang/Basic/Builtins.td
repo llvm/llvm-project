@@ -5618,6 +5618,32 @@ def HLSLResourceUninitializedHandle : LangBuiltin<"HLSL_LANG"> {
   let Prototype = "__hlsl_resource_t(__hlsl_resource_t)";
 }
 
+def HLSLRayQueryAllocate : LangBuiltin<"HLSL_LANG"> {
+  let Spellings = ["__builtin_hlsl_rayquery_allocate"];
+  let Attributes = [NoThrow];
+  let Prototype = "__hlsl_rayquery_t(uint32_t)";
+}
+
+def HLSLRayQueryTraceRayInline : LangBuiltin<"HLSL_LANG"> {
+  let Spellings = ["__builtin_hlsl_rayquery_trace_ray_inline"];
+  let Attributes = [NoThrow];
+  let Prototype = "void(__hlsl_rayquery_t&, __hlsl_resource_t, uint32_t, "
+                  "uint32_t, uint32_t, _ExtVector<3, float>, float, "
+                  "_ExtVector<3, float>, float)";
+}
+
+def HLSLRayQueryProceed : LangBuiltin<"HLSL_LANG"> {
+  let Spellings = ["__builtin_hlsl_rayquery_proceed"];
+  let Attributes = [NoThrow];
+  let Prototype = "bool(__hlsl_rayquery_t&)";
+}
+
+def HLSLRayQueryCommittedStatus : LangBuiltin<"HLSL_LANG"> {
+  let Spellings = ["__builtin_hlsl_rayquery_committed_status"];
+  let Attributes = [NoThrow];
+  let Prototype = "uint32_t(__hlsl_rayquery_t&)";
+}
+
 def HLSLResourceHandleFromBinding : LangBuiltin<"HLSL_LANG"> {
   let Spellings = ["__builtin_hlsl_resource_handlefrombinding"];
   let Attributes = [NoThrow];

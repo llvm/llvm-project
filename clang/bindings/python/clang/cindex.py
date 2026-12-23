@@ -2714,6 +2714,8 @@ class TypeKind(BaseEnumeration):
     HLSLINLINESPIRV = 181
     PREDEFINEDSUGAR = 182
 
+    HLSLRAYQUERY = 183
+
 class RefQualifierKind(BaseEnumeration):
     """Describes a specific ref-qualifier of a type."""
 

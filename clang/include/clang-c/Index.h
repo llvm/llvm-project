@@ -3057,7 +3057,9 @@ enum CXTypeKind {
   CXType_HLSLAttributedResource = 180,
   CXType_HLSLInlineSpirv = 181,
 
-  CXType_PredefinedSugar = 182
+  CXType_PredefinedSugar = 182,
+
+  CXType_HLSLRayQuery = 183
 };
 
 /**

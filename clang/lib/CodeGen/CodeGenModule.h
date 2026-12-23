@@ -1090,6 +1090,13 @@ public:
   /// space, target-specific global or constant address space may be returned.
   LangAS GetGlobalVarAddressSpace(const VarDecl *D);
 
+  /// If \p Ty is an HLSL ray query class and the target is SPIR-V, creates the
+  /// variable for the ray query object in address space \p AddrSpace, and
+  /// returns the initializer for the class: a constant pointer to the object.
+  /// There is nothing for a constructor to do. Returns null otherwise.
+  llvm::Constant *emitHLSLRayQueryHolderInit(QualType Ty, StringRef Name,
+                                             unsigned AddrSpace);
+
   /// Return whether loads from an address space are invariant.
   bool isInvariantAddressSpace(LangAS AS) const {
     return AS == LangAS::opencl_constant || AS == LangAS::cuda_constant ||

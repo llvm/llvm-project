@@ -48,6 +48,7 @@ private:
   void defineHLSLVectorAlias();
   void defineHLSLMatrixAlias();
   void defineHeapResourceInfoTypes();
+  void defineRayDescType();
   void defineHLSLTypesWithForwardDeclarations();
   void defineHLSLAtomicIntrinsics();
   void onCompletion(CXXRecordDecl *Record, CompletionFunction Fn);

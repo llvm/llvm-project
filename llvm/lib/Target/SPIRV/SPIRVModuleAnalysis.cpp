@@ -2355,6 +2355,18 @@ void addInstrRequirements(const MachineInstr &MI,
       Reqs.addCapability(SPIRV::Capability::GroupUniformArithmeticKHR);
     }
     break;
+  case SPIRV::OpTypeRayQueryKHR:
+  case SPIRV::OpTypeAccelerationStructureKHR:
+  case SPIRV::OpRayQueryInitializeKHR:
+  case SPIRV::OpRayQueryProceedKHR:
+  case SPIRV::OpRayQueryGetIntersectionTypeKHR:
+    if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_ray_query))
+      report_fatal_error("Ray query instructions and types require the "
+                         "following SPIR-V extension: SPV_KHR_ray_query",
+                         false);
+    Reqs.addExtension(SPIRV::Extension::SPV_KHR_ray_query);
+    Reqs.addCapability(SPIRV::Capability::RayQueryKHR);
+    break;
   case SPIRV::OpReadClockKHR:
     if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_shader_clock))
       report_fatal_error("OpReadClockKHR instruction requires the "

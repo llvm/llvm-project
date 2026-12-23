@@ -208,8 +208,10 @@ def OpTypeForwardPointer: Op<39, (outs), (ins TYPE:$ptrType, StorageClass:$stora
                   "OpTypeForwardPointer $ptrType $storageClass">;
 def OpTypePipeStorage: Op<322, (outs TYPE:$res), (ins), "$res = OpTypePipeStorage">;
 def OpTypeNamedBarrier: Op<327, (outs TYPE:$res), (ins), "$res = OpTypeNamedBarrier">;
-def OpTypeAccelerationStructureNV: Op<5341, (outs TYPE:$res), (ins),
-                  "$res = OpTypeAccelerationStructureNV">;
+def OpTypeRayQueryKHR: Op<4472, (outs TYPE:$res), (ins),
+                  "$res = OpTypeRayQueryKHR">;
+def OpTypeAccelerationStructureKHR: Op<5341, (outs TYPE:$res), (ins),
+                  "$res = OpTypeAccelerationStructureKHR">;
 def OpTypeCooperativeMatrixNV: Op<5358, (outs TYPE:$res),
                   (ins TYPE:$compType, ID:$scope, ID:$rows, ID:$cols),
                   "$res = OpTypeCooperativeMatrixNV $compType $scope $rows $cols">;
@@ -915,6 +917,17 @@ def OpGroupNonUniformRotateKHR: Op<4431, (outs ID:$res),
 def OpReadClockKHR: Op<5056, (outs ID:$res),
                   (ins TYPE:$type, ID:$scope),
                   "$res = OpReadClockKHR $type $scope">;
+
+// SPV_KHR_ray_query
+def OpRayQueryInitializeKHR: Op<4473, (outs),
+                  (ins ID:$rayQuery, ID:$accel, ID:$rayFlags, ID:$cullMask,
+                       ID:$rayOrigin, ID:$rayTMin, ID:$rayDirection, ID:$rayTMax),
+                  "OpRayQueryInitializeKHR $rayQuery $accel $rayFlags $cullMask $rayOrigin $rayTMin $rayDirection $rayTMax">;
+def OpRayQueryProceedKHR: Op<4477, (outs ID:$res), (ins TYPE:$type, ID:$rayQuery),
+                  "$res = OpRayQueryProceedKHR $type $rayQuery">;
+def OpRayQueryGetIntersectionTypeKHR: Op<4479, (outs ID:$res),
+                  (ins TYPE:$type, ID:$rayQuery, ID:$intersection),
+                  "$res = OpRayQueryGetIntersectionTypeKHR $type $rayQuery $intersection">;
 
 // 3.49.7, Constant-Creation Instructions
 

@@ -628,6 +628,16 @@ static const FieldDecl *getResourceHandleField(QualType ResourceTy) {
   llvm_unreachable("resource handle field not found");
 }
 
+// Appends the elements of the vector \p Vec to \p Args.
+static void appendVectorElements(CGBuilderTy &Builder, Value *Vec,
+                                 SmallVectorImpl<Value *> &Args,
+                                 const Twine &Name) {
+  unsigned NumElts =
+      cast<llvm::FixedVectorType>(Vec->getType())->getNumElements();
+  for (unsigned I = 0; I < NumElts; ++I)
+    Args.push_back(Builder.CreateExtractElement(Vec, I, Name));
+}
+
 static llvm::Type *getOffsetType(CodeGenModule &CGM,
                                  const HLSLAttributedResourceType *RT) {
   const auto &Attrs = RT->getAttrs();
@@ -1116,6 +1126,61 @@ Value *CodeGenFunction::EmitHLSLBuiltinExpr(unsigned BuiltinID,
     Builder.CreateStore(ExtendedStatus, StatusAddr);
 
     return LoadedValue;
+  }
+  case Builtin::BI__builtin_hlsl_rayquery_allocate: {
+    llvm::Type *HandleTy = CGM.getTypes().ConvertType(E->getType());
+    // On SPIR-V the handle is a pointer to the ray query object, which is a
+    // variable of the function that the constructor is inlined into.
+    if (CGM.getTriple().isSPIRV()) {
+      llvm::Type *RayQueryTy =
+          llvm::TargetExtType::get(CGM.getLLVMContext(), "spirv.RayQueryKHR");
+      return CreateTempAlloca(RayQueryTy, "rayquery");
+    }
+    Value *Flags = EmitScalarExpr(E->getArg(0));
+    return Builder.CreateIntrinsic(
+        HandleTy, llvm::Intrinsic::dx_rayquery_allocate, {Flags});
+  }
+  case Builtin::BI__builtin_hlsl_rayquery_trace_ray_inline: {
+    Value *QueryOp = EmitScalarExpr(E->getArg(0));
+    Value *AccelOp = EmitScalarExpr(E->getArg(1));
+    Value *StaticFlags = EmitScalarExpr(E->getArg(2));
+    Value *DynamicFlags = EmitScalarExpr(E->getArg(3));
+    Value *MaskOp = EmitScalarExpr(E->getArg(4));
+    Value *OriginOp = EmitScalarExpr(E->getArg(5));
+    Value *TMinOp = EmitScalarExpr(E->getArg(6));
+    Value *DirectionOp = EmitScalarExpr(E->getArg(7));
+    Value *TMaxOp = EmitScalarExpr(E->getArg(8));
+    llvm::Intrinsic::ID IntrID =
+        CGM.getHLSLRuntime().getRayQueryTraceRayInlineIntrinsic();
+
+    if (CGM.getTriple().isSPIRV()) {
+      // The template flags are part of the ray flags in
+      // OpRayQueryInitializeKHR.
+      Value *Flags = Builder.CreateOr(StaticFlags, DynamicFlags);
+      return Builder.CreateIntrinsic(Builder.getVoidTy(), IntrID,
+                                     {QueryOp, AccelOp, Flags, MaskOp, OriginOp,
+                                      TMinOp, DirectionOp, TMaxOp});
+    }
+
+    // The template flags were passed to AllocateRayQuery.
+    SmallVector<Value *, 12> Args{QueryOp, AccelOp, DynamicFlags, MaskOp};
+    appendVectorElements(Builder, OriginOp, Args, "ray.origin");
+    Args.push_back(TMinOp);
+    appendVectorElements(Builder, DirectionOp, Args, "ray.direction");
+    Args.push_back(TMaxOp);
+    return Builder.CreateIntrinsic(Builder.getVoidTy(), IntrID, Args);
+  }
+  case Builtin::BI__builtin_hlsl_rayquery_proceed: {
+    Value *QueryOp = EmitScalarExpr(E->getArg(0));
+    return Builder.CreateIntrinsic(
+        Builder.getInt1Ty(), CGM.getHLSLRuntime().getRayQueryProceedIntrinsic(),
+        {QueryOp});
+  }
+  case Builtin::BI__builtin_hlsl_rayquery_committed_status: {
+    Value *QueryOp = EmitScalarExpr(E->getArg(0));
+    return Builder.CreateIntrinsic(
+        Builder.getInt32Ty(),
+        CGM.getHLSLRuntime().getRayQueryCommittedStatusIntrinsic(), {QueryOp});
   }
   case Builtin::BI__builtin_hlsl_resource_uninitializedhandle: {
     llvm::Type *HandleTy = CGM.getTypes().ConvertType(E->getType());

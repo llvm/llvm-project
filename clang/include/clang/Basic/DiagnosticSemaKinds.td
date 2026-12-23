@@ -14181,6 +14181,8 @@ def err_hlsl_incomplete_resource_array_in_function_param: Error<
   "incomplete resource array in a function parameter">;
 def err_hlsl_resource_param_in_noinline_function: Error<
   "resource type %0 cannot be used as a parameter of a noinline function">;
+def err_hlsl_rayquery_global_variable : Error<
+  "global variable %0 cannot have a type containing a ray query">;
 def err_hlsl_assign_to_global_resource: Error<
   "assignment to global resource variable %0 is not allowed">;
 def warn_hlsl_assigning_local_resource_is_not_unique

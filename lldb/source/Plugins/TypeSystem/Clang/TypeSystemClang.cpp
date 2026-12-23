@@ -5286,6 +5286,7 @@ lldb::Encoding TypeSystemClang::GetEncoding(lldb::opaque_compiler_type_t type) {
     case clang::BuiltinType::Kind::OCLReserveID:
     case clang::BuiltinType::Kind::OCLSampler:
     case clang::BuiltinType::Kind::HLSLResource:
+    case clang::BuiltinType::Kind::HLSLRayQuery:
     case clang::BuiltinType::Kind::ArraySection:
     case clang::BuiltinType::Kind::OMPArrayShaping:
     case clang::BuiltinType::Kind::OMPIterator:
@@ -6394,6 +6395,7 @@ uint32_t TypeSystemClang::GetNumPointeeChildren(clang::QualType type) {
     case clang::BuiltinType::OCLImage3dRW:
     case clang::BuiltinType::OCLSampler:
     case clang::BuiltinType::HLSLResource:
+    case clang::BuiltinType::HLSLRayQuery:
       return 0;
     case clang::BuiltinType::Bool:
     case clang::BuiltinType::Char_U:

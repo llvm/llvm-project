@@ -4812,6 +4812,8 @@ void CXXNameMangler::mangleType(const HLSLAttributedResourceType *T) {
     Str += "_Array";
   if (Attrs.isMultiSampled())
     Str += "_MS";
+  if (Attrs.IsAccelerationStructure)
+    Str += "_AccelerationStructure";
   if (T->hasContainedType())
     Str += "_CT";
   mangleVendorQualifier(Str);

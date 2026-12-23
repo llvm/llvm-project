@@ -2590,6 +2590,13 @@ bool clang::CreateHLSLAttributedResourceType(
       }
       ResAttrs.IsArray = true;
       break;
+    case attr::HLSLIsAccelerationStructure:
+      if (ResAttrs.IsAccelerationStructure) {
+        S.Diag(A->getLocation(), diag::warn_duplicate_attribute_exact) << A;
+        return false;
+      }
+      ResAttrs.IsAccelerationStructure = true;
+      break;
     case attr::HLSLIsMultiSampled:
       if (ResAttrs.SampleCountExpr) {
         S.Diag(A->getLocation(), diag::warn_duplicate_attribute_exact) << A;
@@ -2725,6 +2732,10 @@ bool SemaHLSL::handleResourceTypeAttr(QualType T, const ParsedAttr &AL) {
 
   case ParsedAttr::AT_HLSLIsMultiSampled:
     A = HLSLIsMultiSampledAttr::Create(getASTContext(), ACI);
+    break;
+
+  case ParsedAttr::AT_HLSLIsAccelerationStructure:
+    A = HLSLIsAccelerationStructureAttr::Create(getASTContext(), ACI);
     break;
 
   case ParsedAttr::AT_HLSLContainedType: {
@@ -6508,6 +6519,21 @@ void SemaHLSL::handleGlobalStructOrArrayOfWithResources(VarDecl *VD) {
   }
 }
 
+// Returns true if \p Ty is, or has a field that is, a ray query.
+static bool containsRayQuery(QualType Ty) {
+  Ty = Ty.getCanonicalType();
+  if (const Type *Base = Ty->getBaseElementTypeUnsafe())
+    Ty = QualType(Base, 0);
+  if (Ty->isHLSLRayQueryType())
+    return true;
+  if (const CXXRecordDecl *RD = Ty->getAsCXXRecordDecl())
+    if (RD->hasDefinition())
+      return llvm::any_of(RD->fields(), [](const FieldDecl *FD) {
+        return containsRayQuery(FD->getType());
+      });
+  return false;
+}
+
 void SemaHLSL::ActOnVariableDeclarator(VarDecl *VD) {
   if (VD->hasGlobalStorage()) {
     // make sure the declaration has a complete type
@@ -6517,6 +6543,14 @@ void SemaHLSL::ActOnVariableDeclarator(VarDecl *VD) {
             diag::err_typecheck_decl_incomplete_type)) {
       VD->setInvalidDecl();
       deduceAddressSpace(VD);
+      return;
+    }
+
+    // A ray query is an object with per-thread state, so it cannot be an
+    // externally visible global variable.
+    if (containsRayQuery(VD->getType()) && VD->getStorageClass() != SC_Static) {
+      Diag(VD->getLocation(), diag::err_hlsl_rayquery_global_variable) << VD;
+      VD->setInvalidDecl();
       return;
     }
 

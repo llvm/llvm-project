@@ -740,11 +740,20 @@ llvm::Type *CommonSPIRTargetCodeGenInfo::getHLSLType(
   if (auto *SpirvType = dyn_cast<HLSLInlineSpirvType>(Ty))
     return getInlineSpirvType(CGM, SpirvType);
 
+  // A ray query is referred to by a pointer to the ray query object, as
+  // SPIR-V cannot copy or store one. The pointers are resolved by the
+  // optimizer.
+  if (Ty->isHLSLRayQueryType())
+    return llvm::PointerType::getUnqual(Ctx);
+
   auto *ResType = dyn_cast<HLSLAttributedResourceType>(Ty);
   if (!ResType)
     return nullptr;
 
   const HLSLAttributedResourceType::Attributes &ResAttrs = ResType->getAttrs();
+  if (ResAttrs.IsAccelerationStructure)
+    return llvm::TargetExtType::get(Ctx, "spirv.AccelerationStructureKHR");
+
   switch (ResAttrs.ResourceClass) {
   case llvm::dxil::ResourceClass::UAV:
   case llvm::dxil::ResourceClass::SRV: {

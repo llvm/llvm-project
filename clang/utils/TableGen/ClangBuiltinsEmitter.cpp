@@ -368,6 +368,7 @@ private:
                                .Case("__float128", "LLd")
                                .Case("__fp16", "h")
                                .Case("__hlsl_resource_t", "Qr")
+                               .Case("__hlsl_rayquery_t", "Qq")
                                .Case("__amdgpu_buffer_rsrc_t", "Qb")
                                .Case("__amdgpu_feature_predicate_t", "Qc")
                                .Case("__amdgpu_texture_t", "Qt")

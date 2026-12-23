@@ -215,6 +215,12 @@ public:
   GENERATE_HLSL_INTRINSIC_FUNCTION(NonUniformResourceIndex,
                                    resource_nonuniformindex)
   GENERATE_HLSL_INTRINSIC_FUNCTION(BufferUpdateCounter, resource_updatecounter)
+  GENERATE_HLSL_INTRINSIC_FUNCTION_BASE(RayQueryTraceRayInline,
+                                        rayquery_trace_ray_inline,
+                                        rayquery_initialize)
+  GENERATE_HLSL_INTRINSIC_FUNCTION(RayQueryProceed, rayquery_proceed)
+  GENERATE_HLSL_INTRINSIC_FUNCTION(RayQueryCommittedStatus,
+                                   rayquery_committed_status)
   GENERATE_HLSL_INTRINSIC_FUNCTION(AllMemoryBarrier, all_memory_barrier)
   GENERATE_HLSL_INTRINSIC_FUNCTION(AllMemoryBarrierWithGroupSync,
                                    all_memory_barrier_with_group_sync)

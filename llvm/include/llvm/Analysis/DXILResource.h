@@ -204,6 +204,23 @@ public:
   }
 };
 
+/// The dx.RTAS target extension type, a raytracing acceleration structure.
+///
+/// `target("dx.RTAS")`
+class RTASExtType : public TargetExtType {
+public:
+  RTASExtType() = delete;
+  RTASExtType(const RTASExtType &) = delete;
+  RTASExtType &operator=(const RTASExtType &) = delete;
+
+  static bool classof(const TargetExtType *T) {
+    return T->getName() == "dx.RTAS";
+  }
+  static bool classof(const Type *T) {
+    return isa<TargetExtType>(T) && classof(cast<TargetExtType>(T));
+  }
+};
+
 class AnyResourceExtType : public TargetExtType {
 public:
   AnyResourceExtType() = delete;
@@ -211,8 +228,10 @@ public:
   AnyResourceExtType &operator=(const AnyResourceExtType &) = delete;
 
   Type *getResourceType() const {
-    // Sampler and feedback resources do not have an underlying type.
-    if (isa<SamplerExtType>(this) || isa<FeedbackTextureExtType>(this))
+    // Sampler, feedback and acceleration structure resources do not have an
+    // underlying type.
+    if (isa<SamplerExtType>(this) || isa<FeedbackTextureExtType>(this) ||
+        isa<RTASExtType>(this))
       return nullptr;
     // All other resources store the type in a parameter.
     return getTypeParameter(0);
@@ -222,7 +241,7 @@ public:
     return isa<RawBufferExtType>(T) || isa<TypedBufferExtType>(T) ||
            isa<TextureExtType>(T) || isa<MSTextureExtType>(T) ||
            isa<FeedbackTextureExtType>(T) || isa<CBufferExtType>(T) ||
-           isa<SamplerExtType>(T);
+           isa<SamplerExtType>(T) || isa<RTASExtType>(T);
   }
 
   static bool classof(const Type *T) {

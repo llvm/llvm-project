@@ -750,4 +750,18 @@ let TargetPrefix = "spv" in {
   def int_spv_packhalf2x16
       : DefaultAttrsIntrinsic<[llvm_anyint_ty], [llvm_anyfloat_ty],
                               [IntrNoMem]>;
+
+  // SPV_KHR_ray_query. The first argument is a pointer to a ray query object.
+  def int_spv_rayquery_initialize
+      : Intrinsic<[],
+                  [llvm_anyptr_ty /*RayQuery*/, llvm_any_ty /*Accel*/,
+                   llvm_i32_ty /*RayFlags*/, llvm_i32_ty /*CullMask*/,
+                   llvm_v3f32_ty /*Origin*/, llvm_float_ty /*TMin*/,
+                   llvm_v3f32_ty /*Direction*/, llvm_float_ty /*TMax*/]>;
+
+  def int_spv_rayquery_proceed
+      : Intrinsic<[llvm_i1_ty], [llvm_anyptr_ty /*RayQuery*/]>;
+
+  def int_spv_rayquery_committed_status
+      : Intrinsic<[llvm_i32_ty], [llvm_anyptr_ty /*RayQuery*/], [IntrReadMem]>;
 }

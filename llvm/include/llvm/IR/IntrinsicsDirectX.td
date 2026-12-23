@@ -676,4 +676,26 @@ def int_dx_isdebuggingenabled
 
   def int_dx_inner_coverage
       : DefaultAttrsIntrinsic<[llvm_i32_ty], [], [IntrNoMem]>;
+
+  // Inline ray tracing. A ray query is represented by an i32 handle.
+  // allocate(RayQueryFlags) -> RayQuery
+  def int_dx_rayquery_allocate
+      : DefaultAttrsIntrinsic<[llvm_i32_ty], [llvm_i32_ty], []>;
+
+  // trace_ray_inline(RayQuery, AccelerationStructure, RayFlags, InstanceMask,
+  //                  OriginX, OriginY, OriginZ, TMin,
+  //                  DirX, DirY, DirZ, TMax)
+  def int_dx_rayquery_trace_ray_inline
+      : DefaultAttrsIntrinsic<
+            [],
+            [llvm_i32_ty, llvm_any_ty, llvm_i32_ty, llvm_i32_ty, llvm_float_ty,
+             llvm_float_ty, llvm_float_ty, llvm_float_ty, llvm_float_ty,
+             llvm_float_ty, llvm_float_ty, llvm_float_ty],
+            []>;
+
+  def int_dx_rayquery_proceed
+      : DefaultAttrsIntrinsic<[llvm_i1_ty], [llvm_i32_ty], []>;
+
+  def int_dx_rayquery_committed_status
+      : DefaultAttrsIntrinsic<[llvm_i32_ty], [llvm_i32_ty], [IntrReadMem]>;
 }

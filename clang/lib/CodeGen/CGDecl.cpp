@@ -446,8 +446,13 @@ void CodeGenFunction::EmitStaticVarDecl(const VarDecl &D,
   // a no-op and should not be emitted.
   bool isCudaSharedVar = getLangOpts().CUDA && getLangOpts().CUDAIsDevice &&
                          D.hasAttr<CUDASharedAttr>();
-  // If this value has an initializer, emit it.
-  if (D.getInit() && !isCudaSharedVar) {
+  // A static HLSL ray query has a variable for the ray query, which the
+  // class refers to, instead of an initializer.
+  if (llvm::Constant *RayQueryInit = CGM.emitHLSLRayQueryHolderInit(
+          D.getType(), var->getName(), var->getAddressSpace())) {
+    var->setInitializer(RayQueryInit);
+  } else if (D.getInit() && !isCudaSharedVar) {
+    // If this value has an initializer, emit it.
     ApplyAtomGroup Grp(getDebugInfo());
     var = AddInitializerToStaticVarDecl(D, var);
   }

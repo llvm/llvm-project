@@ -815,7 +815,8 @@ static bool isOpcodeWithNoSideEffects(unsigned Opcode) {
   case SPIRV::OpTypeForwardPointer:
   case SPIRV::OpTypePipeStorage:
   case SPIRV::OpTypeNamedBarrier:
-  case SPIRV::OpTypeAccelerationStructureNV:
+  case SPIRV::OpTypeAccelerationStructureKHR:
+  case SPIRV::OpTypeRayQueryKHR:
   case SPIRV::OpTypeCooperativeMatrixNV:
   case SPIRV::OpTypeCooperativeMatrixKHR:
     return true;
@@ -5757,6 +5758,34 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
     BuildMI(BB, I, I.getDebugLoc(), TII.get(Op))
         .addUse(PtrReg)
         .addImm(Size)
+        .constrainAllUses(TII, TRI, RBI);
+    return true;
+  }
+  case Intrinsic::spv_rayquery_initialize: {
+    unsigned FirstArg = I.getNumExplicitDefs() + 1;
+    auto MIB = BuildMI(BB, I, I.getDebugLoc(),
+                       TII.get(SPIRV::OpRayQueryInitializeKHR));
+    for (unsigned Idx = 0; Idx < 8; ++Idx)
+      MIB.addUse(I.getOperand(FirstArg + Idx).getReg());
+    MIB.constrainAllUses(TII, TRI, RBI);
+    return true;
+  }
+  case Intrinsic::spv_rayquery_proceed:
+    BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpRayQueryProceedKHR))
+        .addDef(ResVReg)
+        .addUse(GR.getSPIRVTypeID(ResType))
+        .addUse(I.getOperand(I.getNumExplicitDefs() + 1).getReg())
+        .constrainAllUses(TII, TRI, RBI);
+    return true;
+  case Intrinsic::spv_rayquery_committed_status: {
+    // 1 selects the committed intersection (0 would be the candidate).
+    Register Committed = GR.getOrCreateConstInt(1, I, ResType, TII);
+    BuildMI(BB, I, I.getDebugLoc(),
+            TII.get(SPIRV::OpRayQueryGetIntersectionTypeKHR))
+        .addDef(ResVReg)
+        .addUse(GR.getSPIRVTypeID(ResType))
+        .addUse(I.getOperand(I.getNumExplicitDefs() + 1).getReg())
+        .addUse(Committed)
         .constrainAllUses(TII, TRI, RBI);
     return true;
   }

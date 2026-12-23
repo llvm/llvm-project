@@ -2030,6 +2030,10 @@ void TypePrinter::printAttributedAfter(const AttributedType *T,
   case attr::HLSLIsMultiSampled:
     llvm_unreachable("HLSL resource type attributes handled separately");
 
+  case attr::HLSLIsAccelerationStructure:
+    llvm_unreachable(
+        "HLSL acceleration structure type attributes handled separately");
+
   case attr::OpenCLPrivateAddressSpace:
   case attr::OpenCLGlobalAddressSpace:
   case attr::OpenCLGlobalDeviceAddressSpace:
@@ -2223,6 +2227,8 @@ void TypePrinter::printHLSLAttributedResourceAfter(
     OS << " [[hlsl::is_array]]";
   if (Attrs.isMultiSampled())
     OS << " [[hlsl::is_ms]]";
+  if (Attrs.IsAccelerationStructure)
+    OS << " [[hlsl::is_acceleration_structure]]";
 
   QualType ContainedTy = T->getContainedType();
   if (!ContainedTy.isNull()) {

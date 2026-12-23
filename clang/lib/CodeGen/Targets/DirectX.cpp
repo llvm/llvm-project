@@ -49,12 +49,18 @@ public:
 llvm::Type *DirectXTargetCodeGenInfo::getHLSLType(
     CodeGenModule &CGM, const Type *Ty,
     const CGHLSLOffsetInfo &OffsetInfo) const {
+  // A ray query is an i32 handle returned by AllocateRayQuery.
+  if (Ty->isHLSLRayQueryType())
+    return llvm::Type::getInt32Ty(CGM.getLLVMContext());
+
   auto *ResType = dyn_cast<HLSLAttributedResourceType>(Ty);
   if (!ResType)
     return nullptr;
 
   llvm::LLVMContext &Ctx = CGM.getLLVMContext();
   const HLSLAttributedResourceType::Attributes &ResAttrs = ResType->getAttrs();
+  if (ResAttrs.IsAccelerationStructure)
+    return llvm::TargetExtType::get(Ctx, "dx.RTAS");
   switch (ResAttrs.ResourceClass) {
   case llvm::dxil::ResourceClass::UAV:
   case llvm::dxil::ResourceClass::SRV: {

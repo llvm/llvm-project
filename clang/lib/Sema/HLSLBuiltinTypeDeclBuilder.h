@@ -90,6 +90,14 @@ public:
                    ResourceDimension RD, Expr *SampleCountExpr = nullptr,
                    AccessSpecifier Access = AccessSpecifier::AS_private);
   BuiltinTypeDeclBuilder &addSamplerHandle();
+  BuiltinTypeDeclBuilder &addAccelerationStructureHandle();
+  // Adds `<uint flags>` for RayQuery.
+  BuiltinTypeDeclBuilder &addRayQueryTemplateParams(StringRef FlagsName);
+  BuiltinTypeDeclBuilder &addRayQueryHandle();
+  BuiltinTypeDeclBuilder &
+  addRayQueryConstructor(NonTypeTemplateParmDecl *FlagsParam);
+  BuiltinTypeDeclBuilder &
+  addRayQueryMethods(NonTypeTemplateParmDecl *FlagsParam);
   BuiltinTypeDeclBuilder &addConstantBufferConversionToType();
   BuiltinTypeDeclBuilder &
   addArraySubscriptOperators(ResourceDimension Dim = ResourceDimension::Unknown,

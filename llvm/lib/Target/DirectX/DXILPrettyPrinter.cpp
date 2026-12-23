@@ -180,8 +180,11 @@ struct FormatResourceDimension
       OS << "NA";
       break;
     case dxil::ResourceKind::RTAccelerationStructure:
-      // TODO: dxc would print "ras" here. Can/should this happen?
-      llvm_unreachable("RTAccelerationStructure printing is not implemented");
+      //// TODO: dxc would print "ras" here. Can/should this happen?
+      // llvm_unreachable("RTAccelerationStructure printing is not
+      // implemented");
+      OS << "ras";
+      break;
     }
   }
 };

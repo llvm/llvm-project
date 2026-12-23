@@ -6653,6 +6653,39 @@ const ABIInfo &CodeGenModule::getABIInfo() {
 }
 
 /// Pass IsTentative as true if you want to create a tentative definition.
+// If \p Ty is a RayQuery class, returns the type of the ray query it wraps.
+static QualType getHLSLRayQueryHandleType(QualType Ty) {
+  const CXXRecordDecl *RD = Ty->getAsCXXRecordDecl();
+  if (!RD || !RD->isHLSLBuiltinRecord() || !RD->isCompleteDefinition() ||
+      std::distance(RD->field_begin(), RD->field_end()) != 1)
+    return QualType();
+  QualType FieldTy = RD->field_begin()->getType();
+  return FieldTy->isHLSLRayQueryType() ? FieldTy : QualType();
+}
+
+llvm::Constant *CodeGenModule::emitHLSLRayQueryHolderInit(QualType Ty,
+                                                          StringRef Name,
+                                                          unsigned AddrSpace) {
+  if (!getLangOpts().HLSL || !getTriple().isSPIRV() ||
+      getHLSLRayQueryHandleType(Ty).isNull())
+    return nullptr;
+
+  // A ray query is referred to by a pointer to the ray query object. The
+  // object is a variable of its own, and the pointer in the class is constant,
+  // so that the optimizer replaces the pointer with the object.
+  llvm::Type *RayQueryTy =
+      llvm::TargetExtType::get(getLLVMContext(), "spirv.RayQueryKHR");
+  auto *Object = new llvm::GlobalVariable(
+      getModule(), RayQueryTy, /*isConstant=*/false,
+      llvm::GlobalValue::InternalLinkage, llvm::PoisonValue::get(RayQueryTy),
+      Name + ".rayquery", /*InsertBefore=*/nullptr,
+      llvm::GlobalValue::NotThreadLocal, AddrSpace);
+  auto *ClassTy = cast<llvm::StructType>(getTypes().ConvertTypeForMem(Ty));
+  return llvm::ConstantStruct::get(
+      ClassTy,
+      llvm::ConstantExpr::getAddrSpaceCast(Object, ClassTy->getElementType(0)));
+}
+
 void CodeGenModule::EmitGlobalVarDefinition(const VarDecl *D,
                                             bool IsTentative) {
   // OpenCL global variables of sampler type are translated to function calls,
@@ -6732,6 +6765,11 @@ void CodeGenModule::EmitGlobalVarDefinition(const VarDecl *D,
     Init = llvm::PoisonValue::get(getTypes().ConvertType(ASTTy));
     NeedsGlobalCtor = D->getType()->isHLSLResourceRecord() ||
                       D->getStorageClass() == SC_Static;
+  } else if (llvm::Constant *RayQueryInit = emitHLSLRayQueryHolderInit(
+                 ASTTy, getMangledName(GlobalDecl(D)),
+                 getContext().getTargetAddressSpace(
+                     GetGlobalVarAddressSpace(D)))) {
+    Init = RayQueryInit;
   } else if (D->hasAttr<LoaderUninitializedAttr>()) {
     Init = llvm::UndefValue::get(getTypes().ConvertTypeForMem(ASTTy));
   } else if (!InitExpr) {
