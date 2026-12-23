@@ -73,6 +73,14 @@ public:
                                          Op2Info);
   }
 
+  // No lookup table of addresses of maps, global variables or functions:
+  // libbpf leaves such a relocation in data unresolved (functions in .rodata
+  // only recently), and the verifier treats a value loaded from .rodata as a
+  // number, not as a map or a pointer.
+  bool shouldBuildLookupTablesForConstant(Constant *C) const override {
+    return !C->needsRelocation();
+  }
+
   TTI::MemCmpExpansionOptions
   enableMemCmpExpansion(bool OptSize, bool IsZeroCmp) const override {
     TTI::MemCmpExpansionOptions Options;

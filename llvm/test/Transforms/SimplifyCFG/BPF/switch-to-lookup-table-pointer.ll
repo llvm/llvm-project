@@ -15,16 +15,23 @@
 define ptr @pick_map(i32 %sel) {
 ; CHECK-LABEL: define ptr @pick_map(
 ; CHECK-SAME: i32 [[SEL:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[CASE3:.*]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[SEL]], 4
-; CHECK-NEXT:    br i1 [[TMP0]], label %[[DEFAULT:.*]], label %[[END:.*]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    switch i32 [[SEL]], label %[[DEFAULT:.*]] [
+; CHECK-NEXT:      i32 0, label %[[END:.*]]
+; CHECK-NEXT:      i32 1, label %[[SWITCH_LOOKUP:.*]]
+; CHECK-NEXT:      i32 2, label %[[CASE2:.*]]
+; CHECK-NEXT:      i32 3, label %[[CASE3:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[SWITCH_LOOKUP]]:
+; CHECK-NEXT:    br label %[[END]]
+; CHECK:       [[CASE2]]:
+; CHECK-NEXT:    br label %[[END]]
+; CHECK:       [[CASE3]]:
+; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[DEFAULT]]:
-; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[SEL]] to i64
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @switch.table.pick_map, i64 [[TMP1]]
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
-; CHECK-NEXT:    [[MAP:%.*]] = phi ptr [ [[SWITCH_LOAD]], %[[DEFAULT]] ], [ null, %[[CASE3]] ]
+; CHECK-NEXT:    [[MAP:%.*]] = phi ptr [ null, %[[DEFAULT]] ], [ @m1, %[[SWITCH_LOOKUP]] ], [ @m2, %[[CASE2]] ], [ @m3, %[[CASE3]] ], [ @m0, %[[ENTRY]] ]
 ; CHECK-NEXT:    ret ptr [[MAP]]
 ;
 entry:
@@ -57,16 +64,23 @@ declare void @f3()
 define ptr @pick_func(i32 %sel) {
 ; CHECK-LABEL: define ptr @pick_func(
 ; CHECK-SAME: i32 [[SEL:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[CASE3:.*]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[SEL]], 4
-; CHECK-NEXT:    br i1 [[TMP0]], label %[[DEFAULT:.*]], label %[[END:.*]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    switch i32 [[SEL]], label %[[DEFAULT:.*]] [
+; CHECK-NEXT:      i32 0, label %[[END:.*]]
+; CHECK-NEXT:      i32 1, label %[[SWITCH_LOOKUP:.*]]
+; CHECK-NEXT:      i32 2, label %[[CASE2:.*]]
+; CHECK-NEXT:      i32 3, label %[[CASE3:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[SWITCH_LOOKUP]]:
+; CHECK-NEXT:    br label %[[END]]
+; CHECK:       [[CASE2]]:
+; CHECK-NEXT:    br label %[[END]]
+; CHECK:       [[CASE3]]:
+; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[DEFAULT]]:
-; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[SEL]] to i64
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @switch.table.pick_func, i64 [[TMP1]]
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    br label %[[END]]
 ; CHECK:       [[END]]:
-; CHECK-NEXT:    [[F:%.*]] = phi ptr [ [[SWITCH_LOAD]], %[[DEFAULT]] ], [ null, %[[CASE3]] ]
+; CHECK-NEXT:    [[F:%.*]] = phi ptr [ null, %[[DEFAULT]] ], [ @f1, %[[SWITCH_LOOKUP]] ], [ @f2, %[[CASE2]] ], [ @f3, %[[CASE3]] ], [ @f0, %[[ENTRY]] ]
 ; CHECK-NEXT:    ret ptr [[F]]
 ;
 entry:
