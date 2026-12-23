@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -30,6 +31,12 @@ using namespace llvm;
 
 #define GET_REGINFO_TARGET_DESC
 #include "AMDGPUGenRegisterInfo.inc"
+
+static cl::opt<bool> WMMARamBankHint(
+    "amdgpu-wmma-ram-bank-hint",
+    cl::desc("On gfx1250, prefer registers for the B and C operands of a "
+             "16-bit WMMA that start 4 VGPR RAM banks apart"),
+    cl::Hidden, cl::init(false));
 
 std::array<std::vector<int16_t>, 32> SIRegisterInfo::RegSplitParts;
 std::array<std::array<uint16_t, 32>, 9> SIRegisterInfo::SubRegFromChannelTable;
@@ -4237,6 +4244,105 @@ const int *SIRegisterInfo::getRegUnitPressureSets(MCRegUnit RegUnit) const {
   return AMDGPUGenRegisterInfo::getRegUnitPressureSets(RegUnit);
 }
 
+/// \returns true for the gfx1250 WMMAs whose B and C operands are both
+/// 8 VGPRs wide: F16/BF16 16x16x32 and FP8/BF8/IU8 16x16x64.
+static bool isWMMAWithBankedSrcBC(unsigned Opc) {
+  switch (Opc) {
+  // F16/BF16 16x16x32
+  case AMDGPU::V_WMMA_F32_16X16X32_F16_w32_twoaddr:
+  case AMDGPU::V_WMMA_F32_16X16X32_F16_w32_threeaddr:
+  case AMDGPU::V_WMMA_F32_16X16X32_BF16_w32_twoaddr:
+  case AMDGPU::V_WMMA_F32_16X16X32_BF16_w32_threeaddr:
+  case AMDGPU::V_WMMA_F16_16X16X32_F16_w32_twoaddr:
+  case AMDGPU::V_WMMA_F16_16X16X32_F16_w32_threeaddr:
+  case AMDGPU::V_WMMA_BF16_16X16X32_BF16_w32_twoaddr:
+  case AMDGPU::V_WMMA_BF16_16X16X32_BF16_w32_threeaddr:
+  case AMDGPU::V_WMMA_BF16F32_16X16X32_BF16_w32_twoaddr:
+  case AMDGPU::V_WMMA_BF16F32_16X16X32_BF16_w32_threeaddr:
+  // FP8/BF8 16x16x64
+  case AMDGPU::V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_FP8_FP8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_FP8_BF8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_FP8_BF8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_BF8_FP8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_BF8_FP8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_BF8_BF8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F32_16X16X64_BF8_BF8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_FP8_FP8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_FP8_FP8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_FP8_BF8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_FP8_BF8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_BF8_FP8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_BF8_FP8_w32_threeaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_BF8_BF8_w32_twoaddr:
+  case AMDGPU::V_WMMA_F16_16X16X64_BF8_BF8_w32_threeaddr:
+  // IU8 16x16x64
+  case AMDGPU::V_WMMA_I32_16X16X64_IU8_w32_twoaddr:
+  case AMDGPU::V_WMMA_I32_16X16X64_IU8_w32_threeaddr:
+    return true;
+  default:
+    return false;
+  }
+}
+
+/// The VGPRs are stored in 8 RAMs, vN in RAM N % 8, and each RAM reads one
+/// value per cycle. A 16-bit WMMA reads half of its B operand and half of its
+/// C operand per cycle, so when both start in the same RAM every read cycle
+/// asks each RAM for two values and takes twice as long. Starting them 4
+/// registers apart keeps both halves on different RAMs.
+///
+/// If \p VirtReg is the B or C operand of such a WMMA and the other one
+/// already has a register, add the registers of \p Order that start 4 RAMs
+/// away from it to \p Hints. This only reorders the candidates.
+static void addWMMARamBankHints(Register VirtReg, ArrayRef<MCPhysReg> Order,
+                                SmallSetVector<MCPhysReg, 16> &Hints,
+                                const MachineFunction &MF,
+                                const VirtRegMap *VRM,
+                                const SIRegisterInfo &TRI) {
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  if (!WMMARamBankHint || !VRM || !ST.hasGFX1250Insts() ||
+      ST.getGeneration() != AMDGPUSubtarget::GFX12)
+    return;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  if (TRI.getRegSizeInBits(*MRI.getRegClass(VirtReg)) != 256)
+    return;
+
+  // One bit per starting RAM that some WMMA asks for.
+  unsigned Wanted = 0;
+  for (const MachineOperand &MO : MRI.use_nodbg_operands(VirtReg)) {
+    const MachineInstr &MI = *MO.getParent();
+    unsigned Opc = MI.getOpcode();
+    if (MO.getSubReg() || !isWMMAWithBankedSrcBC(Opc))
+      continue;
+    unsigned OpNo = MO.getOperandNo();
+    unsigned SrcB = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1);
+    unsigned SrcC = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src2);
+    if (OpNo != SrcB && OpNo != SrcC)
+      continue;
+    // The C operand is an immediate when the WMMA starts a new sum.
+    const MachineOperand &Other = MI.getOperand(OpNo == SrcB ? SrcC : SrcB);
+    if (!Other.isReg() || Other.getSubReg() || Other.getReg() == VirtReg)
+      continue;
+    Register OtherReg = Other.getReg();
+    MCPhysReg OtherPhys = 0;
+    if (OtherReg.isPhysical())
+      OtherPhys = OtherReg;
+    else if (VRM->hasPhys(OtherReg))
+      OtherPhys = VRM->getPhys(OtherReg);
+    if (OtherPhys)
+      Wanted |= 1u << ((TRI.getHWRegIndex(OtherPhys) + 4) % 8);
+  }
+  // No partner has a register yet, or the partners disagree.
+  if (!isPowerOf2_32(Wanted))
+    return;
+
+  unsigned StartRAM = Log2_32(Wanted);
+  for (MCPhysReg PhysReg : Order)
+    if (!MRI.isReserved(PhysReg) && TRI.getHWRegIndex(PhysReg) % 8 == StartRAM)
+      Hints.insert(PhysReg);
+}
+
 bool SIRegisterInfo::getRegAllocationHints(Register VirtReg,
                                            ArrayRef<MCPhysReg> Order,
                                            SmallSetVector<MCPhysReg, 16> &Hints,
@@ -4298,9 +4404,13 @@ bool SIRegisterInfo::getRegAllocationHints(Register VirtReg,
     }
     return false;
   }
-  default:
-    return TargetRegisterInfo::getRegAllocationHints(VirtReg, Order, Hints, MF,
-                                                     VRM);
+  default: {
+    // The copy hints come first: removing a copy is worth more.
+    bool Hard = TargetRegisterInfo::getRegAllocationHints(VirtReg, Order, Hints,
+                                                          MF, VRM);
+    addWMMARamBankHints(VirtReg, Order, Hints, MF, VRM, *this);
+    return Hard;
+  }
   }
 }
 
