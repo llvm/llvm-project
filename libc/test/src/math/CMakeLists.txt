@@ -2345,6 +2345,26 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  hypotf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    hypotf128_test.cpp
+  HDRS
+    HypotTest.h
+  DEPENDS
+    libc.src.math.hypotf128
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.integer_literals
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.properties.types
+    libc.src.__support.math.hypotf128_integer_eval
+)
+
+add_fp_unittest(
   nextafter_test
   SUITE
     libc-math-tests

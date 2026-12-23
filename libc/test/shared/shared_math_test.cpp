@@ -646,6 +646,9 @@ TEST(LlvmLibcSharedMathTest, AllEmuFloat128) {
   EXPECT_FP_EQ(Float128(-1.0),
                LIBC_NAMESPACE::shared::getpayloadf128(&getpayloadf128_x));
 
+  EXPECT_FP_EQ(Float128(5.0),
+               LIBC_NAMESPACE::shared::hypotf128(Float128(3.0), Float128(4.0)));
+
   EXPECT_EQ(3, LIBC_NAMESPACE::shared::ilogbf128(Float128(8.0)));
   EXPECT_EQ(1, LIBC_NAMESPACE::shared::iscanonicalf128(Float128(0.0)));
   EXPECT_EQ(0, LIBC_NAMESPACE::shared::isnanf128(Float128(0.0)));

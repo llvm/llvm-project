@@ -295,6 +295,7 @@
 #include "math/hypot.h"
 #include "math/hypotbf16.h"
 #include "math/hypotf.h"
+#include "math/hypotf128.h"
 #include "math/hypotf16.h"
 #include "math/ilogb.h"
 #include "math/ilogbbf16.h"

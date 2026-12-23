@@ -511,6 +511,8 @@ static_assert(Float128(0.0) == [] {
   int exp{};
   return LIBC_NAMESPACE::shared::frexpf128(Float128(0.0), &exp);
 }());
+static_assert(Float128(5.0) ==
+              LIBC_NAMESPACE::shared::hypotf128(Float128(3.0), Float128(4.0)));
 static_assert(0 == LIBC_NAMESPACE::shared::ilogbf128(Float128(1.0)));
 static_assert(1 == LIBC_NAMESPACE::shared::iscanonicalf128(Float128(0.0)));
 static_assert(0 == LIBC_NAMESPACE::shared::isnanf128(Float128(0.0)));
