@@ -586,19 +586,65 @@ static inline void expandMOVImmSimple(uint64_t Imm, unsigned BitSize,
   }
 }
 
-// Try shifting and inserting the bottom 32 bits into the top bits.
-static bool tryShiftedCopy(uint64_t Imm, SmallVectorImpl<ImmInsnModel> &Insn) {
+// Attempt to expand 64-bit immediates Base | (Base << N), N in [17, 48), by
+// materializing Base and combining it with an ORR of a shifted copy of itself.
+// e.g. 0x0012'3400'1234'0000 = 0x12340000 | (0x12340000 << 24):
+//   movz x0, #0x1234, lsl #16 // =0x12340000
+//   orr  x0, x0, x0, lsl #24  // =0x12340000 | 0x0012340000000000
+//                             // =0x0012340012340000
+//
+// Base is materialized with MOVZ/MOVK. If either 16-bit half is zero, only one
+// MOVZ is needed (two instructions). Otherwise an extra MOVK is needed, and the
+// three-instruction sequence is only tried if AllowThreeSequence is set, e.g.
+// 0x2492'4924'9249'2492 = 0x92492492 | (0x92492492 << 30):
+//   movz x0, #0x2492
+//   movk x0, #0x9249, lsl #16
+//   orr  x0, x0, x0, lsl #30  // =0x92492492 | 0x2492492480000000
+//                             // =0x2492492492492492
+//
+// If the top 16-bit chunk is zero, the base comes from the low 16 bits, e.g.
+// 0x0000'0001'2340'1234 = 0x1234 | (0x1234 << 20):
+//   movz x0, #0x1234
+//   orr  x0, x0, x0, lsl #20  // =0x1234 | 0x0000000123400000
+//                             // =0x0000000123401234
+// Otherwise it comes from the low 32 bits.
+static bool tryOrrWithShiftedCopy(uint64_t Imm, bool AllowThreeSequence,
+                                  SmallVectorImpl<ImmInsnModel> &Insn) {
+  // If the top 16-bit chunk is zero, the base comes from the low 16 bits;
+  // otherwise use the low 32 bits.
   uint64_t Base = Imm & 0xffffffffULL;
+  if (!AllowThreeSequence && (Imm >> 48) == 0)
+    Base = Imm & 0xffffULL;
   if (!Base || Base == Imm)
     return false;
 
-  for (unsigned Shift = 17; Shift < 48; ++Shift) {
-    if ((Base | (Base << Shift)) == Imm) {
-      expandMOVImmSimple(Base, 64, /*OneChunks=*/0, /*ZeroChunks=*/2, Insn);
-      Insn.push_back({AArch64::ORRXrs, 0,
-                      AArch64_AM::getShifterImm(AArch64_AM::LSL, Shift)});
-      return true;
+  const unsigned Mask = 0xffff;
+
+  auto tryExpansion = [&](uint64_t C, unsigned N) {
+    const unsigned Imm0 = C & Mask;
+    const unsigned Imm16 = (C >> 16) & Mask;
+
+    // If both 16-bit halves are non-zero, materializing Base needs MOVZ+MOVK
+    // and the whole expansion takes three instructions.
+    if (Imm0 != 0 && Imm16 != 0 && !AllowThreeSequence)
+      return false;
+
+    if (Imm0 != 0) {
+      Insn.push_back({AArch64::MOVZXi, Imm0, 0});
+      if (Imm16 != 0)
+        Insn.push_back({AArch64::MOVKXi, Imm16, 16});
+    } else {
+      Insn.push_back({AArch64::MOVZXi, Imm16, 16});
     }
+
+    Insn.push_back(
+        {AArch64::ORRXrs, 0, AArch64_AM::getShifterImm(AArch64_AM::LSL, N)});
+    return true;
+  };
+
+  for (unsigned N = 17; N < 48; ++N) {
+    if ((Base | (Base << N)) == Imm && tryExpansion(Base, N))
+      return true;
   }
 
   return false;
@@ -696,6 +742,10 @@ void AArch64_IMM::expandMOVImm(uint64_t Imm, unsigned BitSize,
   if (tryCopyWithNegation(Imm, /*AllowThreeSequence=*/false, Insn))
     return;
 
+  // Attempt to use a base value with an ORR of a shifted copy of itself.
+  if (tryOrrWithShiftedCopy(Imm, /*AllowThreeSequence=*/false, Insn))
+    return;
+
   // FIXME: Add more two-instruction sequences.
 
   // Three instruction sequences.
@@ -727,7 +777,7 @@ void AArch64_IMM::expandMOVImm(uint64_t Imm, unsigned BitSize,
   if (tryCopyWithNegation(Imm, /*AllowThreeSequence=*/true, Insn))
     return;
 
-  if (tryShiftedCopy(UImm, Insn))
+  if (tryOrrWithShiftedCopy(Imm, /*AllowThreeSequence=*/true, Insn))
     return;
 
   // We found no possible two or three instruction sequence; use the general
