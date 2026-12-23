@@ -550,12 +550,11 @@ Sections:
 // Test that an entry point inside a symbol gets the symbol's address class,
 // here microMIPS, even without the low bit that marks microMIPS code.  Only an
 // entry point that no symbol from the object file contains gets a class of its
-// own, see GetSymtab_NoSymEntryPointArmAddressClass.  This uses MIPS because
-// the entry point's own class (eCode, without the low bit) differs from the
-// symbol's; on Arm, a Thumb entry point's low bit gives the same class as its
-// function.  The "0x0" case relies on a function without a size extending to
-// the end of its section.
-TEST_F(ObjectFileELFTest, EntryPointInASymbolHasTheSymbolsAddressClass) {
+// own, see GetSymtab_NoSymEntryPointArmAddressClass.  Without the low bit, the
+// entry point's own class would be eCode, so the test fails if that one is
+// used.  The "0x0" case relies on a function without a size extending to the
+// end of its section.
+TEST_F(ObjectFileELFTest, EntryPointInASymbolHasTheSymbolsAddressClassMIPS) {
   for (const char *size : {"0x20", "0x0"}) {
     SCOPED_TRACE(size);
     auto ExpectedFile = TestFile::fromYaml(llvm::formatv(R"(
@@ -581,6 +580,50 @@ Symbols:
     Value:           0x1000
     Size:            {0}
     Other:           [ STO_MIPS_MICROMIPS ]
+...
+)",
+                                                         size)
+                                               .str());
+    ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+    auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+    for (addr_t file_addr : {0x1008, 0x1010}) {
+      Address addr;
+      ASSERT_TRUE(module_sp->ResolveFileAddress(file_addr, addr)) << file_addr;
+      EXPECT_EQ(addr.GetAddressClass(), AddressClass::eCodeAlternateISA)
+          << file_addr;
+    }
+  }
+}
+
+// Test the same on Arm, with an entry point inside a Thumb function but without
+// the low bit, so that its own class would be Arm.  A Thumb entry point, with
+// the low bit, would get the Thumb class either way.
+TEST_F(ObjectFileELFTest, EntryPointInASymbolHasTheSymbolsAddressClassArm) {
+  for (const char *size : {"0x20", "0x0"}) {
+    SCOPED_TRACE(size);
+    auto ExpectedFile = TestFile::fromYaml(llvm::formatv(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_ARM
+  Flags:           [ EF_ARM_EABI_VER5 ]
+  Entry:           0x1008
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Size:            0x20
+Symbols:
+  - Name:            thumb_function
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1001
+    Size:            {0}
 ...
 )",
                                                          size)
