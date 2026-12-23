@@ -52711,7 +52711,8 @@ static SDValue combineShiftRightLogical(SDNode *N, SelectionDAG &DAG,
       CC = ISD::SETEQ;
     else
       X = N0;
-    if (X.getOpcode() == ISD::VECREDUCE_UMAX) {
+    if (X.getOpcode() == ISD::VECREDUCE_OR ||
+        X.getOpcode() == ISD::VECREDUCE_UMAX) {
       SDValue V = X.getOperand(0);
       EVT VecVT = V.getValueType();
       if (DAG.getTargetLoweringInfo().isTypeLegal(VecVT) &&
@@ -57757,7 +57758,15 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
                    Use.getUser()->isPredecessorOf(ShAmt.getNode());
           })) {
         EVT PtrVT = Ld->getBasePtr().getValueType();
-        SDValue PtrBitOfs = DAG.getZExtOrTrunc(ShAmt, DL, PtrVT);
+        // KnownAmt only holds if ShAmt isn't poison, but the new load must not
+        // use a poison offset. Freeze ShAmt if it may be poison and clear its
+        // known zero bits, so the offset stays in range whatever its value.
+        EVT AmtVT = ShAmt.getValueType();
+        SDValue SafeAmt =
+            DAG.getNode(ISD::AND, DL, AmtVT,
+                        DAG.getFreeze(ShAmt, UndefPoisonKind::PoisonOnly),
+                        DAG.getConstant(~KnownAmt.Zero, DL, AmtVT));
+        SDValue PtrBitOfs = DAG.getZExtOrTrunc(SafeAmt, DL, PtrVT);
         SDValue PtrByteOfs =
             DAG.getNode(ISD::SRL, DL, PtrVT, PtrBitOfs,
                         DAG.getShiftAmountConstant(3, PtrVT, DL));
