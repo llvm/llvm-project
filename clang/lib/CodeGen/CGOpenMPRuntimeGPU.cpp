@@ -579,6 +579,7 @@ static bool hasNestedSPMDDirective(ASTContext &Ctx,
     case OMPD_taskyield:
     case OMPD_barrier:
     case OMPD_taskwait:
+    case OMPD_taskgraph:
     case OMPD_taskgroup:
     case OMPD_atomic:
     case OMPD_flush:
@@ -669,6 +670,7 @@ static bool supportsSPMDExecutionMode(ASTContext &Ctx,
   case OMPD_taskyield:
   case OMPD_barrier:
   case OMPD_taskwait:
+  case OMPD_taskgraph:
   case OMPD_taskgroup:
   case OMPD_atomic:
   case OMPD_flush:
@@ -1480,6 +1482,30 @@ void CGOpenMPRuntimeGPU::emitBarrierCall(CodeGenFunction &CGF,
   CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
                           CGM.getModule(), OMPRTL___kmpc_barrier),
                       Args);
+}
+
+void CGOpenMPRuntimeGPU::emitTaskgraphCall(CodeGenFunction &CGF,
+                                           SourceLocation Loc,
+                                           const OMPExecutableDirective &D,
+                                           const RegionCodeGenTy &BodyGen) {
+  // The encountering thread runs the outlined body, so locals it shares with
+  // other threads must be globalized.
+  class GlobalizationActionTy final : public PrePostActionTy {
+    SourceLocation Loc;
+
+  public:
+    explicit GlobalizationActionTy(SourceLocation Loc) : Loc(Loc) {}
+    void Enter(CodeGenFunction &CGF) override {
+      static_cast<CGOpenMPRuntimeGPU &>(CGF.CGM.getOpenMPRuntime())
+          .emitGenericVarsProlog(CGF, Loc);
+    }
+    void Exit(CodeGenFunction &CGF) override {
+      static_cast<CGOpenMPRuntimeGPU &>(CGF.CGM.getOpenMPRuntime())
+          .emitGenericVarsEpilog(CGF);
+    }
+  } Action(Loc);
+  BodyGen.setAction(Action);
+  CGOpenMPRuntime::emitTaskgraphCall(CGF, Loc, D, BodyGen);
 }
 
 void CGOpenMPRuntimeGPU::emitCriticalRegion(

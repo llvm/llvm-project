@@ -2131,7 +2131,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   semantic checks, which caused spurious `reverse_offload` errors.
 - Fixed a crash on `cancel taskgroup` inside a `masked taskloop` directive. (#GH154552)
 - Added parsing and semantic analysis for the OpenMP 6.0 `taskgraph`
-  directive. Code generation is not supported yet.
+  directive. The region currently runs as a `taskgroup` region (unless
+  `nogroup` is specified). There is no record/replay support yet.
 - Added the OpenMP 6.1 `#pragma omp flatten` loop transformation and the
   `depth` clause. Flatten combines perfectly nested canonical loops into one
   loop. `depth(k)` selects how many outermost loops to combine (default 2).
