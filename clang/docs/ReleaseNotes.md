@@ -670,6 +670,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Improvements to Clang's diagnostics
 
+- The `translation unit is too large for Clang to process: ran out of source
+  locations` error now reports a source location and the per-file
+  source-location usage breakdown when the address space is exhausted by macro
+  expansion, matching the existing behavior for included files.
+
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 
@@ -1584,6 +1589,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed incorrect manglings and redefinition errors when a non-type template
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
+
+- Fixed a spurious "inline declaration of X follows non-inline definition"
+  error when a function template or variable is declared without `inline` in
+  one imported module and defined `inline` in another, and its headers are
+  then included textually. Whether the error appeared depended on the import
+  order. (#GH252028)
 
 #### Bug Fixes to AST Handling
 
