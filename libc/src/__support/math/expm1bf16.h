@@ -23,7 +23,7 @@
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/FPUtil/polyeval.h"
-#include "src/__support/FPUtil/rounding_mode.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/expbf16_utils.h"
@@ -31,6 +31,29 @@
 namespace LIBC_NAMESPACE_DECL {
 
 namespace math {
+
+namespace expm1bf16_internal {
+
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+LIBC_INLINE_VAR constexpr fputil::ExceptValues<bfloat16, 4> EXPM1BF16_EXCEPTS =
+    {{
+        // (input, RZ output, RU offset, RD offset, RN offset)
+        // x = 0x3EBF (0.373046875)
+        // MPFR: RU=0x3EE8, RD=0x3EE7, RZ=0x3EE7, RN=0x3EE8
+        {0x3EBFU, 0x3EE7U, 1U, 0U, 1U},
+        // x = 0x419D (19.625)
+        // MPFR: RU=0x4DA0, RD=0x4D9F, RZ=0x4D9F, RN=0x4D9F
+        {0x419DU, 0x4D9FU, 1U, 0U, 0U},
+        // x = 0x41F9 (31.125)
+        // MPFR: RU=0x55F0, RD=0x55EF, RZ=0x55EF, RN=0x55F0
+        {0x41F9U, 0x55EFU, 1U, 0U, 1U},
+        // x = 0xBE66 (-0.224609375)
+        // MPFR: RU=0xBE4D, RD=0xBE4E, RZ=0xBE4D, RN=0xBE4E
+        {0xBE66U, 0xBE4DU, 0U, 1U, 1U},
+    }};
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
+} // namespace expm1bf16_internal
 
 LIBC_INLINE bfloat16 expm1bf16(bfloat16 x) {
   using FPBits = fputil::FPBits<bfloat16>;
@@ -90,23 +113,8 @@ LIBC_INLINE bfloat16 expm1bf16(bfloat16 x) {
   }
 
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  constexpr fputil::ExceptValues<bfloat16, 4> EXPM1BF16_EXCEPTS = {{
-      // (input, RZ output, RU offset, RD offset, RN offset)
-      // x = 0x3EBF (0.373046875)
-      // MPFR: RU=0x3EE8, RD=0x3EE7, RZ=0x3EE7, RN=0x3EE8
-      {0x3EBFU, 0x3EE7U, 1U, 0U, 1U},
-      // x = 0x419D (19.625)
-      // MPFR: RU=0x4DA0, RD=0x4D9F, RZ=0x4D9F, RN=0x4D9F
-      {0x419DU, 0x4D9FU, 1U, 0U, 0U},
-      // x = 0x41F9 (31.125)
-      // MPFR: RU=0x55F0, RD=0x55EF, RZ=0x55EF, RN=0x55F0
-      {0x41F9U, 0x55EFU, 1U, 0U, 1U},
-      // x = 0xBE66 (-0.224609375)
-      // MPFR: RU=0xBE4D, RD=0xBE4E, RZ=0xBE4D, RN=0xBE4E
-      {0xBE66U, 0xBE4DU, 0U, 1U, 1U},
-  }};
-
-  if (auto r = EXPM1BF16_EXCEPTS.lookup(x_u); LIBC_UNLIKELY(r.has_value()))
+  if (auto r = expm1bf16_internal::EXPM1BF16_EXCEPTS.lookup(x_u);
+      LIBC_UNLIKELY(r.has_value()))
     return r.value();
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 

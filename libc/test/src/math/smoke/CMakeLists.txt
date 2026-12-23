@@ -4739,6 +4739,7 @@ add_fp_unittest(
     libc.src.math.expm1bf16
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
