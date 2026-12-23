@@ -150,3 +150,10 @@ spirv.func @function_pointer_calls(%fp: !spirv.ptr<(i32, i1, f64) -> i32, CodeSe
   %0 = spirv.INTEL.FunctionPointerCall %fp(%arg0, %arg1, %arg2) : !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>, (i32, i1, f64) -> i32
   spirv.ReturnValue %0 : i32
 }
+
+// CHECK-LABEL: llvm.func @function_call_fast_math
+spirv.func @function_call_fast_math(%arg0: vector<2xi64>, %arg1: vector<2xf32>) "None" {
+  // CHECK: llvm.call @value_vector(%{{.*}}, %{{.*}}) {fastmathFlags = #llvm.fastmath<nnan>} : (vector<2xi64>, vector<2xf32>) -> vector<2xf32>
+  %0 = spirv.FunctionCall @value_vector(%arg0, %arg1) {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN>} : (vector<2xi64>, vector<2xf32>) -> vector<2xf32>
+  spirv.Return
+}

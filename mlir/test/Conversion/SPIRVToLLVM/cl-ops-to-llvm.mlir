@@ -266,3 +266,16 @@ spirv.func @cl_printf(%fmt: !spirv.ptr<i8, UniformConstant>, %arg0: i32, %arg1: 
   %1 = spirv.CL.printf %fmt : !spirv.ptr<i8, UniformConstant> -> i32
   spirv.Return
 }
+
+//===----------------------------------------------------------------------===//
+// NoSignedWrap and FPFastMathMode decorations
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @cl_flags
+spirv.func @cl_flags(%arg0: f32, %arg1: i32) "None" {
+  // CHECK: llvm.intr.maxnum(%{{.*}}, %{{.*}}) fastmath<nsz> : (f32, f32) -> f32
+  %0 = spirv.CL.fmax %arg0, %arg0 {fp_fast_math_mode = #spirv.fastmath_mode<NSZ>} : f32
+  // CHECK: "llvm.intr.abs"(%{{.*}}) <{is_int_min_poison = true}> : (i32) -> i32
+  %1 = spirv.CL.s_abs %arg1 : i32 {no_signed_wrap}
+  spirv.Return
+}

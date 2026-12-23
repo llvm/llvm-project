@@ -491,3 +491,39 @@ spirv.func @snegate_unsigned_vector(%arg0: vector<4xui32>) "None" {
   %0 = spirv.SNegate %arg0 : vector<4xui32>
   spirv.Return
 }
+
+//===----------------------------------------------------------------------===//
+// NoSignedWrap, NoUnsignedWrap and FPFastMathMode decorations
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @integer_wrap_flags
+spirv.func @integer_wrap_flags(%arg0: i32, %arg1: vector<2xi64>, %arg2: vector<2xi64>) "None" {
+  // CHECK: llvm.add %{{.*}}, %{{.*}} overflow<nsw, nuw> : i32
+  %0 = spirv.IAdd %arg0, %arg0 {no_signed_wrap, no_unsigned_wrap} : i32
+  // CHECK: llvm.sub %{{.*}}, %{{.*}} overflow<nuw> : vector<2xi64>
+  %1 = spirv.ISub %arg1, %arg2 {no_unsigned_wrap} : vector<2xi64>
+  // CHECK: llvm.mul %{{.*}}, %{{.*}} overflow<nsw> : i32
+  %2 = spirv.IMul %arg0, %arg0 {no_signed_wrap} : i32
+  // CHECK: llvm.sub %{{.*}}, %{{.*}} overflow<nsw> : i32
+  %3 = spirv.SNegate %arg0 {no_signed_wrap} : i32
+  // CHECK: llvm.add %{{.*}}, %{{.*}} overflow<nsw, nuw> : i32
+  %4 = spirv.IAdd %arg0, %arg0 {no_unsigned_wrap, overflowFlags = #llvm.overflow<nsw>} : i32
+  spirv.Return
+}
+
+// CHECK-LABEL: @fast_math_flags
+spirv.func @fast_math_flags(%arg0: f32, %arg1: vector<4xf32>) "None" {
+  // CHECK: llvm.fdiv %{{.*}}, %{{.*}} fastmath<nnan, ninf, nsz, arcp> : vector<4xf32>
+  %0 = spirv.FDiv %arg1, %arg1 {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN|NotInf|NSZ|AllowRecip>} : vector<4xf32>
+  // CHECK: llvm.fmul %{{.*}}, %{{.*}} fastmath<fast> : f32
+  %1 = spirv.FMul %arg0, %arg0 {fp_fast_math_mode = #spirv.fastmath_mode<Fast>} : f32
+  // CHECK: llvm.fneg %{{.*}} fastmath<contract, reassoc> : f32
+  %2 = spirv.FNegate %arg0 {fp_fast_math_mode = #spirv.fastmath_mode<AllowContract|AllowReassoc|AllowTransform>} : f32
+  // CHECK: llvm.fmul %{{.*}}, %{{.*}} fastmath<nsz> : vector<4xf32>
+  %3 = spirv.VectorTimesScalar %arg1, %arg0 {fp_fast_math_mode = #spirv.fastmath_mode<NSZ>} : (vector<4xf32>, f32) -> vector<4xf32>
+  // CHECK: llvm.fadd %{{.*}}, %{{.*}} fastmath<nsz> : f32
+  %4 = spirv.FAdd %arg0, %arg0 {fp_fast_math_mode = #spirv.fastmath_mode<NSZ|AllowReassoc>} : f32
+  // CHECK: llvm.fadd %{{.*}}, %{{.*}} fastmath<nnan, nsz> : f32
+  %5 = spirv.FAdd %arg0, %arg0 {fastmathFlags = #llvm.fastmath<nnan>, fp_fast_math_mode = #spirv.fastmath_mode<NSZ>} : f32
+  spirv.Return
+}

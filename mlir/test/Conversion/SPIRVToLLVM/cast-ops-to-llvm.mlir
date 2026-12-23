@@ -245,3 +245,12 @@ spirv.func @generic_cast_to_ptr_explicit(%arg0 : !spirv.ptr<vector<2xi32>, Gener
   %0 = spirv.GenericCastToPtrExplicit %arg0 : !spirv.ptr<vector<2xi32>, Generic> to !spirv.ptr<vector<2xi32>, CrossWorkgroup>
   spirv.Return
 }
+
+// CHECK-LABEL: @fconvert_fast_math
+spirv.func @fconvert_fast_math(%arg0: f64, %arg1: f16) "None" {
+  // CHECK: llvm.fptrunc %{{.*}} fastmath<nnan> : f64 to f32
+  %0 = spirv.FConvert %arg0 {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN>} : f64 to f32
+  // CHECK: llvm.fpext %{{.*}} fastmath<nnan> : f16 to f32
+  %1 = spirv.FConvert %arg1 {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN>} : f16 to f32
+  spirv.Return
+}

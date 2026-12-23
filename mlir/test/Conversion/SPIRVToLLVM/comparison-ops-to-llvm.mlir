@@ -396,3 +396,10 @@ spirv.func @f_unord_not_equal_vector(%arg0: vector<4xf64>, %arg1: vector<4xf64>)
   %0 = spirv.FUnordNotEqual %arg0, %arg1 : vector<4xf64>
   spirv.Return
 }
+
+// CHECK-LABEL: @f_ord_less_than_fast_math
+spirv.func @f_ord_less_than_fast_math(%arg0: f32, %arg1: f32) "None" {
+  // CHECK: llvm.fcmp "olt" %{{.*}}, %{{.*}} fastmath<nnan> : f32
+  %0 = spirv.FOrdLessThan %arg0, %arg1 : f32 {fp_fast_math_mode = #spirv.fastmath_mode<NotNaN>}
+  spirv.Return
+}
