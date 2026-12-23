@@ -224,7 +224,7 @@ void OneScalarOp() {
   four_ll ? four_ll : some_ll;
 }
 
-// GH63735: boolean vector condition with a wider result element type.
+// PR63735: boolean vector condition with a wider result element type.
 // CHECK-LABEL: define dso_local void @_Z19BoolVectorConditionv(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
