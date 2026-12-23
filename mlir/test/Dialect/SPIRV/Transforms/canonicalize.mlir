@@ -2592,3 +2592,28 @@ func.func @cannot_canonicalize_selection_op_5(%cond: i1, %ptr: !spirv.untyped_pt
   }
   spirv.Return
 }
+
+// -----
+
+// CHECK-LABEL: cannot_canonicalize_selection_op_6
+
+// The selection yields a value that is still used.
+func.func @cannot_canonicalize_selection_op_6(%cond: i1, %ptr: !spirv.ptr<i32, Function>, %a: i32, %b: i32) -> i32 {
+  // CHECK: %[[RES:.*]] = spirv.mlir.selection -> i32 {
+  %res = spirv.mlir.selection -> i32 {
+    spirv.BranchConditional %cond, ^then, ^else
+
+  ^then:
+    spirv.Store "Function" %ptr, %a : i32
+    spirv.Branch ^merge(%a : i32)
+
+  ^else:
+    spirv.Store "Function" %ptr, %b : i32
+    spirv.Branch ^merge(%b : i32)
+
+  ^merge(%m: i32):
+    spirv.mlir.merge %m : i32
+  }
+  // CHECK: return %[[RES]] : i32
+  return %res : i32
+}

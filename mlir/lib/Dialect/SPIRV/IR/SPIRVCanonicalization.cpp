@@ -1258,6 +1258,10 @@ struct ConvertSelectionOpToSelect final : OpRewritePattern<spirv::SelectionOp> {
   LogicalResult matchAndRewrite(spirv::SelectionOp selectionOp,
                                 PatternRewriter &rewriter) const override {
     Operation *op = selectionOp.getOperation();
+    // The rewrite erases the selection, so its results must be unused.
+    if (!op->use_empty())
+      return failure();
+
     Region &body = op->getRegion(0);
     // Verifier allows an empty region for `spirv.mlir.selection`.
     if (body.empty()) {
