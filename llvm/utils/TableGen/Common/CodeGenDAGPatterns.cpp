@@ -2160,34 +2160,6 @@ TreePatternNodePtr TreePatternNode::clone() const {
   return New;
 }
 
-void TreePatternNode::resolveAllOnes(TreePattern &TP) {
-  if (!isLeaf()) {
-    for (TreePatternNode &Child : children())
-      Child.resolveAllOnes(TP);
-    return;
-  }
-
-  const auto *Def = dyn_cast<DefInit>(getLeafValue());
-  if (!Def || Def->getDef()->getName() != "immAllOnes")
-    return;
-
-  const ValueTypeByHwMode TypeByMode = getType(0);
-  const bool IsVector = TypeByMode.begin()->second.isVector();
-  if (any_of(TypeByMode, [IsVector](const auto &ModeAndVT) {
-        return ModeAndVT.second.isVector() != IsVector;
-      })) {
-    TP.error("immAllOnes requires a consistently scalar or vector type across "
-             "hardware modes");
-    return;
-  }
-
-  RecordKeeper &Records = Def->getRecordKeeper();
-  if (IsVector)
-    OperatorOrVal = Records.getDef("immAllOnesV")->getDefInit();
-  else
-    OperatorOrVal = IntInit::get(Records, -1);
-}
-
 /// RemoveAllTypes - Recursively strip all the types of this tree.
 void TreePatternNode::RemoveAllTypes() {
   // Reset to unknown type.
@@ -3257,9 +3229,37 @@ TreePatternNodePtr TreePattern::ParseTreePattern(const Init *TheInit,
 /// more type generic things and have useless type casts fold away.
 ///
 /// This returns true if any change is made.
-static bool SimplifyTree(TreePatternNodePtr &N) {
-  if (N->isLeaf())
-    return false;
+static bool SimplifyTree(TreePatternNodePtr &N, TreePattern &TP) {
+  if (N->isLeaf()) {
+    // immAllOnes becomes -1 or immAllOnesV once its type is resolved.
+    const auto *Def = dyn_cast<DefInit>(N->getLeafValue());
+    if (!Def || Def->getDef()->getName() != "immAllOnes" ||
+        !N->getExtType(0).isValueTypeByHwMode(true) ||
+        !N->getExtType(0).isPossible())
+      return false;
+
+    const ValueTypeByHwMode VT =
+        N->getExtType(0).getValueTypeByHwMode(/*SkipEmpty=*/true);
+    bool IsVector = VT.begin()->second.isVector();
+    if (any_of(VT, [IsVector](const auto &ModeAndVT) {
+          return ModeAndVT.second.isVector() != IsVector;
+        })) {
+      TP.error("immAllOnes requires a consistently scalar or vector type "
+               "across hardware modes");
+      return false;
+    }
+
+    RecordKeeper &Records = Def->getRecordKeeper();
+    const Init *Val = IsVector
+                          ? static_cast<const Init *>(
+                                Records.getDef("immAllOnesV")->getDefInit())
+                          : IntInit::get(Records, -1);
+    TreePatternNodePtr New = makeIntrusiveRefCnt<TreePatternNode>(Val, 1);
+    New->setName(N->getName());
+    New->setType(0, N->getExtType(0));
+    N = std::move(New);
+    return true;
+  }
 
   // If we have a bitconvert with a resolved type and if the source and
   // destination types are the same, then the bitconvert is useless, remove it.
@@ -3283,14 +3283,14 @@ static bool SimplifyTree(TreePatternNodePtr &N) {
       return false;
     }
     N = N->getChildShared(0);
-    SimplifyTree(N);
+    SimplifyTree(N, TP);
     return true;
   }
 
   // Walk all children.
   bool MadeChange = false;
   for (unsigned i = 0, e = N->getNumChildren(); i != e; ++i)
-    MadeChange |= SimplifyTree(N->getChildSharedPtr(i));
+    MadeChange |= SimplifyTree(N->getChildSharedPtr(i), TP);
 
   return MadeChange;
 }
@@ -3308,7 +3308,7 @@ bool TreePattern::InferAllTypes(
     MadeChange = false;
     for (TreePatternNodePtr &Tree : Trees) {
       MadeChange |= Tree->ApplyTypeConstraints(*this, false);
-      MadeChange |= SimplifyTree(Tree);
+      MadeChange |= SimplifyTree(Tree, *this);
     }
 
     // If there are constraints on our named nodes, apply them.
@@ -4525,13 +4525,6 @@ void CodeGenDAGPatterns::ParseOnePattern(
     Result.error("Could not infer all types in pattern result!");
   }
 
-  // immAllOnes depends on the inferred type.
-  if (InferredAllPatternTypes) {
-    for (const TreePatternNodePtr &T : Pattern.getTrees())
-      if (T->hasPossibleType())
-        T->resolveAllOnes(Pattern);
-  }
-  
   if (Pattern.hasError())
     return;
 

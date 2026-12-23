@@ -797,9 +797,6 @@ public: // Higher level manipulation routines.
   ///
   TreePatternNodePtr clone() const;
 
-  /// Resolve type-dependent all-ones operands after type inference.
-  void resolveAllOnes(TreePattern &TP);
-
   /// RemoveAllTypes - Recursively strip all the types of this tree.
   void RemoveAllTypes();
 
