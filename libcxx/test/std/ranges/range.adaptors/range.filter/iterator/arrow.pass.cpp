@@ -49,6 +49,25 @@ struct WithArrowOperator {
 };
 static_assert(std::input_iterator<WithArrowOperator>);
 
+struct WithNonConstArrowOperator {
+  using iterator_category = std::input_iterator_tag;
+  using difference_type   = std::ptrdiff_t;
+  using value_type        = XYPoint;
+
+  constexpr explicit WithNonConstArrowOperator(XYPoint* p) : p_(p) {}
+  constexpr XYPoint& operator*() const { return *p_; }
+  constexpr XYPoint* operator->() { return p_; } // not const-qualified
+  constexpr WithNonConstArrowOperator& operator++() {
+    ++p_;
+    return *this;
+  }
+  constexpr WithNonConstArrowOperator operator++(int) { return WithNonConstArrowOperator(p_++); }
+
+  friend constexpr XYPoint* base(WithNonConstArrowOperator const& i) { return i.p_; }
+  XYPoint* p_;
+};
+static_assert(std::input_iterator<WithNonConstArrowOperator>);
+
 struct WithNonCopyableIterator : std::ranges::view_base {
   struct iterator {
     using iterator_category = std::input_iterator_tag;
@@ -119,6 +138,9 @@ constexpr bool tests() {
     check_no_arrow.operator()<bidirectional_iterator<XYPoint*>>();
     check_no_arrow.operator()<random_access_iterator<XYPoint*>>();
     check_no_arrow.operator()<int*>();
+
+    // LWG4112: has-arrow requires operator-> to be callable on a const iterator.
+    check_no_arrow.operator()<WithNonConstArrowOperator>();
   }
 
   // Make sure filter_view::iterator doesn't have operator-> if the

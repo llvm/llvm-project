@@ -154,9 +154,21 @@ private:
 
   ComplexRendererFns
   selectVSplatImmHelper(MachineOperand &Root,
-                        function_ref<bool(int64_t)> ValidateImm) const;
+                        function_ref<bool(int64_t)> ValidateImm,
+                        bool Decrement = false, bool Negate = false) const;
   ComplexRendererFns selectVSplatSimm5(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatSimm5Plus1(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatSimm5Plus1NonZero(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatNegSimm5Plus1(MachineOperand &Root) const;
+  ComplexRendererFns selectVSplatUimm(MachineOperand &Root,
+                                      unsigned Bits) const;
+  template <unsigned Bits>
+  ComplexRendererFns selectVSplatUimmBits(MachineOperand &Root) const {
+    return selectVSplatUimm(Root, Bits);
+  }
+  ComplexRendererFns selectVSplat(MachineOperand &Root) const;
 
+  ComplexRendererFns selectVMNOTOp(MachineOperand &Root) const;
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
   template <unsigned ShAmt>
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root) const {
@@ -450,35 +462,121 @@ RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
   return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
 }
 
+// Return the scalar splatted by Reg, or an invalid register. This is the
+// source of a G_SPLAT_VECTOR, or of a G_VMV_V_X_VL with an undef passthru. As
+// in findVSplat in SelectionDAG, the VL operand is not checked.
+static Register findVSplatScalar(Register Reg, const MachineRegisterInfo &MRI) {
+  Register ScalarReg;
+  if (mi_match(Reg, MRI, m_GSplatVector(m_Reg(ScalarReg))))
+    return ScalarReg;
+  const MachineInstr *MI = MRI.getVRegDef(Reg);
+  if (MI && MI->getOpcode() == RISCV::G_VMV_V_X_VL &&
+      mi_match(MI->getOperand(1).getReg(), MRI, m_GImplicitDef()))
+    return MI->getOperand(2).getReg();
+  return Register();
+}
+
 InstructionSelector::ComplexRendererFns
 RISCVInstructionSelector::selectVSplatImmHelper(
-    MachineOperand &Root, function_ref<bool(int64_t)> ValidateImm) const {
+    MachineOperand &Root, function_ref<bool(int64_t)> ValidateImm,
+    bool Decrement, bool Negate) const {
   if (!Root.isReg())
     return std::nullopt;
 
   // Instructions are selected bottom-up, so a splat used by the instruction
-  // being selected is still a G_SPLAT_VECTOR.
-  MachineInstr *Splat = MRI->getVRegDef(Root.getReg());
-  if (!Splat || Splat->getOpcode() != TargetOpcode::G_SPLAT_VECTOR)
-    return std::nullopt;
-
-  std::optional<int64_t> CstVal =
-      getIConstantVRegSExtVal(Splat->getOperand(1).getReg(), *MRI);
-  if (!CstVal)
+  // being selected is still a G_SPLAT_VECTOR or G_VMV_V_X_VL.
+  Register ScalarReg = findVSplatScalar(Root.getReg(), *MRI);
+  int64_t CstVal;
+  if (!ScalarReg || !mi_match(ScalarReg, *MRI, m_ICst(CstVal)))
     return std::nullopt;
 
   // The scalar is truncated to the element width, so sign-extend from there.
   unsigned EltSize = MRI->getType(Root.getReg()).getScalarSizeInBits();
-  int64_t ImmVal = SignExtend64(*CstVal, EltSize);
+  int64_t ImmVal = SignExtend64(CstVal, EltSize);
   if (!ValidateImm(ImmVal))
     return std::nullopt;
+
+  // The plus1 patterns encode the immediate minus one, e.g. x < C as
+  // vmsle.vi with C - 1.
+  if (Decrement)
+    --ImmVal;
+
+  if (Negate)
+    ImmVal = -ImmVal;
 
   return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
 }
 
 InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatUimm(MachineOperand &Root,
+                                           unsigned Bits) const {
+  return selectVSplatImmHelper(
+      Root, [Bits](int64_t Imm) { return isUIntN(Bits, Imm); });
+}
+
+InstructionSelector::ComplexRendererFns
 RISCVInstructionSelector::selectVSplatSimm5(MachineOperand &Root) const {
   return selectVSplatImmHelper(Root, [](int64_t Imm) { return isInt<5>(Imm); });
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatSimm5Plus1(MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatSimm5Plus1NonZero(
+    MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm != 0 && Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplatNegSimm5Plus1(
+    MachineOperand &Root) const {
+  return selectVSplatImmHelper(
+      Root, [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
+      /*Decrement=*/false, /*Negate=*/true);
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVSplat(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  Register ScalarReg = findVSplatScalar(Root.getReg(), *MRI);
+  if (!ScalarReg)
+    return std::nullopt;
+
+  // Only integer splats. FP splats are matched by the .vf patterns.
+  if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::GPRBRegBankID)
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
+}
+
+// Match a G_XOR with a G_VMSET_VL operand and return the other operand.
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVMNOTOp(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  MachineInstr *Xor = MRI->getVRegDef(Root.getReg());
+  if (!Xor || Xor->getOpcode() != TargetOpcode::G_XOR)
+    return std::nullopt;
+
+  for (unsigned I : {1, 2}) {
+    MachineInstr *Def = MRI->getVRegDef(Xor->getOperand(I).getReg());
+    if (Def && Def->getOpcode() == RISCV::G_VMSET_VL) {
+      Register Src = Xor->getOperand(3 - I).getReg();
+      return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(Src); }}};
+    }
+  }
+
+  return std::nullopt;
 }
 
 InstructionSelector::ComplexRendererFns
@@ -1268,26 +1366,25 @@ bool RISCVInstructionSelector::selectSplatVector(MachineInstr &MI) {
   Register DstReg = MI.getOperand(0).getReg();
   Register ScalarReg = MI.getOperand(1).getReg();
 
-  // Only integer splats for now. FP splats (scalar on FPRB) need vfmv.v.f.
-  if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::GPRBRegBankID)
-    return false;
+  bool IsFP =
+      RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() == RISCV::FPRBRegBankID;
 
-  // Lower to G_VMV_V_X_VL with an undef passthru and VL = VLMAX, as
-  // RISCVDAGToDAGISel::PreprocessISelDAG does for SPLAT_VECTOR.
+  // Lower to G_VMV_V_X_VL or G_VFMV_V_F_VL with an undef passthru and
+  // VL = VLMAX, as RISCVDAGToDAGISel::PreprocessISelDAG does for SPLAT_VECTOR.
   MachineIRBuilder MIB(MI);
   LLT VecTy = MRI->getType(DstReg);
   auto Passthru = MIB.buildUndef(VecTy);
   MRI->setRegBank(Passthru.getReg(0), RBI.getRegBank(RISCV::VRBRegBankID));
   auto VL = MIB.buildConstant(LLT::integer(STI.getXLen()), -1);
   MRI->setRegBank(VL.getReg(0), RBI.getRegBank(RISCV::GPRBRegBankID));
-  auto Vmv =
-      MIB.buildInstr(RISCV::G_VMV_V_X_VL, {DstReg}, {Passthru, ScalarReg, VL});
-  MI.eraseFromParent();
+  auto Vmv = MIB.buildInstr(IsFP ? RISCV::G_VFMV_V_F_VL : RISCV::G_VMV_V_X_VL,
+                            {DstReg}, {Passthru, ScalarReg, VL});
 
   // Select the splat while VL is still a G_CONSTANT, so renderVLOp turns it
   // into VLMAX. The constant is then unused and can be removed.
   if (!selectImpl(*Vmv.getInstr(), *CoverageInfo))
     return false;
+  MI.eraseFromParent();
   assert(MRI->use_nodbg_empty(VL.getReg(0)) && "Expected VL to become VLMAX");
   VL->eraseFromParent();
   return selectImplicitDef(*Passthru.getInstr());
@@ -1622,7 +1719,8 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
       return false;
     }
 
-    return selectAddr(MI, GV->isDSOLocal(), GV->hasExternalWeakLinkage());
+    return selectAddr(MI, TM.shouldAssumeDSOLocal(GV),
+                      GV->hasExternalWeakLinkage());
   }
   case TargetOpcode::G_JUMP_TABLE:
   case TargetOpcode::G_CONSTANT_POOL:
@@ -1826,11 +1924,15 @@ bool RISCVInstructionSelector::replacePtrWithInt(MachineInstr &MI,
                                                  unsigned OpIdx) {
   MachineOperand &Op = MI.getOperand(OpIdx);
   Register PtrReg = Op.getReg();
-  assert(MRI->getType(PtrReg).isPointer() && "Operand is not a pointer!");
+  LLT PtrTy = MRI->getType(PtrReg);
+  assert(PtrTy.getScalarType().isPointer() && "Operand is not a pointer!");
 
+  // Pointers are XLEN bits wide, so a pointer (vector) has the same bits as an
+  // XLEN integer (vector). Keep the operand's shape and register bank.
   const LLT iXLen = LLT::integer(STI.getXLen());
-  Register IntReg = MRI->createGenericVirtualRegister(iXLen);
-  MRI->setRegBank(IntReg, RBI.getRegBank(RISCV::GPRBRegBankID));
+  LLT IntTy = PtrTy.isVector() ? PtrTy.changeElementType(iXLen) : iXLen;
+  Register IntReg = MRI->createGenericVirtualRegister(IntTy);
+  MRI->setRegBank(IntReg, *RBI.getRegBank(PtrReg, *MRI, TRI));
   MachineInstr *PtrToInt = BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
                                    TII.get(TargetOpcode::G_PTRTOINT), IntReg)
                                .addReg(PtrReg);
@@ -1847,6 +1949,16 @@ void RISCVInstructionSelector::preISelLower(MachineInstr &MI) {
     replacePtrWithInt(MI, 1);
     MI.setDesc(TII.get(TargetOpcode::G_ADD));
     MRI->setType(DstReg, iXLen);
+    break;
+  }
+  case TargetOpcode::G_ICMP: {
+    // The vector compare patterns only match integer vectors, so compare
+    // pointer vectors as integer vectors.
+    LLT Ty = MRI->getType(MI.getOperand(2).getReg());
+    if (Ty.isVector() && Ty.getElementType().isPointer()) {
+      replacePtrWithInt(MI, 2);
+      replacePtrWithInt(MI, 3);
+    }
     break;
   }
   case TargetOpcode::G_PTRMASK: {
@@ -1964,6 +2076,31 @@ bool RISCVInstructionSelector::isWorthFoldingAdd(Register AddResult) const {
 
 bool RISCVInstructionSelector::selectCopy(MachineInstr &MI) const {
   Register DstReg = MI.getOperand(0).getReg();
+  Register SrcReg = MI.getOperand(1).getReg();
+
+  // A scalar copy between the GPR and FPR banks is a real move. Emit the FMV
+  // instruction instead of leaving a cross-bank COPY for copyPhysReg.
+  bool ToFPR = isRegInFprb(DstReg);
+  if ((isRegInGprb(DstReg) && isRegInFprb(SrcReg)) ||
+      (ToFPR && isRegInGprb(SrcReg))) {
+    Register VReg = DstReg.isVirtual() ? DstReg : SrcReg;
+    unsigned Size = MRI->getType(VReg).getSizeInBits();
+    unsigned Opcode = 0;
+    if (Size == 16)
+      Opcode = ToFPR ? RISCV::FMV_H_X : RISCV::FMV_X_H;
+    else if (Size == 32)
+      Opcode = ToFPR ? RISCV::FMV_W_X : RISCV::FMV_X_W;
+    else if (Size == 64 && Subtarget->is64Bit())
+      Opcode = ToFPR ? RISCV::FMV_D_X : RISCV::FMV_X_D;
+    if (Opcode) {
+      MachineInstr *FMV = BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
+                                  TII.get(Opcode), DstReg)
+                              .addReg(SrcReg);
+      constrainSelectedInstRegOperands(*FMV, TII, TRI, RBI);
+      MI.eraseFromParent();
+      return true;
+    }
+  }
 
   if (DstReg.isPhysical())
     return true;
@@ -2350,6 +2487,10 @@ bool RISCVInstructionSelector::selectFPCompare(MachineInstr &MI) const {
   Register DstReg = CmpMI.getReg(0);
   Register LHS = CmpMI.getLHSReg();
   Register RHS = CmpMI.getRHSReg();
+
+  // Vector compares are selected by the imported patterns.
+  if (MRI->getType(LHS).isVector())
+    return false;
 
   unsigned Size = MRI->getType(LHS).getSizeInBits();
   assert((Size == 16 || Size == 32 || Size == 64) && "Unexpected size");

@@ -179,9 +179,8 @@ bool CodeGenAction::beginSourceFileAction() {
   // one.
   if (llvmModule)
     llvmModule.reset(nullptr);
-  llvmCtx = std::make_unique<llvm::LLVMContext>();
   CompilerInstance &ci = this->getInstance();
-  llvmCtx->getLibraryOptions().assign(ci.getLibraryOptions());
+  llvmCtx = std::make_unique<llvm::LLVMContext>(&ci.getLibraryOptions());
   mlir::DefaultTimingManager &timingMgr = ci.getTimingManager();
   mlir::TimingScope &timingScopeRoot = ci.getTimingScopeRoot();
 
@@ -309,7 +308,12 @@ bool CodeGenAction::beginSourceFileAction() {
   }
 
   // Create a parse tree and lower it to FIR
-  parseAndLowerTree(ci, lb);
+  if (!parseAndLowerTree(ci, lb)) {
+    unsigned diagID = ci.getDiagnostics().getCustomDiagID(
+        clang::DiagnosticsEngine::Error, "Lowering to FIR failed");
+    ci.getDiagnostics().Report(diagID);
+    return false;
+  }
 
   // Fetch module from lb, so we can set
   mlirModule = lb.getModuleAndRelease();
@@ -650,6 +654,7 @@ void CodeGenAction::lowerHLFIRToFIR() {
   if (ci.getInvocation().getLangOpts().OpenMPSimd)
     enableOpenMP = fir::EnableOpenMP::Simd;
   MLIRToLLVMPassPipelineConfig config(level);
+  config.CompensatedSum = opts.CompensatedSum;
   config.fpMaxminBehavior =
       ci.getInvocation().getLoweringOpts().getFPMaxminBehavior();
   // Give plugins a chance to register passes at the extension points.
@@ -828,9 +833,12 @@ void CodeGenAction::generateLLVMIR() {
   // Translate to LLVM IR
   mlir::TimingScope timingScopeLLVMIRGen = timingScopeRoot.nest(
       mlir::TimingIdentifier::get(timingIdLLVMIRGen, timingMgr));
-  std::optional<llvm::StringRef> moduleName = mlirModule->getName();
-  llvmModule = mlir::translateModuleToLLVMIR(
-      *mlirModule, *llvmCtx, moduleName ? *moduleName : "FIRModule");
+  llvm::StringRef moduleName = "FIRModule";
+  if (std::optional<llvm::StringRef> name = mlirModule->getName())
+    moduleName = *name;
+  else if (!getCurrentInput().isEmpty())
+    moduleName = getCurrentFile();
+  llvmModule = mlir::translateModuleToLLVMIR(*mlirModule, *llvmCtx, moduleName);
 
   if (!llvmModule) {
     unsigned diagID = ci.getDiagnostics().getCustomDiagID(
@@ -849,6 +857,9 @@ void CodeGenAction::generateLLVMIR() {
 
   if (opts.getFramePointer() != llvm::FramePointerKind::None)
     llvmModule->setFramePointer(opts.getFramePointer());
+
+  if (opts.UnwindTables)
+    llvmModule->setUwtable(llvm::UWTableKind(opts.UnwindTables));
 
   const TargetOptions &targetOpts = ci.getInvocation().getTargetOpts();
   const llvm::Triple triple(targetOpts.triple);

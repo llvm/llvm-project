@@ -99,39 +99,22 @@ bool BasicAAResult::invalidate(Function &Fn, const PreservedAnalyses &PA,
 // Useful predicates
 //===----------------------------------------------------------------------===//
 
-/// Returns the size of the object specified by V or UnknownSize if unknown.
-static std::optional<TypeSize> getObjectSize(const Value *V,
-                                             const DataLayout &DL,
-                                             const TargetLibraryInfo &TLI,
-                                             bool NullIsValidLoc,
-                                             bool RoundToAlign = false) {
-  ObjectSizeOpts Opts;
-  Opts.RoundToAlign = RoundToAlign;
-  Opts.NullIsUnknownSize = NullIsValidLoc;
-  if (std::optional<TypeSize> Size = getBaseObjectSize(V, DL, &TLI, Opts)) {
-    // FIXME: Remove this check, only exists to preserve previous behavior.
-    if (Size->isScalable())
-      return std::nullopt;
-    return Size;
-  }
-  return std::nullopt;
-}
-
 /// Return the minimal extent from \p V to the end of the underlying object,
 /// assuming the result is used in an aliasing query. E.g., we do use the query
 /// location size and the fact that null pointers cannot alias here.
 static TypeSize getMinimalExtentFrom(const Value &V,
                                      const LocationSize &LocSize,
-                                     const DataLayout &DL,
-                                     bool NullIsValidLoc) {
+                                     const DataLayout &DL, const Function &F) {
   // If we have dereferenceability information we know a lower bound for the
   // extent as accesses for a lower offset would be valid. We need to exclude
-  // the "or null" part if null is a valid pointer. We can ignore frees, as an
-  // access after free would be undefined behavior.
+  // the "or null" part if null is a valid pointer in the address space of V.
+  // We can ignore frees, as an access after free would be undefined behavior.
   bool CanBeNull;
   uint64_t DerefBytes =
       V.getPointerDereferenceableBytes(DL, CanBeNull, /*CanBeFreed=*/nullptr);
-  DerefBytes = (CanBeNull && NullIsValidLoc) ? 0 : DerefBytes;
+  if (CanBeNull &&
+      NullPointerIsDefined(&F, V.getType()->getPointerAddressSpace()))
+    DerefBytes = 0;
   // If queried with a precise location size, we assume that location size to be
   // accessed, thus valid.
   if (LocSize.isPrecise())
@@ -145,7 +128,7 @@ static TypeSize getMinimalExtentFrom(const Value &V,
 static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
                                 LocationSize OtherSize, const DataLayout &DL,
                                 const TargetLibraryInfo &TLI,
-                                bool NullIsValidLoc) {
+                                const Function &F) {
   // Note that the meanings of the "object" are slightly different in the
   // following contexts:
   //    c1: llvm::getObjectSize()
@@ -169,23 +152,17 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
   if (!isIdentifiedObject(V))
     return false;
 
-  // This function needs to use the aligned object size because we allow
-  // reads a bit past the end given sufficient alignment.
-  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI, NullIsValidLoc,
-                                                     /*RoundToAlign*/ true);
+  // FIXME: Accessing past the size of the object is UB, even if the access is
+  // guaranteed not to trap due to higher alignment. However, SDAG currently
+  // widens loads while using precise() type sizes, so we handle this
+  // conservatively in BasicAA for now.
+  std::optional<TypeSize> ObjectSize = getBaseObjectSize(V, DL, &TLI,
+                                                         /*RoundToAlign=*/true);
   if (!ObjectSize)
     return false;
 
-  TypeSize Size = getMinimalExtentFrom(OtherV, OtherSize, DL, NullIsValidLoc);
+  TypeSize Size = getMinimalExtentFrom(OtherV, OtherSize, DL, F);
   return TypeSize::isKnownLT(*ObjectSize, Size);
-}
-
-/// Returns true if we can prove that the object specified by V has size Size.
-static bool isObjectSize(const Value *V, TypeSize Size, const DataLayout &DL,
-                         const TargetLibraryInfo &TLI, bool NullIsValidLoc) {
-  std::optional<TypeSize> ObjectSize =
-      getObjectSize(V, DL, TLI, NullIsValidLoc);
-  return ObjectSize && *ObjectSize == Size;
 }
 
 /// Return true if both V1 and V2 are VScale
@@ -1664,14 +1641,13 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
                                   O1, dyn_cast<Instruction>(O2), /*OrAt=*/true,
                                   /*ReturnCaptures=*/false)))
       return AliasResult::NoAlias;
-  }
 
-  // If the size of one access is larger than the entire object on the other
-  // side, then we know such behavior is undefined and can assume no alias.
-  bool NullIsValidLocation = NullPointerIsDefined(&F);
-  if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
-      isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
-    return AliasResult::NoAlias;
+    // If the size of one access is larger than the entire object on the other
+    // side, then we know such behavior is undefined and can assume no alias.
+    if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, F) ||
+        isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, F))
+      return AliasResult::NoAlias;
+  }
 
   if (Opts.basic_aa_separate_storage) {
     for (AssumptionCache::ResultElem &Elem : AC.assumptionsFor(O1)) {
@@ -1870,12 +1846,11 @@ AliasResult BasicAAResult::aliasCheckRecursive(
 
   // If both pointers are pointing into the same object and one of them
   // accesses the entire object, then the accesses must overlap in some way.
-  if (O1 == O2) {
-    bool NullIsValidLocation = NullPointerIsDefined(&F);
-    if (V1Size.isPrecise() && V2Size.isPrecise() &&
-        (isObjectSize(O1, V1Size.getValue(), DL, TLI, NullIsValidLocation) ||
-         isObjectSize(O2, V2Size.getValue(), DL, TLI, NullIsValidLocation)))
-      return AliasResult::PartialAlias;
+  if (O1 == O2 && V1Size.isPrecise() && V2Size.isPrecise()) {
+    if (std::optional<TypeSize> ObjectSize = getBaseObjectSize(O1, DL, &TLI)) {
+      if (*ObjectSize == V1Size.getValue() || *ObjectSize == V2Size.getValue())
+        return AliasResult::PartialAlias;
+    }
   }
 
   return AliasResult::MayAlias;

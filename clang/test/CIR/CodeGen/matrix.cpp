@@ -167,10 +167,10 @@ void matrix_subscript_expr() {
 
 // CIR: %[[MATRIX_ADDR:.*]] = cir.alloca "matrix" {{.*}} : !cir.ptr<!cir.matrix<3 x 3 x !cir.float>>
 // CIR: %[[B_ADDR:.*]] = cir.alloca "b" {{.*}} init : !cir.ptr<!cir.float>
-// CIR: %[[ROW_IDX:.*]] = cir.const #cir.int<1> : !s32i
-// CIR: %[[COLUMN_IDX:.*]] = cir.const #cir.int<2> : !s32i
+// CIR: %[[ROW_IDX:.*]] = cir.const #cir.int<1> : !u64i
+// CIR: %[[COLUMN_IDX:.*]] = cir.const #cir.int<2> : !u64i
 // CIR: %[[TMP_MATRIX:.*]] = cir.load {{.*}} %[[MATRIX_ADDR]] : !cir.ptr<!cir.matrix<3 x 3 x !cir.float>>, !cir.matrix<3 x 3 x !cir.float>
-// CIR: %[[ELEM:.*]] = cir.matrix.extract %[[TMP_MATRIX]][%[[ROW_IDX]] : !s32i] [%[[COLUMN_IDX]] : !s32i] : !cir.matrix<3 x 3 x !cir.float>
+// CIR: %[[ELEM:.*]] = cir.matrix.extract %[[TMP_MATRIX]][%[[ROW_IDX]] : !u64i] [%[[COLUMN_IDX]] : !u64i] : !cir.matrix<3 x 3 x !cir.float>
 // CIR: cir.store {{.*}} %[[ELEM]], %[[B_ADDR]] : !cir.float, !cir.ptr<!cir.float>
 
 // LLVM: %[[MATRIX_ADDR:.*]] = alloca [9 x float], align 4
@@ -222,9 +222,9 @@ void store_element(matrix2x3 &m, unsigned r, unsigned c, float v) {
 
 // CIR-LABEL: cir.func {{.*}} @_Z13store_element
 // CIR: %[[M:.*]] = cir.load %{{.*}} : !cir.ptr<!cir.ptr<!cir.matrix<2 x 3 x !cir.float>>>, !cir.ptr<!cir.matrix<2 x 3 x !cir.float>>
-// CIR: %[[MAT:.*]] = cir.load align(4) %[[M]] : !cir.ptr<!cir.matrix<2 x 3 x !cir.float>>, !cir.matrix<2 x 3 x !cir.float>
-// CIR: %[[NEW:.*]] = cir.matrix.insert %{{.*}}, %[[MAT]][%{{.*}} : !u32i] [%{{.*}} : !u32i] : !cir.matrix<2 x 3 x !cir.float>
-// CIR: cir.store align(4) %[[NEW]], %[[M]]
+// CIR: %[[MAT:.*]] = cir.load {{.*}} %[[M]] : !cir.ptr<!cir.matrix<2 x 3 x !cir.float>>, !cir.matrix<2 x 3 x !cir.float>
+// CIR: %[[NEW:.*]] = cir.matrix.insert %{{.*}}, %[[MAT]][%{{.*}} : !u64i] [%{{.*}} : !u64i] : !cir.matrix<2 x 3 x !cir.float>
+// CIR: cir.store {{.*}} %[[NEW]], %[[M]]
 
 // LLVM-LABEL: define {{.*}} @_Z13store_element
 // LLVM: %[[MUL:.*]] = mul i64 %{{.*}}, 2

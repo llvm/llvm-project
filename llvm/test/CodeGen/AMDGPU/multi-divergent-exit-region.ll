@@ -1,6 +1,6 @@
-; RUN: opt -S -passes=lower-switch %s | opt -mtriple=amdgpu6.00-- -S -amdgpu-unify-divergent-exit-nodes -structurizecfg -si-annotate-control-flow -verify-each -simplifycfg-require-and-preserve-domtree=1 | FileCheck -check-prefix=IR %s
-; RUN: opt -S -passes=lower-switch %s | opt -mtriple=amdgpu11.00-- -mattr=+wavefrontsize64 -S -amdgpu-unify-divergent-exit-nodes -structurizecfg -si-annotate-control-flow -verify-each -simplifycfg-require-and-preserve-domtree=1 | FileCheck -check-prefix=IR %s
-; RUN: llc -mtriple=amdgpu6.00 -simplifycfg-require-and-preserve-domtree=1 < %s | FileCheck -check-prefix=GCN %s
+; RUN: opt -S -passes=lower-switch %s | opt -mtriple=amdgpu6.00-- -S -amdgpu-unify-divergent-exit-nodes -structurizecfg -si-annotate-control-flow -verify-each | FileCheck -check-prefix=IR %s
+; RUN: opt -S -passes=lower-switch %s | opt -mtriple=amdgpu11.00-- -mattr=+wavefrontsize64 -S -amdgpu-unify-divergent-exit-nodes -structurizecfg -si-annotate-control-flow -verify-each | FileCheck -check-prefix=IR %s
+; RUN: llc -mtriple=amdgpu6.00 < %s | FileCheck -check-prefix=GCN %s
 
 ; Add an extra verifier runs. There were some cases where invalid IR
 ; was produced but happened to be fixed by the later passes.

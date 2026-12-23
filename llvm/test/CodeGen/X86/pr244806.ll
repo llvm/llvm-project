@@ -4,15 +4,16 @@
 ; RUN: llc < %s -mtriple=x86_64-- -mcpu=x86-64-v3 | FileCheck %s --check-prefixes=AVX2
 ; RUN: llc < %s -mtriple=x86_64-- -mcpu=x86-64-v4 | FileCheck %s --check-prefixes=AVX512
 
-; FIXME: Element 1 of the AND is zero, so the result must be (%b < 0) - the AND must
+; Element 1 of the AND is zero, so the result must be (%b < 0) - the AND must
 ; not be folded to poison once the undemanded insertion of %d is removed.
 define i64 @PR244806(i64 %a, i64 %b, i64 %d) {
 ; SSE2-LABEL: PR244806:
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movq %rsi, %xmm0
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,1,1]
-; SSE2-NEXT:    pcmpgtd %xmm0, %xmm0
-; SSE2-NEXT:    movq %xmm0, %rax
+; SSE2-NEXT:    pxor %xmm1, %xmm1
+; SSE2-NEXT:    pcmpgtd %xmm0, %xmm1
+; SSE2-NEXT:    movq %xmm1, %rax
 ; SSE2-NEXT:    andl $1, %eax
 ; SSE2-NEXT:    retq
 ;
@@ -38,6 +39,7 @@ define i64 @PR244806(i64 %a, i64 %b, i64 %d) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vmovq %rdi, %xmm0
 ; AVX512-NEXT:    vpinsrq $1, %rsi, %xmm0, %xmm1
+; AVX512-NEXT:    vpinsrq $1, %rdx, %xmm0, %xmm0
 ; AVX512-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; AVX512-NEXT:    vpcmpgtq %xmm1, %xmm0, %k1
 ; AVX512-NEXT:    vpbroadcastq {{.*#+}} xmm0 {%k1} {z} = [1,1]

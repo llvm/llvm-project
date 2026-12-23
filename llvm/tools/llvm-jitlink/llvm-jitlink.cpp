@@ -21,6 +21,7 @@
 #include "llvm/ExecutionEngine/Orc/BacktraceTools.h"
 #include "llvm/ExecutionEngine/Orc/COFFAutoImportGenerator.h"
 #include "llvm/ExecutionEngine/Orc/COFFPlatform.h"
+#include "llvm/ExecutionEngine/Orc/DarwinPlatform.h"
 #include "llvm/ExecutionEngine/Orc/Debugging/DebugInfoSupport.h"
 #include "llvm/ExecutionEngine/Orc/Debugging/DebuggerSupportPlugin.h"
 #include "llvm/ExecutionEngine/Orc/Debugging/ELFDebugObjectPlugin.h"
@@ -39,6 +40,7 @@
 #include "llvm/ExecutionEngine/Orc/MachOPlatform.h"
 #include "llvm/ExecutionEngine/Orc/MapperJITLinkMemoryManager.h"
 #include "llvm/ExecutionEngine/Orc/ObjectFileInterface.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/SPSProxySpec.h"
 #include "llvm/ExecutionEngine/Orc/SectCreate.h"
 #include "llvm/ExecutionEngine/Orc/SelfExecutorProcessControl.h"
@@ -328,7 +330,7 @@ static cl::opt<std::string> OutOfProcessConnect(
     "oop-connect", cl::desc("How to connect to the out-of-process executor"),
     cl::cat(JITLinkCategory));
 
-enum class PlatformKind { None, Native, MachO, ELFNix, COFF };
+enum class PlatformKind { None, Native, Darwin, MachO, ELFNix, COFF };
 
 static cl::opt<PlatformKind> UsePlatform(
     "platform", cl::desc("Which ORC platform to use"),
@@ -336,9 +338,11 @@ static cl::opt<PlatformKind> UsePlatform(
     cl::values(clEnumValN(PlatformKind::None, "none", "no platform"),
                clEnumValN(PlatformKind::Native, "native",
                           "Native platform for the executor"),
-               clEnumValN(PlatformKind::MachO, "macho", "MachO platform"),
+               clEnumValN(PlatformKind::MachO, "macho",
+                          "MachO platform (legacy)"),
                clEnumValN(PlatformKind::ELFNix, "elfnix", "ELFNix platform"),
-               clEnumValN(PlatformKind::COFF, "coff", "COFF platform")),
+               clEnumValN(PlatformKind::COFF, "coff", "COFF platform"),
+               clEnumValN(PlatformKind::Darwin, "darwin", "Darwin platform")),
     cl::cat(JITLinkCategory));
 
 static cl::opt<std::string>
@@ -1443,6 +1447,21 @@ Session::Session(std::unique_ptr<ExecutorProcessControl> EPC, Error &Err)
 }
 
 Error Session::setupPlatform(const Triple &TT) {
+
+  // Check for new platform classes first. These don't (necessarily) require an
+  // ORC runtime archive to operate.
+  switch (UsePlatform) {
+  case PlatformKind::Darwin:
+    if (auto P = DarwinPlatform::Create(*ObjLayer, *PlatformJD))
+      ES.setPlatform(std::move(*P));
+    else
+      return P.takeError();
+    return Error::success();
+  default:
+    // Other values are handled below.
+    break;
+  }
+
   // Set up the platform.
   if (!OrcRuntime.empty() && UsePlatform != PlatformKind::None) {
 
@@ -2990,6 +3009,10 @@ static Error addSelfRelocations(LinkGraph &G) {
   return Error::success();
 }
 
+static Error materializeEntryPoint(Session &S) {
+  return S.ES.lookup(S.JDSearchOrder, S.ES.intern(EntryPointName)).takeError();
+}
+
 // Controller-interface descriptor for the ORC runtime's run-program wrapper.
 namespace llvm::orc::run_program_sps_ci {
 struct RunProgram {
@@ -3000,48 +3023,20 @@ struct RunProgram {
 };
 } // namespace llvm::orc::run_program_sps_ci
 
-static Expected<ExecutorSymbolDef> getMainEntryPoint(Session &S) {
-  return S.ES.lookup(S.JDSearchOrder, S.ES.intern(EntryPointName));
-}
-
-static Expected<ExecutorSymbolDef> getOrcRuntimeEntryPoint(Session &S) {
+static Expected<int> runWithOldOrcRuntime(Session &S) {
   orc::Mangler Mangle(S.ES.getTargetTriple());
-  return S.ES.lookup(
-      S.JDSearchOrder,
-      S.ES.intern(Mangle.mangledCopy(run_program_sps_ci::RunProgram::Name)));
-}
+  auto RunProgramName =
+      Mangle.mangledCopy(run_program_sps_ci::RunProgram::Name);
+  auto RunProgramSym =
+      S.ES.lookup(S.JDSearchOrder, S.ES.intern(RunProgramName));
+  if (!RunProgramSym)
+    return RunProgramSym.takeError();
 
-static Expected<ExecutorSymbolDef> getEntryPoint(Session &S) {
-  ExecutorSymbolDef EntryPoint;
-
-  // Find the entry-point function unconditionally, since we want to force
-  // it to be materialized to collect stats.
-  if (auto EP = getMainEntryPoint(S))
-    EntryPoint = *EP;
-  else
-    return EP.takeError();
   LLVM_DEBUG({
-    dbgs() << "Using entry point \"" << EntryPointName
-           << "\": " << formatv("{0:x16}", EntryPoint.getAddress()) << "\n";
+    dbgs() << "Running \"" << EntryPointName << "\" via " << RunProgramName
+           << "\n";
   });
 
-  // If we're running with the ORC runtime then replace the entry-point
-  // with the __orc_rt_run_program symbol.
-  if (!OrcRuntime.empty()) {
-    if (auto EP = getOrcRuntimeEntryPoint(S))
-      EntryPoint = *EP;
-    else
-      return EP.takeError();
-    LLVM_DEBUG({
-      dbgs() << "(called via __orc_rt_run_program_wrapper at "
-             << formatv("{0:x16}", EntryPoint.getAddress()) << ")\n";
-    });
-  }
-
-  return EntryPoint;
-}
-
-static Expected<int> runWithRuntime(Session &S, ExecutorAddr EntryPointAddr) {
   StringRef DemangledEntryPoint = EntryPointName;
   if (S.ES.getTargetTriple().getObjectFormat() == Triple::MachO &&
       DemangledEntryPoint.front() == '_')
@@ -3049,7 +3044,8 @@ static Expected<int> runWithRuntime(Session &S, ExecutorAddr EntryPointAddr) {
   using RunProgramProxy =
       Proxy<int64_t(StringRef, StringRef, ArrayRef<std::string>)>;
   RunProgramProxy RunProgram(
-      sps::ProxySpec<run_program_sps_ci::RunProgram>::dispatch, EntryPointAddr);
+      sps::ProxySpec<run_program_sps_ci::RunProgram>::dispatch,
+      RunProgramSym->getAddress());
   auto Result =
       RunProgram(S.ES, S.MainJD->getName(), DemangledEntryPoint,
                  ArrayRef<std::string>(
@@ -3059,9 +3055,24 @@ static Expected<int> runWithRuntime(Session &S, ExecutorAddr EntryPointAddr) {
   return *Result;
 }
 
-static Expected<int> runWithoutRuntime(Session &S,
-                                       ExecutorAddr EntryPointAddr) {
-  return S.ES.getExecutorProcessControl().runAsMain(EntryPointAddr, InputArgv);
+static Expected<int> runWithoutRuntime(Session &S) {
+  // We expect this to always succeed, because materializeMainEntryPoint should
+  // already have looked this symbol up.
+  auto EntryPoint = S.ES.lookup(S.JDSearchOrder, S.ES.intern(EntryPointName));
+  if (!EntryPoint) {
+    errs() << "Unexpected failure while looking up \"" << EntryPointName
+           << "\" (succeeded previously)\n";
+    return EntryPoint.takeError();
+  }
+
+  return S.ES.getExecutorProcessControl().runAsMain(EntryPoint->getAddress(),
+                                                    InputArgv);
+}
+
+static Expected<int> runProgram(Session &S) {
+  if (!OrcRuntime.empty())
+    return runWithOldOrcRuntime(S);
+  return runWithoutRuntime(S);
 }
 
 static Error symbolicateBacktraces() {
@@ -3188,12 +3199,13 @@ int main(int argc, char *argv[]) {
   if (ShowInitialExecutionSessionState)
     S->ES.dump(outs());
 
-  Expected<ExecutorSymbolDef> EntryPoint((ExecutorSymbolDef()));
-  {
-    ExpectedAsOutParameter<ExecutorSymbolDef> _(&EntryPoint);
+  // Materialize the requested entry point. We do this regardless of the value
+  // of NoExec so that -no-exec testcases can still rely on the entry point
+  // (and all reachable symbols) having been materialized.
+  auto MaterializeEntryPointErr = [&]() {
     TimeRegion TR(Timers ? &Timers->LinkTimer : nullptr);
-    EntryPoint = getEntryPoint(*S);
-  }
+    return materializeEntryPoint(*S);
+  }();
 
   // Print any reports regardless of whether we succeeded or failed.
   if (ShowEntryExecutionSessionState)
@@ -3202,10 +3214,10 @@ int main(int argc, char *argv[]) {
   if (ShowAddrs)
     S->dumpSessionInfo(outs());
 
-  if (!EntryPoint) {
+  if (MaterializeEntryPointErr) {
     if (Timers)
       Timers->JITLinkTG.printAll(errs());
-    reportLLVMJITLinkError(EntryPoint.takeError());
+    reportLLVMJITLinkError(std::move(MaterializeEntryPointErr));
     ExitOnErr(S->ES.endSession());
     return 1;
   }
@@ -3214,12 +3226,10 @@ int main(int argc, char *argv[]) {
 
   int Result = 0;
   if (!NoExec) {
+    // Run the JIT'd program.
     LLVM_DEBUG(dbgs() << "Running \"" << EntryPointName << "\"...\n");
     TimeRegion TR(Timers ? &Timers->RunTimer : nullptr);
-    if (!OrcRuntime.empty())
-      Result = ExitOnErr(runWithRuntime(*S, EntryPoint->getAddress()));
-    else
-      Result = ExitOnErr(runWithoutRuntime(*S, EntryPoint->getAddress()));
+    Result = ExitOnErr(runProgram(*S));
     if (ShowJITResult)
       outs() << "JIT result: " << Result << "\n";
   }

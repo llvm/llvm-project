@@ -75,8 +75,8 @@ static Value *simplifyICmpInst(CmpPredicate Predicate, Value *LHS, Value *RHS,
 static Value *simplifyOrInst(Value *, Value *, const SimplifyQuery &, unsigned);
 static Value *simplifyXorInst(Value *, Value *, const SimplifyQuery &,
                               unsigned);
-static Value *simplifyCastInst(unsigned, Value *, Type *, const SimplifyQuery &,
-                               unsigned);
+static Value *simplifyCastInst(unsigned, Value *, Type *, bool,
+                               const SimplifyQuery &, unsigned);
 static Value *simplifyGEPInst(Type *, Value *, ArrayRef<Value *>,
                               GEPNoWrapFlags, const SimplifyQuery &, unsigned);
 static Value *
@@ -94,6 +94,28 @@ static Constant *getFalse(Type *Ty) { return ConstantInt::getFalse(Ty); }
 /// For a boolean type or a vector of boolean type, return true or a vector
 /// with every element true.
 static Constant *getTrue(Type *Ty) { return ConstantInt::getTrue(Ty); }
+
+/// Return \p Res if the instruction \p I has no poison-generating annotations
+/// or they can be dropped.
+static Value *withPoisonGeneratingAnnotationsDropped(
+    Value *Res, Instruction *I,
+    SmallVectorImpl<Instruction *> *DropAnnotations) {
+  if (!I->hasPoisonGeneratingAnnotations())
+    return Res;
+
+  if (!DropAnnotations)
+    return nullptr;
+
+  DropAnnotations->push_back(I);
+  return Res;
+}
+
+/// Return \p I if it has no poison-generating annotations or they can be
+/// dropped.
+static Value *withPoisonGeneratingAnnotationsDropped(
+    Instruction *I, SmallVectorImpl<Instruction *> *DropAnnotations) {
+  return withPoisonGeneratingAnnotationsDropped(I, I, DropAnnotations);
+}
 
 /// isSameCompare - Is V equivalent to the comparison "LHS Pred RHS"?
 static bool isSameCompare(Value *V, CmpPredicate Pred, Value *LHS, Value *RHS) {
@@ -850,7 +872,7 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
       if (Value *V = simplifyBinOp(Instruction::Sub, X, Y, Q, MaxRecurse - 1))
         // It does!  Now see if "trunc V" simplifies.
         if (Value *W = simplifyCastInst(Instruction::Trunc, V, Op0->getType(),
-                                        Q, MaxRecurse - 1))
+                                        /*IsNonNeg=*/false, Q, MaxRecurse - 1))
           // It does, return the simplified "trunc V".
           return W;
 
@@ -1496,7 +1518,7 @@ static Value *simplifyAShrInst(Value *Op0, Value *Op1, bool IsExact,
     return X;
 
   // Arithmetic shifting an all-sign-bit value is a no-op.
-  unsigned NumSignBits = ComputeNumSignBits(Op0, Q.DL, Q.AC, Q.CtxI, Q.DT);
+  unsigned NumSignBits = computeNumSignBits(Op0, Q);
   if (NumSignBits == Op0->getType()->getScalarSizeInBits())
     return Op0;
 
@@ -2012,13 +2034,13 @@ static Value *simplifyAndCommutative(Value *Op0, Value *Op1,
 
   // -A & A = A if A is a power of two or zero.
   if (match(Op0, m_Neg(m_Specific(Op1))) &&
-      isKnownToBeAPowerOfTwo(Op1, Q.DL, /*OrZero*/ true, Q.AC, Q.CtxI, Q.DT))
+      isKnownToBeAPowerOfTwo(Op1, /*OrZero=*/true, Q))
     return Op1;
 
   // This is a similar pattern used for checking if a value is a power-of-2:
   // (A - 1) & A --> 0 (if A is a power-of-2 or 0)
   if (match(Op0, m_Add(m_Specific(Op1), m_AllOnes())) &&
-      isKnownToBeAPowerOfTwo(Op1, Q.DL, /*OrZero*/ true, Q.AC, Q.CtxI, Q.DT))
+      isKnownToBeAPowerOfTwo(Op1, /*OrZero=*/true, Q))
     return Constant::getNullValue(Op1->getType());
 
   // (x << N) & ((x << M) - 1) --> 0, where x is known to be a power of 2 and
@@ -2026,8 +2048,7 @@ static Value *simplifyAndCommutative(Value *Op0, Value *Op1,
   const APInt *Shift1, *Shift2;
   if (match(Op0, m_Shl(m_Value(X), m_APInt(Shift1))) &&
       match(Op1, m_Add(m_Shl(m_Specific(X), m_APInt(Shift2)), m_AllOnes())) &&
-      isKnownToBeAPowerOfTwo(X, Q.DL, /*OrZero*/ true, Q.AC, Q.CtxI) &&
-      Shift1->uge(*Shift2))
+      isKnownToBeAPowerOfTwo(X, /*OrZero=*/true, Q) && Shift1->uge(*Shift2))
     return Constant::getNullValue(Op0->getType());
 
   if (Value *V =
@@ -2095,8 +2116,7 @@ static Value *simplifyAndInst(Value *Op0, Value *Op1, const SimplifyQuery &Q,
   Value *Shift;
   if (match(Op1, m_Power2(PowerC)) &&
       match(Op0, m_Add(m_Value(Shift), m_AllOnes())) &&
-      isKnownToBeAPowerOfTwo(Shift, Q.DL, /*OrZero*/ false, Q.AC, Q.CtxI,
-                             Q.DT)) {
+      isKnownToBeAPowerOfTwo(Shift, /*OrZero=*/false, Q)) {
     KnownBits Known = computeKnownBits(Shift, Q);
     // Use getActiveBits() to make use of the additional power of two knowledge
     if (PowerC->getActiveBits() >= Known.getMaxValue().getActiveBits())
@@ -2296,11 +2316,13 @@ static Value *simplifyOrLogic(Value *X, Value *Y) {
                        m_Value(B))) &&
       match(Y, m_Not(m_c_Or(m_Specific(A), m_Specific(B)))))
     return NotA;
-  // The same is true of Logical And
+  // The same is true of Logical And, but it can hide a poison element of NotA,
+  // so the 'not' op must contain a complete -1 operand.
   // TODO: This could share the logic of the version above if there was a
   // version of LogicalAnd that allowed more than just i1 types.
-  if (match(X, m_c_LogicalAnd(m_CombineAnd(m_Value(NotA), m_Not(m_Value(A))),
-                              m_Value(B))) &&
+  if (match(X, m_c_LogicalAnd(
+                   m_CombineAnd(m_Value(NotA), m_NotForbidPoison(m_Value(A))),
+                   m_Value(B))) &&
       match(Y, m_Not(m_c_LogicalOr(m_Specific(A), m_Specific(B)))))
     return NotA;
 
@@ -3452,7 +3474,12 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
         Y = A;
         Z = C;
       }
-      if (Value *V = simplifyICmpInst(Pred, Y, Z, Q, MaxRecurse - 1))
+      // samesign only carries over to Y and Z if both adds are nuw and nsw.
+      CmpPredicate NewPred = Pred;
+      if (!Q.IIQ.hasNoUnsignedWrap(LBO) || !Q.IIQ.hasNoSignedWrap(LBO) ||
+          !Q.IIQ.hasNoUnsignedWrap(RBO) || !Q.IIQ.hasNoSignedWrap(RBO))
+        NewPred = Pred.dropSameSign();
+      if (Value *V = simplifyICmpInst(NewPred, Y, Z, Q, MaxRecurse - 1))
         return V;
     }
   }
@@ -3579,7 +3606,9 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
       if (ICmpInst::isSigned(Pred) || !Q.IIQ.isExact(LBO) ||
           !Q.IIQ.isExact(RBO))
         break;
-      if (Value *V = simplifyICmpInst(Pred, LBO->getOperand(0),
+      // The results are non-negative unless the divisor is one (or the shift
+      // amount zero), so samesign does not carry over to the dividends.
+      if (Value *V = simplifyICmpInst(Pred.dropSameSign(), LBO->getOperand(0),
                                       RBO->getOperand(0), Q, MaxRecurse - 1))
         return V;
       break;
@@ -4485,7 +4514,17 @@ static Value *simplifyWithOpsReplaced(Value *V,
   // Replace Op with RepOp in instruction operands.
   SmallVector<Value *, 8> NewOps;
   bool AnyReplaced = false;
-  for (Value *InstOp : I->operands()) {
+  for (Use &InstOp : I->operands()) {
+    // A select with a constant condition will not use one of its value
+    // operands. Don't simplify it to avoid unnecessary flag drops.
+    if (isa<SelectInst>(I) && InstOp.getOperandNo() != 0) {
+      auto *Cond = dyn_cast<ConstantInt>(NewOps[0]);
+      if (Cond && InstOp.getOperandNo() == 1 + Cond->isOne()) {
+        NewOps.push_back(PoisonValue::get(I->getType()));
+        continue;
+      }
+    }
+
     if (Value *NewInstOp = simplifyWithOpsReplaced(
             InstOp, Ops, Q, AllowRefinement, DropFlags, MaxRecurse)) {
       NewOps.push_back(NewInstOp);
@@ -4513,6 +4552,10 @@ static Value *simplifyWithOpsReplaced(Value *V,
       return any_of(Ops, [=](const auto &Rep) { return Rep.second == V; });
     };
 
+    auto WithPoisonGeneratingAnnotationsDropped = [&](Value *Res) {
+      return withPoisonGeneratingAnnotationsDropped(Res, I, DropFlags);
+    };
+
     if (auto *BO = dyn_cast<BinaryOperator>(I)) {
       unsigned Opcode = BO->getOpcode();
       // id op x -> x, x op id -> x
@@ -4529,14 +4572,7 @@ static Value *simplifyWithOpsReplaced(Value *V,
       if ((Opcode == Instruction::And || Opcode == Instruction::Or) &&
           NewOps[0] == NewOps[1]) {
         // or disjoint x, x results in poison.
-        if (auto *PDI = dyn_cast<PossiblyDisjointInst>(BO)) {
-          if (PDI->isDisjoint()) {
-            if (!DropFlags)
-              return nullptr;
-            DropFlags->push_back(BO);
-          }
-        }
-        return NewOps[0];
+        return WithPoisonGeneratingAnnotationsDropped(NewOps[0]);
       }
 
       // x - x -> 0, x ^ x -> 0. This is non-refining, because x is non-poison
@@ -4561,32 +4597,23 @@ static Value *simplifyWithOpsReplaced(Value *V,
     }
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
-      auto WithFlagsDropped = [&](Value *Res) -> Value * {
-        if (II->hasPoisonGeneratingAnnotations()) {
-          if (!DropFlags)
-            return nullptr;
-
-          DropFlags->push_back(II);
-        }
-        return Res;
-      };
-
       // `x == y ? 0 : ucmp(x, y)` where under the replacement y -> x,
       // `ucmp(x, x)` becomes `0`.
       if ((II->getIntrinsicID() == Intrinsic::scmp ||
            II->getIntrinsicID() == Intrinsic::ucmp) &&
           NewOps[0] == NewOps[1] && IsAssumedNonPoison(NewOps[0]))
-        return WithFlagsDropped(ConstantInt::get(I->getType(), 0));
+        return WithPoisonGeneratingAnnotationsDropped(
+            ConstantInt::get(I->getType(), 0));
 
       if (auto *MMI = dyn_cast<MinMaxIntrinsic>(II)) {
         const APInt Identity = MMI->getIdentity();
 
         if (match(NewOps[0], m_SpecificInt(Identity)))
-          return WithFlagsDropped(NewOps[1]);
+          return WithPoisonGeneratingAnnotationsDropped(NewOps[1]);
         if (match(NewOps[1], m_SpecificInt(Identity)))
-          return WithFlagsDropped(NewOps[0]);
+          return WithPoisonGeneratingAnnotationsDropped(NewOps[0]);
         if (NewOps[0] == NewOps[1])
-          return WithFlagsDropped(NewOps[0]);
+          return WithPoisonGeneratingAnnotationsDropped(NewOps[0]);
       }
     }
 
@@ -4753,9 +4780,10 @@ static Value *simplifySelectBitTest(Value *TrueVal, Value *FalseVal, Value *X,
   return nullptr;
 }
 
-static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
-                                     CmpPredicate Pred, Value *TVal,
-                                     Value *FVal) {
+static Value *
+simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS, CmpPredicate Pred,
+                       Value *TVal, Value *FVal,
+                       SmallVectorImpl<Instruction *> *DropAnnotations) {
   // Canonicalize common cmp+sel operand as CmpLHS.
   if (CmpRHS == TVal || CmpRHS == FVal) {
     std::swap(CmpLHS, CmpRHS);
@@ -4800,7 +4828,7 @@ static Value *simplifyCmpSelOfMaxMin(Value *CmpLHS, Value *CmpRHS,
   // (X > Y) ? X : Y --> max(X, Y)
   ICmpInst::Predicate MMPred = MMI->getPredicate();
   if (MMPred == CmpInst::getStrictPredicate(Pred))
-    return MMI;
+    return withPoisonGeneratingAnnotationsDropped(MMI, DropAnnotations);
 
   // Other transforms are not valid with a shuffle.
   if (PeekedThroughSelectShuffle)
@@ -4867,8 +4895,8 @@ static Value *simplifySelectWithICmpCond(
   if (!match(CondVal, m_ICmp(Pred, m_Value(CmpLHS), m_Value(CmpRHS))))
     return nullptr;
 
-  if (Value *V =
-          simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal))
+  if (Value *V = simplifyCmpSelOfMaxMin(CmpLHS, CmpRHS, Pred, TrueVal, FalseVal,
+                                        DropAnnotations))
     return V;
 
   // Canonicalize ne to eq predicate.
@@ -4915,7 +4943,8 @@ static Value *simplifySelectWithICmpCond(
       // (ShAmt == 0) ? X : fshl(X, X, ShAmt) --> fshl(X, X, ShAmt)
       // (ShAmt == 0) ? X : fshr(X, X, ShAmt) --> fshr(X, X, ShAmt)
       if (CmpLHS == ShAmt)
-        return FalseVal;
+        return withPoisonGeneratingAnnotationsDropped(
+            cast<Instruction>(FalseVal), DropAnnotations);
       // Compute the bitwidth of the value being rotated.
       unsigned BW = X->getType()->getScalarSizeInBits();
       // Handle the cases where the expression to be checked for zero is not the
@@ -4926,11 +4955,13 @@ static Value *simplifySelectWithICmpCond(
       // ((ShAmt & (BW-1)) == 0) ? X : fshr(X, X, ShAmt) --> fshr(X, X, ShAmt)
       if (isPowerOf2_32(BW) &&
           match(CmpLHS, m_c_And(m_Specific(ShAmt), m_SpecificInt(BW - 1))))
-        return FalseVal;
+        return withPoisonGeneratingAnnotationsDropped(
+            cast<Instruction>(FalseVal), DropAnnotations);
       // (ShAmt % BW == 0) ? X : fshl(X, X, ShAmt) --> fshl(X, X, ShAmt)
       // (ShAmt % BW == 0) ? X : fshr(X, X, ShAmt) --> fshr(X, X, ShAmt)
       if (match(CmpLHS, m_URem(m_Specific(ShAmt), m_SpecificInt(BW))))
-        return FalseVal;
+        return withPoisonGeneratingAnnotationsDropped(
+            cast<Instruction>(FalseVal), DropAnnotations);
     }
   }
 
@@ -5603,8 +5634,9 @@ static Value *simplifyExtractElementInst(Value *Vec, Value *Idx,
     if (IdxC->getValue().ult(MinNumElts))
       if (auto *Splat = getSplatValue(Vec))
         return Splat;
-    if (Value *Elt = findScalarElement(Vec, IdxC->getZExtValue()))
-      return Elt;
+    if (std::optional<uint64_t> EltNo = IdxC->getValue().tryZExtValue())
+      if (Value *Elt = findScalarElement(Vec, *EltNo))
+        return Elt;
   } else {
     // extractelt x, (insertelt y, elt, n), n -> elt
     // If the possibly-variable indices are trivially known to be equal
@@ -5778,7 +5810,8 @@ static Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
 }
 
 static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                               const SimplifyQuery &Q, unsigned MaxRecurse) {
+                               bool IsNonNeg, const SimplifyQuery &Q,
+                               unsigned MaxRecurse) {
   if (auto *C = dyn_cast<Constant>(Op))
     return ConstantFoldCastOperand(CastOpc, C, Ty, Q.DL);
 
@@ -5816,8 +5849,10 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
   if (CastOpc == Instruction::ZExt || CastOpc == Instruction::SExt) {
     if (auto *Trunc = dyn_cast<TruncInst>(Op)) {
       Value *Src = Trunc->getOperand(0);
-      bool NoWrap = CastOpc == Instruction::ZExt ? Trunc->hasNoUnsignedWrap()
-                                                 : Trunc->hasNoSignedWrap();
+      bool NoWrap = CastOpc == Instruction::ZExt
+                        ? Trunc->hasNoUnsignedWrap() ||
+                              (IsNonNeg && Trunc->hasNoSignedWrap())
+                        : Trunc->hasNoSignedWrap();
       if (Src->getType() == Ty && NoWrap)
         return Src;
     }
@@ -5827,8 +5862,8 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
 }
 
 Value *llvm::simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                              const SimplifyQuery &Q) {
-  return ::simplifyCastInst(CastOpc, Op, Ty, Q, RecursionLimit);
+                              bool IsNonNeg, const SimplifyQuery &Q) {
+  return ::simplifyCastInst(CastOpc, Op, Ty, IsNonNeg, Q, RecursionLimit);
 }
 
 static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -5839,7 +5874,8 @@ static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                             Op->getType()->getPointerAddressSpace()))
     return PoisonValue::get(Ty);
 
-  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty, Q, MaxRecurse);
+  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty,
+                            /*IsNonNeg=*/false, Q, MaxRecurse);
 }
 
 Value *llvm::simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -6778,7 +6814,7 @@ static Value *simplifyUnaryIntrinsic(Intrinsic::ID IID, Value *Op0,
     break;
   case Intrinsic::ctpop: {
     // ctpop(X) -> 1 iff X is non-zero power of 2.
-    if (isKnownToBeAPowerOfTwo(Op0, Q.DL, /*OrZero*/ false, Q.AC, Q.CtxI, Q.DT))
+    if (isKnownToBeAPowerOfTwo(Op0, /*OrZero=*/false, Q))
       return ConstantInt::get(Op0->getType(), 1);
     // If everything but the lowest bit is zero, that bit is the pop-count. Ex:
     // ctpop(and X, 1) --> and X, 1
@@ -6791,42 +6827,43 @@ static Value *simplifyUnaryIntrinsic(Intrinsic::ID IID, Value *Op0,
   case Intrinsic::exp:
     // exp(log(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::exp2:
     // exp2(log2(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log2>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log2>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::exp10:
     // exp10(log10(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::log10>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::log10>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::log:
     // log(exp(x)) -> x
     if (FMF.allowReassoc() &&
-        match(Op0, m_Intrinsic<Intrinsic::exp>(m_Value(X))))
+        match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::exp>(m_Value(X)))))
       return X;
     break;
   case Intrinsic::log2:
     // log2(exp2(x)) -> x
     if (FMF.allowReassoc() &&
-        (match(Op0, m_Intrinsic<Intrinsic::exp2>(m_Value(X))) ||
-         match(Op0,
-               m_Intrinsic<Intrinsic::pow>(m_SpecificFP(2.0), m_Value(X)))))
+        (match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::exp2>(m_Value(X)))) ||
+         match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::pow>(
+                        m_SpecificFP(2.0), m_Value(X))))))
       return X;
     break;
   case Intrinsic::log10:
     // log10(pow(10.0, x)) -> x
     // log10(exp10(x)) -> x
     if (FMF.allowReassoc() &&
-        (match(Op0, m_Intrinsic<Intrinsic::exp10>(m_Value(X))) ||
-         match(Op0,
-               m_Intrinsic<Intrinsic::pow>(m_SpecificFP(10.0), m_Value(X)))))
+        (match(Op0,
+               m_AllowReassoc(m_Intrinsic<Intrinsic::exp10>(m_Value(X)))) ||
+         match(Op0, m_AllowReassoc(m_Intrinsic<Intrinsic::pow>(
+                        m_SpecificFP(10.0), m_Value(X))))))
       return X;
     break;
   case Intrinsic::vector_reverse:
@@ -7378,8 +7415,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
     // Only match with the default rounding mode.
     if (match(Op0, m_FPExt(m_Value())))
-      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
-                              RecursionLimit);
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType,
+                              /*IsNonNeg=*/false, Q, RecursionLimit);
     break;
   case Intrinsic::copysign:
     // copysign X, X --> X
@@ -7517,6 +7554,51 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
   return nullptr;
 }
 
+/// convert.to.arbitrary.fp(convert.from.arbitrary.fp(X, Fmt), Fmt, RM, Sat)
+/// --> X. RM is unused: every value the round trip reaches is exact in Fmt.
+static Value *simplifyArbitraryFPRoundTrip(Type *ReturnType,
+                                           ArrayRef<Value *> Args,
+                                           const SimplifyQuery &Q) {
+  if (Args.size() != 4)
+    return nullptr;
+
+  auto *From = dyn_cast<IntrinsicInst>(Args[0]);
+  if (!From || From->getIntrinsicID() != Intrinsic::convert_from_arbitrary_fp)
+    return nullptr;
+
+  Value *X = From->getArgOperand(0);
+  if (X->getType() != ReturnType)
+    return nullptr;
+
+  // MDString is uniqued, so equal formats are the same operand.
+  if (Args[1] != From->getArgOperand(1))
+    return nullptr;
+
+  auto *Format =
+      dyn_cast<MDString>(cast<MetadataAsValue>(Args[1])->getMetadata());
+  if (!Format)
+    return nullptr;
+
+  const fltSemantics *Src =
+      APFloat::getArbitraryFPSemantics(Format->getString());
+  if (!Src)
+    return nullptr;
+
+  const fltSemantics &Dst = From->getType()->getScalarType()->getFltSemantics();
+  if (!APFloat::isLosslesslyConvertibleTo(*Src, Dst, /*IgnoreNaNs=*/true))
+    return nullptr;
+
+  // Inf is then the only out-of-range input, and saturation maps it to finite.
+  if (APFloat::semanticsHasInf(*Src) && !match(Args[3], m_Zero()))
+    return nullptr;
+
+  // A NaN result has a non-deterministic sign and payload.
+  if (APFloat::semanticsHasNaN(*Src) && !isKnownNeverNaN(From, Q))
+    return nullptr;
+
+  return X;
+}
+
 /// interleaveN(extractvalue(deinterleaveN(x), 0), ...,
 ///             extractvalue(deinterleaveN(x), N-1)) --> x
 static Value *simplifyIdentityInterleave(Intrinsic::ID IID,
@@ -7590,6 +7672,8 @@ Value *llvm::simplifyIntrinsic(Intrinsic::ID IID, Type *ReturnType,
 
   // Handle intrinsics with 3 or more arguments.
   switch (IID) {
+  case Intrinsic::convert_to_arbitrary_fp:
+    return simplifyArbitraryFPRoundTrip(ReturnType, Args, Q);
   case Intrinsic::masked_load:
   case Intrinsic::masked_gather: {
     Value *MaskArg = Args[1];
@@ -7681,12 +7765,12 @@ Value *llvm::simplifyIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     Value *Idx = Args[2];
 
     // (insert_vector Y, (extract_vector X, 0), 0) -> X
-    // where: Y is X, or Y is undef
+    // where: Y is X, or Y is poison (if Y is undef, X may be more poisonous)
     unsigned IdxN = cast<ConstantInt>(Idx)->getZExtValue();
     Value *X = nullptr;
     if (match(SubVec,
               m_Intrinsic<Intrinsic::vector_extract>(m_Value(X), m_Zero())) &&
-        (Q.isUndefValue(Vec) || Vec == X) && IdxN == 0 &&
+        (isa<PoisonValue>(Vec) || Vec == X) && IdxN == 0 &&
         X->getType() == ReturnType)
       return X;
 
@@ -8058,8 +8142,10 @@ static Value *simplifyInstructionWithOperands(
           MaxRecurse);
     }
 
-    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(), Q,
-                            MaxRecurse);
+    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(),
+                            Q.IIQ.UseInstrInfo && isa<PossiblyNonNegInst>(I) &&
+                                I->hasNonNeg(),
+                            Q, MaxRecurse);
   case Instruction::Alloca:
     // No simplifications for Alloca and it can't be constant folded.
     return nullptr;
@@ -8166,40 +8252,11 @@ bool llvm::replaceAndRecursivelySimplify(
                                            UnsimplifiedUsers);
 }
 
-namespace llvm {
-const SimplifyQuery getBestSimplifyQuery(Pass &P, Function &F) {
-  auto *DTWP = P.getAnalysisIfAvailable<DominatorTreeWrapperPass>();
-  auto *DT = DTWP ? &DTWP->getDomTree() : nullptr;
-  auto *TLIWP = P.getAnalysisIfAvailable<TargetLibraryInfoWrapperPass>();
-  auto *TLI = TLIWP ? &TLIWP->getTLI(F) : nullptr;
-  auto *ACWP = P.getAnalysisIfAvailable<AssumptionCacheTracker>();
-  auto *AC = ACWP ? &ACWP->getAssumptionCache(F) : nullptr;
-  return {F.getDataLayout(), TLI, DT, AC};
-}
-
-const SimplifyQuery getBestSimplifyQuery(LoopStandardAnalysisResults &AR,
-                                         const DataLayout &DL) {
-  return {DL, &AR.TLI, &AR.DT, &AR.AC};
-}
-
-template <class T, class... TArgs>
-const SimplifyQuery getBestSimplifyQuery(AnalysisManager<T, TArgs...> &AM,
-                                         Function &F) {
-  auto *DT = AM.template getCachedResult<DominatorTreeAnalysis>(F);
-  auto *TLI = AM.template getCachedResult<TargetLibraryAnalysis>(F);
-  auto *AC = AM.template getCachedResult<AssumptionAnalysis>(F);
-  return {F.getDataLayout(), TLI, DT, AC};
-}
-template const SimplifyQuery getBestSimplifyQuery(AnalysisManager<Function> &,
-                                                  Function &);
-
 bool SimplifyQuery::isUndefValue(Value *V) const {
   if (!CanUseUndef)
     return false;
 
   return match(V, m_Undef());
 }
-
-} // namespace llvm
 
 void InstSimplifyFolder::anchor() {}

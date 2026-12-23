@@ -663,12 +663,15 @@ def OpFwidthCoarse: UnOp<"OpFwidthCoarse", 215>;
 
 def OpPhi: Op<245, (outs ID:$res), (ins TYPE:$type, ID:$var0, ID:$block0, variable_ops),
                   "$res = OpPhi $type $var0 $block0">;
-def OpLoopMerge: Op<246, (outs), (ins unknown:$merge, unknown:$continue, LoopControl:$lc, variable_ops),
+// Merge instructions must immediately precede their block's branch.
+let isTerminator = 1 in {
+  def OpLoopMerge: Op<246, (outs), (ins unknown:$merge, unknown:$continue, LoopControl:$lc, variable_ops),
                   "OpLoopMerge $merge $continue $lc">;
-def OpLoopControlINTEL: Op<5887, (outs), (ins LoopControl:$lc, variable_ops),
+  def OpLoopControlINTEL: Op<5887, (outs), (ins LoopControl:$lc, variable_ops),
                   "OpLoopControlINTEL $lc">;
-def OpSelectionMerge: Op<247, (outs), (ins unknown:$merge, SelectionControl:$sc),
+  def OpSelectionMerge: Op<247, (outs), (ins unknown:$merge, SelectionControl:$sc),
                   "OpSelectionMerge $merge $sc">;
+}
 def OpLabel: Op<248, (outs ID:$label), (ins), "$label = OpLabel">;
 let isBarrier = 1, isTerminator = 1, isBranch = 1 in {
   def OpBranch: Op<249, (outs), (ins unknown:$label), "OpBranch $label">;
@@ -1023,6 +1026,9 @@ def OpAliasScopeListDeclINTEL: Op<5913, (outs ID:$res), (ins variable_ops),
 // SPV_INTEL_ternary_bitwise_function
 def OpBitwiseFunctionINTEL: Op<6242, (outs ID:$res), (ins TYPE:$type, ID:$a, ID:$b, ID:$c, ID:$lut_index),
                   "$res = OpBitwiseFunctionINTEL $type $a $b $c $lut_index">;
+
+// SPV_INTEL_sigmoid
+def OpFSigmoidINTEL: UnOp<"OpFSigmoidINTEL", 6168>;
 
 // SPV_ALTERA_arbitrary_precision_floating_point
 def OpArbitraryFloatGTALTERA: Op<5850, (outs ID:$res), (ins TYPE:$type, ID:$A, i32imm:$Ma , ID:$B, i32imm:$Mb), 
