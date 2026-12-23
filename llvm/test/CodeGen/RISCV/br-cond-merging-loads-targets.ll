@@ -11,13 +11,12 @@ define void @and_loads(ptr %p, ptr %q, i32 %limit) {
 ; X100:       # %bb.0: # %entry
 ; X100-NEXT:    sext.w a2, a2
 ; X100-NEXT:    lw a0, 0(a0)
-; X100-NEXT:    blt a0, a2, .LBB0_3
-; X100-NEXT:  # %bb.1: # %entry
-; X100-NEXT:    lw a0, 0(a1)
-; X100-NEXT:    blt a0, a2, .LBB0_3
-; X100-NEXT:  # %bb.2: # %then
+; X100-NEXT:    lw a1, 0(a1)
+; X100-NEXT:    min a0, a0, a1
+; X100-NEXT:    blt a0, a2, .LBB0_2
+; X100-NEXT:  # %bb.1: # %then
 ; X100-NEXT:    tail foo
-; X100-NEXT:  .LBB0_3: # %else
+; X100-NEXT:  .LBB0_2: # %else
 ; X100-NEXT:    tail bar
 ;
 ; U74-LABEL: and_loads:

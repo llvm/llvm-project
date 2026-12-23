@@ -48,6 +48,7 @@
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include <limits>
 #include <numeric>
 #include <optional>
 
@@ -2126,6 +2127,24 @@ EVT RISCVTargetLowering::getSetCCResultType(const DataLayout &DL,
   return VT.changeVectorElementTypeToInteger();
 }
 
+// Return true if V is an integer comparison of a loaded value, or a tree of
+// and/or of such comparisons. These are the small conditions that are cheap to
+// evaluate eagerly instead of branching on each comparison.
+static bool isLoadComparisonTree(const Value *V, unsigned Depth = 0) {
+  if (const auto *Cmp = dyn_cast<ICmpInst>(V)) {
+    auto IsLoad = [](const Value *Op) { return isa<LoadInst>(Op); };
+    return IsLoad(Cmp->getOperand(0)) || IsLoad(Cmp->getOperand(1));
+  }
+  if (Depth >= 4)
+    return false;
+  const auto *BO = dyn_cast<BinaryOperator>(V);
+  if (!BO || (BO->getOpcode() != Instruction::And &&
+              BO->getOpcode() != Instruction::Or))
+    return false;
+  return isLoadComparisonTree(BO->getOperand(0), Depth + 1) &&
+         isLoadComparisonTree(BO->getOperand(1), Depth + 1);
+}
+
 TargetLoweringBase::CondMergingParams
 RISCVTargetLowering::getJumpConditionMergingParams(Instruction::BinaryOps Opc,
                                                    const Value *LHS,
@@ -2141,8 +2160,30 @@ RISCVTargetLowering::getJumpConditionMergingParams(Instruction::BinaryOps Opc,
   const RISCVOptions &CLOpts = Subtarget.getCLOpts();
   int BaseCost = CLOpts.br_merging_base_cost.value_or(
       Subtarget.getMispredictionPenalty() / 4);
-  return {BaseCost, CLOpts.br_merging_likely_bias,
-          CLOpts.br_merging_unlikely_bias};
+  if (!CLOpts.br_merging_base_cost && isLoadComparisonTree(LHS) &&
+      isLoadComparisonTree(RHS)) {
+    // On high-mispredict-penalty cores, the default budget cannot cover a
+    // single load+compare: e.g. SpacemiT X100 has MispredictPenalty=9 and
+    // LoadLatency=3, so a load+compare costs ~4 cycles while the default
+    // budget is 9/4 = 2. Use half the misprediction penalty as the budget so
+    // these comparisons stay branchless. Low-penalty cores (e.g. SiFive U74
+    // with MispredictPenalty=3) keep the short-circuit split.
+    static constexpr unsigned MinLoadCmpMergingPenalty = 9;
+    unsigned Penalty = Subtarget.getMispredictionPenalty();
+    if (Penalty >= MinLoadCmpMergingPenalty) {
+      uint64_t HalfPenalty = (uint64_t(Penalty) + 1) / 2;
+      BaseCost = std::min<int>(HalfPenalty, std::numeric_limits<int>::max());
+    }
+  }
+  // Branch conditions in loops commonly depend on pointer induction chains a
+  // few instructions deep, so walk deeper than SelectionDAG::MaxRecursionDepth
+  // and stop at PHI nodes to avoid following loop-carried dependencies.
+  static constexpr unsigned MaxCondMergingDepsDepth = 32;
+  return {BaseCost,
+          CLOpts.br_merging_likely_bias,
+          CLOpts.br_merging_unlikely_bias,
+          MaxCondMergingDepsDepth,
+          /*StopAtPHI=*/true};
 }
 
 MVT RISCVTargetLowering::getVPExplicitVectorLengthTy() const {

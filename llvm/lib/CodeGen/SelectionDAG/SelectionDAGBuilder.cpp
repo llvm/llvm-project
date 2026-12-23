@@ -2613,10 +2613,11 @@ SelectionDAGBuilder::EmitBranchForMergedCondition(const Value *Cond,
 static bool collectInstructionDeps(
     SmallMapVector<const Instruction *, bool, 8> *Deps, const Value *V,
     SmallMapVector<const Instruction *, bool, 8> *Necessary = nullptr,
-    unsigned Depth = 0) {
-  // Function arguments add no work; be conservative for other values at the
-  // recursion limit.
-  if (Depth >= SelectionDAG::MaxRecursionDepth)
+    unsigned Depth = 0,
+    unsigned MaxDepth = SelectionDAG::MaxRecursionDepth,
+    bool StopAtPHI = false) {
+  // By default, be conservative at the recursion limit.
+  if (!StopAtPHI && Depth >= MaxDepth)
     return isa<Argument>(V);
 
   auto *I = dyn_cast<Instruction>(V);
@@ -2634,9 +2635,20 @@ static bool collectInstructionDeps(
   if (!Deps->try_emplace(I, false).second)
     return true;
 
+  if (StopAtPHI) {
+    // A PHI is free and its incoming values are computed in predecessor blocks
+    // before this branch is reached. Splitting the branch cannot avoid that
+    // work, so stop here instead of following loop-carried dependencies.
+    if (isa<PHINode>(I))
+      return true;
+
+    if (Depth >= MaxDepth)
+      return false;
+  }
+
   for (unsigned OpIdx = 0, E = I->getNumOperands(); OpIdx < E; ++OpIdx)
     if (!collectInstructionDeps(Deps, I->getOperand(OpIdx), Necessary,
-                                Depth + 1))
+                                Depth + 1, MaxDepth, StopAtPHI))
       return false;
   return true;
 }
@@ -2688,11 +2700,13 @@ bool SelectionDAGBuilder::shouldKeepJumpConditionsTogether(
   // Use map for stable iteration (to avoid non-determanism of iteration of
   // SmallPtrSet). The `bool` value is just a dummy.
   SmallMapVector<const Instruction *, bool, 8> LhsDeps, RhsDeps;
-  collectInstructionDeps(&LhsDeps, Lhs);
+  collectInstructionDeps(&LhsDeps, Lhs, /*Necessary=*/nullptr, /*Depth=*/0,
+                         Params.MaxDepsDepth, Params.StopAtPHI);
   // Collect "all" instructions that rhs condition is dependent on AND are
   // dependencies of lhs. This gives us an estimate on which instructions we
   // stand to save by splitting the condition.
-  if (!collectInstructionDeps(&RhsDeps, Rhs, &LhsDeps))
+  if (!collectInstructionDeps(&RhsDeps, Rhs, &LhsDeps, /*Depth=*/0,
+                              Params.MaxDepsDepth, Params.StopAtPHI))
     return false;
   // Add the compare instruction itself unless its a dependency on the LHS.
   if (const auto *RhsI = dyn_cast<Instruction>(Rhs))

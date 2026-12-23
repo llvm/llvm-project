@@ -13,15 +13,16 @@ declare void @bar()
 define void @and_loads(ptr %p, ptr %q, i32 %limit) {
 ; MERGE-LABEL: and_loads:
 ; MERGE:       # %bb.0: # %entry
+; MERGE-NEXT:    lw a1, 0(a1)
 ; MERGE-NEXT:    lw a0, 0(a0)
 ; MERGE-NEXT:    sext.w a2, a2
-; MERGE-NEXT:    blt a0, a2, .LBB0_3
-; MERGE-NEXT:  # %bb.1: # %entry
-; MERGE-NEXT:    lw a0, 0(a1)
-; MERGE-NEXT:    blt a0, a2, .LBB0_3
-; MERGE-NEXT:  # %bb.2: # %then
+; MERGE-NEXT:    slt a0, a0, a2
+; MERGE-NEXT:    slt a1, a1, a2
+; MERGE-NEXT:    or a0, a0, a1
+; MERGE-NEXT:    bnez a0, .LBB0_2
+; MERGE-NEXT:  # %bb.1: # %then
 ; MERGE-NEXT:    tail foo
-; MERGE-NEXT:  .LBB0_3: # %else
+; MERGE-NEXT:  .LBB0_2: # %else
 ; MERGE-NEXT:    tail bar
 ;
 ; SPLIT-LABEL: and_loads:
@@ -55,7 +56,7 @@ define void @and_load_loop(ptr %file, ptr %fordiag, ptr %bakdiag, i32 %level, i3
 ; MERGE-LABEL: and_load_loop:
 ; MERGE:       # %bb.0: # %entry
 ; MERGE-NEXT:    sext.w a5, a4
-; MERGE-NEXT:    blez a5, .LBB1_8
+; MERGE-NEXT:    blez a5, .LBB1_6
 ; MERGE-NEXT:  # %bb.1: # %preheader
 ; MERGE-NEXT:    addi sp, sp, -48
 ; MERGE-NEXT:    .cfi_def_cfa_offset 48
@@ -88,24 +89,23 @@ define void @and_load_loop(ptr %file, ptr %fordiag, ptr %bakdiag, i32 %level, i3
 ; MERGE-NEXT:    addi s2, s2, 4
 ; MERGE-NEXT:    addi s1, s1, 4
 ; MERGE-NEXT:    addi s0, s0, -4
-; MERGE-NEXT:    beq s2, s3, .LBB1_7
+; MERGE-NEXT:    beq s2, s3, .LBB1_5
 ; MERGE-NEXT:  .LBB1_3: # %loop
 ; MERGE-NEXT:    # =>This Inner Loop Header: Depth=1
 ; MERGE-NEXT:    lw a0, 0(s1)
-; MERGE-NEXT:    blt a0, s4, .LBB1_2
-; MERGE-NEXT:  # %bb.4: # %loop
-; MERGE-NEXT:    # in Loop: Header=BB1_3 Depth=1
-; MERGE-NEXT:    lw a0, 0(s2)
-; MERGE-NEXT:    blt a0, s4, .LBB1_2
-; MERGE-NEXT:  # %bb.5: # %loop
-; MERGE-NEXT:    # in Loop: Header=BB1_3 Depth=1
-; MERGE-NEXT:    lw a0, 0(s0)
-; MERGE-NEXT:    blt a0, s4, .LBB1_2
-; MERGE-NEXT:  # %bb.6: # %body
+; MERGE-NEXT:    lw a1, 0(s2)
+; MERGE-NEXT:    lw a2, 0(s0)
+; MERGE-NEXT:    slt a0, a0, s4
+; MERGE-NEXT:    slt a1, a1, s4
+; MERGE-NEXT:    or a0, a0, a1
+; MERGE-NEXT:    slt a1, a2, s4
+; MERGE-NEXT:    or a0, a0, a1
+; MERGE-NEXT:    bnez a0, .LBB1_2
+; MERGE-NEXT:  # %bb.4: # %body
 ; MERGE-NEXT:    # in Loop: Header=BB1_3 Depth=1
 ; MERGE-NEXT:    call foo
 ; MERGE-NEXT:    j .LBB1_2
-; MERGE-NEXT:  .LBB1_7:
+; MERGE-NEXT:  .LBB1_5:
 ; MERGE-NEXT:    ld ra, 40(sp) # 8-byte Folded Reload
 ; MERGE-NEXT:    ld s0, 32(sp) # 8-byte Folded Reload
 ; MERGE-NEXT:    ld s1, 24(sp) # 8-byte Folded Reload
@@ -120,7 +120,7 @@ define void @and_load_loop(ptr %file, ptr %fordiag, ptr %bakdiag, i32 %level, i3
 ; MERGE-NEXT:    .cfi_restore s4
 ; MERGE-NEXT:    addi sp, sp, 48
 ; MERGE-NEXT:    .cfi_def_cfa_offset 0
-; MERGE-NEXT:  .LBB1_8: # %exit
+; MERGE-NEXT:  .LBB1_6: # %exit
 ; MERGE-NEXT:    ret
 ;
 ; SPLIT-LABEL: and_load_loop:

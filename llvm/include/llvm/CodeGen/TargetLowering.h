@@ -685,6 +685,14 @@ public:
     int BaseCost;
     int LikelyBias;
     int UnlikelyBias;
+    // Maximum depth of the dependency walk used to estimate the cost of
+    // computing the conditions. The default matches
+    // SelectionDAG::MaxRecursionDepth.
+    unsigned MaxDepsDepth = 6;
+    // Stop the dependency walk at PHI nodes. Their incoming values are
+    // computed in predecessor blocks, so following them overestimates the
+    // work that can be saved by splitting the branch.
+    bool StopAtPHI = false;
   };
   // Return params for deciding if we should keep two branch conditions merged
   // or split them into two separate branches.
