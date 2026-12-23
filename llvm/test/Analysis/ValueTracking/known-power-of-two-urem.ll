@@ -351,6 +351,140 @@ for.end:
   ret i64 %r
 }
 
+define <2 x i8> @known_power_of_two_urem_loop_ashr_vec(<2 x i8> %x, i8 %n) {
+; CHECK-LABEL: @known_power_of_two_urem_loop_ashr_vec(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[PHI:%.*]] = phi <2 x i8> [ <i8 16, i8 64>, [[ENTRY:%.*]] ], [ [[SHR:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, [[ENTRY]] ], [ [[I_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[SHR]] = lshr <2 x i8> [[PHI]], splat (i8 1)
+; CHECK-NEXT:    [[I_NEXT]] = add i8 [[I]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_END:%.*]], label [[FOR_BODY]]
+; CHECK:       for.end:
+; CHECK-NEXT:    [[TMP0:%.*]] = add nsw <2 x i8> [[PHI]], splat (i8 -1)
+; CHECK-NEXT:    [[UREM:%.*]] = and <2 x i8> [[X:%.*]], [[TMP0]]
+; CHECK-NEXT:    ret <2 x i8> [[UREM]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %phi = phi <2 x i8> [ <i8 16, i8 64>, %entry ], [ %shr, %for.body ]
+  %i = phi i8 [ 0, %entry ], [ %i.next, %for.body ]
+  %urem = urem <2 x i8> %x, %phi
+  %shr = ashr <2 x i8> %phi, splat (i8 1)
+  %i.next = add i8 %i, 1
+  %cmp = icmp eq i8 %i, %n
+  br i1 %cmp, label %for.end, label %for.body
+
+for.end:
+  ret <2 x i8> %urem
+}
+
+define <2 x i8> @known_power_of_two_urem_loop_ashr_vec_negative(<2 x i8> %x, i8 %n) {
+; Cannot deduce induction variable is a power of 2 for ashr if one lane of its
+; starting value is equal to sign bit.
+;
+; CHECK-LABEL: @known_power_of_two_urem_loop_ashr_vec_negative(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[PHI:%.*]] = phi <2 x i8> [ <i8 16, i8 -128>, [[ENTRY:%.*]] ], [ [[SHR:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, [[ENTRY]] ], [ [[I_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[SHR]] = ashr <2 x i8> [[PHI]], splat (i8 1)
+; CHECK-NEXT:    [[I_NEXT]] = add i8 [[I]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_END:%.*]], label [[FOR_BODY]]
+; CHECK:       for.end:
+; CHECK-NEXT:    [[TMP0:%.*]] = add <2 x i8> [[PHI]], splat (i8 -1)
+; CHECK-NEXT:    [[UREM:%.*]] = and <2 x i8> [[X:%.*]], [[TMP0]]
+; CHECK-NEXT:    ret <2 x i8> [[UREM]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %phi = phi <2 x i8> [ <i8 16, i8 -128>, %entry ], [ %shr, %for.body ]
+  %i = phi i8 [ 0, %entry ], [ %i.next, %for.body ]
+  %urem = urem <2 x i8> %x, %phi
+  %shr = ashr <2 x i8> %phi, splat (i8 1)
+  %i.next = add i8 %i, 1
+  %cmp = icmp eq i8 %i, %n
+  br i1 %cmp, label %for.end, label %for.body
+
+for.end:
+  ret <2 x i8> %urem
+}
+
+define <2 x i8> @known_power_of_two_urem_loop_sdiv_vec(<2 x i8> %x, i8 %n) {
+; CHECK-LABEL: @known_power_of_two_urem_loop_sdiv_vec(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[PHI:%.*]] = phi <2 x i8> [ <i8 16, i8 64>, [[ENTRY:%.*]] ], [ [[DIV:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, [[ENTRY]] ], [ [[I_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[DIV]] = sdiv <2 x i8> [[PHI]], splat (i8 2)
+; CHECK-NEXT:    [[I_NEXT]] = add i8 [[I]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_END:%.*]], label [[FOR_BODY]]
+; CHECK:       for.end:
+; CHECK-NEXT:    [[TMP0:%.*]] = add <2 x i8> [[PHI]], splat (i8 -1)
+; CHECK-NEXT:    [[UREM:%.*]] = and <2 x i8> [[X:%.*]], [[TMP0]]
+; CHECK-NEXT:    ret <2 x i8> [[UREM]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %phi = phi <2 x i8> [ <i8 16, i8 64>, %entry ], [ %div, %for.body ]
+  %i = phi i8 [ 0, %entry ], [ %i.next, %for.body ]
+  %urem = urem <2 x i8> %x, %phi
+  %div = sdiv <2 x i8> %phi, splat (i8 2)
+  %i.next = add i8 %i, 1
+  %cmp = icmp eq i8 %i, %n
+  br i1 %cmp, label %for.end, label %for.body
+
+for.end:
+  ret <2 x i8> %urem
+}
+
+define <2 x i8> @known_power_of_two_urem_loop_sdiv_vec_negative(<2 x i8> %x, i8 %n) {
+; Cannot deduce induction variable is a power of 2 for sdiv if one lane of its
+; starting value is equal to sign bit.
+;
+; CHECK-LABEL: @known_power_of_two_urem_loop_sdiv_vec_negative(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[PHI:%.*]] = phi <2 x i8> [ <i8 16, i8 -128>, [[ENTRY:%.*]] ], [ [[DIV:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i8 [ 0, [[ENTRY]] ], [ [[I_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[DIV]] = sdiv <2 x i8> [[PHI]], splat (i8 2)
+; CHECK-NEXT:    [[I_NEXT]] = add i8 [[I]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_END:%.*]], label [[FOR_BODY]]
+; CHECK:       for.end:
+; CHECK-NEXT:    [[TMP0:%.*]] = add <2 x i8> [[PHI]], splat (i8 -1)
+; CHECK-NEXT:    [[UREM:%.*]] = and <2 x i8> [[X:%.*]], [[TMP0]]
+; CHECK-NEXT:    ret <2 x i8> [[UREM]]
+;
+entry:
+  br label %for.body
+
+for.body:
+  %phi = phi <2 x i8> [ <i8 16, i8 -128>, %entry ], [ %div, %for.body ]
+  %i = phi i8 [ 0, %entry ], [ %i.next, %for.body ]
+  %urem = urem <2 x i8> %x, %phi
+  %div = sdiv <2 x i8> %phi, splat (i8 2)
+  %i.next = add i8 %i, 1
+  %cmp = icmp eq i8 %i, %n
+  br i1 %cmp, label %for.end, label %for.body
+
+for.end:
+  ret <2 x i8> %urem
+}
+
 define i64 @known_power_of_two_urem_loop_negative(i64 %size, i64 %a) {
 ; Cannot deduce induction variable is a power of 2 if the recurrence is not one
 ; of the valid arithmetic operations.
