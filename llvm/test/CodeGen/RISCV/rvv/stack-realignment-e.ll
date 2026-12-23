@@ -347,6 +347,91 @@ define void @interrupt_handler() "interrupt"="machine" {
   ret void
 }
 
+; Define v8m2 directly, without defining v8 or v9 separately.
+define void @interrupt_group() "interrupt"="machine" {
+; RV32-LABEL: interrupt_group:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi sp, sp, -24
+; RV32-NEXT:    .cfi_def_cfa_offset 24
+; RV32-NEXT:    sw ra, 20(sp) # 4-byte Folded Spill
+; RV32-NEXT:    sw s0, 16(sp) # 4-byte Folded Spill
+; RV32-NEXT:    .cfi_offset ra, -4
+; RV32-NEXT:    .cfi_offset s0, -8
+; RV32-NEXT:    addi s0, sp, 24
+; RV32-NEXT:    .cfi_def_cfa s0, 0
+; RV32-NEXT:    csrr ra, vlenb
+; RV32-NEXT:    slli ra, ra, 1
+; RV32-NEXT:    sub sp, sp, ra
+; RV32-NEXT:    csrr ra, vlenb
+; RV32-NEXT:    slli ra, ra, 1
+; RV32-NEXT:    sub ra, s0, ra
+; RV32-NEXT:    addi ra, ra, -8
+; RV32-NEXT:    vs2r.v v8, (ra) # vscale x 16-byte Folded Spill
+; RV32-NEXT:    .cfi_escape 0x10, 0x68, 0x0b, 0x11, 0x78, 0x22, 0x11, 0x7e, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # $v8 @ cfa - 8 - 2 * vlenb
+; RV32-NEXT:    .cfi_escape 0x10, 0x69, 0x0b, 0x11, 0x78, 0x22, 0x11, 0x7f, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # $v9 @ cfa - 8 - 1 * vlenb
+; RV32-NEXT:    andi sp, sp, -16
+; RV32-NEXT:    #APP
+; RV32-NEXT:    #NO_APP
+; RV32-NEXT:    csrr ra, vlenb
+; RV32-NEXT:    slli ra, ra, 1
+; RV32-NEXT:    sub ra, s0, ra
+; RV32-NEXT:    addi ra, ra, -8
+; RV32-NEXT:    vl2r.v v8, (ra) # vscale x 16-byte Folded Reload
+; RV32-NEXT:    .cfi_restore v8
+; RV32-NEXT:    .cfi_restore v9
+; RV32-NEXT:    addi sp, s0, -24
+; RV32-NEXT:    .cfi_def_cfa sp, 24
+; RV32-NEXT:    lw ra, 20(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw s0, 16(sp) # 4-byte Folded Reload
+; RV32-NEXT:    .cfi_restore ra
+; RV32-NEXT:    .cfi_restore s0
+; RV32-NEXT:    addi sp, sp, 24
+; RV32-NEXT:    .cfi_def_cfa_offset 0
+; RV32-NEXT:    mret
+;
+; RV64-LABEL: interrupt_group:
+; RV64:       # %bb.0:
+; RV64-NEXT:    addi sp, sp, -32
+; RV64-NEXT:    .cfi_def_cfa_offset 32
+; RV64-NEXT:    sd ra, 24(sp) # 8-byte Folded Spill
+; RV64-NEXT:    sd s0, 16(sp) # 8-byte Folded Spill
+; RV64-NEXT:    .cfi_offset ra, -8
+; RV64-NEXT:    .cfi_offset s0, -16
+; RV64-NEXT:    addi s0, sp, 32
+; RV64-NEXT:    .cfi_def_cfa s0, 0
+; RV64-NEXT:    csrr ra, vlenb
+; RV64-NEXT:    slli ra, ra, 1
+; RV64-NEXT:    sub sp, sp, ra
+; RV64-NEXT:    csrr ra, vlenb
+; RV64-NEXT:    slli ra, ra, 1
+; RV64-NEXT:    sub ra, s0, ra
+; RV64-NEXT:    addi ra, ra, -16
+; RV64-NEXT:    vs2r.v v8, (ra) # vscale x 16-byte Folded Spill
+; RV64-NEXT:    .cfi_escape 0x10, 0x68, 0x0b, 0x11, 0x70, 0x22, 0x11, 0x7e, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # $v8 @ cfa - 16 - 2 * vlenb
+; RV64-NEXT:    .cfi_escape 0x10, 0x69, 0x0b, 0x11, 0x70, 0x22, 0x11, 0x7f, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # $v9 @ cfa - 16 - 1 * vlenb
+; RV64-NEXT:    andi sp, sp, -16
+; RV64-NEXT:    #APP
+; RV64-NEXT:    #NO_APP
+; RV64-NEXT:    csrr ra, vlenb
+; RV64-NEXT:    slli ra, ra, 1
+; RV64-NEXT:    sub ra, s0, ra
+; RV64-NEXT:    addi ra, ra, -16
+; RV64-NEXT:    vl2r.v v8, (ra) # vscale x 16-byte Folded Reload
+; RV64-NEXT:    .cfi_restore v8
+; RV64-NEXT:    .cfi_restore v9
+; RV64-NEXT:    addi sp, s0, -32
+; RV64-NEXT:    .cfi_def_cfa sp, 32
+; RV64-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
+; RV64-NEXT:    .cfi_restore ra
+; RV64-NEXT:    .cfi_restore s0
+; RV64-NEXT:    addi sp, sp, 32
+; RV64-NEXT:    .cfi_def_cfa_offset 0
+; RV64-NEXT:    mret
+  %v = call <vscale x 4 x i32> asm sideeffect "", "={v8}"()
+  ret void
+}
+
 define void @no_realign() "no-realign-stack" {
 ; RV32-LABEL: no_realign:
 ; RV32:       # %bb.0:

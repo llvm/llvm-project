@@ -2179,22 +2179,38 @@ RISCVFrameLowering::getDwarfFrameBase(const MachineFunction &MF) const {
   return FrameBase;
 }
 
-// Unlike isPhysRegModified, check the register itself, not its aliases.
-// A definition of one member of a group doesn't clobber the entire group.
-static bool isRVVRegModified(const MachineRegisterInfo &MRI, MCRegister Reg) {
-  return !MRI.def_empty(Reg) || MRI.getUsedPhysRegsMask().test(Reg);
+// Return whether any vector registers need saving. Before PEI, we only
+// need to know whether to realign the stack and can stop at the first match.
+static bool determineRVVCalleeSaves(const MachineRegisterInfo &MRI,
+                                    const RISCVRegisterInfo &TRI,
+                                    const MCPhysReg *CSRegs,
+                                    BitVector *SavedRegs) {
+  bool Found = false;
+  for (; *CSRegs; ++CSRegs) {
+    MCRegister Reg = *CSRegs;
+    if (!RISCV::VRRegClass.contains(getRVVBaseRegister(TRI, Reg)))
+      continue;
+
+    // Undo the generic marking of aliases. Defining v24 alone shouldn't
+    // cause us to save v24m2, v24m4 or v24m8.
+    if (SavedRegs)
+      SavedRegs->reset(Reg);
+    if (MRI.def_empty(Reg) && !MRI.getUsedPhysRegsMask().test(Reg))
+      continue;
+
+    if (!SavedRegs)
+      return true;
+    Found = true;
+    for (MCRegister SubReg : TRI.subregs_inclusive(Reg))
+      SavedRegs->set(SubReg);
+  }
+  return Found;
 }
 
-// Vector callee saves have no stack slots until PEI. Predict them using the
-// same criteria as determineCalleeSaves, including grouped registers.
 bool RISCVFrameLowering::hasRVVCalleeSave(const MachineFunction &MF) const {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  const RISCVRegisterInfo &TRI = *STI.getRegisterInfo();
-  for (const MCPhysReg *R = MRI.getCalleeSavedRegs(); *R; ++R)
-    if (RISCV::VRRegClass.contains(getRVVBaseRegister(TRI, *R)) &&
-        isRVVRegModified(MRI, *R))
-      return true;
-  return false;
+  return determineRVVCalleeSaves(MRI, *STI.getRegisterInfo(),
+                                 MRI.getCalleeSavedRegs(), nullptr);
 }
 
 static bool hasScalableVectorObject(const MachineFrameInfo &MFI) {
@@ -2252,32 +2268,10 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               RegScavenger *RS) const {
   TargetFrameLowering::determineCalleeSaves(MF, SavedRegs, RS);
 
-  // In TargetFrameLowering::determineCalleeSaves, any vector register is marked
-  // as saved if any of its subregister is clobbered, this is not correct in
-  // vector registers. We only want the vector register to be marked as saved
-  // if all of its subregisters are clobbered.
-  // For example:
-  // Original behavior: If v24 is marked, v24m2, v24m4, v24m8 are also marked.
-  // Correct behavior: v24m2 is marked only if v24 and v25 are marked.
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const MCPhysReg *CSRegs = MRI.getCalleeSavedRegs();
   const RISCVRegisterInfo &TRI = *STI.getRegisterInfo();
-  for (unsigned i = 0; CSRegs[i]; ++i) {
-    unsigned CSReg = CSRegs[i];
-    // Only vector registers need special care.
-    if (!RISCV::VRRegClass.contains(getRVVBaseRegister(TRI, CSReg)))
-      continue;
-
-    SavedRegs.reset(CSReg);
-
-    auto SubRegs = TRI.subregs(CSReg);
-    // Set the register and all its subregisters.
-    if (isRVVRegModified(MRI, CSReg)) {
-      SavedRegs.set(CSReg);
-      for (unsigned Reg : SubRegs)
-        SavedRegs.set(Reg);
-    }
-  }
+  determineRVVCalleeSaves(MRI, TRI, CSRegs, &SavedRegs);
 
   // Unconditionally spill RA and FP only if the function uses a frame
   // pointer.
