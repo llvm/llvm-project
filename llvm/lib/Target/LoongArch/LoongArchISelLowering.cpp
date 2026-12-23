@@ -6985,6 +6985,7 @@ static SDValue matchExtendedHalfElts(SDValue V, bool IsOdd, bool IsSigned,
   auto IsSplat = [&](SDValue C, const APInt &Val) {
     APInt SplatVal;
     return isConstantSplatVector(C, SplatVal, EltBits) &&
+           SplatVal.getBitWidth() % EltBits == 0 &&
            SplatVal == APInt::getSplat(SplatVal.getBitWidth(), Val);
   };
   auto IsHalfShift = [&](SDValue Shift) {
