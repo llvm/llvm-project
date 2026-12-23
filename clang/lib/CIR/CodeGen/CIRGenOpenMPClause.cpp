@@ -14,6 +14,8 @@
 #include "CIRGenFunction.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "clang/Basic/OpenMPKinds.h"
+#include "llvm/Support/raw_ostream.h"
+#include <iostream>
 
 using namespace clang;
 using namespace clang::CIRGen;
@@ -232,6 +234,12 @@ bool OpenMPClauseEmitter::emitPrivate(
       if (!vd->getType()->isBuiltinType()) {
         cgm.errorNYI(originalDeclRef->getBeginLoc(),
                      "OpenMP private clause with non-builtin types.");
+        return false;
+      }
+      auto it = cgf.lambdaCaptureFields.find(vd);
+      if (it != cgf.lambdaCaptureFields.end()) {
+        cgm.errorNYI(it->second->getBeginLoc(),
+                     "OpenMP private clause with a lambda-captured variable.");
         return false;
       }
       if (!alreadyEmittedSet.insert(vd).second)
