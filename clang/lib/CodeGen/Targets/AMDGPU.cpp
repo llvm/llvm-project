@@ -447,14 +447,24 @@ void AMDGPUTargetCodeGenInfo::setTargetAttributes(
     GV->setDSOLocal(true);
   }
 
-  if (GV->isDeclaration())
-    return;
-
   llvm::Function *F = dyn_cast<llvm::Function>(GV);
   if (!F)
     return;
-
   const FunctionDecl *FD = dyn_cast_or_null<FunctionDecl>(D);
+
+  if (FD) {
+    // FIXME: Some of the cases in setFunctionDeclAttributes should apply to
+    // declarations.
+    if (FD->hasAttr<AMDGPUNoEarlyExitHintAttr>())
+      F->addFnAttr("amdgpu-no-early-exit-hint");
+
+    if (FD->hasAttr<AMDGPUNoDispatchAheadAttr>())
+      F->addFnAttr("amdgpu-no-dispatch-ahead");
+  }
+
+  if (GV->isDeclaration())
+    return;
+
   if (FD)
     setFunctionDeclAttributes(FD, F, M);
   if (!getABIInfo().getCodeGenOpts().EmitIEEENaNCompliantInsts)

@@ -3896,6 +3896,68 @@ An error will be given if:
   }];
 }
 
+def AMDGPUNoEarlyExitHintDocs : Documentation {
+  let Category = DocCatAMDGPUAttributes;
+  let Content = [{
+This optional optimization attribute asserts the function does not
+attempt to send an early exit hint.
+
+Clang supports the `__attribute__((amdgpu_no_early_exit_hint))`
+attribute for the AMDGPU target. This is only relevant on targets that
+support the early dispatch release feature, otherwise it has no
+effect. This is most useful on kernel function definitions, where it
+will set the kernel descriptor bit indicating that there is no early
+exit hint.
+
+This attribute may also be attached to non-kernel functions as an
+optimization hint that no path reached through the function will
+attempt to send an early exit message. This has no direct effect, but
+may help the optimizer infer the attribute for calling kernels.
+
+These hints are typically emitted by using
+`__builtin_amdgcn_s_sendmsg` with `MSG_EARLY_EXIT_HINT`. If the
+message is sent from a kernel marked with this attribute, the message
+will be a no-op.
+
+```c++
+[[clang::amdgpu_no_early_exit_hint]] __global__ void foo() {
+  __builtin_amdgcn_s_sendmsg(10, 0); // Will no-op
+}
+```
+  }];
+}
+
+def AMDGPUNoDispatchAheadDocs : Documentation {
+  let Category = DocCatAMDGPUAttributes;
+  let Content = [{
+This optional optimization attribute asserts the function does not attempt
+to wait on an early dispatch released event.
+
+Clang supports the `__attribute__((amdgpu_no_dispatch_ahead))`
+attribute for the AMDGPU target. This is only relevant on targets that
+support the early dispatch release feature, otherwise it has no
+effect. This is most useful on kernel function definitions, where it
+will unset the kernel descriptor bit indicating that the kernel will
+wait for an early dispatch release event.
+
+This attribute may also be attached to non-kernel functions as an
+optimization hint that no path reached through the function will
+attempt to wait. This has no direct effect, but may help the optimizer
+infer the attribute for calling kernels.
+
+These waits are typically performed by using
+`__builtin_amdgcn_s_wait_event` with the `early_dispatch_released`
+event type. If such a wait is performed in a kernel marked with this
+attribute, the wait will be a no-op.
+
+```c++
+[[clang::amdgpu_no_dispatch_ahead]] __global__ void foo() {
+  __builtin_amdgcn_s_wait_event(4); // Will no-op
+}
+```
+  }];
+}
+
 def AMDGPUAvailableVisibleDocs : Documentation {
   let Category = DocCatAMDGPUAttributes;
   let Content = [{
