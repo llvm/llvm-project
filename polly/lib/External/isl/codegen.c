@@ -240,6 +240,8 @@ int main(int argc, char **argv)
 	p = isl_printer_to_file(ctx, stdout);
 	p = isl_printer_set_output_format(p, ISL_FORMAT_C);
 	p = isl_printer_print_ast_node(p, tree);
+	if (!p)
+		r = EXIT_FAILURE;
 	isl_printer_free(p);
 
 	isl_ast_node_free(tree);
