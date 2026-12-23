@@ -33,11 +33,11 @@
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/Value.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
-#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -937,119 +937,143 @@ static uint64_t getTrailingNonUnitLoopDimIdx(LinalgOp linalgOp) {
   return idx;
 }
 
-/// Checks whether `val` can be used for calculating a loop invariant index.
-static bool isLoopInvariantIdx(LinalgOp &linalgOp, Value &val,
-                               VectorType resType) {
+/// Checks whether `val` can be used for calculating a loop invariant index,
+/// memoizing invariance results in `cache` across queries for a single
+/// `tensor.extract`.
+static bool isLoopInvariantIdx(LinalgOp &linalgOp, Value val,
+                               VectorType resType,
+                               DenseMap<Value, bool> &cache) {
 
   assert(((llvm::count_if(resType.getShape(),
                           [](int64_t dimSize) { return dimSize > 1; }) == 1)) &&
          "n-D vectors are not yet supported");
 
-  auto *block = linalgOp.getBlock();
+  if (auto it = cache.find(val); it != cache.end())
+    return it->second;
 
-  // A shared DAG has exponentially many paths; a revisit adds nothing.
-  SmallPtrSet<Operation *, 8> visited;
-  SmallVector<Value> worklist{val};
+  Block *block = linalgOp.getBlock();
+  Region &linalgRegion = linalgOp->getRegion(0);
+  SmallVector<int64_t> staticLoopRanges = linalgOp.getStaticLoopRanges();
 
-  while (!worklist.empty()) {
-    Value v = worklist.pop_back_val();
+  // Iterative post-order traversal over the SSA def-use DAG so each value is
+  // evaluated at most once across all queries sharing `cache`.
+  SmallVector<std::pair<Value, bool>> stack{{val, false}};
+  while (!stack.empty()) {
+    auto [v, expanded] = stack.pop_back_val();
+    if (cache.contains(v))
+      continue;
 
-    // Blocks outside _this_ linalg.generic are effectively loop invariant.
-    // However, analysing block arguments for _this_ linalg.generic Op is a bit
-    // tricky. Just bail out in the latter case.
+    // Block arguments from outside `linalgOp` are loop invariant. Bail out on
+    // block arguments belonging to `linalgOp` or nested regions within it.
     // TODO: We could try analysing the corresponding affine map here.
     if (isa<BlockArgument>(v)) {
-      if (llvm::is_contained(block->getArguments(), v))
-        return false;
+      cache[v] = !linalgRegion.isAncestor(v.getParentRegion());
       continue;
     }
 
     Operation *defOp = v.getDefiningOp();
     assert(defOp && "This is neither a block argument nor an operation result");
 
-    // IndexOp is loop invariant as long as its result remains constant across
-    // iterations. Note that for dynamic shapes, the corresponding dim will also
-    // be conservatively treated as != 1.
-    if (auto indexOp = dyn_cast<linalg::IndexOp>(defOp)) {
-      if (linalgOp.getStaticLoopRanges()[indexOp.getDim()] != 1)
-        return false;
+    Operation *ancestor = block->findAncestorOpInBlock(*defOp);
+
+    // Values defined outside `linalgOp` are loop invariant.
+    if (!ancestor) {
+      cache[v] = true;
       continue;
     }
 
-    auto *ancestor = block->findAncestorOpInBlock(*defOp);
-
-    // Values define outside `linalgOp` are loop invariant.
-    if (!ancestor)
+    // IndexOp is loop invariant as long as its result remains constant across
+    // iterations. Note that for dynamic shapes, the corresponding dim will also
+    // be conservatively treated as != 1.
+    if (auto indexOp = dyn_cast<linalg::IndexOp>(ancestor)) {
+      cache[v] = staticLoopRanges[indexOp.getDim()] == 1;
       continue;
+    }
 
     // Values defined inside `linalgOp`, which are constant, are loop invariant.
-    if (isa<arith::ConstantOp>(ancestor))
+    if (isa<arith::ConstantOp>(ancestor)) {
+      cache[v] = true;
       continue;
+    }
 
-    if (visited.insert(ancestor).second)
-      llvm::append_range(worklist, ancestor->getOperands());
+    // Conservatively reject ops with nested regions or side effects.
+    if (ancestor->getNumRegions() != 0 || !isMemoryEffectFree(ancestor)) {
+      cache[v] = false;
+      continue;
+    }
+
+    if (expanded) {
+      cache[v] = llvm::all_of(ancestor->getOperands(),
+                              [&](Value opnd) { return cache.lookup(opnd); });
+      continue;
+    }
+
+    stack.push_back({v, true});
+    for (Value opnd : ancestor->getOperands()) {
+      if (!cache.contains(opnd))
+        stack.push_back({opnd, false});
+    }
   }
 
-  return true;
+  return cache.lookup(val);
 }
 
 /// Check whether `val` could be used for calculating the trailing index for a
-/// contiguous load operation.
-///
-/// There are currently 3 types of values that are allowed here:
-///   1. loop-invariant values,
-///   2. values that increment by 1 with every loop iteration,
-///   3. results of basic arithmetic operations (linear and continuous)
-///      involving 1., 2. and 3.
-/// This method returns True if indeed only such values are used in calculating
-/// `val.`
-///
-/// Additionally, the trailing index for a contiguous load operation should
-/// increment by 1 with every loop iteration, i.e. be based on:
-///   * `linalg.index <dim>` ,
-/// where <dim> is the trailing non-unit dim of the iteration space (this way,
-/// `linalg.index <dim>` increments by 1 with every loop iteration).
-/// `foundIndexOp` is updated to `true` when such Op is found.
-static bool isContiguousLoadIdx(LinalgOp &linalgOp, Value &val,
-                                bool &foundIndexOp, VectorType resType) {
+/// contiguous load operation, i.e., whether it increments by +1 along the
+/// trailing non-unit loop dimension of `linalgOp` (`linalg.index <dim> +
+/// <loop-invariant>`). Assumes the caller already handled loop-invariant
+/// indices (otherwise returns false).
+static bool isContiguousLoadIdx(LinalgOp &linalgOp, Value val,
+                                VectorType resType,
+                                DenseMap<Value, bool> &invarianceCache) {
 
   assert(((llvm::count_if(resType.getShape(),
                           [](int64_t dimSize) { return dimSize > 1; }) == 1)) &&
          "n-D vectors are not yet supported");
 
-  // Blocks outside _this_ linalg.generic are effectively loop invariant.
-  // However, analysing block arguments for _this_ linalg.generic Op is a bit
-  // tricky. Just bail out in the latter case.
-  // TODO: We could try analysing the corresponding affine map here.
-  auto *block = linalgOp.getBlock();
-  if (isa<BlockArgument>(val))
-    return !llvm::is_contained(block->getArguments(), val);
+  Block *block = linalgOp.getBlock();
 
-  Operation *defOp = val.getDefiningOp();
-  assert(defOp && "This is neither a block argument nor an operation result");
+  while (true) {
+    Operation *defOp = val.getDefiningOp();
+    if (!defOp)
+      return false;
 
-  if (auto indexOp = dyn_cast<linalg::IndexOp>(defOp)) {
-    auto loopDimThatIncrementsByOne = getTrailingNonUnitLoopDimIdx(linalgOp);
+    Operation *ancestor = block->findAncestorOpInBlock(*defOp);
+    if (!ancestor)
+      return false;
 
-    foundIndexOp = (indexOp.getDim() == loopDimThatIncrementsByOne);
-    return true;
+    if (auto indexOp = dyn_cast<linalg::IndexOp>(ancestor))
+      return indexOp.getDim() == getTrailingNonUnitLoopDimIdx(linalgOp);
+
+    // `arith.addi(contiguous, loopInvariant)` (in either operand order)
+    // preserves unit stride (+1).
+    if (auto addOp = dyn_cast<arith::AddIOp>(ancestor)) {
+      if (isLoopInvariantIdx(linalgOp, addOp.getRhs(), resType,
+                             invarianceCache)) {
+        val = addOp.getLhs();
+        continue;
+      }
+      if (isLoopInvariantIdx(linalgOp, addOp.getLhs(), resType,
+                             invarianceCache)) {
+        val = addOp.getRhs();
+        continue;
+      }
+      return false;
+    }
+
+    // Only subtracting a loop-invariant RHS preserves unit stride (+1).
+    if (auto subOp = dyn_cast<arith::SubIOp>(ancestor)) {
+      if (!isLoopInvariantIdx(linalgOp, subOp.getRhs(), resType,
+                              invarianceCache))
+        return false;
+      val = subOp.getLhs();
+      continue;
+    }
+
+    // Conservatively reject all other ops that could lead to indices with
+    // stride other than 1.
+    return false;
   }
-
-  auto *ancestor = block->findAncestorOpInBlock(*defOp);
-
-  if (!ancestor)
-    return false;
-
-  // Conservatively reject Ops that could lead to indices with stride other
-  // than 1.
-  if (!isa<arith::AddIOp, arith::ConstantOp, linalg::IndexOp>(ancestor))
-    return false;
-
-  bool result = false;
-  for (auto op : ancestor->getOperands())
-    result |= isContiguousLoadIdx(linalgOp, op, foundIndexOp, resType);
-
-  return result;
 }
 
 /// Infer the memory access pattern for the input ExtractOp
@@ -1088,6 +1112,7 @@ getTensorExtractMemoryAccessPattern(tensor::ExtractOp extractOp,
   if (!isOutput1DVector)
     return VectorMemoryAccessKind::Gather;
 
+  DenseMap<Value, bool> invarianceCache;
   bool leadingIdxsLoopInvariant = true;
 
   // 2. Analyze the leading indices of `extractOp`.
@@ -1101,7 +1126,8 @@ getTensorExtractMemoryAccessPattern(tensor::ExtractOp extractOp,
     if (inputShape.getShape()[i] == 1)
       continue;
 
-    leadingIdxsLoopInvariant &= isLoopInvariantIdx(linalgOp, indexVal, resType);
+    leadingIdxsLoopInvariant &=
+        isLoopInvariantIdx(linalgOp, indexVal, resType, invarianceCache);
   }
 
   if (!leadingIdxsLoopInvariant) {
@@ -1118,23 +1144,22 @@ getTensorExtractMemoryAccessPattern(tensor::ExtractOp extractOp,
   // 3a. Scalar broadcast load
   // If the trailing index is loop invariant then this is a scalar load.
   if (leadingIdxsLoopInvariant &&
-      isLoopInvariantIdx(linalgOp, extractOpTrailingIdx, resType)) {
+      isLoopInvariantIdx(linalgOp, extractOpTrailingIdx, resType,
+                         invarianceCache)) {
     LDBG() << "Found scalar broadcast load: " << extractOp;
 
     return VectorMemoryAccessKind::ScalarBroadcast;
   }
 
   // 3b. Contiguous loads
-  // The trailing `extractOp` index should increment with every loop iteration.
-  // This effectively means that it must be based on the trailing loop index.
-  // This is what the following bool captures.
-  bool foundIndexOp = false;
-  bool isContiguousLoad = isContiguousLoadIdx(linalgOp, extractOpTrailingIdx,
-                                              foundIndexOp, resType);
+  // The trailing `extractOp` index should increment by 1 with every loop
+  // iteration along the trailing non-unit loop dim.
   // TODO: Support generating contiguous loads for column vectors - that will
-  // require adding a permutation map to tranfer_read Ops.
+  // require adding a permutation map to transfer_read Ops.
   bool isRowVector = resType.getShape().back() != 1;
-  isContiguousLoad &= (foundIndexOp && isRowVector);
+  bool isContiguousLoad =
+      isRowVector && isContiguousLoadIdx(linalgOp, extractOpTrailingIdx,
+                                         resType, invarianceCache);
 
   if (isContiguousLoad) {
     LDBG() << "Found contigous load: " << extractOp;
