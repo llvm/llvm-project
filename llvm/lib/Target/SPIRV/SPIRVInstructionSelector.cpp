@@ -2312,8 +2312,7 @@ bool SPIRVInstructionSelector::selectStore(MachineInstr &I) const {
 
   SPIRVTypeInst PointeeTy = GR.getPointeeType(GR.getSPIRVTypeForVReg(Ptr));
   SPIRVTypeInst StoreTy = GR.getSPIRVTypeForVReg(StoreVal);
-  if (PointeeTy && PointeeTy->getOpcode() == SPIRV::OpTypeVectorIdEXT &&
-      StoreTy->getOpcode() != SPIRV::OpTypeVectorIdEXT &&
+  if (PointeeTy && isVectorType(PointeeTy) && !isVectorType(StoreTy) &&
       GR.getScalarOrVectorComponentCount(PointeeTy) == 1) {
     MachineInstr *StoreValDef = getVRegDef(*MRI, StoreVal);
     Register Reg = StoreValDef->getOperand(0).getReg();
@@ -5114,7 +5113,7 @@ bool SPIRVInstructionSelector::selectConst(Register ResVReg,
     MachineBasicBlock &DepMBB = I.getMF()->front();
     MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
     Reg = GR.getOrCreateConstNullPtr(MIRBuilder, ResType);
-  } else if (TpOpcode == SPIRV::OpTypeVectorIdEXT) {
+  } else if (isVectorType(ResType)) {
     // We ended up here coming from a splat on a <1 x T> type, which
     // IRTranslator translated into a scalar, so we have to restore the
     // vectorness.
