@@ -222,10 +222,9 @@ Error GenericDeviceTy::deinit(GenericPluginTy &Plugin,
       return Err;
   }
 
-  if (RPCServer) {
-    if (auto Err = RPCServer->deinitDevice(*this))
+  if (RPCServerTy *Server = RPCServer.exchange(nullptr)) {
+    if (auto Err = Server->deinitDevice(*this))
       return Err;
-    RPCServer = nullptr;
   }
 
   for (auto &I : LoadedImages)
@@ -265,16 +264,17 @@ GenericDeviceTy::loadBinary(GenericPluginTy &Plugin, StringRef InputTgtImage,
     Buffer = MemoryBuffer::getMemBufferCopy(InputTgtImage);
   }
 
-  // Load the binary and allocate the image object. Use the next available id
-  // for the image id, which is the number of previously loaded images.
-  auto ImageOrErr =
-      loadBinaryImpl(std::move(Buffer), LoadedImages.size(), Context);
+  // Load the binary and allocate the image object.
+  auto ImageOrErr = loadBinaryImpl(std::move(Buffer), NextImageId++, Context);
   if (!ImageOrErr)
     return ImageOrErr.takeError();
   DeviceImageTy *Image = *ImageOrErr;
 
   // Add the image to list.
-  LoadedImages.push_back(Image);
+  {
+    std::lock_guard<std::mutex> Lock(LoadedImagesMutex);
+    LoadedImages.push_back(Image);
+  }
 
   if (auto Err = setupRPCServer(Plugin, *Image))
     return std::move(Err);
@@ -978,6 +978,15 @@ Error GenericDeviceTy::waitEvent(void *EventPtr, __tgt_async_info *AsyncInfo) {
   AsyncInfoWrapperTy AsyncInfoWrapper(*this, AsyncInfo);
 
   auto Err = waitEventImpl(EventPtr, AsyncInfoWrapper);
+  AsyncInfoWrapper.finalize(Err);
+  return Err;
+}
+
+Error GenericDeviceTy::waitEvents(ArrayRef<void *> Events,
+                                  __tgt_async_info *AsyncInfo) {
+  AsyncInfoWrapperTy AsyncInfoWrapper(*this, AsyncInfo);
+
+  auto Err = waitEventsImpl(Events, AsyncInfoWrapper);
   AsyncInfoWrapper.finalize(Err);
   return Err;
 }

@@ -610,10 +610,10 @@ void ClangASTSource::FindExternalVisibleDecls(
 
   if (type_sp) {
     if (log) {
-      const char *name_string = type_sp->GetName().GetCString();
+      std::string type_name = type_sp->GetName();
 
       LLDB_LOG(log, "  CAS::FEVD Matching type found for \"{0}\": {1}", name,
-               (name_string ? name_string : "<anonymous>"));
+               type_name.empty() ? "<anonymous>" : type_name);
     }
 
     CompilerType full_type = type_sp->GetFullCompilerType();

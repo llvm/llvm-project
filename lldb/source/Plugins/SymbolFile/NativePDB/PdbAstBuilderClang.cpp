@@ -165,6 +165,15 @@ static bool IsAnonymousNamespaceName(llvm::StringRef name) {
   return name == "`anonymous namespace'" || name == "`anonymous-namespace'";
 }
 
+char PdbAstBuilderClang::ID;
+
+std::unique_ptr<PdbAstBuilder>
+PdbAstBuilderClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *clang = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<PdbAstBuilderClang>(*clang);
+  return nullptr;
+}
+
 PdbAstBuilderClang::PdbAstBuilderClang(TypeSystemClang &clang)
     : m_clang(clang) {}
 
@@ -548,7 +557,7 @@ bool PdbAstBuilderClang::CompleteTagDecl(clang::TagDecl &tag) {
   if (cvt.kind() == LF_MODIFIER)
     tag_ti = LookThroughModifierRecord(cvt);
 
-  PdbTypeSymId best_ti = GetBestPossibleDecl(tag_ti, index.tpi());
+  PdbTypeSymId best_ti = GetBestPossibleDecl(tag_ti, index);
   cvt = index.tpi().getType(best_ti.index);
   if (!IsTagRecord(cvt)) {
     assert(false && "completing tag record that's not a tag record");
@@ -970,7 +979,7 @@ clang::QualType PdbAstBuilderClang::GetOrCreateClangType(PdbTypeSymId type) {
   SymbolFileNativePDB *pdb = static_cast<SymbolFileNativePDB *>(
       m_clang.GetSymbolFile()->GetBackingSymbolFile());
   PdbIndex &index = pdb->GetIndex();
-  PdbTypeSymId best_type = GetBestPossibleDecl(type, index.tpi());
+  PdbTypeSymId best_type = GetBestPossibleDecl(type, index);
 
   clang::QualType qt;
   if (best_type.index != type.index) {
@@ -1441,7 +1450,8 @@ clang::QualType PdbAstBuilderClang::CreateEnumType(PdbTypeSymId id,
   if (!decl_context)
     return {};
 
-  clang::QualType underlying_type = GetOrCreateClangType(er.UnderlyingType);
+  clang::QualType underlying_type =
+      GetOrCreateClangType(GetEnumUnderlyingType(er));
   if (underlying_type.isNull())
     return {};
 

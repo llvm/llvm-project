@@ -5,6 +5,11 @@
 ; RUN:   | FileCheck %s --check-prefix=LA32S
 ; RUN: llc --mtriple=loongarch64 -mattr=+d --verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s --check-prefix=LA64
+; RUN: llc --mtriple=loongarch64 -mcpu=loongarch64 --verify-machineinstrs < %s \
+; RUN:   | FileCheck %s --check-prefix=LA64
+; RUN: llc --mtriple=loongarch64 -mcpu=loongarch64 -mattr=-f,-d \
+; RUN:   -target-abi=lp64s --verify-machineinstrs < %s \
+; RUN:   | FileCheck %s --check-prefix=LA64
 
 declare i16 @llvm.bswap.i16(i16)
 declare i32 @llvm.bswap.i32(i32)
@@ -12,6 +17,7 @@ declare i48 @llvm.bswap.i48(i48)
 declare i64 @llvm.bswap.i64(i64)
 declare i80 @llvm.bswap.i80(i80)
 declare i128 @llvm.bswap.i128(i128)
+declare i32 @llvm.fshl.i32(i32, i32, i32)
 
 define i16 @test_bswap_i16(i16 %a) nounwind {
 ; LA32R-LABEL: test_bswap_i16:
@@ -304,4 +310,615 @@ define i128 @test_bswap_i128(i128 %a) nounwind {
 ; LA64-NEXT:    ret
   %tmp = call i128 @llvm.bswap.i128(i128 %a)
   ret i128 %tmp
+}
+
+define signext i32 @rot_bswap32(i32 signext %x) {
+; LA32R-LABEL: rot_bswap32:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    lu12i.w $a1, 15
+; LA32R-NEXT:    ori $a1, $a1, 3840
+; LA32R-NEXT:    and $a2, $a0, $a1
+; LA32R-NEXT:    slli.w $a2, $a2, 8
+; LA32R-NEXT:    slli.w $a3, $a0, 24
+; LA32R-NEXT:    or $a2, $a3, $a2
+; LA32R-NEXT:    srli.w $a3, $a0, 8
+; LA32R-NEXT:    and $a1, $a3, $a1
+; LA32R-NEXT:    srli.w $a0, $a0, 24
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    srli.w $a1, $a2, 16
+; LA32R-NEXT:    or $a0, $a0, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: rot_bswap32:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: rot_bswap32:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.2h $a0, $a0
+; LA64-NEXT:    ret
+  %b = call i32 @llvm.bswap.i32(i32 %x)
+  %r = call i32 @llvm.fshl.i32(i32 %b, i32 %b, i32 16)
+  ret i32 %r
+}
+
+define signext i32 @masked32(i32 signext %x) {
+; LA32R-LABEL: masked32:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    slli.w $a1, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, -4081
+; LA32R-NEXT:    ori $a2, $a2, 3840
+; LA32R-NEXT:    and $a1, $a1, $a2
+; LA32R-NEXT:    srli.w $a0, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked32:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked32:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.2h $a0, $a0
+; LA64-NEXT:    ret
+  %hi = shl i32 %x, 8
+  %him = and i32 %hi, -16711936
+  %lo = lshr i32 %x, 8
+  %lom = and i32 %lo, 16711935
+  %r = or i32 %him, %lom
+  ret i32 %r
+}
+
+define signext i32 @masked32_commuted(i32 signext %x) {
+; LA32R-LABEL: masked32_commuted:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a1, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a1, $a1, $a2
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, -4081
+; LA32R-NEXT:    ori $a2, $a2, 3840
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked32_commuted:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked32_commuted:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.2h $a0, $a0
+; LA64-NEXT:    ret
+  %lo = lshr i32 %x, 8
+  %lom = and i32 %lo, 16711935
+  %hi = shl i32 %x, 8
+  %him = and i32 %hi, -16711936
+  %r = or i32 %lom, %him
+  ret i32 %r
+}
+
+define i64 @masked32_sext(i32 %x) {
+; LA32R-LABEL: masked32_sext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a1, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a1, $a1, $a2
+; LA32R-NEXT:    slli.w $a2, $a0, 8
+; LA32R-NEXT:    lu12i.w $a0, -4081
+; LA32R-NEXT:    ori $a0, $a0, 3840
+; LA32R-NEXT:    and $a0, $a2, $a0
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    srai.w $a1, $a2, 31
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked32_sext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    slli.w $a1, $a0, 8
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    srai.w $a1, $a1, 31
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked32_sext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.2h $a0, $a0
+; LA64-NEXT:    ret
+  %lo = lshr i32 %x, 8
+  %lom = and i32 %lo, 16711935
+  %hi = shl i32 %x, 8
+  %him = and i32 %hi, -16711936
+  %r = or i32 %lom, %him
+  %wide = sext i32 %r to i64
+  ret i64 %wide
+}
+
+define i64 @masked32_zext(i32 %x) {
+; LA32R-LABEL: masked32_zext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a1, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a1, $a1, $a2
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, -4081
+; LA32R-NEXT:    ori $a2, $a2, 3840
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked32_zext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked32_zext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.2h $a0, $a0
+; LA64-NEXT:    bstrpick.d $a0, $a0, 31, 0
+; LA64-NEXT:    ret
+  %lo = lshr i32 %x, 8
+  %lom = and i32 %lo, 16711935
+  %hi = shl i32 %x, 8
+  %him = and i32 %hi, -16711936
+  %r = or i32 %lom, %him
+  %wide = zext i32 %r to i64
+  ret i64 %wide
+}
+
+define i64 @masked64(i64 %x) {
+; LA32R-LABEL: masked64:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    slli.w $a2, $a0, 8
+; LA32R-NEXT:    slli.w $a3, $a1, 8
+; LA32R-NEXT:    srli.w $a0, $a0, 8
+; LA32R-NEXT:    srli.w $a1, $a1, 8
+; LA32R-NEXT:    lu12i.w $a4, -4081
+; LA32R-NEXT:    ori $a4, $a4, 3840
+; LA32R-NEXT:    and $a3, $a3, $a4
+; LA32R-NEXT:    and $a2, $a2, $a4
+; LA32R-NEXT:    lu12i.w $a4, 4080
+; LA32R-NEXT:    ori $a4, $a4, 255
+; LA32R-NEXT:    and $a1, $a1, $a4
+; LA32R-NEXT:    and $a0, $a0, $a4
+; LA32R-NEXT:    or $a0, $a2, $a0
+; LA32R-NEXT:    or $a1, $a3, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    revb.2h $a1, $a1
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.4h $a0, $a0
+; LA64-NEXT:    ret
+  %hi = shl i64 %x, 8
+  %lo = lshr i64 %x, 8
+  %him = and i64 %hi, -71777214294589696
+  %lom = and i64 %lo, 71777214294589695
+  %r = or i64 %him, %lom
+  ret i64 %r
+}
+
+define i64 @masked64_commuted(i64 %x) {
+; LA32R-LABEL: masked64_commuted:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    slli.w $a2, $a0, 8
+; LA32R-NEXT:    slli.w $a3, $a1, 8
+; LA32R-NEXT:    srli.w $a0, $a0, 8
+; LA32R-NEXT:    srli.w $a1, $a1, 8
+; LA32R-NEXT:    lu12i.w $a4, -4081
+; LA32R-NEXT:    ori $a4, $a4, 3840
+; LA32R-NEXT:    and $a3, $a3, $a4
+; LA32R-NEXT:    and $a2, $a2, $a4
+; LA32R-NEXT:    lu12i.w $a4, 4080
+; LA32R-NEXT:    ori $a4, $a4, 255
+; LA32R-NEXT:    and $a1, $a1, $a4
+; LA32R-NEXT:    and $a0, $a0, $a4
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    or $a1, $a1, $a3
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_commuted:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    revb.2h $a1, $a1
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_commuted:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.4h $a0, $a0
+; LA64-NEXT:    ret
+  %hi = shl i64 %x, 8
+  %lo = lshr i64 %x, 8
+  %him = and i64 %hi, -71777214294589696
+  %lom = and i64 %lo, 71777214294589695
+  %r = or i64 %lom, %him
+  ret i64 %r
+}
+
+define i64 @masked64_mask_before_shift(i64 %x) {
+; LA32R-LABEL: masked64_mask_before_shift:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a3, $a0, $a2
+; LA32R-NEXT:    and $a2, $a1, $a2
+; LA32R-NEXT:    slli.w $a2, $a2, 8
+; LA32R-NEXT:    lu12i.w $a4, -4081
+; LA32R-NEXT:    ori $a4, $a4, 3840
+; LA32R-NEXT:    and $a1, $a1, $a4
+; LA32R-NEXT:    srli.w $a1, $a1, 8
+; LA32R-NEXT:    or $a1, $a2, $a1
+; LA32R-NEXT:    slli.w $a2, $a3, 8
+; LA32R-NEXT:    and $a0, $a0, $a4
+; LA32R-NEXT:    srli.w $a0, $a0, 8
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_mask_before_shift:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    lu12i.w $a2, 4080
+; LA32S-NEXT:    ori $a2, $a2, 255
+; LA32S-NEXT:    and $a3, $a0, $a2
+; LA32S-NEXT:    and $a2, $a1, $a2
+; LA32S-NEXT:    slli.w $a2, $a2, 8
+; LA32S-NEXT:    lu12i.w $a4, -4081
+; LA32S-NEXT:    ori $a4, $a4, 3840
+; LA32S-NEXT:    and $a1, $a1, $a4
+; LA32S-NEXT:    srli.w $a1, $a1, 8
+; LA32S-NEXT:    or $a1, $a2, $a1
+; LA32S-NEXT:    slli.w $a2, $a3, 8
+; LA32S-NEXT:    and $a0, $a0, $a4
+; LA32S-NEXT:    srli.w $a0, $a0, 8
+; LA32S-NEXT:    or $a0, $a0, $a2
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_mask_before_shift:
+; LA64:       # %bb.0:
+; LA64-NEXT:    revb.4h $a0, $a0
+; LA64-NEXT:    ret
+  %lo = and i64 %x, 71777214294589695
+  %lom = shl i64 %lo, 8
+  %hi = and i64 %x, -71777214294589696
+  %him = lshr i64 %hi, 8
+  %r = or i64 %him, %lom
+  ret i64 %r
+}
+
+define i64 @masked64_multiuse(i64 %x, ptr %p) {
+; LA32R-LABEL: masked64_multiuse:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a3, $a0, 24
+; LA32R-NEXT:    slli.w $a4, $a1, 8
+; LA32R-NEXT:    or $a3, $a4, $a3
+; LA32R-NEXT:    slli.w $a4, $a0, 8
+; LA32R-NEXT:    srli.w $a0, $a0, 8
+; LA32R-NEXT:    srli.w $a1, $a1, 8
+; LA32R-NEXT:    lu12i.w $a5, -4081
+; LA32R-NEXT:    ori $a5, $a5, 3840
+; LA32R-NEXT:    and $a6, $a3, $a5
+; LA32R-NEXT:    and $a5, $a4, $a5
+; LA32R-NEXT:    lu12i.w $a7, 4080
+; LA32R-NEXT:    ori $a7, $a7, 255
+; LA32R-NEXT:    and $a1, $a1, $a7
+; LA32R-NEXT:    and $a0, $a0, $a7
+; LA32R-NEXT:    st.w $a4, $a2, 0
+; LA32R-NEXT:    or $a0, $a5, $a0
+; LA32R-NEXT:    or $a1, $a6, $a1
+; LA32R-NEXT:    st.w $a3, $a2, 4
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_multiuse:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    bytepick.w $a3, $a0, $a1, 1
+; LA32S-NEXT:    slli.w $a4, $a0, 8
+; LA32S-NEXT:    srli.w $a1, $a1, 8
+; LA32S-NEXT:    lu12i.w $a5, -4081
+; LA32S-NEXT:    ori $a5, $a5, 3840
+; LA32S-NEXT:    and $a5, $a3, $a5
+; LA32S-NEXT:    bstrins.w $a1, $zero, 15, 8
+; LA32S-NEXT:    st.w $a3, $a2, 4
+; LA32S-NEXT:    or $a1, $a5, $a1
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    st.w $a4, $a2, 0
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_multiuse:
+; LA64:       # %bb.0:
+; LA64-NEXT:    slli.d $a2, $a0, 8
+; LA64-NEXT:    revb.4h $a0, $a0
+; LA64-NEXT:    st.d $a2, $a1, 0
+; LA64-NEXT:    ret
+  %hi = shl i64 %x, 8
+  %lo = lshr i64 %x, 8
+  %him = and i64 %hi, -71777214294589696
+  %lom = and i64 %lo, 71777214294589695
+  store i64 %hi, ptr %p
+  %r = or i64 %him, %lom
+  ret i64 %r
+}
+
+define i64 @masked64_diff_src(i64 %x, i64 %y) {
+; LA32R-LABEL: masked64_diff_src:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    slli.w $a1, $a1, 8
+; LA32R-NEXT:    srli.w $a2, $a2, 8
+; LA32R-NEXT:    srli.w $a3, $a3, 8
+; LA32R-NEXT:    lu12i.w $a4, -4081
+; LA32R-NEXT:    ori $a4, $a4, 3840
+; LA32R-NEXT:    and $a1, $a1, $a4
+; LA32R-NEXT:    and $a0, $a0, $a4
+; LA32R-NEXT:    lu12i.w $a4, 4080
+; LA32R-NEXT:    ori $a4, $a4, 255
+; LA32R-NEXT:    and $a3, $a3, $a4
+; LA32R-NEXT:    and $a2, $a2, $a4
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    or $a1, $a1, $a3
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_diff_src:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    slli.w $a0, $a0, 8
+; LA32S-NEXT:    slli.w $a1, $a1, 8
+; LA32S-NEXT:    srli.w $a2, $a2, 8
+; LA32S-NEXT:    srli.w $a3, $a3, 8
+; LA32S-NEXT:    lu12i.w $a4, -4081
+; LA32S-NEXT:    ori $a4, $a4, 3840
+; LA32S-NEXT:    and $a1, $a1, $a4
+; LA32S-NEXT:    and $a0, $a0, $a4
+; LA32S-NEXT:    lu12i.w $a4, 4080
+; LA32S-NEXT:    ori $a4, $a4, 255
+; LA32S-NEXT:    and $a3, $a3, $a4
+; LA32S-NEXT:    and $a2, $a2, $a4
+; LA32S-NEXT:    or $a0, $a0, $a2
+; LA32S-NEXT:    or $a1, $a1, $a3
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_diff_src:
+; LA64:       # %bb.0:
+; LA64-NEXT:    slli.d $a0, $a0, 8
+; LA64-NEXT:    srli.d $a1, $a1, 8
+; LA64-NEXT:    lu12i.w $a2, -4081
+; LA64-NEXT:    ori $a2, $a2, 3840
+; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    lu12i.w $a2, 4080
+; LA64-NEXT:    ori $a2, $a2, 255
+; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
+; LA64-NEXT:    and $a1, $a1, $a2
+; LA64-NEXT:    or $a0, $a0, $a1
+; LA64-NEXT:    ret
+  %hi = shl i64 %x, 8
+  %lo = lshr i64 %y, 8
+  %him = and i64 %hi, -71777214294589696
+  %lom = and i64 %lo, 71777214294589695
+  %r = or i64 %him, %lom
+  ret i64 %r
+}
+
+define i64 @masked64_bad_mask(i64 %x) {
+; LA32R-LABEL: masked64_bad_mask:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    slli.w $a2, $a0, 8
+; LA32R-NEXT:    slli.w $a3, $a1, 8
+; LA32R-NEXT:    srli.w $a0, $a0, 8
+; LA32R-NEXT:    srli.w $a1, $a1, 8
+; LA32R-NEXT:    lu12i.w $a4, -4081
+; LA32R-NEXT:    ori $a4, $a4, 3840
+; LA32R-NEXT:    and $a3, $a3, $a4
+; LA32R-NEXT:    and $a2, $a2, $a4
+; LA32R-NEXT:    lu12i.w $a4, 4080
+; LA32R-NEXT:    ori $a5, $a4, 255
+; LA32R-NEXT:    and $a1, $a1, $a5
+; LA32R-NEXT:    ori $a4, $a4, 254
+; LA32R-NEXT:    and $a0, $a0, $a4
+; LA32R-NEXT:    or $a0, $a2, $a0
+; LA32R-NEXT:    or $a1, $a3, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_bad_mask:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    slli.w $a2, $a0, 8
+; LA32S-NEXT:    srli.w $a0, $a0, 8
+; LA32S-NEXT:    lu12i.w $a3, -4081
+; LA32S-NEXT:    ori $a3, $a3, 3840
+; LA32S-NEXT:    and $a2, $a2, $a3
+; LA32S-NEXT:    lu12i.w $a3, 4080
+; LA32S-NEXT:    ori $a3, $a3, 254
+; LA32S-NEXT:    and $a0, $a0, $a3
+; LA32S-NEXT:    or $a0, $a2, $a0
+; LA32S-NEXT:    revb.2h $a1, $a1
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_bad_mask:
+; LA64:       # %bb.0:
+; LA64-NEXT:    slli.d $a1, $a0, 8
+; LA64-NEXT:    srli.d $a0, $a0, 8
+; LA64-NEXT:    lu12i.w $a2, -4081
+; LA64-NEXT:    ori $a2, $a2, 3840
+; LA64-NEXT:    bstrins.d $a2, $a2, 55, 32
+; LA64-NEXT:    and $a1, $a1, $a2
+; LA64-NEXT:    lu12i.w $a2, 4080
+; LA64-NEXT:    ori $a2, $a2, 254
+; LA64-NEXT:    lu32i.d $a2, -65281
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ret
+  %hi = shl i64 %x, 8
+  %lo = lshr i64 %x, 8
+  %him = and i64 %hi, -71777214294589696
+  %lom = and i64 %lo, 71777214294589694
+  %r = or i64 %him, %lom
+  ret i64 %r
+}
+
+define i64 @masked64_zext(i32 %w) {
+; LA32R-LABEL: masked64_zext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a1, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a1, $a1, $a2
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, -4081
+; LA32R-NEXT:    ori $a2, $a2, 3840
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_zext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    revb.2h $a0, $a0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_zext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    bstrpick.d $a0, $a0, 31, 0
+; LA64-NEXT:    revb.4h $a0, $a0
+; LA64-NEXT:    ret
+  %y = zext i32 %w to i64
+  %a = lshr i64 %y, 8
+  %b = and i64 %a, 71777214294589695
+  %c = shl i64 %y, 8
+  %d = and i64 %c, -71777214294589696
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @masked64_zext_bad_mask(i32 %w) {
+; LA32R-LABEL: masked64_zext_bad_mask:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a1, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 254
+; LA32R-NEXT:    and $a1, $a1, $a2
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    lu12i.w $a2, -4081
+; LA32R-NEXT:    ori $a2, $a2, 3840
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_zext_bad_mask:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    srli.w $a1, $a0, 8
+; LA32S-NEXT:    lu12i.w $a2, 4080
+; LA32S-NEXT:    ori $a2, $a2, 254
+; LA32S-NEXT:    and $a1, $a1, $a2
+; LA32S-NEXT:    slli.w $a0, $a0, 8
+; LA32S-NEXT:    lu12i.w $a2, -4081
+; LA32S-NEXT:    ori $a2, $a2, 3840
+; LA32S-NEXT:    and $a0, $a0, $a2
+; LA32S-NEXT:    or $a0, $a1, $a0
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_zext_bad_mask:
+; LA64:       # %bb.0:
+; LA64-NEXT:    srli.d $a1, $a0, 8
+; LA64-NEXT:    lu12i.w $a2, 4080
+; LA64-NEXT:    ori $a2, $a2, 254
+; LA64-NEXT:    and $a1, $a1, $a2
+; LA64-NEXT:    slli.d $a0, $a0, 8
+; LA64-NEXT:    lu12i.w $a2, -4081
+; LA64-NEXT:    ori $a2, $a2, 3840
+; LA64-NEXT:    lu32i.d $a2, 0
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ret
+  %y = zext i32 %w to i64
+  %a = lshr i64 %y, 8
+  %b = and i64 %a, 71777214294589694
+  %c = shl i64 %y, 8
+  %d = and i64 %c, -71777214294589696
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @masked64_zext_mask_before_shift(ptr %p) {
+; LA32R-LABEL: masked64_zext_mask_before_shift:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    ld.w $a0, $a0, 0
+; LA32R-NEXT:    lu12i.w $a1, -4081
+; LA32R-NEXT:    ori $a1, $a1, 3840
+; LA32R-NEXT:    and $a1, $a0, $a1
+; LA32R-NEXT:    srli.w $a1, $a1, 8
+; LA32R-NEXT:    lu12i.w $a2, 4080
+; LA32R-NEXT:    ori $a2, $a2, 255
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    or $a0, $a1, $a0
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: masked64_zext_mask_before_shift:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    ld.w $a0, $a0, 0
+; LA32S-NEXT:    lu12i.w $a1, -4081
+; LA32S-NEXT:    ori $a1, $a1, 3840
+; LA32S-NEXT:    and $a1, $a0, $a1
+; LA32S-NEXT:    srli.w $a1, $a1, 8
+; LA32S-NEXT:    lu12i.w $a2, 4080
+; LA32S-NEXT:    ori $a2, $a2, 255
+; LA32S-NEXT:    and $a0, $a0, $a2
+; LA32S-NEXT:    slli.w $a0, $a0, 8
+; LA32S-NEXT:    or $a0, $a1, $a0
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: masked64_zext_mask_before_shift:
+; LA64:       # %bb.0:
+; LA64-NEXT:    ld.wu $a0, $a0, 0
+; LA64-NEXT:    revb.4h $a0, $a0
+; LA64-NEXT:    ret
+  %w = load i32, ptr %p
+  %y = zext i32 %w to i64
+  %a = and i64 %y, -71777214294589696
+  %b = lshr i64 %a, 8
+  %c = and i64 %y, 71777214294589695
+  %d = shl i64 %c, 8
+  %r = or i64 %b, %d
+  ret i64 %r
 }

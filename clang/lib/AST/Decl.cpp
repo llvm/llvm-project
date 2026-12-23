@@ -3417,8 +3417,8 @@ bool FunctionDecl::isImmediateEscalating() const {
   // - a function that results from the instantiation of a templated entity
   // defined with the constexpr specifier.
   TemplatedKind TK = getTemplatedKind();
-  if (TK != TK_NonTemplate && TK != TK_DependentNonTemplate &&
-      isConstexprSpecified())
+  if (isConstexprSpecified() && (TK != TK_NonTemplate || isTemplated()) &&
+      TK != TK_DependentNonTemplate)
     return true;
   return false;
 }
@@ -3440,12 +3440,18 @@ bool FunctionDecl::isImmediateFunction() const {
         .getConstructor()
         ->isImmediateFunction();
 
-  if (FunctionDecl *P = getTemplateInstantiationPattern();
-      P && P->isImmediateFunction())
-    return true;
+  if (const FunctionDecl *P = getTemplateInstantiationPattern()) {
+    if (const FunctionDecl *Def = P->getDefinition())
+      P = Def;
+    if (P->isImmediateFunction())
+      return true;
+  }
 
+  // CWG2656: The conversion functions of a lambda, like its static invoker, are
+  // immediate if its call operator is.
   if (const auto *MD = dyn_cast<CXXMethodDecl>(this);
-      MD && MD->isLambdaStaticInvoker())
+      MD && (MD->isLambdaStaticInvoker() ||
+             isLambdaConversionOperator(dyn_cast<CXXConversionDecl>(MD))))
     return MD->getParent()->getLambdaCallOperator()->isImmediateFunction();
 
   return false;
@@ -3755,8 +3761,14 @@ bool FunctionDecl::isNothrow() const {
 
   // Unresolved specs can't be queried; assume the function may throw.
   const auto *FPT = getType()->getAs<FunctionProtoType>();
-  return FPT && !isUnresolvedExceptionSpec(FPT->getExceptionSpecType()) &&
-         FPT->isNothrow();
+  if (!FPT)
+    return false;
+
+  ExceptionSpecificationType ExceptionSpec = FPT->getExceptionSpecType();
+  if (ExceptionSpec == EST_Unparsed || isUnresolvedExceptionSpec(ExceptionSpec))
+    return false;
+
+  return FPT->isNothrow();
 }
 
 bool FunctionDecl::isMemberLikeConstrainedFriend() const {

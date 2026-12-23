@@ -2821,6 +2821,38 @@ TEST_F(TokenAnnotatorTest, UnderstandHashInMacro) {
   EXPECT_BRACE_KIND(Tokens[27], BK_BracedInit);
 }
 
+TEST_F(TokenAnnotatorTest, MacroDefinitionsInEmptyFunctionBody) {
+  auto Tokens = annotate("void f() {\n"
+                         "#define FOO 1\n"
+                         "}");
+  ASSERT_EQ(Tokens.size(), 11u) << Tokens;
+  EXPECT_TOKEN(Tokens[4], tok::l_brace, TT_FunctionLBrace);
+  EXPECT_BRACE_KIND(Tokens[9], BK_Block);
+
+  Tokens = annotate("void f() {\n"
+                    "#define FOO 1\n"
+                    "#define BAR 2\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 15u) << Tokens;
+  EXPECT_TOKEN(Tokens[4], tok::l_brace, TT_FunctionLBrace);
+  EXPECT_BRACE_KIND(Tokens[13], BK_Block);
+
+  Tokens = annotate("void f() {\n"
+                    "#define FOO \"first\" \"second\"\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 12u) << Tokens;
+  EXPECT_TOKEN(Tokens[4], tok::l_brace, TT_FunctionLBrace);
+  EXPECT_BRACE_KIND(Tokens[10], BK_Block);
+
+  Tokens = annotate("void f() {\n"
+                    "#define FOO \"first\" \"second\"\n"
+                    "#define BAR 2\n"
+                    "}");
+  ASSERT_EQ(Tokens.size(), 16u) << Tokens;
+  EXPECT_TOKEN(Tokens[4], tok::l_brace, TT_FunctionLBrace);
+  EXPECT_BRACE_KIND(Tokens[14], BK_Block);
+}
+
 TEST_F(TokenAnnotatorTest, UnderstandsAttributeMacros) {
   // '__attribute__' has special handling.
   auto Tokens = annotate("__attribute__((X)) void Foo(void);");

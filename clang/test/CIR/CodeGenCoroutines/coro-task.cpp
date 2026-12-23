@@ -1465,28 +1465,15 @@ folly::coro::Task<int> co_return_with_dtor(int flag) {
 // CIR: }
 
 // LLVM: define {{.*}} void @_Z19co_return_with_dtori
-// LLVM:   %[[SLOT:.*]] = alloca i32, align 4
 // LLVM:   %[[LOCAL:.*]] = alloca %struct.HasDtor
 // LLVM:   call void @_ZN5folly4coro4TaskIiE12promise_type12return_valueEi({{.*}}, i32 noundef 1)
-// LLVM-NEXT:   store i32 1, ptr %[[SLOT]], align 4
 // LLVM-NEXT:   br label %[[DTOR:[0-9]+]]
 // LLVM:   call void @_ZN5folly4coro4TaskIiE12promise_type12return_valueEi({{.*}}, i32 noundef 2)
-// LLVM-NEXT:   store i32 2, ptr %[[SLOT]], align 4
 // LLVM-NEXT:   br label %[[DTOR]]
 // LLVM: [[DTOR]]:
 // LLVM-NEXT:   call void @_ZN7HasDtorD1Ev({{.*}} %[[LOCAL]])
-// LLVM:   %[[DEST:.*]] = load i32, ptr %[[SLOT]], align 4
-// LLVM-NEXT:   switch i32 %[[DEST]], label %{{.*}} [
-// LLVM-NEXT:     i32 0, label %{{.*}}
-// LLVM-NEXT:     i32 1, label %[[RET1:[0-9]+]]
-// LLVM-NEXT:     i32 2, label %[[RET2:[0-9]+]]
-// LLVM-NEXT:   ]
-// LLVM: [[RET1]]:
-// LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
-// LLVM: [[RET2]]:
-// LLVM-NEXT:   br label %[[FINAL]]
-// LLVM: [[FINAL]]:
-// LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
+// LLVM-NOT:    switch i32
+// LLVM:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 
 // OGCG: define {{.*}} void @_Z19co_return_with_dtori
 // OGCG:   %[[LOCAL:.*]] = alloca %struct.HasDtor
@@ -1507,8 +1494,10 @@ folly::coro::Task<int> co_return_with_dtor(int flag) {
 // records its destination in the cleanup dest slot, runs ~HasDtor, and only
 // then continues to the final suspend.
 
+// Both co_returns go on to the final suspend, so they share one path out of
+// the cleanup and no dispatch is needed.
 // CIR-FLAT-LABEL: cir.func flattened_coroutine {{.*}} @_Z19co_return_with_dtori
-// CIR-FLAT:   %[[CLEANUP_DEST_SLOT:.*]] = cir.alloca "__cleanup_dest_slot"
+// CIR-FLAT-NOT:   cir.alloca "__cleanup_dest_slot"
 // CIR-FLAT:   %[[PROMISE:.*]] = cir.alloca "__promise"
 // CIR-FLAT:   %[[LOCAL:.*]] = cir.alloca "local"
 // CIR-FLAT:   cir.call @_ZNSt14suspend_always12await_resumeEv
@@ -1517,45 +1506,18 @@ folly::coro::Task<int> co_return_with_dtor(int flag) {
 // CIR-FLAT: ^[[IF_BODY]]:
 // CIR-FLAT:   %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
 // CIR-FLAT:   cir.call @_ZN5folly4coro4TaskIiE12promise_type12return_valueEi(%[[PROMISE]], %[[ONE]])
-// CIR-FLAT-NEXT:   %[[DEST_RET1:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-FLAT-NEXT:   cir.store %[[DEST_RET1]], %[[CLEANUP_DEST_SLOT]]
 // CIR-FLAT-NEXT:   cir.br ^[[DTOR:bb[0-9]+]]
 // CIR-FLAT: ^[[IF_END]]:
 // CIR-FLAT-NEXT:   cir.br ^[[AFTER_IF:bb[0-9]+]]
 // CIR-FLAT: ^[[AFTER_IF]]:
 // CIR-FLAT:   %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
 // CIR-FLAT:   cir.call @_ZN5folly4coro4TaskIiE12promise_type12return_valueEi(%[[PROMISE]], %[[TWO]])
-// CIR-FLAT-NEXT:   %[[DEST_RET2:.*]] = cir.const #cir.int<2> : !s32i
-// CIR-FLAT-NEXT:   cir.store %[[DEST_RET2]], %[[CLEANUP_DEST_SLOT]]
 // CIR-FLAT-NEXT:   cir.br ^[[DTOR]]
-
-// The normal fallthrough out of the cleanup scope gets slot 0. It is dead
-// here because both paths end in a cir.co_return.
-// CIR-FLAT: ^[[FALLTHROUGH:bb[0-9]+]]:  // no predecessors
-// CIR-FLAT-NEXT:   %[[DEST_FALLTHROUGH:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-FLAT-NEXT:   cir.store %[[DEST_FALLTHROUGH]], %[[CLEANUP_DEST_SLOT]]
-// CIR-FLAT-NEXT:   cir.br ^[[DTOR]]
-
 // CIR-FLAT: ^[[DTOR]]:
 // CIR-FLAT-NEXT:   cir.call @_ZN7HasDtorD1Ev(%[[LOCAL]])
 // CIR-FLAT-NEXT:   cir.br ^[[DTOR_EXIT:bb[0-9]+]]
 // CIR-FLAT: ^[[DTOR_EXIT]]:
-// CIR-FLAT-NEXT:   %[[DEST:.*]] = cir.load %[[CLEANUP_DEST_SLOT]]
-// CIR-FLAT-NEXT:   cir.switch.flat %[[DEST]] : !s32i, ^[[DEFAULT:bb[0-9]+]] [
-// CIR-FLAT-NEXT:     0: ^[[FROM_FALLTHROUGH:bb[0-9]+]],
-// CIR-FLAT-NEXT:     1: ^[[FROM_RET1:bb[0-9]+]],
-// CIR-FLAT-NEXT:     2: ^[[FROM_RET2:bb[0-9]+]]
-// CIR-FLAT-NEXT:   ]
-// CIR-FLAT: ^[[FROM_FALLTHROUGH]]:
-// CIR-FLAT-NEXT:   cir.br ^[[AFTER_CLEANUP:bb[0-9]+]]
-// CIR-FLAT: ^[[FROM_RET1]]:
 // CIR-FLAT-NEXT:   cir.br ^[[FINAL:bb[0-9]+]]
-// CIR-FLAT: ^[[FROM_RET2]]:
-// CIR-FLAT-NEXT:   cir.br ^[[FINAL]]
-// CIR-FLAT: ^[[DEFAULT]]:
-// CIR-FLAT-NEXT:   cir.unreachable
-// CIR-FLAT: ^[[AFTER_CLEANUP]]:
-// CIR-FLAT-NEXT:   cir.br ^[[FINAL]]
 // CIR-FLAT: ^[[FINAL]]:
 // CIR-FLAT-NEXT:   cir.call @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(%[[PROMISE]])
 // CIR-FLAT:   cir.coro.intrinsic.free
@@ -2276,7 +2238,7 @@ folly::coro::Task<int> co_return_in_loop(int n) {
 // CIR-FLAT-NEXT:   cir.br ^[[INNER_DTOR]]
 
 // ~inner, then dispatch: 0 continues the loop, 1 (co_return) and
-// 2 (destroy) leave it through ~outer.
+// 2 (destroy) leave it through ~outer, which numbers its own destinations.
 // CIR-FLAT: ^[[INNER_DTOR]]:
 // CIR-FLAT-NEXT:   cir.call @_ZN7HasDtorD1Ev(%[[INNER]])
 // CIR-FLAT-NEXT:   cir.br ^[[INNER_EXIT:bb[0-9]+]]
@@ -2288,11 +2250,11 @@ folly::coro::Task<int> co_return_in_loop(int n) {
 // CIR-FLAT-NEXT:     2: ^[[INNER_TO_DESTROY:bb[0-9]+]]
 // CIR-FLAT-NEXT:   ]
 // CIR-FLAT: ^[[INNER_TO_RET]]:
-// CIR-FLAT-NEXT:   %[[RET_OUT:.*]] = cir.const #cir.int<1> : !s32i
+// CIR-FLAT-NEXT:   %[[RET_OUT:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-FLAT-NEXT:   cir.store %[[RET_OUT]], %[[CLEANUP_DEST_SLOT]]
 // CIR-FLAT-NEXT:   cir.br ^[[OUTER_DTOR:bb[0-9]+]]
 // CIR-FLAT: ^[[INNER_TO_DESTROY]]:
-// CIR-FLAT-NEXT:   %[[DESTROY_OUT:.*]] = cir.const #cir.int<2> : !s32i
+// CIR-FLAT-NEXT:   %[[DESTROY_OUT:.*]] = cir.const #cir.int<1> : !s32i
 // CIR-FLAT-NEXT:   cir.store %[[DESTROY_OUT]], %[[CLEANUP_DEST_SLOT]]
 // CIR-FLAT-NEXT:   cir.br ^[[OUTER_DTOR]]
 
@@ -2301,29 +2263,25 @@ folly::coro::Task<int> co_return_in_loop(int n) {
 // CIR-FLAT: ^[[LOOP_EXIT]]:
 // CIR-FLAT:   %[[MINUS_ONE:.*]] = cir.const #cir.int<-1> : !s32i
 // CIR-FLAT-NEXT:   cir.call @_ZN5folly4coro4TaskIiE12promise_type12return_valueEi(%[[PROMISE]], %[[MINUS_ONE]])
-// CIR-FLAT-NEXT:   %[[RET2_OUT:.*]] = cir.const #cir.int<3> : !s32i
+// CIR-FLAT-NEXT:   %[[RET2_OUT:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-FLAT-NEXT:   cir.store %[[RET2_OUT]], %[[CLEANUP_DEST_SLOT]]
 // CIR-FLAT-NEXT:   cir.br ^[[OUTER_DTOR]]
 
-// ~outer, then both co_returns go to the final suspend and the destroy to
-// the coroutine cleanup.
+// ~outer, then both co_returns share the path to the final suspend, and the
+// destroy goes to the coroutine cleanup.
 // CIR-FLAT: ^[[OUTER_DTOR]]:
 // CIR-FLAT-NEXT:   cir.call @_ZN7HasDtorD1Ev(%[[OUTER]])
 // CIR-FLAT-NEXT:   cir.br ^[[OUTER_EXIT:bb[0-9]+]]
 // CIR-FLAT: ^[[OUTER_EXIT]]:
 // CIR-FLAT-NEXT:   %[[DEST_OUT:.*]] = cir.load %[[CLEANUP_DEST_SLOT]]
 // CIR-FLAT-NEXT:   cir.switch.flat %[[DEST_OUT]] : !s32i, ^{{.*}} [
-// CIR-FLAT-NEXT:     0: ^{{.*}},
-// CIR-FLAT-NEXT:     1: ^[[OUTER_TO_RET:bb[0-9]+]],
-// CIR-FLAT-NEXT:     2: ^[[OUTER_TO_DESTROY:bb[0-9]+]],
-// CIR-FLAT-NEXT:     3: ^[[OUTER_TO_RET2:bb[0-9]+]]
+// CIR-FLAT-NEXT:     0: ^[[OUTER_TO_RET:bb[0-9]+]],
+// CIR-FLAT-NEXT:     1: ^[[OUTER_TO_DESTROY:bb[0-9]+]]
 // CIR-FLAT-NEXT:   ]
 // CIR-FLAT: ^[[OUTER_TO_RET]]:
 // CIR-FLAT-NEXT:   cir.br ^[[FINAL:bb[0-9]+]]
 // CIR-FLAT: ^[[OUTER_TO_DESTROY]]:
 // CIR-FLAT-NEXT:   cir.br ^[[CORO_CLEANUP:bb[0-9]+]]
-// CIR-FLAT: ^[[OUTER_TO_RET2]]:
-// CIR-FLAT-NEXT:   cir.br ^[[FINAL]]
 // CIR-FLAT: ^[[FINAL]]:
 // CIR-FLAT-NEXT:   cir.call @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(%[[PROMISE]])
 // CIR-FLAT: ^[[CORO_CLEANUP]]:
@@ -2356,7 +2314,8 @@ folly::coro::Task<int> co_return_in_loop(int n) {
 // LLVM:   store i32 0, ptr %[[SLOT]], align 4
 // LLVM-NEXT:   br label %[[INNER_DTOR]]
 
-// ~inner, then 0 continues the loop; 1 and 2 leave it through ~outer.
+// ~inner, then 0 continues the loop. 1 and 2 leave it through ~outer, which
+// numbers its own destinations.
 // LLVM: [[INNER_DTOR]]:
 // LLVM-NEXT:   call void @_ZN7HasDtorD1Ev({{.*}} %[[INNER]])
 // LLVM:   switch i32 %{{.*}}, label %{{.*}} [
@@ -2365,33 +2324,29 @@ folly::coro::Task<int> co_return_in_loop(int n) {
 // LLVM-NEXT:     i32 2, label %[[INNER_DESTROY:[0-9]+]]
 // LLVM-NEXT:   ]
 // LLVM: [[INNER_RET]]:
-// LLVM-NEXT:   store i32 1, ptr %[[SLOT]], align 4
+// LLVM-NEXT:   store i32 0, ptr %[[SLOT]], align 4
 // LLVM-NEXT:   br label %[[OUTER_DTOR:[0-9]+]]
 // LLVM: [[INNER_DESTROY]]:
-// LLVM-NEXT:   store i32 2, ptr %[[SLOT]], align 4
+// LLVM-NEXT:   store i32 1, ptr %[[SLOT]], align 4
 // LLVM-NEXT:   br label %[[OUTER_DTOR]]
 
-// co_return -1 after the loop: slot 3.
+// co_return -1 after the loop shares ~outer's co_return destination.
 // LLVM:   call void @_ZN5folly4coro4TaskIiE12promise_type12return_valueEi({{.*}}, i32 noundef -1)
-// LLVM-NEXT:   store i32 3, ptr %[[SLOT]], align 4
+// LLVM-NEXT:   store i32 0, ptr %[[SLOT]], align 4
 // LLVM-NEXT:   br label %[[OUTER_DTOR]]
 
-// ~outer, then both co_returns go to the final suspend and the destroy to the
-// coroutine cleanup.
+// ~outer, then both co_returns share the path to the final suspend, and the
+// destroy goes to the coroutine cleanup.
 // LLVM: [[OUTER_DTOR]]:
 // LLVM-NEXT:   call void @_ZN7HasDtorD1Ev({{.*}} %[[OUTER]])
 // LLVM:   switch i32 %{{.*}}, label %{{.*}} [
-// LLVM-NEXT:     i32 0, label %{{.*}}
-// LLVM-NEXT:     i32 1, label %[[OUTER_RET1:[0-9]+]]
-// LLVM-NEXT:     i32 2, label %[[OUTER_DESTROY:[0-9]+]]
-// LLVM-NEXT:     i32 3, label %[[OUTER_RET3:[0-9]+]]
+// LLVM-NEXT:     i32 0, label %[[OUTER_RET:[0-9]+]]
+// LLVM-NEXT:     i32 1, label %[[OUTER_DESTROY:[0-9]+]]
 // LLVM-NEXT:   ]
-// LLVM: [[OUTER_RET1]]:
+// LLVM: [[OUTER_RET]]:
 // LLVM-NEXT:   br label %[[FINAL:[0-9]+]]
 // LLVM: [[OUTER_DESTROY]]:
 // LLVM-NEXT:   br label %[[CORO_CLEANUP:[0-9]+]]
-// LLVM: [[OUTER_RET3]]:
-// LLVM-NEXT:   br label %[[FINAL]]
 // LLVM: [[FINAL]]:
 // LLVM-NEXT:   call void @_ZN5folly4coro4TaskIiE12promise_type13final_suspendEv(
 // LLVM: [[CORO_CLEANUP]]:

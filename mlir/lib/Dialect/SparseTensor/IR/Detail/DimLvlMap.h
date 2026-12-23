@@ -83,10 +83,6 @@ public:
   std::optional<Var> dyn_castDimLvlVar() const;
   std::tuple<DimLvlExpr, AffineExprKind, DimLvlExpr> unpackBinop() const;
 
-  /// Checks whether the variables bound/used by this spec are valid
-  /// with respect to the given ranks.
-  [[nodiscard]] bool isValid(Ranks const &ranks) const;
-
 protected:
   // Variant of `mlir::AsmPrinter::Impl::BindingStrength`
   enum class BindingStrength : bool { Weak = false, Strong = true };
