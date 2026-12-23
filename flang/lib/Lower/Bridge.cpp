@@ -2959,6 +2959,30 @@ private:
     return toLocation();
   }
 
+  /// Create an scf.execute_region for the nested evaluations of \p eval and
+  /// set the builder insertion point inside it. Only \p evaluations, a range of
+  /// them, get blocks in the region: the others keep their blocks outside it.
+  /// Return the op and the region's block that holds the scf.yield.
+  std::pair<mlir::scf::ExecuteRegionOp, mlir::Block *> wrapEvaluations(
+      Fortran::lower::pft::Evaluation &eval,
+      llvm::iterator_range<Fortran::lower::pft::EvaluationList::iterator>
+          evaluations,
+      bool noInline) {
+    // A construct evaluation has no source position of its own, so the
+    // current position may still be that of a previous statement.
+    setCurrentPosition(eval.getFirstNestedEvaluation().position);
+    auto wrapOp = mlir::scf::ExecuteRegionOp::create(
+        *builder, toLocation(), mlir::TypeRange{},
+        noInline ? builder->getUnitAttr() : mlir::UnitAttr{});
+    mlir::Block *entry = builder->createBlock(&wrapOp.getRegion());
+    createEmptyBlocksIn(evaluations);
+    mlir::Block *yieldBlock = builder->createBlock(&wrapOp.getRegion());
+    builder->setInsertionPointToEnd(yieldBlock);
+    mlir::scf::YieldOp::create(*builder, genConstructEndLocation(eval));
+    builder->setInsertionPointToEnd(entry);
+    return {wrapOp, yieldBlock};
+  }
+
   /// Wrap an unstructured construct's CFG in a self-contained
   /// scf.execute_region and set the builder insertion point inside it. Returns
   /// the created op (null if the construct isn't wrappable).
@@ -2969,27 +2993,17 @@ private:
             eval, bridge.getSemanticsContext()))
       return nullptr;
 
-    // A construct evaluation has no source position of its own, so the
-    // current position may still be that of a previous statement.
-    setCurrentPosition(eval.getFirstNestedEvaluation().position);
-    mlir::Location loc = toLocation();
-    auto wrapOp =
-        mlir::scf::ExecuteRegionOp::create(*builder, loc, mlir::TypeRange{},
-                                           /*noInline=*/builder->getUnitAttr());
+    Fortran::lower::pft::EvaluationList &list = eval.getNestedEvaluations();
+    auto [wrapOp, yieldBlock] =
+        wrapEvaluations(eval, llvm::make_range(list.begin(), list.end()),
+                        /*noInline=*/true);
     ++wrapUnstructuredCount;
-    mlir::Block *entry = builder->createBlock(&wrapOp.getRegion());
-    builder->setInsertionPointToEnd(entry);
-    createEmptyBlocks(eval.getNestedEvaluations());
-    mlir::Block *yieldBlock = builder->createBlock(&wrapOp.getRegion());
-    builder->setInsertionPointToEnd(yieldBlock);
-    mlir::scf::YieldOp::create(*builder, genConstructEndLocation(eval));
 
     if (eval.constructExit) {
       savedExitBlock = eval.constructExit->block;
       eval.constructExit->block = yieldBlock;
     }
 
-    builder->setInsertionPointToEnd(entry);
     return wrapOp;
   }
 
@@ -3007,34 +3021,25 @@ private:
     if (!eval.lowerBodyAsWrappedRegion())
       return nullptr;
 
-    Fortran::lower::pft::EvaluationList &list = eval.getNestedEvaluations();
-    setCurrentPosition(eval.getFirstNestedEvaluation().position);
-    mlir::Location loc = toLocation();
-    auto wrapOp =
-        mlir::scf::ExecuteRegionOp::create(*builder, loc, mlir::TypeRange{},
-                                           /*noInline=*/builder->getUnitAttr());
-    ++wrapUnstructuredCount;
-    mlir::Block *entry = builder->createBlock(&wrapOp.getRegion());
-    builder->setInsertionPointToEnd(entry);
     // Only the body: both loop control statements live in the enclosing region
     // and may be branched to from outside the loop, so neither may take its
     // block from this region. Dropping only the EndDoStmt leaves the DO
     // statement to be given a block here, which any GOTO targeting the loop
     // head would then reference across a region boundary.
-    createEmptyBlocksIn(
-        llvm::make_range(std::next(list.begin()), std::prev(list.end())));
-    yieldBlock = builder->createBlock(&wrapOp.getRegion());
-    builder->setInsertionPointToEnd(yieldBlock);
-    mlir::scf::YieldOp::create(*builder, genConstructEndLocation(eval));
+    Fortran::lower::pft::EvaluationList &list = eval.getNestedEvaluations();
+    mlir::scf::ExecuteRegionOp wrapOp;
+    std::tie(wrapOp, yieldBlock) = wrapEvaluations(
+        eval, llvm::make_range(std::next(list.begin()), std::prev(list.end())),
+        /*noInline=*/true);
+    ++wrapUnstructuredCount;
 
     // A CYCLE targets the EndDoStmt, which is the boundary between the loop
     // body and the loop control. Inside the wrap that boundary is the region's
     // yield block, so a CYCLE leaves the region rather than branching to a
     // block the region cannot name.
-    savedEndDoBlock = list.back().block;
-    list.back().block = yieldBlock;
-
-    builder->setInsertionPointToEnd(entry);
+    Fortran::lower::pft::Evaluation &endDoStmt = eval.getLastNestedEvaluation();
+    savedEndDoBlock = endDoStmt.block;
+    endDoStmt.block = yieldBlock;
     return wrapOp;
   }
 
@@ -3085,11 +3090,12 @@ private:
     builder->setInsertionPointAfter(wrapOp);
   }
 
-  /// Finalize a wrap created by wrapUnstructuredConstruct: restore the
-  /// original exit block and set the insertion point after the wrap op.
-  void closeUnstructuredWrap(mlir::scf::ExecuteRegionOp wrapOp,
-                             Fortran::lower::pft::Evaluation &eval,
-                             mlir::Block *savedExitBlock) {
+  /// Finalize the wrap of a construct, created by wrapUnstructuredConstruct or,
+  /// for a structured SELECT CASE construct, by wrapEvaluations: restore
+  /// the original exit block and set the insertion point after the wrap op.
+  void closeConstructWrap(mlir::scf::ExecuteRegionOp wrapOp,
+                          Fortran::lower::pft::Evaluation &eval,
+                          mlir::Block *savedExitBlock) {
     if (!wrapOp)
       return;
 
@@ -3329,7 +3335,7 @@ private:
       if (auto loopOp = mlir::dyn_cast_if_present<fir::DoLoopOp>(info.loopOp))
         attachAttributesToDoLoopOperations(loopOp, doStmtEval.dirs);
 
-    closeUnstructuredWrap(wrapOp, eval, savedExitBlock);
+    closeConstructWrap(wrapOp, eval, savedExitBlock);
   }
 
   /// Generate FIR to evaluate loop control values (lower, upper and step).
@@ -3728,7 +3734,7 @@ private:
       }
     }
 
-    closeUnstructuredWrap(wrapOp, eval, savedExitBlock);
+    closeConstructWrap(wrapOp, eval, savedExitBlock);
   }
 
   void genCaseOrRankConstruct() {
@@ -3736,14 +3742,46 @@ private:
     Fortran::lower::StatementContext stmtCtx;
     pushActiveConstruct(eval, stmtCtx);
 
+    // FIR has no structured multiway branch operation, so a SELECT CASE
+    // construct is lowered as unstructured blocks. When the construct is
+    // structured, that is, when no branch enters or leaves it, the blocks go
+    // in an scf.execute_region of their own, and the code around the
+    // construct stays structured.
+    mlir::Block *savedExitBlock = nullptr;
+    mlir::scf::ExecuteRegionOp wrapOp;
+    if (eval.isA<Fortran::parser::CaseConstruct>() &&
+        eval.lowerAsStructured()) {
+      // The CASE statements and their bodies get blocks in the region, and the
+      // END SELECT statement, which is the construct's exit, gets the region's
+      // yield block.
+      Fortran::lower::pft::EvaluationList &list = eval.getNestedEvaluations();
+      mlir::Block *yieldBlock = nullptr;
+      std::tie(wrapOp, yieldBlock) = wrapEvaluations(
+          eval,
+          llvm::make_range(std::next(list.begin()), std::prev(list.end())),
+          /*noInline=*/false);
+      savedExitBlock = eval.constructExit->block;
+      eval.constructExit->block = yieldBlock;
+    }
+
     llvm::SmallVector<Fortran::lower::pft::Evaluation *> exits, fallThroughs;
     collectFinalEvaluations(eval, exits, fallThroughs);
 
     for (Fortran::lower::pft::Evaluation &e : eval.getNestedEvaluations()) {
-      if (e.getIf<Fortran::parser::EndSelectStmt>())
+      if (e.getIf<Fortran::parser::EndSelectStmt>()) {
         maybeStartBlock(e.block);
-      else
-        genFIR(e);
+      } else {
+        // A SELECT CASE statement that is a branch target, as in
+        // `10 select case (n)` with a later `goto 10`, has a block before the
+        // region, which the lowering of the construct already started. Lowering
+        // the statement in an unstructured context would start that block
+        // again, from the region. See branch_from_outside in
+        // flang/test/Lower/select-case-execute-region.f90.
+        bool unstructuredContext =
+            !wrapOp || !e.isA<Fortran::parser::SelectCaseStmt>();
+        genFIR(e, unstructuredContext);
+      }
+
       if (blockIsUnterminated()) {
         if (llvm::is_contained(exits, &e))
           genConstructExitBranch(*eval.constructExit);
@@ -3752,6 +3790,18 @@ private:
       }
     }
     popActiveConstruct();
+
+    // Every CASE is compared with the selector, so the cleanups of the
+    // selector, such as the temporary of trim(s), run at the end of the
+    // construct. The StatementContext destructor would generate them after
+    // the scf.execute_region, where the selector, evaluated in the region,
+    // does not dominate them. So generate them before the region's yield.
+    if (wrapOp) {
+      builder->setInsertionPoint(eval.constructExit->block->getTerminator());
+      stmtCtx.finalizeAndPop();
+    }
+
+    closeConstructWrap(wrapOp, eval, savedExitBlock);
   }
   void genFIR(const Fortran::parser::CaseConstruct &) {
     genCaseOrRankConstruct();
