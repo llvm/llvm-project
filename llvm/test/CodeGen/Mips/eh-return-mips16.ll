@@ -48,8 +48,6 @@ define void @f1(i32 %offset, ptr %handler) {
 ;
 ; PIC-LABEL: f1:
 ; PIC:       # %bb.0: # %entry
-; PIC-NEXT:    lui $2, %hi(_gp_disp)
-; PIC-NEXT:    addiu $2, $2, %lo(_gp_disp)
 ; PIC-NEXT:    save $16, $17, $ra, 48 # 16 bit inst
 ; PIC-EMPTY:
 ; PIC-NEXT:    .cfi_def_cfa_offset 48
@@ -205,8 +203,6 @@ define void @f3(i32 %offset, ptr %handler, i32 %n) {
 ;
 ; PIC-LABEL: f3:
 ; PIC:       # %bb.0: # %entry
-; PIC-NEXT:    lui $2, %hi(_gp_disp)
-; PIC-NEXT:    addiu $2, $2, %lo(_gp_disp)
 ; PIC-NEXT:    save $16, $17, $ra, 32 # 16 bit inst
 ; PIC-EMPTY:
 ; PIC-NEXT:    .cfi_def_cfa_offset 32

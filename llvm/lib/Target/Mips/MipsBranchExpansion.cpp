@@ -958,7 +958,8 @@ bool MipsBranchExpansionImpl::runOnMachineFunction(MachineFunction &MF) {
   ABI = STI->getABI();
   TII = STI->getInstrInfo();
 
-  if (IsPIC && ABI.IsO32() &&
+  // MIPS16 functions set up the global pointer during instruction selection.
+  if (IsPIC && ABI.IsO32() && !STI->inMips16Mode() &&
       MF.getInfo<MipsFunctionInfo>()->globalBaseRegSet())
     emitGPDisp(MF, TII);
 
