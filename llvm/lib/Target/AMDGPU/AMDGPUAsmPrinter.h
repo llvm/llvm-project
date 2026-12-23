@@ -57,7 +57,8 @@ private:
 
   MCCodeEmitter *DumpCodeInstEmitter = nullptr;
 
-  /// Section of the most recently emitted function.
+  /// The last section other than .text that a function was emitted into and
+  /// that contains instructions.
   MCSection *LastFuncSection = nullptr;
 
   // When appropriate, add a _dvgpr$ symbol.
