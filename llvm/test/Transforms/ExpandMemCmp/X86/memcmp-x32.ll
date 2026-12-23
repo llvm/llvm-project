@@ -48,8 +48,8 @@ define i32 @cmp3(ptr nocapture readonly %x, ptr nocapture readonly %y) !prof !0 
 ; X32-NEXT:    [[TMP9:%.*]] = icmp eq i16 [[TMP7]], [[TMP8]]
 ; X32-NEXT:    br i1 [[TMP9]], label [[LOADBB1:%.*]], label [[RES_BLOCK:%.*]], !prof [[PROF1]]
 ; X32:       loadbb1:
-; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i64 2
-; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i64 2
+; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i32 2
+; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i32 2
 ; X32-NEXT:    [[TMP12:%.*]] = load i8, ptr [[TMP10]], align 1
 ; X32-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP11]], align 1
 ; X32-NEXT:    [[TMP14:%.*]] = zext i8 [[TMP12]] to i32
@@ -92,8 +92,8 @@ define i32 @cmp5(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[TMP7]], [[TMP8]]
 ; X32-NEXT:    br i1 [[TMP9]], label [[LOADBB1:%.*]], label [[RES_BLOCK:%.*]]
 ; X32:       loadbb1:
-; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP12:%.*]] = load i8, ptr [[TMP10]], align 1
 ; X32-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP11]], align 1
 ; X32-NEXT:    [[TMP14:%.*]] = zext i8 [[TMP12]] to i32
@@ -125,8 +125,8 @@ define i32 @cmp6(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[TMP7]], [[TMP8]]
 ; X32-NEXT:    br i1 [[TMP9]], label [[LOADBB1]], label [[RES_BLOCK:%.*]]
 ; X32:       loadbb1:
-; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP14:%.*]] = load i16, ptr [[TMP10]], align 1
 ; X32-NEXT:    [[TMP15:%.*]] = load i16, ptr [[TMP11]], align 1
 ; X32-NEXT:    [[TMP16:%.*]] = call i16 @llvm.bswap.i16(i16 [[TMP14]])
@@ -160,8 +160,8 @@ define i32 @cmp7(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[TMP7]], [[TMP8]]
 ; X32-NEXT:    br i1 [[TMP9]], label [[LOADBB1]], label [[RES_BLOCK:%.*]]
 ; X32:       loadbb1:
-; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i64 3
-; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i64 3
+; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i32 3
+; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i32 3
 ; X32-NEXT:    [[TMP14:%.*]] = load i32, ptr [[TMP10]], align 1
 ; X32-NEXT:    [[TMP15:%.*]] = load i32, ptr [[TMP11]], align 1
 ; X32-NEXT:    [[TMP16]] = call i32 @llvm.bswap.i32(i32 [[TMP14]])
@@ -193,8 +193,8 @@ define i32 @cmp8(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP9:%.*]] = icmp eq i32 [[TMP7]], [[TMP8]]
 ; X32-NEXT:    br i1 [[TMP9]], label [[LOADBB1]], label [[RES_BLOCK:%.*]]
 ; X32:       loadbb1:
-; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP14:%.*]] = load i32, ptr [[TMP10]], align 1
 ; X32-NEXT:    [[TMP15:%.*]] = load i32, ptr [[TMP11]], align 1
 ; X32-NEXT:    [[TMP16]] = call i32 @llvm.bswap.i32(i32 [[TMP14]])
@@ -302,8 +302,8 @@ define i32 @cmp_eq3(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP3:%.*]] = load i16, ptr [[X:%.*]], align 1
 ; X32-NEXT:    [[TMP4:%.*]] = load i16, ptr [[Y:%.*]], align 1
 ; X32-NEXT:    [[TMP5:%.*]] = xor i16 [[TMP3]], [[TMP4]]
-; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i64 2
-; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i64 2
+; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i32 2
+; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i32 2
 ; X32-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP6]], align 1
 ; X32-NEXT:    [[TMP9:%.*]] = load i8, ptr [[TMP7]], align 1
 ; X32-NEXT:    [[TMP10:%.*]] = zext i8 [[TMP8]] to i16
@@ -343,8 +343,8 @@ define i32 @cmp_eq5(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[X:%.*]], align 1
 ; X32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[Y:%.*]], align 1
 ; X32-NEXT:    [[TMP5:%.*]] = xor i32 [[TMP3]], [[TMP4]]
-; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP8:%.*]] = load i8, ptr [[TMP6]], align 1
 ; X32-NEXT:    [[TMP9:%.*]] = load i8, ptr [[TMP7]], align 1
 ; X32-NEXT:    [[TMP10:%.*]] = zext i8 [[TMP8]] to i32
@@ -368,8 +368,8 @@ define i32 @cmp_eq6(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[X:%.*]], align 1
 ; X32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[Y:%.*]], align 1
 ; X32-NEXT:    [[TMP5:%.*]] = xor i32 [[TMP3]], [[TMP4]]
-; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP10:%.*]] = load i16, ptr [[TMP6]], align 1
 ; X32-NEXT:    [[TMP11:%.*]] = load i16, ptr [[TMP7]], align 1
 ; X32-NEXT:    [[TMP12:%.*]] = zext i16 [[TMP10]] to i32
@@ -393,8 +393,8 @@ define i32 @cmp_eq6_align4(ptr nocapture readonly align 4 %x, ptr nocapture read
 ; X32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[X:%.*]], align 4
 ; X32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[Y:%.*]], align 4
 ; X32-NEXT:    [[TMP5:%.*]] = xor i32 [[TMP3]], [[TMP4]]
-; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP10:%.*]] = load i16, ptr [[TMP6]], align 4
 ; X32-NEXT:    [[TMP11:%.*]] = load i16, ptr [[TMP7]], align 4
 ; X32-NEXT:    [[TMP12:%.*]] = zext i16 [[TMP10]] to i32
@@ -418,8 +418,8 @@ define i32 @cmp_eq7(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[X:%.*]], align 1
 ; X32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[Y:%.*]], align 1
 ; X32-NEXT:    [[TMP5:%.*]] = xor i32 [[TMP3]], [[TMP4]]
-; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i64 3
-; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i64 3
+; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i32 3
+; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i32 3
 ; X32-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP6]], align 1
 ; X32-NEXT:    [[TMP11:%.*]] = load i32, ptr [[TMP7]], align 1
 ; X32-NEXT:    [[TMP12:%.*]] = xor i32 [[TMP10]], [[TMP11]]
@@ -441,8 +441,8 @@ define i32 @cmp_eq8(ptr nocapture readonly %x, ptr nocapture readonly %y)  {
 ; X32-NEXT:    [[TMP3:%.*]] = load i32, ptr [[X:%.*]], align 1
 ; X32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[Y:%.*]], align 1
 ; X32-NEXT:    [[TMP5:%.*]] = xor i32 [[TMP3]], [[TMP4]]
-; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i64 4
-; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i64 4
+; X32-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[X]], i32 4
+; X32-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[Y]], i32 4
 ; X32-NEXT:    [[TMP10:%.*]] = load i32, ptr [[TMP6]], align 1
 ; X32-NEXT:    [[TMP11:%.*]] = load i32, ptr [[TMP7]], align 1
 ; X32-NEXT:    [[TMP12:%.*]] = xor i32 [[TMP10]], [[TMP11]]

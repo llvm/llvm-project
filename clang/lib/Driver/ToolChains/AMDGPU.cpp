@@ -318,7 +318,6 @@ RocmInstallationDetector::RocmInstallationDetector(
     const Driver &D, const llvm::Triple &HostTriple,
     const llvm::opt::ArgList &Args, bool DetectHIPRuntime)
     : D(D) {
-  Verbose = Args.hasArg(options::OPT_v);
   RocmPathArg = Args.getLastArgValue(options::OPT_rocm_path_EQ);
   PrintROCmSearchDirs = Args.hasArg(options::OPT_print_rocm_search_dirs);
   RocmDeviceLibPathArg =
@@ -559,46 +558,62 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     CC1Args.push_back(DriverArgs.MakeArgString(P));
   }
 
-  const auto HandleHipStdPar = [=, &DriverArgs, &CC1Args]() {
+  const auto AddAfter = [&](StringRef Path) {
+    CC1Args.append({"-idirafter", DriverArgs.MakeArgStringRef(Path)});
+  };
+  SmallString<128> HipcclInc(getIncludePath());
+  llvm::sys::path::append(HipcclInc, "hipccl");
+  if (HasHipStdPar) {
+    if (HasRocThrustLibrary)
+      AddAfter(HIPRocThrustPathArg);
+    if (HasRocPrimLibrary)
+      AddAfter(HIPRocPrimPathArg);
+  }
+
+  const auto HandleHipStdPar = [&]() {
     StringRef Inc = getIncludePath();
     auto &FS = D.getVFS();
+    auto ExistsInSDK = [&](StringRef Sub) {
+      return FS.exists(StringRef(HipcclInc) + Sub) || FS.exists(Inc + Sub);
+    };
 
-    if (!hasHIPStdParLibrary())
+    SmallVector<const char *, 3> ForwarderPaths;
+    if (hasHIPStdParLibrary()) {
+      ForwarderPaths.push_back(DriverArgs.MakeArgString(HIPStdParPathArg));
+    } else {
+      constexpr llvm::StringLiteral ForwarderSubdir =
+          "/thrust/system/hip/hipstdpar";
+      ForwarderPaths.push_back(
+          DriverArgs.MakeArgString(HipcclInc + ForwarderSubdir));
+      if (HasRocThrustLibrary)
+        ForwarderPaths.push_back(DriverArgs.MakeArgString(
+            HIPRocThrustPathArg + "/system/hip/hipstdpar"));
+      ForwarderPaths.push_back(DriverArgs.MakeArgString(Inc + ForwarderSubdir));
+
+      // Keep the driver diagnostic while letting the frontend search in order.
       if (!HIPStdParPathArg.empty() ||
-          !FS.exists(Inc + "/thrust/system/hip/hipstdpar/hipstdpar_lib.hpp")) {
+          llvm::none_of(ForwarderPaths, [&](StringRef Path) {
+            return FS.exists(Path + "/hipstdpar_lib.hpp");
+          })) {
         D.Diag(diag::err_drv_no_hipstdpar_lib);
         return;
       }
-    if (!HasRocThrustLibrary && !FS.exists(Inc + "/thrust")) {
+    }
+    if (!HasRocThrustLibrary && !ExistsInSDK("/thrust")) {
       D.Diag(diag::err_drv_no_hipstdpar_thrust_lib);
       return;
     }
-    if (!HasRocPrimLibrary && !FS.exists(Inc + "/rocprim")) {
+    if (!HasRocPrimLibrary && !ExistsInSDK("/rocprim")) {
       D.Diag(diag::err_drv_no_hipstdpar_prim_lib);
       return;
     }
-    const char *ThrustPath;
-    if (HasRocThrustLibrary)
-      ThrustPath = DriverArgs.MakeArgString(HIPRocThrustPathArg);
-    else
-      ThrustPath = DriverArgs.MakeArgString(Inc + "/thrust");
-
-    const char *HIPStdParPath;
-    if (hasHIPStdParLibrary())
-      HIPStdParPath = DriverArgs.MakeArgString(HIPStdParPathArg);
-    else
-      HIPStdParPath = DriverArgs.MakeArgString(StringRef(ThrustPath) +
-                                               "/system/hip/hipstdpar");
-
-    const char *PrimPath;
-    if (HasRocPrimLibrary)
-      PrimPath = DriverArgs.MakeArgString(HIPRocPrimPathArg);
-    else
-      PrimPath = DriverArgs.MakeArgString(getIncludePath() + "/rocprim");
-
-    CC1Args.append({"-idirafter", ThrustPath, "-idirafter", PrimPath,
-                    "-idirafter", HIPStdParPath, "-include",
-                    "hipstdpar_lib.hpp"});
+    if (!HasRocThrustLibrary)
+      AddAfter(SmallString<128>({Inc, "/thrust"}));
+    if (!HasRocPrimLibrary)
+      AddAfter(SmallString<128>({Inc, "/rocprim"}));
+    for (const char *Path : ForwarderPaths)
+      CC1Args.append({"-idirafter", Path});
+    CC1Args.append({"-include", "hipstdpar_lib.hpp"});
   };
 
   if (!DriverArgs.hasFlag(options::OPT_offload_inc, options::OPT_no_offload_inc,
@@ -614,18 +629,44 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     return;
   }
 
-  CC1Args.push_back("-idirafter");
-  CC1Args.push_back(DriverArgs.MakeArgString(getIncludePath()));
-  SmallString<128> LibHipCxxPath(getIncludePath());
-  llvm::sys::path::append(LibHipCxxPath, "libhipcxx");
-  if (D.getVFS().exists(LibHipCxxPath)) {
-    CC1Args.push_back("-idirafter");
-    CC1Args.push_back(DriverArgs.MakeArgString(LibHipCxxPath));
+  // Prefer the newer HIPStdPar headers when both SDK layouts are installed.
+  if (HasHipStdPar)
+    AddAfter(HipcclInc);
+  // The ROCm toolkit include path (e.g. /opt/rocm/include) is added later
+  // by AddHIPIncludeArgsLate, which is called after C++ stdlib headers but
+  // before C system headers. This positional ordering ensures ROCm headers
+  // beat distro-installed HIP headers in /usr/include without breaking
+  // C++ #include_next chains.
+
+  // Ordinary HIP searches the unified layout after the existing SDK paths.
+  if (!HasHipStdPar) {
+    auto HipcclStatus = D.getVFS().status(HipcclInc);
+    if (HipcclStatus && HipcclStatus->isDirectory())
+      AddAfter(HipcclInc);
   }
   if (UsesRuntimeWrapper)
     CC1Args.append({"-include", "__clang_hip_runtime_wrapper.h"});
   if (HasHipStdPar)
     HandleHipStdPar();
+}
+
+void RocmInstallationDetector::AddHIPIncludeArgsLate(
+    const ArgList &DriverArgs, ArgStringList &CC1Args) const {
+  if (!DriverArgs.hasFlag(options::OPT_offload_inc, options::OPT_no_offload_inc,
+                          true))
+    return;
+  if (!hasHIPRuntime())
+    return;
+
+  StringRef IncPath = getIncludePath();
+  CC1Args.push_back("-internal-isystem");
+  CC1Args.push_back(DriverArgs.MakeArgString(IncPath));
+  SmallString<128> LibHipCxxPath(IncPath);
+  llvm::sys::path::append(LibHipCxxPath, "libhipcxx");
+  if (D.getVFS().exists(LibHipCxxPath)) {
+    CC1Args.push_back("-internal-isystem");
+    CC1Args.push_back(DriverArgs.MakeArgString(LibHipCxxPath));
+  }
 }
 
 void amdgpu::Linker::ConstructJob(Compilation &C, const JobAction &JA,
@@ -661,9 +702,12 @@ void amdgpu::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   std::vector<StringRef> Features;
   getAMDGPUTargetFeatures(C.getDriver(), getToolChain().getEffectiveTriple(),
                           Args, Features);
-  if (!Features.empty()) {
-    CmdArgs.push_back(
-        Args.MakeArgString("-plugin-opt=-mattr=" + llvm::join(Features, ",")));
+  // Keep only the last selection for each feature so the linker receives the
+  // same normalized list as Clang's target feature emission.
+  auto UnifiedFeatures = unifyTargetFeatures(Features);
+  if (!UnifiedFeatures.empty()) {
+    CmdArgs.push_back(Args.MakeArgString("-plugin-opt=-mattr=" +
+                                         llvm::join(UnifiedFeatures, ",")));
   }
 
   getToolChain().addProfileRTLibs(Args, CmdArgs);
@@ -757,6 +801,19 @@ Tool *AMDGPUToolChain::buildLinker() const {
   return new tools::amdgpu::Linker(*this);
 }
 
+static void eraseUnsupportedModeArg(const Driver &D, DerivedArgList &DAL,
+                                    StringRef GPUName, OptSpecifier On,
+                                    OptSpecifier Off) {
+  Arg *A = DAL.getLastArg(On, Off);
+  if (!A)
+    return;
+
+  D.Diag(diag::warn_drv_unsupported_option_for_target)
+      << A->getAsString(DAL) << GPUName;
+  DAL.eraseArg(On);
+  DAL.eraseArg(Off);
+}
+
 DerivedArgList *
 AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
                                Action::OffloadKind DeviceOffloadKind) const {
@@ -804,24 +861,45 @@ AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
   }
 
   if (!getTriple().isSPIRV()) {
-    std::optional<llvm::AMDGPU::TargetID> PTID = checkTargetID(*DAL);
+    AMDGPUToolChain::ParsedTargetIDType PTID = checkTargetID(*DAL);
 
-    // Synthesize feature flags for explicit target ID modifiers (xnack,
-    // sramecc).
-    if (PTID) {
-      using llvm::AMDGPU::TargetIDSetting;
-      if (PTID->isXnackOnOrOff())
-        DAL->AddFlagArg(nullptr, Opts.getOption(PTID->getXnackSetting() ==
-                                                        TargetIDSetting::On
+    llvm::Triple EffectiveTriple(ComputeEffectiveClangTriple(*DAL, BA));
+    llvm::AMDGPU::GPUKind Kind =
+        llvm::AMDGPU::getGPUKindFromSubArch(EffectiveTriple.getSubArch());
+    if (Kind != llvm::AMDGPU::GK_NONE) {
+      StringRef GPUName = llvm::AMDGPU::getArchNameAMDGCN(Kind);
+      const llvm::AMDGPU::AMDGPUFeatureBitset &Features =
+          llvm::AMDGPU::getFeatureBitset(Kind);
+      if (!Features.test(llvm::AMDGPU::FEAT_XNACK_ON_OFF_MODES)) {
+        eraseUnsupportedModeArg(getDriver(), *DAL, GPUName, options::OPT_mxnack,
+                                options::OPT_mno_xnack);
+      }
+
+      if (!Features.test(llvm::AMDGPU::FEAT_SRAMECC_ON_OFF_MODES)) {
+        eraseUnsupportedModeArg(getDriver(), *DAL, GPUName,
+                                options::OPT_msramecc,
+                                options::OPT_mno_sramecc);
+      }
+    }
+
+    // Synthesize feature flags for target ID modifiers (xnack, sramecc).
+    if (PTID.OptionalFeatureMap) {
+      const llvm::StringMap<bool> &FeatureMap = *PTID.OptionalFeatureMap;
+
+      auto XnackIt = FeatureMap.find("xnack");
+      if (XnackIt != FeatureMap.end()) {
+        DAL->AddFlagArg(nullptr, Opts.getOption(XnackIt->second
                                                     ? options::OPT_mxnack
                                                     : options::OPT_mno_xnack));
+      }
 
-      if (PTID->isSramEccOnOrOff())
-        DAL->AddFlagArg(
-            nullptr,
-            Opts.getOption(PTID->getSramEccSetting() == TargetIDSetting::On
-                               ? options::OPT_msramecc
-                               : options::OPT_mno_sramecc));
+      auto SrameccIt = FeatureMap.find("sramecc");
+      if (SrameccIt != FeatureMap.end()) {
+        DAL->AddFlagArg(nullptr,
+                        Opts.getOption(SrameccIt->second
+                                           ? options::OPT_msramecc
+                                           : options::OPT_mno_sramecc));
+      }
     }
   }
 
@@ -1039,73 +1117,48 @@ AMDGPUToolChain::getGPUArch(const llvm::opt::ArgList &DriverArgs) const {
       getTriple(), DriverArgs.getLastArgValue(options::OPT_mcpu_EQ));
 }
 
-StringRef
-AMDGPUToolChain::getTargetIDArg(const llvm::opt::ArgList &DriverArgs) const {
-  // Target IDs are only meaningful for AMDGCN targets.
-  if (!getTriple().isAMDGCN())
-    return StringRef();
-  return DriverArgs.getLastArgValue(options::OPT_mcpu_EQ);
-}
-
-std::optional<llvm::AMDGPU::TargetID>
+AMDGPUToolChain::ParsedTargetIDType
 AMDGPUToolChain::getParsedTargetID(const llvm::opt::ArgList &DriverArgs) const {
-  StringRef TargetID = getTargetIDArg(DriverArgs);
+  StringRef TargetID = DriverArgs.getLastArgValue(options::OPT_mcpu_EQ);
   if (TargetID.empty())
-    return std::nullopt;
+    return {};
 
-  return llvm::AMDGPU::TargetID::parse(getTriple(), TargetID);
+  llvm::StringMap<bool> FeatureMap;
+  auto OptionalGpuArch = parseTargetID(getTriple(), TargetID, &FeatureMap);
+  if (!OptionalGpuArch)
+    return {TargetID.str(), std::nullopt, std::nullopt};
+
+  return {TargetID.str(), OptionalGpuArch->str(), FeatureMap};
 }
 
-std::optional<llvm::AMDGPU::TargetID>
+AMDGPUToolChain::ParsedTargetIDType
 AMDGPUToolChain::checkTargetID(const llvm::opt::ArgList &DriverArgs) const {
-  std::optional<llvm::AMDGPU::TargetID> ID = getParsedTargetID(DriverArgs);
-  if (ID)
-    return ID;
-
-  StringRef TargetID = getTargetIDArg(DriverArgs);
-  if (TargetID.empty())
-    return ID;
-
-  // Parsing failed. If the processor names a recognized GPU that is simply
-  // incompatible with the triple's subarch, prefer the more specific
-  // subarch-mismatch diagnostic over the generic invalid-target-id one.
-  StringRef Processor = getProcessorFromTargetID(getTriple(), TargetID);
-  llvm::AMDGPU::GPUKind Kind = llvm::AMDGPU::parseArchAMDGCN(Processor);
-  if (getTriple().getSubArch() != llvm::Triple::NoSubArch &&
-      Kind != llvm::AMDGPU::GK_NONE &&
-      !llvm::AMDGPU::isCPUValidForSubArch(getTriple().getSubArch(), Kind)) {
-    getDriver().Diag(clang::diag::err_target_unsupported_arch)
-        << Processor << getTriple().getArchName();
-    return ID;
+  auto PTID = getParsedTargetID(DriverArgs);
+  if (PTID.OptionalTargetID && !PTID.OptionalGPUArch) {
+    getDriver().Diag(clang::diag::err_drv_bad_target_id)
+        << *PTID.OptionalTargetID;
+    return PTID;
   }
 
-  getDriver().Diag(clang::diag::err_drv_bad_target_id) << TargetID;
-  return ID;
+  if (getTriple().getSubArch() != llvm::Triple::NoSubArch &&
+      PTID.OptionalGPUArch) {
+    llvm::AMDGPU::GPUKind Kind =
+        llvm::AMDGPU::parseArchAMDGCN(*PTID.OptionalGPUArch);
+    llvm::Triple::SubArchType KindSubArch =
+        static_cast<llvm::Triple::SubArchType>(llvm::AMDGPU::getSubArch(Kind));
+    if (getTriple().getSubArch() != KindSubArch &&
+        getTriple().getSubArch() !=
+            llvm::AMDGPU::getMajorSubArch(KindSubArch)) {
+      getDriver().Diag(clang::diag::err_target_unsupported_arch)
+          << *PTID.OptionalGPUArch << getTriple().getArchName();
+    }
+  }
+  return PTID;
 }
 
 Expected<SmallVector<std::string>>
 AMDGPUToolChain::getSystemGPUArchs(const ArgList &Args) const {
-  // Detect AMD GPUs availible on the system.
-  std::string Program;
-  if (Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
-    Program = A->getValue();
-  else
-    Program = GetProgramPath("amdgpu-arch");
-
-  auto StdoutOrErr = getDriver().executeProgram({Program});
-  if (!StdoutOrErr)
-    return StdoutOrErr.takeError();
-
-  SmallVector<std::string, 1> GPUArchs;
-  for (StringRef Arch : llvm::split((*StdoutOrErr)->getBuffer(), "\n"))
-    if (!Arch.empty())
-      GPUArchs.push_back(Arch.str());
-
-  if (GPUArchs.empty())
-    return llvm::createStringError(std::error_code(),
-                                   "No AMD GPU detected in the system");
-
-  return std::move(GPUArchs);
+  return runGPUArchTool(Args, "amdgpu-arch", {}, "AMD");
 }
 
 bool RocmInstallationDetector::checkCommonBitcodeLibs(
@@ -1342,6 +1395,13 @@ void AMDGPUToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
 }
 
+void AMDGPUToolChain::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                            ArgStringList &CC1Args) const {
+  if (getTriple().getEnvironment() == llvm::Triple::LLVM)
+    return;
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
+}
+
 VersionTuple AMDGPUToolChain::computeMSVCVersion(const Driver *D,
                                                  const ArgList &Args) const {
   if (HostTC)
@@ -1364,21 +1424,27 @@ LTOKind AMDGPUToolChain::getLTOMode(const ArgList &Args,
 }
 
 static bool isXnackAvailable(const llvm::Triple &TT, llvm::StringRef TargetID) {
-  std::optional<llvm::AMDGPU::TargetID> ID =
-      llvm::AMDGPU::TargetID::parse(TT, TargetID);
-  if (!ID)
+  // Arch-specific check - only report as supported if arch has xnack+
+  if (!TT.isAMDGCN())
     return false;
+  llvm::StringRef Processor = getProcessorFromTargetID(TT, TargetID);
+  llvm::AMDGPU::GPUKind ProcKind = llvm::AMDGPU::parseArchAMDGCN(Processor);
   const llvm::AMDGPU::AMDGPUFeatureBitset &Features =
-      llvm::AMDGPU::getFeatureBitset(ID->getGPUKind());
+      llvm::AMDGPU::getFeatureBitset(ProcKind);
 
-  // If the processor has xnack but doesn't support on/off modes, xnack is
-  // always on.
-  if (Features.test(llvm::AMDGPU::FEAT_XNACK_SUPPORT) &&
-      !Features.test(llvm::AMDGPU::FEAT_XNACK_ON_OFF_MODES))
+  // If processor has xnack but doesn't support on/off modes, xnack is always on
+  bool XnackAlwaysOn = Features.test(llvm::AMDGPU::FEAT_XNACK_SUPPORT) &&
+                       !Features.test(llvm::AMDGPU::FEAT_XNACK_ON_OFF_MODES);
+  if (XnackAlwaysOn)
     return true;
 
-  // Otherwise, it is available only if the target ID explicitly enables it.
-  return ID->getXnackSetting() == llvm::AMDGPU::TargetIDSetting::On;
+  // Otherwise, check if xnack+ is explicitly enabled in the target ID
+  llvm::StringMap<bool> FeatureMap;
+  auto OptionalGpuArch = parseTargetID(TT, TargetID, &FeatureMap);
+  if (!OptionalGpuArch)
+    return false;
+  auto Loc = FeatureMap.find("xnack");
+  return (Loc != FeatureMap.end() && Loc->second);
 }
 
 SanitizerMask AMDGPUToolChain::getSupportedSanitizers(
@@ -1387,15 +1453,22 @@ SanitizerMask AMDGPUToolChain::getSupportedSanitizers(
       ToolChain::getSupportedSanitizers(BA, DeviceOffloadKind);
 
   // Address sanitizer is potentially supported, but depends on the exact target
-  // arch xnack support.
-  if (!BA || isXnackAvailable(getTriple(), BA.ArchName))
+  // arch XNACK support; for SPIR-V, the availability of XNACK is known at
+  // finalisation time.
+  if (!BA ||
+      (isXnackAvailable(getTriple(), BA.ArchName) || getTriple().isSPIRV()))
     SupportedMask |= SanitizerKind::Address;
+  // Watchpoint probes do not require xnack, but the runtime requires HSA.
+  if (getTriple().getOS() == llvm::Triple::AMDHSA)
+    SupportedMask |= SanitizerKind::Concurrency;
 
   return SupportedMask;
 }
 
 StringRef AMDGPUToolChain::getSanitizerRequirement(SanitizerMask Kinds,
                                                    BoundArch BA) const {
+  if (getTriple().isSPIRV())
+    return {};
   // Address sanitizer requires xnack+ feature
   if ((Kinds & SanitizerKind::Address) && BA &&
       !isXnackAvailable(getTriple(), BA.ArchName)) {

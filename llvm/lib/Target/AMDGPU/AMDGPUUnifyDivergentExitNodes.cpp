@@ -25,14 +25,12 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/PostDominators.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
-#include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstrTypes.h"
@@ -64,11 +62,10 @@ public:
       : TTI(TTI) {}
 
   // We can preserve non-critical-edgeness when we unify function exit nodes
-  BasicBlock *unifyReturnBlockSet(Function &F, DomTreeUpdater &DTU,
+  BasicBlock *unifyReturnBlockSet(Function &F,
                                   ArrayRef<BasicBlock *> ReturningBlocks,
                                   StringRef Name);
-  bool run(Function &F, DominatorTree *DT, const PostDominatorTree &PDT,
-           const UniformityInfo &UA);
+  bool run(Function &F, const PostDominatorTree &PDT, const UniformityInfo &UA);
 };
 
 class AMDGPUUnifyDivergentExitNodesLegacy : public FunctionPass {
@@ -87,7 +84,6 @@ char &llvm::AMDGPUUnifyDivergentExitNodesID =
 
 INITIALIZE_PASS_BEGIN(AMDGPUUnifyDivergentExitNodesLegacy, DEBUG_TYPE,
                       "Unify divergent function exit nodes", false, false)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(PostDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(UniformityInfoWrapperPass)
 INITIALIZE_PASS_END(AMDGPUUnifyDivergentExitNodesLegacy, DEBUG_TYPE,
@@ -95,17 +91,9 @@ INITIALIZE_PASS_END(AMDGPUUnifyDivergentExitNodesLegacy, DEBUG_TYPE,
 
 void AMDGPUUnifyDivergentExitNodesLegacy::getAnalysisUsage(
     AnalysisUsage &AU) const {
-  if (RequireAndPreserveDomTree)
-    AU.addRequired<DominatorTreeWrapperPass>();
-
   AU.addRequired<PostDominatorTreeWrapperPass>();
 
   AU.addRequired<UniformityInfoWrapperPass>();
-
-  if (RequireAndPreserveDomTree) {
-    AU.addPreserved<DominatorTreeWrapperPass>();
-    // FIXME: preserve PostDominatorTreeWrapperPass
-  }
 
   // We preserve the non-critical-edgeness property
   AU.addPreservedID(BreakCriticalEdgesID);
@@ -136,8 +124,7 @@ static bool isUniformlyReached(const UniformityInfo &UA, BasicBlock &BB) {
 }
 
 BasicBlock *AMDGPUUnifyDivergentExitNodesImpl::unifyReturnBlockSet(
-    Function &F, DomTreeUpdater &DTU, ArrayRef<BasicBlock *> ReturningBlocks,
-    StringRef Name) {
+    Function &F, ArrayRef<BasicBlock *> ReturningBlocks, StringRef Name) {
   // Otherwise, we need to insert a new basic block into the function, add a PHI
   // nodes (if the function returns values), and convert all of the return
   // instructions into unconditional branches.
@@ -156,8 +143,6 @@ BasicBlock *AMDGPUUnifyDivergentExitNodesImpl::unifyReturnBlockSet(
 
   // Loop over all of the blocks, replacing the return instruction with an
   // unconditional branch.
-  std::vector<DominatorTree::UpdateType> Updates;
-  Updates.reserve(ReturningBlocks.size());
   for (BasicBlock *BB : ReturningBlocks) {
     // Add an incoming element to the PHI node for every return instruction that
     // is merging into this new block...
@@ -167,17 +152,11 @@ BasicBlock *AMDGPUUnifyDivergentExitNodesImpl::unifyReturnBlockSet(
     // Remove and delete the return inst.
     BB->getTerminator()->eraseFromParent();
     UncondBrInst::Create(NewRetBlock, BB);
-    Updates.emplace_back(DominatorTree::Insert, BB, NewRetBlock);
   }
-
-  if (RequireAndPreserveDomTree)
-    DTU.applyUpdates(Updates);
-  Updates.clear();
 
   for (BasicBlock *BB : ReturningBlocks) {
     // Cleanup possible branch to unconditional branch to the return.
-    simplifyCFG(BB, *TTI, RequireAndPreserveDomTree ? &DTU : nullptr,
-                SimplifyCFGOptions().bonusInstThreshold(2));
+    simplifyCFG(BB, *TTI, SimplifyCFGOptions().bonusInstThreshold(2));
   }
 
   return NewRetBlock;
@@ -198,32 +177,20 @@ createDummyReturnBlock(Function &F,
 /// Handle conditional branch instructions (-> 2 targets) and callbr
 /// instructions with N targets.
 static void handleNBranch(Function &F, BasicBlock *BB, Instruction *BI,
-                          BasicBlock *DummyReturnBB,
-                          std::vector<DominatorTree::UpdateType> &Updates) {
-  SmallVector<BasicBlock *, 2> Successors(successors(BB));
-
-  // Create a new transition block to hold the conditional branch.
+                          BasicBlock *DummyReturnBB) {
+  // Create a new transition block to hold the conditional branch. The
+  // successors of BB become successors of TransitionBB instead, and
+  // TransitionBB becomes the single successor of BB.
   BasicBlock *TransitionBB = BB->splitBasicBlock(BI, "TransitionBlock");
-
-  Updates.reserve(Updates.size() + 2 * Successors.size() + 2);
-
-  // 'Successors' become successors of TransitionBB instead of BB,
-  // and TransitionBB becomes a single successor of BB.
-  Updates.emplace_back(DominatorTree::Insert, BB, TransitionBB);
-  for (BasicBlock *Successor : Successors) {
-    Updates.emplace_back(DominatorTree::Insert, TransitionBB, Successor);
-    Updates.emplace_back(DominatorTree::Delete, BB, Successor);
-  }
 
   // Create a branch that will always branch to the transition block and
   // references DummyReturnBB.
   BB->getTerminator()->eraseFromParent();
   CondBrInst::Create(ConstantInt::getTrue(F.getContext()), TransitionBB,
                      DummyReturnBB, BB);
-  Updates.emplace_back(DominatorTree::Insert, BB, DummyReturnBB);
 }
 
-bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F, DominatorTree *DT,
+bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F,
                                             const PostDominatorTree &PDT,
                                             const UniformityInfo &UA) {
   if (PDT.root_size() == 0 ||
@@ -240,7 +207,6 @@ bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F, DominatorTree *DT,
   BasicBlock *DummyReturnBB = nullptr;
 
   bool Changed = false;
-  std::vector<DominatorTree::UpdateType> Updates;
 
   // TODO: For now we unify all exit blocks, even though they are uniformly
   // reachable, if there are any exits not uniformly reached. This is to
@@ -271,13 +237,12 @@ bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F, DominatorTree *DT,
       // Add a new conditional branch with a dummy edge to the return block.
       CondBrInst::Create(ConstantInt::getTrue(F.getContext()), LoopHeaderBB,
                          DummyReturnBB, BB);
-      Updates.emplace_back(DominatorTree::Insert, BB, DummyReturnBB);
       Changed = true;
     } else if (isa<CondBrInst, CallBrInst>(Term)) {
       if (!DummyReturnBB)
         DummyReturnBB = createDummyReturnBlock(F, ReturningBlocks);
 
-      handleNBranch(F, BB, Term, DummyReturnBB, Updates);
+      handleNBranch(F, BB, Term, DummyReturnBB);
       Changed = true;
     } else {
       llvm_unreachable("unsupported block terminator");
@@ -294,12 +259,10 @@ bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F, DominatorTree *DT,
                                             "UnifiedUnreachableBlock", &F);
       new UnreachableInst(F.getContext(), UnreachableBlock);
 
-      Updates.reserve(Updates.size() + UnreachableBlocks.size());
       for (BasicBlock *BB : UnreachableBlocks) {
         // Remove and delete the unreachable inst.
         BB->getTerminator()->eraseFromParent();
         UncondBrInst::Create(UnreachableBlock, BB);
-        Updates.emplace_back(DominatorTree::Insert, BB, UnreachableBlock);
       }
       Changed = true;
     }
@@ -329,12 +292,6 @@ bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F, DominatorTree *DT,
     }
   }
 
-  // FIXME: add PDT here once simplifycfg is ready.
-  DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Eager);
-  if (RequireAndPreserveDomTree)
-    DTU.applyUpdates(Updates);
-  Updates.clear();
-
   // Now handle return blocks.
   if (ReturningBlocks.empty())
     return Changed; // No blocks return
@@ -342,33 +299,26 @@ bool AMDGPUUnifyDivergentExitNodesImpl::run(Function &F, DominatorTree *DT,
   if (ReturningBlocks.size() == 1)
     return Changed; // Already has a single return block
 
-  unifyReturnBlockSet(F, DTU, ReturningBlocks, "UnifiedReturnBlock");
+  unifyReturnBlockSet(F, ReturningBlocks, "UnifiedReturnBlock");
   return true;
 }
 
 bool AMDGPUUnifyDivergentExitNodesLegacy::runOnFunction(Function &F) {
-  DominatorTree *DT = nullptr;
-  if (RequireAndPreserveDomTree)
-    DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   const auto &PDT =
       getAnalysis<PostDominatorTreeWrapperPass>().getPostDomTree();
   const auto &UA = getAnalysis<UniformityInfoWrapperPass>().getUniformityInfo();
   const auto *TranformInfo =
       &getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
-  return AMDGPUUnifyDivergentExitNodesImpl(TranformInfo).run(F, DT, PDT, UA);
+  return AMDGPUUnifyDivergentExitNodesImpl(TranformInfo).run(F, PDT, UA);
 }
 
 PreservedAnalyses
 AMDGPUUnifyDivergentExitNodesPass::run(Function &F,
                                        FunctionAnalysisManager &AM) {
-  DominatorTree *DT = nullptr;
-  if (RequireAndPreserveDomTree)
-    DT = &AM.getResult<DominatorTreeAnalysis>(F);
-
   const auto &PDT = AM.getResult<PostDominatorTreeAnalysis>(F);
   const auto &UA = AM.getResult<UniformityInfoAnalysis>(F);
   const auto *TransformInfo = &AM.getResult<TargetIRAnalysis>(F);
-  return AMDGPUUnifyDivergentExitNodesImpl(TransformInfo).run(F, DT, PDT, UA)
+  return AMDGPUUnifyDivergentExitNodesImpl(TransformInfo).run(F, PDT, UA)
              ? PreservedAnalyses::none()
              : PreservedAnalyses::all();
 }

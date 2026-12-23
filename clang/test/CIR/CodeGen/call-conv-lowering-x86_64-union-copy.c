@@ -78,7 +78,7 @@ struct S16 {
 union H retH(const union H *p) { return *p; }
 
 // CIR-LABEL: cir.func {{.*}} @retH(%arg0: !cir.ptr<!rec_H> {llvm.noundef} loc({{[^)]+}})) -> !u64i
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(4) : !cir.ptr<!rec_H>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(4) return_slot : !cir.ptr<!rec_H>
 // CIR:   cir.copy %{{[^ ]+}} align(4) to %[[RETVAL]] align(4) : !cir.ptr<!rec_H>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_H> -> !cir.ptr<!u64i>
 // CIR:   %[[RET:.+]] = cir.load align(4) %[[VIEW]] : !cir.ptr<!u64i>, !u64i
@@ -133,7 +133,8 @@ void storeH(union H *q, const union H *p) { *q = retH(p); }
 // CIR:   %[[RES:.+]] = cir.call @retH(%{{[^)]+}}) : (!cir.ptr<!rec_H> {llvm.noundef}) -> !u64i
 // CIR:   cir.store %[[RES]], %[[SLOT]] : !u64i, !cir.ptr<!u64i>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<!u64i> -> !cir.ptr<!rec_H>
-// CIR:   cir.copy %[[VIEW]] align(8) to %[[Q]] align(4) : !cir.ptr<!rec_H>
+// CIR:   cir.copy %[[VIEW]] align(8) to %[[RESULT:.+]] align(4) : !cir.ptr<!rec_H>
+// CIR:   cir.copy %[[RESULT]] align(4) to %[[Q]] align(4) : !cir.ptr<!rec_H>
 
 // LLVM-LABEL: define dso_local void @storeH(ptr noundef %{{[^,)]+}}, ptr noundef %{{[^,)]+}})
 // LLVM:   call i64 @retH(ptr noundef %{{[^,)]+}})
@@ -165,7 +166,7 @@ union H vaH(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @vaH(%arg0: !s32i {llvm.noundef} loc({{[^)]+}}), ...) -> !u64i
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(4) init : !cir.ptr<!rec_H>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(4) init return_slot : !cir.ptr<!rec_H>
 // CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(4) : !cir.ptr<!rec_H>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:   %[[SRC:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_H>
@@ -186,7 +187,7 @@ union H vaH(int n, ...) {
 union U retU(const union U *p) { return *p; }
 
 // CIR-LABEL: cir.func {{.*}} @retU(%arg0: !cir.ptr<!rec_U> {llvm.noundef} loc({{[^)]+}})) -> !s128i
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(16) : !cir.ptr<!rec_U>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) return_slot : !cir.ptr<!rec_U>
 // CIR:   cir.copy %{{[^ ]+}} align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_U> -> !cir.ptr<!s128i>
 // CIR:   %[[RET:.+]] = cir.load align(16) %[[VIEW]] : !cir.ptr<!s128i>, !s128i
@@ -242,7 +243,8 @@ void storeU(union U *q, const union U *p) { *q = retU(p); }
 // CIR:   %[[RES:.+]] = cir.call @retU(%{{[^)]+}}) : (!cir.ptr<!rec_U> {llvm.noundef}) -> !s128i
 // CIR:   cir.store %[[RES]], %[[SLOT]] : !s128i, !cir.ptr<!s128i>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<!s128i> -> !cir.ptr<!rec_U>
-// CIR:   cir.copy %[[VIEW]] align(16) to %[[Q]] align(16) : !cir.ptr<!rec_U>
+// CIR:   cir.copy %[[VIEW]] align(16) to %[[RESULT:.+]] align(16) : !cir.ptr<!rec_U>
+// CIR:   cir.copy %[[RESULT]] align(16) to %[[Q]] align(16) : !cir.ptr<!rec_U>
 
 // LLVM-LABEL: define dso_local void @storeU(ptr noundef %{{[^,)]+}}, ptr noundef %{{[^,)]+}})
 // LLVMCIR:   call i128 @retU(ptr noundef %{{[^,)]+}})
@@ -277,7 +279,7 @@ union U vaU(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @vaU(%arg0: !s32i {llvm.noundef} loc({{[^)]+}}), ...) -> !s128i
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(16) init : !cir.ptr<!rec_U>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) init return_slot : !cir.ptr<!rec_U>
 // CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_U>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
@@ -304,7 +306,7 @@ union U vaU(int n, ...) {
 union U2 retU2(const union U2 *p) { return *p; }
 
 // CIR-LABEL: cir.func {{.*}} @retU2(%arg0: !cir.ptr<!rec_U2> {llvm.noundef} loc({{[^)]+}})) -> !rec_anon_struct
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(16) : !cir.ptr<!rec_U2>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) return_slot : !cir.ptr<!rec_U2>
 // CIR:   cir.copy %{{[^ ]+}} align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[RETVAL]] : !cir.ptr<!rec_U2> -> !cir.ptr<!rec_anon_struct>
 // CIR:   %[[RET:.+]] = cir.load align(16) %[[VIEW]] : !cir.ptr<!rec_anon_struct>, !rec_anon_struct
@@ -362,7 +364,8 @@ void storeU2(union U2 *q, const union U2 *p) { *q = retU2(p); }
 // CIR:   %[[RES:.+]] = cir.call @retU2(%{{[^)]+}}) : (!cir.ptr<!rec_U2> {llvm.noundef}) -> !rec_anon_struct
 // CIR:   cir.store %[[RES]], %[[SLOT]] : !rec_anon_struct, !cir.ptr<!rec_anon_struct>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<!rec_anon_struct> -> !cir.ptr<!rec_U2>
-// CIR:   cir.copy %[[VIEW]] align(16) to %[[Q]] align(16) : !cir.ptr<!rec_U2>
+// CIR:   cir.copy %[[VIEW]] align(16) to %[[RESULT:.+]] align(16) : !cir.ptr<!rec_U2>
+// CIR:   cir.copy %[[RESULT]] align(16) to %[[Q]] align(16) : !cir.ptr<!rec_U2>
 
 // LLVM-LABEL: define dso_local void @storeU2(ptr noundef %{{[^,)]+}}, ptr noundef %{{[^,)]+}})
 // LLVM:   call { i64, i64 } @retU2(ptr noundef %{{[^,)]+}})
@@ -398,7 +401,7 @@ union U2 vaU2(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @vaU2(%arg0: !s32i {llvm.noundef} loc({{[^)]+}}), ...) -> !rec_anon_struct
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(16) init : !cir.ptr<!rec_U2>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) init return_slot : !cir.ptr<!rec_U2>
 // CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_U2>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
@@ -450,7 +453,7 @@ union VI takeVI(union VI u) { return u; }
 // CIR-LABEL: cir.func {{.*}} @takeVI(%arg0: !u64i loc({{[^)]+}}), %arg1: !cir.double loc({{[^)]+}})) -> !rec_anon_struct1
 // CIR:   %[[SLOT:.+]] = cir.alloca "coerce" align(16) : !cir.ptr<!rec_anon_struct1>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<!rec_anon_struct1> -> !cir.ptr<!rec_VI>
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(16) : !cir.ptr<!rec_VI>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) return_slot : !cir.ptr<!rec_VI>
 // CIR:   %[[U:.+]] = cir.alloca "u" align(16) init : !cir.ptr<!rec_VI>
 // CIR:   cir.copy %[[VIEW]] align(16) to %[[U]] align(16) : !cir.ptr<!rec_VI>
 // CIR:   cir.copy %[[U]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_VI>
@@ -470,7 +473,7 @@ union VI passVI(const union VI *p) { return takeVI(*p); }
 // CIR-LABEL: cir.func {{.*}} @passVI(%arg0: !cir.ptr<!rec_VI> {llvm.noundef} loc({{[^)]+}})) -> !rec_anon_struct1
 // CIR:   %[[RSLOT:.+]] = cir.alloca "coerce" align(16) : !cir.ptr<!rec_anon_struct1>
 // CIR:   %[[TMP:.+]] = cir.alloca "coerce" align(16) : !cir.ptr<!rec_VI>
-// CIR:   %[[RETVAL:.+]] = cir.alloca "__retval" align(16) : !cir.ptr<!rec_VI>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) return_slot : !cir.ptr<!rec_VI>
 // CIR:   cir.copy %{{[^ ]+}} align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_VI>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[TMP]] : !cir.ptr<!rec_VI> -> !cir.ptr<!rec_anon_struct1>
 // CIR:   %[[LOP:.+]] = cir.get_member %[[VIEW]][0] {name = ""} : !cir.ptr<!rec_anon_struct1> -> !cir.ptr<!u64i>
@@ -528,11 +531,11 @@ union M retM(const union M *p) { return *p; }
 
 char takeM(union M m) { return m.buf[31]; }
 
-// CIR-LABEL: cir.func {{.*}} @takeM(%arg0: !cir.ptr<!rec_M> {llvm.align = 16 : i64, llvm.byval = !rec_M, llvm.noundef} loc({{[^)]+}})) -> (!s8i {llvm.signext})
+// CIR-LABEL: cir.func {{.*}} @takeM(%arg0: !cir.ptr<!rec_M> {llvm.align = 16 : i64, llvm.byval = !rec_M, llvm.noundef} loc({{[^)]+}})) -> !s8i
 // CIR:   %[[M:.+]] = cir.alloca "m" align(16) init : !cir.ptr<!rec_M>
 // CIR:   cir.copy %arg0 align(16) to %[[M]] align(16) : !cir.ptr<!rec_M>
 
-// LLVM-LABEL: define dso_local signext i8 @takeM(ptr noundef byval(%union.M) align 16 %{{[^,)]+}})
+// LLVM-LABEL: define dso_local i8 @takeM(ptr noundef byval(%union.M) align 16 %{{[^,)]+}})
 
 // NOMOVE-LABEL: define {{.*}}@takeM(
 // NOMOVE-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<[0-9]+ x x86_fp80>|<?\{ ?x86_fp80|%struct\.|%union\.)}}
@@ -550,13 +553,13 @@ void storeM(union M *q, const union M *p) { *q = retM(p); }
 
 char passM(const union M *p) { return takeM(*p); }
 
-// CIR-LABEL: cir.func {{.*}} @passM(%arg0: !cir.ptr<!rec_M> {llvm.noundef} loc({{[^)]+}})) -> (!s8i {llvm.signext})
+// CIR-LABEL: cir.func {{.*}} @passM(%arg0: !cir.ptr<!rec_M> {llvm.noundef} loc({{[^)]+}})) -> !s8i
 // CIR:   %[[BYVAL:.+]] = cir.alloca "byval" align(16) : !cir.ptr<!rec_M>
 // CIR:   cir.copy %{{[^ ]+}} align(16) to %[[BYVAL]] align(16) : !cir.ptr<!rec_M>
-// CIR:   cir.call @takeM(%[[BYVAL]]) : (!cir.ptr<!rec_M> {llvm.align = 16 : i64, llvm.byval = !rec_M, llvm.noundef}) -> (!s8i {llvm.signext})
+// CIR:   cir.call @takeM(%[[BYVAL]]) : (!cir.ptr<!rec_M> {llvm.align = 16 : i64, llvm.byval = !rec_M, llvm.noundef}) -> !s8i
 
-// LLVM-LABEL: define dso_local signext i8 @passM(ptr noundef %{{[^,)]+}})
-// LLVM:   call signext i8 @takeM(ptr noundef byval(%union.M) align 16 %{{[^,)]+}})
+// LLVM-LABEL: define dso_local i8 @passM(ptr noundef %{{[^,)]+}})
+// LLVM:   call i8 @takeM(ptr noundef byval(%union.M) align 16 %{{[^,)]+}})
 
 // NOMOVE-LABEL: define {{.*}}@passM(
 // NOMOVE-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<[0-9]+ x x86_fp80>|<?\{ ?x86_fp80|%struct\.|%union\.)}}
@@ -605,9 +608,9 @@ void passS16(struct S16 *p) {
 
 // LLVM-LABEL: define dso_local void @passS16(ptr noundef %{{[^,)]+}})
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[S:[^,]+]], ptr align 4 %{{[^,)]+}}, i64 16, i1 false)
-// LLVM:   %[[LOP:.+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[S]], i32 0, i32 0
+// LLVM:   %[[LOP:.+]] = getelementptr inbounds nuw i8, ptr %[[S]], i64 0
 // LLVM:   %[[LO:.+]] = load i64, ptr %[[LOP]], align 4
-// LLVM:   %[[HIP:.+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[S]], i32 0, i32 1
+// LLVM:   %[[HIP:.+]] = getelementptr inbounds nuw i8, ptr %[[S]], i64 8
 // LLVM:   %[[HI:.+]] = load i64, ptr %[[HIP]], align 4
 // LLVM:   call void @takeS16(i64 %[[LO]], i64 %[[HI]])
 
@@ -627,7 +630,8 @@ void storeX87U(union X87U *q) { *q = makeX87U(); }
 // CIR:   %[[RES:.+]] = cir.call @makeX87U() : () -> !cir.f80
 // CIR:   cir.store %[[RES]], %[[SLOT]] : !cir.f80, !cir.ptr<!cir.f80>
 // CIR:   %[[VIEW:.+]] = cir.cast bitcast %[[SLOT]] : !cir.ptr<!cir.f80> -> !cir.ptr<!rec_X87U>
-// CIR:   cir.copy %[[VIEW]] align(16) to %[[Q]] align(16) : !cir.ptr<!rec_X87U>
+// CIR:   cir.copy %[[VIEW]] align(16) to %[[RESULT:.+]] align(16) : !cir.ptr<!rec_X87U>
+// CIR:   cir.copy %[[RESULT]] align(16) to %[[Q]] align(16) : !cir.ptr<!rec_X87U>
 
 // LLVM-LABEL: define dso_local void @storeX87U(ptr noundef %{{[^,)]+}})
 // LLVMCIR: %[[TMP:.+]] = alloca x86_fp80, align 16
@@ -635,7 +639,9 @@ void storeX87U(union X87U *q) { *q = makeX87U(); }
 // LLVM:    %[[Q:.+]] = load ptr, ptr %{{[^,)]+}}, align 8
 // LLVM:    %[[RES:.+]] = call x86_fp80 @makeX87U()
 // LLVM:    store x86_fp80 %[[RES]], ptr %[[TMP]], align 16
-// LLVM:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[Q]], ptr align 16 %[[TMP]], i64 16, i1 false)
+// LLVMCIR: call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[RESULT:[^,]+]], ptr align 16 %[[TMP]], i64 16, i1 false)
+// LLVMCIR: call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[Q]], ptr align 16 %[[RESULT]], i64 16, i1 false)
+// OGCG:    call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[Q]], ptr align 16 %[[TMP]], i64 16, i1 false)
 
 // NOMOVE-LABEL: define {{.*}}@storeX87U(
 // NOMOVE-NOT: {{(load|store)( volatile| atomic)* %union\.}}

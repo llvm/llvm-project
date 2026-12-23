@@ -63,6 +63,8 @@
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/Analysis/CFG.h"
+#include "llvm/Analysis/GlobalsModRef.h"
+#include "llvm/Analysis/IndirectCallPromotionAnalysis.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
@@ -168,24 +170,16 @@ cl::opt<bool>
                       cl::desc("Use this option to turn off/on "
                                "warnings about profile cfg mismatch."));
 
-extern cl::opt<unsigned> MaxNumVTableAnnotations;
-
-// Command line option to turn on CFG dot dump after profile annotation.
-// Defined in Analysis/BlockFrequencyInfo.cpp:  -pgo-view-counts
-extern cl::opt<PGOViewCountsType> PGOViewCounts;
-
-// Command line option to specify the name of the function for CFG dump
-// Defined in Analysis/BlockFrequencyInfo.cpp:  -view-bfi-func-name=
-extern cl::opt<std::string> ViewBlockFreqFuncName;
-
 // Command line option to enable vtable value profiling. Defined in
 // ProfileData/InstrProf.cpp: -enable-vtable-value-profiling=
 extern cl::opt<bool> EnableVTableValueProfiling;
 extern cl::opt<bool> EnableVTableProfileUse;
 } // namespace llvm
 
-bool llvm::isPGOInstrumentColdFunctionOnly() {
-  return InstrumentationOptions::Global.pgo_instrument_cold_function_only;
+bool llvm::isPGOInstrumentColdFunctionOnly(
+    const cl::LibraryOptionsContext &LibraryOptions) {
+  return LibraryOptions.get<InstrumentationOptions>()
+      .pgo_instrument_cold_function_only;
 }
 
 namespace {
@@ -305,9 +299,10 @@ createIRLevelProfileFlagVar(const InstrumentationOptions &Opts, Module &M,
   auto IRLevelVersionVariable = new GlobalVariable(
       M, IntTy64, true, GlobalValue::WeakAnyLinkage,
       Constant::getIntegerValue(IntTy64, APInt(64, ProfileVersion)), VarName);
-  IRLevelVersionVariable->setVisibility(GlobalValue::HiddenVisibility);
-
   Triple TT(M.getTargetTriple());
+  IRLevelVersionVariable->setVisibility(TT.isGPU()
+                                            ? GlobalValue::ProtectedVisibility
+                                            : GlobalValue::HiddenVisibility);
   if (TT.supportsCOMDAT()) {
     IRLevelVersionVariable->setLinkage(GlobalValue::ExternalLinkage);
     IRLevelVersionVariable->setComdat(M.getOrInsertComdat(VarName));
@@ -436,7 +431,6 @@ private:
   void renameComdatFunction();
 
 public:
-  const TargetLibraryInfo &TLI;
   std::vector<std::vector<VPCandidateInfo>> ValueSites;
   SelectInstVisitor SIVisitor;
   std::string FuncName;
@@ -488,7 +482,7 @@ public:
       bool IsCS = false, bool InstrumentFuncEntry = true,
       bool InstrumentLoopEntries = false, bool HasSingleByteCoverage = false)
       : Opts(Opts), F(Func), IsCS(IsCS), ComdatMembers(ComdatMembers),
-        VPC(Func, TLI), TLI(TLI), ValueSites(IPVK_Last + 1),
+        VPC(Func, TLI), ValueSites(IPVK_Last + 1),
         SIVisitor(Opts, Func, HasSingleByteCoverage),
         MST(F, InstrumentFuncEntry, InstrumentLoopEntries, BPI, BFI, LI),
         BCI(constructBCI(Func, HasSingleByteCoverage, InstrumentFuncEntry)) {
@@ -694,7 +688,7 @@ BasicBlock *FuncPGOInstrumentation<Edge, BBInfo>::getInstrBB(Edge *E) {
   auto canInstrument = [](BasicBlock *BB) -> BasicBlock * {
     // There are basic blocks (such as catchswitch) cannot be instrumented.
     // If the returned first insertion point is the end of BB, skip this BB.
-    if (BB->getFirstNonPHIOrDbgOrAlloca() == BB->end())
+    if (BB->getFirstNonPHIOrAlloca() == BB->end())
       return nullptr;
     return BB;
   };
@@ -791,7 +785,7 @@ void FunctionInstrumenter::instrument() {
       Name, PointerType::get(M.getContext(), 0));
   if (Opts.pgo_function_entry_coverage) {
     auto &EntryBB = F.getEntryBlock();
-    IRBuilder<> Builder(EntryBB.getFirstNonPHIOrDbgOrAlloca());
+    IRBuilder<> Builder(EntryBB.getFirstNonPHIOrAlloca());
     // llvm.instrprof.cover(i8* <name>, i64 <hash>, i32 <num-counters>,
     //                      i32 <index>)
     Builder.CreateIntrinsic(
@@ -850,7 +844,7 @@ void FunctionInstrumenter::instrument() {
   if (Opts.pgo_temporal_instrumentation) {
     NumCounters += Opts.pgo_block_coverage ? 8 : 1;
     auto &EntryBB = F.getEntryBlock();
-    IRBuilder<> Builder(EntryBB.getFirstNonPHIOrDbgOrAlloca());
+    IRBuilder<> Builder(EntryBB.getFirstNonPHIOrAlloca());
     // llvm.instrprof.timestamp(i8* <name>, i64 <hash>, i32 <num-counters>,
     //                          i32 <index>)
     Builder.CreateIntrinsic(Intrinsic::instrprof_timestamp,
@@ -861,7 +855,7 @@ void FunctionInstrumenter::instrument() {
   }
 
   for (auto *InstrBB : InstrumentBBs) {
-    IRBuilder<> Builder(InstrBB->getFirstNonPHIOrDbgOrAlloca());
+    IRBuilder<> Builder(InstrBB->getFirstNonPHIOrAlloca());
     assert(Builder.GetInsertPoint() != InstrBB->end() &&
            "Cannot get the Instrumentation point");
     // llvm.instrprof.increment(i8* <name>, i64 <hash>, i32 <num-counters>,
@@ -1013,12 +1007,19 @@ public:
                  HasSingleByteCoverage),
         FreqAttr(FFA_Normal), IsCS(IsCS), VPC(Func, TLI) {}
 
-  void handleInstrProfError(Error Err, uint64_t MismatchedFuncSum);
+  enum class RecordLookupState {
+    Matched,
+    UnknownFunction,
+    ZeroCountHashMismatch,
+    OtherError,
+  };
+
+  RecordLookupState handleInstrProfError(Error Err, uint64_t MismatchedFuncSum,
+                                         bool MismatchedAllZeros);
 
   /// Get the profile record, assign it to \p ProfileRecord, handle errors if
-  /// necessary, and assign \p ProgramMaxCount. \returns true if there are no
-  /// errors.
-  bool getRecord(IndexedInstrProfReader *PGOReader);
+  /// necessary, and assign \p ProgramMaxCount.
+  RecordLookupState getRecord(IndexedInstrProfReader *PGOReader);
 
   // Read counts for the instrumented BB from profile.
   bool readCounters(bool &AllZeros,
@@ -1263,7 +1264,10 @@ static void annotateFunctionWithHashMismatch(Function &F, LLVMContext &ctx) {
   F.setMetadata(LLVMContext::MD_annotation, MD);
 }
 
-void PGOUseFunc::handleInstrProfError(Error Err, uint64_t MismatchedFuncSum) {
+PGOUseFunc::RecordLookupState
+PGOUseFunc::handleInstrProfError(Error Err, uint64_t MismatchedFuncSum,
+                                 bool MismatchedAllZeros) {
+  RecordLookupState State = RecordLookupState::OtherError;
   handleAllErrors(std::move(Err), [&](const InstrProfError &IPE) {
     auto &Ctx = M->getContext();
     auto Err = IPE.get();
@@ -1271,11 +1275,14 @@ void PGOUseFunc::handleInstrProfError(Error Err, uint64_t MismatchedFuncSum) {
     LLVM_DEBUG(dbgs() << "Error in reading profile for Func "
                       << FuncInfo.FuncName << ": ");
     if (Err == instrprof_error::unknown_function) {
+      State = RecordLookupState::UnknownFunction;
       IsCS ? NumOfCSPGOMissing++ : NumOfPGOMissing++;
       SkipWarning = !Opts.pgo_warn_missing_function;
       LLVM_DEBUG(dbgs() << "unknown function");
     } else if (Err == instrprof_error::hash_mismatch ||
                Err == instrprof_error::malformed) {
+      if (Err == instrprof_error::hash_mismatch && MismatchedAllZeros)
+        State = RecordLookupState::ZeroCountHashMismatch;
       IsCS ? NumOfCSPGOMismatch++ : NumOfPGOMismatch++;
       SkipWarning =
           NoPGOWarnMismatch ||
@@ -1301,20 +1308,22 @@ void PGOUseFunc::handleInstrProfError(Error Err, uint64_t MismatchedFuncSum) {
     Ctx.diagnose(
         DiagnosticInfoPGOProfile(M->getName().data(), Msg, DS_Warning));
   });
+  return State;
 }
 
-bool PGOUseFunc::getRecord(IndexedInstrProfReader *PGOReader) {
+PGOUseFunc::RecordLookupState
+PGOUseFunc::getRecord(IndexedInstrProfReader *PGOReader) {
   uint64_t MismatchedFuncSum = 0;
+  bool MismatchedAllZeros = false;
   auto Result = PGOReader->getInstrProfRecord(
       FuncInfo.FuncName, FuncInfo.FunctionHash, FuncInfo.DeprecatedFuncName,
-      &MismatchedFuncSum);
-  if (Error E = Result.takeError()) {
-    handleInstrProfError(std::move(E), MismatchedFuncSum);
-    return false;
-  }
+      &MismatchedFuncSum, &MismatchedAllZeros);
+  if (Error E = Result.takeError())
+    return handleInstrProfError(std::move(E), MismatchedFuncSum,
+                                MismatchedAllZeros);
   ProfileRecord = std::move(Result.get());
   ProgramMaxCount = PGOReader->getMaximumFunctionCount(IsCS);
-  return true;
+  return RecordLookupState::Matched;
 }
 
 // Read the profile from ProfileFileName and assign the value to the
@@ -1642,7 +1651,7 @@ void PGOUseFunc::setBlockUniformityAttribute() {
 
   for (size_t I = 0, E = InstrumentBBs.size(); I < E; ++I) {
     BasicBlock *BB = InstrumentBBs[I];
-    if (!BB || !BB->getTerminator())
+    if (!BB)
       continue;
     bool IsUniform = ProfileRecord.isBlockUniform(I);
     auto *MD = MDNode::get(
@@ -1726,11 +1735,12 @@ void SelectInstVisitor::visitSelectInst(SelectInst &SI) {
 }
 
 static uint32_t getMaxNumAnnotations(const InstrumentationOptions &Opts,
+                                     const LLVMContext &C,
                                      InstrProfValueKind ValueProfKind) {
   if (ValueProfKind == IPVK_MemOPSize)
     return Opts.memop_max_annotations;
   if (ValueProfKind == llvm::IPVK_VTableTarget)
-    return MaxNumVTableAnnotations;
+    return getMaxNumVTableAnnotations(C);
   return Opts.icp_max_annotations;
 }
 
@@ -1761,7 +1771,7 @@ void PGOUseFunc::annotateValueSites(uint32_t Kind) {
   // TODO: Remove this if/when -enable-vtable-value-profiling is on by default.
   if (NumValueSites > 0 && Kind == IPVK_VTableTarget &&
       NumValueSites != FuncInfo.ValueSites[IPVK_VTableTarget].size() &&
-      MaxNumVTableAnnotations != 0)
+      getMaxNumVTableAnnotations(M->getContext()) != 0)
     FuncInfo.ValueSites[IPVK_VTableTarget] = VPC.get(IPVK_VTableTarget);
   auto &ValueSites = FuncInfo.ValueSites[Kind];
   if (NumValueSites != ValueSites.size()) {
@@ -1783,7 +1793,8 @@ void PGOUseFunc::annotateValueSites(uint32_t Kind) {
     annotateValueSite(
         *M, *I.AnnotatedInst, ProfileRecord,
         static_cast<InstrProfValueKind>(Kind), ValueSiteIndex,
-        getMaxNumAnnotations(Opts, static_cast<InstrProfValueKind>(Kind)));
+        getMaxNumAnnotations(Opts, M->getContext(),
+                             static_cast<InstrProfValueKind>(Kind)));
     ValueSiteIndex++;
   }
 }
@@ -1890,11 +1901,11 @@ static bool instrumentAllFunctions(
 PreservedAnalyses
 PGOInstrumentationGenCreateVar::run(Module &M, ModuleAnalysisManager &MAM) {
   createProfileFileNameVar(M, CSInstrName);
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
   // The variable in a comdat may be discarded by LTO. Ensure the declaration
   // will be retained.
   appendToCompilerUsed(
-      M, createIRLevelProfileFlagVar(InstrumentationOptions::Global, M,
-                                     PGOInstrumentationType::CSFDO));
+      M, createIRLevelProfileFlagVar(Opts, M, PGOInstrumentationType::CSFDO));
   if (ProfileSampling)
     createProfileSamplingVar(M);
   PreservedAnalyses PA;
@@ -1919,12 +1930,16 @@ PreservedAnalyses PGOInstrumentationGen::run(Module &M,
     return &FAM.getResult<LoopAnalysis>(F);
   };
 
-  if (!instrumentAllFunctions(InstrumentationOptions::Global, M, LookupTLI,
-                              LookupBPI, LookupBFI, LookupLI,
-                              InstrumentationType))
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
+  if (!instrumentAllFunctions(Opts, M, LookupTLI, LookupBPI, LookupBFI,
+                              LookupLI, InstrumentationType))
     return PreservedAnalyses::all();
 
-  return PreservedAnalyses::none();
+  PreservedAnalyses PA = PreservedAnalyses::none();
+  // GlobalsAA is only invalidated when explicitly abandoned, because it's
+  // stateless and survives PreservedAnalyses::none().
+  PA.abandon<GlobalsAA>();
+  return PA;
 }
 
 // Using the ratio b/w sums of profile count values and BFI count values to
@@ -2050,6 +2065,46 @@ static void verifyFuncBFI(const InstrumentationOptions &Opts, PGOUseFunc &Func,
     });
 }
 
+// Annotate functions whose profile record lookup failed due to zero-count hash
+// mismatch or missing profile data (when opted in via -pgo-treat-missing-func).
+static void annotateOnLookupFailure(const InstrumentationOptions &Opts,
+                                    Function &F,
+                                    PGOUseFunc::RecordLookupState LookupState,
+                                    uint64_t ProgramMaxCount, bool IsCS,
+                                    std::vector<Function *> &ColdFunctions) {
+  auto MarkCold = [&]() {
+    if ((IsCS && F.getEntryCount()) || F.hasFnAttribute(Attribute::Hot))
+      return;
+    F.setEntryCount(0);
+    if (ProgramMaxCount != 0)
+      ColdFunctions.push_back(&F);
+  };
+
+  if (LookupState == PGOUseFunc::RecordLookupState::ZeroCountHashMismatch) {
+    if (Opts.pgo_treat_zero_mismatch_as_cold)
+      MarkCold();
+    return;
+  }
+
+  if (LookupState != PGOUseFunc::RecordLookupState::UnknownFunction)
+    return;
+
+  if (ProgramMaxCount == 0 || F.getEntryCount() || skipPGOGen(Opts, F))
+    return;
+
+  switch (Opts.pgo_treat_missing_func) {
+  case PGOMissingFuncBehavior::None:
+    return;
+  case PGOMissingFuncBehavior::Cold:
+    MarkCold();
+    return;
+  case PGOMissingFuncBehavior::Hot:
+    if (!F.hasFnAttribute(Attribute::Cold))
+      F.addFnAttr(Attribute::Hot);
+    return;
+  }
+}
+
 static bool annotateAllFunctions(
     const InstrumentationOptions &Opts, Module &M, StringRef ProfileFileName,
     StringRef ProfileRemappingFileName, vfs::FileSystem &FS,
@@ -2131,8 +2186,13 @@ static bool annotateAllFunctions(
     PGOUseFunc Func(Opts, F, &M, TLI, ComdatMembers, BPI, BFI, LI, PSI, IsCS,
                     InstrumentFuncEntry, InstrumentLoopEntries,
                     HasSingleByteCoverage);
-    if (!Func.getRecord(PGOReader.get()))
+    PGOUseFunc::RecordLookupState LookupState = Func.getRecord(PGOReader.get());
+    if (LookupState != PGOUseFunc::RecordLookupState::Matched) {
+      annotateOnLookupFailure(Opts, F, LookupState,
+                              PGOReader->getMaximumFunctionCount(IsCS), IsCS,
+                              ColdFunctions);
       continue;
+    }
     if (HasSingleByteCoverage) {
       Func.populateCoverage();
       continue;
@@ -2170,31 +2230,31 @@ static bool annotateAllFunctions(
       ColdFunctions.push_back(&F);
     else if (FreqAttr == PGOUseFunc::FFA_Hot)
       HotFunctions.push_back(&F);
-    if (PGOViewCounts != PGOVCT_None &&
-        (ViewBlockFreqFuncName.empty() ||
-         F.getName() == ViewBlockFreqFuncName)) {
+    PGOViewCountsType ViewCounts = getPGOViewCounts(F.getContext());
+    StringRef ViewFuncName = getViewBlockFreqFuncName(F.getContext());
+    if (ViewCounts != PGOViewCountsType::None &&
+        (ViewFuncName.empty() || F.getName() == ViewFuncName)) {
       CycleInfo CI;
       CI.compute(F);
       std::unique_ptr<BranchProbabilityInfo> NewBPI =
           std::make_unique<BranchProbabilityInfo>(F, CI);
       std::unique_ptr<BlockFrequencyInfo> NewBFI =
           std::make_unique<BlockFrequencyInfo>(F, *NewBPI, CI);
-      if (PGOViewCounts == PGOVCT_Graph)
+      if (ViewCounts == PGOViewCountsType::Graph)
         NewBFI->view();
-      else if (PGOViewCounts == PGOVCT_Text) {
+      else if (ViewCounts == PGOViewCountsType::Text) {
         dbgs() << "pgo-view-counts: " << Func.getFunc().getName() << "\n";
         NewBFI->print(dbgs());
       }
     }
-    if (Opts.pgo_view_raw_counts != PGOVCT_None &&
-        (ViewBlockFreqFuncName.empty() ||
-         F.getName() == ViewBlockFreqFuncName)) {
-      if (Opts.pgo_view_raw_counts == PGOVCT_Graph)
-        if (ViewBlockFreqFuncName.empty())
+    if (Opts.pgo_view_raw_counts != PGOViewCountsType::None &&
+        (ViewFuncName.empty() || F.getName() == ViewFuncName)) {
+      if (Opts.pgo_view_raw_counts == PGOViewCountsType::Graph)
+        if (ViewFuncName.empty())
           WriteGraph(&Func, Twine("PGORawCounts_") + Func.getFunc().getName());
         else
           ViewGraph(&Func, Twine("PGORawCounts_") + Func.getFunc().getName());
-      else if (Opts.pgo_view_raw_counts == PGOVCT_Text) {
+      else if (Opts.pgo_view_raw_counts == PGOViewCountsType::Text) {
         dbgs() << "pgo-view-raw-counts: " << Func.getFunc().getName() << "\n";
         Func.dumpInfo();
       }
@@ -2255,11 +2315,6 @@ PGOInstrumentationUse::PGOInstrumentationUse(
     : ProfileFileName(std::move(Filename)),
       ProfileRemappingFileName(std::move(RemappingFilename)), IsCS(IsCS),
       FS(std::move(VFS)) {
-  const InstrumentationOptions &Opts = InstrumentationOptions::Global;
-  if (!Opts.pgo_test_profile_file.empty())
-    ProfileFileName = Opts.pgo_test_profile_file;
-  if (!Opts.pgo_test_profile_remapping_file.empty())
-    ProfileRemappingFileName = Opts.pgo_test_profile_remapping_file;
   if (!FS)
     FS = vfs::getRealFileSystem();
 }
@@ -2282,9 +2337,15 @@ PreservedAnalyses PGOInstrumentationUse::run(Module &M,
   };
 
   auto *PSI = &MAM.getResult<ProfileSummaryAnalysis>(M);
-  if (!annotateAllFunctions(InstrumentationOptions::Global, M, ProfileFileName,
-                            ProfileRemappingFileName, *FS, LookupTLI, LookupBPI,
-                            LookupBFI, LookupLI, PSI, IsCS))
+  const InstrumentationOptions &Opts = getInstrumentationOptions(M);
+  StringRef ProfileFile = ProfileFileName;
+  if (!Opts.pgo_test_profile_file.empty())
+    ProfileFile = Opts.pgo_test_profile_file;
+  StringRef RemappingFile = ProfileRemappingFileName;
+  if (!Opts.pgo_test_profile_remapping_file.empty())
+    RemappingFile = Opts.pgo_test_profile_remapping_file;
+  if (!annotateAllFunctions(Opts, M, ProfileFile, RemappingFile, *FS, LookupTLI,
+                            LookupBPI, LookupBFI, LookupLI, PSI, IsCS))
     return PreservedAnalyses::all();
 
   return PreservedAnalyses::none();
@@ -2312,7 +2373,9 @@ void llvm::setProfMetadata(Instruction *TI, ArrayRef<uint64_t> EdgeCounts,
 
   setBranchWeights(*TI, Weights, /*IsExpected=*/false);
 
-  if (InstrumentationOptions::Global.pgo_emit_branch_prob) {
+  const InstrumentationOptions &Opts =
+      getInstrumentationOptions(*TI->getFunction());
+  if (Opts.pgo_emit_branch_prob) {
     std::string BrCondStr = getBranchCondString(TI);
     if (BrCondStr.empty())
       return;
@@ -2391,7 +2454,9 @@ template <> struct DOTGraphTraits<PGOUseFunc *> : DefaultDOTGraphTraits {
     else
       OS << "Unknown\\l";
 
-    if (!InstrumentationOptions::Global.pgo_instr_select)
+    const InstrumentationOptions &Opts =
+        getInstrumentationOptions(*Node->getParent());
+    if (!Opts.pgo_instr_select)
       return Result;
 
     for (const Instruction &I : *Node) {

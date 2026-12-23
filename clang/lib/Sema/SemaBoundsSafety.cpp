@@ -26,8 +26,36 @@ static CountAttributedType::BoundsAttrKind getCountAttrKind(bool CountInBytes,
                 : CountAttributedType::CountedBy;
 }
 
-static const RecordDecl *GetEnclosingNamedOrTopAnonRecord(const FieldDecl *FD) {
-  const auto *RD = FD->getParent();
+BoundsAttributedType::BoundsAttrKind
+Sema::getBoundsAttrKind(const BoundsAttrFlags &Flags) {
+  // Clang does not yet implement __ended_by (see BoundsSafety.md).
+  assert(!Flags.IsEndedBy && "ended_by is not implemented");
+  return getCountAttrKind(Flags.CountInBytes, Flags.OrNull);
+}
+
+Sema::BoundsAttrFlags Sema::BoundsAttrFlags::get(AttributeCommonInfo::Kind K) {
+  BoundsAttrFlags Flags;
+  switch (K) {
+  case ParsedAttr::AT_SizedBy:
+    Flags.CountInBytes = true;
+    break;
+  case ParsedAttr::AT_SizedByOrNull:
+    Flags.CountInBytes = true;
+    Flags.OrNull = true;
+    break;
+  case ParsedAttr::AT_CountedBy:
+    break;
+  case ParsedAttr::AT_CountedByOrNull:
+    Flags.OrNull = true;
+    break;
+  default:
+    llvm_unreachable("unexpected bounds attribute kind");
+  }
+  return Flags;
+}
+
+static const RecordDecl *
+GetEnclosingNamedOrTopAnonRecord(const RecordDecl *RD) {
   // An unnamed struct is treated as anonymous struct at this point.
   // A struct may not be fully processed yet to determine
   // whether it's anonymous or not. In that case, this function treats it as
@@ -49,66 +77,74 @@ enum class CountedByInvalidPointeeTypeKind {
   VALID,
 };
 
-bool Sema::CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
-                                     bool OrNull) {
-  // Check the context the attribute is used in
+/// Check type conflicts under the -fbounds-safety attribute model.
+/// Return std::nullopt if validation should continue with the shared checks.
+static std::optional<bool> checkBoundsAttrTypeConflictsAndMisc(
+    Sema &S, QualType Ty, SourceLocation AttrLoc,
+    const Sema::BoundsAttrFlags &Flags, StringRef AttrSpelling,
+    bool AllowRedecl, Expr *AttrArg) {
+  // The -fbounds-safety model's checks for conflicting attributes, atomic
+  // pointers and array shapes are not upstream yet.
+  return std::nullopt;
+}
 
-  unsigned Kind = getCountAttrKind(CountInBytes, OrNull);
+bool Sema::ValidateBoundsAttrTypeShape(QualType Ty, SourceLocation AttrLoc,
+                                       SourceRange AttrRange,
+                                       BoundsAttrFlags &Flags,
+                                       StringRef AttrSpelling, bool AllowRedecl,
+                                       Expr *AttrArg, bool UpdateFlags) {
+  BoundsAttributedType::BoundsAttrKind Kind = getBoundsAttrKind(Flags);
 
-  if (FD->getParent()->isUnion()) {
-    Diag(FD->getBeginLoc(), diag::err_count_attr_in_union)
-        << Kind << FD->getSourceRange();
-    return true;
+  if (getLangOpts().hasBoundsSafetyAttributes()) {
+    if (std::optional<bool> Result = checkBoundsAttrTypeConflictsAndMisc(
+            *this, Ty, AttrLoc, Flags, AttrSpelling, AllowRedecl, AttrArg))
+      return *Result;
+  } else if (const auto *CATy = Ty->getAs<CountAttributedType>()) {
+    // A pointer takes only one bounds attribute. This sees one applied eagerly
+    // or late, since a late-parsed one is an incomplete CountAttributedType
+    // until its count is parsed.
+    //
+    // TODO: Converge with the -fbounds-safety attribute model checks in
+    // checkBoundsAttrTypeConflictsAndMisc.
+    Diag(AttrLoc, diag::err_counted_by_on_bounds_attributed_type)
+        << Kind << CATy->getKind() << AttrRange;
+    return false;
   }
 
-  const auto FieldTy = FD->getType();
-  if (FieldTy->isArrayType() && (CountInBytes || OrNull)) {
-    Diag(FD->getBeginLoc(),
-         diag::err_count_attr_not_on_ptr_or_flexible_array_member)
-        << Kind << FD->getLocation() << /* suggest counted_by */ 1;
-    return true;
-  }
-  if (!FieldTy->isArrayType() && !FieldTy->isPointerType()) {
-    Diag(FD->getBeginLoc(),
-         diag::err_count_attr_not_on_ptr_or_flexible_array_member)
-        << Kind << FD->getLocation() << /* do not suggest counted_by */ 0;
-    return true;
+  // counted_by and sized_by require a pointer or array.
+  if (!Ty->isPointerType() && !Ty->isArrayType()) {
+    Diag(AttrLoc, diag::err_count_attr_not_on_ptr_or_flexible_array_member)
+        << Kind << 0;
+    return false;
   }
 
-  LangOptions::StrictFlexArraysLevelKind StrictFlexArraysLevel =
-      LangOptions::StrictFlexArraysLevelKind::IncompleteOnly;
-  if (FieldTy->isArrayType() &&
-      !Decl::isFlexibleArrayMemberLike(getASTContext(), FD, FieldTy,
-                                       StrictFlexArraysLevel, true)) {
-    Diag(FD->getBeginLoc(),
-         diag::err_counted_by_attr_on_array_not_flexible_array_member)
-        << Kind << FD->getLocation();
-    return true;
+  // Arrays only support counted_by.
+  if (Ty->isArrayType() && (Flags.CountInBytes || Flags.OrNull)) {
+    Diag(AttrLoc, diag::err_count_attr_not_on_ptr_or_flexible_array_member)
+        << Kind << /*suggest counted_by*/ 1;
+    return false;
   }
 
-  CountedByInvalidPointeeTypeKind InvalidTypeKind =
-      CountedByInvalidPointeeTypeKind::VALID;
+  // Check the pointee or element type.
   QualType PointeeTy;
-  int SelectPtrOrArr = 0;
-  if (FieldTy->isPointerType()) {
-    PointeeTy = FieldTy->getPointeeType();
+  int SelectPtrOrArr;
+  if (Ty->isPointerType()) {
+    PointeeTy = Ty->getPointeeType();
     SelectPtrOrArr = 0;
   } else {
-    assert(FieldTy->isArrayType());
-    const ArrayType *AT = getASTContext().getAsArrayType(FieldTy);
+    const ArrayType *AT = getASTContext().getAsArrayType(Ty);
     PointeeTy = AT->getElementType();
     SelectPtrOrArr = 1;
   }
-  // Note: The `Decl::isFlexibleArrayMemberLike` check earlier on means
-  // only `PointeeTy->isStructureTypeWithFlexibleArrayMember()` is reachable
-  // when `FieldTy->isArrayType()`.
+
+  auto InvalidTypeKind = CountedByInvalidPointeeTypeKind::VALID;
   bool ShouldWarn = false;
-  if (!CountInBytes && PointeeTy->isAlwaysIncompleteType()) {
+  if (!Flags.CountInBytes && PointeeTy->isAlwaysIncompleteType()) {
     // In general using `counted_by` or `counted_by_or_null` on
-    // pointers where the pointee is an incomplete type are problematic. This is
-    // because it isn't possible to compute the pointer's bounds without knowing
-    // the pointee type size. At the same time it is common to forward declare
-    // types in header files.
+    // pointers where the pointee is an incomplete type are problematic. This
+    // is because it isn't possible to compute the pointer's bounds without
+    // knowing the pointee type size. At the same time it is common to forward
+    // declare types in header files.
     //
     // E.g.:
     //
@@ -138,28 +174,31 @@ bool Sema::CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
     // Exception: void has an implicit size of 1 byte for pointer arithmetic
     // (following GNU convention). Therefore, counted_by on void* is allowed
     // and behaves equivalently to sized_by (treating the count as bytes).
-    bool IsVoidPtr = PointeeTy->isVoidType();
-    if (IsVoidPtr) {
+    //
+    // FIXME: -fbounds-safety doesn't support this yet, so it's rejected there.
+    // See https://github.com/swiftlang/llvm-project/issues/11807.
+    if (PointeeTy->isVoidType() && !getLangOpts().hasBoundsSafetyAttributes()) {
       // Emit a warning that this is a GNU extension.
-      Diag(FD->getBeginLoc(), diag::ext_gnu_counted_by_void_ptr) << Kind;
-      Diag(FD->getBeginLoc(), diag::note_gnu_counted_by_void_ptr_use_sized_by)
-          << Kind;
-      assert(InvalidTypeKind == CountedByInvalidPointeeTypeKind::VALID);
-    } else {
-      InvalidTypeKind = CountedByInvalidPointeeTypeKind::INCOMPLETE;
+      Diag(AttrLoc, diag::ext_gnu_counted_by_void_ptr) << Kind;
+      Diag(AttrLoc, diag::note_gnu_counted_by_void_ptr_use_sized_by) << Kind;
+      assert(!Ty->isArrayType() && "sized_by is not allowed on arrays");
+      if (UpdateFlags)
+        Flags.CountInBytes = true;
+      return true;
     }
+    InvalidTypeKind = CountedByInvalidPointeeTypeKind::INCOMPLETE;
   } else if (PointeeTy->isSizelessType()) {
     InvalidTypeKind = CountedByInvalidPointeeTypeKind::SIZELESS;
   } else if (PointeeTy->isFunctionType()) {
     InvalidTypeKind = CountedByInvalidPointeeTypeKind::FUNCTION;
-  } else if (!CountInBytes &&
+  } else if (!Flags.CountInBytes &&
              PointeeTy->isStructureTypeWithFlexibleArrayMember()) {
-    if (FieldTy->isArrayType() && !getLangOpts().BoundsSafety) {
+    if (!getLangOpts().BoundsSafety && Ty->isArrayType()) {
       // This is a workaround for the Linux kernel that has already adopted
       // `counted_by` on a FAM where the pointee is a struct with a FAM. This
-      // should be an error because computing the bounds of the array cannot be
-      // done correctly without manually traversing every struct object in the
-      // array at runtime. To allow the code to be built this error is
+      // should be an error because computing the bounds of the array cannot
+      // be done correctly without manually traversing every struct object in
+      // the array at runtime. To allow the code to be built this error is
       // downgraded to a warning.
       ShouldWarn = true;
     }
@@ -170,14 +209,98 @@ bool Sema::CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
     unsigned DiagID = ShouldWarn
                           ? diag::warn_counted_by_attr_elt_type_unknown_size
                           : diag::err_counted_by_attr_pointee_unknown_size;
-    Diag(FD->getBeginLoc(), DiagID)
-        << SelectPtrOrArr << PointeeTy << (int)InvalidTypeKind
-        << (ShouldWarn ? 1 : 0) << Kind << FD->getSourceRange();
+    Diag(AttrLoc, DiagID) << SelectPtrOrArr << PointeeTy << (int)InvalidTypeKind
+                          << (ShouldWarn ? 1 : 0) << Kind << AttrRange;
+    if (ShouldWarn)
+      return true;
+    if (getLangOpts().hasBoundsSafetyAttributes() && !Ty->isArrayType()) {
+      // Under BoundsSafety, recover by switching to byte count so that
+      // type construction can proceed and emit follow-up diagnostics.
+      // We don't do this for arrays because `__sized_by` is not allowed.
+      Flags.CountInBytes = true;
+      return true;
+    }
+    return false;
+  }
+
+  return true;
+}
+
+bool Sema::ValidateBoundsAttrPosition(BoundsAttributedType::BoundsAttrKind Kind,
+                                      SourceLocation AttrLoc,
+                                      SourceRange AttrRange,
+                                      unsigned PointerNestLevel,
+                                      bool OnReturnType) {
+  // FIXME: Support function return types, with a count that refers to the
+  // function's parameters. Their nesting is then checked below, relative to
+  // the return type.
+  if (OnReturnType) {
+    Diag(AttrLoc, diag::err_counted_by_on_return_type) << Kind << AttrRange;
+    return false;
+  }
+
+  // Currently, only attributes at the outermost level of the declared type
+  // are supported.
+  //
+  // FIXME: Support indirect parameters such as:
+  //   void f(int *__counted_by(*len) *buf, int *len);
+  // See https://github.com/llvm/llvm-project/issues/166411.
+  if (PointerNestLevel > 0) {
+    Diag(AttrLoc, diag::err_counted_by_on_nested_pointer) << Kind;
+    return false;
+  }
+
+  return true;
+}
+
+bool Sema::ValidateBoundsAttrTypeForTypePosition(
+    QualType Ty, AttributeCommonInfo::Kind AttrKind, SourceLocation AttrLoc,
+    SourceRange AttrRange, unsigned PointerNestLevel, bool OnReturnType,
+    BoundsAttrFlags &Flags) {
+  Flags = BoundsAttrFlags::get(AttrKind);
+
+  if (!ValidateBoundsAttrTypeShape(Ty, AttrLoc, AttrRange, Flags,
+                                   /*AttrSpelling=*/{}, /*AllowRedecl=*/false,
+                                   /*AttrArg=*/nullptr, /*UpdateFlags=*/false))
+    return false;
+
+  if (!ValidateBoundsAttrPosition(getBoundsAttrKind(Flags), AttrLoc, AttrRange,
+                                  PointerNestLevel, OnReturnType))
+    return false;
+
+  return true;
+}
+
+bool Sema::CheckCountedByAttrInRecord(const DeclContext *DC, QualType Ty,
+                                      Expr *E, SourceLocation Loc,
+                                      SourceRange Range, bool CountInBytes,
+                                      bool OrNull) {
+  unsigned Kind = getCountAttrKind(CountInBytes, OrNull);
+
+  // Check the context the attribute is used in: a record, or the Objective-C
+  // container of an instance variable. An instance variable shares the checks
+  // on the annotated type and the count expression with a field, but not the
+  // ones on the enclosing record.
+  const bool IsIvar = isa<ObjCContainerDecl>(DC);
+  const auto *RD = dyn_cast<RecordDecl>(DC);
+  assert((RD || IsIvar) &&
+         "context must be a record or an Objective-C container");
+
+  // The attribute can't be in a union.
+  if (RD && RD->isUnion()) {
+    Diag(Loc, diag::err_count_attr_in_union) << Kind << Range;
     return true;
   }
 
-  // Check the expression
+  // An array must be a flexible array member. Whether it's the last field is
+  // checked by ActOnFields.
+  if (Ty->isArrayType() && !Ty->isIncompleteArrayType()) {
+    Diag(Loc, diag::err_counted_by_attr_on_array_not_flexible_array_member)
+        << Kind << Range;
+    return true;
+  }
 
+  // The count must be a simple reference to an integer field.
   if (!E->getType()->isIntegerType() || E->getType()->isBooleanType()) {
     Diag(E->getBeginLoc(), diag::err_count_attr_argument_not_integer)
         << Kind << E->getSourceRange();
@@ -192,11 +315,12 @@ bool Sema::CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
     return true;
   }
 
+  // A count that's a field of an anonymous struct or union is found through an
+  // IndirectFieldDecl.
   auto *CountDecl = DRE->getDecl();
   FieldDecl *CountFD = dyn_cast<FieldDecl>(CountDecl);
-  if (auto *IFD = dyn_cast<IndirectFieldDecl>(CountDecl)) {
+  if (auto *IFD = dyn_cast<IndirectFieldDecl>(CountDecl))
     CountFD = IFD->getAnonField();
-  }
   if (!CountFD) {
     Diag(E->getBeginLoc(), diag::err_count_attr_must_be_in_structure)
         << CountDecl << Kind << E->getSourceRange();
@@ -207,28 +331,52 @@ bool Sema::CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
     return true;
   }
 
-  if (FD->getParent() != CountFD->getParent()) {
-    if (CountFD->getParent()->isUnion()) {
-      Diag(CountFD->getBeginLoc(), diag::err_count_attr_refer_to_union)
-          << Kind << CountFD->getSourceRange();
-      return true;
-    }
-    // Whether CountRD is an anonymous struct is not determined at this
-    // point. Thus, an additional diagnostic in case it's not anonymous struct
-    // is done later in `Parser::ParseStructDeclaration`.
-    auto *RD = GetEnclosingNamedOrTopAnonRecord(FD);
-    auto *CountRD = GetEnclosingNamedOrTopAnonRecord(CountFD);
+  // Bail out for an instance variable. Its count always refers to an instance
+  // variable of the same ivar list, since that's all name lookup finds there.
+  if (IsIvar) {
+    assert(DC == CountFD->getDeclContext() &&
+           "ivar count outside its ivar list");
+    return false;
+  }
 
-    if (RD != CountRD) {
-      Diag(E->getBeginLoc(), diag::err_count_attr_param_not_in_same_struct)
-          << CountFD << Kind << FieldTy->isArrayType() << E->getSourceRange();
-      Diag(CountFD->getBeginLoc(),
-           diag::note_flexible_array_counted_by_attr_field)
-          << CountFD << CountFD->getSourceRange();
-      return true;
-    }
+  const bool IsCountIvar = isa<ObjCContainerDecl>(CountFD->getDeclContext());
+  const auto *CountRD = dyn_cast<RecordDecl>(CountFD->getDeclContext());
+  assert((CountRD || IsCountIvar) &&
+         "count field must be in a record or an Objective-C container");
+
+  // The count can't be in a union, such as an anonymous union member. RD itself
+  // was checked above.
+  if (CountRD && CountRD->isUnion()) {
+    Diag(CountFD->getBeginLoc(), diag::err_count_attr_refer_to_union)
+        << Kind << CountFD->getSourceRange();
+    return true;
+  }
+
+  // A field's count must be a field of the same struct. A count that's an
+  // instance variable, as for a field of a struct declared in an ivar list,
+  // isn't in any struct, so it's reported the same way.
+  //
+  // Compare the outermost records, looking through anonymous structs, since a
+  // count can be in an enclosing anonymous struct. An unnamed struct that isn't
+  // known to be anonymous yet is treated as anonymous here.
+  // Parser::ParseStructDeclaration diagnoses it later if it's not anonymous.
+  if (IsCountIvar || GetEnclosingNamedOrTopAnonRecord(RD) !=
+                         GetEnclosingNamedOrTopAnonRecord(CountRD)) {
+    Diag(E->getBeginLoc(), diag::err_count_attr_param_not_in_same_struct)
+        << CountFD << Kind << Ty->isArrayType() << E->getSourceRange();
+    Diag(CountFD->getBeginLoc(),
+         diag::note_flexible_array_counted_by_attr_field)
+        << CountFD << CountFD->getSourceRange();
+    return true;
   }
   return false;
+}
+
+bool Sema::CheckCountedByAttrOnField(FieldDecl *FD, Expr *E, bool CountInBytes,
+                                     bool OrNull) {
+  return CheckCountedByAttrInRecord(FD->getDeclContext(), FD->getType(), E,
+                                    FD->getBeginLoc(), FD->getSourceRange(),
+                                    CountInBytes, OrNull);
 }
 
 static void EmitIncompleteCountedByPointeeNotes(Sema &S,

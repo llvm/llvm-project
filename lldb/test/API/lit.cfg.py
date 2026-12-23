@@ -2,6 +2,7 @@
 
 # Configuration file for the 'lit' test runner.
 
+import atexit
 import os
 import platform
 import shlex
@@ -141,9 +142,10 @@ if is_configured("llvm_use_sanitizer"):
         tsan_suppressions = os.path.join(
             os.path.dirname(config.test_source_root), "tsan-suppressions.txt"
         )
-        config.environment["TSAN_OPTIONS"] = (
-            "halt_on_error=1:suppressions=" + tsan_suppressions
-        )
+        tsan_options = "halt_on_error=1:suppressions=" + tsan_suppressions
+        if config.lldb_test_extra_tsan_options:
+            tsan_options += ":" + config.lldb_test_extra_tsan_options
+        config.environment["TSAN_OPTIONS"] = tsan_options
         if "Darwin" in config.target_os:
             config.environment["DYLD_INSERT_LIBRARIES"] = find_sanitizer_runtime(
                 "libclang_rt.tsan_osx_dynamic.dylib"
@@ -311,6 +313,9 @@ if is_configured("lldb_executable"):
 if is_configured("test_compiler"):
     dotest_cmd += ["--compiler", config.test_compiler]
 
+if is_configured("fortran_test_compiler"):
+    dotest_cmd += ["--fortran-compiler", config.fortran_test_compiler]
+
 if is_configured("dsymutil"):
     dotest_cmd += ["--dsymutil", config.dsymutil]
 
@@ -403,6 +408,10 @@ import lldbtest
 # testFormat: The test format to use to interpret tests.
 config.test_format = lldbtest.LLDBTest(dotest_cmd)
 
+# lit has no end-of-run hook, so print the per debug info variant summary once
+# lit is done (and has printed its own summary).
+atexit.register(lldbtest.print_debug_info_report)
+
 # Propagate TERM or default to vt100.
 config.environment["TERM"] = os.getenv("TERM", default="vt100")
 
@@ -413,6 +422,10 @@ if "FREEBSD_LEGACY_PLUGIN" in os.environ:
 # Propagate XDG_CACHE_HOME
 if "XDG_CACHE_HOME" in os.environ:
     config.environment["XDG_CACHE_HOME"] = os.environ["XDG_CACHE_HOME"]
+
+# Propagate LLDBDAP_RUN_AS_SERVER to run the lldb-dap tests in server mode.
+if "LLDBDAP_RUN_AS_SERVER" in os.environ:
+    config.environment["LLDBDAP_RUN_AS_SERVER"] = os.environ["LLDBDAP_RUN_AS_SERVER"]
 
 # Transfer some environment variables into the tests on Windows build host.
 if platform.system() == "Windows":

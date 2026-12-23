@@ -266,6 +266,7 @@ bool ExternalFileUnit::SetVariableFormattedRecordLength() {
 }
 
 bool ExternalFileUnit::BeginReadingRecord(IoErrorHandler &handler) {
+#if !defined(RT_DEVICE_AVOID_RECURSION)
   RUNTIME_CHECK(handler, direction_ == Direction::Input);
   if (!beganReadingRecord_) {
     beganReadingRecord_ = true;
@@ -285,7 +286,22 @@ bool ExternalFileUnit::BeginReadingRecord(IoErrorHandler &handler) {
         recordLength = openRecl;
       } else {
         recordLength.reset();
-        HitEndOnRead(handler);
+        // End of file on a direct access READ.
+        // Most likely scenario is that trying to access a nonexistent record
+        // or a short read (corrupted file?).
+        //
+        // F2026 12.11.5 states:
+        //    Execution of an input/output statement containing the IOSTAT=
+        //    specifier causes the stat-variable in the IOSTAT= specifier to
+        //    become defined with:
+        //    ...
+        //    o a processor-dependent positive integer value different from
+        //      IOSTAT_INQUIRE_INTERNAL_UNIT if any other error condition occurs
+        //
+        // In this case, use Endfile() to set the IOSTAT stat-variable to
+        //      IostatEndfileDirect
+        // which is defined in flang's iostat-consts.h
+        Endfile(handler);
       }
     } else {
       if (anyWriteSinceLastPositioning_ && access == Access::Sequential) {
@@ -307,6 +323,11 @@ bool ExternalFileUnit::BeginReadingRecord(IoErrorHandler &handler) {
   RUNTIME_CHECK(handler,
       recordLength.has_value() || !IsRecordFile() || handler.InError());
   return !handler.InError();
+#else
+  // The device pseudo unit is output-only, and the code above recurses
+  // into AdvanceRecord() through Endfile().
+  handler.Crash("%s: unsupported", RT_PRETTY_FUNCTION);
+#endif
 }
 
 void ExternalFileUnit::FinishReadingRecord(IoErrorHandler &handler) {
@@ -531,7 +552,7 @@ void ExternalFileUnit::Sought(std::int64_t zeroBasedPos) {
   } else {
     // We no longer know which record we're in.  Set currentRecordNumber to
     // a large value from whence we can both advance and backspace.
-    currentRecordNumber = std::numeric_limits<std::int64_t>::max() / 2;
+    currentRecordNumber = common::numeric_limits<std::int64_t>::max() / 2;
     endfileRecordNumber.reset();
   }
 }
@@ -762,39 +783,50 @@ static RT_API_ATTRS const char *FindLastNewline(
 void ExternalFileUnit::BackspaceVariableFormattedRecord(
     IoErrorHandler &handler) {
   // File offset of previous record's newline
-  auto prevNL{
+  auto lastByte{
       frameOffsetInFile_ + static_cast<std::int64_t>(recordOffsetInFrame_) - 1};
-  if (prevNL < 0) {
+  if (lastByte < 0) {
     handler.SignalError(IostatBackspaceAtFirstRecord);
     return;
   }
+  if (!(lastByte >= FrameAt() &&
+          lastByte - FrameAt() < static_cast<std::int64_t>(FrameLength()))) {
+    frameOffsetInFile_ = std::max<std::int64_t>(0, lastByte + 1 - 1024);
+    auto need{static_cast<std::size_t>(lastByte + 1 - frameOffsetInFile_)};
+    if (ReadFrame(frameOffsetInFile_, need, handler) < need) {
+      handler.SignalError(IostatShortRead);
+      return;
+    }
+  }
+  bool terminated{Frame()[lastByte - FrameAt()] == '\n'};
+  if (!terminated && knownSize().value_or(lastByte + 1) != lastByte + 1) {
+    handler.SignalError(IostatMissingTerminator);
+    return;
+  }
+  auto recordEnd{terminated ? lastByte : lastByte + 1};
   while (true) {
-    if (frameOffsetInFile_ < prevNL) {
+    if (frameOffsetInFile_ < recordEnd) {
       if (const char *p{
-              FindLastNewline(Frame(), prevNL - 1 - frameOffsetInFile_)}) {
+              FindLastNewline(Frame(), recordEnd - 1 - frameOffsetInFile_)}) {
         recordOffsetInFrame_ = p - Frame() + 1;
-        recordLength = prevNL - (frameOffsetInFile_ + recordOffsetInFrame_);
+        recordLength = recordEnd - (frameOffsetInFile_ + recordOffsetInFrame_);
         break;
       }
     }
     if (frameOffsetInFile_ == 0) {
       recordOffsetInFrame_ = 0;
-      recordLength = prevNL;
+      recordLength = recordEnd;
       break;
     }
     frameOffsetInFile_ -= std::min<std::int64_t>(frameOffsetInFile_, 1024);
-    auto need{static_cast<std::size_t>(prevNL + 1 - frameOffsetInFile_)};
+    auto need{static_cast<std::size_t>(lastByte + 1 - frameOffsetInFile_)};
     auto got{ReadFrame(frameOffsetInFile_, need, handler)};
     if (got < need) {
       handler.SignalError(IostatShortRead);
       return;
     }
   }
-  if (Frame()[recordOffsetInFrame_ + *recordLength] != '\n') {
-    handler.SignalError(IostatMissingTerminator);
-    return;
-  }
-  if (*recordLength > 0 &&
+  if (terminated && *recordLength > 0 &&
       Frame()[recordOffsetInFrame_ + *recordLength - 1] == '\r') {
     --*recordLength;
   }

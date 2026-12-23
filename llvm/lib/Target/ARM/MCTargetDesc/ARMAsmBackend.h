@@ -26,8 +26,6 @@ public:
     return STI->hasFeature(ARM::HasV6T2Ops);
   }
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
-
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
 
   bool shouldForceRelocation(const MCFixup &Fixup, const MCValue &Target);

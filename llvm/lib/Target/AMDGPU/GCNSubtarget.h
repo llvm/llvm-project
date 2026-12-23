@@ -345,8 +345,40 @@ public:
 
   bool isXNACKEnabled() const { return TargetID.isXnackOnOrAny(); }
 
+  bool needsAsyncBarrierArriveReplayWorkaround() const {
+    return hasAsyncBarrierArriveReplayBug() && isXNACKEnabled();
+  }
+
   bool hasRelaxedBufferOOBMode() const { return BufferOOBRelaxed; }
   bool hasRelaxedTBufferOOBMode() const { return TBufferOOBRelaxed; }
+
+  /// Return the maximum allowed load/store width for the given type and
+  /// alignment combination based on subtarget flags.
+  /// 1. If unaligned accesses are not enabled, then any load/store that is less
+  /// than word-aligned has to be handled one byte or ushort at a time.
+  /// 2. If relaxed OOB mode is not set, we must ensure that the in-bounds
+  /// part of a partially out of bounds read/write is performed correctly. This
+  /// means that any load that isn't naturally aligned has to be split into
+  /// parts that are naturally aligned, so that, after bitcasting, we don't have
+  /// unaligned loads that could discard valid data.
+  ///
+  /// For example, if we're loading a <8 x i8>, that's actually a load of a <2 x
+  /// i32>, and if we load from an align(2) address, that address might be 2
+  /// bytes from the end of the buffer. The hardware will, when performing the
+  /// <2 x i32> load, mask off the entire first word, causing the two in-bounds
+  /// bytes to be masked off. However, if we know the offset can't be too close
+  /// to the number of records in the buffer (if known), we can skip this
+  /// expansion.
+  ///
+  /// Unlike the complete disablement of unaligned accesses from point 1,
+  /// this does not apply to unaligned scalars, but will apply to cases like
+  /// `load <2 x i32>, align 4` since the left element might be out of bounds.
+  /// Note that if we know that the base offset is known to be
+  /// less than `uint32_max - byte_size(Ty)`, we can skip these alignment
+  /// checks.
+  uint64_t getMaxBufferIntrinsicWidth(const DataLayout &DL, Type *T, Align A,
+                                      bool NoWrapFromMax,
+                                      bool NoPartialOOB) const;
 
   /// Return the width, in bits, of the num_records field of a buffer resource
   /// (V#) on this subtarget, or std::nullopt if not yet known.
@@ -379,10 +411,6 @@ public:
   bool hasFlatScratchEnabled() const {
     return hasArchitectedFlatScratch() ||
            (EnableFlatScratch && hasFlatScratchInsts());
-  }
-
-  bool hasExportInsts() const {
-    return !hasGFX940Insts() && !hasGFX1250Insts();
   }
 
   bool hasVINTERPEncoding() const {
@@ -480,8 +508,18 @@ public:
 
   bool enableSubRegLiveness() const override { return true; }
 
+  // canReassign() walks the whole allocation order of the evictee on every
+  // local eviction query, which is expensive with a very large VGPR file.
+  bool enableRALocalReassignment(CodeGenOptLevel OptLevel) const override {
+    return !hasVGPRMSBs();
+  }
+
   // XXX - Why is this here if it isn't in the default pass set?
   bool enableEarlyIfConversion() const override { return true; }
+
+  // A spill in a loop costs more than the instructions that MachineLICM leaves
+  // in the loop to prevent it.
+  bool enableMachineLICMPeakPressureTracking() const override { return true; }
 
   void overrideSchedPolicy(MachineSchedPolicy &Policy,
                            const SchedRegion &Region) const override;
@@ -504,9 +542,6 @@ public:
   }
 
   bool hasLDSFPAtomicAddF32() const { return HasGFX8Insts; }
-  bool hasLDSFPAtomicAddF64() const {
-    return HasGFX90AInsts || HasGFX1250Insts;
-  }
 
   /// \returns true if the subtarget has the v_permlane64_b32 instruction.
   bool hasPermLane64() const { return getGeneration() >= GFX11; }
@@ -530,6 +565,12 @@ public:
 
   bool hasFmaakFmamkF64Insts() const { return hasGFX1250Insts(); }
 
+  bool hasXor3Insts() const { return getGeneration() >= GFX10; }
+
+  /// \returns true if a 32-bit 2-op bitop3 with truth table \p TTbl has an
+  /// equivalent non-bitop3 VALU instruction.
+  bool hasNonBitOp3Equivalent(uint8_t TTbl) const;
+
   bool hasNonNSAEncoding() const { return getGeneration() < GFX12; }
 
   unsigned getNSAMaxSize(bool HasSampler = false) const {
@@ -537,9 +578,6 @@ public:
   }
 
   bool hasMadF16() const;
-
-  // Scalar and global loads support scale_offset bit.
-  bool hasScaleOffset() const { return HasGFX1250Insts; }
 
   // FLAT GLOBAL VOffset is signed
   bool hasSignedGVSOffset() const { return HasGFX1250Insts; }
@@ -630,6 +668,12 @@ public:
   // degradation beyond the fetch latency itself.
   bool hasLoopHeadInstSplitSensitivity() const { return HasGFX950Insts; }
 
+  // GFX9 fetches instructions in 32-byte windows, and an 8-byte instruction
+  // that crosses a window boundary delays issue.
+  bool hasFetchWindowSplitPenalty() const {
+    return getGeneration() == AMDGPUSubtarget::GFX9;
+  }
+
   bool requiresCodeObjectV6() const { return RequiresCOV6; }
 
   bool useVGPRBlockOpsForCSR() const { return UseBlockVGPROpsForCSR; }
@@ -679,7 +723,9 @@ public:
     return getGeneration() == GFX12 && HasGFX1250Insts;
   }
 
-  bool hasAddPC64Inst() const { return HasGFX1250Insts; }
+  bool useAddPCI64Inst() const {
+    return hasSAddPCI64Inst() && !hasUnusableSAddPCI64();
+  }
 
   /// \returns true if the target supports expert scheduling mode 2 which relies
   /// on the compiler to insert waits to avoid hazards between VMEM and VALU
@@ -740,9 +786,6 @@ public:
 
   bool hasVOPD3() const { return HasGFX1250Insts; }
 
-  // \returns true if the target has V_PK_{MIN|MAX}3_{I|U}16 instructions.
-  bool hasPkMinMax3Insts() const { return HasGFX1250Insts; }
-
   // \returns ture if target has S_GET_SHADER_CYCLES_U64 instruction.
   bool hasSGetShaderCyclesInst() const { return HasGFX1250Insts; }
 
@@ -762,6 +805,10 @@ public:
   bool hasCondSubInsts() const { return HasGFX12Insts; }
 
   bool hasSubClampInsts() const { return hasGFX10_3Insts(); }
+
+  bool hasAnyBVHInsts() const {
+    return hasBVHRayTracingInsts() || hasBVHDualAndBVH8Insts();
+  }
 
   bool hasAnyPackedFP32Ops() const {
     return hasPackedFP32Ops() || hasPackedFP32SingleSGPROps();
@@ -803,26 +850,8 @@ public:
     return AMDGPU::IsaInfo::getMaxNumSGPRs(*this, WavesPerEU, Addressable);
   }
 
-  /// \returns Reserved number of SGPRs. This is common
-  /// utility function called by MachineFunction and
-  /// Function variants of getReservedNumSGPRs.
-  unsigned getBaseReservedNumSGPRs(const bool HasFlatScratch) const;
   /// \returns Reserved number of SGPRs for given machine function \p MF.
   unsigned getReservedNumSGPRs(const MachineFunction &MF) const;
-
-  /// \returns Reserved number of SGPRs for given function \p F.
-  unsigned getReservedNumSGPRs(const Function &F) const;
-
-  /// \returns Maximum number of preloaded SGPRs for the subtarget.
-  unsigned getMaxNumPreloadedSGPRs() const;
-
-  /// \returns max num SGPRs. This is the common utility
-  /// function called by MachineFunction and Function
-  /// variants of getMaxNumSGPRs.
-  unsigned getBaseMaxNumSGPRs(const Function &F,
-                              std::pair<unsigned, unsigned> WavesPerEU,
-                              unsigned PreloadedSGPRs,
-                              unsigned ReservedNumSGPRs) const;
 
   /// \returns Maximum number of SGPRs that meets number of waves per execution
   /// unit requirement for function \p MF, or number of SGPRs explicitly
@@ -833,16 +862,6 @@ public:
   /// subtarget's specifications, or does not meet number of waves per execution
   /// unit requirement.
   unsigned getMaxNumSGPRs(const MachineFunction &MF) const;
-
-  /// \returns Maximum number of SGPRs that meets number of waves per execution
-  /// unit requirement for function \p F, or number of SGPRs explicitly
-  /// requested using "amdgpu-num-sgpr" attribute attached to function \p F.
-  ///
-  /// \returns Value that meets number of waves per execution unit requirement
-  /// if explicitly requested value cannot be converted to integer, violates
-  /// subtarget's specifications, or does not meet number of waves per execution
-  /// unit requirement.
-  unsigned getMaxNumSGPRs(const Function &F) const;
 
   /// \returns VGPR allocation granularity supported by the subtarget.
   unsigned getVGPRAllocGranule(unsigned DynamicVGPRBlockSize) const {
@@ -994,10 +1013,10 @@ public:
     return false;
   }
 
-  // DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64 shall not be claused with anything
-  // and surronded by S_WAIT_ALU(0xFFE3).
-  bool hasDsAtomicAsyncBarrierArriveB64PipeBug() const {
-    return getGeneration() == GFX12;
+  // \returns true if a singular s_barrier_join may observe spurious barrier
+  // completions.
+  bool hasBarrierJoinCompletionBug() const {
+    return HasGFX1250Insts && getGeneration() == GFX12;
   }
 
   // Requires s_wait_alu(0) after s102/s103 write and src_flat_scratch_base

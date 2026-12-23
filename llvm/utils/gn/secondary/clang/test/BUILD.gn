@@ -2,6 +2,7 @@ import("//clang/lib/StaticAnalyzer/Frontend/enable.gni")
 import("//llvm/include/llvm/Config/config.gni")
 import("//llvm/lib/Target/targets.gni")
 import("//llvm/triples.gni")
+import("//llvm/utils/gn/build/libs/edit/enable.gni")
 import("//llvm/utils/gn/build/libs/pthread/enable.gni")
 import("//llvm/utils/gn/build/libs/zlib/enable.gni")
 import("//llvm/utils/gn/build/libs/zstd/enable.gni")
@@ -61,6 +62,8 @@ write_lit_config("lit_site_cfg") {
     "CLANG_VENDOR_UTI=org.llvm.clang",
     "ENABLE_BACKTRACES=1",
     "ENABLE_SHARED=0",
+    "HAVE_ICONV=0",
+    "HAVE_ICU=0",
     "LLVM_EXTERNAL_LIT=",
     "LLVM_HOST_TRIPLE=$llvm_current_triple",
     "LLVM_INCLUDE_EXAMPLES=0",
@@ -77,6 +80,12 @@ write_lit_config("lit_site_cfg") {
     extra_values += [ "CLANG_ENABLE_STATIC_ANALYZER=1" ]
   } else {
     extra_values += [ "CLANG_ENABLE_STATIC_ANALYZER=0" ]
+  }
+
+  if (llvm_enable_libedit) {
+    extra_values += [ "HAVE_LIBEDIT=1" ]
+  } else {
+    extra_values += [ "HAVE_LIBEDIT=" ]
   }
 
   if (llvm_enable_zlib) {
@@ -165,12 +174,8 @@ group("test") {
     "//clang/tools/clang-repl",
     "//clang/tools/clang-scan-deps",
     "//clang/tools/clang-ssaf-analyzer",
-    "//clang/tools/clang-ssaf-driver",
     "//clang/tools/clang-ssaf-format",
     "//clang/tools/clang-ssaf-linker",
-    "//clang/tools/clang-ssaf-merge-conflict-report",
-    "//clang/tools/clang-ssaf-merge-transformation-report",
-    "//clang/tools/clang-ssaf-orchestrator-make",
     "//clang/tools/clang-ssaf-src-edit-merge",
     "//clang/tools/clang-sycl-linker",
     "//clang/tools/diagtool",

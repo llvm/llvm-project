@@ -36,14 +36,12 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/MissingFeatures.h"
 #include "clang/CIR/TypeEvaluationKind.h"
+#include "clang/CodeGenUtils/CallUtils.h"
 #include "clang/CodeGenUtils/StmtUtils.h"
+#include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Intrinsics.h"
-
-namespace {
-class ScalarExprEmitter;
-} // namespace
 
 namespace mlir {
 namespace acc {
@@ -65,7 +63,6 @@ public:
   CIRGenModule &cgm;
 
 private:
-  friend class ::ScalarExprEmitter;
   /// The builder is a helper class to create IR inside a function. The
   /// builder is stateful, in particular it keeps an "insertion point": this
   /// is where the next operations will be introduced.
@@ -86,15 +83,18 @@ private:
     bool savedIsFPConstrained;
     LangOptions::FPExceptionModeKind savedExcept;
     llvm::RoundingMode savedRounding;
+    cir::FastMathFlags savedFastMathFlags;
 
     explicit ConstrainedFPRAII(CIRGenBuilderTy &builder)
         : builder(builder), savedIsFPConstrained(builder.getIsFPConstrained()),
           savedExcept(builder.getDefaultConstrainedExcept()),
-          savedRounding(builder.getDefaultConstrainedRounding()) {}
+          savedRounding(builder.getDefaultConstrainedRounding()),
+          savedFastMathFlags(builder.getFastMathFlags()) {}
     ~ConstrainedFPRAII() {
       builder.setIsFPConstrained(savedIsFPConstrained);
       builder.setDefaultConstrainedExcept(savedExcept);
       builder.setDefaultConstrainedRounding(savedRounding);
+      builder.setFastMathFlags(savedFastMathFlags);
     }
   } constrainedFPState{builder};
 
@@ -205,12 +205,13 @@ public:
   /// what closes those scopes.
   cir::CleanupScopeOp currentFullExprCleanupScope = nullptr;
 
-  /// Set by emitLoopConditionVariable while it emits the initializer of a loop
-  /// condition variable that lifetime-extends temporaries with a destructor.
+  /// Set by emitAutoVarDeclWithCapturedCleanups while it emits the initializer
+  /// of a variable, such as a loop condition variable, that lifetime-extends
+  /// temporaries with a destructor.
   /// The cleanups of the temporaries that \c extendingDecl extends are
-  /// captured by \c cleanups for the loop's cleanup region and guarded by
-  /// \c activeFlag, instead of opening cir.cleanup.scope operations around the
-  /// cir.condition.
+  /// captured by \c cleanups, e.g. for the loop's cleanup region, and guarded
+  /// by \c activeFlag, instead of opening cir.cleanup.scope operations around
+  /// the code that follows the declaration.
   struct LifetimeExtensionCapture {
     const clang::ValueDecl *extendingDecl;
     CapturedCleanups *cleanups;
@@ -305,6 +306,17 @@ public:
   const CIRGenFunctionInfo *curFnInfo = nullptr;
   QualType fnRetTy;
 
+  /// Whether loads and stores in this function get TBAA access tags.
+  bool emitTBAATags = true;
+
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, unless this
+  /// function does not emit TBAA access tags.
+  template <typename OpTy>
+  void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
+    if (emitTBAATags)
+      cgm.decorateOperationWithTBAA(op, tbaaInfo);
+  }
+
   /// The current function or global initializer that is generated code for.
   /// This is usually a cir::FuncOp, but it can also be a cir::GlobalOp for
   /// global initializers.
@@ -317,6 +329,12 @@ public:
   /// This keeps track of the CIR allocas or globals for local C
   /// declarations.
   DeclMapTy localDeclMap;
+
+  /// The CIR labels of this function, see getLabelAttr().
+  mutable llvm::DenseMap<const clang::LabelDecl *, cir::LabelAttr> labelAttrs;
+  /// How many labels of this function getLabelAttr() named after each source
+  /// name.
+  mutable llvm::DenseMap<mlir::StringAttr, unsigned> labelNameCounts;
 
   /// The type of the condition for the emitting switch statement.
   llvm::SmallVector<mlir::Type, 2> condTypeStack;
@@ -349,8 +367,11 @@ public:
     clang::FPOptions oldFPFeatures;
     LangOptions::FPExceptionModeKind oldExcept;
     llvm::RoundingMode oldRounding;
+    std::optional<cir::FastMathFlags> oldFastMathFlags;
   };
   clang::FPOptions curFPFeatures;
+
+  void setFastMathFlags(FPOptions fpFeatures);
 
   /// Convert the active Clang floating-point options to CIR fast-math flags.
   cir::FastMathFlags getCurrentFastMathFlags() const;
@@ -419,6 +440,12 @@ public:
 
   const TargetInfo &getTarget() const { return cgm.getTarget(); }
   mlir::MLIRContext &getMLIRContext() { return cgm.getMLIRContext(); }
+
+  /// The CIR label attribute that names `label`. GNU local labels
+  /// (`__label__`) let distinct labels of one function share a source name, so
+  /// a label keeps its source name only if no other label of the function took
+  /// it first; otherwise it gets a ".N" suffix, which no identifier can spell.
+  cir::LabelAttr getLabelAttr(const clang::LabelDecl *label) const;
 
   const TargetCIRGenInfo &getTargetHooks() const {
     return cgm.getTargetCIRGenInfo();
@@ -672,7 +699,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 
@@ -704,6 +731,8 @@ public:
     PrototypeWrapper(const clang::FunctionProtoType *ft) : p(ft) {}
     PrototypeWrapper(const clang::ObjCMethodDecl *md) : p(md) {}
   };
+
+  using EvaluationOrder = CodeGenUtils::EvaluationOrder;
 
   bool isLValueSuitableForInlineAtomic(LValue lv);
 
@@ -818,11 +847,12 @@ public:
     }
 
     bool isReference() const { return valueAndIsReference.getInt(); }
-    LValue getReferenceLValue(CIRGenFunction &cgf, Expr *refExpr) const {
+    LValue getReferenceLValue(CIRGenFunction &cgf, const Expr *refExpr) const {
       assert(isReference());
-      cgf.cgm.errorNYI(refExpr->getSourceRange(),
-                       "ConstantEmission::getReferenceLValue");
-      return {};
+      mlir::Value addr = cgf.getBuilder().getConstant(
+          cgf.getLoc(refExpr->getSourceRange()),
+          mlir::cast<mlir::TypedAttr>(valueAndIsReference.getPointer()));
+      return cgf.makeNaturalAlignAddrLValue(addr, refExpr->getType());
     }
 
     mlir::TypedAttr getValue() const {
@@ -932,6 +962,18 @@ public:
     return needsEHCleanup(kind) ? NormalAndEHCleanup : NormalCleanup;
   }
 
+  /// Returns whether EH cleanups should be emitted at the current point.
+  bool shouldEmitEHCleanup() const {
+    return getLangOpts().Exceptions && !ehStack.inTerminateScope();
+  }
+
+  /// Returns the CIR cleanup kind for a normal cleanup that also runs on EH
+  /// paths when EH cleanups are emitted.
+  cir::CleanupKind getNormalAndEHCleanupKind() const {
+    return shouldEmitEHCleanup() ? cir::CleanupKind::All
+                                 : cir::CleanupKind::Normal;
+  }
+
   void pushStackRestore(CleanupKind kind, Address spMem);
 
   /// Set the address of a local variable.
@@ -955,6 +997,7 @@ public:
   // localDeclMap. This is used in cases where things are being inserted into
   // the variable list but don't follow normal lookup/search rules, like in
   // OpenACC recipe generation.
+  // A nullptr VarDecl signals that the object is dead and should not revert.
   class DeclMapRevertingRAII {
     CIRGenFunction &cgf;
     const VarDecl *vd;
@@ -972,7 +1015,18 @@ public:
         shouldDelete = true;
     }
 
+    // Define move constructor that invalidates the original object.
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
+
+    // Copy constructor is deleted to avoid accidentally creating multiple
+    // instances of this RAII object for the same variable.
+    DeclMapRevertingRAII(const DeclMapRevertingRAII &) = delete;
+
     ~DeclMapRevertingRAII() {
+      if (!vd)
+        return;
       if (shouldDelete)
         cgf.localDeclMap.erase(vd);
       else
@@ -1014,6 +1068,11 @@ public:
   /// virtual function for virtual calls to members of RD. This is generally
   /// true when both vcall CFI and whole-program-vtables are enabled.
   bool shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd);
+
+  /// Emit the type test of \p vtable for a virtual call to a member of \p rd,
+  /// for whole-program and speculative devirtualization.
+  void emitTypeMetadataCodeForVCall(const CXXRecordDecl *rd, mlir::Value vtable,
+                                    mlir::Location loc);
 
   /// Source location information about the default argument or member
   /// initializer expression we're evaluating, if any.
@@ -1104,9 +1163,10 @@ public:
   Address makeNaturalAddressForPointer(mlir::Value ptr, QualType t,
                                        CharUnits alignment,
                                        bool forPointeeType = false,
-                                       LValueBaseInfo *baseInfo = nullptr) {
+                                       LValueBaseInfo *baseInfo = nullptr,
+                                       TBAAAccessInfo *tbaaInfo = nullptr) {
     if (alignment.isZero())
-      alignment = cgm.getNaturalTypeAlignment(t, baseInfo);
+      alignment = cgm.getNaturalTypeAlignment(t, baseInfo, tbaaInfo);
     return Address(ptr, convertTypeForMem(t), alignment);
   }
 
@@ -1133,7 +1193,12 @@ public:
   }
 
   LValue makeAddrLValue(Address addr, QualType ty, LValueBaseInfo baseInfo) {
-    return LValue::makeAddr(addr, ty, baseInfo);
+    return makeAddrLValue(addr, ty, baseInfo, cgm.getTBAAAccessInfo(ty));
+  }
+
+  LValue makeAddrLValue(Address addr, QualType ty, LValueBaseInfo baseInfo,
+                        TBAAAccessInfo tbaaInfo) {
+    return LValue::makeAddr(addr, ty, baseInfo, tbaaInfo);
   }
 
   void initializeVTablePointers(mlir::Location loc,
@@ -1262,6 +1327,8 @@ public:
 
   bool isCatchOrCleanupRequired();
 
+  bool currentFunctionUsesSEHTry() const { return !!curSEHParent; }
+
   /// Takes the old cleanup stack size and emits the cleanup blocks
   /// that have been added.
   void popCleanupBlocks(EHScopeStack::stable_iterator oldCleanupStackDepth,
@@ -1280,6 +1347,14 @@ public:
   /// EH stack. Every cleanup above \p depth must have been captured.
   void emitCapturedCleanups(EHScopeStack::stable_iterator depth,
                             mlir::Location loc);
+
+  /// Like emitCapturedCleanups, but push the captured cleanups again as
+  /// ordinary cleanups, the first captured one outermost, and pop them, so that
+  /// each one is emitted as a cir.cleanup.scope around the ones captured after
+  /// it. An exception from one of them then still runs the ones captured
+  /// before it. None of them may have an active flag.
+  void emitCapturedCleanupsAsScopes(EHScopeStack::stable_iterator depth,
+                                    mlir::Location loc);
 
   void terminateStructuredRegionBody(mlir::Region &r, mlir::Location loc);
 
@@ -1356,6 +1431,12 @@ public:
     EHScopeStack::stable_iterator cleanupStackDepth, oldCleanupStackDepth;
     size_t lifetimeExtendedCleanupStackSize;
     CleanupDeactivationScope deactivateCleanups;
+    bool deferLifetimeExtended = false;
+
+    size_t oldLifetimeExtendedSize() const {
+      return deferLifetimeExtended ? cgf.lifetimeExtendedCleanupStack.size()
+                                   : lifetimeExtendedCleanupStackSize;
+    }
 
   protected:
     bool performCleanup;
@@ -1436,8 +1517,7 @@ public:
       // pop cir.cleanup.scope ops); they already dominate the post-scope
       // insertion point on their own.
       if (didSpillAny) {
-        cgf.popCleanupBlocks(cleanupStackDepth,
-                             lifetimeExtendedCleanupStackSize);
+        cgf.popCleanupBlocks(cleanupStackDepth, oldLifetimeExtendedSize());
 
         // Reload the spilled values now that all cleanup popping (and
         // promotion of any lifetime-extended cleanups onto the EH stack) is
@@ -1448,8 +1528,8 @@ public:
           *valPtr = cgf.builder.createLoad(valPtr->getLoc(), addr);
         }
       } else {
-        cgf.popCleanupBlocks(cleanupStackDepth,
-                             lifetimeExtendedCleanupStackSize, valuesToReload);
+        cgf.popCleanupBlocks(cleanupStackDepth, oldLifetimeExtendedSize(),
+                             valuesToReload);
       }
 
       performCleanup = false;
@@ -1474,7 +1554,7 @@ public:
       assert(performCleanup && "Already forced cleanup");
       assert(deactivateCleanups.deactivated &&
              "forceCleanupExceptLifetimeExtended() must be called first");
-      cgf.popCleanupBlocks(cleanupStackDepth, lifetimeExtendedCleanupStackSize);
+      cgf.popCleanupBlocks(cleanupStackDepth, oldLifetimeExtendedSize());
       performCleanup = false;
       cgf.currentCleanupStackDepth = oldCleanupStackDepth;
     }
@@ -1484,24 +1564,42 @@ public:
     bool hasPendingCleanups() const {
       return cgf.ehStack.stable_begin() != cleanupStackDepth;
     }
+
+    /// Leave the cleanups of lifetime-extended temporaries created in this
+    /// scope to the enclosing scope instead of pushing them onto the EH stack
+    /// when this scope ends. This is for a scope that ends in the body of a
+    /// loop, such as the construction of an array element: the cleanup scope
+    /// of such a temporary ends with that of the variable that extends its
+    /// lifetime, after the loop.
+    void deferLifetimeExtendedCleanups() { deferLifetimeExtended = true; }
   };
 
   // Cleanup stack depth of the RunCleanupsScope that was pushed most recently.
   EHScopeStack::stable_iterator currentCleanupStackDepth = ehStack.stable_end();
+
+  class ConditionalEvaluation;
 
   class FullExprCleanupScope {
     CIRGenFunction &cgf;
     RunCleanupsScope cleanups;
     cir::CleanupScopeOp scope;
     cir::CleanupScopeOp oldFullExprCleanupScope;
+    ConditionalEvaluation *oldOutermostConditional;
+    ConditionalEvaluation *oldHiddenOutermostConditional;
     size_t deferredCleanupStackSize;
     size_t conditionalScopeDepth;
     bool exited = false;
 
   public:
-    FullExprCleanupScope(CIRGenFunction &cgf, const Expr *subExpr);
+    /// \p s is the AST root for one cleanup boundary: a full-expression, an
+    /// asm statement, or the construction of one array element.
+    FullExprCleanupScope(CIRGenFunction &cgf, const Stmt *s);
 
     void exit(ArrayRef<mlir::Value *> valuesToReload = {});
+
+    void deferLifetimeExtendedCleanups() {
+      cleanups.deferLifetimeExtendedCleanups();
+    }
 
     ~FullExprCleanupScope() {
       if (!exited)
@@ -1512,6 +1610,11 @@ public:
     FullExprCleanupScope(const FullExprCleanupScope &) = delete;
     void operator=(const FullExprCleanupScope &) = delete;
   };
+
+  /// Whether the resume expression of \p s contains a construct that defers
+  /// cleanups to the end of the enclosing full-expression: a temporary with a
+  /// destructor, other than the result of await_resume(), or a conditional.
+  static bool resumeExprDefersCleanups(const CoroutineSuspendExpr &s);
 
   /// Captures cleanups for variables whose lifetime ends in a region owned by
   /// an enclosing op rather than at the end of a cir.cleanup.scope, so that
@@ -1557,6 +1660,14 @@ public:
     void emitIntoCleanupRegion(mlir::Location loc) {
       if (active)
         cgf.emitCapturedCleanups(depth, loc);
+    }
+
+    /// Emit the captured cleanups at the current insertion point as nested
+    /// cir.cleanup.scope operations, so that an exception from one of them
+    /// still runs the ones captured before it.
+    void emitAsNestedScopes(mlir::Location loc) {
+      if (active)
+        cgf.emitCapturedCleanupsAsScopes(depth, loc);
     }
 
   private:
@@ -1787,6 +1898,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>
@@ -1821,8 +1935,8 @@ private:
 
 public:
   Address emitAddrOfFieldStorage(Address base, const FieldDecl *field,
-                                 llvm::StringRef fieldName,
-                                 unsigned fieldIndex);
+                                 llvm::StringRef fieldName, unsigned fieldIndex,
+                                 bool isInBounds = true);
 
   mlir::Value emitAlloca(llvm::StringRef name, mlir::Type ty,
                          mlir::Location loc, clang::CharUnits alignment,
@@ -1882,10 +1996,12 @@ public:
 
   LValue emitExtVectorElementExpr(const ExtVectorElementExpr *e);
 
+  mlir::Value emitMatrixIndexExpr(const Expr *e);
   LValue emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e);
 
   Address emitArrayToPointerDecay(const Expr *e,
-                                  LValueBaseInfo *baseInfo = nullptr);
+                                  LValueBaseInfo *baseInfo = nullptr,
+                                  TBAAAccessInfo *tbaaInfo = nullptr);
 
   std::pair<mlir::Value, mlir::Type>
   emitAsmInputLValue(const TargetInfo::ConstraintInfo &info, LValue inputValue,
@@ -1901,9 +2017,27 @@ public:
   void emitAtomicStore(RValue rvalue, LValue dest, bool isInit);
   void emitAtomicStore(RValue rvalue, LValue dest, cir::MemOrder order,
                        bool isVolatile, bool isInit);
+
+  /// An emitted atomic order or scope value with optional constant evaluation.
+  struct EmittedOrderOrScope {
+    mlir::Value value;
+    std::optional<Expr::EvalResult> eval;
+
+    EmittedOrderOrScope() = default;
+    EmittedOrderOrScope(CIRGenFunction &cgf, const Expr *expr)
+        : value(cgf.emitScalarExpr(expr)) {
+      Expr::EvalResult evalResult;
+      if (expr->EvaluateAsInt(evalResult, cgf.getContext()))
+        eval.emplace(std::move(evalResult));
+    }
+  };
+
   void emitAtomicExprWithMemOrder(
-      const Expr *memOrder, bool isStore, bool isLoad, bool isFence,
+      const EmittedOrderOrScope &order, bool isStore, bool isLoad, bool isFence,
       llvm::function_ref<void(cir::MemOrder)> emitAtomicOp);
+  void emitAtomicExprWithSyncScope(
+      const AtomicScopeModel *scopeModel, const EmittedOrderOrScope &scope,
+      llvm::function_ref<void(cir::SyncScopeKind)> emitAtomicOp);
 
   mlir::Value makeBinaryAtomicValue(
       cir::AtomicFetchKind kind, const clang::CallExpr *expr,
@@ -1948,6 +2082,20 @@ public:
   /// the variable \p d, which has automatic storage duration, lifetime-extends.
   static llvm::SmallVector<QualType, 2>
   getLifetimeExtendedTemporariesWithDestructor(const clang::VarDecl &d);
+
+  /// Whether destroying an object of type \p type, or its elements if it is an
+  /// array, may throw an exception.
+  static bool destructorMayThrow(QualType type);
+
+  /// Emit \p d with captured cleanups. Set \p guardDestruction if the cleanup
+  /// region covers initialization. Otherwise it must be reached only after
+  /// initialization. The cleanups of \p extendedTemporaries (see
+  /// emitLoopConditionVariable) are captured too; they need
+  /// \p guardDestruction.
+  void emitAutoVarDeclWithCapturedCleanups(
+      const clang::VarDecl &d, CapturedCleanups &cleanups,
+      bool guardDestruction = false,
+      llvm::ArrayRef<QualType> extendedTemporaries = {});
 
   /// Emit the initializer for an allocated variable.  If this call is not
   /// associated with the call to emitAutoVarAlloca (as the address of the
@@ -2023,6 +2171,25 @@ public:
     return RValue::get(call->getResult(0));
   }
 
+  /// All of the 'basic' information (translated operands, attributes, etc)
+  /// of a call.
+  struct CallGenInfo {
+    llvm::SmallVector<mlir::Value, 16> operands;
+    mlir::NamedAttrList attrs;
+    std::vector<mlir::NamedAttrList> argAttrs;
+    mlir::NamedAttrList retAttrs;
+    cir::CallingConv callingConv;
+    /// The function that is called, which may be a pointer to one.
+    mlir::Operation *calleePtr = nullptr;
+    /// Whether the call is to be inlined or not, by the statement it is in.
+    std::optional<cir::InlineKind> inlineKind;
+  };
+
+  CallGenInfo getCallGenInfo(SourceRange clangLoc,
+                             const CIRGenFunctionInfo &funcInfo,
+                             const CIRGenCallee &callee,
+                             const CallArgList &args);
+
   RValue emitCall(const CIRGenFunctionInfo &funcInfo,
                   const CIRGenCallee &callee, ReturnValueSlot returnValue,
                   const CallArgList &args, cir::CIRCallOpInterface *callOp,
@@ -2048,7 +2215,8 @@ public:
   void emitCallArgs(
       CallArgList &args, PrototypeWrapper prototype,
       llvm::iterator_range<clang::CallExpr::const_arg_iterator> argRange,
-      AbstractCallee callee = AbstractCallee(), unsigned paramsToSkip = 0);
+      AbstractCallee callee = AbstractCallee(), unsigned paramsToSkip = 0,
+      EvaluationOrder order = EvaluationOrder::Default);
   RValue emitCallExpr(const clang::CallExpr *e,
                       ReturnValueSlot returnValue = ReturnValueSlot());
   LValue emitCallExprLValue(const clang::CallExpr *e);
@@ -2233,7 +2401,12 @@ public:
   void emitDeleteCall(const FunctionDecl *deleteFD, mlir::Value ptr,
                       QualType deleteTy);
 
-  mlir::LogicalResult emitDoStmt(const clang::DoStmt &s);
+  /// Push a normal-and-EH cleanup that calls \p operatorDelete on \p ptr.
+  void pushCallObjectDeleteCleanup(const FunctionDecl *operatorDelete,
+                                   mlir::Value ptr, QualType elementType);
+
+  mlir::LogicalResult emitDoStmt(const clang::DoStmt &s,
+                                 llvm::ArrayRef<const Attr *> attrs = {});
 
   mlir::Value emitCXXTypeidExpr(const CXXTypeidExpr *e);
   mlir::Value emitDynamicCast(Address thisAddr, const CXXDynamicCastExpr *dce);
@@ -2295,7 +2468,8 @@ public:
   mlir::LogicalResult emitSimpleStmt(const clang::Stmt *s,
                                      bool useCurrentScope);
 
-  mlir::LogicalResult emitForStmt(const clang::ForStmt &s);
+  mlir::LogicalResult emitForStmt(const clang::ForStmt &s,
+                                  llvm::ArrayRef<const Attr *> attrs = {});
 
   void emitForwardingCallToLambda(const CXXMethodDecl *lambdaCallOperator,
                                   CallArgList &callArgs);
@@ -2303,10 +2477,12 @@ public:
   RValue emitCoawaitExpr(const CoawaitExpr &e,
                          AggValueSlot aggSlot = AggValueSlot::ignored(),
                          bool ignoreResult = false);
+  LValue emitCoawaitLValue(const CoawaitExpr *e);
 
   RValue emitCoyieldExpr(const CoyieldExpr &e,
                          AggValueSlot aggSlot = AggValueSlot::ignored(),
                          bool ignoreResult = false);
+  LValue emitCoyieldLValue(const CoyieldExpr *e);
   /// Emit the computation of the specified expression of complex type,
   /// returning the result.
   mlir::Value emitComplexExpr(const Expr *e);
@@ -2399,7 +2575,8 @@ public:
   RValue emitLoadOfLValue(LValue lv, SourceLocation loc);
 
   Address emitLoadOfReference(LValue refLVal, mlir::Location loc,
-                              LValueBaseInfo *pointeeBaseInfo);
+                              LValueBaseInfo *pointeeBaseInfo,
+                              TBAAAccessInfo *pointeeTBAAInfo = nullptr);
   LValue emitLoadOfReferenceLValue(Address refAddr, mlir::Location loc,
                                    QualType refTy, AlignmentSource source);
 
@@ -2410,6 +2587,7 @@ public:
   mlir::Value emitLoadOfScalar(LValue lvalue, SourceLocation loc);
   mlir::Value emitLoadOfScalar(Address addr, bool isVolatile, QualType ty,
                                SourceLocation loc, LValueBaseInfo baseInfo,
+                               TBAAAccessInfo tbaaInfo,
                                bool isNontemporal = false);
 
   /// Emit code to compute a designator that specifies the location
@@ -2417,11 +2595,26 @@ public:
   /// FIXME: document this function better.
   LValue emitLValue(const clang::Expr *e);
   LValue emitLValueForBitField(LValue base, const FieldDecl *field);
-  LValue emitLValueForField(LValue base, const clang::FieldDecl *field);
+  LValue emitLValueForField(LValue base, const clang::FieldDecl *field,
+                            bool isInBounds = true);
+
+  /// Check whether the underlying base pointer of \p e is a constant null.
+  bool isUnderlyingBasePointerConstantNull(const clang::Expr *e);
+
+  /// Annotate the address of `field`; accesses must use the result.
+  Address emitFieldAnnotations(const clang::FieldDecl *field, Address addr);
+
+  /// Annotate the storage of `d` at `addr`.
+  void emitVarAnnotations(const clang::VarDecl *d, mlir::Value addr);
 
   LValue emitLValueForLambdaField(const FieldDecl *field);
   LValue emitLValueForLambdaField(const FieldDecl *field,
                                   mlir::Value thisValue);
+
+  void emitLambdaVLACapture(const VariableArrayType *vat, LValue lv) {
+    mlir::Value size = vlaSizeMap[vat->getSizeExpr()];
+    emitStoreThroughLValue(RValue::get(size), lv);
+  }
 
   /// Like emitLValueForField, excpet that if the Field is a reference, this
   /// will return the address of the reference and not the address of the value
@@ -2432,6 +2625,7 @@ public:
 
   LValue emitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *e);
 
+  LValue emitMatrixElementExpr(const MatrixElementExpr *e);
   LValue emitMemberExpr(const MemberExpr *e);
 
   /// Emit a musttail call for a thunk with a potentially different ABI.
@@ -2446,12 +2640,30 @@ public:
   std::optional<mlir::Value> emitNVPTXBuiltinExpr(unsigned builtinID,
                                                   const CallExpr *expr);
 
+  /// Emit a call to a SPIR-V builtin function.
+  std::optional<mlir::Value> emitSPIRVBuiltinExpr(unsigned builtinID,
+                                                  const CallExpr *expr);
+
   /// Emit a device-side printf call for GPU targets.
   mlir::Value emitDevicePrintfCallExpr(const CallExpr *expr);
 
   LValue emitOpaqueValueLValue(const OpaqueValueExpr *e);
 
   LValue emitConditionalOperatorLValue(const AbstractConditionalOperator *expr);
+
+  /// Return the no-wrap flags for offsetting \p ptr by an index, as classic
+  /// codegen sets on its inbounds GEPs: none when pointer overflow is defined,
+  /// otherwise inbounds unless \p ptr may come from an OpenMP section map, plus
+  /// nuw unless \p signedIndices or \p isSubtraction.
+  cir::PtrOffsetFlags getPtrOffsetFlags(mlir::Value ptr, bool signedIndices,
+                                        bool isSubtraction = false);
+
+  /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
+  mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
+                                    const Expr *pointerOperand,
+                                    mlir::Value pointer,
+                                    const Expr *indexOperand, mlir::Value index,
+                                    bool isSubtraction);
 
   /// Given an expression with a pointer type, emit the value and compute our
   /// best estimate of the alignment of the pointee.
@@ -2464,7 +2676,8 @@ public:
   /// reasonable to just ignore the returned alignment when it isn't from an
   /// explicit source.
   Address emitPointerWithAlignment(const clang::Expr *expr,
-                                   LValueBaseInfo *baseInfo = nullptr);
+                                   LValueBaseInfo *baseInfo = nullptr,
+                                   TBAAAccessInfo *tbaaInfo = nullptr);
 
   /// Emits a reference binding to the passed in expression.
   RValue emitReferenceBindingToExpr(const Expr *e);
@@ -2498,7 +2711,8 @@ public:
 
   void emitStoreOfScalar(mlir::Value value, Address addr, bool isVolatile,
                          clang::QualType ty, LValueBaseInfo baseInfo,
-                         bool isInit = false, bool isNontemporal = false);
+                         TBAAAccessInfo tbaaInfo, bool isInit = false,
+                         bool isNontemporal = false);
   void emitStoreOfScalar(mlir::Value value, LValue lvalue, bool isInit);
 
   void emitStoreThroughExtVectorComponentLValue(RValue src, LValue dst);
@@ -2578,7 +2792,38 @@ public:
 
   void emitVariablyModifiedType(QualType ty);
 
-  mlir::LogicalResult emitWhileStmt(const clang::WhileStmt &s);
+  mlir::LogicalResult emitWhileStmt(const clang::WhileStmt &s,
+                                    llvm::ArrayRef<const Attr *> attrs = {});
+
+  /// Build the hints that get attached to a loop, or a null attribute
+  /// if there is nothing to say about it.
+  cir::LoopHintAttr getLoopHints(llvm::ArrayRef<const Attr *> attrs,
+                                 bool mustProgress);
+
+  /// Keeps track of a loop while its body is emitted. A loop that is unrolled
+  /// and jammed by the loop around it only has the hints for what happens
+  /// before the jam. What happens after it is kept by the outer loop.
+  class LoopHintsScope {
+    CIRGenFunction &cgf;
+    LoopHintsScope *parent;
+    cir::LoopHintAttr hints;
+    cir::LoopHintAttr unrollAndJamInnerHints;
+    mlir::DistinctAttr loopId;
+    bool unrollAndJams = false;
+
+  public:
+    LoopHintsScope(CIRGenFunction &cgf, llvm::ArrayRef<const Attr *> attrs,
+                   bool mustProgress);
+    ~LoopHintsScope() { cgf.currentLoopHintsScope = parent; }
+    LoopHintsScope(const LoopHintsScope &) = delete;
+    LoopHintsScope &operator=(const LoopHintsScope &) = delete;
+
+    /// Attaches the hints, and the id that identifies the loop, to the loop
+    /// once its body has been emitted. The loop doesn't get anything if it has
+    /// no hints.
+    void setLoopHints(cir::LoopOpInterface loopOp) const;
+  };
+  LoopHintsScope *currentLoopHintsScope = nullptr;
 
   std::optional<mlir::Value> emitRISCVBuiltinExpr(unsigned builtinID,
                                                   const CallExpr *expr);
@@ -2592,6 +2837,8 @@ public:
   mlir::Value emitX86CpuSupports(mlir::Location loc,
                                  std::array<uint32_t, 4> FeatureMask);
   mlir::Value emitX86CpuInit(mlir::Location loc);
+  using MSVCIntrin = CodeGenUtils::MSVCIntrin;
+  mlir::Value emitX86MSVCIntrin(MSVCIntrin builtinID, const CallExpr *E);
   std::optional<mlir::Value> emitX86BuiltinExpr(unsigned builtinID,
                                                 const CallExpr *expr);
 
@@ -2622,11 +2869,8 @@ public:
       // active to close it. When nothing is deferred into it the cleanup
       // region stays trivial and canonicalization inlines the scope away.
       if (cgf.currentFullExprCleanupScope && !cgf.isInConditionalBranch()) {
-        cir::CleanupKind cleanupKind = cgf.getLangOpts().Exceptions
-                                           ? cir::CleanupKind::All
-                                           : cir::CleanupKind::Normal;
         cir::CleanupScopeOp scope = cir::CleanupScopeOp::create(
-            cgf.builder, loc, cleanupKind,
+            cgf.builder, loc, cgf.getNormalAndEHCleanupKind(),
             /*bodyBuilder=*/[](mlir::OpBuilder &, mlir::Location) {},
             /*cleanupBuilder=*/[](mlir::OpBuilder &, mlir::Location) {});
         cgf.conditionalCleanupScopes.push_back(
@@ -2683,12 +2927,10 @@ public:
     {
       mlir::OpBuilder::InsertionGuard guard(builder);
       builder.restoreInsertionPoint(outermostConditional->getInsertPoint());
-      cir::StoreOp store = builder.createStore(
-          value.getLoc(), value, addr, /*isVolatile=*/false,
-          /*isNontemporal=*/false,
-          mlir::IntegerAttr::get(
-              mlir::IntegerType::get(value.getContext(), 64),
-              (uint64_t)addr.getAlignment().getAsAlign().value()));
+      cir::StoreOp store =
+          builder.createStore(value.getLoc(), value, addr, /*isVolatile=*/false,
+                              /*isNontemporal=*/false,
+                              builder.getAlignmentAttr(addr.getAlignment()));
       outermostConditional->advanceInsertPoint(store);
     }
   }
@@ -2696,6 +2938,13 @@ public:
   // Points to the outermost active conditional control. This is used so that
   // we know if a temporary should be destroyed conditionally.
   ConditionalEvaluation *outermostConditional = nullptr;
+
+  // The outermost conditional that a FullExprCleanupScope in a conditional
+  // branch hides from isInConditionalBranch(), if any. The cleanups of that
+  // full-expression run at its end, so they are not conditional, but a
+  // temporary whose lifetime is extended beyond it is still created
+  // conditionally.
+  ConditionalEvaluation *hiddenOutermostConditional = nullptr;
 
   /// An RAII object to record that we're evaluating a statement
   /// expression.
@@ -2706,25 +2955,25 @@ public:
     /// statement expression aren't conditional just because the
     /// StmtExpr is.
     ConditionalEvaluation *savedOutermostConditional;
+    ConditionalEvaluation *savedHiddenOutermostConditional;
 
   public:
     StmtExprEvaluation(CIRGenFunction &cgf)
-        : cgf(cgf), savedOutermostConditional(cgf.outermostConditional) {
+        : cgf(cgf), savedOutermostConditional(cgf.outermostConditional),
+          savedHiddenOutermostConditional(cgf.hiddenOutermostConditional) {
       cgf.outermostConditional = nullptr;
+      cgf.hiddenOutermostConditional = nullptr;
     }
 
     ~StmtExprEvaluation() {
       cgf.outermostConditional = savedOutermostConditional;
+      cgf.hiddenOutermostConditional = savedHiddenOutermostConditional;
     }
   };
 
   template <typename FuncTy>
   ConditionalInfo emitConditionalBlocks(const AbstractConditionalOperator *e,
                                         const FuncTy &branchGenFunc);
-
-  mlir::Value emitTernaryOnBoolExpr(const clang::Expr *cond, mlir::Location loc,
-                                    const clang::Stmt *thenS,
-                                    const clang::Stmt *elseS);
 
   /// Build a "reference" to a va_list; this is either the address or the value
   /// of the expression, depending on how va_list is defined.
@@ -2811,6 +3060,39 @@ public:
   //                         OpenMP Emission
   //===--------------------------------------------------------------------===//
 public:
+  /// The enclosing omp.target's host-evaluated loop bounds -- a normalized
+  /// [0, tripCount) range matching emitOMPLoopNest's convention -- forwarded
+  /// as host_eval block arguments and consumed once by the nested
+  /// omp.wsloop.
+  struct OMPHostEvalBounds {
+    mlir::Value zero;
+    mlir::Value tripCount;
+    mlir::Value one;
+    bool applied = false;
+  };
+  std::optional<OMPHostEvalBounds> ompHostEvalBounds;
+
+  /// An RAII object to set (and then restore) ompHostEvalBounds for the
+  /// extent of a nested loop directive's emission.
+  struct OMPHostEvalBoundsRAII {
+    CIRGenFunction &cgf;
+    std::optional<OMPHostEvalBounds> oldBounds;
+
+    OMPHostEvalBoundsRAII(CIRGenFunction &cgf,
+                          std::optional<OMPHostEvalBounds> newBounds)
+        : cgf(cgf), oldBounds(std::move(cgf.ompHostEvalBounds)) {
+      cgf.ompHostEvalBounds = std::move(newBounds);
+    }
+    ~OMPHostEvalBoundsRAII() { cgf.ompHostEvalBounds = std::move(oldBounds); }
+  };
+
+  /// Emits a Sema-synthesized OpenMP helper variable (loop counter, iteration
+  /// variable or pre-init capture) without lifetime markers. These variables
+  /// are emitted between nested combined/composite OpenMP ops, which must be
+  /// direct children of each other's regions, so they must not open a
+  /// lifetime cleanup scope.
+  void emitOMPNoLifetimeVarDecl(const VarDecl &d);
+
   mlir::LogicalResult emitOMPScopeDirective(const OMPScopeDirective &s);
   mlir::LogicalResult emitOMPErrorDirective(const OMPErrorDirective &s);
   mlir::LogicalResult emitOMPParallelDirective(const OMPParallelDirective &s);
@@ -2840,6 +3122,7 @@ public:
   emitOMPParallelSectionsDirective(const OMPParallelSectionsDirective &s);
   mlir::LogicalResult emitOMPTaskDirective(const OMPTaskDirective &s);
   mlir::LogicalResult emitOMPTaskgroupDirective(const OMPTaskgroupDirective &s);
+  mlir::LogicalResult emitOMPTaskgraphDirective(const OMPTaskgraphDirective &s);
   mlir::LogicalResult emitOMPFlushDirective(const OMPFlushDirective &s);
   mlir::LogicalResult emitOMPDepobjDirective(const OMPDepobjDirective &s);
   mlir::LogicalResult emitOMPScanDirective(const OMPScanDirective &s);
@@ -2896,6 +3179,8 @@ public:
   emitOMPDistributeSimdDirective(const OMPDistributeSimdDirective &s);
   mlir::LogicalResult emitOMPTargetParallelGenericLoopDirective(
       const OMPTargetParallelGenericLoopDirective &s);
+  mlir::LogicalResult
+  emitOMPTargetGenericLoopDirective(const OMPTargetGenericLoopDirective &s);
   mlir::LogicalResult emitOMPTargetParallelForSimdDirective(
       const OMPTargetParallelForSimdDirective &s);
   mlir::LogicalResult
@@ -3027,12 +3312,25 @@ public:
   // construct variable reference.
   OpenACCDataOperandInfo getOpenACCDataOperandInfo(const Expr *e);
   // Helper function to emit the integer expressions as required by an OpenACC
-  // clause/construct.
+  // clause/construct. Produces a signed/unsigned MLIR integer to match the
+  // expression's type.
   mlir::Value emitOpenACCIntExpr(const Expr *intExpr);
+  // Helper function to emit the integer expressions as required by an OpenACC
+  // clause/construct. Produces a signless MLIR integer.
+  mlir::Value emitOpenACCSignlessIntExpr(const Expr *intExpr);
+  // Shared implementation of the two above: emits the integer expression and
+  // casts it to an MLIR integer of the same width with the given signedness.
+  mlir::Value emitOpenACCIntExprWithSemantics(
+      const Expr *intExpr, mlir::IntegerType::SignednessSemantics semantics);
   // Helper function to emit an integer constant as an mlir int type, used for
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);

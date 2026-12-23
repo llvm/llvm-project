@@ -13,25 +13,22 @@
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCEMITREMARKSPRIVATE
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-emit-remarks-private"
 
 using namespace mlir;
 
 namespace {
-
 template <typename OpTy>
 static void reportPrivatization(Operation *accOp, ValueRange operands,
                                 acc::OpenACCSupport &accSupport,
@@ -80,8 +77,14 @@ public:
   using ACCEmitRemarksPrivateBase<
       ACCEmitRemarksPrivate>::ACCEmitRemarksPrivateBase;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCEmitRemarksPrivateBase<ACCEmitRemarksPrivate>::getDependentDialects(
+        registry);
+    acc::registerAllExtensions(registry);
+  }
+
   void runOnOperation() override {
-    func::FuncOp func = getOperation();
+    FunctionOpInterface func = getOperation();
 
     auto cachedAnalysis = getCachedParentAnalysis<acc::OpenACCSupport>();
     acc::OpenACCSupport &accSupport = cachedAnalysis
@@ -96,5 +99,4 @@ public:
     });
   }
 };
-
 } // namespace

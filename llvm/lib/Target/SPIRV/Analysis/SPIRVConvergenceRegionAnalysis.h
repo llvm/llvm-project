@@ -23,9 +23,6 @@
 
 namespace llvm {
 class IntrinsicInst;
-class SPIRVSubtarget;
-class MachineFunction;
-class MachineModuleInfo;
 
 namespace SPIRV {
 
@@ -160,7 +157,6 @@ public:
   bool runOnFunction(Function &F) override;
 
   SPIRV::ConvergenceRegionInfo &getRegionInfo() { return CRI; }
-  const SPIRV::ConvergenceRegionInfo &getRegionInfo() const { return CRI; }
 };
 
 // Wrapper around the function above to use it with the new pass manager.

@@ -41,7 +41,6 @@
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cstdio>
-#include <numeric>
 
 using namespace clang;
 using namespace CodeGen;

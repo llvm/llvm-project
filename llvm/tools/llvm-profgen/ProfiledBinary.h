@@ -46,6 +46,10 @@
 #include <vector>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 namespace sampleprof {
 
 class ProfiledBinary;
@@ -114,6 +118,14 @@ struct FuncRange {
   bool IsFuncEntry = false;
 
   StringRef getFuncName() { return Func->FuncName; }
+};
+
+/// Symbolized inline frame stack for a single instruction address.
+struct FrameLocationStack {
+  SampleContextFrameVector Frames;
+  /// True if Frames is non-empty and Frames.back() has a valid line location.
+  /// Earlier frames are always valid.
+  bool HasValidLeafLoc = false;
 };
 
 // PrologEpilog address tracker, used to filter out broken stack samples
@@ -203,6 +215,7 @@ struct MMapEvent {
 };
 
 class ProfiledBinary {
+  const cl::LibraryOptionsContext &LibraryOptions;
   // The executable binary file.
   object::OwningBinary<object::Binary> OBinary;
   // Absolute path of the executable binary.
@@ -227,10 +240,13 @@ class ProfiledBinary {
   std::vector<uint64_t> TextSegmentOffsets;
 
   // Mutiple MC component info
+  MCTargetOptions MCOptions;
   std::unique_ptr<const MCRegisterInfo> MRI;
   std::unique_ptr<const MCAsmInfo> AsmInfo;
   std::unique_ptr<const MCSubtargetInfo> STI;
   std::unique_ptr<const MCInstrInfo> MII;
+  std::unique_ptr<MCContext> Ctx;
+  std::unique_ptr<MCObjectFileInfo> MOFI;
   std::unique_ptr<MCDisassembler> DisAsm;
   std::unique_ptr<const MCInstrAnalysis> MIA;
   std::unique_ptr<MCInstPrinter> IPrinter;
@@ -275,7 +291,7 @@ class ProfiledBinary {
   // getCachedFrameLocationStack returns references to the mapped values while
   // later queries insert, so the values' addresses must be stable: keep
   // std::unordered_map.
-  std::unordered_map<uint64_t, SampleContextFrameVector> AddressToLocStackMap;
+  std::unordered_map<uint64_t, FrameLocationStack> AddressToLocStackMap;
 
   // Address to instruction size map. Also used for quick Address lookup.
   DenseMap<uint64_t, uint64_t> AddressToInstSizeMap;
@@ -336,6 +352,10 @@ class ProfiledBinary {
 
   // Function name to probe frame map for top-level outlined functions.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
+
+  // Indirect call probes by (function GUID, probe index), from the decoded
+  // functions. Filled by decodePseudoProbe when pre-inliner ICP checks are on.
+  DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
 
   bool UseFSDiscriminator = false;
 
@@ -422,12 +442,13 @@ class ProfiledBinary {
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
   /// Symbolize a given instruction pointer and return a full call context.
-  SampleContextFrameVector symbolize(const InstructionPointer &IP,
-                                     bool UseCanonicalFnName = false,
-                                     bool UseProbeDiscriminator = false);
+  FrameLocationStack symbolize(const InstructionPointer &IP,
+                               bool UseCanonicalFnName = false,
+                               bool UseProbeDiscriminator = false);
 
 public:
-  ProfiledBinary(const StringRef ExeBinPath, const StringRef DebugBinPath);
+  ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
+                 const StringRef ExeBinPath, const StringRef DebugBinPath);
   ~ProfiledBinary();
 
   /// Decode the interesting parts of the binary and build internal data
@@ -439,12 +460,18 @@ public:
   ///   generation.
   void load(StringRef TripleStr = "");
 
+  /// Symbolize a data address and return the DIGlobal info.
+  DIGlobal symbolizeData(uint64_t Address);
+
   /// Symbolize an address and return the symbol name. The returned StringRef is
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
   void decodePseudoProbe();
 
+  const cl::LibraryOptionsContext &getLibraryOptions() const {
+    return LibraryOptions;
+  }
   StringRef getPath() const { return Path; }
   StringRef getName() const { return llvm::sys::path::filename(Path); }
   const Triple &getTriple() const { return TheTriple; }
@@ -618,16 +645,16 @@ public:
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
-  SampleContextFrameVector
-  getFrameLocationStack(uint64_t Address, bool UseProbeDiscriminator = false) {
+  FrameLocationStack getFrameLocationStack(uint64_t Address,
+                                           bool UseProbeDiscriminator = false) {
     InstructionPointer IP(this, Address);
     return symbolize(IP, SymbolizerOpts.UseSymbolTable, UseProbeDiscriminator);
   }
 
-  const SampleContextFrameVector &
+  const FrameLocationStack &
   getCachedFrameLocationStack(uint64_t Address,
                               bool UseProbeDiscriminator = false) {
-    auto I = AddressToLocStackMap.emplace(Address, SampleContextFrameVector());
+    auto I = AddressToLocStackMap.try_emplace(Address);
     if (I.second) {
       I.first->second = getFrameLocationStack(Address, UseProbeDiscriminator);
     }
@@ -635,10 +662,12 @@ public:
   }
 
   std::optional<SampleContextFrame> getInlineLeafFrameLoc(uint64_t Address) {
-    const auto &Stack = getCachedFrameLocationStack(Address);
-    if (Stack.empty())
+    const FrameLocationStack &Stack = getCachedFrameLocationStack(Address);
+    if (!Stack.HasValidLeafLoc)
       return {};
-    return Stack.back();
+    assert(!Stack.Frames.empty() &&
+           "Valid leaf location requires non-empty frame stack");
+    return Stack.Frames.back();
   }
 
   void flushSymbolizer() { Symbolizer.reset(); }
@@ -693,6 +722,12 @@ public:
   }
   const MCPseudoProbeFuncDesc *getFuncDescForGUID(uint64_t GUID) {
     return ProbeDecoder.getFuncDescForGUID(GUID);
+  }
+
+  // Returns whether a decoded copy of function \p GUID has an indirect call
+  // probe with index \p Index. The probe itself need not have samples.
+  bool isIndirectCallProbe(uint64_t GUID, uint32_t Index) const {
+    return IndirectCallProbes.contains({GUID, Index});
   }
 
   const MCPseudoProbeFuncDesc *

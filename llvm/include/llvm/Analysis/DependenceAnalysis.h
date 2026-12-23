@@ -40,6 +40,7 @@
 #define LLVM_ANALYSIS_DEPENDENCEANALYSIS_H
 
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/PassManager.h"
@@ -48,10 +49,11 @@
 
 namespace llvm {
 class AAResults;
+struct AnalysisOptions;
 template <typename T> class ArrayRef;
 class Loop;
 class LoopInfo;
-class SCEVConstant;
+class MDNode;
 class raw_ostream;
 
 /// Dependence - This class represents a dependence between two memory
@@ -305,8 +307,8 @@ private:
 /// DependenceInfo - This class is the main dependence-analysis driver.
 class DependenceInfo {
 public:
-  DependenceInfo(Function *F, AAResults *AA, ScalarEvolution *SE, LoopInfo *LI)
-      : AA(AA), SE(SE), LI(LI), F(F) {}
+  LLVM_ABI DependenceInfo(Function *F, AAResults *AA, ScalarEvolution *SE,
+                          LoopInfo *LI);
 
   /// Handle transitive invalidation when the cached analysis results go away.
   LLVM_ABI bool invalidate(Function &F, const PreservedAnalyses &PA,
@@ -326,10 +328,16 @@ public:
   Function *getFunction() const { return F; }
 
 private:
+  const AnalysisOptions &Opts;
   AAResults *AA;
   ScalarEvolution *SE;
   LoopInfo *LI;
   Function *F;
+
+  SmallPtrSet<const MDNode *, 4> LoopAliasScopes;
+  SmallPtrSet<const Loop *, 8> AlreadyCheckedLoops;
+
+  void updateLoopAliasScopes(const Loop *L);
 
   /// Subscript - This private struct represents a pair of subscripts from
   /// a pair of potentially multi-dimensional array references. We use a
@@ -717,31 +725,14 @@ struct DependenceAnalysisPrinterPass
       : OS(OS), NormalizeResults(NormalizeResults) {}
 
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 
 private:
   raw_ostream &OS;
   bool NormalizeResults;
 }; // class DependenceAnalysisPrinterPass
-
-/// Legacy pass manager pass to access dependence information
-class LLVM_ABI DependenceAnalysisWrapperPass : public FunctionPass {
-public:
-  static char ID; // Class identification, replacement for typeinfo
-  DependenceAnalysisWrapperPass();
-
-  bool runOnFunction(Function &F) override;
-  void releaseMemory() override;
-  void getAnalysisUsage(AnalysisUsage &) const override;
-  void print(raw_ostream &, const Module * = nullptr) const override;
-  DependenceInfo &getDI() const;
-
-private:
-  std::unique_ptr<DependenceInfo> info;
-}; // class DependenceAnalysisWrapperPass
-
-/// createDependenceAnalysisPass - This creates an instance of the
-/// DependenceAnalysis wrapper pass.
-LLVM_ABI FunctionPass *createDependenceAnalysisWrapperPass();
 
 } // namespace llvm
 
