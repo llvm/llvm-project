@@ -7855,22 +7855,24 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
                                   SmallVectorImpl<SDNode *> &Created) const {
   // Derived from Hacker's Delight, 2nd Edition, by Hank Warren. Section 10-17.
   // Fold:
-  //   (seteq/ne (srem N, D), 0)
+  //   (seteq/ne (srem N, D), C)
   // To:
   //   (setule/ugt (rotr (add (mul N, P), A), K), Q)
   //
-  // - D must be constant, with D = D0 * 2^K where D0 is odd
+  // - D and C must be constants, with |D| = D0 * 2^K where D0 is odd
   // - P is the multiplicative inverse of D0 modulo 2^W
+  // where W is the width of the common type of N, D, and C.
+  //
+  // For C == 0:
   // - A = bitwiseand(floor((2^(W - 1) - 1) / D0), (-(2^k)))
   // - Q = floor((2 * A) / (2^K))
-  // where W is the width of the common type of N and D.
   //
-  // When D is a power of two (and thus D0 is 1), the normal
+  // When C == 0 and D is a power of two (and thus D0 is 1), the normal
   // formula for A and Q don't apply, because the derivation
   // depends on D not dividing 2^(W-1), and thus theorem ZRS
   // does not apply. This specifically fails when N = INT_MIN.
   //
-  // Instead, for power-of-two D, we use:
+  // Instead, for C == 0 and power-of-two D, we use:
   // - A = 0
   // | -> No offset needed. We're effectively treating it the same as urem.
   // - Q = 2^(W-K) - 1
@@ -7921,8 +7923,7 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
     HadTautologicalInvertedLanes |= TautologicalInvertedLane;
     AllLanesAreTautological &= TautologicalLane;
 
-    if (!TautologicalLane && Cmp.isZero())
-      ComparingWithAnyZero = true;
+    ComparingWithAnyZero |= !TautologicalLane && Cmp.isZero();
 
     // Decompose D into D0 * 2^K
     unsigned K = D.countr_zero();
@@ -7930,7 +7931,7 @@ TargetLowering::prepareSREMEqFold(EVT SETCCVT, SDValue REMNode,
     APInt D0 = D.lshr(K);
 
     // D is even if it has trailing zeros.
-    HadEvenDivisor |= (!TautologicalLane && K != 0);
+    HadEvenDivisor |= !TautologicalLane && K != 0;
 
     // D is a power-of-two if D0 is one. This includes INT_MIN.
     // If all divisors are power-of-two, we will prefer to avoid the fold.
