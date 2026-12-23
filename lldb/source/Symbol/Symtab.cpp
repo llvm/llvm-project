@@ -1213,10 +1213,11 @@ constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
 constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
 constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
 
-FileSpec Symtab::GetFileSpecForLog() const {
-  if (const FileSpec &file_spec = m_objfile->GetFileSpec())
+// Return the object file's path for logging, or its module's if it has none.
+static FileSpec GetFileSpecForLog(ObjectFile *objfile) {
+  if (const FileSpec &file_spec = objfile->GetFileSpec())
     return file_spec;
-  if (ModuleSP module_sp = m_objfile->GetModule())
+  if (ModuleSP module_sp = objfile->GetModule())
     return module_sp->GetFileSpec();
   return FileSpec();
 }
@@ -1238,7 +1239,7 @@ void Symtab::SaveToCache() {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
              "Symtab: not saving the symbol table of {0} to the index cache, "
              "the object file couldn't read all of it",
-             GetFileSpecForLog());
+             GetFileSpecForLog(m_objfile));
     return;
   }
 

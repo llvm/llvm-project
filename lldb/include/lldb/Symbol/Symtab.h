@@ -392,10 +392,6 @@ protected:
   std::atomic<uint32_t> m_state = lldb::eSymtabStateNone;
 
 private:
-  /// Return the object file's path for logging, or its module's if it has
-  /// none.
-  FileSpec GetFileSpecForLog() const;
-
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
   UniqueCStringMap<uint32_t> &
   GetNameToSymbolIndexMap(lldb::FunctionNameType type) {
