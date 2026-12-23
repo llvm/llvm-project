@@ -133,8 +133,14 @@ class ModulePass;
   void initializePPCLowerMASSVEntriesPass(PassRegistry &);
   extern char &PPCLowerMASSVEntriesID;
 
-  ModulePass *createPPCGenScalarMASSEntriesPass();
-  void initializePPCGenScalarMASSEntriesPass(PassRegistry &);
+  class PPCGenScalarMASSEntriesPass
+      : public OptionalPassInfoMixin<PPCGenScalarMASSEntriesPass> {
+  public:
+    PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  };
+
+  ModulePass *createPPCGenScalarMASSEntriesLegacyPass();
+  void initializePPCGenScalarMASSEntriesLegacyPass(PassRegistry &);
   extern char &PPCGenScalarMASSEntriesID;
 
   InstructionSelector *

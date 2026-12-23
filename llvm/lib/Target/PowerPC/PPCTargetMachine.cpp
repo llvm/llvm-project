@@ -76,7 +76,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCTLSDynamicCallPass(PR);
   initializePPCMIPeepholePass(PR);
   initializePPCLowerMASSVEntriesPass(PR);
-  initializePPCGenScalarMASSEntriesPass(PR);
+  initializePPCGenScalarMASSEntriesLegacyPass(PR);
   initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
@@ -365,7 +365,7 @@ void PPCPassConfig::addIRPasses() {
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (TM->getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass)
-    addPass(createPPCGenScalarMASSEntriesPass());
+    addPass(createPPCGenScalarMASSEntriesLegacyPass());
 
   // If explicitly requested, add explicit data prefetch intrinsics.
   if (CLOpts.prefetching != BoolOrDefault::Default)

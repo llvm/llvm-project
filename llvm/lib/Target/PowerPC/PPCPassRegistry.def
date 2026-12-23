@@ -18,6 +18,7 @@
 #endif
 MODULE_PASS("ppc-asm-printer-begin", PPCAsmPrinterBeginPass())
 MODULE_PASS("ppc-asm-printer-end", PPCAsmPrinterEndPass())
+MODULE_PASS("ppc-gen-scalar-mass", PPCGenScalarMASSEntriesPass())
 #undef MODULE_PASS
 
 #ifndef MACHINE_FUNCTION_PASS

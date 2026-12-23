@@ -83,7 +83,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass) {
-    // TODO(XFabian): Add PPCGenScalarMASSEntriesPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCGenScalarMASSEntriesPass(), PMW);
   }
 
   // If explicitly requested, add explicit data prefetch intrinsics.
