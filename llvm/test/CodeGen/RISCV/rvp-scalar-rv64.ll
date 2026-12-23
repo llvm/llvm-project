@@ -1969,3 +1969,60 @@ define i64 @test_shlr_u64_negimm_beyond_width(i64 %a) {
   %res = call i64 @llvm.riscv.shlr.u64(i64 %a, i32 -65)
   ret i64 %res
 }
+
+define i64 @mulu_w00_ashr(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: mulu_w00_ashr:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sext.w a0, a0
+; CHECK-NEXT:    srli a0, a0, 3
+; CHECK-NEXT:    mulu.w00 a0, a0, a1
+; CHECK-NEXT:    ret
+  %s = ashr i32 %a, 3
+  %x = zext i32 %s to i64
+  %y = zext i32 %b to i64
+  %mul = mul i64 %x, %y
+  ret i64 %mul
+}
+
+define i64 @mulsu_w00_andi(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: mulsu_w00_andi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    srliw a1, a1, 4
+; CHECK-NEXT:    slli a1, a1, 4
+; CHECK-NEXT:    mulsu.w00 a0, a0, a1
+; CHECK-NEXT:    ret
+  %m = and i32 %b, -16
+  %x = sext i32 %a to i64
+  %y = zext i32 %m to i64
+  %mul = mul i64 %x, %y
+  ret i64 %mul
+}
+
+define i64 @maccu_w00_const(i64 %acc, i32 %a) nounwind {
+; CHECK-LABEL: maccu_w00_const:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a2, 228023
+; CHECK-NEXT:    slli a2, a2, 2
+; CHECK-NEXT:    addi a2, a2, -273
+; CHECK-NEXT:    maccu.w00 a0, a1, a2
+; CHECK-NEXT:    ret
+  %x = zext i32 %a to i64
+  %mul = mul i64 %x, 3735928559
+  %add = add i64 %acc, %mul
+  ret i64 %add
+}
+
+define i64 @maccsu_w00_ashr(i64 %acc, i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: maccsu_w00_ashr:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sext.w a2, a2
+; CHECK-NEXT:    srli a2, a2, 3
+; CHECK-NEXT:    maccsu.w00 a0, a1, a2
+; CHECK-NEXT:    ret
+  %s = ashr i32 %b, 3
+  %x = sext i32 %a to i64
+  %y = zext i32 %s to i64
+  %mul = mul i64 %x, %y
+  %add = add i64 %acc, %mul
+  ret i64 %add
+}

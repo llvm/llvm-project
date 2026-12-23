@@ -345,3 +345,37 @@ body:             |
     $x10 = COPY %8
     PseudoRET
 ...
+---
+name:            mul_w00
+body:             |
+  bb.0.entry:
+    liveins: $x10
+
+    ; CHECK-LABEL: name: mul_w00
+    ; CHECK: liveins: $x10
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
+    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[COPY]], 0
+    ; CHECK-NEXT: [[MUL_W00_:%[0-9]+]]:gpr = MUL_W00 [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: [[MULU_W00_:%[0-9]+]]:gpr = MULU_W00 [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: [[MULSU_W00_:%[0-9]+]]:gpr = MULSU_W00 [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: [[MACC_W00_:%[0-9]+]]:gpr = MACC_W00 [[MUL_W00_]], [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: [[MACCU_W00_:%[0-9]+]]:gpr = MACCU_W00 [[MULU_W00_]], [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: [[MACCSU_W00_:%[0-9]+]]:gpr = MACCSU_W00 [[MULSU_W00_]], [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: $x10 = COPY [[MACC_W00_]]
+    ; CHECK-NEXT: $x11 = COPY [[MACCU_W00_]]
+    ; CHECK-NEXT: $x12 = COPY [[MACCSU_W00_]]
+    ; CHECK-NEXT: PseudoRET
+    %0:gpr = COPY $x10
+    %1:gpr = ADDIW %0, 0
+    %2:gpr = MUL_W00 %1, %1
+    %3:gpr = MULU_W00 %1, %1
+    %4:gpr = MULSU_W00 %1, %1
+    %5:gpr = MACC_W00 %2, %1, %1
+    %6:gpr = MACCU_W00 %3, %1, %1
+    %7:gpr = MACCSU_W00 %4, %1, %1
+    $x10 = COPY %5
+    $x11 = COPY %6
+    $x12 = COPY %7
+    PseudoRET
+...
