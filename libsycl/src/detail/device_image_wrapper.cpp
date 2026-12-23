@@ -23,7 +23,9 @@ ProgramWrapper::ProgramWrapper(ContextImpl &Context, ol_device_handle_t Device,
   assert(MContext.getOLHandleRef() && "Context handle can't be nullptr");
   assert(Device && "Device handle can't be nullptr");
 
-  llvm::StringRef Image = DevImage.getOffloadBinary().getImage();
+  llvm::SmallString<0> ImageStorage;
+  llvm::StringRef Image = DevImage.getProgramImage(ImageStorage);
+
   callAndThrow(MContext, olCreateProgram, MContext.getOLHandleRef(), Device,
                Image.data(), Image.size(), &MProgram);
 }
@@ -39,6 +41,26 @@ ol_symbol_handle_t ProgramWrapper::getKernel(std::string_view KernelName) {
   callAndThrow(MContext, olGetSymbol, MProgram, KernelName.data(),
                OL_SYMBOL_KIND_KERNEL, &Kernel);
   return Kernel;
+}
+
+llvm::StringRef
+DeviceImageManager::getProgramImage(llvm::SmallString<0> &Storage) const {
+  llvm::StringRef Image = MBin->getImage();
+  llvm::StringRef CompileOpts = MBin->getString("compile-opts");
+  if (CompileOpts.empty())
+    return Image;
+
+  // olCreateProgram takes no build options, but the Level Zero plugin reads
+  // them from an OffloadBinary container.
+  llvm::object::OffloadBinary::OffloadingImage Inner;
+  Inner.TheImageKind = MBin->getImageKind();
+  Inner.TheOffloadKind = MBin->getOffloadKind();
+  Inner.StringData["triple"] = MBin->getTriple();
+  Inner.StringData["compile-opts"] = CompileOpts;
+  Inner.Image = llvm::MemoryBuffer::getMemBuffer(
+      Image, /*BufferName=*/"", /*RequiresNullTerminator=*/false);
+  Storage = llvm::object::OffloadBinary::write(Inner);
+  return Storage;
 }
 
 } // namespace detail

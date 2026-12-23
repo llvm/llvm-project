@@ -107,6 +107,30 @@ space attributes for pointers:
 //TODO: add support for __attribute__((opencl_global_host)) and __attribute__((opencl_global_device)).
 ```
 
+## Options for Intel device compilers
+
+SPIR-V device code can be compiled ahead of time for Intel GPUs by `ocloc` or for Intel CPUs by `opencl-aot`.
+For just-in-time compilation, the upstream liboffload Level Zero plugin reads build flags from the device image and passes them to `zeModuleCreate`.
+Liboffload does not currently pass these flags to an OpenCL JIT compiler.
+
+| Option                 | Ahead of time                        | Just in time                      |
+| ---------------------- | ------------------------------------ | --------------------------------- |
+| `-Xintel-backend <arg>` | build flag (`ocloc -options`, `opencl-aot --bo`) | build flag recorded in the device image |
+| `-Xocloc <arg>`        | `ocloc` argument                     | ignored                           |
+| `-Xopencl-aot <arg>`   | `opencl-aot` argument                | ignored                           |
+
+Each option passes exactly one argument, which is never split on whitespace.
+With the default `-fgpu-rdc`, pass the options to the link command because that is when device code is finalized.
+With `-fno-gpu-rdc`, pass them to the compile command instead because each translation unit's device code is finalized there.
+For example, with the default RDC mode:
+
+```console
+clang++ -fsycl --offload-arch=xe-bmg-g21 a.cpp \
+  -Xintel-backend -ze-opt-large-register-file -Xocloc -v
+```
+
+`--offload-arch` does not accept Intel CPUs for SYCL currently, so `-Xopencl-aot` only has an effect if an input object file contains device code for one or when invoking `clang --sycl-link` directly with an Intel CPU architecture.
+
 ## Non-relocatable device code
 
 By default, SYCL device code is compiled in Relocatable Device Code (RDC) mode:

@@ -36,6 +36,8 @@ USAGE: clang-sycl-linker [options] <input bitcode files>
 
 OPTIONS:
   --arch=<arch>           The device architecture
+  --backend-options=<value>
+                          Build flags for the Intel device compiler. Passed to ocloc or opencl-aot, or embedded in a device image that is compiled just in time. Can be repeated.
   --code=<device>         Specify a real device to compile ahead of time for. Can be repeated. Without it, a real --arch is compiled ahead of time and a virtual one is kept for just-in-time compilation.
   --dry-run               Print generated commands without running.
   -help-hidden            Display all available options
@@ -134,6 +136,17 @@ clang-sycl-linker --triple=spirv64 --arch=igca_30r --code=xe-mtl-u --code=xe-mtl
 ocloc also embeds the virtual architecture code (SPIR-V) in its output, so that
 the device image can be compiled just in time for compatible GPUs not listed in
 `--code`; `--no-embed-virtual-arch` drops it (`ocloc -exclude_ir`).
+
+### Passing options to the Intel device compiler
+
+Each `--backend-options=`, `--ocloc-options=` and `--opencl-aot-options=` carries one argument, which is never split:
+
+- The `--backend-options=` values are build flags for the device compiler.
+  They are joined with spaces and passed as `ocloc -options "<flags>"` or `opencl-aot --bo="<flags>"`.
+  If the device image is compiled just in time, they are recorded in its `compile-opts` entry, which the liboffload Level Zero plugin passes to the device compiler.
+- The `--ocloc-options=` and `--opencl-aot-options=` values are passed to the given tool as they are, and ignored if it isn't run.
+
+The clang driver emits them for `-Xintel-backend`, `-Xocloc` and `-Xopencl-aot`, without checking whether the given tool is run.
 
 ### Linking with Device Libraries
 

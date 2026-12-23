@@ -29,11 +29,19 @@ class ScopedBinaryRegistration {
 public:
   explicit ScopedBinaryRegistration(llvm::ArrayRef<llvm::StringRef> KernelNames,
                                     llvm::StringRef Triple = DefaultImageTriple)
-      : MBinary(createSYCLDeviceBinary(KernelNames, llvm::object::IMG_SPIRV,
-                                       llvm::object::OFK_SYCL, Triple)) {
+      : ScopedBinaryRegistration(
+            createSYCLDeviceBinary(KernelNames, llvm::object::IMG_SPIRV,
+                                   llvm::object::OFK_SYCL, Triple)) {}
+
+  explicit ScopedBinaryRegistration(llvm::SmallString<0> Binary)
+      : MBinary(std::move(Binary)) {
     sycl::detail::ProgramAndKernelManager::getInstance().registerFatBin(
         MBinary.data(), MBinary.size());
   }
+
+  ScopedBinaryRegistration(const ScopedBinaryRegistration &) = delete;
+  ScopedBinaryRegistration &
+  operator=(const ScopedBinaryRegistration &) = delete;
 
   ~ScopedBinaryRegistration() {
     sycl::detail::ProgramAndKernelManager::getInstance().unregisterFatBin(

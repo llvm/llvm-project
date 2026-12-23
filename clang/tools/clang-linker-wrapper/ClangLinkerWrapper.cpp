@@ -1229,7 +1229,8 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (TT.getArch() == Triple::ArchType::UnknownArch)
       DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_compiler_arg_EQ),
                        Args.MakeArgString(Arg));
-    else if (Value.empty())
+    // Without a '=' this is a plain value. `<triple>=` is an empty argument.
+    else if (!Arg.contains('='))
       DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_compiler_arg_EQ),
                        Args.MakeArgString(Triple));
     else if (TT.isCompatibleWith(CurrentTT))

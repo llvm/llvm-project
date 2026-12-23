@@ -1097,6 +1097,20 @@ def Xcuda_fatbinary : Separate<["-"], "Xcuda-fatbinary">,
 def Xcuda_ptxas : Separate<["-"], "Xcuda-ptxas">,
   HelpText<"Pass <arg> to the ptxas assembler">, MetaVarName<"<arg>">,
   Visibility<[ClangOption, CLOption]>;
+def Xintel_backend : Separate<["-"], "Xintel-backend">,
+  HelpText<"Pass the build flag <arg> to the Intel device compiler that "
+           "consumes SPIR-V, both ahead of time and just in time">,
+  MetaVarName<"<arg>">,
+  Visibility<[ClangOption, CLOption]>;
+def Xocloc : Separate<["-"], "Xocloc">,
+  HelpText<"Pass <arg> to ocloc when compiling ahead of time for Intel GPUs">,
+  MetaVarName<"<arg>">,
+  Visibility<[ClangOption, CLOption]>;
+def Xopencl_aot : Separate<["-"], "Xopencl-aot">,
+  HelpText<"Pass <arg> to opencl-aot when compiling ahead of time for Intel "
+           "CPUs">,
+  MetaVarName<"<arg>">,
+  Visibility<[ClangOption, CLOption]>;
 def Xopenmp_target : Separate<["-"], "Xopenmp-target">, Group<CompileOnly_Group>,
   HelpText<"Pass <arg> to the target offloading toolchain.">, MetaVarName<"<arg>">;
 def Xopenmp_target_EQ : JoinedAndSeparate<["-"], "Xopenmp-target=">, Group<CompileOnly_Group>,

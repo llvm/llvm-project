@@ -124,6 +124,25 @@
 ; RUN:   | FileCheck %s --check-prefix=AOT-INTEL-OCLOC-OPTIONS --strict-whitespace
 ; AOT-INTEL-OCLOC-OPTIONS: "{{.*}}ocloc{{.*}}" {{.*}}-device xe-bmg-g21 "-a -b" -c d "\"-e -f\"" "" "-g{{\t}}-h" -output
 ;
+; Test that all --backend-options are joined into one -options value for ocloc,
+; and that they are not embedded in the device image.
+; RUN: clang-sycl-linker --dry-run -v --module-split-mode=link_unit -arch=xe-bmg-g21 %t/input1.bc -o %t/aot-gpu-bo.out 2>&1 \
+; RUN:     --backend-options=-x --backend-options="-y z" --ocloc-options=-options --ocloc-options=-w \
+; RUN:   | FileCheck %s --check-prefix=AOT-INTEL-GPU-BACKEND-OPTIONS
+; AOT-INTEL-GPU-BACKEND-OPTIONS:      "{{.*}}ocloc{{.*}}" {{.*}}-device xe-bmg-g21 -options "-x -y z" -options -w -output
+; AOT-INTEL-GPU-BACKEND-OPTIONS-NEXT: sycl-bundle: image kind: o, triple: spirv64-unknown-unknown, arch: xe-bmg-g21{{$}}
+;
+; Test that --backend-options are embedded in a device image compiled just in
+; time, and that --ocloc-options and --opencl-aot-options are not.
+; RUN: clang-sycl-linker --dry-run -v --module-split-mode=link_unit %t/input1.bc -o %t/jit-bo.out 2>&1 \
+; RUN:     --backend-options=-x --backend-options="-y z" --ocloc-options=-w --opencl-aot-options=-v \
+; RUN:   | FileCheck %s --check-prefix=JIT-BACKEND-OPTIONS
+; JIT-BACKEND-OPTIONS: sycl-bundle: image kind: spv, triple: spirv64-unknown-unknown, arch: , compile-opts: -x -y z{{$}}
+; RUN: clang-sycl-linker %t/input1.bc -o %t/jit-bo.out --backend-options=-x --backend-options="-y z"
+; RUN: obj2yaml %t/jit-bo.out | FileCheck %s --check-prefix=JIT-BACKEND-OPTIONS-IMAGE
+; JIT-BACKEND-OPTIONS-IMAGE:      Key: compile-opts
+; JIT-BACKEND-OPTIONS-IMAGE-NEXT: Value: '-x -y z'
+;
 ; Test that an IGCA target is compiled ahead of time with one ocloc call for its
 ; --code list.
 ; RUN: clang-sycl-linker --dry-run -v --module-split-mode=link_unit -arch=igca_30r --code=xe-mtl-u --code=xe-mtl-h %t/input1.bc %t/input2.bc -o %t/aot-igca.out 2>&1 \
@@ -168,11 +187,12 @@
 ; AOT-INTEL-CPU-NEXT: sycl-bundle: image kind: o, triple: spirv64-unknown-unknown, arch: graniterapids
 ; AOT-INTEL-CPU-NOT:  {{.+}}
 ;
-; Test that all --opencl-aot-options are passed to opencl-aot unsplit.
+; Test that all --opencl-aot-options are passed to opencl-aot unsplit, and that
+; all --backend-options are joined into one --bo value.
 ; RUN: clang-sycl-linker --dry-run -v --module-split-mode=link_unit -arch=graniterapids %t/input1.bc -o %t/aot-cpu-bo.out 2>&1 \
-; RUN:     --opencl-aot-options=-a --opencl-aot-options="b c" --opencl-aot-options= \
+; RUN:     --backend-options=-x --backend-options="-y z" --opencl-aot-options=-a --opencl-aot-options="b c" --opencl-aot-options= \
 ; RUN:   | FileCheck %s --check-prefix=AOT-INTEL-OPENCL-AOT-OPTIONS
-; AOT-INTEL-OPENCL-AOT-OPTIONS:      "{{.*}}opencl-aot{{.*}}" --device=cpu -a "b c" "" -o
+; AOT-INTEL-OPENCL-AOT-OPTIONS:      "{{.*}}opencl-aot{{.*}}" --device=cpu "--bo=-x -y z" -a "b c" "" -o
 ; AOT-INTEL-OPENCL-AOT-OPTIONS-NEXT: sycl-bundle: image kind: o, triple: spirv64-unknown-unknown, arch: graniterapids{{$}}
 ;
 ; Test that AOT temp file names ("<stem>-<unique>.spv"/"<stem>-<unique>.out")
