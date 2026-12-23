@@ -35,3 +35,8 @@ ly f0, 0(a0) // expected-error:4 {{register must be a GPR}}
 ly a0, 0(f0) // expected-error:10 {{register must be a GPR excluding zero (x0)}}
 sy f0, 0(a0) // expected-error:4 {{register must be a GPR}}
 yaddi f0, a0, 0 // expected-error:7 {{register must be a GPR}}
+
+/// Capability atomics require Zalrsc / Zaamo.
+lr.y a0, (a1) // expected-error:1 {{instruction requires the following: 'Zalrsc' (Load-Reserved/Store-Conditional)}}
+sc.y a0, a1, (a2) // expected-error:1 {{instruction requires the following: 'Zalrsc' (Load-Reserved/Store-Conditional)}}
+amoswap.y a0, a1, (a2) // expected-error:1 {{instruction requires the following: 'Zaamo' (Atomic Memory Operations)}}

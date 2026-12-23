@@ -157,6 +157,21 @@ def SY : Store_rri<0b010, "sy", YGPR, opcode=OPC_RVY_A>,
 } // Predicates = [HasYInstructions]
 
 //
+// Zalrsc and Zaamo Capability Instructions
+//
+let Predicates = [HasYInstructions, HasStdExtZalrsc] in {
+defm LR_Y : LR_r_aq_rl<0b011, "lr.y", YGPR, OPC_RVY_A>,
+            Sched<[/* TODO: WriteAtomicLDY, ReadAtomicLDY */]>;
+defm SC_Y : SC_r_aq_rl<0b011, "sc.y", YGPR, OPC_RVY_A>,
+            Sched<[/* TODO: WriteAtomicSTY, ReadAtomicSTY, ReadAtomicSTY */]>;
+} // Predicates = [HasYInstructions, HasStdExtZalrsc]
+
+let Predicates = [HasYInstructions, HasStdExtZaamo] in {
+defm AMOSWAP_Y : AMO_rr_aq_rl<0b00001, 0b011, "amoswap.y", YGPR, OPC_RVY_A>,
+                 Sched<[/* TODO: WriteAtomicY, ReadAtomicYA, ReadAtomicYD */]>;
+} // Predicates = [HasYInstructions, HasStdExtZaamo]
+
+//
 // Zcy: Compressed capability loads/stores using Zcf/Zcd encodings.
 // These only exist in RVY capability pointer mode, not in RVI compatibility mode.
 //
