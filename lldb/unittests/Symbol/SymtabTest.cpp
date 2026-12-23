@@ -888,8 +888,11 @@ TEST_F(SymtabTest, TestMachOGetUUIDDoesntLockTheModule) {
   }
   std::future<UUID> uuid =
       std::async(std::launch::async, [&] { return objfile->GetUUID(); });
+  // GetUUID() returns right away unless it waits for the module's mutex, which
+  // the holder keeps until after this.  The wait only bounds that deadlock, so
+  // make it long enough that a slow, loaded machine can't fail.
   const bool finished =
-      uuid.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
+      uuid.wait_for(std::chrono::minutes(5)) == std::future_status::ready;
   {
     std::lock_guard<std::mutex> lock(mutex);
     release = true;

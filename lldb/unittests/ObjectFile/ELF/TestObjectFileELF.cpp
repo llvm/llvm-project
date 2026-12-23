@@ -536,7 +536,10 @@ Sections:
   locked.get_future().wait();
   std::future<AddressClass> address_class = std::async(
       std::launch::async, [&] { return objfile->GetAddressClass(0x1000); });
-  const bool finished = address_class.wait_for(std::chrono::seconds(10)) ==
+  // GetAddressClass() returns right away unless it waits for the module's
+  // mutex, which the holder keeps until after this.  The wait only bounds that
+  // deadlock, so make it long enough that a slow, loaded machine can't fail.
+  const bool finished = address_class.wait_for(std::chrono::minutes(5)) ==
                         std::future_status::ready;
   release.set_value();
   holder.join();
