@@ -29,11 +29,7 @@ constexpr int64_t DEFAULT_SUBGROUP_SIZE = 16;
 /// DEFAULT_SUBGROUP_SIZE if no chip attribute is attached or the chip is not
 /// recognized.
 static int64_t getSubgroupSize(Operation *op) {
-  auto chipStr = xegpu::getChipStr(op);
-  if (!chipStr)
-    return DEFAULT_SUBGROUP_SIZE;
-  const xegpu::uArch::uArch *targetUArch =
-      xegpu::uArch::getUArch(chipStr.value());
+  const xegpu::uArch::uArch *targetUArch = xegpu::getUArch(op);
   if (!targetUArch)
     return DEFAULT_SUBGROUP_SIZE;
   return targetUArch->getSubgroupSize();
