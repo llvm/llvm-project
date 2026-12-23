@@ -1879,12 +1879,12 @@ DenseElementsAttr mulBinaryFolder(DenseElementsAttr lhs, DenseElementsAttr rhs,
     if (llvm::isa<IntegerType>(ty.getElementType())) {
       APInt l = lhs.getSplatValue<APInt>();
       APInt r = rhs.getSplatValue<APInt>();
+      auto bitwidth = ty.getElementType().getIntOrFloatBitWidth();
 
       if (shift == 0) {
-        return DenseElementsAttr::get(ty, l * r);
+        return DenseElementsAttr::get(ty, l.sext(bitwidth) * r.sext(bitwidth));
       }
 
-      auto bitwidth = ty.getElementType().getIntOrFloatBitWidth();
       const std::optional<APInt> result = mulInt(l, r, shift, bitwidth);
       if (!result)
         return {};

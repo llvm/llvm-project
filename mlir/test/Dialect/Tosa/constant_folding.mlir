@@ -630,6 +630,32 @@ func.func @fold_mul_splat_i8() -> tensor<10xi32> {
 
 // -----
 
+// CHECK-LABEL: @fold_mul_splat_i8_widening_no_shift
+func.func @fold_mul_splat_i8_widening_no_shift() -> tensor<10xi32> {
+  %lhs = "tosa.const"() <{values = dense<127> : tensor<10xi8>}> : () -> tensor<10xi8>
+  %rhs = "tosa.const"() <{values = dense<-128> : tensor<10xi8>}> : () -> tensor<10xi8>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %mul = tosa.mul %lhs, %rhs, %shift : (tensor<10xi8>, tensor<10xi8>, tensor<1xi8>) -> tensor<10xi32>
+  // CHECK: %[[RESULT:.+]] = tosa.const values(dense<-16256> : tensor<10xi32>)
+  // CHECK: return %[[RESULT]]
+  return %mul : tensor<10xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @fold_mul_splat_i16_widening_no_shift
+func.func @fold_mul_splat_i16_widening_no_shift() -> tensor<10xi32> {
+  %lhs = "tosa.const"() <{values = dense<-1> : tensor<10xi16>}> : () -> tensor<10xi16>
+  %rhs = "tosa.const"() <{values = dense<1> : tensor<10xi16>}> : () -> tensor<10xi16>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %mul = tosa.mul %lhs, %rhs, %shift : (tensor<10xi16>, tensor<10xi16>, tensor<1xi8>) -> tensor<10xi32>
+  // CHECK: %[[RESULT:.+]] = tosa.const values(dense<-1> : tensor<10xi32>)
+  // CHECK: return %[[RESULT]]
+  return %mul : tensor<10xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @fold_mul_splat_f32
 func.func @fold_mul_splat_f32() -> tensor<10xf32> {
   %one = "tosa.const"() <{values = dense<3.0> : tensor<10xf32>}> : () -> tensor<10xf32>
