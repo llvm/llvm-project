@@ -1,0 +1,3 @@
+## Test substitutions populated via lit's LLVMConfig.use_clang().
+# RUN: cp -f %S/Inputs/lit-substitutions.cpp %t.cpp && %update_cc_test_checks %t.cpp
+# RUN: diff -u %S/Inputs/lit-substitutions.cpp.expected %t.cpp
