@@ -57,8 +57,8 @@ public:
   [[nodiscard]] static utc_time<common_type_t<_Duration, seconds>> to_utc(const gps_time<_Duration>& __time) noexcept {
     using _Rp                    = common_type_t<_Duration, seconds>;
     _Duration __time_since_epoch = __time.time_since_epoch();
-    _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(__time_since_epoch >= utc_time<_Rp>::min().time_since_epoch() + __offset,
-                                          "the GPS to UTC conversion would underflow");
+    _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(__time_since_epoch <= utc_time<_Rp>::max().time_since_epoch() - __offset,
+                                          "the GPS to UTC conversion would overflow");
 
     return utc_time<_Rp>{__time_since_epoch + __offset};
   }
@@ -68,8 +68,8 @@ public:
   from_utc(const utc_time<_Duration>& __time) noexcept {
     using _Rp                    = common_type_t<_Duration, seconds>;
     _Duration __time_since_epoch = __time.time_since_epoch();
-    _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(__time_since_epoch <= utc_time<_Rp>::max().time_since_epoch() - __offset,
-                                          "the UTC to GPS conversion would overflow");
+    _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(__time_since_epoch >= utc_time<_Rp>::min().time_since_epoch() + __offset,
+                                          "the UTC to GPS conversion would underflow");
 
     return gps_time<_Rp>{__time_since_epoch - __offset};
   }
