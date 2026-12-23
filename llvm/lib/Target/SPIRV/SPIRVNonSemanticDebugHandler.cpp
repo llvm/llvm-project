@@ -680,7 +680,7 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarType(
     if (!IsFloat)
       Operands.push_back(MCOperand::createImm(0));
   }
-  if (MCRegister Reg = MAI.findType(Opcode, Operands); Reg.isValid())
+  if (MCRegister Reg = MAI.findType(Opcode, Operands))
     return Reg;
 
   // A non-semantic instruction "has no semantic impact, and can be safely
