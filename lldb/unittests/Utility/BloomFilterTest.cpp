@@ -52,8 +52,8 @@ TEST(BloomFilterTest, FalsePositiveRate) {
   EXPECT_LT(false_positives, trials * 12 / 1000);
 }
 
-// Small filters keep the false positive rate that they were sized for. With
-// plain double hashing, (h1 + i * h2) % num_bits, a filter of a few words had
+// Small filters keep the false positive rate that they were sized for.  With
+// plain double hashing, (h1 + i * h2) % num_bits, a filter of a few words has
 // only a few thousand probe patterns, and about 20 times that rate.
 TEST(BloomFilterTest, SmallFiltersFalsePositiveRate) {
   constexpr double kRate = 1e-4;
@@ -247,8 +247,8 @@ TEST(BloomFilterTest, DecodeRejectsABadHeader) {
 TEST(BloomFilterTest, EncodedWordsAreAligned) {
   BloomFilter filter(100, 0.01);
   filter.Insert("a");
-  // Encode after an odd number of bytes, the words must still be 8 byte
-  // aligned relative to the start of the encoder.
+  // Encode after an odd number of bytes: the words must still be 8-byte
+  // aligned relative to the start of the encoder's data.
   DataEncoder encoder(lldb::eByteOrderLittle, /*addr_size=*/8);
   encoder.AppendU8(1);
   filter.Encode(encoder);
@@ -336,7 +336,7 @@ TEST(BloomFilterTest, DecodeChecksTheSizeLimit) {
   EXPECT_TRUE(largest.IsReadOnlyView());
   EXPECT_EQ(largest.GetNumBits(), BloomFilter::kMaxNumBits);
   EXPECT_EQ(offset, kHeaderSize + kMaxNumWords * 8);
-  // Nothing was inserted, the words are zero.
+  // Nothing was inserted; the words are zero.
   EXPECT_FALSE(largest.MayContain("anything"));
 
   set_num_words(kMaxNumWords + 1);
@@ -367,11 +367,6 @@ TEST(BloomFilterTest, DecodeCopiesWhenTheBitsCannotBeUsedInPlace) {
   EXPECT_TRUE(decoded.MayContain("a"));
 }
 
-// The hash function and the probing scheme are part of the format of the cache
-// files, which are shared by LLDBs of different versions: a change to either
-// would make every existing file rule out names that it has. kFormatVersion has
-// to change with them, and this test shows that it must: the expected values
-// are fixed.
 // Decode() skips the padding that Encode() adds after other data, whatever
 // the offset, and uses the words in place only if they are in memory at an
 // aligned address.
@@ -426,6 +421,11 @@ TEST(BloomFilterTest, DecodeCopiesWhenTheAddressIsNotAligned) {
   EXPECT_TRUE(decoded.MayContain("a"));
 }
 
+// The hash function and the probing scheme are part of the format of the cache
+// files, which lldbs of different versions share: a change to either, or to
+// LLVM's xxh3_64bits(), would make every existing file rule out names that it
+// has.  The expected values here are fixed, so such a change fails this test;
+// update them and kFormatVersion together.
 TEST(BloomFilterTest, HashAndProbesAreTheFormat) {
   EXPECT_EQ(BloomFilter::kFormatVersion, 1u);
   // The hash of the empty string, a short one, and ones of different lengths,

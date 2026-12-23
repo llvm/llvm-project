@@ -20,18 +20,20 @@
 namespace lldb_private {
 
 /// A Bloom filter for strings: no false negatives, and a false positive rate
-/// chosen when the filter is created. The hash function and probing scheme are
-/// part of the serialized format; changing them requires bumping
+/// chosen when the filter is created.  The hash function and probing scheme
+/// are part of the serialized format; changing them requires bumping
 /// kFormatVersion.
 ///
-/// A filter either owns its bits (when built) or is a read-only view of bits
-/// stored elsewhere (when decoded from a memory mapped cache file). A view
-/// never writes its bits, so the mapped pages stay clean.
+/// A filter either owns its bits (when built, or decoded as a copy) or is a
+/// read-only view of bits stored elsewhere (when decoded with a buffer to keep
+/// alive, e.g. a memory mapped cache file).  A view never writes its bits, so
+/// the mapped pages stay clean.
 class BloomFilter {
 public:
-  /// The version that Encode() writes and the only one Decode() reads. It
-  /// covers the hash function and probing scheme. Cache file names should
-  /// include it; see Symtab::GetBloomFilterCacheKey().
+  /// The version that Encode() writes and the only one Decode() reads.  It
+  /// covers the encoding, the hash function and the probing scheme: a filter
+  /// probed differently from how it was built rules out names it has.  Cache
+  /// file names should include it; see Symtab::GetBloomFilterCacheKey().
   static constexpr uint32_t kFormatVersion = 1;
 
   /// The probes map 32 bit values onto the bits, so a filter has at most 2^32
@@ -40,30 +42,35 @@ public:
 
   BloomFilter() = default;
 
-  /// Size a filter for \a num_entries strings at about \a false_positive_rate
-  /// (in (0, 1), clamped to [2^-64, 1/2], the range the hash count allows).
-  /// The filter has at most kMaxNumBits bits.
+  /// Size a filter for \a num_entries strings at about
+  /// \a false_positive_rate, which must be in (0, 1).  The rate is clamped to
+  /// [2^-64, 1/2], the range the hash count allows.  The filter has at most
+  /// kMaxNumBits bits; past that size, more strings mean a higher false
+  /// positive rate.
   BloomFilter(size_t num_entries, double false_positive_rate);
 
-  /// The size in bits of BloomFilter(num_entries, false_positive_rate).
+  /// Return the size in bits of BloomFilter(\a num_entries,
+  /// \a false_positive_rate), without allocating it.
   static uint64_t GetNumBitsFor(size_t num_entries, double false_positive_rate);
 
-  /// Does nothing for a read-only view.
+  /// Add \a str.  This does nothing for a read-only view or a filter without
+  /// storage.
   void Insert(llvm::StringRef str);
 
-  /// \return
-  ///   false if \a str was definitely not inserted. A filter without storage
-  ///   always returns true.
+  /// Return false if \a str was definitely not inserted, true if it may have
+  /// been.  A filter without storage can't rule anything out, so it always
+  /// returns true.
   bool MayContain(llvm::StringRef str) const;
 
-  /// The hash that all probes derive from. It doesn't depend on the filter, so
-  /// a lookup over several filters can hash once and call MayContainHash().
+  /// Return the hash that all of \a str's probes derive from.  It doesn't
+  /// depend on the filter, so a lookup in several filters can hash a string
+  /// once and call MayContainHash() on each.
   static uint64_t Hash(llvm::StringRef str);
 
-  /// MayContain() for a hash from Hash().
+  /// Like MayContain(), for a \a hash from Hash().
   bool MayContainHash(uint64_t hash) const;
 
-  /// True if the filter has storage.
+  /// Return true if the filter has storage, i.e. it was sized or decoded.
   bool IsValid() const { return GetNumWords() != 0; }
 
   bool IsReadOnlyView() const { return m_backing != nullptr; }
@@ -81,23 +88,31 @@ public:
     m_num_hashes = 0;
   }
 
+  /// Write the filter to \a encoder, in the encoder's byte order.  The words
+  /// are 8-byte aligned relative to the start of the encoder's data, so a
+  /// filter written anywhere in a cache file can be used in place when the
+  /// file is mapped.
   void Encode(DataEncoder &encoder) const;
 
-  /// Deserialize a filter written by Encode().
+  /// Decode a filter written by Encode().  \a data has to start where the
+  /// encoder's data did, or a multiple of 8 bytes into it, as the padding
+  /// before the words aligns them relative to that start.
   ///
   /// \param[in] backing
-  ///   If not null, the filter becomes a read-only view of the bits in \a data
-  ///   and holds \a backing to keep them alive (e.g. the memory mapped file
-  ///   \a data points into). If the bits aren't aligned or aren't in host byte
-  ///   order they are copied instead and \a backing is dropped.
+  ///     If not null, the filter becomes a read-only view of the words in
+  ///     \a data and holds \a backing to keep them alive (e.g. the memory
+  ///     mapped file \a data points into).  If the words aren't 8-byte
+  ///     aligned in memory or aren't in the host's byte order, they are
+  ///     copied instead and \a backing is dropped.
   ///
   /// \return
-  ///   true if a valid filter was decoded; otherwise the filter is cleared.
+  ///     True if a valid filter was decoded; otherwise the filter is cleared.
   bool Decode(const DataExtractor &data, lldb::offset_t *offset_ptr,
               std::shared_ptr<const void> backing = nullptr);
 
 private:
-  /// Visit the bit positions for \a hash. \a callback returns false to stop.
+  /// Call \a callback with each bit position that \a hash probes, until it
+  /// returns false.  Return false if it did.
   template <typename Callback>
   bool ForEachBit(uint64_t hash, Callback callback) const;
 
@@ -113,6 +128,8 @@ private:
   /// The bits, when m_backing isn't null.
   const uint64_t *m_view = nullptr;
   size_t m_view_num_words = 0; // Number of 64-bit words
+  /// Keeps the memory that m_view points into alive.  Not null exactly when
+  /// this filter is a read-only view.
   std::shared_ptr<const void> m_backing;
   uint32_t m_num_hashes = 0;
 };

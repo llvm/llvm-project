@@ -23,10 +23,11 @@ using namespace lldb_private;
 namespace {
 constexpr llvm::StringLiteral kIdentifierBloomFilter("BLMF");
 // Alignment of the encoded words, so a mapped filter can use them in place.
-// Part of the format: alignof(uint64_t) is 4 for some 32-bit targets, and
-// builds that share a cache directory have to read each other's files.
+// It is part of the format, not alignof(uint64_t), which is 4 for some 32-bit
+// targets: builds that share a cache directory have to read each other's files.
 constexpr size_t kWordAlignment = 8;
-// Decode() rejects more as corrupt; each is another probe in every lookup.
+// Each hash is another probe in every lookup, and 64 already gives a rate of
+// 2^-64.  Decode() rejects more as corrupt.
 constexpr uint32_t kMaxNumHashes = 64;
 constexpr uint64_t kMaxNumWords = BloomFilter::kMaxNumBits / 64;
 // 2^64 divided by the golden ratio: the step of the splitmix64 sequence.
@@ -42,8 +43,8 @@ inline uint64_t Remix(uint64_t x) {
   return x;
 }
 
-/// Maps the top 32 bits of \a x onto [0, n) with a multiply instead of a
-/// division. \a n must be at most 2^32.
+/// Map the top 32 bits of \a x onto [0, n) with a multiply instead of a
+/// division.  \a n must be at most 2^32.
 inline uint64_t ReduceToRange(uint64_t x, uint64_t n) {
   return ((x >> 32) * n) >> 32;
 }
@@ -56,10 +57,11 @@ struct FilterSize {
 FilterSize GetFilterSize(size_t num_entries, double false_positive_rate) {
   assert(false_positive_rate > 0 && false_positive_rate < 1 &&
          "the false positive rate must be between 0 and 1, exclusive");
-  // Optimal size: n * -ln(p) / ln(2)^2 bits and -log2(p) hashes. The hash
-  // count is clamped to [1, kMaxNumHashes], so clamp p to the matching
-  // [2^-kMaxNumHashes, 1/2]; that also keeps a NaN or out of range p from
-  // making the size infinite or negative.
+  // The optimal filter for n = num_entries strings at a false positive rate
+  // of p = false_positive_rate has n * -ln(p) / ln(2)^2 bits and -log2(p)
+  // hashes.  The hash count is clamped to [1, kMaxNumHashes], so clamp p to
+  // the matching [2^-kMaxNumHashes, 1/2]; that also keeps a NaN or out of
+  // range p from making the size infinite or negative.
   const double min_rate = std::ldexp(1.0, -static_cast<int>(kMaxNumHashes));
   if (!(false_positive_rate >= min_rate)) // Also true for a NaN.
     false_positive_rate = min_rate;
@@ -139,10 +141,10 @@ bool BloomFilter::MayContainHash(uint64_t hash) const {
 /// uint8_t padding[];  // Zeros, to align the words to 8 bytes
 /// uint64_t words[num_words];
 ///
-/// The words are in the byte order of the encoder. The padding aligns them
+/// The words are in the byte order of the encoder.  The padding aligns them
 /// relative to the start of the encoder's data, so a filter encoded to a file
 /// can be used in place when the file is memory mapped (mappings are page
-/// aligned).
+/// aligned).  Decode() has to be given data that starts at the same place.
 void BloomFilter::Encode(DataEncoder &encoder) const {
   encoder.AppendData(kIdentifierBloomFilter);
   encoder.AppendU32(kFormatVersion);
@@ -172,6 +174,8 @@ bool BloomFilter::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr,
   if (num_hashes == 0 || num_hashes > kMaxNumHashes || num_words == 0 ||
       num_words > kMaxNumWords)
     return false;
+  // Skip Encode()'s padding.  It aligns the words relative to the start of
+  // the data, which isn't always 8-byte aligned in memory.
   *offset_ptr = llvm::alignTo(*offset_ptr, kWordAlignment);
   if (!data.ValidOffsetForDataOfSize(*offset_ptr, uint64_t(num_words) * 8))
     return false;
