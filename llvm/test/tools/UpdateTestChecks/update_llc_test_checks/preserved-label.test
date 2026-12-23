@@ -1,0 +1,23 @@
+# REQUIRES: x86-registered-target
+
+# RUN: cp %S/Inputs/preserved-label.ll %t.ll
+# RUN: %update_llc_test_checks %t.ll 2>&1 | FileCheck %s
+# RUN: diff -u %S/Inputs/preserved-label.ll %t.ll
+# RUN: %update_llc_test_checks --function bar %t.ll
+# RUN: FileCheck %s --check-prefix=BAR < %t.ll
+
+# CHECK: WARNING: Skipping update: label 'foo:' is both preserved and generated (prefixes: ASM, COMMON)
+# BAR: COMMON-LABEL: foo:
+# BAR-NOT: ASM-LABEL: foo:
+# BAR: ASM-LABEL: bar:
+
+# RUN: cp %S/Inputs/preserved-label.ll %t.disabled.ll
+# RUN: echo '; UTC_ARGS: --disable' >> %t.disabled.ll
+# RUN: echo '; ASM-LABEL: bar:' >> %t.disabled.ll
+# RUN: cp %t.disabled.ll %t.orig
+# RUN: %update_llc_test_checks --function bar %t.disabled.ll 2>&1 | FileCheck %s --check-prefix=DISABLED
+# RUN: diff -u %t.orig %t.disabled.ll
+# RUN: %update_llc_test_checks --include-generated-funcs %t.disabled.ll 2>&1 | FileCheck %s --check-prefix=DISABLED
+# RUN: diff -u %t.orig %t.disabled.ll
+
+# DISABLED: WARNING: Skipping update: label 'bar:' is both preserved and generated

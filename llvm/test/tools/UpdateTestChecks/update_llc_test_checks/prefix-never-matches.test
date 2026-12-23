@@ -2,7 +2,8 @@
 
 # RUN: cp -f %S/Inputs/prefix-never-matches.ll %t.ll
 # RUN: %update_llc_test_checks --no-generate-body-for-unused-prefixes %t.ll 2>&1 | FileCheck %s
-# RUN: FileCheck --input-file=%t.ll %s --check-prefix=OUTPUT
+# RUN: FileCheck --input-file=%t.ll %s --check-prefix=OUTPUT --implicit-check-not=A:
 
 # CHECK: WARNING: For function 'fold_v2i64', the following RUN lines will not generate checks due to conflicting output
-# OUTPUT-NOT: A:
+# OUTPUT: A-LABEL: fold_v2i64:
+# OUTPUT: B-LABEL: fold_v2i64:
