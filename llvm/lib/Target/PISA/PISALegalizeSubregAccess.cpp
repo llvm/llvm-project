@@ -29,11 +29,11 @@ using namespace llvm;
 
 namespace {
 
-class PISALegalizeSubregAccess : public MachineFunctionPass {
+class PISALegalizeSubregAccessLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  PISALegalizeSubregAccess();
+  PISALegalizeSubregAccessLegacy();
 
   StringRef getPassName() const override { return DEBUG_NAME; }
 
@@ -43,19 +43,22 @@ public:
 };
 } // end anonymous namespace
 
-char PISALegalizeSubregAccess::ID = 0;
-INITIALIZE_PASS(PISALegalizeSubregAccess, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISALegalizeSubregAccessLegacy::ID = 0;
+INITIALIZE_PASS(PISALegalizeSubregAccessLegacy, DEBUG_TYPE, DEBUG_NAME, false,
+                false)
 
-void PISALegalizeSubregAccess::getAnalysisUsage(AnalysisUsage &AU) const {
+void PISALegalizeSubregAccessLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesCFG();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-PISALegalizeSubregAccess::PISALegalizeSubregAccess() : MachineFunctionPass(ID) {
-  initializePISALegalizeSubregAccessPass(*PassRegistry::getPassRegistry());
+PISALegalizeSubregAccessLegacy::PISALegalizeSubregAccessLegacy()
+    : MachineFunctionPass(ID) {
+  initializePISALegalizeSubregAccessLegacyPass(
+      *PassRegistry::getPassRegistry());
 }
 
-bool PISALegalizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
+static bool legalizeSubregAccess(MachineFunction &MF) {
   const PISASubtarget &ST = MF.getSubtarget<PISASubtarget>();
   const PISAInstrInfo *TII = ST.getInstrInfo();
   const PISARegisterInfo *TRI = ST.getRegisterInfo();
@@ -438,8 +441,23 @@ bool PISALegalizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
   return Changed;
 }
 
+bool PISALegalizeSubregAccessLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return legalizeSubregAccess(MF);
+}
+
 namespace llvm {
-FunctionPass *createPISALegalizeSubregAccess() {
-  return new PISALegalizeSubregAccess();
+FunctionPass *createPISALegalizeSubregAccessLegacyPass() {
+  return new PISALegalizeSubregAccessLegacy();
 }
 } // end namespace llvm
+
+PreservedAnalyses
+PISALegalizeSubregAccessPass::run(MachineFunction &MF,
+                                  MachineFunctionAnalysisManager &) {
+  if (!legalizeSubregAccess(MF))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}
