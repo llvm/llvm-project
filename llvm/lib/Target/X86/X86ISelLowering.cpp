@@ -37422,7 +37422,7 @@ bool X86TargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
   if (!Subtarget.hasVLX() && !VT.is512BitVector())
     return false;
-  if (!VT.isVector() || VT.getScalarType() == MVT::i1)
+  if (!VT.isVector())
     return false;
 
   return true;
