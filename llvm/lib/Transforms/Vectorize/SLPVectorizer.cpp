@@ -692,6 +692,12 @@ public:
   /// vectorizable. We do not vectorize such trees.
   bool isTreeTinyAndNotFullyVectorizable(bool ForReduction = false) const;
 
+  /// Replaces the insertelement chain ending at \p IEI with inserts of the
+  /// scalars missing from its base and a single-source shuffle, if profitable.
+  /// If \p BeforeGraph is true, only handles single-scalar chains cheaper than
+  /// broadcast-plus-select. \returns true if replaced.
+  bool tryVectorizeInsertReuse(InsertElementInst *IEI, bool BeforeGraph);
+
   /// Checks if the graph and all its subgraphs cannot be better vectorized.
   /// It may happen, if all gather nodes are loads and they cannot be
   /// "clusterized". In this case even subgraphs cannot be vectorized more
@@ -29793,6 +29799,185 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   return Vec;
 }
 
+bool BoUpSLP::tryVectorizeInsertReuse(InsertElementInst *IEI,
+                                      bool BeforeGraph) {
+  auto *VecTy = dyn_cast<FixedVectorType>(IEI->getType());
+  if (!VecTy || VecTy->getNumElements() < 3 ||
+      !isa<InsertElementInst>(IEI->getOperand(0)) ||
+      !isValidElementType(VecTy->getElementType(), Opts.slp_revec))
+    return false;
+
+  unsigned NumElts = VecTy->getNumElements();
+  BasicBlock *BB = IEI->getParent();
+  SmallVector<InsertElementInst *> Chain;
+  APInt Written = APInt::getZero(NumElts);
+  Value *Base = IEI;
+  Value *Single = nullptr;
+  while (auto *IE = dyn_cast<InsertElementInst>(Base)) {
+    if ((IE != IEI && !IE->hasOneUse()) || IE->getParent() != BB ||
+        isDeleted(IE) || EphValues.contains(IE) ||
+        EphValues.contains(IE->getOperand(1)))
+      break;
+    std::optional<unsigned> Idx = getElementIndex(IE);
+    if (!Idx || Written[*Idx])
+      break;
+    Value *S = IE->getOperand(1);
+    if (!isa<PoisonValue>(S)) {
+      if (BeforeGraph && (isConstant(S) || (Single && S != Single)))
+        return false;
+      if (!isConstant(S))
+        Single = S;
+    }
+    Written.setBit(*Idx);
+    Chain.push_back(IE);
+    Base = IE->getOperand(0);
+  }
+  // Undef/poison bases lower as buildvectors; constants need no inserts.
+  if (Chain.size() < 2 || !Single || isa<UndefValue>(Base))
+    return false;
+
+  unsigned NumParts = TTI->getNumberOfParts(VecTy);
+  if (NumParts >= NumElts)
+    return false;
+  // Split vectors and vectors with cross-subvector insert overhead prefer
+  // broadcast and blend over insert and cross-lane permute.
+  if (BeforeGraph &&
+      (NumParts > 1 ||
+       TTI->getVectorInstrCost(Instruction::InsertElement, VecTy, CostKind,
+                               0) !=
+           TTI->getVectorInstrCost(Instruction::InsertElement, VecTy, CostKind,
+                                   NumElts - 1)))
+    return false;
+
+  // Record surviving base lanes so kept inserts cannot clobber them.
+  SmallDenseMap<Value *, unsigned> ValueToLane;
+  if (!Written.isAllOnes())
+    for (unsigned Lane : seq(NumElts))
+      if (!Written[Lane])
+        if (Value *V = findScalarElement(Base, Lane);
+            V && !isa<UndefValue>(V) && (!BeforeGraph || V == Single)) {
+          ValueToLane.try_emplace(V, Lane);
+          if (BeforeGraph)
+            break;
+        }
+  // Power-of-2 chains missing from the base let the graph broadcast off the
+  // base dependency chain.
+  if (BeforeGraph && ValueToLane.empty() &&
+      (Opts.slp_vectorize_non_power_of_2 || isPowerOf2_32(Chain.size())))
+    return false;
+
+  Type *ScalarTy = VecTy->getElementType();
+  SmallVector<int> Mask(NumElts);
+  std::iota(Mask.begin(), Mask.end(), 0);
+  APInt DemandedElts = APInt::getZero(NumElts);
+  APInt MissingElts = APInt::getZero(NumElts);
+  SmallVector<Value *> AdjustedVL(NumElts, PoisonValue::get(ScalarTy));
+  SmallVector<std::pair<Value *, unsigned>> KeptInserts;
+  SmallMapVector<Value *, APInt, 4> LanesByScalar;
+  for (InsertElementInst *IE : reverse(Chain)) {
+    unsigned Idx = *getElementIndex(IE);
+    Value *Scalar = IE->getOperand(1);
+    if (isa<UndefValue>(Scalar)) {
+      if (isa<PoisonValue>(Scalar))
+        Mask[Idx] = PoisonMaskElem;
+      else
+        KeptInserts.emplace_back(Scalar, Idx);
+      continue;
+    }
+    DemandedElts.setBit(Idx);
+    AdjustedVL[Idx] = IE;
+    LanesByScalar.try_emplace(Scalar, NumElts, 0).first->second.setBit(Idx);
+    if (auto [It, First] = ValueToLane.try_emplace(Scalar, Idx); First) {
+      MissingElts.setBit(Idx);
+      KeptInserts.emplace_back(Scalar, Idx);
+    } else {
+      Mask[Idx] = It->second;
+    }
+  }
+  if (DemandedElts.popcount() - MissingElts.popcount() < 2)
+    return false;
+
+  auto GetInsertsCost = [&](const APInt &Elts) {
+    return getScalarizationOverhead(
+        *TTI, Opts.slp_revec, ScalarTy, VecTy, Elts, /*Insert=*/true,
+        /*Extract=*/false, CostKind, /*ForPoisonSrc=*/false, AdjustedVL,
+        TTI::getVectorInstrContextHint(AdjustedVL, Elts));
+  };
+  auto GetBlendCost = [&](ArrayRef<Value *> Vals, const APInt &Selected) {
+    SmallVector<int> SelectMask(NumElts);
+    for (unsigned Lane : seq(NumElts))
+      SelectMask[Lane] = Selected[Lane] ? NumElts + Lane : Lane;
+    return getBuildVectorCost(Vals, ScalarTy) +
+           getShuffleCost(*TTI, TargetTransformInfo::SK_Select, VecTy, CostKind,
+                          SelectMask);
+  };
+
+  InstructionCost ShuffleCost = getShuffleCost(
+      *TTI, TargetTransformInfo::SK_PermuteSingleSrc, VecTy, CostKind, Mask);
+  if (!ShuffleCost.isValid())
+    return false;
+  InstructionCost ReuseCost = MissingElts.isZero()
+                                  ? ShuffleCost
+                                  : ShuffleCost + GetInsertsCost(MissingElts);
+  if (!ReuseCost.isValid())
+    return false;
+  InstructionCost SplatCost = 0;
+  APInt SingleElts = APInt::getZero(NumElts);
+  SmallVector<Value *> SingleScalars;
+  for (const auto &[Scalar, Lanes] : LanesByScalar) {
+    if (Lanes.popcount() < 2) {
+      SingleElts |= Lanes;
+      SingleScalars.push_back(Scalar);
+      continue;
+    }
+    SplatCost += GetBlendCost(SmallVector<Value *>(NumElts, Scalar), Lanes);
+  }
+  if (!SingleElts.isZero()) {
+    InstructionCost SingleCost = GetInsertsCost(SingleElts);
+    if (SingleScalars.size() >= 2) {
+      SingleScalars.resize(PowerOf2Ceil(SingleScalars.size()),
+                           PoisonValue::get(ScalarTy));
+      SingleCost =
+          std::min(SingleCost, GetBlendCost(SingleScalars, SingleElts));
+    }
+    SplatCost += SingleCost;
+  }
+  // A non-power-of-2 graph keeps a scalar insert, cancelling the kept insert.
+  if (BeforeGraph ? ShuffleCost >= SplatCost : ReuseCost > SplatCost)
+    return false;
+  InstructionCost Cost = ReuseCost - GetInsertsCost(DemandedElts);
+  LLVM_DEBUG(dbgs() << "SLP: Single-source shuffle cost for insertelement "
+                       "chain: "
+                    << Cost << ".\n");
+  if (!Cost.isValid() || Cost >= -getCostThreshold() ||
+      !DebugCounter::shouldExecute(VectorizedGraphs))
+    return false;
+
+  ORE->emit(OptimizationRemark(SV_NAME, "VectorizedList", IEI)
+            << "SLP vectorized with cost " << ore::NV("Cost", Cost));
+
+  resetCandidate();
+  Builder.SetInsertPoint(IEI);
+  auto RecordInst = [&](Value *V) {
+    if (auto *I = dyn_cast<Instruction>(V)) {
+      GatherShuffleExtractSeq.insert(I);
+      ++NumVectorInstructions;
+    }
+  };
+  Value *Vec = Base;
+  for (auto [Scalar, Lane] : KeptInserts) {
+    Vec = Builder.CreateInsertElement(Vec, Scalar, Lane);
+    RecordInst(Vec);
+  }
+  Vec = Builder.CreateShuffleVector(Vec, Mask, IEI->getName());
+  RecordInst(Vec);
+  CSEBlocks.insert(BB);
+  IEI->replaceAllUsesWith(Vec);
+  removeInstructionsAndOperands<InsertElementInst>(Chain, {});
+  Builder.ClearInsertionPoint();
+  return true;
+}
+
 void BoUpSLP::optimizeGatherSequence() {
   LLVM_DEBUG(dbgs() << "SLP: Optimizing " << GatherShuffleExtractSeq.size()
                     << " gather sequences instructions.\n");
@@ -38700,7 +38885,11 @@ bool SLPVectorizerPass::vectorizeInsertElementInst(InsertElementInst *IEI,
     return false;
   }
   LLVM_DEBUG(dbgs() << "SLP: array mappable to vector: " << *IEI << "\n");
-  return tryToVectorizeList(BuildVectorInsts, R, MaxVFOnly);
+  if (((MaxVFOnly || BuildVectorInsts.size() == 2) &&
+       R.tryVectorizeInsertReuse(IEI, /*BeforeGraph=*/true)) ||
+      tryToVectorizeList(BuildVectorInsts, R, MaxVFOnly))
+    return true;
+  return !MaxVFOnly && R.tryVectorizeInsertReuse(IEI, /*BeforeGraph=*/false);
 }
 
 template <typename T>
