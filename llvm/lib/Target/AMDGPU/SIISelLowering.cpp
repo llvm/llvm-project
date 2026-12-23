@@ -595,6 +595,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::FSIN, ISD::FCOS, ISD::FDIV}, MVT::f32, Custom);
   setOperationAction(ISD::FDIV, MVT::f64, Custom);
 
+  setOperationAction({ISD::FSIN, ISD::FCOS, ISD::FPOW}, MVT::f64, Expand);
+
   setOperationAction(ISD::BF16_TO_FP, {MVT::i16, MVT::f32, MVT::f64}, Expand);
   setOperationAction(ISD::FP_TO_BF16, {MVT::i16, MVT::f32, MVT::f64}, Expand);
 
@@ -1018,6 +1020,10 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                       MVT::v16i16, MVT::v16f16, MVT::v16bf16, MVT::v32i16,
                       MVT::v32f16, MVT::v32bf16},
                      Custom);
+
+  for (MVT VT : {MVT::v2i16, MVT::v2f16, MVT::v2bf16, MVT::v2i32, MVT::v2f32,
+                 MVT::v4i16, MVT::v4f16, MVT::v4bf16})
+    setOperationAction(ISD::ATOMIC_SWAP, VT, Legal);
 
   setOperationAction({ISD::SMULO, ISD::UMULO}, MVT::i64, Custom);
 
@@ -7528,7 +7534,11 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     MI.setDesc(TII->get(AMDGPU::COPY));
     return BB;
   case AMDGPU::ENDPGM_TRAP: {
-    if (BB->succ_empty() && std::next(MI.getIterator()) == BB->end()) {
+    if (BB->succ_empty() &&
+        next_nodbg(MachineBasicBlock::iterator(MI), BB->end(),
+                   /*SkipPseudoOp=*/false) == BB->end()) {
+      // S_ENDPGM is a terminator; keep trailing debug instructions before it.
+      BB->splice(BB->end(), BB, MI.getIterator());
       MI.setDesc(TII->get(AMDGPU::S_ENDPGM));
       MI.addOperand(MachineOperand::CreateImm(0));
       return BB;
@@ -16508,6 +16518,7 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
   case AMDGPUISD::DIV_SCALE:
   case AMDGPUISD::DIV_FMAS:
   case AMDGPUISD::DIV_FIXUP:
+  case AMDGPUISD::FDOT2:
   case AMDGPUISD::FRACT:
   case AMDGPUISD::CVT_PKRTZ_F16_F32:
   case AMDGPUISD::CVT_F32_UBYTE0:
@@ -21306,6 +21317,19 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
                               Depth + 1);
       break;
     }
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+    case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+      // Only the half preserved from vdst_in contributes known bits.
+      KnownBits KnownVDstIn;
+      VT.computeKnownBitsImpl(MI->getOperand(CvtPkF8VDstInMIIdx).getReg(),
+                              KnownVDstIn, DemandedElts, Depth + 1);
+      APInt VDstInBits =
+          getCvtPkF8VDstInBits(MI->getOperand(CvtPkF8WordSelMIIdx).getImm());
+      Known.Zero = KnownVDstIn.Zero & VDstInBits;
+      Known.One = KnownVDstIn.One & VDstInBits;
+      break;
+    }
     case Intrinsic::amdgcn_mul_u24:
     case Intrinsic::amdgcn_mul_i24: {
       Register LHS = MI->getOperand(2).getReg();
@@ -21393,8 +21417,9 @@ Align SITargetLowering::computeKnownAlignForTargetInstr(
 }
 
 Align SITargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
   if (ML) {
     // Loop rotation can make the backedge destination a block other than the
     // LoopInfo header, so prefer the block the caller is actually aligning.
@@ -21488,7 +21513,8 @@ unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
   // GFX950: Limit padding to 4 bytes (one s_nop) for blocks where an 8-byte
   // instruction could be split by the 32-byte fetch window boundary.
   // See getPrefLoopAlignment() for context.
-  if (needsFetchWindowAlignment(*MBB, TargetLowering::getPrefLoopAlignment()))
+  if (needsFetchWindowAlignment(
+          *MBB, TargetLowering::getPrefLoopAlignment(*MBB->getParent())))
     return 4;
   return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
 }
@@ -21745,13 +21771,14 @@ static bool isAtomicRMWLegalIntTy(Type *Ty) {
 }
 
 /// \return true if this atomicrmw xchg type can be selected.
-static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
+static bool isAtomicRMWLegalXChgTy(const TargetLowering &TLI,
+                                   const AtomicRMWInst *RMW) {
   Type *Ty = RMW->getType();
   if (isAtomicRMWLegalIntTy(Ty))
     return true;
 
+  const DataLayout &DL = RMW->getFunction()->getDataLayout();
   if (PointerType *PT = dyn_cast<PointerType>(Ty)) {
-    const DataLayout &DL = RMW->getFunction()->getDataLayout();
     unsigned BW = DL.getPointerSizeInBits(PT->getAddressSpace());
     return BW == 32 || BW == 64;
   }
@@ -21759,9 +21786,12 @@ static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
   if (Ty->isFloatTy() || Ty->isDoubleTy())
     return true;
 
-  if (FixedVectorType *VT = dyn_cast<FixedVectorType>(Ty)) {
-    return VT->getNumElements() == 2 &&
-           VT->getElementType()->getPrimitiveSizeInBits() == 16;
+  // TODO: Handle vectors in buffer atomic lowering.
+  if (isa<FixedVectorType>(Ty) &&
+      RMW->getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER) {
+    EVT VT = TLI.getValueType(DL, Ty);
+    return TLI.isTypeLegal(VT) &&
+           (VT.getSizeInBits() == 32 || VT.getSizeInBits() == 64);
   }
 
   return false;
@@ -21858,7 +21888,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   switch (Op) {
   case AtomicRMWInst::Xchg:
     // PCIe supports add and xchg for system atomics.
-    return isAtomicRMWLegalXChgTy(RMW)
+    return isAtomicRMWLegalXChgTy(*this, RMW)
                ? TargetLowering::AtomicExpansionKind::None
                : TargetLowering::AtomicExpansionKind::CmpXChg;
   case AtomicRMWInst::Add:

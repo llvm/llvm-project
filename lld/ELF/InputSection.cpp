@@ -88,7 +88,7 @@ InputSection::InputSection(ObjFile &file, const ELF64LE::Shdr &hdr,
                    hdr.sh_addralign, hdr.sh_entsize,
                    hdr.sh_type == SHT_NOBITS
                        ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
-                       : check(file.getSectionContents(hdr)),
+                       : file.checkOrDefault(file.getSectionContents(hdr)),
                    sectionKind) {
   shndx = &hdr - file.getELFShdrs().data();
   // We reject object files having insanely large alignments even though

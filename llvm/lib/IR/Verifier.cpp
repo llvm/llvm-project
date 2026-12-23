@@ -76,6 +76,7 @@
 #include "llvm/IR/ConstantRangeList.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/ConvergenceVerifier.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
@@ -132,7 +133,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -2897,6 +2897,19 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
     if (FP != "all" && FP != "non-leaf" && FP != "none" && FP != "reserved" &&
         FP != "non-leaf-no-reserve")
       CheckFailed("invalid value for 'frame-pointer' attribute: " + FP, V);
+  }
+
+  if (Attribute A = Attrs.getFnAttr("align-loops"); A.isValid()) {
+    StringRef S = A.getValueAsString();
+    uint64_t N;
+    if (S.getAsInteger(10, N) || !isPowerOf2_64(N)) {
+      CheckFailed("\"align-loops\" must be a power of two: " + S, V);
+    } else if (N > Value::MaximumAlignment) {
+      CheckFailed("\"align-loops\" is larger than the implementation defined "
+                  "limit: " +
+                      S,
+                  V);
+    }
   }
 
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-to-size", V);
@@ -6784,7 +6797,10 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     Type *PatternTy = Memset->getValue()->getType();
     Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
-    Check(DL.getTypeStoreSize(PatternTy) == DL.getTypeAllocSize(PatternTy),
+    TypeSize StoreSize = DL.getTypeStoreSize(PatternTy);
+    Check(!StoreSize.isZero(),
+          "zero-sized types cannot be used as memset patterns", Call);
+    Check(StoreSize == DL.getTypeAllocSize(PatternTy),
           "memset pattern type must have equal store and allocation sizes",
           Call);
     break;
