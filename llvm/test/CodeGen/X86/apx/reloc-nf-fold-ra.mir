@@ -1,0 +1,37 @@
+# RUN: llc -mtriple=x86_64 -mattr=+nf -start-after=x86-suppress-apx-for-relocation -stop-after=virt-reg-rewriter %s -o - | FileCheck %s --check-prefix=NOAPXREL
+# RUN: llc -mtriple=x86_64 -mattr=+nf -start-after=x86-suppress-apx-for-relocation -stop-after=virt-reg-rewriter %s -o - -x86-enable-apx-for-relocation=true | FileCheck %s --check-prefix=APXREL
+
+# Like reloc-nf-fold.mir, for the register allocator: the inline asm clobbers
+# every legacy GPR, so the GOT load of @g is rematerialized by folding it into
+# an ADD64rr_NF user. X86SuppressAPXForRelocation has already run, so without
+# -x86-enable-apx-for-relocation that fold must be refused.
+
+# NOAPXREL-NOT: ADD64rm_NF {{.*}}target-flags(x86-gotpcrel)
+# NOAPXREL:     ADD64rr_NF
+# NOAPXREL-NOT: ADD64rm_NF {{.*}}target-flags(x86-gotpcrel)
+# APXREL:       ADD64rm_NF killed renamable $rax, $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+
+--- |
+  @g = external global i64
+
+  define i64 @ra_nf() {
+    ret i64 0
+  }
+...
+---
+name: ra_nf
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rdi
+    %0:gr64 = COPY $rdi
+    %1:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg :: (load (s64) from got)
+    %5:gr64 = COPY %0
+    INLINEASM &"", 1, 12, implicit-def dead early-clobber $rax, 12, implicit-def dead early-clobber $rbx, 12, implicit-def dead early-clobber $rcx, 12, implicit-def dead early-clobber $rdx, 12, implicit-def dead early-clobber $rsi, 12, implicit-def dead early-clobber $rdi, 12, implicit-def dead early-clobber $rbp, 12, implicit-def dead early-clobber $r8, 12, implicit-def dead early-clobber $r9, 12, implicit-def dead early-clobber $r10, 12, implicit-def dead early-clobber $r11, 12, implicit-def dead early-clobber $r12, 12, implicit-def dead early-clobber $r13, 12, implicit-def dead early-clobber $r14, 12, implicit-def dead early-clobber $r15
+    %2:gr64 = ADD64rr_NF %0, %1
+    MOV64mr %5, 1, $noreg, 0, $noreg, %2 :: (store (s64))
+    INLINEASM &"", 1, 12, implicit-def dead early-clobber $rax, 12, implicit-def dead early-clobber $rbx, 12, implicit-def dead early-clobber $rcx, 12, implicit-def dead early-clobber $rdx, 12, implicit-def dead early-clobber $rsi, 12, implicit-def dead early-clobber $rdi, 12, implicit-def dead early-clobber $rbp, 12, implicit-def dead early-clobber $r8, 12, implicit-def dead early-clobber $r9, 12, implicit-def dead early-clobber $r10, 12, implicit-def dead early-clobber $r11, 12, implicit-def dead early-clobber $r12, 12, implicit-def dead early-clobber $r13, 12, implicit-def dead early-clobber $r14, 12, implicit-def dead early-clobber $r15
+    %3:gr64 = ADD64rr_NF %5, %1
+    $rax = COPY %3
+    RET 0, $rax
+...

@@ -168,6 +168,12 @@ static bool handleNDDOrNFInstructions(MachineFunction &MF,
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       unsigned Opcode = MI.getOpcode();
+      // An NF instruction cannot be rewritten back, as the flags may be live.
+      // getNFVariantIfClobberRemovable() does not form one that accesses a GOT
+      // slot, and foldMemoryOperandImpl() does not fold a GOT load into one.
+      assert(!((MI.getDesc().TSFlags & X86II::EVEX_NF) &&
+               hasGOTRelocMemOperand(MI)) &&
+             "Unexpected NF instruction with relocation!");
       // An EVEX GOT access gets a plain GOTPCREL, which the linker cannot
       // relax, or a GOTTPOFF that a linker without APX relocation support
       // mishandles; rewrite it to the legacy two-address form, with the
@@ -175,15 +181,18 @@ static bool handleNDDOrNFInstructions(MachineFunction &MF,
       if (isALUrmNDDWithGOTReloc(MI)) {
         LLVM_DEBUG(dbgs() << "Transform instruction with relocation type:\n  "
                           << MI);
-        Register Src = MI.getOperand(1).getReg();
+        // Take the class from the operand, not the source register, which
+        // may be a physical register or a subregister of a wider one. The
+        // COPY takes over the source with its flags and subregister.
+        MachineOperand &Src = MI.getOperand(1);
         Register Reg = MRI->createVirtualRegister(
             ST.getRegisterInfo()->constrainRegClassToNonRex2(
-                MRI->getRegClass(Src)));
+                TII->getRegClass(MI.getDesc(), 1)));
         [[maybe_unused]] MachineInstrBuilder CopyMIB =
             BuildMI(MBB, MI, MI.getDebugLoc(), TII->get(TargetOpcode::COPY),
                     Reg)
-                .addReg(Src);
-        MI.getOperand(1).setReg(Reg);
+                .add(Src);
+        Src.ChangeToRegister(Reg, /*isDef=*/false);
         MI.setDesc(TII->get(X86::getNonNDVariant(Opcode)));
         suppressEGPRRegClassInRegAndUses(MRI, MI, ST, 0);
         MI.tieOperands(0, 1);
@@ -191,8 +200,7 @@ static bool handleNDDOrNFInstructions(MachineFunction &MF,
         LLVM_DEBUG(dbgs() << "  " << MI << "\n");
         continue;
       }
-      switch (Opcode) {
-      case X86::ADD64mr_ND: {
+      if (Opcode == X86::ADD64mr_ND) {
         int MemRefBegin = X86II::getMemoryOperandNo(MI.getDesc().TSFlags);
         const MachineOperand &MO = MI.getOperand(MemRefBegin + X86::AddrDisp);
         if (MO.getTargetFlags() == X86II::MO_GOTTPOFF) {
@@ -225,15 +233,6 @@ static bool handleNDDOrNFInstructions(MachineFunction &MF,
           LLVM_DEBUG(dbgs() << "to:\n  " << *CopyMIB << "\n");
           LLVM_DEBUG(dbgs() << "  " << *NewMIB << "\n");
         }
-        break;
-      }
-      default:
-        // getNFVariantIfClobberRemovable() does not form NF instructions that
-        // access a GOT slot, so there is nothing to rewrite back.
-        assert(!((MI.getDesc().TSFlags & X86II::EVEX_NF) &&
-                 hasGOTRelocMemOperand(MI)) &&
-               "Unexpected NF instruction with relocation!");
-        break;
       }
     }
   }

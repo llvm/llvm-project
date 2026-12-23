@@ -17,13 +17,13 @@
 
 @g = external global [8 x i32]
 
-define i64 @f(i64 %x, i64 %y, ptr %o) {
-; NOAPXREL-LABEL: <f>:
+define i64 @add_g(i64 %x, i64 %y, ptr %o) {
+; NOAPXREL-LABEL: <add_g>:
 ; NOAPXREL-NOT:  {nf}
 ; NOAPXREL:      R_X86_64_{{(REX_)?}}GOTPCRELX g-0x4
 ; NOAPXREL-NOT:  R_X86_64_GOTPCREL{{$|[[:space:]]}}
 ;
-; APXREL-LABEL:  <f>:
+; APXREL-LABEL:  <add_g>:
 ; APXREL:        {nf} addq (%rip), %rdi
 ; APXREL-NEXT:   R_X86_64_GOTPCREL g-0x4
 entry:

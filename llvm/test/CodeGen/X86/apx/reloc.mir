@@ -89,9 +89,19 @@
     ret i64 undef
   }
 
-  define i64 @sub32rm_nd() {
+  define i32 @sub32rm_nd() {
+  entry:
+    ret i32 undef
+  }
+
+  define i64 @add64rm_nd_physreg() {
   entry:
     ret i64 undef
+  }
+
+  define i32 @add32rm_nd_subreg() {
+  entry:
+    ret i32 undef
   }
 ...
 ---
@@ -343,4 +353,37 @@ body: |
 # APXREL: %1:gr32 = SUB32rm_ND %0,
 # NOAPXREL: %2:gr32_norex2 = COPY %0
 # NOAPXREL-NEXT: %1:gr32_norex2 = SUB32rm %2, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags
+...
+---
+name: add64rm_nd_physreg
+alignment: 16
+tracksRegLiveness: true
+body: |
+  bb.0.entry:
+    liveins: $rdi
+    %0:gr64 = ADD64rm_ND killed $rdi, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags :: (load (s64) from got)
+    $rax = COPY %0
+    RET 0, $rax
+
+# CHECK: name: add64rm_nd_physreg
+# APXREL: %0:gr64 = ADD64rm_ND killed $rdi,
+# NOAPXREL: %1:gr64_norex2 = COPY killed $rdi
+# NOAPXREL-NEXT: %0:gr64_norex2 = ADD64rm %1, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags
+...
+---
+name: add32rm_nd_subreg
+alignment: 16
+tracksRegLiveness: true
+body: |
+  bb.0.entry:
+    liveins: $rdi
+    %0:gr64_with_sub_8bit = COPY $rdi
+    %1:gr32 = ADD32rm_ND %0.sub_32bit, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags :: (load (s32) from got)
+    $eax = COPY %1
+    RET 0, $eax
+
+# CHECK: name: add32rm_nd_subreg
+# APXREL: %1:gr32 = ADD32rm_ND %0.sub_32bit,
+# NOAPXREL: %2:gr32_norex2 = COPY %0.sub_32bit
+# NOAPXREL-NEXT: %1:gr32_norex2 = ADD32rm %2, $rip, 1, $noreg, target-flags(x86-gotpcrel) @x, $noreg, implicit-def dead $eflags
 ...

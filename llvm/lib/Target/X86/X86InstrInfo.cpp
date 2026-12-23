@@ -3229,11 +3229,9 @@ unsigned X86::getNFVariantIfClobberRemovable(const MachineInstr &MI,
                                              const TargetRegisterInfo *TRI) {
   if (!MI.registerDefIsDead(X86::EFLAGS, TRI))
     return 0;
-  // Don't turn an instruction that accesses a GOT slot into its NF form: the
-  // NF form is EVEX, which gets neither the relaxable REX_GOTPCRELX nor the
-  // GOTTPOFF a linker without APX relocation support can handle, and
-  // X86SuppressAPXForRelocation, which runs after peephole-opt, only rewrites
-  // NDD forms.
+  // Keep GOT accesses out of NF: the NF form is EVEX, so it loses GOTPCRELX
+  // relaxation or gets a GOTTPOFF old linkers mishandle, and
+  // X86SuppressAPXForRelocation only rewrites NDD forms back.
   const X86Subtarget &ST = MI.getMF()->getSubtarget<X86Subtarget>();
   if (!ST.getCLOpts().enable_apx_for_relocation && hasGOTRelocMemOperand(MI))
     return 0;
@@ -7779,6 +7777,16 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
       MI.getOperand(2).getTargetFlags() == X86II::MO_GOT_ABSOLUTE_ADDRESS)
     return nullptr;
 
+  // With the flag off, don't fold a GOT load into an NDD or NF (EVEX)
+  // instruction. This also covers an rr instruction made NF before the fold.
+  // A GOTTPOFF load is only folded into ADD64rr, below.
+  uint64_t TSFlags = MI.getDesc().TSFlags;
+  if (!Subtarget.getCLOpts().enable_apx_for_relocation &&
+      MOs.size() == X86::AddrNumOperands &&
+      MOs[X86::AddrDisp].getTargetFlags() == X86II::MO_GOTPCREL &&
+      (X86II::hasNewDataDest(TSFlags) || (TSFlags & X86II::EVEX_NF)))
+    return nullptr;
+
   // GOTTPOFF relocation loads can only be folded into add instructions.
   // FIXME: Need to exclude other relocations that only support specific
   // instructions.
@@ -8507,14 +8515,6 @@ X86InstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
   if (!MF.getFunction().hasOptSize() &&
       (hasPartialRegUpdate(MI.getOpcode(), Subtarget, /*ForLoadFold*/ true) ||
        shouldPreventUndefRegUpdateMemFold(MF, MI)))
-    return nullptr;
-
-  // Do not fold a NDD instruction and a memory instruction with relocation to
-  // avoid emit APX relocation when the flag is disabled for backward
-  // compatibility.
-  uint64_t TSFlags = MI.getDesc().TSFlags;
-  if (!Subtarget.getCLOpts().enable_apx_for_relocation &&
-      isMemInstrWithGOTPCREL(LoadMI) && X86II::hasNewDataDest(TSFlags))
     return nullptr;
 
   // Determine the alignment of the load.
