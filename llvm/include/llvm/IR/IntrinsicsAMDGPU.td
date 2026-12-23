@@ -394,10 +394,12 @@ def int_amdgcn_exp2_f32 : PureIntrinsic<
   [llvm_float_ty], [llvm_float_ty]
 >, ClangBuiltin<"__builtin_amdgcn_exp2f">;
 
+let TargetFeatures = "16-bit-insts" in
 def int_amdgcn_exp2_f16 : PureIntrinsic<
   [llvm_half_ty], [llvm_half_ty]
 >;
 
+let TargetFeatures = "bf16-trans-insts" in
 def int_amdgcn_exp2_bf16 : PureIntrinsic<
   [llvm_bfloat_ty], [llvm_bfloat_ty]
 >, ClangBuiltin<"__builtin_amdgcn_exp2_bf16">;
