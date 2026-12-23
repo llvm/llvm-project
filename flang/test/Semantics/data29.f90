@@ -60,3 +60,9 @@ subroutine s8
   !ERROR: DATA statement designator 't(1_8:__builtin_int(p(__builtin_int(nint(cosd(0._4)),kind=8)),kind=8))' cannot be computed as a constant value
   data t(1:p(nint(cosd(0.0)))) / 'a' /
 end subroutine
+subroutine s9
+  ! The bounds of the array cannot be folded
+  integer :: a(0:1+nint(cosd(90.0))), h
+  !ERROR: DATA statement designator 'a(0_8)' cannot be computed as a constant value
+  data a(0), h / 1, 2 /
+end subroutine
