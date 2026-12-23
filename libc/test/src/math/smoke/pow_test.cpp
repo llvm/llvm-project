@@ -416,6 +416,54 @@ public:
       }
 
       if (tolerance == 0) {
+        // Exact powers of 2 and 10: no exceptions (including FE_INEXACT) or
+        // ERANGE.
+        auto check_exact_no_except = [&](double expected, double x, double y) {
+          libc_errno = 0;
+          EXPECT_FP_EQ_WITH_EXCEPTION(expected, func(x, y), 0);
+          EXPECT_MATH_ERRNO(0);
+        };
+        check_exact_no_except(8.0, 2.0, 3.0);
+        check_exact_no_except(0x1.0p52, 2.0, 52.0);
+        check_exact_no_except(0x1.0p1023, 2.0, 1023.0);
+        check_exact_no_except(0x1.0p-1022, 2.0, -1022.0);
+        check_exact_no_except(0x1.0p-1023, 2.0, -1023.0);
+        check_exact_no_except(min_denormal, 2.0, -1074.0);
+        check_exact_no_except(512.0, 8.0, 3.0);
+        check_exact_no_except(0x1.0p-9, 8.0, -3.0);
+        check_exact_no_except(min_denormal, 8.0, -358.0);
+        check_exact_no_except(0x1.0p1022, 0x1.0p511, 2.0);
+        check_exact_no_except(0x1.0p-1022, 0x1.0p-511, 2.0);
+        check_exact_no_except(min_denormal, 0x1.0p-537, 2.0);
+        check_exact_no_except(0x1.0p1022, 0x1.0p-1022, -1.0);
+        check_exact_no_except(0x1.0p-1023, 0x1.0p1023, -1.0);
+        check_exact_no_except(10.0, 10.0, 1.0);
+        check_exact_no_except(1000.0, 10.0, 3.0);
+        check_exact_no_except(0x1.0f0cf064dd592p+73, 10.0, 22.0);
+
+        // Out-of-range or inexact boundaries around the exact fast paths:
+        double expected_10_23 = (ROUNDING_MODES[i] == RoundingMode::Upward)
+                                    ? 0x1.52d02c7e14af7p+76
+                                    : 0x1.52d02c7e14af6p+76;
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_10_23, func(10.0, 23.0),
+                                    FE_INEXACT);
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(2.0, 1024.0),
+                                    FE_OVERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(8.0, 342.0),
+                                    FE_OVERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(2.0, -1075.0),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(8.0, -359.0),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+        EXPECT_FP_EQ(-8.0, func(-2.0, 3.0));
+        EXPECT_FP_EQ(-512.0, func(-8.0, 3.0));
+        EXPECT_FP_EQ(9.0, func(3.0, 2.0));
+        EXPECT_FP_EQ(2.25, func(1.5, 2.0));
+
         // Exact subnormal squares: no exceptions (including FE_INEXACT) or
         // ERANGE.
         libc_errno = 0;
