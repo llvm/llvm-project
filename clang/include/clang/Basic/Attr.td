@@ -2574,6 +2574,20 @@ def AMDGPUMaxNumWorkGroups : InheritableAttr {
   let Subjects = SubjectList<[Function], ErrorDiag, "kernel functions">;
 }
 
+def AMDGPUNoEarlyExitHint : InheritableAttr {
+  let Spellings = [Clang<"amdgpu_no_early_exit_hint", 0>];
+  let Documentation = [AMDGPUNoEarlyExitHintDocs];
+  let Subjects = SubjectList<[Function], ErrorDiag, "functions">;
+  let SimpleHandler = 1;
+}
+
+def AMDGPUNoDispatchAhead : InheritableAttr {
+  let Spellings = [Clang<"amdgpu_no_dispatch_ahead", 0>];
+  let Documentation = [AMDGPUNoDispatchAheadDocs];
+  let Subjects = SubjectList<[Function], ErrorDiag, "functions">;
+  let SimpleHandler = 1;
+}
+
 def AMDGPUNamedBarrierWrapper : InheritableAttr {
   let Spellings = [];
   let Args = [];
