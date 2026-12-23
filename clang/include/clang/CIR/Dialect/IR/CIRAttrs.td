@@ -3022,10 +3022,13 @@ def CIR_LoweringOptionsAttr
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
     which calling convention lowering reads when it decides whether an
     argument is `noundef`. `ssp_buffer_size` mirrors
-    `CodeGenOptions::SSPBufferSize`.
+    `CodeGenOptions::SSPBufferSize`. `loop_alignment` mirrors
+    `CodeGenOptions::LoopAlignment` (`-falign-loops=N`). It is omitted when 0,
+    which leaves the loop alignment to the target.
 
-    `LowerToLLVM` turns `no_trapping_math` and `ssp_buffer_size` into the
-    `"no-trapping-math"` and `"stack-protector-buffer-size"` LLVM function
+    `LowerToLLVM` turns `no_trapping_math`, `ssp_buffer_size` and a nonzero
+    `loop_alignment` into the `"no-trapping-math"`,
+    `"stack-protector-buffer-size"` and `"align-loops"` LLVM function
     attributes of every function not marked `runtime_func`. A `strictfp`
     function does not get `"no-trapping-math"`, since a pragma such as
     `float_control(except, on)` can make its FP operations observe exceptions
@@ -3062,7 +3065,8 @@ def CIR_LoweringOptionsAttr
     "bool":$sanitize_hwaddress,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
-    "uint32_t":$ssp_buffer_size
+    "uint32_t":$ssp_buffer_size,
+    DefaultValuedParameter<"uint32_t", "0">:$loop_alignment
   );
 
   let assemblyFormat = [{
@@ -3071,7 +3075,7 @@ def CIR_LoweringOptionsAttr
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
                $sanitize_address, $sanitize_kernel_address,
                $sanitize_hwaddress, $enable_noundef_attrs, $no_trapping_math,
-               $ssp_buffer_size) `>`
+               $ssp_buffer_size, $loop_alignment) `>`
   }];
 
   let canHaveIllegalCXXABIType = 0;
