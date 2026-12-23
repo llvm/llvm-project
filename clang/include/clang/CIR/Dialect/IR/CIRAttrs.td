@@ -2479,6 +2479,35 @@ def CIR_EhUnexpectedAttr : CIR_UnitAttr<"EhUnexpected", "eh_unexpected"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_LabelAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_LabelAttr : CIR_Attr<"Label", "label"> {
+  let summary = "Name of a source label";
+  let description = [{
+    Names a source-level label within a function. `cir.label` defines it;
+    `cir.goto`, `#cir.block_addr_info` and `#cir.block_addr_diff` refer to it.
+    Labels are unique per function, so this attribute is the key that matches
+    a reference to its definition.
+
+    The operations and attributes that use it print only the name, as in
+    `cir.goto "end"`. Standalone, for example in generic op form, it prints
+    as `#cir<label "end">`.
+  }];
+
+  let parameters = (ins "mlir::StringAttr":$name);
+  let assemblyFormat = "$name";
+
+  let builders = [
+    AttrBuilder<(ins "llvm::StringRef":$name), [{
+      return $_get($_ctxt, mlir::StringAttr::get($_ctxt, name));
+    }]>
+  ];
+
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // CIR_BlockAddrInfoAttr
 //===----------------------------------------------------------------------===//
 
@@ -2495,16 +2524,15 @@ def CIR_BlockAddrInfoAttr
           "", "cir::PointerType",
           "cir::PointerType::get(cir::VoidType::get($_ctxt))">:$type,
       "mlir::FlatSymbolRefAttr":$func,
-      "mlir::StringAttr":$label);
+      "cir::LabelAttr":$label);
 
   let assemblyFormat = "`<` $func `,` $label `>`";
   let builders = [
     AttrBuilder<(ins "llvm::StringRef":$func_name,
-                     "llvm::StringRef":$label_name), [{
+                     "cir::LabelAttr":$label), [{
       return $_get($_ctxt,
                    cir::PointerType::get(cir::VoidType::get($_ctxt)),
-                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name),
-                   mlir::StringAttr::get($_ctxt, label_name));
+                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name), label);
     }]>
   ];
 
@@ -2538,20 +2566,19 @@ def CIR_BlockAddrDiffAttr
   let parameters = (ins
       AttributeSelfTypeParameter<"", "cir::IntType">:$type,
       "mlir::FlatSymbolRefAttr":$func,
-      "mlir::StringAttr":$lhs_label,
-      "mlir::StringAttr":$rhs_label);
+      "cir::LabelAttr":$lhs_label,
+      "cir::LabelAttr":$rhs_label);
 
   let assemblyFormat = "`<` $func `,` $lhs_label `,` $rhs_label `>`";
 
   let builders = [
     AttrBuilder<(ins "cir::IntType":$type,
                      "llvm::StringRef":$func_name,
-                     "llvm::StringRef":$lhs_label_name,
-                     "llvm::StringRef":$rhs_label_name), [{
+                     "cir::LabelAttr":$lhs_label,
+                     "cir::LabelAttr":$rhs_label), [{
       return $_get($_ctxt, type,
-                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name),
-                   mlir::StringAttr::get($_ctxt, lhs_label_name),
-                   mlir::StringAttr::get($_ctxt, rhs_label_name));
+                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name), lhs_label,
+                   rhs_label);
     }]>
   ];
 
@@ -2995,10 +3022,13 @@ def CIR_LoweringOptionsAttr
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
     which calling convention lowering reads when it decides whether an
     argument is `noundef`. `ssp_buffer_size` mirrors
-    `CodeGenOptions::SSPBufferSize`.
+    `CodeGenOptions::SSPBufferSize`. `loop_alignment` mirrors
+    `CodeGenOptions::LoopAlignment` (`-falign-loops=N`). It is omitted when 0,
+    which leaves the loop alignment to the target.
 
-    `LowerToLLVM` turns `no_trapping_math` and `ssp_buffer_size` into the
-    `"no-trapping-math"` and `"stack-protector-buffer-size"` LLVM function
+    `LowerToLLVM` turns `no_trapping_math`, `ssp_buffer_size` and a nonzero
+    `loop_alignment` into the `"no-trapping-math"`,
+    `"stack-protector-buffer-size"` and `"align-loops"` LLVM function
     attributes of every function not marked `runtime_func`. A `strictfp`
     function does not get `"no-trapping-math"`, since a pragma such as
     `float_control(except, on)` can make its FP operations observe exceptions
@@ -3035,7 +3065,8 @@ def CIR_LoweringOptionsAttr
     "bool":$sanitize_hwaddress,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
-    "uint32_t":$ssp_buffer_size
+    "uint32_t":$ssp_buffer_size,
+    DefaultValuedParameter<"uint32_t", "0">:$loop_alignment
   );
 
   let assemblyFormat = [{
@@ -3044,7 +3075,7 @@ def CIR_LoweringOptionsAttr
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
                $sanitize_address, $sanitize_kernel_address,
                $sanitize_hwaddress, $enable_noundef_attrs, $no_trapping_math,
-               $ssp_buffer_size) `>`
+               $ssp_buffer_size, $loop_alignment) `>`
   }];
 
   let canHaveIllegalCXXABIType = 0;
@@ -3116,6 +3147,25 @@ def CIR_TypeMetadataAttr : CIR_Attr<"TypeMetadata", "type_metadata"> {
 def CIR_TypeMetadataArrayAttr
     : CIR_TypedArrayAttrBase<CIR_TypeMetadataAttr,
                              "array of cir.type_metadata attributes">;
+
+//===----------------------------------------------------------------------===//
+// VCallVisibilityAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VCallVisibility : CIR_I32Enum<"VCallVisibility", "vcall visibility", [
+  I32EnumCase<"Public", 0, "public">,
+  I32EnumCase<"LinkageUnit", 1, "linkage_unit">,
+  I32EnumCase<"TranslationUnit", 2, "translation_unit">
+]>;
+
+def CIR_VCallVisibilityAttr
+    : CIR_EnumAttr<CIR_VCallVisibility, "vcall_visibility"> {
+  let summary = "LLVM !vcall_visibility of a vtable";
+  let description = [{
+    Lowered to the `!vcall_visibility` metadata of a vtable. Public visibility
+    emits no metadata.
+  }];
+}
 
 include "clang/CIR/Dialect/IR/CIROpenCLAttrs.td"
 include "clang/CIR/Dialect/IR/CIRCUDAAttrs.td"

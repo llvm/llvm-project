@@ -70,6 +70,19 @@ static_assert(std::ranges::view<SizedRandomAccessView>);
 static_assert(std::ranges::random_access_range<SizedRandomAccessView>);
 static_assert(std::ranges::sized_range<SizedRandomAccessView>);
 
+// Will be possibly replaced in favor of RandomAccessIter/SizedRandomAccessView. See https://llvm.org/PR234166.
+using PedanticRandomAccessIter = pedantic_random_access_iterator<int*>;
+struct PedanticSizedRandomAccessView : std::ranges::view_base {
+  int* begin_;
+  int* end_;
+  constexpr explicit PedanticSizedRandomAccessView(int* b, int* e) : begin_(b), end_(e) {}
+  constexpr auto begin() const { return PedanticRandomAccessIter(begin_); }
+  constexpr auto end() const { return sized_sentinel<PedanticRandomAccessIter>(PedanticRandomAccessIter(end_)); }
+};
+static_assert(std::ranges::view<PedanticSizedRandomAccessView>);
+static_assert(std::ranges::random_access_range<PedanticSizedRandomAccessView>);
+static_assert(std::ranges::sized_range<PedanticSizedRandomAccessView>);
+
 struct CommonView : std::ranges::view_base {
   int* begin_;
   int* end_;

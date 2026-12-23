@@ -76,6 +76,7 @@
 #include "llvm/IR/ConstantRangeList.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/ConvergenceVerifier.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
@@ -132,7 +133,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -2899,6 +2899,19 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
       CheckFailed("invalid value for 'frame-pointer' attribute: " + FP, V);
   }
 
+  if (Attribute A = Attrs.getFnAttr("align-loops"); A.isValid()) {
+    StringRef S = A.getValueAsString();
+    uint64_t N;
+    if (S.getAsInteger(10, N) || !isPowerOf2_64(N)) {
+      CheckFailed("\"align-loops\" must be a power of two: " + S, V);
+    } else if (N > Value::MaximumAlignment) {
+      CheckFailed("\"align-loops\" is larger than the implementation defined "
+                  "limit: " +
+                      S,
+                  V);
+    }
+  }
+
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-to-size", V);
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-value", V);
   checkUnsignedBaseTenFuncAttr(Attrs, "patchable-function-prefix", V);
@@ -3646,8 +3659,21 @@ void Verifier::visitFunction(const Function &F) {
 
   if (F.isMaterializable()) {
     // Function has a body somewhere we can't see.
-    Check(MDs.empty(), "unmaterialized function cannot have metadata", &F,
-          MDs.empty() ? nullptr : MDs.front().second);
+    // Except for !kcfi_type: the bitcode writer stores it for definitions as
+    // a module-level attachment (see writeModuleMetadata), so a lazily loaded
+    // module has it before the function body is materialized.
+    unsigned NumKCFIAttachments = 0;
+    for (const auto &I : MDs) {
+      Check(I.first == LLVMContext::MD_kcfi_type,
+            "unmaterialized function cannot have metadata", &F, I.second);
+      if (I.first == LLVMContext::MD_kcfi_type) {
+        ++NumKCFIAttachments;
+        Check(NumKCFIAttachments == 1,
+              "function must have a single !kcfi_type attachment", &F,
+              I.second);
+        visitMDNode(*I.second, AreDebugLocsAllowed::No);
+      }
+    }
   } else if (F.isDeclaration()) {
     for (const auto &I : MDs) {
       // This is used for call site debug information.
@@ -6771,7 +6797,10 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     Type *PatternTy = Memset->getValue()->getType();
     Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
-    Check(DL.getTypeStoreSize(PatternTy) == DL.getTypeAllocSize(PatternTy),
+    TypeSize StoreSize = DL.getTypeStoreSize(PatternTy);
+    Check(!StoreSize.isZero(),
+          "zero-sized types cannot be used as memset patterns", Call);
+    Check(StoreSize == DL.getTypeAllocSize(PatternTy),
           "memset pattern type must have equal store and allocation sizes",
           Call);
     break;
@@ -7073,6 +7102,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
   case Intrinsic::mask_beforefirst: {
     Check(Call.getType()->getScalarType()->isIntegerTy(1),
           "mask.beforefirst element type must be i1", Call);
+    break;
+  }
+  case Intrinsic::loop_dependence_war_mask:
+  case Intrinsic::loop_dependence_raw_mask: {
+    Check(Call.getType()->getScalarType()->isIntegerTy(1),
+          "loop_dependence_mask: element type is not i1", Call);
     break;
   }
   case Intrinsic::experimental_get_vector_length: {

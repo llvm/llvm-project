@@ -305,8 +305,7 @@ struct OutgoingArgHandler : public CallLowering::OutgoingValueHandler {
                      MachineInstrBuilder MIB, bool IsTailCall = false,
                      int FPDiff = 0)
       : OutgoingValueHandler(MIRBuilder, MRI), MIB(MIB), IsTailCall(IsTailCall),
-        FPDiff(FPDiff),
-        Subtarget(MIRBuilder.getMF().getSubtarget<AArch64Subtarget>()) {}
+        FPDiff(FPDiff) {}
 
   Register getStackAddress(uint64_t Size, int64_t Offset,
                            MachinePointerInfo &MPO,
@@ -449,8 +448,6 @@ struct OutgoingArgHandler : public CallLowering::OutgoingValueHandler {
 
   // Cache the SP register vreg if we need it more than once in this call site.
   Register SPReg;
-
-  const AArch64Subtarget &Subtarget;
 };
 } // namespace
 

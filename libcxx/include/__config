@@ -271,7 +271,7 @@ typedef __char32_t char32_t;
 // the latter depends on internal GNU libc details that are not appropriate
 // to depend on here, so any declarations present when __cpp_char8_t is not
 // defined are ignored.
-#  ifdef _LIBCPP_COMPILER_CLANG_BASED
+#  if _LIBCPP_COMPILER_CLANG_BASED
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
 #  elif _LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
@@ -285,7 +285,7 @@ typedef __char32_t char32_t;
 // '-Wctad-maybe-unsupported' compiler warning when CTAD is used in user code
 // with these classes.
 #  if _LIBCPP_STD_VER >= 17
-#    ifdef _LIBCPP_COMPILER_CLANG_BASED
+#    if _LIBCPP_COMPILER_CLANG_BASED
 #      define _LIBCPP_CTAD_SUPPORTED_FOR_TYPE(_ClassName)                                                              \
         template <class... _Tag>                                                                                       \
         [[maybe_unused]] _ClassName(typename _Tag::__allow_ctad...)->_ClassName<_Tag...>

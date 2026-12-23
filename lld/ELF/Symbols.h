@@ -25,7 +25,7 @@ namespace lld::elf {
 class CommonSymbol;
 class Defined;
 class OutputSection;
-class InputSectionBase;
+class InputSection;
 class SharedSymbol;
 class Symbol;
 class Undefined;
@@ -384,8 +384,7 @@ public:
 class Defined : public Symbol {
 public:
   Defined(InputFile *file, StringRef name, uint8_t binding, uint8_t stOther,
-          uint8_t type, uint64_t value, uint64_t size,
-          InputSectionBase *section)
+          uint8_t type, uint64_t value, uint64_t size, InputSection *section)
       : Symbol(DefinedKind, file, name, binding, stOther, type), value(value),
         size(size), section(section) {}
   void overwrite(Symbol &sym) const;
@@ -394,7 +393,7 @@ public:
 
   uint64_t value;
   uint64_t size;
-  InputSectionBase *section;
+  InputSection *section;
 };
 
 // Represents a common symbol.
@@ -541,7 +540,7 @@ template <typename... T> Defined *makeDefined(T &&...args) {
 }
 
 void reportDuplicate(Ctx &, const Symbol &sym, const InputFile *newFile,
-                     InputSectionBase *errSec, uint64_t errOffset);
+                     InputSection *errSec, uint64_t errOffset);
 void maybeWarnUnorderableSymbol(Ctx &, const Symbol *sym);
 bool computeIsPreemptible(Ctx &, const Symbol &sym);
 void parseVersionAndComputeIsPreemptible(Ctx &);
