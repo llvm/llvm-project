@@ -14,16 +14,8 @@
 #ifndef INSTRUMENTOR_RUNTIME_H
 #define INSTRUMENTOR_RUNTIME_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #include <stdint.h>
 #include <string.h>
-
-#ifdef __cplusplus
-}
-#endif
 
 /// Header for each value in a value pack. Value packs are used to pass function
 /// arguments and other variable-length data to the runtime. The format is:

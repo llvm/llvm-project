@@ -724,8 +724,7 @@ bool Sema::MergeCXXFunctionDecl(FunctionDecl *New, FunctionDecl *Old,
         << static_cast<int>(Old->getConstexprKind());
     Diag(Old->getLocation(), diag::note_previous_declaration);
     Invalid = true;
-  } else if (!Old->getMostRecentDecl()->isInlined() && New->isInlined() &&
-             Old->isDefined(Def) &&
+  } else if (New->isInlined() && Old->isDefined(Def) && !Def->isInlined() &&
              // If a friend function is inlined but does not have 'inline'
              // specifier, it is a definition. Do not report attribute conflict
              // in this case, redefinition will be diagnosed later.
@@ -1094,6 +1093,7 @@ static bool checkSimpleDecomposition(
     E = GetInit(Loc, E.get(), I++);
     if (E.isInvalid())
       return true;
+    E = S.MaybeCreateExprWithCleanups(E.get());
     B->setBinding(ElemType, E.get());
   }
 
@@ -1675,6 +1675,7 @@ static bool checkMemberDecomposition(Sema &S, ArrayRef<BindingDecl*> Bindings,
     Qualifiers Q = DecompType.getQualifiers();
     if (FD->isMutable())
       Q.removeConst();
+    E = S.MaybeCreateExprWithCleanups(E.get());
     B->setBinding(S.BuildQualifiedType(FD->getType(), Loc, Q), E.get());
   }
 

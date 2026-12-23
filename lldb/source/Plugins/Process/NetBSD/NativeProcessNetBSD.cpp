@@ -745,11 +745,6 @@ Status NativeProcessNetBSD::PopulateMemoryRegionCache() {
   return Status();
 }
 
-lldb::addr_t NativeProcessNetBSD::GetSharedLibraryInfoAddress() {
-  // punt on this for now
-  return LLDB_INVALID_ADDRESS;
-}
-
 size_t NativeProcessNetBSD::UpdateThreads() { return m_threads.size(); }
 
 Status NativeProcessNetBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
