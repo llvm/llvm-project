@@ -14,49 +14,65 @@
 // RUN: ld.lld -z ifunc-noplt -z notext --hash-style=sysv %t.so %t.o -o %tout
 // RUN: llvm-objdump --no-print-imm-hex -d --no-show-raw-insn %tout | FileCheck %s --check-prefix=DISASM
 // RUN: llvm-readobj -r --dynamic-table %tout | FileCheck %s
+// RUN: ld.lld -pie -z ifunc-noplt -z notext %t.so %t.o -o %t.pie
+// RUN: llvm-readobj -r %t.pie | FileCheck %s --check-prefix=PIE
 
 // Check that we emitted relocations for the ifunc calls
 // CHECK: Relocations [
 // CHECK-NEXT:   Section (4) .rela.dyn {
-// CHECK-NEXT:     0x201323 R_X86_64_PLT32 foo 0xFFFFFFFFFFFFFFFC
-// CHECK-NEXT:     0x201328 R_X86_64_PLT32 bar 0xFFFFFFFFFFFFFFFC
+/// Sorted by symbol index, then offset. local is not in .dynsym and has index 0.
+// CHECK-NEXT:     0x201368 R_X86_64_PLT32 - 0xFFFFFFFFFFFFFFFC
+// CHECK-NEXT:     0x201354 R_X86_64_PLT32 foo 0xFFFFFFFFFFFFFFFC
+// CHECK-NEXT:     0x2034B0 R_X86_64_PC32 foo 0x0
+// CHECK-NEXT:     0x201359 R_X86_64_PLT32 bar 0xFFFFFFFFFFFFFFFC
 // CHECK-NEXT:   }
 // CHECK-NEXT:   Section (5) .rela.plt {
-// CHECK-NEXT:     0x203498 R_X86_64_JUMP_SLOT bar2 0x0
-// CHECK-NEXT:     0x2034A0 R_X86_64_JUMP_SLOT zed2 0x0
+// CHECK-NEXT:     0x2034D0 R_X86_64_JUMP_SLOT bar2 0x0
+// CHECK-NEXT:     0x2034D8 R_X86_64_JUMP_SLOT zed2 0x0
 // CHECK-NEXT:   }
+
+// PIE:      .rela.dyn {
+// PIE-NEXT:   R_X86_64_PLT32 - 0xFFFFFFFFFFFFFFFC
+// PIE-NEXT:   R_X86_64_PLT32 foo 0xFFFFFFFFFFFFFFFC
+// PIE-NEXT:   R_X86_64_PC32 foo 0x0
+// PIE-NEXT:   R_X86_64_PLT32 bar 0xFFFFFFFFFFFFFFFC
+// PIE-NEXT: }
 
 // Check that ifunc call sites still require relocation
 // DISASM: Disassembly of section .text:
 // DISASM-EMPTY:
-// DISASM-NEXT: 0000000000201320 <foo>:
-// DISASM-NEXT:   201320:      	retq
+// DISASM-NEXT: <foo>:
+// DISASM-NEXT:   retq
 // DISASM-EMPTY:
-// DISASM-NEXT: 0000000000201321 <bar>:
-// DISASM-NEXT:   201321:      	retq
+// DISASM-NEXT: <bar>:
+// DISASM-NEXT:   retq
 // DISASM-EMPTY:
-// DISASM-NEXT: 0000000000201322 <_start>:
-// DISASM-NEXT:   201322:      	callq	0x201327 <_start+0x5>
-// DISASM-NEXT:   201327:      	callq	0x20132c <_start+0xa>
-// DISASM-NEXT:   20132c:      	callq	0x201350 <bar2@plt>
-// DISASM-NEXT:   201331:      	callq	0x201360 <zed2@plt>
+// DISASM-NEXT: <local>:
+// DISASM-NEXT:   retq
+// DISASM-EMPTY:
+// DISASM-NEXT: <_start>:
+// DISASM-NEXT:   callq	{{.*}} <_start+0x5>
+// DISASM-NEXT:   callq	{{.*}} <_start+0xa>
+// DISASM-NEXT:   callq	{{.*}} <bar2@plt>
+// DISASM-NEXT:   callq	{{.*}} <zed2@plt>
+// DISASM-NEXT:   callq	{{.*}} <_start+0x19>
 // DISASM-EMPTY:
 // DISASM-NEXT: Disassembly of section .plt:
 // DISASM-EMPTY:
-// DISASM-NEXT: 0000000000201340 <.plt>:
-// DISASM-NEXT:   201340:      	pushq	8514(%rip)
-// DISASM-NEXT:   201346:      	jmpq	*8516(%rip)
-// DISASM-NEXT:   20134c:      	nopl	(%rax)
+// DISASM-NEXT: <.plt>:
+// DISASM-NEXT:   pushq	8522(%rip)
+// DISASM-NEXT:   jmpq	*8524(%rip)
+// DISASM-NEXT:   nopl	(%rax)
 // DISASM-EMPTY:
-// DISASM-NEXT: 0000000000201350 <bar2@plt>:
-// DISASM-NEXT:   201350:      	jmpq	*8514(%rip)
-// DISASM-NEXT:   201356:      	pushq	$0
-// DISASM-NEXT:   20135b:      	jmp	0x201340 <.plt>
+// DISASM-NEXT: <bar2@plt>:
+// DISASM-NEXT:   jmpq	*8522(%rip)
+// DISASM-NEXT:   pushq	$0
+// DISASM-NEXT:   jmp	{{.*}} <.plt>
 // DISASM-EMPTY:
-// DISASM-NEXT: 0000000000201360 <zed2@plt>:
-// DISASM-NEXT:   201360:      	jmpq	*8506(%rip)
-// DISASM-NEXT:   201366:      	pushq	$1
-// DISASM-NEXT:   20136b:      	jmp	0x201340 <.plt>
+// DISASM-NEXT: <zed2@plt>:
+// DISASM-NEXT:   jmpq	*8514(%rip)
+// DISASM-NEXT:   pushq	$1
+// DISASM-NEXT:   jmp	{{.*}} <.plt>
 
 .text
 .type foo STT_GNU_IFUNC
@@ -69,9 +85,17 @@ foo:
 bar:
  ret
 
+.type local STT_GNU_IFUNC
+local:
+ ret
+
 .globl _start
 _start:
  call foo
  call bar
  call bar2
  call zed2
+ call local
+
+.data
+ .long foo - .

@@ -112,7 +112,7 @@ maybeAdjustInterfaceForSubscriptingCheck(const ObjCInterfaceDecl *IFace,
   assert(IFace && Receiver);
 
   // If the receiver has type 'id'...
-  if (!Ctx.isObjCIdType(Receiver->getType().getUnqualifiedType()))
+  if (!Ctx.isObjCIdTypedef(Receiver->getType().getUnqualifiedType()))
     return IFace;
 
   const ObjCMessageExpr *

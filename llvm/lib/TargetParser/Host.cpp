@@ -271,6 +271,7 @@ getHostCPUNameForARMFromComponents(StringRef Implementer, StringRef Hardware,
         .Case("0xd0c", "neoverse-n1")
         .Case("0xd49", "neoverse-n2")
         .Case("0xd8e", "neoverse-n3")
+        .Case("0xd94", "neoverse-n4")
         .Case("0xd40", "neoverse-v1")
         .Case("0xd4f", "neoverse-v2")
         .Case("0xd84", "neoverse-v3")
@@ -2409,6 +2410,8 @@ StringMap<bool> sys::getHostCPUFeatures() {
       !getX86CpuIDAndInfoEx(0x24, 0x1, &EAX, &EBX, &ECX, &EDX);
   Features["avx10v1aux"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 2) & 1);
   Features["avx10v2aux"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 3) & 1);
+  Features["avx10vpmldsabflydq"] =
+      HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 7) & 1);
 
   return Features;
 }
