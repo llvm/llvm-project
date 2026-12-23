@@ -21,6 +21,8 @@
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/Error.h"
 
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/lldb-defines.h"
 #include <optional>
 
@@ -197,17 +199,19 @@ CVSymbol PdbIndex::ReadSymbolRecord(PdbGlobalSymId global) const {
   return symrecords().readRecord(global.offset);
 }
 
-TypeIndex PdbIndex::FindFullDeclForForwardRef(TypeIndex ti) {
-  TypeIndex full = llvm::cantFail(tpi().findFullDeclForForwardRef(ti));
-  if (full != ti)
-    return full;
+TypeIndex PdbIndex::FindFullDeclForForwardRef(TypeIndex ti, const CVType &cvt) {
+  assert(IsTagRecord(cvt) && IsForwardRefUdt(cvt));
 
-  CVType cvt = tpi().getType(ti);
-  if (!IsTagRecord(cvt) || !IsForwardRefUdt(cvt))
-    return ti;
   CVTagRecord tag = CVTagRecord::create(cvt);
-  if (!tag.asTag().isScoped() || tag.asTag().hasUniqueName())
-    return ti;
+  if (!tag.asTag().isScoped() || tag.asTag().hasUniqueName()) {
+    llvm::Expected<TypeIndex> full = tpi().findFullDeclForForwardRef(ti);
+    if (!full) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), full.takeError(),
+                     "Failed to find full decl for forward ref: {0}");
+      return ti;
+    }
+    return *full;
+  }
 
   if (!m_scoped_definitions) {
     m_scoped_definitions.emplace();

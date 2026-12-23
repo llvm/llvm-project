@@ -1139,7 +1139,7 @@ PdbTypeSymId lldb_private::npdb::GetBestPossibleDecl(PdbTypeSymId id,
   if (!IsForwardRefUdt(cvt))
     return id;
 
-  return index.FindFullDeclForForwardRef(id.index);
+  return index.FindFullDeclForForwardRef(id.index, cvt);
 }
 
 template <typename RecordType> static size_t GetSizeOfTypeInternal(CVType cvt) {

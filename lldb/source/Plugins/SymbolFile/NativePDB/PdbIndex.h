@@ -127,10 +127,11 @@ public:
   llvm::pdb::DbiStream &dbi() { return *m_dbi; }
   const llvm::pdb::DbiStream &dbi() const { return *m_dbi; }
 
-  /// Find the definition of the tag record \p ti if it is a forward
-  /// reference, like TpiStream::findFullDeclForForwardRef.
+  /// Find the definition of the forward reference tag record \p ti, whose
+  /// record is \p cvt, like TpiStream::findFullDeclForForwardRef.
   llvm::codeview::TypeIndex
-  FindFullDeclForForwardRef(llvm::codeview::TypeIndex ti);
+  FindFullDeclForForwardRef(llvm::codeview::TypeIndex ti,
+                            const llvm::codeview::CVType &cvt);
 
   llvm::pdb::TpiStream &tpi() { return *m_tpi; }
   const llvm::pdb::TpiStream &tpi() const { return *m_tpi; }
