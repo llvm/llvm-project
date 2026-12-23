@@ -1868,56 +1868,52 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ;
 ; AVX2-LABEL: blsr_u512:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    pushq %r15
 ; AVX2-NEXT:    pushq %r14
 ; AVX2-NEXT:    pushq %rbx
-; AVX2-NEXT:    movq 56(%rdi), %rax
-; AVX2-NEXT:    movq 48(%rdi), %r10
+; AVX2-NEXT:    movq 48(%rdi), %rax
 ; AVX2-NEXT:    movq 40(%rdi), %r8
-; AVX2-NEXT:    movq 32(%rdi), %r11
+; AVX2-NEXT:    movq 32(%rdi), %r9
 ; AVX2-NEXT:    movq 24(%rdi), %rdx
 ; AVX2-NEXT:    movq 16(%rdi), %rsi
 ; AVX2-NEXT:    movq (%rdi), %rcx
-; AVX2-NEXT:    movq 8(%rdi), %r9
-; AVX2-NEXT:    xorl %ebx, %ebx
-; AVX2-NEXT:    tzcntq %rcx, %rbx
-; AVX2-NEXT:    xorl %r14d, %r14d
-; AVX2-NEXT:    tzcntq %r9, %r14
-; AVX2-NEXT:    addq $64, %r14
-; AVX2-NEXT:    testq %rcx, %rcx
-; AVX2-NEXT:    cmovneq %rbx, %r14
-; AVX2-NEXT:    xorl %ebx, %ebx
-; AVX2-NEXT:    tzcntq %rsi, %rbx
-; AVX2-NEXT:    xorl %r15d, %r15d
-; AVX2-NEXT:    tzcntq %rdx, %r15
-; AVX2-NEXT:    addq $64, %r15
-; AVX2-NEXT:    testq %rsi, %rsi
-; AVX2-NEXT:    cmovneq %rbx, %r15
-; AVX2-NEXT:    subq $-128, %r15
-; AVX2-NEXT:    movq %rcx, %rbx
-; AVX2-NEXT:    orq %r9, %rbx
-; AVX2-NEXT:    cmovneq %r14, %r15
-; AVX2-NEXT:    xorl %ebx, %ebx
-; AVX2-NEXT:    tzcntq %r11, %rbx
-; AVX2-NEXT:    xorl %r14d, %r14d
-; AVX2-NEXT:    tzcntq %r8, %r14
-; AVX2-NEXT:    addq $64, %r14
-; AVX2-NEXT:    testq %r11, %r11
-; AVX2-NEXT:    cmovneq %rbx, %r14
+; AVX2-NEXT:    movq 8(%rdi), %r10
+; AVX2-NEXT:    tzcntq %rcx, %r11
 ; AVX2-NEXT:    xorl %ebx, %ebx
 ; AVX2-NEXT:    tzcntq %r10, %rbx
+; AVX2-NEXT:    addq $64, %rbx
+; AVX2-NEXT:    testq %rcx, %rcx
+; AVX2-NEXT:    cmovneq %r11, %rbx
+; AVX2-NEXT:    xorl %r11d, %r11d
+; AVX2-NEXT:    tzcntq %rsi, %r11
+; AVX2-NEXT:    xorl %r14d, %r14d
+; AVX2-NEXT:    tzcntq %rdx, %r14
+; AVX2-NEXT:    addq $64, %r14
+; AVX2-NEXT:    testq %rsi, %rsi
+; AVX2-NEXT:    cmovneq %r11, %r14
+; AVX2-NEXT:    subq $-128, %r14
+; AVX2-NEXT:    movq %rcx, %r11
+; AVX2-NEXT:    orq %r10, %r11
+; AVX2-NEXT:    cmovneq %rbx, %r14
+; AVX2-NEXT:    xorl %r11d, %r11d
+; AVX2-NEXT:    tzcntq %r9, %r11
+; AVX2-NEXT:    xorl %ebx, %ebx
+; AVX2-NEXT:    tzcntq %r8, %rbx
+; AVX2-NEXT:    addq $64, %rbx
+; AVX2-NEXT:    testq %r9, %r9
+; AVX2-NEXT:    cmovneq %r11, %rbx
+; AVX2-NEXT:    xorl %r11d, %r11d
+; AVX2-NEXT:    tzcntq 56(%rdi), %r11
+; AVX2-NEXT:    addq $64, %r11
 ; AVX2-NEXT:    tzcntq %rax, %rax
-; AVX2-NEXT:    addq $64, %rax
-; AVX2-NEXT:    testq %r10, %r10
-; AVX2-NEXT:    cmovneq %rbx, %rax
+; AVX2-NEXT:    cmovbq %r11, %rax
 ; AVX2-NEXT:    subq $-128, %rax
-; AVX2-NEXT:    orq %r8, %r11
-; AVX2-NEXT:    cmovneq %r14, %rax
+; AVX2-NEXT:    orq %r8, %r9
+; AVX2-NEXT:    cmovneq %rbx, %rax
 ; AVX2-NEXT:    addq $256, %rax # imm = 0x100
-; AVX2-NEXT:    orq %rdx, %r9
+; AVX2-NEXT:    orq %rdx, %r10
 ; AVX2-NEXT:    orq %rsi, %rcx
-; AVX2-NEXT:    orq %r9, %rcx
-; AVX2-NEXT:    cmovneq %r15, %rax
+; AVX2-NEXT:    orq %r10, %rcx
+; AVX2-NEXT:    cmovneq %r14, %rax
 ; AVX2-NEXT:    movl $-2, %edx
 ; AVX2-NEXT:    movl %eax, %ecx
 ; AVX2-NEXT:    roll %cl, %edx
@@ -1928,7 +1924,6 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ; AVX2-NEXT:    # kill: def $eax killed $eax killed $rax
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r14
-; AVX2-NEXT:    popq %r15
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: blsr_u512:
