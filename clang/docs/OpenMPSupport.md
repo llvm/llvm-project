@@ -311,18 +311,17 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 | Feature                                                  | Status              | Reviews                                                                                                  |
 | -------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | free-agent threads                                       | {none}`unclaimed`   |                                                                                                          |
-| threadset clause                                         | {part}`partial`     | Parse/Sema/Codegen: [PR13580][PR13580]                                                                   |
+| threadset clause                                         | {part}`partial`     | Parse/Sema/Codegen: [PR135807][PR135807]                                                                 |
 | Recording of task graphs                                 | {part}`in progress` | Clang directive parsing/sema, no code generation yet: [PR194050][PR194050]                               |
 | Parallel inductions                                      | {none}`unclaimed`   |                                                                                                          |
 | init_complete for scan directive                         | {none}`unclaimed`   |                                                                                                          |
 | loop interchange transformation                          | {good}`done`        | Clang (interchange): [PR93022][PR93022] Clang (permutation): [PR92030][PR92030]                          |
 | loop reverse transformation                              | {good}`done`        | [PR92916][PR92916]                                                                                       |
 | loop stripe transformation                               | {good}`done`        | [PR119891][PR119891]                                                                                     |
-| loop fusion transformation                               | {part}`in progress` | [PR139293][PR139293] [PR161213][PR161213] [PR168898][PR168898]                                           |
 | loop index set splitting transformation                  | {good}`done`        | C/C++: @loopacino                                                                                        |
 | counts clause on loop split                              | {good}`done`        | C/C++: @loopacino                                                                                        |
 | loop transformation apply clause                         | {none}`unclaimed`   |                                                                                                          |
-| loop fuse transformation                                 | {good}`done`        |                                                                                                          |
+| loop fuse transformation                                 | {good}`done`        | Clang: [PR139293][PR139293] Flang/MLIR: [PR161213][PR161213] [PR168898][PR168898]                        |
 | task_iteration                                           | {none}`unclaimed`   |                                                                                                          |
 | memscope clause for atomic and flush                     | {part}`partial`     | Clang only                                                                                               |
 | transparent clause (hull tasks)                          | {part}`partial`     | Clang parsing/sema [PR174646][PR174646]                                                                  |
@@ -364,8 +363,6 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 | changes to target_data construct                         | {none}`unclaimed`   |                                                                                                          |
 | Non-const do_not_sync for nowait/nogroup                 | {none}`unclaimed`   |                                                                                                          |
 | need_device_addr modifier for adjust_args clause         | {part}`partial`     | Parsing/Sema: [PR143442][PR143442] [PR149586][PR149586]                                                  |
-| need_device_ptr modifier for adjust_args clause          | {part}`partial`     | Clang Parsing/Sema: [PR168905][PR168905] [PR169558][PR169558]                                            |
-| fallback modifier for use_device_ptr clause              | {good}`done`        | Clang: @abhinavgaba ([PR170578][PR170578], [PR173931][PR173931]) RT: @abhinavgaba ([PR169603][PR169603]) |
 | Prescriptive num_threads                                 | {good}`done`        | [PR160659][PR160659] [PR146403][PR146403] [PR146404][PR146404] [PR146405][PR146405]                      |
 | Message and severity clauses                             | {good}`done`        | [PR146093][PR146093]                                                                                     |
 | Local clause on declare target                           | {good}`done`        | clang Parse/Sema: [PR186281][PR186281] clang Codegen: [PR196431][PR196431]                               |
@@ -416,10 +413,13 @@ For Fortran, see [Flang OpenMP 6.1 support](https://flang.llvm.org/docs/OpenMPSu
 | reset/noreset modifier for OMP_PROC_BIND                           | {none}`unclaimed`   |                                                                                                          |
 | C++ ::: interpretation in clauses and declare variant              | {none}`unclaimed`   |                                                                                                          |
 | Type conversions in atomic structured blocks                       | {none}`unclaimed`   |                                                                                                          |
-| depth clause on loop fuse                                          | {none}`unclaimed`   |                                                                                                          |
+| depth clause on loop fuse                                          | {part}`partial`     | Parsing only; Sema reports "not supported yet"                                                           |
+| fallback argument for need_device_ptr modifier                     | {part}`partial`     | Clang Parsing/Sema: [PR168905][PR168905] [PR169558][PR169558]                                            |
+| fallback modifier for use_device_ptr clause                        | {good}`done`        | Clang: @abhinavgaba ([PR170578][PR170578], [PR173931][PR173931]) RT: @abhinavgaba ([PR169603][PR169603]) |
 | implicit default-behavior for default and defaultmap clauses       | {none}`unclaimed`   |                                                                                                          |
 | reduction_kind clause and noncommutative modifier                  | {none}`unclaimed`   | LLVM clause definition: [PR222745][PR222745]                                                             |
 | per-thread modifier for reduction clause                           | {none}`unclaimed`   |                                                                                                          |
+| present modifier runtime error for assumed-size arrays             | {none}`unclaimed`   |                                                                                                          |
 | attach map-type modifier                                           | {part}`in progress` | C/C++: @abhinavgaba; RT: @abhinavgaba ([PR149036][PR149036], [PR158370][PR158370], [PR210213][PR210213]) |
 | dyn_groupprivate clause                                            | {part}`partial`     | C/C++: Host device support missing                                                                       |
 | groupprivate-information routines                                  | {none}`unclaimed`   |                                                                                                          |
@@ -562,7 +562,7 @@ considered for standardization. Please post on the
 [D157933]: https://reviews.llvm.org/D157933
 [PR66844]: https://github.com/llvm/llvm-project/pull/66844
 [PR70612]: https://github.com/llvm/llvm-project/pull/70612
-[PR13580]: https://github.com/llvm/llvm-project/pull/13580
+[PR135807]: https://github.com/llvm/llvm-project/pull/135807
 [PR90499]: https://github.com/llvm/llvm-project/pull/90499
 [PR92030]: https://github.com/llvm/llvm-project/pull/92030
 [PR92916]: https://github.com/llvm/llvm-project/pull/92916
