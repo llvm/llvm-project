@@ -777,11 +777,12 @@ ProcessElfCore::parseSegment(const DataExtractor &segment) {
     if (!note.Parse(segment, &offset))
       return llvm::createStringError("unable to parse note segment");
 
-    size_t note_start = offset;
-    size_t note_size = llvm::alignTo(note.n_descsz, 4);
+    if (!segment.ValidOffsetForDataOfSize(offset, note.n_descsz))
+      return llvm::createStringError("truncated ELF note descriptor");
 
-    result.push_back({note, DataExtractor(segment, note_start, note_size)});
-    offset += note_size;
+    // Only the distance to the next note includes alignment padding.
+    result.push_back({note, DataExtractor(segment, offset, note.n_descsz)});
+    offset += llvm::alignTo(note.n_descsz, 4);
   }
 
   return std::move(result);

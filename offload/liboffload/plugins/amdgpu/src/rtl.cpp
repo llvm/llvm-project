@@ -3755,7 +3755,9 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
                                      AsyncInfoWrapperTy &AsyncInfo) override {
     AMDGPUEventTy *Event = reinterpret_cast<AMDGPUEventTy *>(EventPtr);
     auto *Stream = AsyncInfo.getQueueAs<AMDGPUStreamTy *>();
-    return Stream && Stream->isEventComplete(*Event);
+    if (!Stream)
+      return true;
+    return Stream->isEventComplete(*Event);
   }
 
   /// Synchronize the current thread with the event.

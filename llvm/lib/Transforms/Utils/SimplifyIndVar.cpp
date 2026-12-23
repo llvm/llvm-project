@@ -165,12 +165,12 @@ Value *SimplifyIndvar::foldIVUser(Instruction *UseInst, Instruction *IVOperand) 
     ConstantInt *D = cast<ConstantInt>(UseInst->getOperand(1));
     if (UseInst->getOpcode() == Instruction::LShr) {
       // Get a constant for the divisor. See createSCEV.
-      uint32_t BitWidth = cast<IntegerType>(UseInst->getType())->getBitWidth();
-      if (D->getValue().uge(BitWidth))
+      uint64_t ShAmt;
+      if (!match(D, m_ShiftAmt(ShAmt)))
         return nullptr;
 
       D = ConstantInt::get(UseInst->getContext(),
-                           APInt::getOneBitSet(BitWidth, D->getZExtValue()));
+                           APInt::getOneBitSet(D->getBitWidth(), ShAmt));
     }
     const SCEV *LHS = SE->getSCEV(IVSrc);
     const SCEV *RHS = SE->getSCEV(D);
@@ -1482,27 +1482,24 @@ static std::optional<BinaryOp> matchBinaryOp(Instruction *Op) {
     break;
   }
   case Instruction::Shl: {
-    if (ConstantInt *SA = dyn_cast<ConstantInt>(Op->getOperand(1))) {
-      unsigned BitWidth = cast<IntegerType>(SA->getType())->getBitWidth();
+    // If the shift count is not less than the bitwidth, the result of
+    // the shift is undefined. Don't try to analyze it, because the
+    // resolution chosen here may differ from the resolution chosen in
+    // other parts of the compiler.
+    uint64_t ShAmt;
+    if (match(Op->getOperand(1), m_ShiftAmt(ShAmt))) {
+      unsigned BitWidth = cast<IntegerType>(Op->getType())->getBitWidth();
 
-      // If the shift count is not less than the bitwidth, the result of
-      // the shift is undefined. Don't try to analyze it, because the
-      // resolution chosen here may differ from the resolution chosen in
-      // other parts of the compiler.
-      if (SA->getValue().ult(BitWidth)) {
-        // We can safely preserve the nuw flag in all cases. It's also safe to
-        // turn a nuw nsw shl into a nuw nsw mul. However, nsw in isolation
-        // requires special handling. It can be preserved as long as we're not
-        // left shifting by bitwidth - 1.
-        bool IsNUW = Op->hasNoUnsignedWrap();
-        bool IsNSW = Op->hasNoSignedWrap() &&
-                     (IsNUW || SA->getValue().ult(BitWidth - 1));
+      // We can safely preserve the nuw flag in all cases. It's also safe to
+      // turn a nuw nsw shl into a nuw nsw mul. However, nsw in isolation
+      // requires special handling. It can be preserved as long as we're not
+      // left shifting by bitwidth - 1.
+      bool IsNUW = Op->hasNoUnsignedWrap();
+      bool IsNSW = Op->hasNoSignedWrap() && (IsNUW || ShAmt < BitWidth - 1);
 
-        ConstantInt *X =
-            ConstantInt::get(Op->getContext(),
-                             APInt::getOneBitSet(BitWidth, SA->getZExtValue()));
-        return BinaryOp(Instruction::Mul, Op->getOperand(0), X, IsNSW, IsNUW);
-      }
+      ConstantInt *X = ConstantInt::get(Op->getContext(),
+                                        APInt::getOneBitSet(BitWidth, ShAmt));
+      return BinaryOp(Instruction::Mul, Op->getOperand(0), X, IsNSW, IsNUW);
     }
 
     break;

@@ -1,4 +1,4 @@
-//===-- M68kGlobalBaseReg.cpp - M68k Global Base Register Pass --*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -31,6 +31,7 @@ struct M68kGlobalBaseReg : public MachineFunctionPass {
   static char ID;
   M68kGlobalBaseReg() : MachineFunctionPass(ID) {}
 
+protected:
   bool runOnMachineFunction(MachineFunction &MF) override {
     const M68kSubtarget &STI = MF.getSubtarget<M68kSubtarget>();
     M68kMachineFunctionInfo *MxFI = MF.getInfo<M68kMachineFunctionInfo>();
