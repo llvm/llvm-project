@@ -534,6 +534,10 @@ struct F4E2M1TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
 
     if (!isa<Float4E2M1FNType>(resultETy))
       return rewriter.notifyMatchFailure(op, "not a trunc of F4E2M1FN");
+    if (op.getRoundingmode().value_or(arith::RoundingMode::to_nearest_even) !=
+        arith::RoundingMode::to_nearest_even)
+      return rewriter.notifyMatchFailure(
+          op, "only applicable to to_nearest_even rounding mode");
     if (!isa<Float32Type>(operandETy))
       operand =
           arith::ExtFOp::create(b, f32Ty, operand, arith::FastMathFlagsAttr{});
@@ -552,11 +556,11 @@ struct F4E2M1TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     operandClamped = arith::MaxNumFOp::create(b, cLowerBound, operandClamped);
     Value f32Bits = arith::BitcastOp::create(b, i32Ty, operandClamped);
 
-    // Step 1: Set sign bit.
+    // Step 1: Extract the sign bit. It is added back after rounding.
     Value cF32ExpManWidth = createConst(loc, i32Ty, 31, rewriter); // 23
     Value f32Sign = arith::ShRUIOp::create(b, f32Bits, cF32ExpManWidth);
     Value f4Sign = arith::TruncIOp::create(b, i4Ty, f32Sign);
-    Value f4Bits = arith::ShLIOp::create(b, f4Sign, c0x3);
+    Value f4SignBit = arith::ShLIOp::create(b, f4Sign, c0x3);
 
     // Step 2: Convert exponent by adjusting bias.
     Value biasAdjustment = createConst(loc, i32Ty, 0x7e, rewriter);
@@ -566,8 +570,7 @@ struct F4E2M1TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     Value biasAdjustedSignExp =
         arith::SubIOp::create(b, f32SignExp, biasAdjustment);
     Value f4Exp = arith::TruncIOp::create(b, i4Ty, biasAdjustedSignExp);
-    f4Exp = arith::ShLIOp::create(b, f4Exp, cF4MantissaWidth);
-    f4Bits = arith::AddIOp::create(b, f4Bits, f4Exp);
+    Value f4Bits = arith::ShLIOp::create(b, f4Exp, cF4MantissaWidth);
 
     // Step 3: Set mantissa to first bit.
     Value cF32FirstBitMask = createConst(loc, i32Ty, 0x400000, rewriter);
@@ -596,15 +599,22 @@ struct F4E2M1TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     subResult = arith::SelectOp::create(b, roundToHalf, halfF4Bits, subResult);
     f4Bits = arith::SelectOp::create(b, isZeroExp, f4Bits, subResult);
 
-    // Step 5: Round up if necessary.
+    // Step 5: Round to nearest, ties to even.
     Value cF32Last22BitMask = createConst(loc, i32Ty, 0x3fffff, rewriter);
     Value cRound = createConst(loc, i32Ty, 0x200000, rewriter); // 010 0000...
     Value man22Bits = arith::AndIOp::create(b, f32Bits, cF32Last22BitMask);
-    Value shouldRound =
-        arith::CmpIOp::create(b, arith::CmpIPredicate::uge, man22Bits, cRound);
+    Value isAboveHalf =
+        arith::CmpIOp::create(b, arith::CmpIPredicate::ugt, man22Bits, cRound);
+    Value isHalf =
+        arith::CmpIOp::create(b, arith::CmpIPredicate::eq, man22Bits, cRound);
+    Value isOdd = arith::TruncIOp::create(
+        b, cloneToShapedType(operandTy, b.getI1Type()), f4Man);
+    Value isOddTie = arith::AndIOp::create(b, isHalf, isOdd);
+    Value shouldRound = arith::OrIOp::create(b, isAboveHalf, isOddTie);
     shouldRound = arith::OrIOp::create(b, shouldRound, isSubnormal);
     Value roundedF4Bits = arith::AddIOp::create(b, f4Bits, c0x1);
     f4Bits = arith::SelectOp::create(b, shouldRound, roundedF4Bits, f4Bits);
+    f4Bits = arith::OrIOp::create(b, f4SignBit, f4Bits);
 
     Value result = arith::BitcastOp::create(b, resultTy, f4Bits);
     rewriter.replaceOp(op, result);

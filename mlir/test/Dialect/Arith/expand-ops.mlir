@@ -1,6 +1,6 @@
 // RUN: mlir-opt %s -arith-expand="include-bf16=true include-f8e8m0=true include-f4e2m1=true include-f8e5m2=true include-f8e4m3fn=true include-min-max-f=true include-min-max-i=true" -verify-diagnostics -split-input-file | FileCheck %s
 // RUN: mlir-opt %s -arith-expand -split-input-file -verify-diagnostics | FileCheck %s --check-prefix=SCHECK
-// RUN: mlir-opt %s -arith-expand="include-f8e8m0=true" -canonicalize -split-input-file -verify-diagnostics | FileCheck %s --check-prefix=CANON
+// RUN: mlir-opt %s -arith-expand="include-f8e8m0=true include-f4e2m1=true" -canonicalize -split-input-file -verify-diagnostics | FileCheck %s --check-prefix=CANON
 
 // Test ceil divide with signed integer
 // CHECK-LABEL:       func @ceildivi
@@ -805,6 +805,26 @@ func.func @truncf_vector_f32_to_f4E2M1FN(%arg0 : vector<4xf32>) -> vector<4xf4E2
 
 // CHECK-LABEL: @truncf_vector_f32_to_f4E2M1FN
 // CHECK-NOT: arith.truncf
+
+// -----
+
+// Ties round to even, and the sign is kept for values that round to zero or to
+// the subnormal 0.5. The inputs are 0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0, their
+// negations, -0.0, -0.375 and 0.375, given as bits so that arith.truncf itself is
+// not folded.
+func.func @truncf_f4E2M1FN_rounding() -> vector<17xi4> {
+    %bits = arith.constant dense<[
+      0x3E800000, 0x3F400000, 0x3FA00000, 0x3FE00000, 0x40200000, 0x40600000, 0x40A00000,
+      0xBE800000, 0xBF400000, 0xBFA00000, 0xBFE00000, 0xC0200000, 0xC0600000, 0xC0A00000,
+      0x80000000, 0xBEC00000, 0x3EC00000]> : vector<17xi32>
+    %in = arith.bitcast %bits : vector<17xi32> to vector<17xf32>
+    %0 = arith.truncf %in : vector<17xf32> to vector<17xf4E2M1FN>
+    %1 = arith.bitcast %0 : vector<17xf4E2M1FN> to vector<17xi4>
+    return %1 : vector<17xi4>
+}
+
+// CANON-LABEL: @truncf_f4E2M1FN_rounding
+// CANON: arith.constant dense<[0, 2, 2, 4, 4, 6, 6, -8, -6, -6, -4, -4, -2, -2, -8, -7, 1]> : vector<17xi4>
 
 // -----
 
