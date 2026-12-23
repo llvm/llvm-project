@@ -232,8 +232,15 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
     setOperationAction(ISD::GET_ROUNDING, GRLenVT, Custom);
 
-    if (Subtarget.is64Bit())
+    if (Subtarget.is64Bit()) {
       setOperationAction(ISD::FRINT, MVT::f32, Legal);
+
+      // FLDEXP is keyed by the FP type during operation legalization and by
+      // the exponent type when promoting or expanding an illegal exponent.
+      setOperationAction(
+          ISD::FLDEXP,
+          {MVT::f32, MVT::i1, MVT::i8, MVT::i16, MVT::i32, MVT::i128}, Custom);
+    }
 
     if (!Subtarget.hasBasicD()) {
       setOperationAction(ISD::FP_TO_UINT, MVT::i32, Custom);
@@ -280,8 +287,10 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::FP_TO_BF16, MVT::f64,
                        Subtarget.isSoftFPABI() ? LibCall : Custom);
 
-    if (Subtarget.is64Bit())
+    if (Subtarget.is64Bit()) {
       setOperationAction(ISD::FRINT, MVT::f64, Legal);
+      setOperationAction(ISD::FLDEXP, MVT::f64, Custom);
+    }
   }
 
   // Set operations for 'LSX' feature.
@@ -645,6 +654,8 @@ SDValue LoongArchTargetLowering::LowerOperation(SDValue Op,
     return lowerShiftRightParts(Op, DAG, false);
   case ISD::ConstantPool:
     return lowerConstantPool(Op, DAG);
+  case ISD::FLDEXP:
+    return lowerFLDEXP(Op, DAG);
   case ISD::FP_TO_SINT:
     return lowerFP_TO_SINT(Op, DAG);
   case ISD::FP_TO_UINT:
@@ -4913,6 +4924,38 @@ SDValue LoongArchTargetLowering::lowerBITCAST(SDValue Op,
   return Op;
 }
 
+SDValue LoongArchTargetLowering::lowerFLDEXP(SDValue Op,
+                                             SelectionDAG &DAG) const {
+  EVT VT = Op.getValueType();
+  if ((VT != MVT::f32 && VT != MVT::f64) || !isTypeLegal(VT))
+    return SDValue();
+
+  // FSCALEB.{S,D} reads a signed integer exponent of the FP width from an FPR.
+  // Clamp wider exponents before truncating so they cannot wrap around.
+  SDLoc DL(Op);
+  SDValue Exp = Op.getOperand(1);
+  EVT ExpVT = Exp.getValueType();
+  unsigned ExpBits = ExpVT.getSizeInBits();
+  unsigned FPBits = VT.getSizeInBits();
+  if (ExpBits > FPBits && DAG.ComputeNumSignBits(Exp) <= ExpBits - FPBits) {
+    Exp = DAG.getNode(ISD::SMIN, DL, ExpVT, Exp,
+                      DAG.getSignedConstant(maxIntN(FPBits), DL, ExpVT));
+    Exp = DAG.getNode(ISD::SMAX, DL, ExpVT, Exp,
+                      DAG.getSignedConstant(minIntN(FPBits), DL, ExpVT));
+  }
+
+  SDValue FPExp;
+  if (VT == MVT::f32) {
+    if (ExpBits < FPBits)
+      Exp = DAG.getNode(ISD::SIGN_EXTEND, DL, MVT::i32, Exp);
+    Exp = DAG.getAnyExtOrTrunc(Exp, DL, MVT::i64);
+    FPExp = DAG.getNode(LoongArchISD::MOVGR2FR_W_LA64, DL, VT, Exp);
+  } else {
+    FPExp = DAG.getBitcast(VT, DAG.getSExtOrTrunc(Exp, DL, MVT::i64));
+  }
+  return DAG.getNode(LoongArchISD::FSCALEB, DL, VT, Op.getOperand(0), FPExp);
+}
+
 SDValue LoongArchTargetLowering::lowerFP_TO_SINT(SDValue Op,
                                                  SelectionDAG &DAG) const {
 
@@ -7997,6 +8040,32 @@ static SDValue performORCombine(SDNode *N, SelectionDAG &DAG,
 
   if (ValBits != 32 && ValBits != 64)
     return SDValue();
+
+  // Match revb.4h with masks before or after the shifts.
+  if (Subtarget.is64Bit() && ValTy == MVT::i64) {
+    using namespace SDPatternMatch;
+    SDValue X, R, L;
+    uint64_t RM, LM;
+    auto Shift = m_SpecificInt(8);
+    auto Right = m_AnyOf(m_And(m_Srl(m_Value(X), Shift), m_ConstInt(RM)),
+                         m_Srl(m_And(m_Value(X), m_ConstInt(RM)), Shift));
+    auto Left = m_AnyOf(m_And(m_Shl(m_Deferred(X), Shift), m_ConstInt(LM)),
+                        m_Shl(m_And(m_Deferred(X), m_ConstInt(LM)), Shift));
+    if (sd_match(N, m_Or(m_Value(R, Right), m_Value(L, Left)))) {
+      // Express both masks in input bits, ignoring bytes shifted out.
+      RM = R.getOpcode() == ISD::AND ? RM << 8 : RM & ~0xffULL;
+      LM = L.getOpcode() == ISD::AND ? LM >> 8 : LM & ~(0xffULL << 56);
+      constexpr uint64_t Lo = 0x00ff00ff00ff00ff;
+      uint64_t Diff = (RM ^ ~Lo) | (LM ^ Lo);
+      if (!Diff || DAG.MaskedValueIsZero(X, APInt(64, Diff)))
+        return DAG.getNode(LoongArchISD::REVB_4H, DL, ValTy, X);
+
+      // Restore a zero extension removed by demanded bits simplification.
+      if (RM == 0xff00ff00 && LM == 0x00ff00ff)
+        return DAG.getNode(LoongArchISD::REVB_4H, DL, ValTy,
+                           DAG.getZeroExtendInReg(X, DL, MVT::i32));
+    }
+  }
 
   // Match on the AND form of the operands, but build results from the
   // original operands, so the unfolded nodes stay dead.
