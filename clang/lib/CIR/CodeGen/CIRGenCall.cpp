@@ -89,7 +89,7 @@ CIRGenCallee CIRGenCallee::prepareConcreteCallee(CIRGenFunction &cgf) const {
     const CallExpr *ce = getVirtualCallExpr();
     return cgf.cgm.getCXXABI().getVirtualFunctionPointer(
         cgf, getVirtualMethodDecl(), getThisAddress(), getVirtualFunctionType(),
-        ce ? ce->getBeginLoc() : SourceLocation());
+        ce ? ce->getBeginLoc() : SourceLocation(), ce);
   }
   return *this;
 }
@@ -466,7 +466,9 @@ void CIRGenModule::constructAttributeList(
     };
 
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (targetDecl->hasAttr<ConstAttr>()) {
+    if (targetDecl->hasAttr<ConstAttr>() &&
+        (attrOnCallSite ||
+         !CodeGenUtils::isConstOnlyWithoutErrno(targetDecl, getLangOpts()))) {
       setMemoryEffects(cir::MemoryEffectsAttr::none(&getMLIRContext()));
       builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
@@ -1351,7 +1353,8 @@ CIRGenFunction::CallGenInfo CIRGenFunction::getCallGenInfo(
 
     mlir::Type argType = convertType(canQualArgType);
     if (!mlir::isa<cir::RecordType>(argType) &&
-        !mlir::isa<cir::ComplexType>(argType)) {
+        !mlir::isa<cir::ComplexType>(argType) &&
+        !mlir::isa<cir::CUDADeviceSurfaceType>(argType)) {
       mlir::Value v;
       if (arg.isAggregate())
         cgm.errorNYI(loc, "emitCall: aggregate call argument");

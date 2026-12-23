@@ -141,20 +141,35 @@ private:
 };
 
 // Inheritance graph for the parse tree visitation classes that follow:
-//   BaseVisitor
-//   + AttrsVisitor
-//   | + DeclTypeSpecVisitor
-//   |   + ImplicitRulesVisitor
-//   |     + ScopeHandler ------------------+
-//   |       + ModuleVisitor -------------+ |
-//   |       + GenericHandler -------+    | |
-//   |       | + InterfaceVisitor    |    | |
-//   |       +-+ SubprogramVisitor ==|==+ | |
-//   + ArraySpecVisitor              |  | | |
-//     + DeclarationVisitor <--------+  | | |
-//       + ConstructVisitor             | | |
-//         + ResolveNamesVisitor <------+-+-+
-
+//
+//                         BaseVisitor
+//                        ╱           ╲
+//                       ╱             ╲
+//             AttrsVisitor         ArraySpecVisitor
+//                  │                      │
+//          DeclTypeSpecVisitor            │
+//                  │                      │
+//         ImplicitRulesVisitor            │
+//                  │                      │
+//             ScopeHandler                │
+//              ╱        ╲                 │
+//             ╱          ╲                │
+//    ModuleVisitor    GenericHandler      │
+//         │            ╱        ╲         │
+//         │           ╱          ╲        │
+//         │  InterfaceVisitor     ╲       │
+//         │          │             ╲      │
+//         │          │              ╲     │
+//         │  SubprogramVisitor   DeclarationVisitor
+//         │          │             ╱     │    ╲
+//         │          │            ╱      │     ╲
+//         │          │  ConstructVisitor │   AccVisitor
+//         │          │        │     OmpVisitor    │
+//         │          │        │          │        │
+//         └──────────┴────────┼──────────┴────────┘
+//                             │
+//                    ResolveNamesVisitor
+//
 class BaseVisitor {
 public:
   BaseVisitor() { DIE("BaseVisitor: default-constructed"); }
@@ -7947,15 +7962,18 @@ void DeclarationVisitor::Post(
     const parser::Name &procedureName{optName ? *optName : bindingName};
     Symbol *procedure{FindSymbol(procedureName)};
     if (!procedure) {
-      procedure = NoteInterfaceName(procedureName);
+      // The target can be declared later (a module procedure, or an external
+      // procedure with an explicit interface).  Don't resolve it to a specific
+      // intrinsic function of the same name (e.g., INDEX), which is never a
+      // valid binding target (C774).
+      procedure = &MakeSymbol(InclusiveScope(), procedureName.source, Attrs{});
+      Resolve(procedureName, *procedure);
     }
-    if (procedure) {
-      const Symbol &bindTo{BypassGeneric(*procedure)};
-      if (auto *s{MakeTypeSymbol(bindingName, ProcBindingDetails{bindTo})}) {
-        SetPassNameOn(*s);
-        if (GetAttrs().test(Attr::DEFERRED)) {
-          context().SetError(*s);
-        }
+    const Symbol &bindTo{BypassGeneric(*procedure)};
+    if (auto *s{MakeTypeSymbol(bindingName, ProcBindingDetails{bindTo})}) {
+      SetPassNameOn(*s);
+      if (GetAttrs().test(Attr::DEFERRED)) {
+        context().SetError(*s);
       }
     }
   }
@@ -8834,8 +8852,8 @@ std::optional<DerivedTypeSpec> DeclarationVisitor::ResolveExtendsType(
 }
 
 Symbol *DeclarationVisitor::NoteInterfaceName(const parser::Name &name) {
-  // The symbol is checked later by CheckExplicitInterface() and
-  // CheckBindings().  It can be a forward reference.
+  // The symbol is checked later by CheckExplicitInterface().  It can be a
+  // forward reference.
   if (!NameIsKnownOrIntrinsic(name)) {
     Symbol &symbol{MakeSymbol(InclusiveScope(), name.source, Attrs{})};
     Resolve(name, symbol);

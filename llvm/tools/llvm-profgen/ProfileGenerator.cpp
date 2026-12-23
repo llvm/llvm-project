@@ -162,10 +162,12 @@ ProfileGeneratorBase::create(ProfiledBinary *Binary, SampleProfileMap &Profiles,
 
 void ProfileGeneratorBase::write(std::unique_ptr<SampleProfileWriter> Writer,
                                  SampleProfileMap &ProfileMap) {
-  // Populate profile symbol list if extended binary format is used.
+  // Populate profile symbol list if extended binary format is used and the
+  // profile is non-empty.
   ProfileSymbolList SymbolList;
 
-  if (PopulateProfileSymbolList && OutputFormat == SPF_Ext_Binary) {
+  if (PopulateProfileSymbolList && OutputFormat == SPF_Ext_Binary &&
+      !ProfileMap.empty()) {
     Binary->populateSymbolListFromDWARF(SymbolList);
     Writer->setProfileSymbolList(&SymbolList);
   }
@@ -278,24 +280,22 @@ void ProfileGeneratorBase::findDisjointRanges(RangeSample &DisjointRanges,
   */
   struct BoundaryPoint {
     // Sum of sample counts beginning at this point
-    uint64_t BeginCount = UINT64_MAX;
+    uint64_t BeginCount = 0;
     // Sum of sample counts ending at this point
-    uint64_t EndCount = UINT64_MAX;
-    // Is the begin point of a zero range.
-    bool IsZeroRangeBegin = false;
-    // Is the end point of a zero range.
-    bool IsZeroRangeEnd = false;
+    uint64_t EndCount = 0;
+    // Number of ranges beginning at this point.
+    uint64_t BeginRangeCount = 0;
+    // Number of ranges ending at this point.
+    uint64_t EndRangeCount = 0;
 
     void addBeginCount(uint64_t Count) {
-      if (BeginCount == UINT64_MAX)
-        BeginCount = 0;
       BeginCount += Count;
+      BeginRangeCount++;
     }
 
     void addEndCount(uint64_t Count) {
-      if (EndCount == UINT64_MAX)
-        EndCount = 0;
       EndCount += Count;
+      EndRangeCount++;
     }
   };
 
@@ -350,45 +350,38 @@ void ProfileGeneratorBase::findDisjointRanges(RangeSample &DisjointRanges,
 
     BeginPoint.addBeginCount(Count);
     EndPoint.addEndCount(Count);
-    if (Count == 0) {
-      BeginPoint.IsZeroRangeBegin = true;
-      EndPoint.IsZeroRangeEnd = true;
-    }
   }
 
-  // Use UINT64_MAX to indicate there is no existing range between BeginAddress
-  // and the next valid address
-  uint64_t BeginAddress = UINT64_MAX;
-  int ZeroRangeDepth = 0;
+  uint64_t BeginAddress = 0;
+  uint64_t ActiveRanges = 0;
   uint64_t Count = 0;
-  for (const auto &Item : Boundaries) {
-    uint64_t Address = Item.first;
-    const BoundaryPoint &Point = Item.second;
-    if (Point.BeginCount != UINT64_MAX) {
-      if (BeginAddress != UINT64_MAX)
+  for (const auto &[Address, Point] : Boundaries) {
+    if (Point.BeginRangeCount) {
+      // Avoid emitting an empty interval for byte-adjacent ranges or when no
+      // range is active.
+      if (ActiveRanges && BeginAddress < Address)
         DisjointRanges[{BeginAddress, Address - 1}] = Count;
       Count += Point.BeginCount;
       BeginAddress = Address;
-      ZeroRangeDepth += Point.IsZeroRangeBegin;
+      ActiveRanges += Point.BeginRangeCount;
     }
-    if (Point.EndCount != UINT64_MAX) {
-      assert((BeginAddress != UINT64_MAX) &&
-             "First boundary point cannot be 'end' point");
-      DisjointRanges[{BeginAddress, Address}] = Count;
+    if (Point.EndRangeCount) {
+      assert(ActiveRanges >= Point.EndRangeCount && "Mismatched live ranges");
       assert(Count >= Point.EndCount && "Mismatched live ranges");
+      DisjointRanges[{BeginAddress, Address}] = Count;
       Count -= Point.EndCount;
-      BeginAddress = Address + 1;
-      ZeroRangeDepth -= Point.IsZeroRangeEnd;
-      // If the remaining count is zero and it's no longer in a zero range, this
-      // means we consume all the ranges before, thus mark BeginAddress as
-      // UINT64_MAX. e.g. supposing we have two non-overlapping ranges:
+      ActiveRanges -= Point.EndRangeCount;
+      // Do not emit zero ranges for gaps after all ranges have ended. For
+      // example, supposing we have two non-overlapping ranges:
       //  [<---- 10 ---->]
       //                       [<---- 20 ---->]
       //   A             B     C              D
-      // The BeginAddress(B+1) will reset to invalid(UINT64_MAX), so we won't
-      // have the [B+1, C-1] zero range.
-      if (Count == 0 && ZeroRangeDepth == 0)
-        BeginAddress = UINT64_MAX;
+      // ActiveRanges reaches zero at B, so we won't emit the [B+1, C-1] zero
+      // range.
+      if (ActiveRanges)
+        BeginAddress = Address + 1;
+      else
+        assert(Count == 0 && "Mismatched live ranges");
     }
   }
 }

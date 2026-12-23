@@ -2450,28 +2450,6 @@ static void computeKnownBitsFromOperator(const Operator *I,
             I, DemandedElts, Q, Depth, KnownBits::ssub_sat);
         break;
       }
-      case Intrinsic::riscv_vsetvli:
-      case Intrinsic::riscv_vsetvlimax: {
-        bool HasAVL = II->getIntrinsicID() == Intrinsic::riscv_vsetvli;
-        const ConstantRange Range = getVScaleRange(II->getFunction(), BitWidth);
-        uint64_t SEW = RISCVVType::decodeVSEW(
-            cast<ConstantInt>(II->getArgOperand(HasAVL))->getZExtValue());
-        RISCVVType::VLMUL VLMUL = static_cast<RISCVVType::VLMUL>(
-            cast<ConstantInt>(II->getArgOperand(1 + HasAVL))->getZExtValue());
-        uint64_t MaxVLEN =
-            Range.getUnsignedMax().getZExtValue() * RISCV::RVVBitsPerBlock;
-        uint64_t MaxVL = MaxVLEN / RISCVVType::getSEWLMULRatio(SEW, VLMUL);
-
-        // Result of vsetvli must be not larger than AVL.
-        if (HasAVL)
-          if (auto *CI = dyn_cast<ConstantInt>(II->getArgOperand(0)))
-            MaxVL = std::min(MaxVL, CI->getZExtValue());
-
-        unsigned KnownZeroFirstBit = Log2_32(MaxVL) + 1;
-        if (BitWidth > KnownZeroFirstBit)
-          Known.Zero.setBitsFrom(KnownZeroFirstBit);
-        break;
-      }
       case Intrinsic::amdgcn_mbcnt_hi:
       case Intrinsic::amdgcn_mbcnt_lo: {
         // Wave64 mbcnt_lo returns at most 32 + src1. Otherwise these return at
@@ -3291,6 +3269,11 @@ static bool isNonZeroRecurrence(const PHINode *PN) {
   const APInt *StartC, *StepC;
   if (!matchSimpleRecurrence(PN, BO, Start, Step) ||
       !match(Start, m_APInt(StartC)) || StartC->isZero())
+    return false;
+
+  // A shift only keeps the phi non-zero if the phi is the shifted value. If the
+  // phi is the shift amount, a zero step makes the next value zero.
+  if (BO->isShift() && BO->getOperand(0) != PN)
     return false;
 
   switch (BO->getOpcode()) {
@@ -6474,6 +6457,16 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
             shiftAmountKnownInRange(II->getArgOperand(1)))
           return false;
         break;
+      case Intrinsic::vscale: {
+        if (!II->getParent() || !II->getFunction())
+          break;
+        std::optional<unsigned> Max =
+            II->getFunction()->getAttributes().getFnAttrs().getVScaleRangeMax();
+        // vscale is poison if it doesn't fit in the result type.
+        if (Max && isUIntN(II->getType()->getScalarSizeInBits(), *Max))
+          return false;
+        break;
+      }
       }
     }
     [[fallthrough]];
