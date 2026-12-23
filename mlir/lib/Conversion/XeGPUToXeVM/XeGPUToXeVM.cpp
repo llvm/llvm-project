@@ -742,10 +742,12 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
               gpu::LaneIdOp::create(rewriter, loc, rewriter.getIndexType(),
                                     /*upperBound=*/mlir::IntegerAttr()));
           Value byteCol = arith::AddIOp::create(rewriter, loc, offsetW, laneId);
-          Value rowOffset = arith::MulIOp::create(
-              rewriter, loc,
-              arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetH),
-              arith::ExtSIOp::create(rewriter, loc, i64Ty, basePitchBytes));
+          // Separate statements keep the op order the same on every compiler.
+          Value rowI64 = arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetH);
+          Value pitchI64 =
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, basePitchBytes);
+          Value rowOffset =
+              arith::MulIOp::create(rewriter, loc, rowI64, pitchI64);
           Value byteOffset = arith::AddIOp::create(
               rewriter, loc, rowOffset,
               arith::ExtSIOp::create(rewriter, loc, i64Ty, byteCol));
@@ -762,9 +764,9 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
               return arith::AndIOp::create(rewriter, loc, notNegative,
                                            belowEnd);
             };
-            inBounds = arith::AndIOp::create(
-                rewriter, loc, inRange(offsetH, baseShapeH),
-                inRange(byteCol, baseShapeWInBytes));
+            Value rowIn = inRange(offsetH, baseShapeH);
+            Value colIn = inRange(byteCol, baseShapeWInBytes);
+            inBounds = arith::AndIOp::create(rewriter, loc, rowIn, colIn);
             addr =
                 arith::SelectOp::create(rewriter, loc, inBounds, addr, basePtr);
           }
@@ -797,10 +799,12 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
           // offsetW. The 1D block read needs this address to be 4 byte
           // aligned.
           Type i64Ty = rewriter.getI64Type();
-          Value rowOffset = arith::MulIOp::create(
-              rewriter, loc,
-              arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetH),
-              arith::ExtSIOp::create(rewriter, loc, i64Ty, basePitchBytes));
+          // Separate statements keep the op order the same on every compiler.
+          Value rowI64 = arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetH);
+          Value pitchI64 =
+              arith::ExtSIOp::create(rewriter, loc, i64Ty, basePitchBytes);
+          Value rowOffset =
+              arith::MulIOp::create(rewriter, loc, rowI64, pitchI64);
           Value byteOffset = arith::AddIOp::create(
               rewriter, loc, rowOffset,
               arith::ExtSIOp::create(rewriter, loc, i64Ty, offsetW));
