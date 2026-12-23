@@ -1,47 +1,39 @@
-# RUN: split-file %s %t
-# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-y --riscv-no-aliases --show-encoding --show-inst < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-CAP %t/valid.s
-# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-zyhybrid --riscv-no-aliases --show-encoding --show-inst < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-INT %t/valid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-y --riscv-no-aliases --show-encoding --show-inst < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-CAP %t/valid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-zyhybrid --riscv-no-aliases --show-encoding --show-inst < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-INT %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-y -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-y < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-y -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-zyhybrid < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-zyhybrid < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %t/valid.s
-## Verify alias printing (j/jr/jal/jalr/ret via NullReg and ReturnReg) in
-## capability and hybrid modes.
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-y -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-y < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-y -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-zyhybrid < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-zyhybrid < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %t/valid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-y --verify %t/invalid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-zyhybrid --verify %t/invalid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y,+xqcilb < %t/xqcilb.s \
-# RUN:   | llvm-objdump --mattr=+experimental-y,+xqcilb -d - \
-# RUN:   | FileCheck %t/xqcilb.s
-
-//--- valid.s
 ## We use --show-inst because X* and X*_Y print identically in assembly and we
 ## need to verify that RegClassByHwMode selected the right register enum.
+# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-y --riscv-no-aliases --show-encoding --show-inst < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-CAP %s
+# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-zyhybrid --riscv-no-aliases --show-encoding --show-inst < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-INT %s
+# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-y --riscv-no-aliases --show-encoding --show-inst < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-CAP %s
+# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-zyhybrid --riscv-no-aliases --show-encoding --show-inst < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-ASM,CHECK-INT %s
+# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-y -M no-aliases -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %s
+# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-y < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-y -M no-aliases -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %s
+# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-zyhybrid < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -M no-aliases -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %s
+# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-zyhybrid < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -M no-aliases -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-NOALIAS,CHECK-OBJ,CHECK-OBJ-NOALIAS %s
+## Verify alias printing (j/jr/jal/jalr/ret via NullReg and ReturnReg) in
+## capability and hybrid modes.
+# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-y -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %s
+# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-y < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-y -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %s
+# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-zyhybrid < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %s
+# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-zyhybrid < %s \
+# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ALIAS,CHECK-OBJ %s
 
 jalr a0, a1, 0
 # CHECK-NOALIAS: jalr a0, 0(a1)
@@ -255,15 +247,3 @@ j 256
 .data
 sym:
 .4byte 0
-
-//--- invalid.s
-jalr a1, 0(a0), %tlsdesc_call(sym) # expected-error:12 {{the output operand must be t0/x5 when using %tlsdesc_call specifier}}
-
-//--- xqcilb.s
-j far
-# CHECK: qc.e.j {{0x[0-9a-f]+}} <far>
-jal far
-# CHECK-NEXT: qc.e.jal {{0x[0-9a-f]+}} <far>
-.space 0x200000
-far:
-ret

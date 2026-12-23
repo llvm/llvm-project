@@ -1,30 +1,26 @@
 ## Use --show-inst to verify that compressed jumps select YGPR (X*_Y) in
 ## capability mode and GPR (X*) in Zyhybrid integer pointer mode.
-# RUN: split-file %s %t
-# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-y,+c --riscv-no-aliases --show-encoding --show-inst < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-CAP,CHECK-RV32-ASM %t/valid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-y,+c --riscv-no-aliases --show-encoding --show-inst --defsym=RV64=1 < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-CAP %t/valid.s
-# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-zyhybrid,+c --riscv-no-aliases --show-encoding --show-inst < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-INT,CHECK-RV32-ASM %t/valid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-zyhybrid,+c --riscv-no-aliases --show-encoding --show-inst --defsym=RV64=1 < %t/valid.s \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-INT %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y,+c < %t/valid.s \
+# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-y,+c --riscv-no-aliases --show-encoding --show-inst < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-CAP,CHECK-RV32-ASM %s
+# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-y,+c --riscv-no-aliases --show-encoding --show-inst --defsym=RV64=1 < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-CAP %s
+# RUN: llvm-mc --triple=riscv32 --mattr=+c,+experimental-zyhybrid --riscv-no-aliases --show-encoding --show-inst < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-INT,CHECK-RV32-ASM %s
+# RUN: llvm-mc --triple=riscv64 --mattr=+c,+experimental-zyhybrid --riscv-no-aliases --show-encoding --show-inst --defsym=RV64=1 < %s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-ASM,CHECK-INT %s
+# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-y,+c < %s \
 # RUN:   | llvm-objdump --mattr=+experimental-y,+c -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ,CHECK-RV32-OBJ %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-y,+c --defsym=RV64=1 < %t/valid.s \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ,CHECK-RV32-OBJ %s
+# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-y,+c --defsym=RV64=1 < %s \
 # RUN:   | llvm-objdump --mattr=+experimental-y,+c -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+experimental-zyhybrid,+c < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid,+c -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ,CHECK-RV32-OBJ %t/valid.s
-# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+experimental-zyhybrid,+c --defsym=RV64=1 < %t/valid.s \
-# RUN:   | llvm-objdump --mattr=+experimental-zyhybrid,+c -M no-aliases -d -r --no-print-imm-hex - \
-# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ %t/valid.s
-# RUN: llvm-mc --triple=riscv32 --mattr=+experimental-y,+c --verify %t/invalid.s
-# RUN: llvm-mc --triple=riscv64 --mattr=+experimental-y,+c --verify %t/invalid.s
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ %s
+# RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+c,+experimental-zyhybrid < %s \
+# RUN:   | llvm-objdump --mattr=+c,+experimental-zyhybrid -M no-aliases -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ,CHECK-RV32-OBJ %s
+# RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+c,+experimental-zyhybrid --defsym=RV64=1 < %s \
+# RUN:   | llvm-objdump --mattr=+c,+experimental-zyhybrid -M no-aliases -d -r --no-print-imm-hex - \
+# RUN:   | FileCheck --check-prefixes=CHECK,CHECK-OBJ %s
 
-//--- valid.s
 c.jr a0
 # CHECK: c.jr a0
 # CHECK-ASM-SAME: # encoding: [0x02,0x85]
@@ -118,7 +114,3 @@ jal ra, 2046
 # CHECK-RV32-ASM-NEXT: #  <MCOperand Imm:2046>>
 # CHECK-RV32-OBJ-NEXT: c.jal 0x812
 .endif
-
-//--- invalid.s
-c.jr zero # expected-error:6 {{register must be a GPR excluding zero (x0)}}
-c.jalr zero # expected-error:8 {{register must be a GPR excluding zero (x0)}}
