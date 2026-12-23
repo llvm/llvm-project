@@ -164,8 +164,6 @@ public:
   const M68kSubtarget *STI = nullptr;
   const M68kInstrInfo *TII = nullptr;
   const M68kRegisterInfo *TRI = nullptr;
-  const M68kMachineFunctionInfo *MFI = nullptr;
-  const M68kFrameLowering *FL = nullptr;
 
   void Finish(MachineBasicBlock &MBB, MOVEMState &State) {
     auto MI = State.begin();
@@ -241,8 +239,6 @@ public:
     STI = &MF.getSubtarget<M68kSubtarget>();
     TII = STI->getInstrInfo();
     TRI = STI->getRegisterInfo();
-    MFI = MF.getInfo<M68kMachineFunctionInfo>();
-    FL = STI->getFrameLowering();
 
     bool Modified = false;
 

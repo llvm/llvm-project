@@ -209,3 +209,18 @@ enum Test_EnumComments {
 // CHECK-NEXT:     ParagraphComment
 // CHECK-NEXT:       TextComment{{.*}} Text=" Doc D."
 // CHECK-NEXT: EnumConstantDecl{{.*}} Test_EnumE 'Test_EnumComments'
+
+// Currently modeled as a VerbatimBlockComment in CommentCommands.td.
+/// \internal
+/// Aaa
+/// \endinternal
+void Test_InternalBlockCommand();
+// CHECK:      FunctionDecl{{.*}}Test_InternalBlockCommand 'void ()'
+// CHECK:        VerbatimBlockComment{{.*}} Name="internal" CloseName="endinternal"
+// CHECK-NEXT:     VerbatimBlockLineComment{{.*}} Text=" Aaa"
+
+/// @internal implementation of copy operation
+void Test_InternalCommand();
+// CHECK:      FunctionDecl{{.*}}Test_InternalCommand 'void ()'
+// CHECK:        VerbatimBlockComment{{.*}} Name="internal" CloseName=""
+// CHECK-NEXT:     VerbatimBlockLineComment{{.*}} Text=" implementation of copy operation"
