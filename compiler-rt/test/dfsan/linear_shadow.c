@@ -5,8 +5,6 @@
 // RUN: %clang_dfsan %s -o %t && %run %t
 // RUN: %clang_dfsan %s -mllvm -dfsan-track-origins=1 -o %t && %run %t
 
-// XFAIL: target=aarch64{{.*}}
-
 #include <assert.h>
 #include <sanitizer/dfsan_interface.h>
 #include <stdbool.h>
