@@ -791,6 +791,18 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
       MachineSet = true;
     }
 
+    // No index entry would refer to the sections of an input without units.
+    // handleSection reports errors in names.
+    if (none_of(Obj.sections(), [&](const SectionRef &Section) {
+          Expected<StringRef> NameOrErr = Section.getName();
+          if (errorToBool(NameOrErr.takeError()))
+            return true;
+          StringRef Name = NameOrErr->ltrim("._");
+          Name.consume_front("z");
+          return KnownSections.lookup(Name).second == DW_SECT_INFO;
+        }))
+      continue;
+
     UnitIndexEntry CurEntry = {};
 
     StringRef CurStrSection;
@@ -814,8 +826,11 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
               CurTUIndexSection, SectionLength))
         return Err;
 
+    // The units are in a section that handleSection skipped, such as
+    // .zdebug_info.dwo.
     if (CurInfoSection.empty())
-      continue;
+      return make_error<DWPError>("no supported debug info section in file: " +
+                                  Input);
 
     Expected<InfoSectionUnitHeader> HeaderOrErr = parseInfoSectionUnitHeader(
         CurInfoSection.front(), Obj.isLittleEndian());
