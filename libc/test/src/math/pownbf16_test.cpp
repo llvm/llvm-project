@@ -30,11 +30,31 @@ TEST_F(LlvmLibcPownbf16Test, AllInputs) {
       7,          10,     100,   128,  135,  270,  1000, 20000, INTMAX_MAX};
 
   for (uint32_t bits = 0; bits <= 0xFFFFU; ++bits) {
-    bfloat16 x = FPBits(static_cast<uint16_t>(bits)).get_val();
+    FPBits xbits(static_cast<uint16_t>(bits));
+    // GNU MPFR does not distinguish signaling NaNs from quiet NaNs and treats
+    // mpfr_pow(NaN, 0) as 1.0, whereas IEEE 754-2019 requires pown(sNaN, 0) to
+    // return qNaN and raise FE_INVALID. Test signaling NaNs separately below.
+    if (xbits.is_signaling_nan())
+      continue;
+
+    bfloat16 x = xbits.get_val();
     for (intmax_t n : EXPONENTS) {
       mpfr::BinaryInputFloatInt<bfloat16, intmax_t> input{x, n};
       ASSERT_MPFR_MATCH_ALL_ROUNDING(mpfr::Operation::Pown, input,
                                      LIBC_NAMESPACE::pownbf16(x, n), 0.5);
     }
   }
+}
+
+// Verify IEEE 754-2019 Section 9.2.1 behavior for NaNs:
+// pown(qNaN, 0) = 1 without exceptions, while pown(sNaN, n) always returns
+// qNaN and raises FE_INVALID (including when n = 0).
+TEST_F(LlvmLibcPownbf16Test, SpecialNumbers) {
+  EXPECT_FP_EQ_ALL_ROUNDING(bfloat16(1.0f), LIBC_NAMESPACE::pownbf16(aNaN, 0));
+  EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(
+      aNaN, LIBC_NAMESPACE::pownbf16(sNaN, 0), FE_INVALID);
+  EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(
+      aNaN, LIBC_NAMESPACE::pownbf16(sNaN, 1), FE_INVALID);
+  EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(
+      aNaN, LIBC_NAMESPACE::pownbf16(sNaN, -2), FE_INVALID);
 }

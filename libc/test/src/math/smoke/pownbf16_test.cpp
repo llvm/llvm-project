@@ -32,14 +32,6 @@ public:
     constexpr int POS_ODD = 7;
     constexpr int POS_EVEN = 6;
 
-    EXPECT_FP_EQ_ALL_ROUNDING(bfloat16(1.0f),
-                              LIBC_NAMESPACE::pownbf16(aNaN, 0));
-    EXPECT_MATH_ERRNO(0);
-
-    EXPECT_FP_EQ_ALL_ROUNDING(bfloat16(1.0f),
-                              LIBC_NAMESPACE::pownbf16(sNaN, 0));
-    EXPECT_MATH_ERRNO(0);
-
     EXPECT_FP_EQ_ALL_ROUNDING(aNaN, LIBC_NAMESPACE::pownbf16(aNaN, 1));
     EXPECT_MATH_ERRNO(0);
 
