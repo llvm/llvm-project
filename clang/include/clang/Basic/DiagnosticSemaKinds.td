@@ -14740,7 +14740,9 @@ def warn_amdgpu_s_wait_event_mask_no_effect_target :
   InGroup<DiagGroup<"amdgpu-wait-event-mask">>;
 
 def note_amdgpu_s_wait_event_suggested_value :
-  Note<"value of 2 valid for export_ready for gfx11 and gfx12+">;
+  Note<"%select{valid mask value is 2 for export_ready|valid mask values are "
+       "2 for export_ready, 4 for early_dispatch_released, or 6 for both "
+       "events}0">;
 
 def warn_amdgpu_num_reg_attr_deprecated : Warning<
   "the %0 attribute is deprecated; use 'amdgpu_waves_per_eu' instead">,
