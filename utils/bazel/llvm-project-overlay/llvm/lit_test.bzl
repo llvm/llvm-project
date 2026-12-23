@@ -4,20 +4,6 @@
 """Rules for running lit tests."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("@rules_python//python:defs.bzl", _py_test = "py_test")
-
-# rules_python 1.9.0 made `--enable_runfiles=true` the default for every
-# py_binary/py_test on Windows, applied through a per-target transition. For
-# lit that is pure cost: the test still executes out of the self-extracting
-# zip, so the copied runfiles tree Bazel materializes beside it -- ~3400 files
-# and ~180 MB per test, most of it the CPython toolchain -- is never read, and
-# multiplied across the suite it exhausts the disk. The transition also gives
-# every lit test an `-ST-<hash>` output directory, and the 16 characters that
-# costs push the deepest MLIR tests past the 258-character cwd limit that
-# CreateProcessW enforces. `INHERIT` leaves the setting at whatever the
-# command line says, so the transition is a no-op and the tests run under the
-# platform default; on Linux and macOS nothing changes.
-_ENABLE_RUNFILES = Label("@rules_python//command_line_option:enable_runfiles")
 
 # Python helper that resolves a path against the .cfg file's own location.
 # Injected into rendered lit.site.cfg files so that dirname substitutions
@@ -134,6 +120,7 @@ _lit_expand_template = rule(
 )
 
 def lit_expand_template(
+        *,
         name,
         template,
         out,
@@ -187,43 +174,238 @@ def lit_expand_template(
         **kwargs
     )
 
-def lit_test(
+def _rlocationpath(ctx, file):
+    """Returns the path `$(rlocationpath)` expands to for `file`."""
+    if file.short_path.startswith("../"):
+        return file.short_path[len("../"):]
+    return ctx.workspace_name + "/" + file.short_path
+
+def _short_path(file):
+    return file.short_path
+
+def _opt_transition_impl(_settings, _attr):
+    return {"//command_line_option:compilation_mode": "opt"}
+
+# The launcher and lit are the same programs for every lit test, so they are
+# built optimized whatever mode the tests and their tools are built in.
+_opt_transition = transition(
+    implementation = _opt_transition_impl,
+    inputs = [],
+    outputs = ["//command_line_option:compilation_mode"],
+)
+
+def _lit_test_common_impl(ctx, suite):
+    is_windows = ctx.target_platform_has_constraint(
+        ctx.attr._windows[platform_common.ConstraintValueInfo],
+    )
+
+    # Every test needs an executable of its own. The launcher is small, so a
+    # test gets a link to it (a copy where links cannot be made), and the
+    # launcher starts the one shared lit binary.
+    executable = ctx.actions.declare_file(
+        ctx.label.name + (".exe" if is_windows else ""),
+    )
+    ctx.actions.symlink(
+        output = executable,
+        target_file = ctx.executable._launcher,
+        is_executable = True,
+    )
+
+    # Bazel has no parameter file for the arguments of a test or run target
+    # (https://github.com/bazelbuild/bazel/issues/27528 is the nearest
+    # report), and a suite can hold more files than fit on a command line.
+    # `Args` leaves the list of files to be expanded when the file is
+    # written.
+    params_args = ctx.actions.args()
+    params_args.set_param_file_format("multiline")
+    params_args.add(_rlocationpath(ctx, ctx.executable._runner), format = "runner\t%s")
+    params_args.add(ctx.workspace_name, format = "workspace\t%s")
+    params_args.add(ctx.label.workspace_name or ctx.workspace_name, format = "repository\t%s")
+    params_args.add(ctx.label.package, format = "package\t%s")
+    params_args.add("1" if suite else "0", format = "suite\t%s")
+
+    # A suite's shards each run their tests one at a time, and Bazel runs
+    # the shards in parallel.
+    params_args.add_all(["-v", "-j1"] if suite else ["-v"], format_each = "arg\t%s")
+    params_args.add_all(
+        ctx.files.srcs,
+        map_each = _short_path,
+        format_each = "path\t%s",
+        uniquify = True,
+    )
+
+    params = ctx.actions.declare_file(ctx.label.name + ".lit_test")
+    ctx.actions.write(
+        output = params,
+        content = params_args,
+    )
+
+    runfiles = ctx.runfiles(files = ctx.files.srcs + ctx.files.data + [params])
+    runfiles = runfiles.merge_all([
+        target[DefaultInfo].default_runfiles
+        # An attribute with a transition is a list, here of one target.
+        for target in ctx.attr.srcs + ctx.attr.data +
+                      ctx.attr._launcher + ctx.attr._runner
+    ])
+
+    return [
+        DefaultInfo(
+            executable = executable,
+            runfiles = runfiles,
+        ),
+        # The launcher finds the parameter file through its runfiles.
+        RunEnvironmentInfo(
+            environment = {
+                "LIT_TEST_PARAMS": _rlocationpath(ctx, params),
+            },
+        ),
+    ]
+
+def _lit_test_impl(ctx):
+    return _lit_test_common_impl(ctx, suite = False)
+
+def _lit_testsuite_impl(ctx):
+    return _lit_test_common_impl(ctx, suite = True)
+
+_LIT_TEST_ATTRS = {
+    "_launcher": attr.label(
+        default = Label("//llvm/utils/lit:lit_test_launcher"),
+        executable = True,
+        cfg = _opt_transition,
+    ),
+    "_runner": attr.label(
+        default = Label("//llvm/utils/lit:lit_bin"),
+        executable = True,
+        cfg = _opt_transition,
+    ),
+    "_windows": attr.label(
+        default = Label("@platforms//os:windows"),
+    ),
+}
+
+lit_test = rule(
+    implementation = _lit_test_impl,
+    doc = """\
+Runs test files with LLVM's lit tool.
+
+lit is run with `-v` on each of `srcs`. `args` are passed to lit after that.
+
+See https://llvm.org/docs/CommandGuide/lit.html for details on lit.
+""",
+    attrs = _LIT_TEST_ATTRS | {
+        "data": attr.label_list(
+            doc = "Files the test needs at runtime, such as the tools it " +
+                  "runs and the suite's lit configuration. `srcs` are " +
+                  "added automatically.",
+            allow_files = True,
+        ),
+        "srcs": attr.label_list(
+            doc = "The files on which to run lit.",
+            allow_files = True,
+            mandatory = True,
+        ),
+    },
+    test = True,
+)
+
+_lit_testsuite_test = rule(
+    implementation = _lit_testsuite_impl,
+    doc = """\
+Runs the lit tests of a package as one test target.
+
+This is the counterpart of CMake's `add_lit_testsuite()`. lit is pointed at
+the top-level files and directories of `srcs` and discovers the tests itself,
+so among the files in the runfiles, which are tests, which are inputs and
+which are unsupported is decided by the suite's `lit.cfg.py` and
+`lit.local.cfg` files, the same as in a CMake build. `srcs` only needs to name
+the test file extensions: a test added, renamed or removed upstream needs no
+change to the target, and a file that is not in `srcs` or `data` is not in the
+runfiles, so lit does not see it.
+
+lit is run with `-v -j1`, and `args` are passed to lit after that. With
+`shard_count` set, lit splits the discovered tests over the shards. Every
+shard runs its share one at a time and Bazel runs the shards in parallel, so
+`--local_test_jobs` bounds how many lit tests run at once. lit writes its
+JUnit XML report to `XML_OUTPUT_FILE`, so each lit test is reported as a test
+case of the target.
+
+See https://llvm.org/docs/CommandGuide/lit.html for details on lit.
+""",
+    attrs = _LIT_TEST_ATTRS | {
+        "data": attr.label_list(
+            doc = "Files the tests need at runtime: the tools they run, " +
+                  "the suite's lit configuration including any " +
+                  "`lit.local.cfg`, and inputs with other file " +
+                  "extensions. `srcs` are added automatically.",
+            allow_files = True,
+        ),
+        "srcs": attr.label_list(
+            doc = "The files lit may run as tests, typically a glob of " +
+                  "the suite's test file extensions such as " +
+                  "`glob([\"**/*.mlir\"])`.",
+            allow_files = True,
+            mandatory = True,
+        ),
+    },
+    test = True,
+)
+
+def lit_testsuite(
+        *,
         name,
         srcs,
         args = None,
         data = None,
-        deps = None,
-        py_test = _py_test,
+        tags = None,
+        target_compatible_with = None,
+        visibility = None,
         **kwargs):
-    """Runs a single test file with LLVM's lit tool.
+    """Runs the lit tests of a package as one test target.
+
+    The suite is the `_lit_testsuite_test` rule, which documents how it runs
+    lit. Bazel requires the name of a test rule to end in `_test`, which is
+    why a macro gives the suite its name.
+
+    Each of 'srcs' also gets a `lit_test` of its own, named `<src>.test`, to
+    run or debug one file without the rest of the suite. Those targets are
+    tagged `manual`, so a wildcard such as `//...` runs every test once,
+    through the suite. They have one target per file in 'srcs' whether or not
+    the suite's lit configuration treats that file as a test.
 
     Args:
-      name: string. the name of the generated test target.
-      srcs: label list. The files on which to run lit.
+      name: string. the name of the suite's test target.
+      srcs: label list. The files lit may run as tests, typically a glob of
+        the suite's test file extensions such as `glob(["**/*.mlir"])`.
       args: string list. Additional arguments to pass to lit.
-        Note that `-v` and the 'srcs' paths are added automatically.
-      data: label list. Additional data dependencies of the test.
-        Note that 'srcs' targets are added automatically.
-      deps: label list. List of targets the test depends on.
-      py_test: function. The py_test rule to use for the underlying test.
-      **kwargs: additional keyword arguments.
-
-    See https://llvm.org/docs/CommandGuide/lit.html for details on lit.
+      data: label list. Files the tests need at runtime: the tools they run,
+        the suite's lit configuration including any `lit.local.cfg`, and
+        inputs with other file extensions.
+      tags: string list. Tags of the suite and of the per-file tests.
+      target_compatible_with: label list. Constraints of the suite and of the
+        per-file tests.
+      visibility: label list. Visibility of the suite and of the per-file
+        tests.
+      **kwargs: additional attributes of the suite, such as `shard_count`.
     """
-
-    args = args or []
-    data = data or []
-    deps = deps or []
-
-    main = Label("//llvm/utils/lit:lit.py")
-    py_test(
+    _lit_testsuite_test(
         name = name,
-        srcs = [main],
-        main = main,
-        args = args + ["-v"] + ["$(rootpath %s)" % src for src in srcs],
-        data = data + srcs,
-        legacy_create_init = False,
-        config_settings = {_ENABLE_RUNFILES: "INHERIT"},
-        deps = deps + [Label("//llvm/utils/lit")],
+        srcs = srcs,
+        args = args,
+        data = data,
+        tags = tags,
+        target_compatible_with = target_compatible_with,
+        visibility = visibility,
         **kwargs
     )
+
+    for src in srcs:
+        lit_test(
+            name = "%s.test" % src,
+            srcs = [src],
+            args = args,
+            # A test may read another of the suite's files as an input.
+            data = (data or []) + srcs,
+            tags = (tags or []) + ["manual"],
+            target_compatible_with = target_compatible_with,
+            visibility = visibility,
+        )

@@ -1,18 +1,22 @@
-load("//llvm:lit_test.bzl", "lit_test")
+load("//llvm:lit_test.bzl", "lit_testsuite")
 
 licenses(["notice"])
 
 package(default_visibility = ["//visibility:public"])
 
-[
-    lit_test(
-        name = "%s.test" % src,
-        srcs = [src],
-        data = [
-            "//llvm:llvm-strings",
-            "//mlir:mlir-opt",
-            "//mlir/test:lit_data",
-        ] + glob(["**/*.mlirbc"]),
-    )
-    for src in glob(["**/*.mlir"])
-]
+lit_testsuite(
+    name = "check-mlir-bytecode",
+    srcs = glob(["**/*.mlir"]),
+    data = [
+        "//llvm:llvm-strings",
+        "//mlir:mlir-opt",
+        "//mlir/test:lit_data",
+    ] + glob(
+        [
+            "**/*.mlirbc",
+            "**/lit.local.cfg",
+        ],
+        allow_empty = True,
+    ),
+    shard_count = 2,
+)
