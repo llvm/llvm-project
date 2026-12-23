@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 #include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
 #include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
@@ -4302,6 +4303,59 @@ bool CombinerHelper::matchLoadOrCombine(
       MIB.buildBSwap(Dst, LoadDst);
   };
   return true;
+}
+
+bool CombinerHelper::matchExtractElementThroughPhi(MachineInstr &MI) const {
+  auto &PHI = cast<GPhi>(MI);
+  Register DstReg = PHI.getReg(0);
+
+  // Result type must be a vector type and must have one use!
+  if (!MRI.getType(DstReg).isVector() || !MRI.hasOneNonDBGUse(DstReg))
+    return false;
+
+  for (unsigned I = 0; I < PHI.getNumIncomingValues(); ++I) {
+    MachineInstr *DefMI = getDefIgnoringCopies(PHI.getIncomingValue(I), MRI);
+
+    // We can only potentially replace the vector operation if it is used once!
+    if (!MRI.hasOneNonDBGUse(DefMI->getOperand(0).getReg()))
+      return false;
+
+    if (DefMI->getOpcode() != TargetOpcode::G_SHUFFLE_VECTOR)
+      return false;
+  }
+  return true;
+}
+
+void CombinerHelper::applyExtractElementThroughPhi(MachineInstr &MI,
+                                                   MachineInstr &ExtrMI,
+                                                   MachineInstr &IdxMI) const {
+  auto &PHI = cast<GPhi>(MI);
+  LLT EltTy = MRI.getType(PHI.getOperand(0).getReg()).getElementType();
+
+  const APInt &IdxVal = IdxMI.getOperand(1).getCImm()->getValue();
+  LLT IdxTy = MRI.getType(IdxMI.getOperand(0).getReg());
+
+  Register DstReg = ExtrMI.getOperand(0).getReg();
+  auto NewPHI = Builder.buildInstrNoInsert(TargetOpcode::G_PHI);
+  NewPHI.addDef(DstReg);
+
+  for (unsigned I = 0; I < PHI.getNumIncomingValues(); ++I) {
+    auto *DefMI = getDefIgnoringCopies(PHI.getIncomingValue(I), MRI);
+
+    Builder.setInsertPt(*DefMI->getParent(), ++DefMI->getIterator());
+    Builder.setDebugLoc(ExtrMI.getDebugLoc());
+
+    auto NewIdx = Builder.buildConstant(IdxTy, IdxVal);
+    auto NewExtr = Builder.buildExtractVectorElement(
+        EltTy, DefMI->getOperand(0).getReg(), NewIdx);
+    NewPHI.addUse(NewExtr.getReg(0));
+    NewPHI.addMBB(PHI.getIncomingBlock(I));
+  }
+
+  Builder.setInstrAndDebugLoc(MI);
+  Builder.insertInstr(NewPHI);
+  ExtrMI.eraseFromParent();
+  PHI.eraseFromParent();
 }
 
 bool CombinerHelper::matchExtendThroughPhis(MachineInstr &MI,
