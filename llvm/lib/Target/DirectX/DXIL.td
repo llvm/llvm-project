@@ -31,6 +31,7 @@ class DXILOpParamType {
 let isOverload = 1 in {
   def OverloadTy : DXILOpParamType;
 }
+def OverloadEltTy : DXILOpParamType;
 def VoidTy : DXILOpParamType;
 def Int1Ty : DXILOpParamType;
 def Int8Ty : DXILOpParamType;
@@ -111,6 +112,7 @@ defset list<DXILOpClass> OpClasses = {
   def dispatchRaysDimensions : DXILOpClass;
   def dispatchRaysIndex : DXILOpClass;
   def domainLocation : DXILOpClass;
+  def dot : DXILOpClass;
   def dot2 : DXILOpClass;
   def dot2AddHalf : DXILOpClass;
   def dot3 : DXILOpClass;
@@ -1737,6 +1739,18 @@ def StartInstanceLocation : DXILOp<257, startInstanceLocation> {
   let overloads = [Overloads<DXIL1_8, [Int32Ty]>];
   let stages = [Stages<DXIL1_8, [vertex]>];
   let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
+}
+
+// OverloadTy is a vector
+// OverloadEltTy is a scalar
+def FDot : DXILOp<311, dot> {
+  let Doc = "computes the n-dimensional vector dot product";
+  let intrinsics = [IntrinSelect<int_dx_fdot>];
+  let arguments = [OverloadTy, OverloadTy];
+  let result = OverloadEltTy;
+  let overloads = [Overloads<DXIL1_9, [HalfTy, FloatTy, VectorTy]>];
+  let stages = [Stages<DXIL1_9, [all_stages]>];
+  let attributes = [Attributes<DXIL1_9, [DXILReadNone]>];
 }
 
 def DebugBreak : DXILOp<343, debugBreak> {
