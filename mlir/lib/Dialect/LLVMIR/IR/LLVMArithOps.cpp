@@ -91,16 +91,16 @@ static Attribute getBoolAttribute(Type type, MLIRContext *ctx, bool value) {
 //===----------------------------------------------------------------------===//
 // AddOp
 //===----------------------------------------------------------------------===//
-OpFoldResult LLVM::AddOp::fold (FoldAdaptor adaptor) {
+OpFoldResult LLVM::AddOp::fold(FoldAdaptor adaptor) {
   // x + (y - x) = y
   if (auto rhsOp = getRhs().getDefiningOp<LLVM::SubOp>())
     if (rhsOp.getRhs() == getLhs())
       return rhsOp.getLhs();
-  
+
   // (y - x) + x = y
   if (auto lhsOp = getLhs().getDefiningOp<LLVM::SubOp>())
     if (lhsOp.getRhs() == getRhs())
-      return lhsOp.getLhs(); 
+      return lhsOp.getLhs();
 
   return {};
 }
@@ -108,7 +108,7 @@ OpFoldResult LLVM::AddOp::fold (FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 // SubOp
 //===----------------------------------------------------------------------===//
-OpFoldResult LLVM::SubOp::fold (FoldAdaptor adaptor) {
+OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
   if (auto lhsOp = getLhs().getDefiningOp<LLVM::AddOp>()) {
     // (x + y) - y = x
     if (lhsOp.getRhs() == getRhs())
@@ -117,7 +117,7 @@ OpFoldResult LLVM::SubOp::fold (FoldAdaptor adaptor) {
     if (lhsOp.getLhs() == getRhs())
       return lhsOp.getRhs();
   }
-  
+
   return {};
 }
 
