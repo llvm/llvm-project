@@ -389,9 +389,15 @@ LIBC_INLINE_VAR constexpr double SMALL_SCALE_DOWN<double> = 0x1.0p-55;
 // UnderflowAfterRounding.
 template <typename T, bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING>
-LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_small_add(T x,
+                                                     [[maybe_unused]] Sign s) {
   static_assert(cpp::is_same_v<T, float> || cpp::is_same_v<T, double>,
                 "Must be float or double.");
+  // Constant evaluation uses round-to-nearest without exceptions, where the
+  // result is x.
+  if (cpp::is_constant_evaluated())
+    return x;
+
   using Bits = FPBits<T>;
   using StorageType = typename Bits::StorageType;
   constexpr StorageType MIN_NORMAL_U = Bits::min_normal().uintval();
@@ -406,7 +412,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
 #ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
   // Under round-to-nearest-even, |x * 2^-(FRACTION_LEN + 3)| < ulp(x) / 4, so
   // the rounded result is always x (flushed to +-0.0 under FTZ):
-  bool underflow;
+  bool underflow = false;
   if constexpr (UnderflowAfterRounding)
     underflow = x_abs < MIN_NORMAL_U;
   else
@@ -424,7 +430,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
   }
   return x;
 #else
-  T res;
+  T res = x;
 
   if constexpr (internal::HAS_FMA<T> && (!UnderflowAfterRounding ||
                                          TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
@@ -478,7 +484,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
   // (moving toward zero), while after-rounding underflows only if res is
   // subnormal:
   if (LIBC_UNLIKELY(x_abs <= MIN_NORMAL_U)) {
-    bool underflow;
+    bool underflow = false;
     if constexpr (UnderflowAfterRounding)
       underflow = (x_abs < MIN_NORMAL_U) || !Bits(res).is_normal();
     else
@@ -500,7 +506,7 @@ LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
 // Round x + |x| * eps for |x| <= 1 (e.g. expm1 near 0):
 template <bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
-LIBC_INLINE T round_small_up(T x) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_small_up(T x) {
   return round_small_add<T, SetErrno, UnderflowAfterRounding>(
       x, FPBits<T>(x).sign());
 }
@@ -508,7 +514,7 @@ LIBC_INLINE T round_small_up(T x) {
 // Round x - |x| * eps for |x| <= 1 (e.g. log1p near 0):
 template <bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
-LIBC_INLINE T round_small_down(T x) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_small_down(T x) {
   return round_small_add<T, SetErrno, UnderflowAfterRounding>(
       x, FPBits<T>(x).sign().negate());
 }
@@ -516,14 +522,14 @@ LIBC_INLINE T round_small_down(T x) {
 // Round x + x * eps for |x| <= 1 (e.g. tan, asin, sinh near 0):
 template <bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
-LIBC_INLINE T round_small_away_from_zero(T x) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_small_away_from_zero(T x) {
   return round_small_add<T, SetErrno, UnderflowAfterRounding>(x, Sign::POS);
 }
 
 // Round x - x * eps for |x| <= 1 (e.g. sin, atan, tanh near 0):
 template <bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING, typename T>
-LIBC_INLINE T round_small_toward_zero(T x) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_small_toward_zero(T x) {
   return round_small_add<T, SetErrno, UnderflowAfterRounding>(x, Sign::NEG);
 }
 

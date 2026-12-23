@@ -21,7 +21,7 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace math {
 
-LIBC_INLINE LIBC_CONSTEXPR int isnanbf16(bfloat16 x) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT int isnanbf16(bfloat16 x) {
   return fputil::FPBits<bfloat16>(x).is_nan();
 }
 

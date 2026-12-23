@@ -395,7 +395,8 @@ LIBC_MATH_SMALL_TABLES_INLINE double tanh_eval(double x) {
 
 // Evaluate tanh(x) for |x| < SMALL_BOUND (2^-27 + ulp(2^-27) when
 // LIBC_MATH_HAS_SKIP_ACCURATE_PASS is defined, or 2^-3 otherwise):
-LIBC_INLINE double tanh_small_eval(double x, [[maybe_unused]] uint64_t x_abs) {
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double
+tanh_small_eval(double x, [[maybe_unused]] uint64_t x_abs) {
   // Small and subnormal range: |x| <= 2^-27.
   // For 0 < |x| <= 2^-27:
   //   0 < (|x| - |tanh(x)|) / |x| ~ x^2 / 3 < 2^-55 < 2^-1 * ulp(x),
@@ -472,7 +473,8 @@ LIBC_INLINE double tanh_small_eval(double x, [[maybe_unused]] uint64_t x_abs) {
 
 // Handle saturation, inf, and nan for tanh(x) when
 // |x| >= 0x1.30fc1931f09cap+4:
-LIBC_NOINLINE LIBC_INLINE double tanh_exceptional(double x, uint64_t x_abs) {
+LIBC_NOINLINE LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double
+tanh_exceptional(double x, uint64_t x_abs) {
   using FPBits = fputil::FPBits<double>;
 
   if (LIBC_LIKELY(x_abs < FPBits::inf().uintval())) {
@@ -486,7 +488,7 @@ LIBC_NOINLINE LIBC_INLINE double tanh_exceptional(double x, uint64_t x_abs) {
   return x + 1.0;
 }
 
-LIBC_ALWAYS_INLINE double tanh(double x) {
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT double tanh(double x) {
   using FPBits = fputil::FPBits<double>;
   FPBits xbits(x);
 
