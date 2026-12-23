@@ -238,15 +238,22 @@ static bool isLinearVariant(const VFInfo &Info, ArrayRef<Value *> VL,
         }))
       return false;
   }
+  auto *Lane0 = cast<CallInst>(VL.front());
   for (const VFParameter &P : make_range(FirstLinear, Params.end())) {
-    Value *Lane0Arg = cast<CallInst>(VL.front())->getArgOperand(P.ParamPos);
+    Value *Lane0Arg = Lane0->getArgOperand(P.ParamPos);
     if (!SE.isSCEVable(Lane0Arg->getType()))
       return false;
+    Attribute::AttrKind Ext =
+        Lane0->getAttributes().getParamExtAttr(P.ParamPos);
     const SCEV *Lane0SCEV = SE.getSCEV(Lane0Arg);
     int64_t Step = static_cast<int64_t>(LaneVF) * P.LinearStepOrPos;
     for (auto [Lane, V] : drop_begin(enumerate(VL))) {
+      // The vector call passes one scalar argument for all lanes.
+      auto *Call = cast<CallInst>(V);
+      if (Call->getAttributes().getParamExtAttr(P.ParamPos) != Ext)
+        return false;
       std::optional<APInt> Diff = SE.computeConstantDifference(
-          SE.getSCEV(cast<CallInst>(V)->getArgOperand(P.ParamPos)), Lane0SCEV);
+          SE.getSCEV(Call->getArgOperand(P.ParamPos)), Lane0SCEV);
       if (!Diff || Diff->trySExtValue() != static_cast<int64_t>(Lane) * Step)
         return false;
     }

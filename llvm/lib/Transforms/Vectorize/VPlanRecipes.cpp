@@ -2342,9 +2342,8 @@ VPIRAttributes::VPIRAttributes(const VPInstruction &Call,
     // Uniform and linear arguments keep their ABI even if the first lane
     // is inactive. The extension may be specified only on the call site.
     if (!IsWidenedArg && WideArgTy->isIntegerTy())
-      for (auto Kind : {Attribute::SExt, Attribute::ZExt, Attribute::NoExt})
-        if (ScalarAttrs.hasParamAttr(I, Kind))
-          ArgAttrs[I] = ArgAttrs[I].addAttribute(Ctx, Kind);
+      if (auto Kind = ScalarAttrs.getParamExtAttr(I))
+        ArgAttrs[I] = ArgAttrs[I].addAttribute(Ctx, Kind);
   }
 
   CallAttrs = AttributeList::get(Ctx, AttributeSet(), RetAttrs, ArgAttrs);

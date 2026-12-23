@@ -27835,6 +27835,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             TysForDecl.push_back(Ty);
         }
       }
+      AttributeList CallAttrs;
       auto *CEI = cast<CallInst>(VL0);
       for (unsigned I : seq<unsigned>(0, CI->arg_size())) {
         // Some intrinsics have scalar arguments. This argument should not be
@@ -27854,8 +27855,10 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         // The vector function takes the linear argument of the first lane.
         if (Variant &&
             Variant->Shape.Parameters[I].ParamKind == VFParamKind::OMP_Linear) {
-          OpVecs.push_back(
-              cast<CallInst>(E->Scalars.front())->getArgOperand(I));
+          auto *Lane0 = cast<CallInst>(E->Scalars.front());
+          OpVecs.push_back(Lane0->getArgOperand(I));
+          CallAttrs = CallAttrs.maybeAddParamAttribute(
+              CI->getContext(), I, Lane0->getAttributes().getParamExtAttr(I));
           continue;
         }
 
@@ -27918,10 +27921,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
 
       SmallVector<OperandBundleDef, 1> OpBundles;
       CI->getOperandBundlesAsDefs(OpBundles);
-      Value *V = Builder.CreateCall(CF, CallArgs, OpBundles);
-
-      V = PropagateIRFlags(V);
-      cast<CallInst>(V)->setCallingConv(CF->getCallingConv());
+      CallInst *VecCall = Builder.CreateCall(CF, CallArgs, OpBundles);
+      if (!CallAttrs.isEmpty())
+        VecCall->setAttributes(CallAttrs);
+      VecCall->setCallingConv(CF->getCallingConv());
+      Value *V = PropagateIRFlags(VecCall);
       if (PaddedVF > VF && V->getType()->isVectorTy())
         V = Builder.CreateShuffleVector(V, createSequentialMask(0, VF, 0));
       V = BlendCopyables(V, OpVecs);
