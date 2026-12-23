@@ -976,6 +976,157 @@ defm VCVTHF82PH : avx10_convert_2op_nomb<"vcvthf82ph", avx512vl_f16_info,
                   TB, XD, T_MAP5, EVEX, EVEX_CD8<16, CD8VH>;
 
 //-------------------------------------------------
+// AVX10.3 FP16/BF16 to FP4/INT4 converts
+//-------------------------------------------------
+
+multiclass avx10_cvt_word2nibble_2op_packed<bits<8> opc, string OpcodeStr,
+                                            X86VectorVTInfo _Src, string Suffix,
+                                            X86FoldableSchedWrite sched> {
+  defvar _Dst = v16i8x_info;
+  defvar IntName = "int_x86_avx10_"#OpcodeStr#_Src.Size;
+  let ExeDomain = _Dst.ExeDomain in {
+    def rr : AVX512<opc, MRMSrcReg, (outs _Dst.RC:$dst), (ins _Src.RC:$src),
+                    OpcodeStr#"\t{$src, $dst|$dst, $src}",
+                    [(set _Dst.RC:$dst, (_Dst.VT (!cast<Intrinsic>(IntName)
+                                         (_Src.VT _Src.RC:$src))))]>,
+                    EVEX, Sched<[sched]>;
+    let mayLoad = 1 in {
+      def rm : AVX512<opc, MRMSrcMem, (outs _Dst.RC:$dst), (ins _Src.MemOp:$src),
+                      OpcodeStr#"{"#Suffix#"}\t{$src, $dst|$dst, $src}",
+                      [(set _Dst.RC:$dst, (_Dst.VT (!cast<Intrinsic>(IntName)
+                                           (_Src.VT (_Src.LdFrag addr:$src)))))]>,
+                      EVEX, Sched<[sched.Folded]>;
+      def rmb : AVX512<opc, MRMSrcMem, (outs _Dst.RC:$dst),
+                       (ins _Src.ScalarMemOp:$src),
+                       OpcodeStr#"\t{${src}"#_Src.BroadcastStr#", $dst|"
+                       "$dst, ${src}"#_Src.BroadcastStr#"}",
+                       [(set _Dst.RC:$dst, (_Dst.VT (!cast<Intrinsic>(IntName)
+                                            (_Src.VT (_Src.BroadcastLdFrag addr:$src)))))]>,
+                       EVEX, EVEX_B, Sched<[sched.Folded]>;
+    }
+  }
+
+  // The destination is always xmm, so accept the x/y/z suffix on every form.
+  def : InstAlias<OpcodeStr#Suffix#"\t{$src, $dst|$dst, $src}",
+                  (!cast<Instruction>(NAME#"rr") _Dst.RC:$dst, _Src.RC:$src), 0>;
+  def : InstAlias<OpcodeStr#Suffix#"\t{$src, $dst|$dst, $src}",
+                  (!cast<Instruction>(NAME#"rm") _Dst.RC:$dst, _Src.MemOp:$src),
+                  0, "intel">;
+  def : InstAlias<OpcodeStr#Suffix#"\t{${src}"#_Src.BroadcastStr#", $dst|"
+                  "$dst, ${src}"#_Src.BroadcastStr#"}",
+                  (!cast<Instruction>(NAME#"rmb") _Dst.RC:$dst,
+                   _Src.ScalarMemOp:$src), 0, "att">;
+}
+
+multiclass avx10_cvt_word2nibble_2op<bits<8> opc, string OpcodeStr,
+                                     AVX512VLVectorVTInfo _Src,
+                                     X86SchedWriteWidths sched = SchedWriteCvtPD2PS> {
+  let Predicates = [HasAVX10_3] in {
+    defm Z : avx10_cvt_word2nibble_2op_packed<opc, OpcodeStr, _Src.info512, "z",
+                                              sched.ZMM>, EVEX_V512;
+    defm Z256 : avx10_cvt_word2nibble_2op_packed<opc, OpcodeStr, _Src.info256, "y",
+                                                 sched.YMM>, EVEX_V256;
+    defm Z128 : avx10_cvt_word2nibble_2op_packed<opc, OpcodeStr, _Src.info128, "x",
+                                                 sched.XMM>, EVEX_V128;
+  }
+}
+
+multiclass avx10_cvt_word2nibble_3op_packed<bits<8> opc, string OpcodeStr,
+                                            X86VectorVTInfo _Dst,
+                                            X86VectorVTInfo _Src1,
+                                            X86VectorVTInfo _Src2,
+                                            X86FoldableSchedWrite sched> {
+  defvar IntName = "int_x86_avx10_"#OpcodeStr#_Src2.Size;
+  let ExeDomain = _Dst.ExeDomain in {
+    def rr : AVX512<opc, MRMSrcReg, (outs _Dst.RC:$dst),
+                    (ins _Src1.RC:$src1, _Src2.RC:$src2),
+                    OpcodeStr#"\t{$src2, $src1, $dst|$dst, $src1, $src2}",
+                    [(set _Dst.RC:$dst, (_Dst.VT (!cast<Intrinsic>(IntName)
+                                         (_Src1.VT _Src1.RC:$src1),
+                                         (_Src2.VT _Src2.RC:$src2))))]>,
+                    EVEX, VVVV, Sched<[sched]>;
+    let mayLoad = 1 in {
+      def rm : AVX512<opc, MRMSrcMem, (outs _Dst.RC:$dst),
+                      (ins _Src1.RC:$src1, _Src2.MemOp:$src2),
+                      OpcodeStr#"\t{$src2, $src1, $dst|$dst, $src1, $src2}",
+                      [(set _Dst.RC:$dst, (_Dst.VT (!cast<Intrinsic>(IntName)
+                                           (_Src1.VT _Src1.RC:$src1),
+                                           (_Src2.VT (_Src2.LdFrag addr:$src2)))))]>,
+                      EVEX, VVVV, Sched<[sched.Folded, sched.ReadAfterFold]>;
+      def rmb : AVX512<opc, MRMSrcMem, (outs _Dst.RC:$dst),
+                       (ins _Src1.RC:$src1, _Src2.ScalarMemOp:$src2),
+                       OpcodeStr#"\t{${src2}"#_Src2.BroadcastStr#", $src1, $dst|"
+                       "$dst, $src1, ${src2}"#_Src2.BroadcastStr#"}",
+                       [(set _Dst.RC:$dst, (_Dst.VT (!cast<Intrinsic>(IntName)
+                                            (_Src1.VT _Src1.RC:$src1),
+                                            (_Src2.VT (_Src2.BroadcastLdFrag addr:$src2)))))]>,
+                       EVEX, VVVV, EVEX_B, Sched<[sched.Folded, sched.ReadAfterFold]>;
+    }
+  }
+}
+
+multiclass avx10_cvt_2word2nibble<bits<8> opc, string OpcodeStr,
+                                  AVX512VLVectorVTInfo _Src,
+                                  X86SchedWriteWidths sched = SchedWriteCvtPD2PS> {
+  let Predicates = [HasAVX10_3] in {
+    defm Z : avx10_cvt_word2nibble_3op_packed<opc, OpcodeStr, v32i8x_info,
+                                              _Src.info512, _Src.info512,
+                                              sched.ZMM>, EVEX_V512;
+    defm Z256 : avx10_cvt_word2nibble_3op_packed<opc, OpcodeStr, v16i8x_info,
+                                                 _Src.info256, _Src.info256,
+                                                 sched.YMM>, EVEX_V256;
+    defm Z128 : avx10_cvt_word2nibble_3op_packed<opc, OpcodeStr, v16i8x_info,
+                                                 _Src.info128, _Src.info128,
+                                                 sched.XMM>, EVEX_V128;
+  }
+}
+
+multiclass avx10_cvt_biasword2nibble<bits<8> opc, string OpcodeStr,
+                                     AVX512VLVectorVTInfo _Src,
+                                     X86SchedWriteWidths sched = SchedWriteCvtPD2PS> {
+  let Predicates = [HasAVX10_3] in {
+    defm Z : avx10_cvt_word2nibble_3op_packed<opc, OpcodeStr, v16i8x_info,
+                                              v32i16_info, _Src.info512,
+                                              sched.ZMM>, EVEX_V512;
+    defm Z256 : avx10_cvt_word2nibble_3op_packed<opc, OpcodeStr, v16i8x_info,
+                                                 v16i16x_info, _Src.info256,
+                                                 sched.YMM>, EVEX_V256;
+    defm Z128 : avx10_cvt_word2nibble_3op_packed<opc, OpcodeStr, v16i8x_info,
+                                                 v8i16x_info, _Src.info128,
+                                                 sched.XMM>, EVEX_V128;
+  }
+}
+
+defm VCVTPH2BF4S : avx10_cvt_word2nibble_2op<0x76, "vcvtph2bf4s", avx512vl_f16_info>,
+                   T_MAP5, XS, EVEX_CD8<16, CD8VF>;
+defm VCVTPH2SNS : avx10_cvt_word2nibble_2op<0x77, "vcvtph2sns", avx512vl_f16_info>,
+                  T_MAP5, XS, EVEX_CD8<16, CD8VF>;
+defm VCVTPH2UNS : avx10_cvt_word2nibble_2op<0x75, "vcvtph2uns", avx512vl_f16_info>,
+                  T_MAP5, XS, EVEX_CD8<16, CD8VF>;
+defm VCVT2PH2BF4S : avx10_cvt_2word2nibble<0x76, "vcvt2ph2bf4s", avx512vl_f16_info>,
+                    T_MAP5, XD, EVEX_CD8<16, CD8VF>;
+defm VCVT2PH2SNS : avx10_cvt_2word2nibble<0x77, "vcvt2ph2sns", avx512vl_f16_info>,
+                   T_MAP5, XD, EVEX_CD8<16, CD8VF>;
+defm VCVT2PH2UNS : avx10_cvt_2word2nibble<0x75, "vcvt2ph2uns", avx512vl_f16_info>,
+                   T_MAP5, XD, EVEX_CD8<16, CD8VF>;
+defm VCVTBIASPH2BF4S : avx10_cvt_biasword2nibble<0x76, "vcvtbiasph2bf4s", avx512vl_f16_info>,
+                       T_MAP5, PS, EVEX_CD8<16, CD8VF>;
+defm VCVTBF162BF4S : avx10_cvt_word2nibble_2op<0x76, "vcvtbf162bf4s", avx512vl_bf16_info>,
+                     T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162SNS : avx10_cvt_word2nibble_2op<0x77, "vcvtbf162sns", avx512vl_bf16_info>,
+                    T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBF162UNS : avx10_cvt_word2nibble_2op<0x75, "vcvtbf162uns", avx512vl_bf16_info>,
+                    T_MAP5, XS, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162BF4S : avx10_cvt_2word2nibble<0x76, "vcvt2bf162bf4s", avx512vl_bf16_info>,
+                      T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162SNS : avx10_cvt_2word2nibble<0x77, "vcvt2bf162sns", avx512vl_bf16_info>,
+                     T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVT2BF162UNS : avx10_cvt_2word2nibble<0x75, "vcvt2bf162uns", avx512vl_bf16_info>,
+                     T_MAP5, XD, EVEX_CD8<16, CD8VF>, REX_W;
+defm VCVTBIASBF162BF4S : avx10_cvt_biasword2nibble<0x76, "vcvtbiasbf162bf4s", avx512vl_bf16_info>,
+                         T_MAP5, PS, EVEX_CD8<16, CD8VF>, REX_W;
+
+//-------------------------------------------------
 // AVX10 BF16 instructions
 //-------------------------------------------------
 
