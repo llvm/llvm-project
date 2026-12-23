@@ -171,9 +171,9 @@ static unsigned getRelaxedOpcode(unsigned Opcode, ArrayRef<MCOperand> Operands,
 
     // And only if it is using X0 or X1 for rd.
     MCRegister Reg = Operands[0].getReg();
-    if (Reg == RISCV::X0)
+    if (Reg == RISCV::X0 || Reg == RISCV::X0_Y)
       return RISCV::QC_E_J;
-    if (Reg == RISCV::X1)
+    if (Reg == RISCV::X1 || Reg == RISCV::X1_Y)
       return RISCV::QC_E_JAL;
 
     break;
@@ -259,8 +259,9 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
     // compression-only, so that it is not used when printing disassembly.
     assert(STI.hasFeature(RISCV::FeatureVendorXqcilb) &&
            "JAL is only relaxable with Xqcilb");
-    assert((Inst.getOperand(0).getReg() == RISCV::X0 ||
-            Inst.getOperand(0).getReg() == RISCV::X1) &&
+    MCRegister Reg = Inst.getOperand(0).getReg();
+    assert((Reg == RISCV::X0 || Reg == RISCV::X0_Y || Reg == RISCV::X1 ||
+            Reg == RISCV::X1_Y) &&
            "JAL only relaxable with rd=x0 or rd=x1");
     Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
     Res.addOperand(Inst.getOperand(1));
