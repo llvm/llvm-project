@@ -2,6 +2,9 @@
 ; fool findPrologueEndLoc because it sets the end of the prologue to the
 ; first instruction.  Breaking on the instrumented function in a debugger
 ; would then stop at that instruction, before the prologue is finished.
+; Its calls into the runtime do get a location, which the verifier requires
+; when the callee is inlinable: line 0 and marked as implicit code, which
+; findPrologueEndLoc skips.
 
 ; RUN: opt < %s -passes=asan -S | FileCheck %s
 ; 1: void f(int *arg) {
@@ -15,10 +18,13 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16
 target triple = "x86_64-unknown-linux-gnu"
 
 define dso_local i32 @main(i32 %argc, ptr %argv) #0 !dbg !15 {
+; CHECK: define dso_local i32 @main(i32 %argc, ptr %argv) #0 !dbg [[MAIN:![0-9]+]] {
 entry:
 ; No suffix like !dbg !123
 ; CHECK: %asan_local_stack_base = alloca i64, align 8{{$}}
-; CHECK:     %3 = call i64 @__asan_stack_malloc_0(i64 64){{$}}
+; CHECK:     %{{[0-9]+}} = call i64 @__asan_stack_malloc_0(i64 64), !dbg [[LINE0:![0-9]+]]{{$}}
+; CHECK:     %MyAlloca = alloca i8, i64 64, align 32{{$}}
+; CHECK:     store i64 ptrtoint (ptr @main to i64), ptr %{{[0-9]+}}, align 8{{$}}
   %argc.addr = alloca i32, align 4
   %argv.addr = alloca ptr, align 8
   store i32 %argc, ptr %argc.addr, align 4
@@ -73,3 +79,5 @@ attributes #1 = { nounwind readnone speculatable willreturn }
 !24 = !DILocation(line: 3, column: 27, scope: !15)
 !25 = !DILocation(line: 4, column: 3, scope: !15)
 !26 = !DILocation(line: 5, column: 1, scope: !15)
+
+; CHECK: [[LINE0]] = !DILocation(line: 0, scope: [[MAIN]], isImplicitCode: true)

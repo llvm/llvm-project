@@ -178,12 +178,23 @@ struct SanitizerCoverageOptions {
 // Some non-call instructions may be missing debug info, but when inserting
 // instrumentation calls, some builds (e.g. LTO) want calls to have debug info
 // if the enclosing function does.
+//
+// The location is marked as implicit code, so that the end of the prologue
+// isn't put on a call of the instrumentation at the start of a function, which
+// runs before the function has stored its arguments.
 struct InstrumentationIRBuilder : IRBuilder<> {
+  static DebugLoc getImplicitDebugLoc(const Function &F) {
+    if (DISubprogram *SP = F.getSubprogram())
+      return DILocation::get(SP->getContext(), 0, 0, SP, /*InlinedAt=*/nullptr,
+                             /*ImplicitCode=*/true);
+    return DebugLoc();
+  }
+
   static void ensureDebugInfo(IRBuilder<> &IRB, const Function &F) {
     if (IRB.getCurrentDebugLocation())
       return;
-    if (DISubprogram *SP = F.getSubprogram())
-      IRB.SetCurrentDebugLocation(DILocation::get(SP->getContext(), 0, 0, SP));
+    if (DebugLoc DL = getImplicitDebugLoc(F))
+      IRB.SetCurrentDebugLocation(DL);
   }
 
   explicit InstrumentationIRBuilder(Instruction *IP) : IRBuilder<>(IP) {

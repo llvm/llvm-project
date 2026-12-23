@@ -303,10 +303,10 @@ end:
 ; CHECK: [[META4]] = !DISubroutineType(types: [[META5:![0-9]+]])
 ; CHECK: [[META5]] = !{}
 ; CHECK: [[DBG6]] = !DILocation(line: 192, scope: [[DBG3]])
-; CHECK: [[DBG7]] = !DILocation(line: 0, scope: [[DBG3]])
+; CHECK: [[DBG7]] = !DILocation(line: 0, scope: [[DBG3]], isImplicitCode: true)
 ; CHECK: [[DBG8]] = distinct !DISubprogram(name: "bar", scope: [[META1]], file: [[META1]], line: 200, type: [[META4]], scopeLine: 202, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
 ; CHECK: [[DBG9]] = !DILocation(line: 202, scope: [[DBG8]])
-; CHECK: [[DBG10]] = !DILocation(line: 0, scope: [[DBG8]])
+; CHECK: [[DBG10]] = !DILocation(line: 0, scope: [[DBG8]], isImplicitCode: true)
 ; CHECK: [[DBG11]] = distinct !DISubprogram(name: "baz", scope: [[META1]], file: [[META1]], line: 210, type: [[META4]], scopeLine: 212, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
 ; CHECK: [[DBG12]] = !DILocation(line: 212, scope: [[DBG11]])
 ; CHECK: [[DBG13]] = !DILocation(line: 213, scope: [[DBG11]])
@@ -320,10 +320,10 @@ end:
 ; GATED: [[META5]] = !{}
 ; GATED: [[PROF6]] = !{!"branch_weights", i32 1, i32 100000}
 ; GATED: [[DBG7]] = !DILocation(line: 192, scope: [[DBG3]])
-; GATED: [[DBG8]] = !DILocation(line: 0, scope: [[DBG3]])
+; GATED: [[DBG8]] = !DILocation(line: 0, scope: [[DBG3]], isImplicitCode: true)
 ; GATED: [[DBG9]] = distinct !DISubprogram(name: "bar", scope: [[META1]], file: [[META1]], line: 200, type: [[META4]], scopeLine: 202, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
 ; GATED: [[DBG10]] = !DILocation(line: 202, scope: [[DBG9]])
-; GATED: [[DBG11]] = !DILocation(line: 0, scope: [[DBG9]])
+; GATED: [[DBG11]] = !DILocation(line: 0, scope: [[DBG9]], isImplicitCode: true)
 ; GATED: [[DBG12]] = distinct !DISubprogram(name: "baz", scope: [[META1]], file: [[META1]], line: 210, type: [[META4]], scopeLine: 212, flags: DIFlagPrototyped | DIFlagAllCallsDescribed, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
 ; GATED: [[DBG13]] = !DILocation(line: 213, scope: [[DBG12]])
 ; GATED: [[DBG14]] = !DILocation(line: 212, scope: [[DBG12]])
