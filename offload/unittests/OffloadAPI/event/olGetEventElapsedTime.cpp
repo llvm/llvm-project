@@ -153,7 +153,6 @@ TEST_P(olGetEventElapsedTimeTest, InvalidNullElapsedTime) {
   ASSERT_SUCCESS(olDestroyEvent(EndEvent));
 }
 
-// A failed olGetEventElapsedTime does not write the output.
 TEST_P(olGetEventElapsedTimeTest, InvalidNonProfilingEvent) {
   ol_event_handle_t StartEvent = nullptr;
   ol_event_handle_t EndEvent = nullptr;
@@ -164,10 +163,9 @@ TEST_P(olGetEventElapsedTimeTest, InvalidNonProfilingEvent) {
 
   ASSERT_SUCCESS(olSyncEvent(EndEvent));
 
-  float ElapsedTime = -1.0f;
+  float ElapsedTime = 0.0f;
   ASSERT_ERROR(OL_ERRC_INVALID_ARGUMENT,
                olGetEventElapsedTime(StartEvent, EndEvent, &ElapsedTime));
-  ASSERT_EQ(ElapsedTime, -1.0f);
 
   ASSERT_SUCCESS(olDestroyEvent(StartEvent));
   ASSERT_SUCCESS(olDestroyEvent(EndEvent));

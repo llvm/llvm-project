@@ -43,7 +43,11 @@ def olCreateEvent : Function {
         Param<"ol_event_flags_t", "Flags", "event creation flags", PARAM_IN>,
         Param<"ol_event_handle_t*", "Event", "receives the handle of the created event", PARAM_OUT>
     ];
-    let returns = [];
+    let returns = [
+        Return<"OL_ERRC_UNSUPPORTED", [
+            "`Flags` is not supported by the platform"
+        ]>
+    ];
 }
 
 def olDestroyEvent : Function {
@@ -95,7 +99,6 @@ def olGetEventElapsedTime : Function {
       "belong to the same device. They need not be the same queue.",
       "If `StartEvent` and `EndEvent` are the same event, the elapsed time "
       "is 0.",
-      "If `olGetEventElapsedTime` fails, `ElapsedTime` is not written.",
       "`olGetEventElapsedTime` is thread safe."
     ];
     let params = [
@@ -109,9 +112,6 @@ def olGetEventElapsedTime : Function {
         ]>,
         Return<"OL_ERRC_INVALID_DEVICE", [
             "`StartEvent` and `EndEvent` were created on queues of different devices"
-        ]>,
-        Return<"OL_ERRC_UNSUPPORTED", [
-            "Event profiling is not supported by the platform"
         ]>
     ];
 }
@@ -135,8 +135,8 @@ def olGetEventInfo : Function {
     "`olGetEventInfo` needs to store the value of `PropName`, which "
     "`olGetEventInfoSize` reports. A larger `PropSize` is accepted.",
     "`ol_event_info_t` describes each property.",
-    "The queue that `Event` was created on must still exist. After that "
-    "queue is destroyed, `Event` must not be passed to `olGetEventInfo`.",
+    "`Event` must not be passed to `olGetEventInfo` after the queue it was "
+    "created on is destroyed.",
     "`olGetEventInfo` is thread safe."
   ];
   let params = [
@@ -161,9 +161,9 @@ def olGetEventInfoSize : Function {
   let desc = "Query the storage size of an event property.";
   let details = [
     "`olGetEventInfoSize` writes to `PropSizeRet` the number of bytes that "
-    "`olGetEventInfo` needs to return the property `PropName` of `Event`.",
-    "The queue that `Event` was created on must still exist. After that "
-    "queue is destroyed, `Event` must not be passed to `olGetEventInfoSize`.",
+    "`olGetEventInfo` needs to return the property `PropName`.",
+    "`Event` must not be passed to `olGetEventInfoSize` after the queue it "
+    "was created on is destroyed.",
     "`olGetEventInfoSize` is thread safe."
   ];
   let params = [
