@@ -58,6 +58,7 @@ struct CGPassBuilderOption {
   bool EnableBlockPlacementStats = false;
   bool EnableGlobalMergeFunc = false;
   bool EnableSinkAndFold = false;
+  bool EnableSinkIntoPostdominator = false;
   /// Run the machine scheduler while still in SSA, just before PHI
   /// elimination.
   bool EnableSSAMachineScheduler = false;

@@ -139,6 +139,10 @@ protected:
   /// replace a copy.
   bool EnableSinkAndFold = false;
 
+  /// Enable sinking of instructions in MachineSink into a postdominator to
+  /// reduce register pressure.
+  bool EnableSinkIntoPostdominator = false;
+
   /// Enable insertion of SSAMachineScheduler pass, this triggers early
   /// computation of live intervals.
   bool EnableSSAMachineScheduler = false;
@@ -217,6 +221,13 @@ public:
 
   bool getEnableSinkAndFold() const { return EnableSinkAndFold; }
   void setEnableSinkAndFold(bool Enable) { setOpt(EnableSinkAndFold, Enable); }
+
+  bool getEnableSinkIntoPostdominator() const {
+    return EnableSinkIntoPostdominator;
+  }
+  void setEnableSinkIntoPostdominator(bool Enable) {
+    setOpt(EnableSinkIntoPostdominator, Enable);
+  }
 
   bool requiresCodeGenSCCOrder() const { return RequireCodeGenSCCOrder; }
   void setRequiresCodeGenSCCOrder(bool Enable = true) {

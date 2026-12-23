@@ -444,7 +444,6 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_agent_scope_
 ; GFX1032-NEXT:    s_mov_b32 s32, 0
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v1, exec_lo, 0
 ; GFX1032-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1032-NEXT:    s_mov_b32 s0, 0x7fc00000
 ; GFX1032-NEXT:  .LBB1_1: ; =>This Inner Loop Header: Depth=1
@@ -452,11 +451,12 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_agent_scope_
 ; GFX1032-NEXT:    v_readlane_b32 s3, v0, s2
 ; GFX1032-NEXT:    s_bitset0_b32 s1, s2
 ; GFX1032-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX1032-NEXT:    v_min_f32_e64 v2, s0, s3
-; GFX1032-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1032-NEXT:    v_min_f32_e64 v1, s0, s3
+; GFX1032-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1032-NEXT:    s_cbranch_scc1 .LBB1_1
 ; GFX1032-NEXT:  ; %bb.2:
-; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v1
+; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1032-NEXT:    s_and_saveexec_b32 s1, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB1_4
 ; GFX1032-NEXT:  ; %bb.3:
@@ -533,7 +533,6 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_agent_scope_
 ; GFX1132-NEXT:    s_mov_b32 s32, 0
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v1, exec_lo, 0
 ; GFX1132-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1132-NEXT:    s_mov_b32 s0, 0x7fc00000
 ; GFX1132-NEXT:  .LBB1_1: ; =>This Inner Loop Header: Depth=1
@@ -542,12 +541,14 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_agent_scope_
 ; GFX1132-NEXT:    v_readlane_b32 s3, v0, s2
 ; GFX1132-NEXT:    s_bitset0_b32 s1, s2
 ; GFX1132-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX1132-NEXT:    v_min_f32_e64 v2, s0, s3
+; GFX1132-NEXT:    v_min_f32_e64 v1, s0, s3
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1132-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1132-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1132-NEXT:    s_cbranch_scc1 .LBB1_1
 ; GFX1132-NEXT:  ; %bb.2:
-; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v1
+; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132-NEXT:    s_cbranch_execz .LBB1_4
 ; GFX1132-NEXT:  ; %bb.3:
 ; GFX1132-NEXT:    s_load_b64 s[2:3], s[34:35], 0x24
@@ -1324,7 +1325,6 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_one_as_scope
 ; GFX1032-NEXT:    s_mov_b32 s32, 0
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v1, exec_lo, 0
 ; GFX1032-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1032-NEXT:    s_mov_b32 s0, 0x7fc00000
 ; GFX1032-NEXT:  .LBB3_1: ; =>This Inner Loop Header: Depth=1
@@ -1332,11 +1332,12 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_one_as_scope
 ; GFX1032-NEXT:    v_readlane_b32 s3, v0, s2
 ; GFX1032-NEXT:    s_bitset0_b32 s1, s2
 ; GFX1032-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX1032-NEXT:    v_min_f32_e64 v2, s0, s3
-; GFX1032-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1032-NEXT:    v_min_f32_e64 v1, s0, s3
+; GFX1032-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1032-NEXT:    s_cbranch_scc1 .LBB3_1
 ; GFX1032-NEXT:  ; %bb.2:
-; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v1
+; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1032-NEXT:    s_and_saveexec_b32 s1, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB3_4
 ; GFX1032-NEXT:  ; %bb.3:
@@ -1413,7 +1414,6 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_one_as_scope
 ; GFX1132-NEXT:    s_mov_b32 s32, 0
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v1, exec_lo, 0
 ; GFX1132-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1132-NEXT:    s_mov_b32 s0, 0x7fc00000
 ; GFX1132-NEXT:  .LBB3_1: ; =>This Inner Loop Header: Depth=1
@@ -1422,12 +1422,14 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_one_as_scope
 ; GFX1132-NEXT:    v_readlane_b32 s3, v0, s2
 ; GFX1132-NEXT:    s_bitset0_b32 s1, s2
 ; GFX1132-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX1132-NEXT:    v_min_f32_e64 v2, s0, s3
+; GFX1132-NEXT:    v_min_f32_e64 v1, s0, s3
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1132-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1132-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1132-NEXT:    s_cbranch_scc1 .LBB3_1
 ; GFX1132-NEXT:  ; %bb.2:
-; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v1
+; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132-NEXT:    s_cbranch_execz .LBB3_4
 ; GFX1132-NEXT:  ; %bb.3:
 ; GFX1132-NEXT:    s_load_b64 s[2:3], s[34:35], 0x24
@@ -2204,7 +2206,6 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_default_scop
 ; GFX1032-NEXT:    s_mov_b32 s32, 0
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v1, exec_lo, 0
 ; GFX1032-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1032-NEXT:    s_mov_b32 s0, 0x7fc00000
 ; GFX1032-NEXT:  .LBB5_1: ; =>This Inner Loop Header: Depth=1
@@ -2212,11 +2213,12 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_default_scop
 ; GFX1032-NEXT:    v_readlane_b32 s3, v0, s2
 ; GFX1032-NEXT:    s_bitset0_b32 s1, s2
 ; GFX1032-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX1032-NEXT:    v_min_f32_e64 v2, s0, s3
-; GFX1032-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1032-NEXT:    v_min_f32_e64 v1, s0, s3
+; GFX1032-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1032-NEXT:    s_cbranch_scc1 .LBB5_1
 ; GFX1032-NEXT:  ; %bb.2:
-; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v1
+; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1032-NEXT:    s_and_saveexec_b32 s1, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB5_4
 ; GFX1032-NEXT:  ; %bb.3:
@@ -2293,7 +2295,6 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_default_scop
 ; GFX1132-NEXT:    s_mov_b32 s32, 0
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v1, exec_lo, 0
 ; GFX1132-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1132-NEXT:    s_mov_b32 s0, 0x7fc00000
 ; GFX1132-NEXT:  .LBB5_1: ; =>This Inner Loop Header: Depth=1
@@ -2302,12 +2303,14 @@ define amdgpu_kernel void @global_atomic_fmin_uni_address_div_value_default_scop
 ; GFX1132-NEXT:    v_readlane_b32 s3, v0, s2
 ; GFX1132-NEXT:    s_bitset0_b32 s1, s2
 ; GFX1132-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX1132-NEXT:    v_min_f32_e64 v2, s0, s3
+; GFX1132-NEXT:    v_min_f32_e64 v1, s0, s3
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1132-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1132-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1132-NEXT:    s_cbranch_scc1 .LBB5_1
 ; GFX1132-NEXT:  ; %bb.2:
-; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v1
+; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132-NEXT:    s_cbranch_execz .LBB5_4
 ; GFX1132-NEXT:  ; %bb.3:
 ; GFX1132-NEXT:    s_load_b64 s[2:3], s[34:35], 0x24
@@ -3177,7 +3180,6 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_agent
 ; GFX1032-NEXT:    s_mov_b32 s32, 0
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v2, exec_lo, 0
 ; GFX1032-NEXT:    s_mov_b32 s0, 0
 ; GFX1032-NEXT:    s_mov_b32 s1, 0x7ff80000
 ; GFX1032-NEXT:    s_mov_b32 s2, exec_lo
@@ -3187,12 +3189,13 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_agent
 ; GFX1032-NEXT:    v_readlane_b32 s5, v1, s3
 ; GFX1032-NEXT:    s_bitset0_b32 s2, s3
 ; GFX1032-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX1032-NEXT:    v_min_f64 v[3:4], s[4:5], s[0:1]
-; GFX1032-NEXT:    v_readfirstlane_b32 s0, v3
-; GFX1032-NEXT:    v_readfirstlane_b32 s1, v4
+; GFX1032-NEXT:    v_min_f64 v[2:3], s[4:5], s[0:1]
+; GFX1032-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1032-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX1032-NEXT:    s_cbranch_scc1 .LBB7_1
 ; GFX1032-NEXT:  ; %bb.2:
-; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1032-NEXT:    s_and_saveexec_b32 s2, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB7_4
 ; GFX1032-NEXT:  ; %bb.3:
@@ -3289,7 +3292,6 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_agent
 ; GFX1132-NEXT:    s_mov_b32 s32, 0
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v2, exec_lo, 0
 ; GFX1132-NEXT:    s_mov_b32 s0, 0
 ; GFX1132-NEXT:    s_mov_b32 s1, 0x7ff80000
 ; GFX1132-NEXT:    s_mov_b32 s2, exec_lo
@@ -3301,13 +3303,15 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_agent
 ; GFX1132-NEXT:    s_bitset0_b32 s2, s3
 ; GFX1132-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX1132-NEXT:    v_min_f64 v[3:4], s[4:5], s[0:1]
-; GFX1132-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1132-NEXT:    v_min_f64 v[2:3], s[4:5], s[0:1]
+; GFX1132-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1132-NEXT:    v_readfirstlane_b32 s1, v4
+; GFX1132-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX1132-NEXT:    s_cbranch_scc1 .LBB7_1
 ; GFX1132-NEXT:  ; %bb.2:
-; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v2
+; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132-NEXT:    s_cbranch_execz .LBB7_5
 ; GFX1132-NEXT:  ; %bb.3:
 ; GFX1132-NEXT:    s_load_b64 s[2:3], s[34:35], 0x24
@@ -4351,7 +4355,6 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_one_a
 ; GFX1032-NEXT:    s_mov_b32 s32, 0
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v2, exec_lo, 0
 ; GFX1032-NEXT:    s_mov_b32 s0, 0
 ; GFX1032-NEXT:    s_mov_b32 s1, 0x7ff80000
 ; GFX1032-NEXT:    s_mov_b32 s2, exec_lo
@@ -4361,12 +4364,13 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_one_a
 ; GFX1032-NEXT:    v_readlane_b32 s5, v1, s3
 ; GFX1032-NEXT:    s_bitset0_b32 s2, s3
 ; GFX1032-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX1032-NEXT:    v_min_f64 v[3:4], s[4:5], s[0:1]
-; GFX1032-NEXT:    v_readfirstlane_b32 s0, v3
-; GFX1032-NEXT:    v_readfirstlane_b32 s1, v4
+; GFX1032-NEXT:    v_min_f64 v[2:3], s[4:5], s[0:1]
+; GFX1032-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1032-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX1032-NEXT:    s_cbranch_scc1 .LBB9_1
 ; GFX1032-NEXT:  ; %bb.2:
-; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1032-NEXT:    s_and_saveexec_b32 s2, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB9_4
 ; GFX1032-NEXT:  ; %bb.3:
@@ -4463,7 +4467,6 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_one_a
 ; GFX1132-NEXT:    s_mov_b32 s32, 0
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v2, exec_lo, 0
 ; GFX1132-NEXT:    s_mov_b32 s0, 0
 ; GFX1132-NEXT:    s_mov_b32 s1, 0x7ff80000
 ; GFX1132-NEXT:    s_mov_b32 s2, exec_lo
@@ -4475,13 +4478,15 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_one_a
 ; GFX1132-NEXT:    s_bitset0_b32 s2, s3
 ; GFX1132-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX1132-NEXT:    v_min_f64 v[3:4], s[4:5], s[0:1]
-; GFX1132-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1132-NEXT:    v_min_f64 v[2:3], s[4:5], s[0:1]
+; GFX1132-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1132-NEXT:    v_readfirstlane_b32 s1, v4
+; GFX1132-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX1132-NEXT:    s_cbranch_scc1 .LBB9_1
 ; GFX1132-NEXT:  ; %bb.2:
-; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v2
+; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132-NEXT:    s_cbranch_execz .LBB9_5
 ; GFX1132-NEXT:  ; %bb.3:
 ; GFX1132-NEXT:    s_load_b64 s[2:3], s[34:35], 0x24
@@ -5525,7 +5530,6 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_defau
 ; GFX1032-NEXT:    s_mov_b32 s32, 0
 ; GFX1032-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1032-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v2, exec_lo, 0
 ; GFX1032-NEXT:    s_mov_b32 s0, 0
 ; GFX1032-NEXT:    s_mov_b32 s1, 0x7ff80000
 ; GFX1032-NEXT:    s_mov_b32 s2, exec_lo
@@ -5535,12 +5539,13 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_defau
 ; GFX1032-NEXT:    v_readlane_b32 s5, v1, s3
 ; GFX1032-NEXT:    s_bitset0_b32 s2, s3
 ; GFX1032-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX1032-NEXT:    v_min_f64 v[3:4], s[4:5], s[0:1]
-; GFX1032-NEXT:    v_readfirstlane_b32 s0, v3
-; GFX1032-NEXT:    v_readfirstlane_b32 s1, v4
+; GFX1032-NEXT:    v_min_f64 v[2:3], s[4:5], s[0:1]
+; GFX1032-NEXT:    v_readfirstlane_b32 s0, v2
+; GFX1032-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX1032-NEXT:    s_cbranch_scc1 .LBB11_1
 ; GFX1032-NEXT:  ; %bb.2:
-; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
+; GFX1032-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1032-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
 ; GFX1032-NEXT:    s_and_saveexec_b32 s2, vcc_lo
 ; GFX1032-NEXT:    s_cbranch_execz .LBB11_4
 ; GFX1032-NEXT:  ; %bb.3:
@@ -5637,7 +5642,6 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_defau
 ; GFX1132-NEXT:    s_mov_b32 s32, 0
 ; GFX1132-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132-NEXT:    s_swappc_b64 s[30:31], s[16:17]
-; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v2, exec_lo, 0
 ; GFX1132-NEXT:    s_mov_b32 s0, 0
 ; GFX1132-NEXT:    s_mov_b32 s1, 0x7ff80000
 ; GFX1132-NEXT:    s_mov_b32 s2, exec_lo
@@ -5649,13 +5653,15 @@ define amdgpu_kernel void @global_atomic_fmin_double_uni_address_div_value_defau
 ; GFX1132-NEXT:    s_bitset0_b32 s2, s3
 ; GFX1132-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
 ; GFX1132-NEXT:    s_cmp_lg_u32 s2, 0
-; GFX1132-NEXT:    v_min_f64 v[3:4], s[4:5], s[0:1]
-; GFX1132-NEXT:    v_readfirstlane_b32 s0, v3
+; GFX1132-NEXT:    v_min_f64 v[2:3], s[4:5], s[0:1]
+; GFX1132-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1132-NEXT:    v_readfirstlane_b32 s1, v4
+; GFX1132-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX1132-NEXT:    s_cbranch_scc1 .LBB11_1
 ; GFX1132-NEXT:  ; %bb.2:
-; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v2
+; GFX1132-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX1132-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1132-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132-NEXT:    s_cbranch_execz .LBB11_5
 ; GFX1132-NEXT:  ; %bb.3:
 ; GFX1132-NEXT:    s_load_b64 s[2:3], s[34:35], 0x24

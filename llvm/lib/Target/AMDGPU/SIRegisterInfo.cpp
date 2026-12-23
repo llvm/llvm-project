@@ -4228,6 +4228,27 @@ unsigned SIRegisterInfo::getRegPressureSetLimit(const MachineFunction &MF,
   llvm_unreachable("Unexpected register pressure set!");
 }
 
+unsigned
+SIRegisterInfo::getRegPressureSetSinkPriority(const MachineFunction &MF,
+                                              unsigned PSetID) const {
+  // Before GFX10 both scalar and vector registers limit occupancy, so neither
+  // is traded for the other.
+  if (AMDGPU::IsaInfo::isSGPROccupancyLimited(ST))
+    return 0;
+
+  // On GFX10+ only vector registers limit occupancy, so they have a higher
+  // priority.
+  switch (static_cast<AMDGPU::RegisterPressureSets>(PSetID)) {
+  case AMDGPU::RegisterPressureSets::VGPR_32:
+  case AMDGPU::RegisterPressureSets::AGPR_32:
+    return 1;
+  case AMDGPU::RegisterPressureSets::SReg_32:
+    return 0;
+  }
+
+  llvm_unreachable("Unexpected register pressure set!");
+}
+
 const int *SIRegisterInfo::getRegUnitPressureSets(MCRegUnit RegUnit) const {
   static const int Empty[] = { -1 };
 

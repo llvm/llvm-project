@@ -24165,27 +24165,25 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; SI-NEXT:    v_cvt_f32_f16_e64 v1, |s16|
 ; SI-NEXT:    v_cvt_f32_f16_e64 v0, |s18|
-; SI-NEXT:    s_lshr_b32 s7, s18, 16
-; SI-NEXT:    s_lshr_b32 s6, s16, 16
 ; SI-NEXT:    v_cmp_gt_f32_e32 vcc, v1, v0
 ; SI-NEXT:    s_cbranch_vccz .LBB27_4
 ; SI-NEXT:  ; %bb.1: ; %frem.compute85
-; SI-NEXT:    s_mov_b32 s9, 0x7f800000
-; SI-NEXT:    v_cmp_lt_f32_e64 vcc, |v1|, s9
+; SI-NEXT:    s_mov_b32 s7, 0x7f800000
+; SI-NEXT:    v_cmp_lt_f32_e64 vcc, |v1|, s7
 ; SI-NEXT:    v_frexp_exp_i32_f32_e32 v2, v1
 ; SI-NEXT:    s_and_b64 s[4:5], vcc, exec
 ; SI-NEXT:    v_readfirstlane_b32 s4, v2
 ; SI-NEXT:    v_frexp_mant_f32_e32 v2, v1
 ; SI-NEXT:    v_cndmask_b32_e32 v1, v1, v2, vcc
-; SI-NEXT:    v_cmp_lt_f32_e64 vcc, |v0|, s9
+; SI-NEXT:    v_cmp_lt_f32_e64 vcc, |v0|, s7
 ; SI-NEXT:    v_frexp_mant_f32_e32 v2, v0
-; SI-NEXT:    s_cselect_b32 s8, s4, 0
+; SI-NEXT:    s_cselect_b32 s6, s4, 0
 ; SI-NEXT:    v_cndmask_b32_e32 v2, v0, v2, vcc
 ; SI-NEXT:    v_frexp_exp_i32_f32_e32 v0, v0
 ; SI-NEXT:    s_and_b64 s[4:5], vcc, exec
 ; SI-NEXT:    v_readfirstlane_b32 s4, v0
 ; SI-NEXT:    v_ldexp_f32_e64 v0, v2, 1
-; SI-NEXT:    v_div_scale_f32 v3, s[10:11], v0, v0, 1.0
+; SI-NEXT:    v_div_scale_f32 v3, s[8:9], v0, v0, 1.0
 ; SI-NEXT:    v_rcp_f32_e32 v4, v3
 ; SI-NEXT:    v_ldexp_f32_e64 v1, v1, 11
 ; SI-NEXT:    v_div_scale_f32 v2, vcc, 1.0, v0, 1.0
@@ -24193,20 +24191,20 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; SI-NEXT:    v_fma_f32 v5, -v3, v4, 1.0
 ; SI-NEXT:    v_fma_f32 v4, v5, v4, v4
 ; SI-NEXT:    v_mul_f32_e32 v5, v2, v4
-; SI-NEXT:    s_cselect_b32 s9, s4, 0
+; SI-NEXT:    s_cselect_b32 s7, s4, 0
 ; SI-NEXT:    v_fma_f32 v6, -v3, v5, v2
-; SI-NEXT:    s_add_i32 s4, s9, -1
+; SI-NEXT:    s_add_i32 s4, s7, -1
 ; SI-NEXT:    v_fma_f32 v5, v6, v4, v5
 ; SI-NEXT:    s_not_b32 s5, s4
 ; SI-NEXT:    v_fma_f32 v2, -v3, v5, v2
 ; SI-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 4, 2), 0
-; SI-NEXT:    s_add_i32 s5, s5, s8
+; SI-NEXT:    s_add_i32 s5, s5, s6
 ; SI-NEXT:    v_div_fmas_f32 v2, v2, v4, v5
 ; SI-NEXT:    v_div_fixup_f32 v2, v2, v0, 1.0
 ; SI-NEXT:    s_cmp_lt_i32 s5, 12
 ; SI-NEXT:    s_cbranch_scc1 .LBB27_5
 ; SI-NEXT:  ; %bb.2: ; %frem.loop_body93.preheader
-; SI-NEXT:    s_sub_i32 s5, s8, s9
+; SI-NEXT:    s_sub_i32 s5, s6, s7
 ; SI-NEXT:    s_add_i32 s5, s5, 11
 ; SI-NEXT:  .LBB27_3: ; %frem.loop_body93
 ; SI-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -24223,10 +24221,10 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; SI-NEXT:    s_cbranch_scc1 .LBB27_3
 ; SI-NEXT:    s_branch .LBB27_6
 ; SI-NEXT:  .LBB27_4: ; %frem.else86
-; SI-NEXT:    s_and_b32 s8, s16, 0xffff8000
+; SI-NEXT:    s_and_b32 s6, s16, 0xffff8000
 ; SI-NEXT:    v_cmp_eq_f32_e32 vcc, v1, v0
 ; SI-NEXT:    s_and_b64 s[4:5], vcc, exec
-; SI-NEXT:    s_cselect_b32 s4, s8, s16
+; SI-NEXT:    s_cselect_b32 s4, s6, s16
 ; SI-NEXT:    v_mov_b32_e32 v0, s4
 ; SI-NEXT:    s_branch .LBB27_7
 ; SI-NEXT:  .LBB27_5:
@@ -24246,6 +24244,8 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; SI-NEXT:    v_and_b32_e32 v0, 0x7fff, v0
 ; SI-NEXT:    v_or_b32_e32 v0, s4, v0
 ; SI-NEXT:  .LBB27_7:
+; SI-NEXT:    s_lshr_b32 s6, s16, 16
+; SI-NEXT:    s_lshr_b32 s7, s18, 16
 ; SI-NEXT:    v_cvt_f32_f16_e64 v2, |s6|
 ; SI-NEXT:    v_cvt_f32_f16_e64 v1, |s7|
 ; SI-NEXT:    v_cmp_gt_f32_e32 vcc, v2, v1
@@ -24530,8 +24530,6 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; CI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CI-NEXT:    v_cvt_f32_f16_e64 v1, |s16|
 ; CI-NEXT:    v_cvt_f32_f16_e64 v0, |s18|
-; CI-NEXT:    s_lshr_b32 s7, s18, 16
-; CI-NEXT:    s_lshr_b32 s6, s16, 16
 ; CI-NEXT:    v_cmp_gt_f32_e32 vcc, v1, v0
 ; CI-NEXT:    s_cbranch_vccz .LBB27_4
 ; CI-NEXT:  ; %bb.1: ; %frem.compute85
@@ -24577,10 +24575,10 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; CI-NEXT:    s_cbranch_vccnz .LBB27_3
 ; CI-NEXT:    s_branch .LBB27_6
 ; CI-NEXT:  .LBB27_4: ; %frem.else86
-; CI-NEXT:    s_and_b32 s8, s16, 0xffff8000
+; CI-NEXT:    s_and_b32 s6, s16, 0xffff8000
 ; CI-NEXT:    v_cmp_eq_f32_e32 vcc, v1, v0
 ; CI-NEXT:    s_and_b64 s[4:5], vcc, exec
-; CI-NEXT:    s_cselect_b32 s4, s8, s16
+; CI-NEXT:    s_cselect_b32 s4, s6, s16
 ; CI-NEXT:    v_mov_b32_e32 v0, s4
 ; CI-NEXT:    s_branch .LBB27_7
 ; CI-NEXT:  .LBB27_5:
@@ -24600,6 +24598,8 @@ define <4 x half> @frem_v4f16_uniform(<4 x half> inreg %in1, <4 x half> inreg %i
 ; CI-NEXT:    v_and_b32_e32 v0, 0x7fff, v0
 ; CI-NEXT:    v_or_b32_e32 v0, s4, v0
 ; CI-NEXT:  .LBB27_7:
+; CI-NEXT:    s_lshr_b32 s6, s16, 16
+; CI-NEXT:    s_lshr_b32 s7, s18, 16
 ; CI-NEXT:    v_cvt_f32_f16_e64 v2, |s6|
 ; CI-NEXT:    v_cvt_f32_f16_e64 v1, |s7|
 ; CI-NEXT:    v_cmp_gt_f32_e32 vcc, v2, v1

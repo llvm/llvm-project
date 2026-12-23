@@ -27,9 +27,8 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:    v_cmp_gt_u32_e64 s5, -8, v34
 ; CHECK-NEXT:    s_mov_b32 s22, s3
 ; CHECK-NEXT:    v_cmp_gt_u32_e64 s3, -2, v12
-; CHECK-NEXT:    s_mov_b32 s23, 0
 ; CHECK-NEXT:    s_getpc_b64 s[20:21]
-; CHECK-NEXT:    s_mov_b32 s20, s23
+; CHECK-NEXT:    s_mov_b32 s20, 0
 ; CHECK-NEXT:    s_sext_i32_i16 s21, s21
 ; CHECK-NEXT:    s_nor_b32 s6, vcc_lo, s5
 ; CHECK-NEXT:    ; implicit-def: $vgpr13
@@ -39,12 +38,14 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:  ; %bb.1: ; %bb40
 ; CHECK-NEXT:    v_bfe_u32 v13, v27, 28, 3
 ; CHECK-NEXT:  ; %bb.2: ; %Flow34
-; CHECK-NEXT:    s_and_not1_saveexec_b32 s26, s6
+; CHECK-NEXT:    s_or_saveexec_b32 s26, s6
+; CHECK-NEXT:    s_mov_b32 s23, s20
 ; CHECK-NEXT:    ; implicit-def: $vgpr46
 ; CHECK-NEXT:    ; implicit-def: $vgpr45
 ; CHECK-NEXT:    ; implicit-def: $vgpr44
 ; CHECK-NEXT:    ; implicit-def: $vgpr42
 ; CHECK-NEXT:    ; implicit-def: $vgpr41
+; CHECK-NEXT:    s_xor_b32 exec_lo, exec_lo, s26
 ; CHECK-NEXT:    s_cbranch_execz .LBB0_54
 ; CHECK-NEXT:  ; %bb.3: ; %bb43
 ; CHECK-NEXT:    v_mov_b32_e32 v13, 5
@@ -571,15 +572,15 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:  .LBB0_53: ; %Flow33
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s27
 ; CHECK-NEXT:  .LBB0_54: ; %bb419
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s26
 ; CHECK-NEXT:    v_add_nc_u32_e32 v4, -1, v13
 ; CHECK-NEXT:    v_cndmask_b32_e64 v5, 0, 1, vcc_lo
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_3) | instid1(VALU_DEP_1)
 ; CHECK-NEXT:    v_cmp_gt_u32_e64 s5, 3, v4
 ; CHECK-NEXT:    s_and_not1_b32 s6, s5, vcc_lo
 ; CHECK-NEXT:    v_cmp_ne_u32_e64 s5, 0, v5
 ; CHECK-NEXT:    v_cndmask_b32_e64 v4, 0, 1, s6
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v4
 ; CHECK-NEXT:    s_cbranch_vccnz .LBB0_59
 ; CHECK-NEXT:  ; %bb.55: ; %bb545

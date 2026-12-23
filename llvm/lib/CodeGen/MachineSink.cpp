@@ -25,6 +25,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
@@ -62,6 +63,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -83,6 +85,12 @@ STATISTIC(NumPostRACopySink, "Number of copies sunk after RA");
 using RegSubRegPair = TargetInstrInfo::RegSubRegPair;
 
 namespace {
+
+enum class SinkProfit {
+  None,
+  Always,
+  IfReducesPressure,
+};
 
 class MachineSinking {
   const CodeGenOptions &Opts;
@@ -155,17 +163,20 @@ class MachineSinking {
       CachedRegisterPressure;
 
   bool EnableSinkAndFold;
+  bool EnableSinkIntoPostdominator;
 
 public:
   MachineSinking(const CodeGenOptions &Opts, bool EnableSinkAndFold,
-                 MachineDominatorTree *DT, MachinePostDominatorTree *PDT,
-                 MachineLoopInfo *MLI, MachineCycleInfo *CI,
-                 ProfileSummaryInfo *PSI, MachineBlockFrequencyInfo *MBFI,
+                 bool EnableSinkIntoPostdominator, MachineDominatorTree *DT,
+                 MachinePostDominatorTree *PDT, MachineLoopInfo *MLI,
+                 MachineCycleInfo *CI, ProfileSummaryInfo *PSI,
+                 MachineBlockFrequencyInfo *MBFI,
                  const MachineBranchProbabilityInfo *MBPI, AliasAnalysis *AA,
                  RegisterClassInfo *RegClassInfo)
       : Opts(Opts), DT(DT), PDT(PDT), CI(CI), PSI(PSI), MBFI(MBFI), MBPI(MBPI),
         AA(AA), RegClassInfo(RegClassInfo), MLI(MLI),
-        EnableSinkAndFold(EnableSinkAndFold) {}
+        EnableSinkAndFold(EnableSinkAndFold),
+        EnableSinkIntoPostdominator(EnableSinkIntoPostdominator) {}
 
   bool run(MachineFunction &MF);
 
@@ -185,6 +196,13 @@ private:
 
   bool hasStoreBetween(MachineBasicBlock *From, MachineBasicBlock *To,
                        MachineInstr &MI);
+
+  MachineBasicBlock *getPostdominatedTarget(MachineBasicBlock *MBB) const;
+
+  bool addPressure(SmallVectorImpl<unsigned> &Pressure, Register Reg,
+                   unsigned SubReg) const;
+
+  bool isPressureProfitableToSink(MachineInstr &MI, MachineBasicBlock *Target);
 
   /// Postpone the splitting of the given critical
   /// edge (\p From, \p To).
@@ -214,7 +232,8 @@ private:
                                bool &LocalUse) const;
   MachineBasicBlock *FindSuccToSinkTo(MachineInstr &MI, MachineBasicBlock *MBB,
                                       bool &BreakPHIEdge,
-                                      AllSuccsCache &AllSuccessors);
+                                      AllSuccsCache &AllSuccessors,
+                                      SinkProfit &Profit);
 
   void FindCycleSinkCandidates(CycleRef Cycle, MachineBasicBlock *BB,
                                SmallVectorImpl<MachineInstr *> &Candidates);
@@ -223,10 +242,10 @@ private:
   aggressivelySinkIntoCycle(CycleRef Cycle, MachineInstr &I,
                             DenseMap<SinkItem, MachineInstr *> &SunkInstrs);
 
-  bool isProfitableToSinkTo(Register Reg, MachineInstr &MI,
-                            MachineBasicBlock *MBB,
-                            MachineBasicBlock *SuccToSinkTo,
-                            AllSuccsCache &AllSuccessors);
+  SinkProfit isProfitableToSinkTo(Register Reg, MachineInstr &MI,
+                                  MachineBasicBlock *MBB,
+                                  MachineBasicBlock *SuccToSinkTo,
+                                  AllSuccsCache &AllSuccessors);
 
   bool PerformTrivialForwardCoalescing(MachineInstr &MI,
                                        MachineBasicBlock *MBB);
@@ -721,8 +740,9 @@ MachineSinkingPass::run(MachineFunction &MF,
                   .getResult<AAManager>(MF.getFunction());
   auto *MLI = MFAM.getCachedResult<MachineLoopAnalysis>(MF);
   auto *RegClassInfo = &MFAM.getResult<MachineRegisterClassAnalysis>(MF);
-  MachineSinking Impl(getCodeGenOptions(MF), EnableSinkAndFold, DT, PDT, MLI,
-                      CI, PSI, MBFI, MBPI, AA, RegClassInfo);
+  MachineSinking Impl(getCodeGenOptions(MF), Opts.EnableSinkAndFold,
+                      Opts.EnableSinkIntoPostdominator, DT, PDT, MLI, CI, PSI,
+                      MBFI, MBPI, AA, RegClassInfo);
   bool Changed = Impl.run(MF);
   if (!Changed)
     return PreservedAnalyses::all();
@@ -737,8 +757,15 @@ MachineSinkingPass::run(MachineFunction &MF,
 void MachineSinkingPass::printPipeline(
     raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
   OS << MapClassName2PassName(name()); // ideally machine-sink
-  if (EnableSinkAndFold)
-    OS << "<enable-sink-fold>";
+  if (!Opts.EnableSinkAndFold && !Opts.EnableSinkIntoPostdominator)
+    return;
+  ListSeparator LS(";");
+  OS << '<';
+  if (Opts.EnableSinkAndFold)
+    OS << LS << "enable-sink-fold";
+  if (Opts.EnableSinkIntoPostdominator)
+    OS << LS << "enable-sink-postdominator";
+  OS << '>';
 }
 
 bool MachineSinkingLegacy::runOnMachineFunction(MachineFunction &MF) {
@@ -747,6 +774,8 @@ bool MachineSinkingLegacy::runOnMachineFunction(MachineFunction &MF) {
 
   TargetPassConfig *PassConfig = &getAnalysis<TargetPassConfig>();
   bool EnableSinkAndFold = PassConfig->getEnableSinkAndFold();
+  bool EnableSinkIntoPostdominator =
+      PassConfig->getEnableSinkIntoPostdominator();
 
   auto *DT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   auto *PDT =
@@ -766,8 +795,9 @@ bool MachineSinkingLegacy::runOnMachineFunction(MachineFunction &MF) {
   auto *RegClassInfo =
       &getAnalysis<MachineRegisterClassInfoWrapperPass>().getRCI();
 
-  MachineSinking Impl(getCodeGenOptions(MF), EnableSinkAndFold, DT, PDT, MLI,
-                      CI, PSI, MBFI, MBPI, AA, RegClassInfo);
+  MachineSinking Impl(getCodeGenOptions(MF), EnableSinkAndFold,
+                      EnableSinkIntoPostdominator, DT, PDT, MLI, CI, PSI, MBFI,
+                      MBPI, AA, RegClassInfo);
   return Impl.run(MF);
 }
 
@@ -886,7 +916,11 @@ bool MachineSinking::run(MachineFunction &MF) {
 }
 
 bool MachineSinking::ProcessBlock(MachineBasicBlock &MBB) {
-  if ((!EnableSinkAndFold && MBB.succ_size() <= 1) || MBB.empty())
+  bool HasMultipleSuccs = MBB.succ_size() > 1;
+  bool CanSinkToSuccs =
+      HasMultipleSuccs || (EnableSinkIntoPostdominator && !MBB.succ_empty());
+
+  if ((!EnableSinkAndFold && !CanSinkToSuccs) || MBB.empty())
     return false;
 
   // Don't bother sinking code out of unreachable blocks. In addition to being
@@ -924,11 +958,10 @@ bool MachineSinking::ProcessBlock(MachineBasicBlock &MBB) {
       continue;
     }
 
-    // Can't sink anything out of a block that has less than two successors.
-    if (MBB.succ_size() <= 1)
+    if (!CanSinkToSuccs)
       continue;
 
-    if (PerformTrivialForwardCoalescing(MI, &MBB)) {
+    if (HasMultipleSuccs && PerformTrivialForwardCoalescing(MI, &MBB)) {
       MadeChange = true;
       continue;
     }
@@ -1195,24 +1228,57 @@ bool MachineSinking::registerPressureExceedsLimit(
   return false;
 }
 
-/// isProfitableToSinkTo - Return true if it is profitable to sink MI.
-bool MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
-                                          MachineBasicBlock *MBB,
-                                          MachineBasicBlock *SuccToSinkTo,
-                                          AllSuccsCache &AllSuccessors) {
+/// Return true if \p B is in a cycle that does not contain \p MBB, i.e. moving
+/// from \p MBB to \p B would enter that cycle.
+static bool entersCycle(const MachineCycleInfo &CI,
+                        const MachineBasicBlock *MBB,
+                        const MachineBasicBlock *B) {
+  CycleRef C = CI.getCycle(B);
+  return C && !CI.contains(C, MBB);
+}
+
+/// Return whether sinking \p MI from \p MBB into \p SuccToSinkTo is
+/// profitable, and whether that depends on register pressure.
+SinkProfit MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
+                                                MachineBasicBlock *MBB,
+                                                MachineBasicBlock *SuccToSinkTo,
+                                                AllSuccsCache &AllSuccessors) {
   assert(SuccToSinkTo && "Invalid SinkTo Candidate BB");
 
   if (MBB == SuccToSinkTo)
-    return false;
+    return SinkProfit::None;
+
+  if (MBB->succ_size() <= 1 && entersCycle(*CI, MBB, SuccToSinkTo))
+    return SinkProfit::None;
+
+  // `isProfitableToSinkTo` is called recursively and some of the conditions
+  // below only apply to the first call, where MBB is MI's own block.
+  bool IsInitialBlock = MBB == MI.getParent();
+  bool IsSingleSuccSource = IsInitialBlock && MBB->succ_size() == 1;
+
+  // Sinking only moves MI within what is effectively one straight-line region,
+  // saving neither execution nor register pressure.
+  if (IsSingleSuccSource && SuccToSinkTo == *MBB->succ_begin())
+    return SinkProfit::None;
+
+  // Detect cases enabled by post-dominator sinking:
+  //  * Sinking out of MI's block when it has a single successor.
+  //  * Sinking into a block that is neither a successor nor, from MI's block,
+  //    an immediate dominator tree child.
+  // These are only profitable if they reduce register pressure.
+  bool IsIDomChild =
+      IsInitialBlock && DT->getNode(SuccToSinkTo)->getIDom()->getBlock() == MBB;
+  if (IsSingleSuccSource || (!MBB->isSuccessor(SuccToSinkTo) && !IsIDomChild))
+    return SinkProfit::IfReducesPressure;
 
   // It is profitable if SuccToSinkTo does not post dominate current block.
   if (!PDT->dominates(SuccToSinkTo, MBB))
-    return true;
+    return SinkProfit::Always;
 
   // It is profitable to sink an instruction from a deeper cycle to a shallower
   // cycle, even if the latter post-dominates the former (PR21115).
   if (CI->getCycleDepth(MBB) > CI->getCycleDepth(SuccToSinkTo))
-    return true;
+    return SinkProfit::Always;
 
   // Check if only use in post dominated block is PHI instruction.
   bool NonPHIUse = false;
@@ -1222,22 +1288,25 @@ bool MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
       NonPHIUse = true;
   }
   if (!NonPHIUse)
-    return true;
+    return SinkProfit::Always;
 
   // If SuccToSinkTo post dominates then also it may be profitable if MI
   // can further profitably sinked into another block in next round.
   bool BreakPHIEdge = false;
+  SinkProfit NextProfit;
   // FIXME - If finding successor is compile time expensive then cache results.
-  if (MachineBasicBlock *MBB2 =
-          FindSuccToSinkTo(MI, SuccToSinkTo, BreakPHIEdge, AllSuccessors))
+  if (MachineBasicBlock *MBB2 = FindSuccToSinkTo(MI, SuccToSinkTo, BreakPHIEdge,
+                                                 AllSuccessors, NextProfit))
     return isProfitableToSinkTo(Reg, MI, SuccToSinkTo, MBB2, AllSuccessors);
 
   CycleRef MCycle = CI->getCycle(MBB);
 
-  // If the instruction is not inside a cycle, it is not profitable to sink MI
-  // to a post dominate block SuccToSinkTo.
+  // If the instruction is not inside a cycle, it is not profitable to sink
+  // to postdominator unless it is sunk into postdominators to reduce register
+  // pressure.
   if (!MCycle)
-    return false;
+    return EnableSinkIntoPostdominator ? SinkProfit::IfReducesPressure
+                                       : SinkProfit::None;
 
   // If this instruction is inside a Cycle and sinking this instruction can make
   // more registers live range shorten, it is still prifitable.
@@ -1253,7 +1322,7 @@ bool MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
       // Don't handle non-constant and non-ignorable physical register uses.
       if (MO.isUse() && !MRI->isConstantPhysReg(Reg) &&
           !TII->isIgnorableUse(MI, MI.getOperandNo(&MO)))
-        return false;
+        return SinkProfit::None;
       continue;
     }
 
@@ -1263,7 +1332,7 @@ bool MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
       bool LocalUse = false;
       if (!AllUsesDominatedByBlock(Reg, SuccToSinkTo, MBB, BreakPHIEdge,
                                    LocalUse))
-        return false;
+        return SinkProfit::None;
     } else {
       MachineInstr *DefMI = MRI->getVRegDef(Reg);
       if (!DefMI)
@@ -1283,7 +1352,7 @@ bool MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
       if (registerPressureSetExceedsLimit(1, MRI->getRegClass(Reg),
                                           *SuccToSinkTo)) {
         LLVM_DEBUG(dbgs() << "register pressure exceed limit, not profitable.");
-        return false;
+        return SinkProfit::None;
       }
     }
   }
@@ -1291,7 +1360,7 @@ bool MachineSinking::isProfitableToSinkTo(Register Reg, MachineInstr &MI,
   // If MI is in cycle and all its operands are alive across the whole cycle or
   // if no operand sinking make register pressure set exceed limit, it is
   // profitable to sink MI.
-  return true;
+  return SinkProfit::Always;
 }
 
 /// Get the sorted sequence of successors for this MachineBasicBlock, possibly
@@ -1321,6 +1390,10 @@ MachineSinking::GetAllSortedSuccessors(MachineInstr &MI, MachineBasicBlock *MBB,
       AllSuccs.push_back(DTChild->getBlock());
   }
 
+  if (MachineBasicBlock *P = getPostdominatedTarget(MBB))
+    if (!is_contained(AllSuccs, P))
+      AllSuccs.push_back(P);
+
   // Sort Successors according to their cycle depth or block frequency info.
   llvm::stable_sort(
       AllSuccs, [&](const MachineBasicBlock *L, const MachineBasicBlock *R) {
@@ -1338,11 +1411,11 @@ MachineSinking::GetAllSortedSuccessors(MachineInstr &MI, MachineBasicBlock *MBB,
 }
 
 /// FindSuccToSinkTo - Find a successor to sink this instruction to.
-MachineBasicBlock *
-MachineSinking::FindSuccToSinkTo(MachineInstr &MI, MachineBasicBlock *MBB,
-                                 bool &BreakPHIEdge,
-                                 AllSuccsCache &AllSuccessors) {
+MachineBasicBlock *MachineSinking::FindSuccToSinkTo(
+    MachineInstr &MI, MachineBasicBlock *MBB, bool &BreakPHIEdge,
+    AllSuccsCache &AllSuccessors, SinkProfit &Profit) {
   assert(MBB && "Invalid MachineBasicBlock!");
+  Profit = SinkProfit::None;
 
   // loop over all the operands of the specified instruction.  If there is
   // anything we can't handle, bail out.
@@ -1412,7 +1485,8 @@ MachineSinking::FindSuccToSinkTo(MachineInstr &MI, MachineBasicBlock *MBB,
       // If we couldn't find a block to sink to, ignore this instruction.
       if (!SuccToSinkTo)
         return nullptr;
-      if (!isProfitableToSinkTo(Reg, MI, MBB, SuccToSinkTo, AllSuccessors))
+      Profit = isProfitableToSinkTo(Reg, MI, MBB, SuccToSinkTo, AllSuccessors);
+      if (Profit == SinkProfit::None)
         return nullptr;
     }
   }
@@ -1632,12 +1706,6 @@ bool MachineSinking::hasStoreBetween(MachineBasicBlock *From,
       if (BB->sizeWithoutDebugLargerThan(
               Opts.machine_sink_load_instrs_threshold) ||
           HandledDomBlocks.size() > Opts.machine_sink_load_blocks_threshold) {
-        for (auto *DomBB : HandledDomBlocks) {
-          if (DomBB != BB && DT->dominates(DomBB, BB))
-            HasStoreCache[std::make_pair(DomBB, To)] = true;
-          else if (DomBB != BB && DT->dominates(BB, DomBB))
-            HasStoreCache[std::make_pair(From, DomBB)] = true;
-        }
         HasStoreCache[BlockPair] = true;
         return true;
       }
@@ -1673,6 +1741,114 @@ bool MachineSinking::hasStoreBetween(MachineBasicBlock *From,
   if (!SawStore)
     HasStoreCache[BlockPair] = false;
   return HasAliasedStore;
+}
+
+MachineBasicBlock *
+MachineSinking::getPostdominatedTarget(MachineBasicBlock *MBB) const {
+  if (!EnableSinkIntoPostdominator)
+    return nullptr;
+
+  auto *Node = PDT->getNode(MBB);
+  if (!Node)
+    return nullptr;
+
+  for (Node = Node->getIDom(); Node; Node = Node->getIDom()) {
+    MachineBasicBlock *P = Node->getBlock();
+    if (!P)
+      return nullptr;
+    if (entersCycle(*CI, MBB, P))
+      continue;
+    return DT->dominates(MBB, P) ? P : nullptr;
+  }
+  return nullptr;
+}
+
+/// Add the register pressure of \p Reg, restricted to \p SubReg if set, to
+/// \p Pressure. Return false if the register class is in no pressure set.
+bool MachineSinking::addPressure(SmallVectorImpl<unsigned> &Pressure,
+                                 Register Reg, unsigned SubReg) const {
+  const TargetRegisterClass *RC = MRI->getRegClass(Reg);
+  if (const TargetRegisterClass *SubRC = TRI->getSubRegisterClass(RC, SubReg))
+    RC = SubRC;
+
+  const int *PSet = TRI->getRegClassPressureSets(RC);
+  if (*PSet == -1)
+    return false;
+
+  unsigned Weight = TRI->getRegClassWeight(RC).RegWeight;
+  for (; *PSet != -1; ++PSet)
+    Pressure[*PSet] += Weight;
+  return true;
+}
+
+/// Return true if sinking \p MI into \p Target reduces register pressure.
+bool MachineSinking::isPressureProfitableToSink(MachineInstr &MI,
+                                                MachineBasicBlock *Target) {
+  // Sinking loads also exposes latency, so conservatively skip for now.
+  if (MI.mayLoad())
+    return false;
+
+  // The register allocator can deal with those cases itself.
+  if (TII->isTriviallyReMaterializable(MI))
+    return false;
+
+  // The register coalescer joins a copy between compatible classes with its
+  // source, do not sink to not prevent that.
+  if (MI.isFullCopy() && MI.getOperand(0).getReg().isVirtual() &&
+      MI.getOperand(1).getReg().isVirtual() &&
+      TRI->getCommonSubClass(MRI->getRegClass(MI.getOperand(0).getReg()),
+                             MRI->getRegClass(MI.getOperand(1).getReg())))
+    return false;
+
+  auto IsUseAfterTarget = [&](const MachineOperand &MO) {
+    const MachineInstr &U = *MO.getParent();
+    const MachineBasicBlock *UseBlock =
+        U.isPHI() ? U.getOperand(MO.getOperandNo() + 1).getMBB()
+                  : U.getParent();
+    return DT->dominates(Target, UseBlock);
+  };
+
+  // A register outside every pressure set makes the change in pressure
+  // unknown, so the sink is rejected.
+  SmallVector<unsigned, 8> Freed(TRI->getNumRegPressureSets());
+  SmallVector<unsigned, 8> Added(TRI->getNumRegPressureSets());
+  SmallDenseSet<Register, 8> SeenInputs;
+  for (const MachineOperand &MO : MI.operands()) {
+    if (!MO.isReg() || !MO.getReg().isVirtual())
+      continue;
+    Register Reg = MO.getReg();
+    if (MO.isDef()) {
+      if (!MRI->use_nodbg_empty(Reg) &&
+          !addPressure(Freed, Reg, MO.getSubReg()))
+        return false;
+      continue;
+    }
+    if (!MO.readsReg() || !SeenInputs.insert(Reg).second ||
+        any_of(MRI->use_nodbg_operands(Reg), IsUseAfterTarget))
+      continue;
+    if (!addPressure(Added, Reg, MO.getSubReg()))
+      return false;
+  }
+
+  std::optional<unsigned> TopPriority;
+  bool Inc = false;
+  for (unsigned PSet = 0, E = Added.size(); PSet != E; ++PSet) {
+    int Delta = static_cast<int>(Added[PSet]) - static_cast<int>(Freed[PSet]);
+    if (!Delta)
+      continue;
+    unsigned Priority = TRI->getRegPressureSetSinkPriority(*MI.getMF(), PSet);
+    if (!TopPriority || Priority > *TopPriority) {
+      TopPriority = Priority;
+      Inc = Delta > 0;
+    } else if (Priority == *TopPriority) {
+      Inc |= Delta > 0;
+    }
+  }
+  bool Profitable = TopPriority && !Inc;
+
+  LLVM_DEBUG(dbgs() << "Sink " << (Profitable ? "profitable" : "unprofitable")
+                    << " by pressure: " << MI);
+  return Profitable;
 }
 
 /// Aggressively sink instructions into cycles. This will aggressively try to
@@ -1794,9 +1970,10 @@ bool MachineSinking::SinkInstruction(MachineInstr &MI, bool &SawStore,
   // and z and only shrink the live range of x.
 
   bool BreakPHIEdge = false;
+  SinkProfit Profit;
   MachineBasicBlock *ParentBlock = MI.getParent();
   MachineBasicBlock *SuccToSinkTo =
-      FindSuccToSinkTo(MI, ParentBlock, BreakPHIEdge, AllSuccessors);
+      FindSuccToSinkTo(MI, ParentBlock, BreakPHIEdge, AllSuccessors, Profit);
 
   // If there are no outputs, it must have side-effects.
   if (!SuccToSinkTo)
@@ -1812,6 +1989,18 @@ bool MachineSinking::SinkInstruction(MachineInstr &MI, bool &SawStore,
     if (SuccToSinkTo->isLiveIn(Reg))
       return false;
   }
+
+  if (MI.mayLoad() && !ParentBlock->isSuccessor(SuccToSinkTo)) {
+    bool StoreBetween = hasStoreBetween(ParentBlock, SuccToSinkTo, MI);
+    if (!MI.isSafeToMove(StoreBetween)) {
+      LLVM_DEBUG(dbgs() << " *** Not sinking: store between source and sink\n");
+      return false;
+    }
+  }
+
+  if (Profit == SinkProfit::IfReducesPressure &&
+      !isPressureProfitableToSink(MI, SuccToSinkTo))
+    return false;
 
   LLVM_DEBUG(dbgs() << "Sink instr " << MI << "\tinto block " << *SuccToSinkTo);
 

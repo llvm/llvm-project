@@ -199,10 +199,8 @@ MACHINE_FUNCTION_PASS_WITH_PARAMS(
 
 MACHINE_FUNCTION_PASS_WITH_PARAMS(
     "machine-sink", "MachineSinkingPass",
-    [](bool EnableSinkAndFold) {
-      return MachineSinkingPass(EnableSinkAndFold);
-    },
-    parseMachineSinkingPassOptions, "enable-sink-fold")
+    [](MachineSinkingPass::Options Opts) { return MachineSinkingPass(Opts); },
+    parseMachineSinkingPassOptions, "enable-sink-fold;enable-sink-postdominator")
 
 MACHINE_FUNCTION_PASS_WITH_PARAMS(
     "regallocfast", "RegAllocFastPass",
