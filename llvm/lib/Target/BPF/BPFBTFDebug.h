@@ -53,6 +53,12 @@ class BPFBTFDebug : public BTFDebug {
   /// Emit .BTF.ext (FuncInfo, LineInfo, CO-RE FieldReloc) for BPF.
   bool shouldEmitBTFExt() const override { return true; }
 
+  /// Default to pruned BTF on BPF (matching GCC -gprune-btf default on BPF).
+  bool shouldPruneBTF() const override { return true; }
+
+  /// Diagnose unrepresentable BTF types and array dimensions as backend errors.
+  bool diagnoseUnsupportedTypes() const override { return true; }
+
   /// Process all globals including .maps handling.
   void processGlobals() override;
 
