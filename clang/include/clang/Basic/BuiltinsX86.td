@@ -5432,6 +5432,7 @@ let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<512>
   def vcvtbiasbf162hf8_512 : X86Builtin<"_Vector<32, char>(_Vector<32, unsigned short>, _Vector<32, __bf16>)">;
   def vcvtbiasbf162hf8s_512 : X86Builtin<"_Vector<32, char>(_Vector<32, unsigned short>, _Vector<32, __bf16>)">;
 }
+
 // AVX10.3 VPINTERLEAVE
 let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
   def vpinterleavehb128 : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<16, char>)">;
