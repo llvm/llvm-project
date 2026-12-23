@@ -1144,7 +1144,7 @@ static std::int64_t ExpressionValue(const TokenSequence &token,
   } else if (IsDecimalDigit(t[0])) {
     op = CONST;
     // Parse as unsigned so that constants in [2**63, 2**64) are accepted and
-    // wrap. Use the errno set by strtoull to throw error on large values.
+    // wrap. strtoull sets errno to ERANGE for larger values; report an error.
     char *end{nullptr};
     errno = 0;
     left = static_cast<std::int64_t>(
