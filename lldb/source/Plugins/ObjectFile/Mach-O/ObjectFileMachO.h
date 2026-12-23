@@ -438,7 +438,8 @@ protected:
   lldb::offset_t m_linkedit_original_offset = 0;
   lldb::addr_t m_text_address = LLDB_INVALID_ADDRESS;
   bool m_thread_context_offsets_valid;
-  /// Set once GetReExportedLibraries() has read them.
+  /// Read from the load commands on first use by GetReExportedLibraries(),
+  /// with the module's mutex locked.
   std::optional<lldb_private::FileSpecList> m_reexported_dylibs;
 };
 

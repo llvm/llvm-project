@@ -1188,8 +1188,10 @@ static uint32_t GetLanguagePluginsHash() {
   return llvm::djbHash(llvm::join(names, ","));
 }
 
-// The version of the symbol table cache file's format. It is in the cache key,
-// so LLDBs with different versions don't remove each other's files.
+// The version of the symbol table cache file's format.  Increment it when
+// Symtab::Encode() or Symbol::Encode() changes what it writes, or a
+// kSymtabFlag bit changes its meaning.  It is in the cache key, so lldb builds
+// with different versions don't remove each other's files.
 constexpr uint32_t CURRENT_CACHE_VERSION = 6;
 
 std::string Symtab::GetCacheKey() {
@@ -1362,8 +1364,9 @@ bool Symtab::Encode(DataEncoder &encoder) const {
   return true;
 }
 
-/// The signature must match \a objfile, and the symbol table's version must be
-/// current. The string table's strings aren't read.
+/// Decode a symbol table cache file up to its symbols.  Return false unless
+/// the signature matches \a objfile and the version is current.  The string
+/// table's strings aren't read.
 static bool
 DecodeSymtabCacheHeader(ObjectFile *objfile, const DataExtractor &data,
                         lldb::offset_t *offset_ptr, StringTableReader &strtab,

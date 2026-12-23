@@ -84,22 +84,31 @@ public:
   ///   True if any symbol is an eSymbolTypeSourceFile symbol, false otherwise.
   bool HasSourceFiles() const;
 
-  /// Set by ObjectFile plug-ins when they parse the symbol table, if they used
-  /// the object file's list of function starts to give every function a symbol
-  /// at its start: where the object file has no symbol for a function, because
-  /// it was stripped, the plug-in adds a synthetic one. ObjectFileMachO does
-  /// this with LC_FUNCTION_STARTS and eh_frame. ObjectFileELF adds synthetic
-  /// symbols for eh_frame functions as well, but doesn't set this: nothing
-  /// needs to know, so false doesn't mean that there are no such symbols.
+  /// Set whether the object file lists its functions' start addresses, which
+  /// give the bounds of every function even if the file was stripped of its
+  /// symbols.
+  ///
+  /// ObjectFileMachO sets this once it has parsed the symbol table, from
+  /// LC_FUNCTION_STARTS and eh_frame (LC_FUNCTION_STARTS alone if there is
+  /// no LC_SYMTAB), for AllowAssemblyEmulationUnwindPlans().  This value is
+  /// saved in the symbol table cache, as the plug-in doesn't parse symbols
+  /// that come from there.  ObjectFileELF adds synthetic symbols for
+  /// eh_frame functions too, but doesn't set this, so false doesn't mean
+  /// that there are no function starts.
   void SetHasFunctionStarts(bool has_function_starts);
 
   /// See SetHasFunctionStarts().
   bool HasFunctionStarts() const;
 
-  /// Set whether a non-synthetic symbol contains the executable's entry point:
-  /// one that the object file defines, as opposed to a synthetic symbol or one
-  /// that a symbol file adds later. Only ObjectFileELF sets this, for ET_EXEC
-  /// files, so false doesn't mean that there is no such symbol.
+  /// Set whether a symbol that the object file defines contains the
+  /// executable's entry point.  Synthetic symbols, like eh_frame's, and
+  /// symbols that a symbol file adds later don't count.
+  ///
+  /// ObjectFileELF sets this for ET_EXEC files once it has parsed the symbol
+  /// table, and if it is false, gives the entry point an address class of
+  /// its own.  This value is saved in the symbol table cache.  Other
+  /// plug-ins don't set it, so false doesn't mean that there is no such
+  /// symbol.
   void
   SetEntryPointHasNonSyntheticSymbol(bool entry_point_has_non_synthetic_symbol);
 
@@ -239,8 +248,8 @@ public:
   /// for the main executable and one for the symbol file.
   ///
   /// The key has the symbol table cache file format version after "-symtab-v",
-  /// so LLDBs with different versions use different cache files, rather than
-  /// removing each other's.
+  /// so lldb builds with different versions use different cache files, rather
+  /// than removing each other's.
   ///
   /// The key ends with a hash of the names of the enabled language plugins,
   /// as they determine how symbol names are demangled and indexed. An LLDB

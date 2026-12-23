@@ -527,8 +527,8 @@ public:
       llvm::sys::fs::remove(m_path);
   }
 
-  /// Writes the object file, and makes a first module from it, which parses
-  /// its symbols, and saves them in the symbol table cache if it is enabled.
+  /// Write the object file, and make a first module from it, which parses its
+  /// symbols, and saves them in the symbol table cache if it is enabled.
   llvm::Error CreateFromYaml(const std::string &yaml) {
     if (llvm::Error error = WriteFileWithIndexCache(yaml))
       return error;
@@ -541,7 +541,8 @@ public:
     return llvm::Error::success();
   }
 
-  /// Returns a new module for the object file.
+  /// Make a Module of its own each time, so that its symbols are loaded again,
+  /// from the cache if it is enabled.
   ModuleSP MakeModule() const {
     return std::make_shared<Module>(ModuleSpec(FileSpec(m_path)));
   }
@@ -549,14 +550,12 @@ public:
   /// The number of symbols that loading a module's symbols produces.
   size_t GetNumSymbols() const { return m_num_symbols; }
 
-  /// The object file's path.
   const std::string &GetPath() const { return m_path; }
 
-  /// Returns true if the cache has a symbol table file.
   bool HasSymtabFile() const { return HasCacheFile("-symtab-"); }
 
-  /// Returns true if the cache has a file whose name contains \a kind. Only
-  /// the name: the cache directory's path contains "-symtab-".
+  /// Return true if a file in the cache has \a kind in its name.  Only the
+  /// file name is checked: the cache directory's own name has "-symtab-" in it.
   bool HasCacheFile(llvm::StringRef kind) const {
     std::error_code error;
     for (llvm::sys::fs::recursive_directory_iterator it(m_cache_dir, error),
@@ -568,8 +567,8 @@ public:
   }
 
 protected:
-  /// Writes the object file to a temporary file, which MakeModule() makes its
-  /// modules from, and points the index cache at a directory of our own.
+  /// Write the object file to a temporary file, which MakeModule() makes its
+  /// modules from, and point the index cache at a directory of its own.
   llvm::Error WriteFileWithIndexCache(const std::string &yaml) {
     llvm::Expected<TestFile> file = TestFile::fromYaml(yaml);
     if (!file)
@@ -749,8 +748,8 @@ LinkEditData:
 ...
 )";
 
-// ObjectFileMachO reads the re-exported libraries from the load commands, as
-// the symbols aren't parsed when they come from the symbol table cache.
+// Test that a Mach-O dylib's re-exported libraries are known when its symbols
+// come from the symbol table cache, where ParseSymtab() doesn't run.
 // Symbol::ResolveReExportedSymbol() needs them.
 TEST_F(SymtabTest, TestMachOReExportedLibrariesDontNeedTheSymbols) {
   for (bool cache_symbol_tables : {false, true}) {
@@ -775,10 +774,11 @@ TEST_F(SymtabTest, TestMachOReExportedLibrariesDontNeedTheSymbols) {
   }
 }
 
-// ObjectFileMachO doesn't allow assembly emulation unwind plans for a stripped
-// binary without function starts. That is found when the symbols are parsed,
-// and saved with them, so it is known when they come from the symbol table
-// cache.
+// Test that a Mach-O binary without function starts, which lldb takes to be
+// stripped, gets no assembly emulation unwind plans when its symbols come from
+// the symbol table cache, as when they are parsed.  False is also what
+// HasFunctionStarts() would give if the cache lost the flag, so this binary
+// can't show that a true flag is kept.
 TEST_F(SymtabTest, TestMachOHasFunctionStartsIsSavedWithTheSymbols) {
   for (bool cache_symbol_tables : {false, true}) {
     SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "parsed");
@@ -797,9 +797,8 @@ TEST_F(SymtabTest, TestMachOHasFunctionStartsIsSavedWithTheSymbols) {
   }
 }
 
-// Without LC_SYMTAB there are no symbols to parse, but the load commands still
-// say whether the binary has function starts: a nonzero size
-// LC_FUNCTION_STARTS.
+// Test that a Mach-O binary without LC_SYMTAB, which has no symbols to parse,
+// has function starts if it has a nonzero size LC_FUNCTION_STARTS.
 TEST_F(SymtabTest, TestMachOFunctionStartsWithoutASymbolTable) {
   // The dylib without LC_SYMTAB, and with an LC_FUNCTION_STARTS of the given
   // size, if any.
@@ -859,11 +858,10 @@ TEST_F(SymtabTest, TestMachOFunctionStartsWithoutASymbolTable) {
   }
 }
 
-// ObjectFileMachO::GetUUID() reads the header and the load commands, which
-// don't change once the object file is created, so it doesn't lock the module's
-// mutex. Creating the symbol table calls it, for the cache keys, with the
-// symbol table's mutex locked, and threads that hold the module's mutex wait
-// for the symbol table.
+// Test that ObjectFileMachO::GetUUID() doesn't wait for the module's mutex.
+// Creating the symbol table calls it, for the cache signature, with the symbol
+// table's mutex locked, and threads that hold the module's mutex wait for the
+// symbol table's.
 TEST_F(SymtabTest, TestMachOGetUUIDDoesntLockTheModule) {
   llvm::Expected<TestFile> file = TestFile::fromYaml(kMachODylibYAML);
   ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
@@ -946,10 +944,10 @@ Symbols:
 ...
 )";
 
-// ObjectFileELF builds its address classes from the ELF symbol tables if
-// ParseSymtab() didn't collect them, as when the symbols came from the symbol
-// table cache. They used to come only from ParseSymtab(), so then all of the
-// code was eCode, and Thumb code got Arm breakpoints.
+// Test that ObjectFileELF's address classes are right when the symbols come
+// from the symbol table cache, where ParseSymtab() doesn't collect them.
+// Without those address classes all of the code would be eCode, and Thumb code
+// would get Arm breakpoints.
 TEST_F(SymtabTest, TestELFAddressClassesDontNeedParsedSymbols) {
   for (bool cache_symbol_tables : {false, true}) {
     SCOPED_TRACE(cache_symbol_tables ? "symbol table cache" : "parsed");
@@ -1298,7 +1296,7 @@ LinkEditData:
       0x5f, 0x65, 0x78, 0x65, 0x63, 0x75, 0x74, 0x65, 0x5f, 0x68, 0x65, 0x61,
       0x64, 0x65, 0x72, 0x00, 0x53, 0x59, 0x4d, 0x42,
       // clang-format off
-      0x06, 0x00, 0x00, 0x00, // DataFileCache's CURRENT_CACHE_VERSION
+      0x06, 0x00, 0x00, 0x00, // Symtab.cpp's CURRENT_CACHE_VERSION
       0x03, 0x00, 0x00, 0x00, // Has a debug map and source files
       // clang-format on
       0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x2a,
@@ -2539,8 +2537,8 @@ Symbols:
   const std::string key = symtab->GetCacheKey();
   EXPECT_TRUE(
       llvm::StringRef(key).starts_with(module_sp->GetCacheKey() + "-symtab-"));
-  // The cache file format version is in the key, so LLDBs with different
-  // versions don't remove each other's files.
+  // The cache file format version is in the key, so lldb builds with
+  // different versions don't remove each other's files.
   const std::string version_prefix = module_sp->GetCacheKey() + "-symtab-v";
   ASSERT_TRUE(llvm::StringRef(key).starts_with(version_prefix)) << key;
   llvm::StringRef version =

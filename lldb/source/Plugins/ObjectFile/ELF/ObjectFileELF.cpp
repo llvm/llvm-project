@@ -846,7 +846,8 @@ AddressClass ObjectFileELF::GetAddressClass(addr_t file_addr) {
   if (!module_sp)
     return AddressClass::eUnknown;
 
-  // The module's main object file parses the symbols, so it has the classes.
+  // Only the module's main object file builds the address classes, see
+  // BuildAddressClassMap().
   ObjectFile *module_obj_file = module_sp->GetObjectFile();
   if (module_obj_file && module_obj_file != this)
     return module_obj_file->GetAddressClass(file_addr);
@@ -855,6 +856,9 @@ AddressClass ObjectFileELF::GetAddressClass(addr_t file_addr) {
   if (res != AddressClass::eCode)
     return res;
 
+  // ObjectFile::GetAddressClass() has created the symbol table, so
+  // AddEntryPointAddressClass() doesn't create it with the module's mutex
+  // locked.
   const std::shared_ptr<const FileAddressToAddressClassMap> address_class_map =
       GetAddressClassMap();
   auto ub = address_class_map->upper_bound(file_addr);
@@ -872,8 +876,9 @@ AddressClass ObjectFileELF::GetAddressClass(addr_t file_addr) {
 
 void ObjectFileELF::ClearSymtab() {
   ObjectFile::ClearSymtab();
-  // The next symbol table might come from another file, so reset the main
-  // object file's map too, as GetAddressClass() uses that one.
+  // The symbols may come from another file next, like a new separate debug
+  // file, so reset the main object file's map too: GetAddressClass() uses that
+  // one.
   ResetAddressClassMap();
   if (ModuleSP module_sp = GetModule())
     if (auto *module_obj_file =
@@ -894,7 +899,9 @@ ObjectFileELF::GetAddressClassMap() {
   if (!module_sp)
     return address_class_map;
   // Only these architectures get address classes from their symbols, see
-  // ParseSymbols(). For the others the empty map will do, so skip the lock.
+  // ParseSymbols().  For the others an empty map gives the same answers (the
+  // entry point's class would be eCode, the default), so don't wait for the
+  // module's mutex.
   const ArchSpec arch = GetArchitecture();
   if (!arch.IsValid() || !(arch.GetMachine() == llvm::Triple::arm ||
                            arch.GetMachine() == llvm::Triple::aarch64 ||
@@ -912,6 +919,8 @@ ObjectFileELF::GetAddressClassMap() {
     if (m_address_class_map_sp)
       return m_address_class_map_sp;
   }
+  // Lock order: the module's mutex, then the symbol table's, which
+  // AddEntryPointAddressClass() locks.
   *address_class_map = BuildAddressClassMap(*module_sp);
   std::lock_guard<std::mutex> guard(m_address_class_map_mutex);
   m_address_class_map_sp = address_class_map;
@@ -961,7 +970,7 @@ ObjectFileELF::BuildAddressClassMap(Module &module) {
     return address_class_map;
   }
 
-  // The symbols came from the index cache, so scan the symbol tables.
+  // The symbols came from the index cache, so scan the ELF symbol tables.
   address_class_map =
       ParseModuleSymbolTables(/*symbol_table=*/nullptr, *section_list).second;
   AddEntryPointAddressClass(arch, address_class_map);
@@ -989,11 +998,10 @@ ObjectFileELF::ParseModuleSymbolTables(Symtab *symbol_table,
   }
 
   // The symtab section is non-allocable and can be stripped, while the
-  // .dynsym section which should always be always be there. To support the
-  // minidebuginfo case we parse .dynsym when there's a .gnu_debuginfo
-  // section, no matter if .symtab was already parsed or not. This is because
-  // minidebuginfo normally removes the .symtab symbols which have their
-  // matching .dynsym counterparts.
+  // .dynsym section should always be there.  To support the minidebuginfo
+  // case we parse .dynsym when there's a .gnu_debugdata section, whether or
+  // not .symtab was parsed: minidebuginfo normally removes the .symtab
+  // symbols which have their matching .dynsym counterparts.
   if (!symtab || GetSectionList()->FindSectionByName(".gnu_debugdata")) {
     Section *dynsym =
         section_list.FindSectionByType(eSectionTypeELFDynamicSymbols, true)
@@ -1024,10 +1032,12 @@ ObjectFileELF::ParseModuleSymbolTables(Symtab *symbol_table,
 
 void ObjectFileELF::AddEntryPointAddressClass(
     const ArchSpec &arch, FileAddressToAddressClassMap &address_class_map) {
-  // Expression evaluation sets a breakpoint at the entry point. The symbol
-  // table's flag says whether one of the object file's own symbols contains it.
-  // It is saved in the cache, so the answer doesn't depend on whether the
-  // symbols were parsed or came from the cache.
+  // Expression evaluation sets a breakpoint at the entry point, and its
+  // address class picks the breakpoint opcode (Arm or Thumb, for instance).
+  // A symbol from the object file that contains the entry point gives it the
+  // symbol's class; otherwise add one here.  The symbol table's flag is saved
+  // in the cache, so this gives the same answer when the symbols come from
+  // there.
   if (CalculateType() == eTypeExecutable) {
     Address entry_point_addr = GetEntryPointAddress();
     if (entry_point_addr.IsValid() && entry_point_addr.IsSectionOffset()) {
@@ -1035,8 +1045,8 @@ void ObjectFileELF::AddEntryPointAddressClass(
       Symtab *lldb_symtab = GetSymtab();
       const bool entry_point_has_non_synthetic_symbol =
           lldb_symtab && lldb_symtab->EntryPointHasNonSyntheticSymbol();
-      // A Thumb entry point has its low bit set.
       if (!entry_point_has_non_synthetic_symbol) {
+        // A Thumb entry point has its low bit set.
         if (arch.GetMachine() == llvm::Triple::arm &&
             (entry_point_file_addr & 1))
           address_class_map[entry_point_file_addr - 1] =

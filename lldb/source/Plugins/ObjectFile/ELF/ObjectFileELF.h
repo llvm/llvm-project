@@ -259,29 +259,34 @@ private:
   /// to read or set them, never while locking anything else.
   std::mutex m_address_class_map_mutex;
 
-  /// The address classes that GetAddressClass() uses, built on first use.
-  /// They come from symbols that LLDB doesn't keep, like Arm mapping symbols,
-  /// so the Symtab can't give them. ParseSymtab() collects them, but it
-  /// doesn't run when the symbols come from the index cache.
+  /// Return the address classes that GetAddressClass() uses, building them on
+  /// first use.  They come from symbols that lldb doesn't keep, like Arm
+  /// mapping symbols, so the Symtab can't give them.  ParseSymtab() collects
+  /// them, but it doesn't run when the symbols come from the index cache.
+  /// Building them locks the module's mutex, except on architectures that get
+  /// no address classes from their symbols.
   std::shared_ptr<const FileAddressToAddressClassMap> GetAddressClassMap();
 
-  /// Uses the address classes that ParseSymtab() collected, or else scans the
-  /// ELF symbol tables for them. Only the module's main object file builds
-  /// them, as only its ParseSymtab() runs.
+  /// Use the address classes that ParseSymtab() collected, or else scan the
+  /// ELF symbol tables for them.  Only the module's main object file builds
+  /// them, as ParseSymtab() always runs on that one.  Call this with
+  /// \a module's mutex locked: the module's sections can change under it.
   FileAddressToAddressClassMap
   BuildAddressClassMap(lldb_private::Module &module);
 
-  /// Adds the entry point's class if this is an executable and no symbol
-  /// contains it, see Symtab::EntryPointHasNonSyntheticSymbol().
+  /// Add the entry point's class if this is an executable and no symbol from
+  /// the object file contains it, see
+  /// Symtab::EntryPointHasNonSyntheticSymbol().
   void
   AddEntryPointAddressClass(const lldb_private::ArchSpec &arch,
                             FileAddressToAddressClassMap &address_class_map);
 
-  /// Keeps ParseSymtab()'s address classes for BuildAddressClassMap(). Does
-  /// nothing if the map is already built.
+  /// Keep ParseSymtab()'s address classes for BuildAddressClassMap(), unless
+  /// the map is already built.
   void KeepParsedAddressClasses(FileAddressToAddressClassMap address_classes);
 
-  /// Also drops the address classes that ParseSymtab() collected.
+  /// Drop the address class map and the address classes that ParseSymtab()
+  /// collected, so that the next GetAddressClassMap() builds the map again.
   void ResetAddressClassMap();
 
   /// Returns the index of the given section header.
@@ -341,16 +346,16 @@ private:
   /// number of dynamic symbols parsed.
   size_t ParseDynamicSymbols();
 
-  /// Populates the symbol table with all non-dynamic linker symbols.  This
-  /// method will parse the symbols only once.  Returns the number of symbols
-  /// parsed and a map of address types (used by targets like Arm that have
-  /// an alternative ISA mode like Thumb). If \a symbol_table is null, this
-  /// only collects the address classes.
+  /// Populates the symbol table with all non-dynamic linker symbols.  Returns
+  /// the number of symbols parsed and a map of address types (used by targets
+  /// like Arm that have an alternative ISA mode like Thumb).  If
+  /// \a symbol_table is null, this only collects the address classes.
   std::pair<unsigned, FileAddressToAddressClassMap>
   ParseSymbolTable(lldb_private::Symtab *symbol_table, lldb::user_id_t start_id,
                    lldb_private::Section *symtab);
 
-  /// Helper routine for ParseSymbolTable().
+  /// Helper routine for ParseSymbolTable() and ParseModuleSymbolTables().  If
+  /// \a symbol_table is null, this only collects the address classes.
   std::pair<unsigned, FileAddressToAddressClassMap>
   ParseSymbols(lldb_private::Symtab *symbol_table, lldb::user_id_t start_id,
                lldb_private::SectionList *section_list,
@@ -358,12 +363,14 @@ private:
                const lldb_private::DataExtractor &symtab_data,
                const lldb_private::DataExtractor &strtab_data);
 
-  /// Parses the symbol tables that the module's symbols come from, in
-  /// \a section_list: the .symtab, then, if there is no .symtab or there is a
-  /// .gnu_debugdata, the .dynsym or else the table that .dynamic locates. If
-  /// \a symbol_table is null, this only collects the address classes. Returns
-  /// the number of symbols parsed and the address classes, where the first
-  /// symbol table to give an address a class wins.
+  /// Parse the symbol tables in \a section_list that the module's symbols
+  /// come from: the .symtab, then, if there is no .symtab or there is a
+  /// .gnu_debugdata, the .dynsym or else the table that .dynamic locates.
+  /// If \a symbol_table is null, only collect the address classes.
+  ///
+  /// \return
+  ///     The number of symbols parsed, and the address classes, where the
+  ///     first symbol table to give an address a class wins.
   std::pair<unsigned, FileAddressToAddressClassMap>
   ParseModuleSymbolTables(lldb_private::Symtab *symbol_table,
                           lldb_private::SectionList &section_list);

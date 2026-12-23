@@ -496,9 +496,9 @@ Sections:
   ASSERT_EQ(entry_point_addr.GetAddressClass(), AddressClass::eCode);
 }
 
-// Only some architectures have address classes from their symbols, see
-// ObjectFileELF::GetAddressClassMap(). The others need nothing that the
-// module's mutex protects, which another thread may hold for a long time.
+// Test that GetAddressClass() doesn't wait for the module's mutex, which
+// another thread may hold for a long time, on an architecture that gets no
+// address classes from its symbols, see ObjectFileELF::GetAddressClassMap().
 TEST_F(ObjectFileELFTest, GetAddressClassDoesntWaitForTheModuleMutexOnX86) {
   auto ExpectedFile = TestFile::fromYaml(R"(
 --- !ELF
@@ -544,11 +544,14 @@ Sections:
   EXPECT_EQ(address_class.get(), AddressClass::eCode);
 }
 
-// An entry point inside a symbol gets the symbol's address class, here
-// microMIPS, even without the low bit that marks microMIPS code. Only an entry
-// point that no symbol contains gets its own, see
-// GetSymtab_NoSymEntryPointArmAddressClass. A function without a size extends
-// to the end of its section.
+// Test that an entry point inside a symbol gets the symbol's address class,
+// here microMIPS, even without the low bit that marks microMIPS code.  Only an
+// entry point that no symbol from the object file contains gets a class of its
+// own, see GetSymtab_NoSymEntryPointArmAddressClass.  This uses MIPS because
+// the entry point's own class (eCode, without the low bit) differs from the
+// symbol's; on Arm, a Thumb entry point's low bit gives the same class as its
+// function.  The "0x0" case relies on a function without a size extending to
+// the end of its section.
 TEST_F(ObjectFileELFTest, EntryPointInASymbolHasTheSymbolsAddressClass) {
   for (const char *size : {"0x20", "0x0"}) {
     SCOPED_TRACE(size);

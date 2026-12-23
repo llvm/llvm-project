@@ -1,12 +1,15 @@
 # REQUIRES: arm
 
 # An ELF executable's Arm and Thumb address classes don't depend on whether its
-# symbol table was parsed or loaded from the index cache. Each executable has
-# Arm code at 0x8074 and Thumb code at 0x8080, which is also its entry point
-# (0x8081), and no $a or $t mapping symbols. In entry-in-symbol, the Thumb
-# function's symbol says that 0x8080 is Thumb code. In entry-not-in-symbol, no
-# symbol contains the entry point, so lldb makes a symbol for it, and the entry
-# point's own address class says so.
+# symbol table was parsed or loaded from the index cache.  Both executables
+# below have Arm code at 0x8074 and Thumb code at 0x8080, and an entry point
+# of 0x8081 (Thumb, with the low bit set).  Neither has $a or $t mapping
+# symbols.  In entry-in-symbol, thumb_func's symbol gives 0x8080 the Thumb
+# class.  In entry-not-in-symbol, no symbol contains the entry point, so lldb
+# makes one, and the entry point's own address class is Thumb.
+#
+# The entry point's own class would be Thumb too, so the cached entry-in-symbol
+# run passes whether or not the cache kept the symbol table's entry point flag.
 
 # RUN: split-file %s %t.dir
 # RUN: yaml2obj %t.dir/entry-in-symbol.yaml -o %t.dir/entry-in-symbol

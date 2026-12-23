@@ -2495,10 +2495,9 @@ void ObjectFileMachO::ParseSymtab(Symtab &symtab) {
   // AllowAssemblyEmulationUnwindPlans().
   symtab.SetHasFunctionStarts(function_starts_count != 0);
 
-  // For user process binaries (executables, dylibs, frameworks, bundles), if
-  // we don't have LC_FUNCTION_STARTS/eh_frame section in this binary, we're
-  // going to assume the binary has been stripped, see
-  // AllowAssemblyEmulationUnwindPlans().
+  // AllowAssemblyEmulationUnwindPlans() assumes that a user process binary
+  // without LC_FUNCTION_STARTS or eh_frame has been stripped.  This is only
+  // logged when the symbols are parsed, not when they come from the cache.
   if (function_starts_count == 0 && CalculateStrata() == eStrataUser) {
     Log *unwind_or_symbol_log(GetLog(LLDBLog::Symbols | LLDBLog::Unwind));
 
@@ -4019,9 +4018,10 @@ ArchSpec ObjectFileMachO::GetArchitecture(
 }
 
 UUID ObjectFileMachO::GetUUID() {
-  // No module mutex: ObjectFile::GetSymtab() calls this for the cache keys
-  // with the symbol table's mutex held, which threads that hold the module's
-  // mutex wait for. The header and load commands never change.
+  // Don't lock the module's mutex: ObjectFile::GetSymtab() calls this, for the
+  // symbol table cache's signature, with the symbol table's mutex locked, and
+  // threads that hold the module's mutex wait for that one.  The header and
+  // load commands don't change after the object file is created.
   lldb::offset_t offset = MachHeaderSizeFromMagic(m_header.magic);
   return GetUUID(m_header, *m_data_nsp, offset);
 }
@@ -4046,8 +4046,8 @@ FileSpecList ObjectFileMachO::GetReExportedLibraries() {
         if (std::optional<llvm::StringRef> path =
                 m_data_nsp->PeekCStr(name_offset)) {
           FileSpec file_spec(*path);
-          // Strip the path if there is @rpath, @executable, etc so we just use
-          // the basename
+          // As ParseSymtab() does for each dylib load command, keep only the
+          // file name of an @rpath, @executable_path, etc. path.
           if (path->starts_with("@"))
             file_spec.ClearDirectory();
           reexported_dylibs.AppendIfUnique(file_spec);
