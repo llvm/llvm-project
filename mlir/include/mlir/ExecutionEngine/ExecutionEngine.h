@@ -61,8 +61,11 @@ struct ExecutionEngineOptions {
   /// If `llvmModuleBuilder` is provided, it will be used to create an LLVM
   /// module from the given MLIR IR. Otherwise, a default
   /// `translateModuleToLLVMIR` function will be used to translate to LLVM IR.
-  llvm::function_ref<std::unique_ptr<llvm::Module>(Operation *,
-                                                   llvm::LLVMContext &)>
+  /// The builder is passed the data layout and target triple of the target
+  /// machine, and should translate using them.
+  llvm::function_ref<std::unique_ptr<llvm::Module>(
+      Operation *, llvm::LLVMContext &, const llvm::DataLayout &,
+      const llvm::Triple &)>
       llvmModuleBuilder = nullptr;
 
   /// If `transformer` is provided, it will be called on the LLVM module during
@@ -215,12 +218,6 @@ public:
     (Argument<Args>::pack(argsArray, args), ...);
     return invokePacked(adapterName, argsArray);
   }
-
-  /// Set the target triple and the data layout for the input module based on
-  /// the input TargetMachine. This is implicitly done when creating the
-  /// engine.
-  static void setupTargetTripleAndDataLayout(llvm::Module *llvmModule,
-                                             llvm::TargetMachine *tm);
 
   /// Dump object code to output file `filename`.
   void dumpToObjectFile(StringRef filename);

@@ -123,8 +123,9 @@ struct CompileAndExecuteConfig {
 
   /// A custom function that is passed to ExecutionEngine. It processes MLIR
   /// module and creates LLVM IR module.
-  llvm::function_ref<std::unique_ptr<llvm::Module>(Operation *,
-                                                   llvm::LLVMContext &)>
+  llvm::function_ref<std::unique_ptr<llvm::Module>(
+      Operation *, llvm::LLVMContext &, const llvm::DataLayout &,
+      const llvm::Triple &)>
       llvmModuleBuilder;
 
   /// A custom function that is passed to ExecutinEngine to register symbols at

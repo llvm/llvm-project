@@ -216,19 +216,11 @@ static int dumpLLVMIR(mlir::ModuleOp module) {
   mlir::registerBuiltinDialectTranslation(*module->getContext());
   mlir::registerLLVMDialectTranslation(*module->getContext());
 
-  // Convert the module to LLVM IR in a new LLVM IR context.
-  llvm::LLVMContext llvmContext;
-  auto llvmModule = mlir::translateModuleToLLVMIR(module, llvmContext);
-  if (!llvmModule) {
-    llvm::errs() << "Failed to emit LLVM IR\n";
-    return -1;
-  }
-
   // Initialize LLVM targets.
   llvm::InitializeNativeTarget();
   llvm::InitializeNativeTargetAsmPrinter();
 
-  // Create target machine and configure the LLVM Module
+  // Create a target machine for the host.
   auto tmBuilderOrError = llvm::orc::JITTargetMachineBuilder::detectHost();
   if (!tmBuilderOrError) {
     llvm::errs() << "Could not create JITTargetMachineBuilder\n";
@@ -240,8 +232,19 @@ static int dumpLLVMIR(mlir::ModuleOp module) {
     llvm::errs() << "Could not create TargetMachine\n";
     return -1;
   }
-  mlir::ExecutionEngine::setupTargetTripleAndDataLayout(llvmModule.get(),
-                                                        tmOrError.get().get());
+  llvm::TargetMachine &tm = **tmOrError;
+
+  // Convert the module to LLVM IR in a new LLVM IR context. The translation
+  // depends on the data layout, so translate using the one of the target.
+  llvm::LLVMContext llvmContext;
+  llvm::DataLayout dataLayout(tm.getTargetTriple().computeDataLayout());
+  auto llvmModule = mlir::translateModuleToLLVMIR(
+      module, llvmContext, "LLVMDialectModule", /*disableVerification=*/false,
+      /*fs=*/nullptr, &dataLayout, &tm.getTargetTriple());
+  if (!llvmModule) {
+    llvm::errs() << "Failed to emit LLVM IR\n";
+    return -1;
+  }
 
   /// Optionally run an optimization pipeline over the llvm module.
   auto optPipeline = mlir::makeOptimizingTransformer(
