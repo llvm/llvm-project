@@ -6761,7 +6761,7 @@ llvm::Error driver::expandResponseFiles(SmallVectorImpl<const char *> &Args,
 
   // If -cc1 came from a response file, remove the EOL sentinels.
   auto *FirstArg = llvm::find_if(llvm::drop_begin(Args),
-                                [](const char *A) { return A != nullptr; });
+                                 [](const char *A) { return A != nullptr; });
   if (FirstArg != Args.end() && StringRef(*FirstArg).starts_with("-cc1")) {
     // If -cc1 came from a response file, remove the EOL sentinels.
     if (MarkEOLs) {
