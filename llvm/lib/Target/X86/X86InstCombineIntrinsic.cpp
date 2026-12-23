@@ -3428,11 +3428,18 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
         OpDemandedElts.insertBits(SrcMask, LaneStart);
     }
     APInt Op0UndefElts(VWidth, 0);
-    APInt Op1UndefElts(VWidth, 0);
     bool AllowMultipleUsers = II.getArgOperand(0) == II.getArgOperand(1) &&
                               II.getArgOperand(0)->hasOneUser();
-    simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts, AllowMultipleUsers);
-    simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts, AllowMultipleUsers);
+    if (AllowMultipleUsers) {
+      simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts,
+                       AllowMultipleUsers);
+    } else {
+      APInt Op1UndefElts(VWidth, 0);
+      simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts,
+                       /*AllowMultipleUsers=*/false);
+      simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts,
+                       /*AllowMultipleUsers=*/false);
+    }
     // NOTE: dp(undef,undef) != undef.
     break;
   }
