@@ -48,6 +48,7 @@ enum class InstructionKind {
   Subgroup2DBlockPrefetch, // Subgroup-level 2D block prefetch instruction
   StoreScatter,            // Lane-level store (scalar, vector)
   LoadGather,              // Lane-level load (scalar, vector)
+  NumInstructionKinds,     // Number of instruction kinds, must be last
 };
 
 // A struct to represent basic information about an instruction.
@@ -79,6 +80,8 @@ struct Instruction {
       return "store";
     case InstructionKind::LoadGather:
       return "load";
+    case InstructionKind::NumInstructionKinds:
+      break;
     }
     llvm_unreachable("Unknown InstructionKind");
   }
@@ -163,7 +166,7 @@ private:
   unsigned generalPackedFormatBitSize;
   BlockIOMemoryRestrictions blockIORestrictions;
   static constexpr size_t kNumInstructionKinds =
-      static_cast<size_t>(InstructionKind::LoadGather) + 1;
+      static_cast<size_t>(InstructionKind::NumInstructionKinds);
   std::array<const Instruction *, kNumInstructionKinds> instructionRegistry{};
 };
 

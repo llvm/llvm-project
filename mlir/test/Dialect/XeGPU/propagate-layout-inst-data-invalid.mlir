@@ -138,3 +138,16 @@ gpu.module @test [#xevm.target<chip = "pvc">] {
     return
   }
 }
+
+// -----
+// pvc-vg does not support DPAS.
+gpu.module @test [#xevm.target<chip = "pvc-vg">] {
+  gpu.func @dpas_cd_only_pvc_vg() kernel {
+    %a = arith.constant dense<1.0> : vector<8x16xf16>
+    %b = arith.constant dense<2.0> : vector<16x16xf16>
+    // expected-error@+1 {{Failed to derive DPAS A and B layouts from the specified C/D layout.}}
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<inst_data = [8, 16]>}>
+      : vector<8x16xf16>, vector<16x16xf16> -> vector<8x16xf32>
+    gpu.return
+  }
+}

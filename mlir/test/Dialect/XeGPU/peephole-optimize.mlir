@@ -105,6 +105,34 @@ gpu.func @no_scf_cri(%arg0: memref<64x64xf16>, %arg1: vector<8x16xf16>, %arg2: m
 }
 
 // -----
+// A module without a supported uArch is not converted, even if another module
+// in the same input is.
+// CHECK-LABEL: gpu.func @mixed_targets_pvc(
+// CHECK:         xegpu.load_nd %{{.*}} -> vector<16x8xi32>
+// CHECK-LABEL: gpu.func @mixed_targets_mtl(
+// CHECK:         %[[LOAD:.*]] = xegpu.load_nd %{{.*}} -> vector<2x32x16xf16>
+// CHECK-NEXT:    %[[RES:.*]] = vector.extract %[[LOAD]][1] : vector<32x16xf16> from vector<2x32x16xf16>
+// CHECK-NEXT:    gpu.return %[[RES]] : vector<32x16xf16>
+#b = #xegpu.layout<lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>
+gpu.module @pvc_module [#xevm.target<chip = "pvc">] {
+gpu.func @mixed_targets_pvc(%arg0: memref<64x64xf16>) -> vector<16x16xf16> {
+  %0 = xegpu.create_nd_tdesc %arg0 : memref<64x64xf16> -> !xegpu.tensor_desc<16x16xf16, #b>
+  %1 = xegpu.load_nd %0[0, 0] <{layout = #b}> : !xegpu.tensor_desc<16x16xf16, #b> -> vector<16x16xf16>
+  gpu.return %1 : vector<16x16xf16>
+}
+}
+gpu.module @mtl_module [#xevm.target<chip = "mtl">] {
+gpu.func @mixed_targets_mtl(%arg0: memref<64x64xf16>) -> vector<32x16xf16> {
+  %0 = xegpu.create_nd_tdesc %arg0 : memref<64x64xf16>
+    -> !xegpu.tensor_desc<32x16xf16, #b, #xegpu.block_tdesc_attr<array_length = 2 : i64>>
+  %1 = xegpu.load_nd %0[0, 0] <{layout = #b}>
+    : !xegpu.tensor_desc<32x16xf16, #b, #xegpu.block_tdesc_attr<array_length = 2 : i64>> -> vector<2x32x16xf16>
+  %2 = vector.extract %1[1] {layout_result_0 = #b} : vector<32x16xf16> from vector<2x32x16xf16>
+  gpu.return %2 : vector<32x16xf16>
+}
+}
+
+// -----
 // CHECK-LABEL:   gpu.func @gemm_b_transpose(
 // CHECK-SAME:      %{{.*}} memref<256x256xf16>, %[[ARG1:[a-zA-Z0-9]+]]: memref<256x256xf16>, %{{.*}}: memref<256x256xf32>) {
 // CHECK:           %[[C128:.*]] = arith.constant 128 : index

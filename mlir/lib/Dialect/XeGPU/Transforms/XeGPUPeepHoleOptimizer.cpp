@@ -617,6 +617,10 @@ struct XeGPUPeepHoleOptimizerPass final
       }
     }
 
+    // Do not convert modules without a supported uArch.
+    target.addLegalOp<gpu::GPUModuleOp>();
+    target.markOpRecursivelyLegal<gpu::GPUModuleOp>(
+        [](Operation *op) { return !xegpu::getUArch(op); });
     // CreateNdDescOp and LoadNdOp with optimizable tensor desc types must be
     // converted.
     target.addDynamicallyLegalOp<xegpu::CreateNdDescOp>(

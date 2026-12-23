@@ -16,7 +16,11 @@
 
 #include "mlir/Dialect/XeGPU/uArch/uArchBase.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/TargetParser/IntelGPUTargetParser.h"
+#include <cstdint>
+
+namespace llvm::IntelGPU {
+enum GPUKind : uint8_t;
+} // namespace llvm::IntelGPU
 
 namespace mlir {
 namespace xegpu {

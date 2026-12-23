@@ -1844,8 +1844,9 @@ xegpu::inferDpasABLayoutsFromCD(xegpu::LayoutKind layoutKind,
 
   if (layoutKind == xegpu::LayoutKind::InstData) {
     const auto *uArchInstruction =
-        dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
-            xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+        dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+            uArch->getInstruction(
+                xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
     if (!uArchInstruction)
       return std::nullopt;
     SmallVector<int64_t> instDataCD = cdLayout.getEffectiveInstDataAsInt();
