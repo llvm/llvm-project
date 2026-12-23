@@ -104,6 +104,18 @@ ValueTypeByHwMode TypeSetByHwMode::getValueTypeByHwMode(bool SkipEmpty) const {
     MVT T = I.second.empty() ? MVT::Other : *I.second.begin();
     VVT.insertTypeForMode(I.first, T);
   }
+
+  if (VVT.hasDefault() && !VVT.isSimple()) {
+    MVT DefaultVT = VVT.getType(DefaultMode);
+    if (all_of(VVT, [&](const ValueTypeByHwMode::PairType &Entry) {
+          return Entry.second == DefaultVT;
+        })) {
+      ValueTypeByHwMode Simple(DefaultVT);
+      Simple.PtrAddrSpace = PtrAddrSpace;
+      return Simple;
+    }
+  }
+
   return VVT;
 }
 
@@ -1861,6 +1873,17 @@ static TypeSetByHwMode getTypeForRegClassByHwMode(const CodeGenTarget &T,
         continue;
       }
       ModeTypeSet.insert(VT.getType(ModeID));
+    }
+  }
+
+  if (TypeSet.hasDefault()) {
+    const MachineValueTypeSet &DefaultTypes = TypeSet.get(DefaultMode);
+    if (all_of(TypeSet, [&](const TypeSetByHwMode::PairType &Entry) {
+          return Entry.second == DefaultTypes;
+        })) {
+      TypeSetByHwMode Simple;
+      Simple.getOrCreate(DefaultMode) = DefaultTypes;
+      return Simple;
     }
   }
 
