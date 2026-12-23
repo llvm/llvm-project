@@ -2700,3 +2700,104 @@ entry:
   store <2 x i128> %y, ptr %q
   ret void
 }
+
+; The mask repeats every 192 bits, but it is not a splat of an i128 element.
+define void @xvhaddw_qu_du_v3i128_not_splat(ptr %r, ptr %pa, ptr %pb) nounwind {
+; LA32-LABEL: xvhaddw_qu_du_v3i128_not_splat:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $a3, $a1, 44
+; LA32-NEXT:    ld.w $a4, $a1, 8
+; LA32-NEXT:    ld.w $a5, $a1, 12
+; LA32-NEXT:    ld.w $a6, $a1, 24
+; LA32-NEXT:    ld.w $a7, $a1, 28
+; LA32-NEXT:    ld.w $t0, $a2, 44
+; LA32-NEXT:    ld.w $t1, $a2, 40
+; LA32-NEXT:    ld.w $t2, $a2, 0
+; LA32-NEXT:    ld.w $t3, $a2, 4
+; LA32-NEXT:    ld.w $t4, $a2, 20
+; LA32-NEXT:    ld.w $t5, $a2, 16
+; LA32-NEXT:    ld.w $t6, $a2, 28
+; LA32-NEXT:    ld.w $a2, $a2, 24
+; LA32-NEXT:    add.w $t4, $a7, $t4
+; LA32-NEXT:    add.w $t5, $a6, $t5
+; LA32-NEXT:    sltu $a6, $t5, $a6
+; LA32-NEXT:    add.w $t4, $t4, $a6
+; LA32-NEXT:    sltu $t7, $t4, $a7
+; LA32-NEXT:    xor $a7, $t4, $a7
+; LA32-NEXT:    sltui $a7, $a7, 1
+; LA32-NEXT:    masknez $t7, $t7, $a7
+; LA32-NEXT:    maskeqz $a6, $a6, $a7
+; LA32-NEXT:    or $a6, $a6, $t7
+; LA32-NEXT:    add.w $a6, $a2, $a6
+; LA32-NEXT:    sltu $a2, $a6, $a2
+; LA32-NEXT:    add.w $a2, $t6, $a2
+; LA32-NEXT:    add.w $a7, $a5, $t3
+; LA32-NEXT:    add.w $t2, $a4, $t2
+; LA32-NEXT:    sltu $a4, $t2, $a4
+; LA32-NEXT:    add.w $a7, $a7, $a4
+; LA32-NEXT:    sltu $t3, $a7, $a5
+; LA32-NEXT:    xor $a5, $a7, $a5
+; LA32-NEXT:    sltui $a5, $a5, 1
+; LA32-NEXT:    fld.s $fa0, $a1, 40
+; LA32-NEXT:    masknez $a1, $t3, $a5
+; LA32-NEXT:    maskeqz $a4, $a4, $a5
+; LA32-NEXT:    or $a1, $a4, $a1
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a3, 1
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t1, 2
+; LA32-NEXT:    vinsgr2vr.w $vr0, $t0, 3
+; LA32-NEXT:    movfr2gr.s $a3, $fa0
+; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 0
+; LA32-NEXT:    movfrh2gr.s $a3, $fa0
+; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 1
+; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 2
+; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 2
+; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 3
+; LA32-NEXT:    vinsgr2vr.w $vr1, $a3, 3
+; LA32-NEXT:    vst $vr1, $a0, 32
+; LA32-NEXT:    xvrepli.b $xr0, 0
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $t2, 0
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $a7, 1
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $a1, 2
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $t5, 4
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $t4, 5
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $a6, 6
+; LA32-NEXT:    xvinsgr2vr.w $xr0, $a2, 7
+; LA32-NEXT:    xvst $xr0, $a0, 0
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: xvhaddw_qu_du_v3i128_not_splat:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a3, $a1, 8
+; LA64-NEXT:    ld.d $a4, $a1, 24
+; LA64-NEXT:    ld.d $a5, $a2, 16
+; LA64-NEXT:    ld.d $a6, $a2, 40
+; LA64-NEXT:    ld.d $a7, $a2, 24
+; LA64-NEXT:    ld.d $a2, $a2, 0
+; LA64-NEXT:    add.d $a5, $a4, $a5
+; LA64-NEXT:    sltu $a4, $a5, $a4
+; LA64-NEXT:    add.d $a4, $a7, $a4
+; LA64-NEXT:    add.d $a2, $a3, $a2
+; LA64-NEXT:    sltu $a3, $a2, $a3
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a2, 0
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a3, 1
+; LA64-NEXT:    vinsgr2vr.d $vr1, $a5, 0
+; LA64-NEXT:    fld.d $fa2, $a1, 40
+; LA64-NEXT:    vinsgr2vr.d $vr1, $a4, 1
+; LA64-NEXT:    xvpermi.q $xr0, $xr1, 2
+; LA64-NEXT:    xvst $xr0, $a0, 0
+; LA64-NEXT:    vinsgr2vr.d $vr2, $a6, 1
+; LA64-NEXT:    movfr2gr.d $a1, $fa2
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a1, 0
+; LA64-NEXT:    vpickve2gr.d $a1, $vr2, 1
+; LA64-NEXT:    vinsgr2vr.d $vr0, $a1, 1
+; LA64-NEXT:    vst $vr0, $a0, 32
+; LA64-NEXT:    ret
+entry:
+  %a = load <3 x i128>, ptr %pa
+  %b = load <3 x i128>, ptr %pb
+  %x = lshr <3 x i128> %a, splat (i128 64)
+  %y = and <3 x i128> %b, <i128 18446744073709551615, i128 -1, i128 -18446744073709551616>
+  %s = add <3 x i128> %x, %y
+  store <3 x i128> %s, ptr %r
+  ret void
+}
