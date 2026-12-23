@@ -761,7 +761,9 @@ static bool DoFlattenLoopPair(FlattenInfo &FI, DominatorTree *DT, LoopInfo *LI,
 
   // Modify the trip count of the outer loop to be the product of the two
   // trip counts.
-  cast<User>(FI.OuterBranch->getCondition())->setOperand(1, FI.NewTripCount);
+  auto *OuterCmp = cast<ICmpInst>(FI.OuterBranch->getCondition());
+  OuterCmp->setOperand(1, FI.NewTripCount);
+  OuterCmp->setSameSign(false);
 
   // Replace the inner loop backedge with an unconditional branch to the exit.
   BasicBlock *InnerExitBlock = FI.InnerLoop->getExitBlock();
