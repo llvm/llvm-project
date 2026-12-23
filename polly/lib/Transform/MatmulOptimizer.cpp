@@ -940,7 +940,8 @@ static isl::schedule_node optimizePackedA(isl::schedule_node Node, ScopStmt *,
 /// the form S[i,j, k] -> [floor((j mod Nc) / Nr), floor((i mod Mc) / Mr),
 /// k mod Kc, j mod Nr, i mod Mr].
 ///
-/// Each microtile accessed by the statement needs a slot in Packed_A.
+/// Packed_A[ceil(Mc/Mr)][Kc][Mr] includes space for a partial microtile
+/// when Mc is not a multiple of Mr.
 /// The copy statement stores consecutive rows of a column next to each
 /// other so that the multiplication can read them with unit stride.
 /// The packed access relation is
