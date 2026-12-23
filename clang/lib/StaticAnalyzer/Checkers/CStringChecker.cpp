@@ -23,6 +23,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
@@ -1346,11 +1347,11 @@ ProgramStateRef CStringChecker::invalidateBufferAux(
 
     // Invalidate this region.
     const StackFrame *SF = C.getPredecessor()->getStackFrame();
-    RegionAndSymbolInvalidationTraits ITraits;
-    bool CausesPointerEscape = InvalidationTraitOperations(ITraits, R);
-
-    return State->invalidateRegions(R, SF, CausesPointerEscape, nullptr,
-                                    nullptr, &ITraits);
+    InvalidationRequest Req(SF);
+    Req.invalidate(R);
+    if (InvalidationTraitOperations(Req.traits(), R))
+      Req.notifyPointerEscape();
+    return Req.apply(State);
   }
 
   // If we have a non-region value by chance, just remove the binding.

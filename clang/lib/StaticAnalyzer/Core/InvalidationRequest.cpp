@@ -47,7 +47,5 @@ InvalidationRequest &InvalidationRequest::passCallToRegionChanges() {
 }
 
 ProgramStateRef InvalidationRequest::apply(ProgramStateRef State) const {
-  // The checker callbacks take the traits as mutable.
-  RegionAndSymbolInvalidationTraits ITraits = Traits;
-  return State->invalidate(*this, ITraits, /*IS=*/nullptr);
+  return State->invalidate(*this);
 }
