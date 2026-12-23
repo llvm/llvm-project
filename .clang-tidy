@@ -9,6 +9,7 @@ Checks: >
   -misc-no-recursion,
   -misc-non-private-member-variables-in-classes,
   -misc-unused-parameters,
+  -misc-static-assert,
   -misc-use-anonymous-namespace,
   readability-identifier-naming
 
