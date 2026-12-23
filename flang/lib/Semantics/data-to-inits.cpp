@@ -131,12 +131,17 @@ private:
   ValueListIterator<DSV> values_;
 };
 
-// A named constant that remains in an expression after folding is one whose
-// value could not be computed, and that has already been reported.
-static bool RefersToUnfoldedNamedConstant(const SomeExpr &expr) {
+// A named constant without an initializer is erroneous, and that has already
+// been reported. A valid one can also remain in an expression after folding,
+// e.g. as an array with a subscript that could not be folded.
+static bool RefersToErroneousNamedConstant(const SomeExpr &expr) {
   for (const Symbol &symbol : evaluate::CollectSymbols(expr)) {
-    if (IsNamedConstant(symbol)) {
-      return true;
+    const Symbol &ultimate{symbol.GetUltimate()};
+    if (IsNamedConstant(ultimate)) {
+      const auto *object{ultimate.detailsIf<ObjectEntityDetails>()};
+      if (object && !object->init()) {
+        return true;
+      }
     }
   }
   return false;
@@ -208,7 +213,7 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
       auto foldedStep{evaluate::Fold(context, SomeExpr{*stepExpr})};
       auto step{ToInt64(foldedStep)};
       if (!step) {
-        if (!RefersToUnfoldedNamedConstant(foldedStep)) {
+        if (!RefersToErroneousNamedConstant(foldedStep)) {
           exprAnalyzer_.Say(name.source,
               "DATA statement implied DO loop step (%s) cannot be computed as a constant value"_err_en_US,
               foldedStep.AsFortran());
@@ -225,7 +230,7 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     auto foldedLower{evaluate::Fold(context, SomeExpr{*lowerExpr})};
     auto lower{ToInt64(foldedLower)};
     if (!lower) {
-      if (!RefersToUnfoldedNamedConstant(foldedLower)) {
+      if (!RefersToErroneousNamedConstant(foldedLower)) {
         exprAnalyzer_.Say(name.source,
             "DATA statement implied DO loop lower bound (%s) cannot be computed as a constant value"_err_en_US,
             foldedLower.AsFortran());
@@ -235,7 +240,7 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::DataImpliedDo &ido) {
     auto foldedUpper{evaluate::Fold(context, SomeExpr{*upperExpr})};
     auto upper{ToInt64(foldedUpper)};
     if (!upper) {
-      if (!RefersToUnfoldedNamedConstant(foldedUpper)) {
+      if (!RefersToErroneousNamedConstant(foldedUpper)) {
         exprAnalyzer_.Say(name.source,
             "DATA statement implied DO loop upper bound (%s) cannot be computed as a constant value"_err_en_US,
             foldedUpper.AsFortran());
@@ -316,7 +321,7 @@ bool DataInitializationCompiler<DSV>::InitDesignator(
     }
   }
   if (folder.isNonConstant()) {
-    if (!RefersToUnfoldedNamedConstant(designator)) {
+    if (!RefersToErroneousNamedConstant(designator)) {
       exprAnalyzer_.context().Say(
           "DATA statement designator '%s' cannot be computed as a constant value"_err_en_US,
           designator.AsFortran());
