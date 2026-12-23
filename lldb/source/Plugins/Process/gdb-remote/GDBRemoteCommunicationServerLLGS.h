@@ -17,8 +17,8 @@
 #include "lldb/Core/Communication.h"
 #include "lldb/Host/MainLoop.h"
 #include "lldb/Host/common/NativeProcessProtocol.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Locked.h"
-#include "lldb/Utility/RegisterValue.h"
 #include "lldb/lldb-private-forward.h"
 
 #include "GDBRemoteCommunicationServerCommon.h"
@@ -151,7 +151,7 @@ protected:
 
   struct SavedRegisters {
     struct State {
-      lldb::DataBufferSP registers;
+      std::shared_ptr<RegisterCheckpoint> checkpoint;
       /// The siginfo of the thread, if we were able to get it.
       std::unique_ptr<llvm::MemoryBuffer> siginfo;
     };

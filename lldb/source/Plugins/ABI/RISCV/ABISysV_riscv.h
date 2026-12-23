@@ -18,7 +18,7 @@
 #include "lldb/Utility/Flags.h"
 #include "lldb/lldb-private.h"
 
-class ABISysV_riscv : public lldb_private::RegInfoBasedABI {
+class ABISysV_riscv : public lldb_private::ABI {
 public:
   ~ABISysV_riscv() override = default;
 
@@ -55,7 +55,8 @@ public:
 
   lldb::UnwindPlanSP CreateDefaultUnwindPlan() override;
 
-  bool RegisterIsVolatile(const lldb_private::RegisterInfo *reg_info) override;
+  bool
+  RegisterIsVolatile(const lldb_private::RegisterDescriptor *reg_info) override;
 
   bool CallFrameAddressIsValid(lldb::addr_t cfa) override {
     // The CFA must be 128 bit aligned, unless the E ABI is used
@@ -87,9 +88,6 @@ public:
     return true;
   }
 
-  const lldb_private::RegisterInfo *
-  GetRegisterInfoArray(uint32_t &count) override;
-
   //------------------------------------------------------------------
   // Static Functions
   //------------------------------------------------------------------
@@ -110,18 +108,18 @@ public:
   llvm::StringRef GetPluginName() override { return GetPluginNameStatic(); }
 
 protected:
-  void AugmentRegisterInfo(
-      std::vector<lldb_private::DynamicRegisterInfo::Register> &regs) override;
+  void
+  AugmentRegisterInfo(std::vector<lldb_private::ParsedRegister> &regs) override;
 
-  bool RegisterIsCalleeSaved(const lldb_private::RegisterInfo *reg_info);
+  bool RegisterIsCalleeSaved(const lldb_private::RegisterDescriptor *reg_info);
 
 private:
   lldb::ValueObjectSP
   GetReturnValueObjectSimple(lldb_private::Thread &thread,
                              lldb_private::CompilerType &ast_type) const;
 
-  using lldb_private::RegInfoBasedABI::RegInfoBasedABI; // Call CreateInstance
-                                                        // instead.
+  using lldb_private::ABI::ABI; // Call CreateInstance
+                                // instead.
   bool m_is_rv64; // true if target is riscv64; false if target is riscv32
 };
 

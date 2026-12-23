@@ -1,0 +1,9 @@
+add_lldb_unittest(ABIARMTests
+  ABIARMTest.cpp
+  LINK_COMPONENTS
+    Support
+    ARM
+  LINK_LIBS
+    lldbTarget
+    lldbPluginABIARM
+  )

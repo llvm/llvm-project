@@ -12,12 +12,12 @@
 
 #include "Plugins/Process/Linux/NativeProcessLinux.h"
 #include "Plugins/Process/Linux/Procfs.h"
-#include "Register/Arch/lldb-riscv-register-enums.h"
-#include "Register/Common/RegisterInfo_riscv64.h"
+#include "Plugins/Process/Linux/RegisterPacketOffsets_riscv64.h"
 #include "lldb/Host/HostInfo.h"
+#include "lldb/Register/RISCV/ID.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/DataBufferHeap.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 
 // System includes - They have to be included after framework includes because
@@ -30,6 +30,7 @@
 #define PTRACE_GETREGSET 0x4204
 #endif
 
+namespace reg_ids = lldb_private::registers::riscv::id;
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_linux;
@@ -39,11 +40,12 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
     const ArchSpec &target_arch, NativeThreadLinux &native_thread) {
   switch (target_arch.GetMachine()) {
   case llvm::Triple::riscv64: {
-    Flags opt_regsets(RegisterInfo_riscv64::eRegsetMaskDefault);
+    using namespace registers::riscv;
+    auto fp = registers::riscv::eRegsetMaskDefault;
 
-    RegisterInfo_riscv64::FPR fpr;
+    std::array<uint8_t, registers::riscv::linux_::FPRSize> fpr;
     struct iovec ioVec;
-    ioVec.iov_base = &fpr;
+    ioVec.iov_base = fpr.data();
     ioVec.iov_len = sizeof(fpr);
     unsigned int regset = NT_FPREGSET;
 
@@ -51,13 +53,13 @@ NativeRegisterContextLinux::CreateHostNativeRegisterContextLinux(
                                           native_thread.GetID(), &regset,
                                           &ioVec, sizeof(fpr))
             .Success()) {
-      opt_regsets.Set(RegisterInfo_riscv64::eRegsetMaskFP);
+      fp = registers::riscv::eRegsetMaskFP;
     }
 
-    auto register_info_up =
-        std::make_unique<RegisterInfo_riscv64>(target_arch, opt_regsets);
+    auto layout = llvm::cantFail(registers::riscv::linux_::CreateLayout(
+        llvm::cantFail(CreateSchema({XLEN::RV64, fp}))));
     return std::make_unique<NativeRegisterContextLinux_riscv64>(
-        target_arch, native_thread, std::move(register_info_up));
+        target_arch, native_thread, std::move(layout));
   }
   default:
     llvm_unreachable("have no register context for architecture");
@@ -71,138 +73,56 @@ NativeRegisterContextLinux::DetermineArchitecture(lldb::tid_t tid) {
 
 NativeRegisterContextLinux_riscv64::NativeRegisterContextLinux_riscv64(
     const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
-    std::unique_ptr<RegisterInfo_riscv64> register_info_up)
-    : NativeRegisterContextRegisterInfo(native_thread,
-                                        register_info_up.release()),
+    RegisterLayout layout)
+    : NativeRegisterContext(native_thread, target_arch, std::move(layout)),
       NativeRegisterContextLinux(native_thread) {
-  ::memset(&m_fpr, 0, sizeof(m_fpr));
-  ::memset(&m_gpr, 0, sizeof(m_gpr));
-
   m_gpr_is_valid = false;
   m_fpu_is_valid = false;
 }
 
-const RegisterInfo_riscv64 &
-NativeRegisterContextLinux_riscv64::GetRegisterInfo() const {
-  return static_cast<const RegisterInfo_riscv64 &>(
-      NativeRegisterContextRegisterInfo::GetRegisterInfoInterface());
+std::vector<uint32_t>
+NativeRegisterContextLinux_riscv64::GetRegisterPacketOffsets() const {
+  return GetRISCV64PacketOffsets(*GetSchema());
 }
 
-uint32_t NativeRegisterContextLinux_riscv64::GetRegisterSetCount() const {
-  return GetRegisterInfo().GetRegisterSetCount();
+llvm::Expected<RegisterValue>
+NativeRegisterContextLinux_riscv64::ReadRegister(RegisterID id) {
+  using namespace registers::riscv;
+  auto required =
+      GetLayout().GetRequiredBuffers(id, RegisterLayout::Access::Read);
+  if (!required)
+    return required.takeError();
+  if (required->empty())
+    return GetLayout().Read(id, {});
+  // Linux RV64 stores each non-constant value in exactly one regset.
+  assert(required->size() == 1);
+  bool gp = required->front() == buffer::GPR;
+  if (Status error = gp ? ReadGPR() : ReadFPR(); error.Fail())
+    return error.takeError();
+  auto bytes =
+      gp ? llvm::ArrayRef<uint8_t>(m_gpr) : llvm::ArrayRef<uint8_t>(m_fpr);
+  return GetLayout().Read(id, {{required->front(), bytes}});
 }
 
-const RegisterSet *
-NativeRegisterContextLinux_riscv64::GetRegisterSet(uint32_t set_index) const {
-  return GetRegisterInfo().GetRegisterSet(set_index);
-}
-
-uint32_t NativeRegisterContextLinux_riscv64::GetUserRegisterCount() const {
-  uint32_t count = 0;
-  for (uint32_t set_index = 0; set_index < GetRegisterSetCount(); ++set_index)
-    count += GetRegisterSet(set_index)->num_registers;
-  return count;
-}
-
-Status
-NativeRegisterContextLinux_riscv64::ReadRegister(const RegisterInfo *reg_info,
-                                                 RegisterValue &reg_value) {
-  Status error;
-
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
+llvm::Error
+NativeRegisterContextLinux_riscv64::WriteRegister(RegisterID id,
+                                                  const RegisterValue &value) {
+  using namespace registers::riscv;
+  if (auto *reg = GetSchema()->Find(id); reg && !reg->constant_value.empty())
+    return llvm::Error::success();
+  auto required =
+      GetLayout().GetRequiredBuffers(id, RegisterLayout::Access::Write);
+  if (!required)
+    return required.takeError();
+  assert(required->size() == 1);
+  bool gp = required->front() == buffer::GPR;
+  if (Status error = gp ? ReadGPR() : ReadFPR(); error.Fail())
+    return error.takeError();
+  auto bytes = gp ? llvm::MutableArrayRef<uint8_t>(m_gpr)
+                  : llvm::MutableArrayRef<uint8_t>(m_fpr);
+  if (auto error = GetLayout().Write(id, value, {{required->front(), bytes}}))
     return error;
-  }
-
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
-
-  if (reg == LLDB_INVALID_REGNUM)
-    return Status::FromErrorStringWithFormat(
-        "no lldb regnum for %s",
-        reg_info && reg_info->name ? reg_info->name : "<unknown register>");
-
-  if (reg == gpr_x0_riscv) {
-    reg_value.SetUInt(0, reg_info->byte_size);
-    return error;
-  }
-
-  uint8_t *src = nullptr;
-  uint32_t offset = LLDB_INVALID_INDEX32;
-
-  if (IsGPR(reg)) {
-    error = ReadGPR();
-    if (error.Fail())
-      return error;
-
-    offset = reg_info->byte_offset;
-    assert(offset < GetGPRSize());
-    src = (uint8_t *)GetGPRBuffer() + offset;
-
-  } else if (IsFPR(reg)) {
-    error = ReadFPR();
-    if (error.Fail())
-      return error;
-
-    offset = CalculateFprOffset(reg_info);
-    assert(offset < GetFPRSize());
-    src = (uint8_t *)GetFPRBuffer() + offset;
-  } else
-    return Status::FromErrorString(
-        "failed - register wasn't recognized to be a GPR or an FPR, "
-        "write strategy unknown");
-
-  reg_value.SetFromMemoryData(*reg_info, src, reg_info->byte_size,
-                              eByteOrderLittle, error);
-
-  return error;
-}
-
-Status NativeRegisterContextLinux_riscv64::WriteRegister(
-    const RegisterInfo *reg_info, const RegisterValue &reg_value) {
-  Status error;
-
-  if (!reg_info)
-    return Status::FromErrorString("reg_info NULL");
-
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
-
-  if (reg == LLDB_INVALID_REGNUM)
-    return Status::FromErrorStringWithFormat(
-        "no lldb regnum for %s",
-        reg_info->name != nullptr ? reg_info->name : "<unknown register>");
-
-  if (reg == gpr_x0_riscv) {
-    // do nothing.
-    return error;
-  }
-
-  uint8_t *dst = nullptr;
-  uint32_t offset = LLDB_INVALID_INDEX32;
-
-  if (IsGPR(reg)) {
-    error = ReadGPR();
-    if (error.Fail())
-      return error;
-
-    assert(reg_info->byte_offset < GetGPRSize());
-    dst = (uint8_t *)GetGPRBuffer() + reg_info->byte_offset;
-    ::memcpy(dst, reg_value.GetBytes(), reg_info->byte_size);
-
-    return WriteGPR();
-  } else if (IsFPR(reg)) {
-    error = ReadFPR();
-    if (error.Fail())
-      return error;
-
-    offset = CalculateFprOffset(reg_info);
-    assert(offset < GetFPRSize());
-    dst = (uint8_t *)GetFPRBuffer() + offset;
-    ::memcpy(dst, reg_value.GetBytes(), reg_info->byte_size);
-
-    return WriteFPR();
-  }
-
-  return Status::FromErrorString("Failed to write register value");
+  return (gp ? WriteGPR() : WriteFPR()).takeError();
 }
 
 Status NativeRegisterContextLinux_riscv64::ReadAllRegisterValues(
@@ -215,7 +135,7 @@ Status NativeRegisterContextLinux_riscv64::ReadAllRegisterValues(
   if (error.Fail())
     return error;
 
-  if (GetRegisterInfo().IsFPPresent()) {
+  if (GetSchema()->Find(registers::riscv::id::FCSR)) {
     error = ReadFPR();
     if (error.Fail())
       return error;
@@ -224,7 +144,7 @@ Status NativeRegisterContextLinux_riscv64::ReadAllRegisterValues(
   uint8_t *dst = const_cast<uint8_t *>(data_sp->GetBytes());
   ::memcpy(dst, GetGPRBuffer(), GetGPRSize());
   dst += GetGPRSize();
-  if (GetRegisterInfo().IsFPPresent())
+  if (GetSchema()->Find(registers::riscv::id::FCSR))
     ::memcpy(dst, GetFPRBuffer(), GetFPRSize());
 
   return error;
@@ -258,16 +178,20 @@ Status NativeRegisterContextLinux_riscv64::WriteAllRegisterValues(
         __FUNCTION__);
     return error;
   }
-  ::memcpy(GetGPRBuffer(), src, GetRegisterInfoInterface().GetGPRSize());
+  // This is a full saved image. WriteGPR and WriteFPR must not fetch
+  // current values over the restored bytes after a stop invalidated them.
+  ::memcpy(GetGPRBuffer(), src, GetGPRSize());
+  m_gpr_is_valid = true;
 
   error = WriteGPR();
   if (error.Fail())
     return error;
 
-  src += GetRegisterInfoInterface().GetGPRSize();
+  src += GetGPRSize();
 
-  if (GetRegisterInfo().IsFPPresent()) {
+  if (GetSchema()->Find(registers::riscv::id::FCSR)) {
     ::memcpy(GetFPRBuffer(), src, GetFPRSize());
+    m_fpu_is_valid = true;
 
     error = WriteFPR();
     if (error.Fail())
@@ -279,18 +203,9 @@ Status NativeRegisterContextLinux_riscv64::WriteAllRegisterValues(
 
 size_t NativeRegisterContextLinux_riscv64::GetRegContextSize() {
   size_t size = GetGPRSize();
-  if (GetRegisterInfo().IsFPPresent())
+  if (GetSchema()->Find(registers::riscv::id::FCSR))
     size += GetFPRSize();
   return size;
-}
-
-bool NativeRegisterContextLinux_riscv64::IsGPR(unsigned reg) const {
-  return GetRegisterInfo().GetRegisterSetFromRegisterIndex(reg) ==
-         RegisterInfo_riscv64::GPRegSet;
-}
-
-bool NativeRegisterContextLinux_riscv64::IsFPR(unsigned reg) const {
-  return GetRegisterInfo().IsFPReg(reg);
 }
 
 Status NativeRegisterContextLinux_riscv64::ReadGPR() {
@@ -360,19 +275,6 @@ Status NativeRegisterContextLinux_riscv64::WriteFPR() {
 void NativeRegisterContextLinux_riscv64::InvalidateAllRegisters() {
   m_gpr_is_valid = false;
   m_fpu_is_valid = false;
-}
-
-uint32_t NativeRegisterContextLinux_riscv64::CalculateFprOffset(
-    const RegisterInfo *reg_info) const {
-  return reg_info->byte_offset - GetGPRSize();
-}
-
-std::vector<uint32_t> NativeRegisterContextLinux_riscv64::GetExpeditedRegisters(
-    ExpeditedRegs expType) const {
-  std::vector<uint32_t> expedited_reg_nums =
-      NativeRegisterContext::GetExpeditedRegisters(expType);
-
-  return expedited_reg_nums;
 }
 
 #endif // defined (__riscv) && __riscv_xlen == 64

@@ -15,13 +15,17 @@
 #define lldb_NativeRegisterContextLinux_ppc64le_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
-#include "Register/Arch/lldb-ppc64le-register-enums.h"
 
-#define DECLARE_REGISTER_INFOS_PPC64LE_STRUCT
-#include "Register/Arch/RegisterInfos_ppc64le.h"
-#undef DECLARE_REGISTER_INFOS_PPC64LE_STRUCT
+#include "lldb/Register/PPC64/Linux.h"
+#include "lldb/lldb-defines.h"
+#include "lldb/lldb-enumerations.h"
+#include "lldb/lldb-private-types.h"
+#include "llvm/Support/Compiler.h"
+#include <cstddef>
+#include <cstdint>
 
 namespace lldb_private {
+
 namespace process_linux {
 
 class NativeProcessLinux;
@@ -31,17 +35,12 @@ public:
   NativeRegisterContextLinux_ppc64le(const ArchSpec &target_arch,
                                      NativeThreadProtocol &native_thread);
 
-  uint32_t GetRegisterSetCount() const override;
+  llvm::Expected<lldb_private::RegisterValue>
+  ReadRegister(lldb_private::RegisterID id) override;
 
-  uint32_t GetUserRegisterCount() const override;
-
-  const RegisterSet *GetRegisterSet(uint32_t set_index) const override;
-
-  Status ReadRegister(const RegisterInfo *reg_info,
-                      RegisterValue &reg_value) override;
-
-  Status WriteRegister(const RegisterInfo *reg_info,
-                       const RegisterValue &reg_value) override;
+  llvm::Error
+  WriteRegister(lldb_private::RegisterID id,
+                const lldb_private::RegisterValue &reg_value) override;
 
   Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
@@ -68,10 +67,6 @@ public:
   bool WatchpointIsEnabled(uint32_t wp_index);
 
 protected:
-  bool IsVMX(unsigned reg);
-
-  bool IsVSX(unsigned reg);
-
   Status ReadVMX();
 
   Status WriteVMX();
@@ -87,24 +82,11 @@ protected:
   size_t GetFPRSize() override { return sizeof(m_fpr_ppc64le); }
 
 private:
-  GPR m_gpr_ppc64le; // 64-bit general purpose registers.
-  FPR m_fpr_ppc64le; // floating-point registers including extended register.
-  VMX m_vmx_ppc64le; // VMX registers.
-  VSX m_vsx_ppc64le; // Last lower bytes from first VSX registers.
-
-  bool IsGPR(unsigned reg) const;
-
-  bool IsFPR(unsigned reg) const;
-
-  bool IsVMX(unsigned reg) const;
-
-  bool IsVSX(unsigned reg) const;
-
-  uint32_t CalculateFprOffset(const RegisterInfo *reg_info) const;
-
-  uint32_t CalculateVmxOffset(const RegisterInfo *reg_info) const;
-
-  uint32_t CalculateVsxOffset(const RegisterInfo *reg_info) const;
+  // ptrace transfers opaque regsets. Keep the checkpoint byte order intact.
+  alignas(8) uint8_t m_gpr_ppc64le[registers::ppc64::linux_::GPRSize]{};
+  alignas(8) uint8_t m_fpr_ppc64le[registers::ppc64::linux_::FPRSize]{};
+  alignas(16) uint8_t m_vmx_ppc64le[registers::ppc64::linux_::VMXSize]{};
+  alignas(8) uint8_t m_vsx_ppc64le[registers::ppc64::linux_::VSXSize]{};
 
   Status ReadHardwareDebugInfo();
 

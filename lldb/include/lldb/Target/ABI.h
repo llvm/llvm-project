@@ -10,8 +10,8 @@
 #define LLDB_TARGET_ABI_H
 
 #include "lldb/Core/PluginInterface.h"
+#include "lldb/Register/ParsedRegister.h"
 #include "lldb/Symbol/UnwindPlan.h"
-#include "lldb/Target/DynamicRegisterInfo.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-private.h"
@@ -101,10 +101,10 @@ public:
 
   virtual lldb::UnwindPlanSP CreateDefaultUnwindPlan() = 0;
 
-  virtual bool RegisterIsVolatile(const RegisterInfo *reg_info) = 0;
+  virtual bool RegisterIsVolatile(const RegisterDescriptor *reg_info) = 0;
 
   virtual bool GetFallbackRegisterLocation(
-      const RegisterInfo *reg_info,
+      const RegisterDescriptor *reg_info,
       UnwindPlan::Row::AbstractRegisterLocation &unwind_regloc);
 
   // Should take a look at a call frame address (CFA) which is just the stack
@@ -143,8 +143,7 @@ public:
 
   llvm::MCRegisterInfo &GetMCRegisterInfo() { return *m_mc_register_info_up; }
 
-  virtual void
-  AugmentRegisterInfo(std::vector<DynamicRegisterInfo::Register> &regs) = 0;
+  virtual void AugmentRegisterInfo(std::vector<ParsedRegister> &regs) = 0;
 
   virtual bool GetPointerReturnRegister(const char *&name) { return false; }
 
@@ -174,7 +173,7 @@ public:
   ///   the effective permissions. If the target does not have an overlay
   ///   system, or it does and the protection key is invalid, returns nullopt.
   virtual std::optional<MemoryPermissions>
-  GetMemoryPermissions(lldb_private::RegisterContext &reg_ctx,
+  GetMemoryPermissions(lldb_private::ThreadRegisterContext &reg_ctx,
                        unsigned protection_key, uint32_t original_permissions) {
     return std::nullopt;
   }
@@ -184,6 +183,10 @@ protected:
       : m_process_wp(process_sp), m_mc_register_info_up(std::move(info_up)) {
     assert(m_mc_register_info_up && "ABI must have MCRegisterInfo");
   }
+
+  /// Supply defaults for remote descriptions that omit unwind numbers.
+  static void AugmentRegisterInfoFromSchema(std::vector<ParsedRegister> &regs,
+                                            const RegisterSchema &schema);
 
   /// Utility function to construct a MCRegisterInfo using the ArchSpec triple.
   /// Plugins wishing to customize the construction can construct the
@@ -199,23 +202,9 @@ private:
   const ABI &operator=(const ABI &) = delete;
 };
 
-class RegInfoBasedABI : public ABI {
-public:
-  void AugmentRegisterInfo(
-      std::vector<DynamicRegisterInfo::Register> &regs) override;
-
-protected:
-  using ABI::ABI;
-
-  bool GetRegisterInfoByName(llvm::StringRef name, RegisterInfo &info);
-
-  virtual const RegisterInfo *GetRegisterInfoArray(uint32_t &count) = 0;
-};
-
 class MCBasedABI : public ABI {
 public:
-  void AugmentRegisterInfo(
-      std::vector<DynamicRegisterInfo::Register> &regs) override;
+  void AugmentRegisterInfo(std::vector<ParsedRegister> &regs) override;
 
   /// If the register name is of the form "<from_prefix>[<number>]" then change
   /// the name to "<to_prefix>[<number>]". Otherwise, leave the name unchanged.

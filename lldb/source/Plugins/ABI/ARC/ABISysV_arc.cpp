@@ -24,129 +24,40 @@
 #include "lldb/Core/Value.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Target/Process.h"
-#include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Register/ARC/DWARF.h"
+#include "lldb/Register/ARC/Schema.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 #include "lldb/ValueObject/ValueObjectMemory.h"
 #include "lldb/ValueObject/ValueObjectRegister.h"
-
-#define DEFINE_REG_NAME(reg_num)      #reg_num
-
-// The ABI is not a source of such information as size, offset, encoding, etc.
-// of a register. Just provides correct dwarf and eh_frame numbers.
-
-#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, generic_num)        \
-  {                                                                           \
-    DEFINE_REG_NAME(dwarf_num), alt_name,                                     \
-    0, 0, eEncodingInvalid, eFormatDefault,                                   \
-    { dwarf_num, dwarf_num, generic_num, LLDB_INVALID_REGNUM, dwarf_num },    \
-    nullptr, nullptr, nullptr,                                                \
-  }
-
-#define DEFINE_REGISTER_STUB(dwarf_num, alt_name) \
-  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, LLDB_INVALID_REGNUM)
 
 using namespace lldb;
 using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE_ADV(ABISysV_arc, ABIARC)
 
-namespace {
-namespace dwarf {
-enum regnums {
-  r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
-  r17, r18, r19, r20, r21, r22, r23, r24, r25, r26,
-  r27, fp = r27, r28, sp = r28, r29, r30, r31, blink = r31,
-  r32, r33, r34, r35, r36, r37, r38, r39, r40, r41, r42, r43, r44, r45, r46,
-  r47, r48, r49, r50, r51, r52, r53, r54, r55, r56, r57, r58, r59, r60,
-  /*reserved,*/ /*limm indicator,*/ r63 = 63, pc = 70, status32 = 74
-};
+namespace dwarf = lldb_private::registers::arc::dwarf;
 
-static const std::array<RegisterInfo, 64> g_register_infos = { {
-    DEFINE_GENERIC_REGISTER_STUB(r0, nullptr, LLDB_REGNUM_GENERIC_ARG1),
-    DEFINE_GENERIC_REGISTER_STUB(r1, nullptr, LLDB_REGNUM_GENERIC_ARG2),
-    DEFINE_GENERIC_REGISTER_STUB(r2, nullptr, LLDB_REGNUM_GENERIC_ARG3),
-    DEFINE_GENERIC_REGISTER_STUB(r3, nullptr, LLDB_REGNUM_GENERIC_ARG4),
-    DEFINE_GENERIC_REGISTER_STUB(r4, nullptr, LLDB_REGNUM_GENERIC_ARG5),
-    DEFINE_GENERIC_REGISTER_STUB(r5, nullptr, LLDB_REGNUM_GENERIC_ARG6),
-    DEFINE_GENERIC_REGISTER_STUB(r6, nullptr, LLDB_REGNUM_GENERIC_ARG7),
-    DEFINE_GENERIC_REGISTER_STUB(r7, nullptr, LLDB_REGNUM_GENERIC_ARG8),
-    DEFINE_REGISTER_STUB(r8, nullptr),
-    DEFINE_REGISTER_STUB(r9, nullptr),
-    DEFINE_REGISTER_STUB(r10, nullptr),
-    DEFINE_REGISTER_STUB(r11, nullptr),
-    DEFINE_REGISTER_STUB(r12, nullptr),
-    DEFINE_REGISTER_STUB(r13, nullptr),
-    DEFINE_REGISTER_STUB(r14, nullptr),
-    DEFINE_REGISTER_STUB(r15, nullptr),
-    DEFINE_REGISTER_STUB(r16, nullptr),
-    DEFINE_REGISTER_STUB(r17, nullptr),
-    DEFINE_REGISTER_STUB(r18, nullptr),
-    DEFINE_REGISTER_STUB(r19, nullptr),
-    DEFINE_REGISTER_STUB(r20, nullptr),
-    DEFINE_REGISTER_STUB(r21, nullptr),
-    DEFINE_REGISTER_STUB(r22, nullptr),
-    DEFINE_REGISTER_STUB(r23, nullptr),
-    DEFINE_REGISTER_STUB(r24, nullptr),
-    DEFINE_REGISTER_STUB(r25, nullptr),
-    DEFINE_REGISTER_STUB(r26, "gp"),
-    DEFINE_GENERIC_REGISTER_STUB(r27, "fp", LLDB_REGNUM_GENERIC_FP),
-    DEFINE_GENERIC_REGISTER_STUB(r28, "sp", LLDB_REGNUM_GENERIC_SP),
-    DEFINE_REGISTER_STUB(r29, "ilink"),
-    DEFINE_REGISTER_STUB(r30, nullptr),
-    DEFINE_GENERIC_REGISTER_STUB(r31, "blink", LLDB_REGNUM_GENERIC_RA),
-    DEFINE_REGISTER_STUB(r32, nullptr),
-    DEFINE_REGISTER_STUB(r33, nullptr),
-    DEFINE_REGISTER_STUB(r34, nullptr),
-    DEFINE_REGISTER_STUB(r35, nullptr),
-    DEFINE_REGISTER_STUB(r36, nullptr),
-    DEFINE_REGISTER_STUB(r37, nullptr),
-    DEFINE_REGISTER_STUB(r38, nullptr),
-    DEFINE_REGISTER_STUB(r39, nullptr),
-    DEFINE_REGISTER_STUB(r40, nullptr),
-    DEFINE_REGISTER_STUB(r41, nullptr),
-    DEFINE_REGISTER_STUB(r42, nullptr),
-    DEFINE_REGISTER_STUB(r43, nullptr),
-    DEFINE_REGISTER_STUB(r44, nullptr),
-    DEFINE_REGISTER_STUB(r45, nullptr),
-    DEFINE_REGISTER_STUB(r46, nullptr),
-    DEFINE_REGISTER_STUB(r47, nullptr),
-    DEFINE_REGISTER_STUB(r48, nullptr),
-    DEFINE_REGISTER_STUB(r49, nullptr),
-    DEFINE_REGISTER_STUB(r50, nullptr),
-    DEFINE_REGISTER_STUB(r51, nullptr),
-    DEFINE_REGISTER_STUB(r52, nullptr),
-    DEFINE_REGISTER_STUB(r53, nullptr),
-    DEFINE_REGISTER_STUB(r54, nullptr),
-    DEFINE_REGISTER_STUB(r55, nullptr),
-    DEFINE_REGISTER_STUB(r56, nullptr),
-    DEFINE_REGISTER_STUB(r57, nullptr),
-    DEFINE_REGISTER_STUB(r58, "accl"),
-    DEFINE_REGISTER_STUB(r59, "acch"),
-    DEFINE_REGISTER_STUB(r60, "lp_count"),
-    DEFINE_REGISTER_STUB(r63, "pcl"),
-    DEFINE_GENERIC_REGISTER_STUB(pc, nullptr, LLDB_REGNUM_GENERIC_PC),
-    DEFINE_GENERIC_REGISTER_STUB(status32, nullptr, LLDB_REGNUM_GENERIC_FLAGS)} };
-} // namespace dwarf
-} // namespace
-
-const RegisterInfo *ABISysV_arc::GetRegisterInfoArray(uint32_t &count) {
-  count = dwarf::g_register_infos.size();
-  return dwarf::g_register_infos.data();
+void ABISysV_arc::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
+  static const auto schema = llvm::cantFail(registers::arc::CreateSchema());
+  AugmentRegisterInfoFromSchema(regs, *schema);
 }
 
 size_t ABISysV_arc::GetRedZoneSize() const { return 0; }
 
-bool ABISysV_arc::IsRegisterFileReduced(RegisterContext &reg_ctx) const {
+bool ABISysV_arc::IsRegisterFileReduced(ThreadRegisterContext &reg_ctx) const {
   if (!m_is_reg_file_reduced) {
-    const auto *const rf_build_reg = reg_ctx.GetRegisterInfoByName("rf_build");
+    const auto *const rf_build_reg =
+        reg_ctx.GetSchemaOrEmpty()->FindByName("rf_build");
 
-    const auto reg_value = reg_ctx.ReadRegisterAsUnsigned(rf_build_reg,
-                                                          /*fail_value*/ 0);
+    const auto reg_value = reg_ctx.ReadRegisterAsUnsigned(
+        (rf_build_reg ? rf_build_reg->id : RegisterID::Invalid),
+        /*fail_value*/ 0);
     // RF_BUILD "Number of Entries" bit.
     const uint32_t rf_entries_bit = 1U << 9U;
     m_is_reg_file_reduced = (reg_value & rf_entries_bit) != 0;
@@ -198,19 +109,19 @@ bool ABISysV_arc::PrepareTrivialCall(Thread &thread, addr_t sp, addr_t pc,
   if (!reg_ctx)
     return false;
 
-  uint32_t pc_reg = reg_ctx->ConvertRegisterKindToRegisterNumber(
+  RegisterID pc_reg = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-  if (pc_reg == LLDB_INVALID_REGNUM)
+  if (pc_reg == RegisterID::Invalid)
     return false;
 
-  uint32_t ra_reg = reg_ctx->ConvertRegisterKindToRegisterNumber(
+  RegisterID ra_reg = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_RA);
-  if (ra_reg == LLDB_INVALID_REGNUM)
+  if (ra_reg == RegisterID::Invalid)
     return false;
 
-  uint32_t sp_reg = reg_ctx->ConvertRegisterKindToRegisterNumber(
+  RegisterID sp_reg = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_SP);
-  if (sp_reg == LLDB_INVALID_REGNUM)
+  if (sp_reg == RegisterID::Invalid)
     return false;
 
   Status error;
@@ -271,9 +182,14 @@ bool ABISysV_arc::PrepareTrivialCall(Thread &thread, addr_t sp, addr_t pc,
 
       RegisterValue reg_val_obj(llvm::ArrayRef(reg_value, reg_size),
                                 eByteOrderLittle);
-      if (!reg_ctx->WriteRegister(
-            reg_ctx->GetRegisterInfo(eRegisterKindGeneric, reg_index),
-            reg_val_obj))
+      if (llvm::errorToBool(reg_ctx->WriteRegister(
+              (reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                         reg_index)
+                   ? (reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+                          eRegisterKindGeneric, reg_index))
+                         ->id
+                   : RegisterID::Invalid),
+              reg_val_obj)))
         return false;
 
       // NOTE: It's unsafe to iterate through LLDB_REGNUM_GENERICs.
@@ -295,9 +211,9 @@ bool ABISysV_arc::PrepareTrivialCall(Thread &thread, addr_t sp, addr_t pc,
   sp -= on_stack * word_size;
 
   // Update registers with current function call state.
-  reg_ctx->WriteRegisterFromUnsigned(pc_reg, pc);
-  reg_ctx->WriteRegisterFromUnsigned(ra_reg, ra);
-  reg_ctx->WriteRegisterFromUnsigned(sp_reg, sp);
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(pc_reg, pc));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(ra_reg, ra));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(sp_reg, sp));
 
   return true;
 }
@@ -343,11 +259,12 @@ Status ABISysV_arc::SetReturnValueObject(StackFrameSP &frame_sp,
     offset_t offset = 0;
     uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-    auto reg_info =
-        reg_ctx.GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    if (!reg_ctx.WriteRegisterFromUnsigned(reg_info, raw_value)) {
+    auto reg_info = reg_ctx.GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
+    if (llvm::errorToBool(reg_ctx.WriteRegisterFromUnsigned(
+            (reg_info ? reg_info->id : RegisterID::Invalid), raw_value))) {
       result = Status::FromErrorStringWithFormat(
-          "Couldn't write value to register %s", reg_info->name);
+          "Couldn't write value to register %s", reg_info->name.c_str());
       return result;
     }
 
@@ -355,11 +272,12 @@ Status ABISysV_arc::SetReturnValueObject(StackFrameSP &frame_sp,
       return result; // Successfully written.
 
     raw_value >>= 32;
-    reg_info =
-        reg_ctx.GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
-    if (!reg_ctx.WriteRegisterFromUnsigned(reg_info, raw_value)) {
+    reg_info = reg_ctx.GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
+    if (llvm::errorToBool(reg_ctx.WriteRegisterFromUnsigned(
+            (reg_info ? reg_info->id : RegisterID::Invalid), raw_value))) {
       result = Status::FromErrorStringWithFormat(
-          "Couldn't write value to register %s", reg_info->name);
+          "Couldn't write value to register %s", reg_info->name.c_str());
     }
 
     return result;
@@ -423,20 +341,25 @@ static bool SetSizedFloat(Scalar &scalar, uint64_t raw_value,
   return true;
 }
 
-static uint64_t ReadRawValue(const RegisterContextSP &reg_ctx,
+static uint64_t ReadRawValue(const ThreadRegisterContextSP &reg_ctx,
                              uint8_t size_in_bytes) {
-  auto reg_info_r0 =
-      reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
+  auto reg_info_r0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+      eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
 
   // Extract the register context so we can read arguments from registers.
   uint64_t raw_value =
-      reg_ctx->ReadRegisterAsUnsigned(reg_info_r0, 0) & UINT32_MAX;
+      reg_ctx->ReadRegisterAsUnsigned(
+          (reg_info_r0 ? reg_info_r0->id : RegisterID::Invalid), 0) &
+      UINT32_MAX;
 
   if (sizeof(uint64_t) == size_in_bytes)
     raw_value |= (reg_ctx->ReadRegisterAsUnsigned(
-                      reg_ctx->GetRegisterInfo(eRegisterKindGeneric,
-                                               LLDB_REGNUM_GENERIC_ARG2), 0) &
-                  UINT64_MAX) << 32U;
+                      (reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+                           eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2))
+                          ->id,
+                      0) &
+                  UINT64_MAX)
+                 << 32U;
 
   return raw_value;
 }
@@ -470,9 +393,10 @@ ABISysV_arc::GetReturnValueObjectSimple(Thread &thread,
   }
   // Pointer return type.
   else if (type_flags & eTypeIsPointer) {
-    auto reg_info_r0 = reg_ctx->GetRegisterInfo(eRegisterKindGeneric,
-                                                LLDB_REGNUM_GENERIC_ARG1);
-    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_r0, 0);
+    auto reg_info_r0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
+    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(
+        (reg_info_r0 ? reg_info_r0->id : RegisterID::Invalid), 0);
 
     value.SetValueType(Value::ValueType::Scalar);
   }
@@ -530,9 +454,10 @@ ValueObjectSP ABISysV_arc::GetReturnValueObjectImpl(Thread &thread,
   }
   // Pointer return type.
   else if (retType.isPointerTy()) {
-    auto reg_info_r0 = reg_ctx->GetRegisterInfo(eRegisterKindGeneric,
-                                                LLDB_REGNUM_GENERIC_ARG1);
-    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_r0, 0);
+    auto reg_info_r0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
+    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(
+        (reg_info_r0 ? reg_info_r0->id : RegisterID::Invalid), 0);
     value.SetValueType(Value::ValueType::Scalar);
   }
   // Floating point return type.
@@ -569,12 +494,12 @@ UnwindPlanSP ABISysV_arc::CreateFunctionEntryUnwindPlan() {
 
 UnwindPlanSP ABISysV_arc::CreateDefaultUnwindPlan() { return nullptr; }
 
-bool ABISysV_arc::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABISysV_arc::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   if (nullptr == reg_info)
     return false;
 
   // Volatile registers are: r0..r12.
-  uint32_t regnum = reg_info->kinds[eRegisterKindDWARF];
+  uint32_t regnum = reg_info->numbers[eRegisterKindDWARF];
   if (regnum <= 12)
     return true;
 

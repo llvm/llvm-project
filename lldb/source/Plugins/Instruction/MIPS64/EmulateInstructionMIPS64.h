@@ -74,7 +74,7 @@ public:
     return false;
   }
 
-  std::optional<lldb_private::RegisterInfo>
+  std::optional<lldb_private::RegisterDescriptor>
   GetRegisterInfo(lldb::RegisterKind reg_kind, uint32_t reg_num) override;
 
   bool
@@ -167,8 +167,6 @@ protected:
   bool Emulate_MSA_Branch_V(llvm::MCInst &insn, bool bnz);
 
   bool nonvolatile_reg_p(uint64_t regnum);
-
-  const char *GetRegisterName(unsigned reg_num, bool alternate_name);
 
 private:
   std::unique_ptr<llvm::MCDisassembler> m_disasm;

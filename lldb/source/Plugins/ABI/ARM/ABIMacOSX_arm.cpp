@@ -19,1279 +19,21 @@
 #include "lldb/Core/Value.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Target/Process.h"
-#include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/ConstString.h"
-#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
 #include "Plugins/Process/Utility/ARMDefines.h"
-#include "Utility/ARM_DWARF_Registers.h"
-#include "Utility/ARM_ehframe_Registers.h"
+#include "lldb/Register/ARM32/DWARF.h"
 
+namespace dwarf_regs = lldb_private::registers::arm32::dwarf;
 using namespace lldb;
 using namespace lldb_private;
-
-static const RegisterInfo g_register_infos[] = {
-    {"r0",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r0, dwarf_r0, LLDB_REGNUM_GENERIC_ARG1, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r1",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r1, dwarf_r1, LLDB_REGNUM_GENERIC_ARG2, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r2",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r2, dwarf_r2, LLDB_REGNUM_GENERIC_ARG3, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r3",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r3, dwarf_r3, LLDB_REGNUM_GENERIC_ARG4, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r4",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r4, dwarf_r4, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r5",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r5, dwarf_r5, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r6",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r6, dwarf_r6, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r7",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r7, dwarf_r7, LLDB_REGNUM_GENERIC_FP, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r8",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r8, dwarf_r8, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r9",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r9, dwarf_r9, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r10",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r10, dwarf_r10, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r11",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r11, dwarf_r11, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r12",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_r12, dwarf_r12, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"sp",
-     "r13",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_sp, dwarf_sp, LLDB_REGNUM_GENERIC_SP, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"lr",
-     "r14",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_lr, dwarf_lr, LLDB_REGNUM_GENERIC_RA, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"pc",
-     "r15",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_pc, dwarf_pc, LLDB_REGNUM_GENERIC_PC, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"cpsr",
-     "psr",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {ehframe_cpsr, dwarf_cpsr, LLDB_REGNUM_GENERIC_FLAGS, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s0",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s0, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s1",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s1, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s2",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s2, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s3",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s3, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s4",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s4, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s5",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s5, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s6",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s6, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s7",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s7, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s8",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s8, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s9",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s9, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s10",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s10, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s11",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s11, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s12",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s12, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s13",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s13, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s14",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s14, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s15",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s15, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s16",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s16, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s17",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s17, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s18",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s18, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s19",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s19, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s20",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s20, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s21",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s21, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s22",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s22, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s23",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s23, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s24",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s24, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s25",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s25, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s26",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s26, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s27",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s27, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s28",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s28, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s29",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s29, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s30",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s30, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"s31",
-     nullptr,
-     4,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_s31, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"fpscr",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d0",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d0, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d1",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d1, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d2",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d2, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d3",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d3, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d4",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d4, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d5",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d5, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d6",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d6, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d7",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d7, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d8",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d8, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d9",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d9, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d10",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d10, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d11",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d11, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d12",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d12, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d13",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d13, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d14",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d14, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d15",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d15, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d16",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d16, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d17",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d17, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d18",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d18, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d19",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d19, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d20",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d20, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d21",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d21, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d22",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d22, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d23",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d23, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d24",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d24, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d25",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d25, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d26",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d26, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d27",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d27, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d28",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d28, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d29",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d29, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d30",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d30, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"d31",
-     nullptr,
-     8,
-     0,
-     eEncodingIEEE754,
-     eFormatFloat,
-     {LLDB_INVALID_REGNUM, dwarf_d31, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r8_usr",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r8_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r9_usr",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r9_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r10_usr",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r10_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r11_usr",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r11_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r12_usr",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r12_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13_usr",
-     "sp_usr",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r13_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14_usr",
-     "lr_usr",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r14_usr, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r8_fiq",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r8_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r9_fiq",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r9_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r10_fiq",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r10_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r11_fiq",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r11_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r12_fiq",
-     nullptr,
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r12_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13_fiq",
-     "sp_fiq",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r13_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14_fiq",
-     "lr_fiq",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r14_fiq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13_irq",
-     "sp_irq",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r13_irq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14_irq",
-     "lr_irq",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r14_irq, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13_abt",
-     "sp_abt",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r13_abt, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14_abt",
-     "lr_abt",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r14_abt, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13_und",
-     "sp_und",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r13_und, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14_und",
-     "lr_und",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r14_und, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r13_svc",
-     "sp_svc",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r13_svc, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-    },
-    {"r14_svc",
-     "lr_svc",
-     4,
-     0,
-     eEncodingUint,
-     eFormatHex,
-     {LLDB_INVALID_REGNUM, dwarf_r14_svc, LLDB_INVALID_REGNUM,
-      LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},
-     nullptr,
-     nullptr,
-     nullptr,
-     }};
-
-static const uint32_t k_num_register_infos = std::size(g_register_infos);
-
-const lldb_private::RegisterInfo *
-ABIMacOSX_arm::GetRegisterInfoArray(uint32_t &count) {
-  count = k_num_register_infos;
-  return g_register_infos;
-}
 
 size_t ABIMacOSX_arm::GetRedZoneSize() const { return 0; }
 
@@ -1316,15 +58,15 @@ ABIMacOSX_arm::CreateInstance(ProcessSP process_sp, const ArchSpec &arch) {
 bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
                                        addr_t function_addr, addr_t return_addr,
                                        llvm::ArrayRef<addr_t> args) const {
-  RegisterContext *reg_ctx = thread.GetRegisterContext().get();
+  ThreadRegisterContext *reg_ctx = thread.GetRegisterContext().get();
   if (!reg_ctx)
     return false;
 
-  const uint32_t pc_reg_num = reg_ctx->ConvertRegisterKindToRegisterNumber(
+  const RegisterID pc_reg_num = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
-  const uint32_t sp_reg_num = reg_ctx->ConvertRegisterKindToRegisterNumber(
+  const RegisterID sp_reg_num = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_SP);
-  const uint32_t ra_reg_num = reg_ctx->ConvertRegisterKindToRegisterNumber(
+  const RegisterID ra_reg_num = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_RA);
 
   RegisterValue reg_value;
@@ -1338,8 +80,11 @@ bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
       break;
 
     reg_value.SetUInt32(*ai);
-    if (!reg_ctx->WriteRegister(reg_ctx->GetRegisterInfoByName(reg_names[i]),
-                                reg_value))
+    if (llvm::errorToBool(reg_ctx->WriteRegister(
+            (reg_ctx->GetSchemaOrEmpty()->FindByName(reg_names[i])
+                 ? (reg_ctx->GetSchemaOrEmpty()->FindByName(reg_names[i]))->id
+                 : RegisterID::Invalid),
+            reg_value)))
       return false;
 
     ++ai;
@@ -1354,8 +99,9 @@ bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
     sp &= ~(16ull - 1ull);
 
     // just using arg1 to get the right size
-    const RegisterInfo *reg_info = reg_ctx->GetRegisterInfo(
-        eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
+    const RegisterDescriptor *reg_info =
+        reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
+                                                  LLDB_REGNUM_GENERIC_ARG1);
 
     addr_t arg_pos = sp;
 
@@ -1380,7 +126,8 @@ bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
   return_addr = so_addr.GetCallableLoadAddress(target_sp.get());
 
   // Set "lr" to the return address
-  if (!reg_ctx->WriteRegisterFromUnsigned(ra_reg_num, return_addr))
+  if (llvm::errorToBool(
+          reg_ctx->WriteRegisterFromUnsigned(ra_reg_num, return_addr)))
     return false;
 
   // If bit zero or 1 is set, this must be a thumb function, no need to figure
@@ -1388,8 +135,10 @@ bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
   so_addr.SetLoadAddress(function_addr, target_sp.get());
   function_addr = so_addr.GetCallableLoadAddress(target_sp.get());
 
-  const RegisterInfo *cpsr_reg_info = reg_ctx->GetRegisterInfoByName("cpsr");
-  const uint32_t curr_cpsr = reg_ctx->ReadRegisterAsUnsigned(cpsr_reg_info, 0);
+  const RegisterDescriptor *cpsr_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByName("cpsr");
+  const uint32_t curr_cpsr = reg_ctx->ReadRegisterAsUnsigned(
+      (cpsr_reg_info ? cpsr_reg_info->id : RegisterID::Invalid), 0);
 
   // Make a new CPSR and mask out any Thumb IT (if/then) bits
   uint32_t new_cpsr = curr_cpsr & ~MASK_CPSR_IT_MASK;
@@ -1400,7 +149,9 @@ bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
     new_cpsr &= ~MASK_CPSR_T; // Clear T bit in CPSR
 
   if (new_cpsr != curr_cpsr) {
-    if (!reg_ctx->WriteRegisterFromUnsigned(cpsr_reg_info, new_cpsr))
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+            (cpsr_reg_info ? cpsr_reg_info->id : RegisterID::Invalid),
+            new_cpsr)))
       return false;
   }
 
@@ -1409,11 +160,12 @@ bool ABIMacOSX_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // Update the sp - stack pointer - to be aligned to 16-bytes
   sp &= ~(0xfull);
-  if (!reg_ctx->WriteRegisterFromUnsigned(sp_reg_num, sp))
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(sp_reg_num, sp)))
     return false;
 
   // Set "pc" to the address requested
-  if (!reg_ctx->WriteRegisterFromUnsigned(pc_reg_num, function_addr))
+  if (llvm::errorToBool(
+          reg_ctx->WriteRegisterFromUnsigned(pc_reg_num, function_addr)))
     return false;
 
   return true;
@@ -1428,7 +180,7 @@ bool ABIMacOSX_arm::GetArgumentValues(Thread &thread, ValueList &values) const {
 
   // Extract the register context so we can read arguments from registers
 
-  RegisterContext *reg_ctx = thread.GetRegisterContext().get();
+  ThreadRegisterContext *reg_ctx = thread.GetRegisterContext().get();
 
   if (!reg_ctx)
     return false;
@@ -1462,25 +214,25 @@ bool ABIMacOSX_arm::GetArgumentValues(Thread &thread, ValueList &values) const {
       if (bit_width <= (exe_ctx.GetProcessRef().GetAddressByteSize() * 8)) {
         if (value_idx < 4) {
           // Arguments 1-4 are in r0-r3...
-          const RegisterInfo *arg_reg_info = nullptr;
+          const RegisterDescriptor *arg_reg_info = nullptr;
           // Search by generic ID first, then fall back to by name
-          uint32_t arg_reg_num = reg_ctx->ConvertRegisterKindToRegisterNumber(
+          RegisterID arg_reg_num = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
               eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + value_idx);
-          if (arg_reg_num != LLDB_INVALID_REGNUM) {
-            arg_reg_info = reg_ctx->GetRegisterInfoAtIndex(arg_reg_num);
+          if (arg_reg_num != RegisterID::Invalid) {
+            arg_reg_info = reg_ctx->GetSchema()->Find(arg_reg_num);
           } else {
             switch (value_idx) {
             case 0:
-              arg_reg_info = reg_ctx->GetRegisterInfoByName("r0");
+              arg_reg_info = reg_ctx->GetSchemaOrEmpty()->FindByName("r0");
               break;
             case 1:
-              arg_reg_info = reg_ctx->GetRegisterInfoByName("r1");
+              arg_reg_info = reg_ctx->GetSchemaOrEmpty()->FindByName("r1");
               break;
             case 2:
-              arg_reg_info = reg_ctx->GetRegisterInfoByName("r2");
+              arg_reg_info = reg_ctx->GetSchemaOrEmpty()->FindByName("r2");
               break;
             case 3:
-              arg_reg_info = reg_ctx->GetRegisterInfoByName("r3");
+              arg_reg_info = reg_ctx->GetSchemaOrEmpty()->FindByName("r3");
               break;
             }
           }
@@ -1488,7 +240,11 @@ bool ABIMacOSX_arm::GetArgumentValues(Thread &thread, ValueList &values) const {
           if (arg_reg_info) {
             RegisterValue reg_value;
 
-            if (reg_ctx->ReadRegister(arg_reg_info, reg_value)) {
+            if (!llvm::errorToBool(
+                    reg_ctx
+                        ->ReadRegister((arg_reg_info ? arg_reg_info->id
+                                                     : RegisterID::Invalid))
+                        .moveInto(reg_value))) {
               if (is_signed)
                 reg_value.SignExtend(bit_width);
               if (!reg_value.GetScalarValue(value->GetScalar()))
@@ -1543,7 +299,7 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
 
   value.SetCompilerType(compiler_type);
 
-  RegisterContext *reg_ctx = thread.GetRegisterContext().get();
+  ThreadRegisterContext *reg_ctx = thread.GetRegisterContext().get();
   if (!reg_ctx)
     return return_valobj_sp;
 
@@ -1552,7 +308,8 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
   // Get the pointer to the first stack argument so we have a place to start
   // when reading data
 
-  const RegisterInfo *r0_reg_info = reg_ctx->GetRegisterInfoByName("r0", 0);
+  const RegisterDescriptor *r0_reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByName("r0", 0);
   if (compiler_type.IsIntegerOrEnumerationType(is_signed)) {
     std::optional<uint64_t> bit_width =
         llvm::expectedToOptional(compiler_type.GetBitSize(&thread));
@@ -1568,12 +325,12 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
         // format is as if the result had been stored in memory at a word-
         // aligned address and then loaded into r0-r3 with an ldm instruction"
         {
-          const RegisterInfo *r1_reg_info =
-              reg_ctx->GetRegisterInfoByName("r1", 0);
-          const RegisterInfo *r2_reg_info =
-              reg_ctx->GetRegisterInfoByName("r2", 0);
-          const RegisterInfo *r3_reg_info =
-              reg_ctx->GetRegisterInfoByName("r3", 0);
+          const RegisterDescriptor *r1_reg_info =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("r1", 0);
+          const RegisterDescriptor *r2_reg_info =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("r2", 0);
+          const RegisterDescriptor *r3_reg_info =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
           if (r1_reg_info && r2_reg_info && r3_reg_info) {
             std::optional<uint64_t> byte_size =
                 llvm::expectedToOptional(compiler_type.GetByteSize(&thread));
@@ -1591,21 +348,37 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
               RegisterValue r1_reg_value;
               RegisterValue r2_reg_value;
               RegisterValue r3_reg_value;
-              if (reg_ctx->ReadRegister(r0_reg_info, r0_reg_value) &&
-                  reg_ctx->ReadRegister(r1_reg_info, r1_reg_value) &&
-                  reg_ctx->ReadRegister(r2_reg_info, r2_reg_value) &&
-                  reg_ctx->ReadRegister(r3_reg_info, r3_reg_value)) {
+              if (!llvm::errorToBool(
+                      reg_ctx
+                          ->ReadRegister((r0_reg_info ? r0_reg_info->id
+                                                      : RegisterID::Invalid))
+                          .moveInto(r0_reg_value)) &&
+                  !llvm::errorToBool(
+                      reg_ctx
+                          ->ReadRegister((r1_reg_info ? r1_reg_info->id
+                                                      : RegisterID::Invalid))
+                          .moveInto(r1_reg_value)) &&
+                  !llvm::errorToBool(
+                      reg_ctx
+                          ->ReadRegister((r2_reg_info ? r2_reg_info->id
+                                                      : RegisterID::Invalid))
+                          .moveInto(r2_reg_value)) &&
+                  !llvm::errorToBool(
+                      reg_ctx
+                          ->ReadRegister((r3_reg_info ? r3_reg_info->id
+                                                      : RegisterID::Invalid))
+                          .moveInto(r3_reg_value))) {
                 Status error;
-                if (r0_reg_value.GetAsMemoryData(*r0_reg_info,
+                if (r0_reg_value.GetAsMemoryData(r0_reg_info->byte_size,
                                                  heap_data_up->GetBytes() + 0,
                                                  4, byte_order, error) &&
-                    r1_reg_value.GetAsMemoryData(*r1_reg_info,
+                    r1_reg_value.GetAsMemoryData(r1_reg_info->byte_size,
                                                  heap_data_up->GetBytes() + 4,
                                                  4, byte_order, error) &&
-                    r2_reg_value.GetAsMemoryData(*r2_reg_info,
+                    r2_reg_value.GetAsMemoryData(r2_reg_info->byte_size,
                                                  heap_data_up->GetBytes() + 8,
                                                  4, byte_order, error) &&
-                    r3_reg_value.GetAsMemoryData(*r3_reg_info,
+                    r3_reg_value.GetAsMemoryData(r3_reg_info->byte_size,
                                                  heap_data_up->GetBytes() + 12,
                                                  4, byte_order, error)) {
                   DataExtractor data(DataBufferSP(heap_data_up.release()),
@@ -1625,12 +398,19 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
       }
       break;
     case 64: {
-      const RegisterInfo *r1_reg_info = reg_ctx->GetRegisterInfoByName("r1", 0);
+      const RegisterDescriptor *r1_reg_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("r1", 0);
       uint64_t raw_value;
-      raw_value = reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT32_MAX;
-      raw_value |= ((uint64_t)(reg_ctx->ReadRegisterAsUnsigned(r1_reg_info, 0) &
-                               UINT32_MAX))
-                   << 32;
+      raw_value =
+          reg_ctx->ReadRegisterAsUnsigned(
+              (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
+          UINT32_MAX;
+      raw_value |=
+          ((uint64_t)(reg_ctx->ReadRegisterAsUnsigned(
+                          (r1_reg_info ? r1_reg_info->id : RegisterID::Invalid),
+                          0) &
+                      UINT32_MAX))
+          << 32;
       if (is_signed)
         value.GetScalar() = (int64_t)raw_value;
       else
@@ -1638,32 +418,51 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
     } break;
     case 32:
       if (is_signed)
-        value.GetScalar() = (int32_t)(
-            reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT32_MAX);
+        value.GetScalar() =
+            (int32_t)(reg_ctx->ReadRegisterAsUnsigned(
+                          (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
+                          0) &
+                      UINT32_MAX);
       else
-        value.GetScalar() = (uint32_t)(
-            reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT32_MAX);
+        value.GetScalar() = (uint32_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                           (r0_reg_info ? r0_reg_info->id
+                                                        : RegisterID::Invalid),
+                                           0) &
+                                       UINT32_MAX);
       break;
     case 16:
       if (is_signed)
-        value.GetScalar() = (int16_t)(
-            reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT16_MAX);
+        value.GetScalar() =
+            (int16_t)(reg_ctx->ReadRegisterAsUnsigned(
+                          (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
+                          0) &
+                      UINT16_MAX);
       else
-        value.GetScalar() = (uint16_t)(
-            reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT16_MAX);
+        value.GetScalar() = (uint16_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                           (r0_reg_info ? r0_reg_info->id
+                                                        : RegisterID::Invalid),
+                                           0) &
+                                       UINT16_MAX);
       break;
     case 8:
       if (is_signed)
-        value.GetScalar() = (int8_t)(
-            reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT8_MAX);
+        value.GetScalar() =
+            (int8_t)(reg_ctx->ReadRegisterAsUnsigned(
+                         (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
+                         0) &
+                     UINT8_MAX);
       else
-        value.GetScalar() = (uint8_t)(
-            reg_ctx->ReadRegisterAsUnsigned(r0_reg_info, 0) & UINT8_MAX);
+        value.GetScalar() =
+            (uint8_t)(reg_ctx->ReadRegisterAsUnsigned(
+                          (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
+                          0) &
+                      UINT8_MAX);
       break;
     }
   } else if (compiler_type.IsPointerType()) {
     uint32_t ptr =
-        thread.GetRegisterContext()->ReadRegisterAsUnsigned(r0_reg_info, 0) &
+        thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+            (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
         UINT32_MAX;
     value.GetScalar() = ptr;
   } else {
@@ -1696,7 +495,7 @@ Status ABIMacOSX_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
 
   bool is_signed;
 
-  RegisterContext *reg_ctx = thread->GetRegisterContext().get();
+  ThreadRegisterContext *reg_ctx = thread->GetRegisterContext().get();
 
   bool set_it_simple = false;
   if (compiler_type.IsIntegerOrEnumerationType(is_signed) ||
@@ -1712,20 +511,25 @@ Status ABIMacOSX_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     }
     lldb::offset_t offset = 0;
     if (num_bytes <= 8) {
-      const RegisterInfo *r0_info = reg_ctx->GetRegisterInfoByName("r0", 0);
+      const RegisterDescriptor *r0_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("r0", 0);
       if (num_bytes <= 4) {
         uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
 
-        if (reg_ctx->WriteRegisterFromUnsigned(r0_info, raw_value))
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r0_info ? r0_info->id : RegisterID::Invalid), raw_value)))
           set_it_simple = true;
       } else {
         uint32_t raw_value = data.GetMaxU32(&offset, 4);
 
-        if (reg_ctx->WriteRegisterFromUnsigned(r0_info, raw_value)) {
-          const RegisterInfo *r1_info = reg_ctx->GetRegisterInfoByName("r1", 0);
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r0_info ? r0_info->id : RegisterID::Invalid), raw_value))) {
+          const RegisterDescriptor *r1_info =
+              reg_ctx->GetSchemaOrEmpty()->FindByName("r1", 0);
           uint32_t raw_value = data.GetMaxU32(&offset, num_bytes - offset);
 
-          if (reg_ctx->WriteRegisterFromUnsigned(r1_info, raw_value))
+          if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (r1_info ? r1_info->id : RegisterID::Invalid), raw_value)))
             set_it_simple = true;
         }
       }
@@ -1734,27 +538,36 @@ Status ABIMacOSX_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
       // format is as if the result had been stored in memory at a word-aligned
       // address and then loaded into r0-r3 with an ldm instruction"
 
-      const RegisterInfo *r0_info = reg_ctx->GetRegisterInfoByName("r0", 0);
-      const RegisterInfo *r1_info = reg_ctx->GetRegisterInfoByName("r1", 0);
-      const RegisterInfo *r2_info = reg_ctx->GetRegisterInfoByName("r2", 0);
-      const RegisterInfo *r3_info = reg_ctx->GetRegisterInfoByName("r3", 0);
+      const RegisterDescriptor *r0_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("r0", 0);
+      const RegisterDescriptor *r1_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("r1", 0);
+      const RegisterDescriptor *r2_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("r2", 0);
+      const RegisterDescriptor *r3_info =
+          reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
       lldb::offset_t offset = 0;
       uint32_t bytes_written = 4;
       uint32_t raw_value = data.GetMaxU64(&offset, 4);
-      if (reg_ctx->WriteRegisterFromUnsigned(r0_info, raw_value) &&
+      if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+              (r0_info ? r0_info->id : RegisterID::Invalid), raw_value)) &&
           bytes_written <= num_bytes) {
         bytes_written += 4;
         raw_value = data.GetMaxU64(&offset, 4);
         if (bytes_written <= num_bytes &&
-            reg_ctx->WriteRegisterFromUnsigned(r1_info, raw_value)) {
+            !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r1_info ? r1_info->id : RegisterID::Invalid), raw_value))) {
           bytes_written += 4;
           raw_value = data.GetMaxU64(&offset, 4);
           if (bytes_written <= num_bytes &&
-              reg_ctx->WriteRegisterFromUnsigned(r2_info, raw_value)) {
+              !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (r2_info ? r2_info->id : RegisterID::Invalid), raw_value))) {
             bytes_written += 4;
             raw_value = data.GetMaxU64(&offset, 4);
             if (bytes_written <= num_bytes &&
-                reg_ctx->WriteRegisterFromUnsigned(r3_info, raw_value)) {
+                !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                    (r3_info ? r3_info->id : RegisterID::Invalid),
+                    raw_value))) {
               set_it_simple = true;
             }
           }
@@ -1775,9 +588,9 @@ Status ABIMacOSX_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
 }
 
 UnwindPlanSP ABIMacOSX_arm::CreateFunctionEntryUnwindPlan() {
-  uint32_t lr_reg_num = dwarf_lr;
-  uint32_t sp_reg_num = dwarf_sp;
-  uint32_t pc_reg_num = dwarf_pc;
+  uint32_t lr_reg_num = dwarf_regs::lr;
+  uint32_t sp_reg_num = dwarf_regs::sp;
+  uint32_t pc_reg_num = dwarf_regs::pc;
 
   UnwindPlan::Row row;
 
@@ -1796,8 +609,8 @@ UnwindPlanSP ABIMacOSX_arm::CreateFunctionEntryUnwindPlan() {
 
 UnwindPlanSP ABIMacOSX_arm::CreateDefaultUnwindPlan() {
   uint32_t fp_reg_num =
-      dwarf_r7; // apple uses r7 for all frames. Normal arm uses r11
-  uint32_t pc_reg_num = dwarf_pc;
+      dwarf_regs::r7; // apple uses r7 for all frames. Normal arm uses r11
+  uint32_t pc_reg_num = dwarf_regs::pc;
 
   UnwindPlan::Row row;
   const int32_t ptr_size = 4;
@@ -1841,10 +654,10 @@ UnwindPlanSP ABIMacOSX_arm::CreateDefaultUnwindPlan() {
 //    d8-d15  preserved       (aka s16-s31, q4-q7)
 //    d16-d31 not preserved   (aka q8-q15)
 
-bool ABIMacOSX_arm::RegisterIsVolatile(const RegisterInfo *reg_info) {
+bool ABIMacOSX_arm::RegisterIsVolatile(const RegisterDescriptor *reg_info) {
   if (reg_info) {
     // Volatile registers are: r0, r1, r2, r3, r9, r12, r13 (aka sp)
-    const char *name = reg_info->name;
+    const char *name = reg_info->name.c_str();
     if (name[0] == 'r') {
       switch (name[1]) {
       case '0':

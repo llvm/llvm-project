@@ -54,43 +54,42 @@ struct RegData {
   std::optional<uint32_t> base_index;
 };
 
-static void
-addPartialRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
-                    llvm::ArrayRef<RegData *> subregs, uint32_t base_size,
-                    lldb::Encoding encoding, lldb::Format format,
-                    uint32_t subreg_size, uint32_t subreg_offset = 0) {
+static void addPartialRegisters(std::vector<ParsedRegister> &regs,
+                                llvm::ArrayRef<RegData *> subregs,
+                                uint32_t base_size, lldb::Encoding encoding,
+                                lldb::Format format, uint32_t subreg_size,
+                                uint32_t subreg_offset = 0) {
   for (const RegData *subreg : subregs) {
     assert(subreg);
     uint32_t base_index = *subreg->base_index;
-    DynamicRegisterInfo::Register &full_reg = regs[base_index];
+    ParsedRegister &full_reg = regs[base_index];
     if (full_reg.byte_size != base_size)
       continue;
 
-    lldb_private::DynamicRegisterInfo::Register new_reg{
-        subreg->subreg_name.str(),
-        "",
-        "supplementary registers",
-        subreg_size,
-        LLDB_INVALID_INDEX32,
-        encoding,
-        format,
-        LLDB_INVALID_REGNUM,
-        LLDB_INVALID_REGNUM,
-        LLDB_INVALID_REGNUM,
-        LLDB_INVALID_REGNUM,
-        {base_index},
-        {},
-        subreg_offset};
+    lldb_private::ParsedRegister new_reg{subreg->subreg_name.str(),
+                                         "",
+                                         "supplementary registers",
+                                         subreg_size,
+                                         LLDB_INVALID_INDEX32,
+                                         encoding,
+                                         format,
+                                         LLDB_INVALID_REGNUM,
+                                         LLDB_INVALID_REGNUM,
+                                         LLDB_INVALID_REGNUM,
+                                         LLDB_INVALID_REGNUM,
+                                         {base_index},
+                                         {},
+                                         subreg_offset};
 
     addSupplementaryRegister(regs, new_reg);
   }
 }
 
-static void
-addCombinedRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
-                     llvm::ArrayRef<RegData *> subregs1,
-                     llvm::ArrayRef<RegData *> subregs2, uint32_t base_size,
-                     lldb::Encoding encoding, lldb::Format format) {
+static void addCombinedRegisters(std::vector<ParsedRegister> &regs,
+                                 llvm::ArrayRef<RegData *> subregs1,
+                                 llvm::ArrayRef<RegData *> subregs2,
+                                 uint32_t base_size, lldb::Encoding encoding,
+                                 lldb::Format format) {
   for (auto it : llvm::zip(subregs1, subregs2)) {
     RegData *regdata1, *regdata2;
     std::tie(regdata1, regdata2) = it;
@@ -107,20 +106,19 @@ addCombinedRegisters(std::vector<DynamicRegisterInfo::Register> &regs,
         regs[base_index2].byte_size != base_size)
       continue;
 
-    lldb_private::DynamicRegisterInfo::Register new_reg{
-        regdata1->subreg_name.str(),
-        "",
-        "supplementary registers",
-        base_size * 2,
-        LLDB_INVALID_INDEX32,
-        encoding,
-        format,
-        LLDB_INVALID_REGNUM,
-        LLDB_INVALID_REGNUM,
-        LLDB_INVALID_REGNUM,
-        LLDB_INVALID_REGNUM,
-        {base_index1, base_index2},
-        {}};
+    lldb_private::ParsedRegister new_reg{regdata1->subreg_name.str(),
+                                         "",
+                                         "supplementary registers",
+                                         base_size * 2,
+                                         LLDB_INVALID_INDEX32,
+                                         encoding,
+                                         format,
+                                         LLDB_INVALID_REGNUM,
+                                         LLDB_INVALID_REGNUM,
+                                         LLDB_INVALID_REGNUM,
+                                         LLDB_INVALID_REGNUM,
+                                         {base_index1, base_index2},
+                                         {}};
 
     addSupplementaryRegister(regs, new_reg);
   }
@@ -197,8 +195,7 @@ BaseRegToRegsMap makeBaseRegMap(bool is64bit) {
   return out;
 }
 
-void ABIX86::AugmentRegisterInfo(
-    std::vector<DynamicRegisterInfo::Register> &regs) {
+void ABIX86::AugmentRegisterInfo(std::vector<ParsedRegister> &regs) {
   MCBasedABI::AugmentRegisterInfo(regs);
 
   ProcessSP process_sp = GetProcessSP();

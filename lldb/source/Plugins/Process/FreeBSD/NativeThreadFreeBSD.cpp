@@ -14,7 +14,7 @@
 #include "Plugins/Process/POSIX/CrashReason.h"
 #include "Plugins/Process/POSIX/ProcessPOSIXLog.h"
 #include "lldb/Utility/LLDBAssert.h"
-#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/State.h"
 #include "llvm/Support/Errno.h"
 
@@ -44,10 +44,10 @@ Status NativeThreadFreeBSD::Resume() {
   if (!ret.Success())
     return ret;
   ret = NativeProcessFreeBSD::PtraceWrapper(PT_CLEARSTEP, GetID());
-  // we can get EINVAL if the architecture in question does not support
+  // We can get EINVAL or EOPNOTSUPP if the architecture does not support
   // hardware single-stepping -- that's fine, we have nothing to clear
   // then
-  if (ret.GetError() == EINVAL)
+  if (ret.GetError() == EINVAL || ret.GetError() == EOPNOTSUPP)
     ret.Clear();
   if (ret.Success())
     SetRunning();

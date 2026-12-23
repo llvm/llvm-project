@@ -12,9 +12,11 @@
 #define lldb_NativeRegisterContextLinux_riscv64_h
 
 #include "Plugins/Process/Linux/NativeRegisterContextLinux.h"
-#include "Register/Common/RegisterInfo_riscv64.h"
+#include "lldb/Register/RISCV/Schema.h"
 
-#include <asm/ptrace.h>
+#include "lldb/Register/RISCV/Linux.h"
+
+#include <array>
 
 namespace lldb_private {
 namespace process_linux {
@@ -23,30 +25,20 @@ class NativeProcessLinux;
 
 class NativeRegisterContextLinux_riscv64 : public NativeRegisterContextLinux {
 public:
-  NativeRegisterContextLinux_riscv64(
-      const ArchSpec &target_arch, NativeThreadProtocol &native_thread,
-      std::unique_ptr<RegisterInfo_riscv64> register_info_up);
+  NativeRegisterContextLinux_riscv64(const ArchSpec &target_arch,
+                                     NativeThreadProtocol &native_thread,
+                                     RegisterLayout layout);
 
-  uint32_t GetRegisterSetCount() const override;
+  std::vector<uint32_t> GetRegisterPacketOffsets() const override;
 
-  uint32_t GetUserRegisterCount() const override;
-
-  const RegisterSet *GetRegisterSet(uint32_t set_index) const override;
-
-  Status ReadRegister(const RegisterInfo *reg_info,
-                      RegisterValue &reg_value) override;
-
-  Status WriteRegister(const RegisterInfo *reg_info,
-                       const RegisterValue &reg_value) override;
+  llvm::Expected<RegisterValue> ReadRegister(RegisterID id) override;
+  llvm::Error WriteRegister(RegisterID id, const RegisterValue &value) override;
 
   Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) override;
 
   Status WriteAllRegisterValues(const lldb::DataBufferSP &data_sp) override;
 
   void InvalidateAllRegisters() override;
-
-  std::vector<uint32_t>
-  GetExpeditedRegisters(ExpeditedRegs expType) const override;
 
   bool RegisterOffsetIsDynamic() const override { return true; }
 
@@ -59,31 +51,23 @@ protected:
 
   Status WriteFPR() override;
 
-  void *GetGPRBuffer() override { return &m_gpr; }
+  void *GetGPRBuffer() override { return m_gpr.data(); }
 
-  void *GetFPRBuffer() override { return &m_fpr; }
+  void *GetFPRBuffer() override { return m_fpr.data(); }
 
-  size_t GetGPRSize() const override { return GetRegisterInfo().GetGPRSize(); }
+  size_t GetGPRSize() const override { return m_gpr.size(); }
 
-  size_t GetFPRSize() override { return GetRegisterInfo().GetFPRSize(); }
+  size_t GetFPRSize() override { return m_fpr.size(); }
 
 private:
   bool m_gpr_is_valid;
   bool m_fpu_is_valid;
 
-  RegisterInfo_riscv64::GPR m_gpr;
+  std::array<uint8_t, registers::riscv::linux_::GPRSize> m_gpr{};
 
-  RegisterInfo_riscv64::FPR m_fpr;
+  std::array<uint8_t, registers::riscv::linux_::FPRSize> m_fpr{};
 
   size_t GetRegContextSize();
-
-  bool IsGPR(unsigned reg) const;
-
-  bool IsFPR(unsigned reg) const;
-
-  uint32_t CalculateFprOffset(const RegisterInfo *reg_info) const;
-
-  const RegisterInfo_riscv64 &GetRegisterInfo() const;
 };
 
 } // namespace process_linux

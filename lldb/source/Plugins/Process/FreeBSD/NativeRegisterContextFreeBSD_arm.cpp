@@ -9,13 +9,13 @@
 #if defined(__arm__)
 
 #include "NativeRegisterContextFreeBSD_arm.h"
+#include "lldb/Register/ARM32/FreeBSD.h"
 
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Utility/DataBufferHeap.h"
-#include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 
 #include "Plugins/Process/FreeBSD/NativeProcessFreeBSD.h"
-#include "Register/Common/RegisterInfo_arm.h"
 
 // clang-format off
 #include <sys/param.h>
@@ -27,6 +27,9 @@ using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::process_freebsd;
 
+static_assert(sizeof(reg) == registers::arm32::freebsd::GPRSize);
+static_assert(offsetof(vfp_state, fpscr) == 32 * 8);
+
 NativeRegisterContextFreeBSD *
 NativeRegisterContextFreeBSD::CreateHostNativeRegisterContextFreeBSD(
     const ArchSpec &target_arch, NativeThreadFreeBSD &native_thread) {
@@ -35,163 +38,126 @@ NativeRegisterContextFreeBSD::CreateHostNativeRegisterContextFreeBSD(
 
 NativeRegisterContextFreeBSD_arm::NativeRegisterContextFreeBSD_arm(
     const ArchSpec &target_arch, NativeThreadFreeBSD &native_thread)
-    : NativeRegisterContextRegisterInfo(native_thread,
-                                        new RegisterInfo_arm(target_arch)) {}
+    : NativeRegisterContext(
+          native_thread, target_arch,
+          llvm::cantFail(registers::arm32::freebsd::CreateLayout(
+              {target_arch.GetByteOrder()}))) {}
 
-RegisterInfo_arm &NativeRegisterContextFreeBSD_arm::GetRegisterInfo() const {
-  return static_cast<RegisterInfo_arm &>(*m_register_info_interface_up);
-}
-
-uint32_t NativeRegisterContextFreeBSD_arm::GetRegisterSetCount() const {
-  return GetRegisterInfo().GetRegisterSetCount();
-}
-
-const RegisterSet *
-NativeRegisterContextFreeBSD_arm::GetRegisterSet(uint32_t set_index) const {
-  return GetRegisterInfo().GetRegisterSet(set_index);
-}
-
-uint32_t NativeRegisterContextFreeBSD_arm::GetUserRegisterCount() const {
-  uint32_t count = 0;
-  for (uint32_t set_index = 0; set_index < GetRegisterSetCount(); ++set_index)
-    count += GetRegisterSet(set_index)->num_registers;
-  return count;
-}
-
-Status NativeRegisterContextFreeBSD_arm::ReadRegisterSet(uint32_t set) {
+Status NativeRegisterContextFreeBSD_arm::ReadRegisterSet(RegisterBufferID set) {
   switch (set) {
-  case RegisterInfo_arm::GPRegSet:
+  case registers::arm32::freebsd::buffer::GPR:
     return NativeProcessFreeBSD::PtraceWrapper(PT_GETREGS, m_thread.GetID(),
-                                               m_reg_data.data());
-  case RegisterInfo_arm::FPRegSet:
-    return NativeProcessFreeBSD::PtraceWrapper(
-        PT_GETVFPREGS, m_thread.GetID(),
-        m_reg_data.data() + sizeof(RegisterInfo_arm::GPR));
+                                               &m_gpr);
+  case registers::arm32::freebsd::buffer::FPR:
+    return NativeProcessFreeBSD::PtraceWrapper(PT_GETVFPREGS, m_thread.GetID(),
+                                               &m_fpr);
   }
-  llvm_unreachable("NativeRegisterContextFreeBSD_arm::ReadRegisterSet");
-}
-
-Status NativeRegisterContextFreeBSD_arm::WriteRegisterSet(uint32_t set) {
-  switch (set) {
-  case RegisterInfo_arm::GPRegSet:
-    return NativeProcessFreeBSD::PtraceWrapper(PT_SETREGS, m_thread.GetID(),
-                                               m_reg_data.data());
-  case RegisterInfo_arm::FPRegSet:
-    return NativeProcessFreeBSD::PtraceWrapper(
-        PT_SETVFPREGS, m_thread.GetID(),
-        m_reg_data.data() + sizeof(RegisterInfo_arm::GPR));
-  }
-  llvm_unreachable("NativeRegisterContextFreeBSD_arm::WriteRegisterSet");
+  return Status::FromErrorString("unsupported register buffer");
 }
 
 Status
-NativeRegisterContextFreeBSD_arm::ReadRegister(const RegisterInfo *reg_info,
-                                               RegisterValue &reg_value) {
-  Status error;
-
-  if (!reg_info) {
-    error = Status::FromErrorString("reg_info NULL");
-    return error;
+NativeRegisterContextFreeBSD_arm::WriteRegisterSet(RegisterBufferID set) {
+  switch (set) {
+  case registers::arm32::freebsd::buffer::GPR:
+    return NativeProcessFreeBSD::PtraceWrapper(PT_SETREGS, m_thread.GetID(),
+                                               &m_gpr);
+  case registers::arm32::freebsd::buffer::FPR:
+    return NativeProcessFreeBSD::PtraceWrapper(PT_SETVFPREGS, m_thread.GetID(),
+                                               &m_fpr);
   }
-
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
-
-  if (reg == LLDB_INVALID_REGNUM)
-    return Status::FromErrorStringWithFormat(
-        "no lldb regnum for %s",
-        reg_info && reg_info->name ? reg_info->name : "<unknown register>");
-
-  uint32_t set = GetRegisterInfo().GetRegisterSetFromRegisterIndex(reg);
-  error = ReadRegisterSet(set);
-  if (error.Fail())
-    return error;
-
-  assert(reg_info->byte_offset + reg_info->byte_size <= m_reg_data.size());
-  reg_value.SetBytes(m_reg_data.data() + reg_info->byte_offset,
-                     reg_info->byte_size, endian::InlHostByteOrder());
-  return error;
+  return Status::FromErrorString("unsupported register buffer");
 }
 
-Status NativeRegisterContextFreeBSD_arm::WriteRegister(
-    const RegisterInfo *reg_info, const RegisterValue &reg_value) {
-  Status error;
+llvm::Expected<RegisterValue>
+NativeRegisterContextFreeBSD_arm::ReadRegister(RegisterID id) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
+  if (!descriptor)
+    return Status::FromErrorString("unknown register").ToError();
 
-  if (!reg_info)
-    return Status::FromErrorString("reg_info NULL");
+  auto required = GetLayout().GetRequiredBuffers(descriptor->id,
+                                                 RegisterLayout::Access::Read);
+  if (!required)
+    return required.takeError();
 
-  const uint32_t reg = reg_info->kinds[lldb::eRegisterKindLLDB];
+  for (RegisterBufferID buffer : *required) {
+    if (Status status = ReadRegisterSet(buffer); status.Fail())
+      return status.ToError();
+  }
 
-  if (reg == LLDB_INVALID_REGNUM)
-    return Status::FromErrorStringWithFormat(
-        "no lldb regnum for %s",
-        reg_info && reg_info->name ? reg_info->name : "<unknown register>");
+  auto value = ReadMappedRegister(
+      descriptor->id,
+      {{registers::arm32::freebsd::buffer::GPR,
+        {reinterpret_cast<const uint8_t *>(&m_gpr), sizeof(m_gpr)}},
+       {registers::arm32::freebsd::buffer::FPR,
+        {reinterpret_cast<const uint8_t *>(&m_fpr), sizeof(m_fpr)}}});
 
-  uint32_t set = GetRegisterInfo().GetRegisterSetFromRegisterIndex(reg);
-  error = ReadRegisterSet(set);
-  if (error.Fail())
+  return value;
+}
+
+llvm::Error NativeRegisterContextFreeBSD_arm::WriteRegister(
+    RegisterID id, const RegisterValue &reg_value) {
+  auto description = GetSchema();
+  const auto *descriptor = description ? description->Find(id) : nullptr;
+  if (!descriptor)
+    return Status::FromErrorString("unknown register").ToError();
+
+  auto required = GetLayout().GetRequiredBuffers(descriptor->id,
+                                                 RegisterLayout::Access::Write);
+  if (!required)
+    return required.takeError();
+
+  for (RegisterBufferID buffer : *required) {
+    if (Status status = ReadRegisterSet(buffer); status.Fail())
+      return status.ToError();
+  }
+
+  if (auto error = WriteMappedRegister(
+          descriptor->id, reg_value,
+          {{registers::arm32::freebsd::buffer::GPR,
+            {reinterpret_cast<uint8_t *>(&m_gpr), sizeof(m_gpr)}},
+           {registers::arm32::freebsd::buffer::FPR,
+            {reinterpret_cast<uint8_t *>(&m_fpr), sizeof(m_fpr)}}}))
     return error;
 
-  assert(reg_info->byte_offset + reg_info->byte_size <= m_reg_data.size());
-  ::memcpy(m_reg_data.data() + reg_info->byte_offset, reg_value.GetBytes(),
-           reg_info->byte_size);
+  for (RegisterBufferID buffer : *required) {
+    if (Status status = WriteRegisterSet(buffer); status.Fail())
+      return status.ToError();
+  }
 
-  return WriteRegisterSet(set);
+  return llvm::Error::success();
 }
 
 Status NativeRegisterContextFreeBSD_arm::ReadAllRegisterValues(
     lldb::WritableDataBufferSP &data_sp) {
-  Status error;
-
-  error = ReadRegisterSet(RegisterInfo_arm::GPRegSet);
+  Status error = ReadRegisterSet(registers::arm32::freebsd::buffer::GPR);
   if (error.Fail())
     return error;
 
-  error = ReadRegisterSet(RegisterInfo_arm::FPRegSet);
+  error = ReadRegisterSet(registers::arm32::freebsd::buffer::FPR);
   if (error.Fail())
     return error;
 
-  data_sp.reset(new DataBufferHeap(m_reg_data.size(), 0));
-  uint8_t *dst = data_sp->GetBytes();
-  ::memcpy(dst, m_reg_data.data(), m_reg_data.size());
+  data_sp = std::make_shared<DataBufferHeap>(sizeof(m_gpr) + sizeof(m_fpr), 0);
+  std::memcpy(data_sp->GetBytes(), &m_gpr, sizeof(m_gpr));
+  std::memcpy(data_sp->GetBytes() + sizeof(m_gpr), &m_fpr, sizeof(m_fpr));
 
-  return error;
+  return Status();
 }
 
 Status NativeRegisterContextFreeBSD_arm::WriteAllRegisterValues(
     const lldb::DataBufferSP &data_sp) {
-  Status error;
+  if (!data_sp || data_sp->GetByteSize() != sizeof(m_gpr) + sizeof(m_fpr))
+    return Status::FromErrorString("invalid private register checkpoint");
 
-  if (!data_sp) {
-    error = Status::FromErrorStringWithFormat(
-        "NativeRegisterContextFreeBSD_arm::%s invalid data_sp provided",
-        __FUNCTION__);
-    return error;
-  }
+  std::memcpy(&m_gpr, data_sp->GetBytes(), sizeof(m_gpr));
+  std::memcpy(&m_fpr, data_sp->GetBytes() + sizeof(m_gpr), sizeof(m_fpr));
 
-  if (data_sp->GetByteSize() != m_reg_data.size()) {
-    error = Status::FromErrorStringWithFormat(
-        "NativeRegisterContextFreeBSD_arm::%s data_sp contained mismatched "
-        "data size, expected %" PRIu64 ", actual %" PRIu64,
-        __FUNCTION__, m_reg_data.size(), data_sp->GetByteSize());
-    return error;
-  }
-
-  const uint8_t *src = data_sp->GetBytes();
-  if (src == nullptr) {
-    error = Status::FromErrorStringWithFormat(
-        "NativeRegisterContextFreeBSD_arm::%s "
-        "DataBuffer::GetBytes() returned a null "
-        "pointer",
-        __FUNCTION__);
-    return error;
-  }
-  ::memcpy(m_reg_data.data(), src, m_reg_data.size());
-
-  error = WriteRegisterSet(RegisterInfo_arm::GPRegSet);
+  Status error = WriteRegisterSet(registers::arm32::freebsd::buffer::GPR);
   if (error.Fail())
     return error;
 
-  return WriteRegisterSet(RegisterInfo_arm::FPRegSet);
+  return WriteRegisterSet(registers::arm32::freebsd::buffer::FPR);
 }
 
 llvm::Error NativeRegisterContextFreeBSD_arm::CopyHardwareWatchpointsFrom(

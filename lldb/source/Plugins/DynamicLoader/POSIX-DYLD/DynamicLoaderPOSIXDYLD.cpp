@@ -21,7 +21,7 @@
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Target/MemoryRegionInfo.h"
 #include "lldb/Target/Platform.h"
-#include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Target/ThreadPlanRunToAddress.h"
@@ -809,8 +809,8 @@ addr_t DynamicLoaderPOSIXDYLD::GetEntryPoint() {
 
   const ArchSpec &arch = m_process->GetTarget().GetArchitecture();
 
-  // On ppc64, the entry point is actually a descriptor.  Dereference it.
-  if (arch.GetMachine() == llvm::Triple::ppc64)
+  // Only ELFv1 uses a function descriptor at the entry point.
+  if (arch.GetTriple().isPPC64() && !arch.UsesPPC64ELFv2())
     m_entry_point = ReadUnsignedIntWithSizeInBytes(m_entry_point, 8);
 
   return m_entry_point;
@@ -1041,17 +1041,20 @@ bool DynamicLoaderPOSIXDYLD::IsCoreFile() const {
 // For our ELF/POSIX builds save off the fs_base/gs_base regions
 static void AddThreadLocalMemoryRegions(Process &process, ThreadSP &thread_sp,
                                         std::vector<MemoryRegionInfo> &ranges) {
-  lldb::RegisterContextSP reg_ctx = thread_sp->GetRegisterContext();
+  lldb::ThreadRegisterContextSP reg_ctx = thread_sp->GetRegisterContext();
   if (!reg_ctx)
     return;
 
-  const RegisterInfo *reg_info = reg_ctx->GetRegisterInfo(
-      lldb::RegisterKind::eRegisterKindGeneric, LLDB_REGNUM_GENERIC_TP);
+  const RegisterDescriptor *reg_info =
+      reg_ctx->GetSchemaOrEmpty()->FindByNumber(
+          lldb::RegisterKind::eRegisterKindGeneric, LLDB_REGNUM_GENERIC_TP);
   if (!reg_info)
     return;
 
   lldb_private::RegisterValue thread_local_register_value;
-  bool success = reg_ctx->ReadRegister(reg_info, thread_local_register_value);
+  bool success = !llvm::errorToBool(
+      reg_ctx->ReadRegister((reg_info ? reg_info->id : RegisterID::Invalid))
+          .moveInto(thread_local_register_value));
   if (!success)
     return;
 

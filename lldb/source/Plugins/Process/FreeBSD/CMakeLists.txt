@@ -3,7 +3,9 @@ add_lldb_library(lldbPluginProcessFreeBSD
   NativeRegisterContextFreeBSD.cpp
   NativeRegisterContextFreeBSD_arm.cpp
   NativeRegisterContextFreeBSD_arm64.cpp
-  NativeRegisterContextFreeBSD_powerpc.cpp
+  NativeRegisterContextFreeBSD_ppc32be.cpp
+  NativeRegisterContextFreeBSD_ppc64.cpp
+  NativeRegisterContextFreeBSD_riscv64.cpp
   NativeRegisterContextFreeBSD_x86.cpp
   NativeThreadFreeBSD.cpp
 
@@ -11,9 +13,11 @@ add_lldb_library(lldbPluginProcessFreeBSD
     Support
   LINK_LIBS
     lldbHost
+    lldbRegister
     lldbSymbol
     lldbTarget
     lldbUtility
     lldbPluginProcessPOSIX
+    lldbPluginProcessUtility
     lldbPluginRegisterNative
   )

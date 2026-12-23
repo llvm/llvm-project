@@ -10,71 +10,13 @@
 #define LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_REGISTERCONTEXTELFCORE_RISCV32_H
 
 #include "Plugins/Process/elf-core/RegisterUtilities.h"
-#include "Register/Common/RegisterInfoDynamic_riscv32.h"
-#include "lldb/Target/Thread.h"
-#include "lldb/Utility/DataExtractor.h"
-#include "lldb/Utility/RegisterValue.h"
-#include "llvm/ADT/SmallVector.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 
-#include <memory>
-
-class RegisterContextELFCore_riscv32 : public lldb_private::RegisterContext {
-public:
-  struct csr_kv_t {
-    uint32_t addr; // CSR address/index
-    uint32_t val;  // CSR value
-  };
-
-  static std::unique_ptr<RegisterContextELFCore_riscv32>
-  Create(lldb_private::Thread &thread, const lldb_private::ArchSpec &arch,
-         const lldb_private::DataExtractor &gpregset,
-         llvm::ArrayRef<lldb_private::CoreNote> notes);
-
-  ~RegisterContextELFCore_riscv32() override;
-
-  void InvalidateAllRegisters() override;
-
-  size_t GetRegisterCount() override;
-
-  const lldb_private::RegisterInfo *GetRegisterInfoAtIndex(size_t reg) override;
-
-  size_t GetRegisterSetCount() override;
-
-  const lldb_private::RegisterSet *GetRegisterSet(size_t set) override;
-
-  bool ReadRegister(const lldb_private::RegisterInfo *reg_info,
-                    lldb_private::RegisterValue &value) override;
-
-  bool WriteRegister(const lldb_private::RegisterInfo *reg_info,
-                     const lldb_private::RegisterValue &value) override;
-
-protected:
-  RegisterContextELFCore_riscv32(
-      lldb_private::Thread &thread,
-      std::unique_ptr<RegisterInfoDynamic_riscv32> register_info,
-      const lldb_private::DataExtractor &gpregset,
-      llvm::ArrayRef<lldb_private::CoreNote> notes);
-
-  bool IsGPR(unsigned reg);
-
-  bool IsFPR(unsigned reg);
-
-  bool IsCSR(unsigned reg);
-
-  lldb_private::DynamicRegisterInfo::Register
-  BuildDynamicRegister(const lldb_private::RegisterInfo &reg_info,
-                       llvm::StringRef set_name,
-                       uint32_t byte_offset);
-
-  /// Retrieves enabled RISC-V ISA extension feature names from the module's
-  /// ArchSpec.
-  void GetFeatures(llvm::SmallVectorImpl<std::string> &features) const;
-
-private:
-  std::unique_ptr<RegisterInfoDynamic_riscv32> m_reg_infos_up;
-  lldb_private::DataExtractor m_gpregset;
-  lldb_private::DataExtractor m_fpregset;
-  lldb_private::DataExtractor m_csregset;
-};
+namespace lldb_private {
+llvm::Expected<std::unique_ptr<ThreadRegisterContext>>
+CreateRISCV32CoreContext(Thread &thread, const ArchSpec &arch,
+                         const DataExtractor &gpregset,
+                         llvm::ArrayRef<CoreNote> notes);
+} // namespace lldb_private
 
 #endif // LLDB_SOURCE_PLUGINS_PROCESS_ELF_CORE_REGISTERCONTEXTELFCORE_RISCV32_H

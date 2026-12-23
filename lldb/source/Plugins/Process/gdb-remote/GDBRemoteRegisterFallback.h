@@ -11,14 +11,13 @@
 
 #include <vector>
 
-#include "lldb/Target/DynamicRegisterInfo.h"
+#include "lldb/Register/ParsedRegister.h"
 #include "lldb/Utility/ArchSpec.h"
 
 namespace lldb_private {
 namespace process_gdb_remote {
 
-std::vector<DynamicRegisterInfo::Register>
-GetFallbackRegisters(const ArchSpec &arch_to_use);
+std::vector<ParsedRegister> GetFallbackRegisters(const ArchSpec &arch_to_use);
 
 } // namespace process_gdb_remote
 } // namespace lldb_private

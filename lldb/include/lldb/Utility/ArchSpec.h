@@ -91,6 +91,13 @@ public:
     eARM_abi_hard_float = 0x00000400
   };
 
+  enum PPC64eflags {
+    ePPC64_abi_unspecified = 0,
+    ePPC64_abi_elfv1 = 1,
+    ePPC64_abi_elfv2 = 2,
+    ePPC64_abi_mask = 3
+  };
+
   enum RISCVeflags {
     eRISCV_rvc              = 0x00000001, /// RVC, +c
     eRISCV_float_abi_soft   = 0x00000000, /// soft float
@@ -534,6 +541,20 @@ public:
   bool IsAlwaysThumbInstructions() const;
 
   uint32_t GetFlags() const { return m_flags; }
+
+  /// EF_PPC64_ABI takes precedence over the platform default. FreeBSD
+  /// normally uses ELFv2 for both byte orders.
+  bool UsesPPC64ELFv2() const {
+    switch (GetFlags() & ePPC64_abi_mask) {
+    case ePPC64_abi_elfv1:
+      return false;
+    case ePPC64_abi_elfv2:
+      return true;
+    default:
+      return GetTriple().isOSFreeBSD() ||
+             GetByteOrder() == lldb::eByteOrderLittle;
+    }
+  }
 
   void SetFlags(uint32_t flags) { m_flags = flags; }
 

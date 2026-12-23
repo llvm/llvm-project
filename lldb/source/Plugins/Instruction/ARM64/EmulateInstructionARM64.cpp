@@ -7,41 +7,38 @@
 //===----------------------------------------------------------------------===//
 
 #include "EmulateInstructionARM64.h"
+#include "lldb/Register/RegisterSchema.h"
+
+#include "lldb/Register/ARM64/DWARF.h"
+#include "lldb/Register/ARM64/ID.h"
+#include "lldb/lldb-defines.h"
+#include "lldb/lldb-enumerations.h"
+#include "lldb/lldb-private-types.h"
+#include "lldb/lldb-private.h"
+#include "llvm/Support/Compiler.h"
+#include <cstddef>
+#include <cstdint>
 
 #include "lldb/Core/Address.h"
 #include "lldb/Core/PluginManager.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Utility/ArchSpec.h"
-#include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Stream.h"
 
 #include "llvm/Support/CheckedArithmetic.h"
 
 #include "Plugins/Process/Utility/ARMDefines.h"
 #include "Plugins/Process/Utility/ARMUtils.h"
-#include "Register/Arch/lldb-arm64-register-enums.h"
-#include "Utility/ARM64_DWARF_Registers.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <optional>
 
-#define GPR_OFFSET(idx) ((idx)*8)
-#define GPR_OFFSET_NAME(reg) 0
-#define FPU_OFFSET(idx) ((idx)*16)
-#define FPU_OFFSET_NAME(reg) 0
-#define EXC_OFFSET_NAME(reg) 0
-#define DBG_OFFSET_NAME(reg) 0
-#define DBG_OFFSET_NAME(reg) 0
-#define DEFINE_DBG(re, y)                                                      \
-  "na", nullptr, 8, 0, lldb::eEncodingUint, lldb::eFormatHex,                  \
-      {LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,          \
-       LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},                              \
-      nullptr, nullptr, nullptr
-
-#define DECLARE_REGISTER_INFOS_ARM64_STRUCT
-
-#include "Register/Arch/RegisterInfos_arm64.h"
+namespace reg_ids = lldb_private::registers::arm64::id;
+namespace dwarf_regs = lldb_private::registers::arm64::dwarf;
+using namespace lldb_private;
+#include "lldb/Register/ARM64/Schema.h"
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/MathExtras.h"
@@ -49,26 +46,24 @@
 #include "Plugins/Process/Utility/InstructionUtils.h"
 
 using namespace lldb;
-using namespace lldb_private;
 
 LLDB_PLUGIN_DEFINE_ADV(EmulateInstructionARM64, InstructionARM64)
 
-/// Returns the register of the emulator's table whose number of kind `reg_kind`
-/// is `reg_num`.
-static std::optional<RegisterInfo>
-LLDBTableGetRegisterInfo(RegisterKind reg_kind, uint32_t reg_num) {
-  if (reg_kind != eRegisterKindLLDB)
-    return EmulateInstruction::FindRegisterInfo(g_register_infos_arm64_le,
-                                                reg_kind, reg_num);
-  if (reg_num >= std::size(g_register_infos_arm64_le))
+static std::optional<RegisterDescriptor> LookupRegister(RegisterKind kind,
+                                                        uint32_t reg_num) {
+  static const auto info = llvm::cantFail(
+      registers::arm64::CreateSchema(registers::arm64::Config{0}));
+  auto *reg = info->FindByNumber(kind, reg_num);
+  if (!reg)
     return {};
-  RegisterInfo info = g_register_infos_arm64_le[reg_num];
-  // D registers have no DWARF numbers; use the containing V register's, as
-  // eh_frame does. A V location then covers 16 bytes, of which a D save only
-  // wrote the low 8.
-  if (reg_num >= fpu_d0_arm64 && reg_num <= fpu_d31_arm64)
-    info.kinds[eRegisterKindDWARF] = arm64_dwarf::v0 + (reg_num - fpu_d0_arm64);
-  return info;
+  // A spill of Dn saves the low half of Vn. DWARF numbers the V
+  // register, while the emulator still needs the narrower store size.
+  RegisterDescriptor result = *reg;
+  if (kind == eRegisterKindLLDB && reg_num >= reg_ids::fpu_d0 &&
+      reg_num <= reg_ids::fpu_d31)
+    result.numbers[eRegisterKindDWARF] =
+        dwarf_regs::v0 + reg_num - reg_ids::fpu_d0;
+  return result;
 }
 
 #define No_VFP 0
@@ -157,30 +152,30 @@ bool EmulateInstructionARM64::SetTargetTriple(const ArchSpec &arch) {
   return false;
 }
 
-std::optional<RegisterInfo>
+std::optional<RegisterDescriptor>
 EmulateInstructionARM64::GetRegisterInfo(RegisterKind reg_kind,
                                          uint32_t reg_num) {
   if (reg_kind == eRegisterKindGeneric) {
     switch (reg_num) {
     case LLDB_REGNUM_GENERIC_PC:
       reg_kind = eRegisterKindLLDB;
-      reg_num = gpr_pc_arm64;
+      reg_num = reg_ids::gpr_pc;
       break;
     case LLDB_REGNUM_GENERIC_SP:
       reg_kind = eRegisterKindLLDB;
-      reg_num = gpr_sp_arm64;
+      reg_num = reg_ids::gpr_sp;
       break;
     case LLDB_REGNUM_GENERIC_FP:
       reg_kind = eRegisterKindLLDB;
-      reg_num = gpr_fp_arm64;
+      reg_num = reg_ids::gpr_fp;
       break;
     case LLDB_REGNUM_GENERIC_RA:
       reg_kind = eRegisterKindLLDB;
-      reg_num = gpr_lr_arm64;
+      reg_num = reg_ids::gpr_lr;
       break;
     case LLDB_REGNUM_GENERIC_FLAGS:
       reg_kind = eRegisterKindLLDB;
-      reg_num = gpr_cpsr_arm64;
+      reg_num = reg_ids::gpr_cpsr;
       break;
 
     default:
@@ -188,7 +183,7 @@ EmulateInstructionARM64::GetRegisterInfo(RegisterKind reg_kind,
     }
   }
 
-  return LLDBTableGetRegisterInfo(reg_kind, reg_num);
+  return LookupRegister(reg_kind, reg_num);
 }
 
 EmulateInstructionARM64::Opcode *
@@ -438,7 +433,7 @@ bool EmulateInstructionARM64::EvaluateInstruction(uint32_t evaluate_options) {
   uint64_t orig_pc_value = 0;
   if (auto_advance_pc) {
     orig_pc_value =
-        ReadRegisterUnsigned(eRegisterKindLLDB, gpr_pc_arm64, 0, &success);
+        ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_pc, 0, &success);
     if (!success)
       return false;
   }
@@ -450,7 +445,7 @@ bool EmulateInstructionARM64::EvaluateInstruction(uint32_t evaluate_options) {
 
   if (auto_advance_pc) {
     uint64_t new_pc_value =
-        ReadRegisterUnsigned(eRegisterKindLLDB, gpr_pc_arm64, 0, &success);
+        ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_pc, 0, &success);
     if (!success)
       return false;
 
@@ -458,7 +453,7 @@ bool EmulateInstructionARM64::EvaluateInstruction(uint32_t evaluate_options) {
       EmulateInstruction::Context context;
       context.type = eContextAdvancePC;
       context.SetNoArgs();
-      if (!WriteRegisterUnsigned(context, eRegisterKindLLDB, gpr_pc_arm64,
+      if (!WriteRegisterUnsigned(context, eRegisterKindLLDB, reg_ids::gpr_pc,
                                  orig_pc_value + 4))
         return false;
     }
@@ -475,16 +470,16 @@ bool EmulateInstructionARM64::CreateFunctionEntryUnwind(
   UnwindPlan::Row row;
 
   // Our previous Call Frame Address is the stack pointer
-  row.GetCFAValue().SetIsRegisterPlusOffset(arm64_dwarf::sp, 0);
-  row.SetRegisterLocationToSame(arm64_dwarf::lr, /*must_replace=*/false);
-  row.SetRegisterLocationToSame(arm64_dwarf::fp, /*must_replace=*/false);
+  row.GetCFAValue().SetIsRegisterPlusOffset(dwarf_regs::sp, 0);
+  row.SetRegisterLocationToSame(dwarf_regs::lr, /*must_replace=*/false);
+  row.SetRegisterLocationToSame(dwarf_regs::fp, /*must_replace=*/false);
 
   unwind_plan.AppendRow(std::move(row));
   unwind_plan.SetSourceName("EmulateInstructionARM64");
   unwind_plan.SetSourcedFromCompiler(eLazyBoolNo);
   unwind_plan.SetUnwindPlanValidAtAllInstructions(eLazyBoolYes);
   unwind_plan.SetUnwindPlanForSignalTrap(eLazyBoolNo);
-  unwind_plan.SetReturnAddressRegister(arm64_dwarf::lr);
+  unwind_plan.SetReturnAddressRegister(dwarf_regs::lr);
   return true;
 }
 
@@ -492,7 +487,7 @@ uint32_t EmulateInstructionARM64::GetFramePointerRegisterNumber() const {
   if (m_arch.GetTriple().isAndroid())
     return LLDB_INVALID_REGNUM; // Don't use frame pointer on android
 
-  return gpr_fp_arm64;
+  return reg_ids::gpr_fp;
 }
 
 bool EmulateInstructionARM64::UsingAArch32() {
@@ -591,9 +586,9 @@ bool EmulateInstructionARM64::ConditionHolds(const uint32_t cond) {
   return result;
 }
 
-uint64_t EmulateInstructionARM64::
-AddWithCarry(uint32_t N, uint64_t x, uint64_t y, bit carry_in,
-             EmulateInstructionARM64::ProcState &proc_state) {
+uint64_t EmulateInstructionARM64::AddWithCarry(
+    uint32_t N, uint64_t x, uint64_t y, bit carry_in,
+    EmulateInstructionARM64::ProcState &proc_state) {
   uint64_t unsigned_sum = UInt(x) + UInt(y) + UInt(carry_in);
   std::optional<int64_t> signed_sum = llvm::checkedAdd(SInt(x), SInt(y));
   bool overflow = !signed_sum;
@@ -674,7 +669,7 @@ bool EmulateInstructionARM64::EmulateADDSUBImm(const uint32_t opcode) {
   }
   uint64_t result;
   uint64_t operand1 =
-      ReadRegisterUnsigned(eRegisterKindLLDB, gpr_x0_arm64 + n, 0, &success);
+      ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_x0 + n, 0, &success);
   uint64_t operand2 = imm;
   bit carry_in;
 
@@ -698,19 +693,20 @@ bool EmulateInstructionARM64::EmulateADDSUBImm(const uint32_t opcode) {
   }
 
   Context context;
-  std::optional<RegisterInfo> reg_info_Rn =
+  std::optional<RegisterDescriptor> reg_info_Rn =
       GetRegisterInfo(eRegisterKindLLDB, n);
   if (reg_info_Rn)
     context.SetRegisterPlusOffset(*reg_info_Rn, imm);
 
-  if (n == GetFramePointerRegisterNumber() && d == gpr_sp_arm64 && !setflags) {
+  if (n == GetFramePointerRegisterNumber() && d == reg_ids::gpr_sp &&
+      !setflags) {
     // 'mov sp, fp' - common epilogue instruction, CFA is now in terms of the
     // stack pointer, instead of frame pointer.
     context.type = EmulateInstruction::eContextRestoreStackPointer;
-  } else if ((n == gpr_sp_arm64 || n == GetFramePointerRegisterNumber()) &&
-             d == gpr_sp_arm64 && !setflags) {
+  } else if ((n == reg_ids::gpr_sp || n == GetFramePointerRegisterNumber()) &&
+             d == reg_ids::gpr_sp && !setflags) {
     context.type = EmulateInstruction::eContextAdjustStackPointer;
-  } else if (d == GetFramePointerRegisterNumber() && n == gpr_sp_arm64 &&
+  } else if (d == GetFramePointerRegisterNumber() && n == reg_ids::gpr_sp &&
              !setflags) {
     context.type = EmulateInstruction::eContextSetFramePointer;
   } else {
@@ -718,8 +714,9 @@ bool EmulateInstructionARM64::EmulateADDSUBImm(const uint32_t opcode) {
   }
 
   // If setflags && d == gpr_sp_arm64 then d = WZR/XZR. See CMN, CMP
-  if (!setflags || d != gpr_sp_arm64)
-    WriteRegisterUnsigned(context, eRegisterKindLLDB, gpr_x0_arm64 + d, result);
+  if (!setflags || d != reg_ids::gpr_sp)
+    WriteRegisterUnsigned(context, eRegisterKindLLDB, reg_ids::gpr_x0 + d,
+                          result);
 
   return false;
 }
@@ -803,20 +800,20 @@ bool EmulateInstructionARM64::EmulateLDPSTP(const uint32_t opcode) {
   uint64_t address;
   uint64_t wb_address;
 
-  std::optional<RegisterInfo> reg_info_base =
-      GetRegisterInfo(eRegisterKindLLDB, gpr_x0_arm64 + n);
+  std::optional<RegisterDescriptor> reg_info_base =
+      GetRegisterInfo(eRegisterKindLLDB, reg_ids::gpr_x0 + n);
   if (!reg_info_base)
     return false;
 
-  std::optional<RegisterInfo> reg_info_Rt;
-  std::optional<RegisterInfo> reg_info_Rt2;
+  std::optional<RegisterDescriptor> reg_info_Rt;
+  std::optional<RegisterDescriptor> reg_info_Rt2;
 
   if (vector) {
-    reg_info_Rt = GetRegisterInfo(eRegisterKindLLDB, fpu_d0_arm64 + t);
-    reg_info_Rt2 = GetRegisterInfo(eRegisterKindLLDB, fpu_d0_arm64 + t2);
+    reg_info_Rt = GetRegisterInfo(eRegisterKindLLDB, reg_ids::fpu_d0 + t);
+    reg_info_Rt2 = GetRegisterInfo(eRegisterKindLLDB, reg_ids::fpu_d0 + t2);
   } else {
-    reg_info_Rt = GetRegisterInfo(eRegisterKindLLDB, gpr_x0_arm64 + t);
-    reg_info_Rt2 = GetRegisterInfo(eRegisterKindLLDB, gpr_x0_arm64 + t2);
+    reg_info_Rt = GetRegisterInfo(eRegisterKindLLDB, reg_ids::gpr_x0 + t);
+    reg_info_Rt2 = GetRegisterInfo(eRegisterKindLLDB, reg_ids::gpr_x0 + t2);
   }
 
   if (!reg_info_Rt || !reg_info_Rt2)
@@ -826,10 +823,10 @@ bool EmulateInstructionARM64::EmulateLDPSTP(const uint32_t opcode) {
   if (n == 31) {
     // CheckSPAlignment();
     address =
-        ReadRegisterUnsigned(eRegisterKindLLDB, gpr_sp_arm64, 0, &success);
+        ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_sp, 0, &success);
   } else
-    address =
-        ReadRegisterUnsigned(eRegisterKindLLDB, gpr_x0_arm64 + n, 0, &success);
+    address = ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_x0 + n, 0,
+                                   &success);
 
   wb_address = address + idx;
   if (a_mode != AddrMode_POST)
@@ -862,9 +859,9 @@ bool EmulateInstructionARM64::EmulateLDPSTP(const uint32_t opcode) {
       return false;
 
     buffer.resize(reg_info_Rt->byte_size);
-    if (data_Rt->GetAsMemoryData(*reg_info_Rt, buffer.data(),
+    if (data_Rt->GetAsMemoryData(reg_info_Rt->byte_size, buffer.data(),
                                  reg_info_Rt->byte_size, eByteOrderLittle,
-                                 error) == 0)
+                                 error, reg_info_Rt->name) == 0)
       return false;
 
     if (!WriteMemory(context_t, address + 0, buffer.data(),
@@ -876,9 +873,9 @@ bool EmulateInstructionARM64::EmulateLDPSTP(const uint32_t opcode) {
       return false;
 
     buffer.resize(reg_info_Rt2->byte_size);
-    if (data_Rt2->GetAsMemoryData(*reg_info_Rt2, buffer.data(),
+    if (data_Rt2->GetAsMemoryData(reg_info_Rt2->byte_size, buffer.data(),
                                   reg_info_Rt2->byte_size, eByteOrderLittle,
-                                  error) == 0)
+                                  error, reg_info_Rt2->name) == 0)
       return false;
 
     if (!WriteMemory(context_t2, address + size, buffer.data(),
@@ -910,9 +907,10 @@ bool EmulateInstructionARM64::EmulateLDPSTP(const uint32_t opcode) {
     }
 
     RegisterValue data_Rt;
-    if (data_Rt.SetFromMemoryData(*reg_info_Rt, buffer.data(),
-                                  reg_info_Rt->byte_size, eByteOrderLittle,
-                                  error) == 0)
+    if (data_Rt.SetFromMemoryData(reg_info_Rt->encoding, reg_info_Rt->byte_size,
+                                  buffer.data(), reg_info_Rt->byte_size,
+                                  eByteOrderLittle, error,
+                                  reg_info_Rt->name) == 0)
       return false;
 
     if (!vector && is_signed && !data_Rt.SignExtend(datasize))
@@ -928,9 +926,10 @@ bool EmulateInstructionARM64::EmulateLDPSTP(const uint32_t opcode) {
         return false;
 
     RegisterValue data_Rt2;
-    if (data_Rt2.SetFromMemoryData(*reg_info_Rt2, buffer.data(),
+    if (data_Rt2.SetFromMemoryData(reg_info_Rt2->encoding,
+                                   reg_info_Rt2->byte_size, buffer.data(),
                                    reg_info_Rt2->byte_size, eByteOrderLittle,
-                                   error) == 0)
+                                   error, reg_info_Rt2->name) == 0)
       return false;
 
     if (!vector && is_signed && !data_Rt2.SignExtend(datasize))
@@ -1014,10 +1013,10 @@ bool EmulateInstructionARM64::EmulateLDRSTRImm(const uint32_t opcode) {
 
   if (n == 31)
     address =
-        ReadRegisterUnsigned(eRegisterKindLLDB, gpr_sp_arm64, 0, &success);
+        ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_sp, 0, &success);
   else
-    address =
-        ReadRegisterUnsigned(eRegisterKindLLDB, gpr_x0_arm64 + n, 0, &success);
+    address = ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_x0 + n, 0,
+                                   &success);
 
   if (!success)
     return false;
@@ -1025,14 +1024,14 @@ bool EmulateInstructionARM64::EmulateLDRSTRImm(const uint32_t opcode) {
   if (!postindex)
     address += offset;
 
-  std::optional<RegisterInfo> reg_info_base =
-      GetRegisterInfo(eRegisterKindLLDB, gpr_x0_arm64 + n);
+  std::optional<RegisterDescriptor> reg_info_base =
+      GetRegisterInfo(eRegisterKindLLDB, reg_ids::gpr_x0 + n);
   if (!reg_info_base)
     return false;
 
-  std::optional<RegisterInfo> reg_info_Rt =
-      vr ? GetRegisterInfo(eRegisterKindLLDB, fpu_d0_arm64 + t)
-         : GetRegisterInfo(eRegisterKindLLDB, gpr_x0_arm64 + t);
+  std::optional<RegisterDescriptor> reg_info_Rt =
+      vr ? GetRegisterInfo(eRegisterKindLLDB, reg_ids::fpu_d0 + t)
+         : GetRegisterInfo(eRegisterKindLLDB, reg_ids::gpr_x0 + t);
   if (!reg_info_Rt)
     return false;
 
@@ -1053,9 +1052,9 @@ bool EmulateInstructionARM64::EmulateLDRSTRImm(const uint32_t opcode) {
       return false;
 
     buffer.resize(reg_info_Rt->byte_size);
-    if (data_Rt->GetAsMemoryData(*reg_info_Rt, buffer.data(),
+    if (data_Rt->GetAsMemoryData(reg_info_Rt->byte_size, buffer.data(),
                                  reg_info_Rt->byte_size, eByteOrderLittle,
-                                 error) == 0)
+                                 error, reg_info_Rt->name) == 0)
       return false;
 
     if (!WriteMemory(context, address, buffer.data(), reg_info_Rt->byte_size))
@@ -1076,9 +1075,10 @@ bool EmulateInstructionARM64::EmulateLDRSTRImm(const uint32_t opcode) {
       return false;
 
     RegisterValue data_Rt;
-    if (data_Rt.SetFromMemoryData(*reg_info_Rt, buffer.data(),
-                                  reg_info_Rt->byte_size, eByteOrderLittle,
-                                  error) == 0)
+    if (data_Rt.SetFromMemoryData(reg_info_Rt->encoding, reg_info_Rt->byte_size,
+                                  buffer.data(), reg_info_Rt->byte_size,
+                                  eByteOrderLittle, error,
+                                  reg_info_Rt->name) == 0)
       return false;
 
     if (!WriteRegister(context, *reg_info_Rt, data_Rt))
@@ -1128,7 +1128,8 @@ bool EmulateInstructionARM64::EmulateBOrBl(const uint32_t opcode) {
   switch (branch_type) {
   case BranchType_CALL: {
     addr_t x30 = pc + 4;
-    if (!WriteRegisterUnsigned(context, eRegisterKindLLDB, gpr_lr_arm64, x30))
+    if (!WriteRegisterUnsigned(context, eRegisterKindLLDB, reg_ids::gpr_lr,
+                               x30))
       return false;
   } break;
   case BranchType_JMP:
@@ -1188,7 +1189,7 @@ bool EmulateInstructionARM64::EmulateCBZ(const uint32_t opcode) {
   int32_t offset = llvm::SignExtend64<21>(Bits32(opcode, 23, 5) << 2);
 
   const uint64_t operand =
-      ReadRegisterUnsigned(eRegisterKindLLDB, gpr_x0_arm64 + t, 0, &success);
+      ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_x0 + t, 0, &success);
   if (!success)
     return false;
 
@@ -1224,7 +1225,7 @@ bool EmulateInstructionARM64::EmulateTBZ(const uint32_t opcode) {
   int64_t offset = llvm::SignExtend64<16>(Bits32(opcode, 18, 5) << 2);
 
   const uint64_t operand =
-      ReadRegisterUnsigned(eRegisterKindLLDB, gpr_x0_arm64 + t, 0, &success);
+      ReadRegisterUnsigned(eRegisterKindLLDB, reg_ids::gpr_x0 + t, 0, &success);
   if (!success)
     return false;
 
@@ -1267,7 +1268,7 @@ bool EmulateInstructionARM64::EmulateMOVRegister(const uint32_t opcode) {
     context.type = EmulateInstruction::eContextImmediate;
     context.SetNoArgs();
   } else {
-    std::optional<RegisterInfo> source_reg =
+    std::optional<RegisterDescriptor> source_reg =
         GetRegisterInfo(eRegisterKindLLDB, m);
     if (!source_reg)
       return false;
@@ -1280,7 +1281,8 @@ bool EmulateInstructionARM64::EmulateMOVRegister(const uint32_t opcode) {
     context.SetRegisterPlusOffset(*source_reg, 0);
   }
 
-  std::optional<RegisterInfo> dest_reg = GetRegisterInfo(eRegisterKindLLDB, d);
+  std::optional<RegisterDescriptor> dest_reg =
+      GetRegisterInfo(eRegisterKindLLDB, d);
   if (!dest_reg)
     return false;
 
