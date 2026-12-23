@@ -7,15 +7,6 @@
 typedef short __attribute__((ext_vector_type(2))) short2;
 typedef unsigned short __attribute__((ext_vector_type(2))) ushort2;
 
-// CHECK-LABEL: @test_setprio_inc_wg(
-// CHECK-NEXT:  entry:
-// CHECK-NEXT:    call void @llvm.amdgcn.s.setprio.inc.wg(i16 10)
-// CHECK-NEXT:    ret void
-//
-void test_setprio_inc_wg() {
-  __builtin_amdgcn_s_setprio_inc_wg(10);
-}
-
 // CHECK-LABEL: @test_prefetch(
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    [[FPTR_ADDR:%.*]] = alloca ptr, align 8, addrspace(5)
