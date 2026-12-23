@@ -8,12 +8,7 @@ define i17 @i17_with_padding_bytes(i17 %x) {
 ; CHECK-LABEL: define i17 @i17_with_padding_bytes(
 ; CHECK-SAME: i17 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca [3 x i8], align 4
-; CHECK-NEXT:    call void @llvm.lifetime.start.p0(ptr [[A_SROA_0]])
-; CHECK-NEXT:    store i17 [[X]], ptr [[A_SROA_0]], align 4
-; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_L:%.*]] = load i17, ptr [[A_SROA_0]], align 4
-; CHECK-NEXT:    call void @llvm.lifetime.end.p0(ptr [[A_SROA_0]])
-; CHECK-NEXT:    ret i17 [[A_SROA_0_0_A_SROA_0_0_L]]
+; CHECK-NEXT:    ret i17 [[X]]
 ;
 entry:
   %a = alloca i17, align 4

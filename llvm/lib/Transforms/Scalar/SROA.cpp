@@ -369,7 +369,8 @@ static DebugVariable getAggregateVariable(DbgVariableRecord *DVR) {
 /// \param SliceSizeInBits       New number of bits being written to.
 /// \param OldInst               Instruction that is being split.
 /// \param Inst                  New instruction performing this part of the
-///                              split store.
+///                              split store. Same as OldInst if the store is
+///                              kept.
 /// \param Dest                  Store destination.
 /// \param Value                 Stored value.
 /// \param DL                    Datalayout.
@@ -409,8 +410,9 @@ static void migrateDebugInfo(AllocaInst *OldAlloca, bool IsSplit,
         DVR->getExpression()->getFragmentInfo();
 
   // The new inst needs a DIAssignID unique metadata tag (if OldInst has
-  // one). It shouldn't already have one: assert this assumption.
-  assert(!Inst->getMetadata(LLVMContext::MD_DIAssignID));
+  // one). It shouldn't already have one: assert this assumption. This does not
+  // apply if the store is kept (Inst == OldInst).
+  assert(Inst == OldInst || !Inst->getMetadata(LLVMContext::MD_DIAssignID));
   DIAssignID *NewID = nullptr;
   auto &Ctx = Inst->getContext();
   DIBuilder DIB(*OldInst->getModule(), /*AllowUnresolved*/ false);
@@ -6443,6 +6445,24 @@ bool SROA::propagateStoredValuesToLoads(AllocaInst &AI, AllocaSlices &AS) {
   return true;
 }
 
+/// Returns true if all users of \p AI are lifetime markers or simple loads and
+/// stores of the allocated type, excluding stores of alloca addresses. There is
+/// nothing to split or rewrite for such allocas, they can be promoted directly.
+static bool isPromotableWithoutRewrite(AllocaInst &AI) {
+  return all_of(AI.users(), [&AI](User *U) {
+    if (auto *LI = dyn_cast<LoadInst>(U))
+      return LI->isSimple() && LI->getType() == AI.getAllocatedType();
+    // If the address of another alloca is stored, that alloca needs to be
+    // re-visited after promoting AI. Leave this to the rewriter.
+    if (auto *SI = dyn_cast<StoreInst>(U)) {
+      Value *V = SI->getValueOperand();
+      return SI->isSimple() && V->getType() == AI.getAllocatedType() &&
+             !isa<AllocaInst>(V->stripInBoundsOffsets());
+    }
+    return isa<LifetimeIntrinsic>(U);
+  });
+}
+
 /// Analyze an alloca for SROA.
 ///
 /// This analyzes the alloca to ensure we can reason about it, builds
@@ -6474,6 +6494,20 @@ SROA::runOnAlloca(AllocaInst &AI) {
   IRBuilderTy IRB(&AI);
   AggLoadStoreRewriter AggRewriter(DL, IRB);
   Changed |= AggRewriter.rewrite(AI);
+
+  // Directly promote AI, if there is nothing to split or rewrite.
+  if (isPromotableWithoutRewrite(AI)) {
+    // Stores may share a DIAssignID, so visit them in the same order as the
+    // rewriter.
+    SmallVector<User *> Users(AI.users());
+    for (User *U : reverse(Users))
+      if (auto *SI = dyn_cast<StoreInst>(U))
+        migrateDebugInfo(&AI, /*IsSplit=*/false, /*OldAllocaOffsetInBits=*/0,
+                         Size->getFixedValue() * 8, SI, SI, &AI,
+                         SI->getValueOperand(), DL);
+    PromotableAllocas.insert(&AI);
+    return {Changed, CFGChanged};
+  }
 
   // Build the slices using a recursive instruction-visiting builder.
   AllocaSlices AS(DL, AI);

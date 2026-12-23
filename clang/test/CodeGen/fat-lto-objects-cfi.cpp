@@ -14,8 +14,8 @@
 // TYPE_TEST-LABEL: define hidden void @foo
 // TYPE_TEST-NOT:   @llvm.type.test
 // TYPE_TEST-NEXT:  entry:
-// TYPE_TEST-NEXT:    %cmp14.not = icmp eq i64 %len, 0
-// TYPE_TEST-NEXT:    br i1 %cmp14.not, label %for.end7, label %for.cond1.preheader.preheader
+// TYPE_TEST-NEXT:    %cmp9.not = icmp eq i64 %len, 0
+// TYPE_TEST-NEXT:    br i1 %cmp9.not, label %for.end7, label %for.cond1.preheader.preheader
 // TYPE_TEST-LABEL: for.cond1.preheader.preheader:                    ; preds = %entry
 // TYPE_TEST-NEXT:    %arrayidx.1 = getelementptr inbounds nuw i8, ptr %ptr, i64 4
 // TYPE_TEST-NEXT:    br label %for.cond1.preheader
