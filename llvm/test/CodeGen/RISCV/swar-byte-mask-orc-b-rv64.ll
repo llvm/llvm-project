@@ -40,40 +40,23 @@ define i64 @negadd_equal(i64 %x, i64 %y) {
 define i64 @negadd_zero_low(i64 %x) {
 ; RV64-SDAG-LABEL: negadd_zero_low:
 ; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a1, %hi(.LCPI1_0)
-; RV64-SDAG-NEXT:    ld a1, %lo(.LCPI1_0)(a1)
-; RV64-SDAG-NEXT:    lui a2, 4112
-; RV64-SDAG-NEXT:    addi a2, a2, 257
-; RV64-SDAG-NEXT:    slli a3, a2, 32
-; RV64-SDAG-NEXT:    or a1, a0, a1
-; RV64-SDAG-NEXT:    add a2, a2, a3
-; RV64-SDAG-NEXT:    sub a1, a1, a2
-; RV64-SDAG-NEXT:    or a0, a1, a0
-; RV64-SDAG-NEXT:    not a0, a0
-; RV64-SDAG-NEXT:    srli a0, a0, 7
-; RV64-SDAG-NEXT:    and a0, a0, a2
+; RV64-SDAG-NEXT:    lui a1, 4112
+; RV64-SDAG-NEXT:    addi a1, a1, 257
+; RV64-SDAG-NEXT:    slli a2, a1, 32
+; RV64-SDAG-NEXT:    orc.b a0, a0
+; RV64-SDAG-NEXT:    add a1, a1, a2
+; RV64-SDAG-NEXT:    andn a0, a1, a0
 ; RV64-SDAG-NEXT:    ret
 ;
 ; RV64-GISEL-LABEL: negadd_zero_low:
 ; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    lui a1, %hi(.LCPI1_0)
-; RV64-GISEL-NEXT:    lui a2, 1044464
-; RV64-GISEL-NEXT:    ld a1, %lo(.LCPI1_0)(a1)
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    lui a3, 4112
-; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    addi a3, a3, 257
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    slli a3, a3, 16
-; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    or a1, a0, a1
-; RV64-GISEL-NEXT:    addi a3, a3, 257
-; RV64-GISEL-NEXT:    add a1, a1, a2
-; RV64-GISEL-NEXT:    slli a3, a3, 16
-; RV64-GISEL-NEXT:    or a0, a1, a0
-; RV64-GISEL-NEXT:    addi a1, a3, 257
-; RV64-GISEL-NEXT:    srli a0, a0, 7
+; RV64-GISEL-NEXT:    lui a1, 4112
+; RV64-GISEL-NEXT:    addi a1, a1, 257
+; RV64-GISEL-NEXT:    slli a1, a1, 16
+; RV64-GISEL-NEXT:    addi a1, a1, 257
+; RV64-GISEL-NEXT:    slli a1, a1, 16
+; RV64-GISEL-NEXT:    addi a1, a1, 257
+; RV64-GISEL-NEXT:    orc.b a0, a0
 ; RV64-GISEL-NEXT:    andn a0, a1, a0
 ; RV64-GISEL-NEXT:    ret
 ;
@@ -102,54 +85,10 @@ define i64 @negadd_zero_low(i64 %x) {
 }
 
 define i64 @negadd_spread_mul(i64 %x) {
-; RV64-SDAG-LABEL: negadd_spread_mul:
-; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a1, %hi(.LCPI2_0)
-; RV64-SDAG-NEXT:    ld a1, %lo(.LCPI2_0)(a1)
-; RV64-SDAG-NEXT:    lui a2, 4112
-; RV64-SDAG-NEXT:    addi a2, a2, 257
-; RV64-SDAG-NEXT:    slli a3, a2, 32
-; RV64-SDAG-NEXT:    or a1, a0, a1
-; RV64-SDAG-NEXT:    add a2, a2, a3
-; RV64-SDAG-NEXT:    sub a1, a1, a2
-; RV64-SDAG-NEXT:    or a0, a0, a1
-; RV64-SDAG-NEXT:    srli a0, a0, 7
-; RV64-SDAG-NEXT:    and a0, a0, a2
-; RV64-SDAG-NEXT:    orc.b a0, a0
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: negadd_spread_mul:
-; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    addi sp, sp, -16
-; RV64-GISEL-NEXT:    .cfi_def_cfa_offset 16
-; RV64-GISEL-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64-GISEL-NEXT:    .cfi_offset ra, -8
-; RV64-GISEL-NEXT:    lui a1, 1044464
-; RV64-GISEL-NEXT:    lui a2, %hi(.LCPI2_0)
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    ld a2, %lo(.LCPI2_0)(a2)
-; RV64-GISEL-NEXT:    slli a1, a1, 16
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    lui a3, 4112
-; RV64-GISEL-NEXT:    slli a1, a1, 16
-; RV64-GISEL-NEXT:    addi a3, a3, 257
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a3, a3, 16
-; RV64-GISEL-NEXT:    or a2, a0, a2
-; RV64-GISEL-NEXT:    addi a3, a3, 257
-; RV64-GISEL-NEXT:    add a1, a2, a1
-; RV64-GISEL-NEXT:    slli a3, a3, 16
-; RV64-GISEL-NEXT:    or a0, a0, a1
-; RV64-GISEL-NEXT:    addi a1, a3, 257
-; RV64-GISEL-NEXT:    srli a0, a0, 7
-; RV64-GISEL-NEXT:    and a0, a0, a1
-; RV64-GISEL-NEXT:    li a1, 255
-; RV64-GISEL-NEXT:    call __muldi3
-; RV64-GISEL-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64-GISEL-NEXT:    .cfi_restore ra
-; RV64-GISEL-NEXT:    addi sp, sp, 16
-; RV64-GISEL-NEXT:    .cfi_def_cfa_offset 0
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: negadd_spread_mul:
+; RV64:       # %bb.0:
+; RV64-NEXT:    orc.b a0, a0
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: negadd_spread_mul:
 ; RV64-NOZBB:       # %bb.0:
@@ -177,25 +116,10 @@ define i64 @negadd_spread_mul(i64 %x) {
 }
 
 define i64 @negadd_spread_sub(i64 %x) {
-; RV64-SDAG-LABEL: negadd_spread_sub:
-; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a1, %hi(.LCPI3_0)
-; RV64-SDAG-NEXT:    ld a1, %lo(.LCPI3_0)(a1)
-; RV64-SDAG-NEXT:    orc.b a0, a0
-; RV64-SDAG-NEXT:    and a0, a0, a1
-; RV64-SDAG-NEXT:    orc.b a0, a0
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: negadd_spread_sub:
-; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    lui a1, %hi(.LCPI3_0)
-; RV64-GISEL-NEXT:    ld a1, %lo(.LCPI3_0)(a1)
-; RV64-GISEL-NEXT:    orc.b a0, a0
-; RV64-GISEL-NEXT:    and a0, a0, a1
-; RV64-GISEL-NEXT:    slli a1, a0, 1
-; RV64-GISEL-NEXT:    srli a0, a0, 7
-; RV64-GISEL-NEXT:    sub a0, a1, a0
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: negadd_spread_sub:
+; RV64:       # %bb.0:
+; RV64-NEXT:    orc.b a0, a0
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: negadd_spread_sub:
 ; RV64-NOZBB:       # %bb.0:
@@ -224,36 +148,13 @@ define i64 @negadd_spread_sub(i64 %x) {
 }
 
 define i64 @add_nonzero(i64 %x) {
-; RV64-SDAG-LABEL: add_nonzero:
-; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a1, 522232
-; RV64-SDAG-NEXT:    addi a1, a1, -129
-; RV64-SDAG-NEXT:    slli a2, a1, 32
-; RV64-SDAG-NEXT:    lui a3, %hi(.LCPI4_0)
-; RV64-SDAG-NEXT:    add a1, a1, a2
-; RV64-SDAG-NEXT:    ld a2, %lo(.LCPI4_0)(a3)
-; RV64-SDAG-NEXT:    and a3, a0, a1
-; RV64-SDAG-NEXT:    add a1, a3, a1
-; RV64-SDAG-NEXT:    or a0, a1, a0
-; RV64-SDAG-NEXT:    and a0, a0, a2
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: add_nonzero:
-; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    lui a1, 65279
-; RV64-GISEL-NEXT:    slli a1, a1, 4
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a1, a1, 16
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a1, a1, 15
-; RV64-GISEL-NEXT:    lui a2, %hi(.LCPI4_0)
-; RV64-GISEL-NEXT:    addi a1, a1, -129
-; RV64-GISEL-NEXT:    ld a2, %lo(.LCPI4_0)(a2)
-; RV64-GISEL-NEXT:    and a3, a0, a1
-; RV64-GISEL-NEXT:    add a1, a3, a1
-; RV64-GISEL-NEXT:    or a0, a1, a0
-; RV64-GISEL-NEXT:    and a0, a0, a2
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: add_nonzero:
+; RV64:       # %bb.0:
+; RV64-NEXT:    lui a1, %hi(.LCPI4_0)
+; RV64-NEXT:    ld a1, %lo(.LCPI4_0)(a1)
+; RV64-NEXT:    orc.b a0, a0
+; RV64-NEXT:    and a0, a0, a1
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: add_nonzero:
 ; RV64-NOZBB:       # %bb.0:
@@ -276,38 +177,14 @@ define i64 @add_nonzero(i64 %x) {
 }
 
 define i64 @eq_canonical(i64 %x, i64 %y) {
-; RV64-SDAG-LABEL: eq_canonical:
-; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a2, 522232
-; RV64-SDAG-NEXT:    xor a0, a0, a1
-; RV64-SDAG-NEXT:    addi a1, a2, -129
-; RV64-SDAG-NEXT:    slli a2, a1, 32
-; RV64-SDAG-NEXT:    lui a3, %hi(.LCPI5_0)
-; RV64-SDAG-NEXT:    add a1, a1, a2
-; RV64-SDAG-NEXT:    ld a2, %lo(.LCPI5_0)(a3)
-; RV64-SDAG-NEXT:    and a3, a0, a1
-; RV64-SDAG-NEXT:    add a1, a3, a1
-; RV64-SDAG-NEXT:    or a0, a0, a1
-; RV64-SDAG-NEXT:    andn a0, a2, a0
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: eq_canonical:
-; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    lui a2, 65279
-; RV64-GISEL-NEXT:    slli a2, a2, 4
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    lui a3, %hi(.LCPI5_0)
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    ld a3, %lo(.LCPI5_0)(a3)
-; RV64-GISEL-NEXT:    slli a2, a2, 15
-; RV64-GISEL-NEXT:    addi a2, a2, -129
-; RV64-GISEL-NEXT:    xor a0, a0, a1
-; RV64-GISEL-NEXT:    and a1, a0, a2
-; RV64-GISEL-NEXT:    add a1, a1, a2
-; RV64-GISEL-NEXT:    or a0, a0, a1
-; RV64-GISEL-NEXT:    andn a0, a3, a0
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: eq_canonical:
+; RV64:       # %bb.0:
+; RV64-NEXT:    lui a2, %hi(.LCPI5_0)
+; RV64-NEXT:    ld a2, %lo(.LCPI5_0)(a2)
+; RV64-NEXT:    xor a0, a0, a1
+; RV64-NEXT:    orc.b a0, a0
+; RV64-NEXT:    andn a0, a2, a0
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: eq_canonical:
 ; RV64-NOZBB:       # %bb.0:
@@ -334,55 +211,10 @@ define i64 @eq_canonical(i64 %x, i64 %y) {
 }
 
 define i64 @spread_shift_then_mask(i64 %x) {
-; RV64-SDAG-LABEL: spread_shift_then_mask:
-; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a1, 522232
-; RV64-SDAG-NEXT:    addi a1, a1, -129
-; RV64-SDAG-NEXT:    slli a2, a1, 32
-; RV64-SDAG-NEXT:    add a1, a1, a2
-; RV64-SDAG-NEXT:    and a2, a0, a1
-; RV64-SDAG-NEXT:    lui a3, 4112
-; RV64-SDAG-NEXT:    add a1, a2, a1
-; RV64-SDAG-NEXT:    addi a2, a3, 257
-; RV64-SDAG-NEXT:    or a0, a0, a1
-; RV64-SDAG-NEXT:    slli a1, a2, 32
-; RV64-SDAG-NEXT:    srli a0, a0, 7
-; RV64-SDAG-NEXT:    add a1, a2, a1
-; RV64-SDAG-NEXT:    and a0, a0, a1
-; RV64-SDAG-NEXT:    orc.b a0, a0
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: spread_shift_then_mask:
-; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    addi sp, sp, -16
-; RV64-GISEL-NEXT:    .cfi_def_cfa_offset 16
-; RV64-GISEL-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; RV64-GISEL-NEXT:    .cfi_offset ra, -8
-; RV64-GISEL-NEXT:    lui a1, 65279
-; RV64-GISEL-NEXT:    slli a1, a1, 4
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a1, a1, 16
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a1, a1, 15
-; RV64-GISEL-NEXT:    lui a2, 4112
-; RV64-GISEL-NEXT:    addi a1, a1, -129
-; RV64-GISEL-NEXT:    addi a2, a2, 257
-; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    and a3, a0, a1
-; RV64-GISEL-NEXT:    addi a2, a2, 257
-; RV64-GISEL-NEXT:    add a1, a3, a1
-; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    or a0, a0, a1
-; RV64-GISEL-NEXT:    addi a1, a2, 257
-; RV64-GISEL-NEXT:    srli a0, a0, 7
-; RV64-GISEL-NEXT:    and a0, a0, a1
-; RV64-GISEL-NEXT:    li a1, 255
-; RV64-GISEL-NEXT:    call __muldi3
-; RV64-GISEL-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64-GISEL-NEXT:    .cfi_restore ra
-; RV64-GISEL-NEXT:    addi sp, sp, 16
-; RV64-GISEL-NEXT:    .cfi_def_cfa_offset 0
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: spread_shift_then_mask:
+; RV64:       # %bb.0:
+; RV64-NEXT:    orc.b a0, a0
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: spread_shift_then_mask:
 ; RV64-NOZBB:       # %bb.0:
@@ -412,40 +244,10 @@ define i64 @spread_shift_then_mask(i64 %x) {
 }
 
 define i64 @spread_sub(i64 %x) {
-; RV64-SDAG-LABEL: spread_sub:
-; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a1, 522232
-; RV64-SDAG-NEXT:    addi a1, a1, -129
-; RV64-SDAG-NEXT:    slli a2, a1, 32
-; RV64-SDAG-NEXT:    lui a3, %hi(.LCPI7_0)
-; RV64-SDAG-NEXT:    add a1, a1, a2
-; RV64-SDAG-NEXT:    ld a2, %lo(.LCPI7_0)(a3)
-; RV64-SDAG-NEXT:    and a3, a0, a1
-; RV64-SDAG-NEXT:    add a1, a3, a1
-; RV64-SDAG-NEXT:    or a0, a0, a1
-; RV64-SDAG-NEXT:    and a0, a0, a2
-; RV64-SDAG-NEXT:    orc.b a0, a0
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: spread_sub:
-; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    lui a1, 65279
-; RV64-GISEL-NEXT:    slli a1, a1, 4
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a1, a1, 16
-; RV64-GISEL-NEXT:    addi a1, a1, -257
-; RV64-GISEL-NEXT:    slli a1, a1, 15
-; RV64-GISEL-NEXT:    lui a2, %hi(.LCPI7_0)
-; RV64-GISEL-NEXT:    addi a1, a1, -129
-; RV64-GISEL-NEXT:    ld a2, %lo(.LCPI7_0)(a2)
-; RV64-GISEL-NEXT:    and a3, a0, a1
-; RV64-GISEL-NEXT:    add a1, a3, a1
-; RV64-GISEL-NEXT:    or a0, a0, a1
-; RV64-GISEL-NEXT:    and a0, a0, a2
-; RV64-GISEL-NEXT:    slli a1, a0, 1
-; RV64-GISEL-NEXT:    srli a0, a0, 7
-; RV64-GISEL-NEXT:    sub a0, a1, a0
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: spread_sub:
+; RV64:       # %bb.0:
+; RV64-NEXT:    orc.b a0, a0
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: spread_sub:
 ; RV64-NOZBB:       # %bb.0:
@@ -474,54 +276,22 @@ define i64 @spread_sub(i64 %x) {
 }
 
 define i64 @loop_add(ptr %p, i64 %count) {
-; RV64-SDAG-LABEL: loop_add:
-; RV64-SDAG:       # %bb.0: # %entry
-; RV64-SDAG-NEXT:    lui a2, %hi(.LCPI8_0)
-; RV64-SDAG-NEXT:    lui a4, 522232
-; RV64-SDAG-NEXT:    ld a3, %lo(.LCPI8_0)(a2)
-; RV64-SDAG-NEXT:    addi a4, a4, -129
-; RV64-SDAG-NEXT:    slli a2, a4, 32
-; RV64-SDAG-NEXT:    add a4, a4, a2
-; RV64-SDAG-NEXT:  .LBB8_1: # %loop
-; RV64-SDAG-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64-SDAG-NEXT:    ld a2, 0(a0)
-; RV64-SDAG-NEXT:    and a5, a2, a4
-; RV64-SDAG-NEXT:    add a5, a5, a4
-; RV64-SDAG-NEXT:    or a2, a2, a5
-; RV64-SDAG-NEXT:    and a2, a2, a3
-; RV64-SDAG-NEXT:    addi a1, a1, -1
-; RV64-SDAG-NEXT:    sd a2, 0(a0)
-; RV64-SDAG-NEXT:    addi a0, a0, 8
-; RV64-SDAG-NEXT:    bnez a1, .LBB8_1
-; RV64-SDAG-NEXT:  # %bb.2: # %exit
-; RV64-SDAG-NEXT:    mv a0, a2
-; RV64-SDAG-NEXT:    ret
-;
-; RV64-GISEL-LABEL: loop_add:
-; RV64-GISEL:       # %bb.0: # %entry
-; RV64-GISEL-NEXT:    lui a2, 65279
-; RV64-GISEL-NEXT:    slli a2, a2, 4
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    lui a3, %hi(.LCPI8_0)
-; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    ld a3, %lo(.LCPI8_0)(a3)
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    slli a2, a2, 15
-; RV64-GISEL-NEXT:    addi a4, a2, -129
-; RV64-GISEL-NEXT:  .LBB8_1: # %loop
-; RV64-GISEL-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64-GISEL-NEXT:    ld a2, 0(a0)
-; RV64-GISEL-NEXT:    and a5, a2, a4
-; RV64-GISEL-NEXT:    add a5, a5, a4
-; RV64-GISEL-NEXT:    or a2, a2, a5
-; RV64-GISEL-NEXT:    and a2, a2, a3
-; RV64-GISEL-NEXT:    addi a1, a1, -1
-; RV64-GISEL-NEXT:    sd a2, 0(a0)
-; RV64-GISEL-NEXT:    addi a0, a0, 8
-; RV64-GISEL-NEXT:    bnez a1, .LBB8_1
-; RV64-GISEL-NEXT:  # %bb.2: # %exit
-; RV64-GISEL-NEXT:    mv a0, a2
-; RV64-GISEL-NEXT:    ret
+; RV64-LABEL: loop_add:
+; RV64:       # %bb.0: # %entry
+; RV64-NEXT:    lui a2, %hi(.LCPI8_0)
+; RV64-NEXT:    ld a3, %lo(.LCPI8_0)(a2)
+; RV64-NEXT:  .LBB8_1: # %loop
+; RV64-NEXT:    # =>This Inner Loop Header: Depth=1
+; RV64-NEXT:    ld a2, 0(a0)
+; RV64-NEXT:    orc.b a2, a2
+; RV64-NEXT:    and a2, a2, a3
+; RV64-NEXT:    addi a1, a1, -1
+; RV64-NEXT:    sd a2, 0(a0)
+; RV64-NEXT:    addi a0, a0, 8
+; RV64-NEXT:    bnez a1, .LBB8_1
+; RV64-NEXT:  # %bb.2: # %exit
+; RV64-NEXT:    mv a0, a2
+; RV64-NEXT:    ret
 ;
 ; RV64-NOZBB-LABEL: loop_add:
 ; RV64-NOZBB:       # %bb.0: # %entry
@@ -619,28 +389,20 @@ define i64 @inexact_zero(i64 %x) {
 define i32 @pack_equal(i64 %x, i64 %y) {
 ; RV64-SDAG-LABEL: pack_equal:
 ; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a2, 522232
-; RV64-SDAG-NEXT:    addi a2, a2, -129
-; RV64-SDAG-NEXT:    slli a3, a2, 32
+; RV64-SDAG-NEXT:    lui a2, 4112
+; RV64-SDAG-NEXT:    addi a2, a2, 257
 ; RV64-SDAG-NEXT:    xor a0, a0, a1
-; RV64-SDAG-NEXT:    add a2, a2, a3
-; RV64-SDAG-NEXT:    and a1, a0, a2
-; RV64-SDAG-NEXT:    lui a3, 4112
-; RV64-SDAG-NEXT:    add a1, a1, a2
-; RV64-SDAG-NEXT:    addi a2, a3, 257
-; RV64-SDAG-NEXT:    or a0, a1, a0
 ; RV64-SDAG-NEXT:    slli a1, a2, 32
-; RV64-SDAG-NEXT:    not a0, a0
+; RV64-SDAG-NEXT:    orc.b a0, a0
 ; RV64-SDAG-NEXT:    add a1, a2, a1
-; RV64-SDAG-NEXT:    srli a0, a0, 7
-; RV64-SDAG-NEXT:    and a0, a0, a1
+; RV64-SDAG-NEXT:    andn a0, a1, a0
 ; RV64-SDAG-NEXT:    slli a1, a0, 14
 ; RV64-SDAG-NEXT:    slli a2, a0, 7
 ; RV64-SDAG-NEXT:    slli a3, a0, 21
 ; RV64-SDAG-NEXT:    slli a4, a0, 28
 ; RV64-SDAG-NEXT:    or a1, a2, a1
-; RV64-SDAG-NEXT:    slli a2, a0, 35
 ; RV64-SDAG-NEXT:    or a3, a3, a4
+; RV64-SDAG-NEXT:    slli a2, a0, 35
 ; RV64-SDAG-NEXT:    slli a4, a0, 42
 ; RV64-SDAG-NEXT:    or a1, a1, a3
 ; RV64-SDAG-NEXT:    or a2, a2, a4
@@ -658,31 +420,21 @@ define i32 @pack_equal(i64 %x, i64 %y) {
 ; RV64-GISEL-NEXT:    .cfi_def_cfa_offset 16
 ; RV64-GISEL-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64-GISEL-NEXT:    .cfi_offset ra, -8
-; RV64-GISEL-NEXT:    lui a2, 65279
-; RV64-GISEL-NEXT:    slli a2, a2, 4
-; RV64-GISEL-NEXT:    lui a3, 4112
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    addi a3, a3, 257
+; RV64-GISEL-NEXT:    lui a2, 4112
+; RV64-GISEL-NEXT:    addi a2, a2, 257
+; RV64-GISEL-NEXT:    lui a3, 66052
 ; RV64-GISEL-NEXT:    slli a2, a2, 16
-; RV64-GISEL-NEXT:    slli a3, a3, 16
-; RV64-GISEL-NEXT:    addi a2, a2, -257
-; RV64-GISEL-NEXT:    addi a3, a3, 257
-; RV64-GISEL-NEXT:    slli a2, a2, 15
-; RV64-GISEL-NEXT:    slli a3, a3, 16
-; RV64-GISEL-NEXT:    addi a2, a2, -129
-; RV64-GISEL-NEXT:    addi a3, a3, 257
-; RV64-GISEL-NEXT:    lui a4, 66052
+; RV64-GISEL-NEXT:    addi a3, a3, 129
+; RV64-GISEL-NEXT:    addi a2, a2, 257
+; RV64-GISEL-NEXT:    slli a3, a3, 14
+; RV64-GISEL-NEXT:    slli a2, a2, 16
+; RV64-GISEL-NEXT:    addi a3, a3, 129
+; RV64-GISEL-NEXT:    addi a2, a2, 257
 ; RV64-GISEL-NEXT:    xor a0, a0, a1
-; RV64-GISEL-NEXT:    addi a1, a4, 129
-; RV64-GISEL-NEXT:    and a4, a0, a2
-; RV64-GISEL-NEXT:    slli a1, a1, 14
-; RV64-GISEL-NEXT:    add a2, a4, a2
-; RV64-GISEL-NEXT:    addi a1, a1, 129
-; RV64-GISEL-NEXT:    or a0, a2, a0
-; RV64-GISEL-NEXT:    slli a1, a1, 14
-; RV64-GISEL-NEXT:    srli a0, a0, 7
-; RV64-GISEL-NEXT:    addi a1, a1, 128
-; RV64-GISEL-NEXT:    andn a0, a3, a0
+; RV64-GISEL-NEXT:    slli a3, a3, 14
+; RV64-GISEL-NEXT:    orc.b a0, a0
+; RV64-GISEL-NEXT:    addi a1, a3, 128
+; RV64-GISEL-NEXT:    andn a0, a2, a0
 ; RV64-GISEL-NEXT:    call __muldi3
 ; RV64-GISEL-NEXT:    srli a0, a0, 56
 ; RV64-GISEL-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload

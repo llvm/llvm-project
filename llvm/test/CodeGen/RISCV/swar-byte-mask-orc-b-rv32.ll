@@ -47,32 +47,17 @@ define i32 @negadd_equal(i32 %x, i32 %y) {
 define i32 @negadd_zero_low(i32 %x) {
 ; RV32-SDAG-LABEL: negadd_zero_low:
 ; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a1, 526344
-; RV32-SDAG-NEXT:    addi a1, a1, 128
-; RV32-SDAG-NEXT:    lui a2, 1044464
-; RV32-SDAG-NEXT:    or a1, a0, a1
-; RV32-SDAG-NEXT:    addi a2, a2, -257
-; RV32-SDAG-NEXT:    add a1, a1, a2
-; RV32-SDAG-NEXT:    or a0, a1, a0
-; RV32-SDAG-NEXT:    not a0, a0
 ; RV32-SDAG-NEXT:    lui a1, 4112
-; RV32-SDAG-NEXT:    srli a0, a0, 7
+; RV32-SDAG-NEXT:    orc.b a0, a0
 ; RV32-SDAG-NEXT:    addi a1, a1, 257
-; RV32-SDAG-NEXT:    and a0, a0, a1
+; RV32-SDAG-NEXT:    andn a0, a1, a0
 ; RV32-SDAG-NEXT:    ret
 ;
 ; RV32-GISEL-LABEL: negadd_zero_low:
 ; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    lui a1, 526344
-; RV32-GISEL-NEXT:    addi a1, a1, 128
-; RV32-GISEL-NEXT:    lui a2, 1044464
-; RV32-GISEL-NEXT:    addi a2, a2, -257
-; RV32-GISEL-NEXT:    or a1, a0, a1
-; RV32-GISEL-NEXT:    add a1, a1, a2
-; RV32-GISEL-NEXT:    lui a2, 4112
-; RV32-GISEL-NEXT:    or a0, a1, a0
-; RV32-GISEL-NEXT:    addi a1, a2, 257
-; RV32-GISEL-NEXT:    srli a0, a0, 7
+; RV32-GISEL-NEXT:    lui a1, 4112
+; RV32-GISEL-NEXT:    addi a1, a1, 257
+; RV32-GISEL-NEXT:    orc.b a0, a0
 ; RV32-GISEL-NEXT:    andn a0, a1, a0
 ; RV32-GISEL-NEXT:    ret
 ;
@@ -101,46 +86,10 @@ define i32 @negadd_zero_low(i32 %x) {
 }
 
 define i32 @negadd_spread_mul(i32 %x) {
-; RV32-SDAG-LABEL: negadd_spread_mul:
-; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a1, 526344
-; RV32-SDAG-NEXT:    addi a1, a1, 128
-; RV32-SDAG-NEXT:    lui a2, 1044464
-; RV32-SDAG-NEXT:    or a1, a0, a1
-; RV32-SDAG-NEXT:    addi a2, a2, -257
-; RV32-SDAG-NEXT:    add a1, a1, a2
-; RV32-SDAG-NEXT:    or a0, a0, a1
-; RV32-SDAG-NEXT:    lui a1, 4112
-; RV32-SDAG-NEXT:    srli a0, a0, 7
-; RV32-SDAG-NEXT:    addi a1, a1, 257
-; RV32-SDAG-NEXT:    and a0, a0, a1
-; RV32-SDAG-NEXT:    orc.b a0, a0
-; RV32-SDAG-NEXT:    ret
-;
-; RV32-GISEL-LABEL: negadd_spread_mul:
-; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    addi sp, sp, -16
-; RV32-GISEL-NEXT:    .cfi_def_cfa_offset 16
-; RV32-GISEL-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32-GISEL-NEXT:    .cfi_offset ra, -4
-; RV32-GISEL-NEXT:    lui a1, 526344
-; RV32-GISEL-NEXT:    addi a1, a1, 128
-; RV32-GISEL-NEXT:    lui a2, 1044464
-; RV32-GISEL-NEXT:    addi a2, a2, -257
-; RV32-GISEL-NEXT:    or a1, a0, a1
-; RV32-GISEL-NEXT:    add a1, a1, a2
-; RV32-GISEL-NEXT:    lui a2, 4112
-; RV32-GISEL-NEXT:    or a0, a0, a1
-; RV32-GISEL-NEXT:    addi a1, a2, 257
-; RV32-GISEL-NEXT:    srli a0, a0, 7
-; RV32-GISEL-NEXT:    and a0, a0, a1
-; RV32-GISEL-NEXT:    li a1, 255
-; RV32-GISEL-NEXT:    call __mulsi3
-; RV32-GISEL-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32-GISEL-NEXT:    .cfi_restore ra
-; RV32-GISEL-NEXT:    addi sp, sp, 16
-; RV32-GISEL-NEXT:    .cfi_def_cfa_offset 0
-; RV32-GISEL-NEXT:    ret
+; RV32-LABEL: negadd_spread_mul:
+; RV32:       # %bb.0:
+; RV32-NEXT:    orc.b a0, a0
+; RV32-NEXT:    ret
 ;
 ; RV32-NOZBB-LABEL: negadd_spread_mul:
 ; RV32-NOZBB:       # %bb.0:
@@ -168,23 +117,10 @@ define i32 @negadd_spread_mul(i32 %x) {
 }
 
 define i32 @negadd_spread_sub(i32 %x) {
-; RV32-SDAG-LABEL: negadd_spread_sub:
-; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a1, 526344
-; RV32-SDAG-NEXT:    orc.b a0, a0
-; RV32-SDAG-NEXT:    addi a1, a1, 128
-; RV32-SDAG-NEXT:    and a0, a0, a1
-; RV32-SDAG-NEXT:    orc.b a0, a0
-; RV32-SDAG-NEXT:    ret
-;
-; RV32-GISEL-LABEL: negadd_spread_sub:
-; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    lui a1, 526344
-; RV32-GISEL-NEXT:    addi a1, a1, 128
-; RV32-GISEL-NEXT:    orc.b a0, a0
-; RV32-GISEL-NEXT:    and a0, a0, a1
-; RV32-GISEL-NEXT:    orc.b a0, a0
-; RV32-GISEL-NEXT:    ret
+; RV32-LABEL: negadd_spread_sub:
+; RV32:       # %bb.0:
+; RV32-NEXT:    orc.b a0, a0
+; RV32-NEXT:    ret
 ;
 ; RV32-NOZBB-LABEL: negadd_spread_sub:
 ; RV32-NOZBB:       # %bb.0:
@@ -213,26 +149,18 @@ define i32 @negadd_spread_sub(i32 %x) {
 define i32 @add_nonzero(i32 %x) {
 ; RV32-SDAG-LABEL: add_nonzero:
 ; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a1, 522232
-; RV32-SDAG-NEXT:    addi a1, a1, -129
-; RV32-SDAG-NEXT:    and a2, a0, a1
-; RV32-SDAG-NEXT:    add a1, a2, a1
-; RV32-SDAG-NEXT:    lui a2, 526344
-; RV32-SDAG-NEXT:    or a0, a1, a0
-; RV32-SDAG-NEXT:    addi a1, a2, 128
+; RV32-SDAG-NEXT:    lui a1, 526344
+; RV32-SDAG-NEXT:    orc.b a0, a0
+; RV32-SDAG-NEXT:    addi a1, a1, 128
 ; RV32-SDAG-NEXT:    and a0, a0, a1
 ; RV32-SDAG-NEXT:    ret
 ;
 ; RV32-GISEL-LABEL: add_nonzero:
 ; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    lui a1, 522232
-; RV32-GISEL-NEXT:    addi a1, a1, -129
-; RV32-GISEL-NEXT:    and a2, a0, a1
-; RV32-GISEL-NEXT:    lui a3, 526344
-; RV32-GISEL-NEXT:    add a1, a2, a1
-; RV32-GISEL-NEXT:    addi a2, a3, 128
-; RV32-GISEL-NEXT:    or a0, a1, a0
-; RV32-GISEL-NEXT:    and a0, a0, a2
+; RV32-GISEL-NEXT:    lui a1, 526344
+; RV32-GISEL-NEXT:    addi a1, a1, 128
+; RV32-GISEL-NEXT:    orc.b a0, a0
+; RV32-GISEL-NEXT:    and a0, a0, a1
 ; RV32-GISEL-NEXT:    ret
 ;
 ; RV32-NOZBB-LABEL: add_nonzero:
@@ -256,28 +184,20 @@ define i32 @add_nonzero(i32 %x) {
 define i32 @eq_canonical(i32 %x, i32 %y) {
 ; RV32-SDAG-LABEL: eq_canonical:
 ; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a2, 522232
 ; RV32-SDAG-NEXT:    xor a0, a0, a1
-; RV32-SDAG-NEXT:    addi a1, a2, -129
-; RV32-SDAG-NEXT:    and a2, a0, a1
-; RV32-SDAG-NEXT:    add a1, a2, a1
-; RV32-SDAG-NEXT:    lui a2, 526344
-; RV32-SDAG-NEXT:    or a0, a0, a1
-; RV32-SDAG-NEXT:    addi a1, a2, 128
+; RV32-SDAG-NEXT:    lui a1, 526344
+; RV32-SDAG-NEXT:    orc.b a0, a0
+; RV32-SDAG-NEXT:    addi a1, a1, 128
 ; RV32-SDAG-NEXT:    andn a0, a1, a0
 ; RV32-SDAG-NEXT:    ret
 ;
 ; RV32-GISEL-LABEL: eq_canonical:
 ; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    lui a2, 522232
-; RV32-GISEL-NEXT:    addi a2, a2, -129
+; RV32-GISEL-NEXT:    lui a2, 526344
 ; RV32-GISEL-NEXT:    xor a0, a0, a1
-; RV32-GISEL-NEXT:    and a1, a0, a2
-; RV32-GISEL-NEXT:    lui a3, 526344
-; RV32-GISEL-NEXT:    add a1, a1, a2
-; RV32-GISEL-NEXT:    addi a2, a3, 128
-; RV32-GISEL-NEXT:    or a0, a0, a1
-; RV32-GISEL-NEXT:    andn a0, a2, a0
+; RV32-GISEL-NEXT:    addi a1, a2, 128
+; RV32-GISEL-NEXT:    orc.b a0, a0
+; RV32-GISEL-NEXT:    andn a0, a1, a0
 ; RV32-GISEL-NEXT:    ret
 ;
 ; RV32-NOZBB-LABEL: eq_canonical:
@@ -303,42 +223,10 @@ define i32 @eq_canonical(i32 %x, i32 %y) {
 }
 
 define i32 @spread_shift_then_mask(i32 %x) {
-; RV32-SDAG-LABEL: spread_shift_then_mask:
-; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a1, 522232
-; RV32-SDAG-NEXT:    addi a1, a1, -129
-; RV32-SDAG-NEXT:    and a2, a0, a1
-; RV32-SDAG-NEXT:    add a1, a2, a1
-; RV32-SDAG-NEXT:    or a0, a0, a1
-; RV32-SDAG-NEXT:    lui a1, 4112
-; RV32-SDAG-NEXT:    srli a0, a0, 7
-; RV32-SDAG-NEXT:    addi a1, a1, 257
-; RV32-SDAG-NEXT:    and a0, a0, a1
-; RV32-SDAG-NEXT:    orc.b a0, a0
-; RV32-SDAG-NEXT:    ret
-;
-; RV32-GISEL-LABEL: spread_shift_then_mask:
-; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    addi sp, sp, -16
-; RV32-GISEL-NEXT:    .cfi_def_cfa_offset 16
-; RV32-GISEL-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32-GISEL-NEXT:    .cfi_offset ra, -4
-; RV32-GISEL-NEXT:    lui a1, 522232
-; RV32-GISEL-NEXT:    addi a1, a1, -129
-; RV32-GISEL-NEXT:    and a2, a0, a1
-; RV32-GISEL-NEXT:    add a1, a2, a1
-; RV32-GISEL-NEXT:    lui a2, 4112
-; RV32-GISEL-NEXT:    or a0, a0, a1
-; RV32-GISEL-NEXT:    addi a1, a2, 257
-; RV32-GISEL-NEXT:    srli a0, a0, 7
-; RV32-GISEL-NEXT:    and a0, a0, a1
-; RV32-GISEL-NEXT:    li a1, 255
-; RV32-GISEL-NEXT:    call __mulsi3
-; RV32-GISEL-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32-GISEL-NEXT:    .cfi_restore ra
-; RV32-GISEL-NEXT:    addi sp, sp, 16
-; RV32-GISEL-NEXT:    .cfi_def_cfa_offset 0
-; RV32-GISEL-NEXT:    ret
+; RV32-LABEL: spread_shift_then_mask:
+; RV32:       # %bb.0:
+; RV32-NEXT:    orc.b a0, a0
+; RV32-NEXT:    ret
 ;
 ; RV32-NOZBB-LABEL: spread_shift_then_mask:
 ; RV32-NOZBB:       # %bb.0:
@@ -364,31 +252,10 @@ define i32 @spread_shift_then_mask(i32 %x) {
 }
 
 define i32 @spread_sub(i32 %x) {
-; RV32-SDAG-LABEL: spread_sub:
-; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a1, 522232
-; RV32-SDAG-NEXT:    addi a1, a1, -129
-; RV32-SDAG-NEXT:    and a2, a0, a1
-; RV32-SDAG-NEXT:    add a1, a2, a1
-; RV32-SDAG-NEXT:    lui a2, 526344
-; RV32-SDAG-NEXT:    or a0, a0, a1
-; RV32-SDAG-NEXT:    addi a1, a2, 128
-; RV32-SDAG-NEXT:    and a0, a0, a1
-; RV32-SDAG-NEXT:    orc.b a0, a0
-; RV32-SDAG-NEXT:    ret
-;
-; RV32-GISEL-LABEL: spread_sub:
-; RV32-GISEL:       # %bb.0:
-; RV32-GISEL-NEXT:    lui a1, 522232
-; RV32-GISEL-NEXT:    addi a1, a1, -129
-; RV32-GISEL-NEXT:    and a2, a0, a1
-; RV32-GISEL-NEXT:    lui a3, 526344
-; RV32-GISEL-NEXT:    add a1, a2, a1
-; RV32-GISEL-NEXT:    addi a2, a3, 128
-; RV32-GISEL-NEXT:    or a0, a0, a1
-; RV32-GISEL-NEXT:    and a0, a0, a2
-; RV32-GISEL-NEXT:    orc.b a0, a0
-; RV32-GISEL-NEXT:    ret
+; RV32-LABEL: spread_sub:
+; RV32:       # %bb.0:
+; RV32-NEXT:    orc.b a0, a0
+; RV32-NEXT:    ret
 ;
 ; RV32-NOZBB-LABEL: spread_sub:
 ; RV32-NOZBB:       # %bb.0:
@@ -417,17 +284,13 @@ define i32 @spread_sub(i32 %x) {
 define i32 @loop_add(ptr %p, i32 %count) {
 ; RV32-LABEL: loop_add:
 ; RV32:       # %bb.0: # %entry
-; RV32-NEXT:    lui a2, 522232
-; RV32-NEXT:    lui a4, 526344
-; RV32-NEXT:    addi a3, a2, -129
-; RV32-NEXT:    addi a4, a4, 128
+; RV32-NEXT:    lui a3, 526344
+; RV32-NEXT:    addi a3, a3, 128
 ; RV32-NEXT:  .LBB8_1: # %loop
 ; RV32-NEXT:    # =>This Inner Loop Header: Depth=1
 ; RV32-NEXT:    lw a2, 0(a0)
-; RV32-NEXT:    and a5, a2, a3
-; RV32-NEXT:    add a5, a5, a3
-; RV32-NEXT:    or a2, a2, a5
-; RV32-NEXT:    and a2, a2, a4
+; RV32-NEXT:    orc.b a2, a2
+; RV32-NEXT:    and a2, a2, a3
 ; RV32-NEXT:    addi a1, a1, -1
 ; RV32-NEXT:    sw a2, 0(a0)
 ; RV32-NEXT:    addi a0, a0, 4
@@ -522,17 +385,11 @@ define i32 @inexact_zero(i32 %x) {
 define i32 @pack_equal(i32 %x, i32 %y) {
 ; RV32-SDAG-LABEL: pack_equal:
 ; RV32-SDAG:       # %bb.0:
-; RV32-SDAG-NEXT:    lui a2, 522232
+; RV32-SDAG-NEXT:    lui a2, 4112
 ; RV32-SDAG-NEXT:    xor a0, a0, a1
-; RV32-SDAG-NEXT:    addi a1, a2, -129
-; RV32-SDAG-NEXT:    and a2, a0, a1
-; RV32-SDAG-NEXT:    add a1, a2, a1
-; RV32-SDAG-NEXT:    or a0, a1, a0
-; RV32-SDAG-NEXT:    lui a1, 4112
-; RV32-SDAG-NEXT:    not a0, a0
-; RV32-SDAG-NEXT:    addi a1, a1, 257
-; RV32-SDAG-NEXT:    srli a0, a0, 7
-; RV32-SDAG-NEXT:    and a0, a0, a1
+; RV32-SDAG-NEXT:    addi a1, a2, 257
+; RV32-SDAG-NEXT:    orc.b a0, a0
+; RV32-SDAG-NEXT:    andn a0, a1, a0
 ; RV32-SDAG-NEXT:    slli a1, a0, 10
 ; RV32-SDAG-NEXT:    slli a2, a0, 3
 ; RV32-SDAG-NEXT:    slli a3, a0, 17
@@ -549,16 +406,11 @@ define i32 @pack_equal(i32 %x, i32 %y) {
 ; RV32-GISEL-NEXT:    .cfi_def_cfa_offset 16
 ; RV32-GISEL-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32-GISEL-NEXT:    .cfi_offset ra, -4
-; RV32-GISEL-NEXT:    lui a2, 522232
-; RV32-GISEL-NEXT:    addi a2, a2, -129
+; RV32-GISEL-NEXT:    lui a2, 4112
+; RV32-GISEL-NEXT:    addi a2, a2, 257
 ; RV32-GISEL-NEXT:    xor a0, a0, a1
-; RV32-GISEL-NEXT:    and a1, a0, a2
-; RV32-GISEL-NEXT:    lui a3, 4112
-; RV32-GISEL-NEXT:    add a1, a1, a2
-; RV32-GISEL-NEXT:    addi a2, a3, 257
-; RV32-GISEL-NEXT:    or a0, a1, a0
 ; RV32-GISEL-NEXT:    lui a1, 4128
-; RV32-GISEL-NEXT:    srli a0, a0, 7
+; RV32-GISEL-NEXT:    orc.b a0, a0
 ; RV32-GISEL-NEXT:    addi a1, a1, 1032
 ; RV32-GISEL-NEXT:    andn a0, a2, a0
 ; RV32-GISEL-NEXT:    call __mulsi3
