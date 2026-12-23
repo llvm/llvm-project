@@ -13,6 +13,7 @@
 #include "mlir/Dialect/XeGPU/uArch/uArchBase.h"
 #include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
 #include "mlir/IR/PatternMatch.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 
 #define DEBUG_TYPE "xegpu-array-length-optimization"
@@ -39,31 +40,58 @@ static int64_t getSubgroupSize(Operation *op) {
   return targetUArch->getSubgroupSize();
 }
 
-/// Helper to compute array_length from FCD and subgroup size.
-/// TODO: Currently, we are only allowing subgroupSize as our new FCD for LANE
-/// level distribution simplicity. But it can be different, and in the future,
-/// we can add that support.
-static int64_t computeArrayLength(int64_t fcdSize, int64_t subgroupSize) {
-  if (fcdSize <= subgroupSize)
-    return 1;
-  return fcdSize / subgroupSize;
-}
-
 /// Check if a 2D `xegpu.create_nd_tdesc` can be optimized into an
 /// array-length-enabled descriptor. Applies only when the FCD is an integer
-/// multiple of the subgroup size larger than the subgroup size itself and the
+/// multiple of the proposed block width larger than the block itself and the
 /// tensor desc does not already carry an array_length.
 static bool needsOptimization(xegpu::TensorDescType tdescType,
-                              int64_t subgroupSize) {
+                              int64_t blockWidth) {
   auto shape = tdescType.getShape();
   if (shape.size() != 2)
     return false;
 
   int64_t fcd = shape[1];
-  if (fcd % subgroupSize != 0)
+  if (fcd % blockWidth != 0)
     return false;
 
-  return fcd > subgroupSize && tdescType.getArrayLength() == 1;
+  return fcd > blockWidth && tdescType.getArrayLength() == 1;
+}
+
+/// Select a block wide enough for every lane to keep its run of bytes.
+/// Keep the existing subgroup-width path for other layouts.
+static int64_t getArrayBlockWidth(xegpu::TensorDescType desc,
+                                  int64_t subgroupSize) {
+  auto layout = desc.getLayoutAttr();
+  unsigned elementBits = desc.getElementTypeBitWidth();
+  if (!layout || desc.getRank() != 2 || (elementBits != 8 && elementBits != 4))
+    return subgroupSize;
+
+  auto laneLayout = layout.getEffectiveLaneLayoutAsInt();
+  auto laneData = layout.getEffectiveLaneDataAsInt();
+  if (laneLayout != ArrayRef<int64_t>({1, subgroupSize}) ||
+      laneData.size() != 2 || laneData[0] != 1 || laneData[1] <= 1)
+    return subgroupSize;
+
+  int64_t width = subgroupSize * laneData[1];
+  if (!needsOptimization(desc, width))
+    return subgroupSize;
+
+  // The plain 4-bit lowering supports exactly two blocks, with four
+  // elements per lane in each block.
+  if (elementBits == 4 && (laneData[1] != 4 || desc.getDimSize(1) / width != 2))
+    return subgroupSize;
+
+  xegpu::uArch::Subgroup2DBlockLoadInstruction load;
+  auto shapes = load.getBlockWidthHeightCount(desc.getElementType());
+  if (!shapes)
+    return subgroupSize;
+  auto [widths, heights, counts] = *shapes;
+  auto shape = desc.getShape();
+  if (!llvm::is_contained(widths, width) ||
+      !llvm::is_contained(heights, shape[0]) ||
+      !llvm::is_contained(counts, shape[1] / width))
+    return subgroupSize;
+  return width;
 }
 
 /// Returns true if `loadOp` carries a non-identity transpose attribute. A
@@ -140,12 +168,12 @@ public:
 
   LogicalResult matchAndRewrite(xegpu::CreateNdDescOp op,
                                 PatternRewriter &rewriter) const override {
-    // sub-byte type is not supported for now.
-    if (op.getType().getElementTypeBitWidth() < 8)
-      return failure();
     int64_t subgroupSize = getSubgroupSize(op);
     auto tdescType = op.getType();
-    if (!needsOptimization(tdescType, subgroupSize))
+    int64_t blockWidth = getArrayBlockWidth(tdescType, subgroupSize);
+    if (tdescType.getElementTypeBitWidth() < 8 && blockWidth == subgroupSize)
+      return failure();
+    if (!needsOptimization(tdescType, blockWidth))
       return failure();
 
     // A transpose lane layout marks this descriptor as a candidate for the
@@ -165,8 +193,8 @@ public:
     }
 
     auto shape = tdescType.getShape();
-    int64_t arrayLength = computeArrayLength(shape[1], subgroupSize);
-    SmallVector<int64_t> newShape = {shape[0], shape[1] / arrayLength};
+    int64_t arrayLength = shape[1] / blockWidth;
+    SmallVector<int64_t> newShape = {shape[0], blockWidth};
     if (auto layout = tdescType.getLayoutAttr();
         layout && !layout.isDistributable(newShape))
       return failure();
@@ -179,6 +207,8 @@ public:
     SmallVector<xegpu::LoadNdOp> loadOps;
     for (Operation *descriptorUser : op.getResult().getUsers()) {
       if (auto prefetchOp = dyn_cast<xegpu::PrefetchNdOp>(descriptorUser)) {
+        if (blockWidth != subgroupSize)
+          return failure();
         if (auto layout = prefetchOp.getAnchorLayout();
             layout && !layout.isDistributable(newShape))
           return failure();
@@ -186,7 +216,8 @@ public:
       }
 
       auto loadOp = dyn_cast<xegpu::LoadNdOp>(descriptorUser);
-      if (!loadOp)
+      if (!loadOp ||
+          (blockWidth != subgroupSize && loadOp.getPacked().value_or(false)))
         return failure();
 
       if (auto layout = loadOp.getAnchorLayout();

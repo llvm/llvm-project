@@ -346,3 +346,16 @@ gpu.module @test_kernel [#xevm.target<chip = "pvc">] {
     gpu.return
   }
 }
+
+// -----
+
+!desc = !xegpu.tensor_desc<32x64xf4E2M1FN, #xegpu.block_tdesc_attr<array_length = 2>>
+gpu.module @test_kernel {
+  gpu.func @wide_fp4_load_odd_column(%src: memref<64x256xf4E2M1FN>) kernel {
+    %desc = xegpu.create_nd_tdesc %src : memref<64x256xf4E2M1FN> -> !desc
+    // expected-error@+2 {{wide FP4 load requires a byte-aligned column offset}}
+    // expected-error@+1 {{failed to legalize operation 'xegpu.load_nd'}}
+    %v = xegpu.load_nd %desc[0, 1] : !desc -> vector<256xf4E2M1FN>
+    gpu.return
+  }
+}

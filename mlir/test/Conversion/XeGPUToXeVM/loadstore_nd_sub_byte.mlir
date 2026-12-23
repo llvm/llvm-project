@@ -129,4 +129,19 @@ gpu.module @load_store_check {
         vector.store %row_loaded, %dstte[%row, %c0] : memref<64x128xi4>, vector<2xi4>
         gpu.return
     }
+
+    // CHECK-LABEL: gpu.func @load_wide_fp4_a
+    gpu.func @load_wide_fp4_a(%src: memref<64x256xf4E2M1FN>) -> vector<256xf4E2M1FN> {
+        // CHECK-DAG: %[[WIDTH:.*]] = arith.constant 128 : i32
+        // CHECK-DAG: %[[HEIGHT:.*]] = arith.constant 64 : i32
+        // CHECK-DAG: %[[X:.*]] = arith.constant 32 : i32
+        // CHECK-DAG: %[[Y:.*]] = arith.constant 8 : i32
+        %desc = xegpu.create_nd_tdesc %src : memref<64x256xf4E2M1FN> -> !xegpu.tensor_desc<32x64xf4E2M1FN, #xegpu.block_tdesc_attr<array_length = 2>>
+        // CHECK: %[[LOAD:.*]] = xevm.blockload2d %{{.*}}, %[[WIDTH]], %[[HEIGHT]], %[[WIDTH]], %[[X]], %[[Y]]
+        // CHECK-SAME: elem_size_in_bits = 8 : i32, pack_register = false, tile_height = 32 : i32, tile_width = 32 : i32, transpose = false, v_blocks = 2 : i32
+        // CHECK-SAME: -> vector<128xi8>
+        // CHECK: vector.bitcast %[[LOAD]] : vector<128xi8> to vector<256xf4E2M1FN>
+        %data = xegpu.load_nd %desc[8, 64] : !xegpu.tensor_desc<32x64xf4E2M1FN, #xegpu.block_tdesc_attr<array_length = 2>> -> vector<256xf4E2M1FN>
+        gpu.return %data : vector<256xf4E2M1FN>
+    }
 }
