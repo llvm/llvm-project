@@ -15,8 +15,6 @@ define void @test_top4mxbsups_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %zm
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top4mxbsups $27, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -60,8 +58,6 @@ define void @test_top4mxbusps_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %zm
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top4mxbusps $27, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -105,8 +101,6 @@ define void @test_top4mxbuups_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %zm
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top4mxbuups $27, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -150,8 +144,6 @@ define void @test_top8fmxbf4ps_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %z
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top8fmxbf4ps $91, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -195,8 +187,6 @@ define void @test_top8fmxnssps_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %z
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top8fmxnssps $91, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -240,8 +230,6 @@ define void @test_top8fmxnsups_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %z
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top8fmxnsups $91, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -285,8 +273,6 @@ define void @test_top8fmxnusps_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %z
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top8fmxnusps $91, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -330,8 +316,6 @@ define void @test_top8fmxnuups_internal(ptr %out, <64 x i8> %zmm_a, <64 x i8> %z
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top8fmxnuups $91, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    tilemovrow $0, %tmm0, %zmm0
@@ -375,8 +359,6 @@ define void @test_acev2_chain(ptr %out, <64 x i8> %zmm_a, <64 x i8> %zmm_b) {
 ; CHECK-NEXT:    vmovups %zmm2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    movb $2, -{{[0-9]+}}(%rsp)
 ; CHECK-NEXT:    ldtilecfg -{{[0-9]+}}(%rsp)
-; CHECK-NEXT:    movw $64, %ax
-; CHECK-NEXT:    movw $16, %cx
 ; CHECK-NEXT:    tilezero %tmm0
 ; CHECK-NEXT:    top4mxbsups $0, %zmm1, %zmm0, %tmm0
 ; CHECK-NEXT:    top4mxbusps $0, %zmm1, %zmm0, %tmm0
