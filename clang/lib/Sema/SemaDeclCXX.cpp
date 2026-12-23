@@ -393,6 +393,7 @@ Sema::ActOnParamDefaultArgument(Decl *param, SourceLocation EqualLoc,
     return ActOnParamDefaultArgumentError(param, EqualLoc, DefaultArg);
 
   SetParamDefaultArgument(Param, DefaultArg, EqualLoc);
+  CheckSafeCxxDefaultArgument(Param, DefaultArg);
 }
 
 void Sema::ActOnParamUnparsedDefaultArgument(Decl *param,

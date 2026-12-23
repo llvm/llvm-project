@@ -4361,6 +4361,13 @@ def err_safecxx_change_through_shared_borrow : Error<
   "reached through a shared borrow">;
 def err_safecxx_borrow_out_of_scope : Error<
   "%select{'%1'|a temporary}0 goes out of scope while it is still borrowed">;
+def err_safecxx_thread_local_borrow : Error<
+  "%select{'%1' is thread_local|a temporary has thread storage duration}0, so "
+  "a borrow of it must end before the %select{function returns|"
+  "initialization is complete}2">;
+def note_safecxx_thread_local_borrow : Note<
+  "the borrow could reach another thread and be used after this thread has "
+  "ended and destroyed %select{'%1'|the temporary}0">;
 def err_safecxx_lifetime_too_short : Error<
   "lifetime may not live long enough: %0 must outlive %1">;
 def note_safecxx_declare_outlives : Note<

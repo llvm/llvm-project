@@ -3502,6 +3502,7 @@ bool Sema::SubstDefaultArgument(
 
   // Remember the instantiated default argument.
   Param->setDefaultArg(Result.getAs<Expr>());
+  CheckSafeCxxDefaultArgument(Param, Result.getAs<Expr>());
 
   return false;
 }

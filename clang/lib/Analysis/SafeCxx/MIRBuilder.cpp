@@ -482,10 +482,13 @@ void Builder::markReadConditional(const Expr *E, bool Shared) {
 }
 
 void Builder::prepareVar(const VarDecl *VD) {
-  if (!VD->hasLocalStorage() || !VD->getInit())
+  if (!VD->getInit())
     return;
   const Expr *Init = VD->getInit();
-  if (!VD->getType()->isReferenceType() && Init->isPRValue())
+  // lowerDecl assigns the initializer of any other variable, and marks the
+  // assignment.
+  if (VD->hasLocalStorage() && !VD->getType()->isReferenceType() &&
+      Init->isPRValue())
     setTarget(Init, {Target::Var, VD});
   prepare(Init);
 }
@@ -1722,8 +1725,18 @@ void Builder::initialize(Place Dest, const Expr *Init, bool IsReference,
 void Builder::lowerDecl(const DeclStmt *DS) {
   for (const Decl *D : DS->decls()) {
     const auto *VD = dyn_cast<VarDecl>(D);
-    if (!VD || !VD->hasLocalStorage())
+    if (!VD)
       continue;
+    if (!VD->hasLocalStorage()) {
+      const Expr *Init = VD->getInit();
+      if (!Init)
+        continue;
+      initialize(Place(localFor(VD)), Init, VD->getType()->isReferenceType(),
+                 VD->getLocation(), DS);
+      if (!Cur->Statements.empty() && Cur->Statements.back().Origin == DS)
+        Cur->Statements.back().InitializesNonLocal = true;
+      continue;
+    }
     if (MatchOperandVars.count(VD)) {
       lowerMatchOperand(VD, DS);
       continue;
@@ -2143,7 +2156,22 @@ bool Builder::build(Stmt *BodyStmt) {
       }
     }
   }
+
+  // A borrow of a thread_local variable, or of a temporary that lives as long
+  // as one, ends by the time the function returns.
+  Cur = &B.Blocks[Ids[&Cfg->getExit()]];
+  for (LocalId L = 0, E = B.Locals.size(); L != E; ++L)
+    if (isThreadLocal(B.Locals[L]))
+      emitPlaceStatement(Statement::StorageDead, Place(L),
+                         BodyStmt->getEndLoc(), nullptr);
   return true;
+}
+
+bool clang::safecxx::mir::isThreadLocal(const Local &L) {
+  if (const auto *VD = dyn_cast_or_null<VarDecl>(L.Decl))
+    return L.K == Local::NonLocal && VD->getTLSKind() != VarDecl::TLS_None;
+  const auto *MTE = dyn_cast_or_null<MaterializeTemporaryExpr>(L.Origin);
+  return MTE && MTE->getStorageDuration() == SD_Thread;
 }
 
 // Keep this in step with Builder::lowerImpl and with the statements the CFG

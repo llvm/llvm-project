@@ -65,7 +65,9 @@ struct Local {
     Temp,
     /// A variable that isn't local to the function (static storage, a
     /// captured variable) or a string literal. Always initialized; its
-    /// storage never ends within the function.
+    /// storage doesn't end within the function, but that of a thread_local
+    /// variable is taken to end as the function returns: the thread may end
+    /// at any time after that, and other threads go on.
     NonLocal,
   };
   Kind K;
@@ -261,6 +263,10 @@ struct Statement {
   /// a destructor: that local, which the call gives a new value without
   /// reading the old one.
   std::optional<LocalId> Overwritten;
+  /// For an Assign: it initializes a variable with static or thread storage
+  /// duration. That happens once however often control passes it, so it
+  /// doesn't overwrite a value that a borrow refers to.
+  bool InitializesNonLocal = false;
 };
 
 struct Terminator {
@@ -326,6 +332,10 @@ bool isModelled(const ASTContext &Ctx, const Stmt *S);
 /// be in a dependent context), to MIR. The body is passed separately because
 /// Sema checks a definition before attaching its body. Returns null if Clang
 /// can't build a CFG for it.
+/// Whether \p L stands for a thread_local variable, or for a temporary that
+/// lives as long as one.
+bool isThreadLocal(const Local &L);
+
 std::unique_ptr<Body> buildMIR(ASTContext &Ctx, const FunctionDecl *FD,
                                Stmt *FnBody);
 

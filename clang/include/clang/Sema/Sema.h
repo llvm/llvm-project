@@ -9591,6 +9591,16 @@ public:
   /// Safe and unsafe functions alike are checked.
   void CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body);
 
+  /// Safe C++: checks the borrows in the initializer of \p VD, a variable
+  /// with static or thread storage duration that isn't local to a function,
+  /// as they are checked in a function's body.
+  void CheckSafeCxxNonLocalInitializer(VarDecl *VD);
+
+  /// Safe C++: checks a default argument of a parameter whose type has
+  /// lifetimes. It is evaluated at every call, where the lifetime wanted
+  /// isn't known here, so a borrow in it must be good for /static.
+  void CheckSafeCxxDefaultArgument(ParmVarDecl *Param, Expr *Arg);
+
   /// Safe C++: default-initialization at \p Loc by \p Ctor (not preceded by
   /// zero-initialization) must not leave a member without a value. A
   /// non-trivial defaulted default constructor initializes only the members
@@ -9608,6 +9618,10 @@ public:
   /// Safe C++: whether initialization analysis or borrow checking is
   /// reporting; its errors aren't recorded in SafeCxxErrorLocs.
   bool SafeCxxChecking = false;
+
+  /// Whether what is being checked is an initializer rather than a function's
+  /// body (see CheckSafeCxxNonLocalInitializer).
+  bool SafeCxxCheckingInitializer = false;
 
   /// Safe C++: check the condition of a 'safe(expr)' specifier. Returns the
   /// condition to store in the function type when it is value-dependent, or

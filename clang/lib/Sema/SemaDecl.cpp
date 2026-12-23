@@ -15393,6 +15393,9 @@ void Sema::CheckCompleteVariableDeclaration(VarDecl *var) {
   QualType baseType = Context.getBaseElementType(type);
   bool HasConstInit = true;
 
+  if (IsGlobal)
+    CheckSafeCxxNonLocalInitializer(var);
+
   if (getLangOpts().C23 && var->isConstexpr() && !Init)
     Diag(var->getLocation(), diag::err_constexpr_var_requires_const_init)
         << var;

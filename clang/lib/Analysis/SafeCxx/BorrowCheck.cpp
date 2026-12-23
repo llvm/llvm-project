@@ -360,7 +360,7 @@ void Checker::collect(const Statement &S) {
     default:
       break;
     }
-    if (S.Dest)
+    if (S.Dest && !S.InitializesNonLocal)
       add(BorrowConflict::Write, *S.Dest, Depth::Shallow, Loc);
     break;
   }

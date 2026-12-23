@@ -1879,6 +1879,45 @@ public:
 };
 } // namespace
 
+void Sema::CheckSafeCxxNonLocalInitializer(VarDecl *VD) {
+  const Expr *Init = VD->getInit();
+  if (!Init || Init->containsErrors() || Init->isInstantiationDependent() ||
+      VD->isConstexpr() || VD->isTemplated() ||
+      VD->getType()->isDependentType() ||
+      !PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                  VD->getLocation()))
+    return;
+  // The initializer runs as if in a function of its own.
+  QualType T = Context.getFunctionType(Context.VoidTy, {},
+                                       FunctionProtoType::ExtProtoInfo());
+  SourceLocation Begin = VD->getBeginLoc(), End = VD->getEndLoc();
+  FunctionDecl *FD = FunctionDecl::Create(
+      Context, Context.getTranslationUnitDecl(), Begin, VD->getLocation(),
+      VD->getDeclName(), T, Context.getTrivialTypeSourceInfo(T, Begin),
+      SC_Static);
+  FD->setRangeEnd(End);
+  Stmt *DS = new (Context) DeclStmt(DeclGroupRef(VD), Begin, End);
+  llvm::SaveAndRestore Checking(SafeCxxCheckingInitializer, true);
+  CheckSafeCxxFunctionDefinition(
+      FD, CompoundStmt::Create(Context, DS, FPOptionsOverride(), Begin, End));
+}
+
+void Sema::CheckSafeCxxDefaultArgument(ParmVarDecl *Param, Expr *Arg) {
+  QualType T = Param->getType();
+  if (T->isDependentType() || Param->isInvalidDecl())
+    return;
+  SmallVector<LifetimeArg, 4> Lifetimes;
+  Context.collectLifetimeArgs(T, Lifetimes);
+  if (Lifetimes.empty())
+    return;
+  auto *VD = VarDecl::Create(Context, Context.getTranslationUnitDecl(),
+                             Param->getBeginLoc(), Param->getLocation(),
+                             Param->getIdentifier(), T,
+                             Param->getTypeSourceInfo(), SC_Static);
+  VD->setInit(Arg);
+  CheckSafeCxxNonLocalInitializer(VD);
+}
+
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   // As in rustc, a function with errors of its own isn't checked: its body
   // may hold unresolved expressions, which the CFG builder can't handle.
@@ -2060,6 +2099,14 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
         }
         const safecxx::mir::Loan &L = Regions.getLoans()[C.Loan];
         std::string Borrowed = safecxx::mir::describePlace(*MIR, L.P);
+        if (C.Access == safecxx::mir::BorrowConflict::StorageDead &&
+            safecxx::mir::isThreadLocal(MIR->Locals[C.AccessPlace.Local])) {
+          Diag(L.Loc, diag::err_safecxx_thread_local_borrow)
+              << Accessed.empty() << Accessed << SafeCxxCheckingInitializer;
+          Diag(L.Loc, diag::note_safecxx_thread_local_borrow)
+              << Accessed.empty() << Accessed;
+          return;
+        }
         if (C.Access == safecxx::mir::BorrowConflict::StorageDead)
           Diag(C.Loc, diag::err_safecxx_borrow_out_of_scope)
               << Accessed.empty() << Accessed;
