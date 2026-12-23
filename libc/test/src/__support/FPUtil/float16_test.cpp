@@ -33,6 +33,24 @@ static constexpr uint16_t NEG_START = 0x8000U;
 static constexpr uint16_t NEG_STOP = 0xfc00U;
 
 using MPFRNumber = LIBC_NAMESPACE::testing::mpfr::MPFRNumber;
+using LIBC_NAMESPACE::fputil::testing::RoundingMode;
+
+// Wide enough for sums, products and quotients of Float16 values to round
+// only once, when converted to Float16.
+static constexpr unsigned int MPFR_PREC = 128;
+
+static MPFRNumber mpfr(Float16 x, RoundingMode mode) {
+  return MPFRNumber(x, MPFR_PREC, mode);
+}
+
+// Checks `actual` against `expected(mode)` in each rounding mode. Both are
+// evaluated under that mode, so `actual` must be the computation itself, not a
+// precomputed value.
+#define EXPECT_FLOAT16_ALL_ROUNDING(expected, actual)                          \
+  EXPECT_FP_EQ_ALL_ROUNDING((expected)(RoundingMode::Nearest),                 \
+                            (expected)(RoundingMode::Upward),                  \
+                            (expected)(RoundingMode::Downward),                \
+                            (expected)(RoundingMode::TowardZero), (actual))
 
 TEST_F(LlvmLibcFloat16ConversionTest, ToFloatPositiveRange) {
   for (uint16_t bits = POS_START; bits <= POS_STOP; bits++) {
@@ -44,10 +62,9 @@ TEST_F(LlvmLibcFloat16ConversionTest, ToFloatPositiveRange) {
     EXPECT_FP_EQ_ALL_ROUNDING(mpfr_float, static_cast<float>(f16_num));
 
     // float to float16
-    Float16 f16_from_float{mpfr_float};
     MPFRNumber mpfr_num_2{mpfr_float};
     Float16 mpfr_f16 = mpfr_num_2.as<Float16>();
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, f16_from_float);
+    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, Float16(mpfr_float));
   }
 }
 
@@ -61,19 +78,32 @@ TEST_F(LlvmLibcFloat16ConversionTest, ToFloatNegativeRange) {
     EXPECT_FP_EQ_ALL_ROUNDING(mpfr_float, static_cast<float>(f16_num));
 
     // float to float16
-    Float16 f16_from_float{mpfr_float};
     MPFRNumber mpfr_num_2{mpfr_float};
     Float16 mpfr_f16 = mpfr_num_2.as<Float16>();
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, f16_from_float);
+    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, Float16(mpfr_float));
   }
 }
 
 TEST_F(LlvmLibcFloat16ConversionTest, FromInteger) {
+  auto check = [](int i) {
+    auto expected = [i](RoundingMode mode) {
+      return MPFRNumber(i, MPFR_PREC, mode).as<Float16>();
+    };
+    EXPECT_FLOAT16_ALL_ROUNDING(expected, Float16(i));
+  };
+  // Small integers are exact in Float16.
   constexpr int RANGE = 1'234;
-  for (int i = -RANGE; i <= RANGE; i++) {
-    Float16 mpfr_f16 = MPFRNumber(i).as<Float16>();
-    Float16 libc_f16{i};
-    EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, libc_f16);
+  for (int i = -RANGE; i <= RANGE; i++)
+    check(i);
+  // Integers above 2^11 need rounding, and those near 2^16 overflow
+  // depending on the rounding mode.
+  constexpr int AROUND[] = {1 << 11, 1 << 12, 65504, 1 << 16};
+  constexpr int WIDTH = 100;
+  for (int center : AROUND) {
+    for (int i = center - WIDTH; i <= center + WIDTH; i++) {
+      check(i);
+      check(-i);
+    }
   }
 }
 
@@ -92,56 +122,56 @@ TEST_F(LlvmLibcFloat16ConversionTest, FromIntegerMinValue) {
 }
 
 TEST_F(LlvmLibcFloat16ConversionTest, CompoundAssignmentOperators) {
-  constexpr Float16 VAL[] = {zero,          neg_zero,       inf,
-                             neg_inf,       min_normal,     max_normal,
-                             Float16(1.0f), Float16(-1.0f), Float16(2.0f),
-                             Float16(3.0f)};
-  // *=
+  // 0.1 and 1000 make most results inexact, so the rounding mode matters.
+  constexpr Float16 VAL[] = {zero,           neg_zero,       inf,
+                             neg_inf,        min_normal,     max_normal,
+                             Float16(1.0f),  Float16(-1.0f), Float16(2.0f),
+                             Float16(3.0f),  Float16(0.1f),  Float16(1000.0f)};
   for (const Float16 &x : VAL) {
     for (const Float16 &y : VAL) {
-      Float16 a = x, b = y;
-      MPFRNumber mpfr_a{a}, mpfr_b{b};
-      MPFRNumber mpfr_c = mpfr_a.mul(mpfr_b);
-      Float16 mpfr_f16 = mpfr_c.as<Float16>();
-      a *= b;
-      Float16 libc_f16 = a;
-      EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, libc_f16);
-    }
-  }
-  // /=
-  for (const Float16 &x : VAL) {
-    for (const Float16 &y : VAL) {
-      Float16 a = x, b = y;
-      MPFRNumber mpfr_a{a}, mpfr_b{b};
-      MPFRNumber mpfr_c = mpfr_a.div(mpfr_b);
-      Float16 mpfr_f16 = mpfr_c.as<Float16>();
-      a /= b;
-      Float16 libc_f16 = a;
-      EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, libc_f16);
-    }
-  }
-  // +=
-  for (const Float16 &x : VAL) {
-    for (const Float16 &y : VAL) {
-      Float16 a = x, b = y;
-      MPFRNumber mpfr_a{a}, mpfr_b{b};
-      MPFRNumber mpfr_c = mpfr_a.add(mpfr_b);
-      Float16 mpfr_f16 = mpfr_c.as<Float16>();
-      a += b;
-      Float16 libc_f16 = a;
-      EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, libc_f16);
-    }
-  }
-  // -=
-  for (const Float16 &x : VAL) {
-    for (const Float16 &y : VAL) {
-      Float16 a = x, b = y;
-      MPFRNumber mpfr_a{a}, mpfr_b{b};
-      MPFRNumber mpfr_c = mpfr_a.sub(mpfr_b);
-      Float16 mpfr_f16 = mpfr_c.as<Float16>();
-      a -= b;
-      Float16 libc_f16 = a;
-      EXPECT_FP_EQ_ALL_ROUNDING(mpfr_f16, libc_f16);
+      // *=
+      auto mul_expected = [x, y](RoundingMode mode) {
+        return mpfr(x, mode).mul(mpfr(y, mode)).as<Float16>();
+      };
+      auto mul_actual = [x, y]() {
+        Float16 a = x;
+        a *= y;
+        return a;
+      };
+      EXPECT_FLOAT16_ALL_ROUNDING(mul_expected, mul_actual());
+
+      // /=
+      auto div_expected = [x, y](RoundingMode mode) {
+        return mpfr(x, mode).div(mpfr(y, mode)).as<Float16>();
+      };
+      auto div_actual = [x, y]() {
+        Float16 a = x;
+        a /= y;
+        return a;
+      };
+      EXPECT_FLOAT16_ALL_ROUNDING(div_expected, div_actual());
+
+      // +=
+      auto add_expected = [x, y](RoundingMode mode) {
+        return mpfr(x, mode).add(mpfr(y, mode)).as<Float16>();
+      };
+      auto add_actual = [x, y]() {
+        Float16 a = x;
+        a += y;
+        return a;
+      };
+      EXPECT_FLOAT16_ALL_ROUNDING(add_expected, add_actual());
+
+      // -=
+      auto sub_expected = [x, y](RoundingMode mode) {
+        return mpfr(x, mode).sub(mpfr(y, mode)).as<Float16>();
+      };
+      auto sub_actual = [x, y]() {
+        Float16 a = x;
+        a -= y;
+        return a;
+      };
+      EXPECT_FLOAT16_ALL_ROUNDING(sub_expected, sub_actual());
     }
   }
 }
@@ -228,6 +258,12 @@ TEST_F(LlvmLibcFloat16ConversionTest, IntegerConversion) {
   ASSERT_EQ(static_cast<int>(static_cast<uint16_t>(max_normal)), 65504);
   EXPECT_EQ(test_except(FE_INVALID), 0);
 
+  // Values just below the minimum of a signed type truncate to it.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(-128.125f))), -128);
+  ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(-128.875f))), -128);
+  EXPECT_EQ(test_except(FE_INVALID), 0);
+
   // Values too large for the target type saturate and raise FE_INVALID.
   clear_except(FE_ALL_EXCEPT);
   ASSERT_EQ(static_cast<int>(static_cast<int8_t>(Float16(128))), 127);
@@ -281,4 +317,16 @@ TEST_F(LlvmLibcFloat16ConversionTest, IntegerConversion) {
   clear_except(FE_ALL_EXCEPT);
   ASSERT_EQ(static_cast<int>(Float16Bits::quiet_nan().get_val()), INT_MAX_V);
   EXPECT_FP_EXCEPTION(FE_INVALID);
+
+  // bool is true for any nonzero value and never raises FE_INVALID.
+  clear_except(FE_ALL_EXCEPT);
+  ASSERT_FALSE(static_cast<bool>(zero));
+  ASSERT_FALSE(static_cast<bool>(neg_zero));
+  ASSERT_TRUE(static_cast<bool>(Float16(0.5f)));
+  ASSERT_TRUE(static_cast<bool>(Float16(-1)));
+  ASSERT_TRUE(static_cast<bool>(Float16(2)));
+  ASSERT_TRUE(static_cast<bool>(inf));
+  ASSERT_TRUE(static_cast<bool>(neg_inf));
+  ASSERT_TRUE(static_cast<bool>(Float16Bits::quiet_nan().get_val()));
+  EXPECT_EQ(test_except(FE_INVALID), 0);
 }

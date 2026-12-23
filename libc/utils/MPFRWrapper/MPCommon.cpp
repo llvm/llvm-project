@@ -732,7 +732,7 @@ template <> float16 MPFRNumber::as<float16>() const {
 #endif
 
 template <> fputil::Float16 MPFRNumber::as<fputil::Float16>() const {
-  return fputil::cast<fputil::Float16>(mpfr_get_d(value, mpfr_rounding));
+  return mpfr_to_binary16<fputil::Float16>(value, mpfr_rounding);
 }
 
 #ifdef LIBC_TYPES_FLOAT128_IS_NOT_LONG_DOUBLE

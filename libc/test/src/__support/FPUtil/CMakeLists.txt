@@ -191,6 +191,7 @@ add_fp_unittest(
   SRCS
     float16_mpfr_test.cpp
   DEPENDS
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.properties.types
 )

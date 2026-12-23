@@ -90,9 +90,12 @@ struct Float16 {
 
   template <typename T, cpp::enable_if_t<cpp::is_integral_v<T>, int> = 0>
   LIBC_INLINE constexpr explicit operator T() const {
+    FPBits<Float16> x_bits(*this);
+    // Like a native float, any nonzero value (inf and NaN too) is true.
+    if constexpr (cpp::is_same_v<T, bool>)
+      return !x_bits.is_zero();
     constexpr T MIN_T = cpp::numeric_limits<T>::min();
     constexpr T MAX_T = cpp::numeric_limits<T>::max();
-    FPBits<Float16> x_bits(*this);
     // Raise FE_INVALID for inf and NaN.
     if (x_bits.is_inf_or_nan()) {
       raise_except_if_required(FE_INVALID);
@@ -108,11 +111,23 @@ struct Float16 {
         return 0;
       }
     }
-    // |x| >= 2^digits(T) does not fit, except -2^digits(T) for a signed T.
+    // |x| >= 2^digits(T) does not fit, except for x in (-2^digits(T) - 1,
+    // -2^digits(T)] for a signed T, which truncates to the minimum of T.
     constexpr int EXPONENT_LIMIT = cpp::numeric_limits<T>::digits;
-    if (exponent > EXPONENT_LIMIT ||
-        (exponent == EXPONENT_LIMIT &&
-         (x_bits.is_pos() || x_bits.get_mantissa() != 0))) {
+    constexpr int FRACTION_LEN = FPBits<Float16>::FRACTION_LEN;
+    bool out_of_range = exponent > EXPONENT_LIMIT;
+    if (exponent == EXPONENT_LIMIT) {
+      if (x_bits.is_pos()) {
+        out_of_range = true;
+      } else if constexpr (EXPONENT_LIMIT < FRACTION_LEN) {
+        // Only fraction bits below 2^0 may be set.
+        out_of_range =
+            (x_bits.get_mantissa() >> (FRACTION_LEN - EXPONENT_LIMIT)) != 0;
+      } else {
+        out_of_range = x_bits.get_mantissa() != 0;
+      }
+    }
+    if (out_of_range) {
       raise_except_if_required(FE_INVALID);
       return x_bits.is_neg() ? MIN_T : MAX_T;
     }
