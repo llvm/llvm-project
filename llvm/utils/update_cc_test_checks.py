@@ -295,13 +295,11 @@ def update_test(ti: common.TestInfo):
     run_list = []
     line2func_list = collections.defaultdict(list)
 
-    substitutions = common.getSubstitutions(ti.path, ti.tmpdir)
-
     for l in ti.run_lines:
         run = common.parse_run_line(l)
         if run is None:
             continue
-        commands = [common.substitute_command(c, substitutions) for c in run.commands]
+        commands = run.commands
 
         # Execute non-clang runline.
         clang_cmd = commands[0]
@@ -344,7 +342,9 @@ def update_test(ti: common.TestInfo):
                 + common.Pipeline(commands).to_shell(),
                 file=sys.stderr,
             )
-            common.run_pipeline(commands, capture_output=False, verbose=ti.args.verbose)
+            common.run_pipeline(
+                commands, capture_output=False, verbose=ti.args.verbose, env=ti.env
+            )
             continue
 
         clang_cmd = commands[0]
@@ -356,7 +356,9 @@ def update_test(ti: common.TestInfo):
         common.debug("Extracted FileCheck prefixes: {}".format(prefixes))
 
         # Invoke external tool and extract function bodies.
-        raw_tool_output = common.run_pipeline(commands, verbose=ti.args.verbose)
+        raw_tool_output = common.run_pipeline(
+            commands, verbose=ti.args.verbose, env=ti.env
+        )
         get_function_body(builder, clang_args, prefixes, raw_tool_output)
 
         # Extract TBAA metadata for later usage in check lines.

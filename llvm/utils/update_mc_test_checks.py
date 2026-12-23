@@ -41,8 +41,12 @@ def invoke_tool(exe, run, testline, ti: common.TestInfo, verbose=False):
     has_not = tool.args[0] == "not"
     tool = common.replace_tool_exe(tool, exe)
     # Each assembly line is fed individually via stdin instead of '%s'.
-    args = [arg for arg in tool.args if arg != "%s"]
-    redirects = [r for r in tool.redirects if r != (("<",), "%s")]
+    abs_path = os.path.abspath(ti.path)
+    source_paths = (abs_path, abs_path.replace("\\", "/"))
+    args = [arg for arg in tool.args if arg not in source_paths]
+    redirects = [
+        r for r in tool.redirects if r[0] != ("<",) or r[1] not in source_paths
+    ]
     input_path = os.path.join(ti.tmpdir, "input")
     with open(input_path, "w") as f:
         f.write(testline + "\n")
@@ -52,9 +56,7 @@ def invoke_tool(exe, run, testline, ti: common.TestInfo, verbose=False):
         if common.tool_name(cmd) in mc_like_tools:
             cmd = common.replace_tool_exe(cmd, exe)
         commands.append(cmd)
-    substitutions = common.getSubstitutions(ti.path, ti.tmpdir)
-    commands = [common.substitute_command(cmd, substitutions) for cmd in commands]
-    return common.run_pipeline(commands, check=not has_not, verbose=verbose)
+    return common.run_pipeline(commands, check=not has_not, verbose=verbose, env=ti.env)
 
 
 # create tests line-by-line, here we just filter out the check lines and comments
@@ -204,7 +206,7 @@ def update_test(ti: common.TestInfo):
 
     run_list = []
     for l in ti.run_lines:
-        run = common.parse_run_line(common.applySubstitutions(l, SUBSTITUTIONS))
+        run = common.parse_run_line(l)
         if run is None:
             continue
         if run.filecheck is None:
@@ -493,9 +495,15 @@ def main():
 
     script_name = os.path.basename(__file__)
 
+    testing_config = common.make_lit_config(verbose=initial_args.verbose).config
+    testing_config.substitutions[:0] = SUBSTITUTIONS
+
     returncode = 0
     for ti in common.itertests(
-        initial_args.tests, parser, script_name="utils/" + script_name
+        initial_args.tests,
+        parser,
+        script_name="utils/" + script_name,
+        testing_config=testing_config,
     ):
         try:
             update_test(ti)
