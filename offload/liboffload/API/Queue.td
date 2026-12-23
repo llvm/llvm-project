@@ -16,6 +16,11 @@ def olCreateQueue : Function {
         "`olCreateQueue` creates a queue on `Device` and stores its handle in "
         "`Queue`.",
         "The queue belongs to the context passed as `Context`.",
+        "Work submitted to a queue runs in the order it was submitted: each "
+        "kernel launch, memory copy, fill or host function starts only once "
+        "the work submitted to the same queue before it has completed. Work "
+        "submitted to different queues is unordered unless `olWaitEvents` "
+        "orders it.",
         "`Device` must be one of the devices of `Context`.",
         "The queue can only be used with resources (memory allocations, "
         "programs) created in `Context`.",

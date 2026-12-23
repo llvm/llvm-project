@@ -132,7 +132,7 @@ NativeProcessNetBSD::Extension
 NativeProcessNetBSD::Manager::GetSupportedExtensions() const {
   return Extension::multiprocess | Extension::fork | Extension::vfork |
          Extension::pass_signals | Extension::auxv | Extension::libraries_svr4 |
-         Extension::savecore;
+         Extension::savecore | Extension::siginfo_read;
 }
 
 // Public Instance Methods
@@ -743,11 +743,6 @@ Status NativeProcessNetBSD::PopulateMemoryRegionCache() {
   // We support memory retrieval, remember that.
   m_supports_mem_region = LazyBool::eLazyBoolYes;
   return Status();
-}
-
-lldb::addr_t NativeProcessNetBSD::GetSharedLibraryInfoAddress() {
-  // punt on this for now
-  return LLDB_INVALID_ADDRESS;
 }
 
 size_t NativeProcessNetBSD::UpdateThreads() { return m_threads.size(); }

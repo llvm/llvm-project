@@ -52,8 +52,7 @@ class MyResponder(MockGDBServerResponder):
                 """<?xml version="1.0"?>
                 <library-list-svr4 version="1.0">
                   <library name="%s" lm="0xdeadbeef" l_addr="0xef0000" l_ld="0xdeadbeef"/>
-                </library-list-svr4>"""
-                % self._library_name,
+                </library-list-svr4>""" % self._library_name,
                 False,
             )
         else:
@@ -101,7 +100,6 @@ class MyResponder(MockGDBServerResponder):
 
 
 class TestGdbClientModuleLoad(GDBRemoteTestBase):
-    @skipIfXmlSupportMissing
     def test_android_app_process(self):
         """
         This test simulates the scenario where the (android) dynamic linker
@@ -129,7 +127,6 @@ class TestGdbClientModuleLoad(GDBRemoteTestBase):
     # ANDROID: [  0] {{.*}} 0x0000000000ee0000 {{.*}}module_load
     # ANDROID: [  1] {{.*}} 0x0000000000ef0000 {{.*}}libmodule_load.so
 
-    @skipIfXmlSupportMissing
     def test_vdso(self):
         """
         This test checks vdso loading in the situation where the process does

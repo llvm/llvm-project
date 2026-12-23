@@ -13,7 +13,7 @@
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
+#include "mlir/Dialect/LLVMIR/XeVMAttributes.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
@@ -517,6 +517,15 @@ FailureOr<int64_t> xegpu::getNumSubgroupsFromBlockSize(Operation *op,
   if (numSubgroups < 1)
     return failure();
   return numSubgroups;
+}
+
+xegpu::RangeAttr xegpu::getEnclosingSgIdRange(Operation *op) {
+  for (auto ifOp = op->getParentOfType<scf::IfOp>(); ifOp;
+       ifOp = ifOp->getParentOfType<scf::IfOp>())
+    if (auto attr = dyn_cast_if_present<xegpu::RangeAttr>(
+            ifOp->getDiscardableAttr("sg_id_range")))
+      return attr;
+  return {};
 }
 
 /// Generates element-wise addition ops of two arrays with same length.

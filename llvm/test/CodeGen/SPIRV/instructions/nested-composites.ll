@@ -3,11 +3,11 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: OpName [[FOOBAR:%.+]] "foobar"
-; CHECK-DAG: OpName [[PRODUCER:%.+]] "producer"
-; CHECK-DAG: OpName [[CONSUMER:%.+]] "consumer"
-; CHECK-DAG: OpName [[SNEAKY:%.+]] "sneaky"
-; CHECK-DAG: OpName [[ARR_RET:%.+]] "arr_ret"
+; CHECK-DAG: OpName %[[#FOOBAR:]] "foobar"
+; CHECK-DAG: OpName %[[#PRODUCER:]] "producer"
+; CHECK-DAG: OpName %[[#CONSUMER:]] "consumer"
+; CHECK-DAG: OpName %[[#SNEAKY:]] "sneaky"
+; CHECK-DAG: OpName %[[#ARR_RET:]] "arr_ret"
 
 ; CHECK-NOT: DAG-FENCE
 
@@ -15,21 +15,21 @@
 %ty2 = type {%ty1, i64}
 %ty3 = type {ptr addrspace(4), ptr addrspace(4), [8 x i8]}
 
-; CHECK-DAG: [[I16:%.+]] = OpTypeInt 16
-; CHECK-DAG: [[I32:%.+]] = OpTypeInt 32
-; CHECK-DAG: [[I64:%.+]] = OpTypeInt 64
-; CHECK-DAG: [[TY1:%.+]] = OpTypeStruct [[I16]] [[I32]]
-; CHECK-DAG: [[TY2:%.+]] = OpTypeStruct [[TY1]] [[I64]]
-; CHECK-DAG: [[UNDEF_I16:%.+]] = OpUndef [[I16]]
-; CHECK-DAG: [[UNDEF_I64:%.+]] = OpUndef [[I64]]
-; CHECK-DAG: [[UNDEF_TY2:%.+]] = OpUndef [[TY2]]
-; CHECK-DAG: [[CST_42:%.+]] = OpConstant [[I32]] 42
-; CHECK-DAG: [[I8:%.+]] = OpTypeInt 8 0
-; CHECK-DAG: [[PTR:%.+]] = OpTypePointer Generic [[I8]]
-; CHECK-DAG: [[CST_8:%.+]] = OpConstant [[I32]] 8
-; CHECK-DAG: [[ARR:%.+]] = OpTypeArray [[I8]] [[CST_8]]
-; CHECK-DAG: [[TY3:%.+]] = OpTypeStruct [[PTR]] [[PTR]] [[ARR]]
-; CHECK-DAG: [[PTR_ARR:%.+]] = OpTypePointer Generic [[ARR]]
+; CHECK-DAG: %[[#I16:]] = OpTypeInt 16
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32
+; CHECK-DAG: %[[#I64:]] = OpTypeInt 64
+; CHECK-DAG: %[[#TY1:]] = OpTypeStruct %[[#I16]] %[[#I32]]
+; CHECK-DAG: %[[#TY2:]] = OpTypeStruct %[[#TY1]] %[[#I64]]
+; CHECK-DAG: %[[#UNDEF_I16:]] = OpUndef %[[#I16]]
+; CHECK-DAG: %[[#UNDEF_I64:]] = OpUndef %[[#I64]]
+; CHECK-DAG: %[[#UNDEF_TY2:]] = OpUndef %[[#TY2]]
+; CHECK-DAG: %[[#CST_42:]] = OpConstant %[[#I32]] 42
+; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#PTR:]] = OpTypePointer Generic %[[#I8]]
+; CHECK-DAG: %[[#CST_8:]] = OpConstant %[[#I32]] 8
+; CHECK-DAG: %[[#ARR:]] = OpTypeArray %[[#I8]] %[[#CST_8]]
+; CHECK-DAG: %[[#TY3:]] = OpTypeStruct %[[#PTR]] %[[#PTR]] %[[#ARR]]
+; CHECK-DAG: %[[#PTR_ARR:]] = OpTypePointer Generic %[[#ARR]]
 
 ; CHECK-NOT: DAG-FENCE
 
@@ -39,10 +39,10 @@ define i32 @foobar() {
   ret i32 %ret
 }
 
-; CHECK: [[FOOBAR]] = OpFunction
-; CHECK: [[AGG:%.+]] = OpFunctionCall [[TY2]] [[PRODUCER]] [[UNDEF_I16]] [[CST_42]] [[UNDEF_I64]]
-; CHECK: [[RET:%.+]] = OpFunctionCall [[I32]] [[CONSUMER]] [[AGG]]
-; CHECK: OpReturnValue [[RET]]
+; CHECK: %[[#FOOBAR]] = OpFunction
+; CHECK: %[[#AGG:]] = OpFunctionCall %[[#TY2]] %[[#PRODUCER]] %[[#UNDEF_I16]] %[[#CST_42]] %[[#UNDEF_I64]]
+; CHECK: %[[#RET:]] = OpFunctionCall %[[#I32]] %[[#CONSUMER]] %[[#AGG]]
+; CHECK: OpReturnValue %[[#RET]]
 ; CHECK: OpFunctionEnd
 
 
@@ -53,14 +53,14 @@ define %ty2 @producer(i16 %a, i32 %b, i64 %c) {
   ret %ty2 %agg3
 }
 
-; CHECK: [[PRODUCER]] = OpFunction
-; CHECK: [[A:%.+]] = OpFunctionParameter [[I16]]
-; CHECK: [[B:%.+]] = OpFunctionParameter [[I32]]
-; CHECK: [[C:%.+]] = OpFunctionParameter [[I64]]
-; CHECK: [[AGG1:%.+]] = OpCompositeInsert [[TY2]] [[A]] [[UNDEF_TY2]] 0 0
-; CHECK: [[AGG2:%.+]] = OpCompositeInsert [[TY2]] [[B]] [[AGG1]] 0 1
-; CHECK: [[AGG3:%.+]] = OpCompositeInsert [[TY2]] [[C]] [[AGG2]] 1
-; CHECK: OpReturnValue [[AGG3]]
+; CHECK: %[[#PRODUCER]] = OpFunction
+; CHECK: %[[#A:]] = OpFunctionParameter %[[#I16]]
+; CHECK: %[[#B:]] = OpFunctionParameter %[[#I32]]
+; CHECK: %[[#C:]] = OpFunctionParameter %[[#I64]]
+; CHECK: %[[#AGG1:]] = OpCompositeInsert %[[#TY2]] %[[#A]] %[[#UNDEF_TY2]] 0 0
+; CHECK: %[[#AGG2:]] = OpCompositeInsert %[[#TY2]] %[[#B]] %[[#AGG1]] 0 1
+; CHECK: %[[#AGG3:]] = OpCompositeInsert %[[#TY2]] %[[#C]] %[[#AGG2]] 1
+; CHECK: OpReturnValue %[[#AGG3]]
 ; CHECK: OpFunctionEnd
 
 
@@ -69,10 +69,10 @@ define i32 @consumer(%ty2 %agg) {
   ret i32 %ret
 }
 
-; CHECK: [[CONSUMER]] = OpFunction
-; CHECK: [[AGG:%.+]] = OpFunctionParameter [[TY2]]
-; CHECK: [[RET:%.+]] = OpCompositeExtract [[I32]] [[AGG]] 0 1
-; CHECK: OpReturnValue [[RET]]
+; CHECK: %[[#CONSUMER]] = OpFunction
+; CHECK: %[[#AGG:]] = OpFunctionParameter %[[#TY2]]
+; CHECK: %[[#RET:]] = OpCompositeExtract %[[#I32]] %[[#AGG]] 0 1
+; CHECK: OpReturnValue %[[#RET]]
 ; CHECK: OpFunctionEnd
 
 declare %ty3 @arr_ret()
@@ -85,10 +85,10 @@ define void @sneaky(ptr addrspace(4) %p, [8 x i8] %a) {
   ret void
 }
 
-; CHECK: [[SNEAKY]] = OpFunction
-; CHECK: [[PTR_AGG:%.+]] = OpFunctionParameter
-; CHECK: [[A:%.+]] = OpFunctionParameter [[ARR]]
-; CHECK: [[AGG_RET:%.+]] = OpFunctionCall [[TY3]]
-; CHECK: [[GEP:%.+]] = OpInBoundsPtrAccessChain [[PTR_ARR]] [[PTR_AGG]]
-; CHECK: [[EXTRACTV:%.+]] = OpCompositeExtract [[ARR]] [[AGG_RET]] 2
-; CHECK: OpStore [[GEP]] [[EXTRACTV]]
+; CHECK: %[[#SNEAKY]] = OpFunction
+; CHECK: %[[#PTR_AGG:]] = OpFunctionParameter
+; CHECK: %[[#A:]] = OpFunctionParameter %[[#ARR]]
+; CHECK: %[[#AGG_RET:]] = OpFunctionCall %[[#TY3]]
+; CHECK: %[[#GEP:]] = OpInBoundsPtrAccessChain %[[#PTR_ARR]] %[[#PTR_AGG]]
+; CHECK: %[[#EXTRACTV:]] = OpCompositeExtract %[[#ARR]] %[[#AGG_RET]] 2
+; CHECK: OpStore %[[#GEP]] %[[#EXTRACTV]]

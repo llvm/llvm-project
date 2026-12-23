@@ -389,6 +389,8 @@ void OutlineIdentityOperandDeclareModel<
     declareOp.getDummyScopeMutable().clear();
     declareOp->removeAttr(declareOp.getDummyArgNoAttrName());
   }
+  if (declareOp.getScope())
+    declareOp.getScopeMutable().clear();
 }
 
 template <>
@@ -399,6 +401,8 @@ void OutlineIdentityOperandDeclareModel<
     declareOp.getDummyScopeMutable().clear();
     declareOp->removeAttr(declareOp.getDummyArgNoAttrName());
   }
+  if (declareOp.getScope())
+    declareOp.getScopeMutable().clear();
 }
 
 // Helper to recursively process address-of operations in derived type

@@ -103,6 +103,8 @@
 #include "lldb/Host/Host.h"
 #include "lldb/Utility/StringExtractorGDBRemote.h"
 
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringMap.h"
@@ -621,22 +623,6 @@ void ProcessGDBRemote::BuildDynamicRegisterInfo(bool force) {
         else
           registers.push_back(reg_info);
       } else {
-        // Only warn if we were offered Target XML and could not use it, and
-        // the qRegisterInfo fallback failed. This is something a user could
-        // take action on by getting an lldb with libxml2.
-        //
-        // It's possible we weren't offered Target XML and qRegisterInfo failed,
-        // but there's no much a user can do about that. It may be the intended
-        // way the debug stub works, so we do not warn for that case.
-        if (response_type == StringExtractorGDBRemote::eUnsupported &&
-            m_gdb_comm.GetQXferFeaturesReadSupported() &&
-            !XMLDocument::XMLEnabled()) {
-          Debugger::ReportWarning(
-              "the debug server supports Target Description XML but LLDB does "
-              "not have XML parsing enabled. Using \"qRegisterInfo\" was also "
-              "not possible. Register information may be incorrect or missing",
-              GetTarget().GetDebugger().GetID());
-        }
         break;
       }
     } else {
@@ -1782,36 +1768,56 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
     num_thread_ids = m_thread_ids.size();
   }
 
-  ThreadList old_thread_list_copy(old_thread_list);
-  if (num_thread_ids > 0) {
-    for (size_t i = 0; i < num_thread_ids; ++i) {
-      lldb::tid_t tid = m_thread_ids[i];
-      ThreadSP thread_sp(
-          old_thread_list_copy.RemoveThreadByProtocolID(tid, false));
-      if (!thread_sp) {
-        thread_sp = CreateThread(tid);
-        LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
-                         thread_sp.get(), thread_sp->GetID());
-      } else {
-        LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
-                         thread_sp.get(), thread_sp->GetID());
-      }
+  // Reuse the old thread for each thread ID that the stop still reports. The
+  // stub reports protocol IDs, so index the old threads by protocol ID first,
+  // since searching the old list for each ID would take time quadratic in the
+  // number of threads.
+  llvm::DenseMap<lldb::tid_t, ThreadSP> old_threads;
+  old_threads.reserve(old_thread_list.GetSize(false));
+  for (const ThreadSP &thread_sp : old_thread_list.Threads())
+    old_threads.try_emplace(thread_sp->GetProtocolID(), thread_sp);
 
-      SetThreadPc(thread_sp, i);
-      new_thread_list.AddThreadSortedByIndexID(thread_sp);
+  std::vector<ThreadSP> threads;
+  threads.reserve(num_thread_ids);
+  llvm::DenseSet<lldb::tid_t> seen_tids;
+  seen_tids.reserve(num_thread_ids);
+  for (size_t i = 0; i < num_thread_ids; ++i) {
+    lldb::tid_t tid = m_thread_ids[i];
+    // A stub should list each thread ID once. Skip an ID that the stub
+    // repeats, so that new_thread_list gets one thread for each ID.
+    if (!seen_tids.insert(tid).second)
+      continue;
+
+    ThreadSP thread_sp;
+    auto pos = old_threads.find(tid);
+    if (pos == old_threads.end()) {
+      thread_sp = CreateThread(tid);
+      LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
+                       thread_sp.get(), thread_sp->GetID());
+    } else {
+      thread_sp = pos->second;
+      old_threads.erase(pos);
+      LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
+                       thread_sp.get(), thread_sp->GetID());
     }
+
+    SetThreadPc(thread_sp, i);
+    threads.push_back(std::move(thread_sp));
   }
 
-  // Whatever that is left in old_thread_list_copy are not present in
-  // new_thread_list. Remove non-existent threads from internal id table.
-  size_t old_num_thread_ids = old_thread_list_copy.GetSize(false);
-  for (size_t i = 0; i < old_num_thread_ids; i++) {
-    ThreadSP old_thread_sp(old_thread_list_copy.GetThreadAtIndex(i, false));
-    if (old_thread_sp) {
-      lldb::tid_t old_thread_id = old_thread_sp->GetProtocolID();
-      m_thread_id_to_index_id_map.erase(old_thread_id);
-    }
-  }
+  // A thread list keeps its threads in index ID order. Sort the threads once
+  // and append them, since inserting each thread in that order would shift the
+  // list for every thread that the stub does not report in index ID order.
+  llvm::stable_sort(threads, [](const ThreadSP &lhs, const ThreadSP &rhs) {
+    return lhs->GetIndexID() < rhs->GetIndexID();
+  });
+  for (const ThreadSP &thread_sp : threads)
+    new_thread_list.AddThread(thread_sp);
+
+  // The old threads that are left are not in new_thread_list. Remove them from
+  // the index ID table, which Thread's constructor keys by Thread::GetID().
+  for (const auto &entry : old_threads)
+    m_thread_id_to_index_id_map.erase(entry.second->GetID());
 
   return true;
 }
@@ -1909,7 +1915,8 @@ bool ProcessGDBRemote::CalculateThreadStopInfo(ThreadGDBRemote *thread) {
     // hasn't yet hit the breakpoint instruction), note that in the
     // Thread state so we will hit the breakpoint when we resume execution.
     if (!GetThreadStopInfoFromJSON(thread, stop_info_sp)) {
-      addr_t pc = thread->GetRegisterContext()->GetPC();
+      const ProcessAddress pc =
+          thread->GetRegisterContext()->GetPCProcessAddress();
       BreakpointSiteSP bp_site_sp =
           thread->GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
       if (bp_site_sp && IsBreakpointSitePhysicallyEnabled(*bp_site_sp))
@@ -2030,7 +2037,8 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
   if (!thread_sp->StopInfoIsUpToDate()) {
     thread_sp->SetStopInfo(StopInfoSP());
 
-    addr_t pc = thread_sp->GetRegisterContext()->GetPC();
+    const ProcessAddress pc =
+        thread_sp->GetRegisterContext()->GetPCProcessAddress();
     BreakpointSiteSP bp_site_sp =
         thread_sp->GetProcess()->GetBreakpointSiteList().FindByAddress(pc);
     if (bp_site_sp && IsBreakpointSitePhysicallyEnabled(*bp_site_sp))
@@ -2214,8 +2222,9 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
 
           // Assume if we're at a BreakpointSite, we hit it.
           handled = true;
-          addr_t pc =
-              thread_sp->GetRegisterContext()->GetPC() + m_breakpoint_pc_offset;
+          const ProcessAddress pc =
+              thread_sp->GetRegisterContext()->GetPCProcessAddress() +
+              m_breakpoint_pc_offset;
           BreakpointSiteSP bp_site_sp =
               thread_sp->GetProcess()->GetBreakpointSiteList().FindByAddress(
                   pc);
@@ -2230,8 +2239,9 @@ ThreadSP ProcessGDBRemote::SetThreadStopInfo(
               thread_sp->SetThreadHitBreakpointSite();
 
             if (bp_site_sp->ValidForThisThread(*thread_sp)) {
+              // A register holds a bare address.
               if (m_breakpoint_pc_offset != 0)
-                thread_sp->GetRegisterContext()->SetPC(pc);
+                thread_sp->GetRegisterContext()->SetPC(pc.GetValue());
               thread_sp->SetStopInfo(
                   StopInfo::CreateStopReasonWithBreakpointSiteID(
                       *thread_sp, bp_site_sp->GetID()));
@@ -2489,6 +2499,46 @@ ProcessGDBRemote::SetThreadStopInfo(StructuredData::Dictionary *thread_dict,
       std::move(thread_sp));
 }
 
+// Expedited memory. GDB servers can choose to send back expedited memory that
+// can populate the L1 memory cache in the process so that things like the frame
+// pointer backchain can be expedited. This will help stack backtracing be more
+// efficient by not having to send as many memory read requests down the remote
+// GDB server.
+//
+// Key/value pair format: memory:<addr>=<bytes>;
+// <addr> is a number whose base will be interpreted by the prefix:
+//      "0x[0-9a-fA-F]+" for hex
+//      "0[0-7]+" for octal
+//      "[1-9]+" for decimal
+// <bytes> is native endian ASCII hex bytes just like the register values
+void ProcessGDBRemote::AddStopReplyMemoryToCache(llvm::StringRef value) {
+  llvm::StringRef addr_str, bytes_str;
+  std::tie(addr_str, bytes_str) = value.split('=');
+  if (addr_str.empty() || bytes_str.empty())
+    return;
+  lldb::addr_t mem_cache_addr = LLDB_INVALID_ADDRESS;
+  if (addr_str.getAsInteger(BASE_AUTOSENSE, mem_cache_addr))
+    return;
+  StringExtractor bytes(bytes_str);
+  const size_t byte_size = bytes.GetBytesLeft() / 2;
+  WritableDataBufferSP data_buffer_sp(new DataBufferHeap(byte_size, 0));
+  const size_t bytes_copied = bytes.GetHexBytes(data_buffer_sp->GetData(), 0);
+  if (bytes_copied == byte_size)
+    AddCacheData(mem_cache_addr, data_buffer_sp);
+}
+
+void ProcessGDBRemote::AddStopReplyMemoryToCache(StringExtractor &stop_packet) {
+  stop_packet.SetFilePos(0);
+  if (stop_packet.GetChar() != 'T')
+    return;
+  stop_packet.GetHexU8();
+  llvm::StringRef key;
+  llvm::StringRef value;
+  while (stop_packet.GetNameColonValue(key, value))
+    if (key == "memory")
+      AddStopReplyMemoryToCache(value);
+}
+
 StateType ProcessGDBRemote::SetThreadStopInfo(StringExtractor &stop_packet) {
   lldb::pid_t pid = m_gdb_comm.GetCurrentProcessID();
   stop_packet.SetFilePos(0);
@@ -2607,34 +2657,7 @@ StateType ProcessGDBRemote::SetThreadStopInfo(StringExtractor &stop_packet) {
         // Now convert the HEX bytes into a string value
         desc_extractor.GetHexByteString(description);
       } else if (key.compare("memory") == 0) {
-        // Expedited memory. GDB servers can choose to send back expedited
-        // memory that can populate the L1 memory cache in the process so that
-        // things like the frame pointer backchain can be expedited. This will
-        // help stack backtracing be more efficient by not having to send as
-        // many memory read requests down the remote GDB server.
-
-        // Key/value pair format: memory:<addr>=<bytes>;
-        // <addr> is a number whose base will be interpreted by the prefix:
-        //      "0x[0-9a-fA-F]+" for hex
-        //      "0[0-7]+" for octal
-        //      "[1-9]+" for decimal
-        // <bytes> is native endian ASCII hex bytes just like the register
-        // values
-        llvm::StringRef addr_str, bytes_str;
-        std::tie(addr_str, bytes_str) = value.split('=');
-        if (!addr_str.empty() && !bytes_str.empty()) {
-          lldb::addr_t mem_cache_addr = LLDB_INVALID_ADDRESS;
-          if (!addr_str.getAsInteger(BASE_AUTOSENSE, mem_cache_addr)) {
-            StringExtractor bytes(bytes_str);
-            const size_t byte_size = bytes.GetBytesLeft() / 2;
-            WritableDataBufferSP data_buffer_sp(
-                new DataBufferHeap(byte_size, 0));
-            const size_t bytes_copied =
-                bytes.GetHexBytes(data_buffer_sp->GetData(), 0);
-            if (bytes_copied == byte_size)
-              AddCacheData(mem_cache_addr, data_buffer_sp);
-          }
-        }
+        AddStopReplyMemoryToCache(value);
       } else if (key.compare("watch") == 0 || key.compare("rwatch") == 0 ||
                  key.compare("awatch") == 0) {
         // Support standard GDB remote stop reply packet 'TAAwatch:addr'
@@ -2781,6 +2804,10 @@ void ProcessGDBRemote::RefreshStateAfterStop() {
 
   // We might set some stop info's so make sure the thread list is up to
   // date before we do that or we might overwrite what was computed here.
+  // The OperatingSystem plugin reads memory while it updates the thread list,
+  // so give it the memory expedited in the stop reply first.
+  if (m_last_stop_packet)
+    AddStopReplyMemoryToCache(*m_last_stop_packet);
   UpdateThreadListIfNeeded();
 
   if (m_last_stop_packet)
@@ -3638,11 +3665,24 @@ size_t ProcessGDBRemote::PutSTDIN(const char *src, size_t src_len,
   return 0;
 }
 
+llvm::Expected<lldb::addr_t>
+ProcessGDBRemote::GetWireAddress(const ProcessAddress &process_addr) {
+  if (!process_addr.IsInDefaultAddressSpace())
+    return llvm::createStringErrorV(
+        "address {0:x} is in address space {1}, which the packet cannot name",
+        process_addr.GetValue(), process_addr.GetAddressSpace());
+  return process_addr.GetValue();
+}
+
 /// Enable a single breakpoint site by trying Z0 (software), then Z1
 /// (hardware), then manual memory write as a last resort.
 llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
   Log *log = GetLog(GDBRLog::Breakpoints);
-  const addr_t addr = bp_site.GetLoadAddress();
+  llvm::Expected<addr_t> wire_addr =
+      GetWireAddress(bp_site.GetProcessAddress());
+  if (!wire_addr)
+    return wire_addr.takeError();
+  const addr_t addr = *wire_addr;
   const size_t bp_op_size = GetSoftwareBreakpointTrapOpcode(&bp_site);
   auto &gdb_comm = GetGDBRemote();
 
@@ -3698,7 +3738,11 @@ llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
 /// Disable a single breakpoint site directly by sending the appropriate
 /// z packet or restoring the original instruction.
 llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
-  const addr_t addr = bp_site.GetLoadAddress();
+  llvm::Expected<addr_t> wire_addr =
+      GetWireAddress(bp_site.GetProcessAddress());
+  if (!wire_addr)
+    return wire_addr.takeError();
+  const addr_t addr = *wire_addr;
   const size_t bp_op_size = GetSoftwareBreakpointTrapOpcode(&bp_site);
   auto &gdb_comm = GetGDBRemote();
 
@@ -4321,10 +4365,16 @@ thread_result_t ProcessGDBRemote::AsyncThread() {
             switch (stop_state) {
             case eStateStopped:
             case eStateCrashed:
-            case eStateSuspended:
+            case eStateSuspended: {
               SetLastStopPacket(response);
+              // Thread list updates read memory under this mutex, so hold it
+              // across SetPrivateState's cache flush and the refill below.
+              std::lock_guard<std::recursive_mutex> guard(
+                  m_thread_list.GetMutex());
               SetPrivateState(stop_state);
+              AddStopReplyMemoryToCache(response);
               break;
+            }
 
             case eStateExited: {
               SetLastStopPacket(response);
@@ -4810,7 +4860,12 @@ DataExtractor ProcessGDBRemote::GetAuxvData() {
     else
       LLDB_LOG_ERROR(GetLog(GDBRLog::Process), response.takeError(), "{0}");
   }
-  return DataExtractor(buf, GetByteOrder(), GetAddressByteSize());
+  // Without an architecture the address size is 0, which DataExtractor does
+  // not allow.
+  const uint32_t addr_size = GetAddressByteSize();
+  if (!buf || addr_size == 0)
+    return DataExtractor();
+  return DataExtractor(buf, GetByteOrder(), addr_size);
 }
 
 StructuredData::ObjectSP
@@ -6270,12 +6325,6 @@ llvm::Error ProcessGDBRemote::GetGDBServerRegisterInfo(ArchSpec &arch_to_use) {
         llvm::inconvertibleErrorCode(),
         "the debug server does not support \"qXfer:features:read\"");
 
-  if (!XMLDocument::XMLEnabled())
-    return llvm::createStringError(
-        llvm::inconvertibleErrorCode(),
-        "the debug server supports \"qXfer:features:read\", but LLDB does not "
-        "have XML parsing enabled (check LLLDB_ENABLE_LIBXML2)");
-
   std::vector<DynamicRegisterInfo::Register> registers;
   uint32_t next_regnum = 0;
   if (GetGDBServerRegisterInfoXMLAndProcess(arch_to_use, "target.xml",
@@ -6292,11 +6341,6 @@ llvm::Error ProcessGDBRemote::GetGDBServerRegisterInfo(ArchSpec &arch_to_use) {
 }
 
 llvm::Expected<LoadedModuleInfoList> ProcessGDBRemote::GetLoadedModuleList() {
-  // Make sure LLDB has an XML parser it can use first
-  if (!XMLDocument::XMLEnabled())
-    return llvm::createStringError(llvm::inconvertibleErrorCode(),
-                                   "XML parsing not available");
-
   Log *log = GetLog(LLDBLog::Process);
   LLDB_LOGF(log, "ProcessGDBRemote::%s", __FUNCTION__);
 
@@ -7131,8 +7175,15 @@ void ProcessGDBRemote::DidForkSwitchSoftwareBreakpoints(
                  bp_site->GetLoadAddress());
         return;
       }
+      llvm::Expected<addr_t> wire_addr =
+          GetWireAddress(bp_site->GetProcessAddress());
+      if (!wire_addr) {
+        LLDB_LOG_ERROR(log, wire_addr.takeError(),
+                       "DidForkSwitchSoftwareBreakpoints: {0}");
+        return;
+      }
       m_gdb_comm.SendGDBStoppointTypePacket(
-          eBreakpointSoftware, enable, bp_site->GetLoadAddress(),
+          eBreakpointSoftware, enable, *wire_addr,
           GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
     }
   });
@@ -7143,8 +7194,15 @@ void ProcessGDBRemote::DidForkSwitchHardwareTraps(bool enable) {
     GetBreakpointSiteList().ForEach([this, enable](BreakpointSite *bp_site) {
       if (IsBreakpointSitePhysicallyEnabled(*bp_site) &&
           bp_site->GetType() == BreakpointSite::eHardware) {
+        llvm::Expected<addr_t> wire_addr =
+            GetWireAddress(bp_site->GetProcessAddress());
+        if (!wire_addr) {
+          LLDB_LOG_ERROR(GetLog(GDBRLog::Process), wire_addr.takeError(),
+                         "DidForkSwitchHardwareTraps: {0}");
+          return;
+        }
         m_gdb_comm.SendGDBStoppointTypePacket(
-            eBreakpointHardware, enable, bp_site->GetLoadAddress(),
+            eBreakpointHardware, enable, *wire_addr,
             GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
       }
     });
@@ -7477,6 +7535,7 @@ GetStoppointType(BreakpointSite &site, bool insert,
 namespace {
 struct BreakpointPacketInfo {
   BreakpointSite &site;
+  lldb::addr_t wire_addr;
   size_t trap_opcode_size;
   GDBStoppointType type;
   bool is_enable;
@@ -7485,7 +7544,7 @@ struct BreakpointPacketInfo {
 std::string to_string(const BreakpointPacketInfo &info) {
   char packet = info.is_enable ? 'Z' : 'z';
   return llvm::formatv("{0}{1},{2:x-},{3:x-}", packet,
-                       static_cast<int>(info.type), info.site.GetLoadAddress(),
+                       static_cast<int>(info.type), info.wire_addr,
                        info.trap_opcode_size)
       .str();
 }
@@ -7512,8 +7571,16 @@ llvm::Error ProcessGDBRemote::UpdateBreakpointSites(
       return UpdateBreakpointSitesNotBatched(site_to_action);
     }
 
-    breakpoint_infos.push_back(
-        {*site, trap_opcode_size, *type, action == BreakpointAction::Enable});
+    llvm::Expected<addr_t> wire_addr =
+        GetWireAddress(site->GetProcessAddress());
+    if (!wire_addr) {
+      // Without batching, only this site fails, with this error.
+      llvm::consumeError(wire_addr.takeError());
+      return UpdateBreakpointSitesNotBatched(site_to_action);
+    }
+
+    breakpoint_infos.push_back({*site, *wire_addr, trap_opcode_size, *type,
+                                action == BreakpointAction::Enable});
   }
 
   StreamString stream;

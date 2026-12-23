@@ -1771,6 +1771,13 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
         return true;
       }
 
+      if (Name == "fdot2c.f32.bf16") {
+        // Same operation as fdot2.f32.bf16
+        NewFn = Intrinsic::getOrInsertDeclaration(
+            F->getParent(), Intrinsic::amdgcn_fdot2_f32_bf16);
+        return true;
+      }
+
       if (Name.consume_front("atomic.")) {
         if (Name.starts_with("inc") || Name.starts_with("dec") ||
             Name.starts_with("cond.sub") || Name.starts_with("csub")) {
@@ -6808,21 +6815,35 @@ MDNode *llvm::UpgradeTBAANode(MDNode &MD) {
 
 MDNode *llvm::UpgradeTBAAStructNode(MDNode &MD) {
   // !tbaa.struct is a list of (offset, size, tag) triples. Upgrade any
-  // old-style scalar field tag to struct-path form via UpgradeTBAANode.
+  // old-style scalar field tag to struct-path form via UpgradeTBAANode, and
+  // drop nodes with decreasing field offsets (as older Clang emitted for
+  // unions).
   unsigned NumOperands = MD.getNumOperands();
   if (NumOperands == 0 || NumOperands % 3 != 0)
     return &MD; // Malformed; leave it for the verifier to reject.
 
+  std::optional<APInt> PrevOffset;
   SmallVector<Metadata *, 12> Elts(MD.op_begin(), MD.op_end());
   bool Changed = false;
-  for (unsigned I = 2; I < NumOperands; I += 3) {
-    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I]);
+  for (unsigned I = 0; I < NumOperands; I += 3) {
+    if (auto *OffsetCI = mdconst::dyn_extract_or_null<ConstantInt>(Elts[I])) {
+      const APInt &Offset = OffsetCI->getValue();
+      if (PrevOffset) {
+        unsigned Width =
+            std::max(PrevOffset->getBitWidth(), Offset.getBitWidth());
+        if (PrevOffset->zext(Width).ugt(Offset.zext(Width)))
+          return nullptr;
+      }
+      PrevOffset = Offset;
+    }
+
+    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I + 2]);
     if (!Tag)
       continue;
     MDNode *Upgraded = UpgradeTBAANode(*Tag);
     if (Upgraded == Tag)
       continue;
-    Elts[I] = Upgraded;
+    Elts[I + 2] = Upgraded;
     Changed = true;
   }
   return Changed ? MDNode::get(MD.getContext(), Elts) : &MD;
@@ -7733,6 +7754,21 @@ struct AMDGPUUnsafeFPAtomicsUpgradeVisitor
 };
 } // namespace
 
+// Older versions of LLVM could leave `captures(ret: ...)` on a parameter of a
+// function or call site that does not return a pointer.
+static bool hasRetOnlyCaptures(AttributeSet Attrs) {
+  CaptureInfo CI = Attrs.getCaptureInfo();
+  return capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+}
+
+void llvm::UpgradeRetOnlyCaptures(CallBase &CB) {
+  if (CB.getFunctionType()->getReturnType()->isPointerTy())
+    return;
+  for (unsigned ArgNo = 0, E = CB.arg_size(); ArgNo != E; ++ArgNo)
+    if (hasRetOnlyCaptures(CB.getParamAttributes(ArgNo)))
+      CB.removeParamAttr(ArgNo, Attribute::Captures);
+}
+
 void llvm::UpgradeFunctionAttributes(Function &F) {
   // If a function definition doesn't have the strictfp attribute,
   // convert any callsite strictfp attributes to nobuiltin.
@@ -7747,6 +7783,11 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
   for (auto &Arg : F.args())
     Arg.removeAttrs(
         AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
+
+  if (!F.getReturnType()->isPointerTy())
+    for (Argument &Arg : F.args())
+      if (hasRetOnlyCaptures(Arg.getAttributes()))
+        Arg.removeAttr(Attribute::Captures);
 
   bool AddingAttrs = false, RemovingAttrs = false;
   AttrBuilder AttrsToAdd(F.getContext());

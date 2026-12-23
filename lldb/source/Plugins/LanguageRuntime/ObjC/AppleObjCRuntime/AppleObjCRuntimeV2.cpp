@@ -928,7 +928,7 @@ bool AppleObjCRuntimeV2::GetDynamicTypeAndAddress(
       address.SetRawAddress(object_ptr);
 
       ConstString class_name(objc_class_sp->GetClassName());
-      class_type_or_name.SetName(class_name);
+      class_type_or_name.SetName(class_name.GetString());
       TypeSP type_sp(objc_class_sp->GetType());
       if (type_sp)
         class_type_or_name.SetTypeSP(type_sp);
@@ -960,10 +960,12 @@ LanguageRuntime *AppleObjCRuntimeV2::CreateInstance(Process *process,
   if (language == eLanguageTypeObjC) {
     ModuleSP objc_module_sp;
 
-    if (AppleObjCRuntime::GetObjCVersion(process, objc_module_sp) ==
+    if (AppleObjCRuntime::GetObjCVersion(process, objc_module_sp) !=
         ObjCRuntimeVersions::eAppleObjC_V2)
-      return new AppleObjCRuntimeV2(process, objc_module_sp);
-    return nullptr;
+      return nullptr;
+    if (IsBlockedByTypeSystemClangThreadSafety(*process))
+      return nullptr;
+    return new AppleObjCRuntimeV2(process, objc_module_sp);
   }
   return nullptr;
 }
@@ -1085,12 +1087,13 @@ protected:
           if (m_options.m_verbose) {
             for (size_t i = 0; i < iterator->second->GetNumIVars(); i++) {
               auto ivar = iterator->second->GetIVarAtIndex(i);
-              std_out.Printf(
-                  "  ivar name = %s type = %s size = %" PRIu64
-                  " offset = %" PRId32 "\n",
-                  ivar.m_name.AsCString("<unknown>"),
-                  ivar.m_type.GetDisplayTypeName().AsCString("<unknown>"),
-                  ivar.m_size, ivar.m_offset);
+              std::string type_name = ivar.m_type.GetDisplayTypeName();
+              std_out.Printf("  ivar name = %s type = %s size = %" PRIu64
+                             " offset = %" PRId32 "\n",
+                             ivar.m_name.AsCString("<unknown>"),
+                             type_name.empty() ? "<unknown>"
+                                               : type_name.c_str(),
+                             ivar.m_size, ivar.m_offset);
             }
 
             iterator->second->Describe(
@@ -1284,8 +1287,8 @@ AppleObjCRuntimeV2::CreateExceptionResolver(const BreakpointSP &bkpt,
 
   if (throw_bp)
     resolver_sp = std::make_shared<BreakpointResolverName>(
-        bkpt, std::get<1>(GetExceptionThrowLocation()).AsCString(nullptr),
-        eFunctionNameTypeBase, eLanguageTypeUnknown, Breakpoint::Exact, 0,
+        bkpt, std::get<1>(GetExceptionThrowLocation()), eFunctionNameTypeBase,
+        eLanguageTypeUnknown, Breakpoint::Exact, 0,
         /*offset_is_insn_count = */ false, eLazyBoolNo);
   // FIXME: We don't do catch breakpoints for ObjC yet.
   // Should there be some way for the runtime to specify what it can do in this
@@ -1352,12 +1355,12 @@ size_t AppleObjCRuntimeV2::GetByteOffsetForIvar(CompilerType &parent_ast_type,
                                                 const char *ivar_name) {
   uint32_t ivar_offset = LLDB_INVALID_IVAR_OFFSET;
 
-  ConstString class_name = parent_ast_type.GetTypeName();
-  if (!class_name.IsEmpty() && ivar_name && ivar_name[0]) {
+  std::string class_name = parent_ast_type.GetTypeName();
+  if (!class_name.empty() && ivar_name && ivar_name[0]) {
     // Make the objective C V2 mangled name for the ivar offset from the class
     // name and ivar name
     std::string buffer("OBJC_IVAR_$_");
-    buffer.append(class_name.GetStringRef());
+    buffer.append(class_name);
     buffer.push_back('.');
     buffer.append(ivar_name);
     ConstString ivar_const_str(buffer);
@@ -3671,9 +3674,9 @@ class ObjCExceptionThrowFrameRecognizer : public StackFrameRecognizer {
 
 static void RegisterObjCExceptionRecognizer(Process *process) {
   FileSpec module;
-  ConstString function;
+  llvm::StringRef function;
   std::tie(module, function) = AppleObjCRuntime::GetExceptionThrowLocation();
-  std::vector<ConstString> symbols = {function};
+  std::vector<std::string> symbols = {function.str()};
 
   process->GetTarget().GetFrameRecognizerManager().AddRecognizer(
       StackFrameRecognizerSP(new ObjCExceptionThrowFrameRecognizer()),

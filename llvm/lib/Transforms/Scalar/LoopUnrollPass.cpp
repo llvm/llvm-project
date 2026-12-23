@@ -1219,8 +1219,14 @@ tryToUnrollLoop(Loop *L, DominatorTree &DT, LoopInfo *LI, ScalarEvolution &SE,
   const SCEV *BTC = SE.getBackedgeTakenCount(L);
   bool TripCountIsUniform =
       UI && isSCEVUniform(BTC, *UI) && hasUniformExitingBranches(L, *UI);
-  UnrollCostEstimator UCE(L, TTI, EphValues, UP.BEInsns, PrepareForLTO,
-                          TripCountIsUniform);
+  // TODO: Right now we guard using PrepareForLTO for cost estimation behind a
+  // CLI option (defaulting to false) as there are performance regressions when
+  // enabled. Eventually these should be fixed and we should use PrepareForLTO
+  // for cost estimation by default.
+  const bool UsePrepareForLTOForCosting =
+      PrepareForLTO && getScalarOptions(*L).use_prepare_for_lto_for_costing;
+  UnrollCostEstimator UCE(L, TTI, EphValues, UP.BEInsns,
+                          UsePrepareForLTOForCosting, TripCountIsUniform);
   if (!UCE.canUnroll((TM & TM_ForcedByUser) ? &ORE : nullptr, L))
     return LoopUnrollResult::Unmodified;
 
@@ -1232,18 +1238,12 @@ tryToUnrollLoop(Loop *L, DominatorTree &DT, LoopInfo *LI, ScalarEvolution &SE,
   if (OptForSize)
     UP.Threshold = std::max(UP.Threshold, LoopSize + 1);
 
-  if (UCE.NumInlineCandidates != 0) {
-    LLVM_DEBUG(dbgs().indent(1)
-               << "Not unrolling loop with inlinable calls.\n");
-    if (TM & TM_ForcedByUser) {
-      ORE.emit([&]() {
-        return OptimizationRemarkMissed(DEBUG_TYPE,
-                                        "InlineCandidatesPreventUnroll",
-                                        L->getStartLoc(), L->getHeader())
-               << "unable to unroll loop: contains inlinable calls";
-      });
+  if (!(TM & TM_ForcedByUser) || PrepareForLTO) {
+    if (UCE.NumInlineCandidates != 0) {
+      LLVM_DEBUG(dbgs().indent(1)
+                 << "Not unrolling loop with inlinable calls.\n");
+      return LoopUnrollResult::Unmodified;
     }
-    return LoopUnrollResult::Unmodified;
   }
 
   // Find the smallest exact trip count for any exit. This is an upper bound
@@ -1566,8 +1566,9 @@ PreservedAnalyses LoopFullUnrollPass::run(Loop &L, LoopAnalysisManager &AM,
   bool Changed =
       tryToUnrollLoop(&L, AR.DT, &AR.LI, AR.SE, AR.TTI, AR.AC, ORE,
                       /*BFI*/ nullptr, /*PSI*/ nullptr,
-                      /*PreserveLCSSA*/ true, OptLevel, /*OnlyFullUnroll*/ true,
-                      OnlyWhenForced, ForgetSCEV, PrepareForLTO,
+                      /*PreserveLCSSA*/ true, UnrollOpts.OptLevel,
+                      /*OnlyFullUnroll*/ true, UnrollOpts.OnlyWhenForced,
+                      UnrollOpts.ForgetSCEV, UnrollOpts.PrepareForLTO,
                       /*Threshold*/ std::nullopt, /*AllowPartial*/ false,
                       /*Runtime*/ false, /*UpperBound*/ false,
                       /*AllowPeeling*/ true,
@@ -1628,6 +1629,21 @@ PreservedAnalyses LoopFullUnrollPass::run(Loop &L, LoopAnalysisManager &AM,
   }
 
   return getLoopPassPreservedAnalyses();
+}
+
+void LoopFullUnrollPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<LoopFullUnrollPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  OS << '<';
+  if (UnrollOpts.PrepareForLTO)
+    OS << "prepare-for-lto;";
+  if (UnrollOpts.OnlyWhenForced)
+    OS << "only-when-forced;";
+  if (UnrollOpts.ForgetSCEV)
+    OS << "forget-scev;";
+  OS << 'O' << UnrollOpts.OptLevel;
+  OS << '>';
 }
 
 PreservedAnalyses LoopUnrollPass::run(Function &F,
