@@ -2571,6 +2571,11 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
         if (TII.mayWriteLDSThroughDMA(MI))
           continue;
 
+        // An invariant load reads memory that does not change while it is
+        // dereferenceable, so no in-flight LDS DMA can be writing it.
+        if (Memop->isLoad() && !Memop->isStore() && Memop->isInvariant())
+          continue;
+
         // LOAD_CNT is only relevant to vgpr or LDS.
         VMEMID TID = LDSDMA_BEGIN;
         if (Ptr && Memop->getAAInfo()) {

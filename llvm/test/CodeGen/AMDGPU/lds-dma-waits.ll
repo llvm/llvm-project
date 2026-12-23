@@ -420,4 +420,96 @@ body:
   ret void
 }
 
+; An LDS load without alias information normally waits for every in-flight LDS
+; DMA. An !invariant.load reads memory that cannot change while it is
+; dereferenceable, so it does not need to wait.
+define amdgpu_kernel void @buffer_load_lds_invariant_ds_read(<4 x i32> %rsrc, i32 %i1, ptr addrspace(3) %ptr, ptr addrspace(1) %out) {
+; GFX9-LABEL: buffer_load_lds_invariant_ds_read:
+; GFX9:       ; %bb.0: ; %main_body
+; GFX9-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x24
+; GFX9-NEXT:    s_mov_b32 m0, 0
+; GFX9-NEXT:    v_mov_b32_e32 v1, 0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    buffer_load_dword off, s[8:11], 0 lds
+; GFX9-NEXT:    s_lshl2_add_u32 s0, s12, s13
+; GFX9-NEXT:    v_mov_b32_e32 v0, s0
+; GFX9-NEXT:    ds_read_b32 v0, v0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    global_store_dword v1, v0, s[14:15]
+; GFX9-NEXT:    s_endpgm
+;
+; GFX10-LABEL: buffer_load_lds_invariant_ds_read:
+; GFX10:       ; %bb.0: ; %main_body
+; GFX10-NEXT:    s_load_dwordx8 s[0:7], s[4:5], 0x24
+; GFX10-NEXT:    s_mov_b32 m0, 0
+; GFX10-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    buffer_load_dword off, s[0:3], 0 lds
+; GFX10-NEXT:    s_lshl2_add_u32 s0, s4, s5
+; GFX10-NEXT:    v_mov_b32_e32 v0, s0
+; GFX10-NEXT:    ds_read_b32 v0, v0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    global_store_dword v1, v0, s[6:7]
+; GFX10-NEXT:    s_endpgm
+main_body:
+  call void @llvm.amdgcn.raw.buffer.load.lds(<4 x i32> %rsrc, ptr addrspace(3) @lds.0, i32 4, i32 0, i32 0, i32 0, i32 0)
+  %gep = getelementptr float, ptr addrspace(3) %ptr, i32 %i1
+  %val = load float, ptr addrspace(3) %gep, align 4, !invariant.load !0
+  store float %val, ptr addrspace(1) %out
+  ret void
+}
+
+; Only the load without !invariant.load waits for the LDS DMA.
+define amdgpu_kernel void @buffer_load_lds_invariant_and_plain_ds_read(<4 x i32> %rsrc, i32 %i1, i32 %i2, ptr addrspace(3) %ptr, ptr addrspace(1) %out) {
+; GFX9-LABEL: buffer_load_lds_invariant_and_plain_ds_read:
+; GFX9:       ; %bb.0: ; %main_body
+; GFX9-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x24
+; GFX9-NEXT:    s_mov_b32 m0, 0
+; GFX9-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x44
+; GFX9-NEXT:    v_mov_b32_e32 v2, 0
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    buffer_load_dword off, s[8:11], 0 lds
+; GFX9-NEXT:    s_lshl2_add_u32 s2, s12, s14
+; GFX9-NEXT:    v_mov_b32_e32 v0, s2
+; GFX9-NEXT:    s_lshl2_add_u32 s2, s13, s14
+; GFX9-NEXT:    v_mov_b32_e32 v1, s2
+; GFX9-NEXT:    ds_read_b32 v0, v0
+; GFX9-NEXT:    s_waitcnt vmcnt(0)
+; GFX9-NEXT:    ds_read_b32 v1, v1
+; GFX9-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX9-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; GFX9-NEXT:    s_endpgm
+;
+; GFX10-LABEL: buffer_load_lds_invariant_and_plain_ds_read:
+; GFX10:       ; %bb.0: ; %main_body
+; GFX10-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x24
+; GFX10-NEXT:    s_mov_b32 m0, 0
+; GFX10-NEXT:    v_mov_b32_e32 v2, 0
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    buffer_load_dword off, s[8:11], 0 lds
+; GFX10-NEXT:    s_lshl2_add_u32 s0, s12, s14
+; GFX10-NEXT:    s_lshl2_add_u32 s1, s13, s14
+; GFX10-NEXT:    v_mov_b32_e32 v0, s0
+; GFX10-NEXT:    v_mov_b32_e32 v1, s1
+; GFX10-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x44
+; GFX10-NEXT:    ds_read_b32 v0, v0
+; GFX10-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-NEXT:    ds_read_b32 v1, v1
+; GFX10-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-NEXT:    global_store_dwordx2 v2, v[0:1], s[0:1]
+; GFX10-NEXT:    s_endpgm
+main_body:
+  call void @llvm.amdgcn.raw.buffer.load.lds(<4 x i32> %rsrc, ptr addrspace(3) @lds.0, i32 4, i32 0, i32 0, i32 0, i32 0)
+  %gep.0 = getelementptr float, ptr addrspace(3) %ptr, i32 %i1
+  %val.0 = load float, ptr addrspace(3) %gep.0, align 4, !invariant.load !0
+  %gep.1 = getelementptr float, ptr addrspace(3) %ptr, i32 %i2
+  %val.1 = load float, ptr addrspace(3) %gep.1, align 4
+  %tmp = insertelement <2 x float> poison, float %val.0, i32 0
+  %res = insertelement <2 x float> %tmp, float %val.1, i32 1
+  store <2 x float> %res, ptr addrspace(1) %out
+  ret void
+}
+
 declare void @llvm.amdgcn.wave.barrier()
+
+!0 = !{}
