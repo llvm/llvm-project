@@ -66,7 +66,14 @@ FunctionPass *createM68kGlobalBaseRegLegacyPass();
 /// Finds sequential MOVEM instruction and collapse them into a single one. This
 /// pass has to be run after all pseudo expansions and prologue/epilogue
 /// emission so that all possible MOVEM are already in place.
-FunctionPass *createM68kCollapseMOVEMPass();
+class M68kCollapseMOVEMPass
+    : public RequiredPassInfoMixin<M68kCollapseMOVEMPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createM68kCollapseMOVEMLegacyPass();
 
 InstructionSelector *
 createM68kInstructionSelector(const M68kTargetMachine &, const M68kSubtarget &,
@@ -76,7 +83,7 @@ void initializeM68kAsmPrinterPass(PassRegistry &);
 void initializeM68kDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeM68kExpandPseudoLegacyPass(PassRegistry &);
 void initializeM68kGlobalBaseRegLegacyPass(PassRegistry &);
-void initializeM68kCollapseMOVEMPass(PassRegistry &);
+void initializeM68kCollapseMOVEMLegacyPass(PassRegistry &);
 
 } // namespace llvm
 

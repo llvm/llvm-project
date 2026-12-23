@@ -16,6 +16,7 @@
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("m68k-collapse-movem", M68kCollapseMOVEMPass())
 MACHINE_FUNCTION_PASS("m68k-create-global-base-reg", M68kGlobalBaseRegPass())
 MACHINE_FUNCTION_PASS("m68k-expand-pseudo", M68kExpandPseudoPass())
 MACHINE_FUNCTION_PASS("m68k-isel", M68kISelDAGToDAGPass(*this))

@@ -91,7 +91,7 @@ void M68kCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
 }
 
 void M68kCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kCollapseMOVEMPass when it has been ported.
+  addMachineFunctionPass(M68kCollapseMOVEMPass(), PMW);
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

@@ -43,7 +43,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeM68kTarget() {
   initializeM68kDAGToDAGISelLegacyPass(*PR);
   initializeM68kExpandPseudoLegacyPass(*PR);
   initializeM68kGlobalBaseRegLegacyPass(*PR);
-  initializeM68kCollapseMOVEMPass(*PR);
+  initializeM68kCollapseMOVEMLegacyPass(*PR);
 }
 
 namespace {
@@ -183,5 +183,5 @@ void M68kPassConfig::addPreSched2() {
 }
 
 void M68kPassConfig::addPreEmitPass() {
-  addPass(createM68kCollapseMOVEMPass());
+  addPass(createM68kCollapseMOVEMLegacyPass());
 }
