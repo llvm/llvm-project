@@ -3244,7 +3244,52 @@ bool SymbolFileNativePDB::CompleteType(CompilerType &compiler_type) {
 
 void SymbolFileNativePDB::GetTypes(lldb_private::SymbolContextScope *sc_scope,
                                    TypeClass type_mask,
-                                   lldb_private::TypeList &type_list) {}
+                                   lldb_private::TypeList &type_list) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
+
+  llvm::DenseSet<lldb_private::Type *> added;
+  auto add = [&](lldb_private::Type *type) {
+    if (!type || !added.insert(type).second)
+      return;
+    if (type_mask != eTypeClassAny &&
+        !(type->GetForwardCompilerType().GetTypeClass() & type_mask))
+      return;
+    type_list.Insert(type->shared_from_this());
+  };
+
+  CompileUnit *comp_unit =
+      sc_scope ? sc_scope->CalculateSymbolContextCompileUnit() : nullptr;
+  if (!comp_unit) {
+    BuildParentMap();
+    LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+    for (auto ti = types.getFirst(); ti; ti = types.getNext(*ti)) {
+      CVType cvt = types.getType(*ti);
+      if (IsTagRecord(cvt) && !IsForwardRefUdt(cvt))
+        add(GetOrCreateType(*ti).get());
+    }
+    for (const auto &entry : m_typedef_base_names)
+      add(GetOrCreateTypedef(PdbGlobalSymId{entry.value, false}).get());
+    return;
+  }
+
+  // Types aren't owned by a compile unit in a PDB, so report the types that
+  // the compile unit uses for its variables.
+  if (VariableListSP globals = comp_unit->GetVariableList(true))
+    for (const VariableSP &var : *globals)
+      add(var->GetType());
+
+  ParseFunctions(*comp_unit);
+  comp_unit->ForeachFunction([&](const FunctionSP &func) {
+    VariableList locals;
+    func->GetBlock(true).AppendBlockVariables(
+        /*can_create=*/true, /*get_child_block_variables=*/true,
+        /*stop_if_child_block_is_inlined_function=*/false,
+        [](Variable *) { return true; }, &locals);
+    for (const VariableSP &var : locals)
+      add(var->GetType());
+    return false;
+  });
+}
 
 CompilerDeclContext
 SymbolFileNativePDB::FindNamespace(ConstString name,
@@ -3556,6 +3601,12 @@ SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
         Type::GetTypeScopeAndBasename(tag.name());
     if (!parsed_name)
       return {{tag.contextKind(), ConstString(tag.name())}};
+
+    // A function-local type (Scoped) is named after its function, e.g.
+    // "main::Local". Like SymbolFileDWARF, whose lookup context stops at the
+    // enclosing DW_TAG_subprogram, look it up by its own name only.
+    if (tag.asTag().isScoped())
+      return {{tag.contextKind(), ConstString(parsed_name->basename)}};
 
     // assume everything is a namespace at first
     for (llvm::StringRef scope : parsed_name->scope) {

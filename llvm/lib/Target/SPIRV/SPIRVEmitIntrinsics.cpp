@@ -324,7 +324,7 @@ class SPIRVEmitIntrinsicsImpl
   void preprocessCompositeConstants(IRBuilder<> &B);
   Value *lowerUndefOrPoison(Value *Op, IRBuilder<> &B, bool HasPoisonExt);
   void preprocessUndefsAndPoisons(IRBuilder<> &B);
-  void insertCompositeAggregateArms(Instruction *I, IRBuilder<> &B);
+  void insertMultiRegisterComposites(Function &Func, IRBuilder<> &B);
   Value *lowerCompositeMember(Value *Op, IRBuilder<> &B, bool HasPoisonExt);
   void simplifyNullAddrSpaceCasts();
 
@@ -347,7 +347,6 @@ class SPIRVEmitIntrinsicsImpl
   void insertSpirvDecorations(Instruction *I, IRBuilder<> &B);
   void insertConstantsForFPFastMathDefault(Module &M);
   Value *buildSpvUndefComposite(Type *AggrTy, IRBuilder<> &B);
-  void reconstructAggregateReturns(Function &Func, IRBuilder<> &B);
   void processGlobalValue(GlobalVariable &GV, IRBuilder<> &B);
   void processParamTypes(Function *F, IRBuilder<> &B);
   void processParamTypesByFunHeader(Function *F, IRBuilder<> &B);
@@ -1929,38 +1928,27 @@ static bool isAggregateValueIdInstr(const Instruction &I) {
          I.getType()->isAggregateType();
 }
 
-// Give each multi-register aggregate arm of an aggregate PHI/select/freeze a
-// single value-id by reassembling it with extractvalue + insertvalue, so the
-// arm matches the result once it is mutated to a value-id.
-void SPIRVEmitIntrinsicsImpl::insertCompositeAggregateArms(Instruction *I,
-                                                           IRBuilder<> &B) {
-  auto *Phi = dyn_cast<PHINode>(I);
-  // A switch can list an incoming block twice, and both entries need the same
-  // value, so build one chain per block.
-  SmallDenseMap<BasicBlock *, Value *> PhiArms;
-  for (Use &U : I->operands()) {
-    Value *Op = U.get();
-    if (!isMultiRegisterAggregate(Op))
+// Reassemble each multi-register aggregate into a single value-id with
+// extractvalue + insertvalue right after its producer, and use that for every
+// user except extractvalue, which reads the registers directly.
+void SPIRVEmitIntrinsicsImpl::insertMultiRegisterComposites(Function &Func,
+                                                            IRBuilder<> &B) {
+  auto NotExtract = [](const Use &U) {
+    return !isa<ExtractValueInst>(U.getUser());
+  };
+  for (Instruction &I : instructions(Func)) {
+    if (!isMultiRegisterAggregate(&I) || none_of(I.uses(), NotExtract))
       continue;
-    if (Value *Arm = Phi ? PhiArms.lookup(Phi->getIncomingBlock(U)) : nullptr) {
-      U.set(Arm);
-      continue;
-    }
-    // A PHI arm materializes in its incoming block, everything else after the
-    // producer.
-    if (Phi)
-      B.SetInsertPoint(Phi->getIncomingBlock(U)->getTerminator());
-    else
-      setInsertPointAfterDef(B, cast<Instruction>(Op));
-    auto *AggrTy = cast<StructType>(Op->getType());
+    setInsertPointAfterDef(B, &I);
+    Type *AggrTy = I.getType();
+    unsigned NumElts = isa<StructType>(AggrTy) ? AggrTy->getStructNumElements()
+                                               : AggrTy->getArrayNumElements();
     Value *Composite = PoisonValue::get(AggrTy);
-    for (unsigned Idx = 0, E = AggrTy->getNumElements(); Idx != E; ++Idx) {
-      Value *Field = B.CreateExtractValue(Op, Idx);
+    for (unsigned Idx = 0; Idx != NumElts; ++Idx) {
+      Value *Field = B.CreateExtractValue(&I, Idx);
       Composite = B.CreateInsertValue(Composite, Field, Idx);
     }
-    U.set(Composite);
-    if (Phi)
-      PhiArms[Phi->getIncomingBlock(U)] = Composite;
+    I.replaceUsesWithIf(Composite, NotExtract);
   }
 }
 
@@ -3189,37 +3177,6 @@ Value *SPIRVEmitIntrinsicsImpl::buildSpvUndefComposite(Type *AggrTy,
   return Composite;
 }
 
-// If a function directly returns an aggregate-typed call result,
-// the ReturnInst carries an aggregate while the function signature
-// was rewritten to i32 by SPIRVPrepareFunctions. Rebuild the return value
-// via extractvalue/insertvalue so the regular spv_extractv/spv_insertv
-// lowering produces a valid OpReturnValue.
-void SPIRVEmitIntrinsicsImpl::reconstructAggregateReturns(Function &Func,
-                                                          IRBuilder<> &B) {
-  Type *OrigRetTy = GR->findMutated(&Func);
-  if (!OrigRetTy || !OrigRetTy->isAggregateType())
-    return;
-  for (BasicBlock &BB : Func) {
-    auto *RI = dyn_cast<ReturnInst>(BB.getTerminator());
-    if (!RI)
-      continue;
-    Value *RetVal = RI->getReturnValue();
-    if (!RetVal || RetVal->getType() != OrigRetTy || !isa<CallBase>(RetVal))
-      continue;
-    Type *AggrTy = RetVal->getType();
-    uint64_t NumElts = isa<StructType>(AggrTy)
-                           ? cast<StructType>(AggrTy)->getNumElements()
-                           : cast<ArrayType>(AggrTy)->getNumElements();
-    B.SetInsertPoint(RI);
-    Value *Rebuilt = PoisonValue::get(AggrTy);
-    for (uint64_t I = 0; I < NumElts; ++I) {
-      Value *Elt = B.CreateExtractValue(RetVal, I);
-      Rebuilt = B.CreateInsertValue(Rebuilt, Elt, I);
-    }
-    RI->setOperand(0, Rebuilt);
-  }
-}
-
 void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
                                                  IRBuilder<> &B) {
 
@@ -4193,12 +4150,9 @@ bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   for (auto &GV : Func.getParent()->globals())
     processGlobalValue(GV, B);
 
-  reconstructAggregateReturns(Func, B);
   // Before preprocessUndefsAndPoisons, which gives the poison starting each
   // chain a typed placeholder.
-  for (Instruction &I : instructions(Func))
-    if (isAggregateValueIdInstr(I))
-      insertCompositeAggregateArms(&I, B);
+  insertMultiRegisterComposites(Func, B);
   preprocessUndefsAndPoisons(B);
   simplifyNullAddrSpaceCasts();
   preprocessCompositeConstants(B);
