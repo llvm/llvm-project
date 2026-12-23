@@ -3736,6 +3736,13 @@ bool AANoAlias::isImpliedByIR(Attributor &A, const IRPosition &IRP,
     IgnoreSubsumingPositions = true;
   }
 
+  // A call that returns one of its arguments does not return new memory. The
+  // subsuming positions include that argument and its operand, but noalias on
+  // them does not make the call result noalias.
+  if (IRP.getPositionKind() == IRP_CALL_SITE_RETURNED &&
+      cast<CallBase>(IRP.getAnchorValue()).getReturnedArgOperand())
+    IgnoreSubsumingPositions = true;
+
   if (isa<UndefValue>(Val))
     return true;
 
@@ -4002,7 +4009,7 @@ struct AANoAliasReturned final : AANoAliasImpl {
 
     auto CheckReturnValue = [&](Value &RV) -> bool {
       if (Constant *C = dyn_cast<Constant>(&RV))
-        if (C->isNullValue() || isa<UndefValue>(C))
+        if (isa<ConstantPointerNull>(C) || isa<UndefValue>(C))
           return true;
 
       /// For now, we can only deduce noalias if we have call sites.
@@ -4115,6 +4122,13 @@ struct AAIsDeadValueImpl : public AAIsDead {
     bool IsKnownNoUnwind;
     if (!AA::hasAssumedIRAttr<Attribute::NoUnwind>(
             A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownNoUnwind))
+      return false;
+
+    // A call that may not return cannot be removed, even if it does not
+    // access memory.
+    bool IsKnownWillReturn;
+    if (!AA::hasAssumedIRAttr<Attribute::WillReturn>(
+            A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownWillReturn))
       return false;
 
     bool IsKnown;
@@ -7676,7 +7690,12 @@ ChangeStatus AAMemoryBehaviorFunction::updateImpl(Attributor &A) {
 ChangeStatus AAMemoryBehaviorFloating::updateImpl(Attributor &A) {
 
   const IRPosition &IRP = getIRPosition();
-  const IRPosition &FnPos = IRPosition::function_scope(IRP);
+  // The result of a call may be accessed anywhere in the calling function; the
+  // memory effects of the call itself say nothing about these accesses.
+  const IRPosition FnPos =
+      IRP.getPositionKind() == IRPosition::IRP_CALL_SITE_RETURNED
+          ? IRPosition::function(*IRP.getAnchorScope())
+          : IRPosition::function_scope(IRP);
   AAMemoryBehavior::StateType &S = getState();
 
   // First, check the function scope. We take the known information and we avoid
@@ -11345,6 +11364,15 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
           // Nothing to do as long as no value was determined.
           continue;
         }
+        // A caller value that the callee returns without it being a translated
+        // argument may be the instance of a deeper, recursive frame of the
+        // caller. This cannot happen if the caller is norecurse.
+        bool IsKnownNoRecurse;
+        if (!*CallerV && AA::isValidInScope(*V, Caller) &&
+            !AA::hasAssumedIRAttr<Attribute::NoRecurse>(
+                A, this, IRPosition::function(*Caller), DepClassTy::OPTIONAL,
+                IsKnownNoRecurse))
+          return false;
         V = *CallerV ? *CallerV : V;
         if (*CallerV && AA::isDynamicallyUnique(A, *this, *V)) {
           if (recurseForValue(A, IRPosition::value(*V), S))
@@ -11352,10 +11380,11 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
         }
         if (S == AA::Intraprocedural && !AA::isValidInScope(*V, Caller)) {
           giveUpOnIntraprocedural(A);
-          return;
+          return true;
         }
         addValue(A, getState(), *V, CB, S, getAnchorScope());
       }
+      return true;
     };
 
     SmallVector<AA::ValueAndContext> Values;
@@ -11363,7 +11392,8 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
                                       Values, AA::Intraprocedural,
                                       UsedAssumedInformation))
       return indicatePessimisticFixpoint();
-    AddValues(Values, AA::Intraprocedural);
+    if (!AddValues(Values, AA::Intraprocedural))
+      return indicatePessimisticFixpoint();
 
     // If the callee returns only its arguments and constants, these values,
     // translated to this call site, are also the interprocedural values of the
@@ -11387,7 +11417,8 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
                                         UsedAssumedInformation))
         return indicatePessimisticFixpoint();
     }
-    AddValues(Values, AA::Interprocedural);
+    if (!AddValues(Values, AA::Interprocedural))
+      return indicatePessimisticFixpoint();
 
     return (AssumedBefore == getAssumed()) ? ChangeStatus::UNCHANGED
                                            : ChangeStatus::CHANGED;

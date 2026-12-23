@@ -57,7 +57,8 @@ static Status EnsureFDFlags(int fd, int flags) {
 // Register contexts are only implemented for these architectures.
 static llvm::Error CheckArchitectureSupported() {
 #if defined(__aarch64__) || defined(__arm__) || defined(__i386__) ||           \
-    defined(__powerpc__) || defined(__x86_64__)
+    defined(__powerpc__) || (defined(__riscv) && __riscv_xlen == 64) ||        \
+    defined(__x86_64__)
   return llvm::Error::success();
 #else
   return llvm::createStringError(
@@ -480,6 +481,8 @@ Status NativeProcessOpenBSD::Signal(int signo) {
   return Status();
 }
 
+Status NativeProcessOpenBSD::Interrupt() { return Halt(); }
+
 Status NativeProcessOpenBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
   LLDB_LOG(log, "pid {0}", GetID());
@@ -624,15 +627,6 @@ Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
            m_mem_region_cache.size(), GetID());
   m_supports_mem_region = eLazyBoolYes;
   return Status();
-}
-
-llvm::Expected<lldb::addr_t>
-NativeProcessOpenBSD::AllocateMemory(size_t size, uint32_t permissions) {
-  return llvm::make_error<UnimplementedError>();
-}
-
-llvm::Error NativeProcessOpenBSD::DeallocateMemory(lldb::addr_t addr) {
-  return llvm::make_error<UnimplementedError>();
 }
 
 size_t NativeProcessOpenBSD::UpdateThreads() { return m_threads.size(); }

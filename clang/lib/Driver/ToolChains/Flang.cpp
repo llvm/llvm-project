@@ -436,6 +436,8 @@ void Flang::addCodegenOptions(const ArgList &Args,
   Args.addOptOutFlag(CmdArgs, options::OPT_foptimize_sibling_calls,
                      options::OPT_fno_optimize_sibling_calls);
 
+  renderUnwindTableArgs(getToolChain(), Args, CmdArgs);
+
   const llvm::Triple &Triple = getToolChain().getEffectiveTriple();
   // Only ELF x86 and AArch64 use -fno-plt. The default is PLT,
   // so only an explicit -fno-plt (last flag wins) is forwarded.
@@ -873,6 +875,7 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
                               const JobAction &JA, const ArgList &Args,
                               ArgStringList &CmdArgs) const {
   bool IsOpenMPDevice = JA.isDeviceOffloading(Action::OFK_OpenMP);
+  bool IsHostCompilation = JA.isDeviceOffloading(Action::OFK_None);
   bool IsHostOffloadingAction = JA.isHostOffloading(Action::OFK_OpenMP) ||
                                 JA.isHostOffloading(C.getActiveOffloadKinds());
 
@@ -909,17 +912,40 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
     }
   }
 
+  // -fopenmp-target-fast (enabled by default with -Ofast) implies
+  // -fopenmp-assume-teams-oversubscription,
+  // -fopenmp-assume-threads-oversubscription, -fopenmp-assume-no-thread-state
+  // and -fopenmp-assume-no-nested-parallelism, and forces -O3 on the device
+  // unless an explicit optimization level was requested. Like Clang, only do
+  // this when generating OpenMP code for the host or an OpenMP device with a
+  // runtime library that Flang can generate OpenMP code for. The runtime is
+  // only looked up when OpenMP is enabled, since the lookup diagnoses invalid
+  // -fopenmp= values.
+  bool TargetFastUsed = false;
+  if (Args.hasFlag(options::OPT_fopenmp, options::OPT_fopenmp_EQ,
+                   options::OPT_fno_openmp, false) &&
+      (IsHostCompilation || IsOpenMPDevice)) {
+    Driver::OpenMPRuntimeKind OMPRuntime =
+        getToolChain().getDriver().getOpenMPRuntime(Args);
+    bool HasOMPTargetFast = Args.hasFlag(options::OPT_fopenmp_target_fast,
+                                         options::OPT_fno_openmp_target_fast,
+                                         isOptimizationLevelFast(Args));
+    TargetFastUsed = (OMPRuntime == Driver::OMPRT_OMP ||
+                      OMPRuntime == Driver::OMPRT_IOMP5) &&
+                     HasOMPTargetFast;
+  }
+
   // When in OpenMP offloading mode, forward assumptions information about
   // thread and team counts in the target device. The host needs to know about
   // this to prevent the SPMD to SPMD-no-loop promotion being done differently
   // for host and device on the same target region.
   if (Args.hasFlag(options::OPT_fopenmp_assume_teams_oversubscription,
                    options::OPT_fno_openmp_assume_teams_oversubscription,
-                   /*Default=*/false))
+                   /*Default=*/TargetFastUsed))
     CmdArgs.push_back("-fopenmp-assume-teams-oversubscription");
   if (Args.hasFlag(options::OPT_fopenmp_assume_threads_oversubscription,
                    options::OPT_fno_openmp_assume_threads_oversubscription,
-                   /*Default=*/false))
+                   /*Default=*/TargetFastUsed))
     CmdArgs.push_back("-fopenmp-assume-threads-oversubscription");
 
   // This forwards the option to switch off/on mapper generation for scenarios
@@ -936,13 +962,6 @@ void Flang::addOffloadOptions(Compilation &C, const InputInfoList &Inputs,
     // -fopenmp-is-target-device is passed along to tell the frontend that it is
     // generating code for a device, so that only the relevant code is emitted.
     CmdArgs.push_back("-fopenmp-is-target-device");
-
-    // -fopenmp-target-fast implies -fopenmp-assume-no-thread-state and
-    // -fopenmp-assume-no-nested-parallelism, and forces -O3 unless an
-    // explicit optimization level was requested.
-    bool TargetFastUsed =
-        Args.hasFlag(options::OPT_fopenmp_target_fast,
-                     options::OPT_fno_openmp_target_fast, false);
 
     if (TargetFastUsed && !Args.hasArg(options::OPT_O_Group))
       CmdArgs.push_back("-O3");
@@ -1112,6 +1131,32 @@ static void addFloatingPointOptions(const Driver &D, const ArgList &Args,
       setComplexRange(D, A->getSpelling(),
                       LangOptions::ComplexRangeKind::CX_None,
                       LastComplexRangeOption, Range);
+      LastFpContractOverrideOption = "";
+      break;
+    // -funsafe-math-optimizations turns on the value-changing parts of
+    // -ffast-math but keeps NaN/Inf handling, as clang does.
+    case options::OPT_funsafe_math_optimizations:
+      AssociativeMath = true;
+      ReciprocalMath = true;
+      SignedZeros = false;
+      ApproxFunc = true;
+      FPContract = "fast";
+      LastFpContractOverrideOption = "-funsafe-math-optimizations";
+      break;
+    // -fno-unsafe-math-optimizations turns off only associative and
+    // reciprocal math, approx-func and no-signed-zeros, so NaN/Inf flags set
+    // by an earlier -ffast-math stay on.
+    // The contract mode goes back to the user's -ffp-contract= value, or to
+    // the default, the same way -fno-fast-math restores it.
+    case options::OPT_fno_unsafe_math_optimizations:
+      AssociativeMath = false;
+      ReciprocalMath = false;
+      SignedZeros = true;
+      ApproxFunc = false;
+      if (LastSeenFfpContractOption != "")
+        FPContract = LastSeenFfpContractOption;
+      else
+        FPContract = "";
       LastFpContractOverrideOption = "";
       break;
     }
@@ -1435,6 +1480,9 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-ffixed-form");
 
   handleColorDiagnosticsArgs(D, Args, CmdArgs);
+
+  if (Args.hasArg(options::OPT_fdiagnostics_absolute_paths))
+    CmdArgs.push_back("-fdiagnostics-absolute-paths");
 
   addLTOOptions(Args, CmdArgs);
 

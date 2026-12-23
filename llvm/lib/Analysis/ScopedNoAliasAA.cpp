@@ -48,6 +48,7 @@
 
 #include "llvm/Analysis/ScopedNoAliasAA.h"
 #include "AnalysisOptions.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/MemoryLocation.h"
@@ -187,7 +188,9 @@ bool ScopedNoAliasAAResult::mayAliasInScopes(const MDNode *Scopes,
   if (Scopes->getNumOperands() == 1) {
     const auto *Scope = dyn_cast<MDNode>(Scopes->getOperand(0));
     return !Scope || !AliasScopeNode(Scope).getDomain() ||
-           !llvm::is_contained(NoAlias->operands(), Scope);
+           llvm::none_of(NoAlias->operands(), [Scope](const MDOperand &Op) {
+             return Op.get() == Scope;
+           });
   }
 
   // Collect the set of scope domains relevant to the noalias scopes.

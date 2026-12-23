@@ -382,28 +382,10 @@ void SparcAsmPrinter::emitFunctionBodyStart() {
     if (MRI.use_empty(reg))
       continue;
 
-    // Record the declaration so that inline asm that declares the register
-    // in another way is rejected, like GNU as does.
-    bool Ignore = reg == SP::G6 || reg == SP::G7;
-    unsigned RegNo = MRI.getTargetRegisterInfo()->getEncodingValue(reg);
-    SparcTargetStreamer &TS = getTargetStreamer();
-    switch (TS.getRegisterDeclKind(RegNo, Ignore, "")) {
-    case SparcTargetStreamer::RegisterDeclKind::Conflict:
-      OutContext.reportError(SMLoc(),
-                             "redefinition of global register %" +
-                                 StringRef(getRegisterName(reg)).lower());
-      continue;
-    case SparcTargetStreamer::RegisterDeclKind::New:
-      TS.declareRegister(RegNo, Ignore, "");
-      break;
-    case SparcTargetStreamer::RegisterDeclKind::Same:
-      break;
-    }
-
-    if (Ignore)
-      TS.emitSparcRegisterIgnore(reg);
+    if (reg == SP::G6 || reg == SP::G7)
+      getTargetStreamer().emitSparcRegisterIgnore(reg);
     else
-      TS.emitSparcRegisterScratch(reg);
+      getTargetStreamer().emitSparcRegisterScratch(reg);
   }
 }
 

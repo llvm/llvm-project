@@ -2,6 +2,7 @@
 
 include "mlir/IR/OpBase.td"
 include "mlir/IR/AttrTypeBase.td"
+include "mlir/IR/EnumAttr.td"
 include "mlir/Interfaces/InferTypeOpInterface.td"
 include "mlir/Bindings/Python/PythonBindings.td"
 
@@ -225,6 +226,44 @@ def AttributedOpWithOperands : TestOp<"attributed_op_with_operands"> {
 
 // CHECK: def attributed_op_with_operands(_gen_arg_0: _ods_ir.Value[_ods_ir.IntegerType], _gen_arg_2: _ods_ir.Value[_ods_ir.FloatType], *, in_: _Optional[bool] = None, is_: _Optional[_Union[float, _ods_ir.FloatAttr]] = None, loc: _Optional[_ods_ir.Location] = None, ip: _Optional[_ods_ir.InsertionPoint] = None) -> AttributedOpWithOperands:
 // CHECK:   return AttributedOpWithOperands(_gen_arg_0=_gen_arg_0, _gen_arg_2=_gen_arg_2, in_=in_, is_=is_, loc=loc, ip=ip)
+
+def TestEnumCaseA : I32EnumCase<"A", 0>;
+def TestEnumCaseB : I32EnumCase<"B", 1>;
+def TestEnum : I32Enum<"TestEnum", "", [TestEnumCaseA, TestEnumCaseB]>;
+def TestEnumAttr : EnumAttr<Test_Dialect, TestEnum, "enum">;
+def TestConfinedEnumAttr
+    : ConfinedAttr<TestEnumAttr, [EnumAttrIsOneOf<TestEnumAttr, [TestEnumCaseA]>]>;
+def TestConfinedI32Attr : ConfinedAttr<I32Attr, [IntNonNegative]>;
+def TestConfinedI1Attr : ConfinedAttr<I1Attr, []>;
+
+// Named `ConfinedAttr`s are built with the builder of the attribute they
+// constrain.
+// CHECK: @_ods_cext.register_operation(_Dialect)
+// CHECK-LABEL: class ConfinedAttrsOp(_ods_ir.OpView):
+def ConfinedAttrsOp : TestOp<"confined_attrs"> {
+  // CHECK: def __init__(self, enum: _Union[_Any, _ods_ir.Attribute], i32: _Union[int, _ods_ir.IntegerAttr], i1: _Union[bool, _ods_ir.BoolAttr], *, optI32: _Optional[_Union[int, _ods_ir.IntegerAttr]] = None, loc: _Optional[_ods_ir.Location] = None, ip: _Optional[_ods_ir.InsertionPoint] = None):
+  // CHECK:   attributes["enum"] = (enum if (
+  // CHECK-NEXT:   isinstance(enum, _ods_ir.Attribute) or
+  // CHECK-NEXT:   not _ods_ir.AttrBuilder.contains('test.TestEnumAttr')) else
+  // CHECK-NEXT:     _ods_ir.AttrBuilder.get('test.TestEnumAttr')(enum, context=_ods_context))
+  // CHECK:   attributes["i32"] = (i32 if (
+  // CHECK-NEXT:   isinstance(i32, _ods_ir.Attribute) or
+  // CHECK-NEXT:   not _ods_ir.AttrBuilder.contains('I32Attr')) else
+  // CHECK-NEXT:     _ods_ir.AttrBuilder.get('I32Attr')(i32, context=_ods_context))
+  // CHECK:   attributes["i1"] = (i1 if (
+  // CHECK-NEXT:   isinstance(i1, _ods_ir.Attribute) or
+  // CHECK-NEXT:   not _ods_ir.AttrBuilder.contains('I1Attr')) else
+  // CHECK-NEXT:     _ods_ir.AttrBuilder.get('I1Attr')(i1, context=_ods_context))
+  // CHECK:   if optI32 is not None: attributes["optI32"] = (optI32 if (
+  // CHECK-NEXT:       isinstance(optI32, _ods_ir.Attribute) or
+  // CHECK-NEXT:       not _ods_ir.AttrBuilder.contains('I32Attr')) else
+  // CHECK-NEXT:         _ods_ir.AttrBuilder.get('I32Attr')(optI32, context=_ods_context))
+
+  // CHECK: def i1(self) -> _ods_ir.BoolAttr:
+  let arguments = (ins TestConfinedEnumAttr:$enum, TestConfinedI32Attr:$i32,
+                       TestConfinedI1Attr:$i1,
+                       OptionalAttr<TestConfinedI32Attr>:$optI32);
+}
 
 // CHECK: @_ods_cext.register_operation(_Dialect)
 // CHECK-LABEL: class CustomAttrOp(_ods_ir.OpView):

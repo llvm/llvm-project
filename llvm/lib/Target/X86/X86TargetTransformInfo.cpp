@@ -1429,7 +1429,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::MUL,     MVT::v8i32,   {  1, 10, 1, 2 } }, // pmulld (Skylake from agner.org)
     { ISD::MUL,     MVT::v4i32,   {  1, 10, 1, 2 } }, // pmulld (Skylake from agner.org)
     { ISD::MUL,     MVT::v8i64,   {  6,  9, 8, 8 } }, // 3*pmuludq/3*shift/2*add
-    { ISD::MUL,     MVT::i64,     {  1 } }, // Skylake from http://www.agner.org/
+    { ISD::MUL,     MVT::i64,     {  1,  3, 1, 2 } },
 
     { X86ISD::PMULUDQ, MVT::v8i64, { 1,  5, 1, 1 } },
 
@@ -7713,6 +7713,9 @@ bool X86TTIImpl::isLegalMaskedExpandLoad(Type *DataTy, Align Alignment) const {
 
   if (ScalarTy->isHalfTy() || ScalarTy->isBFloatTy())
     return ST->hasVBMI2();
+
+  if (ScalarTy->isPointerTy())
+    return true;
 
   if (!ScalarTy->isIntegerTy())
     return false;

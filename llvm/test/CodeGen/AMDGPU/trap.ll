@@ -149,8 +149,30 @@ ret:
   ret void
 }
 
+; A trailing debug record must not make the trap split the block and add an
+; s_cbranch_execnz.
+; GCN-LABEL: {{^}}trap_debug:
+; GCN-NOT:   s_cbranch_execnz
+; HSA-TRAP: s_trap 2
+; NO-HSA-TRAP: s_endpgm
+; NO-MESA-TRAP: s_endpgm
+define amdgpu_kernel void @trap_debug() !dbg !4 {
+  call void @llvm.trap(), !dbg !7
+    #dbg_value(i32 0, !5, !DIExpression(), !7)
+  unreachable
+}
+
 attributes #0 = { nounwind noreturn }
 attributes #1 = { nounwind }
 
-!llvm.module.flags = !{!0}
+!llvm.module.flags = !{!0, !8}
 !0 = !{i32 1, !"amdhsa_code_object_version", i32 400}
+!8 = !{i32 2, !"Debug Info Version", i32 3}
+!llvm.dbg.cu = !{!1}
+!1 = distinct !DICompileUnit(language: DW_LANG_C, file: !2, emissionKind: FullDebug)
+!2 = !DIFile(filename: "trap.ll", directory: "/")
+!3 = !DISubroutineType(types: !{})
+!4 = distinct !DISubprogram(name: "trap_debug", scope: !2, file: !2, type: !3, spFlags: DISPFlagDefinition, unit: !1)
+!5 = !DILocalVariable(name: "x", scope: !4, file: !2, type: !6)
+!6 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!7 = !DILocation(line: 1, scope: !4)

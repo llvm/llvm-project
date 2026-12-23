@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "BuiltinTypes.h"
+#include "DeclarationContext.h"
 #include "LanguageOpts.h"
 #include "Type.h"
 
@@ -38,6 +39,10 @@ public:
   }
 
   const LanguageOpts &GetLanguageOpts() const { return m_opts; }
+
+  /// The declaration context of all declarations that are not nested in a
+  /// namespace, record or function.
+  const DeclarationContext &GetGlobalScope() const { return m_global_scope; }
 
   /// Returns the target's pointer width in bytes.
   uint64_t GetPointerSize() const {
@@ -82,6 +87,8 @@ private:
   LanguageOpts m_opts;
   IdentifierMap identifiers;
   KnownBuiltinTypes builtin_types;
+  /// The global scope (see GetGlobalScope).
+  GlobalScope m_global_scope;
 };
 
 } // namespace clike
