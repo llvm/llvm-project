@@ -2366,16 +2366,24 @@ Value *InstCombinerImpl::OptimizePointerDifference(Value *LHS, Value *RHS,
   // TODO: We should probably do this even if there is only one GEP.
   bool RewriteGEPs = !Base.LHSGEPs.empty() && !Base.RHSGEPs.empty();
 
+  // Check this before the GEP may get rewritten.
+  bool OnlyUsedBySub = Base.LHSGEPs.size() == 1 && LHS->hasOneUse() &&
+                       LHS->user_back()->hasOneUse();
+
   Type *IdxTy = DL.getIndexType(LHS->getType());
   Value *Result = EmitGEPOffsets(Base.LHSGEPs, Base.LHSNW, IdxTy, RewriteGEPs);
   Value *Offset2 = EmitGEPOffsets(Base.RHSGEPs, Base.RHSNW, IdxTy, RewriteGEPs);
 
   // If this is a single inbounds GEP and the original sub was nuw,
-  // then the final multiplication is also nuw.
+  // then the final multiplication is also nuw. If the GEP already uses the
+  // multiplication, this must also be valid for other users of the GEP: either
+  // there are none, or the GEP itself is nuw.
   if (auto *I = dyn_cast<OverflowingBinaryOperator>(Result))
     if (IsNUW && match(Offset2, m_Zero()) && Base.LHSNW.isInBounds() &&
-        (I->use_empty() || I->hasOneUse()) && I->hasNoSignedWrap() &&
-        !I->hasNoUnsignedWrap() &&
+        (I->use_empty() ||
+         (I->hasOneUse() &&
+          (OnlyUsedBySub || Base.LHSNW.hasNoUnsignedWrap()))) &&
+        I->hasNoSignedWrap() && !I->hasNoUnsignedWrap() &&
         ((I->getOpcode() == Instruction::Mul &&
           match(I->getOperand(1), m_NonNegative())) ||
          I->getOpcode() == Instruction::Shl))

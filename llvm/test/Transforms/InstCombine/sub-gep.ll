@@ -1206,8 +1206,8 @@ define i64 @nuw_ptrdiff_mul_nsw_nneg_scale_multiuse(ptr %base, i64 %idx) {
 ; The other user of the gep may see a negative offset.
 define i64 @nuw_ptrdiff_shl_nsw_gep_multiuse(ptr %base, i64 %idx) {
 ; CHECK-LABEL: @nuw_ptrdiff_shl_nsw_gep_multiuse(
-; CHECK-NEXT:    [[OFFSET:%.*]] = shl nuw nsw i64 [[IDX:%.*]], 3
-; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE:%.*]], i64 [[OFFSET]]
+; CHECK-NEXT:    [[OFFSET:%.*]] = shl nsw i64 [[IDX:%.*]], 3
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[BASE:%.*]], i64 [[OFFSET]]
 ; CHECK-NEXT:    call void @use(ptr [[GEP]])
 ; CHECK-NEXT:    ret i64 [[OFFSET]]
 ;
@@ -1242,7 +1242,7 @@ declare void @usev2i64(<2 x i64>)
 ; The other user of the ptrtoint may see a negative offset.
 define <2 x i64> @nuw_ptrdiff_mul_nsw_nneg_scale_ptrtoint_multiuse(<2 x ptr> %base, <2 x i64> %idx) {
 ; CHECK-LABEL: @nuw_ptrdiff_mul_nsw_nneg_scale_ptrtoint_multiuse(
-; CHECK-NEXT:    [[OFFSET:%.*]] = mul nuw nsw <2 x i64> [[IDX:%.*]], splat (i64 3)
+; CHECK-NEXT:    [[OFFSET:%.*]] = mul nsw <2 x i64> [[IDX:%.*]], splat (i64 3)
 ; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, <2 x ptr> [[BASE:%.*]], <2 x i64> [[OFFSET]]
 ; CHECK-NEXT:    [[LHS:%.*]] = ptrtoint <2 x ptr> [[GEP]] to <2 x i64>
 ; CHECK-NEXT:    call void @usev2i64(<2 x i64> [[LHS]])
