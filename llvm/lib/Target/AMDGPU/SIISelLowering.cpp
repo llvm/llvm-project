@@ -21199,7 +21199,11 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     // producing exactly 0 or 1.
     Known.Zero.setHighBits(Known.getBitWidth() - 1);
     break;
+  case AMDGPU::G_AMDGPU_SMIN3:
+  case AMDGPU::G_AMDGPU_SMAX3:
   case AMDGPU::G_AMDGPU_SMED3:
+  case AMDGPU::G_AMDGPU_UMIN3:
+  case AMDGPU::G_AMDGPU_UMAX3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
 
