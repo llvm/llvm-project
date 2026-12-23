@@ -1441,7 +1441,6 @@ def XUANTIE_C9203FDVT : RISCVProcessorModel<"xt-c9203fdvt",
 def : ProcessorAlias<"xt-c910v2", "xt-c9202fdt">;
 def : ProcessorAlias<"xt-c920v2", "xt-c9202fdvt">;
 
-// XuanTie C950 series.
 defvar XuanTieC950Features = !listconcat(RVA23S64Features,
                                          [FeatureStdExtZabha,
                                           FeatureStdExtZacas,
@@ -1459,6 +1458,52 @@ defvar XuanTieC950Features = !listconcat(RVA23S64Features,
                                           FeatureVendorXTHeadVdot,
                                           FeatureStdExtZvl256b]);
 
+// XuanTie C925/C930 series.
+defvar XuanTieC925BaseFeatures =
+    !listconcat(!listremove(XuanTieC950Features,
+                            !listconcat(XuanTieVFeatures,
+                                        [FeatureStdExtZvfhmin,
+                                         FeatureStdExtZvbb,
+                                         FeatureStdExtZvkt,
+                                         FeatureStdExtZvl256b])),
+                [FeatureStdExtZfbfmin]);
+defvar XuanTieC925VFeatures = !listconcat(XuanTieVFeatures,
+                                          [FeatureStdExtZvbb,
+                                           FeatureStdExtZvkt]);
+def XUANTIE_C9251FDT : RISCVProcessorModel<"xt-c9251fdt",
+                                           GenericOOOModel,
+                                           XuanTieC925BaseFeatures,
+                                           [TunePostRAScheduler]>;
+
+def XUANTIE_C9251FDVT : RISCVProcessorModel<"xt-c9251fdvt",
+                                            GenericOOOModel,
+                                            !listconcat(
+                                                XuanTieC925BaseFeatures,
+                                                XuanTieC925VFeatures),
+                                            [TunePostRAScheduler]>;
+
+def XUANTIE_C9251FDVKT : RISCVProcessorModel<"xt-c9251fdvkt",
+                                             GenericOOOModel,
+                                             !listconcat(
+                                                 XuanTieC925BaseFeatures,
+                                                 XuanTieC925VFeatures,
+                                                 XuanTieVectorCryptoFeatures),
+                                             [TunePostRAScheduler]>;
+
+// ISA identical to xt-c9251fdt (vendor feature lists equal).
+def XUANTIE_C9301FDT : RISCVProcessorModel<"xt-c9301fdt",
+                                           GenericOOOModel,
+                                           XuanTieC925BaseFeatures,
+                                           [TunePostRAScheduler]>;
+
+def XUANTIE_C9301FDVKT : RISCVProcessorModel<"xt-c9301fdvkt",
+                                             GenericOOOModel,
+                                             !listconcat(
+                                                 XuanTieC950Features,
+                                                 XuanTieVectorCryptoFeatures),
+                                             [TunePostRAScheduler]>;
+
+// XuanTie C950 series.
 def XUANTIE_C9501FDVT : RISCVProcessorModel<"xt-c9501fdvt",
                                             GenericOOOModel,
                                             XuanTieC950Features,
