@@ -14,7 +14,6 @@ long double __gcc_qmul(long double x, long double y) {
 
   register double A = dst.s.hi, a = dst.s.lo, B = src.s.hi, b = src.s.lo;
 
-  double aHi, aLo, bHi, bLo;
   double ab, tmp, tau;
 
   ab = A * B;
@@ -34,12 +33,7 @@ long double __gcc_qmul(long double x, long double y) {
   }
 
   // Generic cases handled here.
-  aHi = high26bits(A);
-  bHi = high26bits(B);
-  aLo = A - aHi;
-  bLo = B - bHi;
-
-  tmp = LOWORDER(ab, aHi, aLo, bHi, bLo);
+  tmp = fmsub(A, B, ab);
   tmp += (A * b + a * B);
   tau = ab + tmp;
 
