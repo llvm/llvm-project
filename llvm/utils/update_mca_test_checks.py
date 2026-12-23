@@ -538,8 +538,7 @@ def update_test_file(ti):
     with open(test_path) as f:
         input_lines = [l.rstrip() for l in f]
 
-    run_lines = common.find_run_lines(test_path, input_lines)
-    run_infos = _get_run_infos(run_lines, args)
+    run_infos = _get_run_infos(ti.run_lines, args)
     common_prefix, prefix_pad = _get_useful_prefix_info(run_infos)
     block_infos = _get_block_infos(run_infos, ti, common_prefix)
     _write_output(

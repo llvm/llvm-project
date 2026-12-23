@@ -9,6 +9,7 @@ import shlex
 import shutil
 import sys
 import tempfile
+import types
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,10 +18,19 @@ from typing import List, Mapping, Optional, Sequence, Set
 _LIT_DIR = str(Path(__file__).resolve().parents[1] / "lit")
 if _LIT_DIR not in sys.path:
     sys.path.insert(0, _LIT_DIR)
-from lit.ShCommands import Arg, Command, GlobItem, Pipeline, Redirect
+from lit.LitConfig import LitConfig
+from lit.llvm.config import LLVMConfig
+from lit.ShCommands import Arg, Command, GlobItem, Pipeline
 from lit.ShellEnvironment import ShellEnvironment
 from lit.ShUtil import ShParseError, ShParser
-from lit.TestRunner import executeShCmd
+from lit.TestingConfig import TestingConfig
+from lit.TestRunner import (
+    _parseKeywords as lit_parse_keywords,
+    applySubstitutions as lit_apply_substitutions,
+    executeShCmd,
+    getDefaultSubstitutions,
+    kPdbgRegex,
+)
 
 ##### Common utilities for update_*test_checks.py
 
@@ -297,19 +307,22 @@ class TestInfo(object):
         argv,
         comment_prefix,
         argparse_callback,
-        tmpdir=None,
+        tmpdir,
+        testing_config,
     ):
         self.parser = parser
         self.argparse_callback = argparse_callback
         self.path = test
         self._tmpdir = tmpdir
+        self.env = testing_config.environment
         self.args = args
         if args.prefix_filecheck_ir_name:
             global _prefix_filecheck_ir_name
             _prefix_filecheck_ir_name = args.prefix_filecheck_ir_name
         self.argv = argv
         self.input_lines = input_lines
-        self.run_lines = find_run_lines(test, self.input_lines)
+        substitutions = _get_substitutions(test, tmpdir, testing_config)
+        self.run_lines = find_run_lines(test, substitutions)
         self.comment_prefix = comment_prefix
         if self.comment_prefix is None:
             if self.path.endswith(".mir") or self.path.endswith(".txt"):
@@ -378,8 +391,15 @@ class TestInfo(object):
 
 
 def itertests(
-    test_patterns, parser, script_name, comment_prefix=None, argparse_callback=None
+    test_patterns,
+    parser,
+    script_name,
+    comment_prefix=None,
+    argparse_callback=None,
+    testing_config=None,
 ):
+    if testing_config is None:
+        testing_config = make_lit_config(verbose=_verbose).config
     for pattern in test_patterns:
         # On Windows we must expand the patterns ourselves.
         tests_list = glob.glob(pattern)
@@ -433,6 +453,7 @@ def itertests(
                     comment_prefix,
                     argparse_callback,
                     tmpdir,
+                    testing_config,
                 )
                 try:
                     yield ti
@@ -526,62 +547,41 @@ def collect_original_check_lines(ti: TestInfo, prefix_set: set):
     return result
 
 
-# Perform lit-like substitutions
-def getSubstitutions(sourcepath, tmpdir=None):
-    sourcedir = os.path.dirname(sourcepath)
-    substitutions = [
-        ("%s", sourcepath),
-        ("%S", sourcedir),
-        ("%p", sourcedir),
-        ("%{pathsep}", os.pathsep),
-    ]
-    if tmpdir:
-        substitutions.append(
-            ("%t", os.path.join(tmpdir, os.path.basename(sourcepath) + ".tmp"))
-        )
-    return substitutions
+def make_lit_config(verbose: bool = False) -> LLVMConfig:
+    """Create a standalone lit LLVMConfig without loading lit.cfg.py files."""
+    lit_config = LitConfig(
+        progname=os.path.basename(sys.argv[0]),
+        path=[],
+        diagnostic_level="note" if verbose else "warning",
+        useValgrind=False,
+        valgrindLeakCheck=False,
+        valgrindArgs=[],
+        noExecute=False,
+        debug=verbose,
+        isWindows=sys.platform == "win32",
+        order="lexical",
+        params={},
+    )
+    config = TestingConfig.fromdefaults(lit_config)
+    config.environment = dict(os.environ)
+    config.environment.setdefault("PATH", "")
+    config.target_triple = None
+    config.host_triple = None
+    config.llvm_tools_dir = ""
+    llvm_config = LLVMConfig(lit_config, config)
+    config.substitutions.append(("%python", f'"{sys.executable}"'))
+    llvm_config.add_err_msg_substitutions()
+    return llvm_config
 
 
-ELSE_RE = re.compile(r"\s*%else\s*%{")
-
-
-def _unwrap(line, nested):
-    """Return the unwrapped text up to the end of the scope (the end of the
-    line, or the closing '%}' if nested), and the rest of the line."""
-    result = ""
-    while line:
-        if nested and line.startswith("%}"):
-            break
-        if line.startswith("%if "):
-            line = line[line.index("%{") + 2 :]
-            branch_if, line = _unwrap(line, nested=True)
-            line = line[2:]  # Eat '%}'.
-            match = ELSE_RE.match(line)
-            if match:
-                _, line = _unwrap(line[match.end() :], nested=True)
-                line = line[2:]
-            result += branch_if
-        else:
-            # Copy text up to the next '%if ', or '%}' if nested.
-            match = re.search(r"%if |%}" if nested else r"%if ", line)
-            end = match.start() if match else len(line)
-            result += line[:end]
-            line = line[end:]
-    return result, line
-
-
-def unwrap_lit_if(run_line):
-    """Replace each `%if <condition> %{ <a> %} [%else %{ <b> %}]` in a RUN line
-    with <a>, without evaluating the condition."""
-    if ELSE_RE.search(run_line):
-        warn("Ignoring the %else branches of RUN line: " + run_line)
-    return _unwrap(run_line, nested=False)[0]
-
-
-def applySubstitutions(s, substitutions):
-    for a, b in substitutions:
-        s = s.replace(a, b)
-    return s
+def _get_substitutions(sourcepath: str, tmpdir: str, testing_config: TestingConfig):
+    abs_path = os.path.abspath(sourcepath)
+    abs_tmpdir = os.path.abspath(tmpdir)
+    tmp_base = os.path.join(abs_tmpdir, os.path.basename(abs_path))
+    stub_test = types.SimpleNamespace(
+        getSourcePath=lambda: abs_path, config=testing_config
+    )
+    return getDefaultSubstitutions(stub_test, abs_tmpdir, tmp_base)
 
 
 @dataclass
@@ -609,7 +609,7 @@ class RunLine:
 def parse_run_line(line: str) -> Optional[RunLine]:
     """Parse a RUN line, or warn and return None if it is not a pipeline."""
     try:
-        ast = ShParser(unwrap_lit_if(line)).parse()
+        ast = ShParser(line, win32Escapes=sys.platform == "win32").parse()
     except ShParseError as e:
         warn(f"Skipping unparsable RUN line ({e}): {line}")
         return None
@@ -691,25 +691,7 @@ def get_filecheck_prefixes(args: Sequence[Arg]) -> List[str]:
 def run_tool(exe, run: RunLine, ti: TestInfo, verbose=False):
     """Run the tool of a RUN line as exe and return its output."""
     tool = replace_tool_exe(run.tool, exe)
-    substitutions = getSubstitutions(ti.path, ti.tmpdir)
-    commands = [
-        substitute_command(cmd, substitutions) for cmd in run.preprocess + [tool]
-    ]
-    return run_pipeline(commands, verbose=verbose)
-
-
-def _substitute_arg(arg: Arg, substitutions) -> Arg:
-    if isinstance(arg, GlobItem):
-        return GlobItem(applySubstitutions(arg.pattern, substitutions))
-    return applySubstitutions(arg, substitutions)
-
-
-def substitute_command(cmd: Command, substitutions) -> Command:
-    args = [_substitute_arg(arg, substitutions) for arg in cmd.args]
-    redirects: List[Redirect] = [
-        (op, _substitute_arg(t, substitutions)) for op, t in cmd.redirects
-    ]
-    return Command(args, redirects)
+    return run_pipeline(run.preprocess + [tool], verbose=verbose, env=ti.env)
 
 
 def run_pipeline(
@@ -717,6 +699,7 @@ def run_pipeline(
     check: bool = True,
     verbose: bool = False,
     capture_output: bool = True,
+    env: Optional[Mapping[str, str]] = None,
 ) -> str:
     """Run commands as a pipeline with lit's internal shell and return the output
     of the last one when capture_output is True."""
@@ -731,7 +714,9 @@ def run_pipeline(
         pipeline = Pipeline(commands, pipe_err=True)
     results: list = []
     exit_code, _ = executeShCmd(
-        pipeline, ShellEnvironment(os.getcwd(), os.environ), results
+        pipeline,
+        ShellEnvironment(os.getcwd(), os.environ if env is None else env),
+        results,
     )
     if exit_code == 127 or (check and exit_code != 0):
         for result in results:
@@ -750,7 +735,6 @@ def run_pipeline(
 
 ##### LLVM IR parser
 RUN_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*RUN:\s*(.*)$")
-DEFINE_LINE_RE = re.compile(r"^\s*(?://|[;#])\s*(?:RE)?DEFINE:\s*(.*)$")
 CHECK_PREFIX_ARG_RE = re.compile(r"--?check-prefix(?P<plural>es)?(?:=(?P<value>.*))?")
 PREFIX_RE = re.compile("^[a-zA-Z0-9_-]+$")
 CHECK_RE = re.compile(
@@ -843,35 +827,20 @@ def debug(*args, **kwargs):
         print(*args, **kwargs)
 
 
-def find_run_lines(test, lines):
+def find_run_lines(test, substitutions=()):
     debug("Scanning for RUN lines in test file:", test)
-    # Collect run and (re)define lines.
-    directives = []
-    for l in lines:
-        m = RUN_LINE_RE.match(l) or DEFINE_LINE_RE.match(l)
-        if not m:
-            continue
-        is_define = m.re is DEFINE_LINE_RE
-        if (
-            directives
-            and directives[-1][0] == is_define
-            and directives[-1][1].endswith("\\")
-        ):
-            directives[-1][1] = directives[-1][1].rstrip("\\") + " " + m.group(1)
-        else:
-            directives.append([is_define, m.group(1)])
-
-    # Substitute into run lines.
-    substitutions = collections.OrderedDict()
+    directives = lit_parse_keywords(test, require_script=False)["RUN:"] or []
     run_lines = []
-    for is_define, l in directives:
-        if is_define:
-            name, value = l.split("=", 1)
-            substitutions[name.strip()] = value.strip()
-        else:
-            for name, value in reversed(substitutions.items()):
-                l = l.replace(name, value)
-            run_lines.append(l)
+    # TODO: Support overriding lit features (or loading them from a build
+    # directory's lit config) so %if/%else conditions can be evaluated instead
+    # of always taking the %if branch.
+    for ln in lit_apply_substitutions(
+        directives, list(substitutions), assume_if_true=True
+    ):
+        m = re.fullmatch(kPdbgRegex, ln)
+        cmd = (m.group(2) if m else ln).strip()
+        if cmd:
+            run_lines.append(cmd)
     debug("Found {} RUN lines in {}:".format(len(run_lines), test))
     for l in run_lines:
         debug("  RUN: {}".format(l))

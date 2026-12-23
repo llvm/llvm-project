@@ -1,0 +1,4 @@
+## Test that lit default substitutions, %python, %errc_ENOENT, %% escaping,
+## and DEFINE/REDEFINE work in RUN lines without a lit.cfg.py.
+# RUN: cp -f %S/Inputs/lit-substitutions.ll %t.ll && %update_test_checks %t.ll
+# RUN: diff -u %S/Inputs/lit-substitutions.ll.expected %t.ll

@@ -89,8 +89,7 @@ def update_test_file(ti):
         input_lines = [l.rstrip() for l in fd]
 
     triple_in_ir = find_triple_in_ir(input_lines, args.verbose)
-    run_lines = common.find_run_lines(test, input_lines)
-    run_list = build_run_list(test, run_lines, args.verbose)
+    run_list = build_run_list(test, ti.run_lines, args.verbose)
 
     func_dict = {}
     for run in run_list:
