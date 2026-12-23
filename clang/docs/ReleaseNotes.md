@@ -1615,6 +1615,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+  
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
 
