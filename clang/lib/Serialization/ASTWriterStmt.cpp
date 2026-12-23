@@ -884,6 +884,7 @@ void ASTStmtWriter::VisitUnaryOperator(UnaryOperator *E) {
   CurrentPackingBits.addBit(E->canOverflow());
   CurrentPackingBits.addBit(E->isSafeCxxAddr());
   CurrentPackingBits.addBit(E->isSafeCxxConst());
+  CurrentPackingBits.addBit(E->hasSafeCxxRuntimeChecks());
 
   if (HasFPFeatures)
     Record.push_back(E->getStoredFPFeatures().getAsOpaqueInt());
@@ -1136,6 +1137,7 @@ void ASTStmtWriter::VisitCastExpr(CastExpr *E) {
   // 7 bits should be enough to store the casting kinds.
   CurrentPackingBits.addBits(E->getCastKind(), /*Width=*/7);
   CurrentPackingBits.addBit(E->hasStoredFPFeatures());
+  CurrentPackingBits.addBit(E->isSafeCxxSaturating());
   Record.AddStmt(E->getSubExpr());
 
   for (CastExpr::path_iterator

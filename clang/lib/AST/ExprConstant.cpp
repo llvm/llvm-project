@@ -2910,6 +2910,22 @@ static bool handleIntIntBinOp(EvalInfo &Info, const BinaryOperator *E,
                               const APSInt &LHS, BinaryOperatorKind Opcode,
                               APSInt RHS, APSInt &Result) {
   bool HandleOverflowResult = true;
+  // Safe C++: an out-of-range shift count is not a constant expression, but
+  // folding one gives the value that the shift has at run time.
+  if ((Opcode == BO_Shl || Opcode == BO_Shr) && E->hasSafeCxxRuntimeChecks() &&
+      (RHS.isNegative() || RHS.uge(LHS.getBitWidth()))) {
+    if (RHS.isNegative())
+      Info.CCEDiag(E, diag::note_constexpr_negative_shift) << RHS;
+    else
+      Info.CCEDiag(E, diag::note_constexpr_large_shift)
+          << RHS << E->getType() << LHS.getBitWidth();
+    if (!Info.noteUndefinedBehavior())
+      return false;
+    APInt Count = RHS.zextOrTrunc(std::max(RHS.getBitWidth(), 64u))
+                      .urem(APInt(std::max(RHS.getBitWidth(), 64u),
+                                  LHS.getBitWidth()));
+    RHS = APSInt(Count, /*isUnsigned=*/true);
+  }
   switch (Opcode) {
   default:
     Info.FFDiag(E);

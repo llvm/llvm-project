@@ -16564,11 +16564,15 @@ ExprResult Sema::CreateBuiltinBinOp(SourceLocation OpLoc,
            dyn_cast<ObjCIvarRefExpr>(LHS.get()->IgnoreParenCasts()))
     DiagnoseDirectIsaAccess(*this, OIRE, OpLoc, RHS.get());
 
-  // Safe C++ checks integer division and remainder at runtime.
-  bool SafeCxxChecks =
-      (Opc == BO_Div || Opc == BO_Rem || Opc == BO_DivAssign ||
-       Opc == BO_RemAssign) &&
-      isSafeCxxSafetyOn(OpLoc);
+  // Safe C++ checks integer division and remainder at runtime, and defines the
+  // result of other arithmetic for all operands.
+  BinaryOperatorKind Arithmetic = BinaryOperator::isCompoundAssignmentOp(Opc)
+                                      ? BinaryOperator::getOpForCompoundAssignment(Opc)
+                                      : Opc;
+  bool SafeCxxChecks = (BinaryOperator::isMultiplicativeOp(Arithmetic) ||
+                        BinaryOperator::isAdditiveOp(Arithmetic) ||
+                        BinaryOperator::isShiftOp(Arithmetic)) &&
+                       isSafeCxxSafetyOn(OpLoc);
 
   // Opc is not a compound assignment if CompResultTy is null.
   if (CompResultTy.isNull()) {
@@ -17364,6 +17368,9 @@ ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
   auto *UO =
       UnaryOperator::Create(Context, Input.get(), Opc, resultType, VK, OK,
                             OpLoc, CanOverflow, CurFPFeatureOverrides());
+  UO->setSafeCxxRuntimeChecks(
+      (Opc == UO_Minus || UnaryOperator::isIncrementDecrementOp(Opc)) &&
+      isSafeCxxSafetyOn(OpLoc));
 
   if (Opc == UO_Deref && UO->getType()->hasAttr(attr::NoDeref) &&
       !isa<ArrayType>(UO->getType().getDesugaredType(Context)) &&

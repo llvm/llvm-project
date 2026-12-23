@@ -2362,6 +2362,7 @@ protected:
     UnaryOperatorBits.HasFPFeatures = HasFPFeatures;
     UnaryOperatorBits.SafeCxxAddr = false;
     UnaryOperatorBits.SafeCxxConst = false;
+    UnaryOperatorBits.SafeCxxRuntimeChecks = false;
   }
 
 public:
@@ -2403,6 +2404,15 @@ public:
   /// type is then a pointer to the const-qualified type of `x`.
   bool isSafeCxxConst() const { return UnaryOperatorBits.SafeCxxConst; }
   void setSafeCxxConst(bool C = true) { UnaryOperatorBits.SafeCxxConst = C; }
+
+  /// Whether the operator is in a file where the Safe C++ safety feature is
+  /// on, which defines the result of signed overflow.
+  bool hasSafeCxxRuntimeChecks() const {
+    return UnaryOperatorBits.SafeCxxRuntimeChecks;
+  }
+  void setSafeCxxRuntimeChecks(bool B) {
+    UnaryOperatorBits.SafeCxxRuntimeChecks = B;
+  }
 
   /// Get the FP contractibility status of this operator. Only meaningful for
   /// operations on floating point types.
@@ -3821,6 +3831,7 @@ protected:
       : Expr(SC, ty, VK, OK_Ordinary), Op(op) {
     CastExprBits.Kind = kind;
     CastExprBits.PartOfExplicitCast = false;
+    CastExprBits.SafeCxxSaturating = false;
     CastExprBits.BasePathSize = BasePathSize;
     assert((CastExprBits.BasePathSize == BasePathSize) &&
            "BasePathSize overflow!");
@@ -3833,6 +3844,7 @@ protected:
            bool HasFPFeatures)
       : Expr(SC, Empty) {
     CastExprBits.PartOfExplicitCast = false;
+    CastExprBits.SafeCxxSaturating = false;
     CastExprBits.BasePathSize = BasePathSize;
     CastExprBits.HasFPFeatures = HasFPFeatures;
     assert((CastExprBits.BasePathSize == BasePathSize) &&
@@ -3849,6 +3861,12 @@ protected:
 public:
   CastKind getCastKind() const { return (CastKind) CastExprBits.Kind; }
   void setCastKind(CastKind K) { CastExprBits.Kind = K; }
+
+  /// Whether this is a conversion from floating point to integer in a file
+  /// where the Safe C++ safety feature is on: a value out of range gives the
+  /// nearest value of the integer type, and a NaN gives zero.
+  bool isSafeCxxSaturating() const { return CastExprBits.SafeCxxSaturating; }
+  void setSafeCxxSaturating(bool S) { CastExprBits.SafeCxxSaturating = S; }
 
   static const char *getCastKindName(CastKind CK);
   const char *getCastKindName() const { return getCastKindName(getCastKind()); }

@@ -531,6 +531,11 @@ protected:
     LLVM_PREFERRED_TYPE(bool)
     unsigned SafeCxxConst : 1;
 
+    /// Safe C++: the operator is in a file where the safety feature is on, so
+    /// the result of a signed '-', '++' or '--' that overflows is defined.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxRuntimeChecks : 1;
+
     SourceLocation Loc;
   };
 
@@ -660,6 +665,12 @@ protected:
     LLVM_PREFERRED_TYPE(bool)
     unsigned HasFPFeatures : 1;
 
+    /// Safe C++: the cast is in a file where the safety feature is on, so a
+    /// floating-point value that the integer type can't hold saturates. Only
+    /// set for CK_FloatingToIntegral.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxSaturating : 1;
+
     /// The number of CXXBaseSpecifiers in the cast. 14 bits would be enough
     /// here. ([implimits] Direct and indirect base classes [16384]).
     unsigned BasePathSize;
@@ -687,7 +698,8 @@ protected:
 
     /// Safe C++: the operator is in a file where the safety feature is on, so
     /// CodeGen checks an integer division or remainder for a zero divisor and
-    /// for overflow.
+    /// for overflow, and gives other signed arithmetic and shifts a defined
+    /// result for every operand.
     LLVM_PREFERRED_TYPE(bool)
     unsigned SafeCxxRuntimeChecks : 1;
 

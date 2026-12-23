@@ -8200,6 +8200,7 @@ ExpectedStmt ASTNodeImporter::VisitUnaryOperator(UnaryOperator *E) {
   UO->setCanOverflow(E->canOverflow());
   UO->setSafeCxxAddr(E->isSafeCxxAddr());
   UO->setSafeCxxConst(E->isSafeCxxConst());
+  UO->setSafeCxxRuntimeChecks(E->hasSafeCxxRuntimeChecks());
   if (E->hasStoredFPFeatures())
     UO->setStoredFPFeatures(E->getStoredFPFeatures());
 
@@ -10314,6 +10315,9 @@ Expected<Stmt *> ASTImporter::Import(Stmt *FromS) {
     ToE->setValueKind(FromE->getValueKind());
     ToE->setObjectKind(FromE->getObjectKind());
     ToE->setDependence(FromE->getDependence());
+    if (auto *ToCast = dyn_cast<CastExpr>(ToE))
+      if (auto *FromCast = dyn_cast<CastExpr>(FromE))
+        ToCast->setSafeCxxSaturating(FromCast->isSafeCxxSaturating());
   }
 
   // Record the imported statement object.

@@ -880,8 +880,11 @@ ExprResult Sema::ImpCastExprToType(Expr *E, QualType Ty,
     }
   }
 
-  return ImplicitCastExpr::Create(Context, Ty, Kind, E, BasePath, VK,
-                                  CurFPFeatureOverrides());
+  auto *ICE = ImplicitCastExpr::Create(Context, Ty, Kind, E, BasePath, VK,
+                                       CurFPFeatureOverrides());
+  ICE->setSafeCxxSaturating(Kind == CK_FloatingToIntegral &&
+                            isSafeCxxSafetyOn(E->getExprLoc()));
+  return ICE;
 }
 
 CastKind Sema::ScalarTypeToBooleanCastKind(QualType ScalarTy) {

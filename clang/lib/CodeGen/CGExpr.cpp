@@ -8096,6 +8096,44 @@ void CodeGenFunction::EmitSafeCxxRuntimeCheck(llvm::Value *OK,
   EmitBlock(Cont);
 }
 
+bool CodeGenFunction::isInSafeCxxSafeFunction() const {
+  const auto *FD = dyn_cast_or_null<FunctionDecl>(CurCodeDecl);
+  const auto *FPT = FD ? FD->getType()->getAs<FunctionProtoType>() : nullptr;
+  return FPT && FPT->isSafe();
+}
+
+void CodeGenFunction::EmitSafeCxxDivChecks(llvm::Value *LHS, llvm::Value *RHS,
+                                           QualType Ty, bool IsSigned,
+                                           SourceLocation Loc) {
+  if (getLangOpts().SafeCxxNoPanic)
+    return;
+  // The check of a vector holds when it does for every element.
+  auto Check = [&](llvm::Value *OK, const Twine &Reason) {
+    if (OK->getType()->isVectorTy())
+      OK = Builder.CreateAndReduce(OK);
+    EmitSafeCxxRuntimeCheck(OK, Loc, Reason);
+  };
+  std::string TyName = Ty.getAsString(getContext().getPrintingPolicy());
+  llvm::Type *OpTy = RHS->getType();
+  const auto *RHSConst = dyn_cast<llvm::ConstantInt>(RHS);
+  if (!RHSConst || RHSConst->isZero())
+    Check(Builder.CreateICmpNE(RHS, llvm::Constant::getNullValue(OpTy)),
+          "cannot divide integer type " + TyName + " by 0");
+
+  if (!IsSigned || (RHSConst && !RHSConst->isMinusOne()))
+    return;
+  llvm::APInt Min =
+      llvm::APInt::getSignedMinValue(OpTy->getScalarSizeInBits());
+  if (const auto *LHSConst = dyn_cast<llvm::ConstantInt>(LHS);
+      LHSConst && LHSConst->getValue() != Min)
+    return;
+  Check(Builder.CreateOr(
+            Builder.CreateICmpNE(LHS, llvm::ConstantInt::get(OpTy, Min)),
+            Builder.CreateICmpNE(RHS, llvm::Constant::getAllOnesValue(OpTy))),
+        "cannot divide " + TyName + " " +
+            llvm::toString(Min, 10, /*Signed=*/true) + " by -1");
+}
+
 void CodeGenFunction::EmitSafeCxxBoundsCheck(const ArraySubscriptExpr *E,
                                              llvm::Value *Idx) {
   if (!E->hasSafeCxxRuntimeChecks() || getLangOpts().SafeCxxNoPanic)

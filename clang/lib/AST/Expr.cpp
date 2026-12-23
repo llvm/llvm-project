@@ -5323,6 +5323,7 @@ UnaryOperator::UnaryOperator(const ASTContext &Ctx, Expr *input, Opcode opc,
   UnaryOperatorBits.CanOverflow = CanOverflow;
   UnaryOperatorBits.SafeCxxAddr = false;
   UnaryOperatorBits.SafeCxxConst = false;
+  UnaryOperatorBits.SafeCxxRuntimeChecks = false;
   UnaryOperatorBits.Loc = l;
   UnaryOperatorBits.HasFPFeatures = FPFeatures.requiresTrailingStorage();
   if (hasStoredFPFeatures())

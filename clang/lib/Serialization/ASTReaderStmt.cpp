@@ -789,6 +789,7 @@ void ASTStmtReader::VisitUnaryOperator(UnaryOperator *E) {
   E->setCanOverflow(CurrentUnpackingBits->getNextBit());
   E->setSafeCxxAddr(CurrentUnpackingBits->getNextBit());
   E->setSafeCxxConst(CurrentUnpackingBits->getNextBit());
+  E->setSafeCxxRuntimeChecks(CurrentUnpackingBits->getNextBit());
   if (hasFP_Features)
     E->setStoredFPFeatures(
         FPOptionsOverride::getFromOpaqueInt(Record.readInt()));
@@ -1191,6 +1192,7 @@ void ASTStmtReader::VisitCastExpr(CastExpr *E) {
   E->setCastKind((CastKind)CurrentUnpackingBits->getNextBits(/*Width=*/7));
   unsigned HasFPFeatures = CurrentUnpackingBits->getNextBit();
   assert(E->hasStoredFPFeatures() == HasFPFeatures);
+  E->setSafeCxxSaturating(CurrentUnpackingBits->getNextBit());
 
   E->setSubExpr(Record.readSubExpr());
 

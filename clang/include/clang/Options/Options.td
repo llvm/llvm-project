@@ -2154,6 +2154,12 @@ def fsafecxx_no_panic : Flag<["-"], "fsafecxx-no-panic">,
            "subscripts of arrays and slices and on integer division by zero "
            "or overflow">,
   MarshallingInfoFlag<LangOpts<"SafeCxxNoPanic">>;
+def fsafecxx_overflow_panic : Flag<["-"], "fsafecxx-overflow-panic">,
+  Group<f_clang_Group>, Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Safe C++: panic when signed integer arithmetic overflows or a "
+           "shift count is out of range, where the result otherwise wraps "
+           "around">,
+  MarshallingInfoFlag<LangOpts<"SafeCxxOverflowPanic">>;
 
 defm bounds_safety : BoolFOption<
   "experimental-bounds-safety",

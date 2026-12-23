@@ -684,6 +684,13 @@ public:
         CodeGenOptions::FiniteLoopsKind::Never)
       return false;
 
+    // An endless loop in a safe function is not undefined behavior. Were it
+    // assumed to end, its exit condition could remove a bounds check after it.
+    if (isInSafeCxxSafeFunction() &&
+        CGM.getCodeGenOpts().getFiniteLoops() !=
+            CodeGenOptions::FiniteLoopsKind::Always)
+      return false;
+
     // C++11 and later guarantees that a thread eventually will do one of the
     // following (C++11 [intro.multithread]p24 and C++17 [intro.progress]p1):
     // - terminate,
@@ -4779,6 +4786,14 @@ public:
   /// \p Reason, each on its own line, to stderr and aborts.
   void EmitSafeCxxRuntimeCheck(llvm::Value *OK, SourceLocation Loc,
                                const Twine &Reason);
+  /// The Safe C++ checks of an integer division or remainder of \p LHS by
+  /// \p RHS, integers or vectors of them: panics when a divisor is zero, and
+  /// when a signed division overflows. Nothing under -fsafecxx-no-panic.
+  void EmitSafeCxxDivChecks(llvm::Value *LHS, llvm::Value *RHS, QualType Ty,
+                            bool IsSigned, SourceLocation Loc);
+  /// Whether the code being emitted is the body of a Safe C++ 'safe' function,
+  /// which has no undefined behavior for the optimizer to assume away.
+  bool isInSafeCxxSafeFunction() const;
   /// The Safe C++ bounds check of the subscript \p E of an array of known
   /// bound, whose index \p Idx has been emitted; nothing for other
   /// subscripts, unchecked ones, or under -fsafecxx-no-panic.

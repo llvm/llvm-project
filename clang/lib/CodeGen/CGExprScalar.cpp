@@ -419,6 +419,9 @@ public:
     bool EmitImplicitIntegerSignChangeChecks;
     /* Potential -fsanitize-undefined-ignore-overflow-pattern= */
     bool PatternExcluded;
+    /// Safe C++: a floating-point value that the integer type can't hold gives
+    /// its nearest value, and a NaN gives zero.
+    bool SafeCxxSaturate = false;
 
     ScalarConversionOpts()
         : TreatBooleanAsSigned(false),
@@ -902,6 +905,8 @@ public:
 
   // Binary Operators.
   Value *EmitMul(const BinOpInfo &Ops) {
+    if (Value *V = EmitSafeCxxSignedArithmetic(Ops, "mul"))
+      return V;
     if (Ops.Ty->isSignedIntegerOrEnumerationType() ||
         Ops.Ty->isUnsignedIntegerType()) {
       const bool isSigned = Ops.Ty->isSignedIntegerOrEnumerationType();
@@ -955,6 +960,15 @@ public:
       return EmitFixedPointBinOp(Ops);
     return Builder.CreateMul(Ops.LHS, Ops.RHS, "mul");
   }
+  /// Safe C++: emit the signed '+', '-' or '*' \p Ops of a file where the
+  /// safety feature is on. The result wraps around, or overflow panics under
+  /// -fsafecxx-overflow-panic. Returns null for any other operation, and when
+  /// an option such as a sanitizer or -ftrapv handles overflow.
+  Value *EmitSafeCxxSignedArithmetic(const BinOpInfo &Ops, const char *Name);
+  /// Safe C++: the count \p RHS of the shift \p Ops, converted to the type of
+  /// the value to shift, brought into range if the safety feature is on. Under
+  /// -fsafecxx-overflow-panic a count out of range panics.
+  Value *EmitSafeCxxShiftCount(const BinOpInfo &Ops, Value *RHS);
   /// Create a binary op that checks for overflow.
   /// Currently only supports +, - and *.
   Value *EmitOverflowCheckedBinOp(const BinOpInfo &Ops);
@@ -1678,7 +1692,8 @@ Value *ScalarExprEmitter::EmitScalarCast(Value *Src, QualType SrcType,
     // If we can't recognize overflow as undefined behavior, assume that
     // overflow saturates. This protects against normal optimizations if we are
     // compiling with non-standard FP semantics.
-    if (!CGF.CGM.getCodeGenOpts().StrictFloatCastOverflow) {
+    if (!CGF.CGM.getCodeGenOpts().StrictFloatCastOverflow ||
+        Opts.SafeCxxSaturate || CGF.isInSafeCxxSafeFunction()) {
       llvm::Intrinsic::ID IID =
           IsSigned ? llvm::Intrinsic::fptosi_sat : llvm::Intrinsic::fptoui_sat;
       return Builder.CreateCall(CGF.CGM.getIntrinsic(IID, {DstTy, SrcTy}), Src);
@@ -2082,6 +2097,12 @@ Value *ScalarExprEmitter::VisitEmbedExpr(EmbedExpr *E) {
 }
 
 Value *ScalarExprEmitter::VisitShuffleVectorExpr(ShuffleVectorExpr *E) {
+  // An element that the mask leaves undefined has some value in a safe
+  // function, the same at each use.
+  auto Defined = [&](Value *V) {
+    return CGF.isInSafeCxxSafeFunction() ? Builder.CreateFreeze(V) : V;
+  };
+
   // Vector Mask Case
   if (E->getNumSubExprs() == 2) {
     Value *LHS = CGF.EmitScalarExpr(E->getExpr(0));
@@ -2116,7 +2137,7 @@ Value *ScalarExprEmitter::VisitShuffleVectorExpr(ShuffleVectorExpr *E) {
       Value *VExt = Builder.CreateExtractElement(LHS, Indx, "shuf_elt");
       NewV = Builder.CreateInsertElement(NewV, VExt, IIndx, "shuf_ins");
     }
-    return NewV;
+    return Defined(NewV);
   }
 
   Value* V1 = CGF.EmitScalarExpr(E->getExpr(0));
@@ -2132,7 +2153,8 @@ Value *ScalarExprEmitter::VisitShuffleVectorExpr(ShuffleVectorExpr *E) {
       Indices.push_back(Idx.getZExtValue());
   }
 
-  return Builder.CreateShuffleVector(V1, V2, Indices, "shuffle");
+  Value *Shuffle = Builder.CreateShuffleVector(V1, V2, Indices, "shuffle");
+  return llvm::is_contained(Indices, -1) ? Defined(Shuffle) : Shuffle;
 }
 
 Value *ScalarExprEmitter::VisitConvertVectorExpr(ConvertVectorExpr *E) {
@@ -2198,7 +2220,12 @@ Value *ScalarExprEmitter::VisitConvertVectorExpr(ConvertVectorExpr *E) {
   } else if (isa<llvm::IntegerType>(DstEltTy)) {
     assert(SrcEltTy->isFloatingPointTy() && "Unknown real conversion");
     CodeGenFunction::CGFPOptionsRAII FPOptions(CGF, E);
-    if (DstEltType->isSignedIntegerOrEnumerationType())
+    bool IsSigned = DstEltType->isSignedIntegerOrEnumerationType();
+    if (CGF.isInSafeCxxSafeFunction())
+      Res = Builder.CreateIntrinsic(IsSigned ? llvm::Intrinsic::fptosi_sat
+                                             : llvm::Intrinsic::fptoui_sat,
+                                    {DstTy, SrcTy}, {Src}, nullptr, "conv");
+    else if (IsSigned)
       Res = Builder.CreateFPToSI(Src, DstTy, "conv");
     else
       Res = Builder.CreateFPToUI(Src, DstTy, "conv");
@@ -3193,13 +3220,24 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     if (E->getType()->isVectorType() && DestTy->isVectorType()) {
       // TODO: Support constrained FP intrinsics.
       QualType DstElTy = DestTy->castAs<VectorType>()->getElementType();
+      if (CE->isSafeCxxSaturating()) {
+        Value *Src = Visit(E);
+        llvm::Intrinsic::ID IID = DstElTy->isSignedIntegerOrEnumerationType()
+                                      ? llvm::Intrinsic::fptosi_sat
+                                      : llvm::Intrinsic::fptoui_sat;
+        return Builder.CreateCall(
+            CGF.CGM.getIntrinsic(IID, {ConvertType(DestTy), Src->getType()}),
+            Src);
+      }
       if (DstElTy->isSignedIntegerOrEnumerationType())
         return Builder.CreateFPToSI(Visit(E), ConvertType(DestTy), "conv");
       return Builder.CreateFPToUI(Visit(E), ConvertType(DestTy), "conv");
     }
     CodeGenFunction::CGFPOptionsRAII FPOptsRAII(CGF, CE);
+    ScalarConversionOpts Opts;
+    Opts.SafeCxxSaturate = CE->isSafeCxxSaturating();
     return EmitScalarConversion(Visit(E), E->getType(), DestTy,
-                                CE->getExprLoc());
+                                CE->getExprLoc(), Opts);
   }
   case CK_FloatingCast: {
     if (E->getType()->isVectorType() && DestTy->isVectorType()) {
@@ -3391,6 +3429,13 @@ llvm::Value *ScalarExprEmitter::EmitIncDecConsiderOverflowBehavior(
   const bool hasSan =
       isSigned ? CGF.SanOpts.has(SanitizerKind::SignedIntegerOverflow)
                : CGF.SanOpts.has(SanitizerKind::UnsignedIntegerOverflow);
+
+  if (E->canOverflow())
+    if (Value *V = EmitSafeCxxSignedArithmetic(
+            createBinOpInfoFromIncDec(
+                E, InVal, IsInc, E->getFPFeaturesInEffect(CGF.getLangOpts())),
+            IsInc ? "inc" : "dec"))
+      return V;
 
   switch (getOverflowBehaviorConsideringType(CGF, Ty)) {
   case LangOptions::OB_Wrap:
@@ -4320,16 +4365,18 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
   // If LHSLV is a bitfield, use default ScalarConversionOpts
   // to avoid emit any implicit integer checks.
   Value *Previous = nullptr;
+  ScalarConversionOpts Opts;
+  if (!LHSLV.isBitField())
+    Opts = ScalarConversionOpts(CGF.SanOpts);
+  Opts.SafeCxxSaturate = E->hasSafeCxxRuntimeChecks();
   if (LHSLV.isBitField()) {
     Previous = Result;
-    Result = EmitScalarConversion(Result, PromotionTypeCR, LHSTy, Loc);
+    Result = EmitScalarConversion(Result, PromotionTypeCR, LHSTy, Loc, Opts);
   } else if (const auto *atomicTy = LHSTy->getAs<AtomicType>()) {
-    Result =
-        EmitScalarConversion(Result, PromotionTypeCR, atomicTy->getValueType(),
-                             Loc, ScalarConversionOpts(CGF.SanOpts));
+    Result = EmitScalarConversion(Result, PromotionTypeCR,
+                                  atomicTy->getValueType(), Loc, Opts);
   } else {
-    Result = EmitScalarConversion(Result, PromotionTypeCR, LHSTy, Loc,
-                                  ScalarConversionOpts(CGF.SanOpts));
+    Result = EmitScalarConversion(Result, PromotionTypeCR, LHSTy, Loc, Opts);
   }
 
   if (atomicPHI) {
@@ -4426,34 +4473,92 @@ void ScalarExprEmitter::EmitUndefinedBehaviorIntegerDivAndRemCheck(
 static void EmitSafeCxxDivChecks(CodeGenFunction &CGF, const BinOpInfo &Ops) {
   const auto *BO = dyn_cast_or_null<BinaryOperator>(Ops.E);
   if (!BO || !BO->hasSafeCxxRuntimeChecks() ||
-      CGF.getLangOpts().SafeCxxNoPanic || !Ops.Ty->isIntegerType() ||
-      Ops.isFixedPointOp())
+      !Ops.Ty->hasIntegerRepresentation() || Ops.isFixedPointOp())
     return;
-  CGBuilderTy &Builder = CGF.Builder;
-  auto *Ty = cast<llvm::IntegerType>(Ops.RHS->getType());
-  SourceLocation Loc = BO->getOperatorLoc();
-  std::string TyName =
-      Ops.Ty.getAsString(CGF.getContext().getPrintingPolicy());
-  const auto *RHSConst = dyn_cast<llvm::ConstantInt>(Ops.RHS);
-  if (!RHSConst || RHSConst->isZero())
-    CGF.EmitSafeCxxRuntimeCheck(
-        Builder.CreateICmpNE(Ops.RHS, llvm::ConstantInt::get(Ty, 0)), Loc,
-        "cannot divide integer type " + TyName + " by 0");
+  CGF.EmitSafeCxxDivChecks(Ops.LHS, Ops.RHS, Ops.Ty,
+                           Ops.Ty->hasSignedIntegerRepresentation(),
+                           BO->getOperatorLoc());
+}
 
-  if (!Ops.Ty->hasSignedIntegerRepresentation() ||
-      (RHSConst && !RHSConst->isMinusOne()))
-    return;
-  llvm::APInt Min = llvm::APInt::getSignedMinValue(Ty->getBitWidth());
-  if (const auto *LHSConst = dyn_cast<llvm::ConstantInt>(Ops.LHS);
-      LHSConst && LHSConst->getValue() != Min)
-    return;
-  llvm::Value *NoOverflow = Builder.CreateOr(
-      Builder.CreateICmpNE(Ops.LHS, Builder.getInt(Min)),
-      Builder.CreateICmpNE(Ops.RHS, llvm::ConstantInt::getAllOnesValue(Ty)));
-  CGF.EmitSafeCxxRuntimeCheck(NoOverflow, Loc,
-                              "cannot divide " + TyName + " " +
-                                  llvm::toString(Min, 10, /*Signed=*/true) +
-                                  " by -1");
+Value *ScalarExprEmitter::EmitSafeCxxSignedArithmetic(const BinOpInfo &Ops,
+                                                      const char *Name) {
+  const auto *BO = dyn_cast_or_null<BinaryOperator>(Ops.E);
+  const auto *UO = dyn_cast_or_null<UnaryOperator>(Ops.E);
+  if (!(BO && BO->hasSafeCxxRuntimeChecks()) &&
+      !(UO && UO->hasSafeCxxRuntimeChecks()))
+    return nullptr;
+  if (!Ops.Ty->isSignedIntegerOrEnumerationType() ||
+      Ops.Ty->getAs<OverflowBehaviorType>() ||
+      CGF.SanOpts.has(SanitizerKind::SignedIntegerOverflow) ||
+      CGF.getLangOpts().getSignedOverflowBehavior() ==
+          LangOptions::SOB_Trapping)
+    return nullptr;
+
+  // An increment or decrement is given as an addition or subtraction of 1.
+  llvm::Instruction::BinaryOps Opcode;
+  llvm::Intrinsic::ID Checked;
+  StringRef What;
+  switch (Ops.Opcode) {
+  case BO_Add:
+  case BO_AddAssign:
+    Opcode = llvm::Instruction::Add;
+    Checked = llvm::Intrinsic::sadd_with_overflow;
+    What = "adding";
+    break;
+  case BO_Sub:
+  case BO_SubAssign:
+    Opcode = llvm::Instruction::Sub;
+    Checked = llvm::Intrinsic::ssub_with_overflow;
+    What = UO && UO->getOpcode() == UO_Minus ? "negating" : "subtracting";
+    break;
+  case BO_Mul:
+  case BO_MulAssign:
+    Opcode = llvm::Instruction::Mul;
+    Checked = llvm::Intrinsic::smul_with_overflow;
+    What = "multiplying";
+    break;
+  default:
+    return nullptr;
+  }
+
+  const LangOptions &LO = CGF.getLangOpts();
+  if (!LO.SafeCxxOverflowPanic || LO.SafeCxxNoPanic ||
+      CanElideOverflowCheck(CGF.getContext(), Ops))
+    return Builder.CreateBinOp(Opcode, Ops.LHS, Ops.RHS, Name);
+
+  llvm::Value *Pair = Builder.CreateCall(
+      CGF.CGM.getIntrinsic(Checked, Ops.LHS->getType()), {Ops.LHS, Ops.RHS});
+  llvm::Value *Result = Builder.CreateExtractValue(Pair, 0, Name);
+  CGF.EmitSafeCxxRuntimeCheck(
+      Builder.CreateNot(Builder.CreateExtractValue(Pair, 1)),
+      BO ? BO->getOperatorLoc() : UO->getOperatorLoc(),
+      What + " type " +
+          Ops.Ty.getAsString(CGF.getContext().getPrintingPolicy()) +
+          " overflowed");
+  return Result;
+}
+
+Value *ScalarExprEmitter::EmitSafeCxxShiftCount(const BinOpInfo &Ops,
+                                                Value *RHS) {
+  const auto *BO = dyn_cast_or_null<BinaryOperator>(Ops.E);
+  if (!BO || !BO->hasSafeCxxRuntimeChecks())
+    return RHS;
+  unsigned Width = Ops.LHS->getType()->getScalarSizeInBits();
+  if (const auto *C = dyn_cast<llvm::ConstantInt>(Ops.RHS);
+      C && C->getValue().ult(Width))
+    return RHS;
+  const LangOptions &LO = CGF.getLangOpts();
+  if (LO.SafeCxxOverflowPanic && !LO.SafeCxxNoPanic &&
+      Ops.RHS->getType()->isIntegerTy())
+    CGF.EmitSafeCxxRuntimeCheck(
+        Builder.CreateICmpULE(
+            Ops.RHS, GetMaximumShiftAmount(
+                         Ops.LHS, Ops.RHS,
+                         Ops.rhsHasSignedIntegerRepresentation())),
+        BO->getOperatorLoc(),
+        "shift count is out of range for type " +
+            Ops.Ty.getAsString(CGF.getContext().getPrintingPolicy()));
+  return ConstrainShiftValue(Ops.LHS, RHS, "sh.mask");
 }
 
 Value *ScalarExprEmitter::EmitDiv(const BinOpInfo &Ops) {
@@ -4933,6 +5038,9 @@ Value *ScalarExprEmitter::EmitAdd(const BinOpInfo &op) {
       op.RHS->getType()->isPointerTy())
     return emitPointerArithmetic(CGF, op, CodeGenFunction::NotSubtraction);
 
+  if (Value *V = EmitSafeCxxSignedArithmetic(op, "add"))
+    return V;
+
   if (op.Ty->isSignedIntegerOrEnumerationType() ||
       op.Ty->isUnsignedIntegerType()) {
     const bool isSigned = op.Ty->isSignedIntegerOrEnumerationType();
@@ -5093,6 +5201,9 @@ Value *ScalarExprEmitter::EmitFixedPointBinOp(const BinOpInfo &op) {
 Value *ScalarExprEmitter::EmitSub(const BinOpInfo &op) {
   // The LHS is always a pointer if either side is.
   if (!op.LHS->getType()->isPointerTy()) {
+    if (Value *V = EmitSafeCxxSignedArithmetic(op, "sub"))
+      return V;
+
     if (op.Ty->isSignedIntegerOrEnumerationType() ||
         op.Ty->isUnsignedIntegerType()) {
       const bool isSigned = op.Ty->isSignedIntegerOrEnumerationType();
@@ -5334,6 +5445,7 @@ Value *ScalarExprEmitter::EmitShl(const BinOpInfo &Ops) {
     EmitBinOpCheck(Checks, Ops);
   }
 
+  RHS = EmitSafeCxxShiftCount(Ops, RHS);
   return Builder.CreateShl(Ops.LHS, RHS, "shl");
 }
 
@@ -5361,6 +5473,7 @@ Value *ScalarExprEmitter::EmitShr(const BinOpInfo &Ops) {
     EmitBinOpCheck(std::make_pair(Valid, SanitizerKind::SO_ShiftExponent), Ops);
   }
 
+  RHS = EmitSafeCxxShiftCount(Ops, RHS);
   if (Ops.Ty->hasUnsignedIntegerRepresentation())
     return Builder.CreateLShr(Ops.LHS, RHS, "shr");
   return Builder.CreateAShr(Ops.LHS, RHS, "shr");

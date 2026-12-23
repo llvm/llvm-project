@@ -164,6 +164,9 @@ namespace {
             Self.CurFPFeatureOverrides());
       }
       updatePartOfExplicitCastFlags(castExpr);
+      castExpr->setSafeCxxSaturating(
+          castExpr->getCastKind() == CK_FloatingToIntegral &&
+          Self.isSafeCxxSafetyOn(castExpr->getBeginLoc()));
       return castExpr;
     }
 

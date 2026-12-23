@@ -261,6 +261,7 @@ public:
     ComplexPairTy RHS;
     QualType Ty; // Computation Type.
     FPOptions FPFeatures;
+    const BinaryOperator *E = nullptr;
   };
 
   BinOpInfo EmitBinOps(const BinaryOperator *E,
@@ -1120,9 +1121,15 @@ ComplexPairTy ComplexExprEmitter::EmitBinDiv(const BinOpInfo &Op) {
     llvm::Value *Tmp8 = Builder.CreateMul(LHSr, RHSi); // a*d
     llvm::Value *Tmp9 = Builder.CreateSub(Tmp7, Tmp8); // bc-ad
 
-    if (Op.Ty->castAs<ComplexType>()
-            ->getElementType()
-            ->isUnsignedIntegerType()) {
+    bool IsUnsigned = Op.Ty->castAs<ComplexType>()
+                          ->getElementType()
+                          ->isUnsignedIntegerType();
+    if (Op.E && Op.E->hasSafeCxxRuntimeChecks()) {
+      SourceLocation Loc = Op.E->getOperatorLoc();
+      CGF.EmitSafeCxxDivChecks(Tmp3, Tmp6, Op.Ty, !IsUnsigned, Loc);
+      CGF.EmitSafeCxxDivChecks(Tmp9, Tmp6, Op.Ty, !IsUnsigned, Loc);
+    }
+    if (IsUnsigned) {
       DSTr = Builder.CreateUDiv(Tmp3, Tmp6);
       DSTi = Builder.CreateUDiv(Tmp9, Tmp6);
     } else {
@@ -1223,6 +1230,7 @@ ComplexExprEmitter::EmitBinOps(const BinaryOperator *E,
   TestAndClearIgnoreReal();
   TestAndClearIgnoreImag();
   BinOpInfo Ops;
+  Ops.E = E;
 
   Ops.LHS = EmitPromotedComplexOperand(E->getLHS(), PromotionType);
   Ops.RHS = EmitPromotedComplexOperand(E->getRHS(), PromotionType);
@@ -1242,6 +1250,7 @@ LValue ComplexExprEmitter::EmitCompoundAssignLValue(
   QualType LHSTy = E->getLHS()->getType().getAtomicUnqualifiedType();
 
   BinOpInfo OpInfo;
+  OpInfo.E = E;
   OpInfo.FPFeatures = E->getFPFeaturesInEffect(CGF.getLangOpts());
   CodeGenFunction::CGFPOptionsRAII FPOptsRAII(CGF, OpInfo.FPFeatures);
 

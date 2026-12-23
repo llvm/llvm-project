@@ -1047,6 +1047,10 @@ void CodeGenFunction::EmitIfStmt(const IfStmt &S) {
 
 bool CodeGenFunction::checkIfLoopMustProgress(const Expr *ControllingExpression,
                                               bool HasEmptyBody) {
+  if (isInSafeCxxSafeFunction() &&
+      CGM.getCodeGenOpts().getFiniteLoops() !=
+          CodeGenOptions::FiniteLoopsKind::Always)
+    return false;
   return CodeGenUtils::checkIfLoopMustProgress(
       getLangOpts(), CGM.getCodeGenOpts(), getContext(), ControllingExpression,
       HasEmptyBody,
