@@ -530,3 +530,31 @@ define i64 @f_sle_i64(i64 %a, ptr %b) nounwind {
   %val2 = select i1 %tst1, i64 %a, i64 %val1
   ret i64 %val2
 }
+
+; Reduced from #252538
+declare void @callee(i32, i32, i32, i32, i32, i32, i32)
+
+define void @select_call_arg(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e) nounwind {
+; CHECK-LABEL: select_call_arg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addi a8, a1, -32
+; CHECK-NEXT:    or a1, a8, a8
+; CHECK-NEXT:    s32i a0, a1, 28 # 4-byte Folded Spill
+; CHECK-NEXT:    s32i a2, a1, 0
+; CHECK-NEXT:    movi a8, 0
+; CHECK-NEXT:    or a7, a3, a3
+; CHECK-NEXT:    beq a2, a8, .LBB23_2
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    or a7, a4, a4
+; CHECK-NEXT:  .LBB23_2:
+; CHECK-NEXT:    l32r a8, .LCPI23_0
+; CHECK-NEXT:    callx0 a8
+; CHECK-NEXT:    l32i a0, a1, 28 # 4-byte Folded Reload
+; CHECK-NEXT:    addi a8, a1, 32
+; CHECK-NEXT:    or a1, a8, a8
+; CHECK-NEXT:    ret
+  %cmp = icmp eq i32 %a, 0
+  %sel = select i1 %cmp, i32 %b, i32 %c
+  call void @callee(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %sel, i32 %a)
+  ret void
+}
