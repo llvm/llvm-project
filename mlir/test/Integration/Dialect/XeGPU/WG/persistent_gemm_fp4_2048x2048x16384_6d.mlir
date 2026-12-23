@@ -9,13 +9,13 @@
 // (#255814) are available on main.
 
 // Persistent 2048x2048x16384 MXFP4 (E2M1) workgroup GEMM using a explicit 6D
-// panel-stacked B memref [K/64, 4n, 8k, N/64, 16n, 8k] collapsed to 2D with shape_cast/transpose to logical [K, N].
+// panel-stacked B memref [K/64, 4n, 8k, N/64, 16n, 8k] collapsed to 3D [K/64, 32, 4096] with shape_cast/transpose to logical [K, N].
 // The host packs B before launch and verifies the result against an f32
 // reference rounded to BF16.
 
 #a_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 128], inst_data = [32, 128]>
 #a_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 128], inst_data = [8, 64]>
-#b_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 128], inst_data = [32, 128]>
+#b_load = #xegpu.layout<sg_layout = [4, 1, 8], sg_data = [2, 32, 128], inst_data = [1, 32, 128]>
 #b_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [128, 64], inst_data = [64, 16]>
 #c = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [8, 16]>
 #sa_load = #xegpu.layout<sg_layout = [8, 4], sg_data = [4, 64], order = [0, 1]>
@@ -25,7 +25,7 @@
 #a_pf = #xegpu.layout<sg_layout = [32, 1], sg_data = [8, 32], inst_data = [8, 32]>
 #b_pf = #xegpu.layout<sg_layout = [2, 8], sg_data = [32, 16], inst_data = [32, 16]>
 !a_desc = !xegpu.tensor_desc<256x128xf4E2M1FN, #a_load>
-!b_desc = !xegpu.tensor_desc<64x1024xf4E2M1FN, #b_load>
+!b_desc = !xegpu.tensor_desc<2x32x1024xf4E2M1FN, #b_load>
 !sa_desc = !xegpu.tensor_desc<4x256xf8E8M0FNU, #sa_load>
 !sb_desc = !xegpu.tensor_desc<4x512xf8E8M0FNU, #sb_load>
 !c_desc = !xegpu.tensor_desc<256x512xbf16, #c>
@@ -54,18 +54,18 @@ module @gemm attributes {gpu.container_module} {
 
       %ad = xegpu.create_nd_tdesc %a : memref<2048x16384xf4E2M1FN> -> !a_desc
       // B is passed with its explicit 6D panel-stacked VNNI shape
-      // [K/64, 4n, 8k, N/64, 16n, 8k]. Collapse the contiguous Y dims
-      // [K/64, 4n, 8k] and X dims [N/64, 16n, 8k] before create_nd_tdesc
-      // so load_nd sees a plain 2D (Y, X) surface without a separate VNNI dim.
-      %b = memref.collapse_shape %b6d [[0, 1, 2], [3, 4, 5]] : memref<256x4x8x32x16x8xf4E2M1FN> into memref<8192x4096xf4E2M1FN>
-      %bd = xegpu.create_nd_tdesc %b : memref<8192x4096xf4E2M1FN> -> !b_desc
+      // [K/64, 4n, 8k, N/64, 16n, 8k]. Collapse the contiguous panel rows
+      // [4n, 8k] -> 32 and X dims [N/64, 16n, 8k] -> 4096, keeping K/64 as
+      // a unit leading dim on 3D load_nd without a separate VNNI dim.
+      %b3d = memref.collapse_shape %b6d [[0], [1, 2], [3, 4, 5]] : memref<256x4x8x32x16x8xf4E2M1FN> into memref<256x32x4096xf4E2M1FN>
+      %bd = xegpu.create_nd_tdesc %b3d : memref<256x32x4096xf4E2M1FN> -> !b_desc
       %sad = xegpu.create_nd_tdesc %sa : memref<512x2048xf8E8M0FNU> -> !sa_desc
       %sbd = xegpu.create_nd_tdesc %sb : memref<512x2048xf8E8M0FNU> -> !sb_desc
       %cd = xegpu.create_nd_tdesc %c : memref<2048x2048xbf16> -> !c_desc
       %a_addr = memref.extract_aligned_pointer_as_index %a : memref<2048x16384xf4E2M1FN> -> index
       %a_raw = arith.index_castui %a_addr : index to i64
       %apf = xegpu.create_nd_tdesc %a_raw, shape: [2048, 8192], strides: [8192, 1] : i64 -> !a_pf_desc
-      %b_addr = memref.extract_aligned_pointer_as_index %b : memref<8192x4096xf4E2M1FN> -> index
+      %b_addr = memref.extract_aligned_pointer_as_index %b3d : memref<256x32x4096xf4E2M1FN> -> index
       %b_raw = arith.index_castui %b_addr : index to i64
       %bpf = xegpu.create_nd_tdesc %b_raw, shape: [8192, 512], strides: [512, 1] : i64 -> !b_pf_desc
 

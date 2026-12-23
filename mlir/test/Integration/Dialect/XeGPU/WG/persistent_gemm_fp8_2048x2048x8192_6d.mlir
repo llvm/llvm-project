@@ -9,13 +9,13 @@
 // (#255814) are available on main.
 
 // Persistent 2048x2048x8192 MXFP8 (E5M2) workgroup GEMM using a explicit 6D
-// panel-stacked B memref [K/32, 4n, 8k, N/64, 16n, 4k] collapsed to 2D with shape_cast/transpose to logical [K, N].
+// panel-stacked B memref [K/32, 4n, 8k, N/64, 16n, 4k] collapsed to 3D [K/32, 32, 2048] with shape_cast/transpose to logical [K, N].
 // The host packs B before launch and verifies the result against an f32
 // reference rounded to BF16.
 
 #a_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [32, 64]>
 #a_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [8, 32]>
-#b_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [32, 64]>
+#b_load = #xegpu.layout<sg_layout = [4, 1, 8], sg_data = [2, 32, 64], inst_data = [1, 32, 64]>
 #b_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [32, 16]>
 #c = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [8, 16]>
 #sa_load = #xegpu.layout<sg_layout = [8, 4], sg_data = [2, 64], order = [0, 1]>
@@ -25,7 +25,7 @@
 #a_pf = #xegpu.layout<sg_layout = [32, 1], sg_data = [8, 32], inst_data = [8, 32]>
 #b_pf = #xegpu.layout<sg_layout = [2, 8], sg_data = [32, 16], inst_data = [32, 16]>
 !a_desc = !xegpu.tensor_desc<256x64xf8E5M2, #a_load>
-!b_desc = !xegpu.tensor_desc<64x512xf8E5M2, #b_load>
+!b_desc = !xegpu.tensor_desc<2x32x512xf8E5M2, #b_load>
 !sa_desc = !xegpu.tensor_desc<2x256xf8E8M0FNU, #sa_load>
 !sb_desc = !xegpu.tensor_desc<2x512xf8E8M0FNU, #sb_load>
 !c_desc = !xegpu.tensor_desc<256x512xbf16, #c>
@@ -53,16 +53,16 @@ module @gemm attributes {gpu.container_module} {
 
       %ad = xegpu.create_nd_tdesc %a : memref<2048x8192xf8E5M2> -> !a_desc
       // B is passed with its explicit 6D panel-stacked VNNI shape
-      // [K/32, 4n, 8k, N/64, 16n, 4k]. Collapse the contiguous Y dims
-      // [K/32, 4n, 8k] and X dims [N/64, 16n, 4k] before create_nd_tdesc
-      // so load_nd sees a plain 2D (Y, X) surface without a separate VNNI dim.
-      %b = memref.collapse_shape %b6d [[0, 1, 2], [3, 4, 5]] : memref<256x4x8x32x16x4xf8E5M2> into memref<8192x2048xf8E5M2>
-      %bd = xegpu.create_nd_tdesc %b : memref<8192x2048xf8E5M2> -> !b_desc
+      // [K/32, 4n, 8k, N/64, 16n, 4k]. Collapse the contiguous panel rows
+      // [4n, 8k] -> 32 and X dims [N/64, 16n, 4k] -> 2048, keeping K/32 as
+      // a unit leading dim on 3D load_nd without a separate VNNI dim.
+      %b3d = memref.collapse_shape %b6d [[0], [1, 2], [3, 4, 5]] : memref<256x4x8x32x16x4xf8E5M2> into memref<256x32x2048xf8E5M2>
+      %bd = xegpu.create_nd_tdesc %b3d : memref<256x32x2048xf8E5M2> -> !b_desc
       %sad = xegpu.create_nd_tdesc %sa : memref<256x2048xf8E8M0FNU> -> !sa_desc
       %sbd = xegpu.create_nd_tdesc %sb : memref<256x2048xf8E8M0FNU> -> !sb_desc
       %cd = xegpu.create_nd_tdesc %c : memref<2048x2048xbf16> -> !c_desc
       %apf = xegpu.create_nd_tdesc %a : memref<2048x8192xf8E5M2> -> !a_pf_desc
-      %b_addr = memref.extract_aligned_pointer_as_index %b : memref<8192x2048xf8E5M2> -> index
+      %b_addr = memref.extract_aligned_pointer_as_index %b3d : memref<256x32x2048xf8E5M2> -> index
       %b_raw = arith.index_castui %b_addr : index to i64
       %bpf = xegpu.create_nd_tdesc %b_raw, shape: [8192, 512], strides: [512, 1] : i64 -> !b_pf_desc
 
@@ -114,8 +114,8 @@ module @gemm attributes {gpu.container_module} {
           // lane_data [4, 1] backward to contiguous [1, 4] on load_nd
           // (widened to a plain 32-bit block read), so these reshapes fold
           // away after blocking and lane distribution without shuffles.
-          %bv2d = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<64x512xf8E5M2>
-          %b6 = vector.shape_cast %bv2d : vector<64x512xf8E5M2> to vector<2x4x8x8x16x4xf8E5M2>
+          %bv3d = xegpu.load_nd %bd[%kg, %c0, %n] <{layout = #b_load}> : !b_desc -> vector<2x32x512xf8E5M2>
+          %b6 = vector.shape_cast %bv3d : vector<2x32x512xf8E5M2> to vector<2x4x8x8x16x4xf8E5M2>
           %bt = vector.transpose %b6, [0, 2, 5, 3, 1, 4] : vector<2x4x8x8x16x4xf8E5M2> to vector<2x8x4x8x4x16xf8E5M2>
           %bv = vector.shape_cast %bt : vector<2x8x4x8x4x16xf8E5M2> to vector<64x512xf8E5M2>
           %av = xegpu.load_nd %ad[%m, %k] <{layout = #a_load}> : !a_desc -> vector<256x64xf8E5M2>

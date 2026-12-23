@@ -9,19 +9,19 @@
 // (#255814) are available on main.
 
 // Persistent 2048x2048x4096 BF16 workgroup GEMM using a explicit 6D
-// panel-stacked B memref [K/32, 2n, 16k, N/32, 16n, 2k] collapsed to 2D with shape_cast/transpose to logical [K, N].
+// panel-stacked B memref [K/32, 2n, 16k, N/32, 16n, 2k] collapsed to 3D [K/32, 32, 2048] with shape_cast/transpose to logical [K, N].
 // The host packs B before launch and verifies the result against an f32
 // reference rounded to BF16.
 
 #a_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 32], inst_data = [32, 32]>
 #a_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 32], inst_data = [8, 16]>
-#b_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [32, 64], inst_data = [32, 32]>
+#b_load = #xegpu.layout<sg_layout = [4, 1, 8], sg_data = [1, 32, 64], inst_data = [1, 32, 32]>
 #b_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [32, 64], inst_data = [16, 16]>
 #c = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [8, 16]>
 #a_pf = #xegpu.layout<sg_layout = [32, 1], sg_data = [8, 32], inst_data = [8, 32]>
 #b_pf = #xegpu.layout<sg_layout = [1, 16], sg_data = [32, 16], inst_data = [32, 16]>
 !a_desc = !xegpu.tensor_desc<256x32xbf16, #a_load>
-!b_desc = !xegpu.tensor_desc<32x512xbf16, #b_load>
+!b_desc = !xegpu.tensor_desc<1x32x512xbf16, #b_load>
 !c_desc = !xegpu.tensor_desc<256x512xbf16, #c>
 !a_pf_desc = !xegpu.tensor_desc<256x32xbf16, #a_pf>
 !b_pf_desc = !xegpu.tensor_desc<32x256xi32, #b_pf>
@@ -42,15 +42,15 @@ module @gemm attributes {gpu.container_module} {
 
       %ad = xegpu.create_nd_tdesc %a : memref<2048x4096xbf16> -> !a_desc
       // B is passed with its explicit 6D panel-stacked VNNI shape
-      // [K/32, 2n, 16k, N/32, 16n, 2k]. Collapse the contiguous Y dims
-      // [K/32, 2n, 16k] and X dims [N/32, 16n, 2k] before create_nd_tdesc
-      // so load_nd sees a plain 2D (Y, X) surface without a separate VNNI dim.
-      %b = memref.collapse_shape %b6d [[0, 1, 2], [3, 4, 5]] : memref<128x2x16x64x16x2xbf16> into memref<4096x2048xbf16>
-      %bd = xegpu.create_nd_tdesc %b : memref<4096x2048xbf16> -> !b_desc
+      // [K/32, 2n, 16k, N/32, 16n, 2k]. Collapse the contiguous panel rows
+      // [2n, 16k] -> 32 and X dims [N/32, 16n, 2k] -> 2048, keeping K/32 as
+      // a unit leading dim on 3D load_nd without a separate VNNI dim.
+      %b3d = memref.collapse_shape %b6d [[0], [1, 2], [3, 4, 5]] : memref<128x2x16x64x16x2xbf16> into memref<128x32x2048xbf16>
+      %bd = xegpu.create_nd_tdesc %b3d : memref<128x32x2048xbf16> -> !b_desc
       %cd = xegpu.create_nd_tdesc %c : memref<2048x2048xbf16> -> !c_desc
       %apf = xegpu.create_nd_tdesc %a : memref<2048x4096xbf16> -> !a_pf_desc
       // A separate descriptor addresses the same packed bytes in physical dwords.
-      %b_aligned = memref.extract_aligned_pointer_as_index %b : memref<4096x2048xbf16> -> index
+      %b_aligned = memref.extract_aligned_pointer_as_index %b3d : memref<128x32x2048xbf16> -> index
       %b_ptr = arith.index_cast %b_aligned : index to i64
       %bpf = xegpu.create_nd_tdesc %b_ptr, shape: [4096, 1024], strides: [1024, 1] : i64 -> !b_pf_desc
       %block = gpu.block_id x
@@ -85,10 +85,11 @@ module @gemm attributes {gpu.container_module} {
           // backward to contiguous [1, 2] on load_nd (widened to a plain
           // 32-bit block read), so these reshapes fold away after blocking
           // and lane distribution without runtime shuffles.
-          %bv2d = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<32x512xbf16>
-          %b5 = vector.shape_cast %bv2d : vector<32x512xbf16> to vector<2x16x16x16x2xbf16>
-          %bt = vector.transpose %b5, [1, 4, 2, 0, 3] : vector<2x16x16x16x2xbf16> to vector<16x2x16x2x16xbf16>
-          %bv = vector.shape_cast %bt : vector<16x2x16x2x16xbf16> to vector<32x512xbf16>
+          %kp = arith.divui %k, %c32 : index
+          %bv3d = xegpu.load_nd %bd[%kp, %c0, %n] <{layout = #b_load}> : !b_desc -> vector<1x32x512xbf16>
+          %b6 = vector.shape_cast %bv3d : vector<1x32x512xbf16> to vector<1x2x16x16x16x2xbf16>
+          %bt = vector.transpose %b6, [0, 2, 5, 3, 1, 4] : vector<1x2x16x16x16x2xbf16> to vector<1x16x2x16x2x16xbf16>
+          %bv = vector.shape_cast %bt : vector<1x16x2x16x2x16xbf16> to vector<32x512xbf16>
           %ahead = arith.addi %k, %c64 : index
           %in_bounds = arith.cmpi ult, %ahead, %c4096 : index
           scf.if %in_bounds {
