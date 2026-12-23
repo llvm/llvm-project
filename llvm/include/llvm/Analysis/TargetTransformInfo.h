@@ -2238,6 +2238,8 @@ public:
   LLVM_ABI bool isUniform(const Instruction *I,
                           const SmallBitVector &UniformArgs) const;
 
+  /// Determine if rebasing the Gep Offset Index is profitable compared to
+  /// to the original form.
   LLVM_ABI bool isProfitableGepRebase(Instruction *Inst, Type *LoadType,
                                       Value *LoadPtr, bool VariableMask,
                                       Align Alignment, uint64_t Stride) const;
