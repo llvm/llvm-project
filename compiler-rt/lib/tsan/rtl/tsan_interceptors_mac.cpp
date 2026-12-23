@@ -454,9 +454,9 @@ TSAN_INTERCEPTOR(void, xpc_connection_set_event_handler,
                           handler);
   // One context, shared by all invocations of the handler.
   // - Safe to share: XPC never runs the handler concurrently.
-  // - __block, so Block_copy moves it to the heap.
-  // - dispatch_callback_wrap acquires its address.
-  //   A reused stack address could carry a stale sync object.
+  // - On the heap, not the stack: dispatch_callback_wrap acquires its address,
+  //   and a reused stack address could carry a stale sync object.
+  // - __block keeps it alive, on the heap, as long as the handler is set.
   __block block_context_t new_context = {
       nullptr, nullptr, &invoke_block, false, false, false, 0};
   xpc_handler_t new_handler = Block_copy(^(xpc_object_t object) {
@@ -464,8 +464,8 @@ TSAN_INTERCEPTOR(void, xpc_connection_set_event_handler,
       SCOPED_INTERCEPTOR_RAW(xpc_connection_set_event_handler);
       Acquire(thr, pc, (uptr)connection);
     }
-    // May differ from the connection's target queue (see xpc/connection.h).
-    // dispatch_callback_wrap also orders against the queue's target chain.
+    // The target queue, or a queue that targets it (the mach channel).
+    // dispatch_callback_wrap walks the target chain, so both work.
     new_context.queue = dispatch_get_current_queue();
     new_context.orig_context = ^(void) {
       handler(object);
