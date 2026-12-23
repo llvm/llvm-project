@@ -751,3 +751,26 @@ func.func @hoist_same_permutation_transfer_pair(%arg: tensor<2x2xi32>, %lb: inde
   // CHECK: vector.transfer_write
   return %0 : tensor<2x2xi32>
 }
+
+// -----
+
+// The transfers keep the element order, but access different slices.
+
+// CHECK-LABEL: func @do_not_hoist_transfer_pair_different_dims(
+func.func @do_not_hoist_transfer_pair_different_dims(%arg: tensor<2x2x4xi32>, %lb: index, %ub: index, %step: index) -> tensor<2x2x4xi32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0 : i32
+
+  // CHECK: scf.for {{.*}} -> (tensor<2x2x4xi32>)
+  %0 = scf.for %iv = %lb to %ub step %step iter_args(%t = %arg) -> (tensor<2x2x4xi32>) {
+    // CHECK: vector.transfer_read
+    %1 = vector.transfer_read %t[%c0, %c0, %c0], %pad {in_bounds = [true, true], permutation_map = affine_map<(d0, d1, d2) -> (d0, d2)>} : tensor<2x2x4xi32>, vector<2x4xi32>
+    // CHECK: "test.foo"
+    %2 = "test.foo"(%1) : (vector<2x4xi32>) -> (vector<2x4xi32>)
+    // CHECK: vector.transfer_write
+    %3 = vector.transfer_write %2, %t[%c0, %c0, %c0] {in_bounds = [true, true], permutation_map = affine_map<(d0, d1, d2) -> (d1, d2)>} : vector<2x4xi32>, tensor<2x2x4xi32>
+    // CHECK: scf.yield
+    scf.yield %3 : tensor<2x2x4xi32>
+  }
+  return %0 : tensor<2x2x4xi32>
+}
