@@ -1637,7 +1637,8 @@ void Symtab::SavePendingBloomFilter() {
   if (!cache)
     return;
   if (cache->HasCachedData(pending->key)) {
-    // Another LLDB saved the filters since.
+    // Another lldb, or another module for the same file, saved the filters
+    // since.
     SetStateFlags(lldb::eSymtabStateHasCachedBloomFilter);
     return;
   }

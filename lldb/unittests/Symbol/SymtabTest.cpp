@@ -3034,7 +3034,9 @@ TEST_F(SymtabTest, TestHasCachedBloomFilterState) {
 }
 
 // A session that finds the filter in the cache when it would save one, because
-// another LLDB saved it first, reports it too.
+// another lldb saved it first, reports it too.  Here the other session is a
+// second module for the same file, which saves its filter while this one's is
+// pending, so this goes through SavePendingBloomFilter().
 TEST_F(SymtabTest, TestHasCachedBloomFilterStateWhenAnotherSessionSavedIt) {
   DeferredSymbolsFile file;
   ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
@@ -3085,7 +3087,9 @@ TEST_F(SymtabTest, TestHasCachedBloomFilterStateWhenTheFilterIsRemoved) {
   EXPECT_TRUE(symtab->GetState() & eSymtabStateHasCachedBloomFilter);
 }
 
-// Without Bloom filters, the state never says that there is one.
+// Without Bloom filters, the state never says that there is one.  The fixture
+// turns them off, and CachedSymbolsFile, unlike DeferredSymbolsFile, leaves
+// them off.
 TEST_F(SymtabTest, TestNoCachedBloomFilterStateWithoutBloomFilters) {
   CachedSymbolsFile file;
   ASSERT_THAT_ERROR(file.CreateFromYaml(MakeSharedLibraryYaml(10)),

@@ -160,7 +160,8 @@ class DebugIndexCacheTestcase(TestBase):
         """
         Test that SBModule.GetSymtabState() reports that the symbol table was
         parsed from the object file the first time, and loaded from the index
-        cache when a new module is created for the same file.
+        cache when a new module is created for the same file, with a Bloom
+        filter in the cache both times.
         """
         self.enable_lldb_index_cache()
         src_dir = self.getSourceDir()
