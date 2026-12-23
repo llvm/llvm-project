@@ -13,7 +13,7 @@ class TestFrameVarDILAssignment(TestBase):
 
     def test_assignment(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
@@ -254,7 +254,7 @@ class TestFrameVarDILAssignment(TestBase):
     def test_assignment_through_sbframe(self):
         """Assignments need the AllowVarUpdates option, which SBFrame doesn't pass."""
         self.build()
-        (_, _, thread, _) = lldbutil.run_to_source_breakpoint(
+        _, _, thread, _ = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
         frame = thread.GetFrameAtIndex(0)

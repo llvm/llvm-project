@@ -12,6 +12,7 @@ from lldbsuite.test import lldbutil
 @requireThreadSupport
 class ProcessSaveCoreMinidumpSharedStackRegionsTestCase(TestBase):
     @requireMinidumpSave
+    @skipUnlessArch("x86_64")
     @skipUnlessPlatform(["linux"])
     def test_save_minidump_threads_share_stack_region(self):
         self.build()

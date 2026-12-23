@@ -115,7 +115,8 @@ PlatformOpenBSD::PlatformOpenBSD(bool is_host)
   } else {
     m_supported_architectures = CreateArchList(
         {llvm::Triple::x86_64, llvm::Triple::x86, llvm::Triple::aarch64,
-         llvm::Triple::arm, llvm::Triple::ppc, llvm::Triple::ppc64},
+         llvm::Triple::arm, llvm::Triple::ppc, llvm::Triple::ppc64,
+         llvm::Triple::riscv64},
         llvm::Triple::OpenBSD);
   }
 }

@@ -1026,6 +1026,9 @@ HexagonToolChain::GetRuntimeLibType(const ArgList &Args) const {
       return ToolChain::GetRuntimeLibType(Args);
     return ToolChain::RLT_CompilerRT;
   }
+  // Bare-metal links default to libgcc whatever CLANG_DEFAULT_RTLIB says.
+  if (!getTriple().isOSLinux() && !Args.getLastArg(options::OPT_rtlib_EQ))
+    return ToolChain::RLT_Libgcc;
   return ToolChain::GetRuntimeLibType(Args);
 }
 

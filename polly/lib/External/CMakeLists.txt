@@ -220,6 +220,7 @@ if (POLLY_BUNDLED_ISL)
     isl/isl_fold.c
     isl/isl_hash.c
     isl/isl_id.c
+    isl/isl_id_set.c
     isl/isl_id_to_ast_expr.c
     isl/isl_id_to_id.c
     isl/isl_id_to_pw_aff.c
