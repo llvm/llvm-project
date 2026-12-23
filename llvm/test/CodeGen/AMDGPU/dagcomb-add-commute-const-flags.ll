@@ -15,9 +15,8 @@ define amdgpu_kernel void @srl_gep_nuw(i32 %i, ptr addrspace(1) %out) #0 {
 ; CHECK-NEXT:    s_load_b32 s2, s[4:5], 0x24
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[4:5], 0x2c
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_lshl2_add_u32 s2, s2, 0x100
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; CHECK-NEXT:    s_lshr_b32 s2, s2, 2
+; CHECK-NEXT:    s_add_i32 s2, s2, 64
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
 ; CHECK-NEXT:    global_store_b32 v0, v1, s[0:1]
 ; CHECK-NEXT:    s_endpgm
@@ -37,9 +36,8 @@ define amdgpu_kernel void @srl_gep_nuw_i64(i32 %i, ptr addrspace(1) %out) #0 {
 ; CHECK-NEXT:    s_load_b32 s2, s[4:5], 0x24
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[4:5], 0x2c
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_lshl3_add_u32 s2, s2, 0x100
-; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; CHECK-NEXT:    s_lshr_b32 s2, s2, 2
+; CHECK-NEXT:    s_lshl1_add_u32 s2, s2, 64
+; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; CHECK-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
 ; CHECK-NEXT:    global_store_b32 v0, v1, s[0:1]
 ; CHECK-NEXT:    s_endpgm
@@ -78,9 +76,9 @@ define amdgpu_kernel void @sra_add_nsw(i32 %x, ptr addrspace(1) %out) #0 {
 ; CHECK-NEXT:    s_load_b32 s2, s[4:5], 0x24
 ; CHECK-NEXT:    s_load_b64 s[0:1], s[4:5], 0x2c
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
-; CHECK-NEXT:    s_lshl2_add_u32 s2, s2, 0x100
+; CHECK-NEXT:    s_bfe_i32 s2, s2, 0x1e0000
 ; CHECK-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; CHECK-NEXT:    s_ashr_i32 s2, s2, 2
+; CHECK-NEXT:    s_add_i32 s2, s2, 64
 ; CHECK-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
 ; CHECK-NEXT:    global_store_b32 v0, v1, s[0:1]
 ; CHECK-NEXT:    s_endpgm

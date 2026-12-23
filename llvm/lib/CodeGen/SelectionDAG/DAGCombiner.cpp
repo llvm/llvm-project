@@ -2958,9 +2958,12 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
     return C;
 
   // canonicalize constant to RHS
+  // only forward flags if operation was originally an add
   if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
       !DAG.isConstantIntBuildVectorOrConstantInt(N1))
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0);
+    return DAG.getNode(ISD::ADD, DL, VT, N1, N0,
+                       N->getOpcode() == ISD::ADD ? N->getFlags()
+                                                  : SDNodeFlags());
 
   if (areBitwiseNotOfEachother(N0, N1))
     return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);
