@@ -1196,6 +1196,9 @@ static void combineIRFlags(Instruction &From, Value *To) {
         (I->hasPoisonGeneratingFlags() && !programUndefinedIfPoison(I)))
       I->andIRFlags(&From);
   }
+
+  // We CSE selects with inverted conditions and swapped operands. Intersect the
+  // flags of the condition cmps in that case.
   Value *CondFrom, *CondTo, *A, *B;
   if (matchSelectWithOptionalNotCond(&From, CondFrom, A, B) &&
       matchSelectWithOptionalNotCond(To, CondTo, A, B) && CondFrom != CondTo)
