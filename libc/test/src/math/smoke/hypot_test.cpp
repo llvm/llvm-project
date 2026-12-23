@@ -21,6 +21,7 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/hypot_double_eval.h"
+#include "src/__support/math/hypot_float_eval.h"
 #include "src/__support/math/hypot_integer_eval.h"
 #include "src/math/hypot.h"
 
@@ -34,6 +35,10 @@ static_assert(LIBC_NAMESPACE::math::integer_eval::hypot(3.0, 4.0) == 5.0);
 
 LIBC_NOINLINE double hypot_double_eval(double x, double y) {
   return LIBC_NAMESPACE::math::double_eval::hypot(x, y);
+}
+
+LIBC_NOINLINE double hypot_float_eval(double x, double y) {
+  return LIBC_NAMESPACE::math::float_eval::hypot(x, y);
 }
 
 LIBC_NOINLINE double hypot_integer_eval(double x, double y) {
@@ -256,4 +261,5 @@ public:
 
 LIST_HYPOT_SMOKE_TESTS(Default, LIBC_NAMESPACE::hypot, TOLERANCE)
 LIST_HYPOT_SMOKE_TESTS(DoubleEval, hypot_double_eval, TOLERANCE)
+LIST_HYPOT_SMOKE_TESTS(FloatEval, hypot_float_eval, /*tolerance=*/0)
 LIST_HYPOT_SMOKE_TESTS(IntegerEval, hypot_integer_eval, /*tolerance=*/0)

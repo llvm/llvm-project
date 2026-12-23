@@ -5172,6 +5172,40 @@ add_header_library(
 )
 
 add_header_library(
+  hypot_utils
+  HDRS
+    hypot_utils.h
+  DEPENDS
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.uint128
+)
+
+add_header_library(
+  hypot_float_eval
+  HDRS
+    hypot_float_eval.h
+  DEPENDS
+    .hypot_utils
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.sqrt
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.uint128
+)
+
+add_header_library(
   hypot_integer_eval
   HDRS
     hypot_integer_eval.h
@@ -5187,6 +5221,7 @@ add_header_library(
     hypot.h
   DEPENDS
     .hypot_double_eval
+    .hypot_float_eval
     .hypot_integer_eval
     libc.src.__support.common
     libc.src.__support.macros.config

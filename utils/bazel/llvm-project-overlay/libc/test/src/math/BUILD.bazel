@@ -809,6 +809,7 @@ math_mpfr_test(
     hdrs = ["HypotTest.h"],
     deps = [
         "//libc/src/__support/math:hypot_double_eval",
+        "//libc/src/__support/math:hypot_float_eval",
         "//libc/src/__support/math:hypot_integer_eval",
     ],
 )

@@ -6594,6 +6594,40 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "hypot_utils",
+    hdrs = ["hypot_utils.h"],
+    deps = [
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
+        "//libc/src/__support:uint128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "hypot_float_eval",
+    hdrs = ["hypot_float_eval.h"],
+    deps = [
+        ":hypot_utils",
+        "//libc/src/__support:common",
+        "//libc/src/__support:uint128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:sqrt",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
     name = "hypot_integer_eval",
     hdrs = ["hypot_integer_eval.h"],
     deps = [
@@ -6608,6 +6642,7 @@ libc_support_library(
     hdrs = ["hypot.h"],
     deps = [
         ":hypot_double_eval",
+        ":hypot_float_eval",
         ":hypot_integer_eval",
         "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
