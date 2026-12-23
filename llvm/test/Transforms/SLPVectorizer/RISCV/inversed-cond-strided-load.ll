@@ -6,12 +6,18 @@ define i32 @stride_inversed_zext_select_ret(ptr %out, ptr %base, <4 x i32> %va, 
 ; CHECK-SAME: ptr [[OUT:%.*]], ptr [[BASE:%.*]], <4 x i32> [[VA:%.*]], <4 x i32> [[VB:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = icmp eq <4 x i32> [[VA]], [[VB]]
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x i1> [[TMP0]], i64 3
-; CHECK-NEXT:    [[TMP2:%.*]] = zext i1 [[TMP3]] to i32
 ; CHECK-NEXT:    [[TMP1:%.*]] = select <4 x i1> [[TMP0]], <4 x i32> <i32 2, i32 2, i32 2, i32 0>, <4 x i32> <i32 0, i32 0, i32 0, i32 1>
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <4 x i32> [[TMP1]], i64 3
 ; CHECK-NEXT:    [[U64:%.*]] = zext i32 [[TMP2]] to i64
+; CHECK-NEXT:    [[IDX2:%.*]] = shl nuw nsw i64 [[U64]], 1
+; CHECK-NEXT:    [[LP2:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[IDX2]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul i64 [[U64]], 4
-; CHECK-NEXT:    [[TMP9:%.*]] = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr align 4 [[BASE]], i64 [[TMP5]], <4 x i1> splat (i1 true), i32 4)
+; CHECK-NEXT:    [[TMP4:%.*]] = call <2 x i32> @llvm.experimental.vp.strided.load.v2i32.p0.i64(ptr align 4 [[BASE]], i64 [[TMP5]], <2 x i1> splat (i1 true), i32 2)
+; CHECK-NEXT:    [[TMP11:%.*]] = mul i64 [[U64]], 4
+; CHECK-NEXT:    [[TMP6:%.*]] = call <2 x i32> @llvm.experimental.vp.strided.load.v2i32.p0.i64(ptr align 4 [[LP2]], i64 [[TMP11]], <2 x i1> splat (i1 true), i32 2)
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x i32> [[TMP4]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <2 x i32> [[TMP6]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <4 x i32> [[TMP7]], <4 x i32> [[TMP8]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
 ; CHECK-NEXT:    [[TMP10:%.*]] = add <4 x i32> [[TMP1]], [[TMP9]]
 ; CHECK-NEXT:    store <4 x i32> [[TMP10]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret i32 [[TMP2]]
