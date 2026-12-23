@@ -44,15 +44,18 @@ VulkanLayoutUtils::decorateType(spirv::StructType structType,
 
     Type memberType =
         decorateType(structType.getElementType(i), memberSize, memberAlignment);
+    if (!memberType)
+      return nullptr;
     structMemberOffset = llvm::alignTo(structMemberOffset, memberAlignment);
     memberTypes.push_back(memberType);
     offsetInfo.push_back(
         static_cast<spirv::StructType::OffsetInfo>(structMemberOffset));
     // If the member's size is the max value, it must be the last member and it
     // must be a runtime array.
-    assert(memberSize != std::numeric_limits<Size>().max() ||
-           (i + 1 == e &&
-            isa<spirv::RuntimeArrayType>(structType.getElementType(i))));
+    if (memberSize == std::numeric_limits<Size>().max() &&
+        (i + 1 != e ||
+         !isa<spirv::RuntimeArrayType>(structType.getElementType(i))))
+      return nullptr;
     // According to the Vulkan spec:
     // "A structure has a base alignment equal to the largest base alignment of
     // any of its members."
@@ -80,6 +83,9 @@ Type VulkanLayoutUtils::decorateType(Type type, VulkanLayoutUtils::Size &size,
                                      VulkanLayoutUtils::Size &alignment) {
   if (auto scalarType = dyn_cast<spirv::ScalarType>(type)) {
     alignment = getScalarTypeAlignment(scalarType);
+    // FP4 and FP6 types have no storage layout.
+    if (alignment == 0)
+      return nullptr;
     // Vulkan spec does not specify any padding for a scalar type.
     size = alignment;
     return type;
@@ -96,11 +102,8 @@ Type VulkanLayoutUtils::decorateType(Type type, VulkanLayoutUtils::Size &size,
     size = std::numeric_limits<Size>().max();
     return decorateType(arrayType, alignment);
   }
-  if (isa<spirv::PointerType>(type)) {
-    // TODO: Add support for `PhysicalStorageBufferAddresses`.
-    return nullptr;
-  }
-  llvm_unreachable("unhandled SPIR-V type");
+  // TODO: Add support for `PhysicalStorageBufferAddresses`.
+  return nullptr;
 }
 
 Type VulkanLayoutUtils::decorateType(VectorType vectorType,
@@ -112,6 +115,8 @@ Type VulkanLayoutUtils::decorateType(VectorType vectorType,
   Size elementAlignment = 1;
 
   Type memberType = decorateType(elementType, elementSize, elementAlignment);
+  if (!memberType)
+    return nullptr;
   // According to the Vulkan spec:
   // 1. "A two-component vector has a base alignment equal to twice its scalar
   // alignment."
@@ -131,6 +136,8 @@ Type VulkanLayoutUtils::decorateType(spirv::ArrayType arrayType,
   Size elementAlignment = 1;
 
   Type memberType = decorateType(elementType, elementSize, elementAlignment);
+  if (!memberType)
+    return nullptr;
   // According to the Vulkan spec:
   // "An array has a base alignment equal to the base alignment of its element
   // type."
@@ -164,6 +171,8 @@ Type VulkanLayoutUtils::decorateType(spirv::RuntimeArrayType arrayType,
   Size elementSize = 0;
 
   Type memberType = decorateType(elementType, elementSize, alignment);
+  if (!memberType)
+    return nullptr;
   return spirv::RuntimeArrayType::get(memberType, elementSize);
 }
 

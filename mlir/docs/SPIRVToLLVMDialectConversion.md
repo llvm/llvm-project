@@ -900,6 +900,17 @@ DontInline                         | `noinline`
 Pure                               | `memory(read)`
 Const                              | `memory(none)`
 
+Function parameter attributes that affect the ABI are mapped on the function and
+its direct calls. Others, and attributes set on the call itself, are dropped.
+ByVal and Sret also map `spirv.alignment` to `align`.
+
+SPIR-V Function Parameter Attribute | LLVM Parameter Attribute
+:---------------------------------: | :---------------------------:
+Zext                                | `zeroext`
+Sext                                | `signext`
+ByVal                               | `byval`
+Sret                                | `sret`
+
 ### `spirv.Return` and `spirv.ReturnValue`
 
 In LLVM IR, functions may return either 1 or 0 value. Hence, we map both ops to

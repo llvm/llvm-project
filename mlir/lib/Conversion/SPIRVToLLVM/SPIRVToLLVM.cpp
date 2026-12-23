@@ -16,6 +16,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
+#include "mlir/Dialect/SPIRV/IR/TargetAndABI.h"
 #include "mlir/Dialect/SPIRV/Utils/LayoutUtils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
@@ -302,6 +303,90 @@ static Type convertStructType(spirv::StructType type,
   return LLVM::LLVMStructType::getLiteral(
       type.getContext(), elementsVector,
       /*isPacked=*/type.hasDecoration(spirv::Decoration::CPacked));
+}
+
+/// Returns true if `type` is, or (transitively) includes, a runtime array.
+/// Such types have no fixed size, so they cannot be copied with a static byte
+/// count; the SPIR-V spec also forbids them as the copied type of
+/// `OpCopyMemory`.
+static bool containsRuntimeArray(Type type) {
+  if (isa<spirv::RuntimeArrayType>(type))
+    return true;
+  if (auto arrayType = dyn_cast<spirv::ArrayType>(type))
+    return containsRuntimeArray(arrayType.getElementType());
+  if (auto structType = dyn_cast<spirv::StructType>(type))
+    return llvm::any_of(structType.getElementTypes(), containsRuntimeArray);
+  return false;
+}
+
+/// Converts only the attributes that affect the ABI. The others are hints.
+static FailureOr<DictionaryAttr>
+convertFuncParamAttrs(DictionaryAttr attrs, Type type,
+                      const TypeConverter &converter) {
+  Builder builder(attrs.getContext());
+  auto paramAttrs = attrs.getAs<ArrayAttr>(spirv::getFuncParamAttrName());
+  if (!paramAttrs)
+    return builder.getDictionaryAttr({});
+
+  auto has = [&](spirv::FunctionParameterAttribute attr) {
+    return llvm::is_contained(
+        paramAttrs,
+        spirv::FunctionParameterAttributeAttr::get(attrs.getContext(), attr));
+  };
+  NamedAttrList converted;
+  if (has(spirv::FunctionParameterAttribute::Zext))
+    converted.set(LLVM::LLVMDialect::getZExtAttrName(), builder.getUnitAttr());
+  if (has(spirv::FunctionParameterAttribute::Sext))
+    converted.set(LLVM::LLVMDialect::getSExtAttrName(), builder.getUnitAttr());
+
+  bool isByVal = has(spirv::FunctionParameterAttribute::ByVal);
+  bool isSret = has(spirv::FunctionParameterAttribute::Sret);
+  // LLVM rejects byval together with sret.
+  if (isByVal && isSret)
+    return failure();
+  if (isByVal || isSret) {
+    Type spirvPointeeType = cast<spirv::PointerType>(type).getPointeeType();
+    // LLVM would copy only the statically sized part.
+    if (isByVal && containsRuntimeArray(spirvPointeeType))
+      return failure();
+    Type pointeeType = converter.convertType(spirvPointeeType);
+    if (!pointeeType)
+      return failure();
+    converted.set(isByVal ? LLVM::LLVMDialect::getByValAttrName()
+                          : LLVM::LLVMDialect::getStructRetAttrName(),
+                  TypeAttr::get(pointeeType));
+    // This affects the ABI too. LLVM only accepts powers of two.
+    auto alignment =
+        attrs.getAs<IntegerAttr>(spirv::getFuncParamAlignmentAttrName());
+    if (alignment && !alignment.getValue().isZero())
+      converted.set(LLVM::LLVMDialect::getAlignAttrName(),
+                    builder.getI64IntegerAttr(
+                        int64_t(1) << alignment.getValue().countr_zero()));
+  }
+  return converted.getDictionary(attrs.getContext());
+}
+
+/// Returns null if no attributes are left.
+static FailureOr<ArrayAttr>
+convertFuncParamAttrs(ArrayAttr attrs, TypeRange types,
+                      const TypeConverter &converter) {
+  if (!attrs)
+    return ArrayAttr();
+
+  SmallVector<Attribute> converted;
+  for (auto [dict, type] :
+       llvm::zip_equal(attrs.getAsRange<DictionaryAttr>(), types)) {
+    FailureOr<DictionaryAttr> convertedDict =
+        convertFuncParamAttrs(dict, type, converter);
+    if (failed(convertedDict))
+      return failure();
+    converted.push_back(*convertedDict);
+  }
+  if (llvm::all_of(converted, [](Attribute dict) {
+        return cast<DictionaryAttr>(dict).empty();
+      }))
+    return ArrayAttr();
+  return ArrayAttr::get(attrs.getContext(), converted);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1133,11 +1218,17 @@ public:
   matchAndRewrite(spirv::EntryPointOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     // SPIR-V forbids calling entry points, so call sites keep the default CC.
-    if (op.getExecutionModel() == spirv::ExecutionModel::Kernel)
+    if (op.getExecutionModel() == spirv::ExecutionModel::Kernel) {
       if (auto fn = SymbolTable::lookupNearestSymbolFrom<LLVM::LLVMFuncOp>(
-              op, op.getFnAttr()))
+              op, op.getFnAttr())) {
+        if (fn.getNumArguments() != 0 &&
+            fn.getArgAttr(0, LLVM::LLVMDialect::getStructRetAttrName()))
+          return rewriter.notifyMatchFailure(
+              op, "LLVM does not allow sret on kernels");
         rewriter.modifyOpInPlace(
             fn, [&] { fn.setCConv(LLVM::cconv::CConv::SPIR_KERNEL); });
+      }
+    }
     rewriter.eraseOp(op);
     return success();
   }
@@ -1352,7 +1443,11 @@ public:
 template <typename SPIRVOp>
 class FunctionCallPattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
-  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
+  FunctionCallPattern(MLIRContext *context,
+                      const LLVMTypeConverter &typeConverter,
+                      SymbolTableCollection *symbolTables = nullptr)
+      : SPIRVToLLVMConversion<SPIRVOp>(context, typeConverter),
+        symbolTables(symbolTables) {}
 
   LogicalResult
   matchAndRewrite(SPIRVOp callOp, typename SPIRVOp::Adaptor adaptor,
@@ -1365,6 +1460,9 @@ public:
     properties.operandSegmentSizes = {
         static_cast<int32_t>(adaptor.getOperands().size()), 0};
     properties.op_bundle_sizes = rewriter.getDenseI32ArrayAttr({});
+    if constexpr (std::is_same_v<SPIRVOp, spirv::FunctionCallOp>)
+      if (failed(setCalleeAttrs(callOp, properties)))
+        return rewriter.notifyMatchFailure(callOp, "type conversion failed");
 
     if (callOp.getNumResults() == 0) {
       rewriter.replaceOpWithNewOp<LLVM::CallOp>(callOp, TypeRange(),
@@ -1381,6 +1479,31 @@ public:
         callOp, dstType, adaptor.getOperands(), properties, discardableAttrs);
     return success();
   }
+
+private:
+  /// ABI attributes must match the callee, which may be converted already.
+  LogicalResult setCalleeAttrs(spirv::FunctionCallOp callOp,
+                               LLVM::CallOp::Properties &properties) const {
+    Operation *callee = callOp.resolveCallableInTable(symbolTables);
+    FailureOr<ArrayAttr> argAttrs = ArrayAttr(), resAttrs = ArrayAttr();
+    if (auto funcOp = dyn_cast_or_null<spirv::FuncOp>(callee)) {
+      const TypeConverter &converter = *this->getTypeConverter();
+      argAttrs = convertFuncParamAttrs(funcOp.getArgAttrsAttr(),
+                                       funcOp.getArgumentTypes(), converter);
+      resAttrs = convertFuncParamAttrs(funcOp.getResAttrsAttr(),
+                                       funcOp.getResultTypes(), converter);
+    } else if (auto funcOp = dyn_cast_or_null<LLVM::LLVMFuncOp>(callee)) {
+      argAttrs = funcOp.getArgAttrsAttr();
+      resAttrs = funcOp.getResAttrsAttr();
+    }
+    if (failed(argAttrs) || failed(resAttrs))
+      return failure();
+    properties.arg_attrs = *argAttrs;
+    properties.res_attrs = *resAttrs;
+    return success();
+  }
+
+  SymbolTableCollection *symbolTables;
 };
 
 /// Converts SPIR-V floating-point comparisons to llvm.fcmp "predicate"
@@ -1665,20 +1788,6 @@ public:
                                   isVolatile, isNonTemporal);
   }
 };
-
-/// Returns true if `type` is, or (transitively) includes, a runtime array.
-/// Such types have no fixed size, so they cannot be copied with a static byte
-/// count; the SPIR-V spec also forbids them as the copied type of
-/// `OpCopyMemory`.
-static bool containsRuntimeArray(Type type) {
-  if (isa<spirv::RuntimeArrayType>(type))
-    return true;
-  if (auto arrayType = dyn_cast<spirv::ArrayType>(type))
-    return containsRuntimeArray(arrayType.getElementType());
-  if (auto structType = dyn_cast<spirv::StructType>(type))
-    return llvm::any_of(structType.getElementTypes(), containsRuntimeArray);
-  return false;
-}
 
 /// Converts `spirv.CopyMemory` to `llvm.intr.memcpy`.
 class CopyMemoryPattern : public SPIRVToLLVMConversion<spirv::CopyMemoryOp> {
@@ -2895,7 +3004,11 @@ public:
 
 class FuncConversionPattern : public SPIRVToLLVMConversion<spirv::FuncOp> {
 public:
-  using SPIRVToLLVMConversion<spirv::FuncOp>::SPIRVToLLVMConversion;
+  FuncConversionPattern(MLIRContext *context,
+                        const LLVMTypeConverter &typeConverter,
+                        SymbolTableCollection *symbolTables)
+      : SPIRVToLLVMConversion<spirv::FuncOp>(context, typeConverter),
+        symbolTables(symbolTables) {}
 
   LogicalResult
   matchAndRewrite(spirv::FuncOp funcOp, OpAdaptor adaptor,
@@ -2913,10 +3026,25 @@ public:
     if (!llvmType)
       return failure();
 
+    FailureOr<ArrayAttr> argAttrs = convertFuncParamAttrs(
+        funcOp.getArgAttrsAttr(), funcType.getInputs(), *getTypeConverter());
+    FailureOr<ArrayAttr> resAttrs = convertFuncParamAttrs(
+        funcOp.getResAttrsAttr(), funcType.getResults(), *getTypeConverter());
+    if (failed(argAttrs) || failed(resAttrs))
+      return rewriter.notifyMatchFailure(funcOp, "type conversion failed");
+    // Sret is only valid on the first parameter.
+    if (funcType.getNumResults() != 0 && *argAttrs &&
+        cast<DictionaryAttr>((*argAttrs)[0])
+            .contains(LLVM::LLVMDialect::getStructRetAttrName()))
+      return rewriter.notifyMatchFailure(
+          funcOp, "LLVM requires functions with sret to return void");
+
     // Create a new `LLVMFuncOp`
     Location loc = funcOp.getLoc();
     StringRef name = funcOp.getName();
     auto newFuncOp = LLVM::LLVMFuncOp::create(rewriter, loc, name, llvmType);
+    newFuncOp.setArgAttrsAttr(*argAttrs);
+    newFuncOp.setResAttrsAttr(*resAttrs);
 
     // Convert SPIR-V Function Control to equivalent LLVM function attribute
     auto setMemoryEffects = [&](LLVM::ModRefInfo info) {
@@ -2944,9 +3072,19 @@ public:
             &newFuncOp.getBody(), *getTypeConverter(), &signatureConverter))) {
       return failure();
     }
+    // A failed pattern deletes newFuncOp, so only add it when nothing can fail.
+    if (symbolTables) {
+      SymbolTable &symbolTable = symbolTables->getSymbolTable(
+          funcOp->getParentWithTrait<OpTrait::SymbolTable>());
+      symbolTable.remove(funcOp);
+      symbolTable.insert(newFuncOp);
+    }
     rewriter.eraseOp(funcOp);
     return success();
   }
+
+private:
+  SymbolTableCollection *symbolTables;
 };
 
 //===----------------------------------------------------------------------===//
@@ -3065,7 +3203,7 @@ void mlir::populateSPIRVToLLVMTypeConversion(LLVMTypeConverter &typeConverter,
 
 void mlir::populateSPIRVToLLVMConversionPatterns(
     const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
-    spirv::ClientAPI clientAPI) {
+    spirv::ClientAPI clientAPI, SymbolTableCollection *symbolTables) {
   MLIRContext *ctx = patterns.getContext();
   // Arithmetic ops
   patterns
@@ -3173,14 +3311,15 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       ctx, typeConverter);
 
   // Control Flow ops
-  patterns
-      .add<BranchConversionPattern, BranchConditionalConversionPattern,
-           SwitchConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
-           FunctionCallPattern<spirv::INTELFunctionPointerCallOp>, LoopPattern,
-           SelectionPattern, ErasePattern<spirv::MergeOp>,
-           LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
-           LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
-          ctx, typeConverter);
+  patterns.add<BranchConversionPattern, BranchConditionalConversionPattern,
+               SwitchConversionPattern,
+               FunctionCallPattern<spirv::INTELFunctionPointerCallOp>,
+               LoopPattern, SelectionPattern, ErasePattern<spirv::MergeOp>,
+               LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
+               LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
+      ctx, typeConverter);
+  patterns.add<FunctionCallPattern<spirv::FunctionCallOp>>(ctx, typeConverter,
+                                                           symbolTables);
 
   // Entry points and execution mode are handled separately.
   patterns.add<EntryPointPattern, ExecutionModePattern<spirv::ExecutionModeOp>,
@@ -3405,8 +3544,10 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 }
 
 void mlir::populateSPIRVToLLVMFunctionConversionPatterns(
-    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns) {
-  patterns.add<FuncConversionPattern>(patterns.getContext(), typeConverter);
+    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
+    SymbolTableCollection *symbolTables) {
+  patterns.add<FuncConversionPattern>(patterns.getContext(), typeConverter,
+                                      symbolTables);
 }
 
 void mlir::populateSPIRVToLLVMModuleConversionPatterns(
