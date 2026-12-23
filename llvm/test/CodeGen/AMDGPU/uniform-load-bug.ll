@@ -2,9 +2,6 @@
 ; RUN: llc -mtriple=amdgpu12.00 < %s | FileCheck -check-prefix=GFX12 %s
 ; RUN: llc -mtriple=amdgpu12.50 < %s | FileCheck -check-prefix=GFX1250 %s
 
-; Test bug where LowerLOAD converts uniform load i16 to: i16 = trunc (zextload i32).
-; isTypeDesirableForOp did not block conversion back to load i16 creating an infinite loop;
-
 define amdgpu_kernel void @test_uniform_i16_memcpy(ptr addrspace(4) align 2 %in, ptr addrspace(1) align 2 %out) {
 ; GFX12-LABEL: test_uniform_i16_memcpy:
 ; GFX12:       ; %bb.0:
