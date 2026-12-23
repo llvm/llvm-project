@@ -3809,7 +3809,9 @@ define i1 @icmp_samesign_slt_add_nsw_same_op(i8 %x, i8 %y) {
 ; CHECK-LABEL: @icmp_samesign_slt_add_nsw_same_op(
 ; CHECK-NEXT:    [[Y_NE_0:%.*]] = icmp ne i8 [[Y:%.*]], 0
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NE_0]])
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[X:%.*]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp samesign slt i8 [[ADD]], [[X]]
+; CHECK-NEXT:    ret i1 [[R]]
 ;
   %y_ne_0 = icmp ne i8 %y, 0
   call void @llvm.assume(i1 %y_ne_0)
