@@ -1527,8 +1527,20 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
     return true;
   }
 
-  if (selectImpl(MI, *CoverageInfo))
+  // Remember the neighbors of MI to find the instructions selectImpl builds.
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineInstr *Prev = MI.getPrevNode();
+  MachineInstr *Next = MI.getNextNode();
+  if (selectImpl(MI, *CoverageInfo)) {
+    // The imported patterns do not run the post-ISel hook, which adds the
+    // implicit FRM use for a dynamic rounding mode.
+    auto Begin = Prev ? std::next(Prev->getIterator()) : MBB.begin();
+    auto End = Next ? Next->getIterator() : MBB.end();
+    for (MachineInstr &NewMI : make_range(Begin, End))
+      if (NewMI.getDesc().hasPostISelHook())
+        STI.getTargetLowering()->AdjustInstrPostInstrSelection(NewMI, nullptr);
     return true;
+  }
 
   switch (Opc) {
   case TargetOpcode::G_BITCAST:
