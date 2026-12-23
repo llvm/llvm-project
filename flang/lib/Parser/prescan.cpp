@@ -205,6 +205,15 @@ void Prescanner::Statement() {
       } else if (int spaceBytes{IsSpaceOrTab(at_)}) {
         EmitChar(tokens, ' ');
         at_ += spaceBytes, ++column_;
+      } else if (preprocessingOnly_ && InOpenMPConditionalLine() &&
+          *at_ != '&' && *at_ != '\n') {
+        // In -E mode, emit " &" after an OpenMP conditional sentinel that is
+        // not followed by a blank or '&'. This only happens on a continuation
+        // line and is needed by EmitPreprocessedSource(), to recognize the
+        // line as a conditional line.
+        EmitInsertedChar(tokens, ' ');
+        tokens.CloseToken();
+        EmitInsertedChar(tokens, '&');
       }
       tokens.CloseToken();
       SkipSpaces();
@@ -236,9 +245,29 @@ void Prescanner::Statement() {
     }
     CHECK(*at_ == '!');
     EmitChar(tokens, '!');
-    tokens.CloseToken();
     ++at_;
     ++column_;
+    if (preprocessingOnly_ && statementStart == condContinuationLine_ &&
+        InOpenMPConditionalLine()) {
+      // In -E mode, on a continuation line whose sentinel comes from a
+      // macro, emit the sentinel
+      // instead of the macro name, as the expanded "!$+1" would be a comment.
+      for (const char *sp{directiveSentinel_}; *sp != '\0'; ++sp) {
+        EmitChar(tokens, *sp);
+      }
+      at_ += line.payloadOffset;
+      column_ += line.payloadOffset;
+      if (int spaceBytes{IsSpaceOrTab(at_)}) {
+        EmitChar(tokens, ' ');
+        at_ += spaceBytes, ++column_;
+      } else if (*at_ != '&' && *at_ != '\n') {
+        // Emit "!$ &+1", as in the CompilerDirective case.
+        EmitInsertedChar(tokens, ' ');
+        tokens.CloseToken();
+        EmitInsertedChar(tokens, '&');
+      }
+    }
+    tokens.CloseToken();
     break;
   case LineClassification::Kind::Source: {
     BeginStatementAndAdvance();
@@ -1621,7 +1650,11 @@ const char *Prescanner::GetFreeFormContinuationLine(
   if (InCompilerDirective()) {
     if (InConditionalLine()) {
       if (preprocessingOnly_) {
-        // in -E mode, don't treat !$/!@acc/!@cuf as a continuation
+        // in -E mode, don't treat !$/!@acc/!@cuf as a continuation,
+        // but record an OpenMP one for its classification.
+        if (ampersand && InOpenMPConditionalLine()) {
+          condContinuationLine_ = nextLine_;
+        }
         return nullptr;
       } else if (*p == '!') {
         if (auto lClass{IsCompilerDirectiveSentinelAfterKeywordMacro(
@@ -1671,11 +1704,17 @@ const char *Prescanner::GetFreeFormContinuationLine(
       return nullptr;
     }
   }
-  if (p[0] == '!' && !preprocessingOnly_) {
+  if (p[0] == '!') {
     // Conditional lines can be continuations
     if (auto lClass{IsCompilerDirectiveSentinelAfterKeywordMacro(
             p + 1, LineKind::Continuation)}) {
-      if (lClass->sentinel &&
+      if (lClass->sentinel && preprocessingOnly_) {
+        // In -E mode, conditional lines are not joined as continuation
+        // lines, but an OpenMP one is recorded for its classification.
+        if (ampersand && IsOpenMPConditionalLine(lClass->sentinel)) {
+          condContinuationLine_ = nextLine_;
+        }
+      } else if (lClass->sentinel &&
           ((IsOpenMPConditionalLine(lClass->sentinel) &&
                features_.IsEnabled(LanguageFeature::OpenMP)) ||
               (IsOpenACCConditionalLine(lClass->sentinel) &&
@@ -1887,7 +1926,14 @@ Prescanner::IsFreeFormCompilerDirectiveLine(const char *start) const {
   if (const char *p{
           SkipWhiteSpaceIncludingEmptyMacros(start, /*cComment=*/nullptr)};
       p && *p == '!') {
-    if (auto lnClass{IsCompilerDirectiveSentinelAfterKeywordMacro(p + 1)}) {
+    // In -E mode, conditional compilation lines are not joined as
+    // continuation lines, but recorded in condContinuationLine_.
+    // On it, accept an OpenMP conditional compilation sentinel that is not
+    // followed by a blank.
+    if (auto lnClass{IsCompilerDirectiveSentinelAfterKeywordMacro(p + 1,
+            preprocessingOnly_ && start == condContinuationLine_
+                ? LineKind::Continuation
+                : LineKind::Unknown)}) {
       if (lnClass->kind == LineClassification::Kind::CompilerDirective) {
         const char *sentinel{lnClass->sentinel};
         CHECK(sentinel != nullptr);
