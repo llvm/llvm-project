@@ -1103,6 +1103,11 @@ bool ARMDAGToDAGISel::SelectAddrModePC(SDValue N,
 //                         Thumb Addressing Modes
 //===----------------------------------------------------------------------===//
 
+/// getAL - Returns a ARMCC::AL immediate node.
+static inline SDValue getAL(SelectionDAG *CurDAG, const SDLoc &dl) {
+  return CurDAG->getTargetConstant((uint64_t)ARMCC::AL, dl, MVT::i32);
+}
+
 static bool shouldUseZeroOffsetLdSt(SDValue N) {
   // Negative numbers are difficult to materialise in thumb1. If we are
   // selecting the add of a negative, instead try to select ri with a zero
@@ -1170,6 +1175,23 @@ ARMDAGToDAGISel::SelectThumbAddrModeImm5S(SDValue N, unsigned Scale,
   if (isScaledConstantInRange(N.getOperand(1), Scale, 0, 32, RHSC)) {
     Base = N.getOperand(0);
     OffImm = CurDAG->getSignedTargetConstant(RHSC, SDLoc(N), MVT::i32);
+    return true;
+  }
+
+  // Split an offset too large for MOVS between ADDS and the scaled load or
+  // store. ADDS overwrites its input, so avoid introducing a copy of the base.
+  unsigned Offset = N.getConstantOperandVal(1);
+  unsigned MaxOffset = 31 * Scale;
+  if (Offset > 255 && Offset <= 255 + MaxOffset && N.hasOneUse() &&
+      N.getOperand(0).hasOneUse() && N.getOperand(1).hasOneUse() &&
+      N.getOperand(0).getOpcode() != ISD::FrameIndex) {
+    SDLoc DL(N);
+    SDValue Ops[] = {
+        CurDAG->getRegister(ARM::CPSR, MVT::i32), N.getOperand(0),
+        CurDAG->getTargetConstant(Offset - MaxOffset, DL, MVT::i32),
+        getAL(CurDAG, DL), CurDAG->getRegister(0, MVT::i32)};
+    Base = SDValue(CurDAG->getMachineNode(ARM::tADDi8, DL, MVT::i32, Ops), 0);
+    OffImm = CurDAG->getTargetConstant(31, DL, MVT::i32);
     return true;
   }
 
@@ -1565,11 +1587,6 @@ bool ARMDAGToDAGISel::SelectT2AddrModeExclusive(SDValue N, SDValue &Base,
 }
 
 //===--------------------------------------------------------------------===//
-
-/// getAL - Returns a ARMCC::AL immediate node.
-static inline SDValue getAL(SelectionDAG *CurDAG, const SDLoc &dl) {
-  return CurDAG->getTargetConstant((uint64_t)ARMCC::AL, dl, MVT::i32);
-}
 
 void ARMDAGToDAGISel::transferMemOperands(SDNode *N, SDNode *Result) {
   MachineMemOperand *MemOp = cast<MemSDNode>(N)->getMemOperand();

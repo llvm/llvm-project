@@ -126,3 +126,88 @@ entry:
   store i32 %a, ptr %arrayidx2, align 4
   ret void
 }
+
+define i32 @load_word(ptr %p) {
+; CHECKV6M-LABEL: load_word:
+; CHECKV6M:       @ %bb.0:
+; CHECKV6M-NEXT:    adds r0, #240
+; CHECKV6M-NEXT:    ldr r0, [r0, #124]
+; CHECKV6M-NEXT:    bx lr
+;
+; CHECKV7M-LABEL: load_word:
+; CHECKV7M:       @ %bb.0:
+; CHECKV7M-NEXT:    ldr.w r0, [r0, #364]
+; CHECKV7M-NEXT:    bx lr
+;
+; CHECKV7A-LABEL: load_word:
+; CHECKV7A:       @ %bb.0:
+; CHECKV7A-NEXT:    ldr.w r0, [r0, #364]
+; CHECKV7A-NEXT:    bx lr
+  %q = getelementptr i32, ptr %p, i32 91
+  %x = load i32, ptr %q, align 4
+  ret i32 %x
+}
+
+define void @store_halfword(ptr %p, i16 %x) {
+; CHECKV6M-LABEL: store_halfword:
+; CHECKV6M:       @ %bb.0:
+; CHECKV6M-NEXT:    adds r0, #254
+; CHECKV6M-NEXT:    strh r1, [r0, #62]
+; CHECKV6M-NEXT:    bx lr
+;
+; CHECKV7M-LABEL: store_halfword:
+; CHECKV7M:       @ %bb.0:
+; CHECKV7M-NEXT:    strh.w r1, [r0, #316]
+; CHECKV7M-NEXT:    bx lr
+;
+; CHECKV7A-LABEL: store_halfword:
+; CHECKV7A:       @ %bb.0:
+; CHECKV7A-NEXT:    strh.w r1, [r0, #316]
+; CHECKV7A-NEXT:    bx lr
+  %q = getelementptr i16, ptr %p, i32 158
+  store i16 %x, ptr %q, align 2
+  ret void
+}
+
+define i8 @load_byte_max(ptr %p) {
+; CHECKV6M-LABEL: load_byte_max:
+; CHECKV6M:       @ %bb.0:
+; CHECKV6M-NEXT:    adds r0, #255
+; CHECKV6M-NEXT:    ldrb r0, [r0, #31]
+; CHECKV6M-NEXT:    bx lr
+;
+; CHECKV7M-LABEL: load_byte_max:
+; CHECKV7M:       @ %bb.0:
+; CHECKV7M-NEXT:    ldrb.w r0, [r0, #286]
+; CHECKV7M-NEXT:    bx lr
+;
+; CHECKV7A-LABEL: load_byte_max:
+; CHECKV7A:       @ %bb.0:
+; CHECKV7A-NEXT:    ldrb.w r0, [r0, #286]
+; CHECKV7A-NEXT:    bx lr
+  %q = getelementptr i8, ptr %p, i32 286
+  %x = load i8, ptr %q, align 1
+  ret i8 %x
+}
+
+define i8 @load_byte_too_far(ptr %p) {
+; CHECKV6M-LABEL: load_byte_too_far:
+; CHECKV6M:       @ %bb.0:
+; CHECKV6M-NEXT:    movs r1, #255
+; CHECKV6M-NEXT:    adds r1, #32
+; CHECKV6M-NEXT:    ldrb r0, [r0, r1]
+; CHECKV6M-NEXT:    bx lr
+;
+; CHECKV7M-LABEL: load_byte_too_far:
+; CHECKV7M:       @ %bb.0:
+; CHECKV7M-NEXT:    ldrb.w r0, [r0, #287]
+; CHECKV7M-NEXT:    bx lr
+;
+; CHECKV7A-LABEL: load_byte_too_far:
+; CHECKV7A:       @ %bb.0:
+; CHECKV7A-NEXT:    ldrb.w r0, [r0, #287]
+; CHECKV7A-NEXT:    bx lr
+  %q = getelementptr i8, ptr %p, i32 287
+  %x = load i8, ptr %q, align 1
+  ret i8 %x
+}
