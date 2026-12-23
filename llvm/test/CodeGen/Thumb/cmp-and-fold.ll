@@ -155,18 +155,14 @@ define void @test7(i32 %x, ptr %f)  {
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r7, lr}
 ; CHECK-NEXT:    push {r7, lr}
-; CHECK-NEXT:    ldr r2, .LCPI6_0
-; CHECK-NEXT:    ands r2, r0
-; CHECK-NEXT:    cmp r2, #17
+; CHECK-NEXT:    lsls r0, r0, #22
+; CHECK-NEXT:    lsrs r0, r0, #22
+; CHECK-NEXT:    cmp r0, #17
 ; CHECK-NEXT:    beq .LBB6_2
 ; CHECK-NEXT:  @ %bb.1: @ %if.then
 ; CHECK-NEXT:    blx r1
 ; CHECK-NEXT:  .LBB6_2: @ %if.end
 ; CHECK-NEXT:    pop {r7, pc}
-; CHECK-NEXT:    .p2align 2
-; CHECK-NEXT:  @ %bb.3:
-; CHECK-NEXT:  .LCPI6_0:
-; CHECK-NEXT:    .long 1023 @ 0x3ff
 entry:
   %a = and i32 %x, 1023
   %cmp = icmp eq i32 %a, 17

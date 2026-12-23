@@ -3583,6 +3583,14 @@ getContiguousRangeOfSetBits(const APInt &A) {
   return std::make_pair(FirstOne, LastOne);
 }
 
+static SDNode *getThumb1Shift(SelectionDAG &DAG, const SDLoc &DL, unsigned Opc,
+                              SDValue Src, unsigned Imm) {
+  SDValue Ops[] = {DAG.getRegister(ARM::CPSR, MVT::i32), Src,
+                   DAG.getTargetConstant(Imm, DL, MVT::i32), getAL(&DAG, DL),
+                   DAG.getRegister(0, MVT::i32)};
+  return DAG.getMachineNode(Opc, DL, MVT::i32, Ops);
+}
+
 void ARMDAGToDAGISel::SelectCMPZ(SDNode *N, bool &SwitchEQNEToPLMI) {
   assert(N->getOpcode() == ARMISD::CMPZ);
   SwitchEQNEToPLMI = false;
@@ -3620,12 +3628,8 @@ void ARMDAGToDAGISel::SelectCMPZ(SDNode *N, bool &SwitchEQNEToPLMI) {
                         getAL(CurDAG, dl), CurDAG->getRegister(0, MVT::i32),
                         CurDAG->getRegister(0, MVT::i32) };
       return CurDAG->getMachineNode(Opc, dl, MVT::i32, Ops);
-    } else {
-      SDValue Ops[] = {CurDAG->getRegister(ARM::CPSR, MVT::i32), Src,
-                       CurDAG->getTargetConstant(Imm, dl, MVT::i32),
-                       getAL(CurDAG, dl), CurDAG->getRegister(0, MVT::i32)};
-      return CurDAG->getMachineNode(Opc, dl, MVT::i32, Ops);
     }
+    return getThumb1Shift(*CurDAG, dl, Opc, Src, Imm);
   };
 
   if (Range->second == 0) {
@@ -3885,12 +3889,26 @@ void ARMDAGToDAGISel::Select(SDNode *N) {
     if (tryV6T2BitfieldExtractOp(N, false))
       return;
 
-    // If an immediate is used in an AND node, it is possible that the immediate
-    // can be more optimally materialized when negated. If this is the case we
-    // can negate the immediate and use a BIC instead.
     auto *N1C = dyn_cast<ConstantSDNode>(N->getOperand(1));
     if (N1C && N1C->hasOneUse() && Subtarget->isThumb()) {
-      uint32_t Imm = (uint32_t) N1C->getZExtValue();
+      uint32_t Imm = N1C->getZExtValue();
+
+      // Thumb1 has no immediate AND. Use two shifts to avoid materializing
+      // a mask unless UXTH or MOVS followed by ANDS/BICS is available.
+      bool LowMask = isMask_32(Imm);
+      if (Subtarget->isThumb1Only() && Imm > 255 && ~Imm > 255 &&
+          !(Imm == 0xffff && Subtarget->hasV6Ops()) &&
+          (LowMask || isMask_32(~Imm))) {
+        unsigned Shift =
+            LowMask ? llvm::countl_zero(Imm) : llvm::countr_zero(Imm);
+        unsigned First = LowMask ? ARM::tLSLri : ARM::tLSRri;
+        unsigned Second = LowMask ? ARM::tLSRri : ARM::tLSLri;
+        SDNode *Tmp =
+            getThumb1Shift(*CurDAG, dl, First, N->getOperand(0), Shift);
+        ReplaceNode(
+            N, getThumb1Shift(*CurDAG, dl, Second, SDValue(Tmp, 0), Shift));
+        return;
+      }
 
       // In Thumb2 mode, an AND can take a 12-bit immediate. If this
       // immediate can be negated and fit in the immediate operand of

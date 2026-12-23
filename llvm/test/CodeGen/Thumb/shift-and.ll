@@ -257,3 +257,41 @@ entry:
   %shl = getelementptr i32, ptr %p, i32 %0
   ret ptr %shl
 }
+
+define i32 @keep_low_bits(i32 %x) {
+; CHECK-LABEL: keep_low_bits:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    lsls r0, r0, #20
+; CHECK-NEXT:    lsrs r0, r0, #20
+; CHECK-NEXT:    bx lr
+  %r = and i32 %x, 4095
+  ret i32 %r
+}
+
+define i32 @clear_low_bits(i32 %x) {
+; CHECK-LABEL: clear_low_bits:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    lsrs r0, r0, #12
+; CHECK-NEXT:    lsls r0, r0, #12
+; CHECK-NEXT:    bx lr
+  %r = and i32 %x, -4096
+  ret i32 %r
+}
+
+define i32 @shared_mask(i32 %x, i32 %y) {
+; CHECK-LABEL: shared_mask:
+; CHECK:       @ %bb.0:
+; CHECK-NEXT:    ldr r2, .LCPI22_0
+; CHECK-NEXT:    ands r1, r2
+; CHECK-NEXT:    ands r0, r2
+; CHECK-NEXT:    adds r0, r0, r1
+; CHECK-NEXT:    bx lr
+; CHECK-NEXT:    .p2align 2
+; CHECK-NEXT:  @ %bb.1:
+; CHECK-NEXT:  .LCPI22_0:
+; CHECK-NEXT:    .long 4095 @ 0xfff
+  %a = and i32 %x, 4095
+  %b = and i32 %y, 4095
+  %r = add i32 %a, %b
+  ret i32 %r
+}

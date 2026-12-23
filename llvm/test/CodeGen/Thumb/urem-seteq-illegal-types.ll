@@ -85,8 +85,8 @@ define i1 @test_urem_negative_odd(i9 %X) nounwind {
 ; CHECK-NEXT:    movs r1, #255
 ; CHECK-NEXT:    adds r1, #52
 ; CHECK-NEXT:    muls r1, r0, r1
-; CHECK-NEXT:    ldr r0, .LCPI3_0
-; CHECK-NEXT:    ands r0, r1
+; CHECK-NEXT:    lsls r0, r1, #23
+; CHECK-NEXT:    lsrs r0, r0, #23
 ; CHECK-NEXT:    cmp r0, #1
 ; CHECK-NEXT:    bhi .LBB3_2
 ; CHECK-NEXT:  @ %bb.1:
@@ -95,10 +95,6 @@ define i1 @test_urem_negative_odd(i9 %X) nounwind {
 ; CHECK-NEXT:  .LBB3_2:
 ; CHECK-NEXT:    movs r0, #1
 ; CHECK-NEXT:    bx lr
-; CHECK-NEXT:    .p2align 2
-; CHECK-NEXT:  @ %bb.3:
-; CHECK-NEXT:  .LCPI3_0:
-; CHECK-NEXT:    .long 511 @ 0x1ff
   %urem = urem i9 %X, -5
   %cmp = icmp ne i9 %urem, 0
   ret i1 %cmp
@@ -143,8 +139,8 @@ define <3 x i1> @test_urem_vec(<3 x i11> %X) nounwind {
 ; CHECK-NEXT:    subs r2, r2, #2
 ; CHECK-NEXT:    ldr r5, .LCPI4_4
 ; CHECK-NEXT:    muls r5, r2, r5
-; CHECK-NEXT:    ldr r2, .LCPI4_5
-; CHECK-NEXT:    ands r2, r5
+; CHECK-NEXT:    lsls r2, r5, #21
+; CHECK-NEXT:    lsrs r2, r2, #21
 ; CHECK-NEXT:    cmp r2, #1
 ; CHECK-NEXT:    bhi .LBB4_6
 ; CHECK-NEXT:  @ %bb.5:
@@ -166,8 +162,6 @@ define <3 x i1> @test_urem_vec(<3 x i11> %X) nounwind {
 ; CHECK-NEXT:    .long 3068133376 @ 0xb6e00000
 ; CHECK-NEXT:  .LCPI4_4:
 ; CHECK-NEXT:    .long 819 @ 0x333
-; CHECK-NEXT:  .LCPI4_5:
-; CHECK-NEXT:    .long 2047 @ 0x7ff
   %urem = urem <3 x i11> %X, <i11 6, i11 7, i11 -5>
   %cmp = icmp ne <3 x i11> %urem, <i11 0, i11 1, i11 2>
   ret <3 x i1> %cmp
