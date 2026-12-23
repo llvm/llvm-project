@@ -94,7 +94,7 @@ private:
   void DoEquivalenceBlockBase(Symbol &, SizeAndAlignment &);
   void DoEquivalenceSet(const EquivalenceSet &);
   SymbolAndOffset Resolve(const SymbolAndOffset &);
-  std::size_t ComputeOffset(const EquivalenceObject &);
+  std::optional<std::size_t> ComputeOffset(const EquivalenceObject &);
   // Returns amount of padding that was needed for alignment
   std::size_t DoSymbol(
       Symbol &, std::optional<const size_t> newAlign = std::nullopt);
@@ -403,9 +403,12 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
   std::vector<SymbolAndOffset> symbolOffsets;
   std::optional<std::size_t> representative;
   for (const EquivalenceObject &object : set) {
-    std::size_t offset{ComputeOffset(object)};
+    std::optional<std::size_t> offset{ComputeOffset(object)};
+    if (!offset) {
+      continue; // invalid object, reported by CheckDeclarations()
+    }
     SymbolAndOffset resolved{
-        Resolve(SymbolAndOffset{object.symbol, offset, object})};
+        Resolve(SymbolAndOffset{object.symbol, *offset, object})};
     symbolOffsets.push_back(resolved);
     if (!representative ||
         resolved.offset >= symbolOffsets[*representative].offset) {
@@ -415,7 +418,9 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
       representative = symbolOffsets.size() - 1;
     }
   }
-  CHECK(representative);
+  if (!representative) {
+    return;
+  }
   const SymbolAndOffset &base{symbolOffsets[*representative]};
   for (const auto &[symbol, offset, object, offsetOverflow] : symbolOffsets) {
     if (symbol == base.symbol) {
@@ -449,13 +454,34 @@ void ComputeOffsetsHelper::DoEquivalenceSet(const EquivalenceSet &set) {
   }
 }
 
+// Check if the bounds used to compute an element offset are constant.
+// These are all bounds except the last dimension's upper bound.
+static bool HasConstantBounds(const ArraySpec &shape, std::size_t rank) {
+  if (rank > shape.size()) {
+    return false;
+  }
+  for (std::size_t i{0}; i < rank; ++i) {
+    if (!evaluate::ToInt64(shape[i].lbound().GetExplicit()) ||
+        (i + 1 < rank && !evaluate::ToInt64(shape[i].ubound().GetExplicit()))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Offset of this equivalence object from the start of its variable.
-std::size_t ComputeOffsetsHelper::ComputeOffset(
+// Return std::nullopt if the offset is unknown.
+std::optional<std::size_t> ComputeOffsetsHelper::ComputeOffset(
     const EquivalenceObject &object) {
   std::size_t offset{0};
   if (!object.subscripts.empty()) {
     if (const auto *details{object.symbol.detailsIf<ObjectEntityDetails>()}) {
       const ArraySpec &shape{details->shape()};
+      // Invalid objects, such as ALLOCATABLE or automatic arrays, may not
+      // have constant bounds. CheckDeclarations() reports the error later.
+      if (!HasConstantBounds(shape, object.subscripts.size())) {
+        return std::nullopt;
+      }
       auto lbound{[&](std::size_t i) {
         return *ToInt64(shape[i].lbound().GetExplicit());
       }};
