@@ -1008,10 +1008,9 @@ static RValue tryEmitFPMathIntrinsic(CIRGenFunction &cgf, const CallExpr *e,
   case Builtin::BI__builtin_powf16:
   case Builtin::BI__builtin_powl:
   case Builtin::BI__builtin_powf128:
+  case Builtin::BI__builtin_elementwise_pow:
     return RValue::get(
         emitBinaryMaybeConstrainedFPBuiltin<cir::PowOp>(cgf, *e));
-  case Builtin::BI__builtin_elementwise_pow:
-    return errorBuiltinNYI(cgf, e, builtinID);
   case Builtin::BIrint:
   case Builtin::BIrintf:
   case Builtin::BIrintl:

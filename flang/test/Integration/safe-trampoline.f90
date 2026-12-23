@@ -14,6 +14,10 @@
 ! Test cases cover trampolines at the top-level block, used inside an IF block,
 ! and used inside a DO loop.
 
+! Test 5 (issue #223705): module-level procedure pointer initialized to null()
+! emits fir.emboxproc inside a fir.global, which must be lowered without error.
+! CHECK: @_QMproc_ptr_modEcurrent_callback = global ptr null
+
 ! CHECK-LABEL: define {{.*}}@host_
 ! CHECK: call {{.*}}@_FortranATrampolineInit
 ! CHECK: call {{.*}}@_FortranATrampolineAdjust
@@ -33,6 +37,10 @@
 ! CHECK: call {{.*}}@_FortranATrampolineInit
 ! CHECK: call {{.*}}@_FortranATrampolineAdjust
 ! CHECK: call {{.*}}@_FortranATrampolineFree
+
+! Test 5 (issue #223705):
+! CHECK-LABEL: define {{.*}}@_QMproc_ptr_modPset_callback
+! CHECK: store ptr %{{.*}}, ptr @_QMproc_ptr_modEcurrent_callback
 
 module other
   abstract interface
@@ -126,9 +134,46 @@ subroutine host_branch(local, flag)
   end function callee
 end subroutine host_branch
 
+module proc_ptr_mod
+  implicit none
+  abstract interface
+    subroutine proc_cb()
+    end subroutine proc_cb
+  end interface
+  procedure(proc_cb), pointer :: current_callback => null()
+contains
+  subroutine set_callback(new_callback)
+    procedure(proc_cb) :: new_callback
+    current_callback => new_callback
+  end subroutine set_callback
+end module proc_ptr_mod
+
+! Test 6 (issue #252156): a module procedure assigned to a procedure pointer
+! component of a local derived type in the main program. Under
+! -fsafe-trampoline the emboxproc must be rewritten, not reach codegen.
+module ptr_comp_mod
+  implicit none
+  type :: t
+    procedure(f), pointer, nopass :: p => null()
+  end type
+contains
+  real function f(x)
+    real, intent(in) :: x
+    f = 2.0 * x
+  end function f
+end module ptr_comp_mod
+
 program main
+  use ptr_comp_mod, only: t, f
+  implicit none
+  type(t) :: s
   call host(10)
   call host_in_if(20, .true.)
   call host_in_do_loop(30, 3)
   call host_branch(40, .true.)
+  s%p => f
+  print *, s%p(2.0)
 end program main
+
+! CHECK-LABEL: define void @_QQmain()
+! CHECK: store ptr @_QMptr_comp_modPf

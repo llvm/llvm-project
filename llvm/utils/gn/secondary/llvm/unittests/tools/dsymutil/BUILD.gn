@@ -1,0 +1,13 @@
+import("//third-party/unittest/unittest.gni")
+
+unittest("DsymutilTests") {
+  deps = [
+    "//llvm/lib/Support",
+    "//llvm/lib/Target/X86",
+    "//llvm/lib/Testing/Support",
+    "//llvm/lib/ToolDrivers/dsymutil:Dsymutil",
+  ]
+  sources = [ "DsymutilTest.cpp" ]
+  input_path = rebase_path("//llvm/test/tools/dsymutil/Inputs/basic.macho.x86_64")
+  defines = [ "DSYMUTIL_TEST_BINARY=\"$input_path\"" ]
+}
