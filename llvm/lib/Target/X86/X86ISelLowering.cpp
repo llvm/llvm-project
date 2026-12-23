@@ -5670,10 +5670,12 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     if ((SizeInBits % SrcEltSizeInBits) != 0)
       return false;
 
+    // Collect straight into EltBits if no bitcast is needed.
     APInt UndefSrcElts;
     SmallVector<APInt, 64> SrcEltBits;
-    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, SrcEltBits) &&
-           CastBitData(UndefSrcElts, std::move(SrcEltBits));
+    SmallVectorImpl<APInt> &Bits = NumSrcElts == NumElts ? EltBits : SrcEltBits;
+    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, Bits) &&
+           CastBitData(UndefSrcElts, std::move(Bits));
   }
 
   // Extract constant bits from a broadcasted constant pool scalar.
@@ -37422,7 +37424,7 @@ bool X86TargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
   if (!Subtarget.hasVLX() && !VT.is512BitVector())
     return false;
-  if (!VT.isVector() || VT.getScalarType() == MVT::i1)
+  if (!VT.isVector())
     return false;
 
   return true;
@@ -43493,6 +43495,13 @@ static SDValue combineX86ShufflesRecursively(
     if (SDValue NewOp = TLI.SimplifyMultipleUseDemandedVectorElts(
             Op, OpScaledDemandedElts, DAG))
       Op = NewOp;
+
+    // The root is zero if it only takes known zero elements from its single
+    // input. To save compile time, skip target shuffles and fully used inputs.
+    if (Depth == 0 && Ops.size() == 1 && !OpScaledDemandedElts.isAllOnes() &&
+        !isTargetShuffle(peekThroughBitcasts(Op).getOpcode()) &&
+        DAG.MaskedVectorIsZero(Op, OpScaledDemandedElts))
+      return getZeroVector(RootVT, Subtarget, DAG, DL);
   }
 
   // Reresolve - we might have repeated subvector sources.
@@ -52702,7 +52711,8 @@ static SDValue combineShiftRightLogical(SDNode *N, SelectionDAG &DAG,
       CC = ISD::SETEQ;
     else
       X = N0;
-    if (X.getOpcode() == ISD::VECREDUCE_UMAX) {
+    if (X.getOpcode() == ISD::VECREDUCE_OR ||
+        X.getOpcode() == ISD::VECREDUCE_UMAX) {
       SDValue V = X.getOperand(0);
       EVT VecVT = V.getValueType();
       if (DAG.getTargetLoweringInfo().isTypeLegal(VecVT) &&
@@ -57748,7 +57758,15 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
                    Use.getUser()->isPredecessorOf(ShAmt.getNode());
           })) {
         EVT PtrVT = Ld->getBasePtr().getValueType();
-        SDValue PtrBitOfs = DAG.getZExtOrTrunc(ShAmt, DL, PtrVT);
+        // KnownAmt only holds if ShAmt isn't poison, but the new load must not
+        // use a poison offset. Freeze ShAmt if it may be poison and clear its
+        // known zero bits, so the offset stays in range whatever its value.
+        EVT AmtVT = ShAmt.getValueType();
+        SDValue SafeAmt =
+            DAG.getNode(ISD::AND, DL, AmtVT,
+                        DAG.getFreeze(ShAmt, UndefPoisonKind::PoisonOnly),
+                        DAG.getConstant(~KnownAmt.Zero, DL, AmtVT));
+        SDValue PtrBitOfs = DAG.getZExtOrTrunc(SafeAmt, DL, PtrVT);
         SDValue PtrByteOfs =
             DAG.getNode(ISD::SRL, DL, PtrVT, PtrBitOfs,
                         DAG.getShiftAmountConstant(3, PtrVT, DL));
@@ -63764,8 +63782,11 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
       ISD::isNormalLoad(SubVec.getNode()) &&
       DAG.areNonVolatileConsecutiveLoads(
           cast<LoadSDNode>(SubVec), cast<LoadSDNode>(Vec),
-          SubVec.getValueSizeInBits() / 8, IdxVal / SubVecNumElts))
+          SubVec.getValueSizeInBits() / 8, IdxVal / SubVecNumElts)) {
+    // Keep stores ordered after the subvector load when its value is removed.
+    DAG.makeEquivalentMemoryOrdering(cast<LoadSDNode>(SubVec), Vec);
     return Vec;
+  }
 
   return SDValue();
 }

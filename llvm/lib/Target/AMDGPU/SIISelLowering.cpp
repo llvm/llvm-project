@@ -13634,6 +13634,14 @@ SDValue SITargetLowering::LowerLOAD(SDValue Op, SelectionDAG &DAG) const {
   EVT MemVT = Load->getMemoryVT();
   MachineMemOperand *MMO = Load->getMemOperand();
 
+  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                      MemVT, *MMO)) {
+    if (MemVT.isVector())
+      return SplitVectorLoad(Op, DAG);
+    auto [Value, Chain] = expandUnalignedLoad(Load, DAG);
+    return DAG.getMergeValues({Value, Chain}, DL);
+  }
+
   if (MemVT.getSizeInBits() < 32) {
     // Legalize uniform 16-bit loads to i16 = trunc (zextload i16->i32)
     // to match subword load patterns.
@@ -13780,12 +13788,6 @@ SDValue SITargetLowering::LowerLOAD(SDValue Op, SelectionDAG &DAG) const {
       return SDValue();
 
     return SplitVectorLoad(Op, DAG);
-  }
-
-  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
-                                      MemVT, *Load->getMemOperand())) {
-    auto [Op0, Op1] = expandUnalignedLoad(Load, DAG);
-    return DAG.getMergeValues({Op0, Op1}, DL);
   }
 
   return SDValue();
@@ -14338,6 +14340,10 @@ SDValue SITargetLowering::LowerSTORE(SDValue Op, SelectionDAG &DAG) const {
   assert(VT.isVector() &&
          Store->getValue().getValueType().getScalarType() == MVT::i32);
 
+  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                      VT, *Store->getMemOperand()))
+    return SplitVectorStore(Op, DAG);
+
   unsigned AS = Store->getAddressSpace();
   if (Subtarget->hasLDSMisalignedBugInWGPMode() &&
       AS == AMDGPUAS::FLAT_ADDRESS &&
@@ -14363,10 +14369,6 @@ SDValue SITargetLowering::LowerSTORE(SDValue Op, SelectionDAG &DAG) const {
     // v3 stores not supported on SI.
     if (NumElements == 3 && !Subtarget->hasDwordx3LoadStores())
       return SplitVectorStore(Op, DAG);
-
-    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
-                                        VT, *Store->getMemOperand()))
-      return expandUnalignedStore(Store, DAG);
 
     return SDValue();
   }
@@ -21144,8 +21146,23 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
                               Depth + 1);
       break;
     }
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+    case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+      // Only the half preserved from vdst_in contributes known bits.
+      KnownBits KnownVDstIn;
+      VT.computeKnownBitsImpl(MI->getOperand(CvtPkF8VDstInMIIdx).getReg(),
+                              KnownVDstIn, DemandedElts, Depth + 1);
+      APInt VDstInBits =
+          getCvtPkF8VDstInBits(MI->getOperand(CvtPkF8WordSelMIIdx).getImm());
+      Known.Zero = KnownVDstIn.Zero & VDstInBits;
+      Known.One = KnownVDstIn.One & VDstInBits;
+      break;
+    }
     case Intrinsic::amdgcn_mul_u24:
-    case Intrinsic::amdgcn_mul_i24: {
+    case Intrinsic::amdgcn_mul_i24:
+    case Intrinsic::amdgcn_mulhi_u24:
+    case Intrinsic::amdgcn_mulhi_i24: {
       Register LHS = MI->getOperand(2).getReg();
       Register RHS = MI->getOperand(3).getReg();
 
@@ -21165,8 +21182,16 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
       if (SelfMultiply)
         SelfMultiply &= isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1);
 
-      Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, Known.getBitWidth(),
-                                       IID == Intrinsic::amdgcn_mul_i24,
+      bool IsSigned = IID == Intrinsic::amdgcn_mul_i24 ||
+                      IID == Intrinsic::amdgcn_mulhi_i24;
+      unsigned BitWidth = Known.getBitWidth();
+      if (IID == Intrinsic::amdgcn_mulhi_i24 ||
+          IID == Intrinsic::amdgcn_mulhi_u24) {
+        Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, BitWidth,
+                                           IsSigned, SelfMultiply);
+        break;
+      }
+      Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, BitWidth, IsSigned,
                                        SelfMultiply);
       break;
     }

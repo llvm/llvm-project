@@ -20,7 +20,9 @@
 #include "AMDGPUSelectionDAGInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/CodeGen/Analysis.h"
+#include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
+#include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
@@ -66,6 +68,14 @@ KnownBits AMDGPUTargetLowering::computeKnownBitsForMul24(
                           SelfMultiply);
   return KnownBits::mul(LHS24.zext(BitWidth), RHS24.zext(BitWidth),
                         SelfMultiply);
+}
+
+KnownBits AMDGPUTargetLowering::computeKnownBitsForMulHi24(
+    const KnownBits &LHSKnown, const KnownBits &RHSKnown, unsigned BitWidth,
+    bool IsSigned, bool SelfMultiply) {
+  KnownBits Product = computeKnownBitsForMul24(LHSKnown, RHSKnown, 2 * BitWidth,
+                                               IsSigned, SelfMultiply);
+  return Product.extractBits(BitWidth, BitWidth);
 }
 
 AMDGPUTargetLowering::AMDGPUTargetLowering(const TargetMachine &TM,
@@ -959,9 +969,16 @@ bool AMDGPUTargetLowering::isFAbsFree(EVT VT) const {
 
 bool AMDGPUTargetLowering::isFNegFree(EVT VT) const {
   assert(VT.isFloatingPoint());
+
   // Report this based on the end legalized type.
-  VT = VT.getScalarType();
-  return VT == MVT::f32 || VT == MVT::f64 || VT == MVT::f16 || VT == MVT::bf16;
+  EVT EltVT = VT.getScalarType();
+
+  // Without legal f16, a vector fneg is lowered to an integer xor of the packed
+  // value.
+  if (EltVT == MVT::f16)
+    return !VT.isVector() || isTypeLegal(MVT::f16);
+
+  return EltVT == MVT::f32 || EltVT == MVT::f64 || EltVT == MVT::bf16;
 }
 
 bool AMDGPUTargetLowering:: storeOfVectorConstantIsCheap(bool IsZero, EVT MemVT,
@@ -4300,18 +4317,8 @@ SDValue AMDGPUTargetLowering::performAssertSZExtCombine(SDNode *N,
   return SDValue();
 }
 
-// Packed FP8/BF8 conversions (llvm.amdgcn.cvt.pk.{fp8,bf8}.f32 and
-// llvm.amdgcn.cvt.pk.fp8.f32.e5m3) write one 16-bit half of their result and
-// keep the other half from their tied destination input (vdst_in, the
-// intrinsic's old operand).
-// Operands: intrinsic ID, src0, src1, vdst_in, word_sel.
-
-/// Return the bits of the result that are kept from vdst_in.
-static APInt getCvtPkF8VDstInBits(const SDNode *N) {
-  constexpr unsigned CvtPkF8WordSelIdx = 4;
-  return N->getConstantOperandVal(CvtPkF8WordSelIdx)
-             ? APInt::getLowBitsSet(32, 16)
-             : APInt::getHighBitsSet(32, 16);
+APInt AMDGPUTargetLowering::getCvtPkF8VDstInBits(bool WordSel) {
+  return WordSel ? APInt::getLowBitsSet(32, 16) : APInt::getHighBitsSet(32, 16);
 }
 
 SDValue AMDGPUTargetLowering::performIntrinsicWOChainCombine(
@@ -5919,11 +5926,11 @@ bool AMDGPUTargetLowering::SimplifyDemandedBitsForTargetNode(
     case Intrinsic::amdgcn_cvt_pk_fp8_f32:
     case Intrinsic::amdgcn_cvt_pk_bf8_f32:
     case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
-      constexpr unsigned CvtPkF8VDstInIdx = 3;
       // vdst_in is only observed through the half kept in the result.
       SDValue VDstIn = Op.getOperand(CvtPkF8VDstInIdx);
       APInt VDstInDemandedBits =
-          OriginalDemandedBits & getCvtPkF8VDstInBits(Op.getNode());
+          OriginalDemandedBits &
+          getCvtPkF8VDstInBits(Op.getConstantOperandVal(CvtPkF8WordSelIdx));
 
       KnownBits KnownVDstIn;
       if (SimplifyDemandedBits(VDstIn, VDstInDemandedBits, OriginalDemandedElts,
@@ -5975,6 +5982,35 @@ bool AMDGPUTargetLowering::SimplifyDemandedBitsForTargetNode(
   }
 
   return false;
+}
+
+bool AMDGPUTargetLowering::simplifyDemandedBitsForTargetInstr(
+    const CombinerHelper &Helper, MachineInstr &MI, const APInt &DemandedBits,
+    KnownBits &Known, unsigned Depth, bool DoRewrite) const {
+  auto *Intrin = dyn_cast<GIntrinsic>(&MI);
+  if (!Intrin)
+    return false;
+
+  switch (Intrin->getIntrinsicID()) {
+  case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+  case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+  case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+    // vdst_in is only observed through the half kept in the result.
+    APInt VDstInBits =
+        getCvtPkF8VDstInBits(MI.getOperand(CvtPkF8WordSelMIIdx).getImm());
+    KnownBits KnownVDstIn(32);
+    bool Changed = Helper.simplifyDemandedBits(
+        MI, CvtPkF8VDstInMIIdx, DemandedBits & VDstInBits, KnownVDstIn,
+        Depth + 1, DoRewrite);
+    // Nothing is known about the half the conversion writes.
+    Known = KnownBits(32);
+    Known.Zero = KnownVDstIn.Zero & VDstInBits;
+    Known.One = KnownVDstIn.One & VDstInBits;
+    return Changed;
+  }
+  default:
+    return false;
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -6188,6 +6224,8 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
     Known.Zero = APInt::getHighBitsSet(BitWidth, BitWidth - 16);
     break;
   }
+  case AMDGPUISD::MULHI_U24:
+  case AMDGPUISD::MULHI_I24:
   case AMDGPUISD::MUL_U24:
   case AMDGPUISD::MUL_I24: {
     KnownBits RHSKnown = DAG.computeKnownBits(Op.getOperand(1), Depth + 1);
@@ -6206,9 +6244,15 @@ void AMDGPUTargetLowering::computeKnownBitsForTargetNode(
           Op.getOperand(0), DemandedElts, UndefPoisonKind::UndefOrPoison,
           Depth + 1);
 
-    Known = computeKnownBitsForMul24(LHSKnown, RHSKnown,
-                                     Op.getScalarValueSizeInBits(),
-                                     Opc == AMDGPUISD::MUL_I24, SelfMultiply);
+    bool IsSigned = Opc == AMDGPUISD::MUL_I24 || Opc == AMDGPUISD::MULHI_I24;
+    unsigned BitWidth = Op.getScalarValueSizeInBits();
+    if (Opc == AMDGPUISD::MULHI_I24 || Opc == AMDGPUISD::MULHI_U24) {
+      Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, BitWidth, IsSigned,
+                                         SelfMultiply);
+      break;
+    }
+    Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, BitWidth, IsSigned,
+                                     SelfMultiply);
     break;
   }
   case AMDGPUISD::PERM: {
@@ -6341,6 +6385,10 @@ unsigned AMDGPUTargetLowering::ComputeNumSignBitsForTargetNode(
   case AMDGPUISD::BUFFER_LOAD_USHORT:
   case AMDGPUISD::SBUFFER_LOAD_USHORT:
     return 16;
+  case AMDGPUISD::MULHI_I24:
+    return 17;
+  case AMDGPUISD::MULHI_U24:
+    return 16;
   case AMDGPUISD::FP_TO_FP16:
     return 16;
   case AMDGPUISD::SMIN3:
@@ -6389,6 +6437,15 @@ unsigned AMDGPUTargetLowering::computeNumSignBitsForTargetInstr(
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
   case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     return 16;
+  case AMDGPU::G_INTRINSIC:
+    switch (cast<GIntrinsic>(MI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_mulhi_i24:
+      return 17;
+    case Intrinsic::amdgcn_mulhi_u24:
+      return 16;
+    default:
+      return 1;
+    }
   case AMDGPU::G_AMDGPU_SMED3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
