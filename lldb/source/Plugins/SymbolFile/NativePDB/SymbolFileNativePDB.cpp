@@ -3602,6 +3602,12 @@ SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
     if (!parsed_name)
       return {{tag.contextKind(), ConstString(tag.name())}};
 
+    // A function-local type (Scoped) is named after its function, e.g.
+    // "main::Local". Like SymbolFileDWARF, whose lookup context stops at the
+    // enclosing DW_TAG_subprogram, look it up by its own name only.
+    if (tag.asTag().isScoped())
+      return {{tag.contextKind(), ConstString(parsed_name->basename)}};
+
     // assume everything is a namespace at first
     for (llvm::StringRef scope : parsed_name->scope) {
       ctx.emplace_back(CompilerContextKind::Namespace, ConstString(scope));
