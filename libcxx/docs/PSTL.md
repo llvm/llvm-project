@@ -64,7 +64,7 @@ The following table shows which algorithms can run in parallel if the
 | std::for_each_n | ✅ |
 | std::generate | ✅ |
 | std::generate_n | ✅ |
-| std::includes | ❌ |
+| std::includes | ✅ |
 | std::inclusive_scan | ✅ |
 | std::inplace_merge | ❌ |
 | std::is_heap | ✅ |

@@ -2454,6 +2454,9 @@ module std {
         module for_each {
           header "__pstl/backends/statpart/for_each.h"
         }
+        module includes {
+          header "__pstl/backends/statpart/includes.h"
+        }
         module is_heap_until {
           header "__pstl/backends/statpart/is_heap_until.h"
         }
