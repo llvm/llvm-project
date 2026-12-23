@@ -11,6 +11,7 @@
   define void @bzero_constant_width() { unreachable }
   define void @bzero_constant_width_minsize() minsize { unreachable }
   define void @not_zero() minsize { unreachable }
+  define void @volatile_memset() { unreachable }
 ...
 ---
 name:            bzero_unknown_width
@@ -154,5 +155,35 @@ body:             |
     %not_zero:_(i8) = G_CONSTANT i8 1
     %width:_(i64) = G_CONSTANT i64 256
     G_MEMSET %ptr(p0), %not_zero(i8), %width(i64), 0 :: (store (i32))
+    RET_ReallyLR
+...
+---
+name:            volatile_memset
+body:             |
+  bb.0:
+    liveins: $x0, $x1
+    ; Don't create G_BZERO from a volatile memset.
+
+    ; DARWIN-LABEL: name: volatile_memset
+    ; DARWIN: liveins: $x0, $x1
+    ; DARWIN-NEXT: {{  $}}
+    ; DARWIN-NEXT: %ptr:_(p0) = COPY $x0
+    ; DARWIN-NEXT: %zero:_(i8) = G_CONSTANT i8 0
+    ; DARWIN-NEXT: %width:_(i64) = COPY $x1
+    ; DARWIN-NEXT: G_MEMSET %ptr(p0), %zero(i8), %width(i64), 0 :: (volatile store (i32))
+    ; DARWIN-NEXT: RET_ReallyLR
+    ;
+    ; UNKNOWN-LABEL: name: volatile_memset
+    ; UNKNOWN: liveins: $x0, $x1
+    ; UNKNOWN-NEXT: {{  $}}
+    ; UNKNOWN-NEXT: %ptr:_(p0) = COPY $x0
+    ; UNKNOWN-NEXT: %zero:_(i8) = G_CONSTANT i8 0
+    ; UNKNOWN-NEXT: %width:_(i64) = COPY $x1
+    ; UNKNOWN-NEXT: G_MEMSET %ptr(p0), %zero(i8), %width(i64), 0 :: (volatile store (i32))
+    ; UNKNOWN-NEXT: RET_ReallyLR
+    %ptr:_(p0) = COPY $x0
+    %zero:_(i8) = G_CONSTANT i8 0
+    %width:_(i64) = COPY $x1
+    G_MEMSET %ptr(p0), %zero(i8), %width(i64), 0 :: (volatile store (i32))
     RET_ReallyLR
 ...

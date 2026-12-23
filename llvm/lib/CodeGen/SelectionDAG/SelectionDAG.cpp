@@ -10819,7 +10819,8 @@ SDValue SelectionDAG::getMemset(SDValue Chain, const SDLoc &dl, SDValue Dst,
   CLI.setDebugLoc(dl).setChain(Chain);
 
   RTLIB::LibcallImpl BzeroImpl = Libcalls->getLibcallImpl(RTLIB::BZERO);
-  bool UseBZero = BzeroImpl != RTLIB::Unsupported && isNullConstant(Src);
+  bool UseBZero =
+      !isVol && BzeroImpl != RTLIB::Unsupported && isNullConstant(Src);
 
   // If zeroing out and bzero is present, use it.
   if (UseBZero) {
