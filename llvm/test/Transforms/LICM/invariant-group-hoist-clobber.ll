@@ -130,6 +130,30 @@ exit:
   ret i32 %result
 }
 
+; The store must stay in the loop: @clobber may overwrite %p
+; in every iteration.
+
+declare void @clobber(ptr)
+
+define void @no_hoist_clobbered_store(ptr %p, i1 %c) {
+; CHECK-LABEL: @no_hoist_clobbered_store(
+; CHECK:       loop:
+; CHECK-NEXT:    store i32 42, ptr %p, align 4, !invariant.group
+; CHECK-NEXT:    call void @clobber(ptr %p)
+
+entry:
+  store i32 42, ptr %p, align 4, !invariant.group !0
+  br label %loop
+
+loop:
+  store i32 42, ptr %p, align 4, !invariant.group !0
+  call void @clobber(ptr %p)
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 !0 = !{}
 ;.
 ; CHECK: [[META0]] = !{}

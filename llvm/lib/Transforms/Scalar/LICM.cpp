@@ -877,9 +877,15 @@ static MemoryAccess *getClobberingMemoryAccess(MemorySSA &MSSA,
   // See declaration of SetLicmMssaOptCap for usage details.
   if (Flags.tooManyClobberingCalls())
     return MA->getDefiningAccess();
-
+  // !invariant.group does not imply that memory is unchanged between accesses,
+  // so query by location to bypass MemorySSA's shortcut.
+  Instruction *I = MA->getMemoryInst();
+  MemorySSAWalker *Walker = MSSA.getSkipSelfWalker();
   MemoryAccess *Source =
-      MSSA.getSkipSelfWalker()->getClobberingMemoryAccess(MA, BAA);
+      I->hasMetadata(LLVMContext::MD_invariant_group)
+          ? Walker->getClobberingMemoryAccess(MA->getDefiningAccess(),
+                                              MemoryLocation::get(I), BAA)
+          : Walker->getClobberingMemoryAccess(MA, BAA);
   Flags.incrementClobberingCalls();
   return Source;
 }
@@ -2176,22 +2182,7 @@ static bool pointerInvalidatedByLoop(const SinkAndHoistDependencies &Deps,
     // if the memory loaded is the phi node
 
     BatchAAResults BAA(MSSA->getAA(), &Deps.EEA);
-    MemoryAccess *Source;
-
-    if (InvariantGroup) {
-      if (Flags.tooManyClobberingCalls())
-        return true;
-
-      // Invariant group metadata guarantees equality between annotated
-      // accesses, but does not guarantee that memory contains the same
-      // value at the hoisting destination.
-      Source = MSSA->getWalker()->getClobberingMemoryAccess(
-          MU->getDefiningAccess(), MemoryLocation::get(cast<LoadInst>(&I)),
-          BAA);
-      Flags.incrementClobberingCalls();
-    } else {
-      Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, MU);
-    }
+    MemoryAccess *Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, MU);
 
     return !MSSA->isLiveOnEntryDef(Source) &&
            CurLoop->contains(Source->getBlock()) &&
