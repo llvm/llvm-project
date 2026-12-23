@@ -407,3 +407,65 @@ merge:
   %s = fadd float %e0, %e1
   ret float %s
 }
+
+; %m is only used on the back edge, by the PHI in %header, so it sinks to
+; %latch, where %acc and %x are live anyway.
+define void @sink_phi_use_in_same_block(float %x, i1 %c, i1 %d, ptr %p) {
+; CHECK-LABEL: @sink_phi_use_in_same_block(
+; CHECK:       header:
+; CHECK-NEXT:    %acc = phi float [ 0.000000e+00, %entry ], [ %m, %latch ]
+; CHECK-NEXT:    br i1 %c, label %then, label %latch
+; CHECK:       latch:
+; CHECK-NEXT:    %m = fmul float %acc, %x
+;
+entry:
+  br label %header
+
+header:
+  %acc = phi float [ 0.0, %entry ], [ %m, %latch ]
+  %m = fmul float %acc, %x
+  br i1 %c, label %then, label %latch
+
+then:
+  store float 0.0, ptr %p
+  br label %latch
+
+latch:
+  store float %acc, ptr %p
+  store float %x, ptr %p
+  br i1 %d, label %header, label %exit
+
+exit:
+  ret void
+}
+
+; %e would sink to %deep, assuming that %x sinks to %mid. But %x stays, since
+; sinking it keeps %a and %b live instead. %e then stays too: sinking it would
+; keep all of %x live down to %deep to free one element.
+define float @no_sink_user_of_input_that_stays(<4 x float> %a, <4 x float> %b,
+                                               i1 %c, i1 %d, ptr %p) {
+; CHECK-LABEL: @no_sink_user_of_input_that_stays(
+; CHECK-NEXT:  entry:
+; AVOID-NEXT:    %x = fadd <4 x float> %a, %b
+; AVOID-NEXT:    %e = extractelement <4 x float> %x, i32 0
+; CHECK-NEXT:    br i1 %c, label %then, label %mid
+;
+entry:
+  %x = fadd <4 x float> %a, %b
+  %e = extractelement <4 x float> %x, i32 0
+  br i1 %c, label %then, label %mid
+
+then:
+  store float 0.0, ptr %p
+  br label %mid
+
+mid:
+  store <4 x float> %x, ptr %p
+  br i1 %d, label %deep, label %exit
+
+deep:
+  ret float %e
+
+exit:
+  ret float 0.0
+}

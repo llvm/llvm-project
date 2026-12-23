@@ -14,6 +14,7 @@
 #include "llvm/Transforms/Scalar/Sink.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/CFG.h"
@@ -313,18 +314,23 @@ findDestination(Instruction *Inst,
 }
 
 /// Return the number of bits that moving \p Members into \p Target keeps live
-/// minus the number it frees. Inputs computed by instructions that have a
-/// destination of their own (\p Dest) are left to their own group.
+/// minus the number it frees. Inputs computed by instructions for which
+/// \p SinksElsewhere returns true are left to their own group.
 static int64_t liveBitsDelta(ArrayRef<Instruction *> Members,
                              const SmallPtrSetImpl<Instruction *> &InGroup,
-                             const DenseMap<Instruction *, BasicBlock *> &Dest,
+                             function_ref<bool(Instruction *)> SinksElsewhere,
                              BasicBlock *Target, DominatorTree &DT,
                              LoopInfo &LI, const UniformityInfo *UI) {
   const DataLayout &DL = Members.front()->getDataLayout();
   auto SizeInBits = [&](const Value *V) -> int64_t {
-    if (!V->getType()->isSized())
+    Type *Ty = V->getType();
+    if (!Ty->isSized())
       return 0;
-    return DL.getTypeSizeInBits(V->getType()).getKnownMinValue();
+    // On targets with divergent branches, an i1 is a lane mask, which takes a
+    // whole scalar register rather than a bit of a per-thread one. Count each
+    // as a 32-bit value.
+    int64_t Bits = DL.getTypeSizeInBits(Ty).getKnownMinValue();
+    return UI && Ty->isIntOrIntVectorTy(1) ? 32 * Bits : Bits;
   };
   // A value that is uniform at its definition is still divergent where it is
   // used outside of a cycle with a divergent exit, so check the uses.
@@ -347,7 +353,7 @@ static int64_t liveBitsDelta(ArrayRef<Instruction *> Members,
       if (!isa<Instruction, Argument>(Op) || !Seen.insert(Op).second)
         continue;
       if (auto *OpI = dyn_cast<Instruction>(Op))
-        if (InGroup.contains(OpI) || Dest.count(OpI))
+        if (InGroup.contains(OpI) || SinksElsewhere(OpI))
           continue;
       if (IsDivergentUse(U) && !isLiveInto(Op, IsMoving, Target, DT, LI))
         Delta += SizeInBits(Op);
@@ -418,38 +424,62 @@ static bool processBlockLimitingLiveBits(BasicBlock &BB, DominatorTree &DT,
     return DT.getNode(Dest[A])->getLevel() > DT.getNode(Dest[B])->getLevel();
   });
 
-  bool MadeChange = false;
-  for (Instruction *Leader : Order) {
+  // Decide every group before moving any. A group's decision assumes that
+  // the inputs computed by other groups sink too, and that its users in BB
+  // sink with their groups, so rejecting a group can make others unprofitable
+  // or impossible. Rejections only add to each other: when a group is
+  // rejected, revisit the groups connected to it by a use, until none changes.
+  DenseMap<Instruction *, SmallSetVector<Instruction *, 4>> Neighbors;
+  for (auto &[Leader, Members] : Groups)
+    for (Instruction *I : Members)
+      for (Value *Op : I->operands())
+        if (auto *OpI = dyn_cast<Instruction>(Op); OpI && Dest.count(OpI)) {
+          Instruction *OpLeader = Connected.getLeaderValue(OpI);
+          if (OpLeader != Leader) {
+            Neighbors[Leader].insert(OpLeader);
+            Neighbors[OpLeader].insert(Leader);
+          }
+        }
+  SmallPtrSet<Instruction *, 8> Rejected;
+  auto Stays = [&](Instruction *I) {
+    return !Dest.count(I) || Rejected.contains(Connected.getLeaderValue(I));
+  };
+  auto SinksElsewhere = [&](Instruction *I) { return !Stays(I); };
+  SmallSetVector<Instruction *, 8> Worklist(llvm::from_range,
+                                            llvm::reverse(Order));
+  while (!Worklist.empty()) {
+    Instruction *Leader = Worklist.pop_back_val();
     BasicBlock *Target = Dest[Leader];
     SmallVector<Instruction *, 16> &Members = Groups[Leader];
     SmallPtrSet<Instruction *, 16> InGroup(llvm::from_range, Members);
-    // A member whose user stayed in BB (its group did not sink) cannot move.
-    if (any_of(Members, [&](Instruction *I) {
-          return any_of(I->users(), [&](User *U) {
-            auto *UserI = cast<Instruction>(U);
-            return UserI->getParent() == &BB && !InGroup.contains(UserI);
-          });
-        }))
+    // A member with a user that stays in BB cannot move. A PHI uses its
+    // operand in the incoming block, which findDestination accounted for.
+    bool Blocked = any_of(Members, [&](Instruction *I) {
+      return any_of(I->users(), [&](User *U) {
+        auto *UserI = cast<Instruction>(U);
+        return !isa<PHINode>(UserI) && UserI->getParent() == &BB &&
+               !InGroup.contains(UserI) && Stays(UserI);
+      });
+    });
+    if (!Blocked && liveBitsDelta(Members, InGroup, SinksElsewhere, Target, DT,
+                                  LI, UI) <= 0)
       continue;
-    // On targets with divergent branches, an i1 is a lane mask or predicate
-    // held in scalar registers, not a per-thread register, so counting its bits
-    // does not measure what keeping it live costs. Holding mask logic above the
-    // branch keeps the masks live across the region; let it follow its users.
-    bool OnlyMasksEscape =
-        UI && all_of(Members, [&](Instruction *I) {
-          return I->getType()->isIntOrIntVectorTy(1) ||
-                 all_of(I->users(), [&](User *U) {
-                   return InGroup.contains(cast<Instruction>(U));
-                 });
-        });
-    if (!OnlyMasksEscape &&
-        liveBitsDelta(Members, InGroup, Dest, Target, DT, LI, UI) > 0) {
-      LLVM_DEBUG(dbgs() << "Not sinking group of " << Members.size()
-                        << " into ";
-                 Target->printAsOperand(dbgs(), false);
-                 dbgs() << ": keeps more bits live than it frees\n");
+    LLVM_DEBUG(dbgs() << "Not sinking group of " << Members.size() << " into ";
+               Target->printAsOperand(dbgs(), false);
+               dbgs() << (Blocked ? ": a user stays\n"
+                                  : ": keeps more bits live than it frees\n"));
+    Rejected.insert(Leader);
+    for (Instruction *N : Neighbors[Leader])
+      if (!Rejected.contains(N))
+        Worklist.insert(N);
+  }
+
+  bool MadeChange = false;
+  for (Instruction *Leader : Order) {
+    if (Rejected.contains(Leader))
       continue;
-    }
+    BasicBlock *Target = Dest[Leader];
+    SmallVector<Instruction *, 16> &Members = Groups[Leader];
     LLVM_DEBUG(dbgs() << "Sink group of " << Members.size() << " into ";
                Target->printAsOperand(dbgs(), false); dbgs() << "\n");
     BasicBlock::iterator InsertPt = Target->getFirstInsertionPt();
