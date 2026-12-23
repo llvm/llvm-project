@@ -3803,6 +3803,49 @@ define i1 @icmp_samesign_ult_add_nuw_nsw_common_addend(i4 %s, i8 %c) {
   ret i1 %r
 }
 
+; After removing %x, samesign only holds for %y and zero if the add is nuw.
+
+define i1 @icmp_samesign_slt_add_nsw_same_op(i8 %x, i8 %y) {
+; CHECK-LABEL: @icmp_samesign_slt_add_nsw_same_op(
+; CHECK-NEXT:    [[Y_NE_0:%.*]] = icmp ne i8 [[Y:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NE_0]])
+; CHECK-NEXT:    ret i1 false
+;
+  %y_ne_0 = icmp ne i8 %y, 0
+  call void @llvm.assume(i1 %y_ne_0)
+  %add = add nsw i8 %x, %y
+  %r = icmp samesign slt i8 %add, %x
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_sgt_add_nsw_same_op_swapped(i8 %x, i8 %y) {
+; CHECK-LABEL: @icmp_samesign_sgt_add_nsw_same_op_swapped(
+; CHECK-NEXT:    [[Y_NE_0:%.*]] = icmp ne i8 [[Y:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NE_0]])
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[X:%.*]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp samesign sgt i8 [[X]], [[ADD]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %y_ne_0 = icmp ne i8 %y, 0
+  call void @llvm.assume(i1 %y_ne_0)
+  %add = add nsw i8 %x, %y
+  %r = icmp samesign sgt i8 %x, %add
+  ret i1 %r
+}
+
+define i1 @icmp_samesign_slt_add_nuw_nsw_same_op(i8 %x, i8 %y) {
+; CHECK-LABEL: @icmp_samesign_slt_add_nuw_nsw_same_op(
+; CHECK-NEXT:    [[Y_NE_0:%.*]] = icmp ne i8 [[Y:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[Y_NE_0]])
+; CHECK-NEXT:    ret i1 false
+;
+  %y_ne_0 = icmp ne i8 %y, 0
+  call void @llvm.assume(i1 %y_ne_0)
+  %add = add nuw nsw i8 %x, %y
+  %r = icmp samesign slt i8 %add, %x
+  ret i1 %r
+}
+
 ; samesign does not hold for the dividends after removing a common divisor.
 
 define i1 @icmp_samesign_ult_lshr_exact_common_shift(i4 %s, i8 %k) {
