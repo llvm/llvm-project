@@ -600,10 +600,8 @@ bool llvm::inferNonMandatoryLibFuncAttrs(Function &F,
     Changed |= setDoesNotCallback(F);
     Changed |= setOnlyAccessesArgMemory(F);
     Changed |= setWillReturn(F);
-    Changed |= setDoesNotAlias(F, 0);
     Changed |= setReturnedArg(F, 0);
     Changed |= setOnlyWritesMemory(F, 0);
-    Changed |= setDoesNotAlias(F, 1);
     Changed |= setOnlyReadsMemory(F, 1);
     Changed |= setDoesNotSync(F);
     break;

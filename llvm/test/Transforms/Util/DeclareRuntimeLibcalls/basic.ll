@@ -38,7 +38,7 @@ define float @sinf(float %x) {
 
 ; CHECK: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
 
-; CHECK: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
+; CHECK: declare ptr @memcpy(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; CHECK: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; CHECK: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 

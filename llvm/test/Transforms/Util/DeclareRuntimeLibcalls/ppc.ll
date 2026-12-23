@@ -1425,7 +1425,7 @@
 ; LINUX-NEXT: declare i64 @lroundf128(fp128) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare i64 @lroundl(ppc_fp128) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
-; LINUX-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
+; LINUX-NEXT: declare ptr @memcpy(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memset(ptr returned writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]
 ; LINUX-NEXT: declare double @modf(double, ptr noalias nonnull writeonly align 8 captures(none) dereferenceable(8)) [[ARGMEM_WRITE_ATTRS]]
