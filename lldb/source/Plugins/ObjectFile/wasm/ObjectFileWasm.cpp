@@ -631,8 +631,10 @@ ParseGlobals(DataExtractor &data) {
   return globals;
 }
 
-/// Names the data segments in \a segments from the name section and, unless
-/// \a symbols is null, adds symbols for the named functions and globals.
+/// Name the data segments in \a segments from the name section and, unless
+/// \a symbols is null, add symbols for the named functions and globals.  With
+/// \a symbols null, only the data segment names are read, so \a functions can
+/// be empty.
 static llvm::Error
 ParseNames(SectionSP code_section_sp, SectionSP global_section_sp,
            DataExtractor &name_data, const std::vector<WasmFunction> &functions,
@@ -1025,11 +1027,11 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
     unified_section_list.AddSection(section_sp);
   }
 
-  // Only the data segments are named here, BuildSymbols() makes the symbols.
+  // Only the data segments are named here; BuildSymbols() makes the symbols.
   std::vector<WasmSegment> segments;
 
   // Only a memory module can be incomplete, see Symtab::SetIsIncomplete().
-  // BuildSymbols() reports it.
+  // BuildSymbols() passes this on to ParseSymtab().
   m_sections_incomplete = false;
   auto parse_failed = [&]() {
     if (IsInMemory())

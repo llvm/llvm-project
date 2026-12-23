@@ -151,15 +151,21 @@ private:
   /// Read a range of bytes from the Wasm module.
   ///
   /// \param[out] incomplete
-  ///     If not null, set to true if the range couldn't all be read, for
-  ///     example because the process is gone.
+  ///     If not null, set to true if a memory module's range couldn't all be
+  ///     read, e.g. from unreadable process memory, or when the process is
+  ///     gone and only the bytes read when the module was created are left.
+  ///     Never set to false.
   DataExtractor ReadImageData(lldb::offset_t offset, uint32_t size,
                               bool *incomplete = nullptr);
 
-  /// Builds the symbols from the name and export sections. Creates the
-  /// sections first if needed, which also sets m_sections_incomplete. Sets
-  /// \a incomplete if the symbols might be incomplete, see
-  /// Symtab::SetIsIncomplete().
+  /// Build the symbols from the name and export sections, creating the
+  /// sections first if needed.  This runs for every ParseSymtab(), so it
+  /// reads those sections again each time.
+  ///
+  /// \param[out] incomplete
+  ///     Set to true if a memory module's symbols may be incomplete, including
+  ///     when CreateSections() couldn't read or parse a section, see
+  ///     Symtab::SetIsIncomplete().  Never set to false.
   std::vector<Symbol> BuildSymbols(bool &incomplete);
 
   struct section_info {

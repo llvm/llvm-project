@@ -328,11 +328,12 @@ public:
     SetStateFlags(lldb::eSymtabStateParsedFromObjectFile);
   }
 
-  /// Call this after a symbol file adds or changes symbols, see
-  /// SymbolFileCommon::GetSymtab(). Besides recording
-  /// lldb::eSymtabStateSymbolFileAddedSymbols, this discards the name indexes,
-  /// as symbols can be renamed in place, and cancels a pending Bloom filter
-  /// save: filters must describe only the symbols that loading produces.
+  /// Record that a symbol file added or changed symbols, see
+  /// SymbolFileCommon::GetSymtab().  This sets
+  /// lldb::eSymtabStateSymbolFileAddedSymbols and discards the name indexes,
+  /// which a symbol renamed in place through SymbolAtIndex() doesn't update.
+  /// It also cancels a pending Bloom filter save: the filters must describe
+  /// only the symbols that loading produces.
   void SetSymbolFileAddedSymbols();
 
 protected:
@@ -398,6 +399,9 @@ protected:
 private:
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
 
+  /// Discard all of the name indexes, so that the next lookup builds them
+  /// again.  InitNameIndexes() appends to every map, so each one must be
+  /// cleared first or the rebuild adds duplicate entries.
   void ClearNameIndexes();
 
   UniqueCStringMap<uint32_t> &

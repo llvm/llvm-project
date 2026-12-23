@@ -66,7 +66,8 @@ public:
   using Symtab::Symtab;
   bool HasSourceFilesIsKnown() const { return m_has_source_files.has_value(); }
 
-  /// Builds the name indexes first if they need to be.
+  /// Return the size of the \a type name index, building the name indexes
+  /// first if needed.
   size_t GetNameIndexSize(lldb::FunctionNameType type) {
     InitNameIndexes();
     return m_name_to_symbol_indices[type].GetSize();
@@ -519,8 +520,9 @@ Symbols:
 }
 
 namespace {
-/// Gives an existing symbol a mangled name in place, like SymbolFileWasm. It
-/// walks the symbols, so it doesn't build the name indexes itself.
+/// A symbol file that gives an existing symbol a mangled name in place, as
+/// SymbolFileWasm does.  It finds the symbol by walking the symbols, so it
+/// doesn't build the name indexes itself.
 class SymbolFileRenamingSymbol : public SymbolFileSymtab {
 public:
   using SymbolFileSymtab::SymbolFileSymtab;
@@ -594,6 +596,10 @@ Symbols:
   EXPECT_EQ(symtab->AppendSymbolIndexesWithName(mangled, indexes), 1u);
 }
 
+// A symbol added after the name indexes are built must be in them when they
+// are rebuilt, and the symbols that were already there must not be in them
+// twice.  Compare with a symbol table that had both symbols before it was
+// indexed.
 TEST_F(SymtabTest, TestAddSymbolRebuildsNameIndexes) {
   // The C++ plug-in adds base names and method names to the name indexes.
   SubsystemRAII<CPlusPlusLanguage> languages;
@@ -749,9 +755,10 @@ private:
 };
 } // namespace
 
-// ObjectFileWasm used to build its symbols once, with the sections, and hand
-// them over to the first symbol table, so a symbol table parsed again after
-// ObjectFile::ClearSymtab() had none.
+// A Wasm symbol table parsed again after ObjectFile::ClearSymtab() has the
+// same symbols as the first one.  The sections are created only once, so this
+// fails if the symbols are built along with them and handed to the first
+// symbol table.
 TEST_F(SymtabTest, TestWasmSymbolTableCanBeParsedAgain) {
   SubsystemRAII<wasm::ObjectFileWasm> plugins;
   llvm::Expected<TestFile> file = TestFile::fromYaml(R"(
