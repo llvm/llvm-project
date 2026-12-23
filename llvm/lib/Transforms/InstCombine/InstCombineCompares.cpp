@@ -3329,12 +3329,25 @@ Instruction *InstCombinerImpl::foldICmpAddConstant(ICmpInst &Cmp,
                         ConstantInt::get(Ty, ~C));
 
   // zext(V) + C2 pred C -> V + C3 pred' C4
+  // sext(V) + C2 pred C -> V + C3 pred' C4
   Value *V;
-  if (match(X, m_ZExt(m_Value(V)))) {
+  if (match(X, m_ZExtOrSExt(m_Value(V)))) {
     Type *NewCmpTy = V->getType();
     unsigned NewCmpBW = NewCmpTy->getScalarSizeInBits();
     if (shouldChangeType(Ty, NewCmpTy)) {
-      ConstantRange SrcCR = CR.truncate(NewCmpBW, TruncInst::NoUnsignedWrap);
+      ConstantRange SrcCR = CR;
+      if (isa<SExtInst>(X)) {
+        // Only the values in CR representable as sext(V) can occur. Bail
+        // out if that intersection cannot be represented as a single range.
+        unsigned TyBW = Ty->getScalarSizeInBits();
+        ConstantRange ExtCR = ConstantRange::getFull(NewCmpBW).signExtend(TyBW);
+        auto InterCR = CR.exactIntersectWith(ExtCR);
+        if (!InterCR)
+          return nullptr;
+        SrcCR = InterCR->truncate(NewCmpBW, TruncInst::AnyWrap);
+      } else {
+        SrcCR = CR.truncate(NewCmpBW, TruncInst::NoUnsignedWrap);
+      }
       CmpInst::Predicate EquivPred;
       APInt EquivInt;
       APInt EquivOffset;
