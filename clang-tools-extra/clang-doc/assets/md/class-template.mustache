@@ -41,7 +41,7 @@ private {{#IsStatic}}static {{/IsStatic}}{{Type}} {{Name}}
 ## Enums
 
 {{#Enums}}
-| enum {{Name}} |
+| enum {{#Scoped}}class {{/Scoped}}{{Name}}{{#BaseType}} : {{QualName}}{{/BaseType}} |
 
 --
 
