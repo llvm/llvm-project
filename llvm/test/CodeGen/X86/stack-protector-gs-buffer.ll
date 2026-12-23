@@ -1,9 +1,10 @@
 ; Check MSVC's /GS (Buffer Security Check) heuristic, selected by the
 ; "stack-protector-gs-buffer" function attribute.
 ;
-; Under this heuristic the only allocas that require a protector are calls to
-; alloca and the ones the frontend marked with "stack-protector" metadata;
-; nothing is inferred from the alloca's type.
+; Under this heuristic an alloca is a GS buffer, and so requires a protector,
+; unless the frontend marked it with "stack-protector" metadata saying it is not
+; one (2) or opting it out (0). Nothing is inferred from the alloca's type. An
+; alloca with no marker is a buffer, so losing a marker can only add protection.
 ;
 ; RUN: llc -mtriple=x86_64-pc-windows-msvc < %s | FileCheck %s
 
@@ -12,28 +13,69 @@ declare void @make(ptr sret([64 x i8]))
 
 ;; --- Unmarked allocas --------------------------------------------------------
 
-; An obvious buffer is not protected unless the frontend says so, because the
-; IR type is not what the heuristic is defined in terms of.
+; With no marker an alloca is a buffer, whatever its type.
 ; CHECK-LABEL: unmarked_array:
-; CHECK-NOT:     __security_cookie
-; CHECK:       .seh_endproc
+; CHECK:         __security_cookie
 define void @unmarked_array() #0 {
   %a = alloca [64 x i8]
   call void @use(ptr %a)
   ret void
 }
 
-; Unlike sspstrong, merely taking a local's address does not protect a function.
-; CHECK-LABEL: address_taken:
-; CHECK-NOT:     __security_cookie
-; CHECK:       .seh_endproc
-define void @address_taken() #0 {
+; CHECK-LABEL: unmarked_scalar:
+; CHECK:         __security_cookie
+define void @unmarked_scalar() #0 {
   %a = alloca i32
   call void @use(ptr %a)
   ret void
 }
 
-;; --- Marked allocas ----------------------------------------------------------
+;; --- Not a buffer ------------------------------------------------------------
+
+; Unlike sspstrong, merely taking a local's address does not protect a function
+; once the frontend has said it is not a buffer.
+; CHECK-LABEL: not_buffer_scalar:
+; CHECK-NOT:     __security_cookie
+; CHECK:       .seh_endproc
+define void @not_buffer_scalar() #0 {
+  %a = alloca i32, !stack-protector !2
+  call void @use(ptr %a)
+  ret void
+}
+
+; The marker is what matters, not the type: an array marked 2 is not protected.
+; CHECK-LABEL: not_buffer_array:
+; CHECK-NOT:     __security_cookie
+; CHECK:       .seh_endproc
+define void @not_buffer_array() #0 {
+  %a = alloca [64 x i8], !stack-protector !2
+  call void @use(ptr %a)
+  ret void
+}
+
+; A variadic function is protected like any other, and one with nothing but
+; allocas that are not buffers is not.
+; CHECK-LABEL: variadic_not_buffer:
+; CHECK-NOT:     __security_cookie
+; CHECK:       .seh_endproc
+define void @variadic_not_buffer(i32 %n, ...) #0 {
+  %a = alloca [64 x i8], !stack-protector !2
+  call void @use(ptr %a)
+  ret void
+}
+
+; An indirect return slot that the frontend says is not a buffer is not
+; protected.
+; CHECK-LABEL: sret_not_buffer:
+; CHECK-NOT:     __security_cookie
+; CHECK:       .seh_endproc
+define void @sret_not_buffer() #0 {
+  %a = alloca [64 x i8], !stack-protector !2
+  call void @make(ptr sret([64 x i8]) %a)
+  ret void
+}
+
+;; --- Marked as a buffer ------------------------------------------------------
 
 ; CHECK-LABEL: marked_small:
 ; CHECK:         __security_cookie
@@ -60,6 +102,36 @@ define void @marked_scalar() #0 {
   ret void
 }
 
+; A value this version does not know is read as 1.
+; CHECK-LABEL: marked_unknown_value:
+; CHECK:         __security_cookie
+define void @marked_unknown_value() #0 {
+  %a = alloca i32, !stack-protector !6
+  call void @use(ptr %a)
+  ret void
+}
+
+; A marked alloca is protected even when all it does is receive a call's
+; indirect return value. cl.exe leaves such a slot alone; the frontend can say
+; so by marking it 2.
+; CHECK-LABEL: sret_slot:
+; CHECK:         __security_cookie
+define void @sret_slot() #0 {
+  %a = alloca [64 x i8], !stack-protector !1, !stack-protector-layout !4
+  call void @make(ptr sret([64 x i8]) %a)
+  ret void
+}
+
+; CHECK-LABEL: variadic:
+; CHECK:         __security_cookie
+define void @variadic(i32 %n, ...) #0 {
+  %a = alloca [64 x i8], !stack-protector !1, !stack-protector-layout !4
+  call void @use(ptr %a)
+  ret void
+}
+
+;; --- Opt out -----------------------------------------------------------------
+
 ; A zero mark opts out, as it does in every other mode.
 ; CHECK-LABEL: marked_ignore:
 ; CHECK-NOT:     __security_cookie
@@ -72,13 +144,13 @@ define void @marked_ignore() #0 {
 
 ;; --- Layout metadata ---------------------------------------------------------
 
-; The layout class is not a request for protection: an alloca that only says
-; how it would be laid out is not protected under this heuristic.
-; CHECK-LABEL: layout_only:
+; The layout class is not a request for protection: an alloca that is not a
+; buffer is not protected however it says it would be laid out.
+; CHECK-LABEL: layout_not_buffer:
 ; CHECK-NOT:     __security_cookie
 ; CHECK:       .seh_endproc
-define void @layout_only() #0 {
-  %a = alloca [64 x i8], !stack-protector-layout !4
+define void @layout_not_buffer() #0 {
+  %a = alloca [64 x i8], !stack-protector !2, !stack-protector-layout !4
   call void @use(ptr %a)
   ret void
 }
@@ -93,7 +165,7 @@ define void @layout_with_ignore() #0 {
   ret void
 }
 
-; A marked alloca needs no layout metadata; it is laid out by size.
+; A buffer needs no layout metadata; it is laid out by size.
 ; CHECK-LABEL: marked_without_layout:
 ; CHECK:         __security_cookie
 define void @marked_without_layout() #0 {
@@ -113,14 +185,22 @@ define void @marked_bad_layout() #0 {
 
 ;; --- alloca ------------------------------------------------------------------
 
-; The backend does not recognise a GS buffer from an alloca's element count: an
-; unmarked alloca is not protected however it is sized, and the frontend marks
-; the ones that are buffers.
+; The backend does not look at an alloca's element count either: an unmarked
+; alloca is a buffer however it is sized, and a marked one is whatever it is
+; marked.
 ; CHECK-LABEL: unmarked_dynamic_alloca:
-; CHECK-NOT:     __security_cookie
-; CHECK:       .seh_endproc
+; CHECK:         __security_cookie
 define void @unmarked_dynamic_alloca(i64 %n) #0 {
   %a = alloca i8, i64 %n
+  call void @use(ptr %a)
+  ret void
+}
+
+; CHECK-LABEL: not_buffer_dynamic_alloca:
+; CHECK-NOT:     __security_cookie
+; CHECK:       .seh_endproc
+define void @not_buffer_dynamic_alloca(i64 %n) #0 {
+  %a = alloca i8, i64 %n, !stack-protector !2
   call void @use(ptr %a)
   ret void
 }
@@ -133,16 +213,7 @@ define void @marked_dynamic_alloca(i64 %n) #0 {
   ret void
 }
 
-; CHECK-LABEL: unmarked_small_alloca:
-; CHECK-NOT:     __security_cookie
-; CHECK:       .seh_endproc
-define void @unmarked_small_alloca() #0 {
-  %a = alloca i8, i64 3
-  call void @use(ptr %a)
-  ret void
-}
-
-; Even a small constant-sized alloca is a GS buffer once it is marked.
+; Even a small constant-sized alloca is a GS buffer.
 ; CHECK-LABEL: marked_small_alloca:
 ; CHECK:         __security_cookie
 define void @marked_small_alloca() #0 {
@@ -160,55 +231,18 @@ define void @strong_dynamic_alloca(i64 %n) #2 {
   ret void
 }
 
-;; --- Indirect return slots ---------------------------------------------------
-
-; A marked alloca is protected even when all it does is receive a call's
-; indirect return value. cl.exe leaves such a slot alone, but telling that apart
-; from a buffer that is merely returned into needs more than the backend can
-; see, so it is protected like any other marked alloca.
-; CHECK-LABEL: sret_slot:
-; CHECK:         __security_cookie
-define void @sret_slot() #0 {
-  %a = alloca [64 x i8], !stack-protector !1, !stack-protector-layout !4
-  call void @make(ptr sret([64 x i8]) %a)
-  ret void
-}
-
-;; --- Varargs -----------------------------------------------------------------
-
-; A function that takes a variable argument list is protected like any other;
-; cl.exe does the same.
-; CHECK-LABEL: variadic:
-; CHECK:         __security_cookie
-define void @variadic(i32 %n, ...) #0 {
-  %a = alloca [64 x i8], !stack-protector !1, !stack-protector-layout !4
-  call void @use(ptr %a)
-  ret void
-}
-
-; Taking a variable argument list is not on its own a reason to protect, so an
-; unmarked alloca in one still does not require a protector.
-; CHECK-LABEL: variadic_unmarked:
-; CHECK-NOT:     __security_cookie
-; CHECK:       .seh_endproc
-define void @variadic_unmarked(i32 %n, ...) #0 {
-  %a = alloca [64 x i8]
-  call void @use(ptr %a)
-  ret void
-}
-
 ;; --- Other modes -------------------------------------------------------------
 
 ; sspreq overrides the heuristic entirely.
 ; CHECK-LABEL: sspreq_wins:
 ; CHECK:         __security_cookie
 define void @sspreq_wins(i32 %n, ...) #1 {
-  %a = alloca i32
+  %a = alloca i32, !stack-protector !2
   call void @use(ptr %a)
   ret void
 }
 
-; Without the marker, sspstrong keeps the GCC-compatible heuristic and does
+; Without the attribute, sspstrong keeps the GCC-compatible heuristic and does
 ; protect a small array.
 ; CHECK-LABEL: strong_still_protects:
 ; CHECK:         __security_cookie
@@ -218,13 +252,34 @@ define void @strong_still_protects() #2 {
   ret void
 }
 
-; The marker is honoured under the other heuristics too: sspstrong would not
-; protect this function on its own.
-; CHECK-LABEL: strong_honours_mark:
+; The buffer marker is honoured under the other heuristics too: sspstrong would
+; not protect this function on its own.
+; CHECK-LABEL: strong_honours_buffer:
 ; CHECK:         __security_cookie
-define void @strong_honours_mark() #2 {
+define void @strong_honours_buffer() #2 {
   %a = alloca i32, !stack-protector !1, !stack-protector-layout !3
   store i32 0, ptr %a
+  ret void
+}
+
+; An alloca that is not a buffer is not protected for being an array, so the
+; array rule of sspstrong does not apply to it.
+; CHECK-LABEL: strong_not_buffer_array:
+; CHECK-NOT:     __security_cookie
+; CHECK:       .seh_endproc
+define void @strong_not_buffer_array() #2 {
+  %a = alloca [4 x i8], !stack-protector !2
+  store i8 0, ptr %a
+  ret void
+}
+
+; The rest of the sspstrong heuristic still applies to it, for instance the
+; rule about a local having had its address taken.
+; CHECK-LABEL: strong_not_buffer_address_taken:
+; CHECK:         __security_cookie
+define void @strong_not_buffer_address_taken() #2 {
+  %a = alloca i32, !stack-protector !2
+  call void @use(ptr %a)
   ret void
 }
 
@@ -234,6 +289,8 @@ attributes #2 = { sspstrong uwtable }
 
 !0 = !{i32 0}
 !1 = !{i32 1}
+!2 = !{i32 2}
 !3 = !{!"small"}
 !4 = !{!"large"}
 !5 = !{!"huge"}
+!6 = !{i32 7}
