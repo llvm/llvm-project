@@ -41,16 +41,16 @@
 define i32 @caller1(i32 %a0) nounwind {
 entry:
 ; ALL-LABEL: caller1:
-; PIC32: jalr $25
-; PIC32R6: jalr $25
-; PIC32MM: jalrs16 $25
-; PIC32MMR6: jalr $25
-; STATIC32: jal callee1
-; STATIC32MM: jals callee1
-; STATIC32R6: balc callee1
+; PIC32: jr $25
+; PIC32R6: jr $25
+; PIC32MM: jr $25
+; PIC32MMR6: jrc $25
+; STATIC32: j callee1
+; STATIC32MM: j callee1
+; STATIC32R6: bc callee1
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
-; STATIC64: jal callee1
+; STATIC64: j callee1
 ; PIC16: jalrc
 
   %call = tail call i32 @callee1(i32 1, i32 1, i32 1, i32 %a0) nounwind
@@ -71,7 +71,7 @@ entry:
 ; STATIC32R6: balc callee2
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
-; STATIC64: jal callee2
+; STATIC64: j callee2
 ; PIC16: jalrc
 
   %call = tail call i32 @callee2(i32 1, i32 %a0, i32 %a1, i32 %a2, i32 %a3) nounwind
@@ -92,7 +92,7 @@ entry:
 ; STATIC32R6: balc callee3
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
-; STATIC64: jal callee3
+; STATIC64: j callee3
 ; PIC16: jalrc
 
   %call = tail call i32 @callee3(i32 1, i32 1, i32 1, i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4) nounwind
@@ -198,7 +198,7 @@ entry:
 ; STATIC32R6: balc callee8
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
-; STATIC64: jal callee8
+; STATIC64: j callee8
 ; PIC16: jalrc
 
   %call = tail call i32 (i32, ...) @callee8(i32 2, i32 1) nounwind
@@ -253,16 +253,16 @@ declare i32 @callee10(i32, i32, i32, i32, i32, i32, i32, i32, i32)
 define i32 @caller10(i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, i32 %a6, i32 %a7, i32 %a8) nounwind {
 entry:
 ; ALL-LABEL: caller10:
-; PIC32: jalr $25
-; PIC32R6: jalr $25
-; PIC32MM: jalr $25
-; PIC32MMR6: jalr $25
-; STATIC32: jal callee10
-; STATIC32MM: jal callee10
-; STATIC32R6: balc callee10
+; PIC32: jr $25
+; PIC32R6: jr $25
+; PIC32MM: jr $25
+; PIC32MMR6: jrc $25
+; STATIC32: j callee10
+; STATIC32MM: j callee10
+; STATIC32R6: bc callee10
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
-; STATIC64: jal callee10
+; STATIC64: j callee10
 ; PIC16: jalrc
 
   %call = tail call i32 @callee10(i32 %a8, i32 %a0, i32 %a1, i32 %a2, i32 %a3, i32 %a4, i32 %a5, i32 %a6, i32 %a7) nounwind
@@ -319,16 +319,16 @@ declare i32 @callee13(i32, ...)
 define i32 @caller13() nounwind {
 entry:
 ; ALL-LABEL: caller13:
-; PIC32: jalr $25
-; PIC32R6: jalr $25
-; PIC32MM: jalrs16 $25
-; PIC32MMR6: jalr $25
-; STATIC32: jal callee13
-; STATIC32MM: jals callee13
-; STATIC32R6: balc callee13
+; PIC32: jr $25
+; PIC32R6: jr $25
+; PIC32MM: jr $25
+; PIC32MMR6: jrc $25
+; STATIC32: j callee13
+; STATIC32MM: j callee13
+; STATIC32R6: bc callee13
 ; PIC64: jalr $25
 ; PIC64R6: jalr $25
-; STATIC64: jal callee13
+; STATIC64: j callee13
 ; PIC16: jalrc
 
   %call = tail call i32 (i32, ...) @callee13(i32 1, i32 2) nounwind
@@ -338,11 +338,11 @@ entry:
 ; Check that there is a chain edge between the load and store nodes.
 ;
 ; ALL-LABEL: caller14:
-; PIC32: lw ${{[0-9]+}}, 48($sp)
+; PIC32: lw ${{[0-9]+}}, 16($sp)
 ; PIC32: sw $4, 16($sp)
 
-; PIC32MM: lw ${{[0-9]+}}, 48($sp)
-; PIC32MM: sw16 $4, 16(${{[0-9]+}})
+; PIC32MM: lw ${{[0-9]+}}, 16($sp)
+; PIC32MM: sw $4, 16($sp)
 
 define void @caller14(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e) {
 entry:

@@ -1180,3 +1180,24 @@ define <4 x float> @freeze_fadd_nnan_zero_elt(<4 x float> %x, <4 x float> %y) {
   %r = shufflevector <4 x float> %f, <4 x float> %y, <4 x i32> <i32 1, i32 5, i32 6, i32 7>
   ret <4 x float> %r
 }
+
+; The shift lowering freezes its operand. Only the low half of the source is
+; extended, so its undef upper half must not keep the freeze.
+define <16 x i8> @freeze_zext_vector_inreg(<2 x i64> %a) {
+; CHECK-LABEL: freeze_zext_vector_inreg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; CHECK-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpxor %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[0],zero,xmm0[2],zero,zero,zero,zero,zero,xmm0[4],zero,xmm0[6],zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %bc = bitcast <2 x i64> %a to <4 x i32>
+  %hi = shufflevector <4 x i32> %bc, <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+  %not = xor <2 x i32> %hi, splat (i32 -1)
+  %ext = zext <2 x i32> %not to <2 x i64>
+  %cast = bitcast <2 x i64> %ext to <16 x i8>
+  %and = and <16 x i8> %cast, <i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0>
+  %shl = shl <16 x i8> %and, splat (i8 1)
+  ret <16 x i8> %shl
+}
