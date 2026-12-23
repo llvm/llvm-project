@@ -10938,12 +10938,26 @@ static SDValue combineVectorFMinMaxMag(SDNode *N, SelectionDAG &DAG) {
     return V;
   };
 
+  auto IsConstantFAbsOf = [](SDValue V, SDValue X) {
+    if (V.getOpcode() != ISD::BUILD_VECTOR ||
+        X.getOpcode() != ISD::BUILD_VECTOR)
+      return false;
+    return all_of(zip_equal(V->op_values(), X->op_values()), [](auto Elts) {
+      auto [VElt, XElt] = Elts;
+      if (VElt.isUndef())
+        return true;
+      auto *VC = dyn_cast<ConstantFPSDNode>(VElt);
+      auto *XC = dyn_cast<ConstantFPSDNode>(XElt);
+      return VC && XC && VC->isExactlyValue(abs(XC->getValueAPF()));
+    });
+  };
+
   // Check if V is fabs(X). Sign operations on X are removed from the operand of
   // fabs, and the fabs is folded if X is constant.
   auto IsFAbsOf = [&](SDValue V, SDValue X) {
     X = StripSignOps(X);
     return (V.getOpcode() == ISD::FABS && StripSignOps(V) == X) ||
-           V == DAG.FoldConstantArithmetic(ISD::FABS, SDLoc(X), VT, {X});
+           IsConstantFAbsOf(V, X);
   };
 
   // Check if Cond is true iff X has the larger (or smaller) magnitude than Y.

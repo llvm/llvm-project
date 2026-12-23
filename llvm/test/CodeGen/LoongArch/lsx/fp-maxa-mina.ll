@@ -613,13 +613,8 @@ entry:
 define <2 x float> @fmaxa_const_v2f32(<2 x float> %a) nounwind {
 ; CHECK-LABEL: fmaxa_const_v2f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    vldi $vr2, -1424
-; CHECK-NEXT:    vfmax.s $vr3, $vr0, $vr2
-; CHECK-NEXT:    vfcmp.clt.s $vr4, $vr1, $vr2
-; CHECK-NEXT:    vbitsel.v $vr3, $vr3, $vr2, $vr4
-; CHECK-NEXT:    vfcmp.clt.s $vr1, $vr2, $vr1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr3, $vr0, $vr1
+; CHECK-NEXT:    vldi $vr1, -1424
+; CHECK-NEXT:    vfmaxa.s $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %a)
@@ -634,14 +629,8 @@ entry:
 define <2 x float> @fmina_negative_const_v2f32(<2 x float> %a) nounwind {
 ; CHECK-LABEL: fmina_negative_const_v2f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    vldi $vr2, -3136
-; CHECK-NEXT:    vfmin.s $vr3, $vr0, $vr2
-; CHECK-NEXT:    vldi $vr4, -3264
-; CHECK-NEXT:    vfcmp.clt.s $vr5, $vr4, $vr1
-; CHECK-NEXT:    vbitsel.v $vr2, $vr3, $vr2, $vr5
-; CHECK-NEXT:    vfcmp.clt.s $vr1, $vr1, $vr4
-; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr0, $vr1
+; CHECK-NEXT:    vldi $vr1, -3136
+; CHECK-NEXT:    vfmina.s $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <2 x float> @llvm.fabs.v2f32(<2 x float> %a)
@@ -658,14 +647,7 @@ define <3 x float> @fmaxa_nonsplat_const_v3f32(<3 x float> %a) nounwind {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI33_0)
 ; CHECK-NEXT:    vld $vr1, $a0, %pc_lo12(.LCPI33_0)
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI33_1)
-; CHECK-NEXT:    vld $vr2, $a0, %pc_lo12(.LCPI33_1)
-; CHECK-NEXT:    vbitclri.w $vr3, $vr0, 31
-; CHECK-NEXT:    vfmax.s $vr4, $vr0, $vr1
-; CHECK-NEXT:    vfcmp.clt.s $vr5, $vr3, $vr2
-; CHECK-NEXT:    vbitsel.v $vr1, $vr4, $vr1, $vr5
-; CHECK-NEXT:    vfcmp.clt.s $vr2, $vr2, $vr3
-; CHECK-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr2
+; CHECK-NEXT:    vfmaxa.s $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <3 x float> @llvm.fabs.v3f32(<3 x float> %a)
@@ -683,14 +665,7 @@ define <4 x float> @fmaxa_poison_const_v4f32(<4 x float> %a) nounwind {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI34_0)
 ; CHECK-NEXT:    vld $vr1, $a0, %pc_lo12(.LCPI34_0)
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI34_1)
-; CHECK-NEXT:    vld $vr2, $a0, %pc_lo12(.LCPI34_1)
-; CHECK-NEXT:    vbitclri.w $vr3, $vr0, 31
-; CHECK-NEXT:    vfmax.s $vr4, $vr0, $vr1
-; CHECK-NEXT:    vfcmp.clt.s $vr5, $vr3, $vr2
-; CHECK-NEXT:    vbitsel.v $vr1, $vr4, $vr1, $vr5
-; CHECK-NEXT:    vfcmp.clt.s $vr2, $vr2, $vr3
-; CHECK-NEXT:    vbitsel.v $vr0, $vr1, $vr0, $vr2
+; CHECK-NEXT:    vfmaxa.s $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <4 x float> @llvm.fabs.v4f32(<4 x float> %a)
