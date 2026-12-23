@@ -156,6 +156,18 @@ static PTOP_LEVEL_EXCEPTION_FILTER OldFilter = NULL;
 /// The function to call on "SIGPIPE" (one-time use only).
 static std::atomic<void (*)()> OneShotPipeSignalFunction(nullptr);
 
+static std::atomic<DWORD> FatalSignalHandlerThread(0);
+
+static void recordFatalSignalHandlerThread() {
+  FatalSignalHandlerThread.store(::GetCurrentThreadId(),
+                                 std::memory_order_relaxed);
+}
+
+static bool isFatalSignalHandlerThread() {
+  return FatalSignalHandlerThread.load(std::memory_order_relaxed) ==
+         ::GetCurrentThreadId();
+}
+
 // Windows creates a new thread to execute the console handler when an event
 // (such as CTRL/C) occurs.  This causes concurrency issues with the above
 // globals which this critical section addresses.
@@ -802,6 +814,9 @@ static LONG WINAPI LLVMUnhandledExceptionFilter(LPEXCEPTION_POINTERS ep) {
   // Let's not interfere with stack trace symbolication and friends.
   auto BypassSandbox = sys::sandbox::scopedDisable();
 
+  setFatalSignalHandlerRunning();
+  llvm::scope_exit Clear(clearFatalSignalHandlerRunning);
+
   Cleanup(true);
 
   // Write out the exception code.
@@ -842,6 +857,8 @@ static BOOL WINAPI LLVMConsoleCtrlHandler(DWORD dwCtrlType) {
 
   // We are running in our very own thread, courtesy of Windows.
   EnterCriticalSection(&CriticalSection);
+  setFatalSignalHandlerRunning();
+  llvm::scope_exit Clear(clearFatalSignalHandlerRunning);
   // This function is only ever called when a CTRL-C or similar control signal
   // is fired. Killing a process in this way is normal, so don't trigger the
   // signal handlers.
@@ -855,6 +872,7 @@ static BOOL WINAPI LLVMConsoleCtrlHandler(DWORD dwCtrlType) {
   if (IF) {
     // Note: if the interrupt function throws an exception, there is nothing
     // to catch it in this thread so it will kill the process.
+    clearFatalSignalHandlerRunning();
     IF(); // Run it now.
     LeaveCriticalSection(&CriticalSection);
     return TRUE; // Don't kill the process.
