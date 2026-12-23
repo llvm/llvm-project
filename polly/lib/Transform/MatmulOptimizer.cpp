@@ -474,29 +474,28 @@ static bool containsOnlyMatrMultAcc(isl::map PartialSchedule,
   return true;
 }
 
-/// Check for dependencies corresponding to the matrix multiplication.
+/// Check that all dependences within the statement follow the reduction
+/// from S(..., k, ...) to S(..., k + 1, ...).
 ///
-/// Check that there is only true dependence of the form
-/// S(..., k, ...) -> S(..., k + 1, …), where S is the SCoP statement
-/// represented by @p Schedule and k is @p Pos. Such a dependence corresponds
-/// to the dependency produced by the matrix multiplication.
-///
-/// @param  Schedule The schedule of the SCoP statement.
-/// @param  D The SCoP dependencies.
-/// @param  Pos The parameter to describe an acceptable true dependence.
-///             In case it has a negative value, try to determine its
-///             acceptable value.
-/// @return True in case dependencies correspond to the matrix multiplication
-///         and false, otherwise.
+/// @param Schedule The schedule of the SCoP statement.
+/// @param D The SCoP dependences.
+/// @param Pos The position of k, inferred from the dependences if negative.
 static bool containsOnlyMatMulDep(isl::map Schedule, const Dependences *D,
                                   int &Pos) {
-  isl::union_map Dep = D->getDependences(Dependences::TYPE_RAW);
-  isl::union_map Red = D->getDependences(Dependences::TYPE_RED);
-  if (!Red.is_null())
-    Dep = Dep.unite(Red);
-  auto DomainSpace = Schedule.get_space().domain();
-  auto Space = DomainSpace.map_from_domain_and_range(DomainSpace);
-  auto Deltas = Dep.extract_map(Space).deltas();
+  isl::space Space = Schedule.get_space().domain().map_from_set();
+  isl::map Flow =
+      D->getDependences(Dependences::TYPE_RAW | Dependences::TYPE_RED)
+          .extract_map(Space);
+
+  // If an input overlaps the result, tiling can move a write before a
+  // read of the same element in another row.
+  isl::map AntiAndOutput =
+      D->getDependences(Dependences::TYPE_WAR | Dependences::TYPE_WAW)
+          .extract_map(Space);
+  if (!AntiAndOutput.is_subset(Flow).is_true())
+    return false;
+
+  isl::set Deltas = Flow.deltas();
   int DeltasDimNum = unsignedFromIslSize(Deltas.dim(isl::dim::set));
   for (int i = 0; i < DeltasDimNum; i++) {
     auto Val = Deltas.plain_get_val_if_fixed(isl::dim::set, i);
@@ -518,9 +517,7 @@ static bool containsOnlyMatMulDep(isl::map Schedule, const Dependences *D,
 ///    memory and has the form S(..., i1, ..., i2, ...) -> M(i1, i2) or
 ///    S(..., i2, ..., i1, ...) -> M(i1, i2), where S is the SCoP statement
 ///    under consideration.
-/// 2. There is only one loop-carried true dependency, and it has the
-///    form S(..., i3, ...) -> S(..., i3 + 1, ...), and there are no
-///    loop-carried or anti dependencies.
+/// 2. All loop-carried dependences follow the reduction along i3.
 /// 3. SCoP contains three access relations, MA2, MA3, and MA4 that represent
 ///    reading from memory and have the form S(..., i3, ...) -> M(i1, i3),
 ///    S(..., i3, ...) -> M(i3, i2), S(...) -> M(i1, i2), respectively,

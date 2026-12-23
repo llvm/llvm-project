@@ -16,6 +16,18 @@
 ; RUN: sed 's/%k, 1024$/%k, 512/' %t | %{ast} %{L1}=32768 %{L2}=262144 | %{generic}
 ; RUN: %{ast} %{L1}=32768 %{L2}=262144 < %s | %{generic}
 ;
+; For 1024 <= i < 1536, the read of C[2048*i+k] must precede the
+; write to C[1024*(2*i)+k] in row 2*i. A stride of 3072 puts the
+; reads beyond the output range even with the same base pointer.
+; Keep the exact dependences so the scheduler can form a single band.
+; RUN: sed -e 's/icmp slt i64 %i, %rows/icmp sge i64 %i, 1024/' \
+; RUN:     -e 's/%inext, 1024/%inext, 3072/' \
+; RUN:     -e '/%a.row =/s/1024/2048/' -e 's/ptr %A, i64 %a.index/ptr %C, i64 %a.index/' \
+; RUN:     %s > %t.shared
+; DEFINE: %{shared} = %{ast} %{L1}=32768 %{L2}=262144 -plugin-arg=Polly,-polly-opt-simplify-deps=no
+; RUN: %{shared} < %t.shared | %{generic}
+; RUN: sed '/%a.row =/s/2048/3072/' %t.shared | %{shared} | %{direct}
+;
 ; C[1024*i+j] += A[1024*i+k] * B[1024*k+j].
 ; The direct kernel uses cache and register tiles and has no packing copies.
 ; A 256-row panel of doubles fits exactly in the 256 KiB L2 at 128 columns.
