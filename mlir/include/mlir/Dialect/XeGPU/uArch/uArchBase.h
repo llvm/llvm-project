@@ -45,6 +45,7 @@ enum class InstructionKind {
   Subgroup2DBlockStore,            // Subgroup-level 2D block write instruction
   Subgroup2DBlockLoad,             // Subgroup-level 2D block load instruction
   Subgroup2DBlockPrefetch, // Subgroup-level 2D block prefetch instruction
+  Subgroup1DBlockLoad,     // Subgroup-level 1D block read instruction
   StoreScatter,            // Lane-level store (scalar, vector)
   LoadGather,              // Lane-level load (scalar, vector)
 };
@@ -74,6 +75,8 @@ struct Instruction {
       return "load_nd";
     case InstructionKind::Subgroup2DBlockPrefetch:
       return "prefetch_nd";
+    case InstructionKind::Subgroup1DBlockLoad:
+      return "load_nd_1d";
     case InstructionKind::StoreScatter:
       return "store";
     case InstructionKind::LoadGather:
@@ -266,7 +269,7 @@ struct StoreScatterInstruction
 //===----------------------------------------------------------------------===//
 // SPIRV / OpenCL-extension subgroup instructions
 //
-// These come from cl_intel_subgroup_2d_block_io and
+// These come from cl_intel_subgroups, cl_intel_subgroup_2d_block_io and
 // cl_intel_subgroup_matrix_multiply_accumulate. A uArch only needs to
 // subclass when it diverges from the extension defaults.
 //===----------------------------------------------------------------------===//
@@ -403,6 +406,27 @@ protected:
       return it->second;
     return std::nullopt;
   }
+};
+
+// A subgroup 1D block read. It has no boundary check. With one element per
+// lane, lane i reads element i of a contiguous range.
+struct Subgroup1DBlockLoadInstruction : public Instruction {
+  Subgroup1DBlockLoadInstruction()
+      : Instruction(InstructionKind::Subgroup1DBlockLoad,
+                    InstructionScope::Subgroup) {}
+  static bool classof(const Instruction *B) {
+    return B->getInstructionKind() == InstructionKind::Subgroup1DBlockLoad;
+  }
+  // Source:
+  // https://registry.khronos.org/OpenCL/extensions/intel/cl_intel_subgroups.html
+  // and the char, short and long variants of that extension.
+  // Bit widths of the elements the read supports.
+  llvm::ArrayRef<int> getSupportedElementBitWidths() const {
+    static const int kBitWidths[] = {8, 16, 32, 64};
+    return kBitWidths;
+  }
+  // The read address must be a multiple of this many bytes.
+  int getAddressAlignmentBytes() const { return 4; }
 };
 
 struct SubgroupMatrixMultiplyAcc : public Instruction,

@@ -1375,6 +1375,79 @@ static bool is2DBlockLoadable(PatternRewriter &rewriter,
       readOp.getVectorType().getElementType(), hasTranspose);
 }
 
+// Returns true if the target's 1D block read can fetch the `tileShape` tile of
+// a non-SLM transfer_read. This is a one-row tile of sub-byte elements with one
+// byte per lane, which is too narrow for a 2D block load: on 16 lanes, a
+// 1x32xi4 row is 16 bytes. Lane i gets byte i, so it holds elements 2i and 2i
+// + 1. The 1D block read has no boundary check, so the read must be in bounds
+// and not masked. Its address must be aligned. The static parts of the address
+// are checked: the memref offset, the strides of the outer dims and the column.
+// The dynamic parts are assumed to be aligned, as the base pointer is.
+static bool is1DBlockLoadable(vector::TransferReadOp readOp,
+                              const TransferMask &xferMask,
+                              ArrayRef<int64_t> tileShape) {
+  if (tileShape.size() != 2 || tileShape[0] != 1)
+    return false;
+  if (readOp.hasOutOfBoundsDim() || xferMask.maskingOp)
+    return false;
+  Type elemTy = readOp.getVectorType().getElementType();
+  if (!elemTy.isIntOrFloat())
+    return false;
+  int64_t bits = elemTy.getIntOrFloatBitWidth();
+  if (bits >= 8 || 8 % bits != 0)
+    return false;
+
+  const xegpu::uArch::uArch *uArch =
+      xegpu::uArch::getUArch(xegpu::getChipStr(readOp).value_or(""));
+  if (!uArch ||
+      !uArch->isSupportedInstruction(
+          xegpu::uArch::InstructionKind::Subgroup1DBlockLoad) ||
+      !uArch->isSupportedInstruction(
+          xegpu::uArch::InstructionKind::Subgroup2DBlockLoad))
+    return false;
+  // The 2D block load table tells which sub-byte types the target supports.
+  // The 1D block read itself reads bytes.
+  const auto *blockLoad2D =
+      cast<xegpu::uArch::Subgroup2DBlockLoadInstruction>(uArch->getInstruction(
+          xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
+  if (!blockLoad2D->getBlockWidthHeightCount(elemTy))
+    return false;
+  // Each lane reads one byte.
+  const auto *blockLoad1D =
+      cast<xegpu::uArch::Subgroup1DBlockLoadInstruction>(uArch->getInstruction(
+          xegpu::uArch::InstructionKind::Subgroup1DBlockLoad));
+  if (!llvm::is_contained(blockLoad1D->getSupportedElementBitWidths(), 8) ||
+      tileShape[1] * bits != uArch->getSubgroupSize() * 8)
+    return false;
+
+  int64_t alignElems = blockLoad1D->getAddressAlignmentBytes() * 8 / bits;
+  auto isAligned = [&](int64_t numElems) {
+    return ShapedType::isDynamic(numElems) || numElems % alignElems == 0;
+  };
+  auto memrefTy = cast<MemRefType>(readOp.getShapedType());
+  SmallVector<int64_t> strides;
+  int64_t offset;
+  if (failed(memrefTy.getStridesAndOffset(strides, offset)) ||
+      !isAligned(offset) ||
+      !llvm::all_of(ArrayRef<int64_t>(strides).drop_back(), isAligned))
+    return false;
+  std::optional<int64_t> column =
+      getConstantIntValue(readOp.getIndices().back());
+  return !column || isAligned(*column);
+}
+
+// Returns true if a block load of the target can fetch the `tileShape` tile of
+// a non-SLM transfer_read: its 2D block load (see is2DBlockLoadable) or its 1D
+// block read (see is1DBlockLoadable).
+static bool isBlockLoadable(PatternRewriter &rewriter,
+                            vector::TransferReadOp readOp,
+                            TransferMask &xferMask, ArrayRef<int64_t> tileShape,
+                            bool hasTranspose = false) {
+  return is2DBlockLoadable(rewriter, readOp, xferMask, tileShape,
+                           hasTranspose) ||
+         is1DBlockLoadable(readOp, xferMask, tileShape);
+}
+
 // Returns true if the target's 2D block store can write the tile of a non-SLM
 // transfer_write:
 //  - the element type is a scalar int or float;
@@ -1406,9 +1479,9 @@ static bool is2DBlockStorable(PatternRewriter &rewriter,
 }
 
 // Gives a 1D transfer_read the leading unit dimension an nd block load needs
-// (see lowerToUnitDimRead). Only worth it where the target's 2D block load can
-// access the resulting <1xN> tile; otherwise TransferReadLowering takes the 1D
-// vector as is on the scattered path.
+// (see lowerToUnitDimRead). Only worth it where a block load of the target can
+// access the resulting <1xN> tile (see isBlockLoadable); otherwise
+// TransferReadLowering takes the 1D vector as is on the scattered path.
 struct PromoteTransferReadToUnitDim
     : public OpRewritePattern<vector::TransferReadOp> {
   using Base::Base;
@@ -1432,10 +1505,9 @@ struct PromoteTransferReadToUnitDim
     if (vecTy.getNumElements() == 1 && isUsedAsScalar(readOp.getResult()))
       return rewriter.notifyMatchFailure(readOp, "Used as a scalar");
     TransferMask xferMask = getTransferMask(readOp);
-    if (!is2DBlockLoadable(rewriter, readOp, xferMask,
-                           {1, vecTy.getDimSize(0)}))
+    if (!isBlockLoadable(rewriter, readOp, xferMask, {1, vecTy.getDimSize(0)}))
       return rewriter.notifyMatchFailure(
-          readOp, "<1xN> tile is not accessible by a 2D block load");
+          readOp, "<1xN> tile is not accessible by a block load");
 
     return lowerToUnitDimRead(readOp, xferMask, rewriter);
   }
@@ -1492,15 +1564,14 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
                                     descShape[descShape.size() - 2] != 1;
 
     // Prefer an nd block load. It requires a non-SLM vector of rank >= 2, a
-    // map the block load can realize, and a read the target's 2D block load
-    // can fetch (see is2DBlockLoadable). 1D vectors use the scattered
-    // xegpu.load path instead, which has a richer interface (e.g. layout
-    // capabilities).
+    // map the block load can realize, and a read a block load of the target
+    // can fetch (see isBlockLoadable). 1D vectors use the scattered xegpu.load
+    // path instead, which has a richer interface (e.g. layout capabilities).
     bool canLowerToLoadNd =
         !isSharedMemory && loadedVecTy.getRank() > 1 &&
         (readMap.isMinorIdentity() || isTransposeLoad) &&
-        is2DBlockLoadable(rewriter, readOp, xferMask, descShape,
-                          /*hasTranspose=*/needsTransposedBlockLoad);
+        isBlockLoadable(rewriter, readOp, xferMask, descShape,
+                        /*hasTranspose=*/needsTransposedBlockLoad);
 
     // The block boundary check takes the place of the mask; no other path
     // takes one.

@@ -69,11 +69,12 @@ inline llvm::ArrayRef<const Instruction *> getXe3pInstructionRegistry() {
   static const Subgroup2DBlockLoadInstruction loadNdInst;
   static const Subgroup2DBlockStoreInstruction storeNdInst;
   static const Subgroup2DBlockPrefetchInstruction prefetchNdInst;
+  static const Subgroup1DBlockLoadInstruction blockLoad1DInst;
   static const StoreScatterInstruction storeScatterInst;
   static const LoadGatherInstruction loadGatherInst;
   static const Instruction *arr[] = {
-      &dpasInst,       &dpasMxInst,       &loadNdInst,    &storeNdInst,
-      &prefetchNdInst, &storeScatterInst, &loadGatherInst};
+      &dpasInst,       &dpasMxInst,      &loadNdInst,       &storeNdInst,
+      &prefetchNdInst, &blockLoad1DInst, &storeScatterInst, &loadGatherInst};
   return arr;
 }
 } // namespace detail

@@ -2,22 +2,58 @@
 // RUN: mlir-opt %s -convert-vector-to-xegpu -split-input-file | FileCheck %s --check-prefixes=LOAD-GATHER,CHECK
 
 gpu.module @xevm_module {
-gpu.func @load_1D_vector(%source: memref<8x16x32xf32>, %offset: index) -> vector<16xf32> {
+gpu.func @load_1D_vector(%source: memref<8x16x32xf32>, %offset: index,
+    %source_i4: memref<16x128xi4>,
+    %source_i4_off: memref<16x120xi4, strided<[128, 1], offset: 8>>,
+    %source_i4_dyn: memref<16x120xi4, strided<[?, 1], offset: ?>>)
+    -> (vector<16xf32>, vector<32xi4>, vector<32xi4>, vector<32xi4>,
+        vector<32xi4>) {
   %c0 = arith.constant 0.0 : f32
   %0 = vector.transfer_read %source[%offset, %offset, %offset], %c0
     {in_bounds = [true]} : memref<8x16x32xf32>, vector<16xf32>
-  gpu.return %0 : vector<16xf32>
+  %c0_i4 = arith.constant 0 : i4
+  %c8 = arith.constant 8 : index
+  %1 = vector.transfer_read %source_i4[%offset, %offset], %c0_i4
+    {in_bounds = [true]} : memref<16x128xi4>, vector<32xi4>
+  %2 = vector.transfer_read %source_i4[%offset, %c8], %c0_i4
+    {in_bounds = [true]} : memref<16x128xi4>, vector<32xi4>
+  %3 = vector.transfer_read %source_i4_off[%offset, %offset], %c0_i4
+    {in_bounds = [true]}
+    : memref<16x120xi4, strided<[128, 1], offset: 8>>, vector<32xi4>
+  %4 = vector.transfer_read %source_i4_dyn[%offset, %offset], %c0_i4
+    {in_bounds = [true]}
+    : memref<16x120xi4, strided<[?, 1], offset: ?>>, vector<32xi4>
+  gpu.return %0, %1, %2, %3, %4 : vector<16xf32>, vector<32xi4>, vector<32xi4>,
+    vector<32xi4>, vector<32xi4>
 }
 
+// On 16 lanes, a 32 x i4 row is one byte per lane, narrower than any 2D block.
+// It is read with the 1D block read, which needs an in-bounds read and a
+// 4-byte aligned address. Column 8 and memref offset 8 each add 4 bytes. A
+// dynamic column, offset or stride is assumed to be aligned.
 // LOAD-ND-LABEL:  @load_1D_vector(
 // LOAD-ND-SAME:   %[[SRC:.+]]: memref<8x16x32xf32>,
 // LOAD-ND-SAME:   %[[OFFSET:.+]]: index
+// LOAD-ND-SAME:   %[[SRC_I4:[a-zA-Z0-9_]+]]: memref<16x128xi4>
+// LOAD-ND-SAME:   %[[SRC_I4_OFF:[a-zA-Z0-9_]+]]: memref<16x120xi4, strided<[128, 1], offset: 8>>
+// LOAD-ND-SAME:   %[[SRC_I4_DYN:[a-zA-Z0-9_]+]]: memref<16x120xi4, strided<[?, 1], offset: ?>>
 // LOAD-ND:        %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[OFFSET]], 0, 0] [1, 16, 32] [1, 1, 1]
 // LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[COLLAPSED]]
 // LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x16xf32, #xegpu.block_tdesc_attr<boundary_check = false>>
 // LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[OFFSET]], %[[OFFSET]]]
 // LOAD-ND-SAME:     -> vector<1x16xf32>
 // LOAD-ND:        %[[RES:.+]] = vector.shape_cast %[[VEC]] : vector<1x16xf32> to vector<16xf32>
+// LOAD-ND:        %[[DESC_I4:.+]] = xegpu.create_nd_tdesc %[[SRC_I4]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+// LOAD-ND:        xegpu.load_nd %[[DESC_I4]][%[[OFFSET]], %[[OFFSET]]]
+// LOAD-ND-SAME:     -> vector<1x32xi4>
+// LOAD-ND:        %[[DESC_I4_C8:.+]] = xegpu.create_nd_tdesc %[[SRC_I4]]
+// LOAD-ND:        xegpu.load_nd %[[DESC_I4_C8]][%[[OFFSET]], 8]
+// LOAD-ND-SAME:     -> vector<1x32xi4>
+// LOAD-ND:        xegpu.create_nd_tdesc %[[SRC_I4_OFF]]
+// LOAD-ND:        xegpu.load_nd {{.*}} -> vector<1x32xi4>
+// LOAD-ND:        xegpu.create_nd_tdesc %[[SRC_I4_DYN]]
+// LOAD-ND:        xegpu.load_nd {{.*}} -> vector<1x32xi4>
 // LOAD-ND:        return %[[RES]]
 
 // LOAD-GATHER-LABEL:  @load_1D_vector(
@@ -31,24 +67,64 @@ gpu.func @load_1D_vector(%source: memref<8x16x32xf32>, %offset: index) -> vector
 // LOAD-GATHER:        %[[COLLAPSE:.+]] = memref.extract_aligned_pointer_as_index %[[SRC]] : memref<8x16x32xf32> -> index
 // LOAD-GATHER:        %[[COLLAPSE_I:.+]] = arith.index_cast %[[COLLAPSE]] : index to i64
 // LOAD-GATHER:        %[[VEC:.+]] = xegpu.load %[[COLLAPSE_I]]{{\[}}%[[IDX]]{{\]}}, %[[CST]] : i64, vector<16xindex>, vector<16xi1> -> vector<16xf32>
+// LOAD-GATHER-NOT:    xegpu.load_nd
+// LOAD-GATHER-COUNT-4: xegpu.load {{.*}} -> vector<32xi4>
 }
 
 // -----
 gpu.module @xevm_module {
 gpu.func @load_1D_vector_unsupported_block_width(%source: memref<8x16x32xf32>,
-    %offset: index) -> vector<8xf32> {
+    %offset: index, %source_i4: memref<16x128xi4>,
+    %source_i4_off: memref<16x120xi4, strided<[128, 1], offset: 2>>,
+    %source_i4_3d: memref<2x16x128xi4, strided<[2050, 128, 1]>>)
+    -> (vector<8xf32>, vector<32xi4>, vector<32xi4>, vector<16xi4>,
+        vector<32xi4>, vector<32xi4>) {
   %c0 = arith.constant 0.0 : f32
   %0 = vector.transfer_read %source[%offset, %offset, %offset], %c0
     {in_bounds = [true]} : memref<8x16x32xf32>, vector<8xf32>
-  gpu.return %0 : vector<8xf32>
+  %c0_i4 = arith.constant 0 : i4
+  %c2 = arith.constant 2 : index
+  %1 = vector.transfer_read %source_i4[%offset, %c2], %c0_i4
+    {in_bounds = [true]} : memref<16x128xi4>, vector<32xi4>
+  %2 = vector.transfer_read %source_i4[%offset, %offset], %c0_i4
+    {in_bounds = [false]} : memref<16x128xi4>, vector<32xi4>
+  %3 = vector.transfer_read %source_i4[%offset, %offset], %c0_i4
+    {in_bounds = [true]} : memref<16x128xi4>, vector<16xi4>
+  %4 = vector.transfer_read %source_i4_off[%offset, %offset], %c0_i4
+    {in_bounds = [true]}
+    : memref<16x120xi4, strided<[128, 1], offset: 2>>, vector<32xi4>
+  %5 = vector.transfer_read %source_i4_3d[%offset, %offset, %offset], %c0_i4
+    {in_bounds = [true]}
+    : memref<2x16x128xi4, strided<[2050, 128, 1]>>, vector<32xi4>
+  gpu.return %0, %1, %2, %3, %4, %5
+    : vector<8xf32>, vector<32xi4>, vector<32xi4>, vector<16xi4>,
+      vector<32xi4>, vector<32xi4>
 }
 
 // Borrowing a unit dimension would ask for a <1x8> f32 tile, and a 2D block
 // load needs a block width that is a multiple of 16 f32 elements, so the 1D
 // transfer stays on the scattered path even with block-load support.
+// The 32 x i4 rows are one byte per lane, but the 1D block read cannot serve
+// them either. It has no boundary check, so it cannot take a read that may go
+// out of bounds. Its address must be 4-byte aligned. Column 2 and memref
+// offset 2 each add 1 byte. The outer stride of 2050 elements can add an odd
+// number of bytes.
+// A 16 x i4 row is half a byte per lane.
 // CHECK-LABEL:  @load_1D_vector_unsupported_block_width(
 // CHECK-NOT:    xegpu.load_nd
 // CHECK:        xegpu.load {{.*}} : i64, vector<8xindex>, vector<8xi1> -> vector<8xf32>
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} : i64, vector<32xindex>, vector<32xi1> -> vector<32xi4>
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} : i64, vector<32xindex>, vector<32xi1> -> vector<32xi4>
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} : i64, vector<16xindex>, vector<16xi1> -> vector<16xi4>
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} : i64, vector<32xindex>, vector<32xi1> -> vector<32xi4>
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} : i64, vector<32xindex>, vector<32xi1> -> vector<32xi4>
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        gpu.return
 }
 
 // -----
@@ -1423,7 +1499,8 @@ gpu.func @no_load_masked_addrspace3(%source: memref<64x64xf32, 3>,
 // mask that only disables out-of-bounds lanes is then dropped like a 2D one.
 gpu.module @xevm_module {
 gpu.func @load_masked_1D_vector(%source: memref<8x?xf32>,
-    %i: index, %j: index) -> vector<16xf32> {
+    %i: index, %j: index, %source_i4: memref<16x128xi4>, %active_i4: index)
+    -> (vector<16xf32>, vector<32xi4>) {
   %c1 = arith.constant 1 : index
   %cst = arith.constant 0.0 : f32
   %dim = memref.dim %source, %c1 : memref<8x?xf32>
@@ -1433,21 +1510,33 @@ gpu.func @load_masked_1D_vector(%source: memref<8x?xf32>,
     vector.transfer_read %source[%i, %j], %cst {in_bounds = [true]}
       : memref<8x?xf32>, vector<16xf32>
   } : vector<16xi1> -> vector<16xf32>
-  gpu.return %0 : vector<16xf32>
+  %pad_i4 = arith.constant 0 : i4
+  %mask_i4 = vector.create_mask %active_i4 : vector<32xi1>
+  %1 = vector.mask %mask_i4 {
+    vector.transfer_read %source_i4[%i, %j], %pad_i4 {in_bounds = [true]}
+      : memref<16x128xi4>, vector<32xi4>
+  } : vector<32xi1> -> vector<32xi4>
+  gpu.return %0, %1 : vector<16xf32>, vector<32xi4>
 }
 
 // LOAD-ND-LABEL:  @load_masked_1D_vector(
-// LOAD-ND-SAME:   %[[SRC:.+]]: memref<8x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<8x?xf32>, %[[I:[a-zA-Z0-9_]+]]: index, %[[J:[a-zA-Z0-9_]+]]: index
 // LOAD-ND-NOT:    vector.mask
 // LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
 // LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x16xf32>{{$}}
 // LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<1x16xf32>
 // LOAD-ND:        %[[RES:.+]] = vector.shape_cast %[[VEC]] : vector<1x16xf32> to vector<16xf32>
+// A masked i4 row stays as it is: the 1D block read has no boundary check
+// that could stand in for the mask.
+// LOAD-ND:        vector.mask
+// LOAD-ND:          vector.transfer_read {{.*}} : memref<16x128xi4>, vector<32xi4>
 // LOAD-ND:        return %[[RES]]
 
 // LOAD-GATHER-LABEL:  @load_masked_1D_vector(
 // LOAD-GATHER:        vector.mask
 // LOAD-GATHER:          vector.transfer_read {{.*}} : memref<8x?xf32>, vector<16xf32>
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read {{.*}} : memref<16x128xi4>, vector<32xi4>
 }
 
 // -----
