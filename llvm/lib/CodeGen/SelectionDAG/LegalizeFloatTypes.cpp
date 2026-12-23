@@ -1576,7 +1576,6 @@ void DAGTypeLegalizer::ExpandFloatResult(SDNode *N, unsigned ResNo) {
 
   case ISD::ConstantFP: ExpandFloatRes_ConstantFP(N, Lo, Hi); break;
   case ISD::AssertNoFPClass: ExpandFloatRes_AssertNoFPClass(N, Lo, Hi); break;
-  case ISD::FABS:       ExpandFloatRes_FABS(N, Lo, Hi); break;
   case ISD::STRICT_FMINNUM:
   case ISD::FMINNUM:    ExpandFloatRes_FMINNUM(N, Lo, Hi); break;
   case ISD::STRICT_FMAXNUM:
@@ -1596,6 +1595,7 @@ void DAGTypeLegalizer::ExpandFloatResult(SDNode *N, unsigned ResNo) {
   case ISD::FCBRT:      ExpandFloatRes_FCBRT(N, Lo, Hi); break;
   case ISD::STRICT_FCEIL:
   case ISD::FCEIL:      ExpandFloatRes_FCEIL(N, Lo, Hi); break;
+  case ISD::FABS:
   case ISD::FCOPYSIGN:  ExpandFloatRes_FCOPYSIGN(N, Lo, Hi); break;
   case ISD::STRICT_FCOS:
   case ISD::FCOS:       ExpandFloatRes_FCOS(N, Lo, Hi); break;
@@ -1759,20 +1759,6 @@ void DAGTypeLegalizer::ExpandFloatRes_UnaryWithTwoFPResults(
   }
 }
 
-void DAGTypeLegalizer::ExpandFloatRes_FABS(SDNode *N, SDValue &Lo,
-                                           SDValue &Hi) {
-  assert(N->getValueType(0) == MVT::ppcf128 &&
-         "Logic only correct for ppcf128!");
-  SDLoc dl(N);
-  SDValue Tmp;
-  GetExpandedFloat(N->getOperand(0), Lo, Tmp);
-  Hi = DAG.getNode(ISD::FABS, dl, Tmp.getValueType(), Tmp);
-  // Lo = Hi==fabs(Hi) ? Lo : -Lo;
-  Lo = DAG.getSelectCC(dl, Tmp, Hi, Lo,
-                   DAG.getNode(ISD::FNEG, dl, Lo.getValueType(), Lo),
-                   ISD::SETEQ);
-}
-
 void DAGTypeLegalizer::ExpandFloatRes_FMINNUM(SDNode *N, SDValue &Lo,
                                               SDValue &Hi) {
   ExpandFloatRes_Binary(N, RTLIB::getFMIN(N->getValueType(0)), Lo, Hi);
@@ -1836,9 +1822,13 @@ void DAGTypeLegalizer::ExpandFloatRes_FCOPYSIGN(SDNode *N,
   assert(N->getValueType(0) == MVT::ppcf128 &&
          "Logic only correct for ppcf128!");
   SDLoc dl(N);
+  // fabs(x) is copysign(x, +0.0).
+  SDValue Sign = N->getOpcode() == ISD::FABS
+                     ? DAG.getConstantFP(0.0, dl, MVT::f64)
+                     : N->getOperand(1);
   SDValue OrigHi;
   GetExpandedFloat(N->getOperand(0), Lo, OrigHi);
-  Hi = DAG.getNode(ISD::FCOPYSIGN, dl, MVT::f64, OrigHi, N->getOperand(1));
+  Hi = DAG.getNode(ISD::FCOPYSIGN, dl, MVT::f64, OrigHi, Sign);
 
   // A double-double is Hi + Lo, so if Hi flips sign, so must Lo.
   SDValue Flip =

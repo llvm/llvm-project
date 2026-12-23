@@ -346,30 +346,25 @@ entry:
 define ppc_fp128 @copysign_signmask(ppc_fp128 %x, i1 %s) {
 ; LE-LABEL: copysign_signmask:
 ; LE:       # %bb.0: # %entry
-; LE-NEXT:    fmr 0, 1
+; LE-NEXT:    mffprd 4, 1
+; LE-NEXT:    mffprd 3, 2
+; LE-NEXT:    rldicr 4, 4, 0, 0
 ; LE-NEXT:    xsabsdp 1, 1
-; LE-NEXT:    xscmpudp 0, 0, 1
-; LE-NEXT:    beqlr 0
-; LE-NEXT:  # %bb.1: # %entry
-; LE-NEXT:    xsnegdp 2, 2
+; LE-NEXT:    xor 3, 3, 4
+; LE-NEXT:    mtfprd 2, 3
 ; LE-NEXT:    blr
 ;
 ; BE-LABEL: copysign_signmask:
 ; BE:       # %bb.0: # %entry
-; BE-NEXT:    fabs 0, 1
-; BE-NEXT:    fcmpu 0, 1, 0
-; BE-NEXT:    beq 0, .LBB6_2
-; BE-NEXT:  # %bb.1: # %entry
-; BE-NEXT:    fneg 2, 2
-; BE-NEXT:  .LBB6_2: # %entry
 ; BE-NEXT:    stfd 2, -24(1)
-; BE-NEXT:    stfd 0, -32(1)
+; BE-NEXT:    stfd 1, -32(1)
 ; BE-NEXT:    ld 4, -32(1)
-; BE-NEXT:    sldi 5, 5, 63
 ; BE-NEXT:    ld 3, -24(1)
-; BE-NEXT:    or 4, 4, 5
+; BE-NEXT:    rldicr 6, 4, 0, 0
+; BE-NEXT:    rldimi 4, 5, 63, 0
+; BE-NEXT:    xor 3, 3, 6
 ; BE-NEXT:    std 4, -16(1)
-; BE-NEXT:    rldicr 4, 4, 0, 0
+; BE-NEXT:    sldi 4, 5, 63
 ; BE-NEXT:    lfd 1, -16(1)
 ; BE-NEXT:    xor 3, 3, 4
 ; BE-NEXT:    std 3, -8(1)
@@ -378,20 +373,15 @@ define ppc_fp128 @copysign_signmask(ppc_fp128 %x, i1 %s) {
 ;
 ; BE-VSX-LABEL: copysign_signmask:
 ; BE-VSX:       # %bb.0: # %entry
-; BE-VSX-NEXT:    xsabsdp 0, 1
-; BE-VSX-NEXT:    xscmpudp 0, 1, 0
-; BE-VSX-NEXT:    beq 0, .LBB6_2
-; BE-VSX-NEXT:  # %bb.1: # %entry
-; BE-VSX-NEXT:    xsnegdp 2, 2
-; BE-VSX-NEXT:  .LBB6_2: # %entry
 ; BE-VSX-NEXT:    stfd 2, -24(1)
-; BE-VSX-NEXT:    stfd 0, -32(1)
+; BE-VSX-NEXT:    stfd 1, -32(1)
 ; BE-VSX-NEXT:    ld 4, -32(1)
-; BE-VSX-NEXT:    sldi 5, 5, 63
 ; BE-VSX-NEXT:    ld 3, -24(1)
-; BE-VSX-NEXT:    or 4, 4, 5
+; BE-VSX-NEXT:    rldicr 6, 4, 0, 0
+; BE-VSX-NEXT:    rldimi 4, 5, 63, 0
+; BE-VSX-NEXT:    xor 3, 3, 6
 ; BE-VSX-NEXT:    std 4, -16(1)
-; BE-VSX-NEXT:    rldicr 4, 4, 0, 0
+; BE-VSX-NEXT:    sldi 4, 5, 63
 ; BE-VSX-NEXT:    lfd 1, -16(1)
 ; BE-VSX-NEXT:    xor 3, 3, 4
 ; BE-VSX-NEXT:    std 3, -8(1)
@@ -400,45 +390,51 @@ define ppc_fp128 @copysign_signmask(ppc_fp128 %x, i1 %s) {
 ;
 ; BE32-LABEL: copysign_signmask:
 ; BE32:       # %bb.0: # %entry
-; BE32-NEXT:    stwu 1, -80(1)
-; BE32-NEXT:    .cfi_def_cfa_offset 80
+; BE32-NEXT:    stwu 1, -96(1)
+; BE32-NEXT:    .cfi_def_cfa_offset 96
+; BE32-NEXT:    stfd 2, 72(1)
 ; BE32-NEXT:    fabs 0, 1
-; BE32-NEXT:    fcmpu 0, 1, 0
-; BE32-NEXT:    beq 0, .LBB6_2
-; BE32-NEXT:  # %bb.1: # %entry
-; BE32-NEXT:    fneg 2, 2
-; BE32-NEXT:  .LBB6_2: # %entry
-; BE32-NEXT:    stfd 2, 48(1)
+; BE32-NEXT:    lwz 4, 76(1)
 ; BE32-NEXT:    li 7, 0
-; BE32-NEXT:    stfd 0, 56(1)
+; BE32-NEXT:    stfd 1, 80(1)
 ; BE32-NEXT:    slwi 3, 3, 31
-; BE32-NEXT:    lwz 5, 52(1)
-; BE32-NEXT:    lwz 4, 48(1)
-; BE32-NEXT:    lwz 6, 56(1)
-; BE32-NEXT:    stw 7, 44(1)
-; BE32-NEXT:    stw 3, 40(1)
-; BE32-NEXT:    lfd 2, 40(1)
-; BE32-NEXT:    stfd 2, 16(1)
-; BE32-NEXT:    lbz 3, 16(1)
+; BE32-NEXT:    lwz 5, 72(1)
+; BE32-NEXT:    lwz 6, 80(1)
+; BE32-NEXT:    stfd 0, 88(1)
+; BE32-NEXT:    stw 4, 68(1)
+; BE32-NEXT:    lwz 4, 88(1)
+; BE32-NEXT:    xor 6, 6, 4
+; BE32-NEXT:    rlwinm 6, 6, 0, 0, 0
+; BE32-NEXT:    xor 5, 5, 6
+; BE32-NEXT:    stw 5, 64(1)
+; BE32-NEXT:    lfd 2, 64(1)
+; BE32-NEXT:    stfd 2, 40(1)
+; BE32-NEXT:    lwz 6, 44(1)
+; BE32-NEXT:    lwz 5, 40(1)
+; BE32-NEXT:    stw 7, 36(1)
+; BE32-NEXT:    stw 3, 32(1)
+; BE32-NEXT:    lfd 2, 32(1)
+; BE32-NEXT:    stfd 2, 8(1)
+; BE32-NEXT:    lbz 3, 8(1)
 ; BE32-NEXT:    srwi 3, 3, 7
 ; BE32-NEXT:    andi. 3, 3, 1
-; BE32-NEXT:    bc 4, 1, .LBB6_4
-; BE32-NEXT:  # %bb.3:
+; BE32-NEXT:    bc 4, 1, .LBB6_2
+; BE32-NEXT:  # %bb.1:
 ; BE32-NEXT:    fnabs 0, 1
-; BE32-NEXT:  .LBB6_4: # %entry
-; BE32-NEXT:    stfd 0, 32(1)
-; BE32-NEXT:    lwz 3, 36(1)
-; BE32-NEXT:    lwz 7, 32(1)
-; BE32-NEXT:    stw 3, 76(1)
-; BE32-NEXT:    xor 3, 6, 7
+; BE32-NEXT:  .LBB6_2: # %entry
+; BE32-NEXT:    stfd 0, 24(1)
+; BE32-NEXT:    lwz 3, 28(1)
+; BE32-NEXT:    lwz 7, 24(1)
+; BE32-NEXT:    stw 3, 60(1)
+; BE32-NEXT:    xor 3, 4, 7
 ; BE32-NEXT:    rlwinm 3, 3, 0, 0, 0
-; BE32-NEXT:    xor 3, 4, 3
-; BE32-NEXT:    stw 7, 72(1)
-; BE32-NEXT:    stw 5, 68(1)
-; BE32-NEXT:    stw 3, 64(1)
-; BE32-NEXT:    lfd 1, 72(1)
-; BE32-NEXT:    lfd 2, 64(1)
-; BE32-NEXT:    addi 1, 1, 80
+; BE32-NEXT:    xor 3, 5, 3
+; BE32-NEXT:    stw 7, 56(1)
+; BE32-NEXT:    stw 6, 52(1)
+; BE32-NEXT:    stw 3, 48(1)
+; BE32-NEXT:    lfd 1, 56(1)
+; BE32-NEXT:    lfd 2, 48(1)
+; BE32-NEXT:    addi 1, 1, 96
 ; BE32-NEXT:    blr
 entry:
   %a = call ppc_fp128 @llvm.fabs.ppcf128(ppc_fp128 %x)
