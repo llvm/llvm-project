@@ -7,6 +7,7 @@
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver2 -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL,ZNVER2 %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver3 -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL,ZNVER3 %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver4 -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL,ZNVER4 %s
+# RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver5 -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL,ZNVER5 %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=sandybridge -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=ivybridge -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=haswell -iterations=1 -all-stats=false -all-views=false -register-file-stats < %s | FileCheck --check-prefixes=ALL %s
@@ -60,6 +61,11 @@ xor %eax, %ebx
 # ZNVER4-NEXT:       Total number of mappings created: 0
 # ZNVER4-NEXT:       Max number of mappings used:      0
 
+# ZNVER5:         *  Register File #1 -- Zn5FlagPRF:
+# ZNVER5-NEXT:       Number of physical registers:     192
+# ZNVER5-NEXT:       Total number of mappings created: 1
+# ZNVER5-NEXT:       Max number of mappings used:      1
+
 # BDVER2:         *  Register File #2 -- PdIntegerPRF:
 # BDVER2-NEXT:       Number of physical registers:     96
 # BDVER2-NEXT:       Total number of mappings created: 2
@@ -89,3 +95,13 @@ xor %eax, %ebx
 # ZNVER4-NEXT:       Number of physical registers:     224
 # ZNVER4-NEXT:       Total number of mappings created: 2
 # ZNVER4-NEXT:       Max number of mappings used:      2
+
+# ZNVER5:         *  Register File #2 -- Zn5IntegerPRF:
+# ZNVER5-NEXT:       Number of physical registers:     240
+# ZNVER5-NEXT:       Total number of mappings created: 1
+# ZNVER5-NEXT:       Max number of mappings used:      1
+
+# ZNVER5:         *  Register File #3 -- Zn5VectorPRF:
+# ZNVER5-NEXT:       Number of physical registers:     384
+# ZNVER5-NEXT:       Total number of mappings created: 0
+# ZNVER5-NEXT:       Max number of mappings used:      0

@@ -6,6 +6,7 @@
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver2 -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,ZNVER2 %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver3 -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,ZNVER3 %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver4 -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,ZNVER4 %s
+# RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=znver5 -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,ZNVER5 %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=sandybridge -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,SNB %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=ivybridge -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,IVB %s
 # RUN: llvm-mca %s -mtriple=x86_64-unknown-unknown -mcpu=haswell -iterations=1 -all-stats=false -all-views=false -scheduler-stats < %s | FileCheck --check-prefixes=ALL,HSW %s
@@ -119,6 +120,12 @@ xor %eax, %ebx
 # ZNVER4-NEXT:     [3] Maximum number of used buffer entries.
 # ZNVER4-NEXT:     [4] Total number of buffer entries.
 
+# ZNVER5:          Scheduler's queue usage:
+# ZNVER5-NEXT:     [1] Resource name.
+# ZNVER5-NEXT:     [2] Average number of used buffer entries.
+# ZNVER5-NEXT:     [3] Maximum number of used buffer entries.
+# ZNVER5-NEXT:     [4] Total number of buffer entries.
+
 # BARCELONA:        [1]            [2]        [3]        [4]
 # BARCELONA-NEXT:  SBPortAny        0          1          54
 
@@ -178,3 +185,9 @@ xor %eax, %ebx
 # ZNVER4-NEXT:     Zn4Int           0          1          96
 # ZNVER4-NEXT:     Zn4Load          0          0          72
 # ZNVER4-NEXT:     Zn4Store         0          0          64
+
+# ZNVER5:           [1]            [2]        [3]        [4]
+# ZNVER5-NEXT:     Zn5AGU           0          0          56
+# ZNVER5-NEXT:     Zn5ALU           0          1          88
+# ZNVER5-NEXT:     Zn5FP0123        0          0          172
+# ZNVER5-NEXT:     Zn5Store         0          0          104
