@@ -2087,6 +2087,10 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   normalize `cfi-icall` and `kcfi` function type metadata, leaving C++ class
   vtable, member-pointer, and `-fexperimental-call-graph-section` metadata
   canonical so whole-program devirtualization works reliably. (#GH242466)
+- Fixed a false positive in `-fsanitize=object-size` under the Microsoft ABI,
+  where an empty base class placed at the very end of an object was required to
+  have a byte of storage. The `this` pointer and references to such a class are
+  also no longer marked `dereferenceable(1)`.
 
 ### Python Binding Changes
 

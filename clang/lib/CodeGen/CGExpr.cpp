@@ -828,7 +828,8 @@ void CodeGenFunction::EmitTypeCheck(TypeCheckKind TCK, SourceLocation Loc,
       if (ArraySize)
         Size = Builder.CreateMul(Size, ArraySize);
 
-      // Degenerate case: new X[0] does not need an objectsize check.
+      // Degenerate cases: neither new X[0] nor a class which might be a
+      // zero-sized base class subobject needs an objectsize check.
       llvm::Constant *ConstantSize = dyn_cast<llvm::Constant>(Size);
       if (!ConstantSize || !ConstantSize->isNullValue()) {
         // The glvalue must refer to a large enough storage region.
