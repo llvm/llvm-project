@@ -17,10 +17,15 @@ class RewriterBase;
 namespace fir {
 
 /// Replaces each load in `body` whose value is known from earlier in the same
-/// iteration with that value. `body` is the body of a `do concurrent` loop:
-/// the region of its `fir.do_concurrent.loop`, or of the loop it has been
-/// converted to, e.g. an `omp.loop_nest`. Each execution of `body` is one
-/// iteration.
+/// iteration with that value. `body` is either:
+///   * the region of a `fir.do_concurrent.loop`, or
+///   * the body of a loop nest that a `do concurrent` loop has been converted
+///     to, e.g. the region of an `omp.loop_nest`.
+/// Each execution of `body` is taken to be one iteration of the `do
+/// concurrent` loop. The function cannot check where `body` comes from: it is
+/// the caller's responsibility to pass only such a region and, for a converted
+/// loop nest, one whose executions are exactly the iterations of the original
+/// loop.
 ///
 /// In a `do concurrent` loop, a variable with unspecified locality may be
 /// defined by several iterations, as long as an iteration that references it
