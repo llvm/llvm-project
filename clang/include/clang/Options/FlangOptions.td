@@ -438,11 +438,6 @@ def fno_realloc_lhs : Flag<["-"], "fno-realloc-lhs">, Group<f_Group>,
 def frealloc_lhs : Flag<["-"], "frealloc-lhs">, Group<f_Group>,
   HelpText<"If an allocatable left-hand side of an intrinsic assignment is unallocated or its shape/type does not match the right-hand side, then it is automatically (re)allocated">;
 
-def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<f_Group>,
-  Visibility<[ClangOption, FlangOption, FC1Option]>,
-  MetaVarName<"<N>">,
-  HelpText<"Stop after reporting <N> errors (0 means no limit)">;
-
 //===----------------------------------------------------------------------===//
 // Coarray Options
 //===----------------------------------------------------------------------===//
@@ -452,6 +447,11 @@ def fcoarray : Flag<["-"], "fcoarray">,
                HelpText<"Enable Coarray features">;
 
 } // let Visibility = [FC1Option, FlangOption]
+
+def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<f_Group>,
+  Visibility<[ClangOption, FlangOption, FC1Option]>,
+  MetaVarName<"<N>">,
+  HelpText<"Stop after reporting <N> errors (0 means no limit)">;
 
 //===----------------------------------------------------------------------===//
 // FC1 Options
