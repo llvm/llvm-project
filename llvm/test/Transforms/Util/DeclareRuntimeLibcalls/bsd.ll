@@ -300,6 +300,7 @@
 ; LINUX-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @_mcount()
 ; LINUX-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare fp128 @acosf128(fp128) [[ERRNO_ATTRS]]
@@ -433,6 +434,7 @@
 ; LINUX-NEXT: declare i64 @lroundf128(fp128) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare i64 @lroundl(x86_fp80) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @mcount()
 ; LINUX-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
@@ -528,6 +530,7 @@
 
 ; FREEBSD: @__safestack_unsafe_stack_ptr = external thread_local(initialexec) global ptr
 ; FREEBSD-NEXT: @__stack_chk_guard = external global ptr
+; FREEBSD-NEXT: declare void @.mcount()
 ; FREEBSD-NEXT: declare i32 @_Unwind_RaiseException(ptr)
 ; FREEBSD-NEXT: declare void @_Unwind_Resume(ptr) [[NORETURN_ONLY_ATTRS:#[0-9]+]]
 ; FREEBSD-NEXT: declare double @__adddf3(double, double) [[NOMEM_ATTRS:#[0-9]+]]
@@ -735,6 +738,7 @@
 ; FREEBSD-NEXT: declare i64 @__ltdf2(double, double) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__ltsf2(float, float) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__lttf2(fp128, fp128) [[NOMEM_ATTRS]]
+; FREEBSD-NEXT: declare void @__mcount()
 ; FREEBSD-NEXT: declare ptr @__memcpy_chk(ptr noalias writeonly, ptr noalias readonly captures(none), i64, i64) [[CHK_ARGMEM_ATTRS:#[0-9]+]]
 ; FREEBSD-NEXT: declare ptr @__memmove_chk(ptr writeonly, ptr readonly captures(none), i64, i64) [[CHK_ARGMEM_ATTRS]]
 ; FREEBSD-NEXT: declare ptr @__memset_chk(ptr writeonly, i32, i64, i64) [[CHK_ARGMEM_WRITE_ATTRS:#[0-9]+]]
@@ -795,6 +799,7 @@
 ; FREEBSD-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; FREEBSD-NEXT: declare void @_mcount()
 ; FREEBSD-NEXT: declare double @acos(double) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare float @acosf(float) [[NOMEM_ATTRS]]
 ; FREEBSD-NEXT: declare x86_fp80 @acosl(x86_fp80) [[NOMEM_ATTRS]]
@@ -1147,6 +1152,7 @@
 ; OPENBSD-NEXT: declare i64 @__ltdf2(double, double) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare i64 @__ltsf2(float, float) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare i64 @__lttf2(fp128, fp128) [[NOMEM_ATTRS]]
+; OPENBSD-NEXT: declare void @__mcount()
 ; OPENBSD-NEXT: declare ptr @__memcpy_chk(ptr noalias writeonly, ptr noalias readonly captures(none), i64, i64) [[CHK_ARGMEM_ATTRS:#[0-9]+]]
 ; OPENBSD-NEXT: declare ptr @__memmove_chk(ptr writeonly, ptr readonly captures(none), i64, i64) [[CHK_ARGMEM_ATTRS]]
 ; OPENBSD-NEXT: declare ptr @__memset_chk(ptr writeonly, i32, i64, i64) [[CHK_ARGMEM_WRITE_ATTRS:#[0-9]+]]
@@ -1205,6 +1211,7 @@
 ; OPENBSD-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; OPENBSD-NEXT: declare void @_mcount()
 ; OPENBSD-NEXT: declare double @acos(double) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare float @acosf(float) [[NOMEM_ATTRS]]
 ; OPENBSD-NEXT: declare x86_fp80 @acosl(x86_fp80) [[NOMEM_ATTRS]]

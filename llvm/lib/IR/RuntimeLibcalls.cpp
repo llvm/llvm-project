@@ -321,6 +321,8 @@ static Type *convertToIRType(FuncArgTypeID ID, LLVMContext &Ctx,
     return PointerType::get(Ctx, 0);
   case AllocaPtr:
     return DL.getAllocaPtrType(Ctx);
+  case ProgramPtr:
+    return PointerType::get(Ctx, DL.getProgramAddressSpace());
   case V2F32:
     return FixedVectorType::get(Type::getFloatTy(Ctx), 2);
   case V4F32:

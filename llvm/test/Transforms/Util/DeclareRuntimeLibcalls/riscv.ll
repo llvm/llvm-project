@@ -269,6 +269,7 @@
 ; RV32-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; RV32-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; RV32-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; RV32-NEXT: declare void @_mcount(ptr)
 ; RV32-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; RV32-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; RV32-NEXT: declare fp128 @acosl(fp128) [[ERRNO_ATTRS]]
@@ -372,6 +373,7 @@
 ; RV32-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; RV32-NEXT: declare i32 @lroundl(fp128) [[ERRNO_ATTRS]]
 ; RV32-NEXT: declare noalias noundef ptr @malloc(i32 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; RV32-NEXT: declare void @mcount(ptr)
 ; RV32-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i32) [[ARGMEM_ATTRS]]
 ; RV32-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i32) [[ARGMEM_ATTRS]]
 ; RV32-NEXT: declare ptr @memset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
@@ -728,6 +730,7 @@
 ; RV64-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; RV64-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; RV64-NEXT: declare i64 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; RV64-NEXT: declare void @_mcount(ptr)
 ; RV64-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; RV64-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; RV64-NEXT: declare fp128 @acosl(fp128) [[ERRNO_ATTRS]]
@@ -831,6 +834,7 @@
 ; RV64-NEXT: declare i64 @lroundf(float) [[ERRNO_ATTRS]]
 ; RV64-NEXT: declare i64 @lroundl(fp128) [[ERRNO_ATTRS]]
 ; RV64-NEXT: declare noalias noundef ptr @malloc(i64 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; RV64-NEXT: declare void @mcount(ptr)
 ; RV64-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i64) [[ARGMEM_ATTRS]]
 ; RV64-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i64) [[ARGMEM_ATTRS]]
 ; RV64-NEXT: declare ptr @memset(ptr returned writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]

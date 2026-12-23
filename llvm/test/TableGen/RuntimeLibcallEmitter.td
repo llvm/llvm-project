@@ -152,6 +152,7 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK-NEXT:  NXV4I1,
 // CHECK-NEXT:  NXV4I32,
 // CHECK-NEXT:  PPCFP128,
+// CHECK-NEXT:  ProgramPtr,
 // CHECK-NEXT:  Ptr,
 // CHECK-NEXT:  SSizeT,
 // CHECK-NEXT:  Same,

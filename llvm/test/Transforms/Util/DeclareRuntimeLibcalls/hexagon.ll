@@ -254,6 +254,7 @@
 ; CHECK-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; CHECK-NEXT: declare void @_mcount()
 ; CHECK-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -326,6 +327,7 @@
 ; CHECK-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare noalias noundef ptr @malloc(i32 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; CHECK-NEXT: declare void @mcount()
 ; CHECK-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i32) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i32) [[ARGMEM_ATTRS]]
 ; CHECK-NEXT: declare ptr @memset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
@@ -663,6 +665,7 @@
 ; LINUX-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare void @_mcount()
 ; LINUX-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
@@ -735,6 +738,7 @@
 ; LINUX-NEXT: declare i32 @lround(double) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare i32 @lroundf(float) [[ERRNO_ATTRS]]
 ; LINUX-NEXT: declare noalias noundef ptr @malloc(i32 noundef) [[MALLOC_ATTRS:#[0-9]+]]
+; LINUX-NEXT: declare void @mcount()
 ; LINUX-NEXT: declare ptr @memcpy(ptr noalias returned writeonly, ptr noalias readonly, i32) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memmove(ptr returned writeonly, ptr readonly, i32) [[ARGMEM_ATTRS]]
 ; LINUX-NEXT: declare ptr @memset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]

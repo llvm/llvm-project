@@ -86,6 +86,7 @@ def IsLongDoublePPCF128 : LibcallPredicate<[{LongDoubleFormat == LongDoubleForma
 def IsAMDGPU : LibcallPredicate<[{TT.isAMDGPU()}]>;
 def IsARM : LibcallPredicate<[{TT.isARM()}]>;
 def IsThumb : LibcallPredicate<[{TT.isThumb()}]>;
+def IsARMOrThumb : LibcallPredicate<[{TT.isARM() || TT.isThumb()}]>;
 def IsAVR : LibcallPredicate<[{TT.getArch() == Triple::avr}]>;
 def IsDXIL : LibcallPredicate<[{TT.isDXIL()}]>;
 def IsHexagon : LibcallPredicate<[{TT.getArch() == Triple::hexagon}]>;
@@ -133,6 +134,7 @@ def IsArchXtensa : LibcallPredicate<[{TT.getArch() == Triple::xtensa}]>;
 
 /// Libcall Predicates
 def isOSDarwin : RuntimeLibcallAvailability<(all_of IsOSDarwin)>;
+def isAIX : RuntimeLibcallAvailability<(all_of IsOSAIX)>;
 def isOSOpenBSD : RuntimeLibcallAvailability<(all_of IsOSOpenBSD)>;
 def isNotOSOpenBSD : RuntimeLibcallAvailability<(not IsOSOpenBSD)>;
 
@@ -2598,6 +2600,13 @@ def KMPC_FREE_SHARED : RuntimeLibcall<Void, [Ptr, SizeT]> {
   let ParamAttrs = [[AllocatedPointer, CapturesNone]];
 }
 
+// gprof calls
+def MCOUNT : RuntimeLibcall<Void, []>;
+// Takes the return address of the instrumented function.
+def MCOUNT_FROMPC : RuntimeLibcall<Void, [ProgramPtr]>;
+// Takes a pointer to a zero initialized, pointer sized counter.
+def MCOUNT_COUNTER : RuntimeLibcall<Void, [Ptr]>;
+
 //--------------------------------------------------------------------
 // Global variable references
 //--------------------------------------------------------------------
@@ -3468,6 +3477,19 @@ def __security_check_cookie_arm64ec : RuntimeLibcallImpl<SECURITY_CHECK_COOKIE,
 def __safestack_pointer_address : RuntimeLibcallImpl<SAFESTACK_POINTER_ADDRESS>;
 def __safestack_unsafe_stack_ptr : RuntimeLibcallImpl<SAFESTACK_UNSAFE_STACK_PTR>;
 
+multiclass MCountImpls<string name> {
+  def NAME : RuntimeLibcallImpl<MCOUNT, name>;
+  def NAME#_frompc : RuntimeLibcallImpl<MCOUNT_FROMPC, name>;
+}
+
+defm mcount : MCountImpls<"mcount">;
+defm _mcount : MCountImpls<"_mcount">;
+defm __mcount : MCountImpls<"__mcount">;
+defm dot_mcount : MCountImpls<".mcount">;
+// The Darwin symbol does not use the global symbol prefix.
+def unprefixed_mcount : RuntimeLibcallImpl<MCOUNT, "\x01mcount">;
+def __mcount_counter : RuntimeLibcallImpl<MCOUNT_COUNTER, "__mcount">;
+
 //===----------------------------------------------------------------------===//
 // F128 libm Runtime Libcalls
 //===----------------------------------------------------------------------===//
@@ -3648,6 +3670,42 @@ def AsanRuntime : LibcallLibrary<"clang_rt.asan",
        LibcallImpls<(add __asan_version_mismatch_check_v9), isAndroid32>),
   isAsanSupported>;
 
+// The gprof entry points provided by each OS's C library.
+defvar MCountAnyOS = (none_of IsOSDarwin, IsOSDragonFly, IsOSNetBSD, IsPS,
+                              IsOSAIX, IsOSFuchsia, IsWasm);
+
+// These targets pass the return address, since __builtin_return_address(1) is
+// not available.
+defvar MCountFromPCArch = (any_of IsAArch64, IsLoongArch, IsRISCV);
+
+multiclass MCountAvailability<dag pred> {
+  def NAME : RuntimeLibcallAvailability<
+    (all_of pred, (not MCountFromPCArch))>;
+  def NAME#FromPC : RuntimeLibcallAvailability<(all_of pred, MCountFromPCArch)>;
+}
+
+defm hasMCount : MCountAvailability<
+  (all_of MCountAnyOS, (none_of IsOSFreeBSD, IsOSOpenBSD))>;
+defm has_mcount : MCountAvailability<(all_of MCountAnyOS)>;
+defm has__mcount : MCountAvailability<
+  (any_of IsOSFreeBSD, IsOSNetBSD, IsOSOpenBSD, IsOSFuchsia, IsWasm)>;
+defm hasDotMCount : MCountAvailability<
+  (any_of IsOSDragonFly, IsOSFreeBSD, IsPS)>;
+def hasUnprefixedMCount
+    : RuntimeLibcallAvailability<(all_of IsOSDarwin, IsX86)>;
+
+def MCountLibc : LibcallLibrary<"libc",
+  (add LibcallImpls<(add mcount), hasMCount>,
+       LibcallImpls<(add mcount_frompc), hasMCountFromPC>,
+       LibcallImpls<(add _mcount), has_mcount>,
+       LibcallImpls<(add _mcount_frompc), has_mcountFromPC>,
+       LibcallImpls<(add __mcount), has__mcount>,
+       LibcallImpls<(add __mcount_frompc), has__mcountFromPC>,
+       LibcallImpls<(add __mcount_counter), isAIX>,
+       LibcallImpls<(add dot_mcount), hasDotMCount>,
+       LibcallImpls<(add dot_mcount_frompc), hasDotMCountFromPC>,
+       LibcallImpls<(add unprefixed_mcount), hasUnprefixedMCount>)>;
+
 //===----------------------------------------------------------------------===//
 // Common Libcall Sets
 //===----------------------------------------------------------------------===//
@@ -3708,7 +3766,7 @@ defvar SecurityCheckCookieIfWinMSVC =
 def isWindowsAArch64NotArm64EC : RuntimeLibcallAvailability<
   (all_of IsOSWindowsOrUEFI, IsAArch64, (not IsWindowsArm64EC))>;
 def isWindowsARM : RuntimeLibcallAvailability<
-  (all_of IsOSWindows, (any_of IsARM, IsThumb))>;
+  (all_of IsOSWindows, IsARMOrThumb)>;
 def WindowsCRTLibc : LibcallLibrary<"libc", (add SecurityCheckCookieIfWinMSVC)>;
 def WindowsCRTLibcAArch64 : LibcallLibrary<"libc",
   (add __chkstk), isWindowsAArch64NotArm64EC>;
@@ -4567,7 +4625,7 @@ def AEABIUnalignedMemCalls : LibcallImpls<
   let CallingConv = ARM_AAPCS;
 }
 
-def isARMOrThumb : RuntimeLibcallAvailability<(any_of IsARM, IsThumb)>;
+def isARMOrThumb : RuntimeLibcallAvailability<(all_of IsARMOrThumb)>;
 
 // Generic compiler-rt calls that ARMCompilerRt re-adds with ARM's own
 // predicates and calling conventions.
@@ -5106,7 +5164,6 @@ defset list<RuntimeLibcallImpl> PPC32AIXCallList = {
 def isPPC : RuntimeLibcallAvailability<(all_of IsPPC)>;
 def isPPC32 : RuntimeLibcallAvailability<(all_of IsPPC32)>;
 def isPPC64 : RuntimeLibcallAvailability<(all_of IsPPC64)>;
-def isAIX : RuntimeLibcallAvailability<(all_of IsOSAIX)>;
 def isNotAIX : RuntimeLibcallAvailability<(not IsOSAIX)>;
 def isPPC32_AIX : RuntimeLibcallAvailability<(all_of IsPPC32, IsOSAIX)>;
 def isPPC64_AIX : RuntimeLibcallAvailability<(all_of IsPPC64, IsOSAIX)>;
