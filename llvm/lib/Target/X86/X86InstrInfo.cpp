@@ -7739,6 +7739,56 @@ static void printFailMsgforFold(const MachineInstr &MI, unsigned Idx) {
     dbgs() << "We failed to fuse operand " << Idx << " in " << MI;
 }
 
+/// Returns true if folding a GOT load into MI gives an instruction that
+/// X86MCCodeEmitter emits with a relaxable GOT relocation, which becomes
+/// R_X86_64_CODE_4_* if the instruction needs REX2. Other instructions get a
+/// plain R_X86_64_GOTPCREL whatever their registers.
+static bool foldsToRelaxableGOTInstr(unsigned Opc) {
+  switch (Opc) {
+  default:
+    return false;
+  case X86::ADC32rr:
+  case X86::ADD32rr:
+  case X86::AND32rr:
+  case X86::CMP32rr:
+  case X86::OR32rr:
+  case X86::SBB32rr:
+  case X86::SUB32rr:
+  case X86::TEST32rr:
+  case X86::XOR32rr:
+  case X86::ADC64rr:
+  case X86::ADD64rr:
+  case X86::AND64rr:
+  case X86::CMP64rr:
+  case X86::OR64rr:
+  case X86::SBB64rr:
+  case X86::SUB64rr:
+  case X86::TEST64rr:
+  case X86::XOR64rr:
+  case X86::CALL64r:
+  case X86::JMP64r:
+  case X86::TAILJMPr64:
+    return true;
+  }
+}
+
+/// Returns true if a register operand of MI other than operand \p SkipOpNo is,
+/// or may be allocated to, an EGPR.
+static bool mayUseEGPR(const MachineInstr &MI, unsigned SkipOpNo) {
+  const MachineRegisterInfo &MRI = MI.getMF()->getRegInfo();
+  for (auto [OpNo, MO] : enumerate(MI.operands())) {
+    if (!MO.isReg() || !MO.getReg() || OpNo == SkipOpNo)
+      continue;
+    Register Reg = MO.getReg();
+    if (Reg.isPhysical() ? X86II::isApxExtendedReg(Reg)
+                         : any_of(*MRI.getRegClass(Reg), [](MCPhysReg R) {
+                             return X86II::isApxExtendedReg(R);
+                           }))
+      return true;
+  }
+  return false;
+}
+
 MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
     MachineFunction &MF, MachineInstr &MI, unsigned OpNum,
     ArrayRef<MachineOperand> MOs, MachineBasicBlock::iterator InsertPt,
@@ -7785,6 +7835,18 @@ MachineInstr *X86InstrInfo::foldMemoryOperandImpl(
   if (MOs.size() == X86::AddrNumOperands &&
       MOs[X86::AddrDisp].getTargetFlags() == X86II::MO_GOTTPOFF &&
       Opc != X86::ADD64rr)
+    return nullptr;
+
+  // Unless -x86-enable-apx-for-relocation, a GOT access must not use an EGPR:
+  // REX2 gets an R_X86_64_CODE_4_* relocation. X86SuppressAPXForRelocation
+  // constrains the registers, but a fold after it, by register allocator
+  // rematerialization or the register coalescer, would escape that.
+  unsigned DispFlags = MOs.size() == X86::AddrNumOperands
+                           ? MOs[X86::AddrDisp].getTargetFlags()
+                           : X86II::MO_NO_FLAG;
+  if (!Subtarget.getCLOpts().enable_apx_for_relocation && Subtarget.hasEGPR() &&
+      (DispFlags == X86II::MO_GOTPCREL || DispFlags == X86II::MO_GOTTPOFF) &&
+      foldsToRelaxableGOTInstr(Opc) && mayUseEGPR(MI, OpNum))
     return nullptr;
 
   // Don't fold loads into indirect calls that need a KCFI check as we'll
@@ -8902,6 +8964,16 @@ bool X86InstrInfo::unfoldMemoryOperand(
       unsigned Alignment = std::max<uint32_t>(TRI.getSpillSize(*RC), 16);
       bool isAligned = !MMOs.empty() && MMOs.front()->getAlign() >= Alignment;
       Opc = getLoadRegOpcode(Reg, RC, isAligned, Subtarget);
+    }
+
+    // The load may be created after X86SuppressAPXForRelocation, e.g. by the
+    // two-address pass, so keep a GOT load out of the EGPRs here.
+    unsigned DispFlags = AddrOps[X86::AddrDisp].getTargetFlags();
+    if (!Subtarget.getCLOpts().enable_apx_for_relocation &&
+        Subtarget.hasEGPR() && Reg.isVirtual() &&
+        (DispFlags == X86II::MO_GOTPCREL || DispFlags == X86II::MO_GOTTPOFF)) {
+      MachineRegisterInfo &MRI = MF.getRegInfo();
+      MRI.setRegClass(Reg, RI.constrainRegClassToNonRex2(MRI.getRegClass(Reg)));
     }
 
     DebugLoc DL;
