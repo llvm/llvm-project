@@ -37,7 +37,6 @@
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Interfaces/InferTypeOpInterface.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
-#include "mlir/Interfaces/ViewLikeInterface.h"
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
@@ -867,47 +866,20 @@ struct FoldFillWithPad final : public OpRewritePattern<tensor::PadOp> {
 struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
   using Base::Base;
 
-  /// Return the inclusive end of a non-empty, ascending static slice.
-  static std::optional<int64_t> getLastIndex(int64_t offset, int64_t size,
-                                             int64_t stride) {
-    int64_t span, end;
-    if (ShapedType::isDynamic(offset) || size <= 0 || stride <= 0 ||
-        llvm::MulOverflow(size - 1, stride, span) ||
-        llvm::AddOverflow(offset, span, end))
-      return std::nullopt;
-    return end;
-  }
-
+  /// Return the inclusive end of a non-empty, ascending static slice dimension.
   static std::optional<int64_t> getLastIndex(tensor::InsertSliceOp op,
                                              unsigned dim) {
-    return getLastIndex(op.getStaticOffsets()[dim], op.getStaticSizes()[dim],
-                        op.getStaticStrides()[dim]);
-  }
+    if (op.isDynamicOffset(dim) || op.isDynamicSize(dim) ||
+        op.isDynamicStride(dim))
+      return std::nullopt;
 
-  /// Compute offset + low * stride without creating IR. Composition can expose
-  /// a constant offset that must be checked before rewriting the insert.
-  static AffineMap getOffsetMap(Builder &b, OpFoldResult offset,
-                                OpFoldResult low, int64_t stride,
-                                SmallVector<Value> &operands) {
-    if (auto constantLow = getConstantIntValue(low)) {
-      int64_t shift;
-      if (llvm::MulOverflow(*constantLow, stride, shift))
-        return {};
-      if (auto constantOffset = getConstantIntValue(offset)) {
-        int64_t newOffset;
-        if (llvm::AddOverflow(*constantOffset, shift, newOffset))
-          return {};
-        return b.getConstantAffineMap(newOffset);
-      }
-    }
-
-    AffineExpr d0, d1;
-    bindDims(b.getContext(), d0, d1);
-    AffineMap map = AffineMap::get(2, 0, d0 + d1 * stride);
-    map = foldAttributesIntoMap(b, map, {offset, low}, operands);
-    affine::fullyComposeAffineMapAndOperands(&map, &operands);
-    affine::canonicalizeMapAndOperands(&map, &operands);
-    return simplifyAffineMap(map);
+    int64_t size = op.getStaticSize(dim);
+    int64_t stride = op.getStaticStride(dim);
+    int64_t span, end;
+    if (size <= 0 || stride <= 0 || llvm::MulOverflow(size - 1, stride, span) ||
+        llvm::AddOverflow(op.getStaticOffset(dim), span, end))
+      return std::nullopt;
+    return end;
   }
 
   LogicalResult matchAndRewrite(tensor::InsertSliceOp insertOp,
@@ -933,24 +905,26 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
       if (prevOp.getType().getRank() != prevOp.getSourceType().getRank())
         return failure();
 
-      // Removing the padding must not expose a previous write. Empty slices
-      // are disjoint, as are slices separated along any one dimension.
+      // Make sure the range of values accessed are disjoint. Without this, we
+      // cannot fold tensor.pad away. An empty slice accesses no elements.
       bool disjoint = llvm::is_contained(prevOp.getStaticSizes(), 0) ||
                       llvm::is_contained(insertOp.getStaticSizes(), 0);
       for (unsigned i = 0, e = prevOp.getType().getRank(); i < e && !disjoint;
            ++i) {
         auto prevEnd = getLastIndex(prevOp, i);
-        auto end = getLastIndex(insertOp, i);
-        disjoint = prevEnd && end &&
+        auto nextEnd = getLastIndex(insertOp, i);
+        disjoint = prevEnd && nextEnd &&
                    (*prevEnd < insertOp.getStaticOffset(i) ||
-                    *end < prevOp.getStaticOffset(i));
+                    *nextEnd < prevOp.getStaticOffset(i));
       }
+
       if (!disjoint)
         return failure();
       firstDest = prevOp.getDest();
     }
 
-    // Check whether the first destination is a fill op.
+    // Check whether the first destination is a fill op. For overlapped cases,
+    // this also cannot be true.
     auto dstFillOp = firstDest.getDefiningOp<linalg::FillOp>();
     if (!dstFillOp)
       return failure();
@@ -961,7 +935,7 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
     if (!padValue || dstFillOp.value() != padValue)
       return failure();
 
-    // An empty source inserts only padding. Its shifted offset may be past
+    // An empty source inserts only padding, and its shifted offset may be past
     // the end of the destination.
     RankedTensorType srcPadType = srcPadOp.getSourceType();
     if (llvm::is_contained(srcPadType.getShape(), 0)) {
@@ -969,49 +943,21 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
       return success();
     }
 
-    struct Offset {
-      AffineMap map;
-      SmallVector<Value> operands;
-    };
-    SmallVector<Offset, 4> offsets;
-    SmallVector<int64_t> staticNewOffsets(srcPadType.getRank(),
-                                          ShapedType::kDynamic);
-    RankedTensorType dstType = insertOp.getDestType();
-    SmallVector<OpFoldResult> oldOffsets = insertOp.getMixedOffsets();
     SmallVector<OpFoldResult> lowPads = srcPadOp.getMixedLowPad();
-    for (auto [i, offset, low, stride] :
-         llvm::enumerate(oldOffsets, lowPads, *constantStrides)) {
-      auto &[map, operands] = offsets.emplace_back();
-      map = getOffsetMap(rewriter, offset, low, stride, operands);
-      if (!map)
-        return failure();
-      if (!map.isSingleConstant())
-        continue;
-
-      int64_t newOff = map.getSingleConstantResult();
-      if (newOff < 0)
-        return failure();
-      // Guard the last index calculation in verifyInBoundsSlice against
-      // overflow when both sizes are known.
-      if (!dstType.isDynamicDim(i) && !srcPadType.isDynamicDim(i) &&
-          !getLastIndex(newOff, srcPadType.getDimSize(i), stride))
-        return failure();
-      staticNewOffsets[i] = newOff;
-    }
-    if (!verifyInBoundsSlice(dstType.getShape(), staticNewOffsets,
-                             srcPadType.getShape(), *constantStrides)
-             .isValid)
-      return failure();
+    SmallVector<OpFoldResult> oldOffsets = insertOp.getMixedOffsets();
 
     Location loc = insertOp.getLoc();
+    AffineExpr sym0, sym1;
+    bindSymbols(getContext(), sym0, sym1);
+
+    // Calculate the new offsets for the insert: oldOffset + lowPad * stride.
+    // Since stride is a positive integer constant, the expression stays affine.
     SmallVector<OpFoldResult, 4> newOffsets;
-    for (const auto &[map, operands] : offsets) {
-      if (map.isSingleConstant())
-        newOffsets.push_back(
-            rewriter.getIndexAttr(map.getSingleConstantResult()));
-      else
-        newOffsets.push_back(affine::makeComposedFoldedAffineApply(
-            rewriter, loc, map, getAsOpFoldResult(operands)));
+    newOffsets.reserve(oldOffsets.size());
+    for (auto [offset, low, stride] :
+         llvm::zip_equal(oldOffsets, lowPads, *constantStrides)) {
+      newOffsets.push_back(affine::makeComposedFoldedAffineApply(
+          rewriter, loc, sym0 + sym1 * stride, {offset, low}));
     }
 
     SmallVector<OpFoldResult, 4> newSizes;

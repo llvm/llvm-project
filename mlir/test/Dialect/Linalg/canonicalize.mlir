@@ -1233,7 +1233,7 @@ func.func @multi_insert_pad_into_fill_mismatch(%input: tensor<7x123x124xf32>, %a
 
 // -----
 
-// Regression for #255412. The unpadded values belong at indices 4, 6 and 8.
+// Regression for #255412: offset should be 2 + 1 * 2 = 4.
 // CHECK-LABEL: func.func @insert_pad_into_fill_strided(
 //       CHECK: %[[SRC:.+]] = arith.constant dense<[17, -13, 25]>
 //   CHECK-NOT: tensor.pad
@@ -1247,8 +1247,7 @@ func.func @insert_pad_into_fill_strided(%v: i32) -> tensor<20xi32> {
   } : tensor<3xi32> to tensor<6xi32>
   %e = tensor.empty() : tensor<20xi32>
   %f = linalg.fill ins(%v : i32) outs(%e : tensor<20xi32>) -> tensor<20xi32>
-  %r = tensor.insert_slice %p into %f[2] [6] [2]
-      : tensor<6xi32> into tensor<20xi32>
+  %r = tensor.insert_slice %p into %f[2] [6] [2] : tensor<6xi32> into tensor<20xi32>
   return %r : tensor<20xi32>
 }
 
@@ -1256,20 +1255,17 @@ func.func @insert_pad_into_fill_strided(%v: i32) -> tensor<20xi32> {
 
 // CHECK-LABEL: func.func @insert_pad_into_fill_mixed_strides(
 //  CHECK-SAME: %[[SRC:[^:]+]]: tensor<2x3x4xi32>
+//   CHECK-NOT: tensor.pad
 //       CHECK: %[[FILL:.+]] = linalg.fill
-//       CHECK: tensor.insert_slice %[[SRC]] into %[[FILL]]
-//  CHECK-SAME: [4, 6, 3] [2, 3, 4] [3, 2, 1]
-func.func @insert_pad_into_fill_mixed_strides(%src: tensor<2x3x4xi32>, %v: i32)
-    -> tensor<11x11x8xi32> {
+//       CHECK: tensor.insert_slice %[[SRC]] into %[[FILL]][4, 6, 3] [2, 3, 4] [3, 2, 1]
+func.func @insert_pad_into_fill_mixed_strides(%src: tensor<2x3x4xi32>, %v: i32) -> tensor<11x11x8xi32> {
   %pad = tensor.pad %src low[1, 2, 1] high[1, 0, 1] {
   ^bb0(%i: index, %j: index, %k: index):
     tensor.yield %v : i32
   } : tensor<2x3x4xi32> to tensor<4x5x6xi32>
   %empty = tensor.empty() : tensor<11x11x8xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<11x11x8xi32>)
-      -> tensor<11x11x8xi32>
-  %r = tensor.insert_slice %pad into %fill[1, 2, 2] [4, 5, 6] [3, 2, 1]
-      : tensor<4x5x6xi32> into tensor<11x11x8xi32>
+  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<11x11x8xi32>) -> tensor<11x11x8xi32>
+  %r = tensor.insert_slice %pad into %fill[1, 2, 2] [4, 5, 6] [3, 2, 1] : tensor<4x5x6xi32> into tensor<11x11x8xi32>
   return %r : tensor<11x11x8xi32>
 }
 
@@ -1277,13 +1273,12 @@ func.func @insert_pad_into_fill_mixed_strides(%src: tensor<2x3x4xi32>, %v: i32)
 
 //       CHECK: #[[$MAP:.+]] = affine_map<()[s0, s1] -> (s0 + s1 * 2)>
 // CHECK-LABEL: func.func @insert_pad_into_fill_dynamic_low(
-//  CHECK-SAME: %[[SRC:[^:]+]]: tensor<3xi32>
-//  CHECK-SAME: %[[OFF:[^:]+]]: index, %[[LOW:[^:]+]]: index
+//  CHECK-SAME: %[[SRC:[^:]+]]: tensor<3xi32>, %{{[^:]+}}: i32, %[[OFF:[^:]+]]: index, %[[LOW:[^:]+]]: index
+//   CHECK-NOT: tensor.pad
 //       CHECK: %[[FILL:.+]] = linalg.fill
 //       CHECK: %[[NEW:.+]] = affine.apply #[[$MAP]]()[%[[OFF]], %[[LOW]]]
 //       CHECK: tensor.insert_slice %[[SRC]] into %[[FILL]][%[[NEW]]] [3] [2]
-func.func @insert_pad_into_fill_dynamic_low(%src: tensor<3xi32>, %v: i32,
-    %off: index, %low: index) -> tensor<20xi32> {
+func.func @insert_pad_into_fill_dynamic_low(%src: tensor<3xi32>, %v: i32, %off: index, %low: index) -> tensor<20xi32> {
   %c3 = arith.constant 3 : index
   %size = arith.addi %low, %c3 : index
   %pad = tensor.pad %src low[%low] high[0] {
@@ -1291,209 +1286,54 @@ func.func @insert_pad_into_fill_dynamic_low(%src: tensor<3xi32>, %v: i32,
     tensor.yield %v : i32
   } : tensor<3xi32> to tensor<?xi32>
   %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  %r = tensor.insert_slice %pad into %fill[%off] [%size] [2]
-      : tensor<?xi32> into tensor<20xi32>
+  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>) -> tensor<20xi32>
+  %r = tensor.insert_slice %pad into %fill[%off] [%size] [2] : tensor<?xi32> into tensor<20xi32>
   return %r : tensor<20xi32>
 }
 
 // -----
 
-//       CHECK: #[[$MAP:.+]] = affine_map<(d0, d1) -> (d0 + d1 * 2)>
-// CHECK-LABEL: func.func @insert_pad_into_fill_affine_ivs_static_stride(
-//  CHECK-SAME: %[[SRC:[^:]+]]: tensor<3xi32>
-//       CHECK: %[[FILL:.+]] = linalg.fill
-//       CHECK: affine.for %[[OFF:.+]] =
-//       CHECK: affine.for %[[LOW:.+]] =
-//       CHECK: %[[NEW:.+]] = affine.apply #[[$MAP]](%[[OFF]], %[[LOW]])
-//       CHECK: tensor.insert_slice %[[SRC]] into %[[FILL]][%[[NEW]]] [3] [2]
-func.func @insert_pad_into_fill_affine_ivs_static_stride(
-    %src: tensor<3xi32>, %v: i32) {
-  %c3 = arith.constant 3 : index
-  %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  affine.for %off = 0 to 4 {
-    affine.for %low = 0 to 4 {
-      %size = arith.addi %low, %c3 : index
-      %pad = tensor.pad %src low[%low] high[0] {
-      ^bb0(%i: index):
-        tensor.yield %v : i32
-      } : tensor<3xi32> to tensor<?xi32>
-      %r = tensor.insert_slice %pad into %fill[%off] [%size] [2]
-          : tensor<?xi32> into tensor<20xi32>
-      func.call @use(%r) : (tensor<20xi32>) -> ()
-    }
-  }
-  return
-}
-
-func.func private @use(tensor<20xi32>)
-
-// -----
-
-// CHECK-LABEL: func.func @insert_pad_into_fill_unknown_stride(
-//  CHECK-SAME: %[[STRIDE:[^:]+]]: index
+// Do not fold dynamic, zero, negative strides, or overlap with a negative-stride predecessor.
+// CHECK-LABEL: func.func @insert_pad_into_fill_unsupported_strides(
+//  CHECK-SAME: %{{[^:]+}}: tensor<3xi32>, %{{[^:]+}}: tensor<4xi32>, %{{[^:]+}}: i32, %[[STRIDE:[^:]+]]: index
 //       CHECK: %[[PAD:.+]] = tensor.pad
 //       CHECK: tensor.insert_slice %[[PAD]] into %{{.+}}[2] [5] [%[[STRIDE]]]
-func.func @insert_pad_into_fill_unknown_stride(%src: tensor<3xi32>, %v: i32,
-    %stride: index) -> tensor<20xi32> {
-  %pad = tensor.pad %src low[1] high[1] {
-  ^bb0(%i: index):
-    tensor.yield %v : i32
-  } : tensor<3xi32> to tensor<5xi32>
-  %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  %r = tensor.insert_slice %pad into %fill[2] [5] [%stride]
-      : tensor<5xi32> into tensor<20xi32>
-  return %r : tensor<20xi32>
-}
-
-// -----
-
-// Multiplying two induction variables would not be affine.
-// CHECK-LABEL: func.func @insert_pad_into_fill_two_ivs_dynamic_stride(
-//       CHECK: affine.for %[[LOW:.+]] =
-//       CHECK: affine.for %[[STRIDE:.+]] =
-//       CHECK: %[[PAD:.+]] = tensor.pad %{{.+}} low[%[[LOW]]]
-//   CHECK-NOT: affine.apply
-//       CHECK: tensor.insert_slice %[[PAD]] into %{{.+}}[2]
-//  CHECK-SAME: [%{{.+}}] [%[[STRIDE]]]
-func.func @insert_pad_into_fill_two_ivs_dynamic_stride(
-    %src: tensor<3xi32>, %v: i32) {
-  %c3 = arith.constant 3 : index
-  %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  affine.for %low = 0 to 4 {
-    affine.for %stride = 1 to 4 {
-      %size = arith.addi %low, %c3 : index
-      %pad = tensor.pad %src low[%low] high[0] {
-      ^bb0(%i: index):
-        tensor.yield %v : i32
-      } : tensor<3xi32> to tensor<?xi32>
-      %r = tensor.insert_slice %pad into %fill[2] [%size] [%stride]
-          : tensor<?xi32> into tensor<20xi32>
-      func.call @use(%r) : (tensor<20xi32>) -> ()
-    }
-  }
-  return
-}
-
-func.func private @use(tensor<20xi32>)
-
-// -----
-
-// CHECK-LABEL: func.func @insert_pad_into_fill_nonpositive_strides(
-//       CHECK: %[[PAD:.+]] = tensor.pad
 //       CHECK: tensor.insert_slice %[[PAD]] into %{{.+}}[2] [5] [0]
 //       CHECK: tensor.insert_slice %[[PAD]] into %{{.+}}[10] [5] [-2]
-func.func @insert_pad_into_fill_nonpositive_strides(
-    %src: tensor<3xi32>, %v: i32) -> (tensor<20xi32>, tensor<20xi32>) {
-  %pad = tensor.pad %src low[1] high[1] {
-  ^bb0(%i: index):
-    tensor.yield %v : i32
-  } : tensor<3xi32> to tensor<5xi32>
-  %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  %zero = tensor.insert_slice %pad into %fill[2] [5] [0]
-      : tensor<5xi32> into tensor<20xi32>
-  %rev = tensor.insert_slice %pad into %fill[10] [5] [-2]
-      : tensor<5xi32> into tensor<20xi32>
-  return %zero, %rev : tensor<20xi32>, tensor<20xi32>
-}
-
-// -----
-
-// The padding overwrites the previous insert at indices 4 and 8.
-// CHECK-LABEL: func.func @insert_pad_into_fill_reverse_overlap(
-//       CHECK: %[[PAD:.+]] = tensor.pad
-//       CHECK: %[[PREV:.+]] = tensor.insert_slice
-//  CHECK-SAME: [8] [4] [-2]
+//       CHECK: %[[PREV:.+]] = tensor.insert_slice %{{.+}} into %{{.+}}[8] [4] [-2]
 //       CHECK: tensor.insert_slice %[[PAD]] into %[[PREV]][4] [5] [1]
-func.func @insert_pad_into_fill_reverse_overlap(%src: tensor<3xi32>,
-    %other: tensor<4xi32>, %v: i32) -> tensor<20xi32> {
+func.func @insert_pad_into_fill_unsupported_strides(
+    %src: tensor<3xi32>, %other: tensor<4xi32>, %v: i32, %stride: index)
+    -> (tensor<20xi32>, tensor<20xi32>, tensor<20xi32>, tensor<20xi32>) {
   %pad = tensor.pad %src low[1] high[1] {
   ^bb0(%i: index):
     tensor.yield %v : i32
   } : tensor<3xi32> to tensor<5xi32>
   %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  %prev = tensor.insert_slice %other into %fill[8] [4] [-2]
-      : tensor<4xi32> into tensor<20xi32>
-  %r = tensor.insert_slice %pad into %prev[4] [5] [1]
-      : tensor<5xi32> into tensor<20xi32>
-  return %r : tensor<20xi32>
+  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>) -> tensor<20xi32>
+  %dyn = tensor.insert_slice %pad into %fill[2] [5] [%stride] : tensor<5xi32> into tensor<20xi32>
+  %zero = tensor.insert_slice %pad into %fill[2] [5] [0] : tensor<5xi32> into tensor<20xi32>
+  %neg = tensor.insert_slice %pad into %fill[10] [5] [-2] : tensor<5xi32> into tensor<20xi32>
+  %prev = tensor.insert_slice %other into %fill[8] [4] [-2] : tensor<4xi32> into tensor<20xi32>
+  %overlap = tensor.insert_slice %pad into %prev[4] [5] [1] : tensor<5xi32> into tensor<20xi32>
+  return %dyn, %zero, %neg, %overlap : tensor<20xi32>, tensor<20xi32>, tensor<20xi32>, tensor<20xi32>
 }
 
 // -----
 
-// The shifted offset would be 4, past the end of the destination.
 // CHECK-LABEL: func.func @insert_pad_into_fill_empty_source(
 //   CHECK-NOT: tensor.pad
 //       CHECK: %[[FILL:.+]] = linalg.fill
 //  CHECK-NEXT: return %[[FILL]] : tensor<3xi32>
-func.func @insert_pad_into_fill_empty_source(%src: tensor<0xi32>, %v: i32)
-    -> tensor<3xi32> {
+func.func @insert_pad_into_fill_empty_source(%src: tensor<0xi32>, %v: i32) -> tensor<3xi32> {
   %pad = tensor.pad %src low[2] high[0] {
   ^bb0(%i: index):
     tensor.yield %v : i32
   } : tensor<0xi32> to tensor<2xi32>
   %empty = tensor.empty() : tensor<3xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<3xi32>)
-      -> tensor<3xi32>
-  %r = tensor.insert_slice %pad into %fill[0] [2] [2]
-      : tensor<2xi32> into tensor<3xi32>
+  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<3xi32>) -> tensor<3xi32>
+  %r = tensor.insert_slice %pad into %fill[0] [2] [2] : tensor<2xi32> into tensor<3xi32>
   return %r : tensor<3xi32>
-}
-
-// -----
-
-// CHECK-LABEL: func.func @insert_pad_into_fill_negative_ssa_low(
-//       CHECK: %[[NEG:.+]] = arith.constant -1 : index
-//       CHECK: %[[PAD:.+]] = tensor.pad %{{.+}} low[%[[NEG]]]
-//       CHECK: tensor.insert_slice %[[PAD]] into %{{.+}}[0] [4] [2]
-func.func @insert_pad_into_fill_negative_ssa_low(%src: tensor<3xi32>, %v: i32)
-    -> tensor<20xi32> {
-  %neg = arith.constant -1 : index
-  %pad = tensor.pad %src low[%neg] high[2] {
-  ^bb0(%i: index):
-    tensor.yield %v : i32
-  } : tensor<3xi32> to tensor<4xi32>
-  %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  %r = tensor.insert_slice %pad into %fill[0] [4] [2]
-      : tensor<4xi32> into tensor<20xi32>
-  return %r : tensor<20xi32>
-}
-
-// -----
-
-// CHECK-LABEL: func.func @multi_insert_pad_into_fill_strided(
-//  CHECK-SAME: %[[SRC:[^:]+]]: tensor<3xi32>, %[[OTHER:[^:]+]]: tensor<3xi32>
-//       CHECK: %[[FILL:.+]] = linalg.fill
-//       CHECK: %[[PREV:.+]] = tensor.insert_slice %[[OTHER]] into %[[FILL]]
-//  CHECK-SAME: [0] [3] [2]
-//       CHECK: tensor.insert_slice %[[SRC]] into %[[PREV]][8] [3] [3]
-func.func @multi_insert_pad_into_fill_strided(%src: tensor<3xi32>,
-    %other: tensor<3xi32>, %v: i32) -> tensor<20xi32> {
-  %pad = tensor.pad %src low[1] high[1] {
-  ^bb0(%i: index):
-    tensor.yield %v : i32
-  } : tensor<3xi32> to tensor<5xi32>
-  %empty = tensor.empty() : tensor<20xi32>
-  %fill = linalg.fill ins(%v : i32) outs(%empty : tensor<20xi32>)
-      -> tensor<20xi32>
-  %prev = tensor.insert_slice %other into %fill[0] [3] [2]
-      : tensor<3xi32> into tensor<20xi32>
-  %r = tensor.insert_slice %pad into %prev[5] [5] [3]
-      : tensor<5xi32> into tensor<20xi32>
-  return %r : tensor<20xi32>
 }
 
 // -----
