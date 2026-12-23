@@ -595,6 +595,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::FSIN, ISD::FCOS, ISD::FDIV}, MVT::f32, Custom);
   setOperationAction(ISD::FDIV, MVT::f64, Custom);
 
+  setOperationAction({ISD::FSIN, ISD::FCOS, ISD::FPOW}, MVT::f64, Expand);
+
   setOperationAction(ISD::BF16_TO_FP, {MVT::i16, MVT::f32, MVT::f64}, Expand);
   setOperationAction(ISD::FP_TO_BF16, {MVT::i16, MVT::f32, MVT::f64}, Expand);
 
@@ -21140,6 +21142,19 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
       // Result is the data operand's value from some lane.
       VT.computeKnownBitsImpl(MI->getOperand(2).getReg(), Known, DemandedElts,
                               Depth + 1);
+      break;
+    }
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+    case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+      // Only the half preserved from vdst_in contributes known bits.
+      KnownBits KnownVDstIn;
+      VT.computeKnownBitsImpl(MI->getOperand(CvtPkF8VDstInMIIdx).getReg(),
+                              KnownVDstIn, DemandedElts, Depth + 1);
+      APInt VDstInBits =
+          getCvtPkF8VDstInBits(MI->getOperand(CvtPkF8WordSelMIIdx).getImm());
+      Known.Zero = KnownVDstIn.Zero & VDstInBits;
+      Known.One = KnownVDstIn.One & VDstInBits;
       break;
     }
     case Intrinsic::amdgcn_mul_u24:
