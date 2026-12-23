@@ -1172,17 +1172,16 @@ Parser::DeclGroupPtrTy Parser::ParseDeclarationOrFunctionDefinition(
         Actions.getASTContext().getSourceManager());
   });
 
-  if (DS) {
+  if (DS)
     return ParseDeclOrFunctionDefInternal(Attrs, DeclSpecAttrs, *DS, AS);
-  } else {
-    ParsingDeclSpec PDS(*this);
-    // Must temporarily exit the objective-c container scope for
-    // parsing c constructs and re-enter objc container scope
-    // afterwards.
-    ObjCDeclContextSwitch ObjCDC(*this);
 
-    return ParseDeclOrFunctionDefInternal(Attrs, DeclSpecAttrs, PDS, AS);
-  }
+  ParsingDeclSpec PDS(*this);
+  // Must temporarily exit the objective-c container scope for
+  // parsing c constructs and re-enter objc container scope
+  // afterwards.
+  ObjCDeclContextSwitch ObjCDC(*this);
+
+  return ParseDeclOrFunctionDefInternal(Attrs, DeclSpecAttrs, PDS, AS);
 }
 
 Decl *Parser::ParseFunctionDefinition(ParsingDeclarator &D,
