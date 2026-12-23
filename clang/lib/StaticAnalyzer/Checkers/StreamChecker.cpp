@@ -21,6 +21,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerHelpers.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SymbolManager.h"
@@ -872,48 +873,37 @@ static std::optional<int64_t> getKnownValue(ProgramStateRef State, SVal V) {
 }
 
 /// Invalidate only the requested elements instead of the whole buffer.
-/// This is basically a refinement of the more generic 'escapeArgs' or
-/// the plain old 'invalidateRegions'.
+/// This is basically a refinement of the more generic 'escapeArgs'.
 static ProgramStateRef
 escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,
                            unsigned BlockCount, const SubRegion *Buffer,
                            QualType ElemType, int64_t StartIndex,
                            int64_t ElementCount) {
-  constexpr auto DoNotInvalidateSuperRegion =
-      RegionAndSymbolInvalidationTraits::InvalidationKinds::
-          TK_DoNotInvalidateSuperRegion;
-
-  const StackFrame *SF = Call.getStackFrame();
   const ASTContext &Ctx = State->getStateManager().getContext();
   SValBuilder &SVB = State->getStateManager().getSValBuilder();
   auto &RegionManager = Buffer->getMemRegionManager();
 
-  SmallVector<SVal> EscapingVals;
-  EscapingVals.reserve(ElementCount);
-
-  RegionAndSymbolInvalidationTraits ITraits;
+  InvalidationRequest Req = InvalidationRequest::forCall(Call);
   for (auto Idx : llvm::seq(StartIndex, StartIndex + ElementCount)) {
     NonLoc Index = SVB.makeArrayIndex(Idx);
     const auto *Element =
         RegionManager.getElementRegion(ElemType, Index, Buffer, Ctx);
-    EscapingVals.push_back(loc::MemRegionVal(Element));
-    ITraits.setTrait(Element, DoNotInvalidateSuperRegion);
+    Req.invalidate(Element).doNotInvalidateSuperRegion(Element);
   }
-  return State->invalidateRegions(EscapingVals, SF,
-                                  /*CausesPointerEscape=*/false,
-                                  /*InvalidatedSymbols=*/nullptr, &Call,
-                                  &ITraits);
+  // FIXME: Reading into the buffer should not invalidate the globals, and the
+  // whole-buffer fallback (escapeArgs) does not do that either.
+  // Passing the call to the region changes is probably not intended either.
+  Req.invalidateGlobalsVisibleToCall().passCallToRegionChanges();
+  return Req.apply(State);
 }
 
 static ProgramStateRef escapeArgs(ProgramStateRef State, CheckerContext &C,
                                   const CallEvent &Call,
                                   ArrayRef<unsigned int> EscapingArgs) {
-  auto GetArgSVal = [&Call](int Idx) { return Call.getArgSVal(Idx); };
-  auto EscapingVals = to_vector(map_range(EscapingArgs, GetArgSVal));
-  State = State->invalidateRegions(EscapingVals, C.getStackFrame(),
-                                   /*CausesPointerEscape=*/false,
-                                   /*InvalidatedSymbols=*/nullptr);
-  return State;
+  InvalidationRequest Req = InvalidationRequest::forCall(Call);
+  for (unsigned Idx : EscapingArgs)
+    Req.invalidate(Call.getArgSVal(Idx));
+  return Req.apply(State);
 }
 
 //===----------------------------------------------------------------------===//

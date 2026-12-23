@@ -217,19 +217,16 @@ public:
   ///  limited to globals declared in system headers).
   ///
   /// Instead of calling this method directly, you should probably use
-  /// \c ProgramState::invalidateRegions, which calls this and then ensures that
-  /// the relevant checker callbacks are triggered.
+  /// \c InvalidationRequest, which calls this and then ensures that the
+  /// relevant checker callbacks are triggered.
   ///
   /// \param[in] store The initial store.
   /// \param[in] Values The values to invalidate.
-  /// \param[in] Elem The current CFG Element being evaluated. Used to conjure
-  ///   symbols to mark the values of invalidated regions.
-  /// \param[in] Count The current block count. Used to conjure
-  ///   symbols to mark the values of invalidated regions.
+  /// \param[in] SF The stack frame in which the invalidation happens.
   /// \param[in] Call The call expression which will be used to determine which
   ///   globals should get invalidated.
   /// \param[in,out] IS A set to fill with any symbols that are no longer
-  ///   accessible. Pass \c NULL if this information will not be used.
+  ///   accessible.
   /// \param[in] ITraits Information about invalidation for a particular
   ///   region/symbol.
   /// \param[in,out] InvalidatedTopLevel A vector to fill with regions

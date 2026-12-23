@@ -19,7 +19,6 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
@@ -132,53 +131,13 @@ ProgramStateRef ProgramState::bindDefaultZero(SVal loc,
   return Mgr.getOwningEngine().processRegionChange(State, R, SF);
 }
 
-using RegionList = ArrayRef<const MemRegion *>;
-using ValueList = ArrayRef<SVal>;
-
-ProgramStateRef ProgramState::invalidateRegions(
-    RegionList Regions, const StackFrame *SF, bool CausedByPointerEscape,
-    InvalidatedSymbols *IS, const CallEvent *Call,
-    RegionAndSymbolInvalidationTraits *ITraits) const {
-  auto ToSVal = [](const MemRegion *Reg) -> SVal {
-    return loc::MemRegionVal(Reg);
-  };
-  auto Values = llvm::map_to_vector<8>(Regions, ToSVal);
-
-  return invalidateRegions(Values, SF, CausedByPointerEscape, IS, Call,
-                           ITraits);
-}
-
-ProgramStateRef ProgramState::invalidateRegions(
-    ValueList Values, const StackFrame *SF, bool CausedByPointerEscape,
-    InvalidatedSymbols *IS, const CallEvent *Call,
-    RegionAndSymbolInvalidationTraits *ITraits) const {
-  // A call implies all the call-specific behaviors at once.
-  InvalidationRequest Req(SF);
-  Req.invalidate(Values);
-  if (Call) {
-    Req.Call = Call;
-    Req.invalidateGlobalsVisibleToCall().passCallToRegionChanges();
-  }
-  if (CausedByPointerEscape) {
-    Req.notifyPointerEscape();
-    if (Call)
-      Req.passCallToPointerEscape();
-  }
-
-  RegionAndSymbolInvalidationTraits ITraitsLocal;
-  return invalidate(Req, ITraits ? *ITraits : ITraitsLocal, IS);
-}
-
-ProgramStateRef
-ProgramState::invalidate(const InvalidationRequest &Req,
-                         RegionAndSymbolInvalidationTraits &ITraits,
-                         InvalidatedSymbols *IS) const {
+ProgramStateRef ProgramState::invalidate(const InvalidationRequest &Req) const {
   ProgramStateManager &Mgr = getStateManager();
   ExprEngine &Eng = Mgr.getOwningEngine();
 
-  InvalidatedSymbols InvalidatedSyms;
-  if (!IS)
-    IS = &InvalidatedSyms;
+  InvalidatedSymbols IS;
+  // The checker callbacks take the traits as mutable.
+  RegionAndSymbolInvalidationTraits ITraits = Req.Traits;
 
   // The store only looks at the call to decide which globals to invalidate.
   const CallEvent *GlobalsCall = Req.InvalidateGlobals ? Req.Call : nullptr;
@@ -186,7 +145,7 @@ ProgramState::invalidate(const InvalidationRequest &Req,
   StoreManager::InvalidatedRegions TopLevelInvalidated;
   StoreManager::InvalidatedRegions Invalidated;
   const StoreRef &NewStore = Mgr.StoreMgr->invalidateRegions(
-      getStore(), Req.Values, Req.SF, GlobalsCall, *IS, ITraits,
+      getStore(), Req.Values, Req.SF, GlobalsCall, IS, ITraits,
       &TopLevelInvalidated, &Invalidated);
 
   ProgramStateRef NewState = makeWithStore(NewStore);
@@ -197,12 +156,12 @@ ProgramState::invalidate(const InvalidationRequest &Req,
     const CallEvent *EscapeCall =
         Req.PassCallToPointerEscape ? Req.Call : nullptr;
     NewState = Eng.notifyCheckersOfPointerEscape(
-        NewState, IS, TopLevelInvalidated, EscapeCall, ITraits);
+        NewState, &IS, TopLevelInvalidated, EscapeCall, ITraits);
   }
 
   const CallEvent *RegionChangesCall =
       Req.PassCallToRegionChanges ? Req.Call : nullptr;
-  return Eng.processRegionChanges(NewState, IS, TopLevelInvalidated,
+  return Eng.processRegionChanges(NewState, &IS, TopLevelInvalidated,
                                   Invalidated, Req.SF, RegionChangesCall);
 }
 
