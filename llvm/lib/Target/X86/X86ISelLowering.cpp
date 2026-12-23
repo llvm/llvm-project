@@ -37932,35 +37932,42 @@ static MachineInstrBuilder createPHIsForCMOVsInSinkBB(
   // That also means that PHI construction must work forward from earlier to
   // later, and that the code must maintain a mapping from earlier PHI's
   // destination registers, and the registers that went into the PHI.
-  DenseMap<Register, std::pair<Register, Register>> RegRewriteTable;
+  const TargetRegisterInfo *TRI = MF->getSubtarget().getRegisterInfo();
+  DenseMap<Register, std::pair<TargetInstrInfo::RegSubRegPair,
+                               TargetInstrInfo::RegSubRegPair>>
+      RegRewriteTable;
   MachineInstrBuilder MIB;
 
   for (MachineBasicBlock::iterator MIIt = MIItBegin; MIIt != MIItEnd; ++MIIt) {
     Register DestReg = MIIt->getOperand(0).getReg();
-    Register Op1Reg = MIIt->getOperand(1).getReg();
-    Register Op2Reg = MIIt->getOperand(2).getReg();
+    const MachineOperand &MO1 = MIIt->getOperand(1);
+    const MachineOperand &MO2 = MIIt->getOperand(2);
+    TargetInstrInfo::RegSubRegPair Op1(MO1.getReg(), MO1.getSubReg());
+    TargetInstrInfo::RegSubRegPair Op2(MO2.getReg(), MO2.getSubReg());
 
     // If this CMOV we are generating is the opposite condition from
     // the jump we generated, then we have to swap the operands for the
     // PHI that is going to be generated.
     if (MIIt->getOperand(3).getImm() == OppCC)
-      std::swap(Op1Reg, Op2Reg);
+      std::swap(Op1, Op2);
 
-    if (auto It = RegRewriteTable.find(Op1Reg); It != RegRewriteTable.end())
-      Op1Reg = It->second.first;
+    if (auto It = RegRewriteTable.find(Op1.Reg); It != RegRewriteTable.end())
+      Op1 = {It->second.first.Reg,
+             TRI->composeSubRegIndices(It->second.first.SubReg, Op1.SubReg)};
 
-    if (auto It = RegRewriteTable.find(Op2Reg); It != RegRewriteTable.end())
-      Op2Reg = It->second.second;
+    if (auto It = RegRewriteTable.find(Op2.Reg); It != RegRewriteTable.end())
+      Op2 = {It->second.second.Reg,
+             TRI->composeSubRegIndices(It->second.second.SubReg, Op2.SubReg)};
 
     MIB =
         BuildMI(*SinkMBB, SinkInsertionPoint, MIMD, TII->get(X86::PHI), DestReg)
-            .addReg(Op1Reg)
+            .addReg(Op1.Reg, {}, Op1.SubReg)
             .addMBB(FalseMBB)
-            .addReg(Op2Reg)
+            .addReg(Op2.Reg, {}, Op2.SubReg)
             .addMBB(TrueMBB);
 
     // Add this PHI to the rewrite table.
-    RegRewriteTable[DestReg] = std::make_pair(Op1Reg, Op2Reg);
+    RegRewriteTable[DestReg] = {Op1, Op2};
   }
 
   return MIB;
@@ -38100,18 +38107,18 @@ X86TargetLowering::EmitLoweredCascadedSelect(MachineInstr &FirstCMOV,
   //  SinkMBB:
   //   %Result = phi [ %FalseValue, SecondInsertedMBB ], [ %TrueValue, ThisMBB ]
   Register DestReg = SecondCascadedCMOV.getOperand(0).getReg();
-  Register Op1Reg = FirstCMOV.getOperand(1).getReg();
-  Register Op2Reg = FirstCMOV.getOperand(2).getReg();
+  const MachineOperand &Op1 = FirstCMOV.getOperand(1);
+  const MachineOperand &Op2 = FirstCMOV.getOperand(2);
   MachineInstrBuilder MIB =
       BuildMI(*SinkMBB, SinkMBB->begin(), MIMD, TII->get(X86::PHI), DestReg)
-          .addReg(Op1Reg)
+          .addReg(Op1.getReg(), {}, Op1.getSubReg())
           .addMBB(SecondInsertedMBB)
-          .addReg(Op2Reg)
+          .addReg(Op2.getReg(), {}, Op2.getSubReg())
           .addMBB(ThisMBB);
 
   // The second SecondInsertedMBB provides the same incoming value as the
   // FirstInsertedMBB (the True operand of the SELECT_CC/CMOV nodes).
-  MIB.addReg(FirstCMOV.getOperand(2).getReg()).addMBB(FirstInsertedMBB);
+  MIB.addReg(Op2.getReg(), {}, Op2.getSubReg()).addMBB(FirstInsertedMBB);
 
   // Now remove the CMOVs.
   FirstCMOV.eraseFromParent();
@@ -38198,7 +38205,9 @@ X86TargetLowering::EmitLoweredSelect(MachineInstr &MI,
   if (LastCMOV == &MI && NextMIIt != ThisMBB->end() &&
       NextMIIt->getOpcode() == MI.getOpcode() &&
       NextMIIt->getOperand(2).getReg() == MI.getOperand(2).getReg() &&
+      NextMIIt->getOperand(2).getSubReg() == MI.getOperand(2).getSubReg() &&
       NextMIIt->getOperand(1).getReg() == MI.getOperand(0).getReg() &&
+      !NextMIIt->getOperand(1).getSubReg() &&
       ThisMBB->getParent()->getRegInfo().hasOneNonDBGUse(
           MI.getOperand(0).getReg())) {
     return EmitLoweredCascadedSelect(MI, *NextMIIt, ThisMBB);
