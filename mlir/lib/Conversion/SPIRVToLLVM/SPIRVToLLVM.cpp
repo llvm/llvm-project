@@ -1365,6 +1365,7 @@ public:
     properties.operandSegmentSizes = {
         static_cast<int32_t>(adaptor.getOperands().size()), 0};
     properties.op_bundle_sizes = rewriter.getDenseI32ArrayAttr({});
+    properties.convergent = rewriter.getUnitAttr();
 
     if (callOp.getNumResults() == 0) {
       rewriter.replaceOpWithNewOp<LLVM::CallOp>(callOp, TypeRange(),
@@ -2917,6 +2918,8 @@ public:
     Location loc = funcOp.getLoc();
     StringRef name = funcOp.getName();
     auto newFuncOp = LLVM::LLVMFuncOp::create(rewriter, loc, name, llvmType);
+    // Any function may reach a barrier. LLVM drops the attribute where it can.
+    newFuncOp.setConvergent(true);
 
     // Convert SPIR-V Function Control to equivalent LLVM function attribute
     auto setMemoryEffects = [&](LLVM::ModRefInfo info) {

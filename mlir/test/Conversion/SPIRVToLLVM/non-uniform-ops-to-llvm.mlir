@@ -23,7 +23,7 @@
 // CHECK:         llvm.func spir_funccc @_Z27__spirv_GroupNonUniformIAddiij(i32, i32, i32) -> i32 attributes {convergent, no_unwind, will_return}
 
 // CHECK-LABEL:   llvm.func @non_uniform_iadd(
-// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformIAddiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -35,7 +35,7 @@ spirv.func @non_uniform_iadd(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_fadd(
-// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(16 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.mlir.constant(3 : i32) : i32
@@ -49,7 +49,7 @@ spirv.func @non_uniform_fadd(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_imul(
-// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(16 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.mlir.constant(3 : i32) : i32
@@ -63,7 +63,7 @@ spirv.func @non_uniform_imul(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_fmul(
-// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformFMuliif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -75,7 +75,7 @@ spirv.func @non_uniform_fmul(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_smin(
-// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformSMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -87,7 +87,7 @@ spirv.func @non_uniform_smin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_umin(
-// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformUMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -99,7 +99,7 @@ spirv.func @non_uniform_umin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_fmin(
-// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformFMiniif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -111,7 +111,7 @@ spirv.func @non_uniform_fmin(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_fmin_cluster(
-// CHECK-SAME:                                        %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                        %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(16 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.mlir.constant(3 : i32) : i32
@@ -125,7 +125,7 @@ spirv.func @non_uniform_fmin_cluster(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_smax(
-// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformSMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -137,7 +137,7 @@ spirv.func @non_uniform_smax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_umax(
-// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformUMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -149,7 +149,7 @@ spirv.func @non_uniform_umax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_fmax(
-// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z27__spirv_GroupNonUniformFMaxiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -161,7 +161,7 @@ spirv.func @non_uniform_fmax(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_smax_cluster(
-// CHECK-SAME:                                        %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                        %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(16 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.mlir.constant(3 : i32) : i32
@@ -175,7 +175,7 @@ spirv.func @non_uniform_smax_cluster(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_bitwise_and(
-// CHECK-SAME:                                       %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                       %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z33__spirv_GroupNonUniformBitwiseAndiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -187,7 +187,7 @@ spirv.func @non_uniform_bitwise_and(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_bitwise_or(
-// CHECK-SAME:                                      %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                      %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z32__spirv_GroupNonUniformBitwiseOriij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -199,7 +199,7 @@ spirv.func @non_uniform_bitwise_or(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_bitwise_xor(
-// CHECK-SAME:                                       %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                       %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z33__spirv_GroupNonUniformBitwiseXoriij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -211,7 +211,7 @@ spirv.func @non_uniform_bitwise_xor(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_logical_and(
-// CHECK-SAME:                                       %[[VAL_0:.*]]: i1) -> i1 {
+// CHECK-SAME:                                       %[[VAL_0:.*]]: i1) -> i1 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z33__spirv_GroupNonUniformLogicalAndiib(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i1) -> i1
@@ -223,7 +223,7 @@ spirv.func @non_uniform_logical_and(%arg0: i1) -> i1 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_logical_or(
-// CHECK-SAME:                                      %[[VAL_0:.*]]: i1) -> i1 {
+// CHECK-SAME:                                      %[[VAL_0:.*]]: i1) -> i1 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z32__spirv_GroupNonUniformLogicalOriib(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i1) -> i1
@@ -235,7 +235,7 @@ spirv.func @non_uniform_logical_or(%arg0: i1) -> i1 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @non_uniform_logical_xor(
-// CHECK-SAME:                                       %[[VAL_0:.*]]: i1) -> i1 {
+// CHECK-SAME:                                       %[[VAL_0:.*]]: i1) -> i1 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z33__spirv_GroupNonUniformLogicalXoriib(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i1) -> i1
