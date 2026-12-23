@@ -355,13 +355,12 @@ body:             |
     ; CHECK: liveins: $x10
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
-    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[COPY]], 0
-    ; CHECK-NEXT: [[MUL_W00_:%[0-9]+]]:gpr = MUL_W00 [[ADDIW]], [[ADDIW]]
-    ; CHECK-NEXT: [[MULU_W00_:%[0-9]+]]:gpr = MULU_W00 [[ADDIW]], [[ADDIW]]
-    ; CHECK-NEXT: [[MULSU_W00_:%[0-9]+]]:gpr = MULSU_W00 [[ADDIW]], [[ADDIW]]
-    ; CHECK-NEXT: [[MACC_W00_:%[0-9]+]]:gpr = MACC_W00 [[MUL_W00_]], [[ADDIW]], [[ADDIW]]
-    ; CHECK-NEXT: [[MACCU_W00_:%[0-9]+]]:gpr = MACCU_W00 [[MULU_W00_]], [[ADDIW]], [[ADDIW]]
-    ; CHECK-NEXT: [[MACCSU_W00_:%[0-9]+]]:gpr = MACCSU_W00 [[MULSU_W00_]], [[ADDIW]], [[ADDIW]]
+    ; CHECK-NEXT: [[MUL_W00_:%[0-9]+]]:gpr = MUL_W00 [[COPY]], [[COPY]]
+    ; CHECK-NEXT: [[MULU_W00_:%[0-9]+]]:gpr = MULU_W00 [[COPY]], [[COPY]]
+    ; CHECK-NEXT: [[MULSU_W00_:%[0-9]+]]:gpr = MULSU_W00 [[COPY]], [[COPY]]
+    ; CHECK-NEXT: [[MACC_W00_:%[0-9]+]]:gpr = MACC_W00 [[MUL_W00_]], [[COPY]], [[COPY]]
+    ; CHECK-NEXT: [[MACCU_W00_:%[0-9]+]]:gpr = MACCU_W00 [[MULU_W00_]], [[COPY]], [[COPY]]
+    ; CHECK-NEXT: [[MACCSU_W00_:%[0-9]+]]:gpr = MACCSU_W00 [[MULSU_W00_]], [[COPY]], [[COPY]]
     ; CHECK-NEXT: $x10 = COPY [[MACC_W00_]]
     ; CHECK-NEXT: $x11 = COPY [[MACCU_W00_]]
     ; CHECK-NEXT: $x12 = COPY [[MACCSU_W00_]]
