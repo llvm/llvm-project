@@ -2290,20 +2290,27 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     if (!DstTy.isFixedVector())
       break;
 
-    bool First = true;
-    for (unsigned Idx = 0; Idx < Merge.getNumSources(); ++Idx) {
-      // We know the index we are inserting to, so clear it from Vec check.
-      bool NeedsElt = DemandedElts[Idx];
+    // Split DemandedElts between the sources. Each source is one element of a
+    // G_BUILD_VECTOR, or a subvector of a G_CONCAT_VECTORS.
+    unsigned NumSources = Merge.getNumSources();
+    unsigned NumSubElts = DstTy.getNumElements() / NumSources;
 
-      // Do we demand the inserted element?
-      if (NeedsElt) {
+    bool First = true;
+    for (unsigned Idx = 0; Idx < NumSources; ++Idx) {
+      APInt DemandedSub =
+          DemandedElts.extractBits(NumSubElts, Idx * NumSubElts);
+
+      // Do we demand any element of this source?
+      if (!!DemandedSub) {
         Register Src = Merge.getSourceReg(Idx);
         if (First) {
-          computeKnownFPClass(Src, Known, InterestedClasses, Depth + 1);
+          computeKnownFPClass(Src, DemandedSub, InterestedClasses, Known,
+                              Depth + 1);
           First = false;
         } else {
           KnownFPClass Known2;
-          computeKnownFPClass(Src, Known2, InterestedClasses, Depth + 1);
+          computeKnownFPClass(Src, DemandedSub, InterestedClasses, Known2,
+                              Depth + 1);
           Known |= Known2;
         }
 

@@ -38,6 +38,7 @@ static_library("IR") {
     "Constants.cpp",
     "ConvergenceVerifier.cpp",
     "Core.cpp",
+    "CoroInstr.cpp",
     "CycleInfo.cpp",
     "DIBuilder.cpp",
     "DIExpressionOptimizer.cpp",

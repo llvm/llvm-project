@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "PISA.h"
+#include "PISAAsmPrinter.h"
 #include "PISATargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/GCMetadata.h"
@@ -72,7 +73,8 @@ protected:
 } // namespace
 
 void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAVerifierPass
+  flushFPMsToMPM(PMW);
+  addModulePass(PISAVerifierPass(), PMW);
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation
@@ -81,17 +83,18 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
   Base::addIRPasses(PMW);
 
-  // TODO(boomanaiden154): Add PISAPropagateNullPointersPass
   flushFPMsToMPM(PMW);
+  addModulePass(PISAPropagateNullPointersPass(), PMW);
   addModulePass(PISAKernelByValArgsLoweringPass(), PMW);
-  // TODO(boomanaiden154): Add PISAExpandIntrinsicsPass
-  // TODO(boomanaiden154): Add PISALegalizeCallsPass
+  addFunctionPass(PISAExpandIntrinsicsPass(getTM()), PMW);
+  flushFPMsToMPM(PMW);
+  addModulePass(PISALegalizeCallsPass(), PMW);
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addFunctionPass(LoadStoreVectorizerPass(), PMW);
 
   // A temporary solution to prevent divergent barrier calls.
-  // TODO(boomanaiden154): Add PISALayoutPass
+  addFunctionPass(PISALayoutPass(), PMW);
 
   // Disable post-RA passes not desired by PISA.
   disablePass<PrologEpilogInserterPass, TailDuplicatePass,
@@ -99,20 +102,20 @@ void PISACodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 }
 
 void PISACodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAEmitIntrinsicsPass
+  addFunctionPass(PISAEmitIntrinsicsPass(), PMW);
   Base::addISelPrepare(PMW);
 }
 
 Error PISACodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
   addMachineFunctionPass(IRTranslatorPass(getOptLevel()), PMW);
-  // TODO(boomanaiden154): Add PISAReplaceIntrinsicsPass
+  addMachineFunctionPass(PISAReplaceIntrinsicsPass(), PMW);
   return Error::success();
 }
 
 void PISACodeGenPassBuilder::addPreLegalizeMachineIR(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add PISALegalizePredicatesPass
-    // TODO(boomanaiden154): Add PISAPreLegalizerCombinerPass
+    addMachineFunctionPass(PISALegalizePredicatesPass(), PMW);
+    addMachineFunctionPass(PISAPreLegalizerCombinerPass(), PMW);
   }
 }
 
@@ -124,7 +127,7 @@ Error PISACodeGenPassBuilder::addLegalizeMachineIR(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPreRegBankSelect(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addMachineFunctionPass(MachineCSEPass(), PMW);
-    // TODO(boomanaiden154): Add PISAPostLegalizerCombinerPass
+    addMachineFunctionPass(PISAPostLegalizerCombinerPass(), PMW);
   }
 }
 
@@ -142,8 +145,8 @@ Error PISACodeGenPassBuilder::addGlobalInstructionSelect(
     addMachineFunctionPass(MachineCSEPass(), PMW);
 
   addMachineFunctionPass(InstructionSelectPass(getOptLevel()), PMW);
-  // TODO(boomanaiden154): Add PISAScopeSelectorPass
-  // TODO(boomanaiden154): Add PISACacheHintSelectorPass
+  addMachineFunctionPass(PISAScopeSelectorPass(), PMW);
+  addMachineFunctionPass(PISACacheHintSelectorPass(), PMW);
   // G_BUILD_VECTOR will produce IMPLICIT_DEFS that must be removed.
   if (getOptLevel() == CodeGenOptLevel::None)
     addMachineFunctionPass(ProcessImplicitDefsPass(), PMW);
@@ -157,12 +160,12 @@ void PISACodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
 }
 
 void PISACodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISALegalizeSubregAccessPass
+  addMachineFunctionPass(PISALegalizeSubregAccessPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add PISAOptimizeSubregAccessPass
-    // TODO(boomanaiden154): Add PISAOptimizeRedundantCopiesPass
+    addMachineFunctionPass(PISAOptimizeSubregAccessPass(), PMW);
+    addMachineFunctionPass(PISAOptimizeRedundantCopiesPass(), PMW);
   }
-  // TODO(boomanaiden154): Add PISAMarkConvergentNoMergePass
+  addMachineFunctionPass(PISAMarkConvergentNoMergePass(), PMW);
   // The machine block placement pass is able to rearrange blocks in a way that
   // breaks control flow for kernels with disabled IFP.
   disablePass<MachineBlockPlacementPass>();
@@ -171,21 +174,20 @@ void PISACodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
 void PISACodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   // The lifetime.start marker names a *post-coalescing* virtual register, so it
   // must run after Register Coalescer and PISAOptimizeRedundantCopies.
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(boomanaiden154): Add PISAInsertLifetimeStartPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(PISAInsertLifetimeStartPass(), PMW);
 }
 
 void PISACodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAAsmPrinterBeginPass
+  addModulePass(PISAAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void PISACodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAAsmPrinterPass
+  addMachineFunctionPass(PISAAsmPrinterPass(), PMW);
 }
 
 void PISACodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add PISAAsmPrinterEndPass
+  addModulePass(PISAAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 void PISATargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){
