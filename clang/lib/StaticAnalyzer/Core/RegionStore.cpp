@@ -889,7 +889,7 @@ protected:
   using WorkListElement = const MemRegion *;
   using WorkList = SmallVector<WorkListElement, 10>;
 
-  llvm::SmallPtrSet<const ClusterBindings *, 16> Visited;
+  llvm::SmallPtrSet<const MemRegion *, 16> Visited;
 
   WorkList WL;
 
@@ -938,7 +938,7 @@ public:
   }
 
   bool AddToWorkList(WorkListElement E, const ClusterBindings *C) {
-    if (C && !Visited.insert(C).second)
+    if (C && !Visited.insert(E).second)
       return false;
     WL.push_back(E);
     return true;
