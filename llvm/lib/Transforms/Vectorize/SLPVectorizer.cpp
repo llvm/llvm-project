@@ -2514,6 +2514,13 @@ private:
   /// longer vectorized.
   InstructionCost getLostLSRBenefit(const TreeEntry &TE, bool AsGather = false,
                                     ArrayRef<unsigned> ErasedNodes = {});
+  bool hasConstantOffsetIVsLSRBenefit(Type *Ty) const {
+    if (!Ty->isIntegerTy())
+      return false;
+    InstructionCost Probe =
+        TTI->getConstantOffsetIVsLSRBenefit(Ty, int64_t{0}, CostKind);
+    return Probe.isValid() && Probe != 0;
+  }
 
   /// Checks if \p I is not deleted, not part of the tree and not used by the
   /// ignored users of the tree. A copyable lane is also the operand of its
@@ -17982,12 +17989,7 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
   if (!TE.hasState() || TE.getOpcode() != Instruction::PHI ||
       TE.getMainOp()->getNumOperands() > MaxPHINumOperands)
     return InstructionCost::getInvalid();
-  Type *ScalarTy = TE.getMainOp()->getType();
-  if (!ScalarTy->isIntegerTy())
-    return InstructionCost::getInvalid();
-  if (InstructionCost Probe =
-          TTI->getConstantOffsetIVsLSRBenefit(ScalarTy, int64_t{0}, CostKind);
-      !Probe.isValid() || Probe == 0)
+  if (!hasConstantOffsetIVsLSRBenefit(TE.getMainOp()->getType()))
     return InstructionCost::getInvalid();
   const bool IsGather = AsGather || TE.isGather() ||
                         Shared.TransformedToGatherNodes.contains(&TE);
@@ -18050,28 +18052,35 @@ InstructionCost BoUpSLP::getLostLSRBenefit(const TreeEntry &TE, bool AsGather,
   };
 
   std::optional<int64_t> ExistingBaseOffset;
-  SmallVector<int64_t> LostOffsets;
+  SmallSet<int64_t, 8> BaseOffsets;
+  SmallVector<int64_t> PendingOffsets;
   for (const auto &[PN, Offset] : PHIs) {
     if (IsAlreadyAccounted(PN) ||
         (IsGather && !IsVectorized(PN->getIncomingValueForBlock(Latch)))) {
       ExistingBaseOffset =
           ExistingBaseOffset ? std::min(*ExistingBaseOffset, Offset) : Offset;
+      BaseOffsets.insert(Offset);
       continue;
     }
-    LostOffsets.push_back(Offset);
+    PendingOffsets.push_back(Offset);
   }
+  ArrayRef<int64_t> Remaining = PendingOffsets;
   if (!ExistingBaseOffset) {
-    if (LostOffsets.size() < 2)
+    if (Remaining.size() < 2)
       return InstructionCost::getInvalid();
-    LostOffsets.erase(LostOffsets.begin());
-  } else if (*ExistingBaseOffset != 0) {
-    size_t WriteIdx = 0;
-    for (int64_t Offset : LostOffsets) {
-      auto [Diff, Ovf] = SubOverflow(Offset, *ExistingBaseOffset);
-      if (!Ovf)
-        LostOffsets[WriteIdx++] = Diff;
+    ExistingBaseOffset = Remaining.front();
+    BaseOffsets.insert(*ExistingBaseOffset);
+    Remaining = Remaining.drop_front();
+  }
+  SmallVector<int64_t> LostOffsets;
+  for (int64_t Offset : Remaining) {
+    if (!BaseOffsets.insert(Offset).second) {
+      LostOffsets.push_back(0);
+      continue;
     }
-    LostOffsets.truncate(WriteIdx);
+    auto [Diff, Ovf] = SubOverflow(Offset, *ExistingBaseOffset);
+    if (!Ovf)
+      LostOffsets.push_back(Diff);
   }
   if (LostOffsets.empty())
     return InstructionCost::getInvalid();
@@ -21534,7 +21543,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   auto RecostPHINodes = [&]() {
     for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
       if (Shared.DeletedNodes.contains(TE.get()) || !TE->hasState() ||
-          TE->getOpcode() != Instruction::PHI || !NodesCosts.contains(TE.get()))
+          TE->getOpcode() != Instruction::PHI ||
+          !NodesCosts.contains(TE.get()) ||
+          !hasConstantOffsetIVsLSRBenefit(TE->getMainOp()->getType()))
         continue;
       if (TE->isGather() || TE->State == TreeEntry::Vectorize)
         NodesCosts[TE.get()] = RecostEntry(TE.get());
@@ -21989,10 +22000,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     if (TE->isGather() || !NodesCosts.contains(TE.get()) ||
         (TE->State == TreeEntry::Vectorize && TE->hasState() &&
          TE->getOpcode() == Instruction::PHI &&
-         TE->getMainOp()->getType()->isIntegerTy() &&
-         TTI->getConstantOffsetIVsLSRBenefit(TE->getMainOp()->getType(),
-                                             int64_t{0},
-                                             CostKind) != TTI::TCC_Free))
+         hasConstantOffsetIVsLSRBenefit(TE->getMainOp()->getType())))
       NodesCosts[TE.get()] = RecostEntry(TE.get());
   }
 

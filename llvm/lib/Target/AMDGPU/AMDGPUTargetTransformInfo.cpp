@@ -2476,12 +2476,7 @@ GCNTTIImpl::getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
   // Without packed integer adds, vectorizing constant-offset affine PHIs saves
   // no integer add instructions while preventing LSR from collapsing them into
   // a single loop-carried VGPR plus short-lived immediate offsets.
-  unsigned NumFoldable = count_if(Offsets, [&](int64_t Offset) {
-    return Offset == 0 || isLegalAddImmediate(Offset);
-  });
-  if (NumFoldable == 0)
-    return TTI::TCC_Free;
-  return AddCost * NumFoldable;
+  return AddCost * Offsets.size();
 }
 
 bool GCNTTIImpl::isLSRCostLess(const TTI::LSRCost &A,
