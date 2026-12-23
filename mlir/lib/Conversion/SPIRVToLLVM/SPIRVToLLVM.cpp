@@ -22,7 +22,9 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/FloatingPointMode.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/FormatVariadic.h"
 
 #define DEBUG_TYPE "spirv-to-llvm-pattern"
@@ -1379,6 +1381,72 @@ public:
       return rewriter.notifyMatchFailure(callOp, "type conversion failed");
     rewriter.replaceOpWithNewOp<LLVM::CallOp>(
         callOp, dstType, adaptor.getOperands(), properties, discardableAttrs);
+    return success();
+  }
+};
+
+/// Returns true if any of `types` is or contains an integer of `width` bits.
+static bool containsIntegerOfWidth(TypeRange types, unsigned width) {
+  return llvm::any_of(types, [&](Type type) {
+    if (auto structType = dyn_cast<spirv::StructType>(type))
+      return containsIntegerOfWidth(structType.getElementTypes(), width);
+    return getElementTypeOrSelf(type).isInteger(width);
+  });
+}
+
+/// Returns the LLVM intrinsic name for a function named `spirv.llvm_*`, which
+/// is how SPIR-V producers write intrinsics that SPIR-V cannot express.
+static std::optional<std::string> getLLVMIntrinsicName(StringRef funcName,
+                                                       TypeRange operandTypes,
+                                                       TypeRange resultTypes) {
+  if (!funcName.consume_front("spirv.llvm_"))
+    return std::nullopt;
+  funcName.consume_back(".volatile");
+  std::string intrinsicName = ("llvm." + funcName).str();
+  llvm::replace(intrinsicName, '_', '.');
+  llvm::Intrinsic::ID id = llvm::Intrinsic::lookupIntrinsicID(intrinsicName);
+  if (!id)
+    return std::nullopt;
+
+  // Producers widen integers that SPIR-V lacks, e.g. i24 to i32, but keep the
+  // original width in the name. The intrinsic on the wider type is not
+  // equivalent.
+  StringRef suffix = StringRef(intrinsicName)
+                         .drop_front(llvm::Intrinsic::getBaseName(id).size());
+  for (StringRef part : llvm::split(suffix, '.')) {
+    if (part.consume_front("v"))
+      part = part.drop_while(llvm::isDigit);
+    unsigned width;
+    if (part.consume_front("i") && !part.getAsInteger(10, width) &&
+        !containsIntegerOfWidth(operandTypes, width) &&
+        !containsIntegerOfWidth(resultTypes, width))
+      return std::nullopt;
+  }
+  return intrinsicName;
+}
+
+class IntrinsicCallPattern
+    : public SPIRVToLLVMConversion<spirv::FunctionCallOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::FunctionCallOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::FunctionCallOp callOp, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    std::optional<std::string> intrinsicName = getLLVMIntrinsicName(
+        callOp.getCallee(), callOp.getOperandTypes(), callOp->getResultTypes());
+    if (!intrinsicName)
+      return rewriter.notifyMatchFailure(callOp, "not an LLVM intrinsic");
+
+    SmallVector<Type, 1> resultTypes;
+    if (failed(getTypeConverter()->convertTypes(callOp->getResultTypes(),
+                                                resultTypes)))
+      return rewriter.notifyMatchFailure(callOp, "type conversion failed");
+    DictionaryAttr discardableAttrs = callOp->getDiscardableAttrDictionary();
+    auto intrinsicOp = rewriter.replaceOpWithNewOp<LLVM::CallIntrinsicOp>(
+        callOp, resultTypes, rewriter.getStringAttr(*intrinsicName),
+        adaptor.getArguments(), LLVM::FastmathFlagsAttr());
+    intrinsicOp->setDiscardableAttrs(discardableAttrs);
     return success();
   }
 };
@@ -2893,6 +2961,15 @@ public:
 // FuncOp conversion
 //===----------------------------------------------------------------------===//
 
+/// Returns true if `funcOp` has or may have uses other than direct calls.
+static bool hasNonCallUses(spirv::FuncOp funcOp) {
+  std::optional<SymbolTable::UseRange> uses =
+      SymbolTable::getSymbolUses(funcOp, funcOp->getParentOp());
+  return !uses || llvm::any_of(*uses, [](SymbolTable::SymbolUse use) {
+    return !isa<spirv::FunctionCallOp>(use.getUser());
+  });
+}
+
 class FuncConversionPattern : public SPIRVToLLVMConversion<spirv::FuncOp> {
 public:
   using SPIRVToLLVMConversion<spirv::FuncOp>::SPIRVToLLVMConversion;
@@ -2900,6 +2977,14 @@ public:
   LogicalResult
   matchAndRewrite(spirv::FuncOp funcOp, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
+    // IntrinsicCallPattern replaces all calls, so only other uses still need
+    // the function.
+    if (getLLVMIntrinsicName(funcOp.getName(), funcOp.getArgumentTypes(),
+                             funcOp.getResultTypes()) &&
+        !hasNonCallUses(funcOp)) {
+      rewriter.eraseOp(funcOp);
+      return success();
+    }
 
     // Convert function signature. At the moment LLVMType converter is enough
     // for currently supported types.
@@ -3181,6 +3266,8 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
            LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
           ctx, typeConverter);
+  // Takes precedence over FunctionCallPattern.
+  patterns.add<IntrinsicCallPattern>(ctx, typeConverter, /*benefit=*/2);
 
   // Entry points and execution mode are handled separately.
   patterns.add<EntryPointPattern, ExecutionModePattern<spirv::ExecutionModeOp>,

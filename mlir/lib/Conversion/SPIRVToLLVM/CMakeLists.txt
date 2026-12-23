@@ -10,6 +10,9 @@ add_mlir_conversion_library(MLIRSPIRVToLLVM
   MLIRConversionPassIncGen
   intrinsics_gen
 
+  LINK_COMPONENTS
+  Core
+
   LINK_LIBS PUBLIC
   MLIRArithToLLVM
   MLIRFuncToLLVM
