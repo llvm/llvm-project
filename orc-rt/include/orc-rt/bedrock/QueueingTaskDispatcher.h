@@ -94,6 +94,13 @@ private:
 /// wait for them to complete: it closes the queue, so subsequent dispatches are
 /// discarded. Tasks already in the queue at shutdown remain there for the
 /// caller to run or destroy.
+///
+/// While callAsyncAndBlockCurrentThread waits, the calling thread runs queued
+/// tasks in FIFO order until the result is ready. If the queue empties first,
+/// the calling thread spins, polling the queue. In single-threaded use that
+/// is a livelock, since nothing else can make progress; otherwise the calling
+/// thread busy-waits until other threads deliver the result or enqueue more
+/// tasks.
 template <typename WorkQueueT = detail::SynchronizedDeque<Task>>
 class QueueingTaskDispatcher : public TaskDispatcher {
 public:
@@ -123,6 +130,14 @@ public:
   }
 
 private:
+  void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept override {
+    while (!Ready()) {
+      if (auto T = Pending.pop_front())
+        (*T)();
+    }
+  }
+
   WorkQueueT &Pending;
 };
 
