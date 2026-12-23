@@ -12,6 +12,9 @@
 #include <memory>
 #include <thread>
 #include <vector>
+#include <llvm/ADT/SmallString.h>
+#include <llvm/Object/OffloadBinary.h>
+#include <llvm/Support/MemoryBuffer.h>
 
 using olIsValidBinaryTest = OffloadDeviceTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olIsValidBinaryTest);
@@ -149,5 +152,46 @@ TEST_P(olIsValidBinaryTest, ConcurrentQueries) {
     ASSERT_SUCCESS(R.Res);
     ASSERT_TRUE(R.Valid);
     ASSERT_FALSE(R.Empty);
+  }
+}
+
+// Wraps a PISA-like text image in a single-entry OffloadBinary with the given
+// image kind and triple.
+static llvm::SmallString<0> createWrappedImage(llvm::object::ImageKind Kind,
+                                               llvm::StringRef Triple) {
+  llvm::object::OffloadBinary::OffloadingImage Image;
+  Image.TheImageKind = Kind;
+  Image.TheOffloadKind = llvm::object::OFK_SYCL;
+  Image.StringData["triple"] = Triple;
+  Image.Image = llvm::MemoryBuffer::getMemBuffer(
+      ".version 1.0;\n.target 100;\n", /*BufferName=*/"",
+      /*RequiresNullTerminator=*/false);
+  return llvm::object::OffloadBinary::write(Image);
+}
+
+// Level Zero accepts PISA images only with both the PISA image kind and the
+// PISA triple.
+TEST_P(olIsValidBinaryTest, LevelZeroPISAImage) {
+  if (getPlatformBackend() != OL_PLATFORM_BACKEND_LEVEL_ZERO)
+    GTEST_SKIP() << "PISA images are supported by Level Zero only";
+
+  struct {
+    llvm::object::ImageKind Kind;
+    llvm::StringRef Triple;
+    bool Valid;
+  } Cases[] = {
+      {llvm::object::IMG_PISA, "pisa-unknown-unknown", true},
+      {llvm::object::IMG_PISA, "spirv64-unknown-unknown", false},
+      {llvm::object::IMG_SPIRV, "pisa-unknown-unknown", false},
+      {llvm::object::IMG_Object, "pisa-unknown-unknown", false},
+  };
+  for (const auto &Case : Cases) {
+    llvm::SmallString<0> Binary = createWrappedImage(Case.Kind, Case.Triple);
+    bool IsValid = !Case.Valid;
+    ASSERT_SUCCESS(
+        olIsValidBinary(Device, Binary.data(), Binary.size(), &IsValid));
+    EXPECT_EQ(IsValid, Case.Valid)
+        << "image kind " << llvm::object::getImageKindName(Case.Kind).str()
+        << ", triple " << Case.Triple.str();
   }
 }
