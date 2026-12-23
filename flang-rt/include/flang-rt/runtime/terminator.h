@@ -136,6 +136,10 @@ void PrintFatalBacktrace(const char *heading);
 // An existing handler or SIG_IGN is left in place. Does nothing when
 // backtrace(3) is not available.
 void InstallFatalBacktraceHandlers();
+// Restore the default SIGABRT action if the current handler is the one that
+// InstallFatalBacktraceHandlers() installed. A handler installed by the
+// program is left in place.
+void RemoveAbortBacktraceHandler();
 #endif
 
 RT_API_ATTRS void SynchronizeImagesOfNormalEnd(int);

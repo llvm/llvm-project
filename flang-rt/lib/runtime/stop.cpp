@@ -254,9 +254,9 @@ static RT_NOINLINE_ATTR void PrintBacktrace() {
 [[noreturn]] RT_OPTNONE_ATTR void RTNAME(Abort)() {
 #ifdef FLANG_RT_HAVE_CSIGNAL
   Fortran::runtime::PrintFatalBacktrace("\nProgram aborted. Backtrace:\n");
-  // The fatal-signal handler also traces SIGABRT. Reset it so abort() does
+  // The fatal-signal handler also traces SIGABRT. Remove it so abort() does
   // not print a second trace.
-  std::signal(SIGABRT, SIG_DFL);
+  Fortran::runtime::RemoveAbortBacktraceHandler();
 #endif
   std::abort();
 }
@@ -418,7 +418,7 @@ static void WriteDecimalToStderr(int value) {
 static RT_NOINLINE_ATTR void PrintBacktraceFromSignalHandler() {
   constexpr int MAX_CALL_STACK{999};
   void *buffer[MAX_CALL_STACK];
-  int nptrs{backtrace(buffer, MAX_CALL_STACK)};
+  int nptrs{(int)backtrace(buffer, MAX_CALL_STACK)};
   // Skip this frame, as PrintBacktrace() does. One frame per call lets us
   // number the lines without formatting into a buffer.
   for (int i = 1; i < nptrs; i++) {
@@ -490,7 +490,15 @@ void Fortran::runtime::InstallFatalBacktraceHandlers() {
   InstallOneBacktraceHandler(SIGXFSZ);
 #endif
 }
+
+void Fortran::runtime::RemoveAbortBacktraceHandler() {
+  struct sigaction current;
+  if (sigaction(SIGABRT, nullptr, &current) == 0 &&
+      current.sa_handler == BacktraceSignalHandler)
+    std::signal(SIGABRT, SIG_DFL);
+}
 #else
 void Fortran::runtime::InstallFatalBacktraceHandlers() {}
+void Fortran::runtime::RemoveAbortBacktraceHandler() {}
 #endif // HAVE_BACKTRACE
 #endif // FLANG_RT_HAVE_CSIGNAL

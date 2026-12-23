@@ -76,10 +76,10 @@ RT_API_ATTRS void Terminator::CrashHeader() const {
   io::FlushOutputOnCrash(*this);
 #endif
 #ifdef FLANG_RT_HAVE_CSIGNAL
-  // Print before abort(). Reset SIGABRT so the fatal-signal handler does not
+  // Print before abort(). Remove the runtime's SIGABRT handler so it does not
   // print a second trace. Both are compiled only where <csignal> is included.
   PrintFatalBacktrace("\nError termination. Backtrace:\n");
-  std::signal(SIGABRT, SIG_DFL);
+  RemoveAbortBacktraceHandler();
 #endif
 #endif
   NotifyOtherImagesOfErrorTermination(EXIT_FAILURE);

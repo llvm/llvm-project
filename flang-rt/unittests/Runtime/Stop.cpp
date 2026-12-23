@@ -201,6 +201,26 @@ TEST_F(TestProgramEnd, IgnoredSignalStaysIgnored) {
       },
       testing::ExitedWithCode(0), "");
 }
+
+// A SIGABRT handler that the program installs after ProgramStart must still
+// run when the runtime calls abort().
+TEST_F(TestProgramEnd, ProgramAbortHandlerIsKept) {
+  EXPECT_EXIT(
+      {
+        Fortran::runtime::InstallFatalBacktraceHandlers();
+        std::signal(SIGABRT, Exit42);
+        RTNAME(Abort)();
+      },
+      testing::ExitedWithCode(42), "");
+
+  EXPECT_EXIT(
+      {
+        Fortran::runtime::InstallFatalBacktraceHandlers();
+        std::signal(SIGABRT, Exit42);
+        Terminator{}.CrashFooter();
+      },
+      testing::ExitedWithCode(42), "");
+}
 #endif
 
 TEST_F(TestProgramEnd, CrashTest) {
