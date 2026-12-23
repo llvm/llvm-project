@@ -5,17 +5,18 @@
 // RUN-DISABLED:     --entry-point-result=void
 // XFAIL: *
 // TODO: Remove XFAIL once workgroup split barriers (#254303), wide-vector
-// extract narrowing (#250730), and 32-bit widening of 64-byte block loads
-// (#255814) are available on main.
+// extract narrowing (#250730), and 5D/6D panel-stacked VNNI load lowering
+// (#255891) are available on main.
 
-// Persistent 2048x2048x8192 MXFP8 (E5M2) workgroup GEMM using a 2D physical
-// panel-stacked B memref with shape_cast/transpose to logical [K, N].
-// The host packs B before launch and verifies the result against an f32
-// reference rounded to BF16.
+// Persistent 2048x2048x8192 MXFP8 (E5M2) workgroup GEMM using an explicit
+// 6D panel-stacked B memref [K/32, 4n, 8k, N/64, 16n, 4k] loaded directly
+// without memref.collapse_shape or a pre-transpose shape_cast. The host
+// packs B before launch and verifies the result against an f32 reference
+// rounded to BF16.
 
 #a_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [32, 64]>
 #a_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [8, 32]>
-#b_load = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [32, 64]>
+#b_load = #xegpu.layout<sg_layout = [4, 1, 1, 8, 1, 1], sg_data = [2, 4, 8, 1, 16, 4], inst_data = [1, 4, 8, 1, 16, 4]>
 #b_dpas = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [32, 16]>
 #c = #xegpu.layout<sg_layout = [4, 8], sg_data = [64, 64], inst_data = [8, 16]>
 #sa_load = #xegpu.layout<sg_layout = [8, 4], sg_data = [2, 64], order = [0, 1]>
@@ -25,7 +26,7 @@
 #a_pf = #xegpu.layout<sg_layout = [32, 1], sg_data = [8, 32], inst_data = [8, 32]>
 #b_pf = #xegpu.layout<sg_layout = [2, 8], sg_data = [32, 16], inst_data = [32, 16]>
 !a_desc = !xegpu.tensor_desc<256x64xf8E5M2, #a_load>
-!b_desc = !xegpu.tensor_desc<64x512xf8E5M2, #b_load>
+!b_desc = !xegpu.tensor_desc<2x4x8x8x16x4xf8E5M2, #b_load>
 !sa_desc = !xegpu.tensor_desc<2x256xf8E8M0FNU, #sa_load>
 !sb_desc = !xegpu.tensor_desc<2x512xf8E8M0FNU, #sb_load>
 !c_desc = !xegpu.tensor_desc<256x512xbf16, #c>
@@ -37,7 +38,7 @@
 
 module @gemm attributes {gpu.container_module} {
   gpu.module @kernel {
-    gpu.func @gemm_mxfp(%a: memref<2048x8192xf8E5M2>, %b: memref<8192x2048xf8E5M2>, %sa: memref<256x2048xf8E8M0FNU>, %sb: memref<256x2048xf8E8M0FNU>, %c: memref<2048x2048xbf16>) kernel attributes {known_block_size = array<i32: 512, 1, 1>} {
+    gpu.func @gemm_mxfp(%a: memref<2048x8192xf8E5M2>, %b6d: memref<256x4x8x32x16x4xf8E5M2>, %sa: memref<256x2048xf8E8M0FNU>, %sb: memref<256x2048xf8E8M0FNU>, %c: memref<2048x2048xbf16>) kernel attributes {known_block_size = array<i32: 512, 1, 1>} {
       %c0 = arith.constant 0 : index
       %c2 = arith.constant 2 : index
       %c3 = arith.constant 3 : index
@@ -52,12 +53,12 @@ module @gemm attributes {gpu.container_module} {
       %c8192 = arith.constant 8192 : index
 
       %ad = xegpu.create_nd_tdesc %a : memref<2048x8192xf8E5M2> -> !a_desc
-      %bd = xegpu.create_nd_tdesc %b : memref<8192x2048xf8E5M2> -> !b_desc
+      %bd = xegpu.create_nd_tdesc %b6d : memref<256x4x8x32x16x4xf8E5M2> -> !b_desc
       %sad = xegpu.create_nd_tdesc %sa : memref<256x2048xf8E8M0FNU> -> !sa_desc
       %sbd = xegpu.create_nd_tdesc %sb : memref<256x2048xf8E8M0FNU> -> !sb_desc
       %cd = xegpu.create_nd_tdesc %c : memref<2048x2048xbf16> -> !c_desc
       %apf = xegpu.create_nd_tdesc %a : memref<2048x8192xf8E5M2> -> !a_pf_desc
-      %b_addr = memref.extract_aligned_pointer_as_index %b : memref<8192x2048xf8E5M2> -> index
+      %b_addr = memref.extract_aligned_pointer_as_index %b6d : memref<256x4x8x32x16x4xf8E5M2> -> index
       %b_raw = arith.index_castui %b_addr : index to i64
       %bpf = xegpu.create_nd_tdesc %b_raw, shape: [8192, 512], strides: [512, 1] : i64 -> !b_pf_desc
 
@@ -101,16 +102,8 @@ module @gemm attributes {gpu.container_module} {
           %sat = xegpu.load_nd %sad[%kg, %m] <{layout = #sa_load}> : !sa_desc -> vector<2x256xf8E8M0FNU>
           %sav = vector.transpose %sat, [1, 0] : vector<2x256xf8E8M0FNU> to vector<256x2xf8E8M0FNU>
           %sbv = xegpu.load_nd %sbd[%kg, %n] <{layout = #sb_load}> : !sb_desc -> vector<2x512xf8E8M0FNU>
-          // B is stored in physical panel-stacked VNNI layout: each 32x64
-          // panel stacks four N16 bands vertically with K4 packed per
-          // dword. The shape_cast/transpose maps physical [kp=2, band=4,
-          // k/4=8, panel_n=8, lane=16, pack=4] back to logical [K=64,
-          // N=512] for dpas_mx. Layout propagation pushes dpas_mx B's VNNI
-          // lane_data [4, 1] backward to contiguous [1, 4] on load_nd
-          // (widened to a plain 32-bit block read), so these reshapes fold
-          // away after blocking and lane distribution without shuffles.
-          %bv2d = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<64x512xf8E5M2>
-          %b6 = vector.shape_cast %bv2d : vector<64x512xf8E5M2> to vector<2x4x8x8x16x4xf8E5M2>
+          %np = arith.divui %n, %c64 : index
+          %b6 = xegpu.load_nd %bd[%kg, %c0, %c0, %np, %c0, %c0] <{layout = #b_load}> : !b_desc -> vector<2x4x8x8x16x4xf8E5M2>
           %bt = vector.transpose %b6, [0, 2, 5, 3, 1, 4] : vector<2x4x8x8x16x4xf8E5M2> to vector<2x8x4x8x4x16xf8E5M2>
           %bv = vector.shape_cast %bt : vector<2x8x4x8x4x16xf8E5M2> to vector<64x512xf8E5M2>
           %av = xegpu.load_nd %ad[%m, %k] <{layout = #a_load}> : !a_desc -> vector<256x64xf8E5M2>
@@ -149,8 +142,9 @@ module @gemm attributes {gpu.container_module} {
     %dev_b_scale = gpu.alloc() : memref<256x2048xf8E8M0FNU>
     gpu.memcpy %dev_b_scale, %b_scale : memref<256x2048xf8E8M0FNU>, memref<256x2048xf8E8M0FNU>
     %out = gpu.alloc() : memref<2048x2048xbf16>
+    %dev_b6d = memref.expand_shape %dev_b [[0, 1, 2], [3, 4, 5]] output_shape [256, 4, 8, 32, 16, 4] : memref<8192x2048xf8E5M2> into memref<256x4x8x32x16x4xf8E5M2>
     gpu.launch_func @kernel::@gemm_mxfp blocks in (%grid, %one, %one) threads in (%threads, %one, %one)
-      args(%dev_a : memref<2048x8192xf8E5M2>, %dev_b : memref<8192x2048xf8E5M2>, %dev_a_scale : memref<256x2048xf8E8M0FNU>, %dev_b_scale : memref<256x2048xf8E8M0FNU>, %out : memref<2048x2048xbf16>)
+      args(%dev_a : memref<2048x8192xf8E5M2>, %dev_b6d : memref<256x4x8x32x16x4xf8E5M2>, %dev_a_scale : memref<256x2048xf8E8M0FNU>, %dev_b_scale : memref<256x2048xf8E8M0FNU>, %out : memref<2048x2048xbf16>)
     %res = memref.alloc() : memref<2048x2048xbf16>
     gpu.memcpy %res, %out : memref<2048x2048xbf16>, memref<2048x2048xbf16>
     gpu.dealloc %dev_a : memref<2048x8192xf8E5M2>
