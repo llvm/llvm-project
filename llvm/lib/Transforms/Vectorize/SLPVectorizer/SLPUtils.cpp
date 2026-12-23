@@ -1487,18 +1487,17 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
                                   Depth + 1, MaxDepth, Leaves, ChainInsts);
         return;
       }
-      const APInt *Amt;
+      uint64_t Amt;
       unsigned BW = V->getType()->getScalarSizeInBits();
       auto *Z = dyn_cast<ZExtInst>(BO->getOperand(0));
       if (BO->getOpcode() == Instruction::Shl && Z && S.NarrowBW == 0 &&
           match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
           Z->getSrcTy()->isIntegerTy() && !Z->getSrcTy()->isIntegerTy(1) &&
-          (BW == WideBW ||
-           Z->getSrcTy()->getIntegerBitWidth() + Amt->getZExtValue() <= BW) &&
-          S.Shift + Amt->getZExtValue() < WideBW) {
+          (BW == WideBW || Z->getSrcTy()->getIntegerBitWidth() + Amt <= BW) &&
+          S.Shift + Amt < WideBW) {
         ChainInsts.push_back(BO);
         ChainInsts.push_back(Z);
-        S.Shift += Amt->getZExtValue();
+        S.Shift += Amt;
         return collectNarrowedLeavesImpl(Z->getOperand(0), RdxOpcode, WideBW, S,
                                          Depth + 1, MaxDepth, Leaves,
                                          ChainInsts);
@@ -1510,34 +1509,35 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
       if (BW < WideBW && (S.NarrowBW == 0 || BW == S.NarrowBW)) {
         if (BO->getOpcode() == Instruction::Shl &&
             match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
-            S.NarrowShift + Amt->getZExtValue() < BW &&
-            S.Shift + S.NarrowShift + Amt->getZExtValue() < WideBW) {
+            S.NarrowShift + Amt < BW &&
+            S.Shift + S.NarrowShift + Amt < WideBW) {
           ChainInsts.push_back(BO);
           if (BO->hasNoUnsignedWrap() && S.NarrowBW == 0) {
-            S.Shift += Amt->getZExtValue();
+            S.Shift += Amt;
             // Lossless shls shift out only known-zero bits; record them as
             // the mask so matching lanes can form a splat.
             S.NarrowBW = BW;
-            S.NarrowMask = APInt::getLowBitsSet(BW, BW - Amt->getZExtValue());
+            S.NarrowMask = APInt::getLowBitsSet(BW, BW - Amt);
           } else {
             if (S.NarrowBW == 0) {
               S.NarrowBW = BW;
               S.NarrowMask = APInt::getAllOnes(BW);
             }
-            S.NarrowShift += Amt->getZExtValue();
+            S.NarrowShift += Amt;
           }
           return collectNarrowedLeavesImpl(BO->getOperand(0), RdxOpcode, WideBW,
                                            S, Depth + 1, MaxDepth, Leaves,
                                            ChainInsts);
         }
         Value *X;
-        if (match(BO, m_c_And(m_Value(X), m_APInt(Amt)))) {
+        const APInt *MaskC;
+        if (match(BO, m_c_And(m_Value(X), m_APInt(MaskC)))) {
           ChainInsts.push_back(BO);
           if (S.NarrowBW == 0) {
             S.NarrowBW = BW;
             S.NarrowMask = APInt::getAllOnes(BW);
           }
-          S.NarrowMask &= *Amt << S.NarrowShift;
+          S.NarrowMask &= *MaskC << S.NarrowShift;
           return collectNarrowedLeavesImpl(X, RdxOpcode, WideBW, S, Depth + 1,
                                            MaxDepth, Leaves, ChainInsts);
         }
@@ -1700,7 +1700,8 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
   const APInt Unknown = APInt::getAllOnes(BitWidth);
   if (Depth > MaxBitPackAnalysisDepth || !V->getType()->isIntegerTy())
     return Unknown;
-  const APInt *C, *Amt;
+  const APInt *C;
+  uint64_t Amt;
   if (match(V, m_APInt(C)))
     return *C;
   Value *L, *R;
@@ -1718,12 +1719,10 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
     return APIntOps::umin(getScalarMaxValue(L, Depth + 1),
                           getScalarMaxValue(R, Depth + 1));
   if (match(V, m_LShr(m_Value(L), m_ShiftAmt(Amt))))
-    return getScalarMaxValue(L, Depth + 1).lshr(*Amt);
+    return getScalarMaxValue(L, Depth + 1).lshr(Amt);
   if (match(V, m_Shl(m_Value(L), m_ShiftAmt(Amt)))) {
     APInt LMax = getScalarMaxValue(L, Depth + 1);
-    return LMax.getActiveBits() + Amt->getZExtValue() <= BitWidth
-               ? LMax.shl(*Amt)
-               : Unknown;
+    return LMax.getActiveBits() + Amt <= BitWidth ? LMax.shl(Amt) : Unknown;
   }
   if (match(V, m_ZExt(m_Value(L))))
     return getScalarMaxValue(L, Depth + 1).zext(BitWidth);

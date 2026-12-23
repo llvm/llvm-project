@@ -869,21 +869,12 @@ TEST_F(PatternMatchTest, ShiftAmt) {
   auto *VecTy = FixedVectorType::get(I8, 2);
 
   auto CheckMatch = [](Value *V, uint64_t Expected) {
-    const APInt *C = nullptr;
-    EXPECT_TRUE(match(V, m_ShiftAmt(C)));
-    ASSERT_NE(C, nullptr);
-    EXPECT_EQ(*C, Expected);
-
     uint64_t Amt = ~Expected;
     EXPECT_TRUE(match(V, m_ShiftAmt(Amt)));
     EXPECT_EQ(Amt, Expected);
   };
   auto CheckNoMatch = [](Value *V) {
     // The output must not be modified if the match fails.
-    const APInt *C = nullptr;
-    EXPECT_FALSE(match(V, m_ShiftAmt(C)));
-    EXPECT_EQ(C, nullptr);
-
     uint64_t Amt = 42;
     EXPECT_FALSE(match(V, m_ShiftAmt(Amt)));
     EXPECT_EQ(Amt, 42u);

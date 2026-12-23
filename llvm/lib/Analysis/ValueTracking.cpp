@@ -3603,15 +3603,15 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     // shr (add nuw A, B), C is non-zero if A or B has a known-one bit at
     // position >= C, because the sum >= max(A, B).
     Value *A, *B;
-    const APInt *C;
+    uint64_t C;
     if (Depth + 1 < MaxAnalysisRecursionDepth &&
         match(I->getOperand(0), m_NUWAdd(m_Value(A), m_Value(B))) &&
         match(I->getOperand(1), m_ShiftAmt(C))) {
       KnownBits KnownA = computeKnownBits(A, DemandedElts, Q, Depth + 1);
-      if (!KnownA.One.lshr(*C).isZero())
+      if (!KnownA.One.lshr(C).isZero())
         return true;
       KnownBits KnownB = computeKnownBits(B, DemandedElts, Q, Depth + 1);
-      if (!KnownB.One.lshr(*C).isZero())
+      if (!KnownB.One.lshr(C).isZero())
         return true;
     }
 
@@ -4700,23 +4700,22 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       return Tmp;
     }
     case Instruction::Shl: {
-      const APInt *ShAmt;
+      uint64_t ShAmt;
       Value *X = nullptr;
       if (match(U->getOperand(1), m_ShiftAmt(ShAmt))) {
         // shl destroys sign bits.
         // We can look through a zext (more or less treating it as a sext) if
         // all extended bits are shifted out.
         if (match(U->getOperand(0), m_ZExt(m_Value(X))) &&
-            ShAmt->uge(TyBits - X->getType()->getScalarSizeInBits())) {
+            ShAmt >= TyBits - X->getType()->getScalarSizeInBits()) {
           Tmp = computeNumSignBits(X, DemandedElts, Q, Depth + 1);
           Tmp += TyBits - X->getType()->getScalarSizeInBits();
         } else
           Tmp =
               computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
-        if (ShAmt->uge(Tmp))
+        if (ShAmt >= Tmp)
           break; // Shifted all sign bits out.
-        Tmp2 = ShAmt->getZExtValue();
-        return Tmp - Tmp2;
+        return Tmp - ShAmt;
       }
       break;
     }
@@ -8833,6 +8832,7 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
                               bool PreferSignedRange) {
   unsigned Width = Lower.getBitWidth();
   const APInt *C;
+  uint64_t ShAmt;
   switch (BO.getOpcode()) {
   case Instruction::Sub:
     if (match(BO.getOperand(0), m_APInt(C))) {
@@ -8911,10 +8911,10 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
     break;
 
   case Instruction::AShr:
-    if (match(BO.getOperand(1), m_ShiftAmt(C))) {
+    if (match(BO.getOperand(1), m_ShiftAmt(ShAmt))) {
       // 'ashr x, C' produces [INT_MIN >> C, INT_MAX >> C].
-      Lower = APInt::getSignedMinValue(Width).ashr(*C);
-      Upper = APInt::getSignedMaxValue(Width).ashr(*C) + 1;
+      Lower = APInt::getSignedMinValue(Width).ashr(ShAmt);
+      Upper = APInt::getSignedMaxValue(Width).ashr(ShAmt) + 1;
     } else if (match(BO.getOperand(0), m_APInt(C))) {
       unsigned ShiftAmount = Width - 1;
       if (!C->isZero() && IIQ.isExact(&BO))
@@ -8932,9 +8932,9 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
     break;
 
   case Instruction::LShr:
-    if (match(BO.getOperand(1), m_ShiftAmt(C))) {
+    if (match(BO.getOperand(1), m_ShiftAmt(ShAmt))) {
       // 'lshr x, C' produces [0, UINT_MAX >> C].
-      Upper = APInt::getAllOnes(Width).lshr(*C) + 1;
+      Upper = APInt::getAllOnes(Width).lshr(ShAmt) + 1;
     } else if (match(BO.getOperand(0), m_APInt(C))) {
       // 'lshr C, x' produces [C >> (Width-1), C].
       unsigned ShiftAmount = Width - 1;
@@ -8975,8 +8975,8 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
         // consecutative sequence of ones (naive method is O(Width) loop).
         Upper = APInt::getHighBitsSet(Width, C->popcount()) + 1;
       }
-    } else if (match(BO.getOperand(1), m_ShiftAmt(C))) {
-      Upper = APInt::getBitsSetFrom(Width, C->getZExtValue()) + 1;
+    } else if (match(BO.getOperand(1), m_ShiftAmt(ShAmt))) {
+      Upper = APInt::getBitsSetFrom(Width, ShAmt) + 1;
     }
     break;
 

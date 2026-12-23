@@ -2276,15 +2276,15 @@ std::optional<SCEVFlags> ScalarEvolution::getStrengthenedNoWrapFlagsFromBinOp(
   const SCEV *RHS = getSCEV(OBO->getOperand(1));
 
   bool CanUseNSW = true;
-  const APInt *ShiftAmt;
+  uint64_t ShiftAmt;
   // Treat `shl %a, C` as `mul %a, 1 << C`.
   if (match(OBO, m_Shl(m_Value(), m_ShiftAmt(ShiftAmt)))) {
-    unsigned BitWidth = ShiftAmt->getBitWidth();
+    unsigned BitWidth = OBO->getType()->getScalarSizeInBits();
     // NSW only transfers if the shift amount is < BitWidth - 1, as INT_MIN * -1
     // overflows.
-    CanUseNSW = ShiftAmt->ult(BitWidth - 1);
+    CanUseNSW = ShiftAmt < BitWidth - 1;
     Opcode = Instruction::Mul;
-    RHS = getConstant(APInt::getOneBitSet(BitWidth, ShiftAmt->getZExtValue()));
+    RHS = getConstant(APInt::getOneBitSet(BitWidth, ShiftAmt));
   } else if (Opcode != Instruction::Add && Opcode != Instruction::Sub &&
              Opcode != Instruction::Mul) {
     return std::nullopt;
