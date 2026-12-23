@@ -85,8 +85,9 @@ gpu.module @load_store_check {
     }
 
     // CHECK-LABEL: gpu.func @load_matrix_b_request_pack
-    // CHECK-SAME: %[[ROW:[a-zA-Z0-9_]+]]: index)
-    gpu.func @load_matrix_b_request_pack(%src: memref<64x128xi4, 1>, %dst: memref<64x128xi4, 1>, %row: index) kernel {
+    // CHECK-SAME: %[[DYN:[a-zA-Z0-9_]+]]: memref<?x?xi4>, %[[ROW:[a-zA-Z0-9_]+]]: index)
+    gpu.func @load_matrix_b_request_pack(%src: memref<64x128xi4, 1>, %dst: memref<64x128xi4, 1>,
+                                         %dyn: memref<?x?xi4>, %row: index) kernel {
         // CHECK-DAG: %[[C16_I32:.*]] = arith.constant 16 : i32
         // CHECK-DAG: %[[C32_I32:.*]] = arith.constant 32 : i32
         // CHECK-DAG: %[[C64_I32:.*]] = arith.constant 64 : i32
@@ -95,6 +96,7 @@ gpu.module @load_store_check {
         // CHECK-DAG: %[[C0_I32:.*]] = arith.constant 0 : i32
         // CHECK-DAG: %[[C48_I32:.*]] = arith.constant 48 : i32
         // CHECK-DAG: %[[C0_I8:.*]] = arith.constant 0 : i8
+        // CHECK-DAG: %[[C1_I32:.*]] = arith.constant 1 : i32
         %srcce = memref.memory_space_cast %src : memref<64x128xi4, 1> to memref<64x128xi4>
         %dstte = memref.memory_space_cast %dst : memref<64x128xi4, 1> to memref<64x128xi4>
 
@@ -178,6 +180,29 @@ gpu.module @load_store_check {
         %row_unaligned = xegpu.load_nd %row_tdesc[%row, 2] <{l1_hint = #xegpu.cache_hint<cached>, l2_hint = #xegpu.cache_hint<uncached>}>
             : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<2xi4>
         vector.store %row_unaligned, %dstte[%row, %c0] : memref<64x128xi4>, vector<2xi4>
+
+        // A dynamic source works the same way. The gather uses the run-time
+        // height, width and pitch. The width and the pitch are halved to get
+        // bytes.
+        // CHECK: %{{.*}}, %{{.*}}, %[[D_SIZES:[a-zA-Z0-9_]+]]:2, %[[D_STRIDES:[a-zA-Z0-9_]+]]:2 = memref.extract_strided_metadata %[[DYN]]
+        // CHECK-DAG: %[[D_W:.*]] = arith.index_cast %[[D_SIZES]]#1 : index to i32
+        // CHECK-DAG: %[[D_P:.*]] = arith.index_cast %[[D_STRIDES]]#0 : index to i32
+        // CHECK-DAG: %[[D_H:.*]] = arith.index_cast %[[D_SIZES]]#0 : index to i32
+        // CHECK: %[[D_ROW:.*]] = arith.index_cast %[[ROW]] : index to i32
+        // CHECK: %[[D_WB:.*]] = arith.shrsi %[[D_W]], %[[C1_I32]] : i32
+        // CHECK: %[[D_PB:.*]] = arith.shrsi %[[D_P]], %[[C1_I32]] : i32
+        // CHECK: %[[D_LANE:.*]] = gpu.lane_id
+        // CHECK: %[[D_LANE_I32:.*]] = arith.index_cast %[[D_LANE]] : index to i32
+        // CHECK: %[[D_COL:.*]] = arith.addi %[[D_LANE_I32]], %[[C16_I32]] : i32
+        // CHECK: %[[D_ROW_I64:.*]] = arith.extsi %[[D_ROW]] : i32 to i64
+        // CHECK: %[[D_PB_I64:.*]] = arith.extsi %[[D_PB]] : i32 to i64
+        // CHECK: arith.muli %[[D_ROW_I64]], %[[D_PB_I64]] : i64
+        // CHECK: arith.cmpi slt, %[[D_ROW]], %[[D_H]] : i32
+        // CHECK: arith.cmpi slt, %[[D_COL]], %[[D_WB]] : i32
+        // CHECK: llvm.load %{{.*}} {cache_control = #xevm.load_cache_control<Use_Default>} : !llvm.ptr<1> -> i8
+        %dyn_tdesc = xegpu.create_nd_tdesc %dyn : memref<?x?xi4> -> !xegpu.tensor_desc<1x32xi4>
+        %dyn_gathered = xegpu.load_nd %dyn_tdesc[%row, 32] : !xegpu.tensor_desc<1x32xi4> -> vector<2xi4>
+        vector.store %dyn_gathered, %dstte[%row, %c0] : memref<64x128xi4>, vector<2xi4>
         gpu.return
     }
 }
