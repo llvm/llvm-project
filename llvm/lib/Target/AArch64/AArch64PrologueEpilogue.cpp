@@ -1424,9 +1424,13 @@ void AArch64EpilogueEmitter::emitEpilogue() {
     }
 
     // Adjust local stack
+    StackOffset Offset = StackOffset::getFixed(AFI->getLocalStackSize());
+    StackOffset InitOffset = Offset + StackOffset::getFixed(PrologueSaveSize);
+    // Differentiate between FP and SP based CFAs.
+    const bool NeedCFI = EmitCFI && !HasFP;
     emitFrameOffset(MBB, FirstHomogenousEpilogI, DL, AArch64::SP, AArch64::SP,
-                    StackOffset::getFixed(AFI->getLocalStackSize()), TII,
-                    MachineInstr::FrameDestroy, false, NeedsWinCFI, &HasWinCFI);
+                    Offset, TII, MachineInstr::FrameDestroy, false, NeedsWinCFI,
+                    &HasWinCFI, NeedCFI, InitOffset);
 
     // SP has been already adjusted while restoring callee save regs.
     // We've bailed-out the case with adjusting SP for arguments.

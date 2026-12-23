@@ -12,8 +12,11 @@
 
 #include "AArch64.h"
 #include "AArch64InstrInfo.h"
+#include "AArch64MachineFunctionInfo.h"
 #include "AArch64Subtarget.h"
 #include "MCTargetDesc/AArch64InstPrinter.h"
+#include "llvm/BinaryFormat/Dwarf.h"
+#include "llvm/CodeGen/CFIInstBuilder.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
@@ -162,9 +165,9 @@ static std::string getFrameHelperName(SmallVectorImpl<unsigned> &Regs,
 
 /// Create a Function for the unique frame helper with the given name.
 /// Return a newly created MachineFunction with an empty MachineBasicBlock.
-static MachineFunction &createFrameHelperMachineFunction(Module *M,
-                                                         MachineModuleInfo *MMI,
-                                                         StringRef Name) {
+static MachineFunction &
+createFrameHelperMachineFunction(Module *M, MachineModuleInfo *MMI,
+                                 StringRef Name, bool NeedsAsyncUnwindInfo) {
   LLVMContext &C = M->getContext();
   Function *F = M->getFunction(Name);
   assert(F == nullptr && "Function has been created before");
@@ -175,6 +178,11 @@ static MachineFunction &createFrameHelperMachineFunction(Module *M,
   // Use ODR linkage to avoid duplication.
   F->setLinkage(GlobalValue::LinkOnceODRLinkage);
   F->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
+
+  // If the helper's caller needs async unwind info, then the helper must
+  // also have it.
+  if (NeedsAsyncUnwindInfo)
+    F->setUWTableKind(UWTableKind::Async);
 
   // Set minsize, so we don't insert padding between outlined functions.
   F->addFnAttr(Attribute::NoInline);
@@ -284,8 +292,171 @@ static void emitLoad(MachineFunction &MF, MachineBasicBlock &MBB,
       .setMIFlag(MachineInstr::FrameDestroy);
 }
 
+static void emitRegisterPairOffsets(CFIInstBuilder &Builder, unsigned Reg1,
+                                    unsigned Reg2, int LowerSlotOffset) {
+  if (Reg2 != AArch64::NoRegister) {
+    Builder.buildOffset(Reg2, LowerSlotOffset);
+    Builder.buildOffset(Reg1, LowerSlotOffset + 8);
+  } else
+    Builder.buildOffset(Reg1, LowerSlotOffset);
+}
+
+// Emit .cfi_offset directives for the callee-saved registers to be
+// able to unwind from the epilog helper entry.
+static void emitEpilogRegisterOffsets(CFIInstBuilder &Builder,
+                                      const SmallVectorImpl<unsigned> &Regs) {
+  int Size = (int)Regs.size();
+
+  for (int I = 0; I < Size; I += 2) {
+    const int LowerSlot = -8 * (I + 2);
+    emitRegisterPairOffsets(Builder, Regs[I], Regs[I + 1], LowerSlot);
+  }
+}
+
+// Emit .cfi_same_value directives for the callee-saved registers to
+// restore their values when unwinding.
+static void emitEpilogRegisterRestores(CFIInstBuilder &Builder,
+                                       ArrayRef<unsigned> Regs) {
+  for (auto Reg : Regs)
+    if (Reg != AArch64::NoRegister)
+      Builder.buildSameValue(Reg);
+}
+
+// Emit CFI directives to restore the state, when leaving an epilog helper.
+static void emitRestoreEpilogState(CFIInstBuilder &Builder,
+                                   ArrayRef<unsigned> Regs) {
+  // Redefine the CFA to sp + 0 as the callee-saved area has been released
+  // and sp has returned to the value within the function caller.
+  Builder.buildDefCFA(AArch64::SP, 0);
+  emitEpilogRegisterRestores(Builder, Regs);
+}
+
+static void emitFrameHelperBody(MachineFunction &MF,
+                                SmallVectorImpl<unsigned> &Regs,
+                                FrameHelperType Type, unsigned FpOffset,
+                                bool NeedsAsyncUnwindInfo) {
+  MachineBasicBlock &MBB = *MF.begin();
+  const TargetSubtargetInfo &STI = MF.getSubtarget();
+  const TargetInstrInfo &TII = *STI.getInstrInfo();
+
+  int Size = (int)Regs.size();
+  // Compute the remaining SP adjust beyond FP/LR.
+  auto LRIdx = std::distance(Regs.begin(), llvm::find(Regs, AArch64::LR));
+
+  CFIInstBuilder PrologCFIBuilder(MBB, MBB.end(), MachineInstr::FrameSetup);
+  CFIInstBuilder EpilogCFIBuilder(MBB, MBB.end(), MachineInstr::FrameDestroy);
+
+  assert(MBB.empty() && "Expected basic block to be empty");
+
+  switch (Type) {
+  case FrameHelperType::Prolog:
+  case FrameHelperType::PrologFrame: {
+    // If the register stored to the lowest address is not LR, we must subtract
+    // more from SP here.
+    if (LRIdx != Size - 2) {
+      assert(Regs[Size - 2] != AArch64::LR);
+      emitStore(MF, MBB, MBB.end(), TII, Regs[Size - 2], Regs[Size - 1],
+                LRIdx - Size + 2, true);
+      if (NeedsAsyncUnwindInfo) {
+        int Offset = (Size - LRIdx - 2) * 8;
+        PrologCFIBuilder.buildDefCFAOffset(Offset);
+        emitRegisterPairOffsets(PrologCFIBuilder, Regs[Size - 2],
+                                Regs[Size - 1], -Offset);
+      }
+    }
+    // Store CSRs in the reverse order.
+    for (int I = Size - 3; I >= 0; I -= 2) {
+      // FP/LR has been stored at call-site.
+      if (Regs[I - 1] == AArch64::LR)
+        continue;
+      emitStore(MF, MBB, MBB.end(), TII, Regs[I - 1], Regs[I], Size - I - 1,
+                false);
+      if (NeedsAsyncUnwindInfo) {
+        const int HelperStackBytes = (Size - LRIdx - 2) * 8;
+        const int Offset = (Size - I - 1) * 8 - HelperStackBytes;
+        emitRegisterPairOffsets(PrologCFIBuilder, Regs[I - 1], Regs[I], Offset);
+      }
+    }
+    if (Type == FrameHelperType::PrologFrame) {
+      BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::ADDXri))
+          .addDef(AArch64::FP)
+          .addUse(AArch64::SP)
+          .addImm(FpOffset)
+          .addImm(0)
+          .setMIFlag(MachineInstr::FrameSetup);
+
+      if (NeedsAsyncUnwindInfo)
+        PrologCFIBuilder.buildOffset(AArch64::FP, 0);
+    }
+    BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::RET))
+        .addReg(AArch64::LR);
+    break;
+  }
+  case FrameHelperType::Epilog:
+  case FrameHelperType::EpilogTail: {
+    if (NeedsAsyncUnwindInfo) {
+      // Define an sp-based CFA for the emitted helper.
+      EpilogCFIBuilder.buildDefCFA(AArch64::SP, Size * 8);
+      emitEpilogRegisterOffsets(EpilogCFIBuilder, Regs);
+    }
+
+    if (Type == FrameHelperType::Epilog) {
+      // Report the aligned PC after the caller's NOP. A return-PC lookup
+      // that subtracts one then lands in the completed-frame row.
+      auto EmitContinuationCFI = [&](dwarf::LocationAtom BaseOp) {
+        const unsigned Column = *MF.getCFIReturnColumn();
+        assert(Column < 128 && "Expected a single-byte ULEB128 column");
+        const char Bytes[] = {
+            dwarf::DW_CFA_val_expression,
+            static_cast<char>(Column),
+            2, // Expression length in bytes.
+            static_cast<char>(BaseOp),
+            4, // SLEB128 offset past the NOP.
+        };
+        EpilogCFIBuilder.buildEscape(StringRef(Bytes, sizeof(Bytes)));
+      };
+
+      if (NeedsAsyncUnwindInfo) {
+        MF.setCFIReturnColumn(
+            STI.getRegisterInfo()->getDwarfRegNum(AArch64::X16, true));
+        EmitContinuationCFI(dwarf::DW_OP_breg30);
+      }
+
+      // Stash the continuation in X16 before restoring the caller's LR.
+      BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::ORRXrs))
+          .addDef(AArch64::X16)
+          .addReg(AArch64::XZR)
+          .addUse(AArch64::LR)
+          .addImm(0);
+
+      if (NeedsAsyncUnwindInfo)
+        EmitContinuationCFI(dwarf::DW_OP_breg16);
+    }
+    for (int I = 0; I < Size - 2; I += 2) {
+      emitLoad(MF, MBB, MBB.end(), TII, Regs[I], Regs[I + 1], Size - I - 2,
+               false);
+      if (NeedsAsyncUnwindInfo)
+        emitEpilogRegisterRestores(EpilogCFIBuilder,
+                                   ArrayRef(Regs).slice(I, 2));
+    }
+    // Restore the last CSR with post-increment of SP.
+    emitLoad(MF, MBB, MBB.end(), TII, Regs[Size - 2], Regs[Size - 1], Size,
+             true);
+
+    if (NeedsAsyncUnwindInfo)
+      // Only need to restore the last 2 callee-saved registers.
+      emitRestoreEpilogState(EpilogCFIBuilder, ArrayRef(Regs).take_back(2));
+
+    BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::RET))
+        .addReg(Type == FrameHelperType::Epilog ? AArch64::X16 : AArch64::LR);
+    break;
+  }
+  }
+}
+
 /// Return a unique function if a helper can be formed with the given Regs
-/// and frame type.
+/// and frame type. Optionally, also emit CFI directives to enable
+/// asynchronous unwinding through the helper.
 /// 1) _OUTLINED_FUNCTION_PROLOG_x30x29x19x20x21x22:
 ///    stp x22, x21, [sp, #-32]!    ; x29/x30 has been stored at the caller
 ///    stp x20, x19, [sp, #16]
@@ -313,80 +484,32 @@ static void emitLoad(MachineFunction &MF, MachineBasicBlock &MBB,
 /// @param MMI machine module info
 /// @param Regs callee save regs that the helper will handle
 /// @param Type frame helper type
+/// @param NeedsAsyncUnwindInfo emit CFI based on caller unwind requirements
+/// @param FpOffset offset of the frame pointer from SP, if applicable.
 /// @return a helper function
 static Function *getOrCreateFrameHelper(Module *M, MachineModuleInfo *MMI,
                                         SmallVectorImpl<unsigned> &Regs,
                                         FrameHelperType Type,
+                                        bool NeedsAsyncUnwindInfo,
                                         unsigned FpOffset = 0) {
   assert(Regs.size() >= 2);
   auto Name = getFrameHelperName(Regs, Type, FpOffset);
-  auto *F = M->getFunction(Name);
-  if (F)
+  // Append "__ASYNC_UW_INFO" if async unwind info is needed.
+  if (NeedsAsyncUnwindInfo)
+    Name += "__ASYNC_UW_INFO";
+
+  // If the non-async unwind info caller creates the helper first and a second
+  // function with async unwind info requests a helper, we need to create a new
+  // one. We also create a new helper if the async unwind requirements differ
+  // from the caller creating the helper.
+  if (auto *F = M->getFunction(Name))
     return F;
 
-  auto &MF = createFrameHelperMachineFunction(M, MMI, Name);
-  MachineBasicBlock &MBB = *MF.begin();
-  const TargetSubtargetInfo &STI = MF.getSubtarget();
-  const TargetInstrInfo &TII = *STI.getInstrInfo();
-
-  int Size = (int)Regs.size();
-  switch (Type) {
-  case FrameHelperType::Prolog:
-  case FrameHelperType::PrologFrame: {
-    // Compute the remaining SP adjust beyond FP/LR.
-    auto LRIdx = std::distance(Regs.begin(), llvm::find(Regs, AArch64::LR));
-
-    // If the register stored to the lowest address is not LR, we must subtract
-    // more from SP here.
-    if (LRIdx != Size - 2) {
-      assert(Regs[Size - 2] != AArch64::LR);
-      emitStore(MF, MBB, MBB.end(), TII, Regs[Size - 2], Regs[Size - 1],
-                LRIdx - Size + 2, true);
-    }
-
-    // Store CSRs in the reverse order.
-    for (int I = Size - 3; I >= 0; I -= 2) {
-      // FP/LR has been stored at call-site.
-      if (Regs[I - 1] == AArch64::LR)
-        continue;
-      emitStore(MF, MBB, MBB.end(), TII, Regs[I - 1], Regs[I], Size - I - 1,
-                false);
-    }
-    if (Type == FrameHelperType::PrologFrame)
-      BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::ADDXri))
-          .addDef(AArch64::FP)
-          .addUse(AArch64::SP)
-          .addImm(FpOffset)
-          .addImm(0)
-          .setMIFlag(MachineInstr::FrameSetup);
-
-    BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::RET))
-        .addReg(AArch64::LR);
-    break;
-  }
-  case FrameHelperType::Epilog:
-  case FrameHelperType::EpilogTail:
-    if (Type == FrameHelperType::Epilog)
-      // Stash LR to X16
-      BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::ORRXrs))
-          .addDef(AArch64::X16)
-          .addReg(AArch64::XZR)
-          .addUse(AArch64::LR)
-          .addImm(0);
-
-    for (int I = 0; I < Size - 2; I += 2)
-      emitLoad(MF, MBB, MBB.end(), TII, Regs[I], Regs[I + 1], Size - I - 2,
-               false);
-    // Restore the last CSR with post-increment of SP.
-    emitLoad(MF, MBB, MBB.end(), TII, Regs[Size - 2], Regs[Size - 1], Size,
-             true);
-
-    BuildMI(MBB, MBB.end(), DebugLoc(), TII.get(AArch64::RET))
-        .addReg(Type == FrameHelperType::Epilog ? AArch64::X16 : AArch64::LR);
-    break;
-  }
-
-  return M->getFunction(Name);
+  MachineFunction &MF =
+      createFrameHelperMachineFunction(M, MMI, Name, NeedsAsyncUnwindInfo);
+  // Create the function body of the helper.
+  emitFrameHelperBody(MF, Regs, Type, FpOffset, NeedsAsyncUnwindInfo);
+  return &MF.getFunction();
 }
 
 /// This function checks if a frame helper should be used for
@@ -399,7 +522,8 @@ static Function *getOrCreateFrameHelper(Module *M, MachineModuleInfo *MMI,
 static bool shouldUseFrameHelper(MachineBasicBlock &MBB,
                                  MachineBasicBlock::iterator &NextMBBI,
                                  SmallVectorImpl<unsigned> &Regs,
-                                 FrameHelperType Type) {
+                                 FrameHelperType Type,
+                                 bool NeedsAsyncUnwindInfo) {
   const auto *TRI = MBB.getParent()->getSubtarget().getRegisterInfo();
   auto RegCount = Regs.size();
   assert(RegCount > 0 && (RegCount % 2 == 0));
@@ -431,7 +555,12 @@ static bool shouldUseFrameHelper(MachineBasicBlock &MBB,
       if (SuccMBB->isLiveIn(AArch64::W16) || SuccMBB->isLiveIn(AArch64::X16))
         return false;
     }
-    // No change in InstCount for the regular epilog case.
+
+    // Decrement InstCount if async unwind info is needed as an additional
+    // instruction is needed for the async unwind info.
+    if (NeedsAsyncUnwindInfo)
+      InstCount--;
+
     break;
   case FrameHelperType::EpilogTail: {
     // EpilogTail helper includes the caller's return.
@@ -478,6 +607,14 @@ bool AArch64LowerHomogeneousPrologEpilogImpl::lowerEpilog(
   auto &MF = *MBB.getParent();
   MachineInstr &MI = *MBBI;
 
+  AArch64FunctionInfo *FI = MF.getInfo<AArch64FunctionInfo>();
+  const Triple &TT = MF.getFunction().getParent()->getTargetTriple();
+  CFIInstBuilder CFIBuilder(MBB, MBBI, MachineInstr::FrameDestroy);
+
+  const bool NeedsSigning =
+      TT.isOSBinFormatELF() && FI->shouldSignReturnAddress(MF);
+  const bool NeedsAsyncUnwindInfo = FI->needsAsyncDwarfUnwindInfo(MF);
+
   DebugLoc DL = MI.getDebugLoc();
   SmallVector<unsigned, 8> Regs;
   bool HasUnpairedReg = false;
@@ -501,10 +638,14 @@ bool AArch64LowerHomogeneousPrologEpilogImpl::lowerEpilog(
 
   auto Return = NextMBBI;
   MachineInstr *HelperCall = nullptr;
-  if (shouldUseFrameHelper(MBB, NextMBBI, Regs, FrameHelperType::EpilogTail)) {
+  // A tail branch leaves no continuation for an asynchronous unwinder to
+  // recover the caller's frame.
+  if (!NeedsAsyncUnwindInfo && !NeedsSigning &&
+      shouldUseFrameHelper(MBB, NextMBBI, Regs, FrameHelperType::EpilogTail,
+                           NeedsAsyncUnwindInfo)) {
     // When MBB ends with a return, emit a tail-call to the epilog helper
-    auto *EpilogTailHelper =
-        getOrCreateFrameHelper(M, MMI, Regs, FrameHelperType::EpilogTail);
+    auto *EpilogTailHelper = getOrCreateFrameHelper(
+        M, MMI, Regs, FrameHelperType::EpilogTail, NeedsAsyncUnwindInfo);
     HelperCall = BuildMI(MBB, MBBI, DL, TII->get(AArch64::TCRETURNdi))
                      .addGlobalAddress(EpilogTailHelper)
                      .addImm(0)
@@ -513,21 +654,40 @@ bool AArch64LowerHomogeneousPrologEpilogImpl::lowerEpilog(
                      .copyImplicitOps(*Return);
     NextMBBI = std::next(Return);
     Return->removeFromParent();
-  } else if (shouldUseFrameHelper(MBB, NextMBBI, Regs,
-                                  FrameHelperType::Epilog)) {
+  } else if (shouldUseFrameHelper(MBB, NextMBBI, Regs, FrameHelperType::Epilog,
+                                  NeedsAsyncUnwindInfo)) {
     // The default epilog helper case.
-    auto *EpilogHelper =
-        getOrCreateFrameHelper(M, MMI, Regs, FrameHelperType::Epilog);
+    auto *EpilogHelper = getOrCreateFrameHelper(
+        M, MMI, Regs, FrameHelperType::Epilog, NeedsAsyncUnwindInfo);
     HelperCall = BuildMI(MBB, MBBI, DL, TII->get(AArch64::BL))
                      .addGlobalAddress(EpilogHelper)
                      .setMIFlag(MachineInstr::FrameDestroy)
                      .copyImplicitOps(MI);
+
+    if (NeedsAsyncUnwindInfo) {
+      emitRestoreEpilogState(CFIBuilder, ArrayRef(Regs));
+      // Keep the helper's reported PC inside the caller even if the next
+      // instruction is the final return. See EmitContinuationCFI.
+      TII->insertNoop(MBB, MBBI);
+    }
   } else {
     // Fall back to no-helper.
-    for (int I = 0; I < Size - 2; I += 2)
+
+    // Define the CFA to be sp + 8 * Size to ensure that it is beyond
+    // the caller-saved area of the stack frame.
+    if (NeedsAsyncUnwindInfo)
+      CFIBuilder.buildDefCFA(AArch64::SP, 8 * Size);
+
+    for (int I = 0; I < Size - 2; I += 2) {
       emitLoad(MF, MBB, MBBI, *TII, Regs[I], Regs[I + 1], Size - I - 2, false);
+      if (NeedsAsyncUnwindInfo)
+        emitEpilogRegisterRestores(CFIBuilder, ArrayRef(Regs).slice(I, 2));
+    }
     // Restore the last CSR with post-increment of SP.
     emitLoad(MF, MBB, MBBI, *TII, Regs[Size - 2], Regs[Size - 1], Size, true);
+    if (NeedsAsyncUnwindInfo)
+      // Only need to restore the last 2 callee-saved registers.
+      emitRestoreEpilogState(CFIBuilder, ArrayRef(Regs).take_back(2));
   }
 
   // Make sure all explicit definitions are preserved in the helper call;
@@ -568,6 +728,10 @@ bool AArch64LowerHomogeneousPrologEpilogImpl::lowerProlog(
   auto &MF = *MBB.getParent();
   MachineInstr &MI = *MBBI;
 
+  const AArch64FunctionInfo *FI = MF.getInfo<AArch64FunctionInfo>();
+  CFIInstBuilder CFIBuilder(MBB, MBBI, MachineInstr::FrameSetup);
+  const bool NeedsAsyncUnwindInfo = FI->needsAsyncDwarfUnwindInfo(MF);
+
   DebugLoc DL = MI.getDebugLoc();
   SmallVector<unsigned, 8> Regs;
   bool HasUnpairedReg = false;
@@ -598,32 +762,73 @@ bool AArch64LowerHomogeneousPrologEpilogImpl::lowerProlog(
   assert(MI.getOpcode() == AArch64::HOM_Prolog);
 
   if (FpOffset &&
-      shouldUseFrameHelper(MBB, NextMBBI, Regs, FrameHelperType::PrologFrame)) {
+      shouldUseFrameHelper(MBB, NextMBBI, Regs, FrameHelperType::PrologFrame,
+                           NeedsAsyncUnwindInfo)) {
     // FP/LR is stored at the top of stack before the prolog helper call.
     emitStore(MF, MBB, MBBI, *TII, AArch64::LR, AArch64::FP, -LRIdx - 2, true);
-    auto *PrologFrameHelper = getOrCreateFrameHelper(
-        M, MMI, Regs, FrameHelperType::PrologFrame, *FpOffset);
+
+    // Emit CFI directives for before branching to the PROLOG_FRAME.
+    if (FI->needsAsyncDwarfUnwindInfo(MF)) {
+      const int StackBytes = (LRIdx + 2) * 8;
+      CFIBuilder.buildDefCFAOffset(StackBytes);
+      emitRegisterPairOffsets(CFIBuilder, AArch64::LR, AArch64::FP,
+                              -StackBytes);
+    }
+
+    auto *PrologFrameHelper =
+        getOrCreateFrameHelper(M, MMI, Regs, FrameHelperType::PrologFrame,
+                               NeedsAsyncUnwindInfo, *FpOffset);
     BuildMI(MBB, MBBI, DL, TII->get(AArch64::BL))
         .addGlobalAddress(PrologFrameHelper)
         .setMIFlag(MachineInstr::FrameSetup)
         .copyImplicitOps(MI)
         .addReg(AArch64::FP, RegState::Implicit | RegState::Define)
         .addReg(AArch64::SP, RegState::Implicit);
-  } else if (!FpOffset && shouldUseFrameHelper(MBB, NextMBBI, Regs,
-                                               FrameHelperType::Prolog)) {
+  } else if (!FpOffset &&
+             shouldUseFrameHelper(MBB, NextMBBI, Regs, FrameHelperType::Prolog,
+                                  NeedsAsyncUnwindInfo)) {
     // FP/LR is stored at the top of stack before the prolog helper call.
     emitStore(MF, MBB, MBBI, *TII, AArch64::LR, AArch64::FP, -LRIdx - 2, true);
-    auto *PrologHelper =
-        getOrCreateFrameHelper(M, MMI, Regs, FrameHelperType::Prolog);
+
+    if (NeedsAsyncUnwindInfo) {
+      const int StackBytes = (LRIdx + 2) * 8;
+      CFIBuilder.buildDefCFAOffset(StackBytes);
+      emitRegisterPairOffsets(CFIBuilder, AArch64::LR, AArch64::FP,
+                              -StackBytes);
+    }
+
+    auto *PrologHelper = getOrCreateFrameHelper(
+        M, MMI, Regs, FrameHelperType::Prolog, NeedsAsyncUnwindInfo);
     BuildMI(MBB, MBBI, DL, TII->get(AArch64::BL))
         .addGlobalAddress(PrologHelper)
         .setMIFlag(MachineInstr::FrameSetup)
         .copyImplicitOps(MI);
+
+    // Update the caller's sp-based CFA if the helper allocated more stack
+    // space for callee-saved registers.
+    if (NeedsAsyncUnwindInfo && (Size * 8) != (LRIdx + 2) * 8)
+      CFIBuilder.buildDefCFAOffset(Size * 8);
+
   } else {
     // Fall back to no-helper.
     emitStore(MF, MBB, MBBI, *TII, Regs[Size - 2], Regs[Size - 1], -Size, true);
-    for (int I = Size - 3; I >= 0; I -= 2)
+
+    if (NeedsAsyncUnwindInfo) {
+      int Offset = Size * 8;
+      CFIBuilder.buildDefCFAOffset(Offset);
+      emitRegisterPairOffsets(CFIBuilder, Regs[Size - 2], Regs[Size - 1],
+                              -Offset);
+    }
+
+    for (int I = Size - 3; I >= 0; I -= 2) {
       emitStore(MF, MBB, MBBI, *TII, Regs[I - 1], Regs[I], Size - I - 1, false);
+
+      if (NeedsAsyncUnwindInfo) {
+        const int StackBytes = Size * 8;
+        const int Offset = (Size - I - 1) * 8 - StackBytes;
+        emitRegisterPairOffsets(CFIBuilder, Regs[I - 1], Regs[I], Offset);
+      }
+    }
     if (FpOffset) {
       BuildMI(MBB, MBBI, DL, TII->get(AArch64::ADDXri))
           .addDef(AArch64::FP)
