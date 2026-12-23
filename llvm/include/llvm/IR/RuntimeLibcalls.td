@@ -2925,11 +2925,7 @@ defm fdim : LibmLibcallImpls;
 defm floor : LibmLibcallImpls;
 defm fma : LibmLibcallImpls;
 defm fmax : LibmLibcallImpls;
-defm fmaximum : LibmLibcallImpls; // C23
-defm fmaximum_num : LibmLibcallImpls; // C23
 defm fmin : LibmLibcallImpls;
-defm fminimum : LibmLibcallImpls; // C23
-defm fminimum_num : LibmLibcallImpls; // C23
 defm fmod : LibmLibcallImpls<"REM">;
 defm frexp : LibmLibcallImpls;
 defm hypot : LibmLibcallImpls;
@@ -2954,7 +2950,6 @@ defm remainder : LibmLibcallImpls;
 defm remquo : LibmLibcallImpls;
 defm rint : LibmLibcallImpls;
 defm round : LibmLibcallImpls;
-defm roundeven : LibmLibcallImpls; // C23
 defm scalbln : LibmLibcallImpls;
 defm scalbn : LibmLibcallImpls;
 defm sin : LibmLibcallImpls;
@@ -2982,6 +2977,18 @@ def fesetenv : RuntimeLibcallImpl<FESETENV>;
 def fegetmode : RuntimeLibcallImpl<FEGETMODE>;
 def fesetmode : RuntimeLibcallImpl<FESETMODE>;
 } // End defset LibmCoreImpls
+
+// The math functions added in C23 are missing from many math runtimes.
+defset list<RuntimeLibcallImpl> LibmC23RoundEvenImpls = {
+defm roundeven : LibmLibcallImpls;
+} // End defset LibmC23RoundEvenImpls
+
+defset list<RuntimeLibcallImpl> LibmC23MinMaxImpls = {
+defm fmaximum : LibmLibcallImpls;
+defm fmaximum_num : LibmLibcallImpls;
+defm fminimum : LibmLibcallImpls;
+defm fminimum_num : LibmLibcallImpls;
+} // End defset LibmC23MinMaxImpls
 
 /* math.h extensions */
 
@@ -3770,25 +3777,25 @@ defvar LibmFiniteLDbl =
     !filter(entry, LibmFiniteImpls, !isa<LongDoubleLibcallImpl>(entry));
 defvar LibmFiniteF32F64 = !listremove(LibmFiniteImpls, LibmFiniteLDbl);
 
-// The math functions added in C23 are missing from many math runtimes.
-defvar LibmC23RoundEvenF32F64 = [roundevenf, roundeven];
-defvar LibmC23RoundEvenLDbl = [roundevenl];
-defvar LibmC23MinMaxF32F64 = [fmaximumf, fmaximum, fminimumf, fminimum,
-                              fmaximum_numf, fmaximum_num,
-                              fminimum_numf, fminimum_num];
-defvar LibmC23MinMaxLDbl = [fmaximuml, fminimuml, fmaximum_numl, fminimum_numl];
+defvar LibmC23RoundEvenLDbl =
+    !filter(entry, LibmC23RoundEvenImpls, !isa<LongDoubleLibcallImpl>(entry));
+defvar LibmC23RoundEvenF32F64 =
+    !listremove(LibmC23RoundEvenImpls, LibmC23RoundEvenLDbl);
+
+defvar LibmC23MinMaxLDbl =
+    !filter(entry, LibmC23MinMaxImpls, !isa<LongDoubleLibcallImpl>(entry));
+defvar LibmC23MinMaxF32F64 =
+    !listremove(LibmC23MinMaxImpls, LibmC23MinMaxLDbl);
 
 // The functions with no restrictions beyond the long double format. Everything
 // removed here is re-added in LibmImpls under its own availability predicate.
 defvar LibmCommonImpls_core =
     !listremove(LibmCoreImpls_core,
                 !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
-                            LibmC89F32,
-                            LibmC23RoundEvenF32F64, LibmC23MinMaxF32F64));
+                            LibmC89F32));
 defvar LibmCommonImpls_ldbl =
-    !listremove(LibmCoreImpls_ldbl,
-                !listconcat(LibmFrexpLdexpLDbl, LibmExp10LDbl,
-                            LibmC23RoundEvenLDbl, LibmC23MinMaxLDbl));
+    !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
+                LibmExp10LDbl);
 
 def isLongDoubleWideNotWinMath : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3995,9 +4002,7 @@ def isWindowsArm64EC : RuntimeLibcallAvailability<(all_of IsWindowsArm64EC)>;
 
 // frexpl/ldexpl/exp10l are added separately based on the Target Triple.
 defvar AArch64LongDoubleF128Body =
-    !listremove(LibmCoreImpls_ldbl,
-                !listconcat([frexpl, ldexpl, exp10l],
-                            LibmC23RoundEvenLDbl, LibmC23MinMaxLDbl));
+    !listremove(LibmCoreImpls_ldbl, [frexpl, ldexpl, exp10l]);
 
 // AArch64 libm extras.
 def AArch64Libm : LibcallLibrary<"libm",
@@ -4023,10 +4028,7 @@ def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
 defvar Arm64ECCompilerRtImpls =
     !listremove(CompilerRtLibgccImpls_core,
                 !listremove(PowiLibcallImpls, [__powitf2_f128, __powitf2_ppc128]));
-defvar Arm64ECLibmImpls =
-    !listremove(LibmCoreImpls_core,
-                !listconcat(LibmFrexpLdexpF32,
-                            LibmC23RoundEvenF32F64, LibmC23MinMaxF32F64));
+defvar Arm64ECLibmImpls = !listremove(LibmCoreImpls_core, LibmFrexpLdexpF32);
 
 // Prepend a # to every name
 defset list<RuntimeLibcallImpl> WinArm64ECDefaultRuntimeLibcallImpls = {
@@ -5123,9 +5125,7 @@ def PPCLibc : LibcallLibrary<"libc",
 
 // PPC's f128 and ppcf128 math.
 def PPCLibm : LibcallLibrary<"libm",
-  (add LibmF128Libcalls,
-       !listremove(LibmCoreImpls_ldbl,
-                   !listconcat(LibmC23RoundEvenLDbl, LibmC23MinMaxLDbl)),
+  (add LibmF128Libcalls, LibmCoreImpls_ldbl,
        LibcallImpls<(add LibmC23RoundEvenLDbl), hasC23RoundEven>,
        LibcallImpls<(add LibmC23MinMaxLDbl), hasC23MinMax>),
   isPPC>;
