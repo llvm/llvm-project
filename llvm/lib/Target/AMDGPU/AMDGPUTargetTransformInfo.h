@@ -348,6 +348,7 @@ public:
   bool isLSRCostLess(const TTI::LSRCost &A,
                      const TTI::LSRCost &B) const override;
   bool shouldDropLSRSolutionIfLessProfitable() const override;
+  unsigned getMaxLSRChainOffsets() const override;
 
   bool isUniform(const Instruction *I,
                  const SmallBitVector &UniformArgs) const override;

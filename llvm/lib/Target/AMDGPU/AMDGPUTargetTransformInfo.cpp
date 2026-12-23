@@ -2476,6 +2476,12 @@ bool GCNTTIImpl::shouldDropLSRSolutionIfLessProfitable() const {
   return true;
 }
 
+unsigned GCNTTIImpl::getMaxLSRChainOffsets() const {
+  // A uniform offset needs an SGPR. Keep few of them if SGPRs can reduce the
+  // occupancy.
+  return AMDGPU::IsaInfo::isSGPROccupancyLimited(*ST) ? 4 : 16;
+}
+
 bool GCNTTIImpl::isUniform(const Instruction *I,
                            const SmallBitVector &UniformArgs) const {
   const IntrinsicInst *Intrinsic = cast<IntrinsicInst>(I);

@@ -350,6 +350,8 @@ public:
     return false;
   }
 
+  virtual unsigned getMaxLSRChainOffsets() const { return 1; }
+
   virtual bool canMacroFuseCmp() const { return false; }
 
   virtual bool canSaveCmp(Loop *L, CondBrInst **BI, ScalarEvolution *SE,
