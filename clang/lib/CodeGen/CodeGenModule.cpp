@@ -5423,9 +5423,9 @@ void CodeGenModule::emitMultiVersionFunctions() {
     bool Reported = false;
     if (getTriple().getArch() == llvm::Triple::x86_64 &&
         getLangOpts().getClangABICompat() > LangOptions::ClangABI::Ver23) {
-      unsigned ModuleVectorBits =
-          getTarget().getABI() == "avx512" ? 512
-          : getTarget().getABI() == "avx" ? 256 : 128;
+      unsigned ModuleVectorBits = getTarget().getABI() == "avx512" ? 512
+                                  : getTarget().getABI() == "avx"  ? 256
+                                                                   : 128;
       for (const auto &Option : Options) {
         GlobalDecl Version = DeclMap.lookup(Option.Function);
         const auto *VersionFD = cast<FunctionDecl>(Version.getDecl());
