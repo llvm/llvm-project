@@ -24,6 +24,7 @@
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
@@ -3895,10 +3896,14 @@ void ARMDAGToDAGISel::Select(SDNode *N) {
 
       // Thumb1 has no immediate AND. Use two shifts to avoid materializing
       // a mask unless UXTH or MOVS followed by ANDS/BICS is available.
+      // A mask load can be hoisted out of a loop, leaving just the AND.
+      // The entry block cannot be in a loop.
       bool LowMask = isMask_32(Imm);
       if (Subtarget->isThumb1Only() && Imm > 255 && ~Imm > 255 &&
           !(Imm == 0xffff && Subtarget->hasV6Ops()) &&
-          (LowMask || isMask_32(~Imm))) {
+          (LowMask || isMask_32(~Imm)) &&
+          (CurDAG->getBasicBlock()->isEntryBlock() ||
+           CurDAG->shouldOptForSize())) {
         unsigned Shift =
             LowMask ? llvm::countl_zero(Imm) : llvm::countr_zero(Imm);
         unsigned First = LowMask ? ARM::tLSLri : ARM::tLSRri;

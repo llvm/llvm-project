@@ -295,3 +295,74 @@ define i32 @shared_mask(i32 %x, i32 %y) {
   %r = add i32 %a, %b
   ret i32 %r
 }
+
+declare i32 @read_sample()
+
+; Keep the mask load outside the loop when optimizing for speed.
+define i32 @sum_samples(i32 %n) {
+; CHECK-LABEL: sum_samples:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .save {r4, r5, r6, lr}
+; CHECK-NEXT:    push {r4, r5, r6, lr}
+; CHECK-NEXT:    mov r5, r0
+; CHECK-NEXT:    movs r4, #0
+; CHECK-NEXT:    ldr r6, .LCPI23_0
+; CHECK-NEXT:  .LBB23_1: @ %loop
+; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    bl read_sample
+; CHECK-NEXT:    ands r0, r6
+; CHECK-NEXT:    adds r4, r0, r4
+; CHECK-NEXT:    subs r5, r5, #1
+; CHECK-NEXT:    bne .LBB23_1
+; CHECK-NEXT:  @ %bb.2: @ %exit
+; CHECK-NEXT:    mov r0, r4
+; CHECK-NEXT:    pop {r4, r5, r6, pc}
+; CHECK-NEXT:    .p2align 2
+; CHECK-NEXT:  @ %bb.3:
+; CHECK-NEXT:  .LCPI23_0:
+; CHECK-NEXT:    .long 4095 @ 0xfff
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ %n, %entry ], [ %dec, %loop ]
+  %acc = phi i32 [ 0, %entry ], [ %sum, %loop ]
+  %sample = call i32 @read_sample()
+  %masked = and i32 %sample, 4095
+  %sum = add i32 %masked, %acc
+  %dec = sub i32 %i, 1
+  %again = icmp ne i32 %dec, 0
+  br i1 %again, label %loop, label %exit
+
+exit:
+  ret i32 %sum
+}
+
+; With minsize the two shifts are still preferable outside the entry block.
+define i32 @small_sample(i1 %skip) minsize optsize {
+; CHECK-LABEL: small_sample:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .save {r7, lr}
+; CHECK-NEXT:    push {r7, lr}
+; CHECK-NEXT:    lsls r0, r0, #31
+; CHECK-NEXT:    beq .LBB24_2
+; CHECK-NEXT:  @ %bb.1:
+; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:    pop {r7, pc}
+; CHECK-NEXT:  .LBB24_2: @ %read
+; CHECK-NEXT:    bl read_sample
+; CHECK-NEXT:    lsls r0, r0, #20
+; CHECK-NEXT:    lsrs r0, r0, #20
+; CHECK-NEXT:    pop {r7, pc}
+entry:
+  br i1 %skip, label %done, label %read
+
+read:
+  %sample = call i32 @read_sample()
+  %masked = and i32 %sample, 4095
+  br label %done
+
+done:
+  %r = phi i32 [ 0, %entry ], [ %masked, %read ]
+  ret i32 %r
+}
