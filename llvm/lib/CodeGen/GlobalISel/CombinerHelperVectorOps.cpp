@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 #include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
+#include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerHelper.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerInfo.h"
@@ -422,6 +423,12 @@ bool CombinerHelper::matchSubOfVScale(const MachineOperand &MO,
   if (!MRI.hasOneNonDBGUse(RHSVScale->getReg(0)) ||
       !isLegalOrBeforeLegalizer({TargetOpcode::G_ADD, DstTy}))
     return false;
+
+  // Negating vscale * C breaks nuw, and nsw if vscale * C is the minimum signed
+  // value. Keep nsw if vscale * C is known to be non-negative.
+  Flags &= ~MachineInstr::NoUWrap;
+  if (!VT || !VT->signBitIsZero(RHSVScale->getReg(0)))
+    Flags &= ~MachineInstr::NoSWrap;
 
   MatchInfo = [=](MachineIRBuilder &B) {
     auto VScale = B.buildVScale(DstTy, -RHSVScale->getSrc());
