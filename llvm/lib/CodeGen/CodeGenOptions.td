@@ -133,6 +133,13 @@ defm : ValueField<"early-ifcvt-max-steps", "unsigned", "16",
 // Enable analysis of data dependent branches (conditions derived from loads).
 defm : BoolField<"enable-early-ifcvt-data-dependent", "false",
   "Enable hard-to-predict branch analysis for if-conversion">;
+// Maximum depth for cascade patterns.
+defm : ValueField<"early-ifcvt-max-cascade-depth", "unsigned", "8",
+  "Maximum cascade depth for early if-conversion">;
+// The largest critical-path budget a cascade can get, as a percentage of the
+// misprediction penalty.
+defm : ValueField<"early-ifcvt-cascade-penalty-percent", "unsigned", "200",
+  "Maximum cascade critical-path budget, as a percentage of the misprediction penalty">;
 // Stress testing mode - disable heuristics.
 defm : BoolField<"stress-early-ifcvt", "false",
   "Turn all knobs to 11">;
