@@ -253,6 +253,12 @@ v_dual_fmac_f32 v7, v5, v8 :: v_dual_fma_f32 v1, v4, v2, v3
 // GFX12-NEXT:{{^}}v_dual_fmac_f32 v7, v5, v8 :: v_dual_fma_f32 v1, v4, v2, v3
 // GFX12-NEXT:{{^}}                                                         ^
 
+// Negation forces VOPD3. Both src2 operands are tied to their destinations.
+v_dual_fmac_f32 v0, -v1, v2 :: v_dual_fmac_f32 v4, v6, v7
+// GFX12: :[[@LINE-1]]:{{[0-9]+}}: error: src2 operands must use different VGPR banks
+// GFX12-NEXT:{{^}}v_dual_fmac_f32 v0, -v1, v2 :: v_dual_fmac_f32 v4, v6, v7
+// GFX12-NEXT:{{^}}                                               ^
+
 //===----------------------------------------------------------------------===//
 // ABS modifiers are not supported
 //===----------------------------------------------------------------------===//
