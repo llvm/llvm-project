@@ -3553,6 +3553,46 @@ class pw_aff(union_pw_aff, pw_multi_aff, multi_pw_aff):
         res = isl.isl_pw_aff_neg(isl.isl_pw_aff_copy(arg0.ptr))
         obj = pw_aff(ctx=ctx, ptr=res)
         return obj
+    def neg_set(arg0):
+        try:
+            if not arg0.__class__ is pw_aff:
+                arg0 = pw_aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_pw_aff_neg_set(isl.isl_pw_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
+    def non_zero_set(arg0):
+        try:
+            if not arg0.__class__ is pw_aff:
+                arg0 = pw_aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_pw_aff_non_zero_set(isl.isl_pw_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
+    def nonneg_set(arg0):
+        try:
+            if not arg0.__class__ is pw_aff:
+                arg0 = pw_aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_pw_aff_nonneg_set(isl.isl_pw_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
+    def nonpos_set(arg0):
+        try:
+            if not arg0.__class__ is pw_aff:
+                arg0 = pw_aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_pw_aff_nonpos_set(isl.isl_pw_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
     @staticmethod
     def param_on_domain(*args):
         if len(args) == 2 and args[0].__class__ is set and (args[1].__class__ is id or type(args[1]) == str):
@@ -3593,6 +3633,16 @@ class pw_aff(union_pw_aff, pw_multi_aff, multi_pw_aff):
         if res < 0:
             raise Error
         return bool(res)
+    def pos_set(arg0):
+        try:
+            if not arg0.__class__ is pw_aff:
+                arg0 = pw_aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_pw_aff_pos_set(isl.isl_pw_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
     def pullback(*args):
         if len(args) == 2 and args[1].__class__ is multi_aff:
             args = list(args)
@@ -3771,6 +3821,16 @@ class pw_aff(union_pw_aff, pw_multi_aff, multi_pw_aff):
         res = isl.isl_pw_aff_union_add(isl.isl_pw_aff_copy(arg0.ptr), isl.isl_pw_aff_copy(arg1.ptr))
         obj = pw_aff(ctx=ctx, ptr=res)
         return obj
+    def zero_set(arg0):
+        try:
+            if not arg0.__class__ is pw_aff:
+                arg0 = pw_aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_pw_aff_zero_set(isl.isl_pw_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
 
 isl.isl_pw_aff_from_aff.restype = c_void_p
 isl.isl_pw_aff_from_aff.argtypes = [c_void_p]
@@ -3845,11 +3905,21 @@ isl.isl_pw_aff_ne_set.restype = c_void_p
 isl.isl_pw_aff_ne_set.argtypes = [c_void_p, c_void_p]
 isl.isl_pw_aff_neg.restype = c_void_p
 isl.isl_pw_aff_neg.argtypes = [c_void_p]
+isl.isl_pw_aff_neg_set.restype = c_void_p
+isl.isl_pw_aff_neg_set.argtypes = [c_void_p]
+isl.isl_pw_aff_non_zero_set.restype = c_void_p
+isl.isl_pw_aff_non_zero_set.argtypes = [c_void_p]
+isl.isl_pw_aff_nonneg_set.restype = c_void_p
+isl.isl_pw_aff_nonneg_set.argtypes = [c_void_p]
+isl.isl_pw_aff_nonpos_set.restype = c_void_p
+isl.isl_pw_aff_nonpos_set.argtypes = [c_void_p]
 isl.isl_pw_aff_param_on_domain_id.restype = c_void_p
 isl.isl_pw_aff_param_on_domain_id.argtypes = [c_void_p, c_void_p]
 isl.isl_pw_aff_params.restype = c_void_p
 isl.isl_pw_aff_params.argtypes = [c_void_p]
 isl.isl_pw_aff_plain_is_equal.argtypes = [c_void_p, c_void_p]
+isl.isl_pw_aff_pos_set.restype = c_void_p
+isl.isl_pw_aff_pos_set.argtypes = [c_void_p]
 isl.isl_pw_aff_pullback_multi_aff.restype = c_void_p
 isl.isl_pw_aff_pullback_multi_aff.argtypes = [c_void_p, c_void_p]
 isl.isl_pw_aff_pullback_multi_pw_aff.restype = c_void_p
@@ -3876,6 +3946,8 @@ isl.isl_pw_aff_to_union_pw_aff.restype = c_void_p
 isl.isl_pw_aff_to_union_pw_aff.argtypes = [c_void_p]
 isl.isl_pw_aff_union_add.restype = c_void_p
 isl.isl_pw_aff_union_add.argtypes = [c_void_p, c_void_p]
+isl.isl_pw_aff_zero_set.restype = c_void_p
+isl.isl_pw_aff_zero_set.argtypes = [c_void_p]
 isl.isl_pw_aff_copy.restype = c_void_p
 isl.isl_pw_aff_copy.argtypes = [c_void_p]
 isl.isl_pw_aff_free.restype = c_void_p
@@ -4934,6 +5006,16 @@ class aff(pw_aff, multi_aff):
         res = isl.isl_aff_neg(isl.isl_aff_copy(arg0.ptr))
         obj = aff(ctx=ctx, ptr=res)
         return obj
+    def neg_set(arg0):
+        try:
+            if not arg0.__class__ is aff:
+                arg0 = aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_aff_neg_set(isl.isl_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
     def plain_is_equal(arg0, arg1):
         try:
             if not arg0.__class__ is aff:
@@ -4950,6 +5032,16 @@ class aff(pw_aff, multi_aff):
         if res < 0:
             raise Error
         return bool(res)
+    def pos_set(arg0):
+        try:
+            if not arg0.__class__ is aff:
+                arg0 = aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_aff_pos_set(isl.isl_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
     def pullback(*args):
         if len(args) == 2 and args[1].__class__ is multi_aff:
             args = list(args)
@@ -5047,6 +5139,16 @@ class aff(pw_aff, multi_aff):
             obj = aff(ctx=ctx, ptr=res)
             return obj
         raise Error
+    def zero_set(arg0):
+        try:
+            if not arg0.__class__ is aff:
+                arg0 = aff(arg0)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_aff_zero_set(isl.isl_aff_copy(arg0.ptr))
+        obj = set(ctx=ctx, ptr=res)
+        return obj
 
 isl.isl_aff_read_from_str.restype = c_void_p
 isl.isl_aff_read_from_str.argtypes = [Context, c_char_p]
@@ -5091,7 +5193,11 @@ isl.isl_aff_ne_set.restype = c_void_p
 isl.isl_aff_ne_set.argtypes = [c_void_p, c_void_p]
 isl.isl_aff_neg.restype = c_void_p
 isl.isl_aff_neg.argtypes = [c_void_p]
+isl.isl_aff_neg_set.restype = c_void_p
+isl.isl_aff_neg_set.argtypes = [c_void_p]
 isl.isl_aff_plain_is_equal.argtypes = [c_void_p, c_void_p]
+isl.isl_aff_pos_set.restype = c_void_p
+isl.isl_aff_pos_set.argtypes = [c_void_p]
 isl.isl_aff_pullback_multi_aff.restype = c_void_p
 isl.isl_aff_pullback_multi_aff.argtypes = [c_void_p, c_void_p]
 isl.isl_aff_scale_val.restype = c_void_p
@@ -5106,6 +5212,8 @@ isl.isl_aff_unbind_params_insert_domain.restype = c_void_p
 isl.isl_aff_unbind_params_insert_domain.argtypes = [c_void_p, c_void_p]
 isl.isl_aff_zero_on_domain_space.restype = c_void_p
 isl.isl_aff_zero_on_domain_space.argtypes = [c_void_p]
+isl.isl_aff_zero_set.restype = c_void_p
+isl.isl_aff_zero_set.argtypes = [c_void_p]
 isl.isl_aff_copy.restype = c_void_p
 isl.isl_aff_copy.argtypes = [c_void_p]
 isl.isl_aff_free.restype = c_void_p
@@ -12951,7 +13059,9 @@ class id(object):
         id_free_user = cast(isl.isl_id_get_free_user(self.ptr), c_void_p)
         if id_free_user.value != free_user.value:
             return None
-        return isl.isl_id_get_user(self.ptr)
+        user = isl.isl_id_get_user(self.ptr)
+        pythonapi.Py_IncRef(py_object(user))
+        return user
     def name(arg0):
         try:
             if not arg0.__class__ is id:
@@ -13226,6 +13336,103 @@ isl.isl_id_list_free.argtypes = [c_void_p]
 isl.isl_id_list_to_str.restype = POINTER(c_char)
 isl.isl_id_list_to_str.argtypes = [c_void_p]
 
+class id_set(object):
+    def __init__(self, *args, **keywords):
+        if "ptr" in keywords:
+            self.ctx = keywords["ctx"]
+            self.ptr = keywords["ptr"]
+            return
+        if len(args) == 1 and type(args[0]) == int:
+            self.ctx = Context.getDefaultInstance()
+            self.ptr = isl.isl_id_set_alloc(self.ctx, args[0])
+            return
+        if len(args) == 1 and type(args[0]) == str:
+            self.ctx = Context.getDefaultInstance()
+            self.ptr = isl.isl_id_set_read_from_str(self.ctx, args[0].encode('ascii'))
+            return
+        raise Error
+    def __del__(self):
+        if hasattr(self, 'ptr'):
+            isl.isl_id_set_free(self.ptr)
+    def __str__(arg0):
+        try:
+            if not arg0.__class__ is id_set:
+                arg0 = id_set(arg0)
+        except:
+            raise
+        ptr = isl.isl_id_set_to_str(arg0.ptr)
+        res = cast(ptr, c_char_p).value.decode('ascii')
+        libc.free(ptr)
+        return res
+    def __repr__(self):
+        s = str(self)
+        if '"' in s:
+            return 'isl.id_set("""%s""")' % s
+        else:
+            return 'isl.id_set("%s")' % s
+    def drop(arg0, arg1):
+        try:
+            if not arg0.__class__ is id_set:
+                arg0 = id_set(arg0)
+        except:
+            raise
+        try:
+            if not arg1.__class__ is id:
+                arg1 = id(arg1)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_id_set_drop(isl.isl_id_set_copy(arg0.ptr), isl.isl_id_copy(arg1.ptr))
+        obj = id_set(ctx=ctx, ptr=res)
+        return obj
+    def insert(arg0, arg1):
+        try:
+            if not arg0.__class__ is id_set:
+                arg0 = id_set(arg0)
+        except:
+            raise
+        try:
+            if not arg1.__class__ is id:
+                arg1 = id(arg1)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_id_set_insert(isl.isl_id_set_copy(arg0.ptr), isl.isl_id_copy(arg1.ptr))
+        obj = id_set(ctx=ctx, ptr=res)
+        return obj
+    def is_equal(arg0, arg1):
+        try:
+            if not arg0.__class__ is id_set:
+                arg0 = id_set(arg0)
+        except:
+            raise
+        try:
+            if not arg1.__class__ is id_set:
+                arg1 = id_set(arg1)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_id_set_is_equal(arg0.ptr, arg1.ptr)
+        if res < 0:
+            raise Error
+        return bool(res)
+
+isl.isl_id_set_alloc.restype = c_void_p
+isl.isl_id_set_alloc.argtypes = [Context, c_int]
+isl.isl_id_set_read_from_str.restype = c_void_p
+isl.isl_id_set_read_from_str.argtypes = [Context, c_char_p]
+isl.isl_id_set_drop.restype = c_void_p
+isl.isl_id_set_drop.argtypes = [c_void_p, c_void_p]
+isl.isl_id_set_insert.restype = c_void_p
+isl.isl_id_set_insert.argtypes = [c_void_p, c_void_p]
+isl.isl_id_set_is_equal.argtypes = [c_void_p, c_void_p]
+isl.isl_id_set_copy.restype = c_void_p
+isl.isl_id_set_copy.argtypes = [c_void_p]
+isl.isl_id_set_free.restype = c_void_p
+isl.isl_id_set_free.argtypes = [c_void_p]
+isl.isl_id_set_to_str.restype = POINTER(c_char)
+isl.isl_id_set_to_str.argtypes = [c_void_p]
+
 class id_to_ast_expr(object):
     def __init__(self, *args, **keywords):
         if "ptr" in keywords:
@@ -13260,6 +13467,21 @@ class id_to_ast_expr(object):
             return 'isl.id_to_ast_expr("""%s""")' % s
         else:
             return 'isl.id_to_ast_expr("%s")' % s
+    def drop(arg0, arg1):
+        try:
+            if not arg0.__class__ is id_to_ast_expr:
+                arg0 = id_to_ast_expr(arg0)
+        except:
+            raise
+        try:
+            if not arg1.__class__ is id:
+                arg1 = id(arg1)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_id_to_ast_expr_drop(isl.isl_id_to_ast_expr_copy(arg0.ptr), isl.isl_id_copy(arg1.ptr))
+        obj = id_to_ast_expr(ctx=ctx, ptr=res)
+        return obj
     def is_equal(arg0, arg1):
         try:
             if not arg0.__class__ is id_to_ast_expr:
@@ -13301,6 +13523,8 @@ isl.isl_id_to_ast_expr_alloc.restype = c_void_p
 isl.isl_id_to_ast_expr_alloc.argtypes = [Context, c_int]
 isl.isl_id_to_ast_expr_read_from_str.restype = c_void_p
 isl.isl_id_to_ast_expr_read_from_str.argtypes = [Context, c_char_p]
+isl.isl_id_to_ast_expr_drop.restype = c_void_p
+isl.isl_id_to_ast_expr_drop.argtypes = [c_void_p, c_void_p]
 isl.isl_id_to_ast_expr_is_equal.argtypes = [c_void_p, c_void_p]
 isl.isl_id_to_ast_expr_set.restype = c_void_p
 isl.isl_id_to_ast_expr_set.argtypes = [c_void_p, c_void_p, c_void_p]
@@ -13345,6 +13569,21 @@ class id_to_id(object):
             return 'isl.id_to_id("""%s""")' % s
         else:
             return 'isl.id_to_id("%s")' % s
+    def drop(arg0, arg1):
+        try:
+            if not arg0.__class__ is id_to_id:
+                arg0 = id_to_id(arg0)
+        except:
+            raise
+        try:
+            if not arg1.__class__ is id:
+                arg1 = id(arg1)
+        except:
+            raise
+        ctx = arg0.ctx
+        res = isl.isl_id_to_id_drop(isl.isl_id_to_id_copy(arg0.ptr), isl.isl_id_copy(arg1.ptr))
+        obj = id_to_id(ctx=ctx, ptr=res)
+        return obj
     def is_equal(arg0, arg1):
         try:
             if not arg0.__class__ is id_to_id:
@@ -13386,6 +13625,8 @@ isl.isl_id_to_id_alloc.restype = c_void_p
 isl.isl_id_to_id_alloc.argtypes = [Context, c_int]
 isl.isl_id_to_id_read_from_str.restype = c_void_p
 isl.isl_id_to_id_read_from_str.argtypes = [Context, c_char_p]
+isl.isl_id_to_id_drop.restype = c_void_p
+isl.isl_id_to_id_drop.argtypes = [c_void_p, c_void_p]
 isl.isl_id_to_id_is_equal.argtypes = [c_void_p, c_void_p]
 isl.isl_id_to_id_set.restype = c_void_p
 isl.isl_id_to_id_set.argtypes = [c_void_p, c_void_p, c_void_p]
