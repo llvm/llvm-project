@@ -29,28 +29,10 @@ struct X86IntrinsicOpConversion
   matchAndRewrite(x86::X86IntrinsicOp op, ArrayRef<Value> operands,
                   ConversionPatternRewriter &rewriter) const override {
     const LLVMTypeConverter &typeConverter = *getTypeConverter();
-    SmallVector<Value> args =
-        op.getIntrinsicOperands(operands, typeConverter, rewriter);
-    // AVX and AMX memory intrinsics require pointers in address space zero.
-    // Only allow no-op casts as defined by
-    // X86TargetMachine::isNoopAddrSpaceCast. In particular, casting a
-    // segment-relative pointer can lose its segment.
-    for (Value &arg : args) {
-      auto ptr = dyn_cast<LLVM::LLVMPointerType>(arg.getType());
-      if (!ptr || ptr.getAddressSpace() == 0)
-        continue;
-      unsigned space = ptr.getAddressSpace();
-      if (space >= 256 || typeConverter.getPointerBitwidth(space) !=
-                              typeConverter.getPointerBitwidth())
-        return rewriter.notifyMatchFailure(
-            op, "expected a no-op cast to the default address space");
-      arg = LLVM::AddrSpaceCastOp::create(
-          rewriter, op.getLoc(), LLVM::LLVMPointerType::get(op.getContext()),
-          arg);
-    }
     return LLVM::detail::intrinsicRewrite(
-        op, rewriter.getStringAttr(op.getIntrinsicName()), args, typeConverter,
-        rewriter);
+        op, rewriter.getStringAttr(op.getIntrinsicName()),
+        op.getIntrinsicOperands(operands, typeConverter, rewriter),
+        typeConverter, rewriter);
   }
 };
 

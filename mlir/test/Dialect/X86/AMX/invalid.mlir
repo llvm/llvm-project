@@ -1,5 +1,21 @@
 // RUN: mlir-opt %s -split-input-file -verify-diagnostics
 
+func.func @tile_load_non_default_space(%a: memref<?x?xi8, 1>, %i: index) {
+  // expected-error@+1 {{in the default memory space}}
+  %v = x86.amx.tile_load %a[%i, %i] : memref<?x?xi8, 1> into !x86.amx.tile<16x64xi8>
+  return
+}
+
+// -----
+
+func.func @tile_store_non_default_space(%a: memref<?x?xi8, 1>, %i: index, %v: !x86.amx.tile<16x64xi8>) {
+  // expected-error@+1 {{in the default memory space}}
+  x86.amx.tile_store %a[%i, %i], %v : memref<?x?xi8, 1>, !x86.amx.tile<16x64xi8>
+  return
+}
+
+// -----
+
 func.func @tile_row_height() {
   // expected-error@+1 {{'x86.amx.tile_zero' op bad row height: 17}}
   %0 = x86.amx.tile_zero : !x86.amx.tile<17x16xbf16>

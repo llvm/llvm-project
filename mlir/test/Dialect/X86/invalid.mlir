@@ -1,5 +1,29 @@
 // RUN: mlir-opt %s -split-input-file -verify-diagnostics
 
+func.func @broadcast_non_default_space(%a: memref<1xbf16, 1>) -> vector<4xf32> {
+  // expected-error@+1 {{in the default memory space}}
+  %v = x86.avx.bcst_to_f32.packed %a : memref<1xbf16, 1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
+
+func.func @convert_even_non_default_space(%a: memref<8xbf16, 1>) -> vector<4xf32> {
+  // expected-error@+1 {{in the default memory space}}
+  %v = x86.avx.cvt.packed.even.indexed_to_f32 %a : memref<8xbf16, 1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
+
+func.func @convert_odd_non_default_space(%a: memref<8xbf16, 1>) -> vector<4xf32> {
+  // expected-error@+1 {{in the default memory space}}
+  %v = x86.avx.cvt.packed.odd.indexed_to_f32 %a : memref<8xbf16, 1> -> vector<4xf32>
+  return %v : vector<4xf32>
+}
+
+// -----
+
 func.func @avx_rsqrt_2d(%a: vector<2x4xf32>) -> vector<2x4xf32> {
   // expected-error@+1 {{'x86.avx.rsqrt' op operand #0 must be fixed-length vector of 32-bit float values of length 8 of ranks 1, but got 'vector<2x4xf32>'}}
   %0 = x86.avx.rsqrt %a : vector<2x4xf32>
