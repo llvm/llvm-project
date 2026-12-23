@@ -4544,7 +4544,10 @@ public:
 ///
 /// The node only appears unexpanded: in a template, or in a pattern before
 /// Sema expands it. Its type is dependent because each element has its own.
-class SafeCxxSliceExpr : public Expr {
+///
+/// The alignment gives a pointer to it the three spare bits that
+/// UnexpandedParameterPack's PointerUnion needs, also on a 32-bit host.
+class alignas(8) SafeCxxSliceExpr : public Expr {
   friend class ASTStmtReader;
 
   enum { BASE, BEGIN, END, NUM_SUBEXPRS };

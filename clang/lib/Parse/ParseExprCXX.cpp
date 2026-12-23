@@ -422,6 +422,36 @@ bool Parser::ParseOptionalCXXScopeSpecifier(
 
     IdentifierInfo &II = *Tok.getIdentifierInfo();
 
+    // Safe C++: a class with lifetime arguments, as in 'A/a::f'. A name that
+    // isn't a type is divided by what follows.
+    if (unsigned N = getSafeCxxLifetimeArgsBeforeColonColon()) {
+      ParsedType T = Actions.getTypeName(
+          II, Tok.getLocation(), getCurScope(), &SS, /*isClassName=*/false,
+          /*HasTrailingDot=*/false, ObjectType, /*IsCtorOrDtorName=*/false,
+          /*WantNontrivialTypeSourceInfo=*/true);
+      if (!T)
+        break;
+      SourceLocation StartLoc =
+          SS.getBeginLoc().isValid() ? SS.getBeginLoc() : Tok.getLocation();
+      ConsumeToken();
+      SmallVector<ParsedLifetimeArg, 2> LifetimeArgs;
+      for (; N; --N) {
+        ParsedLifetimeArg Arg;
+        if (ParseSafeCxxLifetimeArg(Arg))
+          LifetimeArgs.push_back(Arg);
+      }
+      SourceLocation CCLoc = ConsumeToken();
+      if (Actions.ActOnSafeCxxNestedNameSpecifierLifetimes(SS, T, LifetimeArgs,
+                                                           CCLoc))
+        SS.SetInvalid(SourceRange(StartLoc, CCLoc));
+      else
+        RestoreScopeSpecRange(SourceRange(StartLoc, CCLoc));
+      if (LastII)
+        *LastII = &II;
+      HasScopeSpecifier = true;
+      continue;
+    }
+
     // nested-name-specifier:
     //   type-name '::'
     //   namespace-name '::'

@@ -1446,11 +1446,18 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
     Moved.Origin = UO;
     return finishPrvalue(UO, useOf(std::move(Moved), UO));
   }
-  case UO_Drp:
+  case UO_Drp: {
+    Place P = toPlace(lower(Sub), Sub);
+    // 'drp r' uses the borrow r, as passing it to Rust's 'drop' does. (What a
+    // destructor uses is up to the drop itself.)
+    if (Sub->getType()->isBorrowType()) {
+      LocalId T = newTemp(Sub->getType(), Sub);
+      emitAssign(Place(T), useOf(Operand::copy(P), Sub), UO->getExprLoc(), Sub);
+    }
     // Its destructor runs now; the place is uninitialized afterwards.
-    emitPlaceStatement(Statement::Drop, toPlace(lower(Sub), Sub),
-                       UO->getExprLoc(), UO);
+    emitPlaceStatement(Statement::Drop, std::move(P), UO->getExprLoc(), UO);
     return Value();
+  }
   case UO_Length:
   case UO_AsPointer: {
     // Both read only where the array or slice is, as '&' does.

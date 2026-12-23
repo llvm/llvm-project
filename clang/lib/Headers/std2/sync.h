@@ -562,7 +562,7 @@ public:
 
   explicit mutex(T data) noexcept safe
     : data_(rel data)
-    , unsafe mtx_(box<mutex_type>::make_default())
+    , unsafe mtx_(box<mutex_type>(new mutex_type()))
   {
   }
 
@@ -682,7 +682,7 @@ public:
 
   explicit shared_mutex(T data) noexcept safe
     : data_(rel data)
-    , unsafe mtx_(box<mutex_type>::make_default())
+    , unsafe mtx_(box<mutex_type>(new mutex_type()))
   {
   }
 

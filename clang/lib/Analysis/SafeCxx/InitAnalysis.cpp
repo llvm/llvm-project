@@ -71,6 +71,10 @@ public:
     /// own path. It still records whether the array was initialized as a
     /// whole, but it isn't a part of the array to report on.
     bool EmptyRest = false;
+    /// Stands for a class object as a whole, apart from its members: that a
+    /// constructor or an assignment of the object gave it its value, with
+    /// what no member holds (a pointer to a vtable, the class's invariants).
+    bool IsWhole = false;
     QualType Type;
     bool Expanded = false;
   };
@@ -188,6 +192,37 @@ public:
           if (Paths[C].IsRest)
             Paths[C].EmptyRest = true;
     }
+  }
+
+  /// Gives each class object that needs a constructor call to have a value,
+  /// and whose members are named, a path for the object as a whole. The
+  /// object under construction gets its value member by member.
+  void addWholes(llvm::function_ref<bool(LocalId)> IsVariable) {
+    for (unsigned I = 0, N = Paths.size(); I != N; ++I) {
+      if (Paths[I].Children.empty() || Paths[I].Type.isNull() ||
+          !IsVariable(Paths[I].Local) || (Self >= 0 && int(root(I)) == Self))
+        continue;
+      const auto *RD = Paths[I].Type->getAsCXXRecordDecl();
+      if (!RD || !RD->hasDefinition() || isSafeCxxArrayRecord(RD) ||
+          RD->getDefinition()->hasTrivialDefaultConstructor())
+        continue;
+      Path Whole;
+      Whole.Local = Paths[I].Local;
+      Whole.Parent = I;
+      Whole.IsWhole = true;
+      Whole.Type = Paths[I].Type;
+      Whole.Expanded = true;
+      Paths.push_back(std::move(Whole));
+      Paths[I].Children.push_back(Paths.size() - 1);
+    }
+  }
+
+  /// The path for the class object \p P as a whole, or -1.
+  int whole(unsigned P) const {
+    for (unsigned C : Paths[P].Children)
+      if (Paths[C].IsWhole)
+        return C;
+    return -1;
   }
 
   /// The rest path of the array path \p P, which has element paths.
@@ -473,7 +508,7 @@ bool InitChecker::isInitialized(const State &S, unsigned Path,
       continue;
     bool MI = S.MaybeInit.test(Leaf), MU = S.MaybeUninit.test(Leaf);
     AnyBoth |= MI && MU;
-    AnyInit |= MI && !MU;
+    AnyInit |= MI && !MU && !Paths[Leaf].IsWhole;
     AllInit &= !MU;
   }
   K = AnyBoth   ? UninitializedUse::PotentiallyUninitialized
@@ -716,6 +751,14 @@ void InitChecker::write(State &S, const Place &P, SourceLocation Loc) {
     // whole; it may have been relocated out since.
     if (OuterArray >= 0 && S.MaybeUninit.test(Paths.rest(OuterArray)))
       usePath(S, OuterArray, Loc);
+    // Likewise, a member is written only into an object that was given a
+    // value as a whole and hasn't been moved out or dropped as a whole since.
+    for (int Up = Paths[Path].Parent; Up >= 0; Up = Paths[Up].Parent)
+      if (int Whole = Paths.whole(Up);
+          Whole >= 0 && S.MaybeUninit.test(Whole)) {
+        usePath(S, Up, Loc);
+        break;
+      }
     gen(S, Path);
     return;
   }
@@ -854,6 +897,9 @@ void InitChecker::applyTerminator(const State &S, const Terminator &T) {
 
 void InitChecker::run() {
   createPaths();
+  Paths.addWholes([&](LocalId L) {
+    return B.Locals[L].K == Local::Var || B.Locals[L].K == Local::Param;
+  });
   Paths.freeze();
   size_t N = Paths.size();
   size_t NB = B.Blocks.size();

@@ -894,6 +894,8 @@ Parser::TPResult Parser::TryParsePtrOperatorSeq() {
       if (IsCaret && isSafeCxxLifetimeArgStart()) {
         ConsumeToken();
         ConsumeToken();
+        while (Tok.isOneOf(tok::kw_const, tok::kw_volatile))
+          ConsumeToken();
       }
     } else {
       return TPResult::True;

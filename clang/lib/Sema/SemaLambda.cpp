@@ -1765,9 +1765,13 @@ static void addFunctionPointerConversion(Sema &S, SourceRange IntroducerRange,
   ConvExtInfo.TypeQuals = Qualifiers();
   ConvExtInfo.TypeQuals.addConst();
   ConvExtInfo.ExceptionSpec.Type = EST_BasicNoexcept;
+  SourceLocation Loc = IntroducerRange.getBegin();
+  // Safe C++: it only gives a pointer, whose type says whether the function
+  // is safe to call.
+  ConvExtInfo.Safe = S.PP.isSafeCxxFeatureEnabled(
+      Preprocessor::SafeCxxFeature::Safety, Loc);
   QualType ConvTy = S.Context.getFunctionType(PtrToFunctionTy, {}, ConvExtInfo);
 
-  SourceLocation Loc = IntroducerRange.getBegin();
   DeclarationName ConversionName
     = S.Context.DeclarationNames.getCXXConversionFunctionName(
         S.Context.getCanonicalType(PtrToFunctionTy));

@@ -764,6 +764,27 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     return Map(A);
   };
 
+  // The callee's body relies on what the types of its parameters and result
+  // imply (what a borrow refers to outlives it; a class's where-clause), so
+  // the call meets it, as Rust's well-formedness of the instantiated
+  // signature. An unnamed position has the region of the value there.
+  auto RequireWellFormed = [&](QualType T,
+                               llvm::ArrayRef<std::optional<RegionId>> At) {
+    llvm::SmallVector<LifetimeConstraint, 4> Outlives;
+    unsigned Pos = 0;
+    Ctx.collectLifetimeOutlives(T, Pos, Outlives);
+    if (Pos != At.size())
+      return;
+    for (const LifetimeConstraint &C : Outlives) {
+      if (!At[C.Longer])
+        continue;
+      if (C.Shorter == LifetimeConstraint::Static)
+        outlives(*At[C.Longer], RI.StaticRegion);
+      else if (At[C.Shorter])
+        outlives(*At[C.Longer], *At[C.Shorter]);
+    }
+  };
+
   // Arguments outlive the parameters they're passed to.
   for (size_t I = 0; I < ParamArgs.size(); ++I) {
     if (Offset + I >= ArgRegions.size())
@@ -777,8 +798,10 @@ void ConstraintBuilder::visitCall(const Statement &S) {
       const ParmVarDecl *PVD = S.Callee->getParamDecl(I);
       collectParamClassPositions(Ctx, S.Callee, PVD, Formal.size(), ClassPositions);
     }
+    llvm::SmallVector<std::optional<RegionId>, 4> At(Formal.size());
     for (size_t K = 0; K < Formal.size() && K < Arg.size(); ++K) {
       std::optional<RegionId> R = MapAt(Formal[K], K);
+      At[K] = R.value_or(Arg[K]);
       if (!R) {
         // A constructor may store an argument whose lifetime names nothing
         // anywhere in the object.
@@ -790,6 +813,7 @@ void ConstraintBuilder::visitCall(const Statement &S) {
       if (K < Inv.size() && Inv[K])
         outlives(*R, Arg[K]);
     }
+    RequireWellFormed(FPT->getParamType(I), At);
     if (IsCtor && Dest && Arg.size() > Formal.size())
       flowAll(Arg.drop_front(Formal.size()), Dest->Regions);
   }
@@ -807,6 +831,14 @@ void ConstraintBuilder::visitCall(const Statement &S) {
   // The result's lifetimes are outlived by the parameters they name. A
   // result lifetime that names none (elision failed) may come from any
   // argument.
+  ClassPositions.clear();
+  if (S.Callee)
+    collectClassPositions(Ctx, S.Callee, S.Callee->getReturnType(),
+                          /*IsSelf=*/false, ResultArgs.size(), ClassPositions);
+  llvm::SmallVector<std::optional<RegionId>, 4> ResultAt;
+  for (size_t K = 0; K < ResultArgs.size(); ++K)
+    ResultAt.push_back(MapAt(ResultArgs[K], K));
+  RequireWellFormed(ResultTy, ResultAt);
   if (!Dest)
     return;
   llvm::ArrayRef<RegionId> DestRegions = Dest->Regions;
@@ -816,12 +848,8 @@ void ConstraintBuilder::visitCall(const Statement &S) {
   }
   llvm::SmallVector<bool, 4> Inv;
   collectVariance(Ctx, ResultTy, Inv);
-  ClassPositions.clear();
-  if (S.Callee)
-    collectClassPositions(Ctx, S.Callee, S.Callee->getReturnType(),
-                          /*IsSelf=*/false, ResultArgs.size(), ClassPositions);
   for (size_t K = 0; K < ResultArgs.size(); ++K) {
-    if (std::optional<RegionId> R = MapAt(ResultArgs[K], K)) {
+    if (std::optional<RegionId> R = ResultAt[K]) {
       outlives(*R, DestRegions[K]);
       if (K < Inv.size() && Inv[K])
         outlives(DestRegions[K], *R);
@@ -1168,6 +1196,19 @@ void RegionInference::createUniversalRegions() {
         Implied.push_back({Longer, Shorter});
     }
   }
+  // A static member function has no object parameter whose type would relate
+  // the class's lifetimes. Its callers meet the class's constraints all the
+  // same (ConstraintBuilder::visitCall).
+  if (const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
+      MD && MD->isStatic() && Class)
+    for (const LifetimeConstraint &C : Ctx.getClassLifetimeOutlives(Class)) {
+      unsigned Longer = FirstClassParam + C.Longer;
+      unsigned Shorter = C.Shorter == LifetimeConstraint::Static
+                             ? 0
+                             : FirstClassParam + C.Shorter;
+      if (Longer < EndClassParam && Shorter < EndClassParam)
+        Implied.push_back({Longer, Shorter});
+    }
   for (UniversalRegion &U : Universals)
     if (U.Name.empty())
       U.Name = U.K == UniversalRegion::ClassParam

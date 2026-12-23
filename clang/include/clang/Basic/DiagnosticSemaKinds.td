@@ -4229,6 +4229,8 @@ def err_safe_context_unsafe_operation : Error<
   "through a literal,|an explicit destructor call|"
   "replacing an object that may be the base of another, of a class that has "
   "virtual functions and is not 'final',|"
+  "naming, other than to call it, a member function whose signature uses the "
+  "lifetimes of its class, which a function pointer does not keep track of,|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<
@@ -4483,6 +4485,12 @@ def err_safecxx_choice_payload_abstract : Error<
   "choice alternative %0 has abstract payload type %1">;
 def err_safecxx_tuple_element_type : Error<
   "tuple element %0 cannot have %select{void|function}1 type %2">;
+def err_safecxx_tuple_void_operand : Error<
+  "a comma in parentheses makes a tuple, and a tuple element cannot have void "
+  "type %0">;
+def note_safecxx_tuple_comma_operator : Note<
+  "for the comma operator, remove the parentheses or write the first operand "
+  "as a statement of its own">;
 def err_safecxx_tuple_element_incomplete : Error<
   "tuple element %0 has incomplete type %1">;
 def err_safecxx_tuple_element_abstract : Error<
@@ -4567,6 +4575,9 @@ def err_safecxx_match_pointer_operand : Error<
   "cannot match a value of pointer type %0; dereference it first">;
 def err_safecxx_match_binding_redeclared : Error<
   "%0 is bound more than once in the same pattern">;
+def note_safecxx_match_shared_binding : Note<
+  "'^%0' is a shared borrow here, because 'match' reads its operand; write "
+  "'match (mut ...)' to borrow it mutably">;
 def err_safecxx_match_or_bindings : Error<
   "each alternative of an or-pattern must bind the same names; %0 is not "
   "bound in every alternative">;

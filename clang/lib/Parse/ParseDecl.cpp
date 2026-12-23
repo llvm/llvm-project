@@ -6979,6 +6979,12 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
       ParsedLifetimeArg Arg;
       if (ParseSafeCxxLifetimeArg(Arg))
         BorrowLifetime = Arg;
+      // The qualifiers of the borrow may follow its lifetime: 'int^/a const'.
+      if (Tok.isOneOf(tok::kw_const, tok::kw_volatile)) {
+        ParseTypeQualifierListOpt(DS, Reqs, /*AtomicOrPtrauthAllowed=*/true,
+                                  !D.mayOmitIdentifier());
+        D.ExtendWithDeclSpec(DS);
+      }
     }
 
     // Recursively parse the declarator.

@@ -5080,7 +5080,19 @@ TemplateDeductionResult Sema::DeduceTemplateArguments(
     HasDeducedReturnType = true;
   }
 
-  if (!ArgFunctionType.isNull() && !FunctionType.isNull()) {
+  // Safe C++: explicit arguments that name lifetimes, as in
+  // '&f<const int^/a>', give a type that keeps those names, while the
+  // specialization has lifetime parameters of its own in their place. With
+  // nothing left to deduce, only the specialization's type is compared with
+  // the target, below.
+  auto IsKnownWithLifetimes = [&] {
+    const auto *FPT = FunctionType->getAs<FunctionProtoType>();
+    return IsAddressOfFunction && !FunctionType->isDependentType() && FPT &&
+           FPT->getLifetimeInfo();
+  };
+
+  if (!ArgFunctionType.isNull() && !FunctionType.isNull() &&
+      !IsKnownWithLifetimes()) {
     unsigned TDF =
         TDF_TopLevelParameterTypeList | TDF_AllowCompatibleFunctionType;
     // Deduce template arguments from the function type.

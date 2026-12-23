@@ -15094,6 +15094,10 @@ void Sema::ActOnUninitializedDecl(Decl *RealDecl) {
       = InitializationKind::CreateDefault(Var->getLocation());
 
     InitializationSequence InitSeq(*this, Entity, Kind, {});
+    // Safe C++: a local variable of a class that can't be default-initialized
+    // has no value until one is assigned, as after Rust's 'let x;'.
+    if (InitSeq.Failed() && isSafeCxxDeferredInit(Var))
+      return;
     ExprResult Init = InitSeq.Perform(*this, Entity, Kind, {});
 
     if (Init.get()) {

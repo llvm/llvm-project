@@ -1230,6 +1230,7 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                             tok::l_brace) ||
                (Next.is(tok::tilde) &&
                 isSafeCxxTypeTraitSuffix(Next, GetLookAheadToken(2))) ||
+               getSafeCxxLifetimeArgsBeforeColonColon() ||
                isSafeCxxTypeComparison(Next)) {
         // If TryAnnotateTypeOrScopeToken annotates the token, tail recurse.
         if (TryAnnotateTypeOrScopeToken(isAddressOfOperand))
@@ -3481,7 +3482,9 @@ Parser::ParseParenExpression(ParenParseOption &ExprType, bool StopIfCastExpr,
       return E;
     };
 
-    if (Tok.is(tok::comma) && NextToken().is(tok::r_paren)) {
+    if (Tok.is(tok::r_paren)) {
+      IsTuple = true; // '()', the unit value
+    } else if (Tok.is(tok::comma) && NextToken().is(tok::r_paren)) {
       ConsumeToken(); // '(,)'
       IsTuple = true;
     } else {

@@ -9551,6 +9551,7 @@ bool InitializationSequence::Diagnose(Sema &S,
     S.HandleFunctionTypeMismatch(PDiag, FromType, DestType);
     S.Diag(Kind.getLocation(), PDiag);
     emitBadConversionNotes(S, Entity, Args[0]);
+    S.noteSafeCxxSharedMatchBinding(Args[0]);
     break;
   }
 

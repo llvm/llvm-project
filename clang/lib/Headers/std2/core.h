@@ -838,6 +838,23 @@ auto subslice/(a)([T; dyn]^/a s, std::size_t begin, std::size_t end)
   unsafe { return slice_from_raw_parts((*s)~as_pointer + begin, end - begin); }
 }
 
+// The same for the elements of an array.
+template<class T, std::size_t N>
+auto subslice/(a)([T; N]^/a s, std::size_t begin, std::size_t end)
+  noexcept safe -> [T; dyn]^/a
+{
+  [T; dyn]^/a all = s;
+  return subslice(all, begin, end);
+}
+
+template<class T, std::size_t N>
+auto subslice/(a)(const [T; N]^/a s, std::size_t begin, std::size_t end)
+  noexcept safe -> const [T; dyn]^/a
+{
+  const [T; dyn]^/a all = s;
+  return subslice(all, begin, end);
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // expected.h
 
@@ -1608,6 +1625,16 @@ public:
   explicit
   box(T t) safe
     : p_(allocated_or_panic(new(std::nothrow) T(rel t)))
+  {
+  }
+
+  // An exact match for an integer of another type, so that a literal 0 is a
+  // value and not a null pointer.
+  template<class U>
+  requires(std::is_integral_v<U> && std::is_arithmetic_v<T>)
+  explicit
+  box(U t) safe
+    : p_(allocated_or_panic(new(std::nothrow) T(static_cast<T>(t))))
   {
   }
 
@@ -3867,6 +3894,10 @@ void heap_sort(T* p, std::size_t n, F^ less) {
   }
 }
 
+// The elements of a slice of T can be moved: the slice is not shared.
+template<class T>
+concept mutable_element = !std::is_const_v<T>;
+
 // F can be called in a safe context to compare two shared borrows of T.
 template<class F, class T>
 concept safe_less = requires(F f, const T^ a, const T^ b)
@@ -3878,6 +3909,7 @@ concept safe_less = requires(F f, const T^ a, const T^ b)
 
 // Reverses the order of the elements.
 template<class T>
+requires detail::mutable_element<T>
 void reverse([T; dyn]^ s) noexcept safe {
   std::size_t n = (*s)~length;
   unsafe {
@@ -3890,6 +3922,7 @@ void reverse([T; dyn]^ s) noexcept safe {
 // Sorts the elements into ascending order by `<`. Like std::sort, the order
 // of equal elements is not kept.
 template<class T>
+requires detail::mutable_element<T>
 void sort([T; dyn]^ s) safe {
   std::size_t n = (*s)~length;
   auto less = [](const T^ a, const T^ b) safe { return detail::less_than<T>(a, b); };
@@ -3899,6 +3932,7 @@ void sort([T; dyn]^ s) safe {
 // Sorts the elements so that less(a, b) holds for no element b placed before
 // a. less must be callable in a safe context with two shared borrows.
 template<class T, class F>
+requires detail::mutable_element<T>
 void sort([T; dyn]^ s, F less) safe
 requires detail::safe_less<F, T>
 {
@@ -4004,6 +4038,7 @@ optional<std::size_t> max_element(const [T; dyn]^ s) safe {
 // Rotates the slice left so that the element at position mid comes first;
 // panics if mid is past the end.
 template<class T>
+requires detail::mutable_element<T>
 void rotate([T; dyn]^ s, std::size_t mid) noexcept safe {
   std::size_t n = (*s)~length;
   if (mid > n) panic_bounds("rotate position is out-of-bounds");
@@ -4023,6 +4058,7 @@ void rotate([T; dyn]^ s, std::size_t mid) noexcept safe {
 // how many there are. The order within each group is not kept. pred must be
 // callable in a safe context with a shared borrow.
 template<class T, class F>
+requires detail::mutable_element<T>
 std::size_t partition([T; dyn]^ s, F pred) safe
 requires requires(F f, const T^ x) { requires safe(mut f(x)); }
 {
@@ -4104,6 +4140,7 @@ void apply_order(T* p, vector<std::size_t>^ order) {
 // Sorts into ascending order by `<`, keeping equal elements in their
 // original order. It allocates two arrays of positions.
 template<class T>
+requires detail::mutable_element<T>
 void stable_sort([T; dyn]^ s) safe {
   std::size_t n = (*s)~length;
   vector<std::size_t> order{};
@@ -4119,6 +4156,7 @@ void stable_sort([T; dyn]^ s) safe {
 // As stable_sort, ordering by less, which must be callable in a safe
 // context with two shared borrows.
 template<class T, class F>
+requires detail::mutable_element<T>
 void stable_sort([T; dyn]^ s, F less) safe
 requires detail::safe_less<F, T>
 {

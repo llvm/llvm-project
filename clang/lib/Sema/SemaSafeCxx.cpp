@@ -44,6 +44,7 @@
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include <deque>
+#include <functional>
 
 using namespace clang;
 
@@ -253,6 +254,7 @@ enum class UnsafeOpKind {
   LiteralOperatorByName,
   ExplicitDestructorCall,
   ReplacePolymorphic,
+  ClassLifetimePointer,
   IndirectCall,
   Call,
   Construct,
@@ -562,6 +564,11 @@ public:
     }
     if (Callees && FD)
       Callees->push_back(FD);
+    const Expr *Name = CE->getCallee()->IgnoreParenImpCasts();
+    if (const auto *UO = dyn_cast<UnaryOperator>(Name);
+        UO && UO->getOpcode() == UO_AddrOf)
+      Name = UO->getSubExpr()->IgnoreParenImpCasts();
+    CalledNames.insert(Name);
     Inherited::VisitCallExpr(CE);
   }
 
@@ -758,6 +765,7 @@ public:
                VD && isMutableGlobal(VD)) {
       found(E, UnsafeOpKind::MutableGlobal);
     }
+    checkMemberFunctionName(E, E->getMemberDecl());
     // 'this' is not treated as a pointer dereference, and neither is a borrow.
     // A borrow base may be implicitly converted to the 'this' pointer of a
     // member call, so look through implicit casts.
@@ -766,6 +774,26 @@ public:
         !isUnsafeQualifiedOperand(Base))
       found(E, UnsafeOpKind::PointerDeref);
     Inherited::VisitMemberExpr(E);
+  }
+
+  /// A signature that names the lifetimes of its class relies on more than a
+  /// function pointer's type says: that they are the lifetimes of the explicit
+  /// object, or that they meet the class's where-clause in a static member
+  /// function. A direct call checks both and a call through a pointer can't.
+  void checkMemberFunctionName(const Expr *E, const ValueDecl *D) {
+    const auto *MD = dyn_cast<CXXMethodDecl>(D);
+    if (!MD || MD->isImplicitObjectMemberFunction() || CalledNames.count(E) ||
+        !isSafeToCall(SemaRef, MD))
+      return;
+    const auto *FPT = MD->getType()->getAs<FunctionProtoType>();
+    const FunctionLifetimeInfo *Info = FPT ? FPT->getLifetimeInfo() : nullptr;
+    if (!Info || llvm::none_of(Info->getArgs(), [](const LifetimeArg &A) {
+          return A.getKind() == LifetimeArg::ClassParam;
+        }))
+      return;
+    if (MD->isExplicitObjectMemberFunction() ||
+        !SemaRef.Context.getClassLifetimeOutlives(MD->getParent()).empty())
+      found(E, UnsafeOpKind::ClassLifetimePointer);
   }
 
   void VisitDeclRefExpr(const DeclRefExpr *E) {
@@ -777,6 +805,7 @@ public:
         found(E, UnsafeOpKind::LegacyReference);
       return;
     }
+    checkMemberFunctionName(E, E->getDecl());
     const auto *VD = dyn_cast<VarDecl>(E->getDecl());
     if (!VD)
       return;
@@ -819,6 +848,9 @@ private:
   /// initialize the parameters of an exempt call or the parameters declared
   /// with an unsafe-qualified type.
   llvm::SmallPtrSet<const Expr *, 4> ExemptInits;
+
+  /// The expressions that name the function of a call.
+  llvm::SmallPtrSet<const Expr *, 4> CalledNames;
 
   /// Exempts the outermost initialization of the parameter that \p Arg
   /// initializes: its converting constructor or conversion function call and
@@ -1279,23 +1311,47 @@ static const CXXDestructorDecl *getUnsafeDestructor(Sema &S, QualType T,
   return Dtor && !isSafeToCall(S, Dtor) ? Dtor : nullptr;
 }
 
-/// If \p FD can destroy an object that a parameter, or its object, borrows or
-/// points to, or a part of one, and doing so is not safe, returns the
-/// destructor.
+/// If \p FD can destroy an object that a parameter, a member of one, or its
+/// object borrows or points to, or a part of one, and doing so is not safe,
+/// returns the destructor.
 static const CXXDestructorDecl *
 getUnsafeDestructorOfParams(Sema &S, const FunctionDecl *FD,
                             SourceLocation Loc) {
-  auto Check = [&](QualType T) -> const CXXDestructorDecl * {
+  llvm::SmallPtrSet<const CXXRecordDecl *, 8> Visited;
+  std::function<const CXXDestructorDecl *(QualType)> Check =
+      [&](QualType T) -> const CXXDestructorDecl * {
     QualType Pointee;
     if (const auto *Borrow = T->getAs<BorrowType>())
       Pointee = Borrow->getPointeeType();
     else
       Pointee = T->getPointeeType();
-    if (Pointee.isNull() || Pointee.isConstQualified())
+    QualType Object = T;
+    if (!Pointee.isNull()) {
+      if (Pointee.isConstQualified())
+        return nullptr;
+      if (Pointee->isSafeCxxSliceType())
+        Pointee = S.Context.getSafeCxxSliceElementType(Pointee);
+      if (const CXXDestructorDecl *Dtor = getUnsafeDestructor(S, Pointee, Loc))
+        return Dtor;
+      Object = Pointee;
+    }
+    // What the members of a class borrow or point to, as those of an
+    // iterator do, is reached through it.
+    if (isUnsafeQualified(Object))
       return nullptr;
-    if (Pointee->isSafeCxxSliceType())
-      Pointee = S.Context.getSafeCxxSliceElementType(Pointee);
-    return getUnsafeDestructor(S, Pointee, Loc);
+    const auto *RD =
+        S.Context.getBaseElementType(Object)->getAsCXXRecordDecl();
+    if (!RD || !RD->hasDefinition() || RD->isDependentType() ||
+        !Visited.insert(RD->getCanonicalDecl()).second)
+      return nullptr;
+    RD = RD->getDefinition();
+    for (const CXXBaseSpecifier &B : RD->bases())
+      if (const CXXDestructorDecl *Dtor = Check(B.getType()))
+        return Dtor;
+    for (const FieldDecl *F : RD->fields())
+      if (const CXXDestructorDecl *Dtor = Check(F->getType()))
+        return Dtor;
+    return nullptr;
   };
   for (const ParmVarDecl *P : FD->parameters())
     if (const CXXDestructorDecl *Dtor = Check(P->getType()))
@@ -1937,11 +1993,23 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
             << static_cast<unsigned>(U.K) << U.Name << U.Type;
         FixItHint InitFix;
         const auto *VD = dyn_cast<VarDecl>(U.Decl);
-        if (VD && VD->isLocalVarDecl() && !VD->hasInit() &&
+        QualType Element;
+        uint64_t Length;
+        // '[T; N] x;' calls the array's trivial default constructor.
+        bool IsArray =
+            VD && Context.getSafeCxxArrayElements(VD->getType(), Element,
+                                                  Length);
+        if (VD && VD->isLocalVarDecl() &&
+            (!VD->hasInit() ||
+             (IsArray && VD->getInitStyle() == VarDecl::CallInit &&
+              isa<CXXConstructExpr>(VD->getInit()->IgnoreImplicit()))) &&
             !VD->getEndLoc().isMacroID() && InitFixOffered.insert(VD).second) {
           SourceLocation End = getLocForEndOfToken(VD->getEndLoc());
           std::string Init = getFixItZeroInitializerForType(VD->getType(), End);
-          if (Init.empty() && VD->getType()->isConstantArrayType())
+          if (Init.empty() &&
+              (VD->getType()->isConstantArrayType() ||
+               (IsArray &&
+                !getFixItZeroInitializerForType(Element, End).empty())))
             Init = " = {}";
           if (End.isValid() && !Init.empty())
             InitFix = FixItHint::CreateInsertion(End, Init);
@@ -3494,6 +3562,9 @@ public:
       BD->setDecomposedDecl(Var);
       Pat->setBindingDecl(BD);
       Modes[BD] = {Mode, Pat->getBeginLoc()};
+      if (Mode == SafeCxxPattern::BindBorrow && ImplicitConst &&
+          !T.isConstQualified())
+        S.SafeCxxSharedMatchBindings.insert(BD);
       Bindings.push_back(BD);
       bool Invalid = false;
       if (!T->isDependentType()) {
@@ -4948,6 +5019,54 @@ QualType Sema::BuildLifetimeBoundType(QualType T,
   return Context.getLifetimeBoundType(T, Resolved);
 }
 
+bool Sema::ActOnSafeCxxNestedNameSpecifierLifetimes(
+    CXXScopeSpec &SS, ParsedType Ty, ArrayRef<ParsedLifetimeArg> Args,
+    SourceLocation ColonColonLoc) {
+  TypeSourceInfo *TSI = nullptr;
+  QualType T = GetTypeFromParser(Ty, &TSI);
+  if (T.isNull() || Args.empty())
+    return true;
+  if (!T->isDependentType() && !T->isRecordType()) {
+    Diag(Args.front().SlashLoc, diag::err_expected_class_or_namespace)
+        << T << getLangOpts().CPlusPlus;
+    return true;
+  }
+  TypeLocBuilder TLB;
+  if (TSI)
+    TLB.pushFullCopy(TSI->getTypeLoc());
+  else
+    TLB.pushTrivial(Context, T, Args.front().SlashLoc);
+  QualType Bound = BuildLifetimeBoundType(T, Args);
+  if (isa<LifetimeBoundType>(Bound) && Bound != T) {
+    auto TL = TLB.push<LifetimeBoundTypeLoc>(Bound);
+    TL.setSlashLoc(Args.front().SlashLoc);
+    TL.setEndLoc(Args.back().NameLoc);
+  }
+  SS = CXXScopeSpec();
+  SS.Make(Context, TLB.getTypeLocInContext(Context, Bound), ColonColonLoc);
+  return false;
+}
+
+bool Sema::isSafeCxxDeferredInit(const VarDecl *Var) const {
+  QualType T = Var->getType();
+  if (!Var->isLocalVarDecl() || !Var->hasLocalStorage() ||
+      Var->isExceptionVariable() || Var->isConstexpr() ||
+      T.isConstQualified() || T.isVolatileQualified() || !T->isRecordType())
+    return false;
+  const auto *FD = dyn_cast<FunctionDecl>(Var->getDeclContext());
+  return FD && isSafeFunctionType(FD->getType()->getAs<FunctionProtoType>());
+}
+
+void Sema::noteSafeCxxSharedMatchBinding(const Expr *E) {
+  if (!E)
+    return;
+  const auto *DRE = dyn_cast<DeclRefExpr>(E->IgnoreParenImpCasts());
+  const auto *BD = DRE ? dyn_cast<BindingDecl>(DRE->getDecl()) : nullptr;
+  if (BD && SafeCxxSharedMatchBindings.contains(BD))
+    Diag(BD->getLocation(), diag::note_safecxx_match_shared_binding)
+        << BD->getName();
+}
+
 const FunctionLifetimeInfo *
 Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
                                 QualType ResultType,
@@ -5235,6 +5354,12 @@ ExprResult Sema::ActOnSafeCxxTupleExpr(SourceLocation LParenLoc,
       T = Decay(E->getType(), E->getBeginLoc());
     if (T.isNull())
       return ExprError();
+    if (T->isVoidType()) {
+      Diag(E->getBeginLoc(), diag::err_safecxx_tuple_void_operand)
+          << T << E->getSourceRange();
+      Diag(LParenLoc, diag::note_safecxx_tuple_comma_operator);
+      return ExprError();
+    }
     Args.addArgument(TemplateArgumentLoc(
         TemplateArgument(T), Context.getTrivialTypeSourceInfo(T, E->getBeginLoc())));
   }
@@ -5926,6 +6051,10 @@ void Sema::BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,
   Expr *BoundExpr = IntegerLiteral::Create(
       Context, Bound.extOrTrunc(Context.getTypeSize(Context.getSizeType())),
       Context.getSizeType(), Loc);
+  // A class template specialization is instantiated first, so that the
+  // array's special members follow from the element's.
+  if (!ElemTy->isDependentType())
+    (void)isCompleteType(Loc, ElemTy);
   // The checks of a builtin array's element type apply: no references,
   // functions, void, incomplete or abstract types.
   // The element type records the template argument it is; see

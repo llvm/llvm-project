@@ -9764,6 +9764,26 @@ ExprResult Sema::ActOnConditionalOp(SourceLocation QuestionLoc,
     LHSExpr = CondExpr = opaqueValue;
   }
 
+  // Safe C++: an operand written '.some(x)' or '.none' takes its choice type
+  // from the other operand.
+  auto ResolveFrom = [&](Expr *&E, const Expr *Other) {
+    auto *Alternative = dyn_cast<SafeCxxChoiceExpr>(E->IgnoreParens());
+    if (!Alternative ||
+        E->getType() != Context.SafeCxxChoiceAlternativeTy)
+      return true;
+    const CXXRecordDecl *Choice = Other->getType()->getAsCXXRecordDecl();
+    if (!Choice || !Choice->isChoice())
+      return true;
+    ExprResult Resolved = ResolveSafeCxxChoiceExpr(
+        Alternative, Other->getType(), /*Diagnose=*/true);
+    if (Resolved.isInvalid())
+      return false;
+    E = Resolved.get();
+    return true;
+  };
+  if (!ResolveFrom(LHSExpr, RHSExpr) || !ResolveFrom(RHSExpr, LHSExpr))
+    return ExprError();
+
   QualType LHSTy = LHSExpr->getType(), RHSTy = RHSExpr->getType();
   ExprValueKind VK = VK_PRValue;
   ExprObjectKind OK = OK_Ordinary;
@@ -18776,6 +18796,9 @@ bool Sema::DiagnoseAssignmentResult(AssignConvertType ConvTy,
   if (SecondType == Context.OverloadTy)
     NoteAllOverloadCandidates(OverloadExpr::find(SrcExpr).Expression,
                               FirstType, /*TakingAddress=*/true);
+
+  if (isInvalid)
+    noteSafeCxxSharedMatchBinding(SrcExpr);
 
   if (CheckInferredResultType)
     ObjC().EmitRelatedResultTypeNote(SrcExpr);

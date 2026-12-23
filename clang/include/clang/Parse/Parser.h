@@ -3249,6 +3249,21 @@ public:
            NextToken().isOneOf(tok::identifier, tok::kw_static);
   }
 
+  /// The number of Safe C++ lifetime arguments between the current token, a
+  /// name, and a '::' that follows them, as in 'A/a/b::f'. 0 if the tokens
+  /// aren't of that form.
+  unsigned getSafeCxxLifetimeArgsBeforeColonColon() {
+    if (NextToken().isNot(tok::slash) ||
+        !isSafeCxxBorrowCaret(NextToken().getLocation()))
+      return 0;
+    unsigned N = 0;
+    while (GetLookAheadToken(2 * N + 1).is(tok::slash) &&
+           GetLookAheadToken(2 * N + 2)
+               .isOneOf(tok::identifier, tok::kw_static))
+      ++N;
+    return GetLookAheadToken(2 * N + 1).is(tok::coloncolon) ? N : 0;
+  }
+
   /// Whether the current token starts a Safe C++ lifetime-parameter-list,
   /// '/(', where safety is on.
   bool isSafeCxxLifetimeParamListStart() {

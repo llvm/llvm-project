@@ -16454,6 +16454,26 @@ public:
   /// unchanged after a diagnostic.
   QualType BuildLifetimeBoundType(QualType T, ArrayRef<ParsedLifetimeArg> Args);
 
+  /// Makes \p SS the nested-name-specifier 'T/a::', the class \p T with the
+  /// lifetime arguments \p Args. Returns true after a diagnostic.
+  bool ActOnSafeCxxNestedNameSpecifierLifetimes(
+      CXXScopeSpec &SS, ParsedType T, ArrayRef<ParsedLifetimeArg> Args,
+      SourceLocation ColonColonLoc);
+
+  /// Whether \p Var, declared without an initializer although its class can't
+  /// be default-initialized, is left without a value: it is a local variable
+  /// of a safe function, where the initialization analysis rejects a use
+  /// before a value is assigned.
+  bool isSafeCxxDeferredInit(const VarDecl *Var) const;
+
+  /// The match bindings declared '^v' that are shared borrows because the
+  /// operand has no 'mut'.
+  llvm::DenseSet<const BindingDecl *> SafeCxxSharedMatchBindings;
+
+  /// If \p E names a match binding declared '^v' that is a shared borrow
+  /// because the operand isn't matched as mutable, says so in a note.
+  void noteSafeCxxSharedMatchBinding(const Expr *E);
+
   /// The lifetime parameterization of a function type declared with lifetime
   /// parameters \p Params (or none, if null), return type \p ResultType and
   /// parameter types \p ParamTypes, after lifetime elision; null if it has no
