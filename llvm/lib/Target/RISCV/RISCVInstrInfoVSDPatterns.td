@@ -1236,8 +1236,8 @@ foreach mti = AllMasks in {
               (!cast<Instruction>("PseudoVMORN_MM_"#mti.BX)
                    VR:$rs1, rvv_vmnot_op:$rs2, mti.AVL, mti.Log2SEW)>;
 
-    // Handle rvv_vmnot_op the same as the vmnot.m pseudoinstruction.
-    def : Pat<(mti.Mask rvv_vmnot_op:$rs),
+    // Handle rvv_vmnot the same as the vmnot.m pseudoinstruction.
+    def : Pat<(mti.Mask (rvv_vmnot VR:$rs)),
               (!cast<Instruction>("PseudoVMNAND_MM_"#mti.BX)
                    VR:$rs, VR:$rs, mti.AVL, mti.Log2SEW)>;
 
