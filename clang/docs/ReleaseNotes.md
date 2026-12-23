@@ -311,6 +311,11 @@ features cannot lower the translation-unit ABI level;
 
 ### OpenCL Potentially Breaking Changes
 
+### SYCL Potentially Breaking Changes
+
+- `clang-sycl-linker --opencl-aot-options=` no longer splits its value on spaces.
+  Repeat the option to pass several arguments, for example `--opencl-aot-options=-a --opencl-aot-options=-b` instead of `--opencl-aot-options='-a -b'`.
+
 ## What's New in Clang {{env.config.release}}?
 
 - The experimental ClangIR code generator is now built into Clang by default, so

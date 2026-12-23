@@ -49,9 +49,9 @@ OPTIONS:
                           - 'link_unit' emits one device image per linking unit.
   --no-embed-virtual-arch Drop the virtual architecture code from a device image compiled ahead of time for an Intel GPU
   --no-whole-archive      Disable --whole-archive for the following inputs (default state)
-  --ocloc-options=<value> Options passed to ocloc for Intel GPU AOT compilation
+  --ocloc-options=<value> Argument passed to ocloc for Intel GPU AOT compilation. Can be repeated.
   --opencl-aot-options=<value>
-                          Options passed to opencl-aot for Intel CPU AOT compilation
+                          Argument passed to opencl-aot for Intel CPU AOT compilation. Can be repeated.
   -o <path>               Path to file to write output
   --print-linked-module   Print the linked module's IR for testing
   --save-temps            Save intermediate results
