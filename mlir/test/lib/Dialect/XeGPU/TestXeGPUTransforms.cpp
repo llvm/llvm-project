@@ -310,9 +310,8 @@ struct TestXeGPUPropagateLayouts
 
   Option<std::string> layoutKind{
       *this, "layout-kind",
-      llvm::cl::desc("Propagate `subgroup` / `inst` / `lane` level of xegpu "
-                     "layouts."),
-      llvm::cl::init("lane")};
+      llvm::cl::desc("Propagate `subgroup` / `inst` level of xegpu layouts."),
+      llvm::cl::init("inst")};
 
   void runOnOperation() override {
     OpBuilder builder(getOperation());
@@ -321,8 +320,6 @@ struct TestXeGPUPropagateLayouts
       kind = LayoutKind::Subgroup;
     else if (layoutKind == "inst")
       kind = LayoutKind::InstData;
-    else if (layoutKind == "lane")
-      kind = LayoutKind::Lane;
     else {
       signalPassFailure();
       return;
@@ -330,7 +327,7 @@ struct TestXeGPUPropagateLayouts
     // As in the xegpu-propagate-layout pass, temporary layouts in the input are
     // stale and must not take part in the propagation.
     xegpu::removeTemporaryLayoutAttrs(getOperation());
-    if (failed(xegpu::propagateLayouts(builder, getOperation(), kind, 32))) {
+    if (failed(xegpu::propagateLayouts(builder, getOperation(), kind))) {
       signalPassFailure();
     }
   }

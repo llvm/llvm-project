@@ -34,8 +34,7 @@ class TensorDescType;
 
 namespace xegpu {
 LogicalResult propagateLayouts(OpBuilder &builder, Operation *target,
-                               LayoutKind layoutKind, unsigned indexBitWidth,
-                               bool printOnly = false);
+                               LayoutKind layoutKind, bool printOnly = false);
 
 LogicalResult resolveLayoutConflicts(Operation *target);
 
@@ -365,8 +364,7 @@ setupShapeCastResultLayout(LayoutKind layoutKind, VectorType srcVectorTy,
                            DistributeLayoutAttr consumerLayout);
 
 /// Sets up the result layout for an insert strided slice operation.
-/// Creates a result layout based on the specified layout kind (InstData or
-/// Lane).
+/// Creates a result layout for the InstData kind.
 DistributeLayoutAttr setupInsertStridedSliceResultLayout(
     LayoutKind layoutKind, VectorType srcVectorTy, VectorType resVectorTy,
     DistributeLayoutAttr consumerLayout, const uArch::uArch *uArch);
@@ -505,8 +503,8 @@ setupDpasLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
 ///     K dim broadcast (each subgroup holds the full K extent).
 ///   - InstData: A / B take the C/D M / N inst_data and the uArch K; the
 ///     result carries only inst_data (see completeDpasLaneLayoutFromInstData).
-///   - Lane: A / B use the default DPAS lane layouts; the C/D lane layout
-///     must be the native one.
+///     If C/D has only lane fields, A / B use the default DPAS layouts and the
+///     C/D lane layout must be the native one.
 /// Returns nullopt if the C/D layout cannot be realized by DPAS.
 std::optional<std::pair<DistributeLayoutAttr, DistributeLayoutAttr>>
 inferDpasABLayoutsFromCD(LayoutKind layoutKind, DistributeLayoutAttr cdLayout,

@@ -27,16 +27,13 @@ def XeGPUPropagateLayout : XeGPUPass<"xegpu-propagate-layout"> {
 
     `layout-kind` option values:
     - `inst`
-      Propagate the `inst_data` field of the layout attribute. The default is chosen to
-       maximize instruction-level granularity so that the user shape can be processed
-       with the fewest instructions. For N-D operations, this granularity depends on
+      Propagate the `inst_data`, `lane_layout` and `lane_data` fields of the layout
+       attribute. The default lane fields align with hardware. The default
+       `inst_data` is chosen to maximize instruction-level granularity so that the
+       user shape can be processed with the fewest instructions. For N-D operations, this granularity depends on
        W (width) and H (height) of the instruction shape.
        The B (block) dimension (or array length) is not included in the default
        configuration and must be enabled via a separate optimization pass.
-
-    - `lane`
-      Propagate the `lane_layout` and `lane_data` fields of the layout attribute.
-      Default values are selected to align with hardware.
 
     - `subgroup`
       Propagate the `sg_layout` and `sg_data` fields of the layout attribute.
@@ -49,12 +46,8 @@ def XeGPUPropagateLayout : XeGPUPass<"xegpu-propagate-layout"> {
     "Print the result of layout propagation analysis and exit.">,
     Option<
     "layoutKind", "layout-kind", "std::string",
-    /*default=*/"\"lane\"",
-    "Propagate `subgroup` / `inst` / `lane` level of xegpu layouts.">,
-    Option<
-    "indexBitWidth", "index-bitwidth", "unsigned",
-    /*default=*/"64",
-    "Vectors of `index` type should also be distributable, inst-data and lower levels need to know the index size.">
+    /*default=*/"\"inst\"",
+    "Propagate `subgroup` / `inst` level of xegpu layouts.">
   ];
 }
 

@@ -361,10 +361,6 @@ bool LayoutPropagation::hasParamsOfLayoutKind(
   if (layoutKind == xegpu::LayoutKind::InstData) {
     return !(anchorLayout.getEffectiveInstDataAsInt().empty());
   }
-  if (layoutKind == xegpu::LayoutKind::Lane) {
-    return !(anchorLayout.getEffectiveLaneLayoutAsInt().empty() ||
-             anchorLayout.getEffectiveLaneDataAsInt().empty());
-  }
   if (layoutKind == xegpu::LayoutKind::Subgroup) {
     return !(anchorLayout.getEffectiveSgLayoutAsInt().empty() ||
              anchorLayout.getEffectiveSgDataAsInt().empty());
@@ -2255,9 +2251,9 @@ forwardFillUnassignedLayouts(OpBuilder &builder, Operation *target,
 }
 
 LogicalResult xegpu::propagateLayouts(OpBuilder &builder, Operation *target,
-                                      LayoutKind layoutKind,
-                                      unsigned /*indexBitWidth*/,
-                                      bool printOnly) {
+                                      LayoutKind layoutKind, bool printOnly) {
+  assert(layoutKind != LayoutKind::Lane &&
+         "lane layouts are propagated with the inst_data");
   LayoutPropagation propagation(target, layoutKind);
   LogicalResult result = propagation.run();
   // Print the analysis result (for debugging purposes), or stop on a fatal
@@ -2290,9 +2286,7 @@ void XeGPUPropagateLayoutPass::runOnOperation() {
   xegpu::removeTemporaryLayoutAttrs(getOperation());
 
   xegpu::LayoutKind layoutKind;
-  if (this->layoutKind == "lane") {
-    layoutKind = xegpu::LayoutKind::Lane;
-  } else if (this->layoutKind == "inst") {
+  if (this->layoutKind == "inst") {
     layoutKind = xegpu::LayoutKind::InstData;
   } else if (this->layoutKind == "subgroup") {
     layoutKind = xegpu::LayoutKind::Subgroup;
@@ -2304,7 +2298,7 @@ void XeGPUPropagateLayoutPass::runOnOperation() {
   }
   OpBuilder builder(&getContext());
   if (failed(xegpu::propagateLayouts(builder, getOperation(), layoutKind,
-                                     this->indexBitWidth, this->printOnly))) {
+                                     this->printOnly))) {
     signalPassFailure();
     return;
   }
