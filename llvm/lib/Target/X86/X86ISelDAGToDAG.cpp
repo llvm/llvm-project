@@ -5616,6 +5616,8 @@ static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
   case Intrinsic::x86_acev1_top4mxhbf8ps:
   case Intrinsic::x86_acev1_top4mxbf8ps:
   case Intrinsic::x86_acev1_top4mxbssps:
+  case Intrinsic::x86_acev2_top2phps:
+  case Intrinsic::x86_acev2_top1ps:
     Model = ACEProgModelEnum::ACE_DirectReg;
     break;
   case Intrinsic::x86_acev1_tilezero_internal:
@@ -5637,6 +5639,8 @@ static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbssps_internal:
+  case Intrinsic::x86_acev2_top2phps_internal:
+  case Intrinsic::x86_acev2_top1ps_internal:
     Model = ACEProgModelEnum::ACE_ManagedRA;
     break;
   }

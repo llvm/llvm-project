@@ -1133,6 +1133,32 @@ static void addFloatingPointOptions(const Driver &D, const ArgList &Args,
                       LastComplexRangeOption, Range);
       LastFpContractOverrideOption = "";
       break;
+    // -funsafe-math-optimizations turns on the value-changing parts of
+    // -ffast-math but keeps NaN/Inf handling, as clang does.
+    case options::OPT_funsafe_math_optimizations:
+      AssociativeMath = true;
+      ReciprocalMath = true;
+      SignedZeros = false;
+      ApproxFunc = true;
+      FPContract = "fast";
+      LastFpContractOverrideOption = "-funsafe-math-optimizations";
+      break;
+    // -fno-unsafe-math-optimizations turns off only associative and
+    // reciprocal math, approx-func and no-signed-zeros, so NaN/Inf flags set
+    // by an earlier -ffast-math stay on.
+    // The contract mode goes back to the user's -ffp-contract= value, or to
+    // the default, the same way -fno-fast-math restores it.
+    case options::OPT_fno_unsafe_math_optimizations:
+      AssociativeMath = false;
+      ReciprocalMath = false;
+      SignedZeros = true;
+      ApproxFunc = false;
+      if (LastSeenFfpContractOption != "")
+        FPContract = LastSeenFfpContractOption;
+      else
+        FPContract = "";
+      LastFpContractOverrideOption = "";
+      break;
     }
 
     // If we handled this option claim it
@@ -1454,6 +1480,9 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-ffixed-form");
 
   handleColorDiagnosticsArgs(D, Args, CmdArgs);
+
+  if (Args.hasArg(options::OPT_fdiagnostics_absolute_paths))
+    CmdArgs.push_back("-fdiagnostics-absolute-paths");
 
   addLTOOptions(Args, CmdArgs);
 

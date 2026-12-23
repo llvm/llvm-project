@@ -7913,7 +7913,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     });
     ++LoopsEpilogueVectorized;
   } else {
-    LVP.addMinimumIterationCheck(BestPlan, BestPlan, VF.Width, IC,
+    LVP.addMinimumIterationCheck(BestPlan, BestPlan,
+                                 BestPlan.getEffectiveVF(VF.Width), IC,
                                  VF.MinProfitableTripCount);
     LVP.attachRuntimeChecks(BestPlan, Checks, VF.Width, IC, HasBranchWeights);
 

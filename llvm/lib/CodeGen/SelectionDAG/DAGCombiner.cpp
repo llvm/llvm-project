@@ -2573,6 +2573,10 @@ static SDValue foldSelectWithIdentityConstant(SDNode *N, SelectionDAG &DAG,
   EVT VT = N->getValueType(0);
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
 
+  // A boolean select with an identity constant is already a logic op.
+  if (VT.getScalarType() == MVT::i1)
+    return SDValue();
+
   // This transform increases uses of N0, so freeze it to be safe.
   // binop N0, (vselect Cond, IDC, FVal) --> vselect Cond, N0, (binop N0, FVal)
   unsigned OpNo = ShouldCommuteOperands ? 0 : 1;
@@ -8484,6 +8488,23 @@ SDValue DAGCombiner::visitAND(SDNode *N) {
     if (SDValue Folded = foldBitwiseOpWithNeg(N, DL, VT))
       return Folded;
 
+  // Fold (and X, (zext (not (shl -1, Y)))) -> (and X, (not (shl -1, Y)))
+  // A low-bits mask built in a narrower type and zero-extended is the same
+  // mask built in the wide type: for shift amounts within the narrow width
+  // the values are equal, and beyond it the narrow shift is poison. The wide
+  // form selects as a single and-not, and nothing needs zero-extending.
+  if (TLI.hasAndNot(SDValue(N, 0)) && VT.isScalarInteger() &&
+      TLI.isTypeLegal(VT) &&
+      (!LegalOperations || TLI.isOperationLegal(ISD::SHL, VT)) &&
+      sd_match(N, m_And(m_Value(X), m_OneUse(m_ZExt(m_OneUse(m_Not(m_OneUse(
+                                        m_Shl(m_AllOnes(), m_Value(Y))))))))))
+    return DAG.getNode(
+        ISD::AND, DL, VT, X,
+        DAG.getNOT(DL,
+                   DAG.getNode(ISD::SHL, DL, VT, DAG.getAllOnesConstant(DL, VT),
+                               DAG.getShiftAmountOperand(VT, Y)),
+                   VT));
+
   // Fold (X >>u Amt) & Mask to X >>u (BitWidth - Mask.countr_one()) for a
   // low-bit mask. If the mask extracts copies of the sign bit, we can extract
   // the same number of bits from the top of X to expose further
@@ -11546,12 +11567,23 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
     SDValue N01 = N0.getOperand(1);
     if (SDValue Shl1 =
             DAG.FoldConstantArithmetic(ISD::SHL, SDLoc(N1), VT, {N01, N1})) {
-      SDValue Shl0 = DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1);
+      // If neither the add nor the shift wraps, (x + c1) << c2 fits without
+      // losing bits, so x << c2 and the new add cannot wrap either. The same
+      // holds for the shift of an or, since x has no bits that (x | c1) lacks.
+      bool NUW =
+          N->getFlags().hasNoUnsignedWrap() &&
+          (N0.getOpcode() == ISD::OR || N0->getFlags().hasNoUnsignedWrap());
+      SDNodeFlags ShlFlags;
+      ShlFlags.setNoUnsignedWrap(NUW);
+      SDValue Shl0 =
+          DAG.getNode(ISD::SHL, SDLoc(N0), VT, N0.getOperand(0), N1, ShlFlags);
       AddToWorklist(Shl0.getNode());
       SDNodeFlags Flags;
       // Preserve the disjoint flag for Or.
-      if (N0.getOpcode() == ISD::OR && N0->getFlags().hasDisjoint())
-        Flags |= SDNodeFlags::Disjoint;
+      if (N0.getOpcode() == ISD::OR)
+        Flags.setDisjoint(N0->getFlags().hasDisjoint());
+      else
+        Flags.setNoUnsignedWrap(NUW);
       return DAG.getNode(N0.getOpcode(), DL, VT, Shl0, Shl1, Flags);
     }
   }
@@ -18636,20 +18668,21 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
   if (VT.getScalarSizeInBits() != SourceVT.getScalarSizeInBits())
     return SDValue();
 
+  // Look through a truncate, e.g. from extracting the low element of a
+  // vector bitcast from a wider integer.
+  SDValue Logic = N0;
+  bool IsTrunc = N0.getOpcode() == ISD::TRUNCATE && N0.hasOneUse();
+  if (IsTrunc)
+    Logic = N0.getOperand(0);
+
   unsigned FPOpcode;
-  APInt SignMask;
-  switch (N0.getOpcode()) {
+  switch (Logic.getOpcode()) {
   case ISD::AND:
+  case ISD::OR:
     FPOpcode = ISD::FABS;
-    SignMask = ~APInt::getSignMask(SourceVT.getScalarSizeInBits());
     break;
   case ISD::XOR:
     FPOpcode = ISD::FNEG;
-    SignMask = APInt::getSignMask(SourceVT.getScalarSizeInBits());
-    break;
-  case ISD::OR:
-    FPOpcode = ISD::FABS;
-    SignMask = APInt::getSignMask(SourceVT.getScalarSizeInBits());
     break;
   default:
     return SDValue();
@@ -18658,33 +18691,48 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
   if (LegalOperations && !TLI.isOperationLegal(FPOpcode, VT))
     return SDValue();
 
-  // This needs to be the inverse of logic in foldSignChangeInBitcast.
-  // FIXME: I don't think looking for bitcast intrinsically makes sense, but
-  // removing this would require more changes.
-  auto IsBitCastOrFree = [&TLI, FPOpcode](SDValue Op, EVT VT) {
-    if (sd_match(Op, m_BitCast(m_SpecificVT(VT))))
-      return true;
+  SDValue LogicOp0 = Logic.getOperand(0);
+  ConstantSDNode *LogicOp1 = isConstOrConstSplat(Logic.getOperand(1), true);
+  if (!LogicOp1)
+    return SDValue();
 
-    return FPOpcode == ISD::FABS ? TLI.isFAbsFree(VT) : TLI.isFNegFree(VT);
-  };
+  // Only the bits that survive the truncate matter.
+  APInt Mask = LogicOp1->getAPIntValue().trunc(VT.getScalarSizeInBits());
+  if (Logic.getOpcode() == ISD::AND ? !Mask.isMaxSignedValue()
+                                    : !Mask.isSignMask())
+    return SDValue();
+
+  // This needs to be the inverse of logic in foldSignChangeInBitcast.
+  bool IsFree = FPOpcode == ISD::FABS ? TLI.isFAbsFree(VT) : TLI.isFNegFree(VT);
 
   // Fold (bitcast int (and (bitcast fp X to int), 0x7fff...) to fp) -> fabs X
   // Fold (bitcast int (xor (bitcast fp X to int), 0x8000...) to fp) -> fneg X
   // Fold (bitcast int (or (bitcast fp X to int), 0x8000...) to fp) ->
   //   fneg (fabs X)
-  SDValue LogicOp0 = N0.getOperand(0);
-  ConstantSDNode *LogicOp1 = isConstOrConstSplat(N0.getOperand(1), true);
-  if (LogicOp1 && LogicOp1->getAPIntValue() == SignMask &&
-      IsBitCastOrFree(LogicOp0, VT)) {
-    SDValue CastOp0 = DAG.getNode(ISD::BITCAST, SDLoc(N), VT, LogicOp0);
-    SDValue FPOp = DAG.getNode(FPOpcode, SDLoc(N), VT, CastOp0);
-    NumFPLogicOpsConv++;
-    if (N0.getOpcode() == ISD::OR)
-      return DAG.getNode(ISD::FNEG, SDLoc(N), VT, FPOp);
-    return FPOp;
+  // If the FP operations are free, also fold the same logic under a truncate:
+  // Fold (bitcast (trunc (and X, 0x7fff...))) -> fabs (bitcast (trunc X))
+  if (IsTrunc) {
+    // The logic op would be kept for its other uses.
+    if (!Logic.hasOneUse())
+      return SDValue();
+
+    // The or form also emits an fneg.
+    if (!IsFree || (Logic.getOpcode() == ISD::OR && !TLI.isFNegFree(VT)))
+      return SDValue();
+
+    LogicOp0 = DAG.getNode(ISD::TRUNCATE, SDLoc(N0), SourceVT, LogicOp0);
+  } else if (!IsFree && !sd_match(LogicOp0, m_BitCast(m_SpecificVT(VT)))) {
+    // FIXME: I don't think looking for bitcast intrinsically makes sense, but
+    // removing this would require more changes.
+    return SDValue();
   }
 
-  return SDValue();
+  SDValue CastOp0 = DAG.getNode(ISD::BITCAST, SDLoc(N), VT, LogicOp0);
+  SDValue FPOp = DAG.getNode(FPOpcode, SDLoc(N), VT, CastOp0);
+  NumFPLogicOpsConv++;
+  if (Logic.getOpcode() == ISD::OR)
+    return DAG.getNode(ISD::FNEG, SDLoc(N), VT, FPOp);
+  return FPOp;
 }
 
 /// copysign(x, fp_extend(y)) -> copysign(x, y)
@@ -20804,10 +20852,11 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
         return RV;
   }
 
-  // Fold X/Sqrt(X) -> Sqrt(X)
-  if ((Flags.hasNoSignedZeros() ||
-       DAG.canIgnoreSignBitOfZeroResult(SDValue(N, 0))) &&
-      Flags.hasAllowReassociation())
+  // Fold X/Sqrt(X) -> Sqrt(X). For zero and positive infinity, the division
+  // produces NaN while the square root does not, so ignoring signed zeros is
+  // not sufficient. With nnan on the division these cases produce poison
+  // instead, so neither nsz nor ninf is required.
+  if (Flags.hasNoNaNs() && Flags.hasAllowReassociation())
     if (N1.getOpcode() == ISD::FSQRT && N0 == N1.getOperand(0))
       return N1;
 
