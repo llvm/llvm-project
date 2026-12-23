@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 #include "ProfileGenerator.h"
 #include "ErrorHandling.h"
-#include "MissingFrameInferrer.h"
 #include "Options.h"
 #include "PerfReader.h"
 #include "ProfiledBinary.h"
@@ -502,7 +501,7 @@ void ProfileGenerator::generateProfile() {
   collectProfiledFunctions();
 
   if (Binary->usePseudoProbes()) {
-    Binary->decodePseudoProbe();
+    Binary->decodePseudoProbe(/*ProfileIsCS=*/false);
     if (LoadFunctionFromSymbol)
       Binary->loadSymbolsFromPseudoProbe();
   }
@@ -972,15 +971,17 @@ void CSProfileGenerator::generateProfile() {
   collectProfiledFunctions();
 
   if (Binary->usePseudoProbes()) {
-    Binary->decodePseudoProbe();
-    if (InferMissingFrames)
-      initializeMissingFrameInferrer();
+    Binary->decodePseudoProbe(/*ProfileIsCS=*/true);
     if (LoadFunctionFromSymbol)
       Binary->loadSymbolsFromPseudoProbe();
   }
 
   if (SampleCounters) {
     if (Binary->usePseudoProbes()) {
+      if (InferMissingFrames) {
+        MissingContextInferrer = std::make_unique<MissingFrameInferrer>(Binary);
+        MissingContextInferrer->initialize(*SampleCounters);
+      }
       generateProbeBasedProfile();
     } else {
       generateLineNumBasedProfile();
@@ -991,16 +992,6 @@ void CSProfileGenerator::generateProfile() {
     computeSizeForProfiledFunctions();
 
   postProcessProfiles();
-}
-
-void CSProfileGenerator::initializeMissingFrameInferrer() {
-  Binary->getMissingContextInferrer()->initialize(SampleCounters);
-}
-
-void CSProfileGenerator::inferMissingFrames(
-    const SmallVectorImpl<uint64_t> &Context,
-    SmallVectorImpl<uint64_t> &NewContext) {
-  Binary->inferMissingFrames(Context, NewContext);
 }
 
 void CSProfileGenerator::computeSizeForProfiledFunctions() {
@@ -1431,11 +1422,11 @@ ContextTrieNode *CSProfileGenerator::getContextNodeForLeafProbe(
   const SmallVectorImpl<uint64_t> *PContext = &CtxKey->Context;
   SmallVector<uint64_t, 16> NewContext;
 
-  if (InferMissingFrames) {
+  if (MissingContextInferrer) {
     SmallVector<uint64_t, 16> Context = CtxKey->Context;
     // Append leaf frame for a complete inference.
     Context.push_back(LeafProbe->getAddress());
-    inferMissingFrames(Context, NewContext);
+    MissingContextInferrer->inferMissingFrames(Context, NewContext);
     // Pop out the leaf probe that was pushed in above.
     NewContext.pop_back();
     PContext = &NewContext;

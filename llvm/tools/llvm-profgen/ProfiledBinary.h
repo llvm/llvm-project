@@ -53,7 +53,6 @@ class LibraryOptionsContext;
 namespace sampleprof {
 
 class ProfiledBinary;
-class MissingFrameInferrer;
 
 struct InstructionPointer {
   const ProfiledBinary *Binary;
@@ -309,15 +308,14 @@ class ProfiledBinary {
   DenseSet<uint64_t> BranchAddressSet;
   // A set of indirect branch instruction addresses.
   DenseSet<uint64_t> IndirectBranchAddressSet;
+  // A set of potential tail call instruction addresses. Populated only when
+  // missing frame inference and pseudo probes are enabled.
+  DenseSet<uint64_t> TailCallAddressSet;
   // A set of branch target addresses (destinations of branches/calls).
   DenseSet<uint64_t> BranchTargetAddressSet;
 
   // Estimate and track function prolog and epilog ranges.
   PrologEpilogTracker ProEpilogTracker;
-
-  // Infer missing frames due to compiler optimizations such as tail call
-  // elimination.
-  std::unique_ptr<MissingFrameInferrer> MissingContextInferrer;
 
   // Track function sizes under different context
   BinarySizeContextTracker FuncSizeTracker;
@@ -404,7 +402,8 @@ class ProfiledBinary {
   // Return true if pseudo probe in Obj is usable.
   bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);
 
-  void decodePseudoProbe(const object::ObjectFile *Obj);
+  void decodePseudoProbe(const object::ObjectFile *Obj,
+                         bool ProfileIsCS = false);
 
   void checkUseFSDiscriminator(
       const object::ObjectFile *Obj,
@@ -467,7 +466,7 @@ public:
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
-  void decodePseudoProbe();
+  void decodePseudoProbe(bool ProfileIsCS = false);
 
   const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LibraryOptions;
@@ -531,6 +530,9 @@ public:
   }
   bool addressIsIndirectBranch(uint64_t Address) const {
     return IndirectBranchAddressSet.count(Address);
+  }
+  bool addressIsTailCall(uint64_t Address) const {
+    return TailCallAddressSet.count(Address);
   }
   bool addressIsTransfer(uint64_t Address) {
     return BranchAddressSet.count(Address) || RetAddressSet.count(Address) ||
@@ -639,9 +641,6 @@ public:
     return FuncSizeTracker.getFuncSizeForContext(ContextNode);
   }
 
-  void inferMissingFrames(const SmallVectorImpl<uint64_t> &Context,
-                          SmallVectorImpl<uint64_t> &NewContext);
-
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
@@ -671,10 +670,6 @@ public:
   }
 
   void flushSymbolizer() { Symbolizer.reset(); }
-
-  MissingFrameInferrer *getMissingContextInferrer() {
-    return MissingContextInferrer.get();
-  }
 
   // Compare two addresses' inline context
   bool inlineContextEqual(uint64_t Add1, uint64_t Add2);

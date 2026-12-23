@@ -35,57 +35,38 @@ STATISTIC(TailCallFuncMultipleTailCalls,
 STATISTIC(TailCallMaxTailCallPath, "Length of the longest tail call path");
 
 void MissingFrameInferrer::initialize(
-    const ContextSampleCounterMap *SampleCounters) {
-  // Refine call edges based on LBR samples.
-  if (SampleCounters) {
-    DenseMap<uint64_t, DenseSet<uint64_t>> SampledCalls;
-    DenseMap<uint64_t, DenseSet<uint64_t>> SampledTailCalls;
+    const ContextSampleCounterMap &SampleCounters) {
+#ifndef NDEBUG
+  DenseMap<uint64_t, DenseSet<uint64_t>> CallEdges;
+  DenseMap<uint64_t, DenseSet<uint64_t>> TailCallEdges;
+#endif
 
-    // Populate SampledCalls based on static call sites. Similarly to
-    // SampledTailCalls.
-    for (const auto &CI : *SampleCounters) {
-      for (auto Item : CI.second.BranchCounter) {
-        auto From = Item.first.first;
-        auto To = Item.first.second;
-        if (CallEdges.count(From)) {
-          assert(CallEdges[From].size() == 1 &&
-                 "A callsite should only appear once with either a known or a "
-                 "zero (unknown) target value at this point");
-          SampledCalls[From].insert(To);
-        }
-        if (TailCallEdges.count(From)) {
-          assert(TailCallEdges[From].size() == 1 &&
-                 "A callsite should only appear once with either a known or a "
-                 "zero (unknown) target value at this point");
-          FuncRange *FromFRange = Binary->findFuncRange(From);
-          FuncRange *ToFRange = Binary->findFuncRange(To);
-          if (FromFRange != ToFRange)
-            SampledTailCalls[From].insert(To);
+  // Refine static call and tail call sites using LBR samples and populate
+  // function-level edges to speed up address-to-function translation.
+  DenseSet<uint64_t> SeenTailCallSites;
+  for (const auto &CI : SampleCounters) {
+    for (const auto &Item : CI.second.BranchCounter) {
+      uint64_t From = Item.first.first;
+      uint64_t To = Item.first.second;
+      if (Binary->addressIsCall(From) && Binary->findFuncRange(From)) {
+        LLVM_DEBUG(CallEdges[From].insert(To));
+        if (FuncRange *ToFRange = Binary->findFuncRange(To))
+          CallEdgesF[From].insert(ToFRange->Func);
+      }
+      if (Binary->addressIsTailCall(From)) {
+        FuncRange *FromFRange = Binary->findFuncRange(From);
+        FuncRange *ToFRange = Binary->findFuncRange(To);
+        if (FromFRange != ToFRange) {
+          LLVM_DEBUG(TailCallEdges[From].insert(To));
+          if (ToFRange) {
+            TailCallEdgesF[From].insert(ToFRange->Func);
+            TailCallTargetFuncs.insert(ToFRange->Func);
+          }
+          if (FromFRange && SeenTailCallSites.insert(From).second)
+            FuncToTailCallMap[FromFRange->Func].push_back(From);
         }
       }
     }
-
-    // Replace static edges with dynamic edges.
-    CallEdges = std::move(SampledCalls);
-    TailCallEdges = std::move(SampledTailCalls);
-  }
-
-  // Populate function-based edges. This is to speed up address to function
-  // translation.
-  for (auto Call : CallEdges)
-    for (auto Target : Call.second)
-      if (FuncRange *ToFRange = Binary->findFuncRange(Target))
-        CallEdgesF[Call.first].insert(ToFRange->Func);
-
-  for (auto Call : TailCallEdges) {
-    for (auto Target : Call.second) {
-      if (FuncRange *ToFRange = Binary->findFuncRange(Target)) {
-        TailCallEdgesF[Call.first].insert(ToFRange->Func);
-        TailCallTargetFuncs.insert(ToFRange->Func);
-      }
-    }
-    if (FuncRange *FromFRange = Binary->findFuncRange(Call.first))
-      FuncToTailCallMap[FromFRange->Func].push_back(Call.first);
   }
 
 #if LLVM_ENABLE_STATS
