@@ -3667,8 +3667,8 @@ void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
 }
 
 bool ObjectFileELF::RelocatesSectionsUsingSymbols() {
-  // Matches RelocateSection(). CalculateType() is the ELF file's own type,
-  // whatever SetType() made GetType() return.
+  // Must match the test in RelocateSection().  CalculateType() is the ELF
+  // file's own type, whatever SetType() made GetType() return.
   return CalculateType() == eTypeObjectFile;
 }
 

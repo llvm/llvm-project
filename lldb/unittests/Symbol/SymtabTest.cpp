@@ -64,9 +64,10 @@ class SymtabTest : public testing::Test {
       subsystem;
 
 protected:
-  // Symbol table Bloom filters are cached by default. Don't read or write them
-  // here: these tests make modules that share a UUID, so one test's Bloom
-  // filter could defer loading another module's symbols.
+  // Bloom filters are cached by default.  Turn them off for each test: these
+  // tests make modules that share a UUID, so one test's Bloom filter could
+  // defer loading another module's symbols.  DeferredSymbolsFile turns them
+  // on again.
   void SetUp() override {
     ModuleListProperties &properties =
         ModuleList::GetGlobalModuleListProperties();
@@ -825,10 +826,10 @@ FileHeader:
 }
 
 // Cached Bloom filters have the names that InitNameIndexes() indexes, and
-// nothing else checks that they match. If this test fails, the names that the
+// nothing else checks that they match.  If this test fails, the names that the
 // name indexes get from these symbols changed: increment
-// kBloomFilterCacheVersion in Symtab.cpp, or filters that other LLDBs cached
-// can rule out names that the indexes have. Then update this test.
+// kBloomFilterCacheVersion in Symtab.cpp, or filters cached before the change
+// can rule out names that the indexes have.  Then update this test.
 TEST_F(SymtabTest, TestBloomFilterNamesDontChangeWithoutANewCacheVersion) {
   SubsystemRAII<CPlusPlusLanguage, ObjCLanguage> languages;
   auto ExpectedFile = TestFile::fromYaml(R"(
@@ -893,9 +894,9 @@ FileHeader:
           << name;
   }
 
-  // These are the names that the filters of this version of their cache file
-  // have. A change to the names that needs a new kBloomFilterCacheVersion also
-  // needs a new number here, so that the change shows in this test's diff.
+  // The names above are for this kBloomFilterCacheVersion.  A change to them
+  // needs a new version, and a new number here, so that the change shows in
+  // this test's diff.
   constexpr llvm::StringLiteral kVersionOfTheseNames = "1";
   const std::string bloom_key = symtab.GetBloomFilterCacheKey();
   const std::string bloom_prefix = module_sp->GetCacheKey() + "-bloomfilter-v";
@@ -1091,8 +1092,11 @@ public:
     return CreateFromYaml(MakeSharedLibraryYaml(names));
   }
 
-  /// With \a load_first_module false, only the library and the cache are made:
-  /// nothing has loaded its symbols, so there are no cache files yet.
+  /// Writes the object file and turns Bloom filters on.  Then a first module
+  /// loads its symbols and, with \a build_name_indexes, builds its name
+  /// indexes, which saves its Bloom filters.  With \a load_first_module false,
+  /// there is no first module, so nothing has loaded the symbols and there
+  /// are no cache files yet.
   llvm::Error CreateFromYaml(const std::string &yaml,
                              bool build_name_indexes = true,
                              bool load_first_module = true) {
@@ -1634,8 +1638,8 @@ TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrder) {
 }
 
 // The Bloom filters are built from the name indexes, which loading the symbols
-// doesn't build, so the filters aren't saved until something, like a name
-// lookup, builds the indexes.
+// doesn't build when the symbol table cache is off, as here, so the filters
+// aren't saved until something, like a name lookup, builds the indexes.
 TEST_F(SymtabTest, TestBloomFilterIsSavedWhenTheNameIndexesAreBuilt) {
   DeferredSymbolsFile file;
   ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
@@ -1659,8 +1663,9 @@ TEST_F(SymtabTest, TestBloomFilterIsSavedWhenTheNameIndexesAreBuilt) {
 }
 
 // The filter is saved to the cache that the settings name when the name indexes
-// are built, which can be another one than when the symbols were loaded: a new
-// path gets it, and nothing is saved if Bloom filters were turned off.
+// are built, which can differ from the one they named when the symbols were
+// loaded: a new path gets it, and nothing is saved if Bloom filters were turned
+// off.
 TEST_F(SymtabTest, TestBloomFilterIsSavedToTheCacheSetWhenItIsSaved) {
   for (bool turn_off_bloom_filters : {false, true}) {
     SCOPED_TRACE(turn_off_bloom_filters ? "Bloom filters turned off"
@@ -1864,7 +1869,8 @@ Symbols:
 ...
 )"),
                     llvm::Succeeded());
-  // The first module, an eTypeObjectFile, built its name indexes.
+  // The first module, an eTypeObjectFile, built its name indexes, which saves
+  // the filter of a file that can have one.
   EXPECT_FALSE(file.HasBloomFilterFile());
 
   auto module_sp =
@@ -1904,8 +1910,8 @@ TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreAdded) {
 }
 
 // The same goes for a symbol file that changes symbols in place: the filters
-// would have the new names, which the next session's LoadSymbols() doesn't
-// produce.
+// would have the new names, and could lack the ones that the next session's
+// LoadSymbols() produces.
 TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreChanged) {
   DeferredSymbolsFile file;
   ASSERT_THAT_ERROR(file.Create(10, /*build_name_indexes=*/false),
@@ -1931,8 +1937,8 @@ TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterSymbolsAreChanged) {
 }
 
 // A pending filter is for the symbols and the flags that the symbol table had
-// when it was chosen, so anything that changes them cancels it, or the saved
-// header would be wrong.
+// when the symbols were loaded, so anything that changes them cancels it, or
+// the saved header and filters would be wrong.
 TEST_F(SymtabTest, TestBloomFilterIsNotSavedAfterTheSymbolsOrFlagsChange) {
   using Mutation = std::function<void(Symtab &)>;
   const std::pair<const char *, Mutation> mutations[] = {
@@ -3792,8 +3798,8 @@ Symbols:
     EXPECT_EQ(get_key(), key);
   }
 
-  // The Bloom filter's key has the version of its cache file's format, and of
-  // the filters' own encoding, so that LLDBs with different versions of either
+  // The Bloom filter's key has the version of its cache file's format and of
+  // the filters' own encoding, so that lldb versions that differ in either
   // don't remove each other's files.
   const std::string bloom_key = symtab->GetBloomFilterCacheKey();
   const std::string bloom_prefix = module_sp->GetCacheKey() + "-bloomfilter-v";

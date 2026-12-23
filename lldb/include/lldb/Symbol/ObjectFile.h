@@ -801,9 +801,11 @@ public:
   /// strata, not of its contents.
   virtual uint32_t GetSymtabSourcesHash() { return 0; }
 
-  /// Returns true if the plug-in relocates this file's sections using its
+  /// Return true if the plug-in relocates this file's sections using its
   /// symbol table, as ObjectFileELF does for a relocatable file (see
-  /// RelocateSection()). Loading such a file's symbols isn't deferred.
+  /// RelocateSection()).  Loading such a file's symbols isn't deferred: DWARF
+  /// indexing threads relocate its sections while another thread holds the
+  /// module's mutex, see Module::GetMutex().
   ///
   /// Unlike GetType(), which SetType() can change, this is about the file
   /// itself: a relocatable ELF separate debug file has the type

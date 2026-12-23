@@ -61,6 +61,9 @@ class ModuleCacheTestcaseUniversal(TestBase):
             "make sure there are two symbol table files in the module cache directory (%s) for %s"
             % (self.cache_dir, exe_basename),
         )
+        # Building a slice's name indexes saves its Bloom filters, and both
+        # target.preload-symbols and the symbol table cache build them when
+        # the target is created.
         self.assertEqual(
             len(self.get_module_cache_files(exe_basename, "bloomfilter")),
             2,

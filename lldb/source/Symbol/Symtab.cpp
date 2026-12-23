@@ -1331,10 +1331,10 @@ std::string Symtab::GetCacheKey() {
 }
 
 // Increment this when the Bloom filter cache file's format changes, or which
-// names are in the filters, including the names that ObjectFile plug-ins give
-// symbols and which names InitNameIndexes() indexes. It is in the cache key, so
-// LLDBs with different versions don't remove each other's files. So is
-// BloomFilter::kFormatVersion.
+// names are in the filters: the names that ObjectFile plug-ins give symbols,
+// or the names that InitNameIndexes() indexes for them.  It is in the cache
+// key, as is BloomFilter::kFormatVersion, so lldb versions that differ in
+// either don't remove each other's files.
 constexpr uint32_t kBloomFilterCacheVersion = 1;
 
 // Flags in the encoded symbol table and in the Bloom filter cache file.
@@ -1436,12 +1436,6 @@ constexpr double kBloomFilterFalsePositiveRate =
 Symtab::BloomFilters Symtab::BuildBloomFilters(double false_positive_rate) {
   EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  // The filters leave out undefined symbols that aren't weak. Most modules
-  // refer to the same common ones, like malloc, and a lookup of one would load
-  // the symbols of every module that does, so while the symbols are deferred,
-  // lookups don't find them. Weak ones stay in: an expression that uses one
-  // that nothing defines gets a null address only if a lookup finds it, see
-  // ExternalSymbolResolver.
   InitNameIndexes();
   return BuildBloomFiltersFromNameIndexes(false_positive_rate);
 }
@@ -1449,9 +1443,10 @@ Symtab::BloomFilters Symtab::BuildBloomFilters(double false_positive_rate) {
 Symtab::BloomFilters
 Symtab::BuildBloomFiltersFromNameIndexes(double false_positive_rate,
                                          size_t *num_names_out) const {
-  // Each filter is sized for the distinct names in its index, which is sorted,
-  // so a name is new unless it is the last one counted. The first pass marks
-  // the entries to insert, so the second doesn't read the symbols again.
+  // Each filter is sized for the distinct names in its index.  The index is
+  // sorted, so a name is new unless it is the last one counted.  The first
+  // pass marks the entries to insert, so the second doesn't read the symbols
+  // again.
   size_t num_entries = 0;
   for (const auto &pair : m_name_to_symbol_indices)
     num_entries += pair.second.GetSize();
@@ -1472,6 +1467,12 @@ Symtab::BuildBloomFiltersFromNameIndexes(double false_positive_rate,
       if (entry.cstring == last_name)
         continue;
       const Symbol &symbol = m_symbols[entry.value];
+      // Leave out undefined symbols that aren't weak, so that while the
+      // symbols are deferred, name lookups don't find them.  Most modules
+      // refer to the same common ones, like malloc, and a lookup of one would
+      // load the symbols of every module that does.  Weak ones stay in: an
+      // expression that uses one that nothing defines gets a null address
+      // only if a lookup finds it, see ExternalSymbolResolver.
       if (symbol.GetType() == eSymbolTypeUndefined && !symbol.IsWeak())
         continue;
       last_name = entry.cstring;
@@ -1523,17 +1524,20 @@ static DataFileCache *GetBloomFilterCacheForObjectFile(ObjectFile *objfile) {
 /// uint32_t flags;        // kSymtabFlagHasDebugMap, kSymtabFlagHasSourceFiles,
 ///                        // kSymtabFlagHasFunctionStarts,
 ///                        // kSymtabFlagEntryPointHasNonSyntheticSymbol
-/// Signature signature;   // Includes the object file's UUID.
-/// BloomFilter filters[kNumBloomFilters]; // In BloomFilterKind order. Each
+/// Signature signature;   // The object file's UUID and modification times.
+/// BloomFilter filters[kNumBloomFilters]; // In BloomFilterKind order.  Each
 ///                        // one aligns its words to 8 bytes from the start of
 ///                        // the file, so the file can be memory mapped.
 ///
+/// The file is in the host's byte order, so that a mapped file's filters can
+/// be used in place.
+///
 /// This encodes everything before the filters, and SavePendingBloomFilter()
-/// the filters.
+/// appends the filters once the name indexes are built.
 void Symtab::SaveBloomFilterToCache() {
   DataFileCache *cache = GetBloomFilterCacheForObjectFile(m_objfile);
   if (!cache)
-    return; // Bloom filters are not enabled.
+    return; // Disabled, or not for this kind of object file.
   // An incomplete symbol table's filter would rule out its missing names.
   if (m_incomplete) {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
@@ -1544,9 +1548,10 @@ void Symtab::SaveBloomFilterToCache() {
     return;
   }
 
-  // SetCachedData() never replaces a file, so skip this if the cache has a
-  // filter. Read the hash before the key: if the plug-ins change in between,
-  // SavePendingBloomFilter() sees that the hash is older than the key.
+  // Read the language plug-ins' hash before making the key: if the plug-ins
+  // change in between, SavePendingBloomFilter() sees that the hash is older
+  // than the key.  SetCachedData() never replaces a file, so stop if the cache
+  // has one.
   const uint32_t language_plugins_hash = GetLanguagePluginsHash();
   const std::string key = GetBloomFilterCacheKey();
   if (cache->HasCachedData(key))
@@ -1566,6 +1571,7 @@ void Symtab::SaveBloomFilterToCache() {
     flags |= kSymtabFlagEntryPointHasNonSyntheticSymbol;
   file.AppendU32(flags);
   CacheSignature signature(m_objfile);
+  // Encode() fails without a UUID, so such a file gets no Bloom filter.
   if (!signature.Encode(file))
     return;
   llvm::ArrayRef<uint8_t> header = file.GetData();
@@ -1582,8 +1588,8 @@ void Symtab::SavePendingBloomFilter() {
   if (!pending)
     return;
   // The settings can change while the name indexes are built: save to the
-  // cache that they name now. Nothing to do if Bloom filters are off now, or if
-  // another LLDB saved the filters since.
+  // cache that they name now.  Nothing to do if Bloom filters are off now, or
+  // if the filters were saved since, e.g. by another lldb.
   DataFileCache *cache = GetBloomFilterCacheForObjectFile(m_objfile);
   if (!cache || cache->HasCachedData(pending->key))
     return;
@@ -1598,9 +1604,9 @@ void Symtab::SavePendingBloomFilter() {
   size_t num_names = 0;
   const BloomFilters filters = BuildBloomFiltersFromNameIndexes(
       kBloomFilterFalsePositiveRate, &num_names);
-  // Filters without names would rule out every name in a later session that
-  // can read the symbols, like a live process after a corefile that left out
-  // __LINKEDIT, which has the same cache key.
+  // Filters without names would rule out every name, even in a later session
+  // that can read symbols that this one couldn't, like a live process after a
+  // corefile that left out __LINKEDIT: the cache key is the same.
   if (num_names == 0) {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
              "Symtab: not saving the Bloom filter {0}, the symbol table has "
