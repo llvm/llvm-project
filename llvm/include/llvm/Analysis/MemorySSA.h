@@ -1295,15 +1295,14 @@ private:
         if (Addr != CurrentElem.Loc.Ptr)
           CurrentElem.Loc = CurrentElem.Loc.getWithNewPtr(Addr);
 
-      // Mark size as unknown, if the location is not guaranteed to be
-      // loop-invariant for any possible loop in the function. Setting the size
-      // to unknown guarantees that any memory accesses that access locations
-      // after the pointer are considered as clobbers, which is important to
-      // catch loop carried dependences.
-      if (!IsGuaranteedLoopInvariant(CurrentElem.Loc.Ptr))
-        // TODO: We should be using MayBeCrossIteration here as well.
+      // Mark as cross-iteration of the pointer is not known loop-invariant.
+      if (!IsGuaranteedLoopInvariant(CurrentElem.Loc.Ptr)) {
+        // TODO: Removing the size information is no longer necessary for
+        // correctness. Currently only retained for compile-time reasons.
         CurrentElem.Loc = CurrentElem.Loc.getWithNewSize(
             LocationSize::beforeOrAfterPointer());
+        CurrentElem.MayBeCrossIteration = true;
+      }
     } else {
       // We can't easily analyze invariance for calls, so conservatively assume
       // they may be introducing cross-iteration dependences for any phi
