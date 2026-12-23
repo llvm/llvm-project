@@ -33,6 +33,17 @@ func.func @avx512_vp2intersect(%a: vector<16xi32>, %b: vector<8xi64>)
   return %0, %1, %2, %3 : vector<16xi1>, vector<16xi1>, vector<8xi1>, vector<8xi1>
 }
 
+// CHECK-LABEL: func @avx512_vpermb
+func.func @avx512_vpermb(%a: vector<64xi8>, %idx: vector<64xi8>,
+    %b: vector<16xi8>) -> (vector<64xi8>, vector<16xi8>)
+{
+  // CHECK: x86.avx512.vpermb {{.*}} : vector<64xi8>
+  %0 = x86.avx512.vpermb %a, %idx : vector<64xi8>
+  // CHECK: x86.avx512.vpermb {{.*}} : vector<16xi8>
+  %1 = x86.avx512.vpermb %b, %b : vector<16xi8>
+  return %0, %1 : vector<64xi8>, vector<16xi8>
+}
+
 // CHECK-LABEL: func @avx512_mask_compress
 func.func @avx512_mask_compress(%k1: vector<16xi1>, %a1: vector<16xf32>,
                            %k2: vector<8xi1>, %a2: vector<8xi64>)
