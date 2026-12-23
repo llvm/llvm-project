@@ -84,6 +84,9 @@ private:
   unsigned RVPushStackSize = 0;
   unsigned RVPushRegs = 0;
 
+  /// A fixed register falls inside the range that would be restored.
+  bool DisablePushPopAndSaveRestore = false;
+
   /// Size of any opaque stack adjustment due to QCI Interrupt instructions.
   unsigned QCIInterruptStackSize = 0;
 
@@ -140,10 +143,12 @@ public:
   unsigned getLibCallStackSize() const { return LibCallStackSize; }
   void setLibCallStackSize(unsigned Size) { LibCallStackSize = Size; }
 
+  void disablePushPopAndSaveRestore() { DisablePushPopAndSaveRestore = true; }
+
   bool useSaveRestoreLibCalls(const MachineFunction &MF) const {
     // We cannot use fixed locations for the callee saved spill slots if the
     // function uses a varargs save area, or is an interrupt handler.
-    return !isPushable(MF) &&
+    return !DisablePushPopAndSaveRestore && !isPushable(MF) &&
            MF.getSubtarget<RISCVSubtarget>().enableSaveRestore() &&
            VarArgsSaveSize == 0 && !MF.getFrameInfo().hasTailCall() &&
            !MF.getFunction().hasFnAttribute("interrupt");

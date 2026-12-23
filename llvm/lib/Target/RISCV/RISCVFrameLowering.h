@@ -45,6 +45,7 @@ public:
                                            RegScavenger *RS) const override;
 
   bool hasBP(const MachineFunction &MF) const;
+  MCRegister getBPReg(const MachineFunction &MF) const;
 
   bool hasReservedCallFrame(const MachineFunction &MF) const override;
   MachineBasicBlock::iterator

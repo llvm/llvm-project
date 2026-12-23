@@ -185,7 +185,7 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   // Reserve the base register if we need to realign the stack and allocate
   // variable-sized objects at runtime.
   if (TFI->hasBP(MF))
-    markSuperRegs(Reserved, getSubReg(RISCVABI::getBPReg(), RISCV::sub_16));
+    markSuperRegs(Reserved, getSubReg(TFI->getBPReg(MF), RISCV::sub_16));
 
   // There are only 16 GPRs for RVE.
   if (Subtarget.hasStdExtE())
@@ -269,6 +269,18 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
     }
   }
 
+  // The frame size estimate in interruptNeedsScratchGPR is conservative.
+  // Diagnose exhausted GPRs only if the adjustment actually needs one.
+  auto CreateScratchReg = [&]() {
+    if (DestReg == RISCV::X2 && SrcReg == RISCV::X2 &&
+        MF.getFunction().hasFnAttribute("interrupt") &&
+        llvm::none_of(RISCV::GPRRegClass,
+                      [&](MCRegister Reg) { return MRI.isAllocatable(Reg); }))
+      reportFatalUsageError(
+          "No register available for interrupt stack adjustment");
+    return MRI.createVirtualRegister(&RISCV::GPRRegClass);
+  };
+
   bool KillSrcReg = false;
 
   if (Offset.getScalable()) {
@@ -281,7 +293,7 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
     // Get vlenb and multiply vlen with the number of vector registers.
     Register ScratchReg = DestReg;
     if (DestReg == SrcReg)
-      ScratchReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
+      ScratchReg = CreateScratchReg();
 
     assert(ScalableValue > 0 && "There is no need to get VLEN scaled value.");
     assert(ScalableValue % RISCV::RVVBytesPerBlock == 0 &&
@@ -411,7 +423,7 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
       Val = Val >> 2;
     }
     if (Opc) {
-      Register ScratchReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
+      Register ScratchReg = CreateScratchReg();
       TII->movImm(MBB, II, DL, ScratchReg, Val, Flag);
       BuildMI(MBB, II, DL, TII->get(Opc), DestReg)
           .addReg(ScratchReg, RegState::Kill)
@@ -439,7 +451,7 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
     Opc = RISCV::SUB;
   }
 
-  Register ScratchReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
+  Register ScratchReg = CreateScratchReg();
   TII->movImm(MBB, II, DL, ScratchReg, Val, Flag);
   BuildMI(MBB, II, DL, TII->get(Opc), DestReg)
       .addReg(SrcReg, getKillRegState(KillSrcReg))

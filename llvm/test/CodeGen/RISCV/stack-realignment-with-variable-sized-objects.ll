@@ -7,6 +7,12 @@
 ; RUN:   | FileCheck %s -check-prefix=RV64I
 ; RUN: llc -mtriple=riscv64 -target-abi lp64e -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s -check-prefix=RV64I-LP64E
+; RUN: llc -mtriple=riscv32 -mattr=+reserve-x9 -verify-machineinstrs < %s \
+; RUN:   | FileCheck %s -check-prefix=FIXED-S1
+; RUN: llc -mtriple=riscv32 -mattr=+reserve-x9,+save-restore -verify-machineinstrs < %s \
+; RUN:   | FileCheck %s -check-prefix=FIXED-S1
+; RUN: llc -mtriple=riscv64 -mattr=+reserve-x9,+reserve-x18,+zca,+zcmp -verify-machineinstrs < %s \
+; RUN:   | FileCheck %s -check-prefix=FIXED-S1-S2
 
 declare void @callee(ptr, ptr)
 
@@ -142,6 +148,72 @@ define void @caller(i32 %n) {
 ; RV64I-LP64E-NEXT:    addi sp, sp, 64
 ; RV64I-LP64E-NEXT:    .cfi_def_cfa_offset 0
 ; RV64I-LP64E-NEXT:    ret
+;
+; FIXED-S1-LABEL: caller:
+; FIXED-S1:       # %bb.0:
+; FIXED-S1-NEXT:    addi sp, sp, -64
+; FIXED-S1-NEXT:    .cfi_def_cfa_offset 64
+; FIXED-S1-NEXT:    sw ra, 60(sp) # 4-byte Folded Spill
+; FIXED-S1-NEXT:    sw s0, 56(sp) # 4-byte Folded Spill
+; FIXED-S1-NEXT:    sw s2, 52(sp) # 4-byte Folded Spill
+; FIXED-S1-NEXT:    .cfi_offset ra, -4
+; FIXED-S1-NEXT:    .cfi_offset s0, -8
+; FIXED-S1-NEXT:    .cfi_offset s2, -12
+; FIXED-S1-NEXT:    addi s0, sp, 64
+; FIXED-S1-NEXT:    .cfi_def_cfa s0, 0
+; FIXED-S1-NEXT:    andi sp, sp, -64
+; FIXED-S1-NEXT:    mv s2, sp
+; FIXED-S1-NEXT:    addi a0, a0, 15
+; FIXED-S1-NEXT:    andi a0, a0, -16
+; FIXED-S1-NEXT:    sub a0, sp, a0
+; FIXED-S1-NEXT:    mv sp, a0
+; FIXED-S1-NEXT:    mv a1, s2
+; FIXED-S1-NEXT:    call callee
+; FIXED-S1-NEXT:    addi sp, s0, -64
+; FIXED-S1-NEXT:    .cfi_def_cfa sp, 64
+; FIXED-S1-NEXT:    lw ra, 60(sp) # 4-byte Folded Reload
+; FIXED-S1-NEXT:    lw s0, 56(sp) # 4-byte Folded Reload
+; FIXED-S1-NEXT:    lw s2, 52(sp) # 4-byte Folded Reload
+; FIXED-S1-NEXT:    .cfi_restore ra
+; FIXED-S1-NEXT:    .cfi_restore s0
+; FIXED-S1-NEXT:    .cfi_restore s2
+; FIXED-S1-NEXT:    addi sp, sp, 64
+; FIXED-S1-NEXT:    .cfi_def_cfa_offset 0
+; FIXED-S1-NEXT:    ret
+;
+; FIXED-S1-S2-LABEL: caller:
+; FIXED-S1-S2:       # %bb.0:
+; FIXED-S1-S2-NEXT:    addi sp, sp, -64
+; FIXED-S1-S2-NEXT:    .cfi_def_cfa_offset 64
+; FIXED-S1-S2-NEXT:    sd ra, 56(sp) # 8-byte Folded Spill
+; FIXED-S1-S2-NEXT:    sd s0, 48(sp) # 8-byte Folded Spill
+; FIXED-S1-S2-NEXT:    sd s3, 40(sp) # 8-byte Folded Spill
+; FIXED-S1-S2-NEXT:    .cfi_offset ra, -8
+; FIXED-S1-S2-NEXT:    .cfi_offset s0, -16
+; FIXED-S1-S2-NEXT:    .cfi_offset s3, -24
+; FIXED-S1-S2-NEXT:    addi s0, sp, 64
+; FIXED-S1-S2-NEXT:    .cfi_def_cfa s0, 0
+; FIXED-S1-S2-NEXT:    andi sp, sp, -64
+; FIXED-S1-S2-NEXT:    mv s3, sp
+; FIXED-S1-S2-NEXT:    slli a0, a0, 32
+; FIXED-S1-S2-NEXT:    srli a0, a0, 32
+; FIXED-S1-S2-NEXT:    addi a0, a0, 15
+; FIXED-S1-S2-NEXT:    andi a0, a0, -16
+; FIXED-S1-S2-NEXT:    sub a0, sp, a0
+; FIXED-S1-S2-NEXT:    mv sp, a0
+; FIXED-S1-S2-NEXT:    mv a1, s3
+; FIXED-S1-S2-NEXT:    call callee
+; FIXED-S1-S2-NEXT:    addi sp, s0, -64
+; FIXED-S1-S2-NEXT:    .cfi_def_cfa sp, 64
+; FIXED-S1-S2-NEXT:    ld ra, 56(sp) # 8-byte Folded Reload
+; FIXED-S1-S2-NEXT:    ld s0, 48(sp) # 8-byte Folded Reload
+; FIXED-S1-S2-NEXT:    ld s3, 40(sp) # 8-byte Folded Reload
+; FIXED-S1-S2-NEXT:    .cfi_restore ra
+; FIXED-S1-S2-NEXT:    .cfi_restore s0
+; FIXED-S1-S2-NEXT:    .cfi_restore s3
+; FIXED-S1-S2-NEXT:    addi sp, sp, 64
+; FIXED-S1-S2-NEXT:    .cfi_def_cfa_offset 0
+; FIXED-S1-S2-NEXT:    ret
   %1 = alloca i8, i32 %n
   %2 = alloca i32, align 64
   call void @callee(ptr %1, ptr %2)
