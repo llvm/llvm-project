@@ -4148,13 +4148,12 @@ void LoopVectorizationCostModel::setCostBasedWideningDecision(ElementCount VF) {
             isLegalGatherOrScatter(&I, VF) ? getGatherScatterCost(&I, VF)
                                            : InstructionCost::getInvalid();
 
-        // Scalarization of stores with uniform addresses but non-invariant
-        // stored value that are tail-folded are unsupported for scalable VFs,
-        // and an extract of the last lane is sufficient. Scalarization without
-        // tail-folding works because we know that all lanes are active, and
-        // scalarization with fixed VF works in all cases.
-        // FIXME: Scalarization for scalable VF will fail later, because
-        // replicates block vectorization on scalable VF.
+        // When folding the tail with scalable VFs, stores with an uniform
+        // address can only be scalarized to a single-scalar store, if they
+        // store an invariant value. Loads and unpredicated stores can always be
+        // scalarized to a single-scalar op.
+        // FIXME: This cost is a significant under-estimate for tail folded
+        // memory ops.
         auto *SI = dyn_cast<StoreInst>(&I);
         bool IsIllegalToScalarize =
             SI && foldTailByMasking() && VF.isScalable() &&
