@@ -19,7 +19,7 @@ namespace orc_rt {
 
 LoaderEngine::Adapter::~Adapter() = default;
 
-LoaderEngine::LoaderEngine(Session &S) : S(S) {
+LoaderEngine::LoaderEngine(Session &S) noexcept : S(S) {
   ORC_RT_LOG(Info, LoaderAPIs, "LoaderEngine %p constructed", this);
 }
 
