@@ -608,8 +608,7 @@ Embedding MIREmbedder::computeEmbeddings(const MachineBasicBlock &MBB) const {
 
   // Process each machine instruction in the basic block
   for (const auto &MI : MBB.instrs()) {
-    // Skip debug instructions, other metadata and bundle headers
-    if (MI.isDebugInstr() || MI.isBundle())
+    if (shouldSkipInstr(MI))
       continue;
     MBBVector += computeEmbeddings(MI);
   }
@@ -640,8 +639,7 @@ SymbolicMIREmbedder::create(const MachineFunction &MF,
 }
 
 Embedding SymbolicMIREmbedder::computeEmbeddings(const MachineInstr &MI) const {
-  // Skip debug instructions and other metadata
-  if (MI.isDebugInstr())
+  if (shouldSkipInstr(MI))
     return Embedding(Dimension, 0);
 
   // Opcode embedding
@@ -732,8 +730,7 @@ static void printEmbeddings(const MachineFunction &MF,
   OS << "Machine instruction vectors:\n";
   for (const MachineBasicBlock &MBB : MF) {
     for (const MachineInstr &MI : MBB.instrs()) {
-      // Skip debug instructions and bundle headers as they are not embedded
-      if (MI.isDebugInstr() || MI.isBundle())
+      if (shouldSkipInstr(MI))
         continue;
 
       OS << "Machine instruction: ";
