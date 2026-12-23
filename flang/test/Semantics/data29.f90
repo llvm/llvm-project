@@ -42,3 +42,21 @@ subroutine s7
   data a(k) / 1 /
   data (b(i), i = 0, k) / 2 /
 end subroutine
+subroutine s8
+  ! The named constant is valid here, so the DATA uses must be diagnosed
+  integer, parameter :: p(0:1) = [0, 1]
+  integer :: a(0:1), b(0:1), c(0:1), d(0:1), i
+  character(4) :: s, t
+  !ERROR: DATA statement designator 'a(__builtin_int(p(__builtin_int(nint(cosd(9.e1_4)),kind=8)),kind=8))' cannot be computed as a constant value
+  data a(p(nint(cosd(90.0)))) / 1 /
+  !ERROR: DATA statement implied DO loop upper bound (p(__builtin_int(nint(cosd(9.e1_4)),kind=8))) cannot be computed as a constant value
+  data (b(i), i = 0, p(nint(cosd(90.0)))) / 1 /
+  !ERROR: DATA statement implied DO loop lower bound (p(__builtin_int(nint(cosd(9.e1_4)),kind=8))) cannot be computed as a constant value
+  data (c(i), i = p(nint(cosd(90.0))), 0) / 1 /
+  !ERROR: DATA statement implied DO loop step (p(__builtin_int(nint(cosd(0._4)),kind=8))) cannot be computed as a constant value
+  data (d(i), i = 0, 1, p(nint(cosd(0.0)))) / 2*1 /
+  !ERROR: DATA statement designator 's(__builtin_int(p(__builtin_int(nint(cosd(9.e1_4)),kind=8))+1_4,kind=8):2_8)' cannot be computed as a constant value
+  data s(p(nint(cosd(90.0)))+1:2) / 'ab' /
+  !ERROR: DATA statement designator 't(1_8:__builtin_int(p(__builtin_int(nint(cosd(0._4)),kind=8)),kind=8))' cannot be computed as a constant value
+  data t(1:p(nint(cosd(0.0)))) / 'a' /
+end subroutine
