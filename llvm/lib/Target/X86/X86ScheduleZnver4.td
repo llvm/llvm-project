@@ -282,6 +282,14 @@ def Zn4FPFMisc12 : ProcResGroup<[Zn4FPFMisc1, Zn4FPFMisc2]>;
 def Zn4FPFMisc23 : ProcResGroup<[Zn4FPFMisc2, Zn4FPFMisc3]>;
 def Zn4FPFMisc123 : ProcResGroup<[Zn4FPFMisc1,Zn4FPFMisc2, Zn4FPFMisc3]>;
 
+// Subsets of FP0-3. A gather or scatter uop can issue to some of these four
+// pipes and not others. Each entry charges a uop to the pipes it can use, not
+// to all four.
+defvar Zn4FPU01 = Zn4FPFMisc01;
+defvar Zn4FPU12 = Zn4FPFMisc12;
+defvar Zn4FPU23 = Zn4FPFMisc23;
+defvar Zn4FPU123 = Zn4FPFMisc123;
+
 // Loads, Stores and Move to General Register (EX) Operations
 // AMD SOG Zen4, 2.11 Floating-Point Unit
 // Stores and floating point to general purpose register transfer
@@ -324,6 +332,13 @@ def Zn4FPAES01 : ProcResGroup<[Zn4FPAES0, Zn4FPAES1]>;
 // *CLM*
 def Zn4FPCLM01 : ProcResGroup<[Zn4FPCLM0, Zn4FPCLM1]>;
 
+// Carries the measured issue limit the masked gathers and scatters share,
+// while the physical resources set a floor. A mixed stream supports treating
+// the limit as shared: one gather plus one scatter costs 89% to 101% of the
+// sum of their standalone costs. Other microcoded instructions were not
+// measured and are not charged here. Not a pipe: it is 4 wide so a fitted
+// throughput can be expressed in quarter cycles.
+def Zn4UcodeGS : ProcResource<4>;
 
 //
 // Scheduling
@@ -508,6 +523,215 @@ defm : Zn4WriteResInt<WriteLoad, [Zn4AGU012, Zn4Load], !add(Znver4Model.LoadLate
 // Model the effect of clobbering the read-write mask operand of the GATHER operation.
 // Does not cost anything by itself, only has latency, matching that of the WriteLoad,
 defm : Zn4WriteResInt<WriteVecMaskedGatherWriteback, [], !add(Znver4Model.LoadLatency, 1), [], 0>;
+
+// AVX-512 and AVX2 masked GATHER and SCATTER are microcoded, so the default
+// load and store writes misprice them, by up to 51x on throughput.
+
+// Throughput measured on four Zen 4 parts (Ryzen 9 7950X, EPYC 9654,
+// Threadripper PRO 7995WX, Genoa engineering sample), all mask bits set,
+// every access an L1 hit. The loops hold the index fixed and rearm the mask
+// with one kxnorw before each instruction, or a vmovdqa for AVX2. Scatter
+// throughput depends on the neighbouring instructions. A kmovw rearm makes
+// VPSCATTERQQZ about 0.6 cycles slower on average and the 256 bit qword
+// scatters faster.
+// The latency loop feeds the gather result back as the next index, masked
+// into one 64 byte line.
+
+// Gather latency is index to destination. A dependent loop measured all
+// fifteen rows. VPGATHERDDZ follows it, and the others are within 11% of it.
+
+// A scatter's only register def is the mask, and its own mask write severs a
+// chained loop's carry, so no loop here bounds that writeback. Every scatter
+// row takes the fixed latency this file gives WriteVecMaskedGatherWriteback.
+// That is a heuristic, not a measurement.
+
+// znver5 and znver6 inherit these entries unretuned. Zen5 runs the microcode
+// faster, so these overcharge there by about a third on the 16 lane shapes.
+
+// VPGATHERDDZ, VPGATHERDDY and VPSCATTERDDZ fold their measured FP1/FP2 uop
+// into the FP1/FP2/FP3 count. Split out, llvm-mca does not terminate: it
+// gives each group the highest free pipe and never revisits it. Restore the
+// split once https://github.com/llvm/llvm-project/issues/224248 is fixed.
+
+// Columns run: addressing, the memory pipe, the FP pipes that move the data,
+// the FP0-3 pipes the uops can issue to, then Zn4UcodeGS. Gathers use Zn4Load
+// and Zn4FPLd01 for the middle pair, scatters use Zn4Store, Zn4FPSt and
+// Zn4FP45. Each entry lists its own, since eligibility differs by encoding.
+class Zn4GSRes<list<ProcResourceKind> res, list<int> cyc, int lat, int uops>
+    : SchedWriteRes<res> {
+  let ReleaseAtCycles = cyc; let Latency = lat; let NumMicroOps = uops;
+}
+def Zn4WriteVPGATHERQDZ128 : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU123, Zn4UcodeGS],
+                                      [2, 2, 4, 2, 2, 16], 13, 18>;
+def : InstRW<[Zn4WriteVPGATHERQDZ128, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQDZ128rm, VGATHERQPSZ128rm)>;
+def Zn4WriteVPGATHERDDZ128 : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU123, Zn4UcodeGS],
+                                      [4, 4, 6, 3, 2, 20], 16, 24>;
+def : InstRW<[Zn4WriteVPGATHERDDZ128, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDDZ128rm, VGATHERDPSZ128rm,
+                     VPGATHERQDZ256rm, VGATHERQPSZ256rm)>;
+def Zn4WriteVPGATHERDDZ256 : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU123, Zn4UcodeGS],
+                                      [8, 8, 10, 5, 4, 36], 20, 41>;
+def : InstRW<[Zn4WriteVPGATHERDDZ256, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDDZ256rm, VGATHERDPSZ256rm)>;
+def Zn4WriteVPGATHERQDZ    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU12, Zn4FPU123,
+                                       Zn4UcodeGS],
+                                      [8, 8, 10, 5, 2, 5, 37], 24, 46>;
+def : InstRW<[Zn4WriteVPGATHERQDZ, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQDZrm, VGATHERQPSZrm)>;
+def Zn4WriteVPGATHERDDZ    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU0123, Zn4FPU123,
+                                       Zn4FPU23, Zn4UcodeGS],
+                                      [16, 16, 18, 1, 8, 11, 2, 68], 32, 81>;
+def : InstRW<[Zn4WriteVPGATHERDDZ, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDDZrm, VGATHERDPSZrm)>;
+def Zn4WriteVPGATHERQQZ128 : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU123, Zn4UcodeGS],
+                                      [2, 2, 4, 2, 1, 16], 13, 17>;
+def : InstRW<[Zn4WriteVPGATHERQQZ128, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQQZ128rm, VGATHERQPDZ128rm,
+                     VPGATHERDQZ128rm, VGATHERDPDZ128rm)>;
+def Zn4WriteVPGATHERQQZ256 : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU123, Zn4UcodeGS],
+                                      [4, 4, 6, 3, 2, 20], 17, 24>;
+def : InstRW<[Zn4WriteVPGATHERQQZ256, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQQZ256rm, VGATHERQPDZ256rm,
+                     VPGATHERDQZ256rm, VGATHERDPDZ256rm)>;
+def Zn4WriteVPGATHERQQZ    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU12, Zn4FPU123,
+                                       Zn4FPU23, Zn4UcodeGS],
+                                      [8, 8, 10, 4, 3, 6, 1, 37], 25, 48>;
+def : InstRW<[Zn4WriteVPGATHERQQZ, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQQZrm, VGATHERQPDZrm)>;
+def Zn4WriteVPGATHERDQZ    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU0123, Zn4FPU12, Zn4FPU123,
+                                       Zn4FPU23, Zn4UcodeGS],
+                                      [8, 8, 10, 4, 2, 6, 1, 36], 22, 46>;
+def : InstRW<[Zn4WriteVPGATHERDQZ, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDQZrm, VGATHERDPDZrm)>;
+
+// AVX2 (VEX) gathers get their own entries rather than sharing the EVEX ones.
+// The port distributions differ and the VEX 8 x i32 form is measurably faster
+// than its EVEX counterpart. Each InstRW repeats the mask-writeback def from
+// X86InstrSSE.td, because an InstRW replaces the whole Sched<> list.
+def Zn4WriteVPGATHERQDX    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU0123, Zn4FPU123,
+                                       Zn4FPU23, Zn4UcodeGS],
+                                      [2, 2, 3, 2, 1, 1, 1, 16], 13, 18>;
+def : InstRW<[Zn4WriteVPGATHERQDX, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQDrm, VGATHERQPSrm)>;
+def Zn4WriteVPGATHERDDX    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU0123, Zn4FPU123,
+                                       Zn4FPU23, Zn4UcodeGS],
+                                      [4, 4, 5, 4, 1, 2, 1, 20], 15, 24>;
+def : InstRW<[Zn4WriteVPGATHERDDX, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDDrm, VGATHERDPSrm,
+                     VPGATHERQDYrm, VGATHERQPSYrm)>;
+def Zn4WriteVPGATHERDDY    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU123, Zn4FPU23,
+                                       Zn4UcodeGS],
+                                      [8, 8, 9, 8, 7, 2, 32], 21, 42>;
+def : InstRW<[Zn4WriteVPGATHERDDY, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDDYrm, VGATHERDPSYrm)>;
+// The VEX form retires one micro-op more than the EVEX form (uops.info: 18
+// against 17).
+def Zn4WriteVPGATHERQQX    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU0123, Zn4FPU123,
+                                       Zn4UcodeGS],
+                                      [2, 2, 3, 2, 1, 1, 16], 12, 18>;
+def : InstRW<[Zn4WriteVPGATHERQQX, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQQrm, VGATHERQPDrm,
+                     VPGATHERDQrm, VGATHERDPDrm)>;
+def Zn4WriteVPGATHERQQY    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU123, Zn4FPU23,
+                                       Zn4UcodeGS],
+                                      [4, 4, 5, 4, 3, 1, 20], 16, 24>;
+def : InstRW<[Zn4WriteVPGATHERQQY, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERQQYrm, VGATHERQPDYrm)>;
+def Zn4WriteVPGATHERDQY    : Zn4GSRes<[Zn4AGU012, Zn4Load, Zn4FPLd01,
+                                       Zn4FPU01, Zn4FPU0123, Zn4FPU123,
+                                       Zn4FPU23, Zn4UcodeGS],
+                                      [4, 4, 5, 4, 1, 2, 1, 20], 16, 24>;
+def : InstRW<[Zn4WriteVPGATHERDQY, WriteVecMaskedGatherWriteback],
+             (instrs VPGATHERDQYrm, VGATHERDPDYrm)>;
+
+def Zn4WriteVPSCATTERQDZ128 : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU123, Zn4UcodeGS],
+                                       [2, 2, 2, 4, 1, 16],
+                                       !add(Znver4Model.LoadLatency, 1), 17>;
+def : InstRW<[Zn4WriteVPSCATTERQDZ128],
+             (instrs VPSCATTERQDZ128mr, VSCATTERQPSZ128mr)>;
+def Zn4WriteVPSCATTERDDZ128 : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU123, Zn4FPU23, Zn4UcodeGS],
+                                       [4, 4, 4, 6, 2, 1, 24],
+                                       !add(Znver4Model.LoadLatency, 1), 27>;
+def : InstRW<[Zn4WriteVPSCATTERDDZ128],
+             (instrs VPSCATTERDDZ128mr, VSCATTERDPSZ128mr,
+                     VPSCATTERQDZ256mr, VSCATTERQPSZ256mr)>;
+def Zn4WriteVPSCATTERDDZ256 : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU12, Zn4FPU123, Zn4FPU23,
+                                        Zn4UcodeGS],
+                                       [8, 8, 8, 10, 1, 3, 3, 49],
+                                       !add(Znver4Model.LoadLatency, 1), 48>;
+def : InstRW<[Zn4WriteVPSCATTERDDZ256],
+             (instrs VPSCATTERDDZ256mr, VSCATTERDPSZ256mr)>;
+def Zn4WriteVPSCATTERQDZ    : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU12, Zn4FPU123, Zn4FPU23,
+                                        Zn4UcodeGS],
+                                       [8, 8, 8, 10, 2, 3, 3, 47],
+                                       !add(Znver4Model.LoadLatency, 1), 48>;
+def : InstRW<[Zn4WriteVPSCATTERQDZ],
+             (instrs VPSCATTERQDZmr, VSCATTERQPSZmr)>;
+// One VPSCATTERDDZ is about 10% cheaper than two VPSCATTERDDZ256 on every
+// part measured, and these rows keep that order.
+def Zn4WriteVPSCATTERDDZ    : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU01, Zn4FPU123, Zn4FPU23,
+                                        Zn4UcodeGS],
+                                       [16, 16, 16, 18, 2, 12, 4, 89],
+                                       !add(Znver4Model.LoadLatency, 1), 89>;
+def : InstRW<[Zn4WriteVPSCATTERDDZ],
+             (instrs VPSCATTERDDZmr, VSCATTERDPSZmr)>;
+def Zn4WriteVPSCATTERQQZ128 : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU123, Zn4UcodeGS],
+                                       [2, 2, 2, 4, 1, 16],
+                                       !add(Znver4Model.LoadLatency, 1), 17>;
+def : InstRW<[Zn4WriteVPSCATTERQQZ128],
+             (instrs VPSCATTERQQZ128mr, VSCATTERQPDZ128mr,
+                     VPSCATTERDQZ128mr, VSCATTERDPDZ128mr)>;
+// VPSCATTERDQZ256 runs at 6.0 or about 7.3 cycles and VPSCATTERQQZ256 at
+// about 6.6 or 7.3, because of dispatch stalls that vary between runs. Both
+// rows take 7.25, the usual rate with the all-ones mask LLVM emits.
+def Zn4WriteVPSCATTERQQZ256 : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU12, Zn4FPU123, Zn4FPU23,
+                                        Zn4UcodeGS],
+                                       [4, 4, 4, 6, 1, 1, 1, 29],
+                                       !add(Znver4Model.LoadLatency, 1), 27>;
+def : InstRW<[Zn4WriteVPSCATTERQQZ256],
+             (instrs VPSCATTERQQZ256mr, VSCATTERQPDZ256mr)>;
+def Zn4WriteVPSCATTERDQZ256 : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FP1, Zn4FPU123, Zn4UcodeGS],
+                                       [4, 4, 4, 6, 2, 1, 29],
+                                       !add(Znver4Model.LoadLatency, 1), 28>;
+def : InstRW<[Zn4WriteVPSCATTERDQZ256],
+             (instrs VPSCATTERDQZ256mr, VSCATTERDPDZ256mr)>;
+def Zn4WriteVPSCATTERQQZ    : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU12, Zn4FPU123, Zn4FPU23,
+                                        Zn4UcodeGS],
+                                       [8, 8, 8, 10, 4, 1, 3, 44],
+                                       !add(Znver4Model.LoadLatency, 1), 48>;
+def : InstRW<[Zn4WriteVPSCATTERQQZ],
+             (instrs VPSCATTERQQZmr, VSCATTERQPDZmr)>;
+def Zn4WriteVPSCATTERDQZ    : Zn4GSRes<[Zn4AGU012, Zn4Store, Zn4FPSt, Zn4FP45,
+                                        Zn4FPU12, Zn4FPU123, Zn4FPU23,
+                                        Zn4UcodeGS],
+                                       [8, 8, 8, 10, 3, 2, 2, 40],
+                                       !add(Znver4Model.LoadLatency, 1), 48>;
+def : InstRW<[Zn4WriteVPSCATTERDQZ],
+             (instrs VPSCATTERDQZmr, VSCATTERDPDZmr)>;
 
 def Zn4WriteMOVSlow : SchedWriteRes<[Zn4AGU012, Zn4Load]> {
   let Latency = !add(Znver4Model.LoadLatency, 1);
