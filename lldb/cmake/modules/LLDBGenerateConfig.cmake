@@ -9,6 +9,7 @@ set(CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
 check_symbol_exists(ppoll poll.h HAVE_PPOLL)
 check_symbol_exists(ptsname_r stdlib.h HAVE_PTSNAME_R)
 check_symbol_exists(getexecpath unistd.h HAVE_GETEXECPATH)
+check_symbol_exists(close_range unistd.h HAVE_CLOSE_RANGE)
 set(CMAKE_REQUIRED_DEFINITIONS)
 check_cxx_symbol_exists(accept4 "sys/socket.h" HAVE_ACCEPT4)
 
@@ -35,6 +36,10 @@ endif()
 string(TOUPPER "${CMAKE_BUILD_TYPE}" _lldb_uppercase_build_type)
 if(_lldb_uppercase_build_type STREQUAL "DEBUG")
   set(LLDB_CONFIGURATION_DEBUG ON)
+endif()
+
+if(LLDB_ENABLE_PYTHON)
+  set(LLDB_PYTHON_RELATIVE_LIBDIR "${LLDB_PYTHON_RELATIVE_PATH}")
 endif()
 
 if(NOT LLDB_CONFIG_HEADER_INPUT)
