@@ -406,7 +406,7 @@ static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym,
   if (elfSec.sh_type != SHT_GROUP)
     return;
 
-  // If the discarded section is a COMDAT.
+  // If the discarded section is in a section group.
   msg << "\n>>> section group signature: "
       << file->getShtGroupSignature(objSections, elfSec);
   if (!findOwner)

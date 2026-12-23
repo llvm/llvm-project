@@ -357,8 +357,9 @@ void elf::parseFiles(Ctx &ctx,
   // addDependentLibrary.
   for (size_t i = 0, j = 0; i < files.size(); ++i) {
     llvm::TimeTraceScope timeScope("Parse input files", files[i]->getName());
-    // Claim the file unless a worker has. If one has, intern later files until
-    // it finishes, since with few threads this loop often outruns the workers.
+    // Claim the file unless a worker has. If one has, intern symbols from later
+    // files until it finishes, since with few threads this loop often outruns
+    // the workers.
     if (j < queue->files.size() && files[i].get() == queue->files[j]) {
       size_t expected = j;
       if (!queue->next.compare_exchange_strong(expected, j + 1,
@@ -654,7 +655,7 @@ void ObjFile::internSymbols() {
           sec.sh_info < eSyms.size()) {
         sig = symbols[sec.sh_info];
         // For foo@@v1, parseLazy() sets the entry to the symbol foo, which is a
-        // different signature.
+        // different signature that we can't reuse.
         if (!sig || (parsedLazily && sig->hasVersionSuffix)) {
           Expected<StringRef> name = eSyms[sec.sh_info].getName(stringTable);
           if (name)
