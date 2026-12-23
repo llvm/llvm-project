@@ -54,7 +54,7 @@ class BPFBTFDebug : public BTFDebug {
   bool shouldEmitBTFExt() const override { return true; }
 
   /// Default to pruned BTF on BPF (matching GCC -gprune-btf default on BPF).
-  bool shouldPruneBTF() const override { return true; }
+  bool defaultPruneBTF() const override { return true; }
 
   /// Diagnose unrepresentable BTF types and array dimensions as backend errors.
   bool diagnoseUnsupportedTypes() const override { return true; }

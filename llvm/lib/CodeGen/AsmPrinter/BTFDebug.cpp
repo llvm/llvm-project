@@ -1179,26 +1179,32 @@ void BTFDebug::visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
     return;
   }
 
-  /// Try to avoid chasing pointees, esp. structure pointees which may
-  /// unnecessary bring in a lot of types.
-  if (CheckPointer && !SeenPointer) {
-    SeenPointer = Tag == dwarf::DW_TAG_pointer_type && !DTy->getAnnotations();
+  const DIType *Base = DTy->getBaseType();
+  if (Tag == dwarf::DW_TAG_pointer_type && !SeenPointer) {
+    // Tagged pointers need the full definition when available, even in a
+    // pruned record. They still need a fixup for an unsupported pointee.
+    if (DTy->getAnnotations())
+      CheckPointer = false;
+    SeenPointer = true;
   }
 
-  if (CheckPointer && SeenPointer) {
-    const DIType *Base = DTy->getBaseType();
-    if (Base) {
-      if (IsForwardDeclCandidate(Base)) {
-        /// Find a candidate, generate a fixup. Later on the struct/union
-        /// pointee type will be replaced with either a real type or
-        /// a forward declaration.
-        auto TypeEntry = std::make_unique<BTFTypeDerived>(DTy, Tag, true);
-        auto &Fixup = FixupDerivedTypes[cast<DICompositeType>(Base)];
-        Fixup.push_back(std::make_pair(DTy, TypeEntry.get()));
-        TypeId = addType(std::move(TypeEntry), DTy);
-        return;
-      }
-    }
+  // Don't register a typedef or qualifier for an omitted value as an alias
+  // of void. Actual void and function types are valid outside value contexts.
+  if (!SeenPointer && !diagnoseUnsupportedTypes()) {
+    const DIType *Value = getBTFValueType(Base);
+    if (Value && !isa<DISubroutineType>(Value) &&
+        !isRepresentableValueType(Value))
+      return;
+  }
+
+  if (SeenPointer && Base && IsForwardDeclCandidate(Base) &&
+      (CheckPointer ||
+       (!diagnoseUnsupportedTypes() && !isRepresentableValueType(Base)))) {
+    auto TypeEntry = std::make_unique<BTFTypeDerived>(DTy, Tag, true);
+    auto &Fixup = FixupDerivedTypes[cast<DICompositeType>(Base)];
+    Fixup.emplace_back(DTy, TypeEntry.get());
+    TypeId = addType(std::move(TypeEntry), DTy);
+    return;
   }
 
   int TagTypeId = IsPointerOrTypedef ? genBTFTypeTags(DTy, -1) : -1;
@@ -1213,16 +1219,11 @@ void BTFDebug::visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
   if (Tag == dwarf::DW_TAG_typedef)
     processDeclAnnotations(DTy->getAnnotations(), TypeId, -1);
 
-  visitTypeEntry(DTy->getBaseType(), BaseTypeId, CheckPointer, SeenPointer);
+  visitTypeEntry(Base, BaseTypeId, CheckPointer, SeenPointer);
 }
 
-/// Visit a type entry. CheckPointer is true if the type has
-/// one of its predecessors as one struct/union member. SeenPointer
-/// is true if CheckPointer is true and one of its predecessors
-/// is a pointer. The goal of CheckPointer and SeenPointer is to
-/// do pruning for struct/union types so some of these types
-/// will not be emitted in BTF and rather forward declarations
-/// will be generated.
+/// CheckPointer enables pruning below a struct/union member. SeenPointer
+/// tracks a pointer in the chain of derived types.
 void BTFDebug::visitTypeEntry(const DIType *Ty, uint32_t &TypeId,
                               bool CheckPointer, bool SeenPointer) {
   TypeId = 0;
@@ -1512,6 +1513,12 @@ void BTFDebug::emitBTFExtSection() {
       }
     }
   }
+}
+
+bool BTFDebug::shouldPruneBTF() const {
+  if (std::optional<bool> Flag = MMI->getModule()->getBTFPruneFlag())
+    return *Flag;
+  return defaultPruneBTF();
 }
 
 void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
