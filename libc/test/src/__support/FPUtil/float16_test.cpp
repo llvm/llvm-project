@@ -123,10 +123,10 @@ TEST_F(LlvmLibcFloat16ConversionTest, FromIntegerMinValue) {
 
 TEST_F(LlvmLibcFloat16ConversionTest, CompoundAssignmentOperators) {
   // 0.1 and 1000 make most results inexact, so the rounding mode matters.
-  constexpr Float16 VAL[] = {zero,           neg_zero,       inf,
-                             neg_inf,        min_normal,     max_normal,
-                             Float16(1.0f),  Float16(-1.0f), Float16(2.0f),
-                             Float16(3.0f),  Float16(0.1f),  Float16(1000.0f)};
+  constexpr Float16 VAL[] = {zero,          neg_zero,       inf,
+                             neg_inf,       min_normal,     max_normal,
+                             Float16(1.0f), Float16(-1.0f), Float16(2.0f),
+                             Float16(3.0f), Float16(0.1f),  Float16(1000.0f)};
   for (const Float16 &x : VAL) {
     for (const Float16 &y : VAL) {
       // *=
