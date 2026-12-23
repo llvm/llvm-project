@@ -80,3 +80,44 @@ define ptx_kernel void @ptr_as_int_aggr(ptr nocapture noundef readonly byval(%st
   store i32 %v, ptr %p, align 4
   ret void
 }
+
+@shared = internal addrspace(3) global i32 poison, align 4
+
+; Ensure a pointer that the kernel stored into its byval argument is not
+; assumed to be global when loaded back.
+; FIXME: This is a miscompilation issue.
+define ptx_kernel void @ptr_in_aggr_overwritten(ptr noundef byval(%struct.S) align 8 %s, i32 noundef %v) {
+; IR-LABEL: define ptx_kernel void @ptr_in_aggr_overwritten(
+; IR-SAME: ptr noundef byval([[STRUCT_S:%.*]]) align 8 [[S:%.*]], i32 noundef [[V:%.*]]) {
+; IR-NEXT:    store ptr addrspacecast (ptr addrspace(3) @shared to ptr), ptr [[S]], align 8
+; IR-NEXT:    [[P:%.*]] = load ptr, ptr [[S]], align 8
+; IR-NEXT:    [[P1:%.*]] = addrspacecast ptr [[P]] to ptr addrspace(1)
+; IR-NEXT:    [[P2:%.*]] = addrspacecast ptr addrspace(1) [[P1]] to ptr
+; IR-NEXT:    store i32 [[V]], ptr [[P2]], align 4
+; IR-NEXT:    ret void
+;
+; PTXC-LABEL: ptr_in_aggr_overwritten(
+; PTXC:       {
+; PTXC-NEXT:    .reg .b32 %r<2>;
+; PTXC-NEXT:    .reg .b64 %rd<2>;
+; PTXC-NEXT:    // demoted variable
+; PTXC-NEXT:    .shared .align 4 .u32 shared;
+; PTXC-NEXT:  // %bb.0:
+; PTXC-NEXT:    ld.param.b32 %r1, [ptr_in_aggr_overwritten_param_1];
+; PTXC-NEXT:    st.global.b32 [%rd1], %r1;
+; PTXC-NEXT:    ret;
+;
+; PTXO-LABEL: ptr_in_aggr_overwritten(
+; PTXO:       {
+; PTXO-NEXT:    .reg .b32 %r<2>;
+; PTXO-NEXT:    // demoted variable
+; PTXO-NEXT:    .shared .align 4 .u32 shared;
+; PTXO-NEXT:  // %bb.0:
+; PTXO-NEXT:    ld.param.b32 %r1, [ptr_in_aggr_overwritten_param_1];
+; PTXO-NEXT:    st.shared.b32 [shared], %r1;
+; PTXO-NEXT:    ret;
+  store ptr addrspacecast (ptr addrspace(3) @shared to ptr), ptr %s, align 8
+  %p = load ptr, ptr %s, align 8
+  store i32 %v, ptr %p, align 4
+  ret void
+}
