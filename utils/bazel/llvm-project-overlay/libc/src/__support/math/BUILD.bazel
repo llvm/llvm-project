@@ -530,10 +530,12 @@ libc_support_library(
 )
 
 libc_support_library(
-    name = "atan",
-    hdrs = ["atan.h"],
+    name = "atan_double_eval",
+    hdrs = ["atan_double_eval.h"],
     deps = [
         ":atan_utils",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support:common",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
@@ -542,7 +544,16 @@ libc_support_library(
         "//libc/src/__support/FPUtil:nearest_integer",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:cpu_features",
+    ],
+)
+
+libc_support_library(
+    name = "atan",
+    hdrs = ["atan.h"],
+    deps = [
+        ":atan_double_eval",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 

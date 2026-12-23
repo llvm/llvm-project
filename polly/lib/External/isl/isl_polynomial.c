@@ -412,23 +412,59 @@ __isl_give isl_poly_rec *isl_poly_alloc_rec(isl_ctx *ctx, int var, int size)
 	return rec;
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial
+/* Return the domain space of "qp".
+ * This may be either a copy or the space itself
+ * if there is only one reference to "qp".
+ * This allows the space to be modified inplace
+ * if both the quasi-polynomial and its domain space
+ * have only a single reference.
+ * The caller is not allowed to modify "qp" between this call and
+ * a subsequent call to isl_qpolynomial_restore_domain_space.
+ * The only exception is that isl_qpolynomial_free can be called instead.
+ */
+static __isl_give isl_space *isl_qpolynomial_take_domain_space(
+	__isl_keep isl_qpolynomial *qp)
+{
+	isl_space *space;
 
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_space
-#undef FIELD_NAME
-#define FIELD_NAME	dim
-#undef PROPERTY
-#define PROPERTY	domain_space
+	if (!qp)
+		return NULL;
+	if (qp->ref != 1)
+		return isl_qpolynomial_get_domain_space(qp);
+	space = qp->dim;
+	qp->dim = NULL;
+	return space;
+}
 
-static
-#include "isl_peek_templ.c"
-#include "isl_get_templ.c"
-static
-#include "isl_take_templ.c"
-static
-#include "isl_restore_templ.c"
+/* Set the domain space of "qp" to "space",
+ * where the domain space of "qp" may be missing
+ * due to a preceding call to isl_qpolynomial_take_domain_space.
+ * However, in this case, "qp" only has a single reference and
+ * then the call to isl_qpolynomial_cow has no effect.
+ */
+static __isl_give isl_qpolynomial *isl_qpolynomial_restore_domain_space(
+	__isl_take isl_qpolynomial *qp, __isl_take isl_space *space)
+{
+	if (!qp || !space)
+		goto error;
+
+	if (qp->dim == space) {
+		isl_space_free(space);
+		return qp;
+	}
+
+	qp = isl_qpolynomial_cow(qp);
+	if (!qp)
+		goto error;
+	isl_space_free(qp->dim);
+	qp->dim = space;
+
+	return qp;
+error:
+	isl_qpolynomial_free(qp);
+	isl_space_free(space);
+	return NULL;
+}
 
 __isl_give isl_qpolynomial *isl_qpolynomial_reset_domain_space(
 	__isl_take isl_qpolynomial *qp, __isl_take isl_space *space)
@@ -453,6 +489,22 @@ isl_ctx *isl_qpolynomial_get_ctx(__isl_keep isl_qpolynomial *qp)
 	return qp ? qp->dim->ctx : NULL;
 }
 
+/* Return the domain space of "qp".
+ */
+static __isl_keep isl_space *isl_qpolynomial_peek_domain_space(
+	__isl_keep isl_qpolynomial *qp)
+{
+	return qp ? qp->dim : NULL;
+}
+
+/* Return a copy of the domain space of "qp".
+ */
+__isl_give isl_space *isl_qpolynomial_get_domain_space(
+	__isl_keep isl_qpolynomial *qp)
+{
+	return isl_space_copy(isl_qpolynomial_peek_domain_space(qp));
+}
+
 #undef TYPE
 #define TYPE		isl_qpolynomial
 #undef PEEK_SPACE
@@ -473,20 +525,59 @@ __isl_keep isl_local *isl_qpolynomial_get_local(
 	return qp ? isl_local_copy(qp->div) : NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial
+/* Return the local variables of "qp".
+ * This may be either a copy or the local variables themselves
+ * if there is only one reference to "qp".
+ * This allows the local variables to be modified in-place
+ * if both the quasi-polynomial and its local variables
+ * have only a single reference.
+ * The caller is not allowed to modify "qp" between this call and
+ * the subsequent call to isl_qpolynomial_restore_local.
+ * The only exception is that isl_qpolynomial_free can be called instead.
+ */
+static __isl_give isl_local *isl_qpolynomial_take_local(
+	__isl_keep isl_qpolynomial *qp)
+{
+	isl_local *local;
 
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_local
-#undef FIELD_NAME
-#define FIELD_NAME	div
-#undef PROPERTY
-#define PROPERTY	local
+	if (!qp)
+		return NULL;
+	if (qp->ref != 1)
+		return isl_qpolynomial_get_local(qp);
+	local = qp->div;
+	qp->div = NULL;
+	return local;
+}
 
-static
-#include "isl_take_templ.c"
-static
-#include "isl_restore_templ.c"
+/* Set the local variables of "qp" to "local",
+ * where the local variables of "qp" may be missing
+ * due to a preceding call to isl_qpolynomial_take_local.
+ * However, in this case, "qp" only has a single reference and
+ * then the call to isl_qpolynomial_cow has no effect.
+ */
+static __isl_give isl_qpolynomial *isl_qpolynomial_restore_local(
+	__isl_keep isl_qpolynomial *qp, __isl_take isl_local *local)
+{
+	if (!qp || !local)
+		goto error;
+
+	if (qp->div == local) {
+		isl_local_free(local);
+		return qp;
+	}
+
+	qp = isl_qpolynomial_cow(qp);
+	if (!qp)
+		goto error;
+	isl_local_free(qp->div);
+	qp->div = local;
+
+	return qp;
+error:
+	isl_qpolynomial_free(qp);
+	isl_local_free(local);
+	return NULL;
+}
 
 /* Return a copy of the local space on which "qp" is defined.
  */
@@ -606,19 +697,13 @@ unsigned isl_qpolynomial_domain_offset(__isl_keep isl_qpolynomial *qp,
 	}
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial
-
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_poly
-#undef FIELD_NAME
-#define FIELD_NAME	poly
-#undef PROPERTY
-#define PROPERTY	poly
-
-static
-#include "isl_peek_templ.c"
-#include "isl_get_templ.c"
+/* Return the polynomial expression of "qp".
+ */
+static __isl_keep isl_poly *isl_qpolynomial_peek_poly(
+	__isl_keep isl_qpolynomial *qp)
+{
+	return qp ? qp->poly : NULL;
+}
 
 isl_bool isl_qpolynomial_is_zero(__isl_keep isl_qpolynomial *qp)
 {
@@ -662,6 +747,15 @@ static void poly_free_rec(__isl_take isl_poly_rec *rec)
 
 	for (i = 0; i < rec->n; ++i)
 		isl_poly_free(rec->p[i]);
+}
+
+__isl_give isl_poly *isl_poly_copy(__isl_keep isl_poly *poly)
+{
+	if (!poly)
+		return NULL;
+
+	poly->ref++;
+	return poly;
 }
 
 __isl_give isl_poly *isl_poly_dup_cst(__isl_keep isl_poly *poly)
@@ -722,10 +816,16 @@ __isl_give isl_poly *isl_poly_dup(__isl_keep isl_poly *poly)
 		return isl_poly_dup_rec(poly);
 }
 
-#undef TYPE
-#define TYPE	isl_poly
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_poly *isl_poly_cow(__isl_take isl_poly *poly)
+{
+	if (!poly)
+		return NULL;
+
+	if (poly->ref == 1)
+		return poly;
+	poly->ref--;
+	return isl_poly_dup(poly);
+}
 
 __isl_null isl_poly *isl_poly_free(__isl_take isl_poly *poly)
 {
@@ -1331,20 +1431,75 @@ error:
 	return NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial
+__isl_give isl_qpolynomial *isl_qpolynomial_copy(__isl_keep isl_qpolynomial *qp)
+{
+	if (!qp)
+		return NULL;
 
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_poly
-#undef FIELD_NAME
-#define FIELD_NAME	poly
-#undef PROPERTY
-#define PROPERTY	poly
+	qp->ref++;
+	return qp;
+}
 
-static
-#include "isl_take_templ.c"
-static
-#include "isl_restore_templ.c"
+/* Return a copy of the polynomial expression of "qp".
+ */
+__isl_give isl_poly *isl_qpolynomial_get_poly(__isl_keep isl_qpolynomial *qp)
+{
+	return isl_poly_copy(isl_qpolynomial_peek_poly(qp));
+}
+
+/* Return the polynomial expression of "qp".
+ * This may be either a copy or the polynomial expression itself
+ * if there is only one reference to "qp".
+ * This allows the polynomial expression to be modified inplace
+ * if both the quasi-polynomial and its polynomial expression
+ * have only a single reference.
+ * The caller is not allowed to modify "qp" between this call and
+ * a subsequent call to isl_qpolynomial_restore_poly.
+ * The only exception is that isl_qpolynomial_free can be called instead.
+ */
+static __isl_give isl_poly *isl_qpolynomial_take_poly(
+	__isl_keep isl_qpolynomial *qp)
+{
+	isl_poly *poly;
+
+	if (!qp)
+		return NULL;
+	if (qp->ref != 1)
+		return isl_qpolynomial_get_poly(qp);
+	poly = qp->poly;
+	qp->poly = NULL;
+	return poly;
+}
+
+/* Set the polynomial expression of "qp" to "space",
+ * where the polynomial expression of "qp" may be missing
+ * due to a preceding call to isl_qpolynomial_take_poly.
+ * However, in this case, "qp" only has a single reference and
+ * then the call to isl_qpolynomial_cow has no effect.
+ */
+static __isl_give isl_qpolynomial *isl_qpolynomial_restore_poly(
+	__isl_keep isl_qpolynomial *qp, __isl_take isl_poly *poly)
+{
+	if (!qp || !poly)
+		goto error;
+
+	if (qp->poly == poly) {
+		isl_poly_free(poly);
+		return qp;
+	}
+
+	qp = isl_qpolynomial_cow(qp);
+	if (!qp)
+		goto error;
+	isl_poly_free(qp->poly);
+	qp->poly = poly;
+
+	return qp;
+error:
+	isl_qpolynomial_free(qp);
+	isl_poly_free(poly);
+	return NULL;
+}
 
 __isl_give isl_qpolynomial *isl_qpolynomial_dup(__isl_keep isl_qpolynomial *qp)
 {
@@ -1370,10 +1525,16 @@ error:
 	return NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_qpolynomial *isl_qpolynomial_cow(__isl_take isl_qpolynomial *qp)
+{
+	if (!qp)
+		return NULL;
+
+	if (qp->ref == 1)
+		return qp;
+	qp->ref--;
+	return isl_qpolynomial_dup(qp);
+}
 
 __isl_null isl_qpolynomial *isl_qpolynomial_free(
 	__isl_take isl_qpolynomial *qp)
@@ -2578,7 +2739,7 @@ static __isl_give isl_qpolynomial *reduce_divs(__isl_take isl_qpolynomial *qp)
 	for (i = 0; i < n_div; ++i)
 		mat = isl_mat_set_element_si(mat, i, o_div + i, 1);
 
-	for (i = 0; i < n_div; ++i) {
+	for (i = 0; i < qp->div->n_row; ++i) {
 		normalize_div(qp, i);
 		reduce_div(qp, i, &mat);
 		if (needs_invert(qp->div, i)) {
@@ -3978,6 +4139,15 @@ error:
 	return NULL;
 }
 
+__isl_give isl_term *isl_term_copy(__isl_keep isl_term *term)
+{
+	if (!term)
+		return NULL;
+
+	term->ref++;
+	return term;
+}
+
 __isl_give isl_term *isl_term_dup(__isl_keep isl_term *term)
 {
 	int i;
@@ -4001,10 +4171,16 @@ __isl_give isl_term *isl_term_dup(__isl_keep isl_term *term)
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_term
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_term *isl_term_cow(__isl_take isl_term *term)
+{
+	if (!term)
+		return NULL;
+
+	if (term->ref == 1)
+		return term;
+	term->ref--;
+	return isl_term_dup(term);
+}
 
 __isl_null isl_term *isl_term_free(__isl_take isl_term *term)
 {
@@ -4043,18 +4219,12 @@ isl_size isl_term_dim(__isl_keep isl_term *term, enum isl_dim_type type)
 	}
 }
 
-#undef TYPE
-#define TYPE	isl_term
-
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_space
-#undef FIELD_NAME
-#define FIELD_NAME	dim
-#undef PROPERTY
-#define PROPERTY	space
-
-static
-#include "isl_peek_templ.c"
+/* Return the space of "term".
+ */
+static __isl_keep isl_space *isl_term_peek_space(__isl_keep isl_term *term)
+{
+	return term ? term->dim : NULL;
+}
 
 /* Return the offset of the first variable of type "type" within
  * the variables of "term".

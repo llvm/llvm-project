@@ -211,8 +211,8 @@ static isl_stat unwrap(__isl_take isl_basic_set *bset,
 	if (!bound->wrapping)
 		return unwrapped(bset, qp, bound);
 
-	nparam = isl_space_dim(bound->space, isl_dim_param);
-	n_in = isl_space_dim(bound->space, isl_dim_in);
+	nparam = isl_space_dim(bound->dim, isl_dim_param);
+	n_in = isl_space_dim(bound->dim, isl_dim_in);
 	if (nparam < 0 || n_in < 0)
 		goto error;
 
@@ -239,9 +239,9 @@ static isl_stat unwrap(__isl_take isl_basic_set *bset,
 	r = unwrapped(bset, qp, bound);
 
 	bound->pwf = isl_pw_qpolynomial_fold_reset_space(bound->pwf,
-						isl_space_copy(bound->space));
+						    isl_space_copy(bound->dim));
 	bound->pwf_tight = isl_pw_qpolynomial_fold_reset_space(bound->pwf_tight,
-						isl_space_copy(bound->space));
+						    isl_space_copy(bound->dim));
 
 	isl_bound_add(bound, top_pwf);
 	isl_bound_add_tight(bound, top_pwf_tight);
@@ -421,22 +421,22 @@ __isl_give isl_pw_qpolynomial_fold *isl_pw_qpolynomial_fold_bound(
 	if (!pwf)
 		return NULL;
 
-	bound.space = isl_pw_qpolynomial_fold_get_domain_space(pwf);
+	bound.dim = isl_pw_qpolynomial_fold_get_domain_space(pwf);
 
-	bound.wrapping = isl_space_is_wrapping(bound.space);
+	bound.wrapping = isl_space_is_wrapping(bound.dim);
 	if (bound.wrapping)
-		bound.space = isl_space_unwrap(bound.space);
-	nvar = isl_space_dim(bound.space, isl_dim_out);
+		bound.dim = isl_space_unwrap(bound.dim);
+	nvar = isl_space_dim(bound.dim, isl_dim_out);
 	if (nvar < 0)
-		bound.space = isl_space_free(bound.space);
-	bound.space = isl_space_domain(bound.space);
-	bound.space = isl_space_from_domain(bound.space);
-	bound.space = isl_space_add_dims(bound.space, isl_dim_out, 1);
+		bound.dim = isl_space_free(bound.dim);
+	bound.dim = isl_space_domain(bound.dim);
+	bound.dim = isl_space_from_domain(bound.dim);
+	bound.dim = isl_space_add_dims(bound.dim, isl_dim_out, 1);
 
 	if (nvar == 0) {
 		if (tight)
 			*tight = isl_bool_true;
-		return isl_pw_qpolynomial_fold_reset_space(pwf, bound.space);
+		return isl_pw_qpolynomial_fold_reset_space(pwf, bound.dim);
 	}
 
 	if (isl_pw_qpolynomial_fold_is_zero(pwf)) {
@@ -444,13 +444,13 @@ __isl_give isl_pw_qpolynomial_fold *isl_pw_qpolynomial_fold_bound(
 		isl_pw_qpolynomial_fold_free(pwf);
 		if (tight)
 			*tight = isl_bool_true;
-		return isl_pw_qpolynomial_fold_zero(bound.space, type);
+		return isl_pw_qpolynomial_fold_zero(bound.dim, type);
 	}
 
-	bound.pwf = isl_pw_qpolynomial_fold_zero(isl_space_copy(bound.space),
+	bound.pwf = isl_pw_qpolynomial_fold_zero(isl_space_copy(bound.dim),
 							pwf->type);
-	bound.pwf_tight = isl_pw_qpolynomial_fold_zero(
-				isl_space_copy(bound.space), pwf->type);
+	bound.pwf_tight = isl_pw_qpolynomial_fold_zero(isl_space_copy(bound.dim),
+							pwf->type);
 	bound.check_tight = !!tight;
 
 	if (isl_pw_qpolynomial_fold_foreach_lifted_piece(pwf,
@@ -464,7 +464,7 @@ __isl_give isl_pw_qpolynomial_fold *isl_pw_qpolynomial_fold_bound(
 	if (tight)
 		*tight = covers;
 
-	isl_space_free(bound.space);
+	isl_space_free(bound.dim);
 	isl_pw_qpolynomial_fold_free(pwf);
 
 	if (covers) {
@@ -479,7 +479,7 @@ error:
 	isl_pw_qpolynomial_fold_free(bound.pwf_tight);
 	isl_pw_qpolynomial_fold_free(bound.pwf);
 	isl_pw_qpolynomial_fold_free(pwf);
-	isl_space_free(bound.space);
+	isl_space_free(bound.dim);
 	return NULL;
 }
 
