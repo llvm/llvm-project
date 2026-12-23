@@ -368,18 +368,6 @@ uint64_t GCNTTIImpl::getMaxMemIntrinsicInlineSizeThreshold() const {
   return 1024;
 }
 
-/// Return true if both the load and the store of a memcpy can use \p VT.
-bool GCNTTIImpl::allowsMemcpyAccess(LLVMContext &Context, EVT VT,
-                                    unsigned SrcAddrSpace,
-                                    unsigned DestAddrSpace, Align SrcAlign,
-                                    Align DestAlign) const {
-  const DataLayout &DL = getDataLayout();
-  return TLI->allowsMemoryAccessForAlignment(Context, DL, VT, SrcAddrSpace,
-                                             SrcAlign) &&
-         TLI->allowsMemoryAccessForAlignment(Context, DL, VT, DestAddrSpace,
-                                             DestAlign);
-}
-
 Type *GCNTTIImpl::getMemcpyLoopLoweringType(
     LLVMContext &Context, Value *Length, unsigned SrcAddrSpace,
     unsigned DestAddrSpace, Align SrcAlign, Align DestAlign,
@@ -403,9 +391,12 @@ Type *GCNTTIImpl::getMemcpyLoopLoweringType(
   // Also don't unroll if the accesses will be split below dword size, since
   // that only increases register pressure.
   unsigned I32EltsInVector = 4;
+  const DataLayout &DL = getDataLayout();
   if (CLOpts.memcpy_loop_unroll > 0 && isa<ConstantInt>(Length) &&
-      allowsMemcpyAccess(Context, MVT::i32, SrcAddrSpace, DestAddrSpace,
-                         SrcAlign, DestAlign))
+      TLI->allowsMemoryAccessForAlignment(Context, DL, MVT::i32, SrcAddrSpace,
+                                          SrcAlign) &&
+      TLI->allowsMemoryAccessForAlignment(Context, DL, MVT::i32, DestAddrSpace,
+                                          DestAlign))
     return FixedVectorType::get(Type::getInt32Ty(Context),
                                 CLOpts.memcpy_loop_unroll * I32EltsInVector);
 
@@ -424,8 +415,11 @@ void GCNTTIImpl::getMemcpyLoopResidualLoweringType(
         DestAlign, AtomicCpySize);
 
   // Wider types would be split into bytes if dword accesses aren't allowed.
-  bool AllowsDword = allowsMemcpyAccess(Context, MVT::i32, SrcAddrSpace,
-                                        DestAddrSpace, SrcAlign, DestAlign);
+  const DataLayout &DL = getDataLayout();
+  bool AllowsDword = TLI->allowsMemoryAccessForAlignment(
+                         Context, DL, MVT::i32, SrcAddrSpace, SrcAlign) &&
+                     TLI->allowsMemoryAccessForAlignment(
+                         Context, DL, MVT::i32, DestAddrSpace, DestAlign);
 
   Type *I32x4Ty = FixedVectorType::get(Type::getInt32Ty(Context), 4);
   while (AllowsDword && RemainingBytes >= 16) {
@@ -445,8 +439,10 @@ void GCNTTIImpl::getMemcpyLoopResidualLoweringType(
     RemainingBytes -= 4;
   }
 
-  bool AllowsWord = allowsMemcpyAccess(Context, MVT::i16, SrcAddrSpace,
-                                       DestAddrSpace, SrcAlign, DestAlign);
+  bool AllowsWord = TLI->allowsMemoryAccessForAlignment(
+                        Context, DL, MVT::i16, SrcAddrSpace, SrcAlign) &&
+                    TLI->allowsMemoryAccessForAlignment(
+                        Context, DL, MVT::i16, DestAddrSpace, DestAlign);
   Type *I16Ty = Type::getInt16Ty(Context);
   while (AllowsWord && RemainingBytes >= 2) {
     OpsOut.push_back(I16Ty);
