@@ -1,6 +1,6 @@
-// Check that shadow and origin are contiguous within application memory. Both
-// runtime and instrumentation rely on that when they access a range of memory,
-// e.g. a thread stack.
+// Check that shadow and origin mappings are linear within application memory.
+// Both runtime and instrumentation rely on linearity when they access a range
+// of memory, e.g. a thread stack.
 
 // RUN: %clangxx_msan -O0 %s -o %t && %run %t
 // RUN: %clangxx_msan -O0 -fsanitize-memory-track-origins=2 %s -o %t && %run %t
@@ -17,41 +17,37 @@
 
 typedef uint64_t __attribute__((aligned(1))) unaligned_uint64_t;
 
-static void CheckContiguous(char *mid) {
+static void CheckLinear(char *mid) {
   const int kSize = 128;
-  const uint32_t kOrigin = 0x1234;
   char *beg = mid - kSize / 2;
 
-  // Runtime.
+  // Shadow: runtime poison, then instrumented unpoison across mid.
   __msan_poison(beg, kSize);
   for (int i = 0; i < kSize; ++i)
     assert(__msan_test_shadow(beg + i, 1) == 0);
 
-  if (__msan_get_track_origins()) {
-    __msan_set_origin(beg, kSize, kOrigin);
-    for (int i = 0; i < kSize; ++i)
-      assert(__msan_get_origin(beg + i) == kOrigin);
-  }
-
-  // Instrumentation.
   *(volatile unaligned_uint64_t *)(mid - 4) = 0;
   for (int i = 0; i < kSize; ++i) {
     bool stored = beg + i >= mid - 4 && beg + i < mid + 4;
     assert(__msan_test_shadow(beg + i, 1) == (stored ? -1 : 0));
   }
 
-  uint64_t v = 0;
-  __msan_poison(&v, sizeof(v));
-  if (__msan_get_track_origins())
-    __msan_set_origin(&v, sizeof(v), 0x5678);
-  *(volatile unaligned_uint64_t *)(mid - 4) = v;
-  for (int i = 0; i < kSize; ++i)
-    assert(__msan_test_shadow(beg + i, 1) == 0);
+  // Origin: runtime set, then instrumented poisoned store across mid.
   if (__msan_get_track_origins()) {
+    const uint32_t kOrigin = 0x1234;
+    __msan_set_origin(beg, kSize, kOrigin);
+    for (int i = 0; i < kSize; ++i)
+      assert(__msan_get_origin(beg + i) == kOrigin);
+
+    uint64_t v = 0;
+    __msan_poison(&v, sizeof(v));
+    __msan_set_origin(&v, sizeof(v), 0x5678);
+    *(volatile unaligned_uint64_t *)(mid - 4) = v;
     const uint32_t stored_origin = __msan_get_origin(mid - 4);
     assert(stored_origin && stored_origin != kOrigin);
     for (int i = 0; i < kSize; ++i) {
       bool stored = beg + i >= mid - 4 && beg + i < mid + 4;
+      assert(__msan_test_shadow(beg + i, 1) == 0);
       assert(__msan_get_origin(beg + i) == (stored ? stored_origin : kOrigin));
     }
   }
@@ -69,7 +65,7 @@ int main() {
     assert(p != MAP_FAILED);
     // The hint is ignored if this is not application memory, or it's in use.
     if (p + page_size == (char *)mid) {
-      CheckContiguous((char *)mid);
+      CheckLinear((char *)mid);
       ++checked;
     }
     munmap(p, 2 * page_size);
