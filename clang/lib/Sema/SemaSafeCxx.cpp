@@ -5241,10 +5241,16 @@ void Sema::DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
 /// then the same types everywhere.
 void Sema::attachSafeCxxImplicitTemplateToGlobalModule(ClassTemplateDecl *TD) {
   Module *Current = getCurrentModule();
-  if (!getLangOpts().CPlusPlusModules || !Current || Current->isGlobalModule())
+  if (!getLangOpts().CPlusPlusModules || !Current ||
+      Current->isExplicitGlobalModule())
     return;
-  Module *GMF = PushGlobalModuleFragment(SourceLocation());
-  PopGlobalModuleFragment();
+  // Inside a linkage-specification the current module is already a fragment of
+  // the global module.
+  Module *GMF = Current;
+  if (!Current->isImplicitGlobalModule()) {
+    GMF = PushGlobalModuleFragment(SourceLocation());
+    PopGlobalModuleFragment();
+  }
   for (Decl *D : {static_cast<Decl *>(TD),
                   static_cast<Decl *>(TD->getTemplatedDecl())}) {
     D->setModuleOwnershipKind(Decl::ModuleOwnershipKind::ReachableWhenImported);

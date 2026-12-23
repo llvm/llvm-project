@@ -1964,6 +1964,17 @@ bool Sema::isModuleVisible(const Module *M, bool ModulePrivate) {
   if (M->isGlobalModule() && LookupModules.count(M->getTopLevelModule()))
     return true;
 
+  // A declaration in a linkage-specification is attached to the global module,
+  // but it is part of its module unit all the same, and so is a template that
+  // appears there: it sees the unit's global module fragment, and the unit's
+  // own declarations as well.
+  const Module *TopLevelM = M->getTopLevelModule();
+  if (llvm::any_of(LookupModules, [&](const Module *LookupM) {
+        return LookupM->isImplicitGlobalModule() &&
+               LookupM->getTopLevelModule() == TopLevelM;
+      }))
+    return true;
+
   // For a module-private query, that's everywhere we get to look.
   if (ModulePrivate)
     return false;
