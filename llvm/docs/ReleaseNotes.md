@@ -500,6 +500,10 @@ Makes programs 10x faster by doing Special New Thing.
   and the memory operations access only memory through their pointer
   argument. Before, each one could read and write any memory, so loads of
   loop-invariant values weren't hoisted out of loops of tile operations.
+* Fixed a crash
+  ([#255091](https://github.com/llvm/llvm-project/issues/255091)) when
+  selecting an 8-bit division whose two folded loads share an address
+  computation.
 * `-mcpu=razorlake` is now supported.
 
 * Non-temporal stores (`!nontemporal` metadata) now have the same
