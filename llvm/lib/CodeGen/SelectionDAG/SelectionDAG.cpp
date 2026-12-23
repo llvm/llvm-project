@@ -6019,6 +6019,21 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
            });
   }
 
+  case ISD::ANY_EXTEND_VECTOR_INREG:
+  case ISD::SIGN_EXTEND_VECTOR_INREG:
+  case ISD::ZERO_EXTEND_VECTOR_INREG: {
+    if (Op.getValueType().isScalableVector())
+      break;
+    // Only the low elements of the source vector are extended.
+    SDValue Src = Op.getOperand(0);
+    APInt DemandedSrcElts =
+        DemandedElts.zext(Src.getValueType().getVectorNumElements());
+    return !canCreateUndefOrPoison(Op, DemandedElts, Kind,
+                                   /*ConsiderFlags*/ true, Depth) &&
+           isGuaranteedNotToBeUndefOrPoison(Src, DemandedSrcElts, Kind,
+                                            Depth + 1);
+  }
+
   case ISD::LOAD: {
     // If we're loading an unindexed constant pool, check if the constant
     // contains poison/undef - skip ANYEXT loads.

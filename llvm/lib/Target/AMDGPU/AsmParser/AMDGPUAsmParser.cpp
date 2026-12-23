@@ -8601,7 +8601,8 @@ ParseStatus AMDGPUAsmParser::parseWaitEvent(OperandVector &Operands) {
   else if (Res.isSuccess()) {
     if (!validateStructuredOpFields({TargetBitfield}))
       return ParseStatus::Failure;
-    ImmVal = TargetBitfield->Val;
+    if (TargetBitfield->Val)
+      ImmVal = isGFX11() ? DONT_WAIT_EXPORT_READY : EXPORT_READY;
   }
 
   if (!Res.isSuccess())
