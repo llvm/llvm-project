@@ -7386,7 +7386,8 @@ SDValue TargetLowering::BuildUDIV(SDNode *N, SelectionDAG &DAG,
       isOperationLegalOrCustom(ISD::MULHU, WideSVT, IsAfterLegalization);
   const bool HasWideUMUL_LOHI =
       VT.isScalarInteger() &&
-      isOperationLegalOrCustom(ISD::UMUL_LOHI, WideSVT, IsAfterLegalization);
+      isOperationLegalOrCustomOrPromote(ISD::UMUL_LOHI, WideSVT,
+                                        IsAfterLegalization);
   const bool AllowWiden = (HasWideMULHU || HasWideUMUL_LOHI);
 
   // For even divisors with a 33-bit magic number, the widened high-multiply

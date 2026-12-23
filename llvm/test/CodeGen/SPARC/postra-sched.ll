@@ -170,13 +170,13 @@ define i32 @spill_reload(ptr %p, ptr %q) nounwind {
 ; V9-LABEL: spill_reload:
 ; V9:       ! %bb.0:
 ; V9-NEXT:    save %sp, -144, %sp
-; V9-NEXT:    ldsw [%i0], %i0
+; V9-NEXT:    ld [%i0], %i0
 ; V9-NEXT:    ld [%i1], %g5
-; V9-NEXT:    stx %i0, [%fp+2039] ! 8-byte Folded Spill
+; V9-NEXT:    st %i0, [%fp+2043] ! 4-byte Folded Spill
 ; V9-NEXT:    !APP
 ; V9-NEXT:    !NO_APP
-; V9-NEXT:    ldx [%fp+2039], %i1 ! 8-byte Folded Reload
-; V9-NEXT:    mulx %i1, %i0, %i1
+; V9-NEXT:    ld [%fp+2043], %i1 ! 4-byte Folded Reload
+; V9-NEXT:    smul %i1, %i0, %i1
 ; V9-NEXT:    add %g5, %i0, %i0
 ; V9-NEXT:    ret
 ; V9-NEXT:    restore %i1, %i0, %o0
