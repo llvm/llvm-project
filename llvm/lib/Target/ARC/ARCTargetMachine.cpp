@@ -77,7 +77,7 @@ void ARCPassConfig::addIRPasses() {
 }
 
 bool ARCPassConfig::addInstSelector() {
-  addPass(createARCISelDag(getARCTargetMachine(), getOptLevel()));
+  addPass(createARCISelDagLegacyPass(getARCTargetMachine(), getOptLevel()));
   return false;
 }
 
