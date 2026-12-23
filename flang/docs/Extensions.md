@@ -200,14 +200,15 @@ end
   during execution, just as a pointer argument must be associated or an
   allocatable argument must be allocated.
 * A `SEQUENCE` derived type can contain padding that aligns its components.
-  A numeric sequence type can therefore be larger than its components'
-  numeric storage units (F'2023 19.5.3.2) combined.  For example, a type with
-  a default `INTEGER` and a `DOUBLE PRECISION` component takes 16 bytes on
-  x86-64, not 12.  If an array of this type is equivalenced to a default
-  `INTEGER` array, its second element starts at the fifth integer, not at
-  the fourth as the standard requires.  An additional `EQUIVALENCE` of that
-  second element with the fourth integer is conforming, but is rejected as
-  a conflict.  gfortran does the same in both cases.
+  In storage association, an object of a numeric sequence type can therefore
+  take more storage than its components' numeric storage units (F'2023
+  19.5.3.2) combined.  For example, a type with a default `INTEGER` and a
+  `DOUBLE PRECISION` component takes 16 bytes on x86-64, not 12.  When the
+  first element of an array of this type is equivalenced to the first element
+  of a default `INTEGER` array, the second derived type element starts at the
+  fifth integer, not at the fourth as the standard requires.  Also
+  equivalencing that second element to the fourth integer is conforming, but
+  is rejected as a conflict.  gfortran does the same in both cases.
 
 ## Extensions, deletions, and legacy features supported by default
 
