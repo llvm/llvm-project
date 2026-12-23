@@ -2143,6 +2143,76 @@ inline string string_from_ascii(const char* p, std::size_t n) {
   using view = basic_string_view<char>;
   return string(view(slice_from_raw_parts(p, n), view::no_utf_check{}));
 }
+
+// The text of a finite long double, for standard libraries whose to_chars
+// converts it to double (libc++): the shortest digits that read back as the
+// same value, in fixed notation.
+inline string long_double_to_string(long double value) {
+  using limits = std::numeric_limits<long double>;
+  // The shortest precision that reads back, in the form d.ddde+dd.
+  char text[limits::max_digits10 + 16];
+  for (int p = 0; p != limits::max_digits10; ++p) {
+    std::snprintf(text, sizeof(text), "%.*Le", p, value);
+    if (std::strtold(text, nullptr) == value) break;
+  }
+  char digits[limits::max_digits10] = {};
+  int n = 0;
+  const char* t = text;
+  for (; *t != 'e'; ++t)
+    if (*t >= '0' && *t <= '9') digits[n++] = *t;
+  int exponent = std::atoi(t + 1);
+
+  char buf[limits::max_exponent10 - limits::min_exponent10 +
+           limits::max_digits10 + 8];
+  char* out = buf;
+  if (text[0] == '-') *out++ = '-';
+  if (exponent < 0) {
+    *out++ = '0';
+    *out++ = '.';
+    for (int i = exponent + 1; i != 0; ++i) *out++ = '0';
+    for (int i = 0; i != n; ++i) *out++ = digits[i];
+  } else {
+    for (int i = 0; i < n || i <= exponent; ++i) {
+      if (i == exponent + 1) *out++ = '.';
+      *out++ = i < n ? digits[i] : '0';
+    }
+  }
+  return string_from_ascii(buf, static_cast<std::size_t>(out - buf));
+}
+
+// Whether the standard library's from_chars reads a T. libc++'s has no
+// overload for long double.
+template<class T>
+concept has_from_chars = requires(const char* p, T& value) {
+  std::from_chars(p, p, mut value);
+};
+
+// Reads the floating-point number that is the whole of [first, last), where
+// there is no from_chars for T. False if the text isn't a number. Out-of-range
+// text gives infinity or zero.
+template<class T>
+bool float_from_text(const char* first, const char* last, T& value) {
+  // strtold also takes leading space, a second sign, hexadecimal digits and
+  // "nan(chars)".
+  const char* start = *first == '-' ? first + 1 : first;
+  if (start == last) return false;
+  char c = *start;
+  if (!((c >= '0' && c <= '9') || c == '.' || c == 'i' || c == 'I' ||
+        c == 'n' || c == 'N'))
+    return false;
+  for (const char* p = start; p != last; ++p)
+    if (*p == 'x' || *p == 'X' || *p == '(') return false;
+  std::size_t n = static_cast<std::size_t>(last - first);
+  c_text text(first, n);
+  char* end;
+  if constexpr (std::is_same_v<T, float>)
+    value = std::strtof(text.p, &end);
+  else if constexpr (std::is_same_v<T, double>)
+    value = std::strtod(text.p, &end);
+  else
+    value = std::strtold(text.p, &end);
+  return end == text.p + n;
+}
 } // namespace detail
 
 // The decimal text of an integer, as Rust's Display.
@@ -2170,6 +2240,10 @@ string to_string(T value) safe requires(std::is_floating_point_v<T>)
     if (std::isinf(value))
       return value < 0 ? detail::string_from_ascii("-inf", 4)
                        : detail::string_from_ascii("inf", 3);
+#ifdef _LIBCPP_VERSION
+    if constexpr (std::is_same_v<T, long double>)
+      return detail::long_double_to_string(value);
+#endif
     // Room for the longest fixed-notation text of T: the digits before the
     // point of its largest value, or the zeros after the point of its
     // smallest, and the significant digits.
@@ -2222,25 +2296,31 @@ requires(std::is_arithmetic_v<T> && !std::is_same_v<T, bool> &&
     }
     if (first == last) return .err(parse_error::invalid);
     T value{};
-    auto r = std::from_chars(first, last, mut value);
-    if (r.ec == std::errc::result_out_of_range) {
-      if constexpr (std::is_floating_point_v<T>) {
-        // strtod rounds to infinity or zero; it reads a copy that ends in a
-        // null character.
-        detail::c_text text(first, static_cast<std::size_t>(last - first));
-        double d = std::strtod(text.p, nullptr);
-        return .ok(static_cast<T>(d));
-      } else {
-        return .err(parse_error::overflow);
+    if constexpr (std::is_floating_point_v<T> && !detail::has_from_chars<T>) {
+      if (!detail::float_from_text(first, last, mut value))
+        return .err(parse_error::invalid);
+      return .ok(value);
+    } else {
+      auto r = std::from_chars(first, last, mut value);
+      if (r.ec == std::errc::result_out_of_range) {
+        if constexpr (std::is_floating_point_v<T>) {
+          // strtod rounds to infinity or zero; it reads a copy that ends in a
+          // null character.
+          detail::c_text text(first, static_cast<std::size_t>(last - first));
+          double d = std::strtod(text.p, nullptr);
+          return .ok(static_cast<T>(d));
+        } else {
+          return .err(parse_error::overflow);
+        }
       }
+      if (r.ec != std::errc() || r.ptr != last) return .err(parse_error::invalid);
+      // from_chars takes "nan(chars)"; Rust takes only "nan".
+      if constexpr (std::is_floating_point_v<T>) {
+        for (const char* p = first; p != last; ++p)
+          if (*p == '(') return .err(parse_error::invalid);
+      }
+      return .ok(value);
     }
-    if (r.ec != std::errc() || r.ptr != last) return .err(parse_error::invalid);
-    // from_chars takes "nan(chars)"; Rust takes only "nan".
-    if constexpr (std::is_floating_point_v<T>) {
-      for (const char* p = first; p != last; ++p)
-        if (*p == '(') return .err(parse_error::invalid);
-    }
-    return .ok(value);
   }
 }
 

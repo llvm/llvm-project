@@ -499,7 +499,7 @@ class
 [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]]
 mutex
 {
-  using mutex_type = unsafe_cell<std::mutex>;
+  using mutex_type = unsafe_cell<std::mutex unsafe>;
 
   unsafe_cell<T> data_;
   box<mutex_type> mtx_;
@@ -599,7 +599,7 @@ class
 [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]]
 shared_mutex
 {
-  using mutex_type = unsafe_cell<std::shared_mutex>;
+  using mutex_type = unsafe_cell<std::shared_mutex unsafe>;
 
   unsafe_cell<T> data_;
   box<mutex_type> mtx_;

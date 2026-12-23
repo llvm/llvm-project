@@ -57,6 +57,40 @@ Functions:
 
 Namespaces:
   - Name: std
+    Namespaces:
+      # Where libc++ declares its <cmath> functions, which std then names in
+      # using-declarations.
+      - Name: __math
+        Functions:
+          # <cmath> overloads for other argument types.
+          - { Name: fabs, SafeCxxSafe: true }
+          - { Name: sqrt, SafeCxxSafe: true }
+          - { Name: cbrt, SafeCxxSafe: true }
+          - { Name: hypot, SafeCxxSafe: true }
+          - { Name: floor, SafeCxxSafe: true }
+          - { Name: ceil, SafeCxxSafe: true }
+          - { Name: trunc, SafeCxxSafe: true }
+          - { Name: round, SafeCxxSafe: true }
+          - { Name: fmod, SafeCxxSafe: true }
+          - { Name: fmin, SafeCxxSafe: true }
+          - { Name: fmax, SafeCxxSafe: true }
+          - { Name: pow, SafeCxxSafe: true }
+          - { Name: exp, SafeCxxSafe: true }
+          - { Name: exp2, SafeCxxSafe: true }
+          - { Name: log, SafeCxxSafe: true }
+          - { Name: log2, SafeCxxSafe: true }
+          - { Name: log10, SafeCxxSafe: true }
+          - { Name: sin, SafeCxxSafe: true }
+          - { Name: cos, SafeCxxSafe: true }
+          - { Name: tan, SafeCxxSafe: true }
+          - { Name: asin, SafeCxxSafe: true }
+          - { Name: acos, SafeCxxSafe: true }
+          - { Name: atan, SafeCxxSafe: true }
+          - { Name: atan2, SafeCxxSafe: true }
+          - { Name: isnan, SafeCxxSafe: true }
+          - { Name: isinf, SafeCxxSafe: true }
+          - { Name: isfinite, SafeCxxSafe: true }
+          - { Name: signbit, SafeCxxSafe: true }
     Functions:
       # <cmath> overloads for other argument types.
       - { Name: fabs, SafeCxxSafe: true }

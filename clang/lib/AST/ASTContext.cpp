@@ -4420,6 +4420,9 @@ static bool mentionsTemplateTypeParm(QualType T) {
   if (isa<TemplateTypeParmType, SubstTemplateTypeParmPackType,
           DependentNameType, DecltypeType>(Ty))
     return true;
+  // A type trait (__add_rvalue_reference(T)) keeps its operand's lifetimes.
+  if (const auto *UT = dyn_cast<UnaryTransformType>(Ty))
+    return mentionsTemplateTypeParm(UT->getBaseType());
   if (const auto *PE = dyn_cast<PackExpansionType>(Ty))
     return mentionsTemplateTypeParm(PE->getPattern());
   if (const auto *BT = dyn_cast<BorrowType>(Ty))
@@ -4466,6 +4469,8 @@ static bool collectTemplateTypeParms(const ASTContext &Ctx, QualType T,
     return collectTemplateTypeParms(Ctx, QualType(Qualifier.getAsType(), 0),
                                     Params);
   }
+  if (const auto *UT = dyn_cast<UnaryTransformType>(Ty))
+    return collectTemplateTypeParms(Ctx, UT->getBaseType(), Params);
   if (const auto *PE = dyn_cast<PackExpansionType>(Ty))
     return collectTemplateTypeParms(Ctx, PE->getPattern(), Params);
   if (const auto *BT = dyn_cast<BorrowType>(Ty))
