@@ -26,3 +26,18 @@ define <4 x i64> @add_sext_mask(<4 x i64> %x, <4 x i64> %y) {
   %r = add <4 x i64> %x, %z
   ret <4 x i64> %r
 }
+
+; Make sure we don't loop with the generic select of constants fold.
+define <4 x i32> @select_consts(<4 x i32> %a, <4 x i32> %b) {
+; CHECK-LABEL: select_consts:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vmslt.vv v0, v8, v9
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vadd.vi v8, v8, 1
+; CHECK-NEXT:    ret
+  %c = icmp slt <4 x i32> %a, %b
+  %r = select <4 x i1> %c, <4 x i32> splat (i32 2), <4 x i32> splat (i32 1)
+  ret <4 x i32> %r
+}

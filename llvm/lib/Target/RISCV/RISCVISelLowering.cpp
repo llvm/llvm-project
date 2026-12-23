@@ -20140,6 +20140,9 @@ static SDValue combineAddOfMaskExt(SDNode *N, SelectionDAG &DAG,
     if ((Ext.getOpcode() != ISD::ZERO_EXTEND && !IsSExt) || !Ext.hasOneUse() ||
         Ext.getOperand(0).getValueType().getVectorElementType() != MVT::i1)
       continue;
+    // Don't undo the generic (vselect c, C+1, C) -> (add (zext c), C) fold.
+    if (DAG.isConstantIntBuildVectorOrConstantInt(X))
+      continue;
     SDLoc DL(N);
     X = DAG.getFreeze(X);
     SDValue Inc = DAG.getNode(ISD::ADD, DL, VT, X,
