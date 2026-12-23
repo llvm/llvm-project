@@ -4315,6 +4315,16 @@ std::string CIRGenModule::getModuleInitializerName(clang::Module *mod) {
 }
 
 void CIRGenModule::release() {
+  // Aliases name their aliasee without triggering its deferred emission.
+  for (const GlobalDecl &gd : aliases) {
+    auto ddi =
+        deferredDecls.find(gd.getDecl()->getAttr<AliasAttr>()->getAliasee());
+    if (ddi != deferredDecls.end()) {
+      addDeferredDeclToEmit(ddi->second);
+      deferredDecls.erase(ddi);
+    }
+  }
+
   emitDeferred();
   emitVTablesOpportunistically();
   applyReplacements();
@@ -4463,9 +4473,9 @@ void CIRGenModule::emitAliasDefinition(GlobalDecl gd) {
       return;
   }
 
-  // Classic codegen pushes the alias onto an `Aliases` list at this point so
-  // that `checkAliases` can later validate the alias and recover on error.
+  // Classic codegen also validates this list in `checkAliases`.
   assert(!cir::MissingFeatures::checkAliases());
+  aliases.push_back(gd);
 
   mlir::Location loc = getLoc(d->getSourceRange());
   bool isFunction = isa<FunctionDecl>(d);
