@@ -1101,7 +1101,7 @@ def Xintel_backend : Separate<["-"], "Xintel-backend">,
   HelpText<"Pass the build flag <arg> to the Intel device compiler that "
            "consumes SPIR-V, both ahead of time and just in time">,
   MetaVarName<"<arg>">,
-  Visibility<[ClangOption, CLOption]>;
+  Visibility<[ClangOption, CLOption, FlangOption]>;
 def Xocloc : Separate<["-"], "Xocloc">,
   HelpText<"Pass <arg> to ocloc when compiling ahead of time for Intel GPUs">,
   MetaVarName<"<arg>">,

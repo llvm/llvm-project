@@ -10081,6 +10081,8 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
            ShouldForwardForToolChain(A, TC, HasSanitizerRT);
   };
 
+  bool EmbedBitcode =
+      Args.hasFlag(OPT_fopenmp_target_jit, OPT_fno_openmp_target_jit, false);
   ArgStringList CmdArgs;
   for (Action::OffloadKind Kind : {Action::OFK_Cuda, Action::OFK_OpenMP,
                                    Action::OFK_HIP, Action::OFK_SYCL}) {
@@ -10096,10 +10098,21 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
           C.getArgsForToolChain(TC, /*BA=*/{}, Kind);
       const bool HasSanitizerRT =
           ToolChainHasSanitizerRT(*TC, ToolChainArgs, Kind);
+      // The linker wrapper embeds these build flags in OpenMP device images
+      // itself, no device tool takes them.
+      const bool EmbedBuildFlags =
+          Kind == Action::OFK_OpenMP && TC->getTriple().isSPIRV() &&
+          TC->getTriple().getVendor() == llvm::Triple::Intel && !EmbedBitcode;
       for (Arg *A : ToolChainArgs) {
-        if (A->getOption().matches(OPT_Zlinker_input))
+        if (A->getOption().matches(OPT_Zlinker_input)) {
           LinkerArgs.emplace_back(A->getValue());
-        else if (ShouldForward(CompilerOptions, A, *TC, HasSanitizerRT)) {
+        } else if (EmbedBuildFlags &&
+                   A->getOption().matches(OPT_Xintel_backend)) {
+          A->claim();
+          CmdArgs.push_back(Args.MakeArgString(
+              "--device-backend-options=" + TC->getTripleString() + "=" +
+              A->getValue()));
+        } else if (ShouldForward(CompilerOptions, A, *TC, HasSanitizerRT)) {
           A->claim();
           A->render(Args, CompilerArgs);
         } else if (ShouldForward(LinkerOptions, A, *TC, HasSanitizerRT)) {
@@ -10252,8 +10265,7 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   Args.ClaimAllArgs(options::OPT_Xoffload_linker);
 
   // Embed bitcode instead of an object in JIT mode.
-  if (Args.hasFlag(options::OPT_fopenmp_target_jit,
-                   options::OPT_fno_openmp_target_jit, false))
+  if (EmbedBitcode)
     CmdArgs.push_back("--embed-bitcode");
 
   // Save temporary files created by the linker wrapper.

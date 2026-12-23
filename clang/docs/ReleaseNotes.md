@@ -2261,7 +2261,7 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
 - Added `-Xintel-backend <arg>`, `-Xocloc <arg>` and `-Xopencl-aot <arg>` to pass arguments to Intel device compilers for SPIR-V.
-  `-Xintel-backend` passes a build flag to the ahead-of-time compiler or the Level Zero JIT.
+  `-Xintel-backend` passes a build flag to the ahead-of-time compiler or the Level Zero JIT and also applies to OpenMP offloading to `spirv64-intel` without `-fopenmp-target-jit`.
   `-Xocloc` and `-Xopencl-aot` pass arguments to their respective ahead-of-time compilers.
 - SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
   code of each translation unit is finalized at compile time and embedded into

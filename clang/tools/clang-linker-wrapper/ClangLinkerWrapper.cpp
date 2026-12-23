@@ -705,8 +705,17 @@ Error containerizeRawImage(std::unique_ptr<MemoryBuffer> &Img, OffloadKind Kind,
   llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   if (Kind == OFK_OpenMP && Triple.isSPIRV() &&
       Triple.getVendor() == llvm::Triple::Intel &&
-      !Args.hasArg(OPT_embed_bitcode))
-    return offloading::intel::containerizeOpenMPSPIRVImage(Img, Triple);
+      !Args.hasArg(OPT_embed_bitcode)) {
+    // The runtime passes these build flags to the device compiler.
+    SmallVector<StringRef> BuildFlags;
+    for (const Arg *A : Args.filtered(OPT_device_backend_options_EQ)) {
+      auto [Target, Flag] = StringRef(A->getValue()).split('=');
+      if (llvm::Triple(Target).isCompatibleWith(Triple))
+        BuildFlags.push_back(Flag);
+    }
+    return offloading::intel::containerizeOpenMPSPIRVImage(
+        Img, Triple, llvm::join(BuildFlags, " "));
+  }
   return Error::success();
 }
 

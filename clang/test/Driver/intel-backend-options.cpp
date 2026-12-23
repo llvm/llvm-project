@@ -17,6 +17,23 @@
 // RUN:   -Xintel-backend "" 2>&1 | FileCheck %s --check-prefix=EMPTY
 // EMPTY: "--device-compiler=spirv64-unknown-unknown=-Xintel-backend" "--device-compiler=spirv64-unknown-unknown="
 
+/// For OpenMP, clang-linker-wrapper embeds the build flags in the device image.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
+// RUN:   -fopenmp-targets=spirv64-intel -nogpulib %s \
+// RUN:   -Xintel-backend "-a b" -Xintel-backend -c=d \
+// RUN:   2>&1 | FileCheck %s --check-prefix=OPENMP --implicit-check-not='=-Xintel-backend"'
+// OPENMP: clang-linker-wrapper
+// OPENMP-SAME: "--device-backend-options=spirv64-intel=-a b" "--device-backend-options=spirv64-intel=-c=d"
+
+/// With -fopenmp-target-jit, the device image can't carry the build flags, so
+/// the device link reports the option as unused.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fopenmp=libomp \
+// RUN:   -fopenmp-targets=spirv64-intel -nogpulib %s -fopenmp-target-jit \
+// RUN:   -Xintel-backend -a 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=OPENMP-JIT --implicit-check-not=--device-backend-options=
+// OPENMP-JIT: clang-linker-wrapper
+// OPENMP-JIT-SAME: "--device-compiler=spirv64-intel=-Xintel-backend" "--device-compiler=spirv64-intel=-a"
+
 /// The options are unused without offloading.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu %s -Xintel-backend -a \
 // RUN:   2>&1 | FileCheck %s --check-prefix=HOST

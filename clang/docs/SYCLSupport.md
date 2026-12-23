@@ -129,6 +129,8 @@ clang++ -fsycl --offload-arch=xe-bmg-g21 a.cpp \
   -Xintel-backend -ze-opt-large-register-file -Xocloc -v
 ```
 
+`-Xintel-backend` also applies to OpenMP offloading to `spirv64-intel`, except with `-fopenmp-target-jit`, where it is reported as unused because the device image is embedded as LLVM bitcode rather than packaged SPIR-V.
+
 `--offload-arch` does not accept Intel CPUs for SYCL currently, so `-Xopencl-aot` only has an effect if an input object file contains device code for one or when invoking `clang --sycl-link` directly with an Intel CPU architecture.
 
 ## Non-relocatable device code
