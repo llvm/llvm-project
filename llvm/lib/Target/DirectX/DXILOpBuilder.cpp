@@ -200,10 +200,11 @@ static StructType *getOrCreateStructType(StringRef Name,
 
 static StructType *getResRetType(Type *ElementTy) {
   LLVMContext &Ctx = ElementTy->getContext();
-  OverloadKind Kind = getOverloadKind(ElementTy);
-  std::string TypeName = constructOverloadTypeName(Kind, "dx.types.ResRet.");
-  Type *FieldTypes[5] = {ElementTy, ElementTy, ElementTy, ElementTy,
-                         Type::getInt32Ty(Ctx)};
+  OverloadKind Kind = getOverloadKind(ElementTy->getScalarType());
+  std::string TypeName = "dx.types.ResRet." + getTypeName(Kind, ElementTy);
+  SmallVector<Type *, 5> FieldTypes(isa<FixedVectorType>(ElementTy) ? 1 : 4,
+                                    ElementTy);
+  FieldTypes.push_back(Type::getInt32Ty(Ctx));
   return getOrCreateStructType(TypeName, FieldTypes, Ctx);
 }
 
@@ -551,6 +552,9 @@ Expected<CallInst *> DXILOpBuilder::tryCreateOp(dxil::OpCode OpCode,
 
   FunctionType *DXILOpFT =
       getDXILOpFunctionType(OpCode, M.getContext(), OverloadTy);
+
+  if (auto *ST = dyn_cast_or_null<StructType>(OverloadTy))
+    OverloadTy = ST->getElementType(0);
 
   std::optional<size_t> OlIndexOrErr =
       getPropIndex(ArrayRef(Prop->Overloads), DXILVersion);
