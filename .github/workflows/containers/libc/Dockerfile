@@ -33,12 +33,22 @@ RUN apt-get update && \
     lsb-release \
     software-properties-common \
     gnupg \
-    cmake \
     m4 \
     linux-libc-dev \
     qemu-system-arm && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# Use a CMake version that is at least 4.3.x to avoid running into
+# https://gitlab.kitware.com/cmake/cmake/-/work_items/27386.
+# TODO(boomanaiden154): Remove this when we have a system provided CMake
+# with the needed fixes.
+ARG CMAKE_VERSION=4.3.6
+RUN wget -O /tmp/cmake.tar.gz \
+    "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-$(uname -m).tar.gz" && \
+    tar -xzf /tmp/cmake.tar.gz --strip-components=1 -C /usr/local && \
+    cmake --version && \
+    rm -f /tmp/cmake.tar.gz
 
 # The downloaded Hexagon QEMU binaries are x86_64-only. Install their runtime
 # dependencies only on x86_64 hosts.

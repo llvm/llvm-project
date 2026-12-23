@@ -1000,7 +1000,8 @@ let Predicates = [HasVendorXSfvfexpa64e] in {
 //===----------------------------------------------------------------------===//
 // XSfvfofp4min extension instruction.
 //===----------------------------------------------------------------------===//
-let Predicates = [HasVendorXSfvfofp4min], AltFmtType = IS_NOT_ALTFMT in
+let Predicates = [HasVendorXSfvfofp4min], DecoderNamespace = "XSfvfofp4min",
+    AltFmtType = IS_NOT_ALTFMT in
   def SF_VFEXT_VF2 : VEXT_MV_VS2<"sf.vfext.vf2", 0b010010, 0b10110>;
 
 let Predicates = [HasVendorXSfvfofp4min], AltFmtType = IS_NOT_ALTFMT in {

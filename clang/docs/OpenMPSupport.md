@@ -312,7 +312,7 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 | -------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | free-agent threads                                       | {none}`unclaimed`   |                                                                                                          |
 | threadset clause                                         | {part}`partial`     | Parse/Sema/Codegen: [PR13580][PR13580]                                                                   |
-| Recording of task graphs                                 | {part}`in progress` | clang: jtb20                                                                                             |
+| Recording of task graphs                                 | {part}`in progress` | Clang directive parsing/sema, no code generation yet: [PR194050][PR194050]                               |
 | Parallel inductions                                      | {none}`unclaimed`   |                                                                                                          |
 | init_complete for scan directive                         | {none}`unclaimed`   |                                                                                                          |
 | loop interchange transformation                          | {good}`done`        | Clang (interchange): [PR93022][PR93022] Clang (permutation): [PR92030][PR92030]                          |
@@ -324,13 +324,13 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 | loop transformation apply clause                         | {none}`unclaimed`   |                                                                                                          |
 | loop fuse transformation                                 | {good}`done`        |                                                                                                          |
 | task_iteration                                           | {none}`unclaimed`   |                                                                                                          |
-| memscope clause for atomic and flush                     | {none}`unclaimed`   |                                                                                                          |
+| memscope clause for atomic and flush                     | {part}`partial`     | Clang only                                                                                               |
 | transparent clause (hull tasks)                          | {part}`partial`     | Clang parsing/sema [PR174646][PR174646]                                                                  |
 | rule-based compound directives                           | {part}`in progress` | kparzysz                                                                                                 |
 | C23, C++23                                               | {none}`unclaimed`   |                                                                                                          |
 | decl attribute for declarative directives                | {none}`unclaimed`   |                                                                                                          |
 | C attribute syntax                                       | {none}`unclaimed`   |                                                                                                          |
-| Optional argument for all clauses                        | {part}`partial`     | Parse/Sema (nowait): [PR159628][PR159628]                                                                |
+| Optional argument for all clauses                        | {part}`partial`     | Parse/Sema (nowait): [PR159628][PR159628], (nogroup): [PR252456][PR252456]                               |
 | Function references for locator list items               | {none}`unclaimed`   |                                                                                                          |
 | All clauses accept directive name modifier               | {none}`unclaimed`   |                                                                                                          |
 | Extensions to depobj construct                           | {none}`unclaimed`   |                                                                                                          |
@@ -623,6 +623,7 @@ considered for standardization. Please post on the
 [PR186281]: https://github.com/llvm/llvm-project/pull/186281
 [PR189347]: https://github.com/llvm/llvm-project/pull/189347
 [PR191114]: https://github.com/llvm/llvm-project/pull/191114
+[PR194050]: https://github.com/llvm/llvm-project/pull/194050
 [PR194168]: https://github.com/llvm/llvm-project/pull/194168
 [PR195829]: https://github.com/llvm/llvm-project/pull/195829
 [PR196431]: https://github.com/llvm/llvm-project/pull/196431
@@ -631,5 +632,6 @@ considered for standardization. Please post on the
 [PR208353]: https://github.com/llvm/llvm-project/pull/208353
 [PR210213]: https://github.com/llvm/llvm-project/pull/210213
 [PR222745]: https://github.com/llvm/llvm-project/pull/222745
+[PR252456]: https://github.com/llvm/llvm-project/pull/252456
 
 [discourse forums (runtimes - openmp category)]: https://discourse.llvm.org/c/runtimes/openmp/35

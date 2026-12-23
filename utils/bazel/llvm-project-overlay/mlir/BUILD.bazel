@@ -550,6 +550,7 @@ mlir_c_api_cc_library(
         "include/mlir-c/Support.h",
         "include/mlir/CAPI/AffineExpr.h",
         "include/mlir/CAPI/AffineMap.h",
+        "include/mlir/CAPI/CallbackModelRegistry.h",
         "include/mlir/CAPI/Diagnostics.h",
         "include/mlir/CAPI/Dominance.h",
         "include/mlir/CAPI/IR.h",
@@ -1159,9 +1160,22 @@ filegroup(
     ]),
 )
 
+# These flags are needed for python extensions to work.
+PYTHON_BINDINGS_COPTS = [
+    "-fexceptions",
+    "-frtti",
+]
+
+PYTHON_BINDINGS_FEATURES = [
+    # Cannot use header_modules (parse_headers feature fails).
+    "-use_header_modules",
+]
+
 cc_library(
     name = "MLIRBindingsPythonHeaders",
     hdrs = [":MLIRBindingsPythonHeaderFiles"],
+    copts = PYTHON_BINDINGS_COPTS,
+    features = PYTHON_BINDINGS_FEATURES,
     includes = [
         "include",
     ],
@@ -1173,17 +1187,6 @@ cc_library(
         "@rules_python//python/cc:current_py_cc_headers",
     ],
 )
-
-# These flags are needed for python extensions to work.
-PYTHON_BINDINGS_COPTS = [
-    "-fexceptions",
-    "-frtti",
-]
-
-PYTHON_BINDINGS_FEATURES = [
-    # Cannot use header_modules (parse_headers feature fails).
-    "-use_header_modules",
-]
 
 cc_library(
     name = "MLIRBindingsPythonHeadersAndDeps",
@@ -1255,6 +1258,8 @@ filegroup(
 cc_library(
     name = "MLIRBindingsPythonLibHeaders",
     hdrs = [":MLIRBindingsPythonCoreHeaders"],
+    copts = PYTHON_BINDINGS_COPTS,
+    features = PYTHON_BINDINGS_FEATURES,
     includes = ["lib/Bindings/Python"],
     deps = [
         ":CAPIIRHeaders",
@@ -1870,9 +1875,7 @@ cc_library(
         "include/mlir/Dialect/AMDGPU/IR/AMDGPUDialectDecl.h",
         "include/mlir/Dialect/AMDGPU/IR/AMDGPUEnums.h",
         "include/mlir/Dialect/AMDGPU/Utils/MemorySpaceUtils.h",
-        "lib/Conversion/LLVMCommon/MemRefDescriptor.h",
     ],
-    features = ["-parse_headers"],
     includes = ["include"],
     deps = [
         ":AMDGPUEnumsIncGen",
@@ -2421,6 +2424,7 @@ cc_library(
         ":FunctionInterfaces",
         ":IR",
         ":LLVMDialect",
+        ":LoopLikeInterface",
         ":MemRefDialect",
         ":SCFDialect",
         ":SideEffectInterfaces",
@@ -3498,6 +3502,7 @@ cc_library(
         ":ShardIncGen",
         ":SideEffectInterfaces",
         ":Support",
+        ":UBDialect",
         ":ViewLikeInterface",
         "//llvm:Support",
     ],
@@ -3810,6 +3815,7 @@ cc_library(
         ":NVGPUPassIncGen",
         ":Pass",
         ":SideEffectInterfaces",
+        ":UBDialect",
         ":VectorDialect",
         "//llvm:Support",
     ],
@@ -4488,6 +4494,7 @@ cc_library(
         ":Analysis",
         ":ArithDialect",
         ":ArithUtils",
+        ":DataLayoutInterfaces",
         ":DialectUtils",
         ":FuncDialect",
         ":FunctionInterfaces",
@@ -5561,6 +5568,7 @@ cc_library(
     name = "AsmParserTokenKinds",
     # strip_include_prefix does not apply to textual_hdrs.
     hdrs = ["lib/AsmParser/TokenKinds.def"],
+    features = ["-header_modules"],
     strip_include_prefix = "lib/AsmParser",
     textual_hdrs = ["lib/AsmParser/TokenKinds.def"],
 )
@@ -6134,6 +6142,7 @@ cc_library(
         ":BufferizationDialect",
         ":BufferizationInterfaces",
         ":ControlFlowDialect",
+        ":ControlFlowInterfaces",
         ":DLTIDialect",
         ":DialectUtils",
         ":ExecutionEngineUtils",
@@ -6398,6 +6407,7 @@ cc_library(
     includes = ["include"],
     deps = [
         ":ConversionPassIncGen",
+        ":GPUCommonTransforms",
         ":GPUDialect",
         ":GPUToGPURuntimeTransforms",
         ":IR",
@@ -6450,7 +6460,8 @@ cc_library(
     name = "AMDGPUToROCDL",
     srcs = glob([
         "lib/Conversion/AMDGPUToROCDL/*.cpp",
-    ]) + ["include/mlir/Conversion/GPUToROCDL/Runtimes.h"],
+        "lib/Conversion/AMDGPUToROCDL/*.h",
+    ]),
     hdrs = glob([
         "include/mlir/Conversion/AMDGPUToROCDL/*.h",
     ]),
@@ -6465,6 +6476,7 @@ cc_library(
         ":LLVMDialect",
         ":Pass",
         ":ROCDLDialect",
+        ":TransformUtils",
         "//llvm:Support",
     ],
 )
@@ -6585,7 +6597,6 @@ cc_library(
         "include/mlir/Conversion/GPUCommon/AttrToSPIRVConverter.h",
         "include/mlir/Conversion/GPUCommon/GPUCommonPass.h",
         "include/mlir/Conversion/GPUCommon/GPUToLLVM.h",
-        "lib/Conversion/GPUCommon/GPUOpsLowering.h",
     ],
     includes = ["include"],
     deps = [
@@ -6646,10 +6657,13 @@ cc_library(
 
 cc_library(
     name = "PDLToPDLInterp",
-    srcs = glob([
-        "lib/Conversion/PDLToPDLInterp/*.cpp",
-        "lib/Conversion/PDLToPDLInterp/*.h",
-    ]),
+    srcs = glob(
+        [
+            "lib/Conversion/PDLToPDLInterp/*.cpp",
+            "lib/Conversion/PDLToPDLInterp/*.h",
+        ],
+        exclude = ["lib/Conversion/PDLToPDLInterp/RootOrdering.h"],
+    ),
     hdrs = [
         "include/mlir/Conversion/PDLToPDLInterp/PDLToPDLInterp.h",
         "lib/Conversion/PDLToPDLInterp/RootOrdering.h",
@@ -6905,6 +6919,7 @@ cc_library(
         "//llvm:AsmParser",
         "//llvm:Core",
         "//llvm:Support",
+        "//llvm:TargetParser",
     ],
 )
 
@@ -7159,19 +7174,24 @@ cc_library(
 cc_library(
     name = "ROCDLDialect",
     srcs = [
+        "lib/Dialect/LLVMIR/IR/ROCDLBufferOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLConvertOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLDeprecatedOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLDialect.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLDotOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLIndexOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLLDSDMAOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLLaneOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMathOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMemoryOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLMfmaOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLOps.h",
+        "lib/Dialect/LLVMIR/IR/ROCDLSchedOps.cpp",
+        "lib/Dialect/LLVMIR/IR/ROCDLSyncOps.cpp",
         "lib/Dialect/LLVMIR/IR/ROCDLTargetInfo.cpp",
-    ] + gentbl_sharded_op_defs(
-        name = "ROCDLOps_sharded_defs",
-        shard_count = 8,
-        source_file = "lib/Dialect/LLVMIR/IR/ROCDLOps.cpp",
-    ),
-    hdrs = [
-        "include/mlir/Dialect/LLVMIR/ROCDLDialect.h",
-        "include/mlir/Dialect/LLVMIR/ROCDLDialectDecl.h",
-        "include/mlir/Dialect/LLVMIR/ROCDLTargetInfo.h",
+        "lib/Dialect/LLVMIR/IR/ROCDLWmmaOps.cpp",
     ],
+    hdrs = glob(["include/mlir/Dialect/LLVMIR/ROCDL*.h"]),
     includes = [
         "include",
         "lib/Dialect/LLVMIR",
@@ -7248,13 +7268,53 @@ td_library(
 gentbl_cc_library(
     name = "ROCDLOpsIncGen",
     tbl_outs = {
-        "include/mlir/Dialect/LLVMIR/ROCDLOps.h.inc": [
+        "include/mlir/Dialect/LLVMIR/ROCDL" + partition + "Ops.h.inc": [
             "-gen-op-decls",
-            "-op-shard-count=8",
-        ],
-        "include/mlir/Dialect/LLVMIR/ROCDLOps.cpp.inc": [
+            "-op-partition=" + partition,
+        ]
+        for partition in [
+            "Buffer",
+            "Convert",
+            "Deprecated",
+            "Dot",
+            "Index",
+            "LDSDMA",
+            "Lane",
+            "Math",
+            "Memory",
+            "Mfma",
+            "Sched",
+            "Sync",
+            "Wmma",
+        ]
+    } | {
+        "include/mlir/Dialect/LLVMIR/ROCDL" + partition + "Ops.cpp.inc": [
             "-gen-op-defs",
-            "-op-shard-count=8",
+            "-op-partition=" + partition,
+        ]
+        for partition in [
+            "Buffer",
+            "Convert",
+            "Deprecated",
+            "Dot",
+            "Index",
+            "LDSDMA",
+            "Lane",
+            "Math",
+            "Memory",
+            "Mfma",
+            "Sched",
+            "Sync",
+            "Wmma",
+        ]
+    } | {
+        "include/mlir/Dialect/LLVMIR/ROCDLOpsTypes.h.inc": [
+            "-gen-typedef-decls",
+            "-typedefs-dialect=rocdl",
+        ],
+        "include/mlir/Dialect/LLVMIR/ROCDLOpsTypes.cpp.inc": [
+            "-gen-typedef-defs",
+            "-typedefs-dialect=rocdl",
         ],
         "include/mlir/Dialect/LLVMIR/ROCDLOpsDialect.h.inc": [
             "-gen-dialect-decls",
@@ -8891,6 +8951,7 @@ cc_library(
         ":ConversionPassIncGen",
         ":IR",
         ":LLVMDialect",
+        ":LoopLikeInterface",
         ":MemRefDialect",
         ":OpenMPDialect",
         ":Pass",
@@ -8961,8 +9022,10 @@ cc_library(
     name = "LLVMCommonConversion",
     srcs = glob([
         "lib/Conversion/LLVMCommon/*.cpp",
-    ]) + ["lib/Conversion/LLVMCommon/MemRefDescriptor.h"],
-    hdrs = glob(["include/mlir/Conversion/LLVMCommon/*.h"]),
+    ]),
+    hdrs = glob(["include/mlir/Conversion/LLVMCommon/*.h"]) + [
+        "lib/Conversion/LLVMCommon/MemRefDescriptor.h",
+    ],
     includes = ["include"],
     deps = [
         ":DataLayoutInterfaces",
@@ -9115,6 +9178,7 @@ cc_library(
     hdrs = ["include/mlir/Conversion/VectorToXeGPU/VectorToXeGPU.h"],
     includes = ["include"],
     deps = [
+        ":AffineDialect",
         ":ArithDialect",
         ":ConversionPassIncGen",
         ":DialectUtils",
@@ -9126,6 +9190,7 @@ cc_library(
         ":TransformUtils",
         ":Transforms",
         ":UBDialect",
+        ":ValueBoundsOpInterface",
         ":VectorDialect",
         ":VectorToGPU",
         ":VectorUtils",
@@ -10052,6 +10117,7 @@ cc_library(
         ":ToLLVMIRTranslation",
         ":TransformUtils",
         ":Transforms",
+        "//llvm:Analysis",
         "//llvm:Core",
         "//llvm:FrontendOpenMP",
         "//llvm:Support",
@@ -10241,10 +10307,7 @@ cc_library(
 
 cc_library(
     name = "ExecutionEngine",
-    srcs = [
-        "include/mlir/ExecutionEngine/CRunnerUtils.h",
-        "lib/ExecutionEngine/ExecutionEngine.cpp",
-    ],
+    srcs = ["lib/ExecutionEngine/ExecutionEngine.cpp"],
     hdrs = [
         "include/mlir/ExecutionEngine/ExecutionEngine.h",
         "include/mlir/ExecutionEngine/MemRefUtils.h",
@@ -10258,6 +10321,7 @@ cc_library(
         ":OpenMPToLLVMIRTranslation",
         ":Support",
         ":ToLLVMIRTranslation",
+        ":mlir_c_runner_utils_hdrs",
         "//llvm:AllTargetsAsmParsers",
         "//llvm:BitWriter",
         "//llvm:Core",
@@ -10409,6 +10473,7 @@ cc_library(
         ":MLProgramTransforms",
         ":MPIDialect",
         ":MathDialect",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":MemRefTransforms",
         ":NVGPUDialect",
@@ -11251,17 +11316,11 @@ gentbl_cc_library(
 cc_library(
     name = "OpenACCDialect",
     srcs = glob(["lib/Dialect/OpenACC/IR/*.cpp"]),
-    hdrs = glob(
-        include = [
-            "include/mlir/Dialect/OpenACC/*.h",
-            "include/mlir/Dialect/OpenACC/*.def",
-        ],
-        exclude = ["include/mlir/Dialect/OpenACCMPCommon/Interfaces/AtomicInterfaces.h"],
-    ) + [
-        "include/mlir/Dialect/OpenACCMPCommon/Interfaces/AtomicInterfaces.h",
+    hdrs = glob(["include/mlir/Dialect/OpenACC/*.h"]) + [
         "include/mlir/Dialect/OpenACCMPCommon/Interfaces/OpenACCMPOpsInterfaces.h",
     ],
     includes = ["include"],
+    textual_hdrs = glob(["include/mlir/Dialect/OpenACC/*.def"]),
     deps = [
         ":ArithDialect",
         ":AtomicInterfaces",
@@ -11270,6 +11329,7 @@ cc_library(
         ":ControlFlowInterfaces",
         ":DataLayoutInterfaces",
         ":DialectUtils",
+        ":FunctionInterfaces",
         ":GPUBase",
         ":GPUDialect",
         ":IR",
@@ -11385,6 +11445,8 @@ cc_library(
 cc_library(
     name = "OpenACCAnalysisHeaders",
     hdrs = glob(["include/mlir/Dialect/OpenACC/Analysis/*.h"]),
+    # Shares headers with :OpenACCAnalysis to break the :OpenACCUtils cycle.
+    features = ["-header_modules"],
     includes = ["include"],
     deps = [
         ":GPUDialect",
@@ -11404,6 +11466,7 @@ cc_library(
     deps = [
         ":ArithDialect",
         ":ArithUtils",
+        ":CallOpInterfaces",
         ":ComplexDialect",
         ":DataLayoutInterfaces",
         ":DialectUtils",
@@ -11412,6 +11475,7 @@ cc_library(
         ":GPUDialect",
         ":IR",
         ":LLVMDialect",
+        ":LoopLikeInterface",
         ":MemRefDialect",
         ":OpenACCAnalysisHeaders",
         ":OpenACCDialect",
@@ -11420,6 +11484,7 @@ cc_library(
         ":OpenACCTypeInterfacesIncGen",
         ":SCFDialect",
         ":SCFUtils",
+        ":SideEffectInterfaces",
         ":Support",
         ":TransformUtils",
         ":ValueBoundsOpInterface",
@@ -11649,6 +11714,7 @@ cc_library(
         ":OpenMPPassIncGen",
         ":OpenMPUtils",
         ":Pass",
+        ":SideEffectInterfaces",
         ":Support",
         ":Transforms",
         "//llvm:Support",
@@ -12873,6 +12939,7 @@ cc_library(
         ":MemRefDialect",
         ":Pass",
         ":TransformUtils",
+        ":VectorUtils",
         "//llvm:Support",
     ],
 )
@@ -14056,14 +14123,11 @@ gentbl_cc_library(
 cc_library(
     name = "ArithDialect",
     srcs = [
-        "include/mlir/Interfaces/ValueBoundsOpInterface.h",
         "lib/Dialect/Arith/IR/ArithDialect.cpp",
         "lib/Dialect/Arith/IR/ArithOps.cpp",
         "lib/Dialect/Arith/IR/InferIntDivisibilityOpInterfaceImpl.cpp",
         "lib/Dialect/Arith/IR/InferIntRangeInterfaceImpls.cpp",
-    ] + glob([
-        "include/mlir/Analysis/**/*.h",
-    ]),
+    ],
     hdrs = [
         "include/mlir/Dialect/Arith/IR/Arith.h",
         "include/mlir/Dialect/Arith/IR/ArithAttributes.h",
@@ -14071,6 +14135,13 @@ cc_library(
         "include/mlir/Dialect/Arith/IR/ArithOpInterfaces.h",
     ],
     includes = ["include"],
+    # Included to break the dependency cycle with :Analysis; keep textual so
+    # :Analysis and :ValueBoundsOpInterface own their header modules.
+    textual_hdrs = [
+        "include/mlir/Interfaces/ValueBoundsOpInterface.h",
+    ] + glob([
+        "include/mlir/Analysis/**/*.h",
+    ]),
     deps = [
         ":ArithBaseIncGen",
         ":ArithCanonicalizationIncGen",
@@ -14557,14 +14628,23 @@ cc_library(
         [
             "lib/Dialect/MemRef/Transforms/*.cpp",
         ],
+        exclude = [
+            "lib/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.cpp",
+        ],
     ),
-    hdrs = glob(["include/mlir/Dialect/MemRef/Transforms/*.h"]),
+    hdrs = glob(
+        [
+            "include/mlir/Dialect/MemRef/Transforms/*.h",
+        ],
+        exclude = [
+            "include/mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h",
+        ],
+    ),
     includes = ["include"],
     deps = [
         ":AffineDialect",
         ":AffineTransforms",
         ":AffineUtils",
-        ":AllocationOpInterface",
         ":ArithDialect",
         ":ArithTransforms",
         ":ArithUtils",
@@ -14591,6 +14671,21 @@ cc_library(
         ":VectorDialect",
         ":VectorUtils",
         "//llvm:Support",
+    ],
+)
+
+cc_library(
+    name = "MemRefAllocationOpInterfaceImpl",
+    srcs = ["lib/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.cpp"],
+    hdrs = ["include/mlir/Dialect/MemRef/Transforms/AllocationOpInterfaceImpl.h"],
+    includes = ["include"],
+    deps = [
+        ":AllocationOpInterface",
+        ":ArithDialect",
+        ":BufferizationDialect",
+        ":IR",
+        ":MemRefDialect",
+        ":SCFDialect",
     ],
 )
 
@@ -15045,7 +15140,6 @@ gentbl_cc_library(
 
 cc_library(
     name = "BufferizationInterfaces",
-    srcs = ["include/mlir/Analysis/Liveness.h"],
     hdrs = [
         "include/mlir/Dialect/Bufferization/IR/BufferDeallocationOpInterface.h",
         "include/mlir/Dialect/Bufferization/IR/BufferViewFlowOpInterface.h",
@@ -15053,6 +15147,8 @@ cc_library(
         "include/mlir/Dialect/Bufferization/IR/BufferizationTypeInterfaces.h",
     ],
     includes = ["include"],
+    # Breaks the dependency cycle with :Analysis (via :ArithDialect).
+    textual_hdrs = ["include/mlir/Analysis/Liveness.h"],
     deps = [
         ":BufferDeallocationOpInterfaceIncGen",
         ":BufferViewFlowOpInterfaceIncGen",
@@ -15150,6 +15246,7 @@ cc_library(
         ":FunctionInterfaces",
         ":IR",
         ":LoopLikeInterface",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":MemRefUtils",
         ":Pass",
@@ -15177,6 +15274,7 @@ cc_library(
         ":FuncDialect",
         ":IR",
         ":LoopLikeInterface",
+        ":MemRefAllocationOpInterfaceImpl",
         ":MemRefDialect",
         ":Pass",
         ":SCFDialect",
@@ -15393,10 +15491,12 @@ cc_binary(
     local_defines = ["MLIR_INCLUDE_TESTS"],
     stamp = 0,
     deps = [
+        ":AllExtensions",
         ":AllPassesAndDialects",
         ":IR",
         ":MlirReduceLib",
         ":RegisterAllDialects",
+        ":RegisterAllExtensions",
         ":RegisterAllPasses",
         "//mlir/test:TestDialect",
     ],
@@ -15777,7 +15877,7 @@ cc_library(
 cc_library(
     name = "XeVMDialect",
     srcs = ["lib/Dialect/LLVMIR/IR/XeVMDialect.cpp"],
-    hdrs = ["include/mlir/Dialect/LLVMIR/XeVMDialect.h"],
+    hdrs = glob(["include/mlir/Dialect/LLVMIR/XeVM*.h"]),
     includes = ["include"],
     deps = [
         ":BytecodeOpInterface",
@@ -15785,6 +15885,7 @@ cc_library(
         ":GPUDialect",
         ":IR",
         ":LLVMDialect",
+        ":SideEffectInterfaces",
         ":ToLLVMIRTranslation",
         ":XeVMOpsIncGen",
         "//llvm:Support",
@@ -15841,6 +15942,7 @@ cc_library(
         ":GPUDialect",
         ":GPUToLLVMIRTranslation",
         ":IR",
+        ":LLVMDialect",
         ":LLVMToLLVMIRTranslation",
         ":Support",
         ":TargetLLVM",

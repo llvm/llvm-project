@@ -91,3 +91,101 @@ entry:
     %0 = or <4 x i64> %a, splat (i64 17179869188)
     ret <4 x i64> %0
 }
+
+define <4 x i64> @xvbitset_b(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: xvbitset_b:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitset.b $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <4 x i64> %b to <32 x i8>
+  %1 = and <32 x i8> %0, splat (i8 7)
+  %2 = shl nuw <32 x i8> splat (i8 1), %1
+  %3 = bitcast <32 x i8> %2 to <4 x i64>
+  %4 = or <4 x i64> %a, %3
+  ret <4 x i64> %4
+}
+
+define <4 x i64> @xvbitset_b_nomask(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: xvbitset_b_nomask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitset.b $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <4 x i64> %b to <32 x i8>
+  %1 = shl <32 x i8> splat (i8 1), %0
+  %2 = bitcast <32 x i8> %1 to <4 x i64>
+  %3 = or <4 x i64> %2, %a
+  ret <4 x i64> %3
+}
+
+define <4 x i64> @xvbitset_h(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: xvbitset_h:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitset.h $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <4 x i64> %b to <16 x i16>
+  %1 = and <16 x i16> %0, splat (i16 15)
+  %2 = shl nuw <16 x i16> splat (i16 1), %1
+  %3 = bitcast <16 x i16> %2 to <4 x i64>
+  %4 = or <4 x i64> %a, %3
+  ret <4 x i64> %4
+}
+
+define <4 x i64> @xvbitset_h_nomask(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: xvbitset_h_nomask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitset.h $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <4 x i64> %b to <16 x i16>
+  %1 = shl <16 x i16> splat (i16 1), %0
+  %2 = bitcast <16 x i16> %1 to <4 x i64>
+  %3 = or <4 x i64> %2, %a
+  ret <4 x i64> %3
+}
+
+define <4 x i64> @xvbitset_w(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: xvbitset_w:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitset.w $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <4 x i64> %b to <8 x i32>
+  %1 = and <8 x i32> %0, splat (i32 31)
+  %2 = shl nuw <8 x i32> splat (i32 1), %1
+  %3 = bitcast <8 x i32> %2 to <4 x i64>
+  %4 = or <4 x i64> %a, %3
+  ret <4 x i64> %4
+}
+
+define <4 x i64> @xvbitset_w_nomask(<4 x i64> %a, <4 x i64> %b) nounwind {
+; CHECK-LABEL: xvbitset_w_nomask:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitset.w $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %0 = bitcast <4 x i64> %b to <8 x i32>
+  %1 = shl <8 x i32> splat (i32 1), %0
+  %2 = bitcast <8 x i32> %1 to <4 x i64>
+  %3 = or <4 x i64> %2, %a
+  ret <4 x i64> %3
+}
+
+;; Both operands are shl(splat(1), y), in different element types.
+define <4 x i64> @xvbitset_two_shl(<4 x i64> %x, <4 x i64> %y) nounwind {
+; CHECK-LABEL: xvbitset_two_shl:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvrepli.d $xr2, 1
+; CHECK-NEXT:    xvsll.d $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvbitset.b $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
+entry:
+  %a = shl <4 x i64> splat (i64 1), %x
+  %y8 = bitcast <4 x i64> %y to <32 x i8>
+  %b = shl <32 x i8> splat (i8 1), %y8
+  %bc = bitcast <32 x i8> %b to <4 x i64>
+  %r = or <4 x i64> %a, %bc
+  ret <4 x i64> %r
+}

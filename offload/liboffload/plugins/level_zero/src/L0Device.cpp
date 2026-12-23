@@ -162,7 +162,6 @@ void L0DeviceTy::reportDeviceInfo() const {
 
 Error L0DeviceTy::initImpl(GenericPluginTy &Plugin,
                            GenericProfilerTy *ProfilerPtr) {
-  const auto &Options = getPlugin().getOptions();
 
   uint32_t Count = 1;
   const auto zeDevice = getZeDevice();
@@ -208,8 +207,7 @@ Error L0DeviceTy::initImpl(GenericPluginTy &Plugin,
     return QueueGroupInfoOrErr.takeError();
   QueueConfig = *QueueGroupInfoOrErr;
 
-  if (auto Err =
-          MemAllocator.initDevicePools(*this, Options, L0Driver.getZeContext()))
+  if (auto Err = MemAllocator.initDevicePools(*this, L0Driver.getZeContext()))
     return Err;
   getHostMemAllocator().updateMaxAllocSize(*this);
   reportDeviceInfo();
@@ -414,15 +412,26 @@ Error L0DeviceTy::dataMemcpy3DImpl(const Copy3DDescTy &Copy,
   uint32_t SrcSlicePitch =
       static_cast<uint32_t>(std::min<size_t>(Copy.SrcSlicePitch, Max));
 
+  void *DstPtr = Copy.DstPtr;
+  const void *SrcPtr = Copy.SrcPtr;
+  size_t DstZ = Copy.DstOffset[2], SrcZ = Copy.SrcOffset[2];
+
+  // For a single slice, move Z offsets into Src/Dst so the copy is 2D.
+  if (Copy.Extent[2] == 1) {
+    DstPtr = static_cast<char *>(DstPtr) + DstZ * Copy.DstSlicePitch;
+    SrcPtr = static_cast<const char *>(SrcPtr) + SrcZ * Copy.SrcSlicePitch;
+    DstZ = SrcZ = 0;
+  }
+
   ze_copy_region_t DstRegion{static_cast<uint32_t>(Copy.DstOffset[0]),
                              static_cast<uint32_t>(Copy.DstOffset[1]),
-                             static_cast<uint32_t>(Copy.DstOffset[2]),
+                             static_cast<uint32_t>(DstZ),
                              static_cast<uint32_t>(Copy.Extent[0]),
                              static_cast<uint32_t>(Copy.Extent[1]),
                              static_cast<uint32_t>(Copy.Extent[2])};
   ze_copy_region_t SrcRegion{static_cast<uint32_t>(Copy.SrcOffset[0]),
                              static_cast<uint32_t>(Copy.SrcOffset[1]),
-                             static_cast<uint32_t>(Copy.SrcOffset[2]),
+                             static_cast<uint32_t>(SrcZ),
                              static_cast<uint32_t>(Copy.Extent[0]),
                              static_cast<uint32_t>(Copy.Extent[1]),
                              static_cast<uint32_t>(Copy.Extent[2])};
@@ -432,9 +441,9 @@ Error L0DeviceTy::dataMemcpy3DImpl(const Copy3DDescTy &Copy,
   if (!QueueOrErr)
     return QueueOrErr.takeError();
   if (auto Err = (*QueueOrErr)
-                     ->memoryCopy3D(Copy.DstPtr, DstRegion,
+                     ->memoryCopy3D(DstPtr, DstRegion,
                                     static_cast<uint32_t>(Copy.DstPitch),
-                                    DstSlicePitch, Copy.SrcPtr, SrcRegion,
+                                    DstSlicePitch, SrcPtr, SrcRegion,
                                     static_cast<uint32_t>(Copy.SrcPitch),
                                     SrcSlicePitch))
     return Err;
@@ -690,12 +699,11 @@ Error L0DeviceTy::dataPrefetchImpl(size_t Count, const void **Mems,
 
 Expected<void *> L0DeviceTy::dataAlloc(size_t Size, size_t Align, int32_t Kind,
                                        intptr_t Offset, bool UserAlloc,
-                                       bool DevMalloc, uint32_t MemAdvice,
-                                       AllocOptionTy AllocOpt) {
+                                       bool DevMalloc, AllocOptionTy AllocOpt) {
 
   auto &Allocator = getMemAllocator(Kind);
   return Allocator.alloc(Size, Align, Kind, Offset, UserAlloc, DevMalloc,
-                         MemAdvice, AllocOpt);
+                         AllocOpt);
 }
 
 Error L0DeviceTy::dataDelete(void *Ptr) {

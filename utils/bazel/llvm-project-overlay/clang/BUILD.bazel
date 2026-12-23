@@ -1178,18 +1178,26 @@ workspace_root(name = "workspace_root")
 
 cc_library(
     name = "ast",
-    srcs = glob([
-        "lib/AST/*.cpp",
-        "lib/AST/*.h",
-        "lib/AST/ByteCode/*.cpp",
-        "lib/AST/ByteCode/*.h",
-    ]) + [
+    srcs = glob(
+        [
+            "lib/AST/*.cpp",
+            "lib/AST/*.h",
+            "lib/AST/ByteCode/*.cpp",
+            "lib/AST/ByteCode/*.h",
+        ],
+        exclude = [
+            "lib/AST/ByteCode/Context.h",
+        ],
+    ) + [
         "lib/AST/AttrDocTable.inc",
         "lib/AST/ByteCode/Opcodes.inc",
     ],
     hdrs = glob([
         "include/clang/AST/*.h",
-    ]),
+    ]) + [
+        # Included by lib/Serialization/ASTReaderDecl.cpp.
+        "lib/AST/ByteCode/Context.h",
+    ],
     copts = [
         # FIXME: This is necessary to allow "file relative" include paths from
         # non-generated `srcs` to find generated `srcs` above. Bazel should
@@ -1257,10 +1265,7 @@ cc_library(
         "lib/Index/*.cpp",
         "lib/Index/*.h",
     ]),
-    hdrs = glob([
-        "include/clang/Index/*.h",
-        "include/clang-c/*.h",
-    ]),
+    hdrs = glob(["include/clang/Index/*.h"]),
     includes = ["include"],
     deps = [
         ":ast",
@@ -1678,6 +1683,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2045,7 +2051,8 @@ builtin_headers = glob(
     "lib/Headers/cuda_wrappers/algorithm",
     "lib/Headers/cuda_wrappers/complex",
     "lib/Headers/cuda_wrappers/new",
-    "lib/Headers/meta",
+    "lib/Headers/cxx/meta",
+    "lib/Headers/cxx/module.modulemap",
     "lib/Headers/module.modulemap",
     "lib/Headers/openmp_wrappers/cmath",
     "lib/Headers/openmp_wrappers/complex",
@@ -2406,7 +2413,6 @@ cc_library(
     hdrs = glob([
         "include/clang/Serialization/*.h",
     ]),
-    features = ["-layering_check"],
     includes = ["include"],
     textual_hdrs = glob([
         "include/clang/Serialization/*.def",
@@ -2455,6 +2461,7 @@ cc_library(
     ] + select({
         ":cir_enabled": [
             ":cir_frontend_action",
+            ":cir_lowering_common",
             ":cir_transforms",
             "//mlir:IR",
             "//mlir:Pass",
@@ -2505,6 +2512,9 @@ cc_plugin_library(
         "@platforms//os:windows": ["-D_CINDEX_LIB_"],
         "//conditions:default": [],
     }),
+    # `strip_include_prefix` creates a `_virtual_includes` copy of `clang-c/*.h`
+    # that duplicates headers owned by `:sema` / `:libclang_static`.
+    features = ["-header_modules"],
     strip_include_prefix = "include",
     deps = [
         ":ast",
@@ -2559,9 +2569,6 @@ cc_binary(
     srcs = [
         "tools/c-index-test/c-index-test.c",
         "tools/c-index-test/core_main.cpp",
-    ],
-    copts = [
-        "-Wno-uninitialized",
     ],
     local_defines = select({
         "//third-party:llvm_libxml2_enabled": ["CLANG_HAVE_LIBXML=1"],
@@ -2627,6 +2634,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "ClangImportTestOptsTableGen",
+    strip_include_prefix = "tools/clang-import-test",
+    tbl_outs = {"tools/clang-import-test/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-import-test/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-import-test",
     testonly = True,
@@ -2635,6 +2651,7 @@ cc_binary(
     ]),
     stamp = 0,
     deps = [
+        ":ClangImportTestOptsTableGen",
         ":ast",
         ":basic",
         ":codegen",
@@ -2643,6 +2660,7 @@ cc_binary(
         ":lex",
         ":parse",
         "//llvm:Core",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
     ],
@@ -2832,6 +2850,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "offload_bundler_opts_gen",
+    strip_include_prefix = "tools/clang-offload-bundler",
+    tbl_outs = {"tools/clang-offload-bundler/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-offload-bundler/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-offload-bundler",
     srcs = glob(["tools/clang-offload-bundler/*.cpp"]),
@@ -2839,10 +2866,12 @@ cc_binary(
     deps = [
         ":basic",
         ":driver",
+        ":offload_bundler_opts_gen",
         ":tooling",
         "//llvm:BitWriter",
         "//llvm:Core",
         "//llvm:Object",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
     ],
@@ -2911,6 +2940,15 @@ cc_binary(
     ],
 )
 
+gentbl_cc_library(
+    name = "repl_opts_gen",
+    strip_include_prefix = "tools/clang-repl",
+    tbl_outs = {"tools/clang-repl/Opts.inc": ["-gen-opt-parser-defs"]},
+    tblgen = "//llvm:llvm-tblgen",
+    td_file = "tools/clang-repl/Opts.td",
+    deps = ["//llvm:OptParserTdFiles"],
+)
+
 cc_binary(
     name = "clang-repl",
     srcs = glob(["tools/clang-repl/*.cpp"]),
@@ -2918,9 +2956,11 @@ cc_binary(
     deps = [
         ":basic",
         ":config",
+        ":driver",
         ":frontend",
         ":interpreter",
         ":lex",
+        ":repl_opts_gen",
         ":sema",
         ":tooling",
         "//llvm:Core",
@@ -3007,14 +3047,14 @@ cc_library(
         "lib/ScalableStaticAnalysis/Core/**/*.cpp",
         "lib/ScalableStaticAnalysis/Core/**/*.h",
     ]),
-    hdrs = glob(["include/clang/ScalableStaticAnalysis/Core/**/*.h"] + [
-        "include/clang/ScalableStaticAnalysis/SSAFBuiltinForceLinker.h",
-        "include/clang/ScalableStaticAnalysis/SSAFForceLinker.h",
-    ]),
+    hdrs = glob(["include/clang/ScalableStaticAnalysis/Core/**/*.h"]),
     textual_hdrs = glob([
         "include/clang/ScalableStaticAnalysis/Core/**/*.def",
         "include/clang/ScalableStaticAnalysis/*.def",
-    ]),
+    ]) + [
+        "include/clang/ScalableStaticAnalysis/SSAFBuiltinForceLinker.h",
+        "include/clang/ScalableStaticAnalysis/SSAFForceLinker.h",
+    ],
     deps = [
         ":ast",
         ":support",
@@ -3188,6 +3228,7 @@ cc_library(
         "//llvm:Support",
         "//mlir:CallOpInterfaces",
         "//mlir:ControlFlowInterfaces",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:LoopLikeInterface",
         "//mlir:Support",
@@ -3253,9 +3294,12 @@ cc_library(
     deps = [
         ":MLIRCIRTypeConstraintsIncGen",
         ":cir_dialect",
+        "//llvm:Support",
+        "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:OpenACCDialect",
         "//mlir:OpenACCOpsIncGen",
+        "//mlir:OpenACCUtils",
     ],
 )
 
@@ -3300,6 +3344,7 @@ cc_library(
         ":cir_dialect",
         "//llvm:Support",
         "//mlir:Analysis",
+        "//mlir:ControlFlowInterfaces",
         "//mlir:DataLayoutInterfaces",
         "//mlir:IR",
         "//mlir:SideEffectInterfaces",
@@ -3363,6 +3408,7 @@ cc_library(
         ":cir_target_lowering",
         "//llvm:ABI",
         "//llvm:Core",
+        "//llvm:FrontendOffloading",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//mlir:ABI",
@@ -3507,6 +3553,7 @@ cc_library(
         "//mlir:DataLayoutInterfaces",
         "//mlir:FuncDialect",
         "//mlir:FuncToLLVM",
+        "//mlir:FunctionInterfaces",
         "//mlir:IR",
         "//mlir:LLVMCommonConversion",
         "//mlir:LLVMDialect",
@@ -3540,6 +3587,7 @@ cc_library(
         ":ast",
         ":basic",
         ":cir_all_dialects",
+        ":cir_analysis",
         ":cir_codegen",
         ":cir_dialect",
         ":cir_headers",
@@ -3548,6 +3596,7 @@ cc_library(
         ":codegen",
         ":codegen_utils",
         ":frontend",
+        ":sema",
         "//llvm:Core",
         "//llvm:FrontendOffloading",
         "//llvm:IPO",

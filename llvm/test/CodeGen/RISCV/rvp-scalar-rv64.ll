@@ -1836,6 +1836,87 @@ define i64 @test_shlr_u64_negimm(i64 %a) {
   ret i64 %res
 }
 
+define i64 @test_sha_i64_negimm_too_large(i64 %a) {
+; CHECK-LABEL: test_sha_i64_negimm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    srai a0, a0, 63
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.sha.i64(i64 %a, i32 -64)
+  ret i64 %res
+}
+
+define i64 @test_sha_i64_low_8_bits(i64 %a) {
+; CHECK-LABEL: test_sha_i64_low_8_bits:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    srai a0, a0, 63
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.sha.i64(i64 %a, i32 192)
+  ret i64 %res
+}
+
+define i64 @test_shar_i64_negimm_too_large(i64 %a) {
+; CHECK-LABEL: test_shar_i64_negimm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shar.i64(i64 %a, i32 -64)
+  ret i64 %res
+}
+
+define i64 @test_shl_u64_negimm_too_large(i64 %a) {
+; CHECK-LABEL: test_shl_u64_negimm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shl.u64(i64 %a, i32 -64)
+  ret i64 %res
+}
+
+define i64 @test_shlr_u64_negimm_too_large(i64 %a) {
+; CHECK-LABEL: test_shlr_u64_negimm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    srli a0, a0, 63
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shlr.u64(i64 %a, i32 -64)
+  ret i64 %res
+}
+
+define i64 @test_sha_i64_imm_too_large(i64 %a) {
+; CHECK-LABEL: test_sha_i64_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.sha.i64(i64 %a, i32 64)
+  ret i64 %res
+}
+
+define i64 @test_shar_i64_imm_too_large(i64 %a) {
+; CHECK-LABEL: test_shar_i64_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shar.i64(i64 %a, i32 64)
+  ret i64 %res
+}
+
+define i64 @test_shl_u64_imm_too_large(i64 %a) {
+; CHECK-LABEL: test_shl_u64_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shl.u64(i64 %a, i32 64)
+  ret i64 %res
+}
+
+define i64 @test_shlr_u64_imm_too_large(i64 %a) {
+; CHECK-LABEL: test_shlr_u64_imm_too_large:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shlr.u64(i64 %a, i32 64)
+  ret i64 %res
+}
+
 define signext i32 @ssha_intrinsic_i32_signext(i32 signext %a, i32 signext %shamt) nounwind {
 ; CHECK-LABEL: ssha_intrinsic_i32_signext:
 ; CHECK:       # %bb.0:
@@ -1878,4 +1959,66 @@ define signext i32 @msltu_i32_sext(i32 signext %a, i32 signext %b) nounwind {
 ; CHECK-NEXT:    ret
   %r = call i32 @llvm.riscv.msltu.u32(i32 %a, i32 %b)
   ret i32 %r
+}
+
+define i64 @test_shlr_u64_negimm_beyond_width(i64 %a) {
+; CHECK-LABEL: test_shlr_u64_negimm_beyond_width:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 0
+; CHECK-NEXT:    ret
+  %res = call i64 @llvm.riscv.shlr.u64(i64 %a, i32 -65)
+  ret i64 %res
+}
+
+define i64 @mulu_w00_ashr(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: mulu_w00_ashr:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sraiw a0, a0, 3
+; CHECK-NEXT:    mulu.w00 a0, a0, a1
+; CHECK-NEXT:    ret
+  %s = ashr i32 %a, 3
+  %x = zext i32 %s to i64
+  %y = zext i32 %b to i64
+  %mul = mul i64 %x, %y
+  ret i64 %mul
+}
+
+define i64 @mulsu_w00_andi(i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: mulsu_w00_andi:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    andi a1, a1, -16
+; CHECK-NEXT:    mulsu.w00 a0, a0, a1
+; CHECK-NEXT:    ret
+  %m = and i32 %b, -16
+  %x = sext i32 %a to i64
+  %y = zext i32 %m to i64
+  %mul = mul i64 %x, %y
+  ret i64 %mul
+}
+
+define i64 @maccu_w00_const(i64 %acc, i32 %a) nounwind {
+; CHECK-LABEL: maccu_w00_const:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a2, 912092
+; CHECK-NEXT:    addi a2, a2, -273
+; CHECK-NEXT:    maccu.w00 a0, a1, a2
+; CHECK-NEXT:    ret
+  %x = zext i32 %a to i64
+  %mul = mul i64 %x, 3735928559
+  %add = add i64 %acc, %mul
+  ret i64 %add
+}
+
+define i64 @maccsu_w00_ashr(i64 %acc, i32 %a, i32 %b) nounwind {
+; CHECK-LABEL: maccsu_w00_ashr:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    sraiw a2, a2, 3
+; CHECK-NEXT:    maccsu.w00 a0, a1, a2
+; CHECK-NEXT:    ret
+  %s = ashr i32 %b, 3
+  %x = sext i32 %a to i64
+  %y = zext i32 %s to i64
+  %mul = mul i64 %x, %y
+  %add = add i64 %acc, %mul
+  ret i64 %add
 }

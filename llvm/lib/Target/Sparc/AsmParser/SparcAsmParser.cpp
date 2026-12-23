@@ -11,6 +11,7 @@
 #include "TargetInfo/SparcTargetInfo.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/MC/MCAsmMacro.h"
 #include "llvm/MC/MCContext.h"
@@ -61,6 +62,14 @@ class SparcAsmParser : public MCTargetAsmParser {
   MCAsmParser &Parser;
   const MCRegisterInfo &MRI;
 
+  // For [imm+reg] addresses and imm+reg trap numbers. While parsing the
+  // immediate, the trailing "+%reg" is read as "+0" by parsePrimaryExpr and
+  // the register is kept here.
+  bool ParsingImmPlusReg = false;
+  MCRegister ImmPlusRegBase;
+  const MCExpr *ImmPlusRegBaseExpr = nullptr;
+  SMLoc ImmPlusRegBaseStart, ImmPlusRegBaseEnd;
+
   enum class TailRelocKind { Load_GOT, Add_TLS, Load_TLS, Call_TLS };
 
   /// @name Auto-generated Match Functions
@@ -84,11 +93,17 @@ class SparcAsmParser : public MCTargetAsmParser {
   ParseStatus parseDirective(AsmToken DirectiveID) override;
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
+  bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
+  bool isImmPlusReg();
+  const MCExpr *stripImmPlusRegBase(const MCExpr *E);
+  ParseStatus parseTrapImmPlusReg(OperandVector &Operands);
 
   // Custom parse functions for Sparc specific operands.
   ParseStatus parseMEMOperand(OperandVector &Operands);
 
   ParseStatus parseMembarTag(OperandVector &Operands);
+  ParseStatus parseLeonStbarTag(OperandVector &Operands);
+  ParseStatus parseBarrierMask(OperandVector &Operands, bool LeonStbar);
 
   ParseStatus parseASITag(OperandVector &Operands);
 
@@ -126,6 +141,8 @@ class SparcAsmParser : public MCTargetAsmParser {
   ParseStatus matchSparcAsmModifiers(const MCExpr *&EVal, SMLoc &EndLoc);
 
   bool is64Bit() const { return getSTI().getTargetTriple().isSPARC64(); }
+  bool isV8() const { return getSTI().hasFeature(Sparc::FeatureV8); }
+  bool isV9() const { return getSTI().hasFeature(Sparc::FeatureV9); }
 
   bool expandSET(MCInst &Inst, SMLoc IDLoc,
                  SmallVectorImpl<MCInst> &Instructions);
@@ -139,6 +156,13 @@ class SparcAsmParser : public MCTargetAsmParser {
   SMLoc getLoc() const { return getParser().getTok().getLoc(); }
 
 public:
+  enum SparcMatchResultTy : unsigned {
+    Match_Dummy = FIRST_TARGET_MATCH_RESULT_TY,
+#define GET_OPERAND_DIAGNOSTIC_TYPES
+#include "SparcGenAsmMatcher.inc"
+#undef GET_OPERAND_DIAGNOSTIC_TYPES
+  };
+
   SparcAsmParser(const MCSubtargetInfo &sti, MCAsmParser &parser,
                  const MCInstrInfo &MII)
       : MCTargetAsmParser(sti, MII), Parser(parser),
@@ -233,6 +257,7 @@ public:
   bool isMEMrr() const { return Kind == k_MemoryReg; }
   bool isMEMri() const { return Kind == k_MemoryImm; }
   bool isMembarTag() const { return Kind == k_Immediate; }
+  bool isLeonStbarTag() const { return Kind == k_Immediate; }
   bool isASITag() const { return Kind == k_ASITag; }
   bool isPrefetchTag() const { return Kind == k_PrefetchTag; }
   bool isTailRelocSym() const { return Kind == k_TailRelocSym; }
@@ -243,6 +268,29 @@ public:
 
     if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Imm.Val))
       return CE->getValue() % 4 == 0;
+
+    return true;
+  }
+
+  // A trap number added to a register. A symbolic one gets an R_SPARC_7
+  // relocation.
+  bool isTrapNum() const {
+    if (!isImm())
+      return false;
+
+    if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Imm.Val))
+      return isInt<8>(CE->getValue()) || isUInt<8>(CE->getValue());
+
+    return true;
+  }
+
+  // A trap number on its own, with rs1 = %g0.
+  bool isUTrapNum() const {
+    if (!isImm())
+      return false;
+
+    if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Imm.Val))
+      return isUInt<8>(CE->getValue());
 
     return true;
   }
@@ -415,6 +463,10 @@ public:
     assert(N == 1 && "Invalid number of operands!");
     const MCExpr *Expr = getImm();
     addExpr(Inst, Expr);
+  }
+
+  void addLeonStbarTagOperands(MCInst &Inst, unsigned N) const {
+    addMembarTagOperands(Inst, N);
   }
 
   void addCallTargetOperands(MCInst &Inst, unsigned N) const {
@@ -785,6 +837,22 @@ bool SparcAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                               MatchingInlineAsm);
   switch (MatchResult) {
   case Match_Success: {
+    // The floating-point compares that name an %fcc register, even %fcc0,
+    // are V9 only. V8 has just the form without it.
+    switch (Inst.getOpcode()) {
+    case SP::V9FCMPS:
+    case SP::V9FCMPD:
+    case SP::V9FCMPQ:
+    case SP::V9FCMPES:
+    case SP::V9FCMPED:
+    case SP::V9FCMPEQ:
+      if (!isV9() && Operands.size() == 4)
+        return Error(((SparcOperand &)*Operands[1]).getStartLoc(),
+                     "instruction requires a CPU feature not currently "
+                     "enabled");
+      break;
+    }
+
     switch (Inst.getOpcode()) {
     default:
       Inst.setLoc(IDLoc);
@@ -830,6 +898,15 @@ bool SparcAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_MnemonicFail:
     return Error(IDLoc, "invalid instruction mnemonic");
   }
+
+  // Operand diagnostics generated by TableGen from DiagnosticString.
+  if (const char *Diag =
+          getMatchKindDiag(static_cast<SparcMatchResultTy>(MatchResult))) {
+    SMLoc ErrorLoc = IDLoc;
+    if (ErrorInfo != ~0ULL && ErrorInfo < Operands.size())
+      ErrorLoc = Operands[ErrorInfo]->getStartLoc();
+    return Error(ErrorLoc, Diag);
+  }
   llvm_unreachable("Implement any new match types added!");
 }
 
@@ -858,6 +935,18 @@ ParseStatus SparcAsmParser::tryParseRegister(MCRegister &Reg, SMLoc &StartLoc,
 
   getLexer().UnLex(Tok);
   return ParseStatus::NoMatch;
+}
+
+// Check if Name is a trap instruction, such as ta or tne.
+static bool isTrapMnemonic(StringRef Name) {
+  if (!Name.consume_front("t"))
+    return false;
+  return StringSwitch<bool>(Name)
+      .Cases({"",   "a",  "n",   "ne", "e",  "g",   "le",  "ge",
+              "l",  "gu", "leu", "cc", "cs", "pos", "neg", "vc",
+              "vs", "gt", "lt",  "nz", "eq", "z",   "geu", "lu"},
+             true)
+      .Default(false);
 }
 
 bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
@@ -908,16 +997,29 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
       if (!Res.isSuccess())
         return OperandFailed(Res);
     }
-    ParseStatus Res = parseOperand(Operands, Name);
+    ParseStatus Res = isTrapMnemonic(Name) && isImmPlusReg()
+                          ? parseTrapImmPlusReg(Operands)
+                          : parseOperand(Operands, Name);
     if (!Res.isSuccess())
       return OperandFailed(Res);
 
-    while (getLexer().is(AsmToken::Comma) || getLexer().is(AsmToken::Plus)) {
-      if (getLexer().is(AsmToken::Plus)) {
-      // Plus tokens are significant in software_traps (p83, sparcv8.pdf). We must capture them.
+    // A trap number may also be subtracted from a register, as in
+    // "ta %g1 - 1". Treat that as adding the negated number.
+    auto IsTrapMinus = [&]() {
+      return getLexer().is(AsmToken::Minus) && Name.starts_with("t") &&
+             static_cast<SparcOperand &>(*Operands.back()).isIntReg();
+    };
+    while (getLexer().is(AsmToken::Comma) || getLexer().is(AsmToken::Plus) ||
+           IsTrapMinus()) {
+      bool Minus = getLexer().is(AsmToken::Minus);
+      if (getLexer().is(AsmToken::Plus) || Minus) {
+        // Plus tokens are significant in software_traps (p83, sparcv8.pdf). We
+        // must capture them.
         Operands.push_back(SparcOperand::CreateToken("+", Parser.getTok().getLoc()));
       }
-      Parser.Lex(); // Eat the comma or plus.
+      // Eat the comma or plus. The minus stays as the sign of the number.
+      if (!Minus)
+        Parser.Lex();
       // Parse and remember the operand.
       Res = parseOperand(Operands, Name);
       if (!Res.isSuccess())
@@ -972,17 +1074,145 @@ ParseStatus SparcAsmParser::parseDirective(AsmToken DirectiveID) {
   return ParseStatus::NoMatch;
 }
 
+// Check if the operand starting at the current token is imm+reg, with the
+// register at the end, as in an [imm+reg] address, an address without
+// brackets such as "jmpl 8+%i7, %g0", or a trap number. The immediate is
+// everything before the last '+', and the register must be given by its
+// number, as in %i6 or %r30, not as %fp or %sp.
+bool SparcAsmParser::isImmPlusReg() {
+  SmallVector<AsmToken, 32> Toks(32);
+  Toks.resize(getLexer().peekTokens(Toks));
+  Toks.insert(Toks.begin(), getLexer().getTok());
+
+  // A register at the start is the [reg+...] form.
+  unsigned RegKind;
+  if (Toks[0].is(AsmToken::Percent) && Toks.size() > 1 &&
+      matchRegisterName(Toks[1], RegKind))
+    return false;
+
+  int Depth = 0;
+  for (size_t I = 0, N = Toks.size(); I < N; ++I) {
+    switch (Toks[I].getKind()) {
+    case AsmToken::LParen:
+      ++Depth;
+      break;
+    case AsmToken::RParen:
+      --Depth;
+      break;
+    case AsmToken::Plus: {
+      if (Depth != 0 || I == 0 || I + 3 >= N ||
+          !Toks[I + 1].is(AsmToken::Percent) ||
+          !(Toks[I + 3].is(AsmToken::RBrac) ||
+            Toks[I + 3].is(AsmToken::Comma) ||
+            Toks[I + 3].is(AsmToken::EndOfStatement)))
+        break;
+      StringRef Name = Toks[I + 2].getString();
+      return Name != "fp" && Name != "sp" &&
+             matchRegisterName(Toks[I + 2], RegKind) &&
+             RegKind == SparcOperand::rk_IntReg;
+    }
+    case AsmToken::Comma:
+      if (Depth == 0)
+        return false;
+      break;
+    case AsmToken::RBrac:
+    case AsmToken::EndOfStatement:
+      return false;
+    default:
+      break;
+    }
+  }
+  return false;
+}
+
+// Drop the "+0" that parsePrimaryExpr left for the register of an imm+reg
+// operand. It is the last thing in the expression, so it is found
+// down the right side.
+const MCExpr *SparcAsmParser::stripImmPlusRegBase(const MCExpr *E) {
+  if (const auto *BE = dyn_cast<MCBinaryExpr>(E)) {
+    if (BE->getOpcode() == MCBinaryExpr::Add &&
+        BE->getRHS() == ImmPlusRegBaseExpr)
+      return BE->getLHS();
+    return MCBinaryExpr::create(BE->getOpcode(), BE->getLHS(),
+                                stripImmPlusRegBase(BE->getRHS()), getContext(),
+                                BE->getLoc());
+  }
+  if (const auto *SE = dyn_cast<MCSpecifierExpr>(E))
+    return MCSpecifierExpr::create(stripImmPlusRegBase(SE->getSubExpr()),
+                                   SE->getSpecifier(), getContext(),
+                                   SE->getLoc());
+  return E;
+}
+
+bool SparcAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
+  // The register of an imm+reg operand.
+  if (ParsingImmPlusReg && getLexer().is(AsmToken::Percent)) {
+    ImmPlusRegBaseStart = getLexer().getLoc();
+    Parser.Lex(); // Eat the '%'.
+    unsigned RegKind;
+    ImmPlusRegBase = matchRegisterName(Parser.getTok(), RegKind);
+    EndLoc = Parser.getTok().getEndLoc();
+    ImmPlusRegBaseEnd = EndLoc;
+    Parser.Lex(); // Eat the register name.
+    ParsingImmPlusReg = false;
+    ImmPlusRegBaseExpr = MCConstantExpr::create(0, getContext());
+    Res = ImmPlusRegBaseExpr;
+    return false;
+  }
+  return getParser().parsePrimaryExpr(Res, EndLoc, nullptr);
+}
+
+// Parse a trap number written as imm+reg, which is accepted when there is no
+// condition code register, into the reg + imm operands of the instruction.
+ParseStatus SparcAsmParser::parseTrapImmPlusReg(OperandVector &Operands) {
+  std::unique_ptr<SparcOperand> Imm;
+  ParsingImmPlusReg = true;
+  ImmPlusRegBase = MCRegister();
+  ParseStatus Res = parseSparcAsmOperand(Imm);
+  ParsingImmPlusReg = false;
+  if (!Res.isSuccess())
+    return Res;
+  if (!Imm->isImm() || !ImmPlusRegBase)
+    return Error(Imm->getStartLoc(), "expected immediate");
+
+  Operands.push_back(
+      SparcOperand::CreateReg(ImmPlusRegBase, SparcOperand::rk_IntReg,
+                              ImmPlusRegBaseStart, ImmPlusRegBaseEnd));
+  Operands.push_back(SparcOperand::CreateToken("+", ImmPlusRegBaseStart));
+  Operands.push_back(SparcOperand::CreateImm(stripImmPlusRegBase(Imm->getImm()),
+                                             Imm->getStartLoc(),
+                                             Imm->getEndLoc()));
+  return ParseStatus::Success;
+}
+
 ParseStatus SparcAsmParser::parseMEMOperand(OperandVector &Operands) {
   SMLoc S, E;
 
   std::unique_ptr<SparcOperand> LHS;
+  ParsingImmPlusReg = isImmPlusReg();
+  ImmPlusRegBase = MCRegister();
   ParseStatus Res = parseSparcAsmOperand(LHS);
+  ParsingImmPlusReg = false;
   if (!Res.isSuccess())
     return Res;
 
-  // Single immediate operand
   if (LHS->isImm()) {
-    Operands.push_back(SparcOperand::MorphToMEMri(Sparc::G0, std::move(LHS)));
+    const MCExpr *Off = LHS->getImm();
+    MCRegister Base = Sparc::G0;
+
+    // [imm+reg]. The register was read as a 0 added to the immediate. With
+    // operators that bind less tightly than '+' before it, or a relocation
+    // specifier such as %lo(sym)+reg, the "+0" ends up further down the right
+    // side of the expression. Drop it, which leaves the immediate. If the
+    // expression was folded, adding 0 did not change its value.
+    if (ImmPlusRegBase) {
+      Off = stripImmPlusRegBase(Off);
+      Base = ImmPlusRegBase;
+    }
+
+    Operands.push_back(SparcOperand::MorphToMEMri(
+        Base,
+        SparcOperand::CreateImm(Off, LHS->getStartLoc(), LHS->getEndLoc())));
     return ParseStatus::Success;
   }
 
@@ -1124,9 +1354,20 @@ ParseStatus SparcAsmParser::parseTailRelocSym(OperandVector &Operands) {
 }
 
 ParseStatus SparcAsmParser::parseMembarTag(OperandVector &Operands) {
+  return parseBarrierMask(Operands, /*LeonStbar=*/false);
+}
+
+ParseStatus SparcAsmParser::parseLeonStbarTag(OperandVector &Operands) {
+  return parseBarrierMask(Operands, /*LeonStbar=*/true);
+}
+
+ParseStatus SparcAsmParser::parseBarrierMask(OperandVector &Operands,
+                                             bool LeonStbar) {
   SMLoc S = Parser.getTok().getLoc();
   const MCExpr *EVal;
   int64_t ImmVal = 0;
+  const int64_t ValidMask =
+      LeonStbar ? SparcBarrier::LeonStbarMask : SparcBarrier::MembarMask;
 
   std::unique_ptr<SparcOperand> Mask;
   ParseStatus Res = parseSparcAsmOperand(Mask);
@@ -1134,27 +1375,30 @@ ParseStatus SparcAsmParser::parseMembarTag(OperandVector &Operands) {
     return Res;
   if (Res.isSuccess()) {
     if (!Mask->isImm() || !Mask->getImm()->evaluateAsAbsolute(ImmVal) ||
-        ImmVal < 0 || ImmVal > 127)
-      return Error(S, "invalid membar mask number");
+        (ImmVal & ~ValidMask))
+      return Error(S, LeonStbar ? "invalid stbar mask number"
+                                : "invalid membar mask number");
   }
 
   while (getLexer().getKind() == AsmToken::Hash) {
     SMLoc TagStart = getLexer().getLoc();
     Parser.Lex(); // Eat the '#'.
     unsigned MaskVal = StringSwitch<unsigned>(Parser.getTok().getString())
-      .Case("LoadLoad", 0x1)
-      .Case("StoreLoad", 0x2)
-      .Case("LoadStore", 0x4)
-      .Case("StoreStore", 0x8)
-      .Case("Lookaside", 0x10)
-      .Case("MemIssue", 0x20)
-      .Case("Sync", 0x40)
-      .Default(0);
+                           .Case("LoadLoad", 0x1)
+                           .Case("StoreLoad", 0x2)
+                           .Case("LoadStore", 0x4)
+                           .Case("StoreStore", 0x8)
+                           .Case("Lookaside", 0x10)
+                           .Case("MemIssue", 0x20)
+                           .Case("Sync", 0x40)
+                           .Case("WriteCombine", LeonStbar ? 0x100 : 0)
+                           .Default(0);
 
     Parser.Lex(); // Eat the identifier token.
 
     if (!MaskVal)
-      return Error(TagStart, "unknown membar tag");
+      return Error(TagStart,
+                   LeonStbar ? "unknown stbar tag" : "unknown membar tag");
 
     ImmVal |= MaskVal;
 
@@ -1255,6 +1499,10 @@ ParseStatus SparcAsmParser::parseCallTarget(OperandVector &Operands) {
     break;
   }
 
+  // An imm+reg address, as in "call 8+%o7", is parsed as a memory operand.
+  if (isImmPlusReg())
+    return ParseStatus::NoMatch;
+
   const MCExpr *DestValue;
   if (getParser().parseExpression(DestValue))
     return ParseStatus::Failure;
@@ -1273,6 +1521,9 @@ ParseStatus SparcAsmParser::parseOperand(OperandVector &Operands,
   // the operand parsing failed.
   if (Res.isSuccess() || Res.isFailure())
     return Res;
+
+  if (Mnemonic == "stbar" && getLexer().is(AsmToken::Hash))
+    return parseLeonStbarTag(Operands);
 
   if (getLexer().is(AsmToken::LBrac)) {
     // Memory operand
@@ -1469,8 +1720,22 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
   StringRef Name = Tok.getString();
   // Register names are case-sensitive, as in GNU as.
   MCRegister Reg = MatchRegisterName(Name);
-  if (!Reg)
+  if (!Reg) {
     Reg = MatchRegisterAltName(Name);
+    // The alternate names of %asr2-%asr6 (%ccr, %asi, %pc and %fprs) are V9
+    // only.
+    if (Reg && !isV9())
+      return SP::NoRegister;
+  }
+
+  // %tick is V9 only. It also matches the privileged register TICK.
+  if (Reg == SP::TICK && !isV9())
+    return SP::NoRegister;
+
+  // %asr1-%asr31 are new in V8. V7 only has %y, which is %asr0.
+  if (Reg != SP::Y && !isV8() &&
+      MRI.getRegClass(SP::ASRRegsRegClassID).contains(Reg))
+    return SP::NoRegister;
 
   if (Reg) {
     // Some registers share a spelling (e.g. "f0" for F0/D0/Q0, "sp" for
@@ -1523,6 +1788,10 @@ MCRegister SparcAsmParser::matchRegisterName(const AsmToken &Tok,
     RegKind = SparcOperand::rk_Special;
     return SP::ICC;
   }
+
+  // The remaining names are V9 only.
+  if (!isV9())
+    return SP::NoRegister;
 
   // JPS1 extension - aliases for ASRs
   // Section 5.2.11 - Ancillary State Registers (ASRs)
@@ -1625,6 +1894,35 @@ SparcAsmParser::adjustPICRelocation(uint16_t RelType, const MCExpr *subExpr) {
   return MCSpecifierExpr::create(subExpr, RelType, getContext());
 }
 
+// The value of a relocation specifier applied to a constant.
+static int64_t foldSpecifier(uint16_t Spec, uint64_t Val) {
+  switch (Spec) {
+  default:
+    return Val;
+  case ELF::R_SPARC_HH22:
+    return (Val >> 42) & 0x3fffff;
+  case ELF::R_SPARC_HI22:
+  case ELF::R_SPARC_LM22:
+    return (Val >> 10) & 0x3fffff;
+  case ELF::R_SPARC_HM10:
+    return (Val >> 32) & 0x3ff;
+  case ELF::R_SPARC_LO10:
+    return Val & 0x3ff;
+  case ELF::R_SPARC_H34:
+    return (Val >> 12) & 0x3fffff;
+  case ELF::R_SPARC_H44:
+    return (Val >> 22) & 0x3fffff;
+  case ELF::R_SPARC_M44:
+    return (Val >> 12) & 0x3ff;
+  case ELF::R_SPARC_L44:
+    return Val & 0xfff;
+  case ELF::R_SPARC_HIX22:
+    return (~Val >> 10) & 0x3fffff;
+  case ELF::R_SPARC_LOX10:
+    return (Val & 0x3ff) | 0x1c00;
+  }
+}
+
 ParseStatus SparcAsmParser::matchSparcAsmModifiers(const MCExpr *&EVal,
                                                    SMLoc &EndLoc) {
   // A relocation specifier is an identifier followed by '('.
@@ -1657,13 +1955,78 @@ ParseStatus SparcAsmParser::matchSparcAsmModifiers(const MCExpr *&EVal,
     break;
   }
 
+  // The location of the '%'.
+  SMLoc Loc = SMLoc::getFromPointer(Tok.getLoc().getPointer() - 1);
   Parser.Lex(); // Eat the identifier.
-  Parser.Lex(); // Eat the LParen token.
+  // Parse only the parenthesized operand. What follows the ')', as in
+  // %lo(sym)+8, is not part of it.
   const MCExpr *subExpr;
-  if (Parser.parseParenExpression(subExpr, EndLoc))
+  if (getParser().parsePrimaryExpr(subExpr, EndLoc, nullptr))
     return ParseStatus::Failure;
 
   EVal = adjustPICRelocation(VK, subExpr);
+  if (getLexer().isNot(AsmToken::Plus) && getLexer().isNot(AsmToken::Minus))
+    return ParseStatus::Success;
+
+  // An expression can be added to or subtracted from the result. A leading
+  // '-' stays with the expression, so that %lo(sym)-8+4 subtracts 4.
+  bool HadImmPlusReg = ParsingImmPlusReg;
+  if (getLexer().is(AsmToken::Plus)) {
+    Parser.Lex();
+    // In [%lo(sym)+%reg], only the register follows.
+    unsigned RegKind;
+    if (ParsingImmPlusReg && getLexer().is(AsmToken::Percent) &&
+        matchRegisterName(getLexer().peekTok(), RegKind)) {
+      const MCExpr *Reg;
+      if (getParser().parseExpression(Reg, EndLoc))
+        return ParseStatus::Failure;
+      EVal = MCBinaryExpr::createAdd(EVal, ImmPlusRegBaseExpr, getContext());
+      return ParseStatus::Success;
+    }
+  }
+  SMLoc RestLoc = getLoc();
+  const MCExpr *Rest;
+  if (getParser().parseExpression(Rest, EndLoc))
+    return ParseStatus::Failure;
+
+  // The register of [%lo(sym)+8+%reg] was read as a 0 added last. Keep it
+  // last, so that it is stripped from the final expression.
+  const MCExpr *Base = nullptr;
+  if (HadImmPlusReg && !ParsingImmPlusReg) {
+    Base = ImmPlusRegBaseExpr;
+    Rest = stripImmPlusRegBase(Rest);
+  }
+
+  int64_t Val;
+  if (subExpr->evaluateAsAbsolute(Val)) {
+    // The operand is a constant: apply the specifier to it and add the rest,
+    // which leaves an ordinary immediate.
+    EVal = MCBinaryExpr::createAdd(
+        Rest, MCConstantExpr::create(foldSpecifier(VK, Val), getContext()),
+        getContext());
+  } else {
+    // The operand is relocatable. Only a constant can be added, and only to
+    // %lo() in 64-bit code that is not PIC, as R_SPARC_OLO10 with the
+    // constant as its secondary addend. The code emitter checks that the
+    // field is a 13-bit immediate.
+    int64_t Addend;
+    if (!Rest->evaluateAsAbsolute(Addend))
+      return Error(RestLoc,
+                   "cannot add a non-constant expression to %" + name + "()");
+    if (VK != ELF::R_SPARC_LO10 || !is64Bit() ||
+        getContext().getObjectFileInfo()->isPositionIndependent())
+      return Error(Loc, "cannot do arithmetic involving %" + name +
+                            "() of a relocatable symbol");
+    if (!isInt<24>(Addend))
+      return Error(RestLoc, "secondary addend of %lo() out of range");
+    EVal = MCSpecifierExpr::create(
+        MCBinaryExpr::createAdd(subExpr,
+                                MCConstantExpr::create(Addend, getContext()),
+                                getContext()),
+        ELF::R_SPARC_OLO10, getContext(), Loc);
+  }
+  if (Base)
+    EVal = MCBinaryExpr::createAdd(EVal, Base, getContext());
   return ParseStatus::Success;
 }
 

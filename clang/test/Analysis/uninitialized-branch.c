@@ -59,3 +59,7 @@ int switch_cond(void) {
       return 6772;
   }
 }
+void double_cond(void) {
+  double d;
+  if (!d) {} //expected-warning {{Branch condition evaluates to a garbage value}}
+}

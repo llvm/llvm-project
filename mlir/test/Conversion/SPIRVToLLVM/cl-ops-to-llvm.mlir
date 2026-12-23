@@ -1,5 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 // CHECK: llvm.func spir_funccc @printf(!llvm.ptr, ...) -> i32 attributes {no_unwind, will_return}
 
@@ -55,6 +55,24 @@ spirv.func @cl_unary_float(%arg0: f32, %arg1: vector<3xf32>) "None" {
   %21 = spirv.CL.trunc %arg0 : f32
   // CHECK: llvm.intr.sin(%{{.*}}) : (vector<3xf32>) -> vector<3xf32>
   %22 = spirv.CL.sin %arg1 : vector<3xf32>
+  // CHECK: llvm.intr.sqrt(%{{.*}}) : (f32) -> f32
+  %23 = spirv.CL.native_sqrt %arg0 : f32
+  // CHECK: llvm.intr.sqrt(%{{.*}}) : (vector<3xf32>) -> vector<3xf32>
+  %24 = spirv.CL.native_sqrt %arg1 : vector<3xf32>
+  // CHECK: llvm.intr.cos(%{{.*}}) : (f32) -> f32
+  %25 = spirv.CL.native_cos %arg0 : f32
+  // CHECK: llvm.intr.exp(%{{.*}}) : (f32) -> f32
+  %26 = spirv.CL.native_exp %arg0 : f32
+  // CHECK: llvm.intr.exp2(%{{.*}}) : (f32) -> f32
+  %27 = spirv.CL.native_exp2 %arg0 : f32
+  // CHECK: llvm.intr.log(%{{.*}}) : (f32) -> f32
+  %28 = spirv.CL.native_log %arg0 : f32
+  // CHECK: llvm.intr.log2(%{{.*}}) : (f32) -> f32
+  %29 = spirv.CL.native_log2 %arg0 : f32
+  // CHECK: llvm.intr.log10(%{{.*}}) : (f32) -> f32
+  %30 = spirv.CL.native_log10 %arg0 : f32
+  // CHECK: llvm.intr.sin(%{{.*}}) : (f32) -> f32
+  %31 = spirv.CL.native_sin %arg0 : f32
   spirv.Return
 }
 
@@ -94,6 +112,15 @@ spirv.func @cl_ldexp(%arg0: f32, %arg1: i32) "None" {
 spirv.func @cl_fma(%arg0: f32, %arg1: f32, %arg2: f32) "None" {
   // CHECK: llvm.intr.fma(%{{.*}}, %{{.*}}, %{{.*}}) : (f32, f32, f32) -> f32
   %0 = spirv.CL.fma %arg0, %arg1, %arg2 : f32
+  spirv.Return
+}
+
+// CHECK-LABEL: @cl_mad
+spirv.func @cl_mad(%arg0: f32, %arg1: vector<3xf16>) "None" {
+  // CHECK: llvm.intr.fmuladd(%{{.*}}, %{{.*}}, %{{.*}}) : (f32, f32, f32) -> f32
+  %0 = spirv.CL.mad %arg0, %arg0, %arg0 : f32
+  // CHECK: llvm.intr.fmuladd(%{{.*}}, %{{.*}}, %{{.*}}) : (vector<3xf16>, vector<3xf16>, vector<3xf16>) -> vector<3xf16>
+  %1 = spirv.CL.mad %arg1, %arg1, %arg1 : vector<3xf16>
   spirv.Return
 }
 

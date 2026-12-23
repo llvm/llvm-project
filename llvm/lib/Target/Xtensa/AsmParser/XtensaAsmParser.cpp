@@ -668,11 +668,17 @@ bool XtensaAsmParser::parseRegister(MCRegister &Reg, SMLoc &StartLoc,
   StartLoc = Tok.getLoc();
   EndLoc = Tok.getEndLoc();
   Reg = Xtensa::NoRegister;
-  StringRef Name = getLexer().getTok().getIdentifier();
 
-  if (!MatchRegisterName(Name) && !MatchRegisterAltName(Name)) {
-    getParser().Lex(); // Eat identifier token.
-    return false;
+  if (Tok.is(AsmToken::Identifier)) {
+    StringRef Name = Tok.getIdentifier();
+
+    Reg = getRegisterByName(Name);
+
+    if (MRI.getRegClass(Xtensa::ARRegClassID).contains(Reg) ||
+        MRI.getRegClass(Xtensa::FPRRegClassID).contains(Reg)) {
+      getParser().Lex(); // Eat identifier token.
+      return false;
+    }
   }
 
   return Error(StartLoc, "invalid register name");
