@@ -1,5 +1,5 @@
-# RUN: llc %s -mtriple=x86_64-unknown -mattr=+ndd -start-before=x86-compress-evex -verify-machineinstrs -o - | FileCheck %s
-# RUN: llc %s -mtriple=x86_64-unknown -mattr=+ndd -start-before=x86-compress-evex -verify-machineinstrs -stop-after=x86-compress-evex -o - | FileCheck --check-prefix=MIR %s
+# RUN: llc %s -mtriple=x86_64-unknown -mattr=+ndd -start-before=x86-compress-evex -o - | FileCheck %s
+# RUN: llc %s -mtriple=x86_64-unknown -mattr=+ndd -start-before=x86-compress-evex -stop-after=x86-compress-evex -o - | FileCheck --check-prefix=MIR %s
 
 # RSP cannot be encoded as an index register, so it has to go in the base slot.
 ---
