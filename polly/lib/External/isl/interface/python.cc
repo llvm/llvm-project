@@ -824,9 +824,6 @@ void python_generator::print_special_constructors(const isl_class &clazz)
  * The functions need to be cast to c_void_p to be able to compare
  * the addresses.
  *
- * Since the isl_id preserves a reference to the Python user object,
- * the reference count of the Python object needs to be incremented.
- *
  * Return None if any of the checks fail.
  * Note that isl_id_get_user returning NULL automatically results in None.
  */
@@ -836,9 +833,7 @@ static const char *const id_user = &R"(
         id_free_user = cast(isl.isl_id_get_free_user(self.ptr), c_void_p)
         if id_free_user.value != free_user.value:
             return None
-        user = isl.isl_id_get_user(self.ptr)
-        pythonapi.Py_IncRef(py_object(user))
-        return user
+        return isl.isl_id_get_user(self.ptr)
 )"[1];
 
 /* Print any special methods of this class that are not

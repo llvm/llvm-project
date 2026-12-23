@@ -22,19 +22,21 @@ isl_ctx *FN(UNION,get_ctx)(__isl_keep UNION *u)
 	return u ? u->space->ctx : NULL;
 }
 
-#undef TYPE
-#define TYPE	UNION
+/* Return the space of "u".
+ */
+static __isl_keep isl_space *FN(UNION,peek_space)(__isl_keep UNION *u)
+{
+	if (!u)
+		return NULL;
+	return u->space;
+}
 
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_space
-#undef FIELD_NAME
-#define FIELD_NAME	space
-#undef PROPERTY
-#define PROPERTY	space
-
-static
-#include "isl_peek_templ.c"
-#include "isl_get_templ.c"
+/* Return a copy of the space of "u".
+ */
+__isl_give isl_space *FN(UNION,get_space)(__isl_keep UNION *u)
+{
+	return isl_space_copy(FN(UNION,peek_space)(u));
+}
 
 /* Return the number of parameters of "u", where "type"
  * is required to be set to isl_dim_param.
@@ -111,6 +113,15 @@ __isl_give UNION *FN(FN(UNION,ZERO),space)(__isl_take isl_space *space
 __isl_give UNION *FN(UNION,ZERO)(__isl_take isl_space *space OPT_TYPE_PARAM)
 {
 	return FN(FN(UNION,ZERO),space)(space OPT_TYPE_ARG(NO_LOC));
+}
+
+__isl_give UNION *FN(UNION,copy)(__isl_keep UNION *u)
+{
+	if (!u)
+		return NULL;
+
+	u->ref++;
+	return u;
 }
 
 /* Do the tuples of "space" correspond to those of the domain of "part"?
@@ -377,10 +388,16 @@ __isl_give UNION *FN(UNION,dup)(__isl_keep UNION *u)
 	return FN(UNION,transform)(u, &control);
 }
 
-#undef TYPE
-#define TYPE	UNION
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give UNION *FN(UNION,cow)(__isl_take UNION *u)
+{
+	if (!u)
+		return NULL;
+
+	if (u->ref == 1)
+		return u;
+	u->ref--;
+	return FN(UNION,dup)(u);
+}
 
 __isl_null UNION *FN(UNION,free)(__isl_take UNION *u)
 {
