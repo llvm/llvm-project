@@ -97,6 +97,9 @@ def ol_device_info_t : Enum {
                   "Maximum size, in bytes, of a synchronous host-to-device "
                   "copy that may be performed as a direct write, or zero if"
                   "not supported. This is a performance hint, not a guarantee">,
+       TaggedEtor<"FREE_MEM_SIZE", "uint64_t",
+                  "The size of global device memory that is currently free, "
+                  "in bytes">,
   ];
   let etors = !listconcat(basic_etors, fp_configs, native_vec_widths,
                           fp_support, basic_etors2);

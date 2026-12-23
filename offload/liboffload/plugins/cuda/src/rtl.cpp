@@ -1392,6 +1392,14 @@ struct CUDADeviceTy : public GenericDeviceTy {
     CUresult Res = cuDeviceTotalMem(&Value, Device);
     return Plugin::check(Res, "error in getDeviceMemorySize %s");
   }
+  Error getDeviceFreeMemorySize(uint64_t &Value) override {
+    if (auto Err = setContext())
+      return Err;
+    size_t Free, Total;
+    CUresult Res = cuMemGetInfo(&Free, &Total);
+    Value = Free;
+    return Plugin::check(Res, "error in cuMemGetInfo: %s");
+  }
 
   /// CUDA-specific functions for getting and setting context limits.
   Error setCtxLimit(CUlimit Kind, uint64_t Value) {

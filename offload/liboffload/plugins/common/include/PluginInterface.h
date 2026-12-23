@@ -949,6 +949,12 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// Get the total device memory size
   virtual Error getDeviceMemorySize(uint64_t &DSize);
 
+  /// Get the size of the device memory that is currently free.
+  virtual Error getDeviceFreeMemorySize(uint64_t &DSize) {
+    return Plugin::error(error::ErrorCode::UNSUPPORTED,
+                         "%s not supported by platform", __func__);
+  }
+
   /// Allocate data on the device or involving the device.
   Expected<void *> dataAlloc(int64_t Size, ol_alloc_type_t Kind,
                              size_t Alignment,

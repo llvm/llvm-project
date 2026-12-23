@@ -163,3 +163,13 @@ TEST_P(olGetDeviceInfoNativeHandleTest, SuccessNativePlatformHandle) {
       Device, OL_DEVICE_INFO_NATIVE_PLATFORM_HANDLE, sizeof(Handle), &Handle));
   ASSERT_NE(Handle, nullptr);
 }
+
+using olGetDeviceInfoFreeMemSizeTest = OffloadDeviceTest;
+OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olGetDeviceInfoFreeMemSizeTest);
+
+TEST_P(olGetDeviceInfoFreeMemSizeTest, Success) {
+  uint64_t Free = 0;
+  ASSERT_SUCCESS_OR_UNSUPPORTED(olGetDeviceInfo(
+      Device, OL_DEVICE_INFO_FREE_MEM_SIZE, sizeof(Free), &Free));
+  ASSERT_GT(Free, 0u);
+}

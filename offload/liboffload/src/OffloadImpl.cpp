@@ -614,6 +614,13 @@ Error olGetDeviceInfoImplDetail(ol_device_handle_t Device,
     return Info.write<uint64_t>(Mem);
   } break;
 
+  case OL_DEVICE_INFO_FREE_MEM_SIZE: {
+    uint64_t Mem;
+    if (auto Err = Device->Device->getDeviceFreeMemorySize(Mem))
+      return Err;
+    return Info.write<uint64_t>(Mem);
+  }
+
   case OL_DEVICE_INFO_DRIVER_ID:
     return Info.write<uint32_t>(Device->Device->getDriverId());
 
