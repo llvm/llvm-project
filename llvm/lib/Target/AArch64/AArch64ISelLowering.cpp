@@ -1109,7 +1109,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
 
   setTargetDAGCombine(ISD::MSTORE);
 
-  setTargetDAGCombine(ISD::MUL);
+  setTargetDAGCombine({ISD::MUL, ISD::MULHS, ISD::MULHU});
 
   setTargetDAGCombine({ISD::SELECT, ISD::VSELECT});
 
@@ -22219,6 +22219,72 @@ static SDValue performMulCombine(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+static bool isKnownNeverSignedMin(SDValue V, SelectionDAG &DAG) {
+  unsigned BitWidth = V.getScalarValueSizeInBits();
+  KnownBits Known = DAG.computeKnownBits(V);
+  // Signed minimum has only the sign bit set. If the sign bit is known 0 or
+  // any lower bit is known 1, no lane can equal INT_MIN.
+  if (Known.isNonNegative() || !Known.One.trunc(BitWidth - 1).isZero())
+    return true;
+  // Handle non-splat constant BUILD_VECTORs where different lanes have
+  // different non-zero lower bits.
+  if (auto *BV = dyn_cast<BuildVectorSDNode>(V)) {
+    APInt SignedMin = APInt::getSignedMinValue(BitWidth);
+    return llvm::all_of(BV->ops(), [&](const SDValue &Op) {
+      if (Op.isUndef())
+        return true;
+      if (auto *C = dyn_cast<ConstantSDNode>(Op))
+        return C->getAPIntValue().sextOrTrunc(BitWidth) != SignedMin;
+      return false;
+    });
+  }
+  return false;
+}
+
+static SDValue performMulHiCombine(SDNode *N, SelectionDAG &DAG,
+                                   TargetLowering::DAGCombinerInfo &DCI,
+                                   const AArch64Subtarget *Subtarget) {
+  // Prefer SVE's native smulh/umulh when available; only rewrite for NEON.
+  if (!Subtarget->isNeonAvailable() ||
+      Subtarget->isSVEorStreamingSVEAvailable())
+    return SDValue();
+
+  EVT VT = N->getValueType(0);
+  if (VT != MVT::v8i16 && VT != MVT::v4i32)
+    return SDValue();
+
+  SDValue LHS = N->getOperand(0);
+  SDValue RHS = N->getOperand(1);
+  bool IsSigned = N->getOpcode() == ISD::MULHS;
+
+  if (IsSigned) {
+    // sqdmulh(a, b) computes floor(2 * a * b / 2^W) and saturates only when
+    // both operands are INT_MIN. Whenever at least one operand cannot be
+    // INT_MIN, ashr(sqdmulh(a, b), 1) == mulhs(a, b).
+    if (!isKnownNeverSignedMin(LHS, DAG) && !isKnownNeverSignedMin(RHS, DAG))
+      return SDValue();
+  } else {
+    // When both operands are known non-negative, mulhu(a, b) == mulhs(a, b)
+    // and sqdmulh(a, b) >= 0, so lshr(sqdmulh(a, b), 1) == mulhu(a, b).
+    if (!DAG.computeKnownBits(LHS).isNonNegative() ||
+        !DAG.computeKnownBits(RHS).isNonNegative())
+      return SDValue();
+  }
+
+  SDLoc DL(N);
+  SDValue Q = DAG.getNode(AArch64ISD::SQDMULH, DL, VT, LHS, RHS);
+  if (DCI.isBeforeLegalizeOps()) {
+    unsigned ShiftOpc = IsSigned ? ISD::SRA : ISD::SRL;
+    EVT ShiftEltVT = DCI.isBeforeLegalize() ? VT.getScalarType() : MVT::i32;
+    SDValue One = DAG.getSplatBuildVector(VT, DL,
+                                          DAG.getConstant(1, DL, ShiftEltVT));
+    return DAG.getNode(ShiftOpc, DL, VT, Q, One);
+  }
+  unsigned ShiftOpc = IsSigned ? AArch64ISD::VASHR : AArch64ISD::VLSHR;
+  return DAG.getNode(ShiftOpc, DL, VT, Q,
+                     DAG.getTargetConstant(1, DL, MVT::i32));
+}
+
 static SDValue performVectorCompareAndMaskUnaryOpCombine(SDNode *N,
                                                          SelectionDAG &DAG) {
   // Take advantage of vector comparisons producing 0 or -1 in each lane to
@@ -27631,6 +27697,27 @@ static SDValue performVectorShiftCombine(SDNode *N,
   unsigned ShiftImm = N->getConstantOperandVal(1);
   assert(OpScalarSize > ShiftImm && "Invalid shift imm");
 
+  SDLoc DL(N);
+  // Fold vashr(vashr(x, c1), c2) -> vashr(x, min(c1 + c2, W - 1)).
+  if (N->getOpcode() == AArch64ISD::VASHR &&
+      Op.getOpcode() == AArch64ISD::VASHR) {
+    unsigned NewShift = std::min(
+        OpScalarSize - 1, ShiftImm + (unsigned)Op.getConstantOperandVal(1));
+    return DCI.DAG.getNode(AArch64ISD::VASHR, DL, N->getValueType(0),
+                           Op.getOperand(0),
+                           DCI.DAG.getTargetConstant(NewShift, DL, MVT::i32));
+  }
+  // Fold vlshr(vlshr(x, c1), c2) -> vlshr(x, c1 + c2) (or 0 if >= W).
+  if (N->getOpcode() == AArch64ISD::VLSHR &&
+      Op.getOpcode() == AArch64ISD::VLSHR) {
+    unsigned NewShift = ShiftImm + (unsigned)Op.getConstantOperandVal(1);
+    if (NewShift >= OpScalarSize)
+      return DCI.DAG.getConstant(0, DL, N->getValueType(0));
+    return DCI.DAG.getNode(AArch64ISD::VLSHR, DL, N->getValueType(0),
+                           Op.getOperand(0),
+                           DCI.DAG.getTargetConstant(NewShift, DL, MVT::i32));
+  }
+
   // Remove sign_extend_inreg (ashr(shl(x)) based on the number of sign bits.
   if (N->getOpcode() == AArch64ISD::VASHR &&
       Op.getOpcode() == AArch64ISD::VSHL &&
@@ -32851,6 +32938,9 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
     return performXorCombine(N, DAG, DCI, Subtarget);
   case ISD::MUL:
     return performMulCombine(N, DAG, DCI, Subtarget);
+  case ISD::MULHS:
+  case ISD::MULHU:
+    return performMulHiCombine(N, DAG, DCI, Subtarget);
   case ISD::SINT_TO_FP:
   case ISD::UINT_TO_FP:
     return performIntToFpCombine(N, DAG, DCI, Subtarget);

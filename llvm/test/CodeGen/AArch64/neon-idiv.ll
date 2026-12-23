@@ -7,9 +7,9 @@ define <4 x i32> @test1(<4 x i32> %a) {
 ; to MULHS due the simplification by multiplying by a magic number
 ; (TargetLowering::BuildSDIV).
 ; CHECK-LABEL: test1:
-; CHECK: smull2 [[SMULL2:(v[0-9]+)]].2d, {{v[0-9]+}}.4s, {{v[0-9]+}}.4s
-; CHECK: smull  [[SMULL:(v[0-9]+)]].2d, {{v[0-9]+}}.2s, {{v[0-9]+}}.2s
-; CHECK: uzp2   [[UZP2:(v[0-9]+).4s]], [[SMULL]].4s, [[SMULL2]].4s
-; CHECK: add    [[ADD:(v[0-9]+.4s)]], [[UZP2]], v0.4s
-; CHECK: sshr   [[SSHR:(v[0-9]+.4s)]], [[ADD]], #2
+; CHECK: sqdmulh [[SQDMULH:(v[0-9]+.4s)]], v0.4s, {{v[0-9]+.4s}}
+; CHECK: ssra    [[SSRA:(v[0-9]+.4s)]], [[SQDMULH]], #1
+; CHECK: sshr    [[SSHR:(v[0-9]+.4s)]], [[SSRA]], #2
+; CHECK: usra    [[SSHR]], [[SSRA]], #31
+; CHECK: mls     v0.4s, [[SSHR]], {{v[0-9]+.4s}}
 }

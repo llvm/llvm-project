@@ -4559,8 +4559,7 @@ entry:
 define <8 x i16> @signbits_vashr(<8 x i16> %a)  {
 ; CHECK-SD-LABEL: signbits_vashr:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sshr v0.8h, v0.8h, #8
-; CHECK-SD-NEXT:    sshr v0.8h, v0.8h, #9
+; CHECK-SD-NEXT:    cmlt v0.8h, v0.8h, #0
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: signbits_vashr:
