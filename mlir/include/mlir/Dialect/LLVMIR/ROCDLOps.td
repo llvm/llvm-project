@@ -2710,9 +2710,9 @@ def ROCDL_DPPUpdateOp : ROCDL_IntrOp<"update.dpp", [], [0],
 
 // PermLaneX16 intrinsic operation
 def ROCDL_PermlaneX16Op : ROCDL_IntrOp<"permlanex16", [], [0],
-    [AllTypesMatch<["res", "old", "src0"]>, AllTypesMatch<["src1", "src2"]>], 1, 0, 0, 0,
+    [AllTypesMatch<["res", "old", "src0"]>], 1, 0, 0, 0,
     [4, 5], ["fi", "boundControl"]>,
-  Arguments<(ins LLVM_Type:$old, LLVM_Type:$src0, LLVM_Type:$src1, LLVM_Type:$src2,
+  Arguments<(ins LLVM_Type:$old, LLVM_Type:$src0, I32:$src1, I32:$src2,
              I1Attr:$fi, I1Attr:$boundControl)> {
   let results = (outs LLVM_Type:$res);
   let assemblyFormat = [{
