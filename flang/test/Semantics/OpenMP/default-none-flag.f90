@@ -1,4 +1,9 @@
 ! RUN: %python %S/../test_errors.py %s %flang -fopenmp -fopenmp-default-none
+! RUN: %flang_fc1 -fsyntax-only -fopenmp %s 2>&1 \
+! RUN:   | FileCheck %s --allow-empty --check-prefix=NO-FLAG
+
+! Without -fopenmp-default-none, none of the errors below are reported.
+! NO-FLAG-NOT: error
 
 ! Test that -fopenmp-default-none behaves as if DEFAULT(NONE) was specified on
 ! all directives that allow the DEFAULT clause.
