@@ -575,7 +575,8 @@ void Symtab::RegisterBacklogEntry(
 
 void Symtab::PreloadSymbols() {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
-  // Deferred symbols aren't needed until a name lookup might find one.
+  // Preloading would undo the deferral.  A name lookup tests the Bloom filter
+  // first, and whatever needs the symbols loads them.
   if (!m_symbols_loaded)
     return;
   InitNameIndexes();
@@ -911,8 +912,6 @@ void Symtab::FindAllSymbolsWithNameAndType(
     return;
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
 
-  // The string table did have a string that matched, but we need to check
-  // the symbols and match the symbol_type if any was given.
   AppendSymbolIndexesWithNameAndType(name, symbol_type, symbol_indexes);
 }
 
@@ -925,8 +924,6 @@ void Symtab::FindAllSymbolsWithNameAndType(
 
   LLDB_SCOPED_TIMER();
 
-  // The string table did have a string that matched, but we need to check
-  // the symbols and match the symbol_type if any was given.
   AppendSymbolIndexesWithNameAndType(name, symbol_type, symbol_debug_type,
                                      symbol_visibility, symbol_indexes);
 }
@@ -954,8 +951,6 @@ Symbol *Symtab::FindFirstSymbolWithNameAndType(ConstString name,
   LLDB_SCOPED_TIMER();
 
   std::vector<uint32_t> matching_indexes;
-  // The string table did have a string that matched, but we need to check
-  // the symbols and match the symbol_type if any was given.
   if (AppendSymbolIndexesWithNameAndType(name, symbol_type, symbol_debug_type,
                                          symbol_visibility, matching_indexes)) {
     std::vector<uint32_t>::const_iterator pos, end = matching_indexes.end();
@@ -1191,6 +1186,11 @@ static Symtab::BloomFilterKind GetBloomFilterKind(lldb::FunctionNameType type) {
   }
 }
 
+// The name indexes that FindFunctionSymbols() searches for each name type: a
+// base or full name lookup searches the full name index, and a base, method or
+// selector lookup searches that type's own index too.  GetBloomFilterMask()
+// must select the filters of the same indexes, or a lookup could skip a name
+// that is in one of them.
 static constexpr uint32_t kTypesLookedUpInFullNames =
     lldb::eFunctionNameTypeBase | lldb::eFunctionNameTypeFull;
 
@@ -1655,11 +1655,11 @@ void Symtab::SavePendingBloomFilter() {
 bool Symtab::LoadBloomFilterFromCache() {
   DataFileCache *cache = GetBloomFilterCacheForObjectFile(m_objfile);
   if (!cache)
-    return false; // Bloom filters are not enabled.
+    return false; // Disabled, or not for this kind of object file.
 
   Log *log = GetLog(LLDBLog::Symbols | LLDBLog::Modules);
-  // Read before the key, so a later change of the symbols' source files is
-  // noticed, see PrepareForNameLookup().
+  // Read the generations before the key, so that PrepareForNameLookup()
+  // notices a later change of the symbols' files or of the language plug-ins.
   const uint32_t sources_generation = m_objfile->GetSymtabSourcesGeneration();
   const uint64_t plugin_generation =
       PluginManager::GetLanguagePluginsGeneration();
@@ -1721,8 +1721,9 @@ bool Symtab::LoadBloomFilterFromCache() {
   }
 
   // MapOrReadCachedData() marked the Bloom filter's file as used, so pruning
-  // keeps it. The symbol table cache file isn't touched, and is pruned if
-  // unused: reparsing is cheap.
+  // keeps it.  The symbol table's cache file isn't read until the symbols are
+  // loaded, so pruning can remove it: a file module's symbols can always be
+  // parsed again.
 
   LLDB_LOG_VERBOSE(
       log,
@@ -1756,10 +1757,10 @@ bool Symtab::PrepareForNameLookup(ConstString name, uint32_t filter_mask) {
   // On the loading thread, the object file looks up names it has added so far.
   if (m_symbols_loaded || IsLoadingSymbolsOnThisThread())
     return true;
-  // If the symbols' source files changed, the filter might not be for them,
-  // and SymtabSourcesChanged() might be waiting for a mutex that this thread
-  // holds. Load instead of trusting the filter. Also if the language plug-ins
-  // changed.
+  // Don't trust the filter if the files that the symbols come from changed:
+  // it might not be for them, and SymtabSourcesChanged() might be waiting for
+  // a mutex that this thread holds.  Nor if the enabled language plug-ins
+  // changed.  Load the symbols instead.
   bool filter_unusable = false;
   {
     // A load locks the module's mutex first, so m_mutex must be unlocked by
@@ -1771,8 +1772,8 @@ bool Symtab::PrepareForNameLookup(ConstString name, uint32_t filter_mask) {
     filter_unusable = m_deferred_sources_generation !=
                       m_objfile->GetSymtabSourcesGeneration();
     // The name indexes use the language plug-ins that are enabled when they
-    // are built, so a filter made for other plug-ins can lack names. Only
-    // check the plug-ins if one has changed, which is rare.
+    // are built, so a filter made for other plug-ins can lack names.  Only
+    // hash the plug-ins if their generation changed, which is rare.
     const uint64_t plugin_generation =
         PluginManager::GetLanguagePluginsGeneration();
     if (plugin_generation != m_deferred_language_plugin_generation) {
@@ -1914,10 +1915,12 @@ void Symtab::LoadDeferredSymbols(const char *caller,
     if (!differences.empty()) {
       const bool loaded_from_cache =
           (GetState() & eSymtabStateLoadedFromCache) != 0;
-      // Rebuild the filter from the symbols loaded now. Keep it, though, if the
-      // symbols' files changed without SymtabSourcesChanged() being called:
-      // the filter is right for the files in its key. Then save a filter for
-      // the new files if there is none.
+      // Replace the filter with one built from the symbols loaded now, unless
+      // the cache key changed since the filter was chosen: the symbols' files
+      // changed without SymtabSourcesChanged() switching filters, or the
+      // enabled language plug-ins changed.  Then the filter may be right for
+      // its own key, so keep it, and save one for the new key if there is
+      // none.
       sources_changed = m_deferred_bloom_filter_key != GetBloomFilterCacheKey();
       replace_bloom_filter = !sources_changed;
       LLDB_LOG(log,

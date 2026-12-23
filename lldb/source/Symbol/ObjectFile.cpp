@@ -802,14 +802,13 @@ Symtab *ObjectFile::GetSymtab(bool can_create) {
     // thread that gets ahold of the symbol table before parsing is done, will
     // not be able to access the symbol table contents since all APIs in Symtab
     // are protected by a mutex in the Symtab object itself.
-    //
-    // Set if the symbols' source files changed before m_symtab was set.
     bool sources_changed = false;
     llvm::call_once(*m_symtab_once_up, [&]() {
       Symtab *symtab = new Symtab(this);
       std::lock_guard<std::recursive_mutex> symtab_guard(symtab->GetMutex());
-      // Decide on deferring before m_symtab is set, so that other threads
-      // don't see the symbol table as loaded.
+      // Decide whether to defer before m_symtab is set.  Other threads test
+      // whether the symbols are loaded before they lock the symbol table's
+      // mutex, and until LoadBloomFilterFromCache() defers them, they are.
       const uint32_t sources_generation = m_symtab_sources_generation;
       const bool deferred = symtab->LoadBloomFilterFromCache();
       delete m_symtab.exchange(symtab);

@@ -323,9 +323,10 @@ public:
   /// taking all the necessary locks and finalizing the symbol table when the
   /// symbol table does get parsed.
   ///
-  /// The symbols may not be loaded yet (see Symtab::AreSymbolsLoaded()): the
-  /// first Symtab method that needs them loads them. Don't call such a method
-  /// with only the symbol table's mutex locked, see Symtab::GetMutex().
+  /// The symbols may not be loaded yet, see Symtab::AreSymbolsLoaded().  The
+  /// first Symtab method that needs them loads them, which locks the module's
+  /// mutex, so don't call such a method with only the symbol table's mutex
+  /// locked, see Symtab::GetMutex().
   ///
   /// \return
   ///     The symbol table for this object file.
@@ -807,17 +808,19 @@ public:
 
   /// Call this after the files that ParseSymtab() parses symbols from change
   /// (see GetSymtabSourcesHash()), e.g. after SymbolVendorELF adds a separate
-  /// debug file's symbol table section. A symbol table whose loading was
-  /// deferred by a Bloom filter for the old files, even one that another
-  /// thread is creating in GetSymtab(), switches to the new files' filter or
-  /// loads the symbols now; see Symtab::SymtabSourcesChanged().
+  /// debug file's symbol table section.  A symbol table whose symbols were
+  /// deferred with a Bloom filter for the old files, even one that another
+  /// thread is creating in GetSymtab(), switches to the new files' filter, or
+  /// loads the symbols if the index cache has none; see
+  /// Symtab::SymtabSourcesChanged().
   ///
-  /// This locks the module's mutex. Don't call it with the symbol table's
-  /// mutex locked unless the module's mutex is locked too.
+  /// This can lock the module's mutex, so don't call it with only the symbol
+  /// table's mutex locked.
   void SymtabSourcesChanged();
 
-  /// Incremented by each call to SymtabSourcesChanged(). A cache key made after
-  /// reading this is for the files that the symbols come from at that point.
+  /// Return the number of SymtabSourcesChanged() calls so far.  Read it before
+  /// making a cache key: if it is the same afterwards, the key is for the
+  /// files that the symbols come from.
   uint32_t GetSymtabSourcesGeneration() const {
     return m_symtab_sources_generation;
   }
@@ -866,8 +869,8 @@ protected:
   /// Owned. Atomic because GetSymtab(/*can_create=*/false) reads it without
   /// synchronizing with the llvm::once_flag below.
   std::atomic<lldb_private::Symtab *> m_symtab = nullptr;
-  /// Incremented by SymtabSourcesChanged(); GetSymtab() uses it to detect a
-  /// change while it decides whether to defer loading the symbols.
+  /// Counts SymtabSourcesChanged() calls, see GetSymtabSourcesGeneration().
+  /// Atomic, as SymtabSourcesChanged() increments it without a lock.
   std::atomic<uint32_t> m_symtab_sources_generation = 0;
   /// We need a llvm::once_flag that we can use to avoid locking the module
   /// lock and deadlocking LLDB. See comments in ObjectFile::GetSymtab() for

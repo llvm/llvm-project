@@ -987,8 +987,8 @@ std::string UseSymtab(Module &module, Symtab &symtab, int way, uint32_t i,
     if (way == 5) {
       module_guard = std::unique_lock<std::recursive_mutex>(module.GetMutex());
       symtab_guard = std::unique_lock<std::recursive_mutex>(symtab.GetMutex());
-      // While loading is deferred, this is the number of symbols that the
-      // Bloom filter's cache file recorded. The loop must see all of them.
+      // While the symbols are deferred, this is the number that the Bloom
+      // filter's cache file recorded.  The loop must see all of them.
       count = symtab.GetNumSymbols();
       if (count != num_symbols)
         return "GetNumSymbols() returned " + std::to_string(count);
@@ -1110,7 +1110,6 @@ protected:
     return llvm::Error::success();
   }
 
-  /// The index cache directory.
   const std::string &GetCacheDir() const { return m_cache_dir; }
 
   size_t m_num_symbols = 0;
@@ -1197,9 +1196,8 @@ public:
     return llvm::Error::success();
   }
 
-  /// Returns a new module for the library, which finds the Bloom filter in the
-  /// cache and defers loading its symbols. Returns null if it didn't defer
-  /// them.
+  /// Returns a new module for the library, whose symbols the cached Bloom
+  /// filter defers, or null if they weren't deferred.
   ModuleSP MakeModule() const {
     ModuleSP module_sp = CachedSymbolsFile::MakeModule();
     ObjectFile *objfile = module_sp->GetObjectFile();
@@ -1422,7 +1420,8 @@ TEST_F(SymtabTest, TestModuleFunctionLookupsWhenDeferred) {
 }
 
 // ELF symbol names can have a version, as in foo@@VERS_1.0, and the name
-// indexes have them without it too.
+// indexes have them without it too.  A deferred module must find what a loaded
+// one finds, with the version or without it.
 TEST_F(SymtabTest, TestVersionedELFNameLookupsWhenDeferred) {
   SubsystemRAII<CPlusPlusLanguage> languages;
   DeferredSymbolsFile file;
@@ -1555,6 +1554,8 @@ Symbols:
 }
 
 namespace {
+/// A symbol file whose AddOrModifySymbols() loads deferred symbols and adds
+/// none.
 class SymbolFileLoadingSymbols : public SymbolFileSymtab {
 public:
   using SymbolFileSymtab::SymbolFileSymtab;
@@ -1580,8 +1581,8 @@ TEST_F(SymtabTest, TestOutOfDateBloomFilterIsReplaced) {
     ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
     ObjectFile *objfile = module_sp->GetObjectFile();
     EXPECT_EQ(objfile->GetSymtab()->GetNumSymbols(), num_symbols - 1);
-    // Loading finds one more symbol than the filter recorded, which the symbol
-    // file didn't add.
+    // The symbol file's AddOrModifySymbols() loads one more symbol than the
+    // filter recorded, which GetSymtab() must not count as one it added.
     SymbolFileLoadingSymbols symbol_file(objfile->shared_from_this());
     Symtab *symtab = symbol_file.GetSymtab();
     ASSERT_NE(symtab, nullptr);
@@ -2333,10 +2334,10 @@ TEST_F(SymtabTest,
 
 // A Mach-O binary has function starts if it has LC_FUNCTION_STARTS or eh_frame,
 // whether the symbols are parsed, come from the symbol table cache, or are
-// deferred. Without them, ObjectFileMachO assumes that a user process binary
-// was stripped and doesn't allow assembly emulation unwind plans, but not other
-// kinds of binaries, like raw images: kernels, kexts and bare board binaries
-// may not have function starts.
+// deferred.  Without them, ObjectFileMachO assumes that a user process binary
+// was stripped, and doesn't allow assembly emulation unwind plans.  It doesn't
+// assume that for other kinds of binaries, like raw images: kernels, kexts and
+// bare board binaries may not have function starts.
 TEST_F(SymtabTest, TestMachOFunctionStartsAndAssemblyEmulation) {
   auto replace_once = [](std::string &yaml, llvm::StringRef from,
                          llvm::StringRef to) {
@@ -2703,7 +2704,7 @@ TEST_F(SymtabTest, TestEntryPointAddressClassIgnoresSymbolFileSymbols) {
         ObjectFile *objfile = module_sp->GetObjectFile();
         Symtab *symtab = objfile->GetSymtab();
         ASSERT_NE(symtab, nullptr);
-        // The Bloom filter's cache file has it, without loading the symbols.
+        // While deferred, the Bloom filter's cache file has the answer.
         EXPECT_EQ(symtab->EntryPointHasNonSyntheticSymbol(), has_entry_symbol);
         EXPECT_EQ(symtab->AreSymbolsLoaded(), mode == eParsed);
 
@@ -2820,6 +2821,7 @@ TEST_F(SymtabTest, TestBloomFilterIsSavedWhenTheNameIndexesAreBuilt) {
               nullptr);
     EXPECT_TRUE(file.HasBloomFilterFile());
   }
+  // The next module defers its symbols with that filter.
   ModuleSP module_sp = file.MakeModule();
   ASSERT_TRUE(module_sp) << "loading the symbols should have been deferred";
   Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
@@ -3122,7 +3124,8 @@ TEST_F(SymtabTest, TestNameLookupAfterTheModuleIsGone) {
   module_sp.reset();
   ASSERT_FALSE(objfile_sp->GetModule());
 
-  // The Bloom filter has function_0, so this loads the symbols.
+  // The Bloom filter has function_0, so this tries to load the symbols, and
+  // leaves the symbol table empty.
   EXPECT_EQ(symtab->FindFirstSymbolWithNameAndType(
                 ConstString("function_0"), eSymbolTypeAny, Symtab::eDebugAny,
                 Symtab::eVisibilityAny),
@@ -3572,7 +3575,7 @@ public:
     return llvm::Error::success();
   }
 
-  /// The debug file's object file for \a module_sp.
+  /// Returns the debug file's object file for \a module_sp.
   ObjectFileSP MakeObjectFile(const ModuleSP &module_sp) const {
     const FileSpec debug_spec(m_path);
     DataExtractorSP data_sp;
@@ -5701,6 +5704,7 @@ TEST_F(SymtabTest, TestLanguagePluginsChangingWhileDeferredLoadsTheSymbols) {
   };
 
   {
+    // Registered and unregistered: the same plug-ins as the filter's.
     ModuleSP module_sp = file.MakeModule();
     ASSERT_TRUE(module_sp);
     Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
@@ -5713,6 +5717,7 @@ TEST_F(SymtabTest, TestLanguagePluginsChangingWhileDeferredLoadsTheSymbols) {
     EXPECT_FALSE(symtab->AreSymbolsLoaded());
   }
   {
+    // A plug-in that stays registered.
     ModuleSP module_sp = file.MakeModule();
     ASSERT_TRUE(module_sp);
     Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
@@ -5727,8 +5732,8 @@ TEST_F(SymtabTest, TestLanguagePluginsChangingWhileDeferredLoadsTheSymbols) {
   }
 }
 
-// The same for the settings that users have: "plugin enable" and "plugin
-// disable" change the enabled language plug-ins without registering any.
+// The same for what users can do: `plugin enable` and `plugin disable` change
+// the enabled language plug-ins without registering any.
 TEST_F(SymtabTest, TestEnablingLanguagePluginsWhileDeferredLoadsTheSymbols) {
   DeferredSymbolsFile file;
   ASSERT_THAT_ERROR(file.Create(10), llvm::Succeeded());

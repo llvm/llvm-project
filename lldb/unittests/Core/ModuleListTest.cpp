@@ -269,8 +269,8 @@ TEST(ModuleListTest, PreloadSymbols) {
       subsystems;
   std::call_once(TestUtilities::g_debugger_initialize_flag,
                  []() { Debugger::Initialize(nullptr); });
-  // With Bloom filters, the first module would save one and the others defer
-  // loading their symbols, which preloading doesn't load. This test is about
+  // With Bloom filters, the first module would save one, and the others would
+  // defer their symbols, which preloading leaves deferred.  This test is about
   // preloading symbols on the thread pool.
   ModuleListProperties &properties =
       ModuleList::GetGlobalModuleListProperties();
@@ -310,7 +310,8 @@ Symbols:
     for (size_t i = 0; i < num_modules; ++i)
       module_list.Append(std::make_shared<Module>(ExpectedFile->moduleSpec()));
 
-    // A module's symbol table exists once its symbols are loaded.
+    // With Bloom filters off, a module's symbol table exists once its symbols
+    // are loaded.
     auto count_loaded = [&module_list] {
       size_t count = 0;
       for (const ModuleSP &module_sp : module_list.Modules())
@@ -326,7 +327,8 @@ Symbols:
 
 // A module whose Bloom filter is cached has its symbols loaded when something
 // needs them, not by preloading: that is what makes attaching to a process
-// with many modules fast.
+// with many modules fast.  Serially and in parallel, with more modules than
+// the thread pool has threads, as in PreloadSymbols.
 TEST(ModuleListTest, PreloadSymbolsLeavesDeferredSymbolsDeferred) {
   SubsystemRAII<FileSystem, HostInfo, ObjectFileELF, SymbolFileSymtab>
       subsystems;

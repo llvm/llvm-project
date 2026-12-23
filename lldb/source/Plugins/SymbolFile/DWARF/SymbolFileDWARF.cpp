@@ -2532,9 +2532,10 @@ void SymbolFileDWARF::PreloadSymbols() {
   // indexing might end up needing to relocate items when DWARF sections are
   // loaded as they might end up getting the section contents which can call
   // ObjectFileELF::RelocateSection() which in turn will ask for the symbol
-  // table and can cause deadlocks. That is for relocatable files, whose symbol
-  // tables are never deferred. With a Bloom filter, the symbols of the others
-  // are loaded when something needs them, which locks the module's mutex.
+  // table and can cause deadlocks.  Relocatable files' symbol tables are never
+  // deferred, so this loads their symbols now.  The indexing tasks must not
+  // load deferred symbols that need the mutex locked below: this thread holds
+  // it while it waits for them.
   GetSymtab();
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   m_index->Preload();

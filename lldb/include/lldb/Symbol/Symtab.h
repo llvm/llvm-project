@@ -41,18 +41,19 @@ public:
   Symtab(ObjectFile *objfile);
   ~Symtab();
 
-  /// Builds the name indexes. Does nothing while the symbols are deferred.
+  /// Build the name indexes, unless the symbols are deferred: until something
+  /// needs them, the Bloom filter answers name lookups.
   void PreloadSymbols();
   void Reserve(size_t count);
   Symbol *Resize(size_t count);
   uint32_t AddSymbol(const Symbol &symbol);
 
-  /// The number of symbols. If loading the symbols is deferred, this is the
-  /// number that the Bloom filter's cache file recorded, and doesn't load them.
-  /// Once they are loaded it is the number that was loaded, which can differ
-  /// (LoadDeferredSymbols() logs that and uses the loaded symbols). So a count
-  /// taken before the symbols were loaded doesn't bound later SymbolAtIndex()
-  /// calls.
+  /// Return the number of symbols.
+  ///
+  /// While the symbols are deferred, this is the number that the Bloom
+  /// filter's cache file recorded, and it doesn't load them.  The number
+  /// loaded can differ (LoadDeferredSymbols() logs that), so a count taken
+  /// before the symbols are loaded doesn't bound later SymbolAtIndex() calls.
   size_t GetNumSymbols() const;
 
   /// Set whether this symbol table has a debug map.
@@ -72,9 +73,9 @@ public:
 
   /// Check if this symbol table has a debug map, see SetHasDebugMap().
   ///
-  /// This, HasSourceFiles(), HasFunctionStarts(),
-  /// EntryPointHasNonSyntheticSymbol() and GetNumSymbols() don't load deferred
-  /// symbols: the Bloom filter's cache file has the answers.
+  /// While the symbols are deferred, this, HasSourceFiles(),
+  /// HasFunctionStarts(), EntryPointHasNonSyntheticSymbol() and GetNumSymbols()
+  /// answer from the Bloom filter's cache file without loading them.
   ///
   /// \return
   ///   True if the object file plug-in found a debug map when it parsed this
@@ -261,7 +262,8 @@ public:
   ///
   /// \return
   ///   True if the symbol table is successfully decoded and can be used,
-  ///   false otherwise. Always false while loading the symbols is deferred.
+  ///   false otherwise.  Always false while the symbols are deferred, as
+  ///   loading them would add them again.
   bool Decode(const DataExtractor &data, lldb::offset_t *offset_ptr);
 
   /// Encode this object into a data encoder object.
@@ -312,8 +314,9 @@ public:
   /// Save the symbol table data out into a cache.
   ///
   /// The symbol table will only be saved to a cache file if caching is enabled.
-  /// It isn't saved if it is incomplete, has no names, or belongs to a memory
-  /// module whose process is gone.
+  /// It isn't saved if it is incomplete, has no names, belongs to a memory
+  /// module whose process is gone, or if the files that the symbols come from
+  /// changed since LoadSymbols() started.
   ///
   /// We cache the contents of the symbol table since symbol tables in LLDB take
   /// some time to initialize. This is due to the many sources for data that are
@@ -366,13 +369,13 @@ public:
   BloomFilters BuildBloomFilters(double false_positive_rate);
 
   /// Call this when the files that the symbols would be parsed from change,
-  /// see ObjectFile::GetSymtabSourcesHash(). If loading the symbols is
-  /// deferred with a Bloom filter for the old files, which could rule out
-  /// names that only the new files have, this switches to the new files'
-  /// filter if the index cache has one, and loads the symbols now otherwise.
+  /// see ObjectFile::GetSymtabSourcesHash().  If the symbols are deferred with
+  /// a Bloom filter for the old files, which could rule out names that only
+  /// the new files have, this switches to the new files' filter if the index
+  /// cache has one, and loads the symbols otherwise.
   ///
-  /// Callers should call ObjectFile::SymtabSourcesChanged() instead, which
-  /// also covers a symbol table that is being created. This locks the module's
+  /// Call ObjectFile::SymtabSourcesChanged() instead, which also covers a
+  /// symbol table that GetSymtab() is still creating.  This locks the module's
   /// mutex, see GetMutex().
   void SymtabSourcesChanged();
 
@@ -462,7 +465,8 @@ protected:
 
   /// Load the symbols if loading them was deferred.  Every method that looks
   /// at or changes the symbols must call this before it locks m_mutex, see
-  /// GetMutex().  On the loading thread this returns straight away, as
+  /// GetMutex(), except a name lookup, which calls PrepareForNameLookup()
+  /// instead.  On the loading thread this returns straight away, as
   /// ObjectFile::ParseSymtab() calls those methods.
   void EnsureSymbolsLoaded(const char *caller = __builtin_FUNCTION()) const {
     if (!m_symbols_loaded && !IsLoadingSymbolsOnThisThread())
@@ -511,10 +515,10 @@ protected:
 
   /// LoadBloomFilterFromCache() sets this to false when it defers loading the
   /// symbols, before ObjectFile::GetSymtab() returns the symbol table.
-  /// SymtabSourcesChanged() can call it again while other threads use the
-  /// symbol table, but only while this is still false, and it changes the
-  /// filter and the m_deferred_* members with m_mutex held. This only becomes
-  /// true, with m_mutex held, once all of the symbols are loaded.
+  /// SymtabSourcesChanged() can call LoadBloomFilterFromCache() again while
+  /// other threads use the symbol table, but only while this is still false,
+  /// and with m_mutex held.  This only becomes true, with m_mutex held, once
+  /// all of the symbols are loaded.
   std::atomic<bool> m_symbols_loaded{true};
 
   /// The thread in LoadDeferredSymbols(), if any.  Set and cleared with
@@ -522,9 +526,8 @@ protected:
   /// that IsLoadingSymbolsOnThisThread() needs no lock.
   std::atomic<std::thread::id> m_loading_thread{std::thread::id()};
 
-  // m_bloom_filters, the m_deferred_* members through
-  // m_deferred_symtab_cache_file, and m_deferred_bloom_filter_key are only set
-  // while loading the symbols is deferred, see ClearDeferredBloomFilter().
+  // m_bloom_filters and the m_deferred_* members are only set while the
+  // symbols are deferred, see ClearDeferredBloomFilter().  m_mutex guards them.
   BloomFilters m_bloom_filters;
 
   uint32_t m_deferred_num_symbols = 0;
@@ -533,10 +536,10 @@ protected:
   bool m_deferred_has_function_starts = false;
   bool m_deferred_entry_point_has_non_synthetic_symbol = false;
 
-  /// ObjectFile::GetSymtabSourcesGeneration() when LoadSymbols() started. The
-  /// cache keys are for the files that the symbols come from now, so saving to
-  /// the cache checks that the files haven't changed since, after making the
-  /// key: SourcesChangedSinceLoad().
+  /// ObjectFile::GetSymtabSourcesGeneration() when LoadSymbols() started.  A
+  /// cache key is for the files that the symbols come from when it is made,
+  /// so a save makes its key and then checks that the files haven't changed
+  /// since, see SourcesChangedSinceLoad().
   uint32_t m_loaded_sources_generation = 0;
 
   /// ObjectFile::GetSymtabSourcesGeneration() when the Bloom filter was chosen.
@@ -553,9 +556,10 @@ protected:
   uint64_t m_deferred_language_plugin_generation = 0;
   uint32_t m_deferred_language_plugins_hash = 0;
 
-  /// The cache that the Bloom filter was loaded from, which a load removes it
-  /// from if the filter is out of date, whatever the settings say by then.
-  /// Index caches are never destroyed, see Module::GetIndexCache().
+  /// The cache that the Bloom filter was loaded from.  If the loaded symbols
+  /// show that the filter is out of date, it is removed from this cache,
+  /// whatever the settings say by then.  Index caches are never destroyed, so
+  /// the pointer stays valid; see Module::GetIndexCache().
   DataFileCache *m_deferred_bloom_filter_cache = nullptr;
 
   std::string m_deferred_bloom_filter_key;
@@ -598,11 +602,15 @@ private:
   void SetStateFlags(lldb::SymtabState state) { m_state.fetch_or(state); }
 
   /// Load the Bloom filters from the index cache and, if they are valid, defer
-  /// loading the symbols until something needs them. Returns true if it did.
+  /// loading the symbols until something needs them.  A corrupt or out of date
+  /// cache file is removed, so that a new one is saved.
   ///
   /// Call this before anything else can use the symbol table: methods that
-  /// see the symbols as loaded don't check again. SymtabSourcesChanged() also
+  /// see the symbols as loaded don't check again.  SymtabSourcesChanged() also
   /// calls it, for a symbol table whose symbols are already deferred.
+  ///
+  /// \return
+  ///     True if loading the symbols is deferred.
   bool LoadBloomFilterFromCache();
 
   /// Load the symbols, saving them and their Bloom filter to the index cache if
@@ -612,8 +620,9 @@ private:
 
   /// Save this symbol table's Bloom filters to the index cache, unless Bloom
   /// filters are disabled for this object file, the symbol table is
-  /// incomplete, the object file has no UUID, the cache already has them, or
-  /// there are no names.
+  /// incomplete, the object file has no UUID, the cache already has them,
+  /// there are no names, or the files that the symbols come from changed
+  /// since LoadSymbols() started.
   ///
   /// Building the filters mostly costs building the name indexes.  If those
   /// aren't built yet, this only encodes the start of the cache file, and
@@ -624,9 +633,9 @@ private:
   /// where it can call into the object file and the module.
   void SaveBloomFilterToCache();
 
-  /// Returns true, and logs that nothing is saved, if the files that the
-  /// symbols come from changed since LoadSymbols() started, so a cache key
-  /// made now isn't the symbols' key. Call it after making the key.
+  /// Return true, and log that nothing is saved, if the files that the symbols
+  /// come from changed since LoadSymbols() started: a cache key made now might
+  /// not be the symbols' key.  Call this after making the key.
   bool SourcesChangedSinceLoad() const;
 
   /// Build and save the Bloom filters that SaveBloomFilterToCache() left
@@ -657,18 +666,21 @@ private:
 
   void ClearDeferredBloomFilter();
 
-  /// Called before looking up \a name in the name indexes, before m_mutex is
-  /// locked, as it might load the symbols.
-  ///
-  /// \return
-  ///   False if the lookup can be skipped: \a name is definitely not in the
-  ///   name indexes that \a filter_mask selects, except perhaps as the name of
-  ///   an undefined symbol that isn't weak, which the filters leave out.
-  ///   Otherwise the symbols are loaded, and the name indexes can be used.
+  /// Load the deferred symbols if \a name might be in the name indexes that
+  /// \a filter_mask selects.  Call this before looking \a name up in those
+  /// indexes, not with only m_mutex locked, as a load locks the module's mutex
+  /// first.  With only m_mutex locked, a call is safe after an earlier call
+  /// returned true.
   ///
   /// \param[in] filter_mask
-  ///   A mask of (1 << BloomFilterKind) values, not a lldb::FunctionNameType
-  ///   mask, see GetBloomFilterMask() in Symtab.cpp.
+  ///     A mask of (1 << BloomFilterKind) values, not a lldb::FunctionNameType
+  ///     mask, see GetBloomFilterMask() in Symtab.cpp.
+  ///
+  /// \return
+  ///     False if the lookup can be skipped: \a name is definitely not in
+  ///     those indexes, except perhaps as the name of an undefined symbol that
+  ///     isn't weak, which the filters leave out.  Otherwise the symbols are
+  ///     loaded, and the name indexes can be used.
   bool PrepareForNameLookup(ConstString name,
                             uint32_t filter_mask = kBloomFilterMaskFullNames);
 

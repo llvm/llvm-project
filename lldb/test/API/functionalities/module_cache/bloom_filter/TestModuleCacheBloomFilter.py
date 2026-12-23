@@ -1,5 +1,4 @@
-"""Test that the symbol table's name Bloom filter in the LLDB index cache avoids
-loading the symbol table for names that aren't in it."""
+"""Test that a module's cached Bloom filters defer loading its symbol table."""
 
 import gc
 import glob
@@ -16,6 +15,8 @@ import time
 
 @requireNotWasm("modules carry no build ID to cache on")
 class ModuleCacheBloomFilterTestcase(TestBase):
+    # Each test gets a build directory, and so an index cache, of its own: the
+    # tests count cache files, and some change the built files.
     SHARED_BUILD_TESTCASE = False
 
     def setUp(self):
@@ -24,6 +25,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.runCmd(
             'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
         )
+        # Bloom filters are on by default, the symbol table cache isn't.
         self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
         self.build()
 
@@ -51,6 +53,8 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test(self):
+        """Test that a.out's symbols stay deferred until a lookup needs them."""
+        # The first session saves the symbol table and its Bloom filter.
         module = self.create_module()
         num_symbols = module.GetNumSymbols()
         self.assertGreater(num_symbols, 0)
@@ -77,11 +81,10 @@ class ModuleCacheBloomFilterTestcase(TestBase):
             self.assertEqual(module.FindSymbols(name).GetSize(), 0, name)
         self.assertEqual(self.get_stats()["totalSymbolTablesLoaded"], 0)
 
-        # printf, which a.out only calls, isn't in the Bloom filter. On ELF it's
-        # an undefined symbol, which refers to another module's symbol; only
-        # weak undefined symbols are in the filter (see
-        # test_weak_undefined_symbol_in_filter). On Mach-O it's a trampoline
-        # symbol, and those aren't in the name indexes at all.
+        # a.out only calls printf, so printf isn't in its Bloom filter.  On ELF
+        # it's an undefined symbol, and the filter has only the weak ones (see
+        # test_weak_undefined_symbol_in_filter).  On Mach-O it's a trampoline
+        # symbol, and the name indexes have none of those.
         self.assertEqual(module.FindSymbols("printf").GetSize(), 0)
         self.assertEqual(self.get_stats()["totalSymbolTablesLoaded"], 0)
 
@@ -105,6 +108,8 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         )
         self.assertEqual(self.get_stats()["totalSymbolTablesLoaded"], 1)
 
+        # Without its Bloom filter, a.out's symbol table loads from the cache,
+        # and the filter is saved again.
         module = symbols = None
         self.delete_target()
         for path in self.get_cache_files("bloomfilter"):
@@ -112,7 +117,6 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         module = self.create_module()
         self.assertEqual(module.FindSymbols("no_such_symbol").GetSize(), 0)
         self.assertEqual(self.get_stats()["totalSymbolTablesLoaded"], 1)
-        # Loading the symbol table from the cache recreates the Bloom filter.
         self.assertEqual(len(self.get_cache_files("bloomfilter")), 1)
 
     def get_a_out_stats(self, stats=None):
@@ -177,7 +181,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @skipIfWindows
     @skipIfRemote
     def test_undefined_symbol_not_in_filter(self):
-        # printf is defined by libc and a.out only calls it, see test().
+        """Test that a.out's Bloom filter rules out printf, which it calls."""
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
         self.assertEqual(len(self.get_cache_files("bloomfilter")), 1)
@@ -188,8 +192,10 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(module.FindSymbols("printf").GetSize(), 0)
         self.assertFalse(self.is_a_out_symtab_loaded())
 
-        # Calling printf in an expression doesn't load a.out's symbols either.
-        # Break on exit, not main, whose name is in a.out's Bloom filter.
+        # An expression that calls printf doesn't match it in a.out's filter
+        # either.
+        # Break on exit, not main, whose name is in a.out's Bloom filter: that
+        # breakpoint would load a.out's symbols.
         log_path = self.getBuildArtifact("symtab.log")
         self.runCmd("breakpoint set -n exit")
         self.runCmd("run")
@@ -211,6 +217,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipUnlessDarwin
     def test_debug_map_while_deferred(self):
+        """Test that a deferred a.out finds its debug info by its debug map."""
         # Without a dSYM, a.out's debug info is in the .o files that its debug
         # map (N_OSO symbols) names. While a.out's symbols are deferred, the
         # Bloom filter's cache file answers HasDebugMap(), and a wrong answer
@@ -240,6 +247,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_weak_undefined_symbol_in_filter(self):
+        """Test that lookups find a weak undefined symbol while deferred."""
         # bloom_filter_undefined_symbol is a weak undefined symbol in a.out. An
         # expression that uses it gets a null address only if a lookup finds
         # it, so unlike other undefined symbols, its name is in the Bloom filter
@@ -267,7 +275,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_without_index_cache(self):
-        # Bloom filters are cached even if symbol tables are not.
+        """Test that Bloom filters work without the symbol table cache."""
         self.runCmd("settings set symbols.lldb-index-cache.type.symtab false")
         module = self.create_module()
         num_symbols = module.GetNumSymbols()
@@ -285,6 +293,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(self.get_stats()["totalSymbolTablesLoaded"], 1)
         self.assertEqual(len(self.get_cache_files("symtab")), 0)
 
+        # With bloom-filter false, no filter is saved.
         module = None
         self.delete_target()
         for path in self.get_cache_files("bloomfilter"):
@@ -297,7 +306,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_force_disable(self):
-        # Bloom filters are cached by default, but not with force-disable.
+        """Test that the force-disable setting saves no Bloom filter."""
         self.runCmd("settings set symbols.lldb-index-cache.force-disable true")
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
@@ -307,6 +316,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_language_plugins_select_the_filter_file(self):
+        """Test that each set of language plugins has its own filter file."""
         # The language plugins decide which names are indexed, and so are in
         # the Bloom filter, so an LLDB with different plugins uses its own
         # filter file. Turn off the symbol table cache so that the filter is
@@ -330,6 +340,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         filter_files = self.get_cache_files("bloomfilter")
         self.assertEqual(len(filter_files), 2)
         self.assertIn(all_plugins_filter_file, filter_files)
+        # The next session with the plugin disabled uses the new filter.
         module = None
         self.delete_target()
         module = self.create_module()
@@ -348,15 +359,16 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_signature_mismatch(self):
+        """Test that cache files with the wrong signature are replaced."""
         log_path = self.getBuildArtifact("symtab.log")
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
 
-        # Change a byte of the UUID in each cache file's signature. The Bloom
-        # filter file starts with a 4 byte version, a 4 byte symbol count and
-        # 4 bytes of flags, the symbol table file with the signature. The
-        # signature starts with one byte for the kind of the entry and one for
-        # the size of the UUID.
+        # Flip a byte of the UUID in each cache file's signature, which starts
+        # with a byte for the kind of entry and one for the UUID's size.  The
+        # signature is at offset 12 in the Bloom filter file, after a 4 byte
+        # version, symbol count and flags, and at offset 0 in the symbol table
+        # file.
         for kind, offset in [("bloomfilter", 12), ("symtab", 0)]:
             paths = self.get_cache_files(kind)
             self.assertEqual(len(paths), 1)
@@ -383,6 +395,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(len(self.get_cache_files("bloomfilter")), 1)
         self.assertEqual(len(self.get_cache_files("symtab")), 1)
 
+        # The next session uses the new files.
         module = None
         self.delete_target()
         module = self.create_module()
@@ -392,6 +405,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_symbol_count_mismatch_is_logged(self):
+        """Test that a wrong recorded symbol count is logged when loading."""
         log_path = self.getBuildArtifact("symtab.log")
         module = self.create_module()
         num_symbols = module.GetNumSymbols()
@@ -449,14 +463,16 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_empty_file_is_replaced(self):
+        """Test that an empty Bloom filter file is replaced."""
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
         paths = self.get_cache_files("bloomfilter")
         self.assertEqual(len(paths), 1)
 
-        # An empty Bloom filter file can't be used. The cache never replaces a
-        # file that exists, so it is removed and a new one is saved when the
-        # symbol table is loaded.
+        # An empty Bloom filter file can't be used, and the cache never replaces
+        # a file, so MapOrReadCachedData() removes it.  The session loads the
+        # symbols from the symbol table cache, with their name indexes, and
+        # saves a new filter.
         open(paths[0], "w").close()
         module = None
         self.delete_target()
@@ -466,6 +482,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(len(paths), 1)
         self.assertGreater(os.path.getsize(paths[0]), 0)
 
+        # The next session defers the symbols with the new filter.
         module = None
         self.delete_target()
         module = self.create_module()
@@ -475,6 +492,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_cache_files_are_marked_used(self):
+        """Test that a deferred session marks only the filter's file used."""
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
         [symtab_path] = self.get_cache_files("symtab")
@@ -486,9 +504,9 @@ class ModuleCacheBloomFilterTestcase(TestBase):
             os.utime(path, (old_atime, os.stat(path).st_mtime))
 
         # A module that only uses the Bloom filter marks just the filter's file
-        # used. If no session needs the symbols for long enough, pruning removes
-        # the symbol table's file, and parsing the binary again is cheap.
-        # (Memory modules differ, see MemoryModuleSymtabCacheTest.)
+        # used.  Pruning can then remove the symbol table's file, as a.out's
+        # symbols can always be parsed again.  (Memory modules differ, see
+        # MemoryModuleSymtabCacheTest.)
         module = None
         self.delete_target()
         module = self.create_module()
@@ -502,6 +520,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipIfWindows
     def test_setting_and_logging(self):
+        """Test the bloom-filter setting and the Bloom filter log messages."""
         log_path = self.getBuildArtifact("symtab.log")
 
         def enable_log(category="symbol", verbose=False):
@@ -515,6 +534,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
             with open(log_path) as f:
                 return f.read()
 
+        # The first session parses the symbols and saves a Bloom filter.
         enable_log(verbose=True)
         module = self.create_module()
         self.assertGreater(module.GetNumSymbols(), 0)
@@ -523,6 +543,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertNotIn("from the index cache", text)
         self.assertNotIn("loaded the Bloom filter", text)
 
+        # The next session defers them until a lookup of main.
         module = None
         self.delete_target()
         enable_log(verbose=True)
@@ -583,6 +604,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertNotIn("loaded the Bloom filter", text)
         self.assertNotIn("positive match", text)
 
+        # With bloom-filter false, the cached filter isn't loaded.
         module = None
         self.delete_target()
         self.runCmd("settings set symbols.lldb-index-cache.type.bloom-filter false")
@@ -592,6 +614,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertEqual(self.get_stats()["totalSymbolTablesLoaded"], 1)
         self.assertNotIn("loaded the Bloom filter", read_log())
 
+        # Nor is a new filter saved.
         module = None
         self.delete_target()
         for path in self.get_cache_files("bloomfilter"):
@@ -600,6 +623,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
         self.assertGreater(module.GetNumSymbols(), 0)
         self.assertEqual(len(self.get_cache_files("bloomfilter")), 0)
 
+        # The messages are in the "lldb module" log channel too.
         module = None
         self.delete_target()
         self.runCmd("settings set symbols.lldb-index-cache.type.bloom-filter true")
@@ -611,6 +635,7 @@ class ModuleCacheBloomFilterTestcase(TestBase):
     @no_debug_info_test
     @skipUnlessDarwin
     def test_dsym_with_different_segment_addresses(self):
+        """Test that deferred and parsed symbols match with a slid dSYM."""
         # When a dSYM's segment addresses differ from its binary's, as for a
         # binary in the shared cache, LLDB installs the dSYM's addresses over
         # the binary's sections. Parsing the binary's symbol table needs the
