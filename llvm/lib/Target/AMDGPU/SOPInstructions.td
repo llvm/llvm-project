@@ -1763,11 +1763,6 @@ def S_SETPRIO : SOPP_Pseudo <"s_setprio", (ins i16imm:$simm16), "$simm16",
   [(int_amdgcn_s_setprio timm:$simm16)]> {
 }
 
-def S_SETPRIO_INC_WG : SOPP_Pseudo <"s_setprio_inc_wg", (ins i16imm:$simm16), "$simm16",
-  [(int_amdgcn_s_setprio_inc_wg timm:$simm16)]> {
-  let SubtargetPredicate = HasSetPrioIncWgInst;
-}
-
 def S_GET_SHADER_CYCLES_U64 : SOP1_64_0 <"s_get_shader_cycles_u64",
   [(set i64:$sdst, (readcyclecounter))]> {
   let SubtargetPredicate = HasSGetShaderCyclesInst;
@@ -3075,7 +3070,6 @@ defm S_WAIT_XCNT      : SOPP_Real_32_gfx12<0x045>;
 // SOPP - GFX1250, GFX13
 //===----------------------------------------------------------------------===//
 
-defm S_SETPRIO_INC_WG : SOPP_Real_32_gfx12_gfx13<0x03e>;
 defm S_WAIT_ASYNCCNT  : SOPP_Real_32_gfx12_gfx13<0x04a>;
 defm S_WAIT_TENSORCNT : SOPP_Real_32_gfx12_gfx13<0x04b>;
 
