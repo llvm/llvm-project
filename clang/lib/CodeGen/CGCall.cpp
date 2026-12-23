@@ -343,6 +343,28 @@ static CallingConv getCallingConventionForDecl(const ObjCMethodDecl *D,
   return CC_C;
 }
 
+/// Collect grid-constant argument indices separately from the source function
+/// type, so functions with different grid-constant parameters do not share ABI
+/// information. Host stubs retain their normal argument classification.
+static SmallVector<unsigned, 4> getGridConstantArgs(CodeGenModule &CGM,
+                                                    const FunctionDecl *FD,
+                                                    unsigned PrefixArgs) {
+  SmallVector<unsigned, 4> Args;
+  if (!FD || !CGM.getLangOpts().CUDAIsDevice ||
+      !CGM.getTarget().getTriple().isNVPTX() || !FD->hasAttr<CUDAGlobalAttr>())
+    return Args;
+
+  unsigned ArgIndex = PrefixArgs;
+  for (const ParmVarDecl *Param : FD->parameters()) {
+    if (Param->hasAttr<CUDAGridConstantAttr>())
+      Args.push_back(ArgIndex);
+    ++ArgIndex;
+    if (Param->hasAttr<PassObjectSizeAttr>())
+      ++ArgIndex;
+  }
+  return Args;
+}
+
 /// Arrange the argument and result information for a call to an
 /// unknown C++ non-static member function of the given abstract type.
 /// (A null RD means we don't have any meaningful "this" argument type,
@@ -363,10 +385,11 @@ CodeGenTypes::arrangeCXXMethodType(const CXXRecordDecl *RD,
   RequiredArgs required = RequiredArgs::forPrototypePlus(
       CanonicalFTP.getTypePtr(), argTypes.size());
   appendParameterTypes(*this, argTypes, paramInfos, CanonicalFTP);
+  FnInfoOpts opts = FnInfoOpts::IsInstanceMethod;
+  opts |= FnInfoOpts::IsFunctionDeclaration;
   return arrangeLLVMFunctionInfo(
-      CanonicalFTP->getReturnType().getUnqualifiedType(),
-      FnInfoOpts::IsInstanceMethod, argTypes, CanonicalFTP->getExtInfo(),
-      paramInfos, required, MD);
+      CanonicalFTP->getReturnType().getUnqualifiedType(), opts, argTypes,
+      CanonicalFTP->getExtInfo(), paramInfos, required, MD);
 }
 
 /// Set calling convention for CUDA/HIP kernel.
@@ -403,9 +426,10 @@ CodeGenTypes::arrangeCXXMethodDeclaration(const CXXMethodDecl *MD) {
   ExtParameterInfoList paramInfos;
   appendParameterTypes(*this, argTypes, paramInfos, prototype);
   return arrangeLLVMFunctionInfo(
-      prototype->getReturnType().getUnqualifiedType(), FnInfoOpts::None,
-      argTypes, prototype->getExtInfo(), paramInfos,
-      RequiredArgs::forPrototypePlus(prototype.getTypePtr(), 0), MD);
+      prototype->getReturnType().getUnqualifiedType(),
+      FnInfoOpts::IsFunctionDeclaration, argTypes, prototype->getExtInfo(),
+      paramInfos, RequiredArgs::forPrototypePlus(prototype.getTypePtr(), 0),
+      MD);
 }
 
 bool CodeGenTypes::inheritingCtorHasParams(
@@ -563,9 +587,9 @@ CodeGenTypes::arrangeFunctionDeclaration(const GlobalDecl GD) {
   // When declaring a function without a prototype, always use a
   // non-variadic type.
   if (CanQual<FunctionNoProtoType> noProto = FTy.getAs<FunctionNoProtoType>()) {
-    return arrangeLLVMFunctionInfo(noProto->getReturnType(), FnInfoOpts::None,
-                                   {}, noProto->getExtInfo(), {},
-                                   RequiredArgs::All, FD);
+    return arrangeLLVMFunctionInfo(
+        noProto->getReturnType(), FnInfoOpts::IsFunctionDeclaration, {},
+        noProto->getExtInfo(), {}, RequiredArgs::All, FD);
   }
 
   CanQual<FunctionProtoType> FTP = FTy.castAs<FunctionProtoType>();
@@ -573,8 +597,8 @@ CodeGenTypes::arrangeFunctionDeclaration(const GlobalDecl GD) {
   ExtParameterInfoList paramInfos;
   appendParameterTypes(*this, argTypes, paramInfos, FTP);
   return arrangeLLVMFunctionInfo(FTP->getReturnType().getUnqualifiedType(),
-                                 FnInfoOpts::None, argTypes, FTP->getExtInfo(),
-                                 paramInfos,
+                                 FnInfoOpts::IsFunctionDeclaration, argTypes,
+                                 FTP->getExtInfo(), paramInfos,
                                  RequiredArgs::forPrototypePlus(FTP, 0), FD);
 }
 
@@ -859,7 +883,7 @@ const CGFunctionInfo &CodeGenTypes::arrangeCall(const CGFunctionInfo &signature,
       signature.isInstanceMethod(), signature.isChainCall(),
       signature.isDelegateCall(), X86ABIAVXLevel, signature.getExtInfo(),
       paramInfos, signature.getRequiredArgs(), signature.getReturnType(),
-      argTypes);
+      argTypes, signature.getGridConstantArgs());
   return *newFI;
 }
 
@@ -1110,10 +1134,16 @@ const CGFunctionInfo &CodeGenTypes::arrangeLLVMFunctionInfo(
   bool isDelegateCall =
       (opts & FnInfoOpts::IsDelegateCall) == FnInfoOpts::IsDelegateCall;
   unsigned X86ABIAVXLevel = CGM.getABIInfo().getX86ABIAVXLevel(ABIInfoFD, info);
+  // ABIInfoFD can describe the caller when arranging calls. Only use its
+  // parameter attributes when arranging that declaration.
+  bool isFunctionDeclaration = (opts & FnInfoOpts::IsFunctionDeclaration) ==
+                               FnInfoOpts::IsFunctionDeclaration;
+  auto gridConstantArgs = getGridConstantArgs(
+      CGM, isFunctionDeclaration ? ABIInfoFD : nullptr, isInstanceMethod);
 
   const CGFunctionInfo *newFI = findOrInsertCGFunctionInfo(
       isInstanceMethod, isChainCall, isDelegateCall, X86ABIAVXLevel, info,
-      paramInfos, required, resultType, argTypes);
+      paramInfos, required, resultType, argTypes, gridConstantArgs);
   return *newFI;
 }
 
@@ -1122,11 +1152,11 @@ CGFunctionInfo *CodeGenTypes::findOrInsertCGFunctionInfo(
     unsigned X86ABIAVXLevel, const FunctionType::ExtInfo &info,
     ArrayRef<FunctionProtoType::ExtParameterInfo> paramInfos,
     RequiredArgs required, CanQualType resultType,
-    ArrayRef<CanQualType> argTypes) {
+    ArrayRef<CanQualType> argTypes, ArrayRef<unsigned> gridConstantArgs) {
   llvm::FoldingSetNodeID ID;
   CGFunctionInfo::Profile(ID, isInstanceMethod, isChainCall, isDelegateCall,
                           X86ABIAVXLevel, info, paramInfos, required,
-                          resultType, argTypes);
+                          resultType, argTypes, gridConstantArgs);
 
   llvm::FoldingSetInsertToken InsertToken;
   CGFunctionInfo *FI = FunctionInfos.lookup(ID, InsertToken);
@@ -1138,7 +1168,7 @@ CGFunctionInfo *CodeGenTypes::findOrInsertCGFunctionInfo(
   // Construct the function info.  We co-allocate the ArgInfos.
   FI = CGFunctionInfo::create(CC, isInstanceMethod, isChainCall, isDelegateCall,
                               X86ABIAVXLevel, info, paramInfos, resultType,
-                              argTypes, required);
+                              argTypes, required, gridConstantArgs);
   FunctionInfos.insert(FI, InsertToken);
 
   bool inserted = FunctionsBeingProcessed.insert(FI).second;
@@ -1196,13 +1226,18 @@ CGFunctionInfo *CGFunctionInfo::create(
     unsigned llvmCC, bool instanceMethod, bool chainCall, bool delegateCall,
     unsigned X86ABIAVXLevel, const FunctionType::ExtInfo &info,
     ArrayRef<ExtParameterInfo> paramInfos, CanQualType resultType,
-    ArrayRef<CanQualType> argTypes, RequiredArgs required) {
+    ArrayRef<CanQualType> argTypes, RequiredArgs required,
+    ArrayRef<unsigned> gridConstantArgs) {
   assert(paramInfos.empty() || paramInfos.size() == argTypes.size());
   assert(!required.allowsOptionalArgs() ||
          required.getNumRequiredArgs() <= argTypes.size());
+  assert(llvm::all_of(gridConstantArgs, [&](unsigned ArgIndex) {
+    return ArgIndex < argTypes.size();
+  }));
 
-  void *buffer = operator new(totalSizeToAlloc<ArgInfo, ExtParameterInfo>(
-      argTypes.size() + 1, paramInfos.size()));
+  void *buffer = operator new(
+      totalSizeToAlloc<ArgInfo, ExtParameterInfo, unsigned>(
+          argTypes.size() + 1, paramInfos.size(), gridConstantArgs.size()));
 
   CGFunctionInfo *FI = new (buffer) CGFunctionInfo();
   FI->CallingConvention = llvmCC;
@@ -1223,6 +1258,7 @@ CGFunctionInfo *CGFunctionInfo::create(
   FI->ArgStruct = nullptr;
   FI->ArgStructAlign = 0;
   FI->NumArgs = argTypes.size();
+  FI->NumGridConstantArgs = gridConstantArgs.size();
   FI->HasExtParameterInfos = !paramInfos.empty();
   FI->getArgsBuffer()[0].type = resultType;
   FI->MaxVectorWidth = 0;
@@ -1230,6 +1266,7 @@ CGFunctionInfo *CGFunctionInfo::create(
     FI->getArgsBuffer()[i + 1].type = argTypes[i];
   for (unsigned i = 0, e = paramInfos.size(); i != e; ++i)
     FI->getExtParameterInfosBuffer()[i] = paramInfos[i];
+  llvm::copy(gridConstantArgs, FI->getTrailingObjects<unsigned>());
   return FI;
 }
 
@@ -2270,6 +2307,27 @@ static void AddAttributesFromFunctionProtoType(ASTContext &Ctx,
     FuncAttrs.addAttribute("aarch64_out_zt0");
   if (FunctionType::getArmZT0State(SMEBits) == FunctionType::ARM_InOut)
     FuncAttrs.addAttribute("aarch64_inout_zt0");
+
+  unsigned RISCVBits = FPT->getRISCVAttributes();
+  switch (FunctionType::getRISCVXsfmmState(RISCVBits)) {
+  case FunctionType::RISCVNone:
+    break;
+  case FunctionType::RISCVIn:
+    FuncAttrs.addAttribute("riscv_in");
+    break;
+  case FunctionType::RISCVOut:
+    FuncAttrs.addAttribute("riscv_out");
+    break;
+  case FunctionType::RISCVInOut:
+    FuncAttrs.addAttribute("riscv_inout");
+    break;
+  case FunctionType::RISCVPreserves:
+    FuncAttrs.addAttribute("riscv_preserves");
+    break;
+  case FunctionType::RISCVNew:
+    FuncAttrs.addAttribute("riscv_new");
+    break;
+  }
 }
 
 static void AddAttributesFromOMPAssumes(llvm::AttrBuilder &FuncAttrs,
@@ -2352,17 +2410,53 @@ addMergableDefaultFunctionAttributes(const CodeGenOptions &CodeGenOpts,
                        FuncAttrs);
 }
 
+static void addZeroCallUsedRegsAttr(const CodeGenOptions &CodeGenOpts,
+                                    llvm::AttrBuilder &FuncAttrs) {
+  switch (CodeGenOpts.getZeroCallUsedRegs()) {
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::Skip:
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::UsedGPRArg:
+    FuncAttrs.addAttribute("zero-call-used-regs", "used-gpr-arg");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::UsedGPR:
+    FuncAttrs.addAttribute("zero-call-used-regs", "used-gpr");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::UsedArg:
+    FuncAttrs.addAttribute("zero-call-used-regs", "used-arg");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::Used:
+    FuncAttrs.addAttribute("zero-call-used-regs", "used");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::AllGPRArg:
+    FuncAttrs.addAttribute("zero-call-used-regs", "all-gpr-arg");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::AllGPR:
+    FuncAttrs.addAttribute("zero-call-used-regs", "all-gpr");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::AllArg:
+    FuncAttrs.addAttribute("zero-call-used-regs", "all-arg");
+    break;
+  case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::All:
+    FuncAttrs.addAttribute("zero-call-used-regs", "all");
+    break;
+  }
+}
+
+static void addOptimizeForSizeAttrs(const CodeGenOptions &CodeGenOpts,
+                                    llvm::AttrBuilder &FuncAttrs) {
+  if (CodeGenOpts.OptimizeSize)
+    FuncAttrs.addAttribute(llvm::Attribute::OptimizeForSize);
+  if (CodeGenOpts.OptimizeSize == 2)
+    FuncAttrs.addAttribute(llvm::Attribute::MinSize);
+}
+
 static void getTrivialDefaultFunctionAttributes(
     StringRef Name, bool HasOptnone, const CodeGenOptions &CodeGenOpts,
     const LangOptions &LangOpts, bool AttrOnCallSite,
     llvm::AttrBuilder &FuncAttrs) {
   // OptimizeNoneAttr takes precedence over -Os or -Oz. No warning needed.
-  if (!HasOptnone) {
-    if (CodeGenOpts.OptimizeSize)
-      FuncAttrs.addAttribute(llvm::Attribute::OptimizeForSize);
-    if (CodeGenOpts.OptimizeSize == 2)
-      FuncAttrs.addAttribute(llvm::Attribute::MinSize);
-  }
+  if (AttrOnCallSite && !HasOptnone)
+    addOptimizeForSizeAttrs(CodeGenOpts, FuncAttrs);
 
   if (CodeGenOpts.DisableRedZone)
     FuncAttrs.addAttribute(llvm::Attribute::NoRedZone);
@@ -2393,9 +2487,6 @@ static void getTrivialDefaultFunctionAttributes(
                                  CodeGenOpts.getFramePointer()));
     }
 
-    if (CodeGenOpts.LessPreciseFPMAD)
-      FuncAttrs.addAttribute("less-precise-fpmad", "true");
-
     if (CodeGenOpts.NullPointerIsValid)
       FuncAttrs.addAttribute(llvm::Attribute::NullPointerIsValid);
 
@@ -2421,6 +2512,11 @@ static void getTrivialDefaultFunctionAttributes(
       FuncAttrs.addAttribute("prefer-vector-width",
                              CodeGenOpts.PreferVectorWidth);
 
+    if (CodeGenOpts.LoopAlignment) {
+      FuncAttrs.addAttribute("align-loops",
+                             llvm::utostr(CodeGenOpts.LoopAlignment));
+    }
+
     if (CodeGenOpts.StackRealignment)
       FuncAttrs.addAttribute("stackrealign");
     if (CodeGenOpts.Backchain)
@@ -2430,37 +2526,6 @@ static void getTrivialDefaultFunctionAttributes(
 
     if (CodeGenOpts.SpeculativeLoadHardening)
       FuncAttrs.addAttribute(llvm::Attribute::SpeculativeLoadHardening);
-
-    // Add zero-call-used-regs attribute.
-    switch (CodeGenOpts.getZeroCallUsedRegs()) {
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::Skip:
-      FuncAttrs.removeAttribute("zero-call-used-regs");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::UsedGPRArg:
-      FuncAttrs.addAttribute("zero-call-used-regs", "used-gpr-arg");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::UsedGPR:
-      FuncAttrs.addAttribute("zero-call-used-regs", "used-gpr");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::UsedArg:
-      FuncAttrs.addAttribute("zero-call-used-regs", "used-arg");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::Used:
-      FuncAttrs.addAttribute("zero-call-used-regs", "used");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::AllGPRArg:
-      FuncAttrs.addAttribute("zero-call-used-regs", "all-gpr-arg");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::AllGPR:
-      FuncAttrs.addAttribute("zero-call-used-regs", "all-gpr");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::AllArg:
-      FuncAttrs.addAttribute("zero-call-used-regs", "all-arg");
-      break;
-    case llvm::ZeroCallUsedRegs::ZeroCallUsedRegsKind::All:
-      FuncAttrs.addAttribute("zero-call-used-regs", "all");
-      break;
-    }
   }
 
   if (LangOpts.assumeFunctionsAreConvergent()) {
@@ -2547,6 +2612,9 @@ void CodeGen::mergeDefaultFunctionDefinitionAttributes(
   ::getTrivialDefaultFunctionAttributes(F.getName(), F.hasOptNone(),
                                         CodeGenOpts, LangOpts,
                                         /*AttrOnCallSite=*/false, FuncAttrs);
+  if (!F.hasOptNone())
+    addOptimizeForSizeAttrs(CodeGenOpts, FuncAttrs);
+  addZeroCallUsedRegsAttr(CodeGenOpts, FuncAttrs);
 
   if (!WillInternalize && F.isInterposable()) {
     // Do not promote "dynamic" denormal-fp-math to this translation unit's
@@ -2603,10 +2671,16 @@ void CodeGenModule::getDefaultFunctionAttributes(StringRef Name,
     addMergableDefaultFunctionAttributes(CodeGenOpts, FuncAttrs);
 }
 
+void CodeGenModule::addOptimizeForSizeAttrs(llvm::AttrBuilder &Attrs) const {
+  ::addOptimizeForSizeAttrs(CodeGenOpts, Attrs);
+}
+
 void CodeGenModule::addDefaultFunctionDefinitionAttributes(
     llvm::AttrBuilder &attrs) {
   getDefaultFunctionAttributes(/*function name*/ "", /*optnone*/ false,
                                /*for call*/ false, attrs);
+  addOptimizeForSizeAttrs(attrs);
+  addZeroCallUsedRegsAttr(CodeGenOpts, attrs);
   GetCPUAndFeaturesAttributes(GlobalDecl(), attrs);
 }
 
@@ -2835,7 +2909,9 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
     }
 
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (TargetDecl->hasAttr<ConstAttr>()) {
+    if (TargetDecl->hasAttr<ConstAttr>() &&
+        (AttrOnCallSite ||
+         !CodeGenUtils::isConstOnlyWithoutErrno(TargetDecl, getLangOpts()))) {
       FuncAttrs.addMemoryAttr(llvm::MemoryEffects::none());
       FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
@@ -2912,6 +2988,12 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
   // Collect function IR attributes based on global settiings.
   getDefaultFunctionAttributes(Name, HasOptnone, AttrOnCallSite, FuncAttrs);
 
+  // "main" doesn't need to zero out call-used registers.
+  const FunctionDecl *TargetFD = dyn_cast_or_null<FunctionDecl>(TargetDecl);
+  bool IsMainFunction = TargetFD && TargetFD->isMain();
+  if (!AttrOnCallSite && !IsMainFunction)
+    addZeroCallUsedRegsAttr(CodeGenOpts, FuncAttrs);
+
   // Override some default IR attributes based on declaration-specific
   // information.
   if (TargetDecl) {
@@ -2921,7 +3003,7 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       FuncAttrs.addAttribute(llvm::Attribute::SpeculativeLoadHardening);
     if (TargetDecl->hasAttr<NoSplitStackAttr>())
       FuncAttrs.removeAttribute("split-stack");
-    if (TargetDecl->hasAttr<ZeroCallUsedRegsAttr>()) {
+    if (!IsMainFunction && TargetDecl->hasAttr<ZeroCallUsedRegsAttr>()) {
       // A function "__attribute__((...))" overrides the command-line flag.
       auto Kind =
           TargetDecl->getAttr<ZeroCallUsedRegsAttr>()->getZeroCallUsedRegs();
@@ -3102,8 +3184,9 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
 
   // Attach attributes to inalloca argument.
   if (IRFunctionArgs.hasInallocaArg()) {
-    ArgAttrs[IRFunctionArgs.getInallocaArgNo()].addInAllocaAttr(
-        FI.getArgStruct());
+    llvm::AttrBuilder &Attrs = ArgAttrs[IRFunctionArgs.getInallocaArgNo()];
+    Attrs.addInAllocaAttr(FI.getArgStruct());
+    Attrs.addAlignmentAttr(FI.getArgStructAlignment().getAsAlign());
   }
 
   // Apply `nonnull`, `dereferenceable(N)` and `align N` to the `this` argument,
@@ -3590,7 +3673,12 @@ void CodeGenFunction::EmitFunctionProlog(const CGFunctionInfo &FI,
           Fn->getArg(FirstIRArg), Ty, ArgI.getIndirectAlign(), false, nullptr,
           nullptr, KnownNonNull);
 
-      if (!hasScalarEvaluationKind(Ty)) {
+      if (ArgI.isIndirect() && ArgI.getIndirectByVal() &&
+          Arg->hasAttr<CUDAGridConstantAttr>()) {
+        // Grid-constant parameters must retain their parameter-space address,
+        // including scalars that would otherwise be loaded into a local copy.
+        ArgVals.push_back(ParamValue::forIndirect(ParamAddr));
+      } else if (!hasScalarEvaluationKind(Ty)) {
         // Aggregates and complex variables are accessed by reference. All we
         // need to do is realign the value, if requested. Also, if the address
         // may be aliased, copy it to ensure that the parameter variable is
@@ -4438,7 +4526,7 @@ void CodeGenFunction::EmitFunctionEpilog(
       llvm::Value *SRet = Builder.CreateStructGEP(
           FI.getArgStruct(), ArgStruct, RetAI.getInAllocaFieldIndex());
       llvm::Type *Ty =
-          cast<llvm::GetElementPtrInst>(SRet)->getResultElementType();
+          FI.getArgStruct()->getElementType(RetAI.getInAllocaFieldIndex());
       RV = Builder.CreateAlignedLoad(Ty, SRet, getPointerAlign(), "sret");
     }
     break;
@@ -6482,7 +6570,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   }
   if (callOrInvoke) {
     *callOrInvoke = CI;
-    if (CGM.getCodeGenOpts().CallGraphSection) {
+    if (CGM.getCodeGenOpts().CallGraphSection && CI->isIndirectCall()) {
       QualType CST;
       if (TargetDecl && TargetDecl->getFunctionType())
         CST = QualType(TargetDecl->getFunctionType(), 0);
@@ -6633,8 +6721,13 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
       if (IsMIPS) {
         if (HasMips16)
           CGM.getDiags().Report(Loc, diag::err_mips_impossible_musttail) << 0;
-        else if (const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl))
-          CGM.addUndefinedGlobalForTailCall({FD, Loc});
+        else if (const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl)) {
+          // The N32 and N64 ABIs make $gp callee-saved, so PIC code can only
+          // tail call functions that bind locally. O32 has no such limit.
+          if (CGM.getCodeGenOpts().RelocationModel == llvm::Reloc::PIC_ &&
+              getTarget().getABI() != "o32")
+            CGM.addUndefinedGlobalForTailCall({FD, Loc});
+        }
       }
       Call->setTailCallKind(llvm::CallInst::TCK_MustTail);
     }
@@ -6940,7 +7033,7 @@ CGCallee CGCallee::prepareConcreteCallee(CodeGenFunction &CGF) const {
     const CallExpr *CE = getVirtualCallExpr();
     return CGF.CGM.getCXXABI().getVirtualFunctionPointer(
         CGF, getVirtualMethodDecl(), getThisAddress(), getVirtualFunctionType(),
-        CE ? CE->getBeginLoc() : SourceLocation());
+        CE ? CE->getBeginLoc() : SourceLocation(), CE);
   }
 
   return *this;

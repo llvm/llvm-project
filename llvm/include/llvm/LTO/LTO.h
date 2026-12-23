@@ -42,7 +42,7 @@ class LLVMContext;
 class MemoryBufferRef;
 class Module;
 class PassPlugin;
-class raw_pwrite_stream;
+class SHA1;
 class ToolOutputFile;
 
 /// Resolve linkage for prevailing symbols in the \p Index. Linkage changes
@@ -52,7 +52,8 @@ class ToolOutputFile;
 /// This is done for correctness (if value exported, ensure we always
 /// emit a copy), and compile-time optimization (allow drop of duplicates).
 LLVM_ABI void thinLTOResolvePrevailingInIndex(
-    const lto::Config &C, ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, const lto::Config &C,
+    ModuleSummaryIndex &Index,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     function_ref<void(StringRef, GlobalValue::GUID, GlobalValue::LinkageTypes)>
@@ -69,6 +70,10 @@ LLVM_ABI void thinLTOInternalizeAndPromoteInIndex(
         isPrevailing,
     DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr = nullptr);
 
+/// Add the information in \p Config to \p Hasher. This also adds the compiler
+/// revision.
+LLVM_ABI void computeLTOConfigHash(const lto::Config &Conf, SHA1 &Hasher);
+
 /// Computes a unique hash for the Module considering the current list of
 /// export/import and other global analysis results.
 LLVM_ABI std::string computeLTOCacheKey(
@@ -83,6 +88,9 @@ LLVM_ABI std::string computeLTOCacheKey(
 /// Recomputes the LTO cache key for a given key with an extra identifier.
 LLVM_ABI std::string recomputeLTOCacheKey(const std::string &Key,
                                           StringRef ExtraID);
+
+LLVM_ABI void setOutputSectionAttribute(Module &M, GlobalValue *GV,
+                                        StringRef OutputSectionName);
 
 namespace lto {
 
@@ -142,6 +150,7 @@ private:
   // standalone file. Effectively, extracted from its container.
   bool ExtractForDistribution = false;
   bool IsThinLTO = false;
+  bool IncludeLocalSymbols = false;
   StringRef ArchivePath;
   StringRef MemberName;
 
@@ -150,7 +159,7 @@ public:
 
   /// Create an InputFile.
   LLVM_ABI static Expected<std::unique_ptr<InputFile>>
-  create(MemoryBufferRef Object);
+  create(MemoryBufferRef Object, bool IncludeLocalSymbols = false);
 
   /// The purpose of this struct is to only expose the symbol information that
   /// an LTO client should need in order to do symbol resolution.
@@ -436,9 +445,15 @@ public:
   /// The Cache parameter is optional. If supplied, it will be used to cache
   /// native object files and add them to the link.
   ///
+  /// If \p CacheLTOPartitions is true, \p Cache will also be used by regular
+  /// LTO to cache parallel codegen partitions when parallel codegen is enabled.
+  /// Partitions are not cached in hybrid Regular + ThinLTO links or with split
+  /// DWARF (see lto::backend).
+  ///
   /// The client will receive at most one callback (via either AddStream or
   /// Cache) for each task identifier.
-  virtual Error run(AddStreamFn AddStream, FileCache Cache = {});
+  virtual Error run(AddStreamFn AddStream, FileCache Cache = {},
+                    bool CacheLTOPartitions = false);
 
   /// Wait for cleanup work started by run() to finish.
   ///
@@ -635,7 +650,7 @@ private:
   addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
              ArrayRef<SymbolResolution> Res);
 
-  Error runRegularLTO(AddStreamFn AddStream);
+  Error runRegularLTO(AddStreamFn AddStream, FileCache LTOPartitionsCache);
   Error runThinLTO(AddStreamFn AddStream, FileCache Cache,
                    const DenseSet<GlobalValue::GUID> &GUIDPreservedSymbols);
 
@@ -673,7 +688,8 @@ private:
   // Pass-plugins that we loaded from the provided configuration.
   SmallVector<std::unique_ptr<PassPlugin>, 0> PassPlugins;
 
-  // Load pass-plugins from the provided configuration.
+  // Load pass-plugins and pass them their arguments from the provided
+  // configuration.
   Error setupPassPlugins();
 
   // LibFuncs that were implemented in bitcode but were not extracted
@@ -716,6 +732,12 @@ struct SymbolResolution {
   /// Linker redefined version of the symbol which appeared in -wrap or -defsym
   /// linker option.
   unsigned LinkerRedefined : 1;
+
+  /// When linking with a linker script, the output section where this symbol
+  /// will be placed. Certain optimizations must be suppressed between globals
+  /// with a different output section, to ensure the variable or function is
+  /// actually emitted into the correct section.
+  StringRef OutputSectionName;
 };
 
 } // namespace lto

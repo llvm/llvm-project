@@ -30,6 +30,10 @@ public:
       : TryEarlyFoldsOnly(TryEarlyFoldsOnly) {}
 
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &);
+
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 };
 }
 #endif // LLVM_TRANSFORMS_VECTORIZE_VECTORCOMBINE_H

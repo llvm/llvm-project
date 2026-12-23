@@ -1888,7 +1888,7 @@ Expr<TO> FoldOperation(
     FoldingContext &context, Convert<TO, FROMCAT> &&convert) {
   const int toKind{convert.kind()};
   if (auto array{ApplyElementwise(context, convert)}) {
-    return *array;
+    return std::move(*array);
   }
   using Operand = Type<FROMCAT>;
   auto &operand{convert.left()};
@@ -2044,7 +2044,7 @@ template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, Negate<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   auto &operand{x.left()};
   if (auto *nn{std::get_if<Negate<T>>(&x.left().u)}; nn && nn->kind() == kind) {
@@ -2095,7 +2095,7 @@ template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, Add<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x)}) {
     if constexpr (T::category == TypeCategory::Integer) {
@@ -2144,7 +2144,7 @@ template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, Subtract<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x)}) {
     if constexpr (T::category == TypeCategory::Integer) {
@@ -2185,7 +2185,7 @@ template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, Multiply<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x)}) {
     if constexpr (T::category == TypeCategory::Integer) {
@@ -2235,7 +2235,7 @@ template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, Divide<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x)}) {
     if constexpr (T::category == TypeCategory::Integer) {
@@ -2287,11 +2287,18 @@ Expr<T> FoldOperation(FoldingContext &context, Divide<T> &&x) {
   return Expr<T>{std::move(x)};
 }
 
+template <typename T> bool IsComplexUnity(const typename T::Scalar &z) {
+  static_assert(T::category == TypeCategory::Complex);
+  using Part = typename T::Part::Scalar;
+  auto one{Part::FromInteger(z.kind(), value::IntegerValue{1, 1}).value};
+  return z.AIMAG().IsZero() && z.REAL().Compare(one) == Relation::Equal;
+}
+
 template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, Power<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x)}) {
     if constexpr (T::category == TypeCategory::Integer) {
@@ -2308,6 +2315,11 @@ Expr<T> FoldOperation(FoldingContext &context, Power<T> &&x) {
       }
       return Expr<T>{Constant<T>{kind, power.power}};
     } else {
+      if constexpr (T::category == TypeCategory::Complex) {
+        if (IsComplexUnity<T>(folded->second)) {
+          return Expr<T>{Constant<T>{kind, folded->first}};
+        }
+      }
       if (folded->first.IsZero()) {
         if (folded->second.IsZero()) {
           context.Warn(common::UsageWarning::FoldingException,
@@ -2327,6 +2339,17 @@ Expr<T> FoldOperation(FoldingContext &context, Power<T> &&x) {
       }
     }
   }
+  if constexpr (T::category == TypeCategory::Complex) {
+    if (auto exp{GetScalarConstantValue<T>(kind, x.right())}) {
+      if (IsComplexUnity<T>(*exp) && x.left().Rank() == 0) {
+        if (IsVariable(x.left())) {
+          return FoldOperation(context, Parentheses<T>{std::move(x.left())});
+        } else {
+          return Fold(context, std::move(x.left()));
+        }
+      }
+    }
+  }
   return Expr<T>{std::move(x)};
 }
 
@@ -2334,7 +2357,7 @@ template <typename T>
 Expr<T> FoldOperation(FoldingContext &context, RealToIntPower<T> &&x) {
   const int kind{x.kind()};
   if (auto array{ApplyElementwise(context, x)}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x.left(), x.right())}) {
     ValueWithRealFlags<Scalar<T>> power;
@@ -2392,7 +2415,7 @@ Expr<T> FoldOperation(FoldingContext &context, Extremum<T> &&x) {
                 return Expr<T>{
                     Extremum<T>{ordering, std::move(l), std::move(r)}};
               }})}) {
-    return *array;
+    return std::move(*array);
   }
   if (auto folded{OperandsAreConstants(x)}) {
     if constexpr (T::category == TypeCategory::Integer) {

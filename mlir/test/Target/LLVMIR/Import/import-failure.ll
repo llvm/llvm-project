@@ -305,7 +305,7 @@ define void @deref(i64 %0) {
 ; // -----
 
 ; CHECK:      import-failure.ll
-; CHECK-SAME: warning: unhandled data layout token: ni:42
+; CHECK-SAME: warning: unhandled pointer properties for address space 42
 target datalayout = "e-ni:42-i64:64"
 
 ; // -----
@@ -313,6 +313,26 @@ target datalayout = "e-ni:42-i64:64"
 ; CHECK:      import-failure.ll
 ; CHECK-SAME: malformed specification, must be of the form "m:<mangling>"
 target datalayout = "e-m-i64:64"
+
+; // -----
+
+; CHECK:      import-failure.ll
+; CHECK-SAME: warning: ignoring alignment for unsupported float width: 24
+target datalayout = "f24:32"
+
+; // -----
+
+; CHECK:      import-failure.ll
+; CHECK-SAME: warning: ignoring name 'custom' for address space 1
+target datalayout = "p1(custom):32:32"
+
+; // -----
+
+; CHECK:      import-failure.ll
+; CHECK-SAME: warning: unhandled vector alignment for bit width 128
+; CHECK:      import-failure.ll
+; CHECK-SAME: warning: unhandled element-aligned vector layout
+target datalayout = "v128:256-ve"
 
 ; // -----
 

@@ -46,14 +46,14 @@ struct ContainsNonTrivial {
 // LLVM:         [[NT_THIS:%.*]] = load ptr, ptr {{.*}}
 // LLVM-NEXT:    [[NT_OTHER0:%.*]] = load ptr, ptr {{.*}}
 // LLVM-NEXT:    call {{.*}} @_ZN21HasNonTrivialAssignOpaSERKS_(ptr {{.*}} [[NT_THIS]], ptr {{.*}} [[NT_OTHER0]])
-// LLVM-NEXT:    [[NT_I_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_THIS]], i32 0, i32 2
+// LLVM-NEXT:    [[NT_I_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_THIS]], i64 4
 // LLVM-NEXT:    [[NT_OTHER_I:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[NT_I_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_OTHER_I]], i32 0, i32 2
+// LLVM-NEXT:    [[NT_I_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_OTHER_I]], i64 4
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[NT_I_DST]], ptr align 4 [[NT_I_SRC]], i64 12, i1 false)
 // LLVM:         call {{.*}} @_ZN21HasNonTrivialAssignOpaSERKS_(
-// LLVM-NEXT:    [[NT_K_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_THIS]], i32 0, i32 5
+// LLVM-NEXT:    [[NT_K_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_THIS]], i64 17
 // LLVM-NEXT:    [[NT_OTHER_K:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[NT_K_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_OTHER_K]], i32 0, i32 5
+// LLVM-NEXT:    [[NT_K_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_OTHER_K]], i64 17
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[NT_K_DST]], ptr align 1 [[NT_K_SRC]], i64 2, i1 false)
 // LLVM:         call {{.*}} @_ZN21HasNonTrivialAssignOpaSERKS_(
 // LLVM:         ret ptr
@@ -61,14 +61,14 @@ struct ContainsNonTrivial {
 // OGCG-LABEL: define {{.*}} @_ZN18ContainsNonTrivialaSERKS_(
 // OGCG:         [[NT_THIS:%.*]] = load ptr, ptr %this.addr
 // OGCG:         call {{.*}} @_ZN21HasNonTrivialAssignOpaSERKS_(ptr {{.*}} [[NT_THIS]],
-// OGCG-NEXT:    [[NT_I_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_THIS]], i32 0, i32 1
+// OGCG-NEXT:    [[NT_I_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_THIS]], i64 4
 // OGCG-NEXT:    [[NT_OTHER_I:%.*]] = load ptr, ptr %.addr
-// OGCG-NEXT:    [[NT_I_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_OTHER_I]], i32 0, i32 1
+// OGCG-NEXT:    [[NT_I_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_OTHER_I]], i64 4
 // OGCG-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 4 [[NT_I_DST]], ptr align 4 [[NT_I_SRC]], i64 12, i1 false)
 // OGCG:         call {{.*}} @_ZN21HasNonTrivialAssignOpaSERKS_(
-// OGCG-NEXT:    [[NT_K_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_THIS]], i32 0, i32 4
+// OGCG-NEXT:    [[NT_K_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_THIS]], i64 17
 // OGCG-NEXT:    [[NT_OTHER_K:%.*]] = load ptr, ptr %.addr
-// OGCG-NEXT:    [[NT_K_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsNonTrivial, ptr [[NT_OTHER_K]], i32 0, i32 4
+// OGCG-NEXT:    [[NT_K_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[NT_OTHER_K]], i64 17
 // OGCG-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 1 [[NT_K_DST]], ptr align 1 [[NT_K_SRC]], i64 2, i1 false)
 // OGCG:         call {{.*}} @_ZN21HasNonTrivialAssignOpaSERKS_(
 // OGCG:         ret ptr [[NT_THIS]]
@@ -122,9 +122,9 @@ void copyTrivial(Trivial &a, Trivial &b) { a = b; }
 
 // LLVM-LABEL: define {{.*}} @_ZN7TrivialaSERKS_(
 // LLVM:         [[TR_THIS:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[TR_DST:%.*]] = getelementptr inbounds nuw %struct.Trivial, ptr [[TR_THIS]], i32 0, i32 0
+// LLVM-NEXT:    [[TR_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[TR_THIS]], i64 0
 // LLVM-NEXT:    [[TR_OTHER:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[TR_SRC:%.*]] = getelementptr inbounds nuw %struct.Trivial, ptr [[TR_OTHER]], i32 0, i32 0
+// LLVM-NEXT:    [[TR_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[TR_OTHER]], i64 0
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TR_DST]], ptr align 8 [[TR_SRC]], i64 36, i1 false)
 // LLVM:         ret ptr
 
@@ -152,22 +152,22 @@ struct ContainsTrivial {
 
 // LLVM-LABEL: define {{.*}} @_ZN15ContainsTrivialaSERKS_(
 // LLVM:         [[CTR_THIS:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[CTR_T1_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivial, ptr [[CTR_THIS]], i32 0, i32 0
+// LLVM-NEXT:    [[CTR_T1_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[CTR_THIS]], i64 0
 // LLVM-NEXT:    [[CTR_OTHER1:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[CTR_T1_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivial, ptr [[CTR_OTHER1]], i32 0, i32 0
+// LLVM-NEXT:    [[CTR_T1_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[CTR_OTHER1]], i64 0
 // LLVM-NEXT:    call {{.*}} @_ZN7TrivialaSERKS_(ptr {{.*}} [[CTR_T1_DST]], ptr {{.*}} [[CTR_T1_SRC]])
-// LLVM-NEXT:    [[CTR_T2_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivial, ptr [[CTR_THIS]], i32 0, i32 1
+// LLVM-NEXT:    [[CTR_T2_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[CTR_THIS]], i64 40
 // LLVM-NEXT:    [[CTR_OTHER2:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[CTR_T2_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivial, ptr [[CTR_OTHER2]], i32 0, i32 1
+// LLVM-NEXT:    [[CTR_T2_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[CTR_OTHER2]], i64 40
 // LLVM-NEXT:    call {{.*}} @_ZN7TrivialaSERKS_(ptr {{.*}} [[CTR_T2_DST]], ptr {{.*}} [[CTR_T2_SRC]])
 // LLVM-NOT:     call void @llvm.memcpy
 // LLVM:         ret ptr
 
 // OGCG-LABEL: define {{.*}} @_ZN15ContainsTrivialaSERKS_(
 // OGCG:         [[CTR_THIS:%.*]] = load ptr, ptr %this.addr
-// OGCG-NEXT:    [[CTR_T1_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivial, ptr [[CTR_THIS]], i32 0, i32 0
+// OGCG-NEXT:    [[CTR_T1_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[CTR_THIS]], i64 0
 // OGCG-NEXT:    [[CTR_OTHER:%.*]] = load ptr, ptr %.addr
-// OGCG-NEXT:    [[CTR_T1_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivial, ptr [[CTR_OTHER]], i32 0, i32 0
+// OGCG-NEXT:    [[CTR_T1_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[CTR_OTHER]], i64 0
 // OGCG-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[CTR_T1_DST]], ptr align 8 [[CTR_T1_SRC]], i64 80, i1 false)
 // OGCG-NEXT:    ret ptr [[CTR_THIS]]
 ContainsTrivial &ContainsTrivial::operator=(const ContainsTrivial &) = default;
@@ -190,24 +190,22 @@ struct ContainsTrivialArray {
 
 // LLVM-LABEL: define {{.*}} @_ZN20ContainsTrivialArrayaSERKS_(
 // LLVM:         [[ARR_THIS:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[ARR_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivialArray, ptr [[ARR_THIS]], i32 0, i32 0
+// LLVM-NEXT:    [[ARR_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[ARR_THIS]], i64 0
 // LLVM-NEXT:    [[ARR_OTHER:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[ARR_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivialArray, ptr [[ARR_OTHER]], i32 0, i32 0
+// LLVM-NEXT:    [[ARR_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[ARR_OTHER]], i64 0
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[ARR_DST]], ptr align 8 [[ARR_SRC]], i64 80, i1 false)
 // LLVM:         ret ptr
 
 // OGCG-LABEL: define {{.*}} @_ZN20ContainsTrivialArrayaSERKS_(
 // OGCG:         [[ARR_THIS:%.*]] = load ptr, ptr %this.addr
-// OGCG-NEXT:    [[ARR_DST:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivialArray, ptr [[ARR_THIS]], i32 0, i32 0
+// OGCG-NEXT:    [[ARR_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[ARR_THIS]], i64 0
 // OGCG-NEXT:    [[ARR_OTHER:%.*]] = load ptr, ptr %.addr
-// OGCG-NEXT:    [[ARR_SRC:%.*]] = getelementptr inbounds nuw %struct.ContainsTrivialArray, ptr [[ARR_OTHER]], i32 0, i32 0
+// OGCG-NEXT:    [[ARR_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[ARR_OTHER]], i64 0
 // OGCG-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[ARR_DST]], ptr align 8 [[ARR_SRC]], i64 80, i1 false)
 // OGCG-NEXT:    ret ptr [[ARR_THIS]]
 ContainsTrivialArray &
 ContainsTrivialArray::operator=(const ContainsTrivialArray &) = default;
 
-// FIXME: CIR zeroes the temporary member by member (leaving its padding
-// uninitialized) whereas OGCG memsets
 struct HasPadding {
   int a;
   long b[32];
@@ -215,7 +213,13 @@ struct HasPadding {
 };
 
 // CIR-LABEL: cir.func {{.*}} @_Z11resetPaddedP10HasPadding(
-// CIR:    cir.call @_ZN10HasPaddingaSEOS_(
+// CIR:         %[[RP_TMP:.*]] = cir.alloca "ref.tmp0"
+// CIR:         %[[RP_TMP_VOID:.*]] = cir.cast bitcast %[[RP_TMP]] : !cir.ptr<!rec_HasPadding> -> !cir.ptr<!void>
+// CIR-NEXT:    %[[RP_ZERO:.*]] = cir.const #cir.int<0> : !u8i
+// CIR-NEXT:    %[[RP_SIZE:.*]] = cir.const #cir.int<272> : !u64i
+// CIR-NEXT:    cir.libc.memset %[[RP_SIZE]] bytes at %[[RP_TMP_VOID]] align(8) to %[[RP_ZERO]]
+// CIR-NOT:     cir.store
+// CIR:         cir.call @_ZN10HasPaddingaSEOS_(%{{.*}}, %[[RP_TMP]])
 
 // CIR-LABEL: cir.func {{.*}} @_ZN10HasPaddingaSEOS_(
 // CIR:         %[[HP_THIS:.*]] = cir.load deref %{{.*}} : !cir.ptr<!cir.ptr<!rec_HasPadding>>
@@ -231,14 +235,16 @@ struct HasPadding {
 
 // LLVM-LABEL: define {{.*}} @_Z11resetPaddedP10HasPadding(
 // LLVM:         [[RP_TMP:%.*]] = alloca %struct.HasPadding, align 8
+// LLVM:         call void @llvm.memset.p0.i64(ptr align 8 [[RP_TMP]], i8 0, i64 272, i1 false)
+// LLVM-NOT:     store
 // LLVM:         [[RP_P:%.*]] = load ptr, ptr {{.*}}
 // LLVM-NEXT:    call {{.*}} @_ZN10HasPaddingaSEOS_(ptr {{.*}} [[RP_P]], ptr {{.*}} [[RP_TMP]])
 
 // LLVM-LABEL: define {{.*}} @_ZN10HasPaddingaSEOS_(
 // LLVM:         [[HP_THIS:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[HP_DST:%.*]] = getelementptr inbounds nuw %struct.HasPadding, ptr [[HP_THIS]], i32 0, i32 0
+// LLVM-NEXT:    [[HP_DST:%.*]] = getelementptr inbounds nuw i8, ptr [[HP_THIS]], i64 0
 // LLVM-NEXT:    [[HP_OTHER:%.*]] = load ptr, ptr {{.*}}
-// LLVM-NEXT:    [[HP_SRC:%.*]] = getelementptr inbounds nuw %struct.HasPadding, ptr [[HP_OTHER]], i32 0, i32 0
+// LLVM-NEXT:    [[HP_SRC:%.*]] = getelementptr inbounds nuw i8, ptr [[HP_OTHER]], i64 0
 // LLVM-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[HP_DST]], ptr align 8 [[HP_SRC]], i64 268, i1 false)
 // LLVM:         ret ptr
 

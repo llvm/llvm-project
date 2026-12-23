@@ -629,7 +629,7 @@ unsigned getInnermostCommonLoopDepth(
 /// set. Return failure if no simplified version could be found.
 FailureOr<AffineValueMap>
 simplifyConstrainedMinMaxOp(Operation *op,
-                            FlatAffineValueConstraints constraints);
+                            const FlatAffineValueConstraints &constraints);
 
 /// Find the innermost common `Block` of `a` and `b` in the affine scope
 /// that `a` and `b` are part of. Return nullptr if they belong to different

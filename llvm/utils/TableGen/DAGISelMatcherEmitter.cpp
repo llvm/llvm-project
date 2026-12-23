@@ -238,9 +238,13 @@ private:
     for (auto &[VT, IdxAndCount] : ValueTypeMap)
       Entries.push_back(&IdxAndCount);
 
-    // Sort by count descending.
-    llvm::sort(Entries,
-               [](EntryPtr A, EntryPtr B) { return A->second > B->second; });
+    // Sort by count descending. Entries with the same count keep the order in
+    // which they were first used, which is the order of their current indices.
+    llvm::sort(Entries, [](EntryPtr A, EntryPtr B) {
+      if (A->second != B->second)
+        return A->second > B->second;
+      return A->first < B->first;
+    });
 
     // Assign new indices (1-based) in frequency order.
     for (unsigned NewIdx = 0; NewIdx < Entries.size(); ++NewIdx)
@@ -642,6 +646,11 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
 
   case Matcher::MoveParent:
     OS << "OPC_MoveParent,\n";
+    return 1;
+
+  case Matcher::MoveAncestors:
+    OS << "OPC_MoveAncestors" << cast<MoveAncestorsMatcher>(N)->getNumLevels()
+       << ",\n";
     return 1;
 
   case Matcher::CheckSame:
@@ -1163,7 +1172,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     auto NumCoveredBytes = 0;
     if (InstrumentCoverage) {
       if (const MorphNodeToMatcher *SNT = dyn_cast<MorphNodeToMatcher>(N)) {
-        NumCoveredBytes = 3;
+        NumCoveredBytes = 5; // OPC_Coverage and its 4-byte coverage index
         OS << "OPC_Coverage, ";
         std::string src =
             GetPatFromTreePatternNode(SNT->getPattern().getSrcPattern());
@@ -1328,7 +1337,7 @@ unsigned MatcherTableEmitter::EmitMatcher(const Matcher *N,
     const CompleteMatchMatcher *CM = cast<CompleteMatchMatcher>(N);
     auto NumCoveredBytes = 0;
     if (InstrumentCoverage) {
-      NumCoveredBytes = 3;
+      NumCoveredBytes = 5; // OPC_Coverage and its 4-byte coverage index
       OS << "OPC_Coverage, ";
       std::string src =
           GetPatFromTreePatternNode(CM->getPattern().getSrcPattern());
@@ -1648,6 +1657,8 @@ static StringRef getOpcodeString(Matcher::KindTy Kind) {
     return "OPC_EmitNodeXForm";
   case Matcher::CompleteMatch:
     return "OPC_CompleteMatch";
+  case Matcher::MoveAncestors:
+    return "OPC_MoveAncestors";
   }
 
   llvm_unreachable("Unhandled opcode?");

@@ -25,28 +25,12 @@
 #include "llvm/ADT/SetVector.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUWGTOSGDISTRIBUTE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 using namespace mlir;
 
 namespace {
-
-// Retrieve the RangeAttr if it is specified.
-static xegpu::RangeAttr getRangeSpecAttr(Operation *op) {
-  Operation *parent = op->getParentOfType<scf::IfOp>();
-  while (parent) {
-    if (auto attr = llvm::dyn_cast_if_present<xegpu::RangeAttr>(
-            parent->getDiscardableAttr("sg_id_range")))
-      return attr;
-    parent = parent->getParentOfType<scf::IfOp>();
-  }
-  return {};
-}
 
 static std::pair<SmallVector<int64_t>, int>
 getSgShapeAndCount(ArrayRef<int64_t> shape,
@@ -96,7 +80,7 @@ genOffsetsList(ConversionPatternRewriter &rewriter, OpType op,
       gpu::SubgroupIdOp::create(rewriter, loc, /*upper_bound=*/nullptr);
 
   // verify and adjust the sgId if the range specifier is present
-  xegpu::RangeAttr sgIdRange = getRangeSpecAttr(op);
+  xegpu::RangeAttr sgIdRange = xegpu::getEnclosingSgIdRange(op);
   if (sgIdRange) {
     int64_t startOfRange = sgIdRange.getStart().getInt();
     int64_t endOfRange = sgIdRange.getEnd().getInt();
@@ -640,6 +624,10 @@ struct WgToSgConvertLayoutOp
       finalResults.push_back(loadOp.getResult());
     }
 
+    // Wait until every subgroup has read the buffer before it can be written
+    // again, e.g. by the next iteration of an enclosing loop.
+    gpu::BarrierOp::create(rewriter, loc);
+
     rewriter.replaceOpWithMultiple(op, {finalResults});
     return success();
   }
@@ -1181,14 +1169,21 @@ struct WgToSgMultiDimReductionOp
     // for reduction dimension, SLM stores partial results from each subgroup
     SmallVector<int64_t> slmShape(originalSrcShape.begin(),
                                   originalSrcShape.end());
-    SmallVector<int> slmSgData(sgData.begin(), sgData.end());
-    SmallVector<int> slmSgLayout(sgLayout.begin(), sgLayout.end());
-    for (int dim : reductionDims) {
+    for (int dim : reductionDims)
       slmShape[dim] = sgLayout[dim];
-      slmSgData[dim] = 1;
-    }
-    xegpu::LayoutAttr slmStoreLayout =
-        xegpu::LayoutAttr::get(rewriter.getContext(), slmSgLayout, slmSgData);
+    // The SLM layouts are the source layout with a different sg_data on the
+    // reduction dims, so that each subgroup keeps the block, and the order, it
+    // has in the source layout.
+    auto withReductionSgData = [&](function_ref<int64_t(int64_t)> sgDataOf) {
+      xegpu::DistributeLayoutAttr layout = parentLayout;
+      for (int64_t dim : reductionDims)
+        layout = layout.setDimData(dim, sgDataOf(dim), -1, -1);
+      return layout;
+    };
+    // Each subgroup stores its partial result as one element on each
+    // reduction dim.
+    xegpu::DistributeLayoutAttr slmStoreLayout =
+        withReductionSgData([](int64_t) { return 1; });
 
     // Allocate SLM
     auto bitWidth = elemTy.getIntOrFloatBitWidth();
@@ -1221,12 +1216,12 @@ struct WgToSgMultiDimReductionOp
 
     // Step 4: Load from SLM for final reduction
     SmallVector<int64_t> slmLoadDataShape(sgSrcShape.begin(), sgSrcShape.end());
-    for (int64_t dim : reductionDims) {
+    for (int64_t dim : reductionDims)
       slmLoadDataShape[dim] = slmShape[dim];
-      slmSgData[dim] = slmShape[dim];
-    }
-    xegpu::LayoutAttr slmLoadLayout =
-        xegpu::LayoutAttr::get(rewriter.getContext(), slmSgLayout, slmSgData);
+    // Each subgroup loads the partial results of all subgroups on each
+    // reduction dim.
+    xegpu::DistributeLayoutAttr slmLoadLayout =
+        withReductionSgData([&](int64_t dim) { return slmShape[dim]; });
     auto slmLoadCoords =
         slmLoadLayout.computeDistributedCoords(rewriter, loc, sgId, slmShape);
     if (failed(slmLoadCoords))
@@ -1240,6 +1235,10 @@ struct WgToSgMultiDimReductionOp
           rewriter, loc, slmLoadType, memDesc.getResult(), coordOfr,
           /*layout=*/nullptr));
     }
+
+    // Wait until every subgroup has read the buffer before it can be written
+    // again, e.g. by the next iteration of an enclosing loop.
+    gpu::BarrierOp::create(rewriter, loc);
 
     // Step 5: Perform final reduction with neutral accumulator and add the
     // original accumulator at the end

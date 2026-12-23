@@ -221,8 +221,21 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Install Ninja, CMake, and sccache
+        env:
+          CMAKE_VERSION: 4.5.1
+          CMAKE_SHA256: e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d
         run: |
-          brew install ninja cmake
+          brew install ninja
+          # Use Kitware's CMake release because Homebrew bottles can require
+          # a newer macOS point release than the runner has.
+          CMAKE_TGZ="cmake-${CMAKE_VERSION}-macos-universal.tar.gz"
+          curl -fsSL -o "${RUNNER_TEMP}/${CMAKE_TGZ}" \
+            "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/${CMAKE_TGZ}"
+          echo "${CMAKE_SHA256}  ${RUNNER_TEMP}/${CMAKE_TGZ}" | shasum -a 256 -c -
+          tar -xzf "${RUNNER_TEMP}/${CMAKE_TGZ}" -C "${RUNNER_TEMP}"
+          CMAKE_BIN="${RUNNER_TEMP}/cmake-${CMAKE_VERSION}-macos-universal/CMake.app/Contents/bin"
+          "${CMAKE_BIN}/cmake" --version
+          echo "${CMAKE_BIN}" >> "$GITHUB_PATH"
           command -v sccache >/dev/null || brew install sccache
       - name: Set up Python venv
         run: |

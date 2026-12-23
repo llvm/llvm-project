@@ -24,7 +24,7 @@ static void setDataLayout(ModOpTy mlirModule, const llvm::DataLayout &dl) {
   mlirModule->setAttr(
       mlir::LLVM::LLVMDialect::getDataLayoutAttrName(),
       mlir::StringAttr::get(context, dl.getStringRepresentation()));
-  mlir::DataLayoutSpecInterface dlSpec = mlir::translateDataLayout(dl, context);
+  mlir::DataLayoutSpecInterface dlSpec = mlir::importDataLayout(dl, context);
   mlirModule->setAttr(mlir::DLTIDialect::kDataLayoutAttrName, dlSpec);
 }
 

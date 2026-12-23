@@ -43,6 +43,11 @@ entry:
   store <8 x float> %s8, ptr addrspace(10) @g8
   ; CHECK: OpStore %[[#]] %[[#S4]]
   store <4 x float> %s4, ptr addrspace(10) @g4
+  ; GLSL.std.450 Fma accepts long vectors, so it is not split.
+  ; CHECK: %[[#F16:]] = OpExtInst %[[#V16]] %[[#]] Fma %[[#L16]] %[[#L16]] %[[#L16]]
+  %f16 = call <16 x float> @llvm.fma.v16f32(<16 x float> %l16, <16 x float> %l16, <16 x float> %l16)
+  ; CHECK: OpStore %[[#]] %[[#F16]]
+  store <16 x float> %f16, ptr addrspace(10) @g16
   ret void
 }
 
