@@ -7095,8 +7095,19 @@ static bool isFromVectorRegister(SDValue V, SelectionDAG &DAG) {
   return isVectorRegisterVT(V.getValueType(), DAG);
 }
 
+// Return true if HorizOp is the only user of the extension Ext.
+static bool isAbsorbedByHorizOp(SDNode *Ext, SDNode *HorizOp) {
+  return all_of(Ext->users(), [&](SDNode *User) {
+    // (sra (shl X, HalfBits), HalfBits)
+    if (Ext->getOpcode() == ISD::SHL && User->getOpcode() == ISD::SRA)
+      return isAbsorbedByHorizOp(User, HorizOp);
+    return User == HorizOp;
+  });
+}
+
 // Return true if all users of the vNi128 value V can use a vector register.
-static bool hasOnlyVectorUsers(SDValue V, SelectionDAG &DAG) {
+// HorizOp, if any, is a horizontal widening operation being combined.
+static bool hasOnlyVectorUsers(SDValue V, SelectionDAG &DAG, SDNode *HorizOp) {
   for (SDUse &U : V->uses()) {
     if (U.getResNo() != V.getResNo())
       continue;
@@ -7127,6 +7138,14 @@ static bool hasOnlyVectorUsers(SDValue V, SelectionDAG &DAG) {
           }))
         break;
       continue;
+    case ISD::AND:
+    case ISD::SHL:
+    case ISD::SRA:
+    case ISD::SRL:
+    case ISD::SIGN_EXTEND_INREG:
+      if (HorizOp && isAbsorbedByHorizOp(User, HorizOp))
+        continue;
+      break;
     }
     return false;
   }
@@ -7135,8 +7154,8 @@ static bool hasOnlyVectorUsers(SDValue V, SelectionDAG &DAG) {
 
 // Return true if the vNi128 value V, looking through bitcasts, is cheap to get
 // into vector registers of type PartVT.
-static bool isCheapVNi128VectorOperand(SDValue V, MVT PartVT,
-                                       SelectionDAG &DAG) {
+static bool isCheapVNi128VectorOperand(SDValue V, MVT PartVT, SelectionDAG &DAG,
+                                       SDNode *HorizOp = nullptr) {
   V = peekThroughBitcasts(V);
   auto *Ld = dyn_cast<LoadSDNode>(V);
   if (!Ld || isVectorRegisterVT(V.getValueType(), DAG))
@@ -7148,7 +7167,7 @@ static bool isCheapVNi128VectorOperand(SDValue V, MVT PartVT,
          DAG.getTargetLoweringInfo().allowsMemoryAccess(
              *DAG.getContext(), DAG.getDataLayout(), PartVT,
              *Ld->getMemOperand(), &Fast) &&
-         Fast && hasOnlyVectorUsers(V, DAG);
+         Fast && hasOnlyVectorUsers(V, DAG, HorizOp);
 }
 
 // Return true if the vNi128 horizontal widening operation N is better done in
@@ -7158,15 +7177,49 @@ static bool isCheapVNi128HorizOp(SDNode *N, SDValue Odd, SDValue Even,
   MVT PartVT = getVNi128PartVT(N->getValueType(0), DAG);
 
   // The sources must be loaded or already in vector registers.
-  if (!isCheapVNi128VectorOperand(Odd, PartVT, DAG) ||
-      !isCheapVNi128VectorOperand(Even, PartVT, DAG))
+  if (!isCheapVNi128VectorOperand(Odd, PartVT, DAG, N) ||
+      !isCheapVNi128VectorOperand(Even, PartVT, DAG, N))
     return false;
 
   // Loaded sources are better loaded to GPRs if the result is needed there.
   if (isa<LoadSDNode>(peekThroughBitcasts(Odd)) ||
       isa<LoadSDNode>(peekThroughBitcasts(Even)))
-    return hasOnlyVectorUsers(SDValue(N, 0), DAG);
+    return hasOnlyVectorUsers(SDValue(N, 0), DAG, N);
   return true;
+}
+
+using LoadReplacements = SmallVector<std::pair<LoadSDNode *, SDValue>, 2>;
+
+// Cast the vNi128 value V to the i64 vector type NewVT.
+//
+// Loads are replaced with loads of NewVT, so that their other users can use the
+// new value as well. Range metadata is dropped, as it doesn't match NewVT. The
+// old loads are added to LoadsToReplace, for replaceVNi128Node.
+static SDValue convertVNi128Operand(SDValue V, EVT NewVT, SelectionDAG &DAG,
+                                    LoadReplacements &LoadsToReplace) {
+  auto *Ld = dyn_cast<LoadSDNode>(V);
+  if (!Ld)
+    return DAG.getBitcast(NewVT, V);
+  for (auto [OldLd, NewLd] : LoadsToReplace)
+    if (OldLd == Ld)
+      return NewLd;
+  SDValue NewLd = DAG.getLoad(
+      NewVT, SDLoc(Ld), Ld->getChain(), Ld->getBasePtr(), Ld->getPointerInfo(),
+      Ld->getBaseAlign(), Ld->getMemOperand()->getFlags(), Ld->getAAInfo());
+  LoadsToReplace.push_back({Ld, NewLd});
+  return NewLd;
+}
+
+// Replace the vNi128 add/sub N with Res, and then the loads in LoadsToReplace.
+// The order matters: replacing the loads first may CSE N and delete it.
+static SDValue replaceVNi128Node(SDNode *N, SDValue Res, SelectionDAG &DAG,
+                                 TargetLowering::DAGCombinerInfo &DCI,
+                                 const LoadReplacements &LoadsToReplace) {
+  EVT VT = N->getValueType(0);
+  DCI.CombineTo(N, DAG.getBitcast(VT, Res));
+  for (auto [Ld, NewLd] : LoadsToReplace)
+    DCI.CombineTo(Ld, DAG.getBitcast(VT, NewLd), NewLd.getValue(1));
+  return SDValue(N, 0);
 }
 
 // Build the target node Opc on i64 vectors, split into parts that fit in vector
@@ -7221,34 +7274,15 @@ static SDValue performVNi128AddSubCombine(SDNode *N, SelectionDAG &DAG,
       !isCheapVNi128VectorOperand(RHS, PartVT, DAG))
     return SDValue();
 
-  // Replace loads with loads of the i64 vector type, so that the other users
-  // of the loaded value (e.g. another add/sub) can use it directly as well.
-  // The range metadata, if any, is dropped as it doesn't match the new type.
-  // The old loads are only replaced after N, as replacing them may CSE N into
-  // another node and delete it.
-  SmallVector<std::pair<LoadSDNode *, SDValue>, 2> LoadsToReplace;
-  auto ConvertOperand = [&](SDValue V) {
-    auto *Ld = dyn_cast<LoadSDNode>(V);
-    if (!Ld)
-      return DAG.getBitcast(NewVT, V);
-    SDValue NewLd =
-        DAG.getLoad(NewVT, SDLoc(Ld), Ld->getChain(), Ld->getBasePtr(),
-                    Ld->getPointerInfo(), Ld->getBaseAlign(),
-                    Ld->getMemOperand()->getFlags(), Ld->getAAInfo());
-    LoadsToReplace.push_back({Ld, NewLd});
-    return NewLd;
-  };
-  SDValue NewLHS = ConvertOperand(LHS);
-  SDValue NewRHS = LHS == RHS ? NewLHS : ConvertOperand(RHS);
+  LoadReplacements LoadsToReplace;
+  SDValue NewLHS = convertVNi128Operand(LHS, NewVT, DAG, LoadsToReplace);
+  SDValue NewRHS = convertVNi128Operand(RHS, NewVT, DAG, LoadsToReplace);
 
   SDLoc DL(N);
   unsigned Opc =
       N->getOpcode() == ISD::ADD ? LoongArchISD::VADD_Q : LoongArchISD::VSUB_Q;
   SDValue Res = splitI64VectorOp(Opc, DL, NewLHS, NewRHS, DAG, Subtarget);
-  DCI.CombineTo(N, DAG.getBitcast(VT, Res));
-  for (auto [Ld, NewLd] : LoadsToReplace)
-    DCI.CombineTo(Ld, DAG.getBitcast(VT, NewLd), NewLd.getValue(1));
-  return SDValue(N, 0);
+  return replaceVNi128Node(N, Res, DAG, DCI, LoadsToReplace);
 }
 
 // Combine add/sub of the extended odd elements of one vector and the extended
@@ -7302,9 +7336,14 @@ performHorizWideningCombine(SDNode *N, SelectionDAG &DAG,
                        DAG.getBitcast(SrcVT, Even));
 
   // The nodes for [X]VH{ADD/SUB}W.Q[U].D[U] use i64 elements.
-  SDValue Res = splitI64VectorOp(TargetOpc, DL, DAG.getBitcast(SrcVT, Odd),
-                                 DAG.getBitcast(SrcVT, Even), DAG, Subtarget);
-  return DAG.getBitcast(VT, Res);
+  LoadReplacements LoadsToReplace;
+  SDValue OddVec =
+      convertVNi128Operand(DAG.getBitcast(VT, Odd), SrcVT, DAG, LoadsToReplace);
+  SDValue EvenVec = convertVNi128Operand(DAG.getBitcast(VT, Even), SrcVT, DAG,
+                                         LoadsToReplace);
+  SDValue Res =
+      splitI64VectorOp(TargetOpc, DL, OddVec, EvenVec, DAG, Subtarget);
+  return replaceVNi128Node(N, Res, DAG, DCI, LoadsToReplace);
 }
 
 static SDValue performADDCombine(SDNode *N, SelectionDAG &DAG,
