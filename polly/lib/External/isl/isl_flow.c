@@ -2339,7 +2339,7 @@ struct isl_compute_flow_data {
 
 	int count;
 	int must;
-	isl_space *dim;
+	isl_space *space;
 	struct isl_sched_info *sink_info;
 	struct isl_sched_info **source_info;
 	isl_access_info *accesses;
@@ -2355,7 +2355,7 @@ static isl_stat count_matching_array(__isl_take isl_map *map, void *user)
 
 	space = isl_space_range(isl_map_get_space(map));
 
-	eq = isl_space_is_equal(space, data->dim);
+	eq = isl_space_is_equal(space, data->space);
 
 	isl_space_free(space);
 	isl_map_free(map);
@@ -2379,7 +2379,7 @@ static isl_stat collect_matching_array(__isl_take isl_map *map, void *user)
 
 	space = isl_space_range(isl_map_get_space(map));
 
-	eq = isl_space_is_equal(space, data->dim);
+	eq = isl_space_is_equal(space, data->space);
 
 	isl_space_free(space);
 
@@ -2508,7 +2508,7 @@ static isl_stat compute_flow(__isl_take isl_map *map, void *user)
 	data->sink_info = NULL;
 	data->source_info = NULL;
 	data->count = 0;
-	data->dim = isl_space_range(isl_map_get_space(map));
+	data->space = isl_space_range(isl_map_get_space(map));
 
 	if (isl_union_map_foreach_map(data->must_source,
 					&count_matching_array, data) < 0)
@@ -2565,7 +2565,7 @@ static isl_stat compute_flow(__isl_take isl_map *map, void *user)
 			sched_info_free(data->source_info[i]);
 		free(data->source_info);
 	}
-	isl_space_free(data->dim);
+	isl_space_free(data->space);
 	isl_map_free(map);
 
 	return isl_stat_ok;
@@ -2577,7 +2577,7 @@ error:
 			sched_info_free(data->source_info[i]);
 		free(data->source_info);
 	}
-	isl_space_free(data->dim);
+	isl_space_free(data->space);
 	isl_map_free(map);
 
 	return isl_stat_error;

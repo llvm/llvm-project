@@ -77,7 +77,7 @@ TripletResult IR2VecTool::generateTriplets(const Function &F) const {
       if (isa<PseudoProbeInst>(I))
         continue;
       unsigned Opcode = Vocabulary::getIndex(I.getOpcode());
-      unsigned TypeID = Vocabulary::getIndex(I.getType()->getTypeID());
+      unsigned TypeID = Vocabulary::getIndex(*I.getType());
 
       // Add "Next" relationship with previous instruction
       if (HasPrevOpcode) {
