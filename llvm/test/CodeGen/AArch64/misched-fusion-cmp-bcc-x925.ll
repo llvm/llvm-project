@@ -10,8 +10,8 @@ declare void @g(i32)
 define void @test_cmp_bcc_fusion(i32 %x, i32 %y, ptr %arr) {
 ; CHECK-LABEL: test_cmp_bcc_fusion:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    cmp w0, w1
 ; CHECK-NEXT:    str w0, [x2]
+; CHECK-NEXT:    cmp w0, w1
 ; CHECK-NEXT:    b.ne .LBB0_2
 ; CHECK-NEXT:  // %bb.1: // %if_true
 ; CHECK-NEXT:    mov w0, #1 // =0x1
@@ -35,8 +35,8 @@ define void @test_cmn_bcc_fusion(i64 %x, i64 %y, ptr %arr) {
 ; CHECK-LABEL: test_cmn_bcc_fusion:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    add x8, x0, #7
-; CHECK-NEXT:    cmn x0, x1
 ; CHECK-NEXT:    str x8, [x2]
+; CHECK-NEXT:    cmn x0, x1
 ; CHECK-NEXT:    b.ne .LBB1_2
 ; CHECK-NEXT:  // %bb.1: // %if_true
 ; CHECK-NEXT:    mov w0, #1 // =0x1
@@ -61,9 +61,9 @@ if_false:
 define void @test_tst_bcc_fusion(i32 %x, i32 %y, ptr %arr) {
 ; CHECK-LABEL: test_tst_bcc_fusion:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    tst w0, w1
 ; CHECK-NEXT:    add w8, w0, #7
 ; CHECK-NEXT:    str w8, [x2]
+; CHECK-NEXT:    tst w0, w1
 ; CHECK-NEXT:    b.eq .LBB2_2
 ; CHECK-NEXT:  // %bb.1: // %common.ret
 ; CHECK-NEXT:    ret
