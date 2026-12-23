@@ -232,10 +232,6 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
 
   MCRegister CachedOpTypeInt32Reg;
 
-  // Result id per SPIR-V scalar type this handler needed, keyed by opcode and
-  // width. An invalid id is a type that was refused for needing a capability.
-  DenseMap<std::pair<unsigned, int64_t>, MCRegister> ScalarTypeCache;
-
   // Result id per scalar constant, keyed by its type's id and its bits. Keying
   // on the type lets two DIBasicTypes describing it share a constant.
   DenseMap<std::pair<unsigned, uint64_t>, MCRegister> ScalarConstantCache;
@@ -429,14 +425,6 @@ private:
 
   /// Return OpTypeInt 32 0 id for this module (lazy lookup / emit, then cache).
   MCRegister getOrEmitOpTypeInt32Reg(SPIRV::ModuleAnalysisInfo &MAI);
-
-  /// Find OpTypeVoid in the module, or emit one if the module does not contain
-  /// it (e.g. no void-returning functions).
-  MCRegister findOrEmitOpTypeVoid(SPIRV::ModuleAnalysisInfo &MAI);
-
-  /// Find OpTypeInt 32 0 in the module, or emit one if the module does not
-  /// contain it.
-  MCRegister findOrEmitOpTypeInt32(SPIRV::ModuleAnalysisInfo &MAI);
 
   /// Return the id for the type or scope \p S, emitting it and the types and
   /// scopes it names first. One already in \c DebugScopeRegs is Emitted. A null

@@ -382,7 +382,6 @@ void SPIRVNonSemanticDebugHandler::beginModule(Module *M) {
   ScopeToPathOpStringReg.clear();
   DebugSourceRegByFileStr.clear();
   OpStringContentCache.clear();
-  ScalarTypeCache.clear();
   ScalarConstantCache.clear();
   ConstantValueRegs.clear();
   DebugOperationCache.clear();
@@ -640,21 +639,19 @@ MCRegister SPIRVNonSemanticDebugHandler::emitExtInst(
 MCRegister SPIRVNonSemanticDebugHandler::getOrEmitOpTypeVoidReg(
     SPIRV::ModuleAnalysisInfo &MAI) {
   if (!CachedOpTypeVoidReg.isValid())
-    CachedOpTypeVoidReg = findOrEmitOpTypeVoid(MAI);
+    CachedOpTypeVoidReg = MAI.findOrEmitType(
+        SPIRV::OpTypeVoid, {}, [this](MCInst &Inst) { emitMCInst(Inst); });
   return CachedOpTypeVoidReg;
 }
 
 MCRegister SPIRVNonSemanticDebugHandler::getOrEmitOpTypeInt32Reg(
     SPIRV::ModuleAnalysisInfo &MAI) {
   if (!CachedOpTypeInt32Reg.isValid())
-    CachedOpTypeInt32Reg = findOrEmitOpTypeInt32(MAI);
+    // Width 32, signedness 0 (unsigned).
+    CachedOpTypeInt32Reg = MAI.findOrEmitType(
+        SPIRV::OpTypeInt, {MCOperand::createImm(32), MCOperand::createImm(0)},
+        [this](MCInst &Inst) { emitMCInst(Inst); });
   return CachedOpTypeInt32Reg;
-}
-
-MCRegister SPIRVNonSemanticDebugHandler::findOrEmitOpTypeVoid(
-    SPIRV::ModuleAnalysisInfo &MAI) {
-  return MAI.findOrEmitType(SPIRV::OpTypeVoid, {},
-                            [this](MCInst &Inst) { emitMCInst(Inst); });
 }
 
 // Whether declaring \p BT's SPIR-V type would require a capability. The type
@@ -674,32 +671,17 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarType(
   unsigned Opcode = IsBool    ? SPIRV::OpTypeBool
                     : IsFloat ? SPIRV::OpTypeFloat
                               : SPIRV::OpTypeInt;
-  // Two DIBasicTypes can describe one SPIR-V type, and OpTypeBool has no
-  // width, so the key is the opcode and the width rather than the node.
-  int64_t Width = IsBool ? 0 : BT->getSizeInBits();
 
-  // OpTypeInt 32 0 is already owned by getOrEmitOpTypeInt32Reg(), which every
-  // line and column constant needs. Declaring a second one is a duplicate type
-  // declaration, which the validator rejects.
-  if (Opcode == SPIRV::OpTypeInt && Width == 32)
-    return getOrEmitOpTypeInt32Reg(MAI);
-
-  auto [CacheIt, Inserted] =
-      ScalarTypeCache.try_emplace({Opcode, Width}, MCRegister());
-  if (!Inserted)
-    return CacheIt->second;
-
-  SmallVector<MCOperand> Operands;
+  SmallVector<MCOperand, 2> Operands;
   if (!IsBool) {
-    Operands.push_back(MCOperand::createImm(Width));
+    Operands.push_back(MCOperand::createImm(BT->getSizeInBits()));
     // The backend writes every integer type with signedness 0, so a signed and
     // an unsigned DIBasicType of the same width share one OpTypeInt.
     if (!IsFloat)
       Operands.push_back(MCOperand::createImm(0));
   }
-  CacheIt->second = MAI.findType(Opcode, Operands);
-  if (CacheIt->second.isValid())
-    return CacheIt->second;
+  if (MCRegister Reg = MAI.findType(Opcode, Operands); Reg.isValid())
+    return Reg;
 
   // A non-semantic instruction "has no semantic impact, and can be safely
   // removed from the module", so debug info must leave the module's
@@ -709,9 +691,8 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarType(
   if (scalarTypeNeedsCapability(BT))
     return MCRegister();
 
-  CacheIt->second = MAI.findOrEmitType(
-      Opcode, Operands, [this](MCInst &Inst) { emitMCInst(Inst); });
-  return CacheIt->second;
+  return MAI.findOrEmitType(Opcode, Operands,
+                            [this](MCInst &Inst) { emitMCInst(Inst); });
 }
 
 // Whether the constant \p MI holds \p Value, read as two words when \p IsWide.
@@ -804,14 +785,6 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarConstant(
                 : SPIRV::OpConstantI;
   return findOrEmitConstant(Opcode, TypeReg, Value,
                             IsBool ? 0 : BT->getSizeInBits(), MAI);
-}
-
-MCRegister SPIRVNonSemanticDebugHandler::findOrEmitOpTypeInt32(
-    SPIRV::ModuleAnalysisInfo &MAI) {
-  // Width 32, signedness 0 (unsigned).
-  return MAI.findOrEmitType(SPIRV::OpTypeInt,
-                            {MCOperand::createImm(32), MCOperand::createImm(0)},
-                            [this](MCInst &Inst) { emitMCInst(Inst); });
 }
 
 // Each node emits its dependencies first. E.g. for `void f() { struct L; }`,
