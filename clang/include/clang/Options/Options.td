@@ -2121,10 +2121,6 @@ def fsafecxx_apinotes_EQ : Joined<["-"], "fsafecxx-apinotes=">,
   MetaVarName<"<file>">,
   HelpText<"Safe C++: load an API notes file that applies to declarations in "
            "every file, for example to mark library functions safe">;
-def fsafecxx_std_apinotes : Flag<["-"], "fsafecxx-std-apinotes">,
-  Group<f_clang_Group>, Visibility<[ClangOption, CC1Option]>,
-  HelpText<"Safe C++: mark the standard library functions listed in the "
-           "installed safecxx/std.apinotes as safe">;
 def fsafecxx_dump_mir : Flag<["-"], "fsafecxx-dump-mir">,
   Visibility<[CC1Option]>,
   HelpText<"Safe C++: print the MIR of each function definition in a file "

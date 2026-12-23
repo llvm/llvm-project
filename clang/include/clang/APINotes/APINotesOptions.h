@@ -31,10 +31,6 @@ public:
   /// Safe C++: API notes files that apply to declarations in every file
   /// (-fsafecxx-apinotes=).
   std::vector<std::string> SafeCxxFiles;
-
-  /// Safe C++: also load the std.apinotes allowlist installed in the
-  /// resource directory (-fsafecxx-std-apinotes).
-  bool SafeCxxStd = false;
 };
 
 } // namespace clang

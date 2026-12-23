@@ -7622,7 +7622,6 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("-fapinotes-modules");
   Args.AddLastArg(CmdArgs, options::OPT_fapinotes_swift_version);
   Args.AddAllArgs(CmdArgs, options::OPT_fsafecxx_apinotes_EQ);
-  Args.AddLastArg(CmdArgs, options::OPT_fsafecxx_std_apinotes);
   Args.AddLastArg(CmdArgs, options::OPT_fsafecxx_no_panic);
   Args.AddLastArg(CmdArgs, options::OPT_fsafecxx_overflow_panic);
 

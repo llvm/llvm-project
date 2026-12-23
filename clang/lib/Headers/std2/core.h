@@ -209,6 +209,18 @@ class basic_string_lines/(a);
 template<class CharT>
 class basic_string_chars/(a);
 
+template<class CharT>
+class basic_string_words/(a);
+
+template<class CharT>
+class basic_string;
+
+template<class T1+, class T2+>
+struct pair;
+
+template<class T+>
+choice optional;
+
 // C++-style typedefs.
 using string_view    = basic_string_view<char>;
 using wstring_view   = basic_string_view<wchar_t>;
@@ -605,6 +617,73 @@ public:
     return basic_string_split<value_type>(self, separator);
   }
 
+  // The text before the first occurrence of separator and the text after it,
+  // or none if it doesn't occur: "k=a=b" split at "=" gives "k" and "a=b". An
+  // empty separator panics.
+  optional<pair<basic_string_view/a, basic_string_view/a>>
+  split_once(self, basic_string_view separator) safe {
+    if (separator.empty()) panic_impl("split_once with an empty separator");
+    size_type i = self.find(separator);
+    if (i == npos) return .none;
+    return .some(pair<basic_string_view/a, basic_string_view/a>(
+      self.substr(0, i), self.substr(i + separator.size())));
+  }
+
+  // As split_once, at the last occurrence of separator.
+  optional<pair<basic_string_view/a, basic_string_view/a>>
+  rsplit_once(self, basic_string_view separator) safe {
+    if (separator.empty()) panic_impl("rsplit_once with an empty separator");
+    size_type i = self.rfind(separator);
+    if (i == npos) return .none;
+    return .some(pair<basic_string_view/a, basic_string_view/a>(
+      self.substr(0, i), self.substr(i + separator.size())));
+  }
+
+  // The words of the text, from the result's next(): the pieces between runs
+  // of the ASCII white space that trim removes. No piece is empty (Rust's
+  // str::split_ascii_whitespace).
+  basic_string_words<value_type>/a split_whitespace(self) noexcept safe {
+    return basic_string_words<value_type>(self);
+  }
+
+  // The text after prefix (strip_prefix) or before suffix (strip_suffix), or
+  // none if the text doesn't start or end with it.
+  optional<basic_string_view/a> strip_prefix(self, basic_string_view prefix) noexcept safe {
+    if (!self.starts_with(prefix)) return .none;
+    return .some(self.substr(prefix.size()));
+  }
+
+  optional<basic_string_view/a> strip_suffix(self, basic_string_view suffix) noexcept safe {
+    if (!self.ends_with(suffix)) return .none;
+    return .some(self.substr(0, self.size() - suffix.size()));
+  }
+
+  // The text with every occurrence of from, found left to right without
+  // overlap, replaced by to. An empty from panics.
+  basic_string<value_type> replace_all(self, basic_string_view from,
+                                       basic_string_view to) safe {
+    if (from.empty()) panic_impl("replace_all of an empty text");
+    basic_string<value_type> out{};
+    size_type pos = 0;
+    while (true) {
+      size_type i = self.find(from, pos);
+      if (i == npos) break;
+      mut out.append(self.substr(pos, i - pos));
+      mut out.append(to);
+      pos = i + from.size();
+    }
+    mut out.append(self.substr(pos));
+    return rel out;
+  }
+
+  // Whether every character is in the ASCII range.
+  bool is_ascii(self) noexcept safe {
+    using unit = std::make_unsigned_t<value_type>;
+    for (size_type i = 0; i < self.size(); ++i)
+      if (static_cast<unit>(self.p_[i]) >= 0x80) return false;
+    return true;
+  }
+
   // The lines of the text, from the result's next(): the pieces between
   // line feeds, each without its line feed and without a carriage return
   // before it. Text that ends with a line feed has no empty last line
@@ -632,6 +711,20 @@ public:
   size_type find_last_of(self, basic_string_view set) noexcept safe {
     for (size_type i = self.size(); i > 0; --i)
       if (set.find(self.p_[i - 1]) != npos) return i - 1;
+    return npos;
+  }
+
+  // As find_first_of and find_last_of, for a code unit that equals none of
+  // the code units of set.
+  size_type find_first_not_of(self, basic_string_view set, size_type pos = 0) noexcept safe {
+    for (size_type i = pos; i < self.size(); ++i)
+      if (set.find(self.p_[i]) == npos) return i;
+    return npos;
+  }
+
+  size_type find_last_not_of(self, basic_string_view set) noexcept safe {
+    for (size_type i = self.size(); i > 0; --i)
+      if (set.find(self.p_[i - 1]) == npos) return i - 1;
     return npos;
   }
 
@@ -1416,6 +1509,56 @@ impl basic_string_split<CharT>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
+// What basic_string_view::split_whitespace returns: the words in turn, from
+// next() or in a ranged-for.
+template<class CharT>
+class basic_string_words/(a)
+{
+  basic_string_view<CharT>/a rest_;
+
+public:
+  explicit basic_string_words(basic_string_view<CharT>/a text) noexcept safe
+    : rest_(text)
+  {
+  }
+
+  optional<basic_string_view<CharT>/a> next(self^) noexcept safe {
+    self->rest_ = self->rest_.trim_start();
+    if (self->rest_.empty()) return .none;
+    std::size_t i = 0;
+    while (i < self->rest_.size() && !is_space(self->rest_.slice()[i])) ++i;
+    basic_string_view<CharT>/a word = self->rest_.substr(0, i);
+    self->rest_ = self->rest_.substr(i);
+    return .some(word);
+  }
+
+private:
+  static bool is_space(CharT c) noexcept safe {
+    return c == CharT(' ') || (c >= CharT('\t') && c <= CharT('\r'));
+  }
+};
+
+template<class CharT>
+impl basic_string_words<CharT>: iterator
+{
+  using item_type = basic_string_view<CharT>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class CharT>
+impl basic_string_words<CharT>: make_iter {
+  using iter_type = basic_string_words<CharT>;
+  using iter_mut_type = basic_string_words<CharT>;
+  using into_iter_type = basic_string_words<CharT>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
 // What basic_string_view::lines returns: the lines in turn, from next() or
 // in a ranged-for.
 template<class CharT>
@@ -2118,6 +2261,23 @@ basic_string
     return self.str().find_last_of(set);
   }
 
+  size_type find_first_not_of(self const^, basic_string_view<value_type> set, size_type pos = 0) noexcept safe {
+    return self.str().find_first_not_of(set, pos);
+  }
+
+  size_type find_last_not_of(self const^, basic_string_view<value_type> set) noexcept safe {
+    return self.str().find_last_not_of(set);
+  }
+
+  bool is_ascii(self const^) noexcept safe {
+    return self.str().is_ascii();
+  }
+
+  basic_string replace_all(self const^, basic_string_view<value_type> from,
+                           basic_string_view<value_type> to) safe {
+    return self.str().replace_all(from, to);
+  }
+
   // Replaces the code units [pos, pos + n), n clipped to the end of the
   // text, with text. Panics, changing nothing, if pos is past the end or
   // either end splits a character.
@@ -2412,6 +2572,35 @@ requires(std::is_arithmetic_v<T> && !std::is_same_v<T, bool> &&
       }
       return .ok(value);
     }
+  }
+}
+
+// The integer that the whole of s spells in a base from 2 to 36, with the
+// letters a to z in either case as the digits above 9, and an optional sign
+// but no prefix such as 0x (Rust's from_str_radix). Another base panics.
+template<class T>
+expected<T, parse_error> parse(basic_string_view<char> s, int base) safe
+requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+         !std::is_same_v<T, char>)
+{
+  if (base < 2 || base > 36) panic("parse in a base that is not from 2 to 36");
+  if (s.empty()) return .err(parse_error::empty);
+  unsafe {
+    const char* first = s.data();
+    const char* last = first + s.size();
+    if (*first == '+') {
+      ++first;
+      if (first != last && *first == '-') return .err(parse_error::invalid);
+    }
+    T value{};
+    auto r = std::from_chars(first, last, mut value, base);
+    if (r.ec == std::errc::result_out_of_range) {
+      // from_chars reads all the digits there are; what follows them must be
+      // the end for this to be a number.
+      return .err(r.ptr == last ? parse_error::overflow : parse_error::invalid);
+    }
+    if (r.ec != std::errc() || r.ptr != last) return .err(parse_error::invalid);
+    return .ok(value);
   }
 }
 
@@ -4646,6 +4835,69 @@ struct less
 ////////////////////////////////////////////////////////////////////////////////
 // numeric.h
 
+// Tests of one character or code unit, false for every character outside
+// ASCII (Rust's char::is_ascii_digit and so on). Unlike the functions of
+// <cctype> they don't depend on the locale and take any value.
+template<detail::character_type C>
+bool is_ascii_digit(C c) noexcept safe { return c >= C('0') && c <= C('9'); }
+
+template<detail::character_type C>
+bool is_ascii_uppercase(C c) noexcept safe { return c >= C('A') && c <= C('Z'); }
+
+template<detail::character_type C>
+bool is_ascii_lowercase(C c) noexcept safe { return c >= C('a') && c <= C('z'); }
+
+template<detail::character_type C>
+bool is_ascii_alphabetic(C c) noexcept safe {
+  return is_ascii_uppercase(c) || is_ascii_lowercase(c);
+}
+
+template<detail::character_type C>
+bool is_ascii_alphanumeric(C c) noexcept safe {
+  return is_ascii_alphabetic(c) || is_ascii_digit(c);
+}
+
+template<detail::character_type C>
+bool is_ascii_hexdigit(C c) noexcept safe {
+  return is_ascii_digit(c) || (c >= C('a') && c <= C('f')) || (c >= C('A') && c <= C('F'));
+}
+
+// The white space that trim removes. Unlike Rust's test it includes the
+// vertical tab, as std::isspace does.
+template<detail::character_type C>
+bool is_ascii_whitespace(C c) noexcept safe {
+  return c == C(' ') || (c >= C('\t') && c <= C('\r'));
+}
+
+template<detail::character_type C>
+bool is_ascii_punctuation(C c) noexcept safe {
+  return c > C(' ') && c < C(0x7f) && !is_ascii_alphanumeric(c);
+}
+
+// The letter in the other case; every other character is unchanged.
+template<detail::character_type C>
+C to_ascii_uppercase(C c) noexcept safe {
+  return is_ascii_lowercase(c) ? static_cast<C>(c - C('a') + C('A')) : c;
+}
+
+template<detail::character_type C>
+C to_ascii_lowercase(C c) noexcept safe {
+  return is_ascii_uppercase(c) ? static_cast<C>(c - C('A') + C('a')) : c;
+}
+
+// The value of a digit in a base from 2 to 36, or none if c isn't one. Another
+// base panics.
+template<detail::character_type C>
+optional<unsigned> to_digit(C c, unsigned base = 10) safe {
+  if (base < 2 || base > 36) panic("to_digit in a base that is not from 2 to 36");
+  C lower = to_ascii_lowercase(c);
+  unsigned value = 36;
+  if (is_ascii_digit(c)) value = static_cast<unsigned>(c - C('0'));
+  else if (is_ascii_lowercase(lower)) value = static_cast<unsigned>(lower - C('a')) + 10;
+  if (value >= base) return .none;
+  return .some(value);
+}
+
 namespace detail {
 template<class T>
 concept integer = std::is_integral_v<T> && !std::is_same_v<T, bool>;
@@ -4720,6 +4972,35 @@ optional<T> checked_neg(T a) noexcept safe {
   unsafe { bool overflow = __builtin_sub_overflow(static_cast<T>(0), a, &r); }
   if (overflow) return .none;
   return .some(r);
+}
+
+// The absolute value. The most negative value of a signed type has none in
+// that type: abs panics, checked_abs gives none, and unsigned_abs gives it in
+// the unsigned type.
+template<detail::integer T>
+std::make_unsigned_t<T> unsigned_abs(T a) noexcept safe {
+  using U = std::make_unsigned_t<T>;
+  U u = static_cast<U>(a);
+  return a < 0 ? static_cast<U>(U(0) - u) : u;
+}
+
+template<detail::integer T>
+optional<T> checked_abs(T a) noexcept safe {
+  if (std::is_signed_v<T> && a == detail::integer_min<T>()) return .none;
+  return .some(static_cast<T>(unsigned_abs(a)));
+}
+
+template<detail::integer T>
+T abs(T a) safe {
+  if (std::is_signed_v<T> && a == detail::integer_min<T>())
+    panic("abs of the lowest value of a signed type");
+  return static_cast<T>(unsigned_abs(a));
+}
+
+template<class T>
+requires(std::is_floating_point_v<T>)
+T abs(T a) noexcept safe {
+  return std::fabs(a);
 }
 
 // The result reduced modulo 2^N, N the width of T (two's complement).
@@ -7704,6 +7985,43 @@ zip_iterator<A, B> zip(A a, B b) safe {
   return zip_iterator<A, B>(rel a, rel b);
 }
 
+// The items of three iterators in tuples, ending when any ends.
+template<class A, class B, class C>
+class zip3_iterator
+{
+  A a_;
+  B b_;
+  C c_;
+
+public:
+  using item_type = (typename impl<A, iterator>::item_type,
+                     typename impl<B, iterator>::item_type,
+                     typename impl<C, iterator>::item_type);
+
+  zip3_iterator(A a, B b, C c) safe
+    : a_(rel a), b_(rel b), c_(rel c)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    optional<typename impl<A, iterator>::item_type> x =
+        impl<A, iterator>::next(^self->a_);
+    if (x.is_none()) return .none;
+    optional<typename impl<B, iterator>::item_type> y =
+        impl<B, iterator>::next(^self->b_);
+    if (y.is_none()) return .none;
+    optional<typename impl<C, iterator>::item_type> z =
+        impl<C, iterator>::next(^self->c_);
+    if (z.is_none()) return .none;
+    return .some(((rel x).or_panic(), (rel y).or_panic(), (rel z).or_panic()));
+  }
+};
+
+template<iterator A, iterator B, iterator C>
+zip3_iterator<A, B, C> zip(A a, B b, C c) safe {
+  return zip3_iterator<A, B, C>(rel a, rel b, rel c);
+}
+
 // The items of one iterator, then the items of another of the same type.
 // Both sources have one iterator type so that their items share a lifetime.
 template<class I>
@@ -8053,6 +8371,215 @@ scan_iterator<I, S, F> scan(I it, S state, F f) safe {
   return scan_iterator<I, S, F>(rel it, rel state, rel f);
 }
 
+// The integers from first up to but not including last; none if last isn't
+// greater (Rust's first..last).
+template<std2::detail::integer T>
+class iota_iterator
+{
+  T next_;
+  T last_;
+
+public:
+  using item_type = T;
+
+  iota_iterator(T first, T last) noexcept safe
+    : next_(first), last_(last)
+  {
+  }
+
+  optional<T> next(self^) noexcept safe {
+    if (self->next_ >= self->last_) return .none;
+    T x = self->next_;
+    self->next_ = static_cast<T>(x + 1);
+    return .some(x);
+  }
+
+  optional<T> next_back(self^) noexcept safe {
+    if (self->next_ >= self->last_) return .none;
+    self->last_ = static_cast<T>(self->last_ - 1);
+    return .some(self->last_);
+  }
+};
+
+// The integers from first on (Rust's first..). Going past the largest value
+// panics.
+template<std2::detail::integer T>
+class iota_from_iterator
+{
+  T next_;
+  bool done_;
+
+public:
+  using item_type = T;
+
+  explicit iota_from_iterator(T first) noexcept safe
+    : next_(first), done_(false)
+  {
+  }
+
+  optional<T> next(self^) safe {
+    if (self->done_) panic("views::iota went past the largest value of its type");
+    T x = self->next_;
+    if (x == std2::detail::integer_max<T>()) self->done_ = true;
+    else self->next_ = static_cast<T>(x + 1);
+    return .some(x);
+  }
+};
+
+template<std2::detail::integer T>
+iota_iterator<T> iota(T first, std::type_identity_t<T> last) noexcept safe {
+  return iota_iterator<T>(first, last);
+}
+
+template<std2::detail::integer T>
+iota_from_iterator<T> iota(T first) noexcept safe {
+  return iota_from_iterator<T>(first);
+}
+
+// Copies of a value: n of them, or without end.
+template<class T+>
+class repeat_iterator
+{
+  T value_;
+  std::size_t left_;
+  bool endless_;
+
+public:
+  using item_type = T;
+
+  repeat_iterator(T value, std::size_t n, bool endless) safe
+    : value_(rel value), left_(n), endless_(endless)
+  {
+  }
+
+  optional<T> next(self^) safe {
+    if (!self->endless_) {
+      if (self->left_ == 0) return .none;
+      --self->left_;
+    }
+    return .some(cpy self->value_);
+  }
+};
+
+template<class T+>
+requires(is_clone_v<T>)
+repeat_iterator<T> repeat(T value) safe {
+  return repeat_iterator<T>(rel value, 0, true);
+}
+
+template<class T+>
+requires(is_clone_v<T>)
+repeat_iterator<T> repeat(T value, std::size_t n) safe {
+  return repeat_iterator<T>(rel value, n, false);
+}
+
+// One item (Rust's iter::once), and none (iter::empty).
+template<class T+>
+class single_iterator
+{
+  optional<T> value_;
+
+public:
+  using item_type = T;
+
+  explicit single_iterator(optional<T> value) safe
+    : value_(rel value)
+  {
+  }
+
+  optional<T> next(self^) safe {
+    return std2::replace<optional<T>>(^self->value_, .none);
+  }
+
+  optional<T> next_back(self^) safe {
+    return self.next();
+  }
+};
+
+template<class T+>
+single_iterator<T> single(T value) safe {
+  return single_iterator<T>(.some(rel value));
+}
+
+template<class T>
+single_iterator<T> empty() safe {
+  return single_iterator<T>(.none);
+}
+
+// The items in vectors of n in turn; the last holds what is left. The pieces
+// of a slice need no vectors: chunks.
+template<class I>
+class chunk_iterator
+{
+  I it_;
+  std::size_t n_;
+  bool done_;
+
+public:
+  using item_type = vector<typename impl<I, iterator>::item_type>;
+
+  chunk_iterator(I it, std::size_t n) safe
+    : it_(rel it), n_(n), done_(false)
+  {
+    if (n == 0) panic("views::chunk of zero items");
+  }
+
+  optional<item_type> next(self^) safe {
+    item_type out{};
+    while (!self->done_ && out.size() < self->n_) {
+      optional<typename impl<I, iterator>::item_type> x =
+          impl<I, iterator>::next(^self->it_);
+      if (x.is_none()) self->done_ = true;
+      else mut out.push_back((rel x).or_panic());
+    }
+    if (out.empty()) return .none;
+    return .some(rel out);
+  }
+};
+
+template<iterator I>
+chunk_iterator<I> chunk(I it, std::size_t n) safe {
+  return chunk_iterator<I>(rel it, n);
+}
+
+// Every run of n neighboring items, in vectors that hold copies of them; none
+// if there are fewer than n. The runs of a slice need no copies: windows.
+template<class I>
+class slide_iterator
+{
+  using window_type = vector<typename impl<I, iterator>::item_type>;
+
+  I it_;
+  std::size_t n_;
+  window_type last_;
+
+public:
+  using item_type = window_type;
+
+  slide_iterator(I it, std::size_t n) safe
+    : it_(rel it), n_(n), last_()
+  {
+    if (n == 0) panic("views::slide of zero items");
+  }
+
+  optional<item_type> next(self^) safe {
+    if (self->last_.size() == self->n_) mut self->last_.erase(0, 1);
+    while (self->last_.size() < self->n_) {
+      optional<typename impl<I, iterator>::item_type> x =
+          impl<I, iterator>::next(^self->it_);
+      if (x.is_none()) return .none;
+      mut self->last_.push_back((rel x).or_panic());
+    }
+    return .some(cpy self->last_);
+  }
+};
+
+template<iterator I>
+requires(is_clone_v<typename impl<I, iterator>::item_type>)
+slide_iterator<I> slide(I it, std::size_t n) safe {
+  return slide_iterator<I>(rel it, n);
+}
+
 namespace detail {
 
 // A copy of a view, for iterating a view that is named rather than
@@ -8115,6 +8642,155 @@ impl views::zip_iterator<A, B>: make_iter {
   using iter_type = views::zip_iterator<A, B>;
   using iter_mut_type = views::zip_iterator<A, B>;
   using into_iter_type = views::zip_iterator<A, B>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class A, class B, class C>
+impl views::zip3_iterator<A, B, C>: iterator
+{
+  using item_type = (typename impl<A, iterator>::item_type,
+                     typename impl<B, iterator>::item_type,
+                     typename impl<C, iterator>::item_type);
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class A, class B, class C>
+impl views::zip3_iterator<A, B, C>: make_iter {
+  using iter_type = views::zip3_iterator<A, B, C>;
+  using iter_mut_type = views::zip3_iterator<A, B, C>;
+  using into_iter_type = views::zip3_iterator<A, B, C>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class T>
+impl views::iota_iterator<T>: iterator
+{
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T>
+impl views::iota_iterator<T>: make_iter {
+  using iter_type = views::iota_iterator<T>;
+  using iter_mut_type = views::iota_iterator<T>;
+  using into_iter_type = views::iota_iterator<T>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class T>
+impl views::iota_from_iterator<T>: iterator
+{
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T>
+impl views::iota_from_iterator<T>: make_iter {
+  using iter_type = views::iota_from_iterator<T>;
+  using iter_mut_type = views::iota_from_iterator<T>;
+  using into_iter_type = views::iota_from_iterator<T>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class T+>
+impl views::repeat_iterator<T>: iterator
+{
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T+>
+impl views::repeat_iterator<T>: make_iter {
+  using iter_type = views::repeat_iterator<T>;
+  using iter_mut_type = views::repeat_iterator<T>;
+  using into_iter_type = views::repeat_iterator<T>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class T+>
+impl views::single_iterator<T>: iterator
+{
+  using item_type = T;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T+>
+impl views::single_iterator<T>: make_iter {
+  using iter_type = views::single_iterator<T>;
+  using iter_mut_type = views::single_iterator<T>;
+  using into_iter_type = views::single_iterator<T>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::chunk_iterator<I>: iterator
+{
+  using item_type = vector<typename impl<I, iterator>::item_type>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::chunk_iterator<I>: make_iter {
+  using iter_type = views::chunk_iterator<I>;
+  using iter_mut_type = views::chunk_iterator<I>;
+  using into_iter_type = views::chunk_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
+  iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::slide_iterator<I>: iterator
+{
+  using item_type = vector<typename impl<I, iterator>::item_type>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::slide_iterator<I>: make_iter {
+  using iter_type = views::slide_iterator<I>;
+  using iter_mut_type = views::slide_iterator<I>;
+  using into_iter_type = views::slide_iterator<I>;
 
   iter_type      iter(const self^) safe override { return views::detail::copy_view(self); }
   iter_mut_type  iter(self^) safe override { return views::detail::copy_view(^const *self); }
@@ -8577,6 +9253,30 @@ detail::number_of_t<typename impl<I, iterator>::item_type> sum(I it) safe {
   }
 }
 
+namespace detail {
+inline string_view text_of(string_view s) noexcept safe { return s; }
+inline string_view text_of(const string^ s) noexcept safe { return s.str(); }
+template<class T>
+concept text_item = requires(const T^ x) { text_of(*x); };
+} // namespace detail
+
+// The texts that an iterator gives, string_views or borrows of strings, with
+// separator between each two (Rust's join).
+template<iterator I>
+  requires detail::text_item<typename impl<I, iterator>::item_type>
+string join(I it, string_view separator) safe {
+  string out{};
+  bool first = true;
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return rel out;
+    if (!first) mut out.append(separator);
+    first = false;
+    mut out.append(detail::text_of((rel x).or_panic()));
+  }
+}
+
 // The items multiplied together, starting from one. Integer overflow
 // panics.
 template<iterator I>
@@ -8685,6 +9385,95 @@ typename detail::collect_type<C, typename impl<I, iterator>::item_type>::type to
     if (x.is_none()) return rel out;
     detail::collect_into(^out, (rel x).or_panic());
   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The program and its surroundings.
+
+namespace detail {
+
+struct program_args {
+  int count = 0;
+  char** values = nullptr;
+};
+
+inline program_args the_program_args;
+
+#if defined(__GLIBC__) || defined(__APPLE__)
+// These C libraries pass the arguments of main to every function that runs at
+// startup. Only a program that calls args() contains this one.
+[[gnu::constructor]]
+inline void store_program_args(int count, char** values, char**) {
+  the_program_args.count = count;
+  the_program_args.values = values;
+}
+#endif
+
+} // namespace detail
+
+#if defined(__GLIBC__) || defined(__APPLE__)
+// The program's arguments, the first of which is by convention its name
+// (Rust's std::env::args). An argument that isn't UTF-8 panics.
+inline vector<string_view/static> args() safe {
+  vector<string_view/static> out{};
+  unsafe {
+    // The compiler emits an inline function, and with it the entry that runs
+    // it at startup, only where it is used.
+    if (!detail::the_program_args.values)
+      detail::store_program_args(0, nullptr, nullptr);
+    detail::program_args all = detail::the_program_args;
+    for (int i = 0; i < all.count; ++i) {
+      const char* p = all.values[i];
+      const [char; dyn]^/static units = slice_from_raw_parts(p, std::strlen(p));
+      mut out.push_back(string_view(units));
+    }
+  }
+  return rel out;
+}
+#endif
+
+// Why env_var gives no value: the variable isn't set, or its value isn't
+// UTF-8 (Rust's VarError).
+enum class env_error {
+  not_present,
+  not_utf8,
+};
+
+impl env_error : display {
+  void fmt(const self^, string^ out) safe override {
+    switch (*self) {
+    case env_error::not_present: out.append(string_view("environment variable not found")); break;
+    case env_error::not_utf8: out.append(string_view("environment variable is not UTF-8")); break;
+    }
+  }
+};
+
+impl env_error : error {
+  string message(const self^) safe override {
+    return display_string(self);
+  }
+};
+
+// A copy of the value of an environment variable (Rust's std::env::var).
+// Changing the environment, which can invalidate what another thread reads,
+// is what C++ leaves unsafe.
+inline expected<string, env_error> env_var(string_view name) safe {
+  unsafe {
+    detail::c_text text(name.data(), name.size());
+    // A name with a null character in it would be cut there.
+    if (std::strlen(text.p) != name.size()) return .err(env_error::not_present);
+    const char* value = std::getenv(text.p);
+    if (!value) return .err(env_error::not_present);
+    const [char; dyn]^ units = slice_from_raw_parts(value, std::strlen(value));
+    if (!string_view::is_valid_utf(units)) return .err(env_error::not_utf8);
+    return .ok(string(string_view(units)));
+  }
+}
+
+// Ends the program with a status, as std::exit: output is flushed and objects
+// with static storage are destroyed, but not the callers' local objects.
+[[noreturn]] inline void exit(int status) noexcept safe {
+  unsafe { std::exit(status); }
 }
 
 } // namespace std2

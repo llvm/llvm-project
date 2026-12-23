@@ -132,17 +132,17 @@ against the argument types when the call is compiled:
 std2::println("{} scored {:>6.2f}", name, score);
 ```
 
-Safe code can't call `std` functions, because they are not declared `safe`.
-`-fsafecxx-std-apinotes` marks as safe the standard library functions that
-take and return values and can't cause undefined behaviour, which covers
-most of `<cmath>`. `-fsafecxx-apinotes=<file>` loads a list of your own, in
+Safe code can't call most `std` functions, because they are not declared
+`safe`. The compiler knows the ones that take and return numbers and can't
+cause undefined behaviour, which covers most of `<cmath>`, `<bit>` and
+`std::numeric_limits`, and allows them, and `assert`, `std::abort` and
+`std::terminate`. `-fsafecxx-apinotes=<file>` loads a list of your own, in
 the API notes format with a `SafeCxxSafe: true` key on each function.
 
 ## Command-line options
 
 | Option | Effect |
 |---|---|
-| `-fsafecxx-std-apinotes` | Mark the allowlisted standard library functions safe |
 | `-fsafecxx-apinotes=<file>` | Load an API notes file that marks functions safe |
 | `-fsafecxx-no-panic` | Omit the run-time checks for array bounds and division by zero |
 | `-Wsafecxx-rust-portability` | Warn about uses of C++ features with no Rust equivalent in safe code |

@@ -16214,7 +16214,8 @@ static void diagnoseDeprecatedCopyOperation(Sema &S, CXXMethodDecl *CopyOp) {
         break;
       }
     }
-    assert(UserDeclaredOperation);
+    // Otherwise it is a Safe C++ one, 'X(const X^)'. The implicit assignment
+    // of such a class is not deprecated.
   } else if (isa<CXXConstructorDecl>(CopyOp) &&
              RD->hasUserDeclaredCopyAssignment()) {
     // Find any user-declared move assignment operator.

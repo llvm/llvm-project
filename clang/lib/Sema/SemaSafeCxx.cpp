@@ -142,6 +142,142 @@ static bool isSafeBuiltin(unsigned BuiltinID) {
   }
 }
 
+/// Returns whether \p Name is a function of <cmath> that is defined for every
+/// value of its parameters. Missing are the ones that write through a pointer
+/// (frexp, modf, remquo, nan's reading one) and lgamma, which writes the
+/// global signgam.
+static bool isSafeMathName(StringRef Name) {
+  return llvm::StringSwitch<bool>(Name)
+      .Cases({"abs", "fabs", "sqrt", "cbrt", "hypot", "pow", "fma"}, true)
+      .Cases({"floor", "ceil", "trunc", "round", "rint", "nearbyint"}, true)
+      .Cases({"lround", "llround", "lrint", "llrint"}, true)
+      .Cases({"fmod", "remainder", "fmin", "fmax", "fdim"}, true)
+      .Cases({"exp", "exp2", "expm1", "log", "log2", "log10", "log1p"}, true)
+      .Cases({"sin", "cos", "tan", "asin", "acos", "atan", "atan2"}, true)
+      .Cases({"sinh", "cosh", "tanh", "asinh", "acosh", "atanh"}, true)
+      .Cases({"erf", "erfc", "tgamma"}, true)
+      .Cases({"copysign", "nextafter", "nexttoward"}, true)
+      .Cases({"ldexp", "scalbn", "scalbln", "ilogb", "logb"}, true)
+      .Default(false);
+}
+
+/// Returns whether \p FD is a function of the C++ standard library that a safe
+/// context may call although it isn't declared 'safe': every call is free of
+/// undefined behaviour, for every argument. It takes and returns numbers or
+/// std::byte, or ends the program. The function's type stays as the library
+/// declares it.
+static bool isSafeStdFunction(Sema &S, const FunctionDecl *FD) {
+  const FunctionDecl *First = FD->getCanonicalDecl();
+  if (!S.getSourceManager().isInSystemHeader(First->getLocation()))
+    return false;
+
+  const DeclContext *DC = First->getDeclContext()->getRedeclContext();
+  bool InNumericLimits = false;
+  if (const auto *RD = dyn_cast<CXXRecordDecl>(DC)) {
+    InNumericLimits = RD->getDeclName().isIdentifier() &&
+                      RD->getName() == "numeric_limits";
+    DC = RD->getDeclContext()->getRedeclContext();
+    if (!InNumericLimits || !cast<CXXMethodDecl>(FD)->isStatic())
+      return false;
+  }
+  // libc++ declares its <cmath> functions in std::__math.
+  if (const auto *NS = dyn_cast<NamespaceDecl>(DC);
+      NS && NS->getDeclName().isIdentifier() && NS->getName() == "__math")
+    DC = NS->getParent()->getRedeclContext();
+  // Whether it is a member of std, rather than of the global namespace, where
+  // the C library declares its functions.
+  bool InStd = DC->isStdNamespace();
+  if (!InStd && !DC->isTranslationUnit())
+    return false;
+
+  auto IsNumber = [](QualType T) {
+    return T->isArithmeticType() && !T->isAnyComplexType();
+  };
+  QualType Result = FD->getReturnType();
+  bool TakesNumbers = llvm::all_of(FD->parameters(), [&](const ParmVarDecl *P) {
+    return IsNumber(P->getType());
+  });
+  auto IsByte = [](QualType T) { return T->isStdByteType(); };
+  bool TakesBytes = FD->getNumParams() &&
+                    llvm::all_of(FD->parameters(), [&](const ParmVarDecl *P) {
+                      return IsByte(P->getType());
+                    });
+
+  if (InStd && TakesBytes && IsByte(Result)) {
+    // Not '<<' and '>>', which leave a count out of range undefined.
+    OverloadedOperatorKind Op = FD->getOverloadedOperator();
+    return Op == OO_Pipe || Op == OO_Amp || Op == OO_Caret || Op == OO_Tilde;
+  }
+  if (!FD->getDeclName().isIdentifier())
+    return false;
+  StringRef Name = FD->getName();
+  if (InStd && TakesBytes)
+    return Name == "to_integer" && IsNumber(Result);
+
+  if (InNumericLimits)
+    return !FD->getNumParams();
+  // These end the program in a defined way.
+  if (!FD->getNumParams() && FD->isNoReturn())
+    return Name == "abort" || (InStd && Name == "terminate");
+  if (Name == "_Exit")
+    return FD->isNoReturn();
+  if (!TakesNumbers || !IsNumber(Result))
+    return false;
+
+  // The absolute value of the lowest integer doesn't fit.
+  if (Name == "abs")
+    return Result->isFloatingType();
+  if (isSafeMathName(Name))
+    return true;
+  // The C functions for float and long double, such as sqrtf and sqrtl.
+  if ((Name.ends_with("f") || Name.ends_with("l")) &&
+      isSafeMathName(Name.drop_back()))
+    return true;
+  if (llvm::StringSwitch<bool>(Name)
+          .Cases({"isnan", "isinf", "isfinite", "isnormal", "signbit"}, true)
+          .Cases({"fpclassify", "isunordered", "isgreater", "isless"}, true)
+          .Cases({"isgreaterequal", "islessequal", "islessgreater"}, true)
+          .Default(false))
+    return true;
+  // Not bit_ceil, whose result may not be representable.
+  return InStd && llvm::StringSwitch<bool>(Name)
+                      .Cases({"lerp", "midpoint", "byteswap"}, true)
+                      .Cases({"popcount", "has_single_bit"}, true)
+                      .Cases({"countl_zero", "countl_one"}, true)
+                      .Cases({"countr_zero", "countr_one"}, true)
+                      .Cases({"bit_width", "bit_floor", "rotl", "rotr"}, true)
+                      .Cases({"cmp_equal", "cmp_not_equal"}, true)
+                      .Cases({"cmp_less", "cmp_greater"}, true)
+                      .Cases({"cmp_less_equal", "cmp_greater_equal"}, true)
+                      .Cases({"in_range", "is_constant_evaluated"}, true)
+                      .Default(false);
+}
+
+/// Returns whether \p CE is the call that a failed 'assert' makes, which
+/// prints its arguments and ends the program. Called by name, the function
+/// could be given any pointers.
+static bool isFailedAssert(Sema &S, const CallExpr *CE,
+                           const FunctionDecl *FD) {
+  if (!FD->getDeclName().isIdentifier() || !FD->isExternC() ||
+      !FD->isNoReturn() ||
+      !S.getSourceManager().isInSystemHeader(
+          FD->getCanonicalDecl()->getLocation()))
+    return false;
+  StringRef Name = FD->getName();
+  if (Name != "__assert_fail" && Name != "__assert_rtn" && Name != "__assert")
+    return false;
+  return llvm::all_of(CE->arguments(), [](const Expr *Arg) {
+    const Expr *E = Arg->IgnoreParenImpCasts();
+    while (const auto *UO = dyn_cast<UnaryOperator>(E)) {
+      if (UO->getOpcode() != UO_Extension)
+        return false;
+      E = UO->getSubExpr()->IgnoreParenImpCasts();
+    }
+    return !Arg->getType()->isPointerType() ||
+           isa<StringLiteral, PredefinedExpr, SourceLocExpr>(E);
+  });
+}
+
 static const CXXDestructorDecl *findDestructionInCall(Sema &S,
                                                       const FunctionDecl *FD,
                                                       SourceLocation Loc);
@@ -149,7 +285,8 @@ static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD);
 static bool destroysUnsafeElement(Sema &S, const CXXDestructorDecl *Dtor);
 
 /// Returns whether calling \p FD is allowed in a safe context: its type is
-/// safe, it is a builtin on the allowlist, or it is a special member that is
+/// safe, it is a builtin or standard library function on the allowlist, or it
+/// is a special member that is
 /// trivial or defaulted with a definition that performs only safe operations.
 /// A destructor whose type is safe must also only destroy elements safely.
 static bool isSafeToCall(Sema &S, const FunctionDecl *FD) {
@@ -161,9 +298,9 @@ static bool isSafeToCall(Sema &S, const FunctionDecl *FD) {
     const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD);
     return !Dtor || !destroysUnsafeElement(S, Dtor);
   }
-  // A C library function that is also a builtin, such as 'sqrt', is not on
-  // the allowlist; it is safe only through its type, which API notes may set.
   if (unsigned ID = FD->getBuiltinID(); ID && isSafeBuiltin(ID))
+    return true;
+  if (isSafeStdFunction(S, FD))
     return true;
   return isSafeDefaultedSpecialMember(S, FD);
 }
@@ -1017,7 +1154,8 @@ private:
 
   bool isSafeCallee(const CallExpr *CE) {
     if (const FunctionDecl *FD = CE->getDirectCallee())
-      return isSafeToCall(SemaRef, FD) && !mayCallUnsafeOverride(CE, FD);
+      return (isSafeToCall(SemaRef, FD) && !mayCallUnsafeOverride(CE, FD)) ||
+             isFailedAssert(SemaRef, CE, FD);
 
     const Expr *Callee = CE->getCallee()->IgnoreParens();
     QualType T = Callee->getType();

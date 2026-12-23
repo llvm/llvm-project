@@ -1423,6 +1423,13 @@ public:
     mut t_.detach();
   }
 
+  // The number of threads the machine can run at once, at least 1 (Rust's
+  // available_parallelism).
+  static unsigned hardware_concurrency() noexcept safe {
+    unsafe { unsigned n = std::thread::hardware_concurrency(); }
+    return n == 0 ? 1 : n;
+  }
+
   void join(self) safe {
     mut self.t_.join();
 
