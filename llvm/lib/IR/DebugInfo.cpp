@@ -685,6 +685,10 @@ bool llvm::stripDebugInfo(Function &F) {
     Changed = true;
     F.setSubprogram(nullptr);
   }
+  if (F.hasMetadata(LLVMContext::MD_flmd)) {
+    Changed = true;
+    F.setFLContext(nullptr);
+  }
 
   DenseMap<MDNode *, MDNode *> LoopIDsMap;
   for (BasicBlock &BB : F) {
@@ -706,6 +710,8 @@ bool llvm::stripDebugInfo(Function &F) {
         I.setMetadata("heapallocsite", nullptr);
         // DIAssignID are debug info metadata primitives.
         I.setMetadata(LLVMContext::MD_DIAssignID, nullptr);
+        // Call targets point to DISubprograms.
+        I.setMetadata(LLVMContext::MD_call_target, nullptr);
       }
       I.dropDbgRecords();
     }
@@ -861,11 +867,16 @@ private:
   DILocation *getReplacementMDLocation(DILocation *MLD) {
     auto *Scope = map(MLD->getScope());
     auto *InlinedAt = map(MLD->getInlinedAt());
+    // Intermediate-IR layers are line-table data (a line/column in a DIFile),
+    // so they survive the downgrade to line-tables-only.
+    Metadata *IRLayers = map(MLD->getRawIRLayers());
     if (MLD->isDistinct())
-      return DILocation::getDistinct(MLD->getContext(), MLD->getLine(),
-                                     MLD->getColumn(), Scope, InlinedAt);
+      return DILocation::getDistinct(
+          MLD->getContext(), MLD->getLine(), MLD->getColumn(), Scope, InlinedAt,
+          /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0, IRLayers);
     return DILocation::get(MLD->getContext(), MLD->getLine(), MLD->getColumn(),
-                           Scope, InlinedAt);
+                           Scope, InlinedAt, /*ImplicitCode=*/false,
+                           /*AtomGroup=*/0, /*AtomRank=*/0, IRLayers);
   }
 
   /// Create a new generic MDNode, to replace the one given
@@ -896,6 +907,11 @@ private:
       if (auto *CU = dyn_cast<DICompileUnit>(N))
         return getReplacementCU(CU);
       if (isa<DIFile>(N))
+        return N;
+      // Intermediate-IR layer nodes hold only a kind string and a DIFile, so
+      // none of their content is part of the type hierarchy being stripped.
+      // Return them as they are to preserve their node types.
+      if (isa<DILayerLoc>(N) || isa<DILayerLocList>(N))
         return N;
       if (auto *MDLB = dyn_cast<DILexicalBlockBase>(N))
         // Remap to our referenced scope (recursively).
@@ -959,16 +975,6 @@ void DebugTypeInfoRemoval::traverse(MDNode *N) {
 bool llvm::stripNonLineTableDebugInfo(Module &M) {
   bool Changed = false;
 
-  // Delete non-CU debug info named metadata nodes.
-  for (auto NMI = M.named_metadata_begin(), NME = M.named_metadata_end();
-       NMI != NME;) {
-    NamedMDNode *NMD = &*NMI;
-    ++NMI;
-    // Specifically keep dbg.cu around.
-    if (NMD->getName() == "llvm.dbg.cu")
-      continue;
-  }
-
   // Drop all dbg attachments from global variables.
   for (auto &GV : M.globals())
     GV.eraseMetadata(LLVMContext::MD_dbg);
@@ -1000,8 +1006,12 @@ bool llvm::stripNonLineTableDebugInfo(Module &M) {
           MDNode *InlinedAt = DL.getInlinedAt();
           Scope = remap(Scope);
           InlinedAt = remap(InlinedAt);
+          // Layers need no remapping (Mapper maps them to themselves), but they
+          // do need carrying over -- they are line-table data.
           return DILocation::get(M.getContext(), DL.getLine(), DL.getCol(),
-                                 Scope, InlinedAt);
+                                 Scope, InlinedAt, /*ImplicitCode=*/false,
+                                 /*AtomGroup=*/0, /*AtomRank=*/0,
+                                 DL.getRawIRLayers());
         };
 
         if (I.getDebugLoc() != DebugLoc())
@@ -1014,9 +1024,13 @@ bool llvm::stripNonLineTableDebugInfo(Module &M) {
           return MD;
         });
 
-        // Strip heapallocsite attachments, they point into the DIType system.
-        if (I.hasMetadataOtherThanDebugLoc())
+        // Strip attachments that refer to non-line-table debug info:
+        // heapallocsite points into the DIType system, call_target to a
+        // DISubprogram.
+        if (I.hasMetadataOtherThanDebugLoc()) {
           I.setMetadata("heapallocsite", nullptr);
+          I.setMetadata(LLVMContext::MD_call_target, nullptr);
+        }
 
         // Strip any DbgRecords attached.
         I.dropDbgRecords();
@@ -1027,6 +1041,9 @@ bool llvm::stripNonLineTableDebugInfo(Module &M) {
   // Create a new llvm.dbg.cu, which is equivalent to the one
   // -gline-tables-only would have created.
   for (auto &NMD : M.named_metadata()) {
+    if (!NMD.getName().starts_with("llvm.dbg.") && NMD.getName() != "llvm.gcov")
+      continue;
+
     SmallVector<MDNode *, 8> Ops;
     for (MDNode *Op : NMD.operands())
       Ops.push_back(remap(Op));

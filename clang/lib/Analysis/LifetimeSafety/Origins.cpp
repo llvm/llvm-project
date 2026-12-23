@@ -15,6 +15,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/RecursiveASTVisitor.h"
+#include "clang/AST/StmtCXX.h"
 #include "clang/AST/TypeBase.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeAnnotations.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeStats.h"
@@ -68,6 +69,23 @@ public:
     collect(CCE->getConstructor(), CCE->getType());
     collectCaptureBy(CCE->getConstructor());
     return true;
+  }
+
+  // With shouldVisitImplicitCode() defaulting to false, RecursiveASTVisitor
+  // skips CoreturnStmt::getPromiseCall(), which holds the synthesized
+  // __promise.return_value(...) call. Traverse it explicitly (and the operand
+  // only for non-InitListExpr void expressions, which are not wrapped inside
+  // return_void(), matching CFGBuilder::VisitReturnStmt).
+  bool TraverseCoreturnStmt(CoreturnStmt *CRS) {
+    if (Expr *PromiseCall = CRS->getPromiseCall()) {
+      if (!TraverseStmt(PromiseCall))
+        return false;
+      Expr *Op = CRS->getOperand();
+      if (Op && Op->getType()->isVoidType() && !isa<InitListExpr>(Op))
+        return TraverseStmt(Op);
+      return true;
+    }
+    return TraverseStmt(CRS->getOperand());
   }
 
   bool shouldVisitLambdaBody() const { return false; }
@@ -198,8 +216,9 @@ bool doesDeclHaveStorage(const ValueDecl *D) {
   return !D->getType()->isReferenceType();
 }
 
-OriginManager::OriginManager(const AnalysisDeclContext &AC)
-    : AST(AC.getASTContext()) {
+OriginManager::OriginManager(const AnalysisDeclContext &AC,
+                             llvm::BumpPtrAllocator &Alloc)
+    : AST(AC.getASTContext()), ListAllocator(Alloc) {
   collectLifetimeAnnotatedOriginTypes(AC);
   initializeThisOrigins(AC.getDecl());
 }
@@ -264,7 +283,7 @@ OriginList *OriginManager::getOrCreateList(const ValueDecl *D) {
 /// Returns true if the field named by \p ME denotes a subobject of `*this`,
 /// reached as `this->f` or through anonymous-struct/union subobjects.
 static bool isSubobjectOfThis(const MemberExpr *ME) {
-  const Expr *Base = ME->getBase()->IgnoreParenImpCasts();
+  const Expr *Base = ignoreParensAndImpCasts(ME->getBase());
   if (isa<CXXThisExpr>(Base))
     return true;
 
@@ -317,10 +336,14 @@ OriginList *OriginManager::getOrCreateList(const Expr *E) {
   const ValueDecl *ReferencedDecl = nullptr;
   if (auto *DRE = dyn_cast<DeclRefExpr>(E))
     ReferencedDecl = DRE->getDecl();
-  else if (auto *ME = dyn_cast<MemberExpr>(E))
+  else if (auto *ME = dyn_cast<MemberExpr>(E)) {
     if (auto *Field = dyn_cast<FieldDecl>(ME->getMemberDecl());
         Field && isSubobjectOfThis(ME))
       ReferencedDecl = Field;
+    // A static data member names the same variable regardless of its base.
+    else if (auto *VD = dyn_cast<VarDecl>(ME->getMemberDecl()))
+      ReferencedDecl = VD;
+  }
   if (ReferencedDecl) {
     OriginList *Head = nullptr;
     // For non-reference declarations (e.g., `int* p`), the expression is an
@@ -331,7 +354,8 @@ OriginList *OriginManager::getOrCreateList(const Expr *E) {
     if (doesDeclHaveStorage(ReferencedDecl)) {
       // `this->f` reaches its field through `this` instead of naming it.
       Head = createNode(E, QualType{},
-                        /*NamesDeclStorage=*/isa<DeclRefExpr>(E));
+                        /*NamesDeclStorage=*/isa<DeclRefExpr>(E) ||
+                            isa<VarDecl>(ReferencedDecl));
       // This ensures origin sharing: multiple expressions to the same
       // declaration share the same underlying origins.
       Head->setInnerOriginList(getOrCreateList(ReferencedDecl));

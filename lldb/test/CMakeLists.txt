@@ -59,6 +59,12 @@ set(LLDB_TEST_MODULE_CACHE_CLANG "${LLDB_TEST_BUILD_DIRECTORY}/module-cache-clan
 file(MAKE_DIRECTORY ${LLDB_TEST_MODULE_CACHE_LLDB})
 file(MAKE_DIRECTORY ${LLDB_TEST_MODULE_CACHE_CLANG})
 
+# Keep the tests out of the user's lldb index cache.  lldb caches some data
+# there by default, like symbol table Bloom filters and the symbol tables of
+# modules read from process memory.
+set(LLDB_TEST_INDEX_CACHE "${LLDB_TEST_BUILD_DIRECTORY}/lldb-index-cache" CACHE PATH "The LLDB index cache used by LLDB while running tests.")
+file(MAKE_DIRECTORY ${LLDB_TEST_INDEX_CACHE})
+
 # Windows and Linux have no built-in ObjC runtime. Turn this on in order to run tests with GNUstep.
 option(LLDB_TEST_OBJC_GNUSTEP "Enable ObjC tests with GNUstep libobjc2 on non-Apple platforms" Off)
 set(LLDB_TEST_OBJC_GNUSTEP_DIR "" CACHE PATH "Custom path to the GNUstep shared library")
@@ -276,12 +282,10 @@ set(LLDB_TEST_SHELL_DISABLE_REMOTE OFF CACHE BOOL "Disable remote Shell tests ex
 set(LLDB_TEST_EXTRA_TSAN_OPTIONS "" CACHE STRING
   "Extra options appended to the TSAN_OPTIONS used in the LLDB tests")
 
-# On Windows, drive the tests through the lldb-server backend by default when
-# libxml2 is available (it is required to parse the gdb-remote target XML).
-# Without libxml2, fall back to the in-process Windows process plugin. This
+# On Windows, drive the tests through the lldb-server backend by default. This
 # mirrors the runtime default selected in ProcessWindows.cpp.
 set(LLDB_TEST_USE_LLDB_SERVER_DEFAULT OFF)
-if(WIN32 AND LLDB_ENABLE_LIBXML2)
+if(WIN32)
   set(LLDB_TEST_USE_LLDB_SERVER_DEFAULT ON)
 endif()
 set(LLDB_TEST_USE_LLDB_SERVER ${LLDB_TEST_USE_LLDB_SERVER_DEFAULT} CACHE BOOL "If ON, run the test suites against the lldb-server backend on Windows")
@@ -289,14 +293,15 @@ set(LLDB_TEST_USE_LLDB_SERVER ${LLDB_TEST_USE_LLDB_SERVER_DEFAULT} CACHE BOOL "I
 # These values are not canonicalized within LLVM.
 llvm_canonicalize_cmake_booleans(
   LLDB_BUILD_INTEL_PT
+  LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS
   LLDB_ENABLE_MOCK_ACCELERATOR_PLUGIN
   LLDB_ENABLE_MTE
   LLDB_ENABLE_PYTHON
   LLDB_ENABLE_LUA
+  LLVM_ENABLE_BACKTRACES
   LLVM_ENABLE_LZMA
   LLVM_ENABLE_ZLIB
   LLVM_ENABLE_SHARED_LIBS
-  LLVM_ENABLE_DIA_SDK
   LLDB_HAS_LIBCXX
   LLDB_TEST_SHELL_DISABLE_REMOTE
   LLDB_TEST_USE_LLDB_SERVER

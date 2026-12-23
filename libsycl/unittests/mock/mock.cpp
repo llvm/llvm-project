@@ -50,7 +50,8 @@ ol_result_t olDestroyProgram(ol_program_handle_t Program) {
   return mock::getMockLiboffload().olDestroyProgram(Program);
 }
 
-ol_result_t olCreateContext(size_t NumDevices, ol_device_handle_t *Devices,
+ol_result_t olCreateContext(size_t NumDevices,
+                            const ol_device_handle_t *Devices,
                             ol_context_handle_t *Context) {
   return mock::getMockLiboffload().olCreateContext(NumDevices, Devices,
                                                    Context);
@@ -91,8 +92,8 @@ ol_result_t olIsValidBinary(ol_device_handle_t Device, const void *ProgData,
                                                    ProgDataSize, Valid);
 }
 
-ol_result_t olWaitEvents(ol_queue_handle_t Queue, ol_event_handle_t *Events,
-                         size_t NumEvents) {
+ol_result_t olWaitEvents(ol_queue_handle_t Queue,
+                         const ol_event_handle_t *Events, size_t NumEvents) {
   return mock::getMockLiboffload().olWaitEvents(Queue, Events, NumEvents);
 }
 

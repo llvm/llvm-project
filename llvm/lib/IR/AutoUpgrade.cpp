@@ -29,6 +29,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -1369,6 +1370,20 @@ static Intrinsic::ID shouldUpgradeNVPTXTMAReductionIntrinsics(StringRef Name) {
       .Default(Intrinsic::not_intrinsic);
 }
 
+static Intrinsic::ID
+shouldUpgradeNVVMBarrierMulticastIntrinsic(Function *F, StringRef Name) {
+  if (!Name.consume_front("mbarrier.") ||
+      !Name.consume_back(".space.cluster") || F->arg_size() != 2)
+    return Intrinsic::not_intrinsic;
+
+  Intrinsic::ID IID = F->getIntrinsicID();
+  if (IID == Intrinsic::not_intrinsic ||
+      Intrinsic::getType(F->getContext(), IID) == F->getFunctionType())
+    return Intrinsic::not_intrinsic;
+
+  return IID;
+}
+
 static Intrinsic::ID shouldUpgradeNVPTXSharedClusterIntrinsic(Function *F,
                                                               StringRef Name) {
   if (Name.consume_front("mapa.shared.cluster"))
@@ -1418,24 +1433,14 @@ shouldUpgradeNVPTXTcgen05CommitSharedIntrinsic(Function *F, StringRef Name) {
 }
 
 static Intrinsic::ID
-shouldUpgradeNVPTXTcgen05AllocDeallocIntrinsic(Function *F, StringRef Name) {
+shouldUpgradeNVPTXTcgen05AllocSharedIntrinsic(Function *F, StringRef Name) {
   if (F->arg_size() != 2)
     return Intrinsic::not_intrinsic;
 
-  if (Name.consume_front("tcgen05.alloc.shared.") ||
-      Name.consume_front("tcgen05.alloc."))
-    return StringSwitch<Intrinsic::ID>(Name)
-        .Case("cg1", Intrinsic::nvvm_tcgen05_alloc_cg1)
-        .Case("cg2", Intrinsic::nvvm_tcgen05_alloc_cg2)
-        .Default(Intrinsic::not_intrinsic);
-
-  if (Name.consume_front("tcgen05.dealloc."))
-    return StringSwitch<Intrinsic::ID>(Name)
-        .Case("cg1", Intrinsic::nvvm_tcgen05_dealloc_cg1)
-        .Case("cg2", Intrinsic::nvvm_tcgen05_dealloc_cg2)
-        .Default(Intrinsic::not_intrinsic);
-
-  return Intrinsic::not_intrinsic;
+  return StringSwitch<Intrinsic::ID>(Name)
+      .Case("tcgen05.alloc.shared.cg1", Intrinsic::nvvm_tcgen05_alloc_cg1)
+      .Case("tcgen05.alloc.shared.cg2", Intrinsic::nvvm_tcgen05_alloc_cg2)
+      .Default(Intrinsic::not_intrinsic);
 }
 
 static Intrinsic::ID shouldUpgradeNVPTXBF16Intrinsic(StringRef Name) {
@@ -1766,6 +1771,13 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
         return true;
       }
 
+      if (Name == "fdot2c.f32.bf16") {
+        // Same operation as fdot2.f32.bf16
+        NewFn = Intrinsic::getOrInsertDeclaration(
+            F->getParent(), Intrinsic::amdgcn_fdot2_f32_bf16);
+        return true;
+      }
+
       if (Name.consume_front("atomic.")) {
         if (Name.starts_with("inc") || Name.starts_with("dec") ||
             Name.starts_with("cond.sub") || Name.starts_with("csub")) {
@@ -1787,6 +1799,17 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
       switch (F->getIntrinsicID()) {
       default:
         break;
+      // Legacy asyncmark intrinsics without the stage operand.
+      case Intrinsic::amdgcn_asyncmark:
+      case Intrinsic::amdgcn_wait_asyncmark: {
+        Intrinsic::ID ID = F->getIntrinsicID();
+        if (F->arg_size() == (ID == Intrinsic::amdgcn_asyncmark ? 0u : 1u)) {
+          rename(F);
+          NewFn = Intrinsic::getOrInsertDeclaration(F->getParent(), ID);
+          return true;
+        }
+        break;
+      }
       // Legacy wmma iu intrinsics without the optional clamp operand.
       case Intrinsic::amdgcn_wmma_i32_16x16x64_iu8:
         if (F->arg_size() == 7) {
@@ -2141,6 +2164,15 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
         return true;
       }
 
+      // Upgrade the shared::cluster mbarrier expect_tx/complete_tx/arrive*
+      // intrinsics to the forms carrying the 32-bit multicast CTA mask and
+      // the is-multicast flag.
+      IID = shouldUpgradeNVVMBarrierMulticastIntrinsic(F, Name);
+      if (IID != Intrinsic::not_intrinsic) {
+        NewFn = Intrinsic::getOrInsertDeclaration(F->getParent(), IID);
+        return true;
+      }
+
       // Upgrade tcgen05.commit shared variants to anyptr intrinsics.
       IID = shouldUpgradeNVPTXTcgen05CommitSharedIntrinsic(F, Name);
       if (IID != Intrinsic::not_intrinsic) {
@@ -2151,16 +2183,12 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
         return true;
       }
 
-      // Upgrade tcgen05.alloc/dealloc with the is_exclusive argument and
-      // tcgen05.alloc shared variants to anyptr intrinsics.
-      IID = shouldUpgradeNVPTXTcgen05AllocDeallocIntrinsic(F, Name);
+      // Upgrade tcgen05.alloc.shared.* to anyptr alloc intrinsic.
+      IID = shouldUpgradeNVPTXTcgen05AllocSharedIntrinsic(F, Name);
       if (IID != Intrinsic::not_intrinsic) {
         rename(F);
-        if (Intrinsic::isOverloaded(IID))
-          NewFn = Intrinsic::getOrInsertDeclaration(F->getParent(), IID,
-                                                    {F->getArg(0)->getType()});
-        else
-          NewFn = Intrinsic::getOrInsertDeclaration(F->getParent(), IID);
+        NewFn = Intrinsic::getOrInsertDeclaration(F->getParent(), IID,
+                                                  {F->getArg(0)->getType()});
         return true;
       }
 
@@ -5248,7 +5276,6 @@ static Value *upgradeAArch64IntrinsicCall(StringRef Name, CallBase *CI,
       Type *V4BF16 =
           FixedVectorType::get(Type::getBFloatTy(F->getContext()), 4);
       Value *Trunc = Builder.CreateFPTrunc(CI->getOperand(0), V4BF16);
-      dbgs() << "Trunc: " << *Trunc << "\n";
       return Builder.CreateShuffleVector(
           Trunc, ConstantAggregateZero::get(V4BF16), ConcatMask);
     } else {
@@ -5992,7 +6019,9 @@ void llvm::UpgradeIntrinsicCall(CallBase *CI, Function *NewFn) {
     SmallVector<Value *, 3> Args(CI->args());
     if (NewFn->getIntrinsicID() == Intrinsic::coro_end && Args.size() == 2)
       Args.push_back(ConstantTokenNone::get(CI->getContext()));
-    NewCall = Builder.CreateCall(NewFn, Args);
+    SmallVector<OperandBundleDef, 1> OpBundles;
+    CI->getOperandBundlesAsDefs(OpBundles);
+    NewCall = Builder.CreateCall(NewFn, Args, OpBundles);
 
     if (!CI->getType()->isVoidTy()) {
       if (!CI->use_empty()) {
@@ -6325,14 +6354,37 @@ void llvm::UpgradeIntrinsicCall(CallBase *CI, Function *NewFn) {
     NewCall = Builder.CreateCall(NewFn, Args);
     break;
   }
-  case Intrinsic::nvvm_tcgen05_alloc_cg1:
-  case Intrinsic::nvvm_tcgen05_alloc_cg2:
-  case Intrinsic::nvvm_tcgen05_dealloc_cg1:
-  case Intrinsic::nvvm_tcgen05_dealloc_cg2:
-    NewCall =
-        Builder.CreateCall(NewFn, {CI->getArgOperand(0), CI->getArgOperand(1),
-                                   Builder.getFalse()});
-    break;
+    // clang-format off
+  case Intrinsic::nvvm_mbarrier_expect_tx_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_expect_tx_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_complete_tx_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_complete_tx_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_expect_tx_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_expect_tx_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_expect_tx_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_expect_tx_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_relaxed_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_relaxed_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_expect_tx_relaxed_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_expect_tx_relaxed_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_relaxed_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_relaxed_scope_cluster_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_expect_tx_relaxed_scope_cta_space_cluster:
+  case Intrinsic::nvvm_mbarrier_arrive_drop_expect_tx_relaxed_scope_cluster_space_cluster: {
+    // clang-format on
+    SmallVector<Value *, 8> Args(CI->args());
+    Args.push_back(Builder.getInt32(0)); // cta-mask
+    Args.push_back(Builder.getFalse());  // is-multicast
+    NewCall = Builder.CreateCall(NewFn, Args);
+    NewCall->takeName(CI);
+    CI->replaceAllUsesWith(NewCall);
+    CI->eraseFromParent();
+    return;
+  }
   case Intrinsic::nvvm_mbarrier_init: {
     SmallVector<Value *, 3> Args(CI->args());
     // The .shared variant folded into the overloaded form without gaining an
@@ -6494,6 +6546,24 @@ void llvm::UpgradeIntrinsicCall(CallBase *CI, Function *NewFn) {
         Args[2], FixedVectorType::get(Builder.getBFloatTy(), NumElts));
 
     NewCall = Builder.CreateCall(NewFn, Args);
+    break;
+  }
+
+  case Intrinsic::amdgcn_asyncmark:
+  case Intrinsic::amdgcn_wait_asyncmark: {
+    // Legacy asyncmark intrinsics missed the stage mask operand. Append a zero
+    // mask, which names every stage and so preserves the behavior they had.
+    SmallVector<Value *, 2> Args(CI->args());
+    Args.push_back(Builder.getInt32(0));
+
+    SmallVector<OperandBundleDef, 1> Bundles;
+    CI->getOperandBundlesAsDefs(Bundles);
+
+    NewCall = Builder.CreateCall(NewFn, Args, Bundles);
+    NewCall->setTailCallKind(cast<CallInst>(CI)->getTailCallKind());
+    NewCall->setCallingConv(CI->getCallingConv());
+    NewCall->setAttributes(CI->getAttributes());
+    NewCall->copyMetadata(*CI);
     break;
   }
 
@@ -6745,24 +6815,123 @@ MDNode *llvm::UpgradeTBAANode(MDNode &MD) {
 
 MDNode *llvm::UpgradeTBAAStructNode(MDNode &MD) {
   // !tbaa.struct is a list of (offset, size, tag) triples. Upgrade any
-  // old-style scalar field tag to struct-path form via UpgradeTBAANode.
+  // old-style scalar field tag to struct-path form via UpgradeTBAANode, and
+  // drop nodes with decreasing field offsets (as older Clang emitted for
+  // unions).
   unsigned NumOperands = MD.getNumOperands();
   if (NumOperands == 0 || NumOperands % 3 != 0)
     return &MD; // Malformed; leave it for the verifier to reject.
 
+  std::optional<APInt> PrevOffset;
   SmallVector<Metadata *, 12> Elts(MD.op_begin(), MD.op_end());
   bool Changed = false;
-  for (unsigned I = 2; I < NumOperands; I += 3) {
-    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I]);
+  for (unsigned I = 0; I < NumOperands; I += 3) {
+    if (auto *OffsetCI = mdconst::dyn_extract_or_null<ConstantInt>(Elts[I])) {
+      const APInt &Offset = OffsetCI->getValue();
+      if (PrevOffset) {
+        unsigned Width =
+            std::max(PrevOffset->getBitWidth(), Offset.getBitWidth());
+        if (PrevOffset->zext(Width).ugt(Offset.zext(Width)))
+          return nullptr;
+      }
+      PrevOffset = Offset;
+    }
+
+    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I + 2]);
     if (!Tag)
       continue;
     MDNode *Upgraded = UpgradeTBAANode(*Tag);
     if (Upgraded == Tag)
       continue;
-    Elts[I] = Upgraded;
+    Elts[I + 2] = Upgraded;
     Changed = true;
   }
   return Changed ? MDNode::get(MD.getContext(), Elts) : &MD;
+}
+
+/// Rebuild the alias scope or domain \p Old with \p Ops, keeping its identity:
+/// a self reference has to point at the replacement, and a distinct node must
+/// not be uniqued. The first operand of both a scope and a domain is its name,
+/// which is either a string or a self reference.
+static MDNode *rebuildScopeOrDomainNode(MDNode *Old,
+                                        SmallVectorImpl<Metadata *> &Ops) {
+  LLVMContext &Context = Old->getContext();
+  if (Ops[0] != Old)
+    return Old->isDistinct() ? MDNode::getDistinct(Context, Ops)
+                             : MDNode::get(Context, Ops);
+
+  Ops[0] = nullptr;
+  MDNode *New = MDNode::getDistinct(Context, Ops);
+  New->replaceOperandWith(0, New);
+  return New;
+}
+
+static MDNode *upgradeAliasScopeDomain(MDNode *Domain,
+                                       DenseMap<MDNode *, MDNode *> &Upgraded) {
+  unsigned NumOperands = Domain->getNumOperands();
+  bool HadDescription = NumOperands == 2;
+  // Already upgraded, or invalid and left to the verifier.
+  if (NumOperands == 0 || NumOperands > 2 ||
+      (HadDescription && mdconst::hasa<ConstantInt>(Domain->getOperand(1))))
+    return Domain;
+
+  MDNode *&Upgrade = Upgraded[Domain];
+  if (Upgrade)
+    return Upgrade;
+
+  LLVMContext &Context = Domain->getContext();
+  SmallVector<Metadata *, 3> Ops = {
+      Domain->getOperand(0),
+      ConstantAsMetadata::get(ConstantInt::getFalse(Context))};
+  if (HadDescription)
+    Ops.push_back(Domain->getOperand(1));
+
+  Upgrade = rebuildScopeOrDomainNode(Domain, Ops);
+  return Upgrade;
+}
+
+static MDNode *upgradeAliasScope(MDNode *Scope,
+                                 DenseMap<MDNode *, MDNode *> &Upgraded) {
+  if (MDNode *Upgrade = Upgraded.lookup(Scope))
+    return Upgrade;
+
+  // Extract domain, or leave invalid scope to the verifier.
+  if (Scope->getNumOperands() < 2 || !isa<MDNode>(Scope->getOperand(1)))
+    return Scope;
+  auto *Domain = cast<MDNode>(Scope->getOperand(1));
+
+  MDNode *UpgradedDomain = upgradeAliasScopeDomain(Domain, Upgraded);
+  if (UpgradedDomain == Domain)
+    return Scope;
+
+  SmallVector<Metadata *, 3> Ops(Scope->op_begin(), Scope->op_end());
+  Ops[1] = UpgradedDomain;
+  MDNode *Upgrade = rebuildScopeOrDomainNode(Scope, Ops);
+  Upgraded[Scope] = Upgrade;
+  return Upgrade;
+}
+
+MDNode *
+llvm::UpgradeAliasScopeList(MDNode &ScopeList,
+                            DenseMap<MDNode *, MDNode *> &UpgradedAliasScopes) {
+  if (MDNode *Upgrade = UpgradedAliasScopes.lookup(&ScopeList))
+    return Upgrade;
+
+  SmallVector<Metadata *, 4> Ops;
+  bool Changed = false;
+  for (const MDOperand &Op : ScopeList.operands()) {
+    Metadata *Scope = Op;
+    if (auto *ScopeNode = dyn_cast<MDNode>(Op))
+      Scope = upgradeAliasScope(ScopeNode, UpgradedAliasScopes);
+    Changed |= Scope != Op.get();
+    Ops.push_back(Scope);
+  }
+  if (!Changed)
+    return &ScopeList;
+
+  MDNode *Upgrade = MDNode::get(ScopeList.getContext(), Ops);
+  UpgradedAliasScopes[&ScopeList] = Upgrade;
+  return Upgrade;
 }
 
 Instruction *llvm::UpgradeBitCastInst(unsigned Opc, Value *V, Type *DestTy,
@@ -7263,6 +7432,7 @@ bool llvm::UpgradeModuleFlags(Module &M) {
     return Changed;
 
   bool HasObjCFlag = false, HasClassProperties = false;
+  bool HasClassROSigning = false;
   bool HasSwiftVersionFlag = false;
   uint8_t SwiftMajorVersion, SwiftMinorVersion;
   uint32_t SwiftABIVersion;
@@ -7289,6 +7459,8 @@ bool llvm::UpgradeModuleFlags(Module &M) {
       HasObjCFlag = true;
     if (ID->getString() == "Objective-C Class Properties")
       HasClassProperties = true;
+    if (ID->getString() == "Objective-C Enforce ClassRO Pointer Signing")
+      HasClassROSigning = true;
     // Upgrade PIC from Error/Max to Min.
     if (ID->getString() == "PIC Level") {
       if (auto *Behavior =
@@ -7415,6 +7587,16 @@ bool llvm::UpgradeModuleFlags(Module &M) {
     Changed = true;
   }
 
+  // Likewise, ObjC bitcode from before "Objective-C Enforce ClassRO Pointer
+  // Signing" was added does not sign class_ro_t pointers. Give it the flag with
+  // value 0, so that linking it with bitcode that signs them does not set
+  // SignedClassRO.
+  if (HasObjCFlag && !HasClassROSigning) {
+    M.addModuleFlag(Module::Override,
+                    "Objective-C Enforce ClassRO Pointer Signing", (uint32_t)0);
+    Changed = true;
+  }
+
   if (HasSwiftVersionFlag) {
     M.addModuleFlag(Module::Error, "Swift ABI Version",
                     SwiftABIVersion);
@@ -7501,6 +7683,33 @@ void llvm::UpgradeSectionAttributes(Module &M) {
   }
 }
 
+void llvm::UpgradeInstructionMetadata(Module &M) {
+  DenseMap<MDNode *, MDNode *> UpgradedAliasScopes;
+
+  for (Function &F : M)
+    for (Instruction &I : instructions(F)) {
+      for (auto Kind : {LLVMContext::MD_alias_scope, LLVMContext::MD_noalias}) {
+        if (MDNode *Old = I.getMetadata(Kind)) {
+          MDNode *New = UpgradeAliasScopeList(*Old, UpgradedAliasScopes);
+          if (New != Old)
+            I.setMetadata(Kind, New);
+        }
+      }
+      if (auto *Decl = dyn_cast<NoAliasScopeDeclInst>(&I)) {
+        unsigned ArgNo = Intrinsic::NoAliasScopeDeclScopeArg;
+        if (Decl->getNumOperands() > ArgNo)
+          if (auto *ListAsValue =
+                  dyn_cast<MetadataAsValue>(Decl->getOperand(ArgNo)))
+            if (auto *List = dyn_cast<MDNode>(ListAsValue->getMetadata())) {
+              MDNode *New = UpgradeAliasScopeList(*List, UpgradedAliasScopes);
+              if (New != List)
+                Decl->setOperand(ArgNo,
+                                 MetadataAsValue::get(Decl->getContext(), New));
+            }
+      }
+    }
+}
+
 namespace {
 // Prior to LLVM 10.0, the strictfp attribute could be used on individual
 // callsites within a function that did not also have the strictfp attribute.
@@ -7545,6 +7754,21 @@ struct AMDGPUUnsafeFPAtomicsUpgradeVisitor
 };
 } // namespace
 
+// Older versions of LLVM could leave `captures(ret: ...)` on a parameter of a
+// function or call site that does not return a pointer.
+static bool hasRetOnlyCaptures(AttributeSet Attrs) {
+  CaptureInfo CI = Attrs.getCaptureInfo();
+  return capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+}
+
+void llvm::UpgradeRetOnlyCaptures(CallBase &CB) {
+  if (CB.getFunctionType()->getReturnType()->isPointerTy())
+    return;
+  for (unsigned ArgNo = 0, E = CB.arg_size(); ArgNo != E; ++ArgNo)
+    if (hasRetOnlyCaptures(CB.getParamAttributes(ArgNo)))
+      CB.removeParamAttr(ArgNo, Attribute::Captures);
+}
+
 void llvm::UpgradeFunctionAttributes(Function &F) {
   // If a function definition doesn't have the strictfp attribute,
   // convert any callsite strictfp attributes to nobuiltin.
@@ -7559,6 +7783,11 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
   for (auto &Arg : F.args())
     Arg.removeAttrs(
         AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
+
+  if (!F.getReturnType()->isPointerTy())
+    for (Argument &Arg : F.args())
+      if (hasRetOnlyCaptures(Arg.getAttributes()))
+        Arg.removeAttr(Attribute::Captures);
 
   bool AddingAttrs = false, RemovingAttrs = false;
   AttrBuilder AttrsToAdd(F.getContext());
@@ -7946,9 +8175,10 @@ std::string llvm::UpgradeDataLayoutString(StringRef DL, StringRef TT) {
         Res.append("-p9:192:256:256:32");
 
       // Add sizing for address space 10 through 15.
-      // AS 10-14 are reserved and defaulted to 32:32
-      // AS 15 is in use and is 32:32.
-      for (StringRef AS : {"p10", "p11", "p12", "p13", "p14", "p15"}) {
+      // AS 10, 11 and 14 are reserved and defaulted to 32:32
+      // AS 12 is reserved for downstream and keeps the default (64-bit) size.
+      // AS 13 and 15 are in use and are 32:32.
+      for (StringRef AS : {"p10", "p11", "p13", "p14", "p15"}) {
         if (!DL.contains(("-" + AS).str()) && !DL.starts_with(AS))
           Res.append(("-" + AS + ":32:32").str());
       }

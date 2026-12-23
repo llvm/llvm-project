@@ -15,6 +15,7 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
@@ -34,10 +35,10 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/BuildLibCalls.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -176,7 +177,9 @@ static Value *foldMulShl1(BinaryOperator &Mul, bool CommuteOperands,
   BinaryOperator *Shift;
   if (match(Y, m_OneUse(m_Add(m_BinOp(Shift), m_One()))) &&
       match(Shift, m_OneUse(m_Shl(m_One(), m_Value(Z))))) {
-    bool PropagateNSW = HasNSW && Shift->hasNoSignedWrap();
+    // In i2 (and i1), (1 << Z) + 1 can wrap to a negative value.
+    bool PropagateNSW = HasNSW && Shift->hasNoSignedWrap() &&
+                        Mul.getType()->getScalarSizeInBits() > 2;
     Value *FrX = X;
     if (!isGuaranteedNotToBeUndef(X))
       FrX = Builder.CreateFreeze(X, X->getName() + ".fr");
@@ -758,15 +761,13 @@ static bool getFSqrtDivOptPattern(Instruction *Div,
   Value *A;
   if (match(Div, m_FDiv(m_FPOne(), m_Sqrt(m_Value(A)))) ||
       match(Div, m_FDiv(m_SpecificFP(-1.0), m_Sqrt(m_Value(A))))) {
-    for (User *U : Div->users()) {
-      Instruction *I = cast<Instruction>(U);
+    for (Instruction *I : Div->users()) {
       if (match(I, m_FMul(m_Specific(Div), m_Specific(Div))))
         R1.insert(I);
     }
 
     CallInst *CI = cast<CallInst>(Div->getOperand(1));
-    for (User *U : CI->users()) {
-      Instruction *I = cast<Instruction>(U);
+    for (Instruction *I : CI->users()) {
       if (match(I, m_FDiv(m_Specific(A), m_Sqrt(m_Specific(A)))))
         R2.insert(I);
     }
@@ -1329,6 +1330,65 @@ static Value *foldIDivShl(BinaryOperator &I, InstCombiner::BuilderTy &Builder) {
   return nullptr;
 }
 
+/// Return true if a matching remainder is known to be zero at the division.
+static bool isKnownExactFromRem(const BinaryOperator &Div,
+                                const SimplifyQuery &Q) {
+  assert((Div.getOpcode() == Instruction::SDiv ||
+          Div.getOpcode() == Instruction::UDiv) &&
+         "Expected integer divide");
+
+  // The condition cache does not track vector lanes independently.
+  if (!Div.getType()->isIntegerTy())
+    return false;
+
+  unsigned RemOpcode = Div.getOpcode() == Instruction::SDiv ? Instruction::SRem
+                                                            : Instruction::URem;
+
+  Value *Op0 = Div.getOperand(0);
+  Value *Op1 = Div.getOperand(1);
+
+  auto IsKnownZeroRemainder = [&](Value *Cond) {
+    auto *Cmp = dyn_cast<ICmpInst>(Cond);
+    if (!Cmp || !Cmp->isEquality())
+      return false;
+
+    // Search for a remainder being compared to zero.
+    BinaryOperator *Rem;
+    if (!match(Cmp, m_c_ICmp(m_BinOp(Rem), m_Zero())))
+      return false;
+    if (Rem->getOpcode() != RemOpcode || Rem->getOperand(0) != Op0 ||
+        Rem->getOperand(1) != Op1)
+      return false;
+
+    KnownBits Known(Rem->getType()->getScalarSizeInBits());
+    computeKnownBitsFromContext(Rem, Known, Q.getWithInstruction(&Div));
+    return Known.isZero();
+  };
+
+  // findValuesAffectedByCondition() records both operands of a remainder that
+  // is compared against zero, so looking up one non-constant operand finds
+  // every candidate condition.
+  Value *V = isa<Constant>(Op0) ? Op1 : Op0;
+
+  if (Q.DC && Q.DT) {
+    for (CondBrInst *BI : Q.DC->conditionsFor(V))
+      if (IsKnownZeroRemainder(BI->getCondition()))
+        return true;
+  }
+
+  if (Q.AC) {
+    for (auto &AssumeValueHandle : Q.AC->assumptionsFor(V)) {
+      if (!AssumeValueHandle)
+        continue;
+      auto *Assume = cast<AssumeInst>(AssumeValueHandle);
+      if (IsKnownZeroRemainder(Assume->getArgOperand(0)))
+        return true;
+    }
+  }
+
+  return false;
+}
+
 /// Common integer divide/remainder transforms
 Instruction *InstCombinerImpl::commonIDivRemTransforms(BinaryOperator &I) {
   assert(I.isIntDivRem() && "Unexpected instruction");
@@ -1373,6 +1433,11 @@ Instruction *InstCombinerImpl::commonIDivRemTransforms(BinaryOperator &I) {
 Instruction *InstCombinerImpl::commonIDivTransforms(BinaryOperator &I) {
   if (Instruction *Res = commonIDivRemTransforms(I))
     return Res;
+
+  if (!I.isExact() && isKnownExactFromRem(I, SQ)) {
+    I.setIsExact();
+    return &I;
+  }
 
   Value *Op0 = I.getOperand(0), *Op1 = I.getOperand(1);
   bool IsSigned = I.getOpcode() == Instruction::SDiv;
@@ -1436,12 +1501,11 @@ Instruction *InstCombinerImpl::commonIDivTransforms(BinaryOperator &I) {
       }
     }
 
-    if ((IsSigned && match(Op0, m_NSWShl(m_Value(X), m_APInt(C1))) &&
-         C1->ult(C1->getBitWidth() - 1)) ||
-        (!IsSigned && match(Op0, m_NUWShl(m_Value(X), m_APInt(C1))) &&
-         C1->ult(C1->getBitWidth()))) {
-      APInt C1Shifted = APInt::getOneBitSet(
-          C1->getBitWidth(), static_cast<unsigned>(C1->getZExtValue()));
+    uint64_t ShiftAmt;
+    if ((IsSigned && match(Op0, m_NSWShl(m_Value(X), m_ShiftAmt(ShiftAmt))) &&
+         ShiftAmt < C2->getBitWidth() - 1) ||
+        (!IsSigned && match(Op0, m_NUWShl(m_Value(X), m_ShiftAmt(ShiftAmt))))) {
+      APInt C1Shifted = APInt::getOneBitSet(C2->getBitWidth(), ShiftAmt);
 
       // (X << C1) / C2 -> X / (C2 >> C1) if C2 is a multiple of 1 << C1.
       if (isMultiple(*C2, C1Shifted, Quotient, IsSigned)) {
@@ -1464,8 +1528,7 @@ Instruction *InstCombinerImpl::commonIDivTransforms(BinaryOperator &I) {
       // (X << C1) / C2 -> (X << (C1 - K)) / (C2 / (1 << K))
       // Where K = min(C1, countr_zero(C2)), the shared power of 2.
       if (Op0->hasOneUse()) {
-        unsigned ShiftAmt = static_cast<unsigned>(C1->getZExtValue());
-        unsigned K = std::min(C2->countr_zero(), ShiftAmt);
+        unsigned K = std::min<uint64_t>(C2->countr_zero(), ShiftAmt);
         if (K > 0) {
           unsigned NewShiftAmt = ShiftAmt - K;
           APInt NewC2 = IsSigned ? C2->ashr(K) : C2->lshr(K);
@@ -1978,18 +2041,26 @@ Instruction *InstCombinerImpl::visitSDiv(BinaryOperator &I) {
   }
 
   Value *Y;
-  // -X / -Y --> X / Y, unless X == INT_MIN and Y == -1.
+  // -X / -Y --> X / Y
   if (Value *NegOp0 = dyn_castNegVal(Op0))
-    if (Value *NegOp1 = dyn_castNegVal(Op1))
-      if (!computeKnownBits(NegOp0, &I)
-               .getSignedMinValue()
-               .isMinSignedValue() ||
-          (match(Op0, m_NSWNeg(m_Value())) &&
-           !computeKnownBits(NegOp1, &I).Zero.isZero())) {
+    if (Value *NegOp1 = dyn_castNegVal(Op1)) {
+      // -X has the wrong sign if X is INT_MIN, unless -X is nsw (then the
+      // source is poison).
+      bool XNotIntMin =
+          !computeKnownBits(NegOp0, &I).getSignedMinValue().isMinSignedValue();
+      bool SignOK = XNotIntMin || match(Op0, m_NSWNeg(m_Value()));
+      // X / Y is UB if Y is -1 and X is INT_MIN or poison, so known bits rule
+      // out INT_MIN here only if X is not poison.
+      bool YNotMinusOne = !computeKnownBits(NegOp1, &I).Zero.isZero();
+      bool NoUB =
+          YNotMinusOne ||
+          (XNotIntMin && isGuaranteedNotToBePoison(NegOp0, SQ.AC, &I, SQ.DT));
+      if (SignOK && NoUB) {
         auto *BO = BinaryOperator::CreateSDiv(NegOp0, NegOp1);
         BO->setIsExact(I.isExact());
         return BO;
       }
+    }
 
   // -X / Y --> -(X / Y)
   if (match(&I, m_SDiv(m_OneUse(m_NSWNeg(m_Value(X))), m_Value(Y))))
@@ -2216,7 +2287,7 @@ static Instruction *foldFDivSqrtDivisor(BinaryOperator &I,
     return nullptr;
   if (!match(DivOp, m_FDiv(m_Value(Y), m_Value(Z))))
     return nullptr;
-  if (!DivOp->hasAllowReassoc() || !I.hasAllowReciprocal() ||
+  if (!DivOp->hasAllowReassoc() || !DivOp->hasAllowReciprocal() ||
       !DivOp->hasOneUse())
     return nullptr;
   Value *SwapDiv = Builder.CreateFDivFMF(Z, Y, DivOp);
@@ -2744,6 +2815,15 @@ Instruction *InstCombinerImpl::visitFRem(BinaryOperator &I) {
 
   if (Instruction *Phi = foldBinopWithPhiOperands(I))
     return Phi;
+
+  // Cases:
+  //  frem(x, -y) -> frem(x, y)
+  //  frem(x, |y|) -> frem(x, y)
+  //  frem(x, copysign(y, z)) -> frem(x, y)
+  Value *Y = I.getOperand(1);
+  Value *StrippedY = stripSignOnlyFPOps(Y);
+  if (StrippedY != Y)
+    return replaceOperand(I, 1, StrippedY);
 
   return nullptr;
 }

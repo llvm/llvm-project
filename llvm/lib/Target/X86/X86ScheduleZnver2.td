@@ -280,18 +280,10 @@ defm : Zn2WriteResFpuPair<WriteFAdd,      [Zn2FPU23], 3>;
 defm : Zn2WriteResFpuPair<WriteFAddX,     [Zn2FPU23], 3>;
 defm : Zn2WriteResFpuPair<WriteFAddY,     [Zn2FPU23], 3>;
 defm : X86WriteResPairUnsupported<WriteFAddZ>;
-defm : Zn2WriteResFpuPair<WriteFAdd64,    [Zn2FPU23], 3>;
-defm : Zn2WriteResFpuPair<WriteFAdd64X,   [Zn2FPU23], 3>;
-defm : Zn2WriteResFpuPair<WriteFAdd64Y,   [Zn2FPU23], 3>;
-defm : X86WriteResPairUnsupported<WriteFAdd64Z>;
 defm : Zn2WriteResFpuPair<WriteFCmp,      [Zn2FPU01], 1>;
 defm : Zn2WriteResFpuPair<WriteFCmpX,     [Zn2FPU01], 1>;
 defm : Zn2WriteResFpuPair<WriteFCmpY,     [Zn2FPU01], 1>;
 defm : X86WriteResPairUnsupported<WriteFCmpZ>;
-defm : Zn2WriteResFpuPair<WriteFCmp64,    [Zn2FPU01], 1>;
-defm : Zn2WriteResFpuPair<WriteFCmp64X,   [Zn2FPU01], 1>;
-defm : Zn2WriteResFpuPair<WriteFCmp64Y,   [Zn2FPU01], 1>;
-defm : X86WriteResPairUnsupported<WriteFCmp64Z>;
 defm : Zn2WriteResFpuPair<WriteFCom,      [Zn2FPU01,Zn2FPU2], 3, [1,1], 2>;
 defm : Zn2WriteResFpuPair<WriteFComX,     [Zn2FPU01,Zn2FPU2], 3, [1,1], 2>;
 defm : Zn2WriteResFpuPair<WriteFBlend,    [Zn2FPU01], 1>;
@@ -323,7 +315,6 @@ defm : X86WriteResPairUnsupported<WriteFDivZ>;
 defm : Zn2WriteResFpuPair<WriteFDiv64,    [Zn2FPU3], 13, [6]>;
 defm : Zn2WriteResFpuPair<WriteFDiv64X,   [Zn2FPU3], 13, [6]>;
 defm : Zn2WriteResFpuPair<WriteFDiv64Y,   [Zn2FPU3], 13, [6]>;
-defm : X86WriteResPairUnsupported<WriteFDiv64Z>;
 defm : Zn2WriteResFpuPair<WriteFSign,     [Zn2FPU3],  2>;
 defm : Zn2WriteResFpuPair<WriteFRnd,      [Zn2FPU3],  3, [1], 1, 7, 0>;
 defm : Zn2WriteResFpuPair<WriteFRndY,     [Zn2FPU3],  3, [1], 1, 7, 0>;
@@ -344,10 +335,6 @@ defm : Zn2WriteResFpuPair<WriteFMul,      [Zn2FPU01], 3>;
 defm : Zn2WriteResFpuPair<WriteFMulX,     [Zn2FPU01], 3>;
 defm : Zn2WriteResFpuPair<WriteFMulY,     [Zn2FPU01], 3>;
 defm : X86WriteResPairUnsupported<WriteFMulZ>;
-defm : Zn2WriteResFpuPair<WriteFMul64,    [Zn2FPU01], 3>;
-defm : Zn2WriteResFpuPair<WriteFMul64X,   [Zn2FPU01], 3>;
-defm : Zn2WriteResFpuPair<WriteFMul64Y,   [Zn2FPU01], 3>;
-defm : X86WriteResPairUnsupported<WriteFMul64Z>;
 defm : Zn2WriteResFpuPair<WriteFMA,       [Zn2FPU01], 5>;
 defm : Zn2WriteResFpuPair<WriteFMAX,      [Zn2FPU01], 5>;
 defm : Zn2WriteResFpuPair<WriteFMAY,      [Zn2FPU01], 5>;
@@ -367,7 +354,6 @@ defm : X86WriteResPairUnsupported<WriteFSqrtZ>;
 defm : Zn2WriteResFpuPair<WriteFSqrt64,   [Zn2FPU3], 20, [10]>;
 defm : Zn2WriteResFpuPair<WriteFSqrt64X,  [Zn2FPU3], 20, [10]>;
 defm : Zn2WriteResFpuPair<WriteFSqrt64Y,  [Zn2FPU3], 20, [10]>;
-defm : X86WriteResPairUnsupported<WriteFSqrt64Z>;
 defm : Zn2WriteResFpuPair<WriteFSqrt80,   [Zn2FPU3], 20, [20]>;
 defm : Zn2WriteResFpuPair<WriteFShuffle256, [Zn2FPU12], 2>;
 defm : Zn2WriteResFpuPair<WriteFVarShuffle256, [Zn2FPU12], 2>;
@@ -434,9 +420,14 @@ defm : Zn2WriteResFpuPair<WriteVarShuffle, [Zn2FPU12],   1>;
 defm : Zn2WriteResFpuPair<WriteVarShuffleX,[Zn2FPU12],   1>;
 defm : Zn2WriteResFpuPair<WriteVarShuffleY,[Zn2FPU12],   1>;
 defm : X86WriteResPairUnsupported<WriteVarShuffleZ>;
-defm : Zn2WriteResFpuPair<WriteBlend,      [Zn2FPU013], 1>;
-defm : Zn2WriteResFpuPair<WriteBlendY,     [Zn2FPU013], 1>;
-defm : X86WriteResPairUnsupported<WriteBlendZ>;
+defm : Zn2WriteResFpuPair<WritePack,       [Zn2FPU12],   1>;
+defm : Zn2WriteResFpuPair<WritePackX,      [Zn2FPU12],   1>;
+defm : Zn2WriteResFpuPair<WritePackY,      [Zn2FPU12],   1>;
+defm : X86WriteResPairUnsupported<WritePackZ>;
+defm : Zn2WriteResFpuPair<WritePBLENDDX,   [Zn2FPU013], 1>;
+defm : Zn2WriteResFpuPair<WritePBLENDDY,   [Zn2FPU013], 1>;
+defm : Zn2WriteResFpuPair<WritePBLENDWX,   [Zn2FPU013], 1>;
+defm : Zn2WriteResFpuPair<WritePBLENDWY,   [Zn2FPU013], 1>;
 defm : Zn2WriteResFpuPair<WriteVarBlend,   [Zn2FPU0],  1>;
 defm : Zn2WriteResFpuPair<WriteVarBlendY,  [Zn2FPU0],  1>;
 defm : X86WriteResPairUnsupported<WriteVarBlendZ>;
@@ -919,31 +910,6 @@ def Zn2WriteFPU013m : SchedWriteRes<[Zn2AGU, Zn2FPU013]> {
   let Latency = 8;
   let NumMicroOps = 2;
 }
-
-def Zn2WriteFPU01 : SchedWriteRes<[Zn2FPU01]> ;
-def Zn2WriteFPU01Y : SchedWriteRes<[Zn2FPU01]> {
-  let NumMicroOps = 2;
-}
-
-// VPBLENDD.
-// v,v,v,i.
-def : InstRW<[Zn2WriteFPU01], (instrs VPBLENDDrri)>;
-// ymm
-def : InstRW<[Zn2WriteFPU01Y], (instrs VPBLENDDYrri)>;
-
-// v,v,m,i
-def Zn2WriteFPU01Op2 : SchedWriteRes<[Zn2AGU, Zn2FPU01]> {
-  let NumMicroOps = 2;
-  let Latency = 8;
-  let ReleaseAtCycles = [1, 2];
-}
-def Zn2WriteFPU01Op2Y : SchedWriteRes<[Zn2AGU, Zn2FPU01]> {
-  let NumMicroOps = 2;
-  let Latency = 9;
-  let ReleaseAtCycles = [1, 3];
-}
-def : InstRW<[Zn2WriteFPU01Op2], (instrs VPBLENDDrmi)>;
-def : InstRW<[Zn2WriteFPU01Op2Y], (instrs VPBLENDDYrmi)>;
 
 // MASKMOVQ.
 def : InstRW<[WriteMicrocoded], (instregex "MMX_MASKMOVQ(64)?")>;

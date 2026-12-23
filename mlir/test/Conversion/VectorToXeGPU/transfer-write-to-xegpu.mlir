@@ -140,7 +140,7 @@ gpu.func @store_out_of_bounds(%vec: vector<8x16xf32>,
 // Only the outer dimension is out of bounds, so its 1D mask is spread over the
 // full vector shape.
 // STORE-SCATTER-LABEL:  @store_out_of_bounds(
-// STORE-SCATTER:   %[[CMP:.+]] = arith.cmpi slt, {{.*}} : vector<8xindex>
+// STORE-SCATTER:   %[[CMP:.+]] = arith.cmpi ult, {{.*}} : vector<8xindex>
 // STORE-SCATTER:   %[[CAST:.+]] = vector.shape_cast %[[CMP]] : vector<8xi1> to vector<8x1xi1>
 // STORE-SCATTER:   %[[MASK:.+]] = vector.broadcast %[[CAST]] : vector<8x1xi1> to vector<8x16xi1>
 // STORE-SCATTER:   xegpu.store {{.*}}, %[[MASK]] : vector<8x16xf32>, i64, vector<8x16xindex>, vector<8x16xi1>
@@ -360,11 +360,10 @@ gpu.func @store_out_of_bounds_1D_vector(%vec: vector<8xf32>,
 // CHECK-SAME:   %[[VEC:.+]]: vector<8xf32>,
 // CHECK-SAME:   %[[SRC:.+]]: memref<8x16x32xf32>,
 // CHECK-SAME:   %[[OFFSET:.+]]: index
-// CHECK-DAG:    %[[C32:.+]] = arith.constant 32 : index
-// CHECK:        %[[LIMIT:.+]] = arith.subi %[[C32]], %[[OFFSET]] : index
-// CHECK:        %[[STEP:.+]] = vector.step : vector<8xindex>
-// CHECK:        %[[LIMIT_V:.+]] = vector.broadcast %[[LIMIT]] : index to vector<8xindex>
-// CHECK:        %[[MASK:.+]] = arith.cmpi slt, %[[STEP]], %[[LIMIT_V]] : vector<8xindex>
+// CHECK-DAG:    %[[DIM:.+]] = arith.constant dense<32> : vector<8xindex>
+// CHECK:        %[[OFFSET_V:.+]] = vector.broadcast %[[OFFSET]] : index to vector<8xindex>
+// CHECK:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[OFFSET_V]] : vector<8xindex>
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<8xindex>
 // CHECK:        xegpu.store %[[VEC]], {{.*}}, %[[MASK]] : vector<8xf32>, i64, vector<8xindex>, vector<8xi1>
 // CHECK-NOT:    arith.select
 }
@@ -457,6 +456,25 @@ gpu.func @no_store_addrspace3_out_of_bounds(%vec: vector<8xf32>,
 }
 
 // -----
+// The 1D vector is written along d0, so its elements are 64 apart in memory,
+// but store_matrix writes its payload along the innermost dimension of the
+// mem_desc. The store is left alone rather than writing the wrong elements.
+gpu.module @xevm_module {
+gpu.func @no_store_addrspace3_non_innermost_dim(%vec: vector<8xf32>,
+    %source: memref<32x64xf32, 3>, %i: index, %j: index) {
+  vector.transfer_write %vec, %source[%i, %j]
+    {permutation_map = affine_map<(d0, d1) -> (d0)>, in_bounds = [true]}
+    : vector<8xf32>, memref<32x64xf32, 3>
+  gpu.return
+}
+
+// CHECK-LABEL: @no_store_addrspace3_non_innermost_dim
+// CHECK-NOT: xegpu.create_mem_desc
+// CHECK-NOT: xegpu.store_matrix
+// CHECK: vector.transfer_write
+}
+
+// -----
 gpu.module @xevm_module {
 gpu.func @store_0D_vector_unsupported(%vec: vector<f32>,
     %source: memref<3xf32>, %offset: index) {
@@ -467,4 +485,280 @@ gpu.func @store_0D_vector_unsupported(%vec: vector<f32>,
 
 // CHECK-LABEL: @store_0D_vector_unsupported
 // CHECK: vector.transfer_write
+}
+
+// -----
+// A mask that only disables out-of-bounds lanes asks for what the boundary check
+// of an nd block store does on its own, so it is dropped. Without block-store
+// support the write has no other lowering that takes a mask yet.
+gpu.module @xevm_module {
+gpu.func @store_masked_out_of_bounds(%vec: vector<8x16xf32>,
+    %source: memref<64x?xf32>, %i: index, %j: index) {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<64x?xf32>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// STORE-ND-LABEL:  @store_masked_out_of_bounds(
+// STORE-ND-SAME:   %[[VEC:.+]]: vector<8x16xf32>,
+// STORE-ND-SAME:   %[[SRC:.+]]: memref<64x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// STORE-ND-NOT:    vector.mask
+// STORE-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// STORE-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// STORE-ND:        xegpu.store_nd %[[VEC]], %[[DESC]][%[[I]], %[[J]]]
+// STORE-ND-NOT:    vector.mask
+
+// STORE-SCATTER-LABEL:  @store_masked_out_of_bounds(
+// STORE-SCATTER:        vector.mask
+// STORE-SCATTER:          vector.transfer_write
+}
+
+// -----
+// The tile of a tiled loop, written at index 0 of a subview sized by the tile,
+// with a mask of the same sizes.
+gpu.module @xevm_module {
+gpu.func @store_masked_tile(%vec: vector<8x16xf32>,
+    %source: memref<?x?xf32>, %i: index, %j: index) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %d0 = memref.dim %source, %c0 : memref<?x?xf32>
+  %d1 = memref.dim %source, %c1 : memref<?x?xf32>
+  %sz0 = affine.min affine_map<(d0)[s0] -> (8, s0 - d0)>(%i)[%d0]
+  %sz1 = affine.min affine_map<(d0)[s0] -> (16, s0 - d0)>(%j)[%d1]
+  %tile = memref.subview %source[%i, %j] [%sz0, %sz1] [1, 1]
+    : memref<?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
+  %mask = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %tile[%c0, %c0] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<?x?xf32, strided<[?, 1], offset: ?>>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// STORE-ND-LABEL:  @store_masked_tile(
+// STORE-ND-SAME:   %[[VEC:.+]]: vector<8x16xf32>,
+// STORE-ND:        %[[TILE:.+]] = memref.subview
+// STORE-ND-NOT:    vector.mask
+// STORE-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[TILE]]
+// STORE-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// STORE-ND:        xegpu.store_nd %[[VEC]], %[[DESC]][0, 0]
+// STORE-ND-NOT:    vector.mask
+
+// STORE-SCATTER-LABEL:  @store_masked_tile(
+// STORE-SCATTER:        vector.mask
+// STORE-SCATTER:          vector.transfer_write
+}
+
+// -----
+// The mask keeps fewer rows than are in bounds, so the store is taken over a
+// view of those rows, whose boundary check stops where the mask does.
+gpu.module @xevm_module {
+gpu.func @store_masked_in_bounds_rows(%vec: vector<8x16xf32>,
+    %source: memref<64x64xf32>, %i: index, %j: index) {
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  %mask = vector.create_mask %c4, %c16 : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<64x64xf32>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:   @store_masked_in_bounds_rows(
+// CHECK-SAME:    %[[VEC:.+]]: vector<8x16xf32>, %[[SRC:.+]]: memref<64x64xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// STORE-ND-NOT:  vector.mask
+// STORE-ND:      %[[VIEW:.+]] = memref.subview %[[SRC]][%{{.+}}, 0] [%{{.+}}, 64] [1, 1]
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][0, %[[J]]]
+// STORE-SCATTER: vector.mask
+}
+
+// -----
+// A mask of a group's rows on a store, as for a read.
+gpu.module @xevm_module {
+gpu.func @store_masked_group_rows(%vec: vector<32x64xf16>,
+    %dst: memref<?x256xf16>, %start: index, %n: index, %rows: index) {
+  %c64 = arith.constant 64 : index
+  %mask = vector.create_mask %rows, %c64 : vector<32x64xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%start, %n] {in_bounds = [true, true]}
+      : vector<32x64xf16>, memref<?x256xf16>
+  } : vector<32x64xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:   @store_masked_group_rows(
+// CHECK-SAME:    %[[VEC:.+]]: vector<32x64xf16>, %[[DST:.+]]: memref<?x256xf16>, %[[START:.+]]: index, %[[N:.+]]: index, %[[ROWS:.+]]: index
+// STORE-ND-NOT:  vector.mask
+// STORE-ND:      %[[VIEW:.+]] = memref.subview %[[DST]][%{{.+}}, 0] [%{{.+}}, 256] [1, 1]
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][0, %[[N]]]
+// STORE-SCATTER: vector.mask
+}
+
+// -----
+// A tile tail mask on a store, as for a read, with arith.minsi.
+gpu.module @xevm_module {
+gpu.func @store_masked_tile_tail(%vec: vector<32x64xf16>,
+    %dst: memref<?x256xf16>, %i: index, %j: index) {
+  %c0 = arith.constant 0 : index
+  %c32 = arith.constant 32 : index
+  %c64 = arith.constant 64 : index
+  %rows = memref.dim %dst, %c0 : memref<?x256xf16>
+  %left = arith.subi %rows, %i : index
+  %m = arith.minsi %left, %c32 : index
+  %mask = vector.create_mask %m, %c64 : vector<32x64xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%i, %j] {in_bounds = [true, true]}
+      : vector<32x64xf16>, memref<?x256xf16>
+  } : vector<32x64xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:   @store_masked_tile_tail(
+// CHECK-SAME:    %[[VEC:.+]]: vector<32x64xf16>, %[[DST:.+]]: memref<?x256xf16>, %[[I:.+]]: index, %[[J:.+]]: index
+// STORE-ND-NOT:  vector.mask
+// STORE-ND-NOT:  memref.subview
+// STORE-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[DST]]
+// STORE-ND:      xegpu.store_nd %[[VEC]], %[[DESC]][%[[I]], %[[J]]]
+// STORE-SCATTER: vector.mask
+}
+
+// -----
+// An nd block store cannot transpose, and the scattered store does not take a
+// mask yet.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_transposed(%vec: vector<8x16xf32>,
+    %source: memref<?x64xf32>, %i: index, %j: index) {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %dim = memref.dim %source, %c0 : memref<?x64xf32>
+  %rem = arith.subi %dim, %i : index
+  %mask = vector.create_mask %rem, %c8 : vector<16x8xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j]
+      {permutation_map = affine_map<(d0, d1) -> (d1, d0)>,
+       in_bounds = [true, true]} : vector<8x16xf32>, memref<?x64xf32>
+  } : vector<16x8xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_transposed(
+// CHECK-NOT:    xegpu.store
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
+
+// -----
+// A masked write to SLM has no lowering that takes the mask yet.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_addrspace3(%vec: vector<8x16xf32>,
+    %source: memref<64x64xf32, 3>, %i: index, %j: index) {
+  %c8 = arith.constant 8 : index
+  %c16 = arith.constant 16 : index
+  %mask = vector.create_mask %c8, %c16 : vector<8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %source[%i, %j] {in_bounds = [true, true]}
+      : vector<8x16xf32>, memref<64x64xf32, 3>
+  } : vector<8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_addrspace3(
+// CHECK-NOT:    xegpu.store_matrix
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
+
+// -----
+// A high-D descriptor's surface stacks the planes, so the boundary check would
+// not stop this store at the bottom of plane 0: the mask, which disables rows
+// past it, is kept.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_high_dim_row_tail(%vec: vector<1x8x16xf32>,
+    %dst: memref<2x12x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %mask = vector.constant_mask [1, 4, 16] : vector<1x8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%c0, %c8, %c0]
+      {in_bounds = [true, true, true]}
+      : vector<1x8x16xf32>, memref<2x12x16xf32>
+  } : vector<1x8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_high_dim_row_tail(
+// CHECK-NOT:    xegpu.store_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
+
+// -----
+// A mask along the innermost dim of a high-D store is still dropped: the
+// boundary check stops at the end of each row.
+gpu.module @xevm_module {
+gpu.func @store_masked_high_dim_column_tail(%vec: vector<1x8x16xf32>,
+    %dst: memref<2x12x24xf32>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %mask = vector.constant_mask [1, 8, 8] : vector<1x8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%c0, %c0, %c16]
+      {in_bounds = [true, true, true]}
+      : vector<1x8x16xf32>, memref<2x12x24xf32>
+  } : vector<1x8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:     @store_masked_high_dim_column_tail(
+// STORE-ND-NOT:    vector.mask
+// STORE-ND:        xegpu.store_nd {{.*}} : vector<1x8x16xf32>, !xegpu.tensor_desc<1x8x16xf32
+// STORE-SCATTER:   vector.mask
+}
+
+// -----
+// A high-D descriptor's surface stacks the planes, so the block boundary check
+// would not stop this write at the bottom of plane 0: it takes the scattered
+// path, which masks the rows past it.
+gpu.module @xevm_module {
+gpu.func @no_store_nd_high_dim_row_tail(%vec: vector<1x16x32xf16>,
+    %dst: memref<2x24x32xf16>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  vector.transfer_write %vec, %dst[%c0, %c16, %c0]
+    {in_bounds = [true, false, true]}
+    : vector<1x16x32xf16>, memref<2x24x32xf16>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_nd_high_dim_row_tail(
+// CHECK-NOT:    xegpu.store_nd
+// CHECK:        xegpu.store {{.*}} : vector<1x16x32xf16>, i64, vector<1x16x32xindex>, vector<1x16x32xi1>
+}
+
+// -----
+// A high-D write past a plane's columns still takes store_nd.
+gpu.module @xevm_module {
+gpu.func @store_nd_high_dim_column_tail(%vec: vector<1x16x32xf16>,
+    %dst: memref<2x24x32xf16>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  vector.transfer_write %vec, %dst[%c0, %c0, %c16]
+    {in_bounds = [true, true, false]}
+    : vector<1x16x32xf16>, memref<2x24x32xf16>
+  gpu.return
+}
+
+// CHECK-LABEL:     @store_nd_high_dim_column_tail(
+// STORE-ND:        xegpu.store_nd {{.*}}[0, 0, 16] : vector<1x16x32xf16>, !xegpu.tensor_desc<1x16x32xf16>
+// STORE-SCATTER:   xegpu.store {{.*}} : vector<1x16x32xf16>
 }

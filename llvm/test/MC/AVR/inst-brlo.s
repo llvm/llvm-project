@@ -11,8 +11,8 @@ foo:
 
 bar:
 
-; CHECK: brlo .Ltmp0+12+2  ; encoding: [0bAAAAA000,0b111100AA]
-; CHECK: brlo .Ltmp1+28+2  ; encoding: [0bAAAAA000,0b111100AA]
+; CHECK: brlo .Ltmp0+12  ; encoding: [0bAAAAA000,0b111100AA]
+; CHECK: brlo .Ltmp1+28  ; encoding: [0bAAAAA000,0b111100AA]
 ; CHECK: brlo bar            ; encoding: [0bAAAAA000,0b111100AA]
 
 ; INST-LABEL: <foo>:

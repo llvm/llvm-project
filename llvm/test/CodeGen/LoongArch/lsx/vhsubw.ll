@@ -5,20 +5,16 @@
 define void @vhsubw_h_b_illegal(ptr %a, ptr %b, ptr %r) nounwind {
 ; LA32-LABEL: vhsubw_h_b_illegal:
 ; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    ld.w $a3, $a0, 0
+; LA32-NEXT:    fld.s $fa0, $a0, 0
 ; LA32-NEXT:    ld.w $a0, $a0, 4
-; LA32-NEXT:    ld.w $a4, $a1, 0
+; LA32-NEXT:    fld.s $fa1, $a1, 0
 ; LA32-NEXT:    ld.w $a1, $a1, 4
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a3, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 1
-; LA32-NEXT:    vinsgr2vr.w $vr1, $a4, 0
 ; LA32-NEXT:    vinsgr2vr.w $vr1, $a1, 1
 ; LA32-NEXT:    vpickod.b $vr0, $vr0, $vr0
 ; LA32-NEXT:    vpickev.b $vr1, $vr1, $vr1
-; LA32-NEXT:    vslti.b $vr2, $vr0, 0
-; LA32-NEXT:    vilvl.b $vr0, $vr2, $vr0
-; LA32-NEXT:    vslti.b $vr2, $vr1, 0
-; LA32-NEXT:    vilvl.b $vr1, $vr2, $vr1
+; LA32-NEXT:    vsllwil.h.b $vr0, $vr0, 0
+; LA32-NEXT:    vsllwil.h.b $vr1, $vr1, 0
 ; LA32-NEXT:    vsub.h $vr0, $vr0, $vr1
 ; LA32-NEXT:    vstelm.w $vr0, $a2, 0, 0
 ; LA32-NEXT:    vstelm.w $vr0, $a2, 4, 1
@@ -26,16 +22,12 @@ define void @vhsubw_h_b_illegal(ptr %a, ptr %b, ptr %r) nounwind {
 ;
 ; LA64-LABEL: vhsubw_h_b_illegal:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    ld.d $a0, $a0, 0
-; LA64-NEXT:    ld.d $a1, $a1, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr1, $a1, 0
+; LA64-NEXT:    fld.d $fa0, $a0, 0
+; LA64-NEXT:    fld.d $fa1, $a1, 0
 ; LA64-NEXT:    vpickod.b $vr0, $vr0, $vr0
 ; LA64-NEXT:    vpickev.b $vr1, $vr1, $vr1
-; LA64-NEXT:    vslti.b $vr2, $vr0, 0
-; LA64-NEXT:    vilvl.b $vr0, $vr2, $vr0
-; LA64-NEXT:    vslti.b $vr2, $vr1, 0
-; LA64-NEXT:    vilvl.b $vr1, $vr2, $vr1
+; LA64-NEXT:    vsllwil.h.b $vr0, $vr0, 0
+; LA64-NEXT:    vsllwil.h.b $vr1, $vr1, 0
 ; LA64-NEXT:    vsub.h $vr0, $vr0, $vr1
 ; LA64-NEXT:    vstelm.d $vr0, $a2, 0, 0
 ; LA64-NEXT:    ret
@@ -178,5 +170,325 @@ entry:
   %5 = zext <2 x i32> %3 to <2 x i64>
   %6 = sub <2 x i64> %4, %5
   store <2 x i64> %6, ptr %r
+  ret void
+}
+
+define <8 x i16> @vhsubw_h_b_shift(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhsubw_h_b_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.h.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <16 x i8> %a to <8 x i16>
+  %x = ashr <8 x i16> %a1, splat (i16 8)
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %b2 = shl <8 x i16> %b1, splat (i16 8)
+  %y = ashr exact <8 x i16> %b2, splat (i16 8)
+  %r = sub <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @vhsubw_h_b_mixed(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhsubw_h_b_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.h.b $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <16 x i8> %a, <16 x i8> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
+  %x = sext <8 x i8> %a1 to <8 x i16>
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %b2 = shl <8 x i16> %b1, splat (i16 8)
+  %y = ashr exact <8 x i16> %b2, splat (i16 8)
+  %r = sub <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <4 x i32> @vhsubw_w_h_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhsubw_w_h_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.w.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <8 x i16> %a to <4 x i32>
+  %x = ashr <4 x i32> %a1, splat (i32 16)
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %b2 = shl <4 x i32> %b1, splat (i32 16)
+  %y = ashr exact <4 x i32> %b2, splat (i32 16)
+  %r = sub <4 x i32> %x, %y
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @vhsubw_w_h_mixed(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhsubw_w_h_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.w.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <8 x i16> %a, <8 x i16> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+  %x = sext <4 x i16> %a1 to <4 x i32>
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %b2 = shl <4 x i32> %b1, splat (i32 16)
+  %y = ashr exact <4 x i32> %b2, splat (i32 16)
+  %r = sub <4 x i32> %x, %y
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @vhsubw_d_w_shift(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhsubw_d_w_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.d.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <4 x i32> %a to <2 x i64>
+  %x = ashr <2 x i64> %a1, splat (i64 32)
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %b2 = shl <2 x i64> %b1, splat (i64 32)
+  %y = ashr exact <2 x i64> %b2, splat (i64 32)
+  %r = sub <2 x i64> %x, %y
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhsubw_d_w_mixed(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhsubw_d_w_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.d.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <4 x i32> %a, <4 x i32> poison, <2 x i32> <i32 1, i32 3>
+  %x = sext <2 x i32> %a1 to <2 x i64>
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %b2 = shl <2 x i64> %b1, splat (i64 32)
+  %y = ashr exact <2 x i64> %b2, splat (i64 32)
+  %r = sub <2 x i64> %x, %y
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhsubw_q_d_shift(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhsubw_q_d_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <2 x i64> %a to <1 x i128>
+  %x = ashr <1 x i128> %a1, splat (i128 64)
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %b2 = shl <1 x i128> %b1, splat (i128 64)
+  %y = ashr exact <1 x i128> %b2, splat (i128 64)
+  %r = sub <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhsubw_q_d_shuffle(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhsubw_q_d_shuffle:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = sext <1 x i64> %a1 to <1 x i128>
+  %b1 = shufflevector <2 x i64> %b, <2 x i64> poison, <1 x i32> <i32 0>
+  %y = sext <1 x i64> %b1 to <1 x i128>
+  %r = sub <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhsubw_q_d_mixed(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhsubw_q_d_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = sext <1 x i64> %a1 to <1 x i128>
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %b2 = shl <1 x i128> %b1, splat (i128 64)
+  %y = ashr exact <1 x i128> %b2, splat (i128 64)
+  %r = sub <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <8 x i16> @vhsubw_hu_bu_shift(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhsubw_hu_bu_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.hu.bu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <16 x i8> %a to <8 x i16>
+  %x = lshr <8 x i16> %a1, splat (i16 8)
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %y = and <8 x i16> %b1, splat (i16 255)
+  %r = sub <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <8 x i16> @vhsubw_hu_bu_mixed(<16 x i8> %a, <16 x i8> %b) nounwind {
+; CHECK-LABEL: vhsubw_hu_bu_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.hu.bu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <16 x i8> %a, <16 x i8> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
+  %x = zext <8 x i8> %a1 to <8 x i16>
+  %b1 = bitcast <16 x i8> %b to <8 x i16>
+  %y = and <8 x i16> %b1, splat (i16 255)
+  %r = sub <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+define <4 x i32> @vhsubw_wu_hu_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhsubw_wu_hu_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.wu.hu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <8 x i16> %a to <4 x i32>
+  %x = lshr <4 x i32> %a1, splat (i32 16)
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %y = and <4 x i32> %b1, splat (i32 65535)
+  %r = sub <4 x i32> %x, %y
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @vhsubw_wu_hu_mixed(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhsubw_wu_hu_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.wu.hu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <8 x i16> %a, <8 x i16> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
+  %x = zext <4 x i16> %a1 to <4 x i32>
+  %b1 = bitcast <8 x i16> %b to <4 x i32>
+  %y = and <4 x i32> %b1, splat (i32 65535)
+  %r = sub <4 x i32> %x, %y
+  ret <4 x i32> %r
+}
+
+define <2 x i64> @vhsubw_du_wu_shift(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhsubw_du_wu_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.du.wu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <4 x i32> %a to <2 x i64>
+  %x = lshr <2 x i64> %a1, splat (i64 32)
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %y = and <2 x i64> %b1, splat (i64 4294967295)
+  %r = sub <2 x i64> %x, %y
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhsubw_du_wu_mixed(<4 x i32> %a, <4 x i32> %b) nounwind {
+; CHECK-LABEL: vhsubw_du_wu_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.du.wu $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <4 x i32> %a, <4 x i32> poison, <2 x i32> <i32 1, i32 3>
+  %x = zext <2 x i32> %a1 to <2 x i64>
+  %b1 = bitcast <4 x i32> %b to <2 x i64>
+  %y = and <2 x i64> %b1, splat (i64 4294967295)
+  %r = sub <2 x i64> %x, %y
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vhsubw_qu_du_shift(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhsubw_qu_du_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = bitcast <2 x i64> %a to <1 x i128>
+  %x = lshr <1 x i128> %a1, splat (i128 64)
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %y = and <1 x i128> %b1, splat (i128 18446744073709551615)
+  %r = sub <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhsubw_qu_du_shuffle(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhsubw_qu_du_shuffle:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = zext <1 x i64> %a1 to <1 x i128>
+  %b1 = shufflevector <2 x i64> %b, <2 x i64> poison, <1 x i32> <i32 0>
+  %y = zext <1 x i64> %b1 to <1 x i128>
+  %r = sub <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+define <2 x i64> @vhsubw_qu_du_mixed(<2 x i64> %a, <2 x i64> %b) nounwind {
+; CHECK-LABEL: vhsubw_qu_du_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
+  %x = zext <1 x i64> %a1 to <1 x i128>
+  %b1 = bitcast <2 x i64> %b to <1 x i128>
+  %y = and <1 x i128> %b1, splat (i128 18446744073709551615)
+  %r = sub <1 x i128> %x, %y
+  %c = bitcast <1 x i128> %r to <2 x i64>
+  ret <2 x i64> %c
+}
+
+;; The minuend must be the odd elements.
+define <8 x i16> @vhsubw_hu_bu_swapped(<8 x i16> %a, <8 x i16> %b) nounwind {
+; CHECK-LABEL: vhsubw_hu_bu_swapped:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vrepli.h $vr2, 255
+; CHECK-NEXT:    vand.v $vr0, $vr0, $vr2
+; CHECK-NEXT:    vsrli.h $vr1, $vr1, 8
+; CHECK-NEXT:    vsub.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
+entry:
+  %x = and <8 x i16> %a, splat (i16 255)
+  %y = lshr <8 x i16> %b, splat (i16 8)
+  %r = sub <8 x i16> %x, %y
+  ret <8 x i16> %r
+}
+
+;; The vNi128 sources are loaded directly.
+define void @vhsubw_q_d_load(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhsubw_q_d_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = ashr <1 x i128> %a, splat (i128 64)
+  %b2 = shl <1 x i128> %b, splat (i128 64)
+  %y = ashr exact <1 x i128> %b2, splat (i128 64)
+  %s = sub <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
+  ret void
+}
+
+define void @vhsubw_qu_du_load(ptr %r, ptr %pa, ptr %pb) nounwind {
+; CHECK-LABEL: vhsubw_qu_du_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <1 x i128>, ptr %pa
+  %b = load <1 x i128>, ptr %pb
+  %x = lshr <1 x i128> %a, splat (i128 64)
+  %y = and <1 x i128> %b, splat (i128 18446744073709551615)
+  %s = sub <1 x i128> %x, %y
+  store <1 x i128> %s, ptr %r
   ret void
 }

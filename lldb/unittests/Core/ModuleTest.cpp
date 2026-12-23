@@ -12,16 +12,20 @@
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Utility/ConstString.h"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/Support/FileSystem.h"
 #include "gtest/gtest.h"
 #include <condition_variable>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -51,10 +55,10 @@ TEST(ModuleTest, FindFunctionsCppMangledName) {
       return file_path.ends_with(".swift");
     }
 
-    std::pair<lldb::FunctionNameType, std::optional<ConstString>>
-    GetFunctionNameInfo(ConstString name) const override {
+    std::pair<lldb::FunctionNameType, std::optional<std::string>>
+    GetFunctionNameInfo(llvm::StringRef name) const override {
       // Say that every function is a selector.
-      return {lldb::eFunctionNameTypeSelector, ConstString("BOGUS_BASENAME")};
+      return {lldb::eFunctionNameTypeSelector, "BOGUS_BASENAME"};
     }
 
     static void Initialize() {
@@ -115,7 +119,7 @@ Symbols:
   ModuleFunctionSearchOptions function_options;
   function_options.include_symbols = true;
 
-  ConstString symbol_name("_ZNSt6vectorIiE4sizeEv");
+  static constexpr llvm::StringLiteral symbol_name("_ZNSt6vectorIiE4sizeEv");
   SymbolContextList results;
   module_sp->FindFunctions(symbol_name, CompilerDeclContext(),
                            eFunctionNameTypeAuto, function_options, results);
@@ -139,15 +143,16 @@ TEST(ModuleTest, MakeLookupInfosHonorsLookupNameOverride) {
 
   // "A::count" has the basename "count", which is what an override-less lookup
   // searches for.
-  ConstString name("A::count");
+  llvm::StringRef name = "A::count";
   std::vector<Module::LookupInfo> infos = Module::LookupInfo::MakeLookupInfos(
       name, eFunctionNameTypeFull, eLanguageTypeC_plus_plus);
   ASSERT_EQ(infos.size(), 1u);
-  EXPECT_EQ(infos[0].GetLookupName(), ConstString("count"));
+  EXPECT_EQ(infos[0].GetLookupName(), "count");
 
   // With an override, that exact name must be looked up instead. An override
   // that is textually equal to the user-typed name is still an override.
-  for (ConstString override_name : {ConstString("A::count::special"), name}) {
+  for (llvm::StringRef override_name :
+       {llvm::StringRef("A::count::special"), name}) {
     std::vector<Module::LookupInfo> override_infos =
         Module::LookupInfo::MakeLookupInfos(name, eFunctionNameTypeFull,
                                             eLanguageTypeC_plus_plus,
@@ -157,6 +162,71 @@ TEST(ModuleTest, MakeLookupInfosHonorsLookupNameOverride) {
     // The user-typed name is still what results get filtered against.
     EXPECT_EQ(override_infos[0].GetName(), name);
   }
+}
+
+namespace {
+/// A language that, like most, doesn't parse function names.
+template <LanguageType Type> class MockLanguage : public Language {
+public:
+  LanguageType GetLanguageType() const override { return Type; }
+  llvm::StringRef GetPluginName() override { return GetPluginNameStatic(); }
+  bool IsSourceFile(llvm::StringRef file_path) const override { return false; }
+
+  static llvm::StringRef GetPluginNameStatic() {
+    return Language::GetNameForLanguageType(Type);
+  }
+  static void Initialize() {
+    PluginManager::RegisterPlugin(GetPluginNameStatic(), "Mock Language",
+                                  CreateInstance);
+  }
+  static void Terminate() { PluginManager::UnregisterPlugin(CreateInstance); }
+  static Language *CreateInstance(LanguageType language) {
+    return language == Type ? new MockLanguage() : nullptr;
+  }
+};
+} // namespace
+
+// Languages that don't parse function names all look up the full name the
+// same way, so a lookup in all languages only needs one of them.
+TEST(ModuleTest, MakeLookupInfosSkipsRepeatedFullNameLookups) {
+  SubsystemRAII<FileSystem, HostInfo, MockLanguage<eLanguageTypePascal83>,
+                MockLanguage<eLanguageTypeModula2>>
+      subsystems;
+  // Language::ForEach() only finds the plugins that were registered when it
+  // first ran, or that were looked up since.
+  ASSERT_NE(Language::FindPlugin(eLanguageTypePascal83), nullptr);
+  ASSERT_NE(Language::FindPlugin(eLanguageTypeModula2), nullptr);
+
+  auto count_mock_lookups = [](const std::vector<Module::LookupInfo> &infos) {
+    return llvm::count_if(infos, [](const Module::LookupInfo &info) {
+      return info.GetLanguageType() == eLanguageTypePascal83 ||
+             info.GetLanguageType() == eLanguageTypeModula2;
+    });
+  };
+
+  llvm::StringRef name = "foo";
+  EXPECT_LE(count_mock_lookups(Module::LookupInfo::MakeLookupInfos(
+                name, eFunctionNameTypeAuto, eLanguageTypeUnknown)),
+            1);
+
+  // Lookups that don't match full names use the language to match them.
+  EXPECT_EQ(count_mock_lookups(Module::LookupInfo::MakeLookupInfos(
+                name, eFunctionNameTypeBase, eLanguageTypeUnknown)),
+            2);
+}
+
+TEST(ModuleTest, LookupInfoEqualsIgnoringLanguage) {
+  auto make_lookup_info = [](llvm::StringRef name, LanguageType language) {
+    return Module::LookupInfo::MakeLookupInfos(name, eFunctionNameTypeBase,
+                                               language)
+        .front();
+  };
+  Module::LookupInfo foo = make_lookup_info("foo", eLanguageTypePascal83);
+  EXPECT_TRUE(foo.EqualsIgnoringLanguage(
+      make_lookup_info("foo", eLanguageTypeModula2)));
+  EXPECT_FALSE(foo.EqualsIgnoringLanguage(
+      make_lookup_info("bar", eLanguageTypePascal83)));
+  EXPECT_FALSE(foo.EqualsIgnoringLanguage(Module::LookupInfo(foo, "baz")));
 }
 
 TEST(ModuleTest, ResolveSymbolContextForAddressExactMatch) {
@@ -291,4 +361,77 @@ Sections:
     ASSERT_NE(sections, nullptr);
     EXPECT_TRUE(sections->FindSectionByName(text_name));
   }
+}
+
+namespace {
+/// Restore the global index cache path setting, and remove the directories
+/// that MakeDirectory() made, when this goes out of scope.
+class IndexCachePathRestorer {
+public:
+  IndexCachePathRestorer()
+      : m_properties(ModuleList::GetGlobalModuleListProperties()),
+        m_path(m_properties.GetLLDBIndexCachePath()) {}
+
+  ~IndexCachePathRestorer() {
+    m_properties.SetLLDBIndexCachePath(m_path);
+    for (const std::string &dir : m_dirs)
+      llvm::sys::fs::remove_directories(dir);
+  }
+
+  FileSpec MakeDirectory() {
+    llvm::SmallString<128> dir;
+    EXPECT_FALSE(llvm::sys::fs::createUniqueDirectory("lldb-index-cache", dir));
+    m_dirs.push_back(std::string(dir));
+    return FileSpec(dir);
+  }
+
+  ModuleListProperties &m_properties;
+
+private:
+  FileSpec m_path;
+  std::vector<std::string> m_dirs;
+};
+} // namespace
+
+// Test that each index cache path gets a cache of its own, and that going back
+// to a path reuses its cache.  This relies on the memory module symbol table
+// type being on by default.
+TEST(ModuleTest, IndexCacheIsReusedForAPath) {
+  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  IndexCachePathRestorer settings;
+  const FileSpec path_a = settings.MakeDirectory();
+  const FileSpec path_b = settings.MakeDirectory();
+  constexpr Module::LLDBIndexType type =
+      Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+
+  settings.m_properties.SetLLDBIndexCachePath(path_a);
+  DataFileCache *cache_a = Module::GetIndexCache(type);
+  ASSERT_NE(cache_a, nullptr);
+  EXPECT_EQ(Module::GetIndexCache(type), cache_a);
+
+  settings.m_properties.SetLLDBIndexCachePath(path_b);
+  DataFileCache *cache_b = Module::GetIndexCache(type);
+  ASSERT_NE(cache_b, nullptr);
+  EXPECT_NE(cache_b, cache_a);
+
+  settings.m_properties.SetLLDBIndexCachePath(path_a);
+  EXPECT_EQ(Module::GetIndexCache(type), cache_a);
+}
+
+// Test that an empty index cache path turns the cache off, rather than having
+// llvm::localCache() look for the files in the current working directory.
+TEST(ModuleTest, EmptyIndexCachePathDisablesIndexCache) {
+  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  IndexCachePathRestorer settings;
+  constexpr Module::LLDBIndexType type =
+      Module::LLDBIndexType::eLLDBIndexTypeMemoryModuleSymtab;
+
+  settings.m_properties.SetLLDBIndexCachePath(FileSpec());
+  ASSERT_FALSE(settings.m_properties.GetLLDBIndexCachePath());
+  EXPECT_EQ(Module::GetIndexCache(type), nullptr);
+
+  // The same type with a real path gives a cache, so the nullptr above came
+  // from the empty path, not from the type being off.
+  settings.m_properties.SetLLDBIndexCachePath(settings.MakeDirectory());
+  EXPECT_NE(Module::GetIndexCache(type), nullptr);
 }

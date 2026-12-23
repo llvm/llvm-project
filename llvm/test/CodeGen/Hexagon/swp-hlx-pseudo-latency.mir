@@ -1,0 +1,51 @@
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx -run-pass=pipeliner \
+# RUN:   -pass-remarks-analysis=pipeliner %s -o /dev/null 2>&1 | FileCheck %s
+
+# The HLX load feeds its consumer as a .tmp load and the store takes its value
+# as a .new store, so both edges have latency 0 in the pipeliner DAG. With the
+# itinerary latencies the load -> absdiff -> xor -> store recurrence gives II 5.
+
+# CHECK: Schedule found with Initiation Interval: 2,
+
+--- |
+  define void @f(ptr noalias %out, ptr noalias %in, i32 %n) {
+  entry:
+    br label %loop
+  loop:
+    %po = phi ptr [ %out, %entry ], [ %po.next, %loop ]
+    %pi = phi ptr [ %in, %entry ], [ %pi.next, %loop ]
+    %pi.next = getelementptr i8, ptr %pi, i32 4
+    %a = load ptr, ptr %pi, align 4
+    %x = load <1024 x i16>, ptr %a, align 2048
+    %po.next = getelementptr i8, ptr %po, i32 4
+    %b = load ptr, ptr %po, align 4
+    store <1024 x i16> %x, ptr %b, align 2048
+    br label %loop
+  }
+...
+---
+name: f
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2, $r3
+    %0:intregs = COPY $r0
+    %1:intregs = COPY $r1
+    %2:intregs = COPY $r2
+    %3:hlxlr = LX_assign_r $r3
+    J2_loop0r %bb.1, %2, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+  bb.1:
+    successors: %bb.2, %bb.1
+    %4:intregs = PHI %0, %bb.0, %5, %bb.1
+    %6:intregs = PHI %1, %bb.0, %7, %bb.1
+    %8:intregs, %7:intregs = L2_loadri_pi %6, 4 :: (load (s32) from %ir.pi)
+    %9:hlxlr = LX_L16b_pseudo %8 :: (load (s16384) from %ir.a)
+    %10:hlxlr = LX_absdiff_uh %9, %3
+    %11:hlxlr = LX_xor %10, %3
+    %12:intregs, %5:intregs = L2_loadri_pi %4, 4 :: (load (s32) from %ir.po)
+    LX_S16b_pseudo %12, %11 :: (store (s16384) into %ir.b)
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+    J2_jump %bb.2, implicit-def dead $pc
+  bb.2:
+    PS_jmpret $r31, implicit-def dead $pc
+...

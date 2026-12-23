@@ -900,5 +900,44 @@ define i32 @fold_scmp_drop_poison_generating_range(i32 %arg0, i32 %arg1) {
   ret i32 %cmp3
 }
 
+; Can't remove select because the %z operand of the add would make it more
+; poisonous.
+define i8 @fold_ucmp_recursive_poison_propagation(i8 %x, i8 %z) {
+; CHECK-LABEL: @fold_ucmp_recursive_poison_propagation(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[X:%.*]], 0
+; CHECK-NEXT:    [[ADD:%.*]] = add i8 [[Z:%.*]], [[X]]
+; CHECK-NEXT:    [[UCMP:%.*]] = call i8 @llvm.ucmp.i8.i8(i8 [[ADD]], i8 [[Z]])
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[CMP]], i8 0, i8 [[UCMP]]
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %cmp = icmp eq i8 %x, 0
+  %add = add i8 %z, %x
+  %ucmp = call i8 @llvm.ucmp.i8.i8(i8 %add, i8 %z)
+  %res = select i1 %cmp, i8 0, i8 %ucmp
+  ret i8 %res
+}
+
+define i1 @select_icmp_samesign_can_preserve(i64 %x) {
+; CHECK-LABEL: @select_icmp_samesign_can_preserve(
+; CHECK-NEXT:    [[C:%.*]] = icmp samesign ult i64 [[X:%.*]], 2
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %eq = icmp eq i64 %x, 5
+  %c = icmp samesign ult i64 %x, 2
+  %r = select i1 %eq, i1 false, i1 %c
+  ret i1 %r
+}
+
+define i1 @select_icmp_samesign_must_drop(i64 %x) {
+; CHECK-LABEL: @select_icmp_samesign_must_drop(
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i64 [[X:%.*]], 2
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %eq = icmp eq i64 %x, -5
+  %c = icmp samesign ult i64 %x, 2
+  %r = select i1 %eq, i1 false, i1 %c
+  ret i1 %r
+}
+
 declare void @use(i1)
 declare void @use.i8(i8)

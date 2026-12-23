@@ -238,9 +238,11 @@ bool CachingVPExpander::expandPredicationInBinaryOperator(IRBuilder<> &Builder,
     case Instruction::SDiv:
     case Instruction::URem:
     case Instruction::SRem:
-      // 2nd operand must not be zero.
+      // 2nd operand must not be zero. The mask needs to be frozen as it may
+      // have poison lanes, and a poison divisor would introduce UB even if Op1
+      // didn't cause UB to begin with.
       Value *SafeDivisor = getSafeDivisor(VPI.getType());
-      Op1 = Builder.CreateSelect(Mask, Op1, SafeDivisor);
+      Op1 = Builder.CreateSelect(Builder.CreateFreeze(Mask), Op1, SafeDivisor);
     }
   }
 
@@ -322,59 +324,43 @@ bool CachingVPExpander::expandPredicationInMemoryIntrinsic(IRBuilder<> &Builder,
                                                            VPIntrinsic &VPI) {
   assert(VPI.canIgnoreVectorLengthParam());
 
-  const auto &DL = VPI.getDataLayout();
-
   Value *MaskParam = VPI.getMaskParam();
   Value *PtrParam = VPI.getMemoryPointerParam();
   Value *DataParam = VPI.getMemoryDataParam();
   bool IsUnmasked = isAllTrueMask(MaskParam);
 
-  MaybeAlign AlignOpt = VPI.getPointerAlignment();
+  Align Alignment = VPI.getPointerAlignment().valueOrOne();
 
   Value *NewMemoryInst = nullptr;
   switch (VPI.getIntrinsicID()) {
   default:
     llvm_unreachable("Not a VP memory intrinsic");
   case Intrinsic::vp_store:
-    if (IsUnmasked) {
-      StoreInst *NewStore =
-          Builder.CreateStore(DataParam, PtrParam, /*IsVolatile*/ false);
-      if (AlignOpt.has_value())
-        NewStore->setAlignment(*AlignOpt);
-      NewMemoryInst = NewStore;
-    } else
-      NewMemoryInst = Builder.CreateMaskedStore(
-          DataParam, PtrParam, AlignOpt.valueOrOne(), MaskParam);
+    if (IsUnmasked)
+      NewMemoryInst = Builder.CreateAlignedStore(DataParam, PtrParam, Alignment,
+                                                 /*IsVolatile*/ false);
+    else
+      NewMemoryInst =
+          Builder.CreateMaskedStore(DataParam, PtrParam, Alignment, MaskParam);
 
     break;
   case Intrinsic::vp_load:
-    if (IsUnmasked) {
-      LoadInst *NewLoad =
-          Builder.CreateLoad(VPI.getType(), PtrParam, /*IsVolatile*/ false);
-      if (AlignOpt.has_value())
-        NewLoad->setAlignment(*AlignOpt);
-      NewMemoryInst = NewLoad;
-    } else
-      NewMemoryInst = Builder.CreateMaskedLoad(
-          VPI.getType(), PtrParam, AlignOpt.valueOrOne(), MaskParam);
+    if (IsUnmasked)
+      NewMemoryInst = Builder.CreateAlignedLoad(
+          VPI.getType(), PtrParam, Alignment, /*IsVolatile*/ false);
+    else
+      NewMemoryInst = Builder.CreateMaskedLoad(VPI.getType(), PtrParam,
+                                               Alignment, MaskParam);
 
     break;
-  case Intrinsic::vp_scatter: {
-    auto *ElementType =
-        cast<VectorType>(DataParam->getType())->getElementType();
-    NewMemoryInst = Builder.CreateMaskedScatter(
-        DataParam, PtrParam,
-        AlignOpt.value_or(DL.getPrefTypeAlign(ElementType)), MaskParam);
+  case Intrinsic::vp_scatter:
+    NewMemoryInst =
+        Builder.CreateMaskedScatter(DataParam, PtrParam, Alignment, MaskParam);
     break;
-  }
-  case Intrinsic::vp_gather: {
-    auto *ElementType = cast<VectorType>(VPI.getType())->getElementType();
-    NewMemoryInst = Builder.CreateMaskedGather(
-        VPI.getType(), PtrParam,
-        AlignOpt.value_or(DL.getPrefTypeAlign(ElementType)), MaskParam,
-        nullptr);
+  case Intrinsic::vp_gather:
+    NewMemoryInst = Builder.CreateMaskedGather(VPI.getType(), PtrParam,
+                                               Alignment, MaskParam, nullptr);
     break;
-  }
   }
 
   assert(NewMemoryInst);
@@ -435,7 +421,7 @@ bool CachingVPExpander::foldEVLIntoMask(VPIntrinsic &VPI) {
   // Convert the %evl predication into vector mask predication.
   ElementCount ElemCount = VPI.getStaticVectorLength();
   Value *VLMask = convertEVLToMask(Builder, OldEVLParam, ElemCount);
-  Value *NewMaskParam = Builder.CreateAnd(VLMask, OldMaskParam);
+  Value *NewMaskParam = Builder.CreateLogicalAnd(VLMask, OldMaskParam);
   if (VPI.getIntrinsicID() == Intrinsic::vp_merge)
     VPI.setArgOperand(0, NewMaskParam);
   else

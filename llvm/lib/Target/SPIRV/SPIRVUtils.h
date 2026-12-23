@@ -182,10 +182,6 @@ void addStringImm(StringRef Str, MachineInstrBuilder &MIB);
 // the reverse of the logic in addStringImm.
 std::string getStringImm(const MachineInstr &MI, unsigned StartIndex);
 
-// Returns the string constant that the register refers to. It is assumed that
-// Reg is a global value that contains a string.
-std::string getStringValueFromReg(Register Reg, MachineRegisterInfo &MRI);
-
 // Add the given numerical immediate to MIB.
 void addNumImm(const APInt &Imm, MachineInstrBuilder &MIB);
 
@@ -294,9 +290,6 @@ MachineInstr *getDefInstrMaybeConstant(Register &ConstReg,
 // Get constant integer value of the given ConstReg.
 uint64_t getIConstVal(Register ConstReg, const MachineRegisterInfo *MRI);
 
-// Get constant integer value of the given ConstReg, sign-extended.
-int64_t getIConstValSext(Register ConstReg, const MachineRegisterInfo *MRI);
-
 // Check if MI is a SPIR-V specific intrinsic call.
 bool isSpvIntrinsic(const MachineInstr &MI, Intrinsic::ID IntrinsicID);
 // Check if it's a SPIR-V specific intrinsic call.
@@ -354,13 +347,14 @@ bool matchPeeledArrayPattern(const StructType *Ty, Type *&OriginalElementType,
 // relevant.
 Type *reconstitutePeeledArrayType(Type *Ty);
 
-inline bool hasInitializer(const GlobalVariable *GV) {
-  if (!GV->hasInitializer())
-    return false;
-  if (const auto *Init = GV->getInitializer(); isa<UndefValue>(Init))
-    return GV->isConstant() && Init->getType()->isAggregateType();
-  return true;
+// SPIR-V encodes memory access alignments as 32-bit literals, but LLVM IR
+// allows up to 2^32. An access may understate its alignment, so clamp to the
+// largest power of two that fits.
+inline uint32_t getMemoryAccessAlignment(Align A) {
+  return std::min(A, Align(1u << 31)).value();
 }
+
+bool hasInitializer(const GlobalVariable *GV, const SPIRVSubtarget &STI);
 
 // True if this is an instance of TypedPointerType.
 inline bool isTypedPointerTy(const Type *T) {
@@ -512,17 +506,35 @@ bool isVectorType(SPIRVTypeInst SPVTy);
 
 // Per spec: "Vector types must be parameterized only with 2, 3, or
 // 4 components, plus any additional sizes enabled by capabilities.", and
-// we always enable the Vector16 capability.
-inline bool requiresLongVectorEXT(unsigned NumComponents) {
+// we enable the Vector16 capability where available.
+inline bool requiresLongVectorEXT(unsigned NumComponents,
+                                  bool CanUseVector16 = true) {
   return NumComponents != 2 && NumComponents != 3 && NumComponents != 4 &&
-         NumComponents != 8 && NumComponents != 16;
+         (!CanUseVector16 || (NumComponents != 8 && NumComponents != 16));
 }
 
-inline bool isLongVectorEXT(const Type *Ty) {
+inline bool isLongVectorEXT(const Type *Ty, bool CanUseVector16 = true) {
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty))
-    return requiresLongVectorEXT(FVTy->getNumElements());
+    return requiresLongVectorEXT(FVTy->getNumElements(), CanUseVector16);
   return false;
 }
+
+bool needsVectorLegalization(unsigned NumElements, const SPIRVSubtarget &ST);
+bool needsVectorLegalization(const Type *Ty, const SPIRVSubtarget &ST);
+bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST);
+
+// Memory accesses to a vector that needs legalization are split into one access
+// per element, so a pointer to such a vector is typed as a pointer to an array
+// instead. Returns that array type, or nullptr if Ty does not need
+// legalization or cannot be represented this way.
+//
+// The array is as large as the vector's allocation size (including any tail
+// padding), so that stepping over it with a GEP advances by the same number of
+// bytes. This requires the elements to be laid out as they are in an array,
+// which is not the case for elements whose size differs from their allocation
+// size, such as i1 and i24.
+Type *getLegalizedVectorPointeeType(const Type *Ty, const DataLayout &DL,
+                                    const SPIRVSubtarget &ST);
 
 // Modify an LLVM type to conform with future transformations in IRTranslator.
 // At the moment use cases comprise only a <1 x Type> vector. To extend when/if

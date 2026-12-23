@@ -26,6 +26,7 @@
 #include "llvm/Analysis/CtxProfAnalysis.h"
 #include "llvm/Analysis/IndirectCallVisitor.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/MemoryProfileInfo.h"
 #include "llvm/Analysis/ObjCARCAnalysisUtils.h"
 #include "llvm/Analysis/ObjCARCUtil.h"
@@ -71,6 +72,7 @@
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
 #include <algorithm>
 #include <cassert>
@@ -105,6 +107,11 @@ static cl::opt<bool>
 PreserveAlignmentAssumptions("preserve-alignment-assumptions-during-inlining",
   cl::init(false), cl::Hidden,
   cl::desc("Convert align attributes to assumptions during inlining."));
+
+static cl::opt<bool> PropagateSampleProfileImports(
+    "sample-profile-propagate-import-hints", cl::Hidden, cl::init(true),
+    cl::desc("Propagate sample-profile import GUIDs from callee to caller "
+             "during inlining"));
 
 static cl::opt<unsigned> InlinerAttributeWindow(
     "max-inst-checked-for-throw-during-inlining", cl::Hidden,
@@ -287,15 +294,15 @@ static Value *getUnwindDestTokenHelper(Instruction *EHPad,
           BasicBlock *HandlerBlock = *HI;
           auto *CatchPad =
               cast<CatchPadInst>(&*HandlerBlock->getFirstNonPHIIt());
-          for (User *Child : CatchPad->users()) {
+          for (Instruction *ChildPad : CatchPad->users()) {
             // Intentionally ignore invokes here -- since the catchswitch is
             // marked "unwind to caller", it would be a verifier error if it
             // contained an invoke which unwinds out of it, so any invoke we'd
             // encounter must unwind to some child of the catch.
-            if (!isa<CleanupPadInst>(Child) && !isa<CatchSwitchInst>(Child))
+            if (!isa<CleanupPadInst>(ChildPad) &&
+                !isa<CatchSwitchInst>(ChildPad))
               continue;
 
-            Instruction *ChildPad = cast<Instruction>(Child);
             auto Memo = MemoMap.find(ChildPad);
             if (Memo == MemoMap.end()) {
               // Haven't figured out this child pad yet; queue it.
@@ -321,7 +328,7 @@ static Value *getUnwindDestTokenHelper(Instruction *EHPad,
       }
     } else {
       auto *CleanupPad = cast<CleanupPadInst>(CurrentPad);
-      for (User *U : CleanupPad->users()) {
+      for (Instruction *U : CleanupPad->users()) {
         if (auto *CleanupRet = dyn_cast<CleanupReturnInst>(U)) {
           if (BasicBlock *RetUnwindDest = CleanupRet->getUnwindDest())
             UnwindDestToken = &*RetUnwindDest->getFirstNonPHIIt();
@@ -333,7 +340,7 @@ static Value *getUnwindDestTokenHelper(Instruction *EHPad,
         if (auto *Invoke = dyn_cast<InvokeInst>(U)) {
           ChildUnwindDestToken = &*Invoke->getUnwindDest()->getFirstNonPHIIt();
         } else if (isa<CleanupPadInst>(U) || isa<CatchSwitchInst>(U)) {
-          Instruction *ChildPad = cast<Instruction>(U);
+          Instruction *ChildPad = U;
           auto Memo = MemoMap.find(ChildPad);
           if (Memo == MemoMap.end()) {
             // Haven't resolved this child yet; queue it and keep searching.
@@ -521,19 +528,19 @@ static Value *getUnwindDestToken(Instruction *EHPad,
       assert(CatchSwitch->getUnwindDest() == nullptr && "Expected useless pad");
       for (BasicBlock *HandlerBlock : CatchSwitch->handlers()) {
         auto *CatchPad = &*HandlerBlock->getFirstNonPHIIt();
-        for (User *U : CatchPad->users()) {
+        for (Instruction *U : CatchPad->users()) {
           assert((!isa<InvokeInst>(U) ||
                   (getParentPad(&*cast<InvokeInst>(U)
                                       ->getUnwindDest()
                                       ->getFirstNonPHIIt()) == CatchPad)) &&
                  "Expected useless pad");
           if (isa<CatchSwitchInst>(U) || isa<CleanupPadInst>(U))
-            Worklist.push_back(cast<Instruction>(U));
+            Worklist.push_back(U);
         }
       }
     } else {
       assert(isa<CleanupPadInst>(UselessPad));
-      for (User *U : UselessPad->users()) {
+      for (Instruction *U : UselessPad->users()) {
         assert(!isa<CleanupReturnInst>(U) && "Expected useless pad");
         assert(
             (!isa<InvokeInst>(U) ||
@@ -542,7 +549,7 @@ static Value *getUnwindDestToken(Instruction *EHPad,
               UselessPad)) &&
             "Expected useless pad");
         if (isa<CatchSwitchInst>(U) || isa<CleanupPadInst>(U))
-          Worklist.push_back(cast<Instruction>(U));
+          Worklist.push_back(U);
       }
     }
   }
@@ -556,8 +563,7 @@ static Value *getUnwindDestToken(Instruction *EHPad,
 /// it rewrites them to be invokes that jump to InvokeDest and fills in the PHI
 /// nodes in that block with the values specified in InvokeDestPHIValues.
 static BasicBlock *HandleCallsInBlockInlinedThroughInvoke(
-    BasicBlock *BB, BasicBlock *UnwindEdge,
-    SmallSetVector<const Value *, 4> &OriginallyIndirectCalls,
+    BasicBlock *BB, BasicBlock *UnwindEdge, ClonedCodeInfo &InlinedCodeInfo,
     UnwindDestMemoTy *FuncletUnwindMap = nullptr) {
   for (Instruction &I : llvm::make_early_inc_range(*BB)) {
     // We only need to check for function calls: inlined invoke
@@ -603,10 +609,10 @@ static BasicBlock *HandleCallsInBlockInlinedThroughInvoke(
 #endif // NDEBUG
     }
 
-    bool WasIndirect = OriginallyIndirectCalls.remove(CI);
+    bool WasIndirect = InlinedCodeInfo.removeOriginallyIndirectCall(CI);
     changeToInvokeAndSplitBasicBlock(CI, UnwindEdge);
     if (WasIndirect)
-      OriginallyIndirectCalls.insert(BB->getTerminator());
+      InlinedCodeInfo.OriginallyIndirectCalls.insert(BB->getTerminator());
     return BB;
   }
   return nullptr;
@@ -653,8 +659,7 @@ static void HandleInlinedLandingPad(InvokeInst *II, BasicBlock *FirstNewBlock,
        BB != E; ++BB) {
     if (InlinedCodeInfo.ContainsCalls)
       if (BasicBlock *NewBB = HandleCallsInBlockInlinedThroughInvoke(
-              &*BB, Invoke.getOuterResumeDest(),
-              InlinedCodeInfo.OriginallyIndirectCalls))
+              &*BB, Invoke.getOuterResumeDest(), InlinedCodeInfo))
         // Update any PHI nodes in the exceptional block to indicate that there
         // is now a new entry in them.
         Invoke.addIncomingPHIValuesFor(NewBB);
@@ -788,8 +793,7 @@ static void HandleInlinedEHPad(InvokeInst *II, BasicBlock *FirstNewBlock,
                             E = Caller->end();
          BB != E; ++BB)
       if (BasicBlock *NewBB = HandleCallsInBlockInlinedThroughInvoke(
-              &*BB, UnwindDest, InlinedCodeInfo.OriginallyIndirectCalls,
-              &FuncletUnwindMap))
+              &*BB, UnwindDest, InlinedCodeInfo, &FuncletUnwindMap))
         // Update any PHI nodes in the exceptional block to indicate that there
         // is now a new entry in them.
         UpdatePHINodes(NewBB);
@@ -847,11 +851,10 @@ static void updateMemprofMetadata(CallBase *CI,
     removeCallsiteMetadata(CI);
 }
 
-// Update the metadata on the inlined copy ClonedCall of a call OrigCall in the
-// inlined callee body, based on the callsite metadata InlinedCallsiteMD from
-// the call that was inlined.
-static void propagateMemProfHelper(const CallBase *OrigCall,
-                                   CallBase *ClonedCall,
+// Update the metadata on an inlined call ClonedCall in the inlined callee body,
+// based on the callsite metadata InlinedCallsiteMD from the call that was
+// inlined.
+static void propagateMemProfHelper(CallBase *ClonedCall,
                                    MDNode *InlinedCallsiteMD,
                                    OptimizationRemarkEmitter *ORE) {
   MDNode *OrigCallsiteMD = ClonedCall->getMetadata(LLVMContext::MD_callsite);
@@ -900,60 +903,74 @@ static void propagateMemProfHelper(const CallBase *OrigCall,
 }
 
 // Update memprof related metadata (!memprof and !callsite) based on the
-// inlining of Callee into the callsite at CB. The updates include merging the
-// inlined callee's callsite metadata with that of the inlined call,
-// and moving the subset of any memprof contexts to the inlined callee
-// allocations if they match the new inlined call stack.
-static void
-propagateMemProfMetadata(Function *Callee, CallBase &CB,
-                         bool ContainsMemProfMetadata,
-                         const ValueMap<const Value *, WeakTrackingVH> &VMap,
-                         OptimizationRemarkEmitter *ORE) {
-  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
-  // Only need to update if the inlined callsite had callsite metadata, or if
-  // there was any memprof metadata inlined.
-  if (!CallsiteMD && !ContainsMemProfMetadata)
+// inlining into the callsite at CB. The updates include merging the inlined
+// callee's callsite metadata with that of the inlined call, and moving the
+// subset of any memprof contexts to the inlined callee allocations if they
+// match the new inlined call stack.
+static void propagateMemProfMetadata(CallBase &CB, bool ContainsMemProfMetadata,
+                                     Function::iterator FStart,
+                                     Function::iterator FEnd,
+                                     OptimizationRemarkEmitter *ORE) {
+  // Only need to update if there was any memprof metadata inlined.
+  if (!ContainsMemProfMetadata)
     return;
 
-  // Propagate metadata onto the cloned calls in the inlined callee.
-  for (const auto &Entry : VMap) {
-    // See if this is a call that has been inlined and remapped, and not
-    // simplified away in the process.
-    auto *OrigCall = dyn_cast_or_null<CallBase>(Entry.first);
-    auto *ClonedCall = dyn_cast_or_null<CallBase>(Entry.second);
-    if (!OrigCall || !ClonedCall)
-      continue;
-    // If the inlined callsite did not have any callsite metadata, then it isn't
-    // involved in any profiled call contexts, and we can remove any memprof
-    // metadata on the cloned call.
-    if (!CallsiteMD) {
-      removeMemProfMetadata(ClonedCall);
-      removeCallsiteMetadata(ClonedCall);
-      continue;
+  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
+
+  // Propagate metadata onto the cloned calls in the inlined callee. Iterate the
+  // newly inlined blocks rather than VMap, because a call in the callee that
+  // simplifies to a pre-existing call in the caller updates VMap via RAUW and
+  // would otherwise mutate the caller's metadata.
+  for (BasicBlock &BB : make_range(FStart, FEnd)) {
+    for (Instruction &I : BB) {
+      auto *ClonedCall = dyn_cast<CallBase>(&I);
+      if (!ClonedCall)
+        continue;
+
+      // If the inlined callsite did not have any callsite metadata, then it
+      // isn't involved in any profiled call contexts, and we can remove any
+      // memprof metadata on the cloned call.
+      if (!CallsiteMD) {
+        removeMemProfMetadata(ClonedCall);
+        removeCallsiteMetadata(ClonedCall);
+        continue;
+      }
+
+      propagateMemProfHelper(ClonedCall, CallsiteMD, ORE);
     }
-    propagateMemProfHelper(OrigCall, ClonedCall, CallsiteMD, ORE);
   }
 }
 
-/// Collect all calls that produce RetVal, following only pointer-preserving
-/// instructions (cast, phi, select).
-static void collectPointerReturningCalls(Value *RetVal,
-                                         SmallVectorImpl<CallBase *> &Out) {
+/// Collect the calls whose result RetVal returns as a whole, following casts,
+/// phis, selects, and a load from the value last stored to the same location
+/// in the same block (e.g. a local temporary emitted before SROA, when an
+/// always_inline wrapper is inlined at -O0).
+static void collectReturnedCalls(Value *RetVal,
+                                 SmallVectorImpl<CallBase *> &Out) {
   SmallVector<Value *, 8> Worklist{RetVal};
   SmallPtrSet<Value *, 8> Visited;
   while (!Worklist.empty()) {
     Value *V = Worklist.pop_back_val();
-    if (!V->getType()->isPointerTy() || !Visited.insert(V).second)
+    if (!Visited.insert(V).second)
       continue;
-    if (auto *CB = dyn_cast<CallBase>(V))
+    if (auto *CB = dyn_cast<CallBase>(V)) {
       Out.push_back(CB);
-    else if (isa<BitCastInst, AddrSpaceCastInst>(V))
+    } else if (isa<BitCastInst, AddrSpaceCastInst>(V)) {
       Worklist.push_back(cast<CastInst>(V)->getOperand(0));
-    else if (auto *PN = dyn_cast<PHINode>(V))
+    } else if (auto *PN = dyn_cast<PHINode>(V)) {
       append_range(Worklist, PN->incoming_values());
-    else if (auto *SI = dyn_cast<SelectInst>(V)) {
+    } else if (auto *SI = dyn_cast<SelectInst>(V)) {
       Worklist.push_back(SI->getTrueValue());
       Worklist.push_back(SI->getFalseValue());
+    } else if (auto *LI = dyn_cast<LoadInst>(V)) {
+      // Scan the whole block (no instruction limit), without alias analysis:
+      // the scan stops at any call or store that may write the loaded memory,
+      // which is what makes forwarding the stored value safe.
+      BasicBlock::iterator ScanFrom = LI->getIterator();
+      Value *Stored = FindAvailableLoadedValue(LI, LI->getParent(), ScanFrom,
+                                               /*MaxInstsToScan=*/0);
+      if (Stored && Stored->getType() == LI->getType())
+        Worklist.push_back(Stored);
     }
   }
 }
@@ -974,7 +991,7 @@ propagateAllocTokenMetadata(Function *CalledFunc, CallBase &CB,
   for (BasicBlock &BB : *CalledFunc)
     if (auto *RI = dyn_cast<ReturnInst>(BB.getTerminator()))
       if (Value *RV = RI->getReturnValue())
-        collectPointerReturningCalls(RV, AllocCalls);
+        collectReturnedCalls(RV, AllocCalls);
 
   for (CallBase *OrigCall : AllocCalls) {
     auto *ClonedCall = dyn_cast_or_null<CallBase>(VMap.lookup(OrigCall));
@@ -1080,7 +1097,8 @@ static void PropagateInlinedFromMetadata(CallBase &CB, StringRef CalledFuncName,
 
 /// Bundle operands of the inlined function must be added to inlined call sites.
 static void PropagateOperandBundles(Function::iterator InlinedBB,
-                                    Instruction *CallSiteEHPad) {
+                                    Instruction *CallSiteEHPad,
+                                    ClonedCodeInfo &InlinedFunctionInfo) {
   for (Instruction &II : llvm::make_early_inc_range(*InlinedBB)) {
     CallBase *I = dyn_cast<CallBase>(&II);
     if (!I)
@@ -1103,6 +1121,7 @@ static void PropagateOperandBundles(Function::iterator InlinedBB,
     Instruction *NewInst = CallBase::Create(I, OpBundles, I->getIterator());
     NewInst->takeName(I);
     I->replaceAllUsesWith(NewInst);
+    InlinedFunctionInfo.replaceOriginallyIndirectCall(I, NewInst);
     I->eraseFromParent();
   }
 }
@@ -1476,9 +1495,8 @@ static bool MayContainThrowingOrExitingCallAfterCB(CallBase *Begin,
 
 // Add attributes from CB params and Fn attributes that can always be propagated
 // to the corresponding argument / inner callbases.
-static void AddParamAndFnBasicAttributes(const CallBase &CB,
-                                         ValueToValueMapTy &VMap,
-                                         ClonedCodeInfo &InlinedFunctionInfo) {
+static void AddParamAndFnBasicAttributes(
+    const CallBase &CB, function_ref<CallBase *(const CallBase &)> GetNewCall) {
   auto *CalledFunction = CB.getCalledFunction();
   auto &Context = CalledFunction->getContext();
 
@@ -1525,12 +1543,8 @@ static void AddParamAndFnBasicAttributes(const CallBase &CB,
       const auto *InnerCB = dyn_cast<CallBase>(&Ins);
       if (!InnerCB)
         continue;
-      auto *NewInnerCB = dyn_cast_or_null<CallBase>(VMap.lookup(InnerCB));
+      CallBase *NewInnerCB = GetNewCall(*InnerCB);
       if (!NewInnerCB)
-        continue;
-      // The InnerCB might have be simplified during the inlining
-      // process which can make propagation incorrect.
-      if (InlinedFunctionInfo.isSimplified(InnerCB, NewInnerCB))
         continue;
 
       AttributeList AL = NewInnerCB->getAttributes();
@@ -1655,8 +1669,9 @@ static AttrBuilder IdentifyValidPoisonGeneratingAttributes(CallBase &CB) {
   return Valid;
 }
 
-static void AddReturnAttributes(CallBase &CB, ValueToValueMapTy &VMap,
-                                ClonedCodeInfo &InlinedFunctionInfo) {
+static void
+AddReturnAttributes(CallBase &CB,
+                    function_ref<CallBase *(const CallBase &)> GetNewCall) {
   AttrBuilder CallSiteValidUB = IdentifyValidUBGeneratingAttributes(CB);
   AttrBuilder CallSiteValidPG = IdentifyValidPoisonGeneratingAttributes(CB);
   if (!CallSiteValidUB.hasAttributes() && !CallSiteValidPG.hasAttributes())
@@ -1669,16 +1684,8 @@ static void AddReturnAttributes(CallBase &CB, ValueToValueMapTy &VMap,
     if (!RI || !isa<CallBase>(RI->getOperand(0)))
       continue;
     auto *RetVal = cast<CallBase>(RI->getOperand(0));
-    // Check that the cloned RetVal exists and is a call, otherwise we cannot
-    // add the attributes on the cloned RetVal. Simplification during inlining
-    // could have transformed the cloned instruction.
-    auto *NewRetVal = dyn_cast_or_null<CallBase>(VMap.lookup(RetVal));
+    CallBase *NewRetVal = GetNewCall(*RetVal);
     if (!NewRetVal)
-      continue;
-
-    // The RetVal might have be simplified during the inlining
-    // process which can make propagation incorrect.
-    if (InlinedFunctionInfo.isSimplified(RetVal, NewRetVal))
       continue;
     // Backward propagation of attributes to the returned value may be incorrect
     // if it is control flow dependent.
@@ -1923,7 +1930,8 @@ static DebugLoc inlineDebugLoc(
           : InlinedAt;
   DILocation *Result = DILocation::getDistinct(
       Ctx, OrigDL.getLine(), OrigDL.getCol(), OrigDL.getScope(), IA,
-      OrigDL.isImplicitCode(), OrigDL->getAtomGroup(), OrigDL->getAtomRank());
+      OrigDL.isImplicitCode(), OrigDL->getAtomGroup(), OrigDL->getAtomRank(),
+      OrigDL.getRawIRLayers());
   InlineLocs[OrigDL.get()] = Result;
   return DebugLoc(Result);
 }
@@ -1960,9 +1968,13 @@ static void fixupLineNumbers(Function *Fn, Function::iterator FI,
 
   // Create a unique call site, not to be confused with any other call from the
   // same location.
+  // Keep the call site's irlayers: this node ends the inlinedAt chain of
+  // every location inlined here.
   InlinedAtNode = DILocation::getDistinct(
       Ctx, InlinedAtNode->getLine(), InlinedAtNode->getColumn(),
-      InlinedAtNode->getScope(), InlinedAtNode->getInlinedAt());
+      InlinedAtNode->getScope(), InlinedAtNode->getInlinedAt(),
+      /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
+      InlinedAtNode->getRawIRLayers());
 
   // Cache the inlined-at nodes as they're built so they are reused, without
   // this every instruction's inlined-at chain would become distinct from each
@@ -2233,32 +2245,33 @@ void llvm::updateProfileCallee(
 }
 
 /// An operand bundle "clang.arc.attachedcall" on a call indicates the call
-/// result is implicitly consumed by a call to retainRV or claimRV immediately
-/// after the call. This function inlines the retainRV/claimRV calls.
+/// result is implicitly consumed by a call to retainRV/claimRV/unsafeClaimRV
+/// immediately after the call. This function inlines those consuming calls.
 ///
 /// There are three cases to consider:
 ///
 /// 1. If there is a call to autoreleaseRV that takes a pointer to the returned
 ///    object in the callee return block, the autoreleaseRV call and the
-///    retainRV/claimRV call in the caller cancel out. If the call in the caller
-///    is a claimRV call, a call to objc_release is emitted.
+///    retainRV/claimRV/unsafeClaimRV call in the caller cancel out. If the call
+///    in the caller is an unsafeClaimRV call, a call to objc_release is
+///    emitted.
 ///
 /// 2. If there is a call in the callee return block that doesn't have operand
 ///    bundle "clang.arc.attachedcall", the operand bundle on the original call
 ///    is transferred to the call in the callee.
 ///
 /// 3. Otherwise, a call to objc_retain is inserted if the call in the caller is
-///    a retainRV call.
+///    not an unsafeClaimRV call.
 static void
 inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
-                           const SmallVectorImpl<ReturnInst *> &Returns) {
+                           const SmallVectorImpl<ReturnInst *> &Returns,
+                           ClonedCodeInfo &InlinedFunctionInfo) {
   assert(objcarc::isRetainOrClaimRV(RVCallKind) && "unexpected ARC function");
-  bool IsRetainRV = RVCallKind == objcarc::ARCInstKind::RetainRV,
-       IsUnsafeClaimRV = !IsRetainRV;
+  bool IsUnsafeClaimRV = RVCallKind == objcarc::ARCInstKind::UnsafeClaimRV;
 
   for (auto *RI : Returns) {
     Value *RetOpnd = objcarc::GetRCIdentityRoot(RI->getOperand(0));
-    bool InsertRetainCall = IsRetainRV;
+    bool InsertRetainCall = !IsUnsafeClaimRV;
     IRBuilder<> Builder(*RI->getModule());
 
     // Walk backwards through the basic block looking for either a matching
@@ -2277,10 +2290,10 @@ inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
           break;
 
         // If we've found a matching authoreleaseRV call:
-        // - If claimRV is attached to the call, insert a call to objc_release
-        //   and erase the autoreleaseRV call.
-        // - If retainRV is attached to the call, just erase the autoreleaseRV
-        //   call.
+        // - If unsafeClaimRV is attached to the call, insert a call to
+        //   objc_release and erase the autoreleaseRV call.
+        // - If retainRV/claimRV is attached to the call, just erase the
+        //   autoreleaseRV call.
         if (IsUnsafeClaimRV) {
           Builder.SetInsertPoint(II);
           Builder.CreateIntrinsic(Intrinsic::objc_release, RetOpnd);
@@ -2307,6 +2320,7 @@ inlineRetainOrClaimRVCalls(CallBase &CB, objcarc::ARCInstKind RVCallKind,
           CI, LLVMContext::OB_clang_arc_attachedcall, OB, CI->getIterator());
       NewCall->copyMetadata(*CI);
       CI->replaceAllUsesWith(NewCall);
+      InlinedFunctionInfo.replaceOriginallyIndirectCall(CI, NewCall);
       CI->eraseFromParent();
       InsertRetainCall = false;
       break;
@@ -2730,6 +2744,11 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
   assert(CalledFunc && !CalledFunc->isDeclaration() &&
          "CanInlineCallSite should have verified direct call to definition");
 
+  // InlineFunctionImpl is entered only after the inline has been accepted.
+  // Copy import hints, including those inherited through earlier inlines.
+  if (PropagateSampleProfileImports)
+    mergeSampleProfileImports(*Caller, *CalledFunc);
+
   // Determine if we are dealing with a call in an EHPad which does not unwind
   // to caller.
   bool EHPadForCallUnwindsLocally = false;
@@ -2850,7 +2869,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // Insert retainRV/clainRV runtime calls.
     objcarc::ARCInstKind RVCallKind = objcarc::getAttachedARCFunctionKind(&CB);
     if (RVCallKind != objcarc::ARCInstKind::None)
-      inlineRetainOrClaimRVCalls(CB, RVCallKind, Returns);
+      inlineRetainOrClaimRVCalls(CB, RVCallKind, Returns, InlinedFunctionInfo);
 
     // Updated caller/callee profiles only when requested. For sample loader
     // inlining, the context-sensitive inlinee profile doesn't need to be
@@ -2916,6 +2935,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
         // this even if the call returns void.
         ICS->replaceAllUsesWith(NewI);
 
+        InlinedFunctionInfo.replaceOriginallyIndirectCall(ICS, NewI);
         VH = nullptr;
         ICS->eraseFromParent();
       }
@@ -2943,16 +2963,31 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // Add noalias metadata if necessary.
     AddAliasScopeMetadata(CB, VMap, DL, CalleeAAR, InlinedFunctionInfo);
 
+    auto GetClonedCall = [&](const CallBase &OrigCall) -> CallBase * {
+      // Check that the cloned call exists and is a call, otherwise we cannot
+      // add the attributes on the cloned call. Simplification during inlining
+      // could have transformed the cloned instruction.
+      auto *NewCall = dyn_cast_or_null<CallBase>(VMap.lookup(&OrigCall));
+      if (!NewCall)
+        return nullptr;
+
+      // The call might have be simplified during the inlining
+      // process which can make propagation incorrect.
+      if (InlinedFunctionInfo.isSimplified(&OrigCall, NewCall))
+        return nullptr;
+      return NewCall;
+    };
+
     // Clone return attributes on the callsite into the calls within the inlined
     // function which feed into its return value.
-    AddReturnAttributes(CB, VMap, InlinedFunctionInfo);
+    AddReturnAttributes(CB, GetClonedCall);
 
     // Clone attributes on the params of the callsite to calls within the
     // inlined function which use the same param.
-    AddParamAndFnBasicAttributes(CB, VMap, InlinedFunctionInfo);
+    AddParamAndFnBasicAttributes(CB, GetClonedCall);
 
-    propagateMemProfMetadata(
-        CalledFunc, CB, InlinedFunctionInfo.ContainsMemProfMetadata, VMap, ORE);
+    propagateMemProfMetadata(CB, InlinedFunctionInfo.ContainsMemProfMetadata,
+                             FirstNewBlock, Caller->end(), ORE);
 
     // Propagate metadata on the callsite if necessary.
     PropagateCallSiteMetadata(CB, FirstNewBlock, Caller->end());
@@ -3089,6 +3124,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
           NewCI->setAttributes(Attrs);
           NewCI->setCallingConv(CI->getCallingConv());
           CI->replaceAllUsesWith(NewCI);
+          InlinedFunctionInfo.replaceOriginallyIndirectCall(CI, NewCI);
           CI->eraseFromParent();
           CI = NewCI;
         }
@@ -3207,7 +3243,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
                             E = Caller->end();
          BB != E; ++BB) {
       // Add bundle operands to inlined call sites.
-      PropagateOperandBundles(BB, IFI.CallSiteEHPad);
+      PropagateOperandBundles(BB, IFI.CallSiteEHPad, InlinedFunctionInfo);
 
       // It is problematic if the inlinee has a cleanupret which unwinds to
       // caller and we inline it into a call site which doesn't unwind but into
@@ -3333,7 +3369,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // was originally an indirect call (it may have become a direct call
     // during inlining).
     if (TrackInlineHistory ||
-        InlinedFunctionInfo.OriginallyIndirectCalls.contains(ICB)) {
+        InlinedFunctionInfo.isOriginallyIndirectCall(ICB)) {
       // !inline_history is {Callee, CB.inline_history, ICB.inline_history}.
       // Metadata nodes may be null if the referenced function was erased from
       // the module.

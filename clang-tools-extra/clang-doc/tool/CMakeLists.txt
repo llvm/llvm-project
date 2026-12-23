@@ -11,6 +11,7 @@ clang_target_link_libraries(clang-doc
   clangBasic
   clangDocSupport
   clangFrontend
+  clangSerialization
   clangTooling
   clangToolingCore
   )

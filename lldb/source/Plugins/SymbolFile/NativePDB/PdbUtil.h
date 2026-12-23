@@ -113,7 +113,7 @@ struct VariableInfo {
   llvm::StringRef name;
   llvm::codeview::TypeIndex type;
   DWARFExpressionList location;
-  bool is_param;
+  bool is_param = false;
 };
 
 llvm::pdb::PDB_SymType CVSymToPDBSym(llvm::codeview::SymbolKind kind);
@@ -157,7 +157,10 @@ size_t GetTypeSizeForSimpleKind(llvm::codeview::SimpleTypeKind kind);
 lldb::BasicType
 GetCompilerTypeForSimpleKind(llvm::codeview::SimpleTypeKind kind);
 
-PdbTypeSymId GetBestPossibleDecl(PdbTypeSymId id, llvm::pdb::TpiStream &tpi);
+PdbTypeSymId GetBestPossibleDecl(PdbTypeSymId id, PdbIndex &index);
+
+llvm::codeview::TypeIndex
+GetEnumUnderlyingType(const llvm::codeview::EnumRecord &er);
 
 size_t GetSizeOfType(PdbTypeSymId id, llvm::pdb::TpiStream &tpi);
 

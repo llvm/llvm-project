@@ -13,11 +13,9 @@ class TestFrameVarDILAssignment(TestBase):
 
     def test_assignment(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
-
-        self.runCmd("settings set target.experimental.use-DIL true")
 
         self.expect("frame variable 'i += 1'", substrs=["2"])
         self.expect("frame variable 's += i'", substrs=["9"])

@@ -36,14 +36,18 @@ endif()
 
 set(LLVM_TABLEGEN_PROJECT LLVM_HEADERS)
 set(LLVM_TARGET_DEFINITIONS CodeGenOptions.td)
-tablegen(LLVM CodeGenOptions.inc -gen-opt-parser-defs)
+llvm_tablegen(CodeGenOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(CodeGenOptionsTableGen)
+set(LLVM_TARGET_DEFINITIONS CodeGenToolOptions.td)
+llvm_tablegen(CodeGenToolOptions.inc -gen-opt-parser-defs)
+add_public_tablegen_target(CodeGenToolOptionsTableGen)
 
 add_llvm_component_library(LLVMCodeGen
   AggressiveAntiDepBreaker.cpp
   AllocationOrder.cpp
   Analysis.cpp
   AssignmentTrackingAnalysis.cpp
+  AssignSectionsToGlobals.cpp
   AtomicExpandPass.cpp
   BasicTargetTransformInfo.cpp
   BranchFolding.cpp
@@ -125,6 +129,7 @@ add_llvm_component_library(LLVMCodeGen
   LowLevelTypeUtils.cpp
   LowerEmuTLS.cpp
   MachineBasicBlock.cpp
+  MachineBlockAlignment.cpp
   MachineBlockFrequencyInfo.cpp
   MachineBlockHashInfo.cpp
   MachineBlockPlacement.cpp
@@ -290,6 +295,7 @@ add_llvm_component_library(LLVMCodeGen
 
   DEPENDS
   CodeGenOptionsTableGen
+  CodeGenToolOptionsTableGen
   intrinsics_gen
   vt_gen
   ${MLDeps}

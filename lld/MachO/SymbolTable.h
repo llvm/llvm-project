@@ -16,6 +16,8 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/Object/Archive.h"
 
+#include <array>
+
 namespace lld::macho {
 
 class ArchiveFile;
@@ -36,26 +38,45 @@ class Undefined;
  */
 class SymbolTable {
 public:
-  Defined *addDefined(StringRef name, InputFile *, InputSection *,
+  Defined *addDefined(llvm::CachedHashStringRef name, InputFile *,
+                      InputSection *, uint64_t value, uint64_t size,
+                      bool isWeakDef, bool isPrivateExtern,
+                      bool isReferencedDynamically, bool noDeadStrip,
+                      bool isWeakDefCanBeHidden, bool isCold = false);
+  Defined *addDefined(StringRef name, InputFile *file, InputSection *isec,
                       uint64_t value, uint64_t size, bool isWeakDef,
                       bool isPrivateExtern, bool isReferencedDynamically,
                       bool noDeadStrip, bool isWeakDefCanBeHidden,
-                      bool isCold = false);
+                      bool isCold = false) {
+    return addDefined(llvm::CachedHashStringRef(name), file, isec, value, size,
+                      isWeakDef, isPrivateExtern, isReferencedDynamically,
+                      noDeadStrip, isWeakDefCanBeHidden, isCold);
+  }
 
   Defined *aliasDefined(Defined *src, StringRef target, InputFile *newFile,
                         bool makePrivateExtern = false);
 
-  Symbol *addUndefined(StringRef name, InputFile *, bool isWeakRef);
+  Symbol *addUndefined(llvm::CachedHashStringRef name, InputFile *,
+                       bool isWeakRef);
+  Symbol *addUndefined(StringRef name, InputFile *file, bool isWeakRef) {
+    return addUndefined(llvm::CachedHashStringRef(name), file, isWeakRef);
+  }
 
-  Symbol *addCommon(StringRef name, InputFile *, uint64_t size, uint32_t align,
-                    bool isPrivateExtern);
+  Symbol *addCommon(llvm::CachedHashStringRef name, InputFile *, uint64_t size,
+                    uint32_t align, bool isPrivateExtern);
+  Symbol *addCommon(StringRef name, InputFile *file, uint64_t size,
+                    uint32_t align, bool isPrivateExtern) {
+    return addCommon(llvm::CachedHashStringRef(name), file, size, align,
+                     isPrivateExtern);
+  }
 
-  Symbol *addDylib(StringRef name, DylibFile *file, bool isWeakDef, bool isTlv);
+  Symbol *addDylib(llvm::CachedHashStringRef name, DylibFile *file,
+                   bool isWeakDef, bool isTlv);
+  Symbol *addDylib(StringRef name, DylibFile *file, bool isWeakDef,
+                   bool isTlv) {
+    return addDylib(llvm::CachedHashStringRef(name), file, isWeakDef, isTlv);
+  }
   Symbol *addDynamicLookup(StringRef name);
-
-  Symbol *addLazyArchive(StringRef name, ArchiveFile *file,
-                         const llvm::object::Archive::Symbol &sym);
-  Symbol *addLazyObject(StringRef name, InputFile &file);
 
   Defined *addSynthetic(StringRef name, InputSection *, uint64_t value,
                         bool isPrivateExtern, bool includeInSymtab,
@@ -65,9 +86,57 @@ public:
   Symbol *find(llvm::CachedHashStringRef name);
   Symbol *find(StringRef name) { return find(llvm::CachedHashStringRef(name)); }
 
+  // 64-bit key used to sort per-shard symbol table events into deterministic
+  // input order: (batch [16 bits], file [24 bits], event [24 bits]).
+  using EventKey = uint64_t;
+  static EventKey makeEventKey(uint32_t batch, uint32_t file, uint32_t event) {
+    assert(batch < (1u << 16) && file < (1u << 24) && event < (1u << 24));
+    return (EventKey(batch) << 48) | (EventKey(file) << 24) | event;
+  }
+
+  void reportDuplicateSymbols();
+
+  static size_t shardIndex(llvm::CachedHashStringRef name) {
+    return name.hash() >> (32 - shardBits);
+  }
+  static constexpr unsigned shardBits = 6;
+  static constexpr size_t numShards = 1 << shardBits;
+
 private:
-  std::pair<Symbol *, bool> insert(StringRef name, const InputFile *);
-  llvm::DenseMap<llvm::CachedHashStringRef, int> symMap;
+  std::pair<Symbol *, bool> insert(llvm::CachedHashStringRef name,
+                                   const InputFile *);
+
+  struct DuplicateSymbolDiag {
+    EventKey key;
+    const InputFile *file1;
+    const InputSection *isec1;
+    uint64_t value1;
+    const InputFile *file2;
+    const InputSection *isec2;
+    uint64_t value2;
+    const Symbol *sym;
+  };
+
+  // The table is split into shards by name hash. Each shard is only ever
+  // touched by one thread at a time, which is what lets the symbols of many
+  // files be added in parallel: every name lands in exactly one shard.
+  struct Shard {
+    // Maps a name to its symbol. Note this holds the Symbol * directly rather
+    // than an index into a list, so that the list order can be defined
+    // independently of the map.
+    llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> map;
+    std::vector<DuplicateSymbolDiag> dupSymDiags;
+  };
+  EventKey nextDriverKey() { return makeEventKey(batch, 0, driverCounter++); }
+  std::array<Shard, numShards> shards;
+  // Shard by the high bits of the hash: DenseMap picks buckets by the low
+  // bits, so those have to stay evenly distributed within each shard.
+  Shard &shardFor(llvm::CachedHashStringRef name) {
+    return shards[shardIndex(name)];
+  }
+
+  uint32_t batch = 0;
+  uint32_t driverCounter = 0;
   std::vector<Symbol *> symVector;
 };
 

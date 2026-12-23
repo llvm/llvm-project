@@ -30,12 +30,7 @@ target_sources(llvm-driver PRIVATE llvm-driver.cpp)
 set_target_properties(llvm-driver PROPERTIES OUTPUT_NAME llvm)
 
 target_link_libraries(llvm-driver PUBLIC ${LLVM_DRIVER_OBJLIBS})
-target_link_libraries(llvm-driver PUBLIC LLVMDebuginfod)
-
-if(APPLE)
-  # dsymutil uses some CoreFoundation stuff on Darwin...
-  target_link_libraries(llvm-driver PRIVATE "-framework CoreFoundation")
-endif(APPLE)
+target_link_libraries(llvm-driver PUBLIC LLVMDebuginfod LLVMHTTP)
 
 macro(generate_driver_tool_targets)
   get_property(LLVM_DRIVER_TOOL_SYMLINKS GLOBAL PROPERTY LLVM_DRIVER_TOOL_SYMLINKS)

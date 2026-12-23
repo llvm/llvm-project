@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "../ABIInfo.h"
+#include "../CIRGenFunction.h"
 #include "../CIRGenModule.h"
 #include "../TargetInfo.h"
 
@@ -63,6 +64,33 @@ class NVPTXABIInfo : public ABIInfo {
 public:
   NVPTXABIInfo(CIRGenTypes &cgt) : ABIInfo(cgt) {}
 };
+
+static bool isGlobalSurfaceAddress(mlir::Value ptr) {
+  if (ptr.getDefiningOp<cir::GetGlobalOp>())
+    return true;
+
+  if (auto castOp = ptr.getDefiningOp<cir::CastOp>()) {
+    if (castOp.getKind() == cir::CastKind::address_space)
+      return isGlobalSurfaceAddress(castOp.getSrc());
+  }
+
+  if (auto ternaryOp = ptr.getDefiningOp<cir::TernaryOp>()) {
+    for (mlir::Region *region :
+         {&ternaryOp.getTrueRegion(), &ternaryOp.getFalseRegion()}) {
+      for (mlir::Block &block : *region) {
+        if (auto yieldOp =
+                mlir::dyn_cast<cir::YieldOp>(block.getTerminator())) {
+          for (mlir::Value value : yieldOp.getArgs()) {
+            if (isGlobalSurfaceAddress(value))
+              return true;
+          }
+        }
+      }
+    }
+  }
+
+  return false;
+}
 
 class NVPTXTargetCIRGenInfo : public TargetCIRGenInfo {
 public:
@@ -117,8 +145,57 @@ public:
     return cir::CUDADeviceSurfaceType::get(&getABIInfo().cgt.getMLIRContext());
   }
 
+  bool
+  emitCUDADeviceBuiltinSurfaceDeviceCopy(CIRGenFunction &cgf,
+                                         const LValue &dest,
+                                         const LValue &src) const override {
+    Address destPtr = dest.getAddress();
+    Address srcPtr = src.getAddress();
+
+    if (!mlir::isa<cir::CUDADeviceSurfaceType>(srcPtr.getElementType()))
+      return false;
+
+    mlir::Location loc = srcPtr.getPointer().getLoc();
+
+    // Global surfaces require target-specific handle extraction.
+    if (isGlobalSurfaceAddress(srcPtr.getPointer())) {
+      cgf.cgm.errorNYI(loc, "CUDA device global surface copy");
+      return true;
+    }
+
+    CIRGenBuilderTy &builder = cgf.cgm.getBuilder();
+    mlir::Value handle = builder.createLoad(loc, srcPtr, src.isVolatile());
+    builder.createStore(loc, handle, destPtr, dest.isVolatile());
+    return true;
+  }
+
   mlir::Type getCUDADeviceBuiltinTextureDeviceType() const override {
     return cir::CUDADeviceTextureType::get(&getABIInfo().cgt.getMLIRContext());
+  }
+
+  // A null pointer in the local address space is materialized via an address
+  // space cast from null in the generic address space, so that it converts
+  // back to a generic null pointer.
+  mlir::Value getNullPointer(CIRGenModule &cgm, cir::PointerType ptrTy,
+                             QualType qt, mlir::Location loc) const override {
+    CIRGenBuilderTy &builder = cgm.getBuilder();
+    // The local address space is either a language address space or an
+    // explicit target address space at this point.
+    mlir::ptr::MemorySpaceAttrInterface addrSpace = ptrTy.getAddrSpace();
+    auto targetAS =
+        mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(addrSpace);
+    bool isLocal =
+        cir::isMatchingAddressSpace(addrSpace, LangAS::opencl_local) ||
+        (targetAS &&
+         targetAS.getValue() ==
+             cgm.getASTContext().getTargetAddressSpace(LangAS::opencl_local));
+    if (!isLocal)
+      return builder.getNullPtr(ptrTy, loc);
+
+    cir::PointerType genericPtrTy =
+        builder.getPointerTo(ptrTy.getPointee(), LangAS::opencl_generic);
+    return builder.createAddrSpaceCast(
+        loc, builder.getNullPtr(genericPtrTy, loc), ptrTy);
   }
 };
 

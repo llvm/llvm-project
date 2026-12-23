@@ -346,8 +346,10 @@ static ConstantIntRanges inferDivSRange(const ConstantIntRanges &lhs,
               &rhsMax = rhs.smax();
   // An empty (min > max) divisor range can arise from poison, e.g. a
   // saturated `nsw`/`nuw` subtraction. Don't trust its bounds.
-  bool canDivide = rhsMin.sle(rhsMax) &&
-                   (rhsMin.isStrictlyPositive() || rhsMax.isNegative());
+  unsigned width = rhsMin.getBitWidth();
+  if (rhsMin.sgt(rhsMax))
+    return ConstantIntRanges::maxRange(width);
+  bool canDivide = rhsMin.isStrictlyPositive() || rhsMax.isNegative();
 
   if (canDivide) {
     auto sdiv = [&fixup](const APInt &a,
@@ -359,7 +361,18 @@ static ConstantIntRanges inferDivSRange(const ConstantIntRanges &lhs,
     return minMaxBy(sdiv, {lhsMin, lhsMax}, {rhsMin, rhsMax},
                     /*isSigned=*/true);
   }
-  return ConstantIntRanges::maxRange(rhsMin.getBitWidth());
+  // Zero divisors produce poison. Bound each nonzero interval separately.
+  std::optional<ConstantIntRanges> result;
+  if (rhsMin.isNegative())
+    result = inferDivSRange(
+        lhs, ConstantIntRanges::fromSigned(rhsMin, APInt::getAllOnes(width)),
+        fixup);
+  if (rhsMax.isStrictlyPositive()) {
+    ConstantIntRanges positive = inferDivSRange(
+        lhs, ConstantIntRanges::fromSigned(APInt(width, 1), rhsMax), fixup);
+    result = result ? result->rangeUnion(positive) : positive;
+  }
+  return result.value_or(ConstantIntRanges::maxRange(width));
 }
 
 ConstantIntRanges
@@ -381,26 +394,9 @@ mlir::intrange::inferCeilDivS(ArrayRef<ConstantIntRanges> argRanges) {
           result.sadd_ov(APInt(result.getBitWidth(), 1), overflowed);
       return overflowed ? std::optional<APInt>() : corrected;
     }
-    // Special case where the usual implementation of ceilDiv causes
-    // INT_MIN / [positive number] to be positive. This doesn't match the
-    // definition of signed ceiling division mathematically, but it prevents
-    // inconsistent constant-folding results. This arises because (-int_min) is
-    // still negative, so -(-int_min / b) is -(int_min / b), which is
-    // positive See #115293.
-    if (lhs.isMinSignedValue() && rhs.sgt(1)) {
-      return -result;
-    }
     return result;
   };
-  ConstantIntRanges result = inferDivSRange(lhs, rhs, ceilDivSIFix);
-  if (lhs.smin().isMinSignedValue() && lhs.smax().sgt(lhs.smin())) {
-    // If lhs range includes INT_MIN and lhs is not a single value, we can
-    // suddenly wrap to positive val, skipping entire negative range, add
-    // [INT_MIN + 1, smax()] range to the result to handle this.
-    auto newLhs = ConstantIntRanges::fromSigned(lhs.smin() + 1, lhs.smax());
-    result = result.rangeUnion(inferDivSRange(newLhs, rhs, ceilDivSIFix));
-  }
-  return result;
+  return inferDivSRange(lhs, rhs, ceilDivSIFix);
 }
 
 ConstantIntRanges
@@ -431,28 +427,26 @@ mlir::intrange::inferRemS(ArrayRef<ConstantIntRanges> argRanges) {
               &rhsMax = rhs.smax();
 
   unsigned width = rhsMax.getBitWidth();
-  APInt smin = APInt::getSignedMinValue(width);
-  APInt smax = APInt::getSignedMaxValue(width);
-  // No bounds if zero could be a divisor.
-  bool canBound = (rhsMin.isStrictlyPositive() || rhsMax.isNegative());
-  if (canBound) {
-    APInt maxDivisor = rhsMin.isStrictlyPositive() ? rhsMax : rhsMin.abs();
-    bool canNegativeDividend = lhsMin.isNegative();
-    bool canPositiveDividend = lhsMax.isStrictlyPositive();
-    APInt zero = APInt::getZero(maxDivisor.getBitWidth());
-    APInt maxPositiveResult = maxDivisor - 1;
-    APInt minNegativeResult = -maxPositiveResult;
-    smin = canNegativeDividend ? minNegativeResult : zero;
-    smax = canPositiveDividend ? maxPositiveResult : zero;
-    // Special case: sweeping out a contiguous range in N/[modulus].
-    if (rhsMin == rhsMax) {
-      if ((lhsMax - lhsMin).ult(maxDivisor)) {
-        APInt minRem = lhsMin.srem(maxDivisor);
-        APInt maxRem = lhsMax.srem(maxDivisor);
-        if (minRem.sle(maxRem)) {
-          smin = std::move(minRem);
-          smax = std::move(maxRem);
-        }
+  if (rhsMin.sgt(rhsMax) || (rhsMin.isZero() && rhsMax.isZero()))
+    return ConstantIntRanges::maxRange(width);
+
+  // Magnitudes are unsigned: abs(INT_MIN) is not a positive signed value.
+  APInt maxDivisor = llvm::APIntOps::umax(rhsMin.abs(), rhsMax.abs());
+  APInt zero = APInt::getZero(width);
+  APInt maxPositiveResult = maxDivisor - 1;
+  // Remainder has the dividend's sign and cannot exceed its magnitude.
+  APInt smin = llvm::APIntOps::smax(llvm::APIntOps::smin(lhsMin, zero),
+                                    -maxPositiveResult);
+  APInt smax = llvm::APIntOps::smin(llvm::APIntOps::smax(lhsMax, zero),
+                                    maxPositiveResult);
+  // Special case: sweeping out a contiguous range in N/[modulus].
+  if (rhsMin == rhsMax) {
+    if ((lhsMax - lhsMin).ult(maxDivisor)) {
+      APInt minRem = lhsMin.srem(maxDivisor);
+      APInt maxRem = lhsMax.srem(maxDivisor);
+      if (minRem.sle(maxRem)) {
+        smin = std::move(minRem);
+        smax = std::move(maxRem);
       }
     }
   }

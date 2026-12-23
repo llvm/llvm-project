@@ -5123,7 +5123,8 @@ define amdgpu_kernel void @extract_vgpr_offset_multiple_in_block(ptr addrspace(1
 ; NOOPT-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_mov_b64 exec, s[0:1]
 ; NOOPT-NEXT:    s_cbranch_execz .LBB16_8
-; NOOPT-NEXT:  ; %bb.7: ; %bb1
+; NOOPT-NEXT:    s_branch .LBB16_7
+; NOOPT-NEXT:  .LBB16_7: ; %bb1
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[28:29], -1
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
 ; NOOPT-NEXT:    buffer_load_dword v17, off, s[36:39], 0 ; 4-byte Folded Reload
@@ -5143,6 +5144,7 @@ define amdgpu_kernel void @extract_vgpr_offset_multiple_in_block(ptr addrspace(1
 ; NOOPT-NEXT:    v_mov_b32_e32 v0, s4
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
+; NOOPT-NEXT:    s_branch .LBB16_8
 ; NOOPT-NEXT:  .LBB16_8: ; %bb2
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[28:29], -1
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
@@ -5982,7 +5984,8 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; NOOPT-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_mov_b64 exec, s[0:1]
 ; NOOPT-NEXT:    s_cbranch_execz .LBB17_8
-; NOOPT-NEXT:  ; %bb.7: ; %bb1
+; NOOPT-NEXT:    s_branch .LBB17_7
+; NOOPT-NEXT:  .LBB17_7: ; %bb1
 ; NOOPT-NEXT:    buffer_load_dword v0, off, s[28:31], 0 offset:68 ; 4-byte Folded Reload
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
@@ -5997,6 +6000,7 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; NOOPT-NEXT:    s_waitcnt vmcnt(0)
+; NOOPT-NEXT:    s_branch .LBB17_8
 ; NOOPT-NEXT:  .LBB17_8: ; %bb2
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[26:27], -1
 ; NOOPT-NEXT:    s_waitcnt expcnt(0)
@@ -6137,10 +6141,10 @@ define amdgpu_kernel void @insert_vgpr_offset_multiple_in_block(ptr addrspace(1)
 ; VI-NEXT:    flat_load_dword v14, v[1:2] glc
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v2, s18
-; VI-NEXT:    v_mov_b32_e32 v3, s19
 ; VI-NEXT:    ;;#ASMSTART
 ; VI-NEXT:    v_mov_b32_e32 v1, 62
 ; VI-NEXT:    ;;#ASMEND
+; VI-NEXT:    v_mov_b32_e32 v3, s19
 ; VI-NEXT:    v_mov_b32_e32 v4, s12
 ; VI-NEXT:    v_mov_b32_e32 v5, s13
 ; VI-NEXT:    v_mov_b32_e32 v6, s14
@@ -6973,7 +6977,8 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
 ; NOOPT-NEXT:    s_cbranch_vccnz .LBB19_2
-; NOOPT-NEXT:  ; %bb.1: ; %bb1
+; NOOPT-NEXT:    s_branch .LBB19_1
+; NOOPT-NEXT:  .LBB19_1: ; %bb1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7008,6 +7013,7 @@ define amdgpu_kernel void @extract_adjacent_blocks(i32 %arg) {
 ; NOOPT-NEXT:    ;;#ASMSTART
 ; NOOPT-NEXT:    ; reg use v[0:3]
 ; NOOPT-NEXT:    ;;#ASMEND
+; NOOPT-NEXT:    s_branch .LBB19_3
 ; NOOPT-NEXT:  .LBB19_3: ; %bb7
 ; NOOPT-NEXT:    ; implicit-def: $sgpr4
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7167,7 +7173,8 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
 ; NOOPT-NEXT:    s_cbranch_vccnz .LBB20_2
-; NOOPT-NEXT:  ; %bb.1: ; %bb1
+; NOOPT-NEXT:    s_branch .LBB20_1
+; NOOPT-NEXT:  .LBB20_1: ; %bb1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
 ; NOOPT-NEXT:    s_mov_b32 s6, s1
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7204,6 +7211,7 @@ define amdgpu_kernel void @insert_adjacent_blocks(i32 %arg, float %val0) {
 ; NOOPT-NEXT:    ;;#ASMSTART
 ; NOOPT-NEXT:    ; reg use v[0:3]
 ; NOOPT-NEXT:    ;;#ASMEND
+; NOOPT-NEXT:    s_branch .LBB20_3
 ; NOOPT-NEXT:  .LBB20_3: ; %bb7
 ; NOOPT-NEXT:    ; implicit-def: $sgpr4_sgpr5_sgpr6_sgpr7
 ; NOOPT-NEXT:    ; implicit-def: $sgpr0_sgpr1
@@ -7659,29 +7667,29 @@ define amdgpu_kernel void @extract_largest_inbounds_offset(ptr addrspace(1) %out
 ; VI-MOVREL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; VI-MOVREL-NEXT:    s_load_dword s6, s[4:5], 0x34
 ; VI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, s2
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v1, s3
-; VI-MOVREL-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
-; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    s_add_u32 s4, s2, 48
 ; VI-MOVREL-NEXT:    s_addc_u32 s5, s3, 0
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s5
 ; VI-MOVREL-NEXT:    s_add_u32 s4, s2, 32
 ; VI-MOVREL-NEXT:    s_addc_u32 s5, s3, 0
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, s2
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-MOVREL-NEXT:    s_add_u32 s2, s2, 16
+; VI-MOVREL-NEXT:    s_addc_u32 s3, s3, 0
+; VI-MOVREL-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
+; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    flat_load_dwordx4 v[12:15], v[4:5] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s5
-; VI-MOVREL-NEXT:    s_addc_u32 s3, s3, 0
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v7, s3
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v6, s2
 ; VI-MOVREL-NEXT:    flat_load_dwordx4 v[8:11], v[4:5] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s3
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s2
-; VI-MOVREL-NEXT:    s_add_i32 m0, s6, 15
-; VI-MOVREL-NEXT:    flat_load_dwordx4 v[4:7], v[4:5] glc
+; VI-MOVREL-NEXT:    flat_load_dwordx4 v[4:7], v[6:7] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
+; VI-MOVREL-NEXT:    s_add_i32 m0, s6, 15
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v16, s0
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v17, s1
 ; VI-MOVREL-NEXT:    v_movrels_b32_e32 v0, v0
@@ -7702,18 +7710,18 @@ define amdgpu_kernel void @extract_largest_inbounds_offset(ptr addrspace(1) %out
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v0, s2
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-IDXMODE-NEXT:    s_add_u32 s2, s2, 16
+; VI-IDXMODE-NEXT:    s_addc_u32 s3, s3, 0
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[12:15], v[4:5] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v5, s5
-; VI-IDXMODE-NEXT:    s_addc_u32 s3, s3, 0
+; VI-IDXMODE-NEXT:    v_mov_b32_e32 v7, s3
+; VI-IDXMODE-NEXT:    v_mov_b32_e32 v6, s2
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[8:11], v[4:5] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; VI-IDXMODE-NEXT:    v_mov_b32_e32 v5, s3
-; VI-IDXMODE-NEXT:    v_mov_b32_e32 v4, s2
-; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[4:7], v[4:5] glc
+; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[4:7], v[6:7] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v16, s0
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v17, s1
@@ -7922,29 +7930,29 @@ define amdgpu_kernel void @extract_out_of_bounds_offset(ptr addrspace(1) %out, p
 ; VI-MOVREL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; VI-MOVREL-NEXT:    s_load_dword s6, s[4:5], 0x34
 ; VI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, s2
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v1, s3
-; VI-MOVREL-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
-; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    s_add_u32 s4, s2, 48
 ; VI-MOVREL-NEXT:    s_addc_u32 s5, s3, 0
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s5
 ; VI-MOVREL-NEXT:    s_add_u32 s4, s2, 32
 ; VI-MOVREL-NEXT:    s_addc_u32 s5, s3, 0
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, s2
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-MOVREL-NEXT:    s_add_u32 s2, s2, 16
+; VI-MOVREL-NEXT:    s_addc_u32 s3, s3, 0
+; VI-MOVREL-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
+; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    flat_load_dwordx4 v[12:15], v[4:5] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s5
-; VI-MOVREL-NEXT:    s_addc_u32 s3, s3, 0
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v7, s3
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v6, s2
 ; VI-MOVREL-NEXT:    flat_load_dwordx4 v[8:11], v[4:5] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s3
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s2
-; VI-MOVREL-NEXT:    s_add_i32 m0, s6, 16
-; VI-MOVREL-NEXT:    flat_load_dwordx4 v[4:7], v[4:5] glc
+; VI-MOVREL-NEXT:    flat_load_dwordx4 v[4:7], v[6:7] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
+; VI-MOVREL-NEXT:    s_add_i32 m0, s6, 16
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v16, s0
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v17, s1
 ; VI-MOVREL-NEXT:    v_movrels_b32_e32 v0, v0
@@ -7965,18 +7973,18 @@ define amdgpu_kernel void @extract_out_of_bounds_offset(ptr addrspace(1) %out, p
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v0, s2
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-IDXMODE-NEXT:    s_add_u32 s2, s2, 16
+; VI-IDXMODE-NEXT:    s_addc_u32 s3, s3, 0
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[12:15], v[4:5] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v5, s5
-; VI-IDXMODE-NEXT:    s_addc_u32 s3, s3, 0
+; VI-IDXMODE-NEXT:    v_mov_b32_e32 v7, s3
+; VI-IDXMODE-NEXT:    v_mov_b32_e32 v6, s2
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[8:11], v[4:5] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; VI-IDXMODE-NEXT:    v_mov_b32_e32 v5, s3
-; VI-IDXMODE-NEXT:    v_mov_b32_e32 v4, s2
-; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[4:7], v[4:5] glc
+; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[4:7], v[6:7] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v16, s0
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v17, s1
@@ -8185,29 +8193,29 @@ define amdgpu_kernel void @extractelement_v16i32_or_index(ptr addrspace(1) %out,
 ; VI-MOVREL-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x24
 ; VI-MOVREL-NEXT:    s_load_dword s6, s[4:5], 0x34
 ; VI-MOVREL-NEXT:    s_waitcnt lgkmcnt(0)
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, s2
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v1, s3
-; VI-MOVREL-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
-; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    s_add_u32 s4, s2, 48
 ; VI-MOVREL-NEXT:    s_addc_u32 s5, s3, 0
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s5
 ; VI-MOVREL-NEXT:    s_add_u32 s4, s2, 32
 ; VI-MOVREL-NEXT:    s_addc_u32 s5, s3, 0
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v0, s2
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-MOVREL-NEXT:    s_add_u32 s2, s2, 16
+; VI-MOVREL-NEXT:    s_addc_u32 s3, s3, 0
+; VI-MOVREL-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
+; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    flat_load_dwordx4 v[12:15], v[4:5] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s5
-; VI-MOVREL-NEXT:    s_addc_u32 s3, s3, 0
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v7, s3
+; VI-MOVREL-NEXT:    v_mov_b32_e32 v6, s2
 ; VI-MOVREL-NEXT:    flat_load_dwordx4 v[8:11], v[4:5] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v5, s3
-; VI-MOVREL-NEXT:    v_mov_b32_e32 v4, s2
-; VI-MOVREL-NEXT:    s_lshl_b32 m0, s6, 2
-; VI-MOVREL-NEXT:    flat_load_dwordx4 v[4:7], v[4:5] glc
+; VI-MOVREL-NEXT:    flat_load_dwordx4 v[4:7], v[6:7] glc
 ; VI-MOVREL-NEXT:    s_waitcnt vmcnt(0)
+; VI-MOVREL-NEXT:    s_lshl_b32 m0, s6, 2
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v16, s0
 ; VI-MOVREL-NEXT:    v_mov_b32_e32 v17, s1
 ; VI-MOVREL-NEXT:    v_movrels_b32_e32 v0, v1
@@ -8228,18 +8236,18 @@ define amdgpu_kernel void @extractelement_v16i32_or_index(ptr addrspace(1) %out,
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v0, s2
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-IDXMODE-NEXT:    s_add_u32 s2, s2, 16
+; VI-IDXMODE-NEXT:    s_addc_u32 s3, s3, 0
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[0:3], v[0:1] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[12:15], v[4:5] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v4, s4
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v5, s5
-; VI-IDXMODE-NEXT:    s_addc_u32 s3, s3, 0
+; VI-IDXMODE-NEXT:    v_mov_b32_e32 v7, s3
+; VI-IDXMODE-NEXT:    v_mov_b32_e32 v6, s2
 ; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[8:11], v[4:5] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
-; VI-IDXMODE-NEXT:    v_mov_b32_e32 v5, s3
-; VI-IDXMODE-NEXT:    v_mov_b32_e32 v4, s2
-; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[4:7], v[4:5] glc
+; VI-IDXMODE-NEXT:    flat_load_dwordx4 v[4:7], v[6:7] glc
 ; VI-IDXMODE-NEXT:    s_waitcnt vmcnt(0)
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v16, s0
 ; VI-IDXMODE-NEXT:    v_mov_b32_e32 v17, s1
@@ -8630,6 +8638,7 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    s_mov_b64 exec, s[20:21]
 ; NOOPT-NEXT:    v_mov_b32_e32 v0, 8
 ; NOOPT-NEXT:    buffer_store_dword v0, off, s[24:27], 0 offset:4 ; 4-byte Folded Spill
+; NOOPT-NEXT:    s_branch .LBB26_1
 ; NOOPT-NEXT:  .LBB26_1: ; %bb2
 ; NOOPT-NEXT:    ; =>This Loop Header: Depth=1
 ; NOOPT-NEXT:    ; Child Loop BB26_3 Depth 2
@@ -8647,7 +8656,8 @@ define amdgpu_kernel void @broken_phi_bb(i32 %arg, i32 %arg1) {
 ; NOOPT-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
 ; NOOPT-NEXT:    s_and_b64 vcc, exec, s[0:1]
 ; NOOPT-NEXT:    s_cbranch_vccnz .LBB26_6
-; NOOPT-NEXT:  ; %bb.2: ; %bb4
+; NOOPT-NEXT:    s_branch .LBB26_2
+; NOOPT-NEXT:  .LBB26_2: ; %bb4
 ; NOOPT-NEXT:    ; in Loop: Header=BB26_1 Depth=1
 ; NOOPT-NEXT:    s_or_saveexec_b64 s[20:21], -1
 ; NOOPT-NEXT:    buffer_load_dword v18, off, s[24:27], 0 ; 4-byte Folded Reload

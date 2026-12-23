@@ -13,7 +13,7 @@
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
+#include "mlir/Dialect/LLVMIR/XeVMAttributes.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
@@ -145,6 +145,10 @@ std::string xegpu::getTemporaryLayoutName(const OpOperand &operand) {
 std::string xegpu::getTemporaryLayoutName(const OpResult result) {
   const StringRef prefix = "layout_result_";
   return llvm::formatv("{0}{1}", prefix, result.getResultNumber()).str();
+}
+
+bool xegpu::isLayoutCarrierType(Type type) {
+  return isa<VectorType, xegpu::TensorDescType>(type);
 }
 
 xegpu::DistributeLayoutAttr xegpu::getDistributeLayoutAttr(const Value value) {
@@ -409,6 +413,13 @@ template void xegpu::setTemporaryLayout<mlir::OpOperand>(
     const mlir::OpOperand &operand,
     const mlir::xegpu::DistributeLayoutAttr layout);
 
+void xegpu::setTensorDescLayout(Value value, DistributeLayoutAttr layout) {
+  auto tdescTy = cast<xegpu::TensorDescType>(value.getType());
+  value.setType(xegpu::TensorDescType::get(
+      tdescTy.getContext(), tdescTy.getShape(), tdescTy.getElementType(),
+      tdescTy.getEncoding(), layout));
+}
+
 SmallVector<Value>
 xegpu::extractVectorsWithShapeFromValue(OpBuilder &builder, Location loc,
                                         Value value, ArrayRef<int64_t> shape) {
@@ -472,9 +483,10 @@ Value xegpu::createVectorWithShapeFromValues(OpBuilder &builder, Location loc,
   return result;
 }
 
-std::optional<std::string> xegpu::getChipStr(Operation *op) {
-  auto gpuModuleOp = op->getParentOfType<gpu::GPUModuleOp>();
-
+std::optional<llvm::StringRef> xegpu::getChipStr(Operation *op) {
+  auto gpuModuleOp = dyn_cast<gpu::GPUModuleOp>(op);
+  if (!gpuModuleOp)
+    gpuModuleOp = op->getParentOfType<gpu::GPUModuleOp>();
   if (!gpuModuleOp)
     return std::nullopt;
 
@@ -483,11 +495,15 @@ std::optional<std::string> xegpu::getChipStr(Operation *op) {
     for (auto &attr : *targetAttrs) {
       auto xevmAttr = llvm::dyn_cast<xevm::XeVMTargetAttr>(attr);
       if (xevmAttr)
-        return xevmAttr.getChip().str();
+        return xevmAttr.getChip();
     }
   }
 
   return std::nullopt;
+}
+
+const xegpu::uArch::uArch *xegpu::getUArch(Operation *op) {
+  return uArch::getUArch(getChipStr(op).value_or(""));
 }
 
 FailureOr<int64_t> xegpu::getNumSubgroupsFromBlockSize(Operation *op,
@@ -506,6 +522,15 @@ FailureOr<int64_t> xegpu::getNumSubgroupsFromBlockSize(Operation *op,
   if (numSubgroups < 1)
     return failure();
   return numSubgroups;
+}
+
+xegpu::RangeAttr xegpu::getEnclosingSgIdRange(Operation *op) {
+  for (auto ifOp = op->getParentOfType<scf::IfOp>(); ifOp;
+       ifOp = ifOp->getParentOfType<scf::IfOp>())
+    if (auto attr = dyn_cast_if_present<xegpu::RangeAttr>(
+            ifOp->getDiscardableAttr("sg_id_range")))
+      return attr;
+  return {};
 }
 
 /// Generates element-wise addition ops of two arrays with same length.
@@ -565,17 +590,27 @@ int xegpu::getLargestDivisor(T dim, ArrayRef<T> candidates,
   return largest;
 }
 
+/// Returns the flags held by `fastmath`, or none if it is null.
+static arith::FastMathFlags getFlags(arith::FastMathFlagsAttr fastmath) {
+  return fastmath ? fastmath.getValue() : arith::FastMathFlags::none;
+}
+
 Value xegpu::subgroupReduction(Location loc, OpBuilder &builder, Value input,
-                               vector::CombiningKind kind, uint32_t size) {
+                               vector::CombiningKind kind, uint32_t size,
+                               int64_t laneStride, int64_t width,
+                               arith::FastMathFlagsAttr fastmath) {
   // First reduce on a single thread to get per lane reduction value.
-  Value laneVal = vector::ReductionOp::create(builder, loc, kind, input);
+  Value laneVal = vector::ReductionOp::create(builder, loc, kind, input,
+                                              getFlags(fastmath));
   // Parallel reduction using butterfly shuffles.
   for (uint64_t i = 1; i < size; i <<= 1) {
     Value shuffled =
-        gpu::ShuffleOp::create(builder, loc, laneVal, i, /**  width = **/ size,
+        gpu::ShuffleOp::create(builder, loc, laneVal, i * laneStride,
+                               /**  width = **/ width,
                                /**  mode = **/ gpu::ShuffleMode::XOR)
             .getShuffleResult();
-    laneVal = makeArithReduction(builder, loc, kind, laneVal, shuffled);
+    laneVal =
+        makeArithReduction(builder, loc, kind, laneVal, shuffled, fastmath);
   }
   return laneVal;
 }
@@ -584,7 +619,8 @@ Value xegpu::lowerToVectorReductions(TypedValue<VectorType> src,
                                      TypedValue<VectorType> acc,
                                      vector::CombiningKind kind,
                                      int64_t reductionDim, Location loc,
-                                     PatternRewriter &rewriter) {
+                                     PatternRewriter &rewriter,
+                                     arith::FastMathFlagsAttr fastmath) {
   VectorType sourceType = src.getType();
   int64_t sourceRank = sourceType.getRank();
   // Expecting at least a 2D source vector. Leading dimensions (all except the
@@ -595,6 +631,8 @@ Value xegpu::lowerToVectorReductions(TypedValue<VectorType> src,
            "expected leading dimensions to be unit");
   int64_t rowIdx = sourceRank - 2;
   int64_t columnIdx = sourceRank - 1;
+  assert((reductionDim == rowIdx || reductionDim == columnIdx) &&
+         "expected the reduction dim to be one of the last two dims");
   int64_t sourceH = sourceType.getShape()[rowIdx];
   int64_t sourceW = sourceType.getShape()[columnIdx];
   int nSlices = (reductionDim == rowIdx) ? sourceW : sourceH;
@@ -648,7 +686,7 @@ Value xegpu::lowerToVectorReductions(TypedValue<VectorType> src,
     accIdx[accRank - 1] = i;
     Value accExtract = vector::ExtractOp::create(rewriter, loc, acc, accIdx);
     Value reduction = vector::ReductionOp::create(
-        rewriter, loc, kind, slice.getResult(), accExtract);
+        rewriter, loc, kind, slice.getResult(), accExtract, getFlags(fastmath));
     reductionResult = vector::InsertOp::create(rewriter, loc, reduction,
                                                reductionResult, accIdx);
     // Insert op should have the same layout as the accumulator.
@@ -660,7 +698,8 @@ Value xegpu::lowerToVectorReductions(TypedValue<VectorType> src,
 Value xegpu::lowerCrossLaneReductionToShuffles(
     TypedValue<VectorType> src, TypedValue<VectorType> acc,
     vector::CombiningKind kind, int64_t reductionDim, int64_t reductionSize,
-    Location loc, PatternRewriter &rewriter) {
+    int64_t laneStride, int64_t width, Location loc, PatternRewriter &rewriter,
+    arith::FastMathFlagsAttr fastmath) {
   VectorType sourceType = src.getType();
   int64_t sourceRank = sourceType.getRank();
   // Expecting at least a 2D source vector. Leading dimensions (all except the
@@ -715,10 +754,10 @@ Value xegpu::lowerCrossLaneReductionToShuffles(
     SmallVector<int64_t> accIdx(accRank, 0);
     accIdx[accRank - 1] = i;
     Value accExtract = vector::ExtractOp::create(rewriter, loc, acc, accIdx);
-    Value fullReduce =
-        xegpu::subgroupReduction(loc, rewriter, slice, kind, reductionSize);
-    fullReduce =
-        vector::makeArithReduction(rewriter, loc, kind, fullReduce, accExtract);
+    Value fullReduce = xegpu::subgroupReduction(
+        loc, rewriter, slice, kind, reductionSize, laneStride, width, fastmath);
+    fullReduce = vector::makeArithReduction(rewriter, loc, kind, fullReduce,
+                                            accExtract, fastmath);
     reductionResult = vector::InsertOp::create(rewriter, loc, fullReduce,
                                                reductionResult, accIdx);
   }
@@ -726,37 +765,44 @@ Value xegpu::lowerCrossLaneReductionToShuffles(
 }
 
 /// Returns the neutral value of the float min or max reduction `kind` over
-/// elements of `semantics`. Builds only values the format can represent:
-/// - A kind that ignores NaN operands uses a quiet NaN, if the format has one.
-/// - Otherwise it uses the infinity that never wins.
-/// - A format without that infinity uses its lowest (for max) or highest (for
-///   min) value. That value never wins either.
+/// elements of `semantics`. The reduction combines this value under its
+/// fast-math `flags`, so build only a value that the format can represent and
+/// the flags allow:
+/// - A kind that ignores NaN operands uses a quiet NaN, if the format has one
+///   and `nnan` is not set.
+/// - Otherwise it uses the infinity that never wins, if the format has one and
+///   `ninf` is not set.
+/// - Otherwise it uses the lowest (for max) or highest (for min) finite value.
+///   That value never wins either: no number that the format and the flags
+///   allow is below the lowest or above the highest finite value.
 static APFloat getMinMaxNeutral(const llvm::fltSemantics &semantics,
-                                vector::CombiningKind kind) {
+                                vector::CombiningKind kind,
+                                arith::FastMathFlags flags) {
   bool isMax = kind == vector::CombiningKind::MAXIMUMF ||
                kind == vector::CombiningKind::MAXNUMF ||
                kind == vector::CombiningKind::MAXIMUMNUMF;
   bool ignoresNaN = kind != vector::CombiningKind::MINIMUMF &&
                     kind != vector::CombiningKind::MAXIMUMF;
-  if (ignoresNaN && APFloat::semanticsHasNaN(semantics))
+  if (ignoresNaN && APFloat::semanticsHasNaN(semantics) &&
+      !arith::bitEnumContainsAny(flags, arith::FastMathFlags::nnan))
     return APFloat::getQNaN(semantics);
+  bool useInf = APFloat::semanticsHasInf(semantics) &&
+                !arith::bitEnumContainsAny(flags, arith::FastMathFlags::ninf);
   if (!isMax)
-    return APFloat::semanticsHasInf(semantics) ? APFloat::getInf(semantics)
-                                               : APFloat::getLargest(semantics);
+    return useInf ? APFloat::getInf(semantics) : APFloat::getLargest(semantics);
   // An unsigned format has no negative values. Its lowest value is zero, or
   // its smallest positive value if it has no zero.
   if (!APFloat::semanticsHasSignedRepr(semantics))
     return APFloat::semanticsHasZero(semantics)
                ? APFloat::getZero(semantics)
                : APFloat::getSmallest(semantics);
-  return APFloat::semanticsHasInf(semantics)
-             ? APFloat::getInf(semantics, /*Negative=*/true)
-             : APFloat::getLargest(semantics, /*Negative=*/true);
+  return useInf ? APFloat::getInf(semantics, /*Negative=*/true)
+                : APFloat::getLargest(semantics, /*Negative=*/true);
 }
 
 Value xegpu::createReductionNeutralValue(OpBuilder &builder, Location loc,
-                                         Type type,
-                                         vector::CombiningKind kind) {
+                                         Type type, vector::CombiningKind kind,
+                                         arith::FastMathFlagsAttr fastmath) {
   auto vecTy = dyn_cast<VectorType>(type);
   Type elemTy = vecTy ? vecTy.getElementType() : type;
 
@@ -812,7 +858,8 @@ Value xegpu::createReductionNeutralValue(OpBuilder &builder, Location loc,
   case vector::CombiningKind::MAXIMUMNUMF:
     if (auto floatTy = dyn_cast<FloatType>(elemTy))
       return makeConst(builder.getFloatAttr(
-          elemTy, getMinMaxNeutral(floatTy.getFloatSemantics(), kind)));
+          elemTy, getMinMaxNeutral(floatTy.getFloatSemantics(), kind,
+                                   getFlags(fastmath))));
     return nullptr;
   }
   return nullptr;
@@ -844,11 +891,9 @@ bool xegpu::requirePacked(const xegpu::DistributeLayoutAttr layout) {
 
 bool xegpu::requireTranspose(const xegpu::DistributeLayoutAttr layout,
                              const xegpu::uArch::uArch *uArch) {
-  // Return false for unsupported targets.
-  // TODO: Add more support or move to target info.
-  if (!isa<xegpu::uArch::Xe2>(uArch) && !isa<xegpu::uArch::Xe3p>(uArch))
-    return false;
-  if (!layout)
+  if (!uArch || !layout ||
+      !uArch->isSupportedInstruction(
+          xegpu::uArch::InstructionKind::Subgroup2DBlockLoad))
     return false;
   auto laneLayout =
       getInner2DIfUnitLeadingDims(layout.getEffectiveLaneLayoutAsInt());
@@ -921,8 +966,9 @@ bool xegpu::matchUnitDimExpansion(ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
 // Checks if dst shape is an expansion of src shape where each dimension in src
 // is split into one or more consecutive dimensions in dst whose product equals
 // the original dimension. Populates splitDimGroups with groups of dst indices
-// that correspond to each src dimension. Example: src=[6,4], dst=[2,3,2,2] ->
-// true. Shapes that only insert unit dimensions are  rejected here.
+// for each src dimension; later groups hold higher dims. Example: src=[6,4],
+// dst=[2,3,2,2] -> [[0, 1], [2, 3]]. Shapes that only insert unit dimensions
+// are rejected here.
 bool xegpu::matchSplitDimExpansion(
     ArrayRef<int64_t> src, ArrayRef<int64_t> dst,
     SmallVector<SmallVector<int64_t>> &splitDimGroups) {
