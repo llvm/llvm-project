@@ -15,10 +15,12 @@ namespace mlir {
 class MLIRContext;
 class Pass;
 class RewritePatternSet;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTVECTORTOGPUPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Populate patterns that prepare vector operations for lowering to
 /// GPU dialect MMA matrix operations.
 void populatePrepareVectorToMMAPatterns(RewritePatternSet &patterns);

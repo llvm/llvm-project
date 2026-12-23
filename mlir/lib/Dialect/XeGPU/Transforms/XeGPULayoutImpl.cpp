@@ -15,8 +15,6 @@
 #include "mlir/Dialect/XeGPU/Transforms/XeGPULayoutImpl.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
 #include "mlir/Dialect/SCF/Transforms/Patterns.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
@@ -558,6 +556,44 @@ static xegpu::LayoutAttr buildSgLayout(mlir::MLIRContext *context,
                      /*lane_data=*/{}, /*order=*/nullptr);
 }
 
+/// Builds a layout from `sgLayout` and the given inst_data / lane_layout /
+/// lane_data, the lane fields being optional. Returns null if a subgroup tile
+/// of `sgLayout` is not a whole number of instruction tiles.
+static xegpu::DistributeLayoutAttr buildSgLayoutWithInstData(
+    xegpu::DistributeLayoutAttr sgLayout, ArrayRef<int64_t> instData,
+    ArrayRef<int64_t> laneLayout, ArrayRef<int64_t> laneData) {
+  SmallVector<int64_t> sgData = sgLayout.getEffectiveSgDataAsInt();
+  if (sgData.size() != instData.size() ||
+      !llvm::all_of(llvm::zip_equal(sgData, instData), [](auto sizes) {
+        return std::get<0>(sizes) % std::get<1>(sizes) == 0;
+      }))
+    return nullptr;
+  auto layout = sgLayout.setInstData(instData);
+  // The lane fields of `sgLayout`, if any, are for its own inst_data.
+  if (laneLayout.empty())
+    return layout.dropLaneLayoutAndData();
+  return layout.setLaneLayoutAndData(laneLayout, laneData);
+}
+
+/// Returns true if the lane_layout of `layout` numbers its lanes the same way
+/// with the order of `other`. The position of unit dims in an order does not
+/// matter: for lane_layout = [1, 16], [0, 1] and [1, 0] are equivalent. Without
+/// a lane_layout, any order is.
+static bool hasEquivalentLaneOrder(xegpu::DistributeLayoutAttr layout,
+                                   xegpu::DistributeLayoutAttr other) {
+  SmallVector<int64_t> laneLayout = layout.getEffectiveLaneLayoutAsInt();
+  if (laneLayout.empty())
+    return true;
+  if (layout.getRank() != other.getRank())
+    return false;
+  auto isUnitDim = [&](int64_t dim) { return laneLayout[dim] == 1; };
+  SmallVector<int64_t> order = layout.getEffectiveOrderAsInt();
+  SmallVector<int64_t> otherOrder = other.getEffectiveOrderAsInt();
+  llvm::erase_if(order, isUnitDim);
+  llvm::erase_if(otherOrder, isUnitDim);
+  return order == otherOrder;
+}
+
 /// Infers the source layout attribute for a broadcast operation given the
 /// result layout attribute, result shape, source shape.
 xegpu::DistributeLayoutAttr
@@ -828,6 +864,22 @@ xegpu::inferExtractSourceLayout(xegpu::DistributeLayoutAttr resLayout,
   int resShapeSize = resShape.size();
   int dimDiff = srcShapeSize - resShapeSize;
   auto context = resLayout.getContext();
+  // For a slice, add the leading dims to its parent and shift the slice dims.
+  // Rebuilding a plain layout from the sliced fields would lose the position
+  // of the sliced dims in the order.
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(resLayout);
+      slice && dimDiff > 0) {
+    xegpu::SliceAttr flattened = slice.flatten();
+    xegpu::DistributeLayoutAttr parent = flattened.getParent();
+    SmallVector<int64_t> parentShape(parent.getRank(), 1);
+    SmallVector<int64_t> srcParentShape(parent.getRank() + dimDiff, 1);
+    SmallVector<int64_t> dims(flattened.getDims().asArrayRef());
+    for (int64_t &dim : dims)
+      dim += dimDiff;
+    return xegpu::SliceAttr::get(
+        context, inferExtractSourceLayout(parent, parentShape, srcParentShape),
+        DenseI64ArrayAttr::get(context, dims));
+  }
   // construct the source layout by adding unit dimensions to the front of
   // result layout
   if (dimDiff > 0) {
@@ -911,8 +963,13 @@ xegpu::inferShapeCastSourceLayout(xegpu::DistributeLayoutAttr resLayout,
   SmallVector<SmallVector<int64_t>> splitDimGroups;
   if (xegpu::matchSplitDimExpansion(srcShape, resShape, splitDimGroups)) {
     auto srcLayout = resLayout;
-    for (const auto &dimGroup : splitDimGroups)
+    // Later groups hold higher dims. Collapse from the last one so earlier
+    // groups keep their indices.
+    for (const auto &dimGroup : llvm::reverse(splitDimGroups)) {
       srcLayout = srcLayout.collapseDims(dimGroup);
+      if (!srcLayout)
+        return nullptr;
+    }
 
     return srcLayout;
   }
@@ -977,8 +1034,8 @@ xegpu::inferShapeCastResultLayout(xegpu::DistributeLayoutAttr srcLayout,
   SmallVector<SmallVector<int64_t>> splitDimGroups;
   if (xegpu::matchSplitDimExpansion(srcShape, resShape, splitDimGroups)) {
     auto resLayout = srcLayout;
-    // Process source dims from innermost to outermost so that expanding a dim
-    // does not shift the indices of dims not yet processed.
+    // Later groups hold higher dims. Expand from the last one so earlier
+    // dims keep their indices.
     for (int64_t srcIdx = static_cast<int64_t>(splitDimGroups.size()) - 1;
          srcIdx >= 0; --srcIdx) {
       ArrayRef<int64_t> resDims = splitDimGroups[srcIdx];
@@ -1010,6 +1067,8 @@ xegpu::inferShapeCastResultLayout(xegpu::DistributeLayoutAttr srcLayout,
       if (srcDims.size() == 1)
         continue;
       resLayout = resLayout.collapseDims(llvm::to_vector(srcDims));
+      if (!resLayout)
+        return nullptr;
     }
     return resLayout;
   }
@@ -1360,15 +1419,43 @@ compute2DBlockIOLaneLayout(ArrayRef<int64_t> instShape, int64_t subgroupSize,
   return {laneLayout, laneData, order};
 }
 
-/// Derives (lane_layout, lane_data, inst_data) for a vector.multi_reduction
-/// source from the layout requested by its result's consumer. Each returned
-/// vector has one entry per source dimension.
+/// Returns the parent of `sliceLayout` with its dims permuted so that it is
+/// sliced on `reductionDims`, or null if it slices a different number of dims.
+/// E.g. slice<P, dims = [0]> equals slice<P', dims = [1]> where P' is P with
+/// dims 0 and 1 swapped; the kept dims stay in the same order.
+static xegpu::DistributeLayoutAttr
+getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
+                     ArrayRef<int64_t> reductionDims) {
+  if (!sliceLayout ||
+      sliceLayout.getDims().asArrayRef().size() != reductionDims.size())
+    return nullptr;
+  xegpu::DistributeLayoutAttr parent = sliceLayout.getParent();
+  SmallVector<int64_t> slicedDims(sliceLayout.getDims().asArrayRef());
+  // Slice dims are a set; sort them so equal sets give the identity.
+  llvm::sort(slicedDims);
+  SmallVector<int64_t> keptDims;
+  for (int64_t dim = 0; dim < parent.getRank(); dim++)
+    if (!llvm::is_contained(slicedDims, dim))
+      keptDims.push_back(dim);
+  // perm[dim] is the parent dim that becomes `dim`.
+  SmallVector<int64_t> perm;
+  auto *sliced = slicedDims.begin(), *kept = keptDims.begin();
+  for (int64_t dim = 0; dim < parent.getRank(); dim++)
+    perm.push_back(llvm::is_contained(reductionDims, dim) ? *sliced++
+                                                          : *kept++);
+  return isIdentityPermutation(perm) ? parent : parent.transposeDims(perm);
+}
+
+/// Derives (lane_layout, lane_data, inst_data, order) for a
+/// vector.multi_reduction source from the layout requested by its result's
+/// consumer. Each returned vector has one entry per source dimension.
 ///
-/// Reuse the consumer's slice parent when the slice dimensions exactly match
-/// `reductionDims`, the parent's effective lane_layout and lane_data each have
-/// one entry per source dimension, and the lane layout uses all `subgroupSize`
-/// lanes. Clamp reused lane counts to srcShape[i] / lane_data[i], since the
-/// sliced dimensions may have different extents in the reduction source.
+/// Reuse the consumer's slice parent, permuted by getSliceParentOnDims to be
+/// sliced on `reductionDims`, when the parent's effective lane_layout and
+/// lane_data each have one entry per source dimension, and the lane layout uses
+/// all `subgroupSize` lanes. Clamp reused lane counts to srcShape[i] /
+/// lane_data[i], since the sliced dimensions may have different extents in the
+/// reduction source.
 ///
 /// If the consumer's slice parent cannot be reused, initialize lane_layout and
 /// lane_data to 1, then copy available consumer entries onto non-reduced source
@@ -1384,7 +1471,9 @@ compute2DBlockIOLaneLayout(ArrayRef<int64_t> instShape, int64_t subgroupSize,
 /// lane_data unchanged.
 ///
 /// Set inst_data[i] to lane_layout[i] * lane_data[i]. On non-reduced
-/// dimensions, preserve a reused parent's larger inst_data[i].
+/// dimensions among the last two, preserve a reused parent's larger
+/// inst_data[i]; leading dimensions are not widened because lane-level
+/// distribution only supports unit leading dimensions.
 ///
 /// Source layout examples with subgroupSize = maxReduceVectorSize = 16:
 /// \code
@@ -1414,7 +1503,7 @@ compute2DBlockIOLaneLayout(ArrayRef<int64_t> instShape, int64_t subgroupSize,
 ///   source:   lane_layout=[1, 16], lane_data=[1, 1], inst_data=[1, 16]
 /// \endcode
 static std::tuple<SmallVector<int64_t>, SmallVector<int64_t>,
-                  SmallVector<int64_t>>
+                  SmallVector<int64_t>, DenseI32ArrayAttr>
 computeReductionLaneLayoutAndData(
     ArrayRef<int64_t> srcShape, ArrayRef<int64_t> reductionDims,
     int subgroupSize, int64_t maxReduceVectorSize,
@@ -1428,11 +1517,11 @@ computeReductionLaneLayoutAndData(
   // A matching slice parent provides lane information for reduced dimensions
   // as well as the dimensions present in the result.
   SmallVector<int64_t> parentInstData;
-  auto consumerSlice = dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout);
+  DenseI32ArrayAttr order;
   bool reusedParent = false;
-  if (consumerSlice &&
-      consumerSlice.getDims().asArrayRef().equals(reductionDims)) {
-    auto parent = consumerSlice.getParent();
+  if (xegpu::DistributeLayoutAttr parent = getSliceParentOnDims(
+          dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout),
+          reductionDims)) {
     SmallVector<int64_t> parentLaneLayout =
         parent.getEffectiveLaneLayoutAsInt();
     SmallVector<int64_t> parentLaneData = parent.getEffectiveLaneDataAsInt();
@@ -1445,6 +1534,10 @@ computeReductionLaneLayoutAndData(
       parentInstData = parent.getEffectiveInstDataAsInt();
       if (static_cast<int>(parentInstData.size()) != srcRank)
         parentInstData.clear();
+      // Keep the parent's order, which getSliceParentOnDims permuted along
+      // with the other fields.
+      if (auto parentLayout = dyn_cast<xegpu::LayoutAttr>(parent))
+        order = parentLayout.getOrder();
 
       // The parent may come from a broadcast to a larger shape. Bound its
       // lane counts by the source extent, accounting for per-lane packing.
@@ -1500,11 +1593,15 @@ computeReductionLaneLayoutAndData(
   }
 
   // Preserve compatible consumer blocking on non-reduced dimensions so the
-  // reduction result can use the same instruction tiles as its consumer.
+  // reduction result can use the same instruction tiles as its consumer. Only
+  // the last two dimensions are widened: lane-level distribution of
+  // multi_reduction requires the blocked source to be unit on the dimensions
+  // before them.
   SmallVector<int64_t> instData(srcRank);
+  int firstInnerDim = std::max(0, srcRank - 2);
   for (int i = 0; i < srcRank; ++i) {
     instData[i] = laneLayout[i] * laneData[i];
-    if (isReduced(i) || parentInstData.empty())
+    if (isReduced(i) || i < firstInnerDim || parentInstData.empty())
       continue;
     // The lane product must divide the instruction tile, which must divide
     // the source extent.
@@ -1514,7 +1611,7 @@ computeReductionLaneLayoutAndData(
       instData[i] = wider;
   }
 
-  return {laneLayout, laneData, instData};
+  return {laneLayout, laneData, instData, order};
 }
 
 //===----------------------------------------------------------------------===//
@@ -1709,6 +1806,99 @@ xegpu::setupDpasLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
   return std::nullopt;
 }
 
+/// Infers the A and B anchor layouts of a dpas op from its C/D anchor.
+std::optional<
+    std::pair<xegpu::DistributeLayoutAttr, xegpu::DistributeLayoutAttr>>
+xegpu::inferDpasABLayoutsFromCD(xegpu::LayoutKind layoutKind,
+                                xegpu::DistributeLayoutAttr cdLayout,
+                                VectorType aTy, VectorType bTy, VectorType cdTy,
+                                const xegpu::uArch::uArch *uArch) {
+  auto context = aTy.getContext();
+  int64_t rank = cdTy.getRank();
+  if (!isa_and_present<xegpu::LayoutAttr>(cdLayout) || rank < 2 ||
+      aTy.getRank() != rank || bTy.getRank() != rank ||
+      cdLayout.getRank() != rank)
+    return std::nullopt;
+  int64_t mDim = rank - 2, nDim = rank - 1;
+  // K is the innermost dim of A and the second innermost dim of B.
+  int64_t kDimA = rank - 1, kDimB = rank - 2;
+
+  if (layoutKind == xegpu::LayoutKind::Subgroup) {
+    SmallVector<int64_t> sgLayout = cdLayout.getEffectiveSgLayoutAsInt();
+    SmallVector<int64_t> sgData = cdLayout.getEffectiveSgDataAsInt();
+    // Each subgroup multiplies its A and B tiles of the same batch, so a batch
+    // dim cannot be distributed round-robin.
+    for (int64_t dim = 0; dim < mDim; ++dim)
+      if (cdTy.getDimSize(dim) != sgLayout[dim] * sgData[dim])
+        return std::nullopt;
+    SmallVector<int64_t> sgDataA(sgData), sgDataB(sgData);
+    sgDataA[kDimA] = aTy.getDimSize(kDimA);
+    sgDataB[kDimB] = bTy.getDimSize(kDimB);
+    return std::make_pair(
+        buildLayout(context, sgLayout, sgDataA, /*inst_data=*/{},
+                    /*lane_layout=*/{}, /*lane_data=*/{}, cdLayout.getOrder()),
+        buildLayout(context, sgLayout, sgDataB, /*inst_data=*/{},
+                    /*lane_layout=*/{}, /*lane_data=*/{}, cdLayout.getOrder()));
+  }
+
+  if (layoutKind == xegpu::LayoutKind::InstData) {
+    const auto *uArchInstruction =
+        dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
+            xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+    if (!uArchInstruction)
+      return std::nullopt;
+    SmallVector<int64_t> instDataCD = cdLayout.getEffectiveInstDataAsInt();
+    // A DPAS instruction is 2D, so every batch dim is tiled by 1.
+    if (llvm::any_of(ArrayRef(instDataCD).drop_back(2),
+                     [](int64_t size) { return size != 1; }))
+      return std::nullopt;
+    int64_t m = instDataCD[mDim], n = instDataCD[nDim];
+    auto isSupported = [](ArrayRef<uint32_t> sizes, int64_t size) {
+      return llvm::is_contained(sizes, static_cast<uint32_t>(size));
+    };
+    auto supportedK = uArchInstruction->getSupportedK(aTy.getElementType());
+    if (supportedK.empty() ||
+        !isSupported(uArchInstruction->getSupportedM(aTy.getElementType()),
+                     m) ||
+        !isSupported(uArchInstruction->getSupportedN(bTy.getElementType()),
+                     n) ||
+        !isSupported(uArchInstruction->getSupportedN(cdTy.getElementType()), n))
+      return std::nullopt;
+    int64_t k = supportedK.front();
+    if (cdTy.getDimSize(mDim) % m != 0 || cdTy.getDimSize(nDim) % n != 0 ||
+        aTy.getDimSize(kDimA) % k != 0)
+      return std::nullopt;
+    SmallVector<int64_t> instDataA(rank, 1), instDataB(rank, 1);
+    instDataA[mDim] = m;
+    instDataA[kDimA] = k;
+    instDataB[kDimB] = k;
+    instDataB[nDim] = n;
+    return std::make_pair(
+        buildLayout(context, /*sg_layout=*/{}, /*sg_data=*/{}, instDataA,
+                    /*lane_layout=*/{}, /*lane_data=*/{}),
+        buildLayout(context, /*sg_layout=*/{}, /*sg_data=*/{}, instDataB,
+                    /*lane_layout=*/{}, /*lane_data=*/{}));
+  }
+
+  if (layoutKind == xegpu::LayoutKind::Lane) {
+    // The DPAS lane layouts depend only on the operand types, so the default
+    // A / B layouts pair only with the native C/D lane layout.
+    auto layouts =
+        setupDpasLayout(layoutKind, aTy, bTy, cdTy, /*consumerLayout=*/nullptr,
+                        /*numSg=*/0, uArch);
+    if (!layouts)
+      return std::nullopt;
+    auto [aLayout, bLayout, nativeCDLayout] = *layouts;
+    if (cdLayout.getEffectiveLaneLayoutAsInt() !=
+            nativeCDLayout.getEffectiveLaneLayoutAsInt() ||
+        cdLayout.getEffectiveLaneDataAsInt() !=
+            nativeCDLayout.getEffectiveLaneDataAsInt())
+      return std::nullopt;
+    return std::make_pair(aLayout, bLayout);
+  }
+  return std::nullopt;
+}
+
 /// Helper to create a scale layout derived from a matrix operand layout.
 /// The scale layout is computed by mapping each dimension of the matrix
 /// layout to the corresponding scale tensor dimension using the ratio
@@ -1882,15 +2072,33 @@ xegpu::setupDpasMxLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
 }
 
 /// Select a default 2D block IO layout without transpose or transform.
-/// `numSg` is needed only in Subgroup mode.
+/// `numSg` is needed only in Subgroup mode. There, if `lowLevelAnchorLayout`
+/// has inst_data, the subgroup layout is chosen to fit it and keeps its fields.
 static xegpu::DistributeLayoutAttr setupDefault2DBlockIOLayout(
     xegpu::LayoutKind layoutKind, ArrayRef<int64_t> dataShape, Type elemTy,
     int numSg,
     const xegpu::uArch::BlockIOInstructionInterface *uArchInstruction,
-    const xegpu::uArch::uArch *uArch) {
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   auto context = elemTy.getContext();
   auto subgroupSize = uArch->getSubgroupSize();
   assert(dataShape.size() >= 2 && "Expected at least 2D shape for ND op");
+
+  if (layoutKind == xegpu::LayoutKind::Subgroup && lowLevelAnchorLayout) {
+    SmallVector<int64_t> instData =
+        lowLevelAnchorLayout.getEffectiveInstDataAsInt();
+    if (!instData.empty()) {
+      if (instData.size() != dataShape.size())
+        return nullptr;
+      auto sgLayouts = getSgLayoutCandidates(dataShape, instData, numSg);
+      if (sgLayouts.empty())
+        return nullptr;
+      auto sgLayout = buildSgLayout(context, dataShape, sgLayouts.front());
+      return lowLevelAnchorLayout.setSgLayoutAndData(
+          sgLayout.getEffectiveSgLayoutAsInt(),
+          sgLayout.getEffectiveSgDataAsInt());
+    }
+  }
 
   // Compute the default 2D block IO lane layout / lane data.
   unsigned bitwidth = elemTy.getIntOrFloatBitWidth();
@@ -1927,37 +2135,37 @@ static xegpu::DistributeLayoutAttr setupDefault2DBlockIOLayout(
 /// Sets up the anchor layout for a store_nd operation. StoreNd picks its
 /// own layout based on uArch block parameters (it does not take a consumer
 /// layout, since it is a data sink).
-xegpu::DistributeLayoutAttr
-xegpu::setupStoreNdAnchorLayout(xegpu::LayoutKind layoutKind,
-                                VectorType srcVecTy, int numSg,
-                                const xegpu::uArch::uArch *uArch) {
+xegpu::DistributeLayoutAttr xegpu::setupStoreNdAnchorLayout(
+    xegpu::LayoutKind layoutKind, VectorType srcVecTy, int numSg,
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   const auto *uArchInstruction =
       dyn_cast<xegpu::uArch::Subgroup2DBlockStoreInstruction>(
           uArch->getInstruction(
               xegpu::uArch::InstructionKind::Subgroup2DBlockStore));
   if (!uArchInstruction)
     return nullptr;
-  return setupDefault2DBlockIOLayout(layoutKind, srcVecTy.getShape(),
-                                     srcVecTy.getElementType(), numSg,
-                                     uArchInstruction, uArch);
+  return setupDefault2DBlockIOLayout(
+      layoutKind, srcVecTy.getShape(), srcVecTy.getElementType(), numSg,
+      uArchInstruction, uArch, lowLevelAnchorLayout);
 }
 
 /// Sets up the anchor layout for a prefetch_nd operation. PrefetchNd has no
 /// consumer (it produces no value), so it picks its own layout from uArch
 /// block parameters.
-xegpu::DistributeLayoutAttr
-xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind layoutKind,
-                                   xegpu::TensorDescType tdescTy, int numSg,
-                                   const xegpu::uArch::uArch *uArch) {
+xegpu::DistributeLayoutAttr xegpu::setupPrefetchNdAnchorLayout(
+    xegpu::LayoutKind layoutKind, xegpu::TensorDescType tdescTy, int numSg,
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   const auto *uArchInstruction =
       dyn_cast<xegpu::uArch::Subgroup2DBlockPrefetchInstruction>(
           uArch->getInstruction(
               xegpu::uArch::InstructionKind::Subgroup2DBlockPrefetch));
   if (!uArchInstruction)
     return nullptr;
-  return setupDefault2DBlockIOLayout(layoutKind, tdescTy.getShape(),
-                                     tdescTy.getElementType(), numSg,
-                                     uArchInstruction, uArch);
+  return setupDefault2DBlockIOLayout(
+      layoutKind, tdescTy.getShape(), tdescTy.getElementType(), numSg,
+      uArchInstruction, uArch, lowLevelAnchorLayout);
 }
 
 /// Sets up the anchor layout for a load_nd operation. LoadNd takes a
@@ -1965,12 +2173,11 @@ xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind layoutKind,
 /// against uArch constraints; if valid, the consumer's `inst_data` /
 /// `sg_layout` are honored. Otherwise the helper falls back to defaults
 /// derived from uArch block parameters.
-xegpu::DistributeLayoutAttr
-xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
-                               VectorType resVecTy,
-                               xegpu::DistributeLayoutAttr consumerLayout,
-                               int numSg, const xegpu::uArch::uArch *uArch) {
-
+xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
+    xegpu::LayoutKind layoutKind, VectorType resVecTy,
+    xegpu::DistributeLayoutAttr consumerLayout, int numSg,
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   // Loads without a requested layout use the default block IO layout.
   if (!consumerLayout) {
     const auto *uArchInstruction =
@@ -1979,14 +2186,24 @@ xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
                 xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
     if (!uArchInstruction)
       return nullptr;
-    return setupDefault2DBlockIOLayout(layoutKind, resVecTy.getShape(),
-                                       resVecTy.getElementType(), numSg,
-                                       uArchInstruction, uArch);
+    return setupDefault2DBlockIOLayout(
+        layoutKind, resVecTy.getShape(), resVecTy.getElementType(), numSg,
+        uArchInstruction, uArch, lowLevelAnchorLayout);
   }
   if (layoutKind == xegpu::LayoutKind::Subgroup) {
     assert(consumerLayout.isForWorkgroup() &&
            "Expected consumer layout to be a complete workgroup-level layout");
-    return consumerLayout;
+    if (!lowLevelAnchorLayout ||
+        lowLevelAnchorLayout.getEffectiveInstDataAsInt().empty())
+      return consumerLayout;
+    // The result takes the consumer's order, which must not renumber the user's
+    // lanes.
+    if (!hasEquivalentLaneOrder(lowLevelAnchorLayout, consumerLayout))
+      return nullptr;
+    return buildSgLayoutWithInstData(
+        consumerLayout, lowLevelAnchorLayout.getEffectiveInstDataAsInt(),
+        lowLevelAnchorLayout.getEffectiveLaneLayoutAsInt(),
+        lowLevelAnchorLayout.getEffectiveLaneDataAsInt());
   }
 
   auto context = resVecTy.getContext();
@@ -2426,9 +2643,14 @@ xegpu::completeBlockLoadLaneLayoutFromInstData(
 
   if (!isValidLaneLayout(specifiedInstData, laneLayout, consumerLaneData))
     return std::nullopt;
+  // The order of a slice has the rank of its parent, not of the data.
+  DenseI32ArrayAttr orderAttr = consumerLayout.getOrder();
+  if (orderAttr && isa<xegpu::SliceAttr>(consumerLayout))
+    orderAttr = DenseI32ArrayAttr::get(
+        context,
+        llvm::to_vector_of<int32_t>(consumerLayout.getEffectiveOrderAsInt()));
   return buildInstDataLayoutWithLane(context, specifiedInstData, laneLayout,
-                                     consumerLaneData,
-                                     consumerLayout.getOrder());
+                                     consumerLaneData, orderAttr);
 }
 
 /// Completes user-provided DPAS A/B/C-D anchors that carry only inst_data by
@@ -2540,7 +2762,7 @@ xegpu::completeDpasMxLaneLayoutFromInstData(
 ///
 /// InstData kind: `computeReductionLaneLayoutAndData` derives lane_layout,
 /// lane_data, and inst_data. It can preserve a reused parent's larger inst_data
-/// on non-reduced dimensions.
+/// on non-reduced dimensions, and keeps a reused parent's order.
 ///
 /// Lane kind: a consumer sliced over exactly `reductionDims` is reused.
 /// This preserves the lane layout chosen during instruction-data propagation.
@@ -2607,11 +2829,10 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
   int64_t maxReduceVectorSize = 16; // extend to spirv vector Size
   xegpu::DistributeLayoutAttr srcLayout;
   if (layoutKind == xegpu::LayoutKind::Subgroup) {
-    xegpu::SliceAttr consumerSliceLayout =
-        dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout);
-    if (consumerSliceLayout &&
-        consumerSliceLayout.getDims().asArrayRef().equals(reductionDims)) {
-      srcLayout = consumerSliceLayout.getParent();
+    xegpu::DistributeLayoutAttr consumerParent = getSliceParentOnDims(
+        dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout), reductionDims);
+    if (consumerParent) {
+      srcLayout = consumerParent;
       SmallVector<int64_t> sgLayoutFromConsumer =
           srcLayout.getEffectiveSgLayoutAsInt();
       auto srcSgData = computeShapeRatio(srcShape, sgLayoutFromConsumer);
@@ -2633,7 +2854,7 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
                          : SmallVector<int64_t>();
       DenseI32ArrayAttr orderAttr =
           consumerLayout ? consumerLayout.getOrder() : nullptr;
-      SmallVector<int64_t> sgLayout(srcRank), sgData(srcRank), order(srcRank);
+      SmallVector<int64_t> sgLayout(srcRank), sgData(srcRank);
       int remainingSgCount =
           consumerLayout ? consumerLayout.getNumSubgroups() : numSg;
       int consumerIdx = 0;
@@ -2661,35 +2882,28 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
           remainingSgCount /= sgLayout[i];
         }
       }
-      // The reduction dims are assumed to be row-major contiguous with the
-      // left-hand neighbor.
+      // Preserve the consumer's order on the retained dims, and place each
+      // reduction dim next to its neighbor dim in row-major order.
       DenseI32ArrayAttr resOrderAttr = nullptr;
       int numRetainedDims = srcRank - static_cast<int>(reductionDims.size());
       if (orderAttr && !orderAttr.empty() &&
           static_cast<int>(consumerOrder.size()) == numRetainedDims) {
-        // Fill known order
-        int retainedRank = 0;
-        for (int dim = 0; dim < srcRank; dim++)
+        SmallVector<int64_t> retainedDims;
+        for (int64_t dim = 0; dim < srcRank; dim++)
           if (!llvm::is_contained(reductionDims, dim))
-            order[dim] = consumerOrder[retainedRank++];
-        // Each new order is placed as close as possible to its neighbors,
-        // row-major. Re-index the order of higher walk orders.
-        for (int reducedDim = 0; reducedDim < srcRank; reducedDim++) {
-          if (!llvm::is_contained(reductionDims, reducedDim))
-            continue;
-          int64_t insertRank = 0;
-          // Add as an inner dim to the outer neighbor
-          if (reducedDim)
-            insertRank = order[reducedDim - 1];
-          // Add as an outer dim to the inner neighbor if no left neighbor
-          // exists.
-          else if (srcRank > 1)
-            insertRank = order[reducedDim + 1] + 1;
-          for (int otherDim = 0; otherDim < srcRank; otherDim++)
-            if (order[otherDim] >= insertRank)
-              order[otherDim]++;
-          order[reducedDim] = insertRank;
-        }
+            retainedDims.push_back(dim);
+        SmallVector<int64_t> order = llvm::map_to_vector(
+            consumerOrder, [&](int64_t dim) { return retainedDims[dim]; });
+        auto placeNextTo = [&](int64_t dim, int64_t neighbor, bool faster) {
+          auto *it = llvm::find(order, neighbor);
+          order.insert(faster ? it : std::next(it), dim);
+        };
+        int64_t firstRetained = retainedDims.front();
+        for (int64_t dim = firstRetained - 1; dim >= 0; dim--)
+          placeNextTo(dim, dim + 1, /*faster=*/false);
+        for (int64_t dim = firstRetained + 1; dim < srcRank; dim++)
+          if (llvm::is_contained(reductionDims, dim))
+            placeNextTo(dim, dim - 1, /*faster=*/true);
         resOrderAttr = DenseI32ArrayAttr::get(
             context, SmallVector<int32_t>(order.begin(), order.end()));
       }
@@ -2699,25 +2913,26 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
                               /*laneData=*/{}, resOrderAttr);
     }
   } else if (layoutKind == xegpu::LayoutKind::InstData) {
-    auto [laneLayout, laneData, instData] =
+    auto [laneLayout, laneData, instData, order] =
         computeReductionLaneLayoutAndData(srcShape, reductionDims, subgroupSize,
                                           maxReduceVectorSize, consumerLayout);
-    srcLayout =
-        buildInstDataLayoutWithLane(context, instData, laneLayout, laneData);
+    srcLayout = buildInstDataLayoutWithLane(context, instData, laneLayout,
+                                            laneData, order);
   } else if (layoutKind == xegpu::LayoutKind::Lane) {
-    xegpu::SliceAttr consumerSliceLayout =
-        dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout);
-    if (consumerSliceLayout &&
-        consumerSliceLayout.getDims().asArrayRef().equals(reductionDims)) {
+    xegpu::DistributeLayoutAttr consumerParent = getSliceParentOnDims(
+        dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout), reductionDims);
+    if (consumerParent) {
       // at the lane level, the consumerSliceLayout can be directly reused
       // since the inst_data propagation already insert convert_layout if
       // the layout is not consistent
-      srcLayout = consumerSliceLayout.getParent();
+      srcLayout = consumerParent;
     } else {
-      auto [laneLayout, laneData, instData] = computeReductionLaneLayoutAndData(
-          srcShape, reductionDims, subgroupSize, maxReduceVectorSize,
-          consumerLayout);
+      auto [laneLayout, laneData, instData, order] =
+          computeReductionLaneLayoutAndData(srcShape, reductionDims,
+                                            subgroupSize, maxReduceVectorSize,
+                                            consumerLayout);
       (void)instData;
+      (void)order;
       srcLayout = buildLaneLayout(context, laneLayout, laneData);
     }
   }
@@ -2921,13 +3136,119 @@ static bool isContiguousTiling(ArrayRef<int64_t> dimGroup,
   return true;
 }
 
+/// Checks that collapsing `dimGroup` of a subgroup layout, which multiplies
+/// sg_layout and sg_data across the group, distributes the collapsed dim
+/// exactly like the group does. That holds in two cases:
+/// - Replicas: every dim of the group is held whole, so all subgroups are
+///   copies of each other.
+/// - Tiling: no subgroup repeats another's tile, each sg tile is contiguous in
+///   the collapsed dim, the next subgroup's tile follows it, and the group's
+///   distributed dims are walked row-major. A dim may repeat its tiles
+///   round-robin only when every outer dim of the group has sg_layout =
+///   sg_data = 1, which the contiguity checks imply.
+/// For example, sg_layout = [1, 2], sg_data = [32, 16] over 32x32 is rejected:
+/// the sg tile 32x16 is not contiguous in the collapsed dim 1024.
+static bool isCollapsibleSgGroup(ArrayRef<int64_t> dimGroup,
+                                 ArrayRef<int64_t> shape,
+                                 ArrayRef<int64_t> sgLayout,
+                                 ArrayRef<int64_t> sgData,
+                                 ArrayRef<int64_t> order) {
+  // Each subgroup holds the whole group, so all subgroups are copies.
+  if (llvm::all_of(dimGroup,
+                   [&](int64_t dim) { return sgData[dim] == shape[dim]; }))
+    return true;
+
+  // Otherwise, no dim may hold copies: copies on some dims mixed with split
+  // ones do not collapse.
+  if (llvm::any_of(dimGroup, [&](int64_t dim) {
+        return sgLayout[dim] * sgData[dim] > shape[dim];
+      }))
+    return false;
+
+  // Dims split across subgroups must be ordered row-major, like the collapsed
+  // dim (order[0] is the fastest).
+  auto orderPos = [&](int64_t dim) {
+    return std::distance(order.begin(), llvm::find(order, dim));
+  };
+  SmallVector<int64_t> spreadDims = llvm::filter_to_vector(
+      dimGroup, [&](int64_t dim) { return sgLayout[dim] > 1; });
+  for (size_t i = 1; i < spreadDims.size(); ++i)
+    if (orderPos(spreadDims[i]) > orderPos(spreadDims[i - 1]))
+      return false;
+
+  int64_t collapsedSgData = 1;
+  for (int64_t dim : dimGroup)
+    collapsedSgData *= sgData[dim];
+  return isContiguousTiling(dimGroup, shape, sgData, /*tileShape=*/{},
+                            /*expectedStride=*/1) &&
+         isContiguousTiling(dimGroup, shape, sgLayout, sgData,
+                            /*expectedStride=*/collapsedSgData);
+}
+
+/// Subgroup level of setupShapeCastResultLayout. Keeps `consumerLayout` when
+/// every split group collapses exactly (see isCollapsibleSgGroup). Otherwise,
+/// the subgroups of each failing group move to its outermost dims, filling a
+/// dim before moving inward. The result is a new layout, so it uses the
+/// default order, under which the moved subgroups collapse exactly; a
+/// convert_layout gives the consumer its own layout. Returns nullptr when the
+/// subgroups do not fit the group's dims.
+static xegpu::DistributeLayoutAttr
+setupShapeCastSgResultLayout(ArrayRef<int64_t> resShape,
+                             ArrayRef<SmallVector<int64_t>> splitDimGroups,
+                             xegpu::DistributeLayoutAttr consumerLayout) {
+  SmallVector<int64_t> sgLayout = consumerLayout.getEffectiveSgLayoutAsInt();
+  SmallVector<int64_t> sgData = consumerLayout.getEffectiveSgDataAsInt();
+  if (sgLayout.empty())
+    return consumerLayout;
+  SmallVector<int64_t> order = consumerLayout.getEffectiveOrderAsInt();
+  if (llvm::all_of(splitDimGroups, [&](ArrayRef<int64_t> dimGroup) {
+        return isCollapsibleSgGroup(dimGroup, resShape, sgLayout, sgData,
+                                    order);
+      }))
+    return consumerLayout;
+
+  // A slice's effective sg_layout leaves out the subgroups on its sliced dims,
+  // so a layout rebuilt from it would not use all subgroups.
+  if (isa<xegpu::SliceAttr>(consumerLayout))
+    return nullptr;
+
+  for (const SmallVector<int64_t> &dimGroup : splitDimGroups) {
+    if (isCollapsibleSgGroup(dimGroup, resShape, sgLayout, sgData, order))
+      continue;
+    int64_t remaining = 1;
+    for (int64_t dim : dimGroup)
+      remaining *= sgLayout[dim];
+    for (int64_t dim : dimGroup) {
+      int64_t count = std::min(remaining, resShape[dim]);
+      if (remaining % count != 0 || resShape[dim] % count != 0)
+        return nullptr;
+      sgLayout[dim] = count;
+      sgData[dim] = resShape[dim] / count;
+      remaining /= count;
+    }
+    if (remaining != 1)
+      return nullptr;
+  }
+  // The inst_data and lane phases recompute their fields, so drop them.
+  return buildLayout(consumerLayout.getContext(), sgLayout, sgData,
+                     /*instData=*/{}, /*laneLayout=*/{}, /*laneData=*/{});
+}
+
 xegpu::DistributeLayoutAttr
 xegpu::setupShapeCastResultLayout(xegpu::LayoutKind layoutKind,
                                   VectorType srcVecTy, VectorType resVecTy,
                                   DistributeLayoutAttr consumerLayout) {
-  // TODO: work out the subgroup level rule; leave such layouts alone for now.
-  if (!consumerLayout || layoutKind == xegpu::LayoutKind::Subgroup)
+  if (!consumerLayout)
     return consumerLayout;
+
+  if (layoutKind == xegpu::LayoutKind::Subgroup) {
+    SmallVector<SmallVector<int64_t>> splitDimGroups;
+    if (!xegpu::matchSplitDimExpansion(srcVecTy.getShape(), resVecTy.getShape(),
+                                       splitDimGroups))
+      return consumerLayout;
+    return setupShapeCastSgResultLayout(resVecTy.getShape(), splitDimGroups,
+                                        consumerLayout);
+  }
 
   ArrayRef<int64_t> resShape = resVecTy.getShape();
   SmallVector<SmallVector<int64_t>> splitDimGroups;
@@ -3169,7 +3490,9 @@ xegpu::DistributeLayoutAttr xegpu::inferSourceLayoutFromResultForNonAnchorOp(
 // For a loop terminator operand (scf.for's scf.yield, scf.while's
 // scf.condition), returns the layout of the region iter_arg it forwards into,
 // which is the authoritative loop-carried layout, or nullptr when that position
-// was never assigned a layout.
+// was never assigned a layout. An scf.for with a static trip count of one never
+// branches back into its body, so its yield operands feed no iter_arg; for
+// those, returns the layout of the loop result instead.
 static xegpu::DistributeLayoutAttr getLoopCarriedLayoutForYieldOperand(
     RegionBranchTerminatorOpInterface terminator, OpOperand &operand) {
   auto branch = dyn_cast<RegionBranchOpInterface>(terminator->getParentOp());
@@ -3181,6 +3504,15 @@ static xegpu::DistributeLayoutAttr getLoopCarriedLayoutForYieldOperand(
   auto it = mapping.find(&operand);
   if (it == mapping.end())
     return nullptr;
+  // `it->second` lists where the yield operand flows: iter_arg and/or loop
+  // result. A loop that runs exactly once has no iter_arg in the list; use the
+  // loop result.
+  if (llvm::none_of(it->second, llvm::IsaPred<BlockArgument>)) {
+    for (Value input : it->second)
+      if (auto result = dyn_cast<OpResult>(input))
+        return xegpu::getDistributeLayoutAttr(result);
+    return nullptr;
+  }
   xegpu::DistributeLayoutAttr iterArgLayout;
   for (auto arg : llvm::make_isa_range<BlockArgument>(it->second)) {
     xegpu::DistributeLayoutAttr layout = xegpu::getDistributeLayoutAttr(arg);

@@ -15,6 +15,7 @@
 #include "ScalarOptions.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -232,6 +233,9 @@ struct State {
   /// controlling the loop header.
   void addInfoForInductions(BasicBlock &BB);
 
+  /// Bound induction phis by relational exit compares of their backedge value.
+  void addFactsFromBackedgeCompare(BasicBlock &BB);
+
   /// Returns the direction the induction phi \p PN with backedge value \p Step
   /// moves in, and the senses in which it is monotonic in that direction.
   MonotonicInfo getMonotonicityInfo(PHINode &PN, Value *Step);
@@ -368,25 +372,26 @@ public:
   /// false.
   static constexpr unsigned MaxDoesHoldDepth = 2;
 
+  using DecomposeKey = std::pair<PointerIntPair<Value *, 1, bool>, unsigned>;
+
 private:
   /// Decompositions computed against the current state of the systems. Must be
   /// cleared when the system changes.
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> DecomposeCache;
+  DenseMap<DecomposeKey, Decomposition> DecomposeCache;
 
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
 
-  /// Number of doesHold queries that have been cut off by MaxDoesHoldDepth so
-  /// far.
-  unsigned NumDepthLimitHits = 0;
-
 public:
-  DenseMap<PointerIntPair<Value *, 1, bool>, Decomposition> &
-  getDecomposeCache() {
+  DenseMap<DecomposeKey, Decomposition> &getDecomposeCache() {
     return DecomposeCache;
   }
 
-  unsigned getNumDepthLimitHits() const { return NumDepthLimitHits; }
+  unsigned getDoesHoldDepth() const { return DoesHoldDepth; }
+
+  static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
+    return {{V, IsSigned}, Depth};
+  }
 
   ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
       : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
@@ -410,6 +415,8 @@ public:
   const ConstraintSystem &getCS(bool Signed) const {
     return Signed ? SignedCS : UnsignedCS;
   }
+
+  const DataLayout &getDataLayout() const { return DL; }
 
   void popLastConstraint(bool Signed) {
     assert(DecomposeCache.empty() && "Cache must be cleared");
@@ -642,10 +649,16 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
     if (!Signed)
       return Info.doesHold(CmpInst::ICMP_UGE, Op0, Op1);
 
-    // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
-    if (Info.isKnownNonNegative(Op1) &&
-        Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
-      return true;
+    if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false)) {
+      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
+      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
+        return true;
+
+      // A signed sub of operands with the same sign cannot wrap. Only Op0 must
+      // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
+      if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
+        return true;
+    }
   }
 
   if (!Signed && (NoWrapFlags & OBO::NoSignedWrap) &&
@@ -788,18 +801,19 @@ static Decomposition decompose(Value *V, ConstraintInfo &Info, bool IsSigned,
   if (!mayLookThrough(V))
     return decomposeImpl(V, Info, IsSigned, DL);
 
-  PointerIntPair<Value *, 1, bool> Key(V, IsSigned);
+  // Entries computed at a shallower doesHold depth had more nesting budget
+  // available, so they are at least as precise and can be reused here.
   auto &Cache = Info.getDecomposeCache();
-  auto It = Cache.find(Key);
-  if (It != Cache.end())
-    return It->second;
+  unsigned CurDepth = Info.getDoesHoldDepth();
+  for (unsigned Depth = 0; Depth <= CurDepth; ++Depth) {
+    auto It = Cache.find(ConstraintInfo::getDecomposeKey(V, IsSigned, Depth));
+    if (It != Cache.end())
+      return It->second;
+  }
 
-  unsigned HitsBefore = Info.getNumDepthLimitHits();
   Decomposition Result = decomposeImpl(V, Info, IsSigned, DL);
-  // If a doesHold query was cut off while decomposing, the result may be less
-  // precise than what a shallower query could compute, so don't cache it.
-  if (Info.getNumDepthLimitHits() == HitsBefore)
-    Info.getDecomposeCache().insert({Key, Result});
+  Info.getDecomposeCache().insert(
+      {ConstraintInfo::getDecomposeKey(V, IsSigned, CurDepth), Result});
   return Result;
 }
 
@@ -818,8 +832,8 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
   // An add/sub.with.overflow is only decomposed for the fact queued on its
   // no-overflow edge, where it does not overflow.
   if (auto *WO = dyn_cast<WithOverflowInst>(V)) {
-    // Skip undef and poison operands, e.g. set by replaceOverflowUses. This
-    // also guards against ssub(undef, undef) decomposing as 0.
+    // Skip undef and poison operands, e.g. ssub(undef, undef) would decompose
+    // as 0.
     if (any_of(WO->args(), IsaPred<UndefValue>))
       return V;
     Instruction::BinaryOps Opc = WO->getBinaryOp();
@@ -995,8 +1009,11 @@ static RowTy getRowForLessEqual(const Decomposition &ADec,
       NewVariables.push_back(V);
     return Value2Index.size() + Idx + 1;
   };
-  for (const DecompEntry &KV : ADec.Vars)
-    GetCoefficient(GetOrAddIndex(KV.Variable)) += KV.Coefficient;
+  for (const DecompEntry &KV : ADec.Vars) {
+    auto &Coeff = GetCoefficient(GetOrAddIndex(KV.Variable));
+    if (AddOverflow(Coeff, KV.Coefficient, Coeff))
+      return {};
+  }
 
   for (const DecompEntry &KV : BDec.Vars) {
     auto &Coeff = GetCoefficient(GetOrAddIndex(KV.Variable));
@@ -1106,7 +1123,7 @@ ConstraintTy ConstraintInfo::getConstraintForSolving(CmpInst::Predicate Pred,
 
 std::optional<bool>
 ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
-  const auto &[SubCS, NewCoefficients] = CS.getSubSystem(Coefficients);
+  auto [SubCS, NewCoefficients] = CS.getSubSystem(Coefficients);
   bool IsConditionImplied = SubCS.isConditionImplied(NewCoefficients);
 
   if (IsEq || IsNe) {
@@ -1126,7 +1143,9 @@ ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
 
     auto StrictLessThan = ConstraintSystem::toStrictLessThan(NewCoefficients);
     bool IsStrictLessThanImplied =
-        !StrictLessThan.empty() && SubCS.isConditionImplied(StrictLessThan);
+        !StrictLessThan.empty() &&
+        ConstraintSystem::isConditionImplied(std::move(SubCS),
+                                             std::move(StrictLessThan));
 
     // In order to check that `%a != %b` is true (non-equality), either
     // condition `%a > %b` or `%a < %b` must hold true. When checking for
@@ -1142,7 +1161,9 @@ ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
     return true;
 
   auto Negated = ConstraintSystem::negate(NewCoefficients);
-  auto IsNegatedImplied = !Negated.empty() && SubCS.isConditionImplied(Negated);
+  auto IsNegatedImplied =
+      !Negated.empty() && ConstraintSystem::isConditionImplied(
+                              std::move(SubCS), std::move(Negated));
   if (IsNegatedImplied)
     return false;
 
@@ -1190,7 +1211,6 @@ bool ConstraintInfo::doesHold(CmpInst::Predicate Pred, Value *A, Value *B) {
   // operations. Cut off deep nesting to bound stack usage and compile time.
   if (DoesHoldDepth >= MaxDoesHoldDepth) {
     ++NumDoesHoldDepthLimitHit;
-    ++NumDepthLimitHits;
     return false;
   }
   SaveAndRestore DepthScope(DoesHoldDepth, DoesHoldDepth + 1);
@@ -1229,11 +1249,13 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
   KnownBits Known = computeKnownBits(V, DL);
   if (Known.isNonNegative())
     return false;
-  if (StrictlyNegative ? Known.isNegative() : Known.isNonPositive())
+  if (Known.isNegative())
     return true;
   Constant *Zero = ConstantInt::get(V->getType(), 0);
   if (doesHold(CmpInst::ICMP_SGE, V, Zero))
     return false;
+  if (!StrictlyNegative && Known.isNonPositive())
+    return true;
   auto NegativePred = StrictlyNegative ? CmpInst::ICMP_SLT : CmpInst::ICMP_SLE;
   if (doesHold(NegativePred, V, Zero))
     return true;
@@ -1405,29 +1427,18 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
   }
 }
 
-void State::addInfoForInductions(BasicBlock &BB) {
-  auto *L = LI.getLoopFor(&BB);
-  if (!L)
-    return;
-
-  BasicBlock *Header = L->getHeader();
-  BasicBlock *Latch = L->getLoopLatch();
-  if (Header != &BB && Latch != &BB)
-    return;
-
-  // A is either a phi or a post-increment PN + C with constant step. For the
-  // latter, extract the constant IncStep.
-  Value *A;
-  Value *B;
-  PHINode *PN = nullptr;
-  const APInt *IncStep = nullptr;
-  CmpPredicate Pred;
-  auto IndValue =
-      m_Value(A, m_CombineOr(m_Phi(PN), m_IncrementOf(m_Phi(PN), IncStep)));
+/// Match a header or latch exit of \p L on `IndValue Pred B`, with B invariant.
+/// Returns the in-loop successor and the predicate on the edge to it.
+template <typename IndTy>
+static std::optional<std::pair<BasicBlock *, CmpInst::Predicate>>
+matchLoopExitCompare(BasicBlock &BB, Loop *L, CmpPredicate &Pred,
+                     const IndTy &IndValue, Value *&B) {
+  if (L->getHeader() != &BB && L->getLoopLatch() != &BB)
+    return std::nullopt;
 
   auto *Br = dyn_cast<CondBrInst>(BB.getTerminator());
   if (!Br)
-    return;
+    return std::nullopt;
 
   auto CountingCmp = m_c_ICmp(Pred, IndValue, m_Value(B));
   std::optional<bool> PeeledOnEdge;
@@ -1439,12 +1450,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
     else if (match(Br->getCondition(), m_c_LogicalOr(CountingCmp, m_Value())))
       PeeledOnEdge = false;
     else
-      return;
+      return std::nullopt;
   }
-
-  if (PN->getParent() != Header || PN->getNumIncomingValues() != 2 ||
-      !SE->isSCEVable(PN->getType()))
-    return;
 
   bool ContinueOnTrue =
       Pred == CmpInst::ICMP_NE || ICmpInst::isLT(Pred) || ICmpInst::isLE(Pred);
@@ -1455,13 +1462,60 @@ void State::addInfoForInductions(BasicBlock &BB) {
   // The peeled condition only implies the compare on the edge where the
   // combined condition forces its operands, which must be the in-loop edge.
   if (PeeledOnEdge && *PeeledOnEdge != ContinueOnTrue)
+    return std::nullopt;
+
+  if (!L->contains(InLoopSucc) || !L->isLoopExiting(&BB) ||
+      !L->isLoopInvariant(B))
+    return std::nullopt;
+  return std::make_pair(InLoopSucc, ContinuePred);
+}
+
+namespace {
+/// Matches a phi in \p Header and binds it to \p PN.
+struct HeaderPhi_match {
+  PHINode *&PN;
+  const BasicBlock *Header;
+
+  bool match(Value *V) const {
+    auto *P = dyn_cast<PHINode>(V);
+    if (!P || P->getParent() != Header)
+      return false;
+    PN = P;
+    return true;
+  }
+};
+} // namespace
+
+void State::addInfoForInductions(BasicBlock &BB) {
+  auto *L = LI.getLoopFor(&BB);
+  if (!L)
     return;
 
-  if (!L->contains(InLoopSucc) || !L->isLoopExiting(&BB))
+  BasicBlock *Header = L->getHeader();
+  BasicBlock *Latch = L->getLoopLatch();
+
+  // A is either a phi or a post-increment PN + C with constant step. For the
+  // latter, extract the constant IncStep.
+  Value *A;
+  Value *B;
+  PHINode *PN = nullptr;
+  const APInt *IncStep = nullptr;
+  CmpPredicate Pred;
+  HeaderPhi_match HeaderPhi{PN, Header};
+  auto IndValue =
+      m_Value(A, m_CombineOr(HeaderPhi, m_IncrementOf(HeaderPhi, IncStep)));
+
+  auto ExitCmp = matchLoopExitCompare(BB, L, Pred, IndValue, B);
+  if (!ExitCmp)
     return;
+
+  if (PN->getNumIncomingValues() != 2 || !SE->isSCEVable(PN->getType()))
+    return;
+
+  auto [InLoopSucc, ContinuePred] = *ExitCmp;
 
   BasicBlock *LoopPred = L->getLoopPredecessor();
-  if (!LoopPred || !L->isLoopInvariant(B))
+  if (!LoopPred)
     return;
 
   auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
@@ -1481,6 +1535,23 @@ void State::addInfoForInductions(BasicBlock &BB) {
     for (CmpInst::Predicate BoundPred : {CmpInst::ICMP_ULE, CmpInst::ICMP_SLE})
       WorkList.push_back(FactOrCheck::getConditionFact(
           HeaderDTN, BoundPred, PN, B, ConditionTy(BoundPred, StartValue, B)));
+
+    // For LT predicates, every iteration taking the backedge has PN < B, so
+    // PN + 1 does not wrap in the signedness of the predicate, or in both with
+    // samesign. Hence PN >= StartValue, without precondition.
+    if (ICmpInst::isLT(ContinuePred)) {
+      bool Signed = ICmpInst::isSigned(ContinuePred) || Pred.hasSameSign();
+      bool Unsigned = ICmpInst::isUnsigned(ContinuePred) || Pred.hasSameSign();
+      // Every variable in the unsigned system already has a `V >= 0` row.
+      if (match(StartValue, m_Zero()))
+        Unsigned = false;
+      if (Signed || Unsigned)
+        WorkList.push_back(FactOrCheck::getConditionFact(
+            HeaderDTN,
+            CmpPredicate(Unsigned ? CmpInst::ICMP_UGE : CmpInst::ICMP_SGE,
+                         /*HasSameSign=*/Unsigned && Signed),
+            PN, StartValue));
+    }
   }
 
   // For latch conditions, we need to inject the condition that holds for the
@@ -1492,36 +1563,10 @@ void State::addInfoForInductions(BasicBlock &BB) {
   if (&BB == Latch && !IncStep)
     return;
 
-  if (ICmpInst::isRelational(ContinuePred)) {
-    if (A != Backedge)
-      return;
-
-    // The condition ensures ContinuePred holds in the header on each iteration
-    // other than the first. Together with a precondition on the start value
-    // (StartValue ContinuePred B), we can add B as bound of PN.
-    WorkList.push_back(FactOrCheck::getConditionFact(
-        HeaderDTN, ContinuePred, PN, B,
-        ConditionTy(ContinuePred, StartValue, B)));
-
-    // A signed bound can be translated to the unsigned system if PN is signed
-    // non-decreasing (StartValue s<= PN s< B) and StartValue u< B holds.
-    // Then StartValue, PN and B must all have the same sign.
-    if (ICmpInst::isSigned(ContinuePred)) {
-      assert((ContinuePred == CmpInst::ICMP_SLT ||
-              ContinuePred == CmpInst::ICMP_SLE) &&
-             "Expected a signed less-than continuation predicate");
-      MonotonicInfo Info = getMonotonicityInfo(*PN, Backedge);
-      if (Info.Signed && !Info.Decreasing) {
-        CmpInst::Predicate UPred = ICmpInst::getUnsignedPredicate(ContinuePred);
-        WorkList.push_back(FactOrCheck::getConditionFact(
-            HeaderDTN, UPred, PN, B, ConditionTy(UPred, StartValue, B)));
-      }
-    }
-
-    // A relational latch steps past B rather than landing on it, so none of the
-    // reasoning below applies.
+  // A relational latch steps past B rather than landing on it, so none of the
+  // reasoning below applies.
+  if (ICmpInst::isRelational(ContinuePred))
     return;
-  }
 
   const APInt *StepOffset = nullptr;
   const SCEV *StartSCEV = nullptr;
@@ -1638,6 +1683,53 @@ void State::addInfoForInductions(BasicBlock &BB) {
   }
 }
 
+void State::addFactsFromBackedgeCompare(BasicBlock &BB) {
+  Loop *L = LI.getLoopFor(&BB);
+  if (!L)
+    return;
+
+  Value *A, *B;
+  PHINode *PN = nullptr;
+  const APInt *IncStep;
+  CmpPredicate Pred;
+  HeaderPhi_match HeaderPhi{PN, L->getHeader()};
+  auto IndValue = m_Value(A, m_IncrementOf(HeaderPhi, IncStep));
+  auto ExitCmp = matchLoopExitCompare(BB, L, Pred, IndValue, B);
+  if (!ExitCmp || !ICmpInst::isRelational(ExitCmp->second))
+    return;
+  CmpInst::Predicate ContinuePred = ExitCmp->second;
+  BasicBlock *LoopPred = L->getLoopPredecessor();
+  if (!LoopPred)
+    return;
+
+  auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
+  if (A != Backedge)
+    return;
+
+  DomTreeNode *HeaderDTN = DT.getNode(L->getHeader());
+  // The condition ensures ContinuePred holds in the header on each iteration
+  // other than the first. Together with a precondition on the start value
+  // (StartValue ContinuePred B), we can add B as bound of PN.
+  WorkList.push_back(
+      FactOrCheck::getConditionFact(HeaderDTN, ContinuePred, PN, B,
+                                    ConditionTy(ContinuePred, StartValue, B)));
+
+  // A signed bound can be translated to the unsigned system if PN is signed
+  // non-decreasing (StartValue s<= PN s< B) and StartValue u< B holds.
+  // Then StartValue, PN and B must all have the same sign.
+  if (ICmpInst::isSigned(ContinuePred)) {
+    assert((ContinuePred == CmpInst::ICMP_SLT ||
+            ContinuePred == CmpInst::ICMP_SLE) &&
+           "Expected a signed less-than continuation predicate");
+    MonotonicInfo Info = getMonotonicityInfo(*PN, Backedge);
+    if (Info.Signed && !Info.Decreasing) {
+      CmpInst::Predicate UPred = ICmpInst::getUnsignedPredicate(ContinuePred);
+      WorkList.push_back(FactOrCheck::getConditionFact(
+          HeaderDTN, UPred, PN, B, ConditionTy(UPred, StartValue, B)));
+    }
+  }
+}
+
 static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
                                           uint64_t AccessSize,
                                           CmpPredicate &Pred, Value *&A,
@@ -1650,13 +1742,7 @@ static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
   if (auto *InnerGEP = dyn_cast<GetElementPtrInst>(Base))
     Base = InnerGEP->getPointerOperand();
 
-  ObjectSizeOpts Opts;
-  // Workaround for gep inbounds, ptr null, idx.
-  Opts.NullIsUnknownSize = true;
-  // Be conservative since we are not clear on whether an out of bounds access
-  // to the padding is UB or not.
-  Opts.RoundToAlign = true;
-  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI, Opts);
+  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI);
   if (!Size || Size->isScalable())
     return false;
 
@@ -1741,6 +1827,7 @@ static bool tryToStrengthenFlags(Instruction *I, ConstraintInfo &Info) {
 void State::addInfoFor(BasicBlock &BB) {
   addBoundsForHeaderInductions(BB);
   addInfoForInductions(BB);
+  addFactsFromBackedgeCompare(BB);
   auto &DL = BB.getDataLayout();
 
   Value *A, *B;
@@ -1825,7 +1912,6 @@ void State::addInfoFor(BasicBlock &BB) {
     case Intrinsic::smin:
     case Intrinsic::smax:
     case Intrinsic::usub_sat:
-      // TODO: handle llvm.abs as well
       WorkList.push_back(
           FactOrCheck::getCheck(DT.getNode(&BB), cast<CallInst>(&I)));
       [[fallthrough]];
@@ -1834,8 +1920,10 @@ void State::addInfoFor(BasicBlock &BB) {
       // when simplifying uses of the min/max intrinsics.
       if (!isGuaranteedNotToBePoison(&I))
         break;
-      [[fallthrough]];
+      WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
+      break;
     case Intrinsic::abs:
+      // TODO: handle simplification of llvm.abs as well
       WorkList.push_back(FactOrCheck::getInstFact(DT.getNode(&BB), &I));
       break;
     }
@@ -2135,6 +2223,77 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
+/// Upper bound on the number of distinct min/max calls split per query.
+/// Each one costs several decompositions and constraint system queries, so this
+/// keeps compile time bounded on inputs with many min/max in a single
+/// expression.
+static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
+
+/// Checks the relation \p A \p Pred \p B, splitting min/max results of the
+/// same signedness as \p Pred across their respective operands.
+static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
+                                 ConstraintInfo &Info) {
+  if (!A->getType()->isIntegerTy())
+    return false;
+
+  // Canonicalize to "<" and "<=".
+  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE ||
+      Pred == CmpInst::ICMP_UGT || Pred == CmpInst::ICMP_UGE) {
+    Pred = CmpInst::getSwappedPredicate(Pred);
+    std::swap(A, B);
+  }
+
+  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE &&
+      Pred != CmpInst::ICMP_ULT && Pred != CmpInst::ICMP_ULE)
+    return false;
+  const bool IsSigned = CmpInst::isSigned(Pred);
+  const bool IsStrict = Pred == CmpInst::ICMP_SLT || Pred == CmpInst::ICMP_ULT;
+
+  const DataLayout &DL = Info.getDataLayout();
+  Decomposition D = decompose(A, Info, IsSigned, DL);
+  if (D.sub(decompose(B, Info, IsSigned, DL)))
+    return false;
+
+  const auto &Value2Index = Info.getValue2Index(IsSigned);
+
+  SmallPtrSet<Value *, 4> TriedMinMax;
+  for (const DecompEntry &E : D.Vars) {
+    auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
+    if (!MM || MM->isSigned() != IsSigned || !TriedMinMax.insert(MM).second)
+      continue;
+    if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
+      return false;
+    Decomposition Rest(D.Offset);
+    int64_t Coefficient = 0;
+    for (const DecompEntry &Other : D.Vars) {
+      if (Other.Variable != MM)
+        Rest.Vars.push_back(Other);
+      else if (AddOverflow(Coefficient, Other.Coefficient, Coefficient))
+        return false;
+    }
+    if (Coefficient == 0)
+      continue;
+    auto IsKnown = [&](Value *Op) {
+      Decomposition Side = decompose(Op, Info, IsSigned, DL);
+      if (Side.mul(Coefficient) || Side.add(Rest))
+        return false;
+      SmallVector<Value *> NewVariables;
+      RowTy R = getRowForLessEqual(Side, Decomposition(IsStrict ? -1 : 0),
+                                   Value2Index, NewVariables);
+      return !R.empty() && R.back().Id <= Value2Index.size() &&
+             Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
+    };
+    if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
+                                           : any_of(MM->args(), IsKnown))
+      return true;
+  }
+
+  return false;
+}
+
+// TODO: several callers only need a one-sided result, so we may be able to save
+// a bit of compile time on inverted isImpliedBy queries that can't help those
+// call sites.
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
@@ -2202,6 +2361,23 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
         return ImpliedCondition;
     }
   }
+
+  for (bool Inverse : {false, true}) {
+    CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
+    if (!isMinMaxCmpKnownTrue(P, A, B, Info))
+      continue;
+    if (!DebugCounter::shouldExecute(EliminatedCounter))
+      return std::nullopt;
+
+    LLVM_DEBUG({
+      dbgs() << "Condition ";
+      dumpUnpackedICmp(dbgs(), P, A, B);
+      dbgs() << " implied by min/max operand decomposition\n";
+      Info.getCS(CmpInst::isSigned(Pred)).dump();
+    });
+    return !Inverse;
+  }
+
   return std::nullopt;
 }
 
@@ -2546,6 +2722,7 @@ static bool replaceOverflowUses(WithOverflowInst *II,
   bool Changed = false;
   IRBuilder<> Builder(II->getIterator());
   Value *Res = nullptr;
+  unsigned NumDead = 0;
   for (Instruction *I : make_early_inc_range(II->users())) {
     if (match(I, m_ExtractValue<0>(m_Value()))) {
       if (!Res)
@@ -2563,15 +2740,14 @@ static bool replaceOverflowUses(WithOverflowInst *II,
 
     if (I->use_empty()) {
       ToRemove.push_back(I);
-      I->setOperand(0, PoisonValue::get(II->getType()));
+      ++NumDead;
       Changed = true;
     }
   }
 
-  if (II->use_empty()) {
-    // Do not erase II here: the worklist may still hold Uses of II's operands.
-    for (Use &Arg : II->args())
-      Arg.set(PoisonValue::get(Arg->getType()));
+  // Do not erase II and its extracts here: the worklist may still hold Uses of
+  // II's operands. If only dead extracts use II, it is removed after them.
+  if (NumDead == II->getNumUses()) {
     ToRemove.push_back(II);
     Changed = true;
   }
@@ -2637,6 +2813,10 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         return false;
       auto *InstA = A.getContextInst();
       auto *InstB = B.getContextInst();
+      // Check the uses of an instruction's operands before the instruction.
+      if (InstA == InstB)
+        return A.Ty == FactOrCheck::EntryTy::UseCheck &&
+               B.Ty != FactOrCheck::EntryTy::UseCheck;
       return InstA->comesBefore(InstB);
     }
     return A.NumIn < B.NumIn;
@@ -2796,7 +2976,13 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
         if (cast<ConstantInt>(CB.Inst->getOperand(1))->isOne())
           AddFact(CmpInst::ICMP_SGE, CB.Inst,
                   ConstantInt::get(CB.Inst->getType(), 0));
-        AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
+        // Only relate llvm.abs to X when X is guaranteed not to be poison.
+        // The abs >= 0 fact above only constrains the possibly-poison abs
+        // value itself, whereas abs >= X relates abs to X and can be picked up
+        // by hasLimitWitness to derive bounds on non-poison values that X
+        // decomposes into.
+        if (isGuaranteedNotToBePoison(X))
+          AddFact(CmpInst::ICMP_SGE, CB.Inst, X);
         continue;
       }
 
@@ -2899,18 +3085,6 @@ static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
       Pred = CB.Cond.Pred;
       A = CB.Cond.Op0;
       B = CB.Cond.Op1;
-      // The EQ fact for an add/sub.with.overflow result holds only while the
-      // result still extracts from the intrinsic. replaceOverflowUses may have
-      // replaced the intrinsic after the fact was queued.
-      if (isa<WithOverflowInst>(B) &&
-          cast<ExtractValueInst>(A)->getAggregateOperand() != B) {
-        LLVM_DEBUG({
-          dbgs() << "Not adding fact ";
-          dumpUnpackedICmp(dbgs(), Pred, A, B);
-          dbgs() << " because the intrinsic was replaced.\n";
-        });
-        continue;
-      }
       if (CB.DoesHold.Pred != CmpInst::BAD_ICMP_PREDICATE &&
           !Info.doesHold(CB.DoesHold.Pred, CB.DoesHold.Op0, CB.DoesHold.Op1)) {
         LLVM_DEBUG({

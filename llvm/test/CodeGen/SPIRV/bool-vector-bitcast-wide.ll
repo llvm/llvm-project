@@ -94,7 +94,7 @@ define i1 @v16f32_lane100(<16 x float> %v) {
 ; CHECK:     %[[#DYN_ARG:]] = OpFunctionParameter %[[#V2I8]]
 ; CHECK:     %[[#DYN_IDX:]] = OpFunctionParameter %[[#I32]]
 ; CHECK:     OpLabel
-; CHECK:     %[[#DYN_VEC:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %{{.*}} 15
+; CHECK:     %[[#DYN_VEC:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#]] 15
 ; CHECK-NEXT:%[[#DYN_E:]] = OpVectorExtractDynamic %[[#BOOL]] %[[#DYN_VEC]] %[[#DYN_IDX]]
 ; CHECK-NEXT:%[[#DYN_E9:]] = OpCompositeExtract %[[#I8]] %[[#DYN_ARG]] 1
 ; CHECK-NEXT:%[[#DYN_A9:]] = OpBitwiseAnd %[[#I8]] %[[#DYN_E9]] %[[#TWO8]]
@@ -118,9 +118,9 @@ define i1 @v2i8_dynamic_lane(<2 x i8> %v, i32 %i) {
 ; CHECK:     %[[#RT_I:]] = OpBitcast %[[#V4I32]] %[[#RT_ARG]]
 ; CHECK:     OpCompositeExtract %[[#I32]] %[[#RT_I]] 0
 ; CHECK:     OpCompositeExtract %[[#I32]] %[[#RT_I]] 3
-; CHECK:     OpBitwiseAnd %[[#I32]] %{{.*}} %[[#SIGN32]]
+; CHECK:     OpBitwiseAnd %[[#I32]] %[[#]] %[[#SIGN32]]
 ; CHECK:     OpLogicalNot
-; CHECK:     OpCompositeInsert %[[#V4I32]] %{{.*}} %{{.*}} 3
+; CHECK:     OpCompositeInsert %[[#V4I32]] %[[#]] %[[#]] 3
 ; CHECK:     OpReturnValue
 ; CHECK:     OpFunctionEnd
 define <4 x i32> @v4f32_roundtrip(<4 x float> %v) {
@@ -136,7 +136,7 @@ define <4 x i32> @v4f32_roundtrip(<4 x float> %v) {
 ; CHECK:     %[[#RT512_ARG:]] = OpFunctionParameter %[[#V16I32]]
 ; CHECK:     OpLabel
 ; CHECK:     OpCompositeExtract %[[#I32]] %[[#RT512_ARG]] 15
-; CHECK:     OpCompositeInsert %[[#V16I32]] %{{.*}} %{{.*}} 15
+; CHECK:     OpCompositeInsert %[[#V16I32]] %[[#]] %[[#]] 15
 ; CHECK:     OpReturnValue
 ; CHECK:     OpFunctionEnd
 define <16 x i32> @v16i32_roundtrip(<16 x i32> %v) {
@@ -155,17 +155,17 @@ define <16 x i32> @v16i32_roundtrip(<16 x i32> %v) {
 ; CHECK-NEXT:%[[#V2B_E0:]] = OpCompositeExtract %[[#I8]] %[[#V2B_ARG]] 0
 ; CHECK-NEXT:%[[#V2B_A0:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_E0]] %[[#ONE8]]
 ; CHECK-NEXT:%[[#V2B_C0:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A0]] %[[#ZERO8]]
-; CHECK-NEXT:%[[#V2B_I0:]] = OpCompositeInsert %[[#BVEC16]] %[[#V2B_C0]] %{{.*}} 0
-; CHECK:     OpCompositeInsert %[[#BVEC16]] %{{.*}} %{{.*}} 6
+; CHECK-NEXT:%[[#V2B_I0:]] = OpCompositeInsert %[[#BVEC16]] %[[#V2B_C0]] %[[#]] 0
+; CHECK:     OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#]] 6
 ; CHECK-NEXT:%[[#V2B_E7:]] = OpCompositeExtract %[[#I8]] %[[#V2B_ARG]] 0
 ; CHECK-NEXT:%[[#V2B_A7:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_E7]] %[[#C128_8]]
 ; CHECK-NEXT:%[[#V2B_C7:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A7]] %[[#ZERO8]]
-; CHECK-NEXT:%[[#V2B_I7:]] = OpCompositeInsert %[[#BVEC16]] %[[#V2B_C7]] %{{.*}} 7
+; CHECK-NEXT:%[[#V2B_I7:]] = OpCompositeInsert %[[#BVEC16]] %[[#V2B_C7]] %[[#]] 7
 ; CHECK-NEXT:%[[#V2B_E8:]] = OpCompositeExtract %[[#I8]] %[[#V2B_ARG]] 1
 ; CHECK-NEXT:%[[#V2B_A8:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_E8]] %[[#ONE8]]
 ; CHECK-NEXT:%[[#V2B_C8:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A8]] %[[#ZERO8]]
 ; CHECK-NEXT:%[[#V2B_I8:]] = OpCompositeInsert %[[#BVEC16]] %[[#V2B_C8]] %[[#V2B_I7]] 8
-; CHECK:     %[[#V2B_I14:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %{{.*}} 14
+; CHECK:     %[[#V2B_I14:]] = OpCompositeInsert %[[#BVEC16]] %[[#]] %[[#]] 14
 ; CHECK-NEXT:%[[#V2B_E15:]] = OpCompositeExtract %[[#I8]] %[[#V2B_ARG]] 1
 ; CHECK-NEXT:%[[#V2B_A15:]] = OpBitwiseAnd %[[#I8]] %[[#V2B_E15]] %[[#C128_8]]
 ; CHECK-NEXT:%[[#V2B_C15:]] = OpINotEqual %[[#BOOL]] %[[#V2B_A15]] %[[#ZERO8]]
@@ -191,7 +191,7 @@ define <16 x i1> @v2i8_to_boolvec(<2 x i8> %v) {
 ; CHECK-NEXT:%[[#B2V_S7:]] = OpSelect %[[#I8]] %[[#B2V_L7]] %[[#ONE8]] %[[#ZERO8]]
 ; CHECK-NEXT:%[[#B2V_H7:]] = OpShiftLeftLogical %[[#I8]] %[[#B2V_S7]] %[[#C7_8]]
 ; CHECK-NEXT:%[[#B2V_O7:]] = OpBitwiseOr %[[#I8]] %[[#B2V_O6]] %[[#B2V_H7]]
-; CHECK-NEXT:%[[#B2V_V0:]] = OpCompositeInsert %[[#V2I8]] %[[#B2V_O7]] %{{.*}} 0
+; CHECK-NEXT:%[[#B2V_V0:]] = OpCompositeInsert %[[#V2I8]] %[[#B2V_O7]] %[[#]] 0
 ; CHECK-NEXT:%[[#B2V_L8:]] = OpCompositeExtract %[[#BOOL]] %[[#B2V_ARG]] 8
 ; CHECK-NEXT:%[[#B2V_S8:]] = OpSelect %[[#I8]] %[[#B2V_L8]] %[[#ONE8]] %[[#ZERO8]]
 ; CHECK-NEXT:%[[#B2V_O8:]] = OpBitwiseOr %[[#I8]] %[[#ZERO8]] %[[#B2V_S8]]

@@ -15,6 +15,7 @@
 
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/ErrorHandling.h"
 
 namespace lldb_private {
@@ -36,8 +37,6 @@ public:
 
   static void Terminate();
 
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override;
-
   static lldb::TypeSystemSP CreateInstance(lldb::LanguageType language,
                                            Module *module, Target *target);
 
@@ -45,8 +44,14 @@ public:
 
   static LanguageSet GetSupportedLanguagesForExpressions();
 
+  void SetByteOrder(const lldb::ByteOrder byte_order) {
+    m_byte_order = byte_order;
+  }
+
+  lldb::ByteOrder GetByteOrder() const { return m_byte_order; }
+
   // CompilerDecl functions
-  ConstString DeclGetName(void *opaque_decl) override { return ConstString(); }
+  std::string DeclGetName(void *opaque_decl) override { return {}; }
 
   CompilerType GetTypeForDecl(void *opaque_decl) override {
     return CompilerType();
@@ -54,12 +59,10 @@ public:
 
   // CompilerDeclContext functions
 
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override {
-    return ConstString();
-  }
+  std::string DeclContextGetName(void *opaque_decl_ctx) override { return {}; }
 
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
-    return ConstString();
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override {
+    return {};
   }
 
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override {
@@ -188,18 +191,15 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool BaseOnly) override;
 
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) override {
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) override {
     return GetTypeName(type, false);
   }
 
-  uint32_t
-  GetTypeInfo(lldb::opaque_compiler_type_t type,
-              CompilerType *pointee_or_element_compiler_type) override {
-    return 0;
-  }
+  uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,
+                       CompilerType *pointee_or_element_compiler_type) override;
 
   lldb::LanguageType
   GetMinimumLanguage(lldb::opaque_compiler_type_t type) override {
@@ -211,13 +211,13 @@ public:
   // Creating related types
 
   CompilerType GetOrCreateFortranBaseType(int kind, uint64_t bitsize,
-                                          ConstString name);
+                                          std::string name);
 
   CompilerType CreateBaseType(llvm::dwarf::TypeKind dwarf_encoding,
-                              uint64_t bitsize, ConstString name);
+                              uint64_t bitsize, std::string name);
 
   CompilerType CreateFortranFunction(
-      ConstString name, const llvm::SmallVectorImpl<CompilerType> &parameters,
+      std::string name, const llvm::SmallVectorImpl<CompilerType> &parameters,
       const llvm::SmallVectorImpl<llvm::StringRef> &parameter_names,
       CompilerType return_type);
 
@@ -279,13 +279,9 @@ public:
     return std::nullopt;
   }
 
-  lldb::Encoding GetEncoding(lldb::opaque_compiler_type_t type) override {
-    return lldb::eEncodingInvalid;
-  }
+  lldb::Encoding GetEncoding(lldb::opaque_compiler_type_t type) override;
 
-  lldb::Format GetFormat(lldb::opaque_compiler_type_t type) override {
-    return lldb::eFormatDefault;
-  }
+  lldb::Format GetFormat(lldb::opaque_compiler_type_t type) override;
 
   llvm::Expected<uint32_t>
   GetNumChildren(lldb::opaque_compiler_type_t type,
@@ -370,14 +366,12 @@ public:
                      lldb::Format format, const DataExtractor &data,
                      lldb::offset_t data_offset, size_t data_byte_size,
                      uint32_t bitfield_bit_size, uint32_t bitfield_bit_offset,
-                     ExecutionContextScope *exe_scope) override {
-    return false;
-  }
+                     ExecutionContextScope *exe_scope) override;
 
   /// Dump the type to stdout.
   void DumpTypeDescription(
       lldb::opaque_compiler_type_t type,
-      lldb::DescriptionLevel level = lldb::eDescriptionLevelFull) override {}
+      lldb::DescriptionLevel level = lldb::eDescriptionLevelFull) override;
 
   /// Print a description of the type to a stream. The exact implementation
   /// varies, but the expectation is that eDescriptionLevelFull returns a
@@ -385,7 +379,7 @@ public:
   /// does a dump of the underlying AST if applicable.
   void DumpTypeDescription(
       lldb::opaque_compiler_type_t type, Stream &s,
-      lldb::DescriptionLevel level = lldb::eDescriptionLevelFull) override {}
+      lldb::DescriptionLevel level = lldb::eDescriptionLevelFull) override;
 
   /// Dump a textual representation of the internal TypeSystem state to the
   /// given stream.
@@ -475,7 +469,7 @@ private:
   // of the types
   mutable llvm::SmallVector<std::unique_ptr<plugin::fortran::FortranType>>
       m_types;
-  std::unique_ptr<plugin::dwarf::DWARFASTParser> m_dwarf_ast_parser_up;
+  lldb::ByteOrder m_byte_order = lldb::eByteOrderInvalid;
 
   TypeSystemFortran(const TypeSystemFortran &) = delete;
   const TypeSystemFortran &operator=(const TypeSystemFortran &) = delete;

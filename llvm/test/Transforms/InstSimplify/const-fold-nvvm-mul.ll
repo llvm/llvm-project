@@ -510,13 +510,12 @@ define bfloat @test_normal_times_normal_to_subnorm_rn_bf16() {
 ;###############################################################
 ;#                    Mul(2.0, NaN)                            #
 ;###############################################################
-; Tests multiplication with NaN to verify that we do not fold these,
-; as host and device NaNs may be different.
+; Fold f64 NaNs, preserving their payload while quieting signaling inputs.
+; Leave f32 and smaller NaN results unfolded for target-specific handling.
 
 define double @test_2_times_nan_rm_d() {
 ; CHECK-LABEL: define double @test_2_times_nan_rm_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fmul.f64(double 2.000000e+00, double +snan(0x4444400000000), /* rnd=rm */ i32 3)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x4444400000000)
 ;
   %res = call double @llvm.nvvm.fmul.f64(double 2.0, double 0x7FF4444400000000, /* rnd=rm */ i32 3)
   ret double %res
@@ -524,8 +523,7 @@ define double @test_2_times_nan_rm_d() {
 
 define double @test_2_times_nan_rn_d() {
 ; CHECK-LABEL: define double @test_2_times_nan_rn_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fmul.f64(double 2.000000e+00, double +snan(0x4444400000000), /* rnd=rn */ i32 1)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x4444400000000)
 ;
   %res = call double @llvm.nvvm.fmul.f64(double 2.0, double 0x7FF4444400000000, /* rnd=rn */ i32 1)
   ret double %res
@@ -533,8 +531,7 @@ define double @test_2_times_nan_rn_d() {
 
 define double @test_2_times_nan_rp_d() {
 ; CHECK-LABEL: define double @test_2_times_nan_rp_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fmul.f64(double 2.000000e+00, double +snan(0x4444400000000), /* rnd=rp */ i32 2)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x4444400000000)
 ;
   %res = call double @llvm.nvvm.fmul.f64(double 2.0, double 0x7FF4444400000000, /* rnd=rp */ i32 2)
   ret double %res
@@ -542,8 +539,7 @@ define double @test_2_times_nan_rp_d() {
 
 define double @test_2_times_nan_rz_d() {
 ; CHECK-LABEL: define double @test_2_times_nan_rz_d() {
-; CHECK-NEXT:    [[RES:%.*]] = call double @llvm.nvvm.fmul.f64(double 2.000000e+00, double +snan(0x4444400000000), /* rnd=rz */ i32 0)
-; CHECK-NEXT:    ret double [[RES]]
+; CHECK-NEXT:    ret double +nan(0x4444400000000)
 ;
   %res = call double @llvm.nvvm.fmul.f64(double 2.0, double 0x7FF4444400000000, /* rnd=rz */ i32 0)
   ret double %res

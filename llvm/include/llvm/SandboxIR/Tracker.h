@@ -521,8 +521,8 @@ public:
   unsigned nestingDepth() const { return Snapshots.size(); }
 
 #ifndef NDEBUG
-  void print(raw_ostream &OS) const;
-  LLVM_DUMP_METHOD void dump() const;
+  LLVM_ABI void print(raw_ostream &OS) const;
+  LLVM_ABI LLVM_DUMP_METHOD void dump() const;
   friend raw_ostream &operator<<(raw_ostream &OS, const Tracker &Tracker) {
     Tracker.print(OS);
     return OS;

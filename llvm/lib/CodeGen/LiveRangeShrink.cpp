@@ -14,6 +14,7 @@
 ///
 ///===---------------------------------------------------------------------===//
 
+#include "llvm/CodeGen/LiveRangeShrink.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/iterator_range.h"
@@ -22,8 +23,10 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOperand.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
@@ -33,18 +36,18 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "lrshrink"
+#define DEBUG_TYPE "lr-shrink"
 
 STATISTIC(NumInstrsHoistedToShrinkLiveRange,
           "Number of instructions hoisted to shrink live range.");
 
 namespace {
 
-class LiveRangeShrink : public MachineFunctionPass {
+class LiveRangeShrinkLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  LiveRangeShrink() : MachineFunctionPass(ID) {}
+  LiveRangeShrinkLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
@@ -58,12 +61,12 @@ public:
 
 } // end anonymous namespace
 
-char LiveRangeShrink::ID = 0;
+char LiveRangeShrinkLegacy::ID = 0;
 
-char &llvm::LiveRangeShrinkID = LiveRangeShrink::ID;
+char &llvm::LiveRangeShrinkID = LiveRangeShrinkLegacy::ID;
 
-INITIALIZE_PASS(LiveRangeShrink, "lrshrink", "Live Range Shrink Pass", false,
-                false)
+INITIALIZE_PASS(LiveRangeShrinkLegacy, DEBUG_TYPE, "Live Range Shrink Pass",
+                false, false)
 
 using InstOrderMap = DenseMap<MachineInstr *, unsigned>;
 
@@ -114,12 +117,10 @@ static void BuildInstOrderMap(MachineBasicBlock::iterator Start,
   }
 }
 
-bool LiveRangeShrink::runOnMachineFunction(MachineFunction &MF) {
-  if (skipFunction(MF.getFunction()))
-    return false;
-
+static bool shrinkLiveRanges(MachineFunction &MF) {
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
+  bool Changed = false;
 
   LLVM_DEBUG(dbgs() << "**** Analysing " << MF.getName() << '\n');
 
@@ -255,8 +256,25 @@ bool LiveRangeShrink::runOnMachineFunction(MachineFunction &MF) {
                ++EndIter)
             IOM[&*EndIter] = NewOrder;
         MBB.splice(I, &MBB, MI.getIterator(), EndIter);
+        Changed = true;
       }
     }
   }
-  return false;
+  return Changed;
+}
+
+bool LiveRangeShrinkLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  return shrinkLiveRanges(MF);
+}
+
+PreservedAnalyses
+LiveRangeShrinkPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  if (!shrinkLiveRanges(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
