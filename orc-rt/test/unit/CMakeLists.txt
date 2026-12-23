@@ -117,6 +117,7 @@ endif()
 # going unnoticed.
 add_orc_rt_unittest(BedrockTests
   bedrock/BootstrapInfoTest.cpp
+  bedrock/CallAsyncAndBlockCurrentThreadTest.cpp
   bedrock/ControllerHandlerTagCTest.c
   bedrock/ControllerHandlerTagTest.cpp
   bedrock/ExecutorProcessInfoTest.cpp
@@ -126,6 +127,7 @@ add_orc_rt_unittest(BedrockTests
   bedrock/SessionTest.cpp
   bedrock/SimpleNativeMemoryMapTest.cpp
   bedrock/SimpleSymbolTableTest.cpp
+  bedrock/TaskDispatcherTest.cpp
   bedrock/TaskGroupTest.cpp
   bedrock/ThreadPoolTaskDispatcherTest.cpp
 
