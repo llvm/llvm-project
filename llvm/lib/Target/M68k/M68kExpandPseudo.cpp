@@ -38,7 +38,6 @@ class M68kExpandPseudoImpl {
 public:
   const M68kSubtarget *STI = nullptr;
   const M68kInstrInfo *TII = nullptr;
-  const M68kRegisterInfo *TRI = nullptr;
   const M68kMachineFunctionInfo *MFI = nullptr;
   const M68kFrameLowering *FL = nullptr;
 
@@ -391,7 +390,6 @@ bool M68kExpandPseudoImpl::expandMBB(MachineBasicBlock &MBB) {
 bool M68kExpandPseudoImpl::run(MachineFunction &MF) {
   STI = &MF.getSubtarget<M68kSubtarget>();
   TII = STI->getInstrInfo();
-  TRI = STI->getRegisterInfo();
   MFI = MF.getInfo<M68kMachineFunctionInfo>();
   FL = STI->getFrameLowering();
 

@@ -360,6 +360,8 @@ multiclass PtrRegClassByHwMode<RegisterClass AddrRC, RegisterClass CapRC> {
                             [AddrRC, AddrRC, CapRC, CapRC]>;
 }
 
+defm PtrReg : PtrRegClassByHwMode<GPR, YGPR>;
+
 def GPRX0 : GPRRegisterClass<(add X0)> {
   let DiagnosticType = "InvalidRegClassGPRX0";
   let DiagnosticString = "register must be zero (x0)";
@@ -384,6 +386,7 @@ def GPRNoX0 : GPRRegisterClass<(sub GPR, X0)> {
 def YGPRNoX0 : YGPRRegisterClass<(sub YGPR, X0_Y)> {
   let DiagnosticString = GPRNoX0.DiagnosticString;
 }
+defm PtrNoX0 : PtrRegClassByHwMode<GPRNoX0, YGPRNoX0>;
 
 def GPRNoX2 : GPRRegisterClass<(sub GPR, X2)> {
   let DiagnosticType = "InvalidRegClassGPRNoX2";
@@ -463,6 +466,9 @@ def GPRNoX31 : GPRRegisterClass<(sub GPR, X31)> {
   let DiagnosticType = "InvalidRegClassGPRX31";
   let DiagnosticString = "register must be a GPR excluding t6 (x31)";
 }
+
+def NullReg : RegisterByHwMode<PtrReg, [RV32I, RV64I, RV32Y, RV64Y],
+                                       [X0,    X0,    X0_Y,  X0_Y]>;
 
 //===----------------------------------------------------------------------===//
 // Even-Odd GPR Pairs
