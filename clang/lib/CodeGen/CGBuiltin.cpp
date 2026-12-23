@@ -5047,15 +5047,18 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     const auto *MTy = E->getType()->getAs<CooperativeMatrixType>();
     auto Init = EmitScalarExpr(E->getArg(1));
     auto *RetType = getTargetExtType(CGM, MTy);
-    std::string Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel);
+    std::string Name;
     if (const auto *SrcMTy =
             E->getArg(1)->getType()->getAs<CooperativeMatrixType>()) {
-      // Integer components that differ only in signedness need no conversion.
+      // Identical component types and integer component types that differ only
+      // in signedness need no conversion.
       if (Init->getType() == RetType)
         return RValue::get(Init);
       Name = getCoopMatConvertName(SrcMTy->getElementType(),
                                    MTy->getElementType()) +
              getCoopMatFullSuffix(Init->getType());
+    } else {
+      Name = getSPIRVBuiltinName(BuiltinIDIfNoAsmLabel);
     }
     // Set function type.
     llvm::FunctionType *FTy =
