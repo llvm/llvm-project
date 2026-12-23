@@ -15,6 +15,7 @@
 
 #include "DebugOptions.h"
 
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Support/CommandLine.h"
@@ -31,7 +32,10 @@
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/raw_ostream.h"
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <thread>
 
 //===----------------------------------------------------------------------===//
 //=== WARNING: Implementation here must contain only TRULY operating system
@@ -356,6 +360,22 @@ static bool printMarkupStackTrace(StringRef Argv0, void **StackTrace, int Depth,
   return true;
 }
 
+/// Whether a fatal signal handler is currently running and expected to
+/// terminate the process.
+static std::atomic<bool> FatalSignalHandlerRunning = false;
+
+static void recordFatalSignalHandlerThread();
+static bool isFatalSignalHandlerThread();
+
+static void setFatalSignalHandlerRunning() {
+  recordFatalSignalHandlerThread();
+  FatalSignalHandlerRunning.store(true, std::memory_order_release);
+}
+
+static void clearFatalSignalHandlerRunning() {
+  FatalSignalHandlerRunning.store(false, std::memory_order_release);
+}
+
 // Include the platform-specific parts of this class.
 #ifdef LLVM_ON_UNIX
 #include "Unix/Signals.inc"
@@ -363,3 +383,11 @@ static bool printMarkupStackTrace(StringRef Argv0, void **StackTrace, int Depth,
 #ifdef _WIN32
 #include "Windows/Signals.inc"
 #endif
+
+void sys::WaitForFatalSignalHandler() {
+  while (FatalSignalHandlerRunning.load(std::memory_order_acquire)) {
+    if (isFatalSignalHandlerThread())
+      return;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+}
