@@ -106,10 +106,12 @@ gpu.module @create_nd_tdesc {
     // CHECK-LABEL: gpu.func @create_nd_tdesc_batch_subview(
     // CHECK-SAME:  %[[SRC:.+]]: memref<3x3x4x64x64xf32>
     gpu.func @create_nd_tdesc_batch_subview(%src: memref<3x3x4x64x64xf32>) -> vector<8xi32> {
-        // The subview offset 1 * 49152 + 1 * 16384 + 16 * 64 = 66560 folds into
-        // base_ptr and leaves the shape fields alone.
+        // The subview offset 1 * 49152 + 1 * 16384 + 16 * 64 + 1 = 66561 folds
+        // into base_ptr and leaves the shape fields alone. It is 4 bytes past a
+        // 64 byte boundary. It passes the check of create_nd_tdesc, which only
+        // rejects an offset that is not a multiple of 4 bytes.
         // CHECK: %[[INTPTR:.+]] = memref.extract_aligned_pointer_as_index %{{.+}}
-        // CHECK: %[[OFF:.+]] = arith.constant 66560 : index
+        // CHECK: %[[OFF:.+]] = arith.constant 66561 : index
         // CHECK: %[[PTR_I64:.+]] = arith.index_castui %[[INTPTR]] : index to i64
         // CHECK: %[[OFF_I64:.+]] = arith.index_castui %[[OFF]] : index to i64
         // CHECK: %[[ELEM_SZ:.+]] = arith.constant 4 : i64
@@ -144,11 +146,11 @@ gpu.module @create_nd_tdesc {
         // CHECK: %[[P5:.+]] = vector.insert %[[ROWS0]], %[[P4]] [5] : i32 into vector<8xi32>
         // CHECK: %[[P6:.+]] = vector.insert %[[ROWS1]], %[[P5]] [6] : i32 into vector<8xi32>
         // CHECK: vector.insert %[[ROWS2]], %[[P6]] [7] : i32 into vector<8xi32>
-        %sub = memref.subview %src[1, 1, 0, 16, 0] [2, 2, 4, 32, 32] [1, 1, 1, 1, 1]
+        %sub = memref.subview %src[1, 1, 0, 16, 1] [2, 2, 4, 32, 32] [1, 1, 1, 1, 1]
             : memref<3x3x4x64x64xf32>
-           to memref<2x2x4x32x32xf32, strided<[49152, 16384, 4096, 64, 1], offset: 66560>>
+           to memref<2x2x4x32x32xf32, strided<[49152, 16384, 4096, 64, 1], offset: 66561>>
         %t = xegpu.create_nd_tdesc %sub
-            : memref<2x2x4x32x32xf32, strided<[49152, 16384, 4096, 64, 1], offset: 66560>>
+            : memref<2x2x4x32x32xf32, strided<[49152, 16384, 4096, 64, 1], offset: 66561>>
             -> !xegpu.tensor_desc<1x1x1x8x16xf32>
         %c = builtin.unrealized_conversion_cast %t : !xegpu.tensor_desc<1x1x1x8x16xf32> to vector<8xi32>
         gpu.return %c : vector<8xi32>
