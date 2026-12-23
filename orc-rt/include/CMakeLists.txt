@@ -8,6 +8,7 @@ set(ORC_RT_HEADERS
     orc-rt-c/bedrock/Session.h
     orc-rt-c/bedrock/sys/posix/DlfcnLoaderAdapter.h
     orc-rt-c/bedrock/sys/posix/dlfcn-types.h
+    orc-rt-c/spire/sys/posix/dlfcn-jit.h
     orc-rt-c/support/Compiler.h
     orc-rt-c/support/CoreTypes.h
     orc-rt-c/support/Error.h

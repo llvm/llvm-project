@@ -25,7 +25,8 @@ class ObjectLinkingLayer;
 class LLVM_ABI DarwinPlatform : public Platform {
 public:
   static Expected<std::unique_ptr<DarwinPlatform>>
-  Create(ObjectLinkingLayer &ObjLinkingLayer, JITDylib &PlatformJD);
+  Create(ObjectLinkingLayer &ObjLinkingLayer, JITDylib &PlatformJD,
+         std::unique_ptr<MemoryBuffer> SPIREArchive);
 
   Error setupJITDylib(JITDylib &JD) override;
 

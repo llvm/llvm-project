@@ -33,20 +33,56 @@ llvm_config.add_tool_substitutions(
     [ToolSubst("split-file", unresolved="fatal")], [config.llvm_tools_dir]
 )
 
-# %{obj-jit} runs JIT-loaded object files under ogre, with llvm-jitlink as the
-# controller. Tests that use it must be gated on the llvm-jitlink feature.
+target_is_apple = "apple" in config.target_triple.split("-")
+
 ogre = os.path.join(config.orc_rt_obj_root, "tools", "ogre", "ogre")
 config.substitutions.append(("%{ogre}", ogre))
 
 # %{test-dylib} is the path to a minimal shared library (test/Inputs/
 # orc-rt-test-dylib.c), for tests that load, search, and close a host library.
 config.substitutions.append(("%{test-dylib}", config.orc_rt_test_dylib))
+
+# %{spire} is the path to the SPIRE archive (lib/spire), for tests that pass it
+# to %{obj-jit} as an input, e.g. to use SPIRE APIs that don't need a platform,
+# or to place SPIRE in a JITDylib of their choosing.
+spire = os.path.join(config.orc_rt_obj_root, "lib", "spire", "liborc-rt-spire.a")
+config.substitutions.append(("%{spire}", spire))
+
+# %{obj-jit} runs JIT-loaded object files under ogre, with llvm-jitlink as the
+# controller and no platform. Tests that use it must be gated on the
+# llvm-jitlink feature.
+#
+# %{jit-platform} is the llvm-jitlink options to run under the target's
+# controller-side platform, with SPIRE available: llvm-jitlink's Darwin
+# platform (which is given SPIRE via -orc-runtime) on Darwin, and no platform
+# (with SPIRE as an input archive) elsewhere. Don't combine it with %{spire}:
+# on Darwin that would load a second copy of SPIRE. The choice is described by
+# lit features:
+#   jit-platform=<darwin|none>
+#   dlfcn-loader-adapter   The platform publishes a DlfcnLoaderAdapter, so the
+#                          orc-rt-c/spire/sys/posix/dlfcn-jit.h APIs link.
+jit_platform = "darwin" if target_is_apple else "none"
+JIT_PLATFORM_FEATURES = {
+    "darwin": ["dlfcn-loader-adapter"],
+    "none": [],
+}
+
 llvm_jitlink = llvm_config.use_llvm_tool("llvm-jitlink")
 if llvm_jitlink:
     config.available_features.add("llvm-jitlink")
     config.substitutions.append(
         ("%{obj-jit}", "{} -oop-launch={}".format(llvm_jitlink, ogre))
     )
+
+    config.available_features.add("jit-platform=" + jit_platform)
+    config.available_features.update(JIT_PLATFORM_FEATURES[jit_platform])
+    if jit_platform == "none":
+        jit_platform_options = "-platform=none " + spire
+    else:
+        jit_platform_options = "-platform={} -orc-runtime={}".format(
+            jit_platform, spire
+        )
+    config.substitutions.append(("%{jit-platform}", jit_platform_options))
 
 
 # %{cc} and %{cxx} compile C and C++ for the runtime's target. They default to
@@ -57,7 +93,6 @@ if llvm_jitlink:
 # clang-style options and target the runtime's target and sysroot without being
 # told to (use a wrapper script if necessary). Tests that use %{cc} or %{cxx}
 # must be gated on the orc-rt-cc or orc-rt-cxx feature respectively.
-target_is_apple = "apple" in config.target_triple.split("-")
 if config.orc_rt_sysroot:
     sysroot_option = (
         " -isysroot " if target_is_apple else " --sysroot="
