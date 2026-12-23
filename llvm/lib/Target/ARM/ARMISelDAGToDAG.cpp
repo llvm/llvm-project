@@ -24,6 +24,7 @@
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
@@ -1179,15 +1180,19 @@ ARMDAGToDAGISel::SelectThumbAddrModeImm5S(SDValue N, unsigned Scale,
   }
 
   // Split an offset too large for MOVS between ADDS and the scaled load or
-  // store. ADDS overwrites its input, so avoid introducing a copy of the base.
+  // store. ADDS overwrites its input. Outside the entry block, a register
+  // imported into this DAG may still be needed by a successor.
+  SDValue Ptr = N.getOperand(0);
   unsigned Offset = N.getConstantOperandVal(1);
   unsigned MaxOffset = 31 * Scale;
   if (Offset > 255 && Offset <= 255 + MaxOffset && N.hasOneUse() &&
-      N.getOperand(0).hasOneUse() && N.getOperand(1).hasOneUse() &&
-      N.getOperand(0).getOpcode() != ISD::FrameIndex) {
+      Ptr.hasOneUse() && N.getOperand(1).hasOneUse() &&
+      Ptr.getOpcode() != ISD::FrameIndex &&
+      (Ptr.getOpcode() != ISD::CopyFromReg ||
+       CurDAG->getBasicBlock()->isEntryBlock())) {
     SDLoc DL(N);
     SDValue Ops[] = {
-        CurDAG->getRegister(ARM::CPSR, MVT::i32), N.getOperand(0),
+        CurDAG->getRegister(ARM::CPSR, MVT::i32), Ptr,
         CurDAG->getTargetConstant(Offset - MaxOffset, DL, MVT::i32),
         getAL(CurDAG, DL), CurDAG->getRegister(0, MVT::i32)};
     Base = SDValue(CurDAG->getMachineNode(ARM::tADDi8, DL, MVT::i32, Ops), 0);

@@ -211,3 +211,68 @@ define i8 @load_byte_too_far(ptr %p) {
   %x = load i8, ptr %q, align 1
   ret i8 %x
 }
+
+; Both bases are still needed in the successor. Share the offset instead of
+; copying each base for a destructive add.
+define void @live_bases(ptr %a, ptr %b, i32 %n) {
+; CHECKV6M-LABEL: live_bases:
+; CHECKV6M:       @ %bb.0: @ %entry
+; CHECKV6M-NEXT:    cmp r2, #0
+; CHECKV6M-NEXT:    beq .LBB7_3
+; CHECKV6M-NEXT:  @ %bb.1: @ %first
+; CHECKV6M-NEXT:    movs r2, #91
+; CHECKV6M-NEXT:    lsls r2, r2, #2
+; CHECKV6M-NEXT:    ldr r3, [r0, r2]
+; CHECKV6M-NEXT:    cmp r3, #0
+; CHECKV6M-NEXT:    beq .LBB7_3
+; CHECKV6M-NEXT:  @ %bb.2: @ %second
+; CHECKV6M-NEXT:    ldr r2, [r1, r2]
+; CHECKV6M-NEXT:  .LBB7_3: @ %done
+; CHECKV6M-NEXT:    movs r2, #0
+; CHECKV6M-NEXT:    str r2, [r0]
+; CHECKV6M-NEXT:    str r2, [r1]
+; CHECKV6M-NEXT:    bx lr
+;
+; CHECKV7M-LABEL: live_bases:
+; CHECKV7M:       @ %bb.0: @ %entry
+; CHECKV7M-NEXT:    cmp r2, #0
+; CHECKV7M-NEXT:    ittt ne
+; CHECKV7M-NEXT:    ldrne.w r2, [r0, #364]
+; CHECKV7M-NEXT:    cmpne r2, #0
+; CHECKV7M-NEXT:    ldrne.w r2, [r1, #364]
+; CHECKV7M-NEXT:    movs r2, #0
+; CHECKV7M-NEXT:    str r2, [r0]
+; CHECKV7M-NEXT:    str r2, [r1]
+; CHECKV7M-NEXT:    bx lr
+;
+; CHECKV7A-LABEL: live_bases:
+; CHECKV7A:       @ %bb.0: @ %entry
+; CHECKV7A-NEXT:    cmp r2, #0
+; CHECKV7A-NEXT:    ittt ne
+; CHECKV7A-NEXT:    ldrne.w r2, [r0, #364]
+; CHECKV7A-NEXT:    cmpne r2, #0
+; CHECKV7A-NEXT:    ldrne.w r2, [r1, #364]
+; CHECKV7A-NEXT:    movs r2, #0
+; CHECKV7A-NEXT:    str r2, [r0]
+; CHECKV7A-NEXT:    str r2, [r1]
+; CHECKV7A-NEXT:    bx lr
+entry:
+  %skip = icmp eq i32 %n, 0
+  br i1 %skip, label %done, label %first
+
+first:
+  %pa = getelementptr i8, ptr %a, i32 364
+  %x = load volatile i32, ptr %pa, align 4
+  %zero = icmp eq i32 %x, 0
+  br i1 %zero, label %done, label %second
+
+second:
+  %pb = getelementptr i8, ptr %b, i32 364
+  %y = load volatile i32, ptr %pb, align 4
+  br label %done
+
+done:
+  store volatile i32 0, ptr %a, align 4
+  store volatile i32 0, ptr %b, align 4
+  ret void
+}
