@@ -87,12 +87,9 @@ built by default, so this option must be set explicitly.
 
 ## Limitations
 
-On Windows, libsycl has the following additional requirements:
-
-- It must be built with Microsoft Visual C++ or a compatible compiler, such as
-  `clang-cl`.
-- Both libsycl and the applications that link with it must use a DLL version of
-  the MSVC run-time library (`/MD` or `/MDd`).
+On Windows, both libsycl and the applications that link with it must use a DLL
+version of the MSVC run-time library (`/MD` or `/MDd`). CMake uses it by default
+when building libsycl.
 
 ## TODO for added SYCL classes
 
