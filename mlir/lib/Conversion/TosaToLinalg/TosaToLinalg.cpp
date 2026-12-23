@@ -2943,12 +2943,18 @@ public:
     if (!valuesTy || !resultTy)
       return rewriter.notifyMatchFailure(op, "unranked tensors not supported");
 
-    auto dynamicDims = inferDynamicDimsForGather(
-        rewriter, op.getLoc(), adaptor.getValues(), adaptor.getIndices());
-
     auto resultElementTy = resultTy.getElementType();
 
     auto loc = op.getLoc();
+
+    SmallVector<Value> dynamicDims;
+    if (resultTy.isDynamicDim(0))
+      dynamicDims.push_back(tensor::DimOp::create(rewriter, loc, input, 0));
+    if (resultTy.isDynamicDim(1))
+      dynamicDims.push_back(tensor::DimOp::create(rewriter, loc, indices, 1));
+    if (resultTy.isDynamicDim(2))
+      dynamicDims.push_back(tensor::DimOp::create(rewriter, loc, input, 2));
+
     auto emptyTensor =
         tensor::EmptyOp::create(rewriter, loc, resultTy.getShape(),
                                 resultElementTy, dynamicDims)
@@ -2977,24 +2983,6 @@ public:
         });
     rewriter.replaceOp(op, genericOp.getResult(0));
     return success();
-  }
-
-  static llvm::SmallVector<Value> inferDynamicDimsForGather(OpBuilder &builder,
-                                                            Location loc,
-                                                            Value values,
-                                                            Value indices) {
-    llvm::SmallVector<Value> results;
-
-    auto addDynamicDimension = [&](Value source, int64_t dim) {
-      auto sz = tensor::getMixedSize(builder, loc, source, dim);
-      if (auto dimValue = llvm::dyn_cast_if_present<Value>(sz))
-        results.push_back(dimValue);
-    };
-
-    addDynamicDimension(values, 0);
-    addDynamicDimension(indices, 1);
-    addDynamicDimension(values, 2);
-    return results;
   }
 };
 

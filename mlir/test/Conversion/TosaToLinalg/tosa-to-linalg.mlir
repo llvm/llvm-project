@@ -2218,6 +2218,29 @@ func.func @gather_float_all_dynamic(%arg0: tensor<?x?x?xf32>, %arg1: tensor<?x?x
 
 // -----
 
+// CHECK-LABEL: @gather_float_dyn_values_static_result
+func.func @gather_float_dyn_values_static_result(%arg0: tensor<1x2x?xf32>, %arg1: tensor<1x2xi32>) -> tensor<1x2x2xf32> {
+  // CHECK: %[[INIT:.+]] = tensor.empty() : tensor<1x2x2xf32>
+  // CHECK: linalg.generic {{.*}} outs(%[[INIT]] : tensor<1x2x2xf32>)
+  %0 = tosa.gather %arg0, %arg1 : (tensor<1x2x?xf32>, tensor<1x2xi32>) -> tensor<1x2x2xf32>
+  return %0 : tensor<1x2x2xf32>
+}
+
+// -----
+
+// CHECK-LABEL: @gather_float_static_values_dyn_result
+// CHECK-SAME: (%[[ARG0:[0-9a-zA-Z_]*]]
+func.func @gather_float_static_values_dyn_result(%arg0: tensor<1x2x2xf32>, %arg1: tensor<1x2xi32>) -> tensor<1x2x?xf32> {
+  // CHECK: %[[C2:.+]] = arith.constant 2 : index
+  // CHECK: %[[CHANNEL:.+]] = tensor.dim %[[ARG0]], %[[C2]]
+  // CHECK: %[[INIT:.+]] = tensor.empty(%[[CHANNEL]]) : tensor<1x2x?xf32>
+  // CHECK: linalg.generic {{.*}} outs(%[[INIT]] : tensor<1x2x?xf32>)
+  %0 = tosa.gather %arg0, %arg1 : (tensor<1x2x2xf32>, tensor<1x2xi32>) -> tensor<1x2x?xf32>
+  return %0 : tensor<1x2x?xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @gather_int
 // CHECK-SAME: (%[[ARG0:[0-9a-zA-Z_]*]]
 // CHECK-SAME:  %[[ARG1:[0-9a-zA-Z_]*]]
