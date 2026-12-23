@@ -1208,7 +1208,7 @@ define float @freeze_pseudo_fmin_extract(<4 x float> %x) nounwind {
 ; X86-LABEL: freeze_pseudo_fmin_extract:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %eax
-; X86-NEXT:    vminps {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vminss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
 ; X86-NEXT:    vmovss %xmm0, (%esp)
 ; X86-NEXT:    flds (%esp)
 ; X86-NEXT:    popl %eax
@@ -1216,7 +1216,7 @@ define float @freeze_pseudo_fmin_extract(<4 x float> %x) nounwind {
 ;
 ; X64-LABEL: freeze_pseudo_fmin_extract:
 ; X64:       # %bb.0:
-; X64-NEXT:    vminps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    vminss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; X64-NEXT:    retq
   %m = call <4 x float> @llvm.x86.sse.min.ps(<4 x float> %x, <4 x float> <float 1.0, float 2.0, float 3.0, float 4.0>)
   %f = freeze <4 x float> %m
@@ -1231,8 +1231,9 @@ define double @freeze_pseudo_fmax_extract(<2 x double> %x) nounwind {
 ; X86-NEXT:    movl %esp, %ebp
 ; X86-NEXT:    andl $-8, %esp
 ; X86-NEXT:    subl $8, %esp
-; X86-NEXT:    vmaxpd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
-; X86-NEXT:    vmovhpd %xmm0, (%esp)
+; X86-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; X86-NEXT:    vmaxsd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vmovsd %xmm0, (%esp)
 ; X86-NEXT:    fldl (%esp)
 ; X86-NEXT:    movl %ebp, %esp
 ; X86-NEXT:    popl %ebp
@@ -1240,8 +1241,8 @@ define double @freeze_pseudo_fmax_extract(<2 x double> %x) nounwind {
 ;
 ; X64-LABEL: freeze_pseudo_fmax_extract:
 ; X64:       # %bb.0:
-; X64-NEXT:    vmaxpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; X64-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; X64-NEXT:    vmaxsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; X64-NEXT:    retq
   %m = call <2 x double> @llvm.x86.sse2.max.pd(<2 x double> %x, <2 x double> <double 1.0, double 2.0>)
   %f = freeze <2 x double> %m
