@@ -309,10 +309,14 @@ SPIRVAuxDataHandler::findOrEmitOpTypeUInt32(SPIRV::ModuleAnalysisInfo &MAI) {
 }
 
 MCRegister
-SPIRVAuxDataHandler::findOrEmitOpTypeFloat(unsigned BitWidth,
+SPIRVAuxDataHandler::findOrEmitOpTypeFloat(const Type *Ty,
                                            SPIRV::ModuleAnalysisInfo &MAI) {
-  return MAI.findOrEmitType(SPIRV::OpTypeFloat,
-                            {MCOperand::createImm(BitWidth)},
+  SmallVector<MCOperand, 2> Operands = {
+      MCOperand::createImm(Ty->getPrimitiveSizeInBits()),
+  };
+  if (Ty->isBFloatTy())
+    Operands.push_back(MCOperand::createImm(SPIRV::FPEncoding::BFloat16KHR));
+  return MAI.findOrEmitType(SPIRV::OpTypeFloat, Operands,
                             [this](MCInst &Inst) { emitMCInst(Inst); });
 }
 
@@ -333,7 +337,7 @@ MCRegister SPIRVAuxDataHandler::emitConstant(const Constant *C,
     const auto *CF = cast<ConstantFP>(C);
     Bits = CF->getValueAPF().bitcastToAPInt();
     Opcode = SPIRV::OpConstantF;
-    TypeReg = findOrEmitOpTypeFloat(Bits.getBitWidth(), MAI);
+    TypeReg = findOrEmitOpTypeFloat(CF->getType(), MAI);
   }
 
   MCRegister Reg = MAI.getNextIDRegister();
