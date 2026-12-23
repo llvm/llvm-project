@@ -943,29 +943,26 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniS64, S64}, {{Sgpr64}, {Sgpr64}}})
       .Any({{DivS64, S64}, {{Vgpr64}, {Vgpr64}, SplitTo32SExtInReg}});
 
-  addRulesForGOpcs({G_ASSERT_ZEXT, G_ASSERT_SEXT}, Standard)
-      .Uni(S32, {{Sgpr32}, {Sgpr32, Imm}})
-      .Div(S32, {{Vgpr32}, {Vgpr32, Imm}})
-      .Uni(S64, {{Sgpr64}, {Sgpr64, Imm}})
-      .Div(S64, {{Vgpr64}, {Vgpr64, Imm}});
-
-  addRulesForGOpcs({G_ASSERT_ALIGN}, Standard)
-      .Uni(S32, {{Sgpr32}, {Sgpr32}})
-      .Div(S32, {{Vgpr32}, {Vgpr32}})
-      .Uni(S64, {{Sgpr64}, {Sgpr64}})
-      .Div(S64, {{Vgpr64}, {Vgpr64}})
-      .Any({{UniPtr32}, {{SgprPtr32}, {SgprPtr32}}})
-      .Any({{DivPtr32}, {{VgprPtr32}, {VgprPtr32}}})
-      .Any({{UniPtr64}, {{SgprPtr64}, {SgprPtr64}}})
-      .Any({{DivPtr64}, {{VgprPtr64}, {VgprPtr64}}});
+  addRulesForGOpcs({G_ASSERT_ZEXT, G_ASSERT_SEXT, G_ASSERT_ALIGN})
+      .Any({{UniBRC}, {{SgprBRC}, {SgprBRC}}})
+      .Any({{DivBRC}, {{VgprBRC}, {VgprBRC}}})
+      .Any({{UniS16}, {{Sgpr16}, {Sgpr16}}});
 
   // Atomic read-modify-write operations: result and value are always VGPR,
   // pointer varies by address space.
-  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_XCHG,
-                    G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-                    G_ATOMICRMW_MIN, G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN,
-                    G_ATOMICRMW_UMAX, G_ATOMICRMW_UINC_WRAP,
-                    G_ATOMICRMW_UDEC_WRAP, G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
+  addRulesForGOpcs({G_ATOMICRMW_XCHG})
+      .Any({{DivB32, P0, B32}, {{VgprB32}, {VgprP0, VgprB32}}})
+      .Any({{DivB64, P0, B64}, {{VgprB64}, {VgprP0, VgprB64}}})
+      .Any({{DivB32, P1, B32}, {{VgprB32}, {VgprP1, VgprB32}}})
+      .Any({{DivB64, P1, B64}, {{VgprB64}, {VgprP1, VgprB64}}})
+      .Any({{DivB32, P3, B32}, {{VgprB32}, {VgprP3, VgprB32}}})
+      .Any({{DivB64, P3, B64}, {{VgprB64}, {VgprP3, VgprB64}}});
+
+  addRulesForGOpcs({G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND,
+                    G_ATOMICRMW_OR, G_ATOMICRMW_XOR, G_ATOMICRMW_MIN,
+                    G_ATOMICRMW_MAX, G_ATOMICRMW_UMIN, G_ATOMICRMW_UMAX,
+                    G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP,
+                    G_ATOMICRMW_FMIN, G_ATOMICRMW_FMAX})
       .Any({{DivS32, P0, S32}, {{Vgpr32}, {VgprP0, Vgpr32}}})
       .Any({{DivS64, P0, S64}, {{Vgpr64}, {VgprP0, Vgpr64}}})
       .Any({{DivS32, P1, S32}, {{Vgpr32}, {VgprP1, Vgpr32}}})

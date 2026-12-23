@@ -35,9 +35,23 @@
 # RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/main_bar_foo.s -o %t/main_bar_foo.o
 # RUN: %lld -lSystem %t/libz.a %t/libx.a %t/main_bar_foo.o \
 # RUN:   -why_load -o %t/out4 | FileCheck %s --check-prefix=SAME-LEVEL
+# RUN: %lld -lSystem %t/main_bar_foo.o %t/libz.a %t/libx.a \
+# RUN:   -why_load -o %t/out5 | FileCheck %s --check-prefix=SAME-LEVEL
 
 # SAME-LEVEL:     _bar forced load of {{.*}}x.o
 # SAME-LEVEL-NOT: z.o
+
+## x2.o satisfies both _a and _b. f.o is then still needed for _d, and also
+## satisfies _e, so h.o is not loaded.
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/main_abde.s -o %t/main_abde.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/h.s -o %t/h.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/f.s -o %t/f.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-macos %t/x2.s -o %t/x2.o
+# RUN: %lld -lSystem %t/main_abde.o --start-lib %t/h.o %t/f.o %t/x2.o --end-lib \
+# RUN:   -why_load -o %t/out6 | FileCheck %s --check-prefix=IN-ORDER --implicit-check-not=h.o
+
+# IN-ORDER:      _a forced load of {{.*}}x2.o
+# IN-ORDER-NEXT: _d forced load of {{.*}}f.o
 
 #--- main.s
 .globl _main
@@ -85,4 +99,36 @@ _baz:
 _main:
   callq _bar
   callq _foo
+  ret
+
+#--- main_abde.s
+.globl _main
+_main:
+  callq _a
+  callq _b
+  callq _d
+  callq _e
+  ret
+
+#--- h.s
+.globl _e
+_e:
+  ret
+
+#--- f.s
+.globl _b, _d, _e
+.weak_definition _b
+_b:
+  ret
+_d:
+  ret
+_e:
+  ret
+
+#--- x2.s
+.globl _a, _b
+.weak_definition _b
+_a:
+  ret
+_b:
   ret

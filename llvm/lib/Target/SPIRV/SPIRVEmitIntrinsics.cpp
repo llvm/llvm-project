@@ -1377,15 +1377,15 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementType(Value *I,
   return IntegerType::getInt8Ty(I->getContext());
 }
 
-static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, Instruction *I,
+static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, const Value *V,
                                     Value *PointerOperand) {
   Type *PointeeTy = GR->findDeducedElementType(PointerOperand);
   if (PointeeTy && !isUntypedPointerTy(PointeeTy))
     return nullptr;
-  auto *PtrTy = dyn_cast<PointerType>(I->getType());
+  auto *PtrTy = dyn_cast<PointerType>(V->getType());
   if (!PtrTy)
-    return I->getType();
-  if (Type *NestedTy = GR->findDeducedElementType(I))
+    return V->getType();
+  if (Type *NestedTy = GR->findDeducedElementType(V))
     return getTypedPointerWrapper(NestedTy, PtrTy->getAddressSpace());
   return nullptr;
 }
@@ -1631,9 +1631,10 @@ void SPIRVEmitIntrinsicsImpl::deduceOperandElementType(
     Ops.push_back(std::make_pair(Ref->getPointerOperand(),
                                  StoreInst::getPointerOperandIndex()));
   } else if (auto *Ref = dyn_cast<AtomicCmpXchgInst>(I)) {
-    KnownElemTy = isPointerTy(I->getType())
-                      ? getAtomicElemTy(GR, I, Ref->getPointerOperand())
-                      : I->getType();
+    Value *ValOp = Ref->getNewValOperand();
+    KnownElemTy = isPointerTy(ValOp->getType())
+                      ? getAtomicElemTy(GR, ValOp, Ref->getPointerOperand())
+                      : ValOp->getType();
     if (!KnownElemTy)
       return;
     Incomplete = isTodoType(Ref->getPointerOperand());
@@ -2144,15 +2145,25 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitCallInst(CallInst &Call) {
 // Use a tip about rounding mode to create a decoration.
 void SPIRVEmitIntrinsicsImpl::useRoundingMode(ConstrainedFPIntrinsic *FPI,
                                               IRBuilder<> &B) {
-  // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
-  // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
-  if (FPI->getIntrinsicID() == Intrinsic::experimental_constrained_fdiv ||
-      FPI->getIntrinsicID() == Intrinsic::experimental_constrained_sqrt) {
+  switch (FPI->getIntrinsicID()) {
+  case Intrinsic::experimental_constrained_fptrunc:
+  case Intrinsic::experimental_constrained_sitofp:
+  case Intrinsic::experimental_constrained_uitofp:
+    break;
+  case Intrinsic::experimental_constrained_fdiv:
+  case Intrinsic::experimental_constrained_sqrt: {
+    // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
+    // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
     Type *ElemTy = FPI->getType()->getScalarType();
     if (!TM.getSubtargetImpl(*CurrF)->canUseExtension(
             SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) ||
         !(ElemTy->isHalfTy() || ElemTy->isFloatTy() || ElemTy->isDoubleTy()))
       return;
+    break;
+  }
+  default:
+    // No other operation accepts FPRoundingMode.
+    return;
   }
 
   std::optional<RoundingMode> RM = FPI->getRoundingMode();
