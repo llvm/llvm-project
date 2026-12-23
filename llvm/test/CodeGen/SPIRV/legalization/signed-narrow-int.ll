@@ -6,10 +6,10 @@
 
 ; SPIR-V (without sub-byte int extensions) widens sub-pow2 scalars to the next
 ; legal width by relabeling the LLT only, without inserting any sign-extension.
-; Sign-sensitive ops (icmp slt/sle/sgt/sge, ashr, sdiv, srem, sitofp) on such
-; operands would then read the sign bit at the wrong position. The pre-legalizer
-; must emit a sign-extend-in-register before the widening so the wide-width
-; signed op observes the correct sign bit.
+; Sign-sensitive ops (e.g. signed icmp, ashr, sdiv) on such operands would then
+; read the sign bit at the wrong position. The pre-legalizer must emit a
+; sign-extend-in-register before the widening so the wide-width signed op
+; observes the correct sign bit.
 
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#I16:]] = OpTypeInt 16 0
@@ -204,6 +204,23 @@ define spir_kernel void @abs_i4(i4 %x, ptr addrspace(1) %out) {
 define spir_kernel void @scmp_i4(i4 %x, i4 %y, ptr addrspace(1) %out) {
   %r = call i8 @llvm.scmp.i8.i4(i4 %x, i4 %y)
   store i8 %r, ptr addrspace(1) %out
+  ret void
+}
+
+; ----------------------------------------------------------------------------
+; scmp i32 with an i4 result: only the result is narrow, so it is masked but the
+; operands are not sign extended.
+; CHECK: OpFunction
+; CHECK: %[[#X_SCMP_RES:]] = OpFunctionParameter
+; CHECK: %[[#Y_SCMP_RES:]] = OpFunctionParameter
+; CHECK: OpFunctionParameter
+; CHECK: %[[#LT_SCMP_RES:]] = OpSLessThan %[[#]] %[[#X_SCMP_RES]] %[[#Y_SCMP_RES]]
+; CHECK: %[[#R_SCMP_RES:]] = OpSelect %[[#I8]] %[[#LT_SCMP_RES]]
+; CHECK: OpBitwiseAnd %[[#I8]] %[[#R_SCMP_RES]] %[[#K15]]
+define spir_kernel void @scmp_i4_result(i32 %x, i32 %y, ptr addrspace(1) %out) {
+  %r = call i4 @llvm.scmp.i4.i32(i32 %x, i32 %y)
+  %z = zext i4 %r to i32
+  store i32 %z, ptr addrspace(1) %out
   ret void
 }
 
