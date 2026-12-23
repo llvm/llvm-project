@@ -3979,9 +3979,10 @@ TEST_F(SymtabTest, TestConcurrentDeferredLoad) {
   }
 }
 
-// Used by LockModuleForDeferredLoad(). In builds without threads, the thread
-// pool runs tasks on the thread that waits for them, and its isWorkerThread()
-// is a fatal error, so IsThreadPoolWorkerThread() is always false.
+// IsThreadPoolWorkerThread() is true only on a thread pool worker.  In builds
+// without threads, the thread pool runs tasks on the thread that waits for
+// them, and its isWorkerThread() is a fatal error, so
+// IsThreadPoolWorkerThread() is always false.
 TEST_F(SymtabTest, TestIsThreadPoolWorkerThread) {
   std::call_once(TestUtilities::g_debugger_initialize_flag,
                  [] { Debugger::Initialize(nullptr); });
@@ -3999,8 +4000,10 @@ TEST_F(SymtabTest, TestIsThreadPoolWorkerThread) {
 
 // A thread that holds a module's mutex while it waits for a thread pool task
 // that loads the module's deferred symbols deadlocks with that task, see
-// Module::GetMutex(). A watchdog thread reports it while the worker waits,
-// rather than let it hang without a trace.
+// Module::GetMutex().  A watchdog thread reports it while the worker waits,
+// rather than let it hang without a trace.  The test's handler stands in for
+// the log, the warning and, in builds with assertions, the fatal error, so
+// those aren't tested here.
 TEST_F(SymtabTest, TestDeferredLoadDeadlockIsReported) {
 #if !LLVM_ENABLE_THREADS
   GTEST_SKIP() << "the thread pool has no workers without threads";
@@ -4035,7 +4038,8 @@ TEST_F(SymtabTest, TestDeferredLoadDeadlockIsReported) {
       << message;
   EXPECT_NE(message.find("Module::GetMutex()"), std::string::npos) << message;
 
-  // After the report, the worker goes on waiting. Let it have the mutex.
+  // With a handler, the worker goes on waiting after the report.  Let it have
+  // the mutex.
   module_lock.unlock();
   group.wait();
   EXPECT_TRUE(symtab->AreSymbolsLoaded());
@@ -4093,7 +4097,9 @@ TEST_F(SymtabTest, TestDeferredLoadOnWorkerWithoutDeadlock) {
       symtab->SymbolAtIndex(0);
     });
     // Hold the mutex for a while after the worker starts, so that it has to
-    // wait for it, but not while waiting for the worker.
+    // wait for it, but not while waiting for the worker.  A watchdog that
+    // didn't stop once the worker got the mutex would report at the 60 second
+    // timeout.
     ASSERT_EQ(worker_started.wait_for(std::chrono::seconds(60)),
               std::future_status::ready);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

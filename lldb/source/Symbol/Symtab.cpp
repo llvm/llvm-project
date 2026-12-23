@@ -1886,7 +1886,8 @@ void Symtab::LoadSymbols() {
 
 namespace {
 struct DeferredLoadDeadlockCheck {
-  // Builds with assertions are slower, and stop at the timeout.
+  // Builds with assertions are slower, and stop with a fatal error at the
+  // timeout, so give them longer.
 #ifdef NDEBUG
   static constexpr std::chrono::milliseconds g_default_timeout =
       std::chrono::seconds(60);
@@ -1922,11 +1923,11 @@ void Symtab::ResetDeferredLoadDeadlockCheckForTesting() {
 
 /// Locks \a module's mutex, to load its symbol table's deferred symbols.
 ///
-/// A Debugger::GetThreadPool() worker that loads deferred symbols deadlocks if
-/// another thread holds the module's mutex while waiting for the worker's
-/// task, see Module::GetMutex(). That only happens when the Bloom filter is
-/// cached, so report it rather than hang. Only a worker that can't lock the
-/// mutex for a long time reports a deadlock.
+/// A Debugger::GetThreadPool() worker deadlocks here if another thread holds
+/// the module's mutex while it waits for the worker's task, see
+/// Module::GetMutex().  Only modules with a cached Bloom filter get here, so
+/// rather than hang without a trace, a worker that can't lock the mutex for a
+/// long time reports a probable deadlock.  Other threads just wait.
 static std::unique_lock<std::recursive_mutex>
 LockModuleForDeferredLoad(Module &module) {
   std::unique_lock<std::recursive_mutex> lock(module.GetMutex(),
@@ -1943,7 +1944,8 @@ LockModuleForDeferredLoad(Module &module) {
       handler = check.handler;
     }
     // Block on the mutex rather than poll, so the worker wakes as soon as it is
-    // unlocked. A watchdog thread reports the deadlock.
+    // unlocked.  A watchdog thread reports a worker that is still waiting at
+    // the timeout.
     std::mutex watchdog_mutex;
     std::condition_variable watchdog_cv;
     bool locked = false;
@@ -1973,7 +1975,8 @@ LockModuleForDeferredLoad(Module &module) {
         return;
       }
       LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules), "{0}", message);
-      // Every worker that waits for the module reports it, so warn once.
+      // Every waiting worker logs its report, but warn the user only once per
+      // process, whichever the module.
       static std::once_flag warned;
       Debugger::ReportWarning(
           llvm::formatv("LLDB may be hung: a thread pool worker has waited {0} "

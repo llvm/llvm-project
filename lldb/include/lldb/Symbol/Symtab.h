@@ -401,17 +401,18 @@ public:
     EnsureSymbolsLoaded(caller);
   }
 
-  /// A thread pool worker (Debugger::GetThreadPool()) that waits for a module's
-  /// mutex to load its deferred symbols for 60 seconds (240 in builds with
-  /// assertions) has probably deadlocked with a thread that holds the mutex
-  /// while it waits for the worker, see Module::GetMutex(). A watchdog thread
-  /// reports the module in the logs and as a warning to every debugger. Builds
-  /// with assertions then call llvm::report_fatal_error(); other builds let the
-  /// worker wait.
-  ///
-  /// For tests: wait for \a timeout instead, and call \a handler with the
-  /// description, on the watchdog thread, instead of reporting it.
+  /// Make the watchdog for deferred loads wait \a timeout, and pass its
+  /// message to \a handler, on the watchdog thread, instead of reporting a
+  /// probable deadlock.  For tests.
   /// ResetDeferredLoadDeadlockCheckForTesting() restores the defaults.
+  ///
+  /// By default, a thread pool worker (Debugger::GetThreadPool()) that has
+  /// waited 60 seconds (240 in builds with assertions) for a module's mutex,
+  /// to load its deferred symbols, has probably deadlocked with a thread that
+  /// holds the mutex while it waits for the worker, see Module::GetMutex().
+  /// The watchdog logs each one, and warns every debugger once per process.
+  /// Builds with assertions then call llvm::report_fatal_error(); other
+  /// builds let the worker go on waiting.
   static void SetDeferredLoadDeadlockCheckForTesting(
       std::chrono::milliseconds timeout,
       std::function<void(llvm::StringRef message)> handler);
