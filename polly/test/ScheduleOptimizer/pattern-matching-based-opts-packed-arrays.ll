@@ -57,7 +57,7 @@
 
 ; The size argument follows the index width even with 64-bit pointers.
 ; SIZE32-LABEL: define internal void @kernel_gemm(
-; SIZE32:      %Packed_B = tail call ptr @malloc(i32 {{[1-9][0-9]*}})
+; SIZE32:      %Packed_B = tail call ptr @malloc(i32 4194304)
 ; SIZE32-NEXT: %Packed_A = tail call ptr @malloc(i32 196608)
 
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"

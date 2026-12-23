@@ -37,14 +37,16 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Verifier.h"
-#include "llvm/Support/CheckedArithmetic.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "isl/ast.h"
+#include <algorithm>
 #include <cassert>
+#include <optional>
 
 using namespace llvm;
 using namespace polly;
@@ -168,23 +170,36 @@ static void removeLifetimeMarkers(Region *R) {
   }
 }
 
-/// Return whether the heap array fits in the target's signed index type.
+/// Check that the allocation size fits both Polly's signed 64-bit arithmetic
+/// and the target's signed index type.
 static bool isHeapArraySizeRepresentable(const ScopArrayInfo &Array,
                                          const DataLayout &DL) {
   TypeSize ElemSize = DL.getTypeAllocSize(Array.getElementType());
-  if (ElemSize.isScalable())
+  if (ElemSize.isScalable()) {
+    POLLY_DEBUG(dbgs() << "Cannot allocate memory for scalable vectors\n");
     return false;
+  }
+
+  const uint64_t MaxSize = maxIntN(std::min(64u, DL.getIndexSizeInBits(0)));
   uint64_t Size = ElemSize.getFixedValue();
   for (unsigned I = 0; I < Array.getNumberOfDimensions(); ++I) {
-    const APInt &Dim =
-        cast<SCEVConstant>(Array.getDimensionSize(I))->getAPInt();
-    std::optional<uint64_t> Product =
-        checkedMulUnsigned(Size, Dim.getZExtValue());
-    if (!Product)
+    const auto *Dim =
+        dyn_cast_if_present<SCEVConstant>(Array.getDimensionSize(I));
+    std::optional<int64_t> Extent =
+        Dim ? Dim->getAPInt().trySExtValue() : std::nullopt;
+    if (!Extent || *Extent <= 0) {
+      POLLY_DEBUG(dbgs() << "Invalid extent for dimension " << I << " of "
+                         << Array.getName() << "\n");
       return false;
-    Size = *Product;
+    }
+    if (Size > MaxSize / *Extent) {
+      POLLY_DEBUG(dbgs() << "Allocation size for " << Array.getName()
+                         << " exceeds " << MaxSize << " bytes\n");
+      return false;
+    }
+    Size *= *Extent;
   }
-  return isUIntN(DL.getIndexSizeInBits(0) - 1, Size);
+  return true;
 }
 
 static bool generateCode(Scop &S, IslAstInfo &AI, LoopInfo &LI,

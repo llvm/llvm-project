@@ -1393,11 +1393,10 @@ void IslNodeBuilder::allocateNewArrays(BBPair StartExitBlocks) {
     // Build the array type from the innermost dimension outwards.
     for (int i = SAI->getNumberOfDimensions() - 1; i >= 0; i--) {
       auto *DimSize = SAI->getDimensionSize(i);
-      unsigned UnsignedDimSize = static_cast<const SCEVConstant *>(DimSize)
-                                     ->getAPInt()
-                                     .getLimitedValue();
+      uint64_t NumElements =
+          cast<SCEVConstant>(DimSize)->getAPInt().getLimitedValue();
 
-      NewArrayType = ArrayType::get(NewArrayType, UnsignedDimSize);
+      NewArrayType = ArrayType::get(NewArrayType, NumElements);
     }
 
     if (SAI->isOnHeap()) {

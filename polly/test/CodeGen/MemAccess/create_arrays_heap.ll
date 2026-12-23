@@ -1,13 +1,22 @@
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb -plugin-arg=Polly,-polly-print-scops '-passes=polly-custom<import-jscop>' -plugin-arg=Polly,-polly-print-import-jscop -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -disable-output < %s | FileCheck %s
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -S < %s | FileCheck %s --check-prefix=CODEGEN
-; RUN: opt %loadNPMPolly -mtriple=i386-unknown-linux-gnu -data-layout=e-p:32:32 \
-; RUN:   -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' \
-; RUN:   -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -verify-each -S < %s | \
-; RUN:   FileCheck %s --check-prefix=I386 --implicit-check-not=@malloc --implicit-check-not=polly.start
+; DEFINE: %{codegen} = opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb \
+; DEFINE:   '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-import-jscop-postfix=transformed \
+; DEFINE:   -plugin-arg=Polly,-polly-print-import-jscop -verify-each -S
+; RUN: %{codegen} < %s | FileCheck %s --check-prefix=CODEGEN
+; RUN: %{codegen} -mtriple=i386-unknown-linux-gnu -data-layout=e-p:32:32 < %s | \
+; RUN:   FileCheck %s --check-prefixes=I386,FALLBACK --implicit-check-not=@malloc --implicit-check-not=polly.start
 ;
-; E requires 432537600000 bytes. Keep the original loop on i386.
-; I386-LABEL: define void @create_arrays_heap(
-; I386: store double %mul, ptr %arrayidx12
+; E needs 2^63 bytes. Polly uses signed 64-bit sizes even with wider indices.
+; DEFINE: %{jscop} = create_arrays_heap___%for.cond1.preheader---%for.end18.jscop.transformed
+; RUN: mkdir -p %t
+; RUN: sed 's/"270336", "200000"/"1073741824", "1073741824"/' %S/%{jscop} > %t/%{jscop}
+; RUN: %{codegen} -data-layout=e-p:128:128 -plugin-arg=Polly,-polly-import-jscop-dir=%t < %s | \
+; RUN:   FileCheck %s --check-prefixes=WIDE,FALLBACK --implicit-check-not=@malloc --implicit-check-not=polly.start
+;
+; I386: double E[270336][200000]
+; WIDE: double E[1073741824][1073741824]
+; FALLBACK-LABEL: define void @create_arrays_heap(
+; FALLBACK: store double %mul, ptr %arrayidx12
 ;
 ; #define Ni 1056
 ; #define Nj 1056
@@ -34,7 +43,8 @@
 ; CHECK: double E[270336][200000]; // Element size 8
 ; CHECK: i64 F[270336]; // Element size 8
 ;
-; Allocate D and F with 270336 elements each and E with 270336 * 200000.
+; Allocate D and F with 270336 elements (2162688 bytes) each and E with
+; 270336 * 200000 elements (432537600000 bytes).
 ; CODEGEN: polly.start:
 ; CODEGEN: %D = tail call ptr @malloc(i64 2162688)
 ; CODEGEN: %E = tail call ptr @malloc(i64 432537600000)
