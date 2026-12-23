@@ -111,6 +111,35 @@ exit:
   ret i64 %r.next
 }
 
+; R and S are wider than the 64-bit pmpyw result: the high bits of S must be
+; kept, so the xor is done in i128.
+; CHECK-LABEL: define i128 @start128(
+; CHECK: [[M:%.*]] = call i64 @llvm.hexagon.M4.pmpyw(i32 %P, i32 %Q)
+; CHECK: [[Z:%.*]] = zext i64 [[M]] to i128
+; CHECK: xor i128 [[Z]], %S
+define i128 @start128(i32 %P, i32 %Q, i128 %S) {
+entry:
+  %conv = zext i32 %Q to i128
+  br label %for.body
+
+for.body:
+  %i = phi i32 [ 0, %entry ], [ %inc, %for.body ]
+  %r = phi i128 [ %S, %entry ], [ %r.next, %for.body ]
+  %bit = shl nuw i32 1, %i
+  %and = and i32 %bit, %P
+  %test = icmp eq i32 %and, 0
+  %ie = zext nneg i32 %i to i128
+  %shl = shl nuw nsw i128 %conv, %ie
+  %term = select i1 %test, i128 0, i128 %shl
+  %r.next = xor i128 %term, %r
+  %inc = add nuw nsw i32 %i, 1
+  %cont = icmp ne i32 %inc, 32
+  br i1 %cont, label %for.body, label %exit
+
+exit:
+  ret i128 %r.next
+}
+
 ; Inverse pmpy with a constant Q: R = ((P/Q).Q) + P. The "+ P" used to be
 ; missing, so this returned P instead of 0.
 ; CHECK-LABEL: define i32 @inv_constq(
@@ -190,6 +219,33 @@ for.body:
   %r.next = select i1 %test, i64 %r, i64 %term
   %inc = add nuw nsw i64 %i, 1
   %cont = icmp ult i64 %inc, 8
+  br i1 %cont, label %for.body, label %exit
+
+exit:
+  ret i64 %r.next
+}
+
+; Same in the InstCombine form: the pass gives up before rewriting the xor
+; into a select, so the loop is left unchanged.
+; CHECK-LABEL: define i64 @width64_xor(
+; CHECK-NOT: call i64 @llvm.hexagon.M4.pmpyw
+; CHECK: %term = select i1 %test, i64 0, i64 %shl
+; CHECK-NEXT: %r.next = xor i64 %term, %r
+define i64 @width64_xor(i64 %P, i64 %Q) {
+entry:
+  br label %for.body
+
+for.body:
+  %i = phi i64 [ 0, %entry ], [ %inc, %for.body ]
+  %r = phi i64 [ 0, %entry ], [ %r.next, %for.body ]
+  %bit = shl nuw i64 1, %i
+  %and = and i64 %bit, %P
+  %test = icmp eq i64 %and, 0
+  %shl = shl i64 %Q, %i
+  %term = select i1 %test, i64 0, i64 %shl
+  %r.next = xor i64 %term, %r
+  %inc = add nuw nsw i64 %i, 1
+  %cont = icmp ne i64 %inc, 8
   br i1 %cont, label %for.body, label %exit
 
 exit:

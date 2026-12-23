@@ -1569,12 +1569,17 @@ Value *PolynomialMultiplyRecognize::generate(BasicBlock::iterator At,
   Value *R = B.CreateCall(PMF, {P, Q});
 
   // The inverse pmpy is R = ((P+M)/Q).Q + (P+M). Otherwise each step is xored
-  // into R's start value, which is usually 0.
+  // into R's start value, which is usually 0. Xor in the wider type, so the
+  // high bits of an S wider than 64 bits are kept.
   Value *S =
       PV.Inv ? P0
              : cast<PHINode>(PV.R)->getIncomingValueForBlock(At->getParent());
-  if (!match(S, PatternMatch::m_Zero()))
-    R = B.CreateXor(R, B.CreateIntCast(S, R->getType(), false));
+  if (!match(S, PatternMatch::m_Zero())) {
+    Type *Ty =
+        S->getType()->getScalarSizeInBits() > 64 ? S->getType() : R->getType();
+    R = B.CreateXor(B.CreateIntCast(R, Ty, false),
+                    B.CreateIntCast(S, Ty, false));
+  }
 
   return R;
 }
@@ -1895,6 +1900,13 @@ bool PolynomialMultiplyRecognize::recognize() {
       continue;
     LLVM_DEBUG(dbgs() << "scanSelect(pre-scan): " << PE(C, SelI) << '\n');
     if (scanSelect(SelI, LoopB, EntryB, CIV, PV, true)) {
+      // Bail out before changing the IR where the pre-scan already knows
+      // enough. Converting to left shifts needs a compile-time iteration
+      // count, and pmpyw takes at most 32-bit operands (P has X's type).
+      if (PV.Left ? PV.X->getType()->getScalarSizeInBits() > 32 ||
+                        PV.Q->getType()->getScalarSizeInBits() > 32
+                  : PV.BTC != nullptr)
+        return false;
       FoundPreScan = true;
       if (SelI != SI) {
         Changed = true;
@@ -1912,9 +1924,6 @@ bool PolynomialMultiplyRecognize::recognize() {
   }
 
   if (!PV.Left) {
-    // Converting to left shifts needs a compile-time iteration count.
-    if (PV.BTC)
-      return false;
     // The right shift version actually only returns the higher bits of
     // the result (each iteration discards the LSB). If we want to convert it
     // to a left-shifting loop, the working data type must be at least as
