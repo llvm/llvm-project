@@ -9,12 +9,12 @@
 #include "../common/Fixtures.hpp"
 #include <OffloadAPI.h>
 #include <gtest/gtest.h>
-#include <memory>
-#include <thread>
-#include <vector>
 #include <llvm/ADT/SmallString.h>
 #include <llvm/Object/OffloadBinary.h>
 #include <llvm/Support/MemoryBuffer.h>
+#include <memory>
+#include <thread>
+#include <vector>
 
 using olIsValidBinaryTest = OffloadDeviceTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olIsValidBinaryTest);
