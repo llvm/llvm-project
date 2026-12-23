@@ -49,7 +49,14 @@ math_mpfr_test(name = "asinhf")
 
 math_mpfr_test(name = "asinpif")
 
-math_mpfr_test(name = "atan2")
+math_mpfr_test(
+    name = "atan2",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:atan2_double_eval",
+    ],
+)
 
 math_mpfr_test(name = "atan2f")
 

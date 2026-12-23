@@ -3400,6 +3400,10 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.atan2
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.atan2_double_eval
 )
 
 add_fp_unittest(

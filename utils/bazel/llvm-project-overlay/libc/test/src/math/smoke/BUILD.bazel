@@ -61,7 +61,13 @@ math_test(name = "asinpi")
 
 math_test(name = "asinpif16")
 
-math_test(name = "atan2")
+math_test(
+    name = "atan2",
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:atan2_double_eval",
+    ],
+)
 
 math_test(name = "atan2f")
 

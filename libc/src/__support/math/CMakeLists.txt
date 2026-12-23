@@ -272,7 +272,7 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.macros.attributes
-    libc.src.__support.macros.optimization
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -361,20 +361,45 @@ add_header_library(
 )
 
 add_header_library(
+  atan2_accurate_256
+  HDRS
+    atan2_accurate_256.h
+  DEPENDS
+    .atan_accurate_128
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.frac128
+    libc.src.__support.frac256
+    libc.src.__support.frac64
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.sign
+)
+
+add_header_library(
   atan2_double_eval
   HDRS
     atan2_double_eval.h
   DEPENDS
-    .atan_utils
+    .atan2_accurate_256
+    .atan2_utils
     libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
-    libc.src.__support.FPUtil.nearest_integer
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.big_int
     libc.src.__support.common
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.sign
 )
 
 add_header_library(
