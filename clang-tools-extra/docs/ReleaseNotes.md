@@ -323,6 +323,9 @@ infrastructure are described first, followed by tool-specific sections.
     instantiations, where the suggested `const` would break the move for
     instantiations with real move semantics.
 
+  - No longer diagnoses local variables referenced inside `decltype(...)`
+    expressions, where adding `const` changes the deduced type.
+
 - Improved {doc}`misc-explicit-constructor
   <clang-tidy/checks/misc/explicit-constructor>` check to respect C++20
   `explicit(false)` and dependent `explicit` specifiers on conversion
