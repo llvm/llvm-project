@@ -100,12 +100,6 @@
 ; AIX32-NEXT: declare i32 @__eqdf2(double, double) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__eqkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__eqsf2(float, float) [[NOMEM_ATTRS]]
-; AIX32-NEXT: declare double @__exp2_finite(double) [[ERRNO_ATTRS:#[0-9]+]]
-; AIX32-NEXT: declare float @__exp2f_finite(float) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__exp2l_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__exp_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare float @__expf_finite(float) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__expl_finite(double) [[ERRNO_ATTRS]]
 ; AIX32-NEXT: declare float @__extendbfsf2(bfloat) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare fp128 @__extenddfkf2(double) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare double @__extendhfdf2(half) [[NOMEM_ATTRS]]
@@ -215,15 +209,6 @@
 ; AIX32-NEXT: declare void @__llvm_memset_element_unordered_atomic_2(ptr writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; AIX32-NEXT: declare void @__llvm_memset_element_unordered_atomic_4(ptr writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; AIX32-NEXT: declare void @__llvm_memset_element_unordered_atomic_8(ptr writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
-; AIX32-NEXT: declare double @__log10_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare float @__log10f_finite(float) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__log10l_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__log2_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare float @__log2f_finite(float) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__log2l_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__log_finite(double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare float @__logf_finite(float) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare double @__logl_finite(double) [[ERRNO_ATTRS]]
 ; AIX32-NEXT: declare i64 @__lshrdi3(i64, i32) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare signext i16 @__lshrhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__lshrsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -254,13 +239,10 @@
 ; AIX32-NEXT: declare i32 @__popcountdi2(i64) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__popcountsi2(i32) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__popcountti2(i128) [[NOMEM_ATTRS]]
-; AIX32-NEXT: declare double @__pow_finite(double, double) [[ERRNO_ATTRS]]
-; AIX32-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; AIX32-NEXT: declare double @__powidf2(double, i32) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare fp128 @__powikf2(fp128, i32) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare ppc_fp128 @__powitf2(ppc_fp128, i32) [[NOMEM_ATTRS]]
-; AIX32-NEXT: declare double @__powl_finite(double, double) [[ERRNO_ATTRS]]
 ; AIX32-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; AIX32-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare fp128 @__subkf3(fp128, fp128) [[NOMEM_ATTRS]]
@@ -288,7 +270,7 @@
 ; AIX32-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__unordkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; AIX32-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
-; AIX32-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
+; AIX32-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; AIX32-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; AIX32-NEXT: declare fp128 @acosf128(fp128) [[ERRNO_ATTRS]]
 ; AIX32-NEXT: declare double @acosl(double) [[ERRNO_ATTRS]]
@@ -503,10 +485,10 @@
 ; AIX32-NEXT: attributes [[ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) }
 ; AIX32-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; AIX32-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
-; AIX32-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; AIX32-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; AIX32-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
 ; AIX32-NEXT: attributes [[NORETURN_ATTRS]] = { nofree noreturn nounwind }
+; AIX32-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; AIX32-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; AIX32-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; AIX32-NEXT: attributes [[FREE_ATTRS]] = { nounwind willreturn allockind("free") memory(argmem: readwrite, inaccessiblemem: readwrite) "alloc-family"="malloc" }
@@ -613,12 +595,6 @@
 ; AIX64-NEXT: declare i64 @__eqdf2(double, double) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare i64 @__eqkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare i64 @__eqsf2(float, float) [[NOMEM_ATTRS]]
-; AIX64-NEXT: declare double @__exp2_finite(double) [[ERRNO_ATTRS:#[0-9]+]]
-; AIX64-NEXT: declare float @__exp2f_finite(float) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__exp2l_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__exp_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare float @__expf_finite(float) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__expl_finite(double) [[ERRNO_ATTRS]]
 ; AIX64-NEXT: declare float @__extendbfsf2(bfloat) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare fp128 @__extenddfkf2(double) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare double @__extendhfdf2(half) [[NOMEM_ATTRS]]
@@ -728,15 +704,6 @@
 ; AIX64-NEXT: declare void @__llvm_memset_element_unordered_atomic_2(ptr writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]
 ; AIX64-NEXT: declare void @__llvm_memset_element_unordered_atomic_4(ptr writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]
 ; AIX64-NEXT: declare void @__llvm_memset_element_unordered_atomic_8(ptr writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]
-; AIX64-NEXT: declare double @__log10_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare float @__log10f_finite(float) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__log10l_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__log2_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare float @__log2f_finite(float) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__log2l_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__log_finite(double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare float @__logf_finite(float) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare double @__logl_finite(double) [[ERRNO_ATTRS]]
 ; AIX64-NEXT: declare i64 @__lshrdi3(i64, i32 signext) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare signext i16 @__lshrhi3(i16 signext, i32 signext) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare signext i32 @__lshrsi3(i32 signext, i32 signext) [[NOMEM_ATTRS]]
@@ -769,13 +736,10 @@
 ; AIX64-NEXT: declare signext i32 @__popcountdi2(i64) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare signext i32 @__popcountsi2(i32 zeroext) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare signext i32 @__popcountti2(i128) [[NOMEM_ATTRS]]
-; AIX64-NEXT: declare double @__pow_finite(double, double) [[ERRNO_ATTRS]]
-; AIX64-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; AIX64-NEXT: declare double @__powidf2(double, i32 signext) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare fp128 @__powikf2(fp128, i32 signext) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare float @__powisf2(float, i32 signext) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare ppc_fp128 @__powitf2(ppc_fp128, i32 signext) [[NOMEM_ATTRS]]
-; AIX64-NEXT: declare double @__powl_finite(double, double) [[ERRNO_ATTRS]]
 ; AIX64-NEXT: declare void @__stack_chk_fail() [[NORETURN_ATTRS:#[0-9]+]]
 ; AIX64-NEXT: declare double @__subdf3(double, double) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare fp128 @__subkf3(fp128, fp128) [[NOMEM_ATTRS]]
@@ -803,7 +767,7 @@
 ; AIX64-NEXT: declare i64 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare i64 @__unordkf2(fp128, fp128) [[NOMEM_ATTRS]]
 ; AIX64-NEXT: declare i64 @__unordsf2(float, float) [[NOMEM_ATTRS]]
-; AIX64-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
+; AIX64-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; AIX64-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; AIX64-NEXT: declare fp128 @acosf128(fp128) [[ERRNO_ATTRS]]
 ; AIX64-NEXT: declare double @acosl(double) [[ERRNO_ATTRS]]
@@ -1018,10 +982,10 @@
 ; AIX64-NEXT: attributes [[ARGMEM_READ_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: read) }
 ; AIX64-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; AIX64-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
-; AIX64-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; AIX64-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; AIX64-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
 ; AIX64-NEXT: attributes [[NORETURN_ATTRS]] = { nofree noreturn nounwind }
+; AIX64-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; AIX64-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; AIX64-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; AIX64-NEXT: attributes [[FREE_ATTRS]] = { nounwind willreturn allockind("free") memory(argmem: readwrite, inaccessiblemem: readwrite) "alloc-family"="malloc" }
