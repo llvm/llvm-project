@@ -614,6 +614,10 @@ struct XeGPUPeepHoleOptimizerPass final
       return;
     }
 
+    // The patterns read the temporary layouts of vector results.
+    if (!xegpu::recoverTemporaryLayouts(getOperation()))
+      return signalPassFailure();
+
     // Run array length optimization patterns first so that subsequent transpose
     // peephole patterns operate on the array-length-optimized tensor descs.
     {

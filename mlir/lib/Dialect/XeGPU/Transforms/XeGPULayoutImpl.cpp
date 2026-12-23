@@ -844,8 +844,22 @@ xegpu::DistributeLayoutAttr xegpu::inferInsertStridedSliceSourceLayout(
              (resLaneLayout.size() == 0 || resLaneLayout[i] == 1) &&
              "Leading dimensions being sliced off must not be distributed");
     }
-    return resLayout.dropDims(llvm::to_vector(llvm::seq<int64_t>(0, dimDiff)));
+    resLayout =
+        resLayout.dropDims(llvm::to_vector(llvm::seq<int64_t>(0, dimDiff)));
   }
+
+  // The inserted slice may be smaller than an instruction tile of the result.
+  // Shrink inst_data to fit it, but not below what the lanes hold.
+  SmallVector<int64_t> instData = resLayout.getEffectiveInstDataAsInt();
+  SmallVector<int64_t> laneLayout = resLayout.getEffectiveLaneLayoutAsInt();
+  SmallVector<int64_t> laneData = resLayout.getEffectiveLaneDataAsInt();
+  if (instData.empty() || laneLayout.empty() || laneData.empty())
+    return resLayout;
+  for (auto [dim, size] : llvm::enumerate(srcShape))
+    if (size % instData[dim] != 0)
+      resLayout = resLayout.setDimData(dim, /*sgData=*/-1,
+                                       laneLayout[dim] * laneData[dim],
+                                       /*laneData=*/-1);
   return resLayout;
 }
 
@@ -1772,7 +1786,7 @@ computeReductionLaneLayoutAndData(
 //                         interleave ratio so the source layout divides back
 //                         out.
 //   - InsertStridedSlice: clamp lane_data per dim to fit the inserted slice
-//                         (Lane kind only; sg/inst layouts unsupported).
+//                         (sg layouts unsupported).
 //===----------------------------------------------------------------------===//
 
 /// Helper function to set up subgroup layouts for DPAS operands A, B, and
@@ -1946,13 +1960,13 @@ xegpu::inferDpasABLayoutsFromCD(xegpu::LayoutKind layoutKind,
                     /*lane_layout=*/{}, /*lane_data=*/{}, cdLayout.getOrder()));
   }
 
-  if (layoutKind == xegpu::LayoutKind::InstData) {
+  SmallVector<int64_t> instDataCD = cdLayout.getEffectiveInstDataAsInt();
+  if (layoutKind == xegpu::LayoutKind::InstData && !instDataCD.empty()) {
     const auto *uArchInstruction =
         dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
             xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
     if (!uArchInstruction)
       return std::nullopt;
-    SmallVector<int64_t> instDataCD = cdLayout.getEffectiveInstDataAsInt();
     // A DPAS instruction is 2D, so every batch dim is tiled by 1.
     if (llvm::any_of(ArrayRef(instDataCD).drop_back(2),
                      [](int64_t size) { return size != 1; }))
@@ -1985,7 +1999,9 @@ xegpu::inferDpasABLayoutsFromCD(xegpu::LayoutKind layoutKind,
                     /*lane_layout=*/{}, /*lane_data=*/{}));
   }
 
-  if (layoutKind == xegpu::LayoutKind::Lane) {
+  if (layoutKind == xegpu::LayoutKind::Lane ||
+      layoutKind == xegpu::LayoutKind::InstData) {
+    // The C/D anchor has only lane fields.
     // The DPAS lane layouts depend only on the operand types, so the default
     // A / B layouts pair only with the native C/D lane layout.
     auto layouts =
@@ -2332,6 +2348,9 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
 
   assert(!consumerLaneLayout.empty() && !consumerLaneData.empty() &&
          "Expected consumer layout to have lane_layout and lane_data");
+  // A consumer that has only lane fields does not restrict the block.
+  if (consumerInstData.empty())
+    llvm::append_range(consumerInstData, dataShape);
 
   // vertical lane layout means that the blockload must be transposed
   // note scaleA on PVC has vertical lane layout even without transposed order
@@ -2362,6 +2381,21 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
     unsigned packingSize = hasTransform || hasTranspose
                                ? uArch->getGeneralPackedFormatBitSize()
                                : uArchInstruction->getPackedFormatBitSize();
+    // Some dpas_mx scales are too small for the packed element, so that no
+    // block load delivers their layout. Those are loaded in the consumer's.
+    auto useConsumerLayout = [&]() -> xegpu::DistributeLayoutAttr {
+      if (!isValidLaneLayout(dataShape, consumerLaneLayout, consumerLaneData))
+        return nullptr;
+      return consumerLayout.setInstData(
+          computeShapeRatio(dataShape, consumerInstData) ? consumerInstData
+                                                         : dataShape);
+    };
+    // The packing dim is too narrow, e.g. a 8x2 8-bit scale whose lanes run
+    // down the rows.
+    int64_t packedElems =
+        llvm::divideCeil(packingSize, elemTy.getIntOrFloatBitWidth());
+    if (dataShape[hasTransform ? rank - 2 : rank - 1] % packedElems != 0)
+      return useConsumerLayout();
     auto [laneLayout, laneData, order] = compute2DBlockIOLaneLayout(
         dataShape, subgroupSize, elemTy.getIntOrFloatBitWidth(), packingSize,
         hasTransform, hasTranspose);
@@ -2409,6 +2443,10 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
 
     auto instData = get2DBlockIOInstDataLayout(
         dataShape, elemTy, uArchInstruction, hasTransform, hasTranspose);
+    // Neither packing fits, e.g. a 2x16 8-bit scale.
+    if (!instData && dataShape.back() == subgroupSize &&
+        elemTy.getIntOrFloatBitWidth() < 16)
+      return useConsumerLayout();
     // Shape not realizable as a 2D-block instruction; let the caller report it.
     if (!instData)
       return nullptr;
@@ -2844,6 +2882,69 @@ xegpu::completeDpasMxLaneLayoutFromInstData(
                          bScaleLayout);
 }
 
+/// Adds `instData` to `layout`, which has only lane fields. If it is absent, or
+/// does not tile `dataShape` or fit the lanes, the whole op is one instruction
+/// tile.
+static xegpu::DistributeLayoutAttr
+addInstDataToLaneLayout(xegpu::DistributeLayoutAttr layout,
+                        ArrayRef<int64_t> dataShape,
+                        std::optional<SmallVector<int64_t>> instData) {
+  if (!layout || !layout.getEffectiveInstDataAsInt().empty() ||
+      layout.getEffectiveLaneLayoutAsInt().empty() ||
+      layout.getRank() != static_cast<int64_t>(dataShape.size()))
+    return layout;
+  if (instData && computeShapeRatio(dataShape, *instData) &&
+      isValidLaneLayout(*instData, layout.getEffectiveLaneLayoutAsInt(),
+                        layout.getEffectiveLaneDataAsInt()))
+    return layout.setInstData(*instData);
+  return layout.setInstData(dataShape);
+}
+
+xegpu::DistributeLayoutAttr xegpu::completeInstDataFromLaneLayout(
+    xegpu::DistributeLayoutAttr layout, ArrayRef<int64_t> dataShape,
+    Type elemTy,
+    const xegpu::uArch::BlockIOInstructionInterface *blockIOInstruction) {
+  SmallVector<int64_t> laneLayout = layout.getEffectiveLaneLayoutAsInt();
+  SmallVector<int64_t> laneData = layout.getEffectiveLaneDataAsInt();
+  int64_t rank = dataShape.size();
+  std::optional<SmallVector<int64_t>> instData;
+  if (!blockIOInstruction) {
+    instData = llvm::map_to_vector(
+        llvm::zip_equal(laneLayout, laneData),
+        [](auto fields) { return std::get<0>(fields) * std::get<1>(fields); });
+  } else if (rank >= 2 && static_cast<int64_t>(laneLayout.size()) == rank) {
+    bool transpose = laneLayout[rank - 2] > 1 && laneLayout[rank - 1] == 1;
+    bool transform = !transpose && laneData[rank - 2] > 1;
+    instData = get2DBlockIOInstDataLayout(dataShape, elemTy, blockIOInstruction,
+                                          transform, transpose);
+  }
+  return addInstDataToLaneLayout(layout, dataShape, std::move(instData));
+}
+
+std::optional<
+    std::tuple<xegpu::DistributeLayoutAttr, xegpu::DistributeLayoutAttr,
+               xegpu::DistributeLayoutAttr>>
+xegpu::completeDpasInstDataFromLaneLayout(xegpu::DistributeLayoutAttr aLayout,
+                                          xegpu::DistributeLayoutAttr bLayout,
+                                          xegpu::DistributeLayoutAttr cdLayout,
+                                          VectorType aTy, VectorType bTy,
+                                          VectorType cdTy,
+                                          const xegpu::uArch::uArch *uArch) {
+  const auto *uArchInstruction =
+      dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
+          xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+  if (!uArchInstruction)
+    return std::nullopt;
+  auto instData = getDpasInstDataLayouts(aTy, bTy, cdTy, uArchInstruction);
+  if (!instData)
+    return std::nullopt;
+  auto [instDataA, instDataB, instDataCD] = *instData;
+  return std::make_tuple(
+      addInstDataToLaneLayout(aLayout, aTy.getShape(), instDataA),
+      addInstDataToLaneLayout(bLayout, bTy.getShape(), instDataB),
+      addInstDataToLaneLayout(cdLayout, cdTy.getShape(), instDataCD));
+}
+
 /// Sets up layout for reduction operations by creating a SliceAttr for the
 /// result.
 ///
@@ -3062,15 +3163,15 @@ xegpu::setupReductionResultLayout(xegpu::LayoutKind layoutKind,
     assert(false &&
            "subgroup layout assignment not supported for reduction (op "
            "is not expected at this level).");
-  } else if (layoutKind == xegpu::LayoutKind::InstData) {
-    assert(false &&
-           "instData layout assignment not supported for reduction (op "
-           "is not expected at this level).");
-  } else if (layoutKind == xegpu::LayoutKind::Lane) {
+  } else {
     SmallVector<int64_t> laneLayout(1), laneData(1);
     laneLayout[0] = std::min(static_cast<int64_t>(subgroupSize), srcShape[0]);
     laneData[0] = 1;
-    srcLayout = buildLaneLayout(context, laneLayout, laneData);
+    srcLayout =
+        layoutKind == xegpu::LayoutKind::InstData
+            ? buildInstDataLayoutWithLane(context, /*instData=*/laneLayout,
+                                          laneLayout, laneData)
+            : buildLaneLayout(context, laneLayout, laneData);
   }
 
   auto result = xegpu::SliceAttr::get(context, srcLayout,
@@ -3088,7 +3189,8 @@ xegpu::setupReductionResultLayout(xegpu::LayoutKind layoutKind,
 ///
 /// Divisibility constraints per LayoutKind:
 ///   - Subgroup: sgData[innermost] % ratio == 0
-///   - InstData: instData[innermost] % (laneLayout[innermost] * ratio) == 0
+///   - InstData: laneData[innermost] % ratio == 0, if present, and
+///               instData[innermost] % (laneLayout[innermost] * ratio) == 0
 ///               (laneLayout falls back to subgroupSize if absent)
 ///   - Lane:     laneData[innermost] % ratio == 0
 static xegpu::DistributeLayoutAttr
@@ -3115,8 +3217,17 @@ adjustInnermostDimForDivisibility(xegpu::DistributeLayoutAttr consumerLayout,
     const int innermostDimLaneLayout = laneLayout.empty()
                                            ? uArch->getSubgroupSize()
                                            : laneLayout[innerMostDim];
+    // The source divides lane_data by `ratio` too, and an instruction tile
+    // holds whole lanes.
+    int64_t lanePack = ratio;
+    if (!laneData.empty()) {
+      laneDataValue = laneData[innerMostDim];
+      while ((laneDataValue <= bound) && (laneDataValue % ratio) != 0)
+        laneDataValue *= 2;
+      lanePack = laneDataValue;
+    }
     while ((instDataValue <= bound) &&
-           (instDataValue % (innermostDimLaneLayout * ratio) != 0))
+           (instDataValue % (innermostDimLaneLayout * lanePack) != 0))
       instDataValue *= 2;
     assert((bound % instDataValue) == 0 &&
            "bound, instData, and laneLayout for innermost must be 2^n!");
@@ -3415,16 +3526,14 @@ xegpu::setupShapeCastResultLayout(xegpu::LayoutKind layoutKind,
 }
 
 /// Sets up the result layout for an insert strided slice operation.
-/// Creates a result layout based on the specified layout kind (InstData or
-/// Lane).
+/// Clamps lane_data to what the inserted slice holds per lane; inst_data is
+/// kept (see inferInsertStridedSliceSourceLayout for the source's).
 xegpu::DistributeLayoutAttr xegpu::setupInsertStridedSliceResultLayout(
     xegpu::LayoutKind layoutKind, VectorType srcVectorTy,
     VectorType resVectorTy, xegpu::DistributeLayoutAttr consumerLayout,
     const xegpu::uArch::uArch *uArch) {
 
   xegpu::DistributeLayoutAttr requiredResLayout;
-  SmallVector<int64_t> consumerInstData =
-      consumerLayout.getEffectiveInstDataAsInt();
   SmallVector<int64_t> consumerLaneData =
       consumerLayout.getEffectiveLaneDataAsInt();
   SmallVector<int64_t> consumerLaneLayout =
@@ -3435,11 +3544,10 @@ xegpu::DistributeLayoutAttr xegpu::setupInsertStridedSliceResultLayout(
   requiredResLayout = consumerLayout;
   int srcRank = srcShape.size();
 
-  if (layoutKind == xegpu::LayoutKind::Subgroup ||
-      layoutKind == xegpu::LayoutKind::InstData) {
-    assert(false && "subgroup/instData layout assignment not supported for "
+  if (layoutKind == xegpu::LayoutKind::Subgroup) {
+    assert(false && "subgroup layout assignment not supported for "
                     "insertStridedSlice.");
-  } else if (layoutKind == xegpu::LayoutKind::Lane) {
+  } else if (!consumerLaneLayout.empty() && !consumerLaneData.empty()) {
     for (int dim = 0; dim < srcRank; dim++) {
       // A size-1 source dim is broadcast across the lanes of that dim.
       if (srcShape[dim] == 1) {

@@ -69,9 +69,10 @@ void buildPreGPUCommonPassPipeline(
 //===----------------------------------------------------------------------===//
 void buildGPUPassPipeline(OpPassManager &pm,
                           const mlir::gpu::GPUToXeVMPipelineOptions &options) {
-  xegpu::XeGPUPropagateLayoutOptions laneLayoutOptions;
-  laneLayoutOptions.indexBitWidth = options.use64bitIndex ? 64 : 32;
-  laneLayoutOptions.layoutKind = "lane";
+  // The inst_data level also assigns the lane layouts. They are kept on the
+  // anchor ops, from which later passes recover the layouts of other ops.
+  xegpu::XeGPUPropagateLayoutOptions instDataOptions;
+  instDataOptions.layoutKind = "inst";
   pm.addNestedPass<ModuleOp>(createCSEPass());
   if (options.enableVectorToXeGPU)
     pm.addNestedPass<gpu::GPUModuleOp>(createConvertVectorToXeGPU());
@@ -85,17 +86,19 @@ void buildGPUPassPipeline(OpPassManager &pm,
     pm.addNestedPass<gpu::GPUModuleOp>(createCSEPass());
     pm.addNestedPass<gpu::GPUModuleOp>(createLowerAffinePass());
     pm.addNestedPass<gpu::GPUModuleOp>(createCSEPass());
-    xegpu::XeGPUPropagateLayoutOptions instDataOptions;
-    instDataOptions.layoutKind = "inst";
     pm.addNestedPass<gpu::GPUModuleOp>(
-        xegpu::createXeGPUPropagateLayout(std::move(instDataOptions)));
+        xegpu::createXeGPUPropagateLayout(instDataOptions));
     pm.addNestedPass<gpu::GPUModuleOp>(xegpu::createXeGPUBlocking());
     pm.addNestedPass<gpu::GPUModuleOp>(createCSEPass());
   }
+  if (options.xegpuOpLevel == "subgroup") {
+    // Subgroup-level input already has instruction-sized ops, so it only needs
+    // the layouts, not the blocking.
+    pm.addNestedPass<gpu::GPUModuleOp>(
+        xegpu::createXeGPUPropagateLayout(std::move(instDataOptions)));
+  }
   if (options.xegpuOpLevel == "subgroup" ||
       options.xegpuOpLevel == "workgroup") {
-    pm.addNestedPass<gpu::GPUModuleOp>(
-        xegpu::createXeGPUPropagateLayout(std::move(laneLayoutOptions)));
     pm.addNestedPass<gpu::GPUModuleOp>(xegpu::createXeGPUPeepHoleOptimizer());
     pm.addNestedPass<gpu::GPUModuleOp>(createCSEPass());
     pm.addNestedPass<gpu::GPUModuleOp>(xegpu::createXeGPUSgToLaneDistribute());

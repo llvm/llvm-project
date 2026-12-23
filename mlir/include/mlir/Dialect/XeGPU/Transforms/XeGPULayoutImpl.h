@@ -536,6 +536,26 @@ completeDpasLaneLayoutFromInstData(DistributeLayoutAttr aLayout,
                                    VectorType aTy, VectorType bTy,
                                    VectorType cdTy, const uArch::uArch *uArch);
 
+/// Completes a user-provided anchor that has only lane fields with an inst_data
+/// that fits them: the largest block `blockIOInstruction` supports, or, for the
+/// scatter-style ops (null `blockIOInstruction`), what the lanes hold. If there
+/// is none, the whole op becomes one instruction tile. The lane fields are
+/// never changed.
+DistributeLayoutAttr completeInstDataFromLaneLayout(
+    DistributeLayoutAttr layout, ArrayRef<int64_t> dataShape, Type elemTy,
+    const xegpu::uArch::BlockIOInstructionInterface *blockIOInstruction);
+
+/// Like completeInstDataFromLaneLayout, but for the DPAS A/B/C-D anchors.
+/// Anchors that already have inst_data are kept. Returns nullopt if the uArch
+/// supports no matmul on the operand types.
+std::optional<std::tuple<DistributeLayoutAttr, DistributeLayoutAttr,
+                         DistributeLayoutAttr>>
+completeDpasInstDataFromLaneLayout(DistributeLayoutAttr aLayout,
+                                   DistributeLayoutAttr bLayout,
+                                   DistributeLayoutAttr cdLayout,
+                                   VectorType aTy, VectorType bTy,
+                                   VectorType cdTy, const uArch::uArch *uArch);
+
 /// Like completeDpasLaneLayoutFromInstData, but for dpas_mx: additionally
 /// re-derives the A_scale / B_scale layouts from the completed A / B layouts.
 std::optional<
