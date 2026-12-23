@@ -2179,10 +2179,8 @@ RISCVTargetLowering::getJumpConditionMergingParams(Instruction::BinaryOps Opc,
   // few instructions deep, so walk deeper than SelectionDAG::MaxRecursionDepth
   // and stop at PHI nodes to avoid following loop-carried dependencies.
   static constexpr unsigned MaxCondMergingDepsDepth = 32;
-  return {BaseCost,
-          CLOpts.br_merging_likely_bias,
-          CLOpts.br_merging_unlikely_bias,
-          MaxCondMergingDepsDepth,
+  return {BaseCost, CLOpts.br_merging_likely_bias,
+          CLOpts.br_merging_unlikely_bias, MaxCondMergingDepsDepth,
           /*StopAtPHI=*/true};
 }
 

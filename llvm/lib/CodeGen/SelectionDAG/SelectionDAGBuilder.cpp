@@ -2613,8 +2613,7 @@ SelectionDAGBuilder::EmitBranchForMergedCondition(const Value *Cond,
 static bool collectInstructionDeps(
     SmallMapVector<const Instruction *, bool, 8> *Deps, const Value *V,
     SmallMapVector<const Instruction *, bool, 8> *Necessary = nullptr,
-    unsigned Depth = 0,
-    unsigned MaxDepth = SelectionDAG::MaxRecursionDepth,
+    unsigned Depth = 0, unsigned MaxDepth = SelectionDAG::MaxRecursionDepth,
     bool StopAtPHI = false) {
   // By default, be conservative at the recursion limit.
   if (!StopAtPHI && Depth >= MaxDepth)
