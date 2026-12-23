@@ -282,6 +282,6 @@ jobs:
         # remove large directories before the post-job completed hook runs,
         # since actions/runner deletes RUNNER_TEMP synchronously before
         # reporting job completion.
-        if: always()
+        if: '!cancelled()'
         run: |
           rm -rf "${RUNNER_TEMP:?}/cmake-"* "${RUNNER_TEMP:?}/venv"
