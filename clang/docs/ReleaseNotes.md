@@ -704,6 +704,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed spurious `-Wimplicit-void-ptr-cast` warnings in C for parenthesized
   null pointer macros such as `(NULL)`. (#GH171874)
 
+- `-Wfortify-source` now diagnoses destination buffer-size mismatches in calls to
+  `read`, `pread`, `pread64`, `readlink`, `readlinkat`, and `getcwd` when the buffer
+  size and byte count are statically known. It also diagnoses source buffer
+  over-reads in `write`, `pwrite`, and `pwrite64`.
+
 - `-Wfortify-source` now diagnoses when `strlcat`, `__builtin_strlcat`, `strlcpy`, or
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
 
@@ -1088,6 +1093,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed diagnostic source ranges for empty delimited escape sequences and
   incomplete named universal character names.
 
+- Non-viable candidates for a call without an object argument, such as
+  `S::f(...)` naming static member functions, are now ordered by the quality of
+  their argument conversions, as candidates for free functions already were.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1211,6 +1220,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parsed as code when it came from a macro expansion.
 - Macros used in `#pragma clang fp` are now expanded in `-E` output.
   Previously the output could fail to compile.
+- Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
+  a module. (#GH255107)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1615,6 +1626,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+  
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
 
