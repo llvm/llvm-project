@@ -84,3 +84,29 @@ raw_ostream &MCInstReference::print(raw_ostream &OS) const {
   OS << ">";
   return OS;
 }
+
+std::optional<MCInstReference> MCInstReference::getSinglePredecessor() {
+  if (const RefInBB *Ref = tryGetRefInBB()) {
+    if (Ref->Index != 0)
+      return MCInstReference(*Ref->BB, Ref->Index - 1);
+
+    if (Ref->BB->pred_size() != 1)
+      return std::nullopt;
+
+    BinaryBasicBlock *PredBB = *Ref->BB->pred_begin();
+
+    // Skip a chain of empty basic blocks, if any.
+    while (PredBB->empty() && PredBB->pred_size() == 1)
+      PredBB = *PredBB->pred_begin();
+    if (PredBB->empty())
+      return std::nullopt;
+
+    return MCInstReference(*PredBB, *PredBB->rbegin());
+  }
+
+  const RefInBF &Ref = getRefInBF();
+  if (Ref.It == Ref.BF->instrs().begin())
+    return std::nullopt;
+
+  return MCInstReference(*Ref.BF, std::prev(Ref.It));
+}
