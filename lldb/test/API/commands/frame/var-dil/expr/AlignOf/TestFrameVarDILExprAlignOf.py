@@ -64,14 +64,6 @@ class TestFrameVarDILExprAlignOf(TestBase):
             "alignof(PackedWithAligned)", value=variable("packed_with_aligned_align")
         )
 
-        # Check typedefs that change the alignment
-        self.expect_var_path(
-            "alignof(Int32Align16)", value=variable("int32_align16_align")
-        )
-        self.expect_var_path(
-            "alignof(DoubleAlign1)", value=variable("double_align1_align")
-        )
-
         # Check enum type
         self.expect_var_path("alignof(Enum16)", value=variable("enum_align"))
 
@@ -96,3 +88,24 @@ class TestFrameVarDILExprAlignOf(TestBase):
 
         # Check that `alignof` variable is not shadowed
         self.expect_var_path("alignof + 1", value="7")
+
+    # LLVM only emits DW_AT_alignment on typedefs since DWARF 5.
+    @skipIf(dwarf_version=["<", "5"])
+    def test_alignof_typedef(self):
+        self.build()
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
+            self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
+        )
+        frame = thread.GetFrameAtIndex(0)
+
+        # Expected values are computed by the compiler in main.cpp.
+        def variable(name):
+            return frame.GetValueForVariablePath(name).GetValue()
+
+        # Check typedefs that change the alignment
+        self.expect_var_path(
+            "alignof(Int32Align16)", value=variable("int32_align16_align")
+        )
+        self.expect_var_path(
+            "alignof(DoubleAlign1)", value=variable("double_align1_align")
+        )
