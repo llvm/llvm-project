@@ -1295,7 +1295,7 @@ private:
         if (Addr != CurrentElem.Loc.Ptr)
           CurrentElem.Loc = CurrentElem.Loc.getWithNewPtr(Addr);
 
-      // Mark as cross-iteration of the pointer is not known loop-invariant.
+      // Mark as cross-iteration if the pointer is not known loop-invariant.
       if (!IsGuaranteedLoopInvariant(CurrentElem.Loc.Ptr)) {
         // TODO: Removing the size information is no longer necessary for
         // correctness. Currently only retained for compile-time reasons.
