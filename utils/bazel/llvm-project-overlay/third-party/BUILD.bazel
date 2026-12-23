@@ -107,6 +107,7 @@ cc_library_wrapper(
 bool_flag(
     name = "llvm_enable_zstd",
     build_setting_default = True,
+    scope = "target",
 )
 
 config_setting(
