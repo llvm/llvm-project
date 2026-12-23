@@ -10601,15 +10601,15 @@ multiclass avx512_convert_vector_to_mask<bits<8> opc, string OpcodeStr,
                                    AVX512VLVectorVTInfo VTInfo, Predicate prd> {
   let Predicates = [prd] in
     defm Z : convert_vector_to_mask_common <opc, VTInfo.info512, OpcodeStr,
-                                            WriteMaskMoveToGprZ>,
+                                            WriteVecMoveToMaskZ>,
                                             EVEX_V512;
 
   let Predicates = [prd, HasVLX] in {
     defm Z256 : convert_vector_to_mask_common<opc, VTInfo.info256, OpcodeStr,
-                                              WriteMaskMoveToGprY>,
+                                              WriteVecMoveToMaskY>,
                                               EVEX_V256;
     defm Z128 : convert_vector_to_mask_common<opc, VTInfo.info128, OpcodeStr,
-                                              WriteMaskMoveToGprX>,
+                                              WriteVecMoveToMaskX>,
                                                EVEX_V128;
   }
   let Predicates = [prd, NoVLX] in {
