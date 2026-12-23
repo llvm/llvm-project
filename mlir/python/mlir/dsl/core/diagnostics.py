@@ -18,7 +18,11 @@ class DiagId(Enum):
         "A runtime value is used where plain Python needs a true/false answer"
     )
     SCOPE_UNBOUND_NAME_IN_TRACE = "{function_name}: unbound name {var}"
+    TYPE_IMPLICIT_PROMOTION_UNSUPPORTED = (
+        "`{lhs}` and `{rhs}` have no common type: convert one explicitly"
+    )
     TYPE_INT_LITERAL_OUT_OF_RANGE = (
         "The Python integer {value} does not fit in `{type}`"
     )
+    TYPE_NO_CTYPE = "`{type}` has no C type: compiled code cannot take or return it"
     TYPE_RETURN_MISMATCH = "A traced function returns one DSL scalar or None, got {got}"

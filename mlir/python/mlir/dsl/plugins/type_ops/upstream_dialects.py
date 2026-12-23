@@ -5,8 +5,8 @@
 """The ``type_ops`` plugin over MLIR's upstream dialects.
 
 ``UpstreamDialectTypeOps(scalars=arith)`` has no dialect of its own: it routes
-each hook to a module that emits the ops of one dialect (``arith.py`` beside
-this file). Any module with the same functions can take that module's place.
+each hook to a module that emits the ops (``arith.py`` beside this file). Any
+module with the same functions can take that module's place.
 """
 
 from types import ModuleType

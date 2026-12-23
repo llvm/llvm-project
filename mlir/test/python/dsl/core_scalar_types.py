@@ -16,7 +16,31 @@ from mlir.dsl import (
 )
 from mlir.dsl.plugins.decorators.jit import func
 from mlir.dsl.plugins.type_ops import UpstreamDialectTypeOps, arith
-from mlir.dsl.types.typing import Boolean, Float32, Float64, Int32, Int64, Integer
+from mlir.dsl.types.typing import (
+    BFloat16,
+    Boolean,
+    Float,
+    Float16,
+    Float32,
+    Float64,
+    Float8E4M3FN,
+    Float8E5M2,
+    Float8E8M0FNU,
+    Int2,
+    Int4,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    Int128,
+    Integer,
+    TFloat32,
+    Uint8,
+    Uint16,
+    Uint32,
+    Uint64,
+    Uint128,
+)
 
 # ===----------------------------------------------------------------------===
 # ===----           sub-DSL Implementation                         ====----===
@@ -165,7 +189,7 @@ def truth(flag: Boolean, bit: Bit, x: Float64):
 # 1), also for a one-bit dtype declared signed.
 # CHECK-LABEL: func.func @truth(
 # CHECK-SAME: %[[FLAG:.+]]: i1, %[[BIT:.+]]: i1, %[[X:.+]]: f64) -> i32
-# CHECK: arith.cmpi ult, %[[FLAG]], %[[BIT]] : i1
+# CHECK: arith.cmpi ult, %[[FLAG]], %{{.+}} : i1
 # CHECK: arith.uitofp %[[BIT]] : i1 to f32
 # CHECK: arith.fptoui %[[X]] : f64 to i1
 # CHECK: arith.extui %[[FLAG]] : i1 to i32
@@ -174,21 +198,130 @@ truth(0.5, 1, 2.0)
 
 
 @jit
-def unsigned(a: Int32, x: Float64):
-    arith.cmp("lt", a.value, a.value, signed=False)
-    arith.fptoi(x.value, False, Int32.mlir_type)
-    arith.itofp(a.value, False, Float32.mlir_type)
-    arith.int_to_int(a.value, Int64, src_signed=False)
+def dtypes():
+    for family in (Integer, Float):
+        for dtype in family.__subclasses__():
+            if dtype.__module__ == Integer.__module__:
+                print("DTYPE:", dtype.__name__, dtype.width, dtype.mlir_type)
 
 
-# The type ops emit the unsigned op for an unsigned operand.
+# CHECK: DTYPE: Boolean 1 i1
+# CHECK-NEXT: DTYPE: Int2 2 i2
+# CHECK-NEXT: DTYPE: Int4 4 i4
+# CHECK-NEXT: DTYPE: Int8 8 i8
+# CHECK-NEXT: DTYPE: Int16 16 i16
+# CHECK-NEXT: DTYPE: Int32 32 i32
+# CHECK-NEXT: DTYPE: Int64 64 i64
+# CHECK-NEXT: DTYPE: Int128 128 i128
+# CHECK-NEXT: DTYPE: Uint8 8 i8
+# CHECK-NEXT: DTYPE: Uint16 16 i16
+# CHECK-NEXT: DTYPE: Uint32 32 i32
+# CHECK-NEXT: DTYPE: Uint64 64 i64
+# CHECK-NEXT: DTYPE: Uint128 128 i128
+# CHECK-NEXT: DTYPE: Float16 16 f16
+# CHECK-NEXT: DTYPE: BFloat16 16 bf16
+# CHECK-NEXT: DTYPE: TFloat32 32 tf32
+# CHECK-NEXT: DTYPE: Float32 32 f32
+# CHECK-NEXT: DTYPE: Float64 64 f64
+# CHECK-NEXT: DTYPE: Float8E5M2 8 f8E5M2
+# CHECK-NEXT: DTYPE: Float8E4M3 8 f8E4M3
+# CHECK-NEXT: DTYPE: Float8E4M3FN 8 f8E4M3FN
+# CHECK-NEXT: DTYPE: Float8E4M3B11FNUZ 8 f8E4M3B11FNUZ
+# CHECK-NEXT: DTYPE: Float8E3M4 8 f8E3M4
+# CHECK-NEXT: DTYPE: Float8E8M0FNU 8 f8E8M0FNU
+# CHECK-NEXT: DTYPE: Float8E5M3FNU 8 f8E5M3FNU
+# CHECK-NEXT: DTYPE: Float8E5M2FNUZ 8 f8E5M2FNUZ
+# CHECK-NEXT: DTYPE: Float8E4M3FNUZ 8 f8E4M3FNUZ
+# CHECK-NEXT: DTYPE: Float6E2M3FN 6 f6E2M3FN
+# CHECK-NEXT: DTYPE: Float6E3M2FN 6 f6E3M2FN
+# CHECK-NEXT: DTYPE: Float4E2M1FN 4 f4E2M1FN
+dtypes()
+
+
+@jit
+def unsigned(a: Uint32, b: Int32, x: Float64):
+    a < b
+    Uint32(x)
+    Float32(a)
+    Int64(a) + Int64(b)
+    Uint64(b)
+
+
+# An unsigned dtype has the signless MLIR type and the unsigned ops. Only signed
+# to signed extends the sign.
 # CHECK-LABEL: func.func @unsigned(
-# CHECK-SAME: %[[A:.+]]: i32, %[[X:.+]]: f64)
-# CHECK: arith.cmpi ult, %[[A]], %[[A]] : i32
+# CHECK-SAME: %[[A:.+]]: i32, %[[B:.+]]: i32, %[[X:.+]]: f64)
+# CHECK: arith.cmpi ult, %[[A]], %[[B]] : i32
 # CHECK: arith.fptoui %[[X]] : f64 to i32
 # CHECK: arith.uitofp %[[A]] : i32 to f32
-# CHECK: arith.extui %[[A]] : i32 to i64
-unsigned(1, 2.0)
+# CHECK: %[[WA:.+]] = arith.extui %[[A]] : i32 to i64
+# CHECK: %[[WB:.+]] = arith.extsi %[[B]] : i32 to i64
+# CHECK: arith.addi %[[WA]], %[[WB]] : i64
+# CHECK: arith.extui %[[B]] : i32 to i64
+unsigned(1, 2, 3.0)
+
+
+@jit
+def float_casts(h: Float16, b: BFloat16, f: Float8E4M3FN, s: Float32):
+    h * b
+    Float8E5M2(f)
+    Float8E4M3FN(s)
+    Float8E8M0FNU(s)
+
+
+# `arith.truncf` only narrows: floats of one width convert through f32. A
+# conversion to f8E8M0FNU rounds up.
+# CHECK-LABEL: func.func @float_casts(
+# CHECK-SAME: %[[H:.+]]: f16, %[[B:.+]]: bf16, %[[F:.+]]: f8E4M3FN, %[[S:.+]]: f32)
+# CHECK: %[[WB:.+]] = arith.extf %[[B]] : bf16 to f32
+# CHECK: %[[HB:.+]] = arith.truncf %[[WB]] : f32 to f16
+# CHECK: arith.mulf %[[H]], %[[HB]] : f16
+# CHECK: %[[WF:.+]] = arith.extf %[[F]] : f8E4M3FN to f32
+# CHECK: arith.truncf %[[WF]] : f32 to f8E5M2
+# CHECK: arith.truncf %[[S]] : f32 to f8E4M3FN
+# CHECK: arith.truncf %[[S]] upward : f32 to f8E8M0FNU
+float_casts(1.0, 2.0, 3.0, 4.0)
+
+
+@jit
+def through_f32(t: TFloat32, b: BFloat16, i: Uint32):
+    TFloat32(b)
+    Int32(t)
+    Int32(b)
+    BFloat16(i)
+    TFloat32(i)
+
+
+# A tf32 converts as the f32 of the same bits, an integer to or from bf16
+# through f32.
+# CHECK-LABEL: func.func @through_f32(
+# CHECK-SAME: %[[T:.+]]: tf32, %[[B:.+]]: bf16, %[[I:.+]]: i32)
+# CHECK: %[[F:.+]] = arith.extf %[[B]] : bf16 to f32
+# CHECK: %[[BITS:.+]] = arith.bitcast %[[F]] : f32 to i32
+# CHECK: builtin.unrealized_conversion_cast %[[BITS]] : i32 to tf32
+# CHECK: %[[TBITS:.+]] = builtin.unrealized_conversion_cast %[[T]] : tf32 to i32
+# CHECK: %[[TF:.+]] = arith.bitcast %[[TBITS]] : i32 to f32
+# CHECK: arith.fptosi %[[TF]] : f32 to i32
+# CHECK: %[[BF:.+]] = arith.extf %[[B]] : bf16 to f32
+# CHECK: arith.fptosi %[[BF]] : f32 to i32
+# CHECK: %[[IF:.+]] = arith.uitofp %[[I]] : i32 to f32
+# CHECK: arith.truncf %[[IF]] : f32 to bf16
+# CHECK: %[[IT:.+]] = arith.uitofp %[[I]] : i32 to f32
+# CHECK: %[[IBITS:.+]] = arith.bitcast %[[IT]] : f32 to i32
+# CHECK: builtin.unrealized_conversion_cast %[[IBITS]] : i32 to tf32
+through_f32(1.0, 2.0, 3)
+
+
+@jit
+def wide_constants(a: Uint64, b: Int128):
+    a + Uint64(2**64 - 1)
+    b + 2**40 * Int128(2**60)
+
+
+# CHECK-LABEL: func.func @wide_constants(
+# CHECK: arith.constant -1 : i64
+# CHECK: arith.constant 1267650600228229401496703205376 : i128
+wide_constants(1, 2)
 
 
 @jit
@@ -308,6 +441,32 @@ print(
     Int32(1) == "one",
 )
 # CHECK: FOLD: 8 -2147483648 3.5 -3 True Boolean Int64 Float64 True -3 False
+print("SIGNED:", *(dtype(-1) for dtype in (Int2, Int4, Int8, Int16, Int128)))
+# CHECK: SIGNED: -1 -1 -1 -1 -1
+print("UNSIGNED:", *(dtype(-1) for dtype in (Uint8, Uint16, Uint128, Bit)))
+# CHECK: UNSIGNED: 255 65535 340282366920938463463374607431768211455 1
+print("WRAP:", Uint8(200) + Uint8(100), Int8(200), Uint64(1) + (2**64 - 1))
+# CHECK: WRAP: 44 -56 0
+# No C cast exists to 4 bits: the Python value is kept until it is emitted.
+print("KEPT:", Int4(Int32(100)), Int4(100))
+# CHECK: KEPT: 100 4
+
+
+def common(*pairs):
+    return " ".join(type(a(1) + b(1)).__name__ for a, b in pairs)
+
+
+# The wider integer wins, the unsigned one at equal width.
+print("INT:", common((Int8, Int16), (Int32, Uint32), (Int64, Uint32), (Int8, Uint16)))
+# CHECK: INT: Int16 Uint32 Int64 Uint16
+# An integer narrower than the float converts to it, another one to the IEEE
+# float of its own width.
+print("INT, FLOAT:", common((Int8, BFloat16), (Int16, BFloat16), (Uint32, Float16)))
+# CHECK: INT, FLOAT: BFloat16 Float16 Float32
+print(
+    "FLOAT:", common((BFloat16, Float16), (TFloat32, Float32), (Float8E5M2, BFloat16))
+)
+# CHECK: FLOAT: Float16 Float32 BFloat16
 
 
 # ===----------------------------------------------------------------------===
@@ -405,6 +564,11 @@ expect_error("VARIADIC_KEYWORD", lambda: variadic(1, bias="0.5"))
 expect_error("ABSTRACT", lambda: Integer(1))
 expect_error("ARG_RANGE", lambda: int_ops(2**31, 3))
 expect_error("LITERAL_RANGE", lambda: Int32(1) + 2**64)
+expect_error("UNSIGNED_RANGE", lambda: unsigned(-1, 2, 3.0))
+expect_error("NARROW_FLOATS", lambda: Float8E5M2(1) + Float8E4M3FN(1))
+expect_error("NARROW_FLOAT_INT", lambda: Float8E5M2(1) + Int8(1))
+expect_error("NARROWER_INT", lambda: Float8E5M2(1) + True)
+expect_error("WIDE_INT_FLOAT", lambda: Int128(1) + Float64(1))
 expect_error("NOT_NUMERIC", lambda: Int32("2"))
 expect_error("BRANCH", lambda: branch(1))
 expect_error("NO_RESULT", lambda: no_result(1))
@@ -425,6 +589,11 @@ expect_error("NOT_TYPE_OPS", lambda: PluginSet(type_ops=func.Jit()))
 # CHECK-NEXT: ABSTRACT DSLRuntimeError
 # CHECK-NEXT: ARG_RANGE TYPE_INT_LITERAL_OUT_OF_RANGE
 # CHECK-NEXT: LITERAL_RANGE TYPE_INT_LITERAL_OUT_OF_RANGE
+# CHECK-NEXT: UNSIGNED_RANGE TYPE_INT_LITERAL_OUT_OF_RANGE
+# CHECK-NEXT: NARROW_FLOATS TYPE_IMPLICIT_PROMOTION_UNSUPPORTED
+# CHECK-NEXT: NARROW_FLOAT_INT TYPE_IMPLICIT_PROMOTION_UNSUPPORTED
+# CHECK-NEXT: NARROWER_INT TYPE_IMPLICIT_PROMOTION_UNSUPPORTED
+# CHECK-NEXT: WIDE_INT_FLOAT TYPE_IMPLICIT_PROMOTION_UNSUPPORTED
 # CHECK-NEXT: NOT_NUMERIC ARG_NOT_NUMERIC
 # CHECK-NEXT: BRANCH PHASE_DYNAMIC_TO_STATIC_BOOL
 # CHECK-NEXT: NO_RESULT TYPE_RETURN_MISMATCH

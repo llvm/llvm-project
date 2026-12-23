@@ -52,8 +52,8 @@ class OpEmitter:
         return self._unsupported("cmp")
 
     def cvtf(self, *args: Any, **kwargs: Any) -> Any:
-        """Runs when a traced float converts to a float type of another width.
-        Return ``src`` converted to ``res_elem_type``."""
+        """Runs when a traced float converts to another float type. Return
+        ``src`` converted to ``res_elem_type``."""
         return self._unsupported("cvtf")
 
     def fptoi(self, *args: Any, **kwargs: Any) -> Any:
@@ -67,8 +67,8 @@ class OpEmitter:
         return self._unsupported("itofp")
 
     def int_to_int(self, *args: Any, **kwargs: Any) -> Any:
-        """Runs when a traced integer converts to an integer dtype of another
-        width. Return ``a`` converted to the type of ``dst_elem_type``."""
+        """Runs when a traced integer converts to another integer dtype. Return
+        ``a`` converted to the type of ``dst_elem_type``."""
         return self._unsupported("int_to_int")
 
 

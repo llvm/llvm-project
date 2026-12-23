@@ -54,13 +54,30 @@ type, or given a DSL value at the call, is a function argument; any other
 argument still specializes the trace. Operators on DSL values emit the ops the
 plugin chooses, and the scalar the body returns is the function result.
 
-The types are `Boolean`, `Int32`, `Int64`, `Float32` and `Float64`, with `+`,
-`-`, `*`, the comparisons and the conversions between them (`Float32(a)`). A
-Python number combined with a DSL value is a `Boolean`, an `Int32` (`Int64` when it
-does not fit) or a `Float32`. Operands of different types convert to the wider
-one; an integer combined with a float converts to the float of the wider width
-(`Int64 + Float32` is `Float64`). Operands that are both Python values fold in
-Python, a `Float32` at double precision.
+The types, in `mlir.dsl.types.typing`:
+
+*   `Boolean`
+*   `Int2`, `Int4`, `Int8`, `Int16`, `Int32`, `Int64`, `Int128`
+*   `Uint8`, `Uint16`, `Uint32`, `Uint64`, `Uint128`
+*   `Float16`, `BFloat16`, `TFloat32`, `Float32`, `Float64`
+*   the 8-, 6- and 4-bit floats of MLIR, such as `Float8E4M3FN`
+
+They have `+`, `-`, `*`, the comparisons and the conversions between them
+(`Float32(a)`). A signed and an unsigned type share the signless MLIR type; the
+DSL type chooses the op (`arith.cmpi slt` or `ult`). Operands that are both
+Python values fold in Python, a float at double precision.
+
+A Python number combined with a DSL value is a `Boolean`, an `Int32` (`Int64`
+when it does not fit) or a `Float32`. Operands of different types convert to one
+type:
+
+*   Two integers: the wider one, or the unsigned one at equal width.
+*   An integer and a float: the float if it is wider, else the IEEE float of the
+    integer's width (`Int64 + Float32` is `Float64`).
+*   Two floats: the wider one, or the IEEE one at equal width.
+*   No operator converts to a float below 16 or above 64 bits
+    (`Float8E5M2 + Float8E4M3`, `Int128 + Float32` are errors): convert one
+    operand explicitly.
 
 An annotation converts the argument at a call from Python; the annotation of
 `*args` or `**kwargs` converts each value. A Python integer that does not fit

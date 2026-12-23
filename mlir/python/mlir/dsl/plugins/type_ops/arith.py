@@ -14,7 +14,8 @@ the dtype as ``signed``; ``None`` (a float, or unknown) reads as signed.
 from typing import Any
 
 from .... import ir
-from ....dialects import arith
+from ....dialects import arith, builtin
+from ....extras import types as T
 
 
 def _is_float_value(v: ir.Value) -> bool:
@@ -33,7 +34,10 @@ def const(value: Any, ty: Any) -> ir.Value:
     mlir_type = ty.mlir_type
     if isinstance(mlir_type, ir.FloatType):
         return arith.constant(mlir_type, float(value))
-    return arith.constant(mlir_type, int(value))
+    value = int(value)
+    if value >= 1 << (ty.width - 1):  # the bindings read 64 bits as signed
+        value -= 1 << ty.width
+    return arith.constant(mlir_type, value)
 
 
 def add(lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None) -> ir.Value:
@@ -77,14 +81,29 @@ def cmp(
 
 
 def cvtf(src: ir.Value, res_elem_type: ir.Type) -> ir.Value:
-    """Convert a float to a float type of another width."""
+    """Convert a float to another float type."""
+    if res_elem_type == src.type:
+        return src
+    # A tf32 is the f32 of the same bits: LLVM has no such type.
+    if src.type == T.tf32():
+        bits = builtin.unrealized_conversion_cast([T.i32()], [src])
+        return cvtf(arith.bitcast(T.f32(), bits), res_elem_type)
+    if res_elem_type == T.tf32():
+        bits = arith.bitcast(T.i32(), cvtf(src, T.f32()))
+        return builtin.unrealized_conversion_cast([res_elem_type], [bits])
     if res_elem_type.width > src.type.width:
         return arith.extf(res_elem_type, src)
-    return arith.truncf(res_elem_type, src)
+    if res_elem_type.width == src.type.width:
+        src = arith.extf(T.f32(), src)  # truncf only narrows
+    # f8E8M0FNU has no mantissa: a scale rounds up.
+    upward = arith.RoundingMode.upward if res_elem_type == T.f8E8M0FNU() else None
+    return arith.truncf(res_elem_type, src, roundingmode=upward)
 
 
 def fptoi(src: ir.Value, signed: bool | None, res_elem_type: ir.Type) -> ir.Value:
     """Convert a float to an integer type of the signedness ``signed``."""
+    if src.type in (T.bf16(), T.tf32()):
+        src = cvtf(src, T.f32())
     if _is_unsigned(signed, res_elem_type):
         return arith.fptoui(res_elem_type, src)
     return arith.fptosi(res_elem_type, src)
@@ -92,6 +111,8 @@ def fptoi(src: ir.Value, signed: bool | None, res_elem_type: ir.Type) -> ir.Valu
 
 def itofp(src: ir.Value, signed: bool | None, res_elem_type: ir.Type) -> ir.Value:
     """Convert an integer of the signedness ``signed`` to a float type."""
+    if res_elem_type in (T.bf16(), T.tf32()):
+        return cvtf(itofp(src, signed, T.f32()), res_elem_type)
     if _is_unsigned(signed, src.type):
         return arith.uitofp(res_elem_type, src)
     return arith.sitofp(res_elem_type, src)
@@ -101,12 +122,12 @@ def int_to_int(
     a: ir.Value, dst_elem_type: Any, *, src_signed: bool | None = None
 ) -> ir.Value:
     """Convert an integer of the signedness ``src_signed`` to the integer
-    dtype ``dst_elem_type``."""
+    dtype ``dst_elem_type``. Only signed to signed extends the sign."""
     dst_mlir_type = dst_elem_type.mlir_type
     if dst_elem_type.width == a.type.width:
         return a
     if dst_elem_type.width < a.type.width:
         return arith.trunci(dst_mlir_type, a)
-    if _is_unsigned(src_signed, a.type):
+    if _is_unsigned(src_signed, a.type) or not dst_elem_type.signed:
         return arith.extui(dst_mlir_type, a)
     return arith.extsi(dst_mlir_type, a)
