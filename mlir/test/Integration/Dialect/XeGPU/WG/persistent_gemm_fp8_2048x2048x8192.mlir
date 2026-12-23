@@ -4,11 +4,12 @@
 // RUN-DISABLED:     --shared-libs=%mlir_runner_utils --shared-libs=%mlir_c_runner_utils \
 // RUN-DISABLED:     --entry-point-result=void
 // XFAIL: *
-// TODO: Remove XFAIL once workgroup split barriers (#254303) and prepacked B
-// lowering (see below) are available on main.
-// Prepacked B: #250310 and its FP8 follow-up.
+// TODO: Remove XFAIL once workgroup split barriers (#254303), wide-vector
+// extract narrowing (#250730), and 32-bit widening of 64-byte block loads
+// (#255814) are available on main.
 
-// Persistent 2048x2048x8192 MXFP8 (E5M2) workgroup GEMM.
+// Persistent 2048x2048x8192 MXFP8 (E5M2) workgroup GEMM using a 2D physical
+// panel-stacked B memref with shape_cast/transpose to logical [K, N].
 // The host packs B before launch and verifies the result against an f32
 // reference rounded to BF16.
 
@@ -24,7 +25,7 @@
 #a_pf = #xegpu.layout<sg_layout = [32, 1], sg_data = [8, 32], inst_data = [8, 32]>
 #b_pf = #xegpu.layout<sg_layout = [2, 8], sg_data = [32, 16], inst_data = [32, 16]>
 !a_desc = !xegpu.tensor_desc<256x64xf8E5M2, #a_load>
-!b_desc = !xegpu.tensor_desc<64x512xf8E5M2, #b_load, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+!b_desc = !xegpu.tensor_desc<64x512xf8E5M2, #b_load>
 !sa_desc = !xegpu.tensor_desc<2x256xf8E8M0FNU, #sa_load>
 !sb_desc = !xegpu.tensor_desc<2x512xf8E8M0FNU, #sb_load>
 !c_desc = !xegpu.tensor_desc<256x512xbf16, #c>
@@ -36,15 +37,11 @@
 
 module @gemm attributes {gpu.container_module} {
   gpu.module @kernel {
-
-
-
     gpu.func @gemm_mxfp(%a: memref<2048x8192xf8E5M2>, %b: memref<8192x2048xf8E5M2>, %sa: memref<256x2048xf8E8M0FNU>, %sb: memref<256x2048xf8E8M0FNU>, %c: memref<2048x2048xbf16>) kernel attributes {known_block_size = array<i32: 512, 1, 1>} {
       %c0 = arith.constant 0 : index
       %c2 = arith.constant 2 : index
       %c3 = arith.constant 3 : index
       %c4 = arith.constant 4 : index
-
       %c7 = arith.constant 7 : index
       %c16 = arith.constant 16 : index
       %c32 = arith.constant 32 : index
@@ -53,14 +50,6 @@ module @gemm attributes {gpu.container_module} {
       %c256 = arith.constant 256 : index
       %c512 = arith.constant 512 : index
       %c8192 = arith.constant 8192 : index
-      %i0 = arith.constant 0 : i32
-      %i256 = arith.constant 256 : i32
-      %i2 = arith.constant 2 : i32
-      %i8 = arith.constant 8 : i32
-      %i16 = arith.constant 16 : i32
-      %i512 = arith.constant 512 : i32
-      %i1024 = arith.constant 1024 : i32
-      %i2048 = arith.constant 2048 : i32
 
       %ad = xegpu.create_nd_tdesc %a : memref<2048x8192xf8E5M2> -> !a_desc
       %bd = xegpu.create_nd_tdesc %b : memref<8192x2048xf8E5M2> -> !b_desc
@@ -91,8 +80,6 @@ module @gemm attributes {gpu.container_module} {
         %nx = arith.shrui %n, %c2 : index
         %sax = arith.addi %m, %sa_dx : index
         %sbx = arith.addi %n, %sb_dx : index
-        %sax32 = arith.index_cast %sax : index to i32
-        %sbx32 = arith.index_cast %sbx : index to i32
 
         xegpu.prefetch_nd %apf[%m, %c0] <{layout = #a_pf}> : !a_pf_desc
         scf.if %prefetch_b {
@@ -114,14 +101,15 @@ module @gemm attributes {gpu.container_module} {
           %sat = xegpu.load_nd %sad[%kg, %m] <{layout = #sa_load}> : !sa_desc -> vector<2x256xf8E8M0FNU>
           %sav = vector.transpose %sat, [1, 0] : vector<2x256xf8E8M0FNU> to vector<256x2xf8E8M0FNU>
           %sbv = xegpu.load_nd %sbd[%kg, %n] <{layout = #sb_load}> : !sb_desc -> vector<2x512xf8E8M0FNU>
-          %bv = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<64x512xf8E5M2>
+          %bv2d = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<64x512xf8E5M2>
+          %b6 = vector.shape_cast %bv2d : vector<64x512xf8E5M2> to vector<2x4x8x8x16x4xf8E5M2>
+          %bt = vector.transpose %b6, [0, 2, 5, 3, 1, 4] : vector<2x4x8x8x16x4xf8E5M2> to vector<2x8x4x8x4x16xf8E5M2>
+          %bv = vector.shape_cast %bt : vector<2x8x4x8x4x16xf8E5M2> to vector<64x512xf8E5M2>
           %av = xegpu.load_nd %ad[%m, %k] <{layout = #a_load}> : !a_desc -> vector<256x64xf8E5M2>
           %ahead = arith.addi %k, %c128 : index
           %in_bounds = arith.cmpi ult, %ahead, %c8192 : index
           scf.if %in_bounds {
             %scale_ky = arith.divui %ahead, %c32 : index
-            %say32 = arith.index_cast %scale_ky : index to i32
-            %sby32 = arith.index_cast %scale_ky : index to i32
             xegpu.prefetch_nd %apf[%m, %ahead] <{layout = #a_pf}> : !a_pf_desc
             scf.if %prefetch_b {
               xegpu.prefetch_nd %bpf[%ahead, %nx] <{layout = #b_pf}> : !b_pf_desc
@@ -216,7 +204,6 @@ module @gemm attributes {gpu.container_module} {
   }
 
   func.func @main() {
-
     %c0 = arith.constant 0 : index
     %c1 = arith.constant 1 : index
     %c64 = arith.constant 64 : index
@@ -225,9 +212,6 @@ module @gemm attributes {gpu.container_module} {
     %cM = arith.constant 2048 : index
     %cN = arith.constant 2048 : index
 
-    // The 8 magnitudes e2m1 can represent. They are exact in f8E5M2, bf16 and
-    // f32 as well, so the fp4, fp8 and bf16 tests share one input set and one
-    // reference result.
     %lut = memref.alloc() : memref<8xf32>
     %lut8 = memref.alloc() : memref<8xf8E5M2>
     %i1 = arith.constant 1 : index
@@ -272,14 +256,9 @@ module @gemm attributes {gpu.container_module} {
 
     %c8 = arith.constant 8 : index
 
-    // f32 shadows of A and B, filled from the same loop that writes the device
-    // operands, so the reference cannot drift from what the kernel is given.
     %A_f32 = memref.alloc() : memref<2048x8192xf32>
     %B_f32 = memref.alloc() : memref<8192x2048xf32>
 
-    // A's per-K-block divisor and B's per-K-block scale, three of each and all
-    // powers of two. The stored operands hold the unscaled values; the scales
-    // passed to dpas_mx reproduce the shared input set.
     %adiv = memref.alloc() : memref<3xf32>
     %ainv = memref.alloc() : memref<3xf8E8M0FNU>
     %bsc = memref.alloc() : memref<3xf32>
@@ -314,11 +293,6 @@ module @gemm attributes {gpu.container_module} {
     %A = memref.alloc() : memref<2048x8192xf8E5M2>
     scf.for %i = %c0 to %cM step %c1 {
       scf.for %k = %c0 to %c4K step %c1 {
-        // The divisor depends on the row as well as the K block. Held constant
-        // along M, as it was, a permutation of scale A across M would not change
-        // the result - and M is the direction scale A's layout distributes. All
-        // tests sharing this input set keep the row dependence so they stay
-        // comparable.
         %t = arith.divui %k, %c32 : index
         %ti = arith.addi %t, %i : index
         %fam = arith.remui %ti, %c3 : index
@@ -350,7 +324,6 @@ module @gemm attributes {gpu.container_module} {
       }
     }
 
-    // Natural scale bytes: ainv[(K/32 block + row) % 3].
     %A_scale = memref.alloc() : memref<256x2048xf8E8M0FNU>
     scf.for %t = %c0 to %c128 step %c1 {
       scf.for %i = %c0 to %cM step %c1 {
@@ -371,11 +344,6 @@ module @gemm attributes {gpu.container_module} {
       }
     }
 
-    // Reference GEMM on the host, over the f32 shadows of the same operands.
-    // All products are nonnegative multiples of 1/32. Across the 24x24
-    // output families, the 96-K-period LUT/scale proof gives at most
-    // 1880736 units of 1/32, below 2^24, at K=8192.
-    // Every subset sum is therefore exact in f32, in any summation order.
     %C_ref = memref.alloc() : memref<2048x2048xbf16>
     call @gemm_ref(%A_f32, %B_f32, %C_ref) : (memref<2048x8192xf32>, memref<8192x2048xf32>, memref<2048x2048xbf16>) -> ()
 
@@ -426,8 +394,6 @@ module @gemm attributes {gpu.container_module} {
     return %count : i64
   }
 
-  // LUT indices repeat every 8 rows/columns and scale families every 3.
-  // Compute all 24x24 distinct outputs with the original full-K accumulation.
   func.func @gemm_ref(%A: memref<2048x8192xf32>, %B: memref<8192x2048xf32>,
                       %C: memref<2048x2048xbf16>) {
     %c0 = arith.constant 0 : index
@@ -463,5 +429,4 @@ module @gemm attributes {gpu.container_module} {
     memref.dealloc %table : memref<24x24xf32>
     return
   }
-
 }

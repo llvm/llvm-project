@@ -4,11 +4,12 @@
 // RUN-DISABLED:     --shared-libs=%mlir_runner_utils --shared-libs=%mlir_c_runner_utils \
 // RUN-DISABLED:     --entry-point-result=void
 // XFAIL: *
-// TODO: Remove XFAIL once workgroup split barriers (#254303) and prepacked B
-// lowering (see below) are available on main.
-// Prepacked B: #250310.
+// TODO: Remove XFAIL once workgroup split barriers (#254303), wide-vector
+// extract narrowing (#250730), and 32-bit widening of 64-byte block loads
+// (#255814) are available on main.
 
-// Persistent 2048x2048x4096 BF16 workgroup GEMM.
+// Persistent 2048x2048x4096 BF16 workgroup GEMM using a 2D physical
+// panel-stacked B memref with shape_cast/transpose to logical [K, N].
 // The host packs B before launch and verifies the result against an f32
 // reference rounded to BF16.
 
@@ -20,16 +21,13 @@
 #a_pf = #xegpu.layout<sg_layout = [32, 1], sg_data = [8, 32], inst_data = [8, 32]>
 #b_pf = #xegpu.layout<sg_layout = [1, 16], sg_data = [32, 16], inst_data = [32, 16]>
 !a_desc = !xegpu.tensor_desc<256x32xbf16, #a_load>
-!b_desc = !xegpu.tensor_desc<32x512xbf16, #b_load, #xegpu.block_tdesc_attr<prepacked_vnni = true>>
+!b_desc = !xegpu.tensor_desc<32x512xbf16, #b_load>
 !c_desc = !xegpu.tensor_desc<256x512xbf16, #c>
 !a_pf_desc = !xegpu.tensor_desc<256x32xbf16, #a_pf>
 !b_pf_desc = !xegpu.tensor_desc<32x256xi32, #b_pf>
 
 module @gemm attributes {gpu.container_module} {
   gpu.module @kernel {
-
-
-
     gpu.func @gemm_bf16(%a: memref<2048x4096xbf16>, %b: memref<4096x2048xbf16>, %c: memref<2048x2048xbf16>) kernel attributes {known_block_size = array<i32: 512, 1, 1>} {
       %i0 = arith.constant 0 : i32
       %c0 = arith.constant 0 : index
@@ -74,7 +72,10 @@ module @gemm attributes {gpu.container_module} {
         %acc = scf.for %k = %c0 to %c4096 step %c32 iter_args(%prev = %zero) -> vector<256x512xf32> {
           xegpu.barrier_arrive
           %av = xegpu.load_nd %ad[%m, %k] <{layout = #a_load}> : !a_desc -> vector<256x32xbf16>
-          %bv = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<32x512xbf16>
+          %bv2d = xegpu.load_nd %bd[%k, %n] <{layout = #b_load}> : !b_desc -> vector<32x512xbf16>
+          %b5 = vector.shape_cast %bv2d : vector<32x512xbf16> to vector<2x16x16x16x2xbf16>
+          %bt = vector.transpose %b5, [1, 4, 2, 0, 3] : vector<2x16x16x16x2xbf16> to vector<16x2x16x2x16xbf16>
+          %bv = vector.shape_cast %bt : vector<16x2x16x2x16xbf16> to vector<32x512xbf16>
           %ahead = arith.addi %k, %c64 : index
           %in_bounds = arith.cmpi ult, %ahead, %c4096 : index
           scf.if %in_bounds {
@@ -151,22 +152,12 @@ module @gemm attributes {gpu.container_module} {
   }
 
   func.func @main() {
-
     %c0 = arith.constant 0 : index
     %c1 = arith.constant 1 : index
     %m_bound = arith.constant 2048 : index
     %n_bound = arith.constant 2048 : index
     %c4K = arith.constant 4096 : index
 
-    // Input values are shared with the MX variants. A carries a per-K-block
-    // divisor and B a per-K-block scale, both powers of two, so the formats that
-    // quantize can realise the same values with their own scales: for A the
-    // divisor is what the MX rule derives from the block's amax, and for B the
-    // scale is passed in. bf16 has no scales, so it stores the values directly.
-    //
-    // bf16 needs no block scales of its own. It takes the same values because
-    // this test is the unquantized comparison point: only operands that match
-    // the quantized tests element for element make the results comparable.
     %lut = memref.alloc() : memref<8xf32>
     %i1 = arith.constant 1 : index
     %i2 = arith.constant 2 : index
@@ -192,7 +183,6 @@ module @gemm attributes {gpu.container_module} {
     memref.store %f6, %lut[%i6] : memref<8xf32>
     memref.store %f7, %lut[%i7] : memref<8xf32>
 
-    // A divisors and B scales, three of each, cycling per K block of 32.
     %adiv = memref.alloc() : memref<3xf32>
     %bsc = memref.alloc() : memref<3xf32>
     memref.store %f2, %adiv[%c0] : memref<3xf32>
@@ -206,22 +196,12 @@ module @gemm attributes {gpu.container_module} {
     %c3 = arith.constant 3 : index
     %c32 = arith.constant 32 : index
 
-    // f32 shadows of A and B, filled from the same loop that writes the device
-    // operands, so the reference cannot drift from what the kernel is given.
-    // They are f32 rather than bf16 because the device accumulates in f32: a
-    // bf16 reference would round each of the 4096 accumulations into an 8 bit
-    // mantissa and force a tolerance, where in f32 the sum below is exact.
     %A_f32 = memref.alloc() : memref<2048x4096xf32>
     %B_f32 = memref.alloc() : memref<4096x2048xf32>
 
     %A = memref.alloc() : memref<2048x4096xbf16>
     scf.for %i = %c0 to %m_bound step %c1 {
       scf.for %k = %c0 to %c4K step %c1 {
-        // The divisor depends on the row as well as the K block. Held constant
-        // along M, as it was, a permutation of scale A across M would not change
-        // the result - and M is the direction scale A's layout distributes. All
-        // tests sharing this input set keep the row dependence so they stay
-        // comparable.
         %t = arith.divui %k, %c32 : index
         %ti = arith.addi %t, %i : index
         %fam = arith.remui %ti, %c3 : index
@@ -253,10 +233,6 @@ module @gemm attributes {gpu.container_module} {
       }
     }
 
-    // Reference GEMM on the host, over the f32 shadows of the same operands.
-    // Every product is a multiple of 1/32 and 32 times every sum is below
-    // 2^24, so the f32 accumulation is exact and independent of summation
-    // order. Round once at writeback and compare BF16 bits.
     %C_ref = memref.alloc() : memref<2048x2048xbf16>
     call @gemm_ref(%A_f32, %B_f32, %C_ref) : (memref<2048x4096xf32>, memref<4096x2048xf32>, memref<2048x2048xbf16>) -> ()
 
@@ -279,6 +255,7 @@ module @gemm attributes {gpu.container_module} {
     memref.dealloc %C_res : memref<2048x2048xbf16>
     return
   }
+
   func.func @verify_bf16(%actual: memref<2048x2048xbf16>, %expected: memref<2048x2048xbf16>) -> i64 {
     %lo = arith.constant 0 : index
     %m_hi = arith.constant 2048 : index
@@ -301,10 +278,6 @@ module @gemm attributes {gpu.container_module} {
     return %count : i64
   }
 
-
-
-  // Rows and columns repeat with period lcm(8, 3) = 24. Preserve the
-  // original full-K f32 summation, then replicate its 24x24 result table.
   func.func @gemm_ref(%A: memref<2048x4096xf32>, %B: memref<4096x2048xf32>,
                       %C: memref<2048x2048xbf16>) {
     %c0 = arith.constant 0 : index
@@ -340,5 +313,4 @@ module @gemm attributes {gpu.container_module} {
     memref.dealloc %tab : memref<24x24xf32>
     return
   }
-
 }
