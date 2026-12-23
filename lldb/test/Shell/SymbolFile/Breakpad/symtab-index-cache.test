@@ -1,7 +1,8 @@
-# A symbol file's symbols aren't saved to the object file's symbol table cache
-# file. The object file's own symbols have no names, so neither session saves a
-# symbol table cache file. The second session's symbol table has only the
-# object file's symbol until the symbol file adds its symbols, once.
+# Test that a symbol file's symbols aren't saved in the object file's symbol
+# table cache file.  The object file's one symbol has no name, so its own
+# symbol table isn't cached either.  If the symbol file's symbols were saved,
+# the second session would start with 4 symbols, not 1, and would have the
+# symbol file's symbols twice once it added them again.
 
 # RUN: mkdir -p %t.dir
 # RUN: yaml2obj %S/Inputs/basic-elf.yaml -o %t.dir/symtab.out

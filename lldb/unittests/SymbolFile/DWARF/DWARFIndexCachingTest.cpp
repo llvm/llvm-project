@@ -239,9 +239,9 @@ static void EncodeDecode(const CacheSignature &object, bool encode_result) {
   EncodeDecode(object, eByteOrderBig, encode_result);
 }
 
-// A truncated index cache file fails to decode. It must not crash: in data
-// that ends early, DataExtractor::GetData() returns null, which the string
-// table, index set and name-to-DIE map identifiers must not be made from.
+// A truncated index set fails to decode.  It must not crash: in data that ends
+// early, DataExtractor::GetData() returns null, which the string table, index
+// set and name-to-DIE map identifiers must not be made from.
 TEST(DWARFIndexCachingTest, TruncatedIndexSetFailsToDecode) {
   IndexSet<NameToDIE> set;
   set.function_basenames.Insert(

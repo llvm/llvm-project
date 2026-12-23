@@ -1226,7 +1226,8 @@ constexpr uint32_t kSymtabFlagHasSourceFiles = 1u << 1;
 constexpr uint32_t kSymtabFlagHasFunctionStarts = 1u << 2;
 constexpr uint32_t kSymtabFlagEntryPointHasNonSyntheticSymbol = 1u << 3;
 
-/// Null if the settings say not to cache \a objfile's symbol table.
+/// Return the cache for \a objfile's symbol table, or null if the settings say
+/// not to cache it or it is a memory module read from a corefile.
 static DataFileCache *GetSymtabCacheForObjectFile(ObjectFile *objfile) {
   Module::LLDBIndexType type = Module::LLDBIndexType::eLLDBIndexTypeSymtab;
   if (objfile->IsInMemory()) {
@@ -1246,10 +1247,13 @@ static FileSpec GetFileSpecForLog(ObjectFile *objfile) {
   return FileSpec();
 }
 
-/// Doesn't use Process::IsAlive(), which locks the process's state after the
-/// module's mutex, and runs Python for a ScriptedProcess. A process that can't
-/// be read makes the object file's reads fail, which it reports with
-/// SetIsIncomplete().
+/// Return true for a memory module whose Process has been destroyed.
+///
+/// Process::IsAlive() can't be used here: it locks the process's state while
+/// the caller usually holds the module's mutex, and it runs Python for a
+/// ScriptedProcess.  A Process that still exists but can't be read, because it
+/// exited or we detached, makes the object file's reads fail, and the object
+/// file marks the symbol table incomplete.
 static bool IsMemoryModuleWithoutProcess(ObjectFile *objfile) {
   return objfile->IsInMemory() && !objfile->HasProcess();
 }
@@ -1276,8 +1280,10 @@ void Symtab::SaveToCache() {
 
   // Init the name indexes so we can cache them as well.
   InitNameIndexes();
-  // Don't cache a symbol table without names: a memory module whose symbol
-  // table couldn't be read would be reused empty by later sessions.
+  // Don't cache a symbol table without names, which includes one with only
+  // unnamed synthetic symbols.  An object file plug-in may have failed to read
+  // a memory module's symbols without marking the table incomplete, and later
+  // sessions would reuse it empty.
   if (llvm::all_of(m_name_to_symbol_indices,
                    [](const auto &pair) { return pair.second.IsEmpty(); })) {
     LLDB_LOG(GetLog(LLDBLog::Symbols | LLDBLog::Modules),
@@ -1488,8 +1494,8 @@ bool Symtab::Decode(const DataExtractor &data, lldb::offset_t *offset_ptr) {
           entry_point_has_non_synthetic_symbol;
       return true;
     }
-    // A corrupt count must not cause a huge allocation: a symbol is at least
-    // 8 + 1 bytes.
+    // A corrupt count must not cause a huge allocation: Symbol::Encode()
+    // writes at least 8 + 1 bytes per symbol.
     if (num_symbols > data.BytesLeft(*offset_ptr) / (8 + 1))
       return false;
     m_symbols.resize(num_symbols);
@@ -1552,6 +1558,8 @@ bool Symtab::LoadFromCache() {
       cache->GetCachedData(GetCacheKey());
   if (!mem_buffer_up)
     return false;
+  // The cache file is lldb's own data, in the host's byte order whatever the
+  // object file's is, see SaveToCache().
   DataExtractor data(mem_buffer_up->getBufferStart(),
                      mem_buffer_up->getBufferSize(), endian::InlHostByteOrder(),
                      /*addr_size=*/8);

@@ -214,10 +214,10 @@ public:
 
   static void DumpSymbolHeader(Stream *s);
 
-  /// Builds the address index and releases unused memory, once symbols have
-  /// been added. This doesn't save to the index cache: a symbol file calls it
-  /// after adding symbols, which must not be saved under the object file's
-  /// cache key.
+  /// Build the address index, which also sizes the symbols that have no size,
+  /// and release unused memory, once the symbols have been added.  This
+  /// doesn't save to the index cache: symbol files call it after adding their
+  /// symbols, which must not be saved under the object file's cache key.
   void Finalize();
 
   ObjectFile *GetObjectFile() const { return m_objfile; }

@@ -644,7 +644,7 @@ FileHeader:
 }
 
 namespace {
-/// Returns the YAML for a linked ELF shared library with a global function for
+/// Return the YAML for a linked ELF shared library with a global function for
 /// each of \a names, where names[i] is at 0x1000 + 16 * i.
 std::string MakeSharedLibraryYaml(llvm::ArrayRef<std::string> names) {
   const size_t num_functions = names.size();
@@ -673,7 +673,7 @@ Symbols:
   return yaml + "...\n";
 }
 
-/// Returns the YAML for a linked ELF shared library with \a num_functions
+/// Return the YAML for a linked ELF shared library with \a num_functions
 /// global functions, where function_<i> is at 0x1000 + 16 * i.
 std::string MakeSharedLibraryYaml(uint32_t num_functions) {
   std::vector<std::string> names;
@@ -1238,10 +1238,11 @@ Symbols:
 ...
 )";
 
-// The symbol table cache file is LLDB's own data, so it is in the host's byte
-// order. Decoding it used to use the object file's, so on a little-endian host
-// a big-endian object file's cache file could never be decoded, and each
-// session removed it and saved it again.
+// The symbol table cache file is lldb's own data, in the host's byte order
+// whatever the object file's is.  Decoded in the object file's byte order, a
+// big-endian object file's cache file couldn't be decoded on a little-endian
+// host, and every session would remove it and save it again.  On a big-endian
+// host this test can't catch that.
 TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrder) {
   CachedSymbolsFile file;
   ASSERT_THAT_ERROR(file.CreateFromYaml(kBigEndianELFYAML.str()),
@@ -1260,10 +1261,10 @@ TEST_F(SymtabTest, TestSymbolTableCacheUsesTheHostsByteOrder) {
 }
 
 // A symbol file adds its symbols and then calls Finalize(), see
-// SymbolFileBreakpad::AddOrModifySymbols(). When the object file's symbols have
-// no names, no cache file is saved once they are parsed, so a save at that
-// Finalize() would save the symbol file's symbols under the object file's cache
-// key, and every later session would have them twice.
+// SymbolFileBreakpad::AddOrModifySymbols().  An object file whose symbols have
+// no names saves no cache file when they are parsed, so a save in that
+// Finalize() would write the symbol file's symbols under the object file's
+// cache key, and every later session would have them twice.
 TEST_F(SymtabTest, TestSymbolFileSymbolsArentSavedToTheSymtabCache) {
   CachedSymbolsFile file;
   ASSERT_THAT_ERROR(
