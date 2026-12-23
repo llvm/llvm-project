@@ -1411,8 +1411,8 @@ func.func @arm_sme_usmops_4way_i16i16_to_i64(%vecA: vector<[8]xi16>, %vecB: vect
 // -----
 
 func.func @arm_sme_fmopa_fp8fp8_tofp16(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) -> vector<[8]x[8]xf16> {
-  // CHECK: arm_sme.fp8_fmopa_za16 {{.*}}, {{.*}} fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
-  %result = arm_sme.fp8_fmopa_za16 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+  // CHECK: arm_sme.fp8_fmopa_za16 {{.*}}, {{.*}} lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+  %result = arm_sme.fp8_fmopa_za16 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
   return %result : vector<[8]x[8]xf16>
 }
 
@@ -1423,8 +1423,8 @@ func.func @arm_sme_fmopa_fp8fp8_tofp16(%vecA: vector<[16]xi8>, %vecB: vector<[16
 // -----
 
 func.func @arm_sme_fmopa_fp8fp8_tofp32(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) -> vector<[4]x[4]xf32> {
-  // CHECK: arm_sme.fp8_fmopa_za32 {{.*}}, {{.*}} fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
-  %result = arm_sme.fp8_fmopa_za32 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
+  // CHECK: arm_sme.fp8_fmopa_za32 {{.*}}, {{.*}} lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
+  %result = arm_sme.fp8_fmopa_za32 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
   return %result : vector<[4]x[4]xf32>
 }
 

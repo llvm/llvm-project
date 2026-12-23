@@ -929,7 +929,7 @@ func.func @arm_sme_usmops_4way_i16i16_to_i64(%vecA: vector<[8]xi16>, %vecB: vect
 // CHECK: "arm_sme.intr.set.fpmr"(%[[C]]) : (i64) -> ()
 // CHECK: "arm_sme.intr.fp8.fmopa.za16"({{.*}}) <{tile_id = 0 : i32}> : (vector<[16]xi1>, vector<[16]xi1>, vector<[16]xi8>, vector<[16]xi8>) -> ()
 func.func @arm_sme_fmopa_fp8fp8_tofp16(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) {
-  %result = arm_sme.fp8_fmopa_za16 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+  %result = arm_sme.fp8_fmopa_za16 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
   "test.some_use"(%result) : (vector<[8]x[8]xf16>) -> ()
   return
 }
@@ -937,15 +937,15 @@ func.func @arm_sme_fmopa_fp8fp8_tofp16(%vecA: vector<[16]xi8>, %vecB: vector<[16
 // -----
 
 // CHECK-LABEL: arm_sme_fmopa_fp8fp8_tofp16_fp8_format
-// CHECK: %[[E5M2:.*]] = arith.constant 0 : i64
-// CHECK: %[[E4M3:.*]] = arith.constant 9 : i64
-// CHECK: "arm_sme.intr.set.fpmr"(%[[E4M3]]) : (i64) -> ()
+// CHECK: %[[C8:.*]] = arith.constant 8 : i64
+// CHECK: %[[C1:.*]] = arith.constant 1 : i64
+// CHECK: "arm_sme.intr.set.fpmr"(%[[C1]]) : (i64) -> ()
 // CHECK: "arm_sme.intr.fp8.fmopa.za16"
-// CHECK: "arm_sme.intr.set.fpmr"(%[[E5M2]]) : (i64) -> ()
+// CHECK: "arm_sme.intr.set.fpmr"(%[[C8]]) : (i64) -> ()
 // CHECK: "arm_sme.intr.fp8.fmopa.za16"
 func.func @arm_sme_fmopa_fp8fp8_tofp16_fp8_format(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) {
-  %0 = arm_sme.fp8_fmopa_za16 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
-  %1 = arm_sme.fp8_fmopa_za16 %vecA, %vecB fp8_format<e5m2> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+  %0 = arm_sme.fp8_fmopa_za16 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e5m2> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+  %1 = arm_sme.fp8_fmopa_za16 %vecA, %vecB lhs_fp8_format<e5m2> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
   "test.some_use"(%0, %1) : (vector<[8]x[8]xf16>, vector<[8]x[8]xf16>) -> ()
   return
 }
@@ -961,7 +961,7 @@ func.func @arm_sme_fmopa_fp8fp8_tofp16_fp8_format(%vecA: vector<[16]xi8>, %vecB:
 // CHECK: "arm_sme.intr.set.fpmr"(%[[C]]) : (i64) -> ()
 // CHECK: "arm_sme.intr.fp8.fmopa.za32"({{.*}}) <{tile_id = 0 : i32}> : (vector<[16]xi1>, vector<[16]xi1>, vector<[16]xi8>, vector<[16]xi8>) -> ()
 func.func @arm_sme_fmopa_fp8fp8_tofp32(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) {
-  %result = arm_sme.fp8_fmopa_za32 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
+  %result = arm_sme.fp8_fmopa_za32 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
   "test.some_use"(%result) : (vector<[4]x[4]xf32>) -> ()
   return
 }

@@ -812,9 +812,11 @@ struct OuterProductWideningOpConversion
 
     if constexpr (ReadsFpmr) {
       // FPMR.F8S1 and FPMR.F8S2 hold the format of the first and second source.
-      uint64_t format = static_cast<uint64_t>(op.getFp8Format());
+      uint64_t lhsFormat = static_cast<uint64_t>(op.getLhsFp8Format());
+      uint64_t rhsFormat = static_cast<uint64_t>(op.getRhsFp8Format());
       Value fpmr = arith::ConstantOp::create(
-          rewriter, loc, rewriter.getI64IntegerAttr(format | format << 3));
+          rewriter, loc,
+          rewriter.getI64IntegerAttr(lhsFormat | rhsFormat << 3));
       arm_sme::aarch64_set_fpmr::create(rewriter, loc, fpmr);
     }
 

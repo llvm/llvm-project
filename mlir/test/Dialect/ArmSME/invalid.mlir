@@ -322,7 +322,7 @@ func.func @arm_sme_smopa_4way__bad_tile_type(%vecA: vector<[8]xi16>, %vecB: vect
 func.func @arm_sme_fmopa_fp8fp8_tofp16__bad_result_type(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) -> vector<[4]x[4]xf32>
 {
   // expected-error@+1 {{'result' must be vector<[8]x[8]xf16>}}
-  %0 = arm_sme.fp8_fmopa_za16 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
+  %0 = arm_sme.fp8_fmopa_za16 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
   return %0 : vector<[4]x[4]xf32>
 }
 
@@ -337,6 +337,6 @@ func.func @arm_sme_fmopa_fp8fp8_tofp16__bad_result_type(%vecA: vector<[16]xi8>, 
 func.func @arm_sme_fmopa_fp8fp8_tofp32__bad_result_type(%vecA: vector<[16]xi8>, %vecB: vector<[16]xi8>) -> vector<[8]x[8]xf16>
 {
   // expected-error@+1 {{'result' must be vector<[4]x[4]xf32>}}
-  %0 = arm_sme.fp8_fmopa_za32 %vecA, %vecB fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
+  %0 = arm_sme.fp8_fmopa_za32 %vecA, %vecB lhs_fp8_format<e4m3> rhs_fp8_format<e4m3> : vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
   return %0 : vector<[8]x[8]xf16>
 }

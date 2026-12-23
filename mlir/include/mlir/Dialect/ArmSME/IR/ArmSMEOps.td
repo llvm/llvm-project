@@ -1401,14 +1401,16 @@ class OuterProductFp8<string mnemonic, list<Type> allowedResultVectorTypes,
   : OuterProductWideningBase<mnemonic,
         [ScalableVectorOfRankAndLengthAndType<[1], [16], [I8]>],
         allowedResultVectorTypes, numOuterProducts> {
-  let arguments = !con(baseArgs, (ins ArmSME_FP8FormatAttr:$fp8_format));
+  let arguments = !con(baseArgs, (ins ArmSME_FP8FormatAttr:$lhs_fp8_format,
+                                      ArmSME_FP8FormatAttr:$rhs_fp8_format));
 
   let assemblyFormat = [{
     $lhs `,` $rhs
     oilist(
         `acc` `` `(` $acc `)`
       | `masks` `` `(` $lhsMask `,` $rhsMask `)`
-    ) `fp8_format` `` $fp8_format attr-dict `:` type($lhs) `,` type($rhs) `into` type($result)
+    ) `lhs_fp8_format` `` $lhs_fp8_format `rhs_fp8_format` `` $rhs_fp8_format
+    attr-dict `:` type($lhs) `,` type($rhs) `into` type($result)
   }];
 }
 
@@ -1438,13 +1440,15 @@ def FP8FmopaZa16Op
     destination element remains unmodified.
     ```
 
-    The `i8` elements of both sources are FP8 values in the format given by the
-    `fp8_format` attribute. When lowering to LLVM, FPMR is set to this format for
-    both sources and with no scaling.
+    The `i8` elements of `lhs` and `rhs` are FP8 values in the formats given by
+    `lhs_fp8_format` and `rhs_fp8_format`. When lowering to LLVM, FPMR is set
+    from these formats with all other fields left at zero, i.e. without scaling
+    and with overflow generating Infinity.
 
     Example:
     ```mlir
-    %result = arm_sme.fp8_fmopa_za16 $lhs, $rhs masks(%lhsMask, $rhsMask) fp8_format<e4m3> :
+    %result = arm_sme.fp8_fmopa_za16 $lhs, $rhs masks(%lhsMask, $rhsMask)
+      lhs_fp8_format<e4m3> rhs_fp8_format<e5m2> :
       vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
     ```
 
@@ -1480,13 +1484,15 @@ def FP8FmopaZa32Op
     destination element remains unmodified.
     ```
 
-    The `i8` elements of both sources are FP8 values in the format given by the
-    `fp8_format` attribute. When lowering to LLVM, FPMR is set to this format for
-    both sources and with no scaling.
+    The `i8` elements of `lhs` and `rhs` are FP8 values in the formats given by
+    `lhs_fp8_format` and `rhs_fp8_format`. When lowering to LLVM, FPMR is set
+    from these formats with all other fields left at zero, i.e. without scaling
+    and with overflow generating Infinity.
 
     Example:
     ```mlir
-    %result = arm_sme.fp8_fmopa_za32 $lhs, $rhs masks(%lhsMask, $rhsMask) fp8_format<e4m3> :
+    %result = arm_sme.fp8_fmopa_za32 $lhs, $rhs masks(%lhsMask, $rhsMask)
+      lhs_fp8_format<e4m3> rhs_fp8_format<e5m2> :
       vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
     ```
 
