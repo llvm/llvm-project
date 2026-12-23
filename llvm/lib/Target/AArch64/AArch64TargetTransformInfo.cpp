@@ -8220,8 +8220,8 @@ getSplatVScaleMultiplier(Value *Op, SmallVectorImpl<Use *> &Ops,
 
   // LV or CSE might chain the vscale splats.
   // E.g. splat(vscale x 2) + splat(vscale x 4) => splat(vscale x 6).
-  if (auto *Add = dyn_cast<BinaryOperator>(Op);
-      Add && Add->getOpcode() == Instruction::Add) {
+  if (match(Op, m_Add(m_Value(), m_Value()))) {
+    auto *Add = cast<BinaryOperator>(Op);
     Ops.push_back(&Add->getOperandUse(1));
     std::optional<int64_t> RHS =
         getSplatVScaleMultiplier(Add->getOperand(1), Ops, MaxDepth);
@@ -8253,8 +8253,7 @@ getSplatVScaleMultiplier(Value *Op, SmallVectorImpl<Use *> &Ops,
 
   // Optionally match Scalar as (sub 0, elt)
   int64_t Multiplier = 1;
-  if (Value *NegatedScalar; isa<BinaryOperator>(Scalar) &&
-                            match(Scalar, m_Neg(m_Value(NegatedScalar)))) {
+  if (Value *NegatedScalar; match(Scalar, m_Neg(m_Value(NegatedScalar)))) {
     Multiplier = -1;
     Ops.push_back(&cast<BinaryOperator>(Scalar)->getOperandUse(1));
     Scalar = NegatedScalar;
