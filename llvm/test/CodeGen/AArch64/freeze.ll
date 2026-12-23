@@ -763,3 +763,75 @@ define i1 @freeze_vecreduce_umax(<8 x i16> %a0) nounwind {
   %c = icmp eq i16 %f, 0
   ret i1 %c
 }
+
+define i32 @freeze_neon_smaxv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_smaxv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    smaxv b0, v0.16b
+; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_smaxv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    smaxv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    sxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.smaxv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
+
+define i32 @freeze_neon_sminv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_sminv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    sminv b0, v0.16b
+; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_sminv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    sminv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    sxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.sminv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
+
+define i32 @freeze_neon_umaxv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_umaxv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    umaxv b0, v0.16b
+; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_umaxv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    umaxv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    uxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.umaxv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
+
+define i32 @freeze_neon_uminv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_uminv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    uminv b0, v0.16b
+; CHECK-SD-NEXT:    umov w0, v0.b[0]
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_uminv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    uminv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    uxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.uminv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
