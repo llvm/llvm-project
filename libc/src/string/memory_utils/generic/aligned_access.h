@@ -94,26 +94,30 @@ inline_memcpy_aligned_access_64bit(Ptr __restrict dst, CPtr __restrict src,
 [[maybe_unused]] LIBC_INLINE static void
 inline_memset_aligned_access_32bit(Ptr dst, uint8_t value, size_t count) {
   constexpr size_t kAlign = sizeof(uint32_t);
-  if (count <= 2 * kAlign)
+  if (count < kAlign)
     return inline_memset_byte_per_byte(dst, value, count);
   size_t bytes_to_dst_align = distance_to_align_up<kAlign>(dst);
   inline_memset_byte_per_byte(dst, value, bytes_to_dst_align);
   size_t offset = bytes_to_dst_align;
-  for (; offset < count - kAlign; offset += kAlign)
-    store32_aligned<uint32_t>(generic::splat<uint32_t>(value), dst, offset);
+  const uint32_t SPLAT = generic::splat<uint32_t>(value);
+  for (size_t rem = count - offset; rem >= kAlign;
+       rem -= kAlign, offset += kAlign)
+    store32_aligned<uint32_t>(SPLAT, dst, offset);
   inline_memset_byte_per_byte(dst, value, count, offset);
 }
 
 [[maybe_unused]] LIBC_INLINE static void
 inline_memset_aligned_access_64bit(Ptr dst, uint8_t value, size_t count) {
   constexpr size_t kAlign = sizeof(uint64_t);
-  if (count <= 2 * kAlign)
+  if (count < kAlign)
     return inline_memset_byte_per_byte(dst, value, count);
   size_t bytes_to_dst_align = distance_to_align_up<kAlign>(dst);
   inline_memset_byte_per_byte(dst, value, bytes_to_dst_align);
   size_t offset = bytes_to_dst_align;
-  for (; offset < count - kAlign; offset += kAlign)
-    store64_aligned<uint64_t>(generic::splat<uint64_t>(value), dst, offset);
+  const uint64_t SPLAT = generic::splat<uint64_t>(value);
+  for (size_t rem = count - offset; rem >= kAlign;
+       rem -= kAlign, offset += kAlign)
+    store64_aligned<uint64_t>(SPLAT, dst, offset);
   inline_memset_byte_per_byte(dst, value, count, offset);
 }
 
