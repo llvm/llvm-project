@@ -10,7 +10,7 @@ define void @test_stnp_v4i64(ptr %p, <4 x i64> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v4i64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <4 x i64> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -24,7 +24,7 @@ define void @test_stnp_v4f64(ptr %p, <4 x double> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v4f64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <4 x double> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -53,7 +53,7 @@ define void @test_stnp_v8f32(ptr %p, <8 x float> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v8f32:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <8 x float> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -67,7 +67,7 @@ define void @test_stnp_v8i32(ptr %p, <8 x i32> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v8i32:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <8 x i32> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -96,7 +96,7 @@ define void @test_stnp_v16i16(ptr %p, <16 x i16> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16i16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <16 x i16> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -110,7 +110,7 @@ define void @test_stnp_v16f16(ptr %p, <16 x half> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16f16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <16 x half> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -124,7 +124,7 @@ define void @test_stnp_v16bf16(ptr %p, <16 x bfloat> %v) #0 {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16bf16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   store <16 x bfloat> %v, ptr %p, align 16, !nontemporal !0
   ret void
@@ -645,7 +645,7 @@ define void @test_stnp_v32i8(<32 x i8> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v32i8:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <32 x i8> %v, ptr %ptr, align 16, !nontemporal !0
@@ -661,8 +661,8 @@ define void @test_stnp_v32i16(<32 x i16> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v32i16:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
-; CHECK-BE-NEXT:    stp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <32 x i16> %v, ptr %ptr, align 16, !nontemporal !0
@@ -678,8 +678,8 @@ define void @test_stnp_v32f16(<32 x half> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v32f16:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
-; CHECK-BE-NEXT:    stp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <32 x half> %v, ptr %ptr, align 16, !nontemporal !0
@@ -695,8 +695,8 @@ define void @test_stnp_v16i32(<16 x i32> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16i32:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
-; CHECK-BE-NEXT:    stp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <16 x i32> %v, ptr %ptr, align 16, !nontemporal !0
@@ -712,8 +712,8 @@ define void @test_stnp_v16f32(<16 x float> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16f32:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
-; CHECK-BE-NEXT:    stp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <16 x float> %v, ptr %ptr, align 16, !nontemporal !0
@@ -822,10 +822,12 @@ define void @test_stnp_v16i32_invalid_offset(<16 x i32> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16i32_invalid_offset:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    str q3, [x0, #32048]
-; CHECK-BE-NEXT:    str q2, [x0, #32032]
-; CHECK-BE-NEXT:    str q1, [x0, #32016]
-; CHECK-BE-NEXT:    str q0, [x0, #32000]
+; CHECK-BE-NEXT:    mov w8, #32032 // =0x7d20
+; CHECK-BE-NEXT:    mov w9, #32000 // =0x7d00
+; CHECK-BE-NEXT:    add x8, x0, x8
+; CHECK-BE-NEXT:    add x9, x0, x9
+; CHECK-BE-NEXT:    stnp q2, q3, [x8]
+; CHECK-BE-NEXT:    stnp q0, q1, [x9]
 ; CHECK-BE-NEXT:    ret
 entry:
   %gep = getelementptr <16 x i32>, ptr %ptr, i32 500
@@ -844,10 +846,10 @@ define void @test_stnp_v16f64(<16 x double> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16f64:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
-; CHECK-BE-NEXT:    stp q2, q3, [x0, #32]
-; CHECK-BE-NEXT:    stp q4, q5, [x0, #64]
-; CHECK-BE-NEXT:    stp q6, q7, [x0, #96]
+; CHECK-BE-NEXT:    stnp q6, q7, [x0, #96]
+; CHECK-BE-NEXT:    stnp q4, q5, [x0, #64]
+; CHECK-BE-NEXT:    stnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <16 x double> %v, ptr %ptr, align 16, !nontemporal !0
@@ -865,10 +867,10 @@ define void @test_stnp_v16i64(<16 x i64> %v, ptr %ptr) {
 ;
 ; CHECK-BE-LABEL: test_stnp_v16i64:
 ; CHECK-BE:       // %bb.0: // %entry
-; CHECK-BE-NEXT:    stp q0, q1, [x0]
-; CHECK-BE-NEXT:    stp q2, q3, [x0, #32]
-; CHECK-BE-NEXT:    stp q4, q5, [x0, #64]
-; CHECK-BE-NEXT:    stp q6, q7, [x0, #96]
+; CHECK-BE-NEXT:    stnp q6, q7, [x0, #96]
+; CHECK-BE-NEXT:    stnp q4, q5, [x0, #64]
+; CHECK-BE-NEXT:    stnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
 entry:
   store <16 x i64> %v, ptr %ptr, align 16, !nontemporal !0
@@ -1271,6 +1273,31 @@ define void @test_stnp_i128_register_offset_i65(ptr %ptr, i128 %v, i65 %offset) 
 ; CHECK-BE-NEXT:    ret
   %gep = getelementptr i64, ptr %ptr, i65 %offset
   store i128 %v, ptr %gep, !nontemporal !0
+  ret void
+}
+
+; For big endian, when we insert into lane 0, we must first reverse
+; the lanes of the register we insert into, and reverse back for stnp
+define void @test_stnp_v8i32_change_first(<8 x i32> %val, ptr %dst) {
+; CHECK-LE-LABEL: test_stnp_v8i32_change_first:
+; CHECK-LE:       // %bb.0:
+; CHECK-LE-NEXT:    mov w8, #1 // =0x1
+; CHECK-LE-NEXT:    mov v0.s[0], w8
+; CHECK-LE-NEXT:    stnp q0, q1, [x0]
+; CHECK-LE-NEXT:    ret
+;
+; CHECK-BE-LABEL: test_stnp_v8i32_change_first:
+; CHECK-BE:       // %bb.0:
+; CHECK-BE-NEXT:    rev64 v0.4s, v0.4s
+; CHECK-BE-NEXT:    mov w8, #1 // =0x1
+; CHECK-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECK-BE-NEXT:    mov v0.s[0], w8
+; CHECK-BE-NEXT:    rev64 v0.4s, v0.4s
+; CHECK-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECK-BE-NEXT:    stnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ret
+  %changed = insertelement <8 x i32> %val, i32 1, i32 0
+  store <8 x i32> %changed, ptr %dst, align 16, !nontemporal !0
   ret void
 }
 

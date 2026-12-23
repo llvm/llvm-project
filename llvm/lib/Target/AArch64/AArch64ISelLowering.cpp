@@ -7932,10 +7932,6 @@ static SDValue LowerADDRSPACECAST(SDValue Op, SelectionDAG &DAG) {
 // `LowerNTStore`
 static bool isLegalNTStore(Type *DataType, Align Alignment,
                            const DataLayout &DL) {
-  // Currently we only support NT stores lowering for little-endian targets.
-  if (!DL.isLittleEndian())
-    return false;
-
   // The backend can lower to STNPWi in this case
   if (DataType->isIntegerTy(64))
     return true;
@@ -7954,9 +7950,10 @@ static bool isLegalNTStore(Type *DataType, Align Alignment,
 
   unsigned TotalSizeBits = DataTypeTy->getPrimitiveSizeInBits().getFixedValue();
 
-  // The backend can lower to STNPSi or STNPDi in this case
-  // via `llvm/lib/Target/AArch64/AArch64InstrInfo.td`
-  if (TotalSizeBits == 64u || TotalSizeBits == 128u)
+  // Currently we only support 256 bits NT stores lowering for big-endian
+  // targets. The backend can lower to STNPSi or STNPDi in this case via
+  // `llvm/lib/Target/AArch64/AArch64InstrInfo.td`
+  if ((TotalSizeBits == 64u || TotalSizeBits == 128u) && DL.isLittleEndian())
     return true;
 
   // The backend can lower to STNPQi in this case via `LowerNTStore`
@@ -7973,7 +7970,8 @@ static bool isLegalNTStore(Type *DataType, Align Alignment,
 // `llvm/lib/Target/AArch64/AArch64InstrInfo.td` and
 // `isLegalNTStore`
 static SDValue LowerNTStore(StoreSDNode *StoreNode, EVT VT, EVT MemVT,
-                            const SDLoc &DL, SelectionDAG &DAG) {
+                            const SDLoc &DL, SelectionDAG &DAG,
+                            const AArch64Subtarget *Subtarget) {
   assert(StoreNode && "Expected a store operation");
   assert(StoreNode->isNonTemporal() && "Expected a non-temporal store");
 
@@ -7982,30 +7980,25 @@ static SDValue LowerNTStore(StoreSDNode *StoreNode, EVT VT, EVT MemVT,
   if (DAG.shouldOptForSize())
     return SDValue();
 
-  // Currently we only support NT stores lowering for little-endian targets.
-  if (!DAG.getDataLayout().isLittleEndian())
-    return SDValue();
-
   if (VT.isVector()) {
     // 256 bit non-temporal stores can be lowered to STNP. Do this as part of
     // the custom lowering, as there are no un-paired non-temporal stores and
     // legalization will break up 256 bit inputs.
     ElementCount EC = MemVT.getVectorElementCount();
-    if (VT.isVector() && MemVT.getSizeInBits() == 256u && EC.isKnownEven() &&
+    if (MemVT.getSizeInBits() == 256u && EC.isKnownEven() &&
         (MemVT.getScalarSizeInBits() == 8u ||
          MemVT.getScalarSizeInBits() == 16u ||
          MemVT.getScalarSizeInBits() == 32u ||
          MemVT.getScalarSizeInBits() == 64u)) {
-      SDValue Lo = DAG.getExtractSubvector(
-          DL, MemVT.getHalfNumVectorElementsVT(*DAG.getContext()),
-          StoreNode->getValue(), 0);
-      SDValue Hi = DAG.getExtractSubvector(
-          DL, MemVT.getHalfNumVectorElementsVT(*DAG.getContext()),
-          StoreNode->getValue(), EC.getKnownMinValue() / 2);
+      EVT HalfVT = MemVT.getHalfNumVectorElementsVT(*DAG.getContext());
+      SDValue Lo =
+          DAG.getExtractSubvector(DL, HalfVT, StoreNode->getValue(), 0);
+      SDValue Hi = DAG.getExtractSubvector(DL, HalfVT, StoreNode->getValue(),
+                                           EC.getKnownMinValue() / 2);
       SDValue Result = DAG.getMemIntrinsicNode(
           AArch64ISD::STNP, DL, DAG.getVTList(MVT::Other),
-          {StoreNode->getChain(), DAG.getBitcast(MVT::v2i64, Lo),
-           DAG.getBitcast(MVT::v2i64, Hi), StoreNode->getBasePtr()},
+          {StoreNode->getChain(), DAG.getBitcast(MVT::f128, Lo),
+           DAG.getBitcast(MVT::f128, Hi), StoreNode->getBasePtr()},
           StoreNode->getMemoryVT(), StoreNode->getMemOperand());
       assert(isLegalNTStore(MemVT.getTypeForEVT(*DAG.getContext()),
                             StoreNode->getAlign(), DAG.getDataLayout()) &&
@@ -8135,7 +8128,7 @@ SDValue AArch64TargetLowering::LowerSTORE(SDValue Op,
   EVT MemVT = StoreNode->getMemoryVT();
 
   if (StoreNode->isNonTemporal()) {
-    if (auto MaybeSTNP = LowerNTStore(StoreNode, VT, MemVT, Dl, DAG))
+    if (auto MaybeSTNP = LowerNTStore(StoreNode, VT, MemVT, Dl, DAG, Subtarget))
       return MaybeSTNP;
   }
 
@@ -20285,7 +20278,8 @@ bool AArch64TargetLowering::lowerInterleavedStore(Instruction *Store,
   Function *F = SI->getFunction();
   if (Factor == 2 && SI->hasMetadata(LLVMContext::MD_nontemporal) &&
       !F->hasOptSize() && !F->hasMinSize() &&
-      isLegalNTStore(SI->getValueOperand()->getType(), SI->getAlign(), DL))
+      isLegalNTStore(SI->getValueOperand()->getType(), SI->getAlign(), DL) &&
+      DL.isLittleEndian())
     return false;
 
   Type *PtrTy = SI->getPointerOperandType();
@@ -33957,16 +33951,12 @@ void AArch64TargetLowering::ReplaceNodeResults(
   case ISD::LOAD: {
     MemSDNode *LoadNode = cast<MemSDNode>(N);
     EVT MemVT = LoadNode->getMemoryVT();
-    // Handle lowering 256 bit non temporal loads into LDNP for little-endian
-    // targets.
-    //
-    // Currently we only support NT loads lowering for little-endian targets.
+    // Lower 256-bit non-temporal vector loads to LDNP
     //
     // Coordinated with LDNP constraints in
     // `llvm/lib/Target/AArch64/AArch64InstrInfo.td`
     // and `AArch64TTIImpl::isLegalNTLoad`.
-    if (LoadNode->isNonTemporal() && Subtarget->isLittleEndian() &&
-        MemVT.getSizeInBits() == 256u &&
+    if (LoadNode->isNonTemporal() && MemVT.getSizeInBits() == 256u &&
         (MemVT.getScalarSizeInBits() == 8u ||
          MemVT.getScalarSizeInBits() == 16u ||
          MemVT.getScalarSizeInBits() == 32u ||
@@ -33975,7 +33965,7 @@ void AArch64TargetLowering::ReplaceNodeResults(
       EVT HalfVT = MemVT.getHalfNumVectorElementsVT(*DAG.getContext());
       SDValue Result = DAG.getMemIntrinsicNode(
           AArch64ISD::LDNP, SDLoc(N),
-          DAG.getVTList({MVT::v2i64, MVT::v2i64, MVT::Other}),
+          DAG.getVTList({MVT::f128, MVT::f128, MVT::Other}),
           {LoadNode->getChain(), LoadNode->getBasePtr()},
           LoadNode->getMemoryVT(), LoadNode->getMemOperand());
 

@@ -10,7 +10,7 @@ define <4 x double> @test_ldnp_v4f64(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v4f64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <4 x double>, ptr %A, align 16, !nontemporal !0
   ret <4 x double> %lv
@@ -24,7 +24,7 @@ define <4 x i64> @test_ldnp_v4i64(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v4i64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <4 x i64>, ptr %A, align 16, !nontemporal !0
   ret <4 x i64> %lv
@@ -38,7 +38,7 @@ define <8 x i32> @test_ldnp_v8i32(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v8i32:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <8 x i32>, ptr %A, align 16, !nontemporal !0
   ret <8 x i32> %lv
@@ -52,7 +52,7 @@ define <8 x float> @test_ldnp_v8f32(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v8f32:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <8 x float>, ptr %A, align 16, !nontemporal !0
   ret <8 x float> %lv
@@ -66,7 +66,7 @@ define <16 x i16> @test_ldnp_v16i16(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16i16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x i16>, ptr %A, align 16, !nontemporal !0
   ret <16 x i16> %lv
@@ -80,7 +80,7 @@ define <16 x half> @test_ldnp_v16f16(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16f16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x half>, ptr %A, align 16, !nontemporal !0
   ret <16 x half> %lv
@@ -94,7 +94,7 @@ define <16 x bfloat> @test_ldnp_v16bf16(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16bf16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x bfloat>, ptr %A, align 16, !nontemporal !0
   ret <16 x bfloat> %lv
@@ -108,7 +108,7 @@ define <32 x i8> @test_ldnp_v32i8(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v32i8:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
 ; CHECK-BE-NEXT:    ret
   %lv = load <32 x i8>, ptr %A, align 16, !nontemporal !0
   ret <32 x i8> %lv
@@ -276,8 +276,8 @@ define <32 x i16> @test_ldnp_v32i16(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v32i16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
-; CHECK-BE-NEXT:    ldp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q2, q3, [x0, #32]
 ; CHECK-BE-NEXT:    ret
   %lv = load <32 x i16>, ptr %A, align 16, !nontemporal !0
   ret <32 x i16> %lv
@@ -292,8 +292,8 @@ define <32 x half> @test_ldnp_v32f16(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v32f16:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
-; CHECK-BE-NEXT:    ldp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q2, q3, [x0, #32]
 ; CHECK-BE-NEXT:    ret
   %lv = load <32 x half>, ptr %A, align 16, !nontemporal !0
   ret <32 x half> %lv
@@ -308,8 +308,8 @@ define <16 x i32> @test_ldnp_v16i32(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16i32:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
-; CHECK-BE-NEXT:    ldp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q2, q3, [x0, #32]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x i32>, ptr %A, align 16, !nontemporal !0
   ret <16 x i32> %lv
@@ -324,8 +324,8 @@ define <16 x float> @test_ldnp_v16f32(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16f32:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
-; CHECK-BE-NEXT:    ldp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q2, q3, [x0, #32]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x float>, ptr %A, align 16, !nontemporal !0
   ret <16 x float> %lv
@@ -589,10 +589,10 @@ define <16 x i64> @test_ldnp_v16i64(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16i64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
-; CHECK-BE-NEXT:    ldp q2, q3, [x0, #32]
-; CHECK-BE-NEXT:    ldp q4, q5, [x0, #64]
-; CHECK-BE-NEXT:    ldp q6, q7, [x0, #96]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q4, q5, [x0, #64]
+; CHECK-BE-NEXT:    ldnp q6, q7, [x0, #96]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x i64>, ptr %A, align 16, !nontemporal !0
   ret <16 x i64> %lv
@@ -609,10 +609,10 @@ define <16 x double> @test_ldnp_v16f64(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v16f64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0]
-; CHECK-BE-NEXT:    ldp q2, q3, [x0, #32]
-; CHECK-BE-NEXT:    ldp q4, q5, [x0, #64]
-; CHECK-BE-NEXT:    ldp q6, q7, [x0, #96]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    ldnp q2, q3, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q4, q5, [x0, #64]
+; CHECK-BE-NEXT:    ldnp q6, q7, [x0, #96]
 ; CHECK-BE-NEXT:    ret
   %lv = load <16 x double>, ptr %A, align 16, !nontemporal !0
   ret <16 x double> %lv
@@ -650,11 +650,32 @@ define <4 x double> @test_ldnp_v4f64_offset(ptr %A) {
 ;
 ; CHECK-BE-LABEL: test_ldnp_v4f64_offset:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ldp q0, q1, [x0, #32]
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0, #32]
 ; CHECK-BE-NEXT:    ret
   %addr = getelementptr i8, ptr %A, i32 32
   %lv = load <4 x double>, ptr %addr, align 16, !nontemporal !0
   ret <4 x double> %lv
+}
+
+; Using a lane of a vector loaded by ldnp requires a lane reversal
+; for the register containing the lane in Big Endian
+define i32 @test_ldnp_v8i32_first_lane(ptr %A) {
+; CHECK-LE-LABEL: test_ldnp_v8i32_first_lane:
+; CHECK-LE:       ; %bb.0:
+; CHECK-LE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-LE-NEXT:    fmov w0, s0
+; CHECK-LE-NEXT:    ret
+;
+; CHECK-BE-LABEL: test_ldnp_v8i32_first_lane:
+; CHECK-BE:       // %bb.0:
+; CHECK-BE-NEXT:    ldnp q0, q1, [x0]
+; CHECK-BE-NEXT:    rev64 v0.4s, v0.4s
+; CHECK-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECK-BE-NEXT:    fmov w0, s0
+; CHECK-BE-NEXT:    ret
+  %v = load <8 x i32>, ptr %A, align 16, !nontemporal !0
+  %lane = extractelement <8 x i32> %v, i32 0
+  ret i32 %lane
 }
 
 !0 = !{i32 1}
