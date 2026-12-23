@@ -883,9 +883,11 @@ public:
   ///
   /// Don't hold this mutex while waiting for other threads (e.g. thread pool
   /// tasks) that might use this module's symbol table: loading deferred
-  /// symbols locks it. Module::PreloadSymbols() does hold it while DWARF
-  /// indexing tasks run, which works because those tasks never use the symbol
-  /// table: don't add tasks that do.
+  /// symbols locks it.  Module::PreloadSymbols() does hold it while DWARF
+  /// indexing tasks run.  That works because those tasks use the symbol table
+  /// only to relocate a relocatable file's sections (see
+  /// ObjectFileELF::RelocateSection()), and such a file's symbols are never
+  /// deferred.  Don't add tasks that use it otherwise.
   std::recursive_mutex &GetMutex() const { return m_mutex; }
 
   PathMappingList &GetSourceMappingList() { return m_source_mappings; }

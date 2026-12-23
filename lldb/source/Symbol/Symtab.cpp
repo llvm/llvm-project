@@ -102,8 +102,9 @@ void Symtab::CalculateHasSourceFiles() const {
 }
 
 void Symtab::SetHasDebugMap(bool has_debug_map) {
-  // Loading the symbols would replace this value, and the pending Bloom
-  // filter's cache file has the old one.
+  // A deferred load would replace this value, so load the symbols first.
+  // SetHasSourceFiles(), SetHasFunctionStarts() and
+  // SetEntryPointHasNonSyntheticSymbol() do the same.
   EnsureSymbolsLoaded();
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   m_has_debug_map = has_debug_map;
@@ -338,11 +339,14 @@ void Symtab::InitNameIndexes() {
   // Protected function, no need to lock mutex...
   //
   // The cached Bloom filters have the names that this indexes, and nothing
-  // checks that they match. If you change which names are indexed or how they
-  // are spelled, increment kBloomFilterCacheVersion, or old filters can rule
-  // out names that the name indexes have.
+  // checks that they match.  If the names that this indexes or their spelling
+  // change, increment kBloomFilterCacheVersion, or Bloom filters cached before
+  // the change will rule out names that the name indexes have.
+  //
+  // Callers hold m_mutex, so loading deferred symbols here would lock the
+  // module's mutex after it, see GetMutex().  Builds without assertions load
+  // them anyway, rather than index no symbols.
   lldbassert(m_symbols_loaded || IsLoadingSymbolsOnThisThread());
-  // Builds without assertions load them here, rather than index no symbols.
   EnsureSymbolsLoaded();
   if (m_name_indexes_computed)
     return;
@@ -1001,6 +1005,8 @@ static void AddSectionsToRangeMap(SectionList *sectlist,
 
 void Symtab::InitAddressIndexes() {
   // Protected function, no need to lock mutex...
+  //
+  // The symbols must be loaded already, as in InitNameIndexes().
   lldbassert(m_symbols_loaded || IsLoadingSymbolsOnThisThread());
   EnsureSymbolsLoaded();
   if (!m_file_addr_to_index_computed && !m_symbols.empty()) {
@@ -1517,8 +1523,8 @@ static_assert(
 /// uint8_t num_cstr_maps;
 /// UniqueCStringMap<uint32_t> cstr_maps[num_cstr_maps]
 bool Symtab::Encode(DataEncoder &encoder) const {
-  // The symbols must be loaded, as an encoded deferred symbol table would have
-  // none. Name indexes must be computed before calling this function.
+  // The symbols must be loaded, as a deferred symbol table would encode none.
+  // Name indexes must be computed before calling this function.
   assert(m_symbols_loaded || IsLoadingSymbolsOnThisThread());
   assert(m_name_indexes_computed);
 

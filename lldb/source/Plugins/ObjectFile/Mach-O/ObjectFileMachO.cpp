@@ -1674,8 +1674,8 @@ void ObjectFileMachO::ProcessSegmentCommand(
                segname, module_sp->GetFileSpec().GetFilename());
 
       // Make sure we've parsed the symbol table from the ObjectFile before
-      // we go around changing its Sections. GetSymtab() can defer loading the
-      // symbols, and loading them later would use the dSYM's file addresses.
+      // we go around changing its Sections.  If GetSymtab() deferred loading
+      // the symbols, a later load would use the dSYM's file addresses.
       if (Symtab *symtab = module_sp->GetObjectFile()->GetSymtab())
         symtab->LoadSymbolsIfDeferred();
       // eh_frame would present the same problems but we parse that on a per-

@@ -1538,8 +1538,10 @@ TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeys) {
   EXPECT_NE(find_internal_function(*symtab), nullptr);
 }
 
-// Symtab::LoadSymbols() times the parse. An object file plug-in that timed its
-// ParseSymtab() too would count it twice, more than loading the symbols took.
+// Symtab::LoadSymbols() times the parse.  An object file plug-in that timed
+// its ParseSymtab() too would count it twice, more than GetSymtab() took.  With
+// 20000 functions the parse is most of that time, so a second count of it
+// can't fit in the rest.
 TEST_F(SymtabTest, TestSymtabParseTimeIsCountedOnce) {
   llvm::Expected<TestFile> file =
       TestFile::fromYaml(MakeSharedLibraryYaml(/*num_functions=*/20000));
@@ -1547,8 +1549,8 @@ TEST_F(SymtabTest, TestSymtabParseTimeIsCountedOnce) {
   auto module_sp = std::make_shared<Module>(file->moduleSpec());
   ObjectFile *objfile = module_sp->GetObjectFile();
   ASSERT_NE(objfile, nullptr);
-  // The parse time is measured with StatsClock, which isn't always the same
-  // clock as steady_clock.
+  // ElapsedTime measures with StatsClock, which isn't always steady_clock, so
+  // measure with it too.
   const auto start = StatsClock::now();
   Symtab *symtab = objfile->GetSymtab();
   const std::chrono::duration<double> elapsed = StatsClock::now() - start;
