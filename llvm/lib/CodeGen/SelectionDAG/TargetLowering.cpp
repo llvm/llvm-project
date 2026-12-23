@@ -12246,9 +12246,9 @@ SDValue TargetLowering::expandBSWAP(SDNode *N, SelectionDAG &DAG) const {
     Tmp2 = DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getConstant(8, dl, SHVT));
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(0xFF00, dl, VT));
     Tmp1 = DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getConstant(24, dl, SHVT));
-    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3);
-    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1);
-    return DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2);
+    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3, SDNodeFlags::Disjoint);
+    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1, SDNodeFlags::Disjoint);
+    return DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2, SDNodeFlags::Disjoint);
   case MVT::i64:
     Tmp8 = DAG.getNode(ISD::SHL, dl, VT, Op, DAG.getConstant(56, dl, SHVT));
     Tmp7 = DAG.getNode(ISD::AND, dl, VT, Op,
@@ -12270,13 +12270,13 @@ SDValue TargetLowering::expandBSWAP(SDNode *N, SelectionDAG &DAG) const {
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2,
                        DAG.getConstant(255ULL<<8, dl, VT));
     Tmp1 = DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getConstant(56, dl, SHVT));
-    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp7);
-    Tmp6 = DAG.getNode(ISD::OR, dl, VT, Tmp6, Tmp5);
-    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3);
-    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1);
-    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp6);
-    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2);
-    return DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp4);
+    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp7, SDNodeFlags::Disjoint);
+    Tmp6 = DAG.getNode(ISD::OR, dl, VT, Tmp6, Tmp5, SDNodeFlags::Disjoint);
+    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3, SDNodeFlags::Disjoint);
+    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1, SDNodeFlags::Disjoint);
+    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp6, SDNodeFlags::Disjoint);
+    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2, SDNodeFlags::Disjoint);
+    return DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp4, SDNodeFlags::Disjoint);
   }
 }
 
@@ -12306,21 +12306,21 @@ SDValue TargetLowering::expandBITREVERSE(SDNode *N, SelectionDAG &DAG) const {
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Mask4, dl, VT));
     Tmp3 = DAG.getNode(ISD::AND, dl, VT, Tmp, DAG.getConstant(Mask4, dl, VT));
     Tmp3 = DAG.getNode(ISD::SHL, dl, VT, Tmp3, DAG.getConstant(4, dl, SHVT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3, SDNodeFlags::Disjoint);
 
     // swap i2: ((V >> 2) & 0x33) | ((V & 0x33) << 2)
     Tmp2 = DAG.getNode(ISD::SRL, dl, VT, Tmp, DAG.getConstant(2, dl, SHVT));
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Mask2, dl, VT));
     Tmp3 = DAG.getNode(ISD::AND, dl, VT, Tmp, DAG.getConstant(Mask2, dl, VT));
     Tmp3 = DAG.getNode(ISD::SHL, dl, VT, Tmp3, DAG.getConstant(2, dl, SHVT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3, SDNodeFlags::Disjoint);
 
     // swap i1: ((V >> 1) & 0x55) | ((V & 0x55) << 1)
     Tmp2 = DAG.getNode(ISD::SRL, dl, VT, Tmp, DAG.getConstant(1, dl, SHVT));
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Mask1, dl, VT));
     Tmp3 = DAG.getNode(ISD::AND, dl, VT, Tmp, DAG.getConstant(Mask1, dl, VT));
     Tmp3 = DAG.getNode(ISD::SHL, dl, VT, Tmp3, DAG.getConstant(1, dl, SHVT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3, SDNodeFlags::Disjoint);
     return Tmp;
   }
 
@@ -12335,7 +12335,7 @@ SDValue TargetLowering::expandBITREVERSE(SDNode *N, SelectionDAG &DAG) const {
 
     APInt Shift = APInt::getOneBitSet(Sz, J);
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Shift, dl, VT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp, Tmp2);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp, Tmp2, SDNodeFlags::Disjoint);
   }
 
   return Tmp;
