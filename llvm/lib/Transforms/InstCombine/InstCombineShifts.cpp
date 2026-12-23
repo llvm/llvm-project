@@ -594,6 +594,13 @@ static bool canEvaluateShiftedShift(unsigned OuterShAmt, bool IsOuterShl,
   if (!match(InnerShift->getOperand(1), m_APInt(InnerShiftConst)))
     return false;
 
+  // An inner shift amount >= the type width makes the inner shift poison.
+  // Leave it to be simplified, and don't read an amount that may not fit in
+  // 64 bits.
+  unsigned TypeWidth = InnerShift->getType()->getScalarSizeInBits();
+  if (InnerShiftConst->uge(TypeWidth))
+    return false;
+
   // Two logical shifts in the same direction:
   // shl (shl X, C1), C2 -->  shl X, C1 + C2
   // lshr (lshr X, C1), C2 --> lshr X, C1 + C2
@@ -615,10 +622,7 @@ static bool canEvaluateShiftedShift(unsigned OuterShAmt, bool IsOuterShl,
   // lshr (shl X, C1), C2 -->  and (shl X, C1 - C2), C3
   // shl (lshr X, C1), C2 --> and (lshr X, C1 - C2), C3
   // but it isn't profitable unless we know the and'd out bits are already zero.
-  // Also, check that the inner shift is valid (less than the type width) or
-  // we'll crash trying to produce the bit mask for the 'and'.
-  unsigned TypeWidth = InnerShift->getType()->getScalarSizeInBits();
-  if (InnerShiftConst->ugt(OuterShAmt) && InnerShiftConst->ult(TypeWidth)) {
+  if (InnerShiftConst->ugt(OuterShAmt)) {
     unsigned InnerShAmt = InnerShiftConst->getZExtValue();
     unsigned MaskShift =
         IsInnerShl ? TypeWidth - InnerShAmt : InnerShAmt - OuterShAmt;
@@ -1289,7 +1293,8 @@ Instruction *InstCombinerImpl::visitShl(BinaryOperator &I) {
     // Similar to above, but look through an intermediate trunc instruction.
     BinaryOperator *Shr;
     if (match(Op0, m_OneUse(m_Trunc(m_OneUse(m_BinOp(Shr))))) &&
-        match(Shr, m_Shr(m_Value(X), m_APInt(C1)))) {
+        match(Shr, m_Shr(m_Value(X), m_APInt(C1))) &&
+        C1->ult(X->getType()->getScalarSizeInBits())) {
       // The larger shift direction survives through the transform.
       unsigned ShrAmtC = C1->getZExtValue();
       unsigned ShDiff = ShrAmtC > ShAmtC ? ShrAmtC - ShAmtC : ShAmtC - ShrAmtC;

@@ -3,6 +3,7 @@
 
 declare void @use8(i8)
 declare void @use32(i32)
+declare void @use_void()
 
 ; These would crash if we didn't check for a negative shift.
 
@@ -271,6 +272,87 @@ define i8 @shl_trunc_smaller_lshr_use2(i32 %x) {
   call void @use8(i8 %tr)
   %lt = shl i8 %tr, 5
   ret i8 %lt
+}
+
+; The inner shift amounts below are 2^64, which does not fit in a uint64_t.
+; The loop hides that %c is 2^64 until after the inner shift is visited.
+
+define i128 @shl_shl_amount_too_big_for_uint64(i128 %x, i128 %y, i1 %b, i1 %k1, i1 %k2) {
+; CHECK-LABEL: @shl_shl_amount_too_big_for_uint64(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[K1:%.*]], label [[T1:%.*]], label [[J1:%.*]]
+; CHECK:       t1:
+; CHECK-NEXT:    call void @use_void()
+; CHECK-NEXT:    br label [[J1]]
+; CHECK:       j1:
+; CHECK-NEXT:    br i1 [[K2:%.*]], label [[T2:%.*]], label [[J2:%.*]]
+; CHECK:       t2:
+; CHECK-NEXT:    call void @use_void()
+; CHECK-NEXT:    br label [[J2]]
+; CHECK:       j2:
+; CHECK-NEXT:    br label [[LATCH:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i128 0
+;
+entry:
+  br label %loop
+loop:
+  %c = phi i128 [ 18446744073709551616, %entry ], [ %cn, %latch ]
+  %z = lshr i128 %c, 64
+  %in = shl i128 %x, %c
+  br i1 %k1, label %t1, label %j1
+t1:
+  call void @use_void()
+  br label %j1
+j1:
+  %v1 = phi i128 [ %in, %t1 ], [ 0, %loop ]
+  br i1 %k2, label %t2, label %j2
+t2:
+  call void @use_void()
+  br label %j2
+j2:
+  %v2 = phi i128 [ %v1, %t2 ], [ 0, %j1 ]
+  %out = shl i128 %v2, %z
+  %a1 = and i128 %c, %y
+  %ny = xor i128 %y, -1
+  %a2 = and i128 %c, %ny
+  %cn = or i128 %a1, %a2
+  br label %latch
+latch:
+  br i1 %b, label %loop, label %exit
+exit:
+  ret i128 %out
+}
+
+define i64 @shl_trunc_lshr_amount_too_big_for_uint64(i128 %x, i128 %y, i1 %b) {
+; CHECK-LABEL: @shl_trunc_lshr_amount_too_big_for_uint64(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i64 poison
+;
+entry:
+  br label %loop
+loop:
+  %c = phi i128 [ 18446744073709551616, %entry ], [ %cn, %loop ]
+  %z0 = lshr i128 %c, 64
+  %z = trunc i128 %z0 to i64
+  %in = lshr i128 %x, %c
+  %t = trunc i128 %in to i64
+  %out = shl i64 %t, %z
+  %a1 = and i128 %c, %y
+  %ny = xor i128 %y, -1
+  %a2 = and i128 %c, %ny
+  %cn = or i128 %a1, %a2
+  br i1 %b, label %loop, label %exit
+exit:
+  ret i64 %out
 }
 
 define i32 @ashr_ashr_constants_use(i32 %x) {
