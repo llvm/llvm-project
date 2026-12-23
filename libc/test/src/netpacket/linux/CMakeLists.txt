@@ -1,0 +1,13 @@
+add_libc_test(
+  packet_test
+  SUITE
+    libc-netpacket-tests
+  SRCS
+    packet_test.cpp
+  DEPENDS
+    libc.hdr.netpacket_packet_macros
+    libc.hdr.offsetof_macros
+    libc.hdr.sys_socket_macros
+    libc.hdr.types.struct_packet_mreq
+    libc.hdr.types.struct_sockaddr_ll
+)

@@ -1318,6 +1318,19 @@ add_header_macro(
     .llvm_libc_common_h
 )
 
+file(MAKE_DIRECTORY ${LIBC_INCLUDE_DIR}/netpacket)
+
+add_header_macro(
+  netpacket_packet
+  ../libc/include/netpacket/packet.yaml
+  netpacket/packet.h
+  DEPENDS
+    .llvm-libc-macros.netpacket_packet_macros
+    .llvm-libc-types.struct_packet_mreq
+    .llvm-libc-types.struct_sockaddr_ll
+    .llvm_libc_common_h
+)
+
 file(MAKE_DIRECTORY ${LIBC_INCLUDE_DIR}/arpa)
 
 add_header_macro(

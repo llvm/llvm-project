@@ -74,6 +74,7 @@ LLVM_LIBC_GENERATED_HEADERS = [
         "netinet/in",
         other_srcs = ["htons-family.yaml"],
     ),
+    libc_header_info("netpacket/packet"),
     libc_header_info("nl_types"),
     libc_header_info("poll"),
     libc_header_info("llvm-libc-proxy/elf_proxy"),
@@ -502,6 +503,30 @@ libc_support_library(
         "llvm-libc-macros/linux/netinet-tcp-macros.h",
         "llvm-libc-macros/netinet-tcp-macros.h",
     ],
+)
+
+libc_support_library(
+    name = "llvm_libc_macros_netpacket_packet_macros",
+    hdrs = [
+        "llvm-libc-macros/linux/netpacket-packet-macros.h",
+        "llvm-libc-macros/netpacket-packet-macros.h",
+    ],
+)
+
+libc_support_library(
+    name = "llvm_libc_types_sa_family_t",
+    hdrs = ["llvm-libc-types/sa_family_t.h"],
+)
+
+libc_support_library(
+    name = "llvm_libc_types_struct_packet_mreq",
+    hdrs = ["llvm-libc-types/struct_packet_mreq.h"],
+)
+
+libc_support_library(
+    name = "llvm_libc_types_struct_sockaddr_ll",
+    hdrs = ["llvm-libc-types/struct_sockaddr_ll.h"],
+    deps = [":llvm_libc_types_sa_family_t"],
 )
 
 libc_support_library(

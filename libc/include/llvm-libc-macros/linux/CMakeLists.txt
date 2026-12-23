@@ -125,6 +125,12 @@ add_header(
 )
 
 add_header(
+  netpacket_packet_macros
+  HDR
+    netpacket-packet-macros.h
+)
+
+add_header(
   netdb_macros
   HDR
     netdb-macros.h
