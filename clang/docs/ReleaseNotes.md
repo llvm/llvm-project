@@ -1088,6 +1088,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed diagnostic source ranges for empty delimited escape sequences and
   incomplete named universal character names.
 
+- Non-viable candidates for a call without an object argument, such as
+  `S::f(...)` naming static member functions, are now ordered by the quality of
+  their argument conversions, as candidates for free functions already were.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1417,6 +1421,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   copy so the union's object representation is copied, matching the defaulted
   union copy constructor.
 
+- Fixed an assertion failure when emitting code that uses C++26 `constexpr`
+  structured bindings. (#GH253589)
+
 - Compute value dependence correctly for structured bindings. This mostly
   affect C++26 constexpr structured bindings and expansion statements, but
   also affects some uses of plain structured bindings. (#GH211930)
@@ -1612,6 +1619,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+  
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
 
@@ -1767,6 +1777,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
 - Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
