@@ -992,7 +992,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       getActionDefinitionsBuilder({G_STRICT_FADD, G_STRICT_FMUL, G_STRICT_FMA})
           .legalFor({F32, F64});
   auto &TrigActions =
-      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
+      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
 
   // There is no sincos instruction; always split it into separate sin and cos,
@@ -1895,17 +1895,24 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
           .widenScalarToNextPow2(0)
           .lower();
 
-  auto &Atomics = getActionDefinitionsBuilder(
-    {G_ATOMICRMW_XCHG, G_ATOMICRMW_ADD, G_ATOMICRMW_SUB,
-     G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-     G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX,
-     G_ATOMICRMW_UMIN, G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP})
-    .legalFor({{S32, GlobalPtr}, {S32, LocalPtr},
-               {S64, GlobalPtr}, {S64, LocalPtr},
-               {S32, RegionPtr}, {S64, RegionPtr}});
-  if (ST.hasFlatAddressSpace()) {
-    Atomics.legalFor({{S32, FlatPtr}, {S64, FlatPtr}});
+  SmallVector<LLT, 4> AtomicPtrTys = {GlobalPtr, LocalPtr, RegionPtr};
+  if (ST.hasFlatAddressSpace())
+    AtomicPtrTys.push_back(FlatPtr);
+
+  auto &Xchg = getActionDefinitionsBuilder(G_ATOMICRMW_XCHG);
+  for (LLT PtrTy : AtomicPtrTys) {
+    Xchg.legalForCartesianProduct({S32, S64, V2S16, V2S32, V4S16}, {PtrTy})
+        .legalIf(all(typeIs(1, PtrTy),
+                     LegalityPredicates::any(isPointer(0), isPointerVector(0)),
+                     LegalityPredicates::any(sizeIs(0, 32), sizeIs(0, 64))));
   }
+
+  auto &Atomics = getActionDefinitionsBuilder(
+      {G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND, G_ATOMICRMW_OR,
+       G_ATOMICRMW_XOR, G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX,
+       G_ATOMICRMW_UMIN, G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP});
+  for (LLT PtrTy : AtomicPtrTys)
+    Atomics.legalFor({{S32, PtrTy}, {S64, PtrTy}});
 
   auto &Atomics32 =
       getActionDefinitionsBuilder({G_ATOMICRMW_USUB_COND, G_ATOMICRMW_USUB_SAT})
@@ -2076,9 +2083,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
                      const unsigned TargetEltSize =
                          DstEltSize % 64 == 0 ? 64 : 32;
-                     return std::pair(VecTypeIdx,
-                                      LLT::fixed_vector(VecSize / TargetEltSize,
-                                                        TargetEltSize));
+                     return std::pair(
+                         VecTypeIdx,
+                         LLT::fixed_vector(VecSize / TargetEltSize,
+                                           LLT::integer(TargetEltSize)));
                    })
         .clampScalar(EltTypeIdx, S32, S64)
         .clampScalar(VecTypeIdx, S32, S64)
@@ -8169,7 +8177,8 @@ bool AMDGPULegalizerInfo::legalizeTrapEndpgm(LegalizerHelper &Helper,
   MachineBasicBlock &BB = B.getMBB();
   MachineFunction *MF = BB.getParent();
 
-  if (BB.succ_empty() && std::next(MI.getIterator()) == BB.end()) {
+  if (BB.succ_empty() && next_nodbg(MachineBasicBlock::iterator(MI), BB.end(),
+                                    /*SkipPseudoOp=*/false) == BB.end()) {
     BuildMI(BB, BB.end(), DL, B.getTII().get(AMDGPU::S_ENDPGM))
       .addImm(0);
     MI.eraseFromParent();

@@ -1088,6 +1088,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed diagnostic source ranges for empty delimited escape sequences and
   incomplete named universal character names.
 
+- Non-viable candidates for a call without an object argument, such as
+  `S::f(...)` naming static member functions, are now ordered by the quality of
+  their argument conversions, as candidates for free functions already were.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1209,6 +1213,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   ends up in the dependency output. (#GH120891)
 - Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
   parsed as code when it came from a macro expansion.
+- Macros used in `#pragma clang fp` are now expanded in `-E` output.
+  Previously the output could fail to compile.
+- Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
+  a module. (#GH255107)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1415,6 +1423,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   copy so the union's object representation is copied, matching the defaulted
   union copy constructor.
 
+- Fixed an assertion failure when emitting code that uses C++26 `constexpr`
+  structured bindings. (#GH253589)
+
 - Compute value dependence correctly for structured bindings. This mostly
   affect C++26 constexpr structured bindings and expansion statements, but
   also affects some uses of plain structured bindings. (#GH211930)
@@ -1610,6 +1621,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+  
+- Clang no longer rejects immediate-escalating expressions in constexpr member
+  functions of class templates.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1762,8 +1779,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
+- Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,

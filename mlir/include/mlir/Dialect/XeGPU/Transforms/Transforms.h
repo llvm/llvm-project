@@ -122,12 +122,14 @@ void populateXeGPUUnrollPatterns(RewritePatternSet &patterns,
                                  const UnrollOptions &options);
 
 /// Returns true if `xegpu-insert-prefetch` would turn the 2D block load `load`,
-/// in the direct body of `forOp`, into a 2D block prefetch, ignoring
-/// `xegpu.prefetch_distance` and trip counts. Lets autotuners set distances
-/// only on block loads that can be prefetched:
+/// in the direct body of `forOp`, into a 2D block prefetch with an inferred
+/// layout, ignoring `xegpu.prefetch` policies and trip counts. Lets
+/// autotuners set policies only on block loads that can be prefetched:
 ///
 ///   if (xegpu::canPrefetchAhead(forOp, load))
-///     load->setAttr("xegpu.prefetch_distance", b.getI64IntegerAttr(d));
+///     load->setAttr("xegpu.prefetch",
+///                   xegpu::PrefetchPolicyAttr::get(ctx, d, std::nullopt,
+///                                                  /*layout=*/nullptr));
 bool canPrefetchAhead(scf::ForOp forOp, LoadNdOp load);
 } // namespace xegpu
 } // namespace mlir
