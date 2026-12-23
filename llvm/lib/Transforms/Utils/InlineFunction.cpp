@@ -3123,6 +3123,9 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       // Clone attributes on the params of the callsite to calls within the
       // inlined function which use the same param.
       AddParamAndFnBasicAttributes(CB, GetClonedCall);
+
+      // Propagate an allocation wrapper's !alloc_token if necessary.
+      propagateAllocTokenMetadata(CalledFunc, CB, &*VMap, InlinedFunctionInfo);
     }
 
     propagateMemProfMetadata(CB, InlinedFunctionInfo.ContainsMemProfMetadata,
@@ -3130,10 +3133,6 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
 
     // Propagate metadata on the callsite if necessary.
     PropagateCallSiteMetadata(CB, FirstNewBlock, Caller->end());
-
-    // Propagate an allocation wrapper's !alloc_token if necessary.
-    if (!MoveBody)
-      propagateAllocTokenMetadata(CalledFunc, CB, &*VMap, InlinedFunctionInfo);
 
     // Propagate implicit ref metadata.
     if (CalledFunc->hasMetadata(LLVMContext::MD_implicit_ref)) {
