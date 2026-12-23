@@ -517,6 +517,26 @@ let Defs = [EAX, EBX, ECX, EDX], Uses = [EAX, ECX] in
 } // SchedRW
 
 //===----------------------------------------------------------------------===//
+// USER_DOITM instructions
+let SchedRW = [WriteSystem], hasSideEffects = 1 in {
+let Predicates = [HasUSERDOITM] in {
+def RDDOITM32r : I<0x1E, MRM6r, (outs GR32:$dst), (ins), "rddoitm\t$dst",
+                   [(set GR32:$dst, (int_x86_rddoitm_32))]>, TB, XS;
+def WRDOITM32r : I<0x1E, MRM6r, (outs), (ins GR32:$src), "wrdoitm\t$src",
+                   [(int_x86_wrdoitm_32 GR32:$src)]>, TB, XD;
+def SETDOITM : I<0x1E, MRM_FC, (outs), (ins), "setdoitm",
+                 [(int_x86_setdoitm)]>, TB, XS;
+} // Predicates
+
+let Predicates = [HasUSERDOITM, In64BitMode] in {
+def RDDOITM64r : RI<0x1E, MRM6r, (outs GR64:$dst), (ins), "rddoitm\t$dst",
+                    [(set GR64:$dst, (int_x86_rddoitm_64))]>, TB, XS;
+def WRDOITM64r : RI<0x1E, MRM6r, (outs), (ins GR64:$src), "wrdoitm\t$src",
+                    [(int_x86_wrdoitm_64 GR64:$src)]>, TB, XD;
+} // Predicates
+} // SchedRW, hasSideEffects
+
+//===----------------------------------------------------------------------===//
 // Cache instructions
 let SchedRW = [WriteSystem] in {
 def INVD : I<0x08, RawFrm, (outs), (ins), "invd", []>, TB;

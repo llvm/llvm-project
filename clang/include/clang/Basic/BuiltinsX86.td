@@ -5379,3 +5379,9 @@ let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<512>
   def vpinterleavehw512 : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>)">;
   def vpinterleavelw512 : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>)">;
 }
+
+let Features = "userdoitm", Attributes = [NoThrow] in {
+  def rddoitm32 : X86Builtin<"unsigned int()">;
+  def wrdoitm32 : X86Builtin<"void(unsigned int)">;
+  def setdoitm : X86Builtin<"void()">;
+}

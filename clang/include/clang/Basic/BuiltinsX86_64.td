@@ -190,6 +190,11 @@ let Features = "uintr", Attributes = [NoThrow] in {
   def senduipi : X86Builtin<"void(uint64_t)">;
 }
 
+let Features = "userdoitm", Attributes = [NoThrow] in {
+  def rddoitm64 : X86Builtin<"unsigned long long int()">;
+  def wrdoitm64 : X86Builtin<"void(unsigned long long int)">;
+}
+
 let Features = "usermsr", Attributes = [NoThrow] in {
   def urdmsr : X86Builtin<"unsigned long long int(unsigned long long int)">;
   def uwrmsr : X86Builtin<"void(unsigned long long int, unsigned long long int)">;

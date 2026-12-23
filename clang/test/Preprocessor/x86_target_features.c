@@ -778,6 +778,12 @@
 // AVX10_3: #define __AVX10_V2_AUX__ 1
 // NO-AVX10_3-NOT: __AVX10_3__
 
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -muserdoitm -x c -E -dM -o - %s | FileCheck  -check-prefix=USERDOITM %s
+// USERDOITM: #define __USER_DOITM__ 1
+
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-userdoitm -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-USERDOITM %s
+// NO-USERDOITM-NOT: #define __USER_DOITM__ 1
+
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -musermsr -x c -E -dM -o - %s | FileCheck  -check-prefix=USERMSR %s
 // USERMSR: #define __USERMSR__ 1
 

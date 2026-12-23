@@ -123,6 +123,7 @@
 // CHECK: define {{.*}}@f_tbm({{.*}} [[f_tbm:#[0-9]+]]
 // CHECK: define {{.*}}@f_tsxldtrk({{.*}} [[f_tsxldtrk:#[0-9]+]]
 // CHECK: define {{.*}}@f_uintr({{.*}} [[f_uintr:#[0-9]+]]
+// CHECK: define {{.*}}@f_userdoitm({{.*}} [[f_userdoitm:#[0-9]+]]
 // CHECK: define {{.*}}@f_usermsr({{.*}} [[f_usermsr:#[0-9]+]]
 // CHECK: define {{.*}}@f_vaes({{.*}} [[f_vaes:#[0-9]+]]
 // CHECK: define {{.*}}@f_vpclmulqdq({{.*}} [[f_vpclmulqdq:#[0-9]+]]
@@ -725,6 +726,11 @@ void f_tsxldtrk(void) {}
 // CHECK-SAME: "target-features"="+cmov,+cx8,+uintr,+x87"
 __attribute__((target("uintr")))
 void f_uintr(void) {}
+
+// CHECK: [[f_userdoitm]] = {{.*}}"target-cpu"="i686"
+// CHECK-SAME: "target-features"="+cmov,+cx8,+userdoitm,+x87"
+__attribute__((target("userdoitm")))
+void f_userdoitm(void) {}
 
 // CHECK: [[f_usermsr]] = {{.*}}"target-cpu"="i686"
 // CHECK-SAME: "target-features"="+cmov,+cx8,+usermsr,+x87"

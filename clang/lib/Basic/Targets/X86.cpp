@@ -445,6 +445,8 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasTSXLDTRK = true;
     } else if (Feature == "+uintr") {
       HasUINTR = true;
+    } else if (Feature == "+userdoitm") {
+      HasUSERDOITM = true;
     } else if (Feature == "+usermsr") {
       HasUSERMSR = true;
     } else if (Feature == "+crc32") {
@@ -1006,6 +1008,8 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__TSXLDTRK__");
   if (HasUINTR)
     Builder.defineMacro("__UINTR__");
+  if (HasUSERDOITM)
+    Builder.defineMacro("__USER_DOITM__");
   if (HasUSERMSR)
     Builder.defineMacro("__USERMSR__");
   if (HasCRC32)
@@ -1217,6 +1221,7 @@ bool X86TargetInfo::isValidFeatureName(StringRef Name) const {
       .Case("tbm", true)
       .Case("tsxldtrk", true)
       .Case("uintr", true)
+      .Case("userdoitm", true)
       .Case("usermsr", true)
       .Case("vaes", true)
       .Case("vpclmulqdq", true)
@@ -1344,6 +1349,7 @@ bool X86TargetInfo::hasFeature(StringRef Feature) const {
       .Case("tbm", HasTBM)
       .Case("tsxldtrk", HasTSXLDTRK)
       .Case("uintr", HasUINTR)
+      .Case("userdoitm", HasUSERDOITM)
       .Case("usermsr", HasUSERMSR)
       .Case("vaes", HasVAES)
       .Case("vpclmulqdq", HasVPCLMULQDQ)

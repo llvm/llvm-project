@@ -14,6 +14,8 @@
 
 #include <uintrintrin.h>
 
+#include <userdoitmintrin.h>
+
 #include <usermsrintrin.h>
 
 #include <crc32intrin.h>
