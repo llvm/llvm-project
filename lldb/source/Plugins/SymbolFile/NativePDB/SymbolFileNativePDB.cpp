@@ -3267,22 +3267,16 @@ void SymbolFileNativePDB::GetTypes(lldb_private::SymbolContextScope *sc_scope,
       if (IsTagRecord(cvt) && !IsForwardRefUdt(cvt))
         add(GetOrCreateType(*ti).get());
     }
-    std::vector<uint32_t> typedefs;
-    m_typedef_base_names.GetValues(RegularExpression(llvm::StringRef(".*")),
-                                   typedefs);
-    for (uint32_t gid : typedefs)
-      add(GetOrCreateTypedef(PdbGlobalSymId{gid, false}).get());
+    for (const auto &entry : m_typedef_base_names)
+      add(GetOrCreateTypedef(PdbGlobalSymId{entry.value, false}).get());
     return;
   }
 
   // Types aren't owned by a compile unit in a PDB, so report the types that
   // the compile unit uses for its variables.
-  auto add_variables = [&](const VariableList &vars) {
-    for (const VariableSP &var : vars)
-      add(var->GetType());
-  };
   if (VariableListSP globals = comp_unit->GetVariableList(true))
-    add_variables(*globals);
+    for (const VariableSP &var : *globals)
+      add(var->GetType());
 
   ParseFunctions(*comp_unit);
   comp_unit->ForeachFunction([&](const FunctionSP &func) {
@@ -3291,7 +3285,8 @@ void SymbolFileNativePDB::GetTypes(lldb_private::SymbolContextScope *sc_scope,
         /*can_create=*/true, /*get_child_block_variables=*/true,
         /*stop_if_child_block_is_inlined_function=*/false,
         [](Variable *) { return true; }, &locals);
-    add_variables(locals);
+    for (const VariableSP &var : locals)
+      add(var->GetType());
     return false;
   });
 }
