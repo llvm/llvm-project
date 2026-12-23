@@ -723,11 +723,10 @@ define amdgpu_cs_chain void @_cont_Traversal(i32 inreg %arg, ptr addrspace(4) in
 ; CHECK-NEXT:  .LBB0_73: ; %bb609
 ; CHECK-NEXT:    s_or_b32 exec_lo, exec_lo, s3
 ; CHECK-NEXT:    s_wait_loadcnt 0x0
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v8
+; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v8
 ; CHECK-NEXT:    s_wait_alu depctr_va_vcc(0)
-; CHECK-NEXT:    v_cndmask_b32_e32 v8, v8, v33, vcc_lo
-; CHECK-NEXT:    v_cndmask_b32_e64 v10, v32, 0, vcc_lo
-; CHECK-NEXT:    v_cndmask_b32_e64 v11, v33, 0, vcc_lo
+; CHECK-NEXT:    v_dual_cndmask_b32 v8, v33, v8 :: v_dual_cndmask_b32 v11, 0, v33
+; CHECK-NEXT:    v_cndmask_b32_e32 v10, 0, v32, vcc_lo
 ; CHECK-NEXT:  .LBB0_74: ; %Flow13
 ; CHECK-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; CHECK-NEXT:    s_and_not1_saveexec_b32 s3, s5

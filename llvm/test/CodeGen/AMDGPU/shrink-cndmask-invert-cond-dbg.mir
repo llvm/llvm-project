@@ -1,0 +1,100 @@
+# RUN: llc -mtriple=amdgpu12.00 -run-pass=si-shrink-instructions %s -o - | FileCheck %s
+
+# Debug uses of the condition must not prevent inverting the V_CMP, and any
+# debug info that refers to the condition must be made undef, because it would
+# otherwise see the inverted value.
+
+--- |
+  define void @dbg_value() !dbg !4 {
+    ret void, !dbg !10
+  }
+
+  define void @dbg_instr_ref() !dbg !11 {
+    ret void, !dbg !12
+  }
+
+  define void @dbg_phi() !dbg !13 {
+    ret void, !dbg !14
+  }
+
+  !llvm.dbg.cu = !{!0}
+  !llvm.module.flags = !{!2, !3}
+
+  !0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !1, producer: "test", isOptimized: true, emissionKind: FullDebug)
+  !1 = !DIFile(filename: "test.c", directory: "/")
+  !2 = !{i32 7, !"Dwarf Version", i32 4}
+  !3 = !{i32 2, !"Debug Info Version", i32 3}
+  !4 = distinct !DISubprogram(name: "dbg_value", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, unit: !0, retainedNodes: !8)
+  !5 = !DISubroutineType(types: !6)
+  !6 = !{null}
+  !7 = !DIBasicType(name: "_Bool", size: 8, encoding: DW_ATE_boolean)
+  !8 = !{}
+  !9 = !DILocalVariable(name: "c", scope: !4, file: !1, line: 2, type: !7)
+  !10 = !DILocation(line: 2, scope: !4)
+  !11 = distinct !DISubprogram(name: "dbg_instr_ref", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, unit: !0, retainedNodes: !8)
+  !12 = !DILocation(line: 2, scope: !11)
+  !13 = distinct !DISubprogram(name: "dbg_phi", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, unit: !0, retainedNodes: !8)
+  !14 = !DILocation(line: 2, scope: !13)
+  !15 = !DILocalVariable(name: "c", scope: !11, file: !1, line: 2, type: !7)
+  !16 = !DILocalVariable(name: "c", scope: !13, file: !1, line: 2, type: !7)
+...
+
+---
+name: dbg_value
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-LABEL: name: dbg_value
+    ; CHECK: [[CMP:%[0-9]+]]:sreg_32_xm0_xexec = V_CMP_NE_U32_e64 [[A:%[0-9]+]], [[B:%[0-9]+]], implicit $exec
+    ; CHECK-NEXT: DBG_VALUE $noreg, $noreg, !{{[0-9]+}}, !DIExpression(), debug-location
+    ; CHECK-NEXT: V_CNDMASK_B32_e64 0, [[S:%[0-9]+]], 0, [[A]], [[CMP]], implicit $exec
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = COPY $vgpr1
+    %2:sgpr_32 = COPY $sgpr0
+    %3:sreg_32_xm0_xexec = V_CMP_EQ_U32_e64 %0, %1, implicit $exec
+    DBG_VALUE %3, $noreg, !9, !DIExpression(), debug-location !10
+    %4:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, %2, %3, implicit $exec
+    $vgpr0 = COPY %4
+    SI_RETURN implicit $vgpr0
+...
+
+---
+name: dbg_instr_ref
+debugInstrRef: true
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-LABEL: name: dbg_instr_ref
+    ; CHECK: [[CMP:%[0-9]+]]:sreg_32_xm0_xexec = V_CMP_NE_U32_e64 [[A:%[0-9]+]], [[B:%[0-9]+]], implicit $exec{{$}}
+    ; CHECK-NEXT: DBG_INSTR_REF !{{[0-9]+}}, !DIExpression(DW_OP_LLVM_arg, 0), dbg-instr-ref(1, 0), debug-location
+    ; CHECK-NEXT: V_CNDMASK_B32_e64 0, [[S:%[0-9]+]], 0, [[A]], [[CMP]], implicit $exec
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = COPY $vgpr1
+    %2:sgpr_32 = COPY $sgpr0
+    %3:sreg_32_xm0_xexec = V_CMP_EQ_U32_e64 %0, %1, implicit $exec, debug-instr-number 1
+    DBG_INSTR_REF !15, !DIExpression(DW_OP_LLVM_arg, 0), dbg-instr-ref(1, 0), debug-location !12
+    %4:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, %2, %3, implicit $exec
+    $vgpr0 = COPY %4
+    SI_RETURN implicit $vgpr0
+...
+
+---
+name: dbg_phi
+debugInstrRef: true
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $sgpr0
+    ; CHECK-LABEL: name: dbg_phi
+    ; CHECK: [[CMP:%[0-9]+]]:sreg_32_xm0_xexec = V_CMP_NE_U32_e64 [[A:%[0-9]+]], [[B:%[0-9]+]], implicit $exec
+    ; CHECK-NEXT: DBG_INSTR_REF !{{[0-9]+}}, !DIExpression(DW_OP_LLVM_arg, 0), dbg-instr-ref(2, 0), debug-location
+    ; CHECK-NEXT: V_CNDMASK_B32_e64 0, [[S:%[0-9]+]], 0, [[A]], [[CMP]], implicit $exec
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = COPY $vgpr1
+    %2:sgpr_32 = COPY $sgpr0
+    %3:sreg_32_xm0_xexec = V_CMP_EQ_U32_e64 %0, %1, implicit $exec
+    DBG_PHI %3, 2
+    DBG_INSTR_REF !16, !DIExpression(DW_OP_LLVM_arg, 0), dbg-instr-ref(2, 0), debug-location !14
+    %4:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, %2, %3, implicit $exec
+    $vgpr0 = COPY %4
+    SI_RETURN implicit $vgpr0
+...
