@@ -398,8 +398,7 @@ define <2 x i8> @known_power_of_two_urem_loop_ashr_vec_negative(<2 x i8> %x, i8 
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[I]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_END:%.*]], label [[FOR_BODY]]
 ; CHECK:       for.end:
-; CHECK-NEXT:    [[TMP0:%.*]] = add <2 x i8> [[PHI]], splat (i8 -1)
-; CHECK-NEXT:    [[UREM:%.*]] = and <2 x i8> [[X:%.*]], [[TMP0]]
+; CHECK-NEXT:    [[UREM:%.*]] = urem <2 x i8> [[X:%.*]], [[PHI]]
 ; CHECK-NEXT:    ret <2 x i8> [[UREM]]
 ;
 entry:
@@ -465,8 +464,7 @@ define <2 x i8> @known_power_of_two_urem_loop_sdiv_vec_negative(<2 x i8> %x, i8 
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[I]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_END:%.*]], label [[FOR_BODY]]
 ; CHECK:       for.end:
-; CHECK-NEXT:    [[TMP0:%.*]] = add <2 x i8> [[PHI]], splat (i8 -1)
-; CHECK-NEXT:    [[UREM:%.*]] = and <2 x i8> [[X:%.*]], [[TMP0]]
+; CHECK-NEXT:    [[UREM:%.*]] = urem <2 x i8> [[X:%.*]], [[PHI]]
 ; CHECK-NEXT:    ret <2 x i8> [[UREM]]
 ;
 entry:
