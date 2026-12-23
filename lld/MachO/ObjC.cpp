@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "ObjC.h"
-#include "ConcatOutputSection.h"
 #include "InputFiles.h"
 #include "InputSection.h"
 #include "Layout.h"
@@ -345,10 +344,12 @@ namespace {
 class ObjcCategoryMerger {
   // Information about an input category
   struct InfoInputCategory {
-    ConcatInputSection *catListIsec;
-    ConcatInputSection *catBodyIsec;
-    uint32_t offCatListIsec = 0;
+    InfoInputCategory(Relocation *catListReloc, ConcatInputSection *catBodyIsec)
+        : catListReloc(catListReloc), catBodyIsec(catBodyIsec) {}
 
+    Relocation *catListReloc;
+    ConcatInputSection *catBodyIsec;
+    Defined *replacement = nullptr;
     bool wasMerged = false;
   };
 
@@ -367,7 +368,6 @@ class ObjcCategoryMerger {
   };
 
   struct InfoCategoryWriter {
-    InfoWriteSection catListInfo;
     InfoWriteSection catBodyInfo;
     InfoWriteSection catPtrListInfo;
   };
@@ -453,10 +453,8 @@ private:
 
   void eraseISec(ConcatInputSection *isec);
   void eraseMergedCategories();
+  void compactCategoryLists();
 
-  void generateCatListForNonErasedCategories(
-      MapVector<ConcatInputSection *, std::set<uint64_t>>
-          catListToErasedOffsets);
   void collectSectionWriteInfoFromIsec(const InputSection *isec,
                                        InfoWriteSection &catWriteInfo);
   void collectCategoryWriterInfoFromCategory(const InfoInputCategory &catInfo);
@@ -483,9 +481,6 @@ private:
                                    const PointerListInfo &ptrList);
 
   Defined *emitCategory(const ClassExtensionInfo &extInfo);
-  Defined *emitCatListEntrySec(const std::string &forCategoryName,
-                               const std::string &forBaseClassName,
-                               ObjFile *objFile);
   Defined *emitCategoryBody(const std::string &name,
                             const Relocation &nameReloc,
                             const Symbol *baseClassSym, int64_t baseClassAddend,
@@ -667,10 +662,6 @@ void ObjcCategoryMerger::tryEraseDefinedAtIsecOffset(
 
 void ObjcCategoryMerger::collectCategoryWriterInfoFromCategory(
     const InfoInputCategory &catInfo) {
-
-  if (!infoCategoryWriter.catListInfo.valid)
-    collectSectionWriteInfoFromIsec(catInfo.catListIsec,
-                                    infoCategoryWriter.catListInfo);
   if (!infoCategoryWriter.catBodyInfo.valid)
     collectSectionWriteInfoFromIsec(catInfo.catBodyIsec,
                                     infoCategoryWriter.catBodyInfo);
@@ -980,38 +971,6 @@ void ObjcCategoryMerger::emitAndLinkPointerList(
   }
 }
 
-// This method creates an __objc_catlist ConcatInputSection with a single slot
-Defined *
-ObjcCategoryMerger::emitCatListEntrySec(const std::string &forCategoryName,
-                                        const std::string &forBaseClassName,
-                                        ObjFile *objFile) {
-  uint32_t sectionSize = target->wordSize;
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(sectionSize);
-
-  ConcatInputSection *newCatList =
-      make<ConcatInputSection>(*infoCategoryWriter.catListInfo.inputSection,
-                               bodyData, infoCategoryWriter.catListInfo.align);
-  newCatList->parent = infoCategoryWriter.catListInfo.outputSection;
-  newCatList->live = true;
-
-  newCatList->parent = infoCategoryWriter.catListInfo.outputSection;
-
-  std::string catSymName = "<__objc_catlist slot for merged category ";
-  catSymName += forBaseClassName + "(" + forCategoryName + ")>";
-
-  Defined *catListSym = make<Defined>(
-      newStringData(catSymName.c_str()), /*file=*/objFile, newCatList,
-      /*value=*/0, bodyData.size(), /*isWeakDef=*/false, /*isExternal=*/false,
-      /*isPrivateExtern=*/false, /*includeInSymtab=*/false,
-      /*isReferencedDynamically=*/false, /*noDeadStrip=*/false,
-      /*isWeakDefCanBeHidden=*/false);
-
-  catListSym->used = true;
-  objFile->symbols.push_back(catListSym);
-  addInputSection(newCatList);
-  return catListSym;
-}
-
 // Here we generate the main category body and link the name and base class into
 // it. We don't link any other info yet like the protocol and class/instance
 // methods/props.
@@ -1056,9 +1015,7 @@ Defined *ObjcCategoryMerger::emitCategoryBody(const std::string &name,
   return catBodySym;
 }
 
-// This method fully creates a new category from the given ClassExtensionInfo.
-// It links the first category's name to the new body, emits the method,
-// protocol and property lists, and adds a new __objc_catlist entry.
+// Emit a merged category body, reusing the first category's name.
 Defined *ObjcCategoryMerger::emitCategory(const ClassExtensionInfo &extInfo) {
   // Like ld64, reuse the first category's name to avoid emitting an extra
   // string for each merged category.
@@ -1067,14 +1024,6 @@ Defined *ObjcCategoryMerger::emitCategory(const ClassExtensionInfo &extInfo) {
       extInfo.mergedContainerName, *extInfo.firstCategoryNameReloc,
       extInfo.baseClass, extInfo.baseClassAddend, extInfo.baseClassName,
       extInfo.objFileForMergeData);
-
-  Defined *catListSym =
-      emitCatListEntrySec(extInfo.mergedContainerName, extInfo.baseClassName,
-                          extInfo.objFileForMergeData);
-
-  // Add the single category body to the category list at the offset 0.
-  createSymbolReference(catListSym, catBodySym, /*offset=*/0,
-                        infoCategoryWriter.catListInfo.relocTemplate);
 
   emitAndLinkPointerList(catBodySym, catLayout.instanceMethodsOffset, extInfo,
                          extInfo.instanceMethods);
@@ -1105,11 +1054,7 @@ bool ObjcCategoryMerger::mergeCategoriesIntoSingleCategory(
   if (!parseCategoriesToExtInfo(categories, extInfo))
     return false;
 
-  Defined *newCatDef = emitCategory(extInfo);
-  assert(newCatDef && "Failed to create a new category");
-
-  // Suppress unsuded var warning
-  (void)newCatDef;
+  categories.front().replacement = emitCategory(extInfo);
 
   for (auto &catInfo : categories)
     catInfo.wasMerged = true;
@@ -1153,13 +1098,10 @@ void ObjcCategoryMerger::collectAndValidateCategoriesData() {
   for (InputSection *sec : allInputSections) {
     if (sec->getName() != section_names::objcCatList)
       continue;
-    ConcatInputSection *catListCisec = dyn_cast<ConcatInputSection>(sec);
-    assert(catListCisec &&
-           "__objc_catList InputSection is not a ConcatInputSection");
-
-    for (uint32_t off = 0; off < catListCisec->getSize();
-         off += target->wordSize) {
-      Defined *categorySym = tryGetDefinedAtIsecOffset(catListCisec, off);
+    ConcatInputSection *catListCisec = cast<ConcatInputSection>(sec);
+    for (Relocation &reloc : catListCisec->relocs) {
+      Defined *categorySym =
+          tryGetDefinedAtIsecOffset(catListCisec, reloc.offset);
       assert(categorySym &&
              "Failed to get a valid category at __objc_catlit offset");
 
@@ -1170,79 +1112,54 @@ void ObjcCategoryMerger::collectAndValidateCategoriesData() {
       assert(catBodyIsec &&
              "Category data section is not an ConcatInputSection");
 
-      InfoInputCategory catInputInfo{catListCisec, catBodyIsec, off};
-
-      // Check that the category has a reloc at 'klassOffset' (which is
-      // a pointer to the class symbol)
-
       auto [classSym, classAddend] =
           tryGetSymbolReferenceAtIsecOffset(catBodyIsec, catLayout.klassOffset);
       assert(classSym && "Category does not have a valid base class");
 
-      collectCategoryWriterInfoFromCategory(catInputInfo);
-
-      categoryMap[{classSym, classAddend}].push_back(catInputInfo);
+      InfoInputCategory &catInfo =
+          categoryMap[{classSym, classAddend}].emplace_back(&reloc,
+                                                            catBodyIsec);
+      collectCategoryWriterInfoFromCategory(catInfo);
     }
   }
 }
 
-// In the input we have multiple __objc_catlist InputSection, each of which may
-// contain links to multiple categories. Of these categories, we will merge (and
-// erase) only some. There will be some categories that will remain untouched
-// (not erased). For these not erased categories, we generate new __objc_catlist
-// entries since the parent __objc_catlist entry will be erased
-void ObjcCategoryMerger::generateCatListForNonErasedCategories(
-    const MapVector<ConcatInputSection *, std::set<uint64_t>>
-        catListToErasedOffsets) {
+// Remove discarded slots while keeping each catlist section in input order.
+void ObjcCategoryMerger::compactCategoryLists() {
+  for (ConcatInputSection *&isec : allInputSections) {
+    if (isec->getName() != section_names::objcCatList)
+      continue;
 
-  // Go through all offsets of all __objc_catlist's that we process and if there
-  // are categories that we didn't process - generate a new __objc_catlist for
-  // each.
-  for (auto &mapEntry : catListToErasedOffsets) {
-    ConcatInputSection *catListIsec = mapEntry.first;
-    for (uint32_t catListIsecOffset = 0;
-         catListIsecOffset < catListIsec->data.size();
-         catListIsecOffset += target->wordSize) {
-      // This slot was erased, we can just skip it
-      if (mapEntry.second.count(catListIsecOffset))
+    size_t numKept = llvm::count_if(isec->relocs, [](const Relocation &reloc) {
+      return !reloc.referent.isNull();
+    });
+    if (numKept == isec->relocs.size())
+      continue;
+
+    eraseISec(isec);
+    if (!numKept)
+      continue;
+
+    auto &newData = newSectionData(numKept * target->wordSize);
+    auto *newIsec =
+        make<ConcatInputSection>(isec->section, newData, isec->align);
+    newIsec->parent = isec->parent;
+    newIsec->outSecOff = isec->outSecOff;
+    newIsec->live = true;
+
+    uint32_t offset = 0;
+    for (const Relocation &reloc : isec->relocs) {
+      if (!reloc.referent)
         continue;
-
-      Defined *nonErasedCatBody =
-          tryGetDefinedAtIsecOffset(catListIsec, catListIsecOffset);
-      assert(nonErasedCatBody && "Failed to relocate non-deleted category");
-
-      // Allocate data for the new __objc_catlist slot
-      llvm::ArrayRef<uint8_t> bodyData = newSectionData(target->wordSize);
-
-      // We mark the __objc_catlist slot as belonging to the same file as the
-      // category
-      ObjFile *objFile = dyn_cast<ObjFile>(nonErasedCatBody->getFile());
-
-      ConcatInputSection *listSec = make<ConcatInputSection>(
-          *infoCategoryWriter.catListInfo.inputSection, bodyData,
-          infoCategoryWriter.catListInfo.align);
-      listSec->parent = infoCategoryWriter.catListInfo.outputSection;
-      listSec->live = true;
-
-      std::string slotSymName = "<__objc_catlist slot for category ";
-      slotSymName += nonErasedCatBody->getName();
-      slotSymName += ">";
-
-      Defined *catListSlotSym = make<Defined>(
-          newStringData(slotSymName.c_str()), /*file=*/objFile, listSec,
-          /*value=*/0, bodyData.size(),
-          /*isWeakDef=*/false, /*isExternal=*/false, /*isPrivateExtern=*/false,
-          /*includeInSymtab=*/false, /*isReferencedDynamically=*/false,
-          /*noDeadStrip=*/false, /*isWeakDefCanBeHidden=*/false);
-
-      catListSlotSym->used = true;
-      objFile->symbols.push_back(catListSlotSym);
-      addInputSection(listSec);
-
-      // Now link the category body into the newly created slot
-      createSymbolReference(catListSlotSym, nonErasedCatBody, 0,
-                            infoCategoryWriter.catListInfo.relocTemplate);
+      assert((1u << reloc.length) == target->wordSize &&
+             "Expected a pointer-sized category list relocation");
+      memcpy(newData.data() + offset, isec->data.data() + reloc.offset,
+             target->wordSize);
+      newIsec->relocs.emplace_back(reloc).offset = offset;
+      offset += target->wordSize;
     }
+    assert(offset == newData.size());
+    isec = newIsec;
   }
 }
 
@@ -1256,30 +1173,15 @@ void ObjcCategoryMerger::eraseISec(ConcatInputSection *isec) {
 // their method/protocol/prop lists and the __objc_catlist entries that link to
 // them.
 void ObjcCategoryMerger::eraseMergedCategories() {
-  // Map of InputSection to a set of offsets of the categories that were merged
-  MapVector<ConcatInputSection *, std::set<uint64_t>> catListToErasedOffsets;
-
-  for (auto &mapEntry : categoryMap) {
-    for (InfoInputCategory &catInfo : mapEntry.second) {
-      if (catInfo.wasMerged) {
-        eraseISec(catInfo.catListIsec);
-        catListToErasedOffsets[catInfo.catListIsec].insert(
-            catInfo.offCatListIsec);
-      }
-    }
-  }
-
-  // If there were categories that we did not erase, we need to generate a new
-  // __objc_catList that contains only the un-merged categories, and get rid of
-  // the references to the ones we merged.
-  generateCatListForNonErasedCategories(catListToErasedOffsets);
-
-  // Erase the old method lists & names of the categories that were merged
-  for (auto &mapEntry : categoryMap) {
-    for (InfoInputCategory &catInfo : mapEntry.second) {
+  for (auto &[baseClassRef, catInfos] : categoryMap) {
+    for (InfoInputCategory &catInfo : catInfos) {
       if (!catInfo.wasMerged)
         continue;
 
+      // The first slot of an imported class points to the merged category.
+      // A null referent marks every other merged slot for removal.
+      catInfo.catListReloc->referent = catInfo.replacement;
+      catInfo.catListReloc->setAddend(0);
       eraseISec(catInfo.catBodyIsec);
 
       // We can't erase 'catLayout.nameOffset' for either Swift or ObjC
@@ -1303,6 +1205,7 @@ void ObjcCategoryMerger::eraseMergedCategories() {
                                   catLayout.instancePropsOffset);
     }
   }
+  compactCategoryLists();
 }
 
 void ObjcCategoryMerger::doMerge() {
