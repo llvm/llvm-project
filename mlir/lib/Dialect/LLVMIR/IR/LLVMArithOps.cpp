@@ -88,6 +88,39 @@ static Attribute getBoolAttribute(Type type, MLIRContext *ctx, bool value) {
   return DenseElementsAttr::get(shapedType, boolAttr);
 }
 
+//===----------------------------------------------------------------------===//
+// AddOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::AddOp::fold (FoldAdaptor adaptor) {
+  // x + (y - x) = y
+  if (auto rhsOp = getRhs().getDefiningOp<LLVM::SubOp>())
+    if (rhsOp.getRhs() == getLhs())
+      return rhsOp.getLhs();
+  
+  // (y - x) + x = y
+  if (auto lhsOp = getLhs().getDefiningOp<LLVM::SubOp>())
+    if (lhsOp.getRhs() == getRhs())
+      return lhsOp.getLhs(); 
+
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::SubOp::fold (FoldAdaptor adaptor) {
+  if (auto lhsOp = getLhs().getDefiningOp<LLVM::AddOp>()) {
+    // (x + y) - y = x
+    if (lhsOp.getRhs() == getRhs())
+      return lhsOp.getLhs();
+    // (y + x) - y = x
+    if (lhsOp.getLhs() == getRhs())
+      return lhsOp.getRhs();
+  }
+  
+  return {};
+}
+
 OpFoldResult ICmpOp::fold(FoldAdaptor adaptor) {
   if (getPredicate() != ICmpPredicate::eq &&
       getPredicate() != ICmpPredicate::ne)
