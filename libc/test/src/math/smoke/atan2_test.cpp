@@ -18,12 +18,17 @@
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/math/atan2_double_eval.h"
+#include "src/__support/math/atan2_double_eval_fast.h"
 #include "src/math/atan2.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 
 LIBC_NOINLINE double atan2_double_eval(double y, double x) {
   return LIBC_NAMESPACE::math::double_eval::atan2(y, x);
+}
+
+LIBC_NOINLINE double atan2_double_eval_fast(double y, double x) {
+  return LIBC_NAMESPACE::math::double_eval_fast::atan2(y, x);
 }
 
 class Atan2Test : public LIBC_NAMESPACE::testing::FPTest<double> {
@@ -156,6 +161,10 @@ public:
     EXPECT_FP_EQ(0x1.0000000000001p-52, func(min_denormal, max_denormal));
     EXPECT_FP_EQ(0x1.921fb54442d17p0, func(max_denormal, min_denormal));
     EXPECT_FP_EQ(0x1.921fb54442d18p-1, func(max_denormal, max_denormal));
+    // Regression: small normal operands whose reduced residual y - k * x
+    // would be subnormal if not normalized before the hot path:
+    EXPECT_FP_EQ(0x1.921fb54442cd9p-1,
+                 func(0x1.0p-1007, 0x1.000000000003fp-1007));
   }
 
   void test_daz(double (*func)(double, double)) {
@@ -175,6 +184,8 @@ public:
     EXPECT_FP_EQ(0.0, func(min_denormal, max_denormal));
     EXPECT_FP_EQ(0.0, func(max_denormal, min_denormal));
     EXPECT_FP_EQ(0.0, func(max_denormal, max_denormal));
+    EXPECT_FP_EQ(0x1.921fb54442cd9p-1,
+                 func(0x1.0p-1007, 0x1.000000000003fp-1007));
   }
 #endif // LIBC_TEST_FTZ_DAZ
 };
@@ -188,11 +199,17 @@ public:
 
 LIST_ATAN2_TESTS(Default, LIBC_NAMESPACE::atan2);
 LIST_ATAN2_TESTS(DoubleEval, atan2_double_eval);
+LIST_ATAN2_TESTS(DoubleEvalFast, atan2_double_eval_fast);
 
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) &&                              \
+    !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY)
 TEST_F(LlvmLibcAtan2TestDefault, HardToRound) {
   test_hard_to_round(&LIBC_NAMESPACE::atan2);
 }
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS &&
+       // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 TEST_F(LlvmLibcAtan2TestDoubleEval, HardToRound) {
   test_hard_to_round(&atan2_double_eval);
 }
@@ -208,5 +225,14 @@ TEST_F(LlvmLibcAtan2TestDoubleEval, FTZMode) { test_ftz(&atan2_double_eval); }
 TEST_F(LlvmLibcAtan2TestDoubleEval, DAZMode) { test_daz(&atan2_double_eval); }
 TEST_F(LlvmLibcAtan2TestDoubleEval, FTZDAZMode) {
   test_ftzdaz(&atan2_double_eval);
+}
+TEST_F(LlvmLibcAtan2TestDoubleEvalFast, FTZMode) {
+  test_ftz(&atan2_double_eval_fast);
+}
+TEST_F(LlvmLibcAtan2TestDoubleEvalFast, DAZMode) {
+  test_daz(&atan2_double_eval_fast);
+}
+TEST_F(LlvmLibcAtan2TestDoubleEvalFast, FTZDAZMode) {
+  test_ftzdaz(&atan2_double_eval_fast);
 }
 #endif // LIBC_TEST_FTZ_DAZ
