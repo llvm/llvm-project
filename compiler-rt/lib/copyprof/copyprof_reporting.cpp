@@ -103,7 +103,7 @@ void LogCopyProfReport(uptr pc, uptr bp, usize obj_size, bool did_allocate) {
     return;
   UNINITIALIZED BufferedStackTrace stack_trace;
   stack_trace.Unwind(pc, bp, /*context=*/nullptr,
-                     common_flags()->fast_unwind_on_fatal, kMaxNumStackFrames);
+                     common_flags()->fast_unwind_on_malloc, kMaxNumStackFrames);
   new (report_mem) CopyProfReport{/*stack_trace_id=*/StackDepotPut(stack_trace),
                                   /*copy_num_bytes=*/obj_size};
 }

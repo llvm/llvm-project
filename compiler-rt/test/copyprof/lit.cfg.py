@@ -21,7 +21,7 @@ config.substitutions.append(
 # Setup default compiler flags used with -fcopyprof option.
 clang_copyprof_cxxflags = (
     config.cxx_mode_flags
-    + ["-fcopyprof"]
+    + ["-fcopyprof", "-fno-omit-frame-pointer"]
     + config.debug_info_flags
     + [config.target_cflags]
 )

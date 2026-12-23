@@ -55,10 +55,9 @@ namespace __copyprof {
 namespace {
 
 // Number of buffers mapped together in a single `mmap` call. Arbitrary.
-constexpr int kBufferBatchSize = 16;
-// Balancing buffer-swap lock frequency against per-thread memory usage.
-// Arbitrary.
-constexpr usize kReportsPerBuffer = 512;
+constexpr int kBufferBatchSize = 4;
+// Balancing buffer-swap lock/futex frequency against per-thread memory usage.
+constexpr usize kReportsPerBuffer = 4096;
 constexpr usize kReportBufferByteSize =
     sizeof(ReportBuffer) + sizeof(CopyProfReport) * kReportsPerBuffer;
 static_assert(kReportBufferByteSize % alignof(ReportBuffer) == 0);
