@@ -1447,7 +1447,7 @@ def FP8FmopaZa16Op
 
     Example:
     ```mlir
-    %result = arm_sme.fp8_fmopa_za16 $lhs, $rhs masks(%lhsMask, $rhsMask)
+    %result = arm_sme.fp8_fmopa_za16 $lhs, $rhs masks($lhsMask, $rhsMask)
       lhs_fp8_format<e4m3> rhs_fp8_format<e5m2> :
       vector<[16]xi8>, vector<[16]xi8> into vector<[8]x[8]xf16>
     ```
@@ -1491,7 +1491,7 @@ def FP8FmopaZa32Op
 
     Example:
     ```mlir
-    %result = arm_sme.fp8_fmopa_za32 $lhs, $rhs masks(%lhsMask, $rhsMask)
+    %result = arm_sme.fp8_fmopa_za32 $lhs, $rhs masks($lhsMask, $rhsMask)
       lhs_fp8_format<e4m3> rhs_fp8_format<e5m2> :
       vector<[16]xi8>, vector<[16]xi8> into vector<[4]x[4]xf32>
     ```
