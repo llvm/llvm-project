@@ -112,9 +112,9 @@ define half @fmul_extract_lo_and_multi_use(i32 %x, half %y, ptr addrspace(1) %pt
 ; GFX9-LABEL: fmul_extract_lo_and_multi_use:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_and_b32_e32 v4, 0x7fff7fff, v0
-; GFX9-NEXT:    v_mul_f16_e64 v0, |v0|, v1
-; GFX9-NEXT:    global_store_dword v[2:3], v4, off
+; GFX9-NEXT:    v_and_b32_e32 v0, 0x7fff7fff, v0
+; GFX9-NEXT:    global_store_dword v[2:3], v0, off
+; GFX9-NEXT:    v_mul_f16_e32 v0, v0, v1
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -122,7 +122,8 @@ define half @fmul_extract_lo_and_multi_use(i32 %x, half %y, ptr addrspace(1) %pt
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-NEXT:    v_and_b32_e32 v4, 0x7fff7fff, v0
-; GFX11-NEXT:    v_mul_f16_e64 v0.l, |v0.l|, v1.l
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-NEXT:    v_mul_f16_e32 v0.l, v4.l, v1.l
 ; GFX11-NEXT:    global_store_b32 v[2:3], v4, off
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %and = and i32 %x, 2147450879
@@ -165,13 +166,12 @@ define half @select_extract_lo_and_multi_use(i32 %x, half %y, i1 %c, ptr addrspa
 ; GFX11-LABEL: select_extract_lo_and_multi_use:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_and_b32_e32 v5, 1, v2
-; GFX11-NEXT:    v_and_b16 v2.l, 0x7fff, v0.l
-; GFX11-NEXT:    v_and_b32_e32 v6, 0x7fff, v0
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_3)
-; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v5
-; GFX11-NEXT:    global_store_b32 v[3:4], v6, off
-; GFX11-NEXT:    v_cndmask_b16 v0.l, v1.l, v2.l, vcc_lo
+; GFX11-NEXT:    v_and_b32_e32 v2, 1, v2
+; GFX11-NEXT:    v_and_b32_e32 v5, 0x7fff, v0
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 1, v2
+; GFX11-NEXT:    global_store_b32 v[3:4], v5, off
+; GFX11-NEXT:    v_cndmask_b16 v0.l, v1.l, v5.l, vcc_lo
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %and = and i32 %x, 32767
   store i32 %and, ptr addrspace(1) %ptr
@@ -208,9 +208,8 @@ define void @store_extract_lo_or_multi_use(i32 %x, ptr addrspace(1) %ptr0, ptr a
 ; GFX11-LABEL: store_extract_lo_or_multi_use:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_or_b32_e32 v5, 0x8000, v0
-; GFX11-NEXT:    v_or_b16 v0.l, 0x8000, v0.l
-; GFX11-NEXT:    global_store_b32 v[1:2], v5, off
+; GFX11-NEXT:    v_or_b32_e32 v0, 0x8000, v0
+; GFX11-NEXT:    global_store_b32 v[1:2], v0, off
 ; GFX11-NEXT:    global_store_b16 v[3:4], v0, off
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %or = or i32 %x, 32768
@@ -246,9 +245,8 @@ define half @ret_extract_lo_xor_multi_use(i32 %x, ptr addrspace(1) %ptr) nounwin
 ; GFX11-LABEL: ret_extract_lo_xor_multi_use:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_xor_b32_e32 v3, 0x8000, v0
-; GFX11-NEXT:    v_xor_b16 v0.l, 0x8000, v0.l
-; GFX11-NEXT:    global_store_b32 v[1:2], v3, off
+; GFX11-NEXT:    v_xor_b32_e32 v0, 0x8000, v0
+; GFX11-NEXT:    global_store_b32 v[1:2], v0, off
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %xor = xor i32 %x, 32768
   store i32 %xor, ptr addrspace(1) %ptr
@@ -403,24 +401,24 @@ define <2 x half> @fmul_trunc_xor_v2i32_multi_use(<2 x i32> %x, <2 x half> %y, p
 ; GFX9-LABEL: fmul_trunc_xor_v2i32_multi_use:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_xor_b32_e32 v1, 0x8000, v1
+; GFX9-NEXT:    v_xor_b32_e32 v0, 0x8000, v0
 ; GFX9-NEXT:    s_mov_b32 s4, 0x5040100
-; GFX9-NEXT:    v_xor_b32_e32 v5, 0x8000, v0
+; GFX9-NEXT:    global_store_dwordx2 v[3:4], v[0:1], off
 ; GFX9-NEXT:    v_perm_b32 v0, v1, v0, s4
-; GFX9-NEXT:    v_xor_b32_e32 v6, 0x8000, v1
-; GFX9-NEXT:    v_pk_mul_f16 v0, v0, v2 neg_lo:[1,0] neg_hi:[1,0]
-; GFX9-NEXT:    global_store_dwordx2 v[3:4], v[5:6], off
+; GFX9-NEXT:    v_pk_mul_f16 v0, v0, v2
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: fmul_trunc_xor_v2i32_multi_use:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_xor_b32_e32 v5, 0x8000, v0
+; GFX11-NEXT:    v_xor_b32_e32 v1, 0x8000, v1
+; GFX11-NEXT:    v_xor_b32_e32 v0, 0x8000, v0
+; GFX11-NEXT:    global_store_b64 v[3:4], v[0:1], off
 ; GFX11-NEXT:    v_mov_b16_e32 v0.h, v1.l
-; GFX11-NEXT:    v_xor_b32_e32 v6, 0x8000, v1
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX11-NEXT:    v_pk_mul_f16 v0, v0, v2 neg_lo:[1,0] neg_hi:[1,0]
-; GFX11-NEXT:    global_store_b64 v[3:4], v[5:6], off
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-NEXT:    v_pk_mul_f16 v0, v0, v2
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %xor = xor <2 x i32> %x, splat (i32 32768)
   store <2 x i32> %xor, ptr addrspace(1) %ptr

@@ -18712,6 +18712,10 @@ SDValue DAGCombiner::foldBitcastedFPLogic(SDNode *N, SelectionDAG &DAG,
   // If the FP operations are free, also fold the same logic under a truncate:
   // Fold (bitcast (trunc (and X, 0x7fff...))) -> fabs (bitcast (trunc X))
   if (IsTrunc) {
+    // The logic op would be kept for its other uses.
+    if (!Logic.hasOneUse())
+      return SDValue();
+
     // The or form also emits an fneg.
     if (!IsFree || (Logic.getOpcode() == ISD::OR && !TLI.isFNegFree(VT)))
       return SDValue();
