@@ -59,11 +59,6 @@ FailureOr<TilingResult> bubbleUpPadSlice(OpBuilder &b, tensor::PadOp padOp,
 /// implementation is moved to a separate library.
 void registerTilingInterfaceExternalModels(mlir::DialectRegistry &registry);
 
-/// Similar to the above registeration, but it is only for `tensor.pack` and
-/// `tensor.unpack` ops.
-void registerTilingInterfaceExternalModelsForPackUnPackOps(
-    DialectRegistry &registry);
-
 } // namespace tensor
 } // namespace mlir
 

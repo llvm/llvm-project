@@ -455,25 +455,10 @@ error:
 	return NULL;
 }
 
-__isl_give isl_space *isl_space_cow(__isl_take isl_space *space)
-{
-	if (!space)
-		return NULL;
-
-	if (space->ref == 1)
-		return space;
-	space->ref--;
-	return isl_space_dup(space);
-}
-
-__isl_give isl_space *isl_space_copy(__isl_keep isl_space *space)
-{
-	if (!space)
-		return NULL;
-
-	space->ref++;
-	return space;
-}
+#undef TYPE
+#define TYPE	isl_space
+#include "isl_ref_cow_templ.c"
+#include "isl_ref_copy_templ.c"
 
 __isl_null isl_space *isl_space_free(__isl_take isl_space *space)
 {

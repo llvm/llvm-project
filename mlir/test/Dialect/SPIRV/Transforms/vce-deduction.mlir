@@ -1,4 +1,4 @@
-// RUN: mlir-opt -spirv-update-vce -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --spirv-update-vce --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // Version
@@ -396,7 +396,7 @@ spirv.module Physical64 GLSL450 attributes {
     !spirv.ptr<!spirv.struct<rec, (!spirv.ptr<!spirv.struct<rec>, StorageBuffer>)>, StorageBuffer>
 }
 
-// CHECK: requires #spirv.vce<v1.0, [Int8, FunctionPointersINTEL, Addresses, Kernel], [SPV_INTEL_function_pointers]>
+// CHECK: requires #spirv.vce<v1.0, [FunctionPointersINTEL, Int8, Addresses, Kernel], [SPV_INTEL_function_pointers]>
 spirv.module Physical64 OpenCL attributes {
   spirv.target_env = #spirv.target_env<
     #spirv.vce<v1.0, [Kernel, Addresses, Linkage, Int8, FunctionPointersINTEL], [SPV_INTEL_function_pointers]>,
@@ -418,6 +418,32 @@ spirv.module Physical64 OpenCL attributes {
     spirv.Return
   }
 }
+
+// CHECK: requires #spirv.vce<v1.0, [FunctionPointersINTEL, Addresses, Kernel], [SPV_INTEL_function_pointers]>
+spirv.module Physical64 OpenCL attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Kernel, Addresses, Linkage, FunctionPointersINTEL], [SPV_INTEL_function_pointers]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @function_pointer_arg_function_storage(%arg0: !spirv.ptr<() -> (), Function>) "None" {
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Kernel, Addresses, Linkage], []>,
+    #spirv.resource_limits<>>
+} {
+  // expected-error @+1 {{'spirv.func' requires at least one extension in [SPV_INTEL_function_pointers] but none allowed in target environment}}
+  spirv.func @function_pointer_arg_no_ext(%arg0: !spirv.ptr<() -> (), Function>) "None" {
+    spirv.Return
+  }
+}
+
+// -----
 
 //===----------------------------------------------------------------------===//
 // Image type capabilities

@@ -550,6 +550,27 @@ TEST(SanitizerCommon, ReservedAddressRangeUnmap) {
   EXPECT_DEATH(address_range.Unmap(base_addr + (PageSize * 2), PageSize), ".*");
 }
 
+#if !SANITIZER_WINDOWS
+TEST(SanitizerCommon, ReservedAddressRangeReleaseMemoryPagesToOS) {
+  uptr PageSize = GetPageSizeCached();
+  uptr init_size = PageSize * 4;
+  ReservedAddressRange address_range = {};
+  uptr base_addr = address_range.Init(init_size, "release_memory_pages_test");
+  CHECK_NE(base_addr, (void*)-1);
+  CHECK_EQ(base_addr, address_range.Map(base_addr, init_size));
+
+  u8* mem = reinterpret_cast<u8*>(base_addr);
+  internal_memset(mem, 0xab, init_size);
+  ReleaseMemoryPagesToOS(base_addr, base_addr + init_size);
+
+#  if SANITIZER_FUCHSIA || SANITIZER_LINUX
+  for (uptr i = 0; i < init_size; ++i) EXPECT_EQ(0u, mem[i]);
+#  endif
+
+  address_range.Unmap(base_addr, init_size);
+}
+#endif
+
 TEST(SanitizerCommon, ReadBinaryNameCached) {
   char buf[256];
   EXPECT_NE((uptr)0, ReadBinaryNameCached(buf, sizeof(buf)));

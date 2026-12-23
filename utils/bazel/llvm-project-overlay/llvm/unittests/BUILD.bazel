@@ -213,6 +213,7 @@ cc_test(
     deps = [
         "//llvm:CGData",
         "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -288,6 +289,25 @@ cc_test(
 )
 
 cc_test(
+    name = "debuginfo_gsym_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/GSYM/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoDWARF",
+        "//llvm:DebugInfoGSYM",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "debuginfo_tests",
     size = "medium",
     srcs = glob(
@@ -323,6 +343,73 @@ cc_test(
         "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//llvm:config",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_btf_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/BTF/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoBTF",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_codeview_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/CodeView/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoCodeView",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_msf_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/MSF/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:DebugInfoMSF",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debuginfo_symbolizer_tests",
+    size = "small",
+    srcs = glob(
+        ["DebugInfo/Symbolizer/*.cpp"],
+        allow_empty = False,
+    ),
+    deps = [
+        "//llvm:Support",
+        "//llvm:Symbolize",
+        "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -603,6 +690,30 @@ cc_test(
         "//llvm:ObjectYAML",
         "//llvm:Support",
         "//llvm:TestingSupport",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "dsymutil_tests",
+    size = "small",
+    srcs = ["tools/dsymutil/DsymutilTest.cpp"],
+    data = [
+        "//llvm:test/tools/dsymutil/Inputs/basic.macho.x86_64",
+        "//llvm:test/tools/dsymutil/Inputs/basic1.macho.x86_64.o",
+        "//llvm:test/tools/dsymutil/Inputs/basic2.macho.x86_64.o",
+        "//llvm:test/tools/dsymutil/Inputs/basic3.macho.x86_64.o",
+    ],
+    local_defines = [
+        r'DSYMUTIL_TEST_BINARY=\"$(rootpath //llvm:test/tools/dsymutil/Inputs/basic.macho.x86_64)\"',
+    ],
+    deps = [
+        "//llvm:Dsymutil",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//llvm:X86CodeGen",
+        "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],

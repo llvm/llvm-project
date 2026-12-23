@@ -254,7 +254,7 @@ void CommandObjectDWIMPrint::DoExecute(StringRef command,
 
     if (suppress_result)
       if (auto result_var_sp =
-              target.GetPersistentVariable(ConstString(valobj_sp->GetName()))) {
+              target.GetPersistentVariable(valobj_sp->GetName())) {
         auto language = valobj_sp->GetPreferredDisplayLanguage();
         if (auto *persistent_state =
                 target.GetPersistentExpressionStateForLanguage(language))
