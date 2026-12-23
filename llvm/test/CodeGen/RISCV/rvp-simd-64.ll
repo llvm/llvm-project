@@ -10449,13 +10449,11 @@ define <2 x i32> @test_padd_ws_ashr(<2 x i32> %a, i32 %b) {
 define <4 x i16> @test_pssha_s_i16x4_mask255(<4 x i16> %a, i32 %shamt) {
 ; RV32-LABEL: test_pssha_s_i16x4_mask255:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    zext.b a2, a2
 ; RV32-NEXT:    pssha.dhs a0, a0, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_pssha_s_i16x4_mask255:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.b a1, a1
 ; RV64-NEXT:    pssha.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %masked = and i32 %shamt, 255
@@ -10466,7 +10464,6 @@ define <4 x i16> @test_pssha_s_i16x4_mask255(<4 x i16> %a, i32 %shamt) {
 define <2 x i32> @test_psshar_s_i32x2_mask255(<2 x i32> %a, i32 %shamt) {
 ; RV32-LABEL: test_psshar_s_i32x2_mask255:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    zext.b a2, a2
 ; RV32-NEXT:    psshar.dws a0, a0, a2
 ; RV32-NEXT:    ret
 ;
@@ -10482,7 +10479,6 @@ define <2 x i32> @test_psshar_s_i32x2_mask255(<2 x i32> %a, i32 %shamt) {
 define <2 x i32> @test_psshl_s_u32x2_mask255(<2 x i32> %a, i32 %shamt) {
 ; RV32-LABEL: test_psshl_s_u32x2_mask255:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    zext.b a2, a2
 ; RV32-NEXT:    psshl.dws a0, a0, a2
 ; RV32-NEXT:    ret
 ;
@@ -10498,13 +10494,11 @@ define <2 x i32> @test_psshl_s_u32x2_mask255(<2 x i32> %a, i32 %shamt) {
 define <4 x i16> @test_psshlr_s_u16x4_mask255(<4 x i16> %a, i32 %shamt) {
 ; RV32-LABEL: test_psshlr_s_u16x4_mask255:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    zext.b a2, a2
 ; RV32-NEXT:    psshlr.dhs a0, a0, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_psshlr_s_u16x4_mask255:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    zext.b a1, a1
 ; RV64-NEXT:    psshlr.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %masked = and i32 %shamt, 255
