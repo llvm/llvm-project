@@ -11,7 +11,7 @@
 
 #define _LIBC_MODULAR_FORMAT_PRINTF(MODULAR_IMPL_FN, FORMAT_IDX,               \
                                     FIRST_TO_CHECK)                            \
-  __attribute__((format(printf, FORMAT_IDX, FIRST_TO_CHECK),                   \
-                 modular_format(MODULAR_IMPL_FN, "__printf", "float")))
+  __attribute__((__format__(__printf__, FORMAT_IDX, FIRST_TO_CHECK),           \
+                 __modular_format__(MODULAR_IMPL_FN, "__printf", "float")))
 
 #endif // LLVM_LIBC_MACROS_LIBC_MODULAR_FORMAT_PRINTF_H

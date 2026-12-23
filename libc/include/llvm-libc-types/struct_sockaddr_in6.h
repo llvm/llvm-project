@@ -20,7 +20,7 @@
 #include "sa_family_t.h"
 #include "struct_in6_addr.h"
 
-struct __attribute__((may_alias)) sockaddr_in6 {
+struct __attribute__((__may_alias__)) sockaddr_in6 {
   sa_family_t sin6_family;
   in_port_t sin6_port;
   uint32_t sin6_flowinfo;

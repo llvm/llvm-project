@@ -16,7 +16,7 @@
 
 #include "sa_family_t.h"
 
-struct __attribute__((may_alias)) sockaddr {
+struct __attribute__((__may_alias__)) sockaddr {
   sa_family_t sa_family;
   // A real address is longer than this and is passed as one of the
   // per-family structures instead. The length is what makes the whole

@@ -11,7 +11,7 @@
 
 #include <stdbool.h>
 
-typedef struct __attribute__((aligned(8 /* alignof (Barrier) */))) {
+typedef struct __attribute__((__aligned__(8 /* alignof (Barrier) */))) {
   unsigned expected;
   unsigned waiting;
   bool blocking;
