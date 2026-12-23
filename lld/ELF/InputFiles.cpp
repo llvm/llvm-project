@@ -19,11 +19,13 @@
 #include "lld/Common/DWARF.h"
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/BinaryFormat/ODRHash.h"
 #include "llvm/LTO/LTO.h"
 #include "llvm/Object/IRObjectFile.h"
 #include "llvm/Support/AArch64AttributeParser.h"
 #include "llvm/Support/ARMAttributeParser.h"
 #include "llvm/Support/ARMBuildAttributes.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Parallel.h"
@@ -41,6 +43,10 @@ using namespace llvm::sys::fs;
 using namespace llvm::support::endian;
 using namespace lld;
 using namespace lld::elf;
+
+static constexpr uint32_t MaxODRTableUncompressedSize = 512 * 1024 * 1024;
+static constexpr size_t MaxODRTableEntries = 5'000'000;
+static constexpr size_t MaxODRTableMaterializedBytes = 512 * 1024 * 1024;
 
 // Returns "<internal>", "foo.a(bar.o)" or "baz.o".
 std::string elf::toStr(Ctx &ctx, const InputFile *f) {
@@ -678,6 +684,231 @@ handleAArch64BAAndGnuProperties(ObjFile *file, Ctx &ctx,
   }
 }
 
+template <class ELFT>
+void ObjFile::readOdrTable(const Elf_Shdr &sec, StringRef name) {
+  SmallVector<uint8_t, 0> odrtabflt;
+  ArrayRef<uint8_t> contents = CHECK2(getSectionContents(sec), this);
+  if (contents.empty()) {
+    Warn(ctx) << this << ": invalid " << name
+              << " section: empty payload; skipping";
+    return;
+  }
+  if (!odr::hasValidSectionFlags(sec.sh_flags)) {
+    Warn(ctx) << this << ": invalid " << name
+              << " section: invalid ODR role/mode flags; skipping";
+    return;
+  }
+  if (sec.sh_flags & (SHF_ALLOC | SHF_WRITE | SHF_EXECINSTR | SHF_MERGE |
+                      SHF_STRINGS | SHF_TLS)) {
+    Warn(ctx) << this << ": invalid " << name
+              << " section: incompatible section flags; skipping";
+    return;
+  }
+  unsigned modeIndex = !(sec.sh_flags & SHF_LLVM_ODR_MODE);
+  if (sec.sh_flags & SHF_COMPRESSED) {
+    if (contents.size() < sizeof(typename ELFT::Chdr)) {
+      Warn(ctx) << this << ": invalid " << name
+                << " section: truncated compression header; skipping";
+      return;
+    }
+    auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(contents.data());
+    if (ELFT::Is64Bits &&
+        support::endian::read32(contents.data() + 4, ELFT::Endianness)) {
+      Warn(ctx)
+          << this << ": invalid " << name
+          << " section: nonzero compression header reserved field; skipping";
+      return;
+    }
+    uint64_t alignment = hdr->ch_addralign;
+    if (alignment && !isPowerOf2_64(alignment)) {
+      Warn(ctx) << this << ": invalid " << name
+                << " section: invalid uncompressed alignment; skipping";
+      return;
+    }
+    if (hdr->ch_type != ELFCOMPRESS_ZLIB) {
+      Warn(ctx) << this << ": invalid " << name
+                << " section: unsupported compression type "
+                << uint32_t(hdr->ch_type) << "; skipping";
+      return;
+    }
+    if (!compression::zlib::isAvailable()) {
+      Warn(ctx) << this << ": " << name
+                << " section is compressed, but lld is not built with zlib "
+                   "support; skipping";
+      return;
+    }
+    uint64_t originalSize = hdr->ch_size;
+    if (originalSize < sizeof(uint32_t)) {
+      Warn(ctx) << this << ": invalid " << name << " section: declared "
+                << originalSize
+                << "-byte payload cannot contain the file count; skipping";
+      return;
+    }
+    if (originalSize > MaxODRTableUncompressedSize) {
+      Warn(ctx) << this << ": invalid " << name << " section: declared "
+                << originalSize << "-byte payload exceeds the "
+                << MaxODRTableUncompressedSize << "-byte limit; skipping";
+      return;
+    }
+    if (Error Err = compression::zlib::decompressStrict(
+            contents.slice(sizeof(typename ELFT::Chdr)), odrtabflt,
+            originalSize)) {
+      Warn(ctx) << this << ": failed to decompress " << name << " section "
+                << "(declared size " << originalSize
+                << "): " << toString(std::move(Err)) << "; skipping";
+      return;
+    }
+    if (odrtabflt.size() != originalSize) {
+      Warn(ctx) << this << ": invalid " << name << " section: decompressed "
+                << odrtabflt.size() << " bytes, expected " << originalSize
+                << "; skipping";
+      return;
+    }
+    contents = odrtabflt;
+  }
+  if (contents.size() > MaxODRTableUncompressedSize) {
+    Warn(ctx) << this << ": invalid " << name << " section: " << contents.size()
+              << "-byte payload exceeds the " << MaxODRTableUncompressedSize
+              << "-byte limit; skipping";
+    return;
+  }
+
+  auto tryReadU32 = [](const uint8_t *&it, const uint8_t *end,
+                       unsigned &val) -> bool {
+    if (static_cast<size_t>(end - it) < sizeof(uint32_t))
+      return false;
+    val = read32be(it);
+    it += 4;
+    return true;
+  };
+  auto tryReadString = [](const uint8_t *&it, const uint8_t *end,
+                          unsigned length, StringRef &val) -> bool {
+    if (static_cast<size_t>(end - it) < length)
+      return false;
+    val = StringRef(reinterpret_cast<const char *>(it), length);
+    it += length;
+    return true;
+  };
+
+  // Parsing is transactional at section granularity. Do not publish a
+  // valid prefix if a later record or the final exact-size check fails.
+  // String references are used only while contents (possibly decompressed)
+  // is alive. Publishing copies identities and interns source filenames.
+  struct ParsedOdrEntry {
+    StringRef symName;
+    StringRef symbolName;
+    uint32_t sourceFileId;
+    uint32_t line;
+    unsigned odrHash;
+  };
+  SmallVector<ParsedOdrEntry, 0> sectionODRTabEntries;
+  SmallVector<StringRef, 0> sectionSourceFiles;
+  // Preserve the existing expanded-string budget even though ordinary links
+  // no longer allocate these strings for each entry.
+  size_t expandedStringBytes = 0;
+  unsigned numfiles = 0;
+  const uint8_t *it = contents.begin();
+  const uint8_t *end = contents.end();
+  if (!tryReadU32(it, end, numfiles)) {
+    Warn(ctx) << this << ": invalid " << name
+              << " section: truncated file count at byte 0; skipping";
+    return;
+  }
+  // Every file needs at least a filename length and an item count.
+  if (numfiles > static_cast<size_t>(end - it) / 8) {
+    Warn(ctx) << this << ": invalid " << name << " section: file count "
+              << numfiles << " exceeds remaining payload; skipping";
+    return;
+  }
+  bool parseFailed = false;
+  for (unsigned fileIndex = 0; fileIndex < numfiles; ++fileIndex) {
+    size_t fileOffset = it - contents.begin();
+    unsigned filenamelen = 0, numitems = 0;
+    StringRef filename;
+    if (!tryReadU32(it, end, filenamelen) ||
+        !tryReadString(it, end, filenamelen, filename) ||
+        !tryReadU32(it, end, numitems)) {
+      Warn(ctx) << this << ": invalid " << name
+                << " section: truncated file record at byte " << fileOffset
+                << "; skipping";
+      parseFailed = true;
+      break;
+    }
+    // Every item needs line, hash, identity-length and symbol-length fields.
+    if (numitems > static_cast<size_t>(end - it) / 16) {
+      Warn(ctx) << this << ": invalid " << name << " section: item count "
+                << numitems << " at byte " << fileOffset
+                << " exceeds remaining payload; skipping";
+      parseFailed = true;
+      break;
+    }
+    if (numitems > MaxODRTableEntries - sectionODRTabEntries.size()) {
+      Warn(ctx) << this << ": invalid " << name
+                << " section: entry count exceeds the " << MaxODRTableEntries
+                << "-entry limit; skipping";
+      parseFailed = true;
+      break;
+    }
+    // Empty file groups need no source ID or retained filename.
+    if (numitems)
+      sectionSourceFiles.push_back(filename);
+    for (unsigned itemIndex = 0; itemIndex < numitems; ++itemIndex) {
+      size_t itemOffset = it - contents.begin();
+      unsigned line = 0, odrhash = 0, symlen = 0, symbolLen = 0;
+      StringRef symname, symbolName;
+      if (!tryReadU32(it, end, line) || !tryReadU32(it, end, odrhash) ||
+          !tryReadU32(it, end, symlen) ||
+          !tryReadString(it, end, symlen, symname) ||
+          !tryReadU32(it, end, symbolLen) ||
+          !tryReadString(it, end, symbolLen, symbolName)) {
+        Warn(ctx) << this << ": invalid " << name
+                  << " section: truncated item record at byte " << itemOffset
+                  << "; skipping";
+        parseFailed = true;
+        break;
+      }
+      size_t entryBytes =
+          symname.size() + symbolName.size() + filename.size() + 1 + 10;
+      if (entryBytes > MaxODRTableMaterializedBytes - expandedStringBytes) {
+        Warn(ctx) << this << ": invalid " << name
+                  << " section: materialized strings exceed the "
+                  << MaxODRTableMaterializedBytes << "-byte limit; skipping";
+        parseFailed = true;
+        break;
+      }
+      expandedStringBytes += entryBytes;
+      sectionODRTabEntries.push_back(
+          {symname, symbolName,
+           static_cast<uint32_t>(sectionSourceFiles.size() - 1), line,
+           odrhash});
+    }
+    if (parseFailed)
+      break;
+  }
+  if (parseFailed)
+    return;
+  if (it != end) {
+    Warn(ctx) << this << ": invalid " << name
+              << " section: " << static_cast<size_t>(end - it)
+              << " trailing byte(s); skipping";
+    return;
+  }
+
+  // ObjFile::parse is serial, so publish validated records directly to the
+  // shared comparison map. Retain records only when -r needs to rebuild them.
+  SmallVector<uint32_t, 0> sourceFileIds;
+  for (StringRef filename : sectionSourceFiles)
+    sourceFileIds.push_back(ctx.symtab->internOdrSourceFile(filename));
+  for (const ParsedOdrEntry &entry : sectionODRTabEntries) {
+    ctx.symtab->odrTab[entry.symName][modeIndex][entry.odrHash].push_back(
+        {sourceFileIds[entry.sourceFileId], entry.line, this});
+    if (ctx.arg.relocatable)
+      odrTabEntries.push_back({entry.symName.str(), entry.odrHash,
+                               sectionSourceFiles[entry.sourceFileId].str(),
+                               entry.line, modeIndex, entry.symbolName.str()});
+  }
+}
+
 void ObjFile::parse(bool ignoreComdats) {
   // Read a section table. justSymbols is usually false.
   if (this->justSymbols) {
@@ -697,6 +928,13 @@ void ObjFile::parse(bool ignoreComdats) {
 
     if (LLVM_LIKELY(sec.sh_type == SHT_PROGBITS))
       continue;
+    if (sec.sh_type == SHT_LLVM_ODRTAB) {
+      sections[i] = ctx.discardedSec;
+      StringRef name = check(getSectionName(sec, shstrtab));
+      invokeOnKind(*this,
+                   [&](auto kind) { readOdrTable<decltype(kind)>(sec, name); });
+      continue;
+    }
     if (LLVM_LIKELY(sec.sh_type == SHT_GROUP)) {
       StringRef signature = getShtGroupSignature(objSections, sec);
       ArrayRef<Elf_Word> entries = CHECK2(getSectionWords(sec), this);

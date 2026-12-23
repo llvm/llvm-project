@@ -170,6 +170,17 @@ private:
   mutable SmallString<0> nameForScriptCache;
 };
 
+// One entry decoded transactionally from an SHT_LLVM_ODRTAB section
+// during serial ObjFile::parse. Relocatable links retain these for re-encoding.
+struct ODRTabEntry {
+  std::string symName;
+  unsigned odrHash;
+  std::string sourceFile;
+  unsigned line;
+  unsigned mode; // 0: TypeLayout; 1: FullDefinition.
+  std::string symbolName;
+};
+
 class ELFFileBase : public InputFile {
 public:
   ELFFileBase(Ctx &ctx, Kind k, ELFKind ekind, MemoryBufferRef m);
@@ -269,6 +280,9 @@ public:
   uint32_t andFeatures = 0;
   bool hasCommonSyms = false;
   std::optional<AArch64PauthAbiCoreInfo> aarch64PauthAbiCoreInfo;
+
+  // Records retained by serial parsing only for relocatable output.
+  SmallVector<ODRTabEntry, 0> odrTabEntries;
 };
 
 // .o file.
@@ -330,6 +344,7 @@ public:
   void importCmseSymbols();
 
 private:
+  template <class ELFT> void readOdrTable(const Elf_Shdr &sec, StringRef name);
   void initializeSections();
   Symbol *insertGlobal(size_t i);
   void initializeSymbols();
