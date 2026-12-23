@@ -10,6 +10,7 @@
 #include "ARMSubtarget.h"
 #include "MCTargetDesc/ARMAddressingModes.h"
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -2274,18 +2275,26 @@ unsigned ARMTTIImpl::getInlineCallPenalty(const Function *F,
       ST->genLongCalls())
     return DefaultCallPenalty;
 
-  // Keep the usual incentive to inline when constant arguments can remove
-  // control flow or when eliminating the out-of-line copy can pay for inlining.
-  // For example, saving two halfwords per call covers a six-halfword helper
-  // after three calls. Only discount the call penalty beyond that point.
+  // Calls copied into F by inlining still incur the full call cost.
+  if (Call.getCaller() != F)
+    return DefaultCallPenalty;
+
+  // Preserve the incentive to inline when folding branches or eliminating
+  // the out-of-line copy can pay for duplicating the helper.
   const Function *Callee = Call.getCalledFunction();
   if (!Callee || Callee->size() != 1 || !Callee->hasNUsesOrMore(4))
     return DefaultCallPenalty;
 
-  // A Thumb-1 BL occupies two halfwords. getCallsiteCost already counts
-  // one instruction for the call and accounts for argument setup.
-  return std::min<unsigned>(DefaultCallPenalty,
-                            InlineConstants::getInstrCost(F->getContext()));
+  // getCallsiteCost already counts argument setup and one halfword of BL.
+  // Allow for the other halfword and for saving LR if inlining the only
+  // call in a straight-line wrapper could make it a leaf.
+  unsigned Penalty = InlineConstants::getInstrCost(F->getContext());
+  auto IsOtherCall = [&](const Instruction &I) {
+    return &I != &Call && isa<CallBase>(I) && !isa<IntrinsicInst>(I);
+  };
+  if (F->size() == 1 && llvm::none_of(F->getEntryBlock(), IsOtherCall))
+    Penalty *= 2;
+  return std::min(DefaultCallPenalty, Penalty);
 }
 
 bool ARMTTIImpl::maybeLoweredToCall(Instruction &I) const {

@@ -24,6 +24,16 @@ define i32 @shared(i32 %x) minsize optsize {
   ret i32 %d
 }
 
+; Removing the only call can avoid saving LR in a leaf wrapper.
+; CHECK-LABEL: define i32 @leaf(
+; CHECK-NOT: call
+; CHECK: ret i32
+define i32 @leaf(i32 %x) minsize optsize {
+  %r = call i32 @adjust(i32 %x)
+  %v = add i32 %r, 1
+  ret i32 %v
+}
+
 ; Constant folding still makes this call profitable to inline.
 ; CHECK-LABEL: define i32 @folded(
 ; CHECK-NOT: call
@@ -85,5 +95,35 @@ define i32 @specialize(i32 %x) minsize optsize {
   %b = call i32 @conditional(i32 %a, i1 true)
   %c = call i32 @conditional(i32 %b, i1 true)
   %d = call i32 @conditional(i32 %c, i1 true)
+  ret i32 %d
+}
+
+; Inlining this wrapper would duplicate a call to a shared helper. Its cost
+; must not be discounted when evaluating the wrapper.
+define i32 @helper(i32 %x) noinline {
+  %y = add i32 %x, 1
+  ret i32 %y
+}
+
+define i32 @wrapper(i32 %x) {
+entry:
+  %zero = icmp eq i32 %x, 0
+  br i1 %zero, label %done, label %nonzero
+nonzero:
+  %y = call i32 @helper(i32 %x)
+  br label %done
+done:
+  %r = phi i32 [ 0, %entry ], [ %y, %nonzero ]
+  ret i32 %r
+}
+
+; CHECK-LABEL: define i32 @nested(
+; CHECK: call i32 @wrapper(
+; CHECK: ret i32
+define i32 @nested(i32 %x) minsize optsize {
+  %a = call i32 @helper(i32 %x)
+  %b = call i32 @helper(i32 %a)
+  %c = call i32 @helper(i32 %b)
+  %d = call i32 @wrapper(i32 %c)
   ret i32 %d
 }
