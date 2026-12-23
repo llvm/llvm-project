@@ -2349,10 +2349,13 @@ VPIRAttributes::VPIRAttributes(const VPInstruction &Call,
   CallAttrs = AttributeList::get(Ctx, AttributeSet(), RetAttrs, ArgAttrs);
 }
 
-void VPIRAttributes::intersectAttrs(const VPIRAttributes &Other,
+bool VPIRAttributes::intersectAttrs(const VPIRAttributes &Other,
                                     LLVMContext &Ctx) {
-  CallAttrs =
-      CallAttrs.intersectWith(Ctx, Other.CallAttrs).value_or(AttributeList());
+  auto Merged = CallAttrs.intersectWith(Ctx, Other.CallAttrs);
+  if (!Merged)
+    return false;
+  CallAttrs = *Merged;
+  return true;
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
