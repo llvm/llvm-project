@@ -9573,6 +9573,17 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
   Constant *RHSC;
   if (match(Op0, m_Instruction(LHSI)) && match(Op1, m_Constant(RHSC))) {
     switch (LHSI->getOpcode()) {
+    case Instruction::Call: {
+      // With no other uses of minnum/maxnum, we can choose to treat an
+      // sNaN as a qNaN without contradicting another use of the result.
+      const APFloat *C2;
+      if (LHSI->hasOneUse() && match(RHSC, m_APFloat(C)) &&
+          ((match(LHSI, m_FMinNum(m_Value(), m_APFloat(C2))) && *C2 < *C) ||
+           (match(LHSI, m_FMaxNum(m_Value(), m_APFloat(C2))) && *C2 > *C)))
+        return replaceInstUsesWith(
+            I, ConstantInt::get(I.getType(), FCmpInst::compare(*C2, *C, Pred)));
+      break;
+    }
     case Instruction::Select:
       // fcmp eq (cond ? x : -x), 0 --> fcmp eq x, 0
       // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
