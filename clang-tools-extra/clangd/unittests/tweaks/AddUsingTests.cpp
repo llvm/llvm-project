@@ -8,9 +8,7 @@
 
 #include "Config.h"
 #include "TweakTesting.h"
-#include "refactor/Tweak.h"
 #include "support/Context.h"
-
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "gtest/gtest.h"
@@ -918,42 +916,6 @@ void xx::yy() {
   yy();
 }
 )cpp");
-}
-
-TEST_F(AddUsingTest, DISABLED_Bench) {
-  // This test is not meant to be run as part of the normal test suite, since it
-  // takes a long time to run. It is meant to be run manually when benchmarking
-  // the AddUsing tweak using valgrind's callgrind tool or similar.
-  // To run this test, use the following command:
-  //
-  // valgrind --tool=callgrind ./ClangdTests
-  // --gtest_filter=AddUsingTest.DISABLED_Bench --gtest_also_run_disabled_tests
-
-  std::string Raw = "namespace ns { void target(); void other(); }\nvoid f() "
-                    "{\n  ns::^target();\n";
-  for (int I = 0; I < 5000; ++I)
-    Raw += "  ns::other();\n";
-  Raw += "}\n";
-
-  llvm::Annotations Code(Raw);
-  TestTU TU = TestTU::withCode(Code.code());
-  ParsedAST AST = TU.build();
-  unsigned Off = Code.point();
-  auto *FS = &AST.getSourceManager().getFileManager().getVirtualFileSystem();
-
-  SelectionTree::createEach(
-      AST.getASTContext(), AST.getTokens(), Off, Off, [&](SelectionTree ST) {
-        Tweak::Selection Sel(/*Index=*/nullptr, AST, Off, Off, std::move(ST),
-                             FS);
-        auto Tweak = prepareTweak("AddUsing", Sel, nullptr);
-        if (!Tweak) {
-          llvm::consumeError(Tweak.takeError());
-          return false;
-        }
-        for (int I = 0; I < 500; ++I)
-          llvm::cantFail((*Tweak)->apply(Sel));
-        return true;
-      });
 }
 
 } // namespace
