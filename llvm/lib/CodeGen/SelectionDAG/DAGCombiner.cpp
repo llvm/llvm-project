@@ -3284,7 +3284,7 @@ SDValue DAGCombiner::visitADD(SDNode *N) {
     return DAG.getNode(ISD::ADD, DL, VT, N1, N0);
 
   if (areBitwiseNotOfEachother(N0, N1))
-    return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);
+    return DAG.getAllOnesConstant(DL, VT);
 
   // fold vector ops
   if (VT.isVector()) {
