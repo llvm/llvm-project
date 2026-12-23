@@ -1933,7 +1933,9 @@ static bool isAggregateValueIdInstr(const Instruction &I) {
 // user except extractvalue, which reads the registers directly.
 void SPIRVEmitIntrinsicsImpl::insertMultiRegisterComposites(Function &Func,
                                                             IRBuilder<> &B) {
-  auto NotExtract = [](Use &U) { return !isa<ExtractValueInst>(U.getUser()); };
+  auto NotExtract = [](const Use &U) {
+    return !isa<ExtractValueInst>(U.getUser());
+  };
   for (Instruction &I : instructions(Func)) {
     if (!isMultiRegisterAggregate(&I) || none_of(I.uses(), NotExtract))
       continue;
