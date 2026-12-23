@@ -110,6 +110,18 @@ add_libc_test(
     libc.src.string.strchrnul
 )
 
+set(strcmp_test_deps
+  libc.src.__support.macros.properties.os
+  libc.src.string.strcmp
+)
+if(NOT LLVM_LIBC_FULL_BUILD AND LIBC_TARGET_OS_IS_LINUX)
+  list(APPEND strcmp_test_deps
+    libc.hdr.stdint_proxy
+    libc.hdr.sys_mman_macros
+    libc.src.__support.macros.attributes
+  )
+endif()
+
 add_libc_test(
   strcmp_test
   SUITE
@@ -117,7 +129,7 @@ add_libc_test(
   SRCS
     strcmp_test.cpp
   DEPENDS
-    libc.src.string.strcmp
+    ${strcmp_test_deps}
 )
 
 add_libc_test(

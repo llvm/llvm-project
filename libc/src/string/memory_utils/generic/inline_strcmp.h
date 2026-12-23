@@ -124,21 +124,21 @@ LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static int strcmp(const char *left,
   const unsigned char *rhs = reinterpret_cast<const unsigned char *>(right);
 
   constexpr uintptr_t page_mask = min_page_size - 1;
-  const uintptr_t page_offset_or =
-      (reinterpret_cast<uintptr_t>(lhs) | reinterpret_cast<uintptr_t>(rhs)) &
-      page_mask;
+  const uintptr_t max_page_offset =
+      cpp::max(reinterpret_cast<uintptr_t>(lhs) & page_mask,
+               reinterpret_cast<uintptr_t>(rhs) & page_mask);
 
   // Fast path for short-to-medium strings (up to 4 * VEC_SIZE bytes) with
-  // per-vector page headroom checks. We use the or of the two page offsets
-  // as it is a cheap way to guarantee that both sides fit into the page
-  // with rare (harmless) false negatives.
+  // per-vector page headroom checks. Use exact max(lhs, rhs) page offset
+  // (branchless cmov/csel) rather than bitwise OR, avoiding spurious scalar
+  // fallbacks on uncorrelated pointers (e.g., 0xAA0 | 0x555 = 0xFF5).
   size_t step;
-  if (LIBC_LIKELY(page_offset_or <= min_page_size - VEC_SIZE)) {
+  if (LIBC_LIKELY(max_page_offset <= min_page_size - VEC_SIZE)) {
     size_t checked = 0;
     LIBC_LOOP_UNROLL
     for (size_t i = 0; i < LOOP_UNROLL_FACTOR; ++i) {
       if (i > 0 &&
-          LIBC_UNLIKELY(page_offset_or > min_page_size - (i + 1) * VEC_SIZE))
+          LIBC_UNLIKELY(max_page_offset > min_page_size - (i + 1) * VEC_SIZE))
         break;
       const unsigned char *l = lhs + i * VEC_SIZE;
       const unsigned char *r = rhs + i * VEC_SIZE;
@@ -150,12 +150,8 @@ LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static int strcmp(const char *left,
     step = checked - (reinterpret_cast<uintptr_t>(lhs) & (VEC_SIZE - 1));
   } else {
     // Cold path: at least one pointer is within VEC_SIZE of a page boundary,
-    // run a scalar loop until we are aligned.
-    size_t lhs_rem =
-        min_page_size - (reinterpret_cast<uintptr_t>(lhs) & page_mask);
-    size_t rhs_rem =
-        min_page_size - (reinterpret_cast<uintptr_t>(rhs) & page_mask);
-    size_t n = cpp::min(cpp::min(lhs_rem, rhs_rem), VEC_SIZE);
+    // run a scalar loop up to the nearest page boundary.
+    size_t n = min_page_size - max_page_offset;
     if (auto diff = cmp_scalar_n(lhs, rhs, n))
       return *diff;
     step = n;
