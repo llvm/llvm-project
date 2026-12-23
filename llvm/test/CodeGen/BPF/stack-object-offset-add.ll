@@ -19,7 +19,7 @@ define void @f(i64 %i) {
 ; CHECK-NEXT:    r1 &= 7
 ; CHECK-NEXT:    r2 = r10
 ; CHECK-NEXT:    r2 += -8
-; CHECK-NEXT:    r1 |= r2
+; CHECK-NEXT:    r1 += r2
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    exit
 entry:
@@ -38,7 +38,7 @@ define void @var_then_const(i64 %i) {
 ; CHECK-NEXT:    r2 = r10
 ; CHECK-NEXT:    r2 += -256
 ; CHECK-NEXT:    r1 += r2
-; CHECK-NEXT:    r1 |= 3
+; CHECK-NEXT:    r1 += 3
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    exit
 entry:
@@ -57,7 +57,7 @@ define void @const_then_var(i64 %i) {
 ; CHECK-NEXT:    r1 &= 7
 ; CHECK-NEXT:    r2 = r10
 ; CHECK-NEXT:    r2 += -32
-; CHECK-NEXT:    r1 |= r2
+; CHECK-NEXT:    r1 += r2
 ; CHECK-NEXT:    r1 += 16
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    exit
@@ -77,7 +77,7 @@ define void @ir_or(i64 %i) {
 ; CHECK-NEXT:    r1 &= 7
 ; CHECK-NEXT:    r2 = r10
 ; CHECK-NEXT:    r2 += -8
-; CHECK-NEXT:    r1 |= r2
+; CHECK-NEXT:    r1 += r2
 ; CHECK-NEXT:    call use
 ; CHECK-NEXT:    exit
 entry:
@@ -97,7 +97,7 @@ define void @store(i64 %i) {
 ; CHECK-NEXT:    r1 &= 7
 ; CHECK-NEXT:    r2 = r10
 ; CHECK-NEXT:    r2 += -16
-; CHECK-NEXT:    r2 |= r1
+; CHECK-NEXT:    r2 += r1
 ; CHECK-NEXT:    w1 = 1
 ; CHECK-NEXT:    *(u8 *)(r2 + 8) = w1
 ; CHECK-NEXT:    exit

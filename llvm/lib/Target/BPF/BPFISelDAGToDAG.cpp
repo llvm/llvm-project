@@ -72,6 +72,7 @@ private:
   // Node preprocessing cases
   void PreprocessLoad(SDNode *Node, SelectionDAG::allnodes_iterator &I);
   void PreprocessTrunc(SDNode *Node, SelectionDAG::allnodes_iterator &I);
+  void PreprocessOr(SDNode *Node, SelectionDAG::allnodes_iterator &I);
 
   // Find constants from a constant structure
   typedef std::vector<unsigned char> val_vec_type;
@@ -347,6 +348,8 @@ void BPFDAGToDAGISel::PreprocessISelDAG() {
   //    avoid reading from read-only section at runtime.
   //
   //  . Removing redundant AND for intrinsic narrow loads.
+  //
+  //  . Turning a disjoint OR on a stack address back into an ADD.
   for (SelectionDAG::allnodes_iterator I = CurDAG->allnodes_begin(),
                                        E = CurDAG->allnodes_end();
        I != E;) {
@@ -356,7 +359,45 @@ void BPFDAGToDAGISel::PreprocessISelDAG() {
       PreprocessLoad(Node, I);
     else if (Opcode == ISD::AND)
       PreprocessTrunc(Node, I);
+    else if (Opcode == ISD::OR)
+      PreprocessOr(Node, I);
   }
+}
+
+// A frame index, plus offsets added to it.
+static bool isStackAddress(SDValue V, unsigned Depth = 0) {
+  if (isa<FrameIndexSDNode>(V))
+    return true;
+  if (Depth >= 4)
+    return false;
+  if (V.getOpcode() == ISD::ADD ||
+      (V.getOpcode() == ISD::OR && V->getFlags().hasDisjoint()))
+    return isStackAddress(V.getOperand(0), Depth + 1) ||
+           isStackAddress(V.getOperand(1), Depth + 1);
+  return false;
+}
+
+// An ADD whose operands have no common set bit can become an OR, in the DAG
+// combiner or already in the IR (or disjoint), using the alignment of stack
+// objects: &buf[i & 7] becomes FrameIndex | (i & 7). The verifier rejects any
+// bitwise operation on a pointer, so a program that is safe is refused. Emit
+// such an OR on a stack address as the ADD it stands for.
+void BPFDAGToDAGISel::PreprocessOr(SDNode *Node,
+                                   SelectionDAG::allnodes_iterator &I) {
+  SDValue Op0 = Node->getOperand(0), Op1 = Node->getOperand(1);
+  if (!isStackAddress(Op0) && !isStackAddress(Op1))
+    return;
+  if (!Node->getFlags().hasDisjoint() && !CurDAG->haveNoCommonBitsSet(Op0, Op1))
+    return;
+
+  SDValue Add =
+      CurDAG->getNode(ISD::ADD, SDLoc(Node), Node->getValueType(0), Op0, Op1);
+  LLVM_DEBUG(dbgs() << "Replacing OR on a stack address with ADD: ";
+             Node->dump(CurDAG); dbgs() << '\n');
+  I--;
+  CurDAG->ReplaceAllUsesOfValueWith(SDValue(Node, 0), Add);
+  I++;
+  CurDAG->DeleteNode(Node);
 }
 
 bool BPFDAGToDAGISel::getConstantFieldValue(const GlobalAddressSDNode *Node,
