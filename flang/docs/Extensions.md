@@ -199,6 +199,15 @@ end
   to mean that an `OPTIONAL` dummy argument may appear but must be present
   during execution, just as a pointer argument must be associated or an
   allocatable argument must be allocated.
+* The components of a `SEQUENCE` derived type are naturally aligned, with
+  padding added where needed.  An object of a numeric sequence type can
+  therefore occupy more storage than its numeric storage units (F'2023
+  19.5.3.2) add up to.  For example, a type with a default `INTEGER`
+  component followed by a `DOUBLE PRECISION` component usually takes
+  16 bytes, not 12.  When a conforming program uses `EQUIVALENCE` and relies
+  on the size without padding, it may be rejected, or different array
+  elements may share storage than the standard requires.
+  gfortran and some other compilers add the same padding.
 
 ## Extensions, deletions, and legacy features supported by default
 
