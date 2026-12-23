@@ -41,9 +41,9 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeM68kTarget() {
   initializeGlobalISel(*PR);
   initializeM68kAsmPrinterPass(*PR);
   initializeM68kDAGToDAGISelLegacyPass(*PR);
-  initializeM68kExpandPseudoPass(*PR);
-  initializeM68kGlobalBaseRegPass(*PR);
-  initializeM68kCollapseMOVEMPass(*PR);
+  initializeM68kExpandPseudoLegacyPass(*PR);
+  initializeM68kGlobalBaseRegLegacyPass(*PR);
+  initializeM68kCollapseMOVEMLegacyPass(*PR);
 }
 
 namespace {
@@ -154,7 +154,7 @@ void M68kPassConfig::addIRPasses() {
 bool M68kPassConfig::addInstSelector() {
   // Install an instruction selector.
   addPass(createM68kISelDagLegacyPass(getM68kTargetMachine()));
-  addPass(createM68kGlobalBaseRegPass());
+  addPass(createM68kGlobalBaseRegLegacyPass());
   return false;
 }
 
@@ -178,8 +178,10 @@ bool M68kPassConfig::addGlobalInstructionSelect() {
   return false;
 }
 
-void M68kPassConfig::addPreSched2() { addPass(createM68kExpandPseudoPass()); }
+void M68kPassConfig::addPreSched2() {
+  addPass(createM68kExpandPseudoLegacyPass());
+}
 
 void M68kPassConfig::addPreEmitPass() {
-  addPass(createM68kCollapseMOVEMPass());
+  addPass(createM68kCollapseMOVEMLegacyPass());
 }

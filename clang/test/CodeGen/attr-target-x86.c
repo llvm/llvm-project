@@ -20,6 +20,7 @@
 // CHECK: define {{.*}}@f_avx10_1{{.*}} [[f_avx10_1:#[0-9]+]]
 // CHECK: define {{.*}}@f_avx10_v2_aux{{.*}} [[f_avx10_v2_aux:#[0-9]+]]
 // CHECK: define {{.*}}@f_avx10_3{{.*}} [[f_avx10_3:#[0-9]+]]
+// CHECK: define {{.*}}@f_avx10vpmldsabflydq{{.*}} [[f_avx10vpmldsabflydq:#[0-9]+]]
 // CHECK: define {{.*}}@f_prefer_256_bit({{.*}} [[f_prefer_256_bit:#[0-9]+]]
 // CHECK: define {{.*}}@f_no_prefer_256_bit({{.*}} [[f_no_prefer_256_bit:#[0-9]+]]
 // CHECK: define {{.*}}@f_apxf({{.*}} [[f_apxf:#[0-9]+]]
@@ -223,6 +224,10 @@ void f_avx10_v2_aux(void) {}
 // CHECK: [[f_avx10_3]] = {{.*}}"target-cpu"="i686" "target-features"="+avx,+avx10.1,+avx10.2,+avx10.3,+avx10v2aux,+avx2,+avx512bf16,+avx512bitalg,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512fp16,+avx512ifma,+avx512vbmi,+avx512vbmi2,+avx512vl,+avx512vnni,+avx512vpopcntdq,+cmov,+crc32,+cx8,+f16c,+fma,+mmx,+popcnt,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave"
 __attribute__((target("avx10.3")))
 void f_avx10_3(void) {}
+
+// CHECK: [[f_avx10vpmldsabflydq]] = {{.*}}"target-cpu"="i686" "target-features"="+avx,+avx10.1,+avx10vpmldsabflydq,+avx2,+avx512bf16,+avx512bitalg,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512fp16,+avx512ifma,+avx512vbmi,+avx512vbmi2,+avx512vl,+avx512vnni,+avx512vpopcntdq,+cmov,+crc32,+cx8,+f16c,+fma,+mmx,+popcnt,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave"
+__attribute__((target("avx10vpmldsabflydq")))
+void f_avx10vpmldsabflydq(void) {}
 
 // CHECK: [[f_prefer_256_bit]] = {{.*}}"target-features"="{{.*}}+prefer-256-bit
 __attribute__((target("prefer-256-bit")))

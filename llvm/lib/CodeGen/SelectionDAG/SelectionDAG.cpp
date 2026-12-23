@@ -6002,6 +6002,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::SMAX:
   case ISD::UMIN:
   case ISD::UMAX:
+  case ISD::PSEUDO_FMIN:
+  case ISD::PSEUDO_FMAX:
   case ISD::ZERO_EXTEND:
   case ISD::SIGN_EXTEND:
   case ISD::ANY_EXTEND:
@@ -6239,6 +6241,8 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
   case ISD::TRUNCATE_SSAT_S:
   case ISD::TRUNCATE_SSAT_U:
   case ISD::TRUNCATE_USAT_U:
+  case ISD::PSEUDO_FMIN:
+  case ISD::PSEUDO_FMAX:
     // No poison except from flags (which is handled above)
     return false;
 

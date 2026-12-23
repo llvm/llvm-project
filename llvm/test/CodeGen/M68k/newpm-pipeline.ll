@@ -33,9 +33,11 @@
 ; CHECK-NEXT:   safe-stack
 ; CHECK-NEXT:   stack-protector
 ; CHECK-NEXT:   verify
+; CHECK-NEXT: m68k-asm-printer-begin
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     m68k-isel
+; CHECK-NEXT:     m68k-create-global-base-reg
 ; CHECK-NEXT:     finalize-isel
 ; CHECK-NEXT:     early-tailduplication
 ; CHECK-NEXT:     opt-phis
@@ -74,11 +76,13 @@
 ; CHECK-NEXT:     tailduplication
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     post-ra-pseudos
+; CHECK-NEXT:     m68k-expand-pseudo
 ; CHECK-NEXT:     post-RA-sched
 ; CHECK-NEXT:     block-placement
 ; CHECK-NEXT:     fentry-insert
 ; CHECK-NEXT:     xray-instrumentation
 ; CHECK-NEXT:     patchable-function
+; CHECK-NEXT:     m68k-collapse-movem
 ; CHECK-NEXT:     funclet-layout
 ; CHECK-NEXT:     remove-loads-into-fake-uses
 ; CHECK-NEXT:     stackmap-liveness
@@ -86,4 +90,6 @@
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT:     stack-frame-layout
 ; CHECK-NEXT:     verify
+; CHECK-NEXT:     m68k-asm-printer
 ; CHECK-NEXT:   free-machine-function
+; CHECK-NEXT: m68k-asm-printer-end

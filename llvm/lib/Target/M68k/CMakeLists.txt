@@ -34,6 +34,7 @@ add_llvm_target(M68kCodeGen
   M68kCollapseMOVEMPass.cpp
   M68kExpandPseudo.cpp
   M68kFrameLowering.cpp
+  M68kGlobalBaseReg.cpp
   M68kInstrInfo.cpp
   M68kISelLowering.cpp
   M68kISelDAGToDAG.cpp

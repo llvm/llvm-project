@@ -88,26 +88,35 @@ __isl_give isl_schedule *isl_schedule_empty(__isl_take isl_space *space)
 	return isl_schedule_from_domain(isl_union_set_empty(space));
 }
 
-/* Create a duplicate of the given isl_schedule.
+/* Return a new reference to "sched".
  */
-static __isl_give isl_schedule *isl_schedule_dup(
-	__isl_keep isl_schedule *schedule)
+__isl_give isl_schedule *isl_schedule_copy(__isl_keep isl_schedule *sched)
+{
+	if (!sched)
+		return NULL;
+
+	sched->ref++;
+	return sched;
+}
+
+/* Return an isl_schedule that is equal to "schedule" and that has only
+ * a single reference.
+ */
+__isl_give isl_schedule *isl_schedule_cow(__isl_take isl_schedule *schedule)
 {
 	isl_ctx *ctx;
 	isl_schedule_tree *tree;
 
 	if (!schedule)
 		return NULL;
+	if (schedule->ref == 1)
+		return schedule;
 
 	ctx = isl_schedule_get_ctx(schedule);
+	schedule->ref--;
 	tree = isl_schedule_tree_copy(schedule->root);
 	return isl_schedule_from_schedule_tree(ctx, tree);
 }
-
-#undef TYPE
-#define TYPE	isl_schedule
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
 
 __isl_null isl_schedule *isl_schedule_free(__isl_take isl_schedule *sched)
 {
@@ -153,17 +162,13 @@ isl_ctx *isl_schedule_get_ctx(__isl_keep isl_schedule *schedule)
 	return schedule ? isl_schedule_tree_get_ctx(schedule->leaf) : NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_schedule
-
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_schedule_tree
-#undef FIELD_NAME
-#define FIELD_NAME	leaf
-#undef PROPERTY
-#define PROPERTY	leaf
-
-#include "isl_peek_templ.c"
+/* Return a pointer to the leaf of "schedule".
+ */
+__isl_keep isl_schedule_tree *isl_schedule_peek_leaf(
+	__isl_keep isl_schedule *schedule)
+{
+	return schedule ? schedule->leaf : NULL;
+}
 
 /* Are "schedule1" and "schedule2" obviously equal to each other?
  */

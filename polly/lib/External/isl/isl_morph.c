@@ -56,6 +56,15 @@ error:
 	return NULL;
 }
 
+__isl_give isl_morph *isl_morph_copy(__isl_keep isl_morph *morph)
+{
+	if (!morph)
+		return NULL;
+
+	morph->ref++;
+	return morph;
+}
+
 __isl_give isl_morph *isl_morph_dup(__isl_keep isl_morph *morph)
 {
 	if (!morph)
@@ -66,10 +75,16 @@ __isl_give isl_morph *isl_morph_dup(__isl_keep isl_morph *morph)
 		isl_mat_copy(morph->map), isl_mat_copy(morph->inv));
 }
 
-#undef TYPE
-#define TYPE	isl_morph
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_morph *isl_morph_cow(__isl_take isl_morph *morph)
+{
+	if (!morph)
+		return NULL;
+
+	if (morph->ref == 1)
+		return morph;
+	morph->ref--;
+	return isl_morph_dup(morph);
+}
 
 __isl_null isl_morph *isl_morph_free(__isl_take isl_morph *morph)
 {
@@ -175,15 +190,12 @@ static __isl_keep isl_space *isl_morph_peek_dom_space(
 	return isl_basic_set_peek_space(morph->dom);
 }
 
-#undef TYPE
-#define TYPE	isl_morph
-
-#undef FIELD_TYPE
-#define FIELD_TYPE	isl_space
-#undef PROPERTY
-#define PROPERTY	dom_space
-
-#include "isl_get_templ.c"
+/* Return a copy of the domain space of "morph".
+ */
+__isl_give isl_space *isl_morph_get_dom_space(__isl_keep isl_morph *morph)
+{
+	return isl_space_copy(isl_morph_peek_dom_space(morph));
+}
 
 /* Check that the match against "space" with result "match" was successful.
  */

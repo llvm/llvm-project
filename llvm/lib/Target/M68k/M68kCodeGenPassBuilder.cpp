@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "M68k.h"
+#include "M68kAsmPrinter.h"
 #include "M68kTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
@@ -61,7 +62,7 @@ void M68kCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
 Error M68kCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(M68kISelDAGToDAGPass(getTM()), PMW);
-  // TODO(boomanaiden154): Add M68kGlobalBaseRegPass when it has been ported.
+  addMachineFunctionPass(M68kGlobalBaseRegPass(), PMW);
   return Error::success();
 }
 
@@ -87,23 +88,23 @@ Error M68kCodeGenPassBuilder::addGlobalInstructionSelect(
 }
 
 void M68kCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kExpandPseudoPass when it has been ported.
+  addMachineFunctionPass(M68kExpandPseudoPass(), PMW);
 }
 
 void M68kCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kCollapseMOVEMPass when it has been ported.
+  addMachineFunctionPass(M68kCollapseMOVEMPass(), PMW);
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kAsmPrinterBeginPass when it has been ported.
+  addModulePass(M68kAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kAsmPrinterPass when it has been ported.
+  addMachineFunctionPass(M68kAsmPrinterPass(), PMW);
 }
 
 void M68kCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(boomanaiden154): Add M68kAsmPrinterEndPass when it has been ported.
+  addModulePass(M68kAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 void M68kTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){
