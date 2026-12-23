@@ -1,0 +1,42 @@
+## The sections of an input without units are dropped: its abbreviations do not
+## shift those of later inputs.
+
+# RUN: yaml2obj --docnum=1 %s -o %t.unitless.dwo
+# RUN: yaml2obj --docnum=2 %s -o %t.dwo
+# RUN: llvm-dwp %t.unitless.dwo %t.dwo -o %t.dwp
+# RUN: llvm-dwarfdump --debug-info %t.dwp | FileCheck %s
+
+## Units in an unsupported section are an error.
+# RUN: yaml2obj --docnum=2 -DINFO=.zdebug_info.dwo %s -o %t.z.dwo
+# RUN: not llvm-dwp %t.z.dwo %t.dwo -o %t.dwp 2>&1 | FileCheck %s --check-prefix=ERR
+
+# CHECK: DW_TAG_compile_unit
+# ERR: no supported debug info section in file: {{.*}}.z.dwo
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name:    .debug_abbrev.dwo
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_EXCLUDE ]
+    Content: '012E00000000' # DW_TAG_subprogram
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
+Sections:
+  - Name:    [[INFO=.debug_info.dwo]]
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_EXCLUDE ]
+    Content: '110000000500050800000000887766554433221101'
+  - Name:    .debug_abbrev.dwo
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_EXCLUDE ]
+    Content: '011100000000' # DW_TAG_compile_unit
+...
