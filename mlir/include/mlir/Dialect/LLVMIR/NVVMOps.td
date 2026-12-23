@@ -4653,12 +4653,21 @@ def NVVM_CpAsyncBulkPrefetchOp : NVVM_VoidIntrinsicOp<"cp.async.bulk.prefetch"> 
     The `l2CacheHint` operand is optional, and it is used to specify cache
     eviction policy that may be used during the memory access.
 
+    The `evict_priority` attribute is optional, and it specifies the cache
+    eviction priority applied to the prefetched data. Only `evict_last` is
+    supported; the absence of the attribute selects the default eviction
+    behavior. `evict_priority` and `l2CacheHint` are mutually exclusive. This
+    attribute requires `sm_107f` or higher.
+
     Example:
     ```mlir
       nvvm.cp.async.bulk.prefetch %src, %size : !llvm.ptr<1>
 
       // with l2_cache_hint
       nvvm.cp.async.bulk.prefetch %src, %size l2_cache_hint = %ch : !llvm.ptr<1>
+
+      // with evict_priority
+      nvvm.cp.async.bulk.prefetch %src, %size evict_priority = evict_last : !llvm.ptr<1>
     ```
 
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-prefetch)
@@ -4667,12 +4676,15 @@ def NVVM_CpAsyncBulkPrefetchOp : NVVM_VoidIntrinsicOp<"cp.async.bulk.prefetch"> 
   let arguments = (ins
     LLVM_PointerGlobal:$srcMem,
     I32:$size,
-    Optional<I64>:$l2CacheHint);
+    Optional<I64>:$l2CacheHint,
+    OptionalAttr<CacheEvictionPriorityAttr>:$evict);
 
   let assemblyFormat = [{
     $srcMem `,` $size (`l2_cache_hint` `=` $l2CacheHint^ )?
+    (`evict_priority` `=` enum($evict)^ )?
     attr-dict  `:` type($srcMem)
   }];
+  let hasVerifier = 1;
 }
 
 def NVVM_CpAsyncBulkTensorPrefetchOp :
@@ -4682,7 +4694,8 @@ def NVVM_CpAsyncBulkTensorPrefetchOp :
     Variadic<I32>:$coordinates,
     Variadic<I16>:$im2colOffsets,
     DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
-    Optional<I64>:$l2CacheHint);
+    Optional<I64>:$l2CacheHint,
+    OptionalAttr<CacheEvictionPriorityAttr>:$evict);
 
   let description = [{
     Initiates an asynchronous prefetch operation on the tensor data from global
@@ -4691,6 +4704,12 @@ def NVVM_CpAsyncBulkTensorPrefetchOp :
 
     The `l2CacheHint` operand is optional, and it is used to specify cache
     eviction policy that may be used during the memory access.
+
+    The `evict_priority` attribute is optional, and it specifies the cache
+    eviction priority applied to the prefetched data. Only `evict_last` is
+    supported; the absence of the attribute selects the default eviction
+    behavior. `evict_priority` and `l2CacheHint` are mutually exclusive. This
+    attribute requires `sm_107f` or higher.
 
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-prefetch-tensor)
   }];
@@ -4701,8 +4720,94 @@ def NVVM_CpAsyncBulkTensorPrefetchOp :
     oilist(
       `im2col` `[` $im2colOffsets `]`
       | `l2_cache_hint` `=` $l2CacheHint | `mode` `=` enum($mode)
+      | `evict_priority` `=` enum($evict)
     )
     attr-dict  `:` type($tmaDescriptor)
+  }];
+
+  let hasVerifier = 1;
+}
+
+def NVVM_CpAsyncBulkTensorPrefetchOverrideAddrOp :
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.prefetch.override",
+                       [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Async bulk tensor prefetch from global memory to L2 cache with "
+                "tensor-map field overrides";
+
+  let arguments = (ins
+    LLVM_PointerGeneric:$tmaDescriptor,
+    LLVM_PointerGlobal:$overrideAddr,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$tensorSize,
+    Variadic<I32>:$lowerStride,
+    Optional<I16>:$upperStride,
+    Variadic<I16>:$im2colOffsets,
+    Optional<I64>:$l2CacheHint,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
+    OptionalAttr<CacheEvictionPriorityAttr>:$evict);
+
+  let description = [{
+    Initiates an asynchronous prefetch of tensor data from global memory to L2
+    cache while overriding specific fields of the opaque tensor-map object with
+    explicit operands. It corresponds to the `cp.async.bulk.prefetch.tensor.[1-5]d.*`
+    PTX instructions qualified with `.override::*`.
+
+    The `mode` attribute selects the prefetch mode. The override variant is
+    similar to the `cp.async.bulk.tensor.global.shared.cta.override` op
+    described above.
+
+    The optional `l2CacheHint` operand specifies a cache-eviction policy for
+    the access. Alternatively, the optional `evict_priority` attribute selects
+    the `evict_last` cache-eviction priority. Only `evict_last` is supported;
+    the absence of the attribute selects the default eviction behavior.
+    `evict_priority` and `l2CacheHint` are mutually exclusive. The eviction
+    priority requires `sm_107f` or higher.
+
+    Examples:
+
+    // override.addr (TILE, 1D)
+    ```mlir
+    nvvm.cp.async.bulk.tensor.prefetch.override %tma_desc, %override_addr,
+      box[%d0] : !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    // override.addr.dim (TILE, 1D)
+    ```mlir
+    nvvm.cp.async.bulk.tensor.prefetch.override %tma_desc, %override_addr,
+      box[%d0] tensor_size[%ts0] : !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    // override.addr.dim.stride (TILE, 2D) with evict_last
+    ```mlir
+    nvvm.cp.async.bulk.tensor.prefetch.override %tma_desc, %override_addr,
+      box[%d0, %d1] tensor_size[%ts0, %ts1] lower_stride[%lstrd0]
+      upper_stride[%ustrd] evict_priority = evict_last : !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    // override.addr (IM2COL, 3D) with L2 cache hint
+    ```mlir
+    nvvm.cp.async.bulk.tensor.prefetch.override %tma_desc, %override_addr,
+      box[%d0, %d1, %d2] im2col[%off0] l2_cache_hint = %ch mode = im2col
+      : !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-prefetch-tensor)
+  }];
+
+  let assemblyFormat = [{
+    $tmaDescriptor `,`
+    $overrideAddr `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `tensor_size` `[` $tensorSize `]`
+      | `lower_stride` `[` $lowerStride `]`
+      | `upper_stride` `[` $upperStride `]`
+      | `im2col` `[` $im2colOffsets `]`
+      | `l2_cache_hint` `=` $l2CacheHint
+      | `mode` `=` enum($mode)
+      | `evict_priority` `=` enum($evict)
+    )
+    attr-dict `:` type($tmaDescriptor) `,` type($overrideAddr)
   }];
 
   let hasVerifier = 1;

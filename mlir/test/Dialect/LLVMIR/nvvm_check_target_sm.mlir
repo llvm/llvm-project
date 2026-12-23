@@ -562,6 +562,19 @@ gpu.module @applypriority_override_sm110f [#nvvm.target<chip = "sm_110f">] {
   func.func @applypriority_override_sm110f(%tma_desc: !llvm.ptr, %src: !llvm.ptr<1>, %d0: i32) {
     // expected-error @below {{'nvvm.applypriority.async.bulk.tensor.override' op is not supported on sm_110f}}
     nvvm.applypriority.async.bulk.tensor.override %tma_desc, %src, box[%d0] : !llvm.ptr, !llvm.ptr<1>
+  }
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// cp.async.bulk prefetch override
+//===----------------------------------------------------------------------===//
+
+gpu.module @tma_prefetch_override_sm90 [#nvvm.target<chip = "sm_90">] {
+  func.func @tma_prefetch_override_sm90(%tma_desc: !llvm.ptr, %override_addr: !llvm.ptr<1>, %d0: i32) {
+    // expected-error @below {{'nvvm.cp.async.bulk.tensor.prefetch.override' op is not supported on sm_90}}
+    nvvm.cp.async.bulk.tensor.prefetch.override %tma_desc, %override_addr, box[%d0] : !llvm.ptr, !llvm.ptr<1>
     return
   }
 }
