@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import abc
 import base64
 import datetime
@@ -5,26 +7,25 @@ import itertools
 import json
 import os
 import tempfile
-
-from typing import Tuple
+from typing import TextIO
 from xml.sax.saxutils import quoteattr as quo
 
 import lit.Test
 
 
-def by_suite_and_test_path(test):
+def by_suite_and_test_path(test: lit.Test.Test) -> tuple[str, int, tuple[str, ...]]:
     # Suite names are not necessarily unique.  Include object identity in sort
     # key to avoid mixing tests of different suites.
     return (test.suite.name, id(test.suite), test.path_in_suite)
 
 
 class Report:
-    def __init__(self, output_file):
+    def __init__(self, output_file: str) -> None:
         self.output_file = output_file
         # Set by the option parser later.
         self.use_unique_output_file_name = False
 
-    def write_results(self, tests, elapsed):
+    def write_results(self, tests: list[lit.Test.Test], elapsed: float) -> None:
         if self.use_unique_output_file_name:
             filename, ext = os.path.splitext(os.path.basename(self.output_file))
             fd, _ = tempfile.mkstemp(
@@ -39,13 +40,17 @@ class Report:
             self._write_results_to_file(tests, elapsed, report_file)
 
     @abc.abstractmethod
-    def _write_results_to_file(self, tests, elapsed, file):
+    def _write_results_to_file(
+        self, tests: list[lit.Test.Test], elapsed: float, file: TextIO
+    ) -> None:
         """Write test results to the file object "file"."""
         pass
 
 
 class JsonReport(Report):
-    def _write_results_to_file(self, tests, elapsed, file):
+    def _write_results_to_file(
+        self, tests: list[lit.Test.Test], elapsed: float, file: TextIO
+    ) -> None:
         unexecuted_codes = {lit.Test.EXCLUDED, lit.Test.SKIPPED}
         tests = [t for t in tests if t.result.code not in unexecuted_codes]
         # Construct the data we will write.
@@ -103,7 +108,7 @@ _invalid_xml_chars_dict = {
 }
 
 
-def remove_invalid_xml_chars(s):
+def remove_invalid_xml_chars(s: str) -> str:
     # According to the XML 1.0 spec, control characters other than
     # \t,\r, and \n are not permitted anywhere in the document
     # (https://www.w3.org/TR/xml/#charsets) and therefore this function
@@ -117,7 +122,9 @@ def remove_invalid_xml_chars(s):
 class XunitReport(Report):
     skipped_codes = {lit.Test.EXCLUDED, lit.Test.SKIPPED, lit.Test.UNSUPPORTED}
 
-    def _write_results_to_file(self, tests, elapsed, file):
+    def _write_results_to_file(
+        self, tests: list[lit.Test.Test], elapsed: float, file: TextIO
+    ) -> None:
         tests.sort(key=by_suite_and_test_path)
         tests_by_suite = itertools.groupby(tests, lambda t: t.suite)
 
@@ -127,7 +134,9 @@ class XunitReport(Report):
             self._write_testsuite(file, suite, list(test_iter))
         file.write("</testsuites>\n")
 
-    def _write_testsuite(self, file, suite, tests):
+    def _write_testsuite(
+        self, file: TextIO, suite: lit.Test.TestSuite, tests: list[lit.Test.Test]
+    ) -> None:
         skipped = 0
         failures = 0
         time = 0.0
@@ -147,7 +156,7 @@ class XunitReport(Report):
             self._write_test(file, test, name)
         file.write("</testsuite>\n")
 
-    def _write_test(self, file, test, suite_name):
+    def _write_test(self, file: TextIO, test: lit.Test.Test, suite_name: str) -> None:
         path = "/".join(test.path_in_suite[:-1]).replace(".", "_")
         class_name = f"{suite_name}.{path or suite_name}"
         name = test.path_in_suite[-1]
@@ -179,7 +188,7 @@ class XunitReport(Report):
         else:
             file.write("/>\n")
 
-    def _get_skip_reason(self, test):
+    def _get_skip_reason(self, test: lit.Test.Test) -> str:
         code = test.result.code
         if code == lit.Test.EXCLUDED:
             return "Test not selected (--filter, --max-tests)"
@@ -194,7 +203,12 @@ class XunitReport(Report):
 
 
 def gen_resultdb_test_entry(
-    test_name, start_time, elapsed_time, test_output, result_code, is_expected
+    test_name: str,
+    start_time: float,
+    elapsed_time: float,
+    test_output: str,
+    result_code: lit.Test.ResultCode,
+    is_expected: bool,
 ):
     start = datetime.datetime.fromtimestamp(start_time, datetime.timezone.utc)
     test_data = {
@@ -234,7 +248,9 @@ def gen_resultdb_test_entry(
 
 
 class ResultDBReport(Report):
-    def _write_results_to_file(self, tests, elapsed, file):
+    def _write_results_to_file(
+        self, tests: list[lit.Test.Test], elapsed: float, file: TextIO
+    ) -> None:
         unexecuted_codes = {lit.Test.EXCLUDED, lit.Test.SKIPPED}
         tests = [t for t in tests if t.result.code not in unexecuted_codes]
         data = {}
@@ -284,7 +300,9 @@ class ResultDBReport(Report):
 class TimeTraceReport(Report):
     skipped_codes = {lit.Test.EXCLUDED, lit.Test.SKIPPED, lit.Test.UNSUPPORTED}
 
-    def _write_results_to_file(self, tests, elapsed, file):
+    def _write_results_to_file(
+        self, tests: list[lit.Test.Test], elapsed: float, file: TextIO
+    ) -> None:
         # Find when first test started so we can make start times relative.
         first_start_time = min([t.result.start for t in tests])
         events = [
@@ -297,7 +315,9 @@ class TimeTraceReport(Report):
 
         json.dump(json_data, file, indent=2, sort_keys=True)
 
-    def _get_test_event(self, test, first_start_time):
+    def _get_test_event(
+        self, test: lit.Test.Test, first_start_time: float
+    ) -> dict[str, int | str]:
         test_name = test.getFullName()
         elapsed_time = test.result.elapsed or 0.0
         start_time = test.result.start - first_start_time if test.result.start else 0.0
@@ -329,11 +349,13 @@ def _wtt_attr(text: str) -> str:
 
 
 class WttReport(Report):
-    def write_results(self, tests, elapsed: float) -> None:
+    def write_results(self, tests: list[lit.Test.Test], elapsed: float) -> None:
         with open(self.output_file, "w", encoding="utf-16") as f:
             self._write_results_to_file(tests, elapsed, f)
 
-    def _write_results_to_file(self, tests, elapsed: float, file) -> None:
+    def _write_results_to_file(
+        self, tests: list[lit.Test.Test], elapsed: float, file: TextIO
+    ) -> None:
         tests.sort(key=by_suite_and_test_path)
 
         machine = os.getenv("COMPUTERNAME", "")
@@ -346,7 +368,7 @@ class WttReport(Report):
             base_dt.microsecond // 1000
         )
 
-        def times(test) -> Tuple[int, int]:
+        def times(test: lit.Test.Test) -> tuple[int, int]:
             elapsed_time = test.result.elapsed or 0.0
             start_time = test.result.start - base if test.result.start else 0.0
             return int(start_time), int(start_time + elapsed_time)
