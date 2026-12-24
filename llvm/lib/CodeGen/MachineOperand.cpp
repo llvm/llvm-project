@@ -341,8 +341,8 @@ void MachineOperand::ChangeToRegister(Register Reg, bool isDef, bool isImp,
 /// operand. Note that this should stay in sync with the hash_value overload
 /// below.
 bool MachineOperand::isIdenticalTo(const MachineOperand &Other) const {
-  // This field holds the subregister index for registers and target flags
-  // for all other operands. Both participate in operand identity.
+  // Once the operand kinds match, SubReg_TargetFlags has the same
+  // meaning for both operands and can be compared directly.
   if (getType() != Other.getType() ||
       SubReg_TargetFlags != Other.SubReg_TargetFlags)
     return false;
