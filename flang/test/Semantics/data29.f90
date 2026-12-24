@@ -3,18 +3,24 @@
 ! depends on a constant expression without a computable value must be diagnosed.
 ! The DATA statement set used to be dropped silently, or the step taken as 1.
 !
-! Division by zero never has a value, so these tests do not depend on which
-! intrinsic functions can be folded. 1/(i-1) is 1/0 only once the implied DO
-! variable i has its value; 1/0 itself would be rejected earlier, as not being
-! a constant expression.
+! These tests need an expression that is accepted as a constant expression but
+! has no value when the DATA statement is processed:
+! - A reference to an intrinsic function that flang cannot fold would do, but
+!   only until folding is implemented for that function.
+! - Division by zero never has a value, but 1/0 is rejected earlier, as not
+!   being a constant expression.
+! - 1/(i-1), where the implied DO variable i has only the value 1, is accepted,
+!   because the divisor is not known to be zero until i gets its value. It is
+!   used wherever an implied DO is possible.
+! - int(1u/0u) is used elsewhere. It is accepted because only INTEGER division
+!   is checked for a zero divisor.
 subroutine s1
   integer :: g(0:1), h, i
   !ERROR: DATA statement designator 'g(__builtin_int(1_4/(0_4),kind=8))' cannot be computed as a constant value
   data (g(1/(i-1)), i = 1, 1), h / 7, 8 /
 end subroutine
 subroutine s2
-  ! An array section may not appear in a DATA implied DO, so use an unsigned
-  ! division by zero, which is accepted as a constant expression.
+  ! An array section may not appear in a DATA implied DO
   integer :: f(4)
   !ERROR: DATA statement designator 'f(__builtin_int(__builtin_int(1U_4/0U_4,kind=4),kind=8):2_8:1_8)' cannot be computed as a constant value
   data f(int(1u/0u):2) / 2*1 /
