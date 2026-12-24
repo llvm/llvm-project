@@ -38,6 +38,7 @@
 #include "llvm/DebugInfo/CodeView/DebugInlineeLinesSubsection.h"
 #include "llvm/DebugInfo/CodeView/EnumTables.h"
 #include "llvm/DebugInfo/CodeView/Line.h"
+#include "llvm/DebugInfo/CodeView/RecordSerialization.h"
 #include "llvm/DebugInfo/CodeView/SymbolRecord.h"
 #include "llvm/DebugInfo/CodeView/TypeRecord.h"
 #include "llvm/DebugInfo/CodeView/TypeTableCollection.h"
@@ -972,6 +973,67 @@ static TypeIndex getStringIdTypeIdx(GlobalTypeTableBuilder &TypeTable,
   return TypeTable.writeLeafType(SIR);
 }
 
+/// Maximum payload for the null-terminated string in an LF_STRING_ID record.
+static unsigned getMaxCodeViewStringPayload() {
+  return MaxRecordLength - sizeof(RecordPrefix) - sizeof(uint32_t) - 1;
+}
+
+/// Split a flattened cc1 command line into substrings that each fit in an
+/// LF_STRING_ID record and whose raw concatenation reproduces \p FlatCmdLine
+/// byte-for-byte. A split prefers an argument boundary (the single space that
+/// printArg emits between arguments), keeping that space at the end of the
+/// preceding substring so no byte is ever dropped; a single argument longer
+/// than the record limit is split on a raw byte boundary. This matches MSVC's
+/// LF_SUBSTR_LIST contract, where consumers concatenate the pieces with no
+/// separator inserted between them.
+static void splitCommandLineIntoChunks(StringRef FlatCmdLine,
+                                       SmallVectorImpl<StringRef> &Chunks) {
+  const size_t MaxPayload = getMaxCodeViewStringPayload();
+  while (FlatCmdLine.size() > MaxPayload) {
+    size_t Cut = FlatCmdLine.substr(0, MaxPayload).rfind(' ');
+    if (Cut == StringRef::npos)
+      Cut = MaxPayload; // A single argument is longer than the record limit.
+    else
+      ++Cut; // Keep the separating space at the end of this substring.
+    Chunks.push_back(FlatCmdLine.take_front(Cut));
+    FlatCmdLine = FlatCmdLine.drop_front(Cut);
+  }
+  Chunks.push_back(FlatCmdLine);
+}
+
+/// Emit an LF_STRING_ID for a command line, using LF_SUBSTR_LIST when needed.
+///
+/// MSVC stores long command lines as a root LF_STRING_ID whose Id field points
+/// at an LF_SUBSTR_LIST of the earlier substrings, with the root string holding
+/// the final substring. Consumers reconstruct the command line by concatenating
+/// the LF_SUBSTR_LIST entries (in order) followed by the root string, so the
+/// substrings must concatenate back to the original byte-for-byte.
+static TypeIndex getCommandLineStringId(GlobalTypeTableBuilder &TypeTable,
+                                        StringRef FlatCmdLine) {
+  if (FlatCmdLine.size() <= getMaxCodeViewStringPayload())
+    return getStringIdTypeIdx(TypeTable, FlatCmdLine);
+
+  SmallVector<StringRef, 8> Chunks;
+  splitCommandLineIntoChunks(FlatCmdLine, Chunks);
+  assert(Chunks.size() > 1 && "Over-long command line did not split");
+
+  // The prefix substrings become leaf LF_STRING_ID records gathered in an
+  // LF_SUBSTR_LIST; the final substring is the root LF_STRING_ID whose Id
+  // points at that list. The leaves and the list are written before the records
+  // that reference them, so every referenced type index is a backward
+  // reference.
+  SmallVector<TypeIndex, 8> PrefixIndices;
+  PrefixIndices.reserve(Chunks.size() - 1);
+  for (StringRef Chunk : ArrayRef(Chunks).drop_back())
+    PrefixIndices.push_back(getStringIdTypeIdx(TypeTable, Chunk));
+
+  StringListRecord SubstrList(TypeRecordKind::StringList, PrefixIndices);
+  TypeIndex SubstrListIdx = TypeTable.writeLeafType(SubstrList);
+
+  StringIdRecord Root(SubstrListIdx, Chunks.back());
+  return TypeTable.writeLeafType(Root);
+}
+
 void CodeViewDebug::emitBuildInfo() {
   // First, make LF_BUILDINFO. It's a sequence of strings with various bits of
   // build info. The known prefix is:
@@ -997,7 +1059,7 @@ void CodeViewDebug::emitBuildInfo() {
       getStringIdTypeIdx(TypeTable, "");
   BuildInfoArgs[BuildInfoRecord::BuildTool] =
       getStringIdTypeIdx(TypeTable, Asm->TM.Options.MCOptions.Argv0);
-  BuildInfoArgs[BuildInfoRecord::CommandLine] = getStringIdTypeIdx(
+  BuildInfoArgs[BuildInfoRecord::CommandLine] = getCommandLineStringId(
       TypeTable, Asm->TM.Options.MCOptions.CommandlineArgs);
 
   BuildInfoRecord BIR(BuildInfoArgs);
