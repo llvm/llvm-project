@@ -3,7 +3,6 @@
 // the SPIR-V backend emits invalid calls for this test until #251222 lands.
 
 // REQUIRES: gpu
-// XFAIL: intelgpu
 
 // Teams whose size is not a multiple of the warp size, so their last warp is
 // partial.
