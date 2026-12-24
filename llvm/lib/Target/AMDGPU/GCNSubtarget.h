@@ -981,6 +981,16 @@ public:
     return AMDGPU::IsaInfo::getWavesPerEUForWorkGroup(*this, FlatWorkGroupSize);
   }
 
+  /// \returns Maximum number of waves per execution unit that any function can
+  /// achieve. On targets with the SGPR init bug, every wave is allocated a
+  /// fixed number of SGPRs, which limits occupancy whatever the function uses.
+  unsigned getMaxAchievableWavesPerEU() const override {
+    if (hasSGPRInitBug())
+      return getOccupancyWithNumSGPRs(
+          AMDGPU::IsaInfo::FIXED_NUM_SGPRS_FOR_INIT_BUG);
+    return getMaxWavesPerEU();
+  }
+
   /// \returns Minimum number of waves per execution unit supported by the
   /// subtarget.
   unsigned getMinWavesPerEU() const override {
