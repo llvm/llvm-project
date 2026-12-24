@@ -31,7 +31,7 @@ using ExpectedResultType = bool;
 constexpr ExpectedResultType visited{true};
 
 template <class ExpectedR>
-ExpectedR make_expected_result() {
+constexpr ExpectedR make_expected_result() {
   if constexpr (std::is_same_v<ExpectedR, bool>) {
     return true;
   } else if constexpr (std::is_same_v<ExpectedR, long>) {
@@ -42,7 +42,7 @@ ExpectedR make_expected_result() {
 }
 
 template <class Context, class To, class ExpectedR, class From>
-void test(From value, const ExpectedR& expectedValue) {
+constexpr void test(From value, const ExpectedR& expectedValue) {
   auto store = std::make_format_args<Context>(value);
   std::basic_format_args<Context> format_args{store};
 
@@ -69,7 +69,7 @@ void test(From value, const ExpectedR& expectedValue) {
 // Some types, as an extension, are stored in the variant. The Standard
 // requires them to be observed as a handle.
 template <class Context, class T, class ExpectedR>
-void test_handle(T value, ExpectedR expectedValue) {
+constexpr void test_handle(T value, ExpectedR expectedValue) {
   auto store = std::make_format_args<Context>(value);
   std::basic_format_args<Context> format_args{store};
 
@@ -90,7 +90,7 @@ void test_handle(T value, ExpectedR expectedValue) {
 // Since both result in a string_view there's no need to pass this as a
 // template argument.
 template <class Context, class ExpectedR, class From>
-void test_string_view(From value, ExpectedR expectedValue) {
+constexpr void test_string_view(From value, ExpectedR expectedValue) {
   auto store = std::make_format_args<Context>(value);
   std::basic_format_args<Context> format_args{store};
 
@@ -116,7 +116,7 @@ void test_string_view(From value, ExpectedR expectedValue) {
 }
 
 template <class CharT>
-void test() {
+constexpr bool test() {
   using Context = std::basic_format_context<CharT*, CharT>;
   std::basic_string<CharT> empty;
   std::basic_string<CharT> str = MAKE_STRING(CharT, "abc");
@@ -352,13 +352,22 @@ void test() {
   test<Context, const void*, ExpectedResultType>(static_cast<void*>(&i), visited);
   const int ci = 0;
   test<Context, const void*, ExpectedResultType>(static_cast<const void*>(&ci), visited);
+
+  return true;
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   test<char>();
 #ifndef TEST_HAS_NO_WIDE_CHARACTERS
   test<wchar_t>();
 #endif
+
+  return true;
+}
+
+int main(int, char**) {
+  test();
+  static_assert(test());
 
   return 0;
 }

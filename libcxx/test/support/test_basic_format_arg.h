@@ -14,7 +14,7 @@
 
 /// Returns whether the basic_format_arg contains a type T with the expected value.
 template <class Context, class T>
-bool test_basic_format_arg(std::basic_format_arg<Context> arg, T expected) {
+TEST_CONSTEXPR_CXX26 bool test_basic_format_arg(std::basic_format_arg<Context> arg, T expected) {
   auto visitor = [expected](auto a) {
     if constexpr (std::same_as<decltype(a), T>)
       return a == expected;

@@ -39,7 +39,7 @@ public:
   }
 
   template <class _FormatContext>
-  typename _FormatContext::iterator format(const void* __ptr, _FormatContext& __ctx) const {
+  constexpr typename _FormatContext::iterator __format(uintptr_t __num, _FormatContext& __ctx) const {
     __format_spec::__parsed_specifications<_CharT> __specs = __parser_.__get_parsed_std_specifications(__ctx);
     __specs.__std_.__alternate_form_                       = true;
     __specs.__std_.__type_ =
@@ -47,7 +47,7 @@ public:
             ? __format_spec::__type::__hexadecimal_upper_case
             : __format_spec::__type::__hexadecimal_lower_case;
 
-    return __formatter::__format_integer(reinterpret_cast<uintptr_t>(__ptr), __ctx, __specs);
+    return __formatter::__format_integer(__num, __ctx, __specs);
   }
 
   __format_spec::__parser<_CharT> __parser_;
@@ -59,11 +59,31 @@ public:
 // - template<> struct formatter<void*, charT>;
 // - template<> struct formatter<const void*, charT>;
 template <__fmt_char_type _CharT>
-struct formatter<nullptr_t, _CharT> : public __formatter_pointer<_CharT> {};
+struct formatter<nullptr_t, _CharT> : public __formatter_pointer<_CharT> {
+  template <class _FormatContext>
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 typename _FormatContext::iterator format(nullptr_t, _FormatContext& __ctx) const {
+    return __formatter_pointer<_CharT>::__format(0, __ctx);
+  }
+};
 template <__fmt_char_type _CharT>
-struct formatter<void*, _CharT> : public __formatter_pointer<_CharT> {};
+struct formatter<void*, _CharT> : public __formatter_pointer<_CharT> {
+  template <class _FormatContext>
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 typename _FormatContext::iterator format(void* __ptr, _FormatContext& __ctx) const {
+    if (__libcpp_is_constant_evaluated() && __ptr == nullptr)
+      return __formatter_pointer<_CharT>::__format(0, __ctx);
+    return __formatter_pointer<_CharT>::__format(reinterpret_cast<uintptr_t>(__ptr), __ctx);
+  }
+};
 template <__fmt_char_type _CharT>
-struct formatter<const void*, _CharT> : public __formatter_pointer<_CharT> {};
+struct formatter<const void*, _CharT> : public __formatter_pointer<_CharT> {
+  template <class _FormatContext>
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 typename _FormatContext::iterator
+  format(const void* __ptr, _FormatContext& __ctx) const {
+    if (__libcpp_is_constant_evaluated() && __ptr == nullptr)
+      return __formatter_pointer<_CharT>::__format(0, __ctx);
+    return __formatter_pointer<_CharT>::__format(reinterpret_cast<uintptr_t>(__ptr), __ctx);
+  }
+};
 
 #  if _LIBCPP_STD_VER >= 23
 template <>

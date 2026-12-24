@@ -29,7 +29,7 @@ static_assert(can_make_format_args<int&>);
 static_assert(!can_make_format_args<int>);
 static_assert(!can_make_format_args<int&&>);
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   int i                       = 1;
   char c                      = 'c';
   std::nullptr_t p            = nullptr;
@@ -38,6 +38,21 @@ int main(int, char**) {
 
   LIBCPP_STATIC_ASSERT(
       std::same_as<decltype(store), std::__format_arg_store<std::format_context, int, std::nullptr_t, bool, char>>);
+
+  std::basic_format_args<std::format_context> args{store};
+  assert(test_basic_format_arg(args.get(0), i));
+  assert(test_basic_format_arg(args.get(1), static_cast<const void*>(p)));
+  assert(test_basic_format_arg(args.get(2), b));
+  assert(test_basic_format_arg(args.get(3), c));
+
+  return true;
+}
+
+int main(int, char**) {
+  test();
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
 
   return 0;
 }

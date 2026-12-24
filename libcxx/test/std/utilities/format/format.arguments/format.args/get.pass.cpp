@@ -22,7 +22,7 @@
 #include "make_string.h"
 
 template <class Context, class To, class From>
-void test(From value) {
+TEST_CONSTEXPR_CXX26 void test(From value) {
   auto store = std::make_format_args<Context>(value);
   const std::basic_format_args<Context> format_args{store};
 
@@ -42,7 +42,7 @@ void test(From value) {
 // Some types, as an extension, are stored in the variant. The Standard
 // requires them to be observed as a handle.
 template <class Context, class T>
-void test_handle(T value) {
+TEST_CONSTEXPR_CXX26 void test_handle(T value) {
   auto store = std::make_format_args<Context>(value);
   std::basic_format_args<Context> format_args{store};
 
@@ -59,7 +59,7 @@ void test_handle(T value) {
 // Since both result in a string_view there's no need to pass this as a
 // template argument.
 template <class Context, class From>
-void test_string_view(From value) {
+TEST_CONSTEXPR_CXX26 void test_string_view(From value) {
   auto store = std::make_format_args<Context>(value);
   const std::basic_format_args<Context> format_args{store};
 
@@ -81,7 +81,7 @@ void test_string_view(From value) {
 }
 
 template <class CharT>
-void test() {
+TEST_CONSTEXPR_CXX26 bool test() {
   using Context   = std::basic_format_context<CharT*, CharT>;
   using char_type = typename Context::char_type;
   std::basic_string<char_type> empty;
@@ -288,17 +288,24 @@ void test() {
   // Test pointer types.
 
   test<Context, const void*>(nullptr);
+
+  return true;
 }
 
-void test() {
+TEST_CONSTEXPR_CXX26 bool test() {
   test<char>();
 #ifndef TEST_HAS_NO_WIDE_CHARACTERS
   test<wchar_t>();
 #endif
+
+  return true;
 }
 
 int main(int, char**) {
   test();
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
 
   return 0;
 }
