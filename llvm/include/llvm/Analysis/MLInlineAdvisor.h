@@ -49,6 +49,9 @@ public:
   int64_t getLocalCalls(Function &F);
   const MLModelRunner &getModelRunner() const { return *ModelRunner; }
   FunctionPropertiesInfo &getCachedFPI(Function &) const;
+  const DominatorTree &getDomTree(Function &F) const {
+    return FAM.getResult<DominatorTreeAnalysis>(F);
+  }
   const std::vector<TensorSpec> &getFeatureMap() const { return FeatureMap; };
   static const std::vector<TensorSpec> &getInitialFeatureMap();
 
