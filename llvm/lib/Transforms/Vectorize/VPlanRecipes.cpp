@@ -2640,8 +2640,7 @@ InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
     Intrinsic::ID IID, Type *Ty, bool IsMasked, Align Alignment,
     VPCostContext &Ctx) {
   return Ctx.TTI.getMemIntrinsicInstrCost(
-      MemIntrinsicCostAttributes(IID, Ty, /*Ptr=*/nullptr, IsMasked, Alignment),
-      Ctx.CostKind);
+      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment), Ctx.CostKind);
 }
 
 InstructionCost
