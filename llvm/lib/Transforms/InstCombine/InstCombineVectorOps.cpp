@@ -50,6 +50,23 @@ STATISTIC(NumAggregateReconstructionsSimplified,
           "Number of aggregate reconstructions turned into reuse of the "
           "original aggregate");
 
+namespace {
+/// An operation whose lane I depends only on lane I of its vector operands.
+class LaneWiseOperator : public Instruction {
+public:
+  static bool classof(const Value *V) {
+    return isa<UnaryOperator, BinaryOperator, CmpInst>(V);
+  }
+
+  /// The vector operands.
+  auto laneOperands() { return operands(); }
+};
+} // namespace
+
+static inline match_bind<LaneWiseOperator> m_LaneWiseOp(LaneWiseOperator *&I) {
+  return I;
+}
+
 /// Check whether `extractelement V, Idx` folds away.
 static bool willExtractFold(Value *V, Value *Idx) {
   ConstantInt *CEI = dyn_cast<ConstantInt>(Idx);
@@ -83,20 +100,20 @@ static bool cheapToScalarize(Value *V, Value *EI) {
   if (willExtractFold(V, EI))
     return true;
 
-  if (match(V, m_OneUse(m_UnOp())))
-    return true;
+  // We try not to add instructions. The scalar op would replace the vector op,
+  // and the existing extract can cover one operand that doesn't fold ie is
+  // not cheap.
+  //
+  // Currently due to this logic and recursive cases, we can actually add
+  // instructions because "cheap" != "extract folds away".
+  LaneWiseOperator *LWO;
+  if (!match(V, m_OneUse(m_LaneWiseOp(LWO))))
+    return false;
 
-  Value *V0, *V1;
-  if (match(V, m_OneUse(m_BinOp(m_Value(V0), m_Value(V1)))))
-    if (cheapToScalarize(V0, EI) || cheapToScalarize(V1, EI))
-      return true;
-
-  CmpPredicate UnusedPred;
-  if (match(V, m_OneUse(m_Cmp(UnusedPred, m_Value(V0), m_Value(V1)))))
-    if (cheapToScalarize(V0, EI) || cheapToScalarize(V1, EI))
-      return true;
-
-  return false;
+  auto Ops = LWO->laneOperands();
+  assert(size(Ops) <= 2 && "Expected a unary or binary operation");
+  return hasSingleElement(Ops) ||
+         any_of(Ops, [EI](Value *Op) { return cheapToScalarize(Op, EI); });
 }
 
 // If we have a PHI node with a vector type that is only used to feed
