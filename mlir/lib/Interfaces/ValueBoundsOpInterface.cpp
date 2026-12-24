@@ -13,6 +13,8 @@
 #include "mlir/Interfaces/DestinationStyleOpInterface.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
 #include "llvm/ADT/APSInt.h"
+#include "llvm/ADT/DynamicAPInt.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
@@ -410,6 +412,16 @@ bool ValueBoundsConstraintSet::isMapped(Value value,
 }
 
 void ValueBoundsConstraintSet::processWorklist() {
+  bool nested = std::exchange(processingWorklist, true);
+  auto restore = llvm::scope_exit([&] { processingWorklist = nested; });
+  do {
+    processWorklistImpl();
+    // Batch guard checks at the outermost call to avoid rescanning pending
+    // rules on every nested worklist drain.
+  } while (!nested && processConditionalBounds());
+}
+
+void ValueBoundsConstraintSet::processWorklistImpl() {
   LDBG() << "Processing value bounds worklist...";
   while (!worklist.empty()) {
     ValueDim valueDim = worklist.front();
@@ -461,6 +473,98 @@ void ValueBoundsConstraintSet::processWorklist() {
     Value tiedOperand = dstOp.getTiedOpOperand(cast<OpResult>(value))->get();
     bound(value)[dim] == getExpr(tiedOperand, dim);
   }
+}
+
+unsigned
+ValueBoundsConstraintSet::addConditionalBounds(ArrayRef<Condition> conditions,
+                                               std::optional<unsigned> parent) {
+  ConditionalBounds bounds;
+  if (parent)
+    bounds.conditions = conditionalBounds[*parent].conditions;
+
+  auto getConditionOperand = [&](const Variable &var) {
+    AffineExpr expr = var.map.getResult(0);
+    if (isa<AffineConstantExpr>(expr))
+      return expr;
+    if (var.mapOperands.size() == 1 && isa<AffineSymbolExpr>(expr)) {
+      auto [value, dim] = var.mapOperands.front();
+      return getExpr(value, dim);
+    }
+    return getPosExpr(insert(var, /*isSymbol=*/false));
+  };
+
+  // Conservative semi-affine assumptions must not justify guarded bounds.
+  bool conservative = std::exchange(addConservativeSemiAffineBounds, false);
+  for (const Condition &condition : conditions) {
+    AffineExpr lhs = getConditionOperand(condition.lhs);
+    AffineExpr rhs = getConditionOperand(condition.rhs);
+    bounds.conditions.push_back({lhs, condition.cmp, rhs});
+  }
+  addConservativeSemiAffineBounds = conservative;
+
+  unsigned rule = conditionalBounds.size();
+  conditionalBounds.push_back(std::move(bounds));
+  pendingConditionalBounds.push_back(rule);
+  return rule;
+}
+
+void ValueBoundsConstraintSet::addConditionalBound(unsigned rule, Value value,
+                                                   std::optional<int64_t> dim,
+                                                   BoundType type,
+                                                   AffineExpr expr) {
+  if (auto satisfied = conditionalBounds[rule].satisfied) {
+    if (*satisfied)
+      addBound(type, getPos(value, dim), expr);
+    return;
+  }
+
+  // Dimensions and symbols are appended within their respective kinds until
+  // projection, which runs after conditional-bound processing.
+  conditionalBounds[rule].bounds.push_back(
+      {{value, dim.value_or(kIndexValue)}, type, expr});
+}
+
+bool ValueBoundsConstraintSet::processConditionalBounds() {
+  assert(worklist.empty() && "expected drained worklist");
+  bool changed = false;
+  // Backward IR traversal commonly registers users before their dependencies.
+  // Sweep in reverse registration order and expose proven consequences to the
+  // remaining guards immediately. Further passes still handle other orders.
+  for (unsigned rule : llvm::reverse(pendingConditionalBounds)) {
+    std::optional<bool> satisfied = true;
+    for (const MaterializedCondition &condition :
+         conditionalBounds[rule].conditions) {
+      FailureOr<bool> result = compareCondition(condition);
+      if (failed(result)) {
+        satisfied.reset();
+      } else if (!*result) {
+        satisfied = false;
+        break;
+      }
+    }
+    if (!satisfied)
+      continue;
+    conditionalBounds[rule].satisfied = *satisfied;
+    if (!*satisfied) {
+      LDBG() << "Discarding conditional bounds rule " << rule;
+      conditionalBounds[rule].bounds.clear();
+      continue;
+    }
+    LDBG() << "Applying conditional bounds rule " << rule;
+    for (const ConditionalBound &bound : conditionalBounds[rule].bounds) {
+      auto [value, dim] = bound.valueDim;
+      addBound(bound.type,
+               getPos(value, dim == kIndexValue ? std::nullopt
+                                                : std::make_optional(dim)),
+               bound.expr);
+      changed = true;
+    }
+    conditionalBounds[rule].bounds.clear();
+  }
+  llvm::erase_if(pendingConditionalBounds, [&](unsigned rule) {
+    return conditionalBounds[rule].satisfied.has_value();
+  });
+  return changed;
 }
 
 void ValueBoundsConstraintSet::projectOut(int64_t pos) {
@@ -745,6 +849,41 @@ ValueBoundsConstraintSet::computeConstantDelta(Value value1, Value value2,
                               Variable(map, {{value1, dim1}, {value2, dim2}}));
 }
 
+using Cmp = ValueBoundsConstraintSet::ComparisonOperator;
+
+/// Prove an ordering by adding its negation and checking for emptiness.
+/// The caller must first check that the base constraint set is not empty.
+static bool proveOrder(FlatLinearConstraints &cstr,
+                       std::optional<int64_t> lhsPos, Cmp cmp,
+                       std::optional<int64_t> rhsPos, int64_t lhsShift = 0,
+                       int64_t rhsShift = 0) {
+  assert(cmp != Cmp::EQ && "expected an ordering comparison");
+  int lhsCoeff = (cmp == Cmp::LT || cmp == Cmp::LE) ? 1 : -1;
+  llvm::DynamicAPInt constant(0);
+  if (lhsShift != rhsShift)
+    constant = (llvm::DynamicAPInt(lhsShift) - rhsShift) * lhsCoeff;
+  if (cmp == Cmp::LE || cmp == Cmp::GE)
+    constant -= 1;
+  if (!lhsPos && !rhsPos)
+    return constant < 0;
+
+  // Inline size chosen empirically based on compilation profiling.
+  // Profiled: 3.2M calls, avg=4.0+-2.3. N=8 covers ~95% of cases inline.
+  SmallVector<llvm::DynamicAPInt, 8> negation(cstr.getNumCols(),
+                                              llvm::DynamicAPInt(0));
+  if (lhsPos)
+    negation[*lhsPos] = lhsCoeff;
+  if (rhsPos)
+    negation[*rhsPos] -= lhsCoeff;
+  negation.back() = constant;
+
+  int64_t ineqPos = cstr.getNumInequalities();
+  cstr.addInequality(negation);
+  bool isEmpty = cstr.isEmpty();
+  cstr.removeInequality(ineqPos);
+  return isEmpty;
+}
+
 bool ValueBoundsConstraintSet::comparePos(int64_t lhsPos,
                                           ComparisonOperator cmp,
                                           int64_t rhsPos) {
@@ -764,41 +903,24 @@ bool ValueBoundsConstraintSet::comparePos(int64_t lhsPos,
 
   // EQ can be expressed as LE and GE.
   if (cmp == EQ)
-    return comparePos(lhsPos, ComparisonOperator::LE, rhsPos) &&
-           comparePos(lhsPos, ComparisonOperator::GE, rhsPos);
-
-  // Construct inequality.
-  // Inline size chosen empirically based on compilation profiling.
-  // Profiled: 3.2M calls, avg=4.0+-2.3. N=8 covers ~95% of cases inline.
-  SmallVector<int64_t, 8> eq(cstr.getNumCols(), 0);
-  if (cmp == LT || cmp == LE) {
-    ++eq[lhsPos];
-    --eq[rhsPos];
-  } else if (cmp == GT || cmp == GE) {
-    --eq[lhsPos];
-    ++eq[rhsPos];
-  } else {
-    llvm_unreachable("unsupported comparison operator");
-  }
-  if (cmp == LE || cmp == GE)
-    eq[cstr.getNumCols() - 1] -= 1;
-
-  // Add inequality to the constraint set and check if it made the constraint
-  // set empty.
-  int64_t ineqPos = cstr.getNumInequalities();
-  cstr.addInequality(eq);
-  bool isEmpty = cstr.isEmpty();
-  cstr.removeInequality(ineqPos);
-  return isEmpty;
+    return proveOrder(cstr, lhsPos, LE, rhsPos) &&
+           proveOrder(cstr, lhsPos, GE, rhsPos);
+  return proveOrder(cstr, lhsPos, cmp, rhsPos);
 }
 
 FailureOr<bool> ValueBoundsConstraintSet::strongComparePos(
-    int64_t lhsPos, ComparisonOperator cmp, int64_t rhsPos) {
+    std::optional<int64_t> lhsPos, ComparisonOperator cmp,
+    std::optional<int64_t> rhsPos, int64_t lhsShift, int64_t rhsShift) {
+  if (cstr.isEmpty()) {
+    LDBG() << "cannot compare value/dims: constraint system is already empty";
+    return failure();
+  }
+
   auto strongCmp = [&](ComparisonOperator cmp,
                        ComparisonOperator negCmp) -> FailureOr<bool> {
-    if (comparePos(lhsPos, cmp, rhsPos))
+    if (proveOrder(cstr, lhsPos, cmp, rhsPos, lhsShift, rhsShift))
       return true;
-    if (comparePos(lhsPos, negCmp, rhsPos))
+    if (proveOrder(cstr, lhsPos, negCmp, rhsPos, lhsShift, rhsShift))
       return false;
     return failure();
   };
@@ -813,13 +935,13 @@ FailureOr<bool> ValueBoundsConstraintSet::strongComparePos(
     return strongCmp(ComparisonOperator::GE, ComparisonOperator::LT);
   case ComparisonOperator::EQ: {
     std::optional<bool> le =
-        strongComparePos(lhsPos, ComparisonOperator::LE, rhsPos);
+        strongCmp(ComparisonOperator::LE, ComparisonOperator::GT);
     if (!le)
       return failure();
     if (!*le)
       return false;
     std::optional<bool> ge =
-        strongComparePos(lhsPos, ComparisonOperator::GE, rhsPos);
+        strongCmp(ComparisonOperator::GE, ComparisonOperator::LT);
     if (!ge)
       return failure();
     if (!*ge)
@@ -828,6 +950,22 @@ FailureOr<bool> ValueBoundsConstraintSet::strongComparePos(
   }
   }
   llvm_unreachable("invalid comparison operator");
+}
+
+FailureOr<bool> ValueBoundsConstraintSet::compareCondition(
+    const MaterializedCondition &condition) {
+  auto getOperand =
+      [&](AffineExpr expr) -> std::pair<std::optional<int64_t>, int64_t> {
+    if (auto constant = dyn_cast<AffineConstantExpr>(expr))
+      return {std::nullopt, constant.getValue()};
+    if (auto dim = dyn_cast<AffineDimExpr>(expr))
+      return {dim.getPosition(), 0};
+    return {cstr.getNumDimVars() + cast<AffineSymbolExpr>(expr).getPosition(),
+            0};
+  };
+  auto [lhsPos, lhsShift] = getOperand(condition.lhs);
+  auto [rhsPos, rhsShift] = getOperand(condition.rhs);
+  return strongComparePos(lhsPos, condition.cmp, rhsPos, lhsShift, rhsShift);
 }
 
 bool ValueBoundsConstraintSet::populateAndCompare(const Variable &lhs,
@@ -1030,11 +1168,27 @@ ValueBoundsConstraintSet::BoundBuilder::operator[](int64_t dim) {
   return *this;
 }
 
+ValueBoundsConstraintSet::BoundBuilder
+ValueBoundsConstraintSet::BoundBuilder::when(
+    ArrayRef<Condition> conditions) const {
+  return BoundBuilder(cstr, value, dim,
+                      cstr.addConditionalBounds(conditions, conditionalBounds));
+}
+
+void ValueBoundsConstraintSet::BoundBuilder::addBound(BoundType type,
+                                                      AffineExpr expr) {
+  if (conditionalBounds) {
+    cstr.addConditionalBound(*conditionalBounds, value, dim, type, expr);
+    return;
+  }
+  cstr.addBound(type, cstr.getPos(value, dim), expr);
+}
+
 void ValueBoundsConstraintSet::BoundBuilder::operator<(AffineExpr expr) {
 #ifndef NDEBUG
   assertValidValueDim(value, this->dim, cstr.options);
 #endif // NDEBUG
-  cstr.addBound(BoundType::UB, cstr.getPos(value, this->dim), expr);
+  addBound(BoundType::UB, expr);
 }
 
 void ValueBoundsConstraintSet::BoundBuilder::operator<=(AffineExpr expr) {
@@ -1049,14 +1203,14 @@ void ValueBoundsConstraintSet::BoundBuilder::operator>=(AffineExpr expr) {
 #ifndef NDEBUG
   assertValidValueDim(value, this->dim, cstr.options);
 #endif // NDEBUG
-  cstr.addBound(BoundType::LB, cstr.getPos(value, this->dim), expr);
+  addBound(BoundType::LB, expr);
 }
 
 void ValueBoundsConstraintSet::BoundBuilder::operator==(AffineExpr expr) {
 #ifndef NDEBUG
   assertValidValueDim(value, this->dim, cstr.options);
 #endif // NDEBUG
-  cstr.addBound(BoundType::EQ, cstr.getPos(value, this->dim), expr);
+  addBound(BoundType::EQ, expr);
 }
 
 void ValueBoundsConstraintSet::BoundBuilder::operator<(OpFoldResult ofr) {
