@@ -1530,28 +1530,25 @@ static struct isl_tab *add_lexmin_valid_eq(struct isl_tab *tab, isl_int *eq)
 {
 	int i;
 	int r;
-	isl_size con;
 
 	if (!tab)
 		return NULL;
-	con = isl_tab_add_row(tab, eq);
-	if (con < 0)
+	r = isl_tab_add_row(tab, eq);
+	if (r < 0)
 		goto error;
 
-	r = tab->con[con].index;
+	r = tab->con[r].index;
 	i = last_var_col_or_int_par_col(tab, r);
 	if (i < 0) {
-		tab->con[con].is_nonneg = 1;
-		if (isl_tab_push_var(tab, isl_tab_undo_nonneg,
-					&tab->con[con]) < 0)
+		tab->con[r].is_nonneg = 1;
+		if (isl_tab_push_var(tab, isl_tab_undo_nonneg, &tab->con[r]) < 0)
 			goto error;
 		isl_seq_neg(eq, eq, 1 + tab->n_var);
-		con = isl_tab_add_row(tab, eq);
-		if (con < 0)
+		r = isl_tab_add_row(tab, eq);
+		if (r < 0)
 			goto error;
-		tab->con[con].is_nonneg = 1;
-		if (isl_tab_push_var(tab, isl_tab_undo_nonneg,
-					&tab->con[con]) < 0)
+		tab->con[r].is_nonneg = 1;
+		if (isl_tab_push_var(tab, isl_tab_undo_nonneg, &tab->con[r]) < 0)
 			goto error;
 	} else {
 		if (isl_tab_pivot(tab, r, i) < 0)
@@ -1611,7 +1608,7 @@ static int is_parametric_constant(struct isl_tab *tab, int row)
 static int add_lexmin_eq(struct isl_tab *tab, isl_int *eq) WARN_UNUSED;
 static int add_lexmin_eq(struct isl_tab *tab, isl_int *eq)
 {
-	isl_size r1, r2;
+	int r1, r2;
 	int row;
 	struct isl_tab_undo *snap;
 
@@ -1689,7 +1686,7 @@ static int add_lexmin_eq(struct isl_tab *tab, isl_int *eq)
  */
 static struct isl_tab *add_lexmin_ineq(struct isl_tab *tab, isl_int *ineq)
 {
-	isl_size r;
+	int r;
 
 	if (!tab)
 		return NULL;
@@ -1858,7 +1855,7 @@ static int first_non_integer_row(struct isl_tab *tab, int *f)
 static int add_cut(struct isl_tab *tab, int row)
 {
 	int i;
-	isl_size r;
+	int r;
 	isl_int *r_row;
 	unsigned off = 2 + tab->M;
 
@@ -2229,7 +2226,7 @@ static int add_parametric_cut(struct isl_tab *tab, int row,
 	struct isl_vec *div;
 	int d;
 	int i;
-	isl_size r;
+	int r;
 	isl_int *r_row;
 	int col;
 	int n;
@@ -3382,7 +3379,6 @@ static int propagate_equalities(struct isl_context_gbr *cgbr,
 	for (i = first; i < cgbr->tab->bmap->n_ineq; i += 2) {
 		int j;
 		int r;
-		isl_size con;
 		struct isl_tab_undo *snap;
 		snap = isl_tab_snap(tab);
 
@@ -3391,10 +3387,10 @@ static int propagate_equalities(struct isl_context_gbr *cgbr,
 			    cgbr->tab->bmap->ineq[i] + 1 + tab->n_param,
 			    tab->n_div);
 
-		con = isl_tab_add_row(tab, eq->el);
-		if (con < 0)
+		r = isl_tab_add_row(tab, eq->el);
+		if (r < 0)
 			goto error;
-		r = tab->con[con].index;
+		r = tab->con[r].index;
 		j = last_non_zero_var_col(tab, tab->mat->row[r] + 2 + tab->M);
 		if (j < 0 || j < tab->n_dead ||
 		    !isl_int_is_one(tab->mat->row[r][0]) ||

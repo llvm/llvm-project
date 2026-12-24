@@ -69,10 +69,27 @@ __isl_give isl_ast_print_options *isl_ast_print_options_dup(
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_ast_print_options
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_ast_print_options *isl_ast_print_options_cow(
+	__isl_take isl_ast_print_options *options)
+{
+	if (!options)
+		return NULL;
+
+	if (options->ref == 1)
+		return options;
+	options->ref--;
+	return isl_ast_print_options_dup(options);
+}
+
+__isl_give isl_ast_print_options *isl_ast_print_options_copy(
+	__isl_keep isl_ast_print_options *options)
+{
+	if (!options)
+		return NULL;
+
+	options->ref++;
+	return options;
+}
 
 __isl_null isl_ast_print_options *isl_ast_print_options_free(
 	__isl_take isl_ast_print_options *options)
@@ -175,6 +192,15 @@ __isl_give isl_ast_expr *isl_ast_expr_alloc_op(isl_ctx *ctx,
 	return alloc_op(op, args);
 }
 
+__isl_give isl_ast_expr *isl_ast_expr_copy(__isl_keep isl_ast_expr *expr)
+{
+	if (!expr)
+		return NULL;
+
+	expr->ref++;
+	return expr;
+}
+
 __isl_give isl_ast_expr *isl_ast_expr_dup(__isl_keep isl_ast_expr *expr)
 {
 	isl_ast_expr *dup;
@@ -203,10 +229,16 @@ __isl_give isl_ast_expr *isl_ast_expr_dup(__isl_keep isl_ast_expr *expr)
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_ast_expr
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_ast_expr *isl_ast_expr_cow(__isl_take isl_ast_expr *expr)
+{
+	if (!expr)
+		return NULL;
+
+	if (expr->ref == 1)
+		return expr;
+	expr->ref--;
+	return isl_ast_expr_dup(expr);
+}
 
 __isl_null isl_ast_expr *isl_ast_expr_free(__isl_take isl_ast_expr *expr)
 {
@@ -1057,6 +1089,15 @@ error:
 	return NULL;
 }
 
+__isl_give isl_ast_node *isl_ast_node_copy(__isl_keep isl_ast_node *node)
+{
+	if (!node)
+		return NULL;
+
+	node->ref++;
+	return node;
+}
+
 /* Return a fresh copy of "node".
  *
  * In the case of a degenerate for node, take into account
@@ -1125,10 +1166,16 @@ __isl_give isl_ast_node *isl_ast_node_dup(__isl_keep isl_ast_node *node)
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_ast_node
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_ast_node *isl_ast_node_cow(__isl_take isl_ast_node *node)
+{
+	if (!node)
+		return NULL;
+
+	if (node->ref == 1)
+		return node;
+	node->ref--;
+	return isl_ast_node_dup(node);
+}
 
 __isl_null isl_ast_node *isl_ast_node_free(__isl_take isl_ast_node *node)
 {

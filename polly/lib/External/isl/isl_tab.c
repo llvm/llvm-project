@@ -1036,38 +1036,6 @@ int isl_tab_freeze_constraint(struct isl_tab *tab, int con)
 	return 0;
 }
 
-/* Return the first constraint position after the equality constraints.
- *
- * The equality constraints appear first among the list of constraints.
- */
-static int after_eq(struct isl_tab *tab)
-{
-	return tab->n_eq;
-}
-
-/* Return the position of inequality constraint "ineq".
- *
- * The inequality constraints appear after the equality constraints.
- */
-static int ineq_con(struct isl_tab *tab, int ineq)
-{
-	return after_eq(tab) + ineq;
-}
-
-/* Return the number of inequality constraints of "tab".
- *
- * The inequality constraints appear last, so the number
- * of inequality constraints is equal to the number constraints
- * starting from the first inequality constraint.
- */
-isl_size isl_tab_n_ineq(struct isl_tab *tab)
-{
-	if (!tab)
-		return isl_size_error;
-
-	return tab->n_con - ineq_con(tab, 0);
-}
-
 /* Update the rows signs after a pivot of "row" and "col", with "row_sgn"
  * the original sign of the pivot element.
  * We only keep track of row signs during PILP solving and in this case
@@ -1718,17 +1686,12 @@ static isl_stat close_row(struct isl_tab *tab, struct isl_tab_var *var,
  * This function assumes that at least one more row and at least
  * one more element in the constraint array are available in the tableau.
  */
-isl_size isl_tab_allocate_con(struct isl_tab *tab)
+int isl_tab_allocate_con(struct isl_tab *tab)
 {
 	int r;
 
-	if (tab->n_row >= tab->mat->n_row)
-		isl_die(isl_tab_get_ctx(tab), isl_error_internal,
-			"insufficient room for row", return isl_size_error);
-	if (tab->n_con >= tab->max_con)
-		isl_die(isl_tab_get_ctx(tab), isl_error_internal,
-			"insufficient room for constraint",
-			return isl_size_error);
+	isl_assert(tab->mat->ctx, tab->n_row < tab->mat->n_row, return -1);
+	isl_assert(tab->mat->ctx, tab->n_con < tab->max_con, return -1);
 
 	r = tab->n_con;
 	tab->con[r].index = tab->n_row;
@@ -1743,7 +1706,7 @@ isl_size isl_tab_allocate_con(struct isl_tab *tab)
 	tab->n_row++;
 	tab->n_con++;
 	if (isl_tab_push_var(tab, isl_tab_undo_allocate, &tab->con[r]) < 0)
-		return isl_size_error;
+		return -1;
 
 	return r;
 }
@@ -1839,7 +1802,6 @@ int isl_tab_insert_var(struct isl_tab *tab, int r)
 /* Add a row to the tableau.  The row is given as an affine combination
  * of the original variables and needs to be expressed in terms of the
  * column variables.
- * Return the corresponding index into the constraint array tab->con.
  *
  * This function assumes that at least one more row and at least
  * one more element in the constraint array are available in the tableau.
@@ -1859,17 +1821,17 @@ int isl_tab_insert_var(struct isl_tab *tab, int r)
  * If tab->M is set, then, internally, each variable x is represented
  * as x' - M.  We then also need no subtract k d_r from the coefficient of M.
  */
-isl_size isl_tab_add_row(struct isl_tab *tab, isl_int *line)
+int isl_tab_add_row(struct isl_tab *tab, isl_int *line)
 {
 	int i;
-	isl_size r;
+	int r;
 	isl_int *row;
 	isl_int a, b;
 	unsigned off = 2 + tab->M;
 
 	r = isl_tab_allocate_con(tab);
 	if (r < 0)
-		return isl_size_error;
+		return -1;
 
 	isl_int_init(a);
 	isl_int_init(b);
@@ -1945,7 +1907,7 @@ static isl_stat drop_col(struct isl_tab *tab, int col)
  */
 isl_stat isl_tab_add_ineq(struct isl_tab *tab, isl_int *ineq)
 {
-	isl_size r;
+	int r;
 	int sgn;
 	isl_int cst;
 
@@ -2042,15 +2004,14 @@ static struct isl_tab *add_eq(struct isl_tab *tab, isl_int *eq)
 {
 	int i;
 	int r;
-	isl_size con;
 
 	if (!tab)
 		return NULL;
-	con = isl_tab_add_row(tab, eq);
-	if (con < 0)
+	r = isl_tab_add_row(tab, eq);
+	if (r < 0)
 		goto error;
 
-	r = tab->con[con].index;
+	r = tab->con[r].index;
 	i = isl_seq_first_non_zero(tab->mat->row[r] + 2 + tab->M + tab->n_dead,
 					tab->n_col - tab->n_dead);
 	isl_assert(tab->mat->ctx, i >= 0, goto error);
@@ -2096,15 +2057,14 @@ int isl_tab_add_valid_eq(struct isl_tab *tab, isl_int *eq)
 {
 	struct isl_tab_var *var;
 	int r;
-	isl_size con;
 
 	if (!tab)
 		return -1;
-	con = isl_tab_add_row(tab, eq);
-	if (con < 0)
+	r = isl_tab_add_row(tab, eq);
+	if (r < 0)
 		return -1;
 
-	var = &tab->con[con];
+	var = &tab->con[r];
 	r = var->index;
 	if (row_is_manifestly_zero(tab, r)) {
 		var->is_zero = 1;
@@ -2136,7 +2096,7 @@ int isl_tab_add_valid_eq(struct isl_tab *tab, isl_int *eq)
  */
 static int add_zero_row(struct isl_tab *tab)
 {
-	isl_size r;
+	int r;
 	isl_int *row;
 
 	r = isl_tab_allocate_con(tab);
@@ -2161,7 +2121,7 @@ isl_stat isl_tab_add_eq(struct isl_tab *tab, isl_int *eq)
 {
 	struct isl_tab_undo *snap = NULL;
 	struct isl_tab_var *var;
-	isl_size r;
+	int r;
 	int row;
 	int sgn;
 	isl_int cst;
@@ -2516,7 +2476,7 @@ struct isl_tab *isl_tab_from_recession_cone(__isl_keep isl_basic_set *bset,
 			goto done;
 	}
 	for (i = 0; i < bset->n_ineq; ++i) {
-		isl_size r;
+		int r;
 		isl_int_swap(bset->ineq[i][offset], cst);
 		r = isl_tab_add_row(tab, bset->ineq[i] + offset);
 		isl_int_swap(bset->ineq[i][offset], cst);
@@ -2689,19 +2649,9 @@ __isl_give isl_basic_map *isl_basic_map_update_from_tab(
 		bmap = isl_basic_map_set_to_empty(bmap);
 	else
 		for (i = bmap->n_ineq - 1; i >= 0; --i) {
-			isl_bool is_eq, red;
-
-			is_eq = isl_tab_ineq_is_equality(tab, i);
-			if (is_eq < 0)
-				return isl_basic_map_free(bmap);
-			if (is_eq) {
+			if (isl_tab_is_equality(tab, n_eq + i))
 				isl_basic_map_inequality_to_equality(bmap, i);
-				continue;
-			}
-			red = isl_tab_ineq_is_redundant(tab, i);
-			if (red < 0)
-				return isl_basic_map_free(bmap);
-			if (red)
+			else if (isl_tab_is_redundant(tab, n_eq + i))
 				isl_basic_map_drop_inequality(bmap, i);
 		}
 	if (bmap->n_eq != n_eq)
@@ -2824,7 +2774,7 @@ static isl_stat isl_tab_check_con(struct isl_tab *tab, int con)
 	return isl_stat_ok;
 }
 
-/* Given a tableau "tab" and an inequality constraint "ineq" of the tableau,
+/* Given a tableau "tab" and an inequality constraint "con" of the tableau,
  * relax the inequality by one.  That is, the inequality r >= 0 is replaced
  * by r' = r + 1 >= 0.
  * If r is a row variable, we simply increase the constant term by one
@@ -2841,35 +2791,34 @@ static isl_stat isl_tab_check_con(struct isl_tab *tab, int con)
  * even after the relaxation, so we need to restore it.
  * We therefore prefer to pivot a column up to a row, if possible.
  */
-isl_stat isl_tab_ineq_relax(struct isl_tab *tab, int ineq)
+int isl_tab_relax(struct isl_tab *tab, int con)
 {
 	struct isl_tab_var *var;
 
 	if (!tab)
-		return isl_stat_error;
+		return -1;
 
-	var = &tab->con[ineq_con(tab, ineq)];
+	var = &tab->con[con];
 
 	if (var->is_row && (var->index < 0 || var->index < tab->n_redundant))
 		isl_die(tab->mat->ctx, isl_error_invalid,
-			"cannot relax redundant constraint",
-			return isl_stat_error);
+			"cannot relax redundant constraint", return -1);
 	if (!var->is_row && (var->index < 0 || var->index < tab->n_dead))
 		isl_die(tab->mat->ctx, isl_error_invalid,
-			"cannot relax dead constraint", return isl_stat_error);
+			"cannot relax dead constraint", return -1);
 
 	if (!var->is_row && !max_is_manifestly_unbounded(tab, var))
 		if (to_row(tab, var, 1) < 0)
-			return isl_stat_error;
+			return -1;
 	if (!var->is_row && !min_is_manifestly_unbounded(tab, var))
 		if (to_row(tab, var, -1) < 0)
-			return isl_stat_error;
+			return -1;
 
 	if (var->is_row) {
 		isl_int_add(tab->mat->row[var->index][1],
 		    tab->mat->row[var->index][1], tab->mat->row[var->index][0]);
 		if (restore_row(tab, var) < 0)
-			return isl_stat_error;
+			return -1;
 	} else {
 		int i;
 		unsigned off = 2 + tab->M;
@@ -2884,9 +2833,9 @@ isl_stat isl_tab_ineq_relax(struct isl_tab *tab, int ineq)
 	}
 
 	if (isl_tab_push_var(tab, isl_tab_undo_relax, var) < 0)
-		return isl_stat_error;
+		return -1;
 
-	return isl_stat_ok;
+	return 0;
 }
 
 /* Replace the variable v at position "pos" in the tableau "tab"
@@ -2970,21 +2919,12 @@ int isl_tab_unrestrict(struct isl_tab *tab, int con)
 	return 0;
 }
 
-isl_stat isl_tab_select_facet(struct isl_tab *tab, int con)
+int isl_tab_select_facet(struct isl_tab *tab, int con)
 {
 	if (!tab)
-		return isl_stat_error;
+		return -1;
 
 	return cut_to_hyperplane(tab, &tab->con[con]);
-}
-
-/* Force the inequality constraint "ineq" to be saturated.
- */
-isl_stat isl_tab_ineq_select_facet(struct isl_tab *tab, int ineq)
-{
-	if (!tab)
-		return isl_stat_error;
-	return isl_tab_select_facet(tab, ineq_con(tab, ineq));
 }
 
 static int may_be_equality(struct isl_tab *tab, int row)
@@ -3252,11 +3192,9 @@ static isl_stat drop_eq(unsigned n, void *user)
 
 /* If "bmap" has more than a single reference, then call
  * isl_basic_map_gauss on it, updating "tab" accordingly.
- * If "progress" is not NULL, then it gets set if the elimination
- * results in any changes.
  */
 static __isl_give isl_basic_map *gauss_if_shared(__isl_take isl_basic_map *bmap,
-	struct isl_tab *tab, int *progress)
+	struct isl_tab *tab)
 {
 	isl_bool single;
 
@@ -3265,14 +3203,12 @@ static __isl_give isl_basic_map *gauss_if_shared(__isl_take isl_basic_map *bmap,
 		return isl_basic_map_free(bmap);
 	if (single)
 		return bmap;
-	return isl_basic_map_gauss5(bmap, progress, &swap_eq, &drop_eq, tab);
+	return isl_basic_map_gauss5(bmap, NULL, &swap_eq, &drop_eq, tab);
 }
 
 /* Make the equalities that are implicit in "bmap" but that have been
  * detected in the corresponding "tab" explicit in "bmap" and update
  * "tab" to reflect the new order of the constraints.
- * If "gauss_progress" is not NULL, then it gets set if isl_basic_map_gauss
- * gets called and if this results in any changes.
  *
  * In particular, if inequality i is an implicit equality then
  * isl_basic_map_inequality_to_equality will move the inequality
@@ -3310,7 +3246,7 @@ static __isl_give isl_basic_map *gauss_if_shared(__isl_take isl_basic_map *bmap,
  * This is also the case if the operation may need to be undone.
  */
 __isl_give isl_basic_map *isl_tab_make_equalities_explicit(struct isl_tab *tab,
-	__isl_take isl_basic_map *bmap, int *gauss_progress)
+	__isl_take isl_basic_map *bmap)
 {
 	int i;
 	unsigned n_eq;
@@ -3322,19 +3258,12 @@ __isl_give isl_basic_map *isl_tab_make_equalities_explicit(struct isl_tab *tab,
 
 	n_eq = tab->n_eq;
 	for (i = bmap->n_ineq - 1; i >= 0; --i) {
-		isl_bool is_eq;
-		int con_i;
-
-		is_eq = isl_tab_ineq_is_equality(tab, i);
-		if (is_eq < 0)
-			return isl_basic_map_free(bmap);
-		if (!is_eq)
+		if (!isl_tab_is_equality(tab, bmap->n_eq + i))
 			continue;
 		isl_basic_map_inequality_to_equality(bmap, i);
-		con_i = ineq_con(tab, i);
-		if (rotate_constraints_right(tab, 0, con_i + 1) < 0)
+		if (rotate_constraints_right(tab, 0, tab->n_eq + i + 1) < 0)
 			return isl_basic_map_free(bmap);
-		if (rotate_constraints_right(tab, con_i + 1,
+		if (rotate_constraints_right(tab, tab->n_eq + i + 1,
 					bmap->n_ineq - i) < 0)
 			return isl_basic_map_free(bmap);
 		tab->n_eq++;
@@ -3343,7 +3272,7 @@ __isl_give isl_basic_map *isl_tab_make_equalities_explicit(struct isl_tab *tab,
 	}
 
 	if (!tab->need_undo && n_eq != tab->n_eq)
-		bmap = gauss_if_shared(bmap, tab, gauss_progress);
+		bmap = gauss_if_shared(bmap, tab);
 
 	return bmap;
 }
@@ -3372,17 +3301,17 @@ __isl_give isl_basic_map *isl_tab_make_equalities_explicit(struct isl_tab *tab,
  */
 static isl_stat first_eq_to_ineq(struct isl_tab *tab, int ineq)
 {
-	isl_size n_ineq;
-	int con;
+	unsigned n_ineq, n_eq;
 
-	n_ineq = isl_tab_n_ineq(tab);
-	if (n_ineq < 0)
+	if (!tab)
 		return isl_stat_error;
+
+	n_ineq = tab->n_con - tab->n_eq;
 	tab->n_eq--;
-	con = ineq_con(tab, ineq);
-	if (rotate_constraints_left(tab, 0, con + 1) < 0)
+	n_eq = tab->n_eq;
+	if (rotate_constraints_left(tab, 0, n_eq + ineq + 1) < 0)
 		return isl_stat_error;
-	if (rotate_constraints_left(tab, con + 1, n_ineq - ineq) < 0)
+	if (rotate_constraints_left(tab, n_eq + ineq + 1, n_ineq - ineq) < 0)
 		return isl_stat_error;
 	return isl_stat_ok;
 }
@@ -3471,39 +3400,27 @@ int isl_tab_detect_redundant(struct isl_tab *tab)
 	return 0;
 }
 
-static isl_bool isl_tab_is_equality(struct isl_tab *tab, int con)
+int isl_tab_is_equality(struct isl_tab *tab, int con)
 {
 	int row;
-	int is_eq;
 	unsigned off;
 
 	if (!tab)
-		return isl_bool_error;
+		return -1;
 	if (tab->con[con].is_zero)
-		return isl_bool_true;
+		return 1;
 	if (tab->con[con].is_redundant)
-		return isl_bool_false;
+		return 0;
 	if (!tab->con[con].is_row)
-		return isl_bool_ok(tab->con[con].index < tab->n_dead);
+		return tab->con[con].index < tab->n_dead;
 
 	row = tab->con[con].index;
 
 	off = 2 + tab->M;
-	is_eq = isl_int_is_zero(tab->mat->row[row][1]) &&
+	return isl_int_is_zero(tab->mat->row[row][1]) &&
 		!row_is_big(tab, row) &&
 		!isl_seq_any_non_zero(tab->mat->row[row] + off + tab->n_dead,
 					tab->n_col - tab->n_dead);
-	return isl_bool_ok(is_eq);
-}
-
-/* Does inequality constraint "ineq" represent an equality?
- * That is, does it only attain the value zero?
- */
-isl_bool isl_tab_ineq_is_equality(struct isl_tab *tab, int ineq)
-{
-	if (!tab)
-		return isl_bool_error;
-	return isl_tab_is_equality(tab, ineq_con(tab, ineq));
 }
 
 /* Return the minimal value of the affine expression "f" with denominator
@@ -3520,7 +3437,7 @@ enum isl_lp_result isl_tab_min(struct isl_tab *tab,
 	isl_int *f, isl_int denom, isl_int *opt, isl_int *opt_denom,
 	unsigned flags)
 {
-	isl_size r;
+	int r;
 	enum isl_lp_result res = isl_lp_ok;
 	struct isl_tab_var *var;
 	struct isl_tab_undo *snap;
@@ -3585,21 +3502,6 @@ enum isl_lp_result isl_tab_min(struct isl_tab *tab,
 	return res;
 }
 
-/* Mark the inequality constraint "ineq" as being redundant.
- */
-isl_stat isl_tab_mark_ineq_redundant(struct isl_tab *tab, int ineq)
-{
-	int con;
-
-	if (!tab)
-		return isl_stat_error;
-	con = ineq_con(tab, ineq);
-	if (isl_tab_check_con(tab, con) < 0)
-		return isl_stat_error;
-	tab->con[con].is_redundant = 1;
-	return isl_stat_ok;
-}
-
 /* Is the constraint at position "con" marked as being redundant?
  * If it is marked as representing an equality, then it is not
  * considered to be redundant.
@@ -3608,27 +3510,15 @@ isl_stat isl_tab_mark_ineq_redundant(struct isl_tab *tab, int ineq)
  * tab->n_redundant positions (or removes the row, assigning it index -1),
  * so the final test is actually redundant itself.
  */
-isl_bool isl_tab_is_redundant(struct isl_tab *tab, int con)
+int isl_tab_is_redundant(struct isl_tab *tab, int con)
 {
-	int res;
-
 	if (isl_tab_check_con(tab, con) < 0)
-		return isl_bool_error;
+		return -1;
 	if (tab->con[con].is_zero)
-		return isl_bool_false;
+		return 0;
 	if (tab->con[con].is_redundant)
-		return isl_bool_true;
-	res = tab->con[con].is_row && tab->con[con].index < tab->n_redundant;
-	return isl_bool_ok(res);
-}
-
-/* Is the inequality constraint "ineq" marked as being redundant?
- */
-isl_bool isl_tab_ineq_is_redundant(struct isl_tab *tab, int ineq)
-{
-	if (!tab)
-		return isl_bool_error;
-	return isl_tab_is_redundant(tab, ineq_con(tab, ineq));
+		return 1;
+	return tab->con[con].is_row && tab->con[con].index < tab->n_redundant;
 }
 
 /* Is variable "var" of "tab" fixed to a constant value by its row
@@ -3900,7 +3790,7 @@ void isl_tab_clear_undo(struct isl_tab *tab)
 	tab->need_undo = 0;
 }
 
-/* Undo the operation performed by isl_tab_ineq_relax.
+/* Undo the operation performed by isl_tab_relax.
  */
 static isl_stat unrelax(struct isl_tab *tab, struct isl_tab_var *var)
 	WARN_UNUSED;
@@ -4290,7 +4180,7 @@ enum isl_ineq_type isl_tab_ineq_type(struct isl_tab *tab, isl_int *ineq)
 {
 	enum isl_ineq_type type = isl_ineq_error;
 	struct isl_tab_undo *snap = NULL;
-	isl_size con;
+	int con;
 	int row;
 
 	if (!tab)

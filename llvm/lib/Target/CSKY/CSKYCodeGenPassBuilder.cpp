@@ -50,7 +50,7 @@ Error CSKYCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 }
 
 void CSKYCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add CSKYConstantIslandPass
+  addMachineFunctionPass(CSKYConstantIslandPass(), PMW);
 }
 
 void CSKYCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {

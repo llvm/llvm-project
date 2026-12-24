@@ -16,5 +16,6 @@
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("csky-constant-islands", CSKYConstantIslandPass())
 MACHINE_FUNCTION_PASS("csky-isel", CSKYISelDAGToDAGPass(*this, getOptLevel()))
 #undef MACHINE_FUNCTION_PASS

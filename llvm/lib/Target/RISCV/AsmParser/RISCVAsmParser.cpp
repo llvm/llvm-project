@@ -517,6 +517,15 @@ public:
            getRISCVMCRegisterClass(RISCV::GPRRegClassID).contains(Reg);
   }
 
+  bool isYGPRNoX0() const {
+    return Kind == KindTy::Register &&
+           getRISCVMCRegisterClass(RISCV::YGPRNoX0RegClassID).contains(Reg);
+  }
+
+  bool isBasePtrReg(const MCSubtargetInfo &STI) const {
+    return STI.hasFeature(RISCV::FeatureStdExtY) ? isYGPRNoX0() : isGPR();
+  }
+
   bool isGPRForFP(const MCSubtargetInfo &STI) const {
     // Check !F rather than Zfinx/Zdinx/Zhinx so GPR operands still match *inx
     // variants when no FP extension is enabled, letting the matcher report the
@@ -1596,6 +1605,9 @@ std::string RISCVAsmParser::getCustomOperandDiag(unsigned MatchError) {
     return "immediate must be an integer in the range "
            "[1, 255], a multiple of 8 in the range [256, 504], "
            "or a multiple of 16 in the range [512, 4096]";
+  case Match_InvalidZeroOffsetMemOpOperand:
+    return hasStdExtYCapMode() ? "register must be a GPR excluding zero (x0)"
+                               : "register must be a GPR";
   }
 }
 
@@ -2744,6 +2756,12 @@ ParseStatus RISCVAsmParser::parseZeroOffsetMemOp(OperandVector &Operands) {
 
   if (!parseRegister(Operands).isSuccess())
     return Error(getLoc(), "expected register");
+
+  if (hasStdExtYCapMode()) {
+    RISCVOperand &Op = static_cast<RISCVOperand &>(*Operands.back());
+    if (Op.isGPR())
+      Op.Reg = convertToYGPR(Op.Reg);
+  }
 
   if (parseToken(AsmToken::RParen, "expected ')'"))
     return ParseStatus::Failure;
@@ -3946,7 +3964,8 @@ bool RISCVAsmParser::checkPseudoTLSDESCCall(MCInst &Inst,
                                             OperandVector &Operands) {
   assert(Inst.getOpcode() == RISCV::PseudoTLSDESCCall && "Invalid instruction");
   assert(Inst.getOperand(0).isReg() && "Unexpected operand kind");
-  if (Inst.getOperand(0).getReg() != RISCV::X5) {
+  MCRegister ExpectedReg = hasStdExtYCapMode() ? RISCV::X5_Y : RISCV::X5;
+  if (Inst.getOperand(0).getReg() != ExpectedReg) {
     SMLoc ErrorLoc = ((RISCVOperand &)*Operands[3]).getStartLoc();
     return Error(ErrorLoc, "the output operand must be t0/x5 when using "
                            "%tlsdesc_call specifier");
