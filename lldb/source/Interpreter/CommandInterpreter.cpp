@@ -2619,15 +2619,25 @@ int CommandInterpreter::GetOptionArgumentPosition(const char *in_string) {
   return position;
 }
 
+static FileSpec GetHomeOrConfigFile(llvm::StringRef filename) {
+  std::string home_file_name = (".lldb" + filename).str();
+  FileSpec home_file =
+      HostInfo::GetUserHomeDir().CopyByAppendingPathComponent(home_file_name);
+  FileSpec config_dir = HostInfo::GetUserConfigDir();
+  if (FileSystem::Instance().Exists(home_file) || !config_dir) {
+    return home_file;
+  }
+  return config_dir.CopyByAppendingPathComponent(filename);
+}
+
 static void GetHomeInitFile(FileSpec &init_file, llvm::StringRef suffix = {}) {
-  std::string init_file_name = ".lldbinit";
+  std::string init_file_name = "init";
   if (!suffix.empty()) {
     init_file_name.append("-");
     init_file_name.append(suffix.str());
   }
 
-  init_file =
-      HostInfo::GetUserHomeDir().CopyByAppendingPathComponent(init_file_name);
+  init_file = GetHomeOrConfigFile(init_file_name);
 }
 
 static void GetHomeREPLInitFile(FileSpec &init_file, LanguageType language) {
@@ -2640,13 +2650,12 @@ static void GetHomeREPLInitFile(FileSpec &init_file, LanguageType language) {
   }
 
   std::string init_file_name =
-      (llvm::Twine(".lldbinit-") +
+      (llvm::Twine("init-") +
        llvm::Twine(Language::GetNameForLanguageType(language)) +
        llvm::Twine("-repl"))
           .str();
 
-  init_file =
-      HostInfo::GetUserHomeDir().CopyByAppendingPathComponent(init_file_name);
+  init_file = GetHomeOrConfigFile(init_file_name);
 }
 
 static void GetCwdInitFile(llvm::SmallVectorImpl<char> &init_file) {
@@ -2734,7 +2743,8 @@ void CommandInterpreter::SourceInitFileHome(CommandReturnObject &result,
 
   if (!m_skip_app_init_files) {
     FileSpec program_file_spec = HostInfo::GetProgramFileSpec();
-    llvm::StringRef program_name = program_file_spec.GetFilename();
+    llvm::StringRef program_name =
+        program_file_spec.GetFileNameStrippingExtension();
     FileSpec program_init_file;
     GetHomeInitFile(program_init_file, program_name);
     if (FileSystem::Instance().Exists(program_init_file))
