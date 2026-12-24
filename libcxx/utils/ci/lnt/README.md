@@ -76,6 +76,17 @@ argument or picked up from the `GITHUB_TOKEN` environment variable.
 In production, this pipeline is run by the `libcxx-benchmark-cron.yml` workflow, which runs
 it for each machine defined in `machines.json` on a schedule.
 
+## Investigating performance regressions
+
+`skills/` documents how to use the data gathered above to find and investigate libc++ performance
+regressions. It is written as step-by-step procedures that can be followed by a person or handed to
+an AI agent:
+
+- [`skills/detect.md`](skills/detect.md) explains how to find the commits that clearly made
+  performance worse and record them as regressions in LNT.
+- [`skills/root-cause.md`](skills/root-cause.md) explains how to reproduce such a regression
+  locally and find out why it happened.
+
 ## Configuring the benchmark machines
 
 `machines.json` describes the machines we benchmark on and their configuration. It is the
