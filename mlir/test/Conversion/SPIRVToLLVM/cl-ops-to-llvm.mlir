@@ -255,6 +255,32 @@ spirv.func @sincos_vector(%x: vector<3xf16>, %p: !spirv.ptr<vector<3xf16>, Cross
 }
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.vloadn
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: @vloadn
+// CHECK-SAME: (%[[OFFSET:.*]]: i64, %[[P:.*]]: !llvm.ptr)
+spirv.func @vloadn(%offset: i64, %p: !spirv.ptr<f32, CrossWorkgroup>) "None" {
+  // CHECK: %[[N:.*]] = llvm.mlir.constant(4 : i64) : i64
+  // CHECK: %[[IDX:.*]] = llvm.mul %[[OFFSET]], %[[N]] : i64
+  // CHECK: %[[GEP:.*]] = llvm.getelementptr %[[P]][%[[IDX]]] : (!llvm.ptr, i64) -> !llvm.ptr, f32
+  // CHECK: llvm.load %[[GEP]] <alignment = 4> : !llvm.ptr -> vector<4xf32>
+  %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+  spirv.Return
+}
+
+// CHECK-LABEL: @vloadn_vec3
+// CHECK-SAME: (%[[OFFSET:.*]]: i32, %[[P:.*]]: !llvm.ptr)
+spirv.func @vloadn_vec3(%offset: i32, %p: !spirv.ptr<i16, Workgroup>) "None" {
+  // CHECK: %[[N:.*]] = llvm.mlir.constant(3 : i32) : i32
+  // CHECK: %[[IDX:.*]] = llvm.mul %[[OFFSET]], %[[N]] : i32
+  // CHECK: %[[GEP:.*]] = llvm.getelementptr %[[P]][%[[IDX]]] : (!llvm.ptr, i32) -> !llvm.ptr, i16
+  // CHECK: llvm.load %[[GEP]] <alignment = 2> : !llvm.ptr -> vector<3xi16>
+  %0 = spirv.CL.vloadn %offset, %p, 3 : i32, !spirv.ptr<i16, Workgroup> -> vector<3xi16>
+  spirv.Return
+}
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.printf
 //===----------------------------------------------------------------------===//
 
