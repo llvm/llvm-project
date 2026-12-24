@@ -14,8 +14,10 @@
 #include "flang/Parser/message.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
+#include <cerrno>
 #include <cinttypes>
 #include <cstddef>
+#include <cstdlib>
 #include <ctime>
 #include <map>
 #include <optional>
@@ -1141,11 +1143,20 @@ static std::int64_t ExpressionValue(const TokenSequence &token,
     op = PARENS;
   } else if (IsDecimalDigit(t[0])) {
     op = CONST;
-    std::size_t consumed{0};
-    left = std::stoll(t, &consumed, 0 /*base to be detected*/);
-    if (consumed < t.size()) {
+    // Parse as unsigned so that constants in [2**63, 2**64) are accepted and
+    // wrap. strtoull sets errno to ERANGE for larger values; report an error.
+    char *end{nullptr};
+    errno = 0;
+    left = static_cast<std::int64_t>(
+        std::strtoull(t.c_str(), &end, 0 /*base to be detected*/));
+    if (*end != '\0') {
       *error = Message{token.GetTokenProvenanceRange(opAt),
           "Uninterpretable numeric constant '%s'"_err_en_US, t};
+      return 0;
+    }
+    if (errno == ERANGE) {
+      *error = Message{token.GetTokenProvenanceRange(opAt),
+          "Integer constant '%s' is too large"_err_en_US, t};
       return 0;
     }
   } else if (IsLegalIdentifierStart(t[0])) {
