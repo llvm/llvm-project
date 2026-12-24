@@ -92,7 +92,7 @@ private:
   void emitAMDGPUInfo(Module &M);
   void collectCallEdge(const MachineInstr &MI);
 
-  SetVector<std::pair<MCSymbol *, MCSymbol *>> DirectCallEdges;
+  SetVector<std::pair<MCSymbol *, MCSymbol *>> CallEdges;
 
   SmallVector<AMDGPU::FuncInfo, 8> FunctionInfos;
 
