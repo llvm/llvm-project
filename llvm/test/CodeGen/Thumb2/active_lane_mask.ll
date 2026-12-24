@@ -4,51 +4,52 @@
 define <2 x i64> @v2i64(i32 %index, i32 %TC, <2 x i64> %V1, <2 x i64> %V2) {
 ; CHECK-LABEL: v2i64:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    push {r4, r5, r6, lr}
+; CHECK-NEXT:    push {r4, r5, r7, lr}
 ; CHECK-NEXT:    vmov q1[2], q1[0], r0, r0
 ; CHECK-NEXT:    vmov.i64 q0, #0xffffffff
 ; CHECK-NEXT:    vand q1, q1, q0
-; CHECK-NEXT:    movs r5, #0
-; CHECK-NEXT:    vmov r0, r4, d3
 ; CHECK-NEXT:    vmov q2[2], q2[0], r1, r1
+; CHECK-NEXT:    vmov r0, r4, d3
 ; CHECK-NEXT:    vmov lr, r12, d2
-; CHECK-NEXT:    adds r6, r0, #1
+; CHECK-NEXT:    adds r5, r0, #1
 ; CHECK-NEXT:    adc r4, r4, #0
 ; CHECK-NEXT:    subs.w r0, lr, #-1
-; CHECK-NEXT:    vmov q1[2], q1[0], lr, r6
+; CHECK-NEXT:    vmov q1[2], q1[0], lr, r5
 ; CHECK-NEXT:    sbcs r0, r12, #0
 ; CHECK-NEXT:    vmov q1[3], q1[1], r12, r4
 ; CHECK-NEXT:    csetm r12, lo
-; CHECK-NEXT:    subs.w r6, r6, #-1
-; CHECK-NEXT:    bfi r5, r12, #0, #8
-; CHECK-NEXT:    sbcs r6, r4, #0
+; CHECK-NEXT:    subs.w r5, r5, #-1
 ; CHECK-NEXT:    mov.w r0, #0
-; CHECK-NEXT:    csetm r6, lo
-; CHECK-NEXT:    bfi r5, r6, #8, #8
-; CHECK-NEXT:    vmsr p0, r5
+; CHECK-NEXT:    sbcs r5, r4, #0
+; CHECK-NEXT:    bfi r0, r12, #0, #8
+; CHECK-NEXT:    csetm r5, lo
+; CHECK-NEXT:    mov.w lr, #0
+; CHECK-NEXT:    bfi r0, r5, #8, #8
+; CHECK-NEXT:    vmsr p0, r0
 ; CHECK-NEXT:    vpsel q1, q1, q0
 ; CHECK-NEXT:    vand q0, q2, q0
-; CHECK-NEXT:    vmov r1, r4, d0
-; CHECK-NEXT:    vmov r6, r5, d2
-; CHECK-NEXT:    vmov d0, r2, r3
-; CHECK-NEXT:    subs r1, r6, r1
-; CHECK-NEXT:    sbcs.w r1, r5, r4
-; CHECK-NEXT:    vmov r5, r4, d1
-; CHECK-NEXT:    csetm r1, lo
+; CHECK-NEXT:    vmov r1, r4, d1
 ; CHECK-NEXT:    vldr d1, [sp, #16]
-; CHECK-NEXT:    bfi r0, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r6, d3
-; CHECK-NEXT:    subs r1, r1, r5
-; CHECK-NEXT:    sbcs.w r1, r6, r4
-; CHECK-NEXT:    csetm r1, lo
-; CHECK-NEXT:    bfi r0, r1, #8, #8
+; CHECK-NEXT:    vmov r0, r5, d3
+; CHECK-NEXT:    subs r0, r0, r1
+; CHECK-NEXT:    sbcs.w r0, r5, r4
+; CHECK-NEXT:    vmov r1, r5, d2
+; CHECK-NEXT:    vmov r4, r0, d0
+; CHECK-NEXT:    csetm r12, lo
+; CHECK-NEXT:    vmov d0, r2, r3
+; CHECK-NEXT:    subs r1, r1, r4
+; CHECK-NEXT:    sbcs.w r0, r5, r0
+; CHECK-NEXT:    csetm r0, lo
+; CHECK-NEXT:    bfi lr, r0, #0, #8
+; CHECK-NEXT:    uxth.w r0, lr
+; CHECK-NEXT:    bfi r0, r12, #8, #8
 ; CHECK-NEXT:    vmsr p0, r0
 ; CHECK-NEXT:    add r0, sp, #24
 ; CHECK-NEXT:    vldrw.u32 q1, [r0]
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vmov r0, r1, d0
 ; CHECK-NEXT:    vmov r2, r3, d1
-; CHECK-NEXT:    pop {r4, r5, r6, pc}
+; CHECK-NEXT:    pop {r4, r5, r7, pc}
   %active.lane.mask = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i32(i32 %index, i32 %TC)
   %select = select <2 x i1> %active.lane.mask, <2 x i64> %V1, <2 x i64> %V2
   ret <2 x i64> %select

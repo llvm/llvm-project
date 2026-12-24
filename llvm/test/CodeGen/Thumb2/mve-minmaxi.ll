@@ -243,38 +243,39 @@ define arm_aapcs_vfpcc void @smax4i64(<4 x i64> %a, <4 x i64> %b, ptr %p) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, lr}
 ; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    vmov r1, r12, d2
-; CHECK-NEXT:    vmov r3, r2, d6
+; CHECK-NEXT:    vmov r1, r12, d0
+; CHECK-NEXT:    vmov r3, r2, d4
 ; CHECK-NEXT:    subs r1, r3, r1
 ; CHECK-NEXT:    mov.w r3, #0
 ; CHECK-NEXT:    sbcs.w r1, r2, r12
-; CHECK-NEXT:    vmov lr, r12, d3
+; CHECK-NEXT:    vmov lr, r12, d1
 ; CHECK-NEXT:    csetm r1, lt
 ; CHECK-NEXT:    movs r2, #0
 ; CHECK-NEXT:    bfi r3, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r4, d7
+; CHECK-NEXT:    vmov r1, r4, d5
 ; CHECK-NEXT:    subs.w r1, r1, lr
 ; CHECK-NEXT:    sbcs.w r1, r4, r12
 ; CHECK-NEXT:    csetm r1, lt
 ; CHECK-NEXT:    bfi r3, r1, #8, #8
-; CHECK-NEXT:    vmov r1, r12, d0
+; CHECK-NEXT:    vmov r1, r12, d3
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    vmov r4, r3, d4
-; CHECK-NEXT:    vpsel q1, q1, q3
-; CHECK-NEXT:    vstrw.32 q1, [r0, #16]
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    vmov r4, r3, d5
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r12, d1
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vmov r4, r3, d7
 ; CHECK-NEXT:    vpsel q0, q0, q2
 ; CHECK-NEXT:    vstrw.32 q0, [r0]
+; CHECK-NEXT:    subs r1, r4, r1
+; CHECK-NEXT:    sbcs.w r1, r3, r12
+; CHECK-NEXT:    vmov r3, lr, d2
+; CHECK-NEXT:    vmov r1, r4, d6
+; CHECK-NEXT:    csetm r12, lt
+; CHECK-NEXT:    subs r1, r1, r3
+; CHECK-NEXT:    sbcs.w r1, r4, lr
+; CHECK-NEXT:    csetm r1, lt
+; CHECK-NEXT:    bfi r2, r1, #0, #8
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r12, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
+; CHECK-NEXT:    vpsel q0, q1, q3
+; CHECK-NEXT:    vstrw.32 q0, [r0, #16]
 ; CHECK-NEXT:    pop {r4, pc}
   %c = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %a, <4 x i64> %b)
   store <4 x i64> %c, ptr %p
@@ -516,38 +517,39 @@ define arm_aapcs_vfpcc void @umax4i64(<4 x i64> %a, <4 x i64> %b, ptr %p) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, lr}
 ; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    vmov r1, r12, d2
-; CHECK-NEXT:    vmov r3, r2, d6
+; CHECK-NEXT:    vmov r1, r12, d0
+; CHECK-NEXT:    vmov r3, r2, d4
 ; CHECK-NEXT:    subs r1, r3, r1
 ; CHECK-NEXT:    mov.w r3, #0
 ; CHECK-NEXT:    sbcs.w r1, r2, r12
-; CHECK-NEXT:    vmov lr, r12, d3
+; CHECK-NEXT:    vmov lr, r12, d1
 ; CHECK-NEXT:    csetm r1, lo
 ; CHECK-NEXT:    movs r2, #0
 ; CHECK-NEXT:    bfi r3, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r4, d7
+; CHECK-NEXT:    vmov r1, r4, d5
 ; CHECK-NEXT:    subs.w r1, r1, lr
 ; CHECK-NEXT:    sbcs.w r1, r4, r12
 ; CHECK-NEXT:    csetm r1, lo
 ; CHECK-NEXT:    bfi r3, r1, #8, #8
-; CHECK-NEXT:    vmov r1, r12, d0
+; CHECK-NEXT:    vmov r1, r12, d3
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    vmov r4, r3, d4
-; CHECK-NEXT:    vpsel q1, q1, q3
-; CHECK-NEXT:    vstrw.32 q1, [r0, #16]
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    vmov r4, r3, d5
-; CHECK-NEXT:    csetm r1, lo
-; CHECK-NEXT:    bfi r2, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r12, d1
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    csetm r1, lo
-; CHECK-NEXT:    bfi r2, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vmov r4, r3, d7
 ; CHECK-NEXT:    vpsel q0, q0, q2
 ; CHECK-NEXT:    vstrw.32 q0, [r0]
+; CHECK-NEXT:    subs r1, r4, r1
+; CHECK-NEXT:    sbcs.w r1, r3, r12
+; CHECK-NEXT:    vmov r3, lr, d2
+; CHECK-NEXT:    vmov r1, r4, d6
+; CHECK-NEXT:    csetm r12, lo
+; CHECK-NEXT:    subs r1, r1, r3
+; CHECK-NEXT:    sbcs.w r1, r4, lr
+; CHECK-NEXT:    csetm r1, lo
+; CHECK-NEXT:    bfi r2, r1, #0, #8
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r12, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
+; CHECK-NEXT:    vpsel q0, q1, q3
+; CHECK-NEXT:    vstrw.32 q0, [r0, #16]
 ; CHECK-NEXT:    pop {r4, pc}
   %c = call <4 x i64> @llvm.umax.v4i64(<4 x i64> %a, <4 x i64> %b)
   store <4 x i64> %c, ptr %p
@@ -796,38 +798,39 @@ define arm_aapcs_vfpcc void @smin4i64(<4 x i64> %a, <4 x i64> %b, ptr %p) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, lr}
 ; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    vmov r1, r12, d6
-; CHECK-NEXT:    vmov r3, r2, d2
+; CHECK-NEXT:    vmov r1, r12, d4
+; CHECK-NEXT:    vmov r3, r2, d0
 ; CHECK-NEXT:    subs r1, r3, r1
 ; CHECK-NEXT:    mov.w r3, #0
 ; CHECK-NEXT:    sbcs.w r1, r2, r12
-; CHECK-NEXT:    vmov lr, r12, d7
+; CHECK-NEXT:    vmov lr, r12, d5
 ; CHECK-NEXT:    csetm r1, lt
 ; CHECK-NEXT:    movs r2, #0
 ; CHECK-NEXT:    bfi r3, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r4, d3
+; CHECK-NEXT:    vmov r1, r4, d1
 ; CHECK-NEXT:    subs.w r1, r1, lr
 ; CHECK-NEXT:    sbcs.w r1, r4, r12
 ; CHECK-NEXT:    csetm r1, lt
 ; CHECK-NEXT:    bfi r3, r1, #8, #8
-; CHECK-NEXT:    vmov r1, r12, d4
+; CHECK-NEXT:    vmov r1, r12, d7
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    vmov r4, r3, d0
-; CHECK-NEXT:    vpsel q1, q1, q3
-; CHECK-NEXT:    vstrw.32 q1, [r0, #16]
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    vmov r4, r3, d1
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r12, d5
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vmov r4, r3, d3
 ; CHECK-NEXT:    vpsel q0, q0, q2
 ; CHECK-NEXT:    vstrw.32 q0, [r0]
+; CHECK-NEXT:    subs r1, r4, r1
+; CHECK-NEXT:    sbcs.w r1, r3, r12
+; CHECK-NEXT:    vmov r3, lr, d6
+; CHECK-NEXT:    vmov r1, r4, d2
+; CHECK-NEXT:    csetm r12, lt
+; CHECK-NEXT:    subs r1, r1, r3
+; CHECK-NEXT:    sbcs.w r1, r4, lr
+; CHECK-NEXT:    csetm r1, lt
+; CHECK-NEXT:    bfi r2, r1, #0, #8
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r12, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
+; CHECK-NEXT:    vpsel q0, q1, q3
+; CHECK-NEXT:    vstrw.32 q0, [r0, #16]
 ; CHECK-NEXT:    pop {r4, pc}
   %c = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %a, <4 x i64> %b)
   store <4 x i64> %c, ptr %p
@@ -1069,38 +1072,39 @@ define arm_aapcs_vfpcc void @umin4i64(<4 x i64> %a, <4 x i64> %b, ptr %p) {
 ; CHECK:       @ %bb.0:
 ; CHECK-NEXT:    .save {r4, lr}
 ; CHECK-NEXT:    push {r4, lr}
-; CHECK-NEXT:    vmov r1, r12, d6
-; CHECK-NEXT:    vmov r3, r2, d2
+; CHECK-NEXT:    vmov r1, r12, d4
+; CHECK-NEXT:    vmov r3, r2, d0
 ; CHECK-NEXT:    subs r1, r3, r1
 ; CHECK-NEXT:    mov.w r3, #0
 ; CHECK-NEXT:    sbcs.w r1, r2, r12
-; CHECK-NEXT:    vmov lr, r12, d7
+; CHECK-NEXT:    vmov lr, r12, d5
 ; CHECK-NEXT:    csetm r1, lo
 ; CHECK-NEXT:    movs r2, #0
 ; CHECK-NEXT:    bfi r3, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r4, d3
+; CHECK-NEXT:    vmov r1, r4, d1
 ; CHECK-NEXT:    subs.w r1, r1, lr
 ; CHECK-NEXT:    sbcs.w r1, r4, r12
 ; CHECK-NEXT:    csetm r1, lo
 ; CHECK-NEXT:    bfi r3, r1, #8, #8
-; CHECK-NEXT:    vmov r1, r12, d4
+; CHECK-NEXT:    vmov r1, r12, d7
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    vmov r4, r3, d0
-; CHECK-NEXT:    vpsel q1, q1, q3
-; CHECK-NEXT:    vstrw.32 q1, [r0, #16]
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    vmov r4, r3, d1
-; CHECK-NEXT:    csetm r1, lo
-; CHECK-NEXT:    bfi r2, r1, #0, #8
-; CHECK-NEXT:    vmov r1, r12, d5
-; CHECK-NEXT:    subs r1, r4, r1
-; CHECK-NEXT:    sbcs.w r1, r3, r12
-; CHECK-NEXT:    csetm r1, lo
-; CHECK-NEXT:    bfi r2, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    vmov r4, r3, d3
 ; CHECK-NEXT:    vpsel q0, q0, q2
 ; CHECK-NEXT:    vstrw.32 q0, [r0]
+; CHECK-NEXT:    subs r1, r4, r1
+; CHECK-NEXT:    sbcs.w r1, r3, r12
+; CHECK-NEXT:    vmov r3, lr, d6
+; CHECK-NEXT:    vmov r1, r4, d2
+; CHECK-NEXT:    csetm r12, lo
+; CHECK-NEXT:    subs r1, r1, r3
+; CHECK-NEXT:    sbcs.w r1, r4, lr
+; CHECK-NEXT:    csetm r1, lo
+; CHECK-NEXT:    bfi r2, r1, #0, #8
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r12, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
+; CHECK-NEXT:    vpsel q0, q1, q3
+; CHECK-NEXT:    vstrw.32 q0, [r0, #16]
 ; CHECK-NEXT:    pop {r4, pc}
   %c = call <4 x i64> @llvm.umin.v4i64(<4 x i64> %a, <4 x i64> %b)
   store <4 x i64> %c, ptr %p
