@@ -35,7 +35,7 @@ define i64 @umul_lohi_i64(i64 %a) {
 ; CHECK-LABEL: umul_lohi_i64(
 entry:
   %0 = zext i64 %a to i128
-  %1 = mul i128 %0, 288
+  %1 = mul i128 %0, 289
 ; CHECK: mul.lo.{{u|s}}64
 ; CHECK: mul.hi.{{u|s}}64
   %2 = lshr i128 %1, 1
@@ -47,7 +47,7 @@ define i64 @smul_lohi_i64(i64 %a) {
 ; CHECK-LABEL: smul_lohi_i64(
 entry:
   %0 = sext i64 %a to i128
-  %1 = mul i128 %0, 288
+  %1 = mul i128 %0, 289
 ; CHECK: mul.lo.{{u|s}}64
 ; CHECK: mul.hi.{{u|s}}64
   %2 = ashr i128 %1, 1

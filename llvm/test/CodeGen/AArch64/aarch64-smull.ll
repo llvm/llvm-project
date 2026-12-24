@@ -1122,19 +1122,44 @@ define i16 @smullWithInconsistentExtensions(<8 x i8> %x, <8 x i8> %y) {
 }
 
 define <8 x i16> @smull_extended_vector_operand(<8 x i16> %v) {
-; CHECK-LABEL: smull_extended_vector_operand:
-; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    movi v1.4s, #139, lsl #8
-; CHECK-NEXT:    sshll v2.4s, v0.4h, #0
-; CHECK-NEXT:    sshll2 v0.4s, v0.8h, #0
-; CHECK-NEXT:    mul v2.4s, v2.4s, v1.4s
-; CHECK-NEXT:    mul v1.4s, v0.4s, v1.4s
-; CHECK-NEXT:    shrn v0.4h, v2.4s, #1
-; CHECK-NEXT:    shrn2 v0.8h, v1.4s, #1
-; CHECK-NEXT:    ret
+; CHECK-NEON-LABEL: smull_extended_vector_operand:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    mov w8, #35585 // =0x8b01
+; CHECK-NEON-NEXT:    sshll v1.4s, v0.4h, #0
+; CHECK-NEON-NEXT:    sshll2 v0.4s, v0.8h, #0
+; CHECK-NEON-NEXT:    dup v2.4s, w8
+; CHECK-NEON-NEXT:    mul v1.4s, v1.4s, v2.4s
+; CHECK-NEON-NEXT:    mul v2.4s, v0.4s, v2.4s
+; CHECK-NEON-NEXT:    shrn v0.4h, v1.4s, #1
+; CHECK-NEON-NEXT:    shrn2 v0.8h, v2.4s, #1
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: smull_extended_vector_operand:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    mov w8, #35585 // =0x8b01
+; CHECK-SVE-NEXT:    sshll v1.4s, v0.4h, #0
+; CHECK-SVE-NEXT:    sshll2 v0.4s, v0.8h, #0
+; CHECK-SVE-NEXT:    dup v2.4s, w8
+; CHECK-SVE-NEXT:    mul v1.4s, v1.4s, v2.4s
+; CHECK-SVE-NEXT:    mul v2.4s, v0.4s, v2.4s
+; CHECK-SVE-NEXT:    shrn v0.4h, v1.4s, #1
+; CHECK-SVE-NEXT:    shrn2 v0.8h, v2.4s, #1
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-GI-LABEL: smull_extended_vector_operand:
+; CHECK-GI:       // %bb.0: // %entry
+; CHECK-GI-NEXT:    adrp x8, .LCPI45_0
+; CHECK-GI-NEXT:    sshll v1.4s, v0.4h, #0
+; CHECK-GI-NEXT:    sshll2 v0.4s, v0.8h, #0
+; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI45_0]
+; CHECK-GI-NEXT:    mul v1.4s, v1.4s, v2.4s
+; CHECK-GI-NEXT:    mul v2.4s, v0.4s, v2.4s
+; CHECK-GI-NEXT:    shrn v0.4h, v1.4s, #1
+; CHECK-GI-NEXT:    shrn2 v0.8h, v2.4s, #1
+; CHECK-GI-NEXT:    ret
 entry:
 %0 = sext <8 x i16> %v to <8 x i32>
-%1 = mul <8 x i32> %0, <i32 35584, i32 35584, i32 35584, i32 35584, i32 35584, i32 35584, i32 35584, i32 35584>
+%1 = mul <8 x i32> %0, <i32 35585, i32 35585, i32 35585, i32 35585, i32 35585, i32 35585, i32 35585, i32 35585>
 %2 = lshr <8 x i32> %1, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
 %3 = trunc <8 x i32> %2 to <8 x i16>
 ret <8 x i16> %3
