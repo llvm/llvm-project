@@ -398,3 +398,29 @@ void MipsInstPrinter::printHi20(const MCInst *MI, int OpNum,
   else
     printOperand(MI, OpNum, STI, O);
 }
+
+void MipsInstPrinter::printZeroOffsetMemOperand(const MCInst *MI, int OpNum,
+                                                const MCSubtargetInfo &STI,
+                                                raw_ostream &O) {
+  const MCOperand &MO = MI->getOperand(OpNum);
+
+  assert(MO.isReg() &&
+         "printZeroOffsetMemOperand can only print register operands");
+  O << "(";
+  printRegName(O, MO.getReg());
+  O << ")";
+}
+
+void MipsInstPrinter::printHi20PCRel(const MCInst *MI, uint64_t Address,
+                                     int OpNum, const MCSubtargetInfo &STI,
+                                     raw_ostream &O) {
+  const MCOperand &MO = MI->getOperand(OpNum);
+  if (MO.isImm())
+    O << "%pcrel_hi(" << formatHex(Make_64(0, Lo_32(MO.getImm() + Address)))
+      << ")";
+  else if (MO.isExpr() && MO.getExpr()->getKind() == MCExpr::Constant)
+    O << formatHex(
+        static_cast<const MCConstantExpr *>(MO.getExpr())->getValue());
+  else
+    printOperand(MI, OpNum, STI, O);
+}

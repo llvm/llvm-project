@@ -511,12 +511,13 @@ body: |
 ...
 ---
 # CHECK-LABEL: aluipc:
-# CHECK: aluipc $a0, 0 # encoding: [0x80,0xe0,0x02,0x00]
+# CHECK: aluipc $a0, %pcrel_hi(foo) # encoding: [0b1000AAAA,0xe0,0x02'A',A]
+# CHECK-NEXT: # fixup A - offset: 0, value: %pcrel_hi(foo), kind: fixup_NANOMIPS_PC_HI20
 name: aluipc
 tracksRegLiveness: false
 body: |
   bb.0:
-    $r4 = ALUIPC_NM 0
+    $r4 = ALUIPC_NM target-flags(mips-pcrel-hi) <mcsymbol foo>
 ...
 ---
 # CHECK-LABEL: lapc32:

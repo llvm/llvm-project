@@ -50,6 +50,8 @@ public:
 
   unsigned getRelocType(const MCFixup &, const MCValue &,
                         bool IsPCRel) const override;
+  unsigned getNanoMipsRelocType(const MCValue &Target, const MCFixup &Fixup,
+                                bool IsPCRel) const;
   bool needsRelocateWithSymbol(const MCValue &, unsigned Type) const override;
   void sortRelocs(std::vector<ELFRelocationEntry> &Relocs) override;
 };
@@ -97,14 +99,191 @@ MipsELFObjectWriter::MipsELFObjectWriter(uint8_t OSABI,
                                          uint16_t EMachine, bool Is64)
     : MCELFObjectTargetWriter(Is64, OSABI, EMachine, HasRelocationAddend) {}
 
+unsigned MipsELFObjectWriter::getNanoMipsRelocType(const MCValue &Target,
+                                                   const MCFixup &Fixup,
+                                                   bool IsPCRel) const {
+  // Determine the type of the relocation.
+  unsigned Kind = Fixup.getKind();
+  if (IsPCRel) {
+    switch (Kind) {
+    case Mips::fixup_NANOMIPS_PC25_S1:
+      return ELF::R_NANOMIPS_PC25_S1;
+    case Mips::fixup_NANOMIPS_PC21_S1:
+      return ELF::R_NANOMIPS_PC21_S1;
+    case Mips::fixup_NANOMIPS_PC14_S1:
+      return ELF::R_NANOMIPS_PC14_S1;
+    case Mips::fixup_NANOMIPS_PC11_S1:
+      return ELF::R_NANOMIPS_PC11_S1;
+    case Mips::fixup_NANOMIPS_PC10_S1:
+      return ELF::R_NANOMIPS_PC10_S1;
+    case Mips::fixup_NANOMIPS_PC7_S1:
+      return ELF::R_NANOMIPS_PC7_S1;
+    case Mips::fixup_NANOMIPS_PC4_S1:
+      return ELF::R_NANOMIPS_PC4_S1;
+    case Mips::fixup_NANOMIPS_PC_HI20:
+      return ELF::R_NANOMIPS_PC_HI20;
+    case Mips::fixup_NANOMIPS_PC_I32:
+      return ELF::R_NANOMIPS_PC_I32;
+    case Mips::fixup_NANOMIPS_GOTPC_I32:
+      return ELF::R_NANOMIPS_GOTPC_I32;
+    case Mips::fixup_NANOMIPS_GOTPC_HI20:
+      return ELF::R_NANOMIPS_GOTPC_HI20;
+    }
+
+    reportError(Fixup.getLoc(), "unsupported PC-relative relocation type");
+    return ELF::R_NANOMIPS_NONE;
+  }
+
+  switch (Kind) {
+  case FK_NONE:
+    return ELF::R_NANOMIPS_NONE;
+  case FK_Data_1:
+    return ELF::R_NANOMIPS_UNSIGNED_8;
+  case FK_Data_2:
+    return ELF::R_NANOMIPS_UNSIGNED_16;
+  case FK_Data_4:
+    return ELF::R_NANOMIPS_32;
+  case FK_Data_8:
+    reportError(Fixup.getLoc(), "nanoMIPS does not support 8 byte relocations");
+    return ELF::R_NANOMIPS_NONE;
+  }
+
+  switch (Kind) {
+  case Mips::fixup_NANOMIPS_NONE:
+    return ELF::R_NANOMIPS_NONE;
+  case Mips::fixup_NANOMIPS_32:
+    return ELF::R_NANOMIPS_32;
+  case Mips::fixup_NANOMIPS_64:
+    return ELF::R_NANOMIPS_64;
+  case Mips::fixup_NANOMIPS_NEG:
+    return ELF::R_NANOMIPS_NEG;
+  case Mips::fixup_NANOMIPS_ASHIFTR_1:
+    return ELF::R_NANOMIPS_ASHIFTR_1;
+  case Mips::fixup_NANOMIPS_UNSIGNED_8:
+    return ELF::R_NANOMIPS_UNSIGNED_8;
+  case Mips::fixup_NANOMIPS_SIGNED_8:
+    return ELF::R_NANOMIPS_SIGNED_8;
+  case Mips::fixup_NANOMIPS_UNSIGNED_16:
+    return ELF::R_NANOMIPS_UNSIGNED_16;
+  case Mips::fixup_NANOMIPS_SIGNED_16:
+    return ELF::R_NANOMIPS_SIGNED_16;
+  case Mips::fixup_NANOMIPS_RELATIVE:
+    return ELF::R_NANOMIPS_RELATIVE;
+  case Mips::fixup_NANOMIPS_GLOBAL:
+    return ELF::R_NANOMIPS_GLOBAL;
+  case Mips::fixup_NANOMIPS_JUMP_SLOT:
+    return ELF::R_NANOMIPS_JUMP_SLOT;
+  case Mips::fixup_NANOMIPS_IRELATIVE:
+    return ELF::R_NANOMIPS_IRELATIVE;
+  case Mips::fixup_NANOMIPS_GPREL19_S2:
+    return ELF::R_NANOMIPS_GPREL19_S2;
+  case Mips::fixup_NANOMIPS_GPREL18_S3:
+    return ELF::R_NANOMIPS_GPREL18_S3;
+  case Mips::fixup_NANOMIPS_GPREL18:
+    return ELF::R_NANOMIPS_GPREL18;
+  case Mips::fixup_NANOMIPS_GPREL17_S1:
+    return ELF::R_NANOMIPS_GPREL17_S1;
+  case Mips::fixup_NANOMIPS_GPREL16_S2:
+    return ELF::R_NANOMIPS_GPREL16_S2;
+  case Mips::fixup_NANOMIPS_GPREL7_S2:
+    return ELF::R_NANOMIPS_GPREL7_S2;
+  case Mips::fixup_NANOMIPS_GPREL_HI20:
+    return ELF::R_NANOMIPS_GPREL_HI20;
+  case Mips::fixup_NANOMIPS_HI20:
+    return ELF::R_NANOMIPS_HI20;
+  case Mips::fixup_NANOMIPS_LO12:
+    return ELF::R_NANOMIPS_LO12;
+  case Mips::fixup_NANOMIPS_GPREL_I32:
+    return ELF::R_NANOMIPS_GPREL_I32;
+  case Mips::fixup_NANOMIPS_I32:
+    return ELF::R_NANOMIPS_I32;
+  case Mips::fixup_NANOMIPS_GOT_DISP:
+    return ELF::R_NANOMIPS_GOT_DISP;
+  case Mips::fixup_NANOMIPS_GOT_LO12:
+    return ELF::R_NANOMIPS_GOT_LO12;
+  case Mips::fixup_NANOMIPS_GOT_CALL:
+    return ELF::R_NANOMIPS_GOT_CALL;
+  case Mips::fixup_NANOMIPS_GOT_PAGE:
+    return ELF::R_NANOMIPS_GOT_PAGE;
+  case Mips::fixup_NANOMIPS_GOT_OFST:
+    return ELF::R_NANOMIPS_GOT_OFST;
+  case Mips::fixup_NANOMIPS_LO4_S2:
+    return ELF::R_NANOMIPS_LO4_S2;
+  case Mips::fixup_NANOMIPS_GPREL_LO12:
+    return ELF::R_NANOMIPS_GPREL_LO12;
+  case Mips::fixup_NANOMIPS_COPY:
+    return ELF::R_NANOMIPS_COPY;
+  case Mips::fixup_NANOMIPS_ALIGN:
+    return ELF::R_NANOMIPS_ALIGN;
+  case Mips::fixup_NANOMIPS_FILL:
+    return ELF::R_NANOMIPS_FILL;
+  case Mips::fixup_NANOMIPS_MAX:
+    return ELF::R_NANOMIPS_MAX;
+  case Mips::fixup_NANOMIPS_INSN32:
+    return ELF::R_NANOMIPS_INSN32;
+  case Mips::fixup_NANOMIPS_FIXED:
+    return ELF::R_NANOMIPS_FIXED;
+  case Mips::fixup_NANOMIPS_NORELAX:
+    return ELF::R_NANOMIPS_NORELAX;
+  case Mips::fixup_NANOMIPS_RELAX:
+    return ELF::R_NANOMIPS_RELAX;
+  case Mips::fixup_NANOMIPS_SAVERESTORE:
+    return ELF::R_NANOMIPS_SAVERESTORE;
+  case Mips::fixup_NANOMIPS_INSN16:
+    return ELF::R_NANOMIPS_INSN16;
+  case Mips::fixup_NANOMIPS_JALR32:
+    return ELF::R_NANOMIPS_JALR32;
+  case Mips::fixup_NANOMIPS_JALR16:
+    return ELF::R_NANOMIPS_JALR16;
+  case Mips::fixup_NANOMIPS_JUMPTABLE_LOAD:
+    return ELF::R_NANOMIPS_JUMPTABLE_LOAD;
+  case Mips::fixup_NANOMIPS_FRAME_REG:
+    return ELF::R_NANOMIPS_FRAME_REG;
+  case Mips::fixup_NANOMIPS_NOTRAMP:
+    return ELF::R_NANOMIPS_NOTRAMP;
+  // TLS relocations.
+  case Mips::fixup_NANOMIPS_TLS_DTPMOD:
+    return ELF::R_NANOMIPS_TLS_DTPMOD;
+  case Mips::fixup_NANOMIPS_TLS_DTPREL:
+    return ELF::R_NANOMIPS_TLS_DTPREL;
+  case Mips::fixup_NANOMIPS_TLS_TPREL:
+    return ELF::R_NANOMIPS_TLS_TPREL;
+  case Mips::fixup_NANOMIPS_TLS_GD:
+    return ELF::R_NANOMIPS_TLS_GD;
+  case Mips::fixup_NANOMIPS_TLS_GD_I32:
+    return ELF::R_NANOMIPS_TLS_GD_I32;
+  case Mips::fixup_NANOMIPS_TLS_LD:
+    return ELF::R_NANOMIPS_TLS_LD;
+  case Mips::fixup_NANOMIPS_TLS_LD_I32:
+    return ELF::R_NANOMIPS_TLS_LD_I32;
+  case Mips::fixup_NANOMIPS_TLS_DTPREL12:
+    return ELF::R_NANOMIPS_TLS_DTPREL12;
+  case Mips::fixup_NANOMIPS_TLS_DTPREL16:
+    return ELF::R_NANOMIPS_TLS_DTPREL16;
+  case Mips::fixup_NANOMIPS_TLS_DTPREL_I32:
+    return ELF::R_NANOMIPS_TLS_DTPREL_I32;
+  case Mips::fixup_NANOMIPS_TLS_GOTTPREL:
+    return ELF::R_NANOMIPS_TLS_GOTTPREL;
+  case Mips::fixup_NANOMIPS_TLS_GOTTPREL_PC_I32:
+    return ELF::R_NANOMIPS_TLS_GOTTPREL_PC_I32;
+  case Mips::fixup_NANOMIPS_TLS_TPREL12:
+    return ELF::R_NANOMIPS_TLS_TPREL12;
+  case Mips::fixup_NANOMIPS_TLS_TPREL16:
+    return ELF::R_NANOMIPS_TLS_TPREL16;
+  case Mips::fixup_NANOMIPS_TLS_TPREL_I32:
+    return ELF::R_NANOMIPS_TLS_TPREL_I32;
+  }
+
+  // For example a MIPS fixup kind on a nanoMIPS instruction.
+  reportError(Fixup.getLoc(), "unsupported relocation type");
+  return ELF::R_NANOMIPS_NONE;
+}
+
 unsigned MipsELFObjectWriter::getRelocType(const MCFixup &Fixup,
                                            const MCValue &Target,
                                            bool IsPCRel) const {
-  // nanoMIPS relocations will be supported in the upcoming batches.
-  if (getEMachine() == ELF::EM_NANOMIPS) {
-    reportError(Fixup.getLoc(), "unsupported relocation type");
-    return ELF::R_NANOMIPS_NONE;
-  }
+  if (getEMachine() == ELF::EM_NANOMIPS)
+    return getNanoMipsRelocType(Target, Fixup, IsPCRel);
 
   // Determine the type of the relocation.
   auto Kind = Fixup.getKind();
@@ -388,6 +567,21 @@ void MipsELFObjectWriter::sortRelocs(std::vector<ELFRelocationEntry> &Relocs) {
 
 bool MipsELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
                                                   unsigned Type) const {
+
+  auto *Sym = static_cast<const MCSymbolELF *>(V.getAddSym());
+  // FIXME: needs further refinement but this takes care of slow links due to
+  // many section-relative references to .rodata
+  if (getEMachine() == ELF::EM_NANOMIPS) {
+    switch (Type) {
+    case ELF::R_NANOMIPS_PC_I32:
+    case ELF::R_NANOMIPS_PC_HI20:
+      return true;
+    default:
+      return (!Sym->isInSection() ||
+              !Sym->getSection().getName().starts_with(".rodata"));
+    }
+  }
+
   // If it's a compound relocation for N64 then we need the relocation if any
   // sub-relocation needs it.
   if (!isUInt<8>(Type))
@@ -395,7 +589,6 @@ bool MipsELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
            needsRelocateWithSymbol(V, (Type >> 8) & 0xff) ||
            needsRelocateWithSymbol(V, (Type >> 16) & 0xff);
 
-  auto *Sym = static_cast<const MCSymbolELF *>(V.getAddSym());
   switch (Type) {
   default:
     errs() << Type << "\n";
@@ -548,7 +741,8 @@ std::unique_ptr<MCObjectTargetWriter>
 llvm::createMipsELFObjectWriter(const Triple &TT, bool IsN32) {
   uint8_t OSABI = MCELFObjectTargetWriter::getOSABI(TT.getOS());
   bool IsN64 = TT.isArch64Bit() && !IsN32;
-  bool HasRelocationAddend = TT.isArch64Bit();
+  bool HasRelocationAddend =
+      TT.isArch64Bit() || TT.getArch() == llvm::Triple::nanomips;
   uint16_t EMachine = (TT.getArch() == llvm::Triple::nanomips)
                           ? ELF::EM_NANOMIPS
                           : ELF::EM_MIPS;

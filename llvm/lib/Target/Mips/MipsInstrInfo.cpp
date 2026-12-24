@@ -1041,7 +1041,8 @@ MipsInstrInfo::getSerializableDirectMachineOperandTargetFlags() const {
     {MO_GOT_LO16,     "mips-got-lo16"},
     {MO_CALL_HI16,    "mips-call-hi16"},
     {MO_CALL_LO16,    "mips-call-lo16"},
-    {MO_JALR,         "mips-jalr"}
+    {MO_JALR,         "mips-jalr"},
+    {MO_PCREL_HI,     "mips-pcrel-hi"}
   };
  return ArrayRef(Flags);
 }

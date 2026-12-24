@@ -94,6 +94,11 @@ enum TOF {
   // Helper operand used to generate R_MIPS_JALR
   MO_JALR,
 
+  // Represents the high 20 bits of the offset from the current pc value
+  // (nanoMIPS %pcrel_hi). It must stay below MO_DLLIMPORT, which is a bit
+  // flag.
+  MO_PCREL_HI,
+
   // On a symbol operand "FOO", this indicates that the
   // reference is actually to the "__imp_FOO" symbol.  This is used for
   // dllimport linkage on windows.

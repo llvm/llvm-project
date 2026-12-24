@@ -125,6 +125,9 @@ MCOperand MipsMCInstLower::LowerSymbolOperand(const MachineOperand &MO,
     break;
   case MipsII::MO_JALR:
     return MCOperand();
+  case MipsII::MO_PCREL_HI:
+    TargetKind = Mips::S_PCREL_HI;
+    break;
   }
 
   switch (MOTy) {

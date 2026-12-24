@@ -226,6 +226,7 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
 
   ParseStatus parseMemOperand(OperandVector &Operands);
   ParseStatus parseMemOffsetOperand(OperandVector &Operands);
+  ParseStatus parseZeroOffsetMemOperand(OperandVector &Operands);
   const MCExpr *parseMemOffset();
   ParseStatus matchAnyRegisterNameWithoutDollar(OperandVector &Operands,
                                                 StringRef Identifier, SMLoc S);
@@ -239,6 +240,7 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
   ParseStatus parseRegisterList(OperandVector &Operands);
   ParseStatus parseNMRegisterList(OperandVector &Operands);
   ParseStatus parseHi20Op(OperandVector &Operands);
+  ParseStatus parseHi20PCRelOp(OperandVector &Operands);
   const MCExpr *parseRelocExpr();
   bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
 
@@ -1363,6 +1365,10 @@ public:
     Inst.addOperand(Op);
   }
 
+  void addHi20PCRelOperands(MCInst &Inst, unsigned N) const {
+    Inst.addOperand(MCOperand::createExpr(getImm()));
+  }
+
   bool isReg() const override {
     // As a special case until we sort out the definition of div/divu, accept
     // $0/$zero here so that MCK_ZERO works correctly.
@@ -1488,6 +1494,14 @@ public:
     return isConstantUImm<16>();
   }
 
+  bool isHi20OffsetPCRel() const {
+    if (!isImm())
+      return false;
+    if (auto *SE = dyn_cast<MCSpecifierExpr>(getImm()))
+      return SE->getSpecifier() == Mips::S_PCREL_HI;
+    return isConstantUImm<20>() || isConstantSImm<20>();
+  }
+
   template <unsigned Bits, unsigned ShiftLeftAmount, unsigned Offset = 0>
   bool isScaledSImm() const {
     if (isConstantImm() &&
@@ -1503,6 +1517,29 @@ public:
     bool Success = getImm()->evaluateAsRelocatable(Res, nullptr);
     return Success &&
            isShiftedInt<Bits, ShiftLeftAmount>(Res.getConstant() - Offset);
+  }
+
+  // Like isScaledSImm, but without relocation operators or symbols.
+  template <unsigned Bits, unsigned ShiftLeftAmount>
+  bool isConstantScaledSImm() const {
+    return isConstantImm() &&
+           isShiftedInt<Bits, ShiftLeftAmount>(getConstantImm());
+  }
+
+  // A constant offset as for isScaledUImm, or Specifier(sym + addend) for a
+  // nanoMIPS offset field that has a fixup for that relocation operator.
+  template <unsigned Bits, unsigned ShiftLeftAmount, unsigned Specifier>
+  bool isNMRelocMemOffset() const {
+    if (isScaledUImm<Bits, ShiftLeftAmount>())
+      return true;
+    if (!isImm())
+      return false;
+    const auto *SE = dyn_cast<MCSpecifierExpr>(getImm());
+    if (!SE || SE->getSpecifier() != Specifier)
+      return false;
+    MCValue Res;
+    return SE->getSubExpr()->evaluateAsRelocatable(Res, nullptr) &&
+           Res.getAddSym() && !Res.getSubSym() && !Res.getSpecifier();
   }
 
   bool isRegList16() const {
@@ -2381,7 +2418,9 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     ExpandedJalSym = true;
   }
 
-  if (MCID.mayLoad() || MCID.mayStore()) {
+  // The expansions below emit MIPS32 instructions. nanoMIPS offsets are
+  // in-range constants or relocation operators.
+  if (!hasNanoMips() && (MCID.mayLoad() || MCID.mayStore())) {
     // Check the offset of memory operand, if it is a symbol
     // reference or immediate we may have to expand instructions.
     if (needsExpandMemInst(Inst, MCID)) {
@@ -6839,6 +6878,18 @@ bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_MemSImmPtr:
     return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
                  "expected memory with 32-bit signed offset");
+  case Match_NMMemSImm9:
+  case Match_NMMemSImm7Lsl2:
+    // Report a symbolic offset as such, not as out of range.
+    if (ErrorInfo < Operands.size() &&
+        !static_cast<MipsOperand &>(*Operands[ErrorInfo]).isConstantImm())
+      return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                   "expected memory with constant offset");
+    if (MatchResult == Match_NMMemSImm9)
+      return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                   "expected memory with 9-bit signed offset");
+    return Error(RefineErrorLoc(IDLoc, Operands, ErrorInfo),
+                 "expected both 9-bit signed immediate and multiple of 4");
   case Match_RequiresPosSizeRange0_32: {
     SMLoc ErrorStart = Operands[3]->getStartLoc();
     SMLoc ErrorEnd = Operands[4]->getEndLoc();
@@ -7068,8 +7119,8 @@ const MCExpr *MipsAsmParser::parseRelocExpr() {
         .Case("highest", Mips::S_HIGHEST)
         .Case("lo", Mips::S_LO)
         .Case("neg", Mips::S_NEG)
-        .Case("pcrel_hi", Mips::S_PCREL_HI16)
-        .Case("pcrel_lo", Mips::S_PCREL_LO16)
+        .Case("pcrel_hi", Mips::S_PCREL_HI)
+        .Case("pcrel_lo", Mips::S_PCREL_LO)
         .Case("tlsgd", Mips::S_TLSGD)
         .Case("tlsldm", Mips::S_TLSLDM)
         .Case("tprel_hi", Mips::S_TPREL_HI)
@@ -7090,6 +7141,10 @@ const MCExpr *MipsAsmParser::parseRelocExpr() {
       Error(Parser.getTok().getLoc(), "invalid relocation operator");
       return nullptr;
     }
+    // nanoMIPS uses the same relocation operator for absolute and PC-relative
+    // lower bits extraction
+    if (Op == Mips::S_PCREL_LO && hasNanoMips())
+      Op = Mips::S_LO;
     Ops.push_back(Op);
   }
   if (Parser.parseExpression(Res))
@@ -7260,6 +7315,27 @@ ParseStatus MipsAsmParser::parseMemOperand(OperandVector &Operands) {
   E = Base->getEndLoc();
   Operands.push_back(
       MipsOperand::CreateMem(std::move(Base), Address, S, E, *this));
+  return ParseStatus::Success;
+}
+
+ParseStatus MipsAsmParser::parseZeroOffsetMemOperand(OperandVector &Operands) {
+  SMLoc S = getLexer().getLoc();
+  const MCExpr *Offset = parseMemOffset();
+  if (!Offset)
+    return ParseStatus::Failure;
+
+  // parseMemOffset() folds constants, so ($reg), 0 and 1-1 all arrive as 0.
+  const auto *CE = dyn_cast<MCConstantExpr>(Offset);
+  if (!CE || CE->getValue() != 0)
+    return Error(S, "expected memory with zero offset",
+                 SMRange(S, getLexer().getLoc()));
+
+  if (parseToken(AsmToken::LParen, "expected '('"))
+    return ParseStatus::Failure;
+  if (!parseAnyRegister(Operands).isSuccess())
+    return Error(getLexer().getLoc(), "expected register");
+  if (parseToken(AsmToken::RParen, "expected ')'"))
+    return ParseStatus::Failure;
   return ParseStatus::Success;
 }
 
@@ -7706,6 +7782,50 @@ ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
 
   SMLoc E = Parser.getTok().getLoc();
   Operands.push_back(MipsOperand::CreateRegList(Regs, S, E, *this));
+  return ParseStatus::Success;
+}
+
+ParseStatus MipsAsmParser::parseHi20PCRelOp(OperandVector &Operands) {
+  MCAsmParser &Parser = getParser();
+  const MCExpr *IdVal;
+
+  SMLoc S = Parser.getTok().getLoc();
+  if (!hasNanoMips())
+    return ParseStatus::NoMatch;
+  bool IsPercentPCRelHi = Parser.getTok().is(AsmToken::Percent) &&
+                          getLexer().peekTok().is(AsmToken::Identifier) &&
+                          getLexer().peekTok().getString() == "pcrel_hi";
+  if (!IsPercentPCRelHi) {
+    // Literal value
+    if (getParser().parseExpression(IdVal))
+      return ParseStatus::Failure;
+    const MCConstantExpr *MCE = dyn_cast<MCConstantExpr>(IdVal);
+    if (!MCE) {
+      Error(S, "expected immediate or %pcrel_hi expression");
+      return ParseStatus::Failure;
+    }
+    int64_t Val = MCE->getValue();
+    SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+    Operands.push_back(MipsOperand::CreateImm(
+        MCConstantExpr::create(Val, getContext()), S, E, *this));
+    return ParseStatus::Success;
+  }
+
+  Parser.Lex(); // Eat '%'
+  Parser.Lex(); // Eat 'pcrel_hi'
+  if (Parser.getTok().isNot(AsmToken::LParen)) {
+    Error(Parser.getTok().getLoc(), "'(' expected");
+    return ParseStatus::Failure;
+  }
+
+  if (Parser.parseExpression(IdVal))
+    return ParseStatus::Failure;
+
+  SMLoc E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+  Operands.push_back(MipsOperand::CreateImm(
+      MCSpecifierExpr::create(IdVal, Mips::S_PCREL_HI, getContext()), S, E,
+      *this));
+
   return ParseStatus::Success;
 }
 
