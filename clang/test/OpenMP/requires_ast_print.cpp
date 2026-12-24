@@ -31,6 +31,9 @@
 #ifdef OMP60
 #pragma omp requires self_maps
 // CHECK_SELF:#pragma omp requires self_maps
+
+#pragma omp requires ompx_untracked_self_maps
+// CHECK_SELF:#pragma omp requires ompx_untracked_self_maps
 #endif
 
 #ifdef OMP99

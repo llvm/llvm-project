@@ -9127,6 +9127,9 @@ void OMPClauseWriter::VisitOMPAtomicDefaultMemOrderClause(
 
 void OMPClauseWriter::VisitOMPSelfMapsClause(OMPSelfMapsClause *) {}
 
+void OMPClauseWriter::VisitOMPXUntrackedSelfMapsClause(
+    OMPXUntrackedSelfMapsClause *) {}
+
 void OMPClauseWriter::VisitOMPAtClause(OMPAtClause *C) {
   Record.push_back(C->getAtKind());
   Record.AddSourceLocation(C->getLParenLoc());

@@ -2515,14 +2515,15 @@ bool CGOpenMPRuntimeGPU::hasAllocateAttributeForGlobalVar(const VarDecl *VD,
 
 /// Check to see if target architecture supports unified addressing which is
 /// a restriction for OpenMP requires clauses "unified_shared_memory" and
-/// "self_maps", which implies it.
+/// "self_maps" and "ompx_untracked_self_maps", which imply it.
 void CGOpenMPRuntimeGPU::processRequiresDirective(const OMPRequiresDecl *D) {
   StringRef CPU = CGM.getTarget().getTargetOpts().CPU;
   if (CGM.getTarget().getTriple().isNVPTX() &&
       !llvm::NVPTX::supportsUnifiedAddressing(llvm::NVPTX::parseArch(CPU))) {
     for (const OMPClause *Clause : D->clauselists()) {
       if (Clause->getClauseKind() == OMPC_unified_shared_memory ||
-          Clause->getClauseKind() == OMPC_self_maps) {
+          Clause->getClauseKind() == OMPC_self_maps ||
+          Clause->getClauseKind() == OMPC_ompx_untracked_self_maps) {
         CGM.getDiags().Report(Clause->getBeginLoc(),
                               diag::err_omp_unified_shared_memory_unsupported)
             << CPU;
