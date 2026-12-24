@@ -441,6 +441,12 @@ defm : BoolField<"amdgpu-fix-16-bit-physreg-copies", "true",
 defm : ValueField<"amdgpu-s-branch-bits", "unsigned", "16",
   "Restrict range of branch instructions (DEBUG)">;
 
+// SILoadStoreOptimizer.cpp
+// The profitability of this combine depends on LDS costs and access patterns
+// that the pass does not model.
+defm : BoolField<"amdgpu-combine-ds-read-b64", "true",
+  "Combine pairs of ds_read_b64 into ds_read2_b64 or ds_read2st64_b64">;
+
 // SILowerControlFlow.cpp
 defm : BoolField<"amdgpu-remove-redundant-endcf", "true", "">;
 
