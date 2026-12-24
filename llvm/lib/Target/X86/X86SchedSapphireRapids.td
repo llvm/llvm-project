@@ -500,6 +500,9 @@ def : WriteRes<WriteVecMoveToGpr, [SPRPort00]> {
 defm : X86WriteRes<WriteVecMoveX, [], 1, [], 0>;
 def : WriteRes<WriteVecMoveY, [SPRPort00_01_05]>;
 def : WriteRes<WriteVecMoveZ, [SPRPort00_05]>;
+defm : X86WriteRes<WriteMaskMoveToVec32X, [SPRPort00_01_05], 1, [1], 1>;
+defm : X86WriteRes<WriteMaskMoveToVec8X, [SPRPort00_01_05], 3, [1], 1>;
+defm : X86WriteRes<WriteMaskMoveToVec8Z, [SPRPort00_05], 3, [1], 1>;
 defm : SPRWriteResPair<WriteVecShift, [SPRPort00], 1, [1], 1, 8>;
 def : WriteRes<WriteVecShiftImm, [SPRPort00]>;
 defm : SPRWriteResPair<WriteVecShiftImmX, [SPRPort00_01], 1, [1], 1, 7>;
@@ -1849,7 +1852,6 @@ def : InstRW<[SPRWriteResGroup160], (instregex "^(V?)MOVS(D|S)rr((_REV)?)$",
                                                "^VP(ADD|SUB)(B|D|Q|W)Yrr$",
                                                "^VP(ADD|SUB)(B|D|Q|W)Z(128|256)rr$",
                                                "^VP(ADD|SUB)(D|Q)Z(128|256)rrk(z?)$",
-                                               "^VPMOVM2(D|Q)Z128rk$",
                                                "^VPTERNLOG(D|Q)Z(128|256)rri((k|kz)?)$")>;
 
 def SPRWriteResGroup161 : SchedWriteRes<[SPRPort00_01_05_06_11, SPRPort02_03_10, SPRPort04_09, SPRPort07_08]> {
@@ -2513,8 +2515,7 @@ def SPRWriteResGroup250 : SchedWriteRes<[SPRPort00_05]> {
 def : InstRW<[SPRWriteResGroup250], (instregex "^V(ADD|SUB)P(D|S)Zrr(b?)$",
                                                "^VMOVDQU(8|16)Zrrk(z?)((_REV)?)$",
                                                "^VP(ADD|SUB)(B|W)Zrrk(z?)$",
-                                               "^VPBLENDM(B|W)Zrrk(z?)$",
-                                               "^VPMOVM2(B|W)Zrk$")>;
+                                               "^VPBLENDM(B|W)Zrrk(z?)$")>;
 
 def SPRWriteResGroup251 : SchedWriteRes<[SPRPort00_01]> {
   let Latency = 6;
@@ -3973,8 +3974,7 @@ def SPRWriteResGroup418 : SchedWriteRes<[SPRPort00_01_05]> {
 def : InstRW<[SPRWriteResGroup418], (instregex "^VMOVDQU(8|16)Z(128|256)rrk(z?)((_REV)?)$",
                                                "^VMOVSHZrrk(z?)((_REV)?)$",
                                                "^VP(ADD|SUB)(B|W)Z(128|256)rrk(z?)$",
-                                               "^VPBLENDM(B|W)Z(128|256)rrk(z?)$",
-                                               "^VPMOVM2(B|W)Z(128|256)rk$")>;
+                                               "^VPBLENDM(B|W)Z(128|256)rrk(z?)$")>;
 
 def SPRWriteResGroup419 : SchedWriteRes<[SPRPort00_01_05_06_11, SPRPort04_09, SPRPort07_08]> {
   let ReleaseAtCycles = [1, 2, 2];

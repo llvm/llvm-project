@@ -1496,6 +1496,10 @@ defm : Zn4WriteResXMM<WriteVecMoveX, [], 0, [], 1>;
 defm : Zn4WriteResYMM<WriteVecMoveY, [], 0, [], 1>;
 defm : Zn4WriteResYMM<WriteVecMoveZ, [], 0, [], 1>;
 
+defm : Zn4WriteResXMM<WriteMaskMoveToVec32X, [Zn4FPVMisc0123], 1, [1], 1>;
+defm : Zn4WriteResYMM<WriteMaskMoveToVec32Y, [Zn4FPVMisc0123], 1, [1], 1>;
+defm : Zn4WriteResZMM<WriteMaskMoveToVec32Z, [Zn4FPVMisc0123], 1, [2], 1>;
+
 def : IsOptimizableRegisterMove<[
   InstructionEquivalenceClass<[
     // GPR variants.
