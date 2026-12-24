@@ -82,7 +82,7 @@ public:
   /// installed, so any test that ends abnormally without asking for the error
   /// aborts here rather than passing quietly. Tests that want the error install
   /// their own handler before attaching.
-  Session S{mockExecutorProcessInfo(), inlineDispatch, noErrors};
+  Session S{mockExecutorProcessInfo(), inlineDispatch(), noErrors};
 
   void SetUp() override {
     auto P = makeStreamSocketPair();

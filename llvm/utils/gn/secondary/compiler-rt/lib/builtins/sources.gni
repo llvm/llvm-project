@@ -17,6 +17,10 @@ if (current_cpu == "arm" || current_cpu == "arm64" ||
   builtins_defines += [ "COMPILER_RT_HAS_FLOAT16" ]
 }
 
+if (current_os == "baremetal" && current_cpu == "arm64") {
+  builtins_defines += [ "TARGET_BAREMETAL_AARCH64" ]
+}
+
 builtins_sources = [
   "absvdi2.c",
   "absvsi2.c",
@@ -444,6 +448,15 @@ if (current_cpu == "arm64") {
   ]
   if (current_os == "mingw") {
     builtins_sources += [ "aarch64/chkstk.S" ]
+  }
+  if (current_os != "ios" && current_os != "mac") {
+    builtins_sources += [
+      "aarch64/sme-abi-assert.c",
+      "aarch64/sme-abi.S",
+      "aarch64/sme-libc-opt-memcpy-memmove-sve.S",
+      "aarch64/sme-libc-opt-memcpy-memmove.S",
+      "aarch64/sme-libc-opt-memset-memchr.S",
+    ]
   }
 }
 

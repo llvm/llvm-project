@@ -73,3 +73,99 @@ define i64 @test_i64(i64 %a) nounwind {
   %abs = select i1 %b, i64 %a, i64 %tmp1neg
   ret i64 %abs
 }
+
+; For i1, true is -1 as a signed value, so `x >=s true` is always true and the
+; select is sext(x), not abs(sext(x)).
+define i8 @select_sge_i1_true(i1 %x) nounwind {
+; CHECK-LABEL: select_sge_i1_true:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sbfx w0, w0, #0, #1
+; CHECK-NEXT:    ret
+;
+; CHECK-CSSC-LABEL: select_sge_i1_true:
+; CHECK-CSSC:       // %bb.0:
+; CHECK-CSSC-NEXT:    sbfx w0, w0, #0, #1
+; CHECK-CSSC-NEXT:    ret
+  %s = sext i1 %x to i8
+  %n = sub i8 0, %s
+  %c = icmp sge i1 %x, true
+  %r = select i1 %c, i8 %s, i8 %n
+  ret i8 %r
+}
+
+; `x <s true` is always false, so the select is -sext(x), not nabs(sext(x)).
+define i8 @select_slt_i1_true(i1 %x) nounwind {
+; CHECK-LABEL: select_slt_i1_true:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ret
+;
+; CHECK-CSSC-LABEL: select_slt_i1_true:
+; CHECK-CSSC:       // %bb.0:
+; CHECK-CSSC-NEXT:    ret
+  %s = sext i1 %x to i8
+  %n = sub i8 0, %s
+  %c = icmp slt i1 %x, true
+  %r = select i1 %c, i8 %s, i8 %n
+  ret i8 %r
+}
+
+; Same compare with the arms swapped: the select is sext(x), not abs(sext(x)).
+define i8 @select_slt_i1_true_swapped(i1 %x) nounwind {
+; CHECK-LABEL: select_slt_i1_true_swapped:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sbfx w0, w0, #0, #1
+; CHECK-NEXT:    ret
+;
+; CHECK-CSSC-LABEL: select_slt_i1_true_swapped:
+; CHECK-CSSC:       // %bb.0:
+; CHECK-CSSC-NEXT:    sbfx w0, w0, #0, #1
+; CHECK-CSSC-NEXT:    ret
+  %s = sext i1 %x to i8
+  %n = sub i8 0, %s
+  %c = icmp slt i1 %x, true
+  %r = select i1 %c, i8 %n, i8 %s
+  ret i8 %r
+}
+
+; `x >=s false` is x == 0, so this select is abs(sext(x)).
+define i8 @select_sge_i1_false(i1 %x) nounwind {
+; CHECK-LABEL: select_sge_i1_false:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sbfx w8, w0, #0, #1
+; CHECK-NEXT:    and w9, w0, #0x1
+; CHECK-NEXT:    cmp w8, #0
+; CHECK-NEXT:    csel w0, w8, w9, pl
+; CHECK-NEXT:    ret
+;
+; CHECK-CSSC-LABEL: select_sge_i1_false:
+; CHECK-CSSC:       // %bb.0:
+; CHECK-CSSC-NEXT:    sbfx w8, w0, #0, #1
+; CHECK-CSSC-NEXT:    abs w0, w8
+; CHECK-CSSC-NEXT:    ret
+  %s = sext i1 %x to i8
+  %n = sub i8 0, %s
+  %c = icmp sge i1 %x, false
+  %r = select i1 %c, i8 %s, i8 %n
+  ret i8 %r
+}
+
+define <4 x i32> @select_sge_v4i1_true(<4 x i1> %x) nounwind {
+; CHECK-LABEL: select_sge_v4i1_true:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NEXT:    shl v0.4s, v0.4s, #31
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    ret
+;
+; CHECK-CSSC-LABEL: select_sge_v4i1_true:
+; CHECK-CSSC:       // %bb.0:
+; CHECK-CSSC-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-CSSC-NEXT:    shl v0.4s, v0.4s, #31
+; CHECK-CSSC-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-CSSC-NEXT:    ret
+  %s = sext <4 x i1> %x to <4 x i32>
+  %n = sub <4 x i32> zeroinitializer, %s
+  %c = icmp sge <4 x i1> %x, splat (i1 true)
+  %r = select <4 x i1> %c, <4 x i32> %s, <4 x i32> %n
+  ret <4 x i32> %r
+}

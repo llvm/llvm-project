@@ -231,3 +231,48 @@
         ! V8:  flush %g0             ! encoding: [0x81,0xd8,0x00,0x00]
         ! V9:  flush %g0             ! encoding: [0x81,0xd8,0x00,0x00]
         iflush
+
+        !! The immediate may also go before the register.
+        ! V8: ldsb [%i0+32], %o2 ! encoding: [0xd4,0x4e,0x20,0x20]
+        ! V9: ldsb [%i0+32], %o2 ! encoding: [0xd4,0x4e,0x20,0x20]
+        ldsb [32 + %i0], %o2
+        ! V8: ld [%fp+-4], %o2 ! encoding: [0xd4,0x07,0xbf,0xfc]
+        ! V9: ld [%fp+-4], %o2 ! encoding: [0xd4,0x07,0xbf,0xfc]
+        ld [-4 + %i6], %o2
+        ! V8: ld [4], %o2 ! encoding: [0xd4,0x00,0x20,0x04]
+        ! V9: ld [4], %o2 ! encoding: [0xd4,0x00,0x20,0x04]
+        ld [4 + %g0], %o2
+        ! V8: st %o2, [%i0+8] ! encoding: [0xd4,0x26,0x20,0x08]
+        ! V9: st %o2, [%i0+8] ! encoding: [0xd4,0x26,0x20,0x08]
+        st %o2, [8 + %i0]
+        ! V8: ld [%i0+8], %o2 ! encoding: [0xd4,0x06,0x20,0x08]
+        ! V9: ld [%i0+8], %o2 ! encoding: [0xd4,0x06,0x20,0x08]
+        ld [2 * 4 + %i0], %o2
+        ! V8: ld [%i0+sym+4], %o2 ! encoding: [0xd4,0x06,0b001AAAAA,A]
+        ! V9: ld [%i0+sym+4], %o2 ! encoding: [0xd4,0x06,0b001AAAAA,A]
+        ld [sym + 4 + %i0], %o2
+        ! V8: ld [%i0+%lo(sym)], %o2 ! encoding: [0xd4,0x06,0b001000AA,A]
+        ! V9: ld [%i0+%lo(sym)], %o2 ! encoding: [0xd4,0x06,0b001000AA,A]
+        ld [%lo(sym) + %i0], %o2
+        ! V8: ld [%o0+10], %g1 ! encoding: [0xc2,0x02,0x20,0x0a]
+        ! V9: ld [%o0+10], %g1 ! encoding: [0xc2,0x02,0x20,0x0a]
+        ld [10+%r8], %r1
+        ! V8: st %g1, [%l2+10] ! encoding: [0xc2,0x24,0xa0,0x0a]
+        ! V9: st %g1, [%l2+10] ! encoding: [0xc2,0x24,0xa0,0x0a]
+        st %r1, [10+%r18]
+        !! Operators that bind less tightly than '+' are part of the
+        !! immediate.
+        ! V8: ld [%i0+-1], %o2 ! encoding: [0xd4,0x06,0x3f,0xff]
+        ! V9: ld [%i0+-1], %o2 ! encoding: [0xd4,0x06,0x3f,0xff]
+        ld [1 < 2 + %i0], %o2
+        ! V8: ld [%i0+1], %o2 ! encoding: [0xd4,0x06,0x20,0x01]
+        ! V9: ld [%i0+1], %o2 ! encoding: [0xd4,0x06,0x20,0x01]
+        ld [2 > 1 && 4 + %i0], %o2
+
+        !! The same without brackets.
+        ! V8: flush %o0+4 ! encoding: [0x81,0xda,0x20,0x04]
+        ! V9: flush %o0+4 ! encoding: [0x81,0xda,0x20,0x04]
+        flush 4+%o0
+        ! V8: flush %o0+4 ! encoding: [0x81,0xda,0x20,0x04]
+        ! V9: flush %o0+4 ! encoding: [0x81,0xda,0x20,0x04]
+        iflush 4+%o0

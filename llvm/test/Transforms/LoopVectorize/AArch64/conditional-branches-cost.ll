@@ -1778,9 +1778,9 @@ exit:
   ret void
 }
 
-define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, ptr %E, double %divisor, i64 %loop.count) #3 {
+define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, ptr %E, ptr noalias %F, double %divisor, i64 %loop.count) #3 {
 ; VPLAN_NOPRED-LABEL: define void @predicated_store(
-; VPLAN_NOPRED-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], double [[DIVISOR:%.*]], i64 [[LOOP_COUNT:%.*]]) #[[ATTR3:[0-9]+]] {
+; VPLAN_NOPRED-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], ptr noalias [[F:%.*]], double [[DIVISOR:%.*]], i64 [[LOOP_COUNT:%.*]]) #[[ATTR3:[0-9]+]] {
 ; VPLAN_NOPRED-NEXT:  [[ENTRY:.*:]]
 ; VPLAN_NOPRED-NEXT:    [[TMP0:%.*]] = add i64 [[LOOP_COUNT]], 1
 ; VPLAN_NOPRED-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 6
@@ -1843,7 +1843,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP20]], align 8, !alias.scope [[META36]]
 ; VPLAN_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE22]]
 ; VPLAN_NOPRED:       [[PRED_STORE_CONTINUE22]]:
-; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr null, align 8
+; VPLAN_NOPRED-NEXT:    store double 0.000000e+00, ptr [[F]], align 8
 ; VPLAN_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; VPLAN_NOPRED-NEXT:    [[TMP21:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; VPLAN_NOPRED-NEXT:    br i1 [[TMP21]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP37:![0-9]+]]
@@ -1853,7 +1853,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; VPLAN_NOPRED:       [[SCALAR_PH]]:
 ;
 ; DEFAULT_NOPRED-LABEL: define void @predicated_store(
-; DEFAULT_NOPRED-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], double [[DIVISOR:%.*]], i64 [[LOOP_COUNT:%.*]]) #[[ATTR3:[0-9]+]] {
+; DEFAULT_NOPRED-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], ptr noalias [[F:%.*]], double [[DIVISOR:%.*]], i64 [[LOOP_COUNT:%.*]]) #[[ATTR3:[0-9]+]] {
 ; DEFAULT_NOPRED-NEXT:  [[ENTRY:.*:]]
 ; DEFAULT_NOPRED-NEXT:    [[TMP0:%.*]] = add i64 [[LOOP_COUNT]], 1
 ; DEFAULT_NOPRED-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 6
@@ -1916,7 +1916,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[TMP20]], align 8, !alias.scope [[META38]]
 ; DEFAULT_NOPRED-NEXT:    br label %[[PRED_STORE_CONTINUE22]]
 ; DEFAULT_NOPRED:       [[PRED_STORE_CONTINUE22]]:
-; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr null, align 8
+; DEFAULT_NOPRED-NEXT:    store double 0.000000e+00, ptr [[F]], align 8
 ; DEFAULT_NOPRED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; DEFAULT_NOPRED-NEXT:    [[TMP21:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; DEFAULT_NOPRED-NEXT:    br i1 [[TMP21]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP39:![0-9]+]]
@@ -1926,7 +1926,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; DEFAULT_NOPRED:       [[SCALAR_PH]]:
 ;
 ; COMMON_PRED-LABEL: define void @predicated_store(
-; COMMON_PRED-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], double [[DIVISOR:%.*]], i64 [[LOOP_COUNT:%.*]]) #[[ATTR3:[0-9]+]] {
+; COMMON_PRED-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], ptr [[D:%.*]], ptr [[E:%.*]], ptr noalias [[F:%.*]], double [[DIVISOR:%.*]], i64 [[LOOP_COUNT:%.*]]) #[[ATTR3:[0-9]+]] {
 ; COMMON_PRED-NEXT:  [[ENTRY:.*]]:
 ; COMMON_PRED-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; COMMON_PRED:       [[LOOP_HEADER]]:
@@ -1950,7 +1950,7 @@ define void @predicated_store(ptr %A, ptr noalias %B, ptr noalias %C, ptr %D, pt
 ; COMMON_PRED-NEXT:    store double 0.000000e+00, ptr [[GEP_E]], align 8
 ; COMMON_PRED-NEXT:    br label %[[LOOP_LATCH]]
 ; COMMON_PRED:       [[LOOP_LATCH]]:
-; COMMON_PRED-NEXT:    store double 0.000000e+00, ptr null, align 8
+; COMMON_PRED-NEXT:    store double 0.000000e+00, ptr [[F]], align 8
 ; COMMON_PRED-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
 ; COMMON_PRED-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV]], [[LOOP_COUNT]]
 ; COMMON_PRED-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER]]
@@ -1983,7 +1983,7 @@ then:
   br label %loop.latch
 
 loop.latch:
-  store double 0.000000e+00, ptr null, align 8
+  store double 0.000000e+00, ptr %F, align 8
   %iv.next = add i64 %iv, 1
   %ec = icmp eq i64 %iv, %loop.count
   br i1 %ec, label %exit, label %loop.header

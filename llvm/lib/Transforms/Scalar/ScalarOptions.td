@@ -445,6 +445,8 @@ defm : ValueField<"unroll-threshold-aggressive", "unsigned", "300",
   "Threshold (max size of unrolled loop) to use in aggressive (O3) optimizations">;
 defm : ValueField<"unroll-threshold-default", "unsigned", "150",
   "Default threshold (max size of unrolled loop), used in all but O3 optimizations">;
+defm : BoolField<"use-prepare-for-lto-for-costing", "false",
+  "Use PrepareForLTO when estimating loop unrolling costs">;
 
 // LoopVersioningLICM.cpp
 // Threshold minimum allowed percentage for possible invariant instructions in a

@@ -19,6 +19,7 @@
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
@@ -612,12 +613,51 @@ bool InstructionsState::isAddSubOrFNegLikeOp() const {
   return isAddSubLikeOp() || getOpcode() == Instruction::FNeg;
 }
 
+InstructionsState
+InstructionsState::getOrLikeSelect(ArrayRef<Value *> VL,
+                                   function_ref<bool(Value *)> IsRdxOp) {
+  SelectInst *Main = nullptr;
+  SelectInst *Fallback = nullptr;
+  for (Value *V : VL) {
+    auto *Sel = dyn_cast<SelectInst>(V);
+    if (!Sel)
+      return invalid();
+
+    bool HasZeroFalseValue = match(Sel->getFalseValue(), m_Zero());
+    if (IsRdxOp(Sel)) {
+      if (HasZeroFalseValue)
+        return invalid();
+      continue;
+    }
+    if (HasZeroFalseValue) {
+      if (!Fallback)
+        Fallback = Sel;
+      continue;
+    }
+    // Only the main op can keep a non-zero false value.
+    if (Main)
+      return invalid();
+    Main = Sel;
+  }
+  SelectInst *MainOp = Main ? Main : Fallback;
+  if (!MainOp)
+    return invalid();
+  InstructionsState S(MainOp, MainOp, /*HasCopyables=*/true);
+  S.HasOrLikeSelectCopyables = true;
+  return S;
+}
+
 bool InstructionsState::isCopyableElement(Value *V) const {
   assert(valid() && "InstructionsState is invalid.");
   if (!HasCopyables)
     return false;
   if (isAltShuffle())
     return false;
+  // Only the main select keeps a non-zero false value in the reduction.
+  if (HasOrLikeSelectCopyables) {
+    auto *SI = dyn_cast<SelectInst>(V);
+    return SI && SI != MainOp && !match(SI->getFalseValue(), m_Zero());
+  }
   auto *I = dyn_cast<Instruction>(V);
   // Copyable lanes of a cast node are limited to constants representable as
   // the cast of a source-type constant.
@@ -884,9 +924,12 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
   Intrinsic::ID BaseID = 0;
   SmallVector<VFInfo, 4> BaseMappings;
   if (auto *CallBase = dyn_cast<CallInst>(MainOp)) {
+    if (CallBase->isMustTailCall())
+      return InstructionsState::invalid();
     BaseID = getVectorIntrinsicIDForCall(CallBase, &TLI);
     BaseMappings = VFDatabase(*CallBase).getMappings(*CallBase);
-    if (!isTriviallyVectorizable(BaseID) && BaseMappings.empty())
+    if (!isTriviallyVectorizable(BaseID) && BaseMappings.empty() &&
+        !TLI.getScalarizedMappingInfo(*CallBase))
       return InstructionsState::invalid();
   }
   bool AnyPoison = InstCnt != VL.size();
@@ -987,6 +1030,8 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
         if (!LI->isSimple() || !BaseLI->isSimple())
           return InstructionsState::invalid();
       } else if (auto *Call = dyn_cast<CallInst>(I)) {
+        if (Call->isMustTailCall())
+          return InstructionsState::invalid();
         auto *CallBase = cast<CallInst>(MainOp);
         Intrinsic::ID ID = getVectorIntrinsicIDForCall(Call, &TLI);
         Intrinsic::ID Equivalent = isEquivalentIntrinsicID(ID, BaseID);
@@ -1003,7 +1048,7 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
           return InstructionsState::invalid();
         if (ID != BaseID && Equivalent == Intrinsic::not_intrinsic)
           return InstructionsState::invalid();
-        if (!ID) {
+        if (!ID && !BaseMappings.empty()) {
           SmallVector<VFInfo, 4> Mappings =
               VFDatabase(*Call).getMappings(*Call);
           if (Mappings.size() != BaseMappings.size() ||

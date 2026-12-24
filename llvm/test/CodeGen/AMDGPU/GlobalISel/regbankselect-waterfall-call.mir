@@ -44,7 +44,7 @@ body: |
     ; CHECK-NEXT: .3:
     ; CHECK-NEXT: successors: %bb.4(0x80000000)
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $exec = S_MOV_B64_term [[S_MOV_B64_]]
+    ; CHECK-NEXT: $exec = S_MOV_B64 [[S_MOV_B64_]]
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: .4:
     ; CHECK-NEXT: S_SETPC_B64_return undef $sgpr2_sgpr3
@@ -98,7 +98,7 @@ body: |
     ; CHECK-NEXT: .3:
     ; CHECK-NEXT: successors: %bb.4(0x80000000)
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $exec = S_MOV_B64_term [[S_MOV_B64_]]
+    ; CHECK-NEXT: $exec = S_MOV_B64 [[S_MOV_B64_]]
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: .4:
     ; CHECK-NEXT: S_SETPC_B64_return undef $sgpr2_sgpr3
@@ -152,7 +152,7 @@ body: |
     ; CHECK-NEXT: .3:
     ; CHECK-NEXT: successors: %bb.4(0x80000000)
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $exec = S_MOV_B64_term [[S_MOV_B64_]]
+    ; CHECK-NEXT: $exec = S_MOV_B64 [[S_MOV_B64_]]
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: .4:
     ; CHECK-NEXT: S_SETPC_B64_return undef $sgpr2_sgpr3
@@ -206,7 +206,7 @@ body: |
     ; CHECK-NEXT: .3:
     ; CHECK-NEXT: successors: %bb.4(0x80000000)
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: $exec = S_MOV_B64_term [[S_MOV_B64_]]
+    ; CHECK-NEXT: $exec = S_MOV_B64 [[S_MOV_B64_]]
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: .4:
     ; CHECK-NEXT: S_SETPC_B64_return undef $sgpr2_sgpr3

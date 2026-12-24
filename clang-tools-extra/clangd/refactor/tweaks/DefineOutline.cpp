@@ -166,7 +166,7 @@ getFunctionSourceAfterReplacements(const FunctionDecl *FD,
     Source.insert(0, "inline ");
   if (!TemplatePrefix.empty())
     Source.insert(0, TemplatePrefix);
-  if (!FD->hasBody() && !FD->isExplicitlyDefaulted()) {
+  if (!FD->doesThisDeclarationHaveABody() && !FD->isExplicitlyDefaulted()) {
     Source.pop_back(); // The semicolon finishing the declaration.
     Source += " {";
     if (!FD->getReturnType()->isVoidType())
@@ -549,7 +549,7 @@ struct InsertionAnchor {
 // initializers.
 SourceRange getDeletionRange(const FunctionDecl *FD,
                              const syntax::TokenBuffer &TokBuf) {
-  if (!FD->hasBody()) {
+  if (!FD->doesThisDeclarationHaveABody()) {
     if (!FD->isExplicitlyDefaulted())
       return {};
 
@@ -644,7 +644,8 @@ public:
       return false;
 
     // Bail out if a definition exists somewhere else.
-    if (!Source->hasBody() && !Source->isExplicitlyDefaulted()) {
+    if (!Source->doesThisDeclarationHaveABody() &&
+        !Source->isExplicitlyDefaulted()) {
       // Check AST first.
       if (Source->getDefinition())
         return false;

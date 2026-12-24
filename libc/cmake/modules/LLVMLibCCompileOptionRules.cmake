@@ -189,6 +189,10 @@ function(_get_compile_options_from_config output_var)
     libc_add_definition(config_options "LIBC_MATH_USE_SYSTEM_FENV")
   endif()
 
+  if(LIBC_CONF_MATH_UNDERFLOW_BOUNDARY AND NOT "${LIBC_CONF_MATH_UNDERFLOW_BOUNDARY}" STREQUAL "LIBC_MATH_UNDERFLOW_BOUNDARY_DEFAULT")
+    libc_add_definition(config_options "LIBC_MATH_UNDERFLOW_BOUNDARY=${LIBC_CONF_MATH_UNDERFLOW_BOUNDARY}")
+  endif()
+
   if(LIBC_CONF_CTYPE_SMALLER_ASCII)
     libc_add_definition(config_options "LIBC_COPT_CTYPE_SMALLER_ASCII")
   endif()

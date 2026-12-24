@@ -41,7 +41,7 @@ Error adoptFD(int FD) {
   auto CS = ConnectionSpec::parse("socket:adopt=" + std::to_string(FD));
   if (!CS)
     return CS.takeError();
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   return R.connect(*CS, S, BootstrapInfo(S));
 }
 

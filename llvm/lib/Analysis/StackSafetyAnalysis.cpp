@@ -766,9 +766,23 @@ FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
   return nullptr;
 }
 
+// Whether the parameter accesses of the callee GV can be used by the callers:
+// it has to be a definition that is not replaced with another one at link or
+// load time.
+bool isEligibleCallee(const GlobalValue *GV) {
+  if (getAnalysisOptions(GV->getContext()).stack_safety_use_exact_definition)
+    return GV->hasExactDefinition();
+  // Intentionally allow non-interposable ODR / available_externally
+  // definitions (same predicate as inlining). Unlike general IPO, StackSafety
+  // only elides sanitizer/tagging checks, so derefinement from a differently
+  // optimized copy cannot miscompile valid code, while rejecting ODR callees
+  // significantly reduces coverage on C++ code.
+  return !GV->isDeclaration() && !GV->isInterposable();
+}
+
 const Function *findCalleeInModule(const GlobalValue *GV) {
   while (GV) {
-    if (GV->isDeclaration() || GV->isInterposable() || !GV->isDSOLocal())
+    if (!isEligibleCallee(GV))
       return nullptr;
     if (const Function *F = dyn_cast<Function>(GV))
       return F;

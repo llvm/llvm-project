@@ -15,7 +15,6 @@ body:             |
     ; CHECK: liveins: $vgpr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: DBG_VALUE $sgpr0, $noreg
-    ; CHECK-NEXT: $sgpr2 = S_MOV_B32 $exec_lo
     ; CHECK-NEXT: V_CMPX_LT_F32_nosdst_e64 0, 953267991, 2, $vgpr0, 0, implicit-def $exec, implicit $mode, implicit $exec
     ; CHECK-NEXT: S_ENDPGM 0
     renamable $sgpr0 = V_CMP_LT_F32_e64 0, 953267991, 2, $vgpr0, 0, implicit $mode, implicit $exec

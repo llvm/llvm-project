@@ -15,7 +15,6 @@
 #define LLVM_LIBC_SRC___SUPPORT_FILE_FILE_IMPL_H
 
 #include "hdr/errno_macros.h"
-#include "hdr/func/realloc.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/stdio_macros.h"
 #include "hdr/types/char32_t.h"
@@ -156,11 +155,8 @@ FileIOResult FileImpl<Platform>::write_unlocked_impl(const void *data,
 
   const auto *bytes = static_cast<const uint8_t *>(data);
   switch (bufmode) {
-  case BufMode::NONE: {
-    size_t ret_val = write_unlocked_nbf(bytes, len);
-    flush_unlocked();
-    return ret_val;
-  }
+  case BufMode::NONE:
+    return write_unlocked_nbf(bytes, len);
   case BufMode::FULL:
     return write_unlocked_fbf(bytes, len);
   case BufMode::LINE:
@@ -177,8 +173,9 @@ FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
     const size_t write_size = pos;
     FileIOResult write_result = platform_write(this, buf, write_size);
     pos = 0; // Buffer is now empty so reset pos to the beginning.
-    // If less bytes were written than expected, then an error occurred.
-    if (write_result < write_size) {
+    // If an error occurred or fewer bytes were written than expected,
+    // stop before writing data.
+    if (write_result.has_error() || write_result.value < write_size) {
       err = true;
       // No bytes from data were written, so return 0.
       return {0, write_result.error};
@@ -186,7 +183,7 @@ FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
   }
 
   FileIOResult write_result = platform_write(this, data, len);
-  if (write_result < len)
+  if (write_result.has_error() || write_result.value < len)
     err = true;
   return write_result;
 }
@@ -296,20 +293,20 @@ FileIOResult FileImpl<Platform>::write_unlocked_lbf(const uint8_t *data,
   cpp::span<const uint8_t> remainder(
       static_cast<const uint8_t *>(data) + split_point, len - split_point);
 
-  size_t written = 0;
-
-  written = write_unlocked_nbf(primary.data(), primary.size());
-  if (written < primary.size()) {
+  FileIOResult primary_result =
+      write_unlocked_nbf(primary.data(), primary.size());
+  if (primary_result.has_error() || primary_result.value < primary.size()) {
     err = true;
-    return written;
+    return primary_result;
   }
+  size_t written = primary_result.value;
 
-  flush_unlocked();
-
-  written += write_unlocked_fbf(remainder.data(), remainder.size());
-  if (written < len) {
+  FileIOResult remainder_result =
+      write_unlocked_fbf(remainder.data(), remainder.size());
+  written += remainder_result.value;
+  if (remainder_result.has_error() || written < len) {
     err = true;
-    return written;
+    return {written, remainder_result.error};
   }
 
   return len;
@@ -337,7 +334,16 @@ FileIOResult FileImpl<Platform>::read_unlocked_impl(void *data, size_t len) {
     return {0, EBADF};
   }
 
-  prev_op = FileOp::READ;
+  if (prev_op != FileOp::READ) {
+    if (prev_op == FileOp::WRITE && pos > 0) {
+      int flush_err = flush_unlocked();
+      if (flush_err != 0)
+        return {0, flush_err};
+    }
+    pos = 0;
+    read_limit = 0;
+    prev_op = FileOp::READ;
+  }
 
   auto *bytes = static_cast<uint8_t *>(data);
   switch (bufmode) {
@@ -560,7 +566,7 @@ template <typename Platform> int FileImpl<Platform>::flush_unlocked() {
     FileIOResult buf_result = platform_write(this, buf, pos);
     if (buf_result.has_error() || buf_result.value < pos) {
       err = true;
-      return buf_result.error;
+      return buf_result.has_error() ? buf_result.error : EIO;
     }
     pos = 0;
   } else if (prev_op == FileOp::READ) {
@@ -624,8 +630,6 @@ template <typename Platform> int FileImpl<Platform>::close() {
 
 template <typename Platform>
 int FileImpl<Platform>::set_buffer(void *buffer, size_t size, int buffer_mode) {
-  // We do not need to lock the file as this method should be called before
-  // other operations are performed on the file.
   if (buffer != nullptr && size == 0)
     return EINVAL;
 
@@ -637,41 +641,65 @@ int FileImpl<Platform>::set_buffer(void *buffer, size_t size, int buffer_mode) {
   // whatever mode was asked for.
   BufMode new_mode = size == 0 ? BufMode::NONE : *parsed_mode;
 
+  uint8_t *new_buf = nullptr;
   if (buffer == nullptr && new_mode != BufMode::NONE) {
     // We exclude the case of new_mode == BufMode::NONE in this branch
     // because we don't need to allocate a buffer in such a case.
     if (LIBC_UNLIKELY(exceeds_max_buffer_size(size)))
       return ENOMEM;
-    if (own_buf) {
-      // This is one of the places where a C allocation function is used
-      // as C++ does not have an equivalent of realloc.
-      buf = reinterpret_cast<uint8_t *>(realloc(buf, size));
-      if (buf == nullptr)
-        return ENOMEM;
-    } else {
-      AllocChecker ac;
-      buf = new (ac) uint8_t[size];
-      if (!ac)
-        return ENOMEM;
-      own_buf = true;
-    }
-    bufsize = static_cast<uint32_t>(size);
-    // TODO: Handle allocation failures.
-  } else {
-    if (own_buf)
-      delete buf;
-    if (new_mode != BufMode::NONE) {
-      buf = static_cast<uint8_t *>(buffer);
-      bufsize = clamp_buffer_size(size);
-    } else {
-      // We don't need any buffer.
-      buf = nullptr;
-      bufsize = 0;
-    }
-    own_buf = false;
+    AllocChecker ac;
+    new_buf = new (ac) uint8_t[size];
+    if (!ac)
+      return ENOMEM;
   }
-  bufmode = new_mode;
-  adjust_buf();
+
+  uint8_t *old_buf = nullptr;
+  int flush_err = 0;
+  {
+    FileLock lock(this);
+    // Flush any buffered data before replacing or freeing the existing buffer.
+    // Rewind unread input directly so seek failures (e.g., ESPIPE on a pipe)
+    // abort the buffer change instead of discarding buffered bytes.
+    if (prev_op == FileOp::READ && read_limit > pos) {
+      auto seek_res =
+          platform_seek(this, -static_cast<off_t>(read_limit - pos), SEEK_CUR);
+      if (!seek_res.has_value())
+        flush_err = seek_res.error();
+      else
+        pos = read_limit = 0;
+    } else {
+      flush_err = flush_unlocked();
+    }
+    if (flush_err == 0) {
+      if (own_buf)
+        old_buf = buf;
+      if (new_buf != nullptr) {
+        buf = new_buf;
+        bufsize = static_cast<uint32_t>(size);
+        own_buf = true;
+      } else if (new_mode != BufMode::NONE) {
+        buf = static_cast<uint8_t *>(buffer);
+        bufsize = clamp_buffer_size(size);
+        own_buf = false;
+      } else {
+        // We don't need any buffer.
+        buf = nullptr;
+        bufsize = 0;
+        own_buf = false;
+      }
+      bufmode = new_mode;
+      adjust_buf();
+    }
+  }
+
+  if (flush_err != 0) {
+    if (new_buf != nullptr)
+      delete[] new_buf;
+    return flush_err;
+  }
+
+  if (old_buf != nullptr)
+    delete[] old_buf;
   return 0;
 }
 

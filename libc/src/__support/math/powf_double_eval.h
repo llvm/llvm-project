@@ -18,6 +18,7 @@
 #include "src/__support/CPP/optional.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
@@ -228,7 +229,7 @@ check_exact_boundary(float x, float y, uint64_t sign,
          << DoubleBits::FRACTION_LEN) |
         sign);
     double exact_d = static_cast<double>(exact_m) * scale;
-    return static_cast<float>(exact_d);
+    return fputil::cast<float>(exact_d);
   }
   return cpp::nullopt;
 }
@@ -292,8 +293,9 @@ LIBC_INLINE_VAR constexpr double POWF_EXP2_COEFFS[8] = {
 //      k = round(z),
 //      f = z - k in [-0.5, 0.5].
 // 3. 2^f is evaluated using a degree-7 polynomial.
-//    Absorbing +-ERR into the constant term 1.0 +- ERR of the final FMA allows
-//    computing the upper and lower bounds for Ziv's rounding test in parallel.
+//    Pre-scaling f and (1.0 +- ERR) by signed (-1)^sign * 2^k computes the
+//    upper and lower bounds for Ziv's rounding test in parallel with the final
+//    sign already applied.
 // 4. If upper == lower in single precision, return upper.
 // 5. If Ziv's test fails, fall back to check_exact_boundary and powf_accurate
 //    (DoubleDouble / 128-entry table).
@@ -406,33 +408,31 @@ LIBC_INLINE float powf(float x, float y) {
     double r_d = pp * exp2_k;
     return static_cast<float>(r_d);
 #else // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+    // Combined fast-pass error on 2^f is < 1.68 * 2^-39 for all rounding modes
+    // (the denormal path with FMA is the largest); use 0x1.cp-39
+    // (= 1.75 * 2^-39) for Ziv's rounding test. Pre-scaling by signed exp2_k
+    // ensures the rounding test accounts for sign under directed rounding and
+    // overlaps with the polynomial evaluation.
+    constexpr double ERR = 0x1.cp-39;
+    constexpr double C_HI = 1.0 + ERR;
+    constexpr double C_LO = 1.0 - ERR;
+    double f_scaled = f * exp2_k;
+    double c_hi = C_HI * exp2_k;
+    double c_lo = C_LO * exp2_k;
 #ifdef LIBC_TARGET_CPU_HAS_FMA
-    // Absorbing +-ERR into 1.0 computes both bounds using two parallel FMAs.
-    constexpr double ERR = 0x1.5p-39;
-    double pp_hi = fputil::multiply_add(f, poly, 1.0 + ERR);
-    double pp_lo = fputil::multiply_add(f, poly, 1.0 - ERR);
-    double r_d = pp_hi * exp2_k;
+    double r_hi = fputil::multiply_add(f_scaled, poly, c_hi);
+    double r_lo = fputil::multiply_add(f_scaled, poly, c_lo);
 #else  // !LIBC_TARGET_CPU_HAS_FMA
-    // Without FMA, compute unbiased pp = f * poly + 1.0 directly.
-    double pp = fputil::multiply_add(f, poly, 1.0);
-    double r_d = pp * exp2_k;
+    double fp = f_scaled * poly;
+    double r_hi = fp + c_hi;
+    double r_lo = fp + c_lo;
 #endif // LIBC_TARGET_CPU_HAS_FMA
 
-    float res = static_cast<float>(r_d);
-
-    // Since 2^k is an exact power of 2, testing if the bounds round to the same
-    // float is equivalent to testing the fully scaled bounds.
-#ifdef LIBC_TARGET_CPU_HAS_FMA
-    float upper = static_cast<float>(pp_hi);
-    float lower = static_cast<float>(pp_lo);
-#else  // !LIBC_TARGET_CPU_HAS_FMA
-    constexpr double ERR = 0x1.5p-39;
-    float upper = static_cast<float>(pp + ERR);
-    float lower = static_cast<float>(pp - ERR);
-#endif // LIBC_TARGET_CPU_HAS_FMA
+    float upper = static_cast<float>(r_hi);
+    float lower = static_cast<float>(r_lo);
 
     if (LIBC_LIKELY(upper == lower))
-      return res;
+      return upper;
 
     // Accurate fallback when Ziv's test fails:
 #ifndef LIBC_MATH_HAS_SMALL_TABLES
@@ -442,7 +442,7 @@ LIBC_INLINE float powf(float x, float y) {
 #endif // !LIBC_MATH_HAS_SMALL_TABLES
 
     double r_dd = powf_accurate(x, y, e_x, sign);
-    res = static_cast<float>(r_dd);
+    float res = static_cast<float>(r_dd);
     if (LIBC_UNLIKELY(FloatBits(res).is_inf()))
       return fputil::set_overflow<float>(out_sign);
     return res;
@@ -478,7 +478,7 @@ LIBC_INLINE float powf(float x, float y) {
   // rounding according to the current rounding mode.
   double denorm_bias = cpp::bit_cast<double>(0x39e0'0000'0000'0000ULL | sign);
 
-  constexpr double ERR = 0x1.5p-39;
+  constexpr double ERR = 0x1.cp-39;
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA
   // Absorbing +-ERR into 1.0 computes both bounds using two parallel FMAs.
@@ -499,27 +499,39 @@ LIBC_INLINE float powf(float x, float y) {
     if (LIBC_UNLIKELY(u_hi == denorm_bias))
       return fputil::set_underflow<float>(out_sign);
 
-    float res = static_cast<float>(u_hi - denorm_bias);
+    double u_unbiased = u_hi - denorm_bias;
+    float res = static_cast<float>(u_unbiased);
     if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
-#ifdef LIBC_TARGET_CPU_HAS_FMA
-      double pp = fputil::multiply_add(f, poly, 1.0);
-#endif // LIBC_TARGET_CPU_HAS_FMA
-      if (static_cast<float>(pp) < 1.0f)
-        fputil::raise_underflow_except_if_required<float>();
+      // Only |res| == min_normal (2^-126) can have an exact value below
+      // min_normal; fall through to powf_accurate to resolve signed 24-bit
+      // (after-rounding) and exact (before-rounding) underflow boundaries.
+      if (FloatBits(res).abs().uintval() > FloatBits::min_normal().uintval())
+        return res;
+    } else {
+      fputil::set_errno_if_required(ERANGE);
+      fputil::raise_underflow_except_if_required<float>();
       return res;
     }
-
-    fputil::set_errno_if_required(ERANGE);
-    fputil::raise_underflow_except_if_required<float>();
-    return res;
   }
 
   // Ziv's test failed for denormal input, fall back to accurate pass.
   double r_dd = powf_accurate(x, y, e_x, sign);
-  float res = static_cast<float>(r_dd);
+  float res = fputil::cast<float>(r_dd);
   if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
-    if (static_cast<float>(r_dd * 0x1.0p126) < 1.0f)
+    // res rounded up to min_normal (2^-126); check 24-bit unbounded rounding
+    // (after-rounding) vs exact value < 2^-126 (before-rounding):
+    bool underflow;
+    if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING) {
+      double r_scaled = r_dd * 0x1.0p126;
+      float r_scaled_f = static_cast<float>(r_scaled);
+      underflow = (FloatBits(r_scaled_f).abs().get_val() < 1.0f);
+    } else {
+      underflow = (DoubleBits(r_dd).abs().get_val() < 0x1.0p-126);
+    }
+    if (underflow) {
+      fputil::set_errno_if_required(ERANGE);
       fputil::raise_underflow_except_if_required<float>();
+    }
     return res;
   }
   fputil::set_errno_if_required(ERANGE);

@@ -54,7 +54,8 @@ static RTLIB::Libcall GetFPLibCall(EVT VT,
 //  Convert Float Results to Integer
 //===----------------------------------------------------------------------===//
 
-void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo) {
+void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo,
+                                         SDValue Root) {
   LLVM_DEBUG(dbgs() << "Soften float result " << ResNo << ": "; N->dump(&DAG));
   SDValue R = SDValue();
 
@@ -79,9 +80,9 @@ void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo) {
     case ISD::FCANONICALIZE:
       R = SoftenFloatRes_FCANONICALIZE(N); break;
     case ISD::STRICT_FMINNUM:
-    case ISD::FMINNUM:     R = SoftenFloatRes_FMINNUM(N); break;
+    case ISD::FMINNUM:     R = SoftenFloatRes_FMINNUM(N, Root); break;
     case ISD::STRICT_FMAXNUM:
-    case ISD::FMAXNUM:     R = SoftenFloatRes_FMAXNUM(N); break;
+    case ISD::FMAXNUM:     R = SoftenFloatRes_FMAXNUM(N, Root); break;
     case ISD::FMINIMUMNUM:    R = SoftenFloatRes_FMINIMUMNUM(N); break;
     case ISD::FMAXIMUMNUM:    R = SoftenFloatRes_FMAXIMUMNUM(N); break;
     case ISD::FMINIMUM:    R = SoftenFloatRes_FMINIMUM(N); break;
@@ -130,7 +131,9 @@ void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo) {
     case ISD::FP_EXTEND:   R = SoftenFloatRes_FP_EXTEND(N); break;
     case ISD::STRICT_FP_ROUND:
     case ISD::FP_ROUND:    R = SoftenFloatRes_FP_ROUND(N); break;
+    case ISD::STRICT_FP16_TO_FP:
     case ISD::FP16_TO_FP:  R = SoftenFloatRes_FP16_TO_FP(N); break;
+    case ISD::STRICT_BF16_TO_FP:
     case ISD::BF16_TO_FP:  R = SoftenFloatRes_BF16_TO_FP(N); break;
     case ISD::STRICT_FPOW:
     case ISD::FPOW:        R = SoftenFloatRes_FPOW(N); break;
@@ -227,7 +230,8 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_Unary(SDNode *N, RTLIB::Libcall LC) {
   return Tmp.first;
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC,
+                                                SDValue TailCallRoot) {
   bool IsStrict = N->isStrictFPOpcode();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
   unsigned Offset = IsStrict ? 1 : 0;
@@ -240,11 +244,30 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC) {
   if (LCImpl == RTLIB::Unsupported)
     return SoftenFloatRes_NoLibcall(N, NVT);
   TargetLowering::MakeLibCallOptions CallOptions;
+  SDValue TailChain = DAG.getEntryNode();
+  if (TailCallRoot && TailCallRoot.hasOneUse() && !IsStrict &&
+      !DAG.hasSwiftErrorArg() &&
+      N->getValueType(0).getTypeForEVT(*DAG.getContext()) ==
+          DAG.getMachineFunction().getFunction().getReturnType() &&
+      TLI.isInTailCallPosition(DAG, N, TailChain)) {
+    CallOptions.IsTailCall = true;
+    Chain = TailChain;
+  }
   EVT OpsVT[2] = { N->getOperand(0 + Offset).getValueType(),
                    N->getOperand(1 + Offset).getValueType() };
   CallOptions.setTypeListBeforeSoften(OpsVT, N->getValueType(0));
   std::pair<SDValue, SDValue> Tmp =
       TLI.makeLibCall(DAG, LCImpl, NVT, Ops, CallOptions, SDLoc(N), Chain);
+  if (CallOptions.IsTailCall && !Tmp.second) {
+    // LowerCallTo sets the DAG root for tail calls. During type legalization
+    // the return has not been legalized and its sole user is the root handle.
+    SDValue TailCall = DAG.getRoot();
+    AnalyzeNewValue(TailCall);
+    DAG.ReplaceAllUsesOfValueWith(TailCallRoot, TailCall);
+    DAG.setRoot(SDValue());
+    // The old return's value is dead but its users still need legalization.
+    return DAG.getPOISON(NVT);
+  }
   if (IsStrict)
     ReplaceValueWith(SDValue(N, 1), Tmp.second);
   return Tmp.first;
@@ -359,16 +382,16 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FCANONICALIZE(SDNode *N) {
   return BitConvertToInteger(Mul);
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM(SDNode *N) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_FMINNUM(SDNode *N, SDValue Root) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_Binary(N, RTLIB::getFMIN(N->getValueType(0)));
+  return SoftenFloatRes_Binary(N, RTLIB::getFMIN(N->getValueType(0)), Root);
 }
 
-SDValue DAGTypeLegalizer::SoftenFloatRes_FMAXNUM(SDNode *N) {
+SDValue DAGTypeLegalizer::SoftenFloatRes_FMAXNUM(SDNode *N, SDValue Root) {
   if (SDValue SelCC = TLI.createSelectForFMINNUM_FMAXNUM(N, DAG))
     return SoftenFloatRes_SELECT_CC(SelCC.getNode());
-  return SoftenFloatRes_Binary(N, RTLIB::getFMAX(N->getValueType(0)));
+  return SoftenFloatRes_Binary(N, RTLIB::getFMAX(N->getValueType(0)), Root);
 }
 
 SDValue DAGTypeLegalizer::SoftenFloatRes_FMINIMUMNUM(SDNode *N) {
@@ -582,10 +605,8 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP_EXTEND(SDNode *N) {
     }
   }
 
-  if (Op.getValueType() == MVT::bf16) {
-    // FIXME: Need ReplaceValueWith on chain in strict case
+  if (Op.getValueType() == MVT::bf16)
     return SoftenFloatRes_BF16_TO_FP(N);
-  }
 
   RTLIB::Libcall LC = RTLIB::getFPEXT(Op.getValueType(), N->getValueType(0));
   if (LC == RTLIB::UNKNOWN_LIBCALL) {
@@ -610,20 +631,27 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP_EXTEND(SDNode *N) {
 // FIXME: Should we just use 'normal' FP_EXTEND / FP_TRUNC instead of special
 // nodes?
 SDValue DAGTypeLegalizer::SoftenFloatRes_FP16_TO_FP(SDNode *N) {
+  bool IsStrict = N->isStrictFPOpcode();
   EVT MidVT = TLI.getTypeToTransformTo(*DAG.getContext(), MVT::f32);
-  SDValue Op = N->getOperand(0);
+  SDValue Chain = IsStrict ? N->getOperand(0) : SDValue();
+  SDValue Op = N->getOperand(IsStrict ? 1 : 0);
   TargetLowering::MakeLibCallOptions CallOptions;
-  EVT OpsVT[1] = { N->getOperand(0).getValueType() };
+  EVT OpsVT[1] = {Op.getValueType()};
   CallOptions.setTypeListBeforeSoften(OpsVT, N->getValueType(0));
-  SDValue Res32 = TLI.makeLibCall(DAG, RTLIB::FPEXT_F16_F32, MidVT, Op,
-                                  CallOptions, SDLoc(N)).first;
-  if (N->getValueType(0) == MVT::f32)
-    return Res32;
+  std::pair<SDValue, SDValue> Tmp = TLI.makeLibCall(
+      DAG, RTLIB::FPEXT_F16_F32, MidVT, Op, CallOptions, SDLoc(N), Chain);
 
-  EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
-  RTLIB::Libcall LC = RTLIB::getFPEXT(MVT::f32, N->getValueType(0));
-  assert(LC != RTLIB::UNKNOWN_LIBCALL && "Unsupported FP_EXTEND!");
-  return TLI.makeLibCall(DAG, LC, NVT, Res32, CallOptions, SDLoc(N)).first;
+  if (N->getValueType(0) != MVT::f32) {
+    EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
+    RTLIB::Libcall LC = RTLIB::getFPEXT(MVT::f32, N->getValueType(0));
+    assert(LC != RTLIB::UNKNOWN_LIBCALL && "Unsupported FP_EXTEND!");
+    Tmp = TLI.makeLibCall(DAG, LC, NVT, Tmp.first, CallOptions, SDLoc(N),
+                          IsStrict ? Tmp.second : SDValue());
+  }
+
+  if (IsStrict)
+    ReplaceValueWith(SDValue(N, 1), Tmp.second);
+  return Tmp.first;
 }
 
 // FIXME: Should we just use 'normal' FP_EXTEND / FP_TRUNC instead of special
@@ -631,13 +659,18 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP16_TO_FP(SDNode *N) {
 SDValue DAGTypeLegalizer::SoftenFloatRes_BF16_TO_FP(SDNode *N) {
   assert(N->getValueType(0) == MVT::f32 &&
          "Can only soften BF16_TO_FP with f32 result");
+  bool IsStrict = N->isStrictFPOpcode();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), MVT::f32);
-  SDValue Op = N->getOperand(0);
+  SDValue Op = N->getOperand(IsStrict ? 1 : 0);
   SDLoc DL(N);
   Op = DAG.getNode(ISD::ANY_EXTEND, DL, NVT,
                    DAG.getNode(ISD::BITCAST, DL, MVT::i16, Op));
   SDValue Res = DAG.getNode(ISD::SHL, DL, NVT, Op,
                             DAG.getShiftAmountConstant(16, NVT, DL));
+  // As in the non-strict case, this does not quiet signaling NaNs or raise
+  // exceptions, so the chain passes through.
+  if (IsStrict)
+    ReplaceValueWith(SDValue(N, 1), N->getOperand(0));
   return Res;
 }
 

@@ -35,7 +35,7 @@ LIBC_INLINE float hardware_nearest_integer(float x) {
   return vget_lane_f32(vrndn_f32(vdup_n_f32(x)), 0);
 #else
   float result;
-  __asm__ __volatile__("frintn %s0, %s1\n\t" : "=w"(result) : "w"(x));
+  asm("frintn %s0, %s1\n\t" : "=w"(result) : "w"(x));
   return result;
 #endif
 }
@@ -45,7 +45,7 @@ LIBC_INLINE double hardware_nearest_integer(double x) {
   return vget_lane_f64(vrndn_f64(vdup_n_f64(x)), 0);
 #else
   double result;
-  __asm__ __volatile__("frintn %d0, %d1\n\t" : "=w"(result) : "w"(x));
+  asm("frintn %d0, %d1\n\t" : "=w"(result) : "w"(x));
   return result;
 #endif
 }
