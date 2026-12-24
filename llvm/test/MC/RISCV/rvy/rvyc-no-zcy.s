@@ -11,7 +11,7 @@
 
 /// RV32Y + Zca + Zcf (no Zcy):
 // RUN: llvm-mc --triple=riscv32 --mattr=+zca,+zcf,+f,+experimental-y \
-// RUN:   --riscv-no-aliases --show-encoding --show-inst %t/rv32-zcf.s \
+// RUN:   --riscv-no-aliases --show-encoding --show-inst=compact %t/rv32-zcf.s \
 // RUN:   | FileCheck %t/rv32-zcf.s --check-prefixes=ZCF,ZCF-ASM
 // RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+zca,+zcf,+f,+experimental-y \
 // RUN:   --riscv-add-build-attributes %t/rv32-zcf.s \
@@ -20,7 +20,7 @@
 
 /// RV32Y + Zca + Zclsd (no Zcy):
 // RUN: llvm-mc --triple=riscv32 --mattr=+zca,+zclsd,+zilsd,+experimental-y \
-// RUN:   --riscv-no-aliases --show-encoding --show-inst %t/rv32-zclsd.s \
+// RUN:   --riscv-no-aliases --show-encoding --show-inst=compact %t/rv32-zclsd.s \
 // RUN:   | FileCheck %t/rv32-zclsd.s --check-prefixes=ZCLSD,ZCLSD-ASM
 // RUN: llvm-mc --filetype=obj --triple=riscv32 --mattr=+zca,+zclsd,+zilsd,+experimental-y \
 // RUN:   --riscv-add-build-attributes %t/rv32-zclsd.s \
@@ -29,7 +29,7 @@
 
 /// RV64Y + Zca + Zcd (no Zcy):
 // RUN: llvm-mc --triple=riscv64 --mattr=+zca,+zcd,+d,+experimental-y \
-// RUN:   --riscv-no-aliases --show-encoding --show-inst %t/rv64-zcd.s \
+// RUN:   --riscv-no-aliases --show-encoding --show-inst=compact %t/rv64-zcd.s \
 // RUN:   | FileCheck %t/rv64-zcd.s --check-prefixes=ZCD,ZCD-ASM
 // RUN: llvm-mc --filetype=obj --triple=riscv64 --mattr=+zca,+zcd,+d,+experimental-y \
 // RUN:   --riscv-add-build-attributes %t/rv64-zcd.s \
@@ -63,112 +63,56 @@ c.sysp a0, 0(sp)
 /// uses capability base pointers:
 c.lw a0, 0(a1)
 // ZCF: c.lw	a0, 0(a1)
-// ZCF-ASM-SAME: # encoding: [0x88,0x41]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] C_LW{{$}}
-// ZCF-ASM-NEXT: #  <MCOperand Reg:X10>
-// ZCF-ASM-NEXT: #  <MCOperand Reg:X11_Y>
-// ZCF-ASM-NEXT: #  <MCOperand Imm:0>>
+// ZCF-ASM-SAME: # encoding: [0x88,0x41], inst: C_LW(reg:X10, reg:X11_Y, imm:0)
 ly a0, 0(a1)
 // ZCF-NEXT: ly	a0, 0(a1)
-// ZCF-ASM-SAME: # encoding: [0x7b,0x95,0x05,0x00]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] LY{{$}}
+// ZCF-ASM-SAME: # encoding: [0x7b,0x95,0x05,0x00], inst: LY(reg:X10_Y, reg:X11_Y, imm:0)
 sy a0, 0(sp)
-// ZCF: sy	a0, 0(sp)
-// ZCF-ASM-SAME: # encoding: [0x7b,0x20,0xa1,0x00]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] SY{{$}}
+// ZCF-NEXT: sy	a0, 0(sp)
+// ZCF-ASM-SAME: # encoding: [0x7b,0x20,0xa1,0x00], inst: SY(reg:X10_Y, reg:X2_Y, imm:0)
 flw fa0, 4(a1)
-// ZCF: c.flw	fa0, 4(a1)
-// ZCF-ASM-SAME: # encoding: [0xc8,0x61]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] C_FLW{{$}}
-// ZCF-ASM-NEXT: #  <MCOperand Reg:F10_F>
-// ZCF-ASM-NEXT: #  <MCOperand Reg:X11_Y>
-// ZCF-ASM-NEXT: #  <MCOperand Imm:4>>
+// ZCF-NEXT: c.flw	fa0, 4(a1)
+// ZCF-ASM-SAME: # encoding: [0xc8,0x61], inst: C_FLW(reg:F10_F, reg:X11_Y, imm:4)
 fsw fa0, 4(a1)
 // ZCF-NEXT: c.fsw	fa0, 4(a1)
-// ZCF-ASM-SAME: # encoding: [0xc8,0xe1]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] C_FSW{{$}}
-// ZCF-ASM-NEXT: #  <MCOperand Reg:F10_F>
-// ZCF-ASM-NEXT: #  <MCOperand Reg:X11_Y>
-// ZCF-ASM-NEXT: #  <MCOperand Imm:4>>
+// ZCF-ASM-SAME: # encoding: [0xc8,0xe1], inst: C_FSW(reg:F10_F, reg:X11_Y, imm:4)
 flw fa0, 4(sp)
 // ZCF-NEXT: c.flwsp	fa0, 4(sp)
-// ZCF-ASM-SAME: # encoding: [0x12,0x65]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] C_FLWSP{{$}}
-// ZCF-ASM-NEXT: #  <MCOperand Reg:F10_F>
-// ZCF-ASM-NEXT: #  <MCOperand Reg:X2_Y>
-// ZCF-ASM-NEXT: #  <MCOperand Imm:4>>
+// ZCF-ASM-SAME: # encoding: [0x12,0x65], inst: C_FLWSP(reg:F10_F, reg:X2_Y, imm:4)
 fsw fa0, 4(sp)
 // ZCF-NEXT: c.fswsp	fa0, 4(sp)
-// ZCF-ASM-SAME: # encoding: [0x2a,0xe2]
-// ZCF-ASM-NEXT: # <MCInst #[[#]] C_FSWSP{{$}}
-// ZCF-ASM-NEXT: #  <MCOperand Reg:F10_F>
-// ZCF-ASM-NEXT: #  <MCOperand Reg:X2_Y>
-// ZCF-ASM-NEXT: #  <MCOperand Imm:4>>
+// ZCF-ASM-SAME: # encoding: [0x2a,0xe2], inst: C_FSWSP(reg:F10_F, reg:X2_Y, imm:4)
 
 //--- rv32-zclsd.s
 ld a0, 8(a2)
 // ZCLSD: c.ld	a0, 8(a2)
-// ZCLSD-ASM-SAME: # encoding: [0x08,0x66]
-// ZCLSD-ASM-NEXT: # <MCInst #[[#]] C_LD_RV32{{$}}
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X10_X11>
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X12_Y>
-// ZCLSD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCLSD-ASM-SAME: # encoding: [0x08,0x66], inst: C_LD_RV32(reg:X10_X11, reg:X12_Y, imm:8)
 sd a0, 8(a2)
 // ZCLSD-NEXT: c.sd	a0, 8(a2)
-// ZCLSD-ASM-SAME: # encoding: [0x08,0xe6]
-// ZCLSD-ASM-NEXT: # <MCInst #[[#]] C_SD_RV32{{$}}
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X10_X11>
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X12_Y>
-// ZCLSD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCLSD-ASM-SAME: # encoding: [0x08,0xe6], inst: C_SD_RV32(reg:X10_X11, reg:X12_Y, imm:8)
 ld a0, 8(sp)
 // ZCLSD-NEXT: c.ldsp	a0, 8(sp)
-// ZCLSD-ASM-SAME: # encoding: [0x22,0x65]
-// ZCLSD-ASM-NEXT: # <MCInst #[[#]] C_LDSP_RV32{{$}}
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X10_X11>
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X2_Y>
-// ZCLSD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCLSD-ASM-SAME: # encoding: [0x22,0x65], inst: C_LDSP_RV32(reg:X10_X11, reg:X2_Y, imm:8)
 sd a0, 8(sp)
 // ZCLSD-NEXT: c.sdsp	a0, 8(sp)
-// ZCLSD-ASM-SAME: # encoding: [0x2a,0xe4]
-// ZCLSD-ASM-NEXT: # <MCInst #[[#]] C_SDSP_RV32{{$}}
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X10_X11>
-// ZCLSD-ASM-NEXT: #  <MCOperand Reg:X2_Y>
-// ZCLSD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCLSD-ASM-SAME: # encoding: [0x2a,0xe4], inst: C_SDSP_RV32(reg:X10_X11, reg:X2_Y, imm:8)
 
 //--- rv64-zcd.s
 ly a0, 0(a1)
 // ZCD: ly	a0, 0(a1)
-// ZCD-ASM-SAME: # encoding: [0x7b,0x95,0x05,0x00]
-// ZCD-ASM-NEXT: # <MCInst #[[#]] LY{{$}}
+// ZCD-ASM-SAME: # encoding: [0x7b,0x95,0x05,0x00], inst: LY(reg:X10_Y, reg:X11_Y, imm:0)
 sy a0, 0(sp)
-// ZCD: sy	a0, 0(sp)
-// ZCD-ASM-SAME: # encoding: [0x7b,0x20,0xa1,0x00]
-// ZCD-ASM-NEXT: # <MCInst #[[#]] SY{{$}}
+// ZCD-NEXT: sy	a0, 0(sp)
+// ZCD-ASM-SAME: # encoding: [0x7b,0x20,0xa1,0x00], inst: SY(reg:X10_Y, reg:X2_Y, imm:0)
 fld fa0, 8(a1)
-// ZCD: c.fld	fa0, 8(a1)
-// ZCD-ASM-SAME: # encoding: [0x88,0x25]
-// ZCD-ASM-NEXT: # <MCInst #[[#]] C_FLD{{$}}
-// ZCD-ASM-NEXT: #  <MCOperand Reg:F10_D>
-// ZCD-ASM-NEXT: #  <MCOperand Reg:X11_Y>
-// ZCD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCD-NEXT: c.fld	fa0, 8(a1)
+// ZCD-ASM-SAME: # encoding: [0x88,0x25], inst: C_FLD(reg:F10_D, reg:X11_Y, imm:8)
 fsd fa0, 8(a1)
 // ZCD-NEXT: c.fsd	fa0, 8(a1)
-// ZCD-ASM-SAME: # encoding: [0x88,0xa5]
-// ZCD-ASM-NEXT: # <MCInst #[[#]] C_FSD{{$}}
-// ZCD-ASM-NEXT: #  <MCOperand Reg:F10_D>
-// ZCD-ASM-NEXT: #  <MCOperand Reg:X11_Y>
-// ZCD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCD-ASM-SAME: # encoding: [0x88,0xa5], inst: C_FSD(reg:F10_D, reg:X11_Y, imm:8)
 fld fa0, 8(sp)
 // ZCD-NEXT: c.fldsp	fa0, 8(sp)
-// ZCD-ASM-SAME: # encoding: [0x22,0x25]
-// ZCD-ASM-NEXT: # <MCInst #[[#]] C_FLDSP{{$}}
-// ZCD-ASM-NEXT: #  <MCOperand Reg:F10_D>
-// ZCD-ASM-NEXT: #  <MCOperand Reg:X2_Y>
-// ZCD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCD-ASM-SAME: # encoding: [0x22,0x25], inst: C_FLDSP(reg:F10_D, reg:X2_Y, imm:8)
 fsd fa0, 8(sp)
 // ZCD-NEXT: c.fsdsp	fa0, 8(sp)
-// ZCD-ASM-SAME: # encoding: [0x2a,0xa4]
-// ZCD-ASM-NEXT: # <MCInst #[[#]] C_FSDSP{{$}}
-// ZCD-ASM-NEXT: #  <MCOperand Reg:F10_D>
-// ZCD-ASM-NEXT: #  <MCOperand Reg:X2_Y>
-// ZCD-ASM-NEXT: #  <MCOperand Imm:8>>
+// ZCD-ASM-SAME: # encoding: [0x2a,0xa4], inst: C_FSDSP(reg:F10_D, reg:X2_Y, imm:8)
