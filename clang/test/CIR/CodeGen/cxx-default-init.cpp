@@ -69,7 +69,7 @@ struct ZeroInit {
 // LLVM:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // LLVM:   store i32 0, ptr %[[P_B]]
 // LLVM:   %[[ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 12
-// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
+// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // LLVM:   store ptr %[[ARR_BEGIN]], ptr %[[ITER]]
 // LLVM:   %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR_BEGIN]], i64 16
 // LLVM:   br label %[[LOOP_BODY:.*]]
@@ -183,7 +183,7 @@ struct ValueInit {
 // LLVM:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // LLVM:   store i32 3, ptr %[[P_B]]
 // LLVM:   %[[ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 12
-// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
+// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // LLVM:   store i32 4, ptr %[[ARR_BEGIN]]
 // LLVM:   %[[ARR_1:.*]] = getelementptr inbounds i8, ptr %[[ARR_BEGIN]], i64 4
 // LLVM:   store i32 5, ptr %[[ARR_1]]

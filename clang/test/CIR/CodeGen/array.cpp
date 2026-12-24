@@ -325,7 +325,7 @@ void func6() {
 // LLVM:  %[[VAR:.*]] = alloca i32, align 4
 // LLVM:  %[[ARR:.*]] = alloca [2 x i32], align 4
 // LLVM:  store i32 4, ptr %[[VAR]], align 4
-// LLVM:  %[[ELE_0:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
+// LLVM:  %[[ELE_0:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
 // LLVM:  %[[TMP:.*]] = load i32, ptr %[[VAR]], align 4
 // LLVM:  store i32 %[[TMP]], ptr %[[ELE_0]], align 4
 // LLVM:  %[[ELE_1:.*]] = getelementptr inbounds i8, ptr %[[ELE_0]], i64 4

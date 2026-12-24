@@ -60,7 +60,7 @@ void init_vec_using_initalizer_list() {
 // LLVM:   %[[VEC_ADDR:.*]] = alloca %struct.Vector, align 1
 // LLVM:   %[[AGG_ADDR:.*]] = alloca %"class.std::initializer_list<int>", align 8
 // LLVM:   %[[INIT_LIST_ADDR:.*]] = alloca [3 x i32], align 4
-// LLVM:   %[[INIT_LIST_PTR:.*]] = getelementptr i8, ptr %[[INIT_LIST_ADDR]], i64 0
+// LLVM:   %[[INIT_LIST_PTR:.*]] = getelementptr inbounds i8, ptr %[[INIT_LIST_ADDR]], i64 0
 // LLVM:   store i32 0, ptr %[[INIT_LIST_PTR]], align 4
 // LLVM:   %[[ELEM_1_PTR:.*]] = getelementptr inbounds i8, ptr %[[INIT_LIST_PTR]], i64 4
 // LLVM:   store i32 1, ptr %[[ELEM_1_PTR]], align 4
