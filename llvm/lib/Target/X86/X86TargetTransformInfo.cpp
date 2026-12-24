@@ -8313,10 +8313,20 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCost(
   };
 
   static const CostTblEntry SSSE3InterleavedLoadTbl[] = {
+      {2, MVT::v2i8, 2},    // (load 4i8 and) deinterleave into 2 x 2i8
+      {2, MVT::v4i8, 2},    // (load 8i8 and) deinterleave into 2 x 4i8
+      {2, MVT::v8i8, 2},    // (load 16i8 and) deinterleave into 2 x 8i8
+
       {2, MVT::v4i16, 2},   // (load 8i16 and) deinterleave into 2 x 4i16
   };
 
   static const CostTblEntry SSE2InterleavedLoadTbl[] = {
+      {2, MVT::v2i8, 4},    // (load 4i8 and) deinterleave into 2 x 2i8
+      {2, MVT::v4i8, 4},    // (load 8i8 and) deinterleave into 2 x 4i8
+      {2, MVT::v8i8, 4},    // (load 16i8 and) deinterleave into 2 x 8i8
+      {2, MVT::v16i8, 6},   // (load 32i8 and) deinterleave into 2 x 16i8
+      {2, MVT::v32i8, 12},  // (load 64i8 and) deinterleave into 2 x 32i8
+
       {2, MVT::v2i16, 2},   // (load 4i16 and) deinterleave into 2 x 2i16
       {2, MVT::v4i16, 7},   // (load 8i16 and) deinterleave into 2 x 4i16
 
