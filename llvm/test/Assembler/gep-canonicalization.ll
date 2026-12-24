@@ -53,3 +53,23 @@ define ptr @test_zero_indices(ptr %p) {
   %gep = getelementptr i8, ptr %p
   ret ptr %gep
 }
+
+define ptr @test_vscale(ptr %p, i64 %idx) {
+; CHECK-LABEL: define ptr @test_vscale(
+; CHECK-SAME: ptr [[P:%.*]], i64 [[IDX:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    [[TMP2:%.*]] = mul i64 [[TMP1]], [[IDX]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [16 x i8], ptr [[P]], i64 [[TMP2]]
+; CHECK-NEXT:    [[TMP3:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    [[TMP4:%.*]] = mul i64 [[TMP3]], [[IDX]]
+; CHECK-NEXT:    [[GEP2:%.*]] = getelementptr [8 x i8], ptr [[GEP]], i64 [[TMP4]]
+; CHECK-NEXT:    ret ptr [[GEP2]]
+;
+  %gep = getelementptr <vscale x 4 x i32>, ptr %p, i64 %idx
+  %gep2 = getelementptr <vscale x 2 x i32>, ptr %gep, i64 %idx
+  ret ptr %gep2
+}
+
+;.
+; CHECK: attributes #[[ATTR0:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+;.
