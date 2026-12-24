@@ -18,6 +18,7 @@
 
 #include <cerrno>
 #include <charconv>
+#include <system_error>
 #include <sys/socket.h>
 
 using namespace orc_rt;
