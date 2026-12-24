@@ -53,10 +53,6 @@ static cl::opt<RegAllocType, false, RegAllocTypeParser>
              cl::desc("Register allocator to use for new pass manager"),
              cl::Hidden, cl::init(RegAllocType::Unset));
 
-static cl::opt<bool>
-    DebugPM("debug-pass-manager", cl::Hidden,
-            cl::desc("Print pass management debugging information"));
-
 bool LLCDiagnosticHandler::handleDiagnostics(const DiagnosticInfo &DI) {
   DiagnosticHandler::handleDiagnostics(DI);
   if (DI.getKind() == llvm::DK_SrcMgr) {
@@ -107,7 +103,8 @@ int llvm::compileModuleWithNewPM(
   Opt.DisableVerify = VK != VerifierKind::InputOutput;
   if (VK == VerifierKind::EachPass)
     Opt.VerifyMachineCode = MachineVerifierMode::Each;
-  Opt.DebugPM = DebugPM;
+  Opt.DebugPM =
+      getDebugPassManagerOptions(Context.getLibraryOptions()).has_value();
   Opt.RegAlloc = RegAlloc;
 
   MachineModuleInfo MMI(Target.get());

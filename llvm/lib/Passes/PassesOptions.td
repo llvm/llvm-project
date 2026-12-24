@@ -102,6 +102,10 @@ defm : OptionalBoolField<"force-new-pm-codegen",
   "Whether to force the NewPM on/off. Not setting the option will default to what the target prefers">;
 
 // StandardInstrumentations.cpp
+defm : BoolOrEnumField<"debug-pass-manager", "DebugLogging",
+  "DebugLogging::None", "quiet,verbose",
+  ["DebugLogging::Quiet", "DebugLogging::Verbose"], "DebugLogging::Normal",
+  "DebugLogging::None", "Print pass management debugging information">;
 // An option that determines the colour used for elements that are only in the
 // after part. Must be a colour named in appendix J of
 // https://graphviz.org/pdf/dotguide.pdf

@@ -90,7 +90,11 @@ static Error runCodeGenPipelineNewPM(TargetMachine &TM, Module &M,
   PB.registerMachineFunctionAnalyses(MFAM);
   PB.crossRegisterProxies(LAM, FAM, CGAM, MAM, &MFAM);
 
-  StandardInstrumentations SI(M.getContext(), /*DebugLogging=*/false);
+  std::optional<PrintPassOptions> DebugPM =
+      getDebugPassManagerOptions(M.getContext().getLibraryOptions());
+  StandardInstrumentations SI(M.getContext(), DebugPM.has_value(),
+                              /*VerifyEach=*/false,
+                              DebugPM.value_or(PrintPassOptions()));
   SI.registerCallbacks(PIC, &MAM);
 
   Error BuildPipelineError = TM.buildCodeGenPipeline(
