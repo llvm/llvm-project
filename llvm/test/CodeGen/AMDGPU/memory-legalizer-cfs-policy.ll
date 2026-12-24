@@ -898,3 +898,71 @@ entry:
   store i32 %val, ptr addrspace(1) %out, align 4
   ret void
 }
+
+define amdgpu_kernel void @global_volatile_load_cfs_64B(ptr addrspace(1) %in, ptr addrspace(1) %out) {
+; GFX13-LABEL: global_volatile_load_cfs_64B:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
+; GFX13-NEXT:    v_mov_b32_e32 v0, 0
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    global_load_b32 v1, v0, s[0:1] scope:SCOPE_SYS cfs:CFS_64B
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:    global_store_b32 v0, v1, s[2:3]
+; GFX13-NEXT:    s_endpgm
+entry:
+  %val = load volatile i32, ptr addrspace(1) %in, align 4, !amdgpu.cfs !{i32 2}
+  store i32 %val, ptr addrspace(1) %out, align 4
+  ret void
+}
+
+define amdgpu_kernel void @global_volatile_store_cfs_64B(ptr addrspace(1) %out, i32 %val) {
+; GFX13-LABEL: global_volatile_store_cfs_64B:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_load_b96 s[0:2], s[4:5], 0x24 nv
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s2
+; GFX13-NEXT:    global_store_b32 v0, v1, s[0:1] scope:SCOPE_SYS cfs:CFS_64B
+; GFX13-NEXT:    s_wait_storecnt 0x0
+; GFX13-NEXT:    s_endpgm
+entry:
+  store volatile i32 %val, ptr addrspace(1) %out, align 4, !amdgpu.cfs !{i32 2}
+  ret void
+}
+
+define amdgpu_kernel void @global_atomicrmw_acquire_cfs_64B(ptr addrspace(1) %out, ptr addrspace(1) %inout, i32 %val) {
+; GFX13-LABEL: global_atomicrmw_acquire_cfs_64B:
+; GFX13:       ; %bb.0: ; %entry
+; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
+; GFX13-NEXT:    s_load_b32 s4, s[4:5], 0x34 nv
+; GFX13-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
+; GFX13-NEXT:    s_mov_b32 s6, exec_lo
+; GFX13-NEXT:    s_mov_b32 s5, exec_lo
+; GFX13-NEXT:    ; implicit-def: $vgpr1
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX13-NEXT:    v_cmpx_eq_u32_e32 0, v0
+; GFX13-NEXT:    s_cbranch_execz .LBB40_2
+; GFX13-NEXT:  ; %bb.1:
+; GFX13-NEXT:    s_bcnt1_i32_b32 s6, s6
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    s_mul_i32 s6, s4, s6
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v2, s6
+; GFX13-NEXT:    global_atomic_add_u32 v1, v1, v2, s[2:3] th:TH_ATOMIC_RETURN scope:SCOPE_DEV cfs:CFS_64B
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:    global_inv scope:SCOPE_DEV
+; GFX13-NEXT:    s_wait_loadcnt 0x0
+; GFX13-NEXT:  .LBB40_2:
+; GFX13-NEXT:    s_or_b32 exec_lo, exec_lo, s5
+; GFX13-NEXT:    s_wait_kmcnt 0x0
+; GFX13-NEXT:    v_readfirstlane_b32 s2, v1
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX13-NEXT:    v_mad_co_u64_u32 v[0:1], null, s4, v0, s[2:3]
+; GFX13-NEXT:    v_mov_b32_e32 v1, 0
+; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1]
+; GFX13-NEXT:    s_endpgm
+entry:
+  %old = atomicrmw add ptr addrspace(1) %inout, i32 %val syncscope("agent") acquire, !amdgpu.cfs !{i32 2}
+  store i32 %old, ptr addrspace(1) %out, align 4
+  ret void
+}
