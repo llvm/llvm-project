@@ -92,20 +92,27 @@ bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
   // For pointer constants derived from PredicateInfo, the constant may have
   // different provenance. Take this into account during constant pointer
   // propagation.
-  if (V->getType()->isPointerTy()) {
-    const auto &LV = getLatticeValueFor(V);
-    if (LV.mayHaveDifferentProvenance()) {
-      const DataLayout &DL = getDataLayout();
-      bool Changed = V->replaceUsesWithIf(Const, [&](Use &U) {
-        bool CanReplace = canReplacePointersInUseIfEqual(U, Const, DL);
-        if (CanReplace)
-          LLVM_DEBUG(dbgs() << "  Constant pointer: " << *Const << " = " << *V
-                            << '\n');
-        return CanReplace;
-      });
-      return Changed;
-    }
+  auto MayHaveDifferentProvenance = [](const ValueLatticeElement &LV) {
+    return LV.mayHaveDifferentProvenance();
+  };
+  if (V->getType()->isPointerTy() &&
+      MayHaveDifferentProvenance(getLatticeValueFor(V))) {
+    const DataLayout &DL = getDataLayout();
+    bool Changed = V->replaceUsesWithIf(Const, [&](Use &U) {
+      bool CanReplace = canReplacePointersInUseIfEqual(U, Const, DL);
+      if (CanReplace)
+        LLVM_DEBUG(dbgs() << "  Constant pointer: " << *Const << " = " << *V
+                          << '\n');
+      return CanReplace;
+    });
+    return Changed;
   }
+
+  // Similarly, do not replace an aggregate if any of its elements is a pointer
+  // constant that may have different provenance.
+  if (V->getType()->isStructTy() &&
+      any_of(getStructLatticeValueFor(V), MayHaveDifferentProvenance))
+    return false;
 
   LLVM_DEBUG(dbgs() << "  Constant: " << *Const << " = " << *V << '\n');
 

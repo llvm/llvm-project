@@ -229,7 +229,8 @@ define { ptr } @maybe_different_ptr_prov_aggregate(ptr %p) {
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], @arr
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[IF:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[IF]]:
-; CHECK-NEXT:    ret { ptr } { ptr @arr }
+; CHECK-NEXT:    [[INSERT:%.*]] = insertvalue { ptr } poison, ptr [[P]], 0
+; CHECK-NEXT:    ret { ptr } [[INSERT]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    call void @llvm.trap()
 ; CHECK-NEXT:    unreachable
