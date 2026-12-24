@@ -28,12 +28,15 @@
 
 #include "polly/CodeGen/IslAst.h"
 #include "polly/CodeGen/CodeGeneration.h"
+#include "polly/CodeGen/LoopGenerators.h"
 #include "polly/DependenceInfo.h"
 #include "polly/Options.h"
 #include "polly/ScopDetection.h"
 #include "polly/ScopInfo.h"
 #include "polly/Support/GICHelper.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/Function.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
@@ -47,8 +50,11 @@
 #include "isl/set.h"
 #include "isl/union_map.h"
 #include "isl/val.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
+#include <optional>
+#include <string>
 
 #include "polly/Support/PollyDebug.h"
 #define DEBUG_TYPE "polly-ast"
@@ -174,26 +180,30 @@ static std::string getBrokenReductionsStr(const isl::ast_node &Node) {
 /// Callback executed for each for node in the ast in order to print it.
 static isl_printer *cbPrintFor(__isl_take isl_printer *Printer,
                                __isl_take isl_ast_print_options *Options,
-                               __isl_keep isl_ast_node *Node, void *) {
-  isl::pw_aff DD =
-      IslAstInfo::getMinimalDependenceDistance(isl::manage_copy(Node));
-  const std::string BrokenReductionsStr =
-      getBrokenReductionsStr(isl::manage_copy(Node));
+                               __isl_keep isl_ast_node *Node, void *User) {
+  isl::ast_node For = isl::manage_copy(Node);
+  isl::pw_aff DD = IslAstInfo::getMinimalDependenceDistance(For);
+  const std::string BrokenReductionsStr = getBrokenReductionsStr(For);
   const std::string KnownParallelStr = "#pragma known-parallel";
   const std::string DepDisPragmaStr = "#pragma minimal dependence distance: ";
   const std::string SimdPragmaStr = "#pragma simd";
-  const std::string OmpPragmaStr = "#pragma omp parallel for";
 
   if (!DD.is_null())
     Printer = printLine(Printer, DepDisPragmaStr, DD.get());
 
-  if (IslAstInfo::isInnermostParallel(isl::manage_copy(Node)))
+  if (IslAstInfo::isInnermostParallel(For))
     Printer = printLine(Printer, SimdPragmaStr + BrokenReductionsStr);
 
-  if (IslAstInfo::isExecutedInParallel(isl::manage_copy(Node)))
-    Printer = printLine(Printer, OmpPragmaStr);
-  else if (IslAstInfo::isOutermostParallel(isl::manage_copy(Node)))
+  if (IslAstInfo::isExecutedInParallel(For)) {
+    unsigned IndexBits = *static_cast<const unsigned *>(User);
+    auto Collapse = IslAstInfo::getLoopsToCollapse(For, IndexBits);
+    std::string OmpPragma = "#pragma omp parallel for";
+    if (!Collapse.Loops.empty())
+      OmpPragma += " collapse(" + std::to_string(Collapse.Loops.size()) + ")";
+    Printer = printLine(Printer, OmpPragma);
+  } else if (IslAstInfo::isOutermostParallel(For)) {
     Printer = printLine(Printer, KnownParallelStr + BrokenReductionsStr);
+  }
 
   return isl_ast_node_for_print(Node, Printer, Options);
 }
@@ -643,6 +653,88 @@ bool IslAstInfo::isExecutedInParallel(const isl::ast_node &Node) {
   return isOutermostParallel(Node) && !isReductionParallel(Node);
 }
 
+/// Describe a rectangular loop whose iteration count can be decided at compile
+/// time. Use arbitrary-precision arithmetic before checking the runtime width.
+static std::optional<IslAstInfo::CollapsedLoop>
+getCollapsibleLoop(const isl::ast_node_for &For) {
+  IslAstInfo::IslAstUserPayload *Payload = IslAstInfo::getNodePayload(For);
+  // isParallel() only reports outermost and innermost parallel loops. The
+  // payload also records independence for intermediate dimensions.
+  if (!Payload || !Payload->IsParallel || Payload->IsReductionParallel ||
+      (Payload->IsInnermost && !PollyParallelForce))
+    return std::nullopt;
+
+  isl::ast_expr Lower = For.init();
+  isl::ast_expr Step = For.inc();
+  isl::ast_expr Cond = For.cond();
+  if (!Cond.isa<isl::ast_expr_op>())
+    return std::nullopt;
+  isl_ast_expr_op_type Predicate = isl_ast_expr_get_op_type(Cond.get());
+  if (Predicate != isl_ast_op_lt && Predicate != isl_ast_op_le)
+    return std::nullopt;
+
+  isl::ast_expr LHS = Cond.get_op_arg(0);
+  isl::ast_expr Upper = Cond.get_op_arg(1);
+  if (!Lower.isa<isl::ast_expr_int>() || !Step.isa<isl::ast_expr_int>() ||
+      !Upper.isa<isl::ast_expr_int>() || !LHS.isa<isl::ast_expr_id>() ||
+      LHS.get_id().get() != For.iterator().get_id().get())
+    return std::nullopt;
+
+  auto FitsInI64 = [](const isl::val &Val) {
+    APInt Int = APIntFromVal(Val);
+    return Int.isSignedIntN(64) && Int.isNegative() == Val.is_neg().is_true();
+  };
+  isl::val LowerVal = Lower.get_val();
+  isl::val StepVal = Step.get_val();
+  isl::val UpperVal = Upper.get_val();
+  if (!StepVal.is_pos().is_true() || !FitsInI64(LowerVal) ||
+      !FitsInI64(StepVal) || !FitsInI64(UpperVal))
+    return std::nullopt;
+
+  if (Predicate == isl_ast_op_lt)
+    UpperVal = UpperVal.sub(isl::val(For.ctx(), 1));
+  isl::val Count =
+      UpperVal.sub(LowerVal).div(StepVal).floor().add(isl::val(For.ctx(), 1));
+  // The largest offset used to reconstruct the iterator must also fit.
+  if (!Count.is_pos().is_true() || !FitsInI64(Count.sub(1).mul(StepVal)))
+    return std::nullopt;
+  APInt CountInt = APIntFromVal(Count);
+  if (CountInt.getActiveBits() > 63)
+    return std::nullopt;
+
+  return IslAstInfo::CollapsedLoop{For, APIntFromVal(LowerVal).getSExtValue(),
+                                   APIntFromVal(StepVal).getSExtValue(),
+                                   CountInt.getZExtValue()};
+}
+
+IslAstInfo::CollapsedLoopNest
+IslAstInfo::getLoopsToCollapse(isl::ast_node Node, unsigned IndexBits) {
+  // Zero lets the runtime choose the team size.
+  if (PollyNumThreads <= 0)
+    return {};
+
+  // The OpenMP counter and its exclusive upper bound must fit a signed index.
+  uint64_t MaxTripCount =
+      APInt::getSignedMaxValue(std::min(64u, IndexBits)).getZExtValue();
+  CollapsedLoopNest Nest;
+  while (Nest.TripCount < static_cast<uint64_t>(PollyNumThreads)) {
+    if (!Node.isa<isl::ast_node_for>())
+      break;
+
+    std::optional<CollapsedLoop> Loop =
+        getCollapsibleLoop(Node.as<isl::ast_node_for>());
+    if (!Loop || Loop->TripCount > MaxTripCount / Nest.TripCount)
+      break;
+
+    Nest.TripCount *= Loop->TripCount;
+    Nest.Loops.push_back(*Loop);
+    Node = Loop->Node.body();
+  }
+  if (Nest.Loops.size() < 2)
+    return {};
+  return Nest;
+}
+
 isl::union_map IslAstInfo::getSchedule(const isl::ast_node &Node) {
   IslAstUserPayload *Payload = getNodePayload(Node);
   return Payload ? Payload->Build.get_schedule() : isl::union_map();
@@ -761,7 +853,9 @@ void IslAstInfo::print(raw_ostream &OS) {
   if (PrintAccesses)
     Options =
         isl_ast_print_options_set_print_user(Options, cbPrintUser, nullptr);
-  Options = isl_ast_print_options_set_print_for(Options, cbPrintFor, nullptr);
+  unsigned IndexBits = F.getDataLayout().getPointerSizeInBits();
+  Options =
+      isl_ast_print_options_set_print_for(Options, cbPrintFor, &IndexBits);
 
   isl_printer *P = isl_printer_to_str(S.getIslCtx().get());
   P = isl_printer_set_output_format(P, ISL_FORMAT_C);
