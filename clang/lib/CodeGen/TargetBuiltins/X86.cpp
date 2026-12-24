@@ -683,7 +683,7 @@ Value *CodeGenFunction::EmitX86CpuSupports(ArrayRef<StringRef> FeatureStrs) {
 }
 
 llvm::Value *
-CodeGenFunction::EmitX86CpuSupports(std::array<uint32_t, 4> FeatureMask) {
+CodeGenFunction::EmitX86CpuSupports(ArrayRef<uint32_t> FeatureMask) {
   Value *Result = Builder.getTrue();
   if (FeatureMask[0] != 0) {
     // Matching the struct layout from the compiler-rt/libgcc structure that is
@@ -714,11 +714,12 @@ CodeGenFunction::EmitX86CpuSupports(std::array<uint32_t, 4> FeatureMask) {
     Result = Builder.CreateAnd(Result, Cmp);
   }
 
-  llvm::Type *ATy = llvm::ArrayType::get(Int32Ty, 3);
+  llvm::Type *ATy =
+      llvm::ArrayType::get(Int32Ty, llvm::X86::CpuSupportsMask().size() - 1);
   llvm::Constant *CpuFeatures2 =
       CGM.CreateRuntimeVariable(ATy, "__cpu_features2");
   cast<llvm::GlobalValue>(CpuFeatures2)->setDSOLocal(true);
-  for (int i = 1; i != 4; ++i) {
+  for (unsigned i = 1, E = FeatureMask.size(); i != E; ++i) {
     const uint32_t M = FeatureMask[i];
     if (!M)
       continue;
