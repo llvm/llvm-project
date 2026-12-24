@@ -272,3 +272,18 @@ func.func @distinct_objects(%arg: memref<?xf32>, %arg1: memref<?xf32>) attribute
   %0, %1 = memref.distinct_objects %arg, %arg1 {test.ptr = "distinct"} : memref<?xf32>, memref<?xf32>
   return
 }
+
+// -----
+
+// CHECK-LABEL: Testing : "loop_nested_break"
+// CHECK-DAG: func.region0#0 <-> func.region0#1: MayAlias
+// CHECK-DAG: loop#0 <-> func.region0#0: MayAlias
+// CHECK-DAG: loop#0 <-> func.region0#1: MayAlias
+func.func @loop_nested_break(%x: memref<?xf32>, %y: memref<?xf32>, %c: i1)
+    -> memref<?xf32> attributes {test.ptr = "func"} {
+  %r = scf.loop token(%l) iter_args(%a = %x) : memref<?xf32> -> memref<?xf32> {
+    scf.if %c { scf.break [%l] %y : memref<?xf32> }
+    scf.break [%l] %a : memref<?xf32>
+  } {test.ptr = "loop"}
+  return %r : memref<?xf32>
+}
