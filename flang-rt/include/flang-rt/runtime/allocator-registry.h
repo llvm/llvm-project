@@ -34,10 +34,12 @@ static RT_API_ATTRS void *MallocWrapper(std::size_t size,
   // std::malloc only guarantees alignof(std::max_align_t). When a larger
   // alignment is requested, an aligned allocation routine must be used.
   if (alignment > alignof(std::max_align_t)) {
-#if defined(__APPLE__)
+#if defined(__APPLE__) || (defined(__ANDROID__) && __ANDROID_API__ < 28)
     // std::aligned_alloc is only available on macOS 10.15 and newer, but
     // flang-rt is built with an older deployment target. posix_memalign is
-    // available on all supported macOS versions.
+    // available on all supported macOS versions. Likewise, on Android,
+    // aligned_alloc is only available from API 28, while posix_memalign
+    // is available at all API levels.
     void *ptr{nullptr};
     if (posix_memalign(&ptr, alignment, size) != 0) {
       return nullptr;

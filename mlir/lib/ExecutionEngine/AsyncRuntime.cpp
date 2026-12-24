@@ -259,8 +259,8 @@ extern "C" AsyncGroup *mlirAsyncRuntimeCreateGroup(int64_t size) {
 extern "C" void *mlirAsyncRuntimeAlignedAlloc(int64_t alignment, int64_t size) {
 #ifdef _WIN32
   return _aligned_malloc(size, alignment);
-#elif defined(__APPLE__)
-  // aligned_alloc was added in macOS 10.15.
+#elif defined(__APPLE__) || (defined(__ANDROID__) && __ANDROID_API__ < 28)
+  // aligned_alloc was added in macOS 10.15 and on Android in API 28.
   void *result = nullptr;
   (void)::posix_memalign(&result, alignment, size);
   return result;
