@@ -501,7 +501,8 @@ public:
     if (Instruction::isCast(Opcode)) {
       assert(!Mask && "Cast cannot be predicated");
       auto *VPI = new VPInstruction(Opcode, Operands, Flags, Metadata, DL,
-                                    UV->getName(), ResultTy, /*Attrs=*/{},
+                                    UV ? UV->getName() : "", ResultTy,
+                                    /*Attrs=*/{},
                                     /*GeneratesSingleScalar=*/true);
       VPI->setUnderlyingValue(UV);
       return VPI;

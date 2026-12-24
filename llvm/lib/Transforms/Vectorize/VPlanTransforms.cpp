@@ -1868,7 +1868,8 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
-               VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
+               VPWidenIntrinsicRecipe, VPWidenLoadRecipe, VPWidenCastRecipe>(
+              &R))
         continue;
       auto *RepR = dyn_cast<VPReplicateRecipe>(&R);
       if (RepR && (RepR->isSingleScalar() || RepR->isPredicated()))
@@ -1914,8 +1915,10 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       }
 
       // Skip recipes that aren't single scalars or have no underlying
-      // instruction to create a single-scalar recipe from.
-      if (!RepOrWidenR->getUnderlyingValue() ||
+      // instruction to create a single-scalar recipe from. Casts are narrowed
+      // to VPInstructions and do not need one.
+      if ((!RepOrWidenR->getUnderlyingValue() &&
+           !isa<VPWidenCastRecipe>(RepOrWidenR)) ||
           !vputils::isSingleScalar(RepOrWidenR))
         continue;
 
@@ -1967,7 +1970,7 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
           /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
-          RepOrWidenR->getUnderlyingInstr());
+          cast_or_null<Instruction>(RepOrWidenR->getUnderlyingValue()));
       Clone->insertBefore(RepOrWidenR);
       RepOrWidenR->replaceAllUsesWith(Clone);
       if (vputils::isDeadRecipe(*RepOrWidenR))
@@ -4928,6 +4931,18 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     auto *Member0 = InterleaveR->getStoredValues()[0];
     if (isAlreadyNarrow(Member0) &&
         all_of(InterleaveR->getStoredValues(), equal_to(Member0))) {
+      StoreGroups.push_back(InterleaveR);
+      continue;
+    }
+
+    // Recipes computed outside the loop regions, like narrowed casts of
+    // live-ins, are assembled into a BuildVector, as the operands of the
+    // wide recipes they replace would be.
+    if (!VFToOptimize->isScalable() &&
+        all_of(InterleaveR->getStoredValues(), [Member0](VPValue *V) {
+          return V->getDefiningRecipe() && V->isDefinedOutsideLoopRegions() &&
+                 V->getScalarType() == Member0->getScalarType();
+        })) {
       StoreGroups.push_back(InterleaveR);
       continue;
     }
