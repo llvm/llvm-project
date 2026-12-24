@@ -100,6 +100,10 @@ public:
     return m_external_symbol_resolver.FindSymbol(name, missing_weak);
   }
 
+  ExternalSymbolResolver &GetExternalSymbolResolver() {
+    return m_external_symbol_resolver;
+  }
+
   void GetStaticInitializers(std::vector<lldb::addr_t> &static_initializers);
 
   /// \class JittedFunction IRExecutionUnit.h

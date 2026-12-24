@@ -162,11 +162,12 @@ LibclangInvocationReporter::LibclangInvocationReporter(
     return;
 
   // Create a temporary file for the invocation log.
+  SmallString<256> TempModel;
+  TempModel = Path;
+  llvm::sys::path::append(TempModel, "libclang-%%%%%%%%%%%%");
   SmallString<256> TempPath;
-  TempPath = Path;
-  llvm::sys::path::append(TempPath, "libclang-%%%%%%%%%%%%");
   int FD;
-  if (llvm::sys::fs::createUniqueFile(TempPath, FD, TempPath,
+  if (llvm::sys::fs::createUniqueFile(TempModel, FD, TempPath,
                                       llvm::sys::fs::OF_Text))
     return;
   File = static_cast<std::string>(TempPath);

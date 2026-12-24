@@ -75,7 +75,8 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
   if (!Triple.isSPARC64()) {
     if (const char *Mode =
             llvm::StringSwitch<const char *>(CPU)
-                .Cases({"sparclite", "f934", "sparclite86x"}, "-Asparclite")
+                .Cases({"sparclite", "f930", "f934", "sparclite86x"},
+                       "-Asparclite")
                 .Cases({"sparclet", "tsc701"}, "-Asparclet")
                 .Default(nullptr))
       return Mode;
@@ -84,9 +85,15 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
   // Pick the architecture from the CPU's features and the -m flags that
   // change them, so that the assembler accepts everything the compiler
   // can emit.
+  // An unknown CPU is diagnosed elsewhere. Use the default CPU for the
+  // triple, so that it does not look like V7.
+  std::optional<llvm::StringMap<bool>> CPUFeatures =
+      llvm::Sparc::getSparcDefaultTargetFeatures(CPU);
+  if (!CPUFeatures)
+    CPUFeatures = llvm::Sparc::getSparcDefaultTargetFeatures(
+        llvm::Sparc::getNormalizedSparcTargetCPU(Triple, ""));
   llvm::StringMap<bool> Features =
-      llvm::Sparc::getSparcDefaultTargetFeatures(CPU).value_or(
-          llvm::StringMap<bool>());
+      CPUFeatures.value_or(llvm::StringMap<bool>());
   std::vector<StringRef> FlagFeatures;
   getSparcVISFeatures(Triple, Args, FlagFeatures);
   getSparcV8PlusFeatures(Triple, Args, FlagFeatures);
@@ -111,7 +118,7 @@ const char *sparc::getSparcAsmModeForCPU(StringRef Name, const ArgList &Args,
     return "-Aleon";
   if (Has("v8plus"))
     return "-Av8plus";
-  if (Has("soft-mul-div"))
+  if (!Has("v8"))
     return "-Av7";
   return "-Av8";
 }

@@ -53,15 +53,7 @@ void explicit_target_teams_distribute_parallel_for() {
 // CIR-HOST-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // tripCount = (10 - (0 - 1 + 1)) / 1 = 10, computed on the host and
 // passed in through host_eval.
-// CIR-HOST-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-HOST-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-HOST-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-HOST-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-HOST-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-HOST-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-HOST-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-HOST-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-HOST-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -106,15 +98,7 @@ void explicit_target_teams_distribute_parallel_for() {
 // CIR-DEVICE-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // The device has no host_eval operands, so it recomputes the same trip count
 // inside the region.
-// CIR-DEVICE-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-DEVICE-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-DEVICE-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-DEVICE-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-DEVICE-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -154,15 +138,7 @@ void target_teams_distribute_parallel_for() {
 // CIR-HOST-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // tripCount = (10 - (0 - 1 + 1)) / 1 = 10, computed on the host and
 // passed in through host_eval.
-// CIR-HOST-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-HOST-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-HOST-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-HOST-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-HOST-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-HOST-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-HOST-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-HOST-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-HOST-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -207,15 +183,7 @@ void target_teams_distribute_parallel_for() {
 // CIR-DEVICE-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // The device has no host_eval operands, so it recomputes the same trip count
 // inside the region.
-// CIR-DEVICE-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-DEVICE-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-DEVICE-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-DEVICE-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-DEVICE-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -256,15 +224,7 @@ void target_teams_split_distribute_parallel_for() {
 // CIR-HOST-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // tripCount = (10 - (0 - 1 + 1)) / 1 = 10, computed on the host and
 // passed in through host_eval.
-// CIR-HOST-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-HOST-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-HOST-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-HOST-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-HOST-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-HOST-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-HOST-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-HOST-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-HOST-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -309,15 +269,7 @@ void target_teams_split_distribute_parallel_for() {
 // CIR-DEVICE-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // The device has no host_eval operands, so it recomputes the same trip count
 // inside the region.
-// CIR-DEVICE-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-DEVICE-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-DEVICE-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-DEVICE-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-DEVICE-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -358,15 +310,7 @@ void target_split_teams_distribute_parallel_for() {
 // CIR-HOST-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // tripCount = (10 - (0 - 1 + 1)) / 1 = 10, computed on the host and
 // passed in through host_eval.
-// CIR-HOST-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-HOST-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-HOST-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-HOST-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-HOST-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-HOST-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-HOST-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-HOST-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-HOST-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-HOST-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -411,15 +355,7 @@ void target_split_teams_distribute_parallel_for() {
 // CIR-DEVICE-NEXT: %[[PRECOND:.*]] = cir.cmp lt %[[PRE_L]], %[[PRE_R]] : !s32i
 // The device has no host_eval operands, so it recomputes the same trip count
 // inside the region.
-// CIR-DEVICE-NEXT: %[[HI:.*]] = cir.const #cir.int<10> : !s32i
-// CIR-DEVICE-NEXT: %[[LO:.*]] = cir.const #cir.int<0> : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[LO_MINUS_STEP:.*]] = cir.sub nsw %[[LO]], %[[STEP_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[ONE_A:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[ADJ_LO:.*]] = cir.add nsw %[[LO_MINUS_STEP]], %[[ONE_A]] : !s32i
-// CIR-DEVICE-NEXT: %[[SPAN:.*]] = cir.sub nsw %[[HI]], %[[ADJ_LO]] : !s32i
-// CIR-DEVICE-NEXT: %[[STEP_B:.*]] = cir.const #cir.int<1> : !s32i
-// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.div %[[SPAN]], %[[STEP_B]] : !s32i
+// CIR-DEVICE-NEXT: %[[TRIPCOUNT_CIR:.*]] = cir.const #cir.int<10> : !s32i
 // CIR-DEVICE-NEXT: %[[TC_ZERO:.*]] = cir.const #cir.int<0> : !s32i
 // CIR-DEVICE-NEXT: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPCOUNT_CIR]] else %[[TC_ZERO]] : (!cir.bool, !s32i, !s32i) -> !s32i
 // CIR-DEVICE-NEXT: %[[ZERO_CIR:.*]] = cir.const #cir.int<0> : !s32i
@@ -453,7 +389,7 @@ void target_split_teams_distribute_parallel_for() {
 // three are checked separately for each path.
 // LLVM-HOST-LABEL: define {{.*}} void @explicit_target_teams_distribute_parallel_for(
 // LLVM-HOST:         %[[KARGS:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST:         %[[TRIPCOUNT_GEP:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS]], i32 0, i32 8
+// LLVM-HOST:         %[[TRIPCOUNT_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS]], i64 56
 // LLVM-HOST-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP]], align 8
 // LLVM-HOST:         call i32 @__tgt_target_kernel(
 // LLVM-HOST:         br i1 %{{.*}}, label %[[FAILED:[^,]+]], label %{{.*}}
@@ -462,7 +398,7 @@ void target_split_teams_distribute_parallel_for() {
 
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @target_teams_distribute_parallel_for(
 // LLVM-HOST-CIR:         %[[KARGS2:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS2]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS2]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP2]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED2:[^,]+]], label %{{.*}}
@@ -471,7 +407,7 @@ void target_split_teams_distribute_parallel_for() {
 
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @target_teams_split_distribute_parallel_for(
 // LLVM-HOST-CIR:         %[[KARGS3:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS3]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS3]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP3]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED3:[^,]+]], label %{{.*}}
@@ -480,7 +416,7 @@ void target_split_teams_distribute_parallel_for() {
 
 // LLVM-HOST-CIR-LABEL: define {{.*}} void @target_split_teams_distribute_parallel_for(
 // LLVM-HOST-CIR:         %[[KARGS4:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS4]], i32 0, i32 8
+// LLVM-HOST-CIR:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS4]], i64 56
 // LLVM-HOST-CIR-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP4]], align 8
 // LLVM-HOST-CIR:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-CIR:         br i1 %{{.*}}, label %[[FAILED4:[^,]+]], label %{{.*}}
@@ -559,7 +495,7 @@ void target_split_teams_distribute_parallel_for() {
 
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @target_teams_distribute_parallel_for(
 // LLVM-HOST-OGCG:         %[[KARGS2:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS2]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP2:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS2]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP2]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED2:[^,]+]], label %{{.*}}
@@ -626,7 +562,7 @@ void target_split_teams_distribute_parallel_for() {
 
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @target_teams_split_distribute_parallel_for(
 // LLVM-HOST-OGCG:         %[[KARGS3:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS3]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP3:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS3]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP3]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED3:[^,]+]], label %{{.*}}
@@ -693,7 +629,7 @@ void target_split_teams_distribute_parallel_for() {
 
 // LLVM-HOST-OGCG-LABEL: define {{.*}} void @target_split_teams_distribute_parallel_for(
 // LLVM-HOST-OGCG:         %[[KARGS4:.*]] = alloca %struct.__tgt_kernel_arguments, align 8
-// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw %struct.__tgt_kernel_arguments, ptr %[[KARGS4]], i32 0, i32 8
+// LLVM-HOST-OGCG:         %[[TRIPCOUNT_GEP4:.*]] = getelementptr inbounds nuw i8, ptr %[[KARGS4]], i64 56
 // LLVM-HOST-OGCG-NEXT:    store i64 10, ptr %[[TRIPCOUNT_GEP4]], align 8
 // LLVM-HOST-OGCG:         call i32 @__tgt_target_kernel(
 // LLVM-HOST-OGCG:         br i1 %{{.*}}, label %[[FAILED4:[^,]+]], label %{{.*}}
@@ -765,8 +701,7 @@ void target_split_teams_distribute_parallel_for() {
 // On the CIR path, the parallel region calls a distribute-outlined function
 // that runs the loop through the callback-based
 // __kmpc_distribute_for_static_loop_4u, passing the trip count (10). OGCG
-// does the distribute chunking (schedule kind 91) in the teams-outlined
-// function and the for chunking (schedule kind 33) in the parallel one.
+// makes the same call in the parallel region itself.
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_explicit_target_teams_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
 // LLVM-DEVICE:         br i1 %{{.*}}, label %[[USER_CODE:[^,]+]], label %{{.*}}
@@ -786,25 +721,12 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST]], ptr %[[DEV_COMB_LB]], ptr %[[DEV_COMB_UB]], ptr %[[DEV_DIST_STRIDE]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST]], ptr %[[DEV_LB]], ptr %[[DEV_UB]], ptr %[[DEV_STRIDE]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
 
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_target_teams_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
@@ -825,25 +747,12 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS2]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST2:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST2]], ptr %[[DEV_COMB_LB2]], ptr %[[DEV_COMB_UB2]], ptr %[[DEV_DIST_STRIDE2]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR2:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR2]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB2:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST2:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST2]], ptr %[[DEV_LB2]], ptr %[[DEV_UB2]], ptr %[[DEV_STRIDE2]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY2:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY2]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
 
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_target_teams_split_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
@@ -864,25 +773,12 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS3]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST3:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST3]], ptr %[[DEV_COMB_LB3]], ptr %[[DEV_COMB_UB3]], ptr %[[DEV_DIST_STRIDE3]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR3:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR3]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB3:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST3:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST3]], ptr %[[DEV_LB3]], ptr %[[DEV_UB3]], ptr %[[DEV_STRIDE3]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY3:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY3]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
 
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_target_split_teams_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
@@ -903,22 +799,9 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS4]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST4:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST4]], ptr %[[DEV_COMB_LB4]], ptr %[[DEV_COMB_UB4]], ptr %[[DEV_DIST_STRIDE4]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR4:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR4]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB4:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST4:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST4]], ptr %[[DEV_LB4]], ptr %[[DEV_UB4]], ptr %[[DEV_STRIDE4]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY4:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG-NOT:     call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY4]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(

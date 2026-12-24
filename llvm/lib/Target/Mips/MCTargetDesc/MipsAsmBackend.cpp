@@ -42,6 +42,9 @@ static unsigned adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
   switch (Kind) {
   default:
     return 0;
+  case FK_Data_1:
+    Value &= 0xff;
+    break;
   case FK_Data_2:
   case Mips::fixup_Mips_LO16:
   case Mips::fixup_Mips_GPREL16:
@@ -437,6 +440,9 @@ void MipsAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 
     TargetSize = getFixupKindInfo(Kind).TargetSize;
     switch ((unsigned)Kind) {
+    case FK_Data_1:
+      FullSize = 1;
+      break;
     case FK_Data_2:
     case Mips::fixup_Mips_16:
     case Mips::fixup_MICROMIPS_PC10_S1:

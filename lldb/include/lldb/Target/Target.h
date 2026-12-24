@@ -904,8 +904,8 @@ public:
       LazyBool move_to_nearest_code);
 
   // Use this to create a breakpoint from a load address
-  lldb::BreakpointSP CreateBreakpoint(lldb::addr_t load_addr, bool internal,
-                                      bool request_hardware);
+  lldb::BreakpointSP CreateBreakpoint(const ProcessAddress &load_addr,
+                                      bool internal, bool request_hardware);
 
   // Use this to create a breakpoint from a file address and a module file spec
   lldb::BreakpointSP CreateAddressInModuleBreakpoint(lldb::addr_t file_addr,
@@ -1591,9 +1591,9 @@ public:
       const EvaluateExpressionOptions &options = EvaluateExpressionOptions(),
       std::string *fixed_expression = nullptr, ValueObject *ctx_obj = nullptr);
 
-  lldb::ExpressionVariableSP GetPersistentVariable(ConstString name);
+  lldb::ExpressionVariableSP GetPersistentVariable(llvm::StringRef name);
 
-  lldb::addr_t GetPersistentSymbol(ConstString name);
+  lldb::addr_t GetPersistentSymbol(llvm::StringRef name);
 
   /// This method will return the address of the starting function for
   /// this binary, e.g. main() or its equivalent.  This can be used as

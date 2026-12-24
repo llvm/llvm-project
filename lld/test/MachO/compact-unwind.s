@@ -77,6 +77,40 @@
 # RUN:   FileCheck %s --check-prefixes=NOUNWIND --allow-empty
 # NOUNWIND-NOT: Contents of __unwind_info section:
 
+## Check that parallel symbol scanning and unwind deduplication produce
+## byte-identical output across thread counts, including global and local
+## functions and same-address aliases.
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-darwin19.0.0 -emit-compact-unwind-non-canonical=true \
+# RUN:   %t/dedup-a.s -o %t/x86_64-dedup-a.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-apple-darwin19.0.0 -emit-compact-unwind-non-canonical=true \
+# RUN:   %t/dedup-b.s -o %t/x86_64-dedup-b.o
+# RUN: mkdir -p %t/t1 %t/t8
+# RUN: %lld -arch x86_64 -lSystem -lc++ --threads=1 \
+# RUN:   %t/x86_64-my-personality.o %t/x86_64-main.o %t/x86_64-dedup-a.o %t/x86_64-dedup-b.o \
+# RUN:   -o %t/t1/out
+# RUN: %lld -arch x86_64 -lSystem -lc++ --threads=8 \
+# RUN:   %t/x86_64-my-personality.o %t/x86_64-main.o %t/x86_64-dedup-a.o %t/x86_64-dedup-b.o \
+# RUN:   -o %t/t8/out
+# RUN: cmp %t/t1/out %t/t8/out
+# RUN: llvm-objdump --macho --unwind-info --syms %t/t1/out | \
+# RUN:   FileCheck %s --check-prefix=DEDUP -D#%x,BASE=0x100000000
+
+# DEDUP:      SYMBOL TABLE:
+# DEDUP-DAG:  [[#%x,G_ALIAS:]]      g  F __TEXT,__text _g_alias1
+# DEDUP-DAG:  [[#%x,L_ALIAS:]]      l  F __TEXT,__text _l_alias1
+# DEDUP-DAG:  [[#%x,L_NO_UNWIND:]]  l  F __TEXT,__text _l_no_unwind
+# DEDUP-DAG:  [[#%x,G_B:]]          g  F __TEXT,__text _g_b1
+# DEDUP-DAG:  [[#%x,L_B_ALIAS:]]    l  F __TEXT,__text _l_b_alias1
+# DEDUP:      Contents of __unwind_info section:
+# DEDUP:        Personality functions: (count = 2)
+# DEDUP:        Second level indices:
+# DEDUP:         function offset=0x[[#%.8x,G_ALIAS-BASE]], encoding{{.*}}=0x22020000
+# DEDUP-NEXT:    function offset=0x[[#%.8x,L_ALIAS-BASE]], encoding{{.*}}=0x02020000
+# DEDUP-NEXT:    function offset=0x[[#%.8x,L_NO_UNWIND-BASE]], encoding{{.*}}=0x00000000
+# DEDUP-NEXT:    function offset=0x[[#%.8x,G_B-BASE]], encoding{{.*}}=0x12020000
+# DEDUP-NEXT:    function offset=0x[[#%.8x,L_B_ALIAS-BASE]], encoding{{.*}}=0x00000000
+# DEDUP-NOT:     function offset=
+
 #--- my-personality.s
 .globl _my_personality, _exception0
 .text
@@ -180,5 +214,58 @@ _foo :
   .cfi_def_cfa_offset 16
   retq
   .cfi_endproc
+
+.subsections_via_symbols
+
+#--- dedup-a.s
+.globl _g_alias1, _g_alias2, _g_with_local_alias
+.text
+.p2align 2
+_g_alias1:
+_g_alias2:
+  .cfi_startproc
+  .cfi_personality 155, ___gxx_personality_v0
+  .cfi_def_cfa_offset 16
+  ret
+  .cfi_endproc
+
+.p2align 2
+_l_alias1:
+_l_alias2:
+  .cfi_startproc
+  .cfi_def_cfa_offset 16
+  ret
+  .cfi_endproc
+
+.p2align 2
+_g_with_local_alias:
+_l_same_addr:
+  .cfi_startproc
+  .cfi_def_cfa_offset 16
+  ret
+  .cfi_endproc
+
+.p2align 2
+_l_no_unwind:
+  ret
+
+.subsections_via_symbols
+
+#--- dedup-b.s
+.globl _g_b1, _g_b2
+.text
+.p2align 2
+_g_b1:
+_g_b2:
+  .cfi_startproc
+  .cfi_personality 155, _my_personality
+  .cfi_def_cfa_offset 16
+  ret
+  .cfi_endproc
+
+.p2align 2
+_l_b_alias1:
+_l_b_alias2:
+  ret
 
 .subsections_via_symbols

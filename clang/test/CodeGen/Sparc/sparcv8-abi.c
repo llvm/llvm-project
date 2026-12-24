@@ -51,6 +51,9 @@ t(long double _Complex a)
     return 0;
 }
 
+typedef char v1i8 __attribute__((vector_size(1)));
+typedef char v2i8 __attribute__((vector_size(2)));
+typedef short v1i16 __attribute__((vector_size(2)));
 typedef char v4i8 __attribute__((vector_size(4)));
 typedef char v8i8 __attribute__((vector_size(8)));
 typedef char v16i8 __attribute__((vector_size(16)));
@@ -62,7 +65,23 @@ typedef double v1f64 __attribute__((vector_size(8)));
 
 // Integer vectors of at most eight bytes are returned in floating-point
 // registers. Larger integer vectors and all floating-point vectors are
-// returned indirectly.
+// returned indirectly. Vectors of less than four bytes are returned as is, so
+// that they end up in the low bits of %f0.
+// CHECK-LABEL: define dso_local <1 x i8> @return_v1i8(
+// CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {
+// CHECK:  [[ENTRY:.*:]]
+//
+v1i8 return_v1i8(int x) { return (v1i8){x}; }
+// CHECK-LABEL: define dso_local <2 x i8> @return_v2i8(
+// CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {
+// CHECK:  [[ENTRY:.*:]]
+//
+v2i8 return_v2i8(int x) { return (v2i8){x, x}; }
+// CHECK-LABEL: define dso_local <1 x i16> @return_v1i16(
+// CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {
+// CHECK:  [[ENTRY:.*:]]
+//
+v1i16 return_v1i16(int x) { return (v1i16){x}; }
 // CHECK-LABEL: define dso_local float @return_v4i8(
 // CHECK-SAME: i32 noundef [[X:%.*]]) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
@@ -106,6 +125,9 @@ v1f32 return_v1f32(float x) { return (v1f32){x}; }
 //
 v1f64 return_v1f64(double x) { return (v1f64){x}; }
 
+volatile v1i8 v1i8_result;
+volatile v2i8 v2i8_result;
+volatile v1i16 v1i16_result;
 volatile v4i8 v4i8_result;
 volatile v8i8 v8i8_result;
 volatile v16i8 v16i8_result;
@@ -118,14 +140,20 @@ volatile v1f64 v1f64_result;
 // CHECK-LABEL: define dso_local void @call_integer_vector_returns(
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK:  [[ENTRY:.*:]]
-// CHECK:    [[CALL:%.*]] = call float @return_v4i8(i32 noundef 1)
-// CHECK:    [[CALL1:%.*]] = call double @return_v8i8(i32 noundef 1)
-// CHECK:    [[CALL3:%.*]] = call float @return_v1i32(i32 noundef 1)
-// CHECK:    [[CALL5:%.*]] = call double @return_v2i32(i32 noundef 1)
-// CHECK:    [[CALL7:%.*]] = call double @return_v4i16(i32 noundef 1)
+// CHECK:    [[CALL:%.*]] = call <1 x i8> @return_v1i8(i32 noundef 1)
+// CHECK:    [[CALL1:%.*]] = call <2 x i8> @return_v2i8(i32 noundef 1)
+// CHECK:    [[CALL2:%.*]] = call <1 x i16> @return_v1i16(i32 noundef 1)
+// CHECK:    [[CALL3:%.*]] = call float @return_v4i8(i32 noundef 1)
+// CHECK:    [[CALL4:%.*]] = call double @return_v8i8(i32 noundef 1)
+// CHECK:    [[CALL6:%.*]] = call float @return_v1i32(i32 noundef 1)
+// CHECK:    [[CALL8:%.*]] = call double @return_v2i32(i32 noundef 1)
+// CHECK:    [[CALL10:%.*]] = call double @return_v4i16(i32 noundef 1)
 // CHECK:    call void @return_v16i8(ptr dead_on_unwind writable sret(<16 x i8>) align 16 [[TMP:%.*]], i32 noundef 1)
 //
 void call_integer_vector_returns(void) {
+  v1i8_result = return_v1i8(1);
+  v2i8_result = return_v2i8(1);
+  v1i16_result = return_v1i16(1);
   v4i8_result = return_v4i8(1);
   v8i8_result = return_v8i8(1);
   v1i32_result = return_v1i32(1);

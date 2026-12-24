@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx950 -run-pass=postmisched -misched-cluster=false -verify-machineinstrs -verify-misched %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -run-pass=post-mi-sched -misched-cluster=false -verify-machineinstrs -verify-misched %s -o - | FileCheck %s
 
 # A real asm input must retain its native LDS producer's modeled latency in
 # default and coexec schedules. Check empty tied and nonempty inputs, including
