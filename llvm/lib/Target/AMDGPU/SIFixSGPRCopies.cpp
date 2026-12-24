@@ -148,6 +148,8 @@ public:
 
   void processPHINode(MachineInstr &MI);
 
+  void legalizeRegSequence16BitOperands(MachineFunction &MF);
+
   // Check if MO is an immediate materialized into a VGPR, and if so replace it
   // with an SGPR immediate. The VGPR immediate is also deleted if it does not
   // have any other uses.
@@ -814,6 +816,9 @@ bool SIFixSGPRCopies::run(MachineFunction &MF) {
   while (!Relegalize.empty())
     TII->legalizeOperands(*Relegalize.pop_back_val(), MDT);
 
+  if (ST.useRealTrue16Insts())
+    legalizeRegSequence16BitOperands(MF);
+
   if (MF.getTarget().getOptLevel() > CodeGenOptLevel::None &&
       ST.getCLOpts().enable_merge_m0)
     hoistAndMergeSGPRInits(AMDGPU::M0, RegMaskInstrs, *MRI, TRI, *MDT, TII);
@@ -827,6 +832,28 @@ bool SIFixSGPRCopies::run(MachineFunction &MF) {
   PHISources.clear();
 
   return true;
+}
+
+// A 16-bit value held in a 32-bit VGPR occupies its low half. Lane-based
+// analyses such as DetectDeadLanes take a REG_SEQUENCE operand to be exactly
+// as wide as its slot, so name that half explicitly.
+void SIFixSGPRCopies::legalizeRegSequence16BitOperands(MachineFunction &MF) {
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB) {
+      if (!MI.isRegSequence() ||
+          !TRI->isVGPRClass(MRI->getRegClass(MI.getOperand(0).getReg())))
+        continue;
+      for (unsigned I = 1, E = MI.getNumOperands(); I != E; I += 2) {
+        MachineOperand &MO = MI.getOperand(I);
+        if (!MO.getReg().isVirtual() ||
+            TRI->getSubRegIdxSize(MI.getOperand(I + 1).getImm()) != 16)
+          continue;
+        const TargetRegisterClass *RC = TRI->getRegClassForOperandReg(*MRI, MO);
+        if (TRI->isVGPRClass(RC) && TRI->getRegSizeInBits(*RC) == 32)
+          MO.setSubReg(TRI->composeSubRegIndices(MO.getSubReg(), AMDGPU::lo16));
+      }
+    }
+  }
 }
 
 void SIFixSGPRCopies::processPHINode(MachineInstr &MI) {
