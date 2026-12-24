@@ -28,6 +28,13 @@ void FixRISCVCallsPass::runOnFunction(BinaryFunction &BF) {
       // out-of-range target later if needed.
       if (MIB->isCall(*II) && !MIB->isIndirectCall(*II) &&
           !MIB->isConditionalBranch(*II)) {
+        // A fall-through has no ABI scratch register. Keep JAL x0 and let
+        // the linker diagnose an out-of-range displacement.
+        if (MIB->isTailCall(*II) &&
+            MIB->hasAnnotation(*II, "InterproceduralFallThrough")) {
+          ++II;
+          continue;
+        }
         auto *Target = MIB->getTargetSymbol(*II);
         assert(Target && "Cannot find call target");
 

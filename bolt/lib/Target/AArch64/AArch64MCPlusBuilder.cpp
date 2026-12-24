@@ -222,6 +222,11 @@ public:
     return Inst.getOpcode() == AArch64::BRK;
   }
 
+  bool isTerminator(const MCInst &Inst) const override {
+    return Inst.getOpcode() == AArch64::HLT ||
+           MCPlusBuilder::isTerminator(Inst);
+  }
+
   bool isPush(const MCInst &Inst) const override {
     return isStoreToStack(Inst);
   }

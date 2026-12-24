@@ -1653,6 +1653,18 @@ void BinaryContext::processInterproceduralReferences() {
           << "BOLT-WARNING: function " << *TargetFunction
           << " has an object detected in a padding region at address 0x"
           << Twine::utohexstr(Address) << '\n';
+      // A reference into the gap may reach the next function. Shrinking
+      // MaxSize would also hide that continuation from CFG construction.
+      if (HasRelocations && isELF()) {
+        BinaryFunction *Next = getBinaryFunctionAtAddress(
+            TargetFunction->getAddress() + TargetFunction->getMaxSize());
+        if (Next && !Next->isPseudo() &&
+            Next->getOriginSection() == TargetFunction->getOriginSection()) {
+          InvalidFunctions.insert(TargetFunction);
+          InvalidFunctions.insert(Next);
+          continue;
+        }
+      }
       TargetFunction->setMaxSize(TargetFunction->getSize());
     }
   }
