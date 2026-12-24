@@ -1658,6 +1658,9 @@ void tools::linkSanitizerRuntimeDeps(const ToolChain &TC,
     CmdArgs.push_back("-lexecinfo");
   if (TC.getTriple().isOSHaiku())
     CmdArgs.push_back("-lbsd");
+  // 32-bit MIPS lacks 8-byte atomic instructions.
+  if (TC.getTriple().isMIPS32() && TC.getTriple().isOSLinux())
+    CmdArgs.push_back("-latomic");
   // There is no libresolv on Android, FreeBSD, OpenBSD, etc. On musl
   // libresolv.a, even if exists, is an empty archive to satisfy POSIX -lresolv
   // requirement.

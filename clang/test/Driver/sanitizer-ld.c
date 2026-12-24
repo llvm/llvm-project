@@ -27,6 +27,29 @@
 // CHECK-ASAN-LINUX: "-ldl"
 // CHECK-ASAN-LINUX: "-lresolv"
 
+// RUN: %clang -### %s 2>&1 \
+// RUN:     --target=mipsel-unknown-linux -fuse-ld=ld -fsanitize=address \
+// RUN:     -resource-dir=%S/Inputs/resource_dir \
+// RUN:     --sysroot=%S/Inputs/basic_linux_tree \
+// RUN:   | %{filecheck} --check-prefix=CHECK-ASAN-MIPS32
+// RUN: %clang -### %s 2>&1 \
+// RUN:     --target=mips-unknown-linux -fuse-ld=ld -fsanitize=undefined \
+// RUN:     -resource-dir=%S/Inputs/resource_dir \
+// RUN:     --sysroot=%S/Inputs/basic_linux_tree \
+// RUN:   | %{filecheck} --check-prefix=CHECK-UBSAN-MIPS32
+// RUN: %clang -### %s 2>&1 \
+// RUN:     --target=mips64el-unknown-linux-gnuabin32 -fuse-ld=ld -fsanitize=address \
+// RUN:     -resource-dir=%S/Inputs/resource_dir \
+// RUN:     --sysroot=%S/Inputs/basic_linux_tree \
+// RUN:   | %{filecheck} --check-prefix=CHECK-ASAN-MIPS64
+//
+// CHECK-ASAN-MIPS32: "--whole-archive" "{{.*}}libclang_rt.asan.a" "--no-whole-archive"
+// CHECK-ASAN-MIPS32: "-latomic"
+// CHECK-UBSAN-MIPS32: "--whole-archive" "{{.*}}libclang_rt.ubsan_standalone.a" "--no-whole-archive"
+// CHECK-UBSAN-MIPS32: "-latomic"
+// CHECK-ASAN-MIPS64: "--whole-archive" "{{.*}}libclang_rt.asan.a" "--no-whole-archive"
+// CHECK-ASAN-MIPS64-NOT: "-latomic"
+
 // RUN: %clang -fsanitize=address -fno-sanitize-link-runtime -### %s 2>&1 \
 // RUN:     --target=x86_64-unknown-linux -fuse-ld=ld \
 // RUN:     -resource-dir=%S/Inputs/resource_dir \
