@@ -351,19 +351,17 @@ struct S {
 
 namespace GH66324 {
 
-consteval int allocate();  // expected-note  2{{declared here}}
+consteval int allocate();  // expected-note {{declared here}}
 
 struct _Vector_base {
-  int b =  allocate(); // expected-note 2{{undefined function 'allocate' cannot be used in a constant expression}} \
-  // expected-error {{call to consteval function 'GH66324::allocate' is not a constant expression}} \
-  // expected-note  {{declared here}}
+  int b =  allocate(); // expected-note {{undefined function 'allocate' cannot be used in a constant expression}}
 };
 
 template <typename>
 struct vector : _Vector_base {
   constexpr vector()
   // expected-note@-1 {{'vector' is an immediate constructor because its body contains a call to a consteval function 'allocate' and that call is not a constant expression}}
-  : _Vector_base{} {} // expected-note {{in the default initializer of 'b'}}
+  : _Vector_base{} {}
 };
 
 vector<void> v{};
@@ -822,3 +820,46 @@ template <class T> void inner() {
 template <class T> void outer() { inner<T>(); }
 template void outer<int>();
 } // namespace delayed_template_parsing
+
+namespace used_before_definition {
+struct S {
+  consteval void mfn() {}
+};
+
+template <int = 0>
+constexpr decltype(&S::mfn) get_mfn();
+
+auto runtime = get_mfn(); // expected-error {{immediate function 'get_mfn<0>' used before it is defined}} \
+                          // expected-note {{in instantiation of function template specialization 'used_before_definition::get_mfn<0>' requested here}}
+using T = decltype(get_mfn<1>());
+
+template <int>
+constexpr decltype(&S::mfn) get_mfn() { return &S::mfn; } // #get_mfn
+// expected-note@#get_mfn {{'get_mfn<0>' defined here}}
+// expected-note@#get_mfn {{'get_mfn<0>' is an immediate function because its body evaluates the address of a consteval function 'mfn'}}
+
+auto p = &get_mfn<1>; // expected-error {{cannot take address of immediate function 'get_mfn<1>' outside of an immediate invocation}}
+                      // expected-note@#get_mfn {{declared here}}
+                      // expected-note@#get_mfn {{'get_mfn<1>' is an immediate function because its body evaluates the address of a consteval function 'mfn'}}
+} // namespace used_before_definition
+
+namespace class_template_members {
+consteval int id(int i) { return i; }
+
+template <class T> struct S {
+  constexpr int f(int i) const { return id(i); } // #S-f
+  friend constexpr int g(S, int i) { return id(i); }
+};
+static_assert(S<int>{}.f(1) + g(S<int>{}, 1) == 2);
+auto p = &S<int>::f; // expected-error {{cannot take address of immediate function 'f' outside of an immediate invocation}} \
+                     // expected-note@#S-f {{declared here}} \
+                     // expected-note@#S-f {{'f' is an immediate function because its body contains a call to a consteval function 'id' and that call is not a constant expression}}
+
+template <class T> constexpr int h(int i) {
+  struct L {
+    constexpr int f(int i) const { return id(i); }
+  };
+  return L{}.f(i);
+}
+static_assert(h<int>(1) == 1);
+} // namespace class_template_members

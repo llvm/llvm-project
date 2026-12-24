@@ -777,11 +777,12 @@ ProcessElfCore::parseSegment(const DataExtractor &segment) {
     if (!note.Parse(segment, &offset))
       return llvm::createStringError("unable to parse note segment");
 
-    size_t note_start = offset;
-    size_t note_size = llvm::alignTo(note.n_descsz, 4);
+    if (!segment.ValidOffsetForDataOfSize(offset, note.n_descsz))
+      return llvm::createStringError("truncated ELF note descriptor");
 
-    result.push_back({note, DataExtractor(segment, note_start, note_size)});
-    offset += note_size;
+    // Only the distance to the next note includes alignment padding.
+    result.push_back({note, DataExtractor(segment, offset, note.n_descsz)});
+    offset += llvm::alignTo(note.n_descsz, 4);
   }
 
   return std::move(result);
@@ -1036,6 +1037,39 @@ static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
                        data.GetAddressByteSize());
 }
 
+/// OpenBSD/riscv64's struct reg holds ra, sp, gp, tp, t0-t6, s0-s11, a0-a7,
+/// sepc and sstatus. The riscv64 register context expects the layout of the
+/// Linux registers, pc followed by x1-x31, so convert the registers.
+static DataExtractor ConvertOpenBSDRISCV64Regs(const DataExtractor &data) {
+  enum { RA, SP, GP, TP, T0, S0 = T0 + 7, A0 = S0 + 12, SEPC = A0 + 8 };
+  if (!data.ValidOffsetForDataOfSize(0, (SEPC + 1) * 8))
+    return DataExtractor(data);
+
+  uint64_t regs[SEPC + 1];
+  lldb::offset_t offset = 0;
+  for (uint64_t &reg : regs)
+    reg = data.GetU64(&offset);
+
+  DataEncoder encoder(data.GetByteOrder(), data.GetAddressByteSize());
+  encoder.AppendU64(regs[SEPC]);
+  for (int reg : {RA, SP, GP, TP})
+    encoder.AppendU64(regs[reg]);
+  for (int i = 0; i < 3; i++) // t0-t2
+    encoder.AppendU64(regs[T0 + i]);
+  for (int i = 0; i < 2; i++) // s0-s1
+    encoder.AppendU64(regs[S0 + i]);
+  for (int i = 0; i < 8; i++) // a0-a7
+    encoder.AppendU64(regs[A0 + i]);
+  for (int i = 2; i < 12; i++) // s2-s11
+    encoder.AppendU64(regs[S0 + i]);
+  for (int i = 3; i < 7; i++) // t3-t6
+    encoder.AppendU64(regs[T0 + i]);
+
+  lldb::DataBufferSP buffer_sp = encoder.GetDataBuffer();
+  return DataExtractor(buffer_sp, data.GetByteOrder(),
+                       data.GetAddressByteSize());
+}
+
 llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
   int signo = 0;
   for (const auto &note : notes) {
@@ -1074,10 +1108,17 @@ llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
     }
 
     ThreadData &thread_data = m_thread_data.back();
-    if (note.info.n_type == OPENBSD::NT_REGS)
-      thread_data.gpregset = note.data;
-    else
+    switch (note.info.n_type) {
+    case OPENBSD::NT_REGS:
+      if (GetArchitecture().GetMachine() == llvm::Triple::riscv64)
+        thread_data.gpregset = ConvertOpenBSDRISCV64Regs(note.data);
+      else
+        thread_data.gpregset = note.data;
+      break;
+    default:
       thread_data.notes.push_back(note);
+      break;
+    }
   }
 
   if (m_thread_data.empty())

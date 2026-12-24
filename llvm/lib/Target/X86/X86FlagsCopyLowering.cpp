@@ -146,7 +146,8 @@ void X86FlagsCopyLoweringLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
 
 static bool isArithmeticOp(unsigned Opc) {
   return X86::isADC(Opc) || X86::isSBB(Opc) || X86::isRCL(Opc) ||
-         X86::isRCR(Opc) || (Opc == X86::SETB_C32r || Opc == X86::SETB_C64r);
+         X86::isRCR(Opc) || X86::isADOX(Opc) ||
+         (Opc == X86::SETB_C32r || Opc == X86::SETB_C64r);
 }
 
 /// If \p MI is an INLINEASM_BR, add its indirect targets to \p Targets.
@@ -1094,6 +1095,12 @@ void X86FlagsCopyLoweringImpl::rewriteArithmetic(
   // Set up an addend that when one is added will need a carry due to not
   // having a higher bit available.
   int Addend = 255;
+  if (X86::isADOX(MI.getOpcode())) {
+    Cond = X86::COND_O; // OF == 1
+    // Set up an addend that when one is added will turn from positive to
+    // negative and thus overflow in the signed domain.
+    Addend = 127;
+  }
 
   // Now get a register that contains the value of the flag input to the
   // arithmetic. We require exactly this flag to simplify the arithmetic

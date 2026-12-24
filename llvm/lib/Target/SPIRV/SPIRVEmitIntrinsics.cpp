@@ -324,7 +324,7 @@ class SPIRVEmitIntrinsicsImpl
   void preprocessCompositeConstants(IRBuilder<> &B);
   Value *lowerUndefOrPoison(Value *Op, IRBuilder<> &B, bool HasPoisonExt);
   void preprocessUndefsAndPoisons(IRBuilder<> &B);
-  void insertCompositeAggregateArms(Instruction *I, IRBuilder<> &B);
+  void insertMultiRegisterComposites(Function &Func, IRBuilder<> &B);
   Value *lowerCompositeMember(Value *Op, IRBuilder<> &B, bool HasPoisonExt);
   void simplifyNullAddrSpaceCasts();
 
@@ -347,7 +347,6 @@ class SPIRVEmitIntrinsicsImpl
   void insertSpirvDecorations(Instruction *I, IRBuilder<> &B);
   void insertConstantsForFPFastMathDefault(Module &M);
   Value *buildSpvUndefComposite(Type *AggrTy, IRBuilder<> &B);
-  void reconstructAggregateReturns(Function &Func, IRBuilder<> &B);
   void processGlobalValue(GlobalVariable &GV, IRBuilder<> &B);
   void processParamTypes(Function *F, IRBuilder<> &B);
   void processParamTypesByFunHeader(Function *F, IRBuilder<> &B);
@@ -370,7 +369,8 @@ class SPIRVEmitIntrinsicsImpl
   void replaceUsesOfWithSpvPtrcast(Value *Op, Type *ElemTy, Instruction *I,
                                    DenseMap<Function *, CallInst *> Ptrcasts);
   void propagateElemType(Value *Op, Type *ElemTy,
-                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
+                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst,
+                         bool CastLoweredGEPs = true);
   void
   propagateElemTypeRec(Value *Op, Type *PtrElemTy, Type *CastElemTy,
                        DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
@@ -733,18 +733,23 @@ void SPIRVEmitIntrinsicsImpl::replaceUsesOfWithSpvPtrcast(
 
 void SPIRVEmitIntrinsicsImpl::propagateElemType(
     Value *Op, Type *ElemTy,
-    DenseSet<std::pair<Value *, Value *>> &VisitedSubst) {
+    DenseSet<std::pair<Value *, Value *>> &VisitedSubst, bool CastLoweredGEPs) {
   DenseMap<Function *, CallInst *> Ptrcasts;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    // spv_gep strides by its base type, which logical SPIR-V retypes on a cast.
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
+    if (!isa<Instruction>(U) ||
+        (isSpvIntrinsic(U) && !(CastLoweredGEPs && IsLoweredGEP)))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || IsLoweredGEP ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, ElemTy, UI, Ptrcasts);
   }
 }
@@ -767,14 +772,17 @@ void SPIRVEmitIntrinsicsImpl::propagateElemTypeRec(
     return;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
+    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !IsLoweredGEP))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || IsLoweredGEP ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, CastElemTy, UI, Ptrcasts);
   }
 }
@@ -1368,15 +1376,15 @@ Type *SPIRVEmitIntrinsicsImpl::deduceElementType(Value *I,
   return IntegerType::getInt8Ty(I->getContext());
 }
 
-static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, Instruction *I,
+static inline Type *getAtomicElemTy(SPIRVGlobalRegistry *GR, const Value *V,
                                     Value *PointerOperand) {
   Type *PointeeTy = GR->findDeducedElementType(PointerOperand);
   if (PointeeTy && !isUntypedPointerTy(PointeeTy))
     return nullptr;
-  auto *PtrTy = dyn_cast<PointerType>(I->getType());
+  auto *PtrTy = dyn_cast<PointerType>(V->getType());
   if (!PtrTy)
-    return I->getType();
-  if (Type *NestedTy = GR->findDeducedElementType(I))
+    return V->getType();
+  if (Type *NestedTy = GR->findDeducedElementType(V))
     return getTypedPointerWrapper(NestedTy, PtrTy->getAddressSpace());
   return nullptr;
 }
@@ -1622,9 +1630,10 @@ void SPIRVEmitIntrinsicsImpl::deduceOperandElementType(
     Ops.push_back(std::make_pair(Ref->getPointerOperand(),
                                  StoreInst::getPointerOperandIndex()));
   } else if (auto *Ref = dyn_cast<AtomicCmpXchgInst>(I)) {
-    KnownElemTy = isPointerTy(I->getType())
-                      ? getAtomicElemTy(GR, I, Ref->getPointerOperand())
-                      : I->getType();
+    Value *ValOp = Ref->getNewValOperand();
+    KnownElemTy = isPointerTy(ValOp->getType())
+                      ? getAtomicElemTy(GR, ValOp, Ref->getPointerOperand())
+                      : ValOp->getType();
     if (!KnownElemTy)
       return;
     Incomplete = isTodoType(Ref->getPointerOperand());
@@ -1814,7 +1823,7 @@ void SPIRVEmitIntrinsicsImpl::replaceMemInstrUses(Instruction *Old,
       llvm_unreachable("illegal aggregate intrinsic user");
     }
   }
-  New->copyMetadata(*Old);
+  New->setAAMetadata(Old->getAAMetadata());
   GR->removeAssignPtrTypeInstr(Old); // Old's address could be re-used.
   TypeValidated.erase(Old);
   Old->eraseFromParent();
@@ -1919,38 +1928,27 @@ static bool isAggregateValueIdInstr(const Instruction &I) {
          I.getType()->isAggregateType();
 }
 
-// Give each multi-register aggregate arm of an aggregate PHI/select/freeze a
-// single value-id by reassembling it with extractvalue + insertvalue, so the
-// arm matches the result once it is mutated to a value-id.
-void SPIRVEmitIntrinsicsImpl::insertCompositeAggregateArms(Instruction *I,
-                                                           IRBuilder<> &B) {
-  auto *Phi = dyn_cast<PHINode>(I);
-  // A switch can list an incoming block twice, and both entries need the same
-  // value, so build one chain per block.
-  SmallDenseMap<BasicBlock *, Value *> PhiArms;
-  for (Use &U : I->operands()) {
-    Value *Op = U.get();
-    if (!isMultiRegisterAggregate(Op))
+// Reassemble each multi-register aggregate into a single value-id with
+// extractvalue + insertvalue right after its producer, and use that for every
+// user except extractvalue, which reads the registers directly.
+void SPIRVEmitIntrinsicsImpl::insertMultiRegisterComposites(Function &Func,
+                                                            IRBuilder<> &B) {
+  auto NotExtract = [](const Use &U) {
+    return !isa<ExtractValueInst>(U.getUser());
+  };
+  for (Instruction &I : instructions(Func)) {
+    if (!isMultiRegisterAggregate(&I) || none_of(I.uses(), NotExtract))
       continue;
-    if (Value *Arm = Phi ? PhiArms.lookup(Phi->getIncomingBlock(U)) : nullptr) {
-      U.set(Arm);
-      continue;
-    }
-    // A PHI arm materializes in its incoming block, everything else after the
-    // producer.
-    if (Phi)
-      B.SetInsertPoint(Phi->getIncomingBlock(U)->getTerminator());
-    else
-      setInsertPointAfterDef(B, cast<Instruction>(Op));
-    auto *AggrTy = cast<StructType>(Op->getType());
+    setInsertPointAfterDef(B, &I);
+    Type *AggrTy = I.getType();
+    unsigned NumElts = isa<StructType>(AggrTy) ? AggrTy->getStructNumElements()
+                                               : AggrTy->getArrayNumElements();
     Value *Composite = PoisonValue::get(AggrTy);
-    for (unsigned Idx = 0, E = AggrTy->getNumElements(); Idx != E; ++Idx) {
-      Value *Field = B.CreateExtractValue(Op, Idx);
+    for (unsigned Idx = 0; Idx != NumElts; ++Idx) {
+      Value *Field = B.CreateExtractValue(&I, Idx);
       Composite = B.CreateInsertValue(Composite, Field, Idx);
     }
-    U.set(Composite);
-    if (Phi)
-      PhiArms[Phi->getIncomingBlock(U)] = Composite;
+    I.replaceUsesWithIf(Composite, NotExtract);
   }
 }
 
@@ -2135,15 +2133,25 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitCallInst(CallInst &Call) {
 // Use a tip about rounding mode to create a decoration.
 void SPIRVEmitIntrinsicsImpl::useRoundingMode(ConstrainedFPIntrinsic *FPI,
                                               IRBuilder<> &B) {
-  // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
-  // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
-  if (FPI->getIntrinsicID() == Intrinsic::experimental_constrained_fdiv ||
-      FPI->getIntrinsicID() == Intrinsic::experimental_constrained_sqrt) {
+  switch (FPI->getIntrinsicID()) {
+  case Intrinsic::experimental_constrained_fptrunc:
+  case Intrinsic::experimental_constrained_sitofp:
+  case Intrinsic::experimental_constrained_uitofp:
+    break;
+  case Intrinsic::experimental_constrained_fdiv:
+  case Intrinsic::experimental_constrained_sqrt: {
+    // FPRoundingMode on OpFDiv and the OpenCL sqrt requires
+    // SPV_INTEL_rounded_divide_sqrt and an IEEE 754 type (half, float, double).
     Type *ElemTy = FPI->getType()->getScalarType();
     if (!TM.getSubtargetImpl(*CurrF)->canUseExtension(
             SPIRV::Extension::SPV_INTEL_rounded_divide_sqrt) ||
         !(ElemTy->isHalfTy() || ElemTy->isFloatTy() || ElemTy->isDoubleTy()))
       return;
+    break;
+  }
+  default:
+    // No other operation accepts FPRoundingMode.
+    return;
   }
 
   std::optional<RoundingMode> RM = FPI->getRoundingMode();
@@ -2921,7 +2929,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitStoreInst(StoreInst &I) {
   }
   Instruction *NewI = B.CreateIntrinsicWithoutFolding(
       IntrinsicId, {I.getValueOperand()->getType(), PtrOp->getType()}, Args);
-  NewI->copyMetadata(I);
+  NewI->setAAMetadata(I.getAAMetadata());
   I.eraseFromParent();
   return NewI;
 }
@@ -3167,37 +3175,6 @@ Value *SPIRVEmitIntrinsicsImpl::buildSpvUndefComposite(Type *AggrTy,
   AggrConsts[Composite] = PoisonValue::get(AggrTy);
   AggrConstTypes[Composite] = AggrTy;
   return Composite;
-}
-
-// If a function directly returns an aggregate-typed call result,
-// the ReturnInst carries an aggregate while the function signature
-// was rewritten to i32 by SPIRVPrepareFunctions. Rebuild the return value
-// via extractvalue/insertvalue so the regular spv_extractv/spv_insertv
-// lowering produces a valid OpReturnValue.
-void SPIRVEmitIntrinsicsImpl::reconstructAggregateReturns(Function &Func,
-                                                          IRBuilder<> &B) {
-  Type *OrigRetTy = GR->findMutated(&Func);
-  if (!OrigRetTy || !OrigRetTy->isAggregateType())
-    return;
-  for (BasicBlock &BB : Func) {
-    auto *RI = dyn_cast<ReturnInst>(BB.getTerminator());
-    if (!RI)
-      continue;
-    Value *RetVal = RI->getReturnValue();
-    if (!RetVal || RetVal->getType() != OrigRetTy || !isa<CallBase>(RetVal))
-      continue;
-    Type *AggrTy = RetVal->getType();
-    uint64_t NumElts = isa<StructType>(AggrTy)
-                           ? cast<StructType>(AggrTy)->getNumElements()
-                           : cast<ArrayType>(AggrTy)->getNumElements();
-    B.SetInsertPoint(RI);
-    Value *Rebuilt = PoisonValue::get(AggrTy);
-    for (uint64_t I = 0; I < NumElts; ++I) {
-      Value *Elt = B.CreateExtractValue(RetVal, I);
-      Rebuilt = B.CreateInsertValue(Rebuilt, Elt, I);
-    }
-    RI->setOperand(0, Rebuilt);
-  }
 }
 
 void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
@@ -4129,7 +4106,12 @@ bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   for (auto &I : instructions(Func)) {
     if (StoreInst *SI = dyn_cast<StoreInst>(&I)) {
       Type *ElTy = SI->getValueOperand()->getType();
-      if (ElTy->isAggregateType() || ElTy->isVectorTy())
+      // Stores of vectors that are accessed through an array pointer are left
+      // as they are, so that the legalizer splits them into one store per
+      // element.
+      if (ElTy->isAggregateType() ||
+          (ElTy->isVectorTy() &&
+           !getLegalizedVectorPointeeType(ElTy, Func.getDataLayout(), ST)))
         AggrStores.insert(&I);
       continue;
     }
@@ -4168,12 +4150,9 @@ bool SPIRVEmitIntrinsicsImpl::runOnFunction(Function &Func) {
   for (auto &GV : Func.getParent()->globals())
     processGlobalValue(GV, B);
 
-  reconstructAggregateReturns(Func, B);
   // Before preprocessUndefsAndPoisons, which gives the poison starting each
   // chain a typed placeholder.
-  for (Instruction &I : instructions(Func))
-    if (isAggregateValueIdInstr(I))
-      insertCompositeAggregateArms(&I, B);
+  insertMultiRegisterComposites(Func, B);
   preprocessUndefsAndPoisons(B);
   simplifyNullAddrSpaceCasts();
   preprocessCompositeConstants(B);
@@ -4279,7 +4258,9 @@ bool SPIRVEmitIntrinsicsImpl::postprocessTypes(Module &M) {
       if (Type *ElemTy = deduceElementTypeHelper(Op, Visited, false, true)) {
         if (ElemTy != KnownTy) {
           DenseSet<std::pair<Value *, Value *>> VisitedSubst;
-          propagateElemType(CI, ElemTy, VisitedSubst);
+          // CI keeps KnownTy, so lowered GEPs need no cast.
+          propagateElemType(CI, ElemTy, VisitedSubst,
+                            /*CastLoweredGEPs=*/false);
           eraseTodoType(Op);
           continue;
         }

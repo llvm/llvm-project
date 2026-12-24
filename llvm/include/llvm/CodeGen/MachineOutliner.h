@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/MachineStableHash.h"
 #include <initializer_list>
+#include <optional>
 
 namespace llvm {
 namespace outliner {
@@ -52,59 +53,45 @@ private:
   // The basic block that contains this Candidate.
   MachineBasicBlock *MBB = nullptr;
 
+  /// Liveness information for this Candidate. Tracks from the end of the
+  /// block containing this Candidate to the beginning of its sequence.
+  /// Cached on first use and valid while the instructions and block live-outs
+  /// remain unchanged.
+  mutable std::optional<LiveRegUnits> FromEndOfBlockToStartOfSeq;
+
+  /// Liveness information restricted to this Candidate's instruction sequence.
+  /// Cached on first use and valid while the sequence remains unchanged.
+  mutable std::optional<LiveRegUnits> InSeq;
+
   /// Cost of calling an outlined function from this point as defined by the
   /// target.
   unsigned CallOverhead = 0;
 
-  /// Liveness information for this Candidate. Tracks from the end of the
-  /// block containing this Candidate to the beginning of its sequence.
-  ///
-  /// Optional. Can be used to fine-tune the cost model, or fine-tune legality
-  /// decisions.
-  LiveRegUnits FromEndOfBlockToStartOfSeq;
-
-  /// Liveness information restricted to this Candidate's instruction sequence.
-  ///
-  /// Optional. Can be used to fine-tune the cost model, or fine-tune legality
-  /// decisions.
-  LiveRegUnits InSeq;
-
-  /// True if FromEndOfBlockToStartOfSeq has been initialized.
-  bool FromEndOfBlockToStartOfSeqWasSet = false;
-
-  /// True if InSeq has been initialized.
-  bool InSeqWasSet = false;
-
   /// Populate FromEndOfBlockToStartOfSeq with liveness information.
-  void initFromEndOfBlockToStartOfSeq(const TargetRegisterInfo &TRI) {
+  void initFromEndOfBlockToStartOfSeq(const TargetRegisterInfo &TRI) const {
     assert(MBB->getParent()->getRegInfo().tracksLiveness() &&
            "Candidate's Machine Function must track liveness");
-    // Only initialize once.
-    if (FromEndOfBlockToStartOfSeqWasSet)
-      return;
-    FromEndOfBlockToStartOfSeqWasSet = true;
-    FromEndOfBlockToStartOfSeq.init(TRI);
-    FromEndOfBlockToStartOfSeq.addLiveOuts(*MBB);
+    assert(!FromEndOfBlockToStartOfSeq.has_value() &&
+           "Must not be reinitialized");
+    FromEndOfBlockToStartOfSeq.emplace(TRI);
+    FromEndOfBlockToStartOfSeq->addLiveOuts(*MBB);
     // Compute liveness from the end of the block up to the beginning of the
     // outlining candidate.
     for (auto &MI : make_range(MBB->rbegin(),
-                               (MachineBasicBlock::reverse_iterator)begin()))
+                               MachineBasicBlock::reverse_iterator(FirstInst)))
       if (!MI.isDebugInstr())
-        FromEndOfBlockToStartOfSeq.stepBackward(MI);
+        FromEndOfBlockToStartOfSeq->stepBackward(MI);
   }
 
   /// Populate InSeq with liveness information.
-  void initInSeq(const TargetRegisterInfo &TRI) {
+  void initInSeq(const TargetRegisterInfo &TRI) const {
     assert(MBB->getParent()->getRegInfo().tracksLiveness() &&
            "Candidate's Machine Function must track liveness");
-    // Only initialize once.
-    if (InSeqWasSet)
-      return;
-    InSeqWasSet = true;
-    InSeq.init(TRI);
+    assert(!InSeq.has_value() && "Must not be reinitialized");
+    InSeq.emplace(TRI);
     for (auto &MI : *this)
       if (!MI.isDebugInstr())
-        InSeq.accumulate(MI);
+        InSeq->accumulate(MI);
   }
 
 public:
@@ -136,9 +123,13 @@ public:
 
   MachineBasicBlock::iterator begin() { return FirstInst; }
   MachineBasicBlock::iterator end() { return std::next(LastInst); }
+  MachineBasicBlock::const_iterator begin() const { return FirstInst; }
+  MachineBasicBlock::const_iterator end() const { return std::next(LastInst); }
 
   MachineInstr &front() { return *FirstInst; }
   MachineInstr &back() { return *LastInst; }
+  const MachineInstr &front() const { return *FirstInst; }
+  const MachineInstr &back() const { return *LastInst; }
   MachineFunction *getMF() const { return MBB->getParent(); }
   MachineBasicBlock *getMBB() const { return MBB; }
 
@@ -155,20 +146,20 @@ public:
   /// ...
   /// <end of block>
   bool isAvailableAcrossAndOutOfSeq(Register Reg,
-                                    const TargetRegisterInfo &TRI) {
-    if (!FromEndOfBlockToStartOfSeqWasSet)
+                                    const TargetRegisterInfo &TRI) const {
+    if (!FromEndOfBlockToStartOfSeq)
       initFromEndOfBlockToStartOfSeq(TRI);
-    return FromEndOfBlockToStartOfSeq.available(Reg);
+    return FromEndOfBlockToStartOfSeq->available(Reg);
   }
 
   /// \returns True if `isAvailableAcrossAndOutOfSeq` fails for any register
   /// in \p Regs.
   bool isAnyUnavailableAcrossOrOutOfSeq(std::initializer_list<Register> Regs,
-                                        const TargetRegisterInfo &TRI) {
-    if (!FromEndOfBlockToStartOfSeqWasSet)
+                                        const TargetRegisterInfo &TRI) const {
+    if (!FromEndOfBlockToStartOfSeq)
       initFromEndOfBlockToStartOfSeq(TRI);
     return any_of(Regs, [&](Register Reg) {
-      return !FromEndOfBlockToStartOfSeq.available(Reg);
+      return !FromEndOfBlockToStartOfSeq->available(Reg);
     });
   }
 
@@ -180,20 +171,11 @@ public:
   /// in_seq_2
   /// ...
   /// in_seq_n
-  bool isAvailableInsideSeq(Register Reg, const TargetRegisterInfo &TRI) {
-    if (!InSeqWasSet)
+  bool isAvailableInsideSeq(Register Reg, const TargetRegisterInfo &TRI) const {
+    if (!InSeq)
       initInSeq(TRI);
-    return InSeq.available(Reg);
+    return InSeq->available(Reg);
   }
-
-  /// The number of instructions that would be saved by outlining every
-  /// candidate of this type.
-  ///
-  /// This is a fixed value which is not updated during the candidate pruning
-  /// process. It is only used for deciding which candidate to keep if two
-  /// candidates overlap. The true benefit is stored in the OutlinedFunction
-  /// for some given candidate.
-  unsigned Benefit = 0;
 
   Candidate(unsigned StartIdx, unsigned Len,
             MachineBasicBlock::iterator &FirstInst,
@@ -261,13 +243,11 @@ public:
   /// Return the number of instructions in this sequence.
   unsigned getNumInstrs() const { return Candidates[0].getLength(); }
 
-  OutlinedFunction(std::vector<Candidate> &Candidates, unsigned SequenceSize,
-                   unsigned FrameOverhead, unsigned FrameConstructionID)
+  OutlinedFunction(const std::vector<Candidate> &Candidates,
+                   unsigned SequenceSize, unsigned FrameOverhead,
+                   unsigned FrameConstructionID)
       : Candidates(Candidates), SequenceSize(SequenceSize),
         FrameOverhead(FrameOverhead), FrameConstructionID(FrameConstructionID) {
-    const unsigned B = getBenefit();
-    for (Candidate &C : Candidates)
-      C.Benefit = B;
   }
 
   OutlinedFunction() = delete;

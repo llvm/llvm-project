@@ -55,7 +55,7 @@ Error connectWith(RegisterFn Register, const std::string &Spec) {
   auto CS = ConnectionSpec::parse(Spec);
   if (!CS)
     return CS.takeError();
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   return R.connect(*CS, S, BootstrapInfo(S));
 }
 
@@ -100,7 +100,7 @@ void connectAttachesASession(const char *ListenHost, const char *SpecHost) {
 
   SocketHandle Controller;
   std::future<Error> Disconnected;
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   S.setOnDisconnect(waitFor(Disconnected));
 
   ConnectorRegistry R;
@@ -136,7 +136,7 @@ TEST_F(TCPConnectorIPv4Test, ListenAcceptsOneControllerAndStopsListening) {
 
   SocketHandle Controller;
   std::future<Error> Disconnected;
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   S.setOnDisconnect(waitFor(Disconnected));
 
   ConnectorRegistry R;

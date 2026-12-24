@@ -34,6 +34,7 @@ class PredicatedScalarEvolution;
 class RuntimePointerChecking;
 class TargetLibraryInfo;
 class TargetTransformInfo;
+class VFSelectionContext;
 class VPRecipeBuilder;
 struct VFRange;
 
@@ -103,7 +104,8 @@ struct VPlanTransforms {
   /// vectorization, consisting of a vector pre-header, an exit block for the
   /// main vector loop (middle.block) and a new block as preheader of the scalar
   /// loop (scalar.ph). See below for an illustration. It also creates a
-  /// VPValue expression for the original trip count.
+  /// VPValue expression for the original trip count from \p BackedgeTakenCount,
+  /// whose SCEV predicates must already be in \p PSE.
   ///
   ///    [ ] <-- Plan's entry VPIRBasicBlock, wrapping the original loop's
   ///    / \       old preheader. Will contain iteration number check and SCEV
@@ -137,7 +139,8 @@ struct VPlanTransforms {
   ///      >[ ]     <-- original loop exit block(s), wrapped in VPIRBasicBlocks.
   LLVM_ABI_FOR_TEST static std::unique_ptr<VPlan>
   buildVPlan0(Loop *TheLoop, LoopInfo &LI, Type *InductionTy,
-              PredicatedScalarEvolution &PSE, LoopVersioning *LVer = nullptr,
+              PredicatedScalarEvolution &PSE, const SCEV *BackedgeTakenCount,
+              LoopVersioning *LVer = nullptr,
               function_ref<const BranchProbabilityInfo &()> GetBPI = nullptr);
 
   /// Add execution frequencies to each recipe in the loop body of \p Plan.
@@ -419,7 +422,8 @@ struct VPlanTransforms {
   LLVM_ABI_FOR_TEST static bool
   handleUncountableExits(VPlan &Plan, OptimizationRemarkEmitter *ORE,
                          Loop *TheLoop, PredicatedScalarEvolution &PSE,
-                         DominatorTree &DT, AssumptionCache *AC);
+                         DominatorTree &DT, AssumptionCache *AC,
+                         const VFSelectionContext &Config);
 
   /// Disconnect countable early exits from the loop.
   LLVM_ABI_FOR_TEST static void handleCountableEarlyExits(VPlan &Plan);
