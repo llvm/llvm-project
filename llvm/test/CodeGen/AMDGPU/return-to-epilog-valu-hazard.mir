@@ -90,6 +90,23 @@ body:            |
 ...
 
 ---
+name:            expired_by_wait_idle
+body:            |
+  bb.0:
+    liveins: $vgpr1
+
+    ; GCN-LABEL: name: expired_by_wait_idle
+    ; GCN: liveins: $vgpr1
+    ; GCN-NEXT: {{  $}}
+    ; GCN-NEXT: $vgpr0 = V_RCP_F32_e32 $vgpr1, implicit $mode, implicit $exec
+    ; GCN-NEXT: S_WAIT_IDLE
+    ; GCN-NEXT: SI_RETURN_TO_EPILOG $vgpr0
+    $vgpr0 = V_RCP_F32_e32 $vgpr1, implicit $mode, implicit $exec
+    S_WAIT_IDLE
+    SI_RETURN_TO_EPILOG $vgpr0
+...
+
+---
 name:            expired_by_exp
 body:            |
   bb.0:

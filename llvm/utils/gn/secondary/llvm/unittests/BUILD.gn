@@ -130,6 +130,7 @@ group("unittests") {
     deps += [
       "MC/X86:X86MCTests",
       "Target/X86:X86Tests",
+      "tools/dsymutil:DsymutilTests",
       "tools/llvm-exegesis/X86:LLVMExegesisX86Tests",
     ]
   }

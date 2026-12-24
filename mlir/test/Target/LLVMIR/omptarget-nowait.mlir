@@ -1,7 +1,7 @@
 // RUN: mlir-translate -mlir-to-llvmir %s 2>&1 | FileCheck %s
 
 module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
-  llvm.func @launch_(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.nocapture}) {
+  llvm.func @launch_(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.captures = #llvm.captures<none>}) {
     %0 = llvm.mlir.constant(1 : i64) : i64
     %1 = llvm.alloca %0 x f64 {bindc_name = "n"} : (i64) -> !llvm.ptr
     %2 = llvm.getelementptr %arg0[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>

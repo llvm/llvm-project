@@ -1324,20 +1324,10 @@ LogicalResult ModuleImport::convertIFuncs() {
   return success();
 }
 
-LogicalResult ModuleImport::convertDataLayout() {
-  Location loc = mlirModule.getLoc();
-  DataLayoutImporter dataLayoutImporter(
-      context, llvmModule->getDataLayout().getStringRepresentation());
-  if (!dataLayoutImporter.getDataLayoutSpec())
-    return emitError(loc, "cannot translate data layout: ")
-           << dataLayoutImporter.getLastToken();
-
-  for (StringRef token : dataLayoutImporter.getUnhandledTokens())
-    emitWarning(loc, "unhandled data layout token: ") << token;
-
-  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName,
-                                 dataLayoutImporter.getDataLayoutSpec());
-  return success();
+void ModuleImport::convertDataLayout() {
+  DataLayoutSpecInterface spec = mlir::importDataLayout(
+      llvmModule->getDataLayout(), context, mlirModule.getLoc());
+  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
 }
 
 void ModuleImport::convertTargetTriple() {
@@ -1693,6 +1683,8 @@ LogicalResult ModuleImport::convertAlias(llvm::GlobalAlias *alias) {
   if (alias->hasAtLeastLocalUnnamedAddr())
     aliasOp.setUnnamedAddr(convertUnnamedAddrFromLLVM(alias->getUnnamedAddr()));
   aliasOp.setVisibility_(convertVisibilityFromLLVM(alias->getVisibility()));
+  aliasOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(alias->getDLLStorageClass()));
 
   return success();
 }
@@ -1844,6 +1836,8 @@ LogicalResult ModuleImport::convertGlobal(llvm::GlobalVariable *globalVar) {
     globalOp.setPartition(globalVar->getPartition());
   globalOp.setVisibility_(
       convertVisibilityFromLLVM(globalVar->getVisibility()));
+  globalOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(globalVar->getDLLStorageClass()));
 
   if (globalVar->hasComdat())
     globalOp.setComdatAttr(comdatMapping.lookup(globalVar->getComdat()));
@@ -3339,18 +3333,10 @@ ModuleImport::convertArgOrResultAttrSet(llvm::AttributeSet llvmAttrSet) {
     if (!llvmAttr.isValid())
       continue;
 
-    // TODO: Import captures(none) as a nocapture unit attribute until the
-    // LLVM dialect switches to the captures representation.
-    if (llvmAttr.hasKindAsEnum() &&
-        llvmAttr.getKindAsEnum() == llvm::Attribute::Captures) {
-      if (llvm::capturesNothing(llvmAttr.getCaptureInfo()))
-        paramAttrs.push_back(
-            builder.getNamedAttr(mlirName, builder.getUnitAttr()));
-      continue;
-    }
-
     Attribute mlirAttr;
-    if (llvmAttr.isTypeAttribute())
+    if (llvmKind == llvm::Attribute::Captures)
+      mlirAttr = builder.getAttr<LLVM::CapturesAttr>(llvmAttr.getCaptureInfo());
+    else if (llvmAttr.isTypeAttribute())
       mlirAttr = TypeAttr::get(convertType(llvmAttr.getValueAsType()));
     else if (llvmAttr.isIntAttribute())
       mlirAttr = builder.getI64IntegerAttr(llvmAttr.getValueAsInt());
@@ -3547,6 +3533,8 @@ LogicalResult ModuleImport::processFunction(llvm::Function *func) {
     funcOp.setPartition(func->getPartition());
 
   funcOp.setVisibility_(convertVisibilityFromLLVM(func->getVisibility()));
+  funcOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(func->getDLLStorageClass()));
 
   if (func->hasComdat())
     funcOp.setComdatAttr(comdatMapping.lookup(func->getComdat()));
@@ -3966,8 +3954,7 @@ OwningOpRef<ModuleOp> mlir::translateLLVMIRToModule(
                             importStructsAsLiterals);
   if (failed(moduleImport.initializeImportInterface()))
     return {};
-  if (failed(moduleImport.convertDataLayout()))
-    return {};
+  moduleImport.convertDataLayout();
   if (failed(moduleImport.convertComdats()))
     return {};
   if (failed(moduleImport.convertMetadata()))

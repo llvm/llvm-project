@@ -146,9 +146,6 @@ struct ObjectSizeOpts {
 
   /// How we want to evaluate this object's size.
   Mode EvalMode = Mode::ExactSizeFromOffset;
-  /// Whether to round the result up to the alignment of allocas, byval
-  /// arguments, and global variables.
-  bool RoundToAlign = false;
   /// If this is true, null pointers in address space 0 will be treated as
   /// though they can't be evaluated. Otherwise, null is always considered to
   /// point to a 0 byte region of memory.
@@ -171,11 +168,11 @@ LLVM_ABI bool getObjectSize(const Value *Ptr, uint64_t &Size,
 
 /// Like getObjectSize(), but only returns the size of base objects (like
 /// allocas, global variables and allocator calls) and std::nullopt otherwise.
-/// Requires ExactSizeFromOffset mode.
+/// Assumes ExactSizeFromOffset mode.
 LLVM_ABI std::optional<TypeSize> getBaseObjectSize(const Value *Ptr,
                                                    const DataLayout &DL,
                                                    const TargetLibraryInfo *TLI,
-                                                   ObjectSizeOpts Opts = {});
+                                                   bool RoundToAlign = false);
 
 /// Try to turn a call to \@llvm.objectsize into an integer value of the given
 /// Type. Returns null on failure. If MustSucceed is true, this function will
@@ -263,7 +260,7 @@ class ObjectSizeOffsetVisitor
   SmallDenseMap<Instruction *, OffsetSpan, 8> SeenInsts;
   unsigned InstructionsVisited;
 
-  APInt align(APInt Size, MaybeAlign Align);
+  APInt ensureNonNegative(APInt Size);
 
   static OffsetSpan unknown() { return OffsetSpan(); }
 

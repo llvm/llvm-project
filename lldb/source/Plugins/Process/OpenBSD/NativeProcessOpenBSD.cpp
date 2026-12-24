@@ -24,7 +24,9 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Errno.h"
 
+#include <chrono>
 #include <cstring>
+#include <thread>
 
 // System includes - They have to be included after framework includes because
 // they define some macros which collide with variable names in other modules
@@ -57,7 +59,8 @@ static Status EnsureFDFlags(int fd, int flags) {
 // Register contexts are only implemented for these architectures.
 static llvm::Error CheckArchitectureSupported() {
 #if defined(__aarch64__) || defined(__arm__) || defined(__i386__) ||           \
-    defined(__powerpc__) || defined(__x86_64__)
+    defined(__powerpc__) || (defined(__riscv) && __riscv_xlen == 64) ||        \
+    defined(__x86_64__)
   return llvm::Error::success();
 #else
   return llvm::createStringError(
@@ -480,6 +483,8 @@ Status NativeProcessOpenBSD::Signal(int signo) {
   return Status();
 }
 
+Status NativeProcessOpenBSD::Interrupt() { return Halt(); }
+
 Status NativeProcessOpenBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
   LLDB_LOG(log, "pid {0}", GetID());
@@ -626,15 +631,6 @@ Status NativeProcessOpenBSD::PopulateMemoryRegionCache() {
   return Status();
 }
 
-llvm::Expected<lldb::addr_t>
-NativeProcessOpenBSD::AllocateMemory(size_t size, uint32_t permissions) {
-  return llvm::make_error<UnimplementedError>();
-}
-
-llvm::Error NativeProcessOpenBSD::DeallocateMemory(lldb::addr_t addr) {
-  return llvm::make_error<UnimplementedError>();
-}
-
 size_t NativeProcessOpenBSD::UpdateThreads() { return m_threads.size(); }
 
 Status NativeProcessOpenBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
@@ -777,7 +773,15 @@ NativeThreadOpenBSD &NativeProcessOpenBSD::AddThread(lldb::tid_t thread_id) {
 Status NativeProcessOpenBSD::Attach() {
   // Attach to the requested process.
   // An attach will cause the thread to stop with a SIGSTOP.
-  Status status = PtraceWrapper(PT_ATTACH, m_pid);
+  // PT_ATTACH fails with EAGAIN while the process is in execve, so retry for a
+  // second.
+  Status status;
+  for (int retries = 100;; --retries) {
+    status = PtraceWrapper(PT_ATTACH, m_pid);
+    if (status.GetError() != EAGAIN || retries == 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   if (status.Fail()) {
     if (status.GetError() == EPERM && ::geteuid() != 0 &&
         !IsGlobalPtraceEnabled())

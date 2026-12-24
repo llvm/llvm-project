@@ -135,7 +135,8 @@ bool UnrolledInstAnalyzer::visitCastInst(CastInst &I) {
   // i32 0).
   if (CastInst::castIsValid(I.getOpcode(), Op, I.getType())) {
     const DataLayout &DL = I.getDataLayout();
-    if (Value *V = simplifyCastInst(I.getOpcode(), Op, I.getType(), DL)) {
+    if (Value *V = simplifyCastInst(I.getOpcode(), Op, I.getType(),
+                                    /*IsNonNeg=*/false, DL)) {
       SimplifiedValues[&I] = V;
       return true;
     }

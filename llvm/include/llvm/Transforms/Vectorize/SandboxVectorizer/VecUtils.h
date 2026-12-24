@@ -350,7 +350,7 @@ public:
   /// \p Claimed contains instructions that have already been claimed by a
   /// bundle.
   LLVM_ABI static SmallVector<BundleTy>
-  getNextUserBundles(ArrayRef<Value *> Bndl, const InstrMaps &IMaps,
+  getNextUserBundles(BndlRef<Value *> Bndl, const InstrMaps &IMaps,
                      SmallPtrSet<Instruction *, 4> &Claimed);
 
   /// Helper struct for `matchPack()`. Describes the instructions and operands

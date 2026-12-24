@@ -517,6 +517,15 @@ addConstraintSatisfaction(ASTRecordWriter &Record,
         Record.AddString(Diag->second);
         continue;
       }
+      if (auto *PD = dyn_cast<const PartialDiagnosticAt *>(DetailRecord)) {
+        SmallString<128> DiagBuf;
+        PD->second.EmitToString(Record.getASTContext().getDiagnostics(),
+                                DiagBuf);
+        Record.push_back(/*Kind=*/0);
+        Record.AddSourceLocation(PD->first);
+        Record.AddString(DiagBuf);
+        continue;
+      }
       if (auto *E = dyn_cast<const Expr *>(DetailRecord)) {
         Record.push_back(/*Kind=*/1);
         Record.AddStmt(const_cast<Expr *>(E));
@@ -533,9 +542,11 @@ static void
 addSubstitutionDiagnostic(
     ASTRecordWriter &Record,
     const concepts::Requirement::SubstitutionDiagnostic *D) {
+  SmallString<128> DiagBuf;
   Record.AddString(D->SubstitutedEntity);
-  Record.AddSourceLocation(D->DiagLoc);
-  Record.AddString(D->DiagMessage);
+  Record.AddSourceLocation(D->getDiagLoc());
+  Record.AddString(
+      D->formatDiagMessage(Record.getASTContext().getDiagnostics(), DiagBuf));
 }
 
 void ASTStmtWriter::VisitConceptSpecializationExpr(
@@ -830,7 +841,7 @@ void ASTStmtWriter::VisitStringLiteral(StringLiteral *E) {
   // Store the trailing array of char holding the string data.
   StringRef StrData = E->getBytes();
   for (unsigned I = 0, N = E->getByteLength(); I != N; ++I)
-    Record.push_back(StrData[I]);
+    Record.push_back(static_cast<unsigned char>(StrData[I]));
 
   Code = serialization::EXPR_STRING_LITERAL;
 }
@@ -2856,6 +2867,12 @@ void ASTStmtWriter::VisitOMPAssumeDirective(OMPAssumeDirective *D) {
   VisitStmt(D);
   VisitOMPExecutableDirective(D);
   Code = serialization::STMT_OMP_ASSUME_DIRECTIVE;
+}
+
+void ASTStmtWriter::VisitOMPTaskgraphDirective(OMPTaskgraphDirective *D) {
+  VisitStmt(D);
+  VisitOMPExecutableDirective(D);
+  Code = serialization::STMT_OMP_TASKGRAPH_DIRECTIVE;
 }
 
 void ASTStmtWriter::VisitOMPErrorDirective(OMPErrorDirective *D) {

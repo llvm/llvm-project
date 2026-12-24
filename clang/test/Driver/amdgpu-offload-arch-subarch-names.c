@@ -154,6 +154,8 @@
 
 // RUN: %clang -### --target=x86_64-pc-linux-gnu -fopenmp=libomp --offload-arch=amdgpu12.51 -nogpulib -nogpuinc %s 2>&1 | FileCheck --check-prefix=GFX1251 %s
 // GFX1251: "-cc1" "-triple" "amdgpu12.51-amd-amdhsa"
+// RUN: %clang -### --target=x86_64-pc-linux-gnu -fopenmp=libomp --offload-arch=amdgpu12.60 -nogpulib -nogpuinc %s 2>&1 | FileCheck --check-prefix=GFX1260 %s
+// GFX1260: "-cc1" "-triple" "amdgpu12.60-amd-amdhsa"
 
 // RUN: %clang -### --target=x86_64-pc-linux-gnu -fopenmp=libomp --offload-arch=amdgpu13.10 -nogpulib -nogpuinc %s 2>&1 | FileCheck --check-prefix=GFX1310 %s
 // GFX1310: "-cc1" "-triple" "amdgpu13.10-amd-amdhsa"

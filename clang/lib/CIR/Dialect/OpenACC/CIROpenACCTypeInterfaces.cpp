@@ -276,8 +276,9 @@ static mlir::Value castPointer(mlir::OpBuilder &builder, mlir::Location loc,
   return current;
 }
 
-// A memref element is a builtin scalar, complex, or fixed vector. CIR signs
-// are dropped: memref storage is signless.
+// A memref element is a builtin scalar, complex, or fixed vector, or a type
+// that is a memref element itself. CIR signs are dropped: memref storage is
+// signless.
 static mlir::Type convertMemRefElementType(mlir::Type type,
                                            const mlir::DataLayout &layout) {
   if (auto intTy = mlir::dyn_cast<cir::IntType>(type)) {
@@ -323,6 +324,9 @@ static mlir::Type convertMemRefElementType(mlir::Type type,
     return mlir::VectorType::get({static_cast<int64_t>(vector.getFixedSize())},
                                  element);
   }
+  // Types that declare themselves memref elements, such as structs and unions.
+  if (mlir::isa<mlir::MemRefElementTypeInterface>(type))
+    return type;
   return {};
 }
 

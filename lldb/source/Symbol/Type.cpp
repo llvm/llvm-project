@@ -890,15 +890,9 @@ ModuleSP Type::GetExeModule() {
 TypeAndOrName::TypeAndOrName(TypeSP &in_type_sp) {
   if (in_type_sp) {
     m_compiler_type = in_type_sp->GetForwardCompilerType();
-    m_type_name = ConstString(in_type_sp->GetName());
+    m_type_name = in_type_sp->GetName();
   }
 }
-
-TypeAndOrName::TypeAndOrName(const char *in_type_str)
-    : m_type_name(in_type_str) {}
-
-TypeAndOrName::TypeAndOrName(ConstString &in_type_const_string)
-    : m_type_name(in_type_const_string) {}
 
 bool TypeAndOrName::operator==(const TypeAndOrName &other) const {
   if (m_compiler_type != other.m_compiler_type)
@@ -912,30 +906,22 @@ bool TypeAndOrName::operator!=(const TypeAndOrName &other) const {
   return !(*this == other);
 }
 
-ConstString TypeAndOrName::GetName() const {
-  if (m_type_name)
+std::string TypeAndOrName::GetName() const {
+  if (!m_type_name.empty())
     return m_type_name;
   if (m_compiler_type)
-    return ConstString(m_compiler_type.GetTypeName());
-  return ConstString("<invalid>");
+    return m_compiler_type.GetTypeName();
+  return "<invalid>";
 }
 
-void TypeAndOrName::SetName(ConstString type_name) {
-  m_type_name = type_name;
-}
-
-void TypeAndOrName::SetName(const char *type_name_cstr) {
-  m_type_name.SetCString(type_name_cstr);
-}
-
-void TypeAndOrName::SetName(llvm::StringRef type_name) {
-  m_type_name.SetString(type_name);
+void TypeAndOrName::SetName(std::string type_name) {
+  m_type_name = std::move(type_name);
 }
 
 void TypeAndOrName::SetTypeSP(lldb::TypeSP type_sp) {
   if (type_sp) {
     m_compiler_type = type_sp->GetForwardCompilerType();
-    m_type_name = ConstString(type_sp->GetName());
+    m_type_name = type_sp->GetName();
   } else
     Clear();
 }
@@ -943,19 +929,19 @@ void TypeAndOrName::SetTypeSP(lldb::TypeSP type_sp) {
 void TypeAndOrName::SetCompilerType(CompilerType compiler_type) {
   m_compiler_type = compiler_type;
   if (m_compiler_type)
-    m_type_name = ConstString(m_compiler_type.GetTypeName());
+    m_type_name = m_compiler_type.GetTypeName();
 }
 
 bool TypeAndOrName::IsEmpty() const {
-  return !((bool)m_type_name || (bool)m_compiler_type);
+  return m_type_name.empty() && !m_compiler_type;
 }
 
 void TypeAndOrName::Clear() {
-  m_type_name.Clear();
+  m_type_name.clear();
   m_compiler_type.Clear();
 }
 
-bool TypeAndOrName::HasName() const { return (bool)m_type_name; }
+bool TypeAndOrName::HasName() const { return !m_type_name.empty(); }
 
 bool TypeAndOrName::HasCompilerType() const {
   return m_compiler_type.IsValid();
@@ -1080,24 +1066,24 @@ ModuleSP TypeImpl::GetModule() const {
   return nullptr;
 }
 
-ConstString TypeImpl::GetName() const {
+std::string TypeImpl::GetName() const {
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type)
-      return ConstString(m_dynamic_type.GetTypeName());
-    return ConstString(m_static_type.GetTypeName());
+      return m_dynamic_type.GetTypeName();
+    return m_static_type.GetTypeName();
   }
-  return ConstString();
+  return {};
 }
 
-ConstString TypeImpl::GetDisplayTypeName() const {
+std::string TypeImpl::GetDisplayTypeName() const {
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type)
-      return ConstString(m_dynamic_type.GetDisplayTypeName());
-    return ConstString(m_static_type.GetDisplayTypeName());
+      return m_dynamic_type.GetDisplayTypeName();
+    return m_static_type.GetDisplayTypeName();
   }
-  return ConstString();
+  return {};
 }
 
 TypeImpl TypeImpl::GetPointerType() const {
@@ -1235,10 +1221,10 @@ bool TypeMemberFunctionImpl::IsValid() {
   return m_type.IsValid() && m_kind != lldb::eMemberFunctionKindUnknown;
 }
 
-ConstString TypeMemberFunctionImpl::GetName() const { return m_name; }
+llvm::StringRef TypeMemberFunctionImpl::GetName() const { return m_name; }
 
-ConstString TypeMemberFunctionImpl::GetMangledName() const {
-  return ConstString(m_decl.GetMangledName());
+std::string TypeMemberFunctionImpl::GetMangledName() const {
+  return m_decl.GetMangledName();
 }
 
 CompilerType TypeMemberFunctionImpl::GetType() const { return m_type; }
@@ -1296,9 +1282,9 @@ CompilerType TypeMemberFunctionImpl::GetArgumentAtIndex(size_t idx) const {
 }
 
 TypeEnumMemberImpl::TypeEnumMemberImpl(const lldb::TypeImplSP &integer_type_sp,
-                                       ConstString name,
+                                       std::string name,
                                        const llvm::APSInt &value)
-    : m_integer_type_sp(integer_type_sp), m_name(name), m_value(value),
-      m_valid((bool)name && (bool)integer_type_sp)
+    : m_integer_type_sp(integer_type_sp), m_name(std::move(name)),
+      m_value(value), m_valid(!m_name.empty() && (bool)integer_type_sp)
 
 {}
