@@ -131,7 +131,26 @@ def TosaReduceReshapes
     single-use chains of elementwise operators and casts. This allows
     consecutive reshapes to be composed and reshapes of constants to be folded
     into their constant attributes.
+
+    With prefer-flat-matmul-epilogues, a second phase sinks batch-restoring
+    reshapes through supported elementwise matmul epilogues, keeping the
+    flattened [1, rows, channels] layout for downstream fusion. This includes
+    same-rank reshapes. Tensors must be static, nonempty, and unencoded, and
+    reshapes must preserve channels. Other data operands need matching flat
+    views or scalar/channel broadcasts. Observable result shapes are preserved.
+
+    The option is disabled by default. Enable it when the target prefers flat
+    matmul layouts, and run this pass after other passes that expand elementwise
+    layouts. Backward reduction finishes before sinking begins, so the two
+    directions cannot repeatedly undo each other within one invocation.
   }];
+  let options = [
+    Option<"preferFlatMatmulEpilogues", "prefer-flat-matmul-epilogues", "bool",
+           /*default=*/"false",
+           "Sink batch-restoring reshapes through matmul epilogues after "
+           "backward reshape reduction to prefer the flattened matmul layout">
+  ];
+  let dependentDialects = ["mlir::tosa::TosaDialect"];
 }
 
 def TosaArithConstantToTosaConstPass

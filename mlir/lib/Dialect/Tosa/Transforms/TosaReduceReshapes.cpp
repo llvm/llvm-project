@@ -11,7 +11,12 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Tosa/Utils/ConversionUtils.h"
 #include "mlir/Dialect/Utils/ReshapeOpsUtils.h"
+#include "mlir/IR/ImplicitLocOpBuilder.h"
+#include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 
 #define GEN_PASS_DEF_TOSAREDUCERESHAPES
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
@@ -162,6 +167,172 @@ struct PropagateExpandingReshape : public OpRewritePattern<tosa::ReshapeOp> {
   }
 };
 
+// These operations are independent of tensor coordinates. In particular, do
+// not include reductions, transposes, or operations with per-axis parameters.
+static bool isSupportedElementwise(Operation *op) {
+  return isa<tosa::ClampOp, tosa::AbsOp, tosa::NegateOp, tosa::SigmoidOp,
+             tosa::TanhOp, tosa::ErfOp, tosa::ExpOp, tosa::LogOp,
+             tosa::ReciprocalOp, tosa::RsqrtOp, tosa::CeilOp, tosa::FloorOp,
+             tosa::SinOp, tosa::CosOp, tosa::AddOp, tosa::SubOp, tosa::MulOp,
+             tosa::MaximumOp, tosa::MinimumOp, tosa::PowOp>(op);
+}
+
+/// MUL's shift and NEGATE's zero points are scalar parameters, rather than
+/// broadcast data operands. All other supported operands are data tensors.
+static unsigned getNumDataOperands(Operation *op) {
+  if (isa<tosa::MulOp>(op))
+    return 2;
+  if (isa<tosa::NegateOp>(op))
+    return 1;
+  return op->getNumOperands();
+}
+
+static bool isBatchRestore(tosa::ReshapeOp reshape) {
+  auto outputType = dyn_cast<RankedTensorType>(reshape.getType());
+  auto flatType = dyn_cast<RankedTensorType>(reshape.getInput1().getType());
+  // Match a flattened matmul result [1, rows, channels]. Require rank 3 as the
+  // channel check below and broadcast adaptation in the rewrite assume it.
+  return flatType && outputType && flatType.hasStaticShape() &&
+         outputType.hasStaticShape() && outputType.getRank() >= 2 &&
+         !flatType.getEncoding() && !outputType.getEncoding() &&
+         flatType.getRank() == 3 && flatType.getDimSize(0) == 1 &&
+         flatType != outputType &&
+         flatType.getDimSize(2) == outputType.getShape().back() &&
+         flatType.getNumElements() == outputType.getNumElements();
+}
+
+// Keep elementwise matmul epilogues flat, restoring the original shape only
+// for consumers that still need it.
+static FailureOr<tosa::ReshapeOp>
+sinkMatmulReshapesThroughOp(Operation *op, IRRewriter &rewriter,
+                            llvm::SmallDenseSet<Operation *, 16> &restores) {
+  if (!isSupportedElementwise(op) || op->getNumResults() != 1)
+    return failure();
+  auto outputType = dyn_cast<RankedTensorType>(op->getResult(0).getType());
+  if (!outputType || !outputType.hasStaticShape() ||
+      outputType.getNumElements() == 0)
+    return failure();
+
+  tosa::ReshapeOp anchor;
+  for (auto operand : op->getOperands()) {
+    if (auto reshape = operand.getDefiningOp<tosa::ReshapeOp>()) {
+      if (restores.contains(reshape) && reshape.getType() == outputType) {
+        anchor = reshape;
+        break;
+      }
+    }
+  }
+  if (!anchor)
+    return failure();
+  auto flatType = cast<RankedTensorType>(anchor.getInput1().getType());
+
+  // Plan every operand before changing IR. Full tensors must already have a
+  // common flat view; only scalars and channel broadcasts can be reshaped
+  // independently without introducing a new boundary on another producer.
+  SmallVector<Value> inputs(op->getOperands());
+  SmallVector<RankedTensorType> inputTypes;
+  llvm::SmallSetVector<Operation *, 4> operandReshapes;
+  for (auto [index, operand] :
+       llvm::enumerate(op->getOperands().take_front(getNumDataOperands(op)))) {
+    auto type = dyn_cast<RankedTensorType>(operand.getType());
+    if (!type || !type.hasStaticShape() || type.getEncoding())
+      return failure();
+    if (auto reshape = operand.getDefiningOp<tosa::ReshapeOp>()) {
+      if (reshape.getType() == outputType &&
+          reshape.getInput1().getType() == flatType) {
+        inputs[index] = reshape.getInput1();
+        inputTypes.push_back(flatType);
+        operandReshapes.insert(reshape);
+        continue;
+      }
+    }
+    if (type.getRank() > outputType.getRank() || type.getNumElements() == 0)
+      return failure();
+    // A single-element operand broadcasts over all flat rows and channels
+    // as [1, 1, 1], regardless of its original rank.
+    llvm::SmallVector<int64_t> shape(3, 1);
+    if (type.getNumElements() != 1) {
+      // Otherwise accept only a channel broadcast: the last dimension must
+      // match N, and total elements == N means all leading dimensions are 1.
+      // Batch/row-dependent operands cannot be mapped to [1, 1, N] safely.
+      if (type.getRank() == 0 ||
+          type.getShape().back() != outputType.getShape().back() ||
+          type.getNumElements() != type.getShape().back())
+        return failure();
+      shape.back() = type.getShape().back();
+    }
+    inputTypes.push_back(type.clone(shape));
+  }
+
+  rewriter.setInsertionPoint(op);
+  ImplicitLocOpBuilder builder(op->getLoc(), rewriter);
+  for (auto [input, type] : llvm::zip(inputs, inputTypes)) {
+    if (input.getType() != type)
+      input = tosa::ReshapeOp::create(
+          rewriter, op->getLoc(), type, input,
+          tosa::getTosaConstShape(builder, type.getShape()));
+  }
+  Value result = op->getResult(0);
+  rewriter.modifyOpInPlace(op, [&] {
+    op->setOperands(inputs);
+    result.setType(outputType.clone(flatType.getShape()));
+  });
+  rewriter.setInsertionPointAfter(op);
+  auto restored = tosa::ReshapeOp::create(rewriter, op->getLoc(), outputType,
+                                          result, anchor.getShape());
+  rewriter.replaceAllUsesExcept(result, restored.getResult(), restored);
+  restores.insert(restored);
+  for (Operation *reshape : operandReshapes) {
+    if (reshape->use_empty()) {
+      restores.erase(reshape);
+      rewriter.eraseOp(reshape);
+    }
+  }
+  return restored;
+}
+
+static void sinkMatmulReshapes(func::FuncOp func) {
+  llvm::SmallSetVector<Operation *, 16> worklist;
+  llvm::SmallDenseSet<Operation *, 16> restores;
+  auto enqueueUsers = [&](tosa::ReshapeOp reshape) {
+    for (Operation *user : reshape->getUsers())
+      if (isSupportedElementwise(user))
+        worklist.insert(user);
+  };
+
+  // Discover matmul provenance once, including existing flat elementwise
+  // tails. Follow only data operands, not MUL/NEGATE's scalar parameters.
+  llvm::SmallSetVector<Value, 16> flatValues;
+  func.walk(
+      [&](tosa::MatMulOp matmul) { flatValues.insert(matmul.getResult()); });
+  for (size_t i = 0; i < flatValues.size(); ++i) {
+    Value value = flatValues[i];
+    for (OpOperand &use : value.getUses()) {
+      Operation *user = use.getOwner();
+      if (auto reshape = dyn_cast<tosa::ReshapeOp>(user)) {
+        if (isBatchRestore(reshape) && restores.insert(reshape).second)
+          enqueueUsers(reshape);
+        continue;
+      }
+      if (isSupportedElementwise(user) &&
+          use.getOperandNumber() < getNumDataOperands(user))
+        flatValues.insert(user->getResult(0));
+    }
+  }
+
+  // Each successful rewrite carries provenance forward to its restoring
+  // reshape. Retry a merge when another operand acquires a flat view.
+  // Only elementwise consumers are queued, so erasing unused reshapes cannot
+  // invalidate worklist entries.
+  IRRewriter rewriter(func.getContext());
+  while (!worklist.empty()) {
+    Operation *op = worklist.pop_back_val();
+    if (auto restored = sinkMatmulReshapesThroughOp(op, rewriter, restores);
+        succeeded(restored))
+      enqueueUsers(*restored);
+  }
+}
+
 struct TosaReduceReshapes final
     : public tosa::impl::TosaReduceReshapesBase<TosaReduceReshapes> {
   using Base::Base;
@@ -171,7 +342,13 @@ struct TosaReduceReshapes final
     patterns.add<PropagateExpandingReshape>(&getContext());
     if (failed(applyPatternsGreedily(getOperation(), std::move(patterns)))) {
       signalPassFailure();
+      return;
     }
+
+    // Run the opposite propagation direction only after backward reduction
+    // converges, so the two phases cannot undo each other indefinitely.
+    if (preferFlatMatmulEpilogues)
+      sinkMatmulReshapes(getOperation());
   }
 };
 } // namespace
