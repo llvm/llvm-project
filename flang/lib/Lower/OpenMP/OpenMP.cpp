@@ -314,9 +314,8 @@ public:
     assert(args.size() ==
                ops.loopLowerBounds.size() + ops.loopUpperBounds.size() +
                    ops.loopSteps.size() + (ops.ifExpr ? 1 : 0) +
-                   (ops.numTeamsLower ? 1 : 0) +
-                   ops.numTeamsUpperVars.size() + ops.numThreadsVars.size() +
-                   ops.threadLimitVars.size() &&
+                   (ops.numTeamsLower ? 1 : 0) + ops.numTeamsUpperVars.size() +
+                   ops.numThreadsVars.size() + ops.threadLimitVars.size() &&
            "invalid block argument list");
     int argIndex = 0;
     for (size_t i = 0; i < ops.loopLowerBounds.size(); ++i)
