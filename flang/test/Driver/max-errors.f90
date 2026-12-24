@@ -53,11 +53,13 @@ end program
 ! MAX1-NOT: error: No explicit type declared for 'x2'
 ! MAX1-NOT: error: No explicit type declared for 'x3'
 ! MAX1: compilation terminated: error limit of 1 reached.
+! MAX1-NOT: {{.}}
 
 ! MAX2: error: No explicit type declared for 'x1'
 ! MAX2: error: No explicit type declared for 'x2'
 ! MAX2-NOT: error: No explicit type declared for 'x3'
 ! MAX2: compilation terminated: error limit of 2 reached.
+! MAX2-NOT: {{.}}
 
 ! MAX3: error: No explicit type declared for 'x1'
 ! MAX3: error: No explicit type declared for 'x2'

@@ -23,13 +23,16 @@ end program
 ! MAX1-NOT: warning: INTEGER(8) division by zero
 ! MAX1-NOT: error: No explicit type declared for 'x2'
 ! MAX1: compilation terminated: error limit of 1 reached.
+! MAX1-NOT: {{.}}
 
 ! WERROR1: INTEGER(4) division by zero
 ! WERROR1-NOT: error: No explicit type declared for 'x1'
 ! WERROR1: compilation terminated: error limit of 1 reached.
+! WERROR1-NOT: {{.}}
 
 ! WERROR2: INTEGER(4) division by zero
 ! WERROR2: error: No explicit type declared for 'x1'
 ! WERROR2-NOT: INTEGER(8) division by zero
 ! WERROR2-NOT: error: No explicit type declared for 'x2'
 ! WERROR2: compilation terminated: error limit of 2 reached.
+! WERROR2-NOT: {{.}}

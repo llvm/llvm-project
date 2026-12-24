@@ -451,7 +451,8 @@ def fcoarray : Flag<["-"], "fcoarray">,
 def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<f_Group>,
   Visibility<[ClangOption, FlangOption, FC1Option]>,
   MetaVarName<"<N>">,
-  HelpText<"Stop after reporting <N> errors (0 means no limit)">;
+  HelpTextForVariants<[FlangOption, FC1Option],
+    "Stop after reporting <N> errors (0 means no limit)">;
 
 //===----------------------------------------------------------------------===//
 // FC1 Options
