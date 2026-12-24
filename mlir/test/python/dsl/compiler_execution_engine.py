@@ -6,11 +6,32 @@
 
 """Compile traced functions and run them on the CPU through a compiler plugin."""
 
-from mlir.dsl import BaseDSL, CompilerPlugin, DSLRuntimeError, PluginSet
+import struct
+
+from mlir.dsl import (
+    BaseDSL,
+    CompilerPlugin,
+    DSLRuntimeError,
+    DSLUserCodeError,
+    PluginSet,
+)
 from mlir.dsl.plugins.compiler import execution_engine
 from mlir.dsl.plugins.decorators.jit import func
 from mlir.dsl.plugins.type_ops import UpstreamDialectTypeOps, arith
-from mlir.dsl.types.typing import Boolean, Float32, Float64, Int32, Int64
+from mlir.dsl.types.typing import (
+    BFloat16,
+    Boolean,
+    Float16,
+    Float32,
+    Float64,
+    Int4,
+    Int8,
+    Int32,
+    Int64,
+    Int128,
+    Uint8,
+    Uint64,
+)
 
 # ===----------------------------------------------------------------------===
 # ===----           sub-DSL Implementation                         ====----===
@@ -116,6 +137,36 @@ print("CONVERT:", convert(-2.75, 2**32 + 1))
 
 
 @jit
+def unsigned(a: Uint8, b: Int8, c: Uint64):
+    return (c + a) + Uint64(b)
+
+
+# The Int8 -1 widens with zeros to 255: 2**64 - 1 + 200 + 255 wraps to 454.
+# CHECK-LABEL: func.func @unsigned(%{{.+}}: i8, %{{.+}}: i8, %{{.+}}: i64) -> i64
+# CHECK: UNSIGNED: 454
+print("UNSIGNED:", unsigned(200, -1, 2**64 - 1))
+
+
+@jit
+def identity(x):
+    return x
+
+
+# A 16-bit float crosses as its bits: a Float16 rounds to nearest, a BFloat16 is
+# the upper half of the Float32. A value too large is infinity.
+# CHECK: UINT8: 255
+print("UINT8:", identity(Uint8(255)))
+# CHECK: FLOAT16: 0.0999755859375 -inf
+print("FLOAT16:", *[identity(Float16(x)) for x in (0.1, -1e6)])
+# CHECK: BFLOAT16: 0.099609375 inf
+print("BFLOAT16:", *[identity(BFloat16(x)) for x in (0.1, 1e40)])
+# The sign and the payload of a NaN are kept.
+nan = struct.unpack("=d", struct.pack("=Q", 0xFFF4000000000000))[0]
+# CHECK: NAN: 0xfd00
+print("NAN:", hex(Float16.ctype(nan).bits))
+
+
+@jit
 def unannotated(x):
     return x * x
 
@@ -173,6 +224,10 @@ def one() -> Int32:
     return Int32(1)
 
 
+def wide(x):
+    return Int128(x)
+
+
 # A `PluginSet` on a subclass replaces the parent's: without a compiler in it the
 # call only traces.
 class TraceOnlyDSL(ExecDSL):
@@ -188,7 +243,7 @@ print("TRACE ONLY:", TraceOnlyDSL.jit(one)())
 def expect_error(label, fn):
     try:
         fn()
-    except DSLRuntimeError as exc:
+    except (DSLRuntimeError, DSLUserCodeError) as exc:
         print(label, exc)
     else:
         raise AssertionError(f"{label}: expected an error")
@@ -198,7 +253,11 @@ expect_error("NO_PIPELINE:", lambda: NoPipelineDSL.jit(one)())
 expect_error("BAD_PIPELINE:", lambda: BadPipelineDSL.jit(one)())
 expect_error("NO_HOOKS:", lambda: NoCompilerHooksDSL.jit(one)())
 expect_error("NOT_COMPILER:", lambda: PluginSet(compiler=func.Jit()))
+expect_error("RESULT_NO_CTYPE:", lambda: jit(wide)(1))
+expect_error("ARG_NO_CTYPE:", lambda: identity(Int4(1)))
 # CHECK: NO_PIPELINE: failed to create the execution engine: the passes of `pipeline()` must lower the module to the LLVM dialect
 # CHECK: BAD_PIPELINE: the pass pipeline `builtin.module(no-such-pass)` failed
 # CHECK: NO_HOOKS: `CompilerPlugin` (a `compiler` plugin) does not implement `compile_and_jit`
 # CHECK: NOT_COMPILER: PluginSet.compiler takes a CompilerPlugin instance
+# CHECK: RESULT_NO_CTYPE: `Int128` has no C type: compiled code cannot take or return it
+# CHECK: ARG_NO_CTYPE: `Int4` has no C type
