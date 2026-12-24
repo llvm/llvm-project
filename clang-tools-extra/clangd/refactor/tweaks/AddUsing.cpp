@@ -491,7 +491,11 @@ public:
   }
 
   bool VisitNamedDecl(NamedDecl *ND) {
-    if (!ND || !ND->getIdentifier())
+    // We only care about declarations that are visible in the current scope
+    // and have the same name as the target identifier. We also skip
+    // declarations that are not in the main file, since we only want to
+    // remove qualifiers from references in the main file.
+    if (!ND || ND->getIdentifier() != TargetIdent)
       return true;
     const DeclContext *DC = ND->getDeclContext();
     bool IsTemplateParam =
@@ -589,8 +593,9 @@ private:
           CXXBasePaths Paths(/*FindAmbiguities=*/false, /*RecordPaths=*/false,
                              /*DetectVirtual=*/false);
           Shadowed = RD->lookupInBases(
-              [&](const CXXBaseSpecifier *, CXXBasePath &Path) {
-                return !Path.back().Class->lookup(TargetIdent).empty();
+              [&](const CXXBaseSpecifier *Spec, CXXBasePath &) {
+                const auto *BaseRD = Spec->getType()->getAsCXXRecordDecl();
+                return BaseRD && !BaseRD->lookup(TargetIdent).empty();
               },
               Paths);
         }
