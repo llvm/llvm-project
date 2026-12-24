@@ -588,12 +588,6 @@ public:
     return !hasDefinition() || !isDynamicClass() || hasAnyDependentBases();
   }
 
-  /// @returns true if class can contain a vtable pointer, either itself or in
-  /// one of its subobjects, requiring a launder under -fstrict-vtable-pointers.
-  bool requiresBuiltinLaunder() const {
-    return isDynamicClass() || hasDynamicSubobject();
-  }
-
   void setIsParsingBaseSpecifiers() { data().IsParsingBaseSpecifiers = true; }
 
   bool isParsingBaseSpecifiers() const {
@@ -1228,11 +1222,6 @@ public:
   /// Whether this class is polymorphic (C++ [class.virtual]),
   /// which means that the class contains or inherits a virtual function.
   bool isPolymorphic() const { return data().Polymorphic; }
-
-  /// Whether this class has a dynamic non-static member or base which is
-  /// itself dynamic of contains a dynamic subobject. Does not track if the
-  /// class itself is dynamic.
-  bool hasDynamicSubobject() const { return data().HasDynamicSubobject; }
 
   /// Determine whether this class has a pure virtual function.
   ///

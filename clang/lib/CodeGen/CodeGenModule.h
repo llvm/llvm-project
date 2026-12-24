@@ -1184,15 +1184,16 @@ public:
 
   // Return whether an @llvm.launder.invariant.group needs to be emitted
   // for a given type.
-  bool shouldEmitLaunder(QualType type) const {
+  bool shouldEmitLaunder(QualType Ty) const {
     if (!getCodeGenOpts().StrictVTablePointers)
       return false;
 
-    const QualType Base = getContext().getBaseElementType(type);
+    const QualType Base = getContext().getBaseElementType(Ty);
     assert(!Base->isIncompleteType() &&
            "Incomplete types cannot be evaluated for laundering");
     const CXXRecordDecl *Record = Base->getAsCXXRecordDecl();
-    return Record && Record->requiresBuiltinLaunder();
+    return Record && (Record->isDynamicClass() ||
+                      getContext().hasDynamicSubobject(Record));
   }
 
   /// Get the address of the RTTI descriptor for the given type.

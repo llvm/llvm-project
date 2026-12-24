@@ -714,16 +714,17 @@ public:
            (!getLangOpts().isTargetDevice() || !getTriple().isGPU());
   }
 
-  // Return whether a `cir.launder` needs to be emitted for a given type.
+  /// Return whether a `cir.launder` needs to be emitted for a given type.
   bool shouldEmitLaunder(QualType type) const {
     if (!getCodeGenOpts().StrictVTablePointers)
       return false;
 
-    const QualType Base = getASTContext().getBaseElementType(type);
-    assert(!Base->isIncompleteType() &&
+    const QualType base = getASTContext().getBaseElementType(type);
+    assert(!base->isIncompleteType() &&
            "Incomplete types cannot be evaluated for laundering");
-    const CXXRecordDecl *Record = Base->getAsCXXRecordDecl();
-    return Record && Record->requiresBuiltinLaunder();
+    const CXXRecordDecl *record = base->getAsCXXRecordDecl();
+    return record && (record->isDynamicClass() ||
+                      getASTContext().hasDynamicSubobject(record));
   }
 
   /// Emit type info if type of an expression is a variably modified

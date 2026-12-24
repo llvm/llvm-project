@@ -263,8 +263,4 @@ FIELD(IsHLSLBuiltinRecord, 1, NO_MERGE)
 /// from a base or member with PFP.
 FIELD(IsPFPType, 1, NO_MERGE)
 
-/// Whether any base class or non-static member is a dynamic class or itself
-/// has a dynamic subobject. Does not track if the type itself is dynamic.
-FIELD(HasDynamicSubobject, 1, NO_MERGE)
-
 #undef FIELD

@@ -1791,6 +1791,29 @@ ASTContext::findPointerAuthContent(QualType T) const {
   return SaveResultAndReturn();
 }
 
+bool ASTContext::hasDynamicSubobject(const CXXRecordDecl *RD) const {
+  RD = RD->getDefinition();
+  if (!RD || RD->isInvalidDecl())
+    return false;
+
+  if (auto It = RecordHasDynamicSubobject.find(RD);
+      It != RecordHasDynamicSubobject.end())
+    return It->second;
+
+  const auto HasDynamic = [&](QualType T) {
+    const CXXRecordDecl *Sub = getBaseElementType(T)->getAsCXXRecordDecl();
+    return Sub && Sub->hasDefinition() &&
+           (Sub->isDynamicClass() || hasDynamicSubobject(Sub));
+  };
+
+  auto Bases = llvm::map_range(RD->bases(), &CXXBaseSpecifier::getType);
+  auto Fields = llvm::map_range(RD->fields(), &FieldDecl::getType);
+
+  bool Result = llvm::any_of(llvm::concat<QualType>(Bases, Fields), HasDynamic);
+  RecordHasDynamicSubobject.try_emplace(RD, Result);
+  return Result;
+}
+
 void ASTContext::addedLocalImportDecl(ImportDecl *Import) {
   assert(!Import->getNextLocalImport() &&
          "Import declaration already in the chain");
