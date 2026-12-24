@@ -683,6 +683,14 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarType(
   if (MCRegister Reg = MAI.findType(Opcode, Operands))
     return Reg;
 
+  // A DIBasicType cannot tell half from bfloat, and the constant only carries
+  // the bits, so the module's bfloat serves when it declares no half.
+  if (IsFloat && BT->getSizeInBits() == 16) {
+    MCOperand BFloat = MCOperand::createImm(SPIRV::FPEncoding::BFloat16KHR);
+    if (MCRegister Reg = MAI.findType(Opcode, {Operands[0], BFloat}))
+      return Reg;
+  }
+
   // A non-semantic instruction "has no semantic impact, and can be safely
   // removed from the module", so debug info must leave the module's
   // requirements alone. Declaring OpTypeInt 64 forces Int64, which Vulkan ties
@@ -2056,19 +2064,6 @@ getConstantDbgValueBits(const MachineInstr &MI) {
   return std::make_pair(BT, Bits);
 }
 
-std::optional<MCRegister> SPIRVNonSemanticDebugHandler::getConstantValueReg(
-    const MachineInstr &MI) const {
-  std::optional<std::pair<const DIBasicType *, uint64_t>> Const =
-      getConstantDbgValueBits(MI);
-  if (!Const)
-    return std::nullopt;
-
-  auto It = ConstantValueRegs.find(*Const);
-  if (It == ConstantValueRegs.end() || !It->second.isValid())
-    return std::nullopt;
-  return It->second;
-}
-
 static std::optional<Register> getDebugValueReg(const MachineInstr &MI) {
   if (!MI.isNonListDebugValue() || MI.isIndirectDebugValue())
     return std::nullopt;
@@ -2177,8 +2172,8 @@ void SPIRVNonSemanticDebugHandler::emitDebugRecord(const MachineInstr &MI) {
     return;
   }
 
-  if (std::optional<MCRegister> ConstReg = getConstantValueReg(MI)) {
-    emitDebugBinding(SPIRV::NonSemanticExtInst::DebugValue, &MI, *ConstReg);
+  if (MCRegister ConstReg = ConstantValueRegs.lookup(&MI)) {
+    emitDebugBinding(SPIRV::NonSemanticExtInst::DebugValue, &MI, ConstReg);
     return;
   }
 
@@ -2474,11 +2469,9 @@ void SPIRVNonSemanticDebugHandler::generateGlobalDebugInfo(
     if (!DebugLocalVariableRegs.contains(MI->getDebugVariable()) ||
         !DebugExpressionRegs.contains(MI->getDebugExpression()))
       continue;
-    auto [It, Inserted] = ConstantValueRegs.try_emplace(*Const, MCRegister());
-    if (Inserted)
-      It->second = findOrEmitScalarConstant(Const->first, Const->second, MAI);
-    if (!It->second.isValid())
-      ConstantValueRegs.erase(It);
+    if (MCRegister Reg =
+            findOrEmitScalarConstant(Const->first, Const->second, MAI))
+      ConstantValueRegs[MI] = Reg;
   }
 
   for (const DILocation *DL : UniqueDebugLocations) {

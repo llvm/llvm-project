@@ -236,11 +236,10 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
   // on the type lets two DIBasicTypes describing it share a constant.
   DenseMap<std::pair<unsigned, uint64_t>, MCRegister> ScalarConstantCache;
 
-  // Result id per collected constant, keyed by its type and bits. Filled
-  // during module-scope emission, since an OpConstant has to precede every
-  // function body that names it.
-  DenseMap<std::pair<const DIBasicType *, uint64_t>, MCRegister>
-      ConstantValueRegs;
+  // Result id of the constant a DBG_VALUE assigns, for each one that reaches a
+  // DebugValue. Filled during module-scope emission, since an OpConstant has to
+  // precede every function body that names it.
+  DenseMap<const MachineInstr *, MCRegister> ConstantValueRegs;
 
   // Cache of already-emitted DebugOperation instructions, keyed by NonSemantic
   // opcode followed by the 32-bit operation arguments. Inline size 3 is the
@@ -594,10 +593,6 @@ private:
 
   const MachineDominatorTree &getDomTree();
 
-  /// The \c OpConstant id for the constant \p MI assigns, or \c std::nullopt
-  /// when \p MI assigns no constant this backend emitted.
-  std::optional<MCRegister> getConstantValueReg(const MachineInstr &MI) const;
-
   /// Result id of the constant \p Opcode of type \p TypeReg holding
   /// \p Value in \c MB_TypeConstVars, or an invalid register when the module
   /// does not already define it.
@@ -606,9 +601,10 @@ private:
                                 SPIRV::ModuleAnalysisInfo &MAI);
 
   /// Result id of the SPIR-V type for \p BT, reusing one from
-  /// \c MB_TypeConstVars when the module already defines it. Invalid when
-  /// declaring it would require a capability the module does not have, since
-  /// debug info must not change what the module requires.
+  /// \c MB_TypeConstVars when the module already defines it. A 16-bit float is
+  /// the module's half, or its bfloat when it defines no half. Invalid when
+  /// declaring the type would require a capability the module does not have,
+  /// since debug info must not change what the module requires.
   MCRegister findOrEmitScalarType(const DIBasicType *BT,
                                   SPIRV::ModuleAnalysisInfo &MAI);
 
