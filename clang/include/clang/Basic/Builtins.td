@@ -2051,13 +2051,13 @@ def CoopMatLength : OCLLangBuiltin {
 }
 
 // "Overloaded" Atomic operator builtins.  These are overloaded to support data
-// types of i8, i16, i32, i64, and i128.  The front-end sees calls to the
-// non-suffixed version of these (which has a bogus type) and transforms them to
-// the right overloaded version in Sema (plus casts).
+// types of i8, i16, i32, i64, and i128.  A call to the non-suffixed version of
+// these (which has a bogus type) is checked in Sema against the pointee type
+// of its first argument and lowered like the suffixed version of that size.
 
 def SyncFetchAndAdd : Builtin {
   let Spellings = ["__sync_fetch_and_add"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2069,7 +2069,7 @@ def SyncFetchAndAddN : Builtin, SyncBuiltinsTemplate {
 
 def SyncFetchAndSub : Builtin {
   let Spellings = ["__sync_fetch_and_sub"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2081,7 +2081,7 @@ def SyncFetchAndSubN : Builtin, SyncBuiltinsTemplate {
 
 def SyncFetchAndOr : Builtin {
   let Spellings = ["__sync_fetch_and_or"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2093,7 +2093,7 @@ def SyncFetchAndOrN : Builtin, SyncBuiltinsTemplate {
 
 def SyncFetchAndAnd : Builtin {
   let Spellings = ["__sync_fetch_and_and"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2105,7 +2105,7 @@ def SyncFetchAndAndN : Builtin, SyncBuiltinsTemplate {
 
 def SyncFetchAndXor : Builtin {
   let Spellings = ["__sync_fetch_and_xor"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2117,7 +2117,7 @@ def SyncFetchAndXorN : Builtin, SyncBuiltinsTemplate {
 
 def SyncFetchAndNand : Builtin {
   let Spellings = ["__sync_fetch_and_nand"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2129,7 +2129,7 @@ def SyncFetchAndNandN : Builtin, SyncBuiltinsTemplate {
 
 def SyncAddAndFetch : Builtin {
   let Spellings = ["__sync_add_and_fetch"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2141,7 +2141,7 @@ def SyncAddAndFetchN : Builtin, SyncBuiltinsTemplate {
 
 def SyncSubAndFetch : Builtin {
   let Spellings = ["__sync_sub_and_fetch"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2153,7 +2153,7 @@ def SyncSubAndFetchN : Builtin, SyncBuiltinsTemplate {
 
 def SyncOrAndFetch : Builtin {
   let Spellings = ["__sync_or_and_fetch"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2165,7 +2165,7 @@ def SyncOrAndFetchN : Builtin, SyncBuiltinsTemplate {
 
 def SyncAndAndFetch : Builtin {
   let Spellings = ["__sync_and_and_fetch"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2177,7 +2177,7 @@ def SyncAndAndFetchN : Builtin, SyncBuiltinsTemplate {
 
 def SyncXorAndFetch : Builtin {
   let Spellings = ["__sync_xor_and_fetch"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2189,7 +2189,7 @@ def SyncXorAndFetchN : Builtin, SyncBuiltinsTemplate {
 
 def SyncNandAndFetch : Builtin {
   let Spellings = ["__sync_nand_and_fetch"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2201,7 +2201,7 @@ def SyncNandAndFetchN : Builtin, SyncBuiltinsTemplate {
 
 def SyncBoolCompareAndSwap : Builtin {
   let Spellings = ["__sync_bool_compare_and_swap"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2213,7 +2213,7 @@ def SyncBoolCompareAndSwapN : Builtin, SyncBuiltinsTemplate {
 
 def SyncValCompareAndSwap : Builtin {
   let Spellings = ["__sync_val_compare_and_swap"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2225,7 +2225,7 @@ def SynLockValCompareAndSwapN : Builtin, SyncBuiltinsTemplate {
 
 def SyncLockTestAndSet : Builtin {
   let Spellings = ["__sync_lock_test_and_set"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2237,7 +2237,7 @@ def SynLockLockTestAndSetN : Builtin, SyncBuiltinsTemplate {
 
 def SyncLockRelease : Builtin {
   let Spellings = ["__sync_lock_release"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
@@ -2249,7 +2249,7 @@ def SyncLockReleaseN : Builtin, SyncBuiltinsTemplate {
 
 def SyncSwap : Builtin {
   let Spellings = ["__sync_swap"];
-  let Attributes = [CustomTypeChecking];
+  let Attributes = [CustomTypeChecking, NoThrow];
   let Prototype = "void(...)";
 }
 
