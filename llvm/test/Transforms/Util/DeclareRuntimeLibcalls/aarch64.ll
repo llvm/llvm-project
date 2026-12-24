@@ -554,6 +554,7 @@
 ; LINUX-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; LINUX-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
+; LINUX-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 ; LINUX-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; LINUX-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; LINUX-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
@@ -1050,6 +1051,7 @@
 ; DARWIN-NEXT: declare float @tgammaf(float) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; DARWIN-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
+; DARWIN-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 ; DARWIN-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; DARWIN-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; DARWIN-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
@@ -1527,6 +1529,7 @@
 ; WINMSVC-NEXT: declare float @tgammaf(float) [[ERRNO_ATTRS]]
 ; WINMSVC-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; WINMSVC-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
+; WINMSVC-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; WINMSVC-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; WINMSVC-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; WINMSVC-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
@@ -1991,6 +1994,7 @@
 ; MINGW-NEXT: declare float @tgammaf(float) [[ERRNO_ATTRS]]
 ; MINGW-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; MINGW-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
+; MINGW-NEXT: declare ptr @wmemset(ptr returned writeonly, i16, i64) [[ARGMEM_WRITE_ATTRS]]
 ; MINGW-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; MINGW-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; MINGW-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
@@ -2522,6 +2526,7 @@
 ; ANDROID-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; ANDROID-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
+; ANDROID-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i64) [[ARGMEM_WRITE_ATTRS]]
 ; ANDROID-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; ANDROID-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
 ; ANDROID-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }

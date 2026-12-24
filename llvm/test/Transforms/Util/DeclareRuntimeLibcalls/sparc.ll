@@ -438,6 +438,7 @@
 ; SPARC32-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; SPARC32-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
+; SPARC32-NEXT: declare ptr @wmemset(ptr returned writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; SPARC32-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; SPARC32-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; SPARC32-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
@@ -893,6 +894,7 @@
 ; SPARC64-NEXT: declare double @trunc(double) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare float @truncf(float) [[NOMEM_ATTRS]]
 ; SPARC64-NEXT: declare fp128 @truncl(fp128) [[NOMEM_ATTRS]]
+; SPARC64-NEXT: declare ptr @wmemset(ptr returned writeonly, i32 signext, i64) [[ARGMEM_WRITE_ATTRS]]
 ; SPARC64-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; SPARC64-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; SPARC64-NEXT: attributes [[NOUNWIND_ATTRS]] = { nounwind }
