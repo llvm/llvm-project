@@ -328,24 +328,78 @@ const size_t ActiveCodeLength = 4096;
 
 int InterceptorFunction(int x);
 
-/// Allocate code memory more than 2GB away from Base.
-u8 *AllocateCode2GBAway(u8 *Base) {
-  // Find a 64K aligned location after Base plus 2GB.
-  size_t TwoGB = 0x80000000;
-  size_t AllocGranularity = 0x10000;
-  Base = (u8 *)((((uptr)Base + TwoGB + AllocGranularity)) & ~(AllocGranularity - 1));
+static uptr RoundUpTo(uptr size, uptr boundary) {
+  return (size + boundary - 1) & ~(boundary - 1);
+}
 
-  // Check if that location is free, and if not, loop over regions until we find
-  // one that is.
-  MEMORY_BASIC_INFORMATION mbi = {};
-  while (sizeof(mbi) == VirtualQuery(Base, &mbi, sizeof(mbi))) {
-    if (mbi.State & MEM_FREE) break;
-    Base += mbi.RegionSize;
+static uptr RoundDownTo(uptr size, uptr boundary) {
+  return size & ~(boundary - 1);
+}
+
+static bool QueryAndTryAllocRWX(uptr addr, MEMORY_BASIC_INFORMATION* mbi,
+                                u8** alloc) {
+  *alloc = nullptr;
+  if (sizeof(*mbi) != ::VirtualQuery((void*)addr, mbi, sizeof(*mbi)))
+    return false;
+  if (mbi->State == MEM_FREE && mbi->RegionSize >= ActiveCodeLength) {
+    *alloc =
+        (u8*)::VirtualAlloc((void*)addr, ActiveCodeLength,
+                            MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+  }
+  return true;
+}
+
+/// Allocate code memory more than 2GB away from Base.
+u8* AllocateCode2GBAway(u8* Base) {
+  const uptr TwoGB = 0x80000000;
+  const uptr OrigBase = (uptr)Base;
+
+  SYSTEM_INFO system_info;
+  ::GetSystemInfo(&system_info);
+  const uptr AllocGranularity = system_info.dwAllocationGranularity;
+  const uptr MinAddr = RoundUpTo((uptr)system_info.lpMinimumApplicationAddress,
+                                 AllocGranularity);
+  const uptr MaxAddr = RoundDownTo(
+      (uptr)system_info.lpMaximumApplicationAddress, AllocGranularity);
+
+  // Search upwards starting more than 2GB above OrigBase.
+  if (OrigBase <= MaxAddr && MaxAddr - OrigBase > TwoGB) {
+    uptr Addr = RoundUpTo(OrigBase + TwoGB + 1, AllocGranularity);
+    MEMORY_BASIC_INFORMATION mbi = {};
+    u8* Alloc = nullptr;
+    while (Addr <= MaxAddr && QueryAndTryAllocRWX(Addr, &mbi, &Alloc)) {
+      if (Alloc != nullptr)
+        return Alloc;
+      uptr End = (uptr)mbi.BaseAddress + mbi.RegionSize;
+      if (End <= (uptr)mbi.BaseAddress)
+        break;
+      uptr Next = RoundUpTo(End, AllocGranularity);
+      if (Next <= Addr)
+        break;
+      Addr = Next;
+    }
   }
 
-  // Allocate one RWX page at the free location.
-  return (u8 *)::VirtualAlloc(Base, ActiveCodeLength, MEM_COMMIT | MEM_RESERVE,
-                              PAGE_EXECUTE_READWRITE);
+  // Fall back to searching downwards more than 2GB below OrigBase.
+  if (OrigBase >= MinAddr && OrigBase - MinAddr > TwoGB) {
+    uptr Addr = RoundDownTo(OrigBase - TwoGB - 1, AllocGranularity);
+    MEMORY_BASIC_INFORMATION mbi = {};
+    u8* Alloc = nullptr;
+    while (Addr >= MinAddr && QueryAndTryAllocRWX(Addr, &mbi, &Alloc)) {
+      if (Alloc != nullptr)
+        return Alloc;
+      uptr BlockBase = (mbi.State == MEM_FREE) ? (uptr)mbi.BaseAddress
+                                               : (uptr)mbi.AllocationBase;
+      if (BlockBase < AllocGranularity)
+        break;
+      uptr Prev = RoundDownTo(BlockBase - 1, AllocGranularity);
+      if (Prev >= Addr)
+        break;
+      Addr = Prev;
+    }
+  }
+
+  return nullptr;
 }
 
 template<class T>
