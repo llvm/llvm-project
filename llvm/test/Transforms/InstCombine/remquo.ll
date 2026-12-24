@@ -76,7 +76,46 @@ entry:
   ret double %call
 }
 
+; A finite x divided by an infinite y has quotient 0 and remainder x.
+define double @remquo_f64_inf_y(ptr %quo) {
+; CHECK-LABEL: define double @remquo_f64_inf_y(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i32 0, ptr [[QUO]], align 4
+; CHECK-NEXT:    ret double 1.000000e+00
+;
+entry:
+  %call = call double @remquo(double 1.000000e+00, double 0x7FF0000000000000, ptr %quo)
+  ret double %call
+}
+
+define double @remquo_f64_ninf_y(ptr %quo) {
+; CHECK-LABEL: define double @remquo_f64_ninf_y(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store i32 0, ptr [[QUO]], align 4
+; CHECK-NEXT:    ret double -1.000000e+00
+;
+entry:
+  %call = call double @remquo(double -1.000000e+00, double 0xFFF0000000000000, ptr %quo)
+  ret double %call
+}
+
 ; Negative tests
+
+; 1e10 / 6 is 1666666666.67, so the quotient is 1666666667 and the remainder
+; is -2. That quotient is not representable as a float, so do not fold.
+define float @remquo_f32_large_quotient(ptr %quo) {
+; CHECK-LABEL: define float @remquo_f32_large_quotient(
+; CHECK-SAME: ptr [[QUO:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CALL:%.*]] = call float @remquof(float 1.000000e+10, float 6.000000e+00, ptr [[QUO]])
+; CHECK-NEXT:    ret float [[CALL]]
+;
+entry:
+  %call = call float @remquof(float 1.000000e+10, float 6.000000e+00, ptr %quo)
+  ret float %call
+}
 
 define float @remquo_f32_inf_x(ptr %quo) {
 ; CHECK-LABEL: define float @remquo_f32_inf_x(
