@@ -446,75 +446,28 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   case Instruction::FSub: {
     KnownFPClass KnownLHS, KnownRHS;
 
-    // fadd x, x can be handled more aggressively.
-    if (I->getOperand(0) == I->getOperand(1) &&
-        I->getOpcode() == Instruction::FAdd &&
-        isGuaranteedNotToBeUndef(I->getOperand(0), SQ.AC, SQ.CtxI, SQ.DT,
-                                 Depth + 1)) {
-      Type *EltTy = VTy->getScalarType();
-      DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
+    FPClassTest SrcDemandedMask = fcFinite;
 
-      FPClassTest SrcDemandedMask = DemandedMask;
-      if (DemandedMask & fcNan)
-        SrcDemandedMask |= fcNan;
+    // inf + (-inf) = nan
+    if (DemandedMask & fcNan)
+      SrcDemandedMask |= fcNan | fcInf;
 
-      // Doubling a subnormal could have resulted in a normal value.
-      if (DemandedMask & fcPosNormal)
-        SrcDemandedMask |= fcPosSubnormal;
-      if (DemandedMask & fcNegNormal)
-        SrcDemandedMask |= fcNegSubnormal;
+    if (DemandedMask & fcInf)
+      SrcDemandedMask |= fcInf;
 
-      // Doubling a subnormal may produce 0 if FTZ/DAZ.
-      if (Mode != DenormalMode::getIEEE()) {
-        if (DemandedMask & fcPosZero) {
-          SrcDemandedMask |= fcPosSubnormal;
+    if (SimplifyDemandedFPClass(I, 1, SrcDemandedMask, KnownRHS, SQ,
+                                Depth + 1) ||
+        SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ, Depth + 1))
+      return I;
 
-          if (Mode.inputsMayBePositiveZero() || Mode.outputsMayBePositiveZero())
-            SrcDemandedMask |= fcNegSubnormal;
-        }
+    Type *EltTy = VTy->getScalarType();
+    DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
 
-        if (DemandedMask & fcNegZero)
-          SrcDemandedMask |= fcNegSubnormal;
-      }
-
-      // Doubling a normal could have resulted in an infinity.
-      if (DemandedMask & fcPosInf)
-        SrcDemandedMask |= fcPosNormal;
-      if (DemandedMask & fcNegInf)
-        SrcDemandedMask |= fcNegNormal;
-
-      if (SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ,
-                                  Depth + 1))
-        return I;
-
-      Known = KnownFPClass::fadd_self(KnownLHS, RoundingMode::NearestTiesToEven,
-                                      Mode);
-      KnownRHS = KnownLHS;
-    } else {
-      FPClassTest SrcDemandedMask = fcFinite;
-
-      // inf + (-inf) = nan
-      if (DemandedMask & fcNan)
-        SrcDemandedMask |= fcNan | fcInf;
-
-      if (DemandedMask & fcInf)
-        SrcDemandedMask |= fcInf;
-
-      if (SimplifyDemandedFPClass(I, 1, SrcDemandedMask, KnownRHS, SQ,
-                                  Depth + 1) ||
-          SimplifyDemandedFPClass(I, 0, SrcDemandedMask, KnownLHS, SQ,
-                                  Depth + 1))
-        return I;
-
-      Type *EltTy = VTy->getScalarType();
-      DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
-
-      Known = I->getOpcode() == Instruction::FAdd
-                  ? KnownFPClass::fadd(KnownLHS, KnownRHS,
-                                       RoundingMode::NearestTiesToEven, Mode)
-                  : KnownFPClass::fsub(KnownLHS, KnownRHS,
-                                       RoundingMode::NearestTiesToEven, Mode);
-    }
+    Known = I->getOpcode() == Instruction::FAdd
+                ? KnownFPClass::fadd(KnownLHS, KnownRHS,
+                                     RoundingMode::NearestTiesToEven, Mode)
+                : KnownFPClass::fsub(KnownLHS, KnownRHS,
+                                     RoundingMode::NearestTiesToEven, Mode);
 
     Known.knownNot(~DemandedMask);
 
