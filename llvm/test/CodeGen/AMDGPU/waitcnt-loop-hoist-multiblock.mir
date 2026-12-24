@@ -20,13 +20,13 @@ body:             |
   ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX9-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 4, 0, implicit $exec
+  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   S_BRANCH %bb.1
   ; GFX9-NEXT: {{  $}}
   ; GFX9-NEXT: bb.1:
   ; GFX9-NEXT:   successors: %bb.2(0x40000000), %bb.3(0x40000000)
   ; GFX9-NEXT:   liveins: $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, $sgpr5, $vgpr0, $vgpr1, $vgpr5, $vgpr7, $vgpr12_vgpr13
   ; GFX9-NEXT: {{  $}}
-  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   $vgpr2 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX9-NEXT:   $vgpr3 = V_XOR_B32_e32 $vgpr2, $vgpr0, implicit $exec
   ; GFX9-NEXT:   BUFFER_STORE_DWORD_OFFEN_exact $vgpr3, $vgpr7, $sgpr0_sgpr1_sgpr2_sgpr3, 0, 0, 0, 0, implicit $exec
@@ -201,6 +201,7 @@ body:             |
   ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX9-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   S_BRANCH %bb.1
   ; GFX9-NEXT: {{  $}}
   ; GFX9-NEXT: bb.1:
@@ -223,7 +224,6 @@ body:             |
   ; GFX9-NEXT:   successors: %bb.1(0x40000000), %bb.4(0x40000000)
   ; GFX9-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX9-NEXT: {{  $}}
-  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX9-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   $sgpr3 = S_ADD_U32 $sgpr3, 1, implicit-def $scc
@@ -242,6 +242,7 @@ body:             |
   ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX10-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX10-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT:   S_BRANCH %bb.1
   ; GFX10-NEXT: {{  $}}
   ; GFX10-NEXT: bb.1:
@@ -264,7 +265,6 @@ body:             |
   ; GFX10-NEXT:   successors: %bb.1(0x40000000), %bb.4(0x40000000)
   ; GFX10-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX10-NEXT: {{  $}}
-  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX10-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX10-NEXT:   $sgpr3 = S_ADD_U32 $sgpr3, 1, implicit-def $scc
@@ -365,6 +365,7 @@ body:             |
   ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX9-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   S_BRANCH %bb.1
   ; GFX9-NEXT: {{  $}}
   ; GFX9-NEXT: bb.1:
@@ -379,7 +380,6 @@ body:             |
   ; GFX9-NEXT:   successors: %bb.4(0x80000000)
   ; GFX9-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr0, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX9-NEXT: {{  $}}
-  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX9-NEXT:   S_BRANCH %bb.4
   ; GFX9-NEXT: {{  $}}
@@ -413,6 +413,7 @@ body:             |
   ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX10-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX10-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT:   S_BRANCH %bb.1
   ; GFX10-NEXT: {{  $}}
   ; GFX10-NEXT: bb.1:
@@ -427,7 +428,6 @@ body:             |
   ; GFX10-NEXT:   successors: %bb.4(0x80000000)
   ; GFX10-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr0, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX10-NEXT: {{  $}}
-  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX10-NEXT:   S_BRANCH %bb.4
   ; GFX10-NEXT: {{  $}}
@@ -465,6 +465,7 @@ body:             |
   ; GFX12-NEXT:   S_WAIT_KMCNT 0
   ; GFX12-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX12-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   S_BRANCH %bb.1
   ; GFX12-NEXT: {{  $}}
   ; GFX12-NEXT: bb.1:
@@ -479,7 +480,6 @@ body:             |
   ; GFX12-NEXT:   successors: %bb.4(0x80000000)
   ; GFX12-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr0, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX12-NEXT: {{  $}}
-  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX12-NEXT:   S_BRANCH %bb.4
   ; GFX12-NEXT: {{  $}}
@@ -652,13 +652,13 @@ body:             |
   ; GFX12-NEXT:   S_WAIT_BVHCNT 0
   ; GFX12-NEXT:   S_WAIT_KMCNT 0
   ; GFX12-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   S_BRANCH %bb.1
   ; GFX12-NEXT: {{  $}}
   ; GFX12-NEXT: bb.1:
   ; GFX12-NEXT:   successors: %bb.2(0x40000000), %bb.3(0x40000000)
   ; GFX12-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX12-NEXT: {{  $}}
-  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   $vgpr2 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX12-NEXT:   S_BITCMP1_B32 $sgpr3, 0, implicit-def $scc
   ; GFX12-NEXT:   S_CBRANCH_SCC1 %bb.3, implicit $scc
@@ -668,6 +668,7 @@ body:             |
   ; GFX12-NEXT:   successors: %bb.1(0x40000000), %bb.4(0x40000000)
   ; GFX12-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX12-NEXT: {{  $}}
+  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   $vgpr6 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX12-NEXT:   $sgpr3 = S_ADD_U32 $sgpr3, 1, implicit-def $scc
   ; GFX12-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc
@@ -678,6 +679,7 @@ body:             |
   ; GFX12-NEXT:   successors: %bb.1(0x40000000), %bb.4(0x40000000)
   ; GFX12-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr5, $vgpr10_vgpr11
   ; GFX12-NEXT: {{  $}}
+  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   $vgpr6 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 4, 0, implicit $exec
   ; GFX12-NEXT:   $sgpr3 = S_ADD_U32 $sgpr3, 2, implicit-def $scc
   ; GFX12-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc
@@ -740,12 +742,12 @@ body:             |
   ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX9-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   $vgpr2 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT: {{  $}}
   ; GFX9-NEXT: bb.1:
   ; GFX9-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; GFX9-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr2, $vgpr5, $vgpr10_vgpr11
   ; GFX9-NEXT: {{  $}}
-  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr2, $vgpr5, implicit $exec
   ; GFX9-NEXT:   $vgpr20 = V_MOV_B32_e32 0, implicit $exec
   ; GFX9-NEXT:   $vgpr21 = V_MOV_B32_e32 1, implicit $exec
@@ -755,6 +757,7 @@ body:             |
   ; GFX9-NEXT:   $vgpr25 = V_MOV_B32_e32 5, implicit $exec
   ; GFX9-NEXT:   $vgpr26 = V_MOV_B32_e32 6, implicit $exec
   ; GFX9-NEXT:   $vgpr27 = V_MOV_B32_e32 7, implicit $exec
+  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   $vgpr4 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX9-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc
@@ -772,12 +775,12 @@ body:             |
   ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; GFX10-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX10-NEXT:   $vgpr2 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT: {{  $}}
   ; GFX10-NEXT: bb.1:
   ; GFX10-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; GFX10-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr2, $vgpr5, $vgpr10_vgpr11
   ; GFX10-NEXT: {{  $}}
-  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr2, $vgpr5, implicit $exec
   ; GFX10-NEXT:   $vgpr20 = V_MOV_B32_e32 0, implicit $exec
   ; GFX10-NEXT:   $vgpr21 = V_MOV_B32_e32 1, implicit $exec
@@ -787,6 +790,7 @@ body:             |
   ; GFX10-NEXT:   $vgpr25 = V_MOV_B32_e32 5, implicit $exec
   ; GFX10-NEXT:   $vgpr26 = V_MOV_B32_e32 6, implicit $exec
   ; GFX10-NEXT:   $vgpr27 = V_MOV_B32_e32 7, implicit $exec
+  ; GFX10-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX10-NEXT:   $vgpr4 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX10-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX10-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc
@@ -808,12 +812,12 @@ body:             |
   ; GFX12-NEXT:   S_WAIT_KMCNT 0
   ; GFX12-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX12-NEXT:   $vgpr2 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
+  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT: {{  $}}
   ; GFX12-NEXT: bb.1:
   ; GFX12-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; GFX12-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr1, $vgpr2, $vgpr5, $vgpr10_vgpr11
   ; GFX12-NEXT: {{  $}}
-  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr2, $vgpr5, implicit $exec
   ; GFX12-NEXT:   $vgpr20 = V_MOV_B32_e32 0, implicit $exec
   ; GFX12-NEXT:   $vgpr21 = V_MOV_B32_e32 1, implicit $exec
@@ -823,6 +827,7 @@ body:             |
   ; GFX12-NEXT:   $vgpr25 = V_MOV_B32_e32 5, implicit $exec
   ; GFX12-NEXT:   $vgpr26 = V_MOV_B32_e32 6, implicit $exec
   ; GFX12-NEXT:   $vgpr27 = V_MOV_B32_e32 7, implicit $exec
+  ; GFX12-NEXT:   S_WAIT_LOADCNT 0
   ; GFX12-NEXT:   $vgpr4 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX12-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX12-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc

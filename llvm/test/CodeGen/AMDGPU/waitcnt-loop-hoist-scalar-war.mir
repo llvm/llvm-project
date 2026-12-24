@@ -26,6 +26,7 @@ body: |
   ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   $m0 = S_MOV_B32 0
   ; CHECK-NEXT:   $vgpr0 = DS_READ_B32 $vgpr6, 0, 0, implicit $m0, implicit $exec
+  ; CHECK-NEXT:   S_WAITCNT .Lgkmcnt_0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -51,7 +52,6 @@ body: |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   DS_WRITE_B32 $vgpr6, $vgpr6, 0, 0, implicit $m0, implicit $exec
   ; CHECK-NEXT:   GLOBAL_STORE_DWORD $vgpr10_vgpr11, $vgpr6, 4, 0, implicit $exec :: (store (s32) into %ir.p, addrspace 1)
-  ; CHECK-NEXT:   S_WAITCNT .Lgkmcnt_1
   ; CHECK-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr0, $vgpr0, implicit $exec
   ; CHECK-NEXT:   DS_WRITE_B32 $vgpr6, $vgpr3, 4, 0, implicit $m0, implicit $exec
   ; CHECK-NEXT:   $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
@@ -109,6 +109,7 @@ body:             |
   ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   $m0 = S_MOV_B32 0
   ; CHECK-NEXT:   $vgpr0 = FLAT_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec, implicit $flat_scr
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
@@ -116,7 +117,6 @@ body:             |
   ; CHECK-NEXT:   liveins: $sgpr0_sgpr1, $sgpr3, $sgpr4, $vgpr0, $vgpr6, $vgpr10_vgpr11, $m0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   $vgpr1 = DS_READ_B32 $vgpr6, 4, 0, implicit $m0, implicit $exec
-  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   $vgpr3 = V_ADD_U32_e32 $vgpr0, $vgpr0, implicit $exec
   ; CHECK-NEXT:   GLOBAL_STORE_DWORD $vgpr10_vgpr11, $vgpr6, 0, 0, implicit $exec :: (store (s32) into %ir.p, addrspace 1)
   ; CHECK-NEXT:   $vgpr20 = V_MOV_B32_e32 0, implicit $exec

@@ -431,6 +431,17 @@ defm : BoolField<"amdgpu-waitcnt-forcezero", "false",
   "Force all waitcnt instrs to be emitted as s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)">;
 defm : BoolField<"amdgpu-waitcnt-load-forcezero", "false",
   "Force all waitcnt load counters to wait until 0">;
+defm : EnumField<"amdgpu-waitcnt-loop-hoist", "AMDGPU::WaitcntLoopHoist", "AMDGPU::WaitcntLoopHoist::On", "off,on,stress",
+  ["AMDGPU::WaitcntLoopHoist::Off", "AMDGPU::WaitcntLoopHoist::On", "AMDGPU::WaitcntLoopHoist::Stress"],
+  "Wait in the loop preheader for registers loaded before the loop when the wait in the loop stalls on later iterations (stress: for all such registers)">;
+defm : ValueField<"amdgpu-waitcnt-loop-hoist-max-insts", "unsigned", "2000",
+  "Maximum number of instructions in a loop for the preheader wait analysis">;
+defm : ValueField<"amdgpu-waitcnt-loop-hoist-budget", "unsigned", "50000",
+  "Maximum number of instructions that the preheader wait analysis scans and simulates in a function">;
+defm : ValueField<"amdgpu-waitcnt-loop-hoist-min-distance", "unsigned", "8",
+  "Minimum number of instructions between a use and the next wait of the loop for the same operations for the preheader wait">;
+defm : BoolField<"amdgpu-waitcnt-preheader-flush-rules", "true",
+  "Flush counters in loop preheaders with the pattern-based rules">;
 
 // SIInstrInfo.cpp
 defm : BoolField<"amdgpu-fix-16-bit-physreg-copies", "true",

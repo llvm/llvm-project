@@ -29,6 +29,8 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -44,6 +46,17 @@ using namespace llvm;
 using HWEvents = AMDGPU::HWEvents;
 
 #define DEBUG_TYPE "si-insert-waitcnts"
+
+STATISTIC(NumHoistLoopsSimulated,
+          "Number of loops simulated for the preheader wait analysis");
+STATISTIC(NumHoistLoopsWithWaits,
+          "Number of loops with wait instructions skipped by the preheader "
+          "wait analysis");
+STATISTIC(NumHoistLoopsTooLarge,
+          "Number of loops too large for the preheader wait analysis");
+STATISTIC(NumHoistLoopsNotConverged,
+          "Number of loops where the preheader wait analysis did not finish");
+STATISTIC(NumHoistPreheaders, "Number of preheaders with a hoisted wait");
 
 namespace {
 
@@ -354,9 +367,17 @@ struct PreheaderFlushFlags {
   bool FlushDsCnt = false;
 };
 
+// The counters on which a VGPR waits for a memory read. A register is hoisted
+// to the preheader on all of them.
+constexpr AMDGPU::InstCounterType HoistCounters[] = {
+    AMDGPU::LOAD_CNT, AMDGPU::SAMPLE_CNT, AMDGPU::BVH_CNT, AMDGPU::DS_CNT};
+
 // Waits to insert at the end of a loop preheader.
 struct PreheaderInfo {
   PreheaderFlushFlags Flags;
+  // VGPR units whose pending loads are waited for at the end of the
+  // preheader, as if they were used there.
+  SmallVector<VMEMID, 4> HoistIDs;
 };
 
 // Called for each register dependency found by determineWaitBefore() on one
@@ -364,8 +385,14 @@ struct PreheaderInfo {
 using RegDepCallback = function_ref<void(
     MCRegister Reg, AMDGPU::InstCounterType T, unsigned Count)>;
 
+// Old values of changed entries in the map of scalar load addresses.
+using SLoadLog = SmallVector<std::pair<const Value *, MachineBasicBlock *>, 8>;
+
 class SIInsertWaitcnts {
   DenseMap<const Value *, MachineBasicBlock *> SLoadAddresses;
+  // If set, the old value of each entry of SLoadAddresses that changes is
+  // appended here, null for a new entry.
+  SLoadLog *SLoadUndoLog = nullptr;
   DenseMap<MachineBasicBlock *, PreheaderInfo> PreheadersToFlush;
   MachineLoopInfo &MLI;
   MachinePostDominatorTree &PDT;
@@ -398,6 +425,10 @@ class SIInsertWaitcnts {
 
   AMDGPU::HardwareLimits Limits;
 
+  // Instructions that the preheader wait analysis can still scan or simulate in
+  // this function.
+  unsigned HoistSimBudget = 0;
+
 public:
   const GCNSubtarget &ST;
   const SIInstrInfo &TII;
@@ -421,7 +452,16 @@ public:
   PreheaderFlushFlags getPreheaderFlushFlags(MachineLoop *ML,
                                              const WaitcntBrackets &Brackets);
   PreheaderInfo isPreheaderToFlush(MachineBasicBlock &MBB,
-                                   const WaitcntBrackets &ScoreBrackets);
+                                   const WaitcntBrackets &ScoreBrackets,
+                                   const MachineInstr *OldWaitcntInstr);
+  SmallVector<VMEMID, 4>
+  analyzePreheaderHoist(MachineLoop *ML, MachineBasicBlock &Preheader,
+                        const WaitcntBrackets &ScoreBrackets,
+                        const PreheaderFlushFlags &Flags,
+                        const MachineInstr *OldWaitcntInstr);
+  void addPreheaderHoistWait(const PreheaderInfo &Info,
+                             const WaitcntBrackets &ScoreBrackets,
+                             AMDGPU::Waitcnt &Wait) const;
   AMDGPU::Waitcnt
   determinePreheaderWaitAtEnd(const PreheaderInfo &Info,
                               const WaitcntBrackets &ScoreBrackets) const;
@@ -431,6 +471,10 @@ public:
   bool run();
 
   bool isVmemAccess(const MachineInstr &MI) const;
+  void recordSLoadAddresses(MachineInstr &MI);
+  void eraseSLoadAddresses(ArrayRef<const Value *> Ptrs);
+  void startSLoadUndoLog(SLoadLog &Log);
+  void undoSLoadAddresses();
   void recordInstForFixups(MachineInstr &MI,
                            const WaitcntBrackets &ScoreBrackets);
   AMDGPU::Waitcnt
@@ -512,6 +556,10 @@ public:
   unsigned getOutstanding(AMDGPU::InstCounterType T) const {
     return ScoreUBs[T] - ScoreLBs[T];
   }
+
+  // The score of the last operation issued on \p T. Two scores in one block
+  // differ by the number of operations issued between them.
+  unsigned getLastScore(AMDGPU::InstCounterType T) const { return ScoreUBs[T]; }
 
   bool hasPendingVMEM(VMEMID ID, AMDGPU::InstCounterType T) const {
     return getVMemScore(ID, T) > getScoreLB(T);
@@ -895,6 +943,264 @@ private:
 };
 
 SIInsertWaitcnts::BlockInfo::~BlockInfo() = default;
+
+// Runs the wait computation of the pass on the blocks of one loop to the same
+// fixpoint as the pass, without changing the function. The destructor restores
+// the pass state. Only one simulator can exist at a time. A wait computed for
+// an instruction on one round is kept on later rounds, as the pass keeps the
+// wait instructions that it inserted.
+class LoopWaitSimulator {
+public:
+  using RegDepFn =
+      function_ref<void(const MachineInstr &MI, MCRegister Reg,
+                        AMDGPU::InstCounterType T, unsigned Count)>;
+  using BeforeWaitFn =
+      function_ref<void(const MachineInstr &MI, const WaitcntBrackets &Brackets,
+                        const AMDGPU::Waitcnt &Wait)>;
+
+  LoopWaitSimulator(SIInsertWaitcnts &Pass,
+                    ArrayRef<MachineBasicBlock *> Blocks)
+      : Pass(Pass), Blocks(Blocks) {
+    Pass.startSLoadUndoLog(UndoLog);
+  }
+  ~LoopWaitSimulator() { Pass.undoSLoadAddresses(); }
+  LoopWaitSimulator(const LoopWaitSimulator &) = delete;
+  LoopWaitSimulator &operator=(const LoopWaitSimulator &) = delete;
+
+  // Simulate the loop with \p Entry as the state at the header from outside
+  // the loop, or with an empty state if \p Entry is null. \p OnRegDep is
+  // called for each register dependency on a VGPR memory counter, \p BeforeWait
+  // just before each wait is applied. Return false if the simulation runs out
+  // of \p Budget or does not reach the fixpoint.
+  bool run(const WaitcntBrackets *Entry, unsigned &Budget, RegDepFn OnRegDep,
+           BeforeWaitFn BeforeWait);
+
+  // Walk one more iteration from the fixpoint state at the header and set
+  // Growing. Only valid after run() returned true. Return false if the
+  // simulation runs out of \p Budget.
+  bool computeGrowing(unsigned &Budget);
+
+  // Return true if an iteration that starts from the fixpoint state at the
+  // header reaches a back edge with more operations outstanding on \p T than
+  // it started with, that is, the operations of the loop on \p T accumulate
+  // over the iterations. Only valid after computeGrowing() returned true.
+  bool hasGrowingTraffic(AMDGPU::InstCounterType T) const { return Growing[T]; }
+
+private:
+  static constexpr unsigned MaxRounds = 8;
+
+  // Walk \p MBB from \p Brackets with the waits of the pass. Return false if
+  // the simulation runs out of \p Budget.
+  bool walkBlock(MachineBasicBlock &MBB, WaitcntBrackets &Brackets,
+                 unsigned &Budget, RegDepFn OnRegDep, BeforeWaitFn BeforeWait);
+
+  SIInsertWaitcnts &Pass;
+  ArrayRef<MachineBasicBlock *> Blocks;
+  DenseMap<const MachineBasicBlock *, unsigned> Index;
+  DenseMap<const MachineInstr *, AMDGPU::Waitcnt> Emitted;
+  DenseMap<const MachineBasicBlock *, std::unique_ptr<WaitcntBrackets>> In;
+  std::array<bool, AMDGPU::NUM_INST_CNTS> Growing{};
+  SLoadLog UndoLog;
+};
+
+// Records the state at some instructions of a loop during a simulation: the
+// wait there, the outstanding operations, and the later waits in the same block
+// within MinDistance instructions.
+class LoopUseRecorder {
+public:
+  struct LaterWait {
+    const MachineInstr *MI;
+    AMDGPU::InstCounterType T;
+    // The wait count, less the operations issued on T since the use.
+    unsigned Count;
+  };
+  struct UseState {
+    AMDGPU::Waitcnt Wait;
+    std::array<unsigned, AMDGPU::NUM_INST_CNTS> Outstanding{};
+    std::array<unsigned, AMDGPU::NUM_INST_CNTS> LastScore{};
+    SmallVector<LaterWait, 4> Later;
+  };
+
+  explicit LoopUseRecorder(unsigned MinDistance) : MinDistance(MinDistance) {}
+
+  void addUse(const MachineInstr *MI) { States.try_emplace(MI); }
+  const UseState &getUse(const MachineInstr *MI) const {
+    return States.find(MI)->second;
+  }
+
+  // Called by the simulator just before \p Wait is applied at \p MI.
+  void operator()(const MachineInstr &MI, const WaitcntBrackets &Brackets,
+                  const AMDGPU::Waitcnt &Wait);
+
+private:
+  const unsigned MinDistance;
+  DenseMap<const MachineInstr *, UseState> States;
+  DenseMap<const MachineBasicBlock *, const MachineInstr *> FirstInst;
+  unsigned Pos = 0;
+  SmallVector<std::pair<UseState *, unsigned>, 4> Active;
+};
+
+void LoopUseRecorder::operator()(const MachineInstr &MI,
+                                 const WaitcntBrackets &Brackets,
+                                 const AMDGPU::Waitcnt &Wait) {
+  auto [FirstIt, Inserted] = FirstInst.try_emplace(MI.getParent());
+  if (Inserted)
+    FirstIt->second =
+        &*find_if(MI.getParent()->instrs(), [](const MachineInstr &I) {
+          return !isNonWaitcntMetaInst(I);
+        });
+  if (&MI == FirstIt->second) {
+    Pos = 0;
+    Active.clear();
+  }
+  ++Pos;
+  llvm::erase_if(Active,
+                 [&](const auto &A) { return Pos - A.second >= MinDistance; });
+  for (auto [S, Start] : Active) {
+    for (AMDGPU::InstCounterType T : HoistCounters) {
+      if (Wait.get(T) == ~0u)
+        continue;
+      unsigned Issued = Brackets.getLastScore(T) - S->LastScore[T];
+      S->Later.push_back(
+          {&MI, T, Wait.get(T) > Issued ? Wait.get(T) - Issued : 0});
+    }
+  }
+  auto It = States.find(&MI);
+  if (It == States.end())
+    return;
+  UseState &S = It->second;
+  S.Wait = Wait;
+  for (AMDGPU::InstCounterType T : HoistCounters) {
+    S.Outstanding[T] = Brackets.getOutstanding(T);
+    S.LastScore[T] = Brackets.getLastScore(T);
+  }
+  S.Later.clear();
+  Active.push_back({&S, Pos});
+}
+
+bool LoopWaitSimulator::walkBlock(MachineBasicBlock &MBB,
+                                  WaitcntBrackets &Brackets, unsigned &Budget,
+                                  RegDepFn OnRegDep, BeforeWaitFn BeforeWait) {
+  const MachineInstr *CurMI = nullptr;
+  auto OnDep = [&](MCRegister Reg, AMDGPU::InstCounterType T, unsigned Count) {
+    if (OnRegDep)
+      OnRegDep(*CurMI, Reg, T, Count);
+  };
+  for (MachineInstr &MI : MBB.instrs()) {
+    if (isNonWaitcntMetaInst(MI))
+      continue;
+    if (Budget == 0)
+      return false;
+    --Budget;
+
+    CurMI = &MI;
+    AMDGPU::Waitcnt &Wait = Emitted[&MI];
+    SmallVector<const Value *, 2> SLoadsToErase;
+    Wait = Wait.combined(
+        Pass.determineWaitBefore(MI, Brackets, nullptr, OnDep, &SLoadsToErase));
+    Pass.eraseSLoadAddresses(SLoadsToErase);
+    if (BeforeWait)
+      BeforeWait(MI, Brackets, Wait);
+    Brackets.applyWaitcnt(Wait);
+
+    if (MI.getOpcode() == AMDGPU::ASYNCMARK) {
+      Brackets.recordAsyncMark(
+          MI, AMDGPU::asyncStagesFromMaskOperand(MI.getOperand(0).getImm()));
+      continue;
+    }
+    Pass.recordSLoadAddresses(MI);
+    Pass.updateEventWaitcntAfter(MI, &Brackets);
+    Brackets.applyWaitcnt(Pass.determineForcedWaitAfter(MI, Brackets));
+  }
+  return true;
+}
+
+bool LoopWaitSimulator::run(const WaitcntBrackets *Entry, unsigned &Budget,
+                            RegDepFn OnRegDep, BeforeWaitFn BeforeWait) {
+  if (Entry)
+    In[Blocks.front()] = std::make_unique<WaitcntBrackets>(*Entry);
+
+  for (auto [I, MBB] : enumerate(Blocks))
+    Index[MBB] = I;
+  SmallVector<bool> Dirty(Blocks.size(), true);
+
+  for (unsigned Round = 0; Round != MaxRounds; ++Round) {
+    bool Repeat = false;
+    for (auto [I, MBB] : enumerate(Blocks)) {
+      if (!Dirty[I])
+        continue;
+      Dirty[I] = false;
+
+      auto InIt = In.find(MBB);
+      auto Brackets = InIt != In.end()
+                          ? std::make_unique<WaitcntBrackets>(*InIt->second)
+                          : std::make_unique<WaitcntBrackets>(&Pass);
+      if (!walkBlock(*MBB, *Brackets, Budget, OnRegDep, BeforeWait))
+        return false;
+
+      if (!Brackets->hasPendingEvent())
+        continue;
+      for (MachineBasicBlock *Succ : MBB->successors()) {
+        auto IndexIt = Index.find(Succ);
+        if (IndexIt == Index.end())
+          continue;
+        std::unique_ptr<WaitcntBrackets> &SuccIn = In[Succ];
+        if (!SuccIn)
+          SuccIn = std::make_unique<WaitcntBrackets>(*Brackets);
+        else if (!SuccIn->merge(*Brackets))
+          continue;
+        Dirty[IndexIt->second] = true;
+        if (IndexIt->second <= I)
+          Repeat = true;
+      }
+    }
+    if (!Repeat)
+      return true;
+  }
+  return false;
+}
+
+// The fixpoint does not show accumulating operations by itself: merge() grows
+// the pending range of a counter without reporting a change when no score or
+// event changes, so the blocks are not walked again. Walk the loop once more
+// and compare the outstanding operations at the back edges with those at the
+// header.
+bool LoopWaitSimulator::computeGrowing(unsigned &Budget) {
+  MachineBasicBlock *Header = Blocks.front();
+  DenseMap<const MachineBasicBlock *, std::unique_ptr<WaitcntBrackets>> Iter;
+  auto HeaderIt = In.find(Header);
+  Iter[Header] = HeaderIt != In.end()
+                     ? std::make_unique<WaitcntBrackets>(*HeaderIt->second)
+                     : std::make_unique<WaitcntBrackets>(&Pass);
+  std::array<unsigned, AMDGPU::NUM_INST_CNTS> AtHeader{};
+  for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types())
+    AtHeader[T] = Iter[Header]->getOutstanding(T);
+
+  for (auto [I, MBB] : enumerate(Blocks)) {
+    auto It = Iter.find(MBB);
+    if (It == Iter.end())
+      continue;
+    std::unique_ptr<WaitcntBrackets> Brackets = std::move(It->second);
+    if (!walkBlock(*MBB, *Brackets, Budget, nullptr, nullptr))
+      return false;
+    for (MachineBasicBlock *Succ : MBB->successors()) {
+      if (Succ == Header) {
+        for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types())
+          Growing[T] |= Brackets->getOutstanding(T) > AtHeader[T];
+        continue;
+      }
+      auto IndexIt = Index.find(Succ);
+      if (IndexIt == Index.end() || IndexIt->second <= I)
+        continue;
+      std::unique_ptr<WaitcntBrackets> &SuccIn = Iter[Succ];
+      if (!SuccIn)
+        SuccIn = std::make_unique<WaitcntBrackets>(*Brackets);
+      else
+        SuccIn->merge(*Brackets);
+    }
+  }
+  return true;
+}
 
 class SIInsertWaitcntsLegacy : public MachineFunctionPass {
 public:
@@ -2465,7 +2771,7 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
 ///
 ///  This only computes the wait. It does not change the function or the pass
 ///  state, but it updates \p ScoreBrackets for pending events that the
-///  instruction resolves. Store addresses of scalar loads that no longer need
+///  instruction resolves. Addresses of scalar loads that no longer need
 ///  tracking are appended to \p SLoadsToErase.
 AMDGPU::Waitcnt SIInsertWaitcnts::determineWaitBefore(
     MachineInstr &MI, WaitcntBrackets &ScoreBrackets, const PreheaderInfo *PH,
@@ -2717,6 +3023,9 @@ AMDGPU::Waitcnt SIInsertWaitcnts::determineWaitBefore(
     Wait.set(AMDGPU::DS_CNT, 0);
   }
 
+  if (PH)
+    addPreheaderHoistWait(*PH, ScoreBrackets, Wait);
+
   // Verify that the wait is actually needed.
   ScoreBrackets.simplifyWaitcnt(Wait);
 
@@ -2810,8 +3119,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(MachineInstr &MI,
   SmallVector<const Value *, 2> SLoadsToErase;
   AMDGPU::Waitcnt Wait =
       determineWaitBefore(MI, ScoreBrackets, PH, nullptr, &SLoadsToErase);
-  for (const Value *Ptr : SLoadsToErase)
-    SLoadAddresses.erase(Ptr);
+  eraseSLoadAddresses(SLoadsToErase);
 
   return generateWaitcnt(Wait, MI.getIterator(), *MI.getParent(), ScoreBrackets,
                          OldWaitcntInstr);
@@ -2859,6 +3167,49 @@ bool SIInsertWaitcnts::generateWaitcnt(AMDGPU::Waitcnt Wait,
 bool SIInsertWaitcnts::isVmemAccess(const MachineInstr &MI) const {
   return (TII.isFLAT(MI) && TII.mayAccessVMEMThroughFlat(MI)) ||
          (TII.isVMEM(MI) && !AMDGPU::getMUBUFIsBufferInv(MI.getOpcode()));
+}
+
+void SIInsertWaitcnts::recordSLoadAddresses(MachineInstr &MI) {
+  if (!TII.isSMRD(MI))
+    return;
+  for (const MachineMemOperand *Memop : MI.memoperands()) {
+    // No need to handle invariant loads when avoiding WAR conflicts, as
+    // there cannot be a vector store to the same memory location.
+    if (!Memop->isInvariant()) {
+      const Value *Ptr = Memop->getValue();
+      bool Inserted = SLoadAddresses.insert({Ptr, MI.getParent()}).second;
+      if (Inserted && SLoadUndoLog)
+        SLoadUndoLog->push_back({Ptr, nullptr});
+    }
+  }
+}
+
+void SIInsertWaitcnts::eraseSLoadAddresses(ArrayRef<const Value *> Ptrs) {
+  for (const Value *Ptr : Ptrs) {
+    auto It = SLoadAddresses.find(Ptr);
+    if (It == SLoadAddresses.end())
+      continue;
+    if (SLoadUndoLog)
+      SLoadUndoLog->push_back(*It);
+    SLoadAddresses.erase(It);
+  }
+}
+
+// Append the changes of the scalar load addresses to \p Log until
+// undoSLoadAddresses() reverts them.
+void SIInsertWaitcnts::startSLoadUndoLog(SLoadLog &Log) {
+  assert(!SLoadUndoLog && "The undo log is already in use");
+  SLoadUndoLog = &Log;
+}
+
+void SIInsertWaitcnts::undoSLoadAddresses() {
+  for (auto [Ptr, MBB] : reverse(*SLoadUndoLog)) {
+    if (MBB)
+      SLoadAddresses[Ptr] = MBB;
+    else
+      SLoadAddresses.erase(Ptr);
+  }
+  SLoadUndoLog = nullptr;
 }
 
 // Return true if the next instruction is S_ENDPGM, following fallthrough
@@ -3332,7 +3683,7 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
 
     std::optional<PreheaderInfo> PH;
     if (Block.getFirstTerminator() == Inst)
-      PH = isPreheaderToFlush(Block, ScoreBrackets);
+      PH = isPreheaderToFlush(Block, ScoreBrackets, OldWaitcntInstr);
 
     // Generate an s_waitcnt instruction to be placed before Inst, if needed.
     Modified |= generateWaitcntInstBefore(Inst, ScoreBrackets, OldWaitcntInstr,
@@ -3348,17 +3699,7 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
       continue;
     }
 
-    if (TII.isSMRD(Inst)) {
-      for (const MachineMemOperand *Memop : Inst.memoperands()) {
-        // No need to handle invariant loads when avoiding WAR conflicts, as
-        // there cannot be a vector store to the same memory location.
-        if (!Memop->isInvariant()) {
-          const Value *Ptr = Memop->getValue();
-          SLoadAddresses.insert(std::pair(Ptr, Inst.getParent()));
-        }
-      }
-    }
-
+    recordSLoadAddresses(Inst);
     updateEventWaitcntAfter(Inst, &ScoreBrackets);
 
     // Note: insertForcedWaitAfter() may add instrs after Iter that need to be
@@ -3381,8 +3722,9 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
   // terminator).
   AMDGPU::Waitcnt Wait;
   if (Block.getFirstTerminator() == Block.end())
-    Wait = determinePreheaderWaitAtEnd(isPreheaderToFlush(Block, ScoreBrackets),
-                                       ScoreBrackets);
+    Wait = determinePreheaderWaitAtEnd(
+        isPreheaderToFlush(Block, ScoreBrackets, OldWaitcntInstr),
+        ScoreBrackets);
 
   // Combine or remove any redundant waitcnts at the end of the block.
   Modified |= generateWaitcnt(Wait, Block.instr_end(), Block, ScoreBrackets,
@@ -3436,7 +3778,8 @@ bool SIInsertWaitcnts::removeRedundantSoftXcnts(MachineBasicBlock &Block) {
 // The result is computed at the first visit of \p MBB and cached.
 PreheaderInfo
 SIInsertWaitcnts::isPreheaderToFlush(MachineBasicBlock &MBB,
-                                     const WaitcntBrackets &ScoreBrackets) {
+                                     const WaitcntBrackets &ScoreBrackets,
+                                     const MachineInstr *OldWaitcntInstr) {
   auto [Iterator, IsInserted] = PreheadersToFlush.try_emplace(&MBB);
   if (!IsInserted)
     return Iterator->second;
@@ -3449,18 +3792,36 @@ SIInsertWaitcnts::isPreheaderToFlush(MachineBasicBlock &MBB,
   if (!Loop)
     return PreheaderInfo();
 
-  if (Loop->getLoopPreheader() == &MBB) {
-    Iterator->second.Flags = getPreheaderFlushFlags(Loop, ScoreBrackets);
-    return Iterator->second;
-  }
+  if (Loop->getLoopPreheader() != &MBB)
+    return PreheaderInfo();
 
-  return PreheaderInfo();
+  PreheaderInfo Info;
+  if (ST.getCLOpts().waitcnt_preheader_flush_rules)
+    Info.Flags = getPreheaderFlushFlags(Loop, ScoreBrackets);
+  Info.HoistIDs = analyzePreheaderHoist(Loop, MBB, ScoreBrackets, Info.Flags,
+                                        OldWaitcntInstr);
+  if (!Info.HoistIDs.empty())
+    ++NumHoistPreheaders;
+  Iterator->second = Info;
+  return Info;
+}
+
+// Add the wait for the hoisted registers of a preheader, computed like the
+// wait for a use of these registers.
+void SIInsertWaitcnts::addPreheaderHoistWait(
+    const PreheaderInfo &Info, const WaitcntBrackets &ScoreBrackets,
+    AMDGPU::Waitcnt &Wait) const {
+  for (VMEMID ID : Info.HoistIDs) {
+    for (AMDGPU::InstCounterType T : HoistCounters)
+      ScoreBrackets.determineWaitForVMEMID(T, ID, Wait);
+  }
 }
 
 // Return the wait for the end of a preheader that has no terminator.
 AMDGPU::Waitcnt SIInsertWaitcnts::determinePreheaderWaitAtEnd(
     const PreheaderInfo &Info, const WaitcntBrackets &ScoreBrackets) const {
   AMDGPU::Waitcnt Wait;
+  addPreheaderHoistWait(Info, ScoreBrackets, Wait);
   if (Info.Flags.FlushVmCnt) {
     if (ScoreBrackets.hasPendingEvent(AMDGPU::LOAD_CNT))
       Wait.set(AMDGPU::LOAD_CNT, 0);
@@ -3676,6 +4037,246 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
   return Flags;
 }
 
+// Return the VGPR units pending at the end of \p Preheader whose wait moves
+// from loop \p ML to the preheader. The pass waits for such a register at its
+// first use in the loop, and the wait stays there for all iterations. A unit
+// is hoisted when that wait is stricter than the loop alone needs at that
+// point and stalls on memory operations of the loop on later iterations. Both
+// are found by simulating the pass on the loop: once from the state at the
+// end of the preheader, as the pass will see it, and once from an empty state,
+// which gives the steady state of the loop after the hoist. A last run from the
+// state with the hoisted waits checks that they relax the waits in the loop.
+SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
+    MachineLoop *ML, MachineBasicBlock &Preheader,
+    const WaitcntBrackets &ScoreBrackets, const PreheaderFlushFlags &Flags,
+    const MachineInstr *OldWaitcntInstr) {
+  const AMDGPUOptions &Opts = ST.getCLOpts();
+  const AMDGPU::WaitcntLoopHoist Mode = Opts.waitcnt_loop_hoist;
+  if (Mode == AMDGPU::WaitcntLoopHoist::Off || WCG->isOptNone() ||
+      Opts.waitcnt_forcezero || Opts.waitcnt_load_forcezero || IsExpertMode)
+    return {};
+  const bool Stress = Mode == AMDGPU::WaitcntLoopHoist::Stress;
+  if (!Stress && HoistSimBudget == 0)
+    return {};
+
+  // Wait instructions that are already at the end of the preheader are not
+  // applied to ScoreBrackets yet, so the state at the header is not known.
+  MachineBasicBlock::iterator FirstTerm = Preheader.getFirstTerminator();
+  if (!Stress &&
+      (OldWaitcntInstr ||
+       any_of(make_range(FirstTerm.getInstrIterator(), Preheader.instr_end()),
+              isWaitInstr)))
+    return {};
+
+  // On these targets a dependency on a 16-bit VGPR can come from the other half
+  // of its 32-bit register.
+  auto TrackedReg = [&](MCRegister Reg) {
+    if (ST.hasD16Writes32BitVgpr() &&
+        TRI.getRegSizeInBits(*TRI.getPhysRegBaseClass(Reg)) == 16)
+      return TRI.get32BitRegister(Reg);
+    return Reg;
+  };
+
+  // Collect the VGPR units that the loop accesses. The simulation does not
+  // model wait instructions that are already in the loop. Stress mode does not
+  // simulate.
+  DenseSet<VMEMID> LoopIDs;
+  unsigned NumInsts = 0;
+  for (MachineBasicBlock *MBB : ML->blocks()) {
+    for (MachineInstr &MI : MBB->instrs()) {
+      if (isNonWaitcntMetaInst(MI))
+        continue;
+      if (!Stress &&
+          (isWaitInstr(MI) || MI.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR)) {
+        ++NumHoistLoopsWithWaits;
+        return {};
+      }
+      if (!Stress) {
+        if (++NumInsts > Opts.waitcnt_loop_hoist_max_insts) {
+          ++NumHoistLoopsTooLarge;
+          return {};
+        }
+        if (HoistSimBudget == 0)
+          return {};
+        --HoistSimBudget;
+      }
+      for (const MachineOperand &Op : MI.operands()) {
+        if (!Op.isReg() || !Op.getReg() ||
+            !TRI.isVectorRegister(MRI, Op.getReg()))
+          continue;
+        for (MCRegUnit RU : TRI.regunits(TrackedReg(Op.getReg().asMCReg())))
+          LoopIDs.insert(toVMEMID(RU));
+      }
+    }
+  }
+
+  // The state at the loop header from the preheader with the waits of \p PH:
+  // step over the terminators of the preheader, as the pass does.
+  auto ProjectEntry = [&](const PreheaderInfo &PH) {
+    auto Entry = std::make_unique<WaitcntBrackets>(ScoreBrackets);
+    if (FirstTerm == Preheader.end()) {
+      Entry->applyWaitcnt(determinePreheaderWaitAtEnd(PH, *Entry));
+      return Entry;
+    }
+    for (MachineInstr &MI :
+         make_range(FirstTerm.getInstrIterator(), Preheader.instr_end())) {
+      if (isNonWaitcntMetaInst(MI) || isWaitInstr(MI))
+        continue;
+      Entry->applyWaitcnt(
+          determineWaitBefore(MI, *Entry, &MI == &*FirstTerm ? &PH : nullptr));
+      updateEventWaitcntAfter(MI, Entry.get());
+      Entry->applyWaitcnt(determineForcedWaitAfter(MI, *Entry));
+    }
+    return Entry;
+  };
+  std::unique_ptr<WaitcntBrackets> Entry = ProjectEntry({Flags, {}});
+
+  SmallVector<VMEMID, 4> Candidates;
+  for (VMEMID ID : LoopIDs) {
+    if (any_of(HoistCounters, [&](AMDGPU::InstCounterType T) {
+          return Entry->hasPendingVMEM(ID, T);
+        }))
+      Candidates.push_back(ID);
+  }
+  if (Candidates.empty())
+    return {};
+  llvm::sort(Candidates);
+  if (Stress)
+    return Candidates;
+
+  SmallVector<MachineBasicBlock *, 8> Blocks(ML->blocks());
+  llvm::sort(Blocks, [&](MachineBasicBlock *A, MachineBasicBlock *B) {
+    return BlockInfos.find(A) < BlockInfos.find(B);
+  });
+  assert(Blocks.front() == ML->getHeader() && "Header must be first in RPO");
+
+  // Run 1: the waits for the candidates that the pass will insert in the loop,
+  // per instruction, counter and register unit. Keep the smallest count over
+  // the rounds, as the pass keeps the strictest wait.
+  using Dependency = SmallMapVector<VMEMID, unsigned, 2>;
+  MapVector<std::pair<const MachineInstr *, unsigned>, Dependency> Deps;
+  DenseMap<const MachineInstr *, AMDGPU::Waitcnt> EntryWaits;
+  ++NumHoistLoopsSimulated;
+  bool Converged =
+      LoopWaitSimulator(*this, Blocks)
+          .run(
+              Entry.get(), HoistSimBudget,
+              [&](const MachineInstr &MI, MCRegister Reg,
+                  AMDGPU::InstCounterType T, unsigned Count) {
+                for (MCRegUnit RU : TRI.regunits(TrackedReg(Reg))) {
+                  VMEMID ID = toVMEMID(RU);
+                  if (!Entry->hasPendingVMEM(ID, T))
+                    continue;
+                  unsigned &C =
+                      Deps[{&MI, T}].try_emplace(ID, Count).first->second;
+                  C = std::min(C, Count);
+                }
+              },
+              [&](const MachineInstr &MI, const WaitcntBrackets &,
+                  const AMDGPU::Waitcnt &Wait) { EntryWaits[&MI] = Wait; });
+  if (!Converged) {
+    ++NumHoistLoopsNotConverged;
+    return {};
+  }
+  if (Deps.empty())
+    return {};
+
+  // Run 2: the loop alone. Record the wait that the loop needs for itself at
+  // each dependency and the operations outstanding there.
+  const unsigned MinDistance = Opts.waitcnt_loop_hoist_min_distance;
+  LoopUseRecorder LoopUses(MinDistance);
+  for (const auto &[Key, D] : Deps)
+    LoopUses.addUse(Key.first);
+  std::array<bool, AMDGPU::NUM_INST_CNTS> Growing{};
+  {
+    LoopWaitSimulator LoopSim(*this, Blocks);
+    if (!LoopSim.run(nullptr, HoistSimBudget, nullptr, LoopUses) ||
+        !LoopSim.computeGrowing(HoistSimBudget)) {
+      ++NumHoistLoopsNotConverged;
+      return {};
+    }
+    for (AMDGPU::InstCounterType T : HoistCounters)
+      Growing[T] = LoopSim.hasGrowingTraffic(T);
+  }
+
+  // A preheader inside another loop runs once per iteration of that loop.
+  // Only hoist for uses that every entry of the loop executes.
+  const bool InOuterLoop = MLI.getLoopFor(&Preheader) != nullptr;
+  struct HoistedUse {
+    VMEMID ID;
+    const MachineInstr *MI;
+    AMDGPU::InstCounterType T;
+    unsigned Count;
+  };
+  SmallVector<HoistedUse, 4> Uses;
+  for (const auto &[Key, D] : Deps) {
+    const MachineInstr *MI = Key.first;
+    auto T = static_cast<AMDGPU::InstCounterType>(Key.second);
+    const LoopUseRecorder::UseState &S = LoopUses.getUse(MI);
+    bool Executed = !InOuterLoop || MI->getParent() == ML->getHeader();
+    for (auto [ID, Count] : D) {
+      bool Stricter = Count < S.Wait.get(T);
+      bool Stalls = S.Outstanding[T] > Count || Growing[T];
+      bool Hoist = Stricter && Stalls && Executed;
+      LLVM_DEBUG(dbgs() << "Preheader hoist candidate on "
+                        << AMDGPU::getInstCounterName(T) << ": count " << Count
+                        << ", loop needs " << S.Wait.get(T) << ", outstanding "
+                        << S.Outstanding[T] << ", hoist " << Hoist << ": "
+                        << *MI);
+      if (Hoist)
+        Uses.push_back({ID, MI, T, Count});
+    }
+  }
+
+  // Run 3: the loop after the hoist. Drop the units that do not pay off, and
+  // check again without them.
+  while (!Uses.empty()) {
+    SmallVector<VMEMID, 4> HoistIDs(
+        map_range(Uses, [](const HoistedUse &U) { return U.ID; }));
+    llvm::sort(HoistIDs);
+    HoistIDs.erase(llvm::unique(HoistIDs), HoistIDs.end());
+
+    std::unique_ptr<WaitcntBrackets> HoistEntry =
+        ProjectEntry({Flags, HoistIDs});
+    LoopUseRecorder HoistUses(MinDistance);
+    for (const HoistedUse &U : Uses)
+      HoistUses.addUse(U.MI);
+    if (!LoopWaitSimulator(*this, Blocks)
+             .run(HoistEntry.get(), HoistSimBudget, nullptr, HoistUses)) {
+      ++NumHoistLoopsNotConverged;
+      return {};
+    }
+
+    auto PaysOff = [&](const HoistedUse &U) {
+      // Other operations of the preheader can still be outstanding and keep the
+      // wait as strict as before, for example when they make the counter out of
+      // order.
+      const LoopUseRecorder::UseState &S = HoistUses.getUse(U.MI);
+      if (S.Wait.get(U.T) <= EntryWaits.lookup(U.MI).get(U.T))
+        return false;
+      // If the loop waits for the same operations soon after the use, and does
+      // not wait there without the hoist, the hoist only moves the wait in the
+      // loop down a few instructions and adds one to the preheader.
+      const auto *Drain =
+          find_if(S.Later, [&](const LoopUseRecorder::LaterWait &W) {
+            return W.T == U.T && W.Count <= U.Count;
+          });
+      return Drain == S.Later.end() ||
+             EntryWaits.lookup(Drain->MI).get(U.T) != ~0u;
+    };
+    DenseSet<VMEMID> Kept;
+    for (const HoistedUse &U : Uses) {
+      if (PaysOff(U))
+        Kept.insert(U.ID);
+    }
+    if (Kept.size() == HoistIDs.size())
+      return HoistIDs;
+    llvm::erase_if(Uses,
+                   [&](const HoistedUse &U) { return !Kept.contains(U.ID); });
+  }
+  return {};
+}
+
 bool SIInsertWaitcntsLegacy::runOnMachineFunction(MachineFunction &MF) {
   auto &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   auto &PDT =
@@ -3727,6 +4328,7 @@ bool SIInsertWaitcnts::run() {
   }
 
   SmemAccessCounter = getCounterFromEvent(HWEvents::SMEM_ACCESS);
+  HoistSimBudget = ST.getCLOpts().waitcnt_loop_hoist_budget;
 
   bool Modified = false;
 
