@@ -525,6 +525,49 @@ TEST_F(TestTypeSystemClang, TestIsEnumerationType) {
   }
 }
 
+TEST_F(TestTypeSystemClang, TestHasOverloadedOperator) {
+  const SourceLanguage c(eLanguageTypeC);
+  const SourceLanguage objc(eLanguageTypeObjC);
+  const SourceLanguage objcxx(eLanguageTypeObjC_plus_plus);
+  const SourceLanguage cxx(eLanguageTypeC_plus_plus);
+  CompilerType int_type = m_ast->GetBasicType(eBasicTypeInt);
+  CompilerType enum_type = m_ast->CreateEnumerationType(
+      "my_enum", m_ast->GetTranslationUnitDecl(), OptionalClangModuleID(),
+      Declaration(), int_type, /*is_scoped=*/false);
+  CompilerType const_enum_type = enum_type.AddConstModifier();
+  CompilerType typedef_enum_type = enum_type.CreateTypedef(
+      "my_enum_alias",
+      m_ast->CreateDeclContext(m_ast->GetTranslationUnitDecl()), 0);
+  CompilerType record_type =
+      clang_utils::createRecord(*m_ast, "Record", eLanguageTypeC_plus_plus);
+
+  // An invalid type has no type system to ask.
+  EXPECT_FALSE(
+      CompilerType().HasOverloadedOperator("+", int_type, cxx, nullptr));
+  // No class or enum operand: the built-in operator.
+  EXPECT_FALSE(int_type.HasOverloadedOperator("+", int_type, cxx, nullptr));
+  EXPECT_FALSE(record_type.GetPointerType().HasOverloadedOperator(
+      "+", int_type, cxx, nullptr));
+  // C and Objective-C have no operator overloading; Objective-C++ does.
+  EXPECT_FALSE(enum_type.HasOverloadedOperator("+", enum_type, c, nullptr));
+  EXPECT_FALSE(enum_type.HasOverloadedOperator("+", enum_type, objc, nullptr));
+  EXPECT_TRUE(enum_type.HasOverloadedOperator("+", enum_type, objcxx, nullptr));
+  // A class or enum operand (including qualified/typedef forms) may overload
+  // it.
+  EXPECT_TRUE(enum_type.HasOverloadedOperator("+", enum_type, cxx, nullptr));
+  EXPECT_TRUE(
+      const_enum_type.HasOverloadedOperator("+", int_type, cxx, nullptr));
+  EXPECT_TRUE(
+      typedef_enum_type.HasOverloadedOperator("+", int_type, cxx, nullptr));
+  EXPECT_TRUE(int_type.HasOverloadedOperator("+", record_type, cxx, nullptr));
+  EXPECT_TRUE(record_type.GetLValueReferenceType().HasOverloadedOperator(
+      "-", std::nullopt, cxx, nullptr));
+  // `=` needs a class left operand; `+=` can be a free function.
+  EXPECT_FALSE(int_type.HasOverloadedOperator("=", enum_type, cxx, nullptr));
+  EXPECT_TRUE(record_type.HasOverloadedOperator("=", int_type, cxx, nullptr));
+  EXPECT_TRUE(int_type.HasOverloadedOperator("+=", enum_type, cxx, nullptr));
+}
+
 TEST_F(TestTypeSystemClang, TestIsIntegerType_BitInt) {
   auto holder =
       std::make_unique<clang_utils::TypeSystemClangHolder>("bitint_ast");
