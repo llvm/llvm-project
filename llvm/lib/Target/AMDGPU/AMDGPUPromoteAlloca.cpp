@@ -357,6 +357,10 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
       if (!AI->isStaticAlloca() || AI->isArrayAllocation())
         continue;
 
+      // Only private allocas live in scratch.
+      if (AI->getAddressSpace() != AMDGPUAS::PRIVATE_ADDRESS)
+        continue;
+
       LLVM_DEBUG(dbgs() << "Analyzing: " << *AI << '\n');
 
       AllocaAnalysis AA{AI};
