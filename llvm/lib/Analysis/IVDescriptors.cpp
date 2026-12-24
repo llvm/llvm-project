@@ -739,7 +739,7 @@ bool RecurrenceDescriptor::AddReductionVar(
           NonPHIs.push_back(UI);
         }
       } else if (!isa<PHINode>(UI) &&
-                 ((!isConditionalRdxPattern(UI).isRecurrence() &&
+                 ((!isConditionalRdxPattern(UI, Phi).isRecurrence() &&
                    !isAnyOfPattern(TheLoop, Phi, UI, IgnoredVal)
                         .isRecurrence())))
         return false;
@@ -978,21 +978,21 @@ RecurrenceDescriptor::isFindPattern(Loop *TheLoop, PHINode *OrigPhi,
 /// %add = fadd %0, %sum.1
 /// %sum.2 = select %cmp, %add, %sum.1
 RecurrenceDescriptor::InstDesc
-RecurrenceDescriptor::isConditionalRdxPattern(Instruction *I) {
+RecurrenceDescriptor::isConditionalRdxPattern(Instruction *I,
+                                              PHINode *OrigPhi) {
   Value *TrueVal, *FalseVal;
   // Only handle single use cases for now.
   if (!match(I,
              m_Select(m_OneUse(m_Cmp()), m_Value(TrueVal), m_Value(FalseVal))))
     return InstDesc(false, I);
 
-  // Handle only when either of operands of select instruction is a PHI
-  // node for now.
-  if ((isa<PHINode>(TrueVal) && isa<PHINode>(FalseVal)) ||
-      (!isa<PHINode>(TrueVal) && !isa<PHINode>(FalseVal)))
+  // The select must either update the reduction or pass it through unchanged,
+  // i.e. select(cmp, (op OrigPhi, X), OrigPhi). Any other false value would
+  // overwrite the reduction instead of accumlating into it.
+  if (FalseVal != OrigPhi)
     return InstDesc(false, I);
 
-  Instruction *I1 = isa<PHINode>(TrueVal) ? dyn_cast<Instruction>(FalseVal)
-                                          : dyn_cast<Instruction>(TrueVal);
+  Instruction *I1 = dyn_cast<Instruction>(TrueVal);
   if (!I1 || !I1->isBinaryOp())
     return InstDesc(false, I);
 
@@ -1006,9 +1006,8 @@ RecurrenceDescriptor::isConditionalRdxPattern(Instruction *I) {
         (m_Mul(m_Value(Op1), m_Value(Op2)).match(I1))))
     return InstDesc(false, I);
 
-  Instruction *IPhi = isa<PHINode>(Op1) ? dyn_cast<Instruction>(Op1)
-                                        : dyn_cast<Instruction>(Op2);
-  if (!IPhi || IPhi != FalseVal)
+  // The update must use the reduction PHI directly.
+  if (Op1 != OrigPhi && Op2 != OrigPhi)
     return InstDesc(false, I);
 
   return InstDesc(true, I);
@@ -1055,7 +1054,7 @@ RecurrenceDescriptor::isRecurrenceInstr(Loop *L, PHINode *OrigPhi,
         Kind == RecurKind::FMul || Kind == RecurKind::Add ||
         Kind == RecurKind::Mul || Kind == RecurKind::AddChainWithSubs ||
         Kind == RecurKind::FAddChainWithSubs)
-      return isConditionalRdxPattern(I);
+      return isConditionalRdxPattern(I, OrigPhi);
     if (isFindRecurrenceKind(Kind) && SE)
       return isFindPattern(L, OrigPhi, I, *SE);
     [[fallthrough]];
