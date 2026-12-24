@@ -542,7 +542,7 @@ void AArch64PassConfig::addIRPasses() {
 
   TargetPassConfig::addIRPasses();
 
-  if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.select_opt)
+  if (getOptLevel() >= CodeGenOptLevel::Default && CLOpts.select_opt)
     addPass(createSelectOptimizePass());
 
   addPass(createAArch64StackTaggingPass(
