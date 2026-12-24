@@ -109,15 +109,23 @@ bool __sanitizer::MemoryMappingLayout::Next(MemoryMappedSegment* segment) {
   // Handle filenames for loaded objects.
   // pr_pathoff is non-zero iff the map entry is for a loaded object.
   if (segment->filename && mapIter->pr_pathoff) {
-    // Use path /proc/<pid>/object/<object_id>.
-    // TODO: Pass a separate path from mapIter->pr_pathoff to display to the
-    // user.
-    // FIXME: Append the archive member name if it exists.
-    int objPathLen = internal_snprintf(
-        segment->filename, segment->filename_size, "/proc/%d/object/%s",
-        internal_getpid(), mapIter->pr_mapname);
-    if (objPathLen < 0)
-      segment->filename[0] = 0;
+    // For the main executable, report the path of the binary rather than
+    // /proc/<pid>/object/a.out, so that reports and module suppressions refer
+    // to the binary by name.
+    bool haveBinaryName =
+        (mapIter->pr_mflags & MA_MAINEXEC) &&
+        ReadBinaryNameCached(segment->filename, segment->filename_size);
+    if (!haveBinaryName) {
+      // Use path /proc/<pid>/object/<object_id>.
+      // TODO: Pass a separate path from mapIter->pr_pathoff to display to the
+      // user.
+      // FIXME: Append the archive member name if it exists.
+      int objPathLen = internal_snprintf(
+          segment->filename, segment->filename_size, "/proc/%d/object/%s",
+          internal_getpid(), mapIter->pr_mapname);
+      if (objPathLen < 0)
+        segment->filename[0] = 0;
+    }
   } else if (segment->filename) {
     segment->filename[0] = 0;
   }
