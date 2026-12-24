@@ -2279,19 +2279,22 @@ unsigned ARMTTIImpl::getInlineCallPenalty(const Function *F,
   if (Call.getCaller() != F)
     return DefaultCallPenalty;
 
-  // Preserve the incentive to inline when folding branches or eliminating
-  // the out-of-line copy can pay for duplicating the helper.
+  auto IsOtherCall = [&](const Instruction &I) {
+    const auto *CB = dyn_cast<CallBase>(&I);
+    return CB && CB != &Call && !CB->isInlineAsm() && !isa<IntrinsicInst>(CB);
+  };
+
+  // A wrapper may simply replace one call with another when inlined.
+  // Keep the usual incentive to remove the extra call in that case.
   const Function *Callee = Call.getCalledFunction();
-  if (!Callee || Callee->size() != 1 || !Callee->hasNUsesOrMore(4))
+  if (!Callee || Callee->size() != 1 || !Callee->hasNUsesOrMore(4) ||
+      llvm::any_of(Callee->getEntryBlock(), IsOtherCall))
     return DefaultCallPenalty;
 
   // getCallsiteCost already counts argument setup and one halfword of BL.
   // Allow for the other halfword and for saving LR unless there is
   // another call in the entry block. Calls on other paths may not run.
   unsigned Penalty = InlineConstants::getInstrCost(F->getContext());
-  auto IsOtherCall = [&](const Instruction &I) {
-    return &I != &Call && isa<CallBase>(I) && !isa<IntrinsicInst>(I);
-  };
   if (llvm::none_of(F->getEntryBlock(), IsOtherCall))
     Penalty *= 2;
   return std::min(DefaultCallPenalty, Penalty);

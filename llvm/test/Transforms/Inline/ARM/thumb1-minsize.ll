@@ -145,3 +145,44 @@ define i32 @nested(i32 %x) minsize optsize {
   %d = call i32 @wrapper(i32 %c)
   ret i32 %d
 }
+
+; Inlining a forwarding wrapper leaves one call at each site.
+define i32 @forward(i32 %x) {
+  %r = call i32 @fallback(i32 %x)
+  ret i32 %r
+}
+
+; CHECK-LABEL: define i32 @calls(
+; CHECK-COUNT-4: call i32 @fallback(
+; CHECK-NOT: call i32 @forward(
+; CHECK: ret i32
+define i32 @calls(i32 %x) minsize optsize {
+  %a = call i32 @forward(i32 %x)
+  %b = call i32 @forward(i32 %a)
+  %c = call i32 @forward(i32 %b)
+  %d = call i32 @forward(i32 %c)
+  ret i32 %d
+}
+
+; A compiler barrier does not introduce another call.
+@counter = global i32 0
+
+define void @increment() {
+  %v = load volatile i32, ptr @counter
+  %inc = add i32 %v, 1
+  store volatile i32 %inc, ptr @counter
+  call void asm sideeffect "", "~{memory}"()
+  ret void
+}
+
+; CHECK-LABEL: define void @barriers(
+; THUMB1: call void @increment()
+; DEFAULT-NOT: call void @increment()
+; CHECK: ret void
+define void @barriers() minsize optsize {
+  call void @increment()
+  call void @increment()
+  call void @increment()
+  call void @increment()
+  ret void
+}
