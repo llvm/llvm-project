@@ -773,11 +773,14 @@ static void emitOptionParser(const RecordKeeper &Records, raw_ostream &OS) {
   // so include this block after the option enum; a table that uses a different
   // ID prefix cannot use ValuesCode.
   OS << "static llvm::StringRef getOptionValuesCode(unsigned ID) {\n";
-  OS << "  switch (ID) {\n";
-  for (const Record *R : ValuesCodeOpts)
-    OS << "  case OPT_" << getOptionName(*R) << ": return " << getOptionName(*R)
-       << "_Values;\n";
-  OS << "  }\n  return {};\n}\n";
+  if (!ValuesCodeOpts.empty()) {
+    OS << "  switch (ID) {\n";
+    for (const Record *R : ValuesCodeOpts)
+      OS << "  case OPT_" << getOptionName(*R) << ": return "
+         << getOptionName(*R) << "_Values;\n";
+    OS << "  }\n";
+  }
+  OS << "  return {};\n}\n";
   OS << "#undef OPTTABLE_VALUES_CODE\n";
   OS << "#endif // OPTTABLE_VALUES_CODE\n";
 
