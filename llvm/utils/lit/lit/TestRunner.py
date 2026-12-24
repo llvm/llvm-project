@@ -576,12 +576,67 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
     assert isinstance(cmd, ShUtil.Pipeline)
 
     procs = []
-    proc_not_counts = []
-    proc_not_fail_if_crash = []
-    default_stdin = subprocess.PIPE
     stderrTempFiles = []
     opened_files = []
     named_temp_files = []
+    try:
+        return _executePipeline(
+            cmd,
+            shenv,
+            results,
+            timeoutHelper,
+            procs,
+            stderrTempFiles,
+            opened_files,
+            named_temp_files,
+        )
+    finally:
+        for _, _, f, _ in opened_files:
+            f.close()
+        for _, f in stderrTempFiles:
+            f.close()
+        for proc in procs:
+            for stream in (
+                getattr(proc, "stdin", None),
+                proc.stdout,
+                proc.stderr,
+            ):
+                if stream is not None:
+                    stream.close()
+        for proc in procs:
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                proc.wait()
+        # Close any SpooledTemporaryFile output sinks created by in-process
+        # stages only after all downstream processes in the pipeline have
+        # exited.
+        for proc in procs:
+            if getattr(proc, "_out_sink", None) is not None:
+                proc._out_sink.close()
+        # Remove any named temporary files we created.
+        for f in named_temp_files:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
+
+def _executePipeline(
+    cmd,
+    shenv,
+    results,
+    timeoutHelper,
+    procs,
+    stderrTempFiles,
+    opened_files,
+    named_temp_files,
+):
+    proc_not_counts = []
+    proc_not_fail_if_crash = []
+    default_stdin = subprocess.PIPE
     builtin_commands = set(["cat", "diff"])
     builtin_commands_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "builtin_commands"
@@ -877,10 +932,12 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
     for i in range(len(procs) - 1):
         if procs[i].stdout is not None:
             out = procs[i].stdout.read()
+            procs[i].stdout.close()
         else:
             out = ""
         if procs[i].stderr is not None:
             err = procs[i].stderr.read()
+            procs[i].stderr.close()
         else:
             err = ""
         procData[i] = (out, err)
@@ -948,19 +1005,6 @@ def _executeShCmd(cmd, shenv, results, timeoutHelper):
                 exitCode = res
         else:
             exitCode = res
-
-    # Close any SpooledTemporaryFile output sinks created by in-process stages
-    # only after all downstream processes in the pipeline have exited.
-    for proc in procs:
-        if getattr(proc, "_out_sink", None) is not None:
-            proc._out_sink.close()
-
-    # Remove any named temporary files we created.
-    for f in named_temp_files:
-        try:
-            os.remove(f)
-        except OSError:
-            pass
 
     if cmd.negate:
         exitCode = not exitCode
