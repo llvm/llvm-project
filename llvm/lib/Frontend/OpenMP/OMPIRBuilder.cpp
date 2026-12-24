@@ -4694,7 +4694,7 @@ Expected<Function *> OpenMPIRBuilder::emitGlobalToListReduceFunction(
 std::string OpenMPIRBuilder::getReductionFuncName(StringRef Name) const {
   std::string Suffix =
       createPlatformSpecificName({"omp", "reduction", "reduction_func"});
-  return (Name + Suffix).str();
+  return concat(Name, Suffix);
 }
 
 Expected<Function *> OpenMPIRBuilder::createReductionFunction(
