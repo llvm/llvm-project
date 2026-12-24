@@ -97,6 +97,10 @@ public:
   /// \return a reference to the corresponding parsed OffloadBinary object.
   const llvm::object::OffloadBinary &getOffloadBinary() const { return *MBin; }
 
+  /// \return bytes to pass to liboffload, using \p Storage for a serialized
+  /// container if the image carries build flags.
+  llvm::StringRef getProgramImage(llvm::SmallString<0> &Storage) const;
+
   /// \return the architecture component of this image's target triple.
   std::string_view getTargetArch() const { return MTargetArch; }
 

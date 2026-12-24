@@ -22,6 +22,8 @@ USAGE: clang-linker-wrapper [options] -- <options to pass to the linker>
 
 OPTIONS:
   --cuda-path=<dir>      Set the system CUDA path
+  --device-backend-options=<triple>=<value>
+                         Build flag to embed in OpenMP device images for the Intel device compiler. Can be repeated.
   --device-debug         Use debugging
   --device-linker=<value> or <triple>=<value>
                          Arguments to pass to the device linker invocation

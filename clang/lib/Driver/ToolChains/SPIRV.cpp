@@ -185,6 +185,16 @@ void SPIRV::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     StringRef Arch = Args.getLastArgValue(options::OPT_march_EQ);
     if (!Arch.empty())
       CmdArgs.push_back(Args.MakeArgString("-arch=" + Arch));
+
+    // clang-sycl-linker ignores the options of a tool that it doesn't run.
+    if (ToolChain.getTriple().getVendor() != llvm::Triple::AMD) {
+      Args.AddAllArgsTranslated(CmdArgs, options::OPT_Xintel_backend,
+                                "--backend-options=", /*Joined=*/true);
+      Args.AddAllArgsTranslated(CmdArgs, options::OPT_Xocloc,
+                                "--ocloc-options=", /*Joined=*/true);
+      Args.AddAllArgsTranslated(CmdArgs, options::OPT_Xopencl_aot,
+                                "--opencl-aot-options=", /*Joined=*/true);
+    }
   }
 
   AddLinkerInputs(ToolChain, Inputs, Args, CmdArgs, JA);
