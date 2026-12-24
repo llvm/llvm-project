@@ -152,6 +152,11 @@ private:
   /// Return false if any dependency is incompatible with if conversion.
   bool InstrDependenciesAllowIfConv(MachineInstr *I);
 
+  /// If Reg is defined in Head, add its defining instruction to InsertAfter.
+  /// Returns false if the definition is a terminator, which cannot be
+  /// speculated below.
+  bool regDependencyAllowsIfConv(Register Reg, const MachineBasicBlock *User);
+
   /// Predicate all instructions of the basic block with current condition
   /// except for terminators. Reverse the condition if ReversePredicate is set.
   void PredicateBlock(MachineBasicBlock *MBB, bool ReversePredicate);
@@ -250,6 +255,22 @@ bool SSAIfConv::canSpeculateInstrs(MachineBasicBlock *MBB) {
   return true;
 }
 
+bool SSAIfConv::regDependencyAllowsIfConv(Register Reg,
+                                          const MachineBasicBlock *User) {
+  if (!Reg.isVirtual())
+    return true;
+  MachineInstr *DefMI = MRI->getVRegDef(Reg);
+  if (!DefMI || DefMI->getParent() != Head)
+    return true;
+  if (InsertAfter.insert(DefMI).second)
+    LLVM_DEBUG(dbgs() << printMBBReference(*User) << " depends on " << *DefMI);
+  if (DefMI->isTerminator()) {
+    LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
+    return false;
+  }
+  return true;
+}
+
 /// Check that there is no dependencies preventing if conversion.
 ///
 /// If instruction uses any values that are defined in the head basic block,
@@ -269,18 +290,10 @@ bool SSAIfConv::InstrDependenciesAllowIfConv(MachineInstr *I) {
       for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg()))
         ClobberedRegUnits.set(static_cast<unsigned>(Unit));
 
-    if (!MO.readsReg() || !Reg.isVirtual())
+    if (!MO.readsReg())
       continue;
-    MachineInstr *DefMI = MRI->getVRegDef(Reg);
-    if (!DefMI || DefMI->getParent() != Head)
-      continue;
-    if (InsertAfter.insert(DefMI).second)
-      LLVM_DEBUG(dbgs() << printMBBReference(*I->getParent()) << " depends on "
-                        << *DefMI);
-    if (DefMI->isTerminator()) {
-      LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
+    if (!regDependencyAllowsIfConv(Reg, I->getParent()))
       return false;
-    }
   }
   return true;
 }
