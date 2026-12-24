@@ -55,6 +55,35 @@ namespace std2 {
 ////////////////////////////////////////////////////////////////////////////////
 // atomic.h
 
+namespace detail {
+
+// The standard library leaves an order that an operation can't have
+// undefined, so these panic for one (as Rust's atomics do). A cast can also
+// make a memory_order that is none of the orders. The checks cost nothing
+// when the order is a constant.
+constexpr std::memory_order any_order(std::memory_order order) noexcept safe {
+  if (order != std::memory_order_relaxed && order != std::memory_order_consume &&
+      order != std::memory_order_acquire && order != std::memory_order_release &&
+      order != std::memory_order_acq_rel && order != std::memory_order_seq_cst)
+    panic("std2::atomic: not a memory order");
+  return order;
+}
+
+constexpr std::memory_order load_order(std::memory_order order) noexcept safe {
+  if (order == std::memory_order_release || order == std::memory_order_acq_rel)
+    panic("std2::atomic: a load can't have the memory order release or acq_rel");
+  return any_order(order);
+}
+
+constexpr std::memory_order store_order(std::memory_order order) noexcept safe {
+  if (order == std::memory_order_consume || order == std::memory_order_acquire ||
+      order == std::memory_order_acq_rel)
+    panic("std2::atomic: a store can't have the memory order consume, acquire or acq_rel");
+  return any_order(order);
+}
+
+} // namespace detail
+
 // load and exchange hand out copies of T to any thread that shares the
 // atomic, so T's copies must be independent (a mutable borrow is not) and T
 // must be send.
@@ -76,32 +105,32 @@ public:
   // fetch_* return the value held before the operation, *_fetch the value
   // after it.
   T fetch_add(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return  self->t_.get()&->fetch_add(op, memory_order); }
+    unsafe { return  self->t_.get()&->fetch_add(op, detail::any_order(memory_order)); }
   }
 
   T fetch_sub(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return  self->t_.get()&->fetch_sub(op, memory_order); }
+    unsafe { return  self->t_.get()&->fetch_sub(op, detail::any_order(memory_order)); }
   }
 
   T add_fetch(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return  self->t_.get()&->fetch_add(op, memory_order) + op; }
+    unsafe { return  self->t_.get()&->fetch_add(op, detail::any_order(memory_order)) + op; }
   }
 
   T sub_fetch(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return  self->t_.get()&->fetch_sub(op, memory_order) - op; }
+    unsafe { return  self->t_.get()&->fetch_sub(op, detail::any_order(memory_order)) - op; }
   }
 
   void store(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { self->t_.get()&->store(op, memory_order); }
+    unsafe { self->t_.get()&->store(op, detail::store_order(memory_order)); }
   }
 
   T load(self const^, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return self->t_.get()&->load(memory_order); }
+    unsafe { return self->t_.get()&->load(detail::load_order(memory_order)); }
   }
 
   // Stores op and returns the value held before.
   T exchange(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return self->t_.get()&->exchange(op, memory_order); }
+    unsafe { return self->t_.get()&->exchange(op, detail::any_order(memory_order)); }
   }
 
   // If the value equals *expected, stores desired and returns true.
@@ -110,7 +139,7 @@ public:
   bool compare_exchange_strong(self const^, T^ expected, T desired,
       std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
     T found = *expected;
-    unsafe { bool done = self->t_.get()&->compare_exchange_strong(mut found, desired, memory_order); }
+    unsafe { bool done = self->t_.get()&->compare_exchange_strong(mut found, desired, detail::any_order(memory_order)); }
     *expected = found;
     return done;
   }
@@ -118,21 +147,21 @@ public:
   bool compare_exchange_weak(self const^, T^ expected, T desired,
       std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
     T found = *expected;
-    unsafe { bool done = self->t_.get()&->compare_exchange_weak(mut found, desired, memory_order); }
+    unsafe { bool done = self->t_.get()&->compare_exchange_weak(mut found, desired, detail::any_order(memory_order)); }
     *expected = found;
     return done;
   }
 
   T fetch_and(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return self->t_.get()&->fetch_and(op, memory_order); }
+    unsafe { return self->t_.get()&->fetch_and(op, detail::any_order(memory_order)); }
   }
 
   T fetch_or(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return self->t_.get()&->fetch_or(op, memory_order); }
+    unsafe { return self->t_.get()&->fetch_or(op, detail::any_order(memory_order)); }
   }
 
   T fetch_xor(self const^, T op, std::memory_order memory_order = std::memory_order_seq_cst) noexcept safe {
-    unsafe { return self->t_.get()&->fetch_xor(op, memory_order); }
+    unsafe { return self->t_.get()&->fetch_xor(op, detail::any_order(memory_order)); }
   }
 
   T operator++(self const^) noexcept safe {
