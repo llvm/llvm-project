@@ -266,13 +266,9 @@ LogicalResult Serializer::processFuncParameter(spirv::FuncOp op) {
     // Process decoration attributes of arguments.
     auto funcOp = cast<FunctionOpInterface>(*op);
     for (auto argAttr : funcOp.getArgAttrs(idx)) {
-      if (argAttr.getName() == spirv::getFuncParamAlignmentAttrName() ||
-          argAttr.getName() == spirv::getFuncParamAttrName()) {
-        auto decoration =
-            argAttr.getName() == spirv::getFuncParamAlignmentAttrName()
-                ? Decoration::Alignment
-                : Decoration::FuncParamAttr;
-        if (failed(processDecorationAttr(op.getLoc(), argValueID, decoration,
+      if (std::optional<Decoration> decoration =
+              spirv::getFuncParamDecoration(argAttr.getName())) {
+        if (failed(processDecorationAttr(op.getLoc(), argValueID, *decoration,
                                          argAttr.getValue())))
           return failure();
         continue;
