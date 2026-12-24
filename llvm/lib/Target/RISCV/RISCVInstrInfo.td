@@ -613,6 +613,11 @@ def ixlenimm_li_restricted : Operand<XLenVT> {
 def simm12_plus1 : ImmLeaf<XLenVT,
   [{return Imm >= -2047 && Imm <= 2048;}]>;
 
+// A 5-bit constant greater than 0.
+def uimm5gt0 : ImmLeaf<XLenVT, [{
+  return isUInt<5>(Imm) && Imm > 0;
+}]>;
+
 // A 6-bit constant greater than 32.
 def uimm6gt32 : ImmLeaf<XLenVT, [{
   return isUInt<6>(Imm) && Imm > 32;
@@ -2355,8 +2360,8 @@ def : Pat<(sext_inreg GPR:$rs1, i32), (ADDIW GPR:$rs1, 0)>;
 
 /// ALU operations
 
-def : Pat<(i64 (srl (and GPR:$rs1, 0xffffffff), uimm5:$shamt)),
-          (SRLIW GPR:$rs1, uimm5:$shamt)>;
+def : Pat<(i64 (srl (and GPR:$rs1, 0xffffffff), uimm5gt0:$shamt)),
+          (SRLIW GPR:$rs1, uimm5gt0:$shamt)>;
 def : Pat<(i64 (srl (shl GPR:$rs1, (i64 32)), uimm6gt32:$shamt)),
           (SRLIW GPR:$rs1, (ImmSub32 uimm6gt32:$shamt))>;
 def : Pat<(sra (sext_inreg GPR:$rs1, i32), uimm5:$shamt),
