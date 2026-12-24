@@ -267,21 +267,38 @@ def BlahLibrary : SystemRuntimeLibrary<isBlahArch, ["libc"]>;
 // CHECK: #ifdef DEFINE_GET_LOOKUP_LIBCALL_IMPL_NAME
 // CHECK-NEXT: #undef DEFINE_GET_LOOKUP_LIBCALL_IMPL_NAME
 // CHECK-EMPTY:
-// CHECK-NEXT: static inline uint64_t hash(StringRef Str) {
-// CHECK-NEXT: return static_cast<uint32_t>(xxh3_64bits(Str));
-// CHECK-NEXT: }
-
-// CHECK: LLVM_ATTRIBUTE_ALWAYS_INLINE
+// CHECK-NEXT: LLVM_ATTRIBUTE_ALWAYS_INLINE
 // CHECK-NEXT: RTLIB::RuntimeSymbolRange RTLIB::RuntimeLibcallsInfo::lookupSymbolRange(StringRef Name) {
-// CHECK: static constexpr uint16_t HashTableNameToEnum[16] = {
-// CHECK: 2,
-// CHECK: 0,
-// CHECK: 6,
-// CHECK: 0,
-// CHECK: };
-
-// CHECK: unsigned Idx = (hash(Name) % 8) * 2;
-// CHECK: for (int I = 0; I != 2; ++I) {
+// CHECK-NEXT: static constexpr uint8_t HashTableSeeds[4] = {
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 1,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 2,
+// CHECK-NEXT: };
+// CHECK-EMPTY:
+// CHECK-NEXT: static constexpr uint16_t HashTableNameToEnum[16] = {
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 6,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 1,
+// CHECK-NEXT: 5,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 2,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 3,
+// CHECK-NEXT: 7,
+// CHECK-NEXT: 4,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: 0,
+// CHECK-NEXT: };
+// CHECK-EMPTY:
+// CHECK-NEXT: uint64_t Hash = xxh3_64bits(Name);
+// CHECK-NEXT: uint32_t Seed = HashTableSeeds[(Hash >> 32) % 4];
+// CHECK-NEXT: uint32_t Idx = ((static_cast<uint32_t>(Hash) ^ (Seed * 0x9E3779B1u)) *
+// CHECK-NEXT: 0x85EBCA6Bu) >> 28;
 // CHECK: return libcallImplNameHit(Entry, StrOffset);
 
 // CHECK: return RTLIB::runtime_symbols(0, 0);
