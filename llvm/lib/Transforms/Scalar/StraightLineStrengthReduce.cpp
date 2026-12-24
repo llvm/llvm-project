@@ -104,6 +104,7 @@
 #include <cstdint>
 #include <limits>
 #include <list>
+#include <optional>
 #include <queue>
 #include <vector>
 
@@ -1340,6 +1341,30 @@ Value *StraightLineStrengthReduce::emitBump(const Candidate &Basis,
   return Bump;
 }
 
+namespace {
+struct ImpliedAddWrapFlags {
+  bool NUW = false;
+  bool NSW = false;
+};
+} // namespace
+
+// Infer the implied wrap flags.
+static std::optional<ImpliedAddWrapFlags>
+getImpliedAddWrapFlags(Instruction *Basis, Instruction *C) {
+  Value *BasisVal, *CandVal;
+  const APInt *BasisConst, *CandConst;
+  if (!match(Basis, m_Add(m_Value(BasisVal), m_APInt(BasisConst))) ||
+      !match(C, m_Add(m_Value(CandVal), m_APInt(CandConst))) ||
+      BasisVal != CandVal)
+    return std::nullopt;
+
+  return ImpliedAddWrapFlags{
+      C->hasNoUnsignedWrap() && BasisConst->ule(*CandConst),
+      C->hasNoSignedWrap() &&
+          ((BasisConst->isNonNegative() && BasisConst->sle(*CandConst)) ||
+           (BasisConst->isNonPositive() && BasisConst->sge(*CandConst)))};
+}
+
 void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
   if (!DebugCounter::shouldExecute(StraightLineStrengthReduceCounter))
     return;
@@ -1348,8 +1373,27 @@ void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
   assert(C.Delta && C.CandidateKind == Basis.CandidateKind &&
          C.hasValidDelta(Basis));
 
-  for (Instruction *I : Basis.DropList)
-    I->dropPoisonGeneratingAnnotations();
+  SmallVector<Instruction *> DropList;
+  if (Opts.enable_poison_reuse_guard &&
+      !SE->canReuseInstruction(SE->getSCEV(Basis.Ins), Basis.Ins, DropList))
+    return;
+
+  std::optional<ImpliedAddWrapFlags> Implied;
+  if (C.CandidateKind == Candidate::Add)
+    Implied = getImpliedAddWrapFlags(Basis.Ins, C.Ins);
+  bool ImpliedNUW = Implied && Implied->NUW;
+  bool ImpliedNSW = Implied && Implied->NSW;
+
+  for (Instruction *I : DropList) {
+    if (!Implied) {
+      I->dropPoisonGeneratingAnnotations();
+      continue;
+    }
+    if (I == Basis.Ins) {
+      I->setHasNoUnsignedWrap(I->hasNoUnsignedWrap() && ImpliedNUW);
+      I->setHasNoSignedWrap(I->hasNoSignedWrap() && ImpliedNSW);
+    }
+  }
 
   IRBuilder<> Builder(C.Ins);
   Value *Bump = emitBump(Basis, C, Builder, DL);
@@ -1380,7 +1424,10 @@ void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
         // Y = X + 2 * INT_MAX
         //
         // Neither + and * in the resultant expression are nsw.
-        Reduced = Builder.CreateAdd(Basis.Ins, Bump);
+        //
+        // Preserve the wrap flags that are safe to carry.
+        Reduced =
+            Builder.CreateAdd(Basis.Ins, Bump, "", ImpliedNUW, ImpliedNSW);
       }
       break;
     }
