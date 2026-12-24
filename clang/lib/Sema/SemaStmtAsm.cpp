@@ -15,6 +15,7 @@
 #include "clang/AST/TypeLoc.h"
 #include "clang/Basic/DiagnosticLex.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/Lex/LiteralSupport.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Lex/TextEncoding.h"
 #include "clang/Sema/Initialization.h"
@@ -254,16 +255,59 @@ ExprResult Sema::ActOnGCCAsmStmtString(Expr *Expr, bool ForAsmLabel,
     if (!IsConstexpr &&
         PP.getTextEncoding().getzOSFromAsmLiteralEncodingConverter() !=
             nullptr) {
+      llvm::TextEncodingConverter *FromAsm =
+          PP.getTextEncoding().getzOSFromAsmLiteralEncodingConverter();
       SmallString<16> ConvertedAsm;
       [[maybe_unused]] std::error_code EC =
-          PP.getTextEncoding().getzOSFromAsmLiteralEncodingConverter()->convert(
-              SL->getString(), ConvertedAsm);
+          FromAsm->convert(SL->getString(), ConvertedAsm);
       assert(!EC && "This conversion should always succeed");
+
+      // Map offsets in the converted string back to offsets in the source. The
+      // string is converted from IBM-1047 one byte at a time, and each of them
+      // can become more than one byte. Compose that with the map of the
+      // string to IBM-1047 that is already attached to the literal.
+      SmallVector<unsigned, 8> Map;
+      StringRef IBM = SL->getString();
+      ArrayRef<unsigned> OldMap = SL->getConversionMap();
+      unsigned Pos = 0;
+      auto ConvertedWidth = [&](unsigned Begin, unsigned End) {
+        unsigned Width = 0;
+        for (unsigned I = Begin; I != End; ++I) {
+          SmallString<4> Out;
+          [[maybe_unused]] std::error_code E2 =
+              FromAsm->convert(IBM.substr(I, 1), Out);
+          assert(!E2 && "This conversion should always succeed");
+          Width += Out.size();
+        }
+        return Width;
+      };
+      auto AddIdentity = [&](unsigned End) {
+        for (; Pos != End; ++Pos)
+          appendConversionPiece(Map, ConvertedWidth(Pos, Pos + 1), 1);
+      };
+      for (unsigned I = 0, E = OldMap.size(); I != E; I += 2) {
+        unsigned Len = OldMap[I], Unconverted = OldMap[I + 1];
+        if (Len == Unconverted) {
+          AddIdentity(Pos + Len);
+        } else {
+          appendConversionPiece(Map, ConvertedWidth(Pos, Pos + Len),
+                                Unconverted);
+          Pos += Len;
+        }
+      }
+      AddIdentity(IBM.size());
+      // Drop identity pieces at the end. They are implied.
+      while (Map.size() >= 2 && Map[Map.size() - 2] == Map.back())
+        Map.pop_back_n(2);
+
       QualType StrTy = Context.getStringLiteralArrayType(Context.CharTy,
                                                          ConvertedAsm.size());
-      return StringLiteral::Create(Context, ConvertedAsm,
-                                   StringLiteralKind::Ordinary,
-                                   /*Pascal=*/false, StrTy, SL->getBeginLoc());
+      // Keep the locations of all the concatenated tokens so that the location
+      // of a byte in the string can be computed.
+      return StringLiteral::Create(
+          Context, ConvertedAsm, StringLiteralKind::Ordinary,
+          /*Pascal=*/false, StrTy,
+          ArrayRef(SL->tokloc_begin(), SL->tokloc_end()), Map);
     }
     return SL;
   }

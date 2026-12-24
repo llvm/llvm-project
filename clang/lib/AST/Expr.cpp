@@ -1138,13 +1138,17 @@ unsigned StringLiteral::mapCharByteWidth(TargetInfo const &Target,
 
 StringLiteral::StringLiteral(const ASTContext &Ctx, StringRef Str,
                              StringLiteralKind Kind, bool Pascal, QualType Ty,
-                             ArrayRef<SourceLocation> Locs)
+                             ArrayRef<SourceLocation> Locs,
+                             ArrayRef<unsigned> ConversionMap)
     : Expr(StringLiteralClass, Ty, VK_LValue, OK_Ordinary) {
 
   unsigned Length = Str.size();
 
+  assert(ConversionMap.size() % 2 == 0 &&
+         "The conversion map must consist of pairs");
   StringLiteralBits.Kind = llvm::to_underlying(Kind);
   StringLiteralBits.NumConcatenated = Locs.size();
+  StringLiteralBits.HasConversionMap = !ConversionMap.empty();
 
   if (Kind != StringLiteralKind::Unevaluated) {
     assert(Ctx.getAsConstantArrayType(Ty) &&
@@ -1180,6 +1184,11 @@ StringLiteral::StringLiteral(const ASTContext &Ctx, StringRef Str,
   }
 
   *getTrailingObjects<unsigned>() = Length;
+  if (!ConversionMap.empty()) {
+    unsigned *Data = getTrailingObjects<unsigned>();
+    Data[1] = ConversionMap.size() / 2;
+    llvm::copy(ConversionMap, Data + 2);
+  }
 
   // Initialize the trailing array of SourceLocation.
   // This is safe since SourceLocation is POD-like.
@@ -1192,32 +1201,60 @@ StringLiteral::StringLiteral(const ASTContext &Ctx, StringRef Str,
 }
 
 StringLiteral::StringLiteral(EmptyShell Empty, unsigned NumConcatenated,
-                             unsigned Length, unsigned CharByteWidth)
+                             unsigned Length, unsigned CharByteWidth,
+                             unsigned NumConversionPieces)
     : Expr(StringLiteralClass, Empty) {
   StringLiteralBits.CharByteWidth = CharByteWidth;
   StringLiteralBits.NumConcatenated = NumConcatenated;
+  StringLiteralBits.HasConversionMap = NumConversionPieces != 0;
   *getTrailingObjects<unsigned>() = Length;
+  if (NumConversionPieces != 0)
+    getTrailingObjects<unsigned>()[1] = NumConversionPieces;
 }
 
 StringLiteral *StringLiteral::Create(const ASTContext &Ctx, StringRef Str,
                                      StringLiteralKind Kind, bool Pascal,
-                                     QualType Ty,
-                                     ArrayRef<SourceLocation> Locs) {
+                                     QualType Ty, ArrayRef<SourceLocation> Locs,
+                                     ArrayRef<unsigned> ConversionMap) {
+  unsigned NumUnsigned = ConversionMap.empty() ? 1 : 2 + ConversionMap.size();
   void *Mem = Ctx.Allocate(totalSizeToAlloc<unsigned, SourceLocation, char>(
-                               1, Locs.size(), Str.size()),
+                               NumUnsigned, Locs.size(), Str.size()),
                            alignof(StringLiteral));
-  return new (Mem) StringLiteral(Ctx, Str, Kind, Pascal, Ty, Locs);
+  return new (Mem)
+      StringLiteral(Ctx, Str, Kind, Pascal, Ty, Locs, ConversionMap);
 }
 
 StringLiteral *StringLiteral::CreateEmpty(const ASTContext &Ctx,
                                           unsigned NumConcatenated,
                                           unsigned Length,
-                                          unsigned CharByteWidth) {
-  void *Mem = Ctx.Allocate(totalSizeToAlloc<unsigned, SourceLocation, char>(
-                               1, NumConcatenated, Length * CharByteWidth),
-                           alignof(StringLiteral));
-  return new (Mem)
-      StringLiteral(EmptyShell(), NumConcatenated, Length, CharByteWidth);
+                                          unsigned CharByteWidth,
+                                          unsigned NumConversionPieces) {
+  unsigned NumUnsigned = NumConversionPieces ? 2 + 2 * NumConversionPieces : 1;
+  void *Mem =
+      Ctx.Allocate(totalSizeToAlloc<unsigned, SourceLocation, char>(
+                       NumUnsigned, NumConcatenated, Length * CharByteWidth),
+                   alignof(StringLiteral));
+  return new (Mem) StringLiteral(EmptyShell(), NumConcatenated, Length,
+                                 CharByteWidth, NumConversionPieces);
+}
+
+unsigned StringLiteral::getUnconvertedByteOffset(unsigned ByteNo) const {
+  // Walk the pieces; within a piece that did not change size, the offset
+  // is linear. Otherwise the whole piece is a single unit, so the offset of its
+  // start is returned.
+  unsigned Converted = 0, Unconverted = 0;
+  ArrayRef<unsigned> Map = getConversionMap();
+  for (unsigned I = 0, E = Map.size(); I != E; I += 2) {
+    unsigned ConvertedLen = Map[I], UnconvertedLen = Map[I + 1];
+    if (ByteNo < Converted + ConvertedLen) {
+      if (ConvertedLen == UnconvertedLen)
+        return Unconverted + (ByteNo - Converted);
+      return Unconverted;
+    }
+    Converted += ConvertedLen;
+    Unconverted += UnconvertedLen;
+  }
+  return Unconverted + (ByteNo - Converted);
 }
 
 void StringLiteral::outputString(raw_ostream &OS) const {
@@ -1350,6 +1387,12 @@ StringLiteral::getLocationOfByte(unsigned ByteNo, const SourceManager &SM,
           getKind() == StringLiteralKind::UTF8 ||
           getKind() == StringLiteralKind::Unevaluated) &&
          "Only narrow string literals are currently supported");
+
+  // The data of the string may have been converted to another encoding, in
+  // which case ByteNo does not correspond to the bytes of the tokens below. Map
+  // it to an offset into the string as written in the source. Note that
+  // *StartTokenByteOffset is relative to that string as well.
+  ByteNo = getUnconvertedByteOffset(ByteNo);
 
   // Loop over all of the tokens in this string until we find the one that
   // contains the byte we're looking for.

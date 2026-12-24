@@ -417,6 +417,31 @@ static void appendCodePoint(unsigned Codepoint,
     Str.append(ResultBuf, ResultPtr);
 }
 
+void clang::appendConversionPiece(SmallVectorImpl<unsigned> &Map,
+                                  unsigned ConvLen, unsigned UnconvLen) {
+  if (ConvLen == 0 && UnconvLen == 0)
+    return;
+  // Merge into the previous piece if both did not change size.
+  if (ConvLen == UnconvLen && Map.size() >= 2 &&
+      Map[Map.size() - 2] == Map.back()) {
+    Map[Map.size() - 2] += ConvLen;
+    Map.back() += UnconvLen;
+    return;
+  }
+  Map.push_back(ConvLen);
+  Map.push_back(UnconvLen);
+}
+
+void StringLiteralParser::recordConversion(unsigned ConvStart, unsigned ConvLen,
+                                           unsigned UnconvLen) {
+  // Anything between the pieces we know about was not converted.
+  if (ConvStart > ConversionMapEnd)
+    appendConversionPiece(ConversionMap, ConvStart - ConversionMapEnd,
+                          ConvStart - ConversionMapEnd);
+  appendConversionPiece(ConversionMap, ConvLen, UnconvLen);
+  ConversionMapEnd = ConvStart + ConvLen;
+}
+
 void clang::expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input) {
   for (StringRef::iterator I = Input.begin(), E = Input.end(); I != E; ++I) {
     if (*I != '\\') {
@@ -2360,10 +2385,22 @@ void StringLiteralParser::init(ArrayRef<Token> StringToks) {
         // Is this a Universal Character Name escape?
         if (ThisTokBuf[1] == 'u' || ThisTokBuf[1] == 'U' ||
             ThisTokBuf[1] == 'N') {
+          unsigned ConvStart = ResultPtr - ResultBuf.data();
+          unsigned UnconvLen = 0;
+          if (Converter) {
+            // The length of the UCN in UTF-8, i.e. before it is converted.
+            const char *Tmp = ThisTokBuf;
+            bool Unused = false;
+            UnconvLen = MeasureUCNEscape(ThisTokBegin, Tmp, ThisTokEnd, 1,
+                                         Features, Unused);
+          }
           EncodeUCNEscape(ThisTokBegin, ThisTokBuf, ThisTokEnd, ResultPtr,
                           hadError,
                           FullSourceLoc(StringToks[i].getLocation(), SM),
                           CharByteWidth, Diags, Features, Converter, Action);
+          if (Converter)
+            recordConversion(
+                ConvStart, ResultPtr - ResultBuf.data() - ConvStart, UnconvLen);
           continue;
         }
         // Otherwise, this is a non-UCN escape character.  Process it.
@@ -2391,6 +2428,11 @@ void StringLiteralParser::init(ArrayRef<Token> StringToks) {
       }
     }
   }
+
+  // Bytes after the last piece that was converted did not change position.
+  while (ConversionMap.size() >= 2 &&
+         ConversionMap[ConversionMap.size() - 2] == ConversionMap.back())
+    ConversionMap.pop_back_n(2);
 
   assert((!Pascal || !isUnevaluated()) &&
          "Pascal string in unevaluated context");
@@ -2458,6 +2500,39 @@ bool StringLiteralParser::CopyStringFragment(
       char *Cp = ResultPtr - Fragment.size();
       auto EC = Converter->convert(Fragment, CpConv);
       if (!EC) {
+        unsigned ConvStart = Cp - ResultBuf.data();
+        if (CpConv.size() == Fragment.size()) {
+          recordConversion(ConvStart, CpConv.size(), Fragment.size());
+        } else {
+          // The size changed. Try to convert one code point at a time to find
+          // out where each of them ends up. This only works if converting
+          // the code points individually gives the same result as converting
+          // the whole fragment, which is not the case for encodings that have
+          // a shift state.
+          SmallVector<std::pair<unsigned, unsigned>, 16> Pieces;
+          SmallString<64> Concat;
+          bool Exact = true;
+          for (size_t I = 0, E = Fragment.size(); Exact && I != E;) {
+            size_t N =
+                std::min<size_t>(llvm::getNumBytesForUTF8(Fragment[I]), E - I);
+            SmallString<8> Out;
+            if (Converter->convert(Fragment.substr(I, N), Out)) {
+              Exact = false;
+              break;
+            }
+            Pieces.emplace_back(Out.size(), N);
+            Concat += Out;
+            I += N;
+          }
+          if (Exact && StringRef(Concat) == StringRef(CpConv)) {
+            for (auto [ConvLen, UnconvLen] : Pieces) {
+              recordConversion(ConvStart, ConvLen, UnconvLen);
+              ConvStart += ConvLen;
+            }
+          } else {
+            recordConversion(ConvStart, CpConv.size(), Fragment.size());
+          }
+        }
         memcpy(Cp, CpConv.data(), CpConv.size());
         ResultPtr = Cp + CpConv.size();
       } else { // there was a conversion error
