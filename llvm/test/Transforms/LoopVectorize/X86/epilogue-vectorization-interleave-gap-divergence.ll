@@ -11,13 +11,11 @@ define i32 @interleave_gap_divergent_epilogue_decision(ptr %p, i64 %n) {
 ; AVX2-VF64-EVF4-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ule i64 [[N]], 4
 ; AVX2-VF64-EVF4-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
 ; AVX2-VF64-EVF4:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
-; AVX2-VF64-EVF4-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ule i64 [[N]], 64
+; AVX2-VF64-EVF4-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 64
 ; AVX2-VF64-EVF4-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
 ; AVX2-VF64-EVF4:       [[VECTOR_PH]]:
 ; AVX2-VF64-EVF4-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 63
-; AVX2-VF64-EVF4-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 0
-; AVX2-VF64-EVF4-NEXT:    [[TMP2:%.*]] = select i1 [[TMP1]], i64 64, i64 [[TMP0]]
-; AVX2-VF64-EVF4-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP2]]
+; AVX2-VF64-EVF4-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; AVX2-VF64-EVF4-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; AVX2-VF64-EVF4:       [[VECTOR_BODY]]:
 ; AVX2-VF64-EVF4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
@@ -478,9 +476,10 @@ define i32 @interleave_gap_divergent_epilogue_decision(ptr %p, i64 %n) {
 ; AVX2-VF64-EVF4-NEXT:    br i1 [[TMP454]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; AVX2-VF64-EVF4:       [[MIDDLE_BLOCK]]:
 ; AVX2-VF64-EVF4-NEXT:    [[TMP455:%.*]] = call i32 @llvm.vector.reduce.add.v64i32(<64 x i32> [[TMP453]])
-; AVX2-VF64-EVF4-NEXT:    br label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; AVX2-VF64-EVF4-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; AVX2-VF64-EVF4-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
 ; AVX2-VF64-EVF4:       [[VEC_EPILOG_ITER_CHECK]]:
-; AVX2-VF64-EVF4-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ule i64 [[TMP2]], 4
+; AVX2-VF64-EVF4-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ule i64 [[TMP0]], 4
 ; AVX2-VF64-EVF4-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
 ; AVX2-VF64-EVF4:       [[VEC_EPILOG_PH]]:
 ; AVX2-VF64-EVF4-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
@@ -525,15 +524,15 @@ define i32 @interleave_gap_divergent_epilogue_decision(ptr %p, i64 %n) {
 ; AVX2-VF64-EVF4-NEXT:    [[ADD]] = add nuw nsw i32 [[MUL]], [[SUM]]
 ; AVX2-VF64-EVF4-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; AVX2-VF64-EVF4-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; AVX2-VF64-EVF4-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[FOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
+; AVX2-VF64-EVF4-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
 ; AVX2-VF64-EVF4:       [[EXIT]]:
-; AVX2-VF64-EVF4-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[FOR_BODY]] ]
+; AVX2-VF64-EVF4-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[FOR_BODY]] ], [ [[TMP455]], %[[MIDDLE_BLOCK]] ]
 ; AVX2-VF64-EVF4-NEXT:    ret i32 [[ADD_LCSSA]]
 ;
 ; UF4-EVF2-LABEL: define i32 @interleave_gap_divergent_epilogue_decision(
 ; UF4-EVF2-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
 ; UF4-EVF2-NEXT:  [[ITER_CHECK:.*]]:
-; UF4-EVF2-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ule i64 [[N]], 2
+; UF4-EVF2-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 2
 ; UF4-EVF2-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
 ; UF4-EVF2:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
 ; UF4-EVF2-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 4
@@ -593,15 +592,13 @@ define i32 @interleave_gap_divergent_epilogue_decision(ptr %p, i64 %n) {
 ; UF4-EVF2-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; UF4-EVF2-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
 ; UF4-EVF2:       [[VEC_EPILOG_ITER_CHECK]]:
-; UF4-EVF2-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ule i64 [[TMP0]], 2
+; UF4-EVF2-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP0]], 2
 ; UF4-EVF2-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3:![0-9]+]]
 ; UF4-EVF2:       [[VEC_EPILOG_PH]]:
 ; UF4-EVF2-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; UF4-EVF2-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[BIN_RDX6]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; UF4-EVF2-NEXT:    [[TMP37:%.*]] = and i64 [[N]], 1
-; UF4-EVF2-NEXT:    [[TMP38:%.*]] = icmp eq i64 [[TMP37]], 0
-; UF4-EVF2-NEXT:    [[TMP39:%.*]] = select i1 [[TMP38]], i64 2, i64 [[TMP37]]
-; UF4-EVF2-NEXT:    [[N_VEC7:%.*]] = sub i64 [[N]], [[TMP39]]
+; UF4-EVF2-NEXT:    [[N_VEC7:%.*]] = sub i64 [[N]], [[TMP37]]
 ; UF4-EVF2-NEXT:    [[TMP40:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; UF4-EVF2-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; UF4-EVF2:       [[VEC_EPILOG_VECTOR_BODY]]:
@@ -629,14 +626,15 @@ define i32 @interleave_gap_divergent_epilogue_decision(ptr %p, i64 %n) {
 ; UF4-EVF2-NEXT:    br i1 [[TMP58]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; UF4-EVF2:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; UF4-EVF2-NEXT:    [[TMP59:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[TMP57]])
-; UF4-EVF2-NEXT:    br label %[[VEC_EPILOG_SCALAR_PH]]
+; UF4-EVF2-NEXT:    [[CMP_N11:%.*]] = icmp eq i64 [[N]], [[N_VEC7]]
+; UF4-EVF2-NEXT:    br i1 [[CMP_N11]], label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
 ; UF4-EVF2:       [[VEC_EPILOG_SCALAR_PH]]:
 ; UF4-EVF2-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC7]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
-; UF4-EVF2-NEXT:    [[BC_MERGE_RDX11:%.*]] = phi i32 [ [[TMP59]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[BIN_RDX6]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
+; UF4-EVF2-NEXT:    [[BC_MERGE_RDX12:%.*]] = phi i32 [ [[TMP59]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[BIN_RDX6]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
 ; UF4-EVF2-NEXT:    br label %[[FOR_BODY:.*]]
 ; UF4-EVF2:       [[FOR_BODY]]:
 ; UF4-EVF2-NEXT:    [[IV:%.*]] = phi i64 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[FOR_BODY]] ]
-; UF4-EVF2-NEXT:    [[SUM:%.*]] = phi i32 [ [[BC_MERGE_RDX11]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
+; UF4-EVF2-NEXT:    [[SUM:%.*]] = phi i32 [ [[BC_MERGE_RDX12]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[ADD:%.*]], %[[FOR_BODY]] ]
 ; UF4-EVF2-NEXT:    [[GEP:%.*]] = getelementptr inbounds nuw [3 x i8], ptr [[P]], i64 [[IV]]
 ; UF4-EVF2-NEXT:    [[L0:%.*]] = load i8, ptr [[GEP]], align 1
 ; UF4-EVF2-NEXT:    [[C0:%.*]] = zext i8 [[L0]] to i32
@@ -649,7 +647,7 @@ define i32 @interleave_gap_divergent_epilogue_decision(ptr %p, i64 %n) {
 ; UF4-EVF2-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; UF4-EVF2-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
 ; UF4-EVF2:       [[EXIT]]:
-; UF4-EVF2-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[FOR_BODY]] ], [ [[BIN_RDX6]], %[[MIDDLE_BLOCK]] ]
+; UF4-EVF2-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[FOR_BODY]] ], [ [[BIN_RDX6]], %[[MIDDLE_BLOCK]] ], [ [[TMP59]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; UF4-EVF2-NEXT:    ret i32 [[ADD_LCSSA]]
 ;
 entry:
