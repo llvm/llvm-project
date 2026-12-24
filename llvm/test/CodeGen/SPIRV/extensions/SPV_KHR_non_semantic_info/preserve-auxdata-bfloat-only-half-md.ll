@@ -12,9 +12,9 @@
 
 ; VAL: error: line {{[0-9]+}}: Using a 16-bit floating point type requires the Float16 or Float16Buffer capability, or an extension that explicitly enables 16-bit floating point.
 
-; CHECK: [[BF:%[0-9]+]] = OpTypeFloat 16 0
-; CHECK: [[HALF:%[0-9]+]] = OpTypeFloat 16
-; CHECK: OpConstant [[HALF]] 15872
+; CHECK: OpTypeFloat 16 0
+; CHECK: %[[#HALF:]] = OpTypeFloat 16
+; CHECK: OpConstant %[[#HALF]] 15872
 
 @a = addrspace(1) global i8 0, !some.md !0
 
