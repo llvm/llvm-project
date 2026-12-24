@@ -18,6 +18,7 @@ include "mlir/IR/EnumAttr.td"
 include "mlir/Interfaces/FunctionInterfaces.td"
 include "mlir/IR/OpBase.td"
 include "mlir/IR/OpAsmInterface.td"
+include "mlir/IR/OpRules.td"
 include "mlir/IR/PatternBase.td"
 include "mlir/IR/RegionKindInterface.td"
 include "mlir/IR/SymbolInterfaces.td"
@@ -3604,6 +3605,92 @@ def TestNVVMRequiresSMArchOrFamilyCondOp :
   let assemblyFormat = "attr-dict";
 }
 } // let partition = Test_InterfacesPartition
+
+//===----------------------------------------------------------------------===//
+// Test op rules
+//===----------------------------------------------------------------------===//
+
+def TestRulesAttrOp : TEST_AttrOp<"rules_attr"> {
+  let arguments = (ins AnyType:$input, TestEnumAttr:$kind, UnitAttr:$fast,
+                       UnitAttr:$exact, OptionalAttr<I32Attr>:$width,
+                       OptionalAttr<I64ArrayAttr>:$dims,
+                       OptionalAttr<TestAttrParams>:$params);
+  let rules = [
+    When<IsSet<"fast">, Neg<IsSet<"exact">>>,
+    When<AttrOf<"kind", ["second", "third"]>,
+         HasType<"input", [F32, VectorOfAnyRankOf<[F32]>]>>,
+    When<IsSet<"width">, AttrOf<"width", ["8", "16", "32"]>>,
+    When<IsSet<"dims">, SizeInRange<"dims", 2, 2>>,
+    When<IsSet<"params">, AttrOf<"params.v0", ["1", "2"]>>,
+    When<AttrOf<"kind", ["third"]>, Neg<IsSet<"exact">>,
+         "'exact' is not supported for kind {{::test::stringifyTestEnum($kind)}}">,
+  ];
+  let assemblyFormat = "enum($kind) $input prop-dict attr-dict `:` type($input)";
+}
+
+def TestOffsetsMatchSizes : RuleLeaf<"$offsets.size() == $sizes.size()",
+    "`offsets` and `sizes` have the same number of values",
+    "expected as many `offsets` as `sizes`, but got {{$offsets.size()}} and "
+    "{{$sizes.size()}}">;
+
+def TestRulesOperandsOp : TEST_AttrOp<"rules_operands",
+                                      [AttrSizedOperandSegments]> {
+  let arguments = (ins Variadic<Index>:$offsets, Variadic<Index>:$sizes,
+                       TestEnumProp:$kind);
+  let rules = [
+    When<AttrOf<"kind", ["second"]>, SizeInRange<"offsets", 1, 2>>,
+    Require<Or<[AttrOf<"kind", ["first"]>, IsSet<"offsets">]>>,
+    Require<TestOffsetsMatchSizes>,
+  ];
+  let assemblyFormat = "$kind `[` $offsets `]` `[` $sizes `]` attr-dict";
+}
+
+// A deferred rule that the hand-written `verifyRegions` checks, where the
+// terminator is known to exist.
+def TestBodyYieldsResults : RuleLeaf<
+    "$body.front().getTerminator()->getNumOperands() == $_op.getNumResults()",
+    "the terminator yields one value per result",
+    "expected the terminator to yield {{$_op.getNumResults()}} values, but it "
+    "yields {{$body.front().getTerminator()->getNumOperands()}}"> {
+  let verifyMethodName = "verifyBodyRules";
+}
+
+def TestRulesLoopOp : TEST_AttrOp<"rules_loop"> {
+  let results = (outs Variadic<AnyType>:$values);
+  let regions = (region SizedRegion<1>:$body);
+  let rules = [Require<TestBodyYieldsResults>];
+  let hasRegionVerifier = 1;
+  let assemblyFormat = "$body attr-dict (`:` type($values)^)?";
+}
+
+// These deferred rules depend on the device and are checked by
+// `-test-op-deferred-rules`.
+class TestDeviceLimit<code pred, string desc, string msg = "">
+    : RuleLeaf<pred, desc, msg> {
+  let verifyMethodName = "verifyDeviceLimits";
+  let verifyMethodArgs = (ins "uint64_t":$maxSharedMemory,
+                              "uint64_t":$maxAlignment);
+}
+
+def TestFitsSharedMemory : TestDeviceLimit<"$size <= $maxSharedMemory",
+    "`size` fits in the shared memory of the device",
+    "requested {{$size}} bytes of shared memory, but the device has "
+    "{{$maxSharedMemory}}">;
+
+def TestAlignmentSupported : TestDeviceLimit<"$alignment <= $maxAlignment",
+    "`alignment` is supported by the device">;
+
+def TestRulesAllocSharedOp : TEST_AttrOp<"rules_alloc_shared"> {
+  let arguments = (ins I64Attr:$size,
+                       DefaultValuedAttr<I64Attr, "1">:$alignment);
+  let rules = [
+    Require<RuleLeaf<"::llvm::isPowerOf2_64($alignment)",
+                     "`alignment` is a power of two">>,
+    Require<TestFitsSharedMemory>,
+    Require<TestAlignmentSupported>,
+  ];
+  let assemblyFormat = "prop-dict attr-dict";
+}
 
 //===----------------------------------------------------------------------===//
 // Test Ops with Default-Valued String Attributes

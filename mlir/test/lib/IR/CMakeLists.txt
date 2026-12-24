@@ -15,6 +15,7 @@ add_mlir_library(MLIRTestIR
   TestLazyLoading.cpp
   TestOpaqueLoc.cpp
   TestOperationEquals.cpp
+  TestOpRules.cpp
   TestPrintDefUse.cpp
   TestPrintInvalid.cpp
   TestPrintNesting.cpp

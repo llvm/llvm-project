@@ -3,7 +3,7 @@
 // -----
 
 llvm.func @sqrt_invalid_no_rnd(%a : f32) -> f32 {
-  // expected-error@+1 {{rounding mode cannot be None}}
+  // expected-error@+1 {{'rnd' must not be none}}
   %0 = nvvm.sqrt %a, rnd = <none> : f32
   llvm.return %0 : f32
 }
@@ -11,7 +11,7 @@ llvm.func @sqrt_invalid_no_rnd(%a : f32) -> f32 {
 // -----
 
 llvm.func @sqrt_invalid_f64_ftz(%a : f64) -> f64 {
-  // expected-error@+1 {{FTZ is not supported for f64}}
+  // expected-error@+1 {{'ftz' must not be set when the type of 'res' is 64-bit float}}
   %0 = nvvm.sqrt %a, rnd = <rn> ftz = true : f64
   llvm.return %0 : f64
 }

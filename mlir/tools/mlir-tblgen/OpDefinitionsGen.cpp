@@ -25,6 +25,7 @@
 #include "mlir/TableGen/Format.h"
 #include "mlir/TableGen/GenInfo.h"
 #include "mlir/TableGen/Interfaces.h"
+#include "mlir/TableGen/OpRule.h"
 #include "mlir/TableGen/Operator.h"
 #include "mlir/TableGen/Property.h"
 #include "mlir/TableGen/Region.h"
@@ -725,6 +726,9 @@ private:
   // Generates custom verify methods for the operation.
   void genCustomVerifier();
 
+  // Generates the methods that check the deferred rules of the op.
+  void genRuleMethods();
+
   // Generates verify statements for operands and results in the operation.
   // The generated code will be attached to `body`.
   void genOperandResultVerifier(MethodBody &body,
@@ -775,6 +779,9 @@ private:
 
   // The wrapper operator class for querying information from this op.
   const Operator &op;
+
+  // The declarative rules of this op.
+  OpRules rules;
 
   // The C++ code builder for this op
   OpClass opClass;
@@ -1067,7 +1074,7 @@ static std::string formatExtraDefinitions(const Operator &op) {
 
 OpEmitter::OpEmitter(const Operator &op,
                      const StaticVerifierFunctionEmitter &staticVerifierEmitter)
-    : def(op.getDef()), op(op),
+    : def(op.getDef()), op(op), rules(op),
       opClass(op.getCppClassName(), formatExtraDeclarations(op),
               formatExtraDefinitions(op)),
       staticVerifierEmitter(staticVerifierEmitter),
@@ -1100,6 +1107,7 @@ OpEmitter::OpEmitter(const Operator &op,
   genPrinter();
   genVerifier();
   genCustomVerifier();
+  genRuleMethods();
   genCanonicalizerDecls();
   genFolderDecls();
   genTypeInterfaceMethods();
@@ -3900,6 +3908,12 @@ void OpEmitter::genPrinter() {
   ERROR_IF_PRUNED(method, "print", op);
 }
 
+static void genRuleChecks(ArrayRef<OpRuleCheck> checks, MethodBody &body) {
+  for (const OpRuleCheck &check : checks)
+    body << "  if (" << check.failCondition << ")\n    return "
+         << check.diagnostic << ";\n";
+}
+
 void OpEmitter::genVerifier() {
   auto *implMethod =
       opClass.addMethod("::llvm::LogicalResult", "verifyInvariantsImpl");
@@ -3929,6 +3943,9 @@ void OpEmitter::genVerifier() {
           verifyCtx, predicate, t->getSummary());
     }
   }
+
+  genRuleChecks(rules.getChecks(), implBody);
+  llvm::append_range(requiredDefIncludes, rules.getCppIncludes());
 
   genRegionVerifier(implBody);
   genSuccessorVerifier(implBody);
@@ -3962,6 +3979,19 @@ void OpEmitter::genCustomVerifier() {
     auto *method =
         opClass.declareMethod("::llvm::LogicalResult", "verifyRegions");
     ERROR_IF_PRUNED(method, "verifyRegions", op);
+  }
+}
+
+void OpEmitter::genRuleMethods() {
+  for (const OpRuleMethod &ruleMethod : rules.getMethods()) {
+    SmallVector<MethodParameter> params;
+    for (const auto &[type, name] : ruleMethod.params)
+      params.emplace_back(type, name);
+    auto *method = opClass.addMethod("::llvm::LogicalResult", ruleMethod.name,
+                                     std::move(params));
+    ERROR_IF_PRUNED(method, ruleMethod.name, op);
+    genRuleChecks(ruleMethod.checks, method->body());
+    method->body() << "  return ::mlir::success();\n";
   }
 }
 

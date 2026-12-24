@@ -341,6 +341,9 @@ class OpDocGroup {
   string description;
 }
 
+// Base class for declarative op rules, defined in mlir/IR/OpRules.td.
+class OpRule;
+
 // Base class for all ops.
 class Op<Dialect dialect, string mnemonic, list<Trait> props = []> {
   // The dialect of the op.
@@ -464,6 +467,9 @@ class Op<Dialect dialect, string mnemonic, list<Trait> props = []> {
   // Op traits.
   // Note: The list of traits will be uniqued by ODS.
   list<Trait> traits = props;
+
+  // Declarative verification rules (see mlir/IR/OpRules.td).
+  list<OpRule> rules = [];
 
   // Additional code that will be added to the public part of the generated
   // C++ code of the op declaration.

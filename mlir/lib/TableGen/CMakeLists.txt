@@ -24,6 +24,7 @@ llvm_add_library(MLIRTableGen STATIC
   Format.cpp
   GenInfo.cpp
   Interfaces.cpp
+  OpRule.cpp
   Operator.cpp
   Pass.cpp
   Pattern.cpp

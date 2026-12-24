@@ -42,23 +42,6 @@ LogicalResult BulkStoreOp::verify() {
   return success();
 }
 
-LogicalResult AsyncStoreGlobalOp::verify() {
-  NVVM::MemScopeKind scope = getScope();
-  bool isMmio = getMmio();
-  bool isMultimem = getMultimem();
-
-  if (scope != MemScopeKind::SYS && scope != MemScopeKind::GPU)
-    return emitOpError("scope must be either SYS or GPU");
-
-  if (isMmio && scope != MemScopeKind::SYS)
-    return emitOpError("mmio is only supported for SYS scope");
-
-  if (isMmio && isMultimem)
-    return emitOpError("multimem is not supported with mmio");
-
-  return success();
-}
-
 LogicalResult NVVM::PrefetchOp::verify() {
   using MemSpace = NVVM::NVVMMemorySpace;
   using CacheLevel = NVVM::PrefetchCacheLevel;
