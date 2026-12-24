@@ -17,3 +17,13 @@
 # RUN: %update_llc_test_checks %t.ll
 # RUN: grep -F 'CHECK-LABEL: name:{{ +}}identity' %t.ll
 # RUN: llc -mtriple=x86_64 -stop-after=finalize-isel < %t.ll | FileCheck %t.ll --strict-whitespace
+
+# RUN: sed '/^; RUN:.*--strict-whitespace/s/$/ --match-full-lines/' %t.ll > %t.full.ll
+# RUN: %update_llc_test_checks %t.full.ll
+# RUN: llc -mtriple=x86_64 -stop-after=finalize-isel < %t.full.ll \
+# RUN:   | FileCheck %t.full.ll --strict-whitespace --match-full-lines
+
+## Keep the usual label spacing when the flags are on separate RUN lines.
+# RUN: sed '/^; RUN:.*%%s$/s/$/ --match-full-lines/' %t.ll > %t.split.ll
+# RUN: %update_llc_test_checks %t.split.ll
+# RUN: grep -F 'CHECK-LABEL: name:{{ +}}identity' %t.split.ll

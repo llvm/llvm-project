@@ -17,6 +17,9 @@ MIR_BODY_BEGIN_RE = re.compile(r" *body: *\|")
 MIR_BASIC_BLOCK_RE = re.compile(r" *bb\.[0-9]+.*:$")
 MIR_PREFIX_DATA_RE = re.compile(r"^ *(;|bb.[0-9].*: *$|[a-z]+:( |$)|$)")
 
+STRICT_WHITESPACE_RE = re.compile(r"--?strict-whitespace(=true|=1)?")
+MATCH_FULL_LINES_RE = re.compile(r"--?match-full-lines(=true|=1)?")
+
 VREG_RE = re.compile(r"(%[0-9]+)(?:\.[a-z0-9_]+)?(?::[a-z0-9_]+)?(?:\([<>a-z0-9 ]+\))?")
 MI_FLAGS_STR = (
     r"(frame-setup |frame-destroy |nnan |ninf |nsz |arcp |contract |afn "
@@ -254,13 +257,18 @@ def add_mir_checks_for_function(
                 indent = len(output_lines[-1]) - len(output_lines[-1].lstrip(" "))
                 output_lines.append(" " * indent + ";")
             printed_prefixes.add(prefix)
-            # A shared label must match every RUN using this prefix.
-            strict_whitespace = any(
-                re.fullmatch(r"--?strict-whitespace(=true|=1)?", str(arg))
-                for prefixes, run_line, *_ in run_list
-                if prefix in prefixes
-                for arg in run_line.filecheck.args
-            )
+            # Shared checks must match every RUN using this prefix.
+            strict_whitespace = match_full_lines = exact_whitespace = False
+            for prefixes, run_line, *_ in run_list:
+                if prefix not in prefixes:
+                    continue
+                args = run_line.filecheck.args
+                strict = any(STRICT_WHITESPACE_RE.fullmatch(str(arg)) for arg in args)
+                full = any(MATCH_FULL_LINES_RE.fullmatch(str(arg)) for arg in args)
+                strict_whitespace |= strict
+                match_full_lines |= full
+                # Both flags must be on the same RUN to require exact whitespace.
+                exact_whitespace |= strict and full
             add_mir_check_lines(
                 test,
                 output_lines,
@@ -271,6 +279,8 @@ def add_mir_checks_for_function(
                 print_fixed_stack,
                 first_check_is_next,
                 strict_whitespace,
+                match_full_lines,
+                exact_whitespace,
                 check_indent,
             )
             break
@@ -292,6 +302,8 @@ def add_mir_check_lines(
     print_fixed_stack,
     first_check_is_next,
     strict_whitespace,
+    match_full_lines,
+    exact_whitespace,
     check_indent=None,
 ):
     func_body = str(func_info).splitlines()
@@ -321,13 +333,18 @@ def add_mir_check_lines(
         check = "{:>{}}; {}".format("", indent, prefix)
 
     separator = "{{ +}}" if strict_whitespace else " "
-    output_lines.append("{}-LABEL: name:{}{}".format(check, separator, func_name))
+    space = "" if exact_whitespace else " "
+    output_lines.append(f"{check}-LABEL:{space}name:{separator}{func_name}")
 
     if print_fixed_stack:
-        output_lines.append("{}: fixedStack:".format(check))
-        for stack_line in func_info.extrascrub.splitlines():
-            filecheck_directive = check + "-NEXT"
-            output_lines.append("{}: {}".format(filecheck_directive, stack_line))
+        stack_lines = func_info.extrascrub.splitlines()
+        suffix = separator + "[]" if match_full_lines and not stack_lines else ""
+        output_lines.append(f"{check}:{space}fixedStack:{suffix}")
+        for stack_line in stack_lines:
+            if exact_whitespace:
+                # Protect trailing spaces in wrapped YAML from trimming.
+                stack_line = re.sub(r" +$", "{{ +}}", stack_line)
+            output_lines.append(f"{check}-NEXT:{space}{stack_line}")
 
     first_check = not first_check_is_next
     for func_line in func_body:
@@ -339,12 +356,12 @@ def add_mir_check_lines(
             continue
         if not func_line.strip():
             # The mir printer prints leading whitespace so we can't use CHECK-EMPTY:
-            output_lines.append(check + "-NEXT: {{" + func_line + "$}}")
+            output_lines.append(check + "-NEXT:" + space + "{{" + func_line + "$}}")
             continue
         filecheck_directive = check if first_check else check + "-NEXT"
         first_check = False
-        check_line = "{}: {}".format(filecheck_directive, func_line[indent:]).rstrip()
-        output_lines.append(check_line)
+        pattern = func_line if exact_whitespace else func_line[indent:].rstrip()
+        output_lines.append(f"{filecheck_directive}:{space}{pattern}")
 
 
 def should_add_mir_line_to_output(input_line, prefix_set):
