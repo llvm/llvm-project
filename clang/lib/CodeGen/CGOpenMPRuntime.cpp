@@ -6845,14 +6845,83 @@ const Expr *CGOpenMPRuntime::getNumTeamsExprForTargetDirective(
   llvm_unreachable("Unexpected directive kind.");
 }
 
+static const OMPIfClause *getTeamsIfClause(const OMPExecutableDirective &D,
+                                           CodeGenFunction &CGF) {
+  if (CGF.CGM.getLangOpts().OpenMP < 52)
+    return nullptr;
+
+  const OMPExecutableDirective *TeamsDir = &D;
+  if (D.getDirectiveKind() == OMPD_target) {
+    const auto *CS = D.getInnermostCapturedStmt();
+    const auto *Body =
+        CS->getCapturedStmt()->IgnoreContainers(/*IgnoreCaptured=*/true);
+    const Stmt *ChildStmt =
+        CGOpenMPRuntime::getSingleCompoundChild(CGF.getContext(), Body);
+    const auto *NestedDir = dyn_cast_or_null<OMPExecutableDirective>(ChildStmt);
+    if (!NestedDir || !isOpenMPTeamsDirective(NestedDir->getDirectiveKind()))
+      return nullptr;
+    TeamsDir = NestedDir;
+  } else if (!isOpenMPTeamsDirective(D.getDirectiveKind())) {
+    return nullptr;
+  }
+
+  for (const auto *C : TeamsDir->getClausesOfKind<OMPIfClause>()) {
+    if (C->getNameModifier() == OMPD_unknown ||
+        C->getNameModifier() == OMPD_teams)
+      return C;
+  }
+  return nullptr;
+}
+
+static llvm::Value *emitIfClauseCondition(CodeGenFunction &CGF,
+                                          const OMPIfClause *IfClause,
+                                          bool EmitPreInit) {
+  const Expr *CondExpr = IfClause->getCondition();
+  CodeGenFunction::LexicalScope Scope(CGF, CondExpr->getSourceRange());
+  if (EmitPreInit) {
+    if (const auto *PreInit =
+            cast_or_null<DeclStmt>(IfClause->getPreInitStmt())) {
+      for (const auto *I : PreInit->decls()) {
+        if (!I->hasAttr<OMPCaptureNoInitAttr>()) {
+          CGF.EmitVarDecl(cast<VarDecl>(*I));
+        } else {
+          CodeGenFunction::AutoVarEmission Emission =
+              CGF.EmitAutoVarAlloca(cast<VarDecl>(*I));
+          CGF.EmitAutoVarCleanups(Emission);
+        }
+      }
+    }
+  }
+  return CGF.EvaluateExprAsBool(CondExpr);
+}
+
 llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
     CodeGenFunction &CGF, const OMPExecutableDirective &D) {
   assert(!CGF.getLangOpts().OpenMPIsTargetDevice &&
          "Clauses associated with the teams directive expected to be emitted "
          "only for the host!");
+  llvm::Value *TeamsIfCond = nullptr;
+  if (const OMPIfClause *IfClause = getTeamsIfClause(D, CGF)) {
+    const Expr *CondExpr = IfClause->getCondition();
+    bool CondConst;
+    if (CondExpr->EvaluateAsBooleanCondition(CondConst, CGF.getContext())) {
+      if (!CondConst)
+        return llvm::ConstantInt::getSigned(CGF.Int32Ty, 1);
+    } else if (D.getDirectiveKind() == OMPD_target) {
+      const auto *CS = D.getInnermostCapturedStmt();
+      CGOpenMPInnerExprInfo CGInfo(CGF, *CS);
+      CodeGenFunction::CGCapturedStmtRAII CapInfoRAII(CGF, &CGInfo);
+      TeamsIfCond = emitIfClauseCondition(CGF, IfClause, /*EmitPreInit=*/true);
+    } else {
+      CodeGenFunction::RunCleanupsScope IfScope(CGF);
+      TeamsIfCond = emitIfClauseCondition(CGF, IfClause, /*EmitPreInit=*/false);
+    }
+  }
+
   int32_t MinNT = -1, MaxNT = -1;
   const Expr *NumTeams =
       getNumTeamsExprForTargetDirective(CGF, D, MinNT, MaxNT);
+  llvm::Value *NumTeamsVal = nullptr;
   if (NumTeams != nullptr) {
     OpenMPDirectiveKind DirectiveKind = D.getDirectiveKind();
 
@@ -6861,23 +6930,35 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
       const auto *CS = D.getInnermostCapturedStmt();
       CGOpenMPInnerExprInfo CGInfo(CGF, *CS);
       CodeGenFunction::CGCapturedStmtRAII CapInfoRAII(CGF, &CGInfo);
-      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
+      NumTeamsVal = CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
+      break;
     }
+    case OMPD_target_teams_loop:
     case OMPD_target_teams:
     case OMPD_target_teams_distribute:
     case OMPD_target_teams_distribute_simd:
     case OMPD_target_teams_distribute_parallel_for:
     case OMPD_target_teams_distribute_parallel_for_simd: {
       CodeGenFunction::RunCleanupsScope NumTeamsScope(CGF);
-      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
+      NumTeamsVal = CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
+      break;
     }
     default:
       break;
     }
   }
 
-  assert(MinNT == MaxNT && "Num threads ranges require handling here.");
-  return llvm::ConstantInt::getSigned(CGF.Int32Ty, MinNT);
+  if (!NumTeamsVal) {
+    assert(MinNT == MaxNT && "Num threads ranges require handling here.");
+    NumTeamsVal = llvm::ConstantInt::getSigned(CGF.Int32Ty, MinNT);
+  }
+
+  if (TeamsIfCond)
+    return CGF.Builder.CreateSelect(
+        TeamsIfCond, NumTeamsVal, llvm::ConstantInt::getSigned(CGF.Int32Ty, 1),
+        "num_teams");
+
+  return NumTeamsVal;
 }
 
 /// Merge the thread count upper bound \p Val into \p UpperBound.
