@@ -108,6 +108,12 @@ public:
                                     bool IgnoreImplicitHDAttr = false);
   CUDAFunctionTarget IdentifyTarget(const ParsedAttributesView &Attrs);
 
+  /// Whether deletion alone supplies the implicit host/device target.
+  static bool isUntargetedDeletedFunction(const FunctionDecl *D);
+
+  /// Target used to match redeclarations.
+  CUDAFunctionTarget IdentifyTargetForMatching(const FunctionDecl *D);
+
   enum CUDAVariableTarget {
     CVT_Device,  /// Emitted on device side with a shadow variable on host side
     CVT_Host,    /// Emitted on host side only

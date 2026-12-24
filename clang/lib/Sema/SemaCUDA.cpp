@@ -246,6 +246,25 @@ CUDAFunctionTarget SemaCUDA::IdentifyTarget(const FunctionDecl *D,
   return CUDAFunctionTarget::Host;
 }
 
+bool SemaCUDA::isUntargetedDeletedFunction(const FunctionDecl *D) {
+  if (D->hasAttr<CUDAHostAttr>() || D->hasAttr<CUDADeviceAttr>() ||
+      D->hasAttr<CUDAGlobalAttr>() || D->hasAttr<CUDAInvalidTargetAttr>() ||
+      D->isConsteval())
+    return false;
+
+  const FunctionDecl *Pattern = D->getTemplateInstantiationPattern();
+  return (Pattern ? Pattern : D)->getCanonicalDecl()->isDeletedAsWritten();
+}
+
+CUDAFunctionTarget SemaCUDA::IdentifyTargetForMatching(const FunctionDecl *D) {
+  // An unannotated deletion has the ordinary host signature. Keep this
+  // local to declaration matching so it does not affect target inference
+  // for implicit special members.
+  if (isUntargetedDeletedFunction(D))
+    return CUDAFunctionTarget::Host;
+  return IdentifyTarget(D);
+}
+
 /// IdentifyTarget - Determine the CUDA compilation target for this variable.
 SemaCUDA::CUDAVariableTarget SemaCUDA::IdentifyTarget(const VarDecl *Var) {
   if (Var->hasAttr<HIPManagedAttr>())
@@ -1249,13 +1268,13 @@ void SemaCUDA::SetLambdaAttrs(CXXMethodDecl *Method) {
 void SemaCUDA::checkTargetOverload(FunctionDecl *NewFD,
                                    const LookupResult &Previous) {
   assert(getLangOpts().CUDA && "Should only be called during CUDA compilation");
-  CUDAFunctionTarget NewTarget = IdentifyTarget(NewFD);
+  CUDAFunctionTarget NewTarget = IdentifyTargetForMatching(NewFD);
   for (NamedDecl *OldND : Previous) {
     FunctionDecl *OldFD = OldND->getAsFunction();
     if (!OldFD)
       continue;
 
-    CUDAFunctionTarget OldTarget = IdentifyTarget(OldFD);
+    CUDAFunctionTarget OldTarget = IdentifyTargetForMatching(OldFD);
     // Don't allow HD and global functions to overload other functions with the
     // same signature.  We allow overloading based on CUDA attributes so that
     // functions can have different implementations on the host and device, but

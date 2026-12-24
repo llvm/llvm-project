@@ -531,6 +531,191 @@ non-constexpr function, which is by default a host function.
 Users can override the inferred host and device attributes of default
 destructors by adding explicit host and device attributes to them.
 
+## Deleted Functions
+
+A function declared with `= delete` and no explicit or inferred execution
+space participates in overload resolution on both the host and the device.
+A deleted function with an explicit or inferred execution space follows the
+usual target rules. A call that selects a deleted function is ill-formed.
+
+For example, consider these overloads.
+
+```cpp
+__device__ int pick(long);
+int pick(long long) = delete;
+
+__device__ void test() {
+  pick(0L);  // Calls pick(long).
+  pick(0);   // Ambiguous. Both conversions have the same rank.
+  pick(0LL); // Ill-formed. The exact match is deleted.
+}
+```
+
+The call to `pick(0)` is ambiguous even in ordinary C++ without any host or
+device attributes. As the [C++20 working draft][n4861] explains in
+[over.best.ics]p2, overload resolution ignores whether a function is deleted
+when comparing implicit conversion sequences.
+
+The literal `0` has type `int`. Its conversions to `long` and `long long`
+are both integral conversions of the same rank
+([over.ics.scs]p3 and [over.ics.rank]p4). Neither overload is a better
+match, so `pick(0)` is ambiguous. A call refers to a deleted overload only
+if overload resolution selects it, as in `pick(0LL)` ([dcl.fct.def.delete]p2).
+
+[n4861]: https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2020/n4861.pdf
+
+Clang preserves this ambiguity in HIP and CUDA. When two overloads with
+different signatures are otherwise equally good and one is a deletion
+without an explicit or inferred execution space, the execution space does
+not break the tie.
+
+The same rule applies when ordinary lookup and argument-dependent lookup
+(ADL) find functions in different namespaces, even if their parameter types
+are identical.
+
+```cpp
+namespace N {
+struct X {};
+__device__ void f(X);
+}
+
+void f(N::X) = delete;
+
+__device__ void probe(N::X x) {
+  f(x); // Ambiguous. Ordinary lookup finds ::f and ADL finds N::f.
+}
+```
+
+Clang and NVCC 13.0 both diagnose the ambiguous calls above. If the deleted
+overload is marked `__host__`, Clang excludes it for the device-only caller.
+NVCC 13.0 still considers it during overload resolution.
+
+### Matching declarations
+
+Clang uses the host signature to match a deleted function declaration
+when no execution space is specified or inferred. For example, after
+`int f(int) = delete;`, consider each of these declarations separately.
+
+| Subsequent declaration | Effect in Clang |
+| --- | --- |
+| `int f(int);` | Redeclares the deleted function. |
+| `__host__ int f(int);` | Redeclares the deleted function. Clang ignores the added attribute with a warning. |
+| `__device__ int f(int);` | Declares a separate device overload. |
+| `__host__ __device__ int f(int);` | Conflicts with the host declaration. |
+
+When lookup finds separate host and device versions of the same signature
+in the same scope, Clang still applies the usual target preference. In the
+third case, a device call to `f(0)` selects the device overload. NVCC 13.0
+treats the two declarations as a single host/device function and diagnoses
+a call to the deleted function.
+
+Clang preserves any execution space it infers independently of `= delete`.
+For example, Clang infers both `__host__` and `__device__` for
+`constexpr int g(int) = delete;` by default. NVCC 13.0 treats this
+declaration as host-only.
+
+### Inherited members
+
+A derived class can import a base class's overloads and delete one of them.
+
+```cpp
+struct Base {
+  void f(int);
+  void f(double);
+};
+
+struct Derived : Base {
+  using Base::f;
+  void f(int) = delete;
+};
+
+void host(Derived &d) {
+  d.f(0.5); // Calls Base::f(double).
+  d.f(0);   // Ill-formed because Derived::f(int) is deleted.
+}
+```
+
+The deleted `f(int)` hides the matching host member introduced by `using`.
+The overload taking `double` remains visible. If the base supplies separate
+host and device versions of `f(int)`, the deletion hides the host version.
+A device call can still select the device version.
+
+If `Base::f(int)` is instead a single `__host__ __device__` function, the
+declaration `void f(int) = delete;` hides it on both sides. Adding
+`__host__` to the deleted declaration in `Derived` lets a device call to
+`d.f(0)` select `Base::f(int)` in Clang. NVCC 13.0 diagnoses a call to
+the deleted member in both cases.
+
+A matching host/device member in a derived class also hides a bare deleted
+base member imported by `using`. For virtual overriding, a deleted member
+without an explicit or inferred execution space can override a host or
+host/device virtual. The usual C++ restriction on deleted overrides still
+applies. In particular, a deleted function cannot override a non-deleted one.
+
+A class-specific deallocation function keeps its usual execution-space
+rules. A device `delete` expression can select a bare deleted
+`operator delete(void *)`, in which case it is ill-formed. It ignores an
+explicitly host-only unsized deallocation function and can select a sized
+device overload.
+
+### Deleted overloads in constraints
+
+A library can use a deleted overload to decide which implementation to call.
+In this C++20 example, argument-dependent lookup finds the generic
+`iter_swap` declared in the iterator's namespace.
+
+```cpp
+namespace iterators {
+struct Iter {};
+template <class I> __host__ __device__ void iter_swap(I, I);
+}
+
+namespace algorithm {
+template <class I> void iter_swap(I, I) = delete;
+
+template <class I> __device__ constexpr bool has_custom_swap() {
+  return requires(I a, I b) { iter_swap(a, b); };
+}
+}
+
+__device__ void check_swap() {
+  static_assert(!algorithm::has_custom_swap<iterators::Iter>());
+}
+```
+
+The two templates are equally good matches, so the requirement is false and
+the algorithm can use its fallback. A more specific overload supplied by the
+iterator can still win.
+
+A range view can use a similar check to accept an lvalue and reject an
+rvalue or a wrapper convertible to both reference types.
+
+```cpp
+struct Range {};
+struct Wrapper {
+  __host__ __device__ operator Range &() const;
+  __host__ __device__ operator Range &&() const;
+};
+
+struct Bind {
+  __host__ __device__ static void from(Range &);
+  static void from(Range &&) = delete;
+};
+
+template <class T> __device__ constexpr bool can_bind() {
+  return requires(T &&x) { Bind::from(static_cast<T &&>(x)); };
+}
+
+__device__ void check_binding() {
+  static_assert(can_bind<Range &>());
+  static_assert(!can_bind<Range>());
+  static_assert(!can_bind<Wrapper>());
+}
+```
+
+An rvalue selects the deleted overload. The wrapper makes the call ambiguous.
+Both requirements are false on the device.
+
 ## Deferred Diagnostics
 
 In HIP (and CUDA), a `__host__ __device__` function can be called from both
