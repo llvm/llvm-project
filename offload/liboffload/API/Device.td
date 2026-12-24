@@ -97,9 +97,21 @@ def ol_device_info_t : Enum {
                   "Maximum size, in bytes, of a synchronous host-to-device "
                   "copy that may be performed as a direct write, or zero if"
                   "not supported. This is a performance hint, not a guarantee">,
+       TaggedEtor<"QUEUED_COPY_HOST_ACCESS", "ol_queued_copy_host_access_t",
+                  "When a copy enqueued with olMemcpy reads or writes the "
+                  "host memory it names">,
   ];
   let etors = !listconcat(basic_etors, fp_configs, native_vec_widths,
                           fp_support, basic_etors2);
+}
+
+def ol_queued_copy_host_access_t : Enum {
+  let desc = "When a copy enqueued on a queue accesses the host memory it names.";
+  let etors =[
+    Etor<"UNSPECIFIED", "The host memory may be accessed at any time between the copy being enqueued and its completion. A copy may, for instance, be staged through another buffer as it is enqueued">,
+    Etor<"REGISTERED", "Host memory registered with olMemRegister is accessed when the copy runs, in the order of its queue. Other host memory is accessed as for UNSPECIFIED">,
+    Etor<"ALWAYS", "Host memory is always accessed when the copy runs, in the order of its queue">,
+  ];
 }
 
 def ol_device_fp_capability_flag_t : Enum {

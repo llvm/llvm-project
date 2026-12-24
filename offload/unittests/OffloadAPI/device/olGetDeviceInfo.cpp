@@ -13,7 +13,7 @@
 DeviceInfoProperties JustSupportedProperties = mergeProperties(
     {BoolProperties, IrrelevantForHostGTCapabilitiesProperties,
      IrrelevantForHostGTUint32Properties, Uint64MayBeZeroProperties,
-     IrrelevantForHostGTUint64Properties});
+     IrrelevantForHostGTUint64Properties, QueuedCopyHostAccessProperties});
 
 DeviceInfoProperties NonZeroProperties =
     mergeProperties({RelevantGTCapabilitiesProperties,
