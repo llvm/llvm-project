@@ -223,6 +223,7 @@ void ArchiveFile::parse() {
   }
 
   // Read the symbol table to construct Lazy objects.
+  bool splitECSymbols = archiveSymtab != &ctx.symtab;
   for (const Archive::Symbol &sym : file->symbols()) {
     // If an import library provides the DllMain symbol, skip importing it, as
     // we should be using our own DllMain, not another DLL's DllMain.
@@ -231,7 +232,14 @@ void ArchiveFile::parse() {
       if (skipDllMain || fixupDllMain(ctx, file.get(), sym, skipDllMain))
         continue;
     }
-    archiveSymtab->addLazyArchive(this, sym);
+    // Rust rlibs don't have an ECSYMBOLS section and can start with a native
+    // ARM64 import descriptor, even though they also contain ARM64EC import
+    // entries. Put the EC entries in the EC symbol table instead of relying on
+    // the machine type of the first member for the whole archive.
+    if (splitECSymbols && sym.getName().starts_with("#"))
+      ctx.symtab.addLazyArchive(this, sym);
+    else
+      archiveSymtab->addLazyArchive(this, sym);
   }
 }
 
@@ -1433,6 +1441,27 @@ void BitcodeFile::parse() {
       sym = symtab.addUndefined(symName, this, false);
       if (objSym.isWeak())
         sym->deferUndefined = true;
+
+      // Regular COFF objects reference both the unmangled and mangled names
+      // of external ARM64EC functions via weak anti-dependency aliases (see
+      // AArch64MCInstLower). Bitcode only contains the unmangled name, but
+      // ARM64EC archive symbol tables contain only the mangled name. Add the
+      // missing paired reference so the archive is searched under the mangled
+      // name as well.
+      if (symtab.isEC() && objSym.isExecutable() &&
+          symName != "__os_arm64x_check_icall_cfg" &&
+          symName != "__os_arm64x_dispatch_call_no_redirect" &&
+          symName != "__os_arm64x_check_icall") {
+        auto *u = dyn_cast<Undefined>(sym);
+        if (u && !u->weakAlias) {
+          if (std::optional<std::string> mangledName =
+                  getArm64ECMangledFunctionName(symName)) {
+            Symbol *m = symtab.addUndefined(saver.save(*mangledName), this,
+                                            /*overrideLazy=*/false);
+            u->setWeakAlias(m, /*antiDep=*/true);
+          }
+        }
+      }
       // If one LTO object file references (i.e. has an undefined reference to)
       // a symbol with an __imp_ prefix, the LTO compilation itself sees it
       // as unprefixed but with a dllimport attribute instead, and doesn't
