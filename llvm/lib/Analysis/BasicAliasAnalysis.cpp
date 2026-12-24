@@ -917,10 +917,12 @@ MemoryEffects BasicAAResult::getMemoryEffects(const CallBase *Call,
     MemoryEffects FuncME = AAQI.AAR.getMemoryEffects(F);
     // Operand bundles on the call may also read or write memory, in addition
     // to the behavior of the called function.
-    if (Call->hasReadingOperandBundles())
-      FuncME |= MemoryEffects::readOnly();
-    if (Call->hasClobberingOperandBundles())
-      FuncME |= MemoryEffects::writeOnly();
+    if (Call->hasOperandBundles()) {
+      if (Call->hasReadingOperandBundles())
+        FuncME |= MemoryEffects::readOnly();
+      if (Call->hasClobberingOperandBundles())
+        FuncME |= MemoryEffects::writeOnly();
+    }
     if (Call->isVolatile()) {
       // Volatile operations also access inaccessible memory.
       FuncME |= MemoryEffects::inaccessibleMemOnly();
