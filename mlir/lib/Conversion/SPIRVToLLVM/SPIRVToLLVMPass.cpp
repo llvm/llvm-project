@@ -47,12 +47,15 @@ void ConvertSPIRVToLLVMPass::runOnOperation() {
   encodeBindAttribute(moduleOp);
 
   RewritePatternSet patterns(context);
+  SymbolTableCollection symbolTables;
 
   populateSPIRVToLLVMTypeConversion(converter, clientAPI);
 
   populateSPIRVToLLVMModuleConversionPatterns(converter, patterns);
-  populateSPIRVToLLVMConversionPatterns(converter, patterns, clientAPI);
-  populateSPIRVToLLVMFunctionConversionPatterns(converter, patterns);
+  populateSPIRVToLLVMConversionPatterns(converter, patterns, clientAPI,
+                                        &symbolTables);
+  populateSPIRVToLLVMFunctionConversionPatterns(converter, patterns,
+                                                &symbolTables);
 
   ConversionTarget target(*context);
   target.addIllegalDialect<spirv::SPIRVDialect>();
