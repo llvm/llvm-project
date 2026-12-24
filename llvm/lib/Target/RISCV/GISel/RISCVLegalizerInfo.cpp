@@ -661,7 +661,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .lower();
 
   // vfwcvt.f.f.v and vfncvt.f.f.w convert between FP elements where one is
-  // twice the width of the other.
+  // twice the width of the other. f16 and f64 are converted through f32.
   LegalityPredicate FPExtTruncVecPred = [=, &ST](const LegalityQuery &Query) {
     LLT WideEltTy = Query.Types[0].getElementType();
     LLT NarrowEltTy = Query.Types[1].getElementType();
@@ -669,7 +669,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       std::swap(WideEltTy, NarrowEltTy);
     return (NarrowEltTy == f16 && WideEltTy == f32 &&
             ST.hasVInstructionsF16Minimal()) ||
-           (NarrowEltTy == f32 && WideEltTy == f64 && ST.hasVInstructionsF64());
+           (NarrowEltTy == f32 && WideEltTy == f64 &&
+            ST.hasVInstructionsF64()) ||
+           (NarrowEltTy == f16 && WideEltTy == f64 &&
+            ST.hasVInstructionsF16Minimal() && ST.hasVInstructionsF64());
   };
 
   getActionDefinitionsBuilder(G_FPTRUNC)
@@ -1997,12 +2000,33 @@ bool RISCVLegalizerInfo::legalizeFPExtTrunc(MachineInstr &MI,
   MachineRegisterInfo &MRI = *MIB.getMRI();
   Register Dst = MI.getOperand(0).getReg();
   Register Src = MI.getOperand(1).getReg();
+  LLT DstTy = MRI.getType(Dst);
+  LLT SrcTy = MRI.getType(Src);
+  bool IsExt = MI.getOpcode() == TargetOpcode::G_FPEXT;
 
   // Use an all-ones mask and VLMAX, as SelectionDAG does.
-  auto [Mask, VL] = buildDefaultVLOps(MRI.getType(Dst), MIB, MRI);
-  unsigned Opc = MI.getOpcode() == TargetOpcode::G_FPEXT ? RISCV::G_FPEXTEND_VL
-                                                         : RISCV::G_FPROUND_VL;
-  MIB.buildInstr(Opc, {Dst}, {Src, Mask, VL});
+  auto [Mask, VL] = buildDefaultVLOps(DstTy, MIB, MRI);
+
+  // Convert between f16 and f64 through f32.
+  unsigned DstBits = DstTy.getScalarSizeInBits();
+  unsigned SrcBits = SrcTy.getScalarSizeInBits();
+  if (DstBits == 4 * SrcBits || SrcBits == 4 * DstBits) {
+    LLT MidTy = DstTy.changeElementType(LLT::float32());
+    if (IsExt) {
+      auto Mid = MIB.buildInstr(RISCV::G_FPEXTEND_VL, {MidTy}, {Src, Mask, VL});
+      MIB.buildInstr(RISCV::G_FPEXTEND_VL, {Dst}, {Mid, Mask, VL});
+    } else {
+      // Round to odd first so that the second rounding gives the correctly
+      // rounded result.
+      auto Mid =
+          MIB.buildInstr(RISCV::G_VFNCVT_ROD_VL, {MidTy}, {Src, Mask, VL});
+      MIB.buildInstr(RISCV::G_FPROUND_VL, {Dst}, {Mid, Mask, VL});
+    }
+  } else {
+    unsigned Opc = IsExt ? RISCV::G_FPEXTEND_VL : RISCV::G_FPROUND_VL;
+    MIB.buildInstr(Opc, {Dst}, {Src, Mask, VL});
+  }
+
   MI.eraseFromParent();
   return true;
 }

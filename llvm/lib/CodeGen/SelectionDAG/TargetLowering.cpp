@@ -11401,6 +11401,16 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
   SDValue Op = Node->getOperand(0);
   unsigned Len = VT.getScalarSizeInBits();
 
+  assert(VT.isInteger() && "CTPOP not implemented for this type.");
+
+  // TODO: Add support for irregular type lengths.
+  if (!(Len <= 128 && Len % 8 == 0))
+    return SDValue();
+
+  // Only expand vector types if we have the appropriate vector bit operations.
+  if (VT.isVector() && !canExpandVectorCTPOP(*this, VT))
+    return SDValue();
+
   // Compute effective bit width from known bits, allowing us to shift the
   // active bits down if necessary to fit into smaller specialized expansions.
   KnownBits Known = DAG.computeKnownBits(Op);
@@ -11412,16 +11422,6 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
   unsigned EffectiveLen = Len;
   if (ShiftedActiveBits > 0 && ShiftedActiveBits < Len)
     EffectiveLen = std::min(alignTo(ShiftedActiveBits, 8), Len);
-
-  assert(VT.isInteger() && "CTPOP not implemented for this type.");
-
-  // TODO: Add support for irregular type lengths.
-  if (!(Len <= 128 && Len % 8 == 0))
-    return SDValue();
-
-  // Only expand vector types if we have the appropriate vector bit operations.
-  if (VT.isVector() && !canExpandVectorCTPOP(*this, VT))
-    return SDValue();
 
   // If the active bits are not at the low end, shift them down
   if (EffectiveLen < Len && TZ > 0) {
