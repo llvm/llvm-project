@@ -1,5 +1,5 @@
 // RUN: %libomptarget-compile-generic
-// RUN: %libomptarget-run-fail-generic 2>&1 | %fcheck-generic
+// RUN: %libomptarget-run-generic 2>&1 | %fcheck-generic
 
 // A close mapping of a sub-section, where the region then touches storage that
 // lies inside the enclosing mapping but outside the close sub-section.
@@ -7,10 +7,8 @@
 // The close mapping allocates for its own sub-section, so the access outside it
 // resolves against that allocation and runs past its end.
 //
-// FIXME: the allocation is overrun, which corrupts the heap and aborts the
-// program before it can print anything. A later change in this series makes the
-// close mapping reuse the enclosing mapping, after which the access is in range
-// and the EXPECTED line below is what is printed.
+// The close mapping reuses the enclosing mapping, so the access is in range and
+// the value is written where the enclosing mapping copies it back from.
 
 // REQUIRES: unified_shared_memory
 // UNSUPPORTED: clang-6, clang-7, clang-8, clang-9
@@ -42,9 +40,8 @@ int main() {
     base[1] = 99.0;
   }
 #pragma omp target update from(base)
-  // EXPECTED: base[1] = 99.000000 (expected 99.0)
   // CHECK: before the close mapping
-  // CHECK-NOT: base[1] =
+  // CHECK: base[1] = 99.000000 (expected 99.0)
   printf("base[1] = %f (expected 99.0)\n", base[1]);
   return 0;
 }

@@ -45,10 +45,7 @@ double *probe;
 int main() {
   // (A) A close mapping of part of a declare-target object.
   //
-  // FIXME: a close mapping of declare-target storage allocates instead of reusing
-  // what is already device-resident, so the write lands in that allocation and is
-  // lost. Expected 11.0, fixed by a later change in this series.
-  // CHECK: A: 0.000000
+  // CHECK: A: 11.000000
 #pragma omp target map(close, alloc : part[3 : 4]) map(from : probe)
   {
     probe = &part[3];
@@ -61,8 +58,7 @@ int main() {
   // (B) The same, reached through a pointer into the middle of the object, so
   // the mapping carries no reference to the declare-target variable at all.
   //
-  // FIXME: expected 22.0, for the same reason.
-  // CHECK: B: 0.000000
+  // CHECK: B: 22.000000
   double *p = &viaptr[6];
 #pragma omp target map(close, alloc : p[0 : 3]) map(from : probe)
   {
