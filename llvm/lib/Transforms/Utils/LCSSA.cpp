@@ -162,6 +162,17 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
 
     const DomTreeNode *DomNode = DT.getNode(DomBB);
 
+    // Blocks containing a use to rewrite. An exit block without successors
+    // only needs a PHI if it is one of them.
+    SmallPtrSet<BasicBlock *, 8> UseBlocks;
+    for (Use *U : UsesToRewrite) {
+      Instruction *User = cast<Instruction>(U->getUser());
+      if (auto *PN = dyn_cast<PHINode>(User))
+        UseBlocks.insert(PN->getIncomingBlock(*U));
+      else
+        UseBlocks.insert(User->getParent());
+    }
+
     SmallVector<PHINode *, 16> AddedPHIs;
     SmallVector<PHINode *, 8> PostProcessPHIs;
 
@@ -180,6 +191,12 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
       // If we already inserted something for this BB, don't reprocess it.
       if (SSAUpdate.HasValueForBlock(ExitBB))
         continue;
+
+      // Nothing is reachable from an exit block without successors, so a PHI
+      // in it would only be used by the block itself.
+      if (succ_empty(ExitBB) && !UseBlocks.contains(ExitBB))
+        continue;
+
       PHINode *PN = PHINode::Create(I->getType(), PredCache.size(ExitBB),
                                     I->getName() + ".lcssa");
       PN->insertBefore(ExitBB->begin());
@@ -272,9 +289,12 @@ formLCSSAForInstructionsImpl(SmallVectorImpl<Instruction *> &Worklist,
         continue;
       // We currently only handle debug values residing in blocks that were
       // traversed while rewriting the uses. If we inserted just a single PHI,
-      // we will handle all relevant debug values.
-      Value *V = AddedPHIs.size() == 1 ? AddedPHIs[0]
-                                       : SSAUpdate.FindValueForBlock(UserBB);
+      // we will handle all relevant debug values, except those in an exit
+      // block without successors that did not get a PHI.
+      Value *V = SSAUpdate.FindValueForBlock(UserBB);
+      if (!V && AddedPHIs.size() == 1 &&
+          !(succ_empty(UserBB) && isExitBlock(UserBB, ExitBlocks)))
+        V = AddedPHIs[0];
       if (V)
         DVR->replaceVariableLocationOp(I, V);
     }

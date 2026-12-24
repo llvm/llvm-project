@@ -403,7 +403,7 @@ define i32 @add_reduction_used_on_early_exit(ptr align 4 dereferenceable(4096) %
 ; CHECK-NEXT:  Successor(s): ir-bb<exit>, scalar.ph
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<exit>:
-; CHECK-NEXT:    IR   %red.next.lcssa1 = phi i32 [ %red.next, %loop.latch ] (extra operand: vp<[[VP11]]> from middle.block)
+; CHECK-NEXT:    IR   %red.next.lcssa = phi i32 [ %red.next, %loop.latch ] (extra operand: vp<[[VP11]]> from middle.block)
 ; CHECK-NEXT:  No successors
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  vector.early.exit:
