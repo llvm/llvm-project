@@ -228,6 +228,21 @@ AsmToken AsmLexer::LexHexFloatLiteral(bool NoIntDigits) {
   return AsmToken(AsmToken::Real, StringRef(TokStart, CurPtr - TokStart));
 }
 
+static bool isEOL(char C) { return C == '\n' || C == '\r'; }
+
+static StringRef restOfLine(const char *Ptr, StringRef Buf) {
+  return StringRef(Ptr, Buf.end() - Ptr).take_until(isEOL);
+}
+
+// In HLASM, a non-blank column 72 continues the statement in column 16 of the
+// next line. Return column 72 of the line containing Ptr if it is continued.
+static const char *getHLASMContinuationColumn(const char *Ptr, StringRef Buf) {
+  while (Ptr != Buf.begin() && !isEOL(Ptr[-1]))
+    --Ptr;
+  StringRef Line = restOfLine(Ptr, Buf);
+  return Line.size() >= 72 && !isSpace(Line[71]) ? Ptr + 71 : nullptr;
+}
+
 AsmToken AsmLexer::LexIdentifier() {
   // Check for floating point literals.
   if (!MAI.isHLASM() && CurPtr[-1] == '.' && isDigit(*CurPtr)) {
@@ -241,7 +256,10 @@ AsmToken AsmLexer::LexIdentifier() {
       return LexFloatLiteral();
   }
 
-  while (isIdentifierChar(*CurPtr, AllowAtInIdentifier, AllowHashInIdentifier))
+  const char *Col72 =
+      MAI.isHLASM() ? getHLASMContinuationColumn(TokStart, CurBuf) : nullptr;
+  while (CurPtr != Col72 &&
+         isIdentifierChar(*CurPtr, AllowAtInIdentifier, AllowHashInIdentifier))
     ++CurPtr;
 
   // Handle . as a special case.
@@ -541,6 +559,10 @@ AsmToken AsmLexer::LexDigit() {
   if (LexHLASMIntegers || CurPtr[-1] != '0' || CurPtr[0] == '.') {
     unsigned Radix = doHexLookAhead(CurPtr, 10, LexMasmIntegers);
 
+    if (MAI.isHLASM())
+      if (const char *Col72 = getHLASMContinuationColumn(TokStart, CurBuf))
+        CurPtr = std::min(CurPtr, Col72);
+
     if (!LexHLASMIntegers) {
       bool IsHex = Radix == 16;
       // Check for floating point literals.
@@ -742,7 +764,10 @@ AsmToken AsmLexer::LexQuote() {
 StringRef AsmLexer::LexUntilEndOfStatement() {
   TokStart = CurPtr;
 
-  while (!isAtStartOfComment(CurPtr) &&     // Start of line comment.
+  const char *Col72 =
+      MAI.isHLASM() ? getHLASMContinuationColumn(TokStart, CurBuf) : nullptr;
+  while (CurPtr != Col72 &&
+         !isAtStartOfComment(CurPtr) &&     // Start of line comment.
          !isAtStatementSeparator(CurPtr) && // End of statement marker.
          *CurPtr != '\n' && *CurPtr != '\r' && CurPtr != CurBuf.end()) {
     ++CurPtr;
@@ -811,6 +836,27 @@ AsmToken AsmLexer::LexToken() {
   TokStart = CurPtr;
   // This always consumes at least one character.
   int CurChar = getNextChar();
+
+  // Skip from column 72 of a continued HLASM line to column 16 of the next.
+  if (MAI.isHLASM() &&
+      TokStart == getHLASMContinuationColumn(TokStart, CurBuf)) {
+    StringRef Rest = StringRef(CurPtr, CurBuf.end() - CurPtr).drop_until(isEOL);
+    Rest.consume_front("\r");
+    Rest.consume_front("\n");
+    StringRef Indent = Rest.take_until(isEOL).take_front(15);
+    CurPtr = Indent.end();
+    // A blank column 16 ends the operand field; the rest of the line is a
+    // comment, which may itself be continued.
+    if (*CurPtr == ' ' || *CurPtr == '\t') {
+      const char *Col72 = getHLASMContinuationColumn(CurPtr, CurBuf);
+      CurPtr = Col72 ? Col72 : restOfLine(CurPtr, CurBuf).end();
+    }
+    size_t I = Indent.find_first_not_of(" \t");
+    if (I != StringRef::npos)
+      return ReturnError(Indent.data() + I,
+                         "continuation line must be blank in columns 1-15");
+    return LexToken();
+  }
 
   if (!IsPeeking && CurChar == '#' && IsAtStartOfStatement) {
     // If this starts with a '#', this may be a cpp
