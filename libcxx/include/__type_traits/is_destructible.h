@@ -35,6 +35,9 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_nothrow_destructible_v = __i
 #endif
 
 template <class _Tp>
+inline const bool __is_trivially_destructible_v = __is_trivially_destructible(_Tp);
+
+template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_trivially_destructible
     : integral_constant<bool, __is_trivially_destructible(_Tp)> {};
 

@@ -19,6 +19,9 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Bp, class _Dp>
+inline const bool __is_base_of_v = __is_base_of(_Bp, _Dp);
+
+template <class _Bp, class _Dp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_base_of : integral_constant<bool, __is_base_of(_Bp, _Dp)> {};
 
 #if _LIBCPP_STD_VER >= 17

@@ -19,6 +19,9 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Tp>
+inline const bool __is_member_pointer_v = __is_member_pointer(_Tp);
+
+template <class _Tp>
 struct _LIBCPP_NO_SPECIALIZATIONS is_member_pointer : _BoolConstant<__is_member_pointer(_Tp)> {};
 
 template <class _Tp>

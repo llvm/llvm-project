@@ -44,21 +44,27 @@ _LIBCPP_NO_SPECIALIZATIONS inline constexpr bool is_rvalue_reference_v = __is_rv
 #else // __has_builtin(__is_lvalue_reference)
 
 template <class _Tp>
-struct is_lvalue_reference : false_type {};
+inline const bool __is_lvalue_reference_v = false;
 template <class _Tp>
-struct is_lvalue_reference<_Tp&> : true_type {};
+inline const bool __is_lvalue_reference_v<_Tp&> = true;
 
 template <class _Tp>
-struct is_rvalue_reference : false_type {};
+inline const bool __is_rvalue_reference_v = false;
 template <class _Tp>
-struct is_rvalue_reference<_Tp&&> : true_type {};
+inline const bool __is_rvalue_reference_v<_Tp&&> = true;
+
+template <class _Tp>
+struct is_lvalue_reference : _BoolConstant<__is_lvalue_reference_v<_Tp> > {};
+
+template <class _Tp>
+struct is_rvalue_reference : _BoolConstant<__is_rvalue_reference_v<_Tp> > {};
 
 #  if _LIBCPP_STD_VER >= 17
 template <class _Tp>
-inline constexpr bool is_lvalue_reference_v = is_lvalue_reference<_Tp>::value;
+inline constexpr bool is_lvalue_reference_v = __is_lvalue_reference_v<_Tp>;
 
 template <class _Tp>
-inline constexpr bool is_rvalue_reference_v = is_rvalue_reference<_Tp>::value;
+inline constexpr bool is_rvalue_reference_v = __is_rvalue_reference_v<_Tp>;
 #  endif
 
 #endif // __has_builtin(__is_lvalue_reference)

@@ -53,27 +53,18 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 #ifndef _LIBCPP_CXX03_LANG
 
 template <class _T1, class _T2>
-struct __check_pair_construction {
-  template <int&...>
-  static constexpr bool __enable_implicit_default() {
-    return __is_implicitly_default_constructible<_T1>::value && __is_implicitly_default_constructible<_T2>::value;
-  }
+inline const bool __is_pair_implicitly_default_constructible_v =
+    __is_implicitly_default_constructible_v<_T1> && __is_implicitly_default_constructible_v<_T2>;
 
-  template <int&...>
-  static constexpr bool __enable_default() {
-    return is_default_constructible<_T1>::value && is_default_constructible<_T2>::value;
-  }
+template <class _T1, class _T2>
+inline const bool __is_pair_default_constructible_v =
+    __is_default_constructible_v<_T1> && __is_default_constructible_v<_T2>;
 
-  template <class _U1, class _U2>
-  static constexpr bool __is_pair_constructible() {
-    return is_constructible<_T1, _U1>::value && is_constructible<_T2, _U2>::value;
-  }
+template <class _T1, class _T2, class _U1, class _U2>
+inline const bool __is_pair_constructible_v = __is_constructible_v<_T1, _U1> && __is_constructible_v<_T2, _U2>;
 
-  template <class _U1, class _U2>
-  static constexpr bool __is_implicit() {
-    return is_convertible<_U1, _T1>::value && is_convertible<_U2, _T2>::value;
-  }
-};
+template <class _T1, class _T2, class _U1, class _U2>
+inline const bool __is_pair_convertible_v = __is_convertible_v<_U1, _T1> && __is_convertible_v<_U2, _T2>;
 
 #endif
 
@@ -129,15 +120,15 @@ struct pair
     return *this;
   }
 #else
-  template <class _CheckArgsDep                                   = __check_pair_construction<_T1, _T2>,
-            __enable_if_t<_CheckArgsDep::__enable_default(), int> = 0>
-  explicit(!_CheckArgsDep::__enable_implicit_default()) constexpr pair() noexcept(
+  template <class _U1 = _T1, class _U2 = _T2, __enable_if_t<__is_pair_default_constructible_v<_U1, _U2>, int> = 0>
+  explicit(!__is_pair_implicitly_default_constructible_v<_U1, _U2>) constexpr pair() noexcept(
       is_nothrow_default_constructible<first_type>::value && is_nothrow_default_constructible<second_type>::value)
       : first(), second() {}
 
-  template <class _CheckArgsDep = __check_pair_construction<_T1, _T2>,
-            __enable_if_t<_CheckArgsDep::template __is_pair_constructible<_T1 const&, _T2 const&>(), int> = 0>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!_CheckArgsDep::template __is_implicit<_T1 const&, _T2 const&>())
+  template <class _U1                                                                       = _T1,
+            class _U2                                                                       = _T2,
+            __enable_if_t<__is_pair_constructible_v<_U1, _U2, _U1 const&, _U2 const&>, int> = 0>
+  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!__is_pair_convertible_v<_U1, _U2, _U1 const&, _U2 const&>)
       pair(_T1 const& __t1, _T2 const& __t2) noexcept(is_nothrow_copy_constructible<first_type>::value &&
                                                       is_nothrow_copy_constructible<second_type>::value)
       : first(__t1), second(__t2) {}
@@ -150,49 +141,35 @@ struct pair
       class _U1,
       class _U2,
 #  endif
-      __enable_if_t<__check_pair_construction<_T1, _T2>::template __is_pair_constructible<_U1, _U2>(), int> = 0 >
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!__check_pair_construction<_T1, _T2>::template __is_implicit<_U1, _U2>())
+      __enable_if_t<__is_pair_constructible_v<_T1, _T2, _U1, _U2>, int> = 0>
+  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!__is_pair_convertible_v<_T1, _T2, _U1, _U2>)
       pair(_U1&& __u1, _U2&& __u2) noexcept(is_nothrow_constructible<first_type, _U1>::value &&
                                             is_nothrow_constructible<second_type, _U2>::value)
       : first(std::forward<_U1>(__u1)), second(std::forward<_U2>(__u2)) {
   }
 
 #  if _LIBCPP_STD_VER >= 23
-  template <class _U1,
-            class _U2,
-            __enable_if_t<__check_pair_construction<_T1, _T2>::template __is_pair_constructible<_U1&, _U2&>(), int> = 0>
-  constexpr explicit(!__check_pair_construction<_T1, _T2>::template __is_implicit<_U1&, _U2&>())
-      pair(pair<_U1, _U2>& __p) noexcept((is_nothrow_constructible<first_type, _U1&>::value &&
-                                          is_nothrow_constructible<second_type, _U2&>::value))
+  template <class _U1, class _U2, __enable_if_t<__is_pair_constructible_v<_T1, _T2, _U1&, _U2&>, int> = 0>
+  constexpr explicit(!__is_pair_convertible_v<_T1, _T2, _U1&, _U2&>) pair(pair<_U1, _U2>& __p) noexcept(
+      (is_nothrow_constructible<first_type, _U1&>::value && is_nothrow_constructible<second_type, _U2&>::value))
       : first(__p.first), second(__p.second) {}
 #  endif
 
-  template <
-      class _U1,
-      class _U2,
-      __enable_if_t<__check_pair_construction<_T1, _T2>::template __is_pair_constructible<_U1 const&, _U2 const&>(),
-                    int> = 0>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(
-      !__check_pair_construction<_T1, _T2>::template __is_implicit<_U1 const&, _U2 const&>())
+  template <class _U1, class _U2, __enable_if_t<__is_pair_constructible_v<_T1, _T2, _U1 const&, _U2 const&>, int> = 0>
+  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!__is_pair_convertible_v<_T1, _T2, _U1 const&, _U2 const&>)
       pair(pair<_U1, _U2> const& __p) noexcept(is_nothrow_constructible<first_type, _U1 const&>::value &&
                                                is_nothrow_constructible<second_type, _U2 const&>::value)
       : first(__p.first), second(__p.second) {}
 
-  template <class _U1,
-            class _U2,
-            __enable_if_t<__check_pair_construction<_T1, _T2>::template __is_pair_constructible<_U1, _U2>(), int> = 0>
-  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!__check_pair_construction<_T1, _T2>::template __is_implicit<_U1, _U2>())
+  template <class _U1, class _U2, __enable_if_t<__is_pair_constructible_v<_T1, _T2, _U1, _U2>, int> = 0>
+  _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit(!__is_pair_convertible_v<_T1, _T2, _U1, _U2>)
       pair(pair<_U1, _U2>&& __p) noexcept(is_nothrow_constructible<first_type, _U1&&>::value &&
                                           is_nothrow_constructible<second_type, _U2&&>::value)
       : first(std::forward<_U1>(__p.first)), second(std::forward<_U2>(__p.second)) {}
 
 #  if _LIBCPP_STD_VER >= 23
-  template <
-      class _U1,
-      class _U2,
-      __enable_if_t<__check_pair_construction<_T1, _T2>::template __is_pair_constructible<const _U1&&, const _U2&&>(),
-                    int> = 0>
-  constexpr explicit(!__check_pair_construction<_T1, _T2>::template __is_implicit<const _U1&&, const _U2&&>())
+  template <class _U1, class _U2, __enable_if_t<__is_pair_constructible_v<_T1, _T2, const _U1&&, const _U2&&>, int> = 0>
+  constexpr explicit(!__is_pair_convertible_v<_T1, _T2, const _U1&&, const _U2&&>)
       pair(const pair<_U1, _U2>&& __p) noexcept(is_nothrow_constructible<first_type, const _U1&&>::value &&
                                                 is_nothrow_constructible<second_type, const _U2&&>::value)
       : first(std::move(__p.first)), second(std::move(__p.second)) {}
@@ -323,11 +300,11 @@ struct pair
             __enable_if_t<is_convertible<_U1 const&, _T1>::value && is_convertible<_U2 const&, _T2>::value, int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX14 pair(tuple<_U1, _U2> const& __p) : first(std::get<0>(__p)), second(std::get<1>(__p)) {}
 
-  template < class _U1,
-             class _U2,
-             __enable_if_t<is_constructible<_T1, _U1 const&>::value && is_constructible<_T2, _U2 const&>::value &&
-                               !(is_convertible<_U1 const&, _T1>::value && is_convertible<_U2 const&, _T2>::value),
-                           int> = 0>
+  template <class _U1,
+            class _U2,
+            __enable_if_t<is_constructible<_T1, _U1 const&>::value && is_constructible<_T2, _U2 const&>::value &&
+                              !(is_convertible<_U1 const&, _T1>::value && is_convertible<_U2 const&, _T2>::value),
+                          int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit pair(tuple<_U1, _U2> const& __p)
       : first(std::get<0>(__p)), second(std::get<1>(__p)) {}
 
@@ -373,7 +350,7 @@ struct pair
                           int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX14 explicit pair(array<_Up, 2> const& __p) : first(__p[0]), second(__p[1]) {}
 
-  template <class _Up, __enable_if_t< is_convertible<_Up, _T1>::value && is_convertible<_Up, _T2>::value, int> = 0>
+  template <class _Up, __enable_if_t<is_convertible<_Up, _T1>::value && is_convertible<_Up, _T2>::value, int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX14 pair(array<_Up, 2>&& __p) : first(std::move(__p)[0]), second(std::move(__p)[1]) {}
 
   template <class _Up,

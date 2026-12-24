@@ -52,11 +52,11 @@ inline const bool __is_std_byte_v<byte> = true;
 
 template <class _Tp, class _Up>
 inline const bool __is_trivially_lexicographically_comparable_v =
-    is_same<__remove_cv_t<_Tp>, __remove_cv_t<_Up> >::value &&
+    __is_same_v<__remove_cv_t<_Tp>, __remove_cv_t<_Up> > &&
 #ifdef _LIBCPP_LITTLE_ENDIAN
     sizeof(_Tp) == 1 &&
 #endif
-    (is_unsigned<_Tp>::value || __is_std_byte_v<_Tp>);
+    (__is_unsigned_v<_Tp> || __is_std_byte_v<_Tp>);
 
 _LIBCPP_END_NAMESPACE_STD
 

@@ -22,7 +22,7 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <class _Sseq, class _Engine>
 inline const bool __is_seed_sequence_v =
-    !is_convertible<_Sseq, typename _Engine::result_type>::value && !is_same<__remove_cv_t<_Sseq>, _Engine>::value;
+    !__is_convertible_v<_Sseq, typename _Engine::result_type> && !__is_same_v<__remove_cv_t<_Sseq>, _Engine>;
 
 _LIBCPP_END_NAMESPACE_STD
 

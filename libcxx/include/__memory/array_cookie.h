@@ -35,7 +35,7 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 // TODO: We should factor in the choice of the usual deallocation function in this determination:
 //       a cookie may be available in more cases but we ignore those for now.
 template <class _Tp>
-inline const bool __has_array_cookie_v = !is_trivially_destructible<_Tp>::value;
+inline const bool __has_array_cookie_v = !__is_trivially_destructible_v<_Tp>;
 #else
 template <class _Tp>
 inline const bool __has_array_cookie_v = false;

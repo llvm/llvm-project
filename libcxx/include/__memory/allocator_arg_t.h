@@ -40,7 +40,7 @@ constexpr allocator_arg_t allocator_arg = allocator_arg_t();
 template <class _Tp, class _Alloc, class... _Args>
 inline const int __uses_alloc_ctor_v =
     uses_allocator<_Tp, __remove_cvref_t<_Alloc>>::value
-        ? 2 - is_constructible<_Tp, allocator_arg_t, _Alloc, _Args...>::value
+        ? 2 - __is_constructible_v<_Tp, allocator_arg_t, _Alloc, _Args...>
         : 0;
 
 template <class _Tp, class _Alloc, class... _Args>

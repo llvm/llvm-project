@@ -28,18 +28,24 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 template <class _Tp>
 void __test_implicit_default_constructible(_Tp);
 
-template <class _Tp, class = void, class = typename is_default_constructible<_Tp>::type>
-struct __is_implicitly_default_constructible : false_type {};
+template <class _Tp, class = void, bool = __is_default_constructible_v<_Tp> >
+inline const bool __is_implicitly_default_constructible_v = false;
 
 template <class _Tp>
-struct __is_implicitly_default_constructible<_Tp,
-                                             decltype(std::__test_implicit_default_constructible<_Tp const&>({})),
-                                             true_type> : true_type {};
+inline const bool __is_implicitly_default_constructible_v<
+    _Tp,
+    decltype(std::__test_implicit_default_constructible<_Tp const&>({})),
+    true> = true;
 
 template <class _Tp>
-struct __is_implicitly_default_constructible<_Tp,
-                                             decltype(std::__test_implicit_default_constructible<_Tp const&>({})),
-                                             false_type> : false_type {};
+inline const bool __is_implicitly_default_constructible_v<
+    _Tp,
+    decltype(std::__test_implicit_default_constructible<_Tp const&>({})),
+    false> = false;
+
+template <class _Tp>
+using __is_implicitly_default_constructible _LIBCPP_NODEBUG =
+    _BoolConstant<__is_implicitly_default_constructible_v<_Tp> >;
 
 _LIBCPP_END_NAMESPACE_STD
 
