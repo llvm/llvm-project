@@ -16,6 +16,7 @@ set(core_files
   safecxx_compat.h
   std2.h
   std2/core.h
+  std2/filesystem.h
   std2/format.h
   std2/interop.h
   std2/std2.cppm

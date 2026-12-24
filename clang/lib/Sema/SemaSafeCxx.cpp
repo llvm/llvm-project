@@ -161,6 +161,54 @@ static bool isSafeMathName(StringRef Name) {
       .Default(false);
 }
 
+/// Returns whether \p T is one of the result types of the operator '<=>', such
+/// as std::strong_ordering, which are values.
+static bool isComparisonCategory(QualType T) {
+  const CXXRecordDecl *RD = T.getNonReferenceType()->getAsCXXRecordDecl();
+  if (!RD || !RD->isInStdNamespace() || !RD->getDeclName().isIdentifier())
+    return false;
+  return llvm::StringSwitch<bool>(RD->getName())
+      .Cases({"partial_ordering", "weak_ordering", "strong_ordering"}, true)
+      .Default(false);
+}
+
+/// Returns whether \p T is the class that the operators of the comparison
+/// categories use for the literal zero, in libstdc++, libc++ and Microsoft's
+/// library. Its constructor accepts nothing else.
+static bool isComparisonLiteralZero(QualType T) {
+  const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!RD || !RD->getDeclName().isIdentifier())
+    return false;
+  return RD->getName() == "__literal_zero" ||
+         RD->getName() == "_CmpUnspecifiedParam" ||
+         RD->getName() == "_Literal_zero";
+}
+
+/// Returns whether \p FD compares or converts a comparison category, or tests
+/// one against the literal zero.
+static bool isComparisonCategoryFunction(const FunctionDecl *FD) {
+  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD))
+    return isComparisonLiteralZero(
+        Ctor->getThisType()->getPointeeType().getUnqualifiedType());
+  if (const auto *Conv = dyn_cast<CXXConversionDecl>(FD))
+    return isComparisonCategory(Conv->getThisType()->getPointeeType()) &&
+           isComparisonCategory(Conv->getConversionType());
+  if (isa<CXXMethodDecl>(FD) || !FD->getNumParams())
+    return false;
+  bool SawCategory = false;
+  for (const ParmVarDecl *P : FD->parameters()) {
+    if (isComparisonCategory(P->getType()))
+      SawCategory = true;
+    else if (!isComparisonLiteralZero(P->getType()))
+      return false;
+  }
+  return SawCategory && (FD->isOverloadedOperator() ||
+                         llvm::StringSwitch<bool>(FD->getName())
+                             .Cases({"is_eq", "is_neq", "is_lt"}, true)
+                             .Cases({"is_lteq", "is_gt", "is_gteq"}, true)
+                             .Default(false));
+}
+
 /// Returns whether \p FD is a function of the C++ standard library that a safe
 /// context may call although it isn't declared 'safe': every call is free of
 /// undefined behaviour, for every argument. It takes and returns numbers or
@@ -170,6 +218,8 @@ static bool isSafeStdFunction(Sema &S, const FunctionDecl *FD) {
   const FunctionDecl *First = FD->getCanonicalDecl();
   if (!S.getSourceManager().isInSystemHeader(First->getLocation()))
     return false;
+  if (isComparisonCategoryFunction(FD))
+    return true;
 
   const DeclContext *DC = First->getDeclContext()->getRedeclContext();
   bool InNumericLimits = false;
@@ -284,6 +334,67 @@ static const CXXDestructorDecl *findDestructionInCall(Sema &S,
 static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD);
 static bool destroysUnsafeElement(Sema &S, const CXXDestructorDecl *Dtor);
 
+/// Whether copying an object of class \p RD with its copy constructor, or
+/// assigning one with its assignment operator (\p IsAssignment), copies the
+/// bytes of an object that a destructor written by hand then destroys twice:
+/// a class with such a destructor whose copy the language declared, or a class
+/// with a base or member like that. C++ still declares these copies, although
+/// it has deprecated them; in Rust, a type that implements Drop isn't Copy.
+/// Returns the class with the destructor, or null.
+static const CXXRecordDecl *
+findOwnerCopiedImplicitly(const CXXRecordDecl *RD, bool IsAssignment,
+                          llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen) {
+  RD = RD ? RD->getDefinition() : nullptr;
+  if (!RD || RD->hasTrivialDestructor() || !Seen.insert(RD).second)
+    return nullptr;
+  bool Declared = IsAssignment ? RD->hasUserDeclaredCopyAssignment() ||
+                                     RD->hasUserDeclaredMoveAssignment()
+                               : RD->hasUserDeclaredCopyConstructor() ||
+                                     RD->hasUserDeclaredMoveConstructor();
+  if (Declared) {
+    // One written by hand is checked as the function it is.
+    for (const CXXMethodDecl *MD : RD->methods()) {
+      const auto *Ctor = dyn_cast<CXXConstructorDecl>(MD);
+      bool IsKind = IsAssignment ? MD->isCopyAssignmentOperator() ||
+                                       MD->isMoveAssignmentOperator()
+                                 : Ctor && Ctor->isCopyOrMoveConstructor();
+      if (IsKind && MD->isUserProvided())
+        return nullptr;
+    }
+  } else if (const CXXDestructorDecl *Dtor = RD->getDestructor();
+             Dtor && Dtor->isUserProvided()) {
+    return RD;
+  }
+  auto Find = [&](QualType T) {
+    return findOwnerCopiedImplicitly(
+        T->getBaseElementTypeUnsafe()->getAsCXXRecordDecl(), IsAssignment,
+        Seen);
+  };
+  for (const CXXBaseSpecifier &Base : RD->bases())
+    if (const CXXRecordDecl *Owner = Find(Base.getType()))
+      return Owner;
+  for (const FieldDecl *Field : RD->fields())
+    if (const CXXRecordDecl *Owner = Find(Field->getType()))
+      return Owner;
+  return nullptr;
+}
+
+/// If \p FD is a copy or move constructor or assignment operator that the
+/// language defines, and it duplicates an object that has a destructor written
+/// by hand, returns the class of that object.
+static const CXXRecordDecl *getOwnerCopiedBy(const FunctionDecl *FD) {
+  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+  if (!MD || MD->isUserProvided())
+    return nullptr;
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(MD);
+  bool IsAssignment =
+      MD->isCopyAssignmentOperator() || MD->isMoveAssignmentOperator();
+  if (!IsAssignment && !(Ctor && Ctor->isCopyOrMoveConstructor()))
+    return nullptr;
+  llvm::SmallPtrSet<const CXXRecordDecl *, 8> Seen;
+  return findOwnerCopiedImplicitly(MD->getParent(), IsAssignment, Seen);
+}
+
 /// Returns whether calling \p FD is allowed in a safe context: its type is
 /// safe, it is a builtin or standard library function on the allowlist, or it
 /// is a special member that is
@@ -291,6 +402,8 @@ static bool destroysUnsafeElement(Sema &S, const CXXDestructorDecl *Dtor);
 /// A destructor whose type is safe must also only destroy elements safely.
 static bool isSafeToCall(Sema &S, const FunctionDecl *FD) {
   if (!FD)
+    return false;
+  if (getOwnerCopiedBy(FD))
     return false;
   if (FD->isTrivial())
     return true;
@@ -1559,15 +1672,20 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
 /// The result needs the definition, which exists once the member has been
 /// used in an evaluated context; until then the member is not safe.
 static bool isSafeDefaultedSpecialMember(Sema &S, const FunctionDecl *FD) {
-  const auto *MD = dyn_cast<CXXMethodDecl>(FD);
-  if (!MD || !MD->isDefaulted() || MD->isDeleted())
+  if (!FD->isDefaulted() || FD->isDeleted())
     return false;
-  if (!isa<CXXConstructorDecl, CXXDestructorDecl>(MD) &&
-      !MD->isCopyAssignmentOperator() && !MD->isMoveAssignmentOperator())
-    return false;
+  // A defaulted comparison compares the bases and members in turn, and can be
+  // a friend.
+  if (!FD->getDefaultedFunctionKind().isComparison()) {
+    const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+    if (!MD || (!isa<CXXConstructorDecl, CXXDestructorDecl>(MD) &&
+                !MD->isCopyAssignmentOperator() &&
+                !MD->isMoveAssignmentOperator()))
+      return false;
+  }
 
   const FunctionDecl *Def = nullptr;
-  if (!MD->isDefined(Def) || !Def)
+  if (!FD->isDefined(Def) || !Def)
     return false;
 
   auto &Known = S.Context.SafeCxxDefaultedSafety;
@@ -2006,6 +2124,18 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
       SuggestUnsafeBlock(Op);
       continue;
     }
+    if (Op.Kind >= UnsafeOpKind::Call && Op.Callee)
+      if (const CXXRecordDecl *Owner = getOwnerCopiedBy(Op.Callee)) {
+        const auto *MD = cast<CXXMethodDecl>(Op.Callee);
+        bool IsAssignment = !isa<CXXConstructorDecl>(MD);
+        CanQualType OwnerTy = Context.getCanonicalTagType(Owner);
+        Diag(Op.Loc, diag::err_safe_context_copies_owner)
+            << IsAssignment << Context.getCanonicalTagType(MD->getParent())
+            << OwnerTy;
+        Diag(Owner->getLocation(), diag::note_safe_context_copies_owner)
+            << IsAssignment << OwnerTy;
+        continue;
+      }
     if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {
       Diag(Op.Loc, diag::err_safe_context_unsafe_call)
           << (static_cast<unsigned>(Op.Kind) -

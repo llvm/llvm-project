@@ -55,6 +55,7 @@ module;
 #include <atomic>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
@@ -62,6 +63,7 @@ module;
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <format>
 #include <initializer_list>
 #include <limits>
@@ -71,6 +73,7 @@ module;
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <time.h>
 #include <tuple>
@@ -85,6 +88,7 @@ export module std2;
 // can use the module in some files and the header in others.
 export extern "C++" {
 #include <std2/core.h>
+#include <std2/filesystem.h>
 #include <std2/format.h>
 #include <std2/interop.h>
 #include <std2/sync.h>

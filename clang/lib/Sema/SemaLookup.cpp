@@ -3936,6 +3936,23 @@ void Sema::ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                      AssociatedNamespaces,
                                      AssociatedClasses);
 
+  // A Safe C++ tuple type is part of the language, so no namespace is its own.
+  // std2 declares its comparison operators.
+  if (Name.getCXXOverloadedOperator() != OO_None &&
+      llvm::any_of(Args, [](const Expr *Arg) {
+        QualType T = Arg->getType();
+        if (const auto *Borrow = T->getAs<BorrowType>())
+          T = Borrow->getPointeeType();
+        const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+        return RD && isSafeCxxTupleRecord(RD);
+      })) {
+    LookupResult Std2(*this, &PP.getIdentifierTable().get("std2"), Loc,
+                      LookupNamespaceName);
+    LookupQualifiedName(Std2, Context.getTranslationUnitDecl());
+    if (auto *NS = Std2.getAsSingle<NamespaceDecl>())
+      AssociatedNamespaces.insert(NS);
+  }
+
   // Load the friend classes in case there are unloaded decls.
   //
   // FIXME: Currently this is inefficient if there are a lot of friends

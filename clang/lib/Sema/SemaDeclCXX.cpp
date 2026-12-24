@@ -17968,6 +17968,9 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
     bool ClassOrEnumParam = false;
     for (auto *Param : FnDecl->parameters()) {
       QualType ParamType = Param->getType().getNonReferenceType();
+      // Safe C++: a borrow of a class or an enumeration, as a reference to one.
+      if (const auto *Borrow = ParamType->getAs<BorrowType>())
+        ParamType = Borrow->getPointeeType();
       if (ParamType->isDependentType() || ParamType->isRecordType() ||
           ParamType->isEnumeralType()) {
         ClassOrEnumParam = true;

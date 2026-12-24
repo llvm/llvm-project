@@ -7070,8 +7070,9 @@ QualType TreeTransform<Derived>::TransformFunctionProtoType(
         SemaRef.Context.normalizeFunctionLifetimeInfo(
             EPI.LifetimeInfo, T->getReturnType(), T->getParamTypes(),
             ResultType, ParamTypes, ReturnElisionFailed, FirstParamIsSelf,
-            /*SelfIsImplSubject=*/isSafeCxxImplRecord(
-                dyn_cast_or_null<Decl>(SemaRef.CurContext)));
+            /*SelfIsImplSubject=*/
+            isSafeCxxImplRecord(dyn_cast_or_null<Decl>(SemaRef.CurContext)),
+            [&](QualType T) { return getDerived().TransformType(T); });
     // A signature that wasn't dependent was diagnosed when it was formed.
     if (ReturnElisionFailed && T->isDependentType())
       SemaRef.DiagnoseReturnLifetimeElision(Lifetimes, TL.getBeginLoc());

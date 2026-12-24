@@ -1681,11 +1681,16 @@ public:
   ///  - otherwise, if exactly one parameter has lifetimes, that parameter's
   ///    borrow lifetime when it is a borrow, or its only lifetime.
   /// If none applies it stays unbound and \p ReturnElisionFailed is set.
+  ///
+  /// \p SubstTypeParam applies the substitution that is rebuilding the
+  /// signature to a type parameter named in a type-parameter constraint. It
+  /// is needed when the new signature can still be dependent.
   const FunctionLifetimeInfo *normalizeFunctionLifetimeInfo(
       const FunctionLifetimeInfo *Info, QualType OldResultTy,
       ArrayRef<QualType> OldParamTys, QualType ResultTy,
       ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
-      bool FirstParamIsSelf = false, bool SelfIsImplSubject = false) const;
+      bool FirstParamIsSelf = false, bool SelfIsImplSubject = false,
+      llvm::function_ref<QualType(QualType)> SubstTypeParam = nullptr) const;
 
   /// Safe C++: the uniqued lifetime parameterization of a function type.
   /// \p Names is empty or has \p NumParams entries.

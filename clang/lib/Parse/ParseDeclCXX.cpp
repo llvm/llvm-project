@@ -5268,6 +5268,22 @@ bool Parser::isSafeCxxInterfaceDeclStart() {
 }
 
 bool Parser::isSafeCxxImplDeclStart() {
+  // 'impl (T, U) : I': a ':' follows the type's ')'. Anything else is a call
+  // or a declarator.
+  if (isSafeCxxKeyword(Tok, Ident_impl) && NextToken().is(tok::l_paren)) {
+    unsigned Depth = 0;
+    for (unsigned I = 1;; ++I) {
+      const Token &T = GetLookAheadToken(I);
+      if (T.isOneOf(tok::semi, tok::l_brace, tok::r_brace, tok::eof))
+        return false;
+      if (T.is(tok::l_paren))
+        ++Depth;
+      else if (T.is(tok::r_paren) && --Depth == 0)
+        return GetLookAheadToken(I + 1).is(tok::colon) &&
+               Actions.isSafeCxxContextualKeyword(getCurScope(), Ident_impl,
+                                                  Tok.getLocation());
+    }
+  }
   return isSafeCxxKeyword(Tok, Ident_impl) &&
          !NextToken().isOneOf(tok::less, tok::coloncolon, tok::semi,
                               tok::equal, tok::l_paren, tok::comma,

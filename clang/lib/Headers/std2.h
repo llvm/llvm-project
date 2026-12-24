@@ -39,7 +39,7 @@
 #ifndef __CLANG_SAFECXX_STD2_H
 #define __CLANG_SAFECXX_STD2_H
 
-// All of std2. The parts can be included on their own where build time
+// All of std2 but <std2/filesystem.h>. The parts can be included on their own where build time
 // matters, since most of the cost of this header is the standard headers
 // behind each part:
 //
@@ -48,6 +48,10 @@
 //   <std2/sync.h>     atomic, arc, mutex, condition_variable, thread
 //   <std2/format.h>   format, and print with a format string
 //   <std2/interop.h>  overloads taking std types
+//
+// <std2/filesystem.h>, files and directories by name, is included on its own,
+// because <filesystem> is expensive and few files of a program need it. The
+// std2 module has it.
 //
 // Every file that uses Safe C++ needs its own `#feature on safety`.
 

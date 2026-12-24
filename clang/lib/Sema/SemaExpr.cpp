@@ -16903,6 +16903,37 @@ buildSafeCxxRelocatingAssign(Sema &S, SourceLocation OpLoc, Expr *LHS,
                                 S.CurFPFeatureOverrides());
 }
 
+/// Safe C++: 'x = y' where y converts to x's class is the assignment of the
+/// prvalue the conversion makes. Overload resolution on the assignment
+/// operators has found that conversion, as the temporary bound to the
+/// parameter of a copy or move assignment operator; the assignment relocates
+/// it instead of calling the operator.
+static ExprResult relocateConvertedAssign(Sema &S, SourceLocation OpLoc,
+                                          ExprResult Assign) {
+  if (Assign.isInvalid())
+    return Assign;
+  auto *Call = dyn_cast<CXXOperatorCallExpr>(Assign.get());
+  if (!Call || Call->getOperator() != OO_Equal || Call->getNumArgs() != 2)
+    return Assign;
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  if (!MD || (!MD->isCopyAssignmentOperator() &&
+              !MD->isMoveAssignmentOperator()))
+    return Assign;
+  Expr *Arg = Call->getArg(1)->IgnoreParens();
+  while (auto *Cast = dyn_cast<ImplicitCastExpr>(Arg)) {
+    if (Cast->getCastKind() != CK_NoOp)
+      break;
+    Arg = Cast->getSubExpr()->IgnoreParens();
+  }
+  auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Arg);
+  if (!Temporary)
+    return Assign;
+  if (std::optional<ExprResult> Reloc = buildSafeCxxRelocatingAssign(
+          S, OpLoc, Call->getArg(0), Temporary->getSubExpr()))
+    return *Reloc;
+  return Assign;
+}
+
 ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
                             BinaryOperatorKind Opc, Expr *LHSExpr,
                             Expr *RHSExpr, bool ForFoldExpression) {
@@ -17031,8 +17062,12 @@ ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
         LHSExpr->isTypeDependent() || RHSExpr->isTypeDependent();
     bool Overloadable = LHSExpr->getType()->isOverloadableType() ||
                         RHSExpr->getType()->isOverloadableType();
-    if (CanOverloadBinOp && (TypeDependent || Overloadable))
-      return BuildOverloadedBinOp(*this, S, OpLoc, Opc, LHSExpr, RHSExpr);
+    if (CanOverloadBinOp && (TypeDependent || Overloadable)) {
+      ExprResult Result =
+          BuildOverloadedBinOp(*this, S, OpLoc, Opc, LHSExpr, RHSExpr);
+      return Opc == BO_Assign ? relocateConvertedAssign(*this, OpLoc, Result)
+                              : Result;
+    }
   }
 
   if (getLangOpts().RecoveryAST &&

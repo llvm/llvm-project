@@ -4244,6 +4244,14 @@ def err_safe_context_destroying_call : Error<
   "calling %0 is unsafe in a safe context, because it may destroy an object "
   "and so call %select{|an override of }1%2, which is not "
   "%select{|declared }1'safe'">;
+def err_safe_context_copies_owner : Error<
+  "%select{copying|assigning with the implicit assignment operator of}0 %1 is "
+  "unsafe in a safe context, because it copies the bytes of an object of class "
+  "%2, whose destructor would then run for both objects">;
+def note_safe_context_copies_owner : Note<
+  "%1 has a destructor and an implicit copy %select{constructor|assignment "
+  "operator}0; declare %select{a copy constructor|an assignment operator}0 that "
+  "makes a second object, or use 'rel' to relocate the object">;
 def err_safe_context_static_variable : Error<
   "naming %0 is unsafe in a safe context: %select{"
   "its initializer isn't a constant expression, so it could be used before it "

@@ -1950,6 +1950,171 @@ template<class T+>
 using unique_ptr = optional<box<T>>;
 
 ////////////////////////////////////////////////////////////////////////////////
+// function.h
+
+namespace detail {
+
+// The callable that a function owns, with its type erased: the object, and
+// the functions that call and destroy it.
+template<class R, class... Args>
+class stored_callable
+{
+  void* unsafe object_;
+  R (*unsafe call_)(void*, Args...);
+  void (*unsafe destroy_)(void*);
+
+  // F's own signature is checked against Args here: what F holds lives
+  // for ever and the arguments have any lifetime, so a callable that keeps an
+  // argument doesn't compile. The bound has to be on a parameter whose type
+  // names F, because a cast from void* gives F any lifetimes.
+  template<class F+>
+  static R invoke/(where F: static)(F^ f, Args... args) safe {
+    return static_cast<R>(mut (*f)(rel args...));
+  }
+
+  template<class F+>
+  static R invoke_const/(where F: static)(const F^ f, Args... args) safe {
+    return static_cast<R>((*f)(rel args...));
+  }
+
+  template<class F, bool Const>
+  static R call_object(void* object, Args... args) {
+    if constexpr (Const)
+      return invoke_const<F>(^const *static_cast<F*>(object), rel args...);
+    else
+      return invoke<F>(^*static_cast<F*>(object), rel args...);
+  }
+
+  template<class F>
+  static void destroy_object(void* object) { delete static_cast<F*>(object); }
+
+public:
+  // Const says whether the callable is only ever called as const.
+  template<class F+, bool Const>
+  explicit stored_callable/(where F: static)(F f, std::bool_constant<Const>) safe
+    : unsafe object_(box<F>(rel f).leak()),
+      unsafe call_(&call_object<F, Const>),
+      unsafe destroy_(&destroy_object<F>)
+  {
+  }
+
+  stored_callable(stored_callable const^) = delete;
+
+  ~stored_callable() safe {
+    unsafe { destroy_(object_); }
+  }
+
+  // Unsafe: calling a mutable callable needs exclusive access to it.
+  R call(const self^, Args... args) {
+    return self->call_(self->object_, rel args...);
+  }
+};
+
+// Whether calling F with arguments of these types is safe and gives an R (or
+// anything, when R is void).
+template<class F, class R, class... Args>
+concept safely_callable = requires(F f, Args... args) {
+  requires safe(mut f(rel args...));
+  requires std::is_void_v<R> || std::is_convertible_v<decltype(mut f(rel args...)), R>;
+};
+
+} // namespace detail
+
+// A callable of any type that can be called as Sig, stored on the heap (as
+// std::function, and Rust's Box<dyn Fn...>). It always holds one: there is no
+// empty state. It can be moved but not copied, and what the callable captures
+// can't borrow a local variable.
+//
+//   function<R(Args...)>             may change what it captured, so it is
+//                                    called through a mutable borrow (FnMut)
+//   function<R(Args...) const>       is called through a shared one (Fn)
+//   send_function<R(Args...)>        the same two for callables that are
+//   send_function<R(Args...) const>  send: it can go to another thread
+template<class Sig>
+class function
+{
+  static_assert(false, "std2::function needs a function type, function<R(Args...)> or function<R(Args...) const>, whose result doesn't borrow");
+};
+
+template<class Sig>
+class send_function
+{
+  static_assert(false, "std2::send_function needs a function type, send_function<R(Args...)> or send_function<R(Args...) const>, whose result doesn't borrow");
+};
+
+template<class R, class... Args>
+class [[unsafe::send(false), unsafe::sync(false)]] function<R(Args...)>
+{
+  detail::stored_callable<R, Args...> callable_;
+
+public:
+  template<class F+>
+  requires(!std::is_same_v<F, function> && detail::safely_callable<F, R, Args...>)
+  function/(where F: static)(F f) safe
+    : callable_(rel f, std::bool_constant<false>())
+  {
+  }
+
+  R operator()(self^, Args... args) safe {
+    unsafe { return self->callable_.call(rel args...); }
+  }
+};
+
+template<class R, class... Args>
+class [[unsafe::send(false), unsafe::sync(false)]] function<R(Args...) const>
+{
+  detail::stored_callable<R, Args...> callable_;
+
+public:
+  template<class F+>
+  requires(!std::is_same_v<F, function> && detail::safely_callable<const F, R, Args...>)
+  function/(where F: static)(F f) safe
+    : callable_(rel f, std::bool_constant<true>())
+  {
+  }
+
+  R operator()(const self^, Args... args) safe {
+    unsafe { return self->callable_.call(rel args...); }
+  }
+};
+
+template<class R, class... Args>
+class [[unsafe::send, unsafe::sync]] send_function<R(Args...)>
+{
+  detail::stored_callable<R, Args...> callable_;
+
+public:
+  template<class F+>
+  requires(!std::is_same_v<F, send_function> && detail::safely_callable<F, R, Args...> && F~is_send)
+  send_function/(where F: static)(F f) safe
+    : callable_(rel f, std::bool_constant<false>())
+  {
+  }
+
+  R operator()(self^, Args... args) safe {
+    unsafe { return self->callable_.call(rel args...); }
+  }
+};
+
+template<class R, class... Args>
+class [[unsafe::send, unsafe::sync]] send_function<R(Args...) const>
+{
+  detail::stored_callable<R, Args...> callable_;
+
+public:
+  template<class F+>
+  requires(!std::is_same_v<F, send_function> && detail::safely_callable<const F, R, Args...> && F~is_send && F~is_sync)
+  send_function/(where F: static)(F f) safe
+    : callable_(rel f, std::bool_constant<true>())
+  {
+  }
+
+  R operator()(const self^, Args... args) safe {
+    unsafe { return self->callable_.call(rel args...); }
+  }
+};
+
+////////////////////////////////////////////////////////////////////////////////
 // cell.h
 
 template<class T+>
@@ -3802,13 +3967,22 @@ public:
   void retain(self^, F keep) safe
   requires requires(F f, const T^ x) { requires safe(mut f(x)); }
   {
+    self.retain_mut([k = ^keep](T^ x) mutable safe -> bool { return mut (*k)(^const *x); });
+  }
+
+  // As retain, with a mutable borrow, so that keep can also change the
+  // elements (Rust's Vec::retain_mut).
+  template<class F>
+  void retain_mut(self^, F keep) safe
+  requires requires(F f, T^ x) { requires safe(mut f(x)); }
+  {
     size_type old = self.size();
     // The vector is empty while keep and the destructors run, so whatever
     // they do, no element is reachable twice; at worst the rest leak.
     self->size_ = 0;
     size_type kept = 0;
     for (size_type i = 0; i < old; ++i) {
-      unsafe { bool stays = mut keep(self->p_[i]); }
+      unsafe { bool stays = mut keep(^self->p_[i]); }
       if (stays) {
         if (kept != i)
           unsafe { std::memcpy(static_cast<void*>(self->p_ + kept), static_cast<void*>(self->p_ + i), sizeof(value_type)); }
@@ -4017,6 +4191,30 @@ impl vector<T>: make_iter {
 ////////////////////////////////////////////////////////////////////////////////
 // file.h
 
+// A failure of the C library or the operating system, as its errno value
+// (Rust's io::Error). The operations of file and of std2::filesystem give the
+// value itself; io_error(value) has its description.
+struct io_error {
+  int code;
+
+  constexpr explicit io_error(int value) noexcept safe : code(value) { }
+
+  constexpr bool operator==(const self^, const io_error^ rhs) noexcept safe {
+    return self->code == rhs->code;
+  }
+};
+
+namespace detail {
+
+// strerror_r has two forms: one returns the text, the other fills the
+// buffer and returns whether it could.
+inline const char* error_text(const char* text, const char*) noexcept { return text; }
+inline const char* error_text(int failed, const char* buffer) noexcept {
+  return failed == 0 ? buffer : nullptr;
+}
+
+} // namespace detail
+
 // An open file, closed when the object is dropped. Operations that can fail
 // return an expected whose error is the C library's errno value. It stands
 // for std::FILE* and the file streams.
@@ -4025,6 +4223,10 @@ impl vector<T>: make_iter {
 // write straight after a read that didn't reach the end of the file,
 // without a flush or a seek between them. The file remembers which it did
 // last and puts that call in.
+
+// What a position given to file::seek counts from.
+enum class seek_from : unsigned char { start, current, end };
+
 class [[unsafe::send]] file
 {
   enum class op : unsigned char { none, input, output };
@@ -4160,6 +4362,44 @@ public:
     optional<string_view> text = checked_string_view(units);
     if (text.is_none()) return .err(EILSEQ);
     return .ok(string((rel text).or_panic()));
+  }
+
+  // Moves the position the next read or write starts at, and returns the new
+  // one, counted in bytes from the start. A position past the end is allowed;
+  // one before the start is the error EINVAL, and a file that has no
+  // positions, such as a pipe, gives ESPIPE. A file opened with "a" still
+  // writes at its end.
+  expected<std::uint64_t, int> seek(self^, std::int64_t offset,
+                                    seek_from from = seek_from::start) safe {
+    int whence = from == seek_from::start ? SEEK_SET
+               : from == seek_from::current ? SEEK_CUR : SEEK_END;
+    unsafe {
+      errno = 0;
+#if defined(_WIN32)
+      int failed = ::_fseeki64(self->f_, offset, whence);
+#else
+      if (static_cast<std::int64_t>(static_cast<off_t>(offset)) != offset)
+        return .err(EOVERFLOW);
+      int failed = ::fseeko(self->f_, static_cast<off_t>(offset), whence);
+#endif
+      if (failed != 0) return .err(errno != 0 ? errno : EIO);
+    }
+    self->last_ = op::none;
+    return self.position();
+  }
+
+  // The position the next read or write starts at.
+  expected<std::uint64_t, int> position(self^) safe {
+    unsafe {
+      errno = 0;
+#if defined(_WIN32)
+      std::int64_t at = ::_ftelli64(self->f_);
+#else
+      std::int64_t at = ::ftello(self->f_);
+#endif
+      if (at < 0) return .err(errno != 0 ? errno : EIO);
+      return .ok(static_cast<std::uint64_t>(at));
+    }
   }
 
   // Passes buffered output to the operating system; false if that failed.
@@ -6180,6 +6420,58 @@ impl map_values_iterator<K, V>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
+// A type that can stand for a key of type K when a map or set is searched, so
+// that no K has to be made for it: a string_view for a string (Rust's Borrow).
+// A specialization for another K gives the type, and a function `of` that
+// makes one from a key. The two must order, compare and hash alike, or keys
+// that are present may not be found.
+template<class K>
+struct key_view {
+  // Nothing makes one of these, so the overloads that take it are unusable.
+  class type { type() = delete; };
+};
+
+template<class CharT>
+struct key_view<basic_string<CharT>> {
+  using type = basic_string_view<CharT>;
+  static basic_string_view<CharT> of(const basic_string<CharT>^ key) noexcept safe {
+    return key.str();
+  }
+};
+
+namespace detail {
+
+// Whether a key in a container equals, or orders before or after, the key Q
+// that is looked for: a K or its key_view.
+template<class K, class Q>
+bool key_equals(const K^ key, const Q^ q) safe {
+  if constexpr (__is_same(K, Q)) return equal_to<K>(key, q);
+  else {
+    auto view = key_view<K>::of(key);
+    return equal_to<Q>(^const view, q);
+  }
+}
+
+template<class K, class Q>
+bool key_before(const K^ key, const Q^ q) safe {
+  if constexpr (__is_same(K, Q)) return less_than<K>(key, q);
+  else {
+    auto view = key_view<K>::of(key);
+    return less_than<Q>(^const view, q);
+  }
+}
+
+template<class K, class Q>
+bool key_after(const K^ key, const Q^ q) safe {
+  if constexpr (__is_same(K, Q)) return less_than<K>(q, key);
+  else {
+    auto view = key_view<K>::of(key);
+    return less_than<Q>(q, ^const view);
+  }
+}
+
+} // namespace detail
+
 // An ordered map from keys to values, Rust's BTreeMap: keys are unique and
 // ordered by `<`, and iteration visits the entries in key order. The entries
 // are kept sorted in one vector, so lookup is a binary search and insertion
@@ -6191,6 +6483,7 @@ public:
   using key_type = K;
   using mapped_type = V;
   using entry_type = map_entry<K, V>;
+  using key_view_type = typename key_view<K>::type;
   using size_type = std::size_t;
 
   constexpr map() safe
@@ -6237,36 +6530,56 @@ public:
     return ^(^self->entries_)[i].value;
   }
 
+  // Each lookup takes the key, or what key_view<K> gives to stand for one: a
+  // string_view or a string literal, for a string.
+
   // The value of key; panics if the map doesn't contain it (Rust's
   // map[&key]).
   const V^ operator[](const self^, const K^ key) safe {
-    size_type i = self.lower_bound(key);
-    if (!self.found(i, key)) panic("std2::map: key not found");
-    return ^self->entries_[i].value;
+    return ^self->entries_[self.expect(key)].value;
+  }
+  const V^ operator[](const self^, key_view_type key) safe {
+    return ^self->entries_[self.expect(^const key)].value;
   }
 
   bool contains_key(const self^, const K^ key) safe {
-    return self.found(self.lower_bound(key), key);
+    return self.find(key).is_some();
+  }
+  bool contains_key(const self^, key_view_type key) safe {
+    return self.find(^const key).is_some();
   }
 
   optional<const V^> get(const self^, const K^ key) safe {
-    size_type i = self.lower_bound(key);
-    if (!self.found(i, key)) return .none;
-    return .some(^self->entries_[i].value);
+    return self.value_at(self.find(key));
+  }
+  optional<const V^> get(const self^, key_view_type key) safe {
+    return self.value_at(self.find(^const key));
   }
 
   optional<V^> get_mut(self^, const K^ key) safe {
-    size_type i = self.lower_bound(key);
-    if (!self.found(i, key)) return .none;
-    return .some(^(^self->entries_)[i].value);
+    return self.value_at_mut(self.find(key));
+  }
+  optional<V^> get_mut(self^, key_view_type key) safe {
+    return self.value_at_mut(self.find(^const key));
   }
 
   // Removes the key, returning its value if it was present.
   optional<V> remove(self^, const K^ key) safe {
-    size_type i = self.lower_bound(key);
-    if (!self.found(i, key)) return .none;
-    entry_type e = mut self->entries_.remove(i);
-    return .some(rel e.value);
+    return self.remove_at(self.find(key));
+  }
+  optional<V> remove(self^, key_view_type key) safe {
+    return self.remove_at(self.find(^const key));
+  }
+
+  // Keeps the entries for which keep(key, value) holds, and drops the others
+  // (Rust's BTreeMap::retain). keep can change the values.
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const K^ k, V^ v) { requires safe(mut f(k, v)); }
+  {
+    mut self->entries_.retain_mut([f = ^keep](entry_type^ e) mutable safe -> bool {
+      return mut (*f)(^const e->key, ^e->value);
+    });
   }
 
   // The entries in key order.
@@ -6320,27 +6633,40 @@ public:
 
   // The position in entries() of the first entry whose key orders after
   // key: with lower_bound, the range of entries from one key up to another.
-  size_type upper_bound(const self^, const K^ key) safe {
-    size_type lo = 0;
-    size_type hi = self->entries_.size();
-    while (lo < hi) {
-      size_type mid = lo + (hi - lo) / 2;
-      if (detail::less_than<K>(key, ^const self->entries_[mid].key))
-        hi = mid;
-      else
-        lo = mid + 1;
-    }
-    return lo;
+  size_type upper_bound(const self^, const K^ key) safe { return self.first_after(key); }
+  size_type upper_bound(const self^, key_view_type key) safe {
+    return self.first_after(^const key);
   }
 
   // The position in entries() of the first entry whose key is not less
   // than key.
-  size_type lower_bound(const self^, const K^ key) safe {
+  size_type lower_bound(const self^, const K^ key) safe { return self.first_not_before(key); }
+  size_type lower_bound(const self^, key_view_type key) safe {
+    return self.first_not_before(^const key);
+  }
+
+private:
+  template<class Q>
+  size_type first_after(const self^, const Q^ key) safe {
     size_type lo = 0;
     size_type hi = self->entries_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (detail::less_than<K>(^const self->entries_[mid].key, key))
+      if (detail::key_after<K, Q>(^const self->entries_[mid].key, key))
+        hi = mid;
+      else
+        lo = mid + 1;
+    }
+    return lo;
+  }
+
+  template<class Q>
+  size_type first_not_before(const self^, const Q^ key) safe {
+    size_type lo = 0;
+    size_type hi = self->entries_.size();
+    while (lo < hi) {
+      size_type mid = lo + (hi - lo) / 2;
+      if (detail::key_before<K, Q>(^const self->entries_[mid].key, key))
         lo = mid + 1;
       else
         hi = mid;
@@ -6348,10 +6674,41 @@ public:
     return lo;
   }
 
-private:
-  // Whether the entry at lower_bound(key) holds key.
-  bool found(const self^, size_type i, const K^ key) safe {
-    return i < self->entries_.size() && !detail::less_than<K>(key, ^const self->entries_[i].key);
+  // Whether the entry at first_not_before(key) holds key.
+  template<class Q>
+  bool found(const self^, size_type i, const Q^ key) safe {
+    return i < self->entries_.size() &&
+           !detail::key_after<K, Q>(^const self->entries_[i].key, key);
+  }
+
+  template<class Q>
+  optional<size_type> find(const self^, const Q^ key) safe {
+    size_type i = self.first_not_before(key);
+    if (!self.found(i, key)) return .none;
+    return .some(i);
+  }
+
+  template<class Q>
+  size_type expect(const self^, const Q^ key) safe {
+    size_type i = self.first_not_before(key);
+    if (!self.found(i, key)) panic("std2::map: key not found");
+    return i;
+  }
+
+  optional<const V^> value_at(const self^, optional<size_type> i) safe {
+    if (i.is_none()) return .none;
+    return .some(^self->entries_[i.or_panic()].value);
+  }
+
+  optional<V^> value_at_mut(self^, optional<size_type> i) safe {
+    if (i.is_none()) return .none;
+    return .some(^(^self->entries_)[i.or_panic()].value);
+  }
+
+  optional<V> remove_at(self^, optional<size_type> i) safe {
+    if (i.is_none()) return .none;
+    entry_type e = mut self->entries_.remove(i.or_panic());
+    return .some(rel e.value);
   }
 
   vector<entry_type> entries_;
@@ -6504,6 +6861,9 @@ impl unordered_map_iterator<K, V>: make_iter {
 template<class K, class V>
 class unordered_keys_iterator/(a);
 
+template<class K, class V>
+class unordered_values_iterator/(a);
+
 template<class K+, class V+>
 class unordered_map_into_iterator;
 
@@ -6518,6 +6878,7 @@ public:
   using key_type = K;
   using mapped_type = V;
   using entry_type = map_entry<K, V>;
+  using key_view_type = typename key_view<K>::type;
   using size_type = std::size_t;
 
   constexpr unordered_map() safe
@@ -6578,54 +6939,78 @@ public:
     return ^(^(^self->buckets_)[b])[n].value;
   }
 
+  // Each lookup takes the key, or what key_view<K> gives to stand for one: a
+  // string_view or a string literal, for a string.
+
   // The value of key; panics if the map doesn't contain it (Rust's
   // map[&key]).
   const V^ operator[](const self^, const K^ key) safe {
-    return match(self.get(key)) -> const V^ {
-      .some(v) => v;
-      .none => panic("std2::unordered_map: key not found");
-    };
+    return expect(self.get(key));
+  }
+  const V^ operator[](const self^, key_view_type key) safe {
+    return expect(self.get(key));
   }
 
   bool contains_key(const self^, const K^ key) safe {
-    return self.get(key).is_some();
+    return self.find(key).is_some();
+  }
+  bool contains_key(const self^, key_view_type key) safe {
+    return self.find(^const key).is_some();
   }
 
   optional<const V^> get(const self^, const K^ key) safe {
-    if (self->buckets_.empty()) return .none;
-    size_type b = self.bucket_of(key);
-    size_type n = self->buckets_[b].size();
-    for (size_type i = 0; i < n; ++i) {
-      if (detail::equal_to<K>(^const self->buckets_[b][i].key, key))
-        return .some(^self->buckets_[b][i].value);
-    }
-    return .none;
+    return self.value_at(self.find(key));
+  }
+  optional<const V^> get(const self^, key_view_type key) safe {
+    return self.value_at(self.find(^const key));
   }
 
   optional<V^> get_mut(self^, const K^ key) safe {
-    if (self->buckets_.empty()) return .none;
-    size_type b = self.bucket_of(key);
-    size_type n = self->buckets_[b].size();
-    for (size_type i = 0; i < n; ++i) {
-      if (detail::equal_to<K>(^const self->buckets_[b][i].key, key))
-        return .some(^(^(^self->buckets_)[b])[i].value);
-    }
-    return .none;
+    return self.value_at_mut(self.find(key));
+  }
+  optional<V^> get_mut(self^, key_view_type key) safe {
+    return self.value_at_mut(self.find(^const key));
   }
 
   // Removes the key, returning its value if it was present.
   optional<V> remove(self^, const K^ key) safe {
-    if (self->buckets_.empty()) return .none;
-    size_type b = self.bucket_of(key);
-    size_type n = self->buckets_[b].size();
-    for (size_type i = 0; i < n; ++i) {
-      if (detail::equal_to<K>(^const self->buckets_[b][i].key, key)) {
-        entry_type e = (^self->buckets_)[b].remove(i);
-        --self->size_;
-        return .some(rel e.value);
+    return self.remove_at(self.find(key));
+  }
+  optional<V> remove(self^, key_view_type key) safe {
+    return self.remove_at(self.find(^const key));
+  }
+
+  // Calls f(key, value) for every entry, in an unspecified order, with the
+  // value borrowed mutably. f must be callable in a safe context.
+  template<class F>
+  void for_each(self^, F f) safe
+  requires requires(F g, const K^ k, V^ v) { requires safe(mut g(k, v)); }
+  {
+    size_type buckets = self->buckets_.size();
+    for (size_type b = 0; b < buckets; ++b) {
+      size_type n = self->buckets_[b].size();
+      for (size_type i = 0; i < n; ++i) {
+        entry_type^ e = ^(^(^self->buckets_)[b])[i];
+        mut f(^const e->key, ^e->value);
       }
     }
-    return .none;
+  }
+
+  // Keeps the entries for which keep(key, value) holds, and drops the others
+  // (Rust's HashMap::retain). keep can change the values.
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const K^ k, V^ v) { requires safe(mut f(k, v)); }
+  {
+    size_type kept = 0;
+    size_type buckets = self->buckets_.size();
+    for (size_type b = 0; b < buckets; ++b) {
+      (^self->buckets_)[b].retain_mut([f = ^keep](entry_type^ e) mutable safe -> bool {
+        return mut (*f)(^const e->key, ^e->value);
+      });
+      kept += self->buckets_[b].size();
+    }
+    self->size_ = kept;
   }
 
   // The entries, in an unspecified order.
@@ -6636,6 +7021,11 @@ public:
   // The keys, in an unspecified order.
   unordered_keys_iterator<K, V> keys(const self^) noexcept safe {
     return unordered_keys_iterator<K, V>(self.iter());
+  }
+
+  // The values, in the order of keys().
+  unordered_values_iterator<K, V> values(const self^) noexcept safe {
+    return unordered_values_iterator<K, V>(self.iter());
   }
 
   // Makes at least n buckets, so that n entries fit without rehashing.
@@ -6659,8 +7049,54 @@ private:
   using bucket_type = vector<entry_type>;
 
   // The bucket for key. Called only when there are buckets.
-  size_type bucket_of(const self^, const K^ key) safe {
-    return hash<K>()(key) % self->buckets_.size();
+  template<class Q>
+  size_type bucket_of(const self^, const Q^ key) safe {
+    return hash<Q>()(key) % self->buckets_.size();
+  }
+
+  // An entry's bucket and its position there.
+  struct place {
+    size_type bucket;
+    size_type index;
+  };
+
+  template<class Q>
+  optional<place> find(const self^, const Q^ key) safe {
+    if (self->buckets_.empty()) return .none;
+    size_type b = self.bucket_of(key);
+    size_type n = self->buckets_[b].size();
+    for (size_type i = 0; i < n; ++i) {
+      if (detail::key_equals<K, Q>(^const self->buckets_[b][i].key, key))
+        return .some(place{b, i});
+    }
+    return .none;
+  }
+
+  static auto expect/(a)(optional<const V^/a> value) safe -> const V^/a {
+    return match(value) -> const V^/a {
+      .some(v) => v;
+      .none => panic("std2::unordered_map: key not found");
+    };
+  }
+
+  optional<const V^> value_at(const self^, optional<place> at) safe {
+    if (at.is_none()) return .none;
+    place p = at.or_panic();
+    return .some(^self->buckets_[p.bucket][p.index].value);
+  }
+
+  optional<V^> value_at_mut(self^, optional<place> at) safe {
+    if (at.is_none()) return .none;
+    place p = at.or_panic();
+    return .some(^(^(^self->buckets_)[p.bucket])[p.index].value);
+  }
+
+  optional<V> remove_at(self^, optional<place> at) safe {
+    if (at.is_none()) return .none;
+    place p = at.or_panic();
+    entry_type e = (^self->buckets_)[p.bucket].remove(p.index);
+    --self->size_;
+    return .some(rel e.value);
   }
 
   // Replaces the buckets with n empty ones and puts every entry in its new
@@ -6822,6 +7258,49 @@ impl unordered_keys_iterator<K, V>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
+// What unordered_map::values returns: the values in turn, from next() or in a
+// ranged-for.
+template<class K, class V>
+class unordered_values_iterator/(a)
+{
+  unordered_map_iterator<K, V>/a entries_;
+
+public:
+  explicit unordered_values_iterator(unordered_map_iterator<K, V>/a entries) noexcept safe
+    : entries_(entries)
+  {
+  }
+
+  optional<const V^/a> next(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next();
+    return match(rel e) -> optional<const V^/a> {
+      .some(entry) => .some(^entry->value);
+      .none => .none;
+    };
+  }
+};
+
+template<class K, class V>
+impl unordered_values_iterator<K, V>: iterator
+{
+  using item_type = const V^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl unordered_values_iterator<K, V>: make_iter {
+  using iter_type = unordered_values_iterator<K, V>;
+  using iter_mut_type = unordered_values_iterator<K, V>;
+  using into_iter_type = unordered_values_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
 // A hash set, Rust's HashSet: unique keys compared with `==` and placed by
 // hash<K>.
 template<class K+>
@@ -6831,6 +7310,7 @@ class unordered_set
 
 public:
   using key_type = K;
+  using key_view_type = typename key_view<K>::type;
   using size_type = std::size_t;
 
   constexpr unordered_set() safe
@@ -6865,10 +7345,46 @@ public:
   bool contains(const self^, const K^ key) safe {
     return self->keys_.contains_key(key);
   }
+  // By what key_view<K> gives to stand for a key: a string_view or a string
+  // literal, for a string.
+  bool contains(const self^, key_view_type key) safe {
+    return self->keys_.contains_key(key);
+  }
 
   // Removes the key; false if it wasn't present.
   bool remove(self^, const K^ key) safe {
     return (mut self->keys_.remove(key)).is_some();
+  }
+  bool remove(self^, key_view_type key) safe {
+    return (mut self->keys_.remove(key)).is_some();
+  }
+
+  // Keeps the keys for which keep(key) holds, and drops the others (Rust's
+  // HashSet::retain).
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const K^ k) { requires safe(mut f(k)); }
+  {
+    mut self->keys_.retain([f = ^keep](const K^ k, present^ p) mutable safe -> bool {
+      return mut (*f)(k);
+    });
+  }
+
+  // Whether every key of this set is in other, the other way round, and
+  // whether the two have no key in common.
+  bool is_subset(const self^, const unordered_set^ other) safe {
+    if (self.size() > other.size()) return false;
+    for (const K^ k : self.iter())
+      if (!other.contains(k)) return false;
+    return true;
+  }
+  bool is_superset(const self^, const unordered_set^ other) safe {
+    return other.is_subset(self);
+  }
+  bool is_disjoint(const self^, const unordered_set^ other) safe {
+    for (const K^ k : self.iter())
+      if (other.contains(k)) return false;
+    return true;
   }
 
   // The keys, in an unspecified order.
@@ -6926,6 +7442,7 @@ class set
 {
 public:
   using key_type = K;
+  using key_view_type = typename key_view<K>::type;
   using size_type = std::size_t;
 
   constexpr set() safe
@@ -6952,21 +7469,57 @@ public:
 
   // Adds the key; false, dropping it, if an equivalent key was present.
   bool insert(self^, K key) safe {
-    size_type i = lower_bound(self->keys_.slice(), ^const key);
+    size_type i = self.first_not_before(^const key);
     if (i < self.size() && !detail::less_than<K>(^const key, ^const self->keys_[i])) return false;
     mut self->keys_.insert(i, rel key);
     return true;
   }
 
-  bool contains(const self^, const K^ key) safe {
-    return binary_search(self->keys_.slice(), key);
+  // Each lookup takes the key, or what key_view<K> gives to stand for one: a
+  // string_view or a string literal, for a string.
+  bool contains(const self^, const K^ key) safe { return self.find(key).is_some(); }
+  bool contains(const self^, key_view_type key) safe {
+    return self.find(^const key).is_some();
   }
 
   // Removes the key; false if it wasn't present.
-  bool remove(self^, const K^ key) safe {
-    size_type i = lower_bound(self->keys_.slice(), key);
-    if (i >= self.size() || detail::less_than<K>(key, ^const self->keys_[i])) return false;
-    K removed = mut self->keys_.remove(i);
+  bool remove(self^, const K^ key) safe { return self.remove_at(self.find(key)); }
+  bool remove(self^, key_view_type key) safe {
+    return self.remove_at(self.find(^const key));
+  }
+
+  // The position in slice() of the first key that is not less than key, and
+  // of the first that orders after it.
+  size_type lower_bound(const self^, const K^ key) safe { return self.first_not_before(key); }
+  size_type lower_bound(const self^, key_view_type key) safe {
+    return self.first_not_before(^const key);
+  }
+  size_type upper_bound(const self^, const K^ key) safe { return self.first_after(key); }
+  size_type upper_bound(const self^, key_view_type key) safe {
+    return self.first_after(^const key);
+  }
+
+  // Keeps the keys for which keep(key) holds, and drops the others (Rust's
+  // BTreeSet::retain).
+  template<class F>
+  void retain(self^, F keep) safe
+  requires requires(F f, const K^ k) { requires safe(mut f(k)); }
+  {
+    mut self->keys_.retain(rel keep);
+  }
+
+  // Whether every key of this set is in other, the other way round, and
+  // whether the two have no key in common.
+  bool is_subset(const self^, const set^ other) safe {
+    if (self.size() > other.size()) return false;
+    for (const K^ k : self.iter())
+      if (!other.contains(k)) return false;
+    return true;
+  }
+  bool is_superset(const self^, const set^ other) safe { return other.is_subset(self); }
+  bool is_disjoint(const self^, const set^ other) safe {
+    for (const K^ k : self.iter())
+      if (other.contains(k)) return false;
     return true;
   }
 
@@ -7000,6 +7553,43 @@ public:
   }
 
 private:
+  template<class Q>
+  size_type first_not_before(const self^, const Q^ key) safe {
+    size_type lo = 0;
+    size_type hi = self->keys_.size();
+    while (lo < hi) {
+      size_type mid = lo + (hi - lo) / 2;
+      if (detail::key_before<K, Q>(^const self->keys_[mid], key)) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  template<class Q>
+  size_type first_after(const self^, const Q^ key) safe {
+    size_type lo = 0;
+    size_type hi = self->keys_.size();
+    while (lo < hi) {
+      size_type mid = lo + (hi - lo) / 2;
+      if (detail::key_after<K, Q>(^const self->keys_[mid], key)) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  template<class Q>
+  optional<size_type> find(const self^, const Q^ key) safe {
+    size_type i = self.first_not_before(key);
+    if (i >= self.size() || detail::key_after<K, Q>(^const self->keys_[i], key)) return .none;
+    return .some(i);
+  }
+
+  bool remove_at(self^, optional<size_type> i) safe {
+    if (i.is_none()) return false;
+    K removed = mut self->keys_.remove(i.or_panic());
+    return true;
+  }
+
   vector<K> keys_;
 };
 
@@ -7021,6 +7611,67 @@ impl set<K>: make_iter {
     return (rel self).into_iter();
   }
 };
+
+// The keys in either set, in both, in a but not in b, and in exactly one of
+// them, as a new set (Rust's |, &, - and ^ on sets). A set changed in place
+// uses retain: `mut a.retain([b = ^const b](const K^ k) safe { return b->contains(k); })`.
+template<class K>
+set<K> set_union(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+{
+  set<K> out = cpy *a;
+  for (const K^ k : b.iter()) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K>
+set<K> set_intersection(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+{
+  set<K> out{};
+  for (const K^ k : a.iter()) if (b.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K>
+set<K> set_difference(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+{
+  set<K> out{};
+  for (const K^ k : a.iter()) if (!b.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K>
+set<K> set_symmetric_difference(const set<K>^ a, const set<K>^ b) safe requires(is_clone_v<K>)
+{
+  set<K> out = set_difference(a, b);
+  for (const K^ k : b.iter()) if (!a.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+
+template<class K>
+unordered_set<K> set_union(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+{
+  unordered_set<K> out = cpy *a;
+  for (const K^ k : b.iter()) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K>
+unordered_set<K> set_intersection(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+{
+  unordered_set<K> out{};
+  for (const K^ k : a.iter()) if (b.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K>
+unordered_set<K> set_difference(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+{
+  unordered_set<K> out{};
+  for (const K^ k : a.iter()) if (!b.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
+template<class K>
+unordered_set<K> set_symmetric_difference(const unordered_set<K>^ a, const unordered_set<K>^ b) safe requires(is_clone_v<K>)
+{
+  unordered_set<K> out = set_difference(a, b);
+  for (const K^ k : b.iter()) if (!a.contains(k)) mut out.insert(cpy *k);
+  return rel out;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // deque.h
@@ -7967,6 +8618,132 @@ template<hashable... Ts>
 impl tuple<Ts...> : hashable {
   std::size_t hash(const self^) safe override { return self.hash(); }
 };
+
+// The built-in tuples, such as (int, string), implement the same interfaces
+// when all of their elements do.
+namespace detail {
+
+// How two values compare when they need not be ordered, as NaN isn't.
+enum class partial : signed char { less = -1, equal = 0, greater = 1, unordered = 2 };
+
+template<class T>
+partial partial_compare(const T^ a, const T^ b) safe {
+  if constexpr (has_ordered_impl<T>)
+    return static_cast<partial>(impl<T, ordered>::cmp(a, b));
+  else {
+    if (*a < *b) return partial::less;
+    if (*b < *a) return partial::greater;
+    return equal_to<T>(a, b) ? partial::equal : partial::unordered;
+  }
+}
+
+template<class T>
+concept equality = has_equal_impl<T> || requires(const T^ a) { requires safe(*a == *a); };
+template<class T>
+concept orderable =
+    has_ordered_impl<T> || (equality<T> && requires(const T^ a) { requires safe(*a < *a); });
+
+template<class... Ts>
+bool tuple_equal(const (Ts...,)^ a, const (Ts...,)^ b) safe {
+  unsafe {
+    auto& [...x] = *a;
+    auto& [...y] = *b;
+    return (true && ... && equal_to<Ts>(^const x, ^const y));
+  }
+}
+
+// The first elements that differ decide.
+template<class... Ts>
+partial tuple_compare(const (Ts...,)^ a, const (Ts...,)^ b) safe {
+  partial result = partial::equal;
+  unsafe {
+    auto& [...x] = *a;
+    auto& [...y] = *b;
+    ((result == partial::equal
+          ? (void)(result = partial_compare<Ts>(^const x, ^const y))
+          : (void)0), ...);
+  }
+  return result;
+}
+
+template<class... Ts>
+std::size_t tuple_hash(const (Ts...,)^ a) safe {
+  std::size_t h = hash_mix(sizeof...(Ts));
+  unsafe {
+    auto& [...x] = *a;
+    ((h = hash_combine(h, impl<Ts, hashable>::hash(^const x))), ...);
+  }
+  return h;
+}
+
+template<class... Ts>
+(Ts...,) tuple_clone(const (Ts...,)^ a) safe {
+  unsafe {
+    auto& [...x] = *a;
+    return (impl<Ts, cloneable>::clone(^const x)...,);
+  }
+}
+
+} // namespace detail
+
+template<cloneable... Ts>
+impl (Ts...,) : cloneable {
+  (Ts...,) clone(const self^) safe override { return detail::tuple_clone<Ts...>(self); }
+};
+
+template<equal... Ts>
+impl (Ts...,) : equal {
+  bool eq(const self^, const (Ts...,)^ rhs) safe override {
+    return detail::tuple_equal<Ts...>(self, rhs);
+  }
+};
+
+template<ordered... Ts>
+impl (Ts...,) : ordered {
+  ordering cmp(const self^, const (Ts...,)^ rhs) safe override {
+    return static_cast<ordering>(detail::tuple_compare<Ts...>(self, rhs));
+  }
+};
+
+template<hashable... Ts>
+impl (Ts...,) : hashable {
+  std::size_t hash(const self^) safe override { return detail::tuple_hash<Ts...>(self); }
+};
+
+// The operators of the built-in tuples, for elements that have them. The
+// compiler looks for a tuple's operators here.
+template<class... Ts>
+bool operator==(const (Ts...,)^ a, const (Ts...,)^ b) safe
+requires(true && ... && detail::equality<Ts>)
+{
+  return detail::tuple_equal<Ts...>(a, b);
+}
+template<class... Ts>
+bool operator<(const (Ts...,)^ a, const (Ts...,)^ b) safe
+requires(true && ... && detail::orderable<Ts>)
+{
+  return detail::tuple_compare<Ts...>(a, b) == detail::partial::less;
+}
+template<class... Ts>
+bool operator>(const (Ts...,)^ a, const (Ts...,)^ b) safe
+requires(true && ... && detail::orderable<Ts>)
+{
+  return detail::tuple_compare<Ts...>(a, b) == detail::partial::greater;
+}
+template<class... Ts>
+bool operator<=(const (Ts...,)^ a, const (Ts...,)^ b) safe
+requires(true && ... && detail::orderable<Ts>)
+{
+  detail::partial c = detail::tuple_compare<Ts...>(a, b);
+  return c == detail::partial::less || c == detail::partial::equal;
+}
+template<class... Ts>
+bool operator>=(const (Ts...,)^ a, const (Ts...,)^ b) safe
+requires(true && ... && detail::orderable<Ts>)
+{
+  detail::partial c = detail::tuple_compare<Ts...>(a, b);
+  return c == detail::partial::greater || c == detail::partial::equal;
+}
 
 template<cloneable T1, cloneable T2>
 impl pair<T1, T2> : cloneable {
@@ -10112,6 +10889,33 @@ impl env_error : display {
   }
 };
 
+impl io_error : display {
+  void fmt(const self^, string^ out) safe override {
+    unsafe {
+      char buffer[256] = {};
+#if defined(_WIN32)
+      const char* text = ::strerror_s(buffer, sizeof(buffer), self->code) == 0 ? buffer : nullptr;
+#else
+      const char* text = detail::error_text(
+          ::strerror_r(self->code, buffer, sizeof(buffer)), buffer);
+#endif
+      if (text && *text) {
+        const [char; dyn]^ units = slice_from_raw_parts(text, std::strlen(text));
+        out.append(string_from_utf8_lossy(units));
+        return;
+      }
+    }
+    out.append("error ");
+    out.append(to_string(self->code));
+  }
+};
+
+impl io_error : error {
+  string message(const self^) safe override {
+    return display_string(self);
+  }
+};
+
 impl env_error : error {
   string message(const self^) safe override {
     return display_string(self);
@@ -10139,6 +10943,510 @@ inline expected<string, env_error> env_var(string_view name) safe {
 [[noreturn]] inline void exit(int status) noexcept safe {
   unsafe { std::exit(status); }
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// display of containers
+//
+// The containers, optional, expected, pair and the tuples implement display
+// when what they hold does, in the notation std::format uses for ranges and
+// tuples: [1, 2], {"key": 1}, (1, "text"). Text inside one is quoted, so that
+// ["a, b"] and ["a", "b"] differ. The text is for people; nothing reads it
+// back.
+
+namespace detail {
+
+inline void display_quoted(char32_t c, char32_t quote, string^ out) safe {
+  switch (c) {
+  case U'\n': out.append(string_view("\\n")); return;
+  case U'\r': out.append(string_view("\\r")); return;
+  case U'\t': out.append(string_view("\\t")); return;
+  case U'\\': out.append(string_view("\\\\")); return;
+  default: break;
+  }
+  if (c < 0x20 || c == 0x7F) {
+    const char32_t low = c % 16;
+    out.append(string_view("\\u{"));
+    if (c >= 16) out.push(U'0' + c / 16);
+    out.push(low < 10 ? U'0' + low : U'a' + (low - 10));
+    out.push(U'}');
+    return;
+  }
+  if (c == quote) out.push(U'\\');
+  out.push(c);
+}
+
+// An element as it is shown inside something else.
+template<class T>
+void display_item(const T^ x, string^ out) safe {
+  if constexpr (__is_same(T, string)) {
+    string_view text = x.str();
+    display_item(^const text, out);
+  } else if constexpr (__is_same(T, string_view)) {
+    out.push(U'"');
+    for (char32_t c : x->chars()) display_quoted(c, U'"', ^*out);
+    out.push(U'"');
+  } else if constexpr (__is_same(T, char)) {
+    out.push(U'\'');
+    display_quoted(static_cast<char32_t>(static_cast<unsigned char>(*x)), U'\'', ^*out);
+    out.push(U'\'');
+  } else if constexpr (__is_same(T, char32_t)) {
+    out.push(U'\'');
+    display_quoted(*x, U'\'', ^*out);
+    out.push(U'\'');
+  } else {
+    impl<T, display>::fmt(x, out);
+  }
+}
+
+template<class T>
+struct display_pointee { using type = void; };
+template<class T>
+struct display_pointee<const T^> { using type = T; };
+
+template<class T>
+void display_element(const T^ x, string^ out) safe {
+  using U = typename display_pointee<T>::type;
+  if constexpr (__is_same(U, void)) display_item<T>(x, out);
+  else display_element<U>(*x, out);
+}
+
+// The items of an iterator over shared borrows, between open and close.
+template<class T, class I>
+void display_items(I items, char32_t open, char32_t close, string^ out) safe {
+  out.push(open);
+  bool first = true;
+  while (true) {
+    optional<const T^> item = mut items.next();
+    if (item.is_none()) break;
+    if (!first) out.append(string_view(", "));
+    first = false;
+    display_element<T>(item.or_panic(), ^*out);
+  }
+  out.push(close);
+}
+
+template<class K, class V, class I>
+void display_entries(I entries, string^ out) safe {
+  out.push(U'{');
+  bool first = true;
+  while (true) {
+    optional<const map_entry<K, V>^> item = mut entries.next();
+    if (item.is_none()) break;
+    const map_entry<K, V>^ entry = item.or_panic();
+    if (!first) out.append(string_view(", "));
+    first = false;
+    display_element<K>(^const entry->key, ^*out);
+    out.append(string_view(": "));
+    display_element<V>(^const entry->value, ^*out);
+  }
+  out.push(U'}');
+}
+
+template<class T>
+void display_slice(const [T; dyn]^ s, string^ out) safe {
+  display_items<T>(slice_iterator<const T>(s), U'[', U']', out);
+}
+
+// A point and the digits of n / 10^places without the zeros at the end, or
+// nothing when n is zero.
+inline void append_fraction(std::int64_t n, std::size_t places, string^ out) safe {
+  if (n == 0) return;
+  while (n % 10 == 0) {
+    n /= 10;
+    --places;
+  }
+  string digits = to_string(n);
+  out.push(U'.');
+  for (std::size_t i = digits.size(); i < places; ++i) out.push(U'0');
+  out.append(digits.str());
+}
+
+template<class T>
+void display_next(const T^ x, bool^ first, string^ out) safe {
+  if (!*first) out.append(string_view(", "));
+  *first = false;
+  display_element<T>(x, out);
+}
+
+template<class... Ts>
+void display_tuple(const (Ts...,)^ t, string^ out) safe {
+  out.push(U'(');
+  bool first = true;
+  unsafe {
+    auto& [...x] = *t;
+    (display_next<Ts>(^const x, ^first, ^*out), ...);
+  }
+  if (sizeof...(Ts) == 1) out.push(U',');
+  out.push(U')');
+}
+
+} // namespace detail
+
+template<display T, std::size_t N>
+impl [T; N] : display {
+  void fmt(const self^, string^ out) safe override { detail::display_slice<T>(self, out); }
+};
+
+template<display T>
+impl vector<T> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_slice<T>(self.slice(), out);
+  }
+};
+
+template<display T>
+impl deque<T> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_items<T>(self.iter(), U'[', U']', out);
+  }
+};
+
+template<display K>
+impl set<K> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_items<K>(self.iter(), U'{', U'}', out);
+  }
+};
+
+template<display K>
+impl unordered_set<K> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_items<K>(self.iter(), U'{', U'}', out);
+  }
+};
+
+template<display K, display V>
+impl map<K, V> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_entries<K, V>(self.iter(), out);
+  }
+};
+
+template<display K, display V>
+impl unordered_map<K, V> : display {
+  void fmt(const self^, string^ out) safe override {
+    detail::display_entries<K, V>(self.iter(), out);
+  }
+};
+
+template<display T1, display T2>
+impl pair<T1, T2> : display {
+  void fmt(const self^, string^ out) safe override {
+    out.push(U'(');
+    detail::display_element<T1>(^const self->first, ^*out);
+    out.append(string_view(", "));
+    detail::display_element<T2>(^const self->second, ^*out);
+    out.push(U')');
+  }
+};
+
+template<display... Ts>
+impl (Ts...,) : display {
+  void fmt(const self^, string^ out) safe override { detail::display_tuple<Ts...>(self, out); }
+};
+
+// some(value) or none.
+template<display T>
+impl optional<T> : display {
+  void fmt(const self^, string^ out) safe override {
+    match (*self) {
+      .some(^const x) => {
+        out.append(string_view("some("));
+        detail::display_element<T>(x, ^*out);
+        out.push(U')');
+      }
+      .none => out.append(string_view("none"));
+    };
+  }
+};
+
+// ok(value) or err(error).
+template<display T, display E>
+impl expected<T, E> : display {
+  void fmt(const self^, string^ out) safe override {
+    match (*self) {
+      .ok(^const x) => {
+        out.append(string_view("ok("));
+        detail::display_element<T>(x, ^*out);
+        out.push(U')');
+      }
+      .err(^const e) => {
+        out.append(string_view("err("));
+        detail::display_element<E>(e, ^*out);
+        out.push(U')');
+      }
+    };
+  }
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// calendar.h
+
+namespace chrono {
+
+enum class weekday : unsigned char {
+  sunday, monday, tuesday, wednesday, thursday, friday, saturday,
+};
+
+// A date and a time of day in UTC, in the calendar in use today, which it
+// also applies to the years before that calendar was introduced. The members
+// can be set to anything; is_valid says whether they name a time.
+struct date_time
+{
+  std::int32_t year;
+  std::int32_t month = 1;      // 1 to 12
+  std::int32_t day = 1;        // 1 to 31
+  std::int32_t hour = 0;       // 0 to 23
+  std::int32_t minute = 0;     // 0 to 59
+  std::int32_t second = 0;     // 0 to 59: the system's clock has no leap seconds
+  std::int32_t nanosecond = 0; // 0 to 999'999'999
+
+  static constexpr bool is_leap_year(std::int32_t y) noexcept safe {
+    return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+  }
+
+  // Zero for a month that isn't one.
+  static constexpr std::int32_t days_in_month(std::int32_t y, std::int32_t m) noexcept safe {
+    if (m < 1 || m > 12) return 0;
+    if (m == 2) return is_leap_year(y) ? 29 : 28;
+    return m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31;
+  }
+
+  constexpr bool is_valid(self) noexcept safe {
+    return self.day >= 1 && self.day <= days_in_month(self.year, self.month) &&
+           self.hour >= 0 && self.hour < 24 && self.minute >= 0 && self.minute < 60 &&
+           self.second >= 0 && self.second < 60 && self.nanosecond >= 0 &&
+           self.nanosecond < 1000000000;
+  }
+
+  bool operator==(self, date_time rhs) noexcept safe { return self.cmp(rhs) == ordering::equal; }
+  bool operator<(self, date_time rhs) noexcept safe { return self.cmp(rhs) == ordering::less; }
+  bool operator<=(self, date_time rhs) noexcept safe { return self.cmp(rhs) != ordering::greater; }
+  bool operator>(self, date_time rhs) noexcept safe { return self.cmp(rhs) == ordering::greater; }
+  bool operator>=(self, date_time rhs) noexcept safe { return self.cmp(rhs) != ordering::less; }
+
+  ordering cmp(self, date_time rhs) noexcept safe {
+    [std::int32_t; 7] a { self.year, self.month, self.day, self.hour, self.minute, self.second, self.nanosecond };
+    [std::int32_t; 7] b { rhs.year, rhs.month, rhs.day, rhs.hour, rhs.minute, rhs.second, rhs.nanosecond };
+    for (std::size_t i = 0; i < 7; ++i) {
+      if (a[i] < b[i]) return ordering::less;
+      if (a[i] > b[i]) return ordering::greater;
+    }
+    return ordering::equal;
+  }
+};
+
+namespace detail {
+
+// Days from 1970-01-01 to the date and back, after Howard Hinnant's
+// "chrono-Compatible Low-Level Date Algorithms": the year is counted from
+// March, so that a leap day is its last, in eras of 400 years.
+constexpr std::int64_t days_from_date(std::int64_t y, std::int64_t m, std::int64_t d) noexcept safe {
+  if (m <= 2) --y;
+  std::int64_t era = (y >= 0 ? y : y - 399) / 400;
+  std::int64_t year_of_era = y - era * 400;
+  std::int64_t day_of_year = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+  std::int64_t day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+  return era * 146097 + day_of_era - 719468;
+}
+
+constexpr date_time date_from_days(std::int64_t days) noexcept safe {
+  days += 719468;
+  std::int64_t era = (days >= 0 ? days : days - 146096) / 146097;
+  std::int64_t day_of_era = days - era * 146097;
+  std::int64_t year_of_era =
+      (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+  std::int64_t day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+  std::int64_t mp = (5 * day_of_year + 2) / 153;
+  std::int64_t month = mp < 10 ? mp + 3 : mp - 9;
+  date_time out{static_cast<std::int32_t>(year_of_era + era * 400 + (month <= 2 ? 1 : 0))};
+  out.month = static_cast<std::int32_t>(month);
+  out.day = static_cast<std::int32_t>(day_of_year - (153 * mp + 2) / 5 + 1);
+  return out;
+}
+
+inline void append_digits(std::int64_t n, std::size_t width, string^ out) safe {
+  string digits = to_string(n);
+  for (std::size_t i = digits.size(); i < width; ++i) out.push(U'0');
+  out.append(digits.str());
+}
+
+} // namespace detail
+
+// The date and time in UTC of a point of the system clock.
+inline date_time to_utc(time_point<system_clock> t) noexcept safe {
+  const std::int64_t day_ns = 86400000000000;
+  std::int64_t ns = t.time_since_epoch().count();
+  std::int64_t days = ns / day_ns;
+  std::int64_t rest = ns % day_ns;
+  if (rest < 0) {
+    rest += day_ns;
+    --days;
+  }
+  date_time out = detail::date_from_days(days);
+  out.nanosecond = static_cast<std::int32_t>(rest % 1000000000);
+  std::int64_t seconds = rest / 1000000000;
+  out.hour = static_cast<std::int32_t>(seconds / 3600);
+  out.minute = static_cast<std::int32_t>(seconds / 60 % 60);
+  out.second = static_cast<std::int32_t>(seconds % 60);
+  return out;
+}
+
+// The point of the system clock at a date and time in UTC: none if it isn't
+// valid, or is outside the years 1677 to 2262 that a time_point can hold.
+inline optional<time_point<system_clock>> from_utc(date_time d) noexcept safe {
+  if (!d.is_valid()) return .none;
+  std::int64_t seconds = detail::days_from_date(d.year, d.month, d.day) * 86400 +
+                         d.hour * 3600 + d.minute * 60 + d.second;
+  std::int64_t nanoseconds = d.nanosecond;
+  // Counted from the end of the second for a time before the epoch, so that
+  // the first time a duration can hold is reached without overflow.
+  if (seconds < 0 && nanoseconds > 0) {
+    ++seconds;
+    nanoseconds -= 1000000000;
+  }
+  std::int64_t ns = 0;
+  unsafe {
+    bool bad = __builtin_mul_overflow(seconds, std::int64_t(1000000000), &ns) ||
+               __builtin_add_overflow(ns, nanoseconds, &ns);
+  }
+  if (bad) return .none;
+  return .some(time_point<system_clock>(duration(ns)));
+}
+
+// The day of the week of a date, for a valid one.
+inline weekday weekday_of(date_time d) noexcept safe {
+  std::int64_t days = detail::days_from_date(d.year, d.month, d.day);
+  std::int64_t n = (days % 7 + 11) % 7;
+  return static_cast<weekday>(static_cast<unsigned char>(n));
+}
+
+// Reads a date and time as RFC 3339 writes it: 2026-12-24T10:30:00Z, with an
+// optional fraction of a second, of which nine digits count, and Z or an
+// offset such as +01:00, which is taken off to give UTC. A space or a small
+// letter t may separate the two. None for anything else, a leap second
+// included.
+inline optional<time_point<system_clock>> parse_utc(string_view text) safe {
+  const [char; dyn]^ s = text.slice();
+  std::size_t n = text.size();
+  auto digits = [s, n](std::size_t at, std::size_t count) safe -> std::int32_t {
+    std::int32_t value = 0;
+    if (at + count > n) return -1;
+    for (std::size_t i = at; i < at + count; ++i) {
+      if (s[i] < '0' || s[i] > '9') return -1;
+      value = value * 10 + (s[i] - '0');
+    }
+    return value;
+  };
+  if (n < 20) return .none;
+  if (s[4] != '-' || s[7] != '-' || s[13] != ':' || s[16] != ':' ||
+      (s[10] != 'T' && s[10] != 't' && s[10] != ' '))
+    return .none;
+  date_time d{digits(0, 4)};
+  if (d.year < 0) return .none;
+  d.month = digits(5, 2);
+  d.day = digits(8, 2);
+  d.hour = digits(11, 2);
+  d.minute = digits(14, 2);
+  d.second = digits(17, 2);
+  std::size_t i = 19;
+  if (s[i] == '.') {
+    ++i;
+    std::size_t start = i;
+    std::int32_t unit = 100000000;
+    while (i < n && s[i] >= '0' && s[i] <= '9') {
+      d.nanosecond += (s[i] - '0') * unit;
+      unit /= 10;
+      ++i;
+    }
+    if (i == start) return .none;
+  }
+  if (i >= n) return .none;
+  std::int64_t offset = 0;
+  if (s[i] == 'Z' || s[i] == 'z') {
+    if (i + 1 != n) return .none;
+  } else {
+    if ((s[i] != '+' && s[i] != '-') || i + 6 != n || s[i + 3] != ':') return .none;
+    std::int32_t h = digits(i + 1, 2);
+    std::int32_t m = digits(i + 4, 2);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return .none;
+    offset = h * 60 + m;
+    if (s[i] == '-') offset = -offset;
+  }
+  optional<time_point<system_clock>> local = from_utc(d);
+  if (local.is_none() || offset == 0) return local;
+  std::int64_t ns = local.or_panic().time_since_epoch().count();
+  unsafe { bool bad = __builtin_sub_overflow(ns, offset * 60000000000, &ns); }
+  if (bad) return .none;
+  return .some(time_point<system_clock>(duration(ns)));
+}
+
+} // namespace chrono
+
+// As RFC 3339 writes it, 2026-12-24T10:30:00Z, with as many digits of a
+// fraction as it has.
+impl chrono::date_time : display {
+  void fmt(const self^, string^ out) safe override {
+    std::int64_t year = self->year;
+    if (year < 0) {
+      out.push(U'-');
+      year = -year;
+    }
+    chrono::detail::append_digits(year, 4, ^*out);
+    out.push(U'-');
+    chrono::detail::append_digits(self->month, 2, ^*out);
+    out.push(U'-');
+    chrono::detail::append_digits(self->day, 2, ^*out);
+    out.push(U'T');
+    chrono::detail::append_digits(self->hour, 2, ^*out);
+    out.push(U':');
+    chrono::detail::append_digits(self->minute, 2, ^*out);
+    out.push(U':');
+    chrono::detail::append_digits(self->second, 2, ^*out);
+    detail::append_fraction(self->nanosecond, 9, ^*out);
+    out.push(U'Z');
+  }
+};
+
+impl chrono::time_point<chrono::system_clock> : display {
+  void fmt(const self^, string^ out) safe override {
+    chrono::date_time d = chrono::to_utc(*self);
+    impl<chrono::date_time, display>::fmt(^const d, out);
+  }
+};
+
+impl chrono::weekday : display {
+  void fmt(const self^, string^ out) safe override {
+    [string_view; 7] names { "Sunday", "Monday", "Tuesday", "Wednesday",
+                             "Thursday", "Friday", "Saturday" };
+    std::size_t i = static_cast<std::size_t>(*self);
+    out.append(i < 7 ? names[i] : string_view("not a weekday"));
+  }
+};
+
+// The number and the largest unit it is at least one of, exactly: 1.5s, 20ms,
+// 100ns (as Rust's Duration prints).
+impl chrono::duration : display {
+  void fmt(const self^, string^ out) safe override {
+    std::int64_t ns = self->count();
+    // The magnitude of the lowest value doesn't fit an int64_t.
+    std::uint64_t n = static_cast<std::uint64_t>(ns);
+    if (ns < 0) {
+      out.push(U'-');
+      n = 0 - n;
+    }
+    std::uint64_t unit = 1;
+    std::size_t places = 0;
+    string_view name = "ns";
+    if (n >= 1000000000) { unit = 1000000000; places = 9; name = "s"; }
+    else if (n >= 1000000) { unit = 1000000; places = 6; name = "ms"; }
+    else if (n >= 1000) { unit = 1000; places = 3; name = "µs"; }
+    string whole = to_string(n / unit);
+    out.append(whole.str());
+    detail::append_fraction(static_cast<std::int64_t>(n % unit), places, ^*out);
+    out.append(name);
+  }
+};
 
 } // namespace std2
 

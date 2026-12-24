@@ -1630,7 +1630,7 @@ class thread
     unsafe { box<(F, (Args...,))> p = p_tup; }
 
     auto tup = p rel.into_inner();
-    mut tup.0 rel.(rel tup.1.[:] ...);
+    mut tup.0(rel tup.1.[:] ...);
   }
 
   // Scoped threads: each function or item runs on a thread of its own, and
