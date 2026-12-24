@@ -69,3 +69,20 @@ func.func @scalable_transpose_store(%vec: vector<4x[4]xf32>, %A: tensor<?x?xf32>
   %result = vector.transfer_write %transpose, %A[%base1, %base2] {in_bounds = [true, true]} : vector<[4]x4xf32>,  tensor<?x?xf32>
   return %result : tensor<?x?xf32>
 }
+
+// -----
+
+// CHECK-LABEL: func @masked_scalable_transpose_store
+//  CHECK-SAME: %[[TENSOR:[a-z0-9]+]]: tensor<?x?xf32>, %{{.*}}: index, %{{.*}}: index, %[[A:.*]]: index, %[[B:.*]]: index)
+//       CHECK: %[[UB:.*]] = arith.minsi %[[A]], %{{.*}} : index
+//       CHECK: %[[SLICE_MASK:.*]] = vector.create_mask %[[B]] : vector<4xi1>
+//       CHECK: %[[RESULT:.*]] = scf.for {{.*}} to %[[UB]] {{.*}} iter_args(%[[ITER_ARG:.*]] = %[[TENSOR]]) -> (tensor<?x?xf32>)
+//       CHECK:   %[[WRITE_SLICE:.*]] = vector.mask %[[SLICE_MASK]] { vector.transfer_write %{{.*}}, %[[ITER_ARG]][{{.*}}] {{.*}} : vector<4xf32>, tensor<?x?xf32> } : vector<4xi1> -> tensor<?x?xf32>
+//       CHECK:   scf.yield %[[WRITE_SLICE]]
+//       CHECK: return %[[RESULT]]
+func.func @masked_scalable_transpose_store(%vec: vector<4x[4]xf32>, %A: tensor<?x?xf32>, %base1: index, %base2: index, %a: index, %b: index) -> tensor<?x?xf32> {
+  %transpose = vector.transpose %vec, [1, 0] : vector<4x[4]xf32> to vector<[4]x4xf32>
+  %mask = vector.create_mask %a, %b : vector<[4]x4xi1>
+  %result = vector.mask %mask { vector.transfer_write %transpose, %A[%base1, %base2] {in_bounds = [true, true]} : vector<[4]x4xf32>, tensor<?x?xf32> } : vector<[4]x4xi1> -> tensor<?x?xf32>
+  return %result : tensor<?x?xf32>
+}
