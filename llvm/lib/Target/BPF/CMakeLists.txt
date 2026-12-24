@@ -46,6 +46,7 @@ add_llvm_target(BPFCodeGen
   BPFTargetLoweringObjectFile.cpp
   BPFTargetMachine.cpp
   BPFUnwind.cpp
+  BPFMIForwardReloads.cpp
   BPFMIPeephole.cpp
   BPFMIChecking.cpp
   BPFMISimplifyPatchable.cpp
