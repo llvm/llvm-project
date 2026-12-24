@@ -1057,3 +1057,24 @@ gpu.module @test {
     gpu.return
   }
 }
+
+// -----
+
+// The convert_layout slices carry only inst_data. The target takes its lanes from
+// the consumer, whose slice is on the other dim, and the input takes them from the
+// target.
+gpu.module @test {
+// CHECK-LABEL: func.func @convert_layout_completes_slice_lanes(
+// CHECK: xegpu.convert_layout
+// CHECK-SAME: input_layout = #xegpu.slice<#xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1], order = [1, 0]>, dims = [1]>
+// CHECK-SAME: target_layout = #xegpu.slice<#xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1], order = [1, 0]>, dims = [1]>
+func.func @convert_layout_completes_slice_lanes(%arg0: vector<16xf32>, %arg1: memref<16x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %0 = xegpu.convert_layout %arg0 <{input_layout = #xegpu.slice<#xegpu.layout<inst_data = [1, 16]>, dims = [1]>, target_layout = #xegpu.slice<#xegpu.layout<inst_data = [8, 16]>, dims = [1]>}> : vector<16xf32>
+  %1 = vector.broadcast %0 : vector<16xf32> to vector<16x16xf32>
+  %2 = vector.transpose %1, [1, 0] : vector<16x16xf32> to vector<16x16xf32>
+  %3 = xegpu.create_nd_tdesc %arg1 : memref<16x16xf32> -> !xegpu.tensor_desc<16x16xf32>
+  xegpu.store_nd %2, %3[%c0, %c0] <{layout = #xegpu.layout<inst_data = [8, 16]>}> : vector<16x16xf32>, !xegpu.tensor_desc<16x16xf32>
+  return
+}
+}

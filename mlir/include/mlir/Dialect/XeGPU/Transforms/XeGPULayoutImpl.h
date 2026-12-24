@@ -34,8 +34,7 @@ class TensorDescType;
 
 namespace xegpu {
 LogicalResult propagateLayouts(OpBuilder &builder, Operation *target,
-                               LayoutKind layoutKind, unsigned indexBitWidth,
-                               bool printOnly = false);
+                               LayoutKind layoutKind, bool printOnly = false);
 
 LogicalResult resolveLayoutConflicts(Operation *target);
 
@@ -365,8 +364,7 @@ setupShapeCastResultLayout(LayoutKind layoutKind, VectorType srcVectorTy,
                            DistributeLayoutAttr consumerLayout);
 
 /// Sets up the result layout for an insert strided slice operation.
-/// Creates a result layout based on the specified layout kind (InstData or
-/// Lane).
+/// Creates a result layout for the InstData kind.
 DistributeLayoutAttr setupInsertStridedSliceResultLayout(
     LayoutKind layoutKind, VectorType srcVectorTy, VectorType resVectorTy,
     DistributeLayoutAttr consumerLayout, const uArch::uArch *uArch);
@@ -404,6 +402,13 @@ DistributeLayoutAttr setupStoreMatrixAnchorLayout(LayoutKind layoutKind,
                                                   int contigChunkSize,
                                                   int numSg,
                                                   const uArch::uArch *uArch);
+
+/// Fills the lane_layout, lane_data and order that `layout` is missing from
+/// `reference`, a layout of the same value. Either may be a slice. Returns
+/// `layout` unchanged if it already has lane fields, if `reference` has none,
+/// or if they do not fit the inst_data of a slice `layout`.
+DistributeLayoutAttr completeLaneFieldsFrom(DistributeLayoutAttr layout,
+                                            DistributeLayoutAttr reference);
 
 /// If the consumer layout has only inst_data (no lane_layout/lane_data),
 /// completes it by running the corresponding scatter-style Lane-kind setup
@@ -498,8 +503,8 @@ setupDpasLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
 ///     K dim broadcast (each subgroup holds the full K extent).
 ///   - InstData: A / B take the C/D M / N inst_data and the uArch K; the
 ///     result carries only inst_data (see completeDpasLaneLayoutFromInstData).
-///   - Lane: A / B use the default DPAS lane layouts; the C/D lane layout
-///     must be the native one.
+///     If C/D has only lane fields, A / B use the default DPAS layouts and the
+///     C/D lane layout must be the native one.
 /// Returns nullopt if the C/D layout cannot be realized by DPAS.
 std::optional<std::pair<DistributeLayoutAttr, DistributeLayoutAttr>>
 inferDpasABLayoutsFromCD(LayoutKind layoutKind, DistributeLayoutAttr cdLayout,
@@ -524,6 +529,26 @@ setupDpasMxLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
 std::optional<std::tuple<DistributeLayoutAttr, DistributeLayoutAttr,
                          DistributeLayoutAttr>>
 completeDpasLaneLayoutFromInstData(DistributeLayoutAttr aLayout,
+                                   DistributeLayoutAttr bLayout,
+                                   DistributeLayoutAttr cdLayout,
+                                   VectorType aTy, VectorType bTy,
+                                   VectorType cdTy, const uArch::uArch *uArch);
+
+/// Completes a user-provided anchor that has only lane fields with an inst_data
+/// that fits them: the largest block `blockIOInstruction` supports, or, for the
+/// scatter-style ops (null `blockIOInstruction`), what the lanes hold. If there
+/// is none, the whole op becomes one instruction tile. The lane fields are
+/// never changed.
+DistributeLayoutAttr completeInstDataFromLaneLayout(
+    DistributeLayoutAttr layout, ArrayRef<int64_t> dataShape, Type elemTy,
+    const xegpu::uArch::BlockIOInstructionInterface *blockIOInstruction);
+
+/// Like completeInstDataFromLaneLayout, but for the DPAS A/B/C-D anchors.
+/// Anchors that already have inst_data are kept. Returns nullopt if the uArch
+/// supports no matmul on the operand types.
+std::optional<std::tuple<DistributeLayoutAttr, DistributeLayoutAttr,
+                         DistributeLayoutAttr>>
+completeDpasInstDataFromLaneLayout(DistributeLayoutAttr aLayout,
                                    DistributeLayoutAttr bLayout,
                                    DistributeLayoutAttr cdLayout,
                                    VectorType aTy, VectorType bTy,

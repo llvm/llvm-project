@@ -155,3 +155,37 @@ gpu.func @extract_slice_layout(%arg0: memref<32x64xf32>) {
   gpu.return
 }
 }
+
+// -----
+// The scalar accumulator of a reduction passes the layout on to the reduction
+// that produces it.
+gpu.module @test_scalar_reduction_chain {
+// CHECK-LABEL: gpu.func @scalar_reduction_chain
+// CHECK: %[[RED:.*]] = vector.multi_reduction <add>, %{{.*}}, %{{.*}} {
+// CHECK-SAME: layout_operand_0 = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+// CHECK-SAME: layout_result_0 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0, 1]>
+// CHECK: vector.multi_reduction <add>, %{{.*}}, %[[RED]] {
+// CHECK-SAME: layout_operand_1 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0, 1]>
+gpu.func @scalar_reduction_chain(%arg0: vector<1x16xf32>, %arg1: f32) {
+  %0 = vector.multi_reduction <add>, %arg0, %arg1 [0, 1] : vector<1x16xf32> to f32
+  %1 = vector.multi_reduction <add>, %arg0, %0 [0, 1] : vector<1x16xf32> to f32
+  %2 = xegpu.convert_layout %1 <{input_layout = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0, 1]>, target_layout = #xegpu.slice<#xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, dims = [0, 1]>}> : f32
+  gpu.return
+}
+}
+
+// -----
+// The shape_cast source is sliced on dim 1, although the reduction that produces
+// it reduces dim 0: either unit dim may be the expanded one.
+gpu.module @test_reduction_unit_dim {
+// CHECK-LABEL: gpu.func @reduction_unit_dim
+// CHECK: vector.multi_reduction <add>, %{{.*}}, %{{.*}} {
+// CHECK-SAME: layout_operand_0 = #xegpu.layout<lane_layout = [1, 1, 16], lane_data = [1, 1, 1], order = [2, 0, 1]>
+// CHECK-SAME: layout_result_0 = #xegpu.slice<#xegpu.layout<lane_layout = [1, 1, 16], lane_data = [1, 1, 1], order = [2, 0, 1]>, dims = [0]>
+gpu.func @reduction_unit_dim(%arg0: vector<1x1x16xf32>, %arg1: vector<1x16xf32>) {
+  %0 = vector.multi_reduction <add>, %arg0, %arg1 [0] : vector<1x1x16xf32> to vector<1x16xf32>
+  %1 = vector.shape_cast %0 : vector<1x16xf32> to vector<1x1x16xf32>
+  %2 = xegpu.convert_layout %1 <{target_layout = #xegpu.layout<lane_layout = [1, 1, 16], lane_data = [1, 1, 1]>}> : vector<1x1x16xf32>
+  gpu.return
+}
+}

@@ -255,6 +255,9 @@ private:
 
   bool hasParamsOfLayoutKind(xegpu::DistributeLayoutAttr anchorLayout);
 
+  // Whether inst_data propagation has to fit lanes the user specified.
+  bool hasOnlyLaneParams(xegpu::DistributeLayoutAttr anchorLayout);
+
   // Whether subgroup propagation has to fit inst_data the user specified.
   bool hasUserInstData(xegpu::DistributeLayoutAttr anchorLayout);
 
@@ -358,15 +361,18 @@ bool LayoutPropagation::hasParamsOfLayoutKind(
   if (layoutKind == xegpu::LayoutKind::InstData) {
     return !(anchorLayout.getEffectiveInstDataAsInt().empty());
   }
-  if (layoutKind == xegpu::LayoutKind::Lane) {
-    return !(anchorLayout.getEffectiveLaneLayoutAsInt().empty() ||
-             anchorLayout.getEffectiveLaneDataAsInt().empty());
-  }
   if (layoutKind == xegpu::LayoutKind::Subgroup) {
     return !(anchorLayout.getEffectiveSgLayoutAsInt().empty() ||
              anchorLayout.getEffectiveSgDataAsInt().empty());
   }
   return false;
+}
+
+bool LayoutPropagation::hasOnlyLaneParams(
+    xegpu::DistributeLayoutAttr anchorLayout) {
+  return layoutKind == xegpu::LayoutKind::InstData && anchorLayout &&
+         anchorLayout.getEffectiveInstDataAsInt().empty() &&
+         !anchorLayout.getEffectiveLaneLayoutAsInt().empty();
 }
 
 bool LayoutPropagation::hasUserInstData(
@@ -444,6 +450,15 @@ void LayoutPropagation::visitPrefetchNdOp(xegpu::PrefetchNdOp prefetch,
   if (!uArch)
     return;
   xegpu::DistributeLayoutAttr anchorLayout = prefetch.getLayoutAttr();
+  if (hasOnlyLaneParams(anchorLayout)) {
+    anchorLayout = xegpu::completeInstDataFromLaneLayout(
+        anchorLayout, prefetch.getTensorDescType().getShape(),
+        prefetch.getTensorDescType().getElementType(),
+        dyn_cast<xegpu::uArch::Subgroup2DBlockPrefetchInstruction>(
+            uArch->getInstruction(
+                xegpu::uArch::InstructionKind::Subgroup2DBlockPrefetch)));
+    anchorLayouts.emplace_back(prefetch.getLayoutAttrName(), anchorLayout);
+  }
   if (hasParamsOfLayoutKind(anchorLayout)) {
     prefetchLayout = anchorLayout;
     if (layoutKind == xegpu::LayoutKind::InstData) {
@@ -662,7 +677,8 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
   VectorType cdTy = dpas.getResultType();
 
   xegpu::DistributeLayoutAttr anchorLayoutCD = dpas.getLayoutCdAttr();
-  if (hasParamsOfLayoutKind(anchorLayoutCD)) {
+  bool hasUserLanes = hasOnlyLaneParams(anchorLayoutCD);
+  if (hasUserLanes || hasParamsOfLayoutKind(anchorLayoutCD)) {
     xegpu::DistributeLayoutAttr anchorLayoutA = dpas.getLayoutAAttr();
     xegpu::DistributeLayoutAttr anchorLayoutB = dpas.getLayoutBAttr();
     // Only layout_cd is specified: derive the A and B layouts from it.
@@ -678,6 +694,19 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
       anchorLayouts.emplace_back(dpas.getLayoutAAttrName(), anchorLayoutA);
       anchorLayouts.emplace_back(dpas.getLayoutBAttrName(), anchorLayoutB);
     }
+    if (hasUserLanes) {
+      auto completed = xegpu::completeDpasInstDataFromLaneLayout(
+          anchorLayoutA, anchorLayoutB, anchorLayoutCD, aTy, bTy, cdTy, uArch);
+      if (!completed) {
+        markFailure(dpas,
+                    "Failed to identify inst_data for the specified lanes.");
+        return;
+      }
+      std::tie(anchorLayoutA, anchorLayoutB, anchorLayoutCD) = *completed;
+      anchorLayouts.emplace_back(dpas.getLayoutAAttrName(), anchorLayoutA);
+      anchorLayouts.emplace_back(dpas.getLayoutBAttrName(), anchorLayoutB);
+      anchorLayouts.emplace_back(dpas.getLayoutCdAttrName(), anchorLayoutCD);
+    }
     if (!hasParamsOfLayoutKind(anchorLayoutA) ||
         !hasParamsOfLayoutKind(anchorLayoutB)) {
       StringRef fields = layoutKind == xegpu::LayoutKind::Subgroup
@@ -692,7 +721,7 @@ void LayoutPropagation::visitDpasOp(xegpu::DpasOp dpas, LayoutsMutRef operands,
     dpasALayout = anchorLayoutA;
     dpasBLayout = anchorLayoutB;
     dpasCDLayout = anchorLayoutCD;
-    if (layoutKind == xegpu::LayoutKind::InstData) {
+    if (layoutKind == xegpu::LayoutKind::InstData && !hasUserLanes) {
       auto completed = xegpu::completeDpasLaneLayoutFromInstData(
           anchorLayoutA, anchorLayoutB, anchorLayoutCD, aTy, bTy, cdTy, uArch);
       if (!completed) {
@@ -782,6 +811,23 @@ void LayoutPropagation::visitDpasMxOp(xegpu::DpasMxOp dpasMx,
   if (scaleB)
     bScaleTy = dyn_cast<VectorType>(scaleB.getType());
 
+  bool hasUserLanes = hasOnlyLaneParams(anchorLayoutA) &&
+                      hasOnlyLaneParams(anchorLayoutB) &&
+                      hasOnlyLaneParams(anchorLayoutCD);
+  if (hasUserLanes) {
+    auto completed = xegpu::completeDpasInstDataFromLaneLayout(
+        anchorLayoutA, anchorLayoutB, anchorLayoutCD, aTy, bTy, cdTy, uArch);
+    if (!completed) {
+      markFailure(dpasMx,
+                  "Failed to identify inst_data for the specified lanes.");
+      return;
+    }
+    std::tie(anchorLayoutA, anchorLayoutB, anchorLayoutCD) = *completed;
+    anchorLayouts.emplace_back(dpasMx.getLayoutAAttrName(), anchorLayoutA);
+    anchorLayouts.emplace_back(dpasMx.getLayoutBAttrName(), anchorLayoutB);
+    anchorLayouts.emplace_back(dpasMx.getLayoutCdAttrName(), anchorLayoutCD);
+  }
+
   // Check if all layouts are already set
   if (anchorLayoutA && anchorLayoutB && anchorLayoutCD &&
       hasParamsOfLayoutKind(anchorLayoutA) &&
@@ -796,12 +842,28 @@ void LayoutPropagation::visitDpasMxOp(xegpu::DpasMxOp dpasMx,
         dpasMx.getLayoutAScaleAttr();
     xegpu::DistributeLayoutAttr anchorLayoutBScale =
         dpasMx.getLayoutBScaleAttr();
+    // The scales are loaded like scatter data: their tile is what the lanes
+    // hold.
+    if (aScaleTy && hasOnlyLaneParams(anchorLayoutAScale)) {
+      anchorLayoutAScale = xegpu::completeInstDataFromLaneLayout(
+          anchorLayoutAScale, aScaleTy.getShape(), aScaleTy.getElementType(),
+          /*blockIOInstruction=*/nullptr);
+      anchorLayouts.emplace_back(dpasMx.getLayoutAScaleAttrName(),
+                                 anchorLayoutAScale);
+    }
+    if (bScaleTy && hasOnlyLaneParams(anchorLayoutBScale)) {
+      anchorLayoutBScale = xegpu::completeInstDataFromLaneLayout(
+          anchorLayoutBScale, bScaleTy.getShape(), bScaleTy.getElementType(),
+          /*blockIOInstruction=*/nullptr);
+      anchorLayouts.emplace_back(dpasMx.getLayoutBScaleAttrName(),
+                                 anchorLayoutBScale);
+    }
     if (anchorLayoutAScale)
       dpasMxAScaleLayout = anchorLayoutAScale;
     if (anchorLayoutBScale)
       dpasMxBScaleLayout = anchorLayoutBScale;
 
-    if (layoutKind == xegpu::LayoutKind::InstData) {
+    if (layoutKind == xegpu::LayoutKind::InstData && !hasUserLanes) {
       auto completed = xegpu::completeDpasMxLaneLayoutFromInstData(
           anchorLayoutA, anchorLayoutB, anchorLayoutCD, aTy, bTy, cdTy,
           aScaleTy, bScaleTy, uArch);
@@ -908,6 +970,15 @@ void LayoutPropagation::visitStoreNdOp(xegpu::StoreNdOp store,
   if (!uArch)
     return;
   xegpu::DistributeLayoutAttr anchorLayout = store.getLayoutAttr();
+  if (hasOnlyLaneParams(anchorLayout)) {
+    anchorLayout = xegpu::completeInstDataFromLaneLayout(
+        anchorLayout, store.getValueType().getShape(),
+        store.getValueType().getElementType(),
+        dyn_cast<xegpu::uArch::Subgroup2DBlockStoreInstruction>(
+            uArch->getInstruction(
+                xegpu::uArch::InstructionKind::Subgroup2DBlockStore)));
+    anchorLayouts.emplace_back(store.getLayoutAttrName(), anchorLayout);
+  }
   if (hasParamsOfLayoutKind(anchorLayout)) {
     storeLayout = anchorLayout;
     if (layoutKind == xegpu::LayoutKind::InstData) {
@@ -969,6 +1040,15 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
     return;
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
   xegpu::DistributeLayoutAttr anchorLayout = load.getLayoutAttr();
+  if (hasOnlyLaneParams(anchorLayout)) {
+    anchorLayout = xegpu::completeInstDataFromLaneLayout(
+        anchorLayout, load.getType().getShape(),
+        load.getType().getElementType(),
+        dyn_cast<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+            uArch->getInstruction(
+                xegpu::uArch::InstructionKind::Subgroup2DBlockLoad)));
+    anchorLayouts.emplace_back(load.getLayoutAttrName(), anchorLayout);
+  }
   if (hasParamsOfLayoutKind(anchorLayout)) {
     loadLayout = anchorLayout;
     if (layoutKind == xegpu::LayoutKind::InstData && consumerLayoutAttr &&
@@ -1019,43 +1099,19 @@ void LayoutPropagation::visitConvertLayoutOp(xegpu::ConvertLayoutOp convert,
                                              LayoutsMutRef operands,
                                              LayoutsMutRef results) {
 
-  // TODO: fix if one of the layouts is a slice layout
-  auto targetLayoutAttr =
-      dyn_cast<xegpu::LayoutAttr>(convert.getTargetLayoutAttr());
-  // input_layout is optional, so it may be null.
-  auto inputLayoutAttr =
-      dyn_cast_if_present<xegpu::LayoutAttr>(convert.getInputLayoutAttr());
-
-  // The result's propagated layout is authoritative for the converted value.
-  // Fill the lane_layout / lane_data / order parameters the target_layout is
-  // missing from it (sg_layout / sg_data / inst_data are left as-is), so the
-  // target stays consistent with what is actually propagated downstream.
-  auto resultLayoutAttr = dyn_cast_if_present<xegpu::LayoutAttr>(results[0]);
-  if (resultLayoutAttr && targetLayoutAttr) {
-    if (layoutKind == xegpu::LayoutKind::InstData &&
-        !targetLayoutAttr.getLaneLayout()) {
-      targetLayoutAttr = xegpu::LayoutAttr::get(
-          convert.getContext(), targetLayoutAttr.getSgLayout(),
-          targetLayoutAttr.getSgData(), targetLayoutAttr.getInstData(),
-          resultLayoutAttr.getLaneLayout(), resultLayoutAttr.getLaneData(),
-          resultLayoutAttr.getOrder());
-      convert.setTargetLayoutAttr(targetLayoutAttr);
-    }
-  }
-
-  // Fill only the lane_layout / lane_data / order parameters the input_layout
-  // is missing from the target_layout (sg_layout / sg_data / inst_data are left
-  // as-is), so the producer side receives a fully-populated lane layout.
-  if (inputLayoutAttr && targetLayoutAttr) {
-    if (layoutKind == xegpu::LayoutKind::InstData &&
-        !inputLayoutAttr.getLaneLayout()) {
-      auto merged = xegpu::LayoutAttr::get(
-          convert.getContext(), inputLayoutAttr.getSgLayout(),
-          inputLayoutAttr.getSgData(), inputLayoutAttr.getInstData(),
-          targetLayoutAttr.getLaneLayout(), targetLayoutAttr.getLaneData(),
-          targetLayoutAttr.getOrder());
-      convert.setInputLayoutAttr(merged);
-    }
+  // Fill only the lane_layout / lane_data / order parameters a layout is
+  // missing; sg_layout / sg_data / inst_data are left as-is. The result's
+  // propagated layout is authoritative for the converted value, so it completes
+  // the target_layout, which in turn completes the input_layout. The target
+  // then stays consistent with what is propagated downstream, and the producer
+  // side receives a fully-populated lane layout.
+  if (layoutKind == xegpu::LayoutKind::InstData) {
+    convert.setTargetLayoutAttr(xegpu::completeLaneFieldsFrom(
+        convert.getTargetLayoutAttr(), results[0]));
+    // input_layout is optional, so it may be null.
+    if (xegpu::DistributeLayoutAttr inputLayout = convert.getInputLayoutAttr())
+      convert.setInputLayoutAttr(xegpu::completeLaneFieldsFrom(
+          inputLayout, convert.getTargetLayoutAttr()));
   }
 
   // Propagate the effective input layout to the source operand.
@@ -1200,6 +1256,12 @@ void LayoutPropagation::visitLoadGatherOp(xegpu::LoadGatherOp load,
   int contigChunkSize = load.getContiguity().value_or(1);
 
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
+  if (resVecTy && hasOnlyLaneParams(anchorLayoutAttr)) {
+    anchorLayoutAttr = xegpu::completeInstDataFromLaneLayout(
+        anchorLayoutAttr, resVecTy.getShape(), resVecTy.getElementType(),
+        /*blockIOInstruction=*/nullptr);
+    anchorLayouts.emplace_back(load.getLayoutAttrName(), anchorLayoutAttr);
+  }
   if (hasParamsOfLayoutKind(anchorLayoutAttr)) {
     requiredAnchorLayoutAttr = anchorLayoutAttr;
     if (layoutKind == xegpu::LayoutKind::InstData && consumerLayoutAttr &&
@@ -1266,6 +1328,13 @@ void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
   // single access. Absent, only one element per lane is safe.
   int contigChunkSize = storeScatter.getContiguity().value_or(1);
 
+  if (srcVecTy && hasOnlyLaneParams(anchorLayoutAttr)) {
+    anchorLayoutAttr = xegpu::completeInstDataFromLaneLayout(
+        anchorLayoutAttr, srcVecTy.getShape(), srcVecTy.getElementType(),
+        /*blockIOInstruction=*/nullptr);
+    anchorLayouts.emplace_back(storeScatter.getLayoutAttrName(),
+                               anchorLayoutAttr);
+  }
   if (hasParamsOfLayoutKind(anchorLayoutAttr)) {
     requiredAnchorLayoutAttr = anchorLayoutAttr;
     if (layoutKind == xegpu::LayoutKind::InstData) {
@@ -1326,6 +1395,13 @@ void LayoutPropagation::visitLoadMatrixOp(xegpu::LoadMatrixOp loadMatrixOp,
 
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
   xegpu::DistributeLayoutAttr anchorLayout = loadMatrixOp.getLayoutAttr();
+  if (auto loadMatrixTy = dyn_cast<VectorType>(loadMatrixOp.getRes().getType());
+      loadMatrixTy && hasOnlyLaneParams(anchorLayout)) {
+    anchorLayout = xegpu::completeInstDataFromLaneLayout(
+        anchorLayout, loadMatrixTy.getShape(), loadMatrixTy.getElementType(),
+        /*blockIOInstruction=*/nullptr);
+    anchorLayouts.emplace_back(loadMatrixOp.getLayoutAttrName(), anchorLayout);
+  }
 
   // only need to set anchor layout, no need to porpagate to memdesc and
   // offset
@@ -1364,6 +1440,13 @@ void LayoutPropagation::visitStoreMatrixOp(xegpu::StoreMatrixOp storeMatrix,
   const auto *uArch = xegpu::getUArch(storeMatrix);
   if (!uArch)
     return;
+  if (hasOnlyLaneParams(anchorLayoutAttr)) {
+    anchorLayoutAttr = xegpu::completeInstDataFromLaneLayout(
+        anchorLayoutAttr, srcVecTy.getShape(), srcVecTy.getElementType(),
+        /*blockIOInstruction=*/nullptr);
+    anchorLayouts.emplace_back(storeMatrix.getLayoutAttrName(),
+                               anchorLayoutAttr);
+  }
   if (hasParamsOfLayoutKind(anchorLayoutAttr)) {
     requiredAnchorLayoutAttr = anchorLayoutAttr;
     if (layoutKind == xegpu::LayoutKind::InstData) {
@@ -2162,9 +2245,9 @@ forwardFillUnassignedLayouts(OpBuilder &builder, Operation *target,
 }
 
 LogicalResult xegpu::propagateLayouts(OpBuilder &builder, Operation *target,
-                                      LayoutKind layoutKind,
-                                      unsigned /*indexBitWidth*/,
-                                      bool printOnly) {
+                                      LayoutKind layoutKind, bool printOnly) {
+  assert(layoutKind != LayoutKind::Lane &&
+         "lane layouts are propagated with the inst_data");
   LayoutPropagation propagation(target, layoutKind);
   LogicalResult result = propagation.run();
   // Print the analysis result (for debugging purposes), or stop on a fatal
@@ -2197,9 +2280,7 @@ void XeGPUPropagateLayoutPass::runOnOperation() {
   xegpu::removeTemporaryLayoutAttrs(getOperation());
 
   xegpu::LayoutKind layoutKind;
-  if (this->layoutKind == "lane") {
-    layoutKind = xegpu::LayoutKind::Lane;
-  } else if (this->layoutKind == "inst") {
+  if (this->layoutKind == "inst") {
     layoutKind = xegpu::LayoutKind::InstData;
   } else if (this->layoutKind == "subgroup") {
     layoutKind = xegpu::LayoutKind::Subgroup;
@@ -2211,7 +2292,7 @@ void XeGPUPropagateLayoutPass::runOnOperation() {
   }
   OpBuilder builder(&getContext());
   if (failed(xegpu::propagateLayouts(builder, getOperation(), layoutKind,
-                                     this->indexBitWidth, this->printOnly))) {
+                                     this->printOnly))) {
     signalPassFailure();
     return;
   }
