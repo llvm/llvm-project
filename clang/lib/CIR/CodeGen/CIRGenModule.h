@@ -150,6 +150,12 @@ private:
 
   llvm::DenseSet<clang::GlobalDecl> diagnosedConflictingDefinitions;
 
+  llvm::SmallPtrSet<const clang::VarDecl *, 4> globalVarDefinitionsInProgress;
+
+  llvm::SmallPtrSet<const clang::VarDecl *, 4> diagnosedMSStaticMemberDLLDecls;
+
+  bool diagnoseUnsupportedMSStaticDataMemberDLLAttr(const clang::VarDecl *d);
+
   /// Symbols created as the target of a weakref. They are extern_weak until
   /// something names them in a way that is not itself weak, such as an
   /// ordinary declaration or definition of the target.
