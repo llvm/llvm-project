@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "GCNPreRAAntiHints.h"
+#include "AMDGPUCoExecInfo.h"
 #include "GCNSubtarget.h"
 #include "SIInstrInfo.h"
 #include "SIRegisterInfo.h"
@@ -247,37 +248,16 @@ unsigned vaVdstLookbackWindow(const MachineInstr &, HazardClassMask,
   return Ctx.ST->getCLOpts().va_vdst_lookback_window;
 }
 
-constexpr unsigned NumWMMAHazardCategories = 7;
-unsigned wmmaHazardCategory(const MachineInstr &Producer,
-                            const HazardContext &Ctx) {
-  const bool IsSWMMAC = SIInstrInfo::isSWMMAC(Producer);
-  const bool LowestRate = Ctx.ST->hasGFX125xLowestRateWMMA();
-  switch (Ctx.SchedModel->computeInstrLatency(&Producer)) {
-  case 4:
-    return 6;
-  case 8:
-    return IsSWMMAC ? 2 : 0;
-  case 16:
-    return LowestRate ? 4 : (IsSWMMAC ? 3 : 1);
-  case 32:
-    return 5;
-  default:
-    return NumWMMAHazardCategories;
-  }
-}
-
 // WMMA/SWMMAC co-exec window.
 unsigned wmmaCoexecWindow(const MachineInstr &Producer,
                           HazardClassMask ConsumerClass,
                           const HazardContext &Ctx) {
-  const unsigned Category = wmmaHazardCategory(Producer, Ctx);
-  if (Category >= NumWMMAHazardCategories)
-    return 0;
-
-  static constexpr unsigned WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
-  static constexpr unsigned VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
-  return (ConsumerClass & HC::WMMA) ? WMMAWaitStates[Category]
-                                    : VALUWaitStates[Category];
+  WMMAHazardConsumer Consumer = WMMAHazardConsumer::VALU;
+  if (ConsumerClass & HC::WMMA)
+    Consumer = WMMAHazardConsumer::WMMA;
+  else if (ConsumerClass & (HC::DS | HC::VMEM))
+    Consumer = WMMAHazardConsumer::Memory;
+  return getWMMAHazardWaitStates(Producer, *Ctx.ST, *Ctx.SchedModel, Consumer);
 }
 
 unsigned mfmaReaderRawWindow(const MachineInstr &Producer,

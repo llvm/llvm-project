@@ -2748,78 +2748,6 @@ static bool isCoexecutableVALUInst(const MachineInstr &MI) {
          !SIInstrInfo::isWMMA(MI) && !SIInstrInfo::isSWMMAC(MI);
 }
 
-// Classify XDL WMMA instructions into co-execution hazard categories
-// (Refer to SPG 4.6.12.1), mainly based on instruction latency.
-//
-// Category 0: WMMA with Latency 8
-//   WMMA_*F16, WMMA_*BF16
-//   WMMA_*_16X16X128_{FP8,BF8}
-//   WMMA_*F8F6F4 if SRCA & SRCB are not both F4
-//
-// Category 1: WMMA Latency 16
-//   WMMA_IU8
-//
-// Category 2: SWMMAC with Latency 8
-//   SWMMAC_*F16, SWMMAC_*BF16,
-//   SWMMAC_*FP8FP8
-//   SWMMAC_*BF8FP8
-//   SWMMAC_*FP8BF8
-//   SWMMAC_*BF8BF8
-//
-// Category 3: SWMMAC with Latency 16
-//   SWMMAC_IU8
-//
-// Category 4: 16 Pass GFX1251 WMMA with latency 16
-//   V_WMMA_*_16X16X32_{F16,BF16}
-//   V_WMMA_{F32,F16}_16X16X64_{FP8,BF8}*
-//   V_WMMA_F32_16x16x128_F8F6F4 (F4 only)
-//   V_SWMMAC_*_16X16X64_{F16,BF16}
-//   V_SWMMAC_{F32,F16}_16X16X128_{FP8,BF8}*
-//
-// Category 5: 32 Pass GFX1251 WMMA with latency 32
-//   V_WMMA_F32_16x16x128_F8F6F4 (not all F4)
-//   V_WMMA_{F32,F16}_16X16X128_{FP8,BF8}*
-//   V_WMMA_F32_32X16X128_F4
-//   V_WMMA_I32_16X16X64_IU8
-//   V_WMMA_I32_16X16X64_IU8
-//
-// Category 6: gfx1250 WMMA with Latency 4 (one co-execution slot)
-//   WMMA_*_16X16X64_{FP8,BF8}
-//   WMMA_*F8F6F4 if SRCA & SRCB are both F4
-static unsigned getWMMAHazardInstInCategory(const MachineInstr &MI,
-                                            const SIInstrInfo *TII,
-                                            const TargetSchedModel &SchedModel,
-                                            const GCNSubtarget &ST) {
-  assert(TII->isXDLWMMA(MI) && "must be xdl wmma");
-  bool IsSWMMAC = SIInstrInfo::isSWMMAC(MI);
-  bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
-  unsigned Category = 0;
-
-  unsigned Latency = SchedModel.computeInstrLatency(&MI);
-  switch (Latency) {
-  case 4:
-    // Dense 4-cycle WMMA (gfx1250 16x16x64 FP8/BF8 and f8f6f4 with both
-    // inputs F4). One co-execution slot; there is no 4-cycle SWMMAC.
-    assert(!IsSWMMAC && "no 4-cycle SWMMAC expected");
-    Category = 6;
-    break;
-  case 8:
-    Category = IsSWMMAC ? 2 : 0;
-    break;
-  case 16:
-    Category = IsLowestRateWMMA ? 4 : (IsSWMMAC ? 3 : 1);
-    break;
-  case 32:
-    assert(IsLowestRateWMMA && "latency 32 is not expected");
-    Category = 5;
-    break;
-  default:
-    llvm_unreachable("unexpected xdl wmma latency");
-  } // end switch.
-
-  return Category;
-}
-
 unsigned
 GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(const GCNSubtarget &ST) {
   return ST.hasGFX125xLowestRateWMMA() ? 17 : 9;
@@ -2833,17 +2761,8 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
   if (!TII->isXDLWMMA(*MI) && !isCoexecutableVALUInst(*MI))
     return 0;
 
-  // WaitStates here is the number of V_NOPs or unrelated VALU instructions must
-  // be in between the first WMMA and the second instruction to cover the hazard
-  // (WMMAWaitStates if the second is also a WMMA, VALUWaitStates if the second
-  // is a VALU). Refer to SPG 4.6.12.1. "Requirements for WMMA data hazards" for
-  // numbers, which depends on the category of the first WMMA.
-  const int WMMAWaitStates[] = {5, 9, 3, 5, 9, 17, 2};
-  const int VALUWaitStates[] = {4, 8, 2, 4, 8, 16, 1};
   const bool IsWMMA = TII->isXDLWMMA(*MI);
   const bool IsLowestRateWMMA = ST.hasGFX125xLowestRateWMMA();
-  ArrayRef<int> RequiredWaitStates =
-      IsWMMA ? ArrayRef<int>(WMMAWaitStates) : ArrayRef<int>(VALUWaitStates);
   const int MaxWaitStates = IsWMMA ? getMaxWMMACoexecutionWaitStates(ST)
                                    : (IsLowestRateWMMA ? 16 : 8);
 
@@ -2853,8 +2772,10 @@ int GCNHazardRecognizer::checkWMMACoexecutionHazards(MachineInstr *MI) const {
     if (IsWMMA ? !hasWMMAToWMMARegOverlap(I, *MI)
                : !hasWMMAToVALURegOverlap(I, *MI))
       return std::nullopt;
-    return RequiredWaitStates[getWMMAHazardInstInCategory(I, TII, TSchedModel,
-                                                          ST)];
+    return AMDGPU::getWMMAHazardWaitStates(
+        I, ST, TSchedModel,
+        IsWMMA ? AMDGPU::WMMAHazardConsumer::WMMA
+               : AMDGPU::WMMAHazardConsumer::VALU);
   };
 
   return getMaxVALUWindowDeficit(MaxWaitStates, WindowFor);

@@ -444,6 +444,15 @@ inline CoExecInfo getCoExecInfo(const MachineInstr &MI,
   llvm_unreachable("unknown WMMA variant");
 }
 
+enum class WMMAHazardConsumer { VALU, WMMA, Memory };
+
+/// Return the intervening VALU slots required after an XDL WMMA producer.
+/// Callers have already checked for WMMA co-execution hazards.
+unsigned getWMMAHazardWaitStates(const MachineInstr &Producer,
+                                 const GCNSubtarget &ST,
+                                 const TargetSchedModel &SchedModel,
+                                 WMMAHazardConsumer Consumer);
+
 } // namespace AMDGPU
 } // namespace llvm
 
