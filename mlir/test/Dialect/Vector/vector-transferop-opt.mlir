@@ -701,3 +701,21 @@ func.func @forward_and_eliminate_stores_through_trivial_aliases(
   vector.transfer_write %23, %subview_of_cast[%c0, %c0] {in_bounds = [true, true]} : vector<[8]x[8]xf32>, memref<?x?xf32, strided<[?, 1]>>
   return
 }
+// Regression test: i32 loop bounds must not crash ValueBounds inference
+// during dead-store elimination.
+// CHECK-LABEL: func @dead_store_i32_scf_bounds
+//       CHECK: vector.transfer_write
+//       CHECK: scf.for
+//       CHECK: vector.transfer_read
+func.func @dead_store_i32_scf_bounds(%m: memref<1xf32>, %v: vector<1xf32>) {
+  %c0 = arith.constant 0 : index
+  %c0i = arith.constant 0 : i32
+  %c1i = arith.constant 1 : i32
+  %f0 = arith.constant 0.0 : f32
+  vector.transfer_write %v, %m[%c0] : vector<1xf32>, memref<1xf32>
+  %r = scf.for %i = %c0i to %c1i step %c1i iter_args(%it = %c0) -> (index) : i32 {
+    scf.yield %it : index
+  }
+  %x = vector.transfer_read %m[%r], %f0 : memref<1xf32>, vector<1xf32>
+  return
+}
