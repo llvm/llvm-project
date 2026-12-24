@@ -4273,6 +4273,35 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
           DstLT.second.getScalarSizeInBits() != 1)))
       return 0;
 
+    // A load can target the bitcast result directly, adding only extra split
+    // loads or post-load element extends for promoted vector elements.
+    if (CCH == TTI::CastContextHint::Normal && SrcLT.first.isValid() &&
+        DstLT.first.isValid()) {
+      auto HasBytePowerOf2Elements = [](Type *Ty) {
+        if (!Ty->isVectorTy())
+          return true;
+        unsigned ElementBits = Ty->getScalarSizeInBits();
+        return ElementBits >= 8 && isPowerOf2_32(ElementBits);
+      };
+      const auto *LI = I ? dyn_cast<LoadInst>(I->getOperand(0)) : nullptr;
+      if (HasBytePowerOf2Elements(Src) && HasBytePowerOf2Elements(Dst) &&
+          (!LI || (LI->hasOneUse() && (!LI->isAtomic() || LI->isUnordered()) &&
+                   (!LI->isVolatile() || DstLT.first == 1)))) {
+        InstructionCost Cost =
+            DstLT.first > SrcLT.first ? DstLT.first - SrcLT.first : 0;
+        if (DstLT.second.isVector()) {
+          unsigned DstElementBits = Dst->getScalarSizeInBits();
+          unsigned LegalElementBits = DstLT.second.getScalarSizeInBits();
+          if (LegalElementBits > DstElementBits)
+            Cost += DstLT.first *
+                    (ST->isSVEorStreamingSVEAvailable()
+                         ? 1
+                         : Log2_32(LegalElementBits / DstElementBits));
+        }
+        return Cost;
+      }
+    }
+
     return std::max(SrcLT.first, DstLT.first) *
            (CostKind == TTI::TCK_CodeSize
                 ? 1

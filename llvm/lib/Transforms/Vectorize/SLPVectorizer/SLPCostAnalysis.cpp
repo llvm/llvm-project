@@ -541,6 +541,13 @@ InstructionCost getBitPackCost(const TargetTransformInfo &TTI,
   bool IsTrunc = IsReversed || equal(Info.LaneOfField, seq<unsigned>(NumElts));
   auto *FieldTy = FixedVectorType::get(
       IntegerType::get(SrcTy->getContext(), Info.FieldWidth), NumElts);
+  // Keep the source load context only when no trunc, shift, or general shuffle
+  // sits between the source and the bitcast.
+  TTI::CastContextHint BitCastCCH = TTI::CastContextHint::None;
+  if (IsTrunc && !Info.needsShift() && Info.FieldWidth == BitWidth)
+    BitCastCCH = IsReversed && Info.FieldWidth != 8
+                     ? TTI::getReversedCastContextHint(CCH)
+                     : CCH;
   InstructionCost NewCost = InstructionCost::getInvalid();
   ShiftWidth = 0;
   for (unsigned W2 = MinShiftWidth; W2 <= BitWidth; W2 *= 2) {
@@ -551,7 +558,7 @@ InstructionCost getBitPackCost(const TargetTransformInfo &TTI,
     SmallVector<int> Mask =
         getBitPackMask(Info, OutBytes, NumElts, BytesPerLane);
     InstructionCost C = TTI.getCastInstrCost(Instruction::BitCast, ResultTy,
-                                             PackTy, CCH, CostKind);
+                                             PackTy, BitCastCCH, CostKind);
     if (IsTrunc) {
       // Fields in lane order, possibly reversed, are a truncation of the
       // shifted lanes. A reversal of byte fields is a bswap.
