@@ -1020,13 +1020,13 @@ std::string spirv::Deserializer::getSpecConstantSymbol(uint32_t id) {
   return constName;
 }
 
-spirv::SpecConstantOp
-spirv::Deserializer::createSpecConstant(Location loc, uint32_t resultID,
-                                        TypedAttr defaultValue) {
+spirv::SpecConstantOp spirv::Deserializer::createSpecConstant(
+    Location loc, uint32_t resultID, TypedAttr defaultValue, Type valueType) {
   auto symName = opBuilder.getStringAttr(getSpecConstantSymbol(resultID));
-  auto op = spirv::SpecConstantOp::create(opBuilder, unknownLoc, symName,
-                                          defaultValue,
-                                          /*sym_visibility=*/nullptr);
+  auto op = spirv::SpecConstantOp::create(
+      opBuilder, unknownLoc, symName, defaultValue,
+      /*sym_visibility=*/nullptr,
+      valueType ? TypeAttr::get(valueType) : TypeAttr());
   if (decorations.count(resultID)) {
     for (auto attr : decorations[resultID].getAttrs())
       setInherentOrDiscardableAttr(op, attr.getName(), attr.getValue());
@@ -1885,9 +1885,9 @@ LogicalResult spirv::Deserializer::processConstant(ArrayRef<uint32_t> operands,
     auto attr =
         opBuilder.getIntegerAttr(opBuilder.getI8Type(), APInt(8, operands[2]));
     if (isSpec)
-      return emitError(unknownLoc,
-                       "mxi8 specialization constants are unsupported");
-    constantMap.try_emplace(resultID, attr, resultType);
+      createSpecConstant(unknownLoc, resultID, attr, resultType);
+    else
+      constantMap.try_emplace(resultID, attr, resultType);
     return success();
   }
 

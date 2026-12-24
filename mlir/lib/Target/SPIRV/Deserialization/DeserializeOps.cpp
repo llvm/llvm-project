@@ -75,7 +75,7 @@ Value spirv::Deserializer::getValue(uint32_t id) {
   }
   if (auto constOp = getSpecConstant(id)) {
     auto referenceOfOp = spirv::ReferenceOfOp::create(
-        opBuilder, unknownLoc, constOp.getDefaultValue().getType(),
+        opBuilder, unknownLoc, constOp.getConstantType(),
         SymbolRefAttr::get(constOp.getOperation()));
     return referenceOfOp.getReference();
   }

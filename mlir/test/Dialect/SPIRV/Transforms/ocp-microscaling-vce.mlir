@@ -89,6 +89,18 @@ spirv.module Logical GLSL450 attributes {
 
 // -----
 
+// CHECK: requires #spirv.vce<v1.0, [{{[^]]*}}MXInt8EXT{{[^]]*}}], [SPV_EXT_ocp_microscaling_types, SPV_EXT_float8]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, MXInt8EXT],
+                [SPV_EXT_float8, SPV_EXT_ocp_microscaling_types]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.SpecConstant @mx = 64 : i8 : mxi8
+}
+
+// -----
+
 // CHECK: requires #spirv.vce<v1.0, [{{.*}}Float8UnsignedE8M0EXT{{.*}}], [{{.*}}SPV_EXT_ocp_microscaling_types{{.*}}]>
 spirv.module Logical GLSL450 attributes {
   spirv.target_env = #spirv.target_env<

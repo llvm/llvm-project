@@ -1,0 +1,42 @@
+; RUN: %if spirv-tools %{ spirv-as --target-env spv1.6 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s %}
+
+; CHECK: spirv.SpecConstant @mx spec_id(7) = 64 : i8 : mxi8
+; CHECK: spirv.SpecConstant @plain_i8 = 64 : i8
+; CHECK: spirv.SpecConstantComposite @mx_vector (@mx, @mx) : vector<2xmxi8>
+; CHECK: spirv.SpecConstant @fp4 = {{.*}} : f4E2M1FN
+; CHECK: spirv.SpecConstant @fp6e2m3 = {{.*}} : f6E2M3FN
+; CHECK: spirv.SpecConstant @fp6e3m2 = {{.*}} : f6E3M2FN
+; CHECK: spirv.SpecConstant @fp8e8m0 = {{.*}} : f8E8M0FNU
+
+               OpCapability Shader
+               OpCapability Linkage
+               OpCapability Int8
+               OpCapability Float4EXT
+               OpCapability Float6EXT
+               OpCapability Float8UnsignedE8M0EXT
+               OpCapability MXInt8EXT
+               OpExtension "SPV_EXT_float8"
+               OpExtension "SPV_EXT_ocp_microscaling_types"
+               OpMemoryModel Logical GLSL450
+               OpName %mx "mx"
+               OpName %plain_i8 "plain_i8"
+               OpName %mx_vector "mx_vector"
+               OpName %fp4 "fp4"
+               OpName %fp6e2m3 "fp6e2m3"
+               OpName %fp6e3m2 "fp6e3m2"
+               OpName %fp8e8m0 "fp8e8m0"
+               OpDecorate %mx SpecId 7
+      %mxint8 = OpTypeFloat 8 MXInt8EXT
+          %mx = OpSpecConstant %mxint8 1.0
+        %int8 = OpTypeInt 8 0
+    %plain_i8 = OpSpecConstant %int8 64
+    %mx_type = OpTypeVector %mxint8 2
+  %mx_vector = OpSpecConstantComposite %mx_type %mx %mx
+    %fp4_type = OpTypeFloat 4 Float4E2M1EXT
+   %fp6e2type = OpTypeFloat 6 Float6E2M3EXT
+   %fp6e3type = OpTypeFloat 6 Float6E3M2EXT
+    %fp8_type = OpTypeFloat 8 Float8UnsignedE8M0EXT
+         %fp4 = OpSpecConstant %fp4_type 1.0
+     %fp6e2m3 = OpSpecConstant %fp6e2type 1.0
+     %fp6e3m2 = OpSpecConstant %fp6e3type 1.0
+     %fp8e8m0 = OpSpecConstant %fp8_type 1.0
