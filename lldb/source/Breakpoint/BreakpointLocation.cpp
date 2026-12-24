@@ -10,6 +10,7 @@
 #include "lldb/Breakpoint/BreakpointID.h"
 #include "lldb/Breakpoint/BreakpointResolver.h"
 #include "lldb/Breakpoint/BreakpointResolverScripted.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
@@ -616,6 +617,35 @@ llvm::Error BreakpointLocation::ClearBreakpointSite() {
   return llvm::Error::success();
 }
 
+llvm::Error BreakpointLocation::UpdateBreakpointSiteAfterSectionUnload() {
+  if (!m_bp_site_sp)
+    return llvm::Error::success();
+
+  // A child can still inherit its parent's address, or fall back to its
+  // own mapping when the parent's mapping goes away.
+  // An indirect location names the resolver, but its site is on the
+  // implementation. Compare the resolver's mapping before and after the clear.
+  const ProcessAddress addr =
+      IsIndirect() ? m_address.GetProcessAddress(&GetTarget())
+                   : m_address.GetOpcodeProcessAddress(&GetTarget());
+  const ProcessAddress old_addr = IsIndirect()
+                                      ? ProcessAddress(m_indirect_resolver_addr)
+                                      : m_bp_site_sp->GetProcessAddress();
+  if (addr == old_addr)
+    return llvm::Error::success();
+
+  if (llvm::Error error = ClearBreakpointSite())
+    return error;
+
+  llvm::Error error = addr.GetValue() != LLDB_INVALID_ADDRESS
+                          ? ResolveBreakpointSite()
+                          : llvm::Error::success();
+  if (!IsResolved())
+    SendBreakpointLocationChangedEvent(eBreakpointEventTypeLocationsRemoved);
+
+  return error;
+}
+
 void BreakpointLocation::GetDescription(Stream *s,
                                         lldb::DescriptionLevel level) {
   SymbolContext sc;
@@ -879,7 +909,7 @@ void BreakpointLocation::SwapLocation(BreakpointLocationSP swap_from) {
   m_should_resolve_indirect_functions =
       swap_from->m_should_resolve_indirect_functions;
   m_is_reexported = swap_from->m_is_reexported;
-  m_is_indirect = swap_from->m_is_indirect;
+  m_indirect_resolver_addr = swap_from->m_indirect_resolver_addr;
   m_dil_expr_tree.reset();
   m_user_expression_sp.reset();
   m_condition_hash = 0;
