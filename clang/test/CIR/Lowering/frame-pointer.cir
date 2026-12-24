@@ -28,7 +28,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 // MLIR: llvm.func @fp_all() attributes {frame_pointer = #llvm.framePointerKind<all>
 // MLIR: llvm.func @fp_reserved() attributes {frame_pointer = #llvm.framePointerKind<reserved>
 // MLIR: llvm.func @fp_non_leaf_no_reserve() attributes {frame_pointer = #llvm.framePointerKind<"non-leaf-no-reserve">
-// MLIR: llvm.func @fp_decl() attributes {frame_pointer = #llvm.framePointerKind<all>
+// MLIR: llvm.func @fp_decl() attributes {sym_visibility = "private"}
 // MLIR: llvm.func @fp_absent()
 // MLIR-NOT: frame_pointer
 // MLIR-NOT: module_flags
@@ -48,7 +48,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 // LLVM: define void @fp_all() #[[ALL:[0-9]+]]
 // LLVM: define void @fp_reserved() #[[RESERVED:[0-9]+]]
 // LLVM: define void @fp_non_leaf_no_reserve() #[[NLNR:[0-9]+]]
-// LLVM: declare void @fp_decl() #[[ALL]]
+// LLVM: declare void @fp_decl(){{$}}
 // LLVM: define void @fp_absent() {
 // LLVM: attributes #[[NONE]] = { "frame-pointer"="none" }
 // LLVM: attributes #[[NON_LEAF]] = { "frame-pointer"="non-leaf" }

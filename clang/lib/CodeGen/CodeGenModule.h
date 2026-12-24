@@ -1551,6 +1551,8 @@ public:
   /// Add optsize and minsize as requested by -Os and -Oz.
   void addOptimizeForSizeAttrs(llvm::AttrBuilder &Attrs) const;
 
+  void addDefinitionFunctionAttributes(GlobalDecl GD, llvm::Function &F);
+
   StringRef getMangledName(GlobalDecl GD);
   std::string getMangledNameIgnoringAsmLabel(GlobalDecl GD,
                                              const NamedDecl *ND);

@@ -7,7 +7,8 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -falign-loops=8 -emit-llvm %s -o - | FileCheck %s -check-prefix=LLVM
 
 // -falign-loops=N is TU-wide and lives in #cir.lowering_options. LowerToLLVM
-// adds "align-loops" to every function that is not marked runtime_func.
+// adds "align-loops" to every function definition that is not marked
+// runtime_func.
 
 int decl(int);
 
@@ -23,4 +24,6 @@ int def(int x) { return decl(x); }
 // LLVM: define{{.*}} i32 @def(i32 {{.*}}) #[[DEF_ATTR:[0-9]+]]
 // LLVM: declare{{.*}} i32 @decl(i32 {{.*}}) #[[DECL_ATTR:[0-9]+]]
 // LLVM: attributes #[[DEF_ATTR]] = { {{.*}}"align-loops"="8"
-// LLVM: attributes #[[DECL_ATTR]] = { {{.*}}"align-loops"="8"
+// LLVM: attributes #[[DECL_ATTR]] = {
+// LLVM-NOT: "align-loops"
+// LLVM-SAME: }
