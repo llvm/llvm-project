@@ -401,6 +401,17 @@ static StringRef removeTemplateArgs(StringRef Name) {
   return Name;
 }
 
+static bool isTypeAlias(const DIType *Ty) {
+  return Ty->getTag() == dwarf::DW_TAG_typedef ||
+         Ty->getTag() == dwarf::DW_TAG_template_alias;
+}
+
+static const DIType *lookThroughTypeAliases(const DIType *Ty) {
+  while (isTypeAlias(Ty))
+    Ty = cast<DIDerivedType>(Ty)->getBaseType();
+  return Ty;
+}
+
 TypeIndex CodeViewDebug::getFuncIdForSubprogram(const DISubprogram *SP) {
   assert(SP);
 
@@ -416,11 +427,12 @@ TypeIndex CodeViewDebug::getFuncIdForSubprogram(const DISubprogram *SP) {
 
   const DIScope *Scope = SP->getScope();
   TypeIndex TI;
-  if (const auto *Class = dyn_cast_or_null<DICompositeType>(Scope)) {
+  if (const auto *Ty = dyn_cast_or_null<DIType>(Scope)) {
+    const auto *Class = cast<DICompositeType>(lookThroughTypeAliases(Ty));
     // If the scope is a DICompositeType, then this must be a method. Member
     // function types take some special handling, and require access to the
     // subprogram.
-    TypeIndex ClassType = getTypeIndex(Class);
+    TypeIndex ClassType = getTypeIndex(Ty);
     MemberFuncIdRecord MFuncId(ClassType, getMemberFunctionType(SP, Class),
                                DisplayName);
     TI = TypeTable.writeLeafType(MFuncId);
@@ -1749,7 +1761,7 @@ static bool shouldEmitUdt(const DIType *T) {
     return false;
 
   // MSVC does not emit UDTs for typedefs that are scoped to classes.
-  if (T->getTag() == dwarf::DW_TAG_typedef) {
+  if (isTypeAlias(T)) {
     if (DIScope *Scope = T->getScope()) {
       switch (Scope->getTag()) {
       case dwarf::DW_TAG_structure_type:
@@ -1809,6 +1821,7 @@ TypeIndex CodeViewDebug::lowerType(const DIType *Ty, const DIType *ClassTy) {
   case dwarf::DW_TAG_array_type:
     return lowerTypeArray(cast<DICompositeType>(Ty));
   case dwarf::DW_TAG_typedef:
+  case dwarf::DW_TAG_template_alias:
     return lowerTypeAlias(cast<DIDerivedType>(Ty));
   case dwarf::DW_TAG_base_type:
     return lowerTypeBasic(cast<DIBasicType>(Ty));
@@ -2881,10 +2894,9 @@ TypeIndex CodeViewDebug::getCompleteTypeIndex(const DIType *Ty) {
   // Look through typedefs when getting the complete type index. Call
   // getTypeIndex on the typdef to ensure that any UDTs are accumulated and are
   // emitted only once.
-  if (Ty->getTag() == dwarf::DW_TAG_typedef)
+  if (isTypeAlias(Ty))
     (void)getTypeIndex(Ty);
-  while (Ty->getTag() == dwarf::DW_TAG_typedef)
-    Ty = cast<DIDerivedType>(Ty)->getBaseType();
+  Ty = lookThroughTypeAliases(Ty);
 
   // If this is a non-record type, the complete type index is the same as the
   // normal type index. Just call getTypeIndex.
