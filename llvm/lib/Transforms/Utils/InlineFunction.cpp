@@ -113,6 +113,12 @@ static cl::opt<bool> PropagateSampleProfileImports(
     cl::desc("Propagate sample-profile import GUIDs from callee to caller "
              "during inlining"));
 
+static cl::opt<bool> DisableKeepingCalleeCountForAvailExternCallers(
+    "inline-disable-keep-callee-count-for-avail-extern-callers", cl::Hidden,
+    cl::init(false),
+    cl::desc("When inlining into an available_externally caller, "
+             "decrement the callee entry count as for any other caller"));
+
 static cl::opt<unsigned> InlinerAttributeWindow(
     "max-inst-checked-for-throw-during-inlining", cl::Hidden,
     cl::desc("the maximum number of instructions analyzed for may throw during "
@@ -2173,6 +2179,30 @@ static void updateCallerBFI(BasicBlock *CallSiteBlock,
       EntryClone, CallerBFI->getBlockFreq(CallSiteBlock), ClonedBBs);
 }
 
+static void updateVTableProfWeight(CallBase *CB, uint64_t NewEntryCount,
+                                   uint64_t PriorEntryCount) {
+  if (Instruction *VPtr = PGOIndirectCallVisitor::tryGetVTableInstruction(CB))
+    scaleProfData(*VPtr, NewEntryCount, PriorEntryCount);
+}
+
+static void scaleClonedCallProfiles(const ValueToValueMapTy &VMap,
+                                    uint64_t CloneEntryCount,
+                                    uint64_t PriorEntryCount) {
+  for (auto [Orig, Cloned] : VMap) {
+    if (isa<CallInst>(Orig))
+      if (auto *CI = dyn_cast_or_null<CallInst>(Cloned)) {
+        CI->updateProfWeight(CloneEntryCount, PriorEntryCount);
+        updateVTableProfWeight(CI, CloneEntryCount, PriorEntryCount);
+      }
+
+    if (isa<InvokeInst>(Orig))
+      if (auto *II = dyn_cast_or_null<InvokeInst>(Cloned)) {
+        II->updateProfWeight(CloneEntryCount, PriorEntryCount);
+        updateVTableProfWeight(II, CloneEntryCount, PriorEntryCount);
+      }
+  }
+}
+
 /// Update the branch metadata for cloned call instructions.
 static void updateCallProfile(Function *Callee, const ValueToValueMapTy &VMap,
                               const uint64_t &CalleeEntryCount,
@@ -2183,6 +2213,14 @@ static void updateCallProfile(Function *Callee, const ValueToValueMapTy &VMap,
   auto CallSiteCount =
       PSI ? PSI->getProfileCount(TheCall, CallerBFI) : std::nullopt;
   int64_t CallCount = std::min(CallSiteCount.value_or(0), CalleeEntryCount);
+  // An available_externally caller is not emitted in this module, so inlining
+  // into it must not decrement Callee's remaining out-of-line entry count.
+  if (!DisableKeepingCalleeCountForAvailExternCallers &&
+      TheCall.getCaller()->hasAvailableExternallyLinkage()) {
+    scaleClonedCallProfiles(VMap, static_cast<uint64_t>(CallCount),
+                            CalleeEntryCount);
+    return;
+  }
   updateProfileCallee(Callee, -CallCount, &VMap);
 }
 
@@ -2200,30 +2238,9 @@ void llvm::updateProfileCallee(
           ? 0
           : *CalleeCount + EntryDelta;
 
-  auto updateVTableProfWeight = [](CallBase *CB, const uint64_t NewEntryCount,
-                                   const uint64_t PriorEntryCount) {
-    Instruction *VPtr = PGOIndirectCallVisitor::tryGetVTableInstruction(CB);
-    if (VPtr)
-      scaleProfData(*VPtr, NewEntryCount, PriorEntryCount);
-  };
-
   // During inlining ?
-  if (VMap) {
-    uint64_t CloneEntryCount = *CalleeCount - NewEntryCount;
-    for (auto Entry : *VMap) {
-      if (isa<CallInst>(Entry.first))
-        if (auto *CI = dyn_cast_or_null<CallInst>(Entry.second)) {
-          CI->updateProfWeight(CloneEntryCount, *CalleeCount);
-          updateVTableProfWeight(CI, CloneEntryCount, *CalleeCount);
-        }
-
-      if (isa<InvokeInst>(Entry.first))
-        if (auto *II = dyn_cast_or_null<InvokeInst>(Entry.second)) {
-          II->updateProfWeight(CloneEntryCount, *CalleeCount);
-          updateVTableProfWeight(II, CloneEntryCount, *CalleeCount);
-        }
-    }
-  }
+  if (VMap)
+    scaleClonedCallProfiles(*VMap, *CalleeCount - NewEntryCount, *CalleeCount);
 
   if (EntryDelta) {
     Callee->setEntryCount(NewEntryCount);
