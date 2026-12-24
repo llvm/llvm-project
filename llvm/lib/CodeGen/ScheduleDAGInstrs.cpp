@@ -602,7 +602,7 @@ private:
   RegPressureTracker *RPTracker;
   PressureDiffs *PDiffs;
   LiveIntervals *LIS;
-  TargetTransformInfo TTI;
+  std::optional<TargetTransformInfo> TTI;
 
   // Track all instructions that may raise floating-point exceptions.
   // These do not depend on one other (or normal loads or stores), but
@@ -711,8 +711,7 @@ public:
                                RegPressureTracker *RPTracker,
                                PressureDiffs *PDiffs, LiveIntervals *LIS)
       : Opts(DAG.Opts), DAG(DAG), AA(AA), RPTracker(RPTracker), PDiffs(PDiffs),
-        LIS(LIS),
-        TTI(DAG.MF.getTarget().getTargetTransformInfo(DAG.MF.getFunction())) {}
+        LIS(LIS) {}
 
 private:
   /// Adds a chain edge between SUa and SUb, but only if both
@@ -1130,9 +1129,16 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
     // If SU may access AS, returns whether it may also store to it.
     auto GetMayStoreInAS = [&](unsigned AS) -> std::optional<bool> {
       std::optional<bool> MayStore;
-      for (auto [MMOAS, MayStoreInAS] : MayStoreByMMOAS)
-        if (MMOAS == AS || TTI.addrspacesMayAlias(MMOAS, AS))
-          MayStore = MayStore.value_or(false) || MayStoreInAS;
+      for (auto [MMOAS, MayStoreInAS] : MayStoreByMMOAS) {
+        if (MMOAS != AS) {
+          if (!TTI)
+            TTI.emplace(DAG.MF.getTarget().getTargetTransformInfo(
+                DAG.MF.getFunction()));
+          if (!TTI->addrspacesMayAlias(MMOAS, AS))
+            continue;
+        }
+        MayStore = MayStore.value_or(false) || MayStoreInAS;
+      }
       return MayStore;
     };
 
