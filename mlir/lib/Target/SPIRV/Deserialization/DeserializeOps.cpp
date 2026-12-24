@@ -120,8 +120,12 @@ Value spirv::Deserializer::getValue(uint32_t id) {
     SmallVector<Value> constituents;
     for (uint32_t constituentID : undefComposite->second)
       constituents.push_back(getValue(constituentID));
-    Value value = spirv::CompositeConstructOp::create(
+    auto construct = spirv::CompositeConstructOp::create(
         opBuilder, unknownLoc, undefComposite->first, constituents);
+    if (auto it = decorations.find(id); it != decorations.end())
+      for (NamedAttribute attr : it->second)
+        construct->setAttr(attr.getName(), attr.getValue());
+    Value value = construct.getResult();
     blockConstantMap[key] = value;
     return value;
   }
@@ -235,12 +239,6 @@ LogicalResult spirv::Deserializer::processInstruction(
   case spirv::Opcode::OpVariable:
     if (isa<spirv::ModuleOp>(opBuilder.getBlock()->getParentOp())) {
       return processGlobalVariable(opcode, operands);
-    }
-    if (operands.size() > 3 && undefCompositeMap.contains(operands[3])) {
-      return emitError(unknownLoc, "OpVariable initializer <id> ")
-             << operands[3]
-             << " has OpUndef constituents, which cannot be represented in "
-                "spirv.Variable";
     }
     break;
   case spirv::Opcode::OpUntypedVariableKHR:
