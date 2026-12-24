@@ -195,6 +195,10 @@ struct RcOptions {
   std::string OutputFile;
   Format OutputFormat = Res;
 
+  // When non-empty, emit a Make-style dependency file at this path listing the
+  // headers pulled in while preprocessing the input.
+  std::string DependencyFile;
+
   bool IsWindres = false;
   bool BeVerbose = false;
   WriterParams Params;
@@ -243,6 +247,16 @@ void preprocess(StringRef Src, StringRef Dst, const RcOptions &Opts,
     Args.push_back("--show-includes");
     Args.push_back("-Xclang");
     Args.push_back("-sys-header-deps");
+  }
+  // -MT names the rule after the resource output rather than the temporary
+  // preprocessed file. Only meaningful with the builtin clang preprocessor.
+  if (!Opts.DependencyFile.empty() && !Opts.Preprocessor &&
+      !Opts.OutputFile.empty()) {
+    Args.push_back("-MD");
+    Args.push_back("-MF");
+    Args.push_back(Opts.DependencyFile);
+    Args.push_back("-MT");
+    Args.push_back(Opts.OutputFile);
   }
   Args.push_back(Src);
   Args.push_back("-o");
@@ -553,6 +567,7 @@ RcOptions parseRcOptions(ArrayRef<const char *> ArgsArr,
           "No more than one output file should be provided (using /FO flag).");
     Opts.OutputFile = OutArgsInfo[0];
   }
+  Opts.DependencyFile = InputArgs.getLastArgValue(OPT_dep_file).str();
   Opts.AppendNull = InputArgs.hasArg(OPT_add_null);
   if (InputArgs.hasArg(OPT_lang_id)) {
     StringRef Val = InputArgs.getLastArgValue(OPT_lang_id);
