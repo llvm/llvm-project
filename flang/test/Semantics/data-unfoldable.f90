@@ -20,8 +20,8 @@ subroutine s1
   !ERROR: DATA statement designator 'g(1/(i-1))' cannot be computed as a constant value
   data (g(1/(i-1)), i = 1, 1), h / 7, 8 /
   ! The message quotes and locates the source; a note has the evaluated form
-  !CHECK: data29.f90:[[@LINE-2]]:9: error: DATA statement designator 'g(1/(i-1))' cannot be
-  !CHECK: data29.f90:[[@LINE-3]]:9: Evaluated as 'g(__builtin_int(1_4/(0_4),kind=8))'
+  !CHECK: data-unfoldable.f90:[[@LINE-2]]:9: error: DATA statement designator 'g(1/(i-1))' cannot be
+  !CHECK: data-unfoldable.f90:[[@LINE-3]]:9: Evaluated as 'g(__builtin_int(1_4/(0_4),kind=8))'
 end subroutine
 subroutine s2
   ! An array section may not appear in a DATA implied DO
