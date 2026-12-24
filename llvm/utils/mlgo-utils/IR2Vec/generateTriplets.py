@@ -62,6 +62,8 @@ class IR2VecTripletGenerator:
         max_workers: int = DEFAULT_MAX_WORKERS,
         mode: str = "llvm",
         max_arg_index: Optional[int] = None,
+        mtriple: Optional[str] = None,
+        mcpu: Optional[str] = None,
     ):
         self.llvm_build_dir = llvm_build_dir
         self.num_optimizations = num_optimizations
@@ -69,6 +71,11 @@ class IR2VecTripletGenerator:
         self.max_workers = max_workers
         self.mode = mode  # "llvm" or "mir"
         self.max_arg_index = max_arg_index
+        self.mir_target_args = []
+        if mtriple:
+            self.mir_target_args.append(f"--mtriple={mtriple}")
+        if mcpu:
+            self.mir_target_args.append(f"--mcpu={mcpu}")
         self.failed_files: Set[Path] = set()
 
         # Tool paths
@@ -190,7 +197,13 @@ class IR2VecTripletGenerator:
         """Run llvm-ir2vec pipeline for MIR files."""
         # Run llvm-ir2vec directly on MIR file
         result = subprocess.run(
-            [*self._triplets_cmd("mir"), str(input_file), "-o", "-"],
+            [
+                *self._triplets_cmd("mir"),
+                *self.mir_target_args,
+                str(input_file),
+                "-o",
+                "-",
+            ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -305,12 +318,12 @@ class IR2VecTripletGenerator:
                     str(self.ir2vec_binary),
                     "entities",
                     "--mode=mir",
+                    *self.mir_target_args,
                     str(input_files[0]),
                     "-o",
                     str(output_file),
                 ],
                 check=True,
-                capture_output=True,
             )
             return triplets
 
@@ -406,6 +419,17 @@ def main():
         "relation ArgN (not passed by default)",
     )
     parser.add_argument(
+        "--mtriple",
+        type=str,
+        help="Passed to llvm-ir2vec in MIR mode: override the target triple, "
+        "needed for MIR files without an IR block",
+    )
+    parser.add_argument(
+        "--mcpu",
+        type=str,
+        help="Passed to llvm-ir2vec in MIR mode: target CPU",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true", help="Enable debug logging"
     )
     parser.add_argument(
@@ -433,6 +457,8 @@ def main():
         args.max_workers,
         args.mode,
         args.max_arg_index,
+        args.mtriple,
+        args.mcpu,
     )
     generator.generate_triplets(args.input_file_list)
     if generator.failed_files:
