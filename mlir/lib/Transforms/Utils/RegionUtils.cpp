@@ -792,11 +792,11 @@ LogicalResult BlockMergeCluster::addToCluster(BlockEquivalenceData &blockData) {
         // successor operand when branching to the merged block as it does not
         // dominate its producing operation.
         auto isValidSuccessorArg = [](Block *block, Value operand) {
-          if (operand.getDefiningOp() !=
-              operand.getParentBlock()->getTerminator())
+          Block *parentBlock = operand.getParentBlock();
+          if (!parentBlock->mightHaveTerminator() ||
+              operand.getDefiningOp() != parentBlock->getTerminator())
             return true;
-          return !llvm::is_contained(block->getPredecessors(),
-                                     operand.getParentBlock());
+          return !llvm::is_contained(block->getPredecessors(), parentBlock);
         };
 
         if (!isValidSuccessorArg(leaderBlock, lhsOperand) ||
