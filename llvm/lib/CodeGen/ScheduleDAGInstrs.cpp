@@ -1143,10 +1143,12 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
           updateSequencingStore(UF, MMOAS, SU, Objs);
       }
 
-      for (auto &[AS, Frontiers] : AnalyzableFrontiers)
-        if (std::optional<bool> MayStore = GetMayStoreInAS(AS))
+      for (auto &[AS, Frontiers] : AnalyzableFrontiers) {
+        if (std::optional<bool> MayStore = GetMayStoreInAS(AS)) {
           for (auto &[_, AF] : Frontiers)
             addChainDependencies(SU, AF, *MayStore);
+        }
+      }
     } else {
       // Add precise dependencies against all previously seen memory
       // accesses mapped to the same Value(s).
@@ -1178,6 +1180,8 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
         addChainDependencies(SU, UF.Frontier, *MayStore);
     }
 
+    // If all objects are identified, SU is tracked by the analyzable frontiers
+    // of its underlying objects.
     if (ObjsIdentified)
       continue;
 
@@ -1195,6 +1199,7 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
           UF.SeenSequencingLoad = true;
         UF.Frontier.Loads.push_back(SU);
       }
+
       ++MemopsInFlight;
     }
   }
