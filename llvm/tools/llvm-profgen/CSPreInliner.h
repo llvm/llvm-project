@@ -10,6 +10,7 @@
 #define LLVM_TOOLS_LLVM_PROFGEN_PGOINLINEADVISOR_H
 
 #include "ProfiledBinary.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ProfileData/ProfileCommon.h"
@@ -17,6 +18,7 @@
 #include "llvm/Transforms/IPO/ProfiledCallGraph.h"
 #include "llvm/Transforms/IPO/SampleContextTracker.h"
 #include "llvm/Transforms/IPO/SampleProfile.h"
+#include <set>
 
 namespace llvm {
 namespace sampleprof {
@@ -77,21 +79,33 @@ public:
   void run();
 
 private:
+  bool isMergeEligible(const ContextTrieNode &Node, bool IsRevisit) const;
   bool getInlineCandidates(ProfiledCandidateQueue &CQueue,
-                           const FunctionSamples *FCallerContextSamples);
+                           const FunctionSamples *FCallerContextSamples,
+                           unsigned &InlinedSize);
   std::vector<FunctionId> buildTopDownOrder();
-  void processFunction(FunctionId Name);
+  void processFunction(FunctionId Name, unsigned OrderIndex);
+  FunctionSamples *getBaseSamplesForProcessing(FunctionId Name,
+                                               unsigned OrderIndex);
+  void mergeRemainingContexts(ArrayRef<FunctionId> Order);
   bool shouldInline(ProfiledInlineCandidate &Candidate);
   uint32_t getFuncSize(const ContextTrieNode *ContextNode);
   DenseSet<const ContextTrieNode *>
   getICPRejectedCallees(ContextTrieNode *CallerNode,
                         const FunctionSamples *CallerSamples);
   bool UseContextCost;
+  bool DeferPendingContexts;
   uint64_t HotCountThreshold;
   SampleContextTracker &ContextTracker;
   ProfiledBinary &Binary;
   ProfileSummary *Summary;
   SampleProfileInlineOptions InlineOpts;
+  // Profiles whose children have been queued as inline candidates.
+  DenseSet<const FunctionSamples *> ExpandedProfiles;
+  // Only functions that have deferred a context can need a late merge. Keep
+  // stable positions in the top-down order, not pointers into a promoted trie.
+  DenseMap<FunctionId, unsigned> DeferredFunctionOrder;
+  std::set<unsigned> Worklist;
 };
 
 } // end namespace sampleprof

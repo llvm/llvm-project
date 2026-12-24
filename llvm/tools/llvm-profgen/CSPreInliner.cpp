@@ -10,6 +10,7 @@
 #include "ProfiledBinary.h"
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/Support/WithColor.h"
 #include "llvm/Transforms/IPO/SampleProfile.h"
 #include <cstdint>
 #include <map>
@@ -26,6 +27,11 @@ STATISTIC(PreInlNumCSNotInlined,
 STATISTIC(PreInlNumCSICPRejected,
           "Number of indirect call target contexts not inlined because the "
           "pre-inliner ICP checks rejected them");
+STATISTIC(PreInlNumCSDeferredContexts,
+          "Number of context profiles kept out of a base profile until their "
+          "caller decided whether to inline them");
+STATISTIC(PreInlNumCSLateBaseRevisits,
+          "Number of base profiles reconsidered after a late context merge");
 STATISTIC(PreInlNumCSInlinedHitMinLimit,
           "Number of functions with FDO inline stopped due to min size limit");
 STATISTIC(PreInlNumCSInlinedHitMaxLimit,
@@ -54,6 +60,12 @@ cl::opt<bool> CSPreinlHonorICPLimits(
              "-sample-profile-icp-relative-hotness)."));
 } // namespace llvm
 
+static cl::opt<bool> CSPreinlDeferPendingContexts(
+    "csspgo-preinliner-defer-pending-contexts", cl::Hidden, cl::init(true),
+    cl::desc("Wait for the caller's pre-inline decision before merging a "
+             "context into its base profile. A cycle or a cold edge omitted "
+             "from the call graph can put the callee before its caller."));
+
 static cl::opt<bool> SamplePreInlineReplay(
     "csspgo-replay-preinline", cl::Hidden, cl::init(false),
     cl::desc(
@@ -68,6 +80,7 @@ static cl::opt<int> CSPreinlMultiplierForPrevInl(
 CSPreInliner::CSPreInliner(SampleContextTracker &Tracker,
                            ProfiledBinary &Binary, ProfileSummary *Summary)
     : UseContextCost(UseContextCostForPreInliner),
+      DeferPendingContexts(CSPreinlDeferPendingContexts),
       // TODO: Pass in a guid-to-name map in order for
       // ContextTracker.getFuncNameFor to work, if `Profiles` can have md5 codes
       // as their profile context.
@@ -225,8 +238,11 @@ CSPreInliner::getICPRejectedCallees(ContextTrieNode *CallerNode,
 }
 
 bool CSPreInliner::getInlineCandidates(ProfiledCandidateQueue &CQueue,
-                                       const FunctionSamples *CallerSamples) {
+                                       const FunctionSamples *CallerSamples,
+                                       unsigned &InlinedSize) {
   assert(CallerSamples && "Expect non-null caller samples");
+  if (DeferPendingContexts)
+    ExpandedProfiles.insert(CallerSamples);
 
   // Ideally we want to consider everything a function calls, but as far as
   // context profile is concerned, only those frames that are children of
@@ -243,8 +259,23 @@ bool CSPreInliner::getInlineCandidates(ProfiledCandidateQueue &CQueue,
     FunctionSamples *CalleeSamples = CalleeNode->getFunctionSamples();
     if (!CalleeSamples)
       continue;
-    // A target rejected by the ICP checks is never inlined, so leave it out of
-    // the queue. Its context is merged into its base profile.
+    // A revisit can change the relative hotness of indirect targets. Charge
+    // an inline already in the profile even if it is no longer a candidate.
+    // Its children may also have received samples in the late merge.
+    if (CalleeSamples->getContext().hasState(InlinedContext)) {
+      InlinedSize += getFuncSize(CalleeNode);
+      getInlineCandidates(CQueue, CalleeSamples, InlinedSize);
+      continue;
+    }
+    // Expansion or a late merge may have made this child eligible for its
+    // base profile. Notify even if the promotion check rejects it or the
+    // caller runs out of budget before popping it from the candidate queue.
+    if (DeferPendingContexts) {
+      auto It = DeferredFunctionOrder.find(CalleeNode->getFuncName());
+      if (It != DeferredFunctionOrder.end())
+        Worklist.insert(It->second);
+    }
+    // Apply the promotion checks before considering a new inline.
     if (ICPRejected.contains(CalleeNode)) {
       ++PreInlNumCSICPRejected;
       continue;
@@ -264,9 +295,8 @@ bool CSPreInliner::getInlineCandidates(ProfiledCandidateQueue &CQueue,
     // TODO: call site and callee entry count should be mostly consistent, add
     // check for that.
     HasNewCandidate = true;
-    uint32_t CalleeSize = getFuncSize(CalleeNode);
     CQueue.emplace(CalleeSamples, std::max(CallsiteCount, CalleeEntryCount),
-                   CalleeSize);
+                   getFuncSize(CalleeNode));
   }
 
   return HasNewCandidate;
@@ -324,8 +354,101 @@ bool CSPreInliner::shouldInline(ProfiledInlineCandidate &Candidate) {
   return (Candidate.SizeCost < SampleThreshold);
 }
 
-void CSPreInliner::processFunction(const FunctionId Name) {
-  FunctionSamples *FSamples = ContextTracker.getBaseSamplesFor(Name);
+bool CSPreInliner::isMergeEligible(const ContextTrieNode &Node,
+                                   bool IsRevisit) const {
+  ContextTrieNode *Parent = Node.getParentContext();
+  assert(Parent && Parent != &ContextTracker.getRootContext() &&
+         "Expected a nested profile");
+  // Wait for this particular parent profile, not for a visit to its function.
+  // A parent without samples cannot inline a child.
+  if (!Parent->getFunctionSamples() ||
+      ExpandedProfiles.contains(Parent->getFunctionSamples()))
+    return true;
+
+  // On the first visit, merge recursive copies even if their caller has not
+  // decided yet. Thus a pending copy of F is neither below another F that we
+  // promote nor below the destination F. On revisits all surviving nested,
+  // non-inlined copies were pending. Promotion only removes a context prefix,
+  // so none can acquire a new F ancestor.
+  if (!IsRevisit) {
+    const ContextTrieNode *Root = &ContextTracker.getRootContext();
+    FunctionId Name = Node.getFuncName();
+    for (auto *A = Parent; A != Root; A = A->getParentContext())
+      if (A->getFuncName() == Name)
+        return true;
+  }
+  return false;
+}
+
+FunctionSamples *
+CSPreInliner::getBaseSamplesForProcessing(FunctionId Name,
+                                          unsigned OrderIndex) {
+  if (!DeferPendingContexts)
+    return ContextTracker.getBaseSamplesFor(Name);
+
+  bool IsRevisit = DeferredFunctionOrder.contains(Name);
+  bool HasReady = false;
+  // Snapshot eligibility before promoting any subtree. The tracker can list
+  // the same profile more than once: count it once and use profile identity,
+  // not trie-node addresses, to filter the live merge.
+  SmallDenseMap<const FunctionSamples *, const FunctionSamples *, 8> Pending;
+  for (FunctionSamples *Samples :
+       ContextTracker.getFuncToCtxtProfiles()[Name]) {
+    SampleContext &Ctx = Samples->getContext();
+    if (Ctx.hasState(InlinedContext) || Ctx.hasState(MergedContext) ||
+        Pending.contains(Samples))
+      continue;
+    auto *Node = ContextTracker.getContextNodeForProfile(Samples);
+    auto *Parent = Node->getParentContext();
+    if (Parent == &ContextTracker.getRootContext())
+      continue;
+    if (isMergeEligible(*Node, IsRevisit))
+      HasReady = true;
+    else
+      Pending.try_emplace(Samples, Parent->getFunctionSamples());
+  }
+  if (IsRevisit) {
+    if (!HasReady)
+      return nullptr; // All the notified children were inlined or merged.
+    ++PreInlNumCSLateBaseRevisits;
+  }
+  if (Pending.empty())
+    return ContextTracker.getBaseSamplesFor(Name);
+
+  DeferredFunctionOrder.try_emplace(Name, OrderIndex);
+  PreInlNumCSDeferredContexts += Pending.size();
+  FunctionSamples *Base = ContextTracker.getBaseSamplesFor(
+      Name, /*MergeContext=*/true, [&](const FunctionSamples &Samples) {
+        return !Pending.contains(&Samples);
+      });
+#ifndef NDEBUG
+  for (const auto &[Samples, Parent] : Pending)
+    assert(ContextTracker.getContextNodeForProfile(Samples)
+                   ->getParentContext()
+                   ->getFunctionSamples() == Parent &&
+           "Pending context was moved by the base profile merge");
+#endif
+  return Base;
+}
+
+void CSPreInliner::mergeRemainingContexts(ArrayRef<FunctionId> Order) {
+  // Visit just the notified functions, in the order of repeated top-down
+  // sweeps: a newly ready function after the cursor is due in this sweep; one
+  // at or before it is due in the next. A FIFO or a min-heap alone would
+  // change which late samples compete for a base's remaining inline budget.
+  auto It = Worklist.begin();
+  while (!Worklist.empty()) {
+    unsigned Index = *It;
+    Worklist.erase(It);
+    processFunction(Order[Index], Index);
+    It = Worklist.upper_bound(Index);
+    if (It == Worklist.end())
+      It = Worklist.begin();
+  }
+}
+
+void CSPreInliner::processFunction(FunctionId Name, unsigned OrderIndex) {
+  FunctionSamples *FSamples = getBaseSamplesForProcessing(Name, OrderIndex);
   if (!FSamples)
     return;
 
@@ -341,7 +464,7 @@ void CSPreInliner::processFunction(const FunctionId Name) {
                     << FuncSize << ", size limit: " << SizeLimit << ")\n");
 
   ProfiledCandidateQueue CQueue;
-  getInlineCandidates(CQueue, FSamples);
+  getInlineCandidates(CQueue, FSamples, FuncFinalSize);
 
   while (!CQueue.empty() && FuncFinalSize < SizeLimit) {
     ProfiledInlineCandidate Candidate = CQueue.top();
@@ -355,7 +478,7 @@ void CSPreInliner::processFunction(const FunctionId Name) {
       Candidate.CalleeSamples->getContext().setAttribute(
           ContextShouldBeInlined);
       FuncFinalSize += Candidate.SizeCost;
-      getInlineCandidates(CQueue, Candidate.CalleeSamples);
+      getInlineCandidates(CQueue, Candidate.CalleeSamples, FuncFinalSize);
     } else {
       ++PreInlNumCSNotInlined;
     }
@@ -425,20 +548,29 @@ void CSPreInliner::run() {
   // It also helps better compress context profile to control profile
   // size, as we now only need context profile for functions going to
   // be inlined.
-  for (FunctionId FuncName : buildTopDownOrder()) {
-    processFunction(FuncName);
-  }
+  std::vector<FunctionId> Order = buildTopDownOrder();
+  for (auto [Index, Name] : enumerate(Order))
+    processFunction(Name, Index);
+  if (DeferPendingContexts)
+    mergeRemainingContexts(Order);
 
   // Not inlined context profiles are merged into its base, so we can
   // trim out such profiles from the output.
+  uint64_t NumUnmerged = 0;
   for (auto *Node : ContextTracker) {
     FunctionSamples *FProfile = Node->getFunctionSamples();
     if (FProfile &&
         (Node->getParentContext() != &ContextTracker.getRootContext() &&
          !FProfile->getContext().hasState(InlinedContext))) {
+      assert(!DeferPendingContexts &&
+             "A nested profile was neither inlined nor merged into its base");
+      ++NumUnmerged;
       Node->setFunctionSamples(nullptr);
     }
   }
+  if (DeferPendingContexts && NumUnmerged)
+    WithColor::warning() << "discarded " << NumUnmerged
+                         << " unmerged context profiles after pre-inlining\n";
   FunctionSamples::ProfileIsPreInlined = true;
 
   LLVM_DEBUG(printProfileNames(ContextTracker, false));
