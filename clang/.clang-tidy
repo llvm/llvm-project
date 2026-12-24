@@ -5,5 +5,4 @@ Checks: >
   -readability-identifier-naming,
   -misc-static-assert
 
-
 InheritParentConfig: true
