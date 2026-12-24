@@ -1,0 +1,20 @@
+// RUN: cir-opt %s --cir-to-llvm | FileCheck %s
+
+// Test that cir.offload.printf in a gpu.module is lowered for the triple of the
+// gpu.module and not for the triple of the enclosing host module.
+
+!s32i = !cir.int<s, 32>
+!s8i = !cir.int<s, 8>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", gpu.container_module} {
+  gpu.module @kernels attributes {cir.triple = "nvptx64-nvidia-cuda"} {
+  // CHECK: gpu.module @kernels
+  // CHECK:   llvm.func @vprintf(!llvm.ptr, !llvm.ptr) -> i32
+    gpu.func @no_args(%fmt: !cir.ptr<!s8i>) kernel {
+      %0 = cir.offload.printf(%fmt) : (!cir.ptr<!s8i>) -> !s32i
+      gpu.return
+    }
+    // CHECK: gpu.func
+    // CHECK:   llvm.call @vprintf
+  }
+}

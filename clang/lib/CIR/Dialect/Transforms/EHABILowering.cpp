@@ -1242,7 +1242,7 @@ void CIREHABILoweringPass::runOnOperation() {
   auto mod = mlir::cast<mlir::ModuleOp>(getOperation());
 
   // The triple selects the ABI, so it is only needed if there is EH to lower.
-  std::optional<llvm::Triple> triple = cir::getTripleFromModule(mod);
+  std::optional<llvm::Triple> triple = cir::getTripleFromNearestModule(mod);
   if (!triple) {
     if (mlir::Operation *ehOp = findEHOpToLower(mod)) {
       ehOp->emitOpError() << "requires a '"

@@ -108,8 +108,9 @@ RecordLayoutAttr getRecordLayout(mlir::ModuleOp mod, mlir::StringAttr name);
 /// asserting when the record has no layout entry.
 RecordLayoutAttr tryGetRecordLayout(mlir::ModuleOp mod, mlir::StringAttr name);
 
-/// Attempts to construct an llvm::Triple from a module's cir.triple attribute.
-std::optional<llvm::Triple> getTripleFromModule(mlir::ModuleOp mod);
+/// Attempts to construct an llvm::Triple from the cir.triple attribute of the
+/// closest enclosing symbol table of \p op, \p op included, that has one.
+std::optional<llvm::Triple> getTripleFromNearestModule(mlir::Operation *op);
 } // namespace cir
 
 // TableGen'erated files for MLIR dialects require that a macro be defined when
