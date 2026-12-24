@@ -6,10 +6,9 @@
 define i32 @sdiv_nonnegative_sum_by_2(i32 noundef %x, i32 noundef %y) {
 ; CHECK-LABEL: @sdiv_nonnegative_sum_by_2(
 ; CHECK-NEXT:    [[TMP1:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[OR_COND_NOT1:%.*]] = icmp sgt i32 [[TMP1]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[OR_COND_NOT1]])
-; CHECK-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[X]], [[Y]]
-; CHECK-NEXT:    [[DIV2:%.*]] = lshr i32 [[ADD]], 1
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[TMP1]], i32 0, i32 -2147483648) ]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[DIV2:%.*]] = sdiv i32 [[ADD]], 2
 ; CHECK-NEXT:    ret i32 [[DIV2]]
 ;
   %cmp = icmp slt i32 %x, 0
@@ -26,8 +25,7 @@ define i32 @sdiv_nonnegative_sum_by_4_three_operands(i32 noundef %x, i32 noundef
 ; CHECK-LABEL: @sdiv_nonnegative_sum_by_4_three_operands(
 ; CHECK-NEXT:    [[TMP1:%.*]] = or i32 [[Z:%.*]], [[Y:%.*]]
 ; CHECK-NEXT:    [[TMP3:%.*]] = or i32 [[TMP1]], [[Z1:%.*]]
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp sgt i32 [[TMP3]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[TMP3]], i32 0, i32 -2147483648) ]
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[Z]], [[Y]]
 ; CHECK-NEXT:    [[ADD4:%.*]] = add nsw i32 [[ADD]], [[Z1]]
 ; CHECK-NEXT:    [[DIV2:%.*]] = sdiv i32 [[ADD4]], 4
@@ -48,14 +46,11 @@ define i32 @sdiv_nonnegative_sum_by_4_three_operands(i32 noundef %x, i32 noundef
 
 define i32 @sdiv_nonnegative_sum_by_4_three_operands_different_conditions(i32 noundef %x, i32 noundef %y, i32 noundef %z) {
 ; CHECK-LABEL: @sdiv_nonnegative_sum_by_4_three_operands_different_conditions(
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[X:%.*]], 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = or i32 [[Z:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp sgt i32 [[TMP1]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    call void @llvm.assume(i1 [[TMP2]])
-; CHECK-NEXT:    [[ADD:%.*]] = add nuw nsw i32 [[X]], [[Y]]
-; CHECK-NEXT:    [[ADD4:%.*]] = add nuw nsw i32 [[ADD]], [[Z]]
-; CHECK-NEXT:    [[DIV2:%.*]] = lshr i32 [[ADD4]], 2
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[X:%.*]], i32 1, i32 -2147483648), "range"(i32 [[TMP1]], i32 0, i32 -2147483648) ]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[ADD4:%.*]] = add nsw i32 [[ADD]], [[Z]]
+; CHECK-NEXT:    [[DIV2:%.*]] = sdiv i32 [[ADD4]], 4
 ; CHECK-NEXT:    ret i32 [[DIV2]]
 ;
   %cmp = icmp sle i32 %x, 0
@@ -76,9 +71,9 @@ define i32 @sdiv_nonnegative_sum_by_4_three_operands_different_conditions(i32 no
 define i1 @assume_or_sgt_minus1_x(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_sgt_minus1_x(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[OR]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 0, i32 -2147483648) ]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
+; CHECK-NEXT:    ret i1 [[R]]
 ;
   %or = or i32 %x, %y
   %cmp = icmp sgt i32 %or, -1
@@ -90,9 +85,9 @@ define i1 @assume_or_sgt_minus1_x(i32 %x, i32 %y) {
 define i1 @assume_or_sgt_minus1_y(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_sgt_minus1_y(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[OR]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
-; CHECK-NEXT:    ret i1 false
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 0, i32 -2147483648) ]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[Y]], 0
+; CHECK-NEXT:    ret i1 [[R]]
 ;
   %or = or i32 %x, %y
   %cmp = icmp sgt i32 %or, -1
@@ -104,8 +99,7 @@ define i1 @assume_or_sgt_minus1_y(i32 %x, i32 %y) {
 define i1 @assume_or_sgt_minus1_other_value(i32 %x, i32 %y, i32 %z) {
 ; CHECK-LABEL: @assume_or_sgt_minus1_other_value(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[OR]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 0, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[Z:%.*]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -121,8 +115,7 @@ define i1 @assume_or_sgt_minus1_other_value(i32 %x, i32 %y, i32 %z) {
 define i1 @assume_or_sgt_0(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_sgt_0(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[OR]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 1, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -136,8 +129,7 @@ define i1 @assume_or_sgt_0(i32 %x, i32 %y) {
 define i1 @assume_or_sgt_minus2(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_sgt_minus2(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[OR]], -2
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 -1, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -151,8 +143,7 @@ define i1 @assume_or_sgt_minus2(i32 %x, i32 %y) {
 define i1 @assume_or_sgt_1(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_sgt_1(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[OR]], 1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 2, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -168,8 +159,7 @@ define i1 @assume_or_sgt_1(i32 %x, i32 %y) {
 define i1 @assume_or_slt_minus1(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_slt_minus1(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[OR]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 -2147483648, i32 -1) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -183,8 +173,7 @@ define i1 @assume_or_slt_minus1(i32 %x, i32 %y) {
 define i1 @assume_or_slt_0(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_slt_0(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[OR]], 0
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 -2147483648, i32 0) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -198,8 +187,7 @@ define i1 @assume_or_slt_0(i32 %x, i32 %y) {
 define i1 @assume_or_ugt_7(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_ugt_7(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[OR]], 7
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 8, i32 0) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -213,8 +201,7 @@ define i1 @assume_or_ugt_7(i32 %x, i32 %y) {
 define i1 @assume_or_eq_minus1(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_or_eq_minus1(
 ; CHECK-NEXT:    [[OR:%.*]] = or i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[OR]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[OR]], i32 -1, i32 0) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -230,8 +217,7 @@ define i1 @assume_or_eq_minus1(i32 %x, i32 %y) {
 define i1 @assume_and_sgt_minus1(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_and_sgt_minus1(
 ; CHECK-NEXT:    [[AND:%.*]] = and i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[AND]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[AND]], i32 0, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -245,8 +231,7 @@ define i1 @assume_and_sgt_minus1(i32 %x, i32 %y) {
 define i1 @assume_xor_sgt_minus1(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_xor_sgt_minus1(
 ; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[XOR]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[XOR]], i32 0, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
@@ -260,8 +245,7 @@ define i1 @assume_xor_sgt_minus1(i32 %x, i32 %y) {
 define i1 @assume_add_sgt_minus1(i32 %x, i32 %y) {
 ; CHECK-LABEL: @assume_add_sgt_minus1(
 ; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[X:%.*]], [[Y:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[ADD]], -1
-; CHECK-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[ADD]], i32 0, i32 -2147483648) ]
 ; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[X]], 0
 ; CHECK-NEXT:    ret i1 [[R]]
 ;
