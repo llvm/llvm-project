@@ -517,13 +517,12 @@ define float @fadd_fmul_common_op_use(float %x) {
 
 ; An extra use keeps the multiply alive, but its coefficient is still rewritten,
 ; so it needs 'reassoc' too.
-; FIXME: This folds without 'reassoc' on the multiply.
 
 define float @fadd_fmul_common_op_use_wrong_fmf_mul(float %x) {
 ; CHECK-LABEL: @fadd_fmul_common_op_use_wrong_fmf_mul(
 ; CHECK-NEXT:    [[M:%.*]] = fmul float [[X:%.*]], 4.200000e+01
 ; CHECK-NEXT:    call void @use(float [[M]])
-; CHECK-NEXT:    [[A:%.*]] = fmul reassoc nsz float [[X]], 4.300000e+01
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
 ; CHECK-NEXT:    ret float [[A]]
 ;
   %m = fmul float %x, 42.0
@@ -534,11 +533,11 @@ define float @fadd_fmul_common_op_use_wrong_fmf_mul(float %x) {
 
 ; 'reassoc' on the add alone is not enough: rewriting the multiply into the add
 ; needs it on the multiply too.
-; FIXME: This folds without 'reassoc' on the multiply.
 
 define float @fadd_fmul_common_op_wrong_fmf_mul(float %x) {
 ; CHECK-LABEL: @fadd_fmul_common_op_wrong_fmf_mul(
-; CHECK-NEXT:    [[A:%.*]] = fmul reassoc nsz float [[X:%.*]], 4.300000e+01
+; CHECK-NEXT:    [[M:%.*]] = fmul nsz float [[X:%.*]], 4.200000e+01
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
 ; CHECK-NEXT:    ret float [[A]]
 ;
   %m = fmul nsz float %x, 42.0
@@ -548,11 +547,12 @@ define float @fadd_fmul_common_op_wrong_fmf_mul(float %x) {
 
 ; Same, with the constant from the reported miscompile: the fold turns
 ; +Inf * 0.0 + +Inf (NaN) into +Inf.
-; FIXME: This folds without 'reassoc' on the multiply.
 
 define float @fadd_fmul_common_op_wrong_fmf_mul_zero(float %x) {
 ; CHECK-LABEL: @fadd_fmul_common_op_wrong_fmf_mul_zero(
-; CHECK-NEXT:    ret float [[X:%.*]]
+; CHECK-NEXT:    [[M:%.*]] = fmul float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[A:%.*]] = fadd reassoc nsz float [[M]], [[X]]
+; CHECK-NEXT:    ret float [[A]]
 ;
   %m = fmul float %x, 0.0
   %a = fadd reassoc nsz float %m, %x

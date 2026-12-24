@@ -741,7 +741,7 @@ namespace llvm {
                                    int JTI, SelectionDAG &DAG) const override;
 
     Align
-    getPrefLoopAlignment(MachineLoop *ML,
+    getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML,
                          const MachineBasicBlock *BlockToAlign) const override;
 
     EVT getTypeToTransformTo(LLVMContext &Context, EVT VT) const override {

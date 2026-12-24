@@ -70,6 +70,7 @@ namespace llvm {
 class AssumptionCache;
 class CCState;
 class CCValAssign;
+class CombinerHelper;
 enum class ComplexDeinterleavingOperation;
 enum class ComplexDeinterleavingRotation;
 class Constant;
@@ -330,6 +331,7 @@ public:
     AddAnd = 1, // Fold with `Add` op and `And` op is preferable.
     NotAnd = 2, // Fold with `Not` op and `And` op is preferable.
     ABS = 4,    // Fold with `llvm.abs` op is preferable.
+    UMin = 8,   // Fold with `llvm.umin` op is preferable.
   };
 
   class ArgListEntry {
@@ -2235,13 +2237,15 @@ public:
   /// Return the preferred function alignment.
   Align getPrefFunctionAlignment() const { return PrefFunctionAlignment; }
 
-  /// Return the preferred loop alignment. \p BlockToAlign, when non-null, is
-  /// the block that will actually be aligned; after loop rotation this need not
-  /// be the LoopInfo header. Targets whose alignment depends on the block
-  /// contents should use it. Callers that are not aligning a particular block,
-  /// such as llvm-exegesis and ARM constant islands, leave it null.
+  /// Return the preferred loop alignment for loops in \p MF. The "align-loops"
+  /// function attribute replaces the target's default. \p BlockToAlign, when
+  /// non-null, is the block that will actually be aligned; after loop rotation
+  /// this need not be the LoopInfo header. Targets whose alignment depends on
+  /// the block contents should use it. Callers that are not aligning a
+  /// particular block, such as llvm-exegesis and ARM constant islands, leave it
+  /// null.
   virtual Align
-  getPrefLoopAlignment(MachineLoop *ML = nullptr,
+  getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML = nullptr,
                        const MachineBasicBlock *BlockToAlign = nullptr) const;
 
   /// Return the maximum amount of bytes allowed to be emitted when padding for
@@ -4691,6 +4695,30 @@ public:
                                                  TargetLoweringOpt &TLO,
                                                  unsigned Depth = 0) const;
 
+  /// GlobalISel version of SimplifyDemandedBitsForTargetNode, called by
+  /// CombinerHelper::simplifyDemandedBits for target-specific opcodes and
+  /// intrinsics without side effects, as SelectionDAG does; generic opcodes
+  /// are handled by the generic analysis instead. Only \p DemandedBits of the
+  /// result of \p MI are used. For vectors, this mask applies to each element.
+  /// Translate that into the bits demanded from each operand and pass them
+  /// to \p Helper.simplifyDemandedBits with \p DoRewrite and Depth + 1.
+  /// Return true if an operand was simplified, or would be if \p DoRewrite
+  /// is false. MIR must not be modified when \p DoRewrite is false.
+  /// On success, set \p Known to the known bits of the result; these facts
+  /// only need to be accurate for \p DemandedBits. On failure, the generic
+  /// caller obtains known bits through GISelValueTracking, including
+  /// computeKnownBitsForTargetInstr.
+  ///
+  /// The generic caller has already checked the recursion depth and handled
+  /// multiple uses. CombinerHelper::matchSimplifyDemandedBitsForTargetInstr
+  /// also calls this hook at depth zero with all result bits demanded to
+  /// start operand analysis from a target combine rule.
+  virtual bool simplifyDemandedBitsForTargetInstr(
+      const CombinerHelper &Helper, MachineInstr &MI, const APInt &DemandedBits,
+      KnownBits &Known, unsigned Depth, bool DoRewrite) const {
+    return false;
+  }
+
   /// More limited version of SimplifyDemandedBits that can be used to "look
   /// through" ops that don't contribute to the DemandedBits/DemandedElts -
   /// bitwise ops etc.
@@ -4875,7 +4903,7 @@ public:
     return true;
   }
 
-  // Return AndOrSETCCFoldKind::{AddAnd, ABS} if its desirable to try and
+  // Return AndOrSETCCFoldKind::{AddAnd, ABS, UMin} if its desirable to try and
   // optimize LogicOp(SETCC0, SETCC1). An example (what is implemented as of
   // writing this) is:
   //    With C as a power of 2 and C != 0 and C != INT_MIN:
@@ -4889,6 +4917,11 @@ public:
   //            -> (icmp eq Abs(A), C)
   //     (icmp ne A, C) & (icmp ne A, -C)w
   //            -> (icmp ne Abs(A), C)
+  //    UMin:
+  //     (icmp eq A, 0) | (icmp eq B, 0)
+  //            -> (icmp eq umin(A, B), 0)
+  //     (icmp ne A, 0) & (icmp ne B, 0)
+  //            -> (icmp ne umin(A, B), 0)
   //
   // @param LogicOp the logic op
   // @param SETCC0 the first of the SETCC nodes
@@ -5283,10 +5316,11 @@ public:
     bool IsReturnValueUsed : 1;
     bool IsPostTypeLegalization : 1;
     bool IsSoften : 1;
+    bool IsTailCall : 1;
 
     MakeLibCallOptions()
         : IsSigned(false), DoesNotReturn(false), IsReturnValueUsed(true),
-          IsPostTypeLegalization(false), IsSoften(false) {}
+          IsPostTypeLegalization(false), IsSoften(false), IsTailCall(false) {}
 
     MakeLibCallOptions &setIsSigned(bool Value = true) {
       IsSigned = Value;
@@ -5854,6 +5888,11 @@ public:
   /// \returns The expansion if successful, SDValue() otherwise
   SDValue expandPDEP(SDNode *N, SelectionDAG &DAG) const;
 
+  /// Expand parallel bit deposit when the source has one set bit per lane.
+  /// \param N Node to expand
+  /// \returns The expansion if successful, SDValue() otherwise
+  SDValue expandSingleBitPDEP(SDNode *N, SelectionDAG &DAG) const;
+
   /// Expand rotations.
   /// \param N Node to expand
   /// \param AllowVectorOps expand vector rotate, this should only be performed
@@ -5911,6 +5950,10 @@ public:
   /// \returns The expansion result
   SDValue expandRoundInexactToOdd(EVT ResultVT, SDValue Op, const SDLoc &DL,
                                   SelectionDAG &DAG) const;
+
+  /// Expand LRINT/LLRINT with freeze(fp_to_sint(frint)). Vector nodes are only
+  /// expanded if FRINT and FP_TO_SINT are legal or custom.
+  SDValue expandXRINT(SDNode *Node, SelectionDAG &DAG) const;
 
   /// Expand round(fp) to fp conversion
   /// \param N Node to expand

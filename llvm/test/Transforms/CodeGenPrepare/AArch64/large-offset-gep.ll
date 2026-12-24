@@ -291,3 +291,35 @@ bb6:                                              ; preds = %bb
   %i8 = icmp eq i32 %arg, 0
   br i1 %i8, label %bb2, label %bb1
 }
+
+; The result of a callbr is available in all of its destinations, and the
+; callbr ends its block, so no new base after it dominates both uses.
+define void @test_callbr(ptr %p, i32 %n) {
+; CHECK-LABEL: test_callbr:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    //APP
+; CHECK-NEXT:    //NO_APP
+; CHECK-NEXT:  // %bb.1: // %fall
+; CHECK-NEXT:    mov w9, #40000 // =0x9c40
+; CHECK-NEXT:    str wzr, [x8, x9]
+; CHECK-NEXT:    ret
+; CHECK-NEXT:  .LBB6_2: // Inline asm indirect target
+; CHECK-NEXT:    // %indirect
+; CHECK-NEXT:    // Label of block must be emitted
+; CHECK-NEXT:    mov w9, #40004 // =0x9c44
+; CHECK-NEXT:    str w1, [x8, x9]
+; CHECK-NEXT:    ret
+entry:
+  %struct = callbr ptr asm "", "=r,r,!i"(ptr %p)
+          to label %fall [label %indirect]
+
+fall:
+  %gep0 = getelementptr %struct_type, ptr %struct, i64 0, i32 1
+  store i32 0, ptr %gep0
+  ret void
+
+indirect:
+  %gep1 = getelementptr %struct_type, ptr %struct, i64 0, i32 2
+  store i32 %n, ptr %gep1
+  ret void
+}

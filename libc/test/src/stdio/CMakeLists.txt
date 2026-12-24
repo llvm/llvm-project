@@ -1,5 +1,14 @@
 add_libc_testsuite(libc-stdio-tests)
 
+set(freopen_test_os_deps "")
+if(${LIBC_TARGET_OS} STREQUAL "linux")
+  list(APPEND freopen_test_os_deps
+    libc.src.stdio.fdopen
+    libc.src.unistd.pipe
+    libc.src.unistd.read
+  )
+endif()
+
 add_libc_test(
   freopen_test
   SUITE
@@ -7,9 +16,11 @@ add_libc_test(
   SRCS
     freopen_test.cpp
   DEPENDS
-    libc.include.stdio
+    libc.hdr.errno_macros
     libc.hdr.fcntl_macros
     libc.hdr.stdio_macros
+    libc.hdr.types.FILE
+    libc.hdr.types.size_t
     libc.hdr.types.ssize_t
     libc.src.__support.CPP.scope
     libc.src.__support.macros.properties.os
@@ -32,6 +43,7 @@ add_libc_test(
     libc.src.wchar.fwide
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
+    ${freopen_test_os_deps}
 )
 
 add_libc_test(
@@ -678,9 +690,19 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
     SRCS
       fdopen_test.cpp
     DEPENDS
+      libc.hdr.errno_macros
       libc.hdr.fcntl_macros
+      libc.hdr.stdint_proxy
+      libc.hdr.stdio_macros
       libc.hdr.sys_stat_macros
+      libc.hdr.types.FILE
+      libc.hdr.types.off_t
+      libc.hdr.types.size_t
+      libc.hdr.types.ssize_t
+      libc.src.__support.CPP.new
       libc.src.__support.CPP.scope
+      libc.src.__support.alloc_checker
+      libc.src.__support.libc_errno
       libc.src.fcntl.fcntl
       libc.src.fcntl.open
       libc.src.stdio.fclose
@@ -688,6 +710,10 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       libc.src.stdio.fgets
       libc.src.stdio.fputs
       libc.src.unistd.close
+      libc.src.unistd.lseek
+      libc.src.unistd.pipe
+      libc.src.unistd.read
+      libc.src.unistd.write
       libc.test.UnitTest.ErrnoCheckingTest
       libc.test.UnitTest.ErrnoSetterMatcher
   )
