@@ -2638,25 +2638,29 @@ Type *VPWidenMemIntrinsicRecipe::getAccessType(ElementCount VF) const {
 
 InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
     Intrinsic::ID IID, Type *Ty, bool IsMasked, Align Alignment,
-    VPCostContext &Ctx, const Value *StrideVal) {
+    AttributeList Attrs, VPCostContext &Ctx) {
+  // TODO: Pass Attrs to TTI once MemIntrinsicCostAttributes carries them.
   return Ctx.TTI.getMemIntrinsicInstrCost(
-      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment, /*I=*/nullptr,
-                                 StrideVal),
-      Ctx.CostKind);
+      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment), Ctx.CostKind);
 }
 
 InstructionCost
 VPWidenMemIntrinsicRecipe::computeCost(ElementCount VF,
                                        VPCostContext &Ctx) const {
   Intrinsic::ID IID = getVectorIntrinsicID();
-  // Pass the stride of strided store to check whether unordered access can be
-  // used.
-  const Value *StrideVal = nullptr;
-  if (IID == Intrinsic::experimental_vp_strided_store)
-    StrideVal = cast<VPIRValue>(getOperand(2))->getValue();
+  // Pass the range of the stride of strided store to check whether unordered
+  // access can be used.
+  // FIXME: Construct recipe with AttributeList
+  AttributeList Attrs;
+  const APInt *Stride;
+  if (IID == Intrinsic::experimental_vp_strided_store &&
+      match(getOperand(2), m_APInt(Stride)))
+    Attrs = Attrs.addParamAttribute(
+        Ctx.LLVMCtx, {2},
+        Attribute::get(Ctx.LLVMCtx, Attribute::Range, ConstantRange(*Stride)));
   return computeMemIntrinsicCost(IID, getAccessType(VF),
-                                 !match(getMask(), m_True()), Alignment, Ctx,
-                                 StrideVal);
+                                 !match(getMask(), m_True()), Alignment, Attrs,
+                                 Ctx);
 }
 
 void VPHistogramRecipe::execute(VPTransformState &State) {
