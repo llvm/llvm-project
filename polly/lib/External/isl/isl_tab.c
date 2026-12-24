@@ -2703,6 +2703,8 @@ static isl_stat cut_to_hyperplane(struct isl_tab *tab, struct isl_tab_var *var)
 	isl_int *row;
 	int sgn;
 	unsigned off = 2 + tab->M;
+	unsigned is_row;
+	int index;
 
 	if (var->is_zero)
 		return isl_stat_ok;
@@ -2711,6 +2713,8 @@ static isl_stat cut_to_hyperplane(struct isl_tab *tab, struct isl_tab_var *var)
 			"expecting non-redundant non-negative variable",
 			return isl_stat_error);
 
+	is_row = var->is_row;
+	index = var->index;
 	if (isl_tab_extend_cons(tab, 1) < 0)
 		return isl_stat_error;
 
@@ -2725,14 +2729,14 @@ static isl_stat cut_to_hyperplane(struct isl_tab *tab, struct isl_tab_var *var)
 	tab->row_var[tab->n_row] = ~r;
 	row = tab->mat->row[tab->n_row];
 
-	if (var->is_row) {
-		isl_int_set(row[0], tab->mat->row[var->index][0]);
+	if (is_row) {
+		isl_int_set(row[0], tab->mat->row[index][0]);
 		isl_seq_neg(row + 1,
-			    tab->mat->row[var->index] + 1, 1 + tab->n_col);
+			    tab->mat->row[index] + 1, 1 + tab->n_col);
 	} else {
 		isl_int_set_si(row[0], 1);
 		isl_seq_clr(row + 1, 1 + tab->n_col);
-		isl_int_set_si(row[off + var->index], -1);
+		isl_int_set_si(row[off + index], -1);
 	}
 
 	tab->n_row++;

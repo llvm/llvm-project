@@ -126,6 +126,25 @@ public:
                                   CIRBaseBuilderTy &builder) const override;
 };
 
+/// The ARM ABI differs from the Itanium one in its array cookie, which
+/// is always two size_t's at the start of the allocation (the element size,
+/// then the element count). It always uses the ARM member pointer ABI.
+class LowerARMCXXABI : public LowerItaniumCXXABI {
+public:
+  explicit LowerARMCXXABI(LowerModule &lm, bool use32BitVTableOffsetABI = false)
+      : LowerItaniumCXXABI(lm, /*useARMMethodPtrABI=*/true,
+                           use32BitVTableOffsetABI) {}
+
+  clang::CharUnits
+  getArrayCookieSizeImpl(clang::CharUnits elementAlign) const override;
+
+  mlir::Value readArrayCookieImpl(mlir::Location loc, mlir::Value allocPtr,
+                                  clang::CharUnits cookieSize,
+                                  clang::CharUnits cookieAlignment,
+                                  const mlir::DataLayout &dataLayout,
+                                  CIRBaseBuilderTy &builder) const override;
+};
+
 } // namespace
 
 std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
@@ -139,22 +158,26 @@ std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
         /*useARMMethodPtrABI=*/true,
         /*use32BitVTableOffsetABI=*/false);
   case clang::TargetCXXABI::AppleARM64:
-    // TODO: this isn't quite right, clang uses AppleARM64CXXABI which inherits
-    // from ARMCXXABI. We'll have to follow suit.
-    assert(!cir::MissingFeatures::appleArm64CXXABI());
-    return std::make_unique<LowerItaniumCXXABI>(
-        lm,
-        /*useARMMethodPtrABI=*/true,
-        /*use32BitVTableOffsetABI=*/true);
+    return std::make_unique<LowerARMCXXABI>(lm,
+                                            /*use32BitVTableOffsetABI=*/true);
 
   case clang::TargetCXXABI::GenericItanium:
   case clang::TargetCXXABI::Fuchsia:
     return std::make_unique<LowerItaniumCXXABI>(lm);
 
+  // For IR-generation purposes, there's no significant difference between the
+  // ARM and iOS ABIs.
   case clang::TargetCXXABI::GenericARM:
   case clang::TargetCXXABI::iOS:
   case clang::TargetCXXABI::WatchOS:
+    return std::make_unique<LowerARMCXXABI>(lm);
+
   case clang::TargetCXXABI::GenericMIPS:
+    return std::make_unique<LowerItaniumCXXABI>(
+        lm,
+        /*useARMMethodPtrABI=*/true,
+        /*use32BitVTableOffsetABI=*/false);
+
   case clang::TargetCXXABI::WebAssembly:
   case clang::TargetCXXABI::XL:
     // FIXME: these ABIS are not yet implemented by CIR. The error is reported
@@ -410,8 +433,13 @@ void LowerItaniumCXXABI::lowerGetMethod(
     if (!useARMMethodPtrABI)
       vtableOffset = cir::SubOp::create(b, loc, vtableOffset.getType(),
                                         vtableOffset, ptrdiffOne);
-    if (use32BitVTableOffsetABI)
-      llvm_unreachable("AppleARM64 method ptr abi NYI");
+    if (use32BitVTableOffsetABI) {
+      auto u32Ty = cir::IntType::get(b.getContext(), 32, /*isSigned=*/false);
+      vtableOffset = cir::CastOp::create(b, loc, u32Ty, cir::CastKind::integral,
+                                         vtableOffset);
+      vtableOffset = cir::CastOp::create(b, loc, ptrdiffCIRTy,
+                                         cir::CastKind::integral, vtableOffset);
+    }
 
     assert(!cir::MissingFeatures::emitCFICheck());
     assert(!cir::MissingFeatures::emitVFEInfo());
@@ -897,8 +925,54 @@ mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
       builder, loc, countPtrTy, cir::CastKind::bitcast, countBytePtr);
   return cir::LoadOp::create(
       builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
-      /*isNontemporal=*/false,
-      builder.getI64IntegerAttr(countAlignment.getQuantity()),
+      /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
+      cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
+      /*invariant=*/false, /*tbaa=*/{});
+}
+
+clang::CharUnits
+LowerARMCXXABI::getArrayCookieSizeImpl(clang::CharUnits elementAlign) const {
+  // ARM says that the cookie is always:
+  //   struct array_cookie {
+  //     std::size_t element_size; // element_size != 0
+  //     std::size_t element_count;
+  //   };
+  // But the base ABI doesn't give anything an alignment greater than
+  // 8, so we can dismiss this as typical ABI-author blindness to
+  // actual language complexity and round up to the element alignment.
+  clang::CharUnits sizeOfSizeT =
+      clang::CharUnits::fromQuantity(getPtrSizeInBits() / 8);
+  return std::max(2 * sizeOfSizeT, elementAlign);
+}
+
+mlir::Value LowerARMCXXABI::readArrayCookieImpl(
+    mlir::Location loc, mlir::Value allocPtr, clang::CharUnits cookieSize,
+    clang::CharUnits cookieAlignment, const mlir::DataLayout &dataLayout,
+    CIRBaseBuilderTy &builder) const {
+  unsigned ptrSizeInBits = getPtrSizeInBits();
+  mlir::ptr::MemorySpaceAttrInterface addrSpace =
+      mlir::cast<cir::PointerType>(allocPtr.getType()).getAddrSpace();
+  auto u8PtrTy = builder.getPointerTo(builder.getUIntNTy(8), addrSpace);
+  auto ptrDiffTy = builder.getSIntNTy(ptrSizeInBits);
+  auto sizeTy = builder.getUIntNTy(ptrSizeInBits);
+
+  // The number of elements is at offset sizeof(size_t) relative to the
+  // allocated pointer.
+  clang::CharUnits sizeOfSizeT =
+      clang::CharUnits::fromQuantity(ptrSizeInBits / 8);
+  mlir::Value offsetVal = cir::ConstantOp::create(
+      builder, loc, cir::IntAttr::get(ptrDiffTy, sizeOfSizeT.getQuantity()));
+  mlir::Value countBytePtr = cir::PtrStrideOp::create(
+      builder, loc, u8PtrTy, allocPtr, offsetVal, /*in_bounds=*/true);
+  clang::CharUnits countAlignment =
+      cookieAlignment.alignmentAtOffset(sizeOfSizeT);
+
+  auto countPtrTy = cir::PointerType::get(sizeTy, addrSpace);
+  mlir::Value countPtr = cir::CastOp::create(
+      builder, loc, countPtrTy, cir::CastKind::bitcast, countBytePtr);
+  return cir::LoadOp::create(
+      builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
+      /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
       /*invariant=*/false, /*tbaa=*/{});
 }

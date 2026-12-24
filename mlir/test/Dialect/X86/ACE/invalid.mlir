@@ -188,8 +188,24 @@ func.func @muli_only_rhs_scale_group(%lhs: vector<64xi8>, %rhs: vector<64xi8>,
 
 func.func @muli_vector_length(%lhs: vector<32xi8>, %rhs: vector<32xi8>,
     %acc: !x86.amx.tile<16x16xi32>) {
-  // expected-error@+1 {{'x86.ace.tile_muli' op operand #0 must be vector of 8-bit signless integer values of length 64}}
+  // expected-error@+1 {{'x86.ace.tile_muli' op operand #0 must be fixed-length vector of 8-bit signless integer values of length 64 of ranks 1}}
   %0 = x86.ace.tile_muli %lhs zext, %rhs, %acc
     : vector<32xi8>, vector<32xi8>, !x86.amx.tile<16x16xi32>
   return
+}
+
+// -----
+
+func.func @ace_tile_mulf_2d(%lhs: vector<2x16xbf16>, %rhs: vector<2x16xbf16>, %acc: !x86.amx.tile<16x16xf32>) -> !x86.amx.tile<16x16xf32> {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op operand #0 must be fixed-length vector of bfloat16 type or f8E5M2 type or f8E4M3FN type values of length 32/64 of ranks 1, but got 'vector<2x16xbf16>'}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc : vector<2x16xbf16>, vector<2x16xbf16>, !x86.amx.tile<16x16xf32>
+  return %0 : !x86.amx.tile<16x16xf32>
+}
+
+// -----
+
+func.func @ace_tile_muli_scalable(%lhs: vector<[64]xi8>, %rhs: vector<[64]xi8>, %acc: !x86.amx.tile<16x16xi32>) -> !x86.amx.tile<16x16xi32> {
+  // expected-error@+1 {{'x86.ace.tile_muli' op operand #0 must be fixed-length vector of 8-bit signless integer values of length 64 of ranks 1, but got 'vector<[64]xi8>'}}
+  %0 = x86.ace.tile_muli %lhs, %rhs, %acc : vector<[64]xi8>, vector<[64]xi8>, !x86.amx.tile<16x16xi32>
+  return %0 : !x86.amx.tile<16x16xi32>
 }

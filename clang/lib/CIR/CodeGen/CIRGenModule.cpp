@@ -65,14 +65,17 @@ static CIRGenCXXABI *createCXXABI(CIRGenModule &cgm) {
   case TargetCXXABI::GenericAArch64:
   case TargetCXXABI::AppleARM64:
   case TargetCXXABI::GenericARM:
+  case TargetCXXABI::iOS:
+  case TargetCXXABI::WatchOS:
   case TargetCXXABI::Fuchsia:
+  case TargetCXXABI::GenericMIPS:
+    // CreateCIRGenItaniumCXXABI switches also based on the CXXABIKind to get
+    // the correct ABI type, which will be a sub-class of CIRGenCXXABI (or more
+    // correctly, CIRGenItaniuMCXXABI).
     return CreateCIRGenItaniumCXXABI(cgm);
   case TargetCXXABI::Microsoft:
     return CreateCIRGenMicrosoftCXXABI(cgm);
 
-  case TargetCXXABI::iOS:
-  case TargetCXXABI::WatchOS:
-  case TargetCXXABI::GenericMIPS:
   case TargetCXXABI::WebAssembly:
   case TargetCXXABI::XL:
     cgm.errorNYI("createCXXABI: C++ ABI kind");
@@ -229,7 +232,8 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
           /*enable_noundef_attrs=*/cgo.EnableNoundefAttrs,
           /*no_trapping_math=*/langOpts.getDefaultExceptionMode() ==
               LangOptions::FPE_Ignore,
-          /*ssp_buffer_size=*/cgo.SSPBufferSize));
+          /*ssp_buffer_size=*/cgo.SSPBufferSize,
+          /*loop_alignment=*/cgo.LoopAlignment));
 
   if (cgo.OptimizationLevel > 0 || cgo.OptimizeSize > 0)
     getModule()->setAttr(cir::CIRDialect::getOptInfoAttrName(),
@@ -1482,7 +1486,7 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
     if (langOpts.OpenMP && !langOpts.OpenMPSimd)
       getOpenMPRuntime().registerTargetGlobalVariable(d);
 
-    gv.setAlignmentAttr(getSize(astContext.getDeclAlign(d)));
+    gv.setAlignment(astContext.getDeclAlign(d).getQuantity());
 
     setLinkageForGV(gv, d);
 
@@ -1877,7 +1881,7 @@ void CIRGenModule::emitGlobalVarDefinition(const clang::VarDecl *vd,
 
   // The global may have been created without a declaration, e.g. as the target
   // of a weakref, so make sure the alignment comes from the definition.
-  gv.setAlignmentAttr(getSize(astContext.getDeclAlign(vd)));
+  gv.setAlignment(astContext.getDeclAlign(vd).getQuantity());
 
   // Set CIR linkage and DLL storage class.
   gv.setLinkage(linkage);
@@ -2207,7 +2211,7 @@ cir::GlobalOp CIRGenModule::createOrReplaceCXXRuntimeVariable(
     gv.setSelfComdat();
   }
 
-  gv.setAlignmentAttr(getSize(alignment));
+  gv.setAlignment(alignment.getQuantity());
   setDSOLocal(static_cast<mlir::Operation *>(gv));
   return gv;
 }
@@ -2443,7 +2447,7 @@ generateStringLiteral(mlir::Location loc, mlir::TypedAttr c,
                          !cgm.getLangOpts().WritableStrings, addrSpace);
 
   // Set up extra information and add to the module
-  gv.setAlignmentAttr(cgm.getSize(alignment));
+  gv.setAlignment(alignment.getQuantity());
   gv.setLinkageAttr(
       cir::GlobalLinkageKindAttr::get(cgm.getBuilder().getContext(), lt));
   assert(!cir::MissingFeatures::opGlobalThreadLocal());
@@ -2495,7 +2499,7 @@ cir::GlobalOp CIRGenModule::getGlobalForStringLiteral(const StringLiteral *s,
     // The bigger alignment always wins.
     if (!gv.getAlignment() ||
         uint64_t(alignment.getQuantity()) > *gv.getAlignment())
-      gv.setAlignmentAttr(getSize(alignment));
+      gv.setAlignment(alignment.getQuantity());
   } else {
     // Mangle the string literal if that's how the ABI merges duplicate strings.
     // Don't do it if they are writable, since we don't want writes in one TU to
@@ -3302,7 +3306,10 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // (and this actually happens in the public interface of libstdc++), so
     // such variables can't be marked as DSO local. (Native TLS variables
     // can't be dllimported at all, though.)
-    cgm.errorNYI("shouldAssumeDSOLocal: MinGW");
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation());
+        globalOp && gv.isDeclarationForLinker() && !globalOp.getAliasee() &&
+        (!globalOp.getTlsModel() || cgOpts.EmulatedTLS) && cgOpts.AutoImport)
+      return false;
   }
 
   // On COFF, don't mark 'extern_weak' symbols as DSO local. If these symbols
@@ -3357,11 +3364,9 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // executable, a copy relocation will be needed at link time. dso_local is
     // excluded for thread-local variables because they generally don't support
     // copy relocations.
-    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation())) {
-      // Assume variables are not thread-local until that support is added.
-      assert(!cir::MissingFeatures::opGlobalThreadLocal());
-      return true;
-    }
+    if (auto globalOp = dyn_cast<cir::GlobalOp>(gv.getOperation()))
+      if (!globalOp.getTlsModel())
+        return true;
 
     // -fno-pic sets dso_local on a function declaration to allow direct
     // accesses when taking its address (similar to a data symbol). If the
@@ -4310,6 +4315,16 @@ std::string CIRGenModule::getModuleInitializerName(clang::Module *mod) {
 }
 
 void CIRGenModule::release() {
+  // Aliases name their aliasee without triggering its deferred emission.
+  for (const GlobalDecl &gd : aliases) {
+    auto ddi =
+        deferredDecls.find(gd.getDecl()->getAttr<AliasAttr>()->getAliasee());
+    if (ddi != deferredDecls.end()) {
+      addDeferredDeclToEmit(ddi->second);
+      deferredDecls.erase(ddi);
+    }
+  }
+
   emitDeferred();
   emitVTablesOpportunistically();
   applyReplacements();
@@ -4324,6 +4339,29 @@ void CIRGenModule::release() {
     getModule()->setAttr(
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
+
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
+
+  // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
+  // classic codegen sets with setCodeModel and setLargeDataThreshold.
+  if (std::optional<cir::CodeModel> codeModel =
+          cir::symbolizeCodeModel(getCodeGenOpts().CodeModel)) {
+    getModule()->setAttr(
+        cir::CIRDialect::getCodeModelAttrName(),
+        cir::CodeModelAttr::get(&getMLIRContext(), *codeModel));
+
+    if ((*codeModel == cir::CodeModel::Medium ||
+         *codeModel == cir::CodeModel::Large) &&
+        astContext.getTargetInfo().getTriple().getArch() ==
+            llvm::Triple::x86_64) {
+      getModule()->setAttr(
+          cir::CIRDialect::getLargeDataThresholdAttrName(),
+          builder.getI64IntegerAttr(getCodeGenOpts().LargeDataThreshold));
+    }
+  }
 
   if (!recordLayoutEntries.empty())
     getModule()->setAttr(
@@ -4435,9 +4473,9 @@ void CIRGenModule::emitAliasDefinition(GlobalDecl gd) {
       return;
   }
 
-  // Classic codegen pushes the alias onto an `Aliases` list at this point so
-  // that `checkAliases` can later validate the alias and recover on error.
+  // Classic codegen also validates this list in `checkAliases`.
   assert(!cir::MissingFeatures::checkAliases());
+  aliases.push_back(gd);
 
   mlir::Location loc = getLoc(d->getSourceRange());
   bool isFunction = isa<FunctionDecl>(d);

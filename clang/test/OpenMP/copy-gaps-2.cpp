@@ -35,17 +35,17 @@ int main() {
 // CHECK: [[CSTTY:@.+]] = private {{.*}}constant [8 x i64] [i64 [[#0x20]], i64 [[#0x1000000000003]], i64 [[#0x1000000000003]], i64 [[#0x1000000000003]], i64 [[#0x1000000000003]], i64 [[#0x1000000000003]], i64 [[#0x1000000000003]], i64 288]
 
 // CHECK-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CHECK-DAG: [[KSIZE:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
+// CHECK-DAG: [[KSIZE:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
 // CHECK-DAG: store ptr [[SIZES:%[^,]*]], ptr [[KSIZE]], align 8
 
 // Fill four non-constant size elements here: the whole struct size, the region
 // covering v.x, the region covering v.mid and the region covering v.b and v.c.
 
-// CHECK-DAG: [[STR:%.+]] = getelementptr inbounds [8 x i64], ptr [[SIZES]], i32 0, i32 0
+// CHECK-DAG: [[STR:%.+]] = getelementptr inbounds i8, ptr [[SIZES]], i64 0
 // CHECK-DAG: store i64 %{{.+}}, ptr [[STR]], align 8
-// CHECK-DAG: [[X:%.+]] = getelementptr inbounds [8 x i64], ptr [[SIZES]], i32 0, i32 1
+// CHECK-DAG: [[X:%.+]] = getelementptr inbounds i8, ptr [[SIZES]], i64 8
 // CHECK-DAG: store i64 %{{.+}}, ptr [[X]], align 8
-// CHECK-DAG: [[MID:%.+]] = getelementptr inbounds [8 x i64], ptr [[SIZES]], i32 0, i32 2
+// CHECK-DAG: [[MID:%.+]] = getelementptr inbounds i8, ptr [[SIZES]], i64 16
 // CHECK-DAG: store i64 %{{.+}}, ptr [[MID]], align 8
-// CHECK-DAG: [[BC:%.+]] = getelementptr inbounds [8 x i64], ptr [[SIZES]], i32 0, i32 3
+// CHECK-DAG: [[BC:%.+]] = getelementptr inbounds i8, ptr [[SIZES]], i64 24
 // CHECK-DAG: store i64 %{{.+}}, ptr [[BC]], align 8

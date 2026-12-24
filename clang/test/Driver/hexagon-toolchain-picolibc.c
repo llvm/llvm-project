@@ -47,7 +47,7 @@
 // CHECK-NOSTDLIB-NOT: "--start-group"
 // CHECK-NOSTDLIB-NOT: "-lsemihost"
 // CHECK-NOSTDLIB-NOT: "-lc"
-// CHECK-NOSTDLIB-NOT: "-l{{(clang_rt\.builtins)}}"
+// CHECK-NOSTDLIB-NOT: "{{.*}}libclang_rt.builtins.a"
 // CHECK-NOSTDLIB-NOT: "--end-group"
 
 // RUN: %clangxx --sysroot= -### --target=hexagon-none-elf --cstdlib=picolibc \
@@ -55,9 +55,10 @@
 // RUN:   -mcpu=hexagonv60 \
 // RUN:   -nostartfiles %s 2>&1 | FileCheck -check-prefix=CHECK-NOSTARTFILES %s
 // CHECK-NOSTARTFILES: "-cc1"
+// CHECK-NOSTARTFILES: "-resource-dir" "[[RESOURCE:[^"]+]]"
 // CHECK-NOSTARTFILES: {{hexagon-link|ld}}
 // CHECK-NOSTARTFILES-NOT: {{.*}}crt0-semihost.o
-// CHECK-NOSTARTFILES: "-lc++" "-lc++abi" "-lunwind" "-lm" "--start-group" "-lsemihost" "-lc" "-lclang_rt.builtins" "--end-group"
+// CHECK-NOSTARTFILES: "-lc++" "-lc++abi" "-lm" "--start-group" "-lsemihost" "-lc" "[[RESOURCE]]{{/|\\\\}}lib{{/|\\\\}}hexagon{{/|\\\\}}v60{{/|\\\\}}libclang_rt.builtins.a" "--as-needed" "-lunwind" "--no-as-needed" "--end-group"
 
 // RUN: %clangxx --sysroot= -### --target=hexagon-none-elf --cstdlib=picolibc \
 // RUN:   -ccc-install-dir %S/Inputs/hexagon_tree/Tools/bin \
@@ -71,7 +72,7 @@
 // CHECK-NODEFAULTLIBS-NOT: "--start-group"
 // CHECK-NODEFAULTLIBS-NOT: "-lsemihost"
 // CHECK-NODEFAULTLIBS-NOT: "-lc"
-// CHECK-NODEFAULTLIBS-NOT: "-lclang_rt.builtins"
+// CHECK-NODEFAULTLIBS-NOT: "{{.*}}libclang_rt.builtins.a"
 // CHECK-NODEFAULTLIBS-NOT: "--end-group"
 
 // RUN: %clangxx --sysroot= -### --target=hexagon-none-elf --cstdlib=picolibc \
@@ -85,21 +86,22 @@
 // CHECK-NOLIBC-SAME: "--start-group"
 // CHECK-NOLIBC-SAME: "-lsemihost"
 // CHECK-NOLIBC-NOT: "-lc"
-// CHECK-NOLIBC-SAME: "-lclang_rt.builtins"
+// CHECK-NOLIBC-SAME: "{{.*}}libclang_rt.builtins.a"
 // CHECK-NOLIBC-SAME: "--end-group"
 // -----------------------------------------------------------------------------
 // Force compiler-rt when Picolibc is selected
 // -----------------------------------------------------------------------------
 // RUN: %clang --target=hexagon-none-elf --cstdlib=picolibc --sysroot= -### %s 2>&1 | FileCheck %s --check-prefix=CHECK-RTLIB
 // RUN: %clangxx --target=hexagon-none-elf --cstdlib=picolibc --sysroot= -### %s 2>&1 | FileCheck %s --check-prefix=CHECK-RTLIB
-// CHECK-RTLIB: "-lclang_rt.builtins"
+// CHECK-RTLIB: "-resource-dir" "[[RESOURCE:[^"]+]]"
+// CHECK-RTLIB: "[[RESOURCE]]{{/|\\\\}}lib{{/|\\\\}}hexagon{{/|\\\\}}v68{{/|\\\\}}libclang_rt.builtins.a"
 // CHECK-RTLIB-NOT: "-lgcc"
 // -----------------------------------------------------------------------------
 // Allow --rtlib to override the default compiler-rt when Picolibc is selected
 // -----------------------------------------------------------------------------
 // RUN: %clang --target=hexagon-none-elf --cstdlib=picolibc --rtlib=libgcc --sysroot= -### %s 2>&1 | FileCheck %s --check-prefix=CHECK-RTLIB-OVERRIDE
 // CHECK-RTLIB-OVERRIDE: "-lgcc"
-// CHECK-RTLIB-OVERRIDE-NOT: "-lclang_rt.builtins"
+// CHECK-RTLIB-OVERRIDE-NOT: "{{.*}}libclang_rt.builtins.a"
 // -----------------------------------------------------------------------------
 // libunwind is linked by default for C++ when Picolibc is selected; user can
 // override with --unwindlib=
@@ -180,7 +182,7 @@
 // CHECK-H2-NOSTDLIB-NOT: "-lh2"
 // CHECK-H2-NOSTDLIB-NOT: "-lsyscall_wrapper"
 // CHECK-H2-NOSTDLIB-NOT: "-lc"
-// CHECK-H2-NOSTDLIB-NOT: "-lclang_rt.builtins"
+// CHECK-H2-NOSTDLIB-NOT: "{{.*}}libclang_rt.builtins.a"
 // CHECK-H2-NOSTDLIB-NOT: "--end-group"
 
 // RUN: %clangxx --sysroot= -### --target=hexagon-h2-elf --cstdlib=picolibc \
@@ -188,9 +190,10 @@
 // RUN:   -mcpu=hexagonv68 \
 // RUN:   -nostartfiles %s 2>&1 | FileCheck -check-prefix=CHECK-H2-NOSTARTFILES %s
 // CHECK-H2-NOSTARTFILES: "-cc1"
+// CHECK-H2-NOSTARTFILES: "-resource-dir" "[[RESOURCE:[^"]+]]"
 // CHECK-H2-NOSTARTFILES: {{hexagon-link|ld}}
 // CHECK-H2-NOSTARTFILES-NOT: "{{.*}}crt0-noflash-hosted.o"
-// CHECK-H2-NOSTARTFILES: "-lc++" "-lc++abi" "-lunwind" "-lm" "--start-group" "-lh2" "-lsyscall_wrapper" "-lc" "-lclang_rt.builtins" "--end-group"
+// CHECK-H2-NOSTARTFILES: "-lc++" "-lc++abi" "-lm" "--start-group" "-lh2" "-lsyscall_wrapper" "-lc" "[[RESOURCE]]{{/|\\\\}}lib{{/|\\\\}}hexagon{{/|\\\\}}v68{{/|\\\\}}libclang_rt.builtins.a" "--as-needed" "-lunwind" "--no-as-needed" "--end-group"
 
 // RUN: %clangxx --sysroot= -### --target=hexagon-h2-elf --cstdlib=picolibc \
 // RUN:   -ccc-install-dir %S/Inputs/hexagon_tree/Tools/bin \
@@ -205,7 +208,7 @@
 // CHECK-H2-NODEFAULTLIBS-NOT: "-lh2"
 // CHECK-H2-NODEFAULTLIBS-NOT: "-lsyscall_wrapper"
 // CHECK-H2-NODEFAULTLIBS-NOT: "-lc"
-// CHECK-H2-NODEFAULTLIBS-NOT: "-lclang_rt.builtins"
+// CHECK-H2-NODEFAULTLIBS-NOT: "{{.*}}libclang_rt.builtins.a"
 // CHECK-H2-NODEFAULTLIBS-NOT: "--end-group"
 
 // RUN: %clangxx --sysroot= -### --target=hexagon-h2-elf --cstdlib=picolibc \
@@ -221,7 +224,7 @@
 // CHECK-H2-NOLIBC-SAME: "-lh2"
 // CHECK-H2-NOLIBC-SAME: "-lsyscall_wrapper"
 // CHECK-H2-NOLIBC-NOT: "-lc"
-// CHECK-H2-NOLIBC-SAME: "-lclang_rt.builtins"
+// CHECK-H2-NOLIBC-SAME: "{{.*}}libclang_rt.builtins.a"
 // CHECK-H2-NOLIBC-SAME: "--end-group"
 
 // -----------------------------------------------------------------------------
@@ -229,7 +232,8 @@
 // -----------------------------------------------------------------------------
 // RUN: %clang --target=hexagon-h2-elf --cstdlib=picolibc --sysroot= -### %s 2>&1 | FileCheck %s --check-prefix=CHECK-H2-RTLIB
 // RUN: %clangxx --target=hexagon-h2-elf --cstdlib=picolibc --sysroot= -### %s 2>&1 | FileCheck %s --check-prefix=CHECK-H2-RTLIB
-// CHECK-H2-RTLIB: "-lclang_rt.builtins"
+// CHECK-H2-RTLIB: "-resource-dir" "[[RESOURCE:[^"]+]]"
+// CHECK-H2-RTLIB: "[[RESOURCE]]{{/|\\\\}}lib{{/|\\\\}}hexagon{{/|\\\\}}v68{{/|\\\\}}libclang_rt.builtins.a"
 // CHECK-H2-RTLIB-NOT: "-lgcc"
 
 // -----------------------------------------------------------------------------

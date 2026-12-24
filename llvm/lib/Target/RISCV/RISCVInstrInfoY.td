@@ -256,3 +256,12 @@ def YMODEW : RVY_rr<0b0101011, "ymodew", YGPRNoX0, YGPR, GPR>;
 def YMODESWY : RVY_modesw<0b00000, "ymodeswy">;
 def YMODESWI : RVY_modesw<0b00001, "ymodeswi">;
 } // Predicates = [HasStdExtZyhybrid]
+
+//===----------------------------------------------------------------------===//
+// Pseudo-instructions and codegen patterns
+//===----------------------------------------------------------------------===//
+
+let Predicates = [HasYInstructions] in {
+def PseudoLY : PseudoLoad<"ly", YGPRNoX0>;
+def PseudoSY : PseudoStore<"sy", YGPR>;
+} // Predicates = [HasYInstructions]

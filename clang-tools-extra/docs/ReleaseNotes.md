@@ -171,6 +171,18 @@ infrastructure are described first, followed by tool-specific sections.
 
   Warns about inconsistent macro usage in preprocessor conditions.
 
+- New {doc}`bugprone-unchecked-expected-access
+  <clang-tidy/checks/bugprone/unchecked-expected-access>` check.
+
+  Identifies unsafe accesses to values and errors contained in
+  `std::expected<T, E>` or `tl::expected<T, E>` objects.
+
+- New {doc}`bugprone-unsafe-format-string
+  <clang-tidy/checks/bugprone/unsafe-format-string>` check.
+
+  Detects usage of vulnerable `printf` and `scanf`-like format string
+  functions with unbounded `%s` specifiers that can cause buffer overflows.
+
 - New {doc}`llvm-invalid-regex-pattern
   <clang-tidy/checks/llvm/invalid-regex-pattern>` check.
 
@@ -259,7 +271,7 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`bugprone-redundant-branch-condition
   <clang-tidy/checks/bugprone/redundant-branch-condition>` check:
-  
+
     - Fixed false positives when the condition variable is changed later in a loop that
       encloses the inner `if`.
 
@@ -280,6 +292,11 @@ infrastructure are described first, followed by tool-specific sections.
     Boolean model that avoids relying on a SAT solver. Previously, only SAT was
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
+
+- Fixed false positives in {doc}`concurrency-mt-unsafe
+  <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
+  internal linkage (such as those in anonymous namespaces or declared `static`)
+  that share a name with an unsafe library function.
 
 - Improved {doc}`cppcoreguidelines-missing-std-forward
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing

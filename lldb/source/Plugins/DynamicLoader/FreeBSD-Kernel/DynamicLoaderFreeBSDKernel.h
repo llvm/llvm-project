@@ -28,6 +28,7 @@ public:
 
   // Static Functions
 
+  static bool SetKernelDebugFile(const lldb::ModuleSP &module);
   static void Initialize();
 
   static void Terminate();

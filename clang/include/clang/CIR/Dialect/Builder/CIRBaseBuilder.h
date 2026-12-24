@@ -630,13 +630,13 @@ public:
   // Call operators
   //===--------------------------------------------------------------------===//
 
-  cir::CallOp createCallOp(mlir::Location loc, mlir::SymbolRefAttr callee,
-                           mlir::Type returnType, mlir::ValueRange operands,
-                           llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
-                           llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
-                           llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
-                           cir::CallingConv callingConv = cir::CallingConv::C) {
-    auto op = cir::CallOp::create(*this, loc, callee, returnType, operands);
+  /// Set the attributes of a call to a function on \p op, which is a call or
+  /// something that is lowered to one.
+  template <typename OpTy>
+  void setCallAttrs(OpTy op, llvm::ArrayRef<mlir::NamedAttribute> attrs,
+                    llvm::ArrayRef<mlir::NamedAttrList> argAttrs,
+                    llvm::ArrayRef<mlir::NamedAttribute> resAttrs,
+                    cir::CallingConv callingConv) {
     op->setAttrs(attrs);
     if (callingConv != cir::CallingConv::C)
       op.setCallingConv(callingConv);
@@ -658,6 +658,35 @@ public:
       auto resultDictAttr = mlir::DictionaryAttr::get(getContext(), resAttrs);
       op.setResAttrsAttr(mlir::ArrayAttr::get(getContext(), resultDictAttr));
     }
+  }
+
+  cir::CallOp createCallOp(mlir::Location loc, mlir::SymbolRefAttr callee,
+                           mlir::Type returnType, mlir::ValueRange operands,
+                           llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
+                           llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
+                           llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
+                           cir::CallingConv callingConv = cir::CallingConv::C) {
+    auto op = cir::CallOp::create(*this, loc, callee, returnType, operands);
+    setCallAttrs(op, attrs, argAttrs, resAttrs, callingConv);
+    return op;
+  }
+
+  /// Create the allocation of an array, which is made by a call to the
+  /// allocation function \p callee.
+  cir::NewArrayOp
+  createNewArrayOp(mlir::Location loc, cir::FuncOp callee,
+                   mlir::ValueRange operands,
+                   llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
+                   llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
+                   llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
+                   cir::CallingConv callingConv = cir::CallingConv::C) {
+    auto op = cir::NewArrayOp::create(
+        *this, loc, callee.getFunctionType().getReturnType(),
+        mlir::FlatSymbolRefAttr::get(callee), operands, /*nothrow=*/nullptr,
+        /*nounwind=*/nullptr, /*willreturn=*/nullptr, /*inline_kind=*/nullptr,
+        /*memory_effects=*/nullptr, /*arg_attrs=*/nullptr,
+        /*res_attrs=*/nullptr);
+    setCallAttrs(op, attrs, argAttrs, resAttrs, callingConv);
     return op;
   }
 
@@ -1143,7 +1172,7 @@ public:
     return getAlignmentAttr(alignment.value());
   }
 
-  mlir::IntegerAttr getAlignmentAttr(int64_t alignment) {
+  mlir::IntegerAttr getAlignmentAttr(uint64_t alignment) {
     return alignment ? getI64IntegerAttr(alignment) : mlir::IntegerAttr();
   }
 
