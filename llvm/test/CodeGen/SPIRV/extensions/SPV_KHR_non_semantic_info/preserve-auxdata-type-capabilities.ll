@@ -12,12 +12,12 @@
 
 ; VAL: error: line {{[0-9]+}}: Using a 16-bit floating point type requires the Float16 or Float16Buffer capability, or an extension that explicitly enables 16-bit floating point.
 
-; CHECK: [[HALF:%[0-9]+]] = OpTypeFloat 16
-; CHECK: OpConstant [[HALF]] 15872
-; CHECK: [[DOUBLE:%[0-9]+]] = OpTypeFloat 64
-; CHECK: OpConstant [[DOUBLE]] 1.5
-; CHECK: [[I64:%[0-9]+]] = OpTypeInt 64 0
-; CHECK: OpConstant [[I64]] 42
+; CHECK: %[[#HALF:]] = OpTypeFloat 16
+; CHECK: OpConstant %[[#HALF]] 15872
+; CHECK: %[[#DOUBLE:]] = OpTypeFloat 64
+; CHECK: OpConstant %[[#DOUBLE]] 1.5
+; CHECK: %[[#I64:]] = OpTypeInt 64 0
+; CHECK: OpConstant %[[#I64]] 42
 
 @a = addrspace(1) global i8 0, !half.md !0, !double.md !1, !i64.md !2
 

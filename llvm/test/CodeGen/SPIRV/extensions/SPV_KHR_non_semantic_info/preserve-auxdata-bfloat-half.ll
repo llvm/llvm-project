@@ -7,10 +7,10 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - \
 ; RUN:   -filetype=obj | spirv-val %}
 
-; CHECK: [[BF:%[0-9]+]] = OpTypeFloat 16 0
-; CHECK: [[HALF:%[0-9]+]] = OpTypeFloat 16
-; CHECK: OpConstant [[BF]] 15872
-; CHECK: OpConstant [[BF]] 16320
+; CHECK: %[[#BF:]] = OpTypeFloat 16 0
+; CHECK: OpTypeFloat 16
+; CHECK: OpConstant %[[#BF]] 15872
+; CHECK: OpConstant %[[#BF]] 16320
 
 @a = addrspace(1) global i8 0, !half.md !0, !bfloat.md !1
 
