@@ -3615,6 +3615,13 @@ The AMDGPU backend supports the following LLVM IR attributes.
   - Enable expansion of s_waitcnt instructions for profiling purposes.
     When enabled, each s_waitcnt instruction that waits on multiple counter types is expanded into a sequence of s_waitcnt instructions, each waiting on a single counter type.
     This allows PC-sampling based profilers to attribute wait cycles to specific counter types (e.g., VMEM, LDS, EXP).
+* - "amdgpu-s-version"
+  - Emit an s_version instruction as the first instruction of the function. It
+    holds the hardware generation, and debuggers can use it to find the start of
+    the code. It has no effect on the hardware.
+
+    This is ignored for kernels, and on targets without a UC_VERSION_GFX* code.
+    Relevant for GFX10+.
 * - "amdgpu-no-fwd-progress"
   - Disable forward progress mode for wave priority (enabled by default).
 
