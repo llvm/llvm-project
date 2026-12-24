@@ -40,6 +40,7 @@
 
 namespace llvm {
 class AllocationOrder;
+struct CodeGenOptions;
 class EdgeBundles;
 class LiveIntervals;
 class LiveRegMatrix;
@@ -164,6 +165,7 @@ private:
 
   // context
   MachineFunction *MF = nullptr;
+  const CodeGenOptions *CGOpts = nullptr;
 
   // Shortcuts to some useful interface.
   const TargetInstrInfo *TII = nullptr;

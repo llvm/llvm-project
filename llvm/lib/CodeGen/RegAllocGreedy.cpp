@@ -13,6 +13,7 @@
 
 #include "RegAllocGreedy.h"
 #include "AllocationOrder.h"
+#include "CodeGenOptions.h"
 #include "InlineSpiller.h"
 #include "InterferenceCache.h"
 #include "RegAllocBase.h"
@@ -1328,6 +1329,28 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
   if (!Cand.LiveBundles.any()) {
     LLVM_DEBUG(dbgs() << " no bundles.\n");
     return BestCand;
+  }
+
+  // Do not keep a sparsely used value in a register through most of the
+  // blocks of its live range where it is unused.
+  if (unsigned DensityPct = CGOpts->greedy_sparse_split_density_pct) {
+    unsigned UseBlocks = SA->getUseBlocks().size();
+    unsigned Through = SA->getNumThroughBlocks();
+    unsigned Total = UseBlocks + Through;
+    if (Total >= CGOpts->greedy_sparse_split_min_blocks &&
+        UseBlocks * 100 < DensityPct * Total) {
+      unsigned InReg = 0;
+      for (unsigned Number : Cand.ActiveBlocks)
+        if (Cand.LiveBundles[Bundles->getBundle(Number, false)] &&
+            Cand.LiveBundles[Bundles->getBundle(Number, true)])
+          ++InReg;
+      if (InReg * 100 > CGOpts->greedy_sparse_split_region_pct * Through) {
+        LLVM_DEBUG(dbgs() << ", sparsely used (" << UseBlocks << "/" << Total
+                          << " use blocks) kept in register through " << InReg
+                          << "/" << Through << " blocks: rejected.\n");
+        return BestCand;
+      }
+    }
   }
 
   Cost += calcGlobalSplitCost(Cand, Order);
@@ -3063,6 +3086,7 @@ bool RAGreedy::run(MachineFunction &mf) {
                     << "********** Function: " << mf.getName() << '\n');
 
   MF = &mf;
+  CGOpts = &getCodeGenOptions(mf);
   TII = MF->getSubtarget().getInstrInfo();
 
   if (VerifyEnabled)
