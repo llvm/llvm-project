@@ -1,7 +1,6 @@
 // RUN: %libomptarget-compilexx-run-and-check-generic
 //
 // REQUIRES: gpu
-// XFAIL: intelgpu
 
 #include <assert.h>
 #include <omp.h>
@@ -16,6 +15,10 @@ unsigned get_warp_size() { return __builtin_amdgcn_wavefrontsize(); }
 
 #pragma omp begin declare variant match(device = {arch(nvptx64)})
 unsigned get_warp_size() { return __nvvm_read_ptx_sreg_warpsize(); }
+#pragma omp end declare variant
+
+#pragma omp begin declare variant match(device = {arch(spirv64)})
+unsigned get_warp_size() { return __gpu_num_lanes(); }
 #pragma omp end declare variant
 
 #pragma omp begin declare variant match(device = {kind(cpu)})
@@ -33,10 +36,7 @@ int main(int argc, char *argv[]) {
   {
     int tid = ompx_thread_id_x();
     uint64_t mask = ompx_ballot_sync(~0LU, tid & 0x1);
-    if (get_warp_size() == 64)
-      res[tid] = mask == 0xaaaaaaaaaaaaaaaa;
-    else
-      res[tid] = mask == 0xaaaaaaaa;
+    res[tid] = mask == 0xaaaaaaaaaaaaaaaa >> (64 - get_warp_size());
   }
 
   for (int i = 0; i < N; ++i)
