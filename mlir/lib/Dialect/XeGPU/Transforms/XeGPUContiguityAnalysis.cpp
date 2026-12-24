@@ -52,9 +52,8 @@ namespace mlir::xegpu::detail::axis_dataflow {
 // AxisInfo: per-axis contiguity / constancy / divisibility lattice.
 //===----------------------------------------------------------------------===//
 
-/// Sentinel "very large" value for unconstrained dimensions. Any real shape is
-/// far smaller, so component-wise `min` collapses this to the truth. Products
-/// of divisors are checked for overflow, then capped at this value.
+/// A large default bound represents dimensions that have no known constraint.
+/// Products of power-of-two divisors are checked for overflow and capped here.
 static constexpr int64_t kAxisInfoTop = 1LL << 30;
 
 /// Per-dimension axis information for an SSA vector value of integer / index
@@ -75,17 +74,19 @@ static constexpr int64_t kAxisInfoTop = 1LL << 30;
 ///     read 1). For a multi-dim vector each inner-dim slice is its own
 ///     progression; their bases may differ, with the shared inner alignment in
 ///     `divisibility[innerDim]`.
-///   - `nonNegative`: every element is known to be at least 0. Unsigned
-///     division, remainder, and right shift need it, since they read a
-///     negative value as a large unsigned one.
+///   - `nonNegative`: true when every element is known to be non-negative.
+///     Unsigned division, remainder, and right shift interpret negative
+///     elements as large unsigned values.
+///     These operations require this fact before they can use stride facts.
 ///
 /// Only `contiguity[innerDim]` is consumed when stamping, but all dimensions
 /// are tracked because `vector.transpose` / `vector.shape_cast` permute or move
 /// per-dim info between axes, so an intermediate value's outer dims can become
 /// the inner dim of a later value.
 ///
-/// Pessimistic / entry value: contiguity=1, constancy=1, divisibility=1,
-/// innerStride absent, nonNegative false.
+/// Without useful facts, `contiguity`, `constancy`, and `divisibility` each
+/// start at 1. Neither a constant nor an inner stride is known.
+/// The analysis also starts without proof that the elements are non-negative.
 struct AxisInfo {
   SmallVector<int64_t> contiguity;
   SmallVector<int64_t> constancy;
@@ -166,8 +167,9 @@ struct AxisInfo {
 
 using AxisInfoLattice = dataflow::Lattice<AxisInfo>;
 
-/// Power-of-two divisor of `v`. Returns `kAxisInfoTop` when `v == 0`, and
-/// also for INT64_MIN, whose divisor 2^63 does not fit in int64_t.
+/// Return the largest power of two that divides the given value.
+/// Use `kAxisInfoTop` for zero, which is divisible by every power of two.
+/// Also use it for INT64_MIN, since 2^63 cannot fit in int64_t.
 static int64_t highestPow2Divisor(int64_t v) {
   if (v == 0 || v == std::numeric_limits<int64_t>::min())
     return kAxisInfoTop;
@@ -175,8 +177,8 @@ static int64_t highestPow2Divisor(int64_t v) {
   return static_cast<int64_t>(u & (~u + 1));
 }
 
-/// Product of two power-of-two divisors, capped at `kAxisInfoTop`. The cap
-/// also covers a product that does not fit in int64_t.
+/// Multiply two power-of-two divisors, with `kAxisInfoTop` as the upper bound.
+/// Return that bound if the product does not fit in int64_t.
 static int64_t mulDivisibility(int64_t a, int64_t b) {
   int64_t product;
   if (llvm::MulOverflow(a, b, product))
@@ -184,7 +186,8 @@ static int64_t mulDivisibility(int64_t a, int64_t b) {
   return std::min(kAxisInfoTop, product);
 }
 
-/// `a * b` for a stride, or std::nullopt when it does not fit in int64_t.
+/// Multiply a stride by a factor when the product fits in int64_t.
+/// Otherwise, return std::nullopt to leave the resulting stride unknown.
 static std::optional<int64_t> mulStride(int64_t a, int64_t b) {
   int64_t product;
   if (llvm::MulOverflow(a, b, product))
@@ -192,11 +195,11 @@ static std::optional<int64_t> mulStride(int64_t a, int64_t b) {
   return product;
 }
 
-/// The analysis assumes that integer arithmetic does not wrap. That is the
-/// same assumption it makes for `index`, which can be 32 bits wide. Narrower
-/// integers wrap in normal code: in `i8`, `254 + 2` is 0. So the analysis does
-/// not track integers (or vectors of integers) narrower than 32 bits. Wider
-/// integers are still assumed not to wrap.
+/// Integer results narrower than 32 bits get no useful analysis facts.
+/// This also applies to vectors with integer elements narrower than 32 bits.
+/// For example, adding 254 and 2 in i8 wraps to zero.
+/// For wider integers and `index`, arithmetic is still assumed not to wrap.
+/// The analysis does not prove that assumption for these wider types.
 static bool isNarrowInteger(Type t) {
   auto intTy = dyn_cast<IntegerType>(getElementTypeOrSelf(t));
   return intTy && intTy.getWidth() < 32;
@@ -370,8 +373,7 @@ private:
     auto values = llvm::to_vector(dense.getValues<APInt>());
     int64_t innerCont = inner;
     int64_t innerConst = inner;
-    // A difference that does not fit in int64_t marks the dim as not an
-    // arithmetic progression.
+    // An adjacent difference outside int64_t leaves the inner stride unknown.
     constexpr int64_t kNotAP = std::numeric_limits<int64_t>::min();
     auto difference = [&](int64_t a, int64_t b) {
       int64_t diff;
@@ -613,8 +615,9 @@ private:
       v.constancy[d] = std::min(lhsConst, rhsConst);
       v.divisibility[d] = std::gcd(lhs.divisibility[d], rhs.divisibility[d]);
     }
-    // A sum of non-negative values is non-negative (no wrap). So is `x - c`
-    // for a uniform constant `c <= 0`.
+    // Assuming no wrap, adding two non-negative values keeps the result
+    // non-negative. Subtracting a uniform constant at most zero preserves a
+    // non-negative input.
     if (IsSub)
       v.nonNegative =
           lhs.nonNegative && rhs.knownConstant && *rhs.knownConstant <= 0;
@@ -630,7 +633,7 @@ private:
     if (lhs.innerStride && isUniform(rhs)) {
       v.innerStride = *lhs.innerStride;
     } else if (rhs.innerStride && isUniform(lhs)) {
-      // -INT64_MIN does not fit in int64_t; leave the stride unknown then.
+      // Negating INT64_MIN would overflow int64_t, so leave the stride unknown.
       if (!IsSub)
         v.innerStride = *rhs.innerStride;
       else if (*rhs.innerStride != std::numeric_limits<int64_t>::min())
@@ -688,22 +691,22 @@ private:
     return success();
   }
 
-  // arith.divui / arith.divsi / arith.remui / arith.remsi by a uniform
-  // positive constant `c`. The lhs must be an arithmetic progression (AP)
-  // along the inner dim, i.e. its values step by a constant stride `s`, and
-  // `c` must divide `s`.
+  // Track division and remainder by the same positive constant `c` everywhere.
+  // Inputs must have a known stride: the same difference between neighboring
+  // elements. The stride along the innermost dimension must be divisible by
+  // `c`.
   //
-  // Take the inner row `[0, 2, 4, 6, 8, 10, 12, 14]` (stride s = 2) and c = 2:
-  //   - Division `/ 2` gives `[0, 1, 2, 3, 4, 5, 6, 7]`: a new AP with stride
-  //     `s / c = 1`. A resulting stride of 1 is contiguous, 0 is constant.
-  //   - Remainder `% 2` gives `[0, 0, 0, 0, 0, 0, 0, 0]`: every element folds
-  //     to the same residue, so the row is constant (stride 0).
+  // Unsigned division and remainder require inputs known to be non-negative.
+  // Negative inputs otherwise become large unsigned values and can break the
+  // stride. Signed remainder needs non-negative inputs too, unless every
+  // remainder is zero. For example, signed remainder of [-1, 1, 3] by 2 gives
+  // [-1, 1, 1].
   //
-  // `c` must be positive. Signed and unsigned still differ for a negative
-  // element: `divui` and `remui` read it as a large unsigned value, and a
-  // signed remainder takes the sign of the element, so `[-1, 1, 3] % 2` is
-  // `[-1, 1, 1]`. So the unsigned ops need non-negative elements. A signed
-  // remainder needs them too, unless `c` divides every element.
+  // Division also requires every input element to be divisible by `c`.
+  // Dividing [0, 2, 4, 6] by 2 then gives [0, 1, 2, 3].
+  // The resulting stride is the input stride divided by `c`.
+  // Remainder instead gives a single repeated value along the innermost
+  // dimension. Taking [0, 2, 4, 6] modulo 2 gives [0, 0, 0, 0].
   template <bool IsSigned, bool IsRem, typename OpTy>
   LogicalResult visitDivRem(OpTy op, ArrayRef<const AxisInfoLattice *> operands,
                             ArrayRef<AxisInfoLattice *> results) {
@@ -748,8 +751,9 @@ private:
     v.nonNegative = lhs.nonNegative;
 
     if (IsRem) {
-      // (base + i*s) mod c, with c | s, is the constant base mod c. It is in
-      // [0, c): the element is non-negative, or c divides it.
+      // Since `c` divides the stride, each element has the same remainder.
+      // The input checks above ensure that this remainder cannot be negative.
+      // A negative input passes those checks only when its remainder is zero.
       v.nonNegative = true;
       v.innerStride = 0;
       v.constancy[inner] = shape[inner];
@@ -801,7 +805,8 @@ private:
     unsigned inner = r - 1;
     auto shape = vt.getShape();
     AxisInfo v = AxisInfo::getPessimistic(r);
-    // `x & y` clears the sign bit when either operand has it clear.
+    // If either input is non-negative, its sign bit is already clear.
+    // Bitwise AND therefore keeps the result's sign bit clear as well.
     v.nonNegative = lhs.nonNegative || rhs.nonNegative;
 
     // Look for a uniform constant mask on either side.
@@ -893,7 +898,9 @@ private:
       v.divisibility[inner] = mulDivisibility(lhs.divisibility[inner], factor);
       v.nonNegative = lhs.nonNegative;
     } else {
-      // x >> k == x / factor for non-negative x; same conditions as divui.
+      // For non-negative inputs, unsigned right shift acts like division by
+      // `factor`. Keep stride facts only when that division is exact for every
+      // element.
       v.nonNegative = lhs.nonNegative;
       if (lhs.nonNegative && lhs.innerStride &&
           *lhs.innerStride % factor == 0 &&
@@ -933,22 +940,22 @@ private:
     return success();
   }
 
-  // arith.index_cast / arith.index_castui. A cast can truncate, and the
-  // unsigned form zero-extends, so the value can change:
-  //   - `arith.index_cast` of index 2^31 to i32 gives -2^31.
-  //   - `arith.index_castui` of i32 -1 to index gives 2^32 - 1 when index is
-  //     64 bits wide.
-  // This analysis takes `index` to be 32 to 64 bits wide, since the final
-  // width is chosen later. A narrower integer is not tracked (see
-  // isNarrowInteger), so a cast from one gets no facts. Only facts that stay
-  // true are kept:
-  //   - A signed cast that cannot truncate keeps every fact.
-  //   - Any other cast keeps runs of equal values (`constancy`, and a stride
-  //     of 0) and divisibility up to the narrowest possible width. It drops
-  //     runs of consecutive values (`contiguity`) and any other stride.
-  //   - A known constant is kept when it fits every possible width (and is
-  //     not negative for `index_castui`). Otherwise it is folded exactly for
-  //     a signed cast to a fixed width, and dropped for the rest.
+  // Keep only facts that remain true after either kind of index cast.
+  // With 64-bit index, `arith.index_cast` converts 2^31 to i32 value -2^31.
+  // With 64-bit index, `arith.index_castui` turns i32 -1 into 2^32 - 1.
+  //
+  // The analysis treats `index` as between 32 and 64 bits wide.
+  // A signed cast keeps every fact if it cannot discard high bits.
+  // Other casts preserve equal-value groups and an inner stride of zero.
+  // They drop consecutive-value runs and every nonzero inner stride.
+  // Power-of-two divisors are capped at 2^(narrowest width) and `kAxisInfoTop`.
+  //
+  // Keep a known constant unchanged if it fits the narrowest signed width.
+  // Unsigned casts also require that constant to be non-negative.
+  // Otherwise, fold a signed cast to a fixed-width integer exactly.
+  // Drop the known constant in all remaining cases.
+  //
+  // Integer inputs narrower than 32 bits have no useful facts to preserve.
   template <bool IsUnsigned, typename OpTy>
   LogicalResult visitIndexCast(OpTy op,
                                ArrayRef<const AxisInfoLattice *> operands,
@@ -971,13 +978,12 @@ private:
       return t.isIndex() ? 64 : t.getIntOrFloatBitWidth();
     };
     if (!IsUnsigned && minWidth(dstElemTy) >= maxWidth(srcElemTy)) {
-      // Sign extension (or same width): every value is kept.
+      // Sign extension or equal widths preserve every input value and fact.
       propagateIfChanged(results[0], results[0]->join(src));
       return success();
     }
 
-    // One side is `index`, which can be as narrow as 32 bits, so the narrowest
-    // possible width is at most 32.
+    // One side is `index`, so the minimum possible width cannot exceed 32 bits.
     unsigned narrowest = std::min(minWidth(srcElemTy), minWidth(dstElemTy));
     AxisInfo v = AxisInfo::getPessimistic(src.getRank());
     v.constancy = src.constancy;
