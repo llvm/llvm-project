@@ -1203,6 +1203,8 @@ static void eraseDebugIntrinsicsWithNonLocalRefs(Function &F) {
 ///    the new function.
 /// 3. Point line locations and debug intrinsics to the new subprogram scope
 /// 4. Remove intrinsics which point to values outside of the new function.
+/// 5. Make the types of the variables in the new function refer to variables
+///    of the new function, not of the old one.
 static void fixupDebugInfoPostExtraction(Function &OldFunc, Function &NewFunc,
                                          CallInst &TheCall,
                                          const SetVector<Value *> &Inputs,
@@ -1285,18 +1287,60 @@ static void fixupDebugInfoPostExtraction(Function &OldFunc, Function &NewFunc,
   SmallDenseMap<DINode *, DINode *> RemappedMetadata;
   SmallVector<DbgVariableRecord *, 4> DVRsToDelete;
   DenseMap<const MDNode *, MDNode *> Cache;
+  DenseMap<const MDNode *, Metadata *> RemappedTypeNodes;
+  std::function<Metadata *(Metadata *)> RemapType;
 
   auto GetUpdatedDIVariable = [&](DILocalVariable *OldVar) {
-    DINode *&NewVar = RemappedMetadata[OldVar];
+    DINode *NewVar = RemappedMetadata.lookup(OldVar);
     if (!NewVar) {
       DILocalScope *NewScope = DILocalScope::cloneScopeForSubprogram(
           *OldVar->getScope(), *NewSP, Ctx, Cache);
+      // Keep a variable artificial, so that it is still marked as one the user
+      // never wrote.
       NewVar = DIB.createAutoVariable(
           NewScope, OldVar->getName(), OldVar->getFile(), OldVar->getLine(),
-          OldVar->getType(), /*AlwaysPreserve=*/false, DINode::FlagZero,
+          cast_or_null<DIType>(RemapType(OldVar->getType())),
+          /*AlwaysPreserve=*/false, OldVar->getFlags() & DINode::FlagArtificial,
           OldVar->getAlignInBits());
+      RemappedMetadata[OldVar] = NewVar;
     }
     return cast<DILocalVariable>(NewVar);
+  };
+
+  // A type can refer to variables of the old function, e.g. in array bounds.
+  // Rebuild such a type to refer to the variables of the new function instead.
+  RemapType = [&](Metadata *MD) -> Metadata * {
+    if (auto *Var = dyn_cast_or_null<DILocalVariable>(MD))
+      return Var->getScope()->getSubprogram() == OldSP
+                 ? GetUpdatedDIVariable(Var)
+                 : MD;
+    auto *N = dyn_cast_or_null<MDNode>(MD);
+    if (!N || N->isDistinct())
+      return MD;
+    // Of the composite types, only an array has bounds.
+    if (auto *CT = dyn_cast<DICompositeType>(N);
+        CT && CT->getTag() != dwarf::DW_TAG_array_type)
+      return MD;
+    // An operand of N can refer back to N, as in an array of pointers to
+    // itself. Map N to itself before walking the operands, so that such a
+    // reference is left pointing at N rather than walking N again forever.
+    if (auto [It, Inserted] = RemappedTypeNodes.try_emplace(N, N); !Inserted)
+      return It->second;
+
+    bool Changed = false;
+    SmallVector<Metadata *, 8> NewOps;
+    for (const MDOperand &Op : N->operands()) {
+      NewOps.push_back(RemapType(Op.get()));
+      Changed |= NewOps.back() != Op.get();
+    }
+    if (!Changed)
+      return MD;
+    TempMDNode Temp = N->clone();
+    for (auto [Idx, Op] : enumerate(NewOps))
+      Temp->replaceOperandWith(Idx, Op);
+    MDNode *Result = MDNode::replaceWithUniqued(std::move(Temp));
+    RemappedTypeNodes[N] = Result;
+    return Result;
   };
 
   auto UpdateDbgLabel = [&](auto *LabelRecord) {
