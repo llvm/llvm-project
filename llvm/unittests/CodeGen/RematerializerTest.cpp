@@ -164,7 +164,8 @@ body:             |
     RematerializerWrapper RW(MF, Regions, LIS);
     Test(RW);
 
-    EXPECT_TRUE(MF.verify());
+    EXPECT_TRUE(MF.verify(&LIS, LIS.getSlotIndexes(), nullptr, &dbgs(),
+                          /*AbortOnError=*/false));
   }
 
   /// Replicates the scheduler's effect on \p LIS on an intra-block move of \p
@@ -841,30 +842,28 @@ TEST_F(RematerializerTest, SplitSubRegDeadDef) {
 /// Uses of undefined lanes may create empty sub-ranges during live-interval
 /// refinement. Empty sub-ranges are illegal and are only allowed to exist
 /// temporarily. The rematerializer now automatically deletes these empty
-/// sub-ranges.
+/// sub-ranges. The use must still read at least one defined lane, otherwise the
+/// MIR is invalid.
 TEST_F(RematerializerTest, RemoveEmptySubRanges) {
   StringRef MIRBody = R"MIR(
   bb.0:
-    undef %fullUndefUse.sub0:vreg_64 = IMPLICIT_DEF
     undef %partialUndefUse.sub0_sub1_sub2:vreg_128 = IMPLICIT_DEF
 
   bb.1:
-    S_NOP 0, implicit %fullUndefUse.sub1
     S_NOP 0, implicit %partialUndefUse.sub2_sub3
     S_ENDPGM 0
 )MIR";
   rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
-    // Both registers in bb.0 should be rematerializable.
-    ASSERT_EQ(RW->getNumRegs(), 2U);
+    // The register in bb.0 should be rematerializable.
+    ASSERT_EQ(RW->getNumRegs(), 1U);
 
-    // Rematerialize both registers to bb.1. When the new registers intervals
-    // are created and extended to their users in bb.1, an empty sub-range will
-    // be temporarily created then removed immediately.
+    // Rematerialize the register to bb.1. When the new register's interval is
+    // created and extended to its user in bb.1, an empty sub-range will be
+    // temporarily created then removed immediately.
     Rematerializer::DependencyReuseInfo DRI;
     const unsigned MBB1 = 1;
-    const RegisterIdx FullUndefUse = 0, PartialUndefUse = 1;
-    RW->rematerializeToRegion(FullUndefUse, MBB1, DRI);
-    RW->rematerializeToRegion(PartialUndefUse, MBB1, DRI.clear());
+    const RegisterIdx PartialUndefUse = 0;
+    RW->rematerializeToRegion(PartialUndefUse, MBB1, DRI);
   });
 }
 
