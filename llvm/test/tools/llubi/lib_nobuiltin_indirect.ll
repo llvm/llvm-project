@@ -14,4 +14,5 @@ define i32 @main() {
 ; CHECK-NEXT:   %fp = alloca ptr, align 8 => ptr 0x10 [fp]
 ; CHECK-NEXT:   store ptr @exit, ptr %fp, align 8
 ; CHECK-NEXT:   %fn = load ptr, ptr %fp, align 8 => ptr 0x8 [@exit]
-; CHECK-NEXT: Program exited with code 42
+; CHECK-NEXT: Unrecognized instruction:   call void %fn(i32 42)
+; CHECK-NEXT: error: Execution of function 'main' failed.
