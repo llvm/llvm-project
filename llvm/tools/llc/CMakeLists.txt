@@ -11,6 +11,7 @@ set(LLVM_LINK_COMPONENTS
   IPO
   IRPrinter
   IRReader
+  InstCombine
   MC
   MIRParser
   Passes

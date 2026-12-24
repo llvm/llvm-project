@@ -137,6 +137,19 @@ static cl::opt<bool> NoVerify("disable-verify", cl::Hidden,
 static cl::opt<bool> VerifyEach("verify-each",
                                 cl::desc("Verify after each transform"));
 
+enum class CheckCanonicalMode { Disabled, Quiet, Diff };
+
+static cl::opt<CheckCanonicalMode> CheckCanonical(
+    "check-canonical",
+    cl::desc("Check that InstCombine makes no changes to the input IR"),
+    cl::ValueOptional, cl::init(CheckCanonicalMode::Disabled),
+    cl::values(clEnumValN(CheckCanonicalMode::Quiet, "quiet",
+                          "Check without printing the IR diff"),
+               clEnumValN(CheckCanonicalMode::Diff, "diff",
+                          "Print the IR diff if InstCombine makes changes"),
+               clEnumValN(CheckCanonicalMode::Quiet, "",
+                          "Check without printing the IR diff")));
+
 static cl::opt<bool>
     DisableSimplifyLibCalls("disable-simplify-libcalls",
                             cl::desc("Disable simplify-libcalls"));
@@ -669,6 +682,10 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
 
   M->setTargetTriple(TheTriple);
 
+  // Override function attributes based on CPUStr, TuneCPUStr, FeaturesStr, and
+  // command line flags.
+  codegen::setFunctionAttributes(*M, CPUStr, FeaturesStr, TuneCPUStr);
+
   std::optional<CodeModel::Model> CM_IR = M->getCodeModel();
   if (!CM && CM_IR)
     Target->setCodeModel(*CM_IR);
@@ -709,9 +726,13 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
   if (!NoVerify && verifyModule(*M, &errs()))
     reportError("input module cannot be verified", InputFilename);
 
-  // Override function attributes based on CPUStr, TuneCPUStr, FeaturesStr, and
-  // command line flags.
-  codegen::setFunctionAttributes(*M, CPUStr, FeaturesStr, TuneCPUStr);
+  // Use InstCombine to check if IR is canonical. This is used to ensure that
+  // our CodeGen tests do not use non-canonical inputs. MIR input (including IR
+  // embedded in MIR) is intentionally excluded.
+  if (!MIR && CheckCanonical != CheckCanonicalMode::Disabled &&
+      !hasCanonicalIR(*M, *Target, TLII,
+                      /*PrintDiff=*/CheckCanonical == CheckCanonicalMode::Diff))
+    reportError("input IR is not canonical", InputFilename);
 
   for (auto &Plugin : PluginList) {
     CodeGenFileType CGFT = codegen::getFileType(Context.getLibraryOptions());

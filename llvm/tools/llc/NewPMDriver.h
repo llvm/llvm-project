@@ -7,8 +7,7 @@
 //===----------------------------------------------------------------------===//
 /// \file
 ///
-/// A single function which is called to drive the llc behavior for the new
-/// PassManager.
+/// Routines for driving llc with the new PassManager.
 ///
 /// This is only in a separate TU with a header to avoid including all of the
 /// old pass manager headers and the new pass manager headers into the same
@@ -45,6 +44,12 @@ int compileModuleWithNewPM(
     std::unique_ptr<ToolOutputFile> DwoOut, LLVMContext &Context,
     const TargetLibraryInfoImpl &TLII, VerifierKind VK, StringRef PassPipeline,
     ArrayRef<PassPlugin> PassPlugins, CodeGenFileType FileType);
+
+/// This uses a NewPM pipeline to run InstCombine to checking whether a module
+/// is canonical. If the module is not canonical (InstCombine made changes), it
+/// prints out a diff and returns false.
+bool hasCanonicalIR(Module &M, TargetMachine &Target,
+                    const TargetLibraryInfoImpl &TLII, bool PrintDiff);
 } // namespace llvm
 
 #endif
