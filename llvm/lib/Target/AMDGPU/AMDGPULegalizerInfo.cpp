@@ -502,8 +502,9 @@ static bool isLoadStoreSizeLegal(const GCNSubtarget &ST,
 
   if (AlignBits < MemSize) {
     const SITargetLowering *TLI = ST.getTargetLowering();
-    if (!TLI->allowsMisalignedMemoryAccessesImpl(MemSize, AS,
-                                                 Align(AlignBits / 8)))
+    if (!TLI->allowsMisalignedMemoryAccessesImpl(
+            MemSize, AS, Align(AlignBits / 8),
+            IsLoad ? MachineMemOperand::MOLoad : MachineMemOperand::MOStore))
       return false;
   }
 

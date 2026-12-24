@@ -2361,6 +2361,13 @@ bool SITargetLowering::allowsMisalignedMemoryAccessesImpl(
     if (IsFast)
       *IsFast = (Alignment >= RequiredAlignment) ? Size : 0;
 
+    // A dword store that is only 2 byte aligned may straddle two dwords,
+    // which costs LDS throughput for the whole workgroup. Two 16-bit stores
+    // are as many instructions and stay aligned.
+    if (Size == 32 && Alignment == Align(2) &&
+        (Flags & MachineMemOperand::MOStore))
+      return false;
+
     return Alignment >= RequiredAlignment ||
            Subtarget->hasUnalignedDSAccessEnabled();
   }
