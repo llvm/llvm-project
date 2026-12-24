@@ -399,3 +399,6 @@ bar:
 // CHECK-NEXT:     SHF_EXCLUDE
 // CHECK-NEXT:   ]
 // CHECK:      }
+
+.section .llvm.odr,"0x2400000",@llvm_odrtab
+// ASM: .section .llvm.odr,"0x2400000",@llvm_odrtab

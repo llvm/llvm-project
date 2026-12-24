@@ -65,8 +65,13 @@ static void printSwitchToSection(const MCAsmInfo &MAI, const MCSection &Section,
   OS << "\t.section\t";
   printName(OS, Sec.getName());
 
+  bool printOdrFlags =
+      Type == ELF::SHT_LLVM_ODRTAB &&
+      (Flags & (ELF::SHF_LLVM_ODR_CHECK | ELF::SHF_LLVM_ODR_EMBED |
+                ELF::SHF_LLVM_ODR_MODE | ELF::SHF_COMPRESSED));
   // Handle the weird solaris syntax if desired.
-  if (MAI.usesSunStyleELFSectionSwitchSyntax() && !(Flags & ELF::SHF_MERGE)) {
+  if (MAI.usesSunStyleELFSectionSwitchSyntax() && !(Flags & ELF::SHF_MERGE) &&
+      !printOdrFlags) {
     if (Flags & ELF::SHF_ALLOC)
       OS << ",#alloc";
     if (Flags & ELF::SHF_EXECINSTR)
@@ -82,51 +87,55 @@ static void printSwitchToSection(const MCAsmInfo &MAI, const MCSection &Section,
   }
 
   OS << ",\"";
-  if (Flags & ELF::SHF_ALLOC)
-    OS << 'a';
-  if (Flags & ELF::SHF_EXCLUDE)
-    OS << 'e';
-  if (Flags & ELF::SHF_EXECINSTR)
-    OS << 'x';
-  if (Flags & ELF::SHF_WRITE)
-    OS << 'w';
-  if (Flags & ELF::SHF_MERGE)
-    OS << 'M';
-  if (Flags & ELF::SHF_STRINGS)
-    OS << 'S';
-  if (Flags & ELF::SHF_TLS)
-    OS << 'T';
-  if (Flags & ELF::SHF_LINK_ORDER)
-    OS << 'o';
-  if (Flags & ELF::SHF_GROUP)
-    OS << 'G';
-  if (Flags & ELF::SHF_GNU_RETAIN)
-    OS << 'R';
-
-  // If there are os-specific flags, print them.
-  if (T.isOSSolaris())
-    if (Flags & ELF::SHF_SUNW_NODISCARD)
+  if (printOdrFlags) {
+    OS << "0x" << Twine::utohexstr(Flags);
+  } else {
+    if (Flags & ELF::SHF_ALLOC)
+      OS << 'a';
+    if (Flags & ELF::SHF_EXCLUDE)
+      OS << 'e';
+    if (Flags & ELF::SHF_EXECINSTR)
+      OS << 'x';
+    if (Flags & ELF::SHF_WRITE)
+      OS << 'w';
+    if (Flags & ELF::SHF_MERGE)
+      OS << 'M';
+    if (Flags & ELF::SHF_STRINGS)
+      OS << 'S';
+    if (Flags & ELF::SHF_TLS)
+      OS << 'T';
+    if (Flags & ELF::SHF_LINK_ORDER)
+      OS << 'o';
+    if (Flags & ELF::SHF_GROUP)
+      OS << 'G';
+    if (Flags & ELF::SHF_GNU_RETAIN)
       OS << 'R';
 
-  // If there are tarSec.get-specific flags, print them.
-  Triple::ArchType Arch = T.getArch();
-  if (Arch == Triple::xcore) {
-    if (Flags & ELF::XCORE_SHF_CP_SECTION)
-      OS << 'c';
-    if (Flags & ELF::XCORE_SHF_DP_SECTION)
-      OS << 'd';
-  } else if (T.isARM() || T.isThumb()) {
-    if (Flags & ELF::SHF_ARM_PURECODE)
-      OS << 'y';
-  } else if (T.isAArch64()) {
-    if (Flags & ELF::SHF_AARCH64_PURECODE)
-      OS << 'y';
-  } else if (Arch == Triple::hexagon) {
-    if (Flags & ELF::SHF_HEX_GPREL)
-      OS << 's';
-  } else if (Arch == Triple::x86_64) {
-    if (Flags & ELF::SHF_X86_64_LARGE)
-      OS << 'l';
+    // If there are os-specific flags, print them.
+    if (T.isOSSolaris())
+      if (Flags & ELF::SHF_SUNW_NODISCARD)
+        OS << 'R';
+
+    // If there are tarSec.get-specific flags, print them.
+    Triple::ArchType Arch = T.getArch();
+    if (Arch == Triple::xcore) {
+      if (Flags & ELF::XCORE_SHF_CP_SECTION)
+        OS << 'c';
+      if (Flags & ELF::XCORE_SHF_DP_SECTION)
+        OS << 'd';
+    } else if (T.isARM() || T.isThumb()) {
+      if (Flags & ELF::SHF_ARM_PURECODE)
+        OS << 'y';
+    } else if (T.isAArch64()) {
+      if (Flags & ELF::SHF_AARCH64_PURECODE)
+        OS << 'y';
+    } else if (Arch == Triple::hexagon) {
+      if (Flags & ELF::SHF_HEX_GPREL)
+        OS << 's';
+    } else if (Arch == Triple::x86_64) {
+      if (Flags & ELF::SHF_X86_64_LARGE)
+        OS << 'l';
+    }
   }
 
   OS << '"';
