@@ -136,6 +136,29 @@ entry:
   ret i16 %div
 }
 
+define i32 @sdiv_by_6(i32 %x) nounwind {
+; X86-LABEL: sdiv_by_6:
+; X86:       # %bb.0:
+; X86-NEXT:    movl $715827883, %eax # imm = 0x2AAAAAAB
+; X86-NEXT:    imull {{[0-9]+}}(%esp)
+; X86-NEXT:    movl %edx, %eax
+; X86-NEXT:    shrl $31, %eax
+; X86-NEXT:    addl %edx, %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: sdiv_by_6:
+; X64:       # %bb.0:
+; X64-NEXT:    movslq %edi, %rax
+; X64-NEXT:    sarl $31, %edi
+; X64-NEXT:    imulq $715827883, %rax, %rax # imm = 0x2AAAAAAB
+; X64-NEXT:    shrq $32, %rax
+; X64-NEXT:    subl %edi, %eax
+; X64-NEXT:    # kill: def $eax killed $eax killed $rax
+; X64-NEXT:    retq
+  %div = sdiv i32 %x, 6
+  ret i32 %div
+}
+
 define i32 @test7(i32 %x) nounwind {
 ; X86-LABEL: test7:
 ; X86:       # %bb.0:
