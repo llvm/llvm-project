@@ -467,10 +467,11 @@ InstructionCost WebAssemblyTTIImpl::getPartialReductionCost(
   // - i16x8.extadd_pairwise_i8x16_sx
   // - i32x4.extadd_pairwise_i16x8_sx
   // - i32x4.dot_i16x8_s
-  // Only try to support dot, for now.
+  // - i32x4.relaxed_dot_i8x16_i7x16_add_s
 
   EVT InputEVT = EVT::getEVT(InputTypeA);
   if (!((InputEVT == MVT::i16 && VF.getFixedValue() == 8) ||
+        (InputEVT == MVT::i8 && VF.getFixedValue() == 8) ||
         (InputEVT == MVT::i8 && VF.getFixedValue() == 16))) {
     return Invalid;
   }
@@ -479,8 +480,10 @@ InstructionCost WebAssemblyTTIImpl::getPartialReductionCost(
     return Invalid;
 
   InstructionCost Cost(TTI::TCC_Basic);
-  if (!BinOp)
-    return Cost;
+  if (!BinOp) {
+    // Accumulating with 1 or 2 extadd_pairwise.
+    return InputEVT == MVT::i8 ? Cost * 2 : Cost;
+  }
 
   if (OpAExtend != OpBExtend)
     return Invalid;
@@ -491,15 +494,35 @@ InstructionCost WebAssemblyTTIImpl::getPartialReductionCost(
   if (InputTypeA != InputTypeB)
     return Invalid;
 
-  // Signed inputs can lower to dot
+  // Signed inputs can lower to dot or (add (extmul_low), (extmul_high))
   if (InputEVT == MVT::i16 && VF.getFixedValue() == 8)
-    return OpAExtend == TTI::PR_SignExtend ? Cost : Cost * 2;
+    return OpAExtend == TTI::PR_SignExtend ? Cost : Cost * 3;
 
-  // Double the size of the lowered sequence.
+  // (extadd_pairwise (extmul_low))
+  if (InputEVT == MVT::i8 && VF.getFixedValue() == 8)
+    return Cost * 2;
+
+  // (add (extadd_pairwise (extmul_low)), (extadd_pairwise (extmul_high))) or
+  // relaxed_dot
   if (InputEVT == MVT::i8 && VF.getFixedValue() == 16)
-    return OpAExtend == TTI::PR_SignExtend ? Cost * 2 : Cost * 4;
+    return ST->hasRelaxedSIMD() ? Cost : Cost * 5;
+
+  // (add (extadd_pairwise (extmul_low)), (extadd_pairwise (extmul_high)))
+  if (InputEVT == MVT::i16) {
+    assert(VF.getFixedValue() == 8);
+    return Cost * 5;
+  }
 
   return Invalid;
+}
+
+unsigned WebAssemblyTTIImpl::getPartialReductionScaleFactor(
+    Type *InputType, Type *AccumType, ElementCount VF) const {
+  // v8i8 -> extmul -> v8i16 -> extadd_pairwise -> v4i32
+  if (VF == ElementCount::getFixed(8) && InputType->isIntegerTy(8) &&
+      AccumType->isIntegerTy(32))
+    return 2;
+  return BaseT::getPartialReductionScaleFactor(InputType, AccumType, VF);
 }
 
 TTI::ReductionShuffle WebAssemblyTTIImpl::getPreferredExpandedReductionShuffle(
