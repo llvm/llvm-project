@@ -1,0 +1,112 @@
+# REQUIRES: aarch64-registered-target
+# RUN: split-file %s %t
+# RUN: yaml2obj %t/nested.yaml -o %t/nested
+# RUN: llvm-profgen --skip-symbolization --binary=%t/nested -ps %t/leaf -o %t/profile
+# RUN: FileCheck %s --match-full-lines --input-file=%t/profile
+# RUN: llvm-profgen --skip-symbolization --binary=%t/nested -ps %t/tail -o %t/tail.profile
+# RUN: FileCheck %s --match-full-lines --check-prefix=TAIL --input-file=%t/tail.profile
+
+## At 0xfec, inference must look back to the first function range to
+## follow its next fragment to the SVC at 0xff4.
+## lead ends at 0x1004, but outer covers the next instruction and extends
+## beyond inner to the SVC at 0x100c. Both starts reach the SVC.
+## The TAIL run checks the start at 0x1008 with an empty cache.
+## The first range of split and the range of shared both end at 0x1024.
+## At 0x1020, the search must look back past expired and shared to find
+## split and follow its next fragment to the SVC at 0x1024.
+## Inference from adjacent at 0x102c stops before split's non-entry fragment
+## at 0x1030. The two instructions have no common function range.
+## Inference from 0x1030 stops before the uncovered RET at 0x1034.
+## Inference from 0x1038 crosses two adjacent fragments of split and stops
+## before the uncovered instruction at 0x1044.
+## At 0x105c, u2 covers the next instruction even though u3 starts later.
+## At 0x1064, v2 starts at the current instruction and covers the next one.
+# CHECK:      8
+# CHECK-NEXT: fec-ff4:1
+# CHECK-NEXT: ffc-100c:1
+# CHECK-NEXT: 1008-100c:1
+# CHECK-NEXT: 1014-1024:1
+# CHECK-NEXT: 102c-102c:1
+# CHECK-NEXT: 1030-1030:1
+# CHECK-NEXT: 1038-1040:1
+# CHECK-NEXT: 1050-106c:1
+
+## Start after inner on a fresh cache to check outer's coverage directly.
+# TAIL:      1
+# TAIL-NEXT: 1008-100c:1
+
+#--- leaf
+fec 0xff8/0xfec/P/-/-/0
+ffc 0x1010/0xffc/P/-/-/0
+1008 0x1010/0x1008/P/-/-/0
+1014 0x1028/0x1014/P/-/-/0
+102c 0x1034/0x102c/P/-/-/0
+1030 0x1034/0x1030/P/-/-/0
+1038 0x104c/0x1038/P/-/-/0
+1050 0x1070/0x1050/P/-/-/0
+
+#--- tail
+1008 0x1010/0x1008/P/-/-/0
+
+#--- nested.yaml
+--- !ELF
+FileHeader: { Class: ELFCLASS64, Data: ELFDATA2LSB, Type: ET_DYN, Machine: EM_AARCH64 }
+Sections:
+  - { Name: .text, Type: SHT_PROGBITS, Flags: [ SHF_ALLOC, SHF_EXECINSTR ],
+      Address: 0xfe8, Offset: 0xfe8, Content: "1F2003D51F2003D51F2003D5010000D4C0035FD6\
+        1F2003D51F2003D51F2003D51F2003D5010000D4C0035FD6\
+        1F2003D51F2003D51F2003D51F2003D5010000D4C0035FD6\
+        1F2003D51F2003D5C0035FD6\
+        1F2003D51F2003D51F2003D51F2003D51F2003D5C0035FD6\
+        1F2003D51F2003D51F2003D51F2003D51F2003D51F2003D5\
+        1F2003D5010000D4C0035FD6" }
+ProgramHeaders:
+  - { Type: PT_LOAD, Flags: [ PF_X, PF_R ], VAddr: 0, Offset: 0, FileSize: 0x1074, MemSize: 0x1074 }
+Symbols:
+  - { Name: first, Type: STT_FUNC, Section: .text, Value: 0xfe8, Size: 0x10 }
+  - { Name: lead, Type: STT_FUNC, Section: .text, Value: 0xffc, Size: 0x8 }
+  - { Name: outer, Type: STT_FUNC, Section: .text, Value: 0x1000, Size: 0x14 }
+  - { Name: inner, Type: STT_FUNC, Section: .text, Value: 0x1004, Size: 0x4 }
+  - { Name: split, Type: STT_FUNC, Section: .text, Value: 0x1014, Size: 0x10 }
+  - { Name: shared, Type: STT_FUNC, Section: .text, Value: 0x1018, Size: 0xc }
+  - { Name: adjacent, Type: STT_FUNC, Section: .text, Value: 0x102c, Size: 0x4 }
+DWARF:
+  debug_abbrev:
+    - Table:
+        - { Code: 1, Tag: DW_TAG_compile_unit, Children: DW_CHILDREN_yes }
+        - { Code: 2, Tag: DW_TAG_subprogram, Children: DW_CHILDREN_no, Attributes: [
+            { Attribute: DW_AT_name, Form: DW_FORM_string }, { Attribute: DW_AT_low_pc, Form: DW_FORM_addr },
+            { Attribute: DW_AT_high_pc, Form: DW_FORM_data8 }] }
+        - { Code: 3, Tag: DW_TAG_subprogram, Children: DW_CHILDREN_no, Attributes: [
+            { Attribute: DW_AT_name, Form: DW_FORM_string }, { Attribute: DW_AT_ranges, Form: DW_FORM_sec_offset }] }
+  debug_info:
+    - Version: 4
+      Entries:
+        - AbbrCode: 1
+        - { AbbrCode: 3, Values: [{ CStr: first }, { Value: 0 }] }
+        - { AbbrCode: 2, Values: [{ CStr: first_inner }, { Value: 0xfec }, { Value: 0x4 }] }
+        - { AbbrCode: 2, Values: [{ CStr: lead }, { Value: 0xffc }, { Value: 0x8 }] }
+        - { AbbrCode: 2, Values: [{ CStr: outer }, { Value: 0x1000 }, { Value: 0x14 }] }
+        - { AbbrCode: 2, Values: [{ CStr: inner }, { Value: 0x1004 }, { Value: 0x4 }] }
+        - { AbbrCode: 3, Values: [{ CStr: split }, { Value: 0x30 }] }
+        - { AbbrCode: 2, Values: [{ CStr: shared }, { Value: 0x1018 }, { Value: 0xc }] }
+        - { AbbrCode: 2, Values: [{ CStr: expired }, { Value: 0x101c }, { Value: 0x4 }] }
+        - { AbbrCode: 2, Values: [{ CStr: adjacent }, { Value: 0x102c }, { Value: 0x4 }] }
+        - { AbbrCode: 2, Values: [{ CStr: wide }, { Value: 0x1050 }, { Value: 0x10 }] }
+        - { AbbrCode: 2, Values: [{ CStr: u1 }, { Value: 0x1054 }, { Value: 0x4 }] }
+        - { AbbrCode: 2, Values: [{ CStr: u2 }, { Value: 0x1058 }, { Value: 0x10 }] }
+        - { AbbrCode: 2, Values: [{ CStr: u3 }, { Value: 0x105c }, { Value: 0x4 }] }
+        - { AbbrCode: 2, Values: [{ CStr: v1 }, { Value: 0x1060 }, { Value: 0x4 }] }
+        - { AbbrCode: 2, Values: [{ CStr: v2 }, { Value: 0x1064 }, { Value: 0xc }] }
+        - AbbrCode: 0
+  debug_ranges:
+    - Entries:
+        - { LowOffset: 0xfe8, HighOffset: 0xff0 }
+        - { LowOffset: 0xff0, HighOffset: 0xff8 }
+    - Entries:
+        - { LowOffset: 0x1014, HighOffset: 0x1024 }
+        - { LowOffset: 0x1024, HighOffset: 0x102c }
+        - { LowOffset: 0x1030, HighOffset: 0x1034 }
+        - { LowOffset: 0x1038, HighOffset: 0x103c }
+        - { LowOffset: 0x103c, HighOffset: 0x1044 }
+        - { LowOffset: 0x1048, HighOffset: 0x1050 }

@@ -276,6 +276,13 @@ class ProfiledBinary {
   // relevant info. Currently to determine if the offset of ELF/COFF is the
   // start of a real function, we leverage the function range info from DWARF.
   std::map<uint64_t, FuncRange> StartAddrToFuncRangeMap;
+  using FuncRangeIterator = decltype(StartAddrToFuncRangeMap)::const_iterator;
+
+  // For overlapping function ranges, map each nested range to the enclosing
+  // range with the farthest end. The enclosing range starts earlier and ends
+  // later. Build the map on demand.
+  std::optional<DenseMap<const FuncRange *, const FuncRange *>>
+      EnclosingFuncRanges;
 
   // Address to context location map. Used to expand the context.
   // getCachedFrameLocationStack returns references to the mapped values while
@@ -289,11 +296,10 @@ class ProfiledBinary {
   // An array of Addresses of all instructions sorted in increasing order. The
   // sorting is needed to fast advance to the next forward/backward instruction.
   std::vector<uint64_t> CodeAddressVec;
-  // Addresses that end an inferred executable range: instructions that may
-  // transfer control or halt execution, and the last instructions before a code
-  // gap or a function boundary. Sorted in increasing order and built on demand
-  // by inference and comparison queries for instructions in known functions.
-  std::vector<uint64_t> RangeEnds;
+  // Map each inferred end to the earliest known start. All instructions in
+  // the cached range have the same inferred end. Create the map when
+  // inserting the first range.
+  std::optional<std::map<uint64_t, uint64_t>> RangeStartByEnd;
   // A set of call instruction addresses. Used by virtual unwinding.
   DenseSet<uint64_t> CallAddressSet;
   // A set of return instruction addresses. Used by virtual unwinding.
@@ -357,7 +363,7 @@ class ProfiledBinary {
 
   bool UseFSDiscriminator = false;
 
-  // Whether to collect and use static range ends for this binary.
+  // Whether to infer leaf ranges from decoded instructions.
   bool EnableRangeEndAnalysis;
 
   // Whether we need to symbolize all instructions to get function context size.
@@ -435,6 +441,22 @@ class ProfiledBinary {
   // Warn if no entry range exists in the function.
   void warnNoFuncEntry();
 
+  // Find the farthest-ending range starting no later than Range's start.
+  // Break ties in favor of the later start.
+  const FuncRange *getFarthestRange(const FuncRange &Range);
+
+  // Find a range covering Address. If Following is supplied and Address is
+  // covered, return the farthest-ending covering range and set Following to
+  // the first range starting after Address, or to the end of the map.
+  const FuncRange *findCoveringRange(uint64_t Address,
+                                     FuncRangeIterator *Following = nullptr);
+
+  // Check whether Func covers Address. Address must be covered by a function
+  // range. Following points to the first range starting after Address, or to
+  // the end of the map.
+  bool isCoveredByFunction(uint64_t Address, FuncRangeIterator Following,
+                           const BinaryFunction *Func);
+
   /// Dissassemble the text section and build various address maps.
   void disassemble(const object::ObjectFile *O);
 
@@ -442,9 +464,6 @@ class ProfiledBinary {
   bool dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
-
-  /// Build RangeEnds for instructions covered by known functions.
-  void buildRangeEnds();
 
   /// Symbolize a given instruction pointer and return a full call context.
   SampleContextFrameVector symbolize(const InstructionPointer &IP,
@@ -543,16 +562,13 @@ public:
 
   bool isRangeEndAnalysisEnabled() const { return EnableRangeEndAnalysis; }
 
-  // Return the inclusive end of the range starting at Address, which must be a
-  // decoded instruction. Stop at the first instruction that may transfer
-  // control or halt execution, or at the last instruction before a code gap or
-  // function boundary. If no function range covers Address, return Address
-  // itself. Requires static range-end analysis to be enabled.
-  uint64_t findRangeEnd(uint64_t Address);
-
-  // Find the first range end at or after Address, an instruction in a known
-  // function. Requires static range-end analysis to be enabled.
-  uint64_t findCoveredRangeEnd(uint64_t Address);
+  // Infer the inclusive end of straight-line execution from decoded Address.
+  // Requires range-end analysis. To avoid redundant work, optionally pass
+  // StartIndex from getIndexForAddr(Address). If supplied, EndIndex is set
+  // when the walk uses StartIndex and reaches a later end.
+  uint64_t findRangeEnd(uint64_t Address,
+                        std::optional<uint64_t> StartIndex = std::nullopt,
+                        std::optional<uint64_t> *EndIndex = nullptr);
 
   bool rangeCrossUncondBranch(uint64_t Start, uint64_t End) {
     if (Start >= End)
@@ -603,7 +619,7 @@ public:
     return &I->second;
   }
 
-  // Binary search the function range which includes the input address.
+  // Check the range with the closest start at or before Address.
   FuncRange *findFuncRange(uint64_t Address) {
     auto I = StartAddrToFuncRangeMap.upper_bound(Address);
     if (I == StartAddrToFuncRangeMap.begin())

@@ -5,16 +5,15 @@
 # RUN: split-file %s %t
 # RUN: yaml2obj %t/binary.yaml -o %t/main
 # RUN: %{raw} -ps %t/lbr -o %t/lbr.raw 2>%t/lbr.err
-# RUN: cat %t/lbr.raw %t/lbr.err | %{check} --check-prefixes=RANGES,WARN,COMPARE
+# RUN: cat %t/lbr.raw %t/lbr.err | %{check} --check-prefixes=RANGES,WARN
 # RUN: llvm-profgen --binary=%t/main -ps %t/lbr --format=text -o %t/lbr.text
 # RUN: %{check} --check-prefix=LBR-TEXT --input-file=%t/lbr.text
 # RUN: yaml2obj -DZERO=C0035FD6 -DLAST=1F2003D5 %t/binary.yaml -o %t/ret
 # RUN: llvm-profgen --skip-symbolization --binary=%t/ret -ps %t/ends -o %t/ret.profile
 # RUN: %{check} --check-prefix=ZERO --input-file=%t/ret.profile
-# RUN: %{raw} -ps %t/ends -o %t/end.profile 2>&1 | %{check} --check-prefix=ENDS
 # RUN: llvm-objcopy --strip-debug %t/main %t/stripped
-# RUN: llvm-profgen --skip-symbolization --binary=%t/stripped -ps %t/ends -o %t/uncovered 2>%t/uncovered.err
-# RUN: cat %t/uncovered %t/uncovered.err | %{check} --check-prefix=UNCOVERED
+# RUN: llvm-profgen --skip-symbolization --binary=%t/stripped -ps %t/ends -o %t/uncovered
+# RUN: %{check} --check-prefix=UNCOVERED --input-file=%t/uncovered
 # RUN: %{raw} -ps %t/hybrid -o %t/cs
 # RUN: %{check} --check-prefix=CS --input-file=%t/cs \
 # RUN:   --implicit-check-not='{{(1000|1018|102[48]|1044|1200|200[08]|2010)-[0-9a-f]+:}}'
@@ -23,10 +22,8 @@
 # RUN: %{check} --check-prefix=TEXT --input-file=%t/text
 # RUN: %{raw} -ps %t/hybrid --ignore-stack-samples -o %t/ignored
 # RUN: %{check} --check-prefix=IGNORE --implicit-check-not='[' --input-file=%t/ignored
-# RUN: %{raw} -ps %t/single -o %t/single.profile 2>%t/single.err
-# RUN: cat %t/single.profile %t/single.err | %{check} --check-prefix=SINGLE
-# RUN: llvm-profgen --binary=%t/main --show-disassembly-only -o %t/unused 2>%t/disasm.err
-# RUN: %{check} --check-prefix=DISASM --allow-empty --input-file=%t/disasm.err
+# RUN: %{raw} -ps %t/single -o %t/single.profile
+# RUN: %{check} --check-prefix=SINGLE --input-file=%t/single.profile
 
 ## Static ranges include their ending instruction; identical leaves add weights.
 # RANGES: 29
@@ -49,15 +46,11 @@
 # RANGES-COUNT-10: [[B:1[0-9]]]c->[[B]]0:{{[123]}}
 # LBR-TEXT: low:12:2
 # LBR-TEXT-NEXT: 0: 2 low:1
-## The recorded range [0x1000, 0x1000] ends before the BRK at 0x1004.
 # WARN: warning: 4.76%(1/21) of samples are from ranges that do not belong to any functions.
 # WARN-NEXT: warning: 19.05%(4/21) of samples are from ranges that do cross function boundaries.
-# COMPARE: LBR ranges shorter than the inferred range: 1
 # ZERO: 0-0:1
 # ZERO: 2000-2010:3
-# ENDS: LBR ranges shorter than the inferred range: 3
 # UNCOVERED: 2000-2000:3
-# UNCOVERED-NOT: LBR ranges shorter than the inferred range
 ## Leaf ranges use the sampled caller context, as ordinary dynamic ranges do.
 # CS-LABEL: []
 # CS: 2000-2010:1
@@ -93,8 +86,6 @@
 # TEXT: [high]:0:2
 # IGNORE: 1044-1048:3
 # SINGLE: 1000-1004:1
-# SINGLE-NOT: LBR ranges shorter than the inferred range
-# DISASM-NOT: LBR ranges shorter than the inferred range
 
 #--- lbr
 100 0x10c/0x100/P/-/-/0 0x9000/0x100/P/-/-/0
@@ -168,10 +159,9 @@
         104c
 0x1308/0x2000/P/-/-/0 0x1048/0x1300/P/-/-/0
 #--- ends
-0 0x4/0x0/P/-/-/0 0x114/0x0/P/-/-/0 0x2010/0x110/P/-/-/0
+0 0x4/0x0/P/-/-/0 0x114/0x0/P/-/-/0
 3
 2000 0x200c/0x2000/P/-/-/0 0x2010/0x2000/P/-/-/0
-190 0x194/0x190/P/-/-/0 0x2010/0x190/P/-/-/0
 #--- single
 1000 0x2010/0x1000/P/-/-/0
 #--- binary.yaml

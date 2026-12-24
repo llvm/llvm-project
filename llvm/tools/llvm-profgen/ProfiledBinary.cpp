@@ -648,6 +648,9 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   // Size of a consecutive invalid instruction range starting from Address -1
   // backwards.
   uint64_t InvalidInstLength = 0;
+  // Reuse function coverage as stop addresses advance through this symbol.
+  const FuncRange *StopRange = FRange;
+
   while (Address < NextStartAddress) {
     MCInst Inst;
     uint64_t Size;
@@ -708,8 +711,12 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
           IsRangeStop = llvm::binary_search(RangeStopNames, Name);
         }
 
-        if (IsRangeStop && findFuncRange(Address))
-          RangeStopAddressSet.insert(Address);
+        if (IsRangeStop) {
+          if (!StopRange || Address >= StopRange->EndAddress)
+            StopRange = findCoveringRange(Address);
+          if (StopRange)
+            RangeStopAddressSet.insert(Address);
+        }
       }
 
       if (MCDesc.isIndirectBranch()) {
@@ -1364,69 +1371,147 @@ void ProfiledBinary::inferMissingFrames(
   MissingContextInferrer->inferMissingFrames(Context, NewContext);
 }
 
-void ProfiledBinary::buildRangeEnds() {
-  assert(EnableRangeEndAnalysis && "static range-end analysis was not enabled");
-  assert(llvm::is_sorted(CodeAddressVec) &&
-         "code addresses must be sorted after disassembly");
-
-  // Walk instructions and function ranges backwards at the same time, so that
-  // classifying every instruction costs one merge step instead of a search.
-  auto FuncIt = StartAddrToFuncRangeMap.rbegin();
-  const FuncRange *NextRange = nullptr;
-  for (size_t I = CodeAddressVec.size(); I != 0; --I) {
-    uint64_t Current = CodeAddressVec[I - 1];
-
-    // Advance to the last function range that starts at or before Current, then
-    // keep it only if Current is inside that range.
-    while (FuncIt != StartAddrToFuncRangeMap.rend() && Current < FuncIt->first)
-      ++FuncIt;
-    const FuncRange *CurrentRange = nullptr;
-    if (FuncIt != StartAddrToFuncRangeMap.rend() &&
-        Current < FuncIt->second.EndAddress)
-      CurrentRange = &FuncIt->second;
-
-    // Instructions outside known functions are not indexed: findRangeEnd
-    // returns the instruction's own address without extending the range.
-    if (CurrentRange) {
-      // NextRange is null at the last instruction or when the next
-      // instruction is outside a known function.
-      // A function can span several adjacent ranges. A new function entry
-      // ends the preceding range even when both functions share a name.
-      bool EndsRange = !NextRange || NextRange->Func != CurrentRange->Func ||
-                       (NextRange != CurrentRange && NextRange->IsFuncEntry) ||
-                       CodeAddressVec[I] - Current != getInstSize(Current);
-      if (EndsRange || addressIsTransfer(Current) ||
-          RangeStopAddressSet.count(Current))
-        RangeEnds.push_back(Current);
+const FuncRange *ProfiledBinary::getFarthestRange(const FuncRange &Range) {
+  if (!EnclosingFuncRanges) {
+    EnclosingFuncRanges.emplace();
+    const FuncRange *Farthest = nullptr;
+    for (const auto &[Start, Candidate] : StartAddrToFuncRangeMap) {
+      if (!Farthest || Candidate.EndAddress >= Farthest->EndAddress)
+        Farthest = &Candidate;
+      else
+        EnclosingFuncRanges->try_emplace(&Candidate, Farthest);
     }
-    NextRange = CurrentRange;
   }
 
-  // The traversal is backwards, so restore increasing order for binary search.
-  std::reverse(RangeEnds.begin(), RangeEnds.end());
+  if (const FuncRange *Enclosing = EnclosingFuncRanges->lookup(&Range))
+    return Enclosing;
+  return &Range;
 }
 
-uint64_t ProfiledBinary::findRangeEnd(uint64_t Address) {
-  // Function ranges come from debug info and, for binaries with pseudo probes,
-  // from symbols. If no range covers Address, infer only that instruction.
-  if (!findFuncRange(Address))
+const FuncRange *
+ProfiledBinary::findCoveringRange(uint64_t Address,
+                                  FuncRangeIterator *Following) {
+  auto I = StartAddrToFuncRangeMap.upper_bound(Address);
+  if (I == StartAddrToFuncRangeMap.begin())
+    return nullptr;
+
+  const FuncRange &Closest = std::prev(I)->second;
+  if (!Following && Address < Closest.EndAddress)
+    return &Closest;
+
+  const FuncRange *Range = getFarthestRange(Closest);
+  if (Address >= Range->EndAddress)
+    return nullptr;
+  if (Following)
+    *Following = I;
+  return Range;
+}
+
+bool ProfiledBinary::isCoveredByFunction(uint64_t Address,
+                                         FuncRangeIterator Following,
+                                         const BinaryFunction *Func) {
+  do {
+    const FuncRange &Range = (--Following)->second;
+    if (Address < Range.EndAddress) {
+      if (Range.Func == Func)
+        return true;
+    } else if (Address >= getFarthestRange(Range)->EndAddress) {
+      // All earlier ranges end before or at Address.
+      break;
+    }
+  } while (Following != StartAddrToFuncRangeMap.begin());
+  return false;
+}
+
+uint64_t ProfiledBinary::findRangeEnd(uint64_t Address,
+                                      std::optional<uint64_t> StartIndex,
+                                      std::optional<uint64_t> *EndIndex) {
+  assert(EnableRangeEndAnalysis && "static range-end analysis was not enabled");
+
+  std::map<uint64_t, uint64_t>::iterator Cached;
+  bool HasCached = false;
+  if (RangeStartByEnd) {
+    Cached = RangeStartByEnd->lower_bound(Address);
+    HasCached = Cached != RangeStartByEnd->end();
+    if (HasCached && Cached->second <= Address)
+      return Cached->first;
+  }
+
+  FuncRangeIterator FollowingRange;
+  const FuncRange *CurrentRange = findCoveringRange(Address, &FollowingRange);
+  if (!CurrentRange)
     return Address;
 
-  return findCoveredRangeEnd(Address);
-}
+  // getIndexForAddr can truncate indices that do not fit in 32 bits.
+  constexpr uint64_t MaxIndexedInstructions = uint64_t{UINT32_MAX} + 1;
+  bool CanReuseIndex =
+      StartIndex && CodeAddressVec.size() <= MaxIndexedInstructions;
+  assert((!CanReuseIndex || *StartIndex < CodeAddressVec.size()) &&
+         "expected an index in the code address table");
+  auto I = CanReuseIndex ? CodeAddressVec.begin() + *StartIndex
+                         : llvm::lower_bound(CodeAddressVec, Address);
+  assert(I != CodeAddressVec.end() && *I == Address &&
+         "expected the address of a decoded instruction");
+  const FuncRangeIterator RangesEnd = StartAddrToFuncRangeMap.end();
+  for (;; ++I) {
+    uint64_t Current = *I;
+    // Once the walk reaches a cached start, it shares that range's end.
+    if (HasCached && Current == Cached->second) {
+      // For a singleton, the iterator already points to the end.
+      if (CanReuseIndex && EndIndex && Current == Cached->first)
+        *EndIndex = I - CodeAddressVec.begin();
+      Cached->second = Address;
+      return Cached->first;
+    }
+    if (addressIsTransfer(Current) || RangeStopAddressSet.count(Current))
+      break;
 
-uint64_t ProfiledBinary::findCoveredRangeEnd(uint64_t Address) {
-  // Index only range ends to keep storage proportional to their count.
-  // A query in a known function guarantees that the built index is nonempty.
-  if (RangeEnds.empty())
-    buildRangeEnds();
+    auto Next = std::next(I);
+    if (Next == CodeAddressVec.end() || *Next - Current != getInstSize(Current))
+      break;
 
-  // The greatest covered address always ends a range, and every covered address
-  // is at or below it, so the search finds an end.
-  auto End = llvm::lower_bound(RangeEnds, Address);
-  assert(End != RangeEnds.end() &&
-         "a covered instruction must have a range end at or above it");
-  return *End;
+    if (*Next < CurrentRange->EndAddress)
+      continue;
+
+    // A range that starts at or before Current can cover both instructions.
+    if (FollowingRange != RangesEnd && FollowingRange->first <= Current) {
+      do {
+        ++FollowingRange;
+      } while (FollowingRange != RangesEnd && FollowingRange->first <= Current);
+      CurrentRange = getFarthestRange(std::prev(FollowingRange)->second);
+      if (*Next < CurrentRange->EndAddress)
+        continue;
+    }
+
+    if (FollowingRange == RangesEnd || FollowingRange->first > *Next)
+      break;
+
+    // Consider the farthest-ending new range. Break ties by later start.
+    const FuncRangeIterator FirstNextRange = FollowingRange;
+    const FuncRange *NextRange = &FollowingRange->second;
+    ++FollowingRange;
+    while (FollowingRange != RangesEnd && FollowingRange->first <= *Next) {
+      const FuncRange &Range = FollowingRange->second;
+      if (Range.EndAddress >= NextRange->EndAddress)
+        NextRange = &Range;
+      ++FollowingRange;
+    }
+    // No range covers both instructions. Require a non-entry fragment of a
+    // function covering Current.
+    if (*Next >= NextRange->EndAddress || NextRange->IsFuncEntry ||
+        (NextRange->Func != CurrentRange->Func &&
+         !isCoveredByFunction(Current, FirstNextRange, NextRange->Func)))
+      break;
+
+    CurrentRange = NextRange;
+  }
+
+  if (!RangeStartByEnd)
+    Cached = RangeStartByEnd.emplace().end();
+  RangeStartByEnd->emplace_hint(Cached, *I, Address);
+  if (CanReuseIndex && EndIndex && *I != Address)
+    *EndIndex = I - CodeAddressVec.begin();
+  return *I;
 }
 
 InstructionPointer::InstructionPointer(const ProfiledBinary *Binary,
