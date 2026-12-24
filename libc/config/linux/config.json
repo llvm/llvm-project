@@ -18,6 +18,9 @@
     },
     "LIBC_CONF_STRCMP_IMPL": {
       "value": "clang_vector"
+    },
+    "LIBC_CONF_STRSTR_TABLE": {
+      "value": true
     }
   }
 }

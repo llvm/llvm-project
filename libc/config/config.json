@@ -106,6 +106,10 @@
       "value": "element",
       "doc": "Selects the implementation for strcmp: 'element' or 'clang_vector'."
     },
+    "LIBC_CONF_STRSTR_TABLE": {
+      "value": false,
+      "doc": "Use a lookup table in substring search (memmem, strstr, strcasestr) to improve search performance at the cost of additional code size and stack usage."
+    },
     "LIBC_CONF_MEMSET_X86_USE_SOFTWARE_PREFETCHING": {
       "value": false,
       "doc": "Inserts prefetch for write instructions (PREFETCHW) for memset on x86 to recover performance when hardware prefetcher is disabled."
