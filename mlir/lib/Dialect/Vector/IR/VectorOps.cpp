@@ -8374,6 +8374,21 @@ LogicalResult MaskOp::verify() {
     return emitOpError(
         "expects number of results to match mask region yielded values");
 
+  // The passthru has one element per mask lane, so it has the shape of the
+  // mask, which may differ from the shape of the result (e.g., for a
+  // transfer_read that permutes or broadcasts). Its type is not printed, so
+  // check it for empty masks too.
+  if (Value passthru = getPassthru()) {
+    if (getNumResults() != 1)
+      return emitOpError("expects result when passthru argument is provided");
+
+    Type elementType = getElementTypeOrSelf(getResultTypes()[0]);
+    if (!VectorType::isValidElementType(elementType) ||
+        passthru.getType() != getMask().getType().clone(elementType))
+      return emitOpError("expects passthru to have the shape of the mask and "
+                         "the element type of the result");
+  }
+
   // Empty vector.mask. Nothing else to check.
   if (numMaskRegionOps == 1)
     return success();
@@ -8422,24 +8437,9 @@ LogicalResult MaskOp::verify() {
            << expectedMaskType << " mask for the maskable operation";
 
   // Passthru checks.
-  Value passthru = getPassthru();
-  if (passthru) {
-    if (!maskableOp.supportsPassthru())
-      return emitOpError(
-          "doesn't expect a passthru argument for this maskable operation");
-
-    if (maskableOp->getNumResults() != 1)
-      return emitOpError("expects result when passthru argument is provided");
-
-    // The passthru has one element per mask lane, so it has the shape of the
-    // mask, which may differ from the shape of the result (e.g., for a
-    // transfer_read that permutes or broadcasts).
-    Type expectedPassthruType = getMask().getType().clone(
-        getElementTypeOrSelf(maskableOp->getResultTypes()[0]));
-    if (passthru.getType() != expectedPassthruType)
-      return emitOpError("expects a ")
-             << expectedPassthruType << " passthru for the maskable operation";
-  }
+  if (getPassthru() && !maskableOp.supportsPassthru())
+    return emitOpError(
+        "doesn't expect a passthru argument for this maskable operation");
 
   return success();
 }
