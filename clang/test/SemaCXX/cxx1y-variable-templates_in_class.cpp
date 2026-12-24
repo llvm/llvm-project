@@ -386,6 +386,19 @@ int main() {
 } // end ns PR24473
 #endif // CPP1Y
 
+
+#ifdef CPP1Y
+namespace GH178860 {
+template <typename>
+struct A {
+  template <typename>
+  static constexpr auto value = 5;
+};
+
+decltype(A<void>::value<void>) x{};
+} // namespace GH178860
+#endif // CPP1Y
+
 namespace dependent_static_var_template {
   struct A {
     template<int = 0> static int n; // expected-note 2{{here}}
