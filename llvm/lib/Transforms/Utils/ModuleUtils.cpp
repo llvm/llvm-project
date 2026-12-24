@@ -55,8 +55,9 @@ static void appendToGlobalArray(StringRef ArrayName, Module &M, Function *F,
   Constant *CSVals[3];
   CSVals[0] = IRB.getInt32(Priority);
   CSVals[1] = F;
-  CSVals[2] = Data ? ConstantExpr::getPointerCast(Data, IRB.getPtrTy())
-                   : Constant::getNullValue(IRB.getPtrTy());
+  Type *DataTy = EltTy->getElementType(2);
+  CSVals[2] = Data ? ConstantExpr::getPointerCast(Data, DataTy)
+                   : Constant::getNullValue(DataTy);
   Constant *RuntimeCtorInit =
       ConstantStruct::get(EltTy, ArrayRef(CSVals, EltTy->getNumElements()));
 
