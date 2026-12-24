@@ -154,18 +154,6 @@ We recommend using the compiler options as the primary method for specifying the
 * - `__HIP_DEVICE_COMPILE__`
   - Defined during device code compilation in Clang's separate compilation
     process for the host and each offloading GPU architecture.
-* - `__HIP_MEMORY_SCOPE_SINGLETHREAD`
-  - Represents single-thread memory scope in HIP (value is 1).
-* - `__HIP_MEMORY_SCOPE_WAVEFRONT`
-  - Represents wavefront memory scope in HIP (value is 2).
-* - `__HIP_MEMORY_SCOPE_WORKGROUP`
-  - Represents workgroup memory scope in HIP (value is 3).
-* - `__HIP_MEMORY_SCOPE_CLUSTER`
-  - Represents cluster memory scope in HIP (value is 6).
-* - `__HIP_MEMORY_SCOPE_AGENT`
-  - Represents agent memory scope in HIP (value is 4).
-* - `__HIP_MEMORY_SCOPE_SYSTEM`
-  - Represents system-wide memory scope in HIP (value is 5).
 * - `__HIP_NO_IMAGE_SUPPORT__`
   - Defined with a value of 1 when the target device lacks support for HIP
     image functions.

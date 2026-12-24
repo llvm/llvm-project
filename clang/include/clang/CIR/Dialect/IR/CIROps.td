@@ -813,14 +813,6 @@ def CIR_SyncScopeKind : CIR_I32Enum<"SyncScopeKind", "sync scope kind", [
   I32EnumCase<"Wavefront", 4, "wavefront">,
   I32EnumCase<"Cluster", 5, "cluster">,
 
-  // HIP sync scopes
-  I32EnumCase<"HIPSingleThread", 6, "hip_single_thread">,
-  I32EnumCase<"HIPSystem", 7, "hip_system">,
-  I32EnumCase<"HIPAgent", 8, "hip_agent">,
-  I32EnumCase<"HIPWorkgroup", 9, "hip_workgroup">,
-  I32EnumCase<"HIPWavefront", 10, "hip_wavefront">,
-  I32EnumCase<"HIPCluster", 11, "hip_cluster">,
-
   // OpenCL sync scopes
   I32EnumCase<"OpenCLWorkGroup", 12, "opencl_work_group">,
   I32EnumCase<"OpenCLDevice", 13, "opencl_device">,
