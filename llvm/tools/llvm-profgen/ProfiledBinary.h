@@ -216,6 +216,7 @@ struct MMapEvent {
 
 class ProfiledBinary {
   const cl::LibraryOptionsContext &LibraryOptions;
+
   // The executable binary file.
   object::OwningBinary<object::Binary> OBinary;
   // Absolute path of the executable binary.
@@ -441,6 +442,7 @@ class ProfiledBinary {
   bool dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
+
   /// Symbolize a given instruction pointer and return a full call context.
   FrameLocationStack symbolize(const InstructionPointer &IP,
                                bool UseCanonicalFnName = false,
@@ -536,6 +538,13 @@ public:
     return BranchAddressSet.count(Address) || RetAddressSet.count(Address) ||
            CallAddressSet.count(Address);
   }
+
+  // Return a heuristic inclusive end of the range starting at Address, which
+  // must be a decoded instruction. Stop at the first branch, call, or return,
+  // or at the last instruction before a code gap or function boundary. If no
+  // function range covers Address, return Address itself. Requires
+  // --infer-leaf-range.
+  uint64_t findRangeEnd(uint64_t Address);
 
   bool rangeCrossUncondBranch(uint64_t Start, uint64_t End) {
     if (Start >= End)
