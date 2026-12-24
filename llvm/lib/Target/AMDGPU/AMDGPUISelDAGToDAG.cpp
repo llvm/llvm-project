@@ -3241,7 +3241,9 @@ void AMDGPUDAGToDAGISel::SelectTensorLoadStore(SDNode *N, unsigned IntrID) {
   TensorOps.push_back(N->getOperand(7)); // cache policy
   TensorOps.push_back(N->getOperand(0)); // chain
 
-  (void)CurDAG->SelectNodeTo(N, Opc, MVT::Other, TensorOps);
+  SmallVector<MachineMemOperand *, 3> MMOs(cast<MemSDNode>(N)->memoperands());
+  SDNode *Selected = CurDAG->SelectNodeTo(N, Opc, MVT::Other, TensorOps);
+  CurDAG->setNodeMemRefs(cast<MachineSDNode>(Selected), MMOs);
 }
 
 static unsigned gwsIntrinToOpcode(unsigned IntrID) {
