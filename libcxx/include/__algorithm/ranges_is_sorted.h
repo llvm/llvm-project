@@ -9,6 +9,7 @@
 #ifndef _LIBCPP__ALGORITHM_RANGES_IS_SORTED_H
 #define _LIBCPP__ALGORITHM_RANGES_IS_SORTED_H
 
+#include <__algorithm/is_sorted_until.h>
 #include <__algorithm/ranges_is_sorted_until.h>
 #include <__config>
 #include <__functional/identity.h>
@@ -37,7 +38,7 @@ struct __is_sorted {
             class _Proj                                               = identity,
             indirect_strict_weak_order<projected<_Iter, _Proj>> _Comp = ranges::less>
   [[nodiscard]] constexpr bool operator()(_Iter __first, _Sent __last, _Comp __comp = {}, _Proj __proj = {}) const {
-    return ranges::__is_sorted_until_impl(std::move(__first), __last, __comp, __proj) == __last;
+    return std::__is_sorted_until_impl(std::move(__first), __last, __comp, __proj) == __last;
   }
 
   template <forward_range _Range,
@@ -45,7 +46,7 @@ struct __is_sorted {
             indirect_strict_weak_order<projected<iterator_t<_Range>, _Proj>> _Comp = ranges::less>
   [[nodiscard]] constexpr bool operator()(_Range&& __range, _Comp __comp = {}, _Proj __proj = {}) const {
     auto __last = ranges::end(__range);
-    return ranges::__is_sorted_until_impl(ranges::begin(__range), __last, __comp, __proj) == __last;
+    return std::__is_sorted_until_impl(ranges::begin(__range), __last, __comp, __proj) == __last;
   }
 };
 
