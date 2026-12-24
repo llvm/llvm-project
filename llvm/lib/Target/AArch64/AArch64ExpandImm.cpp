@@ -586,65 +586,51 @@ static inline void expandMOVImmSimple(uint64_t Imm, unsigned BitSize,
   }
 }
 
-// Attempt to expand 64-bit immediates Base | (Base << N), N in [17, 48), by
-// materializing Base and combining it with an ORR of a shifted copy of itself.
-// e.g. 0x0012'3400'1234'0000 = 0x12340000 | (0x12340000 << 24):
+// Attempt to expand 64-bit immediates of the form Base | (Base << N), with
+// Base in the low 32 bits and N in [17, 48), by materializing Base and ORRing
+// it with a shifted copy of itself, e.g.
+// 0x0012'3400'1234'0000 = 0x12340000 | (0x12340000 << 24):
 //   movz x0, #0x1234, lsl #16 // =0x12340000
 //   orr  x0, x0, x0, lsl #24  // =0x12340000 | 0x0012340000000000
-//                             // =0x0012340012340000
 //
-// Base is materialized with MOVZ/MOVK. If either 16-bit half is zero, only one
-// MOVZ is needed (two instructions). Otherwise an extra MOVK is needed, and the
-// three-instruction sequence is only tried if AllowThreeSequence is set, e.g.
-// 0x2492'4924'9249'2492 = 0x92492492 | (0x92492492 << 30):
+// If both 16-bit halves of Base are non-zero an extra MOVK is needed, so the
+// sequence is three instructions and is only tried if AllowThreeSequence is
+// set, e.g. 0x2492'4924'9249'2492 = 0x92492492 | (0x92492492 << 30):
 //   movz x0, #0x2492
 //   movk x0, #0x9249, lsl #16
-//   orr  x0, x0, x0, lsl #30  // =0x92492492 | 0x2492492480000000
-//                             // =0x2492492492492492
+//   orr  x0, x0, x0, lsl #30
 //
-// If the top 16-bit chunk is zero, the base comes from the low 16 bits, e.g.
-// 0x0000'0001'2340'1234 = 0x1234 | (0x1234 << 20):
-//   movz x0, #0x1234
-//   orr  x0, x0, x0, lsl #20  // =0x1234 | 0x0000000123400000
-//                             // =0x0000000123401234
-// Otherwise it comes from the low 32 bits.
+// For N in [17, 32) the shifted copy may overlap into the low 32 bits, so
+// Base is rebuilt instead from the low N bits of Imm (untouched by the shift)
+// and Imm >> 32 shifted back by 32 - N (Base's upper bits). This also holds
+// when there is no overlap, e.g.
+// 0x0123'4567'9234'5678 = 0x12345678 | (0x12345678 << 28):
+//   movz x0, #0x5678
+//   movk x0, #0x1234, lsl #16
+//   orr  x0, x0, x0, lsl #28  // =0x12345678 | 0x0123456780000000
 static bool tryOrrWithShiftedCopy(uint64_t Imm, bool AllowThreeSequence,
                                   SmallVectorImpl<ImmInsnModel> &Insn) {
-  // If the top 16-bit chunk is zero, the base comes from the low 16 bits;
-  // otherwise use the low 32 bits.
-  uint64_t Base = Imm & 0xffffffffULL;
-  if (!AllowThreeSequence && (Imm >> 48) == 0)
-    Base = Imm & 0xffffULL;
-  if (!Base || Base == Imm)
-    return false;
+  // If the top chunk is zero, N >= 32 leaves at least two zero chunks (already
+  // handled by expandMOVImmSimple), so limit N to [17, 32).
+  bool TopChunkZero = (Imm >> 48) == 0;
+  unsigned ShiftEnd = TopChunkZero ? 32 : 48;
+  for (unsigned N = 17; N < ShiftEnd; ++N) {
+    uint64_t Base = Imm & 0xffffffffULL;
+    if (N < 32)
+      Base = ((Imm & ((1ULL << N) - 1)) | ((Imm >> 32) << (32 - N))) &
+             0xffffffffULL;
 
-  const unsigned Mask = 0xffff;
+    // Attempt ORR.
+    if (!Base || Base == Imm || (Base | (Base << N)) != Imm)
+      continue;
 
-  auto tryExpansion = [&](uint64_t C, unsigned N) {
-    const unsigned Imm0 = C & Mask;
-    const unsigned Imm16 = (C >> 16) & Mask;
+    if ((Base & 0xffff) && (Base >> 16) && !AllowThreeSequence)
+      continue;
 
-    // If both 16-bit halves are non-zero, materializing Base needs MOVZ+MOVK
-    // and the whole expansion takes three instructions.
-    if (Imm0 != 0 && Imm16 != 0 && !AllowThreeSequence)
-      return false;
-
-    if (Imm0 != 0) {
-      Insn.push_back({AArch64::MOVZXi, Imm0, 0});
-      if (Imm16 != 0)
-        Insn.push_back({AArch64::MOVKXi, Imm16, 16});
-    } else {
-      Insn.push_back({AArch64::MOVZXi, Imm16, 16});
-    }
-
+    expandMOVImmSimple(Base, 64, /*OneChunks=*/0, /*ZeroChunks=*/2, Insn);
     Insn.push_back(
         {AArch64::ORRXrs, 0, AArch64_AM::getShifterImm(AArch64_AM::LSL, N)});
     return true;
-  };
-
-  for (unsigned N = 17; N < 48; ++N) {
-    if ((Base | (Base << N)) == Imm && tryExpansion(Base, N))
-      return true;
   }
 
   return false;
@@ -777,6 +763,7 @@ void AArch64_IMM::expandMOVImm(uint64_t Imm, unsigned BitSize,
   if (tryCopyWithNegation(Imm, /*AllowThreeSequence=*/true, Insn))
     return;
 
+  // Attempt to use a sequence of MOVZ+MOVK+ORR (shifted register).
   if (tryOrrWithShiftedCopy(Imm, /*AllowThreeSequence=*/true, Insn))
     return;
 
