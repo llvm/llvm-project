@@ -103,7 +103,7 @@ TEST(SimpleRemoteCATest, SetupMessageRoundTrips) {
                             SPSSequence<SPSTuple<SPSString, SPSSequence<char>>>,
                             SPSSequence<SPSTuple<SPSString, SPSExecutorAddr>>>;
 
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
 
   int SomeSymbol = 0;
   SimpleSymbolTable Symbols;
@@ -234,7 +234,7 @@ TEST(SimpleRemoteCATest, ResultWithAnUnknownKindIsRejected) {
   // unrecognized opcode is. Rejected where the tag is read, so that
   // decodeResult only ever sees a kind it can interpret.
   TestCA *CA = nullptr;
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   S.attach<TestCA>(BootstrapInfo(S), &CA);
   ASSERT_TRUE(CA);
 
@@ -264,7 +264,7 @@ TEST(SimpleRemoteCATest, RegisterCallReturnsDistinctNonZeroSequenceNumbers) {
   // Zero is reserved for messages with no result to await, so a registered call
   // must never get it.
   TestCA *CA = nullptr;
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   S.attach<TestCA>(BootstrapInfo(S), &CA);
   ASSERT_TRUE(CA);
 
@@ -279,7 +279,7 @@ TEST(SimpleRemoteCATest, RegisterCallReturnsDistinctNonZeroSequenceNumbers) {
 
 TEST(SimpleRemoteCATest, TakeCallYieldsTheHandlerExactlyOnce) {
   TestCA *CA = nullptr;
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   S.attach<TestCA>(BootstrapInfo(S), &CA);
   ASSERT_TRUE(CA);
 
@@ -298,7 +298,7 @@ TEST(SimpleRemoteCATest, TakeCallYieldsTheHandlerExactlyOnce) {
 
 TEST(SimpleRemoteCATest, TakeAllCallsEmptiesTheTable) {
   TestCA *CA = nullptr;
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   S.attach<TestCA>(BootstrapInfo(S), &CA);
   ASSERT_TRUE(CA);
 

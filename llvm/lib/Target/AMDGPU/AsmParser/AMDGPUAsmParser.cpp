@@ -7597,6 +7597,23 @@ ParseStatus AMDGPUAsmParser::parseTH(OperandVector &Operands, int64_t &TH) {
             .Case("RT_NT_SPEC", AMDGPU::CPol::PREFETCH_RT_NT_SPEC)
             .Case("NT_HT_SPEC", AMDGPU::CPol::PREFETCH_NT_HT_SPEC)
             .Default(-1);
+    if (PrefetchTH < 0) {
+      PrefetchTH =
+          StringSwitch<int64_t>(Value)
+              .Case("RT_SPEC_256B", AMDGPU::CPol::PREFETCH_RT_SPEC_256B)
+              .Case("RT_NONSPEC_256B", AMDGPU::CPol::PREFETCH_RT_NONSPEC_256B)
+              .Case("HT_SPEC_256B", AMDGPU::CPol::PREFETCH_HT_SPEC_256B)
+              .Case("HT_NONSPEC_256B", AMDGPU::CPol::PREFETCH_HT_NONSPEC_256B)
+              .Case("RT_SPEC_512B", AMDGPU::CPol::PREFETCH_RT_SPEC_512B)
+              .Case("RT_NONSPEC_512B", AMDGPU::CPol::PREFETCH_RT_NONSPEC_512B)
+              .Case("HT_SPEC_512B", AMDGPU::CPol::PREFETCH_HT_SPEC_512B)
+              .Case("HT_NONSPEC_512B", AMDGPU::CPol::PREFETCH_HT_NONSPEC_512B)
+              .Default(-1);
+      if (PrefetchTH >= 0 &&
+          !getSTI().hasFeature(AMDGPU::FeatureVMEMPrefetch512B))
+        return Error(StringLoc, "th value is not supported on this GPU");
+    }
+
     if (PrefetchTH < 0)
       return Error(StringLoc, "invalid th value");
     TH = AMDGPU::CPol::TH_TYPE_LOAD | AMDGPU::CPol::TH_TYPE_PREFETCH |
@@ -8584,7 +8601,8 @@ ParseStatus AMDGPUAsmParser::parseWaitEvent(OperandVector &Operands) {
   else if (Res.isSuccess()) {
     if (!validateStructuredOpFields({TargetBitfield}))
       return ParseStatus::Failure;
-    ImmVal = TargetBitfield->Val;
+    if (TargetBitfield->Val)
+      ImmVal = isGFX11() ? DONT_WAIT_EXPORT_READY : EXPORT_READY;
   }
 
   if (!Res.isSuccess())

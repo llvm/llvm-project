@@ -199,7 +199,7 @@
 "[LWG3636](https://wg21.link/LWG3636)","`formatter<T>::format` should be `const`-qualified","2022-11 (Kona)","{{Complete}}","16","[#105005](https://github.com/llvm/llvm-project/issues/105005)",""
 "[LWG3646](https://wg21.link/LWG3646)","`std::ranges::view_interface::size` returns a signed type","2022-11 (Kona)","{{Complete}}","16","[#105006](https://github.com/llvm/llvm-project/issues/105006)",""
 "[LWG3677](https://wg21.link/LWG3677)","Is a cv-qualified `pair` specially handled in uses-allocator construction?","2022-11 (Kona)","{{Complete}}","18","[#105007](https://github.com/llvm/llvm-project/issues/105007)",""
-"[LWG3717](https://wg21.link/LWG3717)","`common_view::end` should improve `random_access_range` case","2022-11 (Kona)","","","[#105008](https://github.com/llvm/llvm-project/issues/105008)",""
+"[LWG3717](https://wg21.link/LWG3717)","`common_view::end` should improve `random_access_range` case","2022-11 (Kona)","{{Complete}}","24","[#105008](https://github.com/llvm/llvm-project/issues/105008)",""
 "[LWG3732](https://wg21.link/LWG3732)","`prepend_range` and `append_range` can't be amortized constant time","2022-11 (Kona)","{{NothingToDo}}","","[#105011](https://github.com/llvm/llvm-project/issues/105011)",""
 "[LWG3736](https://wg21.link/LWG3736)","`move_iterator` missing `disable_sized_sentinel_for` specialization","2022-11 (Kona)","{{Complete}}","19","[#105012](https://github.com/llvm/llvm-project/issues/105012)",""
 "[LWG3737](https://wg21.link/LWG3737)","`take_view::sentinel` should provide `operator-`","2022-11 (Kona)","","","[#105013](https://github.com/llvm/llvm-project/issues/105013)",""

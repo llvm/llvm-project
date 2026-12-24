@@ -627,6 +627,8 @@ debuginfo:
       - llvm/test/tools/llvm-dwp/**
       - llvm/test/tools/llvm-gsymutil/**
       - llvm/test/tools/llvm-pdbuti/**
+      - llvm/include/llvm/ToolDrivers/dsymutil/**
+      - llvm/lib/ToolDrivers/dsymutil/**
       - llvm/tools/dsymutil/**
       - llvm/tools/llvm-debuginfo-analyzer/**
       - llvm/tools/llvm-debuginfod/**

@@ -1585,8 +1585,8 @@ void InstCombinerImpl::freelyInvertAllUsersOf(Value *I, Value *IgnoredUser) {
     for (unsigned Idx = 0, End = DbgVal->getNumVariableLocationOps();
          Idx != End; ++Idx)
       if (DbgVal->getVariableLocationOp(Idx) == I)
-        DbgVal->setExpression(
-            DIExpression::appendOpsToArg(DbgVal->getExpression(), Ops, Idx));
+        DbgVal->setExpression(DIExpression::appendOpsToArg(
+            DbgVal->getExpression(), Ops, Idx, /*StackValue=*/true));
   }
 }
 
@@ -4565,8 +4565,7 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
   }
 
   uint64_t ShiftAmt;
-  if (match(Cond, m_Shl(m_Value(Op0), m_ConstantInt(ShiftAmt))) &&
-      ShiftAmt < Op0->getType()->getScalarSizeInBits() &&
+  if (match(Cond, m_Shl(m_Value(Op0), m_ShiftAmt(ShiftAmt))) &&
       all_of(SI.cases(), [&](const auto &Case) {
         return Case.getCaseValue()->getValue().countr_zero() >= ShiftAmt;
       })) {
