@@ -68,7 +68,8 @@ bool SCCPSolver::isOverdefined(const ValueLatticeElement &LV) {
 }
 
 bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
-  Constant *Const = getConstantOrNull(V);
+  bool MayHaveDifferentProvenance = false;
+  Constant *Const = getConstantOrNull(V, &MayHaveDifferentProvenance);
   if (!Const)
     return false;
   // Replacing `musttail` instructions with constant breaks `musttail` invariant
@@ -91,12 +92,12 @@ bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
 
   // For pointer constants derived from PredicateInfo, the constant may have
   // different provenance. Take this into account during constant pointer
-  // propagation.
-  auto MayHaveDifferentProvenance = [](const ValueLatticeElement &LV) {
-    return LV.mayHaveDifferentProvenance();
-  };
-  if (V->getType()->isPointerTy() &&
-      MayHaveDifferentProvenance(getLatticeValueFor(V))) {
+  // propagation. Conservatively do not replace aggregates containing such a
+  // pointer constant.
+  if (MayHaveDifferentProvenance) {
+    if (!V->getType()->isPointerTy())
+      return false;
+
     const DataLayout &DL = getDataLayout();
     bool Changed = V->replaceUsesWithIf(Const, [&](Use &U) {
       bool CanReplace = canReplacePointersInUseIfEqual(U, Const, DL);
@@ -107,12 +108,6 @@ bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
     });
     return Changed;
   }
-
-  // Similarly, do not replace an aggregate if any of its elements is a pointer
-  // constant that may have different provenance.
-  if (V->getType()->isStructTy() &&
-      any_of(getStructLatticeValueFor(V), MayHaveDifferentProvenance))
-    return false;
 
   LLVM_DEBUG(dbgs() << "  Constant: " << *Const << " = " << *V << '\n');
 
@@ -1066,7 +1061,8 @@ public:
 
   Constant *getConstant(const ValueLatticeElement &LV, Type *Ty) const;
 
-  Constant *getConstantOrNull(Value *V) const;
+  Constant *getConstantOrNull(Value *V,
+                              bool *MayHaveDifferentProvenance = nullptr) const;
 
   void setLatticeValueForSpecializationArguments(Function *F,
                                        const SmallVectorImpl<ArgInfo> &Args);
@@ -1222,8 +1218,11 @@ Constant *SCCPInstVisitor::getConstant(const ValueLatticeElement &LV,
   return nullptr;
 }
 
-Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
+Constant *
+SCCPInstVisitor::getConstantOrNull(Value *V,
+                                   bool *MayHaveDifferentProvenance) const {
   Constant *Const = nullptr;
+  bool MaybeDifferentProvenance = false;
   if (V->getType()->isStructTy()) {
     std::vector<ValueLatticeElement> LVs = getStructLatticeValueFor(V);
     if (any_of(LVs, SCCPSolver::isOverdefined))
@@ -1232,6 +1231,7 @@ Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
     auto *ST = cast<StructType>(V->getType());
     for (unsigned I = 0, E = ST->getNumElements(); I != E; ++I) {
       const ValueLatticeElement &LV = LVs[I];
+      MaybeDifferentProvenance |= LV.mayHaveDifferentProvenance();
       ConstVals.push_back(SCCPSolver::isConstant(LV)
                               ? getConstant(LV, ST->getElementType(I))
                               : UndefValue::get(ST->getElementType(I)));
@@ -1241,9 +1241,13 @@ Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
     const ValueLatticeElement &LV = getLatticeValueFor(V);
     if (SCCPSolver::isOverdefined(LV))
       return nullptr;
+    MaybeDifferentProvenance = LV.mayHaveDifferentProvenance();
     Const = SCCPSolver::isConstant(LV) ? getConstant(LV, V->getType())
                                        : UndefValue::get(V->getType());
   }
+  if (MayHaveDifferentProvenance)
+    *MayHaveDifferentProvenance = MaybeDifferentProvenance;
+
   assert(Const && "Constant is nullptr here!");
   return Const;
 }
@@ -2541,8 +2545,10 @@ Constant *SCCPSolver::getConstant(const ValueLatticeElement &LV,
   return Visitor->getConstant(LV, Ty);
 }
 
-Constant *SCCPSolver::getConstantOrNull(Value *V) const {
-  return Visitor->getConstantOrNull(V);
+Constant *
+SCCPSolver::getConstantOrNull(Value *V,
+                              bool *MayHaveDifferentProvenance) const {
+  return Visitor->getConstantOrNull(V, MayHaveDifferentProvenance);
 }
 
 void SCCPSolver::setLatticeValueForSpecializationArguments(Function *F,
