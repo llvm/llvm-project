@@ -136,6 +136,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
   using Info = RTLIB::RuntimeLibcallsInfo;
   const RTLIB::RuntimeLibrary X86Libs[] = {
       RTLIB::RuntimeLibrary::clang_rt_asan,
+      RTLIB::RuntimeLibrary::clang_rt_safestack,
       RTLIB::RuntimeLibrary::compiler_rt,
       RTLIB::RuntimeLibrary::libatomic,
       RTLIB::RuntimeLibrary::libc,
@@ -144,6 +145,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
       RTLIB::RuntimeLibrary::unwind};
   const RTLIB::RuntimeLibrary AArch64Libs[] = {
       RTLIB::RuntimeLibrary::clang_rt_asan,
+      RTLIB::RuntimeLibrary::clang_rt_safestack,
       RTLIB::RuntimeLibrary::compiler_rt,
       RTLIB::RuntimeLibrary::libatomic,
       RTLIB::RuntimeLibrary::libc,
@@ -157,6 +159,7 @@ TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {
       RTLIB::RuntimeLibrary::unwind};
   const RTLIB::RuntimeLibrary PPCLibs[] = {
       RTLIB::RuntimeLibrary::clang_rt_asan,
+      RTLIB::RuntimeLibrary::clang_rt_safestack,
       RTLIB::RuntimeLibrary::compiler_rt,
       RTLIB::RuntimeLibrary::libatomic,
       RTLIB::RuntimeLibrary::libc,

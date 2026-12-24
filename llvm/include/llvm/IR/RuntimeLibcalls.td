@@ -3738,22 +3738,24 @@ defvar has___guard_local = LibcallImpls<(add __guard_local), isOSOpenBSD>;
 defvar DefaultStackProtector = (add has__stack_chk_fail, has__stack_chk_guard,
     has__stack_smash_handler, has___guard_local);
 
-// The SafeStack runtime globals live in compiler-rt and apply only to targets
-// supporting the SafeStack pass. __safestack_pointer_address is further limited
-// to Android.
+// compiler-rt's safestack runtime provides only __safestack_unsafe_stack_ptr.
 def isSafeStackArch : RuntimeLibcallAvailability<(any_of
     IsAArch64, IsARM, IsThumb, IsHexagon, IsRISCV, IsSPARC, IsX86,
     IsMIPS, IsLoongArch, IsVE, IsBPF, IsArchCSKY, IsArchArc, IsArchM68k,
     IsArchXtensa, (all_of IsSystemZ, (not IsOSzOS)),
     (all_of IsPPC64, IsOSLinux))>;
 
+def SafeStackRuntime : LibcallLibrary<"clang_rt.safestack",
+  (add __safestack_unsafe_stack_ptr), isSafeStackArch>;
+
+// FIXME: __safestack_pointer_address is assumed to be in Android's libc, but the
+// bionic implementation was never merged:
+// https://android-review.googlesource.com/c/platform/bionic/+/170988
 def isSafeStackPointerAddress : RuntimeLibcallAvailability<
     (all_of (any_of IsAArch64, IsARM, IsThumb, IsX86), IsAndroid)>;
 
-def SafeStackRuntime : LibcallLibrary<"compiler-rt",
-  (add __safestack_unsafe_stack_ptr,
-       LibcallImpls<(add __safestack_pointer_address),
-                    isSafeStackPointerAddress>), isSafeStackArch>;
+def AndroidSafeStackLibc : LibcallLibrary<"libc",
+  (add __safestack_pointer_address), isSafeStackPointerAddress>;
 
 //===----------------------------------------------------------------------===//
 // libm provider library
@@ -4030,7 +4032,7 @@ def AArch64OutlineAtomics : LibcallLibrary<"compiler-rt",
 
 def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
   ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc", "unwind",
-   "sme", "clang_rt.asan"]>;
+   "sme", "clang_rt.asan", "clang_rt.safestack"]>;
 
 // The Windows runtime lacks the f32 and f64 powi helpers, and frexpf/ldexpf.
 defvar Arm64ECCompilerRtImpls =
@@ -4620,7 +4622,7 @@ def ARMLibm : LibcallLibrary<"libm",
 def ARMSystemLibrary
     : SystemRuntimeLibrary<isARMOrThumb,
       ["compiler-rt", "libatomic", "llvm-client-runtime", "libm", "libc",
-       "unwind", "clang_rt.asan"]> {
+       "unwind", "clang_rt.asan", "clang_rt.safestack"]> {
   let DefaultLibcallCallingConv = LibcallCallingConv<[{
      TT.isOSDarwin() ? CallingConv::C :
         (FloatABI == FloatABI::Hard ? CallingConv::ARM_AAPCS_VFP
@@ -4739,7 +4741,8 @@ def HexagonCompilerRt
 def HexagonSystemLibrary
     : SystemRuntimeLibrary<isHexagon,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind", "clang_rt.asan"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan",
+                            "clang_rt.safestack"]>;
 
 //===----------------------------------------------------------------------===//
 // Lanai Runtime Libcalls
@@ -5163,7 +5166,8 @@ defvar PPCReplacedCompilerRtF128 = [
 def PPCSystemLibrary
     : SystemRuntimeLibrary<isPPC,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libc", "libm", "unwind", "clang_rt.asan"]>;
+                            "libc", "libm", "unwind", "clang_rt.asan",
+                            "clang_rt.safestack"]>;
 
 def : LibraryExclusion<"compiler-rt", isPPC, PPCReplacedCompilerRtF128>;
 def : LibraryExclusion<"libc", isPPC, [memcpy]>;
@@ -5187,7 +5191,8 @@ def RISCVSync : LibcallLibrary<"compiler-rt",
 def RISCVSystemLibrary
     : SystemRuntimeLibrary<isRISCV,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind", "clang_rt.asan"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan",
+                            "clang_rt.safestack"]>;
 
 //===----------------------------------------------------------------------===//
 // SPARC Runtime Libcalls
@@ -5262,7 +5267,8 @@ def SPARCStackProtectorLibc : LibcallLibrary<"libc",
 def SPARCSystemLibrary
     : SystemRuntimeLibrary<isSPARC,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind", "clang_rt.asan"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan",
+                            "clang_rt.safestack"]>;
 
 def : LibraryExclusion<"compiler-rt", isSPARC, SPARC64_MulDivCalls>;
 
@@ -5362,7 +5368,8 @@ def X86Libm : LibcallLibrary<"libm",
 def X86SystemLibrary
     : SystemRuntimeLibrary<isX86,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind", "clang_rt.asan"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan",
+                            "clang_rt.safestack"]>;
 
 def : LibraryExclusion<"compiler-rt", isX86,
   !listconcat(WindowsDivRemMulLibcallOverrides, [__powitf2_f128])>;
@@ -5577,7 +5584,8 @@ def M68kSync : LibcallLibrary<"compiler-rt",
 def LegacyDefaultSystemLibrary
     : SystemRuntimeLibrary<isDefaultLibcallArch,
                            ["compiler-rt", "libatomic", "llvm-client-runtime",
-                            "libm", "libc", "unwind", "clang_rt.asan"]>;
+                            "libm", "libc", "unwind", "clang_rt.asan",
+                            "clang_rt.safestack"]>;
 
 //===----------------------------------------------------------------------===//
 // Vector math libraries
