@@ -74,31 +74,6 @@ inline void reportError(Error E) {
       });
 }
 
-[[noreturn]] inline void exitWithError(const Twine &Message,
-                                       StringRef Whence = StringRef(),
-                                       StringRef Hint = StringRef()) {
-  reportError(makeProfgenError(Message, Whence, Hint));
-  ::exit(EXIT_FAILURE);
-}
-
-[[noreturn]] inline void exitWithError(std::error_code EC,
-                                       StringRef Whence = StringRef()) {
-  reportError(makeProfgenError(EC, Whence));
-  ::exit(EXIT_FAILURE);
-}
-
-[[noreturn]] inline void exitWithError(Error E, StringRef Whence) {
-  reportError(makeProfgenError(std::move(E), Whence));
-  ::exit(EXIT_FAILURE);
-}
-
-template <typename T, typename... Ts>
-T unwrapOrError(Expected<T> EO, Ts &&... Args) {
-  if (EO)
-    return std::move(*EO);
-  exitWithError(EO.takeError(), std::forward<Ts>(Args)...);
-}
-
 inline void emitWarningSummary(uint64_t Num, uint64_t Total, StringRef Msg) {
   if (!Total || !Num)
     return;
