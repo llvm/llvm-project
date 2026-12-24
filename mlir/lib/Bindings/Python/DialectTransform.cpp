@@ -193,6 +193,7 @@ public:
     callbacks.apply = [](MlirOperation op, MlirTransformRewriter rewriter,
                          MlirTransformResults results, MlirTransformState state,
                          void *userData) -> MlirDiagnosedSilenceableFailure {
+      nb::gil_scoped_acquire acquire;
       nb::handle pyClass(static_cast<PyObject *>(userData));
 
       auto pyApply = nb::cast<nb::callable>(nb::getattr(pyClass, "apply"));
@@ -214,6 +215,7 @@ public:
     // The allows_repeated_handle_operands callback which calls into Python.
     callbacks.allowsRepeatedHandleOperands = [](MlirOperation op,
                                                 void *userData) -> bool {
+      nb::gil_scoped_acquire acquire;
       nb::handle pyClass(static_cast<PyObject *>(userData));
 
       auto pyAllowRepeatedHandleOperands = nb::cast<nb::callable>(
@@ -285,6 +287,7 @@ public:
     // The populatePatterns callback which calls into Python.
     callbacks.populatePatterns =
         [](MlirOperation op, MlirRewritePatternSet patterns, void *userData) {
+          nb::gil_scoped_acquire acquire;
           nb::handle pyClass(static_cast<PyObject *>(userData));
 
           auto pyPopulatePatterns =
@@ -307,6 +310,7 @@ public:
                                                MlirRewritePatternSet patterns,
                                                MlirTransformState state,
                                                void *userData) {
+        nb::gil_scoped_acquire acquire;
         nb::handle pyClass(static_cast<PyObject *>(userData));
 
         auto pyPopulatePatternsWithState = nb::cast<nb::callable>(

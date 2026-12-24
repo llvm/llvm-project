@@ -14,6 +14,7 @@ from mlir.dialects.transform import (
     structured,
     interpreter,
 )
+from mlir.passmanager import PassManager
 
 
 class MyTransform(ext.Dialect, name="my_transform"):
@@ -496,3 +497,57 @@ def OpsParamsInValuesParamOutTransformOpInterface():
         named_seq.verify()
 
     return schedule
+
+
+class IdentityOp(MyTransform.Operation, name="identity"):
+    target: ext.Operand[transform.AnyOpType]
+    result: ext.Result[transform.AnyOpType[()]] = ext.infer_result()
+
+
+# CHECK-LABEL: Test: test_transform_op_interface_via_pass_manager
+def test_transform_op_interface_via_pass_manager():
+    """Callbacks into Python have to acquire the GIL, which `PassManager.run`
+    releases."""
+    print("Test: test_transform_op_interface_via_pass_manager")
+    with ir.Context() as ctx, ir.Location.unknown():
+        payload = emit_payload()
+        MyTransform.load()
+
+        class IdentityTransformModel(transform.TransformOpInterface):
+            @staticmethod
+            def apply(op, _rewriter, results, state):
+                print("apply called")
+                results.set_ops(op.result, state.get_payload_ops(op.target))
+                return DiagnosedSilenceableFailure.Success
+
+            @staticmethod
+            def allow_repeated_handle_operands(_op):
+                print("allow_repeated_handle_operands called")
+                return False
+
+        IdentityTransformModel.attach(IdentityOp.OPERATION_NAME, context=ctx)
+        MemoryEffectsOpInterfaceFallbackModel.attach(
+            IdentityOp.OPERATION_NAME, context=ctx
+        )
+
+        with schedule_boilerplate() as (schedule, named_seq):
+            result = IdentityOp(named_seq.bodyTarget).result
+            transform.yield_([result])
+        named_seq.attributes["sym_name"] = ir.StringAttr.get("__transform_main")
+
+        # The pass looks up the entry point inside of the payload root.
+        payload.operation.attributes["transform.with_named_sequence"] = (
+            ir.UnitAttr.get()
+        )
+        named_seq.operation.clone(ip=ir.InsertionPoint(payload.body))
+
+        # CHECK: allow_repeated_handle_operands called
+        # CHECK: apply called
+        # CHECK: pass pipeline succeeded
+        PassManager.parse("builtin.module(transform-interpreter)").run(
+            payload.operation
+        )
+        print("pass pipeline succeeded")
+
+
+test_transform_op_interface_via_pass_manager()
