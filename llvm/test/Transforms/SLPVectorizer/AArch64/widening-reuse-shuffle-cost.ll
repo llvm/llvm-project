@@ -4,10 +4,21 @@
 define void @swapped_pairs(ptr %q, i32 %a, i32 %b) {
 ; CHECK-LABEL: define void @swapped_pairs(
 ; CHECK-SAME: ptr [[Q:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <8 x i32> poison, i32 [[B]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <8 x i32> [[TMP1]], i32 [[A]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <8 x i32> [[TMP2]], <8 x i32> poison, <8 x i32> <i32 0, i32 1, i32 0, i32 1, i32 1, i32 0, i32 1, i32 0>
-; CHECK-NEXT:    store <8 x i32> [[TMP3]], ptr [[Q]], align 4
+; CHECK-NEXT:    store i32 [[B]], ptr [[Q]], align 4
+; CHECK-NEXT:    [[Q1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
+; CHECK-NEXT:    store i32 [[A]], ptr [[Q1]], align 4
+; CHECK-NEXT:    [[Q2:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 2
+; CHECK-NEXT:    store i32 [[B]], ptr [[Q2]], align 4
+; CHECK-NEXT:    [[Q3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
+; CHECK-NEXT:    store i32 [[A]], ptr [[Q3]], align 4
+; CHECK-NEXT:    [[Q4:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 4
+; CHECK-NEXT:    store i32 [[A]], ptr [[Q4]], align 4
+; CHECK-NEXT:    [[Q5:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 5
+; CHECK-NEXT:    store i32 [[B]], ptr [[Q5]], align 4
+; CHECK-NEXT:    [[Q6:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 6
+; CHECK-NEXT:    store i32 [[A]], ptr [[Q6]], align 4
+; CHECK-NEXT:    [[Q7:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 7
+; CHECK-NEXT:    store i32 [[B]], ptr [[Q7]], align 4
 ; CHECK-NEXT:    ret void
 ;
   store i32 %b, ptr %q, align 4
