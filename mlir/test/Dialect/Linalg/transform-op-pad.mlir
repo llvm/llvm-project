@@ -442,3 +442,34 @@ module attributes {transform.with_named_sequence} {
     transform.yield 
   }
 }
+
+// -----
+
+// Verify that `transform.structured.pad` derives the dimension bounds of a
+// statically shaped `outs` operand from its type, even when that operand is a
+// splat constant whose element value would otherwise be mistaken for the
+// bound (https://github.com/llvm/llvm-project/issues/253252).
+// CHECK-LABEL:   func.func @pad_splat_constant_init
+//       CHECK:     %[[PADDED:.*]] = tensor.pad %{{.*}} nofold low[0, 0] high[2, 2]
+//       CHECK:     } : tensor<2x2xi32> to tensor<4x4xi32>
+//       CHECK:     outs(%[[PADDED]] : tensor<4x4xi32>)
+func.func @pad_splat_constant_init() -> tensor<2x2xi32> {
+  %init = arith.constant dense<0> : tensor<2x2xi32>
+  %0 = linalg.generic {
+      indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+      iterator_types = ["parallel", "parallel"]}
+      outs(%init : tensor<2x2xi32>) {
+    ^bb0(%out: i32):
+      %c1 = arith.constant 1 : i32
+      linalg.yield %c1 : i32
+    } -> tensor<2x2xi32>
+  return %0 : tensor<2x2xi32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    %padded, %pad, %copy = transform.structured.pad %0 pad_to_multiple_of [4, 4] <padding_values = [0 : i32], padding_dimensions = [0, 1], nofold_flags = [1], copy_back_op = "none"> : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op)
+    transform.yield
+  }
+}
