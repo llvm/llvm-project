@@ -215,7 +215,7 @@ body: |
     PseudoRET implicit $x10
 
 ...
-+---
+---
 # Both source registers are the same physical register (the register coalescer
 # can produce this when both stored values are copies of one value). This is
 # not an even/odd pair, so it is split into two SWs. Both SWs read $x12, so the
@@ -236,7 +236,7 @@ body: |
     PseudoRET
 
 ...
-+---
+---
 # Same as above, but $x12 is still live after the store: neither SW may kill
 # it.
 name: expand_pseudosd_same_reg_no_kill
