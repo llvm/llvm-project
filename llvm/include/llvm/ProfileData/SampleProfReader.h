@@ -760,6 +760,10 @@ public:
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
 
+  /// Skip reading remaining ExtBinary section payloads once the summary shows
+  /// the profile does not carry flow-sensitive discriminators.
+  void setSkipNonFSProfile(bool Skip) { SkipNonFSProfile = Skip; }
+
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
 
@@ -882,6 +886,10 @@ protected:
   /// If SkipFlatProf is true, skip functions marked with !Flat in text mode or
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
+
+  /// If true, skip remaining ExtBinary section payloads when the profile
+  /// summary indicates the profile is not flow-sensitive.
+  bool SkipNonFSProfile = false;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
