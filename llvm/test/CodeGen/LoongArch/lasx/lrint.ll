@@ -42,8 +42,7 @@ define <4 x i64> @llrint_v4i64_v4f64(<4 x double> %x) nounwind {
 define <4 x i32> @lrint_v4i32_v4f64(<4 x double> %x) nounwind {
 ; CHECK-LABEL: lrint_v4i32_v4f64:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    xvfrint.d $xr0, $xr0
-; CHECK-NEXT:    xvftintrz.w.d $xr0, $xr0, $xr0
+; CHECK-NEXT:    xvftint.w.d $xr0, $xr0, $xr0
 ; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
 ; CHECK-NEXT:    # kill: def $vr0 killed $vr0 killed $xr0
 ; CHECK-NEXT:    ret
@@ -54,9 +53,9 @@ define <4 x i32> @lrint_v4i32_v4f64(<4 x double> %x) nounwind {
 define <4 x i64> @lrint_v4i64_v4f32(<4 x float> %x) nounwind {
 ; CHECK-LABEL: lrint_v4i64_v4f32:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vfrint.s $vr0, $vr0
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
 ; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
-; CHECK-NEXT:    xvftintrzl.l.s $xr0, $xr0
+; CHECK-NEXT:    xvftintl.l.s $xr0, $xr0
 ; CHECK-NEXT:    ret
   %r = call <4 x i64> @llvm.lrint.v4i64.v4f32(<4 x float> %x)
   ret <4 x i64> %r

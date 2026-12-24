@@ -279,8 +279,7 @@ define void @fptosi_rint_v4f32_v4i32(ptr %res, ptr %in) {
 ; CHECK-LABEL: fptosi_rint_v4f32_v4i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vfrint.s $vr0, $vr0
-; CHECK-NEXT:    vftintrz.w.s $vr0, $vr0
+; CHECK-NEXT:    vftint.w.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
   %v0 = load <4 x float>, ptr %in
@@ -294,8 +293,7 @@ define void @fptosi_rint_v2f64_v2i64(ptr %res, ptr %in) {
 ; CHECK-LABEL: fptosi_rint_v2f64_v2i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vfrint.d $vr0, $vr0
-; CHECK-NEXT:    vftintrz.l.d $vr0, $vr0
+; CHECK-NEXT:    vftint.l.d $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
   %v0 = load <2 x double>, ptr %in
@@ -309,8 +307,7 @@ define void @fptosi_rint_v2f64_v2i32(ptr %res, ptr %in) {
 ; LA32-LABEL: fptosi_rint_v2f64_v2i32:
 ; LA32:       # %bb.0:
 ; LA32-NEXT:    vld $vr0, $a1, 0
-; LA32-NEXT:    vfrint.d $vr0, $vr0
-; LA32-NEXT:    vftintrz.w.d $vr0, $vr0, $vr0
+; LA32-NEXT:    vftint.w.d $vr0, $vr0, $vr0
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
 ; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
 ; LA32-NEXT:    ret
@@ -318,8 +315,7 @@ define void @fptosi_rint_v2f64_v2i32(ptr %res, ptr %in) {
 ; LA64-LABEL: fptosi_rint_v2f64_v2i32:
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    vld $vr0, $a1, 0
-; LA64-NEXT:    vfrint.d $vr0, $vr0
-; LA64-NEXT:    vftintrz.w.d $vr0, $vr0, $vr0
+; LA64-NEXT:    vftint.w.d $vr0, $vr0, $vr0
 ; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
 ; LA64-NEXT:    ret
   %v0 = load <2 x double>, ptr %in
