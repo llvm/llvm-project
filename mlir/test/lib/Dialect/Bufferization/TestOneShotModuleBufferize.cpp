@@ -80,6 +80,11 @@ struct TestOneShotModuleBufferizePass
       llvm::cl::desc("Convert test tensors to builtin memrefs with dynamic "
                      "extents."),
       llvm::cl::init(false)};
+  Option<bool> allocTensorKeepsEncoding{
+      *this, "alloc-tensor-keeps-encoding",
+      llvm::cl::desc("Convert the result type of alloc_tensor with the unknown "
+                     "type conversion, which lowers an encoding to a layout."),
+      llvm::cl::init(false)};
   enum class TestTensorMemorySpace { Default, CannotInfer, One };
   Option<TestTensorMemorySpace> testTensorMemorySpace{
       *this, "test-tensor-memory-space",
@@ -185,6 +190,8 @@ struct TestOneShotModuleBufferizePass
                 return bufferization::BufferLikeType{};
               });
         };
+    if (allocTensorKeepsEncoding)
+      opt.allocTensorTypeConverterFn = opt.unknownTypeConverterFn;
     // A simple yet distinct (from upstream) policy: compare layouts and return
     // "smaller" one.
     opt.reconcileBufferTypeMismatchFn =
