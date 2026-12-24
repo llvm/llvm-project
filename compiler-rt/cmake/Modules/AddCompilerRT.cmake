@@ -662,6 +662,7 @@ endmacro()
 # add_custom_libcxx(<name> <prefix>
 #                   DEPS <list of build deps>
 #                   CFLAGS <list of compile flags>
+#                   GENERATOR <CMake generator, same as the main build by default>
 #                   USE_TOOLCHAIN)
 macro(add_custom_libcxx name prefix)
   if(NOT COMPILER_RT_LIBCXX_PATH)
@@ -671,7 +672,10 @@ macro(add_custom_libcxx name prefix)
     message(FATAL_ERROR "libcxxabi not found!")
   endif()
 
-  cmake_parse_arguments(LIBCXX "USE_TOOLCHAIN" "" "DEPS;CFLAGS;CMAKE_ARGS" ${ARGN})
+  cmake_parse_arguments(LIBCXX "USE_TOOLCHAIN" "GENERATOR" "DEPS;CFLAGS;CMAKE_ARGS" ${ARGN})
+  if(NOT LIBCXX_GENERATOR)
+    set(LIBCXX_GENERATOR "${CMAKE_GENERATOR}")
+  endif()
 
   if(LIBCXX_USE_TOOLCHAIN)
     set(compiler_args -DCMAKE_C_COMPILER=${COMPILER_RT_TEST_COMPILER}
@@ -760,6 +764,7 @@ macro(add_custom_libcxx name prefix)
     PREFIX ${prefix}
     SOURCE_DIR ${LLVM_MAIN_SRC_DIR}/../runtimes
     BINARY_DIR ${prefix}/build
+    CMAKE_GENERATOR "${LIBCXX_GENERATOR}"
     CMAKE_ARGS -DCMAKE_INSTALL_MESSAGE=NEVER
                ${CMAKE_PASSTHROUGH_VARIABLES}
                ${compiler_args}
