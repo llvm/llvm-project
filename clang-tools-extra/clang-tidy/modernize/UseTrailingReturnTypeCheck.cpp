@@ -663,17 +663,9 @@ void UseTrailingReturnTypeCheck::diagOnLambda(
 
   UnspellableTypeVisitor Visitor{*Method};
   Visitor.TraverseType(ReturnType.getCanonicalType());
-  if (Visitor.Found) {
-    // The only valid spelling is 'auto', which 'all_except_auto' asks us not
-    // to add, and which C++11 does not allow.
-    if (TransformLambdas == TransformLambda::AllExceptAuto)
-      return;
-    if (!Ctx->getLangOpts().CPlusPlus14) {
-      diag(Lambda->getBeginLoc(), ErrorMessageOnLambda);
-      return;
-    }
-    ReturnTypeText = "auto";
-  }
+  // Leave the lambda alone: there is no informative type to add.
+  if (Visitor.Found)
+    return;
 
   if (TrailingReturnInsertLoc.isValid())
     diag(Lambda->getBeginLoc(), ErrorMessageOnLambda)
