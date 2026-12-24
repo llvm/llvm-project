@@ -9,8 +9,7 @@ define i16 @add_const(i32 %x) {
 ; CHECK-LABEL: add_const:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
-; CHECK-NEXT:    leal 1024(,%rdi,4), %eax
-; CHECK-NEXT:    shrl $2, %eax
+; CHECK-NEXT:    leal 256(%rdi), %eax
 ; CHECK-NEXT:    # kill: def $ax killed $ax killed $eax
 ; CHECK-NEXT:    retq
   %s = shl i32 %x, 2
@@ -25,9 +24,7 @@ define i16 @add_shl(i32 %x, i32 %y) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $esi killed $esi def $rsi
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
-; CHECK-NEXT:    shll $3, %esi
-; CHECK-NEXT:    leal (%rsi,%rdi,4), %eax
-; CHECK-NEXT:    shrl $2, %eax
+; CHECK-NEXT:    leal (%rdi,%rsi,2), %eax
 ; CHECK-NEXT:    # kill: def $ax killed $ax killed $eax
 ; CHECK-NEXT:    retq
   %s = shl i32 %x, 2
@@ -43,8 +40,8 @@ define i16 @add_one_aligned(i32 %x, i32 %y) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $esi killed $esi def $rsi
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
-; CHECK-NEXT:    leal (%rsi,%rdi,4), %eax
-; CHECK-NEXT:    shrl $2, %eax
+; CHECK-NEXT:    shrl $2, %esi
+; CHECK-NEXT:    leal (%rsi,%rdi), %eax
 ; CHECK-NEXT:    # kill: def $ax killed $ax killed $eax
 ; CHECK-NEXT:    retq
   %s = shl i32 %x, 2
@@ -57,11 +54,8 @@ define i16 @add_one_aligned(i32 %x, i32 %y) {
 define i16 @sub_shl(i32 %x, i32 %y) {
 ; CHECK-LABEL: sub_shl:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
-; CHECK-NEXT:    leal (,%rdi,4), %eax
-; CHECK-NEXT:    shll $2, %esi
+; CHECK-NEXT:    movl %edi, %eax
 ; CHECK-NEXT:    subl %esi, %eax
-; CHECK-NEXT:    shrl $2, %eax
 ; CHECK-NEXT:    # kill: def $ax killed $ax killed $eax
 ; CHECK-NEXT:    retq
   %s = shl i32 %x, 2
@@ -76,9 +70,7 @@ define i16 @mul_const(i32 %x) {
 ; CHECK-LABEL: mul_const:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
-; CHECK-NEXT:    shll $2, %edi
 ; CHECK-NEXT:    leal (%rdi,%rdi,2), %eax
-; CHECK-NEXT:    shrl $2, %eax
 ; CHECK-NEXT:    # kill: def $ax killed $ax killed $eax
 ; CHECK-NEXT:    retq
   %m = mul i32 %x, 12
@@ -90,11 +82,11 @@ define i16 @mul_const(i32 %x) {
 define i16 @mul_shl_multi_use(i32 %x, i32 %y, ptr %p) {
 ; CHECK-LABEL: mul_shl_multi_use:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl %esi, %eax
-; CHECK-NEXT:    shll $4, %eax
-; CHECK-NEXT:    movl %eax, (%rdx)
-; CHECK-NEXT:    imull %edi, %eax
-; CHECK-NEXT:    shrl $2, %eax
+; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
+; CHECK-NEXT:    imull %esi, %edi
+; CHECK-NEXT:    shll $4, %esi
+; CHECK-NEXT:    movl %esi, (%rdx)
+; CHECK-NEXT:    leal (,%rdi,4), %eax
 ; CHECK-NEXT:    # kill: def $ax killed $ax killed $eax
 ; CHECK-NEXT:    retq
   %u = shl i32 %y, 4
@@ -108,9 +100,7 @@ define i16 @mul_shl_multi_use(i32 %x, i32 %y, ptr %p) {
 define <4 x i16> @add_splat_vec(<4 x i32> %x) {
 ; CHECK-LABEL: add_splat_vec:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pslld $2, %xmm0
-; CHECK-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [1024,1024,1024,1024]
-; CHECK-NEXT:    psrld $2, %xmm0
+; CHECK-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [256,256,256,256]
 ; CHECK-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[0,2,2,3,4,5,6,7]
 ; CHECK-NEXT:    pshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,4,6,6,7]
 ; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
@@ -125,15 +115,10 @@ define <4 x i16> @add_splat_vec(<4 x i32> %x) {
 define <4 x i16> @mul_splat_vec(<4 x i32> %x) {
 ; CHECK-LABEL: mul_splat_vec:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [12,12,12,12]
-; CHECK-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,3,3]
-; CHECK-NEXT:    pmuludq %xmm1, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
-; CHECK-NEXT:    pmuludq %xmm1, %xmm2
-; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm2[0,2,2,3]
-; CHECK-NEXT:    punpckldq {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1]
-; CHECK-NEXT:    psrld $2, %xmm0
-; CHECK-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[0,2,2,3,4,5,6,7]
+; CHECK-NEXT:    movdqa %xmm0, %xmm1
+; CHECK-NEXT:    paddd %xmm1, %xmm1
+; CHECK-NEXT:    paddd %xmm0, %xmm1
+; CHECK-NEXT:    pshuflw {{.*#+}} xmm0 = xmm1[0,2,2,3,4,5,6,7]
 ; CHECK-NEXT:    pshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,4,6,6,7]
 ; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
 ; CHECK-NEXT:    retq
