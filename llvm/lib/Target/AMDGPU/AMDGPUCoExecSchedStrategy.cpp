@@ -258,29 +258,148 @@ SUnit *HardwareUnitInfo::getNextTargetSU(bool LookDeep) const {
   return TargetSU;
 }
 
+/// \returns true if \p Reg is a virtual VGPR, AGPR or AV register.
+static bool isCountedVectorReg(const MachineRegisterInfo &MRI,
+                               const SIRegisterInfo &TRI, Register Reg) {
+  if (!Reg.isVirtual())
+    return false;
+  const TargetRegisterClass *RC = MRI.getRegClass(Reg);
+  return TRI.isVGPRClass(RC) || TRI.isAGPRClass(RC) ||
+         TRI.isVectorSuperClass(RC);
+}
+
+/// \returns the lanes of virtual register \p Reg that \p MI reads.
+static LaneBitmask getLanesRead(const MachineRegisterInfo &MRI,
+                                const SIRegisterInfo &TRI,
+                                const MachineInstr &MI, Register Reg) {
+  LaneBitmask Lanes;
+  for (const MachineOperand &Use : MI.uses())
+    if (Use.isReg() && Use.getReg() == Reg && !Use.isUndef())
+      Lanes |= Use.getSubReg() ? TRI.getSubRegIndexLaneMask(Use.getSubReg())
+                               : MRI.getMaxLaneMaskForVReg(Reg);
+  return Lanes;
+}
+
+/// The net number of VGPRs/AGPRs scheduling \p SU frees: the registers it reads
+/// that no other unscheduled instruction needs, minus the registers it
+/// defines. An instruction that redefines a register in place, like an
+/// accumulating WMMA, frees nothing and defines nothing: its tied use and def
+/// are left out, so it nets zero whether the accumulator was defined in the
+/// region or before it.
+///
+/// Registers are counted by lanes: a read frees the lanes that no other
+/// unscheduled reader needs, and a def is charged for the lanes it writes.
+///
+/// TODO: SGPRs have a separate budget and are not counted yet.
+static int getRegFreeDelta(const SUnit *SU) {
+  const MachineInstr *MI = SU->getInstr();
+  if (!MI)
+    return 0;
+  const MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
+  const SIRegisterInfo *TRI = static_cast<const SIRegisterInfo *>(
+      MI->getMF()->getSubtarget().getRegisterInfo());
+
+  // A def tied to a use rewrites that register in place: the old value dies
+  // and the new one takes its registers, so the pair neither frees nor grows
+  // anything, wherever the old value came from.
+  auto IsTiedUse = [MI](Register Reg) {
+    return any_of(MI->uses(), [Reg](const MachineOperand &Use) {
+      return Use.isReg() && Use.isTied() && Use.getReg() == Reg;
+    });
+  };
+
+  // For each register SU reads: the lanes other unscheduled readers still need.
+  SmallDenseMap<Register, LaneBitmask, 8> OtherLanes;
+
+  for (const SDep &Pred : SU->Preds) {
+    if (Pred.getKind() != SDep::Data)
+      continue;
+    Register Reg = Pred.getReg();
+    if (!Reg || !isCountedVectorReg(MRI, *TRI, Reg) || IsTiedUse(Reg))
+      continue;
+    // Only successors that read Reg keep it live; the defining SU may define
+    // other registers whose edges say nothing about when Reg dies. A register
+    // with several defining SUs has an edge from each, and the readers of all
+    // of them are merged.
+    LaneBitmask &Other = OtherLanes[Reg];
+    for (const SDep &Succ : Pred.getSUnit()->Succs) {
+      const SUnit *SuccSU = Succ.getSUnit();
+      if (Succ.getKind() == SDep::Data && Succ.getReg() == Reg &&
+          !SuccSU->isScheduled && SuccSU != SU && SuccSU->getInstr())
+        Other |= getLanesRead(MRI, *TRI, *SuccSU->getInstr(), Reg);
+    }
+  }
+
+  int Delta = 0;
+  for (const auto &[Reg, Other] : OtherLanes)
+    Delta += SIRegisterInfo::getNumCoveredRegs(
+        getLanesRead(MRI, *TRI, *MI, Reg) & ~Other);
+  for (const MachineOperand &Def : MI->defs()) {
+    if (!Def.isReg() || Def.isTied() ||
+        !isCountedVectorReg(MRI, *TRI, Def.getReg()))
+      continue;
+    Register DefReg = Def.getReg();
+    Delta -= SIRegisterInfo::getNumCoveredRegs(
+        Def.getSubReg() ? TRI->getSubRegIndexLaneMask(Def.getSubReg())
+                        : MRI.getMaxLaneMaskForVReg(DefReg));
+  }
+  return Delta;
+}
+
+int HardwareUnitInfo::getCachedRegFreeDelta(const SUnit *SU) {
+  std::optional<int> &Slot = (*RegFreeCache)[SU->NodeNum];
+  if (!Slot)
+    Slot = getRegFreeDelta(SU);
+  return *Slot;
+}
+
+void HardwareUnitInfo::updatePrioritySUsWith(SUnit *Cand) {
+  if (PrioritySUs.empty()) {
+    PrioritySUs.insert(Cand);
+    PriorityHeadFrees.reset();
+    return;
+  }
+
+  SUnit *Existing = *PrioritySUs.begin();
+
+  LLVM_DEBUG(dbgs() << "    updatePrioritySUs: SU(" << Cand->NodeNum
+                    << ") vs existing SU(" << Existing->NodeNum << ")\n");
+
+  if (!PriorityHeadFrees)
+    PriorityHeadFrees = getCachedRegFreeDelta(Existing);
+  int CandFrees = getCachedRegFreeDelta(Cand);
+  LLVM_DEBUG(dbgs() << "      Existing: frees=" << *PriorityHeadFrees
+                    << "  Candidate: frees=" << CandFrees << "\n");
+
+  if (CandFrees < *PriorityHeadFrees)
+    return;
+
+  // Keep every tied SU so the candidate heuristics can pick among them.
+  if (CandFrees == *PriorityHeadFrees) {
+    PrioritySUs.insert(Cand);
+    return;
+  }
+
+  PrioritySUs.clear();
+  PrioritySUs.insert(Cand);
+  // Cand is the new head; reuse the count just computed for it.
+  PriorityHeadFrees = CandFrees;
+}
+
+void HardwareUnitInfo::rebuildPrioritySUs() {
+  if (AllSUs.empty())
+    return;
+  PrioritySUs.clear();
+  PriorityHeadFrees.reset();
+  for (auto *SU : AllSUs)
+    updatePrioritySUsWith(SU);
+}
+
 void HardwareUnitInfo::insert(SUnit *SU, unsigned BlockingCycles) {
   if (!AllSUs.insert(SU))
     llvm_unreachable("HardwareUnit already contains SU!");
 
   TotalCycles += BlockingCycles;
-
-  if (PrioritySUs.empty()) {
-    PrioritySUs.insert(SU);
-    return;
-  }
-  unsigned SUDepth = SU->getDepth();
-  unsigned CurrDepth = (*PrioritySUs.begin())->getDepth();
-  if (SUDepth > CurrDepth)
-    return;
-
-  if (SUDepth == CurrDepth) {
-    PrioritySUs.insert(SU);
-    return;
-  }
-
-  // SU is lower depth and should be prioritized.
-  PrioritySUs.clear();
-  PrioritySUs.insert(SU);
 }
 
 void HardwareUnitInfo::markScheduled(SUnit *SU, unsigned BlockingCycles) {
@@ -292,36 +411,11 @@ void HardwareUnitInfo::markScheduled(SUnit *SU, unsigned BlockingCycles) {
 
   ScheduledSUs.push_back(SU);
   AllSUs.remove(SU);
-  PrioritySUs.remove(SU);
 
   // BufferSize 0 is unlimited, while size 1 has no parallel buffering. In
   // either case, each SU uses the HardwareUnit for BlockingCycles.
   if (BufferSize <= 1 || (ScheduledSUs.size() % BufferSize == 0))
     TotalCycles -= std::min(TotalCycles, BlockingCycles);
-
-  if (AllSUs.empty())
-    return;
-  if (PrioritySUs.empty()) {
-    for (auto SU : AllSUs) {
-      if (PrioritySUs.empty()) {
-        PrioritySUs.insert(SU);
-        continue;
-      }
-      unsigned SUDepth = SU->getDepth();
-      unsigned CurrDepth = (*PrioritySUs.begin())->getDepth();
-      if (SUDepth > CurrDepth)
-        continue;
-
-      if (SUDepth == CurrDepth) {
-        PrioritySUs.insert(SU);
-        continue;
-      }
-
-      // SU is lower depth and should be prioritized.
-      PrioritySUs.clear();
-      PrioritySUs.insert(SU);
-    }
-  }
 }
 
 void HardwareUnitInfo::finalizeCycles() {
@@ -380,7 +474,22 @@ unsigned CandidateHeuristics::getHWUICyclesForMI(MachineInstr *MI) {
   return getMaxBlockingCycles(SchedModel->resolveSchedClass(MI), MI);
 }
 
+void CandidateHeuristics::invalidateRegFreeDeltas(const SUnit *SU) {
+  RegFreeCache[SU->NodeNum].reset();
+  for (const SDep &Pred : SU->Preds) {
+    if (Pred.getKind() != SDep::Data || !Pred.getReg())
+      continue;
+    // Scheduling SU lowers the number of unscheduled readers of the register
+    // for everything else that reads it from the same producer.
+    for (const SDep &Succ : Pred.getSUnit()->Succs)
+      if (Succ.getKind() == SDep::Data && Succ.getReg() == Pred.getReg() &&
+          !Succ.getSUnit()->isBoundaryNode())
+        RegFreeCache[Succ.getSUnit()->NodeNum].reset();
+  }
+}
+
 void CandidateHeuristics::updateForScheduling(SUnit *SU) {
+  invalidateRegFreeDeltas(SU);
   MachineInstr *MI = SU->getInstr();
   HardwareUnitInfo *HWUI = getHWUIFromFlavor(classifyFlavor(*MI, *SII));
   assert(HWUI);
@@ -400,10 +509,12 @@ void CandidateHeuristics::initialize(ScheduleDAGMI *SchedDAG,
   SII = static_cast<const SIInstrInfo *>(DAG->TII);
 
   HWUInfo.resize(static_cast<int>(InstructionFlavor::NUM_FLAVORS));
+  RegFreeCache.assign(DAG->SUnits.size(), std::nullopt);
 
   for (unsigned I = 0; I < HWUInfo.size(); I++) {
     HWUInfo[I].reset();
     HWUInfo[I].setType(I);
+    HWUInfo[I].setRegFreeCache(&RegFreeCache);
   }
 
   HWUInfo[static_cast<int>(InstructionFlavor::WMMA)].setProducesCoexecWindow(
@@ -1041,6 +1152,10 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
           getBankedPressure(DownwardTracker.getPressure());
     }
   }
+
+  // getRegFreeDelta() depends on what is already scheduled, so the ranking goes
+  // stale after every pick.
+  Heurs.rebuildAllPrioritySUs();
 
   auto EvaluateQueue = [&](ReadyQueue &Q, bool FromPending) {
     for (SUnit *SU : Q) {
