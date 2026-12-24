@@ -956,8 +956,9 @@ Value *LibCallSimplifier::optimizeStringNCpy(CallInst *CI, bool RetEnd,
     // Create a bigger, nul-padded array with the same length, SrcLen,
     // as the original string.
     SrcStr.resize(N, '\0');
-    Src = B.CreateGlobalString(SrcStr, "str", /*AddressSpace=*/0,
-                               /*M=*/nullptr, /*AddNull=*/false);
+    Src =
+        B.CreateGlobalString(SrcStr, "str", DL.getDefaultGlobalsAddressSpace(),
+                             /*M=*/nullptr, /*AddNull=*/false);
   }
 
   // st{p,r}ncpy(D, S, N) -> memcpy(align 1 D, align 1 S, N) when both
