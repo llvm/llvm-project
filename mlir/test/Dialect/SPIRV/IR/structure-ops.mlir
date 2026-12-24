@@ -502,6 +502,41 @@ spirv.module Logical GLSL450 {
 
 // -----
 
+// Execution modes may precede the entry point.
+spirv.module Logical GLSL450 {
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   // CHECK: spirv.ExecutionMode @do_nothing "ContractionOff"
+   spirv.ExecutionMode @do_nothing "ContractionOff"
+   spirv.EntryPoint "GLCompute" @do_nothing
+}
+
+// -----
+
+// The entry point is not created until spirv-lower-abi-attrs runs.
+spirv.module Logical GLSL450 {
+   spirv.func @abi_entry() -> () "None" attributes {
+     spirv.entry_point_abi = #spirv.entry_point_abi<workgroup_size = [32, 1, 1]>
+   } {
+     spirv.Return
+   }
+   // CHECK: spirv.ExecutionMode @abi_entry "ContractionOff"
+   spirv.ExecutionMode @abi_entry "ContractionOff"
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   spirv.func @do_nothing() -> () "None" {
+     spirv.Return
+   }
+   // expected-error @+1 {{'spirv.ExecutionMode' op function 'do_nothing' is not referenced by any spirv.EntryPoint}}
+   spirv.ExecutionMode @do_nothing "ContractionOff"
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // spirv.ExecutionModeId
 //===----------------------------------------------------------------------===//
@@ -677,6 +712,13 @@ spirv.module Logical GLSL450 {
    spirv.EntryPoint "GLCompute" @do_nothing
    // expected-error @+1 {{'spirv.ExecutionModeId' op cannot find symbol referenced by value operand: z}}
    spirv.ExecutionModeId @do_nothing "LocalSizeId" @x, @y, @z
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+   // expected-error @+1 {{'spirv.ExecutionModeId' op function 'nope' is not referenced by any spirv.EntryPoint}}
+   spirv.ExecutionModeId @nope "FPFastMathDefault" f32, 0 : i32
 }
 
 // -----
