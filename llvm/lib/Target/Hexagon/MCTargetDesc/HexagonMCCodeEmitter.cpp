@@ -632,6 +632,11 @@ unsigned HexagonMCCodeEmitter::getExprOpValue(const MCInst &MI,
     }
     return Value;
   }
+  if (const auto *Unary = dyn_cast<MCUnaryExpr>(ME)) {
+    // Find the fixup kind in the subexpression, but keep MO's complete
+    // expression so that normal relocation evaluation handles the operator.
+    return getExprOpValue(MI, MO, Unary->getSubExpr(), Fixups, STI);
+  }
   assert(ME->getKind() == MCExpr::SymbolRef ||
          ME->getKind() == MCExpr::Binary);
   if (ME->getKind() == MCExpr::Binary) {
