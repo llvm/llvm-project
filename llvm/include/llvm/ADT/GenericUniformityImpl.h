@@ -896,6 +896,12 @@ void GenericUniformityAnalysisImpl<ContextT>::analyzeCycleExitDivergence(
   CI.getExitBlocks(DefCycle, Exits);
   for (auto *Exit : Exits) {
     for (auto &Phi : Exit->phis()) {
+      // A target may report an exit phi as always uniform, e.g. one that
+      // only carries a wave-wide value out of the cycle. Skip it here rather
+      // than leave it to markDivergent: usesValueFromCycle below asserts that
+      // it is never called on an always-uniform instruction.
+      if (isAlwaysUniform(Phi))
+        continue;
       if (usesValueFromCycle(Phi, DefCycle)) {
         markDivergent(Phi);
       }
