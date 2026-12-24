@@ -15,7 +15,7 @@ add_libc_test(
 
 # Only Linux has the real-time signals that signal_to_string needs.
 if(LIBC_TARGET_OS_IS_LINUX AND
-   TARGET libc.src.__support.StringUtil.signal_to_string)
+    TARGET libc.src.__support.StringUtil.signal_to_string)
   add_libc_test(
     signal_to_string_test
     SUITE
