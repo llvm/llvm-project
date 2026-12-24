@@ -19112,15 +19112,19 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
     return SDValue();
 
   // Fold freeze(op(x, ...)) -> op(freeze(x), ...).
-  // Try to push freeze through instructions that propagate but don't produce
-  // poison as far as possible. If an operand of freeze follows three
-  // conditions 1) one-use, 2) does not produce poison, and 3) has all but one
-  // guaranteed-non-poison operands (or is a BUILD_VECTOR or similar) then push
-  // the freeze through to the operands that are not guaranteed non-poison.
+  // Push freeze through operations that propagate but don't produce poison.
+  // Except for nodes such as BUILD_VECTOR, at most one distinct operand
+  // may be undef or poison.
   // NOTE: we will strip poison-generating flags, so ignore them here.
   if (DAG.canCreateUndefOrPoison(N0, UndefPoisonKind::UndefOrPoison,
-                                 /*ConsiderFlags*/ false) ||
-      N0->getNumValues() != 1 || !N0->hasOneUse())
+                                 /*ConsiderFlags*/ false))
+    return SDValue();
+
+  // For multi-result nodes, only handle i1 overflow flags. Pushing freeze
+  // through a widened flag can hide a known-zero carry after legalization.
+  bool HasMultipleResults = N0->getNumValues() != 1;
+  if (HasMultipleResults &&
+      (!ISD::isOverflowIntrOpRes(N0) || N0.getScalarValueSizeInBits() != 1))
     return SDValue();
 
   // TOOD: we should always allow multiple operands, however this increases the
@@ -19243,7 +19247,9 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SafeFlags.setAllowReassociation(SrcFlags.hasAllowReassociation());
   SafeFlags.setApproximateFuncs(SrcFlags.hasApproximateFuncs());
   SafeFlags.setAllowReciprocal(SrcFlags.hasAllowReciprocal());
-  return DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
+  SDValue Res =
+      DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
+  return HasMultipleResults ? Res.getValue(N0.getResNo()) : Res;
 }
 
 // Returns true if N is an FMUL that may be contracted into a fused multiply

@@ -927,9 +927,7 @@ define i32 @freeze_saddo_overflow(ptr %p, i32 %b) nounwind {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl (%eax), %eax
 ; X86-NEXT:    incl %eax
-; X86-NEXT:    seto %cl
-; X86-NEXT:    testb %cl, %cl
-; X86-NEXT:    je .LBB47_2
+; X86-NEXT:    jno .LBB47_2
 ; X86-NEXT:  # %bb.1:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:  .LBB47_2:
@@ -939,9 +937,7 @@ define i32 @freeze_saddo_overflow(ptr %p, i32 %b) nounwind {
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl (%rdi), %eax
 ; X64-NEXT:    incl %eax
-; X64-NEXT:    seto %cl
-; X64-NEXT:    testb %cl, %cl
-; X64-NEXT:    cmovnel %esi, %eax
+; X64-NEXT:    cmovol %esi, %eax
 ; X64-NEXT:    retq
   %x = load i32, ptr %p
   %t = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 %x, i32 1)
@@ -963,8 +959,6 @@ define <4 x i32> @freeze_usubo_overflow_v4i32(ptr %p, <4 x i32> %a, <4 x i32> %b
 ; X86-NEXT:    psubd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2 # [42,42,42,42]
 ; X86-NEXT:    pxor %xmm3, %xmm2
 ; X86-NEXT:    pcmpgtd %xmm4, %xmm2
-; X86-NEXT:    pslld $31, %xmm2
-; X86-NEXT:    psrad $31, %xmm2
 ; X86-NEXT:    pand %xmm2, %xmm0
 ; X86-NEXT:    pandn %xmm1, %xmm2
 ; X86-NEXT:    por %xmm2, %xmm0
@@ -977,10 +971,7 @@ define <4 x i32> @freeze_usubo_overflow_v4i32(ptr %p, <4 x i32> %a, <4 x i32> %b
 ; X64-NEXT:    vpsubd %xmm3, %xmm2, %xmm3
 ; X64-NEXT:    vpminud %xmm2, %xmm3, %xmm2
 ; X64-NEXT:    vpcmpeqd %xmm2, %xmm3, %xmm2
-; X64-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
-; X64-NEXT:    vpxor %xmm3, %xmm2, %xmm2
-; X64-NEXT:    vpslld $31, %xmm2, %xmm2
-; X64-NEXT:    vblendvps %xmm2, %xmm0, %xmm1, %xmm0
+; X64-NEXT:    vblendvps %xmm2, %xmm1, %xmm0, %xmm0
 ; X64-NEXT:    retq
   %x = load <4 x i32>, ptr %p
   %t = call { <4 x i32>, <4 x i1> } @llvm.usub.with.overflow.v4i32(<4 x i32> %x, <4 x i32> splat (i32 42))
@@ -993,25 +984,23 @@ define <4 x i32> @freeze_usubo_overflow_v4i32(ptr %p, <4 x i32> %a, <4 x i32> %b
 define i32 @freeze_umulo_overflow(ptr %p, i32 %a, i32 %b) nounwind {
 ; X86-LABEL: freeze_umulo_overflow:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl $3, %eax
-; X86-NEXT:    mull (%ecx)
-; X86-NEXT:    setb %al
-; X86-NEXT:    testb %al, %al
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl (%eax), %eax
+; X86-NEXT:    movl $3, %ecx
+; X86-NEXT:    mull %ecx
 ; X86-NEXT:    leal {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    leal {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    cmovnel %eax, %ecx
+; X86-NEXT:    cmovbl %eax, %ecx
 ; X86-NEXT:    movl (%ecx), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: freeze_umulo_overflow:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl %edx, %ecx
-; X64-NEXT:    movl $3, %eax
-; X64-NEXT:    mull (%rdi)
-; X64-NEXT:    setb %al
-; X64-NEXT:    testb %al, %al
-; X64-NEXT:    cmovnel %esi, %ecx
+; X64-NEXT:    movl (%rdi), %eax
+; X64-NEXT:    movl $3, %edx
+; X64-NEXT:    mull %edx
+; X64-NEXT:    cmovbl %esi, %ecx
 ; X64-NEXT:    movl %ecx, %eax
 ; X64-NEXT:    retq
   %x = load i32, ptr %p
