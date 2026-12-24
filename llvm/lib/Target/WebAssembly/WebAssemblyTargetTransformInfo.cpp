@@ -430,15 +430,72 @@ InstructionCost WebAssemblyTTIImpl::getInterleavedMemoryOpCost(
                                            UseMaskForCond, UseMaskForGaps);
 }
 
+InstructionCost WebAssemblyTTIImpl::getScalarizationOverhead(
+    VectorType *InTy, const APInt &DemandedElts, bool Insert, bool Extract,
+    TTI::TargetCostKind CostKind, bool ForPoisonSrc, ArrayRef<Value *> VL,
+    TTI::VectorInstrContext VIC) const {
+  if (!isa<FixedVectorType>(InTy))
+    return InstructionCost::getInvalid();
+
+  if (!ST->hasSIMD128())
+    return InstructionCost::getInvalid();
+
+  InstructionCost Cost = BaseT::getScalarizationOverhead(
+      InTy, DemandedElts, Insert, Extract, CostKind, ForPoisonSrc, VL, VIC);
+
+  // Building a vector is more costly than the sum of the individual lane
+  // operations as we will group these together which can induce stalls, even
+  // if the runtime supports instruction scheduling.
+  if (Insert && VIC == VectorInstrContext::Load)
+    return CostKind == TTI::TCK_CodeSize ? Cost
+                                         : Cost += DemandedElts.popcount() / 2;
+
+  if (Extract && VIC == VectorInstrContext::Store)
+    return CostKind == TTI::TCK_CodeSize ? Cost
+                                         : Cost += DemandedElts.popcount() / 2;
+
+  return Cost;
+}
+
 InstructionCost WebAssemblyTTIImpl::getVectorInstrCost(
-    unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
+    unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
     const Value *Op0, const Value *Op1, TTI::VectorInstrContext VIC) const {
-  InstructionCost Cost = BasicTTIImplBase::getVectorInstrCost(
-      Opcode, Val, CostKind, Index, Op0, Op1, VIC);
+  assert(Ty->isVectorTy() && "This must be a vector type");
+
+  if (!ST->hasSIMD128())
+    return InstructionCost::getInvalid();
 
   // SIMD128's insert/extract currently only take constant indices.
   if (Index == -1u)
-    return Cost + 25 * TargetTransformInfo::TCC_Expensive;
+    return InstructionCost::getInvalid();
+
+  // Legalize the type.
+  std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
+
+  // This type is legalized to a scalar type.
+  if (!LT.second.isVector())
+    return 0;
+
+  // The type may be split. For fixed-width vectors we can normalize the
+  // index to the new type.
+  if (LT.second.isFixedLengthVector()) {
+    unsigned Width = LT.second.getVectorNumElements();
+    Index = Index % Width;
+  } else {
+    return InstructionCost::getInvalid();
+  }
+
+  InstructionCost Cost = TTI::TCC_Free;
+
+  // For code_size, the cost is free because we can use load_lane and
+  // store_lane, but keep a basic cost for throughput.
+  if (Opcode == Instruction::InsertElement && VIC == VectorInstrContext::Load)
+    return CostKind == TTI::TCK_CodeSize ? Cost : Cost + TTI::TCC_Basic;
+
+  if (Opcode == Instruction::ExtractElement && VIC == VectorInstrContext::Store)
+    return CostKind == TTI::TCK_CodeSize ? Cost : Cost + TTI::TCC_Basic;
+
+  Cost += BaseT::getVectorInstrCost(Opcode, Ty, CostKind, Index, Op0, Op1, VIC);
 
   return Cost;
 }
