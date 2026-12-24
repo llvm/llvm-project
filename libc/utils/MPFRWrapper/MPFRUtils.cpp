@@ -816,11 +816,11 @@ void explain_binary_float_int_operation_one_output_error(
 }
 
 template bool compare_binary_float_int_operation_one_output(
-    Operation, const BinaryInputFloatInt<bfloat16, intmax_t> &, bfloat16,
+    Operation, const BinaryInputFloatInt<bfloat16, long long int> &, bfloat16,
     double, RoundingMode);
 
 template void explain_binary_float_int_operation_one_output_error(
-    Operation, const BinaryInputFloatInt<bfloat16, intmax_t> &, bfloat16,
+    Operation, const BinaryInputFloatInt<bfloat16, long long int> &, bfloat16,
     double, RoundingMode);
 
 template <typename InputType, typename OutputType>
