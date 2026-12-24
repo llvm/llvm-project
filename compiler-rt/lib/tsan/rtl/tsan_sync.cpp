@@ -39,6 +39,8 @@ void SyncVar::Reset() {
   atomic_store_relaxed(&flags, 0);
   Free(clock);
   Free(read_clock);
+  if (ctx->dd)
+    ctx->dd->MutexDestroy(nullptr, &dd);
 }
 
 MetaMap::MetaMap()
