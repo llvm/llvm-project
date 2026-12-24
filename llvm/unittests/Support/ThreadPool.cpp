@@ -23,7 +23,9 @@
 #include "llvm/Support/Windows/WindowsSupport.h"
 #endif
 
+#include <atomic>
 #include <chrono>
+#include <future>
 #include <thread>
 
 #include "gtest/gtest.h"
@@ -334,6 +336,50 @@ TYPED_TEST(ThreadPoolTest, Groups) {
   ASSERT_EQ(5, checked_in1);
   ASSERT_EQ(1, checked_in2);
 }
+
+#if LLVM_ENABLE_THREADS
+// Check that waiting for a group also waits for the group's queued tasks while
+// none of its tasks is running.
+TYPED_TEST(ThreadPoolTest, GroupWaitIncludesQueuedTasks) {
+  CHECK_UNSUPPORTED();
+  // With one thread, a task of another group can keep a task of the group
+  // queued after the group's running task finishes.
+  DefaultThreadPool Pool(hardware_concurrency(1));
+  typename TestFixture::PhaseResetHelper Helper(this);
+  ThreadPoolTaskGroup Group1(Pool);
+  ThreadPoolTaskGroup Group2(Pool);
+
+  std::promise<void> Group2Started;
+  std::future<void> Group2StartedFuture = Group2Started.get_future();
+  std::atomic_bool Group1Done{false};
+  Group1.async([this] { this->waitForMainThread(); });
+  Group2.async([this, &Group2Started] {
+    Group2Started.set_value();
+    this->waitForPhase(2);
+  });
+  Group1.async([&Group1Done] { Group1Done = true; });
+
+  std::atomic_bool WaitReturned{false};
+  std::atomic_bool Group1DoneWhenWaitReturned{false};
+  std::thread Waiter([&] {
+    Group1.wait();
+    Group1DoneWhenWaitReturned = Group1Done.load();
+    WaitReturned = true;
+  });
+
+  // Let Group1's first task finish. The thread then runs Group2's task, which
+  // keeps Group1's second task queued until phase 2.
+  this->setMainThreadReady();
+  Group2StartedFuture.wait();
+  // Give Waiter time to return. It must not, since Group1 still has a queued
+  // task. The sleep only makes a wrong implementation fail more reliably.
+  std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  EXPECT_FALSE(WaitReturned);
+  this->setPhase(2);
+  Waiter.join();
+  EXPECT_TRUE(Group1DoneWhenWaitReturned);
+}
+#endif // LLVM_ENABLE_THREADS
 
 // Check recursive tasks.
 TYPED_TEST(ThreadPoolTest, RecursiveGroups) {
