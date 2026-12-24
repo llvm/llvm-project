@@ -239,7 +239,7 @@ __device__ unsigned f8() { return 0; }
 // AMDGCNSPIRV-NEXT:  [[ENTRY:.*:]]
 // AMDGCNSPIRV-NEXT:    ret double 0.000000e+00
 //
-// AMDGPU-LABEL: define dso_local noundef double @_Z2f9v(
+// AMDGPU-LABEL: define dso_local noundef nofpclass(nan inf nzero sub norm) double @_Z2f9v(
 // AMDGPU-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // AMDGPU-NEXT:  [[ENTRY:.*:]]
 // AMDGPU-NEXT:    ret double 0.000000e+00
