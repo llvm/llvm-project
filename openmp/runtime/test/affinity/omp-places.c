@@ -2,6 +2,7 @@
 // RUN: env OMP_PLACES=threads %libomp-run
 // RUN: env OMP_PLACES=cores %libomp-run
 // RUN: env OMP_PLACES=sockets %libomp-run
+// RUN: %if x86-target-arch %{ env OMP_PLACES=ll_caches %libomp-run %}
 // REQUIRES: linux
 
 #include <stdio.h>
@@ -59,11 +60,14 @@ static int check_places() {
     places = topology_alloc_type_places(TOPOLOGY_OBJ_SOCKET);
   } else if (strcmp(value, "cores") == 0) {
     places = topology_alloc_type_places(TOPOLOGY_OBJ_CORE);
+  } else if (strcmp(value, "ll_caches") == 0) {
+    places = topology_alloc_type_places(TOPOLOGY_OBJ_LL_CACHE);
   } else if (strcmp(value, "threads") == 0) {
     places = topology_alloc_type_places(TOPOLOGY_OBJ_THREAD);
   } else {
-    fprintf(stderr,
-            "error: OMP_PLACES must be one of threads,cores,sockets!\n");
+    fprintf(
+        stderr,
+        "error: OMP_PLACES must be one of threads,cores,sockets,ll_caches!\n");
     return EXIT_FAILURE;
   }
   openmp_places = topology_alloc_openmp_places();

@@ -2208,13 +2208,31 @@ public:
     }
     return KMP_HW_UNKNOWN;
   }
-  void get_leaf4_levels() {
+  // Return the CPUID leaf that enumerates the cache hierarchy. This is leaf 4,
+  // except on AMD, which reports leaf 4 as empty and provides leaf 0x8000001D
+  // instead when TopologyExtensions (CPUID 0x80000001 ECX[22]) is set.
+  // Leaf 0x8000001D uses the same EAX layout as leaf 4 for the cache type,
+  // cache level and number of logical processors sharing the cache.
+  static unsigned get_cache_leaf() {
+    kmp_cpuid buf;
+    __kmp_x86_cpuid(4, 0, &buf);
+    if (__kmp_extract_bits<0, 4>(buf.eax))
+      return 4;
+    __kmp_x86_cpuid(0x80000000, 0, &buf);
+    if (buf.eax < 0x8000001D)
+      return 4;
+    __kmp_x86_cpuid(0x80000001, 0, &buf);
+    if (!__kmp_extract_bits<22, 22>(buf.ecx))
+      return 4;
+    return 0x8000001D;
+  }
+  void get_cache_levels(unsigned leaf) {
     unsigned level = 0;
     while (depth < MAX_CACHE_LEVEL) {
       unsigned cache_type, max_threads_sharing;
       unsigned cache_level, cache_mask_width;
       kmp_cpuid buf2;
-      __kmp_x86_cpuid(4, level, &buf2);
+      __kmp_x86_cpuid(leaf, level, &buf2);
       cache_type = __kmp_extract_bits<0, 4>(buf2.eax);
       if (!cache_type)
         break;
@@ -2901,6 +2919,7 @@ static bool __kmp_affinity_create_x2apicid_map(kmp_i18n_id_t *const msg_id) {
   unsigned int proc;
   int hw_thread_index = 0;
   bool uniform_caches = true;
+  const unsigned cache_leaf = cpuid_cache_info_t::get_cache_leaf();
 
   KMP_CPU_SET_ITERATE(proc, __kmp_affin_fullMask) {
     // Skip this proc if it is not included in the machine model.
@@ -2922,7 +2941,7 @@ static bool __kmp_affinity_create_x2apicid_map(kmp_i18n_id_t *const msg_id) {
       return false;
     }
     // Gather cache information and insert afterwards
-    cache_info[hw_thread_index].get_leaf4_levels();
+    cache_info[hw_thread_index].get_cache_levels(cache_leaf);
     if (uniform_caches && hw_thread_index > 0)
       if (cache_info[0] != cache_info[hw_thread_index])
         uniform_caches = false;
