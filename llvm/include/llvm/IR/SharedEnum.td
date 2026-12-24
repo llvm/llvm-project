@@ -21,11 +21,13 @@
 // AsmName its assembly spelling, which defaults to Name in lower case. The
 // cases of each enum are instances of an LLVMEnumCase subclass of their own,
 // which selects the cases of the generated C++ enum.
-class LLVMEnumCase<string name, int value, string asmName = !tolower(name)> {
+class LLVMEnumCase<string name, int value, string asmName = !tolower(name),
+                   string description = ""> {
   string Name = name;
   // Full width, so that lookup tables can reject immediates before narrowing.
   bits<64> Value = value;
   string AsmName = asmName;
+  string Description = description;
 }
 
 // Target descriptions include the shared enums through the intrinsics, e.g.
@@ -36,14 +38,27 @@ include "llvm/TableGen/SearchableTable.td"
 #endif
 
 // A shared enum. Its cases are the instances of caseClass, an LLVMEnumCase
-// subclass. Cases is used by MLIR.
+// subclass. Summary, FullDescription and Cases are used by MLIR.
 class LLVMEnum<string caseClass, list<LLVMEnumCase> cases>
 #ifdef LLVM_ENUMS_GEN
     : GenericEnum
 #endif
 {
+  string Summary = "";
+  string Description = "";
+
   // The cases in encoding order.
   list<LLVMEnumCase> Cases = !sort(c, cases, c.Value);
+
+  // Description followed by a list of the cases, in the format of MLIR's
+  // default enum description.
+  string FullDescription = Description #
+      !if(!empty(Description), "", "\n\n") # "Enum cases:\n" #
+      !interleave(
+          !foreach(c, Cases,
+                   "* " # c.AsmName # " (`" # c.Name # "`)" #
+                       !if(!empty(c.Description), "", ": " # c.Description)),
+          "\n");
 
   // The C++ enum, see GenericEnum.
   string FilterClass = caseClass;

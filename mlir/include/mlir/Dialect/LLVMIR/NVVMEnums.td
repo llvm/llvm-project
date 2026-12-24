@@ -16,6 +16,7 @@
 
 include "llvm/IR/NVVMEnums.td"
 include "mlir/Dialect/LLVMIR/LLVMInterfaces.td"
+include "mlir/Dialect/LLVMIR/LLVMSharedEnum.td"
 include "mlir/Dialect/LLVMIR/NVVMDialect.td"
 include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.td"
 include "mlir/IR/EnumAttr.td"
@@ -645,14 +646,7 @@ def TMAStoreMode : I32EnumAttr<"TMAStoreMode", "NVVM TMA Store Mode",
 }
 def TMAStoreModeAttr : EnumAttr<NVVM_Dialect, TMAStoreMode, "tma_store_mode">;
 
-// List of Reduction Ops supported with TMA Store
-defvar TMAReduxKindCases =
-    !foreach(op, TMAReductionOp.Cases,
-             I32EnumAttrCase<op.Name, op.Value, op.AsmName>);
-
-def TMAReduxKind : I32EnumAttr<"TMAReduxKind", "NVVM TMA redux kind",
-    TMAReduxKindCases> {
-  let genSpecializedAttr = 0;
+def TMAReduxKind : LLVM_SharedI32Enum<"TMAReduxKind", TMAReductionOp> {
   let cppNamespace = "::mlir::NVVM";
 }
 def TMAReduxKindAttr : EnumAttr<NVVM_Dialect, TMAReduxKind, "tma_redux_kind">;

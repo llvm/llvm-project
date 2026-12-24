@@ -4686,9 +4686,7 @@ def NVVM_CpAsyncBulkTensorReduceOp :
     global memory with tensor data in shared memory.
 
     The `mode` attribute indicates whether the copy mode is tile or im2col.
-    The `redOp` attribute specifies the reduction operations applied.
-    The supported reduction operations are:
-    {add, min, max, inc, dec, and, or, xor}
+    The `redKind` attribute selects the reduction operation.
 
     The `l2CacheHint` operand is optional, and it is used to specify cache
     eviction policy that may be used during the memory access.
@@ -4736,9 +4734,9 @@ def NVVM_CpAsyncBulkTensorReduceOverrideAddrOp :
       with `.override::*`.
 
       The `mode` attribute selects the store mode and `redKind` selects the reduction
-      operation (`ADD`, `MIN`, `MAX`, `INC`, `DEC`, `AND`, `OR`, `XOR`) that combines the
-      source data in shared memory with the destination data in global memory. The override
-      variant is similar to the `cp.async.bulk.tensor.global.shared.cta.override` op described above.
+      operation that combines the source data in shared memory with the
+      destination data in global memory. The override variant is similar to
+      the `cp.async.bulk.tensor.global.shared.cta.override` op described above.
 
       The optional `l2CacheHint` specifies a cache-eviction policy for the access.
 

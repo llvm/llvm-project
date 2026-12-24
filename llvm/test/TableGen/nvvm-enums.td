@@ -51,12 +51,13 @@ include "llvm/IR/NVVMEnums.td"
 
 // The shared enum is available without LLVM_ENUMS_GEN, in encoding order.
 // RECORDS-LABEL: def TMAReductionOp {
-// RECORDS-NEXT: list<LLVMEnumCase> Cases = [NVVMTMARedOpAdd, NVVMTMARedOpMin,
+// RECORDS-NEXT: string Summary = "Element-wise reduction operation";
+// RECORDS:      list<LLVMEnumCase> Cases = [NVVMTMARedOpAdd, NVVMTMARedOpMin,
 // RECORDS-SAME: NVVMTMARedOpMax, NVVMTMARedOpInc, NVVMTMARedOpDec,
 // RECORDS-SAME: NVVMTMARedOpAnd, NVVMTMARedOpOr, NVVMTMARedOpXor];
 
 // A case defined after the enum would be missing in TMAReductionOp.Cases.
 #ifdef LATE_CASE
-def NVVMTMARedOpLate : NVVMTMARedOpCase<"LATE", 8>;
+def NVVMTMARedOpLate : NVVMTMARedOpCase<"LATE", 8, "Too late.">;
 #endif
 // LATE-CASE: error: assertion failed: TMA reduction cases must be defined before TMAReductionOp
