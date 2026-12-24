@@ -700,8 +700,13 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   // Vector compares need vector support for the FP element type.
   LegalityPredicate FCmpVecPred = [=, &ST](const LegalityQuery &Query) {
-    LLT EltTy = Query.Types[1].getElementType();
+    LLT VecTy = Query.Types[1];
+    LLT EltTy = VecTy.getElementType();
+    // With only Zvfhmin, f16 is compared in f32, so the f32 vector must be
+    // legal.
     return (EltTy == f16 && ST.hasVInstructionsF16()) ||
+           (EltTy == f16 && ST.hasVInstructionsF16Minimal() &&
+            VecTy.getElementCount().getKnownMinValue() <= 16) ||
            (EltTy == f32 && ST.hasVInstructionsF32()) ||
            (EltTy == f64 && ST.hasVInstructionsF64());
   };
@@ -1939,6 +1944,18 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
   Register RHS = Cmp.getRHSReg();
   LLT MaskTy = MIB.getMRI()->getType(Dst);
   uint32_t Flags = MI.getFlags();
+
+  // With only Zvfhmin, compare f16 vectors in f32. That compare is legalized
+  // again.
+  LLT SrcTy = MIB.getMRI()->getType(LHS);
+  if (SrcTy.getElementType() == LLT::float16() && !STI.hasVInstructionsF16()) {
+    LLT F32Ty = SrcTy.changeElementType(LLT::float32());
+    auto R = MIB.buildFPExt(F32Ty, RHS);
+    auto L = MIB.buildFPExt(F32Ty, LHS);
+    MIB.buildFCmp(Pred, Dst, L, R, Flags);
+    MI.eraseFromParent();
+    return true;
+  }
 
   switch (Pred) {
   case CmpInst::FCMP_OEQ:
