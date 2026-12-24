@@ -5,13 +5,7 @@
 define <8 x float> @fmaxa_v8f32(<8 x float> %a, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmaxa_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr2, $xr3
-; CHECK-NEXT:    xvfmax.s $xr5, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -25,29 +19,10 @@ entry:
 }
 
 define <4 x double> @fmaxa_v4f64(<4 x double> %a, <4 x double> %b) nounwind {
-; LA32-LABEL: fmaxa_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI1_0)
-; LA32-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI1_0)
-; LA32-NEXT:    xvand.v $xr3, $xr0, $xr2
-; LA32-NEXT:    xvand.v $xr2, $xr1, $xr2
-; LA32-NEXT:    xvfcmp.clt.d $xr4, $xr3, $xr2
-; LA32-NEXT:    xvfmax.d $xr5, $xr0, $xr1
-; LA32-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA32-NEXT:    xvfcmp.clt.d $xr2, $xr2, $xr3
-; LA32-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmaxa_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitclri.d $xr2, $xr0, 63
-; LA64-NEXT:    xvbitclri.d $xr3, $xr1, 63
-; LA64-NEXT:    xvfcmp.clt.d $xr4, $xr2, $xr3
-; LA64-NEXT:    xvfmax.d $xr5, $xr0, $xr1
-; LA64-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA64-NEXT:    xvfcmp.clt.d $xr2, $xr3, $xr2
-; LA64-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmaxa_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvfmaxa.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %abs.a = call <4 x double> @llvm.fabs.v4f64(<4 x double> %a)
   %abs.b = call <4 x double> @llvm.fabs.v4f64(<4 x double> %b)
@@ -62,13 +37,7 @@ entry:
 define <8 x float> @fmina_v8f32(<8 x float> %a, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmina_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr3, $xr2
-; CHECK-NEXT:    xvfmin.s $xr5, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmina.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -82,29 +51,10 @@ entry:
 }
 
 define <4 x double> @fmina_v4f64(<4 x double> %a, <4 x double> %b) nounwind {
-; LA32-LABEL: fmina_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI3_0)
-; LA32-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI3_0)
-; LA32-NEXT:    xvand.v $xr3, $xr0, $xr2
-; LA32-NEXT:    xvand.v $xr2, $xr1, $xr2
-; LA32-NEXT:    xvfcmp.clt.d $xr4, $xr2, $xr3
-; LA32-NEXT:    xvfmin.d $xr5, $xr0, $xr1
-; LA32-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA32-NEXT:    xvfcmp.clt.d $xr2, $xr3, $xr2
-; LA32-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmina_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitclri.d $xr2, $xr0, 63
-; LA64-NEXT:    xvbitclri.d $xr3, $xr1, 63
-; LA64-NEXT:    xvfcmp.clt.d $xr4, $xr3, $xr2
-; LA64-NEXT:    xvfmin.d $xr5, $xr0, $xr1
-; LA64-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA64-NEXT:    xvfcmp.clt.d $xr2, $xr2, $xr3
-; LA64-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmina_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvfmina.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %abs.a = call <4 x double> @llvm.fabs.v4f64(<4 x double> %a)
   %abs.b = call <4 x double> @llvm.fabs.v4f64(<4 x double> %b)
@@ -120,13 +70,7 @@ entry:
 define <8 x float> @fmaxa_swapped_v8f32(<8 x float> %a, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmaxa_swapped_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr2, $xr3
-; CHECK-NEXT:    xvfmax.s $xr5, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr1, $xr0
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -142,13 +86,7 @@ entry:
 define <8 x float> @fmina_swapped_v8f32(<8 x float> %a, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmina_swapped_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr3, $xr2
-; CHECK-NEXT:    xvfmin.s $xr5, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmina.s $xr0, $xr1, $xr0
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -165,13 +103,7 @@ entry:
 define <8 x float> @fmaxa_nnan_v8f32(<8 x float> %a, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmaxa_nnan_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr2, $xr3
-; CHECK-NEXT:    xvfmax.s $xr5, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -188,20 +120,8 @@ entry:
 define <16 x float> @fmaxa_v16f32(<16 x float> %a, <16 x float> %b) nounwind {
 ; CHECK-LABEL: fmaxa_v16f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr4, $xr1, 31
-; CHECK-NEXT:    xvbitclri.w $xr5, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr6, $xr3, 31
-; CHECK-NEXT:    xvbitclri.w $xr7, $xr2, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr8, $xr5, $xr7
-; CHECK-NEXT:    xvfcmp.clt.s $xr9, $xr4, $xr6
-; CHECK-NEXT:    xvfmax.s $xr10, $xr0, $xr2
-; CHECK-NEXT:    xvfmax.s $xr11, $xr1, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr3, $xr11, $xr3, $xr9
-; CHECK-NEXT:    xvbitsel.v $xr2, $xr10, $xr2, $xr8
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr6, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr7, $xr5
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr5
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr3, $xr1, $xr4
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr1, $xr1, $xr3
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <16 x float> @llvm.fabs.v16f32(<16 x float> %a)
@@ -309,13 +229,8 @@ entry:
 define <8 x float> @fmaxa_const_v8f32(<8 x float> %a) nounwind {
 ; CHECK-LABEL: fmaxa_const_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
-; CHECK-NEXT:    xvldi $xr2, -1424
-; CHECK-NEXT:    xvfmax.s $xr3, $xr0, $xr2
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr1, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr3, $xr3, $xr2, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr1, $xr2, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr3, $xr0, $xr1
+; CHECK-NEXT:    xvldi $xr1, -1424
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -330,14 +245,8 @@ entry:
 define <8 x float> @fmina_negative_const_v8f32(<8 x float> %a) nounwind {
 ; CHECK-LABEL: fmina_negative_const_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
-; CHECK-NEXT:    xvldi $xr2, -3136
-; CHECK-NEXT:    xvfmin.s $xr3, $xr0, $xr2
-; CHECK-NEXT:    xvldi $xr4, -3264
-; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr4, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
-; CHECK-NEXT:    xvfcmp.clt.s $xr1, $xr1, $xr4
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
+; CHECK-NEXT:    xvldi $xr1, -3136
+; CHECK-NEXT:    xvfmina.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -350,31 +259,11 @@ entry:
 }
 
 define <4 x double> @fmaxa_negative_const_v4f64(<4 x double> %a) nounwind {
-; LA32-LABEL: fmaxa_negative_const_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI14_0)
-; LA32-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI14_0)
-; LA32-NEXT:    xvand.v $xr1, $xr0, $xr1
-; LA32-NEXT:    xvldi $xr2, -896
-; LA32-NEXT:    xvfmax.d $xr3, $xr0, $xr2
-; LA32-NEXT:    xvldi $xr4, -1024
-; LA32-NEXT:    xvfcmp.clt.d $xr5, $xr1, $xr4
-; LA32-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
-; LA32-NEXT:    xvfcmp.clt.d $xr1, $xr4, $xr1
-; LA32-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmaxa_negative_const_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitclri.d $xr1, $xr0, 63
-; LA64-NEXT:    xvldi $xr2, -896
-; LA64-NEXT:    xvfmax.d $xr3, $xr0, $xr2
-; LA64-NEXT:    xvldi $xr4, -1024
-; LA64-NEXT:    xvfcmp.clt.d $xr5, $xr1, $xr4
-; LA64-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
-; LA64-NEXT:    xvfcmp.clt.d $xr1, $xr4, $xr1
-; LA64-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmaxa_negative_const_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvldi $xr1, -896
+; CHECK-NEXT:    xvfmaxa.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %abs.a = call <4 x double> @llvm.fabs.v4f64(<4 x double> %a)
   %m = call <4 x double> @llvm.maxnum.v4f64(<4 x double> %a, <4 x double> <double -2.0, double -2.0, double -2.0, double -2.0>)
@@ -386,29 +275,11 @@ entry:
 }
 
 define <4 x double> @fmina_const_v4f64(<4 x double> %a) nounwind {
-; LA32-LABEL: fmina_const_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI15_0)
-; LA32-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI15_0)
-; LA32-NEXT:    xvand.v $xr1, $xr0, $xr1
-; LA32-NEXT:    xvldi $xr2, -912
-; LA32-NEXT:    xvfmin.d $xr3, $xr0, $xr2
-; LA32-NEXT:    xvfcmp.clt.d $xr4, $xr2, $xr1
-; LA32-NEXT:    xvbitsel.v $xr3, $xr3, $xr2, $xr4
-; LA32-NEXT:    xvfcmp.clt.d $xr1, $xr1, $xr2
-; LA32-NEXT:    xvbitsel.v $xr0, $xr3, $xr0, $xr1
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmina_const_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitclri.d $xr1, $xr0, 63
-; LA64-NEXT:    xvldi $xr2, -912
-; LA64-NEXT:    xvfmin.d $xr3, $xr0, $xr2
-; LA64-NEXT:    xvfcmp.clt.d $xr4, $xr2, $xr1
-; LA64-NEXT:    xvbitsel.v $xr3, $xr3, $xr2, $xr4
-; LA64-NEXT:    xvfcmp.clt.d $xr1, $xr1, $xr2
-; LA64-NEXT:    xvbitsel.v $xr0, $xr3, $xr0, $xr1
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmina_const_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvldi $xr1, -912
+; CHECK-NEXT:    xvfmina.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %abs.a = call <4 x double> @llvm.fabs.v4f64(<4 x double> %a)
   %m = call <4 x double> @llvm.minnum.v4f64(<4 x double> %a, <4 x double> <double 1.0, double 1.0, double 1.0, double 1.0>)
@@ -424,14 +295,7 @@ define <8 x float> @fmaxa_nonsplat_const_v8f32(<8 x float> %a) nounwind {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI16_0)
 ; CHECK-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI16_0)
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI16_1)
-; CHECK-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI16_1)
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
-; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
-; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr5
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -446,14 +310,8 @@ entry:
 define <8 x float> @fmaxa_const_first_v8f32(<8 x float> %a) nounwind {
 ; CHECK-LABEL: fmaxa_const_first_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
-; CHECK-NEXT:    xvldi $xr2, -3136
-; CHECK-NEXT:    xvfmax.s $xr3, $xr0, $xr2
-; CHECK-NEXT:    xvldi $xr4, -3264
-; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr4, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr3, $xr0, $xr5
-; CHECK-NEXT:    xvfcmp.clt.s $xr1, $xr1, $xr4
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr0, $xr2, $xr1
+; CHECK-NEXT:    xvldi $xr1, -3136
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
@@ -517,14 +375,8 @@ entry:
 define <8 x float> @fmaxa_fneg_v8f32(<8 x float> %x, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmaxa_fneg_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitrevi.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr0, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr0, $xr3
-; CHECK-NEXT:    xvfmax.s $xr5, $xr2, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr0, $xr3, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr2, $xr0
+; CHECK-NEXT:    xvbitrevi.w $xr0, $xr0, 31
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %a = fneg <8 x float> %x
@@ -539,31 +391,11 @@ entry:
 }
 
 define <4 x double> @fmina_fneg_v4f64(<4 x double> %x, <4 x double> %b) nounwind {
-; LA32-LABEL: fmina_fneg_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI21_0)
-; LA32-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI21_0)
-; LA32-NEXT:    xvbitrevi.d $xr3, $xr0, 63
-; LA32-NEXT:    xvand.v $xr0, $xr0, $xr2
-; LA32-NEXT:    xvand.v $xr2, $xr1, $xr2
-; LA32-NEXT:    xvfcmp.clt.d $xr4, $xr2, $xr0
-; LA32-NEXT:    xvfmin.d $xr5, $xr3, $xr1
-; LA32-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA32-NEXT:    xvfcmp.clt.d $xr0, $xr0, $xr2
-; LA32-NEXT:    xvbitsel.v $xr0, $xr1, $xr3, $xr0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmina_fneg_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitrevi.d $xr2, $xr0, 63
-; LA64-NEXT:    xvbitclri.d $xr0, $xr0, 63
-; LA64-NEXT:    xvbitclri.d $xr3, $xr1, 63
-; LA64-NEXT:    xvfcmp.clt.d $xr4, $xr3, $xr0
-; LA64-NEXT:    xvfmin.d $xr5, $xr2, $xr1
-; LA64-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA64-NEXT:    xvfcmp.clt.d $xr0, $xr0, $xr3
-; LA64-NEXT:    xvbitsel.v $xr0, $xr1, $xr2, $xr0
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmina_fneg_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitrevi.d $xr0, $xr0, 63
+; CHECK-NEXT:    xvfmina.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %a = fneg <4 x double> %x
   %abs.x = call <4 x double> @llvm.fabs.v4f64(<4 x double> %x)
@@ -579,14 +411,8 @@ entry:
 define <8 x float> @fmina_fneg_second_v8f32(<8 x float> %a, <8 x float> %x) nounwind {
 ; CHECK-LABEL: fmina_fneg_second_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitrevi.w $xr2, $xr1, 31
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr1, $xr3
-; CHECK-NEXT:    xvfmin.s $xr5, $xr0, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr2, $xr5, $xr2, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr1, $xr3, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
+; CHECK-NEXT:    xvbitrevi.w $xr1, $xr1, 31
+; CHECK-NEXT:    xvfmina.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %b = fneg <8 x float> %x
@@ -603,15 +429,9 @@ entry:
 define <8 x float> @fmaxa_fneg_both_v8f32(<8 x float> %x, <8 x float> %y) nounwind {
 ; CHECK-LABEL: fmaxa_fneg_both_v8f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitrevi.w $xr2, $xr0, 31
-; CHECK-NEXT:    xvbitrevi.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvbitclri.w $xr0, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr0, $xr1
-; CHECK-NEXT:    xvfmax.s $xr5, $xr2, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr3, $xr5, $xr3, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr0, $xr1, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr3, $xr2, $xr0
+; CHECK-NEXT:    xvbitrevi.w $xr0, $xr0, 31
+; CHECK-NEXT:    xvbitrevi.w $xr1, $xr1, 31
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %a = fneg <8 x float> %x
@@ -627,33 +447,12 @@ entry:
 }
 
 define <4 x double> @fmina_fneg_both_v4f64(<4 x double> %x, <4 x double> %y) nounwind {
-; LA32-LABEL: fmina_fneg_both_v4f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI24_0)
-; LA32-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI24_0)
-; LA32-NEXT:    xvbitrevi.d $xr3, $xr0, 63
-; LA32-NEXT:    xvbitrevi.d $xr4, $xr1, 63
-; LA32-NEXT:    xvand.v $xr0, $xr0, $xr2
-; LA32-NEXT:    xvand.v $xr1, $xr1, $xr2
-; LA32-NEXT:    xvfcmp.clt.d $xr2, $xr1, $xr0
-; LA32-NEXT:    xvfmin.d $xr5, $xr3, $xr4
-; LA32-NEXT:    xvbitsel.v $xr2, $xr5, $xr4, $xr2
-; LA32-NEXT:    xvfcmp.clt.d $xr0, $xr0, $xr1
-; LA32-NEXT:    xvbitsel.v $xr0, $xr2, $xr3, $xr0
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmina_fneg_both_v4f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitrevi.d $xr2, $xr0, 63
-; LA64-NEXT:    xvbitrevi.d $xr3, $xr1, 63
-; LA64-NEXT:    xvbitclri.d $xr0, $xr0, 63
-; LA64-NEXT:    xvbitclri.d $xr1, $xr1, 63
-; LA64-NEXT:    xvfcmp.clt.d $xr4, $xr1, $xr0
-; LA64-NEXT:    xvfmin.d $xr5, $xr2, $xr3
-; LA64-NEXT:    xvbitsel.v $xr3, $xr5, $xr3, $xr4
-; LA64-NEXT:    xvfcmp.clt.d $xr0, $xr0, $xr1
-; LA64-NEXT:    xvbitsel.v $xr0, $xr3, $xr2, $xr0
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmina_fneg_both_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvbitrevi.d $xr0, $xr0, 63
+; CHECK-NEXT:    xvbitrevi.d $xr1, $xr1, 63
+; CHECK-NEXT:    xvfmina.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %a = fneg <4 x double> %x
   %b = fneg <4 x double> %y
@@ -673,13 +472,8 @@ define <8 x float> @fmaxa_copysign_v8f32(<8 x float> %x, <8 x float> %b, <8 x fl
 ; CHECK-NEXT:    xvldi $xr3, -3200
 ; CHECK-NEXT:    xvand.v $xr2, $xr2, $xr3
 ; CHECK-NEXT:    xvbitclri.w $xr0, $xr0, 31
-; CHECK-NEXT:    xvor.v $xr2, $xr0, $xr2
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr0, $xr3
-; CHECK-NEXT:    xvfmax.s $xr5, $xr2, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr0, $xr3, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr2, $xr0
+; CHECK-NEXT:    xvor.v $xr0, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %a = call <8 x float> @llvm.copysign.v8f32(<8 x float> %x, <8 x float> %s)
@@ -702,13 +496,8 @@ define <4 x double> @fmina_copysign_v4f64(<4 x double> %x, <4 x double> %b, <4 x
 ; LA32-NEXT:    xvld $xr4, $a0, %pc_lo12(.LCPI26_1)
 ; LA32-NEXT:    xvand.v $xr2, $xr2, $xr3
 ; LA32-NEXT:    xvand.v $xr0, $xr0, $xr4
-; LA32-NEXT:    xvor.v $xr2, $xr0, $xr2
-; LA32-NEXT:    xvand.v $xr3, $xr1, $xr4
-; LA32-NEXT:    xvfcmp.clt.d $xr4, $xr3, $xr0
-; LA32-NEXT:    xvfmin.d $xr5, $xr2, $xr1
-; LA32-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA32-NEXT:    xvfcmp.clt.d $xr0, $xr0, $xr3
-; LA32-NEXT:    xvbitsel.v $xr0, $xr1, $xr2, $xr0
+; LA32-NEXT:    xvor.v $xr0, $xr0, $xr2
+; LA32-NEXT:    xvfmina.d $xr0, $xr0, $xr1
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: fmina_copysign_v4f64:
@@ -717,13 +506,8 @@ define <4 x double> @fmina_copysign_v4f64(<4 x double> %x, <4 x double> %b, <4 x
 ; LA64-NEXT:    xvreplgr2vr.d $xr3, $a0
 ; LA64-NEXT:    xvand.v $xr2, $xr2, $xr3
 ; LA64-NEXT:    xvbitclri.d $xr0, $xr0, 63
-; LA64-NEXT:    xvor.v $xr2, $xr0, $xr2
-; LA64-NEXT:    xvbitclri.d $xr3, $xr1, 63
-; LA64-NEXT:    xvfcmp.clt.d $xr4, $xr3, $xr0
-; LA64-NEXT:    xvfmin.d $xr5, $xr2, $xr1
-; LA64-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; LA64-NEXT:    xvfcmp.clt.d $xr0, $xr0, $xr3
-; LA64-NEXT:    xvbitsel.v $xr0, $xr1, $xr2, $xr0
+; LA64-NEXT:    xvor.v $xr0, $xr0, $xr2
+; LA64-NEXT:    xvfmina.d $xr0, $xr0, $xr1
 ; LA64-NEXT:    ret
 entry:
   %a = call <4 x double> @llvm.copysign.v4f64(<4 x double> %x, <4 x double> %s)
@@ -741,12 +525,7 @@ define <8 x float> @fmaxa_fabs_v8f32(<8 x float> %x, <8 x float> %b) nounwind {
 ; CHECK-LABEL: fmaxa_fabs_v8f32:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    xvbitclri.w $xr0, $xr0, 31
-; CHECK-NEXT:    xvbitclri.w $xr2, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr3, $xr0, $xr2
-; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr3
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr0
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.x = call <8 x float> @llvm.fabs.v8f32(<8 x float> %x)
@@ -765,13 +544,7 @@ define <8 x float> @fmaxa_copysign_const_v8f32(<8 x float> %s, <8 x float> %b) n
 ; CHECK-NEXT:    xvldi $xr2, -3200
 ; CHECK-NEXT:    xvand.v $xr0, $xr0, $xr2
 ; CHECK-NEXT:    xvbitseti.w $xr0, $xr0, 30
-; CHECK-NEXT:    xvldi $xr2, -3264
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr1, 31
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr2, $xr3
-; CHECK-NEXT:    xvfmax.s $xr5, $xr0, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr5, $xr1, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %a = call <8 x float> @llvm.copysign.v8f32(<8 x float> <float 2.0, float 2.0, float 2.0, float 2.0, float 2.0, float 2.0, float 2.0, float 2.0>, <8 x float> %s)
@@ -840,13 +613,8 @@ entry:
 define <6 x float> @fmaxa_const_v6f32(<6 x float> %a) nounwind {
 ; CHECK-LABEL: fmaxa_const_v6f32:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvbitclri.w $xr1, $xr0, 31
-; CHECK-NEXT:    xvldi $xr2, -1424
-; CHECK-NEXT:    xvfmax.s $xr3, $xr0, $xr2
-; CHECK-NEXT:    xvfcmp.clt.s $xr4, $xr1, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr3, $xr3, $xr2, $xr4
-; CHECK-NEXT:    xvfcmp.clt.s $xr1, $xr2, $xr1
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr3, $xr0, $xr1
+; CHECK-NEXT:    xvldi $xr1, -1424
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <6 x float> @llvm.fabs.v6f32(<6 x float> %a)
@@ -863,14 +631,7 @@ define <5 x float> @fmaxa_nonsplat_const_v5f32(<5 x float> %a) nounwind {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI32_0)
 ; CHECK-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI32_0)
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI32_1)
-; CHECK-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI32_1)
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
-; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
-; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr5
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <5 x float> @llvm.fabs.v5f32(<5 x float> %a)
@@ -883,31 +644,11 @@ entry:
 }
 
 define <3 x double> @fmina_negative_const_v3f64(<3 x double> %a) nounwind {
-; LA32-LABEL: fmina_negative_const_v3f64:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI33_0)
-; LA32-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI33_0)
-; LA32-NEXT:    xvand.v $xr1, $xr0, $xr1
-; LA32-NEXT:    xvldi $xr2, -896
-; LA32-NEXT:    xvfmin.d $xr3, $xr0, $xr2
-; LA32-NEXT:    xvldi $xr4, -1024
-; LA32-NEXT:    xvfcmp.clt.d $xr5, $xr4, $xr1
-; LA32-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
-; LA32-NEXT:    xvfcmp.clt.d $xr1, $xr1, $xr4
-; LA32-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: fmina_negative_const_v3f64:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvbitclri.d $xr1, $xr0, 63
-; LA64-NEXT:    xvldi $xr2, -896
-; LA64-NEXT:    xvfmin.d $xr3, $xr0, $xr2
-; LA64-NEXT:    xvldi $xr4, -1024
-; LA64-NEXT:    xvfcmp.clt.d $xr5, $xr4, $xr1
-; LA64-NEXT:    xvbitsel.v $xr2, $xr3, $xr2, $xr5
-; LA64-NEXT:    xvfcmp.clt.d $xr1, $xr1, $xr4
-; LA64-NEXT:    xvbitsel.v $xr0, $xr2, $xr0, $xr1
-; LA64-NEXT:    ret
+; CHECK-LABEL: fmina_negative_const_v3f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvldi $xr1, -896
+; CHECK-NEXT:    xvfmina.d $xr0, $xr0, $xr1
+; CHECK-NEXT:    ret
 entry:
   %abs.a = call <3 x double> @llvm.fabs.v3f64(<3 x double> %a)
   %m = call <3 x double> @llvm.minnum.v3f64(<3 x double> %a, <3 x double> <double -2.0, double -2.0, double -2.0>)
@@ -924,14 +665,7 @@ define <8 x float> @fmaxa_poison_const_v8f32(<8 x float> %a) nounwind {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI34_0)
 ; CHECK-NEXT:    xvld $xr1, $a0, %pc_lo12(.LCPI34_0)
-; CHECK-NEXT:    pcalau12i $a0, %pc_hi20(.LCPI34_1)
-; CHECK-NEXT:    xvld $xr2, $a0, %pc_lo12(.LCPI34_1)
-; CHECK-NEXT:    xvbitclri.w $xr3, $xr0, 31
-; CHECK-NEXT:    xvfmax.s $xr4, $xr0, $xr1
-; CHECK-NEXT:    xvfcmp.clt.s $xr5, $xr3, $xr2
-; CHECK-NEXT:    xvbitsel.v $xr1, $xr4, $xr1, $xr5
-; CHECK-NEXT:    xvfcmp.clt.s $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvbitsel.v $xr0, $xr1, $xr0, $xr2
+; CHECK-NEXT:    xvfmaxa.s $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %abs.a = call <8 x float> @llvm.fabs.v8f32(<8 x float> %a)
