@@ -865,11 +865,11 @@ void RegAllocFastImpl::freePhysReg(MCRegister PhysReg) {
   }
 }
 
-/// Return the cost of spilling clearing out PhysReg and aliases so it is free
-/// for allocation. Returns 0 when PhysReg is free or disabled with all aliases
-/// disabled - it can be allocated directly.
-/// \returns spillImpossible when PhysReg or an alias can't be spilled.
+/// Return the cost of clearing out every unit of PhysReg so it is free for
+/// allocation: 0 when all units are free, spillImpossible when a unit is
+/// pre-assigned, and otherwise the cost of spilling the first virtual register.
 unsigned RegAllocFastImpl::calcSpillCost(MCPhysReg PhysReg) const {
+  unsigned Cost = 0;
   for (MCRegUnit Unit : TRI->regunits(PhysReg)) {
     switch (unsigned VirtReg = getRegUnitState(Unit)) {
     case regFree:
@@ -879,13 +879,18 @@ unsigned RegAllocFastImpl::calcSpillCost(MCPhysReg PhysReg) const {
                         << printReg(PhysReg, TRI) << '\n');
       return spillImpossible;
     default: {
-      bool SureSpill = StackSlotForVirtReg[VirtReg] != -1 ||
-                       findLiveVirtReg(VirtReg)->LiveOut;
-      return SureSpill ? spillClean : spillDirty;
+      // Take the first virtual register's cost, but keep looking: a later unit
+      // may be pre-assigned.
+      if (!Cost) {
+        bool SureSpill = StackSlotForVirtReg[VirtReg] != -1 ||
+                         findLiveVirtReg(VirtReg)->LiveOut;
+        Cost = SureSpill ? spillClean : spillDirty;
+      }
+      break;
     }
     }
   }
-  return 0;
+  return Cost;
 }
 
 void RegAllocFastImpl::assignDanglingDebugValues(MachineInstr &Definition,
