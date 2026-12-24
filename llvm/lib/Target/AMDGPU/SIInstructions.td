@@ -25,6 +25,17 @@ class DivergentSextInreg<ValueType VT> : PatFrag<
   (sext_inreg $src, VT),
   [{ return N->isDivergent(); }]>;
 
+// A divergent build_vector whose low or high element is uniform.
+def DivergentBuildVectorUniformLo : PatFrag<
+  (ops node:$lo, node:$hi),
+  (build_vector $lo, $hi),
+  [{ return N->isDivergent() && !N->getOperand(0)->isDivergent(); }]>;
+
+def DivergentBuildVectorUniformHi : PatFrag<
+  (ops node:$lo, node:$hi),
+  (build_vector $lo, $hi),
+  [{ return N->isDivergent() && !N->getOperand(1)->isDivergent(); }]>;
+
 include "SOPInstructions.td"
 include "VOPInstructions.td"
 include "SMInstructions.td"
@@ -4211,6 +4222,23 @@ def : GCNPat <
   (vecTy (DivergentBinFrag<build_vector> (Ty VGPR_16:$a), (Ty VGPR_16:$b))),
   (REG_SEQUENCE VGPR_32, VGPR_16:$a, lo16, VGPR_16:$b, hi16)
 >;
+
+// A uniform 16-bit value lives in the low 16 bits of a 32-bit SGPR, so it
+// cannot be used as a 16-bit operand of a VGPR_32 REG_SEQUENCE.
+let AddedComplexity = 1 in {
+def : GCNPat <
+  (vecTy (DivergentBuildVectorUniformLo (Ty SReg_32:$a), (Ty VGPR_16:$b))),
+  (REG_SEQUENCE VGPR_32, (Ty (V_MOV_B16_t16_e64 0, SReg_32:$a, 0)), lo16,
+                         VGPR_16:$b, hi16)
+>;
+
+def : GCNPat <
+  (vecTy (DivergentBuildVectorUniformHi (Ty VGPR_16:$a), (Ty SReg_32:$b))),
+  (REG_SEQUENCE VGPR_32, VGPR_16:$a, lo16,
+                         (Ty (V_MOV_B16_t16_e64 0, SReg_32:$b, 0)), hi16)
+>;
+} // End AddedComplexity = 1
+
 def : GCNPat <
   (vecTy (DivergentBinFrag<build_vector> (Ty VGPR_16:$src0), (Ty undef))),
   (lo16_to_vgpr32 $src0)
