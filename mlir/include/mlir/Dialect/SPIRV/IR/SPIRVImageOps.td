@@ -118,6 +118,63 @@ def SPIRV_SampledImageOp : SPIRV_Op<"SampledImage",
 
 // -----
 
+def SPIRV_ImageGatherOp : SPIRV_Op<"ImageGather",
+    [Pure,
+     SPIRV_DimIs<"sampled_image", ["Dim2D", "Cube", "Rect"], SPIRV_SampledImageTransform.result>,
+     SPIRV_MSOperandIs<"sampled_image", ["SingleSampled"], SPIRV_SampledImageTransform.result>,
+     SPIRV_NoneOrElementMatchImage<"result", "sampled_image", SPIRV_SampledImageTransform.result>]> {
+  let summary = "Gather the requested component from four texels.";
+
+  let description = [{
+    The sampled image must be a single-sampled 2D, Cube, or Rect image.
+    Coordinate contains two 32-bit floating-point components for 2D and
+    Rect images or three for Cube images. For arrayed images, the next
+    component selects the array layer.
+
+    Component is a 32-bit integer scalar that selects the same channel from
+    each of the four texels. Values outside the range 0 to 3 give undefined
+    behavior.
+
+    The result is a four-component integer or floating-point vector with
+    one component per texel. Its element type must match the sampled type
+    of the image unless the sampled type is OpTypeVoid.
+
+    #### Example:
+
+    ```mlir
+    %v = spirv.ImageGather %img, %uv, %c : !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>, vector<2xf32>, i32 -> vector<4xf32>
+    ```
+  }];
+
+  let availability = [
+    MinVersion<SPIRV_V_1_0>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[]>,
+    Capability<[SPIRV_C_Shader]>
+  ];
+
+  let arguments = (ins
+    SPIRV_AnySampledImage:$sampled_image,
+    SPIRV_ScalarOrVectorOf<SPIRV_Float32>:$coordinate,
+    AnyI32:$component,
+    OptionalAttr<SPIRV_ImageOperandsAttr>:$image_operands,
+    Variadic<SPIRV_Type>:$operand_arguments
+  );
+
+  let results = (outs
+    AnyTypeOf<[SPIRV_Vec4<SPIRV_Integer>, SPIRV_Vec4<SPIRV_Float>]>:$result
+  );
+
+  let assemblyFormat = [{
+    $sampled_image `,` $coordinate `,` $component custom<ImageOperands>($image_operands)
+    (`,` $operand_arguments^)? attr-dict
+    `:` type($sampled_image) `,` type($coordinate) `,` type($component)
+    (`,` type($operand_arguments)^)? `->` type($result)
+  }];
+}
+
+// -----
+
 def SPIRV_ImageDrefGatherOp : SPIRV_Op<"ImageDrefGather", 
     [Pure,
      SPIRV_DimIs<"sampled_image", ["Dim2D", "Cube", "Rect"], SPIRV_SampledImageTransform.result>,

@@ -1,6 +1,60 @@
 // RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
+// spirv.ImageGather
+//===----------------------------------------------------------------------===//
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  // CHECK: spirv.ImageGather %arg0, %arg1, %arg2
+  %0 = spirv.ImageGather %img, %uv, %component : !img, vector<2xf32>, i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<i32, Cube, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_integer(%img : !img, %xyz : vector<3xf32>, %component : i32) {
+  // CHECK: spirv.ImageGather %arg0, %arg1, %arg2 : {{.*}} -> vector<4xi32>
+  %0 = spirv.ImageGather %img, %xyz, %component : !img, vector<3xf32>, i32 -> vector<4xi32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_invalid_component(%img : !img, %uv : vector<2xf32>, %component : i16) {
+  // expected-error @+1 {{op operand #2 must be 32-bit integer}}
+  %0 = spirv.ImageGather %img, %uv, %component : !img, vector<2xf32>, i16 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Cube, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_short_coordinate(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  // expected-error @+1 {{expected at least 3 coordinate components}}
+  %0 = spirv.ImageGather %img, %uv, %component : !img, vector<2xf32>, i32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+!img = !spirv.sampled_image<!spirv.image<f32, Dim2D, NoDepth, NonArrayed, SingleSampled, NeedSampler, Unknown>>
+
+func.func @gather_wrong_result(%img : !img, %uv : vector<2xf32>, %component : i32) {
+  // expected-error @+1 {{the result component type must match the image sampled type}}
+  %0 = spirv.ImageGather %img, %uv, %component : !img, vector<2xf32>, i32 -> vector<4xi32>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.ImageDrefGather
 //===----------------------------------------------------------------------===//
 
