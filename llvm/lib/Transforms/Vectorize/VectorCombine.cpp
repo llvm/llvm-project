@@ -4680,9 +4680,11 @@ bool VectorCombine::foldShuffleChainsToReduce(Instruction &I) {
 
   RollbackShuffles.release();
   for (const SavedShuffle &S : ModifiedShuffles) {
-    if (S.Op0 != S.SVI->getOperand(0))
+    Value *NewOp0 = S.SVI->getOperand(0);
+    if (S.Op0 != NewOp0)
       Worklist.handleUseCountDecrement(S.Op0);
-    Worklist.handleUseCountDecrement(S.Op1);
+    if (S.Op1 != NewOp0 || S.Op0 == S.Op1)
+      Worklist.handleUseCountDecrement(S.Op1);
     Worklist.pushValue(S.SVI);
   }
 
