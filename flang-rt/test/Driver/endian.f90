@@ -14,6 +14,7 @@ program main
   call test2()
   call test4()
   call test8()
+  call testComplex()
   call testEmptyItem()
   call testReadSwapped()
   print *,'PASS'
@@ -129,4 +130,27 @@ subroutine testReadSwapped()
   close(10)
   if (any(c2 /= c) .or. any(z2 /= z)) error stop 'swapped read'
   if (any(i2(1:6:2) /= i(1:6:2)) .or. any(i2(2:6:2) /= -1)) error stop 'strided read'
+end subroutine
+
+subroutine testComplex()
+  implicit none
+  complex(8) z(2)
+  integer(1) i32(32)
+
+  z = (/ (1.0_8, 2.0_8), (3.0_8, 4.0_8) /)
+
+  open(10,file='test.dat',form='unformatted',access='stream',status='unknown', convert='swap')
+  write(10) z
+  close(10)
+
+  open(10,file='test.dat',form='unformatted',access='stream',status='unknown')
+  read(10) i32
+  close(10)
+
+  ! Each complex(8) value consists of two real(8) components.
+  call SwapEndianness(i32, 32_8, 8_8)
+
+  if (.not. all (z == transfer(i32, z))) then
+    stop
+  endif
 end subroutine
