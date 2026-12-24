@@ -59,13 +59,14 @@ void explicit_maps_references_and_function_args (int a, float b, int (&c)[10], f
 
 // Region 00
 // CK20-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK20-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK20-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK20-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK20-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK20-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK20-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CK20-DAG: store ptr [[RVAR00:%.+]], ptr [[P0]]
 // CK20-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
@@ -80,13 +81,14 @@ void explicit_maps_references_and_function_args (int a, float b, int (&c)[10], f
 
 // Region 01
 // CK20-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK20-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK20-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK20-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK20-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK20-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK20-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CK20-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK20-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 0
@@ -102,13 +104,14 @@ void explicit_maps_references_and_function_args (int a, float b, int (&c)[10], f
 
 // Region 02
 // CK20-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK20-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK20-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK20-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK20-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK20-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK20-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK20-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -125,21 +128,22 @@ void explicit_maps_references_and_function_args (int a, float b, int (&c)[10], f
 //  &d,    &d[2], sizeof(d),        ATTACH
 
 // CK20-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK20-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK20-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK20-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK20-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK20-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK20-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK20-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK20-DAG: store ptr [[RVAR0:%.+]], ptr [[BP0]]
 // CK20-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
 // CK20-DAG: [[RVAR0]] = load ptr, ptr [[VAR0:%[^,]+]]
 // CK20-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[RVAR00:%.+]], i{{.+}} 8
 // CK20-DAG: [[RVAR00]] = load ptr, ptr [[VAR0]]
 
-// CK20-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK20-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK20-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} {{4|8}}
+// CK20-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} {{4|8}}
 // CK20-DAG: store ptr [[VAR0]], ptr [[BP1]]
 // CK20-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 // CK20-DAG: [[SEC1]] = getelementptr {{.*}}ptr [[RVAR1:%.+]], i{{.+}} 8

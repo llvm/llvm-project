@@ -1,19 +1,24 @@
-//===-- Implementation header for asin --------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for asin.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ASIN_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ASIN_H
 
-#include "asin_utils.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/sqrt.h"
 #include "src/__support/macros/config.h"
@@ -43,31 +48,13 @@ LIBC_INLINE double asin(double x) {
       //                             < 2^-54
       //                             < epsilon(1)/2.
       // So the correctly rounded values of asin(x) are:
-      //   = x + sign(x)*eps(x) if rounding mode = FE_TOWARDZERO,
-      //                        or (rounding mode = FE_UPWARD and x is
-      //                        negative),
+      //   = x + sign(x)*eps(x) if (rounding mode = FE_UPWARD and x > 0),
+      //                        or (rounding mode = FE_DOWNWARD and x < 0),
       //   = x otherwise.
-      // To simplify the rounding decision and make it more efficient, we use
-      //   fma(x, 2^-54, x) instead.
-      // Note: to use the formula x + 2^-54*x to decide the correct rounding, we
-      // do need fma(x, 2^-54, x) to prevent underflow caused by 2^-54*x when
-      // |x| < 2^-1022. For targets without FMA instructions, when x is close to
-      // denormal range, we normalize x,
-#if defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS)
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
       return x;
-#elif defined(LIBC_TARGET_CPU_HAS_FMA_DOUBLE)
-      return fputil::multiply_add(x, 0x1.0p-54, x);
 #else
-      if (xbits.abs().uintval() == 0)
-        return x;
-      // Get sign(x) * min_normal.
-      FPBits eps_bits = FPBits::min_normal();
-      eps_bits.set_sign(xbits.sign());
-      double eps = eps_bits.get_val();
-      double normalize_const = (x_exp == 0) ? eps : 0.0;
-      double scaled_normal =
-          fputil::multiply_add(x + normalize_const, 0x1.0p54, eps);
-      return fputil::multiply_sub(scaled_normal, 0x1.0p-54, normalize_const);
+      return fputil::round_small_away_from_zero(x);
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
     }
 

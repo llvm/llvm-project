@@ -32,18 +32,6 @@ using namespace mlir;
 
 namespace {
 
-// Retrieve the RangeAttr if it is specified.
-static xegpu::RangeAttr getRangeSpecAttr(Operation *op) {
-  Operation *parent = op->getParentOfType<scf::IfOp>();
-  while (parent) {
-    if (auto attr = llvm::dyn_cast_if_present<xegpu::RangeAttr>(
-            parent->getDiscardableAttr("sg_id_range")))
-      return attr;
-    parent = parent->getParentOfType<scf::IfOp>();
-  }
-  return {};
-}
-
 static std::pair<SmallVector<int64_t>, int>
 getSgShapeAndCount(ArrayRef<int64_t> shape,
                    xegpu::DistributeLayoutAttr layout) {
@@ -92,7 +80,7 @@ genOffsetsList(ConversionPatternRewriter &rewriter, OpType op,
       gpu::SubgroupIdOp::create(rewriter, loc, /*upper_bound=*/nullptr);
 
   // verify and adjust the sgId if the range specifier is present
-  xegpu::RangeAttr sgIdRange = getRangeSpecAttr(op);
+  xegpu::RangeAttr sgIdRange = xegpu::getEnclosingSgIdRange(op);
   if (sgIdRange) {
     int64_t startOfRange = sgIdRange.getStart().getInt();
     int64_t endOfRange = sgIdRange.getEnd().getInt();

@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03, c++11, c++14
+// REQUIRES: std-at-least-c++17
 
 // UNSUPPORTED: libcpp-has-no-incomplete-pstl
 
@@ -15,138 +15,213 @@
 // template<class ExecutionPolicy, class RandomAccessIterator>
 //   void stable_sort(ExecutionPolicy&& exec,
 //                    RandomAccessIterator first, RandomAccessIterator last);
-//
-// template<class ExecutionPolicy, class RandomAccessIterator, class Compare>
-//   void stable_sort(ExecutionPolicy&& exec,
-//                    RandomAccessIterator first, RandomAccessIterator last,
-//                    Compare comp);
 
 #include <algorithm>
-#include <array>
-#include <atomic>
 #include <cassert>
+#include <cstddef>
 #include <iterator>
+#include <string>
+#include <type_traits>
 #include <vector>
 
 #include "MoveOnly.h"
+#include "constexpr_random.h"
+#include "copy_move_types.h"
+#include "runway_sample.h"
 #include "test_execution_policies.h"
-#include "test_macros.h"
 #include "test_iterators.h"
+#include "test_macros.h"
 #include "type_algorithms.h"
 
 EXECUTION_POLICY_SFINAE_TEST(stable_sort);
 
-static_assert(sfinae_test_stable_sort<int, int*, int*, bool (*)(int)>);
-static_assert(!sfinae_test_stable_sort<std::execution::parallel_policy, int*, int*, bool (*)(int, int)>);
+static_assert(sfinae_test_stable_sort<int, int*, int*>);
+static_assert(!sfinae_test_stable_sort<std::execution::parallel_policy, int*, int*>);
 
+// A value that is ordered by its key only, while equality also takes the original position into account.
 struct OrderedValue {
-  int value;
-  double original_order;
-  bool operator==(const OrderedValue& other) const { return other.value == value; }
+  int key;
+  int order;
 
-  auto operator<(const OrderedValue& rhs) const { return value < rhs.value; }
-  auto operator>(const OrderedValue& rhs) const { return value > rhs.value; }
+  friend bool operator<(const OrderedValue& x, const OrderedValue& y) { return x.key < y.key; }
+  friend bool operator==(const OrderedValue& x, const OrderedValue& y) { return x.key == y.key && x.order == y.order; }
 };
-
-template <class Iter, std::size_t N, class Policy, class ValueT = typename std::iterator_traits<Iter>::value_type>
-void test_one(Policy&& policy, std::array<ValueT, N> input, std::array<ValueT, N> expected) {
-  std::stable_sort(policy, Iter(input.data()), Iter(input.data() + input.size()));
-  assert(input == expected);
-}
 
 template <class Iter>
-struct Test {
-  template <class Policy>
-  void operator()(Policy&& policy) {
-    // Empty sequence.
-    test_one<Iter, 0>(policy, {}, {});
-    // 1-element sequence.
-    test_one<Iter, 1>(policy, {1}, {1});
-    // 2-element sequence.
-    test_one<Iter, 2>(policy, {2, 1}, {1, 2});
-    // 3-element sequence.
-    test_one<Iter, 3>(policy, {2, 1, 3}, {1, 2, 3});
-    // Longer sequence.
-    test_one<Iter, 8>(policy, {2, 1, 3, 6, 8, 4, 11, 5}, {1, 2, 3, 4, 5, 6, 8, 11});
-    // Longer sequence with duplicates.
-    test_one<Iter, 7>(policy, {2, 1, 3, 6, 2, 8, 6}, {1, 2, 2, 3, 6, 6, 8});
-    // All elements are the same.
-    test_one<Iter, 3>(policy, {1, 1, 1}, {1, 1, 1});
-    // Already sorted.
-    test_one<Iter, 5>(policy, {1, 2, 3, 4, 5}, {1, 2, 3, 4, 5});
-    // Reverse-sorted.
-    test_one<Iter, 5>(policy, {5, 4, 3, 2, 1}, {1, 2, 3, 4, 5});
-    // Repeating pattern.
-    test_one<Iter, 6>(policy, {1, 2, 1, 2, 1, 2}, {1, 1, 1, 2, 2, 2});
-
-    { // The sort is stable (equivalent elements remain in the same order).
-      using V        = OrderedValue;
-      using Array    = std::array<V, 20>;
-      Array in       = {V{10, 10.1}, {12, 12.1}, {3, 3.1},   {5, 5.1}, {3, 3.2}, {3, 3.3}, {11, 11.1},
-                        {12, 12.2},  {4, 4.1},   {4, 4.2},   {4, 4.3}, {1, 1.1}, {6, 6.1}, {3, 3.4},
-                        {10, 10.2},  {8, 8.1},   {12, 12.3}, {1, 1.2}, {1, 1.3}, {5, 5.2}};
-      Array expected = {V{1, 1.1},  {1, 1.2},   {1, 1.3},   {3, 3.1},   {3, 3.2},   {3, 3.3},  {3, 3.4},
-                        {4, 4.1},   {4, 4.2},   {4, 4.3},   {5, 5.1},   {5, 5.2},   {6, 6.1},  {8, 8.1},
-                        {10, 10.1}, {10, 10.2}, {11, 11.1}, {12, 12.1}, {12, 12.2}, {12, 12.3}};
-
-      std::stable_sort(policy, in.begin(), in.end());
-      assert(in == expected);
+struct TestInt {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    { // Check the return type
+      int a[] = {1};
+      static_assert(std::is_same_v<decltype(std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)))), void>);
     }
-
-    { // A custom comparator works and is stable.
-      using V     = OrderedValue;
-      using Array = std::array<V, 11>;
-
-      Array in = {
-          V{1, 1.1},
-          {2, 2.1},
-          {2, 2.2},
-          {3, 3.1},
-          {2, 2.3},
-          {3, 3.2},
-          {4, 4.1},
-          {5, 5.1},
-          {2, 2.4},
-          {5, 5.2},
-          {1, 1.2}};
-      Array expected = {
-          V{5, 5.1},
-          {5, 5.2},
-          {4, 4.1},
-          {3, 3.1},
-          {3, 3.2},
-          {2, 2.1},
-          {2, 2.2},
-          {2, 2.3},
-          {2, 2.4},
-          {1, 1.1},
-          {1, 1.2}};
-
-      std::stable_sort(policy, in.begin(), in.end(), std::greater{});
-      assert(in == expected);
+    { // Check empty range
+      int a[]        = {1, 2, 3, 2, 6, 4};
+      int expected[] = {1, 2, 3, 2, 6, 4};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::begin(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check one element
+      int a[]        = {1};
+      int expected[] = {1};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check two elements
+      int a[]        = {2, 1};
+      int expected[] = {1, 2};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check three elements
+      int a[]        = {2, 1, 3};
+      int expected[] = {1, 2, 3};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check some elements
+      int a[]        = {2, 1, 3, 6, 8, 4, 11, 5};
+      int expected[] = {1, 2, 3, 4, 5, 6, 8, 11};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check some elements with duplicates
+      int a[]        = {2, 1, 3, 6, 2, 8, 6};
+      int expected[] = {1, 2, 2, 3, 6, 6, 8};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check already sorted
+      int a[]        = {1, 2, 3, 4, 5};
+      int expected[] = {1, 2, 3, 4, 5};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check reversed
+      int a[]        = {5, 4, 3, 2, 1};
+      int expected[] = {1, 2, 3, 4, 5};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check a repeating pattern
+      int a[]        = {1, 2, 1, 2, 1, 2};
+      int expected[] = {1, 1, 1, 2, 2, 2};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check all equal
+      int a[] = {7, 7, 7, 7, 7};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::all_of(std::begin(a), std::end(a), [](int x) { return x == 7; }));
+    }
+    { // Check all permutations of five elements
+      int sorted[] = {0, 1, 2, 3, 4};
+      int p[]      = {0, 1, 2, 3, 4};
+      do {
+        int a[std::size(p)];
+        std::copy(std::begin(p), std::end(p), std::begin(a));
+        std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+        assert(std::equal(std::begin(a), std::end(a), std::begin(sorted)));
+      } while (std::next_permutation(std::begin(p), std::end(p)));
+    }
+    { // Check shuffled inputs of sampled sizes
+      int sorted[1073];
+      std::generate(std::begin(sorted), std::end(sorted), [v = 0]() mutable { return v++ / 2; });
+      support::simple_random_generator randomness;
+      runway_sample(std::size(sorted) + 1, [&](std::size_t n) {
+        int a[std::size(sorted)];
+        std::copy(std::begin(sorted), std::begin(sorted) + n, std::begin(a));
+        support::shuffle(std::begin(a), std::begin(a) + n, randomness);
+        std::stable_sort(policy, Iter(std::begin(a)), Iter(std::begin(a) + n));
+        assert(std::equal(std::begin(a), std::begin(a) + n, std::begin(sorted)));
+      });
     }
   }
 };
 
-struct NotDefaultConstructible {
-  NotDefaultConstructible(int i) : i_(i) {}
-
-  int i_;
-
-  friend bool operator==(NotDefaultConstructible lhs, NotDefaultConstructible rhs) {
-    return lhs.i_ == rhs.i_;
+template <class Iter>
+struct TestStability {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    using V = OrderedValue;
+    { // Check that equivalent elements remain in the same order
+      V a[]        = {{10, 0}, {12, 1}, {3, 2},  {5, 3},  {3, 4},   {3, 5},  {11, 6},  {12, 7}, {4, 8},  {4, 9},
+                      {4, 10}, {1, 11}, {6, 12}, {3, 13}, {10, 14}, {8, 15}, {12, 16}, {1, 17}, {1, 18}, {5, 19}};
+      V expected[] = {{1, 11}, {1, 17}, {1, 18}, {3, 2},  {3, 4},  {3, 5},   {3, 13}, {4, 8},  {4, 9},  {4, 10},
+                      {5, 3},  {5, 19}, {6, 12}, {8, 15}, {10, 0}, {10, 14}, {11, 6}, {12, 1}, {12, 7}, {12, 16}};
+      std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+      assert(std::equal(std::begin(a), std::end(a), std::begin(expected)));
+    }
+    { // Check shuffled inputs of sampled sizes with many equivalent elements
+      support::simple_random_generator randomness;
+      V a[1073];
+      runway_sample(std::size(a) + 1, [&](std::size_t n) {
+        for (std::size_t i = 0; i < n; ++i)
+          a[i].key = static_cast<int>(i / 3); // 0, 0, 0, ..., 1, 1, 1, ...
+        support::shuffle(std::begin(a), std::begin(a) + n, randomness);
+        for (std::size_t i = 0; i < n; ++i)
+          a[i].order = static_cast<int>(i); // 0, 1, 2, 3, ...
+        std::stable_sort(policy, Iter(std::begin(a)), Iter(std::begin(a) + n));
+        // Verify that the keys are sorted.
+        for (std::size_t i = 0; i < n; ++i)
+          assert(a[i].key == static_cast<int>(i / 3));
+        // Verify that the original positions of equivalent elements are increasing.
+        assert(std::adjacent_find(std::begin(a), std::begin(a) + n, [](const V& x, const V& y) {
+                 return x.key == y.key && x.order >= y.order;
+               }) == std::begin(a) + n);
+      });
+    }
   }
+};
 
-  friend bool operator<(NotDefaultConstructible lhs, NotDefaultConstructible rhs) {
-    return lhs.i_ < rhs.i_;
+template <class Iter>
+struct TestMoveOnly {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    MoveOnly a[] = {3, 5, 0, 4, 1, 2};
+    std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+    for (std::size_t i = 0; i != std::size(a); ++i)
+      assert(a[i].get() == static_cast<int>(i));
+  }
+};
+
+template <class Iter>
+struct TestNonDefaultConstructible {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    using NDC = NonDefaultConstructible;
+    NDC a[]   = {NDC(3), NDC(5), NDC(0), NDC(4), NDC(1), NDC(2)};
+    std::stable_sort(policy, Iter(std::begin(a)), Iter(std::end(a)));
+    for (std::size_t i = 0; i != std::size(a); ++i)
+      assert(a[i].get() == static_cast<int>(i));
+  }
+};
+
+template <class Iter>
+struct TestString {
+  template <class ExecutionPolicy>
+  void operator()(ExecutionPolicy&& policy) {
+    support::simple_random_generator randomness;
+    for (std::size_t size : {0, 1, 2, 3, 10, 100}) {
+      std::vector<std::string> sorted(size);
+      for (std::size_t i = 0; i < size; ++i) {
+        std::string num = std::to_string(i);
+        sorted[i]       = std::string(32 - num.size(), '0') + num;
+      }
+      std::vector<std::string> a = sorted;
+      support::shuffle(a.begin(), a.end(), randomness);
+      std::stable_sort(policy, Iter(a.data()), Iter(a.data() + size));
+      assert(a == sorted);
+    }
   }
 };
 
 int main(int, char**) {
-  types::for_each(types::concatenate_t<types::random_access_iterator_list<int*>,
-                                       types::random_access_iterator_list<MoveOnly*>,
-                                       types::random_access_iterator_list<NotDefaultConstructible*>>{},
-                  TestIteratorWithPolicies<Test>{});
-
+  types::for_each(types::random_access_iterator_list<int*>{}, TestIteratorWithPolicies<TestInt>{});
+  types::for_each(types::random_access_iterator_list<OrderedValue*>{}, TestIteratorWithPolicies<TestStability>{});
+  types::for_each(types::random_access_iterator_list<MoveOnly*>{}, TestIteratorWithPolicies<TestMoveOnly>{});
+  types::for_each(types::random_access_iterator_list<NonDefaultConstructible*>{},
+                  TestIteratorWithPolicies<TestNonDefaultConstructible>{});
+  types::for_each(types::random_access_iterator_list<std::string*>{}, TestIteratorWithPolicies<TestString>{});
   return 0;
 }

@@ -212,6 +212,17 @@ def FeatureLoongson2F : SubtargetFeature<"loongson2f", "IsLoongson2F", "true",
                                          "Loongson 2F Support",
                                          [FeatureMips3]>;
 
+// The processors with sync have this, and llsc implies it. Without it, fences
+// are only compiler barriers.
+def FeatureSync : SubtargetFeature<"sync", "UseSync", "true",
+                                   "Use sync for fences">;
+
+// The processors with ll, sc and sync have this. It can be given for MIPS I
+// and the R5900 when the kernel emulates them, or removed so they are not used.
+def FeatureLLSC : SubtargetFeature<"llsc", "UseLLSC", "true",
+                                   "Use ll and sc for atomic operations and "
+                                   "sync for fences", [FeatureSync]>;
+
 def FeatureUseTCCInDIV : SubtargetFeature<
                                "use-tcc-in-div",
                                "UseTCCInDIV", "false",
@@ -317,41 +328,42 @@ def ImplI6500
 class Proc<string Name, list<SubtargetFeature> Features>
  : ProcessorModel<Name, MipsGenericModel, Features>;
 
-def : Proc<"generic", [FeatureMips32]>;
+def : Proc<"generic", [FeatureMips32, FeatureLLSC]>;
 def : Proc<"mips1", [FeatureMips1]>;
 def : Proc<"r2000", [FeatureMips1]>;
 def : Proc<"r3000", [FeatureMips1]>;
-def : Proc<"mips2", [FeatureMips2]>;
-def : Proc<"r6000", [FeatureMips2]>;
-def : Proc<"mips32", [FeatureMips32]>;
-def : Proc<"mips32r2", [FeatureMips32r2]>;
-def : Proc<"mips32r3", [FeatureMips32r3]>;
-def : Proc<"mips32r5", [FeatureMips32r5]>;
-def : Proc<"mips32r6", [FeatureMips32r6]>;
+def : Proc<"mips2", [FeatureMips2, FeatureLLSC]>;
+def : Proc<"r6000", [FeatureMips2, FeatureLLSC]>;
+def : Proc<"mips32", [FeatureMips32, FeatureLLSC]>;
+def : Proc<"mips32r2", [FeatureMips32r2, FeatureLLSC]>;
+def : Proc<"mips32r3", [FeatureMips32r3, FeatureLLSC]>;
+def : Proc<"mips32r5", [FeatureMips32r5, FeatureLLSC]>;
+def : Proc<"mips32r6", [FeatureMips32r6, FeatureLLSC]>;
 
-def : Proc<"mips3", [FeatureMips3]>;
-def : Proc<"r4000", [FeatureMips3]>;
-def : Proc<"r4400", [FeatureMips3]>;
-def : Proc<"r4600", [FeatureMips3]>;
-def : Proc<"orion", [FeatureMips3]>;
-def : Proc<"r4700", [FeatureMips3]>;
-def : Proc<"vr4300", [FeatureMips3]>;
-def : Proc<"loongson2e", [FeatureLoongson2E]>;
-def : Proc<"loongson2f", [FeatureLoongson2F]>;
-def : Proc<"mips4", [FeatureMips4]>;
-def : Proc<"mips5", [FeatureMips5]>;
-def : Proc<"mips64", [FeatureMips64]>;
-def : Proc<"mips64r2", [FeatureMips64r2]>;
-def : Proc<"mips64r3", [FeatureMips64r3]>;
-def : Proc<"mips64r5", [FeatureMips64r5]>;
-def : Proc<"mips64r6", [FeatureMips64r6]>;
-def : Proc<"octeon", [FeatureMips64r2, FeatureCnMips]>;
-def : Proc<"octeon+", [FeatureMips64r2, FeatureCnMips, FeatureCnMipsP]>;
-def : ProcessorModel<"p5600", MipsP5600Model, [ImplP5600]>;
-def : Proc<"r5900", [FeatureR5900]>;
-def : ProcessorModel<"i6400", MipsI6400Model, [ImplI6400]>;
-def : ProcessorModel<"i6500", MipsI6400Model, [ImplI6500]>;
-def : Proc<"nanomips", [FeatureNanoMips]>;
+def : Proc<"mips3", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"r4000", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"r4400", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"r4600", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"orion", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"r4700", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"vr4300", [FeatureMips3, FeatureLLSC]>;
+def : Proc<"loongson2e", [FeatureLoongson2E, FeatureLLSC]>;
+def : Proc<"loongson2f", [FeatureLoongson2F, FeatureLLSC]>;
+def : Proc<"mips4", [FeatureMips4, FeatureLLSC]>;
+def : Proc<"mips5", [FeatureMips5, FeatureLLSC]>;
+def : Proc<"mips64", [FeatureMips64, FeatureLLSC]>;
+def : Proc<"mips64r2", [FeatureMips64r2, FeatureLLSC]>;
+def : Proc<"mips64r3", [FeatureMips64r3, FeatureLLSC]>;
+def : Proc<"mips64r5", [FeatureMips64r5, FeatureLLSC]>;
+def : Proc<"mips64r6", [FeatureMips64r6, FeatureLLSC]>;
+def : Proc<"octeon", [FeatureMips64r2, FeatureCnMips, FeatureLLSC]>;
+def : Proc<"octeon+",
+           [FeatureMips64r2, FeatureCnMips, FeatureCnMipsP, FeatureLLSC]>;
+def : ProcessorModel<"p5600", MipsP5600Model, [ImplP5600, FeatureLLSC]>;
+def : Proc<"r5900", [FeatureR5900, FeatureSync]>;
+def : ProcessorModel<"i6400", MipsI6400Model, [ImplI6400, FeatureLLSC]>;
+def : ProcessorModel<"i6500", MipsI6400Model, [ImplI6500, FeatureLLSC]>;
+def : Proc<"nanomips", [FeatureNanoMips, FeatureLLSC]>;
 
 def MipsAsmParser : AsmParser {
   let ShouldEmitMatchRegisterAltNameWithIndex = 1;

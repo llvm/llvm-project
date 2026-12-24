@@ -376,6 +376,13 @@ public:
   /// handling complex eviction chains.
   virtual bool enableSpillageCopyElimination() const { return false; }
 
+  /// Enable peak register pressure tracking in the pre-RA MachineLICM pass.
+  /// The pass then limits hoisting by the highest pressure estimate seen so
+  /// far in each block, not by the estimate at the entry of each block. This
+  /// keeps more instructions in the loop and helps when spills in the loop
+  /// cost more than those instructions.
+  virtual bool enableMachineLICMPeakPressureTracking() const { return false; }
+
   /// Get the list of MacroFusion predicates.
   virtual std::vector<MacroFusionPredTy> getMacroFusions() const { return {}; };
 

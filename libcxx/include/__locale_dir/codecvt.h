@@ -33,7 +33,7 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 // codecvt_base
 
-class _LIBCPP_EXPORTED_FROM_ABI codecvt_base {
+class codecvt_base {
 public:
   _LIBCPP_HIDE_FROM_ABI codecvt_base() {}
   enum result { ok, partial, error, noconv };

@@ -165,6 +165,7 @@ void MCContext::reset() {
   ELFUniquingMap.clear();
   Allocator.Reset();
   Instances.clear();
+  LocalSymbols.clear();
   CompilationDir.clear();
   MainFileName.clear();
   MCDwarfLineTablesCUMap.clear();
@@ -604,14 +605,6 @@ MCContext::createELFRelSection(const Twine &Name, unsigned Type, unsigned Flags,
   return new (ELFAllocator.Allocate()) MCSectionELF(
       SectionName, Type, Flags, EntrySize, Group, true, true, nullptr,
       static_cast<const MCSymbolELF *>(RelInfoSection->getBeginSymbol()));
-}
-
-MCSectionELF *MCContext::getELFNamedSection(const Twine &Prefix,
-                                            StringRef Suffix, unsigned Type,
-                                            unsigned Flags,
-                                            unsigned EntrySize) {
-  return getELFSection(Prefix + "." + Suffix, Type, Flags, EntrySize, Suffix,
-                       /*IsComdat=*/true);
 }
 
 MCSectionELF *MCContext::getELFSection(const Twine &Section, unsigned Type,

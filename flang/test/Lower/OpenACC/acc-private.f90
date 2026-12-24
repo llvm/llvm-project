@@ -4,6 +4,14 @@
 ! RUN: bbc -fopenacc -emit-hlfir %s -o - | FileCheck %s --check-prefix=SECTION
 
 
+! CHECK-LABEL:   acc.firstprivate.recipe @firstprivatization_section_ext1_ref_box_ptr_Uxf64 : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf64>>>> init {
+! CHECK-NOT:       fir.allocmem
+! CHECK:           fir.alloca !fir.array<1xf64>
+
+! CHECK-LABEL:   acc.private.recipe @privatization_section_ext1_box_Uxf64 : !fir.box<!fir.array<?xf64>> init {
+! CHECK-NOT:       fir.allocmem
+! CHECK:           fir.alloca !fir.array<1xf64>
+
 ! CHECK-LABEL:   acc.private.recipe @privatization_ptr_10xf32 : !fir.ptr<!fir.array<10xf32>> init {
 ! CHECK:         ^bb0(%[[VAL_0:.*]]: !fir.ptr<!fir.array<10xf32>>):
 ! CHECK:           %[[ALLOCA_0:.*]] = fir.alloca !fir.array<10xf32> <{bindc_name = "acc.private.init"}> {acc.var_name = #acc.var_name<"<acc.varname.placeholder>">}
@@ -648,5 +656,25 @@ subroutine acc_firstprivate_unalloc_allocatable_section(n)
   !$acc parallel loop firstprivate(a(1:n))
   do i = 1, n
     a(i) = i
+  end do
+end subroutine
+
+! An array element with a non-constant subscript gets a one-element private
+! copy with a static size.
+subroutine acc_private_assumed_element(x, n, i)
+  real(8) :: x(:)
+  integer :: n, i, k
+  !$acc parallel loop private(x(i))
+  do k = 1, n
+    x(i) = 1.0d0
+  end do
+end subroutine
+
+subroutine acc_firstprivate_pointer_element(x, n, i)
+  real(8), pointer :: x(:)
+  integer :: n, i, k
+  !$acc parallel loop firstprivate(x(i))
+  do k = 1, n
+    x(i) = x(i) + 1.0d0
   end do
 end subroutine

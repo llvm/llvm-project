@@ -27,6 +27,7 @@
 #include "sanitizer_common/sanitizer_interface_internal.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_report_decorator.h"
+#include "sanitizer_common/sanitizer_report_receiver.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
 #include "sanitizer_common/sanitizer_symbolizer.h"
 
@@ -121,6 +122,125 @@ bool ParseFrameDescription(const char *frame_descr,
 
 // -------------------- Different kinds of reports ----------------- {{{1
 
+static void NotifyHeapDescription(ReportNotifier& notifier,
+                                  const HeapAddressDescription& h,
+                                  uptr reported_size) {
+  notifier.NotifyAddress(h.addr, reported_size, kReportAddressFault);
+  notifier.NotifyAddress(h.chunk_access.chunk_begin, h.chunk_access.chunk_size,
+                         kReportAddressAllocation);
+  if (h.free_tid != kInvalidTid)
+    notifier.NotifyStack(StackDepotGet(h.free_stack_id),
+                         kReportStackDeallocation, "Freed");
+  notifier.NotifyStack(StackDepotGet(h.alloc_stack_id), kReportStackAllocation,
+                       "Allocated");
+}
+
+static void NotifyAddressDescription(ReportNotifier& notifier,
+                                     const AddressDescription& d,
+                                     uptr reported_size) {
+  if (const HeapAddressDescription* h = d.AsHeap()) {
+    NotifyHeapDescription(notifier, *h, reported_size);
+    return;
+  }
+  notifier.NotifyAddress(d.Address(), reported_size, kReportAddressFault);
+}
+
+// The stack of the offending operation is not sent: it is unwound later, in
+// Print().
+static void NotifyFromErrorDescription(const ErrorDescription& err) {
+  const char* type_str = __asan_get_report_description();
+  ReportNotifier notifier("AddressSanitizer", type_str ? type_str : "unknown");
+  if (!notifier)
+    return;
+  switch (err.kind) {
+    case kErrorKindGeneric:
+      NotifyAddressDescription(notifier, err.Generic.addr_description,
+                               err.Generic.access_size);
+      return;
+    case kErrorKindDeadlySignal:
+      if (err.DeadlySignal.signal.is_memory_access &&
+          err.DeadlySignal.signal.is_true_faulting_addr)
+        notifier.NotifyAddress(err.DeadlySignal.signal.addr, 0,
+                               kReportAddressFault);
+      return;
+    case kErrorKindDoubleFree:
+      NotifyHeapDescription(notifier, err.DoubleFree.addr_description, 0);
+      return;
+    case kErrorKindNewDeleteTypeMismatch:
+      NotifyHeapDescription(notifier,
+                            err.NewDeleteTypeMismatch.addr_description,
+                            err.NewDeleteTypeMismatch.delete_size);
+      return;
+    case kErrorKindFreeSizeMismatch:
+      NotifyHeapDescription(notifier, err.FreeSizeMismatch.addr_description,
+                            err.FreeSizeMismatch.delete_size);
+      return;
+    case kErrorKindFreeNotMalloced:
+      NotifyAddressDescription(notifier, err.FreeNotMalloced.addr_description,
+                               0);
+      return;
+    case kErrorKindAllocTypeMismatch:
+      NotifyAddressDescription(notifier, err.AllocTypeMismatch.addr_description,
+                               0);
+      return;
+    case kErrorKindMallocUsableSizeNotOwned:
+      NotifyAddressDescription(
+          notifier, err.MallocUsableSizeNotOwned.addr_description, 0);
+      return;
+    case kErrorKindSanitizerGetAllocatedSizeNotOwned:
+      NotifyAddressDescription(
+          notifier, err.SanitizerGetAllocatedSizeNotOwned.addr_description, 0);
+      return;
+    case kErrorKindStringFunctionMemoryRangesOverlap:
+      NotifyAddressDescription(
+          notifier, err.StringFunctionMemoryRangesOverlap.addr1_description,
+          err.StringFunctionMemoryRangesOverlap.length1);
+      NotifyAddressDescription(
+          notifier, err.StringFunctionMemoryRangesOverlap.addr2_description,
+          err.StringFunctionMemoryRangesOverlap.length2);
+      return;
+    case kErrorKindStringFunctionSizeOverflow:
+      NotifyAddressDescription(notifier,
+                               err.StringFunctionSizeOverflow.addr_description,
+                               err.StringFunctionSizeOverflow.size);
+      return;
+    case kErrorKindInvalidPointerPair:
+      NotifyAddressDescription(notifier,
+                               err.InvalidPointerPair.addr1_description, 0);
+      NotifyAddressDescription(notifier,
+                               err.InvalidPointerPair.addr2_description, 0);
+      return;
+    case kErrorKindODRViolation:
+      notifier.NotifyAddress(err.ODRViolation.global1.beg,
+                             err.ODRViolation.global1.size,
+                             kReportAddressFault);
+      notifier.NotifyAddress(err.ODRViolation.global2.beg,
+                             err.ODRViolation.global2.size,
+                             kReportAddressFault);
+      if (err.ODRViolation.stack_id1 && err.ODRViolation.stack_id2) {
+        notifier.NotifyStack(StackDepotGet(err.ODRViolation.stack_id1),
+                             kReportStackOther, "global [1] registered at");
+        notifier.NotifyStack(StackDepotGet(err.ODRViolation.stack_id2),
+                             kReportStackOther, "global [2] registered at");
+      }
+      return;
+    case kErrorKindCallocOverflow:
+    case kErrorKindReallocArrayOverflow:
+    case kErrorKindPvallocOverflow:
+    case kErrorKindInvalidAllocationAlignment:
+    case kErrorKindInvalidAlignedAllocAlignment:
+    case kErrorKindInvalidPosixMemalignAlignment:
+    case kErrorKindAllocationSizeTooBig:
+    case kErrorKindRssLimitExceeded:
+    case kErrorKindOutOfMemory:
+    case kErrorKindBadParamsToAnnotateContiguousContainer:
+    case kErrorKindBadParamsToAnnotateDoubleEndedContiguousContainer:
+      return;
+    case kErrorKindInvalid:
+      CHECK(0);
+  }
+}
+
 // Use ScopedInErrorReport to run common actions just before and
 // immediately after printing error report.
 class ScopedInErrorReport {
@@ -169,7 +289,10 @@ class ScopedInErrorReport {
       return;
     }
     ASAN_ON_ERROR();
-    if (current_error_.IsValid()) current_error_.Print();
+    if (current_error_.IsValid()) {
+      NotifyFromErrorDescription(current_error_);
+      current_error_.Print();
+    }
 
     // Make sure the current thread is announced.
     DescribeThread(GetCurrentThread());

@@ -41,9 +41,9 @@ extern "C" __device__ int printf(const char *format, ...);
 // BUFFERED-NEXT:    ret i32 [[PRINTF_RESULT]]
 // BUFFERED:       [[ARGPUSH_BLOCK]]:
 // BUFFERED-NEXT:    store i32 50, ptr addrspace(1) [[PRINTF_ALLOC_FN]], align 4
-// BUFFERED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PRINTF_ALLOC_FN]], i32 4
+// BUFFERED-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PRINTF_ALLOC_FN]], i64 4
 // BUFFERED-NEXT:    store i64 -8840842864239206427, ptr addrspace(1) [[TMP2]], align 8
-// BUFFERED-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[TMP2]], i32 8
+// BUFFERED-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[TMP2]], i64 8
 // BUFFERED-NEXT:    br label %[[END_BLOCK]]
 //
 // BUFFERED-AMDGCNSPIRV-LABEL: define spir_func noundef i32 @_Z4foo1v(
@@ -58,9 +58,9 @@ extern "C" __device__ int printf(const char *format, ...);
 // BUFFERED-AMDGCNSPIRV-NEXT:    ret i32 [[PRINTF_RESULT]]
 // BUFFERED-AMDGCNSPIRV:       [[ARGPUSH_BLOCK]]:
 // BUFFERED-AMDGCNSPIRV-NEXT:    store i32 50, ptr addrspace(1) [[PRINTF_ALLOC_FN]], align 4
-// BUFFERED-AMDGCNSPIRV-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PRINTF_ALLOC_FN]], i32 4
+// BUFFERED-AMDGCNSPIRV-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[PRINTF_ALLOC_FN]], i64 4
 // BUFFERED-AMDGCNSPIRV-NEXT:    store i64 -8840842864239206427, ptr addrspace(1) [[TMP2]], align 8
-// BUFFERED-AMDGCNSPIRV-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[TMP2]], i32 8
+// BUFFERED-AMDGCNSPIRV-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[TMP2]], i64 8
 // BUFFERED-AMDGCNSPIRV-NEXT:    br label %[[END_BLOCK]]
 //
 __device__ int foo1() {

@@ -19,6 +19,7 @@ add_public_tablegen_target(ARCCommonTableGen)
 add_llvm_target(ARCCodeGen
   ARCAsmPrinter.cpp
   ARCBranchFinalize.cpp
+  ARCCodeGenPassBuilder.cpp
   ARCExpandPseudos.cpp
   ARCFrameLowering.cpp
   ARCInstrInfo.cpp
@@ -42,6 +43,7 @@ add_llvm_target(ARCCodeGen
   Core
   MC
   Option
+  Passes
   SelectionDAG
   Support
   Target

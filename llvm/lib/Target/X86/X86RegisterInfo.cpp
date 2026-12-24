@@ -1217,6 +1217,8 @@ static ShapeT getTileShape(Register VirtReg, VirtRegMap *VRM,
   case X86::PTOP4MXHBF8PStrriV:
   case X86::PTOP4MXBF8PStrriV:
   case X86::PTOP4MXBSSPStrriV:
+  case X86::PTOP2PHPStrrV:
+  case X86::PTOP1PStrrV:
   case X86::PTILEMOVCOLtriV:
   case X86::PTILEMOVROWtriV:
   case X86::PTILEMOVCOLtreV:
@@ -1370,4 +1372,12 @@ unsigned X86RegisterInfo::getCSRFirstUseCost(const MachineFunction &MF) const {
 
   // push + pop.
   return 2;
+}
+
+unsigned X86RegisterInfo::getCSRCostScale(const MachineFunction &MF) const {
+  // A push and pop are smaller than the spill or split that would avoid them.
+  if (MF.getFunction().hasOptSize())
+    return 0;
+
+  return 30;
 }
