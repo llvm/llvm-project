@@ -37,5 +37,7 @@
 // RUN: | FileCheck -check-prefix OK %s
 // RUN: %clang -### -x hip --target=x86_64-linux-gnu -nogpulib -nogpuinc --cuda-gpu-arch=gfx1251 -c %s 2>&1 \
 // RUN: | FileCheck -check-prefix OK %s
+// RUN: %clang -### -x hip --target=x86_64-linux-gnu -nogpulib -nogpuinc --cuda-gpu-arch=gfx1260 -c %s 2>&1 \
+// RUN: | FileCheck -check-prefix OK %s
 
 // OK-NOT: error: Unsupported CUDA gpu architecture

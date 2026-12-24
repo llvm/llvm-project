@@ -1197,6 +1197,10 @@ void CIRGenFunction::emitNewArrayInitializer(
             allocType->getAsArrayTypeUnsafe())) {
       elementTy = convertTypeForMem(allocType);
       curPtr = curPtr.withElementType(builder, elementTy);
+      // Explicit initializers step by row, but the cleanup and the trailing
+      // constructor loop both step by base element.
+      beginPtr =
+          beginPtr.withElementType(builder, convertTypeForMem(elementType));
       initListElements *= getContext().getConstantArrayElementCount(cat);
     }
 
@@ -1220,8 +1224,12 @@ void CIRGenFunction::emitNewArrayInitializer(
       // Tell the cleanup that it needs to destroy up to this
       // element.  TODO: some of these stores can be trivially
       // observed to be unnecessary.
-      if (endOfInit.isValid())
-        builder.createStore(loc, curPtr.getPointer(), endOfInit);
+      if (endOfInit.isValid()) {
+        mlir::Value end =
+            curPtr.withElementType(builder, beginPtr.getElementType())
+                .getPointer();
+        builder.createStore(loc, end, endOfInit);
+      }
 
       // FIXME: If the last initializer is an incomplete initializer list for
       // an array, and we have an array filler, we can fold together the two
@@ -1292,9 +1300,8 @@ void CIRGenFunction::emitNewArrayInitializer(
     mlir::Type initType = convertType(cce->getType());
     // Emit a constructor call loop to initialize the remaining elements.
     if (initListElements) {
-      // If the number of elements is a constant, we will have already gotten
-      // the constant op above. Here we use it to get the number of remaining
-      // elements as a new constant.
+      // The explicit initializers have already advanced curPtr. Construct
+      // only the remaining elements, keeping constant bounds folded.
       if (constOp) {
         auto constIntAttr = mlir::cast<cir::IntAttr>(constOp.getValue());
         uint64_t numRemainingElements =
@@ -1311,10 +1318,10 @@ void CIRGenFunction::emitNewArrayInitializer(
         if (!mlir::isa<cir::ArrayType>(initType))
           initType = cir::ArrayType::get(initType, numRemainingElements);
       } else {
-        cgm.errorNYI(e->getSourceRange(),
-                     "emitNewArrayInitializer: numRemainingElements with "
-                     "non-constant count");
-        return;
+        mlir::Location loc = getLoc(e->getSourceRange());
+        mlir::Value initialized =
+            builder.getConstInt(loc, numElements.getType(), initListElements);
+        numElements = builder.createSub(loc, numElements, initialized);
       }
     }
 
@@ -1454,6 +1461,12 @@ struct CallObjectDelete final : EHScopeStack::Cleanup {
 };
 } // namespace
 
+void CIRGenFunction::pushCallObjectDeleteCleanup(
+    const FunctionDecl *operatorDelete, mlir::Value ptr, QualType elementType) {
+  ehStack.pushCleanup<CallObjectDelete>(NormalAndEHCleanup, ptr, operatorDelete,
+                                        elementType);
+}
+
 /// Emit the code for deleting a single object via a destroying operator
 /// delete. If the element type has a non-virtual destructor, Ptr has already
 /// been converted to the type of the parameter of 'operator delete'. Otherwise
@@ -1504,8 +1517,8 @@ static void emitObjectDelete(CIRGenFunction &cgf, const CXXDeleteExpr *de,
   // Make sure that we call delete even if the dtor throws.
   // This doesn't have to a conditional cleanup because we're going
   // to pop it off in a second.
-  cgf.ehStack.pushCleanup<CallObjectDelete>(
-      NormalAndEHCleanup, ptr.getPointer(), operatorDelete, elementType);
+  cgf.pushCallObjectDeleteCleanup(operatorDelete, ptr.getPointer(),
+                                  elementType);
 
   if (dtor) {
     cgf.emitCXXDestructorCall(dtor, Dtor_Complete,

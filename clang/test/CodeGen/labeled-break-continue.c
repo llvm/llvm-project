@@ -182,6 +182,51 @@ void switch_in_while_with_continue() {
   }
 }
 
+// CHECK-LABEL: define {{.*}} void @while_with_case_label_in_switch()
+// CHECK: entry:
+// CHECK:   switch i32 0, label %sw.epilog [
+// CHECK:   i32 0, label %sw.bb
+// CHECK:   ]
+// CHECK: l1:
+// CHECK:   br label %sw.bb
+// CHECK: sw.bb:
+// CHECK:   br label %l2
+// CHECK: l2:
+// CHECK:   br label %while.body
+// CHECK: while.body:
+// CHECK:   br label %while.end
+// CHECK: while.end:
+// CHECK:   br label %sw.epilog
+// CHECK: sw.epilog:
+// CHECK:   ret void
+void while_with_case_label_in_switch() {
+  switch (0) {
+  l1: case 0: l2: while (true) break l1;
+  }
+}
+
+// CHECK-LABEL: define {{.*}} void @while_with_default_label_in_switch()
+// CHECK: entry:
+// CHECK:   switch i32 0, label %sw.default [
+// CHECK:   ]
+// CHECK: l1:
+// CHECK:   br label %sw.default
+// CHECK: sw.default:
+// CHECK:   br label %l2
+// CHECK: l2:
+// CHECK:   br label %while.body
+// CHECK: while.body:
+// CHECK:   br label %while.end
+// CHECK: while.end:
+// CHECK:   br label %sw.epilog
+// CHECK: sw.epilog:
+// CHECK:   ret void
+void while_with_default_label_in_switch() {
+  switch (0) {
+  l1: default: l2: while (true) break l1;
+  }
+}
+
 // CHECK-LABEL: define {{.*}} void @nested_loops()
 // CHECK: entry:
 // CHECK:   br label %l1

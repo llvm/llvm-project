@@ -44,15 +44,14 @@ Error LevelZeroPluginContextTy::deinit() {
 }
 
 Error LevelZeroPluginContextTy::initAllocators() {
-  const auto &Options = static_cast<LevelZeroPluginTy &>(Plugin).getOptions();
   for (auto *D : Devices) {
     auto &L0Device = static_cast<L0DeviceTy &>(*D);
     auto Alloc = std::make_unique<MemAllocatorTy>();
-    if (auto Err = Alloc->initDevicePools(L0Device, Options, ZeContext))
+    if (auto Err = Alloc->initDevicePools(L0Device, ZeContext))
       return Err;
     DeviceAllocators.try_emplace(&L0Device, std::move(Alloc));
   }
-  if (auto Err = HostAllocator.initHostPool(Driver, Options, ZeContext))
+  if (auto Err = HostAllocator.initHostPool(Driver, ZeContext))
     return Err;
   // Host MaxAllocSize = min over devices. The default context has no devices,
   // so each device lowers it from L0DeviceTy::initImpl instead.
@@ -78,8 +77,6 @@ LevelZeroPluginContextTy::allocateImpl(GenericDeviceTy &Device, int64_t Size,
   }
   return Allocator->alloc(Size, Alignment, Kind, /*Offset=*/0,
                           /*UserAlloc=*/true, /*DevMalloc=*/false,
-                          /*MemAdvice=*/
-                          std::numeric_limits<uint32_t>::max(),
                           AllocOptionTy::ALLOC_OPT_NONE);
 }
 
