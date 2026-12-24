@@ -6481,6 +6481,91 @@ TEST_F(OpenMPIRBuilderTest, TargetEnterData) {
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
+// A standalone data construct with dependences is issued in a target task,
+// which is an included task unless the construct has 'nowait'.
+TEST_F(OpenMPIRBuilderTest, TargetEnterDataDepend) {
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  OpenMPIRBuilderConfig Config(false, false, false, false, false, false, false);
+  OMPBuilder.setConfig(Config);
+  F->setName("func");
+  // Build without debug info: the location given to createTargetData does not
+  // reach the runtime call in the task body when the map callback uses another
+  // IRBuilder, as it does here.
+  F->setSubprogram(nullptr);
+  IRBuilder<> Builder(BB);
+  OpenMPIRBuilder::LocationDescription Loc({Builder.saveIP(), DebugLoc()});
+
+  AllocaInst *Val1 =
+      Builder.CreateAlloca(Builder.getInt32Ty(), Builder.getInt64(1));
+  AllocaInst *DepVar =
+      Builder.CreateAlloca(Builder.getInt32Ty(), Builder.getInt64(1));
+
+  IRBuilder<>::InsertPoint AllocaIP(F->getEntryBlock().getFirstInsertionPt());
+
+  llvm::OpenMPIRBuilder::MapInfosTy CombinedInfo;
+  using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
+  auto GenMapInfoCB =
+      [&](InsertPointTy codeGenIP) -> llvm::OpenMPIRBuilder::MapInfosTy & {
+    Builder.restoreIP(codeGenIP);
+    CombinedInfo.BasePointers.emplace_back(Val1);
+    CombinedInfo.Pointers.emplace_back(Val1);
+    CombinedInfo.DevicePointers.emplace_back(
+        llvm::OpenMPIRBuilder::DeviceInfoTy::None);
+    CombinedInfo.Sizes.emplace_back(Builder.getInt64(4));
+    CombinedInfo.Types.emplace_back(llvm::omp::OpenMPOffloadMappingFlags(1));
+    uint32_t Temp;
+    CombinedInfo.Names.emplace_back(
+        OMPBuilder.getOrCreateSrcLocStr("unknown", Temp));
+    return CombinedInfo;
+  };
+
+  auto CustomMapperCB = [&](unsigned int I) { return nullptr; };
+  llvm::OpenMPIRBuilder::TargetDataInfo Info(
+      /*RequiresDevicePointerInfo=*/false,
+      /*SeparateBeginEndCalls=*/true);
+
+  SmallVector<OpenMPIRBuilder::DependData> DDS;
+  DDS.emplace_back(RTLDependenceKindTy::DepInOut, Builder.getInt32Ty(), DepVar);
+  OpenMPIRBuilder::DependenciesInfo Dependencies{std::move(DDS)};
+
+  llvm::omp::RuntimeFunction RTLFunc = OMPRTL___tgt_target_data_begin_mapper;
+  ASSERT_EXPECTED_INIT(
+      OpenMPIRBuilder::InsertPointTy, AfterIP,
+      OMPBuilder.createTargetData(
+          Loc, AllocaIP, Builder.saveIP(), {}, Builder.getInt64(-1),
+          /*IfCond=*/nullptr, Info, GenMapInfoCB, CustomMapperCB, &RTLFunc,
+          /*BodyGenCB=*/nullptr, /*DeviceAddrCB=*/nullptr,
+          /*SrcLocInfo=*/nullptr, Dependencies));
+  Builder.restoreIP(AfterIP);
+  Builder.CreateRetVoid();
+  OMPBuilder.finalize();
+  EXPECT_FALSE(verifyModule(*M, &errs()));
+
+  // The encountering function waits for the dependences and runs the task as
+  // an included task.
+  auto FindCall = [](Function *Fn, StringRef Name) -> CallInst * {
+    for (Instruction &I : instructions(Fn))
+      if (auto *CI = dyn_cast<CallInst>(&I))
+        if (CI->getCalledFunction() &&
+            CI->getCalledFunction()->getName() == Name)
+          return CI;
+    return nullptr;
+  };
+  CallInst *WaitDeps = FindCall(F, "__kmpc_omp_wait_deps");
+  ASSERT_NE(WaitDeps, nullptr);
+  EXPECT_EQ(cast<ConstantInt>(WaitDeps->getArgOperand(2))->getZExtValue(), 1U);
+  EXPECT_NE(FindCall(F, "__kmpc_omp_task_begin_if0"), nullptr);
+  EXPECT_NE(FindCall(F, "__kmpc_omp_task_complete_if0"), nullptr);
+  EXPECT_EQ(FindCall(F, "__kmpc_omp_task_with_deps"), nullptr);
+
+  // The data operation is in the task's outlined function.
+  EXPECT_EQ(FindCall(F, "__tgt_target_data_begin_mapper"), nullptr);
+  Function *Mapper = M->getFunction("__tgt_target_data_begin_mapper");
+  ASSERT_NE(Mapper, nullptr);
+  EXPECT_EQ(Mapper->getNumUses(), 1U);
+}
+
 TEST_F(OpenMPIRBuilderTest, TargetExitData) {
   OpenMPIRBuilder OMPBuilder(*M);
   OMPBuilder.initialize();

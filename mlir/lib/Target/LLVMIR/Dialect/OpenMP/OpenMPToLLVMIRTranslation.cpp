@@ -562,11 +562,6 @@ static LogicalResult checkImplementationStatus(Operation &op) {
     if (op.getKernelType() == omp::TargetExecMode::bare)
       result = todo("ompx_bare");
   };
-  auto checkDepend = [&todo](auto op, LogicalResult &result) {
-    if (!op.getDependVars().empty() || op.getDependKinds() ||
-        !op.getDependIterated().empty() || op.getDependIteratedKinds())
-      result = todo("depend");
-  };
   auto checkExclusive = [&todo](auto op, LogicalResult &result) {
     if (!op.getExclusiveVars().empty())
       result = todo("exclusive");
@@ -822,14 +817,8 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         if (totalBits > 128)
           result = todo("compare for complex types wider than 128 bits");
       })
-      .Case<omp::TargetEnterDataOp, omp::TargetExitDataOp>([&](auto op) {
-        checkDepend(op, result);
-        checkMap(op, result);
-      })
-      .Case([&](omp::TargetUpdateOp op) {
-        checkDepend(op, result);
-        checkMap(op, result);
-      })
+      .Case<omp::TargetEnterDataOp, omp::TargetExitDataOp, omp::TargetUpdateOp>(
+          [&](auto op) { checkMap(op, result); })
       .Case([&](omp::TargetOp op) {
         checkAllocate(op, result);
         checkBare(op, result);
@@ -9702,6 +9691,7 @@ convertOmpTargetData(Operation *op, llvm::IRBuilderBase &builder,
   SmallVector<Value> useDevicePtrVars;
   SmallVector<Value> useDeviceAddrVars;
   llvm::omp::RuntimeFunction RTLFn;
+  llvm::OpenMPIRBuilder::DependenciesInfo dds;
   DataLayout DL = DataLayout(op->getParentOfType<ModuleOp>());
   TargetDirectiveEnumTy targetDirective = getTargetDirectiveEnumTyFromOp(op);
 
@@ -9753,7 +9743,11 @@ convertOmpTargetData(Operation *op, llvm::IRBuilderBase &builder,
                     : llvm::omp::OMPRTL___tgt_target_data_begin_mapper;
             mapVars = enterDataOp.getMapVars();
             info.HasNoWait = enterDataOp.getNowait();
-            return success();
+            return buildDependData(enterDataOp.getDependVars(),
+                                   enterDataOp.getDependKinds(),
+                                   enterDataOp.getDependIterated(),
+                                   enterDataOp.getDependIteratedKinds(),
+                                   builder, moduleTranslation, dds);
           })
           .Case([&](omp::TargetExitDataOp exitDataOp) -> LogicalResult {
             if (failed(checkImplementationStatus(*exitDataOp)))
@@ -9770,7 +9764,11 @@ convertOmpTargetData(Operation *op, llvm::IRBuilderBase &builder,
                         : llvm::omp::OMPRTL___tgt_target_data_end_mapper;
             mapVars = exitDataOp.getMapVars();
             info.HasNoWait = exitDataOp.getNowait();
-            return success();
+            return buildDependData(exitDataOp.getDependVars(),
+                                   exitDataOp.getDependKinds(),
+                                   exitDataOp.getDependIterated(),
+                                   exitDataOp.getDependIteratedKinds(), builder,
+                                   moduleTranslation, dds);
           })
           .Case([&](omp::TargetUpdateOp updateDataOp) -> LogicalResult {
             if (failed(checkImplementationStatus(*updateDataOp)))
@@ -9788,7 +9786,11 @@ convertOmpTargetData(Operation *op, llvm::IRBuilderBase &builder,
                     : llvm::omp::OMPRTL___tgt_target_data_update_mapper;
             mapVars = updateDataOp.getMapVars();
             info.HasNoWait = updateDataOp.getNowait();
-            return success();
+            return buildDependData(updateDataOp.getDependVars(),
+                                   updateDataOp.getDependKinds(),
+                                   updateDataOp.getDependIterated(),
+                                   updateDataOp.getDependIteratedKinds(),
+                                   builder, moduleTranslation, dds);
           })
           .DefaultUnreachable("unexpected operation");
 
@@ -9938,7 +9940,7 @@ convertOmpTargetData(Operation *op, llvm::IRBuilderBase &builder,
         ompLoc, allocaIP, builder.saveIP(), deallocBlocks, deviceID, ifCond,
         info, genMapInfoCB, customMapperCB, &RTLFn,
         /*BodyGenCB=*/nullptr,
-        /*DeviceAddrCB=*/nullptr, srcLocOverride);
+        /*DeviceAddrCB=*/nullptr, srcLocOverride, dds);
   }();
 
   if (failed(handleError(afterIP, *op)))

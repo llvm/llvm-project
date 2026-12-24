@@ -2,52 +2,6 @@
 
 // -----
 
-llvm.func @target_enter_data_iterated_depend(%x: !llvm.ptr) {
-  %one = llvm.mlir.constant(1 : i64) : i64
-  %it = omp.iterator(%i: i64) = (%one to %one step %one) {
-    omp.yield(%x : !llvm.ptr)
-  } -> !omp.iterated<!llvm.ptr>
-  // expected-error@+2 {{Unhandled clause depend in omp.target_enter_data}}
-  // expected-error@+1 {{LLVM Translation failed}}
-  omp.target_enter_data depend(taskdependin -> %it : !omp.iterated<!llvm.ptr>) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
-llvm.func @target_exit_data_iterated_depend(%x: !llvm.ptr) {
-  %one = llvm.mlir.constant(1 : i64) : i64
-  %it = omp.iterator(%i: i64) = (%one to %one step %one) {
-    omp.yield(%x : !llvm.ptr)
-  } -> !omp.iterated<!llvm.ptr>
-  // expected-error@+2 {{Unhandled clause depend in omp.target_exit_data}}
-  // expected-error@+1 {{LLVM Translation failed}}
-  omp.target_exit_data depend(taskdependin -> %it : !omp.iterated<!llvm.ptr>) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
-llvm.func @target_update_iterated_depend(%x: !llvm.ptr) {
-  %one = llvm.mlir.constant(1 : i64) : i64
-  %it = omp.iterator(%i: i64) = (%one to %one step %one) {
-    omp.yield(%x : !llvm.ptr)
-  } -> !omp.iterated<!llvm.ptr>
-  // expected-error@+2 {{Unhandled clause depend in omp.target_update}}
-  // expected-error@+1 {{LLVM Translation failed}}
-  omp.target_update depend(taskdependin -> %it : !omp.iterated<!llvm.ptr>) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
-
 llvm.func @atomic_hint(%v : !llvm.ptr, %x : !llvm.ptr, %expr : i32) {
   // expected-warning@below {{hint clause discarded}}
   omp.atomic.capture hint(uncontended) {
@@ -583,39 +537,6 @@ llvm.func @target_in_reduction_duplicate_map(%x : !llvm.ptr) {
   // expected-error@below {{in_reduction variable on omp.target has multiple matching map_entries entries; the redirect target is ambiguous}}
   // expected-error@below {{LLVM Translation failed for operation: omp.target}}
   omp.target kernel_type(generic) in_reduction(@add_dup_map_f32 %x : !llvm.ptr) map_entries(%m1 -> %arg1, %m2 -> %arg2 : !llvm.ptr, !llvm.ptr) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
-llvm.func @target_enter_data_depend(%x: !llvm.ptr) {
-  // expected-error@below {{not yet implemented: Unhandled clause depend in omp.target_enter_data operation}}
-  // expected-error@below {{LLVM Translation failed for operation: omp.target_enter_data}}
-  omp.target_enter_data depend(taskdependin -> %x : !llvm.ptr) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
-llvm.func @target_exit_data_depend(%x: !llvm.ptr) {
-  // expected-error@below {{not yet implemented: Unhandled clause depend in omp.target_exit_data operation}}
-  // expected-error@below {{LLVM Translation failed for operation: omp.target_exit_data}}
-  omp.target_exit_data depend(taskdependin -> %x : !llvm.ptr) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
-llvm.func @target_update_depend(%x: !llvm.ptr) {
-  // expected-error@below {{not yet implemented: Unhandled clause depend in omp.target_update operation}}
-  // expected-error@below {{LLVM Translation failed for operation: omp.target_update}}
-  omp.target_update depend(taskdependin -> %x : !llvm.ptr) {
     omp.terminator
   }
   llvm.return

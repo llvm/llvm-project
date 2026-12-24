@@ -1,27 +1,31 @@
 ! RUN: split-file %s %t
-! RUN: not %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
+! RUN: %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
 ! RUN:   -fopenmp-targets=amdgcn-amd-amdhsa -o - %t/enter-folded.f90 \
 ! RUN:   2>&1 | FileCheck %s --check-prefix=ENTER
-! RUN: not %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
+! RUN: %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
 ! RUN:   -fopenmp-targets=amdgcn-amd-amdhsa -o - %t/enter-live.f90 \
 ! RUN:   2>&1 | FileCheck %s --check-prefix=ENTER
-! RUN: not %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
+! RUN: %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
 ! RUN:   -fopenmp-targets=amdgcn-amd-amdhsa -o - %t/exit-folded.f90 \
 ! RUN:   2>&1 | FileCheck %s --check-prefix=EXIT
-! RUN: not %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
+! RUN: %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
 ! RUN:   -fopenmp-targets=amdgcn-amd-amdhsa -o - %t/exit-live.f90 \
 ! RUN:   2>&1 | FileCheck %s --check-prefix=EXIT
-! RUN: not %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
+! RUN: %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
 ! RUN:   -fopenmp-targets=amdgcn-amd-amdhsa -o - %t/update-folded.f90 \
 ! RUN:   2>&1 | FileCheck %s --check-prefix=UPDATE
-! RUN: not %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
+! RUN: %flang_fc1 -emit-llvm -O1 -fopenmp -fopenmp-version=52 \
 ! RUN:   -fopenmp-targets=amdgcn-amd-amdhsa -o - %t/update-live.f90 \
 ! RUN:   2>&1 | FileCheck %s --check-prefix=UPDATE
 
-! Valid HLFIR dependences must be rejected at the translation boundary.
-! ENTER: Unhandled clause depend in omp.target_enter_data operation
-! EXIT: Unhandled clause depend in omp.target_exit_data operation
-! UPDATE: Unhandled clause depend in omp.target_update operation
+! Iterated dependences on the standalone target data constructs: without
+! 'nowait', each is an included task that waits for its dependences first.
+! ENTER: call void @__kmpc_omp_wait_deps(ptr {{.*}}, i32 {{.*}}, i32 1,
+! ENTER: call void @__tgt_target_data_begin_mapper(
+! EXIT: call void @__kmpc_omp_wait_deps(ptr {{.*}}, i32 {{.*}}, i32 1,
+! EXIT: call void @__tgt_target_data_end_mapper(
+! UPDATE: call void @__kmpc_omp_wait_deps(ptr {{.*}}, i32 {{.*}}, i32 1,
+! UPDATE: call void @__tgt_target_data_update_mapper(
 
 !--- enter-folded.f90
 subroutine s(a)
