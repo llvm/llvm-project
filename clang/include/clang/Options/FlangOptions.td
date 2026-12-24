@@ -151,6 +151,7 @@ def fbacktrace : Flag<["-"], "fbacktrace">, Group<f_Group>,
 def fno_backtrace : Flag<["-"], "fno-backtrace">, Group<f_Group>,
   HelpText<"Do not print a stack trace on a fatal runtime error or fatal signal">;
 def fconvert_EQ : Joined<["-"], "fconvert=">, Group<f_Group>,
+  Values<"unknown,native,little-endian,big-endian,swap">,
   HelpText<"Set endian conversion of data for unformatted files">;
 def fdefault_double_8 : Flag<["-"],"fdefault-double-8">, Group<f_Group>,
   HelpText<"Set the default double precision kind to an 8 byte wide type">;
