@@ -148,7 +148,7 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithDemangling(
       std::string lookup_name("::");
       lookup_name.append(class_name.data(), class_name.size());
 
-      type_info.SetName(class_name);
+      type_info.SetName(class_name.str());
       bool any_found = false;
       TypeSP type_sp = LookupTypeByName(
           class_name, vtable_info.symbol->CalculateSymbolContextModule(),

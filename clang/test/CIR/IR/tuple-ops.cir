@@ -1,0 +1,31 @@
+// RUN: cir-opt %s --verify-roundtrip | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!data = !cir.vector<[4] x !s32i, sve_data>
+!pred = !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+!data_tuple = !cir.sve_tuple<!data x 3>
+!pred_tuple = !cir.sve_tuple<!pred x 4>
+
+module {
+  cir.func @data_tuple(%arg0: !data_tuple, %arg1: !data) -> !data {
+    %0 = cir.tuple.insert %arg0[2], %arg1 : !data_tuple
+    %1 = cir.tuple.extract %0[0] : !data_tuple
+    cir.return %1 : !data
+  }
+
+  // CHECK-LABEL: cir.func @data_tuple
+  // CHECK: %[[INS:.*]] = cir.tuple.insert %arg0[2], %arg1 : !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 3>
+  // CHECK: %[[EXT:.*]] = cir.tuple.extract %[[INS]][0] : !cir.sve_tuple<!cir.vector<[4] x !s32i, sve_data> x 3>
+  // CHECK: cir.return %[[EXT]] : !cir.vector<[4] x !s32i, sve_data>
+
+  cir.func @pred_tuple(%arg0: !pred_tuple, %arg1: !pred) -> !pred {
+    %0 = cir.tuple.insert %arg0[3], %arg1 : !pred_tuple
+    %1 = cir.tuple.extract %0[1] : !pred_tuple
+    cir.return %1 : !pred
+  }
+
+  // CHECK-LABEL: cir.func @pred_tuple
+  // CHECK: %[[INS:.*]] = cir.tuple.insert %arg0[3], %arg1 : !cir.sve_tuple<!cir.vector<[16] x !cir.int<u, 1>, sve_predicate> x 4>
+  // CHECK: %[[EXT:.*]] = cir.tuple.extract %[[INS]][1] : !cir.sve_tuple<!cir.vector<[16] x !cir.int<u, 1>, sve_predicate> x 4>
+  // CHECK: cir.return %[[EXT]] : !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+}

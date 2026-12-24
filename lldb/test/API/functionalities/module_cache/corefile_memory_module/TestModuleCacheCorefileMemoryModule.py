@@ -16,8 +16,6 @@ class ModuleCacheCorefileMemoryModuleTestCase(TestBase):
 
     def setUp(self):
         TestBase.setUp(self)
-        # Set the cache path before anything can touch the index cache,
-        # which latches the path on first use.
         self.cache_dir = os.path.join(self.getBuildDir(), "lldb-module-cache")
         self.runCmd(
             'settings set -g symbols.lldb-index-cache.path "%s"' % self.cache_dir

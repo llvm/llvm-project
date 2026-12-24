@@ -137,13 +137,13 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
     multiclass ETOpsRdF1R2G<bits<7> funct7, string opcodestr> {
       def "" : RVInstR<funct7, 0b001, OPC_ET_MEM_PS,
                        (outs FPR256:$rd),
-                       (ins FPR256:$rs1, GPRMemZeroOffset:$rs2),
+                       (ins FPR256:$rs1, BasePtrZeroOffset:$rs2),
                        opcodestr, "$rd, ${rs1}, ${rs2}">;
       def _EX : Pseudo<(outs FPR256:$rd),
-                       (ins FPR256:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [],
+                       (ins FPR256:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [],
                        opcodestr, "$rd, ${rs1}, ${rs2}, $m0">;
       def _PASSTHRU_EX : Pseudo<(outs FPR256:$rd),
-                                (ins FPR256:$in, FPR256:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [],
+                                (ins FPR256:$in, FPR256:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [],
                                   opcodestr, "$rd, ${rs1}, ${rs2}, $m0"> {
         let Constraints = "$rd = $in";
       }
@@ -158,10 +158,10 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
     multiclass ETOpsR3R1R2<bits<7> funct7, bits<3> funct3, string opcodestr> {
       def "" : RVInstET12<funct7, funct3, OPC_ET_MEM_PS,
                           (outs),
-                          (ins FPR256:$rs3, FPR256:$rs1, GPRMemZeroOffset:$rs2),
+                          (ins FPR256:$rs3, FPR256:$rs1, BasePtrZeroOffset:$rs2),
                           opcodestr, "$rs3, ${rs1}, ${rs2}">;
       def _EX : Pseudo<(outs),
-                       (ins FPR256:$rs3, FPR256:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [],
+                       (ins FPR256:$rs3, FPR256:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [],
                        opcodestr, "$rs3, ${rs1}, ${rs2}, $m0">;
     }
 
@@ -548,10 +548,10 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
     multiclass ETOpsRdR1R2G32<bits<7> funct7, string opcodestr> {
       def "" : RVInstR<funct7, 0b001, OPC_ET_MEM_PS,
                        (outs FPR256:$rd),
-                       (ins GPR:$rs1, GPRMemZeroOffset:$rs2),
+                       (ins GPR:$rs1, BasePtrZeroOffset:$rs2),
                        opcodestr, "$rd, ${rs1}, ${rs2}">;
       def _EX : Pseudo<(outs FPR256:$rd),
-                       (ins GPR:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [],
+                       (ins GPR:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [],
                        opcodestr, "$rd, ${rs1}, ${rs2}, m0">;
     }
 
@@ -564,10 +564,10 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
     multiclass ETOpsR3R1R2SC32<bits<7> funct7, string opcodestr> {
       def "" : RVInstET12<funct7, 0b001, OPC_ET_MEM_PS,
                           (outs),
-                          (ins FPR256:$rs3, GPR:$rs1, GPRMemZeroOffset:$rs2),
+                          (ins FPR256:$rs3, GPR:$rs1, BasePtrZeroOffset:$rs2),
                           opcodestr, "$rs3, ${rs1}, ${rs2}">;
      def _EX : Pseudo<(outs),
-                      (ins FPR256:$rs3, GPR:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [],
+                      (ins FPR256:$rs3, GPR:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [],
                       opcodestr, "$rs3, ${rs1}, ${rs2}, $m0">;
     }
 
@@ -624,13 +624,13 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
 
     multiclass ETOpsRdR1R2FG<bits<7> funct7, bits<3> funct3, string opcodestr> {
       def "" : RVInstR<funct7, funct3, OPC_ET_MEM_PS, (outs FPR256:$rd),
-                       (ins FPR256:$rs1, GPRMemZeroOffset:$rs2), opcodestr,
+                       (ins FPR256:$rs1, BasePtrZeroOffset:$rs2), opcodestr,
                        "$rd, ${rs1}, ${rs2}">;
       def _EX : Pseudo<(outs FPR256:$rd),
-                       (ins FPR256:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [], opcodestr,
+                       (ins FPR256:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [], opcodestr,
                        "$rd, ${rs1}, ${rs2}, $m0">;
       def _PASSTHRU_EX : Pseudo<(outs FPR256:$rd),
-                                (ins FPR256:$in, FPR256:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0), [], opcodestr,
+                                (ins FPR256:$in, FPR256:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0), [], opcodestr,
                                 "$rd, ${rs1}, ${rs2}, $m0"> {
         let Constraints = "$rd = $in";
       }
@@ -644,10 +644,10 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
 
     multiclass ETOpsR3R1R2FS<bits<7> funct7, bits<3> funct3, string opcodestr> {
       def "" : RVInstET12<funct7, funct3, OPC_ET_MEM_PS, (outs),
-                          (ins FPR256:$rs3, FPR256:$rs1, GPRMemZeroOffset:$rs2), opcodestr,
+                          (ins FPR256:$rs3, FPR256:$rs1, BasePtrZeroOffset:$rs2), opcodestr,
                           "${rs3}, ${rs1}, ${rs2}">;
       def _EX : Pseudo<(outs),
-                       (ins FPR256:$rs3, FPR256:$rs1, GPRMemZeroOffset:$rs2, MR0:$m0),
+                       (ins FPR256:$rs3, FPR256:$rs1, BasePtrZeroOffset:$rs2, MR0:$m0),
                        [], opcodestr,
                        "${rs3}, ${rs1}, ${rs2}, $m0">;
     }
@@ -698,7 +698,7 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
 
     class ETOpsR2R1<bits<7> funct7, bits<3> funct3, string opcodestr> :
       RVInstR<funct7, funct3, OPC_OP_32, (outs GPR:$rd),
-              (ins GPR:$rs2, GPRMemZeroOffset:$rs1), opcodestr,
+              (ins GPR:$rs2, BasePtrZeroOffset:$rs1), opcodestr,
               "${rd}, ${rs2}, ${rs1}">;
 
     let mayLoad = 1, mayStore = 1 in {
@@ -749,7 +749,7 @@ let DecoderNamespace = "XAIF", Predicates = [HasXAIFET] in {
 
     class ETOpsR1R2S<bits<7> funct7, bits<3> funct3, string opcodestr> :
       RVInstR<funct7, funct3, OPC_OP_32, (outs),
-              (ins GPR:$rs2, GPRMemZeroOffset:$rs1), opcodestr,
+              (ins GPR:$rs2, BasePtrZeroOffset:$rs1), opcodestr,
               "${rs2}, ${rs1}"> {
       let rd = 0;
     }

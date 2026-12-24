@@ -59,6 +59,10 @@ private:
   bool legalizeInsertSubvector(MachineInstr &MI, LegalizerHelper &Helper,
                                MachineIRBuilder &MIB) const;
   bool legalizeExtractVectorElt(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeInsertVectorElt(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeSelect(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeFCmp(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeFPExtTrunc(MachineInstr &MI, MachineIRBuilder &MIB) const;
   bool legalizeLoadStore(MachineInstr &MI, LegalizerHelper &Helper,
                          MachineIRBuilder &MIB) const;
 };

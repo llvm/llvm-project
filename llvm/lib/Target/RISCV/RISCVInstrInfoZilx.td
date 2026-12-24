@@ -23,7 +23,7 @@
 let hasSideEffects = 0, mayLoad = 1, mayStore = 0 in
 class ZilxLoad<bits<5> funct5, bits<3> funct3, string opcodestr>
     : RVInstRAtomic<funct5, /*aq=*/0, /*rl=*/0, funct3, OPC_AMO,
-                    (outs GPR:$rd), (ins GPRMemZeroOffset:$rs2, GPR:$rs1),
+                    (outs GPR:$rd), (ins BasePtrZeroOffset:$rs2, GPR:$rs1),
                     opcodestr, "$rd, $rs2, $rs1">;
 
 //===----------------------------------------------------------------------===//
@@ -99,8 +99,8 @@ def LXSUWWU : ZilxLoad<0b11110, 0b110, "lxsuwwu">,
 // They are parse-only aliases (EmitPriority 0) so the disassembler still prints
 // the underlying `lxsb`/`lxsbu`.
 let Predicates = [HasStdExtZilx] in {
-def : InstAlias<"lxb $rd, $rs2, $rs1",  (LXSB  GPR:$rd, GPRMemZeroOffset:$rs2, GPR:$rs1), 0>;
-def : InstAlias<"lxbu $rd, $rs2, $rs1", (LXSBU GPR:$rd, GPRMemZeroOffset:$rs2, GPR:$rs1), 0>;
+def : InstAlias<"lxb $rd, $rs2, $rs1",  (LXSB  GPR:$rd, BasePtrZeroOffset:$rs2, GPR:$rs1), 0>;
+def : InstAlias<"lxbu $rd, $rs2, $rs1", (LXSBU GPR:$rd, BasePtrZeroOffset:$rs2, GPR:$rs1), 0>;
 }
 
 //===----------------------------------------------------------------------===//
@@ -142,17 +142,17 @@ def AddrRegZextReg3 : AddrRegZextReg<3>;
 // as the index, so the operands are emitted in that order.
 class UnscaledIndexLoadPat<PatFrag LoadOp, RVInst Inst, ValueType vt = XLenVT>
     : Pat<(vt (LoadOp (AddrRegReg0 (XLenVT GPR:$base), (XLenVT GPR:$index)))),
-          (Inst GPRMemZeroOffset:$base, GPR:$index)>;
+          (Inst BasePtrZeroOffset:$base, GPR:$index)>;
 
 class ScaledIndexLoadPat<PatFrag LoadOp, RVInst Inst, int Scale, ValueType vt = XLenVT>
     : Pat<(vt (LoadOp (!cast<AddrRegReg>("AddrRegReg" # Scale)
                       (XLenVT GPR:$base), (XLenVT GPR:$index)))),
-          (Inst GPRMemZeroOffset:$base, GPR:$index)>;
+          (Inst BasePtrZeroOffset:$base, GPR:$index)>;
 
 class ScaledZextIndexLoadPat<PatFrag LoadOp, RVInst Inst, int Scale, ValueType vt = XLenVT>
     : Pat<(vt (LoadOp (!cast<AddrRegZextReg>("AddrRegZextReg" # Scale)
                       (XLenVT GPR:$base), (XLenVT GPR:$index)))),
-          (Inst GPRMemZeroOffset:$base, GPR:$index)>;
+          (Inst BasePtrZeroOffset:$base, GPR:$index)>;
 
 // Patterns
 let Predicates = [HasStdExtZilx] in {

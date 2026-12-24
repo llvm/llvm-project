@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "ICF.h"
-#include "ConcatOutputSection.h"
 #include "Config.h"
 #include "EhFrame.h"
 #include "InputSection.h"
@@ -38,7 +37,7 @@ static uint64_t mix(uint64_t h, uint64_t v) {
 
 class ICF {
 public:
-  ICF(std::vector<ConcatInputSection *> &inputs);
+  ICF(std::vector<ConcatInputSection *> &inputs, uint32_t eqClassBase);
   void run();
 
   using EqualsFn = bool (ICF::*)(const ConcatInputSection *,
@@ -61,13 +60,15 @@ public:
   // segregation algorithm destroys the proper sequence.
   std::vector<ConcatInputSection *> icfInputs;
 
+  const uint32_t eqClassBase;
   unsigned icfPass = 0;
   std::atomic<bool> icfRepeat{false};
   std::atomic<uint64_t> equalsConstantCount{0};
   std::atomic<uint64_t> equalsVariableCount{0};
 };
 
-ICF::ICF(std::vector<ConcatInputSection *> &inputs) {
+ICF::ICF(std::vector<ConcatInputSection *> &inputs, uint32_t eqClassBase)
+    : eqClassBase(eqClassBase) {
   icfInputs.assign(inputs.begin(), inputs.end());
 }
 
@@ -150,6 +151,16 @@ static bool compareData(const ConcatInputSection *ia,
   return bufA == bufB;
 }
 
+static Defined *getDirectCallTarget(const Relocation &r) {
+  if (r.getAddend() || !target->hasAttr(r.type, RelocAttrBits::BRANCH))
+    return nullptr;
+  if (auto *sym = dyn_cast<Symbol *>(r.referent))
+    if (auto *d = dyn_cast<Defined>(sym))
+      if (!d->value && !needsBinding(sym))
+        return d;
+  return nullptr;
+}
+
 // Compare "non-moving" parts of two ConcatInputSections, namely everything
 // except references to other ConcatInputSections.
 bool ICF::equalsConstant(const ConcatInputSection *ia,
@@ -208,13 +219,17 @@ bool ICF::equalsConstant(const ConcatInputSection *ia,
     // Typically, we should not encounter sections marked with `keepUnique` at
     // this point as they would have resulted in different hashes and therefore
     // no need for a full comparison.
-    // However, in `safe_thunks` mode, it's possible for two different
-    // relocations to reference identical `keepUnique` functions that will be
-    // distinguished later via thunks - so we need to handle this case
-    // explicitly.
-    if ((isecA != isecB) && ((isecA->keepUnique && isCodeSection(*isecA)) ||
-                             (isecB->keepUnique && isCodeSection(*isecB))))
-      return false;
+    // However, in thunk modes, two different relocations can reference
+    // identical `keepUnique` functions that will be distinguished later via
+    // thunks, so we need to handle this case explicitly.
+    if (isecA != isecB && ((isecA->keepUnique && isCodeSection(*isecA)) ||
+                           (isecB->keepUnique && isCodeSection(*isecB)))) {
+      // In `relaxed_thunks` mode, we can fold functions with direct calls to
+      // equivalent functions.
+      if (config->icfLevel != ICFLevel::relaxed_thunks ||
+          !getDirectCallTarget(ra) || !getDirectCallTarget(rb))
+        return false;
+    }
 
     if (isecA->parent != isecB->parent)
       return false;
@@ -574,10 +589,10 @@ void ICF::run() {
     });
     std::swap(hashes, nextHashes);
   }
-
-  const bool useSafeThunks = config->icfLevel == ICFLevel::safe_thunks;
+  const bool useThunks = config->icfLevel == ICFLevel::safe_thunks ||
+                         config->icfLevel == ICFLevel::relaxed_thunks;
   // Sort by icfEqClass so that inputs in the same equivalence class are
-  // consecutive. When using safe_thunks, also sort by keepUnique (descending)
+  // consecutive. When using thunks, also sort by keepUnique (descending)
   // within a class. This guarantees that within an equivalence class, the
   // keepUnique inputs are always first. The index in the low bits keeps the
   // order stable.
@@ -588,7 +603,7 @@ void ICF::run() {
     uint32_t h = (hashes[i] ^ hashes[i] >> 32) | (1u << 31);
     icfInputs[i]->icfEqClass[0] = h;
     uint64_t key = uint64_t(h) << 32 | i;
-    if (useSafeThunks && !icfInputs[i]->keepUnique)
+    if (useThunks && !icfInputs[i]->keepUnique)
       key |= 1u << 31;
     keys[i] = key;
   });
@@ -615,26 +630,36 @@ void ICF::run() {
     log("equalsVariable() called " + Twine(equalsVariableCount) + " times");
   }
 
-  // When using safe_thunks, we need to create thunks for all keepUnique
+  // When using thunks, we need to create thunks for all keepUnique
   // functions that can be deduplicated. Since we're creating / adding new
   // InputSections, we can't parallelize this.
-  if (useSafeThunks)
+  if (useThunks)
     forEachClassRange(0, icfInputs.size(), [&](size_t begin, size_t end) {
       applySafeThunksToRange(begin, end);
+    });
+
+  // Replace direct calls to thunks with their function bodies.
+  if (config->icfLevel == ICFLevel::relaxed_thunks)
+    parallelForEach(inputSections, [](ConcatInputSection *isec) {
+      if (!isCodeSection(*isec) || isec->shouldOmitFromOutput())
+        return;
+      for (auto &r : isec->relocs)
+        if (auto *defined = getDirectCallTarget(r))
+          if (defined->identicalCodeFoldingKind == Symbol::ICFFoldKind::Thunk)
+            r.referent = getBodyForThunkFoldedSym(defined);
     });
 
   // Fold sections within equivalence classes
   forEachClass([&](size_t begin, size_t end) {
     if (end - begin < 2)
       return;
-    // For ICF level safe_thunks, replace keepUnique function bodies with
-    // thunks. For all other ICF levels, directly merge the functions.
+    // In thunk modes, replace keepUnique function bodies with thunks.
+    // For all other ICF levels, directly merge the functions.
 
     ConcatInputSection *beginIsec = icfInputs[begin];
     for (size_t i = begin + 1; i < end; ++i) {
       // Skip keepUnique inputs when using safe_thunks (already handled above)
-      if (useSafeThunks && isCodeSection(*beginIsec) &&
-          icfInputs[i]->keepUnique) {
+      if (useThunks && isCodeSection(*beginIsec) && icfInputs[i]->keepUnique) {
         // Assert keepUnique sections are either small or replaced with thunks.
         assert(!icfInputs[i]->live ||
                icfInputs[i]->data.size() <= target->getICFSafeThunkSize());
@@ -664,9 +689,10 @@ void ICF::segregate(size_t begin, size_t end, EqualsFn equals) {
     size_t mid = bound - icfInputs.begin();
 
     // Split [begin, end) into [begin, mid) and [mid, end). We use mid as an
-    // equivalence class ID because every group ends with a unique index.
+    // equivalence class ID because every group ends with a unique index. We
+    // offset by eqClassBase to avoid colliding with ineligible sections.
     for (size_t i = begin; i < mid; ++i)
-      icfInputs[i]->icfEqClass[(icfPass + 1) % 2] = mid;
+      icfInputs[i]->icfEqClass[(icfPass + 1) % 2] = eqClassBase + mid;
 
     // If we created a group, we need to iterate the main loop again.
     if (mid != end)
@@ -747,15 +773,10 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
   // where we have them all accessible as simple vectors, and ICF::run() hashes
   // them.
 
-  // If an InputSection is ineligible for ICF, we give it a unique ID to force
-  // it into an unfoldable singleton equivalence class.  Begin the unique-ID
-  // space at inputSections.size(), so that it will never intersect with
-  // equivalence-class IDs which begin at 0. Since hashes & unique IDs never
-  // coexist with equivalence-class IDs, this is not necessary, but might help
-  // someone keep the numbers straight in case we ever need to debug the
-  // ICF::segregate()
+  // Give each ineligible section a unique ID in both slots. The final ID is
+  // the base for the equivalence classes assigned during refinement.
   std::vector<ConcatInputSection *> foldable;
-  uint64_t icfUniqueID = inputSections.size();
+  uint32_t icfUniqueID = 0;
   // Reset the thunk counter for each run of ICF.
   icfThunkCounter = 0;
   for (ConcatInputSection *isec : inputSections) {
@@ -775,14 +796,15 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
     //     __llvm_addrsig entries that can cover non-address-significant data
     //     symbols in these sections; ld64 coalesces them unconditionally, and
     //     we match that behavior.
-    //   - Under safe_thunks, keepUnique code sections still fold; the
-    //     safe_thunks logic is applied later at merge time based on the
+    //   - In thunk modes, keepUnique code sections still fold; the
+    //     thunk logic is applied later at merge time based on the
     //     keepUnique flag.
     //   - Otherwise, keepUnique sections are not foldable.
-    bool isSafeThunksCode =
-        config->icfLevel == ICFLevel::safe_thunks && isCodeSec;
+    bool isThunkCode = (config->icfLevel == ICFLevel::safe_thunks ||
+                        config->icfLevel == ICFLevel::relaxed_thunks) &&
+                       isCodeSec;
     bool keepUniqueAllowsFolding =
-        !isec->keepUnique || isUnconditionallyCoalescedData || isSafeThunksCode;
+        !isec->keepUnique || isUnconditionallyCoalescedData || isThunkCode;
 
     // FIXME: consider non-code __text sections as foldable?
     bool isFoldable = (!onlyCfStrings || isCfStringSection(*isec)) &&
@@ -808,7 +830,8 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
           foldable.push_back(d->unwindEntry());
     } else {
       // Give a unique ID to everything else.
-      isec->icfEqClass[0] = ++icfUniqueID;
+      isec->icfEqClass[0] = isec->icfEqClass[1] = ++icfUniqueID;
+      assert(icfUniqueID && "icfEqClass overflow");
     }
   }
   // ICF::run() sets the MSB of a foldable section's icfEqClass[0] to keep it
@@ -817,5 +840,6 @@ void macho::foldIdenticalSections(bool onlyCfStrings) {
   // Now that every input section is either in foldable or marked as unique,
   // hash the foldable ones and run the segregation algorithm to detect foldable
   // subsections.
-  ICF(foldable).run();
+  assert(foldable.size() <= UINT32_MAX - icfUniqueID);
+  ICF(foldable, icfUniqueID).run();
 }

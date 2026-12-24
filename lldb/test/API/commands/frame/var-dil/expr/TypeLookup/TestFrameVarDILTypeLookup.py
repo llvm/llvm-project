@@ -11,9 +11,12 @@ from lldbsuite.test import lldbutil
 class TestTypeLookup(TestBase):
     # PDB doesn't support `using` directives.
     @skipIf(debug_info=["pdb"])
+    # dsymutil's parallel linker moves function-local
+    # DW_TAG_imported_module out of the subprogram.
+    @expectedFailureAll(debug_info=["dsym"])
     def test_typelookup(self):
         self.build()
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
@@ -52,6 +55,26 @@ class TestTypeLookup(TestBase):
             "frame variable '(X::Func) 1'",
             error=True,
             substrs=["expected 'eof', got: <'1'"],
+        )
+
+        # Check that identifiers followed by a left parenthesis are not
+        # treated as types and the parser marks them as variables.
+        self.expect(
+            "frame variable '(S + 1)'",
+            error=True,
+            substrs=["use of undeclared identifier 'S'"],
+        )
+        self.expect(
+            "frame variable 'sizeof(S + 1)'",
+            error=True,
+            substrs=["use of undeclared identifier 'S'"],
+        )
+        # Check that builtin types are always looked up, so the parser
+        # expects the closing parenthesis.
+        self.expect(
+            "frame variable 'sizeof(int + 1)'",
+            error=True,
+            substrs=["expected 'r_paren', got: <'+' (plus)>"],
         )
 
         # Check that member field field X doesn't interfere interfere

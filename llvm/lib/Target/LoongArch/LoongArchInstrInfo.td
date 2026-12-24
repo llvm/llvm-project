@@ -146,6 +146,7 @@ def loongarch_bstrpick
 
 // Byte-swapping and bit-reversal
 def loongarch_revb_2h : SDNode<"LoongArchISD::REVB_2H", SDTUnaryOp>;
+def loongarch_revb_4h : SDNode<"LoongArchISD::REVB_4H", SDTUnaryOp>;
 def loongarch_revb_2w : SDNode<"LoongArchISD::REVB_2W", SDTUnaryOp>;
 def loongarch_bitrev_4b : SDNode<"LoongArchISD::BITREV_4B", SDTUnaryOp>;
 def loongarch_bitrev_8b : SDNode<"LoongArchISD::BITREV_8B", SDTUnaryOp>;
@@ -624,7 +625,7 @@ def HI16ForAddu16idAddiPair: SDNodeXForm<imm, [{
 
 def BaseAddr : ComplexPattern<iPTR, 1, "SelectBaseAddr">;
 def AddrConstant : ComplexPattern<iPTR, 2, "SelectAddrConstant">;
-def NonFIBaseAddr : ComplexPattern<iPTR, 1, "selectNonFIBaseAddr">;
+def AddrRegReg : ComplexPattern<iPTR, 2, "selectRegRegAddr">;
 def AddrRegImm : ComplexPattern<iPTR, 2, "SelectAddrRegImm12">;
 
 def fma_nsz : PatFrag<(ops node:$fj, node:$fk, node:$fa),
@@ -2117,6 +2118,7 @@ def : Pat<(bitreverse (bswap GPR:$rj)), (BITREV_4B GPR:$rj)>;
 let Predicates = [IsLA64] in {
 def : Pat<(loongarch_rotr_w (loongarch_revb_2w GPR:$rj), 16),
           (REVB_2H GPR:$rj)>;
+def : Pat<(loongarch_revb_4h GPR:$rj), (REVB_4H GPR:$rj)>;
 def : Pat<(loongarch_revb_2w GPR:$rj), (REVB_2W GPR:$rj)>;
 def : Pat<(bswap GPR:$rj), (REVB_D GPR:$rj)>;
 def : Pat<(loongarch_bitrev_8b GPR:$rj), (BITREV_8B GPR:$rj)>;
@@ -2150,16 +2152,11 @@ defm : LdPat<zextloadi32, LD_WU, i64>;
 defm : LdPat<load, LD_D, i64>;
 } // Predicates = [IsLA64]
 
-// The address of a register-register-addressed load or store.
-def AddRegReg : PatFrag<(ops node:$A, node:$B), (add node:$A, node:$B), [{
-  return isRegRegAddrProfitable(N);
-}]>;
-
 // LA64 register-register-addressed loads
 let Predicates = [IsLA64] in {
 class RegRegLdPat<PatFrag LoadOp, LAInst Inst, ValueType vt>
-  : Pat<(vt (LoadOp (AddRegReg NonFIBaseAddr:$rj, GPR:$rk))),
-        (Inst NonFIBaseAddr:$rj, GPR:$rk)>;
+  : Pat<(vt (LoadOp (AddrRegReg GPR:$rj, GPR:$rk))),
+        (Inst GPR:$rj, GPR:$rk)>;
 
 def : RegRegLdPat<extloadi8, LDX_B, i64>;
 def : RegRegLdPat<sextloadi8, LDX_B, i64>;
@@ -2213,8 +2210,8 @@ def : Pat<(store (i64 GPR:$rd), (AddLike BaseAddr:$rj, simm14_lsl2:$imm14)),
 let Predicates = [IsLA64] in {
 class RegRegStPat<PatFrag StoreOp, LAInst Inst, RegisterClass StTy,
                   ValueType vt>
-  : Pat<(StoreOp (vt StTy:$rd), (AddRegReg NonFIBaseAddr:$rj, GPR:$rk)),
-        (Inst StTy:$rd, NonFIBaseAddr:$rj, GPR:$rk)>;
+  : Pat<(StoreOp (vt StTy:$rd), (AddrRegReg GPR:$rj, GPR:$rk)),
+        (Inst StTy:$rd, GPR:$rj, GPR:$rk)>;
 
 def : RegRegStPat<truncstorei8, STX_B, GPR, i64>;
 def : RegRegStPat<truncstorei16, STX_H, GPR, i64>;
@@ -2401,19 +2398,42 @@ class PseudoCmpXchg
 def PseudoCmpXchg32 : PseudoCmpXchg;
 def PseudoCmpXchg64 : PseudoCmpXchg;
 
-class PseudoCmpXchg128Pat 
-    : Pseudo<(outs GPR:$res_lo, GPR:$res_hi, GPR:$scratch),
-             (ins GPR:$addr, GPR:$cmpval_lo, GPR:$cmpval_hi, 
-                  GPR:$newval_lo, GPR:$newval_hi)> {
-  let Constraints = "@earlyclobber $res_lo,@earlyclobber $res_hi,@earlyclobber $scratch";
+// $res is the value read by VLD and $fcc is set iff it equals $cmpval.
+class PseudoCmpXchg128Pat
+    : Pseudo<(outs LSX128:$res, CFR:$fcc, GPR:$scratch, LSX128:$vtmp),
+             (ins GPR:$addr, LSX128:$cmpval, GPR:$newval_lo,
+                  GPR:$newval_hi)> {
+  let Constraints = "@earlyclobber $res,@earlyclobber $fcc,"
+                    "@earlyclobber $scratch,@earlyclobber $vtmp";
+  let mayLoad = 1;
+  let mayStore = 1;
+  let hasSideEffects = 0;
+  let Size = 44;
+}
+
+def PseudoCmpXchg128 : PseudoCmpXchg128Pat;
+def PseudoCmpXchg128Acquire : PseudoCmpXchg128Pat;
+
+// i128 atomicrmw, expanded to a single LL.D/LD.D/SC.Q loop. For nand, $val is
+// the inverted operand.
+class PseudoAtomicRMW128
+    : Pseudo<(outs GPR:$res_lo, GPR:$res_hi, GPR:$scratch_lo, GPR:$scratch_hi),
+             (ins GPR:$addr, GPR:$val_lo, GPR:$val_hi)> {
+  let Constraints = "@earlyclobber $res_lo,@earlyclobber $res_hi,"
+                    "@earlyclobber $scratch_lo,@earlyclobber $scratch_hi";
   let mayLoad = 1;
   let mayStore = 1;
   let hasSideEffects = 0;
   let Size = 36;
 }
 
-def PseudoCmpXchg128 : PseudoCmpXchg128Pat;
-def PseudoCmpXchg128Acquire : PseudoCmpXchg128Pat;
+def PseudoAtomicSwap128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadAdd128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadSub128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadAnd128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadOr128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadXor128 : PseudoAtomicRMW128;
+def PseudoAtomicLoadNand128 : PseudoAtomicRMW128;
 
 def PseudoMaskedCmpXchg32
     : Pseudo<(outs GPR:$res, GPR:$scratch),
