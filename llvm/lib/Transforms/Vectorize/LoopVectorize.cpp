@@ -5373,11 +5373,12 @@ LoopVectorizationPlanner::computeBestVF() {
     return {VectorizationFactor(FirstPlan.getSingleVF(), 0, 0), &FirstPlan};
   }
 
-  if (hasPlanWithVF(UserVF) && hasForcedEpilogueVF() && VPlans.size() == 2) {
-    assert(VPlans[0]->getSingleVF() == UserVF &&
-           "expected second plan to be for the forced UserVF");
+  // Check FirstPlan: if UserVF was rejected, FirstPlan is scalar-only.
+  if (VPlans.size() == 2 && FirstPlan.hasVF(UserVF) && hasForcedEpilogueVF()) {
+    assert(FirstPlan.getSingleVF() == UserVF &&
+           "expected first plan to be for the forced UserVF");
     assert(VPlans[1]->getSingleVF() == EpilogueVectorizationForceVF &&
-           "expected first plan to be for the forced epilogue VF");
+           "expected second plan to be for the forced epilogue VF");
     return {VectorizationFactor(UserVF, 0, 0), VPlans[0].get()};
   }
 
