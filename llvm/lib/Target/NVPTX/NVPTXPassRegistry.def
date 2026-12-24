@@ -53,7 +53,6 @@ FUNCTION_PASS("nvptx-lower-alloca", NVPTXLowerAllocaPass())
 FUNCTION_PASS("nvptx-lower-unreachable",
               NVPTXLowerUnreachablePass(Options.TrapUnreachable,
                                         Options.NoTrapAfterNoreturn))
-FUNCTION_PASS("nvptx-mark-kernel-ptrs-global", NVPTXMarkKernelPtrsGlobalPass())
 FUNCTION_PASS("nvptx-tag-invariant-loads", NVPTXTagInvariantLoadsPass())
 FUNCTION_PASS("nvvm-intr-range", NVVMIntrRangePass())
 #undef FUNCTION_PASS

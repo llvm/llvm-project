@@ -1,0 +1,32 @@
+## Check that a FreeBSD core with an NT_FREEBSD_PROCSTAT_AUXV descriptor
+## shorter than its 4-byte header is handled without wrapping the remaining
+## length and leaves the auxv empty.
+
+# RUN: yaml2obj %s -o %t
+# RUN: %lldb -b -c %t -o "register read rip" | FileCheck %s
+
+# CHECK: rip = 0x000000000020242b
+
+--- !ELF
+FileHeader:
+  Class:        ELFCLASS64
+  Data:         ELFDATA2LSB
+  OSABI:        ELFOSABI_FREEBSD
+  Type:         ET_CORE
+  Machine:      EM_X86_64
+ProgramHeaders:
+  - Type:       PT_NOTE
+    FirstSec:   .note
+    LastSec:    .note
+Sections:
+  - Name:       .note
+    Type:       SHT_NOTE
+    Notes:
+      ## NT_PRSTATUS
+      - Name:   FreeBSD
+        Type:   NT_PRSTATUS
+        Desc:   0100000000000000e000000000000000b0000000000000000002000000000000a2d613000b0000002e890100000000002f303132333435362e2f3031323334352d2e2f30313233342c2d2e2f303132332b2c2d2e2f3031322a2b2c2d2e2f3031292a2b2c2d2e2f3028292a2b2c2d2e2f2728292a2b2c2d2e262728292a2b2c2d25262728292a2b2c2122232425262728232425262728292a222324252627282920212223242526270000000013001b00000000003b003b002b24200000000000430000000000000046020100000000002425262728292a2b3b00000000000000
+      ## NT_FREEBSD_PROCSTAT_AUXV with only 2 bytes of descriptor
+      - Name:   FreeBSD
+        Type:   NT_FREEBSD_PROCSTAT_AUXV
+        Desc:   0000

@@ -944,7 +944,7 @@ static int *detect_opposites(struct isl_constraint_index *ci,
  * change the position of the other divs that still need to
  * be removed.
  */
-__isl_give isl_basic_map *isl_basic_map_remove_duplicate_divs(
+static __isl_give isl_basic_map *remove_duplicate_divs(
 	__isl_take isl_basic_map *bmap, int *progress)
 {
 	unsigned int size;
@@ -2576,7 +2576,7 @@ __isl_give isl_basic_map *isl_basic_map_simplify(__isl_take isl_basic_map *bmap)
 		bmap = isl_basic_map_normalize_constraints(bmap);
 		bmap = reduce_div_coefficients(bmap);
 		bmap = normalize_div_expressions(bmap);
-		bmap = isl_basic_map_remove_duplicate_divs(bmap, &progress);
+		bmap = remove_duplicate_divs(bmap, &progress);
 		bmap = eliminate_unit_divs(bmap, &progress);
 		bmap = eliminate_divs_eq(bmap, &progress);
 		bmap = eliminate_divs_ineq(bmap, &progress);
@@ -3495,6 +3495,7 @@ static __isl_give isl_basic_set *update_ineq(__isl_take isl_basic_set *bset,
 {
 	int i;
 	unsigned n_ineq;
+	unsigned n_eq;
 	int found_equality = 0;
 
 	if (!bset)
@@ -3504,8 +3505,6 @@ static __isl_give isl_basic_set *update_ineq(__isl_take isl_basic_set *bset,
 
 	n_ineq = bset->n_ineq;
 	for (i = n_ineq - 1; i >= 0; --i) {
-		isl_bool is_eq, red;
-
 		if (row[i] < 0) {
 			if (isl_basic_set_drop_inequality(bset, i) < 0)
 				return isl_basic_set_free(bset);
@@ -3513,18 +3512,11 @@ static __isl_give isl_basic_set *update_ineq(__isl_take isl_basic_set *bset,
 		}
 		if (!tab)
 			continue;
-		is_eq = isl_tab_ineq_is_equality(tab, row[i]);
-		if (is_eq < 0)
-			return isl_basic_set_free(bset);
-		if (is_eq) {
+		n_eq = tab->n_eq;
+		if (isl_tab_is_equality(tab, n_eq + row[i])) {
 			isl_basic_map_inequality_to_equality(bset, i);
 			found_equality = 1;
-			continue;
-		}
-		red = isl_tab_ineq_is_redundant(tab, row[i]);
-		if (red < 0)
-			return isl_basic_set_free(bset);
-		if (red) {
+		} else if (isl_tab_is_redundant(tab, n_eq + row[i])) {
 			if (isl_basic_set_drop_inequality(bset, i) < 0)
 				return isl_basic_set_free(bset);
 		}
@@ -3646,15 +3638,12 @@ static __isl_give isl_basic_set *uset_gist_full(__isl_take isl_basic_set *bset,
 		goto error;
 	for (i = bset->n_ineq - 1; i >= 0; --i) {
 		isl_basic_set *test;
-		isl_bool red, is_empty;
+		int is_empty;
 
 		if (row[i] < 0)
 			continue;
 		r = row[i];
-		red = isl_tab_ineq_is_redundant(tab, r);
-		if (red < 0)
-			goto error;
-		if (red)
+		if (tab->con[n_eq + r].is_redundant)
 			continue;
 		test = isl_basic_set_dup(combined);
 		test = isl_inequality_negate(test, r);
@@ -3663,10 +3652,8 @@ static __isl_give isl_basic_set *uset_gist_full(__isl_take isl_basic_set *bset,
 		isl_basic_set_free(test);
 		if (is_empty < 0)
 			goto error;
-		if (is_empty) {
-			if (isl_tab_mark_ineq_redundant(tab, r) < 0)
-				goto error;
-		}
+		if (is_empty)
+			tab->con[n_eq + r].is_redundant = 1;
 	}
 	bset = update_ineq_free(bset, ineq, context, row, tab);
 	if (bset) {
@@ -6639,8 +6626,7 @@ __isl_give isl_basic_map *isl_basic_map_reduce_coefficients(
 				bmap = reduce_coefficients(bmap, &data);
 			bmap = eliminate_divs_eq(bmap, &progress);
 			progress = 0;
-			bmap = isl_basic_map_remove_duplicate_divs(bmap,
-								&progress);
+			bmap = remove_duplicate_divs(bmap, &progress);
 			if (progress) {
 				bmap = isl_basic_map_gauss(bmap, NULL);
 				bmap = isl_basic_map_reduce_coefficients(bmap);
