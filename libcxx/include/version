@@ -634,7 +634,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 # undef  __cpp_lib_shift
 # define __cpp_lib_shift                                202202L
 // # define __cpp_lib_spanstream                           202106L
-// # define __cpp_lib_stacktrace                           202011L
+# if _LIBCPP_AVAILABILITY_HAS_STACKTRACE
+#   define __cpp_lib_stacktrace                         202011L
+# endif
 // # define __cpp_lib_start_lifetime_as                    202207L
 # define __cpp_lib_stdatomic_h                          202011L
 // # define __cpp_lib_stdbit_h                             202603L
