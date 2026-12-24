@@ -378,8 +378,7 @@ private:
                            SmallVectorImpl<Register> &NewVRegs);
   /// Try to split VirtReg around physical Hint register.
   bool trySplitAroundHintReg(MCRegister Hint, const LiveInterval &VirtReg,
-                             SmallVectorImpl<Register> &NewVRegs,
-                             AllocationOrder &Order);
+                             SmallVectorImpl<Register> &NewVRegs);
   /// Check other options before using a callee-saved register for the first
   /// time.
   MCRegister tryAssignCSRFirstTime(const LiveInterval &VirtReg,

@@ -581,7 +581,7 @@ MCRegister RAGreedy::tryAssign(const LiveInterval &VirtReg,
       }
 
       // We can also split the virtual register in cold blocks.
-      if (trySplitAroundHintReg(PhysHint, VirtReg, NewVRegs, Order))
+      if (trySplitAroundHintReg(PhysHint, VirtReg, NewVRegs))
         return MCRegister();
 
       // Record the missed hint, we may be able to recover
@@ -1579,8 +1579,7 @@ MCRegister RAGreedy::doRegionSplit(const LiveInterval &VirtReg,
 // Hint if we can place new COPY instructions in cold blocks.
 bool RAGreedy::trySplitAroundHintReg(MCRegister Hint,
                                      const LiveInterval &VirtReg,
-                                     SmallVectorImpl<Register> &NewVRegs,
-                                     AllocationOrder &Order) {
+                                     SmallVectorImpl<Register> &NewVRegs) {
   // Split the VirtReg may generate COPY instructions in multiple cold basic
   // blocks, and increase code size. So we avoid it when the function is
   // optimized for size.
