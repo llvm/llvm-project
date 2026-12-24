@@ -46,6 +46,7 @@ private:
   using Representation = SmallVector<value_type, InitialCapacity>;
 
   Representation Rep;
+  mutable uint32_t LastIndex = 0;
 
   struct Compare {
     bool operator ()(const_reference L, Int R) const {
@@ -91,12 +92,21 @@ public:
   const_iterator end() const { return Rep.end(); }
 
   iterator find(Int K) {
+    size_t Size = Rep.size();
+    if (Size == 0)
+      return Rep.end();
+    size_t Idx = LastIndex;
+    if (Idx < Size && !(K < Rep[Idx].first) &&
+        (Idx + 1 == Size || K < Rep[Idx + 1].first))
+      return Rep.begin() + Idx;
+
     iterator I = llvm::upper_bound(Rep, K, Compare());
     // I points to the first entry with a key > K, which is the range that
     // follows the one containing K.
     if (I == Rep.begin())
       return Rep.end();
     --I;
+    LastIndex = static_cast<uint32_t>(I - Rep.begin());
     return I;
   }
   const_iterator find(Int K) const {
