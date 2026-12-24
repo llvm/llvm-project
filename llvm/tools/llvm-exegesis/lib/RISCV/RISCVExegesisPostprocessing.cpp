@@ -7,12 +7,14 @@
 //===----------------------------------------------------------------------===//
 // \file
 // This Pass converts some of the virtual register operands in VSETVLI and FRM
-// pseudos into physical registers.
+// pseudos into physical registers. It also adds the implicit operands that
+// instruction selection would normally add.
 //
 //===----------------------------------------------------------------------===//
 
 #include "RISCV.h"
 #include "RISCVExegesisPasses.h"
+#include "RISCVSubtarget.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/Support/Debug.h"
@@ -48,9 +50,16 @@ private:
 char RISCVExegesisPostprocessing::ID = 0;
 
 bool RISCVExegesisPostprocessing::runOnMachineFunction(MachineFunction &MF) {
+  const RISCVTargetLowering &TLI =
+      *MF.getSubtarget<RISCVSubtarget>().getTargetLowering();
+
   bool Changed = false;
   for (auto &MBB : MF)
     for (auto &MI : MBB) {
+      // Add the implicit FRM use for a dynamic rounding mode.
+      if (MI.getDesc().hasPostISelHook())
+        TLI.AdjustInstrPostInstrSelection(MI, nullptr);
+
       unsigned Opcode = MI.getOpcode();
       switch (Opcode) {
       case RISCV::VSETVLI:

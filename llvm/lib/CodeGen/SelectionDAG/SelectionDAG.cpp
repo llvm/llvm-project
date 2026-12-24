@@ -6002,6 +6002,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::SMAX:
   case ISD::UMIN:
   case ISD::UMAX:
+  case ISD::PSEUDO_FMIN:
+  case ISD::PSEUDO_FMAX:
   case ISD::ZERO_EXTEND:
   case ISD::SIGN_EXTEND:
   case ISD::ANY_EXTEND:
@@ -6017,6 +6019,21 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
              return isGuaranteedNotToBeUndefOrPoison(V, DemandedElts, Kind,
                                                      Depth + 1);
            });
+  }
+
+  case ISD::ANY_EXTEND_VECTOR_INREG:
+  case ISD::SIGN_EXTEND_VECTOR_INREG:
+  case ISD::ZERO_EXTEND_VECTOR_INREG: {
+    if (Op.getValueType().isScalableVector())
+      break;
+    // Only the low elements of the source vector are extended.
+    SDValue Src = Op.getOperand(0);
+    APInt DemandedSrcElts =
+        DemandedElts.zext(Src.getValueType().getVectorNumElements());
+    return !canCreateUndefOrPoison(Op, DemandedElts, Kind,
+                                   /*ConsiderFlags*/ true, Depth) &&
+           isGuaranteedNotToBeUndefOrPoison(Src, DemandedSrcElts, Kind,
+                                            Depth + 1);
   }
 
   case ISD::LOAD: {
@@ -6158,7 +6175,8 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
     return false;
   case ISD::ABS_MIN_POISON:
     // ABS_MIN_POISON may produce poison if the input is INT_MIN.
-    return ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1) <= 1;
+    return includesPoison(Kind) &&
+           ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1) <= 1;
 
   case ISD::ADDC:
   case ISD::SUBC:
@@ -6223,6 +6241,8 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
   case ISD::TRUNCATE_SSAT_S:
   case ISD::TRUNCATE_SSAT_U:
   case ISD::TRUNCATE_USAT_U:
+  case ISD::PSEUDO_FMIN:
+  case ISD::PSEUDO_FMAX:
     // No poison except from flags (which is handled above)
     return false;
 
@@ -9193,7 +9213,7 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
 
     // EXTRACT_SUBVECTOR of an UNDEF is an UNDEF.
     if (N1.isUndef())
-      return getUNDEF(VT);
+      return N1.getOpcode() == ISD::POISON ? getPOISON(VT) : getUNDEF(VT);
 
     // EXTRACT_SUBVECTOR of CONCAT_VECTOR can be simplified if the pieces of
     // the concat have the same type as the extract.

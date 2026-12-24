@@ -135,6 +135,7 @@ if (libunwind_enable_static) {
     output_name = "unwind-exported"
     export = true
   }
+
   libunwind_static_library("unwind_static") {
     output_name = "unwind"
     export = false

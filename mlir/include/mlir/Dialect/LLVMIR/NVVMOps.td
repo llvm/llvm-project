@@ -1068,7 +1068,7 @@ def NVVM_MBarrierTryWaitParityOp : NVVM_PTXBuilder_Op<"mbarrier.try_wait.parity"
 }
 
 def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
-    [NVVMRequiresSM<[SM80]>]> {
+    [InferTypeOpAdaptorWithIsCompatible, NVVMRequiresSM<[SM80]>]> {
   let summary = "MBarrier Non-Blocking Test Wait Operation";
   let description = [{
     The `nvvm.mbarrier.test.wait` operation performs a non-blocking test for the
@@ -1095,13 +1095,31 @@ def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
       Even phases have parity 0, odd phases have parity 1.
     - `scope`: This specifies the set of threads that directly observe the memory
       synchronizing effect of the `mbarrier.test.wait` operation.
-    - `relaxed`: When set to true, the `arrive` operation has relaxed memory semantics
+    - `relaxed`: When set to true, the `wait` operation has relaxed memory semantics
       and does not provide any ordering or visibility guarantees.
+    - `phase`: Selects the PTX `.phase_type` qualifier. `none` (the default)
+      omits the qualifier and checks completion of the primary phase without
+      report results. `primary` checks completion of the primary phase and
+      enables the report result described below. `conditional` requires an
+      `i32` phase parity operand and checks completion of the conditional
+      phase, which can complete independently from the primary phase; it does
+      not produce report results. For `.layout::v0` mbarrier objects, the
+      primary and conditional phases complete in unison and `reportPredicate`
+      and `reportValue` are always zero.
 
     The operation returns a boolean value indicating whether the specified phase 
     has completed:
     - `true`: The immediately preceding phase has completed
     - `false`: The phase is still incomplete (current phase)
+
+    With `phase = primary`, the result may alternatively be a
+    `!llvm.struct<(i1, i1)>` containing the completion result and
+    `reportPredicate`, or a `!llvm.struct<(i1, i1, i32)>` that also contains
+    `reportValue` (a `.b8` value in PTX represented in the `i32` field). The
+    `reportPredicate` and `reportValue` are undefined when completion is
+    `false`. For `.layout::v1` mbarrier objects, the conditional phase advances
+    only if the payload report is zero; if `reportPredicate` is zero,
+    `reportValue` is guaranteed to be zero.
 
     **Memory ordering guarantees**: When this wait returns true, the following 
     ordering guarantees hold:
@@ -1120,26 +1138,35 @@ def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
     5. No ordering guarantee exists for memory accesses by the same thread
        between `mbarrier.arrive` and this wait.
 
+    The phase selection and report results require `sm_90` or higher. Similarly, cluster scope and relaxed semantics
+    also require `sm_90` or higher.
+
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#parallel-synchronization-and-communication-instructions-mbarrier-test-wait-try-wait)
   }];
 
-  let results = (outs I1:$res);
+  let results = (outs AnyTypeOf<[I1, LLVM_AnyStruct]>:$res);
   let arguments = (ins
     AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
     AnyTypeOf<[I64, I32]>:$stateOrPhase,
     DefaultValuedAttr<MemScopeKindAttr, "MemScopeKind::CTA">:$scope,
-    DefaultValuedAttr<BoolAttr, "false">:$relaxed);
+    DefaultValuedAttr<BoolAttr, "false">:$relaxed,
+    DefaultValuedAttr<NVVM_MBarrierPhaseAttr,
+                      "MBarrierPhase::NONE">:$mbarrierPhase);
 
   let assemblyFormat = [{
     $addr `,` $stateOrPhase oilist(
-      `scope` `=` enum($scope) | `relaxed` `=` $relaxed
+      `scope` `=` enum($scope) | `relaxed` `=` $relaxed |
+      `phase` `=` enum($mbarrierPhase)
     ) attr-dict `:` type(operands) `->` type($res)
   }];
   let hasVerifier = 1;
+  let llvmBuilder = [{
+    $res = lowerMBarrierWait(op, builder, moduleTranslation);
+  }];
 }
 
 def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
-    [NVVMRequiresSM<[SM90]>]> {
+    [InferTypeOpAdaptorWithIsCompatible, NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier try wait on state or phase with an optional timelimit";
   let description = [{
     The `nvvm.mbarrier.try_wait` operation checks whether the specified
@@ -1153,23 +1180,34 @@ def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
     this operation and its operands are otherwise similar to those of the
     `nvvm.mbarrier.test.wait` Op.
 
+    The `phase` attribute selects the PTX `.phase_type` qualifier using the
+    same rules as the `nvvm.mbarrier.test.wait` operation mentioned above.
+
+    The phase selection and report results require `sm_90` or higher.
+
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#parallel-synchronization-and-communication-instructions-mbarrier-test-wait-try-wait)
   }];
 
-  let results = (outs I1:$res);
+  let results = (outs AnyTypeOf<[I1, LLVM_AnyStruct]>:$res);
   let arguments = (ins
     AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
     AnyTypeOf<[I64, I32]>:$stateOrPhase,
     Optional<I32>:$ticks,
     DefaultValuedAttr<MemScopeKindAttr, "MemScopeKind::CTA">:$scope,
-    DefaultValuedAttr<BoolAttr, "false">:$relaxed);
+    DefaultValuedAttr<BoolAttr, "false">:$relaxed,
+    DefaultValuedAttr<NVVM_MBarrierPhaseAttr,
+                      "MBarrierPhase::NONE">:$mbarrierPhase);
 
   let assemblyFormat = [{
     $addr `,` $stateOrPhase (`,` $ticks^)? oilist(
-      `scope` `=` enum($scope) | `relaxed` `=` $relaxed
+      `scope` `=` enum($scope) | `relaxed` `=` $relaxed |
+      `phase` `=` enum($mbarrierPhase)
     ) attr-dict `:` type(operands) `->` type($res)
   }];
   let hasVerifier = 1;
+  let llvmBuilder = [{
+    $res = lowerMBarrierWait(op, builder, moduleTranslation);
+  }];
 }
 } // let partition = NVVM_MBarrierPartition
 
@@ -4907,6 +4945,232 @@ def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
     attr-dict `:` type($dstMem) `,` type($srcMem)
   }];
 
+}
+
+} // let partition = NVVM_AsyncCopyPartition
+
+//===----------------------------------------------------------------------===//
+// NVVM Applypriority Ops
+//===----------------------------------------------------------------------===//
+
+// Cache eviction priority attribute restricted only to have `evict_normal`.
+def NVVM_EvictNormalPriorityAttr
+    : DefaultValuedAttr<ConfinedAttr<CacheEvictionPriorityAttr,
+                         [EnumAttrIsOneOf<CacheEvictionPriorityAttr,
+                                          [EvictNormal]>]>,
+                        "NVVM::CacheEvictionPriority::EvictNormal">;
+
+let partition = NVVM_AsyncCopyPartition in {
+def NVVM_ApplyPriorityAsyncBulkOp :
+  NVVM_Op<"applypriority.async.bulk", [NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Applies the evict_normal L2 cache eviction priority to a "
+                "global address range";
+  let description = [{
+    Applies the `evict_normal` L2 cache eviction priority
+    to the address range `[ptr, ptr + size)`.
+    Cache lines in that range that are present in L2
+    and were previously marked `evict_last` are re-marked `evict_normal`;
+    other L2 cache lines in the range are unaffected.
+    The operation does not fetch data into L2.
+
+    `ptr` must be a global pointer aligned to 128 bytes.
+    `size` is the length of the range in bytes;
+    it may be a runtime value and must be a multiple of 16.
+
+    `evictPriority` defaults to `evict_normal` when omitted, which is the only
+    legal value.
+
+    The instruction completes as part of the bulk async-group;
+    use the existing bulk-group commit and wait operations
+    to synchronize with it.
+
+    Example:
+    ```mlir
+    nvvm.applypriority.async.bulk %ptr, %size
+    nvvm.applypriority.async.bulk %ptr, %size evict_priority = evict_normal
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-applypriority)
+  }];
+
+  let arguments = (ins
+    LLVM_PointerGlobal:$ptr,
+    I32:$size,
+    NVVM_EvictNormalPriorityAttr:$evictPriority);
+
+  let assemblyFormat = [{
+    $ptr `,` $size oilist(`evict_priority` `=` enum($evictPriority))
+    attr-dict
+  }];
+
+  let llvmBuilder = [{
+    createIntrinsicCall(builder, llvm::Intrinsic::nvvm_applypriority_async_bulk_evict_priority,
+        builder.getVoidTy(), {$ptr, $size, builder.getInt32(static_cast<uint32_t>($evictPriority))});
+  }];
+}
+
+def NVVM_ApplyPriorityAsyncBulkTensorOp
+    : NVVM_VoidIntrinsicOp<"applypriority.async.bulk.tensor",
+                           [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Applies the evict_normal L2 cache eviction priority to a "
+                "tensor region";
+  let description = [{
+    Applies the `evict_normal` L2 cache eviction priority
+    to the tensor region of the tensor map `tmaDescriptor`
+    selected by `coordinates` and `mode`.
+    Cache lines in that region that are present in L2
+    and were previously marked `evict_last` are re-marked `evict_normal`;
+    other L2 cache lines in the region are unaffected.
+    The operation does not fetch data into L2.
+
+    `tmaDescriptor` must be a generic pointer to the tensor map.
+    `mode` selects how the region is described:
+
+    - `tile`: 1 to 5 `i32` coordinates, no `im2colOffsets`.
+    - `im2col`: 3 to 5 `i32` coordinates and `dims - 2` `i16` `im2colOffsets`.
+    - `im2col_w` and `im2col_w_128`: 3 to 5 `i32` coordinates
+      and exactly two `i16` `im2colOffsets`, the `wHalo` and `wOffset`.
+    - `tile_gather4`: exactly five `i32` coordinates describing a 2D tensor:
+      the column index `x0` followed by the four row indices `y0` to `y3`.
+
+    `evictPriority` defaults to `evict_normal` when omitted, which is the only
+    legal value.
+
+    The instruction completes as part of the bulk async-group;
+    use the existing bulk-group commit and wait operations
+    to synchronize with it.
+
+    Examples:
+    ```mlir
+    nvvm.applypriority.async.bulk.tensor %desc, box[%x] : !llvm.ptr
+    nvvm.applypriority.async.bulk.tensor %desc, box[%x, %y, %z] im2col[%off] mode = im2col : !llvm.ptr
+    nvvm.applypriority.async.bulk.tensor %desc, box[%x, %y0, %y1, %y2, %y3] mode = tile_gather4 : !llvm.ptr
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-applypriority)
+  }];
+
+  let arguments = (ins
+    LLVM_PointerGeneric:$tmaDescriptor,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$im2colOffsets,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
+    NVVM_EvictNormalPriorityAttr:$evictPriority);
+
+  let assemblyFormat = [{
+    $tmaDescriptor `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `im2col` `[` $im2colOffsets `]`
+      | `mode` `=` enum($mode)
+      | `evict_priority` `=` enum($evictPriority)
+    )
+    attr-dict `:` type($tmaDescriptor)
+  }];
+
+  let hasVerifier = 1;
+}
+
+def NVVM_ApplyPriorityAsyncBulkTensorOverrideOp
+    : NVVM_VoidIntrinsicOp<"applypriority.async.bulk.tensor.override",
+                           [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let summary = "Applies the evict_normal L2 cache eviction priority to a "
+                "tensor region with tensor-map field overrides";
+  let description = [{
+    Applies the `evict_normal` L2 cache eviction priority
+    to the tensor region of the tensor map `tmaDescriptor`
+    while overriding fields of the tensor map with explicit operands.
+    Cache lines in that region that are present in L2
+    and were previously marked `evict_last` are re-marked `evict_normal`;
+    other L2 cache lines in the region are unaffected.
+    The operation does not fetch data into L2.
+
+    `tmaDescriptor` must be a generic pointer to the tensor map
+    and `overrideAddr` must be a global pointer.
+    The override variant is selected by which optional operands are provided:
+
+    - Address-only: only `overrideAddr` is given;
+      the global base address of the tensor map is replaced.
+      Supported in `tile` (1D to 5D),
+      `im2col` and `im2col_w`/`im2col_w_128` (3D to 5D),
+      and `tile_gather4` (2D, requires five coordinates).
+    - Dimension override (`tile`, 1D only):
+      `overrideAddr` plus one `tensorSize` element;
+      the global dimension is replaced too.
+    - Dimension and stride override (`tile`, 2D to 5D only):
+      `overrideAddr` plus `tensorSize`, `lowerStride`, and `upperStride`;
+      the global dimensions and strides are replaced too.
+
+    Each `i16` `tensorSize` element carries an 8-bit dimension value
+    in its low eight bits;
+    the high eight bits must be zero.
+
+    `lowerStride` contains one `i32` element per stride.
+    `upperStride` is a single `i16` packing one 4-bit upper field per stride,
+    starting with stride 0 in the least significant nibble.
+    For a tensor with `dims` dimensions, there are `dims - 1` stride fields;
+    any unused bits of `upperStride` must be zero.
+    For zero-based stride index `i`, the byte stride is computed as:
+    ```text
+    upper_i = (zext(upperStride) >> (4 * i)) & 0xf
+    stride_i = ((upper_i << 32) | zext(lowerStride[i])) << 4
+    ```
+    For example, for a 3D tensor, `upperStride = 0x21` supplies
+    upper fields 1 and 2 for strides 0 and 1, respectively.
+
+    `overrideAddr` must be 16-byte aligned,
+    and the 128 KiB range beginning at that address
+    must be allocated and accessible while the instruction executes.
+    When dimensions or strides are overridden,
+    the tensor start coordinates must be zero at execution time.
+
+    `coordinates`, `im2colOffsets`, and `mode` follow the same rules as
+    `nvvm.applypriority.async.bulk.tensor`.
+
+    `evictPriority` defaults to `evict_normal` when omitted, which is the only
+    legal value.
+
+    The instruction completes as part of the bulk async-group;
+    use the existing bulk-group commit and wait operations
+    to synchronize with it.
+
+    Examples:
+    ```mlir
+    nvvm.applypriority.async.bulk.tensor.override %desc, %addr, box[%x] : !llvm.ptr, !llvm.ptr<1>
+    nvvm.applypriority.async.bulk.tensor.override %desc, %addr, box[%zero] tensor_size[%ts] : !llvm.ptr, !llvm.ptr<1>
+    nvvm.applypriority.async.bulk.tensor.override %desc, %addr, box[%zero, %zero] tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] : !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-applypriority)
+  }];
+
+  let arguments = (ins
+    LLVM_PointerGeneric:$tmaDescriptor,
+    LLVM_PointerGlobal:$overrideAddr,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$tensorSize,
+    Variadic<I32>:$lowerStride,
+    Optional<I16>:$upperStride,
+    Variadic<I16>:$im2colOffsets,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
+    NVVM_EvictNormalPriorityAttr:$evictPriority);
+
+  let assemblyFormat = [{
+    $tmaDescriptor `,`
+    $overrideAddr `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `tensor_size` `[` $tensorSize `]`
+      | `lower_stride` `[` $lowerStride `]`
+      | `upper_stride` `[` $upperStride `]`
+      | `im2col` `[` $im2colOffsets `]`
+      | `mode` `=` enum($mode)
+      | `evict_priority` `=` enum($evictPriority)
+    )
+    attr-dict `:` type($tmaDescriptor) `,` type($overrideAddr)
+  }];
+
+  let hasVerifier = 1;
 }
 } // let partition = NVVM_AsyncCopyPartition
 
