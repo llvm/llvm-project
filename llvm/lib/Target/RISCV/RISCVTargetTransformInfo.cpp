@@ -1571,17 +1571,27 @@ RISCVTTIImpl::getStridedMemoryOpCost(const MemIntrinsicCostAttributes &MICA,
   // at least as large as the element is known not to overlap.
   // TODO: Return the cost of the ordered indexed store lowering.
   if (MICA.getID() == Intrinsic::experimental_vp_strided_store) {
-    const Value *Stride = MICA.getStrideVal();
-    if (!Stride)
-      return InstructionCost::getInvalid();
-    const auto *StrideCI = dyn_cast<ConstantInt>(Stride);
-    // TODO: Relax the restriction on poison strides as needed.
-    if (!StrideCI)
-      return InstructionCost::getInvalid();
-    uint64_t EltBytes =
-        DL.getTypeStoreSize(cast<VectorType>(DataTy)->getElementType())
-            .getFixedValue();
-    if (StrideCI->getValue().abs().ult(EltBytes))
+    bool CanStoreUnordered = [&]() {
+      uint64_t EltBytes =
+          DL.getTypeStoreSize(cast<VectorType>(DataTy)->getElementType())
+              .getFixedValue();
+      // TODO: Relax the restriction on poison strides as needed.
+      if (const auto *StrideCI =
+              dyn_cast_or_null<ConstantInt>(MICA.getStrideVal())) {
+        if (StrideCI->getValue().abs().uge(EltBytes))
+          return true;
+      }
+      if (auto StrideRange =
+              MICA.getAttributeList().getParamRange(/*ArgNo=*/2)) {
+        unsigned BW = StrideRange->getBitWidth();
+        ConstantRange Overlap(APInt(BW, -(int64_t)(EltBytes - 1),
+                                    /*isSigned=*/true),
+                              APInt(BW, EltBytes));
+        return StrideRange->intersectWith(Overlap).isEmptySet();
+      }
+      return false;
+    }();
+    if (!CanStoreUnordered)
       return InstructionCost::getInvalid();
   }
 

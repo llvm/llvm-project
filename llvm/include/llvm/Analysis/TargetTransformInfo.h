@@ -152,6 +152,9 @@ class MemIntrinsicCostAttributes {
   /// Alignment of single element.
   Align Alignment;
 
+  /// Attributes for intrinsic call.
+  AttributeList Attrs;
+
   const Value *StrideVal;
 
 public:
@@ -171,10 +174,11 @@ public:
 
   MemIntrinsicCostAttributes(Intrinsic::ID Id, Type *DataTy, bool VariableMask,
                              Align Alignment, const Instruction *I = nullptr,
-                             const Value *StrideVal = nullptr)
+                             const Value *StrideVal = nullptr,
+                             AttributeList Attrs = {})
 
       : I(I), DataTy(DataTy), IID(Id), VariableMask(VariableMask),
-        Alignment(Alignment), StrideVal(StrideVal) {}
+        Alignment(Alignment), Attrs(Attrs), StrideVal(StrideVal) {}
 
   Intrinsic::ID getID() const { return IID; }
   const Instruction *getInst() const { return I; }
@@ -183,6 +187,7 @@ public:
   bool getVariableMask() const { return VariableMask; }
   unsigned getAddressSpace() const { return AddressSpace; }
   Align getAlignment() const { return Alignment; }
+  AttributeList getAttributeList() const { return Attrs; }
   const Value *getStrideVal() const { return StrideVal; }
 };
 

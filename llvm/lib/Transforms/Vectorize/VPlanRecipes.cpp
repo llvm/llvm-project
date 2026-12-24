@@ -2639,9 +2639,10 @@ Type *VPWidenMemIntrinsicRecipe::getAccessType(ElementCount VF) const {
 InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
     Intrinsic::ID IID, Type *Ty, bool IsMasked, Align Alignment,
     AttributeList Attrs, VPCostContext &Ctx) {
-  // TODO: Pass Attrs to TTI once MemIntrinsicCostAttributes carries them.
   return Ctx.TTI.getMemIntrinsicInstrCost(
-      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment), Ctx.CostKind);
+      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment, /*I=*/nullptr,
+                                 /*StrideVal=*/nullptr, Attrs),
+      Ctx.CostKind);
 }
 
 InstructionCost
