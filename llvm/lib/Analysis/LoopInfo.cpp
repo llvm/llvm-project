@@ -1208,6 +1208,13 @@ bool llvm::isFinite(const Loop *L) {
   return L->getHeader()->getParent()->willReturn();
 }
 
+bool llvm::allLoopExitSuccessorsAreUnreachable(const BasicBlock *BB,
+                                               const Loop *L) {
+  return all_of(successors(BB), [L](const BasicBlock *Succ) {
+    return L->contains(Succ) || isa<UnreachableInst>(Succ->front());
+  });
+}
+
 bool llvm::isLoopNestFinite(Loop *L, ScalarEvolution &SE, const LoopInfo &LI) {
   // An assumption on L covers every cycle inside it.
   if (SE.loopIsFiniteByAssumption(L))
