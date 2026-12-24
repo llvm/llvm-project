@@ -513,6 +513,8 @@ defm : BoolField<"spp-no-entry", "false", "">;
 defm : BoolField<"spp-split-backedge", "false", "">;
 
 // Reassociate.cpp
+defm : OptionalBoolField<"prefer-nowrap-over-reassociation",  // also read by LICM.cpp
+  "Skip LICM/Reassociate rewrites of integer adds that would drop nsw">;
 defm : BoolField<"reassociate-use-cse-local", "true",
   "Only reorder expressions within a basic block when exposing CSE opportunities">;
 
