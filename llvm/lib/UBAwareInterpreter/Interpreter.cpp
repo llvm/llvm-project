@@ -2521,7 +2521,7 @@ public:
     LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
     if (!CB.isNoBuiltin() && LF != NotLibFunc) {
       if (auto LibCallRes = Lib.executeLibcall(
-              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+              LF, Ctx.getObjectName(CB), CB.getFunctionType(), CalleeArgs))
         return *LibCallRes;
 
       if (ExitInfo)
@@ -2776,7 +2776,7 @@ public:
             return;
           }
           auto Obj = Ctx.allocate(
-              Size, AllocAlign->value(), Callee->getArg(I)->getName(),
+              Size, AllocAlign->value(), Ctx.getObjectName(*Callee->getArg(I)),
               ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
               MemAllocKind::Stack);
           if (!Obj) {
@@ -3257,7 +3257,7 @@ public:
       return match(U, m_Intrinsic<Intrinsic::lifetime_start>());
     });
     auto Obj = Ctx.allocate(AllocSize, AI.getPointerAlignment(DL).value(),
-                            AI.getName(), AI.getAddressSpace(),
+                            Ctx.getObjectName(AI), AI.getAddressSpace(),
                             IsInitiallyDead ? MemInitKind::Poisoned
                                             : MemInitKind::Uninitialized,
                             MemAllocKind::Stack);

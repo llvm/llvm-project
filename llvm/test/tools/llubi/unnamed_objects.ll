@@ -25,13 +25,13 @@ define i32 @main() {
   ret i32 0
 }
 ; CHECK: Entering function: main
-; CHECK-NEXT:   %1 = alloca i32, align 4 => ptr 0x10 []
+; CHECK-NEXT:   %1 = alloca i32, align 4 => ptr 0x10 [1]
 ; CHECK-NEXT:   store i32 7, ptr %1, align 4
-; CHECK-NEXT:   %2 = call ptr @malloc(i64 4) => ptr 0x20 []
+; CHECK-NEXT:   %2 = call ptr @malloc(i64 4) => ptr 0x20 [2]
 ; CHECK-NEXT:   store i32 9, ptr %2, align 4
-; CHECK-NEXT:   %3 = getelementptr i32, ptr @0, i32 0 => ptr 0x8 [@]
+; CHECK-NEXT:   %3 = getelementptr i32, ptr @0, i32 0 => ptr 0x8 [@0]
 ; CHECK-NEXT: Entering function: take_byval
-; CHECK-NEXT:   ptr %0 = ptr 0x28 []
+; CHECK-NEXT:   ptr %0 = ptr 0x28 [0]
 ; CHECK-NEXT:   %2 = load i32, ptr %0, align 4 => i32 7
 ; CHECK-NEXT:   ret i32 %2
 ; CHECK-NEXT: Exiting function: take_byval
