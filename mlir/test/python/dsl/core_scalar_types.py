@@ -5,6 +5,8 @@
 
 """Trace typed scalar parameters and results through a type_ops plugin."""
 
+from mlir import ir
+from mlir.dialects import arith as arith_dialect
 from mlir.dialects import emitc
 from mlir.extras import types as T
 from mlir.dsl import (
@@ -148,6 +150,53 @@ def casts(a: Int32, w: Int64, x: Float64) -> Float32:
 # CHECK: arith.truncf %[[X]] : f64 to f32
 # CHECK: return %{{.+}} : f32
 casts(1, 2, 3.0)
+
+
+# The result of an MLIR op is a raw `ir.Value`: a constructor converts it, and an
+# operator gives it the DSL type of its MLIR type.
+@jit
+def raw_values(a: Int32, x: Float32) -> Int64:
+    i, f = arith_dialect.addi(a.value, a.value), arith_dialect.negf(x.value)
+    n = Int32(f) + i
+    n = n + Boolean(i)
+    n = i - n
+    n = n + (x * i < f) + (n == i)
+    return Int64(i) + n
+
+
+# CHECK-LABEL: func.func @raw_values(
+# CHECK-SAME: %[[A:.+]]: i32, %[[X:.+]]: f32) -> i64
+# CHECK: %[[I:.+]] = arith.addi %[[A]], %[[A]] : i32
+# CHECK: %[[F:.+]] = arith.negf %[[X]] : f32
+# CHECK: %[[N0:.+]] = arith.fptosi %[[F]] : f32 to i32
+# CHECK: %[[N1:.+]] = arith.addi %[[N0]], %[[I]] : i32
+# CHECK: %[[B:.+]] = arith.cmpi ne, %[[I]], %{{.+}} : i32
+# CHECK: %[[BI:.+]] = arith.extui %[[B]] : i1 to i32
+# CHECK: %[[N2:.+]] = arith.addi %[[N1]], %[[BI]] : i32
+# CHECK: %[[N3:.+]] = arith.subi %[[I]], %[[N2]] : i32
+# CHECK: %[[XI:.+]] = arith.sitofp %[[I]] : i32 to f32
+# CHECK: %[[MUL:.+]] = arith.mulf %[[X]], %[[XI]] : f32
+# CHECK: arith.cmpf olt, %[[MUL]], %[[F]] : f32
+# CHECK: arith.cmpi eq, %[[N3]], %[[I]] : i32
+# CHECK: arith.extsi %[[I]] : i32 to i64
+raw_values(1, 2.0)
+
+
+# The class of any other `ir.Value` may define the operator.
+class Pair(ir.Value):
+    def __radd__(self, other):
+        return "reflected"
+
+
+@jit
+def other_value(a: Int32):
+    pair = ir.VectorType.get([2], T.f32())
+    zero = ir.DenseElementsAttr.get_splat(pair, ir.FloatAttr.get(T.f32(), 0.0))
+    print("PAIR:", a + Pair(arith_dialect.constant(pair, zero)))
+
+
+# CHECK: PAIR: reflected
+other_value(1)
 
 
 class Bit(Integer, width=1, mlir_type=T.bool): ...
@@ -301,13 +350,14 @@ print(
     (2 - Int64(5)).value,
     (Boolean(True) + Boolean(True)).value,
     type(Boolean(True) + True).__name__,
+    (Boolean(True) + True).value,
     type(Int32(1) + 2**40).__name__,
     type(Int64(1) + 2.5).__name__,
     bool(Int32(5) > Float64(2.5)),
     Int32(Float64(-3.7)).value,
     Int32(1) == "one",
 )
-# CHECK: FOLD: 8 -2147483648 3.5 -3 True Boolean Int64 Float64 True -3 False
+# CHECK: FOLD: 8 -2147483648 3.5 -3 True Int32 2 Int64 Float64 True -3 False
 
 
 # ===----------------------------------------------------------------------===
@@ -317,8 +367,10 @@ print(
 
 # The core names no dialect: this DSL's `+` is an emitc op.
 class EmitCAdd(UpstreamDialectTypeOps):
-    def add(self, lhs, rhs, *, signed=None):
-        return emitc.add(lhs.type, lhs, rhs)
+    def binary(self, op, lhs, rhs, *, signed=None):
+        if op == "add":
+            return emitc.add(lhs.type, lhs, rhs)
+        return super().binary(op, lhs, rhs, signed=signed)
 
 
 class EmitCAddDSL(BaseDSL):
@@ -336,6 +388,25 @@ def other_add(a: Int32, b: Int32) -> Int32:
 # CHECK: %[[ADD:.+]] = emitc.add %[[A]], %[[MUL]] : (i32, i32) -> i32
 # CHECK: return %[[ADD]] : i32
 other_add(1, 2)
+
+
+# A plugin also chooses the type of the runtime values.
+class TensorValues(TypeOpsPlugin):
+    def mlir_type(self, dtype):
+        return ir.RankedTensorType.get([], dtype.mlir_type)
+
+
+class TensorDSL(BaseDSL):
+    plugins = PluginSet(type_ops=TensorValues(), decorators=(func.Jit(),))
+
+
+@TensorDSL.jit
+def tensor_value(a: Int32):
+    print("TYPES:", Int32.mlir_type, Int32.plugin_mlir_type, a.value.type)
+
+
+# CHECK: TYPES: i32 tensor<i32> tensor<i32>
+tensor_value(1)
 
 
 # ===----------------------------------------------------------------------===
@@ -376,6 +447,16 @@ def no_result(a: Int32) -> Int32:
 
 
 @jit
+def raw_integer_to_float(a: Int32):
+    Float32(a.value)
+
+
+@jit
+def raw_index(a: Int32):
+    a == arith_dialect.constant(T.index(), 1)
+
+
+@jit
 def python_result(a: Int32):
     return 7
 
@@ -408,9 +489,11 @@ expect_error("LITERAL_RANGE", lambda: Int32(1) + 2**64)
 expect_error("NOT_NUMERIC", lambda: Int32("2"))
 expect_error("BRANCH", lambda: branch(1))
 expect_error("NO_RESULT", lambda: no_result(1))
+expect_error("RAW_INTEGER_TO_FLOAT", lambda: raw_integer_to_float(1))
+expect_error("RAW_INDEX", lambda: raw_index(1))
 expect_error("PYTHON_RESULT", lambda: python_result(1))
 expect_error("WRONG_RESULT", lambda: wrong_result(1))
-expect_error("OUTSIDE", lambda: Int32.mlir_type)
+expect_error("OUTSIDE", lambda: Int32.plugin_mlir_type)
 expect_error("NO_TYPE_OPS", lambda: NoTypeOpsDSL.jit(add)(2, 3))
 expect_error("REPLACED", lambda: ReplacedDSL.jit(add)(2, 3))
 expect_error("NO_SCALARS", lambda: NoScalarsDSL.jit(add)(2, 3))
@@ -428,6 +511,8 @@ expect_error("NOT_TYPE_OPS", lambda: PluginSet(type_ops=func.Jit()))
 # CHECK-NEXT: NOT_NUMERIC ARG_NOT_NUMERIC
 # CHECK-NEXT: BRANCH PHASE_DYNAMIC_TO_STATIC_BOOL
 # CHECK-NEXT: NO_RESULT TYPE_RETURN_MISMATCH
+# CHECK-NEXT: RAW_INTEGER_TO_FLOAT TYPE_SIGNLESS_TO_FLOAT
+# CHECK-NEXT: RAW_INDEX TYPE_NO_DTYPE
 # CHECK-NEXT: PYTHON_RESULT TYPE_RETURN_MISMATCH
 # CHECK-NEXT: WRONG_RESULT TYPE_RETURN_MISMATCH
 # CHECK-NEXT: OUTSIDE CALL_OUTSIDE_JIT

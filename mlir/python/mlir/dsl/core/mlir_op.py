@@ -26,28 +26,21 @@ class OpEmitter:
     def mlir_type(self, dtype: Any) -> ir.Type:
         """Runs when a trace asks the type of the scalar ``dtype``. Return its
         SSA type; the builtin MLIR type by default."""
-        return dtype.scalar_mlir_type
+        return dtype.mlir_type
 
     def const(self, *args: Any, **kwargs: Any) -> Any:
         """Runs when a trace needs the SSA value of a Python scalar ``value``.
         Return an ``ir.Value`` of the dtype ``ty``; pass an ``ir.Value`` through."""
         return self._unsupported("const")
 
-    def add(self, *args: Any, **kwargs: Any) -> Any:
-        """Runs for ``lhs + rhs`` when an operand is traced; both have one type.
-        Return the ``ir.Value`` of the sum."""
-        return self._unsupported("add")
-
-    def sub(self, *args: Any, **kwargs: Any) -> Any:
-        """Runs for ``lhs - rhs``, as ``add``. Return the difference."""
-        return self._unsupported("sub")
-
-    def mul(self, *args: Any, **kwargs: Any) -> Any:
-        """Runs for ``lhs * rhs``, as ``add``. Return the product."""
-        return self._unsupported("mul")
+    def binary(self, *args: Any, **kwargs: Any) -> Any:
+        """Runs for an arithmetic operator when an operand is traced; both have
+        one type. ``op`` is its name in ``operator``: ``add``, ``sub`` or ``mul``.
+        Return the ``ir.Value`` of what Python computes for these operands."""
+        return self._unsupported("binary")
 
     def cmp(self, *args: Any, **kwargs: Any) -> Any:
-        """Runs for a comparison, as ``add``; ``pred`` is ``lt``, ``le``, ``gt``,
+        """Runs for a comparison, as ``binary``; ``pred`` is ``lt``, ``le``, ``gt``,
         ``ge``, ``eq`` or ``ne``. Return the ``ir.Value`` of the truth value."""
         return self._unsupported("cmp")
 

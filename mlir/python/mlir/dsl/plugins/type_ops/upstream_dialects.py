@@ -9,12 +9,22 @@ each hook to a module that emits the ops of one dialect (``arith.py`` beside
 this file). Any module with the same functions can take that module's place.
 """
 
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
 from ...core.common import DSLUserCodeError
 from ...core.diagnostics import DiagId
 from ...core.plugin import TypeOpsPlugin
+
+
+def _forward(group: str, hook: str) -> Callable[..., Any]:
+    """The method that calls the function ``hook`` of the module of ``group``."""
+
+    def method(self: "UpstreamDialectTypeOps", *args: Any, **kwargs: Any) -> Any:
+        return getattr(self._part(group, hook), hook)(*args, **kwargs)
+
+    return method
 
 
 class UpstreamDialectTypeOps(TypeOpsPlugin):
@@ -35,29 +45,10 @@ class UpstreamDialectTypeOps(TypeOpsPlugin):
             )
         return module
 
-    def const(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "const").const(*args, **kwargs)
-
-    def add(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "add").add(*args, **kwargs)
-
-    def sub(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "sub").sub(*args, **kwargs)
-
-    def mul(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "mul").mul(*args, **kwargs)
-
-    def cmp(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "cmp").cmp(*args, **kwargs)
-
-    def cvtf(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "cvtf").cvtf(*args, **kwargs)
-
-    def fptoi(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "fptoi").fptoi(*args, **kwargs)
-
-    def itofp(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "itofp").itofp(*args, **kwargs)
-
-    def int_to_int(self, *args: Any, **kwargs: Any) -> Any:
-        return self._part("scalars", "int_to_int").int_to_int(*args, **kwargs)
+    const = _forward("scalars", "const")
+    binary = _forward("scalars", "binary")
+    cmp = _forward("scalars", "cmp")
+    cvtf = _forward("scalars", "cvtf")
+    fptoi = _forward("scalars", "fptoi")
+    itofp = _forward("scalars", "itofp")
+    int_to_int = _forward("scalars", "int_to_int")

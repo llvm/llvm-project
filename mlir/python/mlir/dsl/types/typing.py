@@ -4,6 +4,9 @@
 
 """The scalar types: ``Boolean``, ``Int32``, ``Int64``, ``Float32``, ``Float64``.
 
+A type is named by its kind and its bit width, as in ``Int32``; one bit is
+``Boolean``.
+
 A ``Numeric`` holds a Python value, known while tracing, or a runtime value,
 an ``ir.Value``. Its operators promote the operands, fold Python values in
 Python and emit the rest through the ``type_ops`` plugin of the tracing DSL,
@@ -65,13 +68,15 @@ class NumericMeta(DslType):
         return new_cls
 
     @property
-    def scalar_mlir_type(cls) -> ir.Type:
-        """The builtin MLIR type (``i32``, ``f32``); needs an ``ir.Context``."""
+    def mlir_type(cls) -> ir.Type:
+        """The MLIR type the class declares: ``i32`` for ``Int32`` in every DSL.
+        Needs an ``ir.Context``."""
         return cls._mlir_type()
 
     @property
-    def mlir_type(cls) -> ir.Type:
-        """The SSA type under the ``type_ops`` plugin of the tracing DSL."""
+    def plugin_mlir_type(cls) -> ir.Type:
+        """The type of a runtime value in the IR, which the ``type_ops`` plugin
+        of the tracing DSL chooses: ``mlir_type``, or say ``tensor<i32>``."""
         return _emitter().mlir_type(cls)
 
 
@@ -124,57 +129,57 @@ def _binary_op_type_promote(
     return a.to(res_type), b.to(res_type)
 
 
-# Python operator -> the emitter hook, resolved per call.
-_OPERATOR_EMITTERS: dict = {
-    operator.add: lambda *a, **k: _emitter().add(*a, **k),
-    operator.sub: lambda *a, **k: _emitter().sub(*a, **k),
-    operator.mul: lambda *a, **k: _emitter().mul(*a, **k),
-    operator.lt: lambda *a, **k: _emitter().cmp("lt", *a, **k),
-    operator.le: lambda *a, **k: _emitter().cmp("le", *a, **k),
-    operator.gt: lambda *a, **k: _emitter().cmp("gt", *a, **k),
-    operator.ge: lambda *a, **k: _emitter().cmp("ge", *a, **k),
-    operator.eq: lambda *a, **k: _emitter().cmp("eq", *a, **k),
-    operator.ne: lambda *a, **k: _emitter().cmp("ne", *a, **k),
-}
+def _dtype_of(mlir_type: ir.Type) -> type["Numeric"] | None:
+    """The dtype whose runtime values have the type ``mlir_type``."""
+    for dtype in (*Integer.__subclasses__(), *Float.__subclasses__()):
+        if dtype.plugin_mlir_type == mlir_type:
+            return dtype
+    return None
 
-_COMPARISON_OPS = (
-    operator.lt,
-    operator.le,
-    operator.gt,
-    operator.ge,
-    operator.eq,
-    operator.ne,
-)
+
+def _is_operand(x: Any) -> bool:
+    """Whether an operator of ``Numeric`` takes ``x``. ``as_numeric`` reports a
+    scalar ``ir.Value`` that has no dtype, such as an ``index``."""
+    if isinstance(x, ir.Value):
+        scalars = (ir.IntegerType, ir.FloatType, ir.IndexType)
+        return isinstance(x.type, scalars) or _dtype_of(x.type) is not None
+    return isinstance(x, (bool, int, float, Numeric))
 
 
 def _binary_op(
-    op: Callable[..., Any], promote_bool: bool = False, flip: bool = False
+    name: str, *, compare: bool = False, flip: bool = False
 ) -> Callable[..., Any]:
-    """A binary operator of ``Numeric``: promote the operands, then fold two
-    Python values through ``op`` or emit through the type ops."""
+    """The method of ``Numeric`` for the Python operator ``operator.<name>``:
+    promote the operands, then fold two Python values or emit through the type
+    ops. ``compare`` returns a ``Boolean``; ``flip`` swaps the operands."""
+    fold = getattr(operator, name)
 
-    def wrapper(lhs: "Numeric", rhs: Any) -> Any:
-        if not isinstance(rhs, (bool, int, float, Numeric)):
+    def method(lhs: "Numeric", rhs: Any) -> Any:
+        if not _is_operand(rhs):
             return NotImplemented  # the other class may reflect the operator
-        rhs = as_numeric(rhs)
+        # Two Boolean give a Boolean; `Boolean(x) + True` gives an Int32.
         both_boolean = type(lhs) is Boolean and type(rhs) is Boolean
-        lhs, rhs = _binary_op_type_promote(lhs, rhs, promote_bool)
+        rhs = as_numeric(rhs)
+        lhs, rhs = _binary_op_type_promote(lhs, rhs, promote_bool=not compare)
         operand_type = lhs.dtype
         lhs_val, rhs_val = (rhs.value, lhs.value) if flip else (lhs.value, rhs.value)
         if isinstance(lhs_val, ir.Value) or isinstance(rhs_val, ir.Value):
             # A Python value becomes a constant of the promoted dtype.
-            lhs_val = _emitter().const(lhs_val, operand_type)
-            rhs_val = _emitter().const(rhs_val, operand_type)
+            emitter = _emitter()
+            operands = [emitter.const(v, operand_type) for v in (lhs_val, rhs_val)]
             signed = getattr(operand_type, "signed", None)
-            res_val = _OPERATOR_EMITTERS[op](lhs_val, rhs_val, signed=signed)
+            if compare:
+                res_val = emitter.cmp(name, *operands, signed=signed)
+            else:
+                res_val = emitter.binary(name, *operands, signed=signed)
         else:
-            res_val = op(lhs_val, rhs_val)
-        if op in _COMPARISON_OPS:
+            res_val = fold(lhs_val, rhs_val)
+        if compare:
             return Boolean(res_val)
         res = operand_type(res_val)
         return res.to(Boolean) if both_boolean else res
 
-    return wrapper
+    return method
 
 
 # =============================================================================
@@ -217,48 +222,30 @@ class Numeric(metaclass=NumericMeta, is_abstract=True):
             raise DSLUserCodeError(DiagId.PHASE_DYNAMIC_TO_STATIC_BOOL)
         return bool(self.value)
 
-    def __add__(self, other: Any) -> "Numeric":
-        return _binary_op(operator.add, promote_bool=True)(self, other)
+    __add__ = __radd__ = _binary_op("add")
+    __sub__ = _binary_op("sub")
+    __rsub__ = _binary_op("sub", flip=True)
+    __mul__ = __rmul__ = _binary_op("mul")
 
-    def __radd__(self, other: Any) -> "Numeric":
-        return self.__add__(other)
-
-    def __sub__(self, other: Any) -> "Numeric":
-        return _binary_op(operator.sub, promote_bool=True)(self, other)
-
-    def __rsub__(self, other: Any) -> "Numeric":
-        return _binary_op(operator.sub, promote_bool=True, flip=True)(self, other)
-
-    def __mul__(self, other: Any) -> "Numeric":
-        return _binary_op(operator.mul, promote_bool=True)(self, other)
-
-    def __rmul__(self, other: Any) -> "Numeric":
-        return self.__mul__(other)
-
-    def __eq__(self, other: Any) -> "Boolean":  # type: ignore[override]
-        return _binary_op(operator.eq)(self, other)
-
-    def __ne__(self, other: Any) -> "Boolean":  # type: ignore[override]
-        return _binary_op(operator.ne)(self, other)
-
-    def __lt__(self, other: Any) -> "Boolean":
-        return _binary_op(operator.lt)(self, other)
-
-    def __le__(self, other: Any) -> "Boolean":
-        return _binary_op(operator.le)(self, other)
-
-    def __gt__(self, other: Any) -> "Boolean":
-        return _binary_op(operator.gt)(self, other)
-
-    def __ge__(self, other: Any) -> "Boolean":
-        return _binary_op(operator.ge)(self, other)
+    __eq__ = _binary_op("eq", compare=True)
+    __ne__ = _binary_op("ne", compare=True)
+    __lt__ = _binary_op("lt", compare=True)
+    __le__ = _binary_op("le", compare=True)
+    __gt__ = _binary_op("gt", compare=True)
+    __ge__ = _binary_op("ge", compare=True)
 
 
 def as_numeric(obj: Any) -> Numeric:
     """Wrap a Python literal: a ``bool`` is a ``Boolean``, an ``int`` an
-    ``Int32`` (``Int64`` when it does not fit), a ``float`` a ``Float32``."""
+    ``Int32`` (``Int64`` when it does not fit), a ``float`` a ``Float32``. An
+    ``ir.Value`` gets the dtype of its type."""
     if isinstance(obj, Numeric):
         return obj
+    if isinstance(obj, ir.Value):
+        dtype = _dtype_of(obj.type)
+        if dtype is None:
+            raise DSLUserCodeError(DiagId.TYPE_NO_DTYPE, mlir_type=obj.type)
+        return dtype(obj)
     if isinstance(obj, bool):
         return Boolean(obj)
     if isinstance(obj, int):
@@ -271,9 +258,12 @@ def as_numeric(obj: Any) -> Numeric:
 
 
 def _payload(x: Any, ty: type) -> Any:
-    """The operand of the constructor of ``ty``: what a ``ty`` or a scalar with
-    a Python value holds, else ``x`` itself (a Python number, a runtime value
-    of another dtype, or an ``ir.Value`` already of the type of ``ty``)."""
+    """The operand of the constructor of ``ty``: a Python number, an
+    ``ir.Value`` of the type of ``ty``, or a runtime value of another dtype."""
+    if isinstance(x, ir.Value) and x.type != ty.plugin_mlir_type:
+        x = as_numeric(x)
+        if issubclass(ty, Float) and isinstance(x, Integer):
+            raise DSLUserCodeError(DiagId.TYPE_SIGNLESS_TO_FLOAT, type=ty.__name__)
     if isinstance(x, Numeric) and (type(x) is ty or not isinstance(x.value, ir.Value)):
         return x.value
     if not isinstance(x, (bool, int, float, ir.Value, Numeric)):
@@ -300,7 +290,7 @@ class Integer(Numeric, metaclass=IntegerMeta, is_abstract=True):
         ty = type(self)
         x = _payload(x, ty)
         if isinstance(x, Float):
-            x = _emitter().fptoi(x.value, ty.signed, ty.mlir_type)
+            x = _emitter().fptoi(x.value, ty.signed, ty.plugin_mlir_type)
         elif isinstance(x, Numeric):
             x = _emitter().int_to_int(x.value, ty, src_signed=type(x).signed)
         elif not isinstance(x, ir.Value):
@@ -317,9 +307,9 @@ class Float(Numeric, is_abstract=True):
         ty = type(self)
         x = _payload(x, ty)
         if isinstance(x, Float):
-            x = _emitter().cvtf(x.value, ty.mlir_type)
+            x = _emitter().cvtf(x.value, ty.plugin_mlir_type)
         elif isinstance(x, Numeric):
-            x = _emitter().itofp(x.value, type(x).signed, ty.mlir_type)
+            x = _emitter().itofp(x.value, type(x).signed, ty.plugin_mlir_type)
         elif not isinstance(x, ir.Value):
             x = float(x)
         super().__init__(x)
