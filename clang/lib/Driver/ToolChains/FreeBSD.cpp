@@ -92,7 +92,7 @@ void freebsd::Assembler::ConstructJob(Compilation &C, const JobAction &JA,
   }
   case llvm::Triple::sparcv9: {
     std::string CPU = getCPUName(D, Args, Triple);
-    CmdArgs.push_back(sparc::getSparcAsmModeForCPU(CPU, Triple));
+    CmdArgs.push_back(sparc::getSparcAsmModeForCPU(CPU, Args, Triple));
     AddAssemblerKPIC(ToolChain, Args, CmdArgs);
     break;
   }
@@ -186,14 +186,6 @@ void freebsd::Linker::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back("elf32ltsmipn32_fbsd");
     else
       CmdArgs.push_back("elf64ltsmip_fbsd");
-    break;
-  case llvm::Triple::riscv64:
-    CmdArgs.push_back("-m");
-    CmdArgs.push_back("elf64lriscv");
-    break;
-  case llvm::Triple::loongarch64:
-    CmdArgs.push_back("-m");
-    CmdArgs.push_back("elf64loongarch");
     break;
   default:
     break;
@@ -454,6 +446,11 @@ void FreeBSD::AddCudaIncludeArgs(const ArgList &DriverArgs,
 void FreeBSD::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                 ArgStringList &CC1Args) const {
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void FreeBSD::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                    ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
 }
 
 Tool *FreeBSD::buildAssembler() const {

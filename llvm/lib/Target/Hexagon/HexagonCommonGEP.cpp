@@ -111,7 +111,6 @@ namespace {
   private:
     using ValueToNodeMap = std::map<Value *, GepNode *>;
     using ValueVect = std::vector<Value *>;
-    using NodeToValuesMap = std::map<GepNode *, ValueVect>;
 
     void getBlockTraversalOrder(BasicBlock *Root, ValueVect &Order);
     bool isHandledGepForm(GetElementPtrInst *GepI);

@@ -235,7 +235,7 @@ public:
     return m_sym_file_impl->GetSeparateDebugInfoFiles();
   }
 
-  lldb::TypeSP MakeType(lldb::user_id_t uid, ConstString name,
+  lldb::TypeSP MakeType(lldb::user_id_t uid, std::string name,
                         std::optional<uint64_t> byte_size,
                         SymbolContextScope *context,
                         lldb::user_id_t encoding_uid,
@@ -245,8 +245,9 @@ public:
                         Type::ResolveState compiler_type_resolve_state,
                         uint32_t opaque_payload = 0) override {
     return m_sym_file_impl->MakeType(
-        uid, name, byte_size, context, encoding_uid, encoding_uid_type, decl,
-        compiler_qual_type, compiler_type_resolve_state, opaque_payload);
+        uid, std::move(name), byte_size, context, encoding_uid,
+        encoding_uid_type, decl, compiler_qual_type,
+        compiler_type_resolve_state, opaque_payload);
   }
 
   lldb::TypeSP CopyType(const lldb::TypeSP &other_type) override {

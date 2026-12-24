@@ -19,6 +19,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/Instruction.h"
@@ -29,8 +30,11 @@
 
 namespace llvm {
 class APInt;
+class BasicBlock;
 class Constant;
 class ConstantInt;
+class DominatorTree;
+class LoopInfo;
 class TargetLibraryInfo;
 class Value;
 } // namespace llvm
@@ -233,15 +237,32 @@ class InstructionsState {
   Instruction *AltOp = nullptr;
   /// Whether the instruction state represents copyable instructions.
   bool HasCopyables = false;
-  /// Index of the operand modeling the copyable values: the addend for
-  /// fma/fmuladd (retried with a multiplicand), the first operand otherwise.
-  unsigned CopyableOpIdx = 0;
+  /// Maximal number of the operands modeling the copyable values.
+  static constexpr unsigned MaxCopyableOps = 3;
+  /// Bitmask of the operands modeling the copyable values: the addend for
+  /// fma/fmuladd (retried with a multiplicand), the selected arm(s) for select,
+  /// the first operand otherwise.
+  uint8_t CopyableOpMask = 1u << 0;
   /// Whether copyable single-use fmuls/fadds are modeled as
   /// fmuladd(a, b, -0.0)/fmuladd(1.0, a, b), absorbing the binop instead of
   /// computing and gathering its result.
   bool AbsorbCopyableFMulOrFAdd = false;
+  /// Or-like lanes contribute the condition and true value, not the select.
+  bool HasOrLikeSelectCopyables = false;
   /// How the FP identity ops produce the values of the copyable lanes.
   FPCopyables FPCopyablesKind = FPCopyables::Exact;
+  /// Whether the matching instructions are in different blocks of a region,
+  /// so the instructions from other blocks are not copyable.
+  bool IsRegion = false;
+
+  /// Returns the initial operand mask of the copyable values for \p MainOp.
+  static uint8_t getDefaultCopyableOpMask(const Instruction *MainOp) {
+    if (isa<SelectInst>(MainOp))
+      return 1u << 1;
+    if (isFMAOrFMulAdd(MainOp))
+      return 1u << 2;
+    return 1u << 0;
+  }
 
 public:
   Instruction *getMainOp() const {
@@ -310,10 +331,18 @@ public:
 
   InstructionsState() = delete;
   InstructionsState(Instruction *MainOp, Instruction *AltOp,
-                    bool HasCopyables = false)
+                    bool HasCopyables = false, bool IsRegion = false)
       : MainOp(MainOp), AltOp(AltOp), HasCopyables(HasCopyables),
-        CopyableOpIdx(MainOp && isFMAOrFMulAdd(MainOp) ? 2 : 0) {}
+        CopyableOpMask(HasCopyables ? getDefaultCopyableOpMask(MainOp)
+                                    : 1u << 0),
+        IsRegion(IsRegion) {}
   static InstructionsState invalid() { return {nullptr, nullptr}; }
+
+  /// Models or-like select(C, X, Y) lanes in \p VL as select(C, X, 0), where
+  /// \p IsRdxOp identifies the reduction selects. Returns an invalid state if
+  /// no compatible main select exists.
+  static InstructionsState getOrLikeSelect(ArrayRef<Value *> VL,
+                                           function_ref<bool(Value *)> IsRdxOp);
 
   /// Checks if the value is a copyable element.
   bool isCopyableElement(Value *V) const;
@@ -335,16 +364,25 @@ public:
     return HasCopyables;
   }
 
-  /// Returns the index of the operand the copyable value is modeled in.
-  unsigned getCopyableOpIdx() const {
-    assert(valid() && "InstructionsState is invalid.");
-    return CopyableOpIdx;
+  /// Checks if the operand at index \p Idx models the copyable values.
+  bool hasCopyableOp(unsigned Idx) const {
+    assert(valid() && HasCopyables && !HasOrLikeSelectCopyables &&
+           "Expected copyable InstructionsState.");
+    return Idx < MaxCopyableOps && (CopyableOpMask & (1u << Idx)) != 0;
   }
 
-  /// Sets the index of the operand the copyable value is modeled in.
-  void setCopyableOpIdx(unsigned Idx) {
-    assert((Idx == 0 || Idx == 2) && "Unexpected copyable operand index.");
-    CopyableOpIdx = Idx;
+  /// Sets the bitmask of the operands modeling the copyable values.
+  void setCopyableOpMask(uint8_t Mask) {
+    assert(!HasOrLikeSelectCopyables && Mask != 0 &&
+           (Mask & ~((1u << MaxCopyableOps) - 1)) == 0 &&
+           "Unexpected copyable operand mask.");
+    CopyableOpMask = Mask;
+  }
+
+  /// Checks if the copyable lanes are links of an or reduction.
+  bool hasOrLikeSelectCopyables() const {
+    assert(valid() && "InstructionsState is invalid.");
+    return HasOrLikeSelectCopyables;
   }
 
   /// Checks if copyable fmuls/fadds are absorbed as fmuladd(a, b, -0.0) or
@@ -386,6 +424,19 @@ bool hasOnlyAbsorbableCopyableFMulOrFAdds(ArrayRef<Value *> VL);
 /// could be vectorized even if its structure is diverse.
 InstructionsState getSameOpcode(ArrayRef<Value *> VL,
                                 const TargetLibraryInfo &TLI);
+
+/// Checks if the instructions in \p VL are in different reachable blocks of
+/// the same loop (or all of them are out of loops), i.e. can be the scalars
+/// of a region.
+bool areRegionScalars(ArrayRef<Value *> VL, const DominatorTree &DT,
+                      const LoopInfo &LI);
+
+/// \returns the entry block of the region, if the non-schedulable
+/// instructions \p VL with the state \p S, built for the region scalars, are
+/// executed as often as the entry block and can be vectorized before the first
+/// of them in the entry block, nullptr otherwise.
+BasicBlock *getSESERegionEntry(ArrayRef<Value *> VL, const InstructionsState &S,
+                               const DominatorTree &DT, const LoopInfo &LI);
 
 /// \returns the main or alternate operation from \p S matching \p I, together
 /// with the operands of \p I adjusted to the selected operation.

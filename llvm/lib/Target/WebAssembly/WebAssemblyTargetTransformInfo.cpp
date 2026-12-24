@@ -22,12 +22,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "wasmtti"
 
-TargetTransformInfo::PopcntSupportKind
-WebAssemblyTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return TargetTransformInfo::PSK_FastHardware;
-}
-
 unsigned WebAssemblyTTIImpl::getNumberOfRegisters(unsigned ClassID) const {
   unsigned Result = BaseT::getNumberOfRegisters(ClassID);
 
@@ -56,7 +50,8 @@ TypeSize WebAssemblyTTIImpl::getRegisterBitWidth(
 InstructionCost WebAssemblyTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
 
   if (ST->hasSIMD128()) {
     static const CostTblEntry ArithCostTbl[]{
@@ -121,23 +116,30 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
   auto SrcVT = SrcTy.getSimpleVT();
 
   if (I && I->hasOneUser()) {
-    auto *SingleUser = cast<Instruction>(*I->user_begin());
+    auto *SingleUser = *I->user_begin();
     int UserISD = TLI->InstructionOpcodeToISD(SingleUser->getOpcode());
 
     // extmul_low support
-    if (UserISD == ISD::MUL &&
-        (ISD == ISD::ZERO_EXTEND || ISD == ISD::SIGN_EXTEND)) {
-      // Free low extensions.
-      if ((SrcVT == MVT::v8i8 && DstVT == MVT::v8i16) ||
-          (SrcVT == MVT::v4i16 && DstVT == MVT::v4i32) ||
-          (SrcVT == MVT::v2i32 && DstVT == MVT::v2i64)) {
-        return 0;
-      }
-      // Will require an additional extlow operation for the intermediate
-      // i16/i32 value.
-      if ((SrcVT == MVT::v4i8 && DstVT == MVT::v4i32) ||
-          (SrcVT == MVT::v2i16 && DstVT == MVT::v2i64)) {
-        return 1;
+    if (UserISD == ISD::MUL) {
+      if (auto Op0 = dyn_cast<CastInst>(SingleUser->getOperand(0))) {
+        if (auto Op1 = dyn_cast<CastInst>(SingleUser->getOperand(1))) {
+          if (Op0->getOpcode() == Op1->getOpcode() &&
+              Op0->getOperand(0)->getType() == Op1->getOperand(0)->getType() &&
+              (ISD == ISD::ZERO_EXTEND || ISD == ISD::SIGN_EXTEND)) {
+            // Free low extensions.
+            if ((SrcVT == MVT::v8i8 && DstVT == MVT::v8i16) ||
+                (SrcVT == MVT::v4i16 && DstVT == MVT::v4i32) ||
+                (SrcVT == MVT::v2i32 && DstVT == MVT::v2i64)) {
+              return 0;
+            }
+            // Will require an additional extlow operation for the intermediate
+            // i16/i32 value.
+            if ((SrcVT == MVT::v4i8 && DstVT == MVT::v4i32) ||
+                (SrcVT == MVT::v2i16 && DstVT == MVT::v2i64)) {
+              return 1;
+            }
+          }
+        }
       }
     }
   }
@@ -150,6 +152,8 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
       {ISD::ZERO_EXTEND, MVT::v4i32, MVT::v4i16, 1},
       {ISD::SIGN_EXTEND, MVT::v8i16, MVT::v8i8, 1},
       {ISD::ZERO_EXTEND, MVT::v8i16, MVT::v8i8, 1},
+      {ISD::SIGN_EXTEND, MVT::v4i16, MVT::v4i8, 1},
+      {ISD::ZERO_EXTEND, MVT::v4i16, MVT::v4i8, 1},
       // 2 x extend_low
       {ISD::SIGN_EXTEND, MVT::v2i64, MVT::v2i16, 2},
       {ISD::ZERO_EXTEND, MVT::v2i64, MVT::v2i16, 2},
@@ -162,6 +166,9 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
       {ISD::ZERO_EXTEND, MVT::v8i32, MVT::v8i16, 2},
       {ISD::SIGN_EXTEND, MVT::v16i16, MVT::v16i8, 2},
       {ISD::ZERO_EXTEND, MVT::v16i16, MVT::v16i8, 2},
+      // extend_low, extend_low, extend_high
+      {ISD::SIGN_EXTEND, MVT::v8i32, MVT::v8i8, 3},
+      {ISD::ZERO_EXTEND, MVT::v8i32, MVT::v8i8, 3},
       // 2x extend_low, extend_high
       {ISD::SIGN_EXTEND, MVT::v8i64, MVT::v8i32, 4},
       {ISD::ZERO_EXTEND, MVT::v8i64, MVT::v8i32, 4},

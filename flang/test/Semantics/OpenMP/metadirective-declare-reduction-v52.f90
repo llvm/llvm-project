@@ -65,3 +65,14 @@ subroutine f07
 ! Ok
   !$omp& declare reduction(+ : t : omp_out%m = omp_out%m + omp_in%m))
 end
+
+subroutine f08
+!WARNING: The declarative form of the METADIRECTIVE directive is not implemented yet and will be ignored [-Wopenmp-usage]
+  !$omp metadirective &
+  !$omp & when(user={condition(.true.)}: &
+  !$omp &      declare reduction(foo : integer : omp_out = omp_out + omp_in))
+! We currently create a placeholder symbol for DECLARE REDUCTION in a
+! METADIRECTIVE. The placeholder should not conflict with a legitimate
+! reduction with the same name. The following should not cause an error.
+  !$omp declare reduction(foo : integer : omp_out = omp_out + omp_in)
+end

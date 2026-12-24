@@ -30,7 +30,7 @@ using namespace orc_rt::test;
 
 // Write the given value to the address pointed to by P.
 static orc_rt_WrapperFunctionBuffer
-write_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
+write_value_sps_allocaction(const char *ArgData, size_t ArgSize) noexcept {
   return SPSAllocActionFunction<SPSExecutorAddr, uint64_t>::handle(
              ArgData, ArgSize,
              [](ExecutorAddr P, uint64_t Val) {
@@ -42,7 +42,7 @@ write_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
 
 // Read the uint64_t value at Src and write it to Dst.
 static orc_rt_WrapperFunctionBuffer
-read_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
+read_value_sps_allocaction(const char *ArgData, size_t ArgSize) noexcept {
   return SPSAllocActionFunction<SPSExecutorAddr, SPSExecutorAddr>::handle(
              ArgData, ArgSize,
              [](ExecutorAddr Dst, ExecutorAddr Src) {
@@ -55,14 +55,14 @@ read_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
 TEST(SimpleNativeMemoryMapTest, CreateAndDestroy) {
   // Test that we can create and destroy a SimpleNativeMemoryMap instance as
   // expected.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   SimpleNativeMemoryMap SNMM(S);
 }
 
 TEST(SimpleNativeMemoryMapTest, ReserveAndRelease) {
   // Test that we can reserve and release a slab of address space as expected,
   // without finalizing any memory within it.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   std::future<Expected<void *>> ReserveResult;
@@ -84,7 +84,7 @@ TEST(SimpleNativeMemoryMapTest, FullPipelineForOneRWSegment) {
   //    expected.
   // 4. release the address range.
 
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   std::future<Expected<void *>> ReserveResult;
@@ -161,7 +161,7 @@ TEST(SimpleNativeMemoryMapTest, FullPipelineForOneRWSegment) {
 
 TEST(SimpleNativeMemoryMapTest, ReserveRejectsNonPageSizeMultiple) {
   // Verify that reserve rejects sizes that aren't page-size multiples.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   std::future<Expected<void *>> ReserveResult;
@@ -171,7 +171,7 @@ TEST(SimpleNativeMemoryMapTest, ReserveRejectsNonPageSizeMultiple) {
 
 TEST(SimpleNativeMemoryMapTest, ReserveAcceptsPageSizeMultiple) {
   // Verify that reserve accepts a size that's an exact page-size multiple.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   std::future<Expected<void *>> ReserveResult;
@@ -188,7 +188,7 @@ TEST(SimpleNativeMemoryMapTest, ReleaseMultipleReportsErrors) {
   // Test that releaseMultiple reports errors via Session::reportError
   // when some addresses aren't recognized.
   std::vector<std::string> Errors;
-  Session S(mockExecutorProcessInfo(), noDispatch, AccumulateErrors(Errors));
+  Session S(mockExecutorProcessInfo(), noDispatch(), AccumulateErrors(Errors));
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   // Try to release an address that was never reserved.
@@ -206,7 +206,7 @@ TEST(SimpleNativeMemoryMapTest, DeinitializeMultipleReportsErrors) {
   // Test that deinitializeMultiple reports errors via Session::reportError
   // when some addresses aren't recognized.
   std::vector<std::string> Errors;
-  Session S(mockExecutorProcessInfo(), noDispatch, AccumulateErrors(Errors));
+  Session S(mockExecutorProcessInfo(), noDispatch(), AccumulateErrors(Errors));
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   // Reserve and initialize a slab so we have a valid context.
@@ -232,7 +232,7 @@ TEST(SimpleNativeMemoryMapTest, ReserveInitializeShutdown) {
   // Test that memory is deinitialized in the case where we reserve and
   // initialize some memory, then just shut down the memory manager.
 
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   std::future<Expected<void *>> ReserveResult;
@@ -273,7 +273,7 @@ TEST(SimpleNativeMemoryMapTest, ReserveInitializeDetachShutdown) {
   // Test that memory is deinitialized in the case where we reserve and
   // initialize some memory, then just shut down the memory manager.
 
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   auto SNMM = std::make_unique<SimpleNativeMemoryMap>(S);
 
   std::future<Expected<void *>> ReserveResult;

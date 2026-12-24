@@ -17,7 +17,10 @@
 #include "hdr/limits_macros.h"
 #include "hdr/stdint_proxy.h" // uintptr_t
 #include "hdr/types/size_t.h"
+#include "src/__support/CPP/limits.h"      // cpp::numeric_limits
 #include "src/__support/CPP/type_traits.h" // cpp::is_same_v
+#include "src/__support/bytes.h"
+#include "src/__support/macros/attributes.h"
 
 #if LIBC_HAS_VECTOR_TYPE
 #include "src/string/memory_utils/generic/inline_strlen.h"
@@ -78,47 +81,12 @@ namespace word {
 // Non-vector, implementations of functions that search for data by reading from
 // memory word-by-word.
 
-template <typename Word> LIBC_INLINE constexpr Word repeat_byte(Word byte) {
-  static_assert(CHAR_BIT == 8, "repeat_byte assumes a byte is 8 bits.");
-  constexpr size_t BITS_IN_BYTE = CHAR_BIT;
-  constexpr size_t BYTE_MASK = 0xff;
-  Word result = 0;
-  byte = byte & BYTE_MASK;
-  for (size_t i = 0; i < sizeof(Word); ++i)
-    result = (result << BITS_IN_BYTE) | byte;
-  return result;
-}
-
-// The goal of this function is to take in a block of arbitrary size and return
-// if it has any bytes equal to zero without branching. This is done by
-// transforming the block such that zero bytes become non-zero and non-zero
-// bytes become zero.
-// The first transformation relies on the properties of carrying in arithmetic
-// subtraction. Specifically, if 0x01 is subtracted from a byte that is 0x00,
-// then the result for that byte must be equal to 0xff (or 0xfe if the next byte
-// needs a carry as well).
-// The next transformation is a simple mask. All zero bytes will have the high
-// bit set after the subtraction, so each byte is masked with 0x80. This narrows
-// the set of bytes that result in a non-zero value to only zero bytes and bytes
-// with the high bit and any other bit set.
-// The final transformation masks the result of the previous transformations
-// with the inverse of the original byte. This means that any byte that had the
-// high bit set will no longer have it set, narrowing the list of bytes which
-// result in non-zero values to just the zero byte.
-template <typename Word> LIBC_INLINE constexpr bool has_zeroes(Word block) {
-  constexpr unsigned int LOW_BITS = repeat_byte<Word>(0x01);
-  constexpr Word HIGH_BITS = repeat_byte<Word>(0x80);
-  Word subtracted = block - LOW_BITS;
-  Word inverted = ~block;
-  return (subtracted & inverted & HIGH_BITS) != 0;
-}
-
 // Unsigned int is the default size for most processors, and on x86-64 it
 // performs better than larger sizes when the src pointer can't be assumed to
 // be aligned to a word boundary, so it's the size we use for reading the
 // string a block at a time.
 
-LIBC_INLINE size_t string_length(const char *src) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
   using Word = unsigned int;
   const char *char_ptr = src;
   // Step 1: read 1 byte at a time to align to block size
@@ -128,10 +96,10 @@ LIBC_INLINE size_t string_length(const char *src) {
       return static_cast<size_t>(char_ptr - src);
   }
   // Step 2: read blocks
-  for (const Word *block_ptr = reinterpret_cast<const Word *>(char_ptr);
-       !has_zeroes<Word>(*block_ptr); ++block_ptr) {
-    char_ptr = reinterpret_cast<const char *>(block_ptr);
-  }
+  const Word *block_ptr = reinterpret_cast<const Word *>(char_ptr);
+  for (; !has_zeroes<Word>(*block_ptr); ++block_ptr)
+    ;
+  char_ptr = reinterpret_cast<const char *>(block_ptr);
   // Step 3: find the zero in the block
   for (; *char_ptr != '\0'; ++char_ptr) {
     ;
@@ -139,7 +107,7 @@ LIBC_INLINE size_t string_length(const char *src) {
   return static_cast<size_t>(char_ptr - src);
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS const void *
 find_first_character(const unsigned char *src, unsigned char ch,
                      size_t max_strlen = cpp::numeric_limits<size_t>::max()) {
   using Word = unsigned int;

@@ -26,6 +26,9 @@
   %Foo { i32 6, i32 5, i32 9, i32 20 },
   %Foo { i32 12, i32 3, i32 9, i32 8 } ]
 
+@GOneTwo = internal constant [3 x i32] [i32 1, i32 0, i32 2]
+
+@GAllSame = internal constant [2 x i32] [i32 32, i32 32]
 
 define i1 @test1_inbounds(i32 %X) {
 ; CHECK-LABEL: @test1_inbounds(
@@ -35,6 +38,52 @@ define i1 @test1_inbounds(i32 %X) {
   %P = getelementptr inbounds [10 x i16], ptr @G16, i32 0, i32 %X
   %Q = load i16, ptr %P
   %R = icmp eq i16 %Q, 0
+  ret i1 %R
+}
+
+; True for two elements, false for one: a single compare is enough.
+define i1 @cmp_load_two_true_one_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_two_true_one_false(
+; CHECK-NEXT:    [[R:%.*]] = icmp ne i32 [[X:%.*]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %P = getelementptr inbounds [3 x i32], ptr @GOneTwo, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp ne i32 %Q, 1
+  ret i1 %R
+}
+
+; False for two elements, true for one.
+define i1 @cmp_load_one_true_two_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_one_true_two_false(
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i32 [[X:%.*]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %P = getelementptr inbounds [3 x i32], ptr @GOneTwo, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp eq i32 %Q, 1
+  ret i1 %R
+}
+
+; True for all (two) elements.
+define i1 @cmp_load_two_true_none_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_two_true_none_false(
+; CHECK-NEXT:    ret i1 true
+;
+  %P = getelementptr inbounds [2 x i32], ptr @GAllSame, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp ult i32 %Q, 100
+  ret i1 %R
+}
+
+; False for all (two) elements.
+define i1 @cmp_load_none_true_two_false(i32 %X) {
+; CHECK-LABEL: @cmp_load_none_true_two_false(
+; CHECK-NEXT:    ret i1 false
+;
+  %P = getelementptr inbounds [2 x i32], ptr @GAllSame, i32 0, i32 %X
+  %Q = load i32, ptr %P
+  %R = icmp ugt i32 %Q, 100
   ret i1 %R
 }
 
@@ -409,6 +458,51 @@ define i1 @pr93017(i64 %idx) {
 
 @g_i32_lo = internal constant [4 x i32] [i32 1, i32 2, i32 3, i32 4]
 
+; The constant offset is the size of the global, so there are no entries to scan.
+define <4 x i1> @load_cmp_vec_offset_at_end(i32 %idx) {
+; CHECK-LABEL: @load_cmp_vec_offset_at_end(
+; CHECK-NEXT:    [[ROW:%.*]] = shl nuw nsw i32 [[IDX:%.*]], 7
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i8, ptr @g_i32_lo, i32 [[ROW]]
+; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 16
+; CHECK-NEXT:    [[V:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq <4 x i32> [[V]], zeroinitializer
+; CHECK-NEXT:    ret <4 x i1> [[CMP]]
+;
+  %row = shl nuw nsw i32 %idx, 7
+  %base = getelementptr inbounds i8, ptr @g_i32_lo, i32 %row
+  %p = getelementptr inbounds i8, ptr %base, i32 16
+  %v = load <4 x i32>, ptr %p, align 4
+  %cmp = icmp eq <4 x i32> %v, zeroinitializer
+  ret <4 x i1> %cmp
+}
+
+; The constant offset is past the end of the global (but smaller than the
+; stride), so every load is out of bounds.
+define i1 @load_cmp_offset_past_end(i32 %idx) {
+; CHECK-LABEL: @load_cmp_offset_past_end(
+; CHECK-NEXT:    ret i1 false
+;
+  %row = shl nuw nsw i32 %idx, 7
+  %base = getelementptr inbounds i8, ptr @g_i32_lo, i32 %row
+  %p = getelementptr inbounds i8, ptr %base, i32 20
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp eq i32 %v, 0
+  ret i1 %cmp
+}
+
+; Same as above, without nusw/nuw (the index is masked in this case).
+define i1 @load_cmp_offset_past_end_no_flags(i32 %idx) {
+; CHECK-LABEL: @load_cmp_offset_past_end_no_flags(
+; CHECK-NEXT:    ret i1 false
+;
+  %row = shl i32 %idx, 7
+  %base = getelementptr i8, ptr @g_i32_lo, i32 %row
+  %p = getelementptr i8, ptr %base, i32 20
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp eq i32 %v, 0
+  ret i1 %cmp
+}
+
 ; Mask is 0b10101010
 define i1 @load_vs_array_type_mismatch1(i32 %idx) {
 ; CHECK-LABEL: @load_vs_array_type_mismatch1(
@@ -758,8 +852,7 @@ define i1 @cmp_load_multiplied_index_negative_inbounds(i32 %X) {
 ; Stride = -6, only index 0 is in bounds.
 define i1 @cmp_load_multiplied_index_negative_nuw(i32 %X) {
 ; CHECK-LABEL: @cmp_load_multiplied_index_negative_nuw(
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[X:%.*]], 0
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %mul = mul nuw i32 %X, -3
   %gep = getelementptr nuw [10 x i16], ptr @G16, i32 0, i32 %mul

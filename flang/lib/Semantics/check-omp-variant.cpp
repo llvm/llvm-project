@@ -737,10 +737,16 @@ void OmpStructureChecker::Enter(const parser::OmpDirectiveSpecification &x) {
   PushContextAndClauseSets(
       std::get<parser::OmpDirectiveName>(x.t).source, dirId);
 
+  // A replacement that can never be selected needs no loop, and neither do
+  // the loop transformations in its APPLY clause.
+  if (unreachableVariants_.contains(&x)) {
+    ++unreachableVariantDepth_;
+  }
+
   // Record each variant directive. A loop-associated one is later validated
   // against the loop nest that follows the metadirective.
   if (dirId != llvm::omp::Directive::OMPD_metadirective) {
-    if (InExecutionPart()) {
+    if (InExecutionPart() && unreachableVariantDepth_ == 0) {
       metadirectiveLoopVariants_.push_back(
           {currentWhenSelector_, &x, checkDefaultNoneInAssociatedLoop});
     }
@@ -765,11 +771,51 @@ void OmpStructureChecker::Enter(const parser::OmpDirectiveSpecification &x) {
 
 void OmpStructureChecker::Leave(const parser::OmpDirectiveSpecification &x) {
   if (GetDirectiveNest(MetadirectiveNest) || GetDirectiveNest(ApplyNest)) {
+    if (unreachableVariants_.contains(&x)) {
+      --unreachableVariantDepth_;
+    }
     dirContext_.pop_back();
   }
 }
 
+// Find the replacements of a METADIRECTIVE that can never be selected in the
+// current construct context.
+void OmpStructureChecker::FindUnreachableMetadirectiveVariants(
+    const parser::OmpClauseList &clauses) {
+  unreachableVariants_.clear();
+  // The METADIRECTIVE itself is the innermost context. Inside the region of
+  // an enclosing METADIRECTIVE, the replacement selected there also belongs
+  // to the context. That is not modeled, so every replacement is kept.
+  if (!InExecutionPart() || !selectedRegions_.empty() ||
+      llvm::any_of(
+          llvm::drop_end(dirContext_), [](const DirectiveContext &context) {
+            return context.directive ==
+                llvm::omp::Directive::OMPD_metadirective;
+          })) {
+    return;
+  }
+  llvm::SmallVector<llvm::omp::TraitProperty, 8> constructTraits;
+  for (const DirectiveContext &context : dirContext_) {
+    AppendDirectiveContextTraits(context.directive, constructTraits);
+  }
+  OmpVariantMatchContext matchContext{context_, constructTraits};
+  std::optional<MetadirectiveCandidateSet> candidateSet{
+      BuildMetadirectiveCandidateSet(clauses, context_, matchContext)};
+  if (!candidateSet) {
+    return;
+  }
+  llvm::SmallVector<const parser::OmpDirectiveSpecification *, 4> reachable{
+      GetReachableMetadirectiveVariants(*candidateSet, matchContext, context_)};
+  for (const parser::OmpClause &clause : clauses.v) {
+    if (const auto *variant{GetDirectiveVariant(clause)};
+        variant && !llvm::is_contained(reachable, variant)) {
+      unreachableVariants_.insert(variant);
+    }
+  }
+}
+
 void OmpStructureChecker::Enter(const parser::OmpMetadirectiveDirective &x) {
+  FindUnreachableMetadirectiveVariants(x.v.Clauses());
   EnterDirectiveNest(MetadirectiveNest);
 }
 
@@ -860,6 +906,14 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
   if (parser::Unwrap<parser::CompilerDirective>(x)) {
     return;
   }
+  // The replacement selected by a standalone METADIRECTIVE encloses the
+  // construct that follows it.
+  if (llvm::any_of(metadirectiveLoopVariants_,
+          [](const MetadirectiveLoopVariant &variant) {
+            return variant.checkDefaultNoneInAssociatedLoop;
+          })) {
+    selectedRegions_.push_back(&x);
+  }
   // This is the first construct after the metadirective. It consumes the
   // pending variants, whether or not it is a loop nest.
   if (!parser::Unwrap<parser::DoConstruct>(x)) {
@@ -871,8 +925,7 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
 
   // A loop nest follows. Take the pending variants off the worklist and
   // validate them against it.
-  std::vector<MetadirectiveLoopVariant> variants;
-  variants.swap(metadirectiveLoopVariants_);
+  std::vector<MetadirectiveLoopVariant> variants{TakeMetadirectiveVariants(0)};
 
   llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   LoopSequence sequence(x, version, /*allowAllLoops=*/true, &context_);
@@ -955,21 +1008,37 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
   }
 }
 
+void OmpStructureChecker::Leave(const parser::ExecutionPartConstruct &x) {
+  if (!selectedRegions_.empty() && selectedRegions_.back() == &x) {
+    selectedRegions_.pop_back();
+  }
+}
+
+// Remove the pending variants from \p first onward and return them. A
+// construct inside a scope can consume variants recorded before the scope
+// started, such as the replacements of an enclosing BEGIN METADIRECTIVE, so
+// keep every scope start within the remaining variants.
+std::vector<OmpStructureChecker::MetadirectiveLoopVariant>
+OmpStructureChecker::TakeMetadirectiveVariants(std::size_t first) {
+  CHECK(first <= metadirectiveLoopVariants_.size());
+  auto begin{metadirectiveLoopVariants_.begin() + first};
+  std::vector<MetadirectiveLoopVariant> variants(
+      begin, metadirectiveLoopVariants_.end());
+  metadirectiveLoopVariants_.erase(begin, metadirectiveLoopVariants_.end());
+  for (std::size_t &start : metadirectiveVariantScopeStarts_) {
+    start = std::min(start, first);
+  }
+  return variants;
+}
+
 // Diagnose loop-associated metadirective variants that are not followed by a
 // loop nest, either because the metadirective is the last construct in the
 // execution part or because a non-loop construct follows it. Variants that
 // cannot be selected on this target are skipped.
 void OmpStructureChecker::CheckMetadirectiveVariantsWithoutLoop(
     std::size_t firstVariant) {
-  CHECK(firstVariant <= metadirectiveLoopVariants_.size());
-  std::vector<MetadirectiveLoopVariant> variants;
-  if (firstVariant == 0) {
-    variants.swap(metadirectiveLoopVariants_);
-  } else {
-    auto first{metadirectiveLoopVariants_.begin() + firstVariant};
-    variants.assign(first, metadirectiveLoopVariants_.end());
-    metadirectiveLoopVariants_.erase(first, metadirectiveLoopVariants_.end());
-  }
+  std::vector<MetadirectiveLoopVariant> variants{
+      TakeMetadirectiveVariants(firstVariant)};
 
   OmpVariantMatchContext matchContext{context_};
   const auto MsgShouldContainDoOr{

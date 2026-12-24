@@ -25,6 +25,7 @@
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/PrettyStackTrace.h"
 #include "clang/Basic/SourceManager.h"
+#include "clang/Basic/TargetBuiltins.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/CodeGenUtils/StmtUtils.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -295,6 +296,9 @@ void CodeGenFunction::EmitStmt(const Stmt *S, ArrayRef<const Attr *> Attrs) {
     break;
   case Stmt::OMPTaskwaitDirectiveClass:
     EmitOMPTaskwaitDirective(cast<OMPTaskwaitDirective>(*S));
+    break;
+  case Stmt::OMPTaskgraphDirectiveClass:
+    CGM.ErrorUnsupported(S, "OpenMP taskgraph directive");
     break;
   case Stmt::OMPTaskgroupDirectiveClass:
     EmitOMPTaskgroupDirective(cast<OMPTaskgroupDirective>(*S));
@@ -904,14 +908,27 @@ void CodeGenFunction::EmitIndirectGotoStmt(const IndirectGotoStmt &S) {
 void CodeGenFunction::EmitIfStmt(const IfStmt &S) {
   const Stmt *Else = S.getElse();
 
+  auto EmitArm = [this](const Stmt *Arm) {
+    RunCleanupsScope Scope(*this);
+    CGDebugInfo *DI = getDebugInfo();
+
+    // A compound statement already has its own lexical block, so only add
+    // one here for an unbraced declaration.
+    bool EmitDebugScope = DI && CGM.getCodeGenOpts().hasReducedDebugInfo() &&
+                          isa<DeclStmt>(Arm->stripLabelLikeStatements());
+    if (EmitDebugScope)
+      DI->EmitLexicalBlockStart(Builder, Arm->getBeginLoc());
+    EmitStmt(Arm);
+    if (EmitDebugScope)
+      DI->EmitLexicalBlockEnd(Builder, Arm->getEndLoc());
+  };
+
   // The else branch of a consteval if statement is always the only branch that
   // can be runtime evaluated.
   if (S.isConsteval()) {
     const Stmt *Executed = S.isNegatedConsteval() ? S.getThen() : Else;
-    if (Executed) {
-      RunCleanupsScope ExecutedScope(*this);
-      EmitStmt(Executed);
-    }
+    if (Executed)
+      EmitArm(Executed);
     return;
   }
 
@@ -949,8 +966,7 @@ void CodeGenFunction::EmitIfStmt(const IfStmt &S) {
                               /*UseBoth=*/true);
       if (Executed) {
         MaybeEmitDeferredVarDeclInit(S.getConditionVariable());
-        RunCleanupsScope ExecutedScope(*this);
-        EmitStmt(Executed);
+        EmitArm(Executed);
       }
       PGO->markStmtMaybeUsed(Skipped);
       return;
@@ -1001,10 +1017,7 @@ void CodeGenFunction::EmitIfStmt(const IfStmt &S) {
   // Emit the 'then' code.
   EmitBlock(ThenBlock);
   incrementProfileCounter(UseExecPath, &S);
-  {
-    RunCleanupsScope ThenScope(*this);
-    EmitStmt(S.getThen());
-  }
+  EmitArm(S.getThen());
   EmitBranch(ContBlock);
 
   // Emit the 'else' code if present.
@@ -1017,10 +1030,7 @@ void CodeGenFunction::EmitIfStmt(const IfStmt &S) {
     // Add a counter to else block unless it has CounterExpr.
     if (HasSkip)
       incrementProfileCounter(UseSkipPath, &S);
-    {
-      RunCleanupsScope ElseScope(*this);
-      EmitStmt(Else);
-    }
+    EmitArm(Else);
     {
       // There is no need to emit line number for an unconditional branch.
       auto NL = ApplyDebugLocation::CreateEmpty(*this);
@@ -1748,18 +1758,24 @@ void CodeGenFunction::EmitContinueStmt(const ContinueStmt &S) {
 }
 
 /// Return whether S has an enumerator of a BPF preserve_access_index enum,
-/// which Sema keeps as a pseudo-object for __builtin_preserve_enum_value().
+/// which Sema keeps as a pseudo-object for __builtin_preserve_enum_value(), or
+/// an explicit __builtin_preserve_enum_value() call, not in an operand of
+/// sizeof or alignof.
 static bool hasBPFEnumeratorRef(const Stmt *S) {
-  if (!S)
+  if (!S || isa<UnaryExprOrTypeTraitExpr>(S))
     return false;
   if (const auto *POE = dyn_cast<PseudoObjectExpr>(S))
     if (const auto *DRE = dyn_cast<DeclRefExpr>(POE->getSyntacticForm());
         DRE && isa<EnumConstantDecl>(DRE->getDecl()))
       return true;
+  if (const auto *Call = dyn_cast<CallExpr>(S);
+      Call && Call->getBuiltinCallee() == BPF::BI__builtin_preserve_enum_value)
+    return true;
   return llvm::any_of(S->children(), hasBPFEnumeratorRef);
 }
 
-/// If the case value E has a relocated enumerator, see
+/// If the case value E has a relocated enumerator or an explicit
+/// __builtin_preserve_enum_value() call, see
 /// SemaBPF::verifyCaseExpr(), return E without its ConstantExpr and casts.
 /// Sema does not check it for duplicates, so it is not added to the switch even
 /// without debug info, where its local value is used.

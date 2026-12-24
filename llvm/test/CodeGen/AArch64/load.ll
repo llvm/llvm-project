@@ -160,6 +160,59 @@ define i64 @load_i64(ptr %ptr) {
   ret i64 %a
 }
 
+define i128 @load_i128(ptr %ptr) {
+; CHECK-SD-LABEL: load_i128:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    ldp x8, x1, [x0]
+; CHECK-SD-NEXT:    mov x0, x8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: load_i128:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    ldr q0, [x0]
+; CHECK-GI-NEXT:    mov d1, v0.d[1]
+; CHECK-GI-NEXT:    fmov x0, d0
+; CHECK-GI-NEXT:    fmov x1, d1
+; CHECK-GI-NEXT:    ret
+  %a = load i128, ptr %ptr
+  ret i128 %a
+}
+
+define i176 @load_i176(ptr %ptr) {
+; CHECK-SD-LABEL: load_i176:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    ldrh w8, [x0, #20]
+; CHECK-SD-NEXT:    ldr w9, [x0, #16]
+; CHECK-SD-NEXT:    orr x2, x9, x8, lsl #32
+; CHECK-SD-NEXT:    ldp x8, x1, [x0]
+; CHECK-SD-NEXT:    mov x0, x8
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: load_i176:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    ldr q0, [x0]
+; CHECK-GI-NEXT:    ldr w8, [x0, #16]!
+; CHECK-GI-NEXT:    ldrh w9, [x0, #4]
+; CHECK-GI-NEXT:    mov d1, v0.d[1]
+; CHECK-GI-NEXT:    fmov x0, d0
+; CHECK-GI-NEXT:    orr x2, x8, x9, lsl #32
+; CHECK-GI-NEXT:    fmov x1, d1
+; CHECK-GI-NEXT:    ret
+  %a = load i176, ptr %ptr
+  ret i176 %a
+}
+
+define i256 @load_i256(ptr %ptr) {
+; CHECK-LABEL: load_i256:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ldp x8, x1, [x0]
+; CHECK-NEXT:    ldp x2, x3, [x0, #16]
+; CHECK-NEXT:    mov x0, x8
+; CHECK-NEXT:    ret
+  %a = load i256, ptr %ptr
+  ret i256 %a
+}
+
 ; ===== Legal Vector Types =====
 
 define <8 x i8> @load_v8i8(ptr %ptr) {

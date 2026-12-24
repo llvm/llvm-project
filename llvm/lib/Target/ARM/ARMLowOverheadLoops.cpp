@@ -72,16 +72,6 @@ using namespace llvm;
 #define DEBUG_TYPE "arm-low-overhead-loops"
 #define ARM_LOW_OVERHEAD_LOOPS_NAME "ARM Low Overhead Loops pass"
 
-static cl::opt<bool>
-DisableTailPredication("arm-loloops-disable-tailpred", cl::Hidden,
-    cl::desc("Disable tail-predication in the ARM LowOverheadLoop pass"),
-    cl::init(false));
-
-static cl::opt<bool>
-    DisableOmitDLS("arm-disable-omit-dls", cl::Hidden,
-                   cl::desc("Disable omitting 'dls lr, lr' instructions"),
-                   cl::init(false));
-
 static bool isVectorPredicated(MachineInstr *MI) {
   int PIdx = llvm::findFirstVPTPredOperandIdx(*MI);
   return PIdx != -1 && MI->getOperand(PIdx + 1).getReg() == ARM::VPR;
@@ -365,7 +355,6 @@ namespace {
     ReachingDefInfo &RDI;
     const TargetRegisterInfo &TRI;
     const ARMBaseInstrInfo &TII;
-    MachineFunction *MF = nullptr;
     MachineBasicBlock::iterator StartInsertPt;
     MachineBasicBlock *StartInsertBB = nullptr;
     MachineInstr *Start = nullptr;
@@ -385,7 +374,6 @@ namespace {
                     const TargetRegisterInfo &TRI, const ARMBaseInstrInfo &TII)
         : ML(ML), MLI(MLI), RDI(RDI), TRI(TRI), TII(TII),
           TPNumElements(MachineOperand::CreateImm(0)) {
-      MF = ML.getHeader()->getParent();
       if (auto *MBB = ML.getLoopPreheader())
         Preheader = MBB;
       else if (auto *MBB = MLI.findLoopPreheader(&ML, true, true))
@@ -602,7 +590,7 @@ bool LowOverheadLoop::ValidateTailPredicate() {
   assert(ML.getBlocks().size() == 1 &&
          "Shouldn't be processing a loop with more than one block");
 
-  if (DisableTailPredication) {
+  if (!TII.getSubtarget().getCLOpts().loloops_tailpred) {
     LLVM_DEBUG(dbgs() << "ARM Loops: tail-predication is disabled\n");
     return false;
   }
@@ -1546,8 +1534,8 @@ MachineInstr* ARMLowOverheadLoops::ExpandLoopStart(LowOverheadLoop &LoLoop) {
 
   // A DLS lr, lr we needn't emit
   MachineInstr* NewStart;
-  if (!DisableOmitDLS && Opc == ARM::t2DLS && Count.isReg() &&
-      Count.getReg() == ARM::LR) {
+  if (TII->getSubtarget().getCLOpts().omit_dls && Opc == ARM::t2DLS &&
+      Count.isReg() && Count.getReg() == ARM::LR) {
     LLVM_DEBUG(dbgs() << "ARM Loops: Didn't insert start: DLS lr, lr");
     NewStart = nullptr;
   } else {

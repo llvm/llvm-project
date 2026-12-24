@@ -634,6 +634,23 @@ void NVVM::SparseCompressOp::lowerToLLVMIR(Operation &op,
   mt.mapValue(compressedData) = builder.CreateExtractValue(result, 1);
 }
 
+// Emits a call to a tcgen05.ld{.red}.spcompress intrinsic. The intrinsics are
+// overloaded on their result types, so the result struct is built from the
+// op's results: {metadata, data[, redVal]}. If metadata is vector<1xi32>, the
+// intrinsic still returns it as i32, and the caller bitcasts it back.
+static llvm::Value *createTcgen05LdSPCompressCall(
+    llvm::Intrinsic::ID id, ArrayRef<llvm::Value *> args, Operation &op,
+    LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  SmallVector<llvm::Type *, 3> resultTys = {
+      getSPMetadataType(op.getResult(0).getType(), builder)};
+  for (Type type : llvm::drop_begin(op.getResultTypes()))
+    resultTys.push_back(mt.convertType(type));
+
+  return createIntrinsicCall(
+      builder, id, llvm::StructType::get(builder.getContext(), resultTys),
+      args);
+}
+
 void NVVM::SparseDecompressOp::lowerToLLVMIR(Operation &op,
                                              LLVM::ModuleTranslation &mt,
                                              llvm::IRBuilderBase &builder) {
@@ -647,6 +664,31 @@ void NVVM::SparseDecompressOp::lowerToLLVMIR(Operation &op,
        mt.lookupValue(thisOp.getCompressedData()),
        builder.getInt32(thisOp.getIdxSize()),
        builder.getInt32(thisOp.getNumTgt())});
+}
+
+template <typename WaitOp>
+static llvm::Value *lowerMBarrierWait(WaitOp op, llvm::IRBuilderBase &builder,
+                                      LLVM::ModuleTranslation &mt) {
+  auto [id, args] = WaitOp::getIntrinsicIDAndArgs(*op, mt, builder);
+  llvm::Value *result = createIntrinsicCall(builder, id, args);
+  if (op.getMbarrierPhase() != NVVM::MBarrierPhase::PRIMARY)
+    return result;
+
+  Type resType = op.getRes().getType();
+  if (resType.isSignlessInteger(1))
+    return builder.CreateExtractValue(result, 0);
+
+  auto structType = cast<LLVM::LLVMStructType>(resType);
+  ArrayRef<Type> body = structType.getBody();
+  // The {i1, i1, i32} struct return type doesn't need any special handling.
+  if (body.size() == 3)
+    return result;
+
+  llvm::Value *pair = llvm::PoisonValue::get(mt.convertType(resType));
+  for (unsigned i = 0; i < 2; ++i)
+    pair = builder.CreateInsertValue(pair,
+                                     builder.CreateExtractValue(result, i), i);
+  return pair;
 }
 
 namespace {

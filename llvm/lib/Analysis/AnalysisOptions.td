@@ -117,6 +117,8 @@ defm : OptionalBoolField<"ctx-profile-force-is-specialized",
   "Treat the given module as-if it were containing the post-thinlink module containing the root">;
 defm : EnumField<"ctx-profile-printer-level", "CtxProfPrintMode", "CtxProfPrintMode::YAML", "everything,yaml", ["CtxProfPrintMode::Everything", "CtxProfPrintMode::YAML"],
   "Verbosity level of the contextual profile printer pass">;
+defm : OptionalValueField<"use-ctx-profile", "StringRef",
+  "Use the specified contextual profile file">;
 
 // DDG.cpp
 defm : BoolField<"ddg-pi-blocks", "true",
@@ -222,8 +224,8 @@ defm : BoolField<"inline-remark-attribute", "false",
   "Enable adding inline-remark attribute to callsites processed by inliner but decided to be not inlined">;
 // This flag is used to enable IR2Vec embeddings in the ML inliner; Only valid
 // with ML inliner. The vocab file is used to initialize the embeddings.
-defm : ValueField<"ml-inliner-ir2vec-vocab-file", "StringRef", "",
-  "Vocab file for IR2Vec; Setting this enables configuring the model to use IR2Vec embeddings">;
+defm : BoolField<"ml-inliner-use-ir2vec", "false",
+  "Use IR2Vec embeddings in the ML inliner (vocab from -ir2vec-vocab-path)">;
 
 // InlineCost.cpp
 defm : ValueField<"cold-callsite-rel-freq", "int", "2",
@@ -290,6 +292,8 @@ defm : BoolField<"print-instruction-comments", "false",
   "Prints comments for instruction based on inline cost analysis">;
 defm : ValueField<"recursive-inline-max-stacksize", "size_t", "1024",
   "Do not inline recursive functions with a stack size that exceeds the specified limit">;
+defm : BoolField<"inline-only-within-section", "true",
+  "Only inline functions into call sites within the same section">;
 
 // InlineOrder.cpp
 defm : EnumField<"inline-priority-mode", "InlinePriorityMode", "InlinePriorityMode::Size", "size,cost,cost-benefit,ml", ["InlinePriorityMode::Size", "InlinePriorityMode::Cost", "InlinePriorityMode::CostBenefit", "InlinePriorityMode::ML"],
@@ -313,6 +317,8 @@ defm : BoolField<"enable-last-run-tracking", "true",
 // LazyValueInfo.cpp
 defm : BoolField<"lvi-per-pred-ranges", "false",
   "Enable tracking of ranges for a value in a block for each block predecessor">;
+defm : ValueField<"lvi-max-uses-to-inspect", "unsigned", "6",
+  "Maximum length of the one-use chain followed from a use to find select or phi conditions that constrain the value">;
 
 // LoopAccessAnalysis.cpp
 // This enables versioning on the strides of symbolically striding memory
@@ -469,6 +475,8 @@ defm : BoolField<"enable-scoped-noalias", "true", "">;
 defm : ValueField<"stack-safety-max-iterations", "int", "20", "">;
 defm : BoolField<"stack-safety-print", "false", "">;
 defm : BoolField<"stack-safety-run", "false", "">;
+defm : BoolField<"stack-safety-use-exact-definition", "false",
+  "Use GlobalValue::hasExactDefinition() to check callee eligibility">;
 
 // StaticDataProfileInfo.cpp
 // FIXME: This option is added for incremental rollout purposes.

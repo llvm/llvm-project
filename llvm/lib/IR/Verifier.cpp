@@ -76,6 +76,7 @@
 #include "llvm/IR/ConstantRangeList.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/ConvergenceVerifier.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
@@ -132,7 +133,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -589,7 +589,11 @@ static void forEachUser(const Value *User,
 
 void Verifier::visitGlobalValue(const GlobalValue &GV) {
   Check(!GV.isDeclaration() || GV.hasValidDeclarationLinkage(),
-        "Global is external, but doesn't have external or weak linkage!", &GV);
+        "Global declaration has '" +
+            GlobalValue::getLinkageName(GV.getLinkage()) +
+            "' linkage. A declaration must have 'external' or 'extern_weak' "
+            "linkage.",
+        &GV);
 
   if (const auto *GO = dyn_cast<GlobalObject>(&GV)) {
     if (const MDNode *Associated =
@@ -2703,6 +2707,14 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
       Check(i == FT->getNumParams() - 1,
             "inalloca isn't on the last parameter!", V);
     }
+
+    if (ArgAttrs.hasAttribute(Attribute::Captures)) {
+      CaptureInfo CI = ArgAttrs.getCaptureInfo();
+      bool HasRetOnlyCC =
+          capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+      Check(!HasRetOnlyCC || FT->getReturnType()->isPointerTy(),
+            "Attribute 'captures(ret: ...)' requires a pointer return type", V);
+    }
   }
 
   if (!Attrs.hasFnAttrs())
@@ -2828,6 +2840,10 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
                AllocFnKind::Aligned)) != AllocFnKind::Unknown))
       CheckFailed("'allockind(\"free\")' doesn't allow uninitialized, zeroed, "
                   "or aligned modifiers.");
+    if (Type == AllocFnKind::Free && !FT->getReturnType()->isVoidTy() &&
+        !FT->getReturnType()->isIntegerTy())
+      CheckFailed("'allockind(\"free\")' requires a void or integer return "
+                  "type");
     AllocFnKind ZeroedUninit = AllocFnKind::Uninitialized | AllocFnKind::Zeroed;
     if ((K & ZeroedUninit) == ZeroedUninit)
       CheckFailed("'allockind()' can't be both zeroed and uninitialized");
@@ -2881,6 +2897,19 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
     if (FP != "all" && FP != "non-leaf" && FP != "none" && FP != "reserved" &&
         FP != "non-leaf-no-reserve")
       CheckFailed("invalid value for 'frame-pointer' attribute: " + FP, V);
+  }
+
+  if (Attribute A = Attrs.getFnAttr("align-loops"); A.isValid()) {
+    StringRef S = A.getValueAsString();
+    uint64_t N;
+    if (S.getAsInteger(10, N) || !isPowerOf2_64(N)) {
+      CheckFailed("\"align-loops\" must be a power of two: " + S, V);
+    } else if (N > Value::MaximumAlignment) {
+      CheckFailed("\"align-loops\" is larger than the implementation defined "
+                  "limit: " +
+                      S,
+                  V);
+    }
   }
 
   checkUnsignedBaseTenFuncAttr(Attrs, "tail-pad-to-size", V);
@@ -3249,6 +3278,9 @@ void Verifier::verifyInlineAsmCall(const CallBase &Call) {
     Check(LabelNo == 0, "Label constraints can only be used with callbr",
           &Call);
   }
+
+  Check(!Call.hasMetadata(LLVMContext::MD_callees),
+        "!callees metadata is not allowed on inline asm calls", &Call);
 }
 
 /// Verify that statepoint intrinsic is well formed.
@@ -3627,8 +3659,21 @@ void Verifier::visitFunction(const Function &F) {
 
   if (F.isMaterializable()) {
     // Function has a body somewhere we can't see.
-    Check(MDs.empty(), "unmaterialized function cannot have metadata", &F,
-          MDs.empty() ? nullptr : MDs.front().second);
+    // Except for !kcfi_type: the bitcode writer stores it for definitions as
+    // a module-level attachment (see writeModuleMetadata), so a lazily loaded
+    // module has it before the function body is materialized.
+    unsigned NumKCFIAttachments = 0;
+    for (const auto &I : MDs) {
+      Check(I.first == LLVMContext::MD_kcfi_type,
+            "unmaterialized function cannot have metadata", &F, I.second);
+      if (I.first == LLVMContext::MD_kcfi_type) {
+        ++NumKCFIAttachments;
+        Check(NumKCFIAttachments == 1,
+              "function must have a single !kcfi_type attachment", &F,
+              I.second);
+        visitMDNode(*I.second, AreDebugLocsAllowed::No);
+      }
+    }
   } else if (F.isDeclaration()) {
     for (const auto &I : MDs) {
       // This is used for call site debug information.
@@ -4403,6 +4448,8 @@ void Verifier::visitCallBase(CallBase &Call) {
       // If the imm-arg is an integer and also has a range attached,
       // check if the given value is within the range.
       if (Call.paramHasAttr(i, Attribute::Range)) {
+        Check(!Attrs.hasParamAttr(i, Attribute::Range),
+              "range for immarg cannot be specified at call-site", Call);
         if (auto *CI = dyn_cast<ConstantInt>(ArgVal)) {
           const ConstantRange &CR =
               Call.getParamAttr(i, Attribute::Range).getValueAsConstantRange();
@@ -6747,8 +6794,15 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   case Intrinsic::experimental_memset_pattern: {
     const auto Memset = cast<MemSetPatternInst>(&Call);
-    Check(Memset->getValue()->getType()->isSized(),
+    Type *PatternTy = Memset->getValue()->getType();
+    Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
+    TypeSize StoreSize = DL.getTypeStoreSize(PatternTy);
+    Check(!StoreSize.isZero(),
+          "zero-sized types cannot be used as memset patterns", Call);
+    Check(StoreSize == DL.getTypeAllocSize(PatternTy),
+          "memset pattern type must have equal store and allocation sizes",
+          Call);
     break;
   }
   case Intrinsic::memcpy_element_unordered_atomic:
@@ -7048,6 +7102,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
   case Intrinsic::mask_beforefirst: {
     Check(Call.getType()->getScalarType()->isIntegerTy(1),
           "mask.beforefirst element type must be i1", Call);
+    break;
+  }
+  case Intrinsic::loop_dependence_war_mask:
+  case Intrinsic::loop_dependence_raw_mask: {
+    Check(Call.getType()->getScalarType()->isIntegerTy(1),
+          "loop_dependence_mask: element type is not i1", Call);
     break;
   }
   case Intrinsic::experimental_get_vector_length: {
@@ -7540,28 +7600,13 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
 
     Check(Call.paramHasAttr(0, Attribute::ElementType),
           "Intrinsic first parameter is missing an ElementType attribute",
-          &Call);
+          &Call, Call.getOperand(0));
 
     Type *T = Call.getParamAttr(0, Attribute::ElementType).getValueAsType();
     for (unsigned I = 1; I < Call.arg_size(); ++I) {
       Value *Index = Call.getOperand(I);
-      auto *CI = dyn_cast<ConstantInt>(Index);
-      Check(Index->getType()->isIntegerTy(),
-            "Index operand type must be an integer", &Call);
-
-      if (auto *AT = dyn_cast<ArrayType>(T)) {
-        T = AT->getElementType();
-      } else if (auto *ST = dyn_cast<StructType>(T)) {
-        Check(CI, "Indexing into a struct requires a constant int", &Call);
-        Check(CI->getZExtValue() < ST->getNumElements(),
-              "Indexing in a struct should be inbounds", &Call);
-        T = ST->getElementType(CI->getZExtValue());
-      } else if (auto *VT = dyn_cast<VectorType>(T)) {
-        T = VT->getElementType();
-      } else {
-        CheckFailed("Reached a non-composite type with more indices to process",
-                    &Call);
-      }
+      T = StructuredGEPInst::getTypeAtIndex(T, Index);
+      Check(T, "Invalid index for structured gep", &Call, Index);
     }
     break;
   }

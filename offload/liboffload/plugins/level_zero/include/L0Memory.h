@@ -45,21 +45,18 @@ struct MemAllocInfoTy {
   size_t AllocSize = 0;
   /// Allocation kind.
   int32_t Kind = OL_ALLOC_TYPE_DEVICE;
-  /// Is the allocation from a pool?
-  bool InPool = false;
   /// Is an implicit argument?
   bool ImplicitArg = false;
 
   MemAllocInfoTy() = default;
 
   MemAllocInfoTy(void *Base, size_t ReqSize, size_t AllocSize, int32_t Kind,
-                 bool InPool, bool ImplicitArg)
+                 bool ImplicitArg)
       : Base(Base), ReqSize(ReqSize), AllocSize(AllocSize), Kind(Kind),
-        InPool(InPool), ImplicitArg(ImplicitArg) {}
+        ImplicitArg(ImplicitArg) {}
 };
 
-/// Responsible for all activities involving memory allocation/deallocation.
-/// It contains memory pool management, memory allocation bookkeeping.
+/// Responsible for memory allocation/deallocation and allocation bookkeeping.
 class MemAllocatorTy {
 
   /// Simple memory allocation statistics. Maintains numbers for pool allocation
@@ -73,139 +70,6 @@ class MemAllocatorTy {
     size_t NumAllocs[2] = {0, 0}; // Number of allocations.
   };
 
-  /// Memory pool which enables reuse of already allocated blocks:
-  /// -- Pool maintains a list of buckets each of which can allocate fixed-size
-  ///    memory.
-  /// -- Each bucket maintains a list of memory blocks allocated by GPU RT.
-  /// -- Each memory block can allocate multiple fixed-size memory requested by
-  ///    offload RT or user.
-  /// -- Memory allocation falls back to GPU RT allocation when the pool size
-  ///    (total memory used by pool) reaches a threshold.
-  class MemPoolTy {
-
-    /// Memory block maintained in each bucket.
-    struct BlockTy {
-      /// Base address of this block.
-      uintptr_t Base = 0;
-      /// Size of the block.
-      size_t Size = 0;
-      /// Supported allocation size by this block.
-      size_t ChunkSize = 0;
-      /// Total number of slots.
-      uint32_t NumSlots = 0;
-      /// Maximum slot value.
-      static constexpr uint32_t MaxSlots =
-          std::numeric_limits<decltype(NumSlots)>::max();
-      /// Number of slots in use.
-      uint32_t NumUsedSlots = 0;
-      /// Cached available slot returned by the last dealloc() call.
-      uint32_t FreeSlot = MaxSlots;
-      /// Marker for the currently used slots.
-      std::vector<bool> UsedSlots;
-
-      BlockTy(void *_Base, size_t _Size, size_t _ChunkSize) {
-        Base = reinterpret_cast<uintptr_t>(_Base);
-        Size = _Size;
-        ChunkSize = _ChunkSize;
-        NumSlots = Size / ChunkSize;
-        NumUsedSlots = 0;
-        UsedSlots.resize(NumSlots, /*InitValue=*/false);
-      }
-
-      /// Check if the current block is fully used.
-      bool isFull() const { return NumUsedSlots == NumSlots; }
-
-      /// Check if the given address belongs to the current block.
-      bool contains(void *Mem) const {
-        auto M = reinterpret_cast<uintptr_t>(Mem);
-        return M >= Base && M < Base + Size;
-      }
-
-      /// Allocate a single chunk from the block.
-      void *alloc();
-
-      /// Deallocate the given memory.
-      void dealloc(void *Mem);
-    }; // BlockTy
-
-    /// Allocation kind for the current pool.
-    int32_t AllocKind = OL_ALLOC_TYPE_DEVICE;
-    /// Access to the allocator.
-    MemAllocatorTy *Allocator = nullptr;
-    /// Minimum supported memory allocation size from pool.
-    size_t AllocMin = 1 << 6; // 64B
-    /// Maximum supported memory allocation size from pool.
-    size_t AllocMax = 0;
-    /// Allocation size when the pool needs to allocate a block.
-    size_t AllocUnit = 1 << 16; // 64KB
-    /// Capacity of each block in the buckets which decides number of
-    /// allocatable chunks from the block. Each block in the bucket can serve
-    /// at least BlockCapacity chunks.
-    /// If ChunkSize * BlockCapacity <= AllocUnit
-    ///   BlockSize = AllocUnit
-    /// Otherwise,
-    ///   BlockSize = ChunkSize * BlockCapacity
-    /// This simply means how much memory is over-allocated.
-    uint32_t BlockCapacity = 0;
-    /// Total memory allocated from GPU RT for this pool.
-    size_t PoolSize = 0;
-    /// Maximum allowed pool size. Allocation falls back to GPU RT allocation if
-    /// when PoolSize reaches PoolSizeMax.
-    size_t PoolSizeMax = 0;
-    /// Small allocation size allowed in the pool even if pool size is over the
-    /// pool size limit.
-    size_t SmallAllocMax = 1024;
-    /// Small allocation pool size.
-    size_t SmallPoolSize = 0;
-    /// Small allocation pool size max (4MB).
-    size_t SmallPoolSizeMax = (4 << 20);
-    /// List of buckets.
-    std::vector<std::vector<BlockTy *>> Buckets;
-    /// List of bucket parameters.
-    std::vector<std::pair<size_t, size_t>> BucketParams;
-    /// Map from allocated pointer to corresponding block.
-    llvm::DenseMap<void *, BlockTy *> PtrToBlock;
-    /// Simple stats counting miss/hit in each bucket.
-    std::vector<std::pair<uint64_t, uint64_t>> BucketStats;
-    /// Need to zero-initialize after L0 allocation.
-    bool ZeroInit = false;
-
-    /// Get bucket ID from the specified allocation size.
-    uint32_t getBucketId(size_t Size) {
-      uint32_t Count = 0;
-      for (size_t SZ = AllocMin; SZ < Size; Count++)
-        SZ <<= 1;
-      return Count;
-    }
-
-  public:
-    MemPoolTy() = default;
-    MemPoolTy(const MemPoolTy &) = delete;
-    MemPoolTy(MemPoolTy &&) = delete;
-    MemPoolTy &operator=(const MemPoolTy &) = delete;
-    MemPoolTy &operator=(const MemPoolTy &&) = delete;
-    ~MemPoolTy() = default;
-
-    void printUsage();
-
-    /// Initialize pool with allocation kind, allocator, and user options.
-    Error init(int32_t Kind, MemAllocatorTy *Allocator,
-               const L0OptionsTy &Option);
-    // Initialize pool used for reduction pool.
-    Error init(MemAllocatorTy *Allocator, const L0OptionsTy &Option);
-    // Initialize pool used for small memory pool with fixed parameters.
-    Error init(MemAllocatorTy *Allocator);
-
-    /// Release resources used in the pool.
-    Error deinit();
-
-    /// Allocate the requested size of memory from this pool.
-    /// AllocSize is the chunk size internally used for the returned memory.
-    Expected<void *> alloc(size_t Size, size_t &AllocSize);
-    /// Deallocate the specified memory and returns block size deallocated.
-    size_t dealloc(void *Ptr);
-  }; // MemPoolTy
-
   /// Allocation information maintained in the plugin.
   class MemAllocInfoMapTy {
     /// Map from allocated pointer to allocation information.
@@ -216,7 +80,7 @@ class MemAllocatorTy {
   public:
     /// Add allocation information to the map.
     void add(void *Ptr, void *Base, size_t ReqSize, size_t AllocSize,
-             int32_t Kind, bool InPool = false, bool ImplicitArg = false);
+             int32_t Kind, bool ImplicitArg = false);
 
     /// Remove allocation information for the given memory location.
     bool remove(void *Ptr, MemAllocInfoTy *Removed = nullptr);
@@ -266,9 +130,9 @@ class MemAllocatorTy {
   /// L0 driver to use.
   const L0DriverTy *L0Driver = nullptr;
   /// ze_context used for allocations. Normally matches
-  /// L0Driver->getZeContext(), but for pools owned by a user-created
-  /// plugin context this holds that context's ze_context so memory ends
-  /// up in the ze_context the caller's queues use.
+  /// L0Driver->getZeContext(), but for allocations made through a
+  /// user-created plugin context this holds that context's ze_context so
+  /// memory ends up in the ze_context the caller's queues use.
   ze_context_handle_t ZeContext = nullptr;
   /// L0 device to use.
   L0DeviceTy *Device = nullptr;
@@ -278,13 +142,6 @@ class MemAllocatorTy {
   uint64_t MaxAllocSize;
   /// Map from allocation kind to memory statistics.
   std::array<MemStatTy, MaxMemKind> Stats;
-  /// Map from allocation kind to memory pool.
-  std::array<std::unique_ptr<MemPoolTy>, MaxMemKind> Pools;
-
-  /// Memory pool dedicated to reduction scratch space.
-  std::unique_ptr<MemPoolTy> ReductionPool;
-  /// Memory pool dedicated to reduction counters.
-  std::unique_ptr<MemPoolTy> CounterPool;
   /// Allocation information map.
   MemAllocInfoMapTy AllocInfo;
   /// RTL-owned memory that needs to be freed automatically.
@@ -339,16 +196,10 @@ class MemAllocatorTy {
   /// Perform memory fill operation.
   Error enqueueMemSet(void *Dst, int8_t Value, size_t Size);
 
-  /// Allocate memory with the specified information from a memory pool.
-  Expected<void *> allocFromPool(size_t Size, size_t Align, int32_t Kind,
-                                 intptr_t Offset, bool UserAlloc,
-                                 bool DevMalloc, uint32_t MemAdvice,
-                                 AllocOptionTy AllocOpt);
-  /// Deallocate memory from memory pool.
-  Error deallocFromPool(void *Ptr) {
-    std::lock_guard<std::mutex> Lock(Mtx);
-    return deallocLocked(Ptr);
-  }
+  /// Allocate memory directly from L0 and record allocation information.
+  Expected<void *> allocFromL0AndTrack(size_t Size, size_t Align, int32_t Kind,
+                                       intptr_t Offset, bool UserAlloc,
+                                       bool DevMalloc, AllocOptionTy AllocOpt);
 
 public:
   MemAllocatorTy()
@@ -360,38 +211,33 @@ public:
   MemAllocatorTy &operator=(const MemAllocatorTy &&) = delete;
   ~MemAllocatorTy() = default;
 
-  Error initDevicePools(L0DeviceTy &L0Device, const L0OptionsTy &Option,
-                        ze_context_handle_t ZeCtx);
-  Error initHostPool(L0DriverTy &Driver, const L0OptionsTy &Option,
-                     ze_context_handle_t ZeCtx);
+  Error initDevicePools(L0DeviceTy &L0Device, ze_context_handle_t ZeCtx);
+  Error initHostPool(L0DriverTy &Driver, ze_context_handle_t ZeCtx);
   ze_context_handle_t getZeContext() const { return ZeContext; }
   void updateMaxAllocSize(L0DeviceTy &L0Device);
 
   /// Release resources and report statistics if requested.
   Error deinit();
 
-  /// Allocate memory with the specified information from a memory pool.
+  /// Allocate memory with the specified information.
   Expected<void *> alloc(size_t Size, size_t Align, int32_t Kind,
                          intptr_t Offset, bool UserAlloc, bool DevMalloc,
-                         uint32_t MemAdvice, AllocOptionTy AllocOpt) {
-    return allocFromPool(Size, Align, Kind, Offset, UserAlloc, DevMalloc,
-                         MemAdvice, AllocOpt);
+                         AllocOptionTy AllocOpt) {
+    return allocFromL0AndTrack(Size, Align, Kind, Offset, UserAlloc, DevMalloc,
+                               AllocOpt);
   }
 
   /// Deallocate memory.
-  Error dealloc(void *Ptr) { return deallocFromPool(Ptr); }
+  Error dealloc(void *Ptr) {
+    std::lock_guard<std::mutex> Lock(Mtx);
+    return deallocLocked(Ptr);
+  }
 
   /// Check if the given memory location and offset belongs to any allocated
   /// memory.
   bool contains(const void *Ptr, size_t Size) {
     std::lock_guard<std::mutex> Lock(Mtx);
     return AllocInfo.contains(Ptr, Size);
-  }
-
-  /// Get allocation information for the specified memory location.
-  const MemAllocInfoTy *getAllocInfo(void *Ptr) {
-    std::lock_guard<std::mutex> Lock(Mtx);
-    return AllocInfo.find(Ptr);
   }
 
   /// Get kernel indirect access flags using implicit argument info.

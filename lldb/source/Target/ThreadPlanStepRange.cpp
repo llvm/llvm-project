@@ -13,6 +13,7 @@
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/Language.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/StopInfo.h"
@@ -36,16 +37,12 @@ ThreadPlanStepRange::ThreadPlanStepRange(ThreadPlanKind kind, const char *name,
                                          lldb::RunMode stop_others,
                                          bool given_ranges_only)
     : ThreadPlan(kind, name, thread, eVoteNoOpinion, eVoteNoOpinion),
-      m_addr_context(addr_context), m_address_ranges(),
-      m_stop_others(stop_others), m_stack_id(), m_parent_stack_id(),
-      m_no_more_plans(false), m_first_run_event(true), m_use_fast_step(false),
-      m_given_ranges_only(given_ranges_only) {
+      m_address_ranges(), m_stop_others(stop_others), m_stack_id(),
+      m_parent_stack_id(), m_no_more_plans(false), m_first_run_event(true),
+      m_use_fast_step(false), m_given_ranges_only(given_ranges_only) {
   m_use_fast_step = GetTarget().GetUseFastStepping();
   AddRange(range);
-  m_stack_id = thread.GetStackFrameAtIndex(0)->GetStackID();
-  StackFrameSP parent_stack = thread.GetStackFrameAtIndex(1);
-  if (parent_stack)
-    m_parent_stack_id = parent_stack->GetStackID();
+  SetStartFrame(addr_context);
 }
 
 ThreadPlanStepRange::~ThreadPlanStepRange() { ClearNextBranchBreakpoint(); }
@@ -102,7 +99,8 @@ bool ThreadPlanStepRange::InRange() {
   Log *log = GetLog(LLDBLog::Step);
   bool ret_value = false;
   Thread &thread = GetThread();
-  lldb::addr_t pc_load_addr = thread.GetRegisterContext()->GetPC();
+  ProcessAddress pc_load_addr =
+      thread.GetRegisterContext()->GetPCProcessAddress();
 
   size_t num_ranges = m_address_ranges.size();
   for (size_t i = 0; i < num_ranges; i++) {
@@ -160,8 +158,8 @@ bool ThreadPlanStepRange::InRange() {
                       "stepping through that range: %s",
                       s.GetData());
           }
-        } else if (new_context.line_entry.range.GetBaseAddress().GetLoadAddress(
-                       &GetTarget()) != pc_load_addr) {
+        } else if (new_context.line_entry.range.GetBaseAddress()
+                       .GetProcessAddress(&GetTarget()) != pc_load_addr) {
           // Another thing that sometimes happens here is that we step out of
           // one line into the MIDDLE of another line.  So far I mostly see
           // this due to bugs in the debug information. But we probably don't
@@ -189,13 +187,14 @@ bool ThreadPlanStepRange::InRange() {
   }
 
   if (!ret_value && log)
-    LLDB_LOGF(log, "Step range plan out of range to 0x%" PRIx64, pc_load_addr);
+    LLDB_LOG(log, "Step range plan out of range to {0}", pc_load_addr);
 
   return ret_value;
 }
 
 bool ThreadPlanStepRange::InSymbol() {
-  lldb::addr_t cur_pc = GetThread().GetRegisterContext()->GetPC();
+  ProcessAddress cur_pc =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
   if (m_addr_context.function != nullptr) {
     AddressRange unused_range;
     return m_addr_context.function->GetRangeContainingLoadAddress(
@@ -239,6 +238,43 @@ lldb::FrameComparison ThreadPlanStepRange::CompareCurrentFrameToStartFrame() {
   return frame_order;
 }
 
+bool ThreadPlanStepRange::IsCurrentFrameEquivalentToStartFrame() {
+  StackFrameSP frame = GetThread().GetStackFrameAtIndex(0);
+  StackID frame_id = frame->GetStackID();
+
+  if (frame_id == m_stack_id)
+    return false;
+
+  // Different CFAs imply non-equivalent frames.
+  if (frame_id.GetCallFrameAddressWithoutMetadata() !=
+      m_stack_id.GetCallFrameAddressWithoutMetadata())
+    return false;
+
+  // Let the Language decide if these contexts are equivalent.
+  SymbolContext sc = frame->GetSymbolContext(eSymbolContextEverything);
+  lldb::LanguageType language_type = sc.GetLanguage();
+  if (language_type != m_addr_context.GetLanguage())
+    return false;
+  Language *language = Language::FindPlugin(language_type);
+  return language && language->AreEqualForFrameComparison(sc, m_addr_context)
+                         .value_or(false);
+}
+
+void ThreadPlanStepRange::SetStartFrame(const SymbolContext &addr_context) {
+  Thread &thread = GetThread();
+  m_stack_id = thread.GetStackFrameAtIndex(0)->GetStackID();
+  StackFrameSP parent_frame = thread.GetStackFrameAtIndex(1);
+  m_parent_stack_id = parent_frame ? parent_frame->GetStackID() : StackID();
+  m_addr_context = addr_context;
+}
+
+void ThreadPlanStepRange::SetCurrentFrameAsStartFrame() {
+  SymbolContext sc = GetThread().GetStackFrameAtIndex(0)->GetSymbolContext(
+      eSymbolContextEverything);
+  sc.line_entry = m_addr_context.line_entry;
+  SetStartFrame(sc);
+}
+
 bool ThreadPlanStepRange::StopOthers() {
   switch (m_stop_others) {
   case lldb::eOnlyThisThread:
@@ -256,7 +292,7 @@ bool ThreadPlanStepRange::StopOthers() {
 }
 
 InstructionList *ThreadPlanStepRange::GetInstructionsForAddress(
-    lldb::addr_t addr, size_t &range_index, size_t &insn_offset) {
+    const ProcessAddress &addr, size_t &range_index, size_t &insn_offset) {
   size_t num_ranges = m_address_ranges.size();
   for (size_t i = 0; i < num_ranges; i++) {
     if (m_address_ranges[i].ContainsLoadAddress(addr, &GetTarget())) {
@@ -340,8 +376,9 @@ bool ThreadPlanStepRange::SetNextBranchBreakpoint() {
 
   // clear the m_found_calls, we'll rediscover it for this range.
   m_found_calls = false;
-  
-  lldb::addr_t cur_addr = GetThread().GetRegisterContext()->GetPC();
+
+  ProcessAddress cur_addr =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
   // Find the current address in our address ranges, and fetch the disassembly
   // if we haven't already:
   size_t pc_index;
@@ -540,13 +577,15 @@ bool ThreadPlanStepRange::IsPlanStale() {
     LLDB_LOGF(log, "ThreadPlanStepRange::IsPlanStale returning true, we've "
                    "stepped out.");
     return true;
-  } else if (frame_order == eFrameCompareEqual && InSymbol()) {
+  } else if ((frame_order == eFrameCompareEqual && InSymbol()) ||
+             IsCurrentFrameEquivalentToStartFrame()) {
     // If we are not in a place we should step through, we've gotten stale. One
     // tricky bit here is that some stubs don't push a frame, so we should.
     // check that we are in the same symbol.
     if (!InRange()) {
       // Set plan Complete when we reach next instruction just after the range
-      lldb::addr_t addr = GetThread().GetRegisterContext()->GetPC() - 1;
+      const ProcessAddress addr =
+          GetThread().GetRegisterContext()->GetPCProcessAddress() - 1;
       size_t num_ranges = m_address_ranges.size();
       for (size_t i = 0; i < num_ranges; i++) {
         bool in_range = 

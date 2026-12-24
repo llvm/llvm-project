@@ -26,12 +26,12 @@ void complex_test() {
 // LLVM-NEXT:      %[[R_ALLOC:.*]] = alloca { double, double }
 // LLVMCIR-NEXT:   %[[LOAD:.*]] = load { double, double }, ptr %[[A_ALLOC]]
 // LLVMCIR-NEXT:   store { double, double } %[[LOAD]], ptr %[[R_ALLOC]]
-// OGCG-NEXT:      %[[A_REALP:.*]] = getelementptr inbounds nuw { double, double }, ptr %a, i32 0, i32 0
+// OGCG-NEXT:      %[[A_REALP:.*]] = getelementptr inbounds nuw i8, ptr %a, i64 0
 // OGCG-NEXT:      %[[A_REAL:.*]] = load double, ptr %[[A_REALP]]
-// OGCG-NEXT:      %[[A_IMAGP:.*]] = getelementptr inbounds nuw { double, double }, ptr %a, i32 0, i32 1
+// OGCG-NEXT:      %[[A_IMAGP:.*]] = getelementptr inbounds nuw i8, ptr %a, i64 8
 // OGCG-NEXT:      %[[A_IMAG:.*]] = load double, ptr %[[A_IMAGP]]
-// OGCG-NEXT:      %[[R_REALP:.*]] = getelementptr inbounds nuw { double, double }, ptr %r, i32 0, i32 0
-// OGCG-NEXT:      %[[R_IMAGP:.*]] = getelementptr inbounds nuw { double, double }, ptr %r, i32 0, i32 1
+// OGCG-NEXT:      %[[R_REALP:.*]] = getelementptr inbounds nuw i8, ptr %r, i64 0
+// OGCG-NEXT:      %[[R_IMAGP:.*]] = getelementptr inbounds nuw i8, ptr %r, i64 8
 // OGCG-NEXT:      store double %[[A_REAL]], ptr %[[R_REALP]]
 // OGCG-NEXT:      store double %[[A_IMAG]], ptr %[[R_IMAGP]]
 // LLVMCIR-NEXT:   ret void

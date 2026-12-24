@@ -112,7 +112,7 @@
 //             internally, such as the unordered containers.
 // #define _LIBCPP_ABI_BOUNDED_UNIQUE_PTR
 
-#if defined(_LIBCPP_COMPILER_CLANG_BASED)
+#if _LIBCPP_COMPILER_CLANG_BASED
 #  if defined(__APPLE__)
 #    if defined(__i386__) || defined(__x86_64__)
 // use old string layout on x86_64 and i386

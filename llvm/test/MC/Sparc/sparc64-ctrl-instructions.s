@@ -1013,3 +1013,5 @@
         ! CHECK:  rett %i7+8   ! encoding: [0x81,0xcf,0xe0,0x08]
         return %i7 + 8
 
+        ! CHECK: rett %i7+8 ! encoding: [0x81,0xcf,0xe0,0x08]
+        return 8+%i7

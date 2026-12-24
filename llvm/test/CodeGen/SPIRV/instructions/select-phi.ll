@@ -4,27 +4,27 @@
 ; RUN: llc -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
 
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown --translator-compatibility-mode %s -o - -filetype=obj | spirv-val %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown --spirv-translator-compatibility-mode %s -o - -filetype=obj | spirv-val %}
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
-; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --translator-compatibility-mode %s -o - -filetype=obj | spirv-val %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-translator-compatibility-mode %s -o - -filetype=obj | spirv-val %}
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[Char:.*]] = OpTypeInt 8 0
-; CHECK-DAG: %[[Long:.*]] = OpTypeInt 32 0
-; CHECK-DAG: %[[Array:.*]] = OpTypeArray %[[Long]] %[[#]]
-; CHECK-DAG: %[[Struct:.*]] = OpTypeStruct %[[Array]]
-; CHECK-DAG: %[[StructPtr:.*]] = OpTypePointer Function %[[Struct]]
-; CHECK-DAG: %[[CharPtr:.*]] = OpTypePointer Function %[[Char]]
+; CHECK-DAG: %[[#Char:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#Long:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#Array:]] = OpTypeArray %[[#Long]] %[[#]]
+; CHECK-DAG: %[[#Struct:]] = OpTypeStruct %[[#Array]]
+; CHECK-DAG: %[[#StructPtr:]] = OpTypePointer Function %[[#Struct]]
+; CHECK-DAG: %[[#CharPtr:]] = OpTypePointer Function %[[#Char]]
 
-; CHECK: %[[Branch1:.*]] = OpLabel
-; CHECK: %[[Res1:.*]] = OpVariable %[[StructPtr]] Function
-; CHECK: %[[Res1Casted:.*]] = OpBitcast %[[CharPtr]] %[[Res1]]
-; CHECK: OpBranchConditional %[[#]] %[[#]] %[[Branch2:.*]]
-; CHECK: %[[Res2:.*]] = OpInBoundsPtrAccessChain %[[CharPtr]] %[[#]] %[[#]]
-; CHECK: OpBranchConditional %[[#]] %[[#]] %[[BranchSelect:.*]]
-; CHECK: %[[SelectRes:.*]] = OpSelect %[[CharPtr]] %[[#]] %[[#]] %[[#]]
+; CHECK: %[[#Branch1:]] = OpLabel
+; CHECK: %[[#Res1:]] = OpVariable %[[#StructPtr]] Function
+; CHECK: %[[#Res1Casted:]] = OpBitcast %[[#CharPtr]] %[[#Res1]]
+; CHECK: OpBranchConditional %[[#]] %[[#]] %[[#Branch2:]]
+; CHECK: %[[#Res2:]] = OpInBoundsPtrAccessChain %[[#CharPtr]] %[[#]] %[[#]]
+; CHECK: OpBranchConditional %[[#]] %[[#]] %[[#BranchSelect:]]
+; CHECK: %[[#SelectRes:]] = OpSelect %[[#CharPtr]] %[[#]] %[[#]] %[[#]]
 ; CHECK: OpLabel
-; CHECK: OpPhi %[[CharPtr]] %[[Res1Casted]] %[[Branch1]] %[[Res2]] %[[Branch2]] %[[SelectRes]] %[[BranchSelect]]
+; CHECK: OpPhi %[[#CharPtr]] %[[#Res1Casted]] %[[#Branch1]] %[[#Res2]] %[[#Branch2]] %[[#SelectRes]] %[[#BranchSelect]]
 
 %struct = type { %array }
 %array = type { [1 x i64] }

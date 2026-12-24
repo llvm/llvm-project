@@ -337,6 +337,10 @@ mlir::Value genCharLength(mlir::Location loc, fir::FirOpBuilder &builder,
 /// it does not create any new op as specifically is intended for analysis.
 std::optional<std::int64_t> getCharLengthIfConst(Entity entity);
 
+/// Return true if the character entities \p lhs and \p rhs are known to have
+/// the same length.
+bool knownSameLength(Entity lhs, Entity rhs);
+
 mlir::Value genRank(mlir::Location loc, fir::FirOpBuilder &builder,
                     Entity entity, mlir::Type resultType);
 
@@ -558,6 +562,12 @@ bool elementalOpMustProduceTemp(hlfir::ElementalOp elemental);
 std::pair<hlfir::Entity, bool> createTempFromMold(mlir::Location loc,
                                                   fir::FirOpBuilder &builder,
                                                   hlfir::Entity mold);
+
+/// Free the storage of a temporary \p temp created by createTempFromMold if
+/// \p mustFree, the bool result of createTempFromMold, is true. This does not
+/// finalize the temporary nor deallocate its allocatable components.
+void genFreeTempFromMold(mlir::Location loc, fir::FirOpBuilder &builder,
+                         hlfir::Entity temp, bool mustFree);
 
 // TODO: this does not support polymorphic molds
 hlfir::Entity createStackTempFromMold(mlir::Location loc,
