@@ -1183,24 +1183,14 @@ void Rollbacker::rematerializerNoteRegWillBeDeleted(
 
   auto GetNextValidPosAfterDef =
       [&](unsigned DefIdx) -> MachineBasicBlock::iterator {
-    const MachineInstr *NextDef =
-        DefIdx + 1 < Reg.Defs.size() ? Reg.Defs[DefIdx + 1] : nullptr;
     MachineBasicBlock::iterator ValidPos =
         std::next(Reg.Defs[DefIdx]->getIterator());
 
-    while (ValidPos != ParentMBB->end()) {
-      // When there are no valid insert positions between the current and next
-      // definition of the register about to be deleted, the first valid insert
-      // position for the current definition is the same as for the next
-      // definition.
-      const MachineInstr &CandMI = *ValidPos;
-      if (NextDef && &CandMI == NextDef)
-        return LastValidPos;
-      if (!isRollbackableMI(CandMI, Remater))
-        break;
-
-      // Move to the next candidate position.
-      ValidPos = std::next(ValidPos);
+    // When the register's next definition (if it exists) directly follows this
+    // one, use the former's own re-creation position.
+    if (ValidPos != ParentMBB->end() && DefIdx + 1 < Reg.Defs.size() &&
+        &*ValidPos == Reg.Defs[DefIdx + 1]) {
+      return LastValidPos;
     }
 
     LastValidPos = ValidPos;
@@ -1235,11 +1225,7 @@ void Rollbacker::rematerializerNoteMIWillBeDeleted(
 
   // Previously deleted registers that reference this MI as their re-creation
   // position should instead be re-created at a valid position after it.
-  MachineBasicBlock *ParentMBB = MI.getParent();
-  MachineBasicBlock::iterator ValidPos = std::next(MI.getIterator());
-  while (ValidPos != ParentMBB->end() && isRollbackableMI(*ValidPos, Remater))
-    ValidPos = std::next(ValidPos);
-  invalidatePosition(&MI, ValidPos);
+  invalidatePosition(&MI, std::next(MI.getIterator()));
 }
 
 void Rollbacker::rollback(Rematerializer &Remater) {
@@ -1304,21 +1290,6 @@ void Rollbacker::rollback(Rematerializer &Remater) {
   PosToIdx.clear();
   Rematerializations.clear();
   RollingBack = false;
-}
-
-bool Rollbacker::isRollbackableMI(const MachineInstr &MI,
-                                  const Rematerializer &Remater) const {
-  RegisterIdx RegIdx = Remater.getDefRegIdx(MI);
-  if (RegIdx == Rematerializer::NoReg ||
-      !Remater.isRematerializedRegister(RegIdx))
-    return false;
-  // It is possible that the MI defines a rematerializable register that was not
-  // recorded if the rollbacker was attached to the rematerializer after the
-  // rematerialization happened. In such cases the MI won't be rolled back.
-  auto RematsOf = Rematerializations.find(Remater.getOriginOf(RegIdx));
-  if (RematsOf == Rematerializations.end())
-    return false;
-  return RematsOf->getSecond().contains(RegIdx);
 }
 
 void Rollbacker::invalidatePosition(MachineInstr *MI,
