@@ -210,7 +210,7 @@
 "[LWG2569](https://wg21.link/LWG2569)","conjunction and disjunction requirements are too strict","2016-11 (Issaquah)","{{Complete}}","15","[#103456](https://github.com/llvm/llvm-project/issues/103456)",""
 "[LWG2570](https://wg21.link/LWG2570)","[fund.ts.v2] conjunction and disjunction requirements are too strict","2016-11 (Issaquah)","","","[#99977](https://github.com/llvm/llvm-project/issues/99977)",""
 "[LWG2578](https://wg21.link/LWG2578)","Iterator requirements should reference iterator traits","2016-11 (Issaquah)","{{Complete}}","","[#103457](https://github.com/llvm/llvm-project/issues/103457)",""
-"[LWG2584](https://wg21.link/LWG2584)","\<regex\> ECMAScript IdentityEscape is ambiguous","2016-11 (Issaquah)","","","[#99976](https://github.com/llvm/llvm-project/issues/99976)",""
+"[LWG2584](https://wg21.link/LWG2584)","\<regex\> ECMAScript IdentityEscape is ambiguous","2016-11 (Issaquah)","{{Complete}}","24","[#99976](https://github.com/llvm/llvm-project/issues/99976)",""
 "[LWG2587](https://wg21.link/LWG2587)","""Convertible to bool"" requirement in conjunction and disjunction","2016-11 (Issaquah)","{{NothingToDo}}","","[#103460](https://github.com/llvm/llvm-project/issues/103460)","Resolved by [LWG2567](https://wg21.link/LWG2567)"
 "[LWG2588](https://wg21.link/LWG2588)","[fund.ts.v2] ""Convertible to bool"" requirement in conjunction and disjunction","2016-11 (Issaquah)","{{NothingToDo}}","","[#103461](https://github.com/llvm/llvm-project/issues/103461)","Resolved by [LWG2568](https://wg21.link/LWG2568)"
 "[LWG2589](https://wg21.link/LWG2589)","match_results can't satisfy the requirements of a container","2016-11 (Issaquah)","{{Complete}}","","[#103462](https://github.com/llvm/llvm-project/issues/103462)",""
