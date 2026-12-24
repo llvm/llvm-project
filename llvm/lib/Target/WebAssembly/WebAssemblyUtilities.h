@@ -35,6 +35,8 @@ class WebAssemblySubtarget;
 class MachineSDNode;
 class SDLoc;
 class SelectionDAG;
+class GlobalValue;
+class TargetMachine;
 
 namespace WebAssembly {
 
@@ -98,6 +100,12 @@ bool canLowerReturn(size_t ResultSize, const WebAssemblySubtarget *Subtarget);
 MachineSDNode *getTLSBase(SelectionDAG &DAG, const SDLoc &DL,
                           const WebAssemblySubtarget *Subtarget,
                           const SDValue Chain = SDValue());
+
+/// Returns true if a direct call to \p GV has to be made indirectly, by loading
+/// the callee's table index from its GOT entry. This is the case in PIC code
+/// for callees that are not known to be DSO-local, except for functions that
+/// are explicitly imported from the host.
+bool isCalledViaGOT(const GlobalValue *GV, const TargetMachine &TM);
 
 /// Moves the element at \p Idx of \p Range to the front, keeping the order of
 /// the other elements.

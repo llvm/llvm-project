@@ -74,7 +74,8 @@ try.cont:                                         ; preds = %entry, %catch.start
 ; In case of PIC, we make GCC_except_table symbols a relative on based on
 ; __memory_base.
 ; PIC:        global.get  $[[MEMORY_BASE:.*]]=, __memory_base
-; PIC-NEXT:   call  $push[[CONTEXT:.*]]=, _Unwind_GetWasmLPadContext
+; PIC-NEXT:   global.get  $push[[CONTEXT_FN:.*]]=, _Unwind_GetWasmLPadContext@GOT
+; PIC-NEXT:   call_indirect  __indirect_function_table, () -> (i[[PTR]]), $push[[CONTEXT:.*]]=, $pop[[CONTEXT_FN]]
 ; PIC-NEXT:   local.tee  $push[[CONTEXT_LOCAL:.*]]=, $2=, $pop[[CONTEXT]]
 ; PIC-NEXT:   i[[PTR]].const  $push[[EXCEPT_TABLE_REL:.*]]=, GCC_except_table1@MBREL
 ; PIC-NEXT:   i[[PTR]].add   $push[[EXCEPT_TABLE:.*]]=, $[[MEMORY_BASE]], $pop[[EXCEPT_TABLE_REL]]

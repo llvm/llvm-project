@@ -17,6 +17,7 @@
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/IR/Function.h"
 #include "llvm/MC/MCContext.h"
+#include "llvm/Target/TargetMachine.h"
 using namespace llvm;
 
 // Function names in libc++abi and libunwind
@@ -25,6 +26,23 @@ const char *const WebAssembly::CxaRethrowFn = "__cxa_rethrow";
 const char *const WebAssembly::StdTerminateFn = "_ZSt9terminatev";
 const char *const WebAssembly::PersonalityWrapperFn =
     "_Unwind_Wasm_CallPersonality";
+
+bool WebAssembly::isCalledViaGOT(const GlobalValue *GV,
+                                 const TargetMachine &TM) {
+  if (!TM.isPositionIndependent() || TM.shouldAssumeDSOLocal(GV))
+    return false;
+  // A function declared with an explicit import module or import name is
+  // provided by the host under exactly that module/name pair rather than by
+  // the dynamic linker's symbol table. A GOT entry is looked up by symbol name
+  // only, so it could never be resolved, and referencing the function through
+  // the GOT would also drop the import that carries the module and name. Such
+  // functions are always called directly through the import.
+  if (const auto *F = dyn_cast<Function>(GV))
+    if (F->isDeclaration() && (F->hasFnAttribute("wasm-import-module") ||
+                               F->hasFnAttribute("wasm-import-name")))
+      return false;
+  return true;
+}
 
 /// Test whether MI is a child of some other node in an expression tree.
 bool WebAssembly::isChild(const MachineInstr &MI,
