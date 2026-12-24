@@ -593,10 +593,10 @@ define i64 @pack_shift3(ptr %p) {
 ; BE-NEXT:    [[TMP10:%.*]] = and i16 [[TMP8]], -256
 ; BE-NEXT:    [[R_SROA_4_0_INSERT_SHIFT_MASKED:%.*]] = zext i16 [[TMP10]] to i64
 ; BE-NEXT:    [[TMP17:%.*]] = call i64 @llvm.vector.reduce.or.v4i64(<4 x i64> [[TMP18]])
-; BE-NEXT:    [[OP_RDX3:%.*]] = or i64 [[TMP17]], [[R_SROA_6_0_INSERT_SHIFT]]
-; BE-NEXT:    [[OP_RDX:%.*]] = or i64 [[TMP11]], [[R_SROA_4_0_INSERT_SHIFT_MASKED]]
-; BE-NEXT:    [[OP_RDX2:%.*]] = or i64 [[OP_RDX3]], [[OP_RDX]]
-; BE-NEXT:    [[OP_RDX1:%.*]] = or i64 [[OP_RDX2]], [[R_SROA_0_0_INSERT_EXT]]
+; BE-NEXT:    [[OP_RDX:%.*]] = or i64 [[TMP17]], [[R_SROA_6_0_INSERT_SHIFT]]
+; BE-NEXT:    [[OP_RDX2:%.*]] = or i64 [[TMP11]], [[R_SROA_4_0_INSERT_SHIFT_MASKED]]
+; BE-NEXT:    [[OP_RDX3:%.*]] = or i64 [[OP_RDX]], [[OP_RDX2]]
+; BE-NEXT:    [[OP_RDX1:%.*]] = or i64 [[OP_RDX3]], [[R_SROA_0_0_INSERT_EXT]]
 ; BE-NEXT:    ret i64 [[OP_RDX1]]
 ;
 entry:

@@ -4291,6 +4291,33 @@ InstructionCost AArch64TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
     return DstTy.getVectorNumElements() * (LaneCost + ExtCost);
   }
 
+  // Non-power-of-2 vectors are widened by type legalization and cast as
+  // widened vectors when both types legalize to vectors. Only the parts of a
+  // split widened vector that hold the original elements are cast.
+  if (auto *SrcVTy = dyn_cast<FixedVectorType>(Src);
+      ISD != ISD::BITCAST && SrcVTy &&
+      !isPowerOf2_32(SrcVTy->getNumElements()) &&
+      TLI->getTypeAction(Src->getContext(), SrcTy) ==
+          TargetLowering::TypeWidenVector) {
+    std::pair<InstructionCost, MVT> SrcLT = getTypeLegalizationCost(Src);
+    std::pair<InstructionCost, MVT> DstLT = getTypeLegalizationCost(Dst);
+    if (SrcLT.second.isFixedLengthVector() &&
+        DstLT.second.isFixedLengthVector()) {
+      unsigned NumElts = SrcVTy->getNumElements();
+      unsigned WideElts = PowerOf2Ceil(NumElts);
+      auto *WideDst = FixedVectorType::get(Dst->getScalarType(), WideElts);
+      auto *WideSrc = FixedVectorType::get(Src->getScalarType(), WideElts);
+      InstructionCost Cost =
+          getCastInstrCost(Opcode, WideDst, WideSrc, CCH, CostKind);
+      if (!Cost.isValid())
+        return Cost;
+      auto [Parts, PartTy] = DstLT.first > SrcLT.first ? DstLT : SrcLT;
+      return divideCeil(Cost.getValue() *
+                            divideCeil(NumElts, PartTy.getVectorNumElements()),
+                        Parts.getValue());
+    }
+  }
+
   if (!SrcTy.isSimple() || !DstTy.isSimple())
     return BaseT::getCastInstrCost(Opcode, Dst, Src, CCH, CostKind, I);
 
