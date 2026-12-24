@@ -2857,6 +2857,39 @@ static void DiagnoseNonAbstractReason(Sema &SemaRef, SourceLocation Loc,
   if (D->hasDefinition())
     DiagnoseNonAbstractReason(SemaRef, Loc, D);
 }
+static void DiagnoseNonScopedEnumReason(Sema &SemaRef, SourceLocation Loc,
+                                        QualType T) {
+  SemaRef.Diag(Loc, diag::note_unsatisfied_trait)
+      << T << diag::TraitName::ScopedEnum;
+
+  if (T->isUnscopedEnumerationType()) {
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::UnscopedEnum;
+    if (const TagDecl *Def = T->castAs<EnumType>()->getDecl()->getDefinition();
+        Def && !Def->isInvalidDecl())
+      SemaRef.Diag(Def->getLocation(), diag::note_defined_here) << Def;
+    return;
+  }
+
+  if (T->isReferenceType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::Ref;
+  else if (T->isPointerType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::PointerType;
+  else if (SemaRef.Context.getAsArrayType(T))
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::ArrayType;
+  else if (T->isFunctionType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::FunctionType;
+  else if (T->isVoidType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::CVVoidType;
+
+  SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+      << diag::TraitNotSatisfiedReason::NotEnum;
+}
 
 void Sema::DiagnoseTypeTraitDetails(const Expr *E) {
   if (E->containsErrors())
@@ -2905,6 +2938,13 @@ void Sema::DiagnoseTypeTraitDetails(const Expr *E) {
     DiagnoseNonTriviallyCopyConstructibleReason(*this, E->getBeginLoc(),
                                                 Args[0]);
     break;
+  case UTT_IsScopedEnum: {
+    QualType QT = Args[0];
+    if (QT->isDependentType() || QT->isScopedEnumeralType())
+      break;
+    DiagnoseNonScopedEnumReason(*this, E->getBeginLoc(), QT);
+    break;
+  }
   default:
     break;
   }

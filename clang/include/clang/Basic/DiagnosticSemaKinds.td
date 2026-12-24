@@ -1868,7 +1868,8 @@ def note_unsatisfied_trait
            "%StandardLayout{standard-layout}|"
            "%Aggregate{aggregate}|"
            "%Final{final}|"
-           "%Abstract{abstract}"
+           "%Abstract{abstract}|"
+           "%ScopedEnum{a scoped enumeration}"
            "}1">;
 
 def note_unsatisfied_trait_reason
@@ -1925,7 +1926,9 @@ def note_unsatisfied_trait_reason
            "%ArrayType{is an array type}|"
            "%UnionType{is a union type}|"
            "%NotStructOrClass{is not a struct or class type}|"
-           "%OverridesAllPureVirtual{overrides all pure virtual functions from base class %1}"
+           "%OverridesAllPureVirtual{overrides all pure virtual functions from base class %1}|"
+           "%UnscopedEnum{is an unscoped enumeration}|"
+           "%NotEnum{is not an enumeration type}"
            "}0">;
 
 def warn_consteval_if_always_true : Warning<

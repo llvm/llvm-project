@@ -417,6 +417,7 @@ def IsUnboundedArray : UnaryTrait {
 
 def IsScopedEnum : UnaryTrait {
   let Spelling = "__is_scoped_enum";
+  let StdName = "is_scoped_enum";
 }
 
 def CanPassInRegs : UnaryTrait {
