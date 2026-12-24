@@ -277,9 +277,6 @@ public:
   /// passed on the command line.
   std::string StackUsageFile;
 
-  /// If greater than 0, override TargetLoweringBase::PrefLoopAlignment.
-  unsigned LoopAlignment = 0;
-
   /// Vector math library to use.
   VectorLibrary VecLib = VectorLibrary::NoLibrary;
 

@@ -2944,8 +2944,8 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
   MaxLoadsPerMemcmp = 2;
   MaxLoadsPerMemcmpOptSize = 2;
 
-  // Default loop alignment, which can be replaced by -align-loops or the
-  // "align-loops" function attribute and raised by llvm.loop.align metadata.
+  // Default loop alignment, which can be replaced by the "align-loops"
+  // function attribute and raised by llvm.loop.align metadata.
   setPrefLoopAlignment(Align(16));
 
   // An out-of-order CPU can speculatively execute past a predictable branch,
