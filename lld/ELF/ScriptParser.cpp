@@ -890,7 +890,8 @@ ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
     for (SectionPattern &pat : v) {
       pat.sortInner = inner;
       pat.sortOuter = outer;
-      pat.addExcludedFiles(excludedFilePat);
+      for (const SingleStringMatcher &p : excludedFilePat.getPatterns())
+        pat.excludedFilePat.addPattern(p);
     }
 
     std::move(v.begin(), v.end(), std::back_inserter(cmd->sectionPatterns));

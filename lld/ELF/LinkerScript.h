@@ -172,8 +172,6 @@ struct MemoryRegion {
 // It can optionally have negative match pattern for EXCLUDED_FILE command.
 // Also it may be surrounded with SORT() command, so contains sorting rules.
 class SectionPattern {
-  StringMatcher excludedFilePat;
-
   // Cache of the most recent input argument and result of excludesFile().
   mutable std::optional<std::pair<const InputFile *, bool>> excludesFileCache;
 
@@ -183,12 +181,9 @@ public:
         sortOuter(SortSectionPolicy::Default),
         sortInner(SortSectionPolicy::Default) {}
 
-  void addExcludedFiles(const StringMatcher &files) {
-    for (const SingleStringMatcher &pat : files.getPatterns())
-      excludedFilePat.addPattern(pat);
-  }
   bool excludesFile(const InputFile &file) const;
 
+  StringMatcher excludedFilePat;
   StringMatcher sectionPat;
   SortSectionPolicy sortOuter;
   SortSectionPolicy sortInner;
