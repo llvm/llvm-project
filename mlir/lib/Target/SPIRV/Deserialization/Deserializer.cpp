@@ -1175,6 +1175,24 @@ LogicalResult spirv::Deserializer::processName(ArrayRef<uint32_t> operands) {
 // Type
 //===----------------------------------------------------------------------===//
 
+bool spirv::Deserializer::isUnresolvedTypeReference(uint32_t id) {
+  return typeForwardPointerIDs.contains(id) ||
+         llvm::any_of(deferredTypesInfos, [id](const DeferredTypeInfo &info) {
+           return info.getResultId() == id;
+         });
+}
+
+void spirv::Deserializer::deferTypeInstruction(spirv::Opcode opcode,
+                                               ArrayRef<uint32_t> operands) {
+  // If this call was triggered by a deferred instruction, don't re-add it to
+  // the list.
+  if (resolvingDeferredTypes)
+    return;
+
+  SmallVector<uint32_t, 1> deferredOperands(operands.begin(), operands.end());
+  deferredTypesInfos.push_back({opcode, std::move(deferredOperands)});
+}
+
 LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
                                                ArrayRef<uint32_t> operands) {
   if (operands.empty()) {
@@ -1182,8 +1200,6 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
            << spirv::stringifyOpcode(opcode) << " needs at least one <id>";
   }
 
-  /// TODO: Types might be forward declared in some instructions and need to be
-  /// handled appropriately.
   if (typeMap.count(operands[0])) {
     return emitError(unknownLoc, "duplicate definition for result <id> ")
            << operands[0];
@@ -1334,6 +1350,10 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
     return emitError(unknownLoc, "OpTypePointer must have two parameters");
 
   auto pointeeType = getType(operands[2]);
+  if (!pointeeType && isUnresolvedTypeReference(operands[2])) {
+    deferTypeInstruction(spirv::Opcode::OpTypePointer, operands);
+    return success();
+  }
   if (!pointeeType)
     return emitError(unknownLoc, "unknown OpTypePointer pointee type <id> ")
            << operands[2];
@@ -1346,19 +1366,40 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
   if (!pointerType)
     return failure();
   typeMap[typePointerID] = pointerType;
+  typeForwardPointerIDs.remove(typePointerID);
 
+  // Resolve deferred types (not including structs)
+  if (!resolvingDeferredTypes) {
+    resolvingDeferredTypes = true;
+    for (auto *deferredTypeIt = deferredTypesInfos.begin();
+         deferredTypeIt != deferredTypesInfos.end();) {
+
+      if (failed(
+              processType(deferredTypeIt->opCode, deferredTypeIt->operands))) {
+        resolvingDeferredTypes = false;
+        return failure();
+      }
+
+      if (typeMap.contains(deferredTypeIt->getResultId()))
+        deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
+      else
+        ++deferredTypeIt;
+    }
+    resolvingDeferredTypes = false;
+  }
+
+  // Resolve deferred structs
   for (auto *deferredStructIt = std::begin(deferredStructTypesInfos);
        deferredStructIt != std::end(deferredStructTypesInfos);) {
     for (auto *unresolvedMemberIt =
              std::begin(deferredStructIt->unresolvedMemberTypes);
          unresolvedMemberIt !=
          std::end(deferredStructIt->unresolvedMemberTypes);) {
-      if (unresolvedMemberIt->first == typePointerID) {
-        // The newly constructed pointer type can resolve one of the
-        // deferred struct type members; update the memberTypes list and
-        // clean the unresolvedMemberTypes list accordingly.
+      if (Type resolvedMemberType = getType(unresolvedMemberIt->first)) {
+        // A newly constructed pointer or deferred type can resolve one of the
+        // deferred struct type members.
         deferredStructIt->memberTypes[unresolvedMemberIt->second] =
-            typeMap[typePointerID];
+            resolvedMemberType;
         unresolvedMemberIt =
             deferredStructIt->unresolvedMemberTypes.erase(unresolvedMemberIt);
       } else {
@@ -1396,6 +1437,10 @@ spirv::Deserializer::processArrayType(ArrayRef<uint32_t> operands) {
   }
 
   Type elementTy = getType(operands[1]);
+  if (!elementTy && isUnresolvedTypeReference(operands[1])) {
+    deferTypeInstruction(spirv::Opcode::OpTypeArray, operands);
+    return success();
+  }
   if (!elementTy) {
     return emitError(unknownLoc, "OpTypeArray references undefined <id> ")
            << operands[1];
@@ -1428,12 +1473,20 @@ spirv::Deserializer::processFunctionType(ArrayRef<uint32_t> operands) {
     return emitError(unknownLoc, "missing return type for OpTypeFunction");
   }
   auto returnType = getType(operands[1]);
+  if (!returnType && isUnresolvedTypeReference(operands[1])) {
+    deferTypeInstruction(spirv::Opcode::OpTypeFunction, operands);
+    return success();
+  }
   if (!returnType) {
     return emitError(unknownLoc, "unknown return type in OpTypeFunction");
   }
   SmallVector<Type, 1> argTypes;
   for (size_t i = 2, e = operands.size(); i < e; ++i) {
     auto ty = getType(operands[i]);
+    if (!ty && isUnresolvedTypeReference(operands[i])) {
+      deferTypeInstruction(spirv::Opcode::OpTypeFunction, operands);
+      return success();
+    }
     if (!ty) {
       return emitError(unknownLoc, "unknown argument type in OpTypeFunction");
     }
@@ -1514,6 +1567,10 @@ spirv::Deserializer::processRuntimeArrayType(ArrayRef<uint32_t> operands) {
     return emitError(unknownLoc, "OpTypeRuntimeArray must have two operands");
   }
   Type memberType = getType(operands[1]);
+  if (!memberType && isUnresolvedTypeReference(operands[1])) {
+    deferTypeInstruction(spirv::Opcode::OpTypeRuntimeArray, operands);
+    return success();
+  }
   if (!memberType) {
     return emitError(unknownLoc,
                      "OpTypeRuntimeArray references undefined <id> ")
@@ -1545,11 +1602,16 @@ spirv::Deserializer::processStructType(ArrayRef<uint32_t> operands) {
 
   for (auto op : llvm::drop_begin(operands, 1)) {
     Type memberType = getType(op);
-    bool typeForwardPtr = (typeForwardPointerIDs.count(op) != 0);
 
-    if (!memberType && !typeForwardPtr)
+    if (!memberType && !isUnresolvedTypeReference(op))
       return emitError(unknownLoc, "OpTypeStruct references undefined <id> ")
              << op;
+
+    // Unnamed structs cannot contain unresolved members
+    if (!memberType && nameMap.lookup(operands[0]).empty()) {
+      deferTypeInstruction(spirv::Opcode::OpTypeStruct, operands);
+      return success();
+    }
 
     if (!memberType)
       unresolvedMemberTypes.emplace_back(op, memberTypes.size());

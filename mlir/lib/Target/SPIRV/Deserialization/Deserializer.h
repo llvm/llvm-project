@@ -100,6 +100,36 @@ struct DeferredStructTypeInfo {
   SmallVector<spirv::StructType::StructDecorationInfo, 0> structDecorationsInfo;
 };
 
+/// Types that depend on OpTypeForwardPointer before the corresponding
+/// OpTypePointer declaration.
+///
+/// OpTypeForwardPointer can only be used while declaring recursively
+/// typed structs. These recursive types are covered by
+/// `DeferredStructTypeInfo`. However, it is also valid for other types, e.g. a
+/// OpTypeRuntimeArray to use the OpTypeForwardPointer before it has been
+/// resolved.
+///
+/// Example
+/// OpName %required_struct "some_struct_name"
+/// OpTypeForwardPointer %ptr Generic
+/// %required_struct = OpTypeStruct %ptr
+/// %problematic_dependent_array = OpTypeRuntimeArray %ptr
+/// %ptr = OpTypePointer Generic %required_struct
+/// %easy_dependent_array = OpTypeRuntimeArray %ptr   ; easy as we now know ptr
+///
+/// Types that depend on OpTypeForwardPointer before the corresponding
+/// OpTypePointer declaration (`%problematic_dependent_array` in the example)
+/// cannot be
+/// constructed when the Deserializer encounters them. Instead we store the type
+/// instruction and defer evaluating it until after the OpTypePointer
+/// declaration.
+struct DeferredTypeInfo {
+  spirv::Opcode opCode;
+  SmallVector<uint32_t, 1> operands;
+
+  uint32_t getResultId() const { return operands[0]; }
+};
+
 /// A struct that collects the info needed to materialize/emit a
 /// SpecConstantOperation op.
 struct SpecConstOperationMaterializationInfo {
@@ -303,6 +333,14 @@ private:
 
   /// Gets type for a given result <id>.
   Type getType(uint32_t id) { return typeMap.lookup(id); }
+
+  /// Returns whether an ID refers to a type not yet resolved through
+  /// OpTypeForwardPointer or another deferred type instruction.
+  bool isUnresolvedTypeReference(uint32_t id);
+
+  /// Adds a type instruction to the deferred type instruction list if deferred
+  /// instructions aren't currently being replayed.
+  void deferTypeInstruction(spirv::Opcode opcode, ArrayRef<uint32_t> operands);
 
   /// Get the type associated with the result <id> of an OpUndef.
   Type getUndefType(uint32_t id) { return undefMap.lookup(id); }
@@ -778,6 +816,12 @@ private:
 
   /// A list of all structs which have unresolved member types.
   SmallVector<DeferredStructTypeInfo, 0> deferredStructTypesInfos;
+
+  /// A list of all types (excluding structs) that depend on unresolved types.
+  SmallVector<DeferredTypeInfo, 0> deferredTypesInfos;
+
+  /// Whether deferred type instructions are currently being replayed.
+  bool resolvingDeferredTypes = false;
 
   /// Deserialization options.
   DeserializationOptions options;
