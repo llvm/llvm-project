@@ -12,6 +12,7 @@
 
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -passes=no-op-machine-function -print-pipeline-passes -filetype=null %s | FileCheck --check-prefix=NPM-PASSES %s
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -passes=no-op-machine-function -print-pipeline-passes -filetype=null -disable-mir-output-verify %s | FileCheck --check-prefix=NPM-PASSES-NOVERIFY %s
+# RUN: llc -mtriple=x86_64-pc-linux-gnu -passes=no-op-machine-function -print-pipeline-passes -filetype=null -verify-machineinstrs %s | FileCheck --check-prefix=NPM-PASSES %s
 
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -start-before=machine-cp -stop-after=machine-cp -enable-new-pm -print-pipeline-passes -filetype=null %s | FileCheck --check-prefix=NPM-STOP %s
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -start-before=machine-cp -stop-after=machine-cp -enable-new-pm -print-pipeline-passes -filetype=null -disable-mir-output-verify %s | FileCheck --check-prefix=NPM-STOP-NOVERIFY %s
@@ -21,6 +22,7 @@
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -start-before=machine-cp -stop-after=machine-cp -enable-new-pm=false -debug-pass=Structure -filetype=null -verify-machineinstrs %s 2>&1 | FileCheck --check-prefix=LEGACY-STOP-VERIFY-EACH %s
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -passes=no-op-machine-function -print-pipeline-passes -filetype=null -verify-each %s | FileCheck --check-prefix=NPM-PASSES-NOVERIFY %s
 # RUN: llc -mtriple=x86_64-pc-linux-gnu -start-before=machine-cp -stop-after=machine-cp -enable-new-pm -print-pipeline-passes -filetype=null -verify-each %s | FileCheck --check-prefix=NPM-STOP-NOVERIFY %s
+# RUN: llc -mtriple=x86_64-pc-linux-gnu -start-before=machine-cp -stop-after=machinelicm -enable-new-pm -print-pipeline-passes -filetype=null -verify-machineinstrs %s | FileCheck --check-prefix=NPM-STOP-VERIFY-EACH %s
 
 # RUN-PASS: FunctionPass Manager
 # RUN-PASS-NEXT: Verify generated machine code
@@ -67,6 +69,7 @@
 
 # NPM-STOP: function(machine-function(machine-cp,verify),free-machine-function)
 # NPM-STOP-NOVERIFY: function(machine-function(machine-cp),free-machine-function)
+# NPM-STOP-VERIFY-EACH: function(machine-function(verify,machine-cp,verify,machinelicm,verify),free-machine-function)
 
 ---
 name: f
