@@ -881,7 +881,6 @@ def find_run_lines(test, lines):
 def get_triple_from_march(march):
     triples = {
         "amdgcn": "amdgcn",
-        "r600": "r600",
         "mips": "mips",
         "nvptx64": "nvptx64",
         "sparc": "sparc",

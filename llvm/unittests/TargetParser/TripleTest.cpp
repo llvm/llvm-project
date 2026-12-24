@@ -3513,7 +3513,6 @@ TEST(TripleTest, DefaultRelocModel) {
       {"s390-unknown-linux-gnu", Reloc::Static},
       {"s390x-ibm-zos", Reloc::DynamicNoPIC},
       {"amdgpu-amd-amdhsa", Reloc::PIC_},
-      {"r600-unknown-unknown", Reloc::PIC_},
       {"bpfel", Reloc::PIC_},
       {"bpfeb", Reloc::PIC_},
       {"lanai-unknown-unknown", Reloc::PIC_},

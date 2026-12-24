@@ -43,8 +43,7 @@ MCAsmBackend *createAMDGPUAsmBackend(const Target &T,
                                      const MCTargetOptions &Options);
 
 std::unique_ptr<MCObjectTargetWriter>
-createAMDGPUELFObjectWriter(bool Is64Bit, uint8_t OSABI,
-                            bool HasRelocationAddend);
+createAMDGPUELFObjectWriter(uint8_t OSABI, bool HasRelocationAddend);
 
 namespace AMDGPU {
 class AMDGPUMCInstrAnalysis : public MCInstrAnalysis {

@@ -8717,13 +8717,6 @@ unsigned SITargetLowering::isCFIntrinsic(const SDNode *Intr) const {
   return 0;
 }
 
-bool SITargetLowering::shouldEmitFixup(const GlobalValue *GV) const {
-  const Triple &TT = GV->getParent()->getTargetTriple();
-  return (GV->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS ||
-          GV->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS_32BIT) &&
-         AMDGPU::shouldEmitConstantsToTextSection(TT);
-}
-
 bool SITargetLowering::shouldEmitGOTReloc(const GlobalValue *GV) const {
   if (Subtarget->isAmdPalOS() || Subtarget->isMesa3DOS())
     return false;
@@ -8732,11 +8725,11 @@ bool SITargetLowering::shouldEmitGOTReloc(const GlobalValue *GV) const {
   // address space for functions to avoid the explicit check.
   return (GV->getValueType()->isFunctionTy() ||
           !isNonGlobalAddrSpace(GV->getAddressSpace())) &&
-         !shouldEmitFixup(GV) && !getTargetMachine().shouldAssumeDSOLocal(GV);
+         !getTargetMachine().shouldAssumeDSOLocal(GV);
 }
 
 bool SITargetLowering::shouldEmitPCReloc(const GlobalValue *GV) const {
-  return !shouldEmitFixup(GV) && !shouldEmitGOTReloc(GV);
+  return !shouldEmitGOTReloc(GV);
 }
 
 bool SITargetLowering::shouldUseLDSConstAddress(const GlobalValue *GV) const {
@@ -10342,9 +10335,6 @@ SDValue SITargetLowering::LowerGlobalAddress(AMDGPUMachineFunctionInfo *MFI,
 
     return DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i64, AddrLo, AddrHi);
   }
-
-  if (shouldEmitFixup(GV))
-    return buildPCRelGlobalAddress(DAG, GV, DL, GSD->getOffset(), PtrVT);
 
   if (shouldEmitPCReloc(GV))
     return buildPCRelGlobalAddress(DAG, GV, DL, GSD->getOffset(), PtrVT,

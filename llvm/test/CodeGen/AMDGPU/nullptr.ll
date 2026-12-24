@@ -8,7 +8,6 @@
 
 ; CHECK-LABEL: nullptr_flat_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr_flat_null = global ptr null
 
 ; CHECK-LABEL: nullptr_priv:
@@ -25,7 +24,6 @@
 
 ; CHECK-LABEL: nullptr_glob_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr_glob_null = global ptr addrspace(1) null
 
 ; CHECK-LABEL: nullptr_const:
@@ -34,7 +32,6 @@
 
 ; CHECK-LABEL: nullptr_const_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr_const_null = global ptr addrspace(4) null
 
 ; CHECK-LABEL: nullptr_local:
@@ -76,14 +73,12 @@
 ; A null constant wider than 64 bits.
 ; CHECK-LABEL: nullptr8_null:
 ; GCN-NEXT: .zero 16
-; R600-NEXT: .long 0
 @nullptr8_null = global ptr addrspace(8) null
 
 ; A null constant with tail padding.
 ; CHECK-LABEL: nullptr9_null:
 ; GCN-NEXT: .zero 24
 ; GCN-NEXT: .zero 8
-; R600-NEXT: .long 0
 @nullptr9_null = global ptr addrspace(9) null
 
 ; CHECK-LABEL: nullptr10:
@@ -105,7 +100,6 @@
 
 ; CHECK-LABEL: nullptr12_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr12_null = global ptr addrspace(12) null
 
 ; Address space 13 is the VGPR address space, whose null pointer is -1 like the
@@ -137,7 +131,6 @@
 
 ; CHECK-LABEL: nullptr16_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr16_null = global ptr addrspace(16) null
 
 ; CHECK-LABEL: nullptr17:
@@ -145,7 +138,6 @@
 
 ; CHECK-LABEL: nullptr17_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr17_null = global ptr addrspace(17) null
 
 ; CHECK-LABEL: nullptr18:
@@ -153,7 +145,6 @@
 
 ; CHECK-LABEL: nullptr18_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr18_null = global ptr addrspace(18) null
 
 ; CHECK-LABEL: nullptr19:
@@ -161,7 +152,6 @@
 
 ; CHECK-LABEL: nullptr19_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr19_null = global ptr addrspace(19) null
 
 ; CHECK-LABEL: nullptr20:
@@ -169,7 +159,6 @@
 
 ; CHECK-LABEL: nullptr20_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr20_null = global ptr addrspace(20) null
 
 ; CHECK-LABEL: nullptr21:
@@ -177,7 +166,6 @@
 
 ; CHECK-LABEL: nullptr21_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr21_null = global ptr addrspace(21) null
 
 ; CHECK-LABEL: nullptr22:
@@ -185,7 +173,6 @@
 
 ; CHECK-LABEL: nullptr22_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr22_null = global ptr addrspace(22) null
 
 ; CHECK-LABEL: nullptr23:
@@ -193,7 +180,6 @@
 
 ; CHECK-LABEL: nullptr23_null:
 ; GCN-NEXT: .quad 0
-; R600-NEXT: .long 0
 @nullptr23_null = global ptr addrspace(23) null
 
 ; CHECK-LABEL: structWithPointers:
@@ -218,5 +204,4 @@
 ; CHECK-NEXT: .long 1
 ; GCN-NEXT:   .zero 12
 ; GCN-NEXT:   .zero 16
-; R600-NEXT:  .long 0
 @structWithWidePointer = addrspace(1) global { i32, ptr addrspace(8) } { i32 1, ptr addrspace(8) null }

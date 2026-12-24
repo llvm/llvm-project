@@ -357,6 +357,9 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AMDGPU Backend
 
+* Removed the R600 backend, which supported the TeraScale GPUs (Radeon HD 2000
+  to HD 6000 series). The `r600` target is no longer available.
+
 * Initial support for gfx1260
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251

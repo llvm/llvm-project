@@ -344,11 +344,6 @@ createAMDGPUInstrPostProcess(const MCSubtargetInfo &STI,
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeAMDGPUTargetMCA() {
-  TargetRegistry::RegisterCustomBehaviour(getTheR600Target(),
-                                          createAMDGPUCustomBehaviour);
-  TargetRegistry::RegisterInstrPostProcess(getTheR600Target(),
-                                           createAMDGPUInstrPostProcess);
-
   TargetRegistry::RegisterCustomBehaviour(getTheGCNTarget(),
                                           createAMDGPUCustomBehaviour);
   TargetRegistry::RegisterInstrPostProcess(getTheGCNTarget(),

@@ -20,7 +20,7 @@ namespace {
 
 class AMDGPUELFObjectWriter : public MCELFObjectTargetWriter {
 public:
-  AMDGPUELFObjectWriter(bool Is64Bit, uint8_t OSABI, bool HasRelocationAddend);
+  AMDGPUELFObjectWriter(uint8_t OSABI, bool HasRelocationAddend);
 
 protected:
   unsigned getRelocType(const MCFixup &, const MCValue &,
@@ -30,9 +30,9 @@ protected:
 
 } // end anonymous namespace
 
-AMDGPUELFObjectWriter::AMDGPUELFObjectWriter(bool Is64Bit, uint8_t OSABI,
+AMDGPUELFObjectWriter::AMDGPUELFObjectWriter(uint8_t OSABI,
                                              bool HasRelocationAddend)
-    : MCELFObjectTargetWriter(Is64Bit, OSABI, ELF::EM_AMDGPU,
+    : MCELFObjectTargetWriter(/*Is64Bit=*/true, OSABI, ELF::EM_AMDGPU,
                               HasRelocationAddend) {}
 
 unsigned AMDGPUELFObjectWriter::getRelocType(const MCFixup &Fixup,
@@ -111,8 +111,6 @@ unsigned AMDGPUELFObjectWriter::getRelocType(const MCFixup &Fixup,
 }
 
 std::unique_ptr<MCObjectTargetWriter>
-llvm::createAMDGPUELFObjectWriter(bool Is64Bit, uint8_t OSABI,
-                                  bool HasRelocationAddend) {
-  return std::make_unique<AMDGPUELFObjectWriter>(Is64Bit, OSABI,
-                                                 HasRelocationAddend);
+llvm::createAMDGPUELFObjectWriter(uint8_t OSABI, bool HasRelocationAddend) {
+  return std::make_unique<AMDGPUELFObjectWriter>(OSABI, HasRelocationAddend);
 }
