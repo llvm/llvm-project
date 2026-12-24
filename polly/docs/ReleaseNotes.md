@@ -25,6 +25,8 @@ branch.
   `opt -load-pass-plugin=LLVMPolly.so -plugin-arg=Polly,-polly-process-unprofitable`.
   When Polly is linked into `opt`, the plain `-polly-*` options remain
   accepted for now.
+- Polly can now tile large matrix multiplications with linearized row-major
+  accesses without packing the operands.
 - The matrix multiplication optimization allocates packed arrays larger than
   `-polly-pattern-matching-max-stack-array-size` (1 MiB by default) on the
   heap instead of the stack. `-1` keeps all of them on the stack.
