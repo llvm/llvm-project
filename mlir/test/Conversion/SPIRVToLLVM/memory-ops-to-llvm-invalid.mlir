@@ -48,6 +48,13 @@ spirv.module Logical GLSL450 {
 
 // -----
 
+spirv.module Logical GLSL450 {
+  // expected-error@+1 {{failed to legalize operation 'spirv.GlobalVariable' that was explicitly marked illegal}}
+  spirv.GlobalVariable @unknown_built_in built_in("Unknown") : !spirv.ptr<i32, Input>
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // spirv.Load and spirv.Store
 //===----------------------------------------------------------------------===//

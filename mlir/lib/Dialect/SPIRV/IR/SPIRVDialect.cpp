@@ -1106,6 +1106,9 @@ LogicalResult SPIRVDialect::verifyOperationAttribute(Operation *op,
   } else if (symbol == spirv::getTargetEnvAttrName()) {
     if (!isa<spirv::TargetEnvAttr>(attr))
       return op->emitError("'") << symbol << "' must be a spirv::TargetEnvAttr";
+  } else if (symbol == spirv::getBuiltInAttrName()) {
+    if (!isa<spirv::BuiltInAttr>(attr))
+      return op->emitError("'") << symbol << "' must be a spirv::BuiltInAttr";
   } else if (symbol == spirv::getLoopControlAttrName()) {
     if (!isa<spirv::LoopControlAttr>(attr))
       return op->emitError("'")
