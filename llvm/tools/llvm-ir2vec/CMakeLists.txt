@@ -1,3 +1,7 @@
+# Build the utility libraries first
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/lib)
+add_subdirectory(lib)
+
 set(LLVM_LINK_COMPONENTS
   Analysis
   Core
@@ -19,10 +23,6 @@ set(LLVM_LINK_COMPONENTS
   AllTargetsInfos
   TargetParser
 )
-
-# Build the utility libraries first
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/lib)
-add_subdirectory(lib)
 
 # Main executable
 add_llvm_tool(llvm-ir2vec
