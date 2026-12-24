@@ -115,6 +115,7 @@ static_library("LLVMAMDGPUCodeGen") {
     ":R600GenCallingConv",
     ":R600GenDAGISel",
     ":R600GenDFAPacketizer",
+    "AMDGPUSim",
     "MCTargetDesc",
     "TargetInfo",
     "Utils",
@@ -215,7 +216,9 @@ static_library("LLVMAMDGPUCodeGen") {
     "AMDGPURewriteUndefForPHI.cpp",
     "AMDGPUSelectionDAGInfo.cpp",
     "AMDGPUSetWavePriority.cpp",
+    "AMDGPUSim/MIRAdapter.cpp",
     "AMDGPUSplitModule.cpp",
+    "AMDGPUStaticSimulator.cpp",
     "AMDGPUSubtarget.cpp",
     "AMDGPUSwLowerLDS.cpp",
     "AMDGPUTargetMachine.cpp",
@@ -309,6 +312,7 @@ static_library("LLVMAMDGPUCodeGen") {
 group("AMDGPU") {
   deps = [
     ":LLVMAMDGPUCodeGen",
+    "AMDGPUSim",
     "AsmParser",
     "Disassembler",
     "MCA",

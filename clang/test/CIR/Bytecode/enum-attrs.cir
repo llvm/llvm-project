@@ -37,6 +37,7 @@ module attributes {
   test.tail_call = #cir.tail_call_kind<musttail>,
   test.tls_model = #cir.tls_model<tls_init_exec>,
   test.uwtable = #cir.uwtable<async>,
+  test.vcall_visibility = #cir.vcall_visibility<translation_unit>,
   test.vtable_kind = #cir.vtable_kind<relative>
 } {}
 
@@ -68,4 +69,5 @@ module attributes {
 // CHECK-DAG: test.tail_call = #cir.tail_call_kind<musttail>
 // CHECK-DAG: test.tls_model = #cir.tls_model<tls_init_exec>
 // CHECK-DAG: test.uwtable = #cir.uwtable<async>
+// CHECK-DAG: test.vcall_visibility = #cir.vcall_visibility<translation_unit>
 // CHECK-DAG: test.vtable_kind = #cir.vtable_kind<relative>

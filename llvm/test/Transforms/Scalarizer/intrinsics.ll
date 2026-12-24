@@ -3,6 +3,7 @@
 
 ; Unary fp
 declare <2 x float> @llvm.sqrt.v2f32(<2 x float>)
+declare <2 x float> @llvm.arithmetic.fence.v2f32(<2 x float>)
 
 ; Binary fp
 declare <2 x float> @llvm.minnum.v2f32(<2 x float>, <2 x float>)
@@ -56,6 +57,20 @@ define <2 x float> @scalarize_sqrt_v2f32(<2 x float> %x) #0 {
 ;
   %sqrt = call <2 x float> @llvm.sqrt.v2f32(<2 x float> %x)
   ret <2 x float> %sqrt
+}
+
+define <2 x float> @scalarize_arithmetic_fence_v2f32(<2 x float> %x) #0 {
+; CHECK-LABEL: @scalarize_arithmetic_fence_v2f32(
+; CHECK-NEXT:    [[X_I0:%.*]] = extractelement <2 x float> [[X:%.*]], i64 0
+; CHECK-NEXT:    [[FENCE_I0:%.*]] = call float @llvm.arithmetic.fence.f32(float [[X_I0]])
+; CHECK-NEXT:    [[X_I1:%.*]] = extractelement <2 x float> [[X]], i64 1
+; CHECK-NEXT:    [[FENCE_I1:%.*]] = call float @llvm.arithmetic.fence.f32(float [[X_I1]])
+; CHECK-NEXT:    [[FENCE_UPTO0:%.*]] = insertelement <2 x float> poison, float [[FENCE_I0]], i64 0
+; CHECK-NEXT:    [[FENCE:%.*]] = insertelement <2 x float> [[FENCE_UPTO0]], float [[FENCE_I1]], i64 1
+; CHECK-NEXT:    ret <2 x float> [[FENCE]]
+;
+  %fence = call <2 x float> @llvm.arithmetic.fence.v2f32(<2 x float> %x)
+  ret <2 x float> %fence
 }
 
 define <2 x float> @scalarize_minnum_v2f32(<2 x float> %x, <2 x float> %y) #0 {

@@ -39,11 +39,8 @@ public:
                      const uint8_t *loc) const override;
   RelType getDynRel(RelType type) const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
-  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
-                       unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override {
-    elf::scanSection1(*this, sec, shard);
-  }
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
   void finalizeRelocScan() override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
@@ -87,7 +84,7 @@ uint32_t Hexagon::calcEFlags() const {
   // greatest revision in the list of inputs.
   std::optional<uint32_t> ret;
   for (InputFile *f : ctx.objectFiles) {
-    uint32_t eflags = cast<ObjFile<ELF32LE>>(f)->getObj().getHeader().e_flags;
+    uint32_t eflags = f->eflags;
     if (!ret || eflags > *ret)
       ret = eflags;
   }
@@ -127,12 +124,12 @@ RelExpr Hexagon::getRelExpr(RelType type, const Symbol &s,
   }
 }
 
-void Hexagon::scanSectionImpl(InputSectionBase &sec,
-                              ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void Hexagon::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const ELF64LE::Rela &rel = *it;
+    const Elf_Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -587,14 +584,14 @@ public:
 
 static HexagonAttributesSection *
 mergeAttributesSection(Ctx &ctx,
-                       const SmallVector<InputSectionBase *, 0> &sections) {
+                       const SmallVector<InputSection *, 0> &sections) {
   ctx.in.hexagonAttributes = std::make_unique<HexagonAttributesSection>(ctx);
   auto &merged =
       static_cast<HexagonAttributesSection &>(*ctx.in.hexagonAttributes);
 
   // Collect all tags values from attributes section.
   const auto &attributesTags = HexagonAttrs::getHexagonAttributeTags();
-  for (const InputSectionBase *sec : sections) {
+  for (const InputSection *sec : sections) {
     HexagonAttributeParser parser;
     if (Error e = parser.parse(sec->content(), llvm::endianness::little))
       Warn(ctx) << sec << ": " << std::move(e);
@@ -668,8 +665,8 @@ void elf::mergeHexagonAttributesSections(Ctx &ctx) {
     return;
 
   // Extract all SHT_HEXAGON_ATTRIBUTES sections into `sections`.
-  SmallVector<InputSectionBase *, 0> sections;
-  llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
+  SmallVector<InputSection *, 0> sections;
+  llvm::erase_if(ctx.inputSections, [&](InputSection *s) {
     if (s->type != SHT_HEXAGON_ATTRIBUTES)
       return false;
     sections.push_back(s);
@@ -698,9 +695,8 @@ void Hexagon::finalizeRelocScan() {
   // Scan for R_HEX_GD_PLT_* relocations (recorded as R_PLT_PC by
   // scanSectionImpl) and rebind them to __tls_get_addr.
   for (ELFFileBase *f : ctx.objectFiles) {
-    for (InputSectionBase *s : f->getSections()) {
-      auto *isec = dyn_cast_or_null<InputSection>(s);
-      if (!isec || !isec->isLive())
+    for (InputSection *isec : f->getSections()) {
+      if (!isec || !isec->isDirectToOS() || !isec->isLive())
         continue;
       for (Relocation &rel : isec->relocs()) {
         if (rel.expr != R_PLT_PC || !isGDPLT(rel.type))

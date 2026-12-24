@@ -2069,22 +2069,25 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
       (Opcode == Instruction::And) ? Instruction::Or : Instruction::And;
 
   Value *Op0 = I.getOperand(0), *Op1 = I.getOperand(1);
-  Value *A, *B, *C, *X, *Y, *Dummy;
+  Value *A, *B, *C, *Inner, *X, *Y, *Dummy;
 
   // Match following expressions:
   // (~(A | B) & C)
   // (~(A & B) | C)
-  // Captures X = ~(A | B) or ~(A & B)
+  // Captures Inner = (A | B) or (A & B)
   const auto matchNotOrAnd =
       [Opcode, FlippedOpcode](Value *Op, auto m_A, auto m_B, auto m_C,
-                              Value *&X, bool CountUses = false) -> bool {
+                              Value *&Inner, bool CountUses = false) -> bool {
     if (CountUses && !Op->hasOneUse())
       return false;
 
+    Value *Not;
     if (match(Op,
               m_c_BinOp(FlippedOpcode,
-                        m_Value(X, m_Not(m_c_BinOp(Opcode, m_A, m_B))), m_C)))
-      return !CountUses || X->hasOneUse();
+                        m_Value(Not, m_Not(m_Value(
+                                         Inner, m_c_BinOp(Opcode, m_A, m_B)))),
+                        m_C)))
+      return !CountUses || Not->hasOneUse();
 
     return false;
   };
@@ -2094,7 +2097,7 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
   // TODO: One use checks are conservative. We just need to check that a total
   //       number of multiple used values does not exceed reduction
   //       in operations.
-  if (matchNotOrAnd(Op0, m_Value(A), m_Value(B), m_Value(C), X)) {
+  if (matchNotOrAnd(Op0, m_Value(A), m_Value(B), m_Value(C), Inner)) {
     // (~(A | B) & C) | (~(A | C) & B) --> (B ^ C) & ~A
     // (~(A & B) | C) & (~(A & C) | B) --> ~((B ^ C) & A)
     if (matchNotOrAnd(Op1, m_Specific(A), m_Specific(C), m_Specific(B), Dummy,
@@ -2138,10 +2141,9 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
               m_OneUse(m_Not(m_Value(
                   Y, m_c_BinOp(Opcode, m_Specific(C),
                                m_c_Xor(m_Specific(A), m_Specific(B)))))))) {
-      // X = ~(A | B)
-      // Y = (C | (A ^ B)
-      Value *Or = cast<BinaryOperator>(X)->getOperand(0);
-      return BinaryOperator::CreateNot(Builder.CreateAnd(Or, Y));
+      // Inner = (A | B)
+      // Y = (C | (A ^ B))
+      return BinaryOperator::CreateNot(Builder.CreateAnd(Inner, Y));
     }
   }
 
@@ -2571,23 +2573,21 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
     }
 
     unsigned Width = Ty->getScalarSizeInBits();
-    const APInt *ShiftC;
-    if (match(Op0, m_OneUse(m_SExt(m_AShr(m_Value(X), m_APInt(ShiftC))))) &&
-        ShiftC->ult(Width)) {
-      if (*C == APInt::getLowBitsSet(Width, Width - ShiftC->getZExtValue())) {
+    uint64_t AShrAmt;
+    if (match(Op0, m_OneUse(m_SExt(m_AShr(m_Value(X), m_ShiftAmt(AShrAmt)))))) {
+      if (*C == APInt::getLowBitsSet(Width, Width - AShrAmt)) {
         // We are clearing high bits that were potentially set by sext+ashr:
         // and (sext (ashr X, ShiftC)), C --> lshr (sext X), ShiftC
         Value *Sext = Builder.CreateSExt(X, Ty);
-        Constant *ShAmtC = ConstantInt::get(Ty, ShiftC->zext(Width));
-        return BinaryOperator::CreateLShr(Sext, ShAmtC);
+        return BinaryOperator::CreateLShr(Sext, ConstantInt::get(Ty, AShrAmt));
       }
     }
 
     // If this 'and' clears the sign-bits added by ashr, replace with lshr:
     // and (ashr X, ShiftC), C --> lshr X, ShiftC
-    if (match(Op0, m_AShr(m_Value(X), m_APInt(ShiftC))) && ShiftC->ult(Width) &&
-        C->isMask(Width - ShiftC->getZExtValue()))
-      return BinaryOperator::CreateLShr(X, ConstantInt::get(Ty, *ShiftC));
+    if (match(Op0, m_AShr(m_Value(X), m_ShiftAmt(AShrAmt))) &&
+        C->isMask(Width - AShrAmt))
+      return BinaryOperator::CreateLShr(X, ConstantInt::get(Ty, AShrAmt));
 
     const APInt *AddC;
     if (match(Op0, m_Add(m_Value(X), m_APInt(AddC)))) {
@@ -2686,6 +2686,7 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
     // constant, test if the shift amount equals the offset bit index:
     // (ShiftC << X) & C --> X == (log2(C) - log2(ShiftC)) ? C : 0
     // (ShiftC >> X) & C --> X == (log2(ShiftC) - log2(C)) ? C : 0
+    const APInt *ShiftC;
     if (C->isPowerOf2() &&
         match(Op0, m_OneUse(m_LogicalShift(m_Power2(ShiftC), m_Value(X))))) {
       int Log2ShiftC = ShiftC->exactLogBase2();
@@ -2748,17 +2749,15 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
     // when X u> C, so (shr | X) & C clamps X to C. For ashr, the bound on X
     // also means sub(C, X) is negative when X u> C, so shr is all-ones and
     // ShAmt + S u<= BW is not needed.
-    const APInt *ShAmtC;
+    uint64_t ShAmt;
     Instruction *Shr;
     if (C->isMask() &&
         match(Op0, m_OneUse(m_c_Or(
                        m_CombineAnd(m_Instruction(Shr),
                                     m_Shr(m_Sub(m_SpecificInt(*C), m_Value(X)),
-                                          m_APInt(ShAmtC))),
-                       m_Deferred(X)))) &&
-        ShAmtC->ult(Width)) {
+                                          m_ShiftAmt(ShAmt))),
+                       m_Deferred(X))))) {
       unsigned S = C->popcount();
-      unsigned ShAmt = ShAmtC->getZExtValue();
       bool IsAShr = Shr->getOpcode() == Instruction::AShr;
       if (S <= ShAmt && (IsAShr || ShAmt + S <= Width) &&
           MaskedValueIsZero(X, APInt::getBitsSetFrom(Width, ShAmt), &I))
@@ -4373,22 +4372,18 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
       // ((trunc (lshr X, S)) & C0) | ((lshr (trunc X), S) & C1)
       // --> ((trunc (lshr X, S)) & (C0 | C1)) (and similar cases)
       // A = trunc (lshr X, S) B = lshr (trunc X), S
-      const APInt *ShiftAmt;
-      if (match(A, m_Trunc(m_LShr(m_Value(X), m_APInt(ShiftAmt)))) &&
-          match(B, m_LShr(m_Trunc(m_Specific(X)), m_SpecificInt(*ShiftAmt))) &&
-          ShiftAmt->ult(A->getType()->getScalarSizeInBits()) &&
-          C1->isIntN(A->getType()->getScalarSizeInBits() -
-                     ShiftAmt->getZExtValue())) {
+      uint64_t ShiftAmt;
+      if (match(B, m_LShr(m_Trunc(m_Value(X)), m_ShiftAmt(ShiftAmt))) &&
+          match(A, m_Trunc(m_LShr(m_Specific(X), m_SpecificInt(ShiftAmt)))) &&
+          C1->isIntN(A->getType()->getScalarSizeInBits() - ShiftAmt)) {
         return BinaryOperator::CreateAnd(
             A, ConstantInt::get(I.getType(), *C0 | *C1));
       }
       // A = lshr (trunc X), S
       // B = trunc (lshr X, S)
-      if (match(B, m_Trunc(m_LShr(m_Value(X), m_APInt(ShiftAmt)))) &&
-          match(A, m_LShr(m_Trunc(m_Specific(X)), m_SpecificInt(*ShiftAmt))) &&
-          ShiftAmt->ult(A->getType()->getScalarSizeInBits()) &&
-          C0->isIntN(A->getType()->getScalarSizeInBits() -
-                     ShiftAmt->getZExtValue())) {
+      if (match(A, m_LShr(m_Trunc(m_Value(X)), m_ShiftAmt(ShiftAmt))) &&
+          match(B, m_Trunc(m_LShr(m_Specific(X), m_SpecificInt(ShiftAmt)))) &&
+          C0->isIntN(A->getType()->getScalarSizeInBits() - ShiftAmt)) {
         return BinaryOperator::CreateAnd(
             B, ConstantInt::get(I.getType(), *C0 | *C1));
       }

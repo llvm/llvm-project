@@ -555,6 +555,31 @@ static bool readsPhysRegsOf(const MachineInstr &Other, const MachineInstr &MI,
   });
 }
 
+/// Replace \p Old with `\p Dst = COPY \p Src`. Debug value references to \p Old
+/// are redirected to \p DebugTarget, or to the copy if it is null.
+static void replaceWithCopy(MachineInstr &Old, Register Dst, Register Src,
+                            RegState SrcFlags, MachineInstr *DebugTarget,
+                            LiveIntervals &LIS, const TargetInstrInfo &TII,
+                            const TargetRegisterInfo &TRI) {
+  MachineFunction &MF = *Old.getMF();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  // The copy doesn't read the other physical registers of Old.
+  // Drop outdated cached ranges to be recomputed on demand.
+  for (const MachineOperand &MO : Old.all_uses())
+    if (MO.getReg().isPhysical() && !MRI.isReserved(MO.getReg()))
+      LIS.removeAllRegUnitsForPhysReg(MO.getReg().asMCReg());
+  MachineInstr *Copy =
+      BuildMI(*Old.getParent(), Old, Old.getDebugLoc(),
+              TII.get(TargetOpcode::COPY))
+          .addDef(Dst, getDeadRegState(Old.registerDefIsDead(Dst, &TRI)))
+          .addReg(Src, SrcFlags)
+          .getInstr();
+  LIS.ReplaceMachineInstrInMaps(Old, *Copy);
+  MF.substituteDebugValuesForInst(Old, DebugTarget ? *DebugTarget : *Copy,
+                                  /*MaxOperand=*/1);
+  Old.eraseFromParent();
+}
+
 /// Replace \p Restore with a copy to forward the value if \p Store saved the
 /// same physical register to the same slot and that register still holds the
 /// value. Returns true if the forwarding was successful, false otherwise.
@@ -639,22 +664,9 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   LLVM_DEBUG(dbgs() << "Forwarding restore " << Restore << "  from save "
                     << Store);
   // Forward by inserting a copy instruction.
-  MachineInstr *Copy =
-      BuildMI(MBB, Restore, Restore.getDebugLoc(), TII.get(TargetOpcode::COPY))
-          .addDef(LoadReg, getDeadRegState(LoadOperand->isDead()))
-          .addReg(StoreReg)
-          .getInstr();
   Store.clearRegisterKills(StoreReg, &TRI);
-  // The copy doesn't read the other physical registers of the restore.
-  // Drop their outdated cached ranges to be recomputed on demand.
-  for (const MachineOperand &MO : Restore.all_uses())
-    if (MO.getReg().isPhysical())
-      for (MCRegUnit Unit : TRI.regunits(MO.getReg().asMCReg()))
-        if (!MRI.isReservedRegUnit(Unit))
-          LIS.removeRegUnit(Unit);
-  LIS.ReplaceMachineInstrInMaps(Restore, *Copy);
-  MF.substituteDebugValuesForInst(Restore, *Copy, /*MaxOperand=*/1);
-  Restore.eraseFromParent();
+  replaceWithCopy(Restore, LoadReg, StoreReg, /*SrcFlags=*/{},
+                  /*DebugTarget=*/nullptr, LIS, TII, TRI);
   ++NumReloadsRemoved;
   SlotIndex BlockStart = LIS.getMBBStartIdx(&MBB);
   if (!StoreLI) {

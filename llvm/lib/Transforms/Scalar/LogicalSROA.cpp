@@ -196,7 +196,10 @@ static void copyLifetimeIntrinsicFor(IRBuilder<> &B, LifetimeIntrinsic *II,
 static void rewriteSGEPChain(IRBuilder<> &B, StructuredAllocaInst *FieldAlloca,
                              StructuredGEPInst *SGEP,
                              unsigned NumSharedIndices) {
+  LLVM_DEBUG(dbgs() << "Rewriting SGEP: " << *SGEP << "\n");
+
   if (SGEP->getNumIndices() == NumSharedIndices) {
+    LLVM_DEBUG(dbgs() << "            to: " << *FieldAlloca << "\n");
     SGEP->replaceAllUsesWith(FieldAlloca);
     SGEP->eraseFromParent();
     return;
@@ -207,6 +210,7 @@ static void rewriteSGEPChain(IRBuilder<> &B, StructuredAllocaInst *FieldAlloca,
   B.SetInsertPoint(SGEP);
   auto *I = B.CreateStructuredGEP(FieldAlloca->getAllocationType(), FieldAlloca,
                                   Indices, SGEP->getName());
+  LLVM_DEBUG(dbgs() << "            to: " << *I << "\n");
   SGEP->replaceAllUsesWith(I);
   SGEP->eraseFromParent();
 }
@@ -219,8 +223,11 @@ runOnStructuredAlloca(StructuredAllocaInst &SAI,
   if (!isa<ArrayType, StructType, VectorType>(AllocaTy))
     return false;
 
-  if (!isAllocaSplittable(SAI))
+  LLVM_DEBUG(dbgs() << "LSROA alloca: " << SAI << "\n");
+  if (!isAllocaSplittable(SAI)) {
+    LLVM_DEBUG(dbgs() << "    (not splittable)\n");
     return false;
+  }
 
   SmallVector<FieldSGEPs> PerFieldSGEPs = collectPerFieldSGEPs(SAI);
 
@@ -239,6 +246,8 @@ runOnStructuredAlloca(StructuredAllocaInst &SAI,
     B.SetInsertPoint(&SAI);
     auto *FieldAlloca =
         cast<StructuredAllocaInst>(B.CreateStructuredAlloca(Field.Ty));
+    LLVM_DEBUG(dbgs() << "Creating alloca with " << Field.NumSharedIndices
+                      << " shared index(s): " << *FieldAlloca << "\n");
 
     for (auto II : LifetimeIntrinsics)
       copyLifetimeIntrinsicFor(B, II, FieldAlloca);
