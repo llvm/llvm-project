@@ -71,7 +71,7 @@ _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __part
   _DiffT __k                        = __middle - __first;
   _DiffT __n                        = __last_iter - __first;
 
-  if (__k < 64 || __k * 32 < __n) {
+  if (__k < 64 || __k < __n / 32) {
     return std::__partial_sort_heap<_AlgPolicy>(
         std::move(__first), std::move(__middle), std::move(__last_iter), __comp);
   }
@@ -108,8 +108,6 @@ _LIBCPP_HIDE_FROM_ABI _LIBCPP_CONSTEXPR_SINCE_CXX20 _RandomAccessIterator __part
         return __last_iter;
     } else {
       __u_last = __j;
-      while (__u_last > __u_middle && !__comp(*(__u_last - _DiffT(1)), *__j))
-        --__u_last;
       if (__u_last == __u_middle)
         break;
     }
