@@ -1,0 +1,216 @@
+// RUN: cir-opt %s -split-input-file -cir-offload-pointer-facts | FileCheck %s
+
+// A parameter is aligned when every launch passes an allocation, null, or a
+// variable that only ever holds those.
+
+// A misaligned value written before the allocation survives if it fails, so `a`
+// is not aligned.
+// CHECK-LABEL: cir.func nested @k(%arg0: !cir.ptr<!cir.float> {llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!pf = !cir.ptr<!cir.float>
+!ppf = !cir.ptr<!cir.ptr<!cir.float>>
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%n: !u64i, %host: !pf) {
+    %a = cir.alloca "a" align(8) : !ppf
+    %b = cir.alloca "b" align(8) : !ppf
+    %bm, %be = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %bm, %b : !pf, !ppf
+    %bv = cir.load %b : !ppf, !pf
+    %one = cir.const #cir.int<1> : !s64i
+    %bp1 = cir.ptr_stride %bv, %one : (!pf, !s64i) -> !pf
+    cir.store %bp1, %a : !pf, !ppf
+    %am, %ae = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %am, %a : !pf, !ppf
+    %pa = cir.load %a : !ppf, !pf
+    %pb = cir.load %b : !ppf, !pf
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa, %pb : !pf, !pf)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !pf, %arg1: !pf) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// A null initial value is aligned.
+// CHECK-LABEL: cir.func nested @k(%arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!pf = !cir.ptr<!cir.float>
+!ppf = !cir.ptr<!cir.ptr<!cir.float>>
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%n: !u64i, %host: !pf) {
+    %a = cir.alloca "a" align(8) : !ppf
+    %b = cir.alloca "b" align(8) : !ppf
+    %null = cir.const #cir.ptr<null> : !pf
+    cir.store %null, %a : !pf, !ppf
+    %am, %ae = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %am, %a : !pf, !ppf
+    %bm, %be = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %bm, %b : !pf, !ppf
+    %pa = cir.load %a : !ppf, !pf
+    %pb = cir.load %b : !ppf, !pf
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa, %pb : !pf, !pf)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !pf, %arg1: !pf) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// An offset into an allocation is not aligned. Only that parameter loses the
+// fact; noalias needs every pointer argument.
+// CHECK-LABEL: cir.func nested @k(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float> {llvm.align = 256 : i64})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!pf = !cir.ptr<!cir.float>
+!ppf = !cir.ptr<!cir.ptr<!cir.float>>
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%n: !u64i, %host: !pf) {
+    %a = cir.alloca "a" align(8) : !ppf
+    %b = cir.alloca "b" align(8) : !ppf
+    %am, %ae = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %am, %a : !pf, !ppf
+    %bm, %be = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %bm, %b : !pf, !ppf
+    %pa = cir.load %a : !ppf, !pf
+    %four = cir.const #cir.int<4> : !s64i
+    %pa4 = cir.ptr_stride %pa, %four : (!pf, !s64i) -> !pf
+    %pb = cir.load %b : !ppf, !pf
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa4, %pb : !pf, !pf)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !pf, %arg1: !pf) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// A copy of an aligned variable is aligned.
+// CHECK-LABEL: cir.func nested @k(%arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias})
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!pf = !cir.ptr<!cir.float>
+!ppf = !cir.ptr<!cir.ptr<!cir.float>>
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%n: !u64i, %host: !pf) {
+    %a = cir.alloca "a" align(8) : !ppf
+    %b = cir.alloca "b" align(8) : !ppf
+    %c = cir.alloca "c" align(8) : !ppf
+    %am, %ae = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %am, %a : !pf, !ppf
+    %bm, %be = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %bm, %b : !pf, !ppf
+    %av = cir.load %a : !ppf, !pf
+    cir.store %av, %c : !pf, !ppf
+    %pc = cir.load %c : !ppf, !pf
+    %pb = cir.load %b : !ppf, !pf
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pc, %pb : !pf, !pf)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !pf, %arg1: !pf) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// A host pointer of unknown origin only costs its own parameter.
+// CHECK-LABEL: cir.func nested @k(%arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64}, %arg1: !cir.ptr<!cir.float>)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!pf = !cir.ptr<!cir.float>
+!ppf = !cir.ptr<!cir.ptr<!cir.float>>
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%n: !u64i, %host: !pf) {
+    %a = cir.alloca "a" align(8) : !ppf
+    %b = cir.alloca "b" align(8) : !ppf
+    %am, %ae = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %am, %a : !pf, !ppf
+    %pa = cir.load %a : !ppf, !pf
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa, %host : !pf, !pf)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func nested @k(%arg0: !pf, %arg1: !pf) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}
+
+// -----
+
+// A kernel that can be launched from elsewhere gets nothing.
+// CHECK-LABEL: cir.func @k(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>)
+!rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
+!u32i = !cir.int<u, 32>
+!s64i = !cir.int<s, 64>
+!u64i = !cir.int<u, 64>
+!void = !cir.void
+!pf = !cir.ptr<!cir.float>
+!ppf = !cir.ptr<!cir.ptr<!cir.float>>
+module attributes {cir.offload.container, cir.offload.linked} {
+  cir.func @launch(%n: !u64i, %host: !pf) {
+    %a = cir.alloca "a" align(8) : !ppf
+    %b = cir.alloca "b" align(8) : !ppf
+    %am, %ae = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %am, %a : !pf, !ppf
+    %bm, %be = cir.offload.alloc %n : !u64i -> (!pf, !u32i)
+    cir.store %bm, %b : !pf, !ppf
+    %pa = cir.load %a : !ppf, !pf
+    %pb = cir.load %b : !ppf, !pf
+    %dim = cir.const #cir.zero : !rec_dim3_t
+    %shm = cir.const #cir.int<0> : !u64i
+    %str = cir.const #cir.ptr<null> : !cir.ptr<!void>
+    cir.offload.launch [@cir.device.0::@k] grid(%dim : !rec_dim3_t) block(%dim : !rec_dim3_t) shared_mem(%shm : !u64i) stream(%str : !cir.ptr<!void>) args(%pa, %pb : !pf, !pf)
+    cir.return
+  }
+  module @cir.device.0 attributes {cir.offload.kind = #cir.offload<device>} {
+    cir.func @k(%arg0: !pf, %arg1: !pf) cc(ptx_kernel) {
+      cir.return
+    }
+  }
+}

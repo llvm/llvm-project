@@ -52,7 +52,7 @@ module attributes {cir.offload.container, cir.offload.linked} {
 // both pointer parameters kernel-wide.
 // CHECK-LABEL: cir.func nested @kern_two(
 // CHECK: llvm.noalias
-// CHECK: %arg1: !cir.ptr<!cir.float> {llvm.noalias}
+// CHECK: %arg1: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}
 !rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>
@@ -342,7 +342,7 @@ module attributes {cir.offload.container, cir.offload.linked} {
 // -----
 
 // The allocation is unchecked: success is not required, so the fact holds.
-// CHECK-LABEL: cir.func nested @kern_unchecked(%arg0: !cir.ptr<!s32i> {llvm.noalias})
+// CHECK-LABEL: cir.func nested @kern_unchecked(%arg0: !cir.ptr<!s32i> {llvm.align = 256 : i64, llvm.noalias})
 // CHECK: cc(ptx_kernel)
 !rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
@@ -373,7 +373,7 @@ module attributes {cir.offload.container, cir.offload.linked} {
 
 // The slot is reallocated after the checked allocation: the second allocation
 // reaches the launch and overwrites the first.
-// CHECK-LABEL: cir.func nested @kern_inval(%arg0: !cir.ptr<!s32i> {llvm.noalias})
+// CHECK-LABEL: cir.func nested @kern_inval(%arg0: !cir.ptr<!s32i> {llvm.align = 256 : i64, llvm.noalias})
 // CHECK: cc(ptx_kernel)
 !rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
@@ -576,7 +576,7 @@ module attributes {cir.offload.container, cir.offload.linked, cir.triple = "x86_
 
 // -----
 
-// CHECK-LABEL: cir.func nested @kern_itanium(%arg0: !cir.ptr<!cir.float> {llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.noalias})
+// CHECK-LABEL: cir.func nested @kern_itanium(%arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}, %arg1: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias})
 !rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !s32i = !cir.int<s, 32>
 !u64i = !cir.int<u, 64>

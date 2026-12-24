@@ -15,9 +15,12 @@
 // Device side: every pointer in the kernel and its callees must come from a
 // known source, so a buffer is reached only through its parameter.
 //
-// llvm.noalias is the only fact today. It is stamped when every visible launch
-// passes pointers with distinct roots and the device side holds; otherwise the
-// kernel gets no facts.
+// llvm.noalias is stamped when every visible launch passes pointers with
+// distinct roots and the device side holds.
+//
+// llvm.align is stamped on each pointer parameter of an NVIDIA kernel that gets
+// a cudaMalloc result at every launch. It only depends on the passed value, so
+// it needs neither the device side nor distinct roots.
 //
 //===----------------------------------------------------------------------===//
 
@@ -428,6 +431,34 @@ static bool resolveValueToRoot(Value v, SlotRoot &out, DominanceInfo &dom,
   return false;
 }
 
+// Whether `v` is an allocation result, null, or read from a variable that only
+// ever holds those. Every write counts, not just the reaching one: a failed
+// allocation leaves the earlier value in place.
+static bool holdsAllocatedPtr(Value v, unsigned depth) {
+  if (!v || depth > 8)
+    return false;
+  v = cir::getUnderlyingObject(v);
+  if (v.getDefiningOp<cir::OffloadAllocOp>())
+    return true;
+  if (auto constant = v.getDefiningOp<cir::ConstantOp>())
+    return constant.isNullPtr();
+  auto load = v.getDefiningOp<cir::LoadOp>();
+  if (!load)
+    return false;
+  Value addr = cir::getUnderlyingObject(load.getAddr());
+  if (!addr.getDefiningOp<cir::AllocaOp>())
+    return false;
+
+  llvm::SmallPtrSet<Value, 8> family;
+  collectSlotFamily(addr, family);
+  llvm::SmallVector<Operation *, 4> devPtrWriters;
+  if (!classifyDevPtrWriters(family, devPtrWriters) || devPtrWriters.empty())
+    return false;
+  return llvm::all_of(devPtrWriters, [&](Operation *w) {
+    return holdsAllocatedPtr(mlir::cast<cir::StoreOp>(w).getValue(), depth + 1);
+  });
+}
+
 // Whether `a` runs after `b`: compares their ancestors in the closest block
 // that holds both. Ops in different regions of the same op are unordered.
 static bool isAfterInProgramOrder(Operation *a, Operation *b) {
@@ -496,6 +527,36 @@ static bool allocationFreed(SlotRoot root, Operation *launch,
   return freed;
 }
 
+// The alignment the CUDA runtime guarantees for its allocations.
+static constexpr int64_t kCudaMallocAlign = 256;
+
+// Stamps llvm.align on each pointer parameter of `kernel` that gets an
+// allocation at every launch. Returns the number stamped.
+static unsigned stampAlignment(cir::FuncOp kernel,
+                               llvm::ArrayRef<cir::OffloadLaunchOp> launches) {
+  // TODO: AMD kernels, once the alignment of hipMalloc is known.
+  if (kernel.getCallingConv() != cir::CallingConv::PTXKernel)
+    return 0;
+  llvm::StringRef alignName = mlir::LLVM::LLVMDialect::getAlignAttrName();
+  unsigned stamped = 0;
+  for (unsigned i = 0; i != kernel.getNumArguments(); ++i) {
+    if (!mlir::isa<cir::PointerType>(kernel.getArgument(i).getType()) ||
+        !llvm::all_of(launches, [&](cir::OffloadLaunchOp launch) {
+          return holdsAllocatedPtr(launch.getArgs()[i], 0);
+        }))
+      continue;
+    auto existing = kernel.getArgAttrOfType<mlir::IntegerAttr>(i, alignName);
+    if (existing && existing.getInt() >= kCudaMallocAlign)
+      continue;
+    kernel.setArgAttr(
+        i, alignName,
+        mlir::IntegerAttr::get(mlir::IntegerType::get(kernel.getContext(), 64),
+                               kCudaMallocAlign));
+    ++stamped;
+  }
+  return stamped;
+}
+
 struct OffloadPointerFactsPass
     : public impl::OffloadPointerFactsBase<OffloadPointerFactsPass> {
   void runOnOperation() override;
@@ -542,6 +603,14 @@ void OffloadPointerFactsPass::runOnOperation() {
       ++numKernelsSkipped;
       continue;
     }
+
+    for (cir::FuncOp kernel : kernels)
+      if (unsigned stamped = stampAlignment(kernel, launches)) {
+        LDBG() << "  '" << kernel.getSymName() << "': aligned " << stamped
+               << " pointer parameter(s)";
+        numParamsAligned += stamped;
+        changed = true;
+      }
 
     std::string reason;
     bool kernelOk = llvm::all_of(kernels, bodyAllowsNoalias);

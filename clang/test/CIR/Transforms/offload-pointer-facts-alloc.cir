@@ -71,7 +71,7 @@ module attributes {cir.offload.container, cir.offload.linked} {
 
 // The C++ template shim cudaMalloc<float> is an allocation too.
 // CHECK-LABEL: cir.func nested @kern_shim(
-// CHECK-SAME: %arg0: !cir.ptr<!cir.float> {llvm.noalias}
+// CHECK-SAME: %arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}
 !rec_dim3_t = !cir.struct<"dim3" {data !cir.int<u, 32>, data !cir.int<u, 32>, data !cir.int<u, 32>}>
 !u32i = !cir.int<u, 32>
 !u64i = !cir.int<u, 64>

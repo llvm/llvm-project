@@ -102,6 +102,7 @@ module attributes {cir.offload.container, cir.offload.linked} {
 // STATS: OffloadPointerFacts
 // STATS-DAG: 2 num-kernels-noalias
 // STATS-DAG: 2 num-params-noalias
+// STATS-DAG: 2 num-params-aligned
 // STATS-DAG: 2 num-kernels-skipped
 
 // Each rejection reason is distinguishable in the remark stream.
@@ -112,7 +113,7 @@ module attributes {cir.offload.container, cir.offload.linked} {
 
 // The two proven kernels carry the attribute; the skipped signatures match
 // without one.
-// IR: cir.func nested @kern_ok(%arg0: !cir.ptr<!cir.float> {llvm.noalias}) cc(ptx_kernel)
+// IR: cir.func nested @kern_ok(%arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}) cc(ptx_kernel)
 // IR: cir.func @kern_external(%arg0: !cir.ptr<!cir.float>) cc(ptx_kernel)
 // IR: cir.func nested @kern_nolaunch(%arg0: !cir.ptr<!cir.float>) cc(ptx_kernel)
-// IR: cir.func nested @kern_unchecked(%arg0: !cir.ptr<!cir.float> {llvm.noalias}) cc(ptx_kernel)
+// IR: cir.func nested @kern_unchecked(%arg0: !cir.ptr<!cir.float> {llvm.align = 256 : i64, llvm.noalias}) cc(ptx_kernel)
