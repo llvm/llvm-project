@@ -6,8 +6,8 @@
 
 ; Without arbitrary precision integer extensions, narrow integers are widened to
 ; the next legal width and later users assume the bits above the original width
-; are zero. add, sub, mul and shl can carry into those bits, so their results
-; must be masked back to the original width.
+; are zero. The results of ops that can set those bits must be masked back to the
+; original width.
 
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
@@ -91,7 +91,8 @@ define spir_func i40 @add_i40(i64 %a, i64 %b) {
 ; A negative result is sign extended to the widened width.
 ; CHECK-LABEL: Begin function fptosi_i24
 ; CHECK: %[[#FPTOSI:]] = OpConvertFToS %[[#I32]] %[[#]]
-; CHECK: OpReturnValue %[[#FPTOSI]]
+; CHECK: %[[#FPTOSI_M:]] = OpBitwiseAnd %[[#I32]] %[[#FPTOSI]] %[[#MASK24]]
+; CHECK: OpReturnValue %[[#FPTOSI_M]]
 define spir_func i32 @fptosi_i24(float %f) {
   %r = fptosi float %f to i24
   %z = zext i24 %r to i32
@@ -102,7 +103,8 @@ define spir_func i32 @fptosi_i24(float %f) {
 ; CHECK-LABEL: Begin function ucmp_i4
 ; CHECK: %[[#ULT:]] = OpULessThan %[[#]] %[[#]] %[[#]]
 ; CHECK: %[[#UCMP:]] = OpSelect %[[#I8]] %[[#ULT]] %[[#]] %[[#]]
-; CHECK: %[[#UCMP_Z:]] = OpUConvert %[[#I32]] %[[#UCMP]]
+; CHECK: %[[#UCMP_M:]] = OpBitwiseAnd %[[#I8]] %[[#UCMP]] %[[#MASK4]]
+; CHECK: %[[#UCMP_Z:]] = OpUConvert %[[#I32]] %[[#UCMP_M]]
 ; CHECK: OpReturnValue %[[#UCMP_Z]]
 define spir_func i32 @ucmp_i4(i32 %a, i32 %b) {
   %r = call i4 @llvm.ucmp.i4.i32(i32 %a, i32 %b)
