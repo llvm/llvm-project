@@ -2864,6 +2864,27 @@ TEST_F(ComputeKnownBitsTest, KnownNonZeroShift) {
   expectKnownBits(/*zero*/ 1u, /*one*/ 0u);
 }
 
+TEST_F(ComputeKnownBitsTest, ShlAtDepthLimit) {
+  parseAssembly(R"(
+    define void @test(i8 %x, i8 %n, <2 x i8> %v) {
+      %A = shl i8 %x, 3
+      %A2 = shl i8 %x, %n
+      %A3 = shl i8 %x, 8
+      %A4 = shl <2 x i8> %v, splat (i8 2)
+      ret void
+    }
+  )");
+
+  auto AtLimit = [&](Value *V) {
+    return computeKnownBits(V, SimplifyQuery(M->getDataLayout()),
+                            MaxAnalysisRecursionDepth);
+  };
+  EXPECT_EQ(AtLimit(A).Zero, 7u);
+  EXPECT_TRUE(AtLimit(A2).isUnknown());
+  EXPECT_TRUE(AtLimit(A3).isUnknown());
+  EXPECT_EQ(AtLimit(A4).Zero, 3u);
+}
+
 TEST_F(ComputeKnownBitsTest, ComputeKnownFshl) {
   // fshl(....1111....0000, 00..1111........, 6)
   // = 11....000000..11

@@ -178,13 +178,10 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   }
 
   Instruction *VInst = dyn_cast<Instruction>(V);
-  if (!VInst) {
+  if (!VInst || Depth == MaxAnalysisRecursionDepth) {
     llvm::computeKnownBits(V, Known, Q, Depth);
     return false;
   }
-
-  if (Depth == MaxAnalysisRecursionDepth)
-    return false;
 
   Value *NewVal;
   if (VInst->hasOneUse()) {
