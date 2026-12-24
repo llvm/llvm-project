@@ -103,7 +103,9 @@ MachineBlockHashInfoResult::MachineBlockHashInfoResult(
     auto &HashInfo = HashInfos[&MBB];
     // offset of the machine basic block
     HashInfo.Offset = Offset;
-    Offset += MBB.size();
+    Offset += llvm::count_if(MBB.instrs(), [](const MachineInstr &MI) {
+      return !MI.isDebugInstr();
+    });
     // Hashing opcodes
     HashInfo.OpcodeHash = hashBlock(MBB, /*HashOperands=*/false);
     // Hash complete instructions
