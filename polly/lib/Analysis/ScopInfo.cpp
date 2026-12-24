@@ -1859,7 +1859,7 @@ ScopArrayInfo *Scop::getOrCreateScopArrayInfo(Value *BasePtr, Type *ElementType,
 
 ScopArrayInfo *Scop::createScopArrayInfo(Type *ElementType,
                                          const std::string &BaseName,
-                                         const std::vector<unsigned> &Sizes) {
+                                         ArrayRef<unsigned> Sizes) {
   auto *DimSizeType = Type::getInt64Ty(getSE()->getContext());
   std::vector<const SCEV *> SCEVSizes;
 
@@ -1872,6 +1872,15 @@ ScopArrayInfo *Scop::createScopArrayInfo(Type *ElementType,
   auto *SAI = getOrCreateScopArrayInfo(nullptr, ElementType, SCEVSizes,
                                        MemoryKind::Array, BaseName.c_str());
   return SAI;
+}
+
+ScopArrayInfo *Scop::createTempArray(Type *ElementType,
+                                     const std::string &BaseName,
+                                     ArrayRef<unsigned> Sizes) {
+  std::string Name = BaseName;
+  for (unsigned I = 1; ScopArrayNameMap.contains(Name); ++I)
+    Name = BaseName + "_" + std::to_string(I);
+  return createScopArrayInfo(ElementType, Name, Sizes);
 }
 
 ScopArrayInfo *Scop::getScopArrayInfoOrNull(Value *BasePtr, MemoryKind Kind) {

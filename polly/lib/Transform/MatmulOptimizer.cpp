@@ -822,6 +822,24 @@ static void setPackedArrayAllocation(ScopArrayInfo *SAI,
                    Size > uint64_t(MaxStackArraySize));
 }
 
+/// Bound each packed array dimension by one plus the maximum index reached by
+/// Access on Domain, without exceeding the corresponding tile size.
+static SmallVector<unsigned, 3>
+getPackedArraySizes(isl::map Access, isl::set Domain,
+                    ArrayRef<unsigned> TileSizes) {
+  SmallVector<unsigned, 3> Sizes(TileSizes);
+  isl::set Accessed = Access.intersect_domain(Domain).range();
+  for (unsigned i = 0; i < Sizes.size(); ++i) {
+    isl::val Max = Accessed.dim_max_val(i);
+    if (Max.is_null())
+      continue;
+    if (Max.is_int().is_true() && Max.is_nonneg().is_true() &&
+        Max.lt(Sizes[i]).is_true())
+      Sizes[i] = Max.get_num_si() + 1;
+  }
+  return Sizes;
+}
+
 static isl::schedule_node optimizePackedB(isl::schedule_node Node,
                                           ScopStmt *Stmt, isl::map MapOldIndVar,
                                           MicroKernelParamsTy MicroParams,
@@ -834,15 +852,15 @@ static isl::schedule_node optimizePackedB(isl::schedule_node Node,
   unsigned FirstDimSize = MacroParams.Nc / MicroParams.Nr;
   unsigned SecondDimSize = MacroParams.Kc;
   unsigned ThirdDimSize = MicroParams.Nr;
+  isl::map AccRelPackedB = getMatMulAccRel(MapOldIndVar, 3, 7);
+  SmallVector<unsigned, 3> Sizes = getPackedArraySizes(
+      AccRelPackedB, Domain, {FirstDimSize, SecondDimSize, ThirdDimSize});
   ScopArrayInfo *PackedB =
-      S->createScopArrayInfo(MMI.B->getElementType(), "Packed_B",
-                             {FirstDimSize, SecondDimSize, ThirdDimSize});
-  setPackedArrayAllocation(PackedB,
-                           {FirstDimSize, SecondDimSize, ThirdDimSize});
+      S->createTempArray(MMI.B->getElementType(), "Packed_B", Sizes);
+  setPackedArrayAllocation(PackedB, Sizes);
 
   // Compute the access relation for copying from B to PackedB.
   isl::map AccRelB = MMI.B->getLatestAccessRelation();
-  isl::map AccRelPackedB = getMatMulAccRel(MapOldIndVar, 3, 7);
   AccRelPackedB =
       AccRelPackedB.set_tuple_id(isl::dim::out, PackedB->getBasePtrId());
 
@@ -875,15 +893,15 @@ static isl::schedule_node optimizePackedA(isl::schedule_node Node, ScopStmt *,
   unsigned FirstDimSize = MacroParams.Mc / MicroParams.Mr;
   unsigned SecondDimSize = MacroParams.Kc;
   unsigned ThirdDimSize = MicroParams.Mr;
-  ScopArrayInfo *PackedA = Stmt->getParent()->createScopArrayInfo(
-      MMI.A->getElementType(), "Packed_A",
-      {FirstDimSize, SecondDimSize, ThirdDimSize});
-  setPackedArrayAllocation(PackedA,
-                           {FirstDimSize, SecondDimSize, ThirdDimSize});
+  isl::map AccRelPackedA = getMatMulAccRel(MapOldIndVar, 4, 6);
+  SmallVector<unsigned, 3> Sizes = getPackedArraySizes(
+      AccRelPackedA, Domain, {FirstDimSize, SecondDimSize, ThirdDimSize});
+  ScopArrayInfo *PackedA = Stmt->getParent()->createTempArray(
+      MMI.A->getElementType(), "Packed_A", Sizes);
+  setPackedArrayAllocation(PackedA, Sizes);
 
   // Compute the access relation for copying from A to PackedA.
   isl::map AccRelA = MMI.A->getLatestAccessRelation();
-  isl::map AccRelPackedA = getMatMulAccRel(MapOldIndVar, 4, 6);
   AccRelPackedA =
       AccRelPackedA.set_tuple_id(isl::dim::out, PackedA->getBasePtrId());
   // { MemrefA[] -> PackedA[] }
@@ -939,13 +957,11 @@ static isl::schedule_node optimizePackedA(isl::schedule_node Node, ScopStmt *,
 /// the form S[i,j, k] -> [floor((j mod Nc) / Nr), floor((i mod Mc) / Mr),
 /// k mod Kc, j mod Nr, i mod Mr].
 ///
-/// To ensure that elements of the array A are read in-stride access, we add
-/// a new array Packed_A[Mc/Mr][Kc][Mr] to the SCoP, using
-/// Scop::createScopArrayInfo, change the access relation
-/// S[i, j, k] -> A[i, k] to
-/// S[i, j, k] -> Packed_A[floor((i mod Mc) / Mr), k mod Kc, i mod Mr], using
-/// MemoryAccess::setNewAccessRelation, and copy the data to the array, using
-/// the copy statement created by Scop::addScopStmt.
+/// Each microtile accessed by the statement needs a slot in Packed_A.
+/// The copy statement stores consecutive rows of a column next to each
+/// other so that the multiplication can read them with unit stride.
+/// The packed access relation is
+/// S[i, j, k] -> Packed_A[floor((i mod Mc) / Mr), k mod Kc, i mod Mr].
 ///
 /// @param Node The schedule node to be optimized.
 /// @param MapOldIndVar The relation, which maps original induction variables

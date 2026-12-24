@@ -2398,7 +2398,12 @@ public:
   /// @param Sizes       The sizes of dimensions.
   ScopArrayInfo *createScopArrayInfo(Type *ElementType,
                                      const std::string &BaseName,
-                                     const std::vector<unsigned> &Sizes);
+                                     ArrayRef<unsigned> Sizes);
+
+  /// Create a temporary array with its own storage. If @p BaseName is
+  /// already in use for a named array, append a unique suffix.
+  ScopArrayInfo *createTempArray(Type *ElementType, const std::string &BaseName,
+                                 ArrayRef<unsigned> Sizes);
 
   /// Return the cached ScopArrayInfo object for @p BasePtr.
   ///
