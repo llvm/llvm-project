@@ -232,6 +232,50 @@ entry:
   ret float %ttmp2
 }
 
+define <1048577 x i8> @memset_to_huge_vector_local(ptr %A) {
+; CHECK-LABEL: define <1048577 x i8> @memset_to_huge_vector_local(
+; CHECK-SAME: ptr [[A:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[A]], i8 42, i64 1048577, i1 false)
+; CHECK-NEXT:    [[V:%.*]] = load <1048577 x i8>, ptr [[A]], align 2097152
+; CHECK-NEXT:    ret <1048577 x i8> [[V]]
+;
+entry:
+  call void @llvm.memset.p0.i64(ptr %A, i8 42, i64 1048577, i1 false)
+  %v = load <1048577 x i8>, ptr %A
+  ret <1048577 x i8> %v
+}
+
+define <1048576 x i8> @coerce_mustalias_huge_vector(ptr %P, <1048577 x i8> %Val) {
+; CHECK-LABEL: define <1048576 x i8> @coerce_mustalias_huge_vector(
+; CHECK-SAME: ptr [[P:%.*]], <1048577 x i8> [[VAL:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store <1048577 x i8> [[VAL]], ptr [[P]], align 2097152
+; CHECK-NEXT:    [[V:%.*]] = load <1048576 x i8>, ptr [[P]], align 1048576
+; CHECK-NEXT:    ret <1048576 x i8> [[V]]
+;
+entry:
+  store <1048577 x i8> %Val, ptr %P
+  %v = load <1048576 x i8>, ptr %P
+  ret <1048576 x i8> %v
+}
+
+define <4 x i8> @coerce_offset_huge_vector(ptr %P, <1048577 x i8> %Val) {
+; CHECK-LABEL: define <4 x i8> @coerce_offset_huge_vector(
+; CHECK-SAME: ptr [[P:%.*]], <1048577 x i8> [[VAL:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    store <1048577 x i8> [[VAL]], ptr [[P]], align 2097152
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[V:%.*]] = load <4 x i8>, ptr [[Q]], align 4
+; CHECK-NEXT:    ret <4 x i8> [[V]]
+;
+entry:
+  store <1048577 x i8> %Val, ptr %P
+  %Q = getelementptr i8, ptr %P, i64 8
+  %v = load <4 x i8>, ptr %Q
+  ret <4 x i8> %v
+}
+
 ;; non-local memset -> i16 load forwarding.
 define i16 @memset_to_i16_nonlocal0(ptr %P, i1 %cond) {
 ; CHECK-LABEL: define i16 @memset_to_i16_nonlocal0(
