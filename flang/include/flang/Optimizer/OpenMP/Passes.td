@@ -132,6 +132,28 @@ def IndirectCallLookupPass
   ];
 }
 
+def DeviceThreadprivateRemovalPass
+    : FlangOpenMPPass<"omp-device-threadprivate-removal", "::mlir::ModuleOp"> {
+  let summary = "Remove threadprivate operations from target device code";
+  let description = [{
+    Threadprivate variables cannot be translated for a target device.
+    Semantics diagnoses accesses in target regions and in procedures that are
+    explicitly or implicitly declare target, based on the calls it can see.
+    Other code that passed the semantic checks may still contain
+    `omp.threadprivate` operations, e.g. for variables of a used module that
+    are never accessed, or in procedures that only become implicitly declare
+    target through calls that are not visible to semantics.
+
+    The effect of an access to a threadprivate variable in a target region is
+    unspecified. This pass replaces each `omp.threadprivate` operation in
+    target device code by the original variable, so such accesses refer to
+    the variable's storage on the device. It must run after implicit
+    `declare_target` information has been propagated.
+
+    The pass only has an effect when compiling for a target device.
+  }];
+}
+
 def UnimplementedDeviceCheckPass
     : FlangOpenMPPass<"omp-unimplemented-device-check", "::mlir::ModuleOp"> {
   let summary = "Report not-yet-implemented situations on target device code";
