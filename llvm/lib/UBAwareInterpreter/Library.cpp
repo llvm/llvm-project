@@ -149,6 +149,45 @@ static void printExLibSignature(raw_ostream &OS, ExLibArgType RetTy,
   OS << ')';
 }
 
+/// Resolve a library callback function pointer (e.g., pthread_create /
+/// thrd_create start routine, TSD destructor, or pthread_once init_routine)
+/// and verify that it is defined in the module with C calling convention and
+/// the expected prototype. Reports immediate UB or an unsupported error and
+/// returns nullptr on failure.
+static Function *resolveCallback(ExecutorBase &Executor,
+                                 const Instruction &CurInst,
+                                 const AnyValue &FnPtr, StringRef ApiName,
+                                 StringRef Role, ExLibArgType RetTy,
+                                 ArrayRef<ExLibArgType> ParamTys) {
+  Context &Ctx = Executor.getContext();
+  Function *Fn = Ctx.getTargetFunction(FnPtr.asPointer());
+  if (!Fn) {
+    Executor.reportImmediateUB()
+        << "Invalid " << Role << " pointer passed to " << ApiName << ".";
+    return nullptr;
+  }
+  if (Fn->isDeclaration()) {
+    Executor.reportError() << "unsupported undefined " << ApiName << " " << Role
+                           << " '@" << Fn->getName() << "': " << CurInst;
+    return nullptr;
+  }
+  unsigned IntBW = Executor.getIntSize();
+  unsigned PtrBW = Ctx.getDataLayout().getPointerSizeInBits(/*AS=*/0);
+  if (Fn->getCallingConv() != CallingConv::C ||
+      !matchExLibSignature(Fn->getFunctionType(), RetTy, ParamTys, IntBW,
+                           PtrBW)) {
+    std::string ExpectedSig;
+    raw_string_ostream OS(ExpectedSig);
+    printExLibSignature(OS, RetTy, ParamTys, IntBW, PtrBW);
+    Executor.reportError() << "unsupported " << ApiName << " " << Role
+                           << " ABI/prototype for '@" << Fn->getName()
+                           << "' (expected C ABI " << OS.str()
+                           << "): " << CurInst;
+    return nullptr;
+  }
+  return Fn;
+}
+
 /// Verify that none of \p Args passed to a recognized library call is poison;
 /// reports immediate UB and returns false on the first poison argument.
 static bool checkNoPoisonArgs(ExecutorBase &Executor, ArrayRef<AnyValue> Args) {
@@ -164,8 +203,9 @@ static bool checkNoPoisonArgs(ExecutorBase &Executor, ArrayRef<AnyValue> Args) {
 }
 
 Library::Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
-                 ExecutorBase &Executor)
-    : Ctx(Ctx), Handler(Handler), DL(DL), Executor(Executor) {}
+                 ExecutorBase &Executor, ThreadRuntime &Threads)
+    : Ctx(Ctx), Handler(Handler), DL(DL), Executor(Executor), Threads(Threads) {
+}
 
 AnyValue Library::executeMalloc(StringRef Name, Type *Type,
                                 ArrayRef<AnyValue> Args,
@@ -481,7 +521,7 @@ ExLibFunc Library::getExLibFunc(const Function &Callee) {
 
   const ExLibFuncInfo &Info = ExLibFuncTable[static_cast<size_t>(EF)];
   // Unlike TLI LibFuncs validated by TargetLibraryInfo::getLibFunc(), extended
-  // library declarations outside TargetLibraryInfo.td must validate their
+  // library declarations are not in TargetLibraryInfo.td, so validate the
   // function signature against ExLibFuncTable here before indexing Args.
   unsigned IntBW = Executor.getIntSize();
   unsigned PtrBW = DL.getPointerSizeInBits(/*AS=*/0);
@@ -499,9 +539,54 @@ ExLibFunc Library::getExLibFunc(const Function &Callee) {
   return ExLibFunc::NotExLibFunc;
 }
 
+AnyValue Library::executePthreadCreate(ArrayRef<AnyValue> Args) {
+  // Args layout: [0]=pthread_t *thread, [1]=const pthread_attr_t *attr,
+  // [2]=void *(*start_routine)(void *), [3]=void *arg.
+  // Non-default thread attributes (e.g., PTHREAD_CREATE_DETACHED, custom stack
+  // sizes) are not modeled yet; require a null attr pointer.
+  if (!Args[1].asPointer().isNullPtr(/*AS=*/0, DL)) {
+    Executor.reportError() << "unsupported non-null pthread_create attributes: "
+                           << getCurrentInst();
+    return AnyValue();
+  }
+
+  Function *StartFn = resolveCallback(
+      Executor, getCurrentInst(), Args[2], "pthread_create", "start routine",
+      ExLibArgType::PtrAS0, {ExLibArgType::PtrAS0});
+  if (!StartFn)
+    return AnyValue();
+
+  if (!Threads.spawnThread(Args[0], *StartFn, Args[3]))
+    return AnyValue();
+
+  // POSIX pthread_create returns 0 on success.
+  return AnyValue(APInt(Executor.getIntSize(), 0));
+}
+
+std::optional<AnyValue> Library::executePthreadJoin(ArrayRef<AnyValue> Args) {
+  // Args layout: [0]=pthread_t thread, [1]=void **retval.
+  // Writing back the child's return pointer via retval is not modeled yet;
+  // require a null output pointer.
+  if (!Args[1].asPointer().isNullPtr(/*AS=*/0, DL)) {
+    Executor.reportError()
+        << "unsupported non-null pthread_join output pointer: "
+        << getCurrentInst();
+    return std::nullopt;
+  }
+
+  // Safe because getExLibFunc() bounds PtrBW <= 64.
+  uint64_t TargetHandle = Args[0].asInteger().getZExtValue();
+  return Threads.joinThread(TargetHandle);
+}
+
 std::optional<AnyValue> Library::executeExLibcall(ExLibFunc EF,
                                                   ArrayRef<AnyValue> Args) {
   switch (EF) {
+  // POSIX Threading and Synchronization Functions
+  case ExLibFunc::PthreadCreate:
+    return executePthreadCreate(Args);
+  case ExLibFunc::PthreadJoin:
+    return executePthreadJoin(Args);
   case ExLibFunc::NotExLibFunc:
     llvm_unreachable("Expected a recognized ExLibFunc");
   }
@@ -548,31 +633,36 @@ std::optional<AnyValue> Library::executeTLILibcall(LibFunc LF, StringRef Name,
   }
 }
 
-std::optional<AnyValue> Library::executeLibcall(const Function &Callee,
-                                                StringRef Name,
-                                                ArrayRef<AnyValue> Args) {
+bool Library::executeLibcall(const Function &Callee, StringRef Name,
+                             ArrayRef<AnyValue> Args,
+                             std::optional<AnyValue> &Result) {
+  Result = std::nullopt;
   // 1. Identify and validate Callee as either a TargetLibraryInfo LibFunc or a
-  //    modeled ExLibFunc (essential library/runtime primitives outside
-  //    TargetLibraryInfo.td).
+  //    modeled ExLibFunc (threading, synchronization, and C++ runtime ABI
+  //    primitives are not listed in TargetLibraryInfo.td).
   assert(Executor.CurrentFrame && "Expected an active frame for TLI lookup.");
   LibFunc LF = Executor.CurrentFrame->TLI.getLibFunc(Callee);
   ExLibFunc EF =
       LF == NotLibFunc ? getExLibFunc(Callee) : ExLibFunc::NotExLibFunc;
   if (Executor.hasProgramExited())
-    return std::nullopt;
+    return true;
   if (LF == NotLibFunc && EF == ExLibFunc::NotExLibFunc)
-    return std::nullopt;
+    return false;
 
   // 2. Reject poison arguments uniformly for every recognized library call
   //    before dispatching to either ExLibFunc or TLI handlers.
   if (!checkNoPoisonArgs(Executor, Args))
-    return AnyValue::poison();
+    return true;
 
-  // 3. Dispatch modeled ExLibFuncs.
-  if (EF != ExLibFunc::NotExLibFunc)
-    return executeExLibcall(EF, Args);
+  // 3. Dispatch modeled ExLibFuncs (blocking primitives return std::nullopt
+  //    after suspending the active frame via ThreadRuntime).
+  if (EF != ExLibFunc::NotExLibFunc) {
+    Result = executeExLibcall(EF, Args);
+    return true;
+  }
 
   // 4. Dispatch TLI heap and libc/C++ libcalls.
-  return executeTLILibcall(LF, Name, Callee.getFunctionType(), Args);
+  Result = executeTLILibcall(LF, Name, Callee.getFunctionType(), Args);
+  return Result.has_value();
 }
 } // namespace llvm::ubi

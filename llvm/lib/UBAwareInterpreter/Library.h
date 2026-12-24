@@ -39,14 +39,39 @@ enum class ExLibFunc : unsigned {
 #include "ExLibFuncs.def"
 };
 
+/// Internal interface allowing Library to invoke InstExecutor's cooperative
+/// thread scheduler without exposing scheduler state in public ExecutorBase.h.
+/// Methods that may suspend the calling thread return std::optional<AnyValue>:
+/// an engaged value indicates synchronous completion, while std::nullopt
+/// indicates the call suspended (leaving FrameState::Pending) or terminated
+/// execution.
+class ThreadRuntime {
+public:
+  virtual ~ThreadRuntime() = default;
+
+  /// Spawn a cooperative child thread starting at \p StartFn with \p Arg,
+  /// applying StartFn's entry parameter contracts and writing the new thread
+  /// handle to \p HandlePtr before publishing the thread.
+  /// Returns false if an error or immediate UB occurred.
+  virtual bool spawnThread(const AnyValue &HandlePtr, Function &StartFn,
+                           AnyValue Arg) = 0;
+
+  /// Join logical thread \p TargetHandle on behalf of the current thread.
+  /// Returns 0 if already exited, or std::nullopt after suspending the caller
+  /// in FrameState::Pending or reporting an error.
+  virtual std::optional<AnyValue> joinThread(uint64_t TargetHandle) = 0;
+};
+
 /// Built-in library call dispatcher for llubi, handling both TargetLibraryInfo
 /// LibFuncs (heap alloc/free, memory ops, stdio, process exit) and extended
-/// library primitives (ExLibFunc) outside TargetLibraryInfo.td.
+/// library primitives (ExLibFunc: POSIX threading/sync, C11 threads, GNU
+/// extensions, and Itanium C++ ABI guards).
 class Library {
   Context &Ctx;
   EventHandler &Handler;
   const DataLayout &DL;
   ExecutorBase &Executor;
+  ThreadRuntime &Threads;
 
   AnyValue executeMalloc(StringRef Name, Type *Type, ArrayRef<AnyValue> Args,
                          MemAllocKind AllocKind);
@@ -73,7 +98,13 @@ class Library {
   /// ExLibFunc::NotExLibFunc silently for unrecognized symbols, or reports a
   /// prototype error and returns ExLibFunc::NotExLibFunc on mismatch.
   ExLibFunc getExLibFunc(const Function &Callee);
-  /// Dispatch a validated ExLibFunc call.
+  /// Validate pthread_create arguments and spawn a cooperative child thread.
+  /// Always completes synchronously (returning 0 on success).
+  AnyValue executePthreadCreate(ArrayRef<AnyValue> Args);
+  /// Validate pthread_join arguments and join or block on the target thread.
+  std::optional<AnyValue> executePthreadJoin(ArrayRef<AnyValue> Args);
+  /// Dispatch a validated ExLibFunc call. Returns an engaged AnyValue on
+  /// synchronous completion, or std::nullopt if the call suspended or exited.
   std::optional<AnyValue> executeExLibcall(ExLibFunc EF,
                                            ArrayRef<AnyValue> Args);
   /// Dispatch TargetLibraryInfo libcalls (heap and libc/C++). Returns
@@ -84,18 +115,20 @@ class Library {
 
 public:
   Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
-          ExecutorBase &Executor);
+          ExecutorBase &Executor, ThreadRuntime &Threads);
 
   /// Resolve and simulate a built-in library call, covering both
   /// TargetLibraryInfo LibFuncs (queried via the active frame's TLI) and
-  /// modeled ExLibFuncs.
+  /// extended library primitives (ExLibFunc).
   ///
   /// \p Name is the call-site instruction name used to label allocated heap
   /// objects. Performs recognition, prototype validation, and unified
-  /// poison-argument checking before dispatching. Returns std::nullopt if
-  /// \p Callee is not a handled built-in.
-  std::optional<AnyValue> executeLibcall(const Function &Callee, StringRef Name,
-                                         ArrayRef<AnyValue> Args);
+  /// poison-argument checking before dispatching. Returns true if \p Callee
+  /// was handled (or if validation exited the program), populating \p Result
+  /// only on synchronous completion and leaving it std::nullopt on suspension
+  /// or program exit; returns false if \p Callee is not a handled built-in.
+  bool executeLibcall(const Function &Callee, StringRef Name,
+                      ArrayRef<AnyValue> Args, std::optional<AnyValue> &Result);
 };
 
 } // namespace llvm::ubi
