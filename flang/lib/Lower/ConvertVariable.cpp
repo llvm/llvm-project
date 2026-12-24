@@ -2149,14 +2149,30 @@ commonBlockHasInit(const Fortran::semantics::MutableSymbolVector &cmnBlkMems) {
   return false;
 }
 
-/// Build a tuple type for a common block based on the common block
-/// members and the common block size.
-/// This type is only needed to build common block initializers where
-/// the initial value is the collection of the member initial values.
-static mlir::TupleType getTypeOfCommonWithInit(
+/// Is \p common laid out without padding between its members? This is the case
+/// under -fno-align-commons, except for BIND(C) COMMON blocks that must match
+/// a C struct.
+static bool isPackedCommonBlock(Fortran::lower::AbstractConverter &converter,
+                                const Fortran::semantics::Symbol &common) {
+  const auto &langFeatures = converter.getFoldingContext().languageFeatures();
+  return !langFeatures.IsEnabled(
+             Fortran::common::LanguageFeature::AlignCommons) &&
+         !common.attrs().test(Fortran::semantics::Attr::BIND_C);
+}
+
+/// Build a type for a common block based on the common block members and the
+/// common block size. This type is only needed to build common block
+/// initializers where the initial value is the collection of the member
+/// initial values.
+/// Any gap before a member, including the padding of a padded common block, is
+/// an explicit i8 array, so a tuple has the right layout for a padded block.
+/// When the members are not padded they are adjacent, and LLVM would add
+/// padding for alignment between the members of a tuple, so a packed record is
+/// used instead.
+static mlir::Type getTypeOfCommonWithInit(
     Fortran::lower::AbstractConverter &converter,
     const Fortran::semantics::MutableSymbolVector &cmnBlkMems,
-    std::size_t commonSize) {
+    std::size_t commonSize, bool packed, llvm::StringRef commonName) {
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
   llvm::SmallVector<mlir::Type> members;
   std::size_t counter = 0;
@@ -2185,7 +2201,16 @@ static mlir::TupleType getTypeOfCommonWithInit(
     auto memTy = fir::SequenceType::get(len, byteTy);
     members.push_back(memTy);
   }
-  return mlir::TupleType::get(builder.getContext(), members);
+  if (!packed)
+    return mlir::TupleType::get(builder.getContext(), members);
+  fir::RecordType::TypeVector fields;
+  for (auto [idx, ty] : llvm::enumerate(members))
+    fields.emplace_back("m" + std::to_string(idx), ty);
+  auto recTy =
+      fir::RecordType::get(builder.getContext(), "_QBT" + commonName.str());
+  recTy.pack(true);
+  recTy.finalize(/*lenPList=*/{}, fields);
+  return recTy;
 }
 
 /// Common block members may have aliases. They are not in the common block
@@ -2284,8 +2309,9 @@ declareCommonBlock(Fortran::lower::AbstractConverter &converter,
   // generating the type and initializer.
   std::sort(cmnBlkMems.begin(), cmnBlkMems.end(),
             [](auto &s1, auto &s2) { return s1->offset() < s2->offset(); });
-  mlir::TupleType commonTy =
-      getTypeOfCommonWithInit(converter, cmnBlkMems, commonSize);
+  mlir::Type commonTy = getTypeOfCommonWithInit(
+      converter, cmnBlkMems, commonSize, isPackedCommonBlock(converter, common),
+      commonName);
   // Create the global object, the initial value will be added later.
   global = builder.createGlobal(loc, commonTy, commonName);
   global.setAlignment(details->alignment());
@@ -2300,9 +2326,22 @@ static void finalizeCommonBlockDefinition(
     fir::GlobalOp global,
     const Fortran::semantics::MutableSymbolVector &cmnBlkMems) {
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
-  mlir::TupleType commonTy = mlir::cast<mlir::TupleType>(global.getType());
+  mlir::Type commonTy = global.getType();
+  auto recTy = mlir::dyn_cast<fir::RecordType>(commonTy);
+  auto getMemberType = [&](unsigned idx) -> mlir::Type {
+    if (recTy)
+      return recTy.getTypeList()[idx].second;
+    return mlir::cast<mlir::TupleType>(commonTy).getType(idx);
+  };
+  auto getMemberAttr = [&](unsigned idx) -> mlir::ArrayAttr {
+    if (recTy)
+      return builder.getArrayAttr(
+          {builder.getStringAttr(recTy.getTypeList()[idx].first),
+           mlir::TypeAttr::get(recTy)});
+    return builder.getArrayAttr(
+        builder.getIntegerAttr(builder.getIndexType(), idx));
+  };
   auto initFunc = [&](fir::FirOpBuilder &builder) {
-    mlir::IndexType idxTy = builder.getIndexType();
     mlir::Value cb = fir::ZeroOp::create(builder, loc, commonTy);
     unsigned tupIdx = 0;
     std::size_t offset = 0;
@@ -2323,11 +2362,10 @@ static void finalizeCommonBlockDefinition(
                   ? Fortran::lower::genInitialDataTarget(
                         converter, loc, converter.genType(*mem), initExpr)
                   : genInitializerExprValue(converter, loc, initExpr);
-          mlir::IntegerAttr offVal = builder.getIntegerAttr(idxTy, tupIdx);
           mlir::Value castVal = builder.createConvert(
-              loc, commonTy.getType(tupIdx), fir::getBase(initVal));
+              loc, getMemberType(tupIdx), fir::getBase(initVal));
           cb = fir::InsertValueOp::create(builder, loc, commonTy, cb, castVal,
-                                          builder.getArrayAttr(offVal));
+                                          getMemberAttr(tupIdx));
           ++tupIdx;
           offset = mem->offset() + mem->size();
         }

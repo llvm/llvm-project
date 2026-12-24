@@ -111,6 +111,23 @@ bool fir::getAtomicIgnoreDenormalMode(mlir::ModuleOp mod) {
   return mod->hasAttr(atomicIgnoreDenormalModeName);
 }
 
+static constexpr const char *assumeUnalignedAccessName =
+    "fir.assume_unaligned_access";
+
+void fir::setAssumeUnalignedAccess(mlir::ModuleOp mod, bool value) {
+  if (value) {
+    auto *ctx = mod.getContext();
+    mod->setAttr(assumeUnalignedAccessName, mlir::UnitAttr::get(ctx));
+  } else {
+    if (mod->hasAttr(assumeUnalignedAccessName))
+      mod->removeAttr(assumeUnalignedAccessName);
+  }
+}
+
+bool fir::getAssumeUnalignedAccess(mlir::ModuleOp mod) {
+  return mod->hasAttr(assumeUnalignedAccessName);
+}
+
 static constexpr const char *atomicFineGrainedMemoryName =
     "fir.atomic_fine_grained_memory";
 
