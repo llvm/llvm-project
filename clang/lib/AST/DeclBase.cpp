@@ -1049,46 +1049,49 @@ unsigned Decl::getIdentifierNamespaceForKind(Kind DeclKind) {
 void Decl::setAttrsImpl(const AttrVec &attrs, ASTContext &Ctx) {
   assert(!Attrs && "Decl already contains attrs.");
 
-  Attrs = Ctx.allocateAttrVec();
-  *Attrs = attrs;
+  Attrs = Ctx.allocateDeclAttrStorage();
+  Attrs->Attrs = attrs;
+  uint64_t Mask = 0;
+  for (const Attr *A : attrs)
+    Mask |= DeclAttrStorage::kindBit(A->getKind());
+  Attrs->KindMask = Mask;
 }
 
 void Decl::dropAttrs() {
   if (!Attrs)
     return;
 
-  // The vector itself belongs to the ASTContext's allocator and is destroyed
+  // The storage itself belongs to the ASTContext's allocator and is destroyed
   // when the context dies; only the pointer is dropped here.
-  Attrs->clear();
+  Attrs->Attrs.clear();
+  Attrs->KindMask = 0;
   Attrs = nullptr;
 }
 
 void Decl::addAttr(Attr *A) {
   if (!hasAttrs()) {
-    setAttrs(AttrVec(1, A));
+    Attrs = getASTContext().allocateDeclAttrStorage();
+    Attrs->Attrs.push_back(A);
+    Attrs->KindMask = DeclAttrStorage::kindBit(A->getKind());
     return;
   }
 
-  AttrVec &Attrs = getAttrs();
+  Attrs->KindMask |= DeclAttrStorage::kindBit(A->getKind());
+  AttrVec &Vec = Attrs->Attrs;
   if (!A->isInherited()) {
-    Attrs.push_back(A);
+    Vec.push_back(A);
     return;
   }
 
   // Attribute inheritance is processed after attribute parsing. To keep the
   // order as in the source code, add inherited attributes before non-inherited
   // ones.
-  auto I = Attrs.begin(), E = Attrs.end();
+  auto I = Vec.begin(), E = Vec.end();
   for (; I != E; ++I) {
     if (!(*I)->isInherited())
       break;
   }
-  Attrs.insert(I, A);
-}
-
-const AttrVec &Decl::getAttrs() const {
-  assert(Attrs && "No attrs to get!");
-  return *Attrs;
+  Vec.insert(I, A);
 }
 
 Decl *Decl::castFromDeclContext (const DeclContext *D) {
