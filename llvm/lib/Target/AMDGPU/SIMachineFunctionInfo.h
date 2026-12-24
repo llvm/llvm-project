@@ -304,6 +304,7 @@ struct SIMachineFunctionInfo final : public yaml::MachineFunctionInfo {
 
   bool HasInitWholeWave = false;
   bool IsWholeWaveFunction = false;
+  bool KernargSegmentPtrReserved = false;
 
   std::optional<unsigned> DynamicVGPRBlockSize;
   unsigned ScratchReservedForDynamicVGPRs = 0;
@@ -371,6 +372,8 @@ template <> struct MappingTraits<SIMachineFunctionInfo> {
                        MFI.ScratchReservedForDynamicVGPRs, 0);
     YamlIO.mapOptional("numKernargPreloadSGPRs", MFI.NumKernargPreloadSGPRs, 0);
     YamlIO.mapOptional("isWholeWaveFunction", MFI.IsWholeWaveFunction, false);
+    YamlIO.mapOptional("kernargSegmentPtrReserved",
+                       MFI.KernargSegmentPtrReserved, false);
     YamlIO.mapOptional("minNumAGPRs", MFI.MinNumAGPRs, ~0u);
   }
 };
@@ -593,6 +596,10 @@ private:
 
   bool IsWholeWaveFunction = false;
 
+  // The kernarg segment pointer's input SGPRs are reserved so that kernarg
+  // loads can be rematerialized anywhere.
+  bool KernargSegmentPtrReserved = false;
+
   using PrologEpilogSGPRSpill =
       std::pair<Register, PrologEpilogSGPRSaveRestoreInfo>;
   // To track the SGPR spill method used for a CSR SGPR register during
@@ -704,6 +711,9 @@ public:
   }
 
   bool isWholeWaveFunction() const { return IsWholeWaveFunction; }
+
+  bool isKernargSegmentPtrReserved() const { return KernargSegmentPtrReserved; }
+  void setKernargSegmentPtrReserved() { KernargSegmentPtrReserved = true; }
 
   ArrayRef<PrologEpilogSGPRSpill> getPrologEpilogSGPRSpills() const {
     assert(is_sorted(PrologEpilogSGPRSpills, llvm::less_first()));

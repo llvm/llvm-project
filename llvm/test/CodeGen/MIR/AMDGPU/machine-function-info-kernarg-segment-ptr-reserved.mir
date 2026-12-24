@@ -1,0 +1,16 @@
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -run-pass=none -o - %s | FileCheck %s
+
+---
+# CHECK-LABEL: name: kernarg_segment_ptr_reserved
+# CHECK: machineFunctionInfo:
+# CHECK: kernargSegmentPtrReserved: true
+name: kernarg_segment_ptr_reserved
+machineFunctionInfo:
+  isEntryFunction: true
+  kernargSegmentPtrReserved: true
+  argumentInfo:
+    kernargSegmentPtr: { reg: '$sgpr4_sgpr5' }
+body: |
+  bb.0:
+    S_ENDPGM 0
+...
