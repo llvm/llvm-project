@@ -3003,6 +3003,16 @@ CheckOpcode(const uint8_t *MatcherTable, size_t &MatcherIndex, SDNode *N) {
   return N->getOpcode() == Opc;
 }
 
+/// Resolve the iPTR and iVecIdx wildcards to the types of the target.
+static MVT resolveWildcardVT(MVT VT, const TargetLowering *TLI,
+                             const DataLayout &DL) {
+  if (VT == MVT::iPTR)
+    return TLI->getPointerTy(DL);
+  if (VT == MVT::iVecIdx)
+    return TLI->getVectorIdxTy(DL);
+  return VT;
+}
+
 LLVM_ATTRIBUTE_ALWAYS_INLINE static bool CheckType(MVT::SimpleValueType VT,
                                                    SDValue N,
                                                    const TargetLowering *TLI,
@@ -3010,8 +3020,9 @@ LLVM_ATTRIBUTE_ALWAYS_INLINE static bool CheckType(MVT::SimpleValueType VT,
   if (N.getValueType() == VT)
     return true;
 
-  // Handle the case when VT is iPTR.
-  return VT == MVT::iPTR && N.getValueType() == TLI->getPointerTy(DL);
+  // Handle the case when VT is iPTR or iVecIdx.
+  return (VT == MVT::iPTR || VT == MVT::iVecIdx) &&
+         N.getValueType() == resolveWildcardVT(VT, TLI, DL);
 }
 
 LLVM_ATTRIBUTE_ALWAYS_INLINE static bool
@@ -3043,8 +3054,9 @@ CheckValueType(const uint8_t *MatcherTable, size_t &MatcherIndex, SDValue N,
   if (cast<VTSDNode>(N)->getVT() == VT)
     return true;
 
-  // Handle the case when VT is iPTR.
-  return VT == MVT::iPTR && cast<VTSDNode>(N)->getVT() == TLI->getPointerTy(DL);
+  // Handle the case when VT is iPTR or iVecIdx.
+  return (VT == MVT::iPTR || VT == MVT::iVecIdx) &&
+         cast<VTSDNode>(N)->getVT() == resolveWildcardVT(VT, TLI, DL);
 }
 
 LLVM_ATTRIBUTE_ALWAYS_INLINE static bool
@@ -3815,9 +3827,8 @@ void SelectionDAGISel::SelectCodeCommon(SDNode *NodeToMatch,
           CaseSize = GetVBR(CaseSize, MatcherTable, MatcherIndex);
         if (CaseSize == 0) break;
 
-        MVT CaseVT = getSimpleVT(MatcherTable, MatcherIndex);
-        if (CaseVT == MVT::iPTR)
-          CaseVT = TLI->getPointerTy(CurDAG->getDataLayout());
+        MVT CaseVT = resolveWildcardVT(getSimpleVT(MatcherTable, MatcherIndex),
+                                       TLI, CurDAG->getDataLayout());
 
         // If the VT matches, then we will execute this case.
         if (CurNodeVT == CaseVT)
@@ -4322,16 +4333,15 @@ void SelectionDAGISel::SelectCodeCommon(SDNode *NodeToMatch,
       SmallVector<EVT, 4> VTs;
       if (Opcode == OPC_EmitNodeByHwMode || Opcode == OPC_MorphNodeToByHwMode) {
         for (unsigned i = 0; i != NumVTs; ++i) {
-          MVT VT = getHwModeVT(MatcherTable, MatcherIndex, *this);
-          if (VT == MVT::iPTR)
-            VT = TLI->getPointerTy(CurDAG->getDataLayout());
+          MVT VT =
+              resolveWildcardVT(getHwModeVT(MatcherTable, MatcherIndex, *this),
+                                TLI, CurDAG->getDataLayout());
           VTs.push_back(VT);
         }
       } else {
         for (unsigned i = 0; i != NumVTs; ++i) {
-          MVT::SimpleValueType VT = getSimpleVT(MatcherTable, MatcherIndex);
-          if (VT == MVT::iPTR)
-            VT = TLI->getPointerTy(CurDAG->getDataLayout()).SimpleTy;
+          MVT VT = resolveWildcardVT(getSimpleVT(MatcherTable, MatcherIndex),
+                                     TLI, CurDAG->getDataLayout());
           VTs.push_back(VT);
         }
       }
@@ -4518,6 +4528,8 @@ void SelectionDAGISel::SelectCodeCommon(SDNode *NodeToMatch,
         assert((NodeToMatch->getValueType(i) == Res.getValueType() ||
                 NodeToMatch->getValueType(i) == MVT::iPTR ||
                 Res.getValueType() == MVT::iPTR ||
+                NodeToMatch->getValueType(i) == MVT::iVecIdx ||
+                Res.getValueType() == MVT::iVecIdx ||
                 NodeToMatch->getValueType(i).getSizeInBits() ==
                     Res.getValueSizeInBits()) &&
                "invalid replacement");

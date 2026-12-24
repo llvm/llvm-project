@@ -29,6 +29,10 @@ class SDTCisVT<int OpNum, ValueType vt> : SDTypeConstraint<OpNum> {
 
 class SDTCisPtrTy<int OpNum> : SDTypeConstraint<OpNum>;
 
+// SDTCisVecIdxTy - The specified operand is a vector element index, i.e. it has
+// the type returned by TargetLowering::getVectorIdxTy (iVecIdx).
+class SDTCisVecIdxTy<int OpNum> : SDTypeConstraint<OpNum>;
+
 // SDTCisInt - The specified operand has integer type.
 class SDTCisInt<int OpNum> : SDTypeConstraint<OpNum>;
 
@@ -310,10 +314,10 @@ def SDTVecSlice : SDTypeProfile<1, 3, [     // vector splice
   SDTCisSameAs<0, 1>, SDTCisSameAs<1, 2>, SDTCisInt<3>
 ]>;
 def SDTVecExtract : SDTypeProfile<1, 2, [   // vector extract
-  SDTCisEltOfVec<0, 1>, SDTCisPtrTy<2>
+  SDTCisEltOfVec<0, 1>, SDTCisVecIdxTy<2>
 ]>;
 def SDTVecInsert : SDTypeProfile<1, 3, [    // vector insert
-  SDTCisEltOfVec<2, 1>, SDTCisSameAs<0, 1>, SDTCisPtrTy<3>
+  SDTCisEltOfVec<2, 1>, SDTCisSameAs<0, 1>, SDTCisVecIdxTy<3>
 ]>;
 def SDTVecReduce : SDTypeProfile<1, 1, [    // vector reduction
   SDTCisInt<0>, SDTCisVec<1>, SDTCisInt<1>
@@ -923,9 +927,9 @@ def loop_dependence_raw_mask : SDNode<"ISD::LOOP_DEPENDENCE_RAW_MASK",
 // type and the extracted types match due to the extra type checking they
 // perform.
 def vector_extract : SDNode<"ISD::EXTRACT_VECTOR_ELT",
-    SDTypeProfile<1, 2, [SDTCisPtrTy<2>]>, []>;
+    SDTypeProfile<1, 2, [SDTCisVecIdxTy<2>]>, []>;
 def vector_insert : SDNode<"ISD::INSERT_VECTOR_ELT",
-    SDTypeProfile<1, 3, [SDTCisSameAs<0, 1>, SDTCisPtrTy<3>]>, []>;
+    SDTypeProfile<1, 3, [SDTCisSameAs<0, 1>, SDTCisVecIdxTy<3>]>, []>;
 def concat_vectors : SDNode<"ISD::CONCAT_VECTORS",
     SDTypeProfile<1, 2, [SDTCisSubVecOfVec<1, 0>, SDTCisSameAs<1, 2>]>,[]>;
 

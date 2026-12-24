@@ -351,7 +351,8 @@ struct SDTypeConstraint {
     SDTCisSubVecOfVec,
     SDTCVecEltisVT,
     SDTCisSameNumEltsAs,
-    SDTCisSameSizeAs
+    SDTCisSameSizeAs,
+    SDTCisVecIdxTy
   } ConstraintType;
 
   unsigned OtherOperandNo;

@@ -17,6 +17,8 @@
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/TargetLowering.h"
+#include "llvm/CodeGen/TargetSubtargetInfo.h"
 
 #define DEBUG_TYPE "gi-match-table-executor"
 
@@ -42,6 +44,15 @@ bool GIMatchTableExecutor::isOperandImmEqual(const MachineOperand &MO,
     }
   }
   return false;
+}
+
+bool GIMatchTableExecutor::isOperandVectorIdxType(
+    const MachineOperand &MO, const MachineRegisterInfo &MRI) const {
+  if (!MO.isReg())
+    return false;
+  const MachineFunction &MF = MRI.getMF();
+  const TargetLowering *TLI = MF.getSubtarget().getTargetLowering();
+  return MRI.getType(MO.getReg()) == TLI->getVectorIdxLLT(MF.getDataLayout());
 }
 
 bool GIMatchTableExecutor::isBaseWithConstantOffset(

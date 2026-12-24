@@ -655,6 +655,7 @@ public:
     OPM_LLT,
     OPM_LLTShape,
     OPM_PointerToAny,
+    OPM_VectorIdx,
     OPM_RegBank,
     OPM_MBB,
     OPM_RecordNamedOperand,
@@ -896,6 +897,21 @@ public:
     return OperandPredicateMatcher::isIdentical(B) &&
            SizeInBits == cast<PointerToAnyOperandMatcher>(&B)->SizeInBits &&
            HwModeTy == cast<PointerToAnyOperandMatcher>(&B)->HwModeTy;
+  }
+
+  void emitPredicateOpcodes(MatchTable &Table) const override;
+};
+
+/// Generates code to check that an operand has the vector index type, i.e.
+/// iVecIdx, which is only known at selection time (see
+/// TargetLowering::getVectorIdxLLT).
+class VectorIdxOperandMatcher : public OperandPredicateMatcher {
+public:
+  VectorIdxOperandMatcher(unsigned InsnVarID, unsigned OpIdx)
+      : OperandPredicateMatcher(OPM_VectorIdx, InsnVarID, OpIdx) {}
+
+  static bool classof(const PredicateMatcher *P) {
+    return P->getKind() == OPM_VectorIdx;
   }
 
   void emitPredicateOpcodes(MatchTable &Table) const override;

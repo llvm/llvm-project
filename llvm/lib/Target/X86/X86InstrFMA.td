@@ -335,7 +335,7 @@ multiclass scalar_fma_patterns<SDPatternOperator Op, string Prefix, string Suffi
   let Predicates = [HasFMA, NoAVX512] in {
     def : Pat<(VT (Move (VT VR128:$src1), (VT (scalar_to_vector
                 (Op RC:$src2,
-                    (EltVT (extractelt (VT VR128:$src1), (iPTR 0))),
+                    (EltVT (extractelt (VT VR128:$src1), (iVecIdx 0))),
                     RC:$src3))))),
               (!cast<Instruction>(Prefix#"213"#Suffix#"r_Int")
                VR128:$src1, (VT (COPY_TO_REGCLASS RC:$src2, VR128)),
@@ -343,21 +343,21 @@ multiclass scalar_fma_patterns<SDPatternOperator Op, string Prefix, string Suffi
 
     def : Pat<(VT (Move (VT VR128:$src1), (VT (scalar_to_vector
                 (Op RC:$src2, RC:$src3,
-                    (EltVT (extractelt (VT VR128:$src1), (iPTR 0)))))))),
+                    (EltVT (extractelt (VT VR128:$src1), (iVecIdx 0)))))))),
               (!cast<Instruction>(Prefix#"231"#Suffix#"r_Int")
                VR128:$src1, (VT (COPY_TO_REGCLASS RC:$src2, VR128)),
                (VT (COPY_TO_REGCLASS RC:$src3, VR128)))>;
 
     def : Pat<(VT (Move (VT VR128:$src1), (VT (scalar_to_vector
                 (Op RC:$src2,
-                    (EltVT (extractelt (VT VR128:$src1), (iPTR 0))),
+                    (EltVT (extractelt (VT VR128:$src1), (iVecIdx 0))),
                     (mem_frag addr:$src3)))))),
               (!cast<Instruction>(Prefix#"213"#Suffix#"m_Int")
                VR128:$src1, (VT (COPY_TO_REGCLASS RC:$src2, VR128)),
                addr:$src3)>;
 
     def : Pat<(VT (Move (VT VR128:$src1), (VT (scalar_to_vector
-                (Op (EltVT (extractelt (VT VR128:$src1), (iPTR 0))),
+                (Op (EltVT (extractelt (VT VR128:$src1), (iVecIdx 0))),
                     (mem_frag addr:$src3), RC:$src2))))),
               (!cast<Instruction>(Prefix#"132"#Suffix#"m_Int")
                VR128:$src1, (VT (COPY_TO_REGCLASS RC:$src2, VR128)),
@@ -365,7 +365,7 @@ multiclass scalar_fma_patterns<SDPatternOperator Op, string Prefix, string Suffi
 
     def : Pat<(VT (Move (VT VR128:$src1), (VT (scalar_to_vector
                 (Op RC:$src2, (mem_frag addr:$src3),
-                    (EltVT (extractelt (VT VR128:$src1), (iPTR 0)))))))),
+                    (EltVT (extractelt (VT VR128:$src1), (iVecIdx 0)))))))),
               (!cast<Instruction>(Prefix#"231"#Suffix#"m_Int")
                VR128:$src1, (VT (COPY_TO_REGCLASS RC:$src2, VR128)),
                addr:$src3)>;

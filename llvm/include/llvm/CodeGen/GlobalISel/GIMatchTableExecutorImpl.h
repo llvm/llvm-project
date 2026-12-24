@@ -824,6 +824,18 @@ bool GIMatchTableExecutor::executeMatchTable(
 
       break;
     }
+    case GIM_CheckIsVectorIdxType: {
+      uint64_t InsnID = readULEB();
+      uint64_t OpIdx = readULEB();
+      DEBUG_WITH_TYPE(TgtExecutor::getName(),
+                      dbgs() << CurrentIdx << ": GIM_CheckIsVectorIdxType(MIs["
+                             << InsnID << "]->getOperand(" << OpIdx << "))\n");
+      assert(State.MIs[InsnID] != nullptr && "Used insn before defined");
+      if (!isOperandVectorIdxType(State.MIs[InsnID]->getOperand(OpIdx), MRI))
+        if (handleReject() == RejectAndGiveUp)
+          return false;
+      break;
+    }
     case GIM_RecordNamedOperand: {
       uint64_t InsnID = readULEB();
       uint64_t OpIdx = readULEB();
