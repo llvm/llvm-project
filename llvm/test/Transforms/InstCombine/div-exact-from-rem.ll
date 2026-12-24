@@ -22,6 +22,20 @@ define i32 @udiv_exact_assume(i32 %x, i32 %y) {
   ret i32 %quot
 }
 
+define i32 @udiv_exact_bundle_assume(i32 %x, i32 %y) {
+; CHECK-LABEL: define i32 @udiv_exact_bundle_assume(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[REM:%.*]] = urem i32 [[X]], [[Y]]
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "range"(i32 [[REM]], i32 0, i32 1) ]
+; CHECK-NEXT:    [[QUOT:%.*]] = udiv exact i32 [[X]], [[Y]]
+; CHECK-NEXT:    ret i32 [[QUOT]]
+;
+  %rem = urem i32 %x, %y
+  call void @llvm.assume(i1 true) [ "range"(i32 %rem, i32 0, i32 1) ]
+  %quot = udiv i32 %x, %y
+  ret i32 %quot
+}
+
 define i32 @sdiv_exact_assume(i32 %x, i32 %y) {
 ; CHECK-LABEL: define i32 @sdiv_exact_assume(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {

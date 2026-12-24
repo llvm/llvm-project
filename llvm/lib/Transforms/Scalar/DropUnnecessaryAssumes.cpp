@@ -100,7 +100,7 @@ DropUnnecessaryAssumesPass::run(Function &F, FunctionAnalysisManager &FAM) {
             return false;
 
           SmallVector<Value *> Affected;
-          AssumptionCache::findValuesAffectedByOperandBundle(
+          findValuesAffectedByOperandBundle(
               Bundle, [&](Value *A) { Affected.push_back(A); });
 
           return affectedValuesAreEphemeral(Affected);

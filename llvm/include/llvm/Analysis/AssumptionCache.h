@@ -190,11 +190,6 @@ public:
                                          function_ref<bool(OperandBundleUse)>,
                                          const Instruction *CtxI,
                                          const DominatorTree *DT);
-
-  /// Determine which values are affected by this assume operand bundle.
-  LLVM_ABI static void
-  findValuesAffectedByOperandBundle(OperandBundleUse Bundle,
-                                    function_ref<void(Value *)> InsertAffected);
 };
 
 /// A function analysis which provides an \c AssumptionCache.

@@ -81,37 +81,6 @@ bool AssumptionCache::validAssumeBundlesOfKind(
       });
 }
 
-void AssumptionCache::findValuesAffectedByOperandBundle(
-    OperandBundleUse Bundle, function_ref<void(Value *)> InsertAffected) {
-  auto AddAffectedVal = [&](Value *V) {
-    if (isa<Argument, GlobalValue, Instruction>(V))
-      InsertAffected(V);
-  };
-
-  switch (auto BA = getBundleAttrFromOBU(Bundle); BA) {
-  case BundleAttr::None:
-    llvm_unreachable("Unexpected Attribute");
-
-  // These assumes don't have any affected values
-  case BundleAttr::Ignore:
-  case BundleAttr::Cold:
-    break;
-
-  case BundleAttr::SeparateStorage: {
-    auto [A, B] = getAssumeSeparateStorageInfo(Bundle);
-    AddAffectedVal(getUnderlyingObject(A));
-    AddAffectedVal(getUnderlyingObject(B));
-  } break;
-
-  default:
-    assert(isSingleValueBundleAttr(BA) &&
-           "Affected values are only handled for SingleValue attributes by "
-           "default");
-    AddAffectedVal(Bundle.Inputs[0]);
-    break;
-  }
-}
-
 static void
 findAffectedValues(CallBase *CI, TargetTransformInfo *TTI,
                    SmallVectorImpl<AssumptionCache::ResultElem> &Affected) {
@@ -129,7 +98,7 @@ findAffectedValues(CallBase *CI, TargetTransformInfo *TTI,
   };
 
   for (unsigned Idx = 0; Idx != CI->getNumOperandBundles(); Idx++)
-    AssumptionCache::findValuesAffectedByOperandBundle(
+    findValuesAffectedByOperandBundle(
         CI->getOperandBundleAt(Idx),
         [&](Value *V) { Affected.push_back({V, Idx}); });
 
