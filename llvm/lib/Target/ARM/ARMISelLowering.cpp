@@ -18053,8 +18053,7 @@ static SDValue PerformLongShiftCombine(SDNode *N, SelectionDAG &DAG) {
     int ShiftAmt = C->getSExtValue();
     if (ShiftAmt == 0) {
       SDValue Merge = DAG.getMergeValues({Op0, Op1}, DL);
-      DAG.ReplaceAllUsesWith(N, Merge.getNode());
-      return SDValue();
+      return Merge;
     }
 
     if (ShiftAmt >= -32 && ShiftAmt < 0) {
@@ -18062,7 +18061,6 @@ static SDValue PerformLongShiftCombine(SDNode *N, SelectionDAG &DAG) {
           N->getOpcode() == ARMISD::LSLL ? ARMISD::LSRL : ARMISD::LSLL;
       SDValue NewShift = DAG.getNode(NewOpcode, DL, N->getVTList(), Op0, Op1,
                                      DAG.getConstant(-ShiftAmt, DL, MVT::i32));
-      DAG.ReplaceAllUsesWith(N, NewShift.getNode());
       return NewShift;
     }
   }

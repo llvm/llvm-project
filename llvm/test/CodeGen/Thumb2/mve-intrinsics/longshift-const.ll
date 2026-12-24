@@ -394,3 +394,27 @@ entry:
   %9 = or i64 %6, %8
   ret i64 %9
 }
+
+%struct.S0 = type <{ i64, i16, i8 }>
+define i64 @late_fold() {
+; CHECK-LABEL: late_fold:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .pad #16
+; CHECK-NEXT:    sub sp, #16
+; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    strb.w r0, [sp, #10]
+; CHECK-NEXT:    strh.w r0, [sp, #8]
+; CHECK-NEXT:    movs r0, #1
+; CHECK-NEXT:    add sp, #16
+; CHECK-NEXT:    bx lr
+entry:
+  %a = alloca %struct.S0, align 8
+  %g = getelementptr i8, ptr %a, i32 8
+  store i24 0, ptr %g, align 8
+  %h = getelementptr i8, ptr %a, i32 10
+  %l = load i8, ptr %h, align 2
+  %z = zext i8 %l to i64
+  %s = lshr i64 1, %z
+  ret i64 %s
+}
