@@ -1071,6 +1071,15 @@ public:
   virtual bool shouldRegionSplitForVirtReg(const MachineFunction &MF,
                                            const LiveInterval &VirtReg) const;
 
+  /// Whether to cost and compare compact region splits against physical
+  /// register candidates. When false, compact splitting is only considered as a
+  /// fallback.
+  virtual bool
+  shouldConsiderCompactRegionSplitCost(const MachineFunction &MF,
+                                       const LiveInterval &VirtReg) const {
+    return false;
+  }
+
   /// Last chance recoloring has a high compile time cost especially for
   /// targets with a lot of registers.
   /// This method is used to decide whether or not \p VirtReg should

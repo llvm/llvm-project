@@ -1084,6 +1084,61 @@ BlockFrequency RAGreedy::calcGlobalSplitCost(GlobalSplitCandidate &Cand,
   return GlobalCost;
 }
 
+/// Find the first physical register in Order that is free in every block.
+static MCRegister findFreePhysReg(const AllocationOrder &Order,
+                                  InterferenceCache &IntfCache,
+                                  ArrayRef<unsigned> Blocks) {
+  for (MCRegister PhysReg : Order) {
+    InterferenceCache::Cursor Intf;
+    Intf.setPhysReg(IntfCache, PhysReg);
+    if (llvm::all_of(Blocks, [&](unsigned Number) {
+          Intf.moveToBlock(Number);
+          return !Intf.hasInterference();
+        }))
+      return PhysReg;
+  }
+  return MCRegister::NoRegister;
+}
+
+// Try and cost a "compact" candidate.
+// This will only succeed for trivial cases where there is one free physreg for
+// all the blocks where the candidate needs to reside in a register.
+std::optional<BlockFrequency>
+RAGreedy::calcCompactRegionSplitCost(GlobalSplitCandidate &Cand,
+                                     const AllocationOrder &Order) {
+  // Collect all blocks where the register is used or where there is a
+  // stack<->register transfer.
+  SmallVector<unsigned, 16> Blocks;
+  for (const SplitAnalysis::BlockInfo &BI : SA->getUseBlocks())
+    Blocks.push_back(BI.MBB->getNumber());
+  for (unsigned Number : Cand.ActiveBlocks) {
+    bool CandResidesInReg =
+        Cand.LiveBundles[Bundles->getBundle(Number, /*Out=*/false)] ||
+        Cand.LiveBundles[Bundles->getBundle(Number, /*Out=*/true)];
+    if (CandResidesInReg)
+      Blocks.push_back(Number);
+  }
+
+  // Now check whether there's a physreg that's free on all those blocks.
+  // This means we only need to compute spill costs for stack<->register
+  // transfers (using calcGlobalSplitCost).
+  // TODO: This is very conservative, in particular for non-livethrough blocks
+  // where we'd only need to check interferences after/before the reload/spill.
+  // TODO: the blocks with register residency don't necessarily form one
+  // connected component, so finding one free physreg for all is very
+  // conservative.
+  if (MCRegister PhysReg = findFreePhysReg(Order, IntfCache, Blocks)) {
+    BlockFrequency Cost = calcGlobalSplitCost(Cand, Order);
+    LLVM_DEBUG(dbgs() << "Compact region cost = " << printBlockFreq(*MBFI, Cost)
+                      << " (no block interference for "
+                      << printReg(PhysReg, TRI) << ").\n");
+    return Cost;
+  }
+  LLVM_DEBUG(dbgs() << "Compact region cost unavailable: no register is free "
+                       "in all required blocks.\n");
+  return std::nullopt;
+}
+
 /// splitAroundRegion - Split the current live range around the regions
 /// determined by BundleCand and GlobalCand.
 ///
@@ -1250,6 +1305,9 @@ MCRegister RAGreedy::tryRegionSplit(const LiveInterval &VirtReg,
     // Yes, keep GlobalCand[0] as the compact region candidate.
     NumCands = 1;
     BestCost = BlockFrequency::max();
+    if (TRI->shouldConsiderCompactRegionSplitCost(*MF, VirtReg))
+      if (auto Cost = calcCompactRegionSplitCost(GlobalCand.front(), Order))
+        BestCost = *Cost;
   } else {
     // No benefit from the compact region, our fallback will be per-block
     // splitting. Make sure we find a solution that is cheaper than spilling.
@@ -1310,7 +1368,7 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
   if (Cost >= BestCost) {
     LLVM_DEBUG({
       if (BestCand == NoCand)
-        dbgs() << " worse than no bundles\n";
+        dbgs() << " not cheaper than split baseline\n";
       else
         dbgs() << " worse than "
                << printReg(GlobalCand[BestCand].PhysReg, TRI) << '\n';
