@@ -117,6 +117,9 @@ public:
 
   bool hasBranchDivergence(const Function *F = nullptr) const override;
 
+  bool isConvergentSafeToHoistOrSink(const CallBase *CB, const Loop *L,
+                                     bool IsSink) const override;
+
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
                                TTI::UnrollingPreferences &UP,
                                OptimizationRemarkEmitter *ORE) const override;
