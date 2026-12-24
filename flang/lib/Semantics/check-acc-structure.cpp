@@ -11,6 +11,7 @@
 #include "flang/Evaluate/tools.h"
 #include "flang/Parser/parse-tree.h"
 #include "flang/Parser/tools.h"
+#include "flang/Semantics/expression.h"
 #include "flang/Semantics/symbol.h"
 #include "flang/Semantics/tools.h"
 #include "flang/Semantics/type.h"
@@ -1127,7 +1128,65 @@ void AccStructureChecker::Leave(const parser::OpenACCCacheConstruct &x) {
   dirContext_.pop_back();
 }
 
-// TODO: Add semantic checks for the prefetch directive.
+void AccStructureChecker::Enter(const parser::OpenACCPrefetchConstruct &x) {
+  const auto &verbatim{std::get<parser::Verbatim>(x.t)};
+  PushContextAndClauseSets(
+      verbatim.source, llvm::acc::Directive::ACCD_prefetch);
+  SetContextDirectiveSource(verbatim.source);
+
+  if (!IsInsideComputeConstruct() &&
+      !HasOpenACCRoutineDirective(&context_.FindScope(verbatim.source))) {
+    context_.Say(verbatim.source,
+        "PREFETCH directive must appear within a compute construct or an accelerator routine"_err_en_US);
+  }
+
+  for (const auto &accObject : std::get<parser::AccObjectList>(x.t).v) {
+    common::visit(
+        common::visitors{
+            [&](const parser::Designator &designator) {
+              CheckPrefetchObject(designator);
+            },
+            [&](const parser::Name &name) {
+              context_.Say(name.source,
+                  "Common block name '/%s/' is not allowed in PREFETCH directive"_err_en_US,
+                  name.ToString());
+            },
+        },
+        accObject.u);
+  }
+}
+
+void AccStructureChecker::Leave(const parser::OpenACCPrefetchConstruct &) {
+  dirContext_.pop_back();
+}
+
+void AccStructureChecker::CheckPrefetchObject(
+    const parser::Designator &designator) {
+  // Object list designators are not otherwise analyzed; analyze them here so
+  // that malformed references are diagnosed.
+  evaluate::ExpressionAnalyzer analyzer{context_};
+  MaybeExpr expr{analyzer.Analyze(designator)};
+  if (!expr) {
+    return;
+  }
+  std::optional<evaluate::DataRef> dataRef{evaluate::ExtractDataRef(*expr)};
+  const evaluate::ArrayRef *arrayRef{
+      dataRef ? std::get_if<evaluate::ArrayRef>(&dataRef->u) : nullptr};
+  bool isValid{dataRef && (expr->Rank() > 0 || arrayRef)};
+  if (isValid && arrayRef) {
+    for (const evaluate::Subscript &subscript : arrayRef->subscript()) {
+      if (const auto *triplet{std::get_if<evaluate::Triplet>(&subscript.u)}) {
+        if (evaluate::ToInt64(triplet->GetStride()) != 1) {
+          isValid = false;
+        }
+      }
+    }
+  }
+  if (!isValid) {
+    context_.Say(designator.source,
+        "Only whole arrays, array elements, or subarrays are allowed in PREFETCH directive"_err_en_US);
+  }
+}
 
 // Clause checkers
 CHECK_SIMPLE_CLAUSE(Auto, ACCC_auto)
