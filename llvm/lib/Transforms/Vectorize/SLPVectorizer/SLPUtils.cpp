@@ -8,16 +8,19 @@
 
 #include "SLPUtils.h"
 #include "SLPMemoryUtils.h"
+#include "SLPTypeUtils.h"
 
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Constants.h"
@@ -29,11 +32,14 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/PatternMatch.h"
+#include "llvm/IR/VectorTypeUtils.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 
 #include <algorithm>
@@ -193,6 +199,254 @@ Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS) {
       (RHS == Intrinsic::fma || RHS == Intrinsic::fmuladd))
     return Intrinsic::fma;
   return Intrinsic::not_intrinsic;
+}
+
+bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
+                              bool ReVec) {
+  return !isa<IntrinsicInst>(CI) && !CI->isMustTailCall() &&
+         CI->onlyAccessesArgMemory() &&
+         (CI->hasFnAttr(VFABI::MappingsAttrName) ||
+          (ReVec && TLI.getScalarizedMappingInfo(*CI)));
+}
+
+/// Returns true if the trailing arguments of the calls \p VL are the linear
+/// arguments of the vector variant \p Info, which advance by the linear steps
+/// for each \p LaneVF elements across the lanes.
+static bool isLinearVariant(const VFInfo &Info, ArrayRef<Value *> VL,
+                            unsigned LaneVF, ScalarEvolution &SE) {
+  ArrayRef<VFParameter> Params = Info.Shape.Parameters;
+  const VFParameter *FirstLinear = find_if(Params, [](const VFParameter &P) {
+    return P.ParamKind != VFParamKind::Vector;
+  });
+  if (FirstLinear == Params.end() ||
+      any_of(make_range(FirstLinear, Params.end()), [](const VFParameter &P) {
+        return P.ParamKind != VFParamKind::OMP_Linear || P.LinearStepOrPos == 0;
+      }))
+    return false;
+  // The vector function may require the aligned pointers. The linear arguments
+  // are passed by the first lane, the vector ones by all the lanes.
+  const DataLayout &DL = SE.getDataLayout();
+  for (const VFParameter &P : Params) {
+    if (P.Alignment == Align())
+      continue;
+    ArrayRef<Value *> Lanes =
+        P.ParamKind == VFParamKind::OMP_Linear ? VL.take_front() : VL;
+    if (any_of(Lanes, [&](Value *V) {
+          Value *Arg = cast<CallInst>(V)->getArgOperand(P.ParamPos);
+          return !Arg->getType()->isPointerTy() ||
+                 getKnownAlignment(Arg, DL) < P.Alignment;
+        }))
+      return false;
+  }
+  for (const VFParameter &P : make_range(FirstLinear, Params.end())) {
+    Value *Lane0Arg = cast<CallInst>(VL.front())->getArgOperand(P.ParamPos);
+    if (!SE.isSCEVable(Lane0Arg->getType()))
+      return false;
+    const SCEV *Lane0SCEV = SE.getSCEV(Lane0Arg);
+    int64_t Step = static_cast<int64_t>(LaneVF) * P.LinearStepOrPos;
+    for (auto [Lane, V] : drop_begin(enumerate(VL))) {
+      std::optional<APInt> Diff = SE.computeConstantDifference(
+          SE.getSCEV(cast<CallInst>(V)->getArgOperand(P.ParamPos)), Lane0SCEV);
+      if (!Diff || Diff->trySExtValue() != static_cast<int64_t>(Lane) * Step)
+        return false;
+    }
+  }
+  return true;
+}
+
+/// Returns true if the vector function of \p Info is declared in the module of
+/// \p CI with the function type matching \p Info.
+static bool hasMatchingVectorDecl(const VFInfo &Info, const CallInst *CI) {
+  const Function *VecF = CI->getModule()->getFunction(Info.VectorName);
+  return VecF && VecF->getFunctionType() ==
+                     VFABI::createFunctionType(Info, CI->getFunctionType());
+}
+
+/// Returns the narrowest variant of \p Mappings for more than \p VF elements
+/// with all the arguments of \p CI vectorized, or nullptr if there is none.
+static const VFInfo *getPaddedVariant(ArrayRef<VFInfo> Mappings,
+                                      const CallInst *CI, unsigned VF) {
+  const VFInfo *Padded = nullptr;
+  for (const VFInfo &Info : Mappings) {
+    ElementCount InfoVF = Info.Shape.VF;
+    if (InfoVF.isScalable() || InfoVF.getFixedValue() <= VF ||
+        (Padded &&
+         Padded->Shape.VF.getFixedValue() <= InfoVF.getFixedValue()) ||
+        !(Info.Shape == VFShape::get(CI->getFunctionType(), InfoVF,
+                                     /*HasGlobalPred=*/false)) ||
+        !hasMatchingVectorDecl(Info, CI))
+      continue;
+    Padded = &Info;
+  }
+  return Padded;
+}
+
+std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
+                                           ArrayRef<Value *> VL,
+                                           ScalarEvolution &SE,
+                                           const TargetLibraryInfo &TLI,
+                                           bool AllowLinear) {
+  if (CI->isNoBuiltin() || CI->getFunctionType()->isVarArg())
+    return std::nullopt;
+  // The calls of the vector function, processing LaneVF elements each, use the
+  // vector function of the same scalar function for all the elements.
+  unsigned LaneVF = 1;
+  bool HasScalarizedMapping = false;
+  ElementCount EC = ElementCount::getFixed(VF);
+  SmallVector<VFInfo, 8> Mappings;
+  if (const VecDesc *VD = TLI.getScalarizedMappingInfo(*CI)) {
+    HasScalarizedMapping = true;
+    LaneVF = VD->getVectorizationFactor().getFixedValue();
+    if (VF <= LaneVF || VF % LaneVF != 0)
+      return std::nullopt;
+    const VecDesc *WideVD =
+        TLI.getVectorMappingInfo(VD->getScalarFnName(), EC, /*Masked=*/false);
+    if (!WideVD)
+      return std::nullopt;
+    FunctionType *ScalarFTy = toScalarizedFunctionTy(CI->getFunctionType());
+    std::optional<VFInfo> Info = VFABI::tryDemangleForVFABI(
+        WideVD->getVectorFunctionABIVariantString(), ScalarFTy);
+    if (!Info)
+      return std::nullopt;
+    // The wider vector function, if declared, must be the external function
+    // matching the variant and its calling convention. Its name must not be
+    // taken by another global.
+    const GlobalValue *WideGV =
+        CI->getModule()->getNamedValue(Info->VectorName);
+    const auto *WideF = dyn_cast_if_present<Function>(WideGV);
+    CallingConv::ID WideCC = WideVD->getCallingConv().value_or(CallingConv::C);
+    if (!WideGV ? CI->getCalledFunction()->getCallingConv() != WideCC
+                : (!WideF || WideF->hasLocalLinkage() ||
+                   WideF->getCallingConv() != WideCC ||
+                   WideF->getFunctionType() !=
+                       VFABI::createFunctionType(*Info, ScalarFTy)))
+      return std::nullopt;
+    Mappings.push_back(*Info);
+  } else if (CI->hasFnAttr(VFABI::MappingsAttrName) &&
+             (CI->getType()->isVoidTy() ||
+              isValidElementType(CI->getType(), /*ReVec=*/false)) &&
+             all_of(CI->getFunctionType()->params(), [](Type *Ty) {
+               return VectorType::isValidElementType(Ty) &&
+                      isValidElementType(Ty, /*ReVec=*/false);
+             })) {
+    // The vector variants are defined for the scalar functions of the
+    // vectorizable types only.
+    Mappings = VFDatabase::getMappings(*CI);
+  }
+  if (Mappings.empty() || any_of(VL, [](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return Call && Call->isNoBuiltin();
+      }))
+    return std::nullopt;
+  auto IsValidMapping = [&](const VFInfo &Info) {
+    return HasScalarizedMapping || hasMatchingVectorDecl(Info, CI);
+  };
+  // Each lane of the vector call accesses the memory through the linear
+  // pointers, so all the lanes must be the calls to the same function. The
+  // intrinsic calls are vectorized without the linear arguments.
+  if (AllowLinear && VL.size() * LaneVF == VF &&
+      getVectorIntrinsicIDForCall(CI, &TLI) == Intrinsic::not_intrinsic &&
+      all_of(VL, [&](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return Call && Call->getCalledFunction() == CI->getCalledFunction();
+      })) {
+    const auto *It = find_if(Mappings, [&](const VFInfo &Info) {
+      return Info.Shape.VF == EC && !Info.isMasked() &&
+             isLinearVariant(Info, VL, LaneVF, SE) && IsValidMapping(Info);
+    });
+    if (It != Mappings.end())
+      return *It;
+  }
+  VFShape Shape =
+      VFShape::get(CI->getFunctionType(), EC, /*HasGlobalPred=*/false);
+  const auto *It = find_if(Mappings, [&](const VFInfo &Info) {
+    return Info.Shape == Shape && IsValidMapping(Info);
+  });
+  if (It != Mappings.end())
+    return *It;
+  // The non-power-of-2 lanes of the calls without memory accesses are padded
+  // up to the narrowest wider variant with all the arguments vectorized. The
+  // padded lanes repeat a lane, so none of the calls may access memory or be
+  // non-duplicable.
+  auto CanPadCall = [](const CallInst *Call) {
+    return Call->doesNotAccessMemory() && !Call->cannotDuplicate() &&
+           !Call->isConvergent();
+  };
+  if (!HasScalarizedMapping && !has_single_bit(VF) &&
+      !CI->getType()->isStructTy() && CanPadCall(CI) &&
+      all_of(VL, [&](Value *V) {
+        auto *Call = dyn_cast<CallInst>(V);
+        return !Call || CanPadCall(Call);
+      })) {
+    if (const VFInfo *Padded = getPaddedVariant(Mappings, CI, VF))
+      return *Padded;
+  }
+  return std::nullopt;
+}
+
+/// Returns the number of the elements, processed by the calls \p VL.
+static unsigned getNumCallElements(ArrayRef<Value *> VL) {
+  return VL.size() * getNumElements(getValueType(VL.front(), /*ReVec=*/true));
+}
+
+unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI) {
+  auto *CI = cast<CallInst>(VL.front());
+  if (getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI))
+    return VL.size();
+  if (VL.size() < 4)
+    return 0;
+  for (unsigned PartVF = bit_floor(VL.size() - 2); PartVF >= 2; PartVF /= 2) {
+    ArrayRef<Value *> Part = VL.take_front(PartVF);
+    if (getCallVectorVariant(CI, getNumCallElements(Part), Part, SE, TLI))
+      return getCallVariantPartVF(VL.drop_front(PartVF), SE, TLI) ? PartVF : 0;
+  }
+  return 0;
+}
+
+unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
+                              ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI) {
+  std::optional<VFInfo> Variant =
+      getCallVectorVariant(CI, getNumCallElements(VL), VL, SE, TLI);
+  if (!Variant)
+    return CI->arg_size();
+  const auto *It = find_if(Variant->Shape.Parameters, [](const VFParameter &P) {
+    return P.ParamKind == VFParamKind::OMP_Linear;
+  });
+  return It == Variant->Shape.Parameters.end() ? CI->arg_size() : It->ParamPos;
+}
+
+bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
+                            BatchAAResults &BatchAA,
+                            const TargetLibraryInfo &TLI) {
+  SmallVector<unsigned> PtrArgs;
+  for (auto [Idx, Arg] : enumerate(CI->args()))
+    if (Arg->getType()->isPointerTy())
+      PtrArgs.push_back(Idx);
+  if (PtrArgs.size() < 2)
+    return false;
+  return any_of(VL, [&](Value *V) {
+    auto *Call = dyn_cast<CallInst>(V);
+    if (!Call || !Call->mayWriteToMemory())
+      return false;
+    for (auto [Idx, I] : enumerate(PtrArgs)) {
+      MemoryLocation LocI = MemoryLocation::getForArgument(Call, I, &TLI);
+      for (unsigned J : drop_begin(PtrArgs, Idx + 1)) {
+        if (!BatchAA.isNoAlias(LocI,
+                               MemoryLocation::getForArgument(Call, J, &TLI)))
+          return true;
+      }
+    }
+    return false;
+  });
+}
+
+SmallVector<int> createPaddingMask(unsigned VF, unsigned PaddedVF) {
+  assert(VF <= PaddedVF && "Expected wider padded VF.");
+  SmallVector<int> Mask(PaddedVF, 0);
+  std::iota(Mask.begin(), Mask.begin() + VF, 0);
+  return Mask;
 }
 
 bool isCommutative(const Instruction *I, const Value *ValWithUses,
@@ -799,42 +1053,41 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg) {
 
 template <bool IsPoisonOnly>
 SmallBitVector isUndefVector(const Value *V, const SmallBitVector &UseMask) {
-  SmallBitVector Res(UseMask.empty() ? 1 : UseMask.size(), true);
   using T = std::conditional_t<IsPoisonOnly, PoisonValue, UndefValue>;
   if (isa<T>(V))
-    return Res;
-  auto *VecTy = dyn_cast<FixedVectorType>(V->getType());
-  if (!VecTy)
-    return Res.reset();
-  auto *C = dyn_cast<Constant>(V);
-  if (!C) {
-    if (!UseMask.empty()) {
-      const Value *Base = V;
-      while (auto *II = dyn_cast<InsertElementInst>(Base)) {
-        Base = II->getOperand(0);
-        if (isa<T>(II->getOperand(1)))
-          continue;
-        std::optional<unsigned> Idx = getElementIndex(II);
-        if (!Idx)
-          return UseMask;
-        if (*Idx < UseMask.size() && !UseMask.test(*Idx))
-          Res.reset(*Idx);
-      }
-      // TODO: Add analysis for shuffles here too.
-      if (V == Base)
-        return UseMask;
-      Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
-    } else {
-      Res.reset();
-    }
+    return SmallBitVector(UseMask.empty() ? 1 : UseMask.size(), true);
+  if (UseMask.empty()) {
+    auto *CV = dyn_cast<ConstantVector>(V);
+    return SmallBitVector(1, CV && all_of(CV->operands(), IsaPred<T>));
+  }
+  if (!isa<FixedVectorType>(V->getType()))
+    return SmallBitVector(UseMask.size(), false);
+  if (UseMask.all())
+    return UseMask;
+  if (auto *CV = dyn_cast<ConstantVector>(V)) {
+    SmallBitVector Res = UseMask;
+    for (unsigned I : seq<unsigned>(
+             std::min<unsigned>(CV->getNumOperands(), UseMask.size())))
+      if (!Res.test(I) && isa<T>(CV->getOperand(I)))
+        Res.set(I);
     return Res;
   }
-  for (unsigned I = 0, E = VecTy->getNumElements(); I != E; ++I) {
-    if (Constant *Elem = C->getAggregateElement(I))
-      if (!isa<T>(Elem) &&
-          (UseMask.empty() || (I < UseMask.size() && !UseMask.test(I))))
-        Res.reset(I);
+  // TODO: Add analysis for shuffles here too.
+  if (!isa<InsertElementInst>(V))
+    return UseMask;
+  SmallBitVector Res(UseMask.size(), true);
+  const Value *Base = V;
+  while (auto *II = dyn_cast<InsertElementInst>(Base)) {
+    Base = II->getOperand(0);
+    if (isa<T>(II->getOperand(1)))
+      continue;
+    std::optional<unsigned> Idx = getElementIndex(II);
+    if (!Idx)
+      return UseMask;
+    if (*Idx < UseMask.size() && !UseMask.test(*Idx))
+      Res.reset(*Idx);
   }
+  Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
   return Res;
 }
 
@@ -844,7 +1097,7 @@ template SmallBitVector isUndefVector<true>(const Value *,
                                             const SmallBitVector &);
 
 bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
-                                 TargetLibraryInfo *TLI,
+                                 unsigned NumVecArgs, TargetLibraryInfo *TLI,
                                  const TargetTransformInfo *TTI) {
   if (!UserInst)
     return false;
@@ -861,9 +1114,12 @@ bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
   case Instruction::Call: {
     CallInst *CI = cast<CallInst>(UserInst);
     Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, TLI);
+    if (ID == Intrinsic::not_intrinsic)
+      return NumVecArgs < CI->arg_size() &&
+             is_contained(drop_begin(CI->args(), NumVecArgs), Scalar);
     return any_of(enumerate(CI->args()), [&](auto &&Arg) {
-      return isVectorIntrinsicWithScalarOpAtArg(ID, Arg.index(), TTI) &&
-             Arg.value().get() == Scalar;
+      return Arg.value().get() == Scalar &&
+             isVectorIntrinsicWithScalarOpAtArg(ID, Arg.index(), TTI);
     });
   }
   default:
@@ -1230,18 +1486,17 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
                                   Depth + 1, MaxDepth, Leaves, ChainInsts);
         return;
       }
-      const APInt *Amt;
+      uint64_t Amt;
       unsigned BW = V->getType()->getScalarSizeInBits();
       auto *Z = dyn_cast<ZExtInst>(BO->getOperand(0));
       if (BO->getOpcode() == Instruction::Shl && Z && S.NarrowBW == 0 &&
-          match(BO->getOperand(1), m_APInt(Amt)) && Amt->ult(BW) &&
+          match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
           Z->getSrcTy()->isIntegerTy() && !Z->getSrcTy()->isIntegerTy(1) &&
-          (BW == WideBW ||
-           Z->getSrcTy()->getIntegerBitWidth() + Amt->getZExtValue() <= BW) &&
-          S.Shift + Amt->getZExtValue() < WideBW) {
+          (BW == WideBW || Z->getSrcTy()->getIntegerBitWidth() + Amt <= BW) &&
+          S.Shift + Amt < WideBW) {
         ChainInsts.push_back(BO);
         ChainInsts.push_back(Z);
-        S.Shift += Amt->getZExtValue();
+        S.Shift += Amt;
         return collectNarrowedLeavesImpl(Z->getOperand(0), RdxOpcode, WideBW, S,
                                          Depth + 1, MaxDepth, Leaves,
                                          ChainInsts);
@@ -1252,35 +1507,36 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
       // both types.
       if (BW < WideBW && (S.NarrowBW == 0 || BW == S.NarrowBW)) {
         if (BO->getOpcode() == Instruction::Shl &&
-            match(BO->getOperand(1), m_APInt(Amt)) && Amt->ult(BW) &&
-            S.NarrowShift + Amt->getZExtValue() < BW &&
-            S.Shift + S.NarrowShift + Amt->getZExtValue() < WideBW) {
+            match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
+            S.NarrowShift + Amt < BW &&
+            S.Shift + S.NarrowShift + Amt < WideBW) {
           ChainInsts.push_back(BO);
           if (BO->hasNoUnsignedWrap() && S.NarrowBW == 0) {
-            S.Shift += Amt->getZExtValue();
+            S.Shift += Amt;
             // Lossless shls shift out only known-zero bits; record them as
             // the mask so matching lanes can form a splat.
             S.NarrowBW = BW;
-            S.NarrowMask = APInt::getLowBitsSet(BW, BW - Amt->getZExtValue());
+            S.NarrowMask = APInt::getLowBitsSet(BW, BW - Amt);
           } else {
             if (S.NarrowBW == 0) {
               S.NarrowBW = BW;
               S.NarrowMask = APInt::getAllOnes(BW);
             }
-            S.NarrowShift += Amt->getZExtValue();
+            S.NarrowShift += Amt;
           }
           return collectNarrowedLeavesImpl(BO->getOperand(0), RdxOpcode, WideBW,
                                            S, Depth + 1, MaxDepth, Leaves,
                                            ChainInsts);
         }
         Value *X;
-        if (match(BO, m_c_And(m_Value(X), m_APInt(Amt)))) {
+        const APInt *MaskC;
+        if (match(BO, m_c_And(m_Value(X), m_APInt(MaskC)))) {
           ChainInsts.push_back(BO);
           if (S.NarrowBW == 0) {
             S.NarrowBW = BW;
             S.NarrowMask = APInt::getAllOnes(BW);
           }
-          S.NarrowMask &= *Amt << S.NarrowShift;
+          S.NarrowMask &= *MaskC << S.NarrowShift;
           return collectNarrowedLeavesImpl(X, RdxOpcode, WideBW, S, Depth + 1,
                                            MaxDepth, Leaves, ChainInsts);
         }
@@ -1443,7 +1699,8 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
   const APInt Unknown = APInt::getAllOnes(BitWidth);
   if (Depth > MaxBitPackAnalysisDepth || !V->getType()->isIntegerTy())
     return Unknown;
-  const APInt *C, *Amt;
+  const APInt *C;
+  uint64_t Amt;
   if (match(V, m_APInt(C)))
     return *C;
   Value *L, *R;
@@ -1460,13 +1717,11 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
   if (match(V, m_And(m_Value(L), m_Value(R))))
     return APIntOps::umin(getScalarMaxValue(L, Depth + 1),
                           getScalarMaxValue(R, Depth + 1));
-  if (match(V, m_LShr(m_Value(L), m_APInt(Amt))) && Amt->ult(BitWidth))
-    return getScalarMaxValue(L, Depth + 1).lshr(*Amt);
-  if (match(V, m_Shl(m_Value(L), m_APInt(Amt))) && Amt->ult(BitWidth)) {
+  if (match(V, m_LShr(m_Value(L), m_ShiftAmt(Amt))))
+    return getScalarMaxValue(L, Depth + 1).lshr(Amt);
+  if (match(V, m_Shl(m_Value(L), m_ShiftAmt(Amt)))) {
     APInt LMax = getScalarMaxValue(L, Depth + 1);
-    return LMax.getActiveBits() + Amt->getZExtValue() <= BitWidth
-               ? LMax.shl(*Amt)
-               : Unknown;
+    return LMax.getActiveBits() + Amt <= BitWidth ? LMax.shl(Amt) : Unknown;
   }
   if (match(V, m_ZExt(m_Value(L))))
     return getScalarMaxValue(L, Depth + 1).zext(BitWidth);
@@ -1910,6 +2165,16 @@ bool areTwoInsertFromSameBuildVector(
     }
   } while (!IsReusedIdx && (IE1 || IE2));
   return false;
+}
+
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name) {
+  IRBuilderBase::InsertPointGuard Guard(Builder);
+  if (auto *I = dyn_cast<Instruction>(V))
+    Builder.SetInsertPoint(*I->getInsertionPointAfterDef());
+  else
+    Builder.SetInsertPoint(F.getEntryBlock().getFirstInsertionPt());
+  return Builder.CreateFreeze(V, Name);
 }
 
 } // namespace llvm::slpvectorizer

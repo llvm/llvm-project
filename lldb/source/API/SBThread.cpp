@@ -923,7 +923,7 @@ SBError SBThread::StepOverUntil(lldb::SBFrame &sb_frame,
 
     const bool abort_other_plans = false;
     const bool stop_other_threads = false;
-    llvm::Expected<std::vector<addr_t>> step_over_until_addrs =
+    llvm::Expected<std::vector<ProcessAddress>> step_over_until_addrs =
         GetStepUntilAddresses(*frame_sp, step_file_spec, {line}, {});
     if (!step_over_until_addrs)
       return Status::FromError(step_over_until_addrs.takeError());

@@ -249,7 +249,7 @@ static const char *isInvalidOpcode(const Instruction &Instr) {
   // ones (_Fp), see comment in X86InstrFPStack.td.
   for (const Operand &Op : Instr.Operands)
     if (Op.isReg() && Op.isExplicit() &&
-        Op.getExplicitOperandInfo().RegClass == X86::RSTRegClassID)
+        Op.getExplicitRegClassID() == X86::RSTRegClassID)
       return "unsupported second-form X87 instruction";
   return nullptr;
 }

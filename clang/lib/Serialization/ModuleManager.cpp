@@ -33,6 +33,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include <cassert>
+#include <cstddef>
 #include <memory>
 #include <string>
 
@@ -285,6 +286,7 @@ void ModuleManager::removeModules(ModuleIterator First) {
 
   // Explicitly clear VisitOrder since we might not notice it is stale.
   VisitOrder.clear();
+  VisitRank.clear();
 
   // Collect the set of module file pointers that we'll be removing.
   llvm::SmallPtrSet<ModuleFile *, 4> victimSet(
@@ -361,51 +363,60 @@ ModuleManager::ModuleManager(FileManager &FileMgr, ModuleCache &ModCache,
     : FileMgr(FileMgr), ModCache(ModCache), PCHContainerRdr(PCHContainerRdr),
       HeaderSearchInfo(HeaderSearchInfo) {}
 
+void ModuleManager::ensureVisitOrder() {
+  if (VisitOrder.size() == Chain.size())
+    return;
+
+  unsigned N = size();
+  VisitOrder.clear();
+  VisitOrder.reserve(N);
+
+  // Record the number of incoming edges for each module. When we
+  // encounter a module with no incoming edges, push it into the queue
+  // to seed the queue.
+  SmallVector<ModuleFile *, 4> Queue;
+  Queue.reserve(N);
+  llvm::SmallVector<unsigned, 4> UnusedIncomingEdges;
+  UnusedIncomingEdges.resize(size());
+  for (ModuleFile &M : llvm::reverse(*this)) {
+    unsigned Size = M.ImportedBy.size();
+    UnusedIncomingEdges[M.Index] = Size;
+    if (!Size)
+      Queue.push_back(&M);
+  }
+
+  // Traverse the graph, making sure to visit a module before visiting any
+  // of its dependencies.
+  while (!Queue.empty()) {
+    ModuleFile *CurrentModule = Queue.pop_back_val();
+    VisitOrder.push_back(CurrentModule);
+
+    // For any module that this module depends on, push it on the
+    // stack (if it hasn't already been marked as visited).
+    for (ModuleFile *M : llvm::reverse(CurrentModule->Imports)) {
+      // Remove our current module as an impediment to visiting the
+      // module we depend on. If we were the last unvisited module
+      // that depends on this particular module, push it into the
+      // queue to be visited.
+      unsigned &NumUnusedEdges = UnusedIncomingEdges[M->Index];
+      if (NumUnusedEdges && (--NumUnusedEdges == 0))
+        Queue.push_back(M);
+    }
+  }
+
+  assert(VisitOrder.size() == N && "Visitation order is wrong?");
+
+  VisitRank.assign(N, 0);
+  for (unsigned I = 0; I != N; ++I)
+    VisitRank[VisitOrder[I]->Index] = I;
+
+  FirstVisitState = nullptr;
+}
+
 void ModuleManager::visit(llvm::function_ref<bool(ModuleFile &M)> Visitor,
                           llvm::SmallPtrSetImpl<ModuleFile *> *ModuleFilesHit) {
   // If the visitation order vector is the wrong size, recompute the order.
-  if (VisitOrder.size() != Chain.size()) {
-    unsigned N = size();
-    VisitOrder.clear();
-    VisitOrder.reserve(N);
-
-    // Record the number of incoming edges for each module. When we
-    // encounter a module with no incoming edges, push it into the queue
-    // to seed the queue.
-    SmallVector<ModuleFile *, 4> Queue;
-    Queue.reserve(N);
-    llvm::SmallVector<unsigned, 4> UnusedIncomingEdges;
-    UnusedIncomingEdges.resize(size());
-    for (ModuleFile &M : llvm::reverse(*this)) {
-      unsigned Size = M.ImportedBy.size();
-      UnusedIncomingEdges[M.Index] = Size;
-      if (!Size)
-        Queue.push_back(&M);
-    }
-
-    // Traverse the graph, making sure to visit a module before visiting any
-    // of its dependencies.
-    while (!Queue.empty()) {
-      ModuleFile *CurrentModule = Queue.pop_back_val();
-      VisitOrder.push_back(CurrentModule);
-
-      // For any module that this module depends on, push it on the
-      // stack (if it hasn't already been marked as visited).
-      for (ModuleFile *M : llvm::reverse(CurrentModule->Imports)) {
-        // Remove our current module as an impediment to visiting the
-        // module we depend on. If we were the last unvisited module
-        // that depends on this particular module, push it into the
-        // queue to be visited.
-        unsigned &NumUnusedEdges = UnusedIncomingEdges[M->Index];
-        if (NumUnusedEdges && (--NumUnusedEdges == 0))
-          Queue.push_back(M);
-      }
-    }
-
-    assert(VisitOrder.size() == N && "Visitation order is wrong?");
-
-    FirstVisitState = nullptr;
-  }
+  ensureVisitOrder();
 
   auto State = allocateVisitState();
   unsigned VisitNumber = State->NextVisitNumber++;
@@ -460,6 +471,55 @@ void ModuleManager::visit(llvm::function_ref<bool(ModuleFile &M)> Visitor,
   }
 
   returnVisitState(std::move(State));
+}
+
+void ModuleManager::visitSubset(
+    llvm::SmallVectorImpl<ModuleFile *> &Candidates,
+    llvm::function_ref<bool(ModuleFile &M)> Visitor) {
+  if (Candidates.empty())
+    return;
+  if (Candidates.size() == 1) {
+    (void)Visitor(*Candidates[0]);
+    return;
+  }
+
+  ensureVisitOrder();
+  llvm::sort(Candidates, [&](ModuleFile *A, ModuleFile *B) {
+    return VisitRank[A->Index] < VisitRank[B->Index];
+  });
+  Candidates.erase(llvm::unique(Candidates), Candidates.end());
+  if (Candidates.size() == 1) {
+    (void)Visitor(*Candidates[0]);
+    return;
+  }
+
+  unsigned MaxCandidateRank = VisitRank[Candidates.back()->Index];
+  llvm::SmallPtrSet<ModuleFile *, 32> Pruned;
+  llvm::SmallVector<ModuleFile *, 16> Stack;
+  for (size_t I = 0, E = Candidates.size(); I != E; ++I) {
+    ModuleFile *Current = Candidates[I];
+    if (!Pruned.empty() && Pruned.contains(Current))
+      continue;
+
+    if (!Visitor(*Current) || I + 1 == E)
+      continue;
+
+    // Prune transitive imports of Current that could still appear among
+    // remaining candidates. Since VisitOrder places importers before imports,
+    // any module with VisitRank > MaxCandidateRank (and all of its imports)
+    // cannot be in Candidates.
+    ModuleFile *Next = Current;
+    do {
+      for (ModuleFile *Imp : Next->Imports) {
+        if (VisitRank[Imp->Index] <= MaxCandidateRank &&
+            Pruned.insert(Imp).second)
+          Stack.push_back(Imp);
+      }
+      if (Stack.empty())
+        break;
+      Next = Stack.pop_back_val();
+    } while (true);
+  }
 }
 
 #ifndef NDEBUG

@@ -64,12 +64,14 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <atomic>
 #include <cassert>
 #include <cinttypes>
 #include <cstdarg>
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <tuple>
 #include <type_traits>
@@ -661,12 +663,12 @@ Module::LookupInfo::LookupInfo(std::string name,
   const bool has_lookup_name_override = !m_lookup_name.empty();
   if (!has_lookup_name_override)
     m_lookup_name = m_name;
-  std::optional<ConstString> basename;
+  std::optional<std::string> basename;
   Language *lang = Language::FindPlugin(lang_type);
 
   if (name_type_mask & eFunctionNameTypeAuto) {
     if (lang) {
-      auto info = lang->GetFunctionNameInfo(ConstString(m_name));
+      auto info = lang->GetFunctionNameInfo(m_name);
       if (info.first != eFunctionNameTypeNone) {
         m_name_type_mask |= info.first;
         if (!basename && info.second)
@@ -683,7 +685,7 @@ Module::LookupInfo::LookupInfo(std::string name,
   } else {
     m_name_type_mask = name_type_mask;
     if (lang) {
-      auto info = lang->GetFunctionNameInfo(ConstString(m_name));
+      auto info = lang->GetFunctionNameInfo(m_name);
       if (info.first & m_name_type_mask) {
         // If the user asked for FunctionNameTypes that aren't possible,
         // then filter those out. (e.g. asking for Selectors on
@@ -707,7 +709,7 @@ Module::LookupInfo::LookupInfo(std::string name,
     // a lookup on the basename "count" and then make sure any matching results
     // contain "a::count" so that it would match "b::a::count" and "a::count".
     // This is why we set match_name_after_lookup to true.
-    m_lookup_name = basename->GetStringRef().str();
+    m_lookup_name = *basename;
     m_match_name_after_lookup = true;
   }
 }
@@ -774,7 +776,7 @@ bool Module::LookupInfo::NameMatchesLookupInfo(
   // Mangled::SetValue for more context.
   const bool function_name_may_be_mangled =
       Mangled::GetManglingScheme(function_name) != Mangled::eManglingSchemeNone;
-  ConstString demangled_function_name(function_name);
+  llvm::StringRef demangled_function_name = function_name;
   if (function_name_may_be_mangled) {
     Mangled mangled_function_name(function_name);
     demangled_function_name = mangled_function_name.GetDemangledName();
@@ -786,8 +788,7 @@ bool Module::LookupInfo::NameMatchesLookupInfo(
   if (Language *language = Language::FindPlugin(language_type))
     return language->DemangledNameContainsPath(m_name, demangled_function_name);
 
-  llvm::StringRef function_name_ref = demangled_function_name;
-  return function_name_ref.contains(m_name);
+  return demangled_function_name.contains(m_name);
 }
 
 void Module::LookupInfo::Prune(SymbolContextList &sc_list,
@@ -1744,6 +1745,39 @@ std::string Module::GetCacheKey() {
   return key;
 }
 
+static DataFileCache *GetGlobalDataFileCache() {
+  // The first call can come before the path setting has its final value, so
+  // each path gets a cache of its own.  Reuse a path's cache when the setting
+  // goes back to it: creating a DataFileCache prunes its directory.
+  //
+  // The caches are leaked on purpose, so we don't crash if the global
+  // destructors run while other threads still use one.
+  static std::mutex g_mutex;
+  static auto *g_caches = new std::map<FileSpec, DataFileCache *>();
+  const FileSpec path =
+      ModuleList::GetGlobalModuleListProperties().GetLLDBIndexCachePath();
+  // With an empty path, llvm::localCache() would look for the cache files in
+  // the current working directory.  The path is empty when the host has no
+  // cache directory, or when the setting was emptied.
+  if (!path) {
+    // Get the log before the once_flag, so that a call made before logging is
+    // on doesn't use up the one message.
+    if (Log *log = GetLog(LLDBLog::Modules)) {
+      static std::once_flag g_logged_empty_path;
+      std::call_once(g_logged_empty_path, [&] {
+        LLDB_LOG(log, "the LLDB index cache is disabled because "
+                      "symbols.lldb-index-cache.path is empty");
+      });
+    }
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> guard(g_mutex);
+  DataFileCache *&cache = (*g_caches)[path];
+  if (!cache)
+    cache = new DataFileCache(path.GetPath());
+  return cache;
+}
+
 DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
   ModuleListProperties &properties =
       ModuleList::GetGlobalModuleListProperties();
@@ -1768,11 +1802,7 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
 
   if (!lldb_index_enabled)
     return nullptr;
-  // NOTE: intentional leak so we don't crash if global destructor chain gets
-  // called as other threads still use the result of this function
-  static DataFileCache *g_data_file_cache =
-      new DataFileCache(properties.GetLLDBIndexCachePath().GetPath());
-  return g_data_file_cache;
+  return GetGlobalDataFileCache();
 }
 
 lldb_private::ModuleSpecList Module::GetSeparateDebugInfoFiles() {

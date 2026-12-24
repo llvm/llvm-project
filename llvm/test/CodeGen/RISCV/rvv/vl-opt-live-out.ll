@@ -28,9 +28,9 @@ loop:
   %avl = phi i64 [%n, %entry], [%avl.next, %loop]
   %gep = phi ptr [%p, %entry], [%gep.next, %loop]
   %vl = call i32 @llvm.experimental.get.vector.length(i64 %avl, i32 4, i1 true)
-  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr %gep, <vscale x 4 x i1> splat (i1 true), i32 %vl)
+  %x = call <vscale x 4 x i32> @llvm.vp.load(ptr align 4 %gep, <vscale x 4 x i1> splat (i1 true), i32 %vl)
   %y = add <vscale x 4 x i32> %x, splat (i32 1)
-  call void @llvm.vp.store(<vscale x 4 x i32> %y, ptr %gep, <vscale x 4 x i1> splat (i1 true), i32 %vl)
+  call void @llvm.vp.store(<vscale x 4 x i32> %y, ptr align 4 %gep, <vscale x 4 x i1> splat (i1 true), i32 %vl)
   %vl.zext = zext i32 %vl to i64
   %avl.next = sub i64 %avl, %vl.zext
   %gep.next = getelementptr i32, ptr %p, i32 %vl
