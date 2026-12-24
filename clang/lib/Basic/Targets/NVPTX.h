@@ -135,18 +135,26 @@ public:
     return TargetInfo::CharPtrBuiltinVaList;
   }
 
+  // StringToOffloadArch also recognizes other vendors' GPUs, so accept only an
+  // NVPTX one.
   bool isValidCPUName(StringRef Name) const override {
-    return !StringToOffloadArch(Name).isUnknown();
+    return StringToOffloadArch(Name).isNVPTX();
   }
 
   void fillValidCPUList(SmallVectorImpl<StringRef> &Values) const override {
-    fillValidOffloadArchList(Values);
+#define NVPTX_GPU(NAME, KIND, VIRTUAL, SM_ID, MIN_VER, MAX_VER, SUFFIX)        \
+  Values.push_back(NAME);
+#include "llvm/TargetParser/NVPTXTargetParser.def"
   }
 
   bool setCPU(StringRef Name) override {
     GPU = StringToOffloadArch(Name);
-    return !GPU.isUnknown();
+    return GPU.isNVPTX();
   }
+  void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+              const TargetInfo *Aux) override;
+
+  void setAuxTarget(const TargetInfo *Aux) override;
 
   void setSupportedOpenCLOpts() override {
     auto &Opts = getSupportedOpenCLOpts();
@@ -164,6 +172,8 @@ public:
     Opts["cl_khr_global_int32_extended_atomics"] = true;
     Opts["cl_khr_local_int32_base_atomics"] = true;
     Opts["cl_khr_local_int32_extended_atomics"] = true;
+    Opts["cl_khr_int64_base_atomics"] = true;
+    Opts["cl_khr_int64_extended_atomics"] = true;
 
     Opts["__opencl_c_images"] = true;
     Opts["__opencl_c_3d_image_writes"] = true;

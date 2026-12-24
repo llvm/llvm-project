@@ -22,6 +22,7 @@ define amdgpu_ps float @test_fmaximum_f32_vv(float %a, float %b) {
 ; GFX1170-LABEL: test_fmaximum_f32_vv:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f32_vv:
@@ -56,6 +57,7 @@ define amdgpu_ps float @test_fmaximum_f32_ss(float inreg %a, float inreg %b) {
 ; GFX1170-LABEL: test_fmaximum_f32_ss:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, s0, s1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f32_ss:
@@ -80,6 +82,7 @@ define amdgpu_ps float @test_fmaximum_f32_vs(float %a, float inreg %b) {
 ; GFX1170-LABEL: test_fmaximum_f32_vs:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, s0
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f32_vs:
@@ -99,6 +102,7 @@ define amdgpu_ps float @test_fmaximum_nnan_f32(float %a, float %b) {
 ; GFX1170-LABEL: test_fmaximum_nnan_f32:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_nnan_f32:
@@ -121,6 +125,7 @@ define amdgpu_ps float @test_fmaximum_nsz_f32(float %a, float %b) {
 ; GFX1170-LABEL: test_fmaximum_nsz_f32:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_nsz_f32:
@@ -140,6 +145,7 @@ define amdgpu_ps float @test_fmaximum_signed_zero_f32() {
 ; GFX1170-LABEL: test_fmaximum_signed_zero_f32:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_mov_b32_e32 v0, 0
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_signed_zero_f32:
@@ -166,6 +172,7 @@ define amdgpu_ps <2 x float> @test_fmaximum_v2f32(<2 x float> %a, <2 x float> %b
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v2
 ; GFX1170-NEXT:    v_maximum_f32 v1, v1, v3
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v2f32:
@@ -213,6 +220,7 @@ define amdgpu_ps <2 x float> @test_fmaximum_v2f32_ss(<2 x float> inreg %a, <2 x 
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, s0, s2
 ; GFX1170-NEXT:    v_maximum_f32 v1, s1, s3
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v2f32_ss:
@@ -246,6 +254,7 @@ define amdgpu_ps <3 x float> @test_fmaximum_v3f32(<3 x float> %a, <3 x float> %b
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v3
 ; GFX1170-NEXT:    v_maximum_f32 v1, v1, v4
 ; GFX1170-NEXT:    v_maximum_f32 v2, v2, v5
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v3f32:
@@ -282,6 +291,7 @@ define amdgpu_ps <4 x float> @test_fmaximum_v4f32(<4 x float> %a, <4 x float> %b
 ; GFX1170-NEXT:    v_maximum_f32 v1, v1, v5
 ; GFX1170-NEXT:    v_maximum_f32 v2, v2, v6
 ; GFX1170-NEXT:    v_maximum_f32 v3, v3, v7
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v4f32:
@@ -296,58 +306,111 @@ define amdgpu_ps <4 x float> @test_fmaximum_v4f32(<4 x float> %a, <4 x float> %b
 }
 
 define amdgpu_ps <16 x float> @test_fmaximum_v16f32(<16 x float> %a, <16 x float> %b) {
-; GFX9-LABEL: test_fmaximum_v16f32:
-; GFX9:       ; %bb.0:
-; GFX9-NEXT:    v_max_f32_e32 v32, v1, v17
-; GFX9-NEXT:    v_mov_b32_e32 v33, 0x7fc00000
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v1, v17
-; GFX9-NEXT:    v_max_f32_e32 v1, v0, v16
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[12:13], v0, v16
-; GFX9-NEXT:    v_max_f32_e32 v17, v2, v18
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[0:1], v2, v18
-; GFX9-NEXT:    v_max_f32_e32 v18, v3, v19
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[2:3], v3, v19
-; GFX9-NEXT:    v_max_f32_e32 v19, v4, v20
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[4:5], v4, v20
-; GFX9-NEXT:    v_max_f32_e32 v20, v5, v21
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[6:7], v5, v21
-; GFX9-NEXT:    v_max_f32_e32 v21, v6, v22
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[8:9], v6, v22
-; GFX9-NEXT:    v_max_f32_e32 v22, v7, v23
-; GFX9-NEXT:    v_cmp_o_f32_e64 s[10:11], v7, v23
-; GFX9-NEXT:    v_max_f32_e32 v23, v8, v24
-; GFX9-NEXT:    v_cndmask_b32_e64 v0, v33, v1, s[12:13]
-; GFX9-NEXT:    v_cndmask_b32_e32 v1, v33, v32, vcc
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v8, v24
-; GFX9-NEXT:    v_max_f32_e32 v34, v9, v25
-; GFX9-NEXT:    v_cndmask_b32_e32 v8, v33, v23, vcc
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v9, v25
-; GFX9-NEXT:    v_max_f32_e32 v35, v10, v26
-; GFX9-NEXT:    v_cndmask_b32_e32 v9, v33, v34, vcc
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v10, v26
-; GFX9-NEXT:    v_max_f32_e32 v36, v11, v27
-; GFX9-NEXT:    v_cndmask_b32_e32 v10, v33, v35, vcc
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v11, v27
-; GFX9-NEXT:    v_max_f32_e32 v37, v12, v28
-; GFX9-NEXT:    v_cndmask_b32_e32 v11, v33, v36, vcc
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v12, v28
-; GFX9-NEXT:    v_max_f32_e32 v16, v13, v29
-; GFX9-NEXT:    v_cndmask_b32_e32 v12, v33, v37, vcc
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v13, v29
-; GFX9-NEXT:    v_cndmask_b32_e32 v13, v33, v16, vcc
-; GFX9-NEXT:    v_max_f32_e32 v16, v14, v30
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v14, v30
-; GFX9-NEXT:    v_cndmask_b32_e32 v14, v33, v16, vcc
-; GFX9-NEXT:    v_max_f32_e32 v16, v15, v31
-; GFX9-NEXT:    v_cmp_o_f32_e32 vcc, v15, v31
-; GFX9-NEXT:    v_cndmask_b32_e64 v2, v33, v17, s[0:1]
-; GFX9-NEXT:    v_cndmask_b32_e64 v3, v33, v18, s[2:3]
-; GFX9-NEXT:    v_cndmask_b32_e64 v4, v33, v19, s[4:5]
-; GFX9-NEXT:    v_cndmask_b32_e64 v5, v33, v20, s[6:7]
-; GFX9-NEXT:    v_cndmask_b32_e64 v6, v33, v21, s[8:9]
-; GFX9-NEXT:    v_cndmask_b32_e64 v7, v33, v22, s[10:11]
-; GFX9-NEXT:    v_cndmask_b32_e32 v15, v33, v16, vcc
-; GFX9-NEXT:    ; return to shader part epilog
+; GFX9-SDAG-LABEL: test_fmaximum_v16f32:
+; GFX9-SDAG:       ; %bb.0:
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e32 vcc, v0, v16
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v0, v0, v16
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[0:1], v1, v17
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v1, v1, v17
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[2:3], v2, v18
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v2, v2, v18
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[4:5], v3, v19
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v3, v3, v19
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[6:7], v4, v20
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v4, v4, v20
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[8:9], v5, v21
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v5, v5, v21
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[10:11], v6, v22
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v6, v6, v22
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[12:13], v7, v23
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v7, v7, v23
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[14:15], v8, v24
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v8, v8, v24
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[16:17], v9, v25
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v9, v9, v25
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[18:19], v10, v26
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v10, v10, v26
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[20:21], v11, v27
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v11, v11, v27
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[22:23], v12, v28
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v12, v12, v28
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[24:25], v13, v29
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v13, v13, v29
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[26:27], v14, v30
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v14, v14, v30
+; GFX9-SDAG-NEXT:    v_cmp_o_f32_e64 s[28:29], v15, v31
+; GFX9-SDAG-NEXT:    v_max_f32_e32 v15, v15, v31
+; GFX9-SDAG-NEXT:    v_mov_b32_e32 v16, 0x7fc00000
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e32 v0, v16, v0, vcc
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v1, v16, v1, s[0:1]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v2, v16, v2, s[2:3]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v3, v16, v3, s[4:5]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v4, v16, v4, s[6:7]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v5, v16, v5, s[8:9]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v6, v16, v6, s[10:11]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v7, v16, v7, s[12:13]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v8, v16, v8, s[14:15]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v9, v16, v9, s[16:17]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v10, v16, v10, s[18:19]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v11, v16, v11, s[20:21]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v12, v16, v12, s[22:23]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v13, v16, v13, s[24:25]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v14, v16, v14, s[26:27]
+; GFX9-SDAG-NEXT:    v_cndmask_b32_e64 v15, v16, v15, s[28:29]
+; GFX9-SDAG-NEXT:    ; return to shader part epilog
+;
+; GFX9-GISEL-LABEL: test_fmaximum_v16f32:
+; GFX9-GISEL:       ; %bb.0:
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e32 vcc, v1, v17
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v1, v1, v17
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v17, 0x7fc00000
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[0:1], v2, v18
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v2, v2, v18
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v18, v0, v16
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[24:25], v0, v16
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v17, v1, vcc
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v16, v14, v30
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e32 vcc, v14, v30
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[2:3], v3, v19
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v3, v3, v19
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[4:5], v4, v20
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v4, v4, v20
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[6:7], v5, v21
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v5, v5, v21
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[8:9], v6, v22
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v6, v6, v22
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[10:11], v7, v23
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v7, v7, v23
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[12:13], v8, v24
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v8, v8, v24
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[14:15], v9, v25
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v9, v9, v25
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[16:17], v10, v26
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v10, v10, v26
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[18:19], v11, v27
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v11, v11, v27
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[20:21], v12, v28
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v12, v12, v28
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e64 s[22:23], v13, v29
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v13, v13, v29
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v14, v17, v16, vcc
+; GFX9-GISEL-NEXT:    v_max_f32_e32 v16, v15, v31
+; GFX9-GISEL-NEXT:    v_cmp_o_f32_e32 vcc, v15, v31
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v0, v17, v18, s[24:25]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v2, v17, v2, s[0:1]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v3, v17, v3, s[2:3]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v4, v17, v4, s[4:5]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v5, v17, v5, s[6:7]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v6, v17, v6, s[8:9]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v7, v17, v7, s[10:11]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v8, v17, v8, s[12:13]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v9, v17, v9, s[14:15]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v10, v17, v10, s[16:17]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v11, v17, v11, s[18:19]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v12, v17, v12, s[20:21]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v13, v17, v13, s[22:23]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v15, v17, v16, vcc
+; GFX9-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-LABEL: test_fmaximum_v16f32:
 ; GFX1170:       ; %bb.0:
@@ -367,6 +430,7 @@ define amdgpu_ps <16 x float> @test_fmaximum_v16f32(<16 x float> %a, <16 x float
 ; GFX1170-NEXT:    v_maximum_f32 v13, v13, v29
 ; GFX1170-NEXT:    v_maximum_f32 v14, v14, v30
 ; GFX1170-NEXT:    v_maximum_f32 v15, v15, v31
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v16f32:
@@ -404,21 +468,25 @@ define amdgpu_ps half @test_fmaximum_f16_vv(half %a, half %b) {
 ; GFX1170-SDAG-TRUE16-LABEL: test_fmaximum_f16_vv:
 ; GFX1170-SDAG-TRUE16:       ; %bb.0:
 ; GFX1170-SDAG-TRUE16-NEXT:    v_maximum_f16 v0.l, v0.l, v1.l
+; GFX1170-SDAG-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-SDAG-FAKE16-LABEL: test_fmaximum_f16_vv:
 ; GFX1170-SDAG-FAKE16:       ; %bb.0:
 ; GFX1170-SDAG-FAKE16-NEXT:    v_maximum_f16 v0, v0, v1
+; GFX1170-SDAG-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-TRUE16-LABEL: test_fmaximum_f16_vv:
 ; GFX1170-GISEL-TRUE16:       ; %bb.0:
 ; GFX1170-GISEL-TRUE16-NEXT:    v_maximum_f16 v0.l, v0.l, v1.l
+; GFX1170-GISEL-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-FAKE16-LABEL: test_fmaximum_f16_vv:
 ; GFX1170-GISEL-FAKE16:       ; %bb.0:
 ; GFX1170-GISEL-FAKE16-NEXT:    v_maximum_f16 v0, v0, v1
+; GFX1170-GISEL-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-TRUE16-LABEL: test_fmaximum_f16_vv:
@@ -468,21 +536,25 @@ define amdgpu_ps half @test_fmaximum_f16_ss(half inreg %a, half inreg %b) {
 ; GFX1170-SDAG-TRUE16-LABEL: test_fmaximum_f16_ss:
 ; GFX1170-SDAG-TRUE16:       ; %bb.0:
 ; GFX1170-SDAG-TRUE16-NEXT:    v_maximum_f16 v0.l, s0, s1
+; GFX1170-SDAG-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-SDAG-FAKE16-LABEL: test_fmaximum_f16_ss:
 ; GFX1170-SDAG-FAKE16:       ; %bb.0:
 ; GFX1170-SDAG-FAKE16-NEXT:    v_maximum_f16 v0, s0, s1
+; GFX1170-SDAG-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-TRUE16-LABEL: test_fmaximum_f16_ss:
 ; GFX1170-GISEL-TRUE16:       ; %bb.0:
 ; GFX1170-GISEL-TRUE16-NEXT:    v_maximum_f16 v0.l, s0, s1
+; GFX1170-GISEL-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-FAKE16-LABEL: test_fmaximum_f16_ss:
 ; GFX1170-GISEL-FAKE16:       ; %bb.0:
 ; GFX1170-GISEL-FAKE16-NEXT:    v_maximum_f16 v0, s0, s1
+; GFX1170-GISEL-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f16_ss:
@@ -522,6 +594,7 @@ define amdgpu_ps <2 x half> @test_fmaximum_v2f16_vv(<2 x half> %a, <2 x half> %b
 ; GFX1170-LABEL: test_fmaximum_v2f16_vv:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_pk_maximum_f16 v0, v0, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v2f16_vv:
@@ -575,6 +648,7 @@ define amdgpu_ps <2 x half> @test_fmaximum_v2f16_ss(<2 x half> inreg %a, <2 x ha
 ; GFX1170-LABEL: test_fmaximum_v2f16_ss:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_pk_maximum_f16 v0, s0, s1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v2f16_ss:
@@ -604,40 +678,36 @@ define amdgpu_ps <3 x half> @test_fmaximum_v3f16_vv(<3 x half> %a, <3 x half> %b
 ; GFX9-GISEL-LABEL: test_fmaximum_v3f16_vv:
 ; GFX9-GISEL:       ; %bb.0:
 ; GFX9-GISEL-NEXT:    v_pk_max_f16 v4, v0, v2
-; GFX9-GISEL-NEXT:    v_mov_b32_e32 v6, 0x7e00
-; GFX9-GISEL-NEXT:    v_cmp_o_f16_e32 vcc, v0, v2
-; GFX9-GISEL-NEXT:    v_lshrrev_b32_e32 v5, 16, v4
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v4, v6, v4, vcc
 ; GFX9-GISEL-NEXT:    v_cmp_o_f16_sdwa vcc, v0, v2 src0_sel:WORD_1 src1_sel:WORD_1
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v0, v6, v5, vcc
-; GFX9-GISEL-NEXT:    v_pk_max_f16 v2, v1, v3
+; GFX9-GISEL-NEXT:    v_mov_b32_e32 v5, 0x7e00
+; GFX9-GISEL-NEXT:    v_cmp_o_f16_e64 s[0:1], v0, v2
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e64 v0, v5, v4, s[0:1]
+; GFX9-GISEL-NEXT:    v_cndmask_b32_sdwa v2, v5, v4, vcc dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_1
+; GFX9-GISEL-NEXT:    v_pk_max_f16 v4, v1, v3
 ; GFX9-GISEL-NEXT:    v_cmp_o_f16_e32 vcc, v1, v3
-; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v6, v2, vcc
-; GFX9-GISEL-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; GFX9-GISEL-NEXT:    v_lshlrev_b32_e64 v2, 16, s0
-; GFX9-GISEL-NEXT:    v_or_b32_sdwa v0, v0, v4 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
-; GFX9-GISEL-NEXT:    v_or_b32_sdwa v1, v2, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
+; GFX9-GISEL-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
+; GFX9-GISEL-NEXT:    v_or_b32_sdwa v0, v2, v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_0
 ; GFX9-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-SDAG-LABEL: test_fmaximum_v3f16_vv:
 ; GFX1170-SDAG:       ; %bb.0:
 ; GFX1170-SDAG-NEXT:    v_pk_maximum_f16 v0, v0, v2
 ; GFX1170-SDAG-NEXT:    v_pk_maximum_f16 v1, v1, v3
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-TRUE16-LABEL: test_fmaximum_v3f16_vv:
 ; GFX1170-GISEL-TRUE16:       ; %bb.0:
 ; GFX1170-GISEL-TRUE16-NEXT:    v_pk_maximum_f16 v0, v0, v2
 ; GFX1170-GISEL-TRUE16-NEXT:    v_maximum_f16 v1.l, v1.l, v3.l
+; GFX1170-GISEL-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-FAKE16-LABEL: test_fmaximum_v3f16_vv:
 ; GFX1170-GISEL-FAKE16:       ; %bb.0:
-; GFX1170-GISEL-FAKE16-NEXT:    v_maximum_f16 v1, v1, v3
 ; GFX1170-GISEL-FAKE16-NEXT:    v_pk_maximum_f16 v0, v0, v2
-; GFX1170-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1170-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
-; GFX1170-GISEL-FAKE16-NEXT:    v_lshl_or_b32 v1, s0, 16, v1
+; GFX1170-GISEL-FAKE16-NEXT:    v_maximum_f16 v1, v1, v3
+; GFX1170-GISEL-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: test_fmaximum_v3f16_vv:
@@ -654,11 +724,8 @@ define amdgpu_ps <3 x half> @test_fmaximum_v3f16_vv(<3 x half> %a, <3 x half> %b
 ;
 ; GFX12-GISEL-FAKE16-LABEL: test_fmaximum_v3f16_vv:
 ; GFX12-GISEL-FAKE16:       ; %bb.0:
-; GFX12-GISEL-FAKE16-NEXT:    v_maximum_f16 v1, v1, v3
 ; GFX12-GISEL-FAKE16-NEXT:    v_pk_maximum_f16 v0, v0, v2
-; GFX12-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
-; GFX12-GISEL-FAKE16-NEXT:    v_lshl_or_b32 v1, s0, 16, v1
+; GFX12-GISEL-FAKE16-NEXT:    v_maximum_f16 v1, v1, v3
 ; GFX12-GISEL-FAKE16-NEXT:    ; return to shader part epilog
   %val = call <3 x half> @llvm.maximum.v3f16(<3 x half> %a, <3 x half> %b)
   ret <3 x half> %val
@@ -720,6 +787,7 @@ define amdgpu_ps <3 x half> @test_fmaximum_v3f16_ss(<3 x half> inreg %a, <3 x ha
 ; GFX1170-SDAG:       ; %bb.0:
 ; GFX1170-SDAG-NEXT:    v_pk_maximum_f16 v0, s0, s2
 ; GFX1170-SDAG-NEXT:    v_pk_maximum_f16 v1, s1, s3
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-TRUE16-LABEL: test_fmaximum_v3f16_ss:
@@ -731,6 +799,7 @@ define amdgpu_ps <3 x half> @test_fmaximum_v3f16_ss(<3 x half> inreg %a, <3 x ha
 ; GFX1170-GISEL-TRUE16-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1170-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v1, s0
+; GFX1170-GISEL-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-FAKE16-LABEL: test_fmaximum_v3f16_ss:
@@ -740,6 +809,7 @@ define amdgpu_ps <3 x half> @test_fmaximum_v3f16_ss(<3 x half> inreg %a, <3 x ha
 ; GFX1170-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1170-GISEL-FAKE16-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1170-GISEL-FAKE16-NEXT:    v_mov_b32_e32 v1, s0
+; GFX1170-GISEL-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: test_fmaximum_v3f16_ss:
@@ -802,6 +872,7 @@ define amdgpu_ps <4 x half> @test_fmaximum_v4f16(<4 x half> %a, <4 x half> %b) {
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_pk_maximum_f16 v0, v0, v2
 ; GFX1170-NEXT:    v_pk_maximum_f16 v1, v1, v3
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v4f16:
@@ -889,6 +960,7 @@ define amdgpu_ps <4 x half> @test_fmaximum_v4f16_ss(<4 x half> inreg %a, <4 x ha
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_pk_maximum_f16 v0, s0, s2
 ; GFX1170-NEXT:    v_pk_maximum_f16 v1, s1, s3
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v4f16_ss:
@@ -922,6 +994,7 @@ define amdgpu_ps <2 x float> @test_fmaximum_f64_vv(double %a, double %b) {
 ; GFX1170-LABEL: test_fmaximum_f64_vv:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f64 v[0:1], v[0:1], v[2:3]
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f64_vv:
@@ -964,6 +1037,7 @@ define amdgpu_ps <2 x float> @test_fmaximum_f64_ss(double inreg %a, double inreg
 ; GFX1170-SDAG-LABEL: test_fmaximum_f64_ss:
 ; GFX1170-SDAG:       ; %bb.0:
 ; GFX1170-SDAG-NEXT:    v_maximum_f64 v[0:1], s[0:1], s[2:3]
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-LABEL: test_fmaximum_f64_ss:
@@ -974,6 +1048,7 @@ define amdgpu_ps <2 x float> @test_fmaximum_f64_ss(double inreg %a, double inreg
 ; GFX1170-GISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; GFX1170-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1170-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX1170-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: test_fmaximum_f64_ss:
@@ -1044,6 +1119,7 @@ define amdgpu_ps <4 x float> @test_fmaximum_v2f64_ss(<2 x double> inreg %a, <2 x
 ; GFX1170-SDAG:       ; %bb.0:
 ; GFX1170-SDAG-NEXT:    v_maximum_f64 v[0:1], s[0:1], s[4:5]
 ; GFX1170-SDAG-NEXT:    v_maximum_f64 v[2:3], s[2:3], s[6:7]
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-LABEL: test_fmaximum_v2f64_ss:
@@ -1059,6 +1135,7 @@ define amdgpu_ps <4 x float> @test_fmaximum_v2f64_ss(<2 x double> inreg %a, <2 x
 ; GFX1170-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1170-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX1170-GISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1170-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: test_fmaximum_v2f64_ss:
@@ -1136,6 +1213,7 @@ define amdgpu_ps <8 x float> @test_fmaximum_v4f64(<4 x double> %a, <4 x double> 
 ; GFX1170-NEXT:    v_maximum_f64 v[2:3], v[2:3], v[10:11]
 ; GFX1170-NEXT:    v_maximum_f64 v[4:5], v[4:5], v[12:13]
 ; GFX1170-NEXT:    v_maximum_f64 v[6:7], v[6:7], v[14:15]
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_v4f64:
@@ -1232,6 +1310,7 @@ define amdgpu_ps <8 x float> @test_fmaximum_v4f64_ss(<4 x double> inreg %a, <4 x
 ; GFX1170-SDAG-NEXT:    v_maximum_f64 v[2:3], s[2:3], s[10:11]
 ; GFX1170-SDAG-NEXT:    v_maximum_f64 v[4:5], s[4:5], s[12:13]
 ; GFX1170-SDAG-NEXT:    v_maximum_f64 v[6:7], s[6:7], s[14:15]
+; GFX1170-SDAG-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX1170-GISEL-LABEL: test_fmaximum_v4f64_ss:
@@ -1254,6 +1333,7 @@ define amdgpu_ps <8 x float> @test_fmaximum_v4f64_ss(<4 x double> inreg %a, <4 x
 ; GFX1170-GISEL-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
 ; GFX1170-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX1170-GISEL-NEXT:    v_dual_mov_b32 v6, s6 :: v_dual_mov_b32 v7, s7
+; GFX1170-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-SDAG-LABEL: test_fmaximum_v4f64_ss:
@@ -1571,6 +1651,7 @@ define amdgpu_ps float @test_fmaximum_f32_ieee_on(float %a, float %b) #0 {
 ; GFX1170-LABEL: test_fmaximum_f32_ieee_on:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f32_ieee_on:
@@ -1593,6 +1674,7 @@ define amdgpu_ps float @test_fmaximum_f32_ieee_off(float %a, float %b) #1 {
 ; GFX1170-LABEL: test_fmaximum_f32_ieee_off:
 ; GFX1170:       ; %bb.0:
 ; GFX1170-NEXT:    v_maximum_f32 v0, v0, v1
+; GFX1170-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX1170-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: test_fmaximum_f32_ieee_off:

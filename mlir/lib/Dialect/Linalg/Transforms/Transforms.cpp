@@ -218,6 +218,44 @@ private:
 
 } // namespace
 
+/// Rewrite index operations in a packed Linalg op to preserve their values in
+/// the original iteration space. Packing loop dimension `d` by `tileSize`
+/// splits its index into an outer and inner index, so the original index is
+/// `outer * tileSize + inner`.
+static void
+remapPackedIndexOps(RewriterBase &rewriter, LinalgOp packedLinalgOp,
+                    ArrayRef<OpFoldResult> packedSizes,
+                    ArrayRef<std::optional<int64_t>> packedLoopToInnerLoop) {
+  if (!packedLinalgOp.hasIndexSemantics())
+    return;
+
+  SmallVector<IndexOp> indexOps =
+      llvm::to_vector(packedLinalgOp.getBlock()->getOps<IndexOp>());
+  for (IndexOp indexOp : indexOps) {
+    unsigned dim = indexOp.getDim();
+    assert(dim < packedLoopToInnerLoop.size() && "invalid linalg.index dim");
+    std::optional<int64_t> innerDim = packedLoopToInnerLoop[dim];
+    if (!innerDim)
+      continue;
+
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPoint(indexOp);
+    Value outerIndex =
+        IndexOp::create(rewriter, indexOp.getLoc(), dim).getResult();
+    Value innerIndex =
+        IndexOp::create(rewriter, indexOp.getLoc(), *innerDim).getResult();
+
+    AffineExpr outer, inner, tileSize;
+    bindDims(rewriter.getContext(), outer, inner);
+    bindSymbols(rewriter.getContext(), tileSize);
+    OpFoldResult originalIndex = affine::makeComposedFoldedAffineApply(
+        rewriter, indexOp.getLoc(), outer * tileSize + inner,
+        {outerIndex, innerIndex, packedSizes[dim]});
+    rewriter.replaceOp(indexOp, getValueOrCreateConstantIndexOp(
+                                    rewriter, indexOp.getLoc(), originalIndex));
+  }
+}
+
 FailureOr<LowerPackResult> linalg::lowerPack(RewriterBase &rewriter,
                                              linalg::PackOp packOp,
                                              bool lowerPadLikeWithInsertSlice) {
@@ -478,15 +516,88 @@ PackedOperandsDimList::extractPackSizesForOperand(int64_t operandPos) {
   return res;
 }
 
+/// Reshape each dimension `D` in `innerDimsToPack` of `operand` into D/t x t,
+/// with t from `tileSizesForPacking`, and rewrite `map` in place to index the
+/// result. Unlike `linalg.pack`, no data moves and nothing is padded, so fail
+/// if a dimension may not be a multiple of its tile size.
+static FailureOr<tensor::ExpandShapeOp>
+expandInsteadOfPack(RewriterBase &rewriter, Location loc, Value operand,
+                    ArrayRef<int64_t> innerDimsToPack,
+                    ArrayRef<OpFoldResult> tileSizesForPacking,
+                    bool assumeDynamicDimsDivisible, AffineMap &map) {
+  auto operandType = cast<RankedTensorType>(operand.getType());
+  // The encoding is tied to the shape of the operand (e.g., a sparse encoding
+  // has one level per dimension), so it cannot be carried over.
+  if (operandType.getEncoding())
+    return failure();
+  int64_t rank = operandType.getRank();
+
+  // Collect the tile size of each operand dimension (0 if it is not packed)
+  // and check that the dimension can be split by it.
+  SmallVector<int64_t> tileForDim(rank, 0);
+  for (auto [dimToPackIdx, tileSize] :
+       llvm::zip_equal(innerDimsToPack, tileSizesForPacking)) {
+    std::optional<int64_t> tile = getConstantIntValue(tileSize);
+    if (!tile || *tile <= 0)
+      return failure();
+    int64_t dimToPackSize = operandType.getDimSize(dimToPackIdx);
+    bool isMultiple = ShapedType::isDynamic(dimToPackSize)
+                          ? *tile == 1 || assumeDynamicDimsDivisible
+                          : dimToPackSize % *tile == 0;
+    if (!isMultiple)
+      return failure();
+    tileForDim[dimToPackIdx] = *tile;
+  }
+
+  // `map` lists the outer results first and then the inner ones in the order
+  // of `innerDimsToPack`. Interleave them to match the expanded shape.
+  SmallVector<int64_t> expandedShape;
+  SmallVector<ReassociationIndices> reassociation;
+  SmallVector<AffineExpr> expandedMapResults;
+  for (int64_t dim = 0; dim < rank; ++dim) {
+    int64_t index = expandedShape.size();
+    int64_t dimSize = operandType.getDimSize(dim);
+    expandedMapResults.push_back(map.getResult(dim));
+    if (tileForDim[dim] == 0) {
+      expandedShape.push_back(dimSize);
+      reassociation.push_back({index});
+      continue;
+    }
+    expandedShape.push_back(ShapedType::isDynamic(dimSize)
+                                ? ShapedType::kDynamic
+                                : dimSize / tileForDim[dim]);
+    expandedShape.push_back(tileForDim[dim]);
+    reassociation.push_back({index, index + 1});
+    expandedMapResults.push_back(map.getResult(
+        rank + llvm::find(innerDimsToPack, dim) - innerDimsToPack.begin()));
+  }
+  map = AffineMap::get(map.getNumDims(), map.getNumSymbols(),
+                       expandedMapResults, rewriter.getContext());
+
+  RankedTensorType expandedType =
+      RankedTensorType::get(expandedShape, operandType.getElementType());
+  return tensor::ExpandShapeOp::create(rewriter, loc, expandedType, operand,
+                                       reassociation);
+}
+
 /// Implement packing of a single LinalgOp by performing packing by
 /// `packedSizes`. There must be one packedSizes entry per `linalgOp` iterator.
 /// Return the packed Linalg op on success, failure otherwise.
-FailureOr<PackResult> linalg::pack(RewriterBase &rewriter,
-                                   linalg::LinalgOp linalgOp,
-                                   ArrayRef<OpFoldResult> packedSizes) {
+FailureOr<PackResult>
+linalg::pack(RewriterBase &rewriter, linalg::LinalgOp linalgOp,
+             ArrayRef<OpFoldResult> packedSizes,
+             std::optional<ArrayRef<int64_t>> operandsToPack,
+             bool assumeDynamicDimsDivisible) {
   if (packedSizes.size() != linalgOp.getNumLoops()) {
     return rewriter.notifyMatchFailure(linalgOp,
                                        "incorrect number of pack sizes");
+  }
+  if (operandsToPack &&
+      llvm::any_of(*operandsToPack, [&](int64_t operandNumber) {
+        return operandNumber < 0 || operandNumber >= linalgOp->getNumOperands();
+      })) {
+    return rewriter.notifyMatchFailure(
+        linalgOp, "operandsToPack has an operand number out of range");
   }
   if (!linalgOp.hasPureTensorSemantics()) {
     return rewriter.notifyMatchFailure(
@@ -505,6 +616,7 @@ FailureOr<PackResult> linalg::pack(RewriterBase &rewriter,
   SmallVector<linalg::UnPackOp> unPackOps;
   // Step 1. Pack each dim of the LinalgOp metadata by packedSizes[i].
   PackedOperandsDimList listOfPackedOperandsDim;
+  SmallVector<std::optional<int64_t>> packedLoopToInnerLoop(packedSizes.size());
   for (int64_t i = 0, e = packedSizes.size(); i < e; ++i) {
     std::optional<int64_t> maybeConstant = getConstantIntValue(packedSizes[i]);
     // Skip tile sizes explicitly set to 0.
@@ -518,6 +630,7 @@ FailureOr<PackResult> linalg::pack(RewriterBase &rewriter,
             packLinalgMetadataOnce(indexingMaps, iteratorTypes, i);
     if (failed(maybePackedDimForEachOperand))
       return failure();
+    packedLoopToInnerLoop[i] = iteratorTypes.size() - 1;
     packedOperandsDims.packedDimForEachOperand = *maybePackedDimForEachOperand;
 
     LDBG() << "++++ After pack size #" << i << ": " << packedSizes[i];
@@ -531,6 +644,7 @@ FailureOr<PackResult> linalg::pack(RewriterBase &rewriter,
 
   // Step 2. Propagate packing to all LinalgOp operands.
   SmallVector<Value> inputsAndInits, results;
+  SmallVector<tensor::ExpandShapeOp> expandOps;
   SmallVector<OpOperand *> initOperands =
       llvm::to_vector(llvm::make_pointer_range(linalgOp.getDpsInitsMutable()));
   SmallVector<OpOperand *> inputOperands = linalgOp.getDpsInputOperands();
@@ -547,6 +661,18 @@ FailureOr<PackResult> linalg::pack(RewriterBase &rewriter,
       LDBG() << "innerPackSizes: " << llvm::interleaved(innerPackSizes);
       if (innerPackSizes.empty()) {
         inputsAndInits.push_back(operand);
+        continue;
+      }
+      if (operandsToPack && !llvm::is_contained(*operandsToPack, pos)) {
+        FailureOr<tensor::ExpandShapeOp> expandOp = expandInsteadOfPack(
+            rewriter, loc, operand, innerPos, innerPackSizes,
+            assumeDynamicDimsDivisible, indexingMaps[pos]);
+        if (failed(expandOp)) {
+          return rewriter.notifyMatchFailure(
+              linalgOp, "cannot expand operand not in operandsToPack");
+        }
+        expandOps.push_back(*expandOp);
+        inputsAndInits.push_back(expandOp->getResult());
         continue;
       }
       Value dest = linalg::PackOp::createDestinationTensor(
@@ -586,10 +712,20 @@ FailureOr<PackResult> linalg::pack(RewriterBase &rewriter,
       linalg::GenericOp::create(rewriter, linalgOp.getLoc(), inits.getTypes(),
                                 inputs, inits, indexingMaps, iteratorTypes);
   packedLinalgOp.getRegion().takeBody(linalgOp->getRegion(0));
+  remapPackedIndexOps(rewriter, packedLinalgOp, packedSizes,
+                      packedLoopToInnerLoop);
 
   // Step 4. Propagate packing to all the op results.
   for (OpResult result : packedLinalgOp->getResults()) {
     int64_t resultNum = result.getResultNumber();
+    tensor::ExpandShapeOp expandOp =
+        inits[resultNum].getDefiningOp<tensor::ExpandShapeOp>();
+    if (expandOp && llvm::is_contained(expandOps, expandOp)) {
+      results.push_back(tensor::CollapseShapeOp::create(
+          rewriter, packedLinalgOp->getLoc(), result,
+          expandOp.getReassociationIndices()));
+      continue;
+    }
     linalg::PackOp maybePackedInit =
         inits[resultNum].getDefiningOp<linalg::PackOp>();
     if (!maybePackedInit) {

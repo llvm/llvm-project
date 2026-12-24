@@ -17,6 +17,7 @@
 #include <limits>
 
 namespace llvm {
+class DataLayout;
 class FixedVectorType;
 class TargetTransformInfo;
 class Type;
@@ -35,8 +36,9 @@ namespace llvm::slpvectorizer {
 bool isValidElementType(Type *Ty, bool ReVec);
 
 /// Returns the "element type" of the given value/instruction \p V.
-/// For stores, returns the stored value type; for insertelement (when \p ReVec
-/// is off), the inserted operand type. For compares, the default is to return
+/// For stores, returns the stored value type; for void calls, the type of the
+/// first argument; for insertelement (when \p ReVec is off), the inserted
+/// operand type. For compares, the default is to return
 /// the result type (i1); when \p LookThroughCmp is true, returns the type of
 /// the compared operands instead, which is needed for vector width
 /// calculations (the width is determined by the operand type, not the i1
@@ -84,6 +86,10 @@ unsigned
 getNumberOfPartsOrRegs(bool QueryNumParts, const TargetTransformInfo &TTI,
                        Type *VecTy, Type *ScalarTy, bool ReVec,
                        unsigned Limit = std::numeric_limits<unsigned>::max());
+
+/// Returns true if the type limit of the smax (\p IsMax) or smin lane \p V
+/// stays neutral after narrowing.
+bool isTypeLimitNeutral(const Value *V, bool IsMax, const DataLayout &DL);
 
 } // namespace llvm::slpvectorizer
 

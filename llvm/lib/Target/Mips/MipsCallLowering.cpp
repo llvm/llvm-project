@@ -308,6 +308,11 @@ bool MipsCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
                                             ArrayRef<ArrayRef<Register>> VRegs,
                                             FunctionLoweringInfo &FLI) const {
 
+  // GlobalISel has no soft-float support: it would select FPU instructions or
+  // fail to select. Fall back to SelectionDAG when allowed.
+  if (MIRBuilder.getMF().getSubtarget<MipsSubtarget>().useSoftFloat())
+    return false;
+
   // Quick exit if there aren't any args.
   if (F.arg_empty())
     return true;
@@ -420,6 +425,8 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   MachineInstrBuilder MIB = MIRBuilder.buildInstrNoInsert(
       Info.Callee.isReg() || IsCalleeGlobalPIC ? Mips::JALRPseudo : Mips::JAL);
   MIB.setOperandDead(0); // implicit-def $ra
+  if (Info.NoMerge)
+    MIB.setMIFlag(MachineInstr::MIFlag::NoMerge);
   MIB.addDef(Mips::SP, RegState::Implicit);
   if (IsCalleeGlobalPIC) {
     Register CalleeReg =
@@ -442,16 +449,10 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     splitToValueTypes(Arg, ArgInfos, DL, Info.CallConv);
 
   SmallVector<CCValAssign, 8> ArgLocs;
-  bool IsCalleeVarArg = false;
-  if (Info.Callee.isGlobal()) {
-    const Function *CF = static_cast<const Function *>(Info.Callee.getGlobal());
-    IsCalleeVarArg = CF->isVarArg();
-  }
 
   // FIXME: Should use MipsCCState::getSpecialCallingConvForCallee, but it
   // depends on looking directly at the call target.
-  MipsCCState CCInfo(Info.CallConv, IsCalleeVarArg, MF, ArgLocs,
-                     F.getContext());
+  MipsCCState CCInfo(Info.CallConv, Info.IsVarArg, MF, ArgLocs, F.getContext());
 
   CCInfo.AllocateStack(ABI.GetCalleeAllocdArgSizeInBytes(Info.CallConv),
                        Align(1));

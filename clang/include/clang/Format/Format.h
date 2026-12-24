@@ -2838,6 +2838,21 @@ struct FormatStyle {
   /// \version 19
   BreakTemplateDeclarationsStyle BreakTemplateDeclarations;
 
+  /// Keep the break keyword and the following case label on the same line.
+  ///
+  /// \code
+  ///    false:                       true:
+  ///    switch (n) {      vs.        switch (n) {
+  ///      case 1:                      case 1:
+  ///        foo();                       foo();
+  ///        break;                     break; case 2:
+  ///      case 2:                        bar();
+  ///        bar();                   }
+  ///    }
+  /// \endcode
+  /// \version 24
+  bool CompactCaseLabels;
+
   /// If `true`, consecutive namespace declarations will be on the same
   /// line. If `false`, each namespace is declared on a new line.
   /// \code
@@ -3181,32 +3196,48 @@ struct FormatStyle {
   /// \version 13
   std::vector<std::string> IfMacros;
 
-  /// Specify whether access modifiers should have their own indentation level.
-  ///
-  /// When `false`, access modifiers are indented (or outdented) relative to
-  /// the record members, respecting the `AccessModifierOffset`. Record
-  /// members are indented one level below the record.
-  /// When `true`, access modifiers get their own indentation level. As a
-  /// consequence, record members are always indented 2 levels below the record,
-  /// regardless of the access modifier presence. Value of the
-  /// `AccessModifierOffset` is ignored.
-  /// \code
-  ///    false:                                 true:
-  ///    class C {                      vs.     class C {
-  ///      class D {                                class D {
-  ///        void bar();                                void bar();
-  ///      protected:                                 protected:
-  ///        D();                                       D();
-  ///      };                                       };
-  ///    public:                                  public:
-  ///      C();                                     C();
-  ///    };                                     };
-  ///    void foo() {                           void foo() {
-  ///      return 1;                              return 1;
-  ///    }                                      }
-  /// \endcode
+  /// Modes for indenting access modifiers and record members.
+  enum IndentAccessModifierStyle : int8_t {
+    /// Use `AccessModifierOffset` for access modifiers and indent members one
+    /// level below the record.
+    /// \code
+    ///   struct S {
+    ///     int before;
+    ///
+    ///   public:
+    ///     int after;
+    ///   };
+    /// \endcode
+    IAMS_Never,
+    /// Give access modifiers their own indentation level and indent all
+    /// members two levels below the record. Value of the `AccessModifierOffset`
+    /// is ignored.
+    /// \code
+    ///   struct S {
+    ///       int before;
+    ///
+    ///     public:
+    ///       int after;
+    ///   };
+    /// \endcode
+    IAMS_Always,
+    /// In C, C++, and Objective-C, indent members one level until the first
+    /// explicit access modifier, then two levels. Other languages use the
+    /// `Always` behavior. Value of the `AccessModifierOffset` is ignored.
+    /// \code
+    ///   struct S {
+    ///     int before;
+    ///
+    ///     public:
+    ///       int after;
+    ///   };
+    /// \endcode
+    IAMS_AfterFirstAccessModifier,
+  };
+
+  /// Specify how access modifiers and record members are indented.
   /// \version 13
-  bool IndentAccessModifiers;
+  IndentAccessModifierStyle IndentAccessModifiers;
 
   /// Indent case label blocks one level from the case label.
   ///
@@ -3461,7 +3492,9 @@ struct FormatStyle {
 
   /// Insert braces after control statements (`if`, `else`, `for`, `do`,
   /// and `while`) in C++ unless the control statements are inside macro
-  /// definitions or the braces would enclose preprocessor directives.
+  /// definitions or a preprocessor directive separates a control statement
+  /// from its body. Braces may enclose preprocessor directives within a body
+  /// when the same closing-brace position is safe in every branch.
   /// \warning
   ///  Setting this option to `true` could lead to incorrect code formatting
   ///  due to clang-format's lack of complete semantic information. As such,
@@ -4030,7 +4063,17 @@ struct FormatStyle {
     ///      }
     ///    }
     /// \endcode
-    NI_All
+    NI_All,
+    /// Indent in Non-anonymous namespaces.
+    /// \code
+    ///    namespace out {
+    ///      int i;
+    ///      namespace {
+    ///      int i;
+    ///      }
+    ///    }
+    /// \endcode
+    NI_NonAnonymous,
   };
 
   /// The indentation used for namespaces.
@@ -6230,6 +6273,7 @@ struct FormatStyle {
            BreakStringLiterals == R.BreakStringLiterals &&
            BreakTemplateDeclarations == R.BreakTemplateDeclarations &&
            ColumnLimit == R.ColumnLimit && CommentPragmas == R.CommentPragmas &&
+           CompactCaseLabels == R.CompactCaseLabels &&
            CompactNamespaces == R.CompactNamespaces &&
            ConstructorInitializerIndentWidth ==
                R.ConstructorInitializerIndentWidth &&
@@ -6392,10 +6436,6 @@ struct FormatStyle {
   private:
     std::shared_ptr<MapType> Styles;
   };
-
-  static FormatStyleSet BuildStyleSetFromConfiguration(
-      const FormatStyle &MainStyle,
-      const std::vector<FormatStyle> &ConfigurationStyles);
 
 private:
   FormatStyleSet StyleSet;
@@ -6566,17 +6606,6 @@ tooling::Replacements fixNamespaceEndComments(const FormatStyle &Style,
                                               StringRef Code,
                                               ArrayRef<tooling::Range> Ranges,
                                               StringRef FileName = "<stdin>");
-
-/// Inserts or removes empty lines separating definition blocks including
-/// classes, structs, functions, namespaces, and enums in the given \p Ranges in
-/// \p Code.
-///
-/// Returns the `Replacements` that inserts or removes empty lines separating
-/// definition blocks in all \p Ranges in \p Code.
-tooling::Replacements separateDefinitionBlocks(const FormatStyle &Style,
-                                               StringRef Code,
-                                               ArrayRef<tooling::Range> Ranges,
-                                               StringRef FileName = "<stdin>");
 
 /// Sort consecutive using declarations in the given \p Ranges in
 /// \p Code.

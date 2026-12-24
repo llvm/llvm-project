@@ -75,14 +75,11 @@ void CIRGenFunction::emitSYCLKernelCaller(
 }
 
 static void setSYCLKernelAttributes(CIRGenFunction &cgf, cir::FuncOp fn) {
-  mlir::MLIRContext *ctx = &cgf.getMLIRContext();
   // SYCL 2020 device language restrictions require forward progress and
   // disallow recursion.
-  fn->setAttr(cir::CIRDialect::getNoRecurseAttrName(),
-              mlir::UnitAttr::get(ctx));
+  cir::setUnitAttr(fn, cir::UnitAttrKind::NoRecurse);
   if (cgf.checkIfFunctionMustProgress())
-    fn->setAttr(cir::CIRDialect::getMustProgressAttrName(),
-                mlir::UnitAttr::get(ctx));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::MustProgress);
 }
 
 void CIRGenModule::addSYCLModuleIdAttr(cir::FuncOp fn) {
@@ -91,7 +88,7 @@ void CIRGenModule::addSYCLModuleIdAttr(cir::FuncOp fn) {
   // file name. CIR stores that as the module's symbol name; fall back to the
   // main file name so the attribute is never empty, matching classic CodeGen.
   StringRef moduleId =
-      theModule.getSymName().value_or(codeGenOpts.MainFileName);
+      getModule().getSymName().value_or(codeGenOpts.MainFileName);
   fn->setAttr(cir::CIRDialect::getSYCLModuleIdAttrName(),
               mlir::StringAttr::get(&getMLIRContext(), moduleId));
 }
@@ -164,8 +161,5 @@ void CIRGenModule::emitSYCLKernelCaller(const FunctionDecl *kernelEntryPointFn,
   setDSOLocal(static_cast<mlir::Operation *>(funcOp));
 
   setNonAliasAttributes(GlobalDecl(), funcOp);
-  // CIR's setter takes a FunctionDecl; nullptr skips OutlinedFunctionDecl-
-  // derived attributes (e.g. inline hints), not yet handled.
-  assert(!cir::MissingFeatures::opFuncExtraAttrs());
-  setCIRFunctionAttributesForDefinition(/*fd=*/nullptr, funcOp);
+  setCIRFunctionAttributesForDefinition(outlinedFnDecl, funcOp);
 }

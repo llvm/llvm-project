@@ -30,12 +30,8 @@
 #include "llvm/ADT/SmallVector.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUPEEPHOLEOPTIMIZER
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 #define DEBUG_TYPE "xegpu-optimize-peephole"
 #define DBGS() (llvm::dbgs() << "[" DEBUG_TYPE "]: ")
@@ -121,9 +117,11 @@ tryOptimize(xegpu::TensorDescType tdescType,
   // Supported shape is the max transpose shape that can be supported by
   // hardware that is less than or equal to required shape.
   auto *blockLoadTarget =
-      dyn_cast<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+      dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
           targetuArch->getInstruction(
               xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
+  if (!blockLoadTarget)
+    return tdescType;
   auto maybeHWParams = blockLoadTarget->getBlockWidthHeightCount(
       newElemTy, /** has transform */ false, /** has transpose */ true);
   // If no HW params found, return the original type.
@@ -273,15 +271,9 @@ public:
   matchAndRewrite(xegpu::CreateNdDescOp createNdOp, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     auto tdescTy = createNdOp.getType();
-    // Get the target uArch info.
-    auto chipStr = xegpu::getChipStr(createNdOp);
-    // Check if the chip is supported.
-    assert(chipStr &&
-           (chipStr.value() == "pvc" || chipStr.value() == "bmg" ||
-            chipStr.value() == "cri") &&
-           "Expecting target chip to be pvc, bmg or cri for transpose "
-           "optimization.");
-    const auto *targetuArch = xegpu::uArch::getUArch(chipStr.value());
+    const auto *targetuArch = xegpu::getUArch(createNdOp);
+    if (!targetuArch)
+      return failure();
 
     auto convertType = tryOptimize(tdescTy, targetuArch);
     if (convertType == tdescTy)
@@ -331,12 +323,8 @@ public:
       // Compute base = aligned pointer + offset (in bytes).
       Value alignedPtr = memref::ExtractAlignedPointerAsIndexOp::create(
           rewriter, loc, meta.getBaseBuffer());
-      Value elemBytes = arith::ConstantIndexOp::create(
-          rewriter, loc, memrefType.getElementTypeBitWidth() / 8);
-      Value offsetBytes =
-          arith::MulIOp::create(rewriter, loc, meta.getOffset(), elemBytes);
-      Value baseIdx =
-          arith::AddIOp::create(rewriter, loc, alignedPtr, offsetBytes);
+      Value baseIdx = xegpu::addElemOffsetInBytes(rewriter, loc, alignedPtr,
+                                                  meta.getOffset(), memrefType);
       source = arith::IndexCastOp::create(rewriter, loc, rewriter.getI64Type(),
                                           baseIdx);
     }
@@ -467,7 +455,7 @@ public:
 /// reductions ordered based on layout to minimize cross-lane communication.
 class MultiRed2dOpPattern
     : public OpConversionPattern<vector::MultiDimReductionOp> {
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
   LogicalResult
   matchAndRewrite(vector::MultiDimReductionOp reductionOp, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
@@ -526,18 +514,20 @@ class MultiRed2dOpPattern
     accShape.erase(accShape.begin() + intraLaneDim);
     Type eTy = sourceVecType.getElementType();
     Value constNeutralVal = xegpu::createReductionNeutralValue(
-        rewriter, loc, VectorType::get(accShape, eTy), reductionOp.getKind());
+        rewriter, loc, VectorType::get(accShape, eTy), reductionOp.getKind(),
+        reductionOp.getFastmathAttr());
 
     Value intraLaneReduced = vector::MultiDimReductionOp::create(
         rewriter, loc, reductionOp.getKind(), reductionOp.getSource(),
-        constNeutralVal, ArrayRef<int64_t>(intraLaneDim));
+        constNeutralVal, ArrayRef<int64_t>(intraLaneDim),
+        reductionOp.getFastmath());
 
     // Adjust crossLaneDim after the first reduction.
     if (crossLaneDim > intraLaneDim)
       crossLaneDim -= 1;
     Value crossLaneReduced = vector::MultiDimReductionOp::create(
         rewriter, loc, reductionOp.getKind(), intraLaneReduced, acc,
-        ArrayRef<int64_t>(crossLaneDim));
+        ArrayRef<int64_t>(crossLaneDim), reductionOp.getFastmath());
     assert(crossLaneReduced.getType() == reductionOp.getResult().getType() &&
            "Type mismatch");
 
@@ -564,7 +554,7 @@ private:
                        xegpu::DistributeLayoutAttr layout) const {
     assert(layout.isForSubgroup() && "Must know the lane layout");
     assert(reductionDims.size() == 2 && "Expected 2D reduction");
-    int64_t intra, cross = -1;
+    int64_t intra = -1, cross = -1;
     xegpu::LayoutAttr layoutAttr = dyn_cast<xegpu::LayoutAttr>(layout);
     if (auto layoutSliceAttr = dyn_cast<xegpu::SliceAttr>(layout))
       layoutAttr =
@@ -604,19 +594,14 @@ struct XeGPUPeepHoleOptimizerPass final
     RewritePatternSet patterns(&context);
     ConversionTarget target(context);
 
-    // This pass is only meant for PVC, BMG or CRI targets. If unsupported
-    // target is found, exit early.
     bool isTargetSupported = false;
     getOperation()->walk([&](gpu::GPUFuncOp funcOp) {
-      auto chipStr = xegpu::getChipStr(funcOp);
-      if (chipStr && (chipStr.value() == "pvc" || chipStr.value() == "bmg" ||
-                      chipStr.value() == "cri"))
+      if (xegpu::getUArch(funcOp))
         isTargetSupported = true;
     });
 
     if (!isTargetSupported) {
-      DBGS() << "XeGPUPeepHoleOptimizerPass only supports PVC, BMG targets."
-             << "\n";
+      DBGS() << "XeGPUPeepHoleOptimizerPass: no supported target uArch.\n";
       return;
     }
 
@@ -632,6 +617,10 @@ struct XeGPUPeepHoleOptimizerPass final
       }
     }
 
+    // Do not convert modules without a supported uArch.
+    target.addLegalOp<gpu::GPUModuleOp>();
+    target.markOpRecursivelyLegal<gpu::GPUModuleOp>(
+        [](Operation *op) { return !xegpu::getUArch(op); });
     // CreateNdDescOp and LoadNdOp with optimizable tensor desc types must be
     // converted.
     target.addDynamicallyLegalOp<xegpu::CreateNdDescOp>(

@@ -8,37 +8,37 @@ define void @sqr_i256(ptr %out, ptr %in) nounwind {
 ; X64:       # %bb.0:
 ; X64-NEXT:    pushq %rbx
 ; X64-NEXT:    movq (%rsi), %rcx
-; X64-NEXT:    movq 8(%rsi), %r9
+; X64-NEXT:    movq 8(%rsi), %r8
 ; X64-NEXT:    movq 16(%rsi), %r11
 ; X64-NEXT:    movq %rcx, %rax
 ; X64-NEXT:    mulq %r11
-; X64-NEXT:    movq %rax, %r10
+; X64-NEXT:    movq %rax, %r9
 ; X64-NEXT:    movq 24(%rsi), %rbx
 ; X64-NEXT:    imulq %rcx, %rbx
 ; X64-NEXT:    addq %rdx, %rbx
-; X64-NEXT:    imulq %r9, %r11
+; X64-NEXT:    imulq %r8, %r11
 ; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %r9
-; X64-NEXT:    movq %rax, %r8
-; X64-NEXT:    movq %rdx, %rsi
-; X64-NEXT:    addq %r10, %rsi
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rax, %rsi
+; X64-NEXT:    movq %rdx, %r10
+; X64-NEXT:    addq %r9, %r10
 ; X64-NEXT:    adcq %rbx, %r11
-; X64-NEXT:    shldq $1, %rsi, %r11
-; X64-NEXT:    shldq $1, %rax, %rsi
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %r9
-; X64-NEXT:    movq %rdx, %r9
-; X64-NEXT:    movq %rax, %r10
+; X64-NEXT:    shldq $1, %r10, %r11
+; X64-NEXT:    shldq $1, %rax, %r10
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, %r8
+; X64-NEXT:    movq %rax, %r9
 ; X64-NEXT:    movq %rcx, %rax
 ; X64-NEXT:    mulq %rcx
-; X64-NEXT:    addq %r8, %r8
-; X64-NEXT:    addq %rdx, %r8
-; X64-NEXT:    adcq %rsi, %r10
-; X64-NEXT:    adcq %r11, %r9
+; X64-NEXT:    addq %rsi, %rsi
+; X64-NEXT:    addq %rdx, %rsi
+; X64-NEXT:    adcq %r10, %r9
+; X64-NEXT:    adcq %r11, %r8
 ; X64-NEXT:    movq %rax, (%rdi)
-; X64-NEXT:    movq %r8, 8(%rdi)
-; X64-NEXT:    movq %r10, 16(%rdi)
-; X64-NEXT:    movq %r9, 24(%rdi)
+; X64-NEXT:    movq %rsi, 8(%rdi)
+; X64-NEXT:    movq %r9, 16(%rdi)
+; X64-NEXT:    movq %r8, 24(%rdi)
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    retq
 ;
@@ -88,82 +88,81 @@ define void @sqr_i512_zext_i256(ptr %out, ptr %in) nounwind {
 ; X64-NEXT:    pushq %r13
 ; X64-NEXT:    pushq %r12
 ; X64-NEXT:    pushq %rbx
-; X64-NEXT:    movq 16(%rsi), %r9
-; X64-NEXT:    movq (%rsi), %r12
-; X64-NEXT:    movq 8(%rsi), %rax
-; X64-NEXT:    movq 24(%rsi), %rbx
-; X64-NEXT:    movq %rax, %r11
-; X64-NEXT:    mulq %rbx
-; X64-NEXT:    movq %rdx, %r13
-; X64-NEXT:    movq %rax, %rsi
-; X64-NEXT:    movq %r12, %rax
-; X64-NEXT:    mulq %r9
-; X64-NEXT:    movq %rdx, %r8
+; X64-NEXT:    movq 16(%rsi), %r8
+; X64-NEXT:    movq (%rsi), %rbx
+; X64-NEXT:    movq 8(%rsi), %r13
+; X64-NEXT:    movq 24(%rsi), %r11
+; X64-NEXT:    movq %r13, %rax
+; X64-NEXT:    mulq %r11
+; X64-NEXT:    movq %rdx, %rsi
+; X64-NEXT:    movq %rax, %r9
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, %r10
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r12, %rax
-; X64-NEXT:    movq %r12, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    mulq %rbx
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    movq %rbx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    mulq %r11
 ; X64-NEXT:    movq %rdx, %rbp
 ; X64-NEXT:    movq %rax, %rcx
-; X64-NEXT:    addq %r8, %rcx
-; X64-NEXT:    adcq %rsi, %rbp
-; X64-NEXT:    adcq $0, %r13
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %rbx
-; X64-NEXT:    movq %rdx, %r8
+; X64-NEXT:    addq %r10, %rcx
+; X64-NEXT:    adcq %r9, %rbp
+; X64-NEXT:    adcq $0, %rsi
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %r11
+; X64-NEXT:    movq %rdx, %r9
 ; X64-NEXT:    movq %rax, %r10
-; X64-NEXT:    movq %r11, %rsi
-; X64-NEXT:    movq %r11, %rax
-; X64-NEXT:    mulq %r9
+; X64-NEXT:    movq %r13, %rax
+; X64-NEXT:    mulq %r8
 ; X64-NEXT:    movq %rdx, %r14
 ; X64-NEXT:    movq %rax, %r15
-; X64-NEXT:    movq %r12, %rax
-; X64-NEXT:    mulq %r11
-; X64-NEXT:    movq %rax, %r11
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    mulq %r13
+; X64-NEXT:    movq %rax, %rbx
 ; X64-NEXT:    movq %rdx, %r12
 ; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
 ; X64-NEXT:    adcq %rcx, %r15
 ; X64-NEXT:    adcq %rbp, %r14
-; X64-NEXT:    adcq %r13, %r10
-; X64-NEXT:    adcq $0, %r8
-; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    adcq %rsi, %r10
+; X64-NEXT:    adcq $0, %r9
+; X64-NEXT:    movq %r9, %rax
 ; X64-NEXT:    shldq $1, %r10, %rax
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    shldq $1, %r14, %r10
-; X64-NEXT:    shrq $63, %r8
+; X64-NEXT:    shrq $63, %r9
 ; X64-NEXT:    shldq $1, %r15, %r14
 ; X64-NEXT:    shldq $1, %r12, %r15
-; X64-NEXT:    shldq $1, %r11, %r12
-; X64-NEXT:    movq %rbx, %rax
-; X64-NEXT:    mulq %rbx
-; X64-NEXT:    movq %rdx, %rbx
-; X64-NEXT:    movq %rax, %r13
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %r9
-; X64-NEXT:    movq %rdx, %r9
-; X64-NEXT:    movq %rax, %rbp
-; X64-NEXT:    movq %rsi, %rax
-; X64-NEXT:    mulq %rax
+; X64-NEXT:    shldq $1, %rbx, %r12
+; X64-NEXT:    movq %r11, %rax
+; X64-NEXT:    mulq %r11
 ; X64-NEXT:    movq %rdx, %rcx
 ; X64-NEXT:    movq %rax, %rsi
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, %r8
+; X64-NEXT:    movq %rax, %r11
+; X64-NEXT:    movq %r13, %rax
+; X64-NEXT:    mulq %r13
+; X64-NEXT:    movq %rdx, %r13
+; X64-NEXT:    movq %rax, %rbp
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    mulq %rax
-; X64-NEXT:    addq %r11, %r11
-; X64-NEXT:    addq %rdx, %r11
-; X64-NEXT:    adcq %r12, %rsi
-; X64-NEXT:    adcq %r15, %rcx
-; X64-NEXT:    adcq %r14, %rbp
-; X64-NEXT:    adcq %r10, %r9
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
-; X64-NEXT:    adcq %r8, %rbx
+; X64-NEXT:    addq %rbx, %rbx
+; X64-NEXT:    addq %rdx, %rbx
+; X64-NEXT:    adcq %r12, %rbp
+; X64-NEXT:    adcq %r15, %r13
+; X64-NEXT:    adcq %r14, %r11
+; X64-NEXT:    adcq %r10, %r8
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Folded Reload
+; X64-NEXT:    adcq %r9, %rcx
 ; X64-NEXT:    movq %rax, (%rdi)
-; X64-NEXT:    movq %r11, 8(%rdi)
-; X64-NEXT:    movq %rsi, 16(%rdi)
-; X64-NEXT:    movq %rcx, 24(%rdi)
-; X64-NEXT:    movq %rbp, 32(%rdi)
-; X64-NEXT:    movq %r9, 40(%rdi)
-; X64-NEXT:    movq %r13, 48(%rdi)
-; X64-NEXT:    movq %rbx, 56(%rdi)
+; X64-NEXT:    movq %rbx, 8(%rdi)
+; X64-NEXT:    movq %rbp, 16(%rdi)
+; X64-NEXT:    movq %r13, 24(%rdi)
+; X64-NEXT:    movq %r11, 32(%rdi)
+; X64-NEXT:    movq %r8, 40(%rdi)
+; X64-NEXT:    movq %rsi, 48(%rdi)
+; X64-NEXT:    movq %rcx, 56(%rdi)
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r12
 ; X64-NEXT:    popq %r13
@@ -182,61 +181,62 @@ define void @sqr_i512_zext_i256(ptr %out, ptr %in) nounwind {
 ; BMI2-NEXT:    pushq %rbx
 ; BMI2-NEXT:    movq 16(%rsi), %rcx
 ; BMI2-NEXT:    movq (%rsi), %rax
-; BMI2-NEXT:    movq 8(%rsi), %r9
-; BMI2-NEXT:    movq 24(%rsi), %r8
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %r8, %rsi, %r12
-; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %rcx, %rdx, %r10
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %r8, %rbp, %r13
-; BMI2-NEXT:    addq %r10, %rbp
-; BMI2-NEXT:    adcq %rsi, %r13
-; BMI2-NEXT:    adcq $0, %r12
-; BMI2-NEXT:    movq %rcx, %rdx
-; BMI2-NEXT:    mulxq %r8, %r11, %rsi
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %rcx, %r14, %rbx
-; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %r9, %r10, %r15
-; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq %rbp, %r14
-; BMI2-NEXT:    adcq %r13, %rbx
-; BMI2-NEXT:    adcq %r12, %r11
-; BMI2-NEXT:    adcq $0, %rsi
-; BMI2-NEXT:    movq %rsi, %rdx
-; BMI2-NEXT:    shldq $1, %r11, %rdx
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    shldq $1, %rbx, %r11
-; BMI2-NEXT:    shrq $63, %rsi
-; BMI2-NEXT:    shldq $1, %r14, %rbx
-; BMI2-NEXT:    shldq $1, %r15, %r14
-; BMI2-NEXT:    shldq $1, %r10, %r15
+; BMI2-NEXT:    movq 8(%rsi), %r8
+; BMI2-NEXT:    movq 24(%rsi), %rsi
 ; BMI2-NEXT:    movq %r8, %rdx
-; BMI2-NEXT:    mulxq %r8, %r8, %r13
+; BMI2-NEXT:    mulxq %rsi, %r9, %r10
+; BMI2-NEXT:    movq %rax, %rdx
+; BMI2-NEXT:    mulxq %rcx, %rdx, %r11
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rax, %rdx
+; BMI2-NEXT:    mulxq %rsi, %r14, %r15
+; BMI2-NEXT:    addq %r11, %r14
+; BMI2-NEXT:    adcq %r9, %r15
+; BMI2-NEXT:    adcq $0, %r10
 ; BMI2-NEXT:    movq %rcx, %rdx
-; BMI2-NEXT:    mulxq %rcx, %rcx, %rbp
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %r9, %r9, %r12
+; BMI2-NEXT:    mulxq %rsi, %r11, %r9
+; BMI2-NEXT:    movq %r8, %rdx
+; BMI2-NEXT:    mulxq %rcx, %r13, %r12
+; BMI2-NEXT:    movq %rax, %rdx
+; BMI2-NEXT:    mulxq %r8, %rbx, %rbp
+; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Folded Reload
+; BMI2-NEXT:    adcq %r14, %r13
+; BMI2-NEXT:    adcq %r15, %r12
+; BMI2-NEXT:    adcq %r10, %r11
+; BMI2-NEXT:    adcq $0, %r9
+; BMI2-NEXT:    movq %r9, %r10
+; BMI2-NEXT:    shldq $1, %r11, %r10
+; BMI2-NEXT:    shldq $1, %r12, %r11
+; BMI2-NEXT:    shrq $63, %r9
+; BMI2-NEXT:    shldq $1, %r13, %r12
+; BMI2-NEXT:    shldq $1, %rbp, %r13
+; BMI2-NEXT:    shldq $1, %rbx, %rbp
+; BMI2-NEXT:    movq %rsi, %rdx
+; BMI2-NEXT:    mulxq %rsi, %rsi, %rdx
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rcx, %rdx
+; BMI2-NEXT:    mulxq %rcx, %rcx, %r15
+; BMI2-NEXT:    movq %r8, %rdx
+; BMI2-NEXT:    mulxq %r8, %r8, %r14
 ; BMI2-NEXT:    movq %rax, %rdx
 ; BMI2-NEXT:    mulxq %rax, %rdx, %rax
-; BMI2-NEXT:    addq %r10, %r10
-; BMI2-NEXT:    addq %rax, %r10
-; BMI2-NEXT:    adcq %r15, %r9
-; BMI2-NEXT:    adcq %r14, %r12
-; BMI2-NEXT:    adcq %rbx, %rcx
-; BMI2-NEXT:    adcq %r11, %rbp
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq %rsi, %r13
+; BMI2-NEXT:    addq %rbx, %rbx
+; BMI2-NEXT:    addq %rax, %rbx
+; BMI2-NEXT:    adcq %rbp, %r8
+; BMI2-NEXT:    adcq %r13, %r14
+; BMI2-NEXT:    adcq %r12, %rcx
+; BMI2-NEXT:    adcq %r11, %r15
+; BMI2-NEXT:    adcq %r10, %rsi
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; BMI2-NEXT:    adcq %r9, %rax
 ; BMI2-NEXT:    movq %rdx, (%rdi)
-; BMI2-NEXT:    movq %r10, 8(%rdi)
-; BMI2-NEXT:    movq %r9, 16(%rdi)
-; BMI2-NEXT:    movq %r12, 24(%rdi)
+; BMI2-NEXT:    movq %rbx, 8(%rdi)
+; BMI2-NEXT:    movq %r8, 16(%rdi)
+; BMI2-NEXT:    movq %r14, 24(%rdi)
 ; BMI2-NEXT:    movq %rcx, 32(%rdi)
-; BMI2-NEXT:    movq %rbp, 40(%rdi)
-; BMI2-NEXT:    movq %r8, 48(%rdi)
-; BMI2-NEXT:    movq %r13, 56(%rdi)
+; BMI2-NEXT:    movq %r15, 40(%rdi)
+; BMI2-NEXT:    movq %rsi, 48(%rdi)
+; BMI2-NEXT:    movq %rax, 56(%rdi)
 ; BMI2-NEXT:    popq %rbx
 ; BMI2-NEXT:    popq %r12
 ; BMI2-NEXT:    popq %r13
@@ -261,185 +261,186 @@ define void @sqr_i768_zext_i384(ptr %out, ptr %in) nounwind {
 ; X64-NEXT:    pushq %r13
 ; X64-NEXT:    pushq %r12
 ; X64-NEXT:    pushq %rbx
-; X64-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    movq 24(%rsi), %r12
-; X64-NEXT:    movq 16(%rsi), %r13
-; X64-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq 32(%rsi), %r15
-; X64-NEXT:    movq (%rsi), %r14
-; X64-NEXT:    movq 8(%rsi), %r9
-; X64-NEXT:    movq 40(%rsi), %rdi
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %rdi
-; X64-NEXT:    movq %rdx, %r10
+; X64-NEXT:    movq 16(%rsi), %r11
+; X64-NEXT:    movq 32(%rsi), %r9
+; X64-NEXT:    movq (%rsi), %r13
+; X64-NEXT:    movq 8(%rsi), %r15
+; X64-NEXT:    movq 40(%rsi), %r14
+; X64-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r15, %rax
+; X64-NEXT:    movq %r15, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    mulq %r14
+; X64-NEXT:    movq %rdx, %r8
 ; X64-NEXT:    movq %rax, %rcx
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    mulq %r15
+; X64-NEXT:    movq %r13, %rax
+; X64-NEXT:    mulq %r9
 ; X64-NEXT:    movq %rdx, %rsi
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    mulq %rdi
-; X64-NEXT:    movq %rdx, %r11
+; X64-NEXT:    movq %r13, %rax
+; X64-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    mulq %r14
+; X64-NEXT:    movq %rdx, %r10
 ; X64-NEXT:    movq %rax, %rbx
 ; X64-NEXT:    addq %rsi, %rbx
-; X64-NEXT:    adcq %rcx, %r11
-; X64-NEXT:    adcq $0, %r10
-; X64-NEXT:    movq %r13, %rax
-; X64-NEXT:    mulq %rdi
-; X64-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rdx, %r13
-; X64-NEXT:    movq %rax, %rbp
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    movq %r9, %rcx
+; X64-NEXT:    adcq %rcx, %r10
+; X64-NEXT:    adcq $0, %r8
+; X64-NEXT:    movq %r11, %rax
+; X64-NEXT:    mulq %r14
+; X64-NEXT:    movq %rdx, %rcx
+; X64-NEXT:    movq %rax, %rsi
+; X64-NEXT:    movq %r15, %rax
+; X64-NEXT:    mulq %r9
 ; X64-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    mulq %r15
-; X64-NEXT:    movq %r15, %rsi
-; X64-NEXT:    movq %r15, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rdx, %r8
-; X64-NEXT:    movq %rax, %r9
-; X64-NEXT:    movq %r14, %rax
+; X64-NEXT:    movq %rdx, %r14
+; X64-NEXT:    movq %rax, %r15
+; X64-NEXT:    movq %r13, %rax
 ; X64-NEXT:    mulq %r12
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rdx, %r14
-; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Folded Reload
-; X64-NEXT:    adcq %rbx, %r9
-; X64-NEXT:    adcq %r11, %r8
-; X64-NEXT:    adcq %r10, %rbp
-; X64-NEXT:    movq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    adcq $0, %r13
-; X64-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %rdx, %r13
+; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
+; X64-NEXT:    adcq %rbx, %r15
+; X64-NEXT:    adcq %r10, %r14
+; X64-NEXT:    adcq %r8, %rsi
+; X64-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    adcq $0, %rcx
+; X64-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    movq %r12, %rax
-; X64-NEXT:    movq %r12, %r13
-; X64-NEXT:    mulq %rdi
-; X64-NEXT:    movq %rdx, %r12
-; X64-NEXT:    movq %rax, %r15
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, %rbp
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r11, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r11, %rax
+; X64-NEXT:    mulq %r9
+; X64-NEXT:    movq %rdx, %r9
+; X64-NEXT:    movq %rax, %rcx
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; X64-NEXT:    mulq %r12
+; X64-NEXT:    movq %rdx, %rsi
+; X64-NEXT:    movq %rax, %r10
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Reload
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    mulq %r11
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %rdx, %r11
+; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r11 # 8-byte Folded Reload
+; X64-NEXT:    adcq %r13, %r10
+; X64-NEXT:    adcq %r15, %rsi
+; X64-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    adcq %r14, %rcx
+; X64-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Folded Reload
+; X64-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Reload
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Folded Reload
+; X64-NEXT:    adcq $0, %rbp
+; X64-NEXT:    movq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; X64-NEXT:    movq %rcx, %rax
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r12, %r8
+; X64-NEXT:    movq %r12, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r12, %rax
+; X64-NEXT:    mulq %rcx
+; X64-NEXT:    movq %rdx, %r15
+; X64-NEXT:    movq %rax, %r12
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
+; X64-NEXT:    movq %rsi, %rax
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, %r13
+; X64-NEXT:    movq %rax, %rcx
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Reload
 ; X64-NEXT:    movq %rbp, %rax
 ; X64-NEXT:    mulq %rsi
-; X64-NEXT:    movq %rdx, %r11
-; X64-NEXT:    movq %rax, %rsi
-; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %r13
-; X64-NEXT:    movq %rdx, %rcx
-; X64-NEXT:    movq %rax, %r10
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Reload
-; X64-NEXT:    movq %rdi, %rax
-; X64-NEXT:    mulq %rbp
-; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rdx, %rbx
-; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Folded Reload
-; X64-NEXT:    adcq %r14, %r10
-; X64-NEXT:    adcq %r9, %rcx
-; X64-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    adcq %r8, %rsi
-; X64-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r11 # 8-byte Folded Reload
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
-; X64-NEXT:    movq %r15, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    adcq $0, %r12
-; X64-NEXT:    movq %r12, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Reload
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    mulq {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Reload
-; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r13, %rax
-; X64-NEXT:    mulq %r14
-; X64-NEXT:    movq %rdx, %r15
-; X64-NEXT:    movq %rax, %r12
-; X64-NEXT:    movq %rbp, %rsi
-; X64-NEXT:    movq %rbp, %rax
-; X64-NEXT:    mulq %r13
-; X64-NEXT:    movq %rdx, %rbp
-; X64-NEXT:    movq %rax, %rcx
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %rsi
 ; X64-NEXT:    movq %rdx, %rsi
 ; X64-NEXT:    movq %rax, %r8
-; X64-NEXT:    movq %rdi, %rax
-; X64-NEXT:    mulq %r9
-; X64-NEXT:    movq %rax, %r13
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    mulq %rbp
+; X64-NEXT:    movq %rbp, %rbx
+; X64-NEXT:    movq %rax, %rbp
 ; X64-NEXT:    movq %rdx, %r9
 ; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Folded Reload
-; X64-NEXT:    adcq %rbx, %r8
+; X64-NEXT:    adcq %r11, %r8
 ; X64-NEXT:    adcq %r10, %rsi
 ; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Folded Reload
-; X64-NEXT:    adcq %r11, %r12
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
+; X64-NEXT:    adcq %r14, %r15
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
 ; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Folded Reload
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    adcq $0, %rax
-; X64-NEXT:    movq %rax, %rdi
-; X64-NEXT:    shldq $1, %rdx, %rdi
-; X64-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %rax, %r10
+; X64-NEXT:    shldq $1, %rdx, %r10
+; X64-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    shldq $1, %r15, %rdx
 ; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    shldq $1, %r12, %r15
-; X64-NEXT:    shldq $1, %rbp, %r12
+; X64-NEXT:    shldq $1, %r13, %r12
 ; X64-NEXT:    shrq $63, %rax
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    shldq $1, %rcx, %rbp
+; X64-NEXT:    shldq $1, %rcx, %r13
 ; X64-NEXT:    shldq $1, %rsi, %rcx
 ; X64-NEXT:    shldq $1, %r8, %rsi
 ; X64-NEXT:    shldq $1, %r9, %r8
-; X64-NEXT:    shldq $1, %r13, %r9
+; X64-NEXT:    shldq $1, %rbp, %r9
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    mulq %rax
 ; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    mulq %r14
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; X64-NEXT:    mulq %rax
 ; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    mulq %rax
 ; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rax, %rbx
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; X64-NEXT:    mulq %rax
-; X64-NEXT:    movq %rdx, %r11
-; X64-NEXT:    movq %rax, %r14
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    mulq %rax
 ; X64-NEXT:    movq %rdx, %r10
-; X64-NEXT:    movq %rax, %rdi
+; X64-NEXT:    movq %rax, %r11
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    mulq %rbx
+; X64-NEXT:    movq %rdx, %rbx
+; X64-NEXT:    movq %rax, %r14
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    mulq %rax
-; X64-NEXT:    addq %r13, %r13
-; X64-NEXT:    addq %rdx, %r13
-; X64-NEXT:    adcq %r9, %rdi
-; X64-NEXT:    adcq %r8, %r10
-; X64-NEXT:    adcq %rsi, %r14
-; X64-NEXT:    adcq %rcx, %r11
-; X64-NEXT:    adcq %rbp, %rbx
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Reload
-; X64-NEXT:    adcq %r12, %rbp
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    addq %rbp, %rbp
+; X64-NEXT:    addq %rdx, %rbp
+; X64-NEXT:    adcq %r9, %r14
+; X64-NEXT:    adcq %r8, %rbx
+; X64-NEXT:    adcq %rsi, %r11
+; X64-NEXT:    adcq %rcx, %r10
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; X64-NEXT:    adcq %r13, %rax
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
-; X64-NEXT:    adcq %r15, %r9
+; X64-NEXT:    adcq %r12, %r9
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Folded Reload
+; X64-NEXT:    adcq %r15, %r8
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
 ; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Folded Reload
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
 ; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Folded Reload
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
-; X64-NEXT:    movq %rax, (%rcx)
-; X64-NEXT:    movq %r13, 8(%rcx)
-; X64-NEXT:    movq %rdi, 16(%rcx)
-; X64-NEXT:    movq %r10, 24(%rcx)
-; X64-NEXT:    movq %r14, 32(%rcx)
-; X64-NEXT:    movq %r11, 40(%rcx)
-; X64-NEXT:    movq %rbx, 48(%rcx)
-; X64-NEXT:    movq %rbp, 56(%rcx)
-; X64-NEXT:    movq %r9, 64(%rcx)
-; X64-NEXT:    movq %r8, 72(%rcx)
-; X64-NEXT:    movq %rsi, 80(%rcx)
-; X64-NEXT:    movq %rdx, 88(%rcx)
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Reload
+; X64-NEXT:    movq %r15, (%rdi)
+; X64-NEXT:    movq %rbp, 8(%rdi)
+; X64-NEXT:    movq %r14, 16(%rdi)
+; X64-NEXT:    movq %rbx, 24(%rdi)
+; X64-NEXT:    movq %r11, 32(%rdi)
+; X64-NEXT:    movq %r10, 40(%rdi)
+; X64-NEXT:    movq %rax, 48(%rdi)
+; X64-NEXT:    movq %r9, 56(%rdi)
+; X64-NEXT:    movq %r8, 64(%rdi)
+; X64-NEXT:    movq %rsi, 72(%rdi)
+; X64-NEXT:    movq %rdx, 80(%rdi)
+; X64-NEXT:    movq %rcx, 88(%rdi)
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r12
 ; X64-NEXT:    popq %r13
@@ -456,152 +457,151 @@ define void @sqr_i768_zext_i384(ptr %out, ptr %in) nounwind {
 ; BMI2-NEXT:    pushq %r13
 ; BMI2-NEXT:    pushq %r12
 ; BMI2-NEXT:    pushq %rbx
-; BMI2-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq 24(%rsi), %r10
-; BMI2-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq 16(%rsi), %r13
-; BMI2-NEXT:    movq 32(%rsi), %rbp
-; BMI2-NEXT:    movq (%rsi), %r15
-; BMI2-NEXT:    movq 8(%rsi), %rbx
-; BMI2-NEXT:    movq 40(%rsi), %r8
-; BMI2-NEXT:    movq %rbx, %rdx
-; BMI2-NEXT:    movq %rbx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    mulxq %r8, %rax, %rsi
-; BMI2-NEXT:    movq %r15, %rdx
-; BMI2-NEXT:    mulxq %rbp, %rdx, %rcx
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %r15, %rdx
-; BMI2-NEXT:    mulxq %r8, %r9, %r11
-; BMI2-NEXT:    addq %rcx, %r9
-; BMI2-NEXT:    adcq %rax, %r11
-; BMI2-NEXT:    adcq $0, %rsi
-; BMI2-NEXT:    movq %r13, %rdx
-; BMI2-NEXT:    mulxq %r8, %rcx, %rax
-; BMI2-NEXT:    movq %rbx, %rdx
-; BMI2-NEXT:    mulxq %rbp, %rbx, %r14
+; BMI2-NEXT:    movq 24(%rsi), %rbp
+; BMI2-NEXT:    movq 16(%rsi), %r11
+; BMI2-NEXT:    movq %r11, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq 32(%rsi), %r8
+; BMI2-NEXT:    movq (%rsi), %r9
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq 8(%rsi), %r15
+; BMI2-NEXT:    movq 40(%rsi), %r10
 ; BMI2-NEXT:    movq %r15, %rdx
 ; BMI2-NEXT:    movq %r15, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    mulxq %r10, %rdi, %r12
-; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq %r9, %rbx
-; BMI2-NEXT:    adcq %r11, %r14
-; BMI2-NEXT:    adcq %rsi, %rcx
-; BMI2-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    adcq $0, %rax
-; BMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %r10, %rdx
-; BMI2-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    mulxq %r8, %rdx, %r9
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %r13, %rdx
-; BMI2-NEXT:    mulxq %rbp, %rsi, %rcx
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %r10, %rax, %r11
+; BMI2-NEXT:    mulxq %r10, %rax, %rcx
+; BMI2-NEXT:    movq %r9, %rdx
+; BMI2-NEXT:    mulxq %r8, %r13, %rsi
+; BMI2-NEXT:    mulxq %r10, %rbx, %r14
+; BMI2-NEXT:    addq %rsi, %rbx
+; BMI2-NEXT:    adcq %rax, %r14
+; BMI2-NEXT:    adcq $0, %rcx
+; BMI2-NEXT:    movq %r11, %rdx
+; BMI2-NEXT:    mulxq %r10, %rax, %rsi
 ; BMI2-NEXT:    movq %r15, %rdx
-; BMI2-NEXT:    mulxq %r13, %rdx, %r10
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    addq %rdi, %r10
-; BMI2-NEXT:    adcq %r12, %rax
-; BMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    adcq %rbx, %r11
-; BMI2-NEXT:    adcq %r14, %rsi
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
-; BMI2-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; BMI2-NEXT:    adcq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Spill
-; BMI2-NEXT:    adcq $0, %r9
-; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %rbp, %rdx
-; BMI2-NEXT:    mulxq %r8, %rbx, %rax
-; BMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
+; BMI2-NEXT:    mulxq %r8, %r15, %r12
+; BMI2-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %rbp, %r12, %r15
-; BMI2-NEXT:    movq %r13, %rax
-; BMI2-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %r13, %rdx
-; BMI2-NEXT:    mulxq %r9, %rbp, %r13
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %rax, %rcx, %rdi
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %r9, %r14, %r8
-; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq %r10, %rcx
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Folded Reload
-; BMI2-NEXT:    adcq %r11, %rbp
-; BMI2-NEXT:    adcq %rsi, %r13
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Folded Reload
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    adcq $0, %rdx
-; BMI2-NEXT:    movq %rdx, %rsi
-; BMI2-NEXT:    shldq $1, %rbx, %rsi
-; BMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    shldq $1, %r15, %rbx
-; BMI2-NEXT:    shldq $1, %r12, %r15
-; BMI2-NEXT:    shldq $1, %r13, %r12
-; BMI2-NEXT:    shrq $63, %rdx
+; BMI2-NEXT:    movq %rbp, %r11
+; BMI2-NEXT:    mulxq %rbp, %rdx, %rbp
 ; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    shldq $1, %rbp, %r13
-; BMI2-NEXT:    shldq $1, %rdi, %rbp
-; BMI2-NEXT:    shldq $1, %rcx, %rdi
-; BMI2-NEXT:    shldq $1, %r8, %rcx
-; BMI2-NEXT:    shldq $1, %r14, %r8
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %rdx, %rsi, %rdx
-; BMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %rdx, %rsi, %rdx
-; BMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %rdx, %rdx, %rax
-; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    addq %r13, %rbp
+; BMI2-NEXT:    adcq %rbx, %r15
+; BMI2-NEXT:    adcq %r14, %r12
+; BMI2-NEXT:    adcq %rcx, %rax
 ; BMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    adcq $0, %rsi
+; BMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %r11, %rdx
+; BMI2-NEXT:    mulxq %r10, %r14, %rbx
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; BMI2-NEXT:    movq %rcx, %rdx
+; BMI2-NEXT:    mulxq %r8, %r13, %r8
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %rdx, %r11, %rax
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %r9, %r9, %rsi
+; BMI2-NEXT:    mulxq %r11, %rax, %rsi
+; BMI2-NEXT:    movq %r11, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
-; BMI2-NEXT:    mulxq %rdx, %r10, %rdx
-; BMI2-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    addq %r14, %r14
-; BMI2-NEXT:    addq %rdx, %r14
-; BMI2-NEXT:    adcq %r8, %r9
-; BMI2-NEXT:    adcq %rcx, %rsi
-; BMI2-NEXT:    adcq %rdi, %r11
+; BMI2-NEXT:    mulxq %rcx, %rdx, %r9
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Folded Reload
 ; BMI2-NEXT:    adcq %rbp, %rax
-; BMI2-NEXT:    movq %rax, %rdi
+; BMI2-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    adcq %r15, %rsi
+; BMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    adcq %r12, %r13
+; BMI2-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Folded Reload
+; BMI2-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Folded Reload
+; BMI2-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    adcq $0, %rbx
+; BMI2-NEXT:    movq %rbx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Reload
+; BMI2-NEXT:    movq %r13, %rdx
+; BMI2-NEXT:    mulxq %r10, %rbx, %rsi
+; BMI2-NEXT:    movq %r11, %rdx
+; BMI2-NEXT:    mulxq %r13, %r15, %r14
+; BMI2-NEXT:    movq %rcx, %rdx
+; BMI2-NEXT:    mulxq %r11, %rbp, %r13
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r11 # 8-byte Reload
+; BMI2-NEXT:    movq %r11, %rdx
+; BMI2-NEXT:    mulxq %rcx, %rcx, %rax
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; BMI2-NEXT:    mulxq %r11, %r12, %r8
+; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Folded Reload
+; BMI2-NEXT:    adcq %r9, %rcx
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Folded Reload
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Folded Reload
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Folded Reload
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Folded Reload
+; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Folded Reload
+; BMI2-NEXT:    adcq $0, %rsi
+; BMI2-NEXT:    movq %rsi, %rdx
+; BMI2-NEXT:    shldq $1, %rbx, %rdx
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    shldq $1, %r14, %rbx
+; BMI2-NEXT:    shldq $1, %r15, %r14
+; BMI2-NEXT:    shldq $1, %r13, %r15
+; BMI2-NEXT:    shrq $63, %rsi
+; BMI2-NEXT:    shldq $1, %rbp, %r13
+; BMI2-NEXT:    shldq $1, %rax, %rbp
+; BMI2-NEXT:    shldq $1, %rcx, %rax
+; BMI2-NEXT:    shldq $1, %r8, %rcx
+; BMI2-NEXT:    shldq $1, %r12, %r8
+; BMI2-NEXT:    movq %r10, %rdx
+; BMI2-NEXT:    mulxq %r10, %r9, %rdx
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; BMI2-NEXT:    mulxq %rdx, %r9, %rdx
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; BMI2-NEXT:    mulxq %rdx, %r9, %rdx
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; BMI2-NEXT:    mulxq %rdx, %r9, %rdx
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %r11, %rdx
+; BMI2-NEXT:    mulxq %r11, %r10, %r11
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; BMI2-NEXT:    mulxq %rdx, %rdx, %r9
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    addq %r12, %r12
+; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
+; BMI2-NEXT:    adcq %r8, %r10
+; BMI2-NEXT:    adcq %rcx, %r11
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
+; BMI2-NEXT:    adcq %rax, %r9
+; BMI2-NEXT:    adcq %rbp, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Spill
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Reload
 ; BMI2-NEXT:    adcq %r13, %rbp
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Reload
-; BMI2-NEXT:    adcq %r12, %r13
+; BMI2-NEXT:    adcq %r15, %r13
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
-; BMI2-NEXT:    adcq %r15, %r8
+; BMI2-NEXT:    adcq %r14, %r8
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
 ; BMI2-NEXT:    adcq %rbx, %rdx
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
 ; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Folded Reload
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Folded Reload
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r10 # 8-byte Reload
-; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Reload
-; BMI2-NEXT:    movq %r10, (%rbx)
-; BMI2-NEXT:    movq %r14, 8(%rbx)
-; BMI2-NEXT:    movq %r9, 16(%rbx)
-; BMI2-NEXT:    movq %rsi, 24(%rbx)
-; BMI2-NEXT:    movq %r11, 32(%rbx)
-; BMI2-NEXT:    movq %rdi, 40(%rbx)
-; BMI2-NEXT:    movq %rbp, 48(%rbx)
-; BMI2-NEXT:    movq %r13, 56(%rbx)
-; BMI2-NEXT:    movq %r8, 64(%rbx)
-; BMI2-NEXT:    movq %rdx, 72(%rbx)
-; BMI2-NEXT:    movq %rcx, 80(%rbx)
-; BMI2-NEXT:    movq %rax, 88(%rbx)
+; BMI2-NEXT:    adcq %rsi, %rax
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
+; BMI2-NEXT:    movq %rsi, (%rdi)
+; BMI2-NEXT:    movq %r12, 8(%rdi)
+; BMI2-NEXT:    movq %r10, 16(%rdi)
+; BMI2-NEXT:    movq %r11, 24(%rdi)
+; BMI2-NEXT:    movq %r9, 32(%rdi)
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
+; BMI2-NEXT:    movq %rsi, 40(%rdi)
+; BMI2-NEXT:    movq %rbp, 48(%rdi)
+; BMI2-NEXT:    movq %r13, 56(%rdi)
+; BMI2-NEXT:    movq %r8, 64(%rdi)
+; BMI2-NEXT:    movq %rdx, 72(%rdi)
+; BMI2-NEXT:    movq %rcx, 80(%rdi)
+; BMI2-NEXT:    movq %rax, 88(%rdi)
 ; BMI2-NEXT:    popq %rbx
 ; BMI2-NEXT:    popq %r12
 ; BMI2-NEXT:    popq %r13
@@ -628,134 +628,130 @@ define void @sqr_i512(ptr %out, ptr %in) nounwind {
 ; X64-NEXT:    pushq %r12
 ; X64-NEXT:    pushq %rbx
 ; X64-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq 24(%rsi), %r15
-; X64-NEXT:    movq 16(%rsi), %r11
-; X64-NEXT:    movq 32(%rsi), %rbx
-; X64-NEXT:    movq 40(%rsi), %r13
+; X64-NEXT:    movq 24(%rsi), %rbp
+; X64-NEXT:    movq 16(%rsi), %r13
+; X64-NEXT:    movq 32(%rsi), %rdi
+; X64-NEXT:    movq 40(%rsi), %r14
 ; X64-NEXT:    movq (%rsi), %rcx
-; X64-NEXT:    movq 8(%rsi), %r14
-; X64-NEXT:    movq 48(%rsi), %r10
+; X64-NEXT:    movq 8(%rsi), %r8
+; X64-NEXT:    movq 48(%rsi), %r12
 ; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %r10
-; X64-NEXT:    movq %rax, %rdi
-; X64-NEXT:    movq 56(%rsi), %r8
-; X64-NEXT:    imulq %rcx, %r8
-; X64-NEXT:    addq %rdx, %r8
-; X64-NEXT:    imulq %r14, %r10
+; X64-NEXT:    mulq %r12
+; X64-NEXT:    movq %rax, %r10
+; X64-NEXT:    movq 56(%rsi), %r9
+; X64-NEXT:    imulq %rcx, %r9
+; X64-NEXT:    addq %rdx, %r9
+; X64-NEXT:    imulq %r8, %r12
 ; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %r13
+; X64-NEXT:    mulq %r14
 ; X64-NEXT:    movq %rax, %rsi
-; X64-NEXT:    movq %rdx, %r9
-; X64-NEXT:    addq %rdi, %r9
-; X64-NEXT:    adcq %r8, %r10
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    mulq %r13
-; X64-NEXT:    movq %rdx, %r8
-; X64-NEXT:    movq %rax, %rdi
-; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %rbx
-; X64-NEXT:    movq %rax, %rbp
-; X64-NEXT:    movq %rdx, %r12
-; X64-NEXT:    addq %rsi, %r12
-; X64-NEXT:    adcq %r9, %rdi
-; X64-NEXT:    adcq %r10, %r8
-; X64-NEXT:    movq %r11, %r9
-; X64-NEXT:    imulq %r11, %r13
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    mulq %rbx
-; X64-NEXT:    movq %rbx, %rsi
+; X64-NEXT:    movq %rdx, %r11
+; X64-NEXT:    addq %r10, %r11
+; X64-NEXT:    adcq %r9, %r12
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %r14
 ; X64-NEXT:    movq %rdx, %r10
-; X64-NEXT:    movq %rax, %r11
-; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %r15
-; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rdx, %rbx
-; X64-NEXT:    addq %rbp, %rbx
-; X64-NEXT:    adcq %r12, %r11
-; X64-NEXT:    adcq %rdi, %r10
-; X64-NEXT:    adcq %r8, %r13
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    movq %r9, %rdi
-; X64-NEXT:    mulq %rsi
-; X64-NEXT:    movq %rdx, %r12
-; X64-NEXT:    movq %rax, %rbp
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    movq %r15, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    mulq %r15
-; X64-NEXT:    movq %rdx, %r9
-; X64-NEXT:    movq %rax, %r8
+; X64-NEXT:    movq %rax, %rbx
 ; X64-NEXT:    movq %rcx, %rax
 ; X64-NEXT:    mulq %rdi
-; X64-NEXT:    movq %rdi, %r14
+; X64-NEXT:    movq %rax, %r9
+; X64-NEXT:    movq %rdx, %r15
+; X64-NEXT:    addq %rsi, %r15
+; X64-NEXT:    adcq %r11, %rbx
+; X64-NEXT:    adcq %r12, %r10
+; X64-NEXT:    imulq %r13, %r14
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %rdi
+; X64-NEXT:    movq %rdx, %rsi
+; X64-NEXT:    movq %rax, %r11
+; X64-NEXT:    movq %rcx, %rax
+; X64-NEXT:    movq %rbp, %r12
+; X64-NEXT:    mulq %rbp
 ; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %rdx, %rdi
-; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Folded Reload
-; X64-NEXT:    adcq %rbx, %r8
+; X64-NEXT:    movq %rdx, %rbp
+; X64-NEXT:    addq %r9, %rbp
+; X64-NEXT:    adcq %r15, %r11
+; X64-NEXT:    adcq %rbx, %rsi
+; X64-NEXT:    adcq %r10, %r14
+; X64-NEXT:    movq %r13, %rbx
+; X64-NEXT:    movq %r13, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r13, %rax
+; X64-NEXT:    mulq %rdi
+; X64-NEXT:    movq %rdx, %r15
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    movq %r12, %r10
+; X64-NEXT:    mulq %r12
+; X64-NEXT:    movq %rdx, %r9
+; X64-NEXT:    movq %rax, %r13
+; X64-NEXT:    movq %rcx, %rax
+; X64-NEXT:    mulq %rbx
+; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %rdx, %r12
+; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
+; X64-NEXT:    adcq %rbp, %r13
 ; X64-NEXT:    adcq %r11, %r9
-; X64-NEXT:    adcq %r10, %rbp
-; X64-NEXT:    adcq %r13, %r12
-; X64-NEXT:    imulq %r15, %rsi
-; X64-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; X64-NEXT:    movq %r14, %rax
-; X64-NEXT:    mulq %r15
+; X64-NEXT:    adcq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Spill
+; X64-NEXT:    adcq %r14, %r15
+; X64-NEXT:    movq %r15, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    imulq %r10, %rdi
+; X64-NEXT:    movq %rbx, %rax
+; X64-NEXT:    mulq %r10
+; X64-NEXT:    movq %r10, %rsi
 ; X64-NEXT:    movq %rdx, %r10
 ; X64-NEXT:    movq %rax, %r11
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
-; X64-NEXT:    movq %rsi, %rax
-; X64-NEXT:    mulq %r14
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %rbx
 ; X64-NEXT:    movq %rdx, %r14
 ; X64-NEXT:    movq %rax, %r15
 ; X64-NEXT:    movq %rcx, %rax
-; X64-NEXT:    mulq %rsi
+; X64-NEXT:    mulq %r8
 ; X64-NEXT:    movq %rax, %rbx
-; X64-NEXT:    movq %rdx, %r13
-; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
-; X64-NEXT:    adcq %rdi, %r15
-; X64-NEXT:    adcq %r8, %r14
+; X64-NEXT:    movq %rdx, %rbp
+; X64-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rbp # 8-byte Folded Reload
+; X64-NEXT:    adcq %r12, %r15
+; X64-NEXT:    adcq %r13, %r14
 ; X64-NEXT:    adcq %r9, %r11
-; X64-NEXT:    adcq %rbp, %r10
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; X64-NEXT:    adcq %r12, %rax
-; X64-NEXT:    shldq $1, %r10, %rax
-; X64-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r10 # 8-byte Folded Reload
+; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Folded Reload
+; X64-NEXT:    shldq $1, %r10, %rdi
 ; X64-NEXT:    shldq $1, %r11, %r10
 ; X64-NEXT:    shldq $1, %r14, %r11
 ; X64-NEXT:    shldq $1, %r15, %r14
-; X64-NEXT:    shldq $1, %r13, %r15
-; X64-NEXT:    shldq $1, %rbx, %r13
+; X64-NEXT:    shldq $1, %rbp, %r15
+; X64-NEXT:    shldq $1, %rax, %rbp
+; X64-NEXT:    movq %rsi, %rax
+; X64-NEXT:    mulq %rsi
+; X64-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; X64-NEXT:    movq %rax, %rsi
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; X64-NEXT:    mulq %rax
 ; X64-NEXT:    movq %rdx, %r9
-; X64-NEXT:    movq %rax, %r8
-; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; X64-NEXT:    mulq %rax
-; X64-NEXT:    movq %rdx, %rdi
 ; X64-NEXT:    movq %rax, %r12
-; X64-NEXT:    movq %rsi, %rax
-; X64-NEXT:    mulq %rsi
-; X64-NEXT:    movq %rdx, %rsi
-; X64-NEXT:    movq %rax, %rbp
+; X64-NEXT:    movq %r8, %rax
+; X64-NEXT:    mulq %r8
+; X64-NEXT:    movq %rdx, %r8
+; X64-NEXT:    movq %rax, %r13
 ; X64-NEXT:    movq %rcx, %rax
 ; X64-NEXT:    mulq %rcx
 ; X64-NEXT:    addq %rbx, %rbx
 ; X64-NEXT:    addq %rdx, %rbx
-; X64-NEXT:    adcq %r13, %rbp
-; X64-NEXT:    adcq %r15, %rsi
+; X64-NEXT:    adcq %rbp, %r13
+; X64-NEXT:    adcq %r15, %r8
 ; X64-NEXT:    adcq %r14, %r12
-; X64-NEXT:    adcq %r11, %rdi
-; X64-NEXT:    adcq %r10, %r8
-; X64-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Folded Reload
+; X64-NEXT:    adcq %r11, %r9
+; X64-NEXT:    adcq %r10, %rsi
+; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; X64-NEXT:    adcq %rdi, %rdx
 ; X64-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
 ; X64-NEXT:    movq %rax, (%rcx)
 ; X64-NEXT:    movq %rbx, 8(%rcx)
-; X64-NEXT:    movq %rbp, 16(%rcx)
-; X64-NEXT:    movq %rsi, 24(%rcx)
+; X64-NEXT:    movq %r13, 16(%rcx)
+; X64-NEXT:    movq %r8, 24(%rcx)
 ; X64-NEXT:    movq %r12, 32(%rcx)
-; X64-NEXT:    movq %rdi, 40(%rcx)
-; X64-NEXT:    movq %r8, 48(%rcx)
-; X64-NEXT:    movq %r9, 56(%rcx)
+; X64-NEXT:    movq %r9, 40(%rcx)
+; X64-NEXT:    movq %rsi, 48(%rcx)
+; X64-NEXT:    movq %rdx, 56(%rcx)
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r12
 ; X64-NEXT:    popq %r13
@@ -773,8 +769,9 @@ define void @sqr_i512(ptr %out, ptr %in) nounwind {
 ; BMI2-NEXT:    pushq %r12
 ; BMI2-NEXT:    pushq %rbx
 ; BMI2-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    movq 24(%rsi), %rcx
-; BMI2-NEXT:    movq 16(%rsi), %r9
+; BMI2-NEXT:    movq 24(%rsi), %r9
+; BMI2-NEXT:    movq %r9, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; BMI2-NEXT:    movq 16(%rsi), %rcx
 ; BMI2-NEXT:    movq 32(%rsi), %r10
 ; BMI2-NEXT:    movq 40(%rsi), %r11
 ; BMI2-NEXT:    movq (%rsi), %rax
@@ -797,74 +794,73 @@ define void @sqr_i512(ptr %out, ptr %in) nounwind {
 ; BMI2-NEXT:    addq %r15, %rbp
 ; BMI2-NEXT:    adcq %r12, %rsi
 ; BMI2-NEXT:    adcq %rbx, %r14
-; BMI2-NEXT:    imulq %r9, %r11
+; BMI2-NEXT:    imulq %rcx, %r11
 ; BMI2-NEXT:    movq %r8, %rdx
 ; BMI2-NEXT:    mulxq %r10, %rbx, %r15
 ; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %rcx, %rdx, %r12
+; BMI2-NEXT:    mulxq %r9, %rdx, %r12
 ; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; BMI2-NEXT:    addq %r13, %r12
 ; BMI2-NEXT:    adcq %rbp, %rbx
 ; BMI2-NEXT:    adcq %rsi, %r15
 ; BMI2-NEXT:    adcq %r14, %r11
-; BMI2-NEXT:    movq %r9, %rdx
+; BMI2-NEXT:    movq %rcx, %rdx
 ; BMI2-NEXT:    mulxq %r10, %r14, %rsi
 ; BMI2-NEXT:    movq %r8, %rdx
-; BMI2-NEXT:    mulxq %rcx, %rbp, %rdi
+; BMI2-NEXT:    mulxq %r9, %rbp, %r13
 ; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %r9, %rdx, %r13
+; BMI2-NEXT:    mulxq %rcx, %rdx, %rdi
 ; BMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Folded Reload
+; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Folded Reload
 ; BMI2-NEXT:    adcq %r12, %rbp
-; BMI2-NEXT:    adcq %rbx, %rdi
+; BMI2-NEXT:    adcq %rbx, %r13
 ; BMI2-NEXT:    adcq %r15, %r14
-; BMI2-NEXT:    movq %r14, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; BMI2-NEXT:    adcq %r11, %rsi
 ; BMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; BMI2-NEXT:    imulq %rcx, %r10
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %rcx, %rbx, %rsi
+; BMI2-NEXT:    imulq %r9, %r10
+; BMI2-NEXT:    movq %rcx, %rdx
+; BMI2-NEXT:    mulxq %r9, %r11, %rsi
 ; BMI2-NEXT:    movq %r8, %rdx
-; BMI2-NEXT:    mulxq %r9, %r15, %r14
+; BMI2-NEXT:    mulxq %rcx, %r15, %rbx
 ; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %r8, %r11, %r12
+; BMI2-NEXT:    mulxq %r8, %r9, %r12
 ; BMI2-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Folded Reload
-; BMI2-NEXT:    adcq %r13, %r15
-; BMI2-NEXT:    adcq %rbp, %r14
-; BMI2-NEXT:    adcq %rdi, %rbx
-; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Folded Reload
+; BMI2-NEXT:    adcq %rdi, %r15
+; BMI2-NEXT:    adcq %rbp, %rbx
+; BMI2-NEXT:    adcq %r13, %r11
+; BMI2-NEXT:    adcq %r14, %rsi
 ; BMI2-NEXT:    adcq {{[-0-9]+}}(%r{{[sb]}}p), %r10 # 8-byte Folded Reload
 ; BMI2-NEXT:    shldq $1, %rsi, %r10
-; BMI2-NEXT:    shldq $1, %rbx, %rsi
-; BMI2-NEXT:    shldq $1, %r14, %rbx
-; BMI2-NEXT:    shldq $1, %r15, %r14
+; BMI2-NEXT:    shldq $1, %r11, %rsi
+; BMI2-NEXT:    shldq $1, %rbx, %r11
+; BMI2-NEXT:    shldq $1, %r15, %rbx
 ; BMI2-NEXT:    shldq $1, %r12, %r15
-; BMI2-NEXT:    shldq $1, %r11, %r12
+; BMI2-NEXT:    shldq $1, %r9, %r12
+; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdx # 8-byte Reload
+; BMI2-NEXT:    mulxq %rdx, %rdi, %r14
 ; BMI2-NEXT:    movq %rcx, %rdx
-; BMI2-NEXT:    mulxq %rcx, %rcx, %rdi
-; BMI2-NEXT:    movq %r9, %rdx
-; BMI2-NEXT:    mulxq %r9, %r9, %r13
+; BMI2-NEXT:    mulxq %rcx, %rcx, %r13
 ; BMI2-NEXT:    movq %r8, %rdx
 ; BMI2-NEXT:    mulxq %r8, %r8, %rbp
 ; BMI2-NEXT:    movq %rax, %rdx
 ; BMI2-NEXT:    mulxq %rax, %rdx, %rax
-; BMI2-NEXT:    addq %r11, %r11
-; BMI2-NEXT:    addq %rax, %r11
+; BMI2-NEXT:    addq %r9, %r9
+; BMI2-NEXT:    addq %rax, %r9
 ; BMI2-NEXT:    adcq %r12, %r8
 ; BMI2-NEXT:    adcq %r15, %rbp
-; BMI2-NEXT:    adcq %r14, %r9
-; BMI2-NEXT:    adcq %rbx, %r13
-; BMI2-NEXT:    adcq %rsi, %rcx
-; BMI2-NEXT:    adcq %r10, %rdi
+; BMI2-NEXT:    adcq %rbx, %rcx
+; BMI2-NEXT:    adcq %r11, %r13
+; BMI2-NEXT:    adcq %rsi, %rdi
+; BMI2-NEXT:    adcq %r10, %r14
 ; BMI2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; BMI2-NEXT:    movq %rdx, (%rax)
-; BMI2-NEXT:    movq %r11, 8(%rax)
+; BMI2-NEXT:    movq %r9, 8(%rax)
 ; BMI2-NEXT:    movq %r8, 16(%rax)
 ; BMI2-NEXT:    movq %rbp, 24(%rax)
-; BMI2-NEXT:    movq %r9, 32(%rax)
+; BMI2-NEXT:    movq %rcx, 32(%rax)
 ; BMI2-NEXT:    movq %r13, 40(%rax)
-; BMI2-NEXT:    movq %rcx, 48(%rax)
-; BMI2-NEXT:    movq %rdi, 56(%rax)
+; BMI2-NEXT:    movq %rdi, 48(%rax)
+; BMI2-NEXT:    movq %r14, 56(%rax)
 ; BMI2-NEXT:    popq %rbx
 ; BMI2-NEXT:    popq %r12
 ; BMI2-NEXT:    popq %r13
@@ -883,38 +879,38 @@ define void @sqr_i256_sext_i128(ptr %out, ptr %in) nounwind {
 ; X64-LABEL: sqr_i256_sext_i128:
 ; X64:       # %bb.0:
 ; X64-NEXT:    pushq %rbx
-; X64-NEXT:    movq (%rsi), %r9
+; X64-NEXT:    movq (%rsi), %rcx
 ; X64-NEXT:    movq 8(%rsi), %rsi
-; X64-NEXT:    movq %rsi, %rcx
-; X64-NEXT:    sarq $63, %rcx
+; X64-NEXT:    movq %rsi, %rdx
+; X64-NEXT:    sarq $63, %rdx
 ; X64-NEXT:    movq %rsi, %rbx
-; X64-NEXT:    imulq %rcx, %rbx
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %rcx
-; X64-NEXT:    movq %rdx, %rcx
-; X64-NEXT:    movq %rax, %r10
-; X64-NEXT:    addq %rax, %rcx
-; X64-NEXT:    movq %r9, %rax
+; X64-NEXT:    imulq %rdx, %rbx
+; X64-NEXT:    movq %rcx, %rax
+; X64-NEXT:    mulq %rdx
+; X64-NEXT:    movq %rdx, %r8
+; X64-NEXT:    movq %rax, %r9
+; X64-NEXT:    addq %rax, %r8
+; X64-NEXT:    movq %rcx, %rax
 ; X64-NEXT:    mulq %rsi
-; X64-NEXT:    movq %rax, %r8
+; X64-NEXT:    movq %rax, %r10
 ; X64-NEXT:    movq %rdx, %r11
-; X64-NEXT:    addq %r10, %r11
-; X64-NEXT:    adcq %rbx, %rcx
-; X64-NEXT:    shldq $1, %r11, %rcx
+; X64-NEXT:    addq %r9, %r11
+; X64-NEXT:    adcq %rbx, %r8
+; X64-NEXT:    shldq $1, %r11, %r8
 ; X64-NEXT:    shldq $1, %rax, %r11
 ; X64-NEXT:    movq %rsi, %rax
 ; X64-NEXT:    mulq %rsi
 ; X64-NEXT:    movq %rdx, %rsi
-; X64-NEXT:    movq %rax, %r10
-; X64-NEXT:    movq %r9, %rax
-; X64-NEXT:    mulq %r9
-; X64-NEXT:    addq %r8, %r8
-; X64-NEXT:    addq %rdx, %r8
-; X64-NEXT:    adcq %r11, %r10
-; X64-NEXT:    adcq %rcx, %rsi
+; X64-NEXT:    movq %rax, %r9
+; X64-NEXT:    movq %rcx, %rax
+; X64-NEXT:    mulq %rcx
+; X64-NEXT:    addq %r10, %r10
+; X64-NEXT:    addq %rdx, %r10
+; X64-NEXT:    adcq %r11, %r9
+; X64-NEXT:    adcq %r8, %rsi
 ; X64-NEXT:    movq %rax, (%rdi)
-; X64-NEXT:    movq %r8, 8(%rdi)
-; X64-NEXT:    movq %r10, 16(%rdi)
+; X64-NEXT:    movq %r10, 8(%rdi)
+; X64-NEXT:    movq %r9, 16(%rdi)
 ; X64-NEXT:    movq %rsi, 24(%rdi)
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    retq
@@ -925,25 +921,25 @@ define void @sqr_i256_sext_i128(ptr %out, ptr %in) nounwind {
 ; BMI2-NEXT:    pushq %rbx
 ; BMI2-NEXT:    movq (%rsi), %rax
 ; BMI2-NEXT:    movq 8(%rsi), %rcx
-; BMI2-NEXT:    movq %rcx, %r8
-; BMI2-NEXT:    sarq $63, %r8
+; BMI2-NEXT:    movq %rcx, %rsi
+; BMI2-NEXT:    sarq $63, %rsi
 ; BMI2-NEXT:    movq %rax, %rdx
-; BMI2-NEXT:    mulxq %r8, %r9, %rsi
+; BMI2-NEXT:    mulxq %rsi, %r8, %r9
 ; BMI2-NEXT:    mulxq %rcx, %r11, %r10
 ; BMI2-NEXT:    movq %rcx, %rdx
 ; BMI2-NEXT:    mulxq %rcx, %rbx, %r14
-; BMI2-NEXT:    imulq %r8, %rcx
-; BMI2-NEXT:    addq %r9, %rsi
-; BMI2-NEXT:    addq %r9, %r10
-; BMI2-NEXT:    adcq %rcx, %rsi
-; BMI2-NEXT:    shldq $1, %r10, %rsi
+; BMI2-NEXT:    imulq %rsi, %rcx
+; BMI2-NEXT:    addq %r8, %r9
+; BMI2-NEXT:    addq %r8, %r10
+; BMI2-NEXT:    adcq %rcx, %r9
+; BMI2-NEXT:    shldq $1, %r10, %r9
 ; BMI2-NEXT:    shldq $1, %r11, %r10
 ; BMI2-NEXT:    movq %rax, %rdx
 ; BMI2-NEXT:    mulxq %rax, %rcx, %rax
 ; BMI2-NEXT:    addq %r11, %r11
 ; BMI2-NEXT:    addq %rax, %r11
 ; BMI2-NEXT:    adcq %r10, %rbx
-; BMI2-NEXT:    adcq %rsi, %r14
+; BMI2-NEXT:    adcq %r9, %r14
 ; BMI2-NEXT:    movq %rcx, (%rdi)
 ; BMI2-NEXT:    movq %r11, 8(%rdi)
 ; BMI2-NEXT:    movq %rbx, 16(%rdi)

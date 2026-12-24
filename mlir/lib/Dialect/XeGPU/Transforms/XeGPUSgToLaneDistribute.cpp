@@ -32,12 +32,8 @@
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUSGTOLANEDISTRIBUTE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 using namespace mlir;
 
@@ -159,8 +155,7 @@ struct SgToLaneLoadNd : public OpConversionPattern<xegpu::LoadNdOp> {
     if (op.getTensorDescType().getLayout() != layout)
       return rewriter.notifyMatchFailure(
           op, "conflicting layout attributes on tensor descriptor and anchor");
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(
           op, "xegpu::LoadNdOp require target attribute attached to "
@@ -267,11 +262,10 @@ struct SgToLaneDpas : public OpConversionPattern<xegpu::DpasOp> {
               "lane layout");
 
     // Validate bit widths match uArch packed format requirements
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (uArch) {
       const auto *uArchInstruction =
-          dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+          dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
               uArch->getInstruction(
                   xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
       if (uArchInstruction) {
@@ -620,8 +614,7 @@ struct SgToLaneVectorReduction
 
     // Get the subgroup size from the layout.
     int64_t sgSize = layout.getEffectiveLaneLayoutAsInt()[0];
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(
           op, "xegpu::ReductionOp require target attribute attached to "
@@ -643,13 +636,16 @@ struct SgToLaneVectorReduction
     Value laneValVec = adaptor.getVector();
 
     // Distribute and reduce across lanes in the subgroup.
-    Value fullReduce = xegpu::subgroupReduction(
-        op.getLoc(), rewriter, laneValVec, op.getKind(), sgSize);
+    Value fullReduce =
+        xegpu::subgroupReduction(op.getLoc(), rewriter, laneValVec,
+                                 op.getKind(), sgSize, /*laneStride=*/1,
+                                 /*width=*/sgSize, op.getFastmathAttr());
 
     // If there's an accumulator, combine it with the reduced value.
     if (adaptor.getAcc())
       fullReduce = vector::makeArithReduction(
-          rewriter, op.getLoc(), op.getKind(), fullReduce, adaptor.getAcc());
+          rewriter, op.getLoc(), op.getKind(), fullReduce, adaptor.getAcc(),
+          op.getFastmathAttr());
 
     rewriter.replaceOp(op, fullReduce);
     return success();
@@ -683,37 +679,57 @@ struct SgToLaneMultiDimReduction
             op, "only unit leading dimensions are supported for "
                 "multi_reduction with rank > 2");
     }
+    int64_t reductionDim = reductionDims[0];
+    int64_t reductionDimSize = sourceType.getShape()[reductionDim];
+    // The shuffles run across the lanes holding the reduction dim, which is
+    // fewer than its extent when lane_data > 1 there. Those lanes are
+    // `laneStride` apart in the lane id, the product of the lane counts of the
+    // dims that vary faster. Each shuffle spans all lanes of the layout.
+    auto srcLayout = xegpu::getTemporaryLayout(op->getOpOperand(0));
+    if (!srcLayout)
+      return rewriter.notifyMatchFailure(op, "expected a source layout");
+    SmallVector<int64_t> laneLayout = srcLayout.getEffectiveLaneLayoutAsInt();
+    int64_t numReductionLanes = laneLayout[reductionDim];
+    int64_t laneStride = 1;
+    for (int64_t dim : srcLayout.getEffectiveOrderAsInt()) {
+      if (dim == reductionDim)
+        break;
+      laneStride *= laneLayout[dim];
+    }
+    int64_t numLanes = computeProduct(laneLayout);
     // Handle scalar result: full reduction of a distributed vector to a
     // scalar. First do a local vector reduction, then cross-lane shuffles.
     if (op.getType().isIntOrFloat()) {
-      auto reductionDim = reductionDims[0];
-      VectorType origSourceType = op.getSourceVectorType();
-      int64_t reductionDimSize = origSourceType.getShape()[reductionDim];
       // Local reduction to scalar, then cross-lane butterfly shuffles.
-      result =
-          xegpu::subgroupReduction(op.getLoc(), rewriter, adaptor.getSource(),
-                                   op.getKind(), reductionDimSize);
+      result = xegpu::subgroupReduction(
+          op.getLoc(), rewriter, adaptor.getSource(), op.getKind(),
+          numReductionLanes, laneStride, numLanes, op.getFastmathAttr());
       // Combine with accumulator if present.
       if (adaptor.getAcc())
         result = vector::makeArithReduction(rewriter, op.getLoc(), op.getKind(),
-                                            result, adaptor.getAcc());
+                                            result, adaptor.getAcc(),
+                                            op.getFastmathAttr());
+    } else if (reductionDimSize == 1) {
+      // A unit reduction dim reduces to an elementwise combine with the acc.
+      Value acc = adaptor.getAcc();
+      Value src = vector::ShapeCastOp::create(
+          rewriter, op.getLoc(), acc.getType(), adaptor.getSource());
+      result = vector::makeArithReduction(rewriter, op.getLoc(), op.getKind(),
+                                          src, acc, op.getFastmathAttr());
     } else if (isReductionLaneLocal(op)) {
       // For lane-local reduction, lower to a sequence of vector.reduction ops
       // over 1D slices extracted from the distributed source vector. This is
       // required so we dont have 2D source vectors at xegpu-linearize.
-      auto reductionDim = reductionDims[0];
       result = xegpu::lowerToVectorReductions(
           cast<TypedValue<VectorType>>(adaptor.getSource()),
           cast<TypedValue<VectorType>>(adaptor.getAcc()), op.getKind(),
-          reductionDim, op.getLoc(), rewriter);
+          reductionDim, op.getLoc(), rewriter, op.getFastmathAttr());
     } else {
-      auto reductionDim = reductionDims[0];
-      VectorType sourceType = op.getSourceVectorType();
-      int64_t reductionDimSize = sourceType.getShape()[reductionDim];
       result = xegpu::lowerCrossLaneReductionToShuffles(
           cast<TypedValue<VectorType>>(adaptor.getSource()),
           cast<TypedValue<VectorType>>(adaptor.getAcc()), op.getKind(),
-          reductionDim, reductionDimSize, op.getLoc(), rewriter);
+          reductionDim, numReductionLanes, laneStride, numLanes, op.getLoc(),
+          rewriter, op.getFastmathAttr());
     }
     rewriter.replaceOp(op, result);
     return success();
@@ -1843,6 +1859,11 @@ struct SgToLaneConvertLayout
       return success();
     }
 
+    SmallVector<int64_t> inputIdStrides =
+        inputLayout.getIdStrides(xegpu::LayoutKind::Lane);
+    SmallVector<int64_t> targetIdStrides =
+        targetLayout.getIdStrides(xegpu::LayoutKind::Lane);
+
     // Handle the special case where the conversion redistributes a value
     // across a fraction of the subgroup: the lane_layout shrinks along the
     // outer (distributed) dimension while lane_data stays the same. Only a
@@ -1850,9 +1871,12 @@ struct SgToLaneConvertLayout
     // lane_layout must be unit (making the outer dim the only distributed one)
     // and the outer lane_layout must be genuinely distributed (> 1), which
     // also rules out the degenerate [1, 1] layout.
-    if (inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
-        inputLayout.getRank() == 2 && targetLayout.getRank() == 2) {
+    //
+    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, i.e. that
+    // the outer dim has id stride 1 in both layouts.
+    if (inputLayout.getRank() == 2 && targetLayout.getRank() == 2 &&
+        inputIdStrides.size() == 2 && targetIdStrides.size() == 2 &&
+        inputIdStrides[0] == 1 && targetIdStrides[0] == 1) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
       auto targetLaneLayout = targetLayout.getEffectiveLaneLayoutAsInt();
       auto laneData = inputLayout.getEffectiveLaneDataAsInt();
@@ -1877,8 +1901,9 @@ struct SgToLaneConvertLayout
     // lane are unchanged, but their assignment to lanes is not, so the data is
     // moved across lanes with `xegpu.lane_shuffle`. The changed dimension must
     // be one of the two innermost ones, since sg-to-lane distribution is 2D.
-    if (inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
+    // The lanes are assigned the same way in both layouts when their
+    // lane_layout and id strides match.
+    if (inputIdStrides == targetIdStrides &&
         inputLayout.getEffectiveLaneLayoutAsInt() ==
             targetLayout.getEffectiveLaneLayoutAsInt()) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
@@ -1918,6 +1943,202 @@ struct SgToLaneConvertLayout
 
     return rewriter.notifyMatchFailure(
         op, "lowering incompatible convert_layout not yet supported");
+  }
+};
+
+/// The offsets and shape of one `lane_data`-sized piece of a lane's fragment.
+/// `computeDistributedCoords` returns one coordinate per distribution unit,
+/// enumerated row major over `shape / (lane_layout * lane_data)`, and unit `u`
+/// owns the piece of the fragment at `delinearize(u) * lane_data`.
+struct LaneFragmentPiece {
+  SmallVector<int64_t> offsets;
+  SmallVector<int64_t> sizes;
+};
+
+static LaneFragmentPiece getLaneFragmentPiece(int64_t unit,
+                                              ArrayRef<int64_t> shape,
+                                              ArrayRef<int64_t> laneLayout,
+                                              ArrayRef<int64_t> laneData) {
+  int64_t rank = shape.size();
+  SmallVector<int64_t> units(rank);
+  for (int64_t d = 0; d < rank; ++d)
+    units[d] = shape[d] / std::min(shape[d], laneLayout[d] * laneData[d]);
+  SmallVector<int64_t> unitCoords = delinearize(unit, computeStrides(units));
+  LaneFragmentPiece piece;
+  for (int64_t d = 0; d < rank; ++d) {
+    piece.offsets.push_back(unitCoords[d] * laneData[d]);
+    piece.sizes.push_back(laneData[d]);
+  }
+  return piece;
+}
+
+/// Last-resort lowering for a `convert_layout` that none of the patterns above
+/// handle: round-trip the value through shared local memory, writing each
+/// lane's fragment to the coordinates `input_layout` gives it and reading it
+/// back from the ones `target_layout` gives it. Any pair of layouts that can
+/// both distribute the value works, at the cost of an SLM write and read.
+///
+/// The op is subgroup level, but every subgroup of the workgroup executes it on
+/// its own data, so the scratch holds one tile per subgroup and each subgroup
+/// addresses its own through a `gpu.subgroup_id` offset on the outermost
+/// dimension. The subgroup count comes from the kernel's `known_block_size`.
+///
+/// A lane's fragment is one `lane_data`-sized piece per distribution unit, so
+/// the transfer is one `store_matrix`/`load_matrix` per unit; layouts with
+/// a single unit, which is the common case, give a single pair.
+struct SgToLaneConvertLayoutViaSLM
+    : public OpConversionPattern<xegpu::ConvertLayoutOp> {
+  using OpConversionPattern<xegpu::ConvertLayoutOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(xegpu::ConvertLayoutOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    xegpu::DistributeLayoutAttr inputLayout = op.getEffectiveInputLayout();
+    xegpu::DistributeLayoutAttr targetLayout = op.getTargetLayoutAttr();
+    if (!inputLayout || !targetLayout || !inputLayout.isForSubgroup() ||
+        !targetLayout.isForSubgroup())
+      return rewriter.notifyMatchFailure(op, "both layouts must be lane level");
+
+    auto valueTy = dyn_cast<VectorType>(op.getResult().getType());
+    if (!valueTy)
+      return rewriter.notifyMatchFailure(op, "value type must be a vector");
+    Type elemTy = valueTy.getElementType();
+    // The scratch is sized in bytes, so sub-byte elements would not get a
+    // well-defined address.
+    if (!elemTy.isIntOrFloat() || elemTy.getIntOrFloatBitWidth() % 8 != 0)
+      return rewriter.notifyMatchFailure(
+          op, "element type must be a whole number of bytes");
+
+    ArrayRef<int64_t> sgShape = valueTy.getShape();
+    int64_t rank = sgShape.size();
+    if (rank != inputLayout.getRank() || rank != targetLayout.getRank())
+      return rewriter.notifyMatchFailure(
+          op, "both layouts must have the rank of the value");
+
+    FailureOr<VectorType> distInputTy =
+        xegpu::getDistVecTypeBasedOnLaneLayout(inputLayout, valueTy);
+    FailureOr<VectorType> distTargetTy =
+        xegpu::getDistVecTypeBasedOnLaneLayout(targetLayout, valueTy);
+    if (failed(distInputTy) || failed(distTargetTy))
+      return rewriter.notifyMatchFailure(
+          op, "value type must be distributable by both layouts");
+
+    const auto *uArch = xegpu::getUArch(op);
+    if (!uArch)
+      return rewriter.notifyMatchFailure(
+          op, "target attribute is required to determine the subgroup size");
+    FailureOr<int64_t> numSubgroups =
+        xegpu::getNumSubgroupsFromBlockSize(op, uArch->getSubgroupSize());
+    if (failed(numSubgroups))
+      return rewriter.notifyMatchFailure(
+          op, "the scratch holds one tile per subgroup, so @known_block_size "
+              "must be attached to the kernel, with power-of-two dimensions "
+              "covering at least one subgroup");
+
+    Location loc = op.getLoc();
+
+    // One tile per subgroup, stacked along the outermost dimension.
+    SmallVector<int64_t> slmShape(sgShape);
+    slmShape[0] *= *numSubgroups;
+    int64_t slmBytes =
+        computeProduct(slmShape) * elemTy.getIntOrFloatBitWidth() / 8;
+    auto slmTy = MemRefType::get({slmBytes}, rewriter.getI8Type(), {}, 3);
+    Value slm = memref::AllocaOp::create(rewriter, loc, slmTy);
+    Value memDesc = xegpu::CreateMemDescOp::create(
+        rewriter, loc,
+        xegpu::MemDescType::get(rewriter.getContext(), slmShape, elemTy,
+                                nullptr),
+        slm);
+
+    // This subgroup's tile starts at `subgroup_id` tiles into the scratch.
+    Value sgId = gpu::SubgroupIdOp::create(rewriter, loc,
+                                           rewriter.getIndexType(), nullptr);
+    SmallVector<Value> base(rank);
+    base[0] = arith::MulIOp::create(
+        rewriter, loc, sgId,
+        arith::ConstantIndexOp::create(rewriter, loc, sgShape[0]));
+    for (int64_t d = 1; d < rank; ++d)
+      base[d] = arith::ConstantIndexOp::create(rewriter, loc, 0);
+
+    Value laneId = gpu::LaneIdOp::create(rewriter, loc, rewriter.getIndexType(),
+                                         /*upperBound=*/mlir::IntegerAttr());
+    auto dynamicOffsets = rewriter.getDenseI64ArrayAttr(
+        SmallVector<int64_t>(rank, ShapedType::kDynamic));
+
+    // Adds this subgroup's base to one distribution unit's coordinates.
+    auto withBase = [&](ArrayRef<Value> coords) {
+      SmallVector<Value> offsets;
+      for (auto [coord, b] : llvm::zip_equal(coords, base))
+        offsets.push_back(arith::AddIOp::create(rewriter, loc, coord, b));
+      return offsets;
+    };
+
+    // Write phase: every lane stores the pieces `input_layout` gives it.
+    auto storeCoords =
+        inputLayout.computeDistributedCoords(rewriter, loc, laneId, sgShape);
+    if (failed(storeCoords))
+      return rewriter.notifyMatchFailure(
+          op, "failed to compute the input_layout coordinates");
+    SmallVector<int64_t> inputLaneLayout =
+        inputLayout.getEffectiveLaneLayoutAsInt();
+    SmallVector<int64_t> inputLaneData =
+        inputLayout.getEffectiveLaneDataAsInt();
+    Value fragment =
+        castValueTo(rewriter, cast<TypedValue<VectorType>>(adaptor.getSource()),
+                    *distInputTy);
+    for (auto [unit, coords] : llvm::enumerate(*storeCoords)) {
+      LaneFragmentPiece piece =
+          getLaneFragmentPiece(unit, sgShape, inputLaneLayout, inputLaneData);
+      Value data = fragment;
+      if (piece.sizes != SmallVector<int64_t>(distInputTy->getShape()))
+        data = vector::ExtractStridedSliceOp::create(
+            rewriter, loc, fragment, piece.offsets, piece.sizes,
+            SmallVector<int64_t>(rank, 1));
+      xegpu::StoreMatrixOp::create(rewriter, loc, TypeRange{}, data, memDesc,
+                                   ValueRange(withBase(coords)), dynamicOffsets,
+                                   nullptr, xegpu::DistributeLayoutAttr{});
+    }
+
+    // The scratch is only exchanged between the lanes of one subgroup, which is
+    // a single hardware thread, so ordering the write before the read is enough
+    // and no workgroup barrier is needed.
+    xegpu::FenceOp::create(rewriter, loc, xegpu::MemorySpace::SLM,
+                           xegpu::FenceScope::Workgroup);
+
+    // Read phase: every lane loads the pieces `target_layout` gives it.
+    auto loadCoords =
+        targetLayout.computeDistributedCoords(rewriter, loc, laneId, sgShape);
+    if (failed(loadCoords))
+      return rewriter.notifyMatchFailure(
+          op, "failed to compute the target_layout coordinates");
+    SmallVector<int64_t> targetLaneLayout =
+        targetLayout.getEffectiveLaneLayoutAsInt();
+    SmallVector<int64_t> targetLaneData =
+        targetLayout.getEffectiveLaneDataAsInt();
+    Value result;
+    if (loadCoords->size() > 1)
+      result = arith::ConstantOp::create(rewriter, loc, *distTargetTy,
+                                         rewriter.getZeroAttr(*distTargetTy));
+    for (auto [unit, coords] : llvm::enumerate(*loadCoords)) {
+      LaneFragmentPiece piece =
+          getLaneFragmentPiece(unit, sgShape, targetLaneLayout, targetLaneData);
+      auto pieceTy = VectorType::get(piece.sizes, elemTy);
+      Value loaded = xegpu::LoadMatrixOp::create(
+          rewriter, loc, pieceTy, memDesc, ValueRange(withBase(coords)),
+          dynamicOffsets, nullptr, xegpu::DistributeLayoutAttr{});
+      if (!result) {
+        result = loaded;
+        break;
+      }
+      result = vector::InsertStridedSliceOp::create(
+          rewriter, loc, loaded, result, piece.offsets,
+          SmallVector<int64_t>(rank, 1));
+    }
+
+    rewriter.replaceOp(op, castValueTo(rewriter,
+                                       cast<TypedValue<VectorType>>(result),
+                                       *distTargetTy));
+    return success();
   }
 };
 
@@ -1974,8 +2195,7 @@ matchElementLaneRedistribution(xegpu::ConvertLayoutOp op,
     return rewriter.notifyMatchFailure(
         op, "value type must be distributable by both layouts");
 
-  const auto *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+  const auto *uArch = xegpu::getUArch(op);
   if (!uArch)
     return rewriter.notifyMatchFailure(
         op, "target attribute is required to determine the subgroup size");
@@ -2327,8 +2547,8 @@ struct SgToLaneConvertLayoutDeinterleaveSelect
     Value isFirstGroup = arith::CmpIOp::create(
         rewriter, loc, arith::CmpIPredicate::eq, group, zero);
     Value selected = arith::SelectOp::create(rewriter, loc, isFirstGroup,
-                                             deinterleaved.getRes1(),
-                                             deinterleaved.getRes2());
+                                             deinterleaved.getResultEven(),
+                                             deinterleaved.getResultOdd());
     rewriter.replaceOpWithNewOp<vector::ShapeCastOp>(
         op, redistribution->distributedTarget, selected);
     return success();
@@ -2373,12 +2593,13 @@ struct SgToLaneDpasMx : public OpConversionPattern<xegpu::DpasMxOp> {
   LogicalResult
   matchAndRewrite(xegpu::DpasMxOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return failure();
-    if (!uArch->isSupportedInstruction(
-            xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc))
+    const auto *uArchInstruction = dyn_cast_or_null<
+        xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(uArch->getInstruction(
+        xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
+    if (!uArchInstruction)
       return rewriter.notifyMatchFailure(
           op, "target uArch does not support scaled subgroup mma");
     // Check if the op has A, B and CD layouts attached.
@@ -2431,10 +2652,6 @@ struct SgToLaneDpasMx : public OpConversionPattern<xegpu::DpasMxOp> {
               "lane layout");
 
     // Validate bit widths match uArch packed format requirements
-    const auto *uArchInstruction = dyn_cast<
-        xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(uArch->getInstruction(
-        xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
-    assert(uArchInstruction);
     auto wiAType = expected1DTypeA.value();
     auto wiBType = expected1DTypeB.value();
     // Calculate total packed bit width = element bit width * vector size
@@ -2526,7 +2743,15 @@ void XeGPUSgToLaneDistributePass::runOnOperation() {
     xegpu::populateXeGPUSgToLaneDistributeTypeConversionAndLegality(
         typeConverter, patterns, target, root);
     target.addLegalOp<UnrealizedConversionCastOp>();
-    (void)applyPartialConversion(root, target, std::move(patterns));
+    // Fold only after the patterns. A fold builds new ops without the
+    // temporary layout attribute, so they are never distributed. For example,
+    // an all-ones vector.constant_mask folds to an arith.constant that stays
+    // at subgroup size behind an unrealized cast.
+    ConversionConfig config;
+    config.foldingMode = DialectConversionFoldingMode::AfterPatterns;
+    if (failed(
+            applyPartialConversion(root, target, std::move(patterns), config)))
+      return signalPassFailure();
   }
   // Fold cancelling cast chains and erase dead casts.
   xegpu::cleanupUnrealizedConversionCasts(root, existingCasts);
@@ -2669,4 +2894,9 @@ void xegpu::populateXeGPUSgToLaneDistributeTypeConversionAndLegality(
            SgToLaneConvertLayoutPartialBroadcastExtractShuffle,
            SgToLaneConvertLayoutDeinterleaveSelect>(typeConverter,
                                                     patterns.getContext());
+  // The SLM round-trip handles any pair of layouts but pays for a memory
+  // round-trip, so it only runs when every pattern above has declined.
+  patterns.add<SgToLaneConvertLayoutViaSLM>(typeConverter,
+                                            patterns.getContext(),
+                                            /*benefit=*/PatternBenefit(0));
 }

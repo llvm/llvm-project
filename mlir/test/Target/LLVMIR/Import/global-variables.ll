@@ -195,6 +195,14 @@
 
 ; // -----
 
+; partition attribute.
+
+; CHECK: llvm.mlir.global external @partitioned_var(1 : i32)
+; CHECK-SAME: partition = "part1"
+@partitioned_var = global i32 1, partition "part1"
+
+; // -----
+
 ; Sequential constants.
 
 ; CHECK:  llvm.mlir.global internal constant @vector_constant
@@ -455,3 +463,19 @@ define ptr @associated_ifunc_resolver() {
 @a = external global i8, !absolute_symbol !0
 !0 = !{i64 -1, i64 -1}
 
+
+; // -----
+
+; Globals render by name only: a large initializer must not be embedded.
+; WARN: warning: unhandled associated metadata: {{.*}} on @big{{ *}}{{$}}
+@big = global [300 x i8] c"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", !associated !0
+!0 = !{ptr null}
+
+; // -----
+
+; CHECK: llvm.mlir.global external dllimport @dll_imp_var() {addr_space = 0 : i32} : i32
+@dll_imp_var = external dllimport global i32
+; CHECK: llvm.mlir.global external dllexport @dll_exp_var(42 : i32) {addr_space = 0 : i32, dso_local} : i32
+@dll_exp_var = dso_local dllexport global i32 42
+; CHECK: llvm.mlir.alias external dllexport @dll_exp_alias {dso_local} : i32
+@dll_exp_alias = dso_local dllexport alias i32, ptr @dll_exp_var

@@ -10,7 +10,7 @@
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Runtime/support.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 
 using namespace Fortran::runtime;
 
@@ -36,12 +36,11 @@ void fir::runtime::genCopyAndUpdateDescriptor(fir::FirOpBuilder &builder,
   auto args =
       fir::runtime::createArguments(builder, loc, fTy, to, from, newDynamicType,
                                     newAttribute, newLowerBounds);
-  llvm::StringRef noCapture = mlir::LLVM::LLVMDialect::getNoCaptureAttrName();
-  if (!func.getArgAttr(0, noCapture)) {
-    mlir::UnitAttr unitAttr = mlir::UnitAttr::get(func.getContext());
-    func.setArgAttr(0, noCapture, unitAttr);
-    func.setArgAttr(1, noCapture, unitAttr);
-  }
+  auto noCapture = mlir::LLVM::CapturesAttr::get(func.getContext(),
+                                                 llvm::CaptureInfo::none());
+  llvm::StringRef captures = mlir::LLVM::LLVMDialect::getCapturesAttrName();
+  func.setArgAttr(0, captures, noCapture);
+  func.setArgAttr(1, captures, noCapture);
   fir::CallOp::create(builder, loc, func, args);
 }
 

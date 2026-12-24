@@ -20,16 +20,22 @@ include "flang/Optimizer/Dialect/FIRTypes.td"
 include "flang/Optimizer/Dialect/FIRAttr.td"
 include "mlir/IR/BuiltinAttributes.td"
 
-def fircg_Dialect : Dialect {
+def FIRCodeGen_Dialect : Dialect {
   let name = "fircg";
-  let useStrictPropertiesInAssemblyFormat = 0;
-  let cppNamespace = "::fir::cg";
+  let summary = "Transient operations used exclusively during code generation";
+  let useStrictPropertiesInAssemblyFormat = 1;
+  let cppNamespace = "::fir";
+  let useDefaultOperationRegistration = 1;
+  let hasInitializer = 0;
 }
 
 // Base class for FIR CG operations.
 // All operations automatically get a prefix of "fircg.".
 class fircg_Op<string mnemonic, list<Trait> traits>
-    : Op<fircg_Dialect, mnemonic, traits>;
+    : Op<FIRCodeGen_Dialect, mnemonic, traits> {
+  // The dialect class is in namespace `fir` but the ops are in `fir::cg`.
+  let cppNamespace = "::fir::cg";
+}
 
 // Extended embox operation.
 def fircg_XEmboxOp : fircg_Op<"ext_embox", [AttrSizedOperandSegments]> {
@@ -68,7 +74,9 @@ def fircg_XEmboxOp : fircg_Op<"ext_embox", [AttrSizedOperandSegments]> {
   let assemblyFormat = [{
     $memref (`(`$shape^`)`)? (`origin` $shift^)? (`[`$slice^`]`)?
       (`path` $subcomponent^)? (`substr` $substr^)? (`typeparams` $lenParams^)?
-      (`source_box` $sourceBox^)? attr-dict `:` functional-type(operands, results)
+      (`source_box` $sourceBox^)?
+      (`allocator_idx` `(` $allocator_idx^ `)`)?
+      attr-dict `:` functional-type(operands, results)
   }];
 
   let extraClassDeclaration = [{
@@ -246,6 +254,8 @@ def fircg_XDeclareOp : fircg_Op<"ext_declare", [AttrSizedOperandSegments]> {
     $memref (`(` $shape^ `)`)? (`origin` $shift^)? (`typeparams` $typeparams^)?
     (`dummy_scope` $dummy_scope^ (`arg` $dummy_arg_no^)?)?
     (`storage` `(` $storage^ `[` $storage_offset `]` `)`)?
+    `uniq_name` `(` $uniq_name `)`
+    (`data_attr` `(` qualified($data_attr)^ `)`)?
     attr-dict `:` functional-type(operands, results)
   }];
 

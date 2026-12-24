@@ -233,14 +233,12 @@ TEST(Type, GetForwardCompilerTypeCycle) {
   lldb::user_id_t b_uid = 2;
   std::optional<uint64_t> byte_size;
   SymbolContextScope *context = nullptr;
-  TypeSP a =
-      symbol_file.MakeType(a_uid, ConstString("A"), byte_size, context, b_uid,
-                           Type::eEncodingIsConstUID, decl, CompilerType(),
-                           Type::ResolveState::Unresolved);
-  TypeSP b =
-      symbol_file.MakeType(b_uid, ConstString("B"), byte_size, context, a_uid,
-                           Type::eEncodingIsConstUID, decl, CompilerType(),
-                           Type::ResolveState::Unresolved);
+  TypeSP a = symbol_file.MakeType(
+      a_uid, "A", byte_size, context, b_uid, Type::eEncodingIsConstUID, decl,
+      CompilerType(), Type::ResolveState::Unresolved);
+  TypeSP b = symbol_file.MakeType(
+      b_uid, "B", byte_size, context, a_uid, Type::eEncodingIsConstUID, decl,
+      CompilerType(), Type::ResolveState::Unresolved);
   ASSERT_TRUE(a);
   ASSERT_TRUE(b);
 

@@ -62,6 +62,11 @@ def ADDI : RRI8_Inst<0x02, (outs AR:$t), (ins AR:$s, imm8:$imm8),
   let r = 0x0C;
 }
 
+// LowerImmediate keeps an imm8_sh8 constant as an immediate when its only user
+// is an ADD, expecting ADDMI to absorb it. Prefer ADDMI over ADDX2/4/8 so that
+// (add (shl x, N), imm8_sh8) does not select ADDXN with the constant as a
+// register operand.
+let AddedComplexity = 10 in
 def ADDMI : RRI8_Inst<0x02, (outs AR:$t), (ins AR:$s, imm8_sh8:$imm_sh8),
                      "addmi\t$t, $s, $imm_sh8",
                      [(set AR:$t, (add AR:$s, imm8_sh8:$imm_sh8))]> {
@@ -84,6 +89,9 @@ def MOVI : RRI8_Inst<0x02, (outs AR:$t), (ins imm12m:$imm),
                     "movi\t$t, $imm",
                     [(set AR:$t, imm12m:$imm)]> {
   bits<12> imm;
+
+  let isReMaterializable = 1;
+  let isAsCheapAsAMove = 1;
 
   let imm8{7-0} = imm{7-0};
   let s{3-0} = imm{11-8};
@@ -667,7 +675,10 @@ def : InstAlias<"mov\t $t, $s", (OR AR:$t, AR:$s, AR:$s)>;
 
 def MOVI_N : RI7_Inst<0xc, 0x0, (outs AR:$s), (ins imm32n_95:$imm7),
                      "movi.n\t$s, $imm7",
-                     [(set AR:$s, imm32n_95:$imm7)]>, Requires<[HasDensity]>;
+                     [(set AR:$s, imm32n_95:$imm7)]>, Requires<[HasDensity]> {
+  let isReMaterializable = 1;
+  let isAsCheapAsAMove = 1;
+}
 
 def : InstAlias<"_movi.n\t$s, $imm7", (MOVI_N AR:$s, imm32n_95:$imm7)>;
 

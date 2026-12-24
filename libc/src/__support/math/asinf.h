@@ -1,15 +1,19 @@
-//===-- Implementation header for asinf -------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for asinf.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ASINF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ASINF_H
 
-#include "asin_utils.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/except_value_utils.h"
@@ -18,6 +22,7 @@
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"            // LIBC_UNLIKELY
 #include "src/__support/macros/properties/cpu_features.h" // LIBC_TARGET_CPU_HAS_FMA
+#include "src/__support/math/asin_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -35,7 +40,7 @@ LIBC_INLINE float asinf(float x) {
 
   // |x| <= 0.5-ish
   if (x_abs < 0x3f04'471dU) {
-    // |x| < 0x1.d12edp-12
+    // |x| < 0x1.d12edp-12.
     if (LIBC_UNLIKELY(x_abs < 0x39e8'9768U)) {
       // When |x| < 2^-12, the relative error of the approximation asin(x) ~ x
       // is:
@@ -44,25 +49,12 @@ LIBC_INLINE float asinf(float x) {
       //                             < 2^-25
       //                             < epsilon(1)/2.
       // So the correctly rounded values of asin(x) are:
-      //   = x + sign(x)*eps(x) if rounding mode = FE_TOWARDZERO,
-      //                        or (rounding mode = FE_UPWARD and x is
-      //                        negative),
+      //   = x + sign(x)*eps(x) if (rounding mode = FE_UPWARD and x > 0),
+      //                        or (rounding mode = FE_DOWNWARD and x < 0),
       //   = x otherwise.
-      // To simplify the rounding decision and make it more efficient, we use
-      //   fma(x, 2^-25, x) instead.
-      // An exhaustive test shows that this formula work correctly for all
+      // An exhaustive test shows that this formula works correctly for all
       // rounding modes up to |x| < 0x1.d12edp-12.
-      // Note: to use the formula x + 2^-25*x to decide the correct rounding, we
-      // do need fma(x, 2^-25, x) to prevent underflow caused by 2^-25*x when
-      // |x| < 2^-125. For targets without FMA instructions, we simply use
-      // double for intermediate results as it is more efficient than using an
-      // emulated version of FMA.
-#if defined(LIBC_TARGET_CPU_HAS_FMA_FLOAT)
-      return fputil::multiply_add(x, 0x1.0p-25f, x);
-#else
-      double xd = static_cast<double>(x);
-      return static_cast<float>(fputil::multiply_add(xd, 0x1.0p-25, xd));
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
+      return fputil::round_small_away_from_zero(x);
     }
 
     // For |x| <= 0.5, we approximate asinf(x) by:
@@ -122,7 +114,7 @@ LIBC_INLINE float asinf(float x) {
 
   xbits.set_sign(Sign::POS);
   double sign_two = TWO[x_sign]; // sign * (-2)
-  double uf = fputil::multiply_add(-0.5f, xbits.get_val(), 0.5f);
+  double uf = fputil::sub_multiply(0.5f, 0.5f, xbits.get_val());
   double u = static_cast<double>(uf);
   double c1 = sign_two * fputil::sqrt<double>(u);
   double c2 = fputil::multiply_add(sign_two, M_PI_OVER_4, c1);

@@ -48,6 +48,7 @@ const ThreadList &ThreadList::operator=(const ThreadList &rhs) {
 
     m_stop_id = rhs.m_stop_id;
     m_threads = rhs.m_threads;
+    m_tid_to_index.clear();
     m_selected_tid = rhs.m_selected_tid;
   }
   return *this;
@@ -102,22 +103,42 @@ ThreadSP ThreadList::GetThreadAtIndex(uint32_t idx, bool can_update) {
   return thread_sp;
 }
 
+void ThreadList::AddThread(const ThreadSP &thread_sp) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::AddThread(thread_sp);
+  m_tid_to_index.clear();
+}
+
+void ThreadList::AddThreadSortedByIndexID(const ThreadSP &thread_sp) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::AddThreadSortedByIndexID(thread_sp);
+  m_tid_to_index.clear();
+}
+
+void ThreadList::InsertThread(const ThreadSP &thread_sp, uint32_t idx) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::InsertThread(thread_sp, idx);
+  m_tid_to_index.clear();
+}
+
 ThreadSP ThreadList::FindThreadByID(lldb::tid_t tid, bool can_update) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   if (can_update)
     m_process.UpdateThreadListIfNeeded();
 
-  ThreadSP thread_sp;
-  uint32_t idx = 0;
-  const uint32_t num_threads = m_threads.size();
-  for (idx = 0; idx < num_threads; ++idx) {
-    if (m_threads[idx]->GetID() == tid) {
-      thread_sp = m_threads[idx];
-      break;
-    }
+  if (m_tid_to_index.empty()) {
+    const uint32_t num_threads = m_threads.size();
+    m_tid_to_index.reserve(num_threads);
+    // try_emplace keeps the first thread with a given ID.
+    for (uint32_t idx = 0; idx < num_threads; ++idx)
+      m_tid_to_index.try_emplace(m_threads[idx]->GetID(), idx);
   }
-  return thread_sp;
+
+  auto pos = m_tid_to_index.find(tid);
+  if (pos == m_tid_to_index.end())
+    return ThreadSP();
+  return m_threads[pos->second];
 }
 
 ThreadSP ThreadList::FindThreadByProtocolID(lldb::tid_t tid, bool can_update) {
@@ -151,6 +172,7 @@ ThreadSP ThreadList::RemoveThreadByID(lldb::tid_t tid, bool can_update) {
     if (m_threads[idx]->GetID() == tid) {
       thread_sp = m_threads[idx];
       m_threads.erase(m_threads.begin() + idx);
+      m_tid_to_index.clear();
       break;
     }
   }
@@ -171,6 +193,7 @@ ThreadSP ThreadList::RemoveThreadByProtocolID(lldb::tid_t tid,
     if (m_threads[idx]->GetProtocolID() == tid) {
       thread_sp = m_threads[idx];
       m_threads.erase(m_threads.begin() + idx);
+      m_tid_to_index.clear();
       break;
     }
   }
@@ -460,6 +483,7 @@ void ThreadList::Clear() {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
   m_stop_id = 0;
   m_threads.clear();
+  m_tid_to_index.clear();
   m_selected_tid = LLDB_INVALID_THREAD_ID;
 }
 
@@ -611,7 +635,9 @@ bool ThreadList::WillResume(RunDirection &direction) {
     // and group them by breakpoint address. This optimization allows us to
     // step multiple threads over the same breakpoint with minimal breakpoint
     // swaps, only the last thread in each group will re-enable the breakpoint.
-    llvm::DenseMap<lldb::addr_t, llvm::SmallVector<ThreadSP>> breakpoint_groups;
+    std::map<std::pair<lldb::addr_space_t, lldb::addr_t>,
+             llvm::SmallVector<ThreadSP>>
+        breakpoint_groups;
     bool found_run_before_public_stop = false;
 
     for (pos = m_threads.begin(); pos != end; ++pos) {
@@ -634,8 +660,9 @@ bool ThreadList::WillResume(RunDirection &direction) {
               current_plan->GetKind() == ThreadPlan::eKindStepOverBreakpoint) {
             ThreadPlanStepOverBreakpoint *bp_plan =
                 static_cast<ThreadPlanStepOverBreakpoint *>(current_plan);
-            lldb::addr_t bp_addr = bp_plan->GetBreakpointLoadAddress();
-            breakpoint_groups[bp_addr].push_back(thread_sp);
+            breakpoint_groups[bp_plan->GetBreakpointLoadAddress()
+                                  .GetSpaceAndValue()]
+                .push_back(thread_sp);
           }
 
           thread_to_run = thread_sp;
@@ -658,7 +685,8 @@ bool ThreadList::WillResume(RunDirection &direction) {
       // only be re-enabled when ALL threads have finished stepping over it.
       // Also collect threads for batched vCont if multiple threads at same BP.
       for (auto &group : breakpoint_groups) {
-        lldb::addr_t bp_addr = group.first;
+        const ProcessAddress bp_addr =
+            ProcessAddress::CreateFromSpaceAndValue(group.first);
         llvm::SmallVector<ThreadSP> &threads = group.second;
 
         if (threads.size() > 1) {
@@ -878,6 +906,8 @@ void ThreadList::Update(ThreadList &rhs) {
 
     m_stop_id = rhs.m_stop_id;
     m_threads.swap(rhs.m_threads);
+    m_tid_to_index.clear();
+    rhs.m_tid_to_index.clear();
     m_selected_tid = rhs.m_selected_tid;
 
     // Now we look for threads that we are done with and make sure to clear
@@ -886,27 +916,25 @@ void ThreadList::Update(ThreadList &rhs) {
     // std::weak_ptr for all backward references (such as a thread to a
     // process) will eventually solve this issue for us, but for now, we need
     // to work around the issue
-    collection::iterator rhs_pos, rhs_end = rhs.m_threads.end();
-    for (rhs_pos = rhs.m_threads.begin(); rhs_pos != rhs_end; ++rhs_pos) {
+    //
+    // An old thread is still alive if a new thread, or a thread that backs a
+    // new thread, has the old thread's ID. Collect the IDs of the new threads
+    // and of the threads that back them first, since searching the new
+    // threads for each old thread would take time quadratic in the number of
+    // threads.
+    llvm::DenseSet<lldb::tid_t> live_tids;
+    live_tids.reserve(m_threads.size());
+    for (const ThreadSP &thread_sp : m_threads) {
+      live_tids.insert(thread_sp->GetID());
+      if (ThreadSP backing_thread = thread_sp->GetBackingThread())
+        live_tids.insert(backing_thread->GetID());
+    }
+
+    for (const ThreadSP &thread_sp : rhs.m_threads) {
       // If this thread has already been destroyed, we don't need to look for
       // it to destroy it again.
-      if (!(*rhs_pos)->IsValid())
-        continue;
-
-      const lldb::tid_t tid = (*rhs_pos)->GetID();
-      bool thread_is_alive = false;
-      const uint32_t num_threads = m_threads.size();
-      for (uint32_t idx = 0; idx < num_threads; ++idx) {
-        ThreadSP backing_thread = m_threads[idx]->GetBackingThread();
-        if (m_threads[idx]->GetID() == tid ||
-            (backing_thread && backing_thread->GetID() == tid)) {
-          thread_is_alive = true;
-          break;
-        }
-      }
-      if (!thread_is_alive) {
-        (*rhs_pos)->DestroyThread();
-      }
+      if (thread_sp->IsValid() && !live_tids.contains(thread_sp->GetID()))
+        thread_sp->DestroyThread();
     }
   }
 }
@@ -932,34 +960,34 @@ ThreadList::ExpressionExecutionThreadPusher::ExpressionExecutionThreadPusher(
   }
 }
 
-void ThreadList::RegisterThreadSteppingOverBreakpoint(addr_t breakpoint_addr,
-                                                      tid_t tid) {
+void ThreadList::RegisterThreadSteppingOverBreakpoint(
+    const ProcessAddress &breakpoint_addr, lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
-  m_threads_stepping_over_bp[breakpoint_addr].insert(tid);
+  const std::pair<lldb::addr_space_t, lldb::addr_t> breakpoint_key =
+      breakpoint_addr.GetSpaceAndValue();
+  m_threads_stepping_over_bp[breakpoint_key].insert(tid);
 
   Log *log = GetLog(LLDBLog::Step);
-  LLDB_LOGF(
-      log,
-      "ThreadList::%s: Registered thread 0x%" PRIx64
-      " stepping over breakpoint at 0x%" PRIx64 " (now %zu threads)",
-      __FUNCTION__, tid, breakpoint_addr,
-      static_cast<size_t>(m_threads_stepping_over_bp[breakpoint_addr].size()));
+  LLDB_LOG(log,
+           "ThreadList::{0}: Registered thread {1:x} stepping over breakpoint "
+           "at {2} (now {3} threads)",
+           __FUNCTION__, tid, breakpoint_addr,
+           m_threads_stepping_over_bp[breakpoint_key].size());
 }
 
-void ThreadList::ThreadFinishedSteppingOverBreakpoint(addr_t breakpoint_addr,
-                                                      tid_t tid) {
+void ThreadList::ThreadFinishedSteppingOverBreakpoint(
+    const ProcessAddress &breakpoint_addr, lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   Log *log = GetLog(LLDBLog::Step);
 
-  auto it = m_threads_stepping_over_bp.find(breakpoint_addr);
+  auto it = m_threads_stepping_over_bp.find(breakpoint_addr.GetSpaceAndValue());
   if (it == m_threads_stepping_over_bp.end()) {
     // No threads registered for this breakpoint, re-enable directly.
-    LLDB_LOGF(log,
-              "ThreadList::%s: Thread 0x%" PRIx64
-              " finished stepping over breakpoint at 0x%" PRIx64
-              " but no threads were registered, re-enabling directly",
-              __FUNCTION__, tid, breakpoint_addr);
+    LLDB_LOG(log,
+             "ThreadList::{0}: Thread {1:x} finished stepping over breakpoint "
+             "at {2} but no threads were registered, re-enabling directly",
+             __FUNCTION__, tid, breakpoint_addr);
     if (BreakpointSiteSP bp_site_sp =
             m_process.GetBreakpointSiteList().FindByAddress(breakpoint_addr))
       m_process.EnableBreakpointSite(bp_site_sp.get());
@@ -969,19 +997,17 @@ void ThreadList::ThreadFinishedSteppingOverBreakpoint(addr_t breakpoint_addr,
   // Remove this thread from the set.
   it->second.erase(tid);
 
-  LLDB_LOGF(log,
-            "ThreadList::%s: Thread 0x%" PRIx64
-            " finished stepping over breakpoint at 0x%" PRIx64
-            " (%zu threads remaining)",
-            __FUNCTION__, tid, breakpoint_addr,
-            static_cast<size_t>(it->second.size()));
+  LLDB_LOG(log,
+           "ThreadList::{0}: Thread {1:x} finished stepping over breakpoint at "
+           "{2} ({3} threads remaining)",
+           __FUNCTION__, tid, breakpoint_addr, it->second.size());
 
   // If no more threads are stepping over this breakpoint, re-enable it.
   if (it->second.empty()) {
-    LLDB_LOGF(log,
-              "ThreadList::%s: All threads finished stepping over breakpoint "
-              "at 0x%" PRIx64 ", re-enabling breakpoint",
-              __FUNCTION__, breakpoint_addr);
+    LLDB_LOG(log,
+             "ThreadList::{0}: All threads finished stepping over breakpoint "
+             "at {1}, re-enabling breakpoint",
+             __FUNCTION__, breakpoint_addr);
 
     if (BreakpointSiteSP bp_site_sp =
             m_process.GetBreakpointSiteList().FindByAddress(breakpoint_addr))

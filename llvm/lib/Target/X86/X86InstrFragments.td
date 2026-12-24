@@ -87,7 +87,10 @@ def SDT_X86CallSeqStart : SDCallSeqStart<[SDTCisVT<0, i32>,
 def SDT_X86CallSeqEnd   : SDCallSeqEnd<[SDTCisVT<0, i32>,
                                         SDTCisVT<1, i32>]>;
 
-def SDT_X86Call   : SDTypeProfile<0, -1, [SDTCisVT<0, iPTR>]>;
+// The call target is an integer, not necessarily a pointer: on the
+// x32 ABI it is a 64-bit zero-extension of a 32-bit pointer, since calls
+// still execute in 64-bit mode even though pointers are 32-bit.
+def SDT_X86Call   : SDTypeProfile<0, -1, [SDTCisInt<0>]>;
 
 def SDT_X86NtBrind : SDTypeProfile<0, -1, [SDTCisVT<0, iPTR>]>;
 
@@ -120,7 +123,10 @@ def SDT_X86PROBED_ALLOCA : SDTypeProfile<1, 1, [SDTCisVT<0, iPTR>, SDTCisVT<1, i
 
 def SDT_X86EHRET : SDTypeProfile<0, 1, [SDTCisInt<0>]>;
 
-def SDT_X86TCRET : SDTypeProfile<0, 2, [SDTCisPtrTy<0>, SDTCisVT<1, i32>]>;
+// The tail-call target is an integer, not necessarily a pointer: on the
+// x32 ABI it is a 64-bit zero-extension of a 32-bit pointer, since calls
+// still execute in 64-bit mode even though pointers are 32-bit.
+def SDT_X86TCRET : SDTypeProfile<0, 2, [SDTCisInt<0>, SDTCisVT<1, i32>]>;
 
 def SDT_X86ENQCMD : SDTypeProfile<1, 2, [SDTCisVT<0, i32>,
                                          SDTCisPtrTy<1>, SDTCisSameAs<1, 2>]>;
@@ -671,7 +677,7 @@ def loadi16 : PatFrag<(ops node:$ptr), (i16 (unindexedload node:$ptr)), [{
   ISD::LoadExtType ExtType = LD->getExtensionType();
   if (ExtType == ISD::NON_EXTLOAD)
     return true;
-  if (ExtType == ISD::EXTLOAD && EnablePromoteAnyextLoad)
+  if (ExtType == ISD::EXTLOAD && Subtarget->getCLOpts().promote_anyext_load)
     return LD->getAlign() >= 2 && LD->isSimple();
   return false;
 }]> {
@@ -690,7 +696,7 @@ def loadi32 : PatFrag<(ops node:$ptr), (i32 (unindexedload node:$ptr)), [{
   ISD::LoadExtType ExtType = LD->getExtensionType();
   if (ExtType == ISD::NON_EXTLOAD)
     return true;
-  if (ExtType == ISD::EXTLOAD && EnablePromoteAnyextLoad)
+  if (ExtType == ISD::EXTLOAD && Subtarget->getCLOpts().promote_anyext_load)
     return LD->getAlign() >= 4 && LD->isSimple();
   return false;
 }]> {
@@ -721,22 +727,42 @@ def memopf128 : PatFrag<(ops node:$ptr), (f128 (load node:$ptr)), [{
 }]>;
 
 def sextloadi16i8  : PatFrag<(ops node:$ptr), (i16 (sextloadi8 node:$ptr))>;
-def sextloadi32i8  : PatFrag<(ops node:$ptr), (i32 (sextloadi8 node:$ptr))>;
-def sextloadi32i16 : PatFrag<(ops node:$ptr), (i32 (sextloadi16 node:$ptr))>;
-def sextloadi64i8  : PatFrag<(ops node:$ptr), (i64 (sextloadi8 node:$ptr))>;
-def sextloadi64i16 : PatFrag<(ops node:$ptr), (i64 (sextloadi16 node:$ptr))>;
-def sextloadi64i32 : PatFrag<(ops node:$ptr), (i64 (sextloadi32 node:$ptr))>;
+def sextloadi32i8  : PatFrags<(ops node:$ptr),
+                              [(i32 (sextloadi8 node:$ptr)),
+                               (i32 (atomic_load_sext_8 node:$ptr))]>;
+def sextloadi32i16 : PatFrags<(ops node:$ptr),
+                              [(i32 (sextloadi16 node:$ptr)),
+                               (i32 (atomic_load_sext_16 node:$ptr))]>;
+def sextloadi64i8  : PatFrags<(ops node:$ptr),
+                              [(i64 (sextloadi8 node:$ptr)),
+                               (i64 (atomic_load_sext_8 node:$ptr))]>;
+def sextloadi64i16 : PatFrags<(ops node:$ptr),
+                              [(i64 (sextloadi16 node:$ptr)),
+                               (i64 (atomic_load_sext_16 node:$ptr))]>;
+def sextloadi64i32 : PatFrags<(ops node:$ptr),
+                              [(i64 (sextloadi32 node:$ptr)),
+                               (i64 (atomic_load_sext_32 node:$ptr))]>;
 
 def zextloadi8i1   : PatFrag<(ops node:$ptr), (i8  (zextloadi1 node:$ptr))>;
 def zextloadi16i1  : PatFrag<(ops node:$ptr), (i16 (zextloadi1 node:$ptr))>;
 def zextloadi32i1  : PatFrag<(ops node:$ptr), (i32 (zextloadi1 node:$ptr))>;
 def zextloadi16i8  : PatFrag<(ops node:$ptr), (i16 (zextloadi8 node:$ptr))>;
-def zextloadi32i8  : PatFrag<(ops node:$ptr), (i32 (zextloadi8 node:$ptr))>;
-def zextloadi32i16 : PatFrag<(ops node:$ptr), (i32 (zextloadi16 node:$ptr))>;
+def zextloadi32i8  : PatFrags<(ops node:$ptr),
+                              [(i32 (zextloadi8 node:$ptr)),
+                               (i32 (atomic_load_azext_8 node:$ptr))]>;
+def zextloadi32i16 : PatFrags<(ops node:$ptr),
+                              [(i32 (zextloadi16 node:$ptr)),
+                               (i32 (atomic_load_azext_16 node:$ptr))]>;
 def zextloadi64i1  : PatFrag<(ops node:$ptr), (i64 (zextloadi1 node:$ptr))>;
-def zextloadi64i8  : PatFrag<(ops node:$ptr), (i64 (zextloadi8 node:$ptr))>;
-def zextloadi64i16 : PatFrag<(ops node:$ptr), (i64 (zextloadi16 node:$ptr))>;
-def zextloadi64i32 : PatFrag<(ops node:$ptr), (i64 (zextloadi32 node:$ptr))>;
+def zextloadi64i8  : PatFrags<(ops node:$ptr),
+                              [(i64 (zextloadi8 node:$ptr)),
+                               (i64 (atomic_load_azext_8 node:$ptr))]>;
+def zextloadi64i16 : PatFrags<(ops node:$ptr),
+                              [(i64 (zextloadi16 node:$ptr)),
+                               (i64 (atomic_load_azext_16 node:$ptr))]>;
+def zextloadi64i32 : PatFrags<(ops node:$ptr),
+                              [(i64 (zextloadi32 node:$ptr)),
+                               (i64 (atomic_load_azext_32 node:$ptr))]>;
 
 def extloadi8i1    : PatFrag<(ops node:$ptr), (i8  (extloadi1 node:$ptr))>;
 def extloadi16i1   : PatFrag<(ops node:$ptr), (i16 (extloadi1 node:$ptr))>;

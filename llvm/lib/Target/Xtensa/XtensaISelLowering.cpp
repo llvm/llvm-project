@@ -258,6 +258,8 @@ XtensaTargetLowering::XtensaTargetLowering(const TargetMachine &TM,
   setTruncStoreAction(MVT::f64, MVT::f16, Expand);
   setTruncStoreAction(MVT::f32, MVT::f16, Expand);
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   if (Subtarget.hasS32C1I()) {
     setMaxAtomicSizeInBitsSupported(32);
     setMinCmpXchgSizeInBits(32);
@@ -287,9 +289,10 @@ bool XtensaTargetLowering::isOffsetFoldingLegal(
   return false;
 }
 
-bool XtensaTargetLowering::isFPImmLegal(const APFloat &Imm, EVT VT,
-                                        bool ForCodeSize) const {
-  return false;
+TargetLowering::FPImmAction
+XtensaTargetLowering::getFPImmAction(const APFloat &Imm, EVT VT,
+                                     bool ForCodeSize) const {
+  return FPImmAction::ConstantPool;
 }
 
 //===----------------------------------------------------------------------===//
@@ -778,8 +781,7 @@ XtensaTargetLowering::LowerCall(CallLoweringInfo &CLI,
   Glue = Chain.getValue(1);
 
   // Mark the end of the call, which is glued to the call itself.
-  Chain = DAG.getCALLSEQ_END(Chain, DAG.getConstant(NumBytes, DL, PtrVT, true),
-                             DAG.getConstant(0, DL, PtrVT, true), Glue, DL);
+  Chain = DAG.getCALLSEQ_END(Chain, NextStackOffset, 0, Glue, DL);
   Glue = Chain.getValue(1);
 
   // Assign locations to each value returned by this call.
@@ -999,8 +1001,9 @@ SDValue XtensaTargetLowering::LowerImmediate(SDValue Op,
     Type *Ty = Type::getInt32Ty(*DAG.getContext());
     Constant *CV = ConstantInt::getSigned(Ty, Value);
     SDValue CP = DAG.getConstantPool(CV, MVT::i32);
-    SDValue Res =
-        DAG.getLoad(MVT::i32, DL, DAG.getEntryNode(), CP, MachinePointerInfo());
+    SDValue Res = DAG.getLoad(
+        MVT::i32, DL, DAG.getEntryNode(), CP,
+        MachinePointerInfo::getConstantPool(DAG.getMachineFunction()));
     return Res;
   }
   return Op;
@@ -1474,7 +1477,7 @@ bool XtensaTargetLowering::decomposeMulByConstant(LLVMContext &Context, EVT VT,
   APInt Imm;
   unsigned EltSizeInBits;
 
-  if (ISD::isConstantSplatVector(C.getNode(), Imm)) {
+  if (ISD::isConstantSplatVector(C, Imm)) {
     EltSizeInBits = VT.getScalarSizeInBits();
   } else if (VT.isScalarInteger()) {
     EltSizeInBits = VT.getSizeInBits();
@@ -1583,6 +1586,11 @@ XtensaTargetLowering::emitSelectCC(MachineInstr &MI,
   MachineFunction *F = MBB->getParent();
   MachineBasicBlock *CopyMBB = F->CreateMachineBasicBlock(LLVM_BB);
   MachineBasicBlock *SinkMBB = F->CreateMachineBasicBlock(LLVM_BB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII.getCallFrameSizeAt(MI);
+  CopyMBB->setCallFrameSize(CallFrameSize);
+  SinkMBB->setCallFrameSize(CallFrameSize);
 
   F->insert(It, CopyMBB);
   F->insert(It, SinkMBB);

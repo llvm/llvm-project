@@ -16,6 +16,7 @@
 #include "SyntheticSections.h"
 #include "Target.h"
 
+#include "lld/Common/Arrays.h"
 #include "lld/Common/ErrorHandler.h"
 #include "lld/Common/Memory.h"
 #include "llvm/ADT/DenseMap.h"
@@ -24,8 +25,6 @@
 #include "llvm/Support/Parallel.h"
 
 #include "mach-o/compact_unwind_encoding.h"
-
-#include <numeric>
 
 using namespace llvm;
 using namespace llvm::MachO;
@@ -140,13 +139,14 @@ public:
   void writeTo(uint8_t *buf) const override;
 
 private:
+  void collectSymbols();
   void prepareRelocations(ConcatInputSection *);
   void relocateCompactUnwind(std::vector<CompactUnwindEntry> &);
   void encodePersonalities();
   Symbol *canonicalizePersonality(Symbol *);
 
   uint64_t unwindInfoSize = 0;
-  SmallVector<decltype(symbols)::value_type, 0> symbolsVec;
+  SmallVector<const Defined *, 0> symbolsVec;
   CompactUnwindLayout cuLayout;
   std::vector<std::pair<compact_unwind_encoding_t, size_t>> commonEncodings;
   EncodingMap commonEncodingIndexes;
@@ -172,8 +172,8 @@ UnwindInfoSection::UnwindInfoSection()
   align = 4;
 }
 
-// Record function symbols that may need entries emitted in __unwind_info, which
-// stores unwind data for address ranges.
+// Collect function symbols that may need entries emitted in __unwind_info,
+// which stores unwind data for address ranges.
 //
 // Note that if several adjacent functions have the same unwind encoding and
 // personality function and no LSDA, they share one unwind entry. For this to
@@ -182,27 +182,40 @@ UnwindInfoSection::UnwindInfoSection()
 // closest function with unwind info right before in the image. Thus, we add
 // function symbols for each unique address regardless of whether they have
 // associated unwind info.
-void UnwindInfoSection::addSymbol(const Defined *d) {
-  if (d->unwindEntry())
-    allEntriesAreOmitted = false;
-  // We don't yet know the final output address of this symbol, but we know that
-  // they are uniquely determined by a combination of the isec and value, so
-  // we use that as the key here.
-  auto p = symbols.insert({{d->isec(), d->value}, d});
-  // If we have multiple symbols at the same address, only one of them can have
-  // an associated unwind entry.
-  if (!p.second && d->unwindEntry()) {
-    assert(p.first->second == d || !p.first->second->unwindEntry());
-    p.first->second = d;
-  }
+void UnwindInfoSectionImpl::collectSymbols() {
+  auto chunks = split(ArrayRef(inputSections), /*chunkSize=*/4096);
+  std::vector<SmallVector<const Defined *, 0>> chunkSymbols(chunks.size());
+  parallelFor(0, chunks.size(), [&](size_t i) {
+    for (const ConcatInputSection *isec : chunks[i]) {
+      if (isec->shouldOmitFromOutput() || !isCodeSection(*isec))
+        continue;
+      // The symbols are sorted by address. If there are several at the same
+      // address, only one of them can have an associated unwind entry.
+      const Defined *prev = nullptr;
+      for (const Defined *d : isec->symbols) {
+        if (!prev || prev->value != d->value) {
+          chunkSymbols[i].push_back(d);
+        } else if (d->unwindEntry()) {
+          assert(!prev->unwindEntry());
+          chunkSymbols[i].back() = d;
+        } else {
+          continue;
+        }
+        prev = d;
+      }
+    }
+  });
+  for (ArrayRef<const Defined *> syms : chunkSymbols)
+    symbolsVec.append(syms.begin(), syms.end());
 }
 
 void UnwindInfoSectionImpl::prepare() {
+  collectSymbols();
   // This iteration needs to be deterministic, since prepareRelocations may add
-  // entries to the GOT. Hence the use of a MapVector for
-  // UnwindInfoSection::symbols.
-  for (const Defined *d : make_second_range(symbols))
+  // entries to the GOT.
+  for (const Defined *d : symbolsVec)
     if (d->unwindEntry()) {
+      allEntriesAreOmitted = false;
       if (d->unwindEntry()->getName() == section_names::compactUnwind) {
         prepareRelocations(d->unwindEntry());
       } else {
@@ -218,6 +231,22 @@ void UnwindInfoSectionImpl::prepare() {
           fde.lsda = fde.lsda->canonical();
       }
     }
+}
+
+// arm64e's unwinder expects signed personality pointers.
+static void addPersonalityGotEntry(Symbol *s) {
+  if (config->arch() == AK_arm64e)
+    in.authGot->addEntry(s);
+  else
+    in.got->addEntry(s);
+}
+
+static bool hasPersonalityGotEntry(const Symbol *s) {
+  return config->arch() == AK_arm64e ? in.authGot->contains(s) : s->isInGot();
+}
+
+static uint64_t getPersonalityGotVA(const Symbol *s) {
+  return config->arch() == AK_arm64e ? in.authGot->getVA(s) : s->getGotVA();
 }
 
 // Compact unwind relocations have different semantics, so we handle them in a
@@ -240,7 +269,7 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
     // Since compact unwind sections aren't part of the inputSections vector,
     // they don't get canonicalized by scanRelocations(), so we have to do the
     // canonicalization here.
-    if (auto *referentIsec = r.referent.dyn_cast<InputSection *>())
+    if (auto *referentIsec = dyn_cast_if_present<InputSection *>(r.referent))
       r.referent = referentIsec->canonical();
 
     // Functions and LSDA entries always reside in the same object file as the
@@ -250,7 +279,7 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
     if (r.offset != cuLayout.personalityOffset)
       continue;
 
-    if (auto *s = r.referent.dyn_cast<Symbol *>()) {
+    if (auto *s = dyn_cast_if_present<Symbol *>(r.referent)) {
       // Personality functions are nearly always system-defined (e.g.,
       // ___gxx_personality_v0 for C++) and relocated as dylib symbols.  When an
       // application provides its own personality function, it might be
@@ -266,8 +295,7 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
         // (See discussions/alternatives already considered on D107533)
         if (!defined->isExternal())
           if (Symbol *sym = symtab->find(defined->getName()))
-            if (!sym->isLazy())
-              r.referent = s = sym;
+            r.referent = s = sym;
       }
       if (auto *undefined = dyn_cast<Undefined>(s)) {
         treatUndefinedSymbol(*undefined, isec, r.offset);
@@ -283,7 +311,7 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
             personalityTable[{defined->isec(), defined->value}];
         if (personality == nullptr) {
           personality = defined;
-          in.got->addEntry(defined);
+          addPersonalityGotEntry(defined);
         } else if (personality != defined) {
           r.referent = personality;
         }
@@ -291,11 +319,11 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
       }
 
       assert(isa<DylibSymbol>(s));
-      in.got->addEntry(s);
+      addPersonalityGotEntry(s);
       continue;
     }
 
-    if (auto *referentIsec = r.referent.dyn_cast<InputSection *>()) {
+    if (auto *referentIsec = dyn_cast_if_present<InputSection *>(r.referent)) {
       assert(!isCoalescedWeak(referentIsec));
       // Personality functions can be referenced via section relocations
       // if they live in the same object file. Create placeholder synthetic
@@ -303,12 +331,12 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
       // in the GOT, use that to avoid creating a duplicate entry. All GOT
       // entries needed by non-unwind sections will have already been added
       // by this point.
-      Symbol *&s = personalityTable[{referentIsec, r.addend}];
+      Symbol *&s = personalityTable[{referentIsec, r.getAddend()}];
       if (s == nullptr) {
         Defined *const *gotEntry =
             llvm::find_if(referentIsec->symbols, [&](Defined const *d) {
-              return d->value == static_cast<uint64_t>(r.addend) &&
-                     d->isInGot();
+              return d->value == static_cast<uint64_t>(r.getAddend()) &&
+                     hasPersonalityGotEntry(d);
             });
         if (gotEntry != referentIsec->symbols.end()) {
           s = *gotEntry;
@@ -316,17 +344,17 @@ void UnwindInfoSectionImpl::prepareRelocations(ConcatInputSection *isec) {
           // This runs after dead stripping, so the noDeadStrip argument does
           // not matter.
           s = make<Defined>("<internal>", /*file=*/nullptr, referentIsec,
-                            r.addend, /*size=*/0, /*isWeakDef=*/false,
+                            r.getAddend(), /*size=*/0, /*isWeakDef=*/false,
                             /*isExternal=*/false, /*isPrivateExtern=*/false,
                             /*includeInSymtab=*/true,
                             /*isReferencedDynamically=*/false,
                             /*noDeadStrip=*/false);
           s->used = true;
-          in.got->addEntry(s);
+          addPersonalityGotEntry(s);
         }
       }
       r.referent = s;
-      r.addend = 0;
+      r.setAddend(0);
     }
   }
 }
@@ -351,7 +379,7 @@ void UnwindInfoSectionImpl::relocateCompactUnwind(
     std::vector<CompactUnwindEntry> &cuEntries) {
   parallelFor(0, symbolsVec.size(), [&](size_t i) {
     CompactUnwindEntry &cu = cuEntries[i];
-    const Defined *d = symbolsVec[i].second;
+    const Defined *d = symbolsVec[i];
     cu.functionAddress = d->getVA();
     if (!d->unwindEntry())
       return;
@@ -450,7 +478,7 @@ static bool canFoldEncoding(compact_unwind_encoding_t encoding) {
 // Scan the __LD,__compact_unwind entries and compute the space needs of
 // __TEXT,__unwind_info and __TEXT,__eh_frame.
 void UnwindInfoSectionImpl::finalize() {
-  if (symbols.empty())
+  if (symbolsVec.empty())
     return;
 
   // At this point, the address space for __TEXT,__text has been
@@ -460,16 +488,13 @@ void UnwindInfoSectionImpl::finalize() {
   // we can fold adjacent CU entries with identical encoding+personality
   // and without any LSDA. Folding is necessary because it reduces the
   // number of CU entries by as much as 3 orders of magnitude!
-  cuEntries.resize(symbols.size());
-  // The "map" part of the symbols MapVector was only needed for deduplication
-  // in addSymbol(). Now that we are done adding, move the contents to a plain
-  // std::vector for indexed access.
-  symbolsVec = symbols.takeVector();
+  cuEntries.resize(symbolsVec.size());
   relocateCompactUnwind(cuEntries);
 
-  // Sort the entries by address.
-  llvm::sort(cuEntries, [&](auto &a, auto &b) {
-    return a.functionAddress < b.functionAddress;
+  // Sort the entries by address, with deterministic tie-breaking.
+  parallelSort(cuEntries, [](const auto &a, const auto &b) {
+    return std::tie(a.functionAddress, a.encoding, a.functionLength) <
+           std::tie(b.functionAddress, b.encoding, b.functionLength);
   });
 
   // Record the ending boundary before we fold the entries.
@@ -642,7 +667,7 @@ void UnwindInfoSectionImpl::writeTo(uint8_t *buf) const {
 
   // Personalities
   for (const Symbol *personality : personalities)
-    *i32p++ = personality->getGotVA() - in.header->addr;
+    *i32p++ = getPersonalityGotVA(personality) - in.header->addr;
 
   // FIXME: LD64 checks and warns aboutgaps or overlapse in cuEntries address
   // ranges. We should do the same too

@@ -37,10 +37,10 @@ private:
       ImageBase = std::numeric_limits<uint64_t>::max();
       for (const SectionEntry &Section : Sections)
         // The Sections list may contain sections that weren't loaded for
-        // whatever reason: they may be debug sections, and ProcessAllSections
-        // is false, or they may be sections that contain 0 bytes. If the
-        // section isn't loaded, the load address will be 0, and it should not
-        // be included in the ImageBase calculation.
+        // whatever reason, e.g. discardable sections (such as debug sections)
+        // when ProcessAllSections is false. If the section isn't loaded, the
+        // load address will be 0, and it should not be included in the
+        // ImageBase calculation.
         if (Section.getLoadAddress() != 0)
           ImageBase = std::min(ImageBase, Section.getLoadAddress());
     }
@@ -175,15 +175,11 @@ public:
       StubOffset = Stub->second;
     }
 
-    // FIXME: If RelType == COFF::IMAGE_REL_AMD64_ADDR32NB we should be able
-    // to ignore the __ImageBase requirement and just forward to the stub
-    // directly as an offset of this section:
-    // write32BitOffset(Section.getAddressWithOffset(Offset), 0, StubOffset);
-    // .xdata exception handler's aren't having this though.
-
-    // Resolve original relocation to stub function.
-    const RelocationEntry RE(SectionID, Offset, RelType, Addend);
-    resolveRelocation(RE, Section.getLoadAddressWithOffset(StubOffset));
+    // Resolve the reference to the stub with the other relocations: an
+    // ADDR32NB result depends on the final addresses of all sections.
+    addRelocationForSection(
+        RelocationEntry(SectionID, Offset, RelType, Addend + StubOffset),
+        SectionID);
 
     // adjust relocation info so resolution writes to the stub function
     Addend = 0;

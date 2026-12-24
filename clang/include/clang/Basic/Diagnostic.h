@@ -34,7 +34,6 @@
 #include <cstdint>
 #include <limits>
 #include <list>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -176,16 +175,19 @@ struct DiagnosticStorage {
 
   /// The values for the various substitution positions that have
   /// string arguments.
-  std::string DiagArgumentsStr[MaxArguments];
+  SmallVector<std::string, 2> DiagArgumentsStr;
 
   /// The list of ranges added to this diagnostic.
-  SmallVector<CharSourceRange, 8> DiagRanges;
+  SmallVector<CharSourceRange, 2> DiagRanges;
 
   /// If valid, provides a hint with some code to insert, remove, or
   /// modify at a particular position.
-  SmallVector<FixItHint, 6> FixItHints;
+  SmallVector<FixItHint, 1> FixItHints;
 
   DiagnosticStorage() = default;
+  DiagnosticStorage(const DiagnosticStorage &);
+  DiagnosticStorage &operator=(const DiagnosticStorage &);
+  ~DiagnosticStorage();
 };
 
 /// An allocator for DiagnosticStorage objects, which uses a small cache to
@@ -207,6 +209,7 @@ public:
 
     DiagnosticStorage *Result = FreeList[--NumFreeListEntries];
     Result->NumDiagArgs = 0;
+    Result->DiagArgumentsStr.clear();
     Result->DiagRanges.clear();
     Result->FixItHints.clear();
     return Result;
@@ -221,6 +224,15 @@ public:
 
     delete S;
   }
+};
+
+/// Whether a source location is in a system header and/or a system macro.
+enum class DiagStateSystemClass : unsigned {
+  UserCode = 0,
+  SystemMacro = 1 << 0,
+  SystemHeader = 1 << 1,
+  SystemHeaderAndMacro = SystemHeader | SystemMacro,
+  NUM_CLASSES
 };
 
 /// Concrete class used by the front-end to report problems and issues.
@@ -437,6 +449,7 @@ private:
     void clear(bool Soft) {
       // Just clear the cache when in soft mode.
       Files.clear();
+      LastLookupFileID = FileID::getSentinel();
       if (!Soft) {
         FirstDiagState = CurDiagState = nullptr;
         CurDiagStateLoc = SourceLocation();
@@ -493,7 +506,19 @@ private:
     };
 
     /// The diagnostic states for each file.
-    mutable std::map<FileID, File> Files;
+    mutable llvm::DenseMap<FileID, std::unique_ptr<File>> Files;
+
+    std::pair<File *, bool> getOrInsertFile(FileID ID) const {
+      auto [It, Inserted] = Files.try_emplace(ID);
+      if (Inserted)
+        It->second = std::make_unique<File>();
+      return {It->second.get(), Inserted};
+    }
+
+    /// One-entry cache for getFile(): Files gets large, and most
+    /// lookups are for the same FileID as the previous one.
+    mutable FileID LastLookupFileID = FileID::getSentinel();
+    mutable File *LastLookupFile = nullptr;
 
     /// The initial diagnostic state.
     DiagState *FirstDiagState;
@@ -506,6 +531,7 @@ private:
 
     /// Get the diagnostic state information for a file.
     File *getFile(SourceManager &SrcMgr, FileID ID) const;
+    File *getFileUncached(SourceManager &SrcMgr, FileID ID) const;
   };
 
   DiagStateMap DiagStatesByLoc;
@@ -576,10 +602,10 @@ private:
   void *ArgToStringCookie = nullptr;
   ArgToStringFnTy ArgToStringFn;
 
-  /// Whether the diagnostic should be suppressed in FilePath.
-  llvm::unique_function<bool(diag::kind, SourceLocation /*DiagLoc*/,
-                             const SourceManager &) const>
-      DiagSuppressionMapping;
+  /// Decides whether a diagnostic should be suppressed in a file. Null if
+  /// there is no diagnostic suppression mapping.
+  class WarningsSpecialCaseList;
+  std::unique_ptr<WarningsSpecialCaseList> DiagSuppressionMapping;
 
 public:
   /// Returns a cache key representing the diagnostic state at \p Loc.
@@ -587,11 +613,21 @@ public:
     return GetDiagStateForLoc(Loc);
   }
 
+  /// Returns whether \p Loc is in a system header and/or a system macro.
+  /// Severity depends on this through
+  /// DiagnosticIDs::shouldSuppressAsSystemWarning(), so a cache keyed on
+  /// getDiagStateKeyForLoc() must take it into account as well.
+  DiagStateSystemClass getDiagStateSystemClassForLoc(SourceLocation Loc) const;
+
   /// True if an active diagnostic suppression mapping makes severity dependent
   /// on the file path.
   bool hasDiagSuppressionMapping() const {
-    return static_cast<bool>(DiagSuppressionMapping);
+    return DiagSuppressionMapping != nullptr;
   }
+
+  /// True if an active diagnostic suppression mapping has a section for
+  /// \p DiagId, so that its severity can depend on the file path.
+  bool hasDiagSuppressionMappingFor(diag::kind DiagId) const;
 
   explicit DiagnosticsEngine(IntrusiveRefCntPtr<DiagnosticIDs> Diags,
                              DiagnosticOptions &DiagOpts,
@@ -972,6 +1008,16 @@ public:
            diag::Severity::Ignored;
   }
 
+  bool areAllIgnored(StringRef Group, SourceLocation Loc) const {
+    llvm::SmallVector<diag::kind> diagsInGroup;
+    bool Failed = Diags->getDiagnosticsInGroup(diag::Flavor::WarningOrError,
+                                               Group, diagsInGroup);
+    assert(!Failed && "Incorrect group name?");
+    (void)Failed;
+    return Diags->getDiagnosticListHighestSeverity(diagsInGroup, Loc, *this) ==
+           diag::Severity::Ignored;
+  }
+
   /// Based on the way the client configured the DiagnosticsEngine
   /// object, classify the specified diagnostic ID into a Level, consumable by
   /// the DiagnosticConsumer.
@@ -1138,6 +1184,23 @@ public:
   ~IgnoreAllWarningDiagRAII() { Diag.setIgnoreAllWarnings(OldValue); }
 };
 
+/// RAII class that temporarily forces warnings in system headers and system
+/// macros to be shown on a DiagnosticsEngine and restores the previous state on
+/// destruction.  Use it to ask what a diagnostic's severity would be if the
+/// location were not in a system header.
+class ForceSystemWarningsRAII {
+  DiagnosticsEngine &Diag;
+  bool OldValue;
+
+public:
+  explicit ForceSystemWarningsRAII(DiagnosticsEngine &Diag, bool Force = true)
+      : Diag(Diag), OldValue(Diag.getForceSystemWarnings()) {
+    if (Force)
+      Diag.setForceSystemWarnings(true);
+  }
+  ~ForceSystemWarningsRAII() { Diag.setForceSystemWarnings(OldValue); }
+};
+
 /// The streaming interface shared between DiagnosticBuilder and
 /// PartialDiagnostic. This class is not intended to be constructed directly
 /// but only as base class of DiagnosticBuilder and PartialDiagnostic builder.
@@ -1199,16 +1262,9 @@ public:
     DiagStorage->DiagArgumentsVal[DiagStorage->NumDiagArgs++] = V;
   }
 
-  void AddString(StringRef V) const {
-    if (!DiagStorage)
-      DiagStorage = getStorage();
-
-    assert(DiagStorage->NumDiagArgs < DiagnosticStorage::MaxArguments &&
-           "Too many arguments to diagnostic!");
-    DiagStorage->DiagArgumentsKind[DiagStorage->NumDiagArgs] =
-        DiagnosticsEngine::ak_std_string;
-    DiagStorage->DiagArgumentsStr[DiagStorage->NumDiagArgs++] = std::string(V);
-  }
+  void AddString(StringRef V) const;
+  void AddString(std::string &&V) const;
+  void AddString(const char *V) const { AddString(StringRef(V)); }
 
   void AddSourceRange(const CharSourceRange &R) const {
     if (!DiagStorage)
@@ -1410,6 +1466,12 @@ inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
 inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
                                              const std::string &S) {
   DB.AddString(S);
+  return DB;
+}
+
+inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
+                                             std::string &&S) {
+  DB.AddString(std::move(S));
   return DB;
 }
 
@@ -1662,7 +1724,7 @@ public:
   const std::string &getArgStdStr(unsigned Idx) const {
     assert(getArgKind(Idx) == DiagnosticsEngine::ak_std_string &&
            "invalid argument accessor!");
-    return DiagStorage.DiagArgumentsStr[Idx];
+    return DiagStorage.DiagArgumentsStr[DiagStorage.DiagArgumentsVal[Idx]];
   }
 
   /// Return the specified C string argument.

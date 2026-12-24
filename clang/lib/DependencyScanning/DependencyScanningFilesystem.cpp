@@ -16,9 +16,10 @@ using namespace clang;
 using namespace dependencies;
 
 llvm::ErrorOr<DependencyScanningWorkerFilesystem::TentativeEntry>
-DependencyScanningWorkerFilesystem::readFile(StringRef Filename) {
+DependencyScanningWorkerFilesystem::readFile(StringRef Filename,
+                                             llvm::vfs::FileSystem &FS) {
   // Load the file and its content from the file system.
-  auto MaybeFile = getUnderlyingFS().openFileForRead(Filename);
+  auto MaybeFile = FS.openFileForRead(Filename);
   if (!MaybeFile)
     return MaybeFile.getError();
   auto File = std::move(*MaybeFile);
@@ -41,9 +42,7 @@ DependencyScanningWorkerFilesystem::readFile(StringRef Filename) {
 }
 
 bool DependencyScanningWorkerFilesystem::ensureDirectiveTokensArePopulated(
-    EntryRef Ref) {
-  auto &Entry = Ref.Entry;
-
+    const CachedFileSystemEntry &Entry) {
   if (Entry.isError() || Entry.isDirectory())
     return false;
 
@@ -131,7 +130,7 @@ DependencyScanningFilesystemSharedCache::getOutOfDateEntries(
           // way to do it now), which may lead to missing file build errors.
           InvalidDiagInfo.emplace_back(Path.data());
         } else {
-          llvm::vfs::Status CachedStatus = Entry->getStatus();
+          const llvm::vfs::Status &CachedStatus = Entry->getNamelessStatus();
           if (Status->getType() == llvm::sys::fs::file_type::regular_file &&
               Status->getType() == CachedStatus.getType()) {
             // We only check regular files. Directory files sizes could change
@@ -223,13 +222,46 @@ const CachedRealPath &DependencyScanningFilesystemSharedCache::CacheShard::
   return *StoredRealPath;
 }
 
+static IntrusiveRefCntPtr<llvm::vfs::FileSystem>
+combineGlobalAndLocalFS(IntrusiveRefCntPtr<llvm::vfs::FileSystem> GlobalFS,
+                        IntrusiveRefCntPtr<llvm::vfs::FileSystem> LocalFS) {
+  if (LocalFS) {
+    // LocalFS takes precedence over GlobalFS, like it does for the queries that
+    // don't go through this overlay.
+    auto OverlayVFS = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(
+        std::move(GlobalFS));
+    OverlayVFS->pushOverlay(std::move(LocalFS));
+    return OverlayVFS;
+  }
+  return GlobalFS;
+}
+
 DependencyScanningWorkerFilesystem::DependencyScanningWorkerFilesystem(
     DependencyScanningService &Service,
-    IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS)
+    IntrusiveRefCntPtr<llvm::vfs::FileSystem> FS,
+    IntrusiveRefCntPtr<llvm::vfs::FileSystem> LocalFS)
     : llvm::RTTIExtends<DependencyScanningWorkerFilesystem,
-                        llvm::vfs::ProxyFileSystem>(std::move(FS)),
-      Service(Service), WorkingDirForCacheLookup(llvm::errc::invalid_argument) {
+                        llvm::vfs::ProxyFileSystem>(
+          combineGlobalAndLocalFS(FS, LocalFS)),
+      Service(Service), WorkingDirForCacheLookup(llvm::errc::invalid_argument),
+      LocalFS(std::move(LocalFS)), BaseFS(FS) {
   updateWorkingDirForCacheLookup();
+}
+
+const CachedFileSystemEntry *DependencyScanningWorkerFilesystem::createEntry(
+    llvm::ErrorOr<TentativeEntry> &TEntry,
+    llvm::SpecificBumpPtrAllocator<CachedFileContents> &ContentsStorage,
+    llvm::SpecificBumpPtrAllocator<CachedFileSystemEntry> &EntryStorage) {
+  if (!TEntry)
+    return new (EntryStorage.Allocate())
+        CachedFileSystemEntry(TEntry.getError());
+  if (!TEntry->Contents)
+    return new (EntryStorage.Allocate())
+        CachedFileSystemEntry(std::move(TEntry->Status));
+  auto *StoredContents = new (ContentsStorage.Allocate())
+      CachedFileContents(std::move(TEntry->Contents));
+  return new (EntryStorage.Allocate())
+      CachedFileSystemEntry(std::move(TEntry->Status), StoredContents);
 }
 
 const CachedFileSystemEntry *
@@ -245,8 +277,8 @@ DependencyScanningWorkerFilesystem::resolveUIDThroughSharedCache(
   }
   auto UIDProducer = std::move(std::get<SlotProducer>(UIDSlot));
 
-  auto TEntry =
-      Stat.isDirectory() ? TentativeEntry(Stat) : readFile(OriginalFilename);
+  auto TEntry = Stat.isDirectory() ? TentativeEntry(Stat)
+                                   : readFile(OriginalFilename, *BaseFS);
 
   // Allocate the entry and bind the UID slot under one shard-lock acquisition
   // (BumpPtrAllocator isn't thread-safe). On read-failure, the entry wraps
@@ -257,17 +289,8 @@ DependencyScanningWorkerFilesystem::resolveUIDThroughSharedCache(
     std::lock_guard<std::mutex> ShardLock(UIDShard.CacheLock);
     auto &State = UIDShard.EntriesByUID[Stat.getUniqueID()];
     assert(!State.Entry && "UID slot already published an entry");
-    if (TEntry) {
-      CachedFileContents *StoredContents = nullptr;
-      if (TEntry->Contents)
-        StoredContents = new (UIDShard.ContentsStorage.Allocate())
-            CachedFileContents(std::move(TEntry->Contents));
-      SharedEntry = new (UIDShard.EntryStorage.Allocate())
-          CachedFileSystemEntry(std::move(TEntry->Status), StoredContents);
-    } else {
-      SharedEntry = new (UIDShard.EntryStorage.Allocate())
-          CachedFileSystemEntry(TEntry.getError());
-    }
+    SharedEntry =
+        createEntry(TEntry, UIDShard.ContentsStorage, UIDShard.EntryStorage);
     State.Entry = SharedEntry;
     State.InProgress.reset();
   }
@@ -275,9 +298,23 @@ DependencyScanningWorkerFilesystem::resolveUIDThroughSharedCache(
   return SharedEntry;
 }
 
+const CachedFileSystemEntry *
+DependencyScanningWorkerFilesystem::createCachedFSEntryForLocal(
+    StringRef OriginalFilename, const llvm::vfs::Status &Stat) {
+  assert(LocalFS);
+  auto TEntry = Stat.isDirectory() ? TentativeEntry(Stat)
+                                   : readFile(OriginalFilename, *LocalFS);
+  return createEntry(TEntry, LocalContentsStorage, LocalEntryStorage);
+}
+
 llvm::ErrorOr<const CachedFileSystemEntry *>
 DependencyScanningWorkerFilesystem::resolveFilenameThroughSharedCache(
     StringRef OriginalFilename, StringRef FilenameForLookup) {
+  if (LocalFS) {
+    if (auto Stat = LocalFS->status(OriginalFilename)) {
+      return createCachedFSEntryForLocal(OriginalFilename, *Stat);
+    }
+  }
   assert(llvm::sys::path::is_absolute_gnu(FilenameForLookup));
   auto &FilenameShard =
       Service.getSharedCache().getShardForFilename(FilenameForLookup);
@@ -295,7 +332,7 @@ DependencyScanningWorkerFilesystem::resolveFilenameThroughSharedCache(
   //   - Stat failed, not cacheable: publish the error to current waiters but
   //     don't persist; a later separate query re-runs the stat (so a file
   //     created mid-scan becomes visible).
-  auto Stat = getUnderlyingFS().status(OriginalFilename);
+  auto Stat = BaseFS->status(OriginalFilename);
   const bool ShouldCacheNegativeStat =
       !Stat && Service.getOpts().CacheNegativeStats &&
       shouldCacheNegativeStatsForPath(OriginalFilename);
@@ -326,7 +363,15 @@ DependencyScanningWorkerFilesystem::resolveFilenameThroughSharedCache(
   return Result;
 }
 
-llvm::ErrorOr<EntryRef>
+/// If \p Entry represents an error, promotes it into \c ErrorOr.
+static llvm::ErrorOr<const CachedFileSystemEntry &>
+unwrapError(const CachedFileSystemEntry &Entry) {
+  if (Entry.isError())
+    return Entry.getError();
+  return Entry;
+}
+
+llvm::ErrorOr<const CachedFileSystemEntry &>
 DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry(
     StringRef OriginalFilename) {
   SmallString<256> PathBuf;
@@ -336,14 +381,14 @@ DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry(
 
   auto &Local = LocalCache[*FilenameForLookup];
   if (Local.File)
-    return EntryRef(OriginalFilename, *Local.File).unwrapError();
+    return unwrapError(*Local.File);
 
   auto MaybeEntry =
       resolveFilenameThroughSharedCache(OriginalFilename, *FilenameForLookup);
   if (!MaybeEntry)
     return MaybeEntry.getError();
   Local.File = *MaybeEntry;
-  return EntryRef(OriginalFilename, **MaybeEntry).unwrapError();
+  return unwrapError(**MaybeEntry);
 }
 
 llvm::ErrorOr<llvm::vfs::Status>
@@ -351,10 +396,11 @@ DependencyScanningWorkerFilesystem::status(const Twine &Path) {
   SmallString<256> OwnedFilename;
   StringRef Filename = Path.toStringRef(OwnedFilename);
 
-  llvm::ErrorOr<EntryRef> Result = getOrCreateFileSystemEntry(Filename);
+  llvm::ErrorOr<const CachedFileSystemEntry &> Result =
+      getOrCreateFileSystemEntry(Filename);
   if (!Result)
     return Result.getError();
-  return Result->getStatus();
+  return Result->getStatus(Filename);
 }
 
 bool DependencyScanningWorkerFilesystem::exists(const Twine &Path) {
@@ -378,7 +424,8 @@ public:
               llvm::vfs::Status Stat)
       : Buffer(std::move(Buffer)), Stat(std::move(Stat)) {}
 
-  static llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>> create(EntryRef Entry);
+  static llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>
+  create(const CachedFileSystemEntry &Entry, StringRef Filename);
 
   llvm::ErrorOr<llvm::vfs::Status> status() override { return Stat; }
 
@@ -399,17 +446,18 @@ private:
 } // end anonymous namespace
 
 llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>
-DepScanFile::create(EntryRef Entry) {
+DepScanFile::create(const CachedFileSystemEntry &Entry, StringRef Filename) {
   assert(!Entry.isError() && "error");
 
   if (Entry.isDirectory())
     return std::make_error_code(std::errc::is_a_directory);
 
-  auto Result = std::make_unique<DepScanFile>(
-      llvm::MemoryBuffer::getMemBuffer(Entry.getContents(),
-                                       Entry.getStatus().getName(),
-                                       /*RequiresNullTerminator=*/false),
-      Entry.getStatus());
+  llvm::vfs::Status Stat = Entry.getStatus(Filename);
+  auto Buffer = llvm::MemoryBuffer::getMemBuffer(
+      Entry.getOriginalContents(), Stat.getName(),
+      /*RequiresNullTerminator=*/false);
+  auto Result =
+      std::make_unique<DepScanFile>(std::move(Buffer), std::move(Stat));
 
   return llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>(
       std::unique_ptr<llvm::vfs::File>(std::move(Result)));
@@ -420,10 +468,11 @@ DependencyScanningWorkerFilesystem::openFileForRead(const Twine &Path) {
   SmallString<256> OwnedFilename;
   StringRef Filename = Path.toStringRef(OwnedFilename);
 
-  llvm::ErrorOr<EntryRef> Result = getOrCreateFileSystemEntry(Filename);
+  llvm::ErrorOr<const CachedFileSystemEntry &> Result =
+      getOrCreateFileSystemEntry(Filename);
   if (!Result)
     return Result.getError();
-  return DepScanFile::create(Result.get());
+  return DepScanFile::create(Result.get(), Filename);
 }
 
 std::error_code
@@ -450,6 +499,17 @@ DependencyScanningWorkerFilesystem::getRealPath(const Twine &Path,
   if (Local.RealPath)
     return HandleCachedRealPath(*Local.RealPath);
 
+  // Resolve through the local VFS without going through the shared cache.
+  if (LocalFS && LocalFS->exists(OriginalFilename)) {
+    std::error_code EC = LocalFS->getRealPath(OriginalFilename, Output);
+    CachedRealPath RealPath = EC;
+    if (!EC)
+      RealPath = std::string(Output.begin(), Output.end());
+    Local.RealPath = new (LocalRealPathStorage.Allocate())
+        CachedRealPath(std::move(RealPath));
+    return HandleCachedRealPath(*Local.RealPath);
+  }
+
   // If we have the result in the shared cache, cache it locally.
   auto &Shard =
       Service.getSharedCache().getShardForFilename(*FilenameForLookup);
@@ -460,7 +520,7 @@ DependencyScanningWorkerFilesystem::getRealPath(const Twine &Path,
   }
 
   // If we don't know the real path, compute it...
-  std::error_code EC = getUnderlyingFS().getRealPath(OriginalFilename, Output);
+  std::error_code EC = BaseFS->getRealPath(OriginalFilename, Output);
   llvm::ErrorOr<llvm::StringRef> ComputedRealPath = EC;
   if (!EC)
     ComputedRealPath = StringRef{Output.data(), Output.size()};

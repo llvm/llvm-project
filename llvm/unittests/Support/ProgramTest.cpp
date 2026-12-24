@@ -647,7 +647,7 @@ TEST_F(ProgramEnvTest, TestLockFileExclusive) {
 
   ASSERT_TRUE(Finished);
   ASSERT_NO_ERROR(fs::unlockFile(FD1));
-  ProcessInfo WaitResult = llvm::sys::Wait(PI2, /*SecondsToWait=*/1, &Error);
+  ProcessInfo WaitResult = llvm::sys::Wait(PI2, /*SecondsToWait=*/5, &Error);
   ASSERT_TRUE(Error.empty());
   ASSERT_EQ(0, WaitResult.ReturnCode);
   ASSERT_EQ(WaitResult.Pid, PI2.Pid);
@@ -696,14 +696,51 @@ TEST_F(ProgramEnvTest, TestExecuteEmptyEnvironment) {
       ExecuteAndWait(Executable, argv, ArrayRef<StringRef>{}, {}, 0, 0, &Error,
                      &ExecutionFailed);
   EXPECT_FALSE(ExecutionFailed) << Error;
-#ifndef __MINGW32__
+#ifdef _WIN32
   // When running with an empty environment, the child process doesn't in herit
   // the PATH variable. On MinGW, it is common for executables to require a
   // shared libstdc++ or libc++ DLL, which may be in PATH but not in the
   // directory of SupportTests.exe - leading to STATUS_DLL_NOT_FOUND errors.
   // Therefore, waive this failure in MinGW environments.
-  ASSERT_EQ(0, RetCode);
+  // This can also happen in MSVC mode environments when the unittest is linked
+  // against LLVM.dll.
+  // 0xC0000135 is the STATUS_DLL_NOT_FOUND error, so ignore it on Windows.
+  if (RetCode == static_cast<int>(0xC0000135))
+    RetCode = 0;
 #endif
+  ASSERT_EQ(0, RetCode);
+}
+
+std::string printWindowsArgToString(StringRef Arg) {
+  std::string S;
+  raw_string_ostream OS(S);
+  sys::printWindowsArg(OS, Arg);
+  return S;
+}
+
+TEST(ProgramTest, PrintWindowsArg) {
+  // Arguments that need no quoting are written unchanged.
+  EXPECT_EQ("foo.lib", printWindowsArgToString("foo.lib"));
+  EXPECT_EQ("/nodefaultlib", printWindowsArgToString("/nodefaultlib"));
+
+  // Spaces and empty arguments get quoted.
+  EXPECT_EQ(R"("my file.lib")", printWindowsArgToString("my file.lib"));
+  EXPECT_EQ(R"("")", printWindowsArgToString(""));
+
+  // A backslash is doubled only before a double quote or at the end.
+  EXPECT_EQ(R"("\\server\share\x.lib")",
+            printWindowsArgToString(R"(\\server\share\x.lib)"));
+  EXPECT_EQ(R"("-libpath:C:\Program Files\\")",
+            printWindowsArgToString(R"(-libpath:C:\Program Files\)"));
+  EXPECT_EQ(R"("a\"b")", printWindowsArgToString(R"(a"b)"));
+  EXPECT_EQ(R"("a\\\"b")", printWindowsArgToString(R"(a\"b)"));
+
+  // cl::TokenizeWindowsCommandLine ends an argument at a carriage return.
+  EXPECT_EQ("\"a\rb\"", printWindowsArgToString("a\rb"));
+
+  // '$' has no special meaning to Windows, so it is not escaped.
+  EXPECT_EQ("$HOME.lib", printWindowsArgToString("$HOME.lib"));
+  EXPECT_EQ(R"("my $x.lib")", printWindowsArgToString("my $x.lib"));
 }
 
 } // end anonymous namespace

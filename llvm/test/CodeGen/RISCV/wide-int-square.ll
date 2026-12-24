@@ -63,111 +63,110 @@ define void @sqr_i512_zext_i256(ptr %out, ptr %in) nounwind {
 ; CHECK-NEXT:    sd s4, 24(sp) # 8-byte Folded Spill
 ; CHECK-NEXT:    sd s5, 16(sp) # 8-byte Folded Spill
 ; CHECK-NEXT:    sd s6, 8(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s7, 0(sp) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld a4, 16(a1)
 ; CHECK-NEXT:    ld a3, 24(a1)
 ; CHECK-NEXT:    ld a2, 0(a1)
-; CHECK-NEXT:    ld a5, 8(a1)
+; CHECK-NEXT:    ld a6, 8(a1)
 ; CHECK-NEXT:    mulhu a1, a2, a4
-; CHECK-NEXT:    mul a6, a2, a3
-; CHECK-NEXT:    mul t3, a5, a3
-; CHECK-NEXT:    mulhu t1, a2, a3
-; CHECK-NEXT:    mulhu a7, a2, a5
-; CHECK-NEXT:    mul t0, a2, a4
-; CHECK-NEXT:    mul t2, a5, a4
-; CHECK-NEXT:    mulhu t4, a5, a4
-; CHECK-NEXT:    add a1, a6, a1
-; CHECK-NEXT:    add t3, t1, t3
-; CHECK-NEXT:    add a7, t0, a7
-; CHECK-NEXT:    add t6, a1, t2
-; CHECK-NEXT:    sltu t5, a1, a6
-; CHECK-NEXT:    sltu a6, t6, a1
-; CHECK-NEXT:    add t5, t3, t5
-; CHECK-NEXT:    sltu t0, a7, t0
+; CHECK-NEXT:    mul a5, a2, a3
+; CHECK-NEXT:    mul t1, a6, a3
+; CHECK-NEXT:    mulhu t0, a2, a3
+; CHECK-NEXT:    mulhu a7, a2, a6
+; CHECK-NEXT:    mul t2, a2, a4
+; CHECK-NEXT:    mul t3, a6, a4
+; CHECK-NEXT:    mulhu t5, a6, a4
+; CHECK-NEXT:    add a1, a5, a1
+; CHECK-NEXT:    add t1, t0, t1
+; CHECK-NEXT:    add a7, t2, a7
+; CHECK-NEXT:    add t6, a1, t3
+; CHECK-NEXT:    sltu t4, a1, a5
+; CHECK-NEXT:    sltu a5, t6, a1
+; CHECK-NEXT:    add t4, t1, t4
+; CHECK-NEXT:    sltu t3, a7, t2
 ; CHECK-NEXT:    mul s0, a4, a4
-; CHECK-NEXT:    add t4, t5, t4
-; CHECK-NEXT:    add t2, t6, t0
-; CHECK-NEXT:    add a6, t4, a6
-; CHECK-NEXT:    sltu t4, t2, t6
-; CHECK-NEXT:    add t4, a6, t4
-; CHECK-NEXT:    slli a6, t4, 1
+; CHECK-NEXT:    add t5, t4, t5
+; CHECK-NEXT:    add t2, t6, t3
+; CHECK-NEXT:    add a5, t5, a5
+; CHECK-NEXT:    sltu t5, t2, t6
+; CHECK-NEXT:    add t5, a5, t5
+; CHECK-NEXT:    slli a5, t5, 1
 ; CHECK-NEXT:    srli t6, t2, 63
-; CHECK-NEXT:    or t6, a6, t6
-; CHECK-NEXT:    add a6, t6, s0
-; CHECK-NEXT:    beq t4, t5, .LBB1_2
+; CHECK-NEXT:    or t6, a5, t6
+; CHECK-NEXT:    add a5, t6, s0
+; CHECK-NEXT:    beq t5, t4, .LBB1_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    sltu s0, t4, t5
+; CHECK-NEXT:    sltu s0, t5, t4
 ; CHECK-NEXT:    j .LBB1_3
 ; CHECK-NEXT:  .LBB1_2:
 ; CHECK-NEXT:    sltu s0, t2, a1
 ; CHECK-NEXT:  .LBB1_3:
-; CHECK-NEXT:    xor s1, t4, t5
+; CHECK-NEXT:    xor s1, t5, t4
 ; CHECK-NEXT:    xor a1, t2, a1
 ; CHECK-NEXT:    or s1, a1, s1
-; CHECK-NEXT:    sltu a1, a6, t6
+; CHECK-NEXT:    sltu a1, a5, t6
 ; CHECK-NEXT:    beqz s1, .LBB1_5
 ; CHECK-NEXT:  # %bb.4:
-; CHECK-NEXT:    mv t0, s0
+; CHECK-NEXT:    mv t3, s0
 ; CHECK-NEXT:  .LBB1_5:
-; CHECK-NEXT:    mulhu t6, a5, a3
-; CHECK-NEXT:    sltu t5, t5, t3
+; CHECK-NEXT:    mulhu t6, a6, a3
+; CHECK-NEXT:    sltu t4, t4, t1
 ; CHECK-NEXT:    mul s0, a4, a3
-; CHECK-NEXT:    sltu t1, t3, t1
-; CHECK-NEXT:    mul s1, a2, a5
-; CHECK-NEXT:    srli s2, t4, 63
+; CHECK-NEXT:    sltu t0, t1, t0
+; CHECK-NEXT:    mul s1, a2, a6
+; CHECK-NEXT:    srli s2, t5, 63
 ; CHECK-NEXT:    mulhu s3, a4, a4
-; CHECK-NEXT:    slli t4, a7, 1
-; CHECK-NEXT:    mul s4, a5, a5
+; CHECK-NEXT:    slli t5, a7, 1
+; CHECK-NEXT:    mul s4, a6, a6
 ; CHECK-NEXT:    slli s5, t2, 1
-; CHECK-NEXT:    add t1, t1, t5
+; CHECK-NEXT:    add t0, t0, t4
 ; CHECK-NEXT:    mulhu s6, a2, a2
-; CHECK-NEXT:    add t1, t6, t1
-; CHECK-NEXT:    mulhu s7, a5, a5
+; CHECK-NEXT:    add t1, t6, t0
+; CHECK-NEXT:    mulhu t0, a6, a6
 ; CHECK-NEXT:    add t2, t1, s0
-; CHECK-NEXT:    srli a5, s1, 63
-; CHECK-NEXT:    add t3, t2, t0
-; CHECK-NEXT:    or t4, t4, a5
-; CHECK-NEXT:    slli a5, t3, 1
-; CHECK-NEXT:    add s4, t4, s4
-; CHECK-NEXT:    or t5, a5, s2
-; CHECK-NEXT:    sltu t0, s4, t4
-; CHECK-NEXT:    slli t6, s1, 1
+; CHECK-NEXT:    srli a6, s1, 63
+; CHECK-NEXT:    add t3, t2, t3
+; CHECK-NEXT:    or t5, t5, a6
+; CHECK-NEXT:    slli a6, t3, 1
+; CHECK-NEXT:    add s4, t5, s4
+; CHECK-NEXT:    or t4, a6, s2
+; CHECK-NEXT:    sltu t6, s4, t5
+; CHECK-NEXT:    slli s0, s1, 1
 ; CHECK-NEXT:    srli a7, a7, 63
-; CHECK-NEXT:    add a5, t6, s6
+; CHECK-NEXT:    add a6, s0, s6
 ; CHECK-NEXT:    or s1, s5, a7
-; CHECK-NEXT:    sltu t6, a5, t6
-; CHECK-NEXT:    add s7, s1, s7
-; CHECK-NEXT:    add a7, s4, t6
-; CHECK-NEXT:    add t0, s7, t0
-; CHECK-NEXT:    sltu s0, a7, s4
+; CHECK-NEXT:    sltu s0, a6, s0
+; CHECK-NEXT:    add t0, s1, t0
+; CHECK-NEXT:    add a7, s4, s0
+; CHECK-NEXT:    add t0, t0, t6
+; CHECK-NEXT:    sltu t6, a7, s4
 ; CHECK-NEXT:    add s3, s3, a1
-; CHECK-NEXT:    add t0, t0, s0
-; CHECK-NEXT:    add s0, t5, s3
+; CHECK-NEXT:    add t0, t0, t6
+; CHECK-NEXT:    add t6, t4, s3
 ; CHECK-NEXT:    beq t0, s1, .LBB1_7
 ; CHECK-NEXT:  # %bb.6:
 ; CHECK-NEXT:    sltu s2, t0, s1
 ; CHECK-NEXT:    j .LBB1_8
 ; CHECK-NEXT:  .LBB1_7:
-; CHECK-NEXT:    sltu s2, a7, t4
+; CHECK-NEXT:    sltu s2, a7, t5
 ; CHECK-NEXT:  .LBB1_8:
 ; CHECK-NEXT:    xor s1, t0, s1
-; CHECK-NEXT:    xor t4, a7, t4
-; CHECK-NEXT:    or t4, t4, s1
-; CHECK-NEXT:    beqz t4, .LBB1_10
+; CHECK-NEXT:    xor t5, a7, t5
+; CHECK-NEXT:    or t5, t5, s1
+; CHECK-NEXT:    beqz t5, .LBB1_10
 ; CHECK-NEXT:  # %bb.9:
-; CHECK-NEXT:    mv t6, s2
+; CHECK-NEXT:    mv s0, s2
 ; CHECK-NEXT:  .LBB1_10:
-; CHECK-NEXT:    add t4, a6, t6
-; CHECK-NEXT:    sltu t6, t4, a6
-; CHECK-NEXT:    add a6, s0, t6
-; CHECK-NEXT:    sltu s1, a6, s0
-; CHECK-NEXT:    and t6, t6, s1
-; CHECK-NEXT:    beq s0, t5, .LBB1_12
+; CHECK-NEXT:    add t5, a5, s0
+; CHECK-NEXT:    sltu s0, t5, a5
+; CHECK-NEXT:    add a5, t6, s0
+; CHECK-NEXT:    sltu s1, a5, t6
+; CHECK-NEXT:    and s0, s0, s1
+; CHECK-NEXT:    beq t6, t4, .LBB1_12
 ; CHECK-NEXT:  # %bb.11:
-; CHECK-NEXT:    sltu a1, s0, t5
+; CHECK-NEXT:    sltu a1, t6, t4
 ; CHECK-NEXT:  .LBB1_12:
 ; CHECK-NEXT:    mulhu a4, a4, a3
-; CHECK-NEXT:    mul t5, a3, a3
+; CHECK-NEXT:    mul t4, a3, a3
 ; CHECK-NEXT:    mulhu a3, a3, a3
 ; CHECK-NEXT:    sltu t1, t2, t1
 ; CHECK-NEXT:    sltu t2, t3, t2
@@ -179,22 +178,22 @@ define void @sqr_i512_zext_i256(ptr %out, ptr %in) nounwind {
 ; CHECK-NEXT:    srli a4, a4, 63
 ; CHECK-NEXT:    or t1, t1, t2
 ; CHECK-NEXT:    add a3, a4, a3
-; CHECK-NEXT:    add t5, t1, t5
-; CHECK-NEXT:    add a1, t5, a1
-; CHECK-NEXT:    sltu a4, t5, t1
-; CHECK-NEXT:    add t6, a1, t6
+; CHECK-NEXT:    add t4, t1, t4
+; CHECK-NEXT:    add a1, t4, a1
+; CHECK-NEXT:    sltu a4, t4, t1
+; CHECK-NEXT:    add s0, a1, s0
 ; CHECK-NEXT:    add a3, a3, a4
-; CHECK-NEXT:    sltu a4, a1, t5
-; CHECK-NEXT:    sltu a1, t6, a1
+; CHECK-NEXT:    sltu a4, a1, t4
+; CHECK-NEXT:    sltu a1, s0, a1
 ; CHECK-NEXT:    add a3, a3, a4
 ; CHECK-NEXT:    sd a2, 0(a0)
-; CHECK-NEXT:    sd a5, 8(a0)
+; CHECK-NEXT:    sd a6, 8(a0)
 ; CHECK-NEXT:    sd a7, 16(a0)
 ; CHECK-NEXT:    sd t0, 24(a0)
 ; CHECK-NEXT:    add a1, a3, a1
-; CHECK-NEXT:    sd t4, 32(a0)
-; CHECK-NEXT:    sd a6, 40(a0)
-; CHECK-NEXT:    sd t6, 48(a0)
+; CHECK-NEXT:    sd t5, 32(a0)
+; CHECK-NEXT:    sd a5, 40(a0)
+; CHECK-NEXT:    sd s0, 48(a0)
 ; CHECK-NEXT:    sd a1, 56(a0)
 ; CHECK-NEXT:    ld s0, 56(sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    ld s1, 48(sp) # 8-byte Folded Reload
@@ -203,7 +202,6 @@ define void @sqr_i512_zext_i256(ptr %out, ptr %in) nounwind {
 ; CHECK-NEXT:    ld s4, 24(sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    ld s5, 16(sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    ld s6, 8(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s7, 0(sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    addi sp, sp, 64
 ; CHECK-NEXT:    ret
   %x = load i256, ptr %in
@@ -238,353 +236,353 @@ define void @sqr_i768_zext_i384(ptr %out, ptr %in) nounwind {
 ; CHECK-NEXT:    ld a6, 16(a1)
 ; CHECK-NEXT:    ld a1, 8(a1)
 ; CHECK-NEXT:    mulhu t4, a2, a5
-; CHECK-NEXT:    mul t0, a2, a4
-; CHECK-NEXT:    mulhu s2, a2, a4
-; CHECK-NEXT:    mul t1, a2, a3
-; CHECK-NEXT:    mulhu a7, a2, a6
-; CHECK-NEXT:    mul t3, a2, a5
-; CHECK-NEXT:    mul t2, a1, a5
+; CHECK-NEXT:    mul t1, a2, a4
+; CHECK-NEXT:    mulhu s0, a2, a4
+; CHECK-NEXT:    mul a7, a2, a3
+; CHECK-NEXT:    mulhu t0, a2, a6
+; CHECK-NEXT:    mul t2, a2, a5
+; CHECK-NEXT:    mul t3, a1, a5
 ; CHECK-NEXT:    mul t6, a1, a4
-; CHECK-NEXT:    mulhu s0, a1, a5
+; CHECK-NEXT:    mulhu s2, a1, a5
 ; CHECK-NEXT:    mul s4, a6, a5
-; CHECK-NEXT:    add t4, t0, t4
-; CHECK-NEXT:    add s2, t1, s2
-; CHECK-NEXT:    add t5, t3, a7
-; CHECK-NEXT:    add s5, t4, t2
-; CHECK-NEXT:    sltu a7, t4, t0
-; CHECK-NEXT:    add t2, s2, t6
-; CHECK-NEXT:    sltu t0, s5, t4
-; CHECK-NEXT:    add s3, t2, a7
-; CHECK-NEXT:    sltu s1, t5, t3
-; CHECK-NEXT:    add s0, s3, s0
-; CHECK-NEXT:    add s6, s5, s1
-; CHECK-NEXT:    add t0, s0, t0
-; CHECK-NEXT:    sltu t3, s6, s5
-; CHECK-NEXT:    add t3, t0, t3
-; CHECK-NEXT:    add t0, t3, s4
-; CHECK-NEXT:    beq t3, s3, .LBB2_2
+; CHECK-NEXT:    add t4, t1, t4
+; CHECK-NEXT:    add s0, a7, s0
+; CHECK-NEXT:    add t5, t2, t0
+; CHECK-NEXT:    add s5, t4, t3
+; CHECK-NEXT:    sltu t0, t4, t1
+; CHECK-NEXT:    add t3, s0, t6
+; CHECK-NEXT:    sltu t1, s5, t4
+; CHECK-NEXT:    add s3, t3, t0
+; CHECK-NEXT:    sltu s1, t5, t2
+; CHECK-NEXT:    add s2, s3, s2
+; CHECK-NEXT:    add s7, s5, s1
+; CHECK-NEXT:    add t1, s2, t1
+; CHECK-NEXT:    sltu t2, s7, s5
+; CHECK-NEXT:    add t2, t1, t2
+; CHECK-NEXT:    add t1, t2, s4
+; CHECK-NEXT:    beq t2, s3, .LBB2_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    sltu t6, t3, s3
+; CHECK-NEXT:    sltu t6, t2, s3
 ; CHECK-NEXT:    j .LBB2_3
 ; CHECK-NEXT:  .LBB2_2:
-; CHECK-NEXT:    sltu t6, s6, t4
+; CHECK-NEXT:    sltu t6, s7, t4
 ; CHECK-NEXT:  .LBB2_3:
-; CHECK-NEXT:    sd a7, 0(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    xor s0, t3, s3
-; CHECK-NEXT:    xor t4, s6, t4
-; CHECK-NEXT:    or t4, t4, s0
-; CHECK-NEXT:    sltu s0, t0, t3
+; CHECK-NEXT:    sd t0, 0(sp) # 8-byte Folded Spill
+; CHECK-NEXT:    xor s2, t2, s3
+; CHECK-NEXT:    xor t4, s7, t4
+; CHECK-NEXT:    or t4, t4, s2
+; CHECK-NEXT:    sltu s2, t1, t2
 ; CHECK-NEXT:    beqz t4, .LBB2_5
 ; CHECK-NEXT:  # %bb.4:
 ; CHECK-NEXT:    mv s1, t6
 ; CHECK-NEXT:  .LBB2_5:
-; CHECK-NEXT:    mul s7, a1, a3
+; CHECK-NEXT:    mul s5, a1, a3
 ; CHECK-NEXT:    mulhu s4, a2, a3
 ; CHECK-NEXT:    mulhu t4, a1, a4
-; CHECK-NEXT:    sltu t6, t2, s2
-; CHECK-NEXT:    mul s5, a1, a6
-; CHECK-NEXT:    sltu s8, s2, t1
-; CHECK-NEXT:    mul t1, a6, a4
+; CHECK-NEXT:    sltu t6, t3, s0
+; CHECK-NEXT:    mul s6, a1, a6
+; CHECK-NEXT:    sltu s8, s0, a7
+; CHECK-NEXT:    mul a7, a6, a4
 ; CHECK-NEXT:    mulhu s10, a2, a1
 ; CHECK-NEXT:    mul s11, a2, a6
-; CHECK-NEXT:    sltu t2, s3, t2
+; CHECK-NEXT:    sltu t3, s3, t3
 ; CHECK-NEXT:    mulhu ra, a1, a6
-; CHECK-NEXT:    add s7, s4, s7
+; CHECK-NEXT:    add s5, s4, s5
 ; CHECK-NEXT:    add t4, t4, t6
 ; CHECK-NEXT:    mulhu t6, a6, a5
-; CHECK-NEXT:    add s8, s7, s8
-; CHECK-NEXT:    add t2, t4, t2
-; CHECK-NEXT:    add a7, t5, s5
-; CHECK-NEXT:    add s9, s8, t2
-; CHECK-NEXT:    sltu t4, a7, t5
-; CHECK-NEXT:    add s5, s9, t1
-; CHECK-NEXT:    add t2, s11, s10
-; CHECK-NEXT:    add ra, s6, ra
-; CHECK-NEXT:    sltu t1, t2, s11
+; CHECK-NEXT:    add s8, s5, s8
+; CHECK-NEXT:    add t3, t4, t3
+; CHECK-NEXT:    add t0, t5, s6
+; CHECK-NEXT:    add s9, s8, t3
+; CHECK-NEXT:    sltu t4, t0, t5
+; CHECK-NEXT:    add s6, s9, a7
+; CHECK-NEXT:    add t3, s11, s10
+; CHECK-NEXT:    add ra, s7, ra
+; CHECK-NEXT:    sltu a7, t3, s11
 ; CHECK-NEXT:    add ra, ra, t4
-; CHECK-NEXT:    add t4, a7, t1
-; CHECK-NEXT:    add s1, s5, s1
-; CHECK-NEXT:    sltu a7, t4, a7
-; CHECK-NEXT:    add s10, t6, s0
-; CHECK-NEXT:    add t6, ra, a7
+; CHECK-NEXT:    add t4, t0, a7
+; CHECK-NEXT:    add s1, s6, s1
+; CHECK-NEXT:    sltu t0, t4, t0
+; CHECK-NEXT:    add s10, t6, s2
+; CHECK-NEXT:    add t6, ra, t0
 ; CHECK-NEXT:    add s10, s1, s10
-; CHECK-NEXT:    beq t6, s6, .LBB2_7
+; CHECK-NEXT:    beq t6, s7, .LBB2_7
 ; CHECK-NEXT:  # %bb.6:
-; CHECK-NEXT:    sltu s11, t6, s6
+; CHECK-NEXT:    sltu s11, t6, s7
 ; CHECK-NEXT:    j .LBB2_8
 ; CHECK-NEXT:  .LBB2_7:
 ; CHECK-NEXT:    sltu s11, t4, t5
 ; CHECK-NEXT:  .LBB2_8:
-; CHECK-NEXT:    xor a7, t6, s6
+; CHECK-NEXT:    xor t0, t6, s7
 ; CHECK-NEXT:    xor t5, t4, t5
-; CHECK-NEXT:    or a7, t5, a7
-; CHECK-NEXT:    beqz a7, .LBB2_10
+; CHECK-NEXT:    or t0, t5, t0
+; CHECK-NEXT:    beqz t0, .LBB2_10
 ; CHECK-NEXT:  # %bb.9:
-; CHECK-NEXT:    mv t1, s11
+; CHECK-NEXT:    mv a7, s11
 ; CHECK-NEXT:  .LBB2_10:
-; CHECK-NEXT:    add a7, t0, t1
-; CHECK-NEXT:    sltu s6, a7, t0
-; CHECK-NEXT:    add t0, s10, s6
+; CHECK-NEXT:    add t0, t1, a7
+; CHECK-NEXT:    sltu s7, t0, t1
+; CHECK-NEXT:    add t1, s10, s7
 ; CHECK-NEXT:    beq s10, s1, .LBB2_12
 ; CHECK-NEXT:  # %bb.11:
-; CHECK-NEXT:    sltu s0, s10, s1
+; CHECK-NEXT:    sltu s2, s10, s1
 ; CHECK-NEXT:  .LBB2_12:
-; CHECK-NEXT:    sltu s11, t0, s10
+; CHECK-NEXT:    sltu s10, t1, s10
 ; CHECK-NEXT:    beq s9, s8, .LBB2_14
 ; CHECK-NEXT:  # %bb.13:
-; CHECK-NEXT:    sltu s10, s9, s8
+; CHECK-NEXT:    sltu s11, s9, s8
 ; CHECK-NEXT:    j .LBB2_15
 ; CHECK-NEXT:  .LBB2_14:
-; CHECK-NEXT:    sltu s10, s3, s2
+; CHECK-NEXT:    sltu s11, s3, s0
 ; CHECK-NEXT:  .LBB2_15:
-; CHECK-NEXT:    xor t5, s3, s2
-; CHECK-NEXT:    xor s2, s9, s8
-; CHECK-NEXT:    or t5, t5, s2
-; CHECK-NEXT:    and s6, s6, s11
-; CHECK-NEXT:    sltu s2, s5, s9
-; CHECK-NEXT:    ld s11, 0(sp) # 8-byte Folded Reload
+; CHECK-NEXT:    xor t5, s3, s0
+; CHECK-NEXT:    xor s0, s9, s8
+; CHECK-NEXT:    or t5, t5, s0
+; CHECK-NEXT:    and s3, s7, s10
+; CHECK-NEXT:    sltu s0, s6, s9
+; CHECK-NEXT:    ld s10, 0(sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    beqz t5, .LBB2_17
 ; CHECK-NEXT:  # %bb.16:
-; CHECK-NEXT:    mv s11, s10
+; CHECK-NEXT:    mv s10, s11
 ; CHECK-NEXT:  .LBB2_17:
 ; CHECK-NEXT:    mulhu t5, a1, a3
-; CHECK-NEXT:    mul s3, a6, a3
+; CHECK-NEXT:    mul s7, a6, a3
 ; CHECK-NEXT:    mulhu s9, a6, a4
-; CHECK-NEXT:    sltu s8, s8, s7
-; CHECK-NEXT:    sltu s4, s7, s4
+; CHECK-NEXT:    sltu s8, s8, s5
+; CHECK-NEXT:    sltu s4, s5, s4
 ; CHECK-NEXT:    add s4, s4, s8
 ; CHECK-NEXT:    mul s8, a5, a4
-; CHECK-NEXT:    add s4, t5, s4
-; CHECK-NEXT:    add s7, s4, s3
-; CHECK-NEXT:    add s10, s7, s11
-; CHECK-NEXT:    add s9, s9, s2
-; CHECK-NEXT:    add s11, s10, s9
-; CHECK-NEXT:    sltu s5, s1, s5
-; CHECK-NEXT:    add s3, s11, s5
-; CHECK-NEXT:    add s8, s3, s8
-; CHECK-NEXT:    add s0, s8, s0
-; CHECK-NEXT:    add t5, s0, s6
-; CHECK-NEXT:    sltu s6, s3, s11
-; CHECK-NEXT:    sltu s9, t5, s0
-; CHECK-NEXT:    and s6, s5, s6
-; CHECK-NEXT:    beq s11, s10, .LBB2_19
+; CHECK-NEXT:    add s5, t5, s4
+; CHECK-NEXT:    add s7, s5, s7
+; CHECK-NEXT:    add s10, s7, s10
+; CHECK-NEXT:    add s9, s9, s0
+; CHECK-NEXT:    add ra, s10, s9
+; CHECK-NEXT:    sltu s11, s1, s6
+; CHECK-NEXT:    add s4, ra, s11
+; CHECK-NEXT:    add s6, s4, s8
+; CHECK-NEXT:    add s9, s6, s2
+; CHECK-NEXT:    add t5, s9, s3
+; CHECK-NEXT:    sltu s2, s4, ra
+; CHECK-NEXT:    sltu s8, t5, s9
+; CHECK-NEXT:    and s11, s11, s2
+; CHECK-NEXT:    beq ra, s10, .LBB2_19
 ; CHECK-NEXT:  # %bb.18:
-; CHECK-NEXT:    sltu s2, s11, s10
+; CHECK-NEXT:    sltu s0, ra, s10
 ; CHECK-NEXT:  .LBB2_19:
-; CHECK-NEXT:    mulhu s5, a6, a3
-; CHECK-NEXT:    mul s11, a5, a3
+; CHECK-NEXT:    mulhu s2, a6, a3
+; CHECK-NEXT:    mul s3, a5, a3
 ; CHECK-NEXT:    mulhu ra, a5, a4
 ; CHECK-NEXT:    sltu s10, s10, s7
-; CHECK-NEXT:    sltu s4, s7, s4
-; CHECK-NEXT:    add s4, s4, s10
-; CHECK-NEXT:    add s4, s5, s4
-; CHECK-NEXT:    sltu s7, s8, s3
-; CHECK-NEXT:    add s5, s4, s11
-; CHECK-NEXT:    add s7, ra, s7
-; CHECK-NEXT:    sltu s0, s0, s8
-; CHECK-NEXT:    add s2, s5, s2
-; CHECK-NEXT:    add s0, s7, s0
-; CHECK-NEXT:    add s6, s2, s6
-; CHECK-NEXT:    add s0, s0, s9
+; CHECK-NEXT:    sltu s5, s7, s5
+; CHECK-NEXT:    add s5, s5, s10
+; CHECK-NEXT:    add s2, s2, s5
+; CHECK-NEXT:    sltu s5, s6, s4
+; CHECK-NEXT:    add s3, s2, s3
+; CHECK-NEXT:    add ra, ra, s5
+; CHECK-NEXT:    sltu s6, s9, s6
+; CHECK-NEXT:    add s5, s3, s0
+; CHECK-NEXT:    add ra, ra, s6
+; CHECK-NEXT:    add s6, s5, s11
+; CHECK-NEXT:    add s0, ra, s8
 ; CHECK-NEXT:    add s0, s6, s0
 ; CHECK-NEXT:    beq s0, s6, .LBB2_21
 ; CHECK-NEXT:  # %bb.20:
 ; CHECK-NEXT:    sltu s8, s0, s6
 ; CHECK-NEXT:    j .LBB2_22
 ; CHECK-NEXT:  .LBB2_21:
-; CHECK-NEXT:    sltu s8, t5, s3
+; CHECK-NEXT:    sltu s8, t5, s4
 ; CHECK-NEXT:  .LBB2_22:
 ; CHECK-NEXT:    xor s7, s0, s6
-; CHECK-NEXT:    xor s3, t5, s3
-; CHECK-NEXT:    or s10, s3, s7
-; CHECK-NEXT:    beq t0, s1, .LBB2_24
+; CHECK-NEXT:    xor s4, t5, s4
+; CHECK-NEXT:    or s10, s4, s7
+; CHECK-NEXT:    beq t1, s1, .LBB2_24
 ; CHECK-NEXT:  # %bb.23:
-; CHECK-NEXT:    sltu s9, t0, s1
+; CHECK-NEXT:    sltu s9, t1, s1
 ; CHECK-NEXT:    bnez s10, .LBB2_25
 ; CHECK-NEXT:    j .LBB2_26
 ; CHECK-NEXT:  .LBB2_24:
-; CHECK-NEXT:    sltu s9, a7, t3
+; CHECK-NEXT:    sltu s9, t0, t2
 ; CHECK-NEXT:    beqz s10, .LBB2_26
 ; CHECK-NEXT:  .LBB2_25:
 ; CHECK-NEXT:    mv s9, s8
 ; CHECK-NEXT:  .LBB2_26:
-; CHECK-NEXT:    xor s1, t0, s1
-; CHECK-NEXT:    xor t3, a7, t3
+; CHECK-NEXT:    xor s1, t1, s1
+; CHECK-NEXT:    xor t2, t0, t2
 ; CHECK-NEXT:    or s1, s1, s7
-; CHECK-NEXT:    or t3, t3, s3
-; CHECK-NEXT:    or t3, t3, s1
-; CHECK-NEXT:    beqz t3, .LBB2_28
+; CHECK-NEXT:    or t2, t2, s4
+; CHECK-NEXT:    or t2, t2, s1
+; CHECK-NEXT:    beqz t2, .LBB2_28
 ; CHECK-NEXT:  # %bb.27:
-; CHECK-NEXT:    mv t1, s9
+; CHECK-NEXT:    mv a7, s9
 ; CHECK-NEXT:  .LBB2_28:
-; CHECK-NEXT:    slli s3, s0, 1
-; CHECK-NEXT:    sltu s7, s6, s2
-; CHECK-NEXT:    sltu s1, s2, s5
-; CHECK-NEXT:    sltu s2, s5, s4
-; CHECK-NEXT:    mulhu t3, a5, a3
+; CHECK-NEXT:    slli s4, s0, 1
+; CHECK-NEXT:    sltu t2, s6, s5
+; CHECK-NEXT:    sltu s1, s5, s3
+; CHECK-NEXT:    sltu s2, s3, s2
+; CHECK-NEXT:    mulhu s8, a5, a3
 ; CHECK-NEXT:    add s1, s2, s1
-; CHECK-NEXT:    add s7, s1, s7
-; CHECK-NEXT:    mul s4, a2, a1
+; CHECK-NEXT:    add s2, s1, t2
+; CHECK-NEXT:    mul t2, a2, a1
 ; CHECK-NEXT:    mul s5, a4, a3
 ; CHECK-NEXT:    slli s1, t6, 1
-; CHECK-NEXT:    srli s2, t4, 63
+; CHECK-NEXT:    srli s3, t4, 63
 ; CHECK-NEXT:    mul s6, a1, a1
-; CHECK-NEXT:    slli s8, a7, 1
-; CHECK-NEXT:    srli t6, t6, 63
-; CHECK-NEXT:    or s1, s1, s2
-; CHECK-NEXT:    or s2, s8, t6
-; CHECK-NEXT:    slli t6, t2, 1
-; CHECK-NEXT:    mulhu s8, a2, a2
-; CHECK-NEXT:    srli s9, s4, 63
+; CHECK-NEXT:    slli s7, t0, 1
+; CHECK-NEXT:    srli s9, t6, 63
+; CHECK-NEXT:    or t6, s1, s3
+; CHECK-NEXT:    or s1, s7, s9
+; CHECK-NEXT:    slli s3, t3, 1
+; CHECK-NEXT:    mulhu s9, a2, a2
+; CHECK-NEXT:    srli s7, t2, 63
 ; CHECK-NEXT:    mulhu s10, a1, a1
 ; CHECK-NEXT:    mul s11, a6, a6
-; CHECK-NEXT:    or t6, t6, s9
+; CHECK-NEXT:    or s7, s3, s7
 ; CHECK-NEXT:    mulhu ra, a6, a6
-; CHECK-NEXT:    add s6, t6, s6
-; CHECK-NEXT:    sltu a6, s6, t6
+; CHECK-NEXT:    add s6, s7, s6
+; CHECK-NEXT:    sltu a6, s6, s7
 ; CHECK-NEXT:    slli t4, t4, 1
-; CHECK-NEXT:    srli a1, t2, 63
-; CHECK-NEXT:    slli s4, s4, 1
-; CHECK-NEXT:    or t4, t4, a1
-; CHECK-NEXT:    add a1, s4, s8
-; CHECK-NEXT:    add s10, t4, s10
-; CHECK-NEXT:    sltu s4, a1, s4
+; CHECK-NEXT:    srli a1, t3, 63
+; CHECK-NEXT:    slli t2, t2, 1
+; CHECK-NEXT:    or t3, t4, a1
+; CHECK-NEXT:    add a1, t2, s9
+; CHECK-NEXT:    add s10, t3, s10
+; CHECK-NEXT:    sltu s3, a1, t2
 ; CHECK-NEXT:    add t2, s10, a6
-; CHECK-NEXT:    add a6, s6, s4
-; CHECK-NEXT:    srli s10, t5, 63
+; CHECK-NEXT:    add a6, s6, s3
+; CHECK-NEXT:    srli s9, t5, 63
 ; CHECK-NEXT:    sltu s6, a6, s6
-; CHECK-NEXT:    add s9, s1, s11
+; CHECK-NEXT:    add t4, t6, s11
 ; CHECK-NEXT:    add t2, t2, s6
-; CHECK-NEXT:    sltu s6, s9, s1
-; CHECK-NEXT:    add s8, s2, ra
-; CHECK-NEXT:    add t3, t3, s7
-; CHECK-NEXT:    add s8, s8, s6
-; CHECK-NEXT:    beq t2, t4, .LBB2_30
+; CHECK-NEXT:    sltu s6, t4, t6
+; CHECK-NEXT:    add ra, s1, ra
+; CHECK-NEXT:    add s2, s8, s2
+; CHECK-NEXT:    add s8, ra, s6
+; CHECK-NEXT:    beq t2, t3, .LBB2_30
 ; CHECK-NEXT:  # %bb.29:
-; CHECK-NEXT:    sltu ra, t2, t4
+; CHECK-NEXT:    sltu s11, t2, t3
 ; CHECK-NEXT:    j .LBB2_31
 ; CHECK-NEXT:  .LBB2_30:
-; CHECK-NEXT:    sltu ra, a6, t6
+; CHECK-NEXT:    sltu s11, a6, s7
 ; CHECK-NEXT:  .LBB2_31:
-; CHECK-NEXT:    mul s11, a4, a4
-; CHECK-NEXT:    xor t4, t2, t4
-; CHECK-NEXT:    xor t6, a6, t6
-; CHECK-NEXT:    or t4, t6, t4
-; CHECK-NEXT:    or s7, s3, s10
-; CHECK-NEXT:    add s3, t3, s5
-; CHECK-NEXT:    beqz t4, .LBB2_33
+; CHECK-NEXT:    mul s10, a4, a4
+; CHECK-NEXT:    xor t3, t2, t3
+; CHECK-NEXT:    xor s7, a6, s7
+; CHECK-NEXT:    or t3, s7, t3
+; CHECK-NEXT:    or s7, s4, s9
+; CHECK-NEXT:    add s4, s2, s5
+; CHECK-NEXT:    beqz t3, .LBB2_33
 ; CHECK-NEXT:  # %bb.32:
-; CHECK-NEXT:    mv s4, ra
+; CHECK-NEXT:    mv s3, s11
 ; CHECK-NEXT:  .LBB2_33:
-; CHECK-NEXT:    add t4, s9, s4
-; CHECK-NEXT:    sltu s9, t4, s9
-; CHECK-NEXT:    add t6, s8, s9
-; CHECK-NEXT:    add s5, s7, s11
-; CHECK-NEXT:    sltu s10, t6, s8
-; CHECK-NEXT:    add t1, s3, t1
-; CHECK-NEXT:    and s9, s9, s10
-; CHECK-NEXT:    beq s8, s2, .LBB2_35
+; CHECK-NEXT:    add t3, t4, s3
+; CHECK-NEXT:    sltu s9, t3, t4
+; CHECK-NEXT:    add t4, s8, s9
+; CHECK-NEXT:    add s5, s7, s10
+; CHECK-NEXT:    sltu s10, t4, s8
+; CHECK-NEXT:    add a7, s4, a7
+; CHECK-NEXT:    and s10, s9, s10
+; CHECK-NEXT:    beq s8, s1, .LBB2_35
 ; CHECK-NEXT:  # %bb.34:
-; CHECK-NEXT:    sltu s6, s8, s2
+; CHECK-NEXT:    sltu s6, s8, s1
 ; CHECK-NEXT:  .LBB2_35:
 ; CHECK-NEXT:    mul s11, a5, a5
 ; CHECK-NEXT:    mulhu a5, a5, a5
 ; CHECK-NEXT:    mulhu s8, a4, a4
-; CHECK-NEXT:    slli s10, t0, 1
-; CHECK-NEXT:    srli a7, a7, 63
-; CHECK-NEXT:    slli ra, t5, 1
+; CHECK-NEXT:    slli s9, t1, 1
 ; CHECK-NEXT:    srli t0, t0, 63
-; CHECK-NEXT:    or t5, s10, a7
-; CHECK-NEXT:    or s10, ra, t0
+; CHECK-NEXT:    slli ra, t5, 1
+; CHECK-NEXT:    srli t1, t1, 63
+; CHECK-NEXT:    or t5, s9, t0
+; CHECK-NEXT:    or s9, ra, t1
 ; CHECK-NEXT:    add s11, t5, s11
-; CHECK-NEXT:    add a7, s10, a5
+; CHECK-NEXT:    add t0, s9, a5
 ; CHECK-NEXT:    add s6, s11, s6
-; CHECK-NEXT:    sltu t0, s11, t5
-; CHECK-NEXT:    add a5, s6, s9
-; CHECK-NEXT:    add a7, a7, t0
-; CHECK-NEXT:    sltu t0, s6, s11
+; CHECK-NEXT:    sltu t1, s11, t5
+; CHECK-NEXT:    add a5, s6, s10
+; CHECK-NEXT:    add t0, t0, t1
+; CHECK-NEXT:    sltu t1, s6, s11
 ; CHECK-NEXT:    sltu s6, a5, s6
-; CHECK-NEXT:    add a7, a7, t0
-; CHECK-NEXT:    sltu t0, s5, s7
-; CHECK-NEXT:    add a7, a7, s6
-; CHECK-NEXT:    slli s6, t1, 1
+; CHECK-NEXT:    add t0, t0, t1
+; CHECK-NEXT:    sltu t1, s5, s7
+; CHECK-NEXT:    add t0, t0, s6
+; CHECK-NEXT:    slli s6, a7, 1
 ; CHECK-NEXT:    srli s0, s0, 63
-; CHECK-NEXT:    beq a7, s10, .LBB2_37
+; CHECK-NEXT:    beq t0, s9, .LBB2_37
 ; CHECK-NEXT:  # %bb.36:
-; CHECK-NEXT:    sltu s7, a7, s10
+; CHECK-NEXT:    sltu s7, t0, s9
 ; CHECK-NEXT:    j .LBB2_38
 ; CHECK-NEXT:  .LBB2_37:
 ; CHECK-NEXT:    sltu s7, a5, t5
 ; CHECK-NEXT:  .LBB2_38:
 ; CHECK-NEXT:    or s0, s6, s0
-; CHECK-NEXT:    xor s9, a7, s10
+; CHECK-NEXT:    xor s9, t0, s9
 ; CHECK-NEXT:    xor t5, a5, t5
-; CHECK-NEXT:    add s6, s8, t0
+; CHECK-NEXT:    add s6, s8, t1
 ; CHECK-NEXT:    or s10, t5, s9
-; CHECK-NEXT:    beq t6, s2, .LBB2_40
+; CHECK-NEXT:    beq t4, s1, .LBB2_40
 ; CHECK-NEXT:  # %bb.39:
-; CHECK-NEXT:    sltu s8, t6, s2
+; CHECK-NEXT:    sltu s8, t4, s1
 ; CHECK-NEXT:    add s6, s0, s6
 ; CHECK-NEXT:    bnez s10, .LBB2_41
 ; CHECK-NEXT:    j .LBB2_42
 ; CHECK-NEXT:  .LBB2_40:
-; CHECK-NEXT:    sltu s8, t4, s1
+; CHECK-NEXT:    sltu s8, t3, t6
 ; CHECK-NEXT:    add s6, s0, s6
 ; CHECK-NEXT:    beqz s10, .LBB2_42
 ; CHECK-NEXT:  .LBB2_41:
 ; CHECK-NEXT:    mv s8, s7
 ; CHECK-NEXT:  .LBB2_42:
-; CHECK-NEXT:    xor s2, t6, s2
 ; CHECK-NEXT:    xor s1, t4, s1
-; CHECK-NEXT:    or s2, s2, s9
-; CHECK-NEXT:    or t5, s1, t5
-; CHECK-NEXT:    or t5, t5, s2
+; CHECK-NEXT:    xor t6, t3, t6
+; CHECK-NEXT:    or s1, s1, s9
+; CHECK-NEXT:    or t5, t6, t5
+; CHECK-NEXT:    or t5, t5, s1
 ; CHECK-NEXT:    beqz t5, .LBB2_44
 ; CHECK-NEXT:  # %bb.43:
-; CHECK-NEXT:    mv s4, s8
+; CHECK-NEXT:    mv s3, s8
 ; CHECK-NEXT:  .LBB2_44:
-; CHECK-NEXT:    add s4, s5, s4
-; CHECK-NEXT:    sltu s1, s4, s5
-; CHECK-NEXT:    add t5, s6, s1
-; CHECK-NEXT:    sltu s2, t5, s6
-; CHECK-NEXT:    and s1, s1, s2
+; CHECK-NEXT:    add s3, s5, s3
+; CHECK-NEXT:    sltu t6, s3, s5
+; CHECK-NEXT:    add t5, s6, t6
+; CHECK-NEXT:    sltu s1, t5, s6
+; CHECK-NEXT:    and t6, t6, s1
 ; CHECK-NEXT:    beq s6, s0, .LBB2_46
 ; CHECK-NEXT:  # %bb.45:
-; CHECK-NEXT:    sltu t0, s6, s0
+; CHECK-NEXT:    sltu t1, s6, s0
 ; CHECK-NEXT:  .LBB2_46:
 ; CHECK-NEXT:    mulhu a4, a4, a3
 ; CHECK-NEXT:    mul s0, a3, a3
 ; CHECK-NEXT:    mulhu a3, a3, a3
-; CHECK-NEXT:    sltu t3, s3, t3
-; CHECK-NEXT:    sltu s2, t1, s3
-; CHECK-NEXT:    add t3, t3, s2
-; CHECK-NEXT:    srli t1, t1, 63
-; CHECK-NEXT:    add a4, a4, t3
+; CHECK-NEXT:    sltu s1, s4, s2
+; CHECK-NEXT:    sltu s2, a7, s4
+; CHECK-NEXT:    add s1, s1, s2
+; CHECK-NEXT:    srli a7, a7, 63
+; CHECK-NEXT:    add a4, a4, s1
 ; CHECK-NEXT:    mul a2, a2, a2
-; CHECK-NEXT:    slli t3, a4, 1
+; CHECK-NEXT:    slli s1, a4, 1
 ; CHECK-NEXT:    srli a4, a4, 63
-; CHECK-NEXT:    or t1, t3, t1
+; CHECK-NEXT:    or a7, s1, a7
 ; CHECK-NEXT:    add a3, a4, a3
-; CHECK-NEXT:    add s0, t1, s0
-; CHECK-NEXT:    add t0, s0, t0
-; CHECK-NEXT:    sltu a4, s0, t1
-; CHECK-NEXT:    add s1, t0, s1
+; CHECK-NEXT:    add s0, a7, s0
+; CHECK-NEXT:    add t1, s0, t1
+; CHECK-NEXT:    sltu a4, s0, a7
+; CHECK-NEXT:    add t6, t1, t6
 ; CHECK-NEXT:    add a3, a3, a4
-; CHECK-NEXT:    sltu a4, t0, s0
-; CHECK-NEXT:    sltu t0, s1, t0
+; CHECK-NEXT:    sltu a4, t1, s0
+; CHECK-NEXT:    sltu a7, t6, t1
 ; CHECK-NEXT:    add a3, a3, a4
 ; CHECK-NEXT:    sd a2, 0(a0)
 ; CHECK-NEXT:    sd a1, 8(a0)
 ; CHECK-NEXT:    sd a6, 16(a0)
 ; CHECK-NEXT:    sd t2, 24(a0)
-; CHECK-NEXT:    add a3, a3, t0
-; CHECK-NEXT:    sd t4, 32(a0)
-; CHECK-NEXT:    sd t6, 40(a0)
+; CHECK-NEXT:    add a3, a3, a7
+; CHECK-NEXT:    sd t3, 32(a0)
+; CHECK-NEXT:    sd t4, 40(a0)
 ; CHECK-NEXT:    sd a5, 48(a0)
-; CHECK-NEXT:    sd a7, 56(a0)
-; CHECK-NEXT:    sd s4, 64(a0)
+; CHECK-NEXT:    sd t0, 56(a0)
+; CHECK-NEXT:    sd s3, 64(a0)
 ; CHECK-NEXT:    sd t5, 72(a0)
-; CHECK-NEXT:    sd s1, 80(a0)
+; CHECK-NEXT:    sd t6, 80(a0)
 ; CHECK-NEXT:    sd a3, 88(a0)
 ; CHECK-NEXT:    ld ra, 104(sp) # 8-byte Folded Reload
 ; CHECK-NEXT:    ld s0, 96(sp) # 8-byte Folded Reload

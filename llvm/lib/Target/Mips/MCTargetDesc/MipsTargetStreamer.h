@@ -11,7 +11,9 @@
 
 #include "MCTargetDesc/MipsABIFlagsSection.h"
 #include "MCTargetDesc/MipsABIInfo.h"
+#include "MCTargetDesc/MipsMCOptions.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/MC/MCELFStreamer.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCStreamer.h"
@@ -20,9 +22,27 @@ namespace llvm {
 
 class formatted_raw_ostream;
 
+/// Emits the instructions that MipsTargetStreamer creates for the assembler.
+/// The assembler parser uses this to see every instruction it emits, including
+/// the ones that macros expand to, so that it can insert the nops that hazards
+/// need in .set reorder mode.
+class MipsInstEmitter {
+public:
+  virtual ~MipsInstEmitter();
+  virtual void emitInstruction(const MCInst &Inst,
+                               const MCSubtargetInfo &STI) = 0;
+};
+
 class MipsTargetStreamer : public MCTargetStreamer {
 public:
   MipsTargetStreamer(MCStreamer &S);
+
+  /// Set the emitter for the instructions that this streamer creates, or
+  /// nullptr to emit them directly.
+  void setInstEmitter(MipsInstEmitter *E) { InstEmitter = E; }
+  MipsInstEmitter *getInstEmitter() const { return InstEmitter; }
+  /// Emit an instruction through the emitter, if one is set.
+  void emitInst(const MCInst &Inst, const MCSubtargetInfo &STI);
 
   virtual void emitGPRel32Value(const MCExpr *);
   virtual void emitGPRel64Value(const MCExpr *);
@@ -212,6 +232,7 @@ protected:
 
 private:
   bool ModuleDirectiveAllowed;
+  MipsInstEmitter *InstEmitter = nullptr;
 };
 
 // This part is for ascii assembly output
@@ -331,12 +352,19 @@ public:
 
 // This part is for ELF object output
 class MipsTargetELFStreamer : public MipsTargetStreamer {
-  bool MicroMipsEnabled;
+  enum class ISAMode { Standard, MicroMips, Mips16, NanoMips };
+  static ISAMode getISAMode(const MCSubtargetInfo &STI);
+
+  const MipsMCOptions &CLOpts;
+  ISAMode Mode;
+  SmallVector<ISAMode, 4> ModeStack;
   const MCSubtargetInfo &STI;
   bool Pic;
 
 public:
-  bool isMicroMipsEnabled() const { return MicroMipsEnabled; }
+  bool isMicroMipsEnabled() const { return Mode == ISAMode::MicroMips; }
+  bool isMips16Enabled() const { return Mode == ISAMode::Mips16; }
+  bool isNanoMipsEnabled() const { return Mode == ISAMode::NanoMips; }
   MCELFStreamer &getStreamer();
   MipsTargetELFStreamer(MCStreamer &S, const MCSubtargetInfo &STI);
 
@@ -355,8 +383,12 @@ public:
 
   void emitDirectiveSetMicroMips() override;
   void emitDirectiveSetNoMicroMips() override;
+  void emitDirectiveSetPush() override;
+  void emitDirectiveSetPop() override;
+  void emitDirectiveSetMips0() override;
   void setUsesMicroMips() override;
   void emitDirectiveSetMips16() override;
+  void emitDirectiveSetNoMips16() override;
 
   void emitDirectiveSetNoReorder() override;
   void emitDirectiveEnd(StringRef Name) override;

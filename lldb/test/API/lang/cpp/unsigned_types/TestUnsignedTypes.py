@@ -2,7 +2,6 @@
 Test that variables with unsigned types display correctly.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -17,6 +16,10 @@ class UnsignedTypesTestCase(TestBase):
             self, "// Set break point at this line", lldb.SBFileSpec("main.cpp")
         )
 
+        # CodeView has no type records for typedefs, so with PDB the variable
+        # has the underlying type.
+        uint32_name = "unsigned int" if self.getDebugInfo() == "pdb" else "uint32_t"
+
         # Test that unsigned types display correctly.
         self.expect(
             "frame variable --show-types --no-args",
@@ -29,6 +32,6 @@ class UnsignedTypesTestCase(TestBase):
                 "(unsigned int) the_unsigned_int = 99",
                 "(unsigned long) the_unsigned_long = 99",
                 "(unsigned long long) the_unsigned_long_long = 99",
-                "(uint32_t) the_uint32 = 99",
+                f"({uint32_name}) the_uint32 = 99",
             ],
         )

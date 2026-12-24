@@ -10,7 +10,6 @@ from lldbsuite.test import lldbutil
 
 class TestDataFormatterGenericForwardList(TestBase):
     SHARED_BUILD_TESTCASE = False
-    TEST_WITH_PDB_DEBUG_INFO = True
 
     def setUp(self):
         TestBase.setUp(self)
@@ -77,7 +76,7 @@ class TestDataFormatterGenericForwardList(TestBase):
 
     def do_test_ptr_and_ref(self):
         """Test that ref and ptr to std::forward_list is displayed correctly"""
-        (_, process, _, bkpt) = lldbutil.run_to_source_breakpoint(
+        _, process, _, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Check ref and ptr", lldb.SBFileSpec("main.cpp", False)
         )
 

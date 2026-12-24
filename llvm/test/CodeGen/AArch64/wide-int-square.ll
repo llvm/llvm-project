@@ -101,116 +101,117 @@ define void @sqr_i768_zext_i384(ptr %out, ptr %in) nounwind {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    sub sp, sp, #128
 ; CHECK-NEXT:    ldp x9, x8, [x1, #32]
+; CHECK-NEXT:    stp x28, x27, [sp, #48] // 16-byte Folded Spill
+; CHECK-NEXT:    ldp x14, x11, [x1]
 ; CHECK-NEXT:    stp x20, x19, [sp, #112] // 16-byte Folded Spill
-; CHECK-NEXT:    ldp x13, x10, [x1]
+; CHECK-NEXT:    stp x26, x25, [sp, #64] // 16-byte Folded Spill
+; CHECK-NEXT:    ldp x12, x10, [x1, #16]
+; CHECK-NEXT:    umulh x13, x9, x8
 ; CHECK-NEXT:    stp x24, x23, [sp, #80] // 16-byte Folded Spill
 ; CHECK-NEXT:    stp x22, x21, [sp, #96] // 16-byte Folded Spill
-; CHECK-NEXT:    ldp x11, x12, [x1, #16]
-; CHECK-NEXT:    umulh x15, x9, x8
+; CHECK-NEXT:    umulh x17, x14, x9
 ; CHECK-NEXT:    stp x29, x30, [sp, #32] // 16-byte Folded Spill
-; CHECK-NEXT:    stp x28, x27, [sp, #48] // 16-byte Folded Spill
-; CHECK-NEXT:    umulh x7, x13, x9
-; CHECK-NEXT:    stp x26, x25, [sp, #64] // 16-byte Folded Spill
-; CHECK-NEXT:    mul x19, x13, x8
-; CHECK-NEXT:    mul x5, x10, x8
-; CHECK-NEXT:    umulh x6, x13, x8
-; CHECK-NEXT:    adds x7, x19, x7
-; CHECK-NEXT:    umulh x17, x10, x8
-; CHECK-NEXT:    umulh x23, x13, x12
-; CHECK-NEXT:    adcs x5, x6, x5
-; CHECK-NEXT:    mul x24, x13, x9
-; CHECK-NEXT:    cinc x17, x17, hs
-; CHECK-NEXT:    mul x14, x9, x8
-; CHECK-NEXT:    mul x22, x10, x9
-; CHECK-NEXT:    adds x19, x24, x23
-; CHECK-NEXT:    umulh x21, x10, x9
-; CHECK-NEXT:    stp x14, x15, [sp, #16] // 16-byte Folded Spill
-; CHECK-NEXT:    mul x20, x11, x8
-; CHECK-NEXT:    adcs x7, x7, x22
-; CHECK-NEXT:    umulh x3, x11, x8
-; CHECK-NEXT:    adcs x5, x5, x21
-; CHECK-NEXT:    umulh x29, x13, x11
-; CHECK-NEXT:    adcs x20, x17, x20
-; CHECK-NEXT:    mul x30, x13, x12
-; CHECK-NEXT:    cinc x21, x3, hs
-; CHECK-NEXT:    mul x28, x10, x12
-; CHECK-NEXT:    umulh x15, x12, x9
-; CHECK-NEXT:    adds x23, x30, x29
-; CHECK-NEXT:    ldp x29, x30, [sp, #32] // 16-byte Folded Reload
-; CHECK-NEXT:    mul x14, x12, x9
-; CHECK-NEXT:    adcs x19, x19, x28
-; CHECK-NEXT:    umulh x27, x10, x12
-; CHECK-NEXT:    mul x26, x11, x9
-; CHECK-NEXT:    stp x14, x15, [sp] // 16-byte Folded Spill
-; CHECK-NEXT:    umulh x25, x11, x9
+; CHECK-NEXT:    mul x18, x14, x8
+; CHECK-NEXT:    str x13, [sp, #24] // 8-byte Spill
+; CHECK-NEXT:    mul x7, x11, x8
+; CHECK-NEXT:    umulh x3, x14, x8
+; CHECK-NEXT:    adds x17, x18, x17
+; CHECK-NEXT:    umulh x28, x11, x8
+; CHECK-NEXT:    umulh x5, x14, x10
+; CHECK-NEXT:    adcs x18, x3, x7
+; CHECK-NEXT:    mul x6, x14, x9
+; CHECK-NEXT:    cinc x7, x28, hs
+; CHECK-NEXT:    umulh x15, x10, x8
+; CHECK-NEXT:    mul x13, x9, x8
+; CHECK-NEXT:    adds x5, x6, x5
+; CHECK-NEXT:    mul x1, x11, x9
+; CHECK-NEXT:    umulh x4, x11, x9
+; CHECK-NEXT:    stp x15, x13, [sp, #8] // 16-byte Folded Spill
+; CHECK-NEXT:    mul x19, x12, x8
+; CHECK-NEXT:    adcs x17, x17, x1
+; CHECK-NEXT:    umulh x26, x12, x8
+; CHECK-NEXT:    adcs x18, x18, x4
+; CHECK-NEXT:    umulh x24, x14, x12
+; CHECK-NEXT:    adcs x4, x7, x19
+; CHECK-NEXT:    mul x25, x14, x10
+; CHECK-NEXT:    cinc x7, x26, hs
+; CHECK-NEXT:    mul x23, x11, x10
+; CHECK-NEXT:    umulh x13, x10, x9
+; CHECK-NEXT:    adds x19, x25, x24
+; CHECK-NEXT:    ldp x26, x25, [sp, #64] // 16-byte Folded Reload
+; CHECK-NEXT:    umulh x22, x11, x10
+; CHECK-NEXT:    adcs x5, x5, x23
+; CHECK-NEXT:    mul x21, x12, x9
+; CHECK-NEXT:    str x13, [sp] // 8-byte Spill
+; CHECK-NEXT:    umulh x20, x12, x9
+; CHECK-NEXT:    adcs x17, x17, x22
+; CHECK-NEXT:    ldr x22, [sp, #8] // 8-byte Reload
+; CHECK-NEXT:    mul x27, x10, x8
+; CHECK-NEXT:    adcs x18, x18, x21
+; CHECK-NEXT:    umulh x13, x14, x11
+; CHECK-NEXT:    adcs x4, x4, x20
+; CHECK-NEXT:    mul x3, x14, x12
 ; CHECK-NEXT:    adcs x7, x7, x27
 ; CHECK-NEXT:    ldp x28, x27, [sp, #48] // 16-byte Folded Reload
-; CHECK-NEXT:    mul x4, x12, x8
-; CHECK-NEXT:    adcs x5, x5, x26
-; CHECK-NEXT:    umulh x2, x12, x8
-; CHECK-NEXT:    adcs x20, x20, x25
-; CHECK-NEXT:    ldp x26, x25, [sp, #64] // 16-byte Folded Reload
-; CHECK-NEXT:    umulh x14, x13, x10
-; CHECK-NEXT:    adcs x4, x21, x4
-; CHECK-NEXT:    mul x6, x13, x11
-; CHECK-NEXT:    cinc x2, x2, hs
-; CHECK-NEXT:    mul x15, x10, x11
-; CHECK-NEXT:    umulh x16, x10, x11
-; CHECK-NEXT:    adds x14, x6, x14
-; CHECK-NEXT:    mul x18, x11, x12
-; CHECK-NEXT:    adcs x15, x23, x15
-; CHECK-NEXT:    umulh x1, x11, x12
-; CHECK-NEXT:    adcs x16, x19, x16
-; CHECK-NEXT:    mul x22, x13, x10
-; CHECK-NEXT:    adcs x18, x7, x18
-; CHECK-NEXT:    umulh x6, x13, x13
-; CHECK-NEXT:    adcs x1, x5, x1
-; CHECK-NEXT:    ldp x5, x19, [sp] // 16-byte Folded Reload
-; CHECK-NEXT:    mul x7, x10, x10
-; CHECK-NEXT:    adcs x5, x20, x5
-; CHECK-NEXT:    umulh x10, x10, x10
-; CHECK-NEXT:    adcs x4, x4, x19
-; CHECK-NEXT:    ldr x19, [sp, #16] // 8-byte Reload
-; CHECK-NEXT:    mul x21, x11, x11
-; CHECK-NEXT:    extr x20, x4, x5, #63
-; CHECK-NEXT:    adcs x2, x2, x19
-; CHECK-NEXT:    ldr x19, [sp, #24] // 8-byte Reload
-; CHECK-NEXT:    mul x13, x13, x13
-; CHECK-NEXT:    cinc x19, x19, hs
-; CHECK-NEXT:    adds x6, x6, x22, lsl #1
-; CHECK-NEXT:    extr x22, x14, x22, #63
+; CHECK-NEXT:    mul x15, x11, x12
+; CHECK-NEXT:    cinc x22, x22, hs
+; CHECK-NEXT:    umulh x16, x11, x12
+; CHECK-NEXT:    adds x13, x3, x13
+; CHECK-NEXT:    mul x2, x12, x10
+; CHECK-NEXT:    adcs x15, x19, x15
+; CHECK-NEXT:    umulh x30, x12, x10
+; CHECK-NEXT:    adcs x16, x5, x16
+; CHECK-NEXT:    ldr x5, [sp] // 8-byte Reload
+; CHECK-NEXT:    mul x29, x10, x9
+; CHECK-NEXT:    adcs x17, x17, x2
+; CHECK-NEXT:    mul x1, x14, x11
+; CHECK-NEXT:    adcs x18, x18, x30
+; CHECK-NEXT:    umulh x3, x14, x14
+; CHECK-NEXT:    adcs x2, x4, x29
+; CHECK-NEXT:    ldp x29, x30, [sp, #32] // 16-byte Folded Reload
+; CHECK-NEXT:    adcs x5, x7, x5
+; CHECK-NEXT:    ldp x7, x19, [sp, #16] // 16-byte Folded Reload
+; CHECK-NEXT:    mul x4, x11, x11
 ; CHECK-NEXT:    umulh x11, x11, x11
-; CHECK-NEXT:    extr x14, x15, x14, #63
-; CHECK-NEXT:    extr x15, x16, x15, #63
 ; CHECK-NEXT:    adcs x7, x22, x7
-; CHECK-NEXT:    extr x16, x18, x16, #63
-; CHECK-NEXT:    mul x24, x12, x12
-; CHECK-NEXT:    adcs x10, x14, x10
-; CHECK-NEXT:    stp x13, x6, [x0]
-; CHECK-NEXT:    extr x13, x1, x18, #63
-; CHECK-NEXT:    adcs x14, x15, x21
+; CHECK-NEXT:    extr x22, x5, x2, #63
+; CHECK-NEXT:    cinc x19, x19, hs
+; CHECK-NEXT:    adds x3, x3, x1, lsl #1
+; CHECK-NEXT:    extr x1, x13, x1, #63
+; CHECK-NEXT:    mul x20, x12, x12
+; CHECK-NEXT:    extr x13, x15, x13, #63
+; CHECK-NEXT:    extr x15, x16, x15, #63
+; CHECK-NEXT:    adcs x1, x1, x4
+; CHECK-NEXT:    extr x16, x17, x16, #63
+; CHECK-NEXT:    mul x14, x14, x14
+; CHECK-NEXT:    adcs x11, x13, x11
 ; CHECK-NEXT:    umulh x12, x12, x12
-; CHECK-NEXT:    stp x7, x10, [x0, #16]
-; CHECK-NEXT:    extr x10, x5, x1, #63
-; CHECK-NEXT:    adcs x11, x16, x11
-; CHECK-NEXT:    ldp x22, x21, [sp, #96] // 16-byte Folded Reload
-; CHECK-NEXT:    mul x3, x9, x9
-; CHECK-NEXT:    stp x14, x11, [x0, #32]
-; CHECK-NEXT:    extr x11, x2, x4, #63
-; CHECK-NEXT:    adcs x13, x13, x24
-; CHECK-NEXT:    ldp x24, x23, [sp, #80] // 16-byte Folded Reload
+; CHECK-NEXT:    stp x1, x11, [x0, #16]
+; CHECK-NEXT:    extr x11, x2, x18, #63
+; CHECK-NEXT:    adcs x13, x15, x20
+; CHECK-NEXT:    mul x21, x10, x10
+; CHECK-NEXT:    stp x14, x3, [x0]
+; CHECK-NEXT:    extr x14, x18, x17, #63
+; CHECK-NEXT:    umulh x10, x10, x10
+; CHECK-NEXT:    adcs x12, x16, x12
+; CHECK-NEXT:    mul x23, x9, x9
+; CHECK-NEXT:    stp x13, x12, [x0, #32]
+; CHECK-NEXT:    extr x12, x7, x5, #63
+; CHECK-NEXT:    adcs x13, x14, x21
 ; CHECK-NEXT:    umulh x9, x9, x9
-; CHECK-NEXT:    adcs x10, x10, x12
-; CHECK-NEXT:    extr x12, x19, x2, #63
-; CHECK-NEXT:    mul x17, x8, x8
+; CHECK-NEXT:    adcs x10, x11, x10
+; CHECK-NEXT:    extr x11, x19, x7, #63
+; CHECK-NEXT:    mul x6, x8, x8
 ; CHECK-NEXT:    stp x13, x10, [x0, #48]
 ; CHECK-NEXT:    lsr x10, x19, #63
-; CHECK-NEXT:    adcs x13, x20, x3
+; CHECK-NEXT:    adcs x13, x22, x23
 ; CHECK-NEXT:    ldp x20, x19, [sp, #112] // 16-byte Folded Reload
 ; CHECK-NEXT:    umulh x8, x8, x8
-; CHECK-NEXT:    adcs x9, x11, x9
+; CHECK-NEXT:    ldp x22, x21, [sp, #96] // 16-byte Folded Reload
+; CHECK-NEXT:    adcs x9, x12, x9
+; CHECK-NEXT:    ldp x24, x23, [sp, #80] // 16-byte Folded Reload
 ; CHECK-NEXT:    stp x13, x9, [x0, #64]
-; CHECK-NEXT:    adcs x11, x12, x17
+; CHECK-NEXT:    adcs x11, x11, x6
 ; CHECK-NEXT:    adc x8, x10, x8
 ; CHECK-NEXT:    stp x11, x8, [x0, #80]
 ; CHECK-NEXT:    add sp, sp, #128

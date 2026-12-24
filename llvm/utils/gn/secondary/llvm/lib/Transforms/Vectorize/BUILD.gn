@@ -1,8 +1,20 @@
+import("//llvm/utils/TableGen/tablegen.gni")
+
+tablegen("VectorizeOptions") {
+  visibility = [
+    ":Vectorize",
+    "//llvm/unittests/Transforms/Vectorize:VectorizeTests",
+  ]
+  args = [ "-gen-opt-parser-defs" ]
+}
+
 static_library("Vectorize") {
   output_name = "LLVMVectorize"
   deps = [
+    ":VectorizeOptions",
     "//llvm/lib/Analysis",
     "//llvm/lib/IR",
+    "//llvm/lib/Option",
     "//llvm/lib/SandboxIR",
     "//llvm/lib/Support",
     "//llvm/lib/Transforms/Utils",
@@ -53,5 +65,6 @@ static_library("Vectorize") {
     "VPlanVerifier.cpp",
     "VectorCombine.cpp",
     "Vectorize.cpp",
+    "VectorizeOptions.cpp",
   ]
 }

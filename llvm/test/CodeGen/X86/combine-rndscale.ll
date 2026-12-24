@@ -233,3 +233,73 @@ define i16 @concat_roundps_cmp_v8f32(<8 x float> %x0, <8 x float> %x1, <8 x floa
   %res = bitcast <16 x i1> %concat to i16
   ret i16 %res
 }
+
+define <2 x double> @demandedelts_roundpd_v2f64(<2 x double> %a, <2 x double> %b) {
+; AVX-LABEL: demandedelts_roundpd_v2f64:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vroundpd $12, %xmm0, %xmm0
+; AVX-NEXT:    vmovddup {{.*#+}} xmm0 = xmm0[0,0]
+; AVX-NEXT:    retq
+  %i0 = shufflevector <2 x double> %a, <2 x double> %b, <2 x i32> <i32 0, i32 2>
+  %i1 = tail call <2 x double> @llvm.x86.sse41.round.pd(<2 x double> %i0, i32 12)
+  %i2 = shufflevector <2 x double> %i1, <2 x double> poison, <2 x i32> zeroinitializer
+  ret <2 x double> %i2
+}
+
+define <8 x float> @demandedelts_roundps_v8f32(<8 x float> %a, <8 x float> %b) {
+; AVX-LABEL: demandedelts_roundps_v8f32:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vshufps {{.*#+}} ymm0 = ymm0[0,0,0,0,4,4,4,4]
+; AVX-NEXT:    vroundps $12, %ymm0, %ymm0
+; AVX-NEXT:    vpermilps {{.*#+}} ymm0 = ymm0[0,0,0,0,7,7,7,7]
+; AVX-NEXT:    retq
+  %i0 = shufflevector <8 x float> %a, <8 x float> %b, <8 x i32> <i32 0, i32 0, i32 0, i32 0, i32 8, i32 4, i32 4, i32 4>
+  %i1 = tail call <8 x float> @llvm.x86.avx.round.ps.256(<8 x float> %i0, i32 12)
+  %i2 = shufflevector <8 x float> %i1, <8 x float> poison, <8 x i32> <i32 0, i32 0, i32 0, i32 0, i32 7, i32 7, i32 7, i32 7>
+  ret <8 x float> %i2
+}
+
+; FIXME: X86ISD::VRNDSCALES demandedelts handling
+define double @demandedelts_roundsd_v2f64_elt(double %a, <2 x double> %b) {
+; AVX-LABEL: demandedelts_roundsd_v2f64_elt:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vaddpd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vmovddup {{.*#+}} xmm0 = xmm0[0,0]
+; AVX-NEXT:    vroundsd $12, %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    retq
+  %i0 = fadd <2 x double> %b, %b
+  %i1 = insertelement <2 x double> poison, double %a, i64 0
+  %i2 = shufflevector <2 x double> %i1, <2 x double> poison, <2 x i32> zeroinitializer
+  %i3 = call <2 x double> @llvm.x86.sse41.round.sd(<2 x double> %i0, <2 x double> %i2, i32 12)
+  %i4 = extractelement <2 x double> %i3, i64 0
+  ret double %i4
+}
+
+; FIXME: X86ISD::VRNDSCALES demandedelts handling
+define <4 x float> @demandedelts_roundss_v4f32_passthrough(float %a, <4 x float> %b) {
+; AVX1-LABEL: demandedelts_roundss_v4f32_passthrough:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[0,0,0,0]
+; AVX1-NEXT:    vroundss $12, %xmm0, %xmm1, %xmm0
+; AVX1-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[1,1,1,1]
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: demandedelts_roundss_v4f32_passthrough:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vbroadcastss %xmm0, %xmm0
+; AVX2-NEXT:    vroundss $12, %xmm0, %xmm1, %xmm0
+; AVX2-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[1,1,1,1]
+; AVX2-NEXT:    retq
+;
+; AVX512-LABEL: demandedelts_roundss_v4f32_passthrough:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vbroadcastss %xmm0, %xmm0
+; AVX512-NEXT:    vroundss $12, %xmm0, %xmm1, %xmm0
+; AVX512-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[1,1,1,1]
+; AVX512-NEXT:    retq
+  %i0 = insertelement <4 x float> poison, float %a, i64 0
+  %i1 = shufflevector <4 x float> %i0, <4 x float> poison, <4 x i32> zeroinitializer
+  %i2 = call <4 x float> @llvm.x86.sse41.round.ss(<4 x float> %b, <4 x float> %i1, i32 12)
+  %i3 = shufflevector <4 x float> %i2, <4 x float> poison, <4 x i32> splat (i32 1)
+  ret <4 x float> %i3
+}

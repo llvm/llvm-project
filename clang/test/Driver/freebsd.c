@@ -83,23 +83,48 @@
 // RUN:   | FileCheck --check-prefix=CHECK-MIPSN32EL-LD %s
 // CHECK-MIPSN32EL-LD: ld{{.*}}" {{.*}} "-m" "elf32ltsmipn32_fbsd"
 //
-// Check that RISC-V passes the correct linker emulation.
+// Check that RISC-V does not force a linker emulation
 //
 // RUN: %clang --target=riscv64-freebsd -### %s %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-RV64I-LD %s
-// CHECK-RV64I-LD: ld{{.*}}" {{.*}} "-m" "elf64lriscv"
+// CHECK-RV64I-LD: ld{{.*}}" "--eh-frame-hdr"
+// CHECK-RV64I-LD-NOT: "-m"
+// CHECK-RV64I-LD-SAME: "-X"
 //
-// Check that LoongArch passes the correct linker emulation.
+// Check that LoongArch does not force a linker emulation
 //
 // RUN: %clang --target=loongarch64-freebsd -### %s %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LA64-LD %s
-// CHECK-LA64-LD: ld{{.*}}" {{.*}} "-m" "elf64loongarch"
+// CHECK-LA64-LD: ld{{.*}}" "--eh-frame-hdr"
+// CHECK-LA64-LD-NOT: "-m"
+// CHECK-LA64-LD-SAME: "-X"
 //
 // Check options passed to the linker on LoongArch
 //
 // RUN: %clang --target=loongarch64-freebsd -mno-relax -### %s %s 2>&1 \
 // RUN:   | FileCheck --check-prefix=CHECK-LA64-LD-OPTS %s
 // CHECK-LA64-LD-OPTS: ld{{.*}}" {{.*}} "-X" "--no-relax"
+//
+// Check that LoongArch does not pass crti.o/crtn.o to the linker:
+// the obsolete _init/_fini interface is not provided.
+//
+// RUN: %clang --target=loongarch64-freebsd -### %s 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-LA64-NOCRTI %s
+// CHECK-LA64-NOCRTI: crt1.o
+// CHECK-LA64-NOCRTI-NOT: crti.o
+// CHECK-LA64-NOCRTI: crtbegin{{S?}}.o
+// CHECK-LA64-NOCRTI: crtend{{S?}}.o
+// CHECK-LA64-NOCRTI-NOT: crtn.o
+//
+// Check the same for shared libraries.
+//
+// RUN: %clang --target=loongarch64-freebsd -shared -### %s 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-LA64-SHARED-NOCRTI %s
+// CHECK-LA64-SHARED-NOCRTI: --eh-frame-hdr
+// CHECK-LA64-SHARED-NOCRTI-NOT: crti.o
+// CHECK-LA64-SHARED-NOCRTI: crtbeginS.o
+// CHECK-LA64-SHARED-NOCRTI: crtendS.o
+// CHECK-LA64-SHARED-NOCRTI-NOT: crtn.o
 //
 // Check that the new linker flags are passed to FreeBSD
 // RUN: %clang --target=x86_64-pc-freebsd10.0 -m32 %s \

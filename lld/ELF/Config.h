@@ -28,6 +28,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/GlobPattern.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/TarWriter.h"
 #include <atomic>
 #include <memory>
@@ -42,7 +43,7 @@ class BinaryFile;
 class BitcodeFile;
 class ELFFileBase;
 class SharedFile;
-class InputSectionBase;
+class InputSection;
 class EhInputSection;
 class Defined;
 class Undefined;
@@ -66,7 +67,6 @@ class GotPltSection;
 class GotSection;
 class HashTableSection;
 class IgotPltSection;
-class InputSection;
 class IpltSection;
 class MemtagAndroidNote;
 class MemtagGlobalDescriptors;
@@ -74,8 +74,8 @@ class MipsGotSection;
 class PPC64LongBranchTargetSection;
 class PackageMetadataNote;
 class PltSection;
-class RelocationBaseSection;
-class RelrBaseSection;
+class RelocationSection;
+class RelrSection;
 class RelroPaddingSection;
 class StringTableSection;
 class SymbolTableBaseSection;
@@ -217,8 +217,8 @@ private:
   void loadFiles();
   void inferMachineType();
   void waitForLTOCleanup();
-  template <class ELFT> void link(llvm::opt::InputArgList &args);
-  template <class ELFT> void compileBitcodeFiles(bool skipLinkedOutput);
+  void link(llvm::opt::InputArgList &args);
+  void compileBitcodeFiles(bool skipLinkedOutput);
   // True if we are in --whole-archive and --no-whole-archive.
   bool inWholeArchive = false;
 
@@ -305,6 +305,7 @@ struct Config {
   llvm::SmallVector<llvm::StringRef, 0> auxiliaryList;
   llvm::SmallVector<llvm::StringRef, 0> filterList;
   llvm::SmallVector<llvm::StringRef, 0> passPlugins;
+  llvm::SmallVector<llvm::StringRef, 0> passPluginArgs;
   llvm::SmallVector<llvm::StringRef, 0> searchPaths;
   llvm::SmallVector<llvm::StringRef, 0> symbolOrderingFile;
   llvm::SmallVector<llvm::StringRef, 0> thinLTOModulesToCompile;
@@ -317,7 +318,8 @@ struct Config {
   llvm::SmallVector<SymbolVersion, 0> dynamicList;
   llvm::SmallVector<uint8_t, 0> buildIdVector;
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;
-  llvm::MapVector<std::pair<const InputSectionBase *, const InputSectionBase *>,
+  llvm::cl::LibraryOptionsContext libraryOptions;
+  llvm::MapVector<std::pair<const InputSection *, const InputSection *>,
                   uint64_t>
       callGraphProfile;
   bool cmseImplib = false;
@@ -490,6 +492,8 @@ struct Config {
   int32_t splitStackAdjustSize;
   SmallVector<uint8_t, 0> packageMetadata;
 
+  bool ltoPartitionsUseThinLTOCache;
+
   // The following config options do not directly correspond to any
   // particular command line options.
 
@@ -582,14 +586,14 @@ struct SymbolAux {
 struct DuplicateSymbol {
   const Symbol *sym;
   const InputFile *file;
-  InputSectionBase *section;
+  InputSection *section;
   uint64_t value;
 };
 
 struct UndefinedDiag {
   Undefined *sym;
   struct Loc {
-    InputSectionBase *sec;
+    InputSection *sec;
     uint64_t offset;
   };
   SmallVector<Loc, 0> locs;
@@ -614,10 +618,10 @@ struct InStruct {
   std::unique_ptr<MemtagGlobalDescriptors> memtagGlobalDescriptors;
   std::unique_ptr<PackageMetadataNote> packageMetadataNote;
   std::unique_ptr<PltSection> plt;
-  std::unique_ptr<RelocationBaseSection> relaDyn;
-  std::unique_ptr<RelocationBaseSection> relaPlt;
-  std::unique_ptr<RelrBaseSection> relrAuthDyn;
-  std::unique_ptr<RelrBaseSection> relrDyn;
+  std::unique_ptr<RelocationSection> relaDyn;
+  std::unique_ptr<RelocationSection> relaPlt;
+  std::unique_ptr<RelrSection> relrAuthDyn;
+  std::unique_ptr<RelrSection> relrDyn;
   std::unique_ptr<RelroPaddingSection> relroPadding;
   std::unique_ptr<StringTableSection> dynStrTab;
   std::unique_ptr<SymbolTableBaseSection> dynSymTab;
@@ -725,7 +729,7 @@ struct Ctx : CommonLinkerContext {
   SmallVector<BinaryFile *, 0> binaryFiles;
   SmallVector<BitcodeFile *, 0> bitcodeFiles;
   SmallVector<BitcodeFile *, 0> lazyBitcodeFiles;
-  SmallVector<InputSectionBase *, 0> inputSections;
+  SmallVector<InputSection *, 0> inputSections;
   SmallVector<EhInputSection *, 0> ehInputSections;
 
   SmallVector<SymbolAux, 0> symAux;
@@ -755,6 +759,8 @@ struct Ctx : CommonLinkerContext {
   InputFile *internalFile = nullptr;
   // Dummy Undefined for relocations without a symbol.
   Undefined *dummySym = nullptr;
+  // Placeholder in ObjFile::getSections() for discarded sections.
+  InputSection *discardedSec;
   // True if symbols can be exported (isExported) or preemptible.
   bool hasDynsym = false;
   // True if there are TLS IE relocations. Set DF_STATIC_TLS if -shared.

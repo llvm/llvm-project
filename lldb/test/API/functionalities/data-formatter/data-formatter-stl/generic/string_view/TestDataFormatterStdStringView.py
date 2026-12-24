@@ -3,7 +3,6 @@
 Test lldb data formatter subsystem.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -11,7 +10,6 @@ from lldbsuite.test import lldbutil
 
 
 class StdStringViewDataFormatterTestCase(TestBase):
-    TEST_WITH_PDB_DEBUG_INFO = True
     SHARED_BUILD_TESTCASE = False
 
     def setUp(self):
@@ -93,7 +91,9 @@ class StdStringViewDataFormatterTestCase(TestBase):
         )
         self.expect_var_path("u16_string", type=u16string_view_name, summary='u"ß水氶"')
         self.expect_var_path("u16_empty", type=u16string_view_name, summary='u""')
-        self.expect_var_path("u32_string", type=u32string_view_name, summary='U"🍄🍅🍆🍌"')
+        self.expect_var_path(
+            "u32_string", type=u32string_view_name, summary='U"🍄🍅🍆🍌"'
+        )
         self.expect_var_path("u32_empty", type=u32string_view_name, summary='U""')
 
         # GetSummary returns None so can't be checked by expect_var_path, so we
@@ -152,7 +152,9 @@ class StdStringViewDataFormatterTestCase(TestBase):
         )
         self.expect_var_path("u16_string", type=u16string_view_name, summary='u"ß水氶"')
         self.expect_var_path("u16_empty", type=u16string_view_name, summary='u""')
-        self.expect_var_path("u32_string", type=u32string_view_name, summary='U"🍄🍅🍆🍌"')
+        self.expect_var_path(
+            "u32_string", type=u32string_view_name, summary='U"🍄🍅🍆🍌"'
+        )
         self.expect_var_path("u32_empty", type=u32string_view_name, summary='U""')
 
         self.runCmd("cont")

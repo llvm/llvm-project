@@ -1,9 +1,12 @@
-set(LLVM_LINK_COMPONENTS nativecodegen BitReader)
+set(LLVM_LINK_COMPONENTS nativecodegen AsmParser BitReader Core)
 
 add_mlir_unittest(MLIRTargetLLVMTests
+  ImportDataLayout.cpp
+  ImportGEPInRange.cpp
   SerializeNVVMTarget.cpp
   SerializeROCDLTarget.cpp
   SerializeToLLVMBitcode.cpp
+  SerializeXeVMTarget.cpp
 DEPENDS
   MLIRRegisterAllDialects
 )
@@ -11,8 +14,11 @@ DEPENDS
 mlir_target_link_libraries(MLIRTargetLLVMTests
   PRIVATE
   MLIRTargetLLVM
+  MLIRTargetLLVMIRImport
+  MLIRDLTIDialect
   MLIRNVVMTarget
   MLIRROCDLTarget
+  MLIRXeVMTarget
   MLIRGPUDialect
   MLIRNVVMDialect
   MLIRLLVMDialect

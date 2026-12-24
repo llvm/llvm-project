@@ -143,7 +143,6 @@
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Support/CodeGen.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -160,10 +159,6 @@
 #define DEBUG_TYPE "arm-frame-lowering"
 
 using namespace llvm;
-
-static cl::opt<bool>
-SpillAlignedNEONRegs("align-neon-spills", cl::Hidden, cl::init(true),
-                     cl::desc("Align ARM NEON spills in prolog and epilog"));
 
 static MachineBasicBlock::iterator
 skipAlignedDPRCS2Spills(MachineBasicBlock::iterator MI,
@@ -416,12 +411,6 @@ static int getArgumentStackToRestore(MachineFunction &MF,
   }
 
   return ArgumentPopSize;
-}
-
-static bool needsWinCFI(const MachineFunction &MF) {
-  const Function &F = MF.getFunction();
-  return MF.getTarget().getMCAsmInfo().usesWindowsCFI() &&
-         F.needsUnwindTableEntry();
 }
 
 // Given a load or a store instruction, generate an appropriate unwinding SEH
@@ -901,7 +890,7 @@ void ARMFrameLowering::emitPrologue(MachineFunction &MF,
   unsigned NumBytes = MFI.getStackSize();
   const std::vector<CalleeSavedInfo> &CSI = MFI.getCalleeSavedInfo();
   int FPCXTSaveSize = 0;
-  bool NeedsWinCFI = needsWinCFI(MF);
+  bool NeedsWinCFI = MF.needsWinCFI();
   ARMSubtarget::PushPopSplitVariation PushPopSplit =
       STI.getPushPopSplitVariation(MF);
 
@@ -2658,7 +2647,7 @@ static unsigned estimateRSStackSizeLimit(MachineFunction &MF,
 static void
 checkNumAlignedDPRCS2Regs(MachineFunction &MF, BitVector &SavedRegs) {
   MF.getInfo<ARMFunctionInfo>()->setNumAlignedDPRCS2Regs(0);
-  if (!SpillAlignedNEONRegs)
+  if (!MF.getSubtarget<ARMSubtarget>().getCLOpts().align_neon_spills)
     return;
 
   // Naked functions don't spill callee-saved registers.
@@ -2733,7 +2722,9 @@ static bool canSpillOnFrameIndexAccess(const MachineFunction &MF,
 
   const ARMSubtarget &STI = MF.getSubtarget<ARMSubtarget>();
   for (const auto &MBB : MF)
-    for (const auto &MI : MBB)
+    for (const auto &MI : MBB) {
+      if (MI.isDebugInstr())
+        continue;
       if (MI.getOpcode() == ARM::tSTRspi || MI.getOpcode() == ARM::tSTRi ||
           STI.genExecuteOnly())
         for (const auto &Op : MI.operands())
@@ -2743,6 +2734,7 @@ static bool canSpillOnFrameIndexAccess(const MachineFunction &MF,
             if (ARM::hGPRRegClass.contains(Reg) && Reg != ARM::SP)
               return true;
           }
+    }
   return false;
 }
 
@@ -3621,7 +3613,7 @@ void ARMFrameLowering::adjustForSegmentedStacks(
 
   // Emit the relevant DWARF information about the change in stack pointer as
   // well as where to find both r4 and r5 (the callee-save registers)
-  if (!MF.getTarget().getMCAsmInfo().usesWindowsCFI()) {
+  if (!MF.usesWindowsUnwindInfo()) {
     CFIInstBuilder CFIBuilder(PrevStackMBB, MachineInstr::NoFlags);
     CFIBuilder.buildDefCFAOffset(8);
     CFIBuilder.buildOffset(ScratchReg1, -4);
@@ -3833,7 +3825,7 @@ void ARMFrameLowering::adjustForSegmentedStacks(
 
   // Emit the DWARF info about the change in stack as well as where to find the
   // previous link register
-  if (!MF.getTarget().getMCAsmInfo().usesWindowsCFI()) {
+  if (!MF.usesWindowsUnwindInfo()) {
     CFIInstBuilder CFIBuilder(AllocMBB, MachineInstr::NoFlags);
     CFIBuilder.buildDefCFAOffset(12);
     CFIBuilder.buildOffset(ARM::LR, -12);
@@ -3893,7 +3885,7 @@ void ARMFrameLowering::adjustForSegmentedStacks(
   }
 
   // Update the CFA offset now that we've popped
-  if (!MF.getTarget().getMCAsmInfo().usesWindowsCFI())
+  if (!MF.usesWindowsUnwindInfo())
     CFIInstBuilder(AllocMBB, MachineInstr::NoFlags).buildDefCFAOffset(0);
 
   // Return from this function.
@@ -3916,7 +3908,7 @@ void ARMFrameLowering::adjustForSegmentedStacks(
   }
 
   // Update the CFA offset now that we've popped
-  if (!MF.getTarget().getMCAsmInfo().usesWindowsCFI()) {
+  if (!MF.usesWindowsUnwindInfo()) {
     CFIInstBuilder CFIBuilder(PostStackMBB, MachineInstr::NoFlags);
     CFIBuilder.buildDefCFAOffset(0);
 

@@ -68,13 +68,13 @@ static uint64_t getSymVA(Ctx &ctx, const Symbol &sym, int64_t addend) {
   switch (sym.kind()) {
   case Symbol::DefinedKind: {
     auto &d = cast<Defined>(sym);
-    SectionBase *isec = d.section;
+    InputSection *isec = d.section;
 
     // This is an absolute symbol.
     if (!isec)
       return d.value;
 
-    assert(isec != &InputSection::discarded);
+    assert(isec != ctx.discardedSec);
 
     uint64_t offset = d.value;
 
@@ -274,7 +274,7 @@ void Symbol::parseSymbolVersion(Ctx &ctx) {
   // so we do not report error in this case. We also do not error
   // if the symbol has a local version as it won't be in the dynamic
   // symbol table.
-  if (ctx.arg.shared && versionId != VER_NDX_LOCAL)
+  if (ctx.arg.shared)
     ErrAlways(ctx) << file << ": symbol " << s << " has undefined version "
                    << verstr;
 }
@@ -335,7 +335,7 @@ void elf::maybeWarnUnorderableSymbol(Ctx &ctx, const Symbol *sym) {
   if (auto *d = dyn_cast<Defined>(sym)) {
     if (!d->section)
       report(": unable to order absolute symbol: ");
-    else if (isa<OutputSection>(d->section))
+    else if (d->section->kind() == InputSection::Anchor)
       report(": unable to order synthetic symbol: ");
     else if (!d->section->isLive())
       report(": unable to order discarded symbol: ");
@@ -425,13 +425,9 @@ void Symbol::resolve(Ctx &ctx, const Undefined &other) {
     uint8_t v = visibility(), ov = other.visibility();
     setVisibility(v == STV_DEFAULT ? ov : std::min(v, ov));
   }
-  // An undefined symbol with non default visibility must be satisfied
-  // in the same DSO.
-  //
-  // If this is a non-weak defined symbol in a discarded section, override the
-  // existing undefined symbol for better error message later.
-  if (isPlaceholder() || (isShared() && other.visibility() != STV_DEFAULT) ||
-      (isUndefined() && other.binding != STB_WEAK && other.discardedSecIdx)) {
+  // An undefined symbol with non default visibility must be resolved
+  // within the component being linked. Demote SharedSymbol to Undefined.
+  if (isPlaceholder() || (isShared() && other.visibility() != STV_DEFAULT)) {
     other.overwrite(*this);
     return;
   }
@@ -557,7 +553,7 @@ bool Symbol::shouldReplace(Ctx &ctx, const Defined &other) const {
 }
 
 void elf::reportDuplicate(Ctx &ctx, const Symbol &sym, const InputFile *newFile,
-                          InputSectionBase *errSec, uint64_t errOffset) {
+                          InputSection *errSec, uint64_t errOffset) {
   if (ctx.arg.allowMultipleDefinition)
     return;
   // In glibc<2.32, crti.o has .gnu.linkonce.t.__x86.get_pc_thunk.bx, which
@@ -582,7 +578,7 @@ void elf::reportDuplicate(Ctx &ctx, const Symbol &sym, const InputFile *newFile,
   //   >>>            bar.o (/home/alice/src/bar.o)
   //   >>> defined at baz.c:563
   //   >>>            baz.o in archive libbaz.a
-  auto *sec1 = cast<InputSectionBase>(d->section);
+  auto *sec1 = d->section;
   auto diag = Err(ctx);
   diag << "duplicate symbol: " << &sym << "\n>>> defined at ";
   auto tell = diag.tell();
@@ -599,9 +595,7 @@ void elf::reportDuplicate(Ctx &ctx, const Symbol &sym, const InputFile *newFile,
 
 void Symbol::checkDuplicate(Ctx &ctx, const Defined &other) const {
   if (!isWeak() && !other.isWeak())
-    reportDuplicate(ctx, *this, other.file,
-                    dyn_cast_or_null<InputSectionBase>(other.section),
-                    other.value);
+    reportDuplicate(ctx, *this, other.file, other.section, other.value);
 }
 
 void Symbol::resolve(Ctx &ctx, const CommonSymbol &other) {

@@ -556,32 +556,32 @@ define <16 x float> @v16f32_no_estimate(<16 x float> %x) #0 {
 define <16 x float> @v16f32_estimate(<16 x float> %x) #1 {
 ; SSE-LABEL: v16f32_estimate:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    rsqrtps %xmm0, %xmm6
-; SSE-NEXT:    movaps {{.*#+}} xmm4 = [-5.0E-1,-5.0E-1,-5.0E-1,-5.0E-1]
-; SSE-NEXT:    mulps %xmm6, %xmm0
-; SSE-NEXT:    mulps %xmm6, %xmm0
-; SSE-NEXT:    mulps %xmm4, %xmm6
-; SSE-NEXT:    movaps {{.*#+}} xmm5 = [-3.0E+0,-3.0E+0,-3.0E+0,-3.0E+0]
-; SSE-NEXT:    addps %xmm5, %xmm0
-; SSE-NEXT:    mulps %xmm6, %xmm0
-; SSE-NEXT:    rsqrtps %xmm1, %xmm6
-; SSE-NEXT:    mulps %xmm6, %xmm1
-; SSE-NEXT:    mulps %xmm6, %xmm1
-; SSE-NEXT:    mulps %xmm4, %xmm6
-; SSE-NEXT:    addps %xmm5, %xmm1
-; SSE-NEXT:    mulps %xmm6, %xmm1
-; SSE-NEXT:    rsqrtps %xmm2, %xmm6
-; SSE-NEXT:    mulps %xmm6, %xmm2
-; SSE-NEXT:    mulps %xmm6, %xmm2
-; SSE-NEXT:    mulps %xmm4, %xmm6
-; SSE-NEXT:    addps %xmm5, %xmm2
-; SSE-NEXT:    mulps %xmm6, %xmm2
-; SSE-NEXT:    rsqrtps %xmm3, %xmm6
-; SSE-NEXT:    mulps %xmm6, %xmm4
-; SSE-NEXT:    mulps %xmm6, %xmm3
-; SSE-NEXT:    mulps %xmm6, %xmm3
-; SSE-NEXT:    addps %xmm5, %xmm3
+; SSE-NEXT:    rsqrtps %xmm0, %xmm4
+; SSE-NEXT:    movaps {{.*#+}} xmm5 = [-5.0E-1,-5.0E-1,-5.0E-1,-5.0E-1]
+; SSE-NEXT:    mulps %xmm4, %xmm0
+; SSE-NEXT:    mulps %xmm4, %xmm0
+; SSE-NEXT:    mulps %xmm5, %xmm4
+; SSE-NEXT:    movaps {{.*#+}} xmm6 = [-3.0E+0,-3.0E+0,-3.0E+0,-3.0E+0]
+; SSE-NEXT:    addps %xmm6, %xmm0
+; SSE-NEXT:    mulps %xmm4, %xmm0
+; SSE-NEXT:    rsqrtps %xmm1, %xmm4
+; SSE-NEXT:    mulps %xmm4, %xmm1
+; SSE-NEXT:    mulps %xmm4, %xmm1
+; SSE-NEXT:    mulps %xmm5, %xmm4
+; SSE-NEXT:    addps %xmm6, %xmm1
+; SSE-NEXT:    mulps %xmm4, %xmm1
+; SSE-NEXT:    rsqrtps %xmm2, %xmm4
+; SSE-NEXT:    mulps %xmm4, %xmm2
+; SSE-NEXT:    mulps %xmm4, %xmm2
+; SSE-NEXT:    mulps %xmm5, %xmm4
+; SSE-NEXT:    addps %xmm6, %xmm2
+; SSE-NEXT:    mulps %xmm4, %xmm2
+; SSE-NEXT:    rsqrtps %xmm3, %xmm4
+; SSE-NEXT:    mulps %xmm4, %xmm5
 ; SSE-NEXT:    mulps %xmm4, %xmm3
+; SSE-NEXT:    mulps %xmm4, %xmm3
+; SSE-NEXT:    addps %xmm6, %xmm3
+; SSE-NEXT:    mulps %xmm5, %xmm3
 ; SSE-NEXT:    retq
 ;
 ; AVX1-LABEL: v16f32_estimate:
@@ -909,15 +909,49 @@ define double @sqrt_fdiv_common_operand(double %x) nounwind {
   ret double %r
 }
 
+define double @sqrt_fdiv_common_operand_nnan(double %x) nounwind {
+; SSE-LABEL: sqrt_fdiv_common_operand_nnan:
+; SSE:       # %bb.0:
+; SSE-NEXT:    sqrtsd %xmm0, %xmm1
+; SSE-NEXT:    divsd %xmm1, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: sqrt_fdiv_common_operand_nnan:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vsqrtsd %xmm0, %xmm0, %xmm1
+; AVX-NEXT:    vdivsd %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %sqrt = call double @llvm.sqrt.f64(double %x)
+  %r = fdiv nnan double %x, %sqrt
+  ret double %r
+}
+
+define double @sqrt_fdiv_common_operand_reassoc_nnan(double %x) nounwind {
+; SSE-LABEL: sqrt_fdiv_common_operand_reassoc_nnan:
+; SSE:       # %bb.0:
+; SSE-NEXT:    sqrtsd %xmm0, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: sqrt_fdiv_common_operand_reassoc_nnan:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vsqrtsd %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %sqrt = call double @llvm.sqrt.f64(double %x)
+  %r = fdiv reassoc nnan double %x, %sqrt
+  ret double %r
+}
+
 define <2 x double> @sqrt_fdiv_common_operand_vec(<2 x double> %x) nounwind {
 ; SSE-LABEL: sqrt_fdiv_common_operand_vec:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    sqrtpd %xmm0, %xmm0
+; SSE-NEXT:    sqrtpd %xmm0, %xmm1
+; SSE-NEXT:    divpd %xmm1, %xmm0
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: sqrt_fdiv_common_operand_vec:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vsqrtpd %xmm0, %xmm0
+; AVX-NEXT:    vsqrtpd %xmm0, %xmm1
+; AVX-NEXT:    vdivpd %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    retq
   %sqrt = call <2 x double> @llvm.sqrt.v2f64(<2 x double> %x)
   %r = fdiv arcp nsz reassoc <2 x double> %x, %sqrt

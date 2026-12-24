@@ -78,6 +78,7 @@
 #  define _LIBCPP_ABI_VARIANT_INDEX_TYPE_OPTIMIZATION
 #  define _LIBCPP_ABI_TRIVIALLY_COPYABLE_BIT_ITERATOR
 #  define _LIBCPP_ABI_USE_SMALL_DEQUE_BLOCK_SIZE
+#  define _LIBCPP_ABI_COMPACT_LOCALE_ID
 
 #elif _LIBCPP_ABI_VERSION == 1
 // Feature macros for disabling pre ABI v1 features. All of these options
@@ -111,7 +112,7 @@
 //             internally, such as the unordered containers.
 // #define _LIBCPP_ABI_BOUNDED_UNIQUE_PTR
 
-#if defined(_LIBCPP_COMPILER_CLANG_BASED)
+#if _LIBCPP_COMPILER_CLANG_BASED
 #  if defined(__APPLE__)
 #    if defined(__i386__) || defined(__x86_64__)
 // use old string layout on x86_64 and i386

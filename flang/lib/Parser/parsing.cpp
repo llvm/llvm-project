@@ -120,6 +120,9 @@ const SourceFile *Parsing::Prescan(const std::string &path, Options options) {
   if (options.showColors) {
     allSources.setShowColors(/*showColors=*/true);
   }
+  if (options.showAbsolutePaths) {
+    allSources.setShowAbsolutePaths(/*showAbsolutePaths=*/true);
+  }
   return sourceFile;
 }
 
@@ -136,6 +139,8 @@ void Parsing::EmitPreprocessedSource(
   bool ompConditionalLine{false};
   bool inContinuation{false};
   bool lineWasBlankBefore{true};
+  bool atStatementStart{true};
+  bool inIncludeLine{false};
   const AllSources &allSources{allCooked().allSources()};
   // We need to know the current directive in order to provide correct
   // continuation for the directive.  The sentinel is accumulated until the
@@ -153,6 +158,8 @@ void Parsing::EmitPreprocessedSource(
       ompConditionalLine = false;
       inContinuation = false;
       lineWasBlankBefore = true;
+      atStatementStart = true;
+      inIncludeLine = false;
       ++sourceLine;
       directive.clear();
       inDirectiveSentinelRegion = false;
@@ -180,6 +187,7 @@ void Parsing::EmitPreprocessedSource(
         inDirective = true;
         inDirectiveSentinel = true;
         inDirectiveSentinelRegion = true;
+        atStatementStart = false;
       } else if (inDirective && !ompConditionalLine &&
           inDirectiveSentinelRegion) {
         if (IsLetter(ch) || ch == '$' || ch == '@') {
@@ -191,6 +199,10 @@ void Parsing::EmitPreprocessedSource(
           if (directive == "$"s) {
             ompConditionalLine = true;
           }
+          // A conditional compilation line can hold an INCLUDE line.
+          const std::string sentinel{ToLowerCaseLetters(directive)};
+          atStatementStart =
+              sentinel == "$"s || sentinel == "@acc"s || sentinel == "@cuf"s;
         }
       }
 
@@ -219,7 +231,13 @@ void Parsing::EmitPreprocessedSource(
         sourcePath = &*position->path;
         sourceLine = position->line;
       }
-      if (column > 72) {
+      if (atStatementStart && ch != ' ') {
+        // An INCLUDE line shall not be continued (F2023 6.4 p4).
+        inIncludeLine =
+            Prescanner::IsIncludeLineText(&atChar, false).has_value();
+        atStatementStart = false;
+      }
+      if (column > 72 && !inIncludeLine) {
         // Wrap long lines in a portable fashion that works in both
         // of the Fortran source forms. The first free-form continuation
         // marker ("&") lands in column 73, which begins the card commentary
@@ -303,8 +321,15 @@ void Parsing::Parse(
   // Don't bother managing message buffers when parsing module files.
   parseState.set_deferMessages(options_.isModuleFile);
   parseTree_ = program.Parse(parseState);
-  CHECK(
-      !parseState.anyErrorRecovery() || parseState.messages().AnyFatalError());
+  if (options_.isModuleFile && parseState.anyErrorRecovery()) {
+    // Module-file parsing defers messages. Do not expose a recovered tree as
+    // a successful parse when its diagnostics were deferred: module readers
+    // must reject it just as they reject any other failed parse.
+    parseTree_.reset();
+  } else {
+    CHECK(!parseState.anyErrorRecovery() ||
+        parseState.messages().AnyFatalError());
+  }
   consumedWholeFile_ = parseState.IsAtEnd();
   messages_.Annex(std::move(parseState.messages()));
   finalRestingPlace_ = parseState.GetLocation();

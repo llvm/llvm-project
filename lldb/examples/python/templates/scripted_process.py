@@ -18,7 +18,6 @@ class ScriptedProcess(metaclass=ABCMeta):
     loaded_images: Optional[list[dict]] = None
     threads: Optional[dict[int, "lldb.plugins.scripted_process.ScriptedThread"]] = None
     metadata: Optional[dict[str, Any]] = None
-    addressable_bits: Optional[dict[str, int]] = None
 
     target: lldb.SBTarget
     args: lldb.SBStructuredData
@@ -51,7 +50,6 @@ class ScriptedProcess(metaclass=ABCMeta):
         self.loaded_images = []
         self.metadata = {}
         self.capabilities = {}
-        self.addressable_bits = {}
         self.pid = 42
 
     def get_capabilities(self) -> dict[str, bool]:
@@ -63,24 +61,6 @@ class ScriptedProcess(metaclass=ABCMeta):
             The dictionary can be empty.
         """
         return self.capabilities
-
-    def get_addressable_bits(self) -> dict[str, int]:
-        """Get the number of bits this process uses for addressing.
-
-        LLDB strips the remaining bits off every code and data address, the
-        way the `LC_NOTE "addrable bits"` corefile note and the `qHostInfo`
-        `addressing_bits` key do for corefiles and live processes.
-
-        This is queried before the first stop is reported, so the threads and
-        backtraces built from that stop already have the mask applied.
-
-        Returns:
-            Dict[str:int]: A dictionary with optional "lowmem" and "highmem"
-            keys, holding the number of bits used for addressing in low and
-            high memory. "highmem" defaults to "lowmem" when it is missing.
-            The dictionary can be empty, in which case no bits are stripped.
-        """
-        return self.addressable_bits
 
     def get_memory_region_containing_address(
         self, addr: int
@@ -98,7 +78,9 @@ class ScriptedProcess(metaclass=ABCMeta):
         """
         return None
 
-    def get_threads_info(self) -> dict[int, "lldb.plugins.scripted_process.ScriptedThread"]:
+    def get_threads_info(
+        self,
+    ) -> dict[int, "lldb.plugins.scripted_process.ScriptedThread"]:
         """Get the dictionary describing the process' Scripted Threads.
 
         Returns:
@@ -234,6 +216,16 @@ class ScriptedProcess(metaclass=ABCMeta):
     def get_process_metadata(self) -> Optional[dict[str, Any]]:
         """Get some metadata for the scripted process.
 
+        The optional "addressable_bits" key holds the number of bits this
+        process uses for addressing, as a dictionary with optional "lowmem"
+        and "highmem" keys. "highmem" defaults to "lowmem" when it is missing.
+        LLDB strips the remaining bits off every code and data address, the
+        way the `LC_NOTE "addrable bits"` corefile note and the `qHostInfo`
+        `addressing_bits` key do for corefiles and live processes. This key is
+        read before the first stop is reported, so the threads and backtraces
+        built from that stop already have the mask applied. When it is
+        missing, the process keeps the masks it inherits from the target.
+
         Returns:
             Dict: A dictionary containing metadata for the scripted process.
                   None if the process as no metadata.
@@ -270,7 +262,9 @@ class ScriptedThread(metaclass=ABCMeta):
 
     target: lldb.SBTarget
     arch: str
-    originating_process: Union["lldb.plugins.scripted_process.ScriptedProcess", lldb.SBProcess]
+    originating_process: Union[
+        "lldb.plugins.scripted_process.ScriptedProcess", lldb.SBProcess
+    ]
     process: lldb.SBProcess
     args: lldb.SBStructuredData
     idx: int
@@ -475,7 +469,9 @@ class ScriptedFrame(metaclass=ABCMeta):
 
     target: lldb.SBTarget
     arch: str
-    originating_thread: Union["lldb.plugins.scripted_process.ScriptedThread", lldb.SBThread]
+    originating_thread: Union[
+        "lldb.plugins.scripted_process.ScriptedThread", lldb.SBThread
+    ]
     thread: lldb.SBThread
     process: lldb.SBProcess
     args: lldb.SBStructuredData
@@ -487,7 +483,9 @@ class ScriptedFrame(metaclass=ABCMeta):
 
     @abstractmethod
     def __init__(
-        self, thread: Union["lldb.plugins.scripted_process.ScriptedThread", lldb.SBThread], args: lldb.SBStructuredData
+        self,
+        thread: Union["lldb.plugins.scripted_process.ScriptedThread", lldb.SBThread],
+        args: lldb.SBStructuredData,
     ):
         """Construct a scripted frame.
 
@@ -675,6 +673,7 @@ class ScriptedFrame(metaclass=ABCMeta):
     # dict = {"class_name" : "", extra_args : {"step_type" : str(step_type)}
     #    return dict
 
+
 class PassthroughScriptedProcess(ScriptedProcess):
     """A reference `ScriptedProcess` subclass that forwards every request to
     a "driving" process running in another target of the same debugger.
@@ -858,6 +857,7 @@ class PassthroughScriptedThread(ScriptedThread):
             self.register_ctx[reg.name] = int(reg.value, base=16)
 
         return struct.pack(f"{len(self.register_ctx)}Q", *self.register_ctx.values())
+
 
 ARM32_GPR = [
     {

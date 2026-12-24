@@ -1,6 +1,7 @@
 # System modules
 import os
 import textwrap
+import typing
 
 # Third-party modules
 import io
@@ -51,7 +52,7 @@ class CommandParser:
             current_breakpoint = None
             for line in lines:
                 line_number = line_number + 1  # 1-based, so we do this first
-                (command, new_breakpoint) = self.parse_one_command(line)
+                command, new_breakpoint = self.parse_one_command(line)
 
                 if new_breakpoint:
                     current_breakpoint = None
@@ -84,6 +85,9 @@ class CommandParser:
 
 
 class InlineTest(TestBase):
+    _build_dict: typing.Dict
+    _makefile_extras: typing.Optional[str]
+
     def getBuildDirBasename(self):
         return self.__class__.__name__ + "." + self.testMethodName
 
@@ -113,6 +117,9 @@ class InlineTest(TestBase):
 
             if "CXX_SOURCES" in list(categories.keys()):
                 makefile.write("CXXFLAGS += -std=c++11\n")
+
+            if self._makefile_extras is not None:
+                makefile.write(self._makefile_extras)
 
             makefile.write("include Makefile.rules\n")
 
@@ -212,7 +219,8 @@ def MakeInlineTest(
     decorators=None,
     name=None,
     build_dict=None,
-    test_with_pdb_debug_info=False,
+    *,
+    makefile_extras=None,
 ):
     # Adjust the filename if it ends in .pyc.  We want filenames to
     # reflect the source python file, not the compiled variant.
@@ -236,7 +244,7 @@ def MakeInlineTest(
             test=test_func,
             name=name,
             _build_dict=build_dict,
-            TEST_WITH_PDB_DEBUG_INFO=test_with_pdb_debug_info,
+            _makefile_extras=makefile_extras,
         ),
     )
 

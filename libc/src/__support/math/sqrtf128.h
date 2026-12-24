@@ -283,7 +283,7 @@ LIBC_INLINE Float128 sqrtf128(Float128 x) {
   using namespace sqrtf128_internal;
   using FPBits = fputil::FPBits<Float128>;
   // Get rounding mode.
-  uint32_t rm = fputil::get_round();
+  int rm = fputil::get_round();
 
   FPBits xbits(x);
   UInt128 x_u = xbits.uintval();
