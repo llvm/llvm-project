@@ -247,8 +247,10 @@ void OutputSection::finalizeInputSections() {
         // The merge synthetic section inherits the potential spill locations of
         // its first contained section.
         auto it = script->potentialSpillLists.find(ms);
-        if (it != script->potentialSpillLists.end())
-          script->potentialSpillLists.try_emplace(syn, it->second);
+        if (it != script->potentialSpillLists.end()) {
+          LinkerScript::PotentialSpillList l = it->second;
+          script->potentialSpillLists.try_emplace(syn, l);
+        }
       }
       (*i)->addSection(ms);
     }
@@ -911,7 +913,7 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
         !is_contained({ELF::SHT_REL, ELF::SHT_RELA, ELF::SHT_RELR},
                       sections[i]->type))
       return;
-    const auto *sec = cast<RelocationBaseSection>(sections[i]);
+    const auto *sec = cast<RelocationSection>(sections[i]);
     if (!sec)
       return;
     for (const DynamicReloc &rel : sec->relocs) {

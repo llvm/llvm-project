@@ -1904,8 +1904,10 @@ bool hlfir::isSimplyContiguous(mlir::Value base, bool checkWhole) {
       .Case<fir::DeclareOp, hlfir::DeclareOp>([&](auto op) {
         return isSimplyContiguous(op.getMemref(), checkWhole);
       })
-      .Case(
-          [&](fir::ConvertOp op) { return isSimplyContiguous(op.getValue()); })
+      .Case([&](fir::ConvertOp op) {
+        return fir::convertPreservesContinuity(op) &&
+               isSimplyContiguous(op.getValue(), checkWhole);
+      })
       .Default([](auto &&) { return false; });
 }
 

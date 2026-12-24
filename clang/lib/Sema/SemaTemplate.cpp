@@ -6189,7 +6189,12 @@ bool Sema::CheckTemplateArgumentList(
   if (UpdateArgsWithConversions)
     TemplateArgs = std::move(NewArgs);
 
-  if (!PartialTemplateArgs) {
+  auto EnsureTemplateArgumentListConstraints = [&] {
+    llvm::SmallVector<AssociatedConstraint, 1> AssociatedConstraints;
+    Template->getAssociatedConstraints(AssociatedConstraints);
+    if (AssociatedConstraints.empty())
+      return false;
+
     // Setup the context/ThisScope for the case where we are needing to
     // re-instantiate constraints outside of normal instantiation.
     DeclContext *NewContext = Template->getDeclContext();
@@ -6213,15 +6218,30 @@ bool Sema::CheckTemplateArgumentList(
         /*RelativeToPrimary=*/true,
         /*Pattern=*/nullptr,
         /*ForConceptInstantiation=*/true);
-    if (!isa<ConceptDecl>(Template) &&
-        EnsureTemplateArgumentListConstraints(
-            Template, MLTAL,
-            SourceRange(TemplateLoc, TemplateArgs.getRAngleLoc()))) {
+
+    SourceRange TemplateIDRange(TemplateLoc, TemplateArgs.getRAngleLoc());
+    ConstraintSatisfaction Satisfaction;
+    if (CheckConstraintSatisfaction(Template, AssociatedConstraints, MLTAL,
+                                    TemplateIDRange, Satisfaction) ||
+        !Satisfaction.IsSatisfied) {
+      Diag(TemplateLoc, diag::err_template_arg_list_constraints_not_satisfied)
+          << (int)getTemplateNameKindForDiagnostics(TemplateName(Template))
+          << Template
+          << getTemplateArgumentBindingsText(Template->getTemplateParameters(),
+                                             CTAI.SugaredConverted.data(),
+                                             CTAI.SugaredConverted.size())
+          << TemplateIDRange;
+      DiagnoseUnsatisfiedConstraint(Satisfaction);
       if (ConstraintsNotSatisfied)
         *ConstraintsNotSatisfied = true;
       return true;
     }
-  }
+    return false;
+  };
+
+  if (!PartialTemplateArgs && !isa<ConceptDecl>(Template) &&
+      EnsureTemplateArgumentListConstraints())
+    return true;
 
   return false;
 }

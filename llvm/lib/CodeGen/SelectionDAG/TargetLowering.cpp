@@ -4326,6 +4326,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
       KnownUndef.clearAllBits();
     }
     break;
+  case ISD::FP_EXTEND:
   case ISD::SINT_TO_FP:
   case ISD::UINT_TO_FP:
   case ISD::FP_TO_SINT:
@@ -11400,6 +11401,16 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
   SDValue Op = Node->getOperand(0);
   unsigned Len = VT.getScalarSizeInBits();
 
+  assert(VT.isInteger() && "CTPOP not implemented for this type.");
+
+  // TODO: Add support for irregular type lengths.
+  if (!(Len <= 128 && Len % 8 == 0))
+    return SDValue();
+
+  // Only expand vector types if we have the appropriate vector bit operations.
+  if (VT.isVector() && !canExpandVectorCTPOP(*this, VT))
+    return SDValue();
+
   // Compute effective bit width from known bits, allowing us to shift the
   // active bits down if necessary to fit into smaller specialized expansions.
   KnownBits Known = DAG.computeKnownBits(Op);
@@ -11411,16 +11422,6 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
   unsigned EffectiveLen = Len;
   if (ShiftedActiveBits > 0 && ShiftedActiveBits < Len)
     EffectiveLen = std::min(alignTo(ShiftedActiveBits, 8), Len);
-
-  assert(VT.isInteger() && "CTPOP not implemented for this type.");
-
-  // TODO: Add support for irregular type lengths.
-  if (!(Len <= 128 && Len % 8 == 0))
-    return SDValue();
-
-  // Only expand vector types if we have the appropriate vector bit operations.
-  if (VT.isVector() && !canExpandVectorCTPOP(*this, VT))
-    return SDValue();
 
   // If the active bits are not at the low end, shift them down
   if (EffectiveLen < Len && TZ > 0) {
@@ -12473,7 +12474,8 @@ SDValue TargetLowering::scalarizeVectorStore(StoreSDNode *ST,
           DAG.getConstant(ShiftIntoIdx * MemSclVT.getSizeInBits(), SL, IntVT);
       SDValue ShiftedElt =
           DAG.getNode(ISD::SHL, SL, IntVT, ExtElt, ShiftAmount);
-      CurrVal = DAG.getNode(ISD::OR, SL, IntVT, CurrVal, ShiftedElt);
+      CurrVal = DAG.getNode(ISD::OR, SL, IntVT, CurrVal, ShiftedElt,
+                            SDNodeFlags::Disjoint);
     }
 
     return DAG.getStore(Chain, SL, CurrVal, BasePtr, ST->getPointerInfo(),
@@ -12646,7 +12648,7 @@ TargetLowering::expandUnalignedLoad(LoadSDNode *LD, SelectionDAG &DAG) const {
   // aggregate the two parts
   SDValue ShiftAmount = DAG.getShiftAmountConstant(NumBits, VT, dl);
   SDValue Result = DAG.getNode(ISD::SHL, dl, VT, Hi, ShiftAmount);
-  Result = DAG.getNode(ISD::OR, dl, VT, Result, Lo);
+  Result = DAG.getNode(ISD::OR, dl, VT, Result, Lo, SDNodeFlags::Disjoint);
 
   SDValue TF = DAG.getNode(ISD::TokenFactor, dl, MVT::Other, Lo.getValue(1),
                              Hi.getValue(1));

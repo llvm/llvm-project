@@ -8,7 +8,6 @@
 
 #include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
-#include "MCTargetDesc/SparcTargetStreamer.h"
 #include "TargetInfo/SparcTargetInfo.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -92,7 +91,6 @@ class SparcAsmParser : public MCTargetAsmParser {
   bool parseInstruction(ParseInstructionInfo &Info, StringRef Name,
                         SMLoc NameLoc, OperandVector &Operands) override;
   ParseStatus parseDirective(AsmToken DirectiveID) override;
-  bool parseDirectiveRegister();
   bool parseExprWithSpecifier(const MCExpr *&Res, SMLoc &E);
   bool parseDataExpr(const MCExpr *&Res) override;
   bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
@@ -1036,70 +1034,14 @@ bool SparcAsmParser::parseInstruction(ParseInstructionInfo &Info,
   return false;
 }
 
-/// parseDirectiveRegister
-///  ::= .register %g[2367], {#scratch|#ignore|symbolname}
-bool SparcAsmParser::parseDirectiveRegister() {
-  const char *Syntax =
-      "register syntax is .register %g[2367],{#scratch|symbolname|#ignore}";
-
-  SMLoc RegLoc = getLoc();
-  MCRegister Reg;
-  SMLoc S, E;
-  if (!tryParseRegister(Reg, S, E).isSuccess() ||
-      (Reg != SP::G2 && Reg != SP::G3 && Reg != SP::G6 && Reg != SP::G7))
-    return Error(RegLoc, Syntax);
-  if (parseToken(AsmToken::Comma, Syntax))
-    return true;
-
-  SMLoc NameLoc = getLoc();
-  bool Ignore = false;
-  StringRef Name;
-  if (parseOptionalToken(AsmToken::Hash)) {
-    StringRef Kind;
-    if (Parser.parseIdentifier(Kind) || (Kind != "scratch" && Kind != "ignore"))
-      return Error(NameLoc, Syntax);
-    Ignore = Kind == "ignore";
-  } else if (Parser.parseIdentifier(Name)) {
-    return Error(NameLoc, Syntax);
-  }
-  if (parseEOL())
-    return true;
-
-  auto &TS = static_cast<SparcTargetStreamer &>(
-      *getParser().getStreamer().getTargetStreamer());
-
-  // Like GNU as, a register may be declared again only in the same way, and
-  // its symbol may not be defined elsewhere. Only 64-bit code records the
-  // declaration.
-  if (is64Bit()) {
-    unsigned RegNo = MRI.getEncodingValue(Reg);
-    switch (TS.getRegisterDeclKind(RegNo, Ignore, Name)) {
-    case SparcTargetStreamer::RegisterDeclKind::Conflict:
-      return Error(RegLoc, "redefinition of global register");
-    case SparcTargetStreamer::RegisterDeclKind::New:
-      if (!Name.empty() && getContext().lookupSymbol(Name))
-        return Error(NameLoc, "register symbol '" + Name + "' already defined");
-      TS.declareRegister(RegNo, Ignore, Name);
-      break;
-    case SparcTargetStreamer::RegisterDeclKind::Same:
-      break;
-    }
-  }
-
-  if (Ignore)
-    TS.emitSparcRegisterIgnore(Reg);
-  else if (Name.empty())
-    TS.emitSparcRegisterScratch(Reg);
-  else
-    TS.emitSparcRegisterName(Reg, Name);
-  return false;
-}
-
 ParseStatus SparcAsmParser::parseDirective(AsmToken DirectiveID) {
   StringRef IDVal = DirectiveID.getString();
 
-  if (IDVal == ".register")
-    return parseDirectiveRegister();
+  if (IDVal == ".register") {
+    // For now, ignore .register directive.
+    Parser.eatToEndOfStatement();
+    return ParseStatus::Success;
+  }
   if (IDVal == ".proc") {
     // For compatibility, ignore this directive.
     // (It's supposed to be an "optimization" in the Sun assembler)
@@ -1952,6 +1894,35 @@ SparcAsmParser::adjustPICRelocation(uint16_t RelType, const MCExpr *subExpr) {
   return MCSpecifierExpr::create(subExpr, RelType, getContext());
 }
 
+// The value of a relocation specifier applied to a constant.
+static int64_t foldSpecifier(uint16_t Spec, uint64_t Val) {
+  switch (Spec) {
+  default:
+    return Val;
+  case ELF::R_SPARC_HH22:
+    return (Val >> 42) & 0x3fffff;
+  case ELF::R_SPARC_HI22:
+  case ELF::R_SPARC_LM22:
+    return (Val >> 10) & 0x3fffff;
+  case ELF::R_SPARC_HM10:
+    return (Val >> 32) & 0x3ff;
+  case ELF::R_SPARC_LO10:
+    return Val & 0x3ff;
+  case ELF::R_SPARC_H34:
+    return (Val >> 12) & 0x3fffff;
+  case ELF::R_SPARC_H44:
+    return (Val >> 22) & 0x3fffff;
+  case ELF::R_SPARC_M44:
+    return (Val >> 12) & 0x3ff;
+  case ELF::R_SPARC_L44:
+    return Val & 0xfff;
+  case ELF::R_SPARC_HIX22:
+    return (~Val >> 10) & 0x3fffff;
+  case ELF::R_SPARC_LOX10:
+    return (Val & 0x3ff) | 0x1c00;
+  }
+}
+
 ParseStatus SparcAsmParser::matchSparcAsmModifiers(const MCExpr *&EVal,
                                                    SMLoc &EndLoc) {
   // A relocation specifier is an identifier followed by '('.
@@ -1984,13 +1955,78 @@ ParseStatus SparcAsmParser::matchSparcAsmModifiers(const MCExpr *&EVal,
     break;
   }
 
+  // The location of the '%'.
+  SMLoc Loc = SMLoc::getFromPointer(Tok.getLoc().getPointer() - 1);
   Parser.Lex(); // Eat the identifier.
-  Parser.Lex(); // Eat the LParen token.
+  // Parse only the parenthesized operand. What follows the ')', as in
+  // %lo(sym)+8, is not part of it.
   const MCExpr *subExpr;
-  if (Parser.parseParenExpression(subExpr, EndLoc))
+  if (getParser().parsePrimaryExpr(subExpr, EndLoc, nullptr))
     return ParseStatus::Failure;
 
   EVal = adjustPICRelocation(VK, subExpr);
+  if (getLexer().isNot(AsmToken::Plus) && getLexer().isNot(AsmToken::Minus))
+    return ParseStatus::Success;
+
+  // An expression can be added to or subtracted from the result. A leading
+  // '-' stays with the expression, so that %lo(sym)-8+4 subtracts 4.
+  bool HadImmPlusReg = ParsingImmPlusReg;
+  if (getLexer().is(AsmToken::Plus)) {
+    Parser.Lex();
+    // In [%lo(sym)+%reg], only the register follows.
+    unsigned RegKind;
+    if (ParsingImmPlusReg && getLexer().is(AsmToken::Percent) &&
+        matchRegisterName(getLexer().peekTok(), RegKind)) {
+      const MCExpr *Reg;
+      if (getParser().parseExpression(Reg, EndLoc))
+        return ParseStatus::Failure;
+      EVal = MCBinaryExpr::createAdd(EVal, ImmPlusRegBaseExpr, getContext());
+      return ParseStatus::Success;
+    }
+  }
+  SMLoc RestLoc = getLoc();
+  const MCExpr *Rest;
+  if (getParser().parseExpression(Rest, EndLoc))
+    return ParseStatus::Failure;
+
+  // The register of [%lo(sym)+8+%reg] was read as a 0 added last. Keep it
+  // last, so that it is stripped from the final expression.
+  const MCExpr *Base = nullptr;
+  if (HadImmPlusReg && !ParsingImmPlusReg) {
+    Base = ImmPlusRegBaseExpr;
+    Rest = stripImmPlusRegBase(Rest);
+  }
+
+  int64_t Val;
+  if (subExpr->evaluateAsAbsolute(Val)) {
+    // The operand is a constant: apply the specifier to it and add the rest,
+    // which leaves an ordinary immediate.
+    EVal = MCBinaryExpr::createAdd(
+        Rest, MCConstantExpr::create(foldSpecifier(VK, Val), getContext()),
+        getContext());
+  } else {
+    // The operand is relocatable. Only a constant can be added, and only to
+    // %lo() in 64-bit code that is not PIC, as R_SPARC_OLO10 with the
+    // constant as its secondary addend. The code emitter checks that the
+    // field is a 13-bit immediate.
+    int64_t Addend;
+    if (!Rest->evaluateAsAbsolute(Addend))
+      return Error(RestLoc,
+                   "cannot add a non-constant expression to %" + name + "()");
+    if (VK != ELF::R_SPARC_LO10 || !is64Bit() ||
+        getContext().getObjectFileInfo()->isPositionIndependent())
+      return Error(Loc, "cannot do arithmetic involving %" + name +
+                            "() of a relocatable symbol");
+    if (!isInt<24>(Addend))
+      return Error(RestLoc, "secondary addend of %lo() out of range");
+    EVal = MCSpecifierExpr::create(
+        MCBinaryExpr::createAdd(subExpr,
+                                MCConstantExpr::create(Addend, getContext()),
+                                getContext()),
+        ELF::R_SPARC_OLO10, getContext(), Loc);
+  }
+  if (Base)
+    EVal = MCBinaryExpr::createAdd(EVal, Base, getContext());
   return ParseStatus::Success;
 }
 

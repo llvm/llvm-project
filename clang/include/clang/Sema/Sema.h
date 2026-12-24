@@ -10010,6 +10010,13 @@ public:
   void ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                ArrayRef<Expr *> Args, ADLResult &Functions);
 
+  /// Add to \p Previous the hidden friends of imported class template
+  /// instantiations that \p NewFD may redeclare. AST files leave them out of
+  /// their namespace's lookup table, so they're found through the classes of
+  /// \p NewFD's parameters instead.
+  void LookupImportedHiddenFriendRedeclarations(FunctionDecl *NewFD,
+                                                LookupResult &Previous);
+
   void LookupVisibleDecls(Scope *S, LookupNameKind Kind,
                           VisibleDeclConsumer &Consumer,
                           bool IncludeGlobalScope = true,
@@ -15343,24 +15350,6 @@ public:
   // Calculates whether the friend function depends on an enclosing template for
   // the purposes of [temp.friend] p9.
   bool FriendConstraintsDependOnEnclosingTemplate(const FunctionDecl *FD);
-
-  /// \brief Ensure that the given template arguments satisfy the constraints
-  /// associated with the given template, emitting a diagnostic if they do not.
-  ///
-  /// \param Template The template to which the template arguments are being
-  /// provided.
-  ///
-  /// \param TemplateArgs The converted, canonicalized template arguments.
-  ///
-  /// \param TemplateIDRange The source range of the template id that
-  /// caused the constraints check.
-  ///
-  /// \returns true if the constrains are not satisfied or could not be checked
-  /// for satisfaction, false if the constraints are satisfied.
-  bool EnsureTemplateArgumentListConstraints(
-      TemplateDecl *Template,
-      const MultiLevelTemplateArgumentList &TemplateArgs,
-      SourceRange TemplateIDRange);
 
   bool CheckFunctionTemplateConstraints(SourceLocation PointOfInstantiation,
                                         FunctionDecl *Decl,

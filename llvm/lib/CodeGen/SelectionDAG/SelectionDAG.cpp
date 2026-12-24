@@ -6002,6 +6002,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::SMAX:
   case ISD::UMIN:
   case ISD::UMAX:
+  case ISD::PSEUDO_FMIN:
+  case ISD::PSEUDO_FMAX:
   case ISD::ZERO_EXTEND:
   case ISD::SIGN_EXTEND:
   case ISD::ANY_EXTEND:
@@ -6017,6 +6019,21 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
              return isGuaranteedNotToBeUndefOrPoison(V, DemandedElts, Kind,
                                                      Depth + 1);
            });
+  }
+
+  case ISD::ANY_EXTEND_VECTOR_INREG:
+  case ISD::SIGN_EXTEND_VECTOR_INREG:
+  case ISD::ZERO_EXTEND_VECTOR_INREG: {
+    if (Op.getValueType().isScalableVector())
+      break;
+    // Only the low elements of the source vector are extended.
+    SDValue Src = Op.getOperand(0);
+    APInt DemandedSrcElts =
+        DemandedElts.zext(Src.getValueType().getVectorNumElements());
+    return !canCreateUndefOrPoison(Op, DemandedElts, Kind,
+                                   /*ConsiderFlags*/ true, Depth) &&
+           isGuaranteedNotToBeUndefOrPoison(Src, DemandedSrcElts, Kind,
+                                            Depth + 1);
   }
 
   case ISD::LOAD: {
@@ -6158,7 +6175,8 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
     return false;
   case ISD::ABS_MIN_POISON:
     // ABS_MIN_POISON may produce poison if the input is INT_MIN.
-    return ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1) <= 1;
+    return includesPoison(Kind) &&
+           ComputeNumSignBits(Op.getOperand(0), DemandedElts, Depth + 1) <= 1;
 
   case ISD::ADDC:
   case ISD::SUBC:
@@ -6178,6 +6196,7 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
     return false;
 
   case ISD::SELECT_CC:
+  case ISD::SETCCCARRY:
   case ISD::SETCC: {
     // Integer setcc cannot create undef or poison.
     if (Op.getOperand(0).getValueType().isInteger())
@@ -6187,6 +6206,7 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
     // based on options and flags. The options and flags also cause special
     // nonan condition codes to be used. Those condition codes may be preserved
     // even if the nonan flag is dropped somewhere.
+    assert(Opcode != ISD::SETCCCARRY && "ISD::SETCCCARRY is integer only");
     unsigned CCOp = Opcode == ISD::SETCC ? 2 : 4;
     ISD::CondCode CCCode = Op.getOperandCondCode(CCOp);
     return (unsigned)CCCode & 0x10U;
@@ -6223,6 +6243,8 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
   case ISD::TRUNCATE_SSAT_S:
   case ISD::TRUNCATE_SSAT_U:
   case ISD::TRUNCATE_USAT_U:
+  case ISD::PSEUDO_FMIN:
+  case ISD::PSEUDO_FMAX:
     // No poison except from flags (which is handled above)
     return false;
 
@@ -9193,7 +9215,7 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
 
     // EXTRACT_SUBVECTOR of an UNDEF is an UNDEF.
     if (N1.isUndef())
-      return getUNDEF(VT);
+      return N1.getOpcode() == ISD::POISON ? getPOISON(VT) : getUNDEF(VT);
 
     // EXTRACT_SUBVECTOR of CONCAT_VECTOR can be simplified if the pieces of
     // the concat have the same type as the extract.
@@ -14800,49 +14822,51 @@ std::pair<SDValue, SDValue> SelectionDAG::UnrollVectorOverflowOp(
                         getBuildVector(NewOvVT, dl, OvScalars));
 }
 
-static bool areNonVolatileConsecutiveLoadsOrStores(LSBaseSDNode *LS,
-                                                   LSBaseSDNode *Base,
-                                                   TypeSize Bytes, int Dist,
-                                                   const SelectionDAG &DAG) {
+std::optional<int64_t> SelectionDAG::getNonVolatileLoadOrStoreDistance(
+    LSBaseSDNode *LS, LSBaseSDNode *Base, TypeSize Bytes) const {
   if (LS->isVolatile() || Base->isVolatile())
-    return false;
+    return std::nullopt;
   // TODO: probably too restrictive for atomics, revisit
   if (!LS->isSimple())
-    return false;
+    return std::nullopt;
   if (LS->isIndexed() || Base->isIndexed())
-    return false;
+    return std::nullopt;
   if (LS->getChain() != Base->getChain())
-    return false;
+    return std::nullopt;
   EVT VT = LS->getMemoryVT();
   if (!VT.getScalarType().isByteSized())
-    return false;
+    return std::nullopt;
   if (VT.getStoreSize() != Bytes)
-    return false;
+    return std::nullopt;
 
-  auto BaseLocDecomp = BaseIndexOffset::match(Base, DAG);
-  auto LocDecomp = BaseIndexOffset::match(LS, DAG);
+  auto BaseLocDecomp = BaseIndexOffset::match(Base, *this);
+  auto LocDecomp = BaseIndexOffset::match(LS, *this);
   StackOffset Offset;
-  if (!BaseLocDecomp.equalBaseIndex(LocDecomp, DAG, Offset))
-    return false;
+  if (!BaseLocDecomp.equalBaseIndex(LocDecomp, *this, Offset) ||
+      (Bytes.isFixed() && Offset.getScalable() != 0) ||
+      (Bytes.isScalable() && Offset.getFixed() != 0))
+    return std::nullopt;
 
-  int64_t ExpectedOffset = Dist * (int64_t)Bytes.getKnownMinValue();
-  if (Bytes.isFixed())
-    return Offset == StackOffset::getFixed(ExpectedOffset);
-  return Offset == StackOffset::getScalable(ExpectedOffset);
+  int64_t MinVal = Bytes.getKnownMinValue();
+  int64_t Dist = Bytes.isFixed() ? Offset.getFixed() : Offset.getScalable();
+  if (Dist % MinVal != 0)
+    return std::nullopt;
+
+  return Dist / MinVal;
 }
 
 bool SelectionDAG::areNonVolatileConsecutiveLoads(LoadSDNode *LD,
                                                   LoadSDNode *Base,
                                                   TypeSize Bytes,
                                                   int Dist) const {
-  return areNonVolatileConsecutiveLoadsOrStores(LD, Base, Bytes, Dist, *this);
+  return getNonVolatileLoadOrStoreDistance(LD, Base, Bytes) == Dist;
 }
 
 bool SelectionDAG::areNonVolatileConsecutiveStores(StoreSDNode *ST,
                                                    StoreSDNode *Base,
                                                    TypeSize Bytes,
                                                    int Dist) const {
-  return areNonVolatileConsecutiveLoadsOrStores(ST, Base, Bytes, Dist, *this);
+  return getNonVolatileLoadOrStoreDistance(ST, Base, Bytes) == Dist;
 }
 
 /// InferPtrAlignment - Infer alignment of a load / store address. Return

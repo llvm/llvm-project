@@ -114,7 +114,8 @@ multiclass ACE_TILEMOVE<bits<8> OpcImm, bits<8> OpcReg, string Opstr,
 }
 
 // Outer products accumulate into the destination tile, so $src1 is tied to it.
-multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P> {
+multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P,
+                   string Version = "v1"> {
   let Constraints = "$src1 = $dst", SchedRW = [WriteSystem], OpPrefix = P in
   def trr : I<Opc, MRMSrcReg4VOp3, (outs TILE:$dst),
               (ins TILE:$src1, VR512:$src2, VR512:$src3),
@@ -125,7 +126,7 @@ multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P> {
   let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in
   def "P"#NAME#"trr"
       : PseudoI<(outs), (ins u8imm:$dst, VR512:$src1, VR512:$src2),
-                [(!cast<Intrinsic>("int_x86_acev1_"#Opstr)
+                [(!cast<Intrinsic>("int_x86_ace"#Version#"_"#Opstr)
                   timm:$dst, VR512:$src1, VR512:$src2)]>;
 
   let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
@@ -135,7 +136,7 @@ multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P> {
                 (ins GR16:$row, GR16:$col,
                      TILE:$src1, VR512:$src2, VR512:$src3),
                 [(set TILE:$dst,
-                  (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
+                  (!cast<Intrinsic>("int_x86_ace"#Version#"_"#Opstr#"_internal")
                    GR16:$row, GR16:$col,
                    TILE:$src1, VR512:$src2, VR512:$src3))]>;
 }
@@ -170,6 +171,43 @@ multiclass ACE_TOP4MX<bits<8> Opc, string Opstr, Prefix P> {
                   (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
                    GR16:$row, GR16:$col, timm:$imm,
                    TILE:$src1, VR512:$src2, VR512:$src3))]>;
+}
+
+// TOP1PS reads the rounding mode and DAZ/FTZ from MXCSR. With EVEX.b
+// the rounding mode comes from EVEX.L'L instead, and all exceptions are
+// suppressed. Both accumulate into the destination tile, so $src1 is tied.
+multiclass ACE_TOP_RND<bits<8> Opc, string Opstr, DAGOperand Src2RC> {
+  let Constraints = "$src1 = $dst", SchedRW = [WriteSystem] in {
+    let Uses = [MXCSR], mayRaiseFPException = 1 in
+    def trr : I<Opc, MRMSrcReg4VOp3, (outs TILE:$dst),
+                (ins TILE:$src1, Src2RC:$src2, VR512:$src3),
+                !strconcat(Opstr, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
+                []>, EVEX, VVVV, T8, PS, EVEX_V512;
+    let Uses = [MXCSR] in
+    def trrb : I<Opc, MRMSrcReg4VOp3, (outs TILE:$dst),
+                 (ins TILE:$src1, Src2RC:$src2, VR512:$src3, AVX512RC:$rc),
+                 !strconcat(Opstr,
+                     "\t{$rc, $src3, $src2, $dst|$dst, $src2, $src3, $rc}"),
+                 []>, EVEX, VVVV, T8, PS, EVEX_V512, EVEX_B, EVEX_RC;
+  }
+
+  let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in
+  def "P"#NAME#"trr"
+      : PseudoI<(outs),
+                (ins u8imm:$dst, Src2RC:$src1, VR512:$src2, i32u8imm:$rc),
+                [(!cast<Intrinsic>("int_x86_acev2_"#Opstr)
+                  timm:$dst, Src2RC:$src1, VR512:$src2, timm:$rc)]>;
+
+  let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
+      Constraints = "$src1 = $dst", Uses = [MXCSR], mayRaiseFPException = 1 in
+  def "P"#NAME#"trrV"
+      : PseudoI<(outs TILE:$dst),
+                (ins GR16:$row, GR16:$col, TILE:$src1, Src2RC:$src2,
+                     VR512:$src3, i32u8imm:$rc),
+                [(set TILE:$dst,
+                  (!cast<Intrinsic>("int_x86_acev2_"#Opstr#"_internal")
+                   GR16:$row, GR16:$col, TILE:$src1, Src2RC:$src2, VR512:$src3,
+                   timm:$rc))]>;
 }
 
 // The row reads have no ACE-specific encoding - they are the AMX instructions
@@ -309,3 +347,15 @@ let isPseudo = true, hasNoSchedulingInfo = 1 in {
 }
 
 } // end HasACEV1, In64BitMode
+
+//===----------------------------------------------------------------------===//
+// ACE_OP_FP16 / ACE_OP_FP32 instructions
+
+let Predicates = [HasACE_OP_FP16, In64BitMode] in {
+  // TOP2PHPS - Outer Product FP16 to Single Precision
+  defm TOP2PHPS : ACE_TOP<0x5C, "top2phps", XD, "v2">;
+} // end HasACE_OP_FP16, In64BitMode
+
+let Predicates = [HasACE_OP_FP32, In64BitMode] in {
+  defm TOP1PS : ACE_TOP_RND<0x48, "top1ps", VR512>;
+} // end HasACE_OP_FP32, In64BitMode

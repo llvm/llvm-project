@@ -384,7 +384,8 @@ private:
 } // namespace
 
 // Custom error message if Sym is defined in a discarded section.
-static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
+static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym,
+                                 bool findOwner) {
   auto *file = dyn_cast<ObjFile>(sym.file);
   if (!file || !sym.discardedSecIdx)
     return;
@@ -405,12 +406,14 @@ static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
   if (elfSec.sh_type != SHT_GROUP)
     return;
 
-  // If the discarded section is a COMDAT.
-  StringRef signature = file->getShtGroupSignature(objSections, elfSec);
+  // If the discarded section is in a section group.
+  msg << "\n>>> section group signature: "
+      << file->getShtGroupSignature(objSections, elfSec);
+  if (!findOwner)
+    return;
   if (const InputFile *prevailing =
-          ctx.symtab->comdatGroups.lookup(CachedHashStringRef(signature))) {
-    msg << "\n>>> section group signature: " << signature
-        << "\n>>> prevailing definition is in " << prevailing;
+          file->findComdatOwner(sym.discardedSecIdx - 1)) {
+    msg << "\n>>> prevailing definition is in " << prevailing;
     if (sym.nonPrevailing) {
       msg << "\n>>> or the symbol in the prevailing group had STB_WEAK "
              "binding and the symbol in a non-prevailing group had STB_GLOBAL "
@@ -553,7 +556,7 @@ static const Symbol *getAlternativeSpelling(Ctx &ctx, const Undefined &sym,
 }
 
 static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
-                                  bool correctSpelling) {
+                                  bool slowHints) {
   Undefined &sym = *undef.sym;
   ELFSyncStream msg(ctx, DiagLevel::None);
 
@@ -570,7 +573,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     }
   };
 
-  maybeReportDiscarded(ctx, msg, sym);
+  maybeReportDiscarded(ctx, msg, sym, slowHints);
   if (msg.str().empty())
     msg << "undefined " << visibility() << "symbol: " << &sym;
 
@@ -597,7 +600,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     msg << "\n>>> referenced " << (undef.locs.size() - maxUndefReferences)
         << " more times";
 
-  if (correctSpelling) {
+  if (slowHints) {
     std::string pre_hint = ": ", post_hint;
     if (const Symbol *corrected =
             getAlternativeSpelling(ctx, sym, pre_hint, post_hint)) {
@@ -636,10 +639,12 @@ void elf::reportUndefinedSymbols(Ctx &ctx) {
       firstRef[undef.sym] = &undef;
   }
 
-  // Enable spell corrector for the first 2 diagnostics.
-  for (auto [i, undef] : llvm::enumerate(ctx.undefErrs))
+  // Enable the spell corrector and the COMDAT owner search, which are slow, for
+  // the first 2 diagnostics.
+  size_t numReported = 0;
+  for (const UndefinedDiag &undef : ctx.undefErrs)
     if (!undef.locs.empty())
-      reportUndefinedSymbol(ctx, undef, i < 2);
+      reportUndefinedSymbol(ctx, undef, numReported++ < 2);
 }
 
 // Report an undefined symbol if necessary.
@@ -713,7 +718,7 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
   //
   // MTE globals may need to store the original addend as well so cannot use
   // relrDyn. TODO: It should be unambiguous when not using R_ADDEND_NEG below?
-  RelrBaseSection *relrDyn = ctx.in.relrDyn.get();
+  RelrSection *relrDyn = ctx.in.relrDyn.get();
   if (isAArch64Auth)
     relrDyn = ctx.in.relrAuthDyn.get();
   if (sym.isTagged())
@@ -743,7 +748,7 @@ static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
 
 template <class PltSection, class GotPltSection>
 static void addPltEntry(Ctx &ctx, PltSection &plt, GotPltSection &gotPlt,
-                        RelocationBaseSection &rel, RelType type, Symbol &sym) {
+                        RelocationSection &rel, RelType type, Symbol &sym) {
   plt.addEntry(sym);
   bool isPreemptible = sym.isPreemptible;
   RelExpr expr = isPreemptible ? R_ADDEND : R_ABS;
@@ -1118,32 +1123,6 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-void TargetInfo::scanSectionImpl(InputSection &sec,
-                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
-  RelocScan rs(ctx, &sec, shard);
-  // Many relocations end up in sec.relocations.
-  sec.relocations.reserve(rels.size());
-
-  for (const ELF64LE::Rela &rel : rels) {
-    RelType type = rel.getType(false);
-    uint32_t symIdx = rel.getSymbol(false);
-    Symbol &sym = sec.file->getSymbol(symIdx);
-    uint64_t offset = rel.r_offset;
-    RelExpr expr = getRelExpr(type, sym, sec.content().data() + offset);
-
-    // Error if the target symbol is undefined. Symbol index 0 may be used by
-    // marker relocations, e.g. R_*_NONE and R_ARM_V4BX. Don't error on them.
-    if (sym.isUndefined() && symIdx != 0 &&
-        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
-      continue;
-    rs.process(expr, type, offset, sym, rel.r_addend);
-  }
-}
-
-void TargetInfo::scanSection(InputSection &sec, unsigned shard) {
-  elf::scanSection1(*this, sec, shard);
-}
-
 void RelocScan::scanEhSection(EhInputSection &s) {
   sec = &s;
   OffsetGetter getter(s);
@@ -1196,7 +1175,7 @@ void elf::scanRelocations(Ctx &ctx) {
       });
 }
 
-RelocationBaseSection &elf::getIRelativeSection(Ctx &ctx) {
+RelocationSection &elf::getIRelativeSection(Ctx &ctx) {
   // Prior to Android V, there was a bug that caused RELR relocations to be
   // applied after packed relocations. This meant that resolvers referenced by
   // IRELATIVE relocations in the packed relocation section would read
@@ -1987,8 +1966,8 @@ static bool matchesRefTo(const NoCrossRefCommand &cmd, StringRef osec) {
 
 static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
                           OutputSection *osec, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  for (const ELF64LE::Rela &r : sec->relas(storage)) {
+  SmallVector<Elf_Rela, 0> storage;
+  for (const Elf_Rela &r : sec->relas(storage)) {
     Symbol &sym = sec->file->getSymbol(r.getSymbol(ctx.arg.isMips64EL));
     // A legal cross-reference is when the destination output section is
     // nullptr, osec for a self-reference, or a section that is described by the

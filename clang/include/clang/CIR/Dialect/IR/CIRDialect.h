@@ -44,7 +44,7 @@ void buildTerminatedBody(mlir::OpBuilder &builder, mlir::Location loc);
 /// `#cir.block_addr_diff` (both labels) in a `cir.global` or `cir.const`.
 void walkBlockAddressLabels(
     mlir::Operation *op,
-    llvm::function_ref<void(mlir::StringAttr func, mlir::StringAttr label)>
+    llvm::function_ref<void(mlir::StringAttr func, cir::LabelAttr label)>
         callback);
 
 /// The process floating-point environment, including its rounding mode and

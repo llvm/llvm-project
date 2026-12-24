@@ -37,10 +37,8 @@ public:
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override {
-    elf::scanSection1(*this, sec, shard);
-  }
+  void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   bool relaxOnce(int pass) const override;
@@ -477,7 +475,7 @@ bool LoongArch::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-void LoongArch::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void LoongArch::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
                                 unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
@@ -970,8 +968,8 @@ void LoongArch::relocate(uint8_t *loc, const Relocation &rel,
 // If the section alignment is > 4, advance `dot` to insert NOPs and synthesize
 // an ALIGN relocation. Otherwise, return false to use default handling.
 bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
-  SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = sec->relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = sec->relas(storage);
   if (!baseSec) {
     // Record the first input section with RELAX relocations. We will synthesize
     // ALIGN relocations here.
@@ -987,7 +985,7 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
     // offset 0 from older assemblers do not suppress synthesis (e.g.
     // `.p2align 2; .option norelax; nop; .p2align 3` does not suppress
     // synthesized `.p2align 3`).
-    bool covered = llvm::any_of(rels, [&](const ELF64LE::Rela &rel) {
+    bool covered = llvm::any_of(rels, [&](const Elf_Rela &rel) {
       if (rel.r_offset != 0 || rel.getType(false) != R_LARCH_ALIGN)
         return false;
       return !sec->implicitAddends &&
@@ -1009,8 +1007,8 @@ template <class ELFT> void LoongArch::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile>(baseSec->file);
   auto *relSec = f->getSections()[baseSec->relSecIdx];
-  SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
+  SmallVector<Elf_Rela, 0> storage;
+  ArrayRef<Elf_Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.

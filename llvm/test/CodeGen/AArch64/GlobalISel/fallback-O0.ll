@@ -23,3 +23,63 @@ entry:
   %c = zext i32 %b to i80
   ret i80 %c
 }
+
+define <16 x i8> @unmerge_2xi8() {
+; CHECK-LABEL: unmerge_2xi8:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    mov w17, #1 // =0x1
+; CHECK-NEXT:    mov w15, wzr
+; CHECK-NEXT:    // implicit-def: $w8
+; CHECK-NEXT:    bfi w17, w17, #8, #8
+; CHECK-NEXT:    mov w16, w8
+; CHECK-NEXT:    bfi w16, w16, #8, #8
+; CHECK-NEXT:    mov w14, w8
+; CHECK-NEXT:    bfi w14, w14, #8, #8
+; CHECK-NEXT:    mov w13, w8
+; CHECK-NEXT:    bfi w13, w13, #8, #8
+; CHECK-NEXT:    mov w12, w8
+; CHECK-NEXT:    bfi w12, w12, #8, #8
+; CHECK-NEXT:    mov w11, w8
+; CHECK-NEXT:    bfi w11, w11, #8, #8
+; CHECK-NEXT:    mov w10, w8
+; CHECK-NEXT:    bfi w10, w10, #8, #8
+; CHECK-NEXT:    mov w9, w8
+; CHECK-NEXT:    bfi w9, w9, #8, #8
+; CHECK-NEXT:    fmov s0, w17
+; CHECK-NEXT:    fmov s1, s0
+; CHECK-NEXT:    mov v1.h[1], w16
+; CHECK-NEXT:    mov v1.h[2], w14
+; CHECK-NEXT:    mov v1.h[3], w13
+; CHECK-NEXT:    mov v1.h[4], w12
+; CHECK-NEXT:    mov v1.h[5], w11
+; CHECK-NEXT:    mov v1.h[6], w10
+; CHECK-NEXT:    mov v1.h[7], w9
+; CHECK-NEXT:    bfi w15, w15, #8, #8
+; CHECK-NEXT:    mov w14, w8
+; CHECK-NEXT:    bfi w14, w14, #8, #8
+; CHECK-NEXT:    mov w13, w8
+; CHECK-NEXT:    bfi w13, w13, #8, #8
+; CHECK-NEXT:    mov w12, w8
+; CHECK-NEXT:    bfi w12, w12, #8, #8
+; CHECK-NEXT:    mov w11, w8
+; CHECK-NEXT:    bfi w11, w11, #8, #8
+; CHECK-NEXT:    mov w10, w8
+; CHECK-NEXT:    bfi w10, w10, #8, #8
+; CHECK-NEXT:    mov w9, w8
+; CHECK-NEXT:    bfi w9, w9, #8, #8
+; CHECK-NEXT:    bfi w8, w8, #8, #8
+; CHECK-NEXT:    fmov s0, w15
+; CHECK-NEXT:    // kill: def $q0 killed $s0
+; CHECK-NEXT:    mov v0.h[1], w14
+; CHECK-NEXT:    mov v0.h[2], w13
+; CHECK-NEXT:    mov v0.h[3], w12
+; CHECK-NEXT:    mov v0.h[4], w11
+; CHECK-NEXT:    mov v0.h[5], w10
+; CHECK-NEXT:    mov v0.h[6], w9
+; CHECK-NEXT:    mov v0.h[7], w8
+; CHECK-NEXT:    ext v0.16b, v0.16b, v1.16b, #15
+; CHECK-NEXT:    ret
+entry:
+  %0 = shufflevector <2 x i8> splat (i8 1), <2 x i8> zeroinitializer, <16 x i32> <i32 poison, i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+  ret <16 x i8> %0
+}

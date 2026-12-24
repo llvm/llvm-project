@@ -36,8 +36,7 @@ neededValuesDominateInsertionPoint(const DominanceInfo &domInfo,
       if (!owner->findAncestorOpInBlock(*insertionPoint))
         return false;
     } else {
-      auto opResult = cast<OpResult>(val);
-      if (!domInfo.properlyDominates(opResult.getOwner(), insertionPoint))
+      if (!domInfo.properlyDominates(val, insertionPoint))
         return false;
     }
   }
@@ -151,6 +150,9 @@ LogicalResult mlir::bufferization::eliminateEmptyTensors(
     for (Value v : emptyTensors) {
       auto emptyTensorOp = v.getDefiningOp<tensor::EmptyOp>();
       assert(emptyTensorOp && "expected tensor.empty op");
+      // Do not replace a tensor.empty with a subset of itself.
+      if (op.getDestinationOperand().get() == v)
+        continue;
       // Find all the uses that are in the reverse use-def chain and whose
       // immediate defining op is the tensor.empty op.
       SmallVector<OpOperand *> usesForReplacement;
@@ -166,8 +168,6 @@ LogicalResult mlir::bufferization::eliminateEmptyTensors(
         auto replacement =
             subsetsExtractionFn(rewriter, op, emptyTensorOp, user);
         if (!replacement)
-          continue;
-        if (emptyTensorOp == replacement.getDefiningOp())
           continue;
         if (replacement.getType() != v.getType()) {
           if (cast<ShapedType>(replacement.getType()).getElementType() !=

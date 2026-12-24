@@ -202,7 +202,7 @@ LLVM_ABI Value *simplifyBitExtractInst(Type *Ty, Value *Src, Value *Offset,
 
 /// Given operands for a CastInst, fold the result or return null.
 LLVM_ABI Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                                 const SimplifyQuery &Q);
+                                 bool IsNonNeg, const SimplifyQuery &Q);
 
 /// Given operands for an AddrSpaceCastInst, fold the result or return null.
 LLVM_ABI Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
