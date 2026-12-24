@@ -757,7 +757,9 @@ static mlir::Value buildDynamicCastAfterNullCheck(cir::DynamicCastOp op,
 
   cir::CallOp dynCastCall = cir::CallOp::create(builder, loc, dynCastFuncRef,
                                                 voidPtrTy, dynCastFuncArgs);
-  // Like classic codegen, which emits a nounwind runtime call.
+  //'nothrow' keeps the call from getting an unwind edge inside a try block;
+  //'nounwind' is the LLVM call-site attribute.
+  dynCastCall.setNothrow(true);
   dynCastCall.setNounwind(true);
   mlir::Value castedPtr = dynCastCall.getResult();
 
