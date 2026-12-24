@@ -2550,7 +2550,7 @@ bool MasmParser::expandMacro(raw_svector_ostream &OS, StringRef Body,
         // Here, we identify the integer token which is the result of the
         // absolute expression evaluation and replace it with its string
         // representation.
-        if (Token.getString().front() == '%' && Token.is(AsmToken::Integer))
+        if (Token.is(AsmToken::Integer) && Token.getString().starts_with('%'))
           // Emit an integer value to the buffer.
           OS << Token.getIntVal();
         else
