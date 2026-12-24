@@ -1472,88 +1472,29 @@ defm "" : SIMDExtend<I16x8, 0x87>;
 defm "" : SIMDExtend<I32x4, 0xa7>;
 defm "" : SIMDExtend<I64x2, 0xc7>;
 
+def wasm_narrow_t : SDTypeProfile<1, 2, []>;
+// WebAssemblyISD::NARROW_U
+def wasm_narrow_u : SDNode<"WebAssemblyISD::NARROW_U", wasm_narrow_t>;
+// WebAssemblyISD::NARROW_S
+def wasm_narrow_s : SDNode<"WebAssemblyISD::NARROW_S", wasm_narrow_t>;
+
 // Narrowing operations
 multiclass SIMDNarrow<Vec vec, bits<32> baseInst> {
   defvar name = vec.split.prefix#".narrow_"#vec.prefix;
   defm NARROW_S_#vec.split :
     SIMD_I<(outs V128:$dst), (ins V128:$low, V128:$high), (outs), (ins),
-           [(set (vec.split.vt V128:$dst), (vec.split.vt (int_wasm_narrow_signed
+           [(set (vec.split.vt V128:$dst), (vec.split.vt (wasm_narrow_s
              (vec.vt V128:$low), (vec.vt V128:$high))))],
            name#"_s\t$dst, $low, $high", name#"_s", baseInst>;
   defm NARROW_U_#vec.split :
     SIMD_I<(outs V128:$dst), (ins V128:$low, V128:$high), (outs), (ins),
-           [(set (vec.split.vt V128:$dst), (vec.split.vt (int_wasm_narrow_unsigned
+           [(set (vec.split.vt V128:$dst), (vec.split.vt (wasm_narrow_u
              (vec.vt V128:$low), (vec.vt V128:$high))))],
            name#"_u\t$dst, $low, $high", name#"_u", !add(baseInst, 1)>;
 }
 
 defm "" : SIMDNarrow<I16x8, 101>;
 defm "" : SIMDNarrow<I32x4, 133>;
-
-// WebAssemblyISD::NARROW_U
-def wasm_narrow_t : SDTypeProfile<1, 2, []>;
-def wasm_narrow_u : SDNode<"WebAssemblyISD::NARROW_U", wasm_narrow_t>;
-def : Pat<(v16i8 (wasm_narrow_u (v8i16 V128:$left), (v8i16 V128:$right))),
-          (NARROW_U_I8x16 $left, $right)>;
-def : Pat<(v8i16 (wasm_narrow_u (v4i32 V128:$left), (v4i32 V128:$right))),
-          (NARROW_U_I16x8 $left, $right)>;
-
-// Recognize a saturating truncation and convert into the corresponding
-// narrow_TYPE_s or narrow_TYPE_u instruction.
-multiclass SignedSaturatingTruncate<ValueType input, ValueType output,
-                                    Instruction narrow, int minval,
-                                    int maxval, int mask> {
-  def : Pat<
-    (output (wasm_narrow_u
-      (and (smin (smax (input V128:$a), (splat_vector (i32 minval))),
-           (splat_vector (i32 maxval))), (splat_vector (i32 mask))),
-      (and (smin (smax (input V128:$b), (splat_vector (i32 minval))),
-           (splat_vector (i32 maxval))), (splat_vector (i32 mask)))
-    )),
-    (narrow V128:$a, V128:$b)
-  >;
-
-  def : Pat<
-    (output (wasm_narrow_u
-      (and (smax (smin (input V128:$a), (splat_vector (i32 maxval))),
-           (splat_vector (i32 minval))), (splat_vector (i32 mask))),
-      (and (smax (smin (input V128:$b), (splat_vector (i32 maxval))),
-           (splat_vector (i32 minval))), (splat_vector (i32 mask)))
-    )),
-    (narrow V128:$a, V128:$b)
-  >;
-}
-
-defm : SignedSaturatingTruncate<v8i16, v16i8, NARROW_S_I8x16, -128, 127, 0xFF>;
-defm : SignedSaturatingTruncate<v4i32, v8i16, NARROW_S_I16x8, -32768, 32767, 0xFFFF>;
-
-// NOTE: the saturating is actually signed, the truncation is unsigned, see
-// https://www.w3.org/TR/wasm-core-2/#-hrefop-narrowmathrmnarrowmathsfu_m-n-i
-multiclass UnsignedSaturatingTruncate<ValueType input, ValueType output,
-                                      Instruction narrow, int maxval> {
-  def : Pat<
-    (output (wasm_narrow_u
-      (smin (smax (input V128:$a), (splat_vector (i32 0))),
-            (splat_vector (i32 maxval))),
-      (smin (smax (input V128:$b), (splat_vector (i32 0))),
-            (splat_vector (i32 maxval)))
-    )),
-    (narrow V128:$a, V128:$b)
-  >;
-
-  def : Pat<
-    (output (wasm_narrow_u
-      (smax (smin (input V128:$a), (splat_vector (i32 maxval))),
-            (splat_vector (i32 0))),
-      (smax (smin (input V128:$b), (splat_vector (i32 maxval))),
-            (splat_vector (i32 0)))
-    )),
-    (narrow V128:$a, V128:$b)
-  >;
-}
-
-defm : UnsignedSaturatingTruncate<v8i16, v16i8, NARROW_U_I8x16, 0xFF>;
-defm : UnsignedSaturatingTruncate<v4i32, v8i16, NARROW_U_I16x8, 0xFFFF>;
 
 // Bitcasts are nops
 // Matching bitcast t1 to t1 causes strange errors, so avoid repeating types
