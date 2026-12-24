@@ -6,7 +6,7 @@ add_header_library(
     acos.h
   DEPENDS
     .asin_utils
-    libc.src.__support.PUtil.double_double
+    libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
