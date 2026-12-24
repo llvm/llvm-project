@@ -8,6 +8,7 @@
 Test that, without a dSYM, LLDB remaps the source paths of each object file in
 the debug map with the compilation-prefix-map.json closest to that object file.
 """
+
 import os
 
 import lldb

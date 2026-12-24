@@ -1378,8 +1378,11 @@ COFFObjectFile::getCOFFRelocation(const RelocationRef &Reloc) const {
 
 ArrayRef<coff_relocation>
 COFFObjectFile::getRelocations(const coff_section *Sec) const {
-  return {getFirstReloc(Sec, Data, base()),
-          getNumberOfRelocations(Sec, Data, base())};
+  // An out-of-bounds table can still have a nonzero relocation count.
+  const coff_relocation *FirstReloc = getFirstReloc(Sec, Data, base());
+  if (!FirstReloc)
+    return {};
+  return {FirstReloc, getNumberOfRelocations(Sec, Data, base())};
 }
 
 #define LLVM_COFF_SWITCH_RELOC_TYPE_NAME(reloc_type)                           \

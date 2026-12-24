@@ -14,8 +14,8 @@
 #include "hdr/types/fenv_t.h"
 #include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FPBits.h"
-#include "src/__support/macros/attributes.h" // For LIBC_INLINE_ASM
-#include "src/__support/macros/config.h"     // For LIBC_INLINE
+#include "src/__support/macros/attributes.h" // For LIBC_INLINE
+#include "src/__support/macros/config.h"     // For LIBC_NAMESPACE_DECL
 
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
@@ -36,32 +36,32 @@ struct FEnv {
 
   LIBC_INLINE static uint32_t get_frm() {
     unsigned int rm;
-    LIBC_INLINE_ASM("frrm %0\n\t" : "=r"(rm));
+    asm volatile("frrm %0\n\t" : "=r"(rm));
     return rm;
   }
 
   LIBC_INLINE static void set_frm(uint32_t rm) {
-    LIBC_INLINE_ASM("fsrm %0, %0\n\t" : "+r"(rm));
+    asm volatile("fsrm %0, %0\n\t" : "+r"(rm));
   }
 
   LIBC_INLINE static uint32_t get_fflags() {
     unsigned int flags;
-    LIBC_INLINE_ASM("frflags %0\n\t" : "=r"(flags));
+    asm volatile("frflags %0\n\t" : "=r"(flags));
     return flags;
   }
 
   LIBC_INLINE static void set_fflags(uint32_t flags) {
-    LIBC_INLINE_ASM("fsflags %0, %0\n\t" : "+r"(flags));
+    asm volatile("fsflags %0, %0\n\t" : "+r"(flags));
   }
 
   LIBC_INLINE static uint32_t get_fcsr() {
     unsigned int fcsr;
-    LIBC_INLINE_ASM("frcsr %0\n\t" : "=r"(fcsr));
+    asm volatile("frcsr %0\n\t" : "=r"(fcsr));
     return fcsr;
   }
 
   LIBC_INLINE static void set_fcsr(uint32_t fcsr) {
-    LIBC_INLINE_ASM("fscsr %0, %0\n\t" : "+r"(fcsr));
+    asm volatile("fscsr %0, %0\n\t" : "+r"(fcsr));
   }
 
   LIBC_INLINE static int exception_bits_to_macro(uint32_t status) {

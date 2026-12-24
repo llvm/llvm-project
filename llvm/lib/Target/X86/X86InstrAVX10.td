@@ -1458,3 +1458,38 @@ defm VPINTERLEAVEHW : avx10_vpinterleave_base<0x69, "vpinterleavehw",
 defm VPINTERLEAVELW : avx10_vpinterleave_base<0x61, "vpinterleavelw",
                                               X86vpinterleavelw,
                                               avx512vl_i16_info>, T_MAP6;
+
+//-------------------------------------------------
+// AVX10 VPMLDSABFLYDQ instructions
+//-------------------------------------------------
+multiclass avx10_vpmldsabflydq_rmi<X86FoldableSchedWrite sched,
+                                   X86VectorVTInfo _> {
+  let Constraints = "$src1 = $dst", ExeDomain = _.ExeDomain in {
+    def rri : Ii8<0xdc, MRMSrcReg, (outs _.RC:$dst),
+                  (ins _.RC:$src1, _.RC:$src2, _.RC:$src3, i32u8imm:$src4),
+                  "vpmldsabflydq\t{$src4, $src3, $src2, $dst|$dst, $src2, $src3, $src4}",
+                  [(set _.RC:$dst,
+                    (!cast<Intrinsic>("int_x86_avx10_vpmldsabflydq_"#_.Size)
+                     _.RC:$src1, _.RC:$src2, _.RC:$src3, timm:$src4))]>,
+                  Sched<[sched]>;
+    def rmi : Ii8<0xdc, MRMSrcMem, (outs _.RC:$dst),
+                  (ins _.RC:$src1, _.RC:$src2, _.MemOp:$src3, i32u8imm:$src4),
+                  "vpmldsabflydq\t{$src4, $src3, $src2, $dst|$dst, $src2, $src3, $src4}",
+                  [(set _.RC:$dst,
+                    (!cast<Intrinsic>("int_x86_avx10_vpmldsabflydq_"#_.Size)
+                     _.RC:$src1, _.RC:$src2, (_.LdFrag addr:$src3),
+                     timm:$src4))]>,
+                  Sched<[sched.Folded, sched.ReadAfterFold, sched.ReadAfterFold]>;
+  }
+}
+
+multiclass avx10_vpmldsabflydq<X86SchedWriteWidths sched> {
+  let Predicates = [HasAVX10VPMLDSABFLYDQ] in {
+    defm Z : avx10_vpmldsabflydq_rmi<sched.ZMM, v16i32_info>, EVEX_V512;
+    defm Z128 : avx10_vpmldsabflydq_rmi<sched.XMM, v4i32x_info>, EVEX_V128;
+    defm Z256 : avx10_vpmldsabflydq_rmi<sched.YMM, v8i32x_info>, EVEX_V256;
+  }
+}
+
+defm VPMLDSABFLYDQ : avx10_vpmldsabflydq<SchedWriteVecIMul>, EVEX, VVVV, TA, PD,
+                     REX_W, EVEX_CD8<64, CD8VF>;

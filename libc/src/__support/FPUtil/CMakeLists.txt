@@ -115,7 +115,9 @@ add_header_library(
   DEPENDS
     .cast
     .fp_bits
+    .fp_bitwise
     .fenv_impl
+    .multiply_add
     .rounding_mode
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
@@ -226,6 +228,9 @@ add_header_library(
     libc.hdr.fenv_macros
     libc.src.__support.CPP.type_traits
     libc.src.__support.big_int
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.types
 )
@@ -261,21 +266,19 @@ add_header_library(
 add_header_library(
   hypot
   HDRS
-    Hypot.h
+    hypot.h
   DEPENDS
-    .cast
     .except_value_utils
     .fenv_impl
     .fp_bits
     .rounding_mode
     libc.hdr.fenv_macros
-    libc.hdr.stdint_proxy
     libc.src.__support.CPP.bit
     libc.src.__support.CPP.type_traits
+    libc.src.__support.common
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.types
     libc.src.__support.uint128
 )
 
@@ -322,10 +325,14 @@ add_header_library(
     cast.h
   DEPENDS
     .dyadic_float
+    .fenv_impl
     .fp_bits
     libc.hdr.fenv_macros
     libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.type_traits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.types
 )
 

@@ -158,7 +158,8 @@ private:
   mlir::LogicalResult
   lowerEhInitiate(cir::EhInitiateOp initiateOp,
                   llvm::ArrayRef<cir::EhDispatchOp> reachedDispatches,
-                  bool reachesCleanup, EhTokenMap &ehTokenMap);
+                  bool reachesCleanup, bool reachesTerminate,
+                  EhTokenMap &ehTokenMap);
   void lowerDispatch(cir::EhDispatchOp dispatch, mlir::Value exnPtr,
                      mlir::Value typeId);
   mlir::LogicalResult lowerConstructCatchParam(cir::ConstructCatchParamOp op,
@@ -181,6 +182,10 @@ mlir::LogicalResult ItaniumEHLowering::run() {
   s32Type = cir::IntType::get(ctx, 32, /*isSigned=*/true);
 
   for (cir::FuncOp funcOp : mod.getOps<cir::FuncOp>()) {
+    // Skip catch-copy thunks so they stay in their pre-lowering form while
+    // callers inline them. eraseCatchCopyThunks removes them after lowering.
+    if (cir::hasUnitAttr(funcOp, cir::UnitAttrKind::CatchCopyThunk))
+      continue;
     if (mlir::failed(lowerFunc(funcOp)))
       return mlir::failure();
   }
@@ -357,7 +362,7 @@ mlir::Block *ItaniumEHLowering::buildTerminateBlock(cir::FuncOp funcOp,
 static void collectReachableDispatches(
     mlir::Value rootToken,
     llvm::SmallSetVector<cir::EhDispatchOp, 4> &dispatches,
-    bool &reachesCleanup) {
+    bool &reachesCleanup, bool &reachesTerminate) {
   llvm::SmallVector<mlir::Value> worklist;
   llvm::SmallPtrSet<mlir::Value, 8> visited;
   worklist.push_back(rootToken);
@@ -376,6 +381,8 @@ static void collectReachableDispatches(
       // through this frame.
       if (mlir::isa<cir::BeginCleanupOp>(user))
         reachesCleanup = true;
+      if (mlir::isa<cir::EhTerminateOp>(user))
+        reachesTerminate = true;
       if (auto dispatch = mlir::dyn_cast<cir::EhDispatchOp>(user))
         dispatches.insert(dispatch);
       // Follow the token into eh_token block arguments of successor blocks.
@@ -429,23 +436,20 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   // try/catch).  A landing pad's catch types are a property of the EH graph, so
   // deriving them here keeps them independent of the order in which the
   // destructive per-initiate traversal in lowerEhInitiate tears down shared
-  // token-graph edges.  Otherwise a sibling or outer dispatch could be missed,
-  // leaving a landing pad without its catch clause (it would resume past the
-  // handler to std::terminate) or an un-lowered leftover dispatch.
-  // Per initiate: the dispatches its exception can reach (innermost first) and
-  // whether a cleanup lies on its unwind path.  Both are properties of the EH
-  // graph and are always consumed together for the same initiate, so they live
-  // in one map keyed by the initiate op.
+  // token-graph edges.  The verifier rejects cir.eh.initiate in catch-copy
+  // thunks, so inlining them adds no initiates and this single pass lowers
+  // every initiate in the function.
   struct InitiateEHInfo {
     llvm::SmallSetVector<cir::EhDispatchOp, 4> reachedDispatches;
     bool reachesCleanup = false;
+    bool reachesTerminate = false;
   };
   llvm::DenseMap<mlir::Operation *, InitiateEHInfo> initiateInfo;
   llvm::SmallSetVector<cir::EhDispatchOp, 4> dispatchesToLower;
   for (cir::EhInitiateOp initiateOp : initiateOps) {
     InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
     collectReachableDispatches(initiateOp.getEhToken(), info.reachedDispatches,
-                               info.reachesCleanup);
+                               info.reachesCleanup, info.reachesTerminate);
     dispatchesToLower.insert(info.reachedDispatches.begin(),
                              info.reachedDispatches.end());
   }
@@ -453,9 +457,9 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   EhTokenMap ehTokenMap;
   for (cir::EhInitiateOp initiateOp : initiateOps) {
     const InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
-    if (mlir::failed(lowerEhInitiate(initiateOp,
-                                     info.reachedDispatches.getArrayRef(),
-                                     info.reachesCleanup, ehTokenMap)))
+    if (mlir::failed(lowerEhInitiate(
+            initiateOp, info.reachedDispatches.getArrayRef(),
+            info.reachesCleanup, info.reachesTerminate, ehTokenMap)))
       return mlir::failure();
   }
 
@@ -528,7 +532,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
 mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
     cir::EhInitiateOp initiateOp,
     llvm::ArrayRef<cir::EhDispatchOp> reachedDispatches, bool reachesCleanup,
-    EhTokenMap &ehTokenMap) {
+    bool reachesTerminate, EhTokenMap &ehTokenMap) {
   // TODO(cir): set the runtime calling convention on the runtime calls below.
   assert(!cir::MissingFeatures::opFuncCallingConv());
   mlir::Value rootToken = initiateOp.getEhToken();
@@ -572,6 +576,8 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
       break;
     }
   }
+  if (reachesTerminate && !filterTypeList)
+    catchAll = true;
   if (!typeSymbols.empty())
     catchTypeList = builder.getArrayAttr(typeSymbols);
 
@@ -844,15 +850,27 @@ ItaniumEHLowering::resolveCatchCopyThunk(cir::ConstructCatchParamOp op) {
   if (thunk.isDeclaration())
     return op.emitError("catch-copy thunk has no body to inline");
 
+#ifndef NDEBUG
   mlir::Region &thunkRegion = thunk.getRegion();
-  if (!llvm::hasSingleElement(thunkRegion))
-    return op.emitError("multi-block catch-copy thunks are NYI");
-
   mlir::Block &thunkEntry = thunkRegion.front();
   assert(thunkEntry.getNumArguments() == 2 &&
          "catch-copy thunk must have exactly two parameters");
-  if (!mlir::isa<cir::ReturnOp>(thunkEntry.getTerminator()))
-    return op.emitError("catch-copy thunk must end in cir.return");
+
+  // Every block in the thunk must be flat and end with an internal CFG
+  // terminator, cir.return, or a terminating op so every path through the
+  // inlined thunk either returns to the catch handler or terminates. The
+  // verifier for the catch-copy thunk attribute rejects unwind edges in the
+  // thunk.
+  for (mlir::Block &block : thunkRegion) {
+    for (mlir::Operation &blockOp : block)
+      assert(blockOp.getNumRegions() == 0 &&
+             "catch-copy thunk must be flattened before EHABI lowering");
+    mlir::Operation *term = block.getTerminator();
+    assert((mlir::isa<cir::BrOp, cir::BrCondOp, cir::SwitchFlatOp,
+                      cir::ReturnOp, cir::UnreachableOp, cir::TrapOp>(term)) &&
+           "unsupported terminator in catch-copy thunk");
+  }
+#endif
 
   catchCopyThunks[thunkName] = thunk;
   return thunk;
@@ -913,38 +931,97 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
     return mlir::failure();
   cir::FuncOp thunk = *thunkOr;
 
-  // This is also verified by resolveCatchCopyThunk, but the loop below is
-  // where the constraint is required so let's assert it again here.
-  assert(llvm::hasSingleElement(thunk.getRegion()) &&
-         "multi-block catch-copy thunks are NYI");
+  // Split the caller block after the op so the cloned thunk blocks can be
+  // spliced in between origBlock and contBlock.
+  cir::FuncOp callerFunc = op->getParentOfType<cir::FuncOp>();
+  mlir::Block *origBlock = op->getBlock();
+  mlir::Block *contBlock = origBlock->splitBlock(std::next(op->getIterator()));
+  op.erase();
 
-  // Clone the thunk function to perform the copy.
-  mlir::Block &thunkEntry = thunk.getRegion().front();
+  // Clone the thunk's region before contBlock, mapping the entry block
+  // arguments to the catch parameter address and the adjusted exception
+  // pointer. The entry block of a function has no predecessors, so the cloned
+  // entry block is later spliced into origBlock.
+  mlir::Region &thunkRegion = thunk.getRegion();
+  mlir::Block &thunkEntry = thunkRegion.front();
   mlir::IRMapping mapping;
   mapping.map(thunkEntry.getArgument(0), paramAddr);
   mapping.map(thunkEntry.getArgument(1), adjusted);
+  thunkRegion.cloneInto(&callerFunc.getBody(), contBlock->getIterator(),
+                        mapping);
+
+  // Collect operations in the cloned blocks [clonedEntry, contBlock) that need
+  // adjustment before any block-splitting rewrites mutate the range.
+  mlir::Block *clonedEntry = mapping.lookup(&thunkEntry);
+  llvm::SmallVector<cir::AllocaOp> allocasToHoist;
+  llvm::SmallVector<cir::ReturnOp> returnsToReplace;
   llvm::SmallVector<cir::CallOp> throwingCalls;
-  for (mlir::Operation &thunkOp : thunkEntry.without_terminator()) {
-    mlir::Operation *cloned = builder.clone(thunkOp, mapping);
-    if (cir::CallOp callOp = mlir::dyn_cast<cir::CallOp>(cloned))
-      if (!callOp.getNothrow())
-        throwingCalls.push_back(callOp);
+  llvm::SmallVector<cir::ThrowOp> throwsToRewrite;
+  for (auto it = clonedEntry->getIterator(), end = contBlock->getIterator();
+       it != end; ++it) {
+    for (mlir::Operation &clonedOp : *it) {
+      if (auto allocaOp = mlir::dyn_cast<cir::AllocaOp>(&clonedOp)) {
+        if (!allocaOp.isDynamic())
+          allocasToHoist.push_back(allocaOp);
+      } else if (auto retOp = mlir::dyn_cast<cir::ReturnOp>(&clonedOp)) {
+        returnsToReplace.push_back(retOp);
+      } else if (auto callOp = mlir::dyn_cast<cir::CallOp>(&clonedOp)) {
+        if (!callOp.getNothrow())
+          throwingCalls.push_back(callOp);
+      } else if (auto throwOp = mlir::dyn_cast<cir::ThrowOp>(&clonedOp)) {
+        throwsToRewrite.push_back(throwOp);
+        // Operations after cir.throw in the same block are unreachable and
+        // erased by replaceThrowWithTryThrow.
+        break;
+      }
+    }
   }
-  op.erase();
 
-  if (throwingCalls.empty())
-    return mlir::success();
+  // Hoist static allocas from the thunk into the caller's entry block, after
+  // any existing leading allocas.
+  mlir::Block &callerEntry = callerFunc.getBody().front();
+  mlir::Operation *allocaInsertPoint = nullptr;
+  for (cir::AllocaOp allocaOp : allocasToHoist)
+    cir::hoistAlloca(allocaOp, callerEntry, allocaInsertPoint);
 
-  // All calls in the copy (which is usually just a single call) need to
-  // unwind to a terminate block if it throws an exception.
-  mlir::IRRewriter rewriter(builder);
-  mlir::Block *terminateBlock = nullptr;
-  for (cir::CallOp call : throwingCalls) {
-    if (!terminateBlock)
-      terminateBlock = buildTerminateBlock(call->getParentOfType<cir::FuncOp>(),
-                                           call.getLoc());
-    cir::replaceCallWithTryCall(call, terminateBlock, call.getLoc(), rewriter);
+  // Redirect thunk returns to the continuation of the catch handler.
+  for (cir::ReturnOp retOp : returnsToReplace) {
+    builder.setInsertionPoint(retOp);
+    cir::BrOp::create(builder, retOp.getLoc(), contBlock);
+    retOp.erase();
   }
+
+  // Throwing calls and throws in the thunk unwind to a terminate block.
+  if (!throwingCalls.empty() || !throwsToRewrite.empty()) {
+    mlir::IRRewriter rewriter(builder);
+    mlir::Block *terminateBlock = nullptr;
+    auto getTerminateBlock = [&](mlir::Location termLoc) {
+      if (!terminateBlock)
+        terminateBlock = buildTerminateBlock(callerFunc, termLoc);
+      return terminateBlock;
+    };
+    for (cir::CallOp call : throwingCalls)
+      cir::replaceCallWithTryCall(call, getTerminateBlock(call.getLoc()),
+                                  call.getLoc(), rewriter);
+    for (cir::ThrowOp throwOp : throwsToRewrite)
+      cir::replaceThrowWithTryThrow(throwOp,
+                                    getTerminateBlock(throwOp.getLoc()),
+                                    throwOp.getLoc(), rewriter);
+  }
+
+  // Splice the cloned entry block into origBlock.
+  origBlock->getOperations().splice(origBlock->end(),
+                                    clonedEntry->getOperations());
+  clonedEntry->erase();
+
+  // The only edges into contBlock are the branches that replaced the thunk's
+  // returns. When there is exactly one, merge contBlock into its predecessor.
+  if (mlir::Block *pred = contBlock->getSinglePredecessor()) {
+    mlir::cast<cir::BrOp>(pred->getTerminator()).erase();
+    pred->getOperations().splice(pred->end(), contBlock->getOperations());
+    contBlock->erase();
+  }
+
   return mlir::success();
 }
 

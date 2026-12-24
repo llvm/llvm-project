@@ -1,0 +1,14 @@
+add_libc_test(
+  error_to_string_test
+  SUITE
+    libc-support-tests
+  SRCS
+    error_to_string_test.cpp
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.string_view
+    libc.src.__support.StringUtil.error_to_string
+    libc.src.__support.StringUtil.platform_errors
+    libc.src.__support.integer_to_string
+)

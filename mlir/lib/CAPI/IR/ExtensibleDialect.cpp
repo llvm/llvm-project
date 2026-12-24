@@ -8,6 +8,7 @@
 
 #include "mlir-c/ExtensibleDialect.h"
 #include "mlir/CAPI/IR.h"
+#include "mlir/CAPI/Rewrite.h"
 #include "mlir/CAPI/Support.h"
 #include "mlir/IR/ExtensibleDialect.h"
 
@@ -16,13 +17,12 @@ using namespace mlir;
 DEFINE_C_API_PTR_METHODS(MlirDynamicOpTrait, DynamicOpTrait)
 DEFINE_C_API_PTR_METHODS(MlirDynamicTypeDefinition, DynamicTypeDefinition)
 DEFINE_C_API_PTR_METHODS(MlirDynamicAttrDefinition, DynamicAttrDefinition)
+DEFINE_C_API_PTR_METHODS(MlirDynamicOpDefinition, DynamicOpDefinition)
 
 bool mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                               MlirStringRef opName, MlirContext context) {
-  std::unique_ptr<DynamicOpTrait> trait(unwrap(dynamicOpTrait));
-  auto *opDef = DynamicOpDefinition::lookup(unwrap(opName), unwrap(context));
-  assert(opDef && "expected a registered dynamic operation");
-  return opDef->addTrait(std::move(trait));
+  return mlirDynamicOpDefinitionAddTrait(
+      mlirDynamicOpDefinitionLookup(opName, context), dynamicOpTrait);
 }
 
 MlirDynamicOpTrait mlirDynamicOpTraitIsTerminatorCreate() {
@@ -204,4 +204,42 @@ mlirDynamicAttrDefinitionGetName(MlirDynamicAttrDefinition attrDef) {
 MlirDialect
 mlirDynamicAttrDefinitionGetDialect(MlirDynamicAttrDefinition attrDef) {
   return wrap(unwrap(attrDef)->getDialect());
+}
+
+MlirDynamicOpDefinition mlirDynamicOpDefinitionLookup(MlirStringRef opName,
+                                                      MlirContext context) {
+  return wrap(DynamicOpDefinition::lookup(unwrap(opName), unwrap(context)));
+}
+
+bool mlirDynamicOpDefinitionAddTrait(MlirDynamicOpDefinition opDef,
+                                     MlirDynamicOpTrait dynamicOpTrait) {
+  assert(!mlirDynamicOpDefinitionIsNull(opDef) &&
+         "expected a registered dynamic operation");
+  std::unique_ptr<DynamicOpTrait> trait(unwrap(dynamicOpTrait));
+  return unwrap(opDef)->addTrait(std::move(trait));
+}
+
+void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
+    MlirDynamicOpDefinition opDef,
+    MlirDynamicOpDefinitionGetCanonicalizationPatternsFn fn,
+    MlirDynamicOpDefinitionDestructUserDataFn destructFn, void *userData) {
+  assert(!mlirDynamicOpDefinitionIsNull(opDef) &&
+         "expected a registered dynamic operation");
+  auto deleter = [destructFn](void *data) {
+    if (destructFn)
+      destructFn(data);
+  };
+  std::unique_ptr<void, decltype(deleter)> ownedUserData(userData, deleter);
+  if (!fn) {
+    // Restore the default no-op hook used by DynamicOpDefinition::get.
+    unwrap(opDef)->setGetCanonicalizationPatternsFn(
+        [](RewritePatternSet &, MLIRContext *) {});
+    return;
+  }
+
+  unwrap(opDef)->setGetCanonicalizationPatternsFn(
+      [fn, ownedUserData = std::move(ownedUserData)](
+          RewritePatternSet &patterns, MLIRContext *context) {
+        fn(wrap(&patterns), wrap(context), ownedUserData.get());
+      });
 }

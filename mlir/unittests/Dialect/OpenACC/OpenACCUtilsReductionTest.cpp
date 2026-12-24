@@ -130,8 +130,23 @@ TEST_F(OpenACCUtilsReductionTest, translateACCReductionOperator) {
   EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMinnumf,
                                            b.getF32Type()),
             arith::AtomicRMWKind::minnumf);
-  EXPECT_FALSE(translateACCReductionOperator(ReductionOperator::AccAdd,
-                                             b.getIntegerType(32, false)));
+  Type ui32Ty = b.getIntegerType(32, /*isSigned=*/false);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccAdd, ui32Ty),
+            arith::AtomicRMWKind::addi);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMul, ui32Ty),
+            arith::AtomicRMWKind::muli);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMaxU, ui32Ty),
+            arith::AtomicRMWKind::maxu);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMinU, ui32Ty),
+            arith::AtomicRMWKind::minu);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccIand, ui32Ty),
+            arith::AtomicRMWKind::andi);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccIor, ui32Ty),
+            arith::AtomicRMWKind::ori);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccXor, ui32Ty),
+            arith::AtomicRMWKind::xori);
+  EXPECT_FALSE(
+      translateACCReductionOperator(ReductionOperator::AccNone, ui32Ty));
 }
 
 //===----------------------------------------------------------------------===//
