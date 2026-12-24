@@ -3132,14 +3132,16 @@ LogicalResult TargetOp::verifyRegions() {
   for (Value hostEvalArg : hostEvalBlockArgs) {
     for (Operation *user : hostEvalArg.getUsers()) {
       if (auto teamsOp = dyn_cast<TeamsOp>(user)) {
-        // Check if used in num_teams_lower or any of num_teams_upper_vars
+        // Check if used in num_teams_lower, num_teams_upper_vars,
+        // thread_limit_vars, or if_expr.
         if (hostEvalArg == teamsOp.getNumTeamsLower() ||
             llvm::is_contained(teamsOp.getNumTeamsUpperVars(), hostEvalArg) ||
-            llvm::is_contained(teamsOp.getThreadLimitVars(), hostEvalArg))
+            llvm::is_contained(teamsOp.getThreadLimitVars(), hostEvalArg) ||
+            hostEvalArg == teamsOp.getIfExpr())
           continue;
 
-        return emitOpError() << "host_eval argument only legal as 'num_teams' "
-                                "and 'thread_limit' in 'omp.teams'";
+        return emitOpError() << "host_eval argument only legal as 'if', "
+                                "'num_teams' and 'thread_limit' in 'omp.teams'";
       }
       if (auto parallelOp = dyn_cast<ParallelOp>(user)) {
         if (llvm::is_contained(parallelOp.getNumThreadsVars(), hostEvalArg))

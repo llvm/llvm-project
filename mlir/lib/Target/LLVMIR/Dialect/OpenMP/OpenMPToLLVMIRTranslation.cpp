@@ -10299,7 +10299,7 @@ static llvm::IRBuilderBase::InsertPoint createDeviceArgumentAccessor(
 static void
 extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
                        Value &numTeamsLower, Value &numTeamsUpper,
-                       Value &threadLimit,
+                       Value &threadLimit, Value *teamsIfExpr = nullptr,
                        llvm::SmallVectorImpl<Value> *lowerBounds = nullptr,
                        llvm::SmallVectorImpl<Value> *upperBounds = nullptr,
                        llvm::SmallVectorImpl<Value> *steps = nullptr) {
@@ -10319,7 +10319,10 @@ extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
             else if (!teamsOp.getThreadLimitVars().empty() &&
                      teamsOp.getThreadLimit(0) == blockArg)
               threadLimit = hostEvalVar;
-            else
+            else if (teamsOp.getIfExpr() == blockArg) {
+              if (teamsIfExpr)
+                *teamsIfExpr = hostEvalVar;
+            } else
               llvm_unreachable("unsupported host_eval use");
           })
           .Case([&](omp::ParallelOp parallelOp) {
@@ -10428,27 +10431,36 @@ static uint64_t getReductionDataSize(OpTy &op) {
 /// These default values must be set before the creation of the outlined LLVM
 /// function for the target region, so that they can be used to initialize the
 /// corresponding global `ConfigurationEnvironmentTy` structure.
+static omp::TeamsOp getTargetTeamsOp(omp::TargetOp targetOp,
+                                     Operation *capturedOp) {
+  if (auto teamsOp = castOrGetParentOfType<omp::TeamsOp>(capturedOp))
+    return teamsOp;
+  auto teamsOps = targetOp.getOps<omp::TeamsOp>();
+  if (!teamsOps.empty())
+    return *teamsOps.begin();
+  return nullptr;
+}
+
 static void
 initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
                        llvm::OpenMPIRBuilder::TargetKernelDefaultAttrs &attrs,
                        bool isTargetDevice, bool isGPU) {
-  // TODO: Handle constant 'if' clauses.
-
-  Value numThreads, numTeamsLower, numTeamsUpper, threadLimit;
+  Value numThreads, numTeamsLower, numTeamsUpper, threadLimit, teamsIfExpr;
   if (!isTargetDevice) {
     extractHostEvalClauses(targetOp, numThreads, numTeamsLower, numTeamsUpper,
-                           threadLimit);
+                           threadLimit, &teamsIfExpr);
   } else {
     // In the target device, values for these clauses are not passed as
     // host_eval, but instead evaluated prior to entry to the region. This
     // ensures values are mapped and available inside of the target region.
-    if (auto teamsOp = castOrGetParentOfType<omp::TeamsOp>(capturedOp)) {
+    if (auto teamsOp = getTargetTeamsOp(targetOp, capturedOp)) {
       numTeamsLower = teamsOp.getNumTeamsLower();
       // Handle num_teams upper bounds (only first value for now)
       if (!teamsOp.getNumTeamsUpperVars().empty())
         numTeamsUpper = teamsOp.getNumTeams(0);
       if (!teamsOp.getThreadLimitVars().empty())
         threadLimit = teamsOp.getThreadLimit(0);
+      teamsIfExpr = teamsOp.getIfExpr();
     }
 
     if (auto parallelOp = castOrGetParentOfType<omp::ParallelOp>(capturedOp)) {
@@ -10460,10 +10472,14 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
   // Handle clauses impacting the number of teams.
 
   int32_t minTeamsVal = 1, maxTeamsVal = -1;
-  if (castOrGetParentOfType<omp::TeamsOp>(capturedOp)) {
+  if (auto teamsOp = getTargetTeamsOp(targetOp, capturedOp)) {
     // TODO: Use `hostNumTeamsLower` to initialize `minTeamsVal`. For now,
     // match clang and set min and max to the same value.
-    if (numTeamsUpper) {
+    if (!teamsIfExpr)
+      teamsIfExpr = teamsOp.getIfExpr();
+    if (auto ifVal = extractConstInteger(teamsIfExpr); ifVal && *ifVal == 0) {
+      minTeamsVal = maxTeamsVal = 1;
+    } else if (numTeamsUpper) {
       if (auto val = extractConstInteger(numTeamsUpper))
         minTeamsVal = maxTeamsVal = *val;
     } else {
@@ -10555,19 +10571,20 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
 /// This function must be called only when compiling for the host. Also, it will
 /// only provide correct results if it's called after the body of \c targetOp
 /// has been fully generated.
-static void
-initTargetRuntimeAttrs(llvm::IRBuilderBase &builder,
-                       LLVM::ModuleTranslation &moduleTranslation,
-                       omp::TargetOp targetOp, Operation *capturedOp,
-                       llvm::OpenMPIRBuilder::TargetKernelRuntimeAttrs &attrs) {
+static void initTargetRuntimeAttrs(
+    llvm::IRBuilderBase &builder, LLVM::ModuleTranslation &moduleTranslation,
+    omp::TargetOp targetOp, Operation *capturedOp,
+    const llvm::OpenMPIRBuilder::TargetKernelDefaultAttrs &defaultAttrs,
+    llvm::OpenMPIRBuilder::TargetKernelRuntimeAttrs &attrs) {
   omp::LoopNestOp loopOp = castOrGetParentOfType<omp::LoopNestOp>(capturedOp);
   unsigned numLoops = loopOp ? loopOp.getNumLoops() : 0;
 
-  Value numThreads, numTeamsLower, numTeamsUpper, teamsThreadLimit;
+  Value numThreads, numTeamsLower, numTeamsUpper, teamsThreadLimit, teamsIfExpr;
   llvm::SmallVector<Value> lowerBounds(numLoops), upperBounds(numLoops),
       steps(numLoops);
   extractHostEvalClauses(targetOp, numThreads, numTeamsLower, numTeamsUpper,
-                         teamsThreadLimit, &lowerBounds, &upperBounds, &steps);
+                         teamsThreadLimit, &teamsIfExpr, &lowerBounds,
+                         &upperBounds, &steps);
 
   // TODO: Handle constant 'if' clauses.
   if (!targetOp.getThreadLimitVars().empty()) {
@@ -10586,6 +10603,23 @@ initTargetRuntimeAttrs(llvm::IRBuilderBase &builder,
   if (numTeamsUpper)
     attrs.MaxTeams.front() = builder.CreateSExtOrTrunc(
         moduleTranslation.lookupValue(numTeamsUpper), builder.getInt32Ty());
+
+  if (teamsIfExpr) {
+    llvm::Value *ifVal = moduleTranslation.lookupValue(teamsIfExpr);
+    llvm::Value *one = builder.getInt32(1);
+    llvm::Value *numTeamsVal =
+        attrs.MaxTeams.front()
+            ? attrs.MaxTeams.front()
+            : builder.getInt32(defaultAttrs.MaxTeams.front());
+    attrs.MaxTeams.front() = builder.CreateSelect(ifVal, numTeamsVal, one);
+    if (attrs.MinTeams.front() || defaultAttrs.MinTeams.front() > 1) {
+      llvm::Value *minTeamsVal =
+          attrs.MinTeams.front()
+              ? attrs.MinTeams.front()
+              : builder.getInt32(defaultAttrs.MinTeams.front());
+      attrs.MinTeams.front() = builder.CreateSelect(ifVal, minTeamsVal, one);
+    }
+  }
 
   if (teamsThreadLimit)
     attrs.TeamsThreadLimit.front() = builder.CreateSExtOrTrunc(
@@ -11009,7 +11043,7 @@ convertOmpTarget(Operation &opInst, llvm::IRBuilderBase &builder,
   // host.
   if (!isTargetDevice)
     initTargetRuntimeAttrs(builder, moduleTranslation, targetOp,
-                           targetCapturedOp, runtimeAttrs);
+                           targetCapturedOp, defaultAttrs, runtimeAttrs);
 
   // Pass host-evaluated values as parameters to the kernel / host fallback,
   // except if they are constants. In any case, map the MLIR block argument to

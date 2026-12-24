@@ -292,6 +292,9 @@ public:
     if (ops.numTeamsLower)
       vars.push_back(ops.numTeamsLower);
 
+    if (ops.ifExpr)
+      vars.push_back(ops.ifExpr);
+
     for (auto numTeamsUpper : ops.numTeamsUpperVars)
       vars.push_back(numTeamsUpper);
 
@@ -310,7 +313,8 @@ public:
   void bindOperands(llvm::ArrayRef<mlir::BlockArgument> args) {
     assert(args.size() ==
                ops.loopLowerBounds.size() + ops.loopUpperBounds.size() +
-                   ops.loopSteps.size() + (ops.numTeamsLower ? 1 : 0) +
+                   ops.loopSteps.size() + (ops.ifExpr ? 1 : 0) +
+                   (ops.numTeamsLower ? 1 : 0) +
                    ops.numTeamsUpperVars.size() + ops.numThreadsVars.size() +
                    ops.threadLimitVars.size() &&
            "invalid block argument list");
@@ -326,6 +330,9 @@ public:
 
     if (ops.numTeamsLower)
       ops.numTeamsLower = args[argIndex++];
+
+    if (ops.ifExpr)
+      ops.ifExpr = args[argIndex++];
 
     for (size_t i = 0; i < ops.numTeamsUpperVars.size(); ++i)
       ops.numTeamsUpperVars[i] = args[argIndex++];
@@ -381,10 +388,11 @@ public:
   /// \returns whether an update was performed. If not, these clauses were not
   ///          evaluated in the host device.
   bool apply(mlir::omp::TeamsOperands &clauseOps) {
-    if (!ops.numTeamsLower && ops.numTeamsUpperVars.empty() &&
+    if (!ops.ifExpr && !ops.numTeamsLower && ops.numTeamsUpperVars.empty() &&
         ops.threadLimitVars.empty())
       return false;
 
+    clauseOps.ifExpr = ops.ifExpr;
     clauseOps.numTeamsLower = ops.numTeamsLower;
     clauseOps.numTeamsUpperVars = ops.numTeamsUpperVars;
     clauseOps.threadLimitVars = ops.threadLimitVars;
@@ -626,6 +634,7 @@ protected:
       [[fallthrough]];
     case OMPD_target_teams_distribute_parallel_do:
     case OMPD_target_teams_distribute_parallel_do_simd:
+      cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_distribute_parallel_do:
@@ -650,6 +659,7 @@ protected:
       cp.processThreadLimit(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_target_teams:
+      cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       break;
 
@@ -661,6 +671,7 @@ protected:
     case OMPD_target_teams_distribute_simd:
       cp.processCollapse(loc, eval, hostEvalInfo.ops, hostEvalInfo.ops,
                          hostEvalInfo.iv);
+      cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       return {};
 
@@ -668,6 +679,7 @@ protected:
       cp.processThreadLimit(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_target_teams_loop:
+      cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_loop:
@@ -679,6 +691,7 @@ protected:
       cp.processThreadLimit(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_target_teams_workdistribute:
+      cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       break;
 
@@ -2846,10 +2859,9 @@ static void genTeamsClauses(lower::AbstractConverter &converter,
   // TODO: Only evaluate it here if it's not host-evaluated, like num_teams and
   // thread_limit.
   cp.processDynGroupprivate(stmtCtx, clauseOps);
-  cp.processIf(llvm::omp::Directive::OMPD_teams, clauseOps);
-
   HostEvalInfo *hostEvalInfo = getHostEvalInfoStackTop(converter);
   if (!hostEvalInfo || !hostEvalInfo->apply(clauseOps)) {
+    cp.processIf(llvm::omp::Directive::OMPD_teams, clauseOps);
     cp.processNumTeams(stmtCtx, clauseOps);
     cp.processThreadLimit(stmtCtx, clauseOps);
   }
