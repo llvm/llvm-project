@@ -22,6 +22,7 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/SCF/Transforms/Patterns.h"
+#include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Dialect/Vector/Transforms/LoweringPatterns.h"
@@ -1919,7 +1920,15 @@ public:
         dstTy.getElementTypeBitWidth() < 8)
       return failure();
 
-    auto isMover = [](Operation *def) {
+    auto isPoison = [](Value v) {
+      return isa_and_present<ub::PoisonOp>(v.getDefiningOp());
+    };
+    auto isMover = [&](Operation *def) {
+      // A shuffle with a single source (the second operand is the first one
+      // or a poison) is also a mover: it works as a plain extract. Vector
+      // linearization produces such shuffles from extract_strided_slice ops.
+      if (auto shuffle = dyn_cast<vector::ShuffleOp>(def))
+        return shuffle.getV1() == shuffle.getV2() || isPoison(shuffle.getV2());
       return isa<vector::ShapeCastOp, vector::ExtractStridedSliceOp,
                  vector::ExtractOp, vector::BroadcastOp, vector::TransposeOp>(
           def);
@@ -1976,6 +1985,20 @@ public:
         rewriter, shuffle.getLoc(), wideTy, wide, shuffle.getMode());
     IRMapping mapping;
     mapping.map(shuffle.getResult(), result);
+    // Extra processing for 'vector.shuffle' ops with a poison operand: the
+    // cloned shuffle needs both operands in i8, so map each i4 poison to a new
+    // i8 one. It is created next to the lane shuffle, which dominates every
+    // mover.
+    for (Operation *mover : movers) {
+      for (Value operand : mover->getOperands()) {
+        if (mapping.contains(operand) || !isPoison(operand))
+          continue;
+        auto operandTy = cast<VectorType>(operand.getType());
+        mapping.map(operand, ub::PoisonOp::create(
+                                 rewriter, shuffle.getLoc(),
+                                 operandTy.clone(rewriter.getI8Type())));
+      }
+    }
     for (Operation *mover : llvm::reverse(movers)) {
       rewriter.setInsertionPoint(mover);
       Operation *clone = rewriter.clone(*mover, mapping);
