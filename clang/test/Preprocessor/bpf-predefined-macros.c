@@ -95,6 +95,9 @@ int ab;
 #ifdef __BPF_FEATURE_ENUM_PRESERVE_ACCESS_INDEX
 int ac;
 #endif
+#ifdef __BPF_FEATURE_PSO_CORE
+int ad;
+#endif
 
 // CHECK: int b;
 // CHECK: int c;
@@ -178,8 +181,16 @@ int ac;
 // CPU_V4: int ac;
 // CPU_V5: int ac;
 
+// CPU_V1: int ad;
+// CPU_V2: int ad;
+// CPU_V3: int ad;
+// CPU_V4: int ad;
+// CPU_V5: int ad;
+
 // CPU_GENERIC: int g;
 // CPU_GENERIC: int ac;
+// CPU_GENERIC: int ad;
 
 // CPU_PROBE: int f;
 // CPU_PROBE: int ac;
+// CPU_PROBE: int ad;
