@@ -206,6 +206,72 @@ class TestFrameVarDILCast(TestBase):
         self.expect_var_path("(ns::Foo*)ns_inner_foo_ptr_", type="ns::Foo *")
         self.expect_var_path("(ns::inner::Foo*)ns_foo_ptr_", type="ns::inner::Foo *")
 
+        # A cast between a base and a derived class adjusts the pointer.
+        frame = thread.GetFrameAtIndex(0)
+
+        def address(expr):
+            value = frame.GetValueForVariablePath(expr)
+            self.assertSuccess(value.GetError(), expr)
+            return value.GetValueAsUnsigned()
+
+        self.assertEqual(address("(BaseB *)derived_ptr"), address("base_b_ptr"))
+        self.assertEqual(address("(Derived *)base_b_ptr"), address("derived_ptr"))
+        self.assertEqual(address("(BaseA *)base_b_ptr"), address("base_b_ptr"))
+        self.assertEqual(address("(BaseB *)derived_null"), 0)
+        self.assertEqual(address("(Derived *)base_b_null"), 0)
+        self.assertEqual(address("(BaseB *)(Derived *)0"), 0)
+        self.expect_var_path("((BaseB *)&derived)->b", value="2")
+        self.expect_var_path("((Derived *)base_b_ptr)->d", value="3")
+        self.expect_var_path("((BaseB *)derived_arr)->b", value="2")
+        self.expect_var_path("((BaseB *)more_derived_ptr)->b", value="2")
+        self.expect_var_path("((MoreDerived *)(BaseB *)more_derived_ptr)->e", value="4")
+        self.expect(
+            "frame variable '(VirtualBase *)virtual_derived_ptr'",
+            error=True,
+            substrs=[
+                "unsupported cast from 'VirtualDerived *' to 'VirtualBase *' via "
+                "virtual base 'VirtualBase'"
+            ],
+        )
+        self.expect(
+            "frame variable '(VirtualDerived *)virtual_base_ptr'",
+            error=True,
+            substrs=[
+                "cannot cast 'VirtualBase *' to 'VirtualDerived *' via virtual "
+                "base 'VirtualBase'"
+            ],
+        )
+        self.expect(
+            "frame variable '(BaseB *)diamond_ptr'",
+            error=True,
+            substrs=[
+                "ambiguous conversion from derived class 'Diamond' to base class "
+                "'BaseB'"
+            ],
+        )
+        self.expect(
+            "frame variable '(Diamond *)base_b_ptr'",
+            error=True,
+            substrs=["ambiguous cast from base 'BaseB' to derived 'Diamond'"],
+        )
+        self.expect(
+            "frame variable '(BaseB *)(Diamond *)0'",
+            error=True,
+            substrs=[
+                "ambiguous conversion from derived class 'Diamond' to base class "
+                "'BaseB'"
+            ],
+        )
+        self.expect(
+            "frame variable '(VirtualDerived *)(VirtualBase *)0'",
+            error=True,
+            substrs=[
+                "cannot cast 'VirtualBase *' to 'VirtualDerived *' via virtual "
+                "base 'VirtualBase'"
+            ],
+        )
+        self.assertEqual(address("(BaseBMP)derived_mp"), address("base_mp"))
+
         self.expect_var_path("*(int*)(void*)ap", type="int", value="1")
 
         self.expect(

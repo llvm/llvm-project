@@ -26,6 +26,34 @@ bool myGlobalName = true;
 enum UnscopedEnum { kZero, kOne, kTwo };
 enum UnscopedEnumInt8 : int8_t { kMinusOne8 = -1, kZero8, kOne8 };
 
+struct BaseA {
+  int a = 1;
+};
+struct BaseB {
+  int b = 2;
+};
+struct Derived : BaseA, BaseB {
+  int d = 3;
+};
+struct MoreDerived : Derived {
+  int e = 4;
+};
+struct VirtualBase {
+  int vb = 5;
+};
+struct VirtualDerived : virtual VirtualBase {
+  int vd = 6;
+};
+struct Left : BaseB {};
+struct Right : BaseB {};
+struct Diamond : Left, Right {};
+struct Holder {
+  BaseB b_member;
+  Derived d_member;
+};
+using BaseBMP = BaseB Holder::*;
+using DerivedMP = Derived Holder::*;
+
 int main(int argc, char **argv) {
   int a = 1;
   int *ap = &a;
@@ -87,6 +115,22 @@ int main(int argc, char **argv) {
 
   auto enum_one = UnscopedEnum::kOne;
   auto enum_one8 = UnscopedEnumInt8::kOne8;
+
+  Derived derived;
+  Derived *derived_ptr = &derived;
+  BaseB *base_b_ptr = &derived;
+  Derived *derived_null = nullptr;
+  BaseB *base_b_null = nullptr;
+  Derived derived_arr[2];
+  MoreDerived more_derived;
+  MoreDerived *more_derived_ptr = &more_derived;
+  VirtualDerived virtual_derived;
+  VirtualDerived *virtual_derived_ptr = &virtual_derived;
+  VirtualBase *virtual_base_ptr = &virtual_derived;
+  Diamond diamond;
+  Diamond *diamond_ptr = &diamond;
+  DerivedMP derived_mp = &Holder::d_member;
+  BaseBMP base_mp = (BaseBMP)derived_mp;
 
   return 0; // Set a breakpoint here
 }
