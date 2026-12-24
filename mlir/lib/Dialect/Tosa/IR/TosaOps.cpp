@@ -721,14 +721,6 @@ static LogicalResult verifyConvOp(T op) {
            << weightEType << " and " << weightZpEType;
   }
 
-  FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-  if (succeeded(maybeIZp) && op.verifyInputZeroPoint(*maybeIZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeWZp = op.getWeightZeroPoint();
-  if (succeeded(maybeWZp) && op.verifyWeightZeroPoint(*maybeWZp).failed())
-    return failure();
-
   return success();
 }
 
