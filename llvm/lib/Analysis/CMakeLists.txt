@@ -190,7 +190,6 @@ add_llvm_component_library(LLVMAnalysis
   AnalysisOptionsTableGen
   analysis_gen
   intrinsics_gen
-  llvm_enums_gen
   ${MLDeps}
 
   LINK_LIBS

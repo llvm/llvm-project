@@ -647,7 +647,7 @@ def TMAStoreModeAttr : EnumAttr<NVVM_Dialect, TMAStoreMode, "tma_store_mode">;
 
 // List of Reduction Ops supported with TMA Store
 defvar TMAReduxKindCases =
-    !foreach(op, NVVMTMAReductionOps,
+    !foreach(op, TMAReductionOp.Cases,
              I32EnumAttrCase<op.Name, op.Value, op.AsmName>);
 
 def TMAReduxKind : I32EnumAttr<"TMAReduxKind", "NVVM TMA redux kind",

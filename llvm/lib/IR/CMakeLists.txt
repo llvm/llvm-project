@@ -106,7 +106,6 @@ add_llvm_component_library(LLVMCore
   IROptionsTableGen
   analysis_gen
   intrinsics_gen
-  llvm_enums_gen
 
   LINK_COMPONENTS
   BinaryFormat

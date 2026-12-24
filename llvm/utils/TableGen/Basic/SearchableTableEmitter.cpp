@@ -13,8 +13,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "Basic/CodeGenIntrinsics.h"
-#include "Common/CodeGenTarget.h"
+#include "SearchableTableEmitter.h"
+#include "CodeGenIntrinsics.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
@@ -24,6 +24,7 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -110,13 +111,16 @@ struct GenericTable {
 
 class SearchableTableEmitter {
   const RecordKeeper &Records;
-  std::unique_ptr<CodeGenTarget> Target;
+  function_ref<unsigned(const Record *)> GetInstrValue;
+  std::optional<CodeGenIntrinsicMap> Intrinsics;
   std::vector<std::unique_ptr<GenericEnum>> Enums;
   DenseMap<const Record *, GenericEnum *> EnumMap;
   std::set<std::string> PreprocessorGuards;
 
 public:
-  explicit SearchableTableEmitter(const RecordKeeper &R) : Records(R) {}
+  SearchableTableEmitter(const RecordKeeper &R,
+                         function_ref<unsigned(const Record *)> GetInstrValue)
+      : Records(R), GetInstrValue(GetInstrValue) {}
 
   void run(raw_ostream &OS);
 
@@ -157,19 +161,11 @@ private:
                              "'; expected: bit, bits, string, or code");
   }
 
-  // Representation of a key value in index tables and lookup functions, where
-  // enum keys are stored and passed as unsigned.
-  std::string searchableRepresentation(SMLoc Loc, const GenericField &Field,
-                                       const Init *I) {
-    std::string Repr = primaryRepresentation(Loc, Field, I);
-    if (Field.Enum && Field.Enum->Scoped)
-      return "static_cast<unsigned>(" + Repr + ")";
-    return Repr;
-  }
-
   const CodeGenIntrinsic &getIntrinsic(const Init *I) {
     const Record *Def = cast<DefInit>(I)->getDef();
-    return Target->getIntrinsic(Def);
+    if (!Intrinsics)
+      Intrinsics.emplace(Records);
+    return (*Intrinsics)[Def];
   }
 
   bool compareBy(const Record *LHS, const Record *RHS,
@@ -242,7 +238,7 @@ int64_t SearchableTableEmitter::getNumericKey(const SearchIndex &Index,
   // we check for IsInstruction before Enum-- these fields are not exclusive.
   if (Field.IsInstruction) {
     const Record *TheDef = Rec->getValueAsDef(Field.Name);
-    return Target->getInstrIntValue(TheDef);
+    return GetInstrValue(TheDef);
   }
   if (Field.Enum) {
     const Record *EnumEntry = Rec->getValueAsDef(Field.Name);
@@ -346,10 +342,7 @@ void SearchableTableEmitter::emitGenericEnum(const GenericEnum &Enum,
                                              raw_ostream &OS) {
   emitIfdef((Twine("GET_") + Enum.PreprocessorGuard + "_DECL").str(), OS);
 
-  OS << "enum ";
-  if (Enum.Scoped)
-    OS << "class ";
-  OS << Enum.Name;
+  OS << "enum " << (Enum.Scoped ? "class " : "") << Enum.Name;
   if (!Enum.UnderlyingType.empty())
     OS << " : " << Enum.UnderlyingType;
   OS << " {\n";
@@ -410,7 +403,7 @@ void SearchableTableEmitter::emitLookupFunction(const GenericTable &Table,
       ListSeparator LS;
       for (const auto &Field : Index.Fields) {
         const Init *Value = EntryRec->getValueInit(Field.Name);
-        std::string Repr = searchableRepresentation(Index.Loc, Field, Value);
+        std::string Repr = primaryRepresentation(Index.Loc, Field, Value);
         if (isa<StringRecTy>(Field.RecType)) {
           // TODO: if most strings are lower-case already, we can save space by
           // converting all strings to lower case instead. If strings are not
@@ -452,9 +445,9 @@ void SearchableTableEmitter::emitLookupFunction(const GenericTable &Table,
 
   if (Index.EarlyOut || IsContiguous) {
     const GenericField &Field = Index.Fields[0];
-    std::string FirstRepr = searchableRepresentation(
+    std::string FirstRepr = primaryRepresentation(
         Index.Loc, Field, IndexRows[0]->getValueInit(Field.Name));
-    std::string LastRepr = searchableRepresentation(
+    std::string LastRepr = primaryRepresentation(
         Index.Loc, Field, IndexRows.back()->getValueInit(Field.Name));
     std::string TS =
         searchableFieldType(Table, Index, Field, TypeInStaticStruct);
@@ -568,8 +561,6 @@ void SearchableTableEmitter::emitLookupFunction(const GenericTable &Table,
       OS << " ||\n      Key." << Field.Name << " != ";
       if (isa<StringRecTy>(Field.RecType))
         OS << Table.Name << "Strings[Idx->" << Field.Name << "]";
-      else if (IsPrimary && Field.Enum && Field.Enum->Scoped)
-        OS << "static_cast<unsigned>(Idx->" << Field.Name << ")";
       else
         OS << "Idx->" << Field.Name;
     }
@@ -763,6 +754,13 @@ std::unique_ptr<SearchIndex> SearchableTableEmitter::parseSearchIndex(
           Twine("In table '") + Table.Name +
               "', 'PrimaryKey' or 'Key' refers to nonexistent field '" +
               FieldName + "'");
+    if (Field->IsInstruction && !GetInstrValue)
+      PrintFatalError(KeyRecVal, "searching by instruction requires "
+                                 "llvm-tblgen");
+    if (Field->Enum && Field->Enum->Scoped)
+      PrintFatalError(KeyRecVal, Twine("key field '") + FieldName +
+                                     "' has a scoped enum type, which is not "
+                                     "supported");
 
     Index->Fields.push_back(*Field);
   }
@@ -890,11 +888,6 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
   // Emit tables in a deterministic order to avoid needless rebuilds.
   SmallVector<std::unique_ptr<GenericTable>, 4> Tables;
   DenseMap<const Record *, GenericTable *> TableMap;
-  bool NeedsTarget =
-      !Records.getAllDerivedDefinitionsIfDefined("Instruction").empty() ||
-      !Records.getAllDerivedDefinitionsIfDefined("Intrinsic").empty();
-  if (NeedsTarget)
-    Target = std::make_unique<CodeGenTarget>(Records);
 
   // Collect all definitions first.
   for (const auto *EnumRec : Records.getAllDerivedDefinitions("GenericEnum")) {
@@ -909,7 +902,6 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
     auto Enum = std::make_unique<GenericEnum>();
     Enum->Name = EnumRec->getName().str();
     Enum->PreprocessorGuard = EnumRec->getName().str();
-    Enum->Scoped = EnumRec->getValueAsBit("Scoped");
 
     StringRef FilterClass = EnumRec->getValueAsString("FilterClass");
     Enum->Class = Records.getClass(FilterClass);
@@ -920,6 +912,7 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
 
     if (!EnumRec->isValueUnset("UnderlyingType"))
       Enum->UnderlyingType = EnumRec->getValueAsString("UnderlyingType");
+    Enum->Scoped = EnumRec->getValueAsBit("Scoped");
 
     collectEnumEntries(*Enum, NameField, ValueField,
                        Records.getAllDerivedDefinitions(FilterClass));
@@ -1090,5 +1083,8 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
     OS << "#undef " << Guard << "\n";
 }
 
-static TableGen::Emitter::OptClass<SearchableTableEmitter>
-    X("gen-searchable-tables", "Generate generic binary-searchable table");
+void llvm::emitSearchableTables(
+    const RecordKeeper &Records, raw_ostream &OS,
+    function_ref<unsigned(const Record *)> GetInstrValue) {
+  SearchableTableEmitter(Records, GetInstrValue).run(OS);
+}

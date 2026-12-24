@@ -27,6 +27,9 @@
 //
 //===----------------------------------------------------------------------===//
 
+#ifndef LLVM_TABLEGEN_SEARCHABLETABLE_TD
+#define LLVM_TABLEGEN_SEARCHABLETABLE_TD
+
 // Define a record derived from this class to generate a generic enum.
 //
 // The name of the record is used as the type name of the C++ enum.
@@ -164,3 +167,5 @@ class SearchableTable {
   string EnumNameField = "Name";
   string EnumValueField;
 }
+
+#endif // LLVM_TABLEGEN_SEARCHABLETABLE_TD

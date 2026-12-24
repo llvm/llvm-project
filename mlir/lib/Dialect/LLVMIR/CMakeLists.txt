@@ -105,7 +105,6 @@ add_mlir_dialect_library(MLIRNVVMDialect
   MLIRBasicPtxBuilderInterfaceIncGen
   MLIRNVVMRequiresSMTraitsIncGen
   intrinsics_gen
-  llvm_enums_gen
 
   LINK_COMPONENTS
   AsmParser

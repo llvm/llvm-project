@@ -22,6 +22,7 @@ add_llvm_library(LLVMTableGenBasic OBJECT EXCLUDE_FROM_ALL DISABLE_LLVM_LINK_LLV
   RuntimeLibcallsEmitter.cpp
   RuntimeLibcalls.cpp
   SDNodeProperties.cpp
+  SearchableTableEmitter.cpp
   TableGen.cpp
   TargetFeaturesEmitter.cpp
   TargetLibraryInfoEmitter.cpp

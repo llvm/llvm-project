@@ -34,12 +34,10 @@ struct TMAReductionOpInfo {
   uint64_t Value;
   StringTable::Offset AsmName;
 };
-} // namespace
 
-namespace llvm::nvvm {
 #define GET_TMAReductionOpTable_IMPL
 #include "llvm/IR/NVVMEnums.inc"
-} // namespace llvm::nvvm
+} // namespace
 
 StringRef nvvm::getTMAReductionOpName(TMAReductionOp Op) {
   const auto *Info = lookupTMAReductionOp(static_cast<uint64_t>(Op));

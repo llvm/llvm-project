@@ -1,5 +1,6 @@
 // RUN: llvm-tblgen -gen-searchable-tables -I %p/../../include %s | FileCheck %s
 // RUN: not llvm-tblgen -gen-searchable-tables -I %p/../../include -DERROR1 %s 2>&1 | FileCheck --check-prefix=ERROR1 %s
+// RUN: not llvm-tblgen -gen-searchable-tables -I %p/../../include -DERROR_SCOPED_KEY %s 2>&1 | FileCheck --check-prefix=ERROR-SCOPED-KEY %s
 
 include "llvm/TableGen/SearchableTable.td"
 
@@ -127,29 +128,15 @@ def ScopedTable : GenericTable {
   let FilterClass = "ScopedEntry";
   let Fields = ["Kind"];
   string TypeOf_Kind = "ScopedValues";
-  let PrimaryKey = ["Kind"];
-  let PrimaryKeyName = "lookupScopedTableByKind";
 }
 
+#ifdef ERROR_SCOPED_KEY
 def lookupScopedEntryByKind : SearchIndex {
   let Table = ScopedTable;
+  // ERROR-SCOPED-KEY: [[@LINE+1]]:7: error: key field 'Kind' has a scoped enum type, which is not supported
   let Key = ["Kind"];
 }
-
-// Exercise binary search as well as the contiguous lookup above.
-class ScopedSparseEntry<ScopedValue kind> {
-  ScopedValue Kind = kind;
-}
-def : ScopedSparseEntry<ScopedFoo>;
-def : ScopedSparseEntry<ScopedBaz>;
-
-def ScopedSparseTable : GenericTable {
-  let FilterClass = "ScopedSparseEntry";
-  let Fields = ["Kind"];
-  string TypeOf_Kind = "ScopedValues";
-  let PrimaryKey = ["Kind"];
-  let PrimaryKeyName = "lookupScopedSparseTableByKind";
-}
+#endif // ERROR_SCOPED_KEY
 
 def BTable : GenericTable {
   let FilterClass = "BEntry";
@@ -380,32 +367,7 @@ def lookupGTableByVal : SearchIndex {
   let Key = ["Val"];
 }
 
-// Scoped enum tables are emitted after GTable (tables are sorted by name).
-
-// CHECK-LABEL: GET_ScopedSparseTable_IMPL
-// CHECK: constexpr ScopedSparseEntry ScopedSparseTable[] = {
-// CHECK:   { ScopedValues::ScopedFoo },
-// CHECK:   { ScopedValues::ScopedBaz },
-// CHECK: const ScopedSparseEntry *lookupScopedSparseTableByKind(unsigned Kind) {
-// CHECK:   auto Idx = std::lower_bound(Table.begin(), Table.end(), Key, Comp());
-// CHECK:   if (Idx == Table.end() ||
-// CHECK-NEXT:      Key.Kind != static_cast<unsigned>(Idx->Kind))
-// CHECK-NEXT:    return nullptr;
-
-// CHECK-LABEL: GET_ScopedTable_DECL
-// CHECK: const ScopedEntry *lookupScopedTableByKind(unsigned Kind);
-// CHECK: const ScopedEntry *lookupScopedEntryByKind(unsigned Kind);
-
 // CHECK-LABEL: GET_ScopedTable_IMPL
 // CHECK: constexpr ScopedEntry ScopedTable[] = {
 // CHECK:   { ScopedValues::ScopedFoo },
 // CHECK:   { ScopedValues::ScopedBar },
-
-// CHECK: const ScopedEntry *lookupScopedTableByKind(unsigned Kind) {
-// CHECK:   if ((unsigned)Kind != std::clamp<unsigned>(Kind, static_cast<unsigned>(ScopedValues::ScopedFoo), static_cast<unsigned>(ScopedValues::ScopedBar)))
-// CHECK:   size_t Idx = Kind - static_cast<unsigned>(ScopedValues::ScopedFoo);
-
-// CHECK: const ScopedEntry *lookupScopedEntryByKind(unsigned Kind) {
-// CHECK: Index[] = {
-// CHECK:   { static_cast<unsigned>(ScopedValues::ScopedFoo), 0 },
-// CHECK:   { static_cast<unsigned>(ScopedValues::ScopedBar), 1 },
