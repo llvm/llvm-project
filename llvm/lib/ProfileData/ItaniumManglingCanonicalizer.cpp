@@ -85,12 +85,54 @@ class FoldingNodeAllocator {
 
   BumpPtrAllocator RawAlloc;
   llvm::FoldingSet<NodeHeader> Nodes;
+  // Intern NameType nodes directly in a DenseMap (with cheap length/first-byte
+  // reject masks for lookup()) to avoid FoldingSetNodeID::AddString copies and
+  // FoldingSet probing on every identifier during remapper scans.
+  llvm::DenseMap<StringRef, Node *> NameTypeNodes;
+  uint64_t NameTypeLenMask = 0;
+  uint64_t NameTypeFirstMask = 0;
+  bool HasEmptyNameType = false;
+
+  std::pair<Node *, bool> getOrCreateNameType(bool CreateNewNodes,
+                                              std::string_view Name) {
+    StringRef Key(Name.data(), Name.size());
+    size_t L = Key.size();
+    if (!CreateNewNodes) {
+      if (!(NameTypeLenMask & (1ULL << (L & 63))))
+        return {nullptr, true};
+      if (L == 0 ? !HasEmptyNameType
+                 : !(NameTypeFirstMask &
+                     (1ULL << (static_cast<uint8_t>(Key[0]) & 63))))
+        return {nullptr, true};
+      auto It = NameTypeNodes.find(Key);
+      if (It == NameTypeNodes.end())
+        return {nullptr, true};
+      return {It->second, false};
+    }
+    auto [It, Inserted] = NameTypeNodes.try_emplace(Key, nullptr);
+    if (!Inserted)
+      return {It->second, false};
+    using NT = itanium_demangle::NameType;
+    NT *Result = new (RawAlloc.Allocate(sizeof(NT), alignof(NT))) NT(Name);
+    It->second = Result;
+    NameTypeLenMask |= 1ULL << (L & 63);
+    if (L == 0)
+      HasEmptyNameType = true;
+    else
+      NameTypeFirstMask |= 1ULL << (static_cast<uint8_t>(Key[0]) & 63);
+    return {Result, true};
+  }
 
 public:
   void reset() {}
 
+  size_t getNumNodes() const { return Nodes.size() + NameTypeNodes.size(); }
+
   template <typename T, typename... Args>
   std::pair<Node *, bool> getOrCreateNode(bool CreateNewNodes, Args &&... As) {
+    if constexpr (std::is_same_v<T, itanium_demangle::NameType>)
+      return getOrCreateNameType(CreateNewNodes, std::forward<Args>(As)...);
+
     // FIXME: Don't canonicalize forward template references for now, because
     // they contain state (the resolved template node) that's not known at their
     // point of creation.
@@ -301,4 +343,8 @@ ItaniumManglingCanonicalizer::canonicalize(StringRef Mangling) {
 ItaniumManglingCanonicalizer::Key
 ItaniumManglingCanonicalizer::lookup(StringRef Mangling) {
   return parseMaybeMangledName(P->Demangler, Mangling, false);
+}
+
+size_t ItaniumManglingCanonicalizer::getNumNodes() const {
+  return P->Demangler.ASTAllocator.getNumNodes();
 }

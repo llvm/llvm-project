@@ -125,6 +125,9 @@ public:
     return Canonicalizer.lookup(FunctionName);
   }
 
+  /// Return the number of interned canonical AST nodes.
+  size_t getNumNodes() const { return Canonicalizer.getNumNodes(); }
+
 private:
   ItaniumManglingCanonicalizer Canonicalizer;
 };

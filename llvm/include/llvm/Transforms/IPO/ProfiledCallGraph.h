@@ -27,7 +27,9 @@ struct ProfiledCallGraphEdge {
       : Source(Source), Target(Target), Weight(Weight) {}
   ProfiledCallGraphNode *Source;
   ProfiledCallGraphNode *Target;
-  uint64_t Weight;
+  // Mutable because Weight does not participate in ProfiledCallGraphEdgeComparer,
+  // allowing in-place accumulation inside std::set without erase+reinsert.
+  mutable uint64_t Weight;
 
   // The call destination is the only important data here,
   // allow to transparently unwrap into it.
@@ -92,6 +94,7 @@ public:
       ContextTrieNode *Caller = Queue.front();
       Queue.pop();
       FunctionSamples *CallerSamples = Caller->getFunctionSamples();
+      ProfiledCallGraphNode *CallerNode = nullptr;
 
       // Add calls for context.
       // Note that callsite target samples are completely ignored since they can
@@ -101,7 +104,8 @@ public:
       // context-based one, which may in turn block context-based inlining.
       for (auto &Child : Caller->getAllChildContext()) {
         ContextTrieNode *Callee = &Child.second;
-        addProfiledFunction(Callee->getFuncName());
+        ProfiledCallGraphNode *CalleeNode =
+            addProfiledFunction(Callee->getFuncName());
         Queue.push(Callee);
 
         // Fetch edge weight from the profile.
@@ -121,7 +125,9 @@ public:
           Weight = std::max(CallsiteCount, CalleeEntryCount);
         }
 
-        addProfiledCall(Caller->getFuncName(), Callee->getFuncName(), Weight);
+        if (!CallerNode)
+          CallerNode = addProfiledFunction(Caller->getFuncName());
+        addProfiledCall(CallerNode, CalleeNode, Weight);
       }
     }
 
@@ -134,7 +140,7 @@ public:
   iterator end() { return Root.Edges.end(); }
   ProfiledCallGraphNode *getEntryNode() { return &Root; }
   
-  void addProfiledFunction(FunctionId Name) {
+  ProfiledCallGraphNode *addProfiledFunction(FunctionId Name) {
     auto [It, Inserted] = ProfiledFunctions.try_emplace(Name);
     if (Inserted) {
       // Link to synthetic root to make sure every node is reachable
@@ -145,43 +151,40 @@ public:
       It->second = &Node;
       Root.Edges.emplace(&Root, It->second, 0);
     }
+    return It->second;
   }
 
 private:
-  void addProfiledCall(FunctionId CallerName, FunctionId CalleeName,
-                       uint64_t Weight = 0) {
-    auto CalleeIt = ProfiledFunctions.find(CalleeName);
-    if (CalleeIt == ProfiledFunctions.end())
-      return;
-    auto CallerIt = ProfiledFunctions.find(CallerName);
-    assert(CallerIt != ProfiledFunctions.end());
-    ProfiledCallGraphEdge Edge(CallerIt->second, CalleeIt->second, Weight);
-    auto &Edges = CallerIt->second->Edges;
-    auto [EdgeIt, Inserted] = Edges.insert(Edge);
-    if (!Inserted) {
-      // Accumulate weight to the existing edge.
-      Edge.Weight += EdgeIt->Weight;
-      Edges.erase(EdgeIt);
-      Edges.insert(Edge);
-    }
+  void addProfiledCall(ProfiledCallGraphNode *Caller,
+                       ProfiledCallGraphNode *Callee, uint64_t Weight = 0) {
+    auto [EdgeIt, Inserted] = Caller->Edges.emplace(Caller, Callee, Weight);
+    if (!Inserted)
+      EdgeIt->Weight += Weight;
   }
 
-  void addProfiledCalls(const FunctionSamples &Samples) {
-    addProfiledFunction(Samples.getFunction());
+  void addProfiledCalls(const FunctionSamples &Samples,
+                        ProfiledCallGraphNode *Caller = nullptr) {
+    if (!Caller)
+      Caller = addProfiledFunction(Samples.getFunction());
 
     for (const auto &Sample : Samples.getBodySamples()) {
       for (const auto &[Target, Frequency] : Sample.second.getCallTargets()) {
-        addProfiledFunction(Target);
-        addProfiledCall(Samples.getFunction(), Target, Frequency);
+        ProfiledCallGraphNode *Callee = addProfiledFunction(Target);
+        addProfiledCall(Caller, Callee, Frequency);
       }
     }
 
     for (const auto &CallsiteSamples : Samples.getCallsiteSamples()) {
       for (const auto &InlinedSamples : CallsiteSamples.second) {
-        addProfiledFunction(InlinedSamples.first);
-        addProfiledCall(Samples.getFunction(), InlinedSamples.first,
+        ProfiledCallGraphNode *Callee =
+            addProfiledFunction(InlinedSamples.first);
+        addProfiledCall(Caller, Callee,
                         InlinedSamples.second.getHeadSamplesEstimate());
-        addProfiledCalls(InlinedSamples.second);
+        ProfiledCallGraphNode *NextCaller =
+            InlinedSamples.second.getFunction() == InlinedSamples.first
+                ? Callee
+                : nullptr;
+        addProfiledCalls(InlinedSamples.second, NextCaller);
       }
     }
   }
@@ -192,8 +195,8 @@ private:
     if (!Threshold)
       return;
 
-    for (auto &Node : ProfiledFunctions) {
-      auto &Edges = Node.second->Edges;
+    for (auto &Node : ProfiledCallGraphNodeList) {
+      auto &Edges = Node.Edges;
       auto I = Edges.begin();
       while (I != Edges.end()) {
         if (I->Weight <= Threshold)
@@ -207,8 +210,7 @@ private:
   ProfiledCallGraphNode Root;
   // backing buffer for ProfiledCallGraphNodes.
   std::list<ProfiledCallGraphNode> ProfiledCallGraphNodeList;
-  HashKeyMap<llvm::DenseMap, FunctionId, ProfiledCallGraphNode*>
-      ProfiledFunctions;
+  llvm::DenseMap<FunctionId, ProfiledCallGraphNode *> ProfiledFunctions;
 };
 
 } // end namespace sampleprof
