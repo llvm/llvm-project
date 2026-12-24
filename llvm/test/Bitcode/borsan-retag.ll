@@ -1,7 +1,7 @@
 ; RUN: llvm-as < %s | llvm-dis | FileCheck %s
 
-@im_layout = external global [2 x i64]
-@pin_layout = external global [2 x i64]
+@im_layout = external global [16 x i8]
+@pin_layout = external global [16 x i8]
 
 ; CHECK-LABEL: define ptr @test_retag_reg(ptr %p) {
 ; CHECK-NEXT: %r = call ptr @llvm.borsan.retag.reg(ptr %p, i64 8, i8 11, ptr @im_layout, ptr @pin_layout)

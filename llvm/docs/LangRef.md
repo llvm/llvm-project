@@ -28864,11 +28864,22 @@ if possible.
 
 ### BorrowSanitizer Intrinsics
 
-The BorrowSanitizer (`BorSan`) intrinsics are experimental markers emitted by
-frontends (such as `rustc`) to convey aliasing retag operations through
-middle-end passes until BorrowSanitizer instrumentation runs.
+BorrowSanitizer (BorSan) detects violations of Rust's aliasing rules at run
+time. It tracks the *provenance* of each pointer, which identifies an allocation
+and a *permission* to access it. A *retag* creates a new permission, and gives
+the retagged pointer new provenance that identifies it. Frontends call these
+intrinsics wherever the source language requires a retag, for example when a
+reference is created or passed to a function.
 
-(llvm.borsan.retag.reg)=
+The BorrowSanitizer pass lowers these intrinsics. In functions that it
+instruments, it replaces each call with a call to the BorrowSanitizer runtime.
+In all other functions, it removes the call and replaces any result with the
+original pointer. Code generation does not support these intrinsics, so the pass
+must run on every module that contains them.
+
+These intrinsics only support pointers in address space 0.
+
+(int_borsan_retag_reg)=
 
 #### '`llvm.borsan.retag.reg`' Intrinsic
 
@@ -28882,38 +28893,52 @@ declare ptr @llvm.borsan.retag.reg(ptr %ptr, i64 immarg %size,
 
 ##### Overview:
 
-The '`llvm.borsan.retag.reg`' intrinsic retags an address-space-0 pointer value
-in an SSA register and returns an alias carrying updated BorrowSanitizer
-provenance.
+The '`llvm.borsan.retag.reg`' intrinsic retags a pointer value. It returns a
+pointer with the same address but new BorrowSanitizer provenance.
 
 ##### Arguments:
 
-* `ptr`: The address-space-0 pointer value being retagged.
-* `size`: An immediate `i64` (`immarg`) giving the size in bytes of the pointee
-  region covered by the retag.
-* `perms`: An immediate `i8` (`immarg`) bitfield encoding BorrowSanitizer
-  permission and retag flags (such as mutable/shared borrow kind and
-  function-entry protector state).
-* `im_layout_ptr`: A constant pointer to a static layout table describing
-  interior-mutable byte ranges within the pointee, or `null` if none.
-* `pin_layout_ptr`: A constant pointer to a static layout table describing
-  pinned byte ranges within the pointee, or `null` if none.
+* `ptr`: The pointer to retag.
+
+* `size`: The size of the pointee in bytes. If the full size is not known at
+  compile time, this is the size of the part that is known, which may be 0.
+
+* `perms`: A combination of the following flags. All other bits are reserved and
+  must be 0.
+
+  * `1`: The retag happens on function entry, and the new permission is
+    *protected* until the function containing the call returns. Invalidating a
+    protected permission is an error, even if the pointer is not used again.
+  * `2`: The pointer is a mutable reference or an owning pointer (`&mut T` or
+    `Box<T>` in Rust).
+  * `4`: The pointer is an owning pointer (`Box<T>` in Rust). Flag `2` must also
+    be set.
+  * `8`: No part of the pointee is interior mutable. Memory is interior mutable
+    if it may be modified while shared references to it exist (`UnsafeCell<T>`
+    in Rust).
+
+* `im_layout_ptr`: A table of the byte ranges in the pointee that are interior
+  mutable. If this is `null`, flag `8` applies to the whole pointee: none of it
+  is interior mutable if the flag is set, and all of it is if the flag is clear.
+
+* `pin_layout_ptr`: A table of the byte ranges in the pointee that may be
+  aliased even while a mutable reference to them exists (`UnsafePinned<T>` in
+  Rust). If this is `null`, there are no such ranges.
 
 ##### Semantics:
 
-This intrinsic carries `nomerge` and `nounwind` and is conservatively modeled
-as reading and writing arbitrary memory, preventing middle-end passes from
-merging, hoisting, sinking, eliminating, or reordering retag points across
-memory accesses. It returns a pointer with the same address as `ptr` (without
-the `returned` attribute so optimizers preserve the retagged SSA value).
+The returned pointer has the same address as `ptr` and is *based* on it, as
+defined by {ref}`the pointer aliasing rules <pointeraliasing>`. However, the
+returned pointer has the new provenance, while `ptr` keeps its original
+provenance. Optimizations must therefore not replace one with the other, even
+though the two compare equal.
 
-The BorrowSanitizer instrumentation pass lowers '`llvm.borsan.retag.reg`' in
-functions with the `sanitize_borrow` attribute into runtime retag calls and
-shadow provenance updates. In unsanitized functions, the pass replaces each
-call with its `ptr` operand and erases the intrinsic. This intrinsic is not
-expected to reach instruction selection.
+This intrinsic may read and write arbitrary memory. Depending on `perms`, a
+retag can itself count as a read of the pointee, and it can report an aliasing
+violation and terminate the program. Calls must not be removed when the result
+is unused, merged with other calls, or moved across memory accesses.
 
-(llvm.borsan.retag.mem)=
+(int_borsan_retag_mem)=
 
 #### '`llvm.borsan.retag.mem`' Intrinsic
 
@@ -28927,25 +28952,27 @@ declare void @llvm.borsan.retag.mem(ptr %ptr, i64 immarg %size,
 
 ##### Overview:
 
-The '`llvm.borsan.retag.mem`' intrinsic retags a pointer stored in memory at
-`ptr` in-place, without requiring the frontend to load and store through
-potentially read-only memory locations.
+The '`llvm.borsan.retag.mem`' intrinsic retags a pointer that is stored in
+memory, without writing to that memory.
 
 ##### Arguments:
 
-* `ptr`: An address-space-0 pointer to the memory location holding the pointer
-  to be retagged.
-* `size`, `perms`, `im_layout_ptr`, `pin_layout_ptr`: Same as
-  {ref}`llvm.borsan.retag.reg <llvm.borsan.retag.reg>`.
+* `ptr`: The address of the pointer to retag. This memory must be readable.
+
+* `size`, `perms`, `im_layout_ptr`, `pin_layout_ptr`: The same as for
+  {ref}`llvm.borsan.retag.reg <int_borsan_retag_reg>`. They describe the pointee
+  of the stored pointer, not the memory at `ptr`.
 
 ##### Semantics:
 
-Like '`llvm.borsan.retag.reg`', this intrinsic carries `nomerge` and `nounwind`
-and is conservatively modeled as reading and writing arbitrary memory. It
-updates the BorrowSanitizer shadow provenance for the pointer stored at `ptr`
-without modifying the stored pointer value itself.
+This intrinsic has the same effect as loading a pointer from `ptr`, retagging it
+with '`llvm.borsan.retag.reg`', and storing the result back to `ptr`, except
+that it does not write to `ptr`. No store is needed, because the address does
+not change and BorrowSanitizer stores the provenance separately. The intrinsic
+can therefore be used on memory that must not be written to, such as memory that
+is accessed through a `readonly` argument.
 
-The BorrowSanitizer instrumentation pass lowers '`llvm.borsan.retag.mem`' in
-functions with the `sanitize_borrow` attribute into runtime retag calls and
-shadow memory updates, and erases it in unsanitized functions. This intrinsic
-is not expected to reach instruction selection.
+The memory effects and optimization restrictions of '`llvm.borsan.retag.reg`'
+also apply to this intrinsic. In addition, a load from `ptr` after the call must
+not be replaced with a value that was loaded from or stored to `ptr` before the
+call, because that value has the original provenance.
