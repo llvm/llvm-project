@@ -1961,9 +1961,8 @@ define double @fadd_fma_fmul_1(double %a, double %b, double %c, double %d, doubl
   ret double %a2
 }
 
-; Minimum FMF - the 1st fadd is contracted because that combines
-; fmul+fadd as specified by the order of operations; the 2nd fadd
-; requires reassociation to fuse with c*d.
+; Both multiplies and both adds need contract to form two FMAs.
+; Moving %n0 into the first sum also requires reassoc on both adds.
 
 define float @fadd_fma_fmul_fmf(float %a, float %b, float %c, float %d, float %n0) nounwind {
 ; FMA-LABEL: fadd_fma_fmul_fmf:
@@ -1985,7 +1984,7 @@ define float @fadd_fma_fmul_fmf(float %a, float %b, float %c, float %d, float %n
 ; AVX512-NEXT:    retq
   %m1 = fmul contract float %a, %b
   %m2 = fmul contract float %c, %d
-  %a1 = fadd contract float %m1, %m2
+  %a1 = fadd contract reassoc float %m1, %m2
   %a2 = fadd contract reassoc float %n0, %a1
   ret float %a2
 }
