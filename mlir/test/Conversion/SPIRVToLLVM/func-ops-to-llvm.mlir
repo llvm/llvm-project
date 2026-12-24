@@ -25,17 +25,17 @@ spirv.func @return_value(%arg: i32) -> i32 "None" {
 // spirv.func
 //===----------------------------------------------------------------------===//
 
-// CHECK-LABEL: llvm.func @none()
+// CHECK-LABEL: llvm.func @none() attributes {convergent}
 spirv.func @none() "None" {
   spirv.Return
 }
 
-// CHECK-LABEL: llvm.func @inline() attributes {always_inline}
+// CHECK-LABEL: llvm.func @inline() attributes {always_inline, convergent}
 spirv.func @inline() "Inline" {
   spirv.Return
 }
 
-// CHECK-LABEL: llvm.func @dont_inline() attributes {no_inline}
+// CHECK-LABEL: llvm.func @dont_inline() attributes {convergent, no_inline}
 spirv.func @dont_inline() "DontInline" {
   spirv.Return
 }
@@ -47,6 +47,7 @@ spirv.func @pure() "Pure" {
 }
 
 // CHECK-LABEL: llvm.func @const()
+// CHECK-SAME: convergent
 // CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
 spirv.func @const() "Const" {
   spirv.Return
@@ -97,10 +98,10 @@ spirv.func @vector_types(%arg0: vector<2xi64>, %arg1: vector<2xi64>) -> vector<2
 // CHECK-LABEL: llvm.func @function_calls
 // CHECK-SAME: %[[ARG0:.*]]: i32, %[[ARG1:.*]]: i1, %[[ARG2:.*]]: f64, %[[ARG3:.*]]: vector<2xi64>, %[[ARG4:.*]]: vector<2xf32>
 spirv.func @function_calls(%arg0: i32, %arg1: i1, %arg2: f64, %arg3: vector<2xi64>, %arg4: vector<2xf32>) "None" {
-  // CHECK: llvm.call @void_1() : () -> ()
-  // CHECK: llvm.call @void_2(%[[ARG3]]) : (vector<2xi64>) -> ()
-  // CHECK: llvm.call @value_scalar(%[[ARG0]], %[[ARG1]], %[[ARG2]]) : (i32, i1, f64) -> i32
-  // CHECK: llvm.call @value_vector(%[[ARG3]], %[[ARG4]]) : (vector<2xi64>, vector<2xf32>) -> vector<2xf32>
+  // CHECK: llvm.call @void_1() {convergent} : () -> ()
+  // CHECK: llvm.call @void_2(%[[ARG3]]) {convergent} : (vector<2xi64>) -> ()
+  // CHECK: llvm.call @value_scalar(%[[ARG0]], %[[ARG1]], %[[ARG2]]) {convergent} : (i32, i1, f64) -> i32
+  // CHECK: llvm.call @value_vector(%[[ARG3]], %[[ARG4]]) {convergent} : (vector<2xi64>, vector<2xf32>) -> vector<2xf32>
   spirv.FunctionCall @void_1() : () -> ()
   spirv.FunctionCall @void_2(%arg3) : (vector<2xi64>) -> ()
   %0 = spirv.FunctionCall @value_scalar(%arg0, %arg1, %arg2) : (i32, i1, f64) -> i32
@@ -143,8 +144,8 @@ spirv.func @constant_function_pointer() -> !spirv.ptr<(i32, i1, f64) -> i32, Cod
 // CHECK-LABEL: llvm.func @function_pointer_calls
 // CHECK-SAME: %[[FP:.*]]: !llvm.ptr, %[[VFP:.*]]: !llvm.ptr, %[[ARG0:.*]]: i32, %[[ARG1:.*]]: i1, %[[ARG2:.*]]: f64
 spirv.func @function_pointer_calls(%fp: !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>, %vfp: !spirv.ptr<() -> (), CodeSectionINTEL>, %arg0: i32, %arg1: i1, %arg2: f64) -> i32 "None" {
-  // CHECK: llvm.call %[[VFP]]() : !llvm.ptr, () -> ()
-  // CHECK: %[[RES:.*]] = llvm.call %[[FP]](%[[ARG0]], %[[ARG1]], %[[ARG2]]) : !llvm.ptr, (i32, i1, f64) -> i32
+  // CHECK: llvm.call %[[VFP]]() {convergent} : !llvm.ptr, () -> ()
+  // CHECK: %[[RES:.*]] = llvm.call %[[FP]](%[[ARG0]], %[[ARG1]], %[[ARG2]]) {convergent} : !llvm.ptr, (i32, i1, f64) -> i32
   // CHECK: llvm.return %[[RES]] : i32
   spirv.INTEL.FunctionPointerCall %vfp() : !spirv.ptr<() -> (), CodeSectionINTEL>, () -> ()
   %0 = spirv.INTEL.FunctionPointerCall %fp(%arg0, %arg1, %arg2) : !spirv.ptr<(i32, i1, f64) -> i32, CodeSectionINTEL>, (i32, i1, f64) -> i32

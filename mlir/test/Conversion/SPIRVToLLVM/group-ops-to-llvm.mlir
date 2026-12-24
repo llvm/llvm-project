@@ -13,7 +13,7 @@
 // CHECK:         llvm.func spir_funccc @_Z17__spirv_GroupIAddiij(i32, i32, i32) -> i32 attributes {convergent, no_unwind, will_return}
 
 // CHECK-LABEL:   llvm.func @group_reduce_iadd(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupIAddiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -25,7 +25,7 @@ spirv.func @group_reduce_iadd(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_fadd(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFAddiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -37,7 +37,7 @@ spirv.func @group_reduce_fadd(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_fmin(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFMiniif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -49,7 +49,7 @@ spirv.func @group_reduce_fmin(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_umin(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupUMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -61,7 +61,7 @@ spirv.func @group_reduce_umin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_smin(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -73,7 +73,7 @@ spirv.func @group_reduce_smin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_fmax(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFMaxiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -85,7 +85,7 @@ spirv.func @group_reduce_fmax(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_umax(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupUMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -97,7 +97,7 @@ spirv.func @group_reduce_umax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_reduce_smax(
-// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                 %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -109,7 +109,7 @@ spirv.func @group_reduce_smax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_iadd(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupIAddiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -121,7 +121,7 @@ spirv.func @group_inclusive_scan_iadd(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_fadd(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFAddiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -133,7 +133,7 @@ spirv.func @group_inclusive_scan_fadd(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_fmin(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFMiniif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -145,7 +145,7 @@ spirv.func @group_inclusive_scan_fmin(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_umin(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupUMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -157,7 +157,7 @@ spirv.func @group_inclusive_scan_umin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_smin(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -169,7 +169,7 @@ spirv.func @group_inclusive_scan_smin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_fmax(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFMaxiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -181,7 +181,7 @@ spirv.func @group_inclusive_scan_fmax(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_umax(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(1 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupUMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -193,7 +193,7 @@ spirv.func @group_inclusive_scan_umax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_inclusive_scan_smax(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -205,7 +205,7 @@ spirv.func @group_inclusive_scan_smax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_iadd(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupIAddiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -217,7 +217,7 @@ spirv.func @group_exclusive_scan_iadd(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_fadd(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFAddiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -229,7 +229,7 @@ spirv.func @group_exclusive_scan_fadd(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_fmin(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFMiniif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -241,7 +241,7 @@ spirv.func @group_exclusive_scan_fmin(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_umin(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupUMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -253,7 +253,7 @@ spirv.func @group_exclusive_scan_umin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_smin(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMiniij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -265,7 +265,7 @@ spirv.func @group_exclusive_scan_smin(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_fmax(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: f32) -> f32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupFMaxiif(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, f32) -> f32
@@ -277,7 +277,7 @@ spirv.func @group_exclusive_scan_fmax(%arg0: f32) -> f32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_umax(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupUMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -289,7 +289,7 @@ spirv.func @group_exclusive_scan_umax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @group_exclusive_scan_smax(
-// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                         %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32
@@ -301,7 +301,7 @@ spirv.func @group_exclusive_scan_smax(%arg0: i32) -> i32 "None" {
 }
 
 // CHECK-LABEL:   llvm.func @subgroup_exclusive_scan_smax(
-// CHECK-SAME:                                            %[[VAL_0:.*]]: i32) -> i32 {
+// CHECK-SAME:                                            %[[VAL_0:.*]]: i32) -> i32 attributes {convergent} {
 // CHECK:           %[[VAL_1:.*]] = llvm.mlir.constant(3 : i32) : i32
 // CHECK:           %[[VAL_2:.*]] = llvm.mlir.constant(2 : i32) : i32
 // CHECK:           %[[VAL_3:.*]] = llvm.call spir_funccc @_Z17__spirv_GroupSMaxiij(%[[VAL_1]], %[[VAL_2]], %[[VAL_0]]) {convergent, no_unwind, will_return} : (i32, i32, i32) -> i32

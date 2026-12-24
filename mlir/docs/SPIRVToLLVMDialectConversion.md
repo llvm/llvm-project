@@ -886,7 +886,8 @@ to LLVM dialect.
 
 This op declares or defines a SPIR-V function and it is converted to
 `llvm.func`. This conversion handles signature conversion, and function control
-attributes remapping to LLVM dialect function attributes.
+attributes remapping to LLVM dialect function attributes. All functions and
+calls are marked `convergent`, because any of them may reach a barrier.
 
 The following mapping is used to map
 [SPIR-V function control][SPIRVFunctionAttributes] to
@@ -894,7 +895,7 @@ The following mapping is used to map
 
 SPIR-V Function Control Attributes | LLVM Function Attributes
 :--------------------------------: | :---------------------------:
-None                               | No function attributes passed
+None                               | No additional attributes passed
 Inline                             | `alwaysinline`
 DontInline                         | `noinline`
 Pure                               | `memory(read)`
