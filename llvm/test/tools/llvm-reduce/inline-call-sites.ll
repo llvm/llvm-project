@@ -510,20 +510,38 @@ define i32 @callee_uses_localescape_caller() {
 
 declare void @llvm.icall.branch.funnel(...)
 
+@branch_funnel_vt = constant ptr @branch_funnel_target
+declare void @branch_funnel_target(ptr)
+
 ; CHECK-LABEL: define void @callee_uses_branch_funnel(
-; RESULT-NEXT: musttail call void (...) @llvm.icall.branch.funnel(...)
+; RESULT-NEXT: musttail call void (...) @llvm.icall.branch.funnel(
 ; RESULT-NEXT: ret void
-define void @callee_uses_branch_funnel(...) {
-  musttail call void (...) @llvm.icall.branch.funnel(...)
+define void @callee_uses_branch_funnel(ptr %sel, ...) {
+  musttail call void (...) @llvm.icall.branch.funnel(ptr %sel, ptr @branch_funnel_vt, ptr @branch_funnel_target, ...)
   ret void
 }
 
-; FIXME: This should fail the verifier after inlining
 ; CHECK-LABEL: define void @callee_branch_funnel_musttail_caller(
-; RESULT-NEXT: call void (...) @llvm.icall.branch.funnel()
+; RESULT-NEXT: musttail call void (...) @llvm.icall.branch.funnel(
 ; RESULT-NEXT: ret void
-define void @callee_branch_funnel_musttail_caller() {
-  call void (...) @callee_uses_branch_funnel()
+define void @callee_branch_funnel_musttail_caller(ptr %sel, ...) {
+  musttail call void (ptr, ...) @callee_uses_branch_funnel(ptr %sel, ...)
+  ret void
+}
+
+; CHECK-LABEL: define void @callee_branch_funnel_transitive_caller(
+; RESULT-NEXT: call void (ptr, ...) @callee_branch_funnel_musttail_caller(
+; RESULT-NEXT: ret void
+define void @callee_branch_funnel_transitive_caller(ptr %sel) {
+  call void (ptr, ...) @callee_branch_funnel_musttail_caller(ptr %sel)
+  ret void
+}
+
+; CHECK-LABEL: define void @callee_uses_branch_funnel_caller(
+; RESULT-NEXT: call void (ptr, ...) @callee_uses_branch_funnel(
+; RESULT-NEXT: ret void
+define void @callee_uses_branch_funnel_caller(ptr %sel) {
+  call void (ptr, ...) @callee_uses_branch_funnel(ptr %sel)
   ret void
 }
 
