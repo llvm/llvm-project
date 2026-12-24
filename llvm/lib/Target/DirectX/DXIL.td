@@ -40,6 +40,7 @@ def Int64Ty : DXILOpParamType;
 def HalfTy : DXILOpParamType;
 def FloatTy : DXILOpParamType;
 def DoubleTy : DXILOpParamType;
+def VectorTy : DXILOpParamType;
 def ResRetHalfTy : DXILOpParamType;
 def ResRetFloatTy : DXILOpParamType;
 def ResRetDoubleTy : DXILOpParamType;
@@ -520,7 +521,10 @@ def Sin : DXILOp<13, unary> {
   let intrinsics = [IntrinSelect<int_sin>];
   let arguments = [OverloadTy];
   let result = OverloadTy;
-  let overloads = [Overloads<DXIL1_0, [HalfTy, FloatTy]>];
+  let overloads = [
+    Overloads<DXIL1_0, [HalfTy, FloatTy]>,
+    Overloads<DXIL1_9, [HalfTy, FloatTy, VectorTy]>
+  ];
   let stages = [Stages<DXIL1_0, [all_stages]>];
   let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
 }

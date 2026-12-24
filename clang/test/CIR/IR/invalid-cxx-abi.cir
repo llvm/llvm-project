@@ -27,6 +27,6 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.cxx_abi = "micro
 
 // -----
 
-// expected-error@+1 {{C++ ABI 'mips' is not yet supported by CIR}}
-module attributes {cir.triple = "mips64-unknown-linux-gnu", cir.cxx_abi = "mips"} {
+// expected-error@+1 {{C++ ABI 'xl' is not yet supported by CIR}}
+module attributes {cir.triple = "powerpc64-ibm-aix", cir.cxx_abi = "xl"} {
 }

@@ -443,7 +443,7 @@ typedef uint32_t uint32x2_t __attribute__((__vector_size__(8)));
   }
 
 #define __packed_load(name, ty, elt_ty)                                        \
-  static __inline__ ty __DEFAULT_FN_ATTRS __riscv_##name(elt_ty *__p) {        \
+  static __inline__ ty __DEFAULT_FN_ATTRS __riscv_##name(const elt_ty *__p) {  \
     typedef ty __attribute__((__aligned__(1))) ua_ty;                          \
     return *(ua_ty *)__p;                                                      \
   }
