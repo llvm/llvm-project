@@ -11,6 +11,9 @@
 //
 //===----------------------------------------------------------------------===//
 #include "llvm/DWP/DWP.h"
+#include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/CachedHashString.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -22,6 +25,8 @@
 #include "llvm/Support/EndianStream.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Support/Parallel.h"
+#include "llvm/Support/xxhash.h"
 #include <limits>
 #include <optional>
 
@@ -381,22 +386,6 @@ buildDuplicateError(const std::pair<uint64_t, UnitIndexEntry> &PrevE,
       " and " + buildDWODescription(ID.Name, DWPName, ID.DWOName));
 }
 
-// Create a mask so we don't trigger a emitIntValue() assert below if the
-// NewOffset is over 4GB.
-static void writeNewOffsetsTo(DWPWriter &Out, DataExtractor &Data,
-                              DenseMap<uint64_t, uint64_t> &OffsetRemapping,
-                              uint64_t &Offset, const uint64_t Size,
-                              uint32_t OldOffsetSize, uint32_t NewOffsetSize) {
-  const uint64_t NewOffsetMask = NewOffsetSize == 8 ? UINT64_MAX : UINT32_MAX;
-  while (Offset < Size) {
-    const uint64_t OldOffset = Data.getUnsigned(&Offset, OldOffsetSize);
-    const uint64_t NewOffset = OffsetRemapping[OldOffset];
-    // Truncate the string offset like the old llvm-dwp would have if we aren't
-    // promoting the .debug_str_offsets to DWARF64.
-    Out.emitIntValue(NewOffset & NewOffsetMask, NewOffsetSize);
-  }
-}
-
 namespace llvm {
 // Parse and return the header of an info section compile/type unit.
 Expected<InfoSectionUnitHeader>
@@ -459,35 +448,163 @@ parseInfoSectionUnitHeader(StringRef Info, bool IsLittleEndian) {
   return Header;
 }
 
-static void
-writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
-                       StringRef CurStrSection, StringRef CurStrOffsetSection,
-                       uint16_t Version, SectionLengths &SectionLength,
-                       const Dwarf64StrOffsetsPromotion StrOffsetsOptValue,
-                       bool SingleInput, bool IsLittleEndian) {
-  // Could possibly produce an error or warning if one of these was non-null but
-  // the other was null.
-  if (CurStrSection.empty() || CurStrOffsetSection.empty())
-    return;
+namespace {
+/// Everything write() needs from one input. Filled in parallel by loadInput()
+/// and mergeStrings(), then consumed in input order.
+struct InputFile {
+  std::optional<OwningBinary<ObjectFile>> Binary;
+  // The error from loading this input. It is only reported once write()
+  // reaches this input, so that errors are reported in input order and not at
+  // all for inputs after a soft-stop overflow.
+  std::optional<Error> Err;
+  std::deque<SmallString<32>> UncompressedSections;
+  // Sections copied to the output unchanged, in input order.
+  SmallVector<std::pair<DWPSectionId, StringRef>, 8> PassThrough;
+  StringRef StrSection;
+  StringRef StrOffsetsSection;
+  StringRef AbbrevSection;
+  StringRef CUIndexSection;
+  StringRef TUIndexSection;
+  std::vector<StringRef> TypesSections;
+  std::vector<StringRef> InfoSections;
+  // The length of each section, used to compute the unit contributions.
+  SectionLengths SectionLength;
+  // The header of the first unit in InfoSections, if there is one.
+  InfoSectionUnitHeader Header;
 
-  // Fast path: when there is only one input, all strings are unique and offsets
-  // don't need remapping. Copy both sections directly without any hashing.
-  if (SingleInput && StrOffsetsOptValue != Dwarf64StrOffsetsPromotion::Always) {
-    Out.switchSection(DS_Str);
-    Out.emitBytes(CurStrSection);
-    Out.switchSection(DS_StrOffsets);
-    Out.emitBytes(CurStrOffsetSection);
-    return;
+  // The units in InfoSections, for inputs that are not .dwp files.
+  struct InfoUnit {
+    // The type signature, or for compile units the DWO ID.
+    uint64_t Signature;
+    uint32_t Length;
+    uint16_t Version;
+    uint8_t UnitType;
+  };
+  std::vector<InfoUnit> Units;
+  // The name and DWO name of each compile unit in Units, from
+  // CompileUnitIdentifiers.
+  std::vector<std::pair<const char *, const char *>> CUNames;
+  // The end of each section's units in Units.
+  SmallVector<size_t, 1> InfoSectionUnitEnd;
+  // The error that stopped parsing the units. If UnitErrInHeader is set, it
+  // occurred parsing the unit that would have followed Units; otherwise it
+  // occurred reading the identifiers of the last compile unit in Units.
+  std::optional<Error> UnitErr;
+  bool UnitErrInHeader = false;
+
+  // Whether this input's strings take part in mergeStrings().
+  bool MergeStrings = false;
+  // Runs of adjacent strings that first occur in this input, to append to
+  // .debug_str.dwo.
+  SmallVector<StringRef, 0> NewStrs;
+  // This input's .debug_str_offsets.dwo, rewritten for the merged strings.
+  SmallVector<char, 0> NewStrOffsets;
+
+  ~InputFile() {
+    if (Err)
+      consumeError(std::move(*Err));
+    if (UnitErr)
+      consumeError(std::move(*UnitErr));
   }
 
-  DenseMap<uint64_t, uint64_t> OffsetRemapping;
-  // Pre-reserve based on estimated string count to avoid rehashing.
-  OffsetRemapping.reserve(CurStrSection.size() / 20);
+  ObjectFile &getObj() { return *Binary->getBinary(); }
+};
 
-  DataExtractor Data(CurStrSection, IsLittleEndian);
-  uint64_t LocalOffset = 0;
-  uint64_t PrevOffset = 0;
+/// The state of the strings of one input while mergeStrings() processes the
+/// batch of inputs it belongs to.
+struct InputStrings {
+  // The input's .debug_str.dwo.
+  StringRef Section;
+  // The offset of each string in Section, followed by the end of the last
+  // string.
+  std::vector<uint64_t> Starts;
+  std::vector<uint32_t> Hashes;
+  // The string indices grouped by shard; shard S is
+  // [ShardBegin[S], ShardBegin[S + 1]). Empty if there is only one shard.
+  std::vector<uint32_t> ByShard;
+  std::vector<uint32_t> ShardBegin;
+  // For each string, first the value of the slot of its first occurrence, and
+  // then its output offset.
+  std::vector<uint64_t> OwnerOrOffset;
+  // Whether each string occurs here first.
+  BitVector IsNew;
+  // The total size of the strings that first occur in this input.
+  uint64_t NewBytes = 0;
 
+  size_t size() const { return Starts.empty() ? 0 : Starts.size() - 1; }
+
+  StringRef get(size_t I) const {
+    return Section.slice(Starts[I], Starts[I + 1]);
+  }
+};
+} // namespace
+
+// Strings are deduplicated with one hash table per shard so that the shards can
+// be processed in parallel. The shard is taken from the top bits of the hash.
+// Each shard visits the strings of all inputs, which costs locality, so use no
+// more shards than threads.
+static unsigned getStrShardBits() {
+  return Log2_32_Ceil(
+      std::min(parallel::strategy.compute_thread_count(), 256u));
+}
+
+static unsigned getStrShard(uint32_t Hash, unsigned ShardBits) {
+  return ShardBits ? Hash >> (32 - ShardBits) : 0;
+}
+
+static uint64_t addressAsInt(const uint64_t *P) {
+  return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(P));
+}
+
+static void appendIntValue(SmallVectorImpl<char> &Buf, uint64_t Value,
+                           unsigned Size, bool IsLittleEndian) {
+  for (unsigned I = 0; I < Size; ++I) {
+    unsigned Shift = IsLittleEndian ? 8 * I : 8 * (Size - 1 - I);
+    Buf.push_back(static_cast<char>((Value >> Shift) & 0xff));
+  }
+}
+
+// Split a .debug_str.dwo into strings, hash them, and group them by shard.
+static void scanStrings(StringRef Section, InputStrings &Strs,
+                        unsigned ShardBits) {
+  Strs.Section = Section;
+  // Like DataExtractor::getCStr, ignore trailing bytes without a terminator.
+  uint64_t Offset = 0;
+  while (Offset < Section.size()) {
+    size_t End = Section.find('\0', Offset);
+    if (End == StringRef::npos)
+      break;
+    Strs.Starts.push_back(Offset);
+    StringRef S = Section.slice(Offset, End + 1);
+    Strs.Hashes.push_back(static_cast<uint32_t>(xxh3_64bits(S)));
+    Offset = End + 1;
+  }
+  if (Strs.Starts.empty())
+    return;
+  Strs.Starts.push_back(Offset);
+  Strs.OwnerOrOffset.resize(Strs.Hashes.size());
+
+  if (ShardBits == 0)
+    return;
+  unsigned NumShards = 1 << ShardBits;
+  Strs.ShardBegin.assign(NumShards + 1, 0);
+  for (uint32_t H : Strs.Hashes)
+    ++Strs.ShardBegin[getStrShard(H, ShardBits) + 1];
+  for (unsigned S = 0; S < NumShards; ++S)
+    Strs.ShardBegin[S + 1] += Strs.ShardBegin[S];
+  SmallVector<uint32_t, 0> Pos(Strs.ShardBegin.begin(),
+                               Strs.ShardBegin.end() - 1);
+  Strs.ByShard.resize(Strs.Hashes.size());
+  for (size_t I = 0, E = Strs.Hashes.size(); I != E; ++I)
+    Strs.ByShard[Pos[getStrShard(Strs.Hashes[I], ShardBits)]++] = I;
+}
+
+// Rewrite this input's .debug_str_offsets.dwo using the output offsets of its
+// strings.
+static void writeStrOffsets(InputFile &F, const InputStrings &Strs,
+                            uint16_t Version,
+                            const Dwarf64StrOffsetsPromotion StrOffsetsOptValue,
+                            bool IsLittleEndian) {
   // Keep track if any new string offsets exceed UINT32_MAX. If any do, we can
   // emit a DWARF64 .debug_str_offsets table for this compile unit. If the
   // \a StrOffsetsOptValue argument is Dwarf64StrOffsetsPromotion::Always, then
@@ -495,24 +612,45 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
   uint32_t OldOffsetSize = 4;
   uint32_t NewOffsetSize =
       StrOffsetsOptValue == Dwarf64StrOffsetsPromotion::Always ? 8 : 4;
-  Out.switchSection(DS_Str);
-  while (const char *S = Data.getCStr(&LocalOffset)) {
-    uint64_t NewOffset = Strings.getOffset(S, LocalOffset - PrevOffset);
-    OffsetRemapping[PrevOffset] = NewOffset;
-    // Only promote the .debug_str_offsets to DWARF64 if our setting allows it.
-    if (StrOffsetsOptValue != Dwarf64StrOffsetsPromotion::Disabled &&
-        NewOffset > UINT32_MAX) {
-      NewOffsetSize = 8;
+  // Only promote the .debug_str_offsets to DWARF64 if our setting allows it.
+  if (StrOffsetsOptValue != Dwarf64StrOffsetsPromotion::Disabled)
+    for (uint64_t NewOffset : Strs.OwnerOrOffset)
+      if (NewOffset > UINT32_MAX)
+        NewOffsetSize = 8;
+
+  ArrayRef<uint64_t> Starts =
+      ArrayRef(Strs.Starts).drop_back(Strs.Starts.empty() ? 0 : 1);
+  // The offsets usually refer to the strings in order, so try the string after
+  // the previous one before searching.
+  size_t Next = 0;
+  auto Remap = [&](uint64_t OldOffset) -> uint64_t {
+    if (Next < Starts.size() && Starts[Next] == OldOffset)
+      return Strs.OwnerOrOffset[Next++];
+    const uint64_t *It = llvm::lower_bound(Starts, OldOffset);
+    if (It == Starts.end() || *It != OldOffset)
+      return 0;
+    Next = It - Starts.begin() + 1;
+    return Strs.OwnerOrOffset[Next - 1];
+  };
+
+  // Create a mask so we don't trigger a emitIntValue() assert below if the
+  // NewOffset is over 4GB.
+  const uint64_t NewOffsetMask = NewOffsetSize == 8 ? UINT64_MAX : UINT32_MAX;
+  SmallVectorImpl<char> &Out = F.NewStrOffsets;
+  Out.reserve(F.StrOffsetsSection.size() * (NewOffsetSize / OldOffsetSize));
+  DataExtractor Data(F.StrOffsetsSection, IsLittleEndian);
+  auto WriteNewOffsets = [&](uint64_t &Offset, uint64_t Size) {
+    while (Offset < Size) {
+      const uint64_t OldOffset = Data.getUnsigned(&Offset, OldOffsetSize);
+      // Truncate the string offset like the old llvm-dwp would have if we
+      // aren't promoting the .debug_str_offsets to DWARF64.
+      appendIntValue(Out, Remap(OldOffset) & NewOffsetMask, NewOffsetSize,
+                     IsLittleEndian);
     }
-    PrevOffset = LocalOffset;
-  }
-
-  Data = DataExtractor(CurStrOffsetSection, IsLittleEndian);
-
-  Out.switchSection(DS_StrOffsets);
+  };
 
   uint64_t Offset = 0;
-  uint64_t Size = CurStrOffsetSection.size();
+  uint64_t Size = F.StrOffsetsSection.size();
   if (Version > 4) {
     while (Offset < Size) {
       const uint64_t HeaderSize = debugStrOffsetsHeaderSize(Data, Version);
@@ -545,15 +683,15 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
             (ContributionSize - VersionPadSize) * 2 + VersionPadSize;
         // Emit the DWARF64 length that starts with a 4 byte DW_LENGTH_DWARF64
         // value followed by the 8 byte updated length.
-        Out.emitIntValue(llvm::dwarf::DW_LENGTH_DWARF64, 4);
-        Out.emitIntValue(NewLength, 8);
+        appendIntValue(Out, llvm::dwarf::DW_LENGTH_DWARF64, 4, IsLittleEndian);
+        appendIntValue(Out, NewLength, 8, IsLittleEndian);
         // Emit DWARF version as a 2 byte integer.
-        Out.emitIntValue(Version, 2);
+        appendIntValue(Out, Version, 2, IsLittleEndian);
         // Emit 2 bytes of padding.
-        Out.emitIntValue(0, 2);
+        appendIntValue(Out, 0, 2, IsLittleEndian);
         // Update the .debug_str_offsets section length contribution for the
         // this .dwo file.
-        for (auto &Pair : SectionLength) {
+        for (auto &Pair : F.SectionLength) {
           if (Pair.first == DW_SECT_STR_OFFSETS) {
             Pair.second = NewLength + 12;
             break;
@@ -561,16 +699,160 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
         }
       } else {
         // Just emit the same .debug_str_offsets header.
-        Out.emitBytes(HeaderBytes);
+        Out.append(HeaderBytes.begin(), HeaderBytes.end());
       }
-      writeNewOffsetsTo(Out, Data, OffsetRemapping, Offset, ContributionEnd,
-                        OldOffsetSize, NewOffsetSize);
+      WriteNewOffsets(Offset, ContributionEnd);
     }
 
   } else {
     assert(OldOffsetSize == NewOffsetSize);
-    writeNewOffsetsTo(Out, Data, OffsetRemapping, Offset, Size, OldOffsetSize,
-                      NewOffsetSize);
+    WriteNewOffsets(Offset, Size);
+  }
+}
+
+// The inputs are merged in batches of about this much .debug_str.dwo, so that
+// the per-string state of only one batch is alive at a time.
+static constexpr uint64_t StrMergeBatchBytes = uint64_t(1) << 30;
+
+// The first occurrence of each string is recorded in a slot, which holds either
+// the address of the OwnerOrOffset entry of a string first seen in the current
+// batch, which is 8-byte aligned, or the tagged output offset of a string first
+// seen in an earlier batch.
+static uint64_t tagStrOffset(uint64_t Offset) { return (Offset << 1) | 1; }
+static bool isTaggedStrOffset(uint64_t Value) { return Value & 1; }
+
+// Deduplicate the strings of all inputs with MergeStrings set and rewrite their
+// .debug_str_offsets.dwo. Each string is placed in the output when it is first
+// seen in input order, exactly as merging the inputs one by one would, so the
+// output does not depend on the number of threads.
+static void mergeStrings(MutableArrayRef<InputFile> Files, unsigned ShardBits,
+                         const Dwarf64StrOffsetsPromotion StrOffsetsOptValue) {
+  // Each shard is updated by a different thread, so keep them on separate
+  // cache lines.
+  struct alignas(64) Shard {
+    // Maps each string to the index of its slot.
+    DenseMap<CachedHashStringRef, uint64_t> Map;
+    std::vector<uint64_t> Slots;
+    // The first slot added in the current batch.
+    size_t BatchBegin = 0;
+  };
+  std::vector<Shard> Shards(1u << ShardBits);
+
+  uint64_t TotalStrBytes = 0;
+  std::vector<uint64_t> NewStrBase;
+  for (size_t Begin = 0, End = 0; Begin != Files.size(); Begin = End) {
+    uint64_t BatchBytes = 0;
+    do {
+      if (Files[End].MergeStrings)
+        BatchBytes += Files[End].StrSection.size();
+      ++End;
+    } while (End != Files.size() && BatchBytes < StrMergeBatchBytes);
+    MutableArrayRef<InputFile> Batch = Files.slice(Begin, End - Begin);
+    const bool IsLastBatch = End == Files.size();
+    // Freed at the end of the batch.
+    std::vector<InputStrings> Strs(Batch.size());
+
+    parallelFor(0, Batch.size(), [&](size_t FI) {
+      if (Batch[FI].MergeStrings)
+        scanStrings(Batch[FI].StrSection, Strs[FI], ShardBits);
+    });
+
+    // Find the first occurrence of each string. Visiting the inputs in order
+    // within each shard makes the first insertion the first occurrence.
+    parallelFor(0, Shards.size(), [&](size_t ShardIdx) {
+      Shard &S = Shards[ShardIdx];
+      S.BatchBegin = S.Slots.size();
+      for (InputStrings &FS : Strs) {
+        auto Visit = [&](size_t I) {
+          auto P = S.Map.try_emplace(
+              CachedHashStringRef(FS.get(I), FS.Hashes[I]), S.Slots.size());
+          if (P.second)
+            S.Slots.push_back(addressAsInt(&FS.OwnerOrOffset[I]));
+          FS.OwnerOrOffset[I] = S.Slots[P.first->second];
+        };
+        if (ShardBits == 0) {
+          for (size_t I = 0, E = FS.size(); I != E; ++I)
+            Visit(I);
+        } else if (!FS.ShardBegin.empty()) {
+          for (uint32_t J = FS.ShardBegin[ShardIdx],
+                        JE = FS.ShardBegin[ShardIdx + 1];
+               J != JE; ++J)
+            Visit(FS.ByShard[J]);
+        }
+      }
+    });
+
+    parallelFor(0, Batch.size(), [&](size_t FI) {
+      InputStrings &FS = Strs[FI];
+      FS.IsNew.resize(FS.size());
+      for (size_t I = 0, E = FS.size(); I != E; ++I) {
+        if (FS.OwnerOrOffset[I] == addressAsInt(&FS.OwnerOrOffset[I])) {
+          FS.IsNew.set(I);
+          FS.NewBytes += FS.Starts[I + 1] - FS.Starts[I];
+        }
+      }
+    });
+
+    // Assign output offsets to the strings that first occur in each input.
+    NewStrBase.resize(Batch.size());
+    for (size_t FI = 0, FE = Batch.size(); FI != FE; ++FI) {
+      NewStrBase[FI] = TotalStrBytes;
+      TotalStrBytes += Strs[FI].NewBytes;
+    }
+    parallelFor(0, Batch.size(), [&](size_t FI) {
+      InputStrings &FS = Strs[FI];
+      uint64_t NewOffset = NewStrBase[FI];
+      size_t RunBegin = 0, RunEnd = 0;
+      auto FlushRun = [&] {
+        if (RunBegin != RunEnd)
+          Batch[FI].NewStrs.push_back(FS.Section.slice(RunBegin, RunEnd));
+        RunBegin = RunEnd = 0;
+      };
+      for (size_t I = 0, E = FS.size(); I != E; ++I) {
+        if (!FS.IsNew[I]) {
+          FlushRun();
+          continue;
+        }
+        FS.OwnerOrOffset[I] = NewOffset;
+        NewOffset += FS.Starts[I + 1] - FS.Starts[I];
+        if (RunBegin == RunEnd)
+          RunBegin = FS.Starts[I];
+        RunEnd = FS.Starts[I + 1];
+      }
+      FlushRun();
+    });
+
+    // Resolve the remaining strings to the offset of their first occurrence and
+    // rewrite the string offsets. This only reads entries that the previous
+    // step assigned, so the inputs can be processed in parallel.
+    parallelFor(0, Batch.size(), [&](size_t FI) {
+      InputFile &F = Batch[FI];
+      InputStrings &FS = Strs[FI];
+      if (!F.MergeStrings)
+        return;
+      for (size_t I = 0, E = FS.size(); I != E; ++I) {
+        if (FS.IsNew[I])
+          continue;
+        uint64_t V = FS.OwnerOrOffset[I];
+        FS.OwnerOrOffset[I] = isTaggedStrOffset(V)
+                                  ? V >> 1
+                                  : *reinterpret_cast<const uint64_t *>(
+                                        static_cast<uintptr_t>(V));
+      }
+      writeStrOffsets(F, FS, F.Header.Version, StrOffsetsOptValue,
+                      F.getObj().isLittleEndian());
+    });
+
+    // Replace the addresses in this batch's slots with the output offsets,
+    // since this batch's state is about to be freed.
+    if (!IsLastBatch) {
+      parallelFor(0, Shards.size(), [&](size_t ShardIdx) {
+        Shard &S = Shards[ShardIdx];
+        for (size_t I = S.BatchBegin, E = S.Slots.size(); I != E; ++I)
+          S.Slots[I] = tagStrOffset(*reinterpret_cast<const uint64_t *>(
+              static_cast<uintptr_t>(S.Slots[I])));
+      });
+    }
   }
 }
 
@@ -671,14 +953,7 @@ getKnownSections() {
 
 static Error handleSection(
     const StringMap<std::pair<DWPSectionId, DWARFSectionKind>> &KnownSections,
-    const SectionRef &Section, DWPWriter &Out,
-    std::deque<SmallString<32>> &UncompressedSections,
-    uint32_t (&ContributionOffsets)[8], UnitIndexEntry &CurEntry,
-    StringRef &CurStrSection, StringRef &CurStrOffsetSection,
-    std::vector<StringRef> &CurTypesSection,
-    std::vector<StringRef> &CurInfoSection, StringRef &AbbrevSection,
-    StringRef &CurCUIndexSection, StringRef &CurTUIndexSection,
-    SectionLengths &SectionLength) {
+    const SectionRef &Section, InputFile &F) {
   if (Section.isBSS())
     return Error::success();
 
@@ -695,7 +970,7 @@ static Error handleSection(
     return ContentsOrErr.takeError();
   StringRef Contents = *ContentsOrErr;
 
-  if (auto Err = handleCompressedSection(UncompressedSections, Section, Name,
+  if (auto Err = handleCompressedSection(F.UncompressedSections, Section, Name,
                                          Contents))
     return Err;
 
@@ -710,35 +985,109 @@ static Error handleSection(
 
   if (Kind) {
     if (Kind != DW_SECT_EXT_TYPES && Kind != DW_SECT_INFO)
-      SectionLength.push_back(std::make_pair(Kind, Contents.size()));
+      F.SectionLength.push_back(std::make_pair(Kind, Contents.size()));
     if (Kind == DW_SECT_ABBREV)
-      AbbrevSection = Contents;
+      F.AbbrevSection = Contents;
   }
 
   switch (SectionId) {
   case DS_StrOffsets:
-    CurStrOffsetSection = Contents;
+    F.StrOffsetsSection = Contents;
     break;
   case DS_Str:
-    CurStrSection = Contents;
+    F.StrSection = Contents;
     break;
   case DS_Types:
-    CurTypesSection.push_back(Contents);
+    F.TypesSections.push_back(Contents);
     break;
   case DS_CUIndex:
-    CurCUIndexSection = Contents;
+    F.CUIndexSection = Contents;
     break;
   case DS_TUIndex:
-    CurTUIndexSection = Contents;
+    F.TUIndexSection = Contents;
     break;
   case DS_Info:
-    CurInfoSection.push_back(Contents);
+    F.InfoSections.push_back(Contents);
     break;
   default:
-    // Pass-through: emit directly to output (zero-copy).
-    Out.switchSection(SectionId);
-    Out.emitBytes(Contents);
+    // Pass-through: emitted directly to the output (zero-copy).
+    F.PassThrough.push_back({SectionId, Contents});
     break;
+  }
+  return Error::success();
+}
+
+// Parse the headers of the units in a .dwo file, and the identifiers of its
+// compile units, ahead of write() which consumes them in input order.
+static void parseUnits(StringRef Input, InputFile &F) {
+  bool IsLittleEndian = F.getObj().isLittleEndian();
+  for (StringRef Info : F.InfoSections) {
+    uint64_t UnitOffset = 0;
+    while (Info.size() > UnitOffset) {
+      Expected<InfoSectionUnitHeader> HeaderOrError =
+          parseInfoSectionUnitHeader(Info.substr(UnitOffset, Info.size()),
+                                     IsLittleEndian);
+      if (!HeaderOrError) {
+        F.UnitErr.emplace(HeaderOrError.takeError());
+        F.UnitErrInHeader = true;
+        F.InfoSectionUnitEnd.push_back(F.Units.size());
+        return;
+      }
+      InfoSectionUnitHeader &Header = *HeaderOrError;
+      uint32_t Length = Header.Length + 4;
+      InputFile::InfoUnit &U = F.Units.emplace_back();
+      U.Signature = Header.Signature.value_or(0);
+      U.Length = Header.Length;
+      U.Version = Header.Version;
+      U.UnitType = Header.UnitType;
+      if (Header.Version < 5 || Header.UnitType == dwarf::DW_UT_split_compile) {
+        Expected<CompileUnitIdentifiers> EID = getCUIdentifiers(
+            Header, F.AbbrevSection, Info.substr(UnitOffset, Length),
+            F.StrOffsetsSection, F.StrSection, IsLittleEndian);
+        if (!EID) {
+          F.UnitErr.emplace(createFileError(Input, EID.takeError()));
+          F.InfoSectionUnitEnd.push_back(F.Units.size());
+          return;
+        }
+        U.Signature = EID->Signature;
+        F.CUNames.push_back({EID->Name, EID->DWOName});
+      }
+      UnitOffset += Length;
+    }
+    F.InfoSectionUnitEnd.push_back(F.Units.size());
+  }
+}
+
+static Error loadInput(StringRef Input, InputFile &F) {
+  auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
+  if (!ErrOrObj) {
+    return handleErrors(ErrOrObj.takeError(),
+                        [&](std::unique_ptr<ECError> EC) -> Error {
+                          return createFileError(Input, Error(std::move(EC)));
+                        });
+  }
+  F.Binary.emplace(std::move(*ErrOrObj));
+  ObjectFile &Obj = F.getObj();
+
+  const auto &KnownSections = getKnownSections();
+  for (const auto &Section : Obj.sections())
+    if (auto Err = handleSection(KnownSections, Section, F))
+      return Err;
+
+  if (F.InfoSections.empty())
+    return Error::success();
+
+  Expected<InfoSectionUnitHeader> HeaderOrErr =
+      parseInfoSectionUnitHeader(F.InfoSections.front(), Obj.isLittleEndian());
+  if (!HeaderOrErr)
+    return HeaderOrErr.takeError();
+  F.Header = *HeaderOrErr;
+
+  if (F.CUIndexSection.empty()) {
+    parseUnits(Input, F);
+    // Type units can number in the millions, so drop the excess capacity.
+    F.Units.shrink_to_fit();
+    F.CUNames.shrink_to_fit();
   }
   return Error::success();
 }
@@ -747,8 +1096,6 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
             OnCuIndexOverflow OverflowOptValue,
             Dwarf64StrOffsetsPromotion StrOffsetsOptValue,
             raw_pwrite_stream *OutputOS) {
-  const auto &KnownSections = getKnownSections();
-
   MapVector<uint64_t, UnitIndexEntry> IndexEntries;
   MapVector<uint64_t, UnitIndexEntry> TypeIndexEntries;
 
@@ -758,26 +1105,33 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
   StringRef FirstInput;
   bool AnySectionOverflow = false;
 
-  DWPStringPool Strings(Out);
+  // When there is only one input, all strings are unique and offsets don't
+  // need remapping, so both sections are copied directly.
+  const bool CopyStrings =
+      Inputs.size() == 1 &&
+      StrOffsetsOptValue != Dwarf64StrOffsetsPromotion::Always;
 
-  SmallVector<OwningBinary<object::ObjectFile>, 128> Objects;
-  Objects.reserve(Inputs.size());
-
-  std::deque<SmallString<32>> UncompressedSections;
+  // Load the inputs and merge their strings in parallel. The loop below then
+  // assembles the output in input order. Inputs are kept alive until the
+  // output is written since the output refers to their contents.
+  std::vector<InputFile> Files(Inputs.size());
+  parallelFor(0, Inputs.size(), [&](size_t I) {
+    InputFile &F = Files[I];
+    Error Err = loadInput(Inputs[I], F);
+    F.MergeStrings = !Err && !CopyStrings && !F.InfoSections.empty() &&
+                     !F.StrSection.empty() && !F.StrOffsetsSection.empty();
+    F.Err.emplace(std::move(Err));
+  });
+  mergeStrings(Files, getStrShardBits(), StrOffsetsOptValue);
 
   bool MachineSet = false;
 
-  for (const auto &Input : Inputs) {
-    auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
-    if (!ErrOrObj) {
-      return handleErrors(ErrOrObj.takeError(),
-                          [&](std::unique_ptr<ECError> EC) -> Error {
-                            return createFileError(Input, Error(std::move(EC)));
-                          });
-    }
-
-    auto &Obj = *ErrOrObj->getBinary();
-    Objects.push_back(std::move(*ErrOrObj));
+  for (size_t InputIdx = 0; InputIdx != Inputs.size(); ++InputIdx) {
+    const std::string &Input = Inputs[InputIdx];
+    InputFile &F = Files[InputIdx];
+    if (*F.Err)
+      return std::move(*F.Err);
+    auto &Obj = F.getObj();
 
     // Set output format metadata from the first input file.
     if (!MachineSet) {
@@ -793,35 +1147,28 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
 
     UnitIndexEntry CurEntry = {};
 
-    StringRef CurStrSection;
-    StringRef CurStrOffsetSection;
-    std::vector<StringRef> CurTypesSection;
-    std::vector<StringRef> CurInfoSection;
-    StringRef AbbrevSection;
-    StringRef CurCUIndexSection;
-    StringRef CurTUIndexSection;
+    StringRef CurStrSection = F.StrSection;
+    StringRef CurStrOffsetSection = F.StrOffsetsSection;
+    const std::vector<StringRef> &CurTypesSection = F.TypesSections;
+    const std::vector<StringRef> &CurInfoSection = F.InfoSections;
+    StringRef AbbrevSection = F.AbbrevSection;
+    StringRef CurCUIndexSection = F.CUIndexSection;
+    StringRef CurTUIndexSection = F.TUIndexSection;
 
     // This maps each section contained in this file to its length.
     // This information is later on used to calculate the contributions,
     // i.e. offset and length, of each compile/type unit to a section.
-    SectionLengths SectionLength;
+    SectionLengths &SectionLength = F.SectionLength;
 
-    for (const auto &Section : Obj.sections())
-      if (auto Err = handleSection(
-              KnownSections, Section, Out, UncompressedSections,
-              ContributionOffsets, CurEntry, CurStrSection, CurStrOffsetSection,
-              CurTypesSection, CurInfoSection, AbbrevSection, CurCUIndexSection,
-              CurTUIndexSection, SectionLength))
-        return Err;
+    for (auto [SectionId, Contents] : F.PassThrough) {
+      Out.switchSection(SectionId);
+      Out.emitBytes(Contents);
+    }
 
     if (CurInfoSection.empty())
       continue;
 
-    Expected<InfoSectionUnitHeader> HeaderOrErr = parseInfoSectionUnitHeader(
-        CurInfoSection.front(), Obj.isLittleEndian());
-    if (!HeaderOrErr)
-      return HeaderOrErr.takeError();
-    InfoSectionUnitHeader &Header = *HeaderOrErr;
+    InfoSectionUnitHeader &Header = F.Header;
 
     if (Version == 0) {
       Version = Header.Version;
@@ -834,9 +1181,20 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
           utostr(Version) + ")");
     }
 
-    writeStringsAndOffsets(Out, Strings, CurStrSection, CurStrOffsetSection,
-                           Header.Version, SectionLength, StrOffsetsOptValue,
-                           Inputs.size() == 1, Obj.isLittleEndian());
+    // Could possibly produce an error or warning if one of these was non-null
+    // but the other was null.
+    if (CopyStrings && !CurStrSection.empty() && !CurStrOffsetSection.empty()) {
+      Out.switchSection(DS_Str);
+      Out.emitBytes(CurStrSection);
+      Out.switchSection(DS_StrOffsets);
+      Out.emitBytes(CurStrOffsetSection);
+    } else if (F.MergeStrings) {
+      Out.switchSection(DS_Str);
+      for (StringRef S : F.NewStrs)
+        Out.emitBytes(S);
+      Out.switchSection(DS_StrOffsets);
+      Out.emitBytes(StringRef(F.NewStrOffsets.data(), F.NewStrOffsets.size()));
+    }
 
     for (auto Pair : SectionLength) {
       auto Index = getContributionIndex(Pair.first, IndexVersion);
@@ -865,21 +1223,21 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
     if (CurCUIndexSection.empty()) {
       bool FoundCUUnit = false;
       Out.switchSection(DS_Info);
-      for (StringRef Info : CurInfoSection) {
+      size_t UnitIdx = 0;
+      size_t CUIdx = 0;
+      for (size_t SectionIdx = 0; SectionIdx != F.InfoSectionUnitEnd.size();
+           ++SectionIdx) {
+        StringRef Info = CurInfoSection[SectionIdx];
         uint64_t UnitOffset = 0;
-        while (Info.size() > UnitOffset) {
-          Expected<InfoSectionUnitHeader> HeaderOrError =
-              parseInfoSectionUnitHeader(Info.substr(UnitOffset, Info.size()),
-                                         Obj.isLittleEndian());
-          if (!HeaderOrError)
-            return HeaderOrError.takeError();
-          InfoSectionUnitHeader &Header = *HeaderOrError;
+        bool Overflowed = false;
+        for (; UnitIdx != F.InfoSectionUnitEnd[SectionIdx]; ++UnitIdx) {
+          const InputFile::InfoUnit &U = F.Units[UnitIdx];
 
           UnitIndexEntry Entry = CurEntry;
           auto &C = Entry.Contributions[getContributionIndex(DW_SECT_INFO,
                                                              IndexVersion)];
           C.setOffset(InfoSectionOffset);
-          C.setLength(Header.Length + 4);
+          C.setLength(U.Length + 4);
 
           if (std::numeric_limits<uint32_t>::max() - InfoSectionOffset <
               C.getLength32()) {
@@ -889,21 +1247,19 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
               return Err;
             if (AnySectionOverflow) {
               FoundCUUnit = true;
+              Overflowed = true;
               break;
             }
           }
 
           UnitOffset += C.getLength32();
-          if (Header.Version < 5 ||
-              Header.UnitType == dwarf::DW_UT_split_compile) {
-            Expected<CompileUnitIdentifiers> EID = getCUIdentifiers(
-                Header, AbbrevSection,
-                Info.substr(UnitOffset - C.getLength32(), C.getLength32()),
-                CurStrOffsetSection, CurStrSection, Obj.isLittleEndian());
-
-            if (!EID)
-              return createFileError(Input, EID.takeError());
-            const auto &ID = *EID;
+          if (U.Version < 5 || U.UnitType == dwarf::DW_UT_split_compile) {
+            if (F.UnitErr && !F.UnitErrInHeader &&
+                UnitIdx + 1 == F.Units.size())
+              return std::move(*F.UnitErr);
+            CompileUnitIdentifiers ID;
+            ID.Signature = U.Signature;
+            std::tie(ID.Name, ID.DWOName) = F.CUNames[CUIdx++];
             auto P = IndexEntries.insert(std::make_pair(ID.Signature, Entry));
             if (!P.second)
               return buildDuplicateError(*P.first, ID, "");
@@ -911,9 +1267,9 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
             P.first->second.DWOName = ID.DWOName;
 
             FoundCUUnit = true;
-          } else if (Header.UnitType == dwarf::DW_UT_split_type) {
-            auto P = TypeIndexEntries.insert(
-                std::make_pair(*Header.Signature, Entry));
+          } else if (U.UnitType == dwarf::DW_UT_split_type) {
+            auto P =
+                TypeIndexEntries.insert(std::make_pair(U.Signature, Entry));
             if (!P.second)
               continue;
           }
@@ -921,6 +1277,9 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
               Info.substr(UnitOffset - C.getLength32(), C.getLength32()));
           InfoSectionOffset += C.getLength32();
         }
+        if (!Overflowed && F.UnitErr && F.UnitErrInHeader &&
+            SectionIdx + 1 == F.InfoSectionUnitEnd.size())
+          return std::move(*F.UnitErr);
         if (AnySectionOverflow)
           break;
       }
@@ -1040,8 +1399,6 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
       break;
   }
 
-  Strings.clear();
-
   if (Version < 5) {
     // Lie about there being no info contributions so the TU index only includes
     // the type unit contribution for DWARF < 5. In DWARFv5 the TU index has a
@@ -1062,7 +1419,7 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
   writeIndex(Out, DS_CUIndex, ContributionOffsets, IndexEntries, IndexVersion);
 
   // Write ELF output while input data is still alive (zero-copy chunks
-  // reference mmap'd input data held by the Objects vector above).
+  // reference mmap'd input data held by the Files vector above).
   if (OutputOS)
     return Out.write(*OutputOS);
 

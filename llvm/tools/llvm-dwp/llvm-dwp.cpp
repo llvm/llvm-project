@@ -18,6 +18,8 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Driver.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Parallel.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include <optional>
 
@@ -149,6 +151,20 @@ int llvm_dwp_main(int argc, char **argv, const llvm::ToolContext &) {
         exit(1);
       }
     }
+  }
+
+  if (const llvm::opt::Arg *A = Args.getLastArg(OPT_threads_EQ)) {
+    unsigned Threads = 0;
+    if (!to_integer(A->getValue(), Threads) || Threads == 0) {
+      llvm::errs() << "invalid value for --threads: '" << A->getValue()
+                   << "', expected a positive integer\n";
+      return 1;
+    }
+    parallel::strategy = hardware_concurrency(Threads);
+  } else if (parallel::strategy.compute_thread_count() > 16) {
+    // More threads use a lot more CPU time for little gain, since writing the
+    // output is serial.
+    parallel::strategy = hardware_concurrency(16);
   }
 
   for (const llvm::opt::Arg *A : Args.filtered(OPT_execFileNames))
