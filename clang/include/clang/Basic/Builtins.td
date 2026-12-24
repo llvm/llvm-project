@@ -1014,7 +1014,7 @@ def StdcMemReverse8: LibBuiltin<"stdbit.h", "C2Y_LANG"> {
 
 def StdcMemReverse8Typed : LibBuiltin<"stdbit.h", "C2Y_LANG">, MemReverse8Template {
   let Spellings = ["stdc_memreverse8"];
-  let Attributes = [NoThrow, Pure, Const, Constexpr];
+  let Attributes = [NoThrow, Pure, Constexpr];
   let Prototype = "T(T)";
 }
 
