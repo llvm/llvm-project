@@ -33,7 +33,7 @@
 // RUN:   --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED-PHASES %s
 // CHK-MIXED-PHASES: offload, "device-sycl (spirv64-unknown-unknown:igca_30r)"
-// CHK-MIXED-PHASES-NOT: device-sycl (spirv
+// CHK-MIXED-PHASES-NOT: "device-sycl (spirv64-unknown-unknown:
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED %s
@@ -78,11 +78,13 @@
 // CHK-XARCH-QUIET-NOT: warning:
 // CHK-XARCH-QUIET-NOT: error:
 
-/// Static libraries are searched for the IGCA target of an Intel GPU, once for
-/// Intel GPUs that share it.
+/// At link time, static libraries are searched for the IGCA target of an Intel
+/// GPU, once for Intel GPUs that share it. The first clang-linker-wrapper links
+/// the device code of this file when it is compiled.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u,xe-mtl-h %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-EXTRACT %s
+// CHK-EXTRACT: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
 // CHK-EXTRACT: clang-linker-wrapper"
 // CHK-EXTRACT-SAME: "--should-extract=igca_30r"
 // CHK-EXTRACT-NOT: --should-extract=
@@ -95,11 +97,11 @@
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NO-TARGETS %s
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
 // CHK-NO-TARGETS-DAG: offload, "device-sycl (spirv64-unknown-unknown:igca_40r)"
-// RUN: %clang -ccc-print-phases --target=i386-unknown-linux-gnu -fsycl \
-// RUN:   --offload-arch=xe-pvc --offload-arch=igca_20ca -c %s 2>&1 \
+/// Intel GPUs need spirv64-unknown-unknown, so a 32-bit host is an error.
+// RUN: not %clang -### --target=i386-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_20ca -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-32 %s
-// CHK-NO-TARGETS-32: offload, "device-sycl (spirv32-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-32-NOT: device-sycl (spirv
+// CHK-NO-TARGETS-32: error: the target architecture 'igca_20ca' is not supported by the target 'spirv32-unknown-unknown'
 
 /// Two names of one device give one device image that lists both, and
 /// --no-offload-arch removes a name.
@@ -207,7 +209,7 @@
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-CHECKED %s
 // CHK-NOT-CHECKED-NOT: error:
 
-/// An Intel name needs a plain SPIR-V target.
+/// An Intel name or IGCA target needs spirv64-unknown-unknown.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-intel --offload-arch=xe-pvc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=spirv64-intel %s
@@ -220,11 +222,19 @@
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-intel --offload-arch=graniterapids -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=graniterapids -DTRIPLE=spirv64-intel %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv32-unknown-unknown --offload-arch=igca_30r -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=igca_30r -DTRIPLE=spirv32-unknown-unknown %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spir64-unknown-unknown --offload-arch=igca_30r -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=igca_30r -DTRIPLE=spir64-unknown-unknown %s
+// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=x86_64-unknown-linux-gnu --offload-arch=xe-pvc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-NOT-PLAIN -DARCH=xe-pvc -DTRIPLE=x86_64-unknown-linux-gnu %s
 // CHK-NOT-PLAIN: error: the target architecture '[[ARCH]]' is not supported by the target '[[TRIPLE]]'
 
 /// --offload-arch supports only GPUs for SYCL, so "generic" and an Intel CPU
-/// are rejected, with or without --offload-targets. -fsycl without
-/// --offload-arch builds generic SPIR-V.
+/// are rejected, with or without --offload-targets.
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-NOT-GPU -DARCH=generic %s

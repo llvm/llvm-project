@@ -1157,6 +1157,21 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
     return;
   }
 
+  // SYCL is vendor-agnostic, so it has no default device: compiling a source
+  // file for the device needs --offload-arch or --offload-targets. Linking
+  // object files and host-only compiles need neither.
+  bool SYCLNeedsDevice =
+      IsSYCL && !C.getInputArgs().hasArg(options::OPT_offload_arch_EQ) &&
+      !C.getInputArgs().hasArg(options::OPT_offload_host_only) &&
+      llvm::any_of(Inputs, [](const std::pair<types::ID, const Arg *> &I) {
+        return types::isSrcFile(I.first);
+      });
+  if (SYCLNeedsDevice &&
+      !C.getInputArgs().hasArg(options::OPT_offload_targets_EQ)) {
+    Diag(diag::err_drv_sycl_requires_offload_arch_or_targets);
+    return;
+  }
+
   // Initialize the compilation identifier used for unique CUDA / HIP names.
   if (IsCuda || IsHIP)
     CUIDOpts = CUIDOptions(C.getArgs(), *this);
@@ -1211,6 +1226,14 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
             << Target.str();
         continue;
       }
+
+      // No SYCL target has a default --offload-arch value yet; the Intel GPU
+      // target spirv64-unknown-unknown doesn't name a vendor, and Intel has
+      // no default device.
+      if (SYCLNeedsDevice) {
+        Diag(diag::err_drv_sycl_target_requires_offload_arch) << Target.str();
+        continue;
+      }
     }
 
     // Create a device toolchain for every specified kind and triple.
@@ -1242,20 +1265,6 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
       }
 
       C.addOffloadDeviceToolChain(&TC, Kind);
-    }
-  }
-
-  // Non-RDC SYCL device code is finalized by a clang-linker-wrapper job
-  // bound to one device toolchain, so only one SYCL target can be requested
-  // for now. This restriction might be relaxed in future updates.
-  if (Kinds.contains(Action::OFK_SYCL)) {
-    const Arg *RDCArg = C.getInputArgs().getLastArg(options::OPT_fgpu_rdc,
-                                                    options::OPT_fno_gpu_rdc);
-    if (RDCArg && RDCArg->getOption().matches(options::OPT_fno_gpu_rdc)) {
-      auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
-      if (std::distance(TCRange.first, TCRange.second) > 1)
-        Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
-            << RDCArg->getAsString(C.getInputArgs());
     }
   }
 }
@@ -4020,16 +4029,17 @@ static StringRef getCanonicalArchString(Compilation &C,
              !Arch.isIntelGPUVirtualArch()) {
     // A SYCL device on a plain SPIR-V target is an Intel GPU or an IGCA
     // target. Reject anything else, as for CUDA and HIP. This includes
-    // "generic" and an Intel CPU: --offload-arch supports only GPUs for SYCL,
-    // and -fsycl without --offload-arch already builds generic SPIR-V.
+    // "generic" and an Intel CPU: --offload-arch supports only GPUs for SYCL.
     C.getDriver().Diag(clang::diag::err_drv_offload_bad_gpu_arch)
         << "SYCL" << ArchStr;
     noteValidIntelGPUNames(C.getDriver());
     return StringRef();
-  } else if (Kind == Action::OFK_SYCL && Triple.isSPIRV() &&
-             !isPlainSPIRV(Triple) && Arch.isIntel()) {
-    // An Intel name or IGCA target always uses a plain SPIR-V target, so
-    // reject it on any other SPIR-V target, e.g. spirv64-amd-amdhsa.
+  } else if (Kind == Action::OFK_SYCL && Arch.isIntel() &&
+             (Triple.getArch() != llvm::Triple::spirv64 ||
+              !isPlainSPIRV(Triple))) {
+    // An Intel name or IGCA target is compiled only for
+    // spirv64-unknown-unknown, so reject it on any other target, e.g.
+    // spirv64-intel, spirv32-unknown-unknown or x86_64-unknown-linux-gnu.
     C.getDriver().Diag(clang::diag::err_target_unsupported_arch)
         << ArchStr << Triple.str();
     return StringRef();
@@ -4243,15 +4253,10 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
   if (offloadHostOnly() || !types::isSrcFile(Input.first))
     return HostAction;
 
-  bool HIPNoRDC =
-      C.isOffloadingHostKind(Action::OFK_HIP) &&
+  bool NoRDC =
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
-
-  // SYCL defaults to relocatable device code.
-  bool SYCLNoRDC =
-      C.isOffloadingHostKind(Action::OFK_SYCL) &&
-      !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
-                    /*Default=*/true);
+  bool HIPNoRDC = NoRDC && C.isOffloadingHostKind(Action::OFK_HIP);
+  bool SYCLNoRDC = NoRDC && C.isOffloadingHostKind(Action::OFK_SYCL);
 
   bool HIPRelocatableObj =
       C.isOffloadingHostKind(Action::OFK_HIP) &&
@@ -4430,8 +4435,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
 
   OffloadAction::DeviceDependences DDep;
   if (!UsesLLVMOffloading && C.isOffloadingHostKind(Action::OFK_Cuda) &&
-      (!Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false) ||
-       Args.hasArg(options::OPT_cuda_emit_nvcc_abi))) {
+      (NoRDC || Args.hasArg(options::OPT_cuda_emit_nvcc_abi))) {
     // If we are not in RDC-mode or are targeting the NVCC ABI we just emit the
     // final CUDA fatbinary for each translation unit without any linking.
     Action *FatbinAction =
@@ -4446,7 +4450,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
     DDep.add(*FatbinAction,
              *C.getOffloadToolChains<Action::OFK_HIP>().first->second,
              /*BA=*/{}, Action::OFK_HIP);
-  } else if ((!UsesLLVMOffloading && HIPNoRDC) || SYCLNoRDC) {
+  } else if (!UsesLLVMOffloading && (HIPNoRDC || SYCLNoRDC)) {
     // Host + device assembly: defer to clang-offload-bundler (see
     // BuildActions).
     if (HIPNoRDC && HIPAsmBundleDeviceOut &&

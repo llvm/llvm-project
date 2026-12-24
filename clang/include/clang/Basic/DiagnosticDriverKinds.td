@@ -96,9 +96,6 @@ def err_drv_hipspv_no_hip_path : Error<
   "'--hip-path' must be specified when offloading to SPIR-V unless '-nogpuinc' "
   "is given">;
 
-def err_drv_sycl_no_rdc_multiple_targets : Error<
-  "'%0' is not supported with multiple SYCL offloading targets">;
-
 // SYCL Windows-specific diagnostics
 def err_drv_sycl_requires_dynamic_crt : Error<
   "SYCL requires dynamic C++ runtime (/MD or /MDd); "
@@ -256,6 +253,10 @@ def warn_drv_argument_not_allowed_with : Warning<
   InGroup<OptionIgnored>;
 def err_drv_sycl_requires_cxx17 : Error<
   "SYCL requires C++17 or later; '%0' is not supported">;
+def err_drv_sycl_requires_offload_arch_or_targets : Error<
+  "'-fsycl' requires '--offload-arch' or '--offload-targets'">;
+def err_drv_sycl_target_requires_offload_arch : Error<
+  "SYCL target '%0' requires '--offload-arch'">;
 def err_drv_cannot_open_randomize_layout_seed_file : Error<
   "cannot read randomize layout seed file '%0'">;
 def err_drv_invalid_version_number : Error<
