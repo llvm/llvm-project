@@ -19,6 +19,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringTable.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/RegisterBank.h"
@@ -99,6 +100,11 @@ private:
   LaneBitmask CoveringLanes;
   const RegClassInfo *const RCInfos;
   const MVT::SimpleValueType *const RCVTLists;
+
+  ArrayRef<uint32_t> RegMaskData; ///< Concatenated bitmasks for all regmasks.
+  StringTable RegMaskNames;
+  ArrayRef<StringTable::Offset> RegMaskNameOffs;
+
   unsigned HwMode;
 
 protected:
@@ -110,6 +116,8 @@ protected:
                      LaneBitmask CoveringLanes,
                      const RegClassInfo *const RCInfos,
                      const MVT::SimpleValueType *const RCVTLists,
+                     ArrayRef<uint32_t> RegMaskData, StringTable RegMaskNames,
+                     ArrayRef<StringTable::Offset> RegMaskNameOffs,
                      unsigned Mode = 0);
 
 public:
@@ -389,9 +397,20 @@ public:
   /// \p mask1.
   bool regmaskSubsetEqual(const uint32_t *mask0, const uint32_t *mask1) const;
 
-  /// Return all the call-preserved register masks defined for this target.
-  virtual ArrayRef<const uint32_t *> getRegMasks() const = 0;
-  virtual ArrayRef<const char *> getRegMaskNames() const = 0;
+  /// Number of call-preserved register masks defined for this target.
+  unsigned getNumRegMasks() const {
+    // RegMaskData is the concatenation of all data, so we use the name array to
+    // get the number of reg masks.
+    return RegMaskNameOffs.size();
+  }
+  const uint32_t *getRegMask(unsigned Idx) const {
+    unsigned Stride = alignTo(getNumRegs(), 32) / 32;
+    // Use slice() for bounds checking in assert builds.
+    return RegMaskData.slice(Idx * Stride, Stride).data();
+  }
+  StringRef getRegMaskName(unsigned Idx) const {
+    return RegMaskNames[RegMaskNameOffs[Idx]];
+  }
 
   /// Returns a bitset indexed by physical register number indicating if a
   /// register is a special register that has particular uses and should be

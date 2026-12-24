@@ -38,6 +38,7 @@
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/SetTheory.h"
+#include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TGTimer.h"
 #include "llvm/TableGen/TableGenBackend.h"
 #include <algorithm>
@@ -1500,8 +1501,6 @@ void RegisterInfoEmitter::runTargetHeader(raw_ostream &OS, raw_ostream &MainOS,
      << "const TargetRegisterClass *RC) const override;\n"
      << "  const int *getRegUnitPressureSets("
      << "MCRegUnit RegUnit) const override;\n"
-     << "  ArrayRef<const char *> getRegMaskNames() const override;\n"
-     << "  ArrayRef<const uint32_t *> getRegMasks() const override;\n"
      << "  bool isGeneralPurposeRegister(const MachineFunction &, "
      << "MCRegister) const override;\n"
      << "  bool isGeneralPurposeRegisterClass(const TargetRegisterClass *RC)"
@@ -1951,6 +1950,73 @@ void RegisterInfoEmitter::runTargetDesc(raw_ostream &OS, raw_ostream &MainOS,
 
   EmitRegMappingTables(OS, Regs, true);
 
+  // Emit CalleeSavedRegs information.
+  ArrayRef<const Record *> CSRSets =
+      Records.getAllDerivedDefinitions("CalleeSavedRegs");
+  if (!CSRSets.empty()) {
+    OS << "constexpr uint32_t " << TargetName << "RegMaskData[] = {\n";
+    for (const Record *CSRSet : CSRSets) {
+      const SetTheory::RecVec *Regs = RegBank.getSets().expand(CSRSet);
+      assert(Regs && "Cannot expand CalleeSavedRegs instance");
+
+      // Emit the *_RegMask bit mask of call-preserved registers.
+      BitVector Covered = RegBank.computeCoveredRegisters(*Regs);
+
+      // Check for an optional OtherPreserved set.
+      // Add those registers to RegMask, but not to SaveList.
+      if (const DagInit *OPDag =
+              dyn_cast<DagInit>(CSRSet->getValueInit("OtherPreserved"))) {
+        SetTheory::RecSet OPSet;
+        RegBank.getSets().evaluate(OPDag, OPSet, CSRSet->getLoc());
+        Covered |= RegBank.computeCoveredRegisters(OPSet.getArrayRef());
+      }
+
+      // Add all constant physical registers to the preserved mask:
+      SetTheory::RecSet ConstantSet;
+      for (const auto &Reg : RegBank.getRegisters()) {
+        if (Reg.Constant)
+          ConstantSet.insert(Reg.TheDef);
+      }
+      Covered |= RegBank.computeCoveredRegisters(ConstantSet.getArrayRef());
+
+      OS << "  // " << CSRSet->getName() << "\n  ";
+      printBitVectorAsHex(OS, Covered, 32);
+      OS << "\n";
+    }
+    OS << "};\n\n";
+
+    unsigned RegMaskSize = alignTo(Regs.size() + 1, 32) / 32;
+    for (auto [Idx, CSRSet] : enumerate(CSRSets)) {
+      const SetTheory::RecVec *Regs = RegBank.getSets().expand(CSRSet);
+      // Emit the *_SaveList list of callee-saved registers.
+      OS << "static const MCPhysReg " << CSRSet->getName()
+         << "_SaveList[] = { ";
+      for (const Record *Reg : *Regs)
+        OS << getQualifiedName(Reg) << ", ";
+      OS << "0 };\n";
+      OS << "constexpr const uint32_t *" << CSRSet->getName()
+         << "_RegMask = " << TargetName << "RegMaskData + " << Idx * RegMaskSize
+         << ";\n";
+    }
+
+    StringToOffsetTable CSRNames;
+    OS << "constexpr StringTable::Offset " << TargetName
+       << "RegMaskNameOffs[] = {";
+    for (const Record *CSRSet : CSRSets) {
+      unsigned Off = CSRNames.GetOrAddStringOffset(CSRSet->getName().lower());
+      OS << Off << ", ";
+    }
+    OS << "};\n\n";
+
+    CSRNames.EmitStringTableDef(OS, TargetName + "RegMaskNames");
+  } else {
+    OS << "constexpr ArrayRef<uint32_t> " << TargetName << "RegMaskData;\n";
+    OS << "constexpr StringTable " << TargetName << "RegMaskNames = \"\";\n";
+    OS << "constexpr const StringTable::Offset *" << TargetName
+       << "RegMaskNameOffs = nullptr;\n";
+  }
+  OS << "\n\n";
+
   OS << formatv(R"(
 {0}::
 {0}(unsigned RA, unsigned DwarfFlavour, unsigned EHFlavour,
@@ -1962,72 +2028,21 @@ void RegisterInfoEmitter::runTargetDesc(raw_ostream &OS, raw_ostream &MainOS,
   )",
                 ClassName, TargetName);
   printMask(OS, RegBank.CoveringLanes);
-  OS << formatv(R"(, {0}RegClassInfos, {0}VTLists, HwMode) {{
-  InitMCRegisterInfo({0}RegDesc, {1}, RA, PC,
-    &get{0}MCRegisterClass(0), {2}, {0}RegUnitRoots, {3}, {0}RegDiffLists,
-    {0}LaneMaskLists, {0}RegStrings, {0}RegClassStrings, {0}SubRegIdxLists, {4},
-    {0}RegEncodingTable, {5});
+  OS << formatv(
+      R"(, {0}RegClassInfos, {0}VTLists, {0}RegMaskData,
+      {0}RegMaskNames, ArrayRef({0}RegMaskNameOffs, size_t({1})), HwMode) {{
+  InitMCRegisterInfo({0}RegDesc, {2}, RA, PC,
+    &get{0}MCRegisterClass(0), {3}, {0}RegUnitRoots, {4}, {0}RegDiffLists,
+    {0}LaneMaskLists, {0}RegStrings, {0}RegClassStrings, {0}SubRegIdxLists, {5},
+    {0}RegEncodingTable, {6});
 
 )",
-                TargetName, Regs.size() + 1, RegisterClasses.size(),
-                RegBank.getNumNativeRegUnits(), SubRegIndicesSize + 1,
-                Target.getRegistersAreIntervals()
-                    ? TargetName + "RegUnitIntervals"
-                    : Twine("nullptr"));
+      TargetName, CSRSets.size(), Regs.size() + 1, RegisterClasses.size(),
+      RegBank.getNumNativeRegUnits(), SubRegIndicesSize + 1,
+      Target.getRegistersAreIntervals() ? TargetName + "RegUnitIntervals"
+                                        : Twine("nullptr"));
   EmitRegMapping(OS, Regs, true);
 
-  OS << "}\n\n";
-
-  // Emit CalleeSavedRegs information.
-  ArrayRef<const Record *> CSRSets =
-      Records.getAllDerivedDefinitions("CalleeSavedRegs");
-  for (const Record *CSRSet : CSRSets) {
-    const SetTheory::RecVec *Regs = RegBank.getSets().expand(CSRSet);
-    assert(Regs && "Cannot expand CalleeSavedRegs instance");
-
-    // Emit the *_SaveList list of callee-saved registers.
-    OS << "static const MCPhysReg " << CSRSet->getName() << "_SaveList[] = { ";
-    for (const Record *Reg : *Regs)
-      OS << getQualifiedName(Reg) << ", ";
-    OS << "0 };\n";
-
-    // Emit the *_RegMask bit mask of call-preserved registers.
-    BitVector Covered = RegBank.computeCoveredRegisters(*Regs);
-
-    // Check for an optional OtherPreserved set.
-    // Add those registers to RegMask, but not to SaveList.
-    if (const DagInit *OPDag =
-            dyn_cast<DagInit>(CSRSet->getValueInit("OtherPreserved"))) {
-      SetTheory::RecSet OPSet;
-      RegBank.getSets().evaluate(OPDag, OPSet, CSRSet->getLoc());
-      Covered |= RegBank.computeCoveredRegisters(OPSet.getArrayRef());
-    }
-
-    // Add all constant physical registers to the preserved mask:
-    SetTheory::RecSet ConstantSet;
-    for (const auto &Reg : RegBank.getRegisters()) {
-      if (Reg.Constant)
-        ConstantSet.insert(Reg.TheDef);
-    }
-    Covered |= RegBank.computeCoveredRegisters(ConstantSet.getArrayRef());
-
-    OS << "static const uint32_t " << CSRSet->getName() << "_RegMask[] = { ";
-    printBitVectorAsHex(OS, Covered, 32);
-    OS << "};\n";
-  }
-  OS << "\n\n";
-
-  OS << "ArrayRef<const uint32_t *> " << ClassName
-     << "::getRegMasks() const {\n";
-  if (!CSRSets.empty()) {
-    OS << "  static const uint32_t *const Masks[] = {\n";
-    for (const Record *CSRSet : CSRSets)
-      OS << "    " << CSRSet->getName() << "_RegMask,\n";
-    OS << "  };\n";
-    OS << "  return ArrayRef(Masks);\n";
-  } else {
-    OS << "  return {};\n";
-  }
   OS << "}\n\n";
 
   const std::list<CodeGenRegisterCategory> &RegCategories =
@@ -2095,19 +2110,6 @@ void RegisterInfoEmitter::runTargetDesc(raw_ostream &OS, raw_ostream &MainOS,
     if (Reg.Constant)
       OS << "      PhysReg == " << getQualifiedName(Reg.TheDef) << " ||\n";
   OS << "      false;\n";
-  OS << "}\n\n";
-
-  OS << "ArrayRef<const char *> " << ClassName
-     << "::getRegMaskNames() const {\n";
-  if (!CSRSets.empty()) {
-    OS << "  static const char *Names[] = {\n";
-    for (const Record *CSRSet : CSRSets)
-      OS << "    " << '"' << CSRSet->getName() << '"' << ",\n";
-    OS << "  };\n";
-    OS << "  return ArrayRef(Names);\n";
-  } else {
-    OS << "  return {};\n";
-  }
   OS << "}\n\n";
 
   OS << "const " << TargetName << "FrameLowering *\n"
