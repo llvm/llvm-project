@@ -110,6 +110,19 @@ static std::optional<int64_t> getConstantIntValue(OpFoldResult ofr) {
   return type.isIndex() || type.isInteger();
 }
 
+#ifndef NDEBUG
+static void assertValidIndexValue(Value value) {
+  assert(isIndexOrIntegerType(value.getType()) &&
+         "expected index or integer type");
+}
+
+static void assertValidIndexOperand(OpFoldResult ofr) {
+  if (::getConstantIntValue(ofr))
+    return;
+  assertValidIndexValue(cast<Value>(ofr));
+}
+#endif // NDEBUG
+
 [[maybe_unused]] static bool isIndexLikeType(Type type,
                                              ValueBoundsOptions options) {
   return type.isIndex() || (options.allowIntegerType && type.isInteger());
@@ -138,8 +151,7 @@ ValueBoundsConstraintSet::Variable::Variable(OpFoldResult ofr,
   if (dim) {
     assert(isa<ShapedType>(value.getType()) && "expected shaped type");
   } else {
-    assert(isIndexOrIntegerType(value.getType()) &&
-           "expected index or integer type");
+    assertValidIndexValue(value);
   }
 #endif // NDEBUG
   map = AffineMap::get(/*dimCount=*/0, /*symbolCount=*/1,
@@ -882,6 +894,21 @@ FailureOr<bool> ValueBoundsConstraintSet::areEqual(const Variable &var1,
   if (var1.map == var2.map && var1.mapOperands == var2.mapOperands)
     return true;
   return strongCompare(var1, ComparisonOperator::EQ, var2);
+}
+
+FailureOr<bool> ValueBoundsConstraintSet::areEqual(OpFoldResult ofr1,
+                                                   OpFoldResult ofr2) {
+#ifndef NDEBUG
+  assertValidIndexOperand(ofr1);
+  assertValidIndexOperand(ofr2);
+#endif // NDEBUG
+  if (ofr1 == ofr2)
+    return true;
+  return areEqual(Variable(ofr1), Variable(ofr2));
+}
+
+FailureOr<bool> ValueBoundsConstraintSet::areEqual(Value val1, Value val2) {
+  return areEqual(OpFoldResult(val1), OpFoldResult(val2));
 }
 
 FailureOr<bool> ValueBoundsConstraintSet::areOverlappingSlices(
