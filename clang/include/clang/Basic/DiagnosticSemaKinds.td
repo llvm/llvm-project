@@ -4082,6 +4082,8 @@ def err_attribute_weakref_not_global_context : Error<
   "weakref declaration of %0 must be in a global context">;
 def err_attribute_weakref_without_alias : Error<
   "weakref declaration of %0 must also have an alias attribute">;
+def err_alias_empty_target : Error<
+  "%0 attribute requires a non-empty symbol name">;
 def err_alias_not_supported_on_darwin : Error <
   "aliases are not supported on darwin">;
 def warn_attribute_non_character_array : Warning<
