@@ -1364,6 +1364,16 @@ public:
                                         bool OnlyIfReduced = false);
   LLVM_ABI static Constant *getIntToPtr(Constant *C, Type *Ty,
                                         bool OnlyIfReduced = false);
+
+  /// Same as the versions without a DataLayout, but use \p DL to fold the
+  /// cast.
+  LLVM_ABI static Constant *getPtrToAddr(const DataLayout &DL, Constant *C,
+                                         Type *Ty);
+  LLVM_ABI static Constant *getPtrToInt(const DataLayout &DL, Constant *C,
+                                        Type *Ty);
+  LLVM_ABI static Constant *getIntToPtr(const DataLayout &DL, Constant *C,
+                                        Type *Ty);
+
   LLVM_ABI static Constant *getBitCast(Constant *C, Type *Ty,
                                        bool OnlyIfReduced = false);
   LLVM_ABI static Constant *getAddrSpaceCast(Constant *C, Type *Ty,
@@ -1433,6 +1443,11 @@ public:
   /// \param OnlyIfReduced see \a getWithOperands() docs.
   LLVM_ABI static Constant *getCast(unsigned ops, Constant *C, Type *Ty,
                                     bool OnlyIfReduced = false);
+
+  /// Same as getCast(unsigned, Constant *, Type *, bool), but use \p DL to
+  /// fold ptrtoaddr, ptrtoint, and inttoptr.
+  LLVM_ABI static Constant *getCast(const DataLayout &DL, unsigned Opcode,
+                                    Constant *C, Type *Ty);
 
   // Create a Trunc or BitCast cast constant expression
   LLVM_ABI static Constant *
