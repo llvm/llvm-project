@@ -14,6 +14,7 @@
 #include "AArch64MachineFunctionInfo.h"
 #include "AArch64RegisterInfo.h"
 #include "AArch64Subtarget.h"
+#include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/CFIInstBuilder.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -498,6 +499,49 @@ unsigned llvm::AArch64PAuth::getCheckerSizeInBytes(AuthCheckMethod Method) {
     return 20;
   }
   llvm_unreachable("Unknown AuthCheckMethod enum");
+}
+
+// If the PAuthABI platform uses the profile encoding the keys are encoded in
+// the bottom byte. With 2-bits per key in same encoding as AArch64PACKey.
+// | 7-6         | 5-4         | 3-2        | 1 - 0      |
+// | global code | global data | local code | local data |
+// If module flags not present then use default signing-schema with A keys
+// for global and B keys for local pointers.
+static std::optional<AArch64PACKey::ID>
+GetKeyFromPAuthABIVersion(const Module &M, const Triple &TT, uint64_t Shift) {
+  if (TT.isOSBinFormatELF())
+    if (auto *PlatMD = mdconst::extract_or_null<ConstantInt>(
+            M.getModuleFlag("aarch64-elf-pauthabi-platform")))
+      if (auto *VerMD = mdconst::extract_or_null<ConstantInt>(
+              M.getModuleFlag("aarch64-elf-pauthabi-version"))) {
+        uint64_t Plat = PlatMD->getZExtValue();
+        uint64_t Ver = VerMD->getZExtValue();
+        if (Plat == ELF::AARCH64_PAUTH_PLATFORM_BAREMETAL ||
+            Plat & ELF::AARCH64_PAUTH_PLATFORM_PRIVATE_VERSION_MASK)
+          return static_cast<AArch64PACKey::ID>((Ver >> Shift) & 0b11);
+      }
+  return std::nullopt;
+}
+
+AArch64PACKey::ID llvm::AArch64PAuth::getGlobalCodeKey(const Module &M,
+                                                       const Triple &TT) {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, TT, /* Shift */ 6))
+    return *Val;
+  return AArch64PACKey::IA;
+}
+
+AArch64PACKey::ID llvm::AArch64PAuth::getGlobalDataKey(const Module &M,
+                                                       const Triple &TT) {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, TT, /* Shift */ 4))
+    return *Val;
+  return AArch64PACKey::DA;
+}
+
+AArch64PACKey::ID llvm::AArch64PAuth::getLocalCodeKey(const Module &M,
+                                                      const Triple &TT) {
+  if (auto Val = GetKeyFromPAuthABIVersion(M, TT, /* Shift */ 2))
+    return *Val;
+  return AArch64PACKey::IB;
 }
 
 bool AArch64PointerAuthImpl::run(MachineFunction &MF) {

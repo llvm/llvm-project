@@ -2522,7 +2522,8 @@ bool AArch64InstructionSelector::earlySelect(MachineInstr &I) {
     if (std::optional<uint16_t> BADisc =
             STI.getPtrAuthBlockAddressDiscriminatorIfEnabled(Fn)) {
       auto MI = MIB.buildInstr(AArch64::BRA, {}, {I.getOperand(0).getReg()});
-      MI.addImm(AArch64PACKey::IA);
+      auto *FuncInfo = MF.getInfo<AArch64FunctionInfo>();
+      MI.addImm(FuncInfo->getGlobalCodeKey());
       MI.addImm(*BADisc);
       MI.addReg(/*AddrDisc=*/AArch64::XZR);
       MI.setOperandDead(4); // implicit-def $x17
@@ -3518,9 +3519,10 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     Function *BAFn = I.getOperand(1).getBlockAddress()->getFunction();
     if (std::optional<uint16_t> BADisc =
             STI.getPtrAuthBlockAddressDiscriminatorIfEnabled(*BAFn)) {
+      auto *FuncInfo = MF.getInfo<AArch64FunctionInfo>();
       MIB.buildInstr(AArch64::MOVaddrPAC)
           .addBlockAddress(I.getOperand(1).getBlockAddress())
-          .addImm(AArch64PACKey::IA)
+          .addImm(FuncInfo->getGlobalCodeKey())
           .addReg(/*AddrDisc=*/AArch64::XZR)
           .addImm(*BADisc)
           .setOperandDead(5) // implicit-def $x17
