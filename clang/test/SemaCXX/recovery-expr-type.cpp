@@ -223,3 +223,16 @@ B x;
 static_assert(x.a == 0); // expected-error {{static assertion expression is not an integral constant expression}} \
                            ref-note {{read of non-constexpr variable 'a' is not allowed in a constant expression}}
 } // namespace test18
+
+namespace GH112137 {
+struct S {
+  static const int sdm = sdm = 42; // #gh112137-sdm
+  // expected-error@-1 {{cannot assign to variable 'sdm' with const-qualified type 'const int'}}
+  // expected-note@#gh112137-sdm {{variable 'sdm' declared const here}}
+};
+extern S *s; // #gh112137-s
+constexpr int e4 = s->sdm;
+// expected-error@-1 {{constexpr variable 'e4' must be initialized by a constant expression}}
+// ref-note@-2 {{read of non-constexpr variable 's' is not allowed in a constant expression}}
+// ref-note@#gh112137-s {{declared here}}
+} // namespace GH112137

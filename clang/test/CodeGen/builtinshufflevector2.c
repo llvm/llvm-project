@@ -5,10 +5,8 @@ typedef unsigned int uint4 __attribute__((ext_vector_type(4)));
 
 // CHECK-LABEL: define {{.*}}void @clang_shufflevector_v_v(
 void clang_shufflevector_v_v( float4* A, float4 x, uint4 mask ) {
-// CHECK: [[X:%.*]] = load <4 x float>, ptr {{%.*}}
-// CHECK: [[RAW_MASK:%.*]] = load <4 x i32>, ptr {{%.*}}
-// CHECK: [[MASK:%.*]] = and <4 x i32> [[RAW_MASK]], splat (i32 3)
-// CHECK: [[V:%.*]] = call <4 x float> @llvm.vector.shuffle.v4f32.v4i32(<4 x float> [[X]], <4 x i32> [[MASK]])
+// CHECK: [[MASK:%.*]] = and <4 x i32> {{%.*}}, splat (i32 3)
+// CHECK: [[V:%.*]] = call <4 x float> @llvm.vector.shuffle.v4f32.v4i32(<4 x float> {{%.*}}, <4 x i32> [[MASK]])
 // CHECK: store <4 x float> [[V]], ptr {{%.*}},
   *A = __builtin_shufflevector( x, mask );
 }

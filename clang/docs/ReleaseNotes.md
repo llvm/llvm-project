@@ -704,6 +704,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed spurious `-Wimplicit-void-ptr-cast` warnings in C for parenthesized
   null pointer macros such as `(NULL)`. (#GH171874)
 
+- `-Wfortify-source` now diagnoses destination buffer-size mismatches in calls to
+  `read`, `pread`, `pread64`, `readlink`, `readlinkat`, and `getcwd` when the buffer
+  size and byte count are statically known. It also diagnoses source buffer
+  over-reads in `write`, `pwrite`, and `pwrite64`.
+
 - `-Wfortify-source` now diagnoses when `strlcat`, `__builtin_strlcat`, `strlcpy`, or
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
 
@@ -1789,6 +1794,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `_directstoreu_u64` now takes an `unsigned long long` value instead of
+  `unsigned long`, matching GCC and the Intel Intrinsics Guide. Previously the
+  upper 32 bits of the value were dropped on targets where `long` is 32-bit,
+  such as 64-bit Windows, and constant arguments could crash the backend.
+- The mask argument of `_mm_mask_sqrt_sh` and `_mm_maskz_sqrt_sh` is now
+  `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
+  Guide.
 - `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support

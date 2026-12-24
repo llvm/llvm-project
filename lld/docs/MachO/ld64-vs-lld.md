@@ -86,3 +86,19 @@ to the assembly source:
 #endif
 ```
 
+
+## `-segalign`
+
+Both linkers align the address, size and file offset of every segment to the
+`-segalign` value. They differ in these cases:
+
+- ld64 warns about a value that is not a power of 2 and rounds it down, and it
+  accepts a power of 2 below the page size. LLD reports an error for both,
+  like `-sectalign` does for a value that is not a power of 2: segments that
+  are smaller than the page size cannot be mapped.
+- With chained fixups, ld64 refuses a value above 16 KiB, because it takes the
+  fixup chain page size from the segment alignment. LLD keeps the target page
+  size for the fixup chains, which the format's 16-bit `page_size` field can
+  describe, so larger segment alignments work with chained fixups.
+- ld64 rounds a `-pagezero_size` that is not a multiple of the segment
+  alignment up. LLD rounds it down, as it does without `-segalign`.
