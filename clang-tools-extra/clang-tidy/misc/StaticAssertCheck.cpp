@@ -29,12 +29,9 @@ static bool containsMacroArgExpansion(const Stmt *S, const SourceManager &SM) {
       SM.isMacroArgExpansion(S->getEndLoc()))
     return true;
 
-  if (any_of(S->children(), [&](const Stmt *Child) {
-        return containsMacroArgExpansion(Child, SM);
-      }))
-    return true;
-
-  return false;
+  return any_of(S->children(), [&](const Stmt *Child) {
+    return containsMacroArgExpansion(Child, SM);
+  });
 }
 
 void StaticAssertCheck::registerMatchers(MatchFinder *Finder) {
