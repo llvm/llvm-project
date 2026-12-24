@@ -111,6 +111,8 @@ void FunctionLifetimeInfo::printParams(raw_ostream &OS,
   auto PrintLifetime = [&](unsigned I) {
     if (I == LifetimeConstraint::Static)
       OS << "static";
+    else if (LifetimeConstraint::isClassParam(I))
+      OS << "#class." << LifetimeConstraint::classParamIndex(I);
     else if (const IdentifierInfo *Name = getParamName(I))
       OS << Name->getName();
     else

@@ -1500,6 +1500,19 @@ private:
   mutable llvm::DenseMap<const CXXRecordDecl *, unsigned>
       SafeCxxInventedClassLifetimes;
 
+  /// Safe C++: for each class template specialization with invented lifetime
+  /// parameters that are '/static' where nothing is written, the missing
+  /// argument of each invented parameter.
+  mutable llvm::DenseMap<const CXXRecordDecl *, SmallVector<LifetimeArg, 2>>
+      SafeCxxInventedLifetimeDefaults;
+
+  /// Safe C++: append the arguments of \p RD's own named lifetime parameters,
+  /// or of those it invents, where none is written.
+  void appendMissingNamedLifetimes(const CXXRecordDecl *RD,
+                                   SmallVectorImpl<LifetimeArg> &Args) const;
+  void appendMissingInventedLifetimes(const CXXRecordDecl *RD,
+                                      SmallVectorImpl<LifetimeArg> &Args) const;
+
   /// Safe C++: append the lifetime arguments of the class type \p RD with no
   /// written lifetime arguments: Unbound for each named parameter, then for
   /// each invented one the lifetime argument written on the template argument
@@ -1592,6 +1605,16 @@ public:
   /// declaration that has them. Null if \p RD has no lifetime-parameter-list.
   std::optional<ArrayRef<const IdentifierInfo *>>
   getClassLifetimeParams(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: the named lifetime parameters of class \p RD that are declared
+  /// '= static', one bit each.
+  unsigned getStaticClassLifetimes(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: collectLifetimeArgs for the type of a non-static data member of
+  /// \p RD, where a class's lifetime declared '= static' that isn't written is
+  /// '/static'.
+  void collectMemberLifetimeArgs(QualType T, SmallVectorImpl<LifetimeArg> &Args,
+                                 const CXXRecordDecl *RD) const;
 
   /// Safe C++: the number of lifetime parameters of class \p RD: its named
   /// ones, then, for a class template specialization, one invented template

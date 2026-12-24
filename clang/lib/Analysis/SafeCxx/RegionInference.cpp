@@ -373,7 +373,7 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
           LifetimeOwner = Outer;
       llvm::SmallVector<LifetimeArg, 4> Args;
       if (!FT->isDependentType())
-        Ctx.collectLifetimeArgs(FT, Args, LifetimeOwner);
+        Ctx.collectMemberLifetimeArgs(FT, Args, LifetimeOwner);
       llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
       Info.Regions.clear();
       const auto *Owner = dyn_cast<CXXRecordDecl>(Proj.Member->getParent());
@@ -705,6 +705,13 @@ void ConstraintBuilder::visitCall(const Statement &S) {
       }
     ClassRegions = FreshClassRegions;
   }
+  for (const LifetimeConstraint &C :
+       Info ? Info->getConstraints() : llvm::ArrayRef<LifetimeConstraint>())
+    if (LifetimeConstraint::isClassParam(C.Shorter) &&
+        C.Longer < Params.size() &&
+        LifetimeConstraint::classParamIndex(C.Shorter) < ClassRegions.size())
+      outlives(Params[C.Longer],
+               ClassRegions[LifetimeConstraint::classParamIndex(C.Shorter)]);
 
   // Where a parameter's type shows both a lifetime parameter of the callee
   // and a class lifetime for one position, the lifetime parameter stands for
@@ -1089,9 +1096,6 @@ public:
         Own.push_back(
             newNode(II ? "'/" + II->getName().str() + "'" : std::string()));
       }
-      for (const LifetimeConstraint &C : Info->getConstraints())
-        if (C.Longer < Own.size())
-          add(E, Own[C.Longer], atOrStatic(Own, C.Shorter));
     }
     if (const auto *MD = dyn_cast<CXXMethodDecl>(FD)) {
       const CXXRecordDecl *Class = MD->getParent();
@@ -1100,6 +1104,16 @@ public:
       for (const LifetimeConstraint &C : Ctx.getClassLifetimeOutlives(Class))
         add(E, Sig.ClassParams[C.Longer], atOrStatic(Sig.ClassParams, C.Shorter));
     }
+    if (Info)
+      for (const LifetimeConstraint &C : Info->getConstraints()) {
+        if (C.Longer >= Own.size())
+          continue;
+        if (!LifetimeConstraint::isClassParam(C.Shorter))
+          add(E, Own[C.Longer], atOrStatic(Own, C.Shorter));
+        else if (unsigned I = LifetimeConstraint::classParamIndex(C.Shorter);
+                 I < Sig.ClassParams.size())
+          add(E, Own[C.Longer], Sig.ClassParams[I]);
+      }
 
     // The node at each position of T, one of the signature's types.
     auto Resolve = [&](QualType T, llvm::ArrayRef<LifetimeArg> Args,
@@ -1318,8 +1332,11 @@ void RegionInference::createUniversalRegions() {
           ParamUniversals[{Outer->getCanonicalDecl(), I}] = Universals.size();
           Universals.push_back({UniversalRegion::EnclosingParam, I, 0, Name});
         }
+        // A closure doesn't see the lifetimes of the class its function is a
+        // member of, so it can't rely on a bound by one.
         for (const LifetimeConstraint &C : OuterInfo->getConstraints())
-          if (C.Longer < OuterInfo->getNumParams())
+          if (C.Longer < OuterInfo->getNumParams() &&
+              !LifetimeConstraint::isClassParam(C.Shorter))
             EnclosingDeclared.push_back(
                 {First + C.Longer, C.Shorter == LifetimeConstraint::Static
                                        ? 0
@@ -1506,10 +1523,14 @@ void RegionInference::createUniversalRegions() {
   if (Info)
     for (const LifetimeConstraint &C : Info->getConstraints()) {
       unsigned Longer = FirstFunctionParam + C.Longer;
-      unsigned Shorter = C.Shorter == LifetimeConstraint::Static
-                             ? 0
-                             : FirstFunctionParam + C.Shorter;
-      if (Longer >= FirstClassParam || Shorter >= FirstClassParam)
+      bool ByClass = LifetimeConstraint::isClassParam(C.Shorter);
+      unsigned Shorter =
+          C.Shorter == LifetimeConstraint::Static ? 0
+          : ByClass
+              ? FirstClassParam + LifetimeConstraint::classParamIndex(C.Shorter)
+              : FirstFunctionParam + C.Shorter;
+      if (Longer >= FirstClassParam ||
+          Shorter >= (ByClass ? EndClassParam : FirstClassParam))
         continue;
       DeclaredEdges[Longer].push_back(Shorter);
       Constraints.push_back(

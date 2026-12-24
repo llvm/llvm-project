@@ -3863,7 +3863,7 @@ void CXXNameMangler::mangleType(const FunctionProtoType *T) {
   // A Safe C++ lifetime parameterization is part of the function type too.
   // It is mangled as one vendor-extended qualifier whose name encodes the
   // canonical form:
-  //   lt <param count> { c <longer> o (<shorter> | s) } _ { <arg> }
+  //   lt <param count> { c <longer> o (<shorter> | s | k <class>) } _ { <arg> }
   // where each <arg> is u (unbound), s (static), p (placeholder),
   // f <depth> x <index> (function parameter) or k <index> (class parameter).
   if (const FunctionLifetimeInfo *Lifetimes = T->getLifetimeInfo()) {
@@ -3874,6 +3874,8 @@ void CXXNameMangler::mangleType(const FunctionProtoType *T) {
       OS << 'c' << C.Longer << 'o';
       if (C.Shorter == LifetimeConstraint::Static)
         OS << 's';
+      else if (LifetimeConstraint::isClassParam(C.Shorter))
+        OS << 'k' << LifetimeConstraint::classParamIndex(C.Shorter);
       else
         OS << C.Shorter;
     }

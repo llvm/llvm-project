@@ -1955,25 +1955,25 @@ using unique_ptr = optional<box<T>>;
 namespace detail {
 
 // The callable that a function owns, with its type erased: the object, and
-// the functions that call and destroy it.
+// the functions that call and destroy it. What the callable holds outlives b.
 template<class R, class... Args>
-class stored_callable
+class stored_callable/(b)
 {
   void* unsafe object_;
   R (*unsafe call_)(void*, Args...);
   void (*unsafe destroy_)(void*);
+  const char^/b __phantom_data;
 
-  // F's own signature is checked against Args here: what F holds lives
-  // for ever and the arguments have any lifetime, so a callable that keeps an
-  // argument doesn't compile. The bound has to be on a parameter whose type
-  // names F, because a cast from void* gives F any lifetimes.
+  // F's own signature is checked against Args here: nothing relates the
+  // lifetimes of what F holds to those of the arguments, so a callable that
+  // keeps an argument doesn't compile.
   template<class F+>
-  static R invoke/(where F: static)(F^ f, Args... args) safe {
+  static R invoke(F^ f, Args... args) safe {
     return static_cast<R>(mut (*f)(rel args...));
   }
 
   template<class F+>
-  static R invoke_const/(where F: static)(const F^ f, Args... args) safe {
+  static R invoke_const(const F^ f, Args... args) safe {
     return static_cast<R>((*f)(rel args...));
   }
 
@@ -1991,7 +1991,7 @@ class stored_callable
 public:
   // Const says whether the callable is only ever called as const.
   template<class F+, bool Const>
-  explicit stored_callable/(where F: static)(F f, std::bool_constant<Const>) safe
+  explicit stored_callable/(where F: b)(F f, std::bool_constant<Const>) safe
     : unsafe object_(box<F>(rel f).leak()),
       unsafe call_(&call_object<F, Const>),
       unsafe destroy_(&destroy_object<F>)
@@ -2022,8 +2022,10 @@ concept safely_callable = requires(F f, Args... args) {
 
 // A callable of any type that can be called as Sig, stored on the heap (as
 // std::function, and Rust's Box<dyn Fn...>). It always holds one: there is no
-// empty state. It can be moved but not copied, and what the callable captures
-// can't borrow a local variable.
+// empty state. It can be moved but not copied. What the callable captures
+// outlives the lifetime b. Where b is not written, a member or a return type
+// function<R()> holds a callable that borrows only what is static, a parameter
+// takes one with any lifetime, and that of a local variable is inferred.
 //
 //   function<R(Args...)>             may change what it captured, so it is
 //                                    called through a mutable borrow (FnMut)
@@ -2031,26 +2033,28 @@ concept safely_callable = requires(F f, Args... args) {
 //   send_function<R(Args...)>        the same two for callables that are
 //   send_function<R(Args...) const>  send: it can go to another thread
 template<class Sig>
-class function
+class function/(b = static)
 {
+  const char^/b __phantom_data;
   static_assert(false, "std2::function needs a function type, function<R(Args...)> or function<R(Args...) const>, whose result doesn't borrow");
 };
 
 template<class Sig>
-class send_function
+class send_function/(b = static)
 {
+  const char^/b __phantom_data;
   static_assert(false, "std2::send_function needs a function type, send_function<R(Args...)> or send_function<R(Args...) const>, whose result doesn't borrow");
 };
 
 template<class R, class... Args>
-class [[unsafe::send(false), unsafe::sync(false)]] function<R(Args...)>
+class [[unsafe::send(false), unsafe::sync(false)]] function<R(Args...)>/(b = static)
 {
-  detail::stored_callable<R, Args...> callable_;
+  detail::stored_callable<R, Args...>/b callable_;
 
 public:
   template<class F+>
   requires(!std::is_same_v<F, function> && detail::safely_callable<F, R, Args...>)
-  function/(where F: static)(F f) safe
+  function/(where F: b)(F f) safe
     : callable_(rel f, std::bool_constant<false>())
   {
   }
@@ -2061,14 +2065,14 @@ public:
 };
 
 template<class R, class... Args>
-class [[unsafe::send(false), unsafe::sync(false)]] function<R(Args...) const>
+class [[unsafe::send(false), unsafe::sync(false)]] function<R(Args...) const>/(b = static)
 {
-  detail::stored_callable<R, Args...> callable_;
+  detail::stored_callable<R, Args...>/b callable_;
 
 public:
   template<class F+>
   requires(!std::is_same_v<F, function> && detail::safely_callable<const F, R, Args...>)
-  function/(where F: static)(F f) safe
+  function/(where F: b)(F f) safe
     : callable_(rel f, std::bool_constant<true>())
   {
   }
@@ -2079,14 +2083,14 @@ public:
 };
 
 template<class R, class... Args>
-class [[unsafe::send, unsafe::sync]] send_function<R(Args...)>
+class [[unsafe::send, unsafe::sync]] send_function<R(Args...)>/(b = static)
 {
-  detail::stored_callable<R, Args...> callable_;
+  detail::stored_callable<R, Args...>/b callable_;
 
 public:
   template<class F+>
   requires(!std::is_same_v<F, send_function> && detail::safely_callable<F, R, Args...> && F~is_send)
-  send_function/(where F: static)(F f) safe
+  send_function/(where F: b)(F f) safe
     : callable_(rel f, std::bool_constant<false>())
   {
   }
@@ -2097,14 +2101,14 @@ public:
 };
 
 template<class R, class... Args>
-class [[unsafe::send, unsafe::sync]] send_function<R(Args...) const>
+class [[unsafe::send, unsafe::sync]] send_function<R(Args...) const>/(b = static)
 {
-  detail::stored_callable<R, Args...> callable_;
+  detail::stored_callable<R, Args...>/b callable_;
 
 public:
   template<class F+>
   requires(!std::is_same_v<F, send_function> && detail::safely_callable<const F, R, Args...> && F~is_send && F~is_sync)
-  send_function/(where F: static)(F f) safe
+  send_function/(where F: b)(F f) safe
     : callable_(rel f, std::bool_constant<true>())
   {
   }

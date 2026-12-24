@@ -68,6 +68,12 @@ TEST_F(FormatTestSafeCxx, Lifetimes) {
   verifySafe("int/static n;");
   verifySafe("extern Box<int>/static b;");
   verifySafe("void f(Box<int>/a b, V<int>/a c);");
+  // No line break before one, even in a line that is too long.
+  verifySafe("template <class R, class... Args>\n"
+             "class [[unsafe::send(false), unsafe::sync(false)]] "
+             "function<R(Args...) const>/(b = static) {\n"
+             "  int x;\n"
+             "};");
   // Division written with spaces is division.
   verifySafe("int q = a / b;", "int q = a / b;");
 }

@@ -5128,6 +5128,8 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
       Args[I] = Args[From];
       if (Assigned.test(From))
         Assigned.set(I);
+    } else if (Args[I].isUnboundStatic() && !Shared[I]) {
+      Args[I] = LifetimeArg::getStatic();
     } else if (std::optional<unsigned> From =
                    Shared[I] && !SharedWithParam ? FromSelfClass(*Shared[I])
                                                  : std::nullopt) {
@@ -5280,8 +5282,9 @@ const FunctionLifetimeInfo *ASTContext::getCanonicalFunctionLifetimeInfo(
   for (unsigned I = 0; I != N; ++I)
     Reach[N].set(I);
   for (const LifetimeConstraint &C : Info->getConstraints())
-    Reach[C.Longer].set(C.Shorter == LifetimeConstraint::Static ? N
-                                                                : C.Shorter);
+    if (!LifetimeConstraint::isClassParam(C.Shorter))
+      Reach[C.Longer].set(C.Shorter == LifetimeConstraint::Static ? N
+                                                                  : C.Shorter);
   for (unsigned K = 0; K != NumNodes; ++K)
     for (unsigned I = 0; I != NumNodes; ++I)
       if (Reach[I].test(K))
@@ -5331,6 +5334,17 @@ const FunctionLifetimeInfo *ASTContext::getCanonicalFunctionLifetimeInfo(
       if (!Implied)
         Constraints.push_back({U, V});
     }
+  // A bound by a lifetime of the class stays with the component it bounds.
+  for (const LifetimeConstraint &C : Info->getConstraints()) {
+    if (!LifetimeConstraint::isClassParam(C.Shorter))
+      continue;
+    auto It = CanonicalIndex.find(Component(C.Longer));
+    if (It == CanonicalIndex.end())
+      continue;
+    LifetimeConstraint Bound{It->second, C.Shorter};
+    if (!llvm::is_contained(Constraints, Bound))
+      Constraints.push_back(Bound);
+  }
 
   // A parameterization with no parameters, no constraints and no lifetime
   // arguments doesn't change the type.
@@ -5589,6 +5603,45 @@ void ASTContext::collectLifetimeArgs(QualType T,
   }
 }
 
+unsigned ASTContext::getStaticClassLifetimes(const CXXRecordDecl *RD) const {
+  const CXXRecordDecl *Decl = findClassLifetimeDecl(RD);
+  const auto *Defaults =
+      Decl ? Decl->getAttr<SafeCxxStaticLifetimesAttr>() : nullptr;
+  return Defaults ? Defaults->getMask() : 0;
+}
+
+void ASTContext::collectMemberLifetimeArgs(QualType T,
+                                           SmallVectorImpl<LifetimeArg> &Args,
+                                           const CXXRecordDecl *RD) const {
+  size_t Start = Args.size();
+  collectLifetimeArgs(T, Args, RD);
+  for (size_t I = Start; I != Args.size(); ++I)
+    if (Args[I].isUnboundStatic())
+      Args[I] = LifetimeArg::getStatic();
+}
+
+void ASTContext::appendMissingNamedLifetimes(
+    const CXXRecordDecl *RD, SmallVectorImpl<LifetimeArg> &Args) const {
+  auto Named = getClassLifetimeParams(RD);
+  if (!Named)
+    return;
+  unsigned Defaults = getStaticClassLifetimes(RD);
+  for (unsigned I = 0; I != Named->size(); ++I)
+    Args.push_back(I < 32 && (Defaults >> I & 1)
+                       ? LifetimeArg::getUnboundStatic()
+                       : LifetimeArg::getUnbound());
+}
+
+void ASTContext::appendMissingInventedLifetimes(
+    const CXXRecordDecl *RD, SmallVectorImpl<LifetimeArg> &Args) const {
+  unsigned N = getOwnInventedClassLifetimes(RD);
+  auto It = SafeCxxInventedLifetimeDefaults.find(RD);
+  if (It != SafeCxxInventedLifetimeDefaults.end())
+    Args.append(It->second.begin(), It->second.end());
+  else
+    Args.append(N, LifetimeArg::getUnbound());
+}
+
 std::optional<unsigned>
 ASTContext::getInventedClassLifetimeBase(const CXXRecordDecl *RD,
                                          unsigned Index,
@@ -5724,7 +5777,7 @@ ASTContext::getClassLifetimeVariance(const CXXRecordDecl *RD) const {
           }
           Args.clear();
           Inv.clear();
-          collectLifetimeArgs(FT, Args, RD);
+          collectMemberLifetimeArgs(FT, Args, RD);
           collectLifetimeVariance(FT, Inv);
           if (Args.size() != Inv.size()) {
             Fail = true;
@@ -5919,7 +5972,7 @@ ASTContext::getClassLifetimeOutlives(const CXXRecordDecl *RD) const {
             }
             Args.clear();
             Local.clear();
-            collectLifetimeArgs(FT, Args, Def);
+            collectMemberLifetimeArgs(FT, Args, Def);
             unsigned Pos = 0;
             collectLifetimeOutlives(FT, Pos, Local);
             if (Pos != Args.size())
@@ -6041,14 +6094,10 @@ ASTContext::getOwnInventedClassLifetimes(const CXXRecordDecl *RD) const {
   auto It = SafeCxxInventedClassLifetimes.find(Spec);
   if (It != SafeCxxInventedClassLifetimes.end())
     return It->second;
-  unsigned Invented = 0;
-  SmallVector<LifetimeArg, 4> Scratch;
+  SmallVector<LifetimeArg, 4> Missing;
   auto Count = [&](const TemplateArgument &Arg) {
-    if (Arg.getKind() != TemplateArgument::Type)
-      return;
-    Scratch.clear();
-    collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Scratch);
-    Invented += Scratch.size();
+    if (Arg.getKind() == TemplateArgument::Type)
+      collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Missing);
   };
   for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
     if (Arg.getKind() == TemplateArgument::Pack)
@@ -6057,8 +6106,11 @@ ASTContext::getOwnInventedClassLifetimes(const CXXRecordDecl *RD) const {
     else
       Count(Arg);
   }
-  SafeCxxInventedClassLifetimes[Spec] = Invented;
-  return Invented;
+  SafeCxxInventedClassLifetimes[Spec] = Missing.size();
+  if (llvm::any_of(Missing,
+                   [](LifetimeArg A) { return A.isUnboundStatic(); }))
+    SafeCxxInventedLifetimeDefaults[Spec] = {Missing.begin(), Missing.end()};
+  return Missing.size();
 }
 
 void ASTContext::collectClassLifetimeDefaults(
@@ -6084,10 +6136,7 @@ void ASTContext::collectClassLifetimeDefaults(
           ? getEnclosingInventedLifetimeBase(SubstClass, RD)
           : std::nullopt;
   if (Self) {
-    unsigned NumNamed = 0;
-    if (auto Named = getClassLifetimeParams(RD))
-      NumNamed = Named->size();
-    Args.append(NumNamed, LifetimeArg::getUnbound());
+    appendMissingNamedLifetimes(RD, Args);
     for (unsigned K = 0, N = getOwnInventedClassLifetimes(RD); K != N; ++K)
       Args.push_back(LifetimeArg::getClassParam(*Self + K, nullptr));
   } else {
@@ -6108,9 +6157,11 @@ void ASTContext::collectClassLifetimeDefaults(
     std::optional<unsigned> Base =
         SubstClass ? getEnclosingInventedLifetimeBase(SubstClass, Enclosing)
                    : std::nullopt;
-    for (unsigned K = 0; K != N; ++K)
-      Args.push_back(Base ? LifetimeArg::getClassParam(*Base + K, nullptr)
-                          : LifetimeArg::getUnbound());
+    if (!Base)
+      appendMissingInventedLifetimes(Enclosing, Args);
+    else
+      for (unsigned K = 0; K != N; ++K)
+        Args.push_back(LifetimeArg::getClassParam(*Base + K, nullptr));
   }
 }
 
@@ -6118,16 +6169,12 @@ void ASTContext::collectOwnClassLifetimeDefaults(
     const CXXRecordDecl *RD, const TemplateSpecializationType *TST,
     SmallVectorImpl<LifetimeArg> &Args,
     const CXXRecordDecl *SubstClass) const {
-  unsigned NumNamed = 0;
-  if (auto Named = getClassLifetimeParams(RD))
-    NumNamed = Named->size();
-  unsigned Total = NumNamed + getOwnInventedClassLifetimes(RD);
+  appendMissingNamedLifetimes(RD, Args);
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-  if (!TST || !Spec || Total == NumNamed) {
-    Args.append(Total, LifetimeArg::getUnbound());
+  if (!TST || !Spec || getOwnInventedClassLifetimes(RD) == 0) {
+    appendMissingInventedLifetimes(RD, Args);
     return;
   }
-  Args.append(NumNamed, LifetimeArg::getUnbound());
 
   // The template arguments as written, with packs flattened. Default
   // arguments aren't written, so their lifetimes are unbound.
@@ -6161,7 +6208,7 @@ void ASTContext::collectOwnClassLifetimeDefaults(
     if (Written.size() == Canonical.size())
       Args.append(Written.begin(), Written.end());
     else
-      Args.append(Canonical.size(), LifetimeArg::getUnbound());
+      Args.append(Canonical.begin(), Canonical.end());
   };
   for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray()) {
     if (Arg.getKind() == TemplateArgument::Pack)

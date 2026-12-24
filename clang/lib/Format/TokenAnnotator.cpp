@@ -6470,6 +6470,12 @@ bool TokenAnnotator::mustBreakBefore(AnnotatedLine &Line,
 bool TokenAnnotator::canBreakBefore(const AnnotatedLine &Line,
                                     const FormatToken &Right) const {
   const FormatToken &Left = *Right.Previous;
+  // A Safe C++ lifetime after `>` or `)`, `Box<int>/a`, is only read as one
+  // when nothing is put before it (see FormatTokenLexer).
+  if (Right.SafeCxx && Right.is(tok::identifier) &&
+      Right.TokenText.starts_with("/")) {
+    return false;
+  }
   // Language-specific stuff.
   if (Style.isCSharp()) {
     if (Left.isOneOf(TT_CSharpNamedArgumentColon, TT_AttributeColon) ||

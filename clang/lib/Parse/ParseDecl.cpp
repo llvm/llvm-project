@@ -6631,7 +6631,8 @@ bool Parser::ParseSafeCxxLifetimeArg(ParsedLifetimeArg &Arg) {
   return true;
 }
 
-bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params) {
+bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params,
+                                        bool OfClass) {
   assert(isSafeCxxLifetimeParamListStart() && "not a lifetime parameter list");
   Params.Loc = ConsumeToken();
   BalancedDelimiterTracker T(*this, tok::l_paren);
@@ -6667,6 +6668,18 @@ bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params) {
         Params.Names.push_back(Name);
         Params.NameLocs.push_back(NameLoc);
       }
+      if (Tok.is(tok::equal)) {
+        SourceLocation EqualLoc = ConsumeToken();
+        unsigned Index = Params.Names.size() - 1;
+        if (OfClass && Tok.is(tok::kw_static) && Index < 32) {
+          Params.StaticDefaults |= 1u << Index;
+        } else {
+          Diag(EqualLoc, diag::err_lifetime_param_default);
+          Invalid = true;
+        }
+        if (Tok.isOneOf(tok::kw_static, tok::identifier))
+          ConsumeToken();
+      }
       if (!TryConsumeToken(tok::comma))
         break;
       // A comma may also separate the names from the where-clause.
@@ -6694,6 +6707,10 @@ bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params) {
     SourceLocation Loc = ConsumeToken();
     if (auto Index = Find(Name))
       return Index;
+    // A member function may bound its lifetimes by those of its class.
+    if (AllowStatic && !OfClass)
+      if (auto Index = Actions.findSafeCxxClassLifetime(Name))
+        return LifetimeConstraint::forClassParam(*Index);
     ParsedType Parsed = Actions.getTypeName(*Name, Loc, getCurScope());
     if (!Parsed) {
       Diag(Loc, diag::err_lifetime_constraint_unknown) << Name->getName();

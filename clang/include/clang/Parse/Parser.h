@@ -3277,8 +3277,10 @@ public:
 
   /// Parse a lifetime-parameter-list: '/(a, b where a : b)'. Returns false
   /// after a diagnostic. The list is consumed either way, and \p Params
-  /// keeps the names and constraints that were valid.
-  bool ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params);
+  /// keeps the names and constraints that were valid. \p OfClass says that it
+  /// follows a class name, where a parameter can be declared '= static'.
+  bool ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params,
+                                  bool OfClass = false);
 
 private:
 

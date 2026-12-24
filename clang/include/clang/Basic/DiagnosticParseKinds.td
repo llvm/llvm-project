@@ -952,6 +952,9 @@ def err_lifetime_param_reserved : Error<
   "'%0' cannot be the name of a lifetime parameter">;
 def err_lifetime_constraint_unknown : Error<
   "'%0' is not a lifetime parameter of this list">;
+def err_lifetime_param_default : Error<
+  "only a lifetime parameter of a class can have a default, which must be "
+  "'static'">;
 def err_lifetime_type_constraint_not_param : Error<
   "outlives-constraint on %0, which is not a template type parameter">;
 def err_lifetime_type_constraint_pack : Error<

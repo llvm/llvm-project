@@ -1246,8 +1246,12 @@ void DeclPrinter::VisitCXXRecordDecl(CXXRecordDecl *D) {
     // A Safe C++ lifetime-parameter-list follows the class name.
     if (auto Lifetimes = Context.getClassLifetimeParams(D)) {
       Out << "/(";
+      unsigned Defaults = Context.getStaticClassLifetimes(D), Index = 0;
       llvm::interleaveComma(*Lifetimes, Out, [&](const IdentifierInfo *Name) {
         Out << Name->getName();
+        if (Index < 32 && (Defaults >> Index & 1))
+          Out << " = static";
+        ++Index;
       });
       Out << ')';
     }

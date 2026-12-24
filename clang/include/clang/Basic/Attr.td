@@ -1039,6 +1039,17 @@ def SafeCxxAssociatedType : InheritableAttr {
   let Documentation = [InternalOnly];
 }
 
+// [Safe C++] The lifetime parameters of a class that are declared '= static',
+// one bit each: where no lifetime is written, they are '/static' outside the
+// parameters of a function.
+def SafeCxxStaticLifetimes : InheritableAttr {
+  // This attribute has no spellings as it is only ever created implicitly.
+  let Spellings = [];
+  let Args = [UnsignedArgument<"Mask">];
+  let SemaHandler = 0;
+  let Documentation = [InternalOnly];
+}
+
 def AlignNatural : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

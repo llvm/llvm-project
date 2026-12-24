@@ -16463,6 +16463,11 @@ public:
   std::optional<LifetimeArg> ActOnLifetimeArg(const IdentifierInfo *Name,
                                               SourceLocation Loc);
 
+  /// The index of the lifetime parameter \p Name of the class whose member is
+  /// being declared, or none.
+  std::optional<unsigned>
+  findSafeCxxClassLifetime(const IdentifierInfo *Name) const;
+
   /// Record the lifetime-parameter-list of the class \p TagD.
   void ActOnClassLifetimeParams(Decl *TagD,
                                 const ParsedLifetimeParams &Params);

@@ -1897,7 +1897,7 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
   std::optional<ParsedLifetimeParams> ClassLifetimeParams;
   if ((Name || TemplateId) && isSafeCxxLifetimeParamListStart()) {
     ParsedLifetimeParams Params;
-    ParseSafeCxxLifetimeParams(Params);
+    ParseSafeCxxLifetimeParams(Params, /*OfClass=*/true);
     ClassLifetimeParams = std::move(Params);
   }
 

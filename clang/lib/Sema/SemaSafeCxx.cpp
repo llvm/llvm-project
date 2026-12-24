@@ -5393,6 +5393,15 @@ findLifetimeParam(ArrayRef<const IdentifierInfo *> Names,
   return It - Names.begin();
 }
 
+std::optional<unsigned>
+Sema::findSafeCxxClassLifetime(const IdentifierInfo *Name) const {
+  const auto *RD = dyn_cast<CXXRecordDecl>(CurContext);
+  if (!RD)
+    return std::nullopt;
+  auto Params = Context.getClassLifetimeParams(RD);
+  return Params ? findLifetimeParam(*Params, Name) : std::nullopt;
+}
+
 std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
                                                   SourceLocation Loc) {
   if (Name->isStr("_"))
@@ -5455,7 +5464,8 @@ void Sema::ActOnClassLifetimeParams(Decl *TagD,
 
   // Every declaration of the class repeats its lifetime parameters.
   if (auto Previous = Context.getClassLifetimeParams(RD)) {
-    if (!llvm::equal(*Previous, Params.Names)) {
+    if (!llvm::equal(*Previous, Params.Names) ||
+        Context.getStaticClassLifetimes(RD) != Params.StaticDefaults) {
       Diag(Params.Loc, diag::err_class_lifetime_params_mismatch) << RD;
       if (const CXXRecordDecl *Prev = RD->getPreviousDecl())
         Diag(Prev->getLocation(), diag::note_previous_lifetime_params);
@@ -5463,6 +5473,9 @@ void Sema::ActOnClassLifetimeParams(Decl *TagD,
     return;
   }
   Context.setClassLifetimeParams(RD, Params.Names);
+  if (Params.StaticDefaults)
+    RD->getCanonicalDecl()->addAttr(SafeCxxStaticLifetimesAttr::CreateImplicit(
+        Context, Params.StaticDefaults, Params.Loc));
   Context.setClassLifetimeConstraints(RD, Params.Constraints,
                                       Params.TypeConstraints);
 }
@@ -5662,7 +5675,7 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
                                    ->getPayloadType()
                              : Member->getType();
     Args.clear();
-    Context.collectLifetimeArgs(FieldType, Args);
+    Context.collectMemberLifetimeArgs(FieldType, Args, RD);
     // As in Rust ("missing lifetime specifier"), every lifetime a member
     // holds is named: a lifetime parameter of the class, or 'static'. An
     // unnamed one would let a borrow escape into the object unchecked.
@@ -8338,6 +8351,10 @@ public:
         J.value(functionLifetimeName(C.Longer) + ": " +
                 (C.Shorter == LifetimeConstraint::Static
                      ? std::string("'static")
+                 : LifetimeConstraint::isClassParam(C.Shorter)
+                     ? lifetimeName(LifetimeArg::getClassParam(
+                           LifetimeConstraint::classParamIndex(C.Shorter),
+                           nullptr))
                      : functionLifetimeName(C.Shorter)));
     J.arrayEnd();
     J.attributeEnd();

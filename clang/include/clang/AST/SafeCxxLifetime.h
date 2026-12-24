@@ -69,6 +69,13 @@ public:
   LifetimeArg() = default;
 
   static LifetimeArg getUnbound() { return LifetimeArg(); }
+  /// No lifetime argument was written for a lifetime parameter of a class
+  /// that is declared '= static'. Elision gives a function's parameter a
+  /// lifetime of its own there, as for any other; everywhere else the lifetime
+  /// is '/static'.
+  static LifetimeArg getUnboundStatic() {
+    return LifetimeArg(Unbound, 0, 1, nullptr);
+  }
   static LifetimeArg getStatic() { return LifetimeArg(Static, 0, 0, nullptr); }
   static LifetimeArg getPlaceholder() {
     return LifetimeArg(Placeholder, 0, 0, nullptr);
@@ -84,6 +91,7 @@ public:
 
   Kind getKind() const { return K; }
   bool isUnbound() const { return K == Unbound; }
+  bool isUnboundStatic() const { return K == Unbound && Index == 1; }
   bool isParam() const { return K == FunctionParam || K == ClassParam; }
 
   /// For a function lifetime parameter, the number of enclosing function
@@ -123,9 +131,22 @@ public:
 
 /// An outlives-constraint 'a : b' between two lifetime parameters of the same
 /// function type, by index: Longer outlives Shorter. Shorter is Static for
-/// 'a : static'.
+/// 'a : static', and a lifetime parameter of the class for a constraint of a
+/// member function that names one.
 struct LifetimeConstraint {
   static constexpr unsigned Static = ~0u;
+  static constexpr unsigned ClassParamFlag = 1u << 31;
+
+  /// The value of Shorter for lifetime parameter \p Index of the class.
+  static unsigned forClassParam(unsigned Index) {
+    return Index | ClassParamFlag;
+  }
+  static bool isClassParam(unsigned Shorter) {
+    return Shorter != Static && (Shorter & ClassParamFlag);
+  }
+  static unsigned classParamIndex(unsigned Shorter) {
+    return Shorter & ~ClassParamFlag;
+  }
 
   unsigned Longer;
   unsigned Shorter;

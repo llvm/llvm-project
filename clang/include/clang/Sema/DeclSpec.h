@@ -66,6 +66,8 @@ struct ParsedLifetimeArg {
 struct ParsedLifetimeParams {
   SmallVector<const IdentifierInfo *, 2> Names;
   SmallVector<SourceLocation, 2> NameLocs;
+  /// The parameters of a class declared '= static', one bit each.
+  unsigned StaticDefaults = 0;
   SmallVector<LifetimeConstraint, 1> Constraints;
   /// Outlives-constraints with a template type parameter on either side.
   SmallVector<LifetimeTypeConstraint, 1> TypeConstraints;
