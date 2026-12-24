@@ -64,7 +64,7 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]] atomic
   unsafe_cell<std::atomic<T> unsafe>  t_;
 
 public:
-  atomic(T t = T()) safe requires(is_clone_v<T>)
+  constexpr atomic(T t = T()) safe requires(is_clone_v<T>)
   : t_(rel t)
   {}
 
@@ -159,7 +159,7 @@ class atomic_flag
   atomic<bool> flag_;
 
 public:
-  atomic_flag() safe
+  constexpr atomic_flag() safe
     : flag_(false)
   {
   }
@@ -418,30 +418,57 @@ namespace detail {
 // that holds one locks it again, in any mode; std2's locks look here first
 // and panic, or for a try_lock report that the lock is taken. Guards are not
 // send, so a lock is released by the thread that recorded it.
-inline std::vector<const void*>& held_locks() {
-  thread_local std::vector<const void*> held;
+//
+// The list has no destructor, because the destructor of a thread_local object
+// may use a lock after any other thread_local object is gone. Memory for more
+// than the first few locks is freed when the last lock is released.
+struct held_lock_list {
+  const void* few[8];
+  const void** many;
+  std::size_t size;
+  std::size_t capacity;
+};
+
+inline held_lock_list& held_locks() {
+  thread_local constinit held_lock_list held{};
   return held;
 }
 
 inline bool lock_is_held(const void* lock) {
-  const std::vector<const void*>& held = held_locks();
-  for (std::size_t i = 0; i < held.size(); ++i)
-    if (held[i] == lock) return true;
+  const held_lock_list& held = held_locks();
+  const void* const* locks = held.many ? held.many : held.few;
+  for (std::size_t i = 0; i < held.size; ++i)
+    if (locks[i] == lock) return true;
   return false;
 }
 
 inline void lock_acquired(const void* lock) {
-  mut held_locks().push_back(lock);
+  held_lock_list& held = mut held_locks();
+  std::size_t capacity = held.many ? held.capacity : 8;
+  if (held.size == capacity) {
+    const void** more = static_cast<const void**>(
+        std::malloc(2 * capacity * sizeof(const void*)));
+    if (!more) panic("memory allocation failed");
+    std::memcpy(more, held.many ? held.many : held.few, capacity * sizeof(const void*));
+    std::free(held.many);
+    held.many = more;
+    held.capacity = 2 * capacity;
+  }
+  (held.many ? held.many : held.few)[held.size++] = lock;
 }
 
 inline void lock_released(const void* lock) {
-  std::vector<const void*>& held = mut held_locks();
-  for (std::size_t i = held.size(); i > 0; --i) {
-    if (held[i - 1] == lock) {
-      mut held[i - 1] = held.back();
-      mut held.pop_back();
-      return;
+  held_lock_list& held = mut held_locks();
+  const void** locks = held.many ? held.many : held.few;
+  for (std::size_t i = held.size; i > 0; --i) {
+    if (locks[i - 1] == lock) {
+      locks[i - 1] = locks[--held.size];
+      break;
     }
+  }
+  if (held.size == 0) {
+    std::free(held.many);
+    held.many = nullptr;
   }
 }
 
@@ -451,6 +478,80 @@ inline void lock_must_be_free(const void* lock) {
   if (lock_is_held(lock))
     panic("lock is already held by the thread locking it");
 }
+
+// An object made by the first thread that asks for it, at an address that
+// doesn't change when what holds the box is relocated. The operating system
+// keeps the addresses of its mutexes and condition variables while threads
+// wait. Holding none is a constant expression, so that a static mutex is
+// initialized before any code runs.
+template<class T>
+class lazy_box
+{
+  mutable std::atomic<T*> p_;
+
+  T* make(self const^) {
+    T* made = allocated_or_panic(new(std::nothrow) T());
+    T* found = nullptr;
+    if (mut self->p_.compare_exchange_strong(mut found, made, std::memory_order_acq_rel,
+                                             std::memory_order_acquire))
+      return made;
+    delete made;
+    return found;
+  }
+
+public:
+  constexpr lazy_box() noexcept : p_(nullptr) { }
+  lazy_box(lazy_box const^) = delete;
+  ~lazy_box() safe { unsafe { delete p_.load(std::memory_order_relaxed); } }
+
+  T* get(self const^) {
+    T* p = self->p_.load(std::memory_order_acquire);
+    return p ? p : self.make();
+  }
+};
+
+// Room for a T, and whether one is there. An optional<T> would do, but a T
+// that isn't a literal type can't be passed to unsafe_cell's constructor in a
+// constant expression, and neither can .none of a type like box, for which
+// it is a byte pattern of the T. The user of a late_value keeps threads
+// apart.
+template<class T+>
+class [[unsafe::sync(false)]] late_value
+{
+  union storage
+  {
+    char none_;
+    T value_;
+
+    constexpr storage() : none_() { }
+    constexpr explicit storage(T value) : value_(rel value) { }
+    ~storage() safe { }
+  };
+
+  mutable storage room_;
+  mutable bool full_;
+
+public:
+  constexpr late_value() noexcept : room_(), full_(false) { }
+  constexpr explicit late_value(T value) : room_(rel value), full_(true) { }
+  late_value(late_value const^) = delete;
+  ~late_value() safe { unsafe { if (full_) std::destroy_at(addr room_.value_); } }
+
+  bool full(self const^) noexcept { return self->full_; }
+  T* get(self const^) noexcept { return addr self->room_.value_; }
+
+  // Only when none is there.
+  void put(self const^, T value) noexcept {
+    __rel_write(addr self->room_.value_, rel value);
+    self->full_ = true;
+  }
+
+  // Only when one is there.
+  T take(self const^) noexcept {
+    self->full_ = false;
+    return __rel_read(addr self->room_.value_);
+  }
+};
 
 // Records a lock as held for a scope of ordinary C++.
 struct held_lock_scope {
@@ -496,22 +597,19 @@ class [[unsafe::send, unsafe::sync]] condition_variable
     state() : cv(), mutex(0) { }
   };
 
-  // Boxed, because the operating system keeps the address while threads
-  // wait and a relocation would move the object.
-  box<unsafe_cell<state>> state_;
+  detail::lazy_box<state> state_;
 
   void bind(self const^, std::mutex* m) noexcept {
     std::uintptr_t address = reinterpret_cast<std::uintptr_t>(m);
     std::uintptr_t found = 0;
-    state* st = self->state_->get();
+    state* st = self->state_.get();
     if (!mut st->mutex.compare_exchange_strong(mut found, address) && found != address)
       panic("condition_variable used with two mutexes");
   }
 
 public:
-  condition_variable() safe
-    : unsafe state_(box<unsafe_cell<state>>(
-        allocated_or_panic(new(std::nothrow) unsafe_cell<state>())))
+  constexpr condition_variable() safe
+    : unsafe state_()
   {
   }
 
@@ -519,18 +617,18 @@ public:
 
   // Wakes one waiting thread, or all of them.
   void notify_one(self const^) noexcept safe {
-    unsafe { mut self->state_->get()->cv.notify_one(); }
+    unsafe { mut self->state_.get()->cv.notify_one(); }
   }
 
   void notify_all(self const^) noexcept safe {
-    unsafe { mut self->state_->get()->cv.notify_all(); }
+    unsafe { mut self->state_.get()->cv.notify_all(); }
   }
 
   // For std2::mutex's guard. *m must be locked by the calling thread.
   void wait_locked(self const^, std::mutex* m) noexcept {
     self.bind(m);
     std::unique_lock<std::mutex> lock(mut *m, std::adopt_lock);
-    mut self->state_->get()->cv.wait(mut lock);
+    mut self->state_.get()->cv.wait(mut lock);
     mut lock.release();
   }
 
@@ -538,7 +636,7 @@ public:
   bool wait_locked_for(self const^, std::mutex* m, chrono::duration timeout) noexcept {
     self.bind(m);
     std::unique_lock<std::mutex> lock(mut *m, std::adopt_lock);
-    bool notified = mut self->state_->get()->cv.wait_for(mut lock, detail::clamped(timeout))
+    bool notified = mut self->state_.get()->cv.wait_for(mut lock, detail::clamped(timeout))
         == std::cv_status::no_timeout;
     mut lock.release();
     return notified;
@@ -553,10 +651,8 @@ class
 [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]]
 mutex
 {
-  using mutex_type = unsafe_cell<std::mutex unsafe>;
-
   unsafe_cell<T> data_;
-  box<mutex_type> mtx_;
+  detail::lazy_box<std::mutex> mtx_;
 
 
 public:
@@ -580,8 +676,8 @@ public:
 
     ~lock_guard() safe {
       unsafe {
-        mut m_->mtx_->get()->unlock();
-        detail::lock_released(m_->mtx_->get());
+        mut m_->mtx_.get()->unlock();
+        detail::lock_released(m_->mtx_.get());
       }
     }
 
@@ -605,18 +701,26 @@ public:
     // again. The guard is borrowed mutably meanwhile, so no borrow of the
     // data is held across the wait.
     void wait(self^, condition_variable const^ cv) noexcept safe {
-      unsafe { cv.wait_locked(self->m_->mtx_->get()); }
+      unsafe { cv.wait_locked(self->m_->mtx_.get()); }
     }
 
     // As wait, giving up after the timeout; false if it timed out.
     bool wait_for(self^, condition_variable const^ cv, chrono::duration timeout) noexcept safe {
-      unsafe { return cv.wait_locked_for(self->m_->mtx_->get(), timeout); }
+      unsafe { return cv.wait_locked_for(self->m_->mtx_.get(), timeout); }
     }
   };
 
-  explicit mutex(T data) noexcept safe
+  // Holds T(). A constant expression when that is one, which makes this the
+  // way to declare a static mutex of a container.
+  constexpr mutex() safe requires requires { requires safe(T()); }
+    : unsafe data_()
+    , unsafe mtx_()
+  {
+  }
+
+  constexpr explicit mutex(T data) noexcept safe
     : data_(rel data)
-    , unsafe mtx_(box<mutex_type>(new mutex_type()))
+    , unsafe mtx_()
   {
   }
 
@@ -626,9 +730,9 @@ public:
   // holds it, which would otherwise wait for itself.
   lock_guard lock(self const^) safe {
     unsafe {
-      detail::lock_must_be_free(self->mtx_->get());
-      mut self->mtx_->get()->lock();
-      detail::lock_acquired(self->mtx_->get());
+      detail::lock_must_be_free(self->mtx_.get());
+      mut self->mtx_.get()->lock();
+      detail::lock_acquired(self->mtx_.get());
     }
     return lock_guard(self);
   }
@@ -637,9 +741,9 @@ public:
   // thread that guard belongs to.
   optional<lock_guard> try_lock(self const^) safe {
     unsafe {
-      bool locked = !detail::lock_is_held(self->mtx_->get()) &&
-                    mut self->mtx_->get()->try_lock();
-      if (locked) detail::lock_acquired(self->mtx_->get());
+      bool locked = !detail::lock_is_held(self->mtx_.get()) &&
+                    mut self->mtx_.get()->try_lock();
+      if (locked) detail::lock_acquired(self->mtx_.get());
     }
     if (!locked) return .none;
     return .some(lock_guard(self));
@@ -653,10 +757,8 @@ class
 [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]]
 shared_mutex
 {
-  using mutex_type = unsafe_cell<std::shared_mutex unsafe>;
-
   unsafe_cell<T> data_;
-  box<mutex_type> mtx_;
+  detail::lazy_box<std::shared_mutex> mtx_;
 
 public:
   // The thread that locked must be the one that unlocks, so a guard is
@@ -679,8 +781,8 @@ public:
 
     ~lock_guard() safe {
       unsafe {
-        m_->mtx_->get()&->unlock();
-        detail::lock_released(m_->mtx_->get());
+        m_->mtx_.get()&->unlock();
+        detail::lock_released(m_->mtx_.get());
       }
     }
 
@@ -720,8 +822,8 @@ public:
       // unlock_shared, not unlock. Neither the sanitizers nor libstdc++'s
       // assertions report the wrong one, so no test catches it.
       unsafe {
-        m_->mtx_->get()&->unlock_shared();
-        detail::lock_released(m_->mtx_->get());
+        m_->mtx_.get()&->unlock_shared();
+        detail::lock_released(m_->mtx_.get());
       }
     }
 
@@ -734,9 +836,17 @@ public:
     }
   };
 
-  explicit shared_mutex(T data) noexcept safe
+  // Holds T(). A constant expression when that is one, which makes this the
+  // way to declare a static shared_mutex of a container.
+  constexpr shared_mutex() safe requires requires { requires safe(T()); }
+    : unsafe data_()
+    , unsafe mtx_()
+  {
+  }
+
+  constexpr explicit shared_mutex(T data) noexcept safe
     : data_(rel data)
-    , unsafe mtx_(box<mutex_type>(new mutex_type()))
+    , unsafe mtx_()
   {
   }
 
@@ -747,18 +857,18 @@ public:
   // exclusive or shared: a thread may hold only one.
   lock_guard lock(self const^) safe  {
     unsafe {
-      detail::lock_must_be_free(self->mtx_->get());
-      self->mtx_->get()&->lock();
-      detail::lock_acquired(self->mtx_->get());
+      detail::lock_must_be_free(self->mtx_.get());
+      self->mtx_.get()&->lock();
+      detail::lock_acquired(self->mtx_.get());
     }
     return lock_guard(self);
   }
 
   shared_lock_guard lock_shared(self const^) safe {
     unsafe {
-      detail::lock_must_be_free(self->mtx_->get());
-      self->mtx_->get()&->lock_shared();
-      detail::lock_acquired(self->mtx_->get());
+      detail::lock_must_be_free(self->mtx_.get());
+      self->mtx_.get()&->lock_shared();
+      detail::lock_acquired(self->mtx_.get());
     }
     return shared_lock_guard(self);
   }
@@ -768,9 +878,9 @@ public:
   // calling thread already holds a guard of this mutex.
   optional<lock_guard> try_lock(self const^) safe {
     unsafe {
-      bool locked = !detail::lock_is_held(self->mtx_->get()) &&
-                    self->mtx_->get()&->try_lock();
-      if (locked) detail::lock_acquired(self->mtx_->get());
+      bool locked = !detail::lock_is_held(self->mtx_.get()) &&
+                    self->mtx_.get()&->try_lock();
+      if (locked) detail::lock_acquired(self->mtx_.get());
     }
     if (!locked) return .none;
     return .some(lock_guard(self));
@@ -778,9 +888,9 @@ public:
 
   optional<shared_lock_guard> try_lock_shared(self const^) safe {
     unsafe {
-      bool locked = !detail::lock_is_held(self->mtx_->get()) &&
-                    self->mtx_->get()&->try_lock_shared();
-      if (locked) detail::lock_acquired(self->mtx_->get());
+      bool locked = !detail::lock_is_held(self->mtx_.get()) &&
+                    self->mtx_.get()&->try_lock_shared();
+      if (locked) detail::lock_acquired(self->mtx_.get());
     }
     if (!locked) return .none;
     return .some(shared_lock_guard(self));
@@ -802,13 +912,11 @@ class [[unsafe::send, unsafe::sync]] once_flag
     state() : lock(), done(false) { }
   };
 
-  // Boxed, so that the mutex keeps its address when the flag is relocated.
-  box<unsafe_cell<state>> state_;
+  detail::lazy_box<state> state_;
 
 public:
-  once_flag() safe
-    : unsafe state_(box<unsafe_cell<state>>(
-        allocated_or_panic(new(std::nothrow) unsafe_cell<state>())))
+  constexpr once_flag() safe
+    : unsafe state_()
   {
   }
 
@@ -816,7 +924,7 @@ public:
 
   // Whether a call_once on this flag has completed.
   bool done(self const^) noexcept safe {
-    unsafe { return self->state_->get()->done.load(std::memory_order_acquire); }
+    unsafe { return self->state_.get()->done.load(std::memory_order_acquire); }
   }
 
   // For call_once: runs f under the flag's lock unless a call has
@@ -824,7 +932,7 @@ public:
   // exception the next call runs its f.
   template<class F>
   void run(self const^, F^ f) {
-    state* st = self->state_->get();
+    state* st = self->state_.get();
     if (st->done.load(std::memory_order_acquire)) return;
     // A call_once on this flag from inside f would lock again.
     detail::lock_must_be_free(&st->lock);
@@ -860,20 +968,19 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]] once_loc
     state() : lock(), done(false) { }
   };
 
-  // Boxed, so that the mutex keeps its address when the lock is relocated.
-  box<unsafe_cell<state>> state_;
+  detail::lazy_box<state> state_;
   // Written once, under the mutex, before done is set; read only after.
-  unsafe_cell<optional<T>> value_;
+  detail::late_value<T> value_;
 
   // Stores value unless a value is stored; gives it back if one was.
   optional<T> store(self const^, T value) safe {
     unsafe {
-      state* st = self->state_->get();
+      state* st = self->state_.get();
       if (st->done.load(std::memory_order_acquire)) return .some(rel value);
       detail::lock_must_be_free(&st->lock);
       std::lock_guard<std::mutex> guard(mut st->lock);
       if (st->done.load(std::memory_order_relaxed)) return .some(rel value);
-      std2::replace<optional<T>>(^*self->value_.get(), .some(rel value));
+      self->value_.put(rel value);
       mut st->done.store(true, std::memory_order_release);
     }
     return .none;
@@ -881,7 +988,7 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]] once_loc
 
   template<class F>
   void init(self const^, F^ f) {
-    state* st = self->state_->get();
+    state* st = self->state_.get();
     if (st->done.load(std::memory_order_acquire)) return;
     // A get_or_init of this lock from inside f would lock again.
     detail::lock_must_be_free(&st->lock);
@@ -889,15 +996,14 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]] once_loc
     detail::held_lock_scope held(&st->lock);
     if (st->done.load(std::memory_order_relaxed)) return;
     T value = mut (*f)();
-    std2::replace<optional<T>>(^*self->value_.get(), .some(rel value));
+    self->value_.put(rel value);
     mut st->done.store(true, std::memory_order_release);
   }
 
 public:
-  once_lock() safe
-    : unsafe state_(box<unsafe_cell<state>>(
-        allocated_or_panic(new(std::nothrow) unsafe_cell<state>())))
-    , value_(.none)
+  constexpr once_lock() safe
+    : unsafe state_()
+    , unsafe value_()
   {
   }
 
@@ -906,11 +1012,8 @@ public:
   // The value, if one has been set.
   optional<const T^> get(self const^) noexcept safe {
     unsafe {
-      if (!self->state_->get()->done.load(std::memory_order_acquire)) return .none;
-      return match(*self->value_.get()) -> optional<const T^> {
-        .some(^const x) => .some(x);
-        .none => .none;
-      };
+      if (!self->state_.get()->done.load(std::memory_order_acquire)) return .none;
+      return .some(^const *self->value_.get());
     }
   }
 
@@ -936,18 +1039,17 @@ public:
   // can hold meanwhile.
   optional<T^> get_mut(self^) noexcept safe {
     unsafe {
-      return match(mut *self->value_.get()) -> optional<T^> {
-        .some(^x) => .some(x);
-        .none => .none;
-      };
+      if (!self->value_.full()) return .none;
+      return .some(^*self->value_.get());
     }
   }
 
   // The value taken out, leaving the lock unset.
   optional<T> take(self^) noexcept safe {
     unsafe {
-      mut self->state_->get()->done.store(false, std::memory_order_relaxed);
-      return std2::replace<optional<T>>(^*self->value_.get(), .none);
+      mut self->state_.get()->done.store(false, std::memory_order_relaxed);
+      if (!self->value_.full()) return .none;
+      return .some(self->value_.take());
     }
   }
 };
@@ -960,11 +1062,11 @@ class [[unsafe::send(T~is_send && F~is_send),
 {
   once_lock<T> cell_;
   // Taken, under the once_lock's mutex, by the one call that runs it.
-  unsafe_cell<optional<F>> init_;
+  detail::late_value<F> init_;
 
 public:
-  explicit lazy_lock(F f) safe
-    : cell_(), init_(.some(rel f))
+  constexpr explicit lazy_lock(F f) safe
+    : cell_(), unsafe init_(rel f)
   {
   }
 
@@ -972,9 +1074,13 @@ public:
 
   // The value, computed now if this is the first call.
   const T^ get(self const^) safe {
-    unsafe { optional<F>* slot = self->init_.get(); }
+    unsafe { const detail::late_value<F>* slot = &self->init_; }
     return self->cell_.get_or_init([slot]() safe -> T {
-      unsafe { F f = (mut slot->take()).or_panic(); }
+      unsafe {
+        // Only if an exception from unsafe code ended the call that ran it.
+        if (!slot->full()) panic("lazy_lock's function did not finish");
+        F f = slot->take();
+      }
       return mut f();
     });
   }
@@ -996,13 +1102,14 @@ lazy_lock(F) -> lazy_lock<decltype(std::declval<F&>()()), F>;
 // variable used directly, it can't be used after that, by the destructor of
 // another thread_local object: that panics.
 template<class T+>
-class [[unsafe::send(T~is_send), unsafe::sync(false)]] local_key
+class [[unsafe::send(T~is_send), unsafe::sync(false),
+        unsafe::usable_after_destruction]] local_key
 {
   enum : unsigned char { unset, making, ready, destroyed };
 
   T (*make_)() safe;
   unsafe_cell<unsigned char> state_;
-  unsafe_cell<optional<T>> value_;
+  detail::late_value<T> value_;
 
   // Through volatile, since the destructor's store is read after the object's
   // lifetime has ended and would otherwise be removed.
@@ -1017,7 +1124,7 @@ public:
   // Initialized before any code runs, so that no other initializer can find
   // it unset.
   constexpr explicit local_key(T (*make)() safe) noexcept safe
-    : make_(make), state_(unset), value_(.none)
+    : make_(make), state_(unset), unsafe value_()
   {
   }
 
@@ -1042,19 +1149,15 @@ public:
       unsafe { self.set_state(making); }
       T value = self->make_();
       unsafe {
-        std2::replace<optional<T>>(^*self->value_.get(), .some(rel value));
+        self->value_.put(rel value);
         self.set_state(ready);
       }
     }
-    const optional<T>^ held = self.held();
-    return match(*held) {
-      .some(^const x) => mut f(x);
-      .none => panic("local_key without a value");
-    };
+    return mut f(self.held());
   }
 
 private:
-  const optional<T>^ held(self const^) noexcept safe {
+  const T^ held(self const^) noexcept safe {
     unsafe { return ^const *self->value_.get(); }
   }
 };

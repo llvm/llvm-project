@@ -54,6 +54,12 @@ int first(const int *p) safe {
 }
 ```
 
+Naming a mutable global is one of those operations. A `const` one at
+namespace scope can be named when its initializer is a constant expression and
+its type is `sync`; it is never destroyed. Put any other value in a
+`std2::lazy_lock` or in a `static const` variable of a function, and a
+`thread_local` value with a destructor in a `std2::local_key`.
+
 `safe(expr)` is a constant expression that says whether `expr` could appear
 in a safe function, in the way `noexcept(expr)` reports on exceptions.
 

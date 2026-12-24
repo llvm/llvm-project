@@ -1003,6 +1003,15 @@ def SafeCxxDropOnly : InheritableAttr {
   let Documentation = [SafeCxxDropOnlyDocs];
 }
 
+// [Safe C++] On a class: its member functions detect that the object has been
+// destroyed, so safe code may name a thread_local variable of the class.
+def SafeCxxUsableAfterDestruction : InheritableAttr {
+  let Spellings = [CXX11<"unsafe", "usable_after_destruction">];
+  let Subjects = SubjectList<[CXXRecord]>;
+  let SimpleHandler = 1;
+  let Documentation = [SafeCxxUsableAfterDestructionDocs];
+}
+
 def SafeCxxSpecialDefinition : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

@@ -102,7 +102,7 @@ class string_constant
   string_constant() = delete;
 
 public:
-  const [CharT; dyn]^/static text(self) noexcept safe
+  constexpr const [CharT; dyn]^/static text(self) noexcept safe
   {
     return self._text;
   }
@@ -465,7 +465,7 @@ public:
 
   basic_string_view() = delete;
 
-  basic_string_view(string_constant<value_type> sc) noexcept safe
+  constexpr basic_string_view(string_constant<value_type> sc) noexcept safe
     : p_(sc.text())
   {
   }
@@ -1759,7 +1759,7 @@ class [[unsafe::sync(false)]] unsafe_cell
 public:
   unsafe_cell() = default;
 
-  explicit
+  constexpr explicit
   unsafe_cell(T t) noexcept safe
     : t_(rel t)
   {
@@ -1961,7 +1961,7 @@ class [[unsafe::sync(false)]] cell
 
   // get() hands out copies, so T's copies must be independent: a mutable
   // borrow is trivially copyable but unique (Rust's Cell::get needs Copy).
-  explicit cell(T t) noexcept safe
+  constexpr explicit cell(T t) noexcept safe
     requires(T~is_trivially_copyable && T~is_trivially_destructible &&
              is_clone_v<T>)
     : t_(rel t)
@@ -2078,7 +2078,7 @@ basic_string
 
   static_assert(value_type~is_trivially_destructible);
 
-  basic_string() safe
+  constexpr basic_string() safe
     : p_(nullptr)
     , size_{0}
     , capacity_{0}
@@ -2669,34 +2669,34 @@ class duration
   }
 
 public:
-  duration() noexcept safe : ns_(0) { }
-  explicit duration(std::int64_t nanoseconds) noexcept safe : ns_(nanoseconds) { }
+  constexpr duration() noexcept safe : ns_(0) { }
+  constexpr explicit duration(std::int64_t nanoseconds) noexcept safe : ns_(nanoseconds) { }
 
   // The whole nanoseconds, microseconds, milliseconds and seconds in the
   // span, rounded toward zero, and the seconds with their fraction.
-  std::int64_t count(self) noexcept safe { return self.ns_; }
-  std::int64_t to_microseconds(self) noexcept safe { return self.ns_ / 1000; }
-  std::int64_t to_milliseconds(self) noexcept safe { return self.ns_ / 1000000; }
-  std::int64_t to_seconds(self) noexcept safe { return self.ns_ / 1000000000; }
-  double to_seconds_double(self) noexcept safe {
+  constexpr std::int64_t count(self) noexcept safe { return self.ns_; }
+  constexpr std::int64_t to_microseconds(self) noexcept safe { return self.ns_ / 1000; }
+  constexpr std::int64_t to_milliseconds(self) noexcept safe { return self.ns_ / 1000000; }
+  constexpr std::int64_t to_seconds(self) noexcept safe { return self.ns_ / 1000000000; }
+  constexpr double to_seconds_double(self) noexcept safe {
     return static_cast<double>(self.ns_) / 1e9;
   }
 
-  duration operator+(self, duration rhs) noexcept safe {
+  constexpr duration operator+(self, duration rhs) noexcept safe {
     std::int64_t r = 0;
     unsafe { bool bad = __builtin_add_overflow(self.ns_, rhs.ns_, &r); }
     if (bad) overflow();
     return duration(r);
   }
 
-  duration operator-(self, duration rhs) noexcept safe {
+  constexpr duration operator-(self, duration rhs) noexcept safe {
     std::int64_t r = 0;
     unsafe { bool bad = __builtin_sub_overflow(self.ns_, rhs.ns_, &r); }
     if (bad) overflow();
     return duration(r);
   }
 
-  duration operator*(self, std::int64_t n) noexcept safe {
+  constexpr duration operator*(self, std::int64_t n) noexcept safe {
     std::int64_t r = 0;
     unsafe { bool bad = __builtin_mul_overflow(self.ns_, n, &r); }
     if (bad) overflow();
@@ -2704,26 +2704,26 @@ public:
   }
 
   // Division rounds toward zero; dividing by zero panics.
-  duration operator/(self, std::int64_t n) noexcept safe {
+  constexpr duration operator/(self, std::int64_t n) noexcept safe {
     if (n == 0) panic("chrono duration divided by zero");
     if (n == -1) return duration() - self;
     return duration(self.ns_ / n);
   }
 
-  bool operator==(self, duration rhs) noexcept safe { return self.ns_ == rhs.ns_; }
-  bool operator<(self, duration rhs) noexcept safe { return self.ns_ < rhs.ns_; }
-  bool operator<=(self, duration rhs) noexcept safe { return self.ns_ <= rhs.ns_; }
-  bool operator>(self, duration rhs) noexcept safe { return self.ns_ > rhs.ns_; }
-  bool operator>=(self, duration rhs) noexcept safe { return self.ns_ >= rhs.ns_; }
+  constexpr bool operator==(self, duration rhs) noexcept safe { return self.ns_ == rhs.ns_; }
+  constexpr bool operator<(self, duration rhs) noexcept safe { return self.ns_ < rhs.ns_; }
+  constexpr bool operator<=(self, duration rhs) noexcept safe { return self.ns_ <= rhs.ns_; }
+  constexpr bool operator>(self, duration rhs) noexcept safe { return self.ns_ > rhs.ns_; }
+  constexpr bool operator>=(self, duration rhs) noexcept safe { return self.ns_ >= rhs.ns_; }
 };
 
 // Durations of n units, spelled as the std::chrono duration types.
-inline duration nanoseconds(std::int64_t n) noexcept safe { return duration(n); }
-inline duration microseconds(std::int64_t n) noexcept safe { return duration(1000) * n; }
-inline duration milliseconds(std::int64_t n) noexcept safe { return duration(1000000) * n; }
-inline duration seconds(std::int64_t n) noexcept safe { return duration(1000000000) * n; }
-inline duration minutes(std::int64_t n) noexcept safe { return seconds(60) * n; }
-inline duration hours(std::int64_t n) noexcept safe { return seconds(3600) * n; }
+constexpr duration nanoseconds(std::int64_t n) noexcept safe { return duration(n); }
+constexpr duration microseconds(std::int64_t n) noexcept safe { return duration(1000) * n; }
+constexpr duration milliseconds(std::int64_t n) noexcept safe { return duration(1000000) * n; }
+constexpr duration seconds(std::int64_t n) noexcept safe { return duration(1000000000) * n; }
+constexpr duration minutes(std::int64_t n) noexcept safe { return seconds(60) * n; }
+constexpr duration hours(std::int64_t n) noexcept safe { return seconds(3600) * n; }
 
 // A point in time on Clock, held as the duration since the clock's epoch.
 // Points of different clocks are different types and don't mix.
@@ -2733,8 +2733,8 @@ class time_point
   duration since_epoch_;
 
 public:
-  time_point() noexcept safe : since_epoch_() { }
-  explicit time_point(duration since_epoch) noexcept safe : since_epoch_(since_epoch) { }
+  constexpr time_point() noexcept safe : since_epoch_() { }
+  constexpr explicit time_point(duration since_epoch) noexcept safe : since_epoch_(since_epoch) { }
 
   duration time_since_epoch(self) noexcept safe { return self.since_epoch_; }
 
@@ -3520,7 +3520,7 @@ public:
   using value_type = T;
   using size_type = std::size_t;
 
-  vector() safe
+  constexpr vector() safe
     : p_(nullptr)
     , capacity_{0}
     , size_{0}
@@ -4211,7 +4211,7 @@ struct pair
   T1 first;
   T2 second;
 
-  pair(T1 a, T2 b) safe
+  constexpr pair(T1 a, T2 b) safe
     : first(rel a), second(rel b)
   {
   }
@@ -5965,7 +5965,7 @@ public:
   using value_type = T;
   using size_type = std::size_t;
 
-  stack() safe
+  constexpr stack() safe
     : items_()
   {
   }
@@ -6009,7 +6009,7 @@ public:
   using value_type = T;
   using size_type = std::size_t;
 
-  priority_queue() safe requires detail::safe_less<Less, T>
+  constexpr priority_queue() safe requires detail::safe_less<Less, T>
     : items_(), less_()
   {
   }
@@ -6193,7 +6193,7 @@ public:
   using entry_type = map_entry<K, V>;
   using size_type = std::size_t;
 
-  map() safe
+  constexpr map() safe
     : entries_()
   {
   }
@@ -6520,7 +6520,7 @@ public:
   using entry_type = map_entry<K, V>;
   using size_type = std::size_t;
 
-  unordered_map() safe
+  constexpr unordered_map() safe
     : buckets_(), size_{0}
   {
   }
@@ -6833,7 +6833,7 @@ public:
   using key_type = K;
   using size_type = std::size_t;
 
-  unordered_set() safe
+  constexpr unordered_set() safe
     : keys_()
   {
   }
@@ -6928,7 +6928,7 @@ public:
   using key_type = K;
   using size_type = std::size_t;
 
-  set() safe
+  constexpr set() safe
     : keys_()
   {
   }
@@ -7044,7 +7044,7 @@ public:
   using value_type = T;
   using size_type = std::size_t;
 
-  deque() safe
+  constexpr deque() safe
     : p_(nullptr)
     , capacity_{0}
     , head_{0}
@@ -7346,7 +7346,7 @@ public:
   using value_type = T;
   using size_type = std::size_t;
 
-  queue() safe
+  constexpr queue() safe
     : items_()
   {
   }

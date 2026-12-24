@@ -426,6 +426,15 @@ pushTemporaryCleanup(CodeGenFunction &CGF, const MaterializeTemporaryExpr *M,
     switch (M->getStorageDuration()) {
     case SD_Static:
     case SD_Thread: {
+      // Safe C++: what a borrow with static storage duration refers to lives
+      // as long as the borrow, which is never destroyed.
+      if (const auto *VD =
+              dyn_cast_or_null<VarDecl>(M->getExtendingDecl())) {
+        const auto *A = VD->getAttr<NoDestroyAttr>();
+        if (A && A->isImplicit())
+          return;
+      }
+
       CXXDestructorDecl *ReferenceTemporaryDtor = nullptr;
       if (const auto *ClassDecl =
               E->getType()->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();

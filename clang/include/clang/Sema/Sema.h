@@ -9115,6 +9115,10 @@ public:
   /// in effect.
   bool isSafeCxxSafetyOn(SourceLocation Loc) const;
 
+  /// Whether \p VD is a const variable with static storage duration that is
+  /// declared where the safety feature is on, and so is never destroyed.
+  bool isSafeCxxNeverDestroyed(const VarDecl *VD) const;
+
   /// Safe C++: report the constructs in this translation unit's own
   /// declarations, where `#feature on safety` is in effect, that have no
   /// Rust equivalent (-Wsafecxx-rust-portability; see RUST_MAPPING.md).

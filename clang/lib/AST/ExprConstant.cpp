@@ -9437,6 +9437,20 @@ public:
   bool VisitUnaryPostDec(const UnaryOperator *UO) {
     return VisitUnaryPostIncDec(UO);
   }
+  // Safe C++ 'rel x' has the value of x, which isn't used again. An object
+  // with a destructor isn't followed: x would have to skip it.
+  bool VisitUnaryRel(const UnaryOperator *E) {
+    if (E->getType().isDestructedType())
+      return Error(E);
+    LValue LVal;
+    APValue RVal;
+    if (!EvaluateLValue(E->getSubExpr(), LVal, Info) ||
+        !handleLValueToRValueConversion(Info, E, E->getSubExpr()->getType(),
+                                        LVal, RVal))
+      return false;
+    return DerivedSuccess(RVal, E);
+  }
+
   bool VisitUnaryPostIncDec(const UnaryOperator *UO) {
     if (!Info.getLangOpts().CPlusPlus14 && !Info.keepEvaluatingAfterFailure())
       return Error(UO);
@@ -11659,6 +11673,7 @@ namespace {
     bool VisitCXXInheritedCtorInitExpr(const CXXInheritedCtorInitExpr *E);
     bool VisitCXXConstructExpr(const CXXConstructExpr *E, QualType T);
     bool VisitCXXStdInitializerListExpr(const CXXStdInitializerListExpr *E);
+    bool VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *E);
     bool VisitBinCmp(const BinaryOperator *E);
     bool VisitTypeTraitExpr(const TypeTraitExpr *E);
     bool VisitCXXParenListInitExpr(const CXXParenListInitExpr *E);
@@ -11785,6 +11800,19 @@ bool RecordExprEvaluator::VisitCastExpr(const CastExpr *E) {
 
   case CK_ConstructorConversion:
     return Visit(E->getSubExpr());
+
+  case CK_SafeCxxStringConstant: {
+    // A std2::string_constant holds one borrow of a slice: the literal's text
+    // without its terminating null. The borrow is represented as the literal
+    // itself, which gives the length; no other slice borrow is a constant.
+    const auto *RD = E->getType()->castAsRecordDecl();
+    LValue Text;
+    if (!EvaluateLValue(E->getSubExpr()->IgnoreParens(), Text, Info))
+      return false;
+    Result = APValue(APValue::UninitStruct(), /*NumBases=*/0, /*NumFields=*/1);
+    Text.moveInto(Result.getStructField(RD->field_begin()->getFieldIndex()));
+    return true;
+  }
 
   case CK_DerivedToBase:
   case CK_UncheckedDerivedToBase: {
@@ -12181,6 +12209,46 @@ bool RecordExprEvaluator::VisitLambdaExpr(const LambdaExpr *E) {
     }
   }
   return Success;
+}
+
+bool RecordExprEvaluator::VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *E) {
+  const ChoiceAlternativeDecl *Alt = E->getAlternative();
+  if (!Alt || E->hasArgsAsWritten() || Alt->getParent()->isInvalidDecl())
+    return Error(E);
+  const CXXRecordDecl *Choice = Alt->getParent();
+  const FieldDecl *Tag = *Choice->field_begin();
+  // Which alternative such a choice holds is part of its payload's bytes.
+  if (Tag->isSafeCxxChoiceNiche())
+    return Error(E);
+
+  Result = APValue(APValue::UninitStruct(), /*NumBases=*/0,
+                   Choice->getNumFields());
+  Result.getStructField(Tag->getFieldIndex()) =
+      APValue(Info.Ctx.MakeIntValue(Alt->getIndex(), Tag->getType()));
+  const Expr *Payload = E->getPayload();
+  const FieldDecl *Member = Alt->getStorageField();
+  for (const FieldDecl *Storage : Choice->fields()) {
+    const RecordDecl *Union = Storage->getType()->getAsRecordDecl();
+    if (Storage == Tag || !Union || !Union->isUnion())
+      continue;
+    APValue &StorageValue = Result.getStructField(Storage->getFieldIndex());
+    if (!Member || Member->getParent()->getCanonicalDecl() !=
+                       Union->getCanonicalDecl()) {
+      StorageValue = APValue(static_cast<const FieldDecl *>(nullptr));
+      continue;
+    }
+    if (!Payload)
+      return Error(E);
+    LValue Subobject = This;
+    if (!HandleLValueMember(Info, E, Subobject, Storage) ||
+        !HandleLValueMember(Info, E, Subobject, Member))
+      return false;
+    StorageValue = APValue(Member);
+    if (!EvaluateInPlace(StorageValue.getUnionValue(), Info, Subobject,
+                         Payload))
+      return false;
+  }
+  return true;
 }
 
 bool RecordExprEvaluator::VisitDesignatedInitUpdateExpr(

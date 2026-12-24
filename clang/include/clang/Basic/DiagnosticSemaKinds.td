@@ -4244,6 +4244,24 @@ def err_safe_context_destroying_call : Error<
   "calling %0 is unsafe in a safe context, because it may destroy an object "
   "and so call %select{|an override of }1%2, which is not "
   "%select{|declared }1'safe'">;
+def err_safe_context_static_variable : Error<
+  "naming %0 is unsafe in a safe context: %select{"
+  "its initializer isn't a constant expression, so it could be used before it "
+  "is initialized|"
+  "it has no initializer in this translation unit so far, so it could be used "
+  "before it is initialized|"
+  "its type %2 isn't 'sync', and every thread can use it|"
+  "it is destroyed when the program exits, and could be used after that|"
+  "it is destroyed when its thread ends, and could be used after that}1">;
+def note_safe_context_static_fix : Note<
+  "%select{"
+  "make it a static variable of a function or a 'std2::lazy_lock', which are "
+  "initialized when they are first used|"
+  "declare it 'constinit' if its initializer is a constant expression|"
+  "put the value in a 'std2::mutex' or 'std2::atomic'%select{|, or declare the "
+  "class '[[unsafe::sync]]' if several threads can use it at once}1|"
+  "a const variable declared where the safety feature is on isn't destroyed|"
+  "put the value in a 'std2::local_key'}0">;
 def note_safe_context_unsafe_element : Note<
   "qualify the element type 'unsafe' to take responsibility for destroying "
   "%0">;

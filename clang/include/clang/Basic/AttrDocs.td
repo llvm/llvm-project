@@ -8304,6 +8304,19 @@ nothing. The promise is not checked, hence ``unsafe``.
   }];
 }
 
+def SafeCxxUsableAfterDestructionDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "unsafe::usable_after_destruction";
+  let Content = [{
+In Safe C++, ``[[unsafe::usable_after_destruction]]`` on a class promises that
+its member functions behave when they are called on an object that has been
+destroyed but whose storage is still there, for example by panicking. Safe code
+may then name a ``thread_local`` variable of the class although its destructor
+runs when the thread ends, and another destructor can use it after that. The
+promise is not checked, hence ``unsafe``. ``std2::local_key`` is such a class.
+  }];
+}
+
 def SafeCxxSendSyncDocs : Documentation {
   let Category = DocCatType;
   let Heading = "unsafe::send, unsafe::sync";

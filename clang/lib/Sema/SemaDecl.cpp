@@ -15237,6 +15237,11 @@ void Sema::CheckCompleteVariableDeclaration(VarDecl *var) {
 
   CUDA().MaybeAddConstantAttr(var);
 
+  // Safe C++: a const variable with static storage duration is never
+  // destroyed.
+  if (isSafeCxxNeverDestroyed(var) && !var->hasAttr<NoDestroyAttr>())
+    var->addAttr(NoDestroyAttr::CreateImplicit(Context, var->getLocation()));
+
   if (getLangOpts().OpenCL) {
     // OpenCL v2.0 s6.12.5 - Every block variable declaration must have an
     // initialiser

@@ -2257,9 +2257,16 @@ llvm::Constant *ConstantLValueEmitter::tryEmit() {
   // represented in LLVM IR.
   auto destTy = CGM.getTypes().ConvertTypeForMem(DestType);
 
-  // A constant slice pointer can only be null: the evaluator has no way to
-  // form one with a length.
+  // A constant slice pointer is null or designates the text of a string
+  // literal, without the terminating null: the evaluator forms no others.
   if (DestType->isSafeCxxFatPointerType()) {
+    const auto *Lit =
+        dyn_cast_or_null<StringLiteral>(base.dyn_cast<const Expr *>());
+    if (Lit && !hasNonZeroOffset())
+      return llvm::ConstantStruct::get(
+          cast<llvm::StructType>(destTy),
+          {CGM.GetAddrOfConstantStringFromLiteral(Lit).getPointer(),
+           llvm::ConstantInt::get(CGM.SizeTy, Lit->getLength())});
     if (base || !Value.isNullPointer())
       return nullptr;
     return llvm::Constant::getNullValue(destTy);

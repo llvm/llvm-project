@@ -368,6 +368,144 @@ static bool isUnsafeQualifiedOperand(const Expr *E) {
 
 static bool isSafeCxxChoicePayloadField(const FieldDecl *FD);
 
+/// Why safe code can't name a const variable with static or thread storage
+/// duration. The order after None matches err_safe_context_static_variable.
+enum class StaticVariableHazard {
+  None,
+  RuntimeInitializer,
+  NoInitializer,
+  NotSync,
+  DestroyedAtExit,
+  DestroyedWithThread,
+};
+
+bool Sema::isSafeCxxNeverDestroyed(const VarDecl *VD) const {
+  if (!VD->hasGlobalStorage() || VD->getTLSKind() != VarDecl::TLS_None ||
+      VD->hasAttr<AlwaysDestroyAttr>() || VD->getType()->isReferenceType() ||
+      !Context.getBaseElementType(VD->getType()).isConstQualified())
+    return false;
+  return llvm::any_of(VD->redecls(), [&](const VarDecl *D) {
+    return isSafeCxxSafetyOn(D->getLocation());
+  });
+}
+
+/// Whether several threads can use a const object of type \p T through what
+/// safe code can do with it. That is so for a sync type. It is also so for a
+/// type that isn't sync only because of the pointers safe code can see in it,
+/// which it can copy but not follow, and, except for its public members, for
+/// a class from ordinary C++, whose functions safe code can't call.
+static bool isShareable(Sema &S, SourceLocation Loc, QualType T,
+                        llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Visited) {
+  T = S.Context.getCanonicalType(T);
+  if (T->isPointerType() || T->isMemberPointerType() ||
+      T->isReferenceType() || T->isBlockPointerType())
+    return true;
+  if (const auto *BT = T->getAs<BorrowType>())
+    return isShareable(S, Loc, BT->getPointeeType(), Visited);
+  if (const ArrayType *AT = S.Context.getAsArrayType(T))
+    return isShareable(S, Loc, AT->getElementType(), Visited);
+  if (const auto *Slice = T->getAs<SafeCxxSliceType>())
+    return isShareable(S, Loc, Slice->getElementType(), Visited);
+  const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!RD || S.isSafeCxxSendOrSync(Loc, T, /*Sync=*/true))
+    return true;
+  RD = RD->getDefinition();
+  if (!RD || RD->hasAttr<SafeCxxSyncAttr>())
+    return false;
+  if (!Visited.insert(RD).second)
+    return true;
+  bool Legacy = !S.isSafeCxxSafetyOn(RD->getLocation());
+  bool Choice = RD->isChoice();
+  if (!Legacy && !Choice && !RD->isAggregate())
+    return false;
+  return llvm::all_of(RD->bases(),
+                      [&](const CXXBaseSpecifier &B) {
+                        return B.getAccessSpecifier() != AS_public ||
+                               isShareable(S, Loc, B.getType(), Visited);
+                      }) &&
+         llvm::all_of(RD->fields(), [&](const FieldDecl *F) {
+           // The payloads of a choice are public, though not by name.
+           return (!Choice && F->getAccess() != AS_public) ||
+                  isShareable(S, Loc, F->getType(), Visited);
+         });
+}
+
+/// Why naming \p VD in a safe context is unsafe, if it is a const variable
+/// with static or thread storage duration.
+static StaticVariableHazard
+getStaticVariableHazard(Sema &S, SourceLocation Loc, const VarDecl *VD) {
+  if (!VD->hasGlobalStorage() || VD->isInvalidDecl() ||
+      VD->getType()->isDependentType() || VD->getType()->isUndeducedType() ||
+      VD->getDeclContext()->isDependentContext())
+    return StaticVariableHazard::None;
+  bool ThreadLocal = VD->getTLSKind() != VarDecl::TLS_None;
+
+  llvm::SmallPtrSet<const CXXRecordDecl *, 4> Visited;
+  if (!ThreadLocal && !isShareable(S, Loc, VD->getType(), Visited))
+    return StaticVariableHazard::NotSync;
+
+  // A variable template or a static data member of a class template is
+  // instantiated here, so that its initializer is known.
+  const VarDecl *Def = VD->getInitializingDeclaration();
+  if (!Def && VD->getTemplateInstantiationPattern()) {
+    S.InstantiateVariableDefinition(Loc, const_cast<VarDecl *>(VD));
+    Def = VD->getInitializingDeclaration();
+  }
+  if (!Def)
+    Def = VD->getDefinition();
+
+  const VarDecl *Known = Def ? Def : VD->getMostRecentDecl();
+  if (Known->needsDestruction(S.Context) != QualType::DK_none &&
+      !S.isSafeCxxNeverDestroyed(Known)) {
+    if (!ThreadLocal)
+      return StaticVariableHazard::DestroyedAtExit;
+    const CXXRecordDecl *RD =
+        S.Context.getBaseElementType(VD->getType())->getAsCXXRecordDecl();
+    if (!RD || !RD->hasDefinition() ||
+        !RD->getDefinition()->hasAttr<SafeCxxUsableAfterDestructionAttr>())
+      return StaticVariableHazard::DestroyedWithThread;
+  }
+
+  // An object without members has nothing to initialize.
+  if (const CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
+      RD && RD->hasDefinition() && RD->isEmpty())
+    return StaticVariableHazard::None;
+
+  // A static variable of a function is initialized when control first reaches
+  // it, by one thread.
+  if (VD->isStaticLocal() &&
+      (ThreadLocal || S.getLangOpts().ThreadsafeStatics))
+    return StaticVariableHazard::None;
+  if (llvm::any_of(VD->redecls(), [](const VarDecl *D) {
+        return D->isConstexpr() || D->hasAttr<ConstInitAttr>();
+      }))
+    return StaticVariableHazard::None;
+  if (!Def || !Def->hasInit())
+    return StaticVariableHazard::NoInitializer;
+  if (Def->getInit()->isValueDependent() || Def->hasConstantInitialization())
+    return StaticVariableHazard::None;
+  return StaticVariableHazard::RuntimeInitializer;
+}
+
+static void diagnoseStaticVariable(Sema &S, SourceLocation Loc,
+                                   const VarDecl *VD,
+                                   StaticVariableHazard Hazard) {
+  unsigned Select = static_cast<unsigned>(Hazard) - 1;
+  S.Diag(Loc, diag::err_safe_context_static_variable)
+      << VD << Select << VD->getType().getUnqualifiedType();
+  const CXXRecordDecl *RD =
+      S.Context.getBaseElementType(VD->getType())->getAsCXXRecordDecl();
+  bool CanDeclareSync = RD && !RD->hasAttr<SafeCxxSyncAttr>() &&
+                        S.isSafeCxxSafetyOn(RD->getLocation());
+  // A thread_local variable that is initialized at run time has the same
+  // replacement as one that is destroyed.
+  if (Hazard == StaticVariableHazard::RuntimeInitializer &&
+      VD->getTLSKind() != VarDecl::TLS_None)
+    Select = static_cast<unsigned>(StaticVariableHazard::DestroyedWithThread) - 1;
+  S.Diag(VD->getLocation(), diag::note_safe_context_static_fix)
+      << Select << CanDeclareSync;
+}
+
 namespace {
 
 /// The operations that are not allowed in a safe context. The order of the
@@ -398,6 +536,7 @@ enum class UnsafeOpKind {
   Destroy,
   Allocate,
   DestroyingCall,
+  StaticVariable,
 };
 
 struct UnsafeOp {
@@ -407,6 +546,9 @@ struct UnsafeOp {
   const FunctionDecl *Callee;
   /// For a DestroyingCall, the destructor that is not safe.
   const CXXDestructorDecl *Destroys = nullptr;
+  /// For a StaticVariable, the variable named and why it is unsafe to.
+  const VarDecl *Variable = nullptr;
+  StaticVariableHazard Hazard = StaticVariableHazard::None;
 };
 
 /// Whether \p FD is, or is defined inside, an instantiation of a template.
@@ -901,6 +1043,8 @@ public:
     } else if (const auto *VD = dyn_cast<VarDecl>(E->getMemberDecl());
                VD && isMutableGlobal(VD)) {
       found(E, UnsafeOpKind::MutableGlobal);
+    } else if (VD) {
+      checkStaticVariable(E, VD);
     }
     checkMemberFunctionName(E, E->getMemberDecl());
     // 'this' is not treated as a pointer dereference, and neither is a borrow.
@@ -938,8 +1082,14 @@ public:
     // reference refers to, which the borrow checker does not follow.
     if (const auto *BD = dyn_cast<BindingDecl>(E->getDecl())) {
       const auto *DD = dyn_cast_or_null<VarDecl>(BD->getDecomposedDecl());
-      if (DD && DD->getType()->isReferenceType() && !DD->isImplicit())
+      if (!DD)
+        return;
+      if (isMutableGlobal(DD))
+        found(E, UnsafeOpKind::MutableGlobal);
+      else if (DD->getType()->isReferenceType() && !DD->isImplicit())
         found(E, UnsafeOpKind::LegacyReference);
+      else
+        checkStaticVariable(E, DD);
       return;
     }
     checkMemberFunctionName(E, E->getDecl());
@@ -956,6 +1106,21 @@ public:
              !(TrustedParamsOf && isa<ParmVarDecl>(VD) &&
                VD->getDeclContext() == TrustedParamsOf))
       found(E, UnsafeOpKind::LegacyReference);
+    else
+      checkStaticVariable(E, VD);
+  }
+
+  void checkStaticVariable(const Expr *E, const VarDecl *VD) {
+    StaticVariableHazard Hazard =
+        getStaticVariableHazard(SemaRef, E->getExprLoc(), VD);
+    if (Hazard == StaticVariableHazard::None)
+      return;
+    size_t Before = Found.size();
+    found(E, UnsafeOpKind::StaticVariable);
+    if (Found.size() != Before) {
+      Found.back().Variable = VD;
+      Found.back().Hazard = Hazard;
+    }
   }
 
   // Operations in a default argument or default member initializer are
@@ -1834,6 +1999,11 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
           << Op.Callee << Cause.ByOverride << Cause.Dtor;
       SuggestUnsafeBlock(Op);
       noteUnsafeCallee(*this, Cause.Dtor);
+      continue;
+    }
+    if (Op.Kind == UnsafeOpKind::StaticVariable) {
+      diagnoseStaticVariable(*this, Op.Loc, Op.Variable, Op.Hazard);
+      SuggestUnsafeBlock(Op);
       continue;
     }
     if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {
