@@ -3,9 +3,9 @@
 
 %struct.A = type { [100 x i32] }
 
-; The 64-bit pointer argument %arg1 will be split into two registers
-; and for its llvm.dbg.declare, DAG should emit two DBG_VALUE instructions
-; with the fragment expressions.
+; The 64-bit pointer argument %arg1 will be split into two registers. They
+; hold the halves of a's address, not of a, so its llvm.dbg.declare describes
+; a with the whole address rather than with fragments.
 define hidden void @ptr_arg_split_subregs(ptr %arg1) #0 !dbg !9 {
 ; CHECK-LABEL: ptr_arg_split_subregs:
 ; CHECK:       .Lfunc_begin0:
@@ -17,8 +17,7 @@ define hidden void @ptr_arg_split_subregs(ptr %arg1) #0 !dbg !9 {
 ; CHECK-NEXT:    .cfi_llvm_def_aspace_cfa 64, 0, 6
 ; CHECK-NEXT:    .cfi_llvm_register_pair 16, 62, 32, 63, 32
 ; CHECK-NEXT:    .cfi_undefined 2562
-; CHECK-NEXT:    ;DEBUG_VALUE: ptr_arg_split_subregs:a <- [DW_OP_LLVM_fragment 32 32] [$vgpr1+0]
-; CHECK-NEXT:    ;DEBUG_VALUE: ptr_arg_split_subregs:a <- [DW_OP_LLVM_fragment 0 32] [$vgpr0+0]
+; CHECK-NEXT:    ;DEBUG_VALUE: ptr_arg_split_subregs:a <- [$vgpr0_vgpr1+0]
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; CHECK-NEXT:  .Ltmp0:
 ; CHECK-NEXT:    .loc 1 7 13 prologue_end ; example.cpp:7:13
