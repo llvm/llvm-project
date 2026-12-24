@@ -547,7 +547,18 @@ unsigned GCNSubtarget::getReservedNumSGPRs(const MachineFunction &MF) const {
     return 2; // VCC. FLAT_SCRATCH and XNACK are no longer in SGPRs.
 
   const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
-  if (MFI.getUserSGPRInfo().hasFlatScratchInit() || HasArchitectedFlatScratch) {
+  // The SGPRs used by a callable function count towards the SGPRs of the
+  // kernels calling it. On targets where the FLAT_SCRATCH, XNACK_MASK and VCC
+  // SGPRs of a kernel are added to that count before it is checked against the
+  // number of addressable SGPRs (see AMDGPUAsmPrinter), reserve the
+  // FLAT_SCRATCH SGPRs in callable functions as well. Elsewhere, only the
+  // numbered SGPRs are checked, so do not reduce the budget of callable
+  // functions, which can also be lowered with amdgpu-num-sgpr.
+  const bool HasFlatScratch =
+      MFI.getUserSGPRInfo().hasFlatScratchInit() ||
+      (!MFI.isEntryFunction() && hasLimitedTotalNumSGPRs() &&
+       hasFlatAddressSpace());
+  if (HasFlatScratch || HasArchitectedFlatScratch) {
     if (getGeneration() >= AMDGPUSubtarget::VOLCANIC_ISLANDS)
       return 6; // FLAT_SCRATCH, XNACK, VCC (in that order).
     if (getGeneration() == AMDGPUSubtarget::SEA_ISLANDS)
