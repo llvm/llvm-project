@@ -1829,20 +1829,18 @@ foldMinimumOverTrailingOrLeadingZeroCount(Value *I0, Value *I1,
 }
 
 /// Return whether "X LOp (Y ROp Z)" is always equal to
-/// "(X LOp Y) ROp (X LOp Z)".
+/// "(X LOp Y) ROp (X LOp Z)" (or with ROp inverted when LOp is Sub, since
+/// subtracting from a fixed X reverses order).
 static bool leftDistributesOverRight(Instruction::BinaryOps LOp, bool HasNUW,
                                      bool HasNSW, Intrinsic::ID ROp) {
   switch (ROp) {
   case Intrinsic::umax:
   case Intrinsic::umin:
-    if (HasNUW && LOp == Instruction::Add)
-      return true;
-    if (HasNUW && LOp == Instruction::Shl)
-      return true;
-    return false;
+    return HasNUW && (LOp == Instruction::Add || LOp == Instruction::Shl ||
+                      LOp == Instruction::Sub);
   case Intrinsic::smax:
   case Intrinsic::smin:
-    return HasNSW && LOp == Instruction::Add;
+    return HasNSW && (LOp == Instruction::Add || LOp == Instruction::Sub);
   default:
     return false;
   }
@@ -1908,6 +1906,8 @@ foldIntrinsicUsingDistributiveLaws(IntrinsicInst *II,
 
   if (A == C &&
       leftDistributesOverRight(InnerOpcode, HasNUW, HasNSW, TopLevelOpcode)) {
+    if (InnerOpcode == Instruction::Sub)
+      TopLevelOpcode = getInverseMinMaxIntrinsic(TopLevelOpcode);
     Value *NewIntrinsic = Builder.CreateBinaryIntrinsic(TopLevelOpcode, B, D);
     return Builder.CreateNoWrapBinOp(InnerOpcode, A, NewIntrinsic, HasNUW,
                                      HasNSW);
