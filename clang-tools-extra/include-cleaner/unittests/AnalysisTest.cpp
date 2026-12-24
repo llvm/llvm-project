@@ -445,6 +445,31 @@ TEST_F(AnalyzeTest, ImplicitOperatorNewDeleteNotUnused) {
   EXPECT_THAT(Results.Unused, testing::IsEmpty());
 }
 
+TEST_F(AnalyzeTest, DerivedToBaseConversionUsesDerivedHeader) {
+  // Only the definition in derived.h makes the conversion valid, the forward
+  // declaration in derived_fwd.h isn't enough.
+  Inputs.Code = R"cpp(
+#include "base.h"
+#include "derived.h"
+#include "derived_fwd.h"
+
+void fun() { take(*get()); }
+)cpp";
+  Inputs.ExtraFiles["base.h"] = guard("struct Base {}; void take(Base &);");
+  Inputs.ExtraFiles["derived.h"] = guard(R"cpp(
+    #include "base.h"
+    struct Derived : Base {};
+  )cpp");
+  Inputs.ExtraFiles["derived_fwd.h"] = guard("struct Derived; Derived *get();");
+  TestAST AST(Inputs);
+  auto Decls = AST.context().getTranslationUnitDecl()->decls();
+  auto Results =
+      analyze(std::vector<Decl *>{Decls.begin(), Decls.end()},
+              PP.MacroReferences, PP.Includes, &PI, AST.preprocessor());
+  EXPECT_THAT(Results.Unused, testing::IsEmpty());
+  EXPECT_THAT(Results.Missing, testing::IsEmpty());
+}
+
 TEST(FixIncludes, Basic) {
   llvm::StringRef Code = R"cpp(#include "d.h"
 #include "a.h"
