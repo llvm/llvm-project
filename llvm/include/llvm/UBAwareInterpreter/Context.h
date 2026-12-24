@@ -249,6 +249,17 @@ class Context {
   UndefValueBehavior UndefBehavior = UndefValueBehavior::NonDeterministic;
   NaNPropagationBehavior NaNBehavior = NaNPropagationBehavior::NonDeterministic;
   bool FusedMultiplyAdd = false;
+  /// Per-step probability in [0.0, 1.0] of preempting the active thread to
+  /// another ready thread under randomized cooperative scheduling.
+  ///
+  /// Rather than choosing uniformly (1/N) on every IR instruction—which causes
+  /// thread progress to concentrate near 1:1 by the law of large numbers and
+  /// rarely exposes coarse progress-skew interleavings—a configurable
+  /// preemption rate models geometric random time slices (expected run length
+  /// 1 / rate, similar to Miri's -Zmiri-preemption-rate). This explores both
+  /// fine-grained instruction-level interleavings and coarse run-ahead
+  /// schedules while avoiding unnecessary per-instruction context switches.
+  double PreemptionRate = 0.25;
 
   std::mt19937_64 Rng;
   /// Always returns a random APInt value. It is not controlled by
@@ -363,6 +374,15 @@ public:
     NaNBehavior = NaNBehav;
   }
   void reseed(uint32_t Seed) { Rng.seed(Seed); }
+  /// Set the per-step preemption probability in [0.0, 1.0] for randomized
+  /// cooperative thread scheduling (0.0 disables voluntary preemption; 1.0
+  /// preempts on every step whenever another thread is ready).
+  void setPreemptionRate(double Rate) {
+    assert(Rate >= 0.0 && Rate <= 1.0 &&
+           "PreemptionRate must be within [0.0, 1.0]");
+    PreemptionRate = Rate;
+  }
+  double getPreemptionRate() const { return PreemptionRate; }
 
   LLVMContext &getContext() const { return Ctx; }
   Module &getModule() const { return M; }
