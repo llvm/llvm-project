@@ -316,6 +316,7 @@ private:
                         unsigned CreatedInstsCost = 0);
   bool mergeSExts(Function &F);
   bool splitLargeGEPOffsets();
+  bool materializeLoopInvariantGEPBases(Function &F);
   bool optimizePhiType(PHINode *Inst, SmallPtrSetImpl<PHINode *> &Visited,
                        SmallPtrSetImpl<Instruction *> &DeletedInstrs);
   bool optimizePhiTypes(Function &F);
@@ -524,6 +525,9 @@ bool CodeGenPrepare::_run(Function &F) {
   if (VerifyLoopInfo)
     LI->verify();
 #endif
+
+  if (Opts.cgp_max_gep_base_loop_blocks > 0)
+    EverMadeChange |= materializeLoopInvariantGEPBases(F);
 
   // If we are optimzing huge function, we need to consider the build time.
   // Because the basic algorithm's complex is near O(N!).
@@ -6795,6 +6799,71 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
       LargeOffsetGEPID.erase(GEP);
       LargeOffsetGEP = LargeOffsetGEPs.erase(LargeOffsetGEP);
       GEP->eraseFromParent();
+      Changed = true;
+    }
+  }
+  return Changed;
+}
+
+/// For accesses in a loop to (gep (gep @g, C), %i), compute @g + C in the
+/// preheader if the target can add %i to a base register in the access, but
+/// not both %i and C. This takes an instruction out of the loop, but keeps
+/// @g + C in a register throughout it (or throughout the outermost loop once
+/// @g + C is hoisted out of the enclosing loops). So bases are only computed in
+/// small loop nests.
+bool CodeGenPrepare::materializeLoopInvariantGEPBases(Function &F) {
+  if (llvm::shouldOptimizeForSize(&F, PSI, BFI))
+    return false;
+  bool Changed = false;
+  SmallDenseMap<std::pair<BasicBlock *, Constant *>, Instruction *, 4> Bases;
+  for (BasicBlock &BB : F) {
+    Loop *L = LI->getLoopFor(&BB);
+    BasicBlock *Preheader = L ? L->getLoopPreheader() : nullptr;
+    if (!Preheader || L->getOutermostLoop()->getNumBlocks() >
+                          Opts.cgp_max_gep_base_loop_blocks)
+      continue;
+    for (Instruction &I : BB) {
+      auto *GEP = dyn_cast<GetElementPtrInst>(&I);
+      if (!GEP)
+        continue;
+      auto *Base = dyn_cast<ConstantExpr>(GEP->getPointerOperand());
+      if (!Base || GEP->getNumIndices() != 1 ||
+          isa<Constant>(GEP->getOperand(1)) || GEP->use_empty())
+        continue;
+      APInt Offset(DL->getIndexTypeSizeInBits(Base->getType()), 0);
+      if (!isa<GlobalValue>(Base->stripAndAccumulateConstantOffsets(
+              *DL, Offset, /*AllowNonInbounds=*/true)) ||
+          Offset.isZero() || !Offset.isSignedIntN(64))
+        continue;
+      TypeSize Scale = DL->getTypeAllocSize(GEP->getSourceElementType());
+      if (Scale.isScalable())
+        continue;
+
+      // The GEP must only be used as the address of loads and stores which can
+      // add the index to a base register, but not the offset as well.
+      auto CanFoldOnlyIndex = [&](User *U) {
+        auto *Access = dyn_cast<Instruction>(U);
+        if (!Access || getLoadStorePointerOperand(Access) != GEP)
+          return false;
+        Type *AccessTy = getLoadStoreType(Access);
+        unsigned AS = getLoadStoreAddressSpace(Access);
+        TargetLowering::AddrMode AM;
+        AM.HasBaseReg = true;
+        AM.Scale = Scale.getFixedValue();
+        if (!TLI->isLegalAddressingMode(*DL, AM, AccessTy, AS, Access))
+          return false;
+        AM.BaseOffs = Offset.getSExtValue();
+        return !TLI->isLegalAddressingMode(*DL, AM, AccessTy, AS, Access);
+      };
+      if (!all_of(GEP->users(), CanFoldOnlyIndex))
+        continue;
+
+      Instruction *&NewBase = Bases[{Preheader, Base}];
+      if (!NewBase) {
+        NewBase = Base->getAsInstruction();
+        NewBase->insertBefore(Preheader->getTerminator()->getIterator());
+      }
+      GEP->setOperand(0, NewBase);
       Changed = true;
     }
   }
