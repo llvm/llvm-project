@@ -596,6 +596,16 @@ emitCommonNeonSISDBuiltinExpr(CIRGenFunction &cgf,
   case NEON::BI__builtin_neon_vqdmulhs_s32:
   case NEON::BI__builtin_neon_vqrdmulhh_s16:
   case NEON::BI__builtin_neon_vqrdmulhs_s32:
+  case NEON::BI__builtin_neon_vqrshlb_s8:
+  case NEON::BI__builtin_neon_vqrshlb_u8:
+  case NEON::BI__builtin_neon_vqrshlh_s16:
+  case NEON::BI__builtin_neon_vqrshlh_u16:
+  case NEON::BI__builtin_neon_vqrshls_s32:
+  case NEON::BI__builtin_neon_vqrshls_u32:
+  case NEON::BI__builtin_neon_vqrshld_s64:
+  case NEON::BI__builtin_neon_vqrshld_u64:
+  case NEON::BI__builtin_neon_vrshld_s64:
+  case NEON::BI__builtin_neon_vrshld_u64:
   case NEON::BI__builtin_neon_vrecped_f64:
   case NEON::BI__builtin_neon_vrecpes_f32:
   case NEON::BI__builtin_neon_vrsqrted_f64:
@@ -1549,6 +1559,10 @@ static mlir::Value emitCommonNeonBuiltinExpr(
   case NEON::BI__builtin_neon_vqdmulhq_v:
   case NEON::BI__builtin_neon_vqrdmulh_v:
   case NEON::BI__builtin_neon_vqrdmulhq_v:
+  case NEON::BI__builtin_neon_vqrshl_v:
+  case NEON::BI__builtin_neon_vqrshlq_v:
+  case NEON::BI__builtin_neon_vrshl_v:
+  case NEON::BI__builtin_neon_vrshlq_v:
   case NEON::BI__builtin_neon_vrecps_v:
   case NEON::BI__builtin_neon_vrecpsq_v:
   case NEON::BI__builtin_neon_vrsqrts_v:
