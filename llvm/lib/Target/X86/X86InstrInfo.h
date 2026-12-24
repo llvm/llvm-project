@@ -386,6 +386,10 @@ public:
   MachineInstr *convertToThreeAddress(MachineInstr &MI,
                                       LiveIntervals *LIS) const override;
 
+  /// The 64-bit (NF) NDD ADD/SUB/INC/DEC/SHL convert to a rematerializable
+  /// LEA64r.
+  bool isConvertibleToRematerializable(const MachineInstr &MI) const override;
+
   /// Returns true iff the routine could find two commutable operands in the
   /// given machine instruction.
   /// The 'SrcOpIdx1' and 'SrcOpIdx2' are INPUT and OUTPUT arguments. Their
