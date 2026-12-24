@@ -820,11 +820,12 @@ bool PerfScriptReader::extractLBRStack(TraceStream &TraceIt,
     // Canonicalize to use preferred load address as base address.
     Src = Binary->canonicalizeVirtualAddress(Src);
     Dst = Binary->canonicalizeVirtualAddress(Dst);
+    bool SrcIsCode = Binary->addressIsCode(Src);
+    bool DstIsCode = Binary->addressIsCode(Dst);
+    checkLBREntry(Src, SrcBuildID, SrcIsCode, Dst, DstBuildID, DstIsCode);
     // Filter by build ID.
-    bool SrcIsInternal =
-        SrcBuildID == BinaryBuildID && Binary->addressIsCode(Src);
-    bool DstIsInternal =
-        DstBuildID == BinaryBuildID && Binary->addressIsCode(Dst);
+    bool SrcIsInternal = SrcBuildID == BinaryBuildID && SrcIsCode;
+    bool DstIsInternal = DstBuildID == BinaryBuildID && DstIsCode;
     if (!SrcIsInternal)
       Src = ExternalAddr;
     if (!DstIsInternal)
@@ -1534,40 +1535,41 @@ void PerfScriptReader::warnInvalidRange() {
       "range end acrossing the unconditinal jmp.");
 }
 
+void PerfScriptReader::checkLBREntry(uint64_t Source, StringRef SourceBuildID,
+                                     bool SourceIsCode, uint64_t Target,
+                                     StringRef TargetBuildID,
+                                     bool TargetIsCode) {
+  StringRef BinaryBuildID = getFilterBuildID(Binary);
+  // An address with the binary's build ID is the binary's. Without build IDs,
+  // only code addresses are known to be the binary's.
+  auto InBinary = [&](StringRef BuildID, bool IsCode) {
+    return BuildID == BinaryBuildID && (!BinaryBuildID.empty() || IsCode);
+  };
+  bool SourceInBinary = InBinary(SourceBuildID, SourceIsCode);
+  bool TargetInBinary = InBinary(TargetBuildID, TargetIsCode);
+  if (!SourceInBinary && !TargetInBinary)
+    return;
+  TotalSamples++;
+
+  // Validate Branch sources are Call/Branch/Indirect Branch
+  if (SourceInBinary && !Binary->addressIsTransfer(Source))
+    MismatchedBranches++;
+
+  if (!TargetInBinary)
+    return;
+
+  // Validate Indirect Branch targets landed in code. This may over estimate
+  // the vaid targets only because there's no good way to determine jump
+  // table targets
+  if (SourceInBinary && Binary->addressIsIndirectBranch(Source)) {
+    if (!TargetIsCode)
+      MismatchedIndirectTargets++;
+  } else if (!TargetIsCode || (!Binary->addressIsBranchTarget(Target) &&
+                               !Binary->findFuncRangeForStartAddr(Target)))
+    MismatchedTargets++;
+}
+
 void PerfScriptReader::warnIfBranchTargetMismatch() {
-  // Collect unique branch source and target addresses from LBR samples,
-  // then check what percentage don't match known instructions in the binary.
-
-  uint64_t MismatchedBranches = 0;
-  uint64_t MismatchedIndirectTargets = 0;
-  uint64_t MismatchedTargets = 0;
-  uint64_t TotalSamples = 0;
-
-  for (const auto &Item : AggregatedSamples) {
-    const PerfSample *Sample = Item.first.getPtr();
-    for (const LBREntry &LBR : Sample->LBRStack) {
-      uint64_t Source = LBR.Source;
-      uint64_t Target = LBR.Target;
-      if (Source == ExternalAddr || Target == ExternalAddr)
-        continue;
-      TotalSamples++;
-
-      // Validate Branch sources are Call/Branch/Indirect Branch
-      if (!Binary->addressIsTransfer(Source))
-        MismatchedBranches++;
-
-      // Validate Indirect Branch targets landed in code. This may over estimate
-      // the vaid targets only because there's no good way to determine jump
-      // table targets
-      if (Binary->addressIsIndirectBranch(Source)) {
-        if (!Binary->addressIsCode(Target))
-          MismatchedIndirectTargets++;
-      } else if (!Binary->addressIsBranchTarget(Target) &&
-                 !Binary->findFuncRangeForStartAddr(Target))
-        MismatchedTargets++;
-    }
-  }
-
   emitWarningSummary(MismatchedBranches, TotalSamples,
                      "of branch samples do not match the binary.");
   emitWarningSummary(MismatchedTargets, TotalSamples,
@@ -1579,6 +1581,7 @@ void PerfScriptReader::warnIfBranchTargetMismatch() {
 void PerfScriptReader::parsePerfTraces() {
   // Parse perf traces and do aggregation.
   parseAndAggregateTrace();
+  warnIfBranchTargetMismatch();
   if (Binary->isKernel() && !Binary->getIsLoadedByMMap()) {
     exitWithError(
         "Kernel is requested, but no kernel is found in mmap events.");
@@ -1592,7 +1595,6 @@ void PerfScriptReader::parsePerfTraces() {
   // Generate unsymbolized profile.
   warnTruncatedStack();
   warnInvalidRange();
-  warnIfBranchTargetMismatch();
   generateUnsymbolizedProfile();
   AggregatedSamples.clear();
 

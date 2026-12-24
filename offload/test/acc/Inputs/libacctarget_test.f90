@@ -3,7 +3,7 @@ module libacctarget_test
   implicit none
 
   interface
-    ! Bring the runtime up, which initializes all of its devices.
+    ! Bring the runtime up, and initialize all of its devices.
     subroutine libacctarget_init_all_devices() bind(c, name="__tgt_acc_rtl_init")
     end subroutine
 

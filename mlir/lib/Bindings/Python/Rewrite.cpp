@@ -9,6 +9,7 @@
 #include "Rewrite.h"
 
 #include "mlir-c/Bindings/Python/Interop.h"
+#include "mlir-c/ExtensibleDialect.h"
 #include "mlir-c/IR.h"
 #include "mlir-c/Rewrite.h"
 #include "mlir-c/Support.h"
@@ -80,42 +81,99 @@ PyRewritePatternSet::~PyRewritePatternSet() {
     mlirRewritePatternSetDestroy(patterns);
 }
 
-MlirRewritePatternSet PyRewritePatternSet::get() const { return patterns; }
+void PyRewritePatternSet::invalidate() {
+  assert(!owned && "cannot invalidate an owned pattern set");
+  patterns.ptr = nullptr;
+}
+
+MlirRewritePatternSet PyRewritePatternSet::get() const {
+  if (!patterns.ptr)
+    throw std::runtime_error("the rewrite pattern set is no longer valid");
+  return patterns;
+}
 
 bool PyRewritePatternSet::isOwned() const { return owned; }
+
+static void releaseCallback(void *userData) {
+  nb::gil_scoped_acquire acquire;
+  nb::handle(static_cast<PyObject *>(userData)).dec_ref();
+}
 
 void PyRewritePatternSet::add(nb::handle root,
                               const nb::callable &matchAndRewrite,
                               unsigned benefit) {
+  // OPERATION_NAME lookup can run Python and suspend the critical section.
+  // Check the borrowed set's lifetime only after resolving the name.
   std::string opName = operationNameFromObject(root);
+  MlirRewritePatternSet set = get();
   MlirStringRef rootName = mlirStringRefCreate(opName.data(), opName.size());
 
   MlirRewritePatternCallbacks callbacks;
   callbacks.construct = [](void *userData) {
     nb::handle(static_cast<PyObject *>(userData)).inc_ref();
   };
-  callbacks.destruct = [](void *userData) {
-    nb::handle(static_cast<PyObject *>(userData)).dec_ref();
-  };
+  callbacks.destruct = releaseCallback;
   callbacks.matchAndRewrite = [](MlirRewritePattern, MlirOperation op,
                                  MlirPatternRewriter rewriter,
                                  void *userData) -> MlirLogicalResult {
+    // A native pass can apply patterns after PassManager.run releases the GIL.
+    nb::gil_scoped_acquire acquire;
     nb::handle f(static_cast<PyObject *>(userData));
-
-    PyMlirContextRef context =
-        PyMlirContext::forContext(mlirOperationGetContext(op));
-    nb::object opView = PyOperation::forOperation(context, op)->createOpView();
-
-    nb::object res = f(opView, PyPatternRewriter(rewriter));
-    return logicalResultFromObject(res);
+    try {
+      PyMlirContextRef context =
+          PyMlirContext::forContext(mlirOperationGetContext(op));
+      nb::object opView =
+          PyOperation::forOperation(context, op)->createOpView();
+      return logicalResultFromObject(f(opView, PyPatternRewriter(rewriter)));
+    } catch (nb::python_error &e) {
+      e.discard_as_unraisable(f);
+      return mlirLogicalResultFailure();
+    }
   };
 
   MlirRewritePattern pattern = mlirOpRewritePatternCreate(
-      rootName, benefit, mlirRewritePatternSetGetContext(patterns), callbacks,
+      rootName, benefit, mlirRewritePatternSetGetContext(set), callbacks,
       matchAndRewrite.ptr(),
       /* nGeneratedNames */ 0,
       /* generatedNames */ nullptr);
-  mlirRewritePatternSetAdd(patterns, pattern);
+  mlirRewritePatternSetAdd(set, pattern);
+}
+
+static void setCanonicalizationPatterns(std::string_view opName,
+                                        const nb::callable &fn,
+                                        DefaultingPyMlirContext context) {
+  MlirDynamicOpDefinition opDef =
+      mlirDynamicOpDefinitionLookup(toMlirStringRef(opName), context->get());
+  if (mlirDynamicOpDefinitionIsNull(opDef))
+    throw nb::value_error(
+        ("expected a registered dynamic operation: " + std::string(opName))
+            .c_str());
+
+  // The definition owns the callback until it is replaced or destroyed.
+  fn.inc_ref();
+  mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
+      opDef,
+      [](MlirRewritePatternSet patterns, MlirContext ctx, void *userData) {
+        nb::gil_scoped_acquire acquire;
+        nb::handle callback(static_cast<PyObject *>(userData));
+        auto *set = new PyRewritePatternSet(patterns);
+        nb::object pySet = nb::cast(set, nb::rv_policy::take_ownership);
+        auto invalidate = [&] {
+          // Use the same lock as add() and add_conversion().
+          nb::ft_object_guard guard(pySet);
+          set->invalidate();
+        };
+        try {
+          callback(pySet, PyMlirContext::forContext(ctx).getObject());
+          invalidate();
+        } catch (nb::python_error &e) {
+          // The native hook has no failure result. Invalidate the set before
+          // handing control back to Python via sys.unraisablehook.
+          invalidate();
+          e.discard_as_unraisable(callback);
+        }
+      },
+      releaseCallback, fn.ptr());
 }
 
 //===----------------------------------------------------------------------===//
@@ -224,6 +282,7 @@ void PyRewritePatternSet::addConversion(nb::handle root,
                                         PyTypeConverter &typeConverter,
                                         unsigned benefit) {
   std::string opName = operationNameFromObject(root);
+  MlirRewritePatternSet set = get();
   MlirStringRef rootName = mlirStringRefCreate(opName.data(), opName.size());
 
   // Value-initialize so optional callbacks (e.g. matchAndRewrite1ToN) default
@@ -232,9 +291,7 @@ void PyRewritePatternSet::addConversion(nb::handle root,
   callbacks.construct = [](void *userData) {
     nb::handle(static_cast<PyObject *>(userData)).inc_ref();
   };
-  callbacks.destruct = [](void *userData) {
-    nb::handle(static_cast<PyObject *>(userData)).dec_ref();
-  };
+  callbacks.destruct = releaseCallback;
   callbacks.matchAndRewrite =
       [](MlirConversionPattern pattern, MlirOperation op, intptr_t nOperands,
          MlirValue *operands, MlirConversionPatternRewriter rewriter,
@@ -260,12 +317,11 @@ void PyRewritePatternSet::addConversion(nb::handle root,
     return logicalResultFromObject(res);
   };
   MlirConversionPattern pattern = mlirOpConversionPatternCreate(
-      rootName, benefit, mlirRewritePatternSetGetContext(patterns),
+      rootName, benefit, mlirRewritePatternSetGetContext(set),
       typeConverter.get(), callbacks, matchAndRewrite.ptr(),
       /* nGeneratedNames */ 0,
       /* generatedNames */ nullptr);
-  mlirRewritePatternSetAdd(patterns,
-                           mlirConversionPatternAsRewritePattern(pattern));
+  mlirRewritePatternSetAdd(set, mlirConversionPatternAsRewritePattern(pattern));
 }
 
 #if MLIR_ENABLE_PDL_IN_PATTERNMATCH
@@ -399,7 +455,7 @@ void PyRewritePatternSet::bind(nb::module_ &m) {
           },
           "context"_a = nb::none())
       .def("add", &PyRewritePatternSet::add, nb::arg("root"), nb::arg("fn"),
-           nb::arg("benefit") = 1,
+           nb::arg("benefit") = 1, nb::lock_self(),
            R"(Add a new rewrite pattern on the specified root operation, using
               the provided callable for matching and rewriting, and assign it
               the given benefit.
@@ -413,7 +469,7 @@ void PyRewritePatternSet::bind(nb::module_ &m) {
                 benefit: The benefit of the pattern, defaulting to 1.)")
       .def("add_conversion", &PyRewritePatternSet::addConversion,
            nb::arg("root"), nb::arg("fn"), nb::arg("type_converter"),
-           nb::arg("benefit") = 1,
+           nb::arg("benefit") = 1, nb::lock_self(),
            R"(
             Add a new conversion pattern on the specified root operation,
             using the provided callable for matching and rewriting,
@@ -437,7 +493,7 @@ void PyRewritePatternSet::bind(nb::module_ &m) {
             MlirRewritePatternSet s = self.get();
             return PyFrozenRewritePatternSet(mlirFreezeRewritePattern(s));
           },
-          "Freeze the pattern set into a frozen one.");
+          nb::lock_self(), "Freeze the pattern set into a frozen one.");
 }
 
 enum class PyGreedyRewriteStrictness : std::underlying_type_t<
@@ -606,6 +662,8 @@ void populateRewriteSubmodule(nb::module_ &m) {
   // Mapping of the RewritePatternSet
   //----------------------------------------------------------------------------
   PyRewritePatternSet::bind(m);
+  m.def("_set_canonicalization_patterns", &setCanonicalizationPatterns,
+        "op_name"_a, "fn"_a, "context"_a = nb::none());
 
   nb::class_<PyConversionPatternRewriter, PyPatternRewriter>(
       m, "ConversionPatternRewriter")

@@ -5757,7 +5757,7 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
   // correct.  Because of this, we can't outline any sequence of instructions
   // where one of these registers is live into/across it. Thus, we need to
   // delete those candidates.
-  auto CantGuaranteeValueAcrossCall = [&TRI](outliner::Candidate &C) {
+  auto CantGuaranteeValueAcrossCall = [&TRI](const outliner::Candidate &C) {
     // If the unsafe registers in this block are all dead, then we don't need
     // to compute liveness here.
     if (C.Flags & UnsafeRegsDead)
@@ -6179,7 +6179,8 @@ outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
     // kernel function tracing relies on it.
     if (Callee &&
         (Callee->getName() == "\01__gnu_mcount_nc" ||
-         Callee->getName() == "\01mcount" || Callee->getName() == "__mcount"))
+         Callee->getName() == "\01mcount" || Callee->getName() == "mcount" ||
+         Callee->getName() == "__mcount"))
       return outliner::InstrType::Illegal;
 
     // If we don't know anything about the callee, assume it depends on the

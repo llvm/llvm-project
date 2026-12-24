@@ -3380,6 +3380,12 @@ void PragmaFPHandler::HandlePragma(Preprocessor &PP,
   Token PragmaName = Tok;
   SmallVector<Token, 1> TokenList;
 
+  // Discard the rest of a rejected pragma since it may come from a macro.
+  llvm::scope_exit DiscardRest([&] {
+    while (Tok.isNoneOf(tok::eod, tok::eof))
+      PP.LexUnexpandedToken(Tok);
+  });
+
   PP.Lex(Tok);
   if (Tok.isNot(tok::identifier)) {
     PP.Diag(Tok.getLocation(), diag::err_pragma_fp_invalid_option)
@@ -3501,6 +3507,7 @@ void PragmaFPHandler::HandlePragma(Preprocessor &PP,
   auto TokenArray = std::make_unique<Token[]>(TokenList.size());
   std::copy(TokenList.begin(), TokenList.end(), TokenArray.get());
 
+  DiscardRest.release();
   PP.EnterTokenStream(std::move(TokenArray), TokenList.size(),
                       TokenStreamMode::AllowMacroExpansion);
 }

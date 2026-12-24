@@ -104,3 +104,35 @@ TEST_F(ProcessGDBRemoteDiagnosticsTest, PacketHistoryContributesToBundle) {
     llvm::sys::fs::remove_directories(dir->GetPath());
   }
 }
+
+namespace {
+class WireAddressProcess : public ProcessGDBRemote {
+public:
+  WireAddressProcess(TargetSP target_sp, ListenerSP listener_sp)
+      : ProcessGDBRemote(target_sp, listener_sp) {}
+  using ProcessGDBRemote::GetWireAddress;
+};
+} // namespace
+
+// A packet with no field for an address space can only name an address in the
+// default one.
+TEST_F(ProcessGDBRemoteDiagnosticsTest, WireAddressOutsideDefaultAddressSpace) {
+  ArchSpec arch("x86_64-apple-macosx-");
+  Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  PlatformSP platform_sp;
+  TargetSP target_sp;
+  debugger_sp->GetTargetList().CreateTarget(
+      *debugger_sp, "", arch, eLoadDependentsNo, platform_sp, target_sp);
+  ASSERT_TRUE(target_sp);
+
+  auto process_sp = std::make_shared<WireAddressProcess>(
+      target_sp, Listener::MakeListener("test-listener"));
+  EXPECT_THAT_EXPECTED(process_sp->GetWireAddress(0x1000),
+                       llvm::HasValue(0x1000u));
+  EXPECT_THAT_EXPECTED(process_sp->GetWireAddress(ProcessAddress(0x1000, 1)),
+                       llvm::Failed());
+}

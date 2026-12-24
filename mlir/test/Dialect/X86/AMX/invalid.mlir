@@ -194,3 +194,12 @@ func.func @tile_mov_row_negative_row() {
   %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xf32>
   return
 }
+
+// -----
+
+func.func @tile_mov_row_scalable(%row: index) {
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op result #0 must be fixed-length vector of 32-bit float or 16-bit float or bfloat16 type or 32-bit signless integer or 8-bit signless integer or f8E4M3FN type or f8E5M2 type values of ranks 1, but got 'vector<[16]xf32>'}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<[16]xf32>
+  return
+}

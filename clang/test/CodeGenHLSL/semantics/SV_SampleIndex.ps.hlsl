@@ -4,9 +4,9 @@
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -fnative-half-type -fnative-int16-type -disable-llvm-passes -DINT16 -o - %s | FileCheck --check-prefix=SPIRV16 %s
 
 #ifdef INT16
-#define TYPE int16_t
+#define TYPE uint16_t
 #else
-#define TYPE int
+#define TYPE uint
 #endif
 
 // CHECK-SPIRV: @SV_SampleIndex = external hidden thread_local addrspace(7) externally_initialized constant i32, !spirv.Decorations ![[#MD_0:]]
@@ -20,10 +20,10 @@
 // DXIL32-NOT: trunc
 // DXIL16: %[[SI16:.*]] = trunc i32 %[[SI]] to i16
 // CHECK-DXIL: %[[A:.*]] = call float @llvm.dx.load.input.f32(i32 1, i32 0, i8 0, i32 poison)
-// DXIL32: call float @_Z4mainif(i32 %[[SI]], float %[[A]])
-// DXIL16: call float @_Z4mainsf(i16 %[[SI16]], float %[[A]])
+// DXIL32: call float @_Z4mainjf(i32 %[[SI]], float %[[A]])
+// DXIL16: call float @_Z4maintf(i16 %[[SI16]], float %[[A]])
 
-// Signed declarations use an unsigned DXIL component type, with nointerpolation.
+// SV_SampleIndex uses an unsigned DXIL component type, with nointerpolation.
 // DXIL32-DAG: !{i32 0, !"SV_SampleIndex", i32 5, i32 12, ![[#ZERO:]], i32 1, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 // DXIL16-DAG: !{i32 0, !"SV_SampleIndex", i32 3, i32 12, ![[#ZERO:]], i32 1, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 // CHECK-DXIL-DAG: !{i32 1, !"A", i32 9, i32 0, ![[#ZERO]], i32 2, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
@@ -31,7 +31,7 @@
 
 // CHECK-SPIRV-LABEL: define void @main()
 // CHECK-SPIRV: %[[SI:.*]] = load i32, ptr addrspace(7) @SV_SampleIndex, align 4
-// CHECK-SPIRV: call spir_func float @_Z4mainif(i32 %[[SI]],
+// CHECK-SPIRV: call spir_func float @_Z4mainjf(i32 %[[SI]],
 float main(TYPE s : SV_SampleIndex, float a : A) : SV_Target {
   return a * s;
 }
@@ -48,4 +48,4 @@ float main(TYPE s : SV_SampleIndex, float a : A) : SV_Target {
 // SPIRV16-LABEL: define void @main()
 // SPIRV16: %[[V32:.*]] = load i32, ptr addrspace(7) @SV_SampleIndex
 // SPIRV16: %[[V16:.*]] = trunc i32 %[[V32]] to i16
-// SPIRV16: call spir_func float @_Z4mainsf(i16 %[[V16]],
+// SPIRV16: call spir_func float @_Z4maintf(i16 %[[V16]],
