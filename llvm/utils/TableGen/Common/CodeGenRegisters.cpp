@@ -1518,6 +1518,15 @@ CodeGenRegisterClass *CodeGenRegBank::getRegClass(const Record *Def,
   PrintFatalNote(Def->getLoc(), Def->getName() + " defined here");
 }
 
+RegClassByHwMode
+CodeGenRegBank::getRegClassByHwMode(const Record *Def,
+                                    ArrayRef<SMLoc> Loc) const {
+  if (Def->isSubClassOf("RegClassByHwMode"))
+    return RegClassByHwMode(Def, *this);
+
+  return RegClassByHwMode(Def, *getRegClass(Def, Loc));
+}
+
 CodeGenSubRegIndex *
 CodeGenRegBank::getCompositeSubRegIndex(CodeGenSubRegIndex *A,
                                         CodeGenSubRegIndex *B) {

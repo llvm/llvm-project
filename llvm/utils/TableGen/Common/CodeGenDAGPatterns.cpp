@@ -107,6 +107,21 @@ ValueTypeByHwMode TypeSetByHwMode::getValueTypeByHwMode(bool SkipEmpty) const {
   return VVT;
 }
 
+std::optional<MVT> TypeSetByHwMode::getSingleType() const {
+  if (!hasDefault())
+    return std::nullopt;
+
+  const SetType &DefaultSet = get(DefaultMode);
+  if (DefaultSet.size() != 1)
+    return std::nullopt;
+
+  MVT VT = *DefaultSet.begin();
+  if (*this != TypeSetByHwMode(VT))
+    return std::nullopt;
+
+  return VT;
+}
+
 bool TypeSetByHwMode::isPossible() const {
   for (const auto &I : *this)
     if (!I.second.empty())
