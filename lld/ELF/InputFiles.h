@@ -15,6 +15,7 @@
 #include "lld/Common/LLVM.h"
 #include "lld/Common/Reproduce.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/MemoryBufferRef.h"
@@ -34,6 +35,7 @@ class DWARFCache;
 
 namespace elf {
 class InputSection;
+struct RelaxAux;
 class Symbol;
 
 // Returns "<internal>", "foo.a(bar.o)" or "baz.o".
@@ -230,6 +232,14 @@ public:
   Expected<ArrayRef<llvm::object::ELF64LE::Word>>
   getSectionWords(const llvm::object::ELF64LE::Shdr &sec) const;
 
+  // Return the value. On failure, report an error and return T().
+  template <class T> T checkOrDefault(Expected<T> v) const {
+    if (LLVM_LIKELY(!!v))
+      return std::move(*v);
+    ErrAlways(ctx) << this << ": " << v.takeError();
+    return {};
+  }
+
   // Get cached DWARF information.
   DWARFCache *getDwarf();
 
@@ -276,12 +286,14 @@ public:
   void parse(bool ignoreComdats = false);
   void parseLazy();
 
-  // Intern global symbol names on a worker thread and then set `interned`.
+  // Intern global symbol names and COMDAT group signatures and then set
+  // `interned`. This usually runs on a worker thread.
   void internSymbols();
   std::atomic<bool> interned = false;
 
   StringRef getShtGroupSignature(ArrayRef<Elf_Shdr> sections,
                                  const Elf_Shdr &sec);
+  const InputFile *findComdatOwner(uint32_t groupSecIdx) const;
 
   uint32_t getSectionIndex(const Elf_Sym &sym) const;
 
@@ -308,11 +320,21 @@ public:
   // but had one or more functions with the no_split_stack attribute.
   bool someNoSplitStack = false;
 
+  // Indexed by section index. Empty if no section has a RelaxAux.
+  SmallVector<RelaxAux *, 0> relaxAux;
+  // Indexed by section index. Empty if no section has dependents.
+  SmallVector<llvm::TinyPtrVector<InputSection *>, 0> dependents;
+  // Indexed by section index. Empty if no group is subject to --gc-sections.
+  SmallVector<uint32_t, 0> nextInSectionGroup;
+
   void initSectionsAndLocalSyms();
   void postParse();
   void importCmseSymbols();
 
 private:
+  // Handle the sections that update global state, e.g. dependent libraries, and
+  // diagnose malformed groups. Called by parse() if hasSerialSections is true.
+  void parseSerialSections();
   void initializeSections();
   Symbol *insertGlobal(size_t i);
   void initializeSymbols();
@@ -322,6 +344,7 @@ private:
   InputSection *getRelocTarget(uint32_t idx, uint32_t info);
   InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
                                    StringRef name);
+  void addDependent(uint32_t target, InputSection *dependent);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 
@@ -339,9 +362,17 @@ private:
   // If the section does not exist (which is common), the array is empty.
   ArrayRef<Elf_Word> shndxTable;
 
-  // Section indices of kept SHT_GROUP sections, recorded by parse() in
-  // ascending order, to be used by the parallel initializeSections().
-  SmallVector<uint32_t, 0> keptGroups;
+  // A COMDAT group recorded by internSymbols(), in section header order.
+  struct ComdatGroup {
+    uint32_t secIdx;
+    // Set by parse(): true if this is the first group with the signature in
+    // link order. initializeSections() discards the members of other groups.
+    bool kept;
+    Symbol *signature;
+  };
+  SmallVector<ComdatGroup, 0> groups;
+  // Set by internSymbols(): true if the file needs parseSerialSections().
+  bool hasSerialSections = false;
 };
 
 class BitcodeFile : public InputFile {
@@ -354,6 +385,8 @@ public:
   void postParse();
   std::unique_ptr<llvm::lto::InputFile> obj;
   std::vector<bool> keptComdats;
+  // Signatures of the kept COMDATs, for diagnostics after LTO consumes `obj`.
+  SmallVector<Symbol *, 0> keptComdatSigs;
 };
 
 // .so file.
@@ -411,6 +444,22 @@ public:
   static bool classof(const InputFile *f) { return f->kind() == BinaryKind; }
   void parse();
 };
+
+// Call fn with the ELFType of the file's kind.
+template <class F> decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
+  switch (f.ekind) {
+  case ELF32LEKind:
+    return fn(llvm::object::ELF32LE());
+  case ELF32BEKind:
+    return fn(llvm::object::ELF32BE());
+  case ELF64LEKind:
+    return fn(llvm::object::ELF64LE());
+  case ELF64BEKind:
+    return fn(llvm::object::ELF64BE());
+  default:
+    llvm_unreachable("unknown ELFKind");
+  }
+}
 
 InputFile *createInternalFile(Ctx &, StringRef name);
 std::unique_ptr<ELFFileBase> createObjFile(Ctx &, MemoryBufferRef mb,

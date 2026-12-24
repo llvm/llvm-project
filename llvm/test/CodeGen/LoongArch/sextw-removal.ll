@@ -1639,8 +1639,8 @@ define fastcc ptr @test21(ptr %B, ptr %Op0, ptr %Op1, ptr %P, ptr %M, i1 zeroext
 ; NORMV-NEXT:    jirl $ra, $zero, 0
 ; NORMV-NEXT:    beqz $s4, .LBB24_2
 ; NORMV-NEXT:  # %bb.1: # %if.then26
-; NORMV-NEXT:    addi.d $a0, $s6, 1
-; NORMV-NEXT:    addi.d $s6, $a0, 0
+; NORMV-NEXT:    addi.d $s6, $s6, 1
+; NORMV-NEXT:    addi.d $s6, $s6, 0
 ; NORMV-NEXT:    beqz $s4, .LBB24_3
 ; NORMV-NEXT:    b .LBB24_6
 ; NORMV-NEXT:  .LBB24_2:

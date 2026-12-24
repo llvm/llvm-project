@@ -421,8 +421,32 @@ LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Value *> Loads, Region &Rgn) {
   saveIR(Rgn);
 
   auto *VecLoad = createVectorLoad(Loads);
+  if (VecLoad == nullptr) {
+    Ctx->accept();
+    return nullptr;
+  }
+
+  DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
+
+  // Try to match a simple Load->Store pattern.
+  InstrMaps IMaps;
+  SmallPtrSet<Instruction *, 4> Claimed;
+  SmallVector<Value *, 4> VectorizedStores;
+  for (const auto &UserBndl :
+       VecUtils::getNextUserBundles(Loads, IMaps, Claimed)) {
+    if (!all_of(UserBndl, [](Value *V) { return isa<StoreInst>(V); }))
+      break;
+    if (!canVectorize(UserBndl))
+      break;
+
+    createVectorStore(UserBndl, VecLoad);
+    VectorizedStores.insert(VectorizedStores.end(), UserBndl.begin(),
+                            UserBndl.end());
+    DeadInstrMorgue.collectPotentiallyDeadInstrs(BndlRef<Value *>(UserBndl));
+  }
+
   assert(VecLoad != nullptr && "Expected vector load");
-  unpackIfNeeded(VecLoad, Loads);
+  unpackIfNeeded(VecLoad, Loads, /*SkipUpsers=*/VectorizedStores);
 
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
   DeadInstrMorgue.tryEraseDeadInstrs();

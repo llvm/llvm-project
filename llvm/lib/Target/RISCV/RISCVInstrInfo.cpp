@@ -2627,6 +2627,24 @@ bool RISCVInstrInfo::areRVVInstsReassociable(const MachineInstr &Root,
 
   // Mask
   if (RISCVII::usesMaskPolicy(TSFlags)) {
+    auto GetMaskSource = [&](const MachineInstr &MI) {
+      const auto *Info = RISCV::getMaskedPseudoInfo(MI.getOpcode());
+      assert(Info && "Expected a masked pseudo");
+      Register Reg =
+          MI.getOperand(Info->MaskOpIdx + MI.getNumExplicitDefs()).getReg();
+      while (Reg.isVirtual()) {
+        const MachineInstr *Def = MRI->getVRegDef(Reg);
+        if (!Def || !Def->isFullCopy() ||
+            !Def->getOperand(1).getReg().isVirtual())
+          break;
+        Reg = Def->getOperand(1).getReg();
+      }
+      return Reg;
+    };
+
+    if (GetMaskSource(Root) != GetMaskSource(Prev))
+      return false;
+
     const MachineBasicBlock *MBB = Root.getParent();
     const MachineBasicBlock::const_reverse_iterator It1(&Root);
     const MachineBasicBlock::const_reverse_iterator It2(&Prev);
@@ -3586,8 +3604,11 @@ bool RISCVInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (int Idx = RISCVII::getFRMOpNum(Desc);
-      Idx >= 0 && MI.getOperand(Idx).getImm() == RISCVFPRndMode::DYN &&
+  int FRMIdx = RISCV::getNamedOperandIdx(MI.getOpcode(), RISCV::OpName::frm);
+  // Vector pseudos have FRM index indicated by TSFlags.
+  if (FRMIdx < 0)
+    FRMIdx = RISCVII::getFRMOpNum(Desc);
+  if (FRMIdx >= 0 && MI.getOperand(FRMIdx).getImm() == RISCVFPRndMode::DYN &&
       !MI.readsRegister(RISCV::FRM, /*TRI=*/nullptr)) {
     ErrInfo = "dynamic rounding mode should read FRM";
     return false;
@@ -3966,7 +3987,7 @@ static bool cannotInsertTailCall(const MachineBasicBlock &MBB) {
   return false;
 }
 
-static Register findRegisterToSaveX5To(outliner::Candidate &C,
+static Register findRegisterToSaveX5To(const outliner::Candidate &C,
                                        const TargetRegisterInfo &TRI) {
   // Candidate registers for saving X5: t1-t6
   static const MCPhysReg TempRegs[] = {
@@ -3994,7 +4015,7 @@ static Register findRegisterToSaveX5To(outliner::Candidate &C,
   return Register();
 }
 
-bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
+bool RISCVInstrInfo::analyzeCandidate(const outliner::Candidate &C) const {
   // If the expansion register for tail calls is live across the candidate
   // outlined call site, we cannot outline that candidate as the expansion
   // would clobber the register.
@@ -4045,7 +4066,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     unsigned MinRepeats) const {
 
   // Analyze each candidate and erase the ones that are not viable.
-  llvm::erase_if(RepeatedSequenceLocs, [this](auto Candidate) {
+  llvm::erase_if(RepeatedSequenceLocs, [this](const auto Candidate) {
     return analyzeCandidate(Candidate);
   });
 
@@ -4073,7 +4094,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   // outlined body and the remaining code. To preserve correct unwind info, we
   // only outline when all CFIs in the function can be outlined together.
   for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    std::vector<MCCFIInstruction> CFIInstructions =
+    const std::vector<MCCFIInstruction> &CFIInstructions =
         C.getMF()->getFrameInstructions();
 
     if (CFICount > 0 && CFICount != CFIInstructions.size())

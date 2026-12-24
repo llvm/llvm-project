@@ -1423,8 +1423,11 @@ protected:
         PlatformSP platform_sp =
             debugger_sp ? debugger_sp->GetPlatformList().GetSelectedPlatform()
                         : PlatformSP();
-        match_info.GetProcessInfo().GetArchitecture() =
-            Platform::GetAugmentedArchSpec(platform_sp.get(), option_arg);
+        match_info.GetProcessInfo().SetArchitecture(
+            Platform::GetAugmentedArchSpec(platform_sp.get(), option_arg));
+        if (!match_info.GetProcessInfo().GetArchitecture().IsValid())
+          error = Status::FromErrorStringWithFormat(
+              "invalid architecture string: '%s'", option_arg.str().c_str());
       } break;
 
       case 'n':

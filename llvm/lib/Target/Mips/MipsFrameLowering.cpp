@@ -97,10 +97,9 @@ bool MipsFrameLowering::hasFPImpl(const MachineFunction &MF) const {
 }
 
 bool MipsFrameLowering::hasBP(const MachineFunction &MF) const {
-  const MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetRegisterInfo *TRI = STI.getRegisterInfo();
 
-  return MFI.hasVarSizedObjects() && TRI->hasStackRealignment(MF);
+  return TRI->hasStackRealignment(MF) && !hasReservedCallFrame(MF);
 }
 
 // Return true if the prologue of \p MF must be emitted in the entry block.

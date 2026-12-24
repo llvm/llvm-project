@@ -51,7 +51,7 @@ public:
   size_t getSize() const override { return size; }
 
   static bool classof(const InputSection *d) {
-    return SyntheticSection::classof(d) && d->name == ".eh_frame";
+    return SyntheticSection::classof(d) && d->name() == ".eh_frame";
   }
 
   SmallVector<EhInputSection *, 0> sections;
@@ -466,11 +466,10 @@ private:
   std::vector<std::pair<int32_t, uint64_t>> computeContents();
 };
 
-class RelocationBaseSection : public SyntheticSection {
+class RelocationSection : public SyntheticSection {
 public:
-  RelocationBaseSection(Ctx &, StringRef name, uint32_t type,
-                        int32_t dynamicTag, int32_t sizeDynamicTag,
-                        bool combreloc, unsigned concurrency);
+  RelocationSection(Ctx &, StringRef name, bool combreloc,
+                    unsigned concurrency);
   /// Add a dynamic relocation without writing an addend to the output section.
   /// This overload can be used if the addends are written directly instead of
   /// using relocations on the input section (e.g. MipsGotSection::writeTo()).
@@ -531,13 +530,15 @@ public:
   }
   size_t getRelativeRelocCount() const { return numRelativeRelocs; }
   void finalizeContents() override;
+  void writeTo(uint8_t *buf) override;
 
   int32_t dynamicTag, sizeDynamicTag;
   SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
 
-protected:
+private:
   void mergeRels();
   void computeRels();
+  template <class ELFT> void writeToImpl(uint8_t *buf);
   // Used when parallel relocation scanning adds relocations. The elements
   // will be classified into relativeRelocs or relocs by mergeRels().
   SmallVector<SmallVector<DynamicReloc, 0>, 0> relocsVec;
@@ -546,17 +547,7 @@ protected:
   bool combreloc;
 };
 
-class RelocationSection final : public RelocationBaseSection {
-public:
-  RelocationSection(Ctx &, StringRef name, bool combreloc,
-                    unsigned concurrency);
-  void writeTo(uint8_t *buf) override;
-
-private:
-  template <class ELFT> void writeToImpl(uint8_t *buf);
-};
-
-class AndroidPackedRelocationSection final : public RelocationBaseSection {
+class AndroidPackedRelocationSection final : public RelocationSection {
 public:
   AndroidPackedRelocationSection(Ctx &, StringRef name, unsigned concurrency);
 
@@ -579,9 +570,13 @@ struct RelativeReloc {
   size_t relocIdx;
 };
 
-class RelrBaseSection : public SyntheticSection {
+// RelrSection is used to encode offsets for relative relocations.
+// Proposal for adding SHT_RELR sections to generic-abi is here:
+//   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
+// For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
+class RelrSection final : public SyntheticSection {
 public:
-  RelrBaseSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
+  RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
   /// Add a relative dynamic relocation that uses the target address of \p sym
   /// (i.e. InputSection::getRelocTargetVA()) + \p addend as the addend.
   template <bool concurrent = false>
@@ -600,26 +595,14 @@ public:
            llvm::any_of(relocsVec, [](auto &v) { return !v.empty(); });
   }
   void finalizeContents() override;
-  SmallVector<RelativeReloc, 0> relocs;
-
-protected:
-  void mergeRels();
-  SmallVector<SmallVector<RelativeReloc, 0>, 0> relocsVec;
-};
-
-// RelrSection is used to encode offsets for relative relocations.
-// Proposal for adding SHT_RELR sections to generic-abi is here:
-//   https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg
-// For more details, see the comment in RelrSection::updateAllocSize(Ctx &ctx).
-class RelrSection final : public RelrBaseSection {
-public:
-  RelrSection(Ctx &, unsigned concurrency, bool isAArch64Auth = false);
-
   bool updateAllocSize(Ctx &) override;
   size_t getSize() const override { return relrRelocs.size() * this->entsize; }
   void writeTo(uint8_t *buf) override;
 
+  SmallVector<RelativeReloc, 0> relocs;
+
 private:
+  SmallVector<SmallVector<RelativeReloc, 0>, 0> relocsVec;
   SmallVector<uint64_t, 0> relrRelocs;
 };
 

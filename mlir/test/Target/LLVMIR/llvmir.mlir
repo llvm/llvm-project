@@ -3905,3 +3905,21 @@ llvm.mlir.global external @absolute_symbol_full() {absolute_symbol = [-1 : i64, 
 llvm.func @byte_type(%arg0: !llvm.byte<8>) -> !llvm.byte<8> {
   llvm.return %arg0 : !llvm.byte<8>
 }
+
+// -----
+
+// CHECK: @dll_imp_var = external dllimport global i32
+llvm.mlir.global external dllimport @dll_imp_var() : i32
+// CHECK: @dll_exp_var = dso_local dllexport global i32 42
+llvm.mlir.global external dllexport @dll_exp_var(42 : i32) {dso_local} : i32
+// CHECK: @dll_exp_alias = dso_local dllexport alias i32, ptr @dll_exp_var
+llvm.mlir.alias external dllexport @dll_exp_alias {dso_local} : i32 {
+  %0 = llvm.mlir.addressof @dll_exp_var : !llvm.ptr
+  llvm.return %0 : !llvm.ptr
+}
+// CHECK: declare dllimport void @dll_imp_fn()
+llvm.func dllimport @dll_imp_fn()
+// CHECK: define dso_local dllexport void @dll_exp_fn()
+llvm.func dllexport @dll_exp_fn() attributes {dso_local} {
+  llvm.return
+}

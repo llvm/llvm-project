@@ -79,7 +79,7 @@ public:
   uint64_t getBranchAddr() const;
 
   static bool classof(const InputSection *d) {
-    return d->kind() == InputSection::Synthetic && d->name == ".text.patch";
+    return d->kind() == InputSection::Synthetic && d->name() == ".text.patch";
   }
 
   // The Section we are patching.
@@ -300,7 +300,7 @@ static ScanResult scanCortexA8Errata657417(InputSection *isec, uint64_t &off,
         } else {
           Warn(ctx) << isec->file
                     << ": skipping cortex-a8 657417 erratum sequence, section "
-                    << isec->name << " is too large to patch";
+                    << isec->name() << " is too large to patch";
         }
       }
     }

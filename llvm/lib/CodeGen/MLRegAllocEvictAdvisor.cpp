@@ -56,7 +56,7 @@ using CompiledModelType = NoopSavedModelImpl;
 #endif
 
 #include "llvm/Analysis/EmitCModelRunner.h"
-#include "llvm/CodeGen/RegAllocEvictModels.h"
+#include "llvm/CodeGen/RegAllocEvictModels.inc"
 
 enum class MLGORegAllocModelChoice {
   Default,

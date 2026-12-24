@@ -7,6 +7,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/Process/elf-core/RegisterUtilities.h"
+#include "lldb/Utility/RegisterValue.h"
+#include "lldb/Utility/Status.h"
 #include "llvm/ADT/STLExtras.h"
 #include <optional>
 
@@ -36,4 +38,16 @@ DataExtractor lldb_private::getRegset(llvm::ArrayRef<CoreNote> Notes,
   auto Iter = llvm::find_if(
       Notes, [Type](const CoreNote &Note) { return Note.info.n_type == Type; });
   return Iter == Notes.end() ? DataExtractor() : DataExtractor(Iter->data);
+}
+
+bool lldb_private::ReadRegisterFromNote(const DataExtractor &note,
+                                        lldb::offset_t offset, uint32_t size,
+                                        const RegisterInfo &reg_info,
+                                        RegisterValue &value) {
+  const uint8_t *src = note.PeekData(offset, size);
+  if (!src)
+    return false;
+  Status error;
+  value.SetFromMemoryData(reg_info, src, size, lldb::eByteOrderLittle, error);
+  return error.Success();
 }

@@ -649,7 +649,7 @@ private:
 
   /// Returns an unused general-purpose register which can be used for
   /// constructing an outlined call if one exists. Returns 0 otherwise.
-  Register findRegisterToSaveLRTo(outliner::Candidate &C) const;
+  Register findRegisterToSaveLRTo(const outliner::Candidate &C) const;
 
   /// Remove a ptest of a predicate-generating operation that already sets, or
   /// can be made to set, the condition codes in an identical manner

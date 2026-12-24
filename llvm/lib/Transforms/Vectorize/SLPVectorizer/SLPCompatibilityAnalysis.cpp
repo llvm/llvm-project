@@ -19,6 +19,7 @@
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
@@ -923,9 +924,12 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
   Intrinsic::ID BaseID = 0;
   SmallVector<VFInfo, 4> BaseMappings;
   if (auto *CallBase = dyn_cast<CallInst>(MainOp)) {
+    if (CallBase->isMustTailCall())
+      return InstructionsState::invalid();
     BaseID = getVectorIntrinsicIDForCall(CallBase, &TLI);
     BaseMappings = VFDatabase(*CallBase).getMappings(*CallBase);
-    if (!isTriviallyVectorizable(BaseID) && BaseMappings.empty())
+    if (!isTriviallyVectorizable(BaseID) && BaseMappings.empty() &&
+        !TLI.getScalarizedMappingInfo(*CallBase))
       return InstructionsState::invalid();
   }
   bool AnyPoison = InstCnt != VL.size();
@@ -1026,6 +1030,8 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
         if (!LI->isSimple() || !BaseLI->isSimple())
           return InstructionsState::invalid();
       } else if (auto *Call = dyn_cast<CallInst>(I)) {
+        if (Call->isMustTailCall())
+          return InstructionsState::invalid();
         auto *CallBase = cast<CallInst>(MainOp);
         Intrinsic::ID ID = getVectorIntrinsicIDForCall(Call, &TLI);
         Intrinsic::ID Equivalent = isEquivalentIntrinsicID(ID, BaseID);
@@ -1042,7 +1048,7 @@ InstructionsState getSameOpcode(ArrayRef<Value *> VL,
           return InstructionsState::invalid();
         if (ID != BaseID && Equivalent == Intrinsic::not_intrinsic)
           return InstructionsState::invalid();
-        if (!ID) {
+        if (!ID && !BaseMappings.empty()) {
           SmallVector<VFInfo, 4> Mappings =
               VFDatabase(*Call).getMappings(*Call);
           if (Mappings.size() != BaseMappings.size() ||

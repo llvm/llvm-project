@@ -1057,7 +1057,7 @@ static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
   for (const auto &patAndSeed : ctx.arg.shuffleSections) {
     matched.clear();
     for (InputSection *sec : sections)
-      if (patAndSeed.first.match(sec->name))
+      if (patAndSeed.first.match(sec->name()))
         matched.push_back(sec);
     const uint32_t seed = patAndSeed.second;
     if (seed == UINT32_MAX) {
@@ -1072,7 +1072,7 @@ static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
     }
     size_t i = 0;
     for (InputSection *&sec : sections)
-      if (patAndSeed.first.match(sec->name))
+      if (patAndSeed.first.match(sec->name()))
         sec = matched[i++];
   }
 
@@ -1475,7 +1475,7 @@ void Writer::resolveShfLinkOrder() {
 
 static void finalizeSynthetic(Ctx &ctx, SyntheticSection *sec) {
   if (sec && sec->isNeeded() && sec->getParent()) {
-    llvm::TimeTraceScope timeScope("Finalize synthetic sections", sec->name);
+    llvm::TimeTraceScope timeScope("Finalize synthetic sections", sec->name());
     sec->finalizeContents();
   }
 }
@@ -1694,29 +1694,29 @@ static void fixSymbolsAfterShrinking(Ctx &ctx) {
       if (!def)
         return;
 
+      // deleteFallThruJmpInsn sets nopFiller after dropping a 5-byte jmp.
       const InputSection *inputSec = def->section;
-      if (!inputSec || !inputSec->bytesDropped)
+      if (!inputSec || !inputSec->nopFiller)
         return;
 
-      const size_t OldSize = inputSec->content().size();
-      const size_t NewSize = OldSize - inputSec->bytesDropped;
+      const size_t bytesDropped = 5;
+      const size_t NewSize = inputSec->size;
+      const size_t OldSize = NewSize + bytesDropped;
 
       if (def->value > NewSize && def->value <= OldSize) {
-        LLVM_DEBUG(llvm::dbgs()
-                   << "Moving symbol " << Sym->getName() << " from "
-                   << def->value << " to "
-                   << def->value - inputSec->bytesDropped << " bytes\n");
-        def->value -= inputSec->bytesDropped;
+        LLVM_DEBUG(llvm::dbgs() << "Moving symbol " << Sym->getName()
+                                << " from " << def->value << " to "
+                                << def->value - bytesDropped << " bytes\n");
+        def->value -= bytesDropped;
         return;
       }
 
       if (def->value + def->size > NewSize && def->value <= OldSize &&
           def->value + def->size <= OldSize) {
-        LLVM_DEBUG(llvm::dbgs()
-                   << "Shrinking symbol " << Sym->getName() << " from "
-                   << def->size << " to " << def->size - inputSec->bytesDropped
-                   << " bytes\n");
-        def->size -= inputSec->bytesDropped;
+        LLVM_DEBUG(llvm::dbgs() << "Shrinking symbol " << Sym->getName()
+                                << " from " << def->size << " to "
+                                << def->size - bytesDropped << " bytes\n");
+        def->size -= bytesDropped;
       }
     });
   }
@@ -1758,10 +1758,6 @@ void Writer::optimizeBasicBlockJumps() {
   }
 
   fixSymbolsAfterShrinking(ctx);
-
-  for (OutputSection *osec : ctx.outputSections)
-    for (InputSection *is : getInputSections(*osec, storage))
-      is->trim();
 }
 
 // Sections that finalizeAddressDependentContent may add to.

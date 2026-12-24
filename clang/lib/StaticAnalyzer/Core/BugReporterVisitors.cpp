@@ -216,19 +216,19 @@ getLocationRegionIfReference(const Expr *E, const ExplodedNode *N,
 static bool hasVisibleUpdate(const ExplodedNode *LeftNode, SVal LeftVal,
                              const ExplodedNode *RightNode, SVal RightVal) {
   if (LeftVal == RightVal)
-    return true;
+    return false;
 
   const auto LLCV = LeftVal.getAs<nonloc::LazyCompoundVal>();
   if (!LLCV)
-    return false;
+    return true;
 
   const auto RLCV = RightVal.getAs<nonloc::LazyCompoundVal>();
   if (!RLCV)
-    return false;
+    return true;
 
-  return LLCV->getRegion() == RLCV->getRegion() &&
-    LLCV->getStore() == LeftNode->getState()->getStore() &&
-    RLCV->getStore() == RightNode->getState()->getStore();
+  return LLCV->getRegion() != RLCV->getRegion() ||
+         LLCV->getStore() != LeftNode->getState()->getStore() ||
+         RLCV->getStore() != RightNode->getState()->getStore();
 }
 
 static std::optional<SVal> getSValForVar(const Expr *CondVarExpr,
@@ -1516,7 +1516,8 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
     // The value of the region only depends on the store. If the store is
     // unchanged, the value can't have been updated, so only a re-assignment of
     // the same value could make this node a store site.
-    if (Succ->getState()->getStore() == Pred->getState()->getStore()) {
+    if (Succ->getState()->getStore() == Pred->getState()->getStore() ||
+        !hasVisibleUpdate(Pred, Pred->getState()->getSVal(R), Succ, V)) {
       std::optional<PostStore> PS = Succ->getLocationAs<PostStore>();
       if (!PS || PS->getLocationValue() != R)
         return nullptr;
@@ -1524,12 +1525,6 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
 
     if (Succ->getState()->getSVal(R) != V)
       return nullptr;
-
-    if (hasVisibleUpdate(Pred, Pred->getState()->getSVal(R), Succ, V)) {
-      std::optional<PostStore> PS = Succ->getLocationAs<PostStore>();
-      if (!PS || PS->getLocationValue() != R)
-        return nullptr;
-    }
 
     StoreSite = Succ;
 

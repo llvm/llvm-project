@@ -113,7 +113,7 @@ void LLVM::masked_compressstore::build(OpBuilder &builder,
 }
 
 //===----------------------------------------------------------------------===//
-// MatrixMultiplyOp
+// Matrix intrinsics
 //===----------------------------------------------------------------------===//
 
 /// Verifies that `vectorType` can hold the `rows` x `columns` matrix the
@@ -135,6 +135,18 @@ static LogicalResult verifyMatrixShape(Operation *op, VectorType vectorType,
   return success();
 }
 
+/// Verifies the stride of the column major matrix accesses. LLVM's
+/// MatrixBuilder truncates or extends the stride to the index type, which it
+/// only supports for strides of at most 64 bits.
+static LogicalResult verifyMatrixStride(Operation *op, IntegerType strideType) {
+  unsigned bitWidth = strideType.getWidth();
+  if (bitWidth > 64)
+    return op->emitOpError()
+           << "expected stride to have a bitwidth of at most 64, but got "
+           << bitWidth;
+  return success();
+}
+
 LogicalResult LLVM::MatrixMultiplyOp::verify() {
   uint32_t lhsRows = getLhsRows();
   uint32_t lhsColumns = getLhsColumns();
@@ -150,6 +162,59 @@ LogicalResult LLVM::MatrixMultiplyOp::verify() {
                                rhsColumns)))
     return failure();
   return success();
+}
+
+LogicalResult LLVM::MatrixTransposeOp::verify() {
+  uint32_t rows = getRows();
+  uint32_t columns = getColumns();
+
+  // Transposing a rows x columns matrix yields a columns x rows one. Both hold
+  // the same number of elements, but spelling out the transposed shape keeps
+  // the diagnostic meaningful.
+  if (failed(verifyMatrixShape(*this, getMatrix().getType(), "matrix operand",
+                               rows, columns)) ||
+      failed(verifyMatrixShape(*this, getRes().getType(), "result", columns,
+                               rows)))
+    return failure();
+  return success();
+}
+
+LogicalResult LLVM::MatrixColumnMajorLoadOp::verify() {
+  if (failed(verifyMatrixShape(*this, getRes().getType(), "result", getRows(),
+                               getColumns())))
+    return failure();
+  return verifyMatrixStride(*this, getStride().getType());
+}
+
+void LLVM::MatrixColumnMajorLoadOp::getEffects(
+    SmallVectorImpl<SideEffects::EffectInstance<MemoryEffects::Effect>>
+        &effects) {
+  effects.emplace_back(MemoryEffects::Read::get(), &getDataMutable());
+  // Volatile operations can have target-specific read-write effects on
+  // memory besides the one referred to by the pointer operand.
+  if (getIsVolatile()) {
+    effects.emplace_back(MemoryEffects::Write::get());
+    effects.emplace_back(MemoryEffects::Read::get());
+  }
+}
+
+LogicalResult LLVM::MatrixColumnMajorStoreOp::verify() {
+  if (failed(verifyMatrixShape(*this, getMatrix().getType(), "matrix operand",
+                               getRows(), getColumns())))
+    return failure();
+  return verifyMatrixStride(*this, getStride().getType());
+}
+
+void LLVM::MatrixColumnMajorStoreOp::getEffects(
+    SmallVectorImpl<SideEffects::EffectInstance<MemoryEffects::Effect>>
+        &effects) {
+  effects.emplace_back(MemoryEffects::Write::get(), &getDataMutable());
+  // Volatile operations can have target-specific read-write effects on
+  // memory besides the one referred to by the pointer operand.
+  if (getIsVolatile()) {
+    effects.emplace_back(MemoryEffects::Write::get());
+    effects.emplace_back(MemoryEffects::Read::get());
+  }
 }
 
 SmallVector<Value> mlir::LLVM::MaskedLoadOp::getAccessedOperands() {

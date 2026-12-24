@@ -786,9 +786,9 @@ define void @test_indirect_call_vgpr_ptr_in_branch(ptr %fptr, i1 %cond) #0 {
 ; GISEL-NEXT:    s_xor_b64 exec, exec, s[36:37]
 ; GISEL-NEXT:    s_cbranch_execnz .LBB5_2
 ; GISEL-NEXT:  ; %bb.3:
+; GISEL-NEXT:    s_mov_b64 exec, s[34:35]
 ; GISEL-NEXT:    v_readlane_b32 s16, v41, 0
 ; GISEL-NEXT:    v_readlane_b32 s17, v41, 1
-; GISEL-NEXT:    s_mov_b64 exec, s[34:35]
 ; GISEL-NEXT:  .LBB5_4: ; %bb2
 ; GISEL-NEXT:    s_or_b64 exec, exec, s[16:17]
 ; GISEL-NEXT:    v_readlane_b32 s30, v40, 4

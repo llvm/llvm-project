@@ -1287,6 +1287,8 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
       var->setPartition(*op.getPartition());
 
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
+    var->setDLLStorageClass(
+        convertDLLStorageClassToLLVM(op.getDllStorageClass()));
 
     globalsMapping.try_emplace(op, var);
     globalsByNameMapping.try_emplace(op.getSymName(), var);
@@ -1399,6 +1401,8 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
       var->setUnnamedAddr(convertUnnamedAddrToLLVM(*op.getUnnamedAddr()));
 
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
+    var->setDLLStorageClass(
+        convertDLLStorageClassToLLVM(op.getDllStorageClass()));
     addRuntimePreemptionSpecifier(op.getDsoLocal(), var);
 
     aliasesMapping.try_emplace(op, var);
@@ -2208,6 +2212,8 @@ LogicalResult ModuleTranslation::convertFunctionSignatures() {
 
     // Convert visibility attribute.
     llvmFunc->setVisibility(convertVisibilityToLLVM(function.getVisibility_()));
+    llvmFunc->setDLLStorageClass(
+        convertDLLStorageClassToLLVM(function.getDllStorageClass()));
 
     // Convert the comdat attribute.
     if (std::optional<mlir::SymbolRefAttr> comdat = function.getComdat()) {

@@ -1722,6 +1722,80 @@ define i32 @lshr_two_i32(i32 %x) {
   ret i32 %shr
 }
 
+; The phi is only known to be 2 after the mul has been visited, so the mul has
+; not been turned into a shl yet. 2 is 2^0 + 1, which does not match the shift
+; amount of 1.
+
+define i8 @lshr_mul_nuw_by_2(i8 %x, i1 %b) {
+; CHECK-LABEL: @lshr_mul_nuw_by_2(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i8 [[X:%.*]]
+;
+entry:
+  br label %loop
+
+loop:
+  %c = phi i8 [ 2, %entry ], [ %c.next, %loop ]
+  %m = mul nuw i8 %x, %c
+  %s = lshr i8 %m, 1
+  %c.next = or i8 0, %c
+  br i1 %b, label %loop, label %exit
+
+exit:
+  ret i8 %s
+}
+
+define i8 @lshr_mul_nsw_by_2(i8 %x, i1 %b) {
+; CHECK-LABEL: @lshr_mul_nsw_by_2(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[X:%.*]], 127
+; CHECK-NEXT:    ret i8 [[M]]
+;
+entry:
+  br label %loop
+
+loop:
+  %c = phi i8 [ 2, %entry ], [ %c.next, %loop ]
+  %m = mul nsw i8 %x, %c
+  %s = lshr i8 %m, 1
+  %c.next = or i8 0, %c
+  br i1 %b, label %loop, label %exit
+
+exit:
+  ret i8 %s
+}
+
+define i8 @ashr_mul_nsw_by_2(i8 %x, i1 %b) {
+; CHECK-LABEL: @ashr_mul_nsw_by_2(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i8 [[X:%.*]]
+;
+entry:
+  br label %loop
+
+loop:
+  %c = phi i8 [ 2, %entry ], [ %c.next, %loop ]
+  %m = mul nsw i8 %x, %c
+  %s = ashr i8 %m, 1
+  %c.next = or i8 0, %c
+  br i1 %b, label %loop, label %exit
+
+exit:
+  ret i8 %s
+}
+
 !0 = !{!"function_entry_count", i32 4869460}
 ;.
 ; CHECK: [[PROF1]] = !{!"unknown", !"instcombine"}

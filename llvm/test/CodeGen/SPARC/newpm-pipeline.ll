@@ -86,6 +86,7 @@
 ; SPARC-BR-RELAX-NEXT:     branch-relaxation
 ; SPARC-NEXT:     sparc-delay-slot-filler
 ; SPARC-NEXT:     sparc-errata-workaround
+; SPARC-NEXT:     sparc-leon5-loop-align
 ; SPARC-NEXT:     funclet-layout
 ; SPARC-NEXT:     remove-loads-into-fake-uses
 ; SPARC-NEXT:     stackmap-liveness
