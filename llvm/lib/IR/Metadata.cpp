@@ -256,8 +256,8 @@ bool MetadataTracking::isReplaceable(const Metadata &MD) {
 }
 
 SmallVector<Metadata *> ReplaceableUses::getAllArgListUsers() {
-  SmallVector<std::pair<OwnerTy, uint64_t> *> MDUsersWithID;
-  for (auto Pair : UseMap) {
+  SmallVector<std::pair<uint64_t, Metadata *>> MDUsersWithID;
+  for (const auto &Pair : UseMap) {
     OwnerTy Owner = Pair.second.first;
     if (Owner.isNull())
       continue;
@@ -265,39 +265,42 @@ SmallVector<Metadata *> ReplaceableUses::getAllArgListUsers() {
       continue;
     Metadata *OwnerMD = cast<Metadata *>(Owner);
     if (OwnerMD->getMetadataID() == Metadata::DIArgListKind)
-      MDUsersWithID.push_back(&UseMap[Pair.first]);
+      MDUsersWithID.emplace_back(Pair.second.second, OwnerMD);
   }
-  llvm::sort(MDUsersWithID, [](auto UserA, auto UserB) {
-    return UserA->second < UserB->second;
+  llvm::sort(MDUsersWithID, [](const auto &UserA, const auto &UserB) {
+    return UserA.first < UserB.first;
   });
   SmallVector<Metadata *> MDUsers;
-  for (auto *UserWithID : MDUsersWithID)
-    MDUsers.push_back(cast<Metadata *>(UserWithID->first));
+  MDUsers.reserve(MDUsersWithID.size());
+  for (const auto &UserWithID : MDUsersWithID)
+    MDUsers.push_back(UserWithID.second);
   return MDUsers;
 }
 
 SmallVector<DbgVariableRecord *>
 ReplaceableUses::getAllDbgVariableRecordUsers() {
-  SmallVector<std::pair<OwnerTy, uint64_t> *> DVRUsersWithID;
-  for (auto Pair : UseMap) {
+  SmallVector<std::pair<uint64_t, DbgVariableRecord *>> DVRUsersWithID;
+  for (const auto &Pair : UseMap) {
     OwnerTy Owner = Pair.second.first;
     if (Owner.isNull())
       continue;
     if (!isa<DebugValueUser *>(Owner))
       continue;
-    DVRUsersWithID.push_back(&UseMap[Pair.first]);
+    DVRUsersWithID.emplace_back(Pair.second.second,
+                                cast<DebugValueUser *>(Owner)->getUser());
   }
   // Order DbgVariableRecord users in reverse-creation order. Normal dbg.value
   // users of MetadataAsValues are ordered by their UseList, i.e. reverse order
   // of when they were added: we need to replicate that here. The structure of
   // debug-info output depends on the ordering of intrinsics, thus we need
   // to keep them consistent for comparisons sake.
-  llvm::sort(DVRUsersWithID, [](auto UserA, auto UserB) {
-    return UserA->second > UserB->second;
+  llvm::sort(DVRUsersWithID, [](const auto &UserA, const auto &UserB) {
+    return UserA.first > UserB.first;
   });
   SmallVector<DbgVariableRecord *> DVRUsers;
-  for (auto UserWithID : DVRUsersWithID)
-    DVRUsers.push_back(cast<DebugValueUser *>(UserWithID->first)->getUser());
+  DVRUsers.reserve(DVRUsersWithID.size());
+  for (const auto &UserWithID : DVRUsersWithID)
+    DVRUsers.push_back(UserWithID.second);
   return DVRUsers;
 }
 
