@@ -3721,32 +3721,25 @@ static SDValue lowerFP_ROUND_F64ToBF16(SDValue Op, SelectionDAG &DAG,
                      DAG.getIntPtrConstant(0, DL, /*isTarget=*/true));
 }
 
-/// Lower a vector integer -> f64 conversion with round-to-odd. Used for sources
-/// that may be wider than f64 can represent exactly (i64): the following
-/// f64 -> bf16 lowering narrows through f32 with round-to-odd, so a plain
-/// round-to-nearest-even int -> f64 step would round twice for such sources.
-/// RVV has no int -> fp round-to-odd instruction, so perform the
-/// round-to-nearest-even conversion, detect whether it was inexact and whether
-/// it rounded the magnitude up, then adjust the mantissa bits.
-static SDValue lowerVectorIntToFPRoundToOdd(SDValue Op, SelectionDAG &DAG) {
-  SDLoc DL(Op);
-  MVT SrcVT = Op.getOperand(0).getSimpleValueType();
-  MVT NVT =
-      MVT::getVectorVT(MVT::f64, Op.getValueType().getVectorElementCount());
-
-  // Freeze the source once so any undef lanes resolve to a single value used
-  // by both the conversion below and the two correction comparisons.
-  SDValue Src = DAG.getNode(ISD::FREEZE, DL, SrcVT, Op.getOperand(0));
-
-  // int -> f64, round-to-nearest-even.
-  SDValue Narrow = DAG.getNode(Op.getOpcode(), DL, NVT, Src);
+/// Given the frozen integer vector Src and its int -> f64 conversion Narrow,
+/// return Narrow adjusted to round-to-odd. RVV has no int -> fp round-to-odd
+/// instruction, so detect whether the conversion was inexact and whether it
+/// rounded the magnitude up, then adjust the mantissa bits. The adjustment maps
+/// either rounding neighbour of Src to the odd one, so it produces round-to-odd
+/// regardless of the rounding mode used for the conversion; the following
+/// f64 -> bf16 lowering narrows through f32 with round-to-odd and is then
+/// correct for any final rounding mode.
+static SDValue applyIntToFPRoundToOdd(SDValue Src, SDValue Narrow,
+                                      bool IsSigned, SelectionDAG &DAG) {
+  SDLoc DL(Narrow);
+  MVT SrcVT = Src.getSimpleValueType();
+  MVT NVT = Narrow.getSimpleValueType();
 
   // Convert back to the integer type with round-to-zero, saturating on the
   // rare out-of-range lanes so the result stays well-defined. For an inexact
   // conversion Narrow is an integral f64, so this recovers its exact integer
   // value; it differs from the source exactly when the conversion was inexact.
-  unsigned BackOpcode = Op.getOpcode() == ISD::SINT_TO_FP ? ISD::FP_TO_SINT_SAT
-                                                          : ISD::FP_TO_UINT_SAT;
+  unsigned BackOpcode = IsSigned ? ISD::FP_TO_SINT_SAT : ISD::FP_TO_UINT_SAT;
   SDValue Trunc = DAG.getNode(BackOpcode, DL, SrcVT, Narrow,
                               DAG.getValueType(SrcVT.getScalarType()));
 
@@ -3756,7 +3749,7 @@ static SDValue lowerVectorIntToFPRoundToOdd(SDValue Op, SelectionDAG &DAG) {
   // The conversion rounded away from zero iff the magnitude of the rounded
   // value exceeds the source's.
   SDValue RoundedUp;
-  if (Op.getOpcode() == ISD::UINT_TO_FP) {
+  if (!IsSigned) {
     RoundedUp = DAG.getSetCC(DL, MaskVT, Trunc, Src, ISD::SETUGT);
   } else {
     SDValue AbsTrunc = DAG.getNode(ISD::ABS, DL, SrcVT, Trunc);
@@ -3774,6 +3767,71 @@ static SDValue lowerVectorIntToFPRoundToOdd(SDValue Op, SelectionDAG &DAG) {
   SDValue OrBits = DAG.getNode(ISD::OR, DL, SrcVT, Bits, One);
   Bits = DAG.getNode(ISD::VSELECT, DL, SrcVT, Inexact, OrBits, Bits);
   return DAG.getBitcast(NVT, Bits);
+}
+
+/// Lower a vector integer -> f64 conversion with round-to-odd. Used for sources
+/// that may be wider than f64 can represent exactly (i64): the following
+/// f64 -> bf16 lowering narrows through f32 with round-to-odd, so a plain
+/// round-to-nearest-even int -> f64 step would round twice for such sources.
+static SDValue lowerVectorIntToFPRoundToOdd(SDValue Op, SelectionDAG &DAG) {
+  SDLoc DL(Op);
+  MVT NVT =
+      MVT::getVectorVT(MVT::f64, Op.getValueType().getVectorElementCount());
+
+  // Freeze the source once so any undef lanes resolve to a single value used
+  // by both the conversion below and the two correction comparisons.
+  SDValue Src = DAG.getFreeze(Op.getOperand(0));
+
+  // int -> f64, round-to-nearest-even.
+  SDValue Narrow = DAG.getNode(Op.getOpcode(), DL, NVT, Src);
+
+  return applyIntToFPRoundToOdd(Src, Narrow, Op.getOpcode() == ISD::SINT_TO_FP,
+                                DAG);
+}
+
+/// Lower a strict (constrained) vector integer -> bf16 conversion with
+/// round-to-odd through f64, threading the chain. Used for sources wider than
+/// f64 can represent exactly (i64): narrowing through f32 would round twice.
+/// The int -> f64 step uses the requested rounding mode and the round-to-odd
+/// correction is independent of it, so the final strict f64 -> bf16 rounding
+/// is correct for any runtime rounding mode.
+static SDValue lowerStrictVectorIntToFPRoundToOdd(SDValue Op,
+                                                  SelectionDAG &DAG) {
+  SDLoc DL(Op);
+  MVT VT = Op.getSimpleValueType();
+  SDValue Chain = Op.getOperand(0);
+  bool IsSigned = Op.getOpcode() == ISD::STRICT_SINT_TO_FP;
+
+  // Freeze the source once so any undef lanes resolve to a single value used
+  // by both the conversion below and the two correction comparisons.
+  SDValue Src = DAG.getFreeze(Op.getOperand(1));
+  MVT SrcVT = Src.getSimpleValueType();
+  MVT NVT = MVT::getVectorVT(MVT::f64, VT.getVectorElementCount());
+
+  // int -> f64 with the requested (dynamic) rounding mode.
+  SDValue Narrow = DAG.getNode(Op.getOpcode(), DL,
+                               DAG.getVTList(NVT, MVT::Other), Chain, Src);
+  Chain = Narrow.getValue(1);
+
+  // The int -> f64 step can round INT64_MAX (resp. UINT64_MAX) up to 2^63
+  // (resp. 2^64), which is outside the integer range. The saturating
+  // back-conversion in applyIntToFPRoundToOdd lowers to vfcvt.rtz.x.f.v, which
+  // sets the Invalid flag on such out-of-range inputs; under fpexcept.strict
+  // that would leak a spurious exception. Clamp Narrow to the largest in-range
+  // f64 first; that value is the odd neighbour just below 2^63/2^64, so it is
+  // also the correct round-to-odd value for those lanes.
+  APInt MaxInt = IsSigned
+                     ? APInt::getSignedMaxValue(SrcVT.getScalarSizeInBits())
+                     : APInt::getMaxValue(SrcVT.getScalarSizeInBits());
+  APFloat MaxFlt(APFloat::IEEEdouble());
+  MaxFlt.convertFromAPInt(MaxInt, IsSigned, APFloat::rmTowardZero);
+  SDValue MaxFltSplat = DAG.getConstantFP(MaxFlt, DL, NVT);
+  Narrow = DAG.getNode(ISD::FMINNUM, DL, NVT, Narrow, MaxFltSplat);
+
+  SDValue Odd = applyIntToFPRoundToOdd(Src, Narrow, IsSigned, DAG);
+
+  // f64 -> bf16 with the requested rounding mode and exception state.
+  return DAG.getStrictFPExtendOrRound(Odd, Chain, DL, VT).first;
 }
 
 static SDValue lowerINT_TO_FP(SDValue Op, SelectionDAG &DAG,
@@ -9100,6 +9158,15 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
         // One narrowing int_to_fp, then an fp_round.
         assert((EltVT == MVT::f16 || EltVT == MVT::bf16) &&
                "Unexpected [US]_TO_FP lowering");
+        // A bf16 source wider than f64's precision (i64) may round twice when
+        // narrowed through f32, so round it to odd in f64 and reuse the
+        // existing f64 -> bf16 strict lowering (which narrows through f32 with
+        // round-to-odd). The round-to-odd correction is independent of the
+        // requested rounding mode, so the final rounding is correct for any
+        // runtime mode.
+        if (IsStrict && EltVT == MVT::bf16 && Subtarget.hasVInstructionsF64() &&
+            SrcEltVT == MVT::i64)
+          return lowerStrictVectorIntToFPRoundToOdd(Op, DAG);
         MVT InterimFVT = MVT::getVectorVT(MVT::f32, VT.getVectorElementCount());
         if (IsStrict) {
           SDValue Int2FP = DAG.getNode(Op.getOpcode(), DL,
