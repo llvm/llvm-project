@@ -427,6 +427,31 @@ def XeVM_AddrSpaceAttr : EnumAttr<XeVM_Dialect, XeVM_AddrSpace, "addr_space"> {
   let summary = [{Describe address spaces}];
 }
 
+class XeVM_SplitBarrierOp<string mnemonic> : XeVM_Op<mnemonic> {
+  let arguments = (ins UnitAttr:$local, UnitAttr:$global);
+  let assemblyFormat = [{ (`local` $local^)? (`global` $global^)? attr-dict }];
+}
+
+def XeVM_BarrierArriveOp : XeVM_SplitBarrierOp<"barrier_arrive"> {
+  let summary = "Signal arrival at the workgroup split barrier";
+  let description = [{
+    Signals arrival without blocking. All work-items in the workgroup must
+    execute matching arrive and wait operations in the same order. `local`
+    and `global` request release semantics for shared local and global memory,
+    respectively. Omitting both flags adds no memory fence.
+  }];
+}
+
+def XeVM_BarrierWaitOp : XeVM_SplitBarrierOp<"barrier_wait"> {
+  let summary = "Wait for arrivals at the workgroup split barrier";
+  let description = [{
+    Waits for the corresponding workgroup barrier arrivals. `local` and
+    `global` request acquire semantics for shared local and global memory,
+    respectively. Omitting both flags adds no memory fence.
+    See `xevm.barrier_arrive` for the participation requirement.
+  }];
+}
+
 def XeVM_MemfenceOp
     : XeVM_Op<"memfence">,
       Arguments<(ins XeVM_MemScopeAttr:$scope,

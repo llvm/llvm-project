@@ -1213,6 +1213,31 @@ def XeGPU_NbarrierWaitOp: XeGPU_Op<"nbarrier_wait", []> {
   let assemblyFormat = [{ $nbarrier attr-dict `:` qualified(type($nbarrier)) }];
 }
 
+class XeGPU_SplitBarrierOp<string mnemonic> : XeGPU_Op<mnemonic, []> {
+  let arguments = (ins UnitAttr:$local, UnitAttr:$global);
+  let assemblyFormat = [{ (`local` $local^)? (`global` $global^)? attr-dict }];
+}
+
+def XeGPU_BarrierArriveOp : XeGPU_SplitBarrierOp<"barrier_arrive"> {
+  let summary = "Signal arrival at the workgroup split barrier";
+  let description = [{
+    Signals arrival without waiting. All work-items in the workgroup must
+    execute matching arrive and wait operations in the same order. `local`
+    and `global` request release semantics for shared local and global memory,
+    respectively. With neither flag this is execution synchronization only.
+  }];
+}
+
+def XeGPU_BarrierWaitOp : XeGPU_SplitBarrierOp<"barrier_wait"> {
+  let summary = "Wait for arrivals at the workgroup split barrier";
+  let description = [{
+    Waits for the corresponding workgroup barrier arrivals. `local` and
+    `global` request acquire semantics for shared local and global memory,
+    respectively. With neither flag this is execution synchronization only.
+    See `xegpu.barrier_arrive` for the participation requirement.
+  }];
+}
+
 def XeGPU_FenceOp: XeGPU_Op<"fence", []> {
   let summary = "It synchronizes memory accesses.";
   let description = [{It synchronizes the memory access between

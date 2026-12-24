@@ -61,4 +61,17 @@ module attributes {gpu.container_module} {
       llvm.return
     }
   }
+
+  // ISA: gpu.binary @split_barrier
+  // ISA-SAME: SPV_INTEL_split_barrier
+  gpu.module @split_barrier [#xevm.target] {
+    llvm.func spir_funccc @_Z31intel_work_group_barrier_arrivej(i32) attributes {convergent}
+    llvm.func spir_funccc @_Z29intel_work_group_barrier_waitj(i32) attributes {convergent}
+    llvm.func spir_kernelcc @split_barrier_kernel() attributes {gpu.kernel} {
+      %flags = llvm.mlir.constant(0 : i32) : i32
+      llvm.call spir_funccc @_Z31intel_work_group_barrier_arrivej(%flags) {convergent} : (i32) -> ()
+      llvm.call spir_funccc @_Z29intel_work_group_barrier_waitj(%flags) {convergent} : (i32) -> ()
+      llvm.return
+    }
+  }
 }

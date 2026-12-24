@@ -738,6 +738,28 @@ class PrefetchToOCLPattern : public OpConversionPattern<PrefetchOp> {
   }
 };
 
+template <typename OpTy>
+struct SplitBarrierToOCLPattern : OpConversionPattern<OpTy> {
+  using OpConversionPattern<OpTy>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(OpTy op, typename OpTy::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    constexpr StringRef name = std::is_same_v<OpTy, BarrierArriveOp>
+                                   ? "_Z31intel_work_group_barrier_arrivej"
+                                   : "_Z29intel_work_group_barrier_waitj";
+    // OpenCL's CLK_LOCAL_MEM_FENCE and CLK_GLOBAL_MEM_FENCE bit flags.
+    unsigned flags = (op.getLocal() ? 1 : 0) | (op.getGlobal() ? 2 : 0);
+    Type i32 = rewriter.getI32Type();
+    Value flag = LLVM::ConstantOp::create(rewriter, op.getLoc(), i32, flags);
+    createDeviceFunctionCall(
+        rewriter, name, LLVM::LLVMVoidType::get(rewriter.getContext()), {i32},
+        {flag}, {}, convergentNoUnwindWillReturnAttrs, op);
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
 class MemfenceToOCLPattern : public OpConversionPattern<MemfenceOp> {
   using Base::Base;
   LogicalResult
@@ -1986,6 +2008,8 @@ void ::mlir::populateXeVMToLLVMConversionPatterns(ConversionTarget &target,
                LoadStorePrefetchToOCLPattern<BlockStore2dOp>,
                LoadStorePrefetchToOCLPattern<BlockPrefetch2dOp>,
                MMAToOCLPattern, MemfenceToOCLPattern, PrefetchToOCLPattern,
+               SplitBarrierToOCLPattern<BarrierArriveOp>,
+               SplitBarrierToOCLPattern<BarrierWaitOp>,
                LLVMLoadStoreToOCLPattern<LLVM::LoadOp>,
                LLVMLoadStoreToOCLPattern<LLVM::StoreOp>,
                BlockLoadStore1DToOCLPattern<BlockLoadOp>,
