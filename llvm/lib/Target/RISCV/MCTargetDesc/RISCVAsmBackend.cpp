@@ -259,7 +259,7 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
     // compression-only, so that it is not used when printing disassembly.
     assert(STI.hasFeature(RISCV::FeatureVendorXqcilb) &&
            "JAL is only relaxable with Xqcilb");
-    MCRegister Reg = Inst.getOperand(0).getReg();
+    [[maybe_unused]] MCRegister Reg = Inst.getOperand(0).getReg();
     assert((Reg == RISCV::X0 || Reg == RISCV::X0_Y || Reg == RISCV::X1 ||
             Reg == RISCV::X1_Y) &&
            "JAL only relaxable with rd=x0 or rd=x1");
