@@ -30,6 +30,9 @@ add_llvm_component_library(LLVMDsymutil
   Support
   Target
   TargetParser
+
+  LINK_LIBS
+  ${LLVM_PTHREAD_LIB}
   )
 
 if(APPLE)

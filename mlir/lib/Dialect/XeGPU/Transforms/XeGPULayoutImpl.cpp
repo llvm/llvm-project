@@ -556,6 +556,44 @@ static xegpu::LayoutAttr buildSgLayout(mlir::MLIRContext *context,
                      /*lane_data=*/{}, /*order=*/nullptr);
 }
 
+/// Builds a layout from `sgLayout` and the given inst_data / lane_layout /
+/// lane_data, the lane fields being optional. Returns null if a subgroup tile
+/// of `sgLayout` is not a whole number of instruction tiles.
+static xegpu::DistributeLayoutAttr buildSgLayoutWithInstData(
+    xegpu::DistributeLayoutAttr sgLayout, ArrayRef<int64_t> instData,
+    ArrayRef<int64_t> laneLayout, ArrayRef<int64_t> laneData) {
+  SmallVector<int64_t> sgData = sgLayout.getEffectiveSgDataAsInt();
+  if (sgData.size() != instData.size() ||
+      !llvm::all_of(llvm::zip_equal(sgData, instData), [](auto sizes) {
+        return std::get<0>(sizes) % std::get<1>(sizes) == 0;
+      }))
+    return nullptr;
+  auto layout = sgLayout.setInstData(instData);
+  // The lane fields of `sgLayout`, if any, are for its own inst_data.
+  if (laneLayout.empty())
+    return layout.dropLaneLayoutAndData();
+  return layout.setLaneLayoutAndData(laneLayout, laneData);
+}
+
+/// Returns true if the lane_layout of `layout` numbers its lanes the same way
+/// with the order of `other`. The position of unit dims in an order does not
+/// matter: for lane_layout = [1, 16], [0, 1] and [1, 0] are equivalent. Without
+/// a lane_layout, any order is.
+static bool hasEquivalentLaneOrder(xegpu::DistributeLayoutAttr layout,
+                                   xegpu::DistributeLayoutAttr other) {
+  SmallVector<int64_t> laneLayout = layout.getEffectiveLaneLayoutAsInt();
+  if (laneLayout.empty())
+    return true;
+  if (layout.getRank() != other.getRank())
+    return false;
+  auto isUnitDim = [&](int64_t dim) { return laneLayout[dim] == 1; };
+  SmallVector<int64_t> order = layout.getEffectiveOrderAsInt();
+  SmallVector<int64_t> otherOrder = other.getEffectiveOrderAsInt();
+  llvm::erase_if(order, isUnitDim);
+  llvm::erase_if(otherOrder, isUnitDim);
+  return order == otherOrder;
+}
+
 /// Infers the source layout attribute for a broadcast operation given the
 /// result layout attribute, result shape, source shape.
 xegpu::DistributeLayoutAttr
@@ -1724,8 +1762,9 @@ xegpu::setupDpasLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
                        const xegpu::uArch::uArch *uArch) {
   auto context = aTy.getContext();
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
-          xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+      dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+          uArch->getInstruction(
+              xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
   if (!uArchInstruction)
     return std::nullopt;
   auto subgroupSize = uArch->getSubgroupSize();
@@ -1768,6 +1807,100 @@ xegpu::setupDpasLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
   return std::nullopt;
 }
 
+/// Infers the A and B anchor layouts of a dpas op from its C/D anchor.
+std::optional<
+    std::pair<xegpu::DistributeLayoutAttr, xegpu::DistributeLayoutAttr>>
+xegpu::inferDpasABLayoutsFromCD(xegpu::LayoutKind layoutKind,
+                                xegpu::DistributeLayoutAttr cdLayout,
+                                VectorType aTy, VectorType bTy, VectorType cdTy,
+                                const xegpu::uArch::uArch *uArch) {
+  auto context = aTy.getContext();
+  int64_t rank = cdTy.getRank();
+  if (!isa_and_present<xegpu::LayoutAttr>(cdLayout) || rank < 2 ||
+      aTy.getRank() != rank || bTy.getRank() != rank ||
+      cdLayout.getRank() != rank)
+    return std::nullopt;
+  int64_t mDim = rank - 2, nDim = rank - 1;
+  // K is the innermost dim of A and the second innermost dim of B.
+  int64_t kDimA = rank - 1, kDimB = rank - 2;
+
+  if (layoutKind == xegpu::LayoutKind::Subgroup) {
+    SmallVector<int64_t> sgLayout = cdLayout.getEffectiveSgLayoutAsInt();
+    SmallVector<int64_t> sgData = cdLayout.getEffectiveSgDataAsInt();
+    // Each subgroup multiplies its A and B tiles of the same batch, so a batch
+    // dim cannot be distributed round-robin.
+    for (int64_t dim = 0; dim < mDim; ++dim)
+      if (cdTy.getDimSize(dim) != sgLayout[dim] * sgData[dim])
+        return std::nullopt;
+    SmallVector<int64_t> sgDataA(sgData), sgDataB(sgData);
+    sgDataA[kDimA] = aTy.getDimSize(kDimA);
+    sgDataB[kDimB] = bTy.getDimSize(kDimB);
+    return std::make_pair(
+        buildLayout(context, sgLayout, sgDataA, /*inst_data=*/{},
+                    /*lane_layout=*/{}, /*lane_data=*/{}, cdLayout.getOrder()),
+        buildLayout(context, sgLayout, sgDataB, /*inst_data=*/{},
+                    /*lane_layout=*/{}, /*lane_data=*/{}, cdLayout.getOrder()));
+  }
+
+  if (layoutKind == xegpu::LayoutKind::InstData) {
+    const auto *uArchInstruction =
+        dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+            uArch->getInstruction(
+                xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+    if (!uArchInstruction)
+      return std::nullopt;
+    SmallVector<int64_t> instDataCD = cdLayout.getEffectiveInstDataAsInt();
+    // A DPAS instruction is 2D, so every batch dim is tiled by 1.
+    if (llvm::any_of(ArrayRef(instDataCD).drop_back(2),
+                     [](int64_t size) { return size != 1; }))
+      return std::nullopt;
+    int64_t m = instDataCD[mDim], n = instDataCD[nDim];
+    auto isSupported = [](ArrayRef<uint32_t> sizes, int64_t size) {
+      return llvm::is_contained(sizes, static_cast<uint32_t>(size));
+    };
+    auto supportedK = uArchInstruction->getSupportedK(aTy.getElementType());
+    if (supportedK.empty() ||
+        !isSupported(uArchInstruction->getSupportedM(aTy.getElementType()),
+                     m) ||
+        !isSupported(uArchInstruction->getSupportedN(bTy.getElementType()),
+                     n) ||
+        !isSupported(uArchInstruction->getSupportedN(cdTy.getElementType()), n))
+      return std::nullopt;
+    int64_t k = supportedK.front();
+    if (cdTy.getDimSize(mDim) % m != 0 || cdTy.getDimSize(nDim) % n != 0 ||
+        aTy.getDimSize(kDimA) % k != 0)
+      return std::nullopt;
+    SmallVector<int64_t> instDataA(rank, 1), instDataB(rank, 1);
+    instDataA[mDim] = m;
+    instDataA[kDimA] = k;
+    instDataB[kDimB] = k;
+    instDataB[nDim] = n;
+    return std::make_pair(
+        buildLayout(context, /*sg_layout=*/{}, /*sg_data=*/{}, instDataA,
+                    /*lane_layout=*/{}, /*lane_data=*/{}),
+        buildLayout(context, /*sg_layout=*/{}, /*sg_data=*/{}, instDataB,
+                    /*lane_layout=*/{}, /*lane_data=*/{}));
+  }
+
+  if (layoutKind == xegpu::LayoutKind::Lane) {
+    // The DPAS lane layouts depend only on the operand types, so the default
+    // A / B layouts pair only with the native C/D lane layout.
+    auto layouts =
+        setupDpasLayout(layoutKind, aTy, bTy, cdTy, /*consumerLayout=*/nullptr,
+                        /*numSg=*/0, uArch);
+    if (!layouts)
+      return std::nullopt;
+    auto [aLayout, bLayout, nativeCDLayout] = *layouts;
+    if (cdLayout.getEffectiveLaneLayoutAsInt() !=
+            nativeCDLayout.getEffectiveLaneLayoutAsInt() ||
+        cdLayout.getEffectiveLaneDataAsInt() !=
+            nativeCDLayout.getEffectiveLaneDataAsInt())
+      return std::nullopt;
+    return std::make_pair(aLayout, bLayout);
+  }
+  return std::nullopt;
+}
+
 /// Helper to create a scale layout derived from a matrix operand layout.
 /// The scale layout is computed by mapping each dimension of the matrix
 /// layout to the corresponding scale tensor dimension using the ratio
@@ -1788,9 +1921,11 @@ createScaleLayout(mlir::MLIRContext *context, VectorType matrixTy,
     return nullptr;
 
   auto uArchInstruction =
-      dyn_cast<xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(
+      dyn_cast_or_null<xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(
           uArch->getInstruction(
               xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
+  if (!uArchInstruction)
+    return nullptr;
 
   int64_t rank = matrixLayout.getRank();
   assert(rank >= 2 && "dpas layouts must be at least two dimensions");
@@ -1864,8 +1999,9 @@ xegpu::setupDpasMxLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
                          const xegpu::uArch::uArch *uArch) {
   auto context = aTy.getContext();
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
-          xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+      dyn_cast_or_null<xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(
+          uArch->getInstruction(
+              xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
   if (!uArchInstruction)
     return std::nullopt;
   auto subgroupSize = uArch->getSubgroupSize();
@@ -1941,15 +2077,33 @@ xegpu::setupDpasMxLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
 }
 
 /// Select a default 2D block IO layout without transpose or transform.
-/// `numSg` is needed only in Subgroup mode.
+/// `numSg` is needed only in Subgroup mode. There, if `lowLevelAnchorLayout`
+/// has inst_data, the subgroup layout is chosen to fit it and keeps its fields.
 static xegpu::DistributeLayoutAttr setupDefault2DBlockIOLayout(
     xegpu::LayoutKind layoutKind, ArrayRef<int64_t> dataShape, Type elemTy,
     int numSg,
     const xegpu::uArch::BlockIOInstructionInterface *uArchInstruction,
-    const xegpu::uArch::uArch *uArch) {
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   auto context = elemTy.getContext();
   auto subgroupSize = uArch->getSubgroupSize();
   assert(dataShape.size() >= 2 && "Expected at least 2D shape for ND op");
+
+  if (layoutKind == xegpu::LayoutKind::Subgroup && lowLevelAnchorLayout) {
+    SmallVector<int64_t> instData =
+        lowLevelAnchorLayout.getEffectiveInstDataAsInt();
+    if (!instData.empty()) {
+      if (instData.size() != dataShape.size())
+        return nullptr;
+      auto sgLayouts = getSgLayoutCandidates(dataShape, instData, numSg);
+      if (sgLayouts.empty())
+        return nullptr;
+      auto sgLayout = buildSgLayout(context, dataShape, sgLayouts.front());
+      return lowLevelAnchorLayout.setSgLayoutAndData(
+          sgLayout.getEffectiveSgLayoutAsInt(),
+          sgLayout.getEffectiveSgDataAsInt());
+    }
+  }
 
   // Compute the default 2D block IO lane layout / lane data.
   unsigned bitwidth = elemTy.getIntOrFloatBitWidth();
@@ -1986,37 +2140,37 @@ static xegpu::DistributeLayoutAttr setupDefault2DBlockIOLayout(
 /// Sets up the anchor layout for a store_nd operation. StoreNd picks its
 /// own layout based on uArch block parameters (it does not take a consumer
 /// layout, since it is a data sink).
-xegpu::DistributeLayoutAttr
-xegpu::setupStoreNdAnchorLayout(xegpu::LayoutKind layoutKind,
-                                VectorType srcVecTy, int numSg,
-                                const xegpu::uArch::uArch *uArch) {
+xegpu::DistributeLayoutAttr xegpu::setupStoreNdAnchorLayout(
+    xegpu::LayoutKind layoutKind, VectorType srcVecTy, int numSg,
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::Subgroup2DBlockStoreInstruction>(
+      dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockStoreInstruction>(
           uArch->getInstruction(
               xegpu::uArch::InstructionKind::Subgroup2DBlockStore));
   if (!uArchInstruction)
     return nullptr;
-  return setupDefault2DBlockIOLayout(layoutKind, srcVecTy.getShape(),
-                                     srcVecTy.getElementType(), numSg,
-                                     uArchInstruction, uArch);
+  return setupDefault2DBlockIOLayout(
+      layoutKind, srcVecTy.getShape(), srcVecTy.getElementType(), numSg,
+      uArchInstruction, uArch, lowLevelAnchorLayout);
 }
 
 /// Sets up the anchor layout for a prefetch_nd operation. PrefetchNd has no
 /// consumer (it produces no value), so it picks its own layout from uArch
 /// block parameters.
-xegpu::DistributeLayoutAttr
-xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind layoutKind,
-                                   xegpu::TensorDescType tdescTy, int numSg,
-                                   const xegpu::uArch::uArch *uArch) {
+xegpu::DistributeLayoutAttr xegpu::setupPrefetchNdAnchorLayout(
+    xegpu::LayoutKind layoutKind, xegpu::TensorDescType tdescTy, int numSg,
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::Subgroup2DBlockPrefetchInstruction>(
+      dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockPrefetchInstruction>(
           uArch->getInstruction(
               xegpu::uArch::InstructionKind::Subgroup2DBlockPrefetch));
   if (!uArchInstruction)
     return nullptr;
-  return setupDefault2DBlockIOLayout(layoutKind, tdescTy.getShape(),
-                                     tdescTy.getElementType(), numSg,
-                                     uArchInstruction, uArch);
+  return setupDefault2DBlockIOLayout(
+      layoutKind, tdescTy.getShape(), tdescTy.getElementType(), numSg,
+      uArchInstruction, uArch, lowLevelAnchorLayout);
 }
 
 /// Sets up the anchor layout for a load_nd operation. LoadNd takes a
@@ -2024,28 +2178,37 @@ xegpu::setupPrefetchNdAnchorLayout(xegpu::LayoutKind layoutKind,
 /// against uArch constraints; if valid, the consumer's `inst_data` /
 /// `sg_layout` are honored. Otherwise the helper falls back to defaults
 /// derived from uArch block parameters.
-xegpu::DistributeLayoutAttr
-xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
-                               VectorType resVecTy,
-                               xegpu::DistributeLayoutAttr consumerLayout,
-                               int numSg, const xegpu::uArch::uArch *uArch) {
-
+xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
+    xegpu::LayoutKind layoutKind, VectorType resVecTy,
+    xegpu::DistributeLayoutAttr consumerLayout, int numSg,
+    const xegpu::uArch::uArch *uArch,
+    xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
   // Loads without a requested layout use the default block IO layout.
   if (!consumerLayout) {
     const auto *uArchInstruction =
-        dyn_cast<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+        dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
             uArch->getInstruction(
                 xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
     if (!uArchInstruction)
       return nullptr;
-    return setupDefault2DBlockIOLayout(layoutKind, resVecTy.getShape(),
-                                       resVecTy.getElementType(), numSg,
-                                       uArchInstruction, uArch);
+    return setupDefault2DBlockIOLayout(
+        layoutKind, resVecTy.getShape(), resVecTy.getElementType(), numSg,
+        uArchInstruction, uArch, lowLevelAnchorLayout);
   }
   if (layoutKind == xegpu::LayoutKind::Subgroup) {
     assert(consumerLayout.isForWorkgroup() &&
            "Expected consumer layout to be a complete workgroup-level layout");
-    return consumerLayout;
+    if (!lowLevelAnchorLayout ||
+        lowLevelAnchorLayout.getEffectiveInstDataAsInt().empty())
+      return consumerLayout;
+    // The result takes the consumer's order, which must not renumber the user's
+    // lanes.
+    if (!hasEquivalentLaneOrder(lowLevelAnchorLayout, consumerLayout))
+      return nullptr;
+    return buildSgLayoutWithInstData(
+        consumerLayout, lowLevelAnchorLayout.getEffectiveInstDataAsInt(),
+        lowLevelAnchorLayout.getEffectiveLaneLayoutAsInt(),
+        lowLevelAnchorLayout.getEffectiveLaneDataAsInt());
   }
 
   auto context = resVecTy.getContext();
@@ -2053,7 +2216,7 @@ xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
   auto subgroupSize = uArch->getSubgroupSize();
   auto dataShape = resVecTy.getShape();
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+      dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
           uArch->getInstruction(
               xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
   if (!uArchInstruction)
@@ -2261,8 +2424,11 @@ xegpu::setupLoadGatherAnchorLayout(xegpu::LayoutKind layoutKind,
 
   // The per-lane chunk is bounded by what the offsets prove contiguous
   // (`contigChunkSize`) and by what one lane can access in one instruction.
-  const auto *uArchInstruction = dyn_cast<xegpu::uArch::LoadGatherInstruction>(
-      uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
+  const auto *uArchInstruction =
+      dyn_cast_or_null<xegpu::uArch::LoadGatherInstruction>(
+          uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
+  if (!uArchInstruction)
+    return nullptr;
   int maxChunkSize =
       std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
 
@@ -2282,8 +2448,11 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadMatrixAnchorLayout(
   ArrayRef<int64_t> resShape = resVecTy.getShape();
   auto context = resVecTy.getContext();
 
-  const auto *uArchInstruction = dyn_cast<xegpu::uArch::LoadGatherInstruction>(
-      uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
+  const auto *uArchInstruction =
+      dyn_cast_or_null<xegpu::uArch::LoadGatherInstruction>(
+          uArch->getInstruction(xegpu::uArch::InstructionKind::LoadGather));
+  if (!uArchInstruction)
+    return nullptr;
   int maxChunkSize =
       std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
   return setupGenericLoadAnchorLayout(layoutKind, context, consumerLayout,
@@ -2304,8 +2473,10 @@ xegpu::setupStoreScatterAnchorLayout(xegpu::LayoutKind layoutKind,
   // The per-lane chunk is bounded by what the offsets prove contiguous
   // (`contigChunkSize`) and by what one lane can access in one instruction.
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::StoreScatterInstruction>(
+      dyn_cast_or_null<xegpu::uArch::StoreScatterInstruction>(
           uArch->getInstruction(xegpu::uArch::InstructionKind::StoreScatter));
+  if (!uArchInstruction)
+    return nullptr;
   int maxChunkSize =
       std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
   return setupDefaultScatterIOLayout(layoutKind, context, maxChunkSize,
@@ -2322,8 +2493,10 @@ xegpu::DistributeLayoutAttr xegpu::setupStoreMatrixAnchorLayout(
   auto context = srcVecTy.getContext();
 
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::StoreScatterInstruction>(
+      dyn_cast_or_null<xegpu::uArch::StoreScatterInstruction>(
           uArch->getInstruction(xegpu::uArch::InstructionKind::StoreScatter));
+  if (!uArchInstruction)
+    return nullptr;
   int maxChunkSize =
       std::min(uArchInstruction->getMaxLaneAccessSizeBytes(), contigChunkSize);
 
@@ -2485,9 +2658,14 @@ xegpu::completeBlockLoadLaneLayoutFromInstData(
 
   if (!isValidLaneLayout(specifiedInstData, laneLayout, consumerLaneData))
     return std::nullopt;
+  // The order of a slice has the rank of its parent, not of the data.
+  DenseI32ArrayAttr orderAttr = consumerLayout.getOrder();
+  if (orderAttr && isa<xegpu::SliceAttr>(consumerLayout))
+    orderAttr = DenseI32ArrayAttr::get(
+        context,
+        llvm::to_vector_of<int32_t>(consumerLayout.getEffectiveOrderAsInt()));
   return buildInstDataLayoutWithLane(context, specifiedInstData, laneLayout,
-                                     consumerLaneData,
-                                     consumerLayout.getOrder());
+                                     consumerLaneData, orderAttr);
 }
 
 /// Completes user-provided DPAS A/B/C-D anchors that carry only inst_data by
@@ -2505,8 +2683,9 @@ xegpu::completeDpasLaneLayoutFromInstData(xegpu::DistributeLayoutAttr aLayout,
                                           const xegpu::uArch::uArch *uArch) {
   auto context = aTy.getContext();
   const auto *uArchInstruction =
-      dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(uArch->getInstruction(
-          xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
+      dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+          uArch->getInstruction(
+              xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
   if (!uArchInstruction)
     return std::nullopt;
   auto subgroupSize = uArch->getSubgroupSize();
@@ -2518,22 +2697,18 @@ xegpu::completeDpasLaneLayoutFromInstData(xegpu::DistributeLayoutAttr aLayout,
   SmallVector<int64_t> instDataB = bLayout.getEffectiveInstDataAsInt();
   SmallVector<int64_t> instDataCD = cdLayout.getEffectiveInstDataAsInt();
 
-  if (isa<xegpu::uArch::Xe2, xegpu::uArch::Xe3p>(uArch)) {
-    std::tie(laneLayoutA, laneDataA, orderA) =
-        compute2DBlockIOLaneLayout(aTy.getShape(), subgroupSize,
-                                   aTy.getElementType().getIntOrFloatBitWidth(),
-                                   uArchInstruction->getPackedFormatBitSizeA());
-    std::tie(laneLayoutB, laneDataB, orderB) = compute2DBlockIOLaneLayout(
-        bTy.getShape(), subgroupSize,
-        bTy.getElementType().getIntOrFloatBitWidth(),
-        uArchInstruction->getPackedFormatBitSizeB(), /*vnni=*/true);
-    std::tie(laneLayoutCD, laneDataCD, orderCD) = compute2DBlockIOLaneLayout(
-        cdTy.getShape(), subgroupSize,
-        cdTy.getElementType().getIntOrFloatBitWidth(),
-        cdTy.getElementType().getIntOrFloatBitWidth());
-  } else {
-    assert(false && "Unsupported uArch for DPAS lane layout completion");
-  }
+  std::tie(laneLayoutA, laneDataA, orderA) =
+      compute2DBlockIOLaneLayout(aTy.getShape(), subgroupSize,
+                                 aTy.getElementType().getIntOrFloatBitWidth(),
+                                 uArchInstruction->getPackedFormatBitSizeA());
+  std::tie(laneLayoutB, laneDataB, orderB) = compute2DBlockIOLaneLayout(
+      bTy.getShape(), subgroupSize,
+      bTy.getElementType().getIntOrFloatBitWidth(),
+      uArchInstruction->getPackedFormatBitSizeB(), /*vnni=*/true);
+  std::tie(laneLayoutCD, laneDataCD, orderCD) =
+      compute2DBlockIOLaneLayout(cdTy.getShape(), subgroupSize,
+                                 cdTy.getElementType().getIntOrFloatBitWidth(),
+                                 cdTy.getElementType().getIntOrFloatBitWidth());
 
   if (!isValidLaneLayout(instDataA, laneLayoutA, laneDataA) ||
       !isValidLaneLayout(instDataB, laneLayoutB, laneDataB) ||
@@ -2560,6 +2735,14 @@ xegpu::completeDpasMxLaneLayoutFromInstData(
     xegpu::DistributeLayoutAttr cdLayout, VectorType aTy, VectorType bTy,
     VectorType cdTy, VectorType aScaleTy, VectorType bScaleTy,
     const xegpu::uArch::uArch *uArch) {
+  const auto *uArchInstruction =
+      dyn_cast_or_null<xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(
+          uArch->getInstruction(
+              xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
+  if (!uArchInstruction ||
+      uArchInstruction->getSupportedK(aTy.getElementType()).empty())
+    return std::nullopt;
+
   auto completed = completeDpasLaneLayoutFromInstData(
       aLayout, bLayout, cdLayout, aTy, bTy, cdTy, uArch);
   if (!completed)
