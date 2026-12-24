@@ -21,8 +21,9 @@ define i32 @copyable_gep_node_mixed_index_types(ptr %b, i32 %S) {
 ; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, <8 x ptr> [[TMP7]], <8 x i64> [[TMP5]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = call <8 x i8> @llvm.masked.gather.v8i8.v8p0(<8 x ptr> align 1 [[TMP8]], <8 x i1> splat (i1 true), <8 x i8> poison)
 ; CHECK-NEXT:    [[TMP10:%.*]] = sub <8 x i8> zeroinitializer, [[TMP9]]
-; CHECK-NEXT:    [[TMP11:%.*]] = sext <8 x i8> [[TMP10]] to <8 x i32>
-; CHECK-NEXT:    [[TMP12:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP11]])
+; CHECK-NEXT:    [[TMP14:%.*]] = sext <8 x i8> [[TMP10]] to <8 x i16>
+; CHECK-NEXT:    [[TMP15:%.*]] = call i16 @llvm.vector.reduce.add.v8i16(<8 x i16> [[TMP14]])
+; CHECK-NEXT:    [[TMP12:%.*]] = sext i16 [[TMP15]] to i32
 ; CHECK-NEXT:    ret i32 [[TMP12]]
 ;
 entry:

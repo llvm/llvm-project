@@ -16,7 +16,8 @@ define i64 @test(ptr %p) {
 ; CHECK-NEXT:    [[Z2:%.*]] = zext i8 [[V]] to i64
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul <4 x i8> [[TMP2]], <i8 7, i8 7, i8 7, i8 1>
 ; CHECK-NEXT:    [[TMP6:%.*]] = and <4 x i8> [[TMP5]], <i8 5, i8 5, i8 5, i8 -1>
-; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i8> [[TMP6]] to <4 x i64>
+; CHECK-NEXT:    [[TMP12:%.*]] = zext <4 x i8> [[TMP6]] to <4 x i16>
+; CHECK-NEXT:    [[TMP7:%.*]] = zext <4 x i16> [[TMP12]] to <4 x i64>
 ; CHECK-NEXT:    [[TMP8:%.*]] = mul <4 x i64> [[TMP7]], <i64 3, i64 2, i64 2, i64 3>
 ; CHECK-NEXT:    [[TMP9:%.*]] = call i64 @llvm.vector.reduce.add.v4i64(<4 x i64> [[TMP8]])
 ; CHECK-NEXT:    [[TMP10:%.*]] = mul i64 [[TMP4]], 2

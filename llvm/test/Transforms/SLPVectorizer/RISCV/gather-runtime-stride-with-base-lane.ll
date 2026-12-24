@@ -19,8 +19,9 @@ define i32 @sum_of_absolute_diff_8(ptr %b, i32 %S) {
 ; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, <8 x ptr> [[TMP5]], <8 x i64> [[TMP3]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = call <8 x i8> @llvm.masked.gather.v8i8.v8p0(<8 x ptr> align 1 [[TMP6]], <8 x i1> splat (i1 true), <8 x i8> poison)
 ; CHECK-NEXT:    [[TMP8:%.*]] = sub <8 x i8> zeroinitializer, [[TMP7]]
-; CHECK-NEXT:    [[TMP9:%.*]] = sext <8 x i8> [[TMP8]] to <8 x i32>
-; CHECK-NEXT:    [[TMP10:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP9]])
+; CHECK-NEXT:    [[TMP9:%.*]] = sext <8 x i8> [[TMP8]] to <8 x i16>
+; CHECK-NEXT:    [[TMP11:%.*]] = call i16 @llvm.vector.reduce.add.v8i16(<8 x i16> [[TMP9]])
+; CHECK-NEXT:    [[TMP10:%.*]] = sext i16 [[TMP11]] to i32
 ; CHECK-NEXT:    ret i32 [[TMP10]]
 ;
 entry:

@@ -294,8 +294,8 @@ define i32 @mixed_zext_sext_8_lanes(ptr %p) {
 ; SSE2-NEXT:    [[TMP6:%.*]] = shufflevector <6 x i8> [[TMP5]], <6 x i8> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 poison, i32 poison>
 ; SSE2-NEXT:    [[TMP7:%.*]] = shufflevector <2 x i8> [[TMP4]], <2 x i8> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; SSE2-NEXT:    [[TMP8:%.*]] = shufflevector <8 x i8> [[TMP6]], <8 x i8> [[TMP7]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
-; SSE2-NEXT:    [[TMP9:%.*]] = sext <8 x i8> [[TMP8]] to <8 x i32>
-; SSE2-NEXT:    [[TMP10:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP9]])
+; SSE2-NEXT:    [[TMP9:%.*]] = call i8 @llvm.vector.reduce.add.v8i8(<8 x i8> [[TMP8]])
+; SSE2-NEXT:    [[TMP10:%.*]] = sext i8 [[TMP9]] to i32
 ; SSE2-NEXT:    ret i32 [[TMP10]]
 ;
 entry:
