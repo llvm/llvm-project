@@ -1683,7 +1683,8 @@ bool JumpThreadingPass::processThreadableEdges(Value *Cond, BasicBlock *BB,
         // at the end of block, but RAUW unconditionally replaces all uses
         // including the guards/assumes themselves and the uses before the
         // guard/assume.
-        else if (OnlyVal && OnlyVal != MultipleVal)
+        else if (OnlyVal && OnlyVal != MultipleVal &&
+                 OnlyVal->getType() == CondInst->getType())
           replaceFoldableUses(CondInst, OnlyVal, BB);
       }
       return true;
