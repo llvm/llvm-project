@@ -13,6 +13,7 @@
 #ifndef OMPTARGET_OPENMP_MAPPING_H
 #define OMPTARGET_OPENMP_MAPPING_H
 
+#include "Requirements.h"
 #include "Shared/EnvironmentVar.h"
 #include "Shared/ExclusiveAccess.h"
 #include "omptarget.h"
@@ -73,14 +74,18 @@ public:
   ///   omp_target_is_present(x) inside  | true           | false
   ///   a data region mapping x          |                |
   ///
-  /// Can be modified with an environment variable.
-  ///
-  /// TODO: Select this with an `ompx` requires clause instead, e.g.
-  /// `requires ompx_untracked_self_maps`, so that the program, not its
-  /// environment, decides, and the choice is kept consistent across its
-  /// images.
+  /// Can be modified with an environment variable. A program selects the same
+  /// with `requires ompx_untracked_self_maps`; see sharedMapsAreUntracked().
   bool UntrackedSharedMaps = false;
 };
+
+/// Whether maps that use the original storage get no mapping-table entry:
+/// requested by `requires ompx_untracked_self_maps`, or by
+/// MappingConfig::UntrackedSharedMaps.
+inline bool sharedMapsAreUntracked(int64_t Requirements) {
+  return (Requirements & OMPX_REQ_UNTRACKED_SELF_MAPS) ||
+         MappingConfig::get().UntrackedSharedMaps;
+}
 
 /// Information about shadow pointers.
 struct ShadowPtrInfoTy {

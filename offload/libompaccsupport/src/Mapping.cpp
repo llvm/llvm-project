@@ -289,7 +289,7 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
   } else if ((Device.PM->getRequirements() & OMP_REQ_UNIFIED_SHARED_MEMORY &&
               (!HasCloseModifier ||
                mapsAreSelfMaps(Device.PM->getRequirements()) ||
-               MappingConfig::get().UntrackedSharedMaps)) ||
+               sharedMapsAreUntracked(Device.PM->getRequirements()))) ||
              (Device.PM->getRequirements() & OMPX_REQ_AUTO_ZERO_COPY)) {
     // Under self_maps every mapping is a self map, so close is ignored.
 
@@ -309,7 +309,7 @@ TargetPointerResultTy MappingInfoTy::getTargetPointer(
       LR.TPR.Flags.IsHostPointer = true;
       LR.TPR.TargetPointer = HstPtrBegin;
     }
-    if (Size && !MappingConfig::get().UntrackedSharedMaps) {
+    if (Size && !sharedMapsAreUntracked(Device.PM->getRequirements())) {
       // Create a mapping for a case when map(close, alloc:...) is applied to a
       // subsection of previously mapped allocation. The mapping would prevent
       // map(close, alloc:...) from creating a new allocation as it would reuse
