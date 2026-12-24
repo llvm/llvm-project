@@ -1202,6 +1202,25 @@ print *, [(j,j=1,10)]
   dependent compilation that uses `-fno-out-of-bounds-subscripts`, since the
   interface is re-analyzed there; those errors point into the module file.
 
+* The standard defines the storage sequence of a `COMMON` block in terms of
+  the sizes of its members and does not say how members are aligned or
+  whether padding is inserted between them.  Flang aligns each member to the
+  alignment of its type, inserting padding as needed, and emits a portability
+  warning (`-Wcommon-block-padding`) when it does so.
+  A zero-size member, such as `real(8) :: r0(0)` or a `CHARACTER*0` variable,
+  occupies no storage but is aligned in the same way.  For example, in
+  ```
+      character(1) :: c1
+      real(8) :: r0(0)
+      real(8) :: r1
+      common /blk/ c1, r0, r1
+  ```
+  `r0` and `r1` are both at offset 8 from `c1`, so `LOC(r0)` equals
+  `LOC(r1)`.  gfortran gives the same result.  XLF does not pad the members
+  of a `COMMON` block, so it places `r0` and `r1` at offset 1.  Programs
+  should not depend on the padding in a `COMMON` block, or on the address of
+  a zero-size member.
+
 ## Behavior in cases where the standard is clear but disputed
 
 * Unless one uses `-ffast-math`, directly or by implication,
