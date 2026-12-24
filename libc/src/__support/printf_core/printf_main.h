@@ -47,7 +47,7 @@ ErrorOr<size_t> printf_main(Writer<mode, CharT> *writer,
                             const CharT *__restrict str,
                             internal::ArgList &args) {
 #ifdef LIBC_COPT_PRINTF_MODULAR
-  LIBC_INLINE_ASM(".reloc ., BFD_RELOC_NONE, __printf_float");
+  asm volatile(".reloc ., BFD_RELOC_NONE, __printf_float");
 #endif
   return printf_main_modular(writer, str, args);
 }

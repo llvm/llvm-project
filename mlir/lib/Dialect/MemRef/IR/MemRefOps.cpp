@@ -2186,8 +2186,8 @@ OpFoldResult ReinterpretCastOp::fold(FoldAdaptor /*operands*/) {
   }
 
   // reinterpret_cast(x) w/o offset/shape/stride changes -> x
-  if (ShapedType::isStaticShape(getType().getShape()) &&
-      src.getType() == getType() && getStaticOffsets().front() == 0) {
+  if (src.getType() == getType() && getOffsets().empty() &&
+      getSizes().empty() && getStrides().empty()) {
     return src;
   }
 
@@ -2371,6 +2371,16 @@ public:
       if (auto cst = getConstantIntValue(sizeOfr))
         if (*cst < 0)
           sizeOfr = srcSizeOfr;
+    }
+
+    // If the stride is a constant equal to ShapedType::kDynamic (INT64_MIN),
+    // it can't be folded because it would be read back as a dynamic stride.
+    // In that case, we keep the original stride.
+    for (auto [srcStrideOfr, strideOfr] :
+         llvm::zip(op.getMixedStrides(), strides)) {
+      if (std::optional<int64_t> cst = getConstantIntValue(strideOfr))
+        if (*cst == ShapedType::kDynamic)
+          strideOfr = srcStrideOfr;
     }
 
     // TODO: Using counting comparison instead of direct comparison because

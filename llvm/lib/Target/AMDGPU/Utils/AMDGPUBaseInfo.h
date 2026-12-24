@@ -557,6 +557,19 @@ bool getMUBUFIsBufferInv(unsigned Opc);
 LLVM_READONLY
 bool getMUBUFTfe(unsigned Opc);
 
+// The address-mode bits of a MUBUF or MTBUF pseudo instruction.
+LLVM_READONLY
+bool getBUFOffen(unsigned Opc);
+
+LLVM_READONLY
+bool getBUFIdxen(unsigned Opc);
+
+LLVM_READONLY
+bool getBUFAddr64(unsigned Opc);
+
+LLVM_READONLY
+bool getMUBUFIsFormat(unsigned Opc);
+
 LLVM_READONLY
 bool getSMEMIsBuffer(unsigned Opc);
 
@@ -1009,6 +1022,8 @@ LLVM_READONLY
 bool isAsyncStore(unsigned Opc);
 LLVM_READONLY
 bool isTensorStore(unsigned Opc);
+LLVM_READONLY
+bool isVmemPrefetch(unsigned Opc);
 LLVM_READONLY
 unsigned getTemporalHintType(const MCInstrDesc TID);
 

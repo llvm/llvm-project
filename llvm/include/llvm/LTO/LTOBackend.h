@@ -48,10 +48,14 @@ LLVM_ABI bool opt(const Config &Conf, TargetMachine *TM, unsigned Task,
 
 /// Runs a regular LTO backend. The regular LTO backend can also act as the
 /// regular LTO phase of ThinLTO, which may need to access the combined index.
+///
+/// If \p PartitionsFC is valid and \p ParallelCodeGenParallelismLevel > 1, it
+/// is used to cache the native objects of the code generation partitions.
 LLVM_ABI Error backend(const Config &C, AddStreamFn AddStream,
                        unsigned ParallelCodeGenParallelismLevel, Module &M,
                        ModuleSummaryIndex &CombinedIndex,
-                       ArrayRef<StringRef> BitcodeLibFuncs);
+                       ArrayRef<StringRef> BitcodeLibFuncs,
+                       FileCache PartitionsFC = {});
 
 /// Runs a ThinLTO backend.
 /// If \p ModuleMap is not nullptr, all the module files to be imported have
@@ -73,6 +77,19 @@ LLVM_ABI Error thinBackend(
     ArrayRef<StringRef> BitcodeLibFuncs, AddStreamFn IRAddStream = nullptr,
     const std::vector<uint8_t> &CmdArgs = std::vector<uint8_t>(),
     IntrusiveRefCntPtr<vfs::FileSystem> FS = nullptr);
+
+/// Variant used when \p M was serialized after section mappings were applied.
+/// The second codegen round uses this overload to avoid applying the same
+/// section information to a module a second time.
+LLVM_ABI Error
+thinBackend(const Config &C, unsigned Task, AddStreamFn AddStream, Module &M,
+            const ModuleSummaryIndex &CombinedIndex,
+            const FunctionImporter::ImportMapTy &ImportList,
+            const GVSummaryMapTy &DefinedGlobals,
+            MapVector<StringRef, BitcodeModule> *ModuleMap, bool CodeGenOnly,
+            ArrayRef<StringRef> BitcodeLibFuncs, AddStreamFn IRAddStream,
+            const std::vector<uint8_t> &CmdArgs,
+            IntrusiveRefCntPtr<vfs::FileSystem> FS, bool SectionsAlreadySet);
 
 LLVM_ABI Error finalizeOptimizationRemarks(LLVMRemarkFileHandle DiagOutputFile);
 

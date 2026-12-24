@@ -29,11 +29,9 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_ASYNCTOASYNCRUNTIMEPASS
 #define GEN_PASS_DEF_ASYNCFUNCTOASYNCRUNTIMEPASS
 #include "mlir/Dialect/Async/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::async;

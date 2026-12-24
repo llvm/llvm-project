@@ -921,6 +921,9 @@ Decl *Parser::ParseStaticAssertDeclaration(SourceLocation &DeclEnd) {
   if (Tok.is(tok::kw__Static_assert))
     diagnoseUseOfC11Keyword(Tok);
   else if (Tok.is(tok::kw_static_assert)) {
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+      Diag(Tok, diag::ext_hlsl_static_assert);
     if (!getLangOpts().CPlusPlus) {
       if (getLangOpts().C23)
         Diag(Tok, diag::warn_c23_compat_keyword) << Tok.getName();
@@ -1024,7 +1027,10 @@ SourceLocation Parser::ParseDecltypeSpecifier(DeclSpec &DS) {
       return EndLoc;
     }
   } else {
-    if (Tok.getIdentifierInfo()->isStr("decltype"))
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+      Diag(Tok, diag::ext_hlsl_decltype);
+    else if (Tok.getIdentifierInfo()->isStr("decltype"))
       Diag(Tok, diag::warn_cxx98_compat_decltype);
 
     ConsumeToken();
@@ -2612,12 +2618,7 @@ bool Parser::ParseCXXMemberDeclaratorBeforeInitializer(
     if (BitfieldSize.isInvalid())
       SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
   } else if (Tok.is(tok::kw_requires)) {
-    TemplateParameterDepthRAII CurTemplateDepthTracker(TemplateParameterDepth);
-    // With abbreviated function templates - we need to explicitly add depth to
-    // account for the implicit template parameter list induced by the template.
-    if (DeclaratorInfo.getTemplateParameterLists().empty() &&
-        DeclaratorInfo.getInventedTemplateParameterList())
-      ++CurTemplateDepthTracker;
+    ReenterTemplateScopeRAII InTemplateScope(*this, DeclaratorInfo);
     ParseTrailingRequiresClauseWithScope(DeclaratorInfo);
   } else {
     ParseOptionalCXX11VirtSpecifierSeq(
@@ -3251,21 +3252,31 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
           ThisDecl->setInvalidDecl();
       } else
         ParseCXXNonStaticMemberInitializer(ThisDecl);
-    } else if (HasStaticInitializer) {
-      // Normal initializer.
-      ExprResult Init = ParseCXXMemberInitializer(
-          ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
+    } else if (HasStaticInitializer ||
+               (ThisDecl && DeclaratorInfo.isStaticMember())) {
+      // The evaluation context must outlive the call to AddInitializerToDecl
+      // or ActOnUninitializedDecl, to determine whether the initialization is
+      // manifestly constant-evaluated.
+      EnterExpressionEvaluationContext InitContext(
+          Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
+          ThisDecl, Sema::ExpressionEvaluationContextRecord::EK_VariableInit);
+      if (HasStaticInitializer) {
+        // Normal initializer.
+        ExprResult Init = ParseCXXMemberInitializer(
+            ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
 
-      if (Init.isInvalid()) {
-        if (ThisDecl)
-          Actions.ActOnUninitializedDecl(ThisDecl);
-        SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
-      } else if (ThisDecl)
-        Actions.AddInitializerToDecl(ThisDecl, Init.get(),
-                                     EqualLoc.isInvalid());
-    } else if (ThisDecl && DeclaratorInfo.isStaticMember())
-      // No initializer.
-      Actions.ActOnUninitializedDecl(ThisDecl);
+        if (Init.isInvalid()) {
+          if (ThisDecl)
+            Actions.ActOnUninitializedDecl(ThisDecl);
+          SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
+        } else if (ThisDecl)
+          Actions.AddInitializerToDecl(ThisDecl, Init.get(),
+                                       EqualLoc.isInvalid());
+      } else {
+        // No initializer.
+        Actions.ActOnUninitializedDecl(ThisDecl);
+      }
+    }
 
     if (ThisDecl) {
       if (!ThisDecl->isInvalidDecl()) {
@@ -3357,11 +3368,9 @@ ExprResult Parser::ParseCXXMemberInitializer(Decl *D, bool IsFunction,
   bool IsFieldInitialization = isa_and_present<FieldDecl>(D);
 
   EnterExpressionEvaluationContext Context(
-      Actions,
-      IsFieldInitialization
-          ? Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed
-          : Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
-      D);
+      Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed, D,
+      Sema::ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/IsFieldInitialization);
 
   // CWG2760
   // Default member initializers used to initialize a base or member subobject

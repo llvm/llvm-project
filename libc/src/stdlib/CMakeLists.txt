@@ -90,6 +90,7 @@ endif()
 
 set(environ_internal_deps
   libc.config.app_h
+  libc.hdr.stdint_proxy
   libc.hdr.types.size_t
   libc.src.__support.checked_ptr
   libc.src.__support.CPP.new

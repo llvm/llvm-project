@@ -289,6 +289,13 @@ if (FLANG_RT_FORTRAN_MODULES)
       FLANG_RT_SIZEOF_INT_FAST32_T=${FLANG_RT_SIZEOF_INT_FAST32_T}
   )
 
+  # Runtime type information requires __fortran_type_info.mod, which itself
+  # depends on __fortran_builtins.mod.
+  set_property(SOURCE __fortran_builtins.f90
+    APPEND PROPERTY
+      COMPILE_OPTIONS -Xflang -fno-runtime-type-info -mmlir -ignore-missing-type-desc
+  )
+
   add_flangrt_library(flang-rt-mod OBJECT
     ${module_sources}
   )

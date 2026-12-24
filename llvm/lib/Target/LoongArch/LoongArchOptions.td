@@ -14,6 +14,12 @@ def LoongArchOptions : OptionsStruct<prefix = "loongarch-">;
 defm : BoolField<"loongarch-annotate-tablejump", "false",
   "Annotate table jump instruction to correlate it with the jump table">;
 
+// LoongArchAvoidStoreForwardingBlocks.cpp
+defm : BoolField<"loongarch-avoid-sfb", "true",
+  "Enable the store forwarding blocks fixup">;
+defm : ValueField<"loongarch-sfb-inspection-limit", "unsigned", "20",
+  "Number of instructions backward to inspect for store forwarding blocks">;
+
 // LoongArchISelLowering.cpp
 defm : BoolField<"loongarch-check-zero-division", "false",
   "Trap on integer division by zero">;
@@ -39,6 +45,8 @@ defm : BoolField<"loongarch-require-no-path-bypass", "true",
 // LoongArchOptWInstrs.cpp
 defm : BoolField<"loongarch-cvt-to-d-suffix", "true",
   "Enable convert to D suffix">;
+defm : BoolField<"loongarch-sextw-hoisting", "true",
+  "Enable hoisting of sign-extend insn into outer PHI operands">;
 defm : BoolField<"loongarch-sextw-removal", "true",
   "Enable removal of sign-extend insn">;
 // TODO: Remove the old spellings after 2027-06.
@@ -62,6 +70,8 @@ defm : BoolField<"loongarch-select-opt", "true",
   "Enable select to branch optimizations">;
 defm : BoolField<"loongarch-sink-fold", "true",
   "Enable sinking and folding of instruction copies">;
+defm : BoolField<"loongarch-enable-copy-propagation", "true",
+  "Enable the copy propagation with LoongArch copy instr">;
 // TODO: Remove the old spellings after 2027-06.
 def : AliasOf<"loongarch-enable-machine-combiner", "loongarch-machine-combiner">;
 def : AliasOf<"loongarch-enable-merge-offset", "loongarch-merge-offset">;

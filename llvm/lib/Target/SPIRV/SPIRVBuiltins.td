@@ -1435,15 +1435,12 @@ defm : DemangledIntelSubgroupsBuiltinWrapper<"SubgroupImageMediaBlockWriteINTEL"
 class GroupUniformBuiltin<string name, Op operation> {
   string Name = name;
   Op Opcode = operation;
-  bit IsLogical = !or(!eq(operation, OpGroupLogicalAndKHR),
-                      !eq(operation, OpGroupLogicalOrKHR),
-                      !eq(operation, OpGroupLogicalXorKHR));
 }
 
 // Table gathering all the Intel sub group builtins.
 def GroupUniformBuiltins : GenericTable {
   let FilterClass = "GroupUniformBuiltin";
-  let Fields = ["Name", "Opcode", "IsLogical"];
+  let Fields = ["Name", "Opcode"];
 }
 
 // Function to lookup group builtins by their name and set.

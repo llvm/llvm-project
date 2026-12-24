@@ -170,6 +170,10 @@ CIRGenNVCUDARuntime::CIRGenNVCUDARuntime(CIRGenModule &cgm)
     prefix = "hip";
   else
     prefix = "cuda";
+  if (cgm.getLangOpts().CUDANVCCABI &&
+      cgm.getLangOpts().GPURelocatableDeviceCode &&
+      !cgm.getLangOpts().CUDAIsDevice)
+    cgm.errorNYI("CIRGenNVCUDARuntime: NVCC ABI with relocatable device code");
 }
 
 mlir::Value CIRGenNVCUDARuntime::prepareKernelArgs(CIRGenFunction &cgf,
@@ -365,8 +369,7 @@ void CIRGenNVCUDARuntime::emitDeviceStub(CIRGenFunction &cgf, cir::FuncOp fn,
     auto gv = cir::GlobalViewAttr::get(fnPtrTy, sym);
 
     globalOp->setAttr("initial_value", gv);
-    globalOp->setAttr("alignment", builder.getI64IntegerAttr(
-                                       cgm.getPointerAlign().getQuantity()));
+    globalOp.setAlignment(cgm.getPointerAlign().getQuantity());
 
     // The stub's linkage is only final once it is defined, so the handle
     // takes it over here.
@@ -431,8 +434,7 @@ mlir::Operation *CIRGenNVCUDARuntime::getKernelHandle(cir::FuncOp fn,
   cir::GlobalOp globalOp =
       cgm.createGlobalOp(fn.getLoc(), globalName, fnPtrTy, /*isConstant=*/true);
 
-  globalOp->setAttr("alignment", builder.getI64IntegerAttr(
-                                     cgm.getPointerAlign().getQuantity()));
+  globalOp.setAlignment(cgm.getPointerAlign().getQuantity());
 
   // Inherit visibility and comdat from the kernel's declaration.
   auto *fd = cast<FunctionDecl>(gd.getDecl());
@@ -599,6 +601,8 @@ void CIRGenNVCUDARuntime::recordDeviceBinary() {
     return;
 
   const LangOptions &langOpts = cgm.getLangOpts();
+  if (langOpts.GPURelocatableDeviceCode && !langOpts.CUDANVCCABI)
+    return;
   if ((langOpts.HIP || !langOpts.GPURelocatableDeviceCode) &&
       !hasEntitiesToRegister(cgm.getModule()))
     return;

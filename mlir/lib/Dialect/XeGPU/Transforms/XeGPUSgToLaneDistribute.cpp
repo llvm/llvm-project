@@ -32,12 +32,8 @@
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUSGTOLANEDISTRIBUTE
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 using namespace mlir;
 
@@ -159,8 +155,7 @@ struct SgToLaneLoadNd : public OpConversionPattern<xegpu::LoadNdOp> {
     if (op.getTensorDescType().getLayout() != layout)
       return rewriter.notifyMatchFailure(
           op, "conflicting layout attributes on tensor descriptor and anchor");
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(
           op, "xegpu::LoadNdOp require target attribute attached to "
@@ -267,11 +262,10 @@ struct SgToLaneDpas : public OpConversionPattern<xegpu::DpasOp> {
               "lane layout");
 
     // Validate bit widths match uArch packed format requirements
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (uArch) {
       const auto *uArchInstruction =
-          dyn_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
+          dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
               uArch->getInstruction(
                   xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
       if (uArchInstruction) {
@@ -620,8 +614,7 @@ struct SgToLaneVectorReduction
 
     // Get the subgroup size from the layout.
     int64_t sgSize = layout.getEffectiveLaneLayoutAsInt()[0];
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(
           op, "xegpu::ReductionOp require target attribute attached to "
@@ -1866,6 +1859,11 @@ struct SgToLaneConvertLayout
       return success();
     }
 
+    SmallVector<int64_t> inputIdStrides =
+        inputLayout.getIdStrides(xegpu::LayoutKind::Lane);
+    SmallVector<int64_t> targetIdStrides =
+        targetLayout.getIdStrides(xegpu::LayoutKind::Lane);
+
     // Handle the special case where the conversion redistributes a value
     // across a fraction of the subgroup: the lane_layout shrinks along the
     // outer (distributed) dimension while lane_data stays the same. Only a
@@ -1873,9 +1871,12 @@ struct SgToLaneConvertLayout
     // lane_layout must be unit (making the outer dim the only distributed one)
     // and the outer lane_layout must be genuinely distributed (> 1), which
     // also rules out the degenerate [1, 1] layout.
-    if (inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
-        inputLayout.getRank() == 2 && targetLayout.getRank() == 2) {
+    //
+    // The lowering assumes lane `l` owns row `l % lane_layout[0]`, i.e. that
+    // the outer dim has id stride 1 in both layouts.
+    if (inputLayout.getRank() == 2 && targetLayout.getRank() == 2 &&
+        inputIdStrides.size() == 2 && targetIdStrides.size() == 2 &&
+        inputIdStrides[0] == 1 && targetIdStrides[0] == 1) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
       auto targetLaneLayout = targetLayout.getEffectiveLaneLayoutAsInt();
       auto laneData = inputLayout.getEffectiveLaneDataAsInt();
@@ -1900,8 +1901,9 @@ struct SgToLaneConvertLayout
     // lane are unchanged, but their assignment to lanes is not, so the data is
     // moved across lanes with `xegpu.lane_shuffle`. The changed dimension must
     // be one of the two innermost ones, since sg-to-lane distribution is 2D.
-    if (inputLayout.getEffectiveOrderAsInt() ==
-            targetLayout.getEffectiveOrderAsInt() &&
+    // The lanes are assigned the same way in both layouts when their
+    // lane_layout and id strides match.
+    if (inputIdStrides == targetIdStrides &&
         inputLayout.getEffectiveLaneLayoutAsInt() ==
             targetLayout.getEffectiveLaneLayoutAsInt()) {
       auto laneLayout = inputLayout.getEffectiveLaneLayoutAsInt();
@@ -2021,8 +2023,7 @@ struct SgToLaneConvertLayoutViaSLM
       return rewriter.notifyMatchFailure(
           op, "value type must be distributable by both layouts");
 
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(
           op, "target attribute is required to determine the subgroup size");
@@ -2194,8 +2195,7 @@ matchElementLaneRedistribution(xegpu::ConvertLayoutOp op,
     return rewriter.notifyMatchFailure(
         op, "value type must be distributable by both layouts");
 
-  const auto *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+  const auto *uArch = xegpu::getUArch(op);
   if (!uArch)
     return rewriter.notifyMatchFailure(
         op, "target attribute is required to determine the subgroup size");
@@ -2593,12 +2593,13 @@ struct SgToLaneDpasMx : public OpConversionPattern<xegpu::DpasMxOp> {
   LogicalResult
   matchAndRewrite(xegpu::DpasMxOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return failure();
-    if (!uArch->isSupportedInstruction(
-            xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc))
+    const auto *uArchInstruction = dyn_cast_or_null<
+        xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(uArch->getInstruction(
+        xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
+    if (!uArchInstruction)
       return rewriter.notifyMatchFailure(
           op, "target uArch does not support scaled subgroup mma");
     // Check if the op has A, B and CD layouts attached.
@@ -2651,10 +2652,6 @@ struct SgToLaneDpasMx : public OpConversionPattern<xegpu::DpasMxOp> {
               "lane layout");
 
     // Validate bit widths match uArch packed format requirements
-    const auto *uArchInstruction = dyn_cast<
-        xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(uArch->getInstruction(
-        xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
-    assert(uArchInstruction);
     auto wiAType = expected1DTypeA.value();
     auto wiBType = expected1DTypeB.value();
     // Calculate total packed bit width = element bit width * vector size

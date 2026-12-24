@@ -11,20 +11,12 @@
 ; ((wi ^ x) & x) | mul, where x = (mul ^ C) & mul
 ; x appears in both the XOR and the AND feeding the top OR.
 define amdgpu_ps float @bitop3_xor_and_or(i32 %wi, i32 %mul) {
-; SDAG-LABEL: bitop3_xor_and_or:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_mov_b32 s0, 0xaaaaaaaa
-; SDAG-NEXT:    v_bitop3_b32 v2, v1, v1, s0 bitop3:0x48
-; SDAG-NEXT:    v_bitop3_b32 v0, v0, v1, v2 bitop3:0xce
-; SDAG-NEXT:    ; return to shader part epilog
-;
-; GISEL-LABEL: bitop3_xor_and_or:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_mov_b32 s0, 0xaaaaaaaa
-; GISEL-NEXT:    v_bitop3_b32 v2, v1, v1, s0 bitop3:0x48
-; GISEL-NEXT:    v_xor_b32_e32 v0, v0, v2
-; GISEL-NEXT:    v_and_or_b32 v0, v0, v2, v1
-; GISEL-NEXT:    ; return to shader part epilog
+; GCN-LABEL: bitop3_xor_and_or:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_mov_b32 s0, 0xaaaaaaaa
+; GCN-NEXT:    v_bitop3_b32 v2, v1, v1, s0 bitop3:0x48
+; GCN-NEXT:    v_bitop3_b32 v0, v0, v1, v2 bitop3:0xce
+; GCN-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_xor_and_or:
 ; O0:       ; %bb.0:
@@ -107,19 +99,11 @@ define amdgpu_ps float @bitop3_umax_xor_and(i32 %v, i32 %salt) {
 ; masked ^ (masked & 16), where masked = (tid ^ 16) & 18
 ; masked is shared between LHS and RHS of the top XOR.
 define amdgpu_ps float @bitop3_xor_masked_and(i32 %tid) {
-; SDAG-LABEL: bitop3_xor_masked_and:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    v_xor_b32_e32 v0, 16, v0
-; SDAG-NEXT:    v_bitop3_b32 v0, v0, 16, 18 bitop3:0x60
-; SDAG-NEXT:    ; return to shader part epilog
-;
-; GISEL-LABEL: bitop3_xor_masked_and:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    v_xor_b32_e32 v0, 16, v0
-; GISEL-NEXT:    v_and_b32_e32 v1, 18, v0
-; GISEL-NEXT:    v_and_b32_e32 v0, 16, v0
-; GISEL-NEXT:    v_xor_b32_e32 v0, v1, v0
-; GISEL-NEXT:    ; return to shader part epilog
+; GCN-LABEL: bitop3_xor_masked_and:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    v_xor_b32_e32 v0, 16, v0
+; GCN-NEXT:    v_bitop3_b32 v0, v0, 16, 18 bitop3:0x60
+; GCN-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_xor_masked_and:
 ; O0:       ; %bb.0:
@@ -206,8 +190,7 @@ define amdgpu_ps float @bitop3_fshl_or_xor(i32 %v) {
 ; GISEL-NEXT:    v_and_b32_sdwa v0, sext(v1), v0 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_3 src1_sel:DWORD
 ; GISEL-NEXT:    v_alignbit_b32 v1, v0, 0, 27
 ; GISEL-NEXT:    v_xor_b32_e32 v1, v1, v0
-; GISEL-NEXT:    v_or_b32_e32 v0, v1, v0
-; GISEL-NEXT:    v_xor_b32_e32 v0, v0, v1
+; GISEL-NEXT:    v_bitop3_b32 v0, v1, v1, v0 bitop3:0x36
 ; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_fshl_or_xor:
@@ -217,14 +200,13 @@ define amdgpu_ps float @bitop3_fshl_or_xor(i32 %v) {
 ; O0-NEXT:    v_xor_b32_e64 v0, v1, s0
 ; O0-NEXT:    s_mov_b32 s0, 24
 ; O0-NEXT:    v_ashrrev_i32_e64 v0, s0, v0
-; O0-NEXT:    v_and_b32_e64 v0, v0, v1
+; O0-NEXT:    v_and_b32_e64 v1, v0, v1
 ; O0-NEXT:    s_mov_b32 s1, -5
 ; O0-NEXT:    s_mov_b32 s0, 0
-; O0-NEXT:    v_mov_b32_e32 v1, s1
-; O0-NEXT:    v_alignbit_b32 v1, v0, s0, v1
-; O0-NEXT:    v_xor_b32_e64 v1, v1, v0
-; O0-NEXT:    v_or_b32_e64 v0, v1, v0
+; O0-NEXT:    v_mov_b32_e32 v0, s1
+; O0-NEXT:    v_alignbit_b32 v0, v1, s0, v0
 ; O0-NEXT:    v_xor_b32_e64 v0, v0, v1
+; O0-NEXT:    v_bitop3_b32 v0, v0, v0, v1 bitop3:0x36
 ; O0-NEXT:    ; return to shader part epilog
   %mix = xor i32 %v, -1640531527
   %ashr = ashr i32 %mix, 24
@@ -268,11 +250,9 @@ define amdgpu_ps float @bitop3_and_xor_identity(i32 %wi) {
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    v_add_u32_e32 v1, 32, v0
 ; SDAG-NEXT:    v_sub_u32_e32 v0, 32, v0
-; SDAG-NEXT:    v_or_b32_e32 v2, 9, v1
 ; SDAG-NEXT:    v_xor_b32_e32 v0, v1, v0
-; SDAG-NEXT:    v_xor_b32_e32 v1, v2, v0
-; SDAG-NEXT:    v_and_b32_e32 v0, v1, v0
-; SDAG-NEXT:    v_xor_b32_e32 v0, v0, v1
+; SDAG-NEXT:    v_bitop3_b32 v1, v1, v0, 9 bitop3:0x36
+; SDAG-NEXT:    v_bitop3_b32 v0, v1, v1, v0 bitop3:0x6c
 ; SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GISEL-LABEL: bitop3_and_xor_identity:
@@ -285,16 +265,14 @@ define amdgpu_ps float @bitop3_and_xor_identity(i32 %wi) {
 ;
 ; O0-LABEL: bitop3_and_xor_identity:
 ; O0:       ; %bb.0:
-; O0-NEXT:    v_mov_b32_e32 v2, v0
+; O0-NEXT:    v_mov_b32_e32 v1, v0
 ; O0-NEXT:    s_mov_b32 s0, 32
-; O0-NEXT:    v_add_u32_e64 v0, v2, s0
-; O0-NEXT:    s_mov_b32 s1, 9
-; O0-NEXT:    v_or_b32_e64 v1, v0, s1
-; O0-NEXT:    v_sub_u32_e64 v2, s0, v2
-; O0-NEXT:    v_xor_b32_e64 v0, v0, v2
-; O0-NEXT:    v_xor_b32_e64 v1, v1, v0
-; O0-NEXT:    v_and_b32_e64 v0, v1, v0
-; O0-NEXT:    v_xor_b32_e64 v0, v0, v1
+; O0-NEXT:    v_add_u32_e64 v0, v1, s0
+; O0-NEXT:    v_sub_u32_e64 v1, s0, v1
+; O0-NEXT:    v_xor_b32_e64 v1, v0, v1
+; O0-NEXT:    s_mov_b32 s0, 9
+; O0-NEXT:    v_bitop3_b32 v0, v0, v1, s0 bitop3:0x36
+; O0-NEXT:    v_bitop3_b32 v0, v0, v0, v1 bitop3:0x6c
 ; O0-NEXT:    ; return to shader part epilog
   %same0 = add i32 %wi, 32
   %a = or i32 %same0, 9
@@ -496,8 +474,7 @@ define amdgpu_ps float @bitop3_bxort_or_t_and_not_t(i32 %a, i32 %b, i32 %c) {
 ; GISEL-LABEL: bitop3_bxort_or_t_and_not_t:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    v_and_b32_e32 v0, v2, v0
-; GISEL-NEXT:    v_xor_b32_e32 v1, v1, v0
-; GISEL-NEXT:    v_bfi_b32 v0, v0, 0, v1
+; GISEL-NEXT:    v_bitop3_b32 v0, v1, v0, v0 bitop3:0x12
 ; GISEL-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_bxort_or_t_and_not_t:
@@ -518,17 +495,10 @@ define amdgpu_ps float @bitop3_bxort_or_t_and_not_t(i32 %a, i32 %b, i32 %c) {
 ; Two shared sub-expressions T1=a&b and T2=a|c each appear twice.
 ; Simplifies to (a & b) ^ (a | c).
 define amdgpu_ps float @bitop3_t1t2_and_xor_or(i32 %a, i32 %b, i32 %c) {
-; SDAG-LABEL: bitop3_t1t2_and_xor_or:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x5c
-; SDAG-NEXT:    ; return to shader part epilog
-;
-; GISEL-LABEL: bitop3_t1t2_and_xor_or:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    v_and_b32_e32 v1, v0, v1
-; GISEL-NEXT:    v_or_b32_e32 v0, v0, v2
-; GISEL-NEXT:    v_xor_b32_e32 v0, v1, v0
-; GISEL-NEXT:    ; return to shader part epilog
+; GCN-LABEL: bitop3_t1t2_and_xor_or:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x5c
+; GCN-NEXT:    ; return to shader part epilog
 ;
 ; O0-LABEL: bitop3_t1t2_and_xor_or:
 ; O0:       ; %bb.0:

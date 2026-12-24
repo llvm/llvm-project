@@ -4,8 +4,8 @@
 @bar_alias = alias void (), ptr addrspace(4) @bar
 
 define spir_func void @bar() addrspace(4) {
-; CHECK:         %6 = OpFunction %4 None %5 ; -- Begin function bar
-; CHECK-NEXT:    %2 = OpLabel
+; CHECK:         %[[#BAR:]] = OpFunction %[[#VOID:]] None %[[#FN_TY:]] ; -- Begin function bar
+; CHECK-NEXT:    %[[#]] = OpLabel
 ; CHECK-NEXT:    OpReturn
 ; CHECK-NEXT:    OpFunctionEnd
 entry:
@@ -14,9 +14,9 @@ entry:
 
 define spir_kernel void @kernel() addrspace(4) {
 entry:
-; CHECK: %7 = OpFunction %4 None %5              ; -- Begin function kernel
-; CHECK-NEXT: %3 = OpLabel
-; CHECK-NEXT: %8 = OpFunctionCall %4 %6
+; CHECK: %[[#]] = OpFunction %[[#VOID]] None %[[#FN_TY]]              ; -- Begin function kernel
+; CHECK-NEXT: %[[#]] = OpLabel
+; CHECK-NEXT: %[[#]] = OpFunctionCall %[[#VOID]] %[[#BAR]]
   call spir_func addrspace(4) void @bar_alias()
   ret void
 }

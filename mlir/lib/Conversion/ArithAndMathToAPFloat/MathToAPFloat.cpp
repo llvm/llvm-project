@@ -19,10 +19,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_MATHTOAPFLOATCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::func;
@@ -51,8 +49,8 @@ struct AbsFOpToAPFloatConversion final : OpRewritePattern<math::AbsFOp> {
         [&](Value operand, Value, Type resultType) {
           auto floatTy = cast<FloatType>(operand.getType());
           auto intWType = rewriter.getIntegerType(floatTy.getWidth());
-          Value operandBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
+          Value operandBits = zextToI64(
+              rewriter, loc,
               arith::BitcastOp::create(rewriter, loc, intWType, operand));
           // Call APFloat function.
           Value semValue = getAPFloatSemanticsValue(rewriter, loc, floatTy);
@@ -63,7 +61,7 @@ struct AbsFOpToAPFloatConversion final : OpRewritePattern<math::AbsFOp> {
                   ->getResult(0);
           // Truncate result to the original width.
           auto truncatedBits =
-              arith::TruncIOp::create(rewriter, loc, intWType, negatedBits);
+              truncFromI64(rewriter, loc, intWType, negatedBits);
           return arith::BitcastOp::create(rewriter, loc, floatTy,
                                           truncatedBits);
         });
@@ -105,8 +103,8 @@ struct IsOpToAPFloatConversion final : OpRewritePattern<OpTy> {
         [&](Value operand, Value, Type resultType) {
           auto floatTy = cast<FloatType>(operand.getType());
           auto intWType = rewriter.getIntegerType(floatTy.getWidth());
-          Value operandBits = arith::ExtUIOp::create(
-              rewriter, loc, i64Type,
+          Value operandBits = zextToI64(
+              rewriter, loc,
               arith::BitcastOp::create(rewriter, loc, intWType, operand));
 
           // Call APFloat function.
@@ -151,19 +149,15 @@ struct FmaOpToAPFloatConversion final : OpRewritePattern<math::FmaOp> {
     rewriter.setInsertionPoint(op);
 
     IntegerType intWType = rewriter.getIntegerType(floatTy.getWidth());
-    IntegerType int64Type = rewriter.getI64Type();
 
-    auto scalarFMA = [&rewriter, &loc, &floatTy, &fn, &intWType,
-                      &int64Type](Value a, Value b, Value c) {
-      Value operand = arith::ExtUIOp::create(
-          rewriter, loc, int64Type,
-          arith::BitcastOp::create(rewriter, loc, intWType, a));
-      Value multiplicand = arith::ExtUIOp::create(
-          rewriter, loc, int64Type,
-          arith::BitcastOp::create(rewriter, loc, intWType, b));
-      Value addend = arith::ExtUIOp::create(
-          rewriter, loc, int64Type,
-          arith::BitcastOp::create(rewriter, loc, intWType, c));
+    auto scalarFMA = [&rewriter, &loc, &floatTy, &fn,
+                      &intWType](Value a, Value b, Value c) {
+      Value operand = zextToI64(
+          rewriter, loc, arith::BitcastOp::create(rewriter, loc, intWType, a));
+      Value multiplicand = zextToI64(
+          rewriter, loc, arith::BitcastOp::create(rewriter, loc, intWType, b));
+      Value addend = zextToI64(
+          rewriter, loc, arith::BitcastOp::create(rewriter, loc, intWType, c));
       // Call APFloat function.
       Value semValue = getAPFloatSemanticsValue(rewriter, loc, floatTy);
       SmallVector<Value> params = {semValue, operand, multiplicand, addend};
@@ -172,8 +166,8 @@ struct FmaOpToAPFloatConversion final : OpRewritePattern<math::FmaOp> {
                                SymbolRefAttr::get(*fn), params);
 
       // Truncate result to the original width.
-      auto trunc = arith::TruncIOp::create(rewriter, loc, intWType,
-                                           resultOp->getResult(0));
+      auto trunc =
+          truncFromI64(rewriter, loc, intWType, resultOp->getResult(0));
       return arith::BitcastOp::create(rewriter, loc, floatTy, trunc);
     };
 

@@ -859,3 +859,92 @@ class TestGDBRemoteClient(GDBRemoteTestBase):
         rip = frame.FindRegister("rip")
         self.assertTrue(rip.IsValid())
         self.assertEqual(rip.GetValueAsUnsigned(), 0x0202020202020202)
+
+    class RegisterOffsetResponder(MockGDBServerResponder):
+        """Describes the registers in `registers` with qRegisterInfo, sends
+        the `expedited` registers in the stop reply, and reads every byte of a
+        register as its register number. It doesn't support g packets."""
+
+        registers = []
+        expedited = ""
+
+        def qRegisterInfo(self, num):
+            try:
+                return self.registers[num]
+            except IndexError:
+                return "E45"
+
+        def qfThreadInfo(self):
+            return "m1"
+
+        def haltReason(self):
+            return "T05thread:1;threads:1;" + self.expedited
+
+        def readRegisters(self):
+            return "E01"
+
+        def readRegister(self, register):
+            return "{:02x}".format(register) * 8
+
+    def test_qRegisterInfo_offset_past_register_data(self):
+        """Test that lldb doesn't read or write a register whose offset puts it
+        past the end of the register data, when the stub expedites it, when
+        lldb writes it, and when lldb writes a register contained in it."""
+
+        class MyResponder(self.RegisterOffsetResponder):
+            registers = [
+                "name:rax;bitsize:64;offset:0;encoding:uint;format:hex;set:General Purpose Registers;",
+                "name:rip;bitsize:64;offset:8;encoding:uint;format:hex;set:General Purpose Registers;generic:pc;",
+                # The end of this register, 2**32, wraps around to 0 in 32 bits.
+                "name:big;bitsize:128;offset:4294967280;encoding:vector;format:vector-uint8;set:General Purpose Registers;",
+                "name:biglo;bitsize:64;offset:16;encoding:uint;format:hex;set:General Purpose Registers;container-regs:2;",
+            ]
+            expedited = "02:" + "41" * 16 + ";"
+
+        self.server.responder = MyResponder()
+        target = self.createTarget("a.yaml")
+        process = self.connect(target)
+
+        frame = process.GetThreadAtIndex(0).GetFrameAtIndex(0)
+        self.assertEqual(frame.FindRegister("rax").GetValueAsUnsigned(), 0)
+        self.assertEqual(
+            frame.FindRegister("rip").GetValueAsUnsigned(), 0x0101010101010101
+        )
+        self.expect("register read big", substrs=["big", "error: unavailable"])
+        self.expect("register read biglo", substrs=["biglo", "error: unavailable"])
+        self.expect(
+            "register write big '{" + " ".join(["0x41"] * 16) + "}'", error=True
+        )
+        self.expect("register write biglo 0x4141414141414141", error=True)
+
+    def test_qRegisterInfo_expedited_register_with_two_containers(self):
+        """Test that lldb ignores an expedited register that is made of two
+        other registers, which has no offset in the register data."""
+
+        class MyResponder(self.RegisterOffsetResponder):
+            registers = [
+                "name:r0;bitsize:64;offset:0;encoding:uint;format:hex;set:General Purpose Registers;",
+                "name:r1;bitsize:64;offset:8;encoding:uint;format:hex;set:General Purpose Registers;",
+                "name:pair;bitsize:128;encoding:vector;format:vector-uint8;set:General Purpose Registers;container-regs:0,1;",
+                "name:rip;bitsize:64;offset:16;encoding:uint;format:hex;set:General Purpose Registers;generic:pc;",
+            ]
+            expedited = "02:" + "41" * 16 + ";"
+
+        self.server.responder = MyResponder()
+        target = self.createTarget("a.yaml")
+        process = self.connect(target)
+
+        frame = process.GetThreadAtIndex(0).GetFrameAtIndex(0)
+        self.assertEqual(
+            frame.FindRegister("rip").GetValueAsUnsigned(), 0x0303030303030303
+        )
+        # The expedited 0x41 bytes have nowhere to go, so pair is read from
+        # r0 and r1 instead, and neither of those picks up the 0x41 bytes.
+        self.assertEqual(frame.FindRegister("r0").GetValueAsUnsigned(), 0)
+        self.assertEqual(
+            frame.FindRegister("r1").GetValueAsUnsigned(), 0x0101010101010101
+        )
+        self.expect(
+            "register read pair",
+            substrs=["pair = {" + " ".join(["0x00"] * 8 + ["0x01"] * 8) + "}"],
+        )

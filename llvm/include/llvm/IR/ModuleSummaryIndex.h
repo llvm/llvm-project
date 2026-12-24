@@ -17,6 +17,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -1623,16 +1624,29 @@ private:
   // some were not. Set when the combined index is created during the thin link.
   bool PartiallySplitLTOUnits = false;
 
+  // True if the current LTO link contains ThinLTO modules. This flag is not
+  // serialized/deserialized to/from bitcode, its value is only meaningful
+  // during the LTO link when Hybrid/ThinLTO is used.
+  bool HasThinLTOModules = false;
+
   /// True if some of the FunctionSummary contains a ParamAccess.
   bool HasParamAccess = false;
 
   CfiFunctionIndex CfiFunctionDefs;
   CfiFunctionIndex CfiFunctionDecls;
 
+public:
+  struct SectionInfo {
+    StringRef OutputSectionName;
+  };
+
+private:
+  MapVector<GlobalValue::GUID, SectionInfo> SectionInfos;
+
   // Used in cases where we want to record the name of a global, but
   // don't have the string owned elsewhere (e.g. the Strtab on a module).
   BumpPtrAllocator Alloc;
-  StringSaver Saver;
+  UniqueStringSaver Saver;
 
   // The total number of basic blocks in the module in the per-module summary or
   // the total number of basic blocks in the LTO unit in the combined index.
@@ -1725,6 +1739,14 @@ public:
     assert(StackIdToIndex.size() == StackIds.size());
     StackIdToIndex.clear();
     StackIds.shrink_to_fit();
+  }
+
+  const MapVector<GlobalValue::GUID, SectionInfo> &sectionInfos() const {
+    return SectionInfos;
+  }
+
+  MapVector<GlobalValue::GUID, SectionInfo> &sectionInfos() {
+    return SectionInfos;
   }
 
   /// Convenience function for doing a DFS on a ValueInfo. Marks the function in
@@ -1834,6 +1856,9 @@ public:
 
   bool partiallySplitLTOUnits() const { return PartiallySplitLTOUnits; }
   void setPartiallySplitLTOUnits() { PartiallySplitLTOUnits = true; }
+
+  bool hasThinLTOModules() const { return HasThinLTOModules; }
+  void setHasThinLTOModules() { HasThinLTOModules = true; }
 
   bool hasParamAccess() const { return HasParamAccess; }
 

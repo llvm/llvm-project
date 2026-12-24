@@ -28,10 +28,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/STLExtras.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOSCF
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using vector::TransferReadOp;
@@ -1302,7 +1300,10 @@ struct UnrollTransferReadConversion
   vector::InsertOp getInsertOp(TransferReadOp xferOp) const {
     if (xferOp->hasOneUse()) {
       Operation *xferOpUser = *xferOp->getUsers().begin();
-      if (auto insertOp = dyn_cast<vector::InsertOp>(xferOpUser))
+      // The unrolled reads are inserted into the destination of this InsertOp,
+      // so the result must be the inserted value, not the destination.
+      auto insertOp = dyn_cast<vector::InsertOp>(xferOpUser);
+      if (insertOp && insertOp.getValueToStore() == xferOp.getResult())
         return insertOp;
     }
 

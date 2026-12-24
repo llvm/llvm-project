@@ -1902,6 +1902,8 @@ public:
     auto input = op.getInput();
     auto inputTy = cast<ShapedType>(op.getInput().getType());
     auto outputTy = cast<ShapedType>(op.getOutput().getType());
+    if (!inputTy.hasRank() || !outputTy.hasRank())
+      return rewriter.notifyMatchFailure(op, "only support ranked tensors");
     unsigned rank = inputTy.getRank();
 
     // This is an illegal configuration. terminate and log an error

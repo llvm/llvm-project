@@ -843,6 +843,13 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
   bool IsScale1 = Scale.getImm() == 1;
   bool IsInefficientBase = isInefficientLEAReg(BaseReg);
   bool IsInefficientIndex = isInefficientLEAReg(IndexReg);
+  bool MinSize = MBB.getParent()->getFunction().hasMinSize();
+  bool BaseOrIndexIsDst = DestReg == BaseReg || DestReg == IndexReg;
+
+  // These rewrites would make the code larger, which we avoid at minsize.
+  if (MinSize && (mayHaveOffset(Offset) || !IsScale1 ||
+                  (!BaseOrIndexIsDst && IsInefficientIndex)))
+    return;
 
   // Skip these cases since it takes more than 2 instructions
   // to replace the LEA instruction.
@@ -853,7 +860,6 @@ void FixupLEAsImpl::processInstrForSlow3OpLEA(MachineBasicBlock::iterator &I,
   LLVM_DEBUG(dbgs() << "FixLEA: Replaced by: ";);
 
   MachineInstr *NewMI = nullptr;
-  bool BaseOrIndexIsDst = DestReg == BaseReg || DestReg == IndexReg;
   // First try and remove the base while sticking with LEA iff base == index and
   // scale == 1. We can handle:
   //    1. lea D(%base,%index,1)   -> lea D(,%index,2)

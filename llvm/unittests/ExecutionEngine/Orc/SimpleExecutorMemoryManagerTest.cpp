@@ -75,4 +75,37 @@ TEST(SimpleExecutorMemoryManagerTest, AllocFinalizeFree) {
   EXPECT_EQ(DeallocateCounter, 1);
 }
 
+TEST(SimpleExecutorMemoryManagerTest, InitializeEmptyRegionFails) {
+  // Check that initializing an empty region fails, and in particular that an
+  // empty region at the start of an existing region doesn't replace it.
+  SimpleExecutorMemoryManager MemMgr;
+
+  constexpr unsigned AllocSize = 16384;
+  auto Mem = MemMgr.reserve(AllocSize);
+  EXPECT_THAT_ERROR(Mem.takeError(), Succeeded());
+
+  int DeallocateCounter = 0;
+
+  tpctypes::FinalizeRequest FR1;
+  FR1.Segments.push_back(tpctypes::SegFinalizeRequest{
+      MemProt::Read | MemProt::Write, *Mem, AllocSize / 2, {}});
+  FR1.Actions.push_back(
+      {/* Finalize: */
+       {},
+       /*  Deallocate: */
+       cantFail(WrapperFunctionCall::Create<SPSArgList<SPSExecutorAddr>>(
+           ExecutorAddr::fromPtr(incrementWrapper),
+           ExecutorAddr::fromPtr(&DeallocateCounter)))});
+  EXPECT_THAT_EXPECTED(MemMgr.initialize(FR1), Succeeded());
+
+  tpctypes::FinalizeRequest FR2;
+  FR2.Segments.push_back(tpctypes::SegFinalizeRequest{
+      MemProt::Read | MemProt::Write, *Mem, 0, {}});
+  EXPECT_THAT_EXPECTED(MemMgr.initialize(FR2), Failed());
+
+  // FR1's deallocation action should still run on release.
+  EXPECT_THAT_ERROR(MemMgr.release({*Mem}), Succeeded());
+  EXPECT_EQ(DeallocateCounter, 1);
+}
+
 } // namespace

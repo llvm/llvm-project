@@ -209,3 +209,9 @@ add_header(
   HDR
     termios-macros.h
 )
+
+add_header(
+  stdio_macros
+  HDR
+    stdio-macros.h
+)

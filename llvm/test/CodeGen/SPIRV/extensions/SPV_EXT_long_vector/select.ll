@@ -13,22 +13,22 @@
 ; condition to a matching boolean vector; SPIR-V 1.4 allows a scalar condition.
 ; CHECK: OpCapability LongVectorEXT
 ; CHECK: OpExtension "SPV_EXT_long_vector"
-; CHECK-DAG: [[BOOL:%.+]] = OpTypeBool
-; CHECK-DAG: [[INT:%.+]] = OpTypeInt 32 0
-; CHECK-DAG: [[FIVE:%.+]] = OpConstant [[INT]] 5
-; CHECK-DAG: [[V5INT:%.+]] = OpTypeVectorIdEXT [[INT]] [[FIVE]]
-; SPV13-DAG: [[V5BOOL:%.+]] = OpTypeVectorIdEXT [[BOOL]] [[FIVE]]
+; CHECK-DAG: %[[#BOOL:]] = OpTypeBool
+; CHECK-DAG: %[[#INT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#FIVE:]] = OpConstant %[[#INT]] 5
+; CHECK-DAG: %[[#V5INT:]] = OpTypeVectorIdEXT %[[#INT]] %[[#FIVE]]
+; SPV13-DAG: %[[#V5BOOL:]] = OpTypeVectorIdEXT %[[#BOOL]] %[[#FIVE]]
 
-; CHECK: OpFunction [[V5INT]]
-; CHECK-NEXT: [[C:%.+]] = OpFunctionParameter [[BOOL]]
-; CHECK-NEXT: [[T:%.+]] = OpFunctionParameter [[V5INT]]
-; CHECK-NEXT: [[F:%.+]] = OpFunctionParameter [[V5INT]]
+; CHECK: OpFunction %[[#V5INT]]
+; CHECK-NEXT: %[[#C:]] = OpFunctionParameter %[[#BOOL]]
+; CHECK-NEXT: %[[#T:]] = OpFunctionParameter %[[#V5INT]]
+; CHECK-NEXT: %[[#F:]] = OpFunctionParameter %[[#V5INT]]
 ; CHECK: OpLabel
-; SPV13: [[SPLAT:%.+]] = OpCompositeConstruct [[V5BOOL]] [[C]] [[C]] [[C]] [[C]] [[C]]
-; SPV13-NEXT: [[R:%.+]] = OpSelect [[V5INT]] [[SPLAT]] [[T]] [[F]]
+; SPV13: %[[#SPLAT:]] = OpCompositeConstruct %[[#V5BOOL]] %[[#C]] %[[#C]] %[[#C]] %[[#C]] %[[#C]]
+; SPV13-NEXT: %[[#R:]] = OpSelect %[[#V5INT]] %[[#SPLAT]] %[[#T]] %[[#F]]
 ; SPV14-NOT: OpCompositeConstruct
-; SPV14: [[R:%.+]] = OpSelect [[V5INT]] [[C]] [[T]] [[F]]
-; CHECK-NEXT: OpReturnValue [[R]]
+; SPV14: %[[#R:]] = OpSelect %[[#V5INT]] %[[#C]] %[[#T]] %[[#F]]
+; CHECK-NEXT: OpReturnValue %[[#R]]
 ; CHECK-NEXT: OpFunctionEnd
 define <5 x i32> @select_i32v5(i1 %c, <5 x i32> %t, <5 x i32> %f) {
   %r = select i1 %c, <5 x i32> %t, <5 x i32> %f

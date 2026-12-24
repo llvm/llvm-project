@@ -34,3 +34,23 @@ func.func @transfer_write_2d(%A : tensor<?x?xf32>, %vec : vector<2x3xf32>,
   return %t : tensor<?x?xf32>
 }
 
+// -----
+
+// The transfer_read result is the destination of the vector.insert, not the
+// inserted value, so the unrolled reads must not be folded into that insert.
+
+// CHECK-LABEL: func @transfer_read_2d_used_as_insert_dest(
+//       CHECK: %[[V_INIT:.*]] = vector.broadcast %{{.*}} : f32 to vector<2x3xf32>
+//       CHECK: %[[V0:.*]] = vector.transfer_read %{{.*}}[{{.*}}], %{{.*}} {in_bounds = [true]} : tensor<?x?xf32>, vector<3xf32>
+//       CHECK: %[[I0:.*]] = vector.insert %[[V0]], %[[V_INIT]] [0] : vector<3xf32> into vector<2x3xf32>
+//       CHECK: %[[V1:.*]] = vector.transfer_read %{{.*}}[{{.*}}], %{{.*}} {in_bounds = [true]} : tensor<?x?xf32>, vector<3xf32>
+//       CHECK: %[[I1:.*]] = vector.insert %[[V1]], %[[I0]] [1] : vector<3xf32> into vector<2x3xf32>
+//       CHECK: %[[R:.*]] = vector.insert %{{.*}}, %[[I1]] [1, 2] : f32 into vector<2x3xf32>
+//       CHECK: return %[[R]] : vector<2x3xf32>
+func.func @transfer_read_2d_used_as_insert_dest(%A : tensor<?x?xf32>,
+    %base1 : index, %base2 : index, %pad : f32, %s : f32) -> vector<2x3xf32> {
+  %f = vector.transfer_read %A[%base1, %base2], %pad {in_bounds = [true, true]}
+      : tensor<?x?xf32>, vector<2x3xf32>
+  %r = vector.insert %s, %f [1, 2] : f32 into vector<2x3xf32>
+  return %r : vector<2x3xf32>
+}
