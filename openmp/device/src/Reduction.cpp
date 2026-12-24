@@ -74,22 +74,44 @@ static uint32_t gpu_irregular_simd_reduce(void *reduce_data,
 // Reduce the values in the zeroth lanes of the warps of threads
 // [0, NumThreads) to one value in thread 0.
 //
+// Each round moves the values to the first threads of the block, and reduces
+// them within the warps of those threads. E.g. 600 threads, warp size 16:
+//
+//   Values   cpyFct copies them to   which are in   values per warp
+//   38       threads 0..37           warps 0..2     16, 16, 6
+//   3        threads 0..2            warp 0         3
+//
+// One round is enough if there are at most as many warps as lanes in a warp.
+//
 // cpyFct has barriers, so all threads that take part in them have to call this
 // function. In SPMD mode, that is every thread of the block. The values of
 // threads >= NumThreads are not used, although cpyFct stores those of lane 0.
 static void gpu_inter_warp_reduce(void *reduce_data, ShuffleReductFnTy shflFct,
                                   InterWarpCopyFnTy cpyFct, uint32_t NumThreads,
                                   uint32_t BlockThreadId) {
-  if (NumThreads <= mapping::getWarpSize())
-    return;
+  uint32_t WarpSize = mapping::getWarpSize();
+  uint32_t NumValues = NumThreads;
+  while (NumValues > WarpSize) {
+    // Each warp has one value left.
+    NumValues = utils::roundUp(NumValues, WarpSize);
+    cpyFct(reduce_data, NumValues);
 
-  uint32_t WarpsNeeded = utils::roundUp(NumThreads, mapping::getWarpSize());
-  // Gather all the reduced values from each warp to the first warp.
-  cpyFct(reduce_data, WarpsNeeded);
+    // The last round, and normally the only one. Keep it apart from the others:
+    // its number of values is the same for all threads, which is cheaper.
+    if (NumValues <= WarpSize) {
+      if (BlockThreadId < WarpSize)
+        gpu_irregular_warp_reduce(reduce_data, shflFct, NumValues,
+                                  BlockThreadId);
+      return;
+    }
 
-  uint32_t WarpId = BlockThreadId / mapping::getWarpSize();
-  if (WarpId == 0)
-    gpu_irregular_warp_reduce(reduce_data, shflFct, WarpsNeeded, BlockThreadId);
+    uint32_t LaneId = BlockThreadId % WarpSize;
+    uint32_t FirstValue = BlockThreadId - LaneId;
+    if (FirstValue < NumValues)
+      gpu_irregular_warp_reduce(reduce_data, shflFct,
+                                kmpc_min(NumValues - FirstValue, WarpSize),
+                                LaneId);
+  }
 }
 
 // Reduction within a block on the GPU.
