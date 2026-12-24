@@ -2282,8 +2282,10 @@ void CombinerHelper::applyCombineShlOfExtend(
 
   LLT ExtSrcTy = MRI.getType(ExtSrcReg);
   auto ShiftAmt = Builder.buildConstant(ExtSrcTy, ShiftAmtVal);
-  auto NarrowShift =
-      Builder.buildShl(ExtSrcTy, ExtSrcReg, ShiftAmt, MI.getFlags());
+  // The known leading zeros rule out unsigned overflow, but the shift may
+  // set the sign bit of the narrow result.
+  unsigned Flags = MI.getFlags() & ~MachineInstr::MIFlag::NoSWrap;
+  auto NarrowShift = Builder.buildShl(ExtSrcTy, ExtSrcReg, ShiftAmt, Flags);
   Builder.buildZExt(MI.getOperand(0), NarrowShift);
   MI.eraseFromParent();
 }

@@ -16,7 +16,7 @@ body:             |
     ; GFX6-NEXT: %masklow14:_(s16) = G_CONSTANT i16 16383
     ; GFX6-NEXT: %masked:_(s16) = G_AND %narrow, %masklow14
     ; GFX6-NEXT: [[C:%[0-9]+]]:_(s16) = G_CONSTANT i16 2
-    ; GFX6-NEXT: [[SHL:%[0-9]+]]:_(s16) = G_SHL %masked, [[C]](s16)
+    ; GFX6-NEXT: [[SHL:%[0-9]+]]:_(s16) = nuw G_SHL %masked, [[C]](s16)
     ; GFX6-NEXT: %shl:_(s32) = G_ZEXT [[SHL]](s16)
     ; GFX6-NEXT: $vgpr0 = COPY %shl(s32)
     ;
@@ -28,7 +28,7 @@ body:             |
     ; GFX9-NEXT: %masklow14:_(s16) = G_CONSTANT i16 16383
     ; GFX9-NEXT: %masked:_(s16) = G_AND %narrow, %masklow14
     ; GFX9-NEXT: [[C:%[0-9]+]]:_(s16) = G_CONSTANT i16 2
-    ; GFX9-NEXT: [[SHL:%[0-9]+]]:_(s16) = G_SHL %masked, [[C]](s16)
+    ; GFX9-NEXT: [[SHL:%[0-9]+]]:_(s16) = nuw G_SHL %masked, [[C]](s16)
     ; GFX9-NEXT: %shl:_(s32) = G_ZEXT [[SHL]](s16)
     ; GFX9-NEXT: $vgpr0 = COPY %shl(s32)
     %argument:_(s32) = COPY $vgpr0
@@ -37,7 +37,7 @@ body:             |
     %masked:_(s16) = G_AND %narrow, %masklow14
     %extend:_(s32) = G_ZEXT %masked
     %shiftamt:_(s32) = G_CONSTANT i32 2
-    %shl:_(s32) = G_SHL %extend, %shiftamt
+    %shl:_(s32) = nuw nsw G_SHL %extend, %shiftamt
     $vgpr0 = COPY %shl
 ...
 
