@@ -3414,6 +3414,23 @@ The field indicates how much data is fetched on a cache miss. It is only support
 on GFX13. GFX13 only honors it for load and atomic operations. GFX13 does not
 support a 32-byte fetch size so it treats CFS_32B the same as CFS_64B.
 
+(amdgpu_operand_scopes)=
+
+### '`amdgpu.operand.scopes`' Metadata
+
+AMDGPU kernel argument lowering can record the alias scopes for individual
+pointer arguments of a memory intrinsic. The first metadata operand is the
+intrinsic's ordinary `!alias.scope` list. The remaining operands correspond
+to call arguments in IR order. A null entry supplies no additional information.
+Each non-null entry is a subset of the instruction-wide list and includes
+the scopes that applied to the intrinsic before kernel argument lowering.
+
+When lowering an intrinsic, AMDGPU can use the scope list for the call
+argument that supplies each memory address. A missing operand entry or a
+mismatch with the instruction-wide list leaves the ordinary alias metadata
+in effect. A transformation that changes which memory an argument accesses
+must update or discard the attachment.
+
 (amdgpu_noclobber)=
 
 ### '`amdgpu.noclobber`' Metadata

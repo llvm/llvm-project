@@ -1509,6 +1509,23 @@ static unsigned parseSyncscopeMDArg(const CallBase &CI, unsigned ArgIdx) {
   return CI.getContext().getOrInsertSyncScopeID(Scope);
 }
 
+void SITargetLowering::adjustAAMetadataForOperand(const CallBase &I,
+                                                  unsigned ArgNo,
+                                                  AAMDNodes &AA) const {
+  if (!AA.Scope)
+    return;
+  const MDNode *MD = I.getMetadata("amdgpu.operand.scopes");
+  if (!MD || MD->getNumOperands() != I.arg_size() + 1 ||
+      MD->getOperand(0) != AA.Scope)
+    return;
+  auto *Scopes = dyn_cast_or_null<MDNode>(MD->getOperand(ArgNo + 1));
+  if (Scopes && Scopes->getNumOperands() &&
+      llvm::all_of(Scopes->operands(), [&](const MDOperand &Op) {
+        return llvm::is_contained(AA.Scope->operands(), Op.get());
+      }))
+    AA.Scope = Scopes;
+}
+
 void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
                                           const CallBase &CI,
                                           MachineFunction &MF,
@@ -1922,7 +1939,7 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
     // Entry 0: Load from source (global/flat).
     Info.opc = ISD::INTRINSIC_VOID;
     Info.memVT = EVT::getIntegerVT(CI.getContext(), Width * 8);
-    Info.ptrVal = CI.getArgOperand(0); // Source pointer
+    Info.setPointerOperand(CI, 0); // Source pointer
     Info.offset = cast<ConstantInt>(CI.getArgOperand(3))->getSExtValue();
     Info.flags = Flags | MachineMemOperand::MOLoad;
     Infos.push_back(Info);
@@ -1932,7 +1949,7 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
     // added. Represent that using a wider memory type.
     Info.memVT = EVT::getIntegerVT(CI.getContext(),
                                    Width * 8 * Subtarget->getWavefrontSize());
-    Info.ptrVal = CI.getArgOperand(1); // LDS destination pointer
+    Info.setPointerOperand(CI, 1); // LDS destination pointer
     Info.flags = Flags | MachineMemOperand::MOStore;
     Infos.push_back(Info);
     return;

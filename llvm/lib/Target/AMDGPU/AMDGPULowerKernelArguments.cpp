@@ -25,6 +25,7 @@
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
@@ -132,10 +133,17 @@ static void addAliasScopeMetadata(Function &F, const DataLayout &DL,
     SmallPtrSet<const Value *, 4u> ObjSet;
     SmallVector<Metadata *, 4u> NoAliases;
 
+    const auto *II = dyn_cast<IntrinsicInst>(I);
+    SmallVector<MDNode *, 2> PointerScopes;
     for (const Value *Val : PtrArgs) {
       SmallVector<const Value *, 4u> Objects;
       getUnderlyingObjects(Val, Objects);
       ObjSet.insert_range(Objects);
+      if (II && PtrArgs.size() > 1) {
+        const auto *Arg =
+            Objects.size() == 1 ? dyn_cast<Argument>(Objects.front()) : nullptr;
+        PointerScopes.push_back(Arg ? NewScopes.lookup(Arg) : nullptr);
+      }
     }
 
     bool RequiresNoCaptureBefore = false;
@@ -199,9 +207,23 @@ static void addAliasScopeMetadata(Function &F, const DataLayout &DL,
 
     // Add alias.scope metadata to instruction.
     if (!Scopes.empty()) {
+      MDNode *Common = Inst->getMetadata(LLVMContext::MD_alias_scope);
       MDNode *NewMD =
-          MDNode::concatenate(Inst->getMetadata(LLVMContext::MD_alias_scope),
-                              MDNode::get(F.getContext(), Scopes));
+          MDNode::concatenate(Common, MDNode::get(F.getContext(), Scopes));
+      if (Scopes.size() > 1 &&
+          llvm::any_of(PointerScopes, [](MDNode *S) { return S; })) {
+        SmallVector<Metadata *> Entries = {NewMD};
+        auto NextScope = PointerScopes.begin();
+        for (Value *V : II->args()) {
+          MDNode *Scope = V->getType()->isPointerTy() ? *NextScope++ : nullptr;
+          Entries.push_back(
+              Scope ? MDNode::concatenate(Common,
+                                          MDNode::get(F.getContext(), Scope))
+                    : nullptr);
+        }
+        Inst->setMetadata("amdgpu.operand.scopes",
+                          MDNode::get(F.getContext(), Entries));
+      }
       Inst->setMetadata(LLVMContext::MD_alias_scope, NewMD);
     }
   }
