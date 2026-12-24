@@ -218,3 +218,23 @@ amominu.w.aqrl s6, s5, (s4)
 amomaxu.w.aqrl s5, s4, (s3)
 # CHECK-NEXT: amomaxu.w.aqrl s5, s4, (s3)
 # CHECK-ASM-SAME: # encoding: [0xaf,0xaa,0x49,0xe7], inst: AMOMAXU_W_AQRL(reg:X21, reg:X20, reg:X19[[Y]])
+# CHECK-ASM-EMPTY:
+
+amoswap.y a4, ra, (s0)
+# CHECK-NEXT: amoswap.y a4, ra, (s0)
+# CHECK-ASM-SAME: # encoding: [0x7b,0x37,0x14,0x08], inst: AMOSWAP_Y(reg:X14_Y, reg:X1_Y, reg:X8[[Y]])
+# CHECK-ASM-EMPTY:
+
+amoswap.y.aq a4, ra, 0(s0)
+# CHECK-NEXT: amoswap.y.aq a4, ra, (s0)
+# CHECK-ASM-SAME: # encoding: [0x7b,0x37,0x14,0x0c], inst: AMOSWAP_Y_AQ(reg:X14_Y, reg:X1_Y, reg:X8[[Y]])
+# CHECK-ASM-EMPTY:
+
+amoswap.y.rl a4, ra, (s0)
+# CHECK-NEXT: amoswap.y.rl a4, ra, (s0)
+# CHECK-ASM-SAME: # encoding: [0x7b,0x37,0x14,0x0a], inst: AMOSWAP_Y_RL(reg:X14_Y, reg:X1_Y, reg:X8[[Y]])
+# CHECK-ASM-EMPTY:
+
+amoswap.y.aqrl a4, ra, 0(s0)
+# CHECK-NEXT: amoswap.y.aqrl a4, ra, (s0)
+# CHECK-ASM-SAME: # encoding: [0x7b,0x37,0x14,0x0e], inst: AMOSWAP_Y_AQRL(reg:X14_Y, reg:X1_Y, reg:X8[[Y]])

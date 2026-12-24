@@ -94,6 +94,18 @@ sc.w a0, a1, (zero) // expected-error:15 {{register must be a GPR excluding zero
 // CHECK-ASM-SAME: # encoding: [0x2f,0x25,0xb0,0x00]
 // CHECK-CAP-MODE-DISASM-NEXT: 00b0252f <unknown>
 amoadd.w a0, a1, (zero) // expected-error:19 {{register must be a GPR excluding zero (x0)}}
+// CHECK-NEXT: lr.y a0, (zero)
+// CHECK-ASM-SAME: # encoding: [0x7b,0x35,0x00,0x10]
+// CHECK-CAP-MODE-DISASM-NEXT: 1000357b <unknown>
+lr.y a0, (zero) // expected-error:11 {{register must be a GPR excluding zero (x0)}}
+// CHECK-NEXT: sc.y a0, a1, (zero)
+// CHECK-ASM-SAME: # encoding: [0x7b,0x35,0xb0,0x18]
+// CHECK-CAP-MODE-DISASM-NEXT: 18b0357b <unknown>
+sc.y a0, a1, (zero) // expected-error:15 {{register must be a GPR excluding zero (x0)}}
+// CHECK-NEXT: amoswap.y a0, a1, (zero)
+// CHECK-ASM-SAME: # encoding: [0x7b,0x35,0xb0,0x08]
+// CHECK-CAP-MODE-DISASM-NEXT: 08b0357b <unknown>
+amoswap.y a0, a1, (zero) // expected-error:20 {{register must be a GPR excluding zero (x0)}}
 // CHECK-NEXT: amoadd.b a0, a1, (zero)
 // CHECK-ASM-SAME: # encoding: [0x2f,0x05,0xb0,0x00]
 // CHECK-CAP-MODE-DISASM-NEXT: 00b0052f <unknown>
