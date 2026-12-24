@@ -9862,7 +9862,7 @@ void CIROffloadMerge::ConstructJob(Compilation &C, const JobAction &JA,
                                    const InputInfoList &Inputs,
                                    const llvm::opt::ArgList &TCArgs,
                                    const char *LinkingOutput) const {
-  ArgStringList CmdArgs{"-combine", "-split"};
+  ArgStringList CmdArgs{"-combine", "-opt", "-split"};
   for (const InputInfo &Input : Inputs)
     CmdArgs.push_back(Input.getFilename());
   CmdArgs.push_back("-o");

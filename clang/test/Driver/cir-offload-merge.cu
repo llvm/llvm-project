@@ -11,7 +11,7 @@
 // MERGE-SAME: "-fcuda-is-device"
 // MERGE-SAME: "-target-cpu" "sm_80"
 // MERGE-SAME: "-o" "[[DEV:[^"]+\.cir]]" "-x" "cuda"
-// MERGE:      "{{.*}}cir-offload-merge{{(\.exe)?}}" "-combine" "-split" "[[HOST]]" "[[DEV]]" "-o" "[[PREFIX:[^"]+]]"
+// MERGE:      "{{.*}}cir-offload-merge{{(\.exe)?}}" "-combine" "-opt" "-split" "[[HOST]]" "[[DEV]]" "-o" "[[PREFIX:[^"]+]]"
 // MERGE-NOT:  "-combine"
 // MERGE:      "-cc1" "-triple" "nvptx64-nvidia-cuda"{{.*}} "-S"
 // MERGE-SAME: "-fcuda-is-device"
@@ -40,7 +40,7 @@
 // RUN:   --clangir-offload-merge --offload-arch=sm_80 -nogpuinc -nogpulib \
 // RUN:   -c %s 2>&1 | FileCheck %s --check-prefix=SAVE-TEMPS
 
-// SAVE-TEMPS: "-combine" "-split" "cir-offload-merge-host-x86_64-unknown-linux-gnu.cir" "cir-offload-merge-cuda-nvptx64-nvidia-cuda-sm_80.cir" "-o" "cir-offload-merge-split"
+// SAVE-TEMPS: "-combine" "-opt" "-split" "cir-offload-merge-host-x86_64-unknown-linux-gnu.cir" "cir-offload-merge-cuda-nvptx64-nvidia-cuda-sm_80.cir" "-o" "cir-offload-merge-split"
 // SAVE-TEMPS: "-x" "cir" "cir-offload-merge-split-cuda-nvptx64-nvidia-cuda.cir"
 // SAVE-TEMPS: "-x" "cir" "cir-offload-merge-split-host-x86_64-unknown-linux-gnu.cir"
 
