@@ -306,7 +306,11 @@ def executeBuiltinRm(cmd, cmd_shenv):
                     shutil.rmtree(path, onerror=on_rm_error if force else None)
             else:
                 path = lit.util.get_windows_extended_path(path)
-                if force and not os.access(path, os.W_OK):
+                if (
+                    force
+                    and platform.system() == "Windows"
+                    and not os.access(path, os.W_OK)
+                ):
                     os.chmod(path, stat.S_IMODE(os.stat(path).st_mode) | stat.S_IWRITE)
                 os.remove(path)
         except OSError as err:
