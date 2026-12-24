@@ -1207,13 +1207,38 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::InitialDataTarget &x) {
   return Analyze(x.value());
 }
 
+// An error has normally been reported already for such a named constant.
+static bool HasNamedConstantWithoutValue(const Expr<SomeType> &expr) {
+  for (const Symbol &symbol : CollectSymbols(expr)) {
+    const Symbol &ultimate{symbol.GetUltimate()};
+    if (semantics::IsNamedConstant(ultimate)) {
+      const auto *object{ultimate.detailsIf<semantics::ObjectEntityDetails>()};
+      if (object && !object->init()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 MaybeExpr ExpressionAnalyzer::Analyze(const parser::DataStmtValue &x) {
   if (const auto &repeat{
           std::get<std::optional<parser::DataStmtRepeat>>(x.t)}) {
-    x.repetitions = -1;
-    if (MaybeExpr expr{Analyze(repeat->u)}) {
-      Expr<SomeType> folded{Fold(std::move(*expr))};
-      if (auto value{ToInt64(folded)}) {
+    x.repetitions = -1; // until known; implies that an error was reported
+    // Collect the messages to find out whether one of them already explains
+    // a repeat count without a value.
+    parser::Messages buffer;
+    MaybeExpr expr;
+    {
+      auto restorer{GetContextualMessages().SetMessages(buffer)};
+      expr = Analyze(repeat->u); // also folds
+    }
+    bool hasError{buffer.AnyFatalError()};
+    if (auto *messages{GetContextualMessages().messages()}) {
+      messages->Annex(std::move(buffer));
+    }
+    if (expr) {
+      if (auto value{ToInt64(*expr)}) {
         if (*value >= 0) { // C882
           x.repetitions = *value;
         } else {
@@ -1221,6 +1246,12 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::DataStmtValue &x) {
               "Repeat count (%jd) for data value must not be negative"_err_en_US,
               *value);
         }
+      } else if (!hasError &&
+          !(context_.AnyFatalError() && HasNamedConstantWithoutValue(*expr))) {
+        parser::CharBlock source{FindSourceLocation(repeat)};
+        Say(source,
+            "DATA statement repeat count '%s' cannot be computed as a constant value"_err_en_US,
+            source);
       }
     }
   }
@@ -6675,9 +6706,14 @@ bool ExprChecker::Pre(const parser::DataImpliedDo &ido) {
       kind = dynamicType->kind();
     }
   }
-  exprAnalyzer_.AddImpliedDo(name.source, kind);
-  parser::Walk(std::get<std::list<parser::DataIDoObject>>(ido.t), *this);
-  exprAnalyzer_.RemoveImpliedDo(name.source);
+  if (exprAnalyzer_.AddImpliedDo(name.source, kind)) {
+    parser::Walk(std::get<std::list<parser::DataIDoObject>>(ido.t), *this);
+    exprAnalyzer_.RemoveImpliedDo(name.source);
+  } else { // F2023 19.4 p2
+    exprAnalyzer_.SayAt(name,
+        "Implied DO index '%s' is active in a surrounding implied DO loop and may not have the same name"_err_en_US,
+        name.source);
+  }
   return false;
 }
 

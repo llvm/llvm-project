@@ -1,8 +1,10 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1 -funsigned -Wno-folding-exception
 ! RUN: not %flang_fc1 -funsigned -Wno-folding-exception %s 2>&1 | FileCheck %s
-! A DATA statement object, or a bound or step of a DATA implied DO, that
-! depends on a constant expression without a computable value must be diagnosed.
-! The DATA statement set used to be dropped silently, or the step taken as 1.
+! A DATA statement object, a bound or step of a DATA implied DO, or a repeat
+! count that depends on a constant expression without a computable value must be
+! diagnosed.  The DATA statement set used to be dropped silently, or the step
+! taken as 1.  Every other error that ends the processing of a DATA statement
+! set must be reported, too.
 !
 ! These tests need an expression that is accepted as a constant expression but
 ! has no value when the DATA statement is processed:
@@ -81,4 +83,70 @@ subroutine s9
   integer :: a(0:int(1u/0u)), h
   !ERROR: DATA statement designator 'a(0)' cannot be computed as a constant value
   data a(0), h / 1, 2 /
+end subroutine
+subroutine s10
+  ! A repeat count, also when it has no corresponding object
+  integer, parameter :: q(1) = [2]
+  integer :: a(1), b(2), h, i
+  !ERROR: DATA statement repeat count 'q(int(1u/0u))' cannot be computed as a constant value
+  data (a(i), i = 1, 2), h / q(int(1u/0u))*3, 7 /
+  !ERROR: DATA statement repeat count 'q(int(1u/0u))' cannot be computed as a constant value
+  data b / 2*1, q(int(1u/0u))*3 /
+end subroutine
+subroutine s11
+  ! A repeat count in a DATA-like initializer of a variable or component
+  integer, parameter :: q(1) = [2]
+  !ERROR: DATA statement repeat count 'q(int(1u/0u))' cannot be computed as a constant value
+  integer :: a(2) / q(int(1u/0u))*3 /
+  type t
+    !ERROR: DATA statement repeat count 'q(int(1u/0u))' cannot be computed as a constant value
+    integer :: n(2) / q(int(1u/0u))*3 /
+  end type
+end subroutine
+subroutine s12
+  ! Only one error for each repeat count that is already in error
+  !ERROR: Must be a constant value
+  integer, parameter :: k = 1/0
+  integer, parameter :: q(1) = [2]
+  integer :: a(3), b(3)
+  data a / k*3 /
+  !CHECK-NOT: error: Subscript value
+  !CHECK: data-unfoldable.f90:[[@LINE+3]]:12: error: Subscript value (2) is out of range
+  !CHECK-NOT: error: Subscript value
+  !ERROR: Subscript value (2) is out of range on dimension 1 in reference to a constant array value
+  data b / q(2)*3 /
+end subroutine
+subroutine s13
+  ! Substring bounds that turn out to be out of range in an implied DO
+  character(4) :: c(1), d(2), e(1), f(3)
+  integer :: h, i
+  !ERROR: Substring must begin at 1 or later, not 0
+  data (c(i)(i-1:2), i = 1, 2), h / 'ab', 'cd', 7 /
+  !ERROR: Substring must end at 4 or earlier, not 5
+  data (d(i)(i:i+3), i = 1, 2) / 'abcd', 'efgh' /
+  !ERROR: Substring must end at 4 or earlier, not 5
+  data (e(i)(1/(i-1):i+4), i = 1, 1) / 'ab' /
+  data (f(i)(i:4), i = 1, 3) / 'abcd', 'bcd', 'cd' / ! ok
+end subroutine
+subroutine s14
+  ! Nested implied DO loops may not use the same variable (F2023 19.4 p2)
+  integer :: a(2), b(2), c(2), d(2), h, i, j
+  !ERROR: Implied DO index 'i' is active in a surrounding implied DO loop and may not have the same name
+  data ((a(i), i = 1, 2, i-1), b(i), i = 2, 1, -1), h / 6*1, 7 /
+  !ERROR: Implied DO index 'i' is active in a surrounding implied DO loop and may not have the same name
+  data ((c(i), i = 1, 2), i = 1, 0), d(1) / 7 /
+  data ((c(i), i = 1, 2), (d(i), i = 2, 2), j = 1, 1) / 1, 2, 4 / ! ok
+end subroutine
+subroutine s15
+  ! The character length has no value
+  character(int(1u/0u)) :: c
+  integer :: h
+  !ERROR: DATA statement designator 'c(1:1)' cannot be computed as a constant value
+  data c(1:1), h / 'a', 7 /
+end subroutine
+subroutine s16
+  ! An out-of-range subscript is reported once, for the first iteration
+  integer :: a(1), i
+  !ERROR: DATA statement designator 'a(2_8)' is out of range
+  data (a(i), i = 1, 4) / 4*1 /
 end subroutine
