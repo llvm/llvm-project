@@ -45,6 +45,7 @@ add_llvm_unittest(SupportTests
   ExtensibleRTTITest.cpp
   FileCollectorTest.cpp
   FileOutputBufferTest.cpp
+  FileUtilitiesTest.cpp
   Format.cpp
   FormatVariadicTest.cpp
   FSUniqueIDTest.cpp
