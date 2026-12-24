@@ -36,6 +36,8 @@
 #include "X86.h"
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -49,6 +51,8 @@
 #include "llvm/IR/Function.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCInstrDesc.h"
+#include <algorithm>
+#include <tuple>
 
 using namespace llvm;
 
@@ -331,41 +335,95 @@ static bool isRelevantAddressingMode(MachineInstr *MI) {
 static SmallVector<MachineInstr *, 2>
 findPotentialBlockers(MachineInstr *LoadInst, unsigned InspectionLimit) {
   SmallVector<MachineInstr *, 2> PotentialBlockers;
-  unsigned BlockCount = 0;
+  if (InspectionLimit == 0)
+    return PotentialBlockers;
+
+  unsigned Remaining = InspectionLimit;
   for (auto PBInst = std::next(MachineBasicBlock::reverse_iterator(LoadInst)),
             E = LoadInst->getParent()->rend();
        PBInst != E; ++PBInst) {
-    if (PBInst->isMetaInstruction())
+    if (PBInst->isMetaInstruction() || PBInst->isPHI())
       continue;
-    BlockCount++;
-    if (BlockCount >= InspectionLimit)
-      break;
     MachineInstr &MI = *PBInst;
-    if (MI.getDesc().isCall())
+    if (MI.isCall())
       return PotentialBlockers;
     PotentialBlockers.push_back(&MI);
+    if (--Remaining == 0)
+      return PotentialBlockers;
   }
-  // If we didn't get to the instructions limit try predecessing blocks.
-  // Ideally we should traverse the predecessor blocks in depth with some
-  // coloring algorithm, but for now let's just look at the first order
-  // predecessors.
-  if (BlockCount < InspectionLimit) {
-    MachineBasicBlock *MBB = LoadInst->getParent();
-    int LimitLeft = InspectionLimit - BlockCount;
+
+  // If we didn't reach the inspection limit, traverse predecessor blocks
+  // transitively using a max-remaining-budget-first search so shorter paths
+  // always explore shared ancestors with the largest budget while scanning
+  // each block at most once.
+  static constexpr unsigned MaxVisitedBlocks = 64;
+
+  struct WorkItem {
+    unsigned Budget;
+    unsigned Seq;
+    MachineBasicBlock *MBB;
+
+    // Max-heap order: pop larger remaining Budget first, and break ties in
+    // deterministic FIFO order (smaller Seq first).
+    bool operator<(const WorkItem &RHS) const {
+      return std::tie(Budget, RHS.Seq) < std::tie(RHS.Budget, Seq);
+    }
+  };
+
+  SmallVector<WorkItem, 16> Worklist;
+  SmallDenseMap<MachineBasicBlock *, unsigned, 16> BestBudget;
+  SmallPtrSet<MachineBasicBlock *, 16> Scanned;
+  unsigned NextSeq = 0;
+
+  auto EnqueuePreds = [&](MachineBasicBlock *MBB, unsigned Budget) {
+    if (Budget == 0)
+      return;
     for (MachineBasicBlock *PMBB : MBB->predecessors()) {
-      int PredCount = 0;
-      for (MachineInstr &PBInst : llvm::reverse(*PMBB)) {
-        if (PBInst.isMetaInstruction())
-          continue;
-        PredCount++;
-        if (PredCount >= LimitLeft)
-          break;
-        if (PBInst.getDesc().isCall())
-          break;
-        PotentialBlockers.push_back(&PBInst);
+      if (Scanned.contains(PMBB))
+        continue;
+      unsigned &Best = BestBudget[PMBB];
+      if (Budget <= Best)
+        continue;
+      Best = Budget;
+      Worklist.push_back({Budget, NextSeq++, PMBB});
+      std::push_heap(Worklist.begin(), Worklist.end());
+    }
+  };
+
+  EnqueuePreds(LoadInst->getParent(), Remaining);
+
+  while (!Worklist.empty() && Scanned.size() < MaxVisitedBlocks) {
+    std::pop_heap(Worklist.begin(), Worklist.end());
+    WorkItem Cur = Worklist.pop_back_val();
+    if (!Scanned.insert(Cur.MBB).second)
+      continue;
+
+    unsigned Budget = Cur.Budget;
+    bool HitBarrier = false;
+    for (MachineInstr &PBInst : llvm::reverse(*Cur.MBB)) {
+      if (&PBInst == LoadInst) {
+        // Reached LoadInst via a loop backedge; instructions above it were
+        // already inspected with the full budget.
+        HitBarrier = true;
+        break;
+      }
+      if (PBInst.isMetaInstruction() || PBInst.isPHI())
+        continue;
+      if (PBInst.isCall()) {
+        HitBarrier = true;
+        break;
+      }
+      PotentialBlockers.push_back(&PBInst);
+      if (--Budget == 0) {
+        HitBarrier = true;
+        break;
       }
     }
+
+    if (!HitBarrier)
+      EnqueuePreds(Cur.MBB, Budget);
   }
+
   return PotentialBlockers;
 }
 
