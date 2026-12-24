@@ -5061,3 +5061,120 @@ func.func @select_uniform_unselected_poison_vector(%p: i1, %a: vector<4xi32>) ->
   %x = arith.select %m, %a, %bad : vector<4xi1>, vector<4xi32>
   return %x : vector<4xi32>
 }
+
+// -----
+
+// Reduction predicates refine only the uniform path; mixed masks and outside
+// uses retain the elementwise select.
+// CHECK-LABEL: func.func @select_reduction_uniform_paths(
+// CHECK-SAME: %[[M:[^:]+]]: vector<4xi1>, %[[A:[^:]+]]: vector<4xi32>, %[[B:[^:]+]]: vector<4xi32>
+// CHECK: %[[X:.*]] = arith.select %[[M]], %[[A]], %[[B]]
+// CHECK: %[[Y:.*]] = arith.select %{{.*}}, %[[A]], %[[B]]
+// CHECK: scf.if
+// CHECK: func.call @consume(%[[A]])
+// CHECK-NEXT: func.call @consume(%[[Y]])
+// CHECK: } else {
+// CHECK: func.call @consume(%[[X]])
+// CHECK: scf.if
+// CHECK: func.call @consume(%[[X]])
+// CHECK: } else {
+// CHECK: func.call @consume(%[[B]])
+// CHECK: return %[[X]] : vector<4xi32>
+func.func @select_reduction_uniform_paths(%m: vector<4xi1>, %a: vector<4xi32>, %b: vector<4xi32>, %other: vector<4xi1>) -> vector<4xi32> {
+  %x = arith.select %m, %a, %b : vector<4xi1>, vector<4xi32>
+  %y = arith.select %other, %a, %b : vector<4xi1>, vector<4xi32>
+  %and = vector.reduction <and>, %m : vector<4xi1> into i1
+  scf.if %and {
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+    func.call @consume(%y) : (vector<4xi32>) -> ()
+  } else {
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+  }
+  %or = vector.reduction <or>, %m : vector<4xi1> into i1
+  scf.if %or {
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+  } else {
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+  }
+  return %x : vector<4xi32>
+}
+func.func private @consume(vector<4xi32>)
+
+// -----
+
+// CHECK-LABEL: func.func @select_reduction_in_loop(
+// CHECK-SAME: %[[M:[^:]+]]: vector<4xi1>, %[[A:[^:]+]]: vector<4xi32>, %[[B:[^:]+]]: vector<4xi32>
+// CHECK: %[[X:.*]] = arith.select %[[M]], %[[A]], %[[B]]
+// CHECK: scf.if
+// CHECK: scf.for
+// CHECK: func.call @consume(%[[A]])
+// CHECK: return %[[X]] : vector<4xi32>
+func.func @select_reduction_in_loop(%m: vector<4xi1>, %a: vector<4xi32>, %b: vector<4xi32>, %n: index) -> vector<4xi32> {
+  %x = arith.select %m, %a, %b : vector<4xi1>, vector<4xi32>
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %and = vector.reduction <and>, %m : vector<4xi1> into i1
+  scf.if %and {
+    scf.for %i = %c0 to %n step %c1 {
+      func.call @consume(%x) : (vector<4xi32>) -> ()
+    }
+  }
+  return %x : vector<4xi32>
+}
+func.func private @consume(vector<4xi32>)
+
+// -----
+
+// CHECK-LABEL: func.func @negative_select_reduction_with_accumulator(
+// CHECK-SAME: %[[M:[^:]+]]: vector<4xi1>, %[[A:[^:]+]]: vector<4xi32>, %[[B:[^:]+]]: vector<4xi32>
+// CHECK: %[[X:.*]] = arith.select %[[M]], %[[A]], %[[B]]
+// CHECK: scf.if
+// CHECK: func.call @consume(%[[X]])
+// CHECK: return %[[X]] : vector<4xi32>
+func.func @negative_select_reduction_with_accumulator(%m: vector<4xi1>, %a: vector<4xi32>, %b: vector<4xi32>, %acc: i1) -> vector<4xi32> {
+  %x = arith.select %m, %a, %b : vector<4xi1>, vector<4xi32>
+  %and = vector.reduction <and>, %m, %acc : vector<4xi1> into i1
+  scf.if %and {
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+  }
+  return %x : vector<4xi32>
+}
+func.func private @consume(vector<4xi32>)
+
+// -----
+
+// CHECK-LABEL: func.func @negative_select_reduction_masked(
+// CHECK-SAME: %[[M:[^:]+]]: vector<4xi1>, %[[A:[^:]+]]: vector<4xi32>, %[[B:[^:]+]]: vector<4xi32>
+// CHECK: %[[X:.*]] = arith.select %[[M]], %[[A]], %[[B]]
+// CHECK: scf.if
+// CHECK: func.call @consume(%[[X]])
+// CHECK: return %[[X]] : vector<4xi32>
+func.func @negative_select_reduction_masked(%m: vector<4xi1>, %a: vector<4xi32>, %b: vector<4xi32>, %other: vector<4xi1>) -> vector<4xi32> {
+  %x = arith.select %m, %a, %b : vector<4xi1>, vector<4xi32>
+  %and = vector.mask %other { vector.reduction <and>, %m : vector<4xi1> into i1 } : vector<4xi1> -> i1
+  scf.if %and {
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+  }
+  return %x : vector<4xi32>
+}
+func.func private @consume(vector<4xi32>)
+
+// -----
+
+// CHECK-LABEL: func.func @negative_select_reduction_while_backedge(
+// CHECK-SAME: %[[M:[^:]+]]: vector<4xi1>, %[[A:[^:]+]]: vector<4xi32>, %[[B:[^:]+]]: vector<4xi32>
+// CHECK: %[[X:.*]] = arith.select %[[M]], %[[A]], %[[B]]
+// CHECK: func.call @consume(%[[X]])
+func.func @negative_select_reduction_while_backedge(%m: vector<4xi1>, %a: vector<4xi32>, %b: vector<4xi32>, %next: i1) {
+  %r = vector.reduction <and>, %m : vector<4xi1> into i1
+  %x = arith.select %m, %a, %b : vector<4xi1>, vector<4xi32>
+  %result = scf.while (%arg = %r) : (i1) -> i1 {
+    scf.condition(%arg) %arg : i1
+  } do {
+  ^bb0(%arg: i1):
+    func.call @consume(%x) : (vector<4xi32>) -> ()
+    scf.yield %next : i1
+  }
+  return
+}
+func.func private @consume(vector<4xi32>)
