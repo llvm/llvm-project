@@ -9253,6 +9253,27 @@ ScalarEvolution::computeExitLimitFromCondFromBinOp(ExitLimitCacheTy &Cache,
                    {ArrayRef(EL0.Predicates), ArrayRef(EL1.Predicates)});
 }
 
+/// If \p End is a min (max if \p CountDown) matching \p IsSigned, return the
+/// smallest constant distance C from \p Start to one of its operands in the
+/// counting direction. End - Start (Start - End if \p CountDown) is at most C,
+/// unless End is behind Start.
+static std::optional<APInt>
+getDistanceToMinMaxBound(ScalarEvolution &SE, const SCEV *Start,
+                         const SCEV *End, bool IsSigned, bool CountDown) {
+  SCEVTypes Kind = IsSigned ? scSMinExpr : scUMinExpr;
+  if (End->getSCEVType() != (CountDown ? SCEVMinMaxExpr::negate(Kind) : Kind))
+    return std::nullopt;
+  std::optional<APInt> MinDistance;
+  for (const SCEV *Op : End->operands()) {
+    std::optional<APInt> C = CountDown
+                                 ? SE.computeConstantDifference(Start, Op)
+                                 : SE.computeConstantDifference(Op, Start);
+    if (C)
+      MinDistance = MinDistance ? APIntOps::umin(*MinDistance, *C) : *C;
+  }
+  return MinDistance;
+}
+
 ScalarEvolution::ExitLimit ScalarEvolution::computeExitLimitFromICmp(
     const Loop *L, ICmpInst *ExitCond, bool ExitIfTrue, bool ControlsOnlyExit,
     bool AllowPredicates) {
@@ -13403,6 +13424,10 @@ ScalarEvolution::computeMaxBECountForLT(const SCEV *Start, const SCEV *Stride,
   const SCEV *DeltaExpr =
       Invert ? getMinusSCEV(Start, End) : getMinusSCEV(End, Start);
   Delta = APIntOps::umin(Delta, getUnsignedRangeMax(DeltaExpr));
+
+  if (std::optional<APInt> C =
+          getDistanceToMinMaxBound(*this, Start, End, IsSigned, Invert))
+    Delta = APIntOps::umin(Delta, *C);
 
   return getUDivCeilSCEV(getConstant(Delta), getConstant(StrideForMaxBECount));
 }
