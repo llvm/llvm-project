@@ -247,6 +247,18 @@ Sema::createLambdaClosureType(SourceRange IntroducerRange, TypeSourceInfo *Info,
                               LambdaCaptureDefault CaptureDefault) {
   DeclContext *DC = CurContext->getEnclosingNonExpansionStatementContext();
 
+  if (FunctionScopes.size() >= 2) {
+    auto *EnclosingLSI = dyn_cast<sema::LambdaScopeInfo>(
+        FunctionScopes[FunctionScopes.size() - 2]);
+    if (EnclosingLSI && EnclosingLSI->CallOperator == DC &&
+        EnclosingLSI->BeforeCompoundStatement) {
+      if (DC->isDependentContext() &&
+          LambdaDependencyKind == CXXRecordDecl::LDK_Unknown)
+        LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
+      DC = EnclosingLSI->Lambda->getDeclContext();
+    }
+  }
+
   bool IsGenericLambda =
       Info && getGenericLambdaTemplateParameterList(getCurLambda(), *this);
   // Start constructing the lambda class.
