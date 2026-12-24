@@ -7086,23 +7086,26 @@ struct AAPrivatizablePtrArgument final : public AAPrivatizablePtrImpl {
     IRBuilder<NoFolder> IRB(IP);
     const DataLayout &DL = F.getDataLayout();
 
+    auto StoreField = [&](unsigned u, uint64_t Offset, Type *Ty) {
+      Value *Ptr = constructPointer(&Base, Offset, IRB);
+      IRB.CreateAlignedStore(
+          F.getArg(ArgNo + u), Ptr,
+          std::min(DL.getABITypeAlign(Ty), getKnownAlignment(Ptr, DL)));
+    };
+
     // Traverse the type, build GEPs and stores.
     if (auto *PrivStructType = dyn_cast<StructType>(PrivType)) {
       const StructLayout *PrivStructLayout = DL.getStructLayout(PrivStructType);
-      for (unsigned u = 0, e = PrivStructType->getNumElements(); u < e; u++) {
-        Value *Ptr =
-            constructPointer(&Base, PrivStructLayout->getElementOffset(u), IRB);
-        new StoreInst(F.getArg(ArgNo + u), Ptr, IP);
-      }
+      for (unsigned u = 0, e = PrivStructType->getNumElements(); u < e; u++)
+        StoreField(u, PrivStructLayout->getElementOffset(u),
+                   PrivStructType->getElementType(u));
     } else if (auto *PrivArrayType = dyn_cast<ArrayType>(PrivType)) {
       Type *PointeeTy = PrivArrayType->getElementType();
       uint64_t PointeeTySize = DL.getTypeStoreSize(PointeeTy);
-      for (unsigned u = 0, e = PrivArrayType->getNumElements(); u < e; u++) {
-        Value *Ptr = constructPointer(&Base, u * PointeeTySize, IRB);
-        new StoreInst(F.getArg(ArgNo + u), Ptr, IP);
-      }
+      for (unsigned u = 0, e = PrivArrayType->getNumElements(); u < e; u++)
+        StoreField(u, u * PointeeTySize, PointeeTy);
     } else {
-      new StoreInst(F.getArg(ArgNo), &Base, IP);
+      StoreField(0, 0, PrivType);
     }
   }
 
