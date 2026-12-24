@@ -1047,13 +1047,36 @@ public:
   ///       }
   ///     }
   ///
-  /// Virtual shares DivMod's type and trip-count limits. Intervening code stays
-  /// at its level, once per range touching that row; empty ranges skip it.
-  /// Two loops and direct body-to-preheader/after-to-latch edges
-  /// are required. Controls must retain form and be unobserved after the nest.
-  /// Only host static worksharing without chunk or ordered is supported.
-  /// SIMD, transforms of the result and logical body/IV access are unsupported.
-  /// MLIR falls back to DivMod; API callers must choose a supported mapping.
+  /// Virtual shares DivMod's type and trip-count limits.
+  /// Intervening code stays at its level, once per enclosing iteration touched
+  /// by the range. Empty ranges skip it.
+  ///
+  /// Virtual supports loop nests subject to these restrictions.
+  ///
+  ///  * A child's preheader is the parent body's sole successor and has only
+  ///    that predecessor. The child's after block has one outgoing edge, the
+  ///    sole entry to its parent's latch, and cannot end in \c indirectbr.
+  ///
+  ///  * Each exit has one incoming edge from its condition and branches
+  ///    unconditionally to its after block. Enclosing loops' exits contain
+  ///    only that branch and debug information.
+  ///
+  ///  * Virtual can skip intermediate headers and conditions at range end.
+  ///    These blocks and enclosing latches allow only canonical controls and
+  ///    debug information. The outer header and condition must have no side
+  ///    effects.
+  ///
+  ///  * Keep loop controls canonical and unobserved after the nest. Empty
+  ///    ranges skip the outer header and condition. Callers must ensure
+  ///    that the outer after block does not use values from either block.
+  ///    Intermediate after blocks may read active enclosing IVs. They cannot
+  ///    read their own loop's IV or bound test. The innermost after block may
+  ///    see an IV below the trip count.
+  ///
+  ///  * Host static worksharing only, without chunk or ordered. SIMD, result
+  ///    transformations and logical body/IV access are unsupported.
+  ///
+  /// An unsupported Virtual CFG causes a fatal error before changing IR.
   ///
   /// \param DL        Debug location for instructions added for collapsing,
   ///                  such as instructions to compute/derive the input loop's
@@ -1217,18 +1240,18 @@ private:
   /// Attach unroll metadata only to supported logical iteration loops.
   void addUnrollMetadata(CanonicalLoopInfo *Loop,
                          ArrayRef<Metadata *> Properties);
-  /// Input loop blocks, induction variables, and inner comparison used to
-  /// build the Virtual row executor. Collected before modifying the CFG.
+  /// Original loop controls used by the Virtual row executor.
   struct VirtualRowPlan;
-  /// Collect the input loop blocks, induction variables, and inner comparison.
-  /// Require direct nesting; reject an indirectbr terminator in the innermost
-  /// after block. Report a fatal error before changing IR.
+  /// Validate and collect the loop controls without changing IR.
   VirtualRowPlan planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops);
+  /// Validate the nest before generating Virtual collapse IR.
+  CanonicalLoopInfo *collapseVirtualLoops(DebugLoc DL,
+                                          ArrayRef<CanonicalLoopInfo *> Loops,
+                                          InsertPointTy ComputeIP);
   /// Generate IR for Count logical iterations starting at Begin, keeping the
   /// original loops. Decode Begin once in Entry, limit the final inner-loop
   /// execution, and exit the nest when the assigned range is complete.
-  void createVirtualRowExecutor(CanonicalLoopInfo *Result,
-                                const VirtualRowPlan &Plan,
+  void createVirtualRowExecutor(const VirtualRowPlan &Plan,
                                 ArrayRef<Value *> TripCounts, Value *Begin,
                                 Value *Count, BasicBlock *Entry);
   /// Create a Virtual CanonicalLoopInfo using the outer loop's control blocks.

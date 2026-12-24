@@ -1377,15 +1377,16 @@ llvm.func @collapse_wsloop(
     // CHECK: icmp slt i32 %[[LB2]], 0
     // CHECK-COUNT-4: select
     // CHECK: %[[TRIPCOUNT2:.*]] = select
-    // CHECK: %[[PROD:.*]] = mul nuw i32 %[[TRIPCOUNT0]], %[[TRIPCOUNT1]]
-    // CHECK: %[[TOTAL:.*]] = mul nuw i32 %[[PROD]], %[[TRIPCOUNT2]]
-    // CHECK: br label %[[COLLAPSED_PREHEADER:.*]]
-    //
-    // CHECK: [[COLLAPSED_PREHEADER]]:
+    // CHECK: %[[COUNT0:.*]] = freeze i32 %[[TRIPCOUNT0]]
+    // CHECK: %[[COUNT1:.*]] = freeze i32 %[[TRIPCOUNT1]]
+    // CHECK: %[[COUNT2:.*]] = freeze i32 %[[TRIPCOUNT2]]
+    // CHECK: %[[PROD:.*]] = mul i32 %[[COUNT0]], %[[COUNT1]]
+    // CHECK: %[[TOTAL:.*]] = mul nuw i32 %[[PROD]], %[[COUNT2]]
     // CHECK: store i32 0, ptr
     // CHECK: %[[TOTAL_SUB_1:.*]] = sub i32 %[[TOTAL]], 1
     // CHECK: store i32 %[[TOTAL_SUB_1]], ptr
     // CHECK: call void @__kmpc_for_static_init_4u
+    // CHECK: omp_collapsed.decode:
     omp.wsloop {
       omp.loop_nest (%arg0, %arg1, %arg2) : i32 = (%0, %1, %2) to (%3, %4, %5) step (%6, %7, %8) collapse(3) {
         %31 = llvm.load %20 : !llvm.ptr -> i32
