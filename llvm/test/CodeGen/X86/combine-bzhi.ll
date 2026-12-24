@@ -103,3 +103,33 @@ define i64 @test_bzhi64_zext_index_known_bits(i64 %a, i8 %b) nounwind readnone {
   %2 = tail call i64 @llvm.x86.bmi.bzhi.64(i64 %a, i64 %1)
   ret i64 %2
 }
+
+define i32 @bzhi32_masked_shift_amount(i32 %x, ptr %p, ptr %q, ptr %out) {
+; CHECK-LABEL: bzhi32_masked_shift_amount:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movslq %edi, %rax
+; CHECK-NEXT:    imulq $-1840700269, %rax, %rdi # imm = 0x92492493
+; CHECK-NEXT:    shrq $32, %rdi
+; CHECK-NEXT:    addl %eax, %edi
+; CHECK-NEXT:    movl %edi, %r8d
+; CHECK-NEXT:    shrl $31, %r8d
+; CHECK-NEXT:    sarl $2, %edi
+; CHECK-NEXT:    addl %r8d, %edi
+; CHECK-NEXT:    imull (%rsi), %edi
+; CHECK-NEXT:    movl (%rdx), %edx
+; CHECK-NEXT:    movl %edi, (%rcx)
+; CHECK-NEXT:    andl $31, %edx
+; CHECK-NEXT:    movl $32, %ecx
+; CHECK-NEXT:    subl %edx, %ecx
+; CHECK-NEXT:    bzhil %ecx, %eax, %eax
+; CHECK-NEXT:    retq
+  %a = load i32, ptr %p
+  %b = load volatile i32, ptr %q
+  %div = sdiv i32 %x, 7
+  %mul = mul i32 %a, %div
+  store i32 %mul, ptr %out
+  %amount = and i32 %b, 31
+  %shl = shl i32 %x, %amount
+  %lshr = lshr i32 %shl, %amount
+  ret i32 %lshr
+}

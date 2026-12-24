@@ -4453,9 +4453,9 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
   insertDAGNode(*CurDAG, SDValue(Node, 0), NBits);
 
   if (Imm) {
-    NBits =
-        CurDAG->getNode(ISD::AND, DL, MVT::i32, NBits,
-                        CurDAG->getConstant(Imm->getZExtValue(), DL, MVT::i32));
+    SDValue Mask = CurDAG->getConstant(Imm->getZExtValue(), DL, MVT::i32);
+    insertDAGNode(*CurDAG, SDValue(Node, 0), Mask);
+    NBits = CurDAG->getNode(ISD::AND, DL, MVT::i32, NBits, Mask);
     insertDAGNode(*CurDAG, SDValue(Node, 0), NBits);
   }
 
