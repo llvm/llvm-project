@@ -2086,32 +2086,6 @@ static unsigned countFreeRegs(ArrayRef<MCPhysReg> Order,
   });
 }
 
-/// Return how many registers of \p Order \p PhysReg overlaps.
-static unsigned countOverlappedRegs(MCPhysReg PhysReg,
-                                    ArrayRef<MCPhysReg> Order,
-                                    const TargetRegisterInfo &TRI) {
-  return count_if(
-      Order, [&](MCPhysReg Other) { return TRI.regsOverlap(PhysReg, Other); });
-}
-
-/// Return how many registers of \p RC, whose allocation order is \p Order, a
-/// register of \p OtherRC can take: one if either class contains the other,
-/// and otherwise as many as any register of OtherRC overlaps.
-static unsigned getOverlapWeight(const TargetRegisterClass &RC,
-                                 ArrayRef<MCPhysReg> Order,
-                                 const TargetRegisterClass &OtherRC,
-                                 const RegisterClassInfo &RCI,
-                                 const TargetRegisterInfo &TRI) {
-  if (RC.hasSubClassEq(&OtherRC) || OtherRC.hasSubClassEq(&RC))
-    return 1;
-
-  unsigned Max = 0;
-  for (MCPhysReg PhysReg : RCI.getOrder(&OtherRC))
-    Max = std::max(Max, countOverlappedRegs(PhysReg, Order, TRI));
-
-  return Max;
-}
-
 /// Return the fewest registers of \p Order that a register of \p OtherRC can
 /// take, e.g. none for i686's GR16 against GR8, since DI has no byte register.
 static unsigned getMinOverlapWeight(ArrayRef<MCPhysReg> Order,
@@ -2124,7 +2098,7 @@ static unsigned getMinOverlapWeight(ArrayRef<MCPhysReg> Order,
 
   unsigned Min = std::numeric_limits<unsigned>::max();
   for (MCPhysReg PhysReg : OtherOrder)
-    Min = std::min(Min, countOverlappedRegs(PhysReg, Order, TRI));
+    Min = std::min(Min, TRI.getNumOverlappingRegs(PhysReg, Order));
 
   return Min;
 }
@@ -2182,8 +2156,9 @@ static bool foldUntilFit(MutableArrayRef<AsmOperandReg> Regs,
     // How many registers of RC one register of each AsmOperandReg takes.
     SmallVector<unsigned, 8> Weight;
     for (const AsmOperandReg &R : Regs)
-      Weight.push_back(Fewest ? getMinOverlapWeight(Order, *R.RC, RCI, TRI)
-                              : getOverlapWeight(*RC, Order, *R.RC, RCI, TRI));
+      Weight.push_back(
+          Fewest ? getMinOverlapWeight(Order, *R.RC, RCI, TRI)
+                 : TRI.getOverlapWeight(*RC, Order, *R.RC, RCI.getOrder(R.RC)));
 
     while (true) {
       auto [DefsNeeded, UsesNeeded] = countNeededRegs(Regs, Weight);
