@@ -420,6 +420,9 @@ private:
   /// yet.
   llvm::DenseMap<StringRef, GlobalDecl> DeferredDecls;
 
+  /// Mangled definitions seen so far to diagnose duplicates.
+  llvm::DenseMap<StringRef, GlobalDecl> ClaimedDefinitions;
+
   llvm::StringSet<llvm::BumpPtrAllocator> DeferredResolversToEmit;
 
   /// This is a list of deferred decls which we have seen that *are* actually
@@ -485,6 +488,10 @@ private:
   /// definitions were emitted into a previous PTU's module. Carried forward
   /// by moveLazyEmissionStates() so later PTUs skip re-defining them.
   llvm::SmallPtrSet<const CXXRecordDecl *, 8> EmittedVTables;
+
+  /// In incremental compilation, the vtable classes emitted into this module.
+  /// clear() forgets them if the module is dropped.
+  llvm::SmallVector<const CXXRecordDecl *, 4> EmittedVTablesInModule;
 
   /// A queue of (optional) vtables that may be emitted opportunistically.
   std::vector<const CXXRecordDecl *> OpportunisticVTables;
@@ -745,6 +752,10 @@ public:
   ~CodeGenModule();
 
   void clear();
+
+  /// Forget the deferred decls, vtables and manglings for which \p Pred is
+  /// true.
+  void forgetDecls(llvm::function_ref<bool(const Decl *)> Pred);
 
   /// Finalize LLVM code generation.
   void Release();
