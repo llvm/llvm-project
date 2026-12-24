@@ -92,6 +92,21 @@ directory structure will be created. Additionally, the following special
   may require more extensive changes: please get involved if you are interested
   in porting this feature.
 
+- "%s" expands out to nothing, but enables serial console output: instead of
+  writing a raw profile file, the runtime emits the raw profile, split into
+  text lines in the format described in {ref}`serial-console-output`, over the
+  serial console (`stderr`) when the program exits. The expanded filename
+  pattern is embedded in the output as the profile name. It can also be
+  combined with "%c", which makes the output continuous (see
+  {ref}`continuous-serial-console-output`).
+
+- "%d" expands out to nothing. It takes effect only together with "%c" and
+  "%s", where it selects the delayed variant of continuous serial console
+  output (see {ref}`continuous-serial-console-output`): the initial snapshot,
+  i.e. the first complete copy of the raw profile, is written to the console
+  before the program starts, instead of concurrently with it. In any other
+  combination "%d" is ignored with a warning.
+
 ```console
 # Step 2: Run the program.
 % LLVM_PROFILE_FILE="foo.profraw" ./foo
@@ -399,6 +414,420 @@ process's in-memory counters:
   counters and bitmaps. **The caller is expected to have verified compatibility
   beforehand.** This function returns 0 on success, and a non-zero value if the
   profile data is invalid or corrupted.
+
+(serial-console-output)=
+
+## Serial console output
+
+Some instrumented targets cannot store raw profiles on a filesystem, but do
+expose a serial console (`stderr`) that a host machine can capture. On such
+targets the profiling runtime can write the raw profile to the serial console
+as a sequence of ASCII lines. The host can then pick these lines out of the
+captured console log and reassemble them into an ordinary raw profile file,
+which can then be indexed and reported on with `llvm-profdata` and
+`llvm-cov` as usual.
+
+Serial console output is enabled with the "%s" pattern string (see
+[Running the instrumented program](#running-the-instrumented-program)): the runtime creates no profile file and,
+when the program exits, serializes the in-memory counters into the raw profile
+format and writes the result to the serial console. The expanded filename
+pattern is embedded in the output as the **profile name**: "%s" itself expands
+to nothing, and other pattern strings such as "%p" expand as usual. When
+several instrumented programs share a console, use distinct profile names. The
+name should not contain `:`, which is a field separator in the line format
+below.
+
+This mode is referred to as **one-shot** output below: the whole profile is
+emitted at once, when the program exits. Combining "%s" with "%c" switches to
+{ref}`continuous-serial-console-output` instead.
+
+### Line format
+
+The emitted data is the exact byte sequence the runtime would otherwise have
+written into a raw profile file, compressed with zlib when zlib is available on
+the target (see [Compression](#compression)). The data is split into chunks, which are
+transmitted one per line.
+
+For example, a run with `LLVM_PROFILE_FILE="foo%s"` whose emitted data is
+4050 bytes long, on a console whose lines take up to 1000 bytes of payload,
+prints:
+
+```none
+[foo:0:zlib]:789c...
+[foo:3e8:zlib]:...
+[foo:7d0:zlib]:...
+[foo:bb8:zlib]:...
+[foo:fa0:zlib]:...
+```
+
+In full, a line is `[name:offset[:zlib]]:payload`, where the bracketed part
+is the line's header. A line consists of:
+
+- `name`: the profile name, as described above.
+
+- `offset`: the byte offset of the chunk's first byte within the emitted data
+  (in the compressed stream, when the data is compressed), written in lowercase
+  hexadecimal without a `0x` prefix. Within one dump, offsets start at 0 and
+  strictly increase.
+
+- `:zlib`: an optional marker, present on every line when the data is
+  compressed and on none when it is not.
+
+- `payload`: the chunk's bytes, encoded in lowercase hexadecimal, two
+  characters per byte. The line ends with a single newline.
+
+The numbers in the example are chosen so that the last chunk is shorter than
+the others and the offsets are easy to check. The 4050 bytes of emitted data
+take four lines of 1000 bytes of payload each and a fifth line with the
+remaining 50 bytes. The offsets are hexadecimal: `3e8`, `7d0`, `bb8` and
+`fa0` stand for 1000, 2000, 3000 and 4000, so every line starts right after
+the previous one. The payloads are abbreviated; the `789c` at the start of
+the first one is the two-byte header of the zlib stream, not a part of the
+profile.
+
+The runtime splits the data so that an entire line fits into a single console
+write; the per-line limit is an implementation detail of the console driver.
+The host must not rely on a particular chunk size or chunk count: the
+`offset` field is authoritative.
+
+The runtime emits each profile line with a single console write, so the runtime
+never splits a profile line; other output, such as the program's own, can still
+appear between profile lines, and output that does not end with a newline can
+even abut the start of a profile line. The host should therefore recognize
+profile lines by their bracketed header rather than by adjacency, and must not
+assume that a profile line always begins a console line.
+
+### Compression
+
+Raw profiles compress well, and compressing them also lowers the time it takes
+to emit them. The profiling runtime does not link against zlib itself: it
+refers to the two zlib functions it needs, `compressBound` and `compress2`,
+through weak symbols and uses them only if the instrumented binary provides
+them. Linking zlib into the instrumented binary (for example with `-lz`) is
+all it takes to enable compression: the runtime compresses the entire emitted
+data with zlib at the default compression level before splitting it into lines,
+and marks each line with `:zlib`. The hex-decoded bytes of one dump,
+concatenated in offset order, form a single zlib stream (as produced by zlib's
+`compress2` function) and can be inflated with any zlib implementation.
+
+When zlib is not linked, the data is emitted uncompressed, the lines carry no
+marker, and the runtime prints a note explaining that compression was not
+applied. The `:zlib` marker is the only signal the host needs: a dump is
+either fully compressed or fully uncompressed.
+
+(serial-console-reconstruct)=
+
+### Reconstructing the profile on the host
+
+To turn a captured console log back into a raw profile:
+
+1. Select the lines that belong to the profile: those that contain the
+   `[name:` header, where `name` is the profile name (see the note above
+   about console lines that begin with other output).
+
+2. Order the lines by `offset` and concatenate the hexadecimal payloads.
+
+3. Hex-decode the result into bytes.
+
+4. If the lines carried the `:zlib` marker, inflate the bytes with zlib.
+
+5. Save the bytes into a file, conventionally named after the profile name, and
+   index it with `llvm-profdata`:
+
+   ```console
+   % llvm-profdata merge -sparse foo.profraw -o foo.profdata
+   ```
+
+An `offset` of 0 marks the beginning of a dump: if the profile is emitted
+more than once, each dump starts over and the dumps must be reassembled
+separately.
+
+(continuous-serial-console-output)=
+
+## Continuous serial console output
+
+Combining the "%c" and "%s" pattern strings makes the runtime emit coverage
+continuously over the serial console while the program runs. For example,
+`LLVM_PROFILE_FILE="foo%s%c"` enables continuous output with `foo` as the
+profile name: as in one-shot output, the expanded pattern is the profile name
+embedded in every line. The output is a series of **sequences**. The first one,
+the **snapshot**, is a complete copy of the raw profile; every later sequence
+carries only the bytes of the profile that have changed since the previous one.
+The raw profile can be rebuilt from this output at any moment, so the coverage
+is not lost even if the program crashes or is killed before it exits normally.
+
+Unlike the file-backed continuous mode enabled by "%c" alone, which syncs the
+counters into a profile file on a filesystem, the console variant needs no
+filesystem support and creates no profile file. At runtime initialization the
+profiling runtime starts a background thread that works in passes: in each pass
+it re-serializes the in-memory profile and, if the profile has changed, emits a
+new sequence with the differences relative to the last sequence it successfully
+wrote. The thread sleeps for a millisecond between passes. Without diffs it
+keeps the thread from polling the counters in a tight loop and loading the CPU;
+with diffs it limits the rate of the sequences printed to the console. On
+orderly exit the runtime asks the thread to stop, and the thread runs one final
+pass before exiting, which emits the changes accumulated since the previous
+sequence, if any. If the program dies without a chance to run its exit
+handlers, the sequences emitted up to that point remain in the console log, so
+the coverage they describe is not lost. The host may capture the console while
+the program runs or read the log afterwards, but it must have the complete
+output from the very beginning.
+
+### Delayed and parallel snapshot modes
+
+By default the background thread writes the snapshot while the program is
+already running ("parallel" mode). If the program exits normally, the runtime
+waits for the thread to finish, so the snapshot is written in full even when
+the program is short-lived. But if the program dies without running its exit
+handlers, for example because it crashes or is killed, the output may stop in
+the middle of the snapshot, and in that case no coverage data can be recovered,
+since all later sequences only describe changes to the snapshot. Adding "%d" to
+the pattern switches the writing of the snapshot to "delayed" mode: the runtime
+writes the complete snapshot on the main thread before the program starts
+executing, and only then starts the background thread. This trades startup
+latency (the entire raw profile must be written to the console before the
+program's own code starts to run) for a guaranteed snapshot. If writing the
+snapshot fails, the runtime prints a warning and continues as in "parallel"
+mode. "%d" without both "%s" and "%c" has no effect; the runtime ignores it
+with a warning.
+
+### Line format
+
+Continuous output reuses the one-shot lines (see [Serial console output](#serial-console-output)),
+extending the header with a sequence number and with per-sequence chunk
+counters:
+
+```none
+[foo:0:con:1:1/3]:0101001000010203
+[foo:8:con:1:2/3]:0405060708090a0b
+[foo:10:con:1:3/3]:0c0d0e0f
+[foo:0:con:2:1/2]:0101040244550101
+[foo:8:con:2:2/2]:0c02ccdd
+```
+
+In full, a continuous line is `[name:offset:con:seq:i/n[:zlib]]:payload`, and
+it consists of:
+
+- `name`: the profile name, as in one-shot output.
+
+- `offset`: the byte offset of the chunk's first byte within the data of its
+  sequence, encoded as in one-shot output. Unlike in one-shot output, where one
+  dump covers the whole profile and has a single set of offsets, every sequence
+  is counted from 0 on its own, which is why the example has two lines with an
+  offset of 0.
+
+- `con`: a tag that marks the line as part of the continuous output. Within
+  one program run the formats do not mix: in continuous mode every profile line
+  carries `:con:`, and in one-shot output none does.
+
+- `seq`: the sequence number, written in decimal. Sequence numbers start at
+  1, and the snapshot is sequence 1.
+
+- `i/n`: `i` is the 1-based index of this line's chunk within the sequence,
+  and `n` is the number of chunks in the sequence, both written in decimal.
+
+- `:zlib`: an optional marker, with the same meaning as in one-shot output.
+
+- `payload`: the chunk's bytes, encoded as in one-shot output.
+
+The example shows the output for the 16-byte profile of the example in
+[Patch records](#patch-records) below, without zlib linked, on a console that accepts only
+eight bytes of payload per line, so that the split into chunks is easy to see.
+The offsets are hexadecimal: the third line of the snapshot starts at `10`,
+right after the 16 payload bytes of the first two. Sequence 1 is the snapshot,
+a single patch record: `01 01 00 10` says that the record's `offset` and
+`size` fields take one byte each and that the record covers 16 profile bytes
+starting at offset 0, and the remaining 16 bytes, `00 01 02 ... 0f`, are the
+profile itself. Sequence 2 carries two records, and its first line ends right
+after the `01 01` that opens the second record. A sequence is cut into chunks
+wherever a line is full, so a record may span several lines, and a line may
+contain several records.
+
+With zlib linked, each sequence would be compressed as a whole before being
+split into lines, and every line would carry `:zlib`. The payloads would then
+begin with `789c`: these two bytes are the header of the zlib stream itself,
+not a part of the profile data (see [Per-sequence compression](#per-sequence-compression)).
+
+Note that the `offset` in the line header counts the bytes of the sequence as
+it is written to the console. It has nothing to do with the `offset` field of
+the patch records described below, which counts the bytes of the raw profile
+itself.
+
+### Patch records
+
+The payload of a sequence is a series of **patch records**:
+
+- 1 byte: `offset_len`, the length of the `offset` field.
+
+- 1 byte: `size_len`, the length of the `size` field.
+
+- `offset_len` bytes: `offset`, the position of the record's data within
+  the raw profile (not to be confused with the `offset` in the line header),
+  encoded as a minimal-length little-endian integer.
+
+- `size_len` bytes: `size`, the length of the record's data, encoded like
+  `offset`.
+
+- `size` bytes: the data itself.
+
+The layout of one record is:
+
+```none
++----------------------------------------------------------------+
+|                      offset_len (1 byte)                       |
++----------------------------------------------------------------+
+|                       size_len (1 byte)                        |
++----------------------------------------------------------------+
+|                   offset (offset_len bytes)                    |
++----------------------------------------------------------------+
+|                     size (size_len bytes)                      |
++----------------------------------------------------------------+
+|                       data (size bytes)                        |
++----------------------------------------------------------------+
+```
+
+Both length fields hold values from 1 to `sizeof(size_t)`, i.e. up to 8 on
+64-bit targets and up to 4 on 32-bit ones. The records of one sequence are
+concatenated with no separators and no padding, and the payload ends with the
+last byte of the final record's data; the length fields make every record
+self-describing, so the host can walk the payload record by record until it is
+exhausted. Within one sequence, the records are emitted in ascending `offset`
+order and the ranges they cover are disjoint, so they may be applied in any
+order. Applying a record overwrites the profile bytes in
+`[offset, offset + size)` with the record's data.
+
+Every sequence after the snapshot results from a byte-for-byte comparison: in
+each pass, the background thread serializes the complete in-memory profile,
+compares that serialization with its copy of the previous sequence's
+serialization, and emits a new sequence with one record per contiguous block of
+changed bytes, carrying the new content.
+
+The snapshot needs no comparison: it is a single record whose `offset` is 0
+and whose `size` covers the entire serialized profile.
+
+The serialized profile has a fixed size for the lifetime of the process, so the
+`offset` of a record refers to the same position in the raw profile in every
+sequence.
+
+Changed blocks separated by only a few unchanged bytes (currently four) are
+merged into one record, so a record may also carry unchanged bytes; the host
+applies records as they are, byte for byte. The four-byte threshold matches
+the minimum size of a patch record header: one byte each for `offset_len`,
+`size_len`, `offset`, and `size`. This balances the cost of including
+unchanged bytes against the overhead of a separate record.
+
+For a concrete example, imagine a very small instrumented binary whose
+serialized raw profile is 16 bytes long, run with the profile name `foo`, on
+a console whose lines are long enough that every sequence fits on a single
+line, and without zlib linked, so that the payloads are uncompressed and
+readable. Say the profile bytes are 00 01 02 ... 0f, each byte holding its own
+offset. The snapshot, sequence 1, is a single record: a two-byte header, an
+offset of 0, a size of 0x10, and the 16 profile bytes:
+
+```none
+[foo:0:con:1:1/1]:01010010000102030405060708090a0b0c0d0e0f
+```
+
+Suppose the program then executes code that changes the profile bytes at
+offsets 4-5 and 12-13. Sequence 2 carries one record per changed block:
+
+```none
+[foo:0:con:2:1/1]:01010402445501010c02ccdd
+```
+
+The first record reads: `offset_len` 0x01, `size_len` 0x01, `offset`
+0x04, `size` 0x02, and the data bytes 44 55; the second record locates its
+two data bytes at offset 0x0c. If a later pass changes bytes 4-5 and 7-8 while
+byte 6 stays unchanged, the two changed blocks are separated by a single
+unchanged byte, which is within the merge threshold: sequence 3 carries a
+single record that covers bytes 4-8, unchanged byte included:
+
+```none
+[foo:0:con:3:1/1]:010104051234065678
+```
+
+Applying the three sequences in order to a 16-byte buffer reproduces the
+profile: the snapshot fills the buffer, sequence 2 overwrites bytes 4-5 and
+12-13, and sequence 3 overwrites bytes 4-8. With zlib linked, the same payloads
+would be deflated before emission and every line would carry `:zlib`, so the
+patch records would not be readable in the console log as they are here.
+
+### Sequence semantics
+
+Sequence numbers start at 1 and increase by one with each sequence that is
+written in full. The snapshot is always emitted; every later sequence is
+emitted only when the counters have actually changed since the previous one.
+
+If writing a sequence fails midway, for example on a console error after some
+of its chunks have already been written, the runtime does not advance the
+sequence number: the next pass is again compared with the last sequence written
+in full and is emitted under the same number, so it carries all the changes
+since that sequence. The console can then carry an incomplete attempt followed
+by a complete one, both with the same number. In the following example, the
+first attempt to write sequence 3 stops after its second chunk:
+
+```none
+[foo:0:con:3:1/5:zlib]:...
+[foo:2bc:con:3:2/5:zlib]:...
+[foo:0:con:3:1/5:zlib]:...
+[foo:2bc:con:3:2/5:zlib]:...
+[foo:578:con:3:3/5:zlib]:...
+[foo:834:con:3:4/5:zlib]:...
+[foo:af0:con:3:5/5:zlib]:...
+```
+
+The chunks of the retry need not be the same as those of the failed attempt,
+since its payload is serialized anew. Each attempt begins with the line whose
+`offset` is 0. For each sequence number, the host should keep the last
+attempt whose chunk set is complete (all `n` chunks present) and drop the
+rest. Sequences must be applied in `seq` order, and every sequence since the
+snapshot is needed: a sequence lost in transit cannot be recovered from the
+later ones.
+
+### Per-sequence compression
+
+Each sequence's payload is compressed as a single zlib stream (as produced by
+zlib's `compress2` function) before being split into chunks, so the host must
+inflate every sequence on its own: the payloads of several sequences
+concatenated together are not a zlib stream. Compression is enabled the same
+way as in one-shot output (see [Compression](#compression)): link zlib into the instrumented
+binary, and the runtime deflates every sequence's payload, the snapshot
+included. As in one-shot output, the `:zlib` marker is then present on every
+line of a compressed sequence and on none of them when the sequence is not
+compressed. Whether zlib is available is decided once per run, so in practice
+all sequences of a run are compressed or none is; a sequence whose compression
+attempt nevertheless fails is emitted uncompressed.
+
+### Reconstructing the profile on the host
+
+The procedure mirrors the one-shot one (see {ref}`serial-console-reconstruct`),
+but applies to the continuous output, where the captured lines must first be
+grouped into attempts and sequences:
+
+1. Group the captured profile lines by their `seq` numbers. A sequence may
+   have been written in more than one attempt (an attempt is one try at writing
+   a sequence, see [Sequence semantics](#sequence-semantics)): for each sequence number keep only
+   the lines of the last attempt that is complete, i.e. that has all `n`
+   chunks with the numbers from 1 to `n`, and drop the lines of every other
+   attempt.
+
+2. For each sequence in order, take the chunks of the kept attempt in the order
+   of their numbers `i`, concatenate and hex-decode their payloads, and
+   inflate the result if the lines carried `:zlib`.
+
+3. Apply the records of the sequence to the profile buffer: the snapshot's
+   single record initializes the buffer, and each later sequence overwrites the
+   changed ranges.
+
+4. Save the final buffer into a file conventionally named after the profile
+   name and index it:
+
+   ```console
+   % llvm-profdata merge -sparse foo.profraw -o foo.profdata
+   ```
+
+After every applied sequence the buffer is itself a complete raw profile, so
+the coverage can be inspected for any moment covered by the captured log.
 
 ## Collecting coverage reports for the llvm project
 
