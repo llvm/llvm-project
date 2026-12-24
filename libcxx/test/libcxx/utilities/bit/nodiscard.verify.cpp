@@ -40,4 +40,12 @@ void func() {
   // [bit.rotate]
   std::rotl(0u, 0); // expected-warning {{ignoring return value of function declared with 'nodiscard' attribute}}
   std::rotr(0u, 0); // expected-warning {{ignoring return value of function declared with 'nodiscard' attribute}}
+
+#if TEST_STD_VER >= 29
+  // [bit.permute]
+  std::bit_reverse(0u); // expected-warning {{ignoring return value of function declared with 'nodiscard' attribute}}
+  std::bit_repeat(0u, 0); // expected-warning {{ignoring return value of function declared with 'nodiscard' attribute}}
+  std::bit_compress(0u, 0u); // expected-warning {{ignoring return value of function declared with 'nodiscard' attribute}}
+  std::bit_expand(0u, 0u); // expected-warning {{ignoring return value of function declared with 'nodiscard' attribute}}
+#endif
 }

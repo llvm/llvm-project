@@ -78,7 +78,8 @@ C++29
 ^^^^^
 
 - P3052R2: ``view_interface::at()`` (`Github <https://llvm.org/PR204395>`__)
-- P3642R8: Carry-less product: ``std::clmul`` (`Github <https://llvm.org/PR246342>`__) (no ``std::simd`` overloads)
+- P3104R6: Bit permutations (`Github <https://llvm.org/PR204404>`__)
+- P3642R8: Carry-less product: ``std::clmul`` (`Github <https://llvm.org/PR247640>`__) (no ``std::simd`` overloads)
 - P3793R2: Better shifting (`Github <https://llvm.org/PR219389>`__) (no ``std::simd`` overloads)
 - P3798R1: The unexpected in ``std::expected`` (`Github <https://llvm.org/PR204394>`__)
 - P4189R0: get()ing the pointer from optional (`Github <https://llvm.org/PR247487>`__)
