@@ -26,6 +26,7 @@
 #include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/UBAwareInterpreter/Context.h"
+#include <cmath>
 
 using namespace llvm;
 
@@ -79,6 +80,14 @@ static cl::opt<unsigned>
     Seed("seed",
          cl::desc("Random seed for non-deterministic behavior (default = 0)"),
          cl::value_desc("N"), cl::init(0), cl::cat(InterpreterCategory));
+
+static cl::opt<double> PreemptionRate(
+    "preemption-rate",
+    cl::desc("Per-step probability in [0.0, 1.0] of preempting the active "
+             "thread to another ready thread under randomized scheduling "
+             "(default = 0.25; 0.0 disables voluntary preemption, 1.0 "
+             "preempts on every step; ignored when --deterministic is set)."),
+    cl::value_desc("rate"), cl::init(0.25), cl::cat(InterpreterCategory));
 
 static cl::opt<bool>
     Deterministic("deterministic",
@@ -221,6 +230,12 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  if (std::isnan(PreemptionRate.getValue()) || PreemptionRate < 0.0 ||
+      PreemptionRate > 1.0) {
+    WithColor::error() << "--preemption-rate value must be within [0.0, 1.0]\n";
+    return 1;
+  }
+
   // Load the bitcode...
   SMDiagnostic Err;
   AsmParserContext ParserContext;
@@ -262,6 +277,7 @@ int main(int argc, char **argv) {
   Ctx.setUndefValueBehavior(UndefBehavior);
   Ctx.setNaNPropagationBehavior(NaNPropagationBehavior);
   Ctx.reseed(Seed);
+  Ctx.setPreemptionRate(PreemptionRate);
 
   if (!Ctx.initGlobalValues()) {
     WithColor::error() << "Failed to initialize global values (e.g., the "

@@ -20,4 +20,14 @@
 #define EXLIB_FUNC(ENUM, NAME, RET, ...)
 #endif
 
+//===----------------------------------------------------------------------===//
+// POSIX Threading and Synchronization Functions
+//===----------------------------------------------------------------------===//
+
+// int pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *),
+//                    void *)
+EXLIB_FUNC(PthreadCreate, "pthread_create", Int, {PtrAS0, PtrAS0, PtrAS0, PtrAS0})
+// int pthread_join(pthread_t, void **)
+EXLIB_FUNC(PthreadJoin, "pthread_join", Int, {PtrInt, PtrAS0})
+
 #undef EXLIB_FUNC

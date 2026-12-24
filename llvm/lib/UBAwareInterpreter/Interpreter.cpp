@@ -26,6 +26,7 @@
 #include "llvm/UBAwareInterpreter/Value.h"
 
 #include <cassert>
+#include <deque>
 #include <limits>
 #include <list>
 
@@ -125,12 +126,73 @@ static bool violatesDereferenceableBytesAttr(const AnyValue &V, uint64_t Bytes,
 }
 
 /// Instruction executor using the visitor pattern.
-/// Unlike the Context class that manages the global state,
-/// InstExecutor only maintains the state for call frames.
+/// Unlike the Context class that manages the global state, InstExecutor
+/// maintains the state for cooperative logical threads and their call frames.
 class InstExecutor : public InstVisitor<InstExecutor, void>,
-                     public ExecutorBase {
+                     public ExecutorBase,
+                     private ThreadRuntime {
+  /// Scheduling state of a cooperative logical thread.
+  enum class ThreadRunStatus {
+    /// Ready to execute instructions and present in (or currently popped from)
+    /// ReadyQueue. Valid transitions: -> Blocked, -> Exited.
+    Runnable,
+    /// Suspended on a blocking operation (e.g., pthread_join on a live thread)
+    /// and absent from ReadyQueue until woken. Valid transition: -> Runnable.
+    Blocked,
+    /// Root call frame has returned; thread no longer executes and can be
+    /// joined without blocking. Terminal state.
+    Exited,
+  };
+
+  /// Per-thread execution state for single-host-thread cooperative scheduling.
+  /// Stored in a std::deque so root Frame references to RootArgs and
+  /// RootRetVal stay valid when Threads grows. CallStack uses std::list so
+  /// Frame pointers (Frame::LastFrame, CurrentFrame) never invalidate across
+  /// pushes/pops.
+  struct ThreadState {
+    /// Dense logical thread identifier (0 for the entry thread, 1..N for
+    /// spawned child threads); also used as the guest pthread_t handle value.
+    uint32_t ThreadId;
+    /// Current cooperative scheduling state.
+    ThreadRunStatus Status = ThreadRunStatus::Runnable;
+    /// Thread that has claimed or completed a join on this thread, if any.
+    /// Set monotonically (never cleared once assigned) so it both tracks a
+    /// blocked joiner to wake on exit and rejects duplicate joins.
+    std::optional<uint32_t> JoinerTid;
+    /// Logical call stack; the back element is the active frame for this
+    /// thread.
+    std::list<Frame> CallStack;
+    /// Owning copy of the root function's arguments so the root Frame's
+    /// ArrayRef<AnyValue> stays valid for the lifetime of the thread.
+    SmallVector<AnyValue> RootArgs;
+    /// Backing return slot for child threads (when ExternalRetVal is null).
+    AnyValue RootRetVal;
+
+    ThreadState(uint32_t Id, Function &F, ArrayRef<AnyValue> Args,
+                AnyValue *ExternalRetVal, const TargetLibraryInfoImpl &TLIImpl)
+        : ThreadId(Id), RootArgs(Args) {
+      AnyValue &RetSlot = ExternalRetVal ? *ExternalRetVal : RootRetVal;
+      CallStack.emplace_back(F, /*CallSite=*/nullptr, /*LastFrame=*/nullptr,
+                             RootArgs, RetSlot, TLIImpl);
+    }
+
+    ThreadState(const ThreadState &) = delete;
+    ThreadState(ThreadState &&) = delete;
+    ThreadState &operator=(const ThreadState &) = delete;
+    ThreadState &operator=(ThreadState &&) = delete;
+  };
+
   const DataLayout &DL;
-  std::list<Frame> CallStack;
+  /// All logical threads created during this run, indexed by ThreadId.
+  std::deque<ThreadState> Threads;
+  /// Cooperative ready queue of runnable ThreadIds (FIFO in --deterministic
+  /// mode, seed-randomized selection in default mode).
+  std::deque<uint32_t> ReadyQueue;
+  /// Logical thread currently executing in step().
+  ThreadState *CurrentThread = nullptr;
+  /// Global executed-instruction counter shared across all logical threads so
+  /// --max-steps bounds total interpreter work.
+  uint32_t Steps = 0;
   AnyValue None;
   std::list<AnyValue> UnsupportedConstantValues;
   Library Lib;
@@ -1110,13 +1172,33 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return AnyValue();
   }
 
+  /// Enforce return contracts (optional noreturn check and return attributes)
+  /// for a child thread entry function that does not return to an IR CallBase.
+  /// Returns false if immediate UB terminated the run.
+  bool checkThreadReturn(const Function &Callee, AnyValue &RetVal,
+                         bool CheckNoReturn) {
+    if (CheckNoReturn && Callee.doesNotReturn()) {
+      reportImmediateUB() << "Return from a noreturn thread entry function.";
+      return false;
+    }
+    if (Type *RetTy = Callee.getReturnType(); !RetTy->isVoidTy()) {
+      handleAttributes(RetTy, RetVal, AttributeSet(),
+                       Callee.getAttributes().getRetAttrs());
+      if (hasProgramExited())
+        return false;
+    }
+    return true;
+  }
+
 public:
   InstExecutor(Context &C, EventHandler &H, Function &F,
                ArrayRef<AnyValue> Args, AnyValue &RetVal)
       : ExecutorBase(C, H), DL(Ctx.getDataLayout()),
-        Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this)) {
-    CallStack.emplace_back(F, /*CallSite=*/nullptr, /*LastFrame=*/nullptr, Args,
-                           RetVal, Ctx.getTLIImpl());
+        Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this),
+            static_cast<ThreadRuntime &>(*this)) {
+    Threads.emplace_back(/*Id=*/0, F, Args, &RetVal, Ctx.getTLIImpl());
+    CurrentThread = &Threads.front();
+    CurrentFrame = &CurrentThread->CallStack.back();
   }
 
   void visitReturnInst(ReturnInst &RI) {
@@ -2504,33 +2586,115 @@ public:
     }
   }
 
-  AnyValue callExternalFunction(CallBase &CB, Function *ResolvedCallee,
-                                ArrayRef<AnyValue> CalleeArgs) {
+  /// Build a target-width C `int` return value for POSIX/C11 runtime helpers.
+  AnyValue makeIntResult(int64_t Val) const {
+    return AnyValue(
+        APInt(getIntSize(), static_cast<uint64_t>(Val), /*isSigned=*/true));
+  }
+
+  /// ThreadRuntime::spawnThread implementation invoked by Library for
+  /// pthread_create after prototype and start-routine validation.
+  bool spawnThread(const AnyValue &HandlePtr, Function &StartFn,
+                   AnyValue Arg) override {
+    AttributeSet StartParamAttrs = StartFn.getAttributes().getParamAttrs(0);
+    // Apply entry parameter contracts to the argument passed to the new thread.
+    handleAttributes(StartFn.getArg(0)->getType(), Arg, AttributeSet(),
+                     StartParamAttrs);
+    if (hasProgramExited())
+      return false;
+
+    // Write the handle slot before publishing the child thread so a failing
+    // store (e.g., invalid pointer or alignment UB) never spawns an observable
+    // child thread.
+    const uint32_t ChildTid = Threads.size();
+    const unsigned PtrBW = DL.getPointerSizeInBits(/*AS=*/0);
+    store(HandlePtr, DL.getPointerABIAlignment(/*AS=*/0),
+          AnyValue(APInt(PtrBW, ChildTid)),
+          IntegerType::get(Ctx.getContext(), PtrBW));
+    if (hasProgramExited())
+      return false;
+
+    Threads.emplace_back(ChildTid, StartFn, Arg, /*ExternalRetVal=*/nullptr,
+                         Ctx.getTLIImpl());
+    ReadyQueue.push_back(ChildTid);
+    return true;
+  }
+
+  /// ThreadRuntime::joinThread implementation invoked by Library for
+  /// pthread_join after prototype and argument validation.
+  std::optional<AnyValue> joinThread(uint64_t TargetHandle) override {
+    const Instruction &CurInst = *CurrentFrame->PC;
+    // Self-joining would unconditionally deadlock in cooperative execution.
+    if (TargetHandle == CurrentThread->ThreadId) {
+      reportError() << "invalid pthread_join on self thread T"
+                    << CurrentThread->ThreadId << ": " << CurInst;
+      return std::nullopt;
+    }
+    // Thread 0 is the initial entry thread (never created via pthread_create)
+    // and cannot be joined as a child handle.
+    if (TargetHandle == 0 || TargetHandle >= Threads.size()) {
+      reportError() << "invalid pthread_join on unknown thread handle "
+                    << TargetHandle << ": " << CurInst;
+      return std::nullopt;
+    }
+
+    ThreadState &Target = Threads[static_cast<size_t>(TargetHandle)];
+    // Reject both joining an already-joined thread and two threads concurrently
+    // waiting to join the same target (both are UB in POSIX).
+    if (Target.JoinerTid) {
+      reportError() << "duplicate pthread_join on thread T" << TargetHandle
+                    << ": " << CurInst;
+      return std::nullopt;
+    }
+    Target.JoinerTid = CurrentThread->ThreadId;
+
+    // Fast path: target already exited, so complete the join immediately
+    // without suspending the calling thread.
+    if (Target.Status == ThreadRunStatus::Exited)
+      return makeIntResult(0);
+
+    // Slow path: suspend the caller in FrameState::Pending and return
+    // std::nullopt so enterCall() skips returnFromCallee(). CurrentFrame->PC
+    // stays on this pthread_join CallBase until Target exits, wakes this
+    // thread, and step() finishes the call via Pending -> returnFromCallee().
+    CurrentThread->Status = ThreadRunStatus::Blocked;
+    CurrentFrame->CalleeRetVal = makeIntResult(0);
+    CurrentFrame->State = FrameState::Pending;
+    return std::nullopt;
+  }
+
+  /// Dispatch an external function declaration through EventHandler and the
+  /// built-in Library (covering both TLI LibFuncs and modeled ExLibFuncs).
+  /// Returns an engaged AnyValue on synchronous completion, or std::nullopt if
+  /// the call suspended the current frame or terminated execution.
+  std::optional<AnyValue> callExternalFunction(CallBase &CB,
+                                               Function *ResolvedCallee,
+                                               ArrayRef<AnyValue> CalleeArgs) {
     // The EventHandler hook runs before the built-in library and is consulted
     // even for functions recognized by TargetLibraryInfo or calls with
     // nobuiltin.
     std::optional<AnyValue> ExternalResult =
         Handler.onExternalCall(*ResolvedCallee, CB, CalleeArgs, *this);
     if (hasProgramExited())
-      return AnyValue();
+      return std::nullopt;
 
     if (ExternalResult)
-      return std::move(*ExternalResult);
+      return ExternalResult;
 
     // Fall back to the built-in library (TLI LibFuncs and modeled ExLibFuncs)
     // unless disabled via nobuiltin.
     if (!CB.isNoBuiltin()) {
-      if (auto LibCallRes =
-              Lib.executeLibcall(*ResolvedCallee, CB.getName(), CalleeArgs))
-        return *LibCallRes;
-
-      if (ExitInfo)
-        return AnyValue();
+      std::optional<AnyValue> LibCallRes;
+      if (Lib.executeLibcall(*ResolvedCallee, CB.getName(), CalleeArgs,
+                             LibCallRes))
+        return hasProgramExited() ? std::nullopt : std::move(LibCallRes);
+      if (hasProgramExited())
+        return std::nullopt;
     }
 
     Handler.onUnrecognizedInstruction(CB);
     setFailed();
-    return AnyValue();
+    return std::nullopt;
   }
 
   /// Handle both poison-generating and UB-implying attributes for parameters
@@ -2831,12 +2995,15 @@ public:
       returnFromCallee();
       return;
     } else if (Callee->isDeclaration()) {
-      CurrentFrame->CalleeRetVal = callExternalFunction(CB, Callee, CalleeArgs);
-      returnFromCallee();
+      if (std::optional<AnyValue> Res =
+              callExternalFunction(CB, Callee, CalleeArgs)) {
+        CurrentFrame->CalleeRetVal = std::move(*Res);
+        returnFromCallee();
+      }
       return;
     } else {
       uint32_t MaxStackDepth = Ctx.getMaxStackDepth();
-      if (MaxStackDepth && CallStack.size() >= MaxStackDepth) {
+      if (MaxStackDepth && CurrentThread->CallStack.size() >= MaxStackDepth) {
         reportError() << "Maximum stack depth exceeded.";
         return;
       }
@@ -2844,8 +3011,8 @@ public:
       // Suspend the current frame and push the callee frame onto the stack.
       AnyValue &RetVal = CurrentFrame->CalleeRetVal;
       CurrentFrame->State = FrameState::Pending;
-      CallStack.emplace_back(*Callee, &CB, CurrentFrame, Args, RetVal,
-                             Ctx.getTLIImpl());
+      CurrentThread->CallStack.emplace_back(*Callee, &CB, CurrentFrame, Args,
+                                            RetVal, Ctx.getTLIImpl());
     }
   }
 
@@ -3445,15 +3612,91 @@ public:
     setResult(FI, std::move(Val));
   }
 
-  /// This function implements the main interpreter loop.
-  /// It handles function calls in a non-recursive manner to avoid stack
-  /// overflows.
-  ProgramExitInfo runMainLoop() {
-    uint32_t MaxSteps = Ctx.getMaxSteps();
-    uint32_t Steps = 0;
-    while (!hasProgramExited() && !CallStack.empty()) {
-      Frame &Top = CallStack.back();
-      CurrentFrame = &Top;
+  /// Wake any thread blocked waiting to join \p Child when \p Child exits.
+  /// Marks the joiner runnable and re-enqueues it; committing the result and
+  /// advancing past the pthread_join CallBase happens when the joiner resumes
+  /// in step().
+  void onChildThreadExit(ThreadState &Child) {
+    if (!Child.JoinerTid)
+      return;
+    uint32_t JoinerTid = *Child.JoinerTid;
+    ThreadState &Joiner = Threads[JoinerTid];
+    assert(Joiner.Status == ThreadRunStatus::Blocked &&
+           "Expected joiner thread to be blocked.");
+    Joiner.Status = ThreadRunStatus::Runnable;
+    ReadyQueue.push_back(JoinerTid);
+  }
+
+  /// Tear down an exiting frame: invoke exit callbacks, release stack allocas,
+  /// enforce child root return contracts, and mark the thread exited if its
+  /// stack becomes empty.
+  void finishCurrentFrame(ThreadState &Thread, Frame &Top) {
+    assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
+           "Expected return value to be set on function exit.");
+    bool IsChildRootExit = Thread.ThreadId != 0 && Thread.CallStack.size() == 1;
+    // Match original llubi behavior: ignore onFunctionExit's bool return and
+    // only abort if the callback triggered program exit.
+    Handler.onFunctionExit(Top.Func, Top.RetVal);
+    if (hasProgramExited())
+      return;
+
+    // Free stack objects allocated in this frame. This runs before checking
+    // child root return contracts so dereferenceable/dereferenceable_or_null
+    // match normal calls (where the caller checks return attributes only after
+    // callee stack deallocation).
+    for (auto &Obj : Top.Allocas)
+      Ctx.free(*Obj);
+
+    if (IsChildRootExit &&
+        !checkThreadReturn(Top.Func, Top.RetVal, /*CheckNoReturn=*/true))
+      return;
+
+    Thread.CallStack.pop_back();
+    CurrentFrame =
+        Thread.CallStack.empty() ? nullptr : &Thread.CallStack.back();
+    if (Thread.CallStack.empty()) {
+      Thread.Status = ThreadRunStatus::Exited;
+      onChildThreadExit(Thread);
+    }
+  }
+
+  /// Use FIFO in deterministic mode. Otherwise keep running the current
+  /// thread until it blocks, exits, or is preempted.
+  size_t pickNextReadyThreadIndex() {
+    const size_t N = ReadyQueue.size();
+    if (N == 1 || !Ctx.mayUseNonDeterminism())
+      return 0;
+
+    // runMainLoop re-enqueues the current thread last if it can still run.
+    bool CanContinue = ReadyQueue.back() == CurrentThread->ThreadId;
+    double Rate = Ctx.getPreemptionRate();
+    if (Rate <= 0.0)
+      return CanContinue ? N - 1 : 0;
+
+    uint64_t R = Ctx.getRandomUInt64();
+    if (!CanContinue)
+      return R % N;
+
+    // Use the low bits to decide whether to preempt and the high bits to
+    // select another thread, consuming one draw per scheduling decision.
+    if (Rate < 1.0) {
+      constexpr double Scale = static_cast<double>(uint64_t{1} << 32);
+      uint64_t Threshold = static_cast<uint64_t>(Rate * Scale);
+      if (static_cast<uint32_t>(R) >= Threshold)
+        return N - 1;
+    }
+    return (R >> 32) % (N - 1);
+  }
+
+  /// Execute at most one instruction for logical thread \p Thread so
+  /// runMainLoop() can cooperatively preempt between any two IR instructions.
+  void step(ThreadState &Thread) {
+    assert(!Thread.CallStack.empty() && "Expected non-empty call stack.");
+    CurrentThread = &Thread;
+    Frame &Top = Thread.CallStack.back();
+    CurrentFrame = &Top;
+
+    if (Top.State != FrameState::Running) {
       if (Top.State == FrameState::Entry) {
         Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
       } else {
@@ -3461,53 +3704,81 @@ public:
                "Expected to return from a callee.");
         returnFromCallee();
       }
-
+      if (hasProgramExited())
+        return;
       Top.State = FrameState::Running;
-      // Interpreter loop inside a function
-      while (!hasProgramExited()) {
-        assert(Top.State == FrameState::Running &&
-               "Expected to be in running state.");
-        if (MaxSteps != 0 && Steps >= MaxSteps) {
-          reportError() << "Exceeded maximum number of execution steps.";
-          break;
-        }
-        ++Steps;
+    }
 
-        Instruction &I = *Top.PC;
-        visit(&I);
-        Ctx.resetNoncacheableConstantBuffer();
-        if (hasProgramExited())
-          break;
+    assert(Top.State == FrameState::Running &&
+           "Expected to be in running state.");
 
-        // A function call or return has occurred.
-        // We need to exit the inner loop and switch to a different frame.
-        if (Top.State != FrameState::Running)
-          break;
+    uint32_t MaxSteps = Ctx.getMaxSteps();
+    if (MaxSteps != 0 && Steps >= MaxSteps) {
+      reportError() << "Exceeded maximum number of execution steps.";
+      return;
+    }
+    ++Steps;
 
-        // Otherwise, move to the next instruction if it is not a terminator.
-        // For terminators, the PC is updated in the visit* method.
-        if (!I.isTerminator())
-          ++Top.PC;
-      }
+    Instruction &I = *Top.PC;
+    visit(&I);
+    Ctx.resetNoncacheableConstantBuffer();
+    if (hasProgramExited())
+      return;
 
+    // A function call, blocking operation, or return has occurred.
+    // Finish the exiting frame or exit this step to switch to a different
+    // frame or thread.
+    if (Top.State != FrameState::Running) {
+      if (Top.State == FrameState::Exit)
+        finishCurrentFrame(Thread, Top);
+      else
+        assert(Top.State == FrameState::Pending &&
+               "Expected to enter a callee or block.");
+      return;
+    }
+
+    // Otherwise, move to the next instruction if it is not a terminator.
+    // For terminators, the PC is updated in the visit* method.
+    if (!I.isTerminator())
+      ++Top.PC;
+  }
+
+  /// This function implements the main interpreter loop.
+  /// It handles function calls in a non-recursive manner to avoid stack
+  /// overflows, and cooperatively schedules logical threads on one host thread.
+  ProgramExitInfo runMainLoop() {
+    ReadyQueue.push_back(/*Tid=*/0);
+    while (!hasProgramExited() && !ReadyQueue.empty()) {
+      size_t PickIdx = pickNextReadyThreadIndex();
+      uint32_t Tid = ReadyQueue[PickIdx];
+      ReadyQueue.erase(ReadyQueue.begin() + PickIdx);
+
+      ThreadState &Thread = Threads[Tid];
+      assert(Thread.Status == ThreadRunStatus::Runnable &&
+             "Expected runnable thread in ready queue.");
+      step(Thread);
       if (hasProgramExited())
         break;
-
-      if (Top.State == FrameState::Exit) {
-        assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
-               "Expected return value to be set on function exit.");
-        Handler.onFunctionExit(Top.Func, Top.RetVal);
-        // Free stack objects allocated in this frame.
-        for (auto &Obj : Top.Allocas)
-          Ctx.free(*Obj);
-        CallStack.pop_back();
-      } else {
-        assert(Top.State == FrameState::Pending &&
-               "Expected to enter a callee.");
+      // Keep the current thread last for pickNextReadyThreadIndex().
+      if (Thread.Status == ThreadRunStatus::Runnable) {
+        assert(!Thread.CallStack.empty() &&
+               "Runnable thread must have a non-empty call stack.");
+        ReadyQueue.push_back(Tid);
       }
+      // Returning from the initial entry thread terminates execution (matching
+      // C/POSIX process exit semantics when main() returns).
+      if (Tid == 0 && Thread.Status == ThreadRunStatus::Exited)
+        break;
     }
-    if (!hasProgramExited())
-      requestProgramExit(ProgramExitInfo::ProgramExitKind::Returned);
+
+    if (hasProgramExited())
+      return *getExitInfo();
+    if (Threads.front().Status != ThreadRunStatus::Exited) {
+      reportError() << "deadlock detected: no runnable threads remain.";
+      return *getExitInfo();
+    }
+
+    requestProgramExit(ProgramExitInfo::ProgramExitKind::Returned);
     return *getExitInfo();
   }
 };
