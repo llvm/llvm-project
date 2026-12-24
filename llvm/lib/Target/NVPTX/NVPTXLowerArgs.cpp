@@ -32,8 +32,9 @@
 //    for pre-SM70 targets where cvta.param is not available.
 //
 // 2. Grid constant: If the argument is a grid constant (and the target supports
-//    cvta.param), we can cast back to generic address space to use the pointer
-//    directly.
+//    cvta.param), its uses are converted to param AS as in (1), except that
+//    each use needing a generic pointer gets a cast back to generic address
+//    space (cvta.param) right before it.
 //
 // 3. Local copy: If we can't trace through all the uses and we can't convert
 //    them all to param AS, then we'll create a local copy of the argument in
@@ -91,15 +92,65 @@ INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_END(NVPTXLowerArgsLegacyPass, "nvptx-lower-args",
                     "Lower arguments (NVPTX)", false, false)
 
-/// Recursively convert the users of a param to the param address space.
-static void convertToParamAS(ArrayRef<Use *> OldUses, Value *Param) {
+/// Recursively convert the users of a param to the param address space. A use
+/// in \p GenericUses keeps a generic pointer instead: it gets a cast of the
+/// converted pointer back to generic address space, placed right before it.
+static void convertToParamAS(ArrayRef<Use *> OldUses, Value *Param,
+                             const SmallPtrSetImpl<Use *> &GenericUses) {
   struct IP {
     Use *OldUse;
     Value *NewParam;
   };
 
-  const auto CloneInstInParamAS = [](const IP &I) -> Value * {
+  // PHIs and selects already rebuilt in param AS, and the casts back to generic
+  // AS, keyed by the converted pointer and the instruction the cast precedes.
+  DenseMap<Instruction *, Instruction *> ConvertedMerges;
+  DenseMap<std::pair<Value *, Instruction *>, Value *> GenericCasts;
+
+  const auto CloneInstInParamAS = [&](const IP &I) -> Value * {
     auto *OldInst = cast<Instruction>(I.OldUse->getUser());
+    if (GenericUses.contains(I.OldUse)) {
+      // Give the use a pointer of its original type. A PHI needs it at the end
+      // of the incoming block. Uses at the same point share a cast, which also
+      // keeps a PHI's entries for one incoming block identical.
+      Type *OldTy = I.OldUse->get()->getType();
+      Value *New = I.NewParam;
+      if (New->getType() != OldTy) {
+        Instruction *InsertPt = OldInst;
+        if (auto *PN = dyn_cast<PHINode>(OldInst))
+          InsertPt = PN->getIncomingBlock(*I.OldUse)->getTerminator();
+        Value *&Cast = GenericCasts[{New, InsertPt}];
+        if (!Cast)
+          Cast = new AddrSpaceCastInst(New, OldTy,
+                                       I.OldUse->get()->getName() + ".gen",
+                                       InsertPt->getIterator());
+        New = Cast;
+      }
+      I.OldUse->set(New);
+      return nullptr;
+    }
+    if (isa<PHINode, SelectInst>(OldInst)) {
+      // Rebuild a PHI or select once, with poison for the pointers it merges,
+      // and fill each one in as it is converted.
+      auto [It, Inserted] = ConvertedMerges.try_emplace(OldInst);
+      if (Inserted) {
+        Value *Poison = PoisonValue::get(I.NewParam->getType());
+        if (auto *PN = dyn_cast<PHINode>(OldInst)) {
+          auto *NewPN =
+              PHINode::Create(Poison->getType(), PN->getNumIncomingValues(),
+                              PN->getName(), PN->getIterator());
+          for (BasicBlock *BB : PN->blocks())
+            NewPN->addIncoming(Poison, BB);
+          It->second = NewPN;
+        } else {
+          auto *SI = cast<SelectInst>(OldInst);
+          It->second = SelectInst::Create(SI->getCondition(), Poison, Poison,
+                                          SI->getName(), SI->getIterator(), SI);
+        }
+      }
+      It->second->setOperand(I.OldUse->getOperandNo(), I.NewParam);
+      return Inserted ? It->second : nullptr;
+    }
     if (auto *LI = dyn_cast<LoadInst>(OldInst)) {
       LI->setOperand(0, I.NewParam);
       return LI;
@@ -159,18 +210,36 @@ static void convertToParamAS(ArrayRef<Use *> OldUses, Value *Param) {
       for (Use &U : OldInst->uses())
         ItemsToConvert.push_back({&U, NewInst});
 
+      // Debug records describing the old instruction describe its replacement.
+      if (OldInst->isUsedByMetadata()) {
+        SmallVector<DbgVariableRecord *, 4> DbgUsers;
+        findDbgUsers(OldInst, DbgUsers);
+        for (DbgVariableRecord *DVR : DbgUsers)
+          DVR->replaceVariableLocationOp(OldInst, NewInst);
+      }
       InstructionsToDelete.push_back(OldInst);
     }
   }
 
+  // A PHI or select is only converted if every pointer it merges is converted
+  // too, so each of them has replaced its placeholder by now.
+  assert(none_of(ConvertedMerges,
+                 [](const auto &Merge) {
+                   Instruction *New = Merge.second;
+                   return any_of(New->operands(), [&](Value *Op) {
+                     return isa<PoisonValue>(Op) &&
+                            Op->getType() == New->getType();
+                   });
+                 }) &&
+         "PHI or select converted with an unconverted pointer");
+
   // Now we know that all argument loads are using addresses in parameter space
-  // and we can finally remove the old instructions in generic AS. Instructions
-  // scheduled for removal should be processed in reverse order so the ones
-  // closest to the load are deleted first. Otherwise they may still be in use.
-  // E.g if we have Value = Load(BitCast(GEP(arg))), InstructionsToDelete will
-  // have {GEP,BitCast}. GEP can't be deleted first, because it's still used by
-  // the BitCast.
-  for (Instruction *I : llvm::reverse(InstructionsToDelete))
+  // and we can finally remove the old instructions in generic AS. They are
+  // only used by each other now, possibly in a cycle through a loop PHI, so
+  // drop all their references before erasing them.
+  for (Instruction *I : InstructionsToDelete)
+    I->dropAllReferences();
+  for (Instruction *I : InstructionsToDelete)
     I->eraseFromParent();
 }
 
@@ -179,6 +248,10 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
   using Base = PtrUseVisitor<ArgUseChecker>;
   // Set of phi/select instructions using the Arg
   SmallPtrSet<Instruction *, 4> Conditionals;
+  // Uses of the Arg, or of an address derived from it, that need a generic
+  // pointer: escapes, writes, and merges with a pointer not derived from the
+  // Arg. Every other use can be converted to param AS.
+  SmallPtrSet<Use *, 8> GenericUses;
 
   ArgUseChecker(const DataLayout &DL) : PtrUseVisitor(DL) {}
 
@@ -196,13 +269,16 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
     // Visit all the uses off the worklist until it is empty.
     // Note that unlike PtrUseVisitor we intentionally do not track offsets.
     // We're only interested in how we use the pointer.
-    while (!(Worklist.empty() || PI.isAborted())) {
+    // Keep going after a use that needs a copy, so that every use is
+    // classified for the grid constant case.
+    while (!Worklist.empty()) {
       UseToVisit ToVisit = Worklist.pop_back_val();
       U = ToVisit.UseAndIsOffsetKnown.getPointer();
       Instruction *I = cast<Instruction>(U->getUser());
       LLVM_DEBUG(dbgs() << "Processing " << *I << "\n");
       Base::visit(I);
     }
+    classifyConditionals(A);
     if (PI.isEscaped())
       LLVM_DEBUG(dbgs() << "Argument pointer escaped: " << *PI.getEscapingInst()
                         << "\n");
@@ -218,9 +294,17 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
   void visitLoadInst(LoadInst &) {}
 
   // Conservatively bail out on pointer uses we don't explicitly handle.
-  void visitInstruction(Instruction &I) { PI.setEscapedAndAborted(&I); }
+  void visitInstruction(Instruction &I) {
+    GenericUses.insert(U);
+    PI.setEscapedAndAborted(&I);
+  }
+
+  // Intrinsics take the pointer like any other call. PtrUseVisitor would only
+  // mark llvm.fake.use as an escape, leaving its use unclassified.
+  void visitIntrinsicInst(IntrinsicInst &II) { visitInstruction(II); }
 
   void visitStoreInst(StoreInst &SI) {
+    GenericUses.insert(U);
     // Storing the pointer escapes it.
     if (U->get() == SI.getValueOperand())
       return PI.setEscapedAndAborted(&SI);
@@ -231,11 +315,14 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
   void visitAddrSpaceCastInst(AddrSpaceCastInst &ASC) {
     // ASC to param space are no-ops and do not need a copy
     if (ASC.getDestAddressSpace() != ADDRESS_SPACE_ENTRY_PARAM)
-      return PI.setEscapedAndAborted(&ASC);
+      return visitInstruction(ASC);
     Base::visitAddrSpaceCastInst(ASC);
   }
 
-  void visitPtrToIntInst(PtrToIntInst &I) { Base::visitPtrToIntInst(I); }
+  void visitPtrToIntInst(PtrToIntInst &I) {
+    GenericUses.insert(U);
+    Base::visitPtrToIntInst(I);
+  }
 
   void visitPHINodeOrSelectInst(Instruction &I) {
     assert(isa<PHINode>(I) || isa<SelectInst>(I));
@@ -249,11 +336,77 @@ struct ArgUseChecker : PtrUseVisitor<ArgUseChecker> {
   // memcpy/memmove are OK when the pointer is source. We can convert them to
   // AS-specific memcpy.
   void visitMemTransferInst(MemTransferInst &II) {
-    if (*U == II.getRawDest())
-      PI.setAborted(&II);
+    if (*U != II.getRawDest())
+      return;
+    // Writing needs a generic pointer. So does reading from the Arg in the same
+    // call, so that the call is never rebuilt with a stale destination.
+    GenericUses.insert(&II.getArgOperandUse(0));
+    GenericUses.insert(&II.getArgOperandUse(1));
+    PI.setAborted(&II);
   }
 
-  void visitMemSetInst(MemSetInst &II) { PI.setAborted(&II); }
+  void visitMemSetInst(MemSetInst &II) {
+    GenericUses.insert(U);
+    PI.setAborted(&II);
+  }
+
+  // Decides which PHIs and selects (merges) in Conditionals can be converted
+  // to param AS. A merge is mixed if a pointer it merges can't be converted,
+  // and then keeps its generic type. A merge can take another merge's result,
+  // possibly around a loop, so this is solved as a fixpoint of
+  //
+  //   CanConvert(V) = V is A, or
+  //                   V is a GEP, bitcast or cast to param AS of a pointer P
+  //                   with CanConvert(P), or
+  //                   V is a merge that is not mixed
+  //   Mixed(M)      = Mixed(M) or !CanConvert(P) for a pointer P merged by M
+  //
+  // starting with no merge mixed. Mixed only grows, so this terminates, and the
+  // result doesn't depend on the order the merges are visited in. Starting
+  // optimistic keeps a loop PHI convertible when it only merges A and its own
+  // increment. Each convertible pointer merged by a mixed merge then needs a
+  // generic pointer.
+  void classifyConditionals(Argument &A) {
+    // Those selects/phis that have atleast one operand that is not in param
+    // address space
+    SmallPtrSet<Instruction *, 4> Mixed;
+    // Returns true if \p V can be converted to param AS, i.e. convertToParamAS
+    // would rewrite it into a param AS pointer: \p V is \p A, or an address
+    // computed from it by GEPs, bitcasts, casts to param AS and PHIs or selects
+    // that are not mixed. Each step back must be one the traversal above took
+    // from \p A, which also stops the walk at a cycle of GEPs in unreachable
+    // code.
+    const auto CanConvert = [&](Value *V) {
+      while (V != &A) {
+        auto *I = dyn_cast<Instruction>(V);
+        if (I && Conditionals.contains(I))
+          return !Mixed.contains(I);
+        auto *ASC = dyn_cast_or_null<AddrSpaceCastInst>(I);
+        if (!isa_and_nonnull<GetElementPtrInst, BitCastInst>(I) &&
+            !(ASC && ASC->getDestAddressSpace() == ADDRESS_SPACE_ENTRY_PARAM))
+          return false;
+        if (!VisitedUses.contains(&I->getOperandUse(0)))
+          return false;
+        V = I->getOperand(0);
+      }
+      return true;
+    };
+    const auto MergesOtherPointer = [&](Instruction *I) {
+      return any_of(I->operands(), [&](Value *Op) {
+        return Op->getType()->isPtrOrPtrVectorTy() && !CanConvert(Op);
+      });
+    };
+    for (bool Changed = true; Changed;) {
+      Changed = false;
+      for (Instruction *I : Conditionals)
+        if (!Mixed.contains(I) && MergesOtherPointer(I))
+          Changed |= Mixed.insert(I).second;
+    }
+    for (Instruction *I : Mixed)
+      for (Use &Op : I->operands())
+        if (Op->getType()->isPtrOrPtrVectorTy() && CanConvert(Op))
+          GenericUses.insert(&Op);
+  }
 }; // struct ArgUseChecker
 
 // Create a local copy of the byval parameter \p Arg in an alloca, filled by a
@@ -308,7 +461,6 @@ static void lowerKernelByValParam(Argument &OldArg, Argument &NewParamArg,
   assert(isKernelFunction(F));
 
   const DataLayout &DL = F.getDataLayout();
-  IRBuilder<> IRB(&F.getEntryBlock().front());
 
   if (OldArg.use_empty())
     return;
@@ -318,12 +470,19 @@ static void lowerKernelByValParam(Argument &OldArg, Argument &NewParamArg,
   ArgUseChecker AUC(DL);
   ArgUseChecker::PtrInfo PI = AUC.visitArgPtr(OldArg);
   const bool ArgUseIsReadOnly = !(PI.isEscaped() || PI.isAborted());
-  if (ArgUseIsReadOnly && AUC.Conditionals.empty()) {
+  // (2) If the argument is grid constant, its uses are converted the same way,
+  // except that each use needing a generic pointer gets a cvta.param right
+  // before it. Read-only uses with no PHI or select, as in (1), need none.
+  if ((ArgUseIsReadOnly && AUC.Conditionals.empty()) ||
+      (HasCvtaParam && (ArgUseIsReadOnly || isParamGridConstant(OldArg)))) {
+    assert((HasCvtaParam || AUC.GenericUses.empty()) &&
+           "Casting back to generic AS needs cvta.param");
     // Convert all loads and intermediate operations to use parameter AS and
     // skip creation of a local copy of the argument.
     SmallVector<Use *, 16> UsesToUpdate(make_pointer_range(OldArg.uses()));
-    for (Use *U : UsesToUpdate)
-      convertToParamAS(U, &NewParamArg);
+    // All at once, so that a PHI or select merging several of them is rebuilt
+    // only once.
+    convertToParamAS(UsesToUpdate, &NewParamArg, AUC.GenericUses);
     // This path does not replaceAllUsesWith the old argument, so any debug-info
     // uses would be left dangling and reset to poison when the old function is
     // erased. Point them at the new param-space argument instead.
@@ -333,22 +492,6 @@ static void lowerKernelByValParam(Argument &OldArg, Argument &NewParamArg,
       for (DbgVariableRecord *DVR : DbgUsers)
         DVR->replaceVariableLocationOp(&OldArg, &NewParamArg);
     }
-    return;
-  }
-
-  // (2) If the argument is grid constant, we get to use the pointer directly.
-  if (HasCvtaParam && (ArgUseIsReadOnly || isParamGridConstant(OldArg))) {
-    LLVM_DEBUG(dbgs() << "Using non-copy pointer to " << OldArg << "\n");
-
-    // Cast the param-space argument to the generic address space. Because the
-    // argument is natively in param space, this cast only ever goes
-    // param -> generic and lowers to cvta.param; there is no inverse cast for
-    // InferAddressSpaces to fold it away with.
-    Value *GenericArg = IRB.CreateAddrSpaceCast(
-        &NewParamArg, IRB.getPtrTy(ADDRESS_SPACE_GENERIC),
-        OldArg.getName() + ".gen");
-
-    OldArg.replaceAllUsesWith(GenericArg);
     return;
   }
 
