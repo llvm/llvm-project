@@ -52,7 +52,7 @@ define float @test_pow_fast_f32(float %x, float %y) {
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = select fast i1 [[TMP20]], float +qnan, float [[TMP16]]
 ; NOPRELINK-NEXT:    [[TMP22:%.*]] = fcmp fast oeq float [[TMP4]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = call fast float @llvm.copysign.f32(float 0.000000e+00, float [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP24:%.*]] = select i1 [[TMP14]], float [[TMP23]], float 0.000000e+00
+; NOPRELINK-NEXT:    [[TMP24:%.*]] = select nnan ninf i1 [[TMP14]], float [[TMP23]], float 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select fast i1 [[TMP22]], float [[TMP24]], float [[TMP21]]
 ; NOPRELINK-NEXT:    ret float [[TMP25]]
 ;
@@ -91,7 +91,7 @@ define <2 x float> @test_pow_fast_v2f32(<2 x float> %x, <2 x float> %y) {
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = select fast <2 x i1> [[TMP20]], <2 x float> splat (float +qnan), <2 x float> [[TMP16]]
 ; NOPRELINK-NEXT:    [[TMP22:%.*]] = fcmp fast oeq <2 x float> [[TMP4]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = call fast <2 x float> @llvm.copysign.v2f32(<2 x float> zeroinitializer, <2 x float> [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP24:%.*]] = select <2 x i1> [[TMP14]], <2 x float> [[TMP23]], <2 x float> zeroinitializer
+; NOPRELINK-NEXT:    [[TMP24:%.*]] = select nnan ninf <2 x i1> [[TMP14]], <2 x float> [[TMP23]], <2 x float> zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select fast <2 x i1> [[TMP22]], <2 x float> [[TMP24]], <2 x float> [[TMP21]]
 ; NOPRELINK-NEXT:    ret <2 x float> [[TMP25]]
 ;
@@ -186,7 +186,7 @@ define float @test_pow_afn_f32_nnan_ninf(float %x, float %y) {
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = select nnan ninf afn i1 [[TMP20]], float +qnan, float [[TMP16]]
 ; NOPRELINK-NEXT:    [[TMP22:%.*]] = fcmp nnan ninf afn oeq float [[TMP4]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = call nnan ninf afn float @llvm.copysign.f32(float 0.000000e+00, float [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP24:%.*]] = select i1 [[TMP14]], float [[TMP23]], float 0.000000e+00
+; NOPRELINK-NEXT:    [[TMP24:%.*]] = select nnan ninf i1 [[TMP14]], float [[TMP23]], float 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select nnan ninf afn i1 [[TMP22]], float [[TMP24]], float [[TMP21]]
 ; NOPRELINK-NEXT:    ret float [[TMP25]]
 ;
@@ -281,7 +281,7 @@ define <2 x float> @test_pow_afn_v2f32_nnan_ninf(<2 x float> %x, <2 x float> %y)
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = select nnan ninf afn <2 x i1> [[TMP20]], <2 x float> splat (float +qnan), <2 x float> [[TMP16]]
 ; NOPRELINK-NEXT:    [[TMP22:%.*]] = fcmp nnan ninf afn oeq <2 x float> [[TMP4]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = call nnan ninf afn <2 x float> @llvm.copysign.v2f32(<2 x float> zeroinitializer, <2 x float> [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP24:%.*]] = select <2 x i1> [[TMP14]], <2 x float> [[TMP23]], <2 x float> zeroinitializer
+; NOPRELINK-NEXT:    [[TMP24:%.*]] = select nnan ninf <2 x i1> [[TMP14]], <2 x float> [[TMP23]], <2 x float> zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select nnan ninf afn <2 x i1> [[TMP22]], <2 x float> [[TMP24]], <2 x float> [[TMP21]]
 ; NOPRELINK-NEXT:    ret <2 x float> [[TMP25]]
 ;
@@ -1416,7 +1416,7 @@ define float @test_pow_afn_f32_neg0.5(float %x) {
 ; NOPRELINK-NEXT:    [[TMP19:%.*]] = select ninf nsz afn i1 [[TMP18]], float +qnan, float [[TMP14]]
 ; NOPRELINK-NEXT:    [[TMP20:%.*]] = fcmp ninf nsz afn oeq float [[X]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = call ninf nsz afn float @llvm.copysign.f32(float 0.000000e+00, float [[X]])
-; NOPRELINK-NEXT:    [[TMP22:%.*]] = select i1 [[TMP12]], float [[TMP21]], float 0.000000e+00
+; NOPRELINK-NEXT:    [[TMP22:%.*]] = select ninf i1 [[TMP12]], float [[TMP21]], float 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = select ninf nsz afn i1 [[TMP20]], float [[TMP22]], float [[TMP19]]
 ; NOPRELINK-NEXT:    [[TMP24:%.*]] = fcmp ninf nsz afn uno float [[X]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select ninf nsz afn i1 [[TMP24]], float +qnan, float [[TMP23]]
@@ -1494,7 +1494,7 @@ define <2 x float> @test_pow_afn_v2f32_neg0.5(<2 x float> %x) {
 ; NOPRELINK-NEXT:    [[TMP19:%.*]] = select ninf nsz afn <2 x i1> [[TMP18]], <2 x float> splat (float +qnan), <2 x float> [[TMP14]]
 ; NOPRELINK-NEXT:    [[TMP20:%.*]] = fcmp ninf nsz afn oeq <2 x float> [[X]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = call ninf nsz afn <2 x float> @llvm.copysign.v2f32(<2 x float> zeroinitializer, <2 x float> [[X]])
-; NOPRELINK-NEXT:    [[TMP22:%.*]] = select <2 x i1> [[TMP12]], <2 x float> [[TMP21]], <2 x float> zeroinitializer
+; NOPRELINK-NEXT:    [[TMP22:%.*]] = select ninf <2 x i1> [[TMP12]], <2 x float> [[TMP21]], <2 x float> zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = select ninf nsz afn <2 x i1> [[TMP20]], <2 x float> [[TMP22]], <2 x float> [[TMP19]]
 ; NOPRELINK-NEXT:    [[TMP24:%.*]] = fcmp ninf nsz afn uno <2 x float> [[X]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select ninf nsz afn <2 x i1> [[TMP24]], <2 x float> splat (float +qnan), <2 x float> [[TMP23]]
@@ -1533,7 +1533,7 @@ define <2 x float> @test_pow_afn_v2f32_plus_minus_0.5(<2 x float> %x) {
 ; NOPRELINK-NEXT:    [[TMP19:%.*]] = select ninf nsz afn <2 x i1> [[TMP18]], <2 x float> splat (float +qnan), <2 x float> [[TMP14]]
 ; NOPRELINK-NEXT:    [[TMP20:%.*]] = fcmp ninf nsz afn oeq <2 x float> [[X]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = call ninf nsz afn <2 x float> @llvm.copysign.v2f32(<2 x float> zeroinitializer, <2 x float> [[X]])
-; NOPRELINK-NEXT:    [[TMP22:%.*]] = select <2 x i1> [[TMP12]], <2 x float> [[TMP21]], <2 x float> zeroinitializer
+; NOPRELINK-NEXT:    [[TMP22:%.*]] = select ninf <2 x i1> [[TMP12]], <2 x float> [[TMP21]], <2 x float> zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = select ninf nsz afn <2 x i1> [[TMP20]], <2 x float> [[TMP22]], <2 x float> [[TMP19]]
 ; NOPRELINK-NEXT:    [[TMP24:%.*]] = fcmp ninf nsz afn uno <2 x float> [[X]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select ninf nsz afn <2 x i1> [[TMP24]], <2 x float> splat (float +qnan), <2 x float> [[TMP23]]
@@ -1611,7 +1611,7 @@ define <3 x float> @test_pow_afn_v3f32_neg0.5_splat_undef(<3 x float> %x, <3 x f
 ; NOPRELINK-NEXT:    [[TMP19:%.*]] = select ninf nsz afn <3 x i1> [[TMP18]], <3 x float> splat (float +qnan), <3 x float> [[TMP14]]
 ; NOPRELINK-NEXT:    [[TMP20:%.*]] = fcmp ninf nsz afn oeq <3 x float> [[X]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = call ninf nsz afn <3 x float> @llvm.copysign.v3f32(<3 x float> zeroinitializer, <3 x float> [[X]])
-; NOPRELINK-NEXT:    [[TMP22:%.*]] = select <3 x i1> [[TMP12]], <3 x float> [[TMP21]], <3 x float> zeroinitializer
+; NOPRELINK-NEXT:    [[TMP22:%.*]] = select ninf <3 x i1> [[TMP12]], <3 x float> [[TMP21]], <3 x float> zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = select ninf nsz afn <3 x i1> [[TMP20]], <3 x float> [[TMP22]], <3 x float> [[TMP19]]
 ; NOPRELINK-NEXT:    [[TMP24:%.*]] = fcmp ninf nsz afn uno <3 x float> [[X]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select ninf nsz afn <3 x i1> [[TMP24]], <3 x float> splat (float +qnan), <3 x float> [[TMP23]]
@@ -3235,7 +3235,7 @@ define float @test_pow_afn_f32_nnan_ninf_x_known_positive(float nofpclass(ninf n
 ; NOPRELINK-NEXT:    [[TMP15:%.*]] = call nnan ninf afn float @llvm.copysign.f32(float [[TMP7]], float [[TMP14]])
 ; NOPRELINK-NEXT:    [[TMP16:%.*]] = fcmp nnan ninf afn oeq float [[TMP4]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP17:%.*]] = call nnan ninf afn float @llvm.copysign.f32(float 0.000000e+00, float [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP18:%.*]] = select i1 [[TMP13]], float [[TMP17]], float 0.000000e+00
+; NOPRELINK-NEXT:    [[TMP18:%.*]] = select nnan ninf i1 [[TMP13]], float [[TMP17]], float 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP19:%.*]] = select nnan ninf afn i1 [[TMP16]], float [[TMP18]], float [[TMP15]]
 ; NOPRELINK-NEXT:    ret float [[TMP19]]
 ;
@@ -3321,7 +3321,7 @@ define <2 x float> @test_pow_afn_v2f32_nnan_ninf_x_known_positive(<2 x float> no
 ; NOPRELINK-NEXT:    [[TMP15:%.*]] = call nnan ninf afn <2 x float> @llvm.copysign.v2f32(<2 x float> [[TMP7]], <2 x float> [[TMP14]])
 ; NOPRELINK-NEXT:    [[TMP16:%.*]] = fcmp nnan ninf afn oeq <2 x float> [[TMP4]], zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP17:%.*]] = call nnan ninf afn <2 x float> @llvm.copysign.v2f32(<2 x float> zeroinitializer, <2 x float> [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP18:%.*]] = select <2 x i1> [[TMP13]], <2 x float> [[TMP17]], <2 x float> zeroinitializer
+; NOPRELINK-NEXT:    [[TMP18:%.*]] = select nnan ninf <2 x i1> [[TMP13]], <2 x float> [[TMP17]], <2 x float> zeroinitializer
 ; NOPRELINK-NEXT:    [[TMP19:%.*]] = select nnan ninf afn <2 x i1> [[TMP16]], <2 x float> [[TMP18]], <2 x float> [[TMP15]]
 ; NOPRELINK-NEXT:    ret <2 x float> [[TMP19]]
 ;
@@ -5105,7 +5105,7 @@ define float @test_pow_afn_ninf_f32_known_integral_sitofp(float %x, i32 %y) {
 ; NOPRELINK-NEXT:    [[TMP21:%.*]] = select ninf afn i1 [[TMP20]], float +qnan, float [[TMP16]]
 ; NOPRELINK-NEXT:    [[TMP22:%.*]] = fcmp ninf afn oeq float [[TMP4]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP23:%.*]] = call ninf afn float @llvm.copysign.f32(float 0.000000e+00, float [[TMP4]])
-; NOPRELINK-NEXT:    [[TMP24:%.*]] = select i1 [[TMP14]], float [[TMP23]], float 0.000000e+00
+; NOPRELINK-NEXT:    [[TMP24:%.*]] = select ninf i1 [[TMP14]], float [[TMP23]], float 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP25:%.*]] = select ninf afn i1 [[TMP22]], float [[TMP24]], float [[TMP21]]
 ; NOPRELINK-NEXT:    [[TMP26:%.*]] = fcmp ninf afn uno float [[TMP4]], 0.000000e+00
 ; NOPRELINK-NEXT:    [[TMP27:%.*]] = select ninf afn i1 [[TMP26]], float +qnan, float [[TMP25]]
