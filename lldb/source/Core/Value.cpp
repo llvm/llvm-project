@@ -56,7 +56,8 @@ Value::Value(const void *bytes, int len)
 Value::Value(const Value &v)
     : m_value(v.m_value), m_compiler_type(v.m_compiler_type),
       m_context(v.m_context), m_value_type(v.m_value_type),
-      m_context_type(v.m_context_type), m_data_buffer() {
+      m_context_type(v.m_context_type), m_storage_order(v.m_storage_order),
+      m_data_buffer() {
   const uintptr_t rhs_value =
       (uintptr_t)v.m_value.ULongLong(LLDB_INVALID_ADDRESS);
   if ((rhs_value != 0) &&
@@ -75,6 +76,7 @@ Value &Value::operator=(const Value &rhs) {
     m_context = rhs.m_context;
     m_value_type = rhs.m_value_type;
     m_context_type = rhs.m_context_type;
+    m_storage_order = rhs.m_storage_order;
     const uintptr_t rhs_value =
         (uintptr_t)rhs.m_value.ULongLong(LLDB_INVALID_ADDRESS);
     if ((rhs_value != 0) &&
@@ -552,6 +554,11 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
       memcpy(dst, reinterpret_cast<uint8_t *>(address), byte_size);
     } else if ((address_type == eAddressTypeLoad) ||
                (address_type == eAddressTypeFile)) {
+      // Only target memory and object files use the field's storage order.
+      // Register and synthesized values can already be in native order.
+      if (m_storage_order != eByteOrderInvalid)
+        data.SetByteOrder(m_storage_order);
+
       if (file_so_addr.IsValid()) {
         const bool force_live_memory = true;
         if (exe_ctx->GetTargetRef().ReadMemory(file_so_addr, dst, byte_size,
@@ -644,6 +651,7 @@ void Value::Clear() {
   m_value_type = ValueType::Scalar;
   m_context = nullptr;
   m_context_type = ContextType::Invalid;
+  m_storage_order = eByteOrderInvalid;
   m_data_buffer.Clear();
 }
 

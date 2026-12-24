@@ -378,6 +378,29 @@ lldb_private::Type *DWARFDIE::ResolveTypeUID(const DWARFDIE &die) const {
   return nullptr;
 }
 
+std::optional<uint64_t>
+DWARFDIE::GetUnsignedTypeAttribute(dw_attr_t attr) const {
+  DWARFDIE die = *this;
+  // Bound the walk to guard against malformed or cyclic DWARF.
+  for (unsigned depth = 0; die && depth < 64; ++depth) {
+    if (auto value = die.GetAttributeValueAsOptionalUnsigned(attr))
+      return value;
+
+    switch (die.Tag()) {
+    case DW_TAG_const_type:
+    case DW_TAG_volatile_type:
+    case DW_TAG_restrict_type:
+    case DW_TAG_atomic_type:
+    case DW_TAG_typedef:
+      die = die.GetAttributeValueAsReferenceDIE(DW_AT_type);
+      break;
+    default:
+      return std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
 static CompilerContext GetContextEntry(DWARFDIE die,
                                        bool derive_template_names) {
   auto ctx = [die](CompilerContextKind kind) {

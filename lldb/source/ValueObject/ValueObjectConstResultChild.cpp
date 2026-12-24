@@ -22,16 +22,9 @@ class ValueObject;
 using namespace lldb_private;
 
 ValueObjectConstResultChild::ValueObjectConstResultChild(
-    ValueObject &parent, const CompilerType &compiler_type, std::string name,
-    uint32_t byte_size, int32_t byte_offset, uint32_t bitfield_bit_size,
-    uint32_t bitfield_bit_offset, bool is_base_class, bool is_deref_of_parent,
-    lldb::addr_t live_address, uint64_t language_flags)
-    : ValueObjectChild(parent, compiler_type, name, byte_size, byte_offset,
-                       bitfield_bit_size, bitfield_bit_offset, is_base_class,
-                       is_deref_of_parent, eAddressTypeLoad, language_flags),
-      m_impl(this, live_address) {
-  m_name = std::move(name);
-}
+    ValueObject &parent, ChildTypeInfo &&child, lldb::addr_t live_address)
+    : ValueObjectChild(parent, std::move(child), eAddressTypeLoad),
+      m_impl(this, live_address) {}
 
 ValueObjectConstResultChild::~ValueObjectConstResultChild() = default;
 
