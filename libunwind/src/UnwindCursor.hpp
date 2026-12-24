@@ -2087,7 +2087,6 @@ bool BasicUnwindCursorType__<A, R>::getInfoFromCompactEncodingSection(
 }
 #endif // defined(_LIBUNWIND_SUPPORT_COMPACT_UNWIND)
 
-
 #if defined(_LIBUNWIND_SUPPORT_SEH_UNWIND)
 template <typename A, typename R>
 bool BasicUnwindCursorType__<A, R>::getInfoFromSEH(pint_t pc) {
@@ -2108,26 +2107,24 @@ bool BasicUnwindCursorType__<A, R>::getInfoFromSEH(pint_t pc) {
   _info.end_ip = base + unwindEntry->EndAddress;
   // Only fill in the handler and LSDA if they're stale.
   if (pc != getLastPC()) {
-    UNWIND_INFO *xdata = reinterpret_cast<UNWIND_INFO *>(base + unwindEntry->UnwindData);
+    pint_t unwindInfoAddr = base + unwindEntry->UnwindData;
+    UNWIND_INFO *xdata = reinterpret_cast<UNWIND_INFO *>(unwindInfoAddr);
     if (xdata->Flags & (UNW_FLAG_EHANDLER|UNW_FLAG_UHANDLER)) {
       // The personality is given in the UNWIND_INFO itself. The LSDA immediately
       // follows the UNWIND_INFO. (This follows how both Clang and MSVC emit
       // these structures.)
       // N.B. UNWIND_INFO structs are DWORD-aligned.
 
-      // uint32_t lastcode = (xdata->CountOfCodes + 1) & ~1;
-      // NOTE: lastcode can be equal to or greater than 2, then accessing UnwindCodes[lastcode] is
-      // out of bound (i.e. undefined behavior). The external memory outside the class object 
-      // cannot be reached from a pointer to a subobject. The only valid case is when CountOfCodes
-      // is 0, and then lastcode will be equal 0.
-      // However, `reinterpret_cast` from a pointer to uint16[2] to a pointer to uint32 is not 
-      // allowed in any case (https://eel.is/c++draft/basic.compound#5, 
-      // https://eel.is/c++draft/basic.lval#11). (https://godbolt.org/z/vY1zKEvo6)
+      uint32_t lastcode = (xdata->CountOfCodes + 1) & ~1;
+      size_t handlerOffset =
+          offsetof(UNWIND_INFO, UnwindCodes) + lastcode * sizeof(xdata->UnwindCodes[0]);
+      pint_t handlerAddr = unwindInfoAddr + handlerOffset;
+
+      // Read the trailing handler RVA via integer address arithmetic to avoid
+      // out-of-bounds subobject pointer arithmetic on UnwindCodes (see CWG 874).
       uint32_t handler;
-      memcpy(&handler, xdata->UnwindCodes, sizeof(uint32_t));
-      // FIXME: Does `xdata` actually point to an array of UNWIND_INFO?
-      // https://github.com/cplusplus/CWG/issues/874
-      _info.lsda = reinterpret_cast<unw_word_t>(xdata+1);
+      memcpy(&handler, reinterpret_cast<const void *>(handlerAddr), sizeof(handler));
+      _info.lsda = static_cast<unw_word_t>(handlerAddr + sizeof(handler));
       _dispContext.HandlerData = reinterpret_cast<void *>(_info.lsda);
       _dispContext.LanguageHandler =
           reinterpret_cast<EXCEPTION_ROUTINE *>(base + handler);
