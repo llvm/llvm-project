@@ -117,6 +117,10 @@ Module &Module::operator=(Module &&Other) {
 
 Module::~Module() {
   Context.removeModule(this);
+  // Release any lazy materializer (e.g. BitcodeReader) before tearing down
+  // globals and functions so its WeakTrackingVH handles are unlinked directly
+  // instead of triggering ValueHandleBase::ValueIsDeleted on every GV.
+  Materializer.reset();
   dropAllReferences();
   GlobalList.clear();
   FunctionList.clear();

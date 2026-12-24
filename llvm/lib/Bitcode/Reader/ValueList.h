@@ -13,7 +13,9 @@
 #ifndef LLVM_LIB_BITCODE_READER_VALUELIST_H
 #define LLVM_LIB_BITCODE_READER_VALUELIST_H
 
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/ValueHandle.h"
+#include "llvm/Support/Casting.h"
 #include "llvm/Support/Error.h"
 #include <cassert>
 #include <utility>
@@ -26,8 +28,97 @@ class Type;
 class Value;
 
 class BitcodeReaderValueList {
-  /// Maps Value ID to pair of Value* and Type ID.
-  std::vector<std::pair<WeakTrackingVH, unsigned>> ValuePtrs;
+  /// Stores a Value* with its bitcode TypeID. Immutable context-owned
+  /// ConstantData values are stored untracked (avoiding ValueHandleBase
+  /// DenseMap registration/removal churn), since BitcodeReader is owned by
+  /// Module and always destroyed before LLVMContext.
+  struct ValueSlot {
+    union {
+      WeakTrackingVH Tracked;
+      Value *Untracked;
+    };
+    unsigned TypeID = 0;
+    bool IsTracked = false;
+
+    ValueSlot() : Untracked(nullptr) {}
+    ValueSlot(Value *V, unsigned TID) : TypeID(TID) {
+      if (V && !isa<ConstantData>(V)) {
+        new (&Tracked) WeakTrackingVH(V);
+        IsTracked = true;
+      } else {
+        Untracked = V;
+        IsTracked = false;
+      }
+    }
+    ValueSlot(const ValueSlot &Other)
+        : TypeID(Other.TypeID), IsTracked(Other.IsTracked) {
+      if (IsTracked)
+        new (&Tracked) WeakTrackingVH(Other.Tracked);
+      else
+        Untracked = Other.Untracked;
+    }
+    ValueSlot(ValueSlot &&Other) noexcept
+        : TypeID(Other.TypeID), IsTracked(Other.IsTracked) {
+      if (IsTracked)
+        new (&Tracked) WeakTrackingVH(std::move(Other.Tracked));
+      else
+        Untracked = Other.Untracked;
+    }
+    ValueSlot &operator=(const ValueSlot &Other) {
+      if (this == &Other)
+        return *this;
+      if (IsTracked)
+        Tracked.~WeakTrackingVH();
+      TypeID = Other.TypeID;
+      IsTracked = Other.IsTracked;
+      if (IsTracked)
+        new (&Tracked) WeakTrackingVH(Other.Tracked);
+      else
+        Untracked = Other.Untracked;
+      return *this;
+    }
+    ValueSlot &operator=(ValueSlot &&Other) noexcept {
+      if (this == &Other)
+        return *this;
+      if (IsTracked)
+        Tracked.~WeakTrackingVH();
+      TypeID = Other.TypeID;
+      IsTracked = Other.IsTracked;
+      if (IsTracked)
+        new (&Tracked) WeakTrackingVH(std::move(Other.Tracked));
+      else
+        Untracked = Other.Untracked;
+      return *this;
+    }
+    ~ValueSlot() {
+      if (IsTracked)
+        Tracked.~WeakTrackingVH();
+    }
+
+    void set(Value *V) {
+      if (V && !isa<ConstantData>(V)) {
+        if (IsTracked)
+          Tracked = V;
+        else {
+          new (&Tracked) WeakTrackingVH(V);
+          IsTracked = true;
+        }
+      } else {
+        if (IsTracked) {
+          Tracked.~WeakTrackingVH();
+          IsTracked = false;
+        }
+        Untracked = V;
+      }
+    }
+
+    Value *get() const {
+      return IsTracked ? static_cast<Value *>(Tracked) : Untracked;
+    }
+  };
+
+  /// Maps Value ID to ValueSlot (Value* and Type ID).
+  std::vector<ValueSlot> ValuePtrs;
 
   /// Maximum number of valid references. Forward references exceeding the
   /// maximum must be invalid.
@@ -59,15 +150,15 @@ public:
 
   Value *operator[](unsigned i) const {
     assert(i < ValuePtrs.size());
-    return ValuePtrs[i].first;
+    return ValuePtrs[i].get();
   }
 
   unsigned getTypeID(unsigned ValNo) const {
     assert(ValNo < ValuePtrs.size());
-    return ValuePtrs[ValNo].second;
+    return ValuePtrs[ValNo].TypeID;
   }
 
-  Value *back() const { return ValuePtrs.back().first; }
+  Value *back() const { return ValuePtrs.back().get(); }
   void pop_back() {
     ValuePtrs.pop_back();
   }
@@ -80,7 +171,7 @@ public:
 
   void replaceValueWithoutRAUW(unsigned ValNo, Value *NewV) {
     assert(ValNo < ValuePtrs.size());
-    ValuePtrs[ValNo].first = NewV;
+    ValuePtrs[ValNo].set(NewV);
   }
 
   Value *getValueFwdRef(unsigned Idx, Type *Ty, unsigned TyID,
