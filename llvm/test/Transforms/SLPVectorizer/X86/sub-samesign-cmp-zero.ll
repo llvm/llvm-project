@@ -9,7 +9,9 @@ define <4 x i1> @sub_samesign_eq(ptr %p0, ptr %p4) {
 ; CHECK-SAME: ptr [[P0:%.*]], ptr [[P4:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P0]], align 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[P4]], align 16
-; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i32> [[TMP2]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> [[TMP2]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> [[TMP1]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i32> [[TMP3]], [[TMP4]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp samesign eq <4 x i32> [[TMP5]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[TMP6]]
 ;
@@ -47,7 +49,9 @@ define <4 x i1> @sub_samesign_ne(ptr %p0, ptr %p4) {
 ; CHECK-SAME: ptr [[P0:%.*]], ptr [[P4:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[P0]], align 16
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[P4]], align 16
-; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i32> [[TMP2]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> [[TMP2]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> [[TMP1]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i32> [[TMP3]], [[TMP4]]
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp samesign ne <4 x i32> [[TMP5]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[TMP6]]
 ;
@@ -83,8 +87,15 @@ define <4 x i1> @sub_samesign_ne(ptr %p0, ptr %p4) {
 define void @sub_const_lhs_samesign_eq(ptr %p, ptr %in) {
 ; CHECK-LABEL: define void @sub_const_lhs_samesign_eq(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[IN]], align 4
-; CHECK-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[TMP1]], <i32 1, i32 3, i32 5, i32 7>
+; CHECK-NEXT:    [[G2I:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[IN]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[G2I]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[TMP1]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> <i32 -1, i32 poison, i32 poison, i32 poison>, <4 x i32> [[TMP3]], <4 x i32> <i32 0, i32 5, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP4]], <4 x i32> [[TMP5]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> <i32 poison, i32 -3, i32 -5, i32 -7>, <4 x i32> <i32 0, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP8:%.*]] = sub <4 x i32> [[TMP6]], [[TMP7]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp samesign eq <4 x i32> [[TMP8]], zeroinitializer
 ; CHECK-NEXT:    [[TMP10:%.*]] = zext <4 x i1> [[TMP9]] to <4 x i32>
 ; CHECK-NEXT:    store <4 x i32> [[TMP10]], ptr [[P]], align 4
@@ -122,19 +133,29 @@ define void @sub_const_lhs_samesign_eq(ptr %p, ptr %in) {
 define i1 @add_lane_external_samesign_eq(ptr %p, ptr %in, ptr %q) {
 ; CHECK-LABEL: define i1 @add_lane_external_samesign_eq(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]], ptr [[Q:%.*]]) {
+; CHECK-NEXT:    [[GI2:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 2
+; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[GI2]], align 4
+; CHECK-NEXT:    [[GI3:%.*]] = getelementptr inbounds i32, ptr [[IN]], i64 3
+; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[GI3]], align 4
+; CHECK-NEXT:    [[GQ1:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 1
 ; CHECK-NEXT:    [[GQ3:%.*]] = getelementptr inbounds i32, ptr [[Q]], i64 3
 ; CHECK-NEXT:    [[Q3:%.*]] = load i32, ptr [[GQ3]], align 4
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[IN]], align 4
+; CHECK-NEXT:    [[S2:%.*]] = add i32 [[L2]], -5
+; CHECK-NEXT:    [[S3:%.*]] = sub i32 [[Q3]], [[L3]]
+; CHECK-NEXT:    [[A2:%.*]] = call i32 @llvm.abs.i32(i32 [[S2]], i1 true)
+; CHECK-NEXT:    [[A3:%.*]] = call i32 @llvm.abs.i32(i32 [[S3]], i1 true)
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[IN]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 5, i32 poison>, i32 [[Q3]], i64 3
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> [[TMP4]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP5]], [[TMP1]]
-; CHECK-NEXT:    [[TMP7:%.*]] = call <4 x i32> @llvm.abs.v4i32(<4 x i32> [[TMP6]], i1 true)
-; CHECK-NEXT:    store <4 x i32> [[TMP7]], ptr [[P]], align 4
-; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> poison, <2 x i32> <i32 1, i32 3>
-; CHECK-NEXT:    store <2 x i32> [[TMP8]], ptr [[Q]], align 4
-; CHECK-NEXT:    [[S2:%.*]] = extractelement <4 x i32> [[TMP6]], i64 2
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <2 x i32> [[TMP2]], [[TMP1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = call <2 x i32> @llvm.abs.v2i32(<2 x i32> [[TMP3]], i1 true)
+; CHECK-NEXT:    store <2 x i32> [[TMP4]], ptr [[P]], align 4
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 2
+; CHECK-NEXT:    store i32 [[A2]], ptr [[G2]], align 4
+; CHECK-NEXT:    [[G3:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 3
+; CHECK-NEXT:    store i32 [[A3]], ptr [[G3]], align 4
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP3]], i64 1
+; CHECK-NEXT:    store i32 [[TMP5]], ptr [[Q]], align 4
+; CHECK-NEXT:    store i32 [[S3]], ptr [[GQ1]], align 4
 ; CHECK-NEXT:    [[C2:%.*]] = icmp samesign eq i32 [[S2]], 0
 ; CHECK-NEXT:    ret i1 [[C2]]
 ;
@@ -176,7 +197,7 @@ define i1 @sub_abs_external_samesign_eq(ptr %p, ptr %in, ptr %q) {
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[IN:%.*]], ptr [[Q:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[IN]], align 4
 ; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP2]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = call <4 x i32> @llvm.abs.v4i32(<4 x i32> [[TMP3]], i1 true)
 ; CHECK-NEXT:    store <4 x i32> [[TMP4]], ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x i32> [[TMP3]], i64 2
@@ -219,14 +240,22 @@ define i1 @sub_abs_external_samesign_eq(ptr %p, ptr %in, ptr %q) {
 define <4 x i1> @sub_copyable_lane_samesign_eq(ptr %p0, ptr %p4) {
 ; CHECK-LABEL: define <4 x i1> @sub_copyable_lane_samesign_eq(
 ; CHECK-SAME: ptr [[P0:%.*]], ptr [[P4:%.*]]) {
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[P0]], i64 2
 ; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds i32, ptr [[P4]], i64 2
 ; CHECK-NEXT:    [[B2:%.*]] = load i32, ptr [[P6]], align 8
-; CHECK-NEXT:    [[TMP9:%.*]] = load <4 x i32>, ptr [[P0]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[P0]], align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P2]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr [[P4]], align 16
-; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>, i32 [[B2]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 0, i32 1>
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> poison, i32 [[B2]], i64 0
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> poison, <4 x i32> <i32 poison, i32 poison, i32 0, i32 poison>
+; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <4 x i32> [[TMP4]], <4 x i32> [[TMP6]], <4 x i32> <i32 poison, i32 poison, i32 6, i32 1>
 ; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <2 x i32> [[TMP3]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i32> [[TMP10]], <4 x i32> [[TMP11]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP13:%.*]] = sub <4 x i32> [[TMP9]], [[TMP12]]
+; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <4 x i32> [[TMP4]], <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>, <4 x i32> <i32 poison, i32 poison, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x i32> [[TMP1]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <4 x i32> [[TMP15]], <4 x i32> [[TMP16]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP13:%.*]] = sub <4 x i32> [[TMP12]], [[TMP17]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = icmp samesign eq <4 x i32> [[TMP13]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[TMP14]]
 ;
@@ -310,8 +339,8 @@ define <4 x i1> @sub_nsw_or_plain_eq_mixed_samesign(ptr %p0, ptr %p4) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>, i32 [[B2]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> [[TMP4]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP1]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = add nsw <4 x i32> [[TMP1]], [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP5]], [[TMP1]]
+; CHECK-NEXT:    [[TMP7:%.*]] = add nsw <4 x i32> [[TMP5]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> [[TMP7]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq <4 x i32> [[TMP8]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[TMP9]]
@@ -353,8 +382,8 @@ define <4 x i1> @sub_nuw_shl_nuw_plain_eq_mixed_samesign(ptr %p0, ptr %p4) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>, i32 [[B2]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> [[TMP4]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP1]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = mul nuw <4 x i32> [[TMP1]], [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP5]], [[TMP1]]
+; CHECK-NEXT:    [[TMP7:%.*]] = mul nuw <4 x i32> [[TMP5]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> [[TMP7]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq <4 x i32> [[TMP8]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[TMP9]]
@@ -396,8 +425,8 @@ define <4 x i1> @sub_nsw_nuw_ashr_plain_eq_mixed_samesign(ptr %p0, ptr %p4) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>, i32 [[B2]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> [[TMP4]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP1]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = mul nuw nsw <4 x i32> [[TMP1]], [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP5]], [[TMP1]]
+; CHECK-NEXT:    [[TMP7:%.*]] = mul nuw nsw <4 x i32> [[TMP5]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> [[TMP7]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq <4 x i32> [[TMP8]], zeroinitializer
 ; CHECK-NEXT:    ret <4 x i1> [[TMP9]]
@@ -439,7 +468,7 @@ define i1 @sub_nsw_non_alt_or_abs_external_eq(ptr %p, ptr %in, ptr %q, ptr %f) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> <i32 poison, i32 poison, i32 poison, i32 0>, i32 [[B2]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP2]], <2 x i32> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> [[TMP4]], <4 x i32> <i32 4, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP1]], [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = sub <4 x i32> [[TMP5]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP7:%.*]] = call <4 x i32> @llvm.abs.v4i32(<4 x i32> [[TMP6]], i1 true)
 ; CHECK-NEXT:    store <4 x i32> [[TMP7]], ptr [[P]], align 16
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> poison, <2 x i32> <i32 1, i32 2>

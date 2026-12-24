@@ -26470,38 +26470,41 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                  !match(E->getOperand(0)[P.index()], m_NonNegative());
         }))
       I->setNonNeg(false);
-    // A lane may be emitted in negated form (sub C, x as add x, -C, or an
-    // add/sub lane with swapped operands) when all its uses are
-    // sign-insensitive (icmp eq/ne 0 or abs). The value stays correct for
-    // such uses, but nsw/nuw of the original instruction do not cover the
+    // A lane may be emitted in negated form (sub C, x as add x, -C, or a sub,
+    // interchangeable, or copyable lane with swapped operands) when all its
+    // uses are sign-insensitive (icmp eq/ne 0 or abs). The value stays correct
+    // for such uses, but nsw/nuw of the original instruction do not cover the
     // negated overflow conditions.
-    if (E->State == TreeEntry::Vectorize && E->getNumOperands() == 2 &&
-        I->getType()->isIntOrIntVectorTy() &&
-        (Opcode == Instruction::Add || Opcode == Instruction::Sub)) {
-      auto IsNegatedLane = [&](Instruction *LaneI, unsigned Lane) {
-        unsigned LaneOpcode = LaneI->getOpcode();
-        if (LaneOpcode != Instruction::Add && LaneOpcode != Instruction::Sub)
+    if ((Opcode == Instruction::Add || Opcode == Instruction::Sub) &&
+        I->hasPoisonGeneratingFlags() && E->State == TreeEntry::Vectorize &&
+        E->getNumOperands() == 2) {
+      auto IsNegatedLane = [&](Value *V, unsigned Lane) {
+        if (E->hasCopyableElements() && E->isCopyableElement(V))
+          // Copyable lane V emitted as 0 - V.
+          return Opcode == Instruction::Sub && E->getOperand(1)[Lane] == V &&
+                 E->getOperand(0)[Lane] != V;
+        auto *LaneI = dyn_cast<Instruction>(V);
+        if (!LaneI)
           return false;
-        Value *L = E->getOperand(0)[Lane];
-        Value *R = E->getOperand(1)[Lane];
-        if (LaneOpcode == Opcode)
-          // Only a sub lane emitted with swapped operands is negated.
-          return Opcode == Instruction::Sub && L == LaneI->getOperand(1) &&
-                 R == LaneI->getOperand(0) && L != R;
+        unsigned LaneOpcode = LaneI->getOpcode();
         if (Opcode == Instruction::Add)
           // sub C, x emitted as x + -C.
-          return isa<ConstantInt>(LaneI->getOperand(0)) &&
+          return LaneOpcode == Instruction::Sub &&
+                 isa<ConstantInt>(LaneI->getOperand(0)) &&
                  !isa<ConstantInt>(LaneI->getOperand(1));
-        // add x, C emitted as -C - x.
-        return isa<ConstantInt>(L) && !isa<ConstantInt>(R);
+        Value *L = E->getOperand(0)[Lane];
+        Value *R = E->getOperand(1)[Lane];
+        if (LaneOpcode == Instruction::Sub)
+          // sub lane emitted with swapped operands.
+          return L == LaneI->getOperand(1) && R == LaneI->getOperand(0) &&
+                 L != R;
+        // Interchangeable lane (add x, C or op x, id) emitted as C' - x.
+        return isa<ConstantInt>(L) &&
+               (!isa<ConstantInt>(R) || L != LaneI->getOperand(0));
       };
       if (any_of(enumerate(E->Scalars), [&](const auto &P) {
-            auto *LaneI = dyn_cast<Instruction>(P.value());
-            return LaneI &&
-                   (!E->hasCopyableElements() ||
-                    !E->isCopyableElement(LaneI)) &&
-                   (VL.empty() || is_contained(VL, LaneI)) &&
-                   IsNegatedLane(LaneI, P.index());
+            return (VL.empty() || is_contained(VL, P.value())) &&
+                   IsNegatedLane(P.value(), P.index());
           }))
         I->dropPoisonGeneratingFlags();
     }
