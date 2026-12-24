@@ -195,7 +195,8 @@ static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
   // Load symbols and disassemble the code of a given binary.
   std::unique_ptr<ProfiledBinary> Binary = std::make_unique<ProfiledBinary>(
       LibraryOptions, BinaryPath, DebugBinPath);
-  Binary->load(TargetTriple);
+  if (Error E = Binary->load(TargetTriple))
+    return E;
 
   if (ShowDisassemblyOnly)
     return Error::success();

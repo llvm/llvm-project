@@ -94,14 +94,14 @@ static constexpr StringRef CanonicalSuffixes[] = {
     ".llvm.", ".part.", ".isra.", ".constprop.", ".lto_priv."};
 static const StringRef CoroSuffixes[] = {".cleanup", ".destroy", ".resume"};
 
-static const Target *getTarget(const ObjectFile *Obj) {
+static Expected<const Target *> getTarget(const ObjectFile *Obj) {
   Triple TheTriple = Obj->makeTriple();
   std::string Error;
   std::string ArchName;
   const Target *TheTarget =
       TargetRegistry::lookupTarget(ArchName, TheTriple, Error);
   if (!TheTarget)
-    exitWithError(Error, Obj->getFileName());
+    return makeProfgenError(Error, Obj->getFileName());
   return TheTarget;
 }
 
@@ -239,14 +239,17 @@ void ProfiledBinary::warnNoFuncEntry() {
                      "inconsistent name from symbol table and dwarf info.");
 }
 
-void ProfiledBinary::load(StringRef TripleStr) {
+Error ProfiledBinary::load(StringRef TripleStr) {
   // Attempt to open the binary.
-  OBinary = unwrapOrError(createBinary(Path), Path);
+  auto BinaryOrErr = createBinary(Path);
+  if (!BinaryOrErr)
+    return makeProfgenError(BinaryOrErr.takeError(), Path);
+  OBinary = std::move(*BinaryOrErr);
   Binary &ExeBinary = *OBinary.getBinary();
 
   IsCOFF = isa<COFFObjectFile>(&ExeBinary);
   if (!isa<ELFObjectFileBase>(&ExeBinary) && !IsCOFF)
-    exitWithError("not a valid ELF/COFF image", Path);
+    return makeProfgenError("not a valid ELF/COFF image", Path);
 
   auto *Obj = cast<ObjectFile>(&ExeBinary);
   if (!TripleStr.empty())
@@ -260,7 +263,8 @@ void ProfiledBinary::load(StringRef TripleStr) {
   IsKernel = KernelBinary;
 
   // Find the preferred load address for text sections.
-  setPreferredTextSegmentAddresses(Obj);
+  if (Error E = setPreferredTextSegmentAddresses(Obj))
+    return E;
 
   // For shared libraries, read build ID to filter perfscript addresses
   // in [buildid:]addr format. Main executables (including PIE) use empty
@@ -281,32 +285,47 @@ void ProfiledBinary::load(StringRef TripleStr) {
   OwningBinary<Binary> DebugBinary;
   ObjectFile *PseudoProbeObj = nullptr;
   if (!DebugBinaryPath.empty()) {
-    DebugBinary = unwrapOrError(createBinary(DebugBinaryPath), DebugBinaryPath);
+    auto DebugBinaryOrErr = createBinary(DebugBinaryPath);
+    if (!DebugBinaryOrErr)
+      return makeProfgenError(DebugBinaryOrErr.takeError(), DebugBinaryPath);
+    DebugBinary = std::move(*DebugBinaryOrErr);
     ObjectFile *DebugObj = cast<ObjectFile>(DebugBinary.getBinary());
-    loadSymbolsFromDWARF(*DebugObj);
-    if (checkPseudoProbe(DebugObj, DebugBinaryPath))
+    if (Error E = loadSymbolsFromDWARF(*DebugObj))
+      return E;
+    auto HasProbeOrErr = checkPseudoProbe(DebugObj, DebugBinaryPath);
+    if (!HasProbeOrErr)
+      return HasProbeOrErr.takeError();
+    if (*HasProbeOrErr)
       PseudoProbeObj = DebugObj;
   } else {
-    loadSymbolsFromDWARF(*Obj);
+    if (Error E = loadSymbolsFromDWARF(*Obj))
+      return E;
   }
 
   // Prefer loading pseudo probe from binary.
-  if (checkPseudoProbe(Obj, Path))
+  auto HasProbeOrErr = checkPseudoProbe(Obj, Path);
+  if (!HasProbeOrErr)
+    return HasProbeOrErr.takeError();
+  if (*HasProbeOrErr)
     PseudoProbeObj = Obj;
 
   DisassembleFunctionSet.insert_range(DisassembleFunctions);
 
   if (usePseudoProbes())
-    populateSymbolAddressList(Obj);
+    if (Error E = populateSymbolAddressList(Obj))
+      return E;
 
   if (ShowDisassemblyOnly && PseudoProbeObj)
-    decodePseudoProbe(PseudoProbeObj);
+    if (Error E = decodePseudoProbe(PseudoProbeObj))
+      return E;
 
   if (LoadFunctionFromSymbol && usePseudoProbes())
-    loadSymbolsFromSymtab(Obj);
+    if (Error E = loadSymbolsFromSymtab(Obj))
+      return E;
 
   // Disassemble the text sections.
-  disassemble(Obj);
+  if (Error E = disassemble(Obj))
+    return E;
 
   // Use function start and return address to infer prolog and epilog
   ProEpilogTracker.inferPrologAddresses(StartAddrToFuncRangeMap);
@@ -315,6 +334,7 @@ void ProfiledBinary::load(StringRef TripleStr) {
   warnNoFuncEntry();
 
   // TODO: decode other sections.
+  return Error::success();
 }
 
 bool ProfiledBinary::inlineContextEqual(uint64_t Address1, uint64_t Address2) {
@@ -378,11 +398,13 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
 }
 
 template <class ELFT>
-void ProfiledBinary::setPreferredTextSegmentAddresses(const ELFFile<ELFT> &Obj,
-                                                      StringRef FileName) {
-  const auto &PhdrRange = unwrapOrError(Obj.program_headers(), FileName);
+Error ProfiledBinary::setPreferredTextSegmentAddresses(const ELFFile<ELFT> &Obj,
+                                                       StringRef FileName) {
+  auto PhdrRangeOrErr = Obj.program_headers();
+  if (!PhdrRangeOrErr)
+    return makeProfgenError(PhdrRangeOrErr.takeError(), FileName);
   bool SeenFirstLoadableSegment = false;
-  for (const typename ELFT::Phdr &Phdr : PhdrRange) {
+  for (const typename ELFT::Phdr &Phdr : *PhdrRangeOrErr) {
     if (Phdr.p_type == ELF::PT_INTERP)
       HasInterp = true;
     if (Phdr.p_type == ELF::PT_LOAD) {
@@ -406,7 +428,8 @@ void ProfiledBinary::setPreferredTextSegmentAddresses(const ELFFile<ELFT> &Obj,
   }
 
   if (PreferredTextSegmentAddresses.empty())
-    exitWithError("no executable segment found", FileName);
+    return makeProfgenError("no executable segment found", FileName);
+  return Error::success();
 }
 
 uint64_t ProfiledBinary::CanonicalizeNonTextAddress(uint64_t Address) {
@@ -439,11 +462,11 @@ uint64_t ProfiledBinary::CanonicalizeNonTextAddress(uint64_t Address) {
   return Address;
 }
 
-void ProfiledBinary::setPreferredTextSegmentAddresses(const COFFObjectFile *Obj,
-                                                      StringRef FileName) {
+Error ProfiledBinary::setPreferredTextSegmentAddresses(
+    const COFFObjectFile *Obj, StringRef FileName) {
   uint64_t ImageBase = Obj->getImageBase();
   if (!ImageBase)
-    exitWithError("Not a COFF image", FileName);
+    return makeProfgenError("Not a COFF image", FileName);
 
   PreferredTextSegmentAddresses.push_back(ImageBase);
   FirstLoadableAddress = ImageBase;
@@ -453,25 +476,29 @@ void ProfiledBinary::setPreferredTextSegmentAddresses(const COFFObjectFile *Obj,
     if (Sec->Characteristics & COFF::IMAGE_SCN_CNT_CODE)
       TextSegmentOffsets.push_back(Sec->VirtualAddress);
   }
+  return Error::success();
 }
 
-void ProfiledBinary::setPreferredTextSegmentAddresses(const ObjectFile *Obj) {
+Error ProfiledBinary::setPreferredTextSegmentAddresses(const ObjectFile *Obj) {
   if (const auto *ELFObj = dyn_cast<ELF32LEObjectFile>(Obj))
-    setPreferredTextSegmentAddresses(ELFObj->getELFFile(), Obj->getFileName());
-  else if (const auto *ELFObj = dyn_cast<ELF32BEObjectFile>(Obj))
-    setPreferredTextSegmentAddresses(ELFObj->getELFFile(), Obj->getFileName());
-  else if (const auto *ELFObj = dyn_cast<ELF64LEObjectFile>(Obj))
-    setPreferredTextSegmentAddresses(ELFObj->getELFFile(), Obj->getFileName());
-  else if (const auto *ELFObj = dyn_cast<ELF64BEObjectFile>(Obj))
-    setPreferredTextSegmentAddresses(ELFObj->getELFFile(), Obj->getFileName());
-  else if (const auto *COFFObj = dyn_cast<COFFObjectFile>(Obj))
-    setPreferredTextSegmentAddresses(COFFObj, Obj->getFileName());
-  else
-    llvm_unreachable("invalid object format");
+    return setPreferredTextSegmentAddresses(ELFObj->getELFFile(),
+                                            Obj->getFileName());
+  if (const auto *ELFObj = dyn_cast<ELF32BEObjectFile>(Obj))
+    return setPreferredTextSegmentAddresses(ELFObj->getELFFile(),
+                                            Obj->getFileName());
+  if (const auto *ELFObj = dyn_cast<ELF64LEObjectFile>(Obj))
+    return setPreferredTextSegmentAddresses(ELFObj->getELFFile(),
+                                            Obj->getFileName());
+  if (const auto *ELFObj = dyn_cast<ELF64BEObjectFile>(Obj))
+    return setPreferredTextSegmentAddresses(ELFObj->getELFFile(),
+                                            Obj->getFileName());
+  if (const auto *COFFObj = dyn_cast<COFFObjectFile>(Obj))
+    return setPreferredTextSegmentAddresses(COFFObj, Obj->getFileName());
+  llvm_unreachable("invalid object format");
 }
 
-bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
-                                      StringRef ObjPath) {
+Expected<bool> ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
+                                                StringRef ObjPath) {
   if (UseDwarfCorrelation)
     return false;
 
@@ -482,7 +509,10 @@ bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
   for (section_iterator SI = Obj->section_begin(), SE = Obj->section_end();
        SI != SE; ++SI) {
     const SectionRef &Section = *SI;
-    StringRef SectionName = unwrapOrError(Section.getName(), FileName);
+    auto SectionNameOrErr = Section.getName();
+    if (!SectionNameOrErr)
+      return makeProfgenError(SectionNameOrErr.takeError(), FileName);
+    StringRef SectionName = *SectionNameOrErr;
     if (SectionName == ".pseudo_probe_desc") {
       HasProbeDescSection = true;
     } else if (SectionName == ".pseudo_probe") {
@@ -498,9 +528,9 @@ bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
   return false;
 }
 
-void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
+Error ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
   if (!usePseudoProbes())
-    return;
+    return Error::success();
 
   LLVM_DEBUG(dbgs() << "Decoding pseudo probe in " << Obj->getFileName()
                     << "\n");
@@ -545,21 +575,31 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
   for (section_iterator SI = Obj->section_begin(), SE = Obj->section_end();
        SI != SE; ++SI) {
     const SectionRef &Section = *SI;
-    StringRef SectionName = unwrapOrError(Section.getName(), FileName);
+    auto SectionNameOrErr = Section.getName();
+    if (!SectionNameOrErr)
+      return makeProfgenError(SectionNameOrErr.takeError(), FileName);
+    StringRef SectionName = *SectionNameOrErr;
 
     if (SectionName == ".pseudo_probe_desc") {
-      StringRef Contents = unwrapOrError(Section.getContents(), FileName);
+      auto ContentsOrErr = Section.getContents();
+      if (!ContentsOrErr)
+        return makeProfgenError(ContentsOrErr.takeError(), FileName);
+      StringRef Contents = *ContentsOrErr;
       if (!ProbeDecoder.buildGUID2FuncDescMap(
               reinterpret_cast<const uint8_t *>(Contents.data()),
               Contents.size(), /*IsMMapped=*/false, ShowDetailedWarning))
-        exitWithError(
+        return makeProfgenError(
             "Pseudo Probe decoder fail in .pseudo_probe_desc section");
     } else if (SectionName == ".pseudo_probe") {
-      StringRef Contents = unwrapOrError(Section.getContents(), FileName);
+      auto ContentsOrErr = Section.getContents();
+      if (!ContentsOrErr)
+        return makeProfgenError(ContentsOrErr.takeError(), FileName);
+      StringRef Contents = *ContentsOrErr;
       if (!ProbeDecoder.buildAddress2ProbeMap(
               reinterpret_cast<const uint8_t *>(Contents.data()),
               Contents.size(), GuidFilter, FuncStartAddresses))
-        exitWithError("Pseudo Probe decoder fail in .pseudo_probe section");
+        return makeProfgenError(
+            "Pseudo Probe decoder fail in .pseudo_probe section");
     }
   }
 
@@ -584,13 +624,17 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
 
   if (ShowPseudoProbe)
     ProbeDecoder.printGUID2FuncDescMap(outs());
+  return Error::success();
 }
 
 void ProfiledBinary::decodePseudoProbe() {
   OwningBinary<Binary> OBinary =
       unwrapOrError(createBinary(PseudoProbeBinPath), PseudoProbeBinPath);
   auto *Obj = cast<ObjectFile>(OBinary.getBinary());
-  decodePseudoProbe(Obj);
+  if (Error E = decodePseudoProbe(Obj)) {
+    reportError(std::move(E));
+    ::exit(EXIT_FAILURE);
+  }
 }
 
 void ProfiledBinary::setIsFuncEntry(FuncRange *FuncRange,
@@ -608,9 +652,10 @@ void ProfiledBinary::setIsFuncEntry(FuncRange *FuncRange,
     FuncRange->IsFuncEntry = true;
 }
 
-bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
-                                        SectionSymbolsTy &Symbols,
-                                        const SectionRef &Section) {
+Error ProfiledBinary::dissassembleSymbol(std::size_t SI,
+                                         ArrayRef<uint8_t> Bytes,
+                                         SectionSymbolsTy &Symbols,
+                                         const SectionRef &Section) {
   std::size_t SE = Symbols.size();
   uint64_t SectionAddress = Section.getAddress();
   uint64_t SectSize = Section.getSize();
@@ -622,7 +667,7 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   // bounds. Skip out-of-bounds symbols and clamp the disassembly range to the
   // section end.
   if (StartAddress < SectionAddress || StartAddress >= SectionEnd)
-    return true;
+    return Error::success();
   uint64_t NextStartAddress =
       (SI + 1 < SE) ? std::min(Symbols[SI + 1].Addr, SectionEnd) : SectionEnd;
   FuncRange *FRange = findFuncRange(StartAddress);
@@ -763,25 +808,30 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   if (ShowDisassembly)
     outs() << "\n";
 
-  return true;
+  return Error::success();
 }
 
-void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
-  const Target *TheTarget = getTarget(Obj);
+Error ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
+  auto TargetOrErr = getTarget(Obj);
+  if (!TargetOrErr)
+    return TargetOrErr.takeError();
+  const Target *TheTarget = *TargetOrErr;
   StringRef FileName = Obj->getFileName();
 
   MRI.reset(TheTarget->createMCRegInfo(TheTriple));
   if (!MRI)
-    exitWithError("no register info for target " + TheTriple.str(), FileName);
+    return makeProfgenError("no register info for target " + TheTriple.str(),
+                            FileName);
 
   MCOptions.LibraryOptions = &LibraryOptions;
   AsmInfo.reset(TheTarget->createMCAsmInfo(*MRI, TheTriple, MCOptions));
   if (!AsmInfo)
-    exitWithError("no assembly info for target " + TheTriple.str(), FileName);
+    return makeProfgenError("no assembly info for target " + TheTriple.str(),
+                            FileName);
 
   Expected<SubtargetFeatures> Features = Obj->getFeatures();
   if (!Features)
-    exitWithError(Features.takeError(), FileName);
+    return makeProfgenError(Features.takeError(), FileName);
   // AArch64 object files do not generally carry complete ISA feature metadata,
   // so the subtarget would default to the baseline (Armv8.0-A) feature set.
   // That disassembler cannot decode feature-gated instructions (LSE atomics,
@@ -795,19 +845,21 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
   STI.reset(
       TheTarget->createMCSubtargetInfo(TheTriple, "", Features->getString()));
   if (!STI)
-    exitWithError("no subtarget info for target " + TheTriple.str(), FileName);
+    return makeProfgenError("no subtarget info for target " + TheTriple.str(),
+                            FileName);
 
   MII.reset(TheTarget->createMCInstrInfo());
   if (!MII)
-    exitWithError("no instruction info for target " + TheTriple.str(),
-                  FileName);
+    return makeProfgenError("no instruction info for target " + TheTriple.str(),
+                            FileName);
 
   Ctx = std::make_unique<MCContext>(TheTriple, *AsmInfo, *MRI, *STI);
   MOFI.reset(TheTarget->createMCObjectFileInfo(*Ctx, /*PIC=*/false));
   Ctx->setObjectFileInfo(MOFI.get());
   DisAsm.reset(TheTarget->createMCDisassembler(*STI, *Ctx));
   if (!DisAsm)
-    exitWithError("no disassembler for target " + TheTriple.str(), FileName);
+    return makeProfgenError("no disassembler for target " + TheTriple.str(),
+                            FileName);
 
   MIA.reset(TheTarget->createMCInstrAnalysis(MII.get()));
 
@@ -815,22 +867,31 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
   IPrinter.reset(TheTarget->createMCInstPrinter(TheTriple, AsmPrinterVariant,
                                                 *AsmInfo, *MII, *MRI));
   IPrinter->setPrintBranchImmAsAddress(true);
+  return Error::success();
 }
 
-void ProfiledBinary::disassemble(const ObjectFile *Obj) {
+Error ProfiledBinary::disassemble(const ObjectFile *Obj) {
   // Set up disassembler and related components.
-  setUpDisassembler(Obj);
+  if (Error E = setUpDisassembler(Obj))
+    return E;
 
   // Create a mapping from virtual address to symbol name. The symbols in text
   // sections are the candidates to dissassemble.
   std::map<SectionRef, SectionSymbolsTy> AllSymbols;
   StringRef FileName = Obj->getFileName();
   for (const SymbolRef &Symbol : Obj->symbols()) {
-    const uint64_t Addr = unwrapOrError(Symbol.getAddress(), FileName);
-    const StringRef Name = unwrapOrError(Symbol.getName(), FileName);
-    section_iterator SecI = unwrapOrError(Symbol.getSection(), FileName);
-    if (SecI != Obj->section_end())
-      AllSymbols[*SecI].push_back(SymbolInfoTy(Addr, Name, ELF::STT_NOTYPE));
+    auto AddrOrErr = Symbol.getAddress();
+    if (!AddrOrErr)
+      return makeProfgenError(AddrOrErr.takeError(), FileName);
+    auto NameOrErr = Symbol.getName();
+    if (!NameOrErr)
+      return makeProfgenError(NameOrErr.takeError(), FileName);
+    auto SecOrErr = Symbol.getSection();
+    if (!SecOrErr)
+      return makeProfgenError(SecOrErr.takeError(), FileName);
+    if (*SecOrErr != Obj->section_end())
+      AllSymbols[**SecOrErr].push_back(
+          SymbolInfoTy(*AddrOrErr, *NameOrErr, ELF::STT_NOTYPE));
   }
 
   // Sort all the symbols. Use a stable sort to stabilize the output.
@@ -860,7 +921,10 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
     // Register the text section.
     TextSections.insert({SectionAddress, SectSize});
 
-    StringRef SectionName = unwrapOrError(Section.getName(), FileName);
+    auto SectionNameOrErr = Section.getName();
+    if (!SectionNameOrErr)
+      return makeProfgenError(SectionNameOrErr.takeError(), FileName);
+    StringRef SectionName = *SectionNameOrErr;
 
     if (ShowDisassemblyOnly) {
       outs() << "\nDisassembly of section " << SectionName;
@@ -873,16 +937,18 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
       continue;
 
     // Get the section data.
-    ArrayRef<uint8_t> Bytes =
-        arrayRefFromStringRef(unwrapOrError(Section.getContents(), FileName));
+    auto ContentsOrErr = Section.getContents();
+    if (!ContentsOrErr)
+      return makeProfgenError(ContentsOrErr.takeError(), FileName);
+    ArrayRef<uint8_t> Bytes = arrayRefFromStringRef(*ContentsOrErr);
 
     // Get the list of all the symbols in this section.
     SectionSymbolsTy &Symbols = AllSymbols[Section];
 
     // Disassemble symbol by symbol.
     for (std::size_t SI = 0, SE = Symbols.size(); SI != SE; ++SI) {
-      if (!dissassembleSymbol(SI, Bytes, Symbols, Section))
-        exitWithError("disassembling error", FileName);
+      if (Error E = dissassembleSymbol(SI, Bytes, Symbols, Section))
+        return E;
     }
   }
 
@@ -901,6 +967,7 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
 
   // Dissassemble rodata section to check if FS discriminator symbol exists.
   checkUseFSDiscriminator(Obj, AllSymbols);
+  return Error::success();
 }
 
 void ProfiledBinary::checkUseFSDiscriminator(
@@ -922,20 +989,25 @@ void ProfiledBinary::checkUseFSDiscriminator(
   }
 }
 
-void ProfiledBinary::populateSymbolAddressList(const ObjectFile *Obj) {
+Error ProfiledBinary::populateSymbolAddressList(const ObjectFile *Obj) {
   // Create a mapping from virtual address to symbol GUID and the other way
   // around.
   StringRef FileName = Obj->getFileName();
   for (const SymbolRef &Symbol : Obj->symbols()) {
-    const uint64_t Addr = unwrapOrError(Symbol.getAddress(), FileName);
-    const StringRef Name = unwrapOrError(Symbol.getName(), FileName);
-    uint64_t GUID = Function::getGUIDAssumingExternalLinkage(Name);
-    SymbolStartAddrs[GUID] = Addr;
-    StartAddrToSymMap.emplace(Addr, GUID);
+    auto AddrOrErr = Symbol.getAddress();
+    if (!AddrOrErr)
+      return makeProfgenError(AddrOrErr.takeError(), FileName);
+    auto NameOrErr = Symbol.getName();
+    if (!NameOrErr)
+      return makeProfgenError(NameOrErr.takeError(), FileName);
+    uint64_t GUID = Function::getGUIDAssumingExternalLinkage(*NameOrErr);
+    SymbolStartAddrs[GUID] = *AddrOrErr;
+    StartAddrToSymMap.emplace(*AddrOrErr, GUID);
   }
+  return Error::success();
 }
 
-void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
+Error ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
   // Load binary functions from symbol table when Debug info is incomplete.
   StringRef FileName = Obj->getFileName();
 
@@ -961,9 +1033,18 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
   }
 
   for (const SymbolRef &Symbol : Obj->symbols()) {
-    const SymbolRef::Type Type = unwrapOrError(Symbol.getType(), FileName);
-    const uint64_t StartAddr = unwrapOrError(Symbol.getAddress(), FileName);
-    const StringRef Name = unwrapOrError(Symbol.getName(), FileName);
+    auto TypeOrErr = Symbol.getType();
+    if (!TypeOrErr)
+      return makeProfgenError(TypeOrErr.takeError(), FileName);
+    auto StartAddrOrErr = Symbol.getAddress();
+    if (!StartAddrOrErr)
+      return makeProfgenError(StartAddrOrErr.takeError(), FileName);
+    auto NameOrErr = Symbol.getName();
+    if (!NameOrErr)
+      return makeProfgenError(NameOrErr.takeError(), FileName);
+    const SymbolRef::Type Type = *TypeOrErr;
+    const uint64_t StartAddr = *StartAddrOrErr;
+    const StringRef Name = *NameOrErr;
     uint64_t Size = 0;
     if (isa<ELFObjectFileBase>(Obj)) {
       ELFSymbolRef ElfSymbol(Symbol);
@@ -1044,9 +1125,10 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
                            << format("%8" PRIx64, Range->EndAddress) << ")\n";
     }
   }
+  return Error::success();
 }
 
-void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
+Error ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
   for (const auto &DieInfo : CompilationUnit.dies()) {
     llvm::DWARFDie Die(&CompilationUnit, &DieInfo);
 
@@ -1061,8 +1143,9 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
     auto CanonName = FunctionSamples::getCanonicalCoroFnName(Name);
     auto RangesOrError = Die.getAddressRanges();
     if (!RangesOrError)
-      exitWithError(RangesOrError.takeError(),
-                    CompilationUnit.getContext().getDWARFObj().getFileName());
+      return makeProfgenError(
+          RangesOrError.takeError(),
+          CompilationUnit.getContext().getDWARFObj().getFileName());
     const DWARFAddressRangesVector &Ranges = RangesOrError.get();
 
     if (Ranges.empty())
@@ -1103,18 +1186,38 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
       }
     }
   }
+  return Error::success();
 }
 
-void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
+Error ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
+  Error DWARFErr = Error::success();
   auto ErrorHandler = [&](Error Err) {
-    exitWithError(std::move(Err), Obj.getFileName());
+    if (DWARFErr)
+      consumeError(std::move(Err));
+    else
+      DWARFErr = makeProfgenError(std::move(Err), Obj.getFileName());
+  };
+  auto TakeError = [&](Error E) -> Error {
+    if (DWARFErr) {
+      consumeError(std::move(E));
+      return std::move(DWARFErr);
+    }
+    return E;
   };
   auto DebugContext = llvm::DWARFContext::create(
       Obj, DWARFContext::ProcessDebugRelocations::Process, nullptr, DWPPath,
       ErrorHandler);
+  if (DWARFErr)
+    return DWARFErr;
 
-  for (const auto &CompilationUnit : DebugContext->compile_units())
-    loadSymbolsFromDWARFUnit(*CompilationUnit);
+  for (const auto &CompilationUnit : DebugContext->compile_units()) {
+    if (Error E = loadSymbolsFromDWARFUnit(*CompilationUnit))
+      return TakeError(std::move(E));
+    if (DWARFErr)
+      return DWARFErr;
+  }
+  if (DWARFErr)
+    return DWARFErr;
 
   // Handles DWO sections that can either be in .o, .dwo or .dwp files.
   uint32_t NumOfDWOMissing = 0;
@@ -1122,6 +1225,8 @@ void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
     DWARFUnit *const DwarfUnit = CompilationUnit.get();
     if (DwarfUnit->getDWOId()) {
       DWARFUnit *DWOCU = DwarfUnit->getNonSkeletonUnitDIE(false).getDwarfUnit();
+      if (DWARFErr)
+        return DWARFErr;
       if (!DWOCU->isDWOUnit()) {
         NumOfDWOMissing++;
         if (ShowDetailedWarning) {
@@ -1134,9 +1239,14 @@ void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
         }
         continue;
       }
-      loadSymbolsFromDWARFUnit(*DWOCU);
+      if (Error E = loadSymbolsFromDWARFUnit(*DWOCU))
+        return TakeError(std::move(E));
+      if (DWARFErr)
+        return DWARFErr;
     }
   }
+  if (DWARFErr)
+    return DWARFErr;
 
   if (NumOfDWOMissing)
     WithColor::warning()
@@ -1157,6 +1267,7 @@ void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
                          << " start addresses with multiple symbols\n";
     AddrsWithMultipleSymbols.clear();
   }
+  return DWARFErr;
 }
 
 void ProfiledBinary::populateSymbolListFromDWARF(
