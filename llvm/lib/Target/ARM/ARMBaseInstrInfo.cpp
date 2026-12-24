@@ -5483,9 +5483,10 @@ unsigned llvm::ConstantMaterializationCost(unsigned Val,
   if (Subtarget->isThumb()) {
     if (Val <= 255) // MOV
       return ForCodesize ? 2 : 1;
-    if (Subtarget->hasV6T2Ops() && (Val <= 0xffff ||                    // MOV
-                                    ARM_AM::getT2SOImmVal(Val) != -1 || // MOVW
-                                    ARM_AM::getT2SOImmVal(~Val) != -1)) // MVN
+    if (Subtarget->hasThumb2() && (ARM_AM::getT2SOImmVal(Val) != -1 || // MOV
+                                   ARM_AM::getT2SOImmVal(~Val) != -1)) // MVN
+      return ForCodesize ? 4 : 1;
+    if (Subtarget->hasV8MBaselineOps() && Val <= 0xffff) // MOVW
       return ForCodesize ? 4 : 1;
     if (Val <= 510) // MOV + ADDi8
       return ForCodesize ? 4 : 2;

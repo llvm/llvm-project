@@ -190,6 +190,16 @@ class VectorType;
     /// for the Thumb1 target, for a load/store of the specified type.
     bool isLegalT1ScaledAddressingMode(const AddrMode &AM, EVT VT) const;
 
+    /// Get the effective cost of a icmp immediate, used to prefer smaller
+    /// encodings or avoid implicit barrel shifter usage.
+    unsigned getICmpImmediateCost(uint32_t Imm) const;
+
+    /// Returns true if Imm1 has a lower icmp immediate cost than Imm2.
+    /// If neither immediate is legal and TieBreak is true, breaks ties
+    /// with the lower ConstantMaterializationCost between the immediates.
+    bool hasLowerICmpImmediateCost(uint32_t Imm1, uint32_t Imm2,
+                                   bool TieBreak = true) const;
+
     /// isLegalICmpImmediate - Return true if the specified immediate is legal
     /// icmp immediate, that is the target has icmp instructions which can
     /// compare a register against the immediate without having to materialize

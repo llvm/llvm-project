@@ -53,7 +53,7 @@ bb1:
 
 bb4:
 ; CHECK-PIC: cmp
-; CHECK-PIC: cmp
+; CHECK-PIC: cmn
 ; CHECK-PIC: cmp
 ; CHECK-PIC: it eq
 ; CHECK-PIC-NEXT: ldreq
