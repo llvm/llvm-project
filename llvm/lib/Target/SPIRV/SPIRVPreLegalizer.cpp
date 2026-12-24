@@ -567,7 +567,24 @@ struct NarrowWideningInfo {
   SmallVector<std::pair<MachineInstr *, unsigned>> BitCountWorklist;
   // spv_bitcast between a vector and a narrow scalar, with the scalar's width.
   SmallVector<std::pair<MachineInstr *, unsigned>> VectorBitcastWorklist;
+  // Ops that can carry into the bits above their narrow result, with the
+  // result's width.
+  SmallVector<std::pair<MachineInstr *, unsigned>> CarryWorklist;
 };
+
+// The widened result of these ops can have bits set above the original width
+// even when the operands have them clear.
+static bool canCarryAboveWidth(unsigned Opcode) {
+  switch (Opcode) {
+  case TargetOpcode::G_ADD:
+  case TargetOpcode::G_SUB:
+  case TargetOpcode::G_MUL:
+  case TargetOpcode::G_SHL:
+    return true;
+  default:
+    return false;
+  }
+}
 
 // G_CTTZ_ZERO_POISON is absent because its low bits are known non-zero, G_CTLS
 // because the backend does not select it.
@@ -623,6 +640,12 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
           Info.BitCountWorklist.emplace_back(&MI, *W);
         continue;
       }
+      if (canCarryAboveWidth(MI.getOpcode())) {
+        if (std::optional<unsigned> W =
+                getNarrowScalarWidth(MI.getOperand(0).getReg(), MRI))
+          Info.CarryWorklist.emplace_back(&MI, *W);
+        continue;
+      }
       if (!isSignSensitiveOp(MI))
         continue;
       // A narrow result needs masking even when all operands are legal
@@ -634,6 +657,22 @@ recordNarrowOperandWidths(MachineFunction &MF, const MachineRegisterInfo &MRI) {
     }
   }
   return Info;
+}
+
+// Mask the widened result of MI back to its original width OldW, because later
+// users assume the bits above it are zero.
+static void maskNarrowResult(MachineInstr &MI, unsigned OldW,
+                             SPIRVGlobalRegistry *GR, MachineIRBuilder &MIB,
+                             MachineRegisterInfo &MRI) {
+  Register DstReg = MI.getOperand(0).getReg();
+  widenScalarType(DstReg, MRI);
+  MIB.setInstrAndDebugLoc(MI);
+  SPIRVTypeInst SpvTy =
+      GR->getOrCreateSPIRVIntegerType(widenBitWidthToNextPow2(OldW), MIB);
+  Register Result = createVirtualRegister(SpvTy, GR, MIB);
+  MI.getOperand(0).setReg(Result);
+  setInsertPtAfterDef(MIB, &MI);
+  MIB.buildZExtInReg(DstReg, Result, OldW);
 }
 
 // For every recorded sign-sensitive op, insert G_SEXT_INREG on each value
@@ -665,20 +704,6 @@ static void widenSignSensitiveOps(MachineFunction &MF, SPIRVGlobalRegistry *GR,
     return SExted;
   };
 
-  // The wide op yields a sign-extended value, mask it back to OldW bits because
-  // later users assume the upper bits are zero.
-  auto MaskResult = [&](MachineInstr &MI, unsigned OldW) {
-    Register DstReg = MI.getOperand(0).getReg();
-    widenScalarType(DstReg, MRI);
-    MIB.setInstrAndDebugLoc(MI);
-    SPIRVTypeInst SpvTy =
-        GR->getOrCreateSPIRVIntegerType(widenBitWidthToNextPow2(OldW), MIB);
-    Register Result = createVirtualRegister(SpvTy, GR, MIB);
-    MI.getOperand(0).setReg(Result);
-    setInsertPtAfterDef(MIB, &MI);
-    MIB.buildZExtInReg(DstReg, Result, OldW);
-  };
-
   // TODO: when the same narrow vreg feeds multiple sign-sensitive ops (e.g.
   // sdiv %x, %y and srem %x, %y), emit one shared G_SEXT_INREG instead of one
   // per use.
@@ -694,9 +719,10 @@ static void widenSignSensitiveOps(MachineFunction &MF, SPIRVGlobalRegistry *GR,
       MI->substituteRegister(Reg, SignExtendReg(Reg, It->second, *MI),
                              /*SubIdx=*/0, TRI);
     }
+    // The wide op yields a sign-extended value.
     Register Dst = MI->getOperand(0).getReg();
     if (auto It = Info.OrigWidth.find(Dst); It != Info.OrigWidth.end())
-      MaskResult(*MI, It->second);
+      maskNarrowResult(*MI, It->second, GR, MIB, MRI);
 
     // If the widened source is now as wide as the result, the G_SEXT must be
     // dropped else the verifier complains.
@@ -969,6 +995,9 @@ generateAssignInstrs(MachineFunction &MF, SPIRVGlobalRegistry *GR,
       MI->eraseFromParent();
 
     widenSignSensitiveOps(MF, GR, MIB, MRI, WideningInfo);
+    // Before widenBitCountOps, so it sees the mask and adds no second one.
+    for (auto [MI, OldWidth] : WideningInfo.CarryWorklist)
+      maskNarrowResult(*MI, OldWidth, GR, MIB, MRI);
     widenVectorBitcastOps(GR, MIB, MRI, WideningInfo);
     widenBitCountOps(GR, MIB, MRI, WideningInfo);
   }
