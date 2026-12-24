@@ -412,6 +412,11 @@ TEST(MsgPackDocument, TestReadAppendArray) {
   ASSERT_EQ(SI.getInt(), 42);
 }
 
+TEST(MsgPackDocument, RejectNonScalarMapKeys) {
+  EXPECT_FALSE(Document().readFromBlob("\x81\x90\xc0", /*Multi=*/false));
+  EXPECT_FALSE(Document().readFromBlob("\x81\x80\xc0", /*Multi=*/false));
+}
+
 TEST(MsgPackDocument, TestReadMergeMap) {
   Document Doc;
   bool Ok = Doc.readFromBlob(StringRef("\x82\xa3"
