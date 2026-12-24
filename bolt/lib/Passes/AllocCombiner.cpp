@@ -48,7 +48,8 @@ static bool isIndifferentToSP(const MCInst &Inst, const BinaryContext &BC) {
     return false;
 
   for (const MCOperand &Operand : MCPlus::primeOperands(Inst))
-    if (Operand.isReg() && Operand.getReg() == BC.MIB->getStackPointer())
+    if (Operand.isReg() && (Operand.getReg() == BC.MIB->getStackPointer() ||
+                            Operand.getReg() == BC.MIB->getFramePointer()))
       return false;
   return true;
 }
