@@ -645,6 +645,8 @@ public:
                        MIInstIterType PktEnd, int DstDep,
                        MachineInstr *Consumer,
                        const MachineInstr *Exempt = nullptr);
+  // Checks shared by the generic local pullup and tryTwoLoadCurBypass.
+  bool isLocalPullupCandidate(MIIterType BI, MachineInstr *SrcMI, bool HVXMode);
   // Two-load .cur bypass: try to pull \p SrcMI (a single consumer with two
   // RAW producers sharing a packet, one a .cur-able load) into \p DestBundle,
   // relocating the other producer via lastChanceGlobalPullup. Returns true if
@@ -3345,6 +3347,25 @@ void GlobalScheduler::localPullupHLX(MachineBasicBlock *SR) {
     localPullupHLXStore(SR, StorePseudo.first, StorePseudo.second);
 }
 
+// Returns true if local pullup may move SrcMI into BI, before the dependence
+// checks. Shared by the generic pullup and tryTwoLoadCurBypass.
+bool GlobalScheduler::isLocalPullupCandidate(MIIterType BI, MachineInstr *SrcMI,
+                                             bool HVXMode) {
+  // Do not pull up instructions with multi-cycle latencies, because
+  // the pull-up pass doesn't correctly
+  // account for instructions that stall for more than one cycle.
+  // Exceptions for this: branches, instructions that utilize operand
+  // forwarding, and HVX vector ops when invoked in HVX mode (their
+  // latency is checked by canCauseInterlockStall).
+  if ((!QII->isTC1(*SrcMI) && !(HVXMode && QII->isHVXVec(*SrcMI)) &&
+       (!QII->isDotTmpInst(*SrcMI) && !QII->isDotNewInst(*SrcMI) &&
+        !QII->isDotCurInst(*SrcMI)) &&
+       (!SrcMI->isBranch() && !SrcMI->isTerminator() && !SrcMI->isReturn())))
+    return false;
+  return isLegalToPacketizeWith(BI, SrcMI) && !isSoloInstruction(*SrcMI) &&
+         !shouldNotBePulledUp(SrcMI);
+}
+
 // Try the two-load .cur load-bypass pull-up for a single-instruction cluster.
 //
 // This handles a consumer with up to two RAW producers that share a packet,
@@ -3527,7 +3548,8 @@ bool GlobalScheduler::tryTwoLoadCurBypass(
     // Single-load .cur bypass whose packet already has room: just packetize.
     LLVM_DEBUG(dbgs() << "[TwoLoadCur] Packet has room; packetizing "
                          "directly.\n");
-    CanBeMoved = isLegalToPacketizeWith(DestBundle, SrcMI);
+    // The caller checked isLocalPullupCandidate.
+    CanBeMoved = true;
   }
 
   if (CanBeMoved) {
@@ -3772,15 +3794,6 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         LLVM_DEBUG(dbgs() << "\nChecking pullup legality for cluster: \n";
                    for (auto *SrcMI : ClusterSet) SrcMI->dump(););
 
-        // Two-load .cur bypass (off by default); see tryTwoLoadCurBypass.
-        if (EnableHVXTwoLoadCurBypass && ClusterSet.size() == 1) {
-          MachineInstr *SrcMI = *ClusterSet.begin();
-          if (tryTwoLoadCurBypass(BI, SR, DestBundle, SrcBundle, NextBI,
-                                  IsNextBISrc, Next, SrcMI, PulledUpSet)) {
-            continue;
-          }
-        }
-
         // Skip this cluster if any instruction was already pulled up.
         for (auto *SrcMI : ClusterSet) {
           if (PulledUpSet.contains(SrcMI)) {
@@ -3794,28 +3807,21 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         if (RejectCluster)
           continue;
 
+        // Two-load .cur bypass (off by default); see tryTwoLoadCurBypass. It
+        // moves HVX consumers in either mode.
+        if (EnableHVXTwoLoadCurBypass && ClusterSet.size() == 1) {
+          MachineInstr *SrcMI = *ClusterSet.begin();
+          if (isLocalPullupCandidate(BI, SrcMI, /*HVXMode=*/true) &&
+              tryTwoLoadCurBypass(BI, SR, DestBundle, SrcBundle, NextBI,
+                                  IsNextBISrc, Next, SrcMI, PulledUpSet))
+            continue;
+        }
+
         for (auto *SrcMI : ClusterSet) {
           LLVM_DEBUG(dbgs() << "\nChecking legality for SrcMI: ";
                      SrcMI->dump(););
 
-          // Do not pull up instructions with multi-cycle latencies, because
-          // the pull-up pass doesn't correctly
-          // account for instructions that stall for more than one cycle.
-          // Exceptions for this: branches, instructions that utilize operand
-          // forwarding, and HVX vector ops when invoked in HVX mode (their
-          // latency is checked below via canCauseInterlockStall).
-          if ((!QII->isTC1(*SrcMI) && !(HVXMode && QII->isHVXVec(*SrcMI)) &&
-               (!QII->isDotTmpInst(*SrcMI) && !QII->isDotNewInst(*SrcMI) &&
-                !QII->isDotCurInst(*SrcMI)) &&
-               (!SrcMI->isBranch() && !SrcMI->isTerminator() &&
-                !SrcMI->isReturn()))) {
-            LLVM_DEBUG(dbgs() << " .....NO");
-            RejectCluster = true;
-            break;
-          }
-
-          if (!isLegalToPacketizeWith(BI, SrcMI) || isSoloInstruction(*SrcMI) ||
-              shouldNotBePulledUp(SrcMI)) {
+          if (!isLocalPullupCandidate(BI, SrcMI, HVXMode)) {
             LLVM_DEBUG(dbgs() << " .....NO");
             RejectCluster = true;
             break;

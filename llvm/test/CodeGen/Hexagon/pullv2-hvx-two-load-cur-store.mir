@@ -1,0 +1,35 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv60 \
+# RUN:   -mattr=+hvxv60,+hvx-length64b -run-pass=global-schedV2 \
+# RUN:   -enable-hvx-two-load-cur-bypass -verify-machineinstrs %s -o - | FileCheck %s
+#
+# The two-load .cur bypass must skip candidates that local pullup does not
+# move, such as the store of the loaded vector here. The extended constants
+# keep the other instructions in place.
+# CHECK-LABEL: name: store_consumer
+# CHECK: $v0 = V6_vL32b_ai
+# CHECK-NEXT: }
+# CHECK: V6_vS32b_ai {{.*}}$r2, 0, {{.*}}$v0
+--- |
+  @g0 = global [2 x <16 x i32>] zeroinitializer, align 64
+  @g1 = global [2 x <16 x i32>] zeroinitializer, align 64
+  define void @store_consumer() { ret void }
+...
+---
+name: store_consumer
+body: |
+  bb.0:
+    liveins: $r31
+    BUNDLE implicit-def $r0, implicit-def $r2 {
+      $r0 = A2_tfrsi @g0
+      $r2 = A2_tfrsi @g1 + 64
+    }
+    BUNDLE implicit-def $r3, implicit-def $v0, implicit killed $r0 {
+      $r3 = A2_tfrsi @g1
+      $v0 = V6_vL32b_ai killed $r0, 0 :: (load (s512) from @g0)
+    }
+    BUNDLE implicit-def $d0, implicit killed $r2, implicit killed $v0 {
+      $d0 = A2_combineii @g0 + 64, 0
+      V6_vS32b_ai killed $r2, 0, killed $v0 :: (store (s512) into @g1 + 64)
+    }
+    PS_jmpret killed $r31, implicit-def $pc, implicit $r3, implicit $d0
+...
