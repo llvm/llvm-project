@@ -102,7 +102,7 @@ static void hugifyForOldKernel(uint8_t *From, uint8_t *To) {
       __mmap(0, Size, 0x3 /* PROT_READ | PROT_WRITE */,
              0x22 /* MAP_PRIVATE | MAP_ANONYMOUS */, -1, 0));
 
-  if (Mem == ((void *)-1) /* MAP_FAILED */) {
+  if (Mem == MAP_FAILED) {
     char Msg[] = "[hugify] could not allocate memory for text move\n";
     reportError(Msg, sizeof(Msg));
   }
@@ -119,7 +119,7 @@ static void hugifyForOldKernel(uint8_t *From, uint8_t *To) {
   if (__mmap(reinterpret_cast<uint64_t>(From), Size,
              0x3 /* PROT_READ | PROT_WRITE */,
              0x32 /* MAP_FIXED | MAP_ANONYMOUS | MAP_PRIVATE */, -1,
-             0) == ((void *)-1) /*MAP_FAILED*/) {
+             0) == MAP_FAILED) {
     char Msg[] =
         "[hugify] failed to mmap memory for large page move terminating\n";
     reportError(Msg, sizeof(Msg));

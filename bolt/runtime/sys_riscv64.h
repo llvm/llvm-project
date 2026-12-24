@@ -135,7 +135,7 @@ void *__mmap(uint64_t addr, uint64_t size, uint64_t prot, uint64_t flags,
                        : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(a4), "r"(a5),
                          "r"(a7)
                        : "memory");
-  return ret;
+  return mmapResult(ret);
 }
 
 uint64_t __munmap(void *addr, uint64_t size) {
