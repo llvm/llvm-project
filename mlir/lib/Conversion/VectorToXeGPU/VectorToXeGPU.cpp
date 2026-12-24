@@ -837,14 +837,15 @@ convertMemrefAndOffsetsToTargetRank(PatternRewriter &rewriter, Location loc,
 // it returns %s and the offsets [0, 0, %i, %j], as if the read were
 //
 //   %s = memref.subview %src[%b, %h, 0, 0] [1, 1, %d2, %d3] [1, 1, 1, 1]
+//       : memref<?x?x?x?xf16> to memref<1x1x?x?xf16, strided<...>>
 //   vector.mask %m { vector.transfer_read %s[%c0, %c0, %i, %j], %zero ... }
 //
 // where %d0 to %d3 are the sizes of %src.
 //
-// A vector<16x32xf16> access gets the same slice rank-reduced to
-// memref<?x?xf16>, with offsets [%i, %j]. The slice moves the base address to
-// the leading offsets, which may be out of bounds, so emit2DBlockIOWithGuard
-// guards it.
+// The slice moves the base address to %b and %h, which may be out of bounds, so
+// emit2DBlockIOWithGuard guards them. A vector<16x32xf16> access gets the same
+// slice, rank-reduced to memref<?x?xf16>, but no guard: it does not have the
+// dims of %b and %h, so the transfer requires them to be in bounds.
 static std::pair<Value, SmallVector<OpFoldResult>>
 sliceMemrefToAccessRegion(PatternRewriter &rewriter, Location loc, Value memref,
                           ArrayRef<OpFoldResult> offsets,
@@ -911,10 +912,21 @@ sliceMemrefToAccessRegion(PatternRewriter &rewriter, Location loc, Value memref,
 //   %in = arith.andi %in0, %in1 : i1
 //   %r = scf.if %in -> (vector<1x1x16x32xf16>) {
 //     %s = memref.subview %src[%b, %h, 0, 0] [1, 1, %d2, %d3] [1, 1, 1, 1]
+//         : memref<?x?x?x?xf16> to memref<1x1x?x?xf16, strided<...>>
 //     <emit2DBlockIO(%s, [0, 0, %i, %j])>
 //   } else {
 //     scf.yield %zero
 //   }
+//
+// Parameters:
+//  - `accessShape`: the shape to load or store, in memory order: 16x32 for a
+//    transposing read of a vector<32x16xf16>.
+//  - `boundaryCheck`: whether the access is masked or may be out of bounds.
+//  - `inBoundsLeadingDims`: for each memref dim, whether it is a leading dim
+//    whose offset is known to be in bounds, so that it needs no guard.
+//  - `resultType`: the type of the value read, or null for a write.
+//  - `emit2DBlockIO`: builds the descriptor and the load or store for the given
+//    memref and offsets. Returns the value read, or null for a write.
 static Value emit2DBlockIOWithGuard(
     PatternRewriter &rewriter, Location loc, Value memref,
     SmallVector<OpFoldResult> offsets, ArrayRef<int64_t> accessShape,
@@ -922,21 +934,21 @@ static Value emit2DBlockIOWithGuard(
     VectorType resultType,
     function_ref<Value(Value, ArrayRef<OpFoldResult>)> emit2DBlockIO) {
   auto memrefType = cast<MemRefType>(memref.getType());
-  int64_t rank = memrefType.getRank();
-  int64_t accessRank = accessShape.size();
-  bool checksPlane = boundaryCheck && rank > 2 && isSinglePlane(accessShape);
+  int64_t memrefRank = memrefType.getRank();
+  int64_t vecRank = accessShape.size();
+  // The boundary check only works along the rows and columns of one plane, so a
+  // checked access of one plane needs a slice of it.
+  bool needsPlaneSlice =
+      boundaryCheck && memrefRank > 2 && isSinglePlane(accessShape);
 
   Value guard;
-  for (int64_t d = 0; d + 2 < rank; ++d) {
-    if (inBoundsLeadingDims[d])
+  // Skip the leading dims the memref has but the vector does not: the user must
+  // guarantee that their offsets are in bounds.
+  for (int64_t d = memrefRank - vecRank; d + 2 < memrefRank; ++d) {
+    if (!needsPlaneSlice || inBoundsLeadingDims[d])
       continue;
     std::optional<int64_t> offset = getConstantIntValue(offsets[d]);
     bool isDynamic = memrefType.isDynamicDim(d);
-    // A dim the vector does not have should be in bounds, but guard it if it is
-    // dynamic: when the dim is distributed over work-groups, some groups may be
-    // out of bounds.
-    if (d < rank - accessRank ? !isDynamic || offset == 0 : !checksPlane)
-      continue;
     if (offset && !isDynamic && *offset >= 0 &&
         *offset < memrefType.getDimSize(d))
       continue;
@@ -950,12 +962,13 @@ static Value emit2DBlockIOWithGuard(
   }
 
   if (!guard) {
-    bool isSliced = rank == accessRank && isSinglePlane(memrefType.getShape());
-    auto [src, indices] = checksPlane && !isSliced
+    bool isSliced =
+        memrefRank == vecRank && isSinglePlane(memrefType.getShape());
+    auto [src, indices] = needsPlaneSlice && !isSliced
                               ? sliceMemrefToAccessRegion(rewriter, loc, memref,
                                                           offsets, accessShape)
                               : convertMemrefAndOffsetsToTargetRank(
-                                    rewriter, loc, memref, offsets, accessRank);
+                                    rewriter, loc, memref, offsets, vecRank);
     return emit2DBlockIO(src, indices);
   }
 
@@ -1425,6 +1438,7 @@ getMaskDimsToNarrow(VectorTransferOpInterface xferOp, TransferMask &xferMask) {
 //   %r = min(clamp(%rows, 0, 32), %d2 - %oi)
 //   %view = memref.subview %src[%ob, 0, %oi, 0] [%nb, %d1, %r, 128]
 //       [1, 1, 1, 1]
+//       : memref<?x?x?x128xf16> to memref<?x?x?x128xf16, strided<...>>
 //   %m2 = vector.create_mask %nb, %c1, %r, %c64
 //   vector.mask %m2 { vector.transfer_read %view[%c0, %h, %c0, %k], %zero ... }
 //

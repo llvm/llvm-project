@@ -172,3 +172,56 @@ gpu.func @load_masked_tile_tail_from_plane(%source: memref<?x?x?xf16>,
 // CHECK:        }
 // CHECK:        gpu.return %[[RES]]
 }
+
+// -----
+// The same for a vector without the batch dim: its mask says nothing about %b,
+// which must be in bounds, so there is no guard.
+gpu.module @xevm_module {
+gpu.func @load_masked_2d_tile_tail_from_plane(%source: memref<?x?x?xf16>,
+    %b: index, %i: index, %j: index) -> vector<32x64xf16> {
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %pad = arith.constant 0.0 : f16
+  %d1 = memref.dim %source, %c1 : memref<?x?x?xf16>
+  %d2 = memref.dim %source, %c2 : memref<?x?x?xf16>
+  %nr = affine.min affine_map<(d0)[s0] -> (32, s0 - d0)>(%i)[%d1]
+  %nc = affine.min affine_map<(d0)[s0] -> (64, s0 - d0)>(%j)[%d2]
+  %mask = vector.create_mask %nr, %nc : vector<32x64xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%b, %i, %j], %pad
+      {in_bounds = [true, true]}
+      : memref<?x?x?xf16>, vector<32x64xf16>
+  } : vector<32x64xi1> -> vector<32x64xf16>
+  gpu.return %0 : vector<32x64xf16>
+}
+
+// CHECK-LABEL:  @load_masked_2d_tile_tail_from_plane(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?x?xf16>, %[[B:.+]]: index, %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK-NEXT:     %{{.+}}, %{{.+}}, %[[SIZES:.+]]:3, %{{.+}}:3 = memref.extract_strided_metadata %[[SRC]]
+// CHECK-NEXT:     %[[PLANE:.+]] = memref.subview %[[SRC]][%[[B]], 0, 0] [1, %[[SIZES]]#1, %[[SIZES]]#2] [1, 1, 1]
+// CHECK-NEXT:     %[[DESC:.+]] = xegpu.create_nd_tdesc %[[PLANE]]
+// CHECK-NEXT:     %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]
+// CHECK-NEXT:     gpu.return %[[VEC]]
+}
+
+// -----
+// A write to a batch known to be out of bounds is erased.
+gpu.module @xevm_module {
+gpu.func @store_masked_batch_past_end(%vec: vector<1x32x64xf16>,
+    %dest: memref<4x64x128xf16>, %i: index) {
+  %c0 = arith.constant 0 : index
+  %c4 = arith.constant 4 : index
+  %c32 = arith.constant 32 : index
+  %c64 = arith.constant 64 : index
+  %mask = vector.create_mask %c0, %c32, %c64 : vector<1x32x64xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dest[%c4, %i, %c0]
+      {in_bounds = [true, true, true]}
+      : vector<1x32x64xf16>, memref<4x64x128xf16>
+  } : vector<1x32x64xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @store_masked_batch_past_end(
+// CHECK-NEXT:     gpu.return
+}
