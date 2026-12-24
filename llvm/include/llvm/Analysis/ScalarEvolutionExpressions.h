@@ -988,22 +988,22 @@ inline SCEVUseT<SCEVPtrT>::SCEVUseT(SCEVPtrT S, SCEVFlags Flags) : Base(S, 0) {
 }
 
 template <typename SCEVPtrT>
-inline SCEVFlags SCEVUseT<SCEVPtrT>::getNoWrapFlags(SCEVFlags Mask) const {
-  return getNoWrapFlagsPair().getCombinedFlags() & Mask;
+inline SCEVFlags SCEVUseT<SCEVPtrT>::getCombinedFlags(SCEVFlags Mask) const {
+  return getFlagsPair().getCombinedFlags() & Mask;
 }
 
 template <typename SCEVPtrT>
-inline SCEVFlagsPair SCEVUseT<SCEVPtrT>::getNoWrapFlagsPair() const {
+inline SCEVFlagsPair SCEVUseT<SCEVPtrT>::getFlagsPair() const {
   SCEVFlags ExprFlags = SCEVFlags::FlagNone;
   if (auto *NAry = dyn_cast<SCEVNAryExpr>(Base::getPointer()))
     ExprFlags = NAry->getNoWrapFlags();
-  return {ExprFlags, getUseNoWrapFlags()};
+  return {ExprFlags, getUseFlags()};
 }
 
 template <typename SCEVPtrT>
 inline SCEVFlagsPair
 SCEVUseT<SCEVPtrT>::getFlagsToPropagate(SCEVFlags CheckedFlags) const {
-  SCEVFlagsPair Flags = getNoWrapFlagsPair();
+  SCEVFlagsPair Flags = getFlagsPair();
   assert((Flags.getCombinedFlags() & CheckedFlags) == CheckedFlags &&
          "Expected flag pair to contain CheckedFlags");
   // Drop global flags if only the use-specific flags contain CheckedFlags.
