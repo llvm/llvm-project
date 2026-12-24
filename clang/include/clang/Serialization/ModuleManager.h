@@ -241,7 +241,7 @@ public:
   ModuleFile *lookupByModuleName(StringRef ModName) const;
 
   /// Returns the module associated with the given module file name.
-  ModuleFile *lookupByFileName(ModuleFileName FileName) const;
+  ModuleFile *lookupByFileName(const ModuleFileName &FileName) const;
 
   /// Returns the module associated with the given module file key.
   ModuleFile *lookup(ModuleFileKey Key) const;
@@ -331,6 +331,8 @@ public:
   /// Returns an empty optional if:
   /// * the module cache does not exist for an implicit module name,
   /// * the module file does not exist for an explicit module name.
+  ///
+  /// The returned key refers into \p Name.
   std::optional<ModuleFileKey> makeKey(const ModuleFileName &Name) const;
 
   ModuleCache &getModuleCache() const { return ModCache; }
