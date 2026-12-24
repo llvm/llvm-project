@@ -62,6 +62,7 @@ bool WebAssemblyTargetInfo::hasFeature(StringRef Feature) const {
       .Case("extended-const", HasExtendedConst)
       .Case("fp16", HasFP16)
       .Case("gc", HasGC)
+      .Case("memory-tagging", HasMemoryTagging)
       .Case("multimemory", HasMultiMemory)
       .Case("multivalue", HasMultivalue)
       .Case("mutable-globals", HasMutableGlobals)
@@ -105,6 +106,8 @@ void WebAssemblyTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__wasm_fp16__");
   if (HasGC)
     Builder.defineMacro("__wasm_gc__");
+  if (HasMemoryTagging)
+    Builder.defineMacro("__wasm_memory_tagging__");
   if (HasMultivalue)
     Builder.defineMacro("__wasm_multivalue__");
   if (HasMutableGlobals)
@@ -304,6 +307,14 @@ bool WebAssemblyTargetInfo::handleTargetFeatures(
     }
     if (Feature == "-gc") {
       HasGC = false;
+      continue;
+    }
+    if (Feature == "+memory-tagging") {
+      HasMemoryTagging = true;
+      continue;
+    }
+    if (Feature == "-memory-tagging") {
+      HasMemoryTagging = false;
       continue;
     }
     if (Feature == "+multimemory") {

@@ -118,3 +118,13 @@
 
 // COMPACT-IMPORTS: "-target-feature" "+compact-imports"
 // NO-COMPACT-IMPORTS: "-target-feature" "-compact-imports"
+
+// RUN: %clang --target=wasm32-unknown-unknown -### %s -mmemory-tagging 2>&1 | FileCheck %s -check-prefix=MEMORY-TAGGING
+// RUN: %clang --target=wasm32-unknown-unknown -### %s -mno-memory-tagging 2>&1 | FileCheck %s -check-prefix=NO-MEMORY-TAGGING
+
+// MEMORY-TAGGING: "-target-feature" "+memory-tagging"
+// NO-MEMORY-TAGGING: "-target-feature" "-memory-tagging"
+
+// RUN: %clang --target=wasm32-unknown-unknown -### %s -fsanitize=memtag 2>&1 | FileCheck %s -check-prefix=SANITIZER-MEMTAG
+
+// SANITIZER-MEMTAG: "-target-feature" "+memory-tagging"

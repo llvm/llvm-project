@@ -6207,6 +6207,8 @@ def mcall_indirect_overlong : Flag<["-"], "mcall-indirect-overlong">, Group<m_wa
 def mno_call_indirect_overlong : Flag<["-"], "mno-call-indirect-overlong">, Group<m_wasm_Features_Group>;
 def mcompact_imports : Flag<["-"], "mcompact-imports">, Group<m_wasm_Features_Group>;
 def mno_compact_imports : Flag<["-"], "mno-compact-imports">, Group<m_wasm_Features_Group>;
+def mmemory_tagging : Flag<["-"], "mmemory-tagging">, Group<m_wasm_Features_Group>;
+def mno_memory_tagging : Flag<["-"], "mno-memory-tagging">, Group<m_wasm_Features_Group>;
 def mexception_handing : Flag<["-"], "mexception-handling">, Group<m_wasm_Features_Group>;
 def mno_exception_handing : Flag<["-"], "mno-exception-handling">, Group<m_wasm_Features_Group>;
 def mextended_const : Flag<["-"], "mextended-const">, Group<m_wasm_Features_Group>;

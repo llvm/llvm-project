@@ -28,6 +28,7 @@ DataFlowAnalysisIntro
 FunctionEffectAnalysis
 AddressSanitizer
 HardwareAssistedAddressSanitizer
+WebAssemblyMemoryTagging
 ThreadSanitizer
 ConcurrencySanitizer
 MemorySanitizer
@@ -125,6 +126,7 @@ LLVMExceptionHandlingCodeGen
 * {doc}`FunctionEffectAnalysis`
 * {doc}`AddressSanitizer`
 * {doc}`HardwareAssistedAddressSanitizer`
+* {doc}`WebAssemblyMemoryTagging`
 * {doc}`ThreadSanitizer`
 * {doc}`MemorySanitizer`
 * {doc}`UndefinedBehaviorSanitizer`
