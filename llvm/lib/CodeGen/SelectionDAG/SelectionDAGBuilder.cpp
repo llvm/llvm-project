@@ -9054,13 +9054,11 @@ void SelectionDAGBuilder::visitVPLoad(
     const SmallVectorImpl<SDValue> &OpValues) {
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT);
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
@@ -9069,7 +9067,7 @@ void SelectionDAGBuilder::visitVPLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
-      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
+      LocationSize::beforeOrAfterPointer(), Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                      MMO, false /*IsExpanding */);
   if (AddToChain)
@@ -9083,19 +9081,17 @@ void SelectionDAGBuilder::visitVPLoadFF(
   assert(OpValues.size() == 3 && "Unexpected number of operands");
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT);
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MachineMemOperand::MOLoad,
-      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
+      LocationSize::beforeOrAfterPointer(), Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadFFVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                        MMO);
   SDValue Trunc = DAG.getNode(ISD::TRUNCATE, DL, EVLVT, LD.getValue(1));
@@ -9110,18 +9106,16 @@ void SelectionDAGBuilder::visitVPGather(
   SDLoc DL = getCurSDLoc();
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue LD;
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
   unsigned AS =
     PtrOperand->getType()->getScalarType()->getPointerAddressSpace();
   MachineMemOperand::Flags MMOFlags =
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo));
+      Alignment, MMOMetadata(AAInfo));
   SDValue Base, Index, Scale;
   bool UniformBase =
       getUniformBase(PtrOperand, Base, Index, Scale, this, VPIntrin.getParent(),
@@ -9150,11 +9144,9 @@ void SelectionDAGBuilder::visitVPStore(
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(1);
   EVT VT = OpValues[0].getValueType();
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue ST;
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT);
   SDValue Ptr = OpValues[1];
   SDValue Offset = DAG.getPOISON(Ptr.getValueType());
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
@@ -9162,7 +9154,7 @@ void SelectionDAGBuilder::visitVPStore(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
-      LocationSize::beforeOrAfterPointer(), *Alignment, AAInfo);
+      LocationSize::beforeOrAfterPointer(), Alignment, AAInfo);
   ST = DAG.getStoreVP(getMemoryRoot(), DL, OpValues[0], Ptr, Offset,
                       OpValues[2], OpValues[3], VT, MMO, ISD::UNINDEXED,
                       /* IsTruncating */ false, /*IsCompressing*/ false);
@@ -9176,18 +9168,16 @@ void SelectionDAGBuilder::visitVPScatter(
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   Value *PtrOperand = VPIntrin.getArgOperand(1);
   EVT VT = OpValues[0].getValueType();
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue ST;
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
   unsigned AS =
       PtrOperand->getType()->getScalarType()->getPointerAddressSpace();
   MachineMemOperand::Flags MMOFlags =
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, AAInfo);
+      Alignment, AAInfo);
   SDValue Base, Index, Scale;
   bool UniformBase =
       getUniformBase(PtrOperand, Base, Index, Scale, this, VPIntrin.getParent(),
@@ -9216,9 +9206,7 @@ void SelectionDAGBuilder::visitVPStridedLoad(
     const SmallVectorImpl<SDValue> &OpValues) {
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
@@ -9229,7 +9217,7 @@ void SelectionDAGBuilder::visitVPStridedLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo));
+      Alignment, MMOMetadata(AAInfo));
 
   SDValue LD = DAG.getStridedLoadVP(VT, DL, InChain, OpValues[0], OpValues[1],
                                     OpValues[2], OpValues[3], MMO,
@@ -9245,9 +9233,7 @@ void SelectionDAGBuilder::visitVPStridedStore(
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(1);
   EVT VT = OpValues[0].getValueType();
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   unsigned AS = PtrOperand->getType()->getPointerAddressSpace();
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
@@ -9255,7 +9241,7 @@ void SelectionDAGBuilder::visitVPStridedStore(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, AAInfo);
+      Alignment, AAInfo);
 
   SDValue ST = DAG.getStridedStoreVP(
       getMemoryRoot(), DL, OpValues[0], OpValues[1],
@@ -9690,20 +9676,20 @@ bool SelectionDAGBuilder::visitMemCmpBCmpCall(const CallInst &I) {
   // supports the MVT we'll be loading or if it is small enough (<= 4) that
   // we'll only produce a small number of byte loads.
   MVT LoadVT;
-  unsigned NumBitsToCompare = CSize->getZExtValue() * 8;
-  switch (NumBitsToCompare) {
+  uint64_t NumBytesToCompare = CSize->getZExtValue();
+  switch (NumBytesToCompare) {
   default:
     return false;
-  case 16:
+  case 2:
     LoadVT = MVT::i16;
     break;
-  case 32:
+  case 4:
     LoadVT = MVT::i32;
     break;
-  case 64:
-  case 128:
-  case 256:
-    LoadVT = hasFastLoadsAndCompare(NumBitsToCompare);
+  case 8:
+  case 16:
+  case 32:
+    LoadVT = hasFastLoadsAndCompare(NumBytesToCompare * 8);
     break;
   }
 

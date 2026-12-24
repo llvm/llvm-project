@@ -114,7 +114,7 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
 
     // Query the block being aligned rather than only the LoopInfo header.
     // After loop rotation, BB can be a different backedge destination.
-    const Align TLIAlign = TLI->getPrefLoopAlignment(L, &BB);
+    const Align PrefAlign = TLI->getPrefLoopAlignment(MF, L, &BB);
     unsigned MDAlign = 1;
     MDNode *LoopID = L->getLoopID();
     if (LoopID) {
@@ -132,8 +132,8 @@ static void alignMachineBlocksImpl(MachineFunction &MF,
       }
     }
 
-    // Use max of the TLIAlign and MDAlign
-    const Align LoopAlign = std::max(TLIAlign, Align(MDAlign));
+    // Use max of the PrefAlign and MDAlign
+    const Align LoopAlign = std::max(PrefAlign, Align(MDAlign));
     // Don't lower alignments already set by other passes (e.g., when alignment
     // is deferred to BasicBlockSections).
     if (LoopAlign <= BB.getAlignment())

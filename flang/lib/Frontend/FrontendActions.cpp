@@ -42,6 +42,7 @@
 #include "clang/Basic/FileManager.h"
 #include "clang/Basic/FileSystemOptions.h"
 #include "clang/Driver/DriverDiagnostic.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/RuntimeLibcallInfo.h"
@@ -745,6 +746,37 @@ getVScaleRange(CompilerInstance &ci) {
   return std::nullopt;
 }
 
+/// Keep only the last entry for each module flag key. The flags set from the
+/// command line in generateLLVMIR are appended after the ones translated from
+/// the MLIR input (llvm::Module::addModuleFlag never replaces an entry), so for
+/// MLIR input that already sets one of them the command-line value wins.
+/// Flags with the Require behavior may legitimately repeat and are kept.
+static void removeOverriddenModuleFlags(llvm::Module &llvmModule) {
+  llvm::NamedMDNode *flags = llvmModule.getModuleFlagsMetadata();
+  if (!flags)
+    return;
+  llvm::SmallVector<llvm::MDNode *> kept;
+  llvm::SmallPtrSet<const llvm::MDString *, 8> seenKeys;
+  for (llvm::MDNode *flag : llvm::reverse(flags->operands())) {
+    llvm::Module::ModFlagBehavior behavior;
+    const llvm::MDString *key =
+        flag->getNumOperands() == 3
+            ? llvm::dyn_cast<llvm::MDString>(flag->getOperand(1))
+            : nullptr;
+    // Keep malformed entries since the verifier will complain about
+    // them later.
+    if (!key ||
+        !llvm::Module::isValidModFlagBehavior(flag->getOperand(0), behavior) ||
+        behavior == llvm::Module::Require || seenKeys.insert(key).second)
+      kept.push_back(flag);
+  }
+  if (kept.size() == flags->getNumOperands())
+    return;
+  flags->clearOperands();
+  for (llvm::MDNode *flag : llvm::reverse(kept))
+    flags->addOperand(flag);
+}
+
 // Lower the previously generated MLIR module into an LLVM IR module
 void CodeGenAction::generateLLVMIR() {
   assert(mlirModule && "The MLIR module has not been generated yet.");
@@ -833,9 +865,12 @@ void CodeGenAction::generateLLVMIR() {
   // Translate to LLVM IR
   mlir::TimingScope timingScopeLLVMIRGen = timingScopeRoot.nest(
       mlir::TimingIdentifier::get(timingIdLLVMIRGen, timingMgr));
-  std::optional<llvm::StringRef> moduleName = mlirModule->getName();
-  llvmModule = mlir::translateModuleToLLVMIR(
-      *mlirModule, *llvmCtx, moduleName ? *moduleName : "FIRModule");
+  llvm::StringRef moduleName = "FIRModule";
+  if (std::optional<llvm::StringRef> name = mlirModule->getName())
+    moduleName = *name;
+  else if (!getCurrentInput().isEmpty())
+    moduleName = getCurrentFile();
+  llvmModule = mlir::translateModuleToLLVMIR(*mlirModule, *llvmCtx, moduleName);
 
   if (!llvmModule) {
     unsigned diagID = ci.getDiagnostics().getCustomDiagID(
@@ -854,6 +889,9 @@ void CodeGenAction::generateLLVMIR() {
 
   if (opts.getFramePointer() != llvm::FramePointerKind::None)
     llvmModule->setFramePointer(opts.getFramePointer());
+
+  if (opts.UnwindTables)
+    llvmModule->setUwtable(llvm::UWTableKind(opts.UnwindTables));
 
   const TargetOptions &targetOpts = ci.getInvocation().getTargetOpts();
   const llvm::Triple triple(targetOpts.triple);
@@ -892,6 +930,8 @@ void CodeGenAction::generateLLVMIR() {
       if (func.isDeclaration() && !func.isIntrinsic())
         func.addFnAttr(llvm::Attribute::NonLazyBind);
   }
+
+  removeOverriddenModuleFlags(*llvmModule);
 }
 
 static std::unique_ptr<llvm::raw_pwrite_stream>

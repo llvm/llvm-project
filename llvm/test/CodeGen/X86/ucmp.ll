@@ -1914,328 +1914,355 @@ define <17 x i2> @ucmp_uncommon_vectors(<17 x i71> %x, <17 x i71> %y) nounwind {
 ; SSE2-NEXT:    pextrq $1, %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Spill
 ; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
 ; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    pextrq $1, %xmm1, %rbx
+; SSE2-NEXT:    pextrq $1, %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Spill
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
+; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    pextrq $1, %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Folded Spill
 ; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
 ; SSE2-NEXT:    pand %xmm0, %xmm1
 ; SSE2-NEXT:    pextrq $1, %xmm1, %r14
 ; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
 ; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    pextrq $1, %xmm1, %r12
+; SSE2-NEXT:    pextrq $1, %xmm1, %r10
 ; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    pextrq $1, %xmm1, %r15
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    pextrq $1, %xmm1, %r13
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
-; SSE2-NEXT:    andl $127, %r10d
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
+; SSE2-NEXT:    andl $127, %eax
 ; SSE2-NEXT:    andl $127, %edx
 ; SSE2-NEXT:    andl $127, %r8d
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; SSE2-NEXT:    cmpq %rcx, %rax
-; SSE2-NEXT:    movq %r13, %r11
-; SSE2-NEXT:    sbbq %r8, %r11
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r11
+; SSE2-NEXT:    cmpq %rcx, %r11
+; SSE2-NEXT:    movq %r10, %r15
+; SSE2-NEXT:    sbbq %r8, %r15
+; SSE2-NEXT:    pextrq $1, %xmm2, %r15
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    setb %bl
+; SSE2-NEXT:    cmpq %r11, %rcx
+; SSE2-NEXT:    pextrq $1, %xmm2, %r12
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    sbbq %r10, %r8
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r8
+; SSE2-NEXT:    sbbb $0, %bl
+; SSE2-NEXT:    movb %bl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SSE2-NEXT:    cmpq %rsi, %r8
+; SSE2-NEXT:    movq %rcx, %r10
+; SSE2-NEXT:    sbbq %rdx, %r10
 ; SSE2-NEXT:    setb %r11b
-; SSE2-NEXT:    cmpq %rax, %rcx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rax
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    pextrq $1, %xmm1, %rbp
-; SSE2-NEXT:    sbbq %r13, %r8
+; SSE2-NEXT:    cmpq %r8, %rsi
+; SSE2-NEXT:    pextrq $1, %xmm2, %r10
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    pextrq $1, %xmm2, %rsi
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    sbbq %rcx, %rdx
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
 ; SSE2-NEXT:    sbbb $0, %r11b
 ; SSE2-NEXT:    movb %r11b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SSE2-NEXT:    cmpq %rsi, %rcx
-; SSE2-NEXT:    movq %rbp, %r8
-; SSE2-NEXT:    sbbq %rdx, %r8
-; SSE2-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    setb %dil
-; SSE2-NEXT:    cmpq %rcx, %rsi
-; SSE2-NEXT:    pextrq $1, %xmm1, %rcx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    pextrq $1, %xmm1, %rsi
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    sbbq %rbp, %rdx
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbb $0, %dil
-; SSE2-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SSE2-NEXT:    cmpq %r9, %rdx
-; SSE2-NEXT:    movq %rsi, %r8
-; SSE2-NEXT:    sbbq %r10, %r8
-; SSE2-NEXT:    setb %dil
-; SSE2-NEXT:    cmpq %rdx, %r9
-; SSE2-NEXT:    pextrq $1, %xmm1, %rdx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r13
-; SSE2-NEXT:    sbbq %rsi, %r10
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; SSE2-NEXT:    sbbb $0, %dil
-; SSE2-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SSE2-NEXT:    cmpq %r13, %rsi
-; SSE2-NEXT:    movq %rdx, %r9
-; SSE2-NEXT:    sbbq %rcx, %r9
-; SSE2-NEXT:    pextrq $1, %xmm1, %r10
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    setb %r11b
-; SSE2-NEXT:    cmpq %rsi, %r13
-; SSE2-NEXT:    pextrq $1, %xmm1, %rsi
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r13
-; SSE2-NEXT:    sbbq %rdx, %rcx
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
-; SSE2-NEXT:    sbbb $0, %r11b
-; SSE2-NEXT:    cmpq %r13, %rcx
+; SSE2-NEXT:    cmpq %r9, %rcx
 ; SSE2-NEXT:    movq %rsi, %rdx
-; SSE2-NEXT:    sbbq %r10, %rdx
-; SSE2-NEXT:    setb %dil
-; SSE2-NEXT:    cmpq %rcx, %r13
-; SSE2-NEXT:    pextrq $1, %xmm1, %rcx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbq %rsi, %r10
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; SSE2-NEXT:    sbbb $0, %dil
-; SSE2-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SSE2-NEXT:    cmpq %rdx, %rsi
-; SSE2-NEXT:    movq %rcx, %r10
-; SSE2-NEXT:    sbbq %rax, %r10
-; SSE2-NEXT:    pextrq $1, %xmm1, %r13
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    setb %dil
-; SSE2-NEXT:    cmpq %rsi, %rdx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rdx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rbp
-; SSE2-NEXT:    sbbq %rcx, %rax
+; SSE2-NEXT:    sbbq %rax, %rdx
+; SSE2-NEXT:    pextrq $1, %xmm2, %r8
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    setb %dl
+; SSE2-NEXT:    cmpq %rcx, %r9
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r9
+; SSE2-NEXT:    sbbq %rsi, %rax
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; SSE2-NEXT:    sbbb $0, %dil
-; SSE2-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SSE2-NEXT:    cmpq %rbp, %rax
-; SSE2-NEXT:    movq %rdx, %rcx
-; SSE2-NEXT:    sbbq %r13, %rcx
-; SSE2-NEXT:    setb %sil
-; SSE2-NEXT:    cmpq %rax, %rbp
-; SSE2-NEXT:    pextrq $1, %xmm1, %rax
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    sbbb $0, %dl
+; SSE2-NEXT:    movb %dl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SSE2-NEXT:    cmpq %r9, %rax
+; SSE2-NEXT:    movq %rcx, %rsi
+; SSE2-NEXT:    sbbq %r8, %rsi
+; SSE2-NEXT:    setb %dl
+; SSE2-NEXT:    cmpq %rax, %r9
+; SSE2-NEXT:    pextrq $1, %xmm2, %rax
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r9
+; SSE2-NEXT:    sbbq %rcx, %r8
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
-; SSE2-NEXT:    sbbq %rdx, %r13
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbb $0, %sil
-; SSE2-NEXT:    movb %sil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SSE2-NEXT:    cmpq %rcx, %rdx
-; SSE2-NEXT:    movq %rax, %r13
-; SSE2-NEXT:    sbbq %r15, %r13
-; SSE2-NEXT:    pextrq $1, %xmm1, %r13
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    sbbb $0, %dl
+; SSE2-NEXT:    movb %dl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SSE2-NEXT:    cmpq %r9, %rcx
+; SSE2-NEXT:    movq %rax, %r8
+; SSE2-NEXT:    sbbq %r10, %r8
+; SSE2-NEXT:    pextrq $1, %xmm2, %r11
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    setb %dl
+; SSE2-NEXT:    cmpq %rcx, %r9
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r13
+; SSE2-NEXT:    sbbq %rax, %r10
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
+; SSE2-NEXT:    sbbb $0, %dl
+; SSE2-NEXT:    movb %dl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SSE2-NEXT:    cmpq %r13, %rax
+; SSE2-NEXT:    movq %rcx, %r9
+; SSE2-NEXT:    sbbq %r11, %r9
+; SSE2-NEXT:    setb %dl
+; SSE2-NEXT:    cmpq %rax, %r13
+; SSE2-NEXT:    pextrq $1, %xmm2, %rax
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
+; SSE2-NEXT:    sbbq %rcx, %r11
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
+; SSE2-NEXT:    sbbb $0, %dl
+; SSE2-NEXT:    movb %dl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SSE2-NEXT:    cmpq %r10, %rcx
+; SSE2-NEXT:    movq %rax, %r11
+; SSE2-NEXT:    sbbq %r12, %r11
+; SSE2-NEXT:    pextrq $1, %xmm2, %r11
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
 ; SSE2-NEXT:    setb %bpl
-; SSE2-NEXT:    cmpq %rdx, %rcx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rcx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbq %rax, %r15
+; SSE2-NEXT:    cmpq %rcx, %r10
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
+; SSE2-NEXT:    sbbq %rax, %r12
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; SSE2-NEXT:    sbbb $0, %bpl
-; SSE2-NEXT:    cmpq %rdx, %rax
+; SSE2-NEXT:    cmpq %r10, %rax
+; SSE2-NEXT:    movq %rcx, %r12
+; SSE2-NEXT:    sbbq %r11, %r12
+; SSE2-NEXT:    setb %r12b
+; SSE2-NEXT:    cmpq %rax, %r10
+; SSE2-NEXT:    pextrq $1, %xmm2, %rax
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
+; SSE2-NEXT:    sbbq %rcx, %r11
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
+; SSE2-NEXT:    sbbb $0, %r12b
+; SSE2-NEXT:    cmpq %r10, %rcx
+; SSE2-NEXT:    movq %rax, %r11
+; SSE2-NEXT:    sbbq %r15, %r11
+; SSE2-NEXT:    pextrq $1, %xmm2, %r11
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    setb %r13b
+; SSE2-NEXT:    cmpq %rcx, %r10
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
+; SSE2-NEXT:    sbbq %rax, %r15
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
+; SSE2-NEXT:    sbbb $0, %r13b
+; SSE2-NEXT:    cmpq %r10, %rax
 ; SSE2-NEXT:    movq %rcx, %r15
-; SSE2-NEXT:    sbbq %r13, %r15
+; SSE2-NEXT:    sbbq %r11, %r15
 ; SSE2-NEXT:    setb %r15b
-; SSE2-NEXT:    cmpq %rax, %rdx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rdx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; SSE2-NEXT:    sbbq %rcx, %r13
+; SSE2-NEXT:    cmpq %rax, %r10
+; SSE2-NEXT:    pextrq $1, %xmm2, %r10
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
+; SSE2-NEXT:    sbbq %rcx, %r11
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
 ; SSE2-NEXT:    sbbb $0, %r15b
-; SSE2-NEXT:    cmpq %rsi, %rcx
-; SSE2-NEXT:    movq %rdx, %r13
-; SSE2-NEXT:    sbbq %r12, %r13
-; SSE2-NEXT:    pextrq $1, %xmm1, %rax
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    setb %r13b
-; SSE2-NEXT:    cmpq %rcx, %rsi
-; SSE2-NEXT:    pextrq $1, %xmm1, %rcx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; SSE2-NEXT:    sbbq %rdx, %r12
+; SSE2-NEXT:    cmpq %rbx, %rcx
+; SSE2-NEXT:    movq %r10, %rax
+; SSE2-NEXT:    sbbq %r14, %rax
+; SSE2-NEXT:    pextrq $1, %xmm2, %r11
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    setb %al
+; SSE2-NEXT:    cmpq %rcx, %rbx
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
+; SSE2-NEXT:    sbbq %r10, %r14
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r10
+; SSE2-NEXT:    sbbb $0, %al
+; SSE2-NEXT:    cmpq %rbx, %r10
+; SSE2-NEXT:    movq %rcx, %r14
+; SSE2-NEXT:    sbbq %r11, %r14
+; SSE2-NEXT:    setb %r14b
+; SSE2-NEXT:    cmpq %r10, %rbx
+; SSE2-NEXT:    pextrq $1, %xmm2, %rbx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbb $0, %r13b
-; SSE2-NEXT:    cmpq %rsi, %rdx
-; SSE2-NEXT:    movq %rcx, %r12
-; SSE2-NEXT:    sbbq %rax, %r12
-; SSE2-NEXT:    setb %r12b
-; SSE2-NEXT:    cmpq %rdx, %rsi
-; SSE2-NEXT:    pextrq $1, %xmm1, %rsi
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbq %rcx, %rax
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
-; SSE2-NEXT:    sbbb $0, %r12b
-; SSE2-NEXT:    cmpq %rdx, %rax
-; SSE2-NEXT:    movq %rsi, %rcx
-; SSE2-NEXT:    sbbq %r14, %rcx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rcx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    sbbq %rcx, %r11
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
+; SSE2-NEXT:    sbbb $0, %r14b
+; SSE2-NEXT:    cmpq %rdx, %rcx
+; SSE2-NEXT:    movq %rbx, %r10
+; SSE2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
+; SSE2-NEXT:    sbbq %rsi, %r10
+; SSE2-NEXT:    pextrq $1, %xmm2, %r11
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
 ; SSE2-NEXT:    setb %r10b
-; SSE2-NEXT:    cmpq %rax, %rdx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rax
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    cmpq %rcx, %rdx
+; SSE2-NEXT:    pextrq $1, %xmm2, %rcx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbq %rsi, %r14
+; SSE2-NEXT:    sbbq %rbx, %rsi
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
 ; SSE2-NEXT:    sbbb $0, %r10b
 ; SSE2-NEXT:    cmpq %rdx, %rsi
-; SSE2-NEXT:    movq %rax, %r14
-; SSE2-NEXT:    sbbq %rcx, %r14
-; SSE2-NEXT:    setb %r14b
-; SSE2-NEXT:    cmpq %rsi, %rdx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rdx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
-; SSE2-NEXT:    sbbq %rax, %rcx
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; SSE2-NEXT:    sbbb $0, %r14b
-; SSE2-NEXT:    cmpq %rdi, %rsi
-; SSE2-NEXT:    movq %rdx, %rcx
-; SSE2-NEXT:    sbbq %rbx, %rcx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rax
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    setb %r9b
-; SSE2-NEXT:    cmpq %rsi, %rdi
-; SSE2-NEXT:    pextrq $1, %xmm1, %rsi
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
-; SSE2-NEXT:    sbbq %rdx, %rbx
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbb $0, %r9b
-; SSE2-NEXT:    cmpq %rdi, %rdx
-; SSE2-NEXT:    movq %rsi, %rbx
-; SSE2-NEXT:    sbbq %rax, %rbx
+; SSE2-NEXT:    movq %rcx, %rbx
+; SSE2-NEXT:    sbbq %r11, %rbx
 ; SSE2-NEXT:    setb %bl
-; SSE2-NEXT:    cmpq %rdx, %rdi
-; SSE2-NEXT:    pextrq $1, %xmm1, %rdx
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
-; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    cmpq %rsi, %rdx
+; SSE2-NEXT:    pextrq $1, %xmm2, %rdx
+; SSE2-NEXT:    sbbq %rcx, %r11
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
-; SSE2-NEXT:    sbbq %rsi, %rax
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
 ; SSE2-NEXT:    sbbb $0, %bl
 ; SSE2-NEXT:    cmpq %rcx, %rsi
-; SSE2-NEXT:    movq %rdx, %rax
-; SSE2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
-; SSE2-NEXT:    sbbq %r8, %rax
-; SSE2-NEXT:    pextrq $1, %xmm1, %rax
-; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm1
+; SSE2-NEXT:    movq %rdx, %r11
+; SSE2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
+; SSE2-NEXT:    sbbq %r9, %r11
 ; SSE2-NEXT:    pand %xmm0, %xmm1
-; SSE2-NEXT:    setb %dil
+; SSE2-NEXT:    pextrq $1, %xmm1, %r8
+; SSE2-NEXT:    setb %r11b
 ; SSE2-NEXT:    cmpq %rsi, %rcx
-; SSE2-NEXT:    pextrq $1, %xmm1, %rcx
-; SSE2-NEXT:    sbbq %rdx, %r8
-; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r8
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
+; SSE2-NEXT:    sbbq %rdx, %r9
 ; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; SSE2-NEXT:    sbbb $0, %dil
-; SSE2-NEXT:    cmpq %r8, %rdx
-; SSE2-NEXT:    movq %rcx, %rsi
-; SSE2-NEXT:    sbbq %rax, %rsi
-; SSE2-NEXT:    setb %sil
-; SSE2-NEXT:    cmpq %rdx, %r8
-; SSE2-NEXT:    sbbq %rcx, %rax
-; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
-; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; SSE2-NEXT:    sbbb $0, %r11b
+; SSE2-NEXT:    cmpq %rsi, %rdx
+; SSE2-NEXT:    movq %r8, %rcx
+; SSE2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r9 # 8-byte Reload
+; SSE2-NEXT:    sbbq %r9, %rcx
+; SSE2-NEXT:    setb %cl
+; SSE2-NEXT:    cmpq %rdx, %rsi
+; SSE2-NEXT:    sbbq %r8, %r9
 ; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
-; SSE2-NEXT:    movd %ecx, %xmm0
-; SSE2-NEXT:    movzbl %r11b, %ecx
-; SSE2-NEXT:    sbbb $0, %sil
-; SSE2-NEXT:    movzbl %sil, %esi
-; SSE2-NEXT:    pinsrb $1, %eax, %xmm0
-; SSE2-NEXT:    pinsrb $2, %edx, %xmm0
-; SSE2-NEXT:    pinsrb $3, %ecx, %xmm0
-; SSE2-NEXT:    andl $3, %esi
-; SSE2-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
-; SSE2-NEXT:    movb %sil, 4(%r8)
-; SSE2-NEXT:    movd %xmm0, %esi
-; SSE2-NEXT:    andl $3, %esi
-; SSE2-NEXT:    andl $3, %eax
-; SSE2-NEXT:    leal (%rsi,%rax,4), %eax
+; SSE2-NEXT:    movd %edx, %xmm1
+; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
+; SSE2-NEXT:    pinsrb $1, %edx, %xmm1
+; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
+; SSE2-NEXT:    pinsrb $2, %edx, %xmm1
+; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
+; SSE2-NEXT:    pinsrb $3, %edx, %xmm1
+; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
+; SSE2-NEXT:    pinsrb $4, %edx, %xmm1
+; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
+; SSE2-NEXT:    pinsrb $5, %edx, %xmm1
+; SSE2-NEXT:    movzbl %bpl, %edx
+; SSE2-NEXT:    pinsrb $6, %edx, %xmm1
+; SSE2-NEXT:    movzbl %r12b, %edx
+; SSE2-NEXT:    pinsrb $7, %edx, %xmm1
+; SSE2-NEXT:    movzbl %r13b, %edx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    pinsrb $8, %edx, %xmm1
+; SSE2-NEXT:    pextrq $1, %xmm2, %rdx
+; SSE2-NEXT:    movdqu {{[0-9]+}}(%rsp), %xmm2
+; SSE2-NEXT:    pand %xmm0, %xmm2
+; SSE2-NEXT:    movzbl %r15b, %esi
+; SSE2-NEXT:    pinsrb $9, %esi, %xmm1
+; SSE2-NEXT:    movzbl %al, %eax
+; SSE2-NEXT:    pinsrb $10, %eax, %xmm1
+; SSE2-NEXT:    pextrq $1, %xmm2, %rax
+; SSE2-NEXT:    movzbl %r14b, %esi
+; SSE2-NEXT:    pinsrb $11, %esi, %xmm1
+; SSE2-NEXT:    movzbl %r10b, %esi
+; SSE2-NEXT:    pinsrb $12, %esi, %xmm1
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
+; SSE2-NEXT:    movzbl %bl, %r8d
+; SSE2-NEXT:    pinsrb $13, %r8d, %xmm1
+; SSE2-NEXT:    movzbl %r11b, %r8d
+; SSE2-NEXT:    pinsrb $14, %r8d, %xmm1
+; SSE2-NEXT:    sbbb $0, %cl
+; SSE2-NEXT:    movq {{[0-9]+}}(%rsp), %r8
+; SSE2-NEXT:    movzbl %cl, %ecx
+; SSE2-NEXT:    pinsrb $15, %ecx, %xmm1
+; SSE2-NEXT:    cmpq %rsi, %r8
+; SSE2-NEXT:    movq %rax, %rcx
+; SSE2-NEXT:    sbbq %rdx, %rcx
+; SSE2-NEXT:    setb %cl
+; SSE2-NEXT:    cmpq %r8, %rsi
+; SSE2-NEXT:    sbbq %rax, %rdx
+; SSE2-NEXT:    movq %rdi, %rax
+; SSE2-NEXT:    sbbb $0, %cl
+; SSE2-NEXT:    movzbl %cl, %ecx
+; SSE2-NEXT:    andl $3, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    pextrb $1, %xmm1, %ecx
+; SSE2-NEXT:    andl $3, %ecx
+; SSE2-NEXT:    movd %xmm1, %edx
+; SSE2-NEXT:    andl $3, %edx
+; SSE2-NEXT:    leal (%rdx,%rcx,4), %ecx
+; SSE2-NEXT:    pextrb $2, %xmm1, %edx
 ; SSE2-NEXT:    andl $3, %edx
 ; SSE2-NEXT:    shll $4, %edx
-; SSE2-NEXT:    orl %eax, %edx
+; SSE2-NEXT:    orl %ecx, %edx
+; SSE2-NEXT:    pextrb $3, %xmm1, %ecx
 ; SSE2-NEXT:    andl $3, %ecx
 ; SSE2-NEXT:    shll $6, %ecx
 ; SSE2-NEXT:    orl %edx, %ecx
-; SSE2-NEXT:    movzbl %dil, %edx
+; SSE2-NEXT:    pextrb $4, %xmm1, %edx
 ; SSE2-NEXT:    andl $3, %edx
 ; SSE2-NEXT:    shll $8, %edx
+; SSE2-NEXT:    pextrb $5, %xmm1, %esi
 ; SSE2-NEXT:    orl %ecx, %edx
-; SSE2-NEXT:    movzbl %bl, %eax
-; SSE2-NEXT:    andl $3, %eax
-; SSE2-NEXT:    shll $10, %eax
-; SSE2-NEXT:    orl %edx, %eax
-; SSE2-NEXT:    movzbl %r14b, %ecx
-; SSE2-NEXT:    movzbl %r9b, %edx
-; SSE2-NEXT:    andl $3, %edx
-; SSE2-NEXT:    shll $12, %edx
+; SSE2-NEXT:    andl $3, %esi
+; SSE2-NEXT:    shll $10, %esi
+; SSE2-NEXT:    orl %edx, %esi
+; SSE2-NEXT:    pextrb $6, %xmm1, %ecx
 ; SSE2-NEXT:    andl $3, %ecx
-; SSE2-NEXT:    shll $14, %ecx
-; SSE2-NEXT:    orl %edx, %ecx
-; SSE2-NEXT:    movzbl %r10b, %edx
+; SSE2-NEXT:    shll $12, %ecx
+; SSE2-NEXT:    pextrb $7, %xmm1, %edx
 ; SSE2-NEXT:    andl $3, %edx
-; SSE2-NEXT:    shll $16, %edx
+; SSE2-NEXT:    shll $14, %edx
 ; SSE2-NEXT:    orl %ecx, %edx
-; SSE2-NEXT:    movzbl %r12b, %ecx
+; SSE2-NEXT:    pextrb $8, %xmm1, %ecx
 ; SSE2-NEXT:    andl $3, %ecx
-; SSE2-NEXT:    shll $18, %ecx
+; SSE2-NEXT:    shll $16, %ecx
 ; SSE2-NEXT:    orl %edx, %ecx
-; SSE2-NEXT:    movzbl %r13b, %edx
+; SSE2-NEXT:    pextrb $9, %xmm1, %edx
 ; SSE2-NEXT:    andl $3, %edx
-; SSE2-NEXT:    shll $20, %edx
+; SSE2-NEXT:    shll $18, %edx
+; SSE2-NEXT:    pextrb $10, %xmm1, %edi
 ; SSE2-NEXT:    orl %ecx, %edx
-; SSE2-NEXT:    movzbl %r15b, %ecx
+; SSE2-NEXT:    andl $3, %edi
+; SSE2-NEXT:    shll $20, %edi
+; SSE2-NEXT:    orl %edx, %edi
+; SSE2-NEXT:    orl %esi, %edi
+; SSE2-NEXT:    pextrb $11, %xmm1, %ecx
 ; SSE2-NEXT:    andl $3, %ecx
 ; SSE2-NEXT:    shll $22, %ecx
-; SSE2-NEXT:    orl %edx, %ecx
-; SSE2-NEXT:    movzbl %bpl, %edx
+; SSE2-NEXT:    pextrb $12, %xmm1, %edx
 ; SSE2-NEXT:    andl $3, %edx
 ; SSE2-NEXT:    shll $24, %edx
 ; SSE2-NEXT:    orl %ecx, %edx
-; SSE2-NEXT:    orl %eax, %edx
-; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
-; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; SSE2-NEXT:    pextrb $13, %xmm1, %ecx
+; SSE2-NEXT:    orl %edi, %edx
 ; SSE2-NEXT:    andl $3, %ecx
+; SSE2-NEXT:    pextrb $14, %xmm1, %esi
 ; SSE2-NEXT:    shlq $26, %rcx
-; SSE2-NEXT:    andl $3, %eax
-; SSE2-NEXT:    shlq $28, %rax
-; SSE2-NEXT:    orq %rcx, %rax
-; SSE2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; SSE2-NEXT:    andl $3, %esi
+; SSE2-NEXT:    shlq $28, %rsi
+; SSE2-NEXT:    orq %rcx, %rsi
+; SSE2-NEXT:    pextrb $15, %xmm1, %ecx
 ; SSE2-NEXT:    andl $3, %ecx
 ; SSE2-NEXT:    shlq $30, %rcx
-; SSE2-NEXT:    orq %rax, %rcx
+; SSE2-NEXT:    orq %rsi, %rcx
 ; SSE2-NEXT:    orq %rdx, %rcx
-; SSE2-NEXT:    movq %r8, %rax
-; SSE2-NEXT:    movl %ecx, (%r8)
+; SSE2-NEXT:    movl %ecx, (%rax)
 ; SSE2-NEXT:    popq %rbx
 ; SSE2-NEXT:    popq %r12
 ; SSE2-NEXT:    popq %r13

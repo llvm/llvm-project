@@ -21,7 +21,6 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallPtrSet.h"
-#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
@@ -29,7 +28,6 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/MemoryBuiltins.h"
-#include "llvm/Analysis/RuntimeLibcallInfo.h"
 #include "llvm/Analysis/StackSafetyAnalysis.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -144,6 +142,15 @@ const char kAsanUnregisterGlobalsName[] = "__asan_unregister_globals";
 const char kAsanRegisterImageGlobalsName[] = "__asan_register_image_globals";
 const char kAsanUnregisterImageGlobalsName[] =
     "__asan_unregister_image_globals";
+const char kAsanRegisterElfGlobalsName[] = "__asan_register_elf_globals";
+const char kAsanUnregisterElfGlobalsName[] = "__asan_unregister_elf_globals";
+const char kAsanPoisonGlobalsName[] = "__asan_before_dynamic_init";
+const char kAsanUnpoisonGlobalsName[] = "__asan_after_dynamic_init";
+const char kAsanInitName[] = "__asan_init";
+const char kAsanVersionCheckNamePrefix[] = "__asan_version_mismatch_check_v";
+const char kAsanPtrCmp[] = "__sanitizer_ptr_cmp";
+const char kAsanPtrSub[] = "__sanitizer_ptr_sub";
+const char kAsanHandleNoReturnName[] = "__asan_handle_no_return";
 static const int kMaxAsanStackMallocSizeClass = 10;
 const char kAsanStackMallocNameTemplate[] = "__asan_stack_malloc_";
 const char kAsanStackMallocAlwaysNameTemplate[] =
@@ -153,6 +160,8 @@ const char kAsanGenPrefix[] = "___asan_gen_";
 const char kODRGenPrefix[] = "__odr_asan_gen_";
 const char kSanCovGenPrefix[] = "__sancov_gen_";
 const char kAsanSetShadowPrefix[] = "__asan_set_shadow_";
+const char kAsanPoisonStackMemoryName[] = "__asan_poison_stack_memory";
+const char kAsanUnpoisonStackMemoryName[] = "__asan_unpoison_stack_memory";
 
 // ASan version script has __asan_* wildcard. Triple underscore prevents a
 // linker (gold) warning about attempting to export a local symbol.
@@ -163,6 +172,9 @@ const char kAsanOptionDetectUseAfterReturn[] =
 
 const char kAsanShadowMemoryDynamicAddress[] =
     "__asan_shadow_memory_dynamic_address";
+
+const char kAsanAllocaPoison[] = "__asan_alloca_poison";
+const char kAsanAllocasUnpoison[] = "__asan_allocas_unpoison";
 
 const char kAMDGPUAddressSharedName[] = "llvm.amdgcn.is.shared";
 const char kAMDGPUAddressPrivateName[] = "llvm.amdgcn.is.private";
@@ -424,13 +436,6 @@ static uint64_t GetCtorAndDtorPriority(Triple &TargetTriple) {
     return kAsanCtorAndDtorPriority;
 }
 
-// Indexed by [IsWrite][Recover].
-static constexpr RTLIB::LibcallImpl AsanReportSizedImpls[2][2] = {
-    {RTLIB::impl___asan_report_load_n,
-     RTLIB::impl___asan_report_load_n_noabort},
-    {RTLIB::impl___asan_report_store_n,
-     RTLIB::impl___asan_report_store_n_noabort}};
-
 static Twine genName(StringRef suffix) {
   return Twine(kAsanGenPrefix) + suffix;
 }
@@ -439,33 +444,15 @@ namespace {
 
 class AsanFunctionInserter {
 public:
-  AsanFunctionInserter(Module &M, const RTLIB::RuntimeLibcallsInfo &RTLCI)
-      : M(M), RTLCI(RTLCI) {}
+  AsanFunctionInserter(Module &M) : M(M) {}
 
   template <typename... ArgTypes>
   FunctionCallee insertFunction(StringRef Name, ArgTypes &&...Args) {
     return M.getOrInsertFunction(Name, std::forward<ArgTypes>(Args)...);
   }
 
-  bool isAvailable(RTLIB::LibcallImpl Impl) const {
-    return RTLCI.isAvailable(Impl);
-  }
-
-  FunctionCallee insertLibcall(RTLIB::LibcallImpl Impl) {
-    if (!isAvailable(Impl) && ReportedUnavailable.insert(Impl).second) {
-      M.getContext().emitError(
-          "no address sanitizer runtime function '" +
-          RTLIB::RuntimeLibcallsInfo::getLibcallImplName(Impl) +
-          "' for target '" + M.getTargetTriple().str() + "'");
-    }
-
-    return RTLCI.getOrInsertLibcallDecl(M, Impl);
-  }
-
 private:
   Module &M;
-  const RTLIB::RuntimeLibcallsInfo &RTLCI;
-  SmallSet<RTLIB::LibcallImpl, 4> ReportedUnavailable;
 };
 
 } // end anonymous namespace
@@ -542,14 +529,13 @@ public:
 /// AddressSanitizer: instrument the code in module to find memory bugs.
 struct AddressSanitizer {
   AddressSanitizer(const InstrumentationOptions &Opts, Module &M,
-                   AsanFunctionInserter &Inserter,
                    const StackSafetyGlobalInfo *SSGI,
                    int InstrumentationWithCallsThreshold,
                    uint32_t MaxInlinePoisoningSize, bool CompileKernel = false,
                    bool Recover = false, bool UseAfterScope = false,
                    AsanDetectStackUseAfterReturnMode UseAfterReturn =
                        AsanDetectStackUseAfterReturnMode::Runtime)
-      : Opts(Opts), M(M), Inserter(Inserter),
+      : Opts(Opts), M(M), Inserter(M),
         CompileKernel(valueOr(Opts.asan_kernel, CompileKernel)),
         Recover(valueOr(Opts.asan_recover, Recover)),
         UseAfterScope(UseAfterScope || Opts.asan_use_after_scope),
@@ -658,7 +644,7 @@ private:
 
   const InstrumentationOptions &Opts;
   Module &M;
-  AsanFunctionInserter &Inserter;
+  AsanFunctionInserter Inserter;
   LLVMContext *C;
   const DataLayout *DL;
   Triple TargetTriple;
@@ -698,12 +684,11 @@ private:
 class ModuleAddressSanitizer {
 public:
   ModuleAddressSanitizer(const InstrumentationOptions &Opts, Module &M,
-                         AsanFunctionInserter &Inserter,
                          bool InsertVersionCheck, bool CompileKernel = false,
                          bool UseGlobalsGC = true, bool UseOdrIndicator = true,
                          AsanDtorKind DestructorKind = AsanDtorKind::Global,
                          AsanCtorKind ConstructorKind = AsanCtorKind::Global)
-      : Opts(Opts), M(M), Inserter(Inserter),
+      : Opts(Opts), M(M), Inserter(M),
         CompileKernel(valueOr(Opts.asan_kernel, CompileKernel)),
         InsertVersionCheck(valueOr(Opts.asan_guard_against_version_mismatch,
                                    InsertVersionCheck)),
@@ -771,11 +756,12 @@ private:
     return getRedzoneSizeForScale(Mapping.Scale);
   }
   uint64_t getRedzoneSizeForGlobal(uint64_t SizeInBytes) const;
+  int GetAsanVersion() const;
   GlobalVariable *getOrCreateModuleName();
 
   const InstrumentationOptions &Opts;
   Module &M;
-  AsanFunctionInserter &Inserter;
+  AsanFunctionInserter Inserter;
   bool CompileKernel;
   bool InsertVersionCheck;
   bool UseGlobalsGC;
@@ -1065,18 +1051,9 @@ PreservedAnalyses AddressSanitizerPass::run(Module &M,
     return PreservedAnalyses::all();
 
   const InstrumentationOptions &Opts = getInstrumentationOptions(M);
-  const RTLIB::RuntimeLibcallsInfo &RTLCI =
-      MAM.getResult<RuntimeLibraryAnalysis>(M);
-  if (!RTLCI.isAvailable(RTLIB::impl___asan_init)) {
-    M.getContext().emitError("no address sanitizer runtime for target '" +
-                             M.getTargetTriple().str() + "'");
-    return PreservedAnalyses::all();
-  }
-
-  AsanFunctionInserter Inserter(M, RTLCI);
   ModuleAddressSanitizer ModuleSanitizer(
-      Opts, M, Inserter, Options.InsertVersionCheck, Options.CompileKernel,
-      UseGlobalGC, UseOdrIndicator, DestructorKind, ConstructorKind);
+      Opts, M, Options.InsertVersionCheck, Options.CompileKernel, UseGlobalGC,
+      UseOdrIndicator, DestructorKind, ConstructorKind);
   bool Modified = false;
   auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
   const StackSafetyGlobalInfo *const SSGI =
@@ -1094,7 +1071,7 @@ PreservedAnalyses AddressSanitizerPass::run(Module &M,
     if (F.isPresplitCoroutine())
       continue;
     AddressSanitizer FunctionSanitizer(
-        Opts, M, Inserter, SSGI, Options.InstrumentationWithCallsThreshold,
+        Opts, M, SSGI, Options.InstrumentationWithCallsThreshold,
         Options.MaxInlinePoisoningSize, Options.CompileKernel, Options.Recover,
         Options.UseAfterScope, Options.UseAfterReturn);
     const TargetLibraryInfo &TLI = FAM.getResult<TargetLibraryAnalysis>(F);
@@ -2120,10 +2097,10 @@ void ModuleAddressSanitizer::initializeCallbacks() {
   IRBuilder<> IRB(M);
 
   // Declare our poisoning and unpoisoning functions.
-  AsanPoisonGlobals =
-      Inserter.insertLibcall(RTLIB::impl___asan_before_dynamic_init);
+  AsanPoisonGlobals = Inserter.insertFunction(kAsanPoisonGlobalsName,
+                                              IRB.getVoidTy(), IntptrTy);
   AsanUnpoisonGlobals =
-      Inserter.insertLibcall(RTLIB::impl___asan_after_dynamic_init);
+      Inserter.insertFunction(kAsanUnpoisonGlobalsName, IRB.getVoidTy());
 
   // Declare functions that register/unregister globals.
   AsanRegisterGlobals = Inserter.insertFunction(
@@ -2138,12 +2115,12 @@ void ModuleAddressSanitizer::initializeCallbacks() {
   AsanUnregisterImageGlobals = Inserter.insertFunction(
       kAsanUnregisterImageGlobalsName, IRB.getVoidTy(), IntptrTy);
 
-  if (TargetTriple.isOSBinFormatELF()) {
-    AsanRegisterElfGlobals =
-        Inserter.insertLibcall(RTLIB::impl___asan_register_elf_globals);
-    AsanUnregisterElfGlobals =
-        Inserter.insertLibcall(RTLIB::impl___asan_unregister_elf_globals);
-  }
+  AsanRegisterElfGlobals =
+      Inserter.insertFunction(kAsanRegisterElfGlobalsName, IRB.getVoidTy(),
+                              IntptrTy, IntptrTy, IntptrTy);
+  AsanUnregisterElfGlobals =
+      Inserter.insertFunction(kAsanUnregisterElfGlobalsName, IRB.getVoidTy(),
+                              IntptrTy, IntptrTy, IntptrTy);
 }
 
 // Put the metadata and the instrumented global in the same group. This ensures
@@ -2613,6 +2590,16 @@ ModuleAddressSanitizer::getRedzoneSizeForGlobal(uint64_t SizeInBytes) const {
   return RZ;
 }
 
+int ModuleAddressSanitizer::GetAsanVersion() const {
+  int LongSize = M.getDataLayout().getPointerSizeInBits();
+  bool isAndroid = M.getTargetTriple().isAndroid();
+  int Version = 8;
+  // 32-bit Android is one version ahead because of the switch to dynamic
+  // shadow.
+  Version += (LongSize == 32 && isAndroid);
+  return Version;
+}
+
 GlobalVariable *ModuleAddressSanitizer::getOrCreateModuleName() {
   if (!ModuleName) {
     // We shouldn't merge same module names, as this string serves as unique
@@ -2638,23 +2625,13 @@ bool ModuleAddressSanitizer::instrumentModule() {
       // need the init and version check calls.
       AsanCtorFunction = createSanitizerCtor(M, kAsanModuleCtorName);
     } else {
-      // Declare the runtime functions first so the ctor calls the
-      // declarations of the target's implementations.
-      FunctionCallee AsanInit = Inserter.insertLibcall(RTLIB::impl___asan_init);
-      StringRef VersionCheckName;
-      if (InsertVersionCheck) {
-        RTLIB::LibcallImpl VersionCheck =
-            Inserter.isAvailable(RTLIB::impl___asan_version_mismatch_check_v9)
-                ? RTLIB::impl___asan_version_mismatch_check_v9
-                : RTLIB::impl___asan_version_mismatch_check_v8;
-        VersionCheckName =
-            Inserter.insertLibcall(VersionCheck).getCallee()->getName();
-      }
-
+      std::string AsanVersion = std::to_string(GetAsanVersion());
+      std::string VersionCheckName =
+          InsertVersionCheck ? (kAsanVersionCheckNamePrefix + AsanVersion) : "";
       std::tie(AsanCtorFunction, std::ignore) =
           createSanitizerCtorAndInitFunctions(
-              M, kAsanModuleCtorName, AsanInit.getCallee()->getName(),
-              /*InitArgTypes=*/{}, /*InitArgs=*/{}, VersionCheckName);
+              M, kAsanModuleCtorName, kAsanInitName, /*InitArgTypes=*/{},
+              /*InitArgs=*/{}, VersionCheckName);
     }
   }
 
@@ -2723,13 +2700,9 @@ void AddressSanitizer::initializeCallbacks(const TargetLibraryInfo *TLI) {
           AL1 = AL1.addParamAttribute(*C, 1, AK);
         }
       }
-      AsanErrorCallbackSized[AccessIsWrite][Exp] =
-          Exp ? Inserter.insertFunction(
-                    kAsanReportErrorTemplate + ExpStr + TypeStr + "_n" +
-                        EndingStr,
-                    FunctionType::get(IRB.getVoidTy(), Args2, false), AL2)
-              : Inserter.insertLibcall(
-                    AsanReportSizedImpls[AccessIsWrite][Recover]);
+      AsanErrorCallbackSized[AccessIsWrite][Exp] = Inserter.insertFunction(
+          kAsanReportErrorTemplate + ExpStr + TypeStr + "_n" + EndingStr,
+          FunctionType::get(IRB.getVoidTy(), Args2, false), AL2);
 
       AsanMemoryAccessCallbackSized[AccessIsWrite][Exp] =
           Inserter.insertFunction(
@@ -2771,10 +2744,12 @@ void AddressSanitizer::initializeCallbacks(const TargetLibraryInfo *TLI) {
                               PtrTy, PtrTy, IRB.getInt32Ty(), IntptrTy);
 
   AsanHandleNoReturnFunc =
-      Inserter.insertLibcall(RTLIB::impl___asan_handle_no_return);
+      Inserter.insertFunction(kAsanHandleNoReturnName, IRB.getVoidTy());
 
-  AsanPtrCmpFunction = Inserter.insertLibcall(RTLIB::impl___sanitizer_ptr_cmp);
-  AsanPtrSubFunction = Inserter.insertLibcall(RTLIB::impl___sanitizer_ptr_sub);
+  AsanPtrCmpFunction =
+      Inserter.insertFunction(kAsanPtrCmp, IRB.getVoidTy(), IntptrTy, IntptrTy);
+  AsanPtrSubFunction =
+      Inserter.insertFunction(kAsanPtrSub, IRB.getVoidTy(), IntptrTy, IntptrTy);
   if (Mapping.InGlobal)
     AsanShadowGlobal = M.getOrInsertGlobal("__asan_shadow",
                                            ArrayType::get(IRB.getInt8Ty(), 0));
@@ -2795,7 +2770,7 @@ bool AddressSanitizer::maybeInsertAsanInitAtFunctionEntry(Function &F) {
   // instrumented functions.
   if (F.getName().contains(" load]")) {
     FunctionCallee AsanInitFunction =
-        Inserter.insertLibcall(RTLIB::impl___asan_init);
+        declareSanitizerInitFunction(*F.getParent(), kAsanInitName, {});
     IRBuilder<> IRB(F.front().begin());
     IRB.CreateCall(AsanInitFunction, {});
     return true;
@@ -3091,10 +3066,10 @@ void FunctionStackPoisoner::initializeCallbacks(Module &M) {
     }
   }
   if (ASan.UseAfterScope) {
-    AsanPoisonStackMemoryFunc =
-        ASan.Inserter.insertLibcall(RTLIB::impl___asan_poison_stack_memory);
-    AsanUnpoisonStackMemoryFunc =
-        ASan.Inserter.insertLibcall(RTLIB::impl___asan_unpoison_stack_memory);
+    AsanPoisonStackMemoryFunc = ASan.Inserter.insertFunction(
+        kAsanPoisonStackMemoryName, IRB.getVoidTy(), IntptrTy, IntptrTy);
+    AsanUnpoisonStackMemoryFunc = ASan.Inserter.insertFunction(
+        kAsanUnpoisonStackMemoryName, IRB.getVoidTy(), IntptrTy, IntptrTy);
   }
 
   for (size_t Val : {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0xf1, 0xf2,
@@ -3106,10 +3081,10 @@ void FunctionStackPoisoner::initializeCallbacks(Module &M) {
         Name.str(), IRB.getVoidTy(), IntptrTy, IntptrTy);
   }
 
-  AsanAllocaPoisonFunc =
-      ASan.Inserter.insertLibcall(RTLIB::impl___asan_alloca_poison);
-  AsanAllocasUnpoisonFunc =
-      ASan.Inserter.insertLibcall(RTLIB::impl___asan_allocas_unpoison);
+  AsanAllocaPoisonFunc = ASan.Inserter.insertFunction(
+      kAsanAllocaPoison, IRB.getVoidTy(), IntptrTy, IntptrTy);
+  AsanAllocasUnpoisonFunc = ASan.Inserter.insertFunction(
+      kAsanAllocasUnpoison, IRB.getVoidTy(), IntptrTy, IntptrTy);
 }
 
 void FunctionStackPoisoner::copyToShadowInline(ArrayRef<uint8_t> ShadowMask,

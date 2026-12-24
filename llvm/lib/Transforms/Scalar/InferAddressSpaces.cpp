@@ -354,7 +354,7 @@ static bool isNoopPtrIntCastPair(const Operator *I2P, const DataLayout &DL,
 // Returns true if V is an address expression.
 // TODO: Currently, we only consider:
 //   - arguments
-//   - phi, bitcast, addrspacecast, and getelementptr operators
+//   - phi, bitcast, addrspacecast, inttoptr, and getelementptr operators
 bool InferAddressSpacesImpl::isAddressExpression(
     const Value &V, const DataLayout &DL,
     const TargetTransformInfo *TTI) const {
@@ -386,8 +386,11 @@ bool InferAddressSpacesImpl::isAddressExpression(
     return II && II->getIntrinsicID() == Intrinsic::ptrmask;
   }
   case Instruction::IntToPtr:
+    // Reason about integers converted to pointers if they round-trip from a
+    // pointer, or if the target assumes an address space for the result.
     return isNoopPtrIntCastPair(Op, DL, TTI) ||
-           isSafeToCastIntToPtrAddrSpace(Op);
+           isSafeToCastIntToPtrAddrSpace(Op) ||
+           TTI->getAssumedAddrSpace(&V) != UninitializedAddressSpace;
   default:
     // That value is an address expression if it has an assumed address space.
     return TTI->getAssumedAddrSpace(&V) != UninitializedAddressSpace;
@@ -1579,6 +1582,9 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
     if (Value *OtherNewV = ValueWithNewAddrSpace.lookup(OtherSrc)) {
       if (OtherNewV->getType()->getPointerAddressSpace() == NewAS) {
+        // FIXME: As with a constant operand below, an ordered comparison is
+        // not preserved across a non-noop cast, e.g. if one of the inferred
+        // pointers is a null value that differs between the address spaces.
         Cmp->setOperand(OtherIdx, OtherNewV);
         Cmp->setOperand(SrcIdx, NewV);
         return;
@@ -1587,7 +1593,14 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
     // Even if the type mismatches, we can cast the constant.
     if (auto *KOtherSrc = dyn_cast<Constant>(OtherSrc)) {
-      if (isSafeToCastConstAddrSpace(KOtherSrc, NewAS)) {
+      // An ordered comparison is only preserved if the cast does not change
+      // pointer values. A non-noop cast, e.g. from 64-bit flat to 32-bit
+      // local, may map the constant to an unrelated value (this includes
+      // null, whose value may differ between the address spaces), so keep
+      // the comparison in the original address space.
+      unsigned SrcAS = KOtherSrc->getType()->getPointerAddressSpace();
+      if (isSafeToCastConstAddrSpace(KOtherSrc, NewAS) &&
+          (Cmp->isEquality() || TTI->isNoopAddrSpaceCast(SrcAS, NewAS))) {
         Cmp->setOperand(SrcIdx, NewV);
         Cmp->setOperand(OtherIdx, ConstantExpr::getAddrSpaceCast(
                                       KOtherSrc, NewV->getType()));
