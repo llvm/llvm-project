@@ -11,6 +11,9 @@
 
 #include <__pstl/backends/statpart/any_of.h>
 #include <__pstl/backends/statpart/basis.h>
+#include <__pstl/backends/statpart/bitset.h>
+#include <__pstl/backends/statpart/copy_if.h>
+#include <__pstl/backends/statpart/decoupled_lookback.h>
 #include <__pstl/backends/statpart/fill.h>
 #include <__pstl/backends/statpart/find_end.h>
 #include <__pstl/backends/statpart/find_if.h>
@@ -20,6 +23,7 @@
 #include <__pstl/backends/statpart/min_element.h>
 #include <__pstl/backends/statpart/minmax_element.h>
 #include <__pstl/backends/statpart/mismatch.h>
+#include <__pstl/backends/statpart/remove_if.h>
 #include <__pstl/backends/statpart/reverse.h>
 #include <__pstl/backends/statpart/search.h>
 #include <__pstl/backends/statpart/search_n.h>
@@ -27,6 +31,7 @@
 #include <__pstl/backends/statpart/swap_ranges.h>
 #include <__pstl/backends/statpart/transform.h>
 #include <__pstl/backends/statpart/transform_reduce.h>
+#include <__pstl/backends/statpart/transform_scan.h>
 #include <__pstl/backends/statpart/uninitialized_copy.h>
 #include <__pstl/backends/statpart/uninitialized_move.h>
 

@@ -527,8 +527,12 @@ llvm::Error GlobalModuleIndexBuilder::loadModuleFile(FileEntryRef File) {
     return llvm::createStringError(Buffer.getError(),
                                    "failed getting buffer for module file");
 
+  // Extract the AST file from the container.
+  std::unique_ptr<llvm::MemoryBuffer> ASTBuffer =
+      PCHContainerRdr.ExtractPCH(std::move(*Buffer));
+
   // Initialize the input stream
-  llvm::BitstreamCursor InStream(PCHContainerRdr.ExtractPCH(**Buffer));
+  llvm::BitstreamCursor InStream(ASTBuffer->getBuffer());
 
   // Sniff for the signature.
   for (unsigned char C : {'C', 'P', 'C', 'H'})
@@ -887,7 +891,7 @@ GlobalModuleIndex::writeIndex(FileManager &FileMgr,
       // ... unless it's a .pcm.lock file, which indicates that someone is
       // in the process of rebuilding a module. They'll rebuild the index
       // at the end of that translation unit, so we don't have to.
-      if (llvm::sys::path::extension(D->path()) == ".pcm.lock")
+      if (StringRef(D->path()).ends_with(".pcm.lock"))
         return llvm::createStringError(std::errc::device_or_resource_busy,
                                        "someone else is building the index");
 

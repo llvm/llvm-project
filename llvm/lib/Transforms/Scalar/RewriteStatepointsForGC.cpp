@@ -78,16 +78,6 @@
 
 using namespace llvm;
 
-#ifdef EXPENSIVE_CHECKS
-static bool ClobberNonLive = true;
-#else
-static bool ClobberNonLive = false;
-#endif
-
-static cl::opt<bool, true> ClobberNonLiveOverride("rs4gc-clobber-non-live",
-                                                  cl::location(ClobberNonLive),
-                                                  cl::Hidden);
-
 /// The IR fed into RewriteStatepointsForGC may have had attributes and
 /// metadata implying dereferenceability that are no longer valid/correct after
 /// RewriteStatepointsForGC has run. This is because semantically, after
@@ -669,6 +659,18 @@ static bool areBothVectorOrScalar(Value *First, Value *Second) {
          isa<VectorType>(Second->getType());
 }
 
+/// Returns true if some mask element of \p SV selects an element of operand
+/// \p OpIdx.
+static bool readsOperand(const ShuffleVectorInst &SV, unsigned OpIdx) {
+  assert((OpIdx == 0 || OpIdx == 1) && "Invalid shufflevector operand index");
+  int NumSrcElts = cast<VectorType>(SV.getOperand(0)->getType())
+                       ->getElementCount()
+                       .getKnownMinValue();
+  return any_of(SV.getShuffleMask(), [&](int M) {
+    return M != PoisonMaskElem && (M >= NumSrcElts) == (OpIdx == 1);
+  });
+}
+
 namespace {
 
 /// Models the state of a single base defining value in the findBasePointer
@@ -853,11 +855,10 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
       F(IE->getOperand(0));
       F(IE->getOperand(1));
     } else if (auto *SV = dyn_cast<ShuffleVectorInst>(BDV)) {
-      // For a canonical broadcast, ignore the undef argument
-      // (without this, we insert a parallel base shuffle for every broadcast)
-      F(SV->getOperand(0));
-      if (!SV->isZeroEltSplat())
-        F(SV->getOperand(1));
+      // Visit only the operands that are accessed according to the mask.
+      for (unsigned OpIdx : {0, 1})
+        if (readsOperand(*SV, OpIdx))
+          F(SV->getOperand(OpIdx));
     } else {
       llvm_unreachable("unexpected BDV type");
     }
@@ -1220,13 +1221,14 @@ static Value *findBasePointer(Value *I, DefiningValueMapTy &Cache,
         Value *Base = getBaseForInput(InVal, BaseSV);
         BaseSV->setOperand(OperandIdx, Base);
       };
-      UpdateOperand(0); // vector operand
-      if (!BdvSV->isZeroEltSplat())
-        UpdateOperand(1); // vector operand
-      else {
-        // Never read, so just use poison
-        Value *InVal = BdvSV->getOperand(1);
-        BaseSV->setOperand(1, PoisonValue::get(InVal->getType()));
+      for (unsigned OpIdx : {0, 1}) {
+        if (readsOperand(*BdvSV, OpIdx)) {
+          UpdateOperand(OpIdx); // vector operand
+        } else {
+          // Never read, so just use poison
+          Value *InVal = BdvSV->getOperand(OpIdx);
+          BaseSV->setOperand(OpIdx, PoisonValue::get(InVal->getType()));
+        }
       }
     }
   }
@@ -1970,9 +1972,10 @@ static void insertRematerializationStores(
 }
 
 /// Do all the relocation update via allocas and mem2reg
-static void relocationViaAlloca(
-    Function &F, DominatorTree &DT, ArrayRef<Value *> Live,
-    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
+static void
+relocationViaAlloca(const ScalarOptions &Opts, Function &F, DominatorTree &DT,
+                    ArrayRef<Value *> Live,
+                    ArrayRef<PartiallyConstructedSafepointRecord> Records) {
 #ifndef NDEBUG
   // record initial number of (static) allocas; we'll check we have the same
   // number when we get done.
@@ -1984,7 +1987,7 @@ static void relocationViaAlloca(
 
   // TODO-PERF: change data structures, reserve
   DenseMap<Value *, AllocaInst *> AllocaMap;
-  SmallVector<AllocaInst *, 200> PromotableAllocas;
+  SmallVector<Instruction *, 200> PromotableAllocas;
   // Used later to chack that we have enough allocas to store all values
   std::size_t NumRematerializedValues = 0;
   PromotableAllocas.reserve(Live.size());
@@ -2044,7 +2047,12 @@ static void relocationViaAlloca(
     insertRematerializationStores(Info.RematerializedValues, AllocaMap,
                                   VisitedLiveValues);
 
-    if (ClobberNonLive) {
+#ifdef EXPENSIVE_CHECKS
+    constexpr bool ClobberNonLiveDefault = true;
+#else
+    constexpr bool ClobberNonLiveDefault = false;
+#endif
+    if (valueOr(Opts.rs4gc_clobber_non_live, ClobberNonLiveDefault)) {
       // As a debugging aid, pretend that an unrelocated pointer becomes null at
       // the gc.statepoint.  This will turn some subtle GC problems into
       // slightly easier to debug SEGVs.  Note that on large IR files with
@@ -2450,7 +2458,7 @@ static void rematerializeLiveValuesAtUses(
     //   place (first use in block, but after Def) and analyze if there is
     //   statepoint between uses in the block.
     while (!Cand->user_empty()) {
-      Instruction *UserI = cast<Instruction>(*Cand->user_begin());
+      Instruction *UserI = *Cand->user_begin();
       Instruction *RematChain =
           rematerializeChain(Record.ChainToBase, UserI->getIterator(),
                              Record.RootOfChain, PointerToBase[Cand]);
@@ -2825,7 +2833,7 @@ static bool insertParsePoints(const ScalarOptions &Opts, Function &F,
            "must be a gc pointer type");
 #endif
 
-  relocationViaAlloca(F, DT, Live.getArrayRef(), Records);
+  relocationViaAlloca(Opts, F, DT, Live.getArrayRef(), Records);
   return !Records.empty();
 }
 

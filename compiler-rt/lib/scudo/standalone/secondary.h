@@ -99,13 +99,15 @@ struct CachedBlock {
   u64 Time = 0;
   u16 Next = 0;
   u16 Prev = 0;
-  bool Zero = false;
 
   enum CacheFlags : u16 {
     None = 0,
     NoAccess = 0x1,
+    Zeroed = 0x2,
   };
-  CacheFlags Flags = CachedBlock::None;
+  u16 Flags = CachedBlock::None;
+
+  bool isZero() { return (Flags & CacheFlags::Zeroed) != 0; }
 
   bool isValid() { return CommitBase != 0; }
 
@@ -274,6 +276,17 @@ public:
 
   void init(s32 ReleaseToOsInterval) NO_THREAD_SAFETY_ANALYSIS {
     DCHECK_EQ(LRUEntries.size(), 0U);
+
+    // Initialize list state before setOption(), which may call
+    // trimResidentBytes().
+    LRUEntries.clear();
+    LRUEntries.init(Entries, sizeof(Entries));
+    OldestPresentEntry = nullptr;
+
+    AvailEntries.clear();
+    AvailEntries.init(Entries, sizeof(Entries));
+    AllocatedEntries = 0;
+
     setOption(Option::MaxCacheEntriesCount,
               static_cast<sptr>(Config::getDefaultMaxEntriesCount()));
     setOption(Option::MaxCacheEntrySize,
@@ -284,15 +297,6 @@ public:
     if (Config::getDefaultReleaseToOsIntervalMs() != INT32_MIN)
       ReleaseToOsInterval = Config::getDefaultReleaseToOsIntervalMs();
     setOption(Option::ReleaseInterval, static_cast<sptr>(ReleaseToOsInterval));
-
-    LRUEntries.clear();
-    LRUEntries.init(Entries, sizeof(Entries));
-    OldestPresentEntry = nullptr;
-
-    AvailEntries.clear();
-    AvailEntries.init(Entries, sizeof(Entries));
-    for (u32 I = 0; I < Config::getEntriesArraySize(); I++)
-      AvailEntries.push_back(&Entries[I]);
   }
 
   void store(const Options &Options, uptr CommitBase, uptr CommitSize,
@@ -308,21 +312,30 @@ public:
     Entry.BlockBegin = BlockBegin;
     Entry.MemMap = MemMap;
     Entry.Time = UINT64_MAX;
-    Entry.Zero = Zero;
     Entry.Flags = CachedBlock::None;
 
     bool MemoryTaggingEnabled = useMemoryTagging<Config>(Options);
     if (MemoryTaggingEnabled) {
       if ((Interval == 0 || Zero) && !SCUDO_FUCHSIA) {
-        Entry.Time = 0;
-        Entry.Zero = true;
         Entry.MemMap.releaseAndZeroPagesToOS(Entry.CommitBase,
                                              Entry.CommitSize);
+        Entry.Time = 0;
+        Entry.Flags |= CachedBlock::Zeroed;
       }
       // MAP_NOACCESS or PROT_NONE does not strip PROT_MTE.
       Entry.MemMap.setMemoryPermission(Entry.CommitBase, Entry.CommitSize,
                                        MAP_NOACCESS);
-      Entry.Flags = CachedBlock::NoAccess;
+      Entry.Flags |= CachedBlock::NoAccess;
+    } else if (Zero) {
+      // The memset could take time, so zero the entry outside of the lock.
+      // Only zero from the header to the end of the entry. The rest of the
+      // memory should already be zero or may not have been paged in.
+      uptr HeaderBegin = Entry.BlockBegin - LargeBlock::getHeaderSize();
+      if (allocatorSupportsMemoryTagging<Config>())
+        HeaderBegin = untagPointer(HeaderBegin);
+      memset(reinterpret_cast<void *>(HeaderBegin), 0,
+             Entry.CommitSize - (HeaderBegin - Entry.CommitBase));
+      Entry.Flags |= CachedBlock::Zeroed;
     }
 
     // Usually only one entry will be evicted from the cache.
@@ -376,8 +389,6 @@ public:
         remove(Entry);
       }
 
-      if (Zero && !useMemoryTagging<Config>(Options))
-        memset(reinterpret_cast<void *>(Entry.CommitBase), 0, Entry.CommitSize);
       insert(Entry);
       trimResidentBytes(atomic_load_relaxed(&MaxCacheResidentBytes));
     } while (0);
@@ -535,7 +546,8 @@ public:
         return false;
       atomic_store_relaxed(
           &MaxEntriesCount,
-          Min<u32>(static_cast<u32>(Value), Config::getEntriesArraySize()));
+          static_cast<u32>(Min<uptr>(static_cast<uptr>(Value),
+                                     Config::getEntriesArraySize())));
       return true;
     }
     if (O == Option::MaxCacheEntrySize) {
@@ -587,7 +599,9 @@ public:
         Quarantine[I].invalidate();
       }
     }
-    QuarantinePos = -1U;
+    // Reset to 0 (matching initial state) rather than UINT32_MAX so that
+    // (QuarantinePos + 1) in store() does not overflow u32.
+    QuarantinePos = 0;
   }
 
   void disable() NO_THREAD_SAFETY_ANALYSIS { Mutex.lock(); }
@@ -604,6 +618,11 @@ public:
     return CurrentResidentBytes;
   }
 
+  u32 getAllocatedEntriesCountTestOnly() {
+    ScopedLock L(Mutex);
+    return AllocatedEntries;
+  }
+
   void unmapTestOnly() { empty(); }
 
   void releaseOlderThanTestOnly(u64 ReleaseTime) {
@@ -613,8 +632,14 @@ public:
 
 private:
   void insert(const CachedBlock &Entry) REQUIRES(Mutex) {
-    CachedBlock *AvailEntry = AvailEntries.front();
-    AvailEntries.pop_front();
+    CachedBlock *AvailEntry;
+    if (LIKELY(!AvailEntries.empty())) {
+      AvailEntry = AvailEntries.front();
+      AvailEntries.pop_front();
+    } else {
+      DCHECK_LT(AllocatedEntries, Config::getEntriesArraySize());
+      AvailEntry = &Entries[AllocatedEntries++];
+    }
 
     *AvailEntry = Entry;
     LRUEntries.push_front(AvailEntry);
@@ -653,6 +678,7 @@ private:
                                             Entry->CommitSize);
       CurrentResidentBytes -= Entry->CommitSize;
       Entry->Time = 0;
+      Entry->Flags |= CachedBlock::Zeroed;
     }
   }
 
@@ -665,6 +691,8 @@ private:
       for (CachedBlock &Entry : LRUEntries)
         MapInfo[N++] = Entry.MemMap;
       LRUEntries.clear();
+      AvailEntries.clear();
+      AllocatedEntries = 0;
       OldestPresentEntry = nullptr;
       CurrentResidentBytes = 0;
     }
@@ -685,7 +713,7 @@ private:
         Entry.MemMap.releaseAndZeroPagesToOS(Entry.CommitBase,
                                              Entry.CommitSize);
         Entry.Time = 0;
-        Entry.Zero = false;
+        Entry.Flags |= CachedBlock::Zeroed;
       }
     }
 
@@ -704,7 +732,7 @@ private:
                                             Entry->CommitSize);
       CurrentResidentBytes -= Entry->CommitSize;
       Entry->Time = 0;
-      Entry->Zero = false;
+      Entry->Flags |= CachedBlock::Zeroed;
     }
     OldestPresentEntry = nullptr;
   }
@@ -712,6 +740,7 @@ private:
   HybridMutex Mutex;
   u32 QuarantinePos GUARDED_BY(Mutex) = 0;
   atomic_u32 MaxEntriesCount = {};
+  u32 AllocatedEntries GUARDED_BY(Mutex) = 0;
   atomic_uptr MaxEntrySize = {};
   atomic_uptr MaxCacheResidentBytes = {};
   atomic_s32 ReleaseToOsIntervalMs = {};
@@ -922,9 +951,11 @@ MapAllocator<Config>::tryAllocateFromCache(const Options &Options, uptr Size,
     HInt = untagPointer(HInt);
   const uptr PtrInt = HInt + LargeBlock::getHeaderSize();
   void *Ptr = reinterpret_cast<void *>(PtrInt);
-  if (FillContents && !Entry.Zero)
+  if (FillContents != NoFill && !Entry.isZero()) {
     memset(Ptr, FillContents == ZeroFill ? 0 : PatternFillByte,
            BlockEnd - PtrInt);
+  }
+
   {
     ScopedLock L(Mutex);
     InUseBlocks.push_back(H);
@@ -977,8 +1008,9 @@ void *MapAllocator<Config>::allocate(const Options &Options, uptr Size,
 
   ReservedMemoryT ReservedMemory;
   const uptr MapSize = RoundedSize + 2 * getGuardPageSize();
-  if (UNLIKELY(!ReservedMemory.create(/*Addr=*/0U, MapSize, nullptr,
-                                      MAP_ALLOWNOMEM))) {
+  if (UNLIKELY(!ReservedMemory.create(
+          /*Addr=*/0U, MapSize, SCUDO_FUCHSIA ? "scudo:secondary" : nullptr,
+          MAP_ALLOWNOMEM))) {
     return nullptr;
   }
 

@@ -19,6 +19,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -367,10 +368,9 @@ void IRNormalizer::foldInstructionName(Instruction *I) const {
   // instructions (including pre-outputs).
   if (!Options.FoldPreOutputs) {
     // Don't fold if one of the users is an output instruction.
-    for (auto *U : I->users())
-      if (auto *IU = dyn_cast<Instruction>(U))
-        if (isOutput(IU))
-          return;
+    for (Instruction *IU : I->users())
+      if (isOutput(IU))
+        return;
   }
 
   // Don't fold if it is an output instruction or has no op prefix.
@@ -407,9 +407,9 @@ void IRNormalizer::foldInstructionName(Instruction *I) const {
   I->setName(Name);
 }
 
-/// Reorders the instructions in each basic block. Instructions that access
-/// memory, have side effects or are terminators are visited from first to
-/// last, so they keep their relative order. Each one first pulls in the
+/// Reorders the instructions in each basic block. Allocas, instructions that
+/// access memory or have side effects, and terminators are visited from first
+/// to last, so they keep their relative order. Each one first pulls in the
 /// operands it needs, so other instructions move down to just before their
 /// first user in the block, or to the end of the block if they have none.
 ///
@@ -419,19 +419,23 @@ void IRNormalizer::reorderInstructions(Function &F) const {
     LLVM_DEBUG(dbgs() << "Reordering instructions in basic block: "
                       << BB.getName() << "\n");
     // Find the source nodes of the DAG of instructions in this basic block.
-    // Source nodes are instructions that access memory, have side effects, are
-    // terminators, or don't have a parent in the DAG of instructions.
+    // Source nodes are allocas, instructions that access memory, have side
+    // effects, are terminators, or don't have a parent in the DAG of
+    // instructions.
     //
     // We must iterate from the first to the last instruction to preserve the
     // order of memory accesses and other side effects. SSA operand dependencies
-    // alone do not prevent a read from moving past a write to the same memory.
+    // alone do not prevent a read from moving past a write to the same memory,
+    // or an alloca from moving past an llvm.stacksave or llvm.stackrestore,
+    // which would change its lifetime.
 
     std::stack<Instruction *> TopologicalSort;
     SmallPtrSet<const Instruction *, 32> Visited;
     for (auto &I : BB) {
-      // First process memory accessing, side effecting and terminating
-      // instructions.
-      if (!(isOutput(&I) || I.mayReadOrWriteMemory() || I.isTerminator()))
+      // First process allocas and memory accessing, side effecting and
+      // terminating instructions.
+      if (!(isOutput(&I) || I.mayReadOrWriteMemory() || I.isTerminator() ||
+            isa<AllocaInst>(&I)))
         continue;
       LLVM_DEBUG(dbgs() << "\tReordering from source effecting instruction: ";
                  I.dump());
@@ -661,18 +665,38 @@ SetVector<int> IRNormalizer::getOutputFootprint(
       return Outputs;
     }
 
-    for (auto *U : I->users()) {
-      if (auto *UI = dyn_cast<Instruction>(U)) {
-        // Vector for outputs which use UI.
-        SetVector<int> OutputsUsingUI = getOutputFootprint(UI, Visited);
-        // Insert the indexes of outputs using UI.
-        Outputs.insert_range(OutputsUsingUI);
-      }
+    for (Instruction *UI : I->users()) {
+      // Vector for outputs which use UI.
+      SetVector<int> OutputsUsingUI = getOutputFootprint(UI, Visited);
+      // Insert the indexes of outputs using UI.
+      Outputs.insert_range(OutputsUsingUI);
     }
   }
 
   // Return to the used instruction.
   return Outputs;
+}
+
+void IRNormalizerPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<IRNormalizerPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  // Print only the options that differ from the defaults.
+  const IRNormalizerOptions Defaults{};
+  SmallString<64> Params;
+  raw_svector_ostream ParamsOS(Params);
+  ListSeparator LS(";");
+  auto PrintParam = [&](StringRef Name, bool Value, bool Default) {
+    if (Value != Default)
+      ParamsOS << LS << (Value ? "" : "no-") << Name;
+  };
+  PrintParam("preserve-order", Options.PreserveOrder, Defaults.PreserveOrder);
+  PrintParam("rename-all", Options.RenameAll, Defaults.RenameAll);
+  PrintParam("fold-all", Options.FoldPreOutputs, Defaults.FoldPreOutputs);
+  PrintParam("reorder-operands", Options.ReorderOperands,
+             Defaults.ReorderOperands);
+  if (!Params.empty())
+    OS << '<' << Params << '>';
 }
 
 PreservedAnalyses IRNormalizerPass::run(Function &F,

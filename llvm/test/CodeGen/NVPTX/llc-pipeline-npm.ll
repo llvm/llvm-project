@@ -12,11 +12,10 @@
 ; O0-NEXT: function
 ; O0-NEXT:   expand-ir-insts<O0>
 ; O0-NEXT: nvvm-reflect
+; O0-NEXT: nvptx-canonicalize-dynamic-shared
 ; O0-NEXT: nvptx-assign-valid-global-names
 ; O0-NEXT: generic-to-nvvm
 ; O0-NEXT: expand-variadics
-; O0-NEXT: function
-; O0-NEXT:   nvptx-mark-kernel-ptrs-global
 ; O0-NEXT: nvptx-promote-param-align
 ; O0-NEXT: nvptx-lower-args
 ; O0-NEXT: function
@@ -76,13 +75,12 @@
 ; O2-NEXT: function
 ; O2-NEXT:   expand-ir-insts<O2>
 ; O2-NEXT: nvvm-reflect
+; O2-NEXT: nvptx-canonicalize-dynamic-shared
 ; O2-NEXT: function
 ; O2-NEXT:   nvptx-image-optimizer
 ; O2-NEXT: nvptx-assign-valid-global-names
 ; O2-NEXT: generic-to-nvvm
 ; O2-NEXT: expand-variadics
-; O2-NEXT: function
-; O2-NEXT:   nvptx-mark-kernel-ptrs-global
 ; O2-NEXT: nvptx-promote-param-align
 ; O2-NEXT: nvptx-lower-args
 ; O2-NEXT: function

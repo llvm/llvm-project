@@ -66,7 +66,9 @@ llvm::raw_ostream &ConstantBase<RESULT, VALUE>::AsFortran(
     o << '[' << GetType().AsFortran() << "::";
   }
   bool first{true};
-  for (const auto &value : values_) {
+  // TODO: Write a large splat compactly instead of every element, here and
+  // for CHARACTER below, to shrink module files.
+  for (const auto &value : values()) {
     if (first) {
       first = false;
     } else {
@@ -122,7 +124,7 @@ llvm::raw_ostream &Constant<Type<TypeCategory::Character>>::AsFortran(
   }
   auto total{static_cast<ConstantSubscript>(size())};
   for (ConstantSubscript j{0}; j < total; ++j) {
-    Scalar<Result> value{values_.substr(j * length_, length_)};
+    Scalar<Result> value{values().substr(j * length_, length_)};
     if (j > 0) {
       o << ',';
     }
@@ -589,7 +591,7 @@ llvm::raw_ostream &ArrayConstructor<Type<TypeCategory::Character>>::AsFortran(
   return o << ']';
 }
 
-llvm::raw_ostream &ArrayConstructor<SomeDerived>::AsFortran(
+llvm::raw_ostream &ArrayConstructor<Type<TypeCategory::Derived>>::AsFortran(
     llvm::raw_ostream &o) const {
   o << '[' << GetType().AsFortran() << "::";
   EmitArray(o, *this);
@@ -734,7 +736,7 @@ std::string DynamicType::AsFortran(std::string &&charLenExpr) const {
   }
 }
 
-std::string SomeDerived::AsFortran() const {
+std::string Type<TypeCategory::Derived>::AsFortran() const {
   if (IsUnlimitedPolymorphic()) {
     return "CLASS(*)";
   } else {
@@ -805,7 +807,8 @@ llvm::raw_ostream &CoarrayRef::AsFortran(llvm::raw_ostream &o) const {
   }
   if (team_) {
     EmitVar(o << separator, team_,
-        std::holds_alternative<Expr<SomeInteger>>(team_->value().u)
+        std::holds_alternative<Expr<Type<TypeCategory::Integer>>>(
+            team_->value().u)
             ? "TEAM_NUMBER="
             : "TEAM=");
   }

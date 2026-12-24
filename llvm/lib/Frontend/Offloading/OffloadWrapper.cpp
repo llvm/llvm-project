@@ -140,7 +140,7 @@ GlobalVariable *createBinDesc(Module &M, ArrayRef<ArrayRef<char>> Bufs,
     auto *Data = ConstantDataArray::get(C, Buf);
     auto *Image = new GlobalVariable(M, Data->getType(), /*isConstant=*/true,
                                      GlobalVariable::InternalLinkage, Data,
-                                     ".omp_offloading.device_image" + Suffix);
+                                     ".llvm_offloading.device_image" + Suffix);
     Image->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
     Image->setSection(Relocatable ? ".llvm.offloading.relocatable"
                                   : ".llvm.offloading");
@@ -182,7 +182,7 @@ GlobalVariable *createBinDesc(Module &M, ArrayRef<ArrayRef<char>> Bufs,
   auto *Images =
       new GlobalVariable(M, ImagesData->getType(), /*isConstant*/ true,
                          GlobalValue::InternalLinkage, ImagesData,
-                         ".omp_offloading.device_images" + Suffix);
+                         ".llvm_offloading.device_images" + Suffix);
   Images->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
 
   // And finally create the binary descriptor object.
@@ -193,23 +193,22 @@ GlobalVariable *createBinDesc(Module &M, ArrayRef<ArrayRef<char>> Bufs,
 
   return new GlobalVariable(M, DescInit->getType(), /*isConstant=*/true,
                             GlobalValue::InternalLinkage, DescInit,
-                            ".omp_offloading.descriptor" + Suffix);
+                            ".llvm_offloading.descriptor" + Suffix);
 }
 
 Function *createUnregisterFunction(Module &M, GlobalVariable *BinDesc,
-                                   StringRef Suffix) {
+                                   StringRef Suffix, StringRef UnregFuncName) {
   LLVMContext &C = M.getContext();
   auto *FuncTy = FunctionType::get(Type::getVoidTy(C), /*isVarArg*/ false);
   auto *Func =
       Function::Create(FuncTy, GlobalValue::InternalLinkage,
-                       ".omp_offloading.descriptor_unreg" + Suffix, &M);
+                       ".llvm_offloading.descriptor_unreg" + Suffix, &M);
   Func->setSection(getStartupSection(M.getTargetTriple()));
 
-  // Get __tgt_unregister_lib function declaration.
+  // Get the unregister function declaration.
   auto *UnRegFuncTy = FunctionType::get(Type::getVoidTy(C), getBinDescPtrTy(M),
                                         /*isVarArg*/ false);
-  FunctionCallee UnRegFuncC =
-      M.getOrInsertFunction("__tgt_unregister_lib", UnRegFuncTy);
+  FunctionCallee UnRegFuncC = M.getOrInsertFunction(UnregFuncName, UnRegFuncTy);
 
   // Construct function body
   IRBuilder<> Builder(BasicBlock::Create(C, "entry", Func));
@@ -220,24 +219,25 @@ Function *createUnregisterFunction(Module &M, GlobalVariable *BinDesc,
 }
 
 void createRegisterFunction(Module &M, GlobalVariable *BinDesc,
-                            StringRef Suffix) {
+                            StringRef Suffix, StringRef RegFuncName,
+                            StringRef UnregFuncName) {
   LLVMContext &C = M.getContext();
   auto *FuncTy = FunctionType::get(Type::getVoidTy(C), /*isVarArg*/ false);
   auto *Func = Function::Create(FuncTy, GlobalValue::InternalLinkage,
-                                ".omp_offloading.descriptor_reg" + Suffix, &M);
+                                ".llvm_offloading.descriptor_reg" + Suffix, &M);
   Func->setSection(getStartupSection(M.getTargetTriple()));
 
-  // Get __tgt_register_lib function declaration.
+  // Get the register function declaration.
   auto *RegFuncTy = FunctionType::get(Type::getVoidTy(C), getBinDescPtrTy(M),
                                       /*isVarArg*/ false);
-  FunctionCallee RegFuncC =
-      M.getOrInsertFunction("__tgt_register_lib", RegFuncTy);
+  FunctionCallee RegFuncC = M.getOrInsertFunction(RegFuncName, RegFuncTy);
 
   auto *AtExitTy = FunctionType::get(
       Type::getInt32Ty(C), PointerType::getUnqual(C), /*isVarArg=*/false);
   FunctionCallee AtExit = M.getOrInsertFunction("atexit", AtExitTy);
 
-  Function *UnregFunc = createUnregisterFunction(M, BinDesc, Suffix);
+  Function *UnregFunc =
+      createUnregisterFunction(M, BinDesc, Suffix, UnregFuncName);
 
   // Construct function body
   IRBuilder<> Builder(BasicBlock::Create(C, "entry", Func));
@@ -625,9 +625,8 @@ void createRegisterFatbinFunction(Module &M, GlobalVariable *FatbinDesc,
 /// SYCLWrapper helper class that creates all LLVM IRs wrapping given images.
 class SYCLWrapper {
 public:
-  SYCLWrapper(Module &M, const SYCLJITOptions &Options, bool IsFinalizedImage)
-      : M(M), C(M.getContext()), Options(Options),
-        IsFinalizedImage(IsFinalizedImage) {}
+  SYCLWrapper(Module &M, bool IsFinalizedImage)
+      : M(M), C(M.getContext()), IsFinalizedImage(IsFinalizedImage) {}
 
   /// Embeds \p Buffer (a raw OffloadBinary) as a global constant and returns
   /// a pair of (Start, Size), where Start points to the beginning of the
@@ -706,22 +705,42 @@ private:
 
   Module &M;
   LLVMContext &C;
-  SYCLJITOptions Options;
   bool IsFinalizedImage;
 }; // end of SYCLWrapper
 
 } // namespace
 
-Error offloading::wrapOpenMPBinaries(Module &M, ArrayRef<ArrayRef<char>> Images,
-                                     EntryArrayTy EntryArray,
-                                     llvm::StringRef Suffix, bool Relocatable) {
+/// Wraps the images and registers them with the runtime through the given
+/// registration entry points. Shared by the OpenMP and OpenACC wrappers, which
+/// differ only in the names of those entry points.
+static Error wrapOmpAccBinaries(Module &M, ArrayRef<ArrayRef<char>> Images,
+                                offloading::EntryArrayTy EntryArray,
+                                StringRef Suffix, bool Relocatable,
+                                StringRef RegFuncName,
+                                StringRef UnregFuncName) {
   GlobalVariable *Desc =
       createBinDesc(M, Images, EntryArray, Suffix, Relocatable);
   if (!Desc)
     return createStringError(inconvertibleErrorCode(),
                              "No binary descriptors created.");
-  createRegisterFunction(M, Desc, Suffix);
+  createRegisterFunction(M, Desc, Suffix, RegFuncName, UnregFuncName);
   return Error::success();
+}
+
+Error offloading::wrapOpenMPBinaries(Module &M, ArrayRef<ArrayRef<char>> Images,
+                                     EntryArrayTy EntryArray,
+                                     llvm::StringRef Suffix, bool Relocatable) {
+  return wrapOmpAccBinaries(M, Images, EntryArray, Suffix, Relocatable,
+                            "__tgt_register_lib", "__tgt_unregister_lib");
+}
+
+Error offloading::wrapOpenACCBinaries(Module &M,
+                                      ArrayRef<ArrayRef<char>> Images,
+                                      EntryArrayTy EntryArray,
+                                      bool Relocatable) {
+  return wrapOmpAccBinaries(M, Images, EntryArray, /*Suffix=*/"", Relocatable,
+                            "__tgt_acc_register_lib",
+                            "__tgt_acc_unregister_lib");
 }
 
 Error offloading::wrapCudaBinary(Module &M, ArrayRef<char> Image,
@@ -752,10 +771,9 @@ Error offloading::wrapHIPBinary(Module &M, ArrayRef<char> Image,
 }
 
 Error llvm::offloading::wrapSYCLBinaries(llvm::Module &M, ArrayRef<char> Buffer,
-                                         SYCLJITOptions Options,
                                          bool IsFinalizedImage,
                                          Function **RegistrationFunc) {
-  SYCLWrapper W(M, Options, IsFinalizedImage);
+  SYCLWrapper W(M, IsFinalizedImage);
   auto [Start, Size] = W.embedBinary(Buffer);
   Function *RegisterFunc = W.createRegisterFatbinFunction(Start, Size);
   if (RegistrationFunc) {

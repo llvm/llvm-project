@@ -305,13 +305,11 @@ public:
 #define GET_OPERAND_DIAGNOSTIC_TYPES
 #include "AArch64GenAsmMatcher.inc"
   };
-  bool IsILP32;
   bool IsWindowsArm64EC;
 
   AArch64AsmParser(const MCSubtargetInfo &STI, MCAsmParser &Parser,
                    const MCInstrInfo &MII)
       : MCTargetAsmParser(STI, MII) {
-    IsILP32 = STI.getTargetTriple().getEnvironment() == Triple::GNUILP32;
     IsWindowsArm64EC = STI.getTargetTriple().isWindowsArm64EC();
     MCAsmParserExtension::Initialize(Parser);
     MCStreamer &S = getParser().getStreamer();
@@ -339,7 +337,7 @@ public:
   ParseStatus tryParseRegister(MCRegister &Reg, SMLoc &StartLoc,
                                SMLoc &EndLoc) override;
   bool ParseDirective(AsmToken DirectiveID) override;
-  unsigned validateTargetOperandClass(MCParsedAsmOperand &Op,
+  unsigned validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                       unsigned Kind) override;
 
   static bool classifySymbolRef(const MCExpr *Expr, AArch64::Specifier &ELFSpec,
@@ -8289,7 +8287,7 @@ bool AArch64AsmParser::parseDirectiveAeabiAArch64Attr(SMLoc L) {
   }
 
   // Consume the second parameter (attribute value)
-  unsigned ValueInt = unsigned(-1);
+  uint64_t ValueInt = uint64_t(-1);
   std::string ValueStr = "";
   if (Parser.getTok().is(AsmToken::Integer)) {
     if (AArch64BuildAttributes::NTBS == ActiveSubsectionType) {
@@ -8339,7 +8337,7 @@ bool AArch64AsmParser::parseDirectiveAeabiAArch64Attr(SMLoc L) {
     return true;
   }
 
-  if (unsigned(-1) != ValueInt) {
+  if (uint64_t(-1) != ValueInt) {
     getTargetStreamer().emitAttribute(ActiveSubsectionName, Tag, ValueInt, "");
   }
   if ("" != ValueStr) {
@@ -8528,9 +8526,10 @@ LLVMInitializeAArch64AsmParser() {
 
 // Define this matcher function after the auto-generated include so we
 // have the match class enum definitions.
-unsigned AArch64AsmParser::validateTargetOperandClass(MCParsedAsmOperand &AsmOp,
-                                                      unsigned Kind) {
-  AArch64Operand &Op = static_cast<AArch64Operand &>(AsmOp);
+unsigned
+AArch64AsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
+                                             unsigned Kind) {
+  const AArch64Operand &Op = static_cast<const AArch64Operand &>(AsmOp);
 
   auto MatchesOpImmediate = [&](int64_t ExpectedVal) -> MatchResultTy {
     if (!Op.isImm())

@@ -229,6 +229,29 @@ void TestThreadInfo(bool main) {
   EXPECT_TRUE(tls_end < stk_begin || tls_end >= stk_end);
   EXPECT_TRUE((tls_begin < stk_begin) == (tls_end < stk_begin));
 #endif
+
+#if SANITIZER_APPLE
+  ASSERT_LT(tls_begin, tls_end);
+  InternalMmapVector<pthread_key_t> keys;
+  for (pthread_key_t key; pthread_key_create(&key, nullptr) == 0;)
+    keys.push_back(key);
+  ASSERT_FALSE(keys.empty());
+  int marker = 0;
+  for (pthread_key_t key : keys)
+    ASSERT_EQ(0, pthread_setspecific(key, &marker));
+  void** slots = reinterpret_cast<void**>(tls_begin);
+  uptr slot_count = (tls_end - tls_begin) / sizeof(uptr);
+  uptr seen = 0;
+  for (uptr i = 0; i < slot_count; ++i) seen += slots[i] == &marker;
+  EXPECT_EQ(keys.size(), seen);
+#  if defined(__aarch64__)
+  // On arm64 the range is exactly the TSD: slot 0 holds the thread's
+  // pthread_t, and the last slot is a key's.
+  EXPECT_EQ(pthread_self(), slots[0]);
+  EXPECT_EQ(&marker, slots[slot_count - 1]);
+#  endif
+  for (pthread_key_t key : keys) ASSERT_EQ(0, pthread_key_delete(key));
+#endif
 }
 
 static void *WorkerThread(void *arg) {
@@ -526,6 +549,27 @@ TEST(SanitizerCommon, ReservedAddressRangeUnmap) {
   // Unmapping in the middle of the ReservedAddressRange should fail.
   EXPECT_DEATH(address_range.Unmap(base_addr + (PageSize * 2), PageSize), ".*");
 }
+
+#if !SANITIZER_WINDOWS
+TEST(SanitizerCommon, ReservedAddressRangeReleaseMemoryPagesToOS) {
+  uptr PageSize = GetPageSizeCached();
+  uptr init_size = PageSize * 4;
+  ReservedAddressRange address_range = {};
+  uptr base_addr = address_range.Init(init_size, "release_memory_pages_test");
+  CHECK_NE(base_addr, (void*)-1);
+  CHECK_EQ(base_addr, address_range.Map(base_addr, init_size));
+
+  u8* mem = reinterpret_cast<u8*>(base_addr);
+  internal_memset(mem, 0xab, init_size);
+  ReleaseMemoryPagesToOS(base_addr, base_addr + init_size);
+
+#  if SANITIZER_FUCHSIA || SANITIZER_LINUX
+  for (uptr i = 0; i < init_size; ++i) EXPECT_EQ(0u, mem[i]);
+#  endif
+
+  address_range.Unmap(base_addr, init_size);
+}
+#endif
 
 TEST(SanitizerCommon, ReadBinaryNameCached) {
   char buf[256];

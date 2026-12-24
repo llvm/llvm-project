@@ -29,7 +29,7 @@ int non_captured() {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z12non_capturedv()
-// CIR:         %[[RV:.*]] = cir.alloca "__retval"
+// CIR:         %[[RV:.*]] = cir.alloca "" {{.*}} return_slot
 // CIR:         %[[N:.*]] = cir.alloca "n"
 // CIR:         %[[FOUR:.*]] = cir.const #cir.int<4> : !s32i
 // CIR:         cir.store {{.*}}%[[FOUR]], %[[N]]
@@ -38,8 +38,7 @@ int non_captured() {
 
 // LLVM-OGCG-LABEL: define {{.*}}i32 @_Z12non_capturedv()
 // LLVM-OGCG:         store i32 4, ptr %{{.*}}
-// LLVM:              store i32 4, ptr %{{.*}}
-// OGCG:              ret i32 4
+// LLVM-OGCG:         ret i32 4
 
 int constexpr_var() {
   constexpr int c = 7;
@@ -49,13 +48,11 @@ int constexpr_var() {
 // CIR-LABEL: cir.func {{.*}} @_Z13constexpr_varv()
 // CIR:         %[[C:.*]] = cir.alloca "c"
 // CIR:         cir.store {{.*}}, %[[C]]
-// CIR:         %[[SEVEN:.*]] = cir.const #cir.int<7> : !s32i
-// CIR:         %[[TWO:.*]] = cir.const #cir.int<2> : !s32i
-// CIR:         cir.mul nsw %[[SEVEN]], %[[TWO]] : !s32i
+// CIR:         %[[FOURTEEN:.*]] = cir.const #cir.int<14> : !s32i
+// CIR:         cir.store{{.*}} %[[FOURTEEN]], {{.*}}
 
 // LLVM-OGCG-LABEL: define {{.*}}i32 @_Z13constexpr_varv()
-// LLVM:              store i32 14, ptr %{{.*}}
-// OGCG:              ret i32 14
+// LLVM-OGCG:         ret i32 14
 
 _Complex float complex_var() {
   const _Complex float z = 1.0f;
@@ -63,7 +60,7 @@ _Complex float complex_var() {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z11complex_varv()
-// CIR:         %[[RV:.*]] = cir.alloca "__retval"
+// CIR:         %[[RV:.*]] = cir.alloca "" {{.*}} return_slot
 // CIR:         %[[Z_ADDR:.*]] = cir.alloca "z"
 // CIR:         cir.store {{.*}}, %[[Z_ADDR]]
 // CIR:         %[[Z:.*]] = cir.const #cir.const_complex<#cir.fp<1.000000e+00> : !cir.float, #cir.fp<0.000000e+00> : !cir.float> : !cir.complex<!cir.float>
@@ -199,8 +196,7 @@ float static_member(S s) { return s.kf; }
 
 // LLVM-OGCG-LABEL: define {{.*}}float @_Z13static_member1S(
 // LLVM-OGCG-NOT:     load float
-// LLVM:              store float 1.500000e+00
-// OGCG:              ret float 1.500000e+00
+// LLVM-OGCG:         ret float 1.500000e+00
 
 // Negative cases: the value is loaded from the variable.
 

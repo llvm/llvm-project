@@ -142,12 +142,11 @@ class MIRProfileLoader final
     : public SampleProfileLoaderBaseImpl<MachineFunction> {
 public:
   void setInitVals(MachineDominatorTree *MDT, MachinePostDominatorTree *MPDT,
-                   MachineLoopInfo *MLI, MachineBlockFrequencyInfo *MBFI,
+                   MachineLoopInfo *MLI,
                    MachineOptimizationRemarkEmitter *MORE) {
     DT = MDT;
     PDT = MPDT;
     LI = MLI;
-    BFI = MBFI;
     ORE = MORE;
   }
   void setFSPass(FSDiscriminatorPass Pass) {
@@ -169,9 +168,6 @@ public:
 
 protected:
   friend class SampleCoverageTracker;
-
-  /// Hold the information of the basic block frequency.
-  MachineBlockFrequencyInfo *BFI;
 
   /// PassNum is the sequence number this pass is called, start from 1.
   FSDiscriminatorPass P;
@@ -344,7 +340,7 @@ bool MIRProfileLoader::runOnFunction(MachineFunction &MF) {
 MIRProfileLoaderPass::MIRProfileLoaderPass(
     std::string FileName, std::string RemappingFileName, FSDiscriminatorPass P,
     IntrusiveRefCntPtr<vfs::FileSystem> FS)
-    : MachineFunctionPass(ID), ProfileFileName(FileName), P(P) {
+    : MachineFunctionPass(ID), P(P) {
   LowBit = getFSPassBitBegin(P);
   HighBit = getFSPassBitEnd(P);
 
@@ -368,12 +364,12 @@ bool MIRProfileLoaderPass::runOnMachineFunction(MachineFunction &MF) {
   MF.RenumberBlocks();
 
   MIRSampleLoader->setInitVals(
-      MDT, MPDT, &getAnalysis<MachineLoopInfoWrapperPass>().getLI(), MBFI,
+      MDT, MPDT, &getAnalysis<MachineLoopInfoWrapperPass>().getLI(),
       &getAnalysis<MachineOptimizationRemarkEmitterPass>().getORE());
 
   StringRef ViewFuncName =
       getViewBlockFreqFuncName(MF.getFunction().getContext());
-  if (ViewBFIBefore && ViewBlockLayoutWithBFI != GVDT_None &&
+  if (ViewBFIBefore && ViewBlockLayoutWithBFI != GVDAGType::None &&
       (ViewFuncName.empty() || MF.getFunction().getName() == ViewFuncName)) {
     MBFI->view("MIR_Prof_loader_b." + MF.getName(), false);
   }
@@ -385,7 +381,7 @@ bool MIRProfileLoaderPass::runOnMachineFunction(MachineFunction &MF) {
     MBFI->calculate(MF, *MBFI->getMBPI(), MCI);
   }
 
-  if (ViewBFIAfter && ViewBlockLayoutWithBFI != GVDT_None &&
+  if (ViewBFIAfter && ViewBlockLayoutWithBFI != GVDAGType::None &&
       (ViewFuncName.empty() || MF.getFunction().getName() == ViewFuncName)) {
     MBFI->view("MIR_prof_loader_a." + MF.getName(), false);
   }

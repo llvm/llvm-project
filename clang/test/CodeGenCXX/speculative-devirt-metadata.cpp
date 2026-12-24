@@ -1,5 +1,6 @@
 // Test that Clang emits vtable metadata when speculative devirtualization is enabled.
 // RUN: %clang_cc1 -triple x86_64-unknown-linux -fdevirtualize-speculatively -emit-llvm -o - %s | FileCheck --check-prefix=CHECK  %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-linux -fdevirtualize-speculatively -emit-llvm -o - %s | FileCheck --check-prefix=CHECK  %s %}
 
 struct A {
   A();
@@ -45,19 +46,19 @@ void af(A *a) {
 }
 
 void dg1(D *d) {
-  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.public.type.test(ptr [[VT:%[^ ]*]], metadata !"_ZTS1B")
+  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata ![[DTYPE:[0-9]+]])
   // CHECK-NEXT: call void @llvm.assume(i1 [[P]])
   d->g();
 }
 
 void df1(D *d) {
-  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata !11)
+  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata ![[DTYPE]])
   // CHECK-NEXT: call void @llvm.assume(i1 [[P]])
   d->f();
 }
 
 void dh1(D *d) {
-  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata !11)
+  // CHECK: [[P:%[^ ]*]] = call i1 @llvm.type.test(ptr [[VT:%[^ ]*]], metadata ![[DTYPE]])
   // CHECK-NEXT: call void @llvm.assume(i1 [[P]])
   d->h();
 }

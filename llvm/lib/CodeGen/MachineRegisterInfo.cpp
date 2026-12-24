@@ -380,6 +380,42 @@ void MachineRegisterInfo::moveOperands(MachineOperand *Dst,
   } while (--NumOps);
 }
 
+/// Swap the contents of operands A and B, updating use-def lists as needed.
+///
+/// A and B must be operands of the same instruction. Register operands keep
+/// their relative positions in use-def lists, as if A and B had been moved with
+/// moveOperands. Each operand position keeps its tied-operand status.
+void MachineRegisterInfo::swapOperands(MachineOperand *A, MachineOperand *B) {
+  assert(A != B && "Noop swapOperands");
+  assert(A->getParent() == B->getParent() &&
+         "Cannot swap operands of different instructions");
+  assertSwappableOperands(*A, *B);
+
+  unsigned TiedA = A->isReg() ? A->TiedTo : 0;
+  unsigned TiedB = B->isReg() ? B->TiedTo : 0;
+
+  // Move Src to Dst. Register operands that are not on a use-def list (e.g.
+  // in an instruction that has not been inserted into a function yet) are
+  // simply copied.
+  auto Move = [this](MachineOperand *Dst, MachineOperand *Src) {
+    if (Src->isReg() && Src->isOnRegUseList())
+      moveOperands(Dst, Src, 1);
+    else
+      new (Dst) MachineOperand(*Src);
+  };
+
+  MachineOperand Tmp(*A);
+  Move(&Tmp, A);
+  Move(A, B);
+  Move(B, &Tmp);
+
+  // Tied-operand status stays with the operand position.
+  if (A->isReg())
+    A->TiedTo = TiedA;
+  if (B->isReg())
+    B->TiedTo = TiedB;
+}
+
 /// replaceRegWith - Replace all instances of FromReg with ToReg in the
 /// machine function.  This is like llvm-level X->replaceAllUsesWith(Y),
 /// except that it also changes any definitions of the register as well.
@@ -628,7 +664,8 @@ void MachineRegisterInfo::disableCalleeSavedRegister(MCRegister Reg) {
   if (!IsUpdatedCSRsInitialized) {
     const MCPhysReg *CSR = TRI->getCalleeSavedRegs(MF);
     for (const MCPhysReg *I = CSR; *I; ++I)
-      UpdatedCSRs.push_back(*I);
+      if (!MF->getSubtarget().isRegisterReservedByUser(*I))
+        UpdatedCSRs.push_back(*I);
 
     // Zero value represents the end of the register list
     // (no more registers should be pushed).
@@ -652,7 +689,7 @@ const MCPhysReg *MachineRegisterInfo::getCalleeSavedRegs() const {
     if (MF->getSubtarget().isRegisterReservedByUser(Regs[I]))
       MF->getRegInfo().disableCalleeSavedRegister(Regs[I]);
 
-  return Regs;
+  return IsUpdatedCSRsInitialized ? UpdatedCSRs.data() : Regs;
 }
 
 void MachineRegisterInfo::setCalleeSavedRegs(ArrayRef<MCPhysReg> CSRs) {

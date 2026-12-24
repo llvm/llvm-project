@@ -1,0 +1,9 @@
+import("//third-party/unittest/unittest.gni")
+
+unittest("HexagonTests") {
+  deps = [
+    "//llvm/lib/Support",
+    "//llvm/lib/Target/Hexagon/Utils",
+  ]
+  sources = [ "HexagonRelocationTest.cpp" ]
+}

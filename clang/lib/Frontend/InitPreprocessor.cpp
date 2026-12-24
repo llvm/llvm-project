@@ -25,7 +25,6 @@
 #include "clang/Lex/PreprocessorOptions.h"
 #include "clang/Serialization/ASTReader.h"
 #include "llvm/ADT/APFloat.h"
-#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
 using namespace clang;
 
@@ -730,9 +729,10 @@ static void InitializeCPlusPlusFeatureTestMacros(const LangOptions &LangOpts,
     Builder.defineMacro("__cpp_constexpr_dynamic_alloc", "201907L");
     Builder.defineMacro("__cpp_constinit", "201907L");
 
-    // Support for coroutines on 32-bit x86 Microsoft platforms is
+    // Support for coroutines on 32-bit x86 Microsoft platforms and z/OS is
     // incomplete, do not advertise it.
-    if (!(TI.getCXXABI().isMicrosoft() && TI.getTriple().isX86_32()))
+    if (!(TI.getCXXABI().isMicrosoft() && TI.getTriple().isX86_32()) &&
+        !TI.getTriple().isOSzOS())
       Builder.defineMacro("__cpp_impl_coroutine", "201902L");
 
     Builder.defineMacro("__cpp_designated_initializers", "201707L");
@@ -764,7 +764,6 @@ static void InitializeCPlusPlusFeatureTestMacros(const LangOptions &LangOpts,
   Builder.defineMacro("__cpp_pack_indexing", "202311L");
   Builder.defineMacro("__cpp_deleted_function", "202403L");
   Builder.defineMacro("__cpp_variadic_friend", "202403L");
-  Builder.defineMacro("__cpp_trivial_relocatability", "202502L");
   Builder.defineMacro("__cpp_pp_embed", "202502L");
 
   // C++26 reflection.
@@ -1486,6 +1485,9 @@ static void InitializePredefinedMacros(const TargetInfo &TI,
       break;
     case 60:
       Builder.defineMacro("_OPENMP", "202411");
+      break;
+    case 61:
+      Builder.defineMacro("_OPENMP", "202611");
       break;
     default: // case 51:
       // Default version is OpenMP 5.1

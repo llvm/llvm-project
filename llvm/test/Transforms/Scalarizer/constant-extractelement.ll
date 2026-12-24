@@ -6,7 +6,7 @@ target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f3
 ; Test that constant extracts are nicely scalarized
 define i32 @f1(ptr %src, i32 %index) {
 ; ALL-LABEL: @f1(
-; ALL-NEXT:    [[SRC_I3:%.*]] = getelementptr i32, ptr [[SRC:%.*]], i32 3
+; ALL-NEXT:    [[SRC_I3:%.*]] = getelementptr i8, ptr [[SRC:%.*]], i64 12
 ; ALL-NEXT:    [[VAL0_I3:%.*]] = load i32, ptr [[SRC_I3]], align 4
 ; ALL-NEXT:    [[VAL1_I3:%.*]] = shl i32 4, [[VAL0_I3]]
 ; ALL-NEXT:    ret i32 [[VAL1_I3]]

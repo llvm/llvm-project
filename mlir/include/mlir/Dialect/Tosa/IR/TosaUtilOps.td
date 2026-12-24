@@ -19,16 +19,17 @@ include "mlir/IR/OpBase.td"
 
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "mlir/Interfaces/LoopLikeInterface.td"
-include "mlir/Interfaces/VectorInterfaces.td"
 include "mlir/Dialect/Tosa/IR/TosaInterfaces.td"
 
 include "mlir/Dialect/Tosa/IR/TosaTypesBase.td"
 include "mlir/Dialect/Tosa/IR/TosaOpBase.td"
 
+//===----------------------------------------------------------------------===//
+// Operator: apply_scale
+//===----------------------------------------------------------------------===//
 def Tosa_ApplyScaleOp :
   Tosa_Op<"apply_scale",
-          [Pure, DeclareOpInterfaceMethods<VectorUnrollOpInterface>] #
-          ElementwiseMappable.traits> {
+          [Pure] # ElementwiseMappable.traits> {
   let summary = "Rescale scalar operator for Tosa tensor operators";
 
   let description = [{
@@ -50,10 +51,6 @@ def Tosa_ApplyScaleOp :
   let results = (outs
     Tosa_IntLike:$output
   );
-
-  let extraClassDeclaration = [{
-    std::optional<SmallVector<int64_t, 4>> getIterationShapeToUnroll();
-  }];
 
   let assemblyFormat =
       "operands `rounding_mode` `` $rounding_mode attr-dict `:` "
@@ -79,6 +76,59 @@ def Tosa_YieldOp : Tosa_Op<"yield", [
   );
 
   let assemblyFormat = "$inputs attr-dict `:` type($inputs)";
+}
+
+//===----------------------------------------------------------------------===//
+// Operator: compose_block_scaled
+//===----------------------------------------------------------------------===//
+def Tosa_ComposeBlockScaledOp : Tosa_Op<"compose_block_scaled", [Pure]> {
+    let summary = "Compose a block scaled tensor from data and scale tensors";
+
+    let description = [{
+        Compose a block scaled tensor from a data tensor and a scale tensor.
+    }];
+
+    let arguments = (ins
+        Tosa_Tensor:$data,
+        Tosa_Tensor:$scale,
+        Tosa_BlockShapeAttr:$block_shape
+    );
+
+    let results = (outs
+        Tosa_Tensor:$output
+    );
+
+    let hasVerifier = 1;
+
+    let assemblyFormat =
+      "operands `block_shape` `` $block_shape attr-dict `:` "
+      "functional-type(operands, results)";
+}
+
+//===----------------------------------------------------------------------===//
+// Operator: decompose_block_scaled
+//===----------------------------------------------------------------------===//
+def Tosa_DecomposeBlockScaledOp : Tosa_Op<"decompose_block_scaled", [Pure]> {
+    let summary = "Decompose a block scaled tensor into data and scale tensors";
+
+    let description = [{
+        Decompose a block scaled input tensor into a data tensor and a scale
+        tensor.
+    }];
+
+    let arguments = (ins
+        Tosa_Tensor:$input
+    );
+
+    let results = (outs
+        Tosa_Tensor:$output_data,
+        Tosa_Tensor:$output_scale
+    );
+
+    let hasVerifier = 1;
+
+    let assemblyFormat =
+      "operands attr-dict `:` functional-type(operands, results)";
 }
 
 #endif // TOSA_UTIL_OPS

@@ -89,6 +89,7 @@ if config.targets_to_build:
         if arch:
             config.available_features.add(arch.lower() + "-registered-target")
 
+
 def calculate_arch_features(arch_string):
     # This will add a feature such as x86, arm, mips, etc for each built
     # target
@@ -116,6 +117,15 @@ for cachedir in [config.clang_module_cache, config.lldb_module_cache]:
     if os.path.isdir(cachedir):
         lit_config.note("Deleting module cache at %s." % cachedir)
         shutil.rmtree(cachedir)
+
+# lldb's default index cache directory, see ModuleListProperties(), for any
+# test that ShTestLldb.execute() doesn't give a directory of its own.
+# Start each lit.py invocation with it empty, so that the results don't depend
+# on what earlier runs cached.
+if os.path.isdir(config.lldb_index_cache):
+    lit_config.note("Deleting index cache at %s." % config.lldb_index_cache)
+    shutil.rmtree(config.lldb_index_cache)
+config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = config.lldb_index_cache
 
 # Set a default per-test timeout of 10 minutes. Setting a timeout per test
 # requires that killProcessAndChildren() is supported on the platform and
@@ -146,6 +156,9 @@ if "native" in config.available_features:
 if config.lldb_enable_python:
     config.available_features.add("python")
 
+if config.lldb_enable_dynamic_scriptinterpreters:
+    config.available_features.add("dynamic-scriptinterpreters")
+
 if getattr(config, "lldb_enable_mte", False):
     config.available_features.add("lldb-mte")
 
@@ -172,8 +185,8 @@ if config.objc_gnustep_dir:
             )
         )
 
-if config.have_dia_sdk:
-    config.available_features.add("diasdk")
+if config.enable_backtrace:
+    config.available_features.add("backtrace")
 
 if platform.system() == "Windows":
     config.environment["LLDB_USE_LLDB_SERVER"] = (
@@ -200,6 +213,9 @@ if platform.system() == "NetBSD" and os.geteuid() != 0:
             can_set_dbregs = False
     except subprocess.CalledProcessError:
         can_set_dbregs = False
+# OpenBSD does not let a debugger set the debug registers.
+if platform.system() == "OpenBSD":
+    can_set_dbregs = False
 if can_set_dbregs:
     config.available_features.add("dbregs-set")
 

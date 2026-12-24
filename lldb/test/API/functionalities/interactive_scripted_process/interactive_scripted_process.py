@@ -157,11 +157,8 @@ class MultiplexerScriptedProcess(PassthroughScriptedProcess):
                 bkpts_list = lldb.SBBreakpointList(self.target)
                 error = self.target.BreakpointsCreateFromFile(bkpt_file, bkpts_list)
                 if error.Fail():
-                    log(
-                        "Failed create breakpoints from driving target \
-                        (bkpt file: %s)"
-                        % tf.name
-                    )
+                    log("Failed create breakpoints from driving target \
+                        (bkpt file: %s)" % tf.name)
 
             # Copy breakpoint from passthrough to real target
             if error.Success():
@@ -173,11 +170,8 @@ class MultiplexerScriptedProcess(PassthroughScriptedProcess):
                                 bl.GetAddress()
                             )
                             if not real_bpkt.IsValid():
-                                log(
-                                    "Failed to set breakpoint at address %s in \
-                                    driving target"
-                                    % hex(bl.GetLoadAddress())
-                                )
+                                log("Failed to set breakpoint at address %s in \
+                                    driving target" % hex(bl.GetLoadAddress()))
 
             self.listener_thread = Thread(
                 target=self.wait_for_driving_process_to_stop, daemon=True
@@ -276,11 +270,8 @@ class MultiplexerScriptedProcess(PassthroughScriptedProcess):
             mux_error = lldb.SBError()
             bkpt = create_breakpoint_with_name(self.target, addr, name, mux_error)
             if mux_error.Fail():
-                error.SetError(
-                    "Failed to create breakpoint in multiplexer \
-                               target: %s"
-                    % mux_error.GetCString()
-                )
+                error.SetError("Failed to create breakpoint in multiplexer \
+                               target: %s" % mux_error.GetCString())
                 return False
         return create_breakpoint_with_name(self.driving_target, addr, name, error)
 
@@ -304,7 +295,8 @@ def launch_scripted_process(target, class_name, dictionary):
     launch_info.SetScriptedProcessDictionary(structured_data)
 
     error = lldb.SBError()
-    return target.Launch(launch_info, error)
+    process = target.Launch(launch_info, error)
+    return process, error
 
 
 def duplicate_target(driving_target):
@@ -336,9 +328,11 @@ def create_mux_process(debugger, command, exe_ctx, result, dict):
 
     class_name = f"{__name__}.{MultiplexerScriptedProcess.__name__}"
     dictionary = {"driving_target_idx": debugger.GetIndexOfTarget(driving_target)}
-    mux_process = launch_scripted_process(mux_target, class_name, dictionary)
-    if not mux_process:
-        return result.SetError("Couldn't launch multiplexer scripted process")
+    _, error = launch_scripted_process(mux_target, class_name, dictionary)
+    if error.Fail():
+        return result.SetError(
+            f"Couldn't launch multiplexer scripted process: {error.GetCString()}"
+        )
 
 
 def create_child_processes(debugger, command, exe_ctx, result, dict):
@@ -369,9 +363,11 @@ def create_child_processes(debugger, command, exe_ctx, result, dict):
     class_name = f"{__name__}.{MultiplexedScriptedProcess.__name__}"
     dictionary = {"driving_target_idx": debugger.GetIndexOfTarget(mux_target)}
     dictionary["parity"] = 0
-    even_process = launch_scripted_process(even_target, class_name, dictionary)
-    if not even_process:
-        return result.SetError("Couldn't launch multiplexed even scripted process")
+    even_process, error = launch_scripted_process(even_target, class_name, dictionary)
+    if error.Fail():
+        return result.SetError(
+            f"Couldn't launch multiplexed even scripted process: {error.GetCString()}"
+        )
     multiplex(mux_process, even_process)
 
     # Create a target for the multiplexed odd scripted process
@@ -382,9 +378,11 @@ def create_child_processes(debugger, command, exe_ctx, result, dict):
         )
 
     dictionary["parity"] = 1
-    odd_process = launch_scripted_process(odd_target, class_name, dictionary)
-    if not odd_process:
-        return result.SetError("Couldn't launch multiplexed odd scripted process")
+    odd_process, error = launch_scripted_process(odd_target, class_name, dictionary)
+    if error.Fail():
+        return result.SetError(
+            f"Couldn't launch multiplexed odd scripted process: {error.GetCString()}"
+        )
     multiplex(mux_process, odd_process)
 
 

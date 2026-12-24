@@ -539,6 +539,38 @@ func.func @amdgpu_raw_buffer_atomic_cmpswap_v2f16(%src : vector<2xf16>, %cmp : v
   func.return %dst : vector<2xf16>
 }
 
+// CHECK-LABEL: func @amdgpu_raw_buffer_atomic_cmpswap_v4f16
+// CHECK-SAME: (%[[src:.*]]: vector<4xf16>, %[[cmp:.*]]: vector<4xf16>, {{.*}})
+func.func @amdgpu_raw_buffer_atomic_cmpswap_v4f16(%src : vector<4xf16>, %cmp : vector<4xf16>, %buf : memref<64xf16>, %idx: i32) -> vector<4xf16> {
+  // CHECK-DAG: %[[srcBits:.+]] = llvm.bitcast %[[src]] : vector<4xf16> to i64
+  // CHECK-DAG: %[[cmpBits:.+]] = llvm.bitcast %[[cmp]] : vector<4xf16> to i64
+  // CHECK: %[[dstBits:.+]] = rocdl.raw.ptr.buffer.atomic.cmpswap %[[srcBits]], %[[cmpBits]], %{{.*}}, %{{.*}}, %{{.*}}, 0 : i64
+  // CHECK: %[[dst:.+]] = llvm.bitcast %[[dstBits]] : i64 to vector<4xf16>
+  // CHECK: return %[[dst]]
+  %dst = amdgpu.raw_buffer_atomic_cmpswap boundsCheck(true) %src, %cmp -> %buf[%idx] : vector<4xf16> -> memref<64xf16>, i32
+  func.return %dst : vector<4xf16>
+}
+
+// CHECK-LABEL: func @amdgpu_raw_buffer_atomic_cmpswap_v2i32
+// CHECK-SAME: (%[[src:.*]]: vector<2xi32>, %[[cmp:.*]]: vector<2xi32>, {{.*}})
+func.func @amdgpu_raw_buffer_atomic_cmpswap_v2i32(%src : vector<2xi32>, %cmp : vector<2xi32>, %buf : memref<64xi32>, %idx: i32) -> vector<2xi32> {
+  // CHECK-DAG: %[[srcBits:.+]] = llvm.bitcast %[[src]] : vector<2xi32> to i64
+  // CHECK-DAG: %[[cmpBits:.+]] = llvm.bitcast %[[cmp]] : vector<2xi32> to i64
+  // CHECK: %[[dstBits:.+]] = rocdl.raw.ptr.buffer.atomic.cmpswap %[[srcBits]], %[[cmpBits]], %{{.*}}, %{{.*}}, %{{.*}}, 0 : i64
+  // CHECK: %[[dst:.+]] = llvm.bitcast %[[dstBits]] : i64 to vector<2xi32>
+  // CHECK: return %[[dst]]
+  %dst = amdgpu.raw_buffer_atomic_cmpswap boundsCheck(true) %src, %cmp -> %buf[%idx] : vector<2xi32> -> memref<64xi32>, i32
+  func.return %dst : vector<2xi32>
+}
+
+// CHECK-LABEL: func @amdgpu_raw_buffer_atomic_cmpswap_v1index
+func.func @amdgpu_raw_buffer_atomic_cmpswap_v1index(%src : vector<1xindex>, %cmp : vector<1xindex>, %buf : memref<64xindex>, %idx: i32) -> vector<1xindex> {
+  // CHECK: %[[dstBits:.+]] = rocdl.raw.ptr.buffer.atomic.cmpswap %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, 0 : i64
+  // CHECK: llvm.bitcast %[[dstBits]] : i64 to vector<1xi64>
+  %dst = amdgpu.raw_buffer_atomic_cmpswap boundsCheck(true) %src, %cmp -> %buf[%idx] : vector<1xindex> -> memref<64xindex>, i32
+  func.return %dst : vector<1xindex>
+}
+
 // CHECK-LABEL: func @lds_barrier
 func.func @lds_barrier() {
   // CHECK: llvm.fence syncscope("workgroup") release {llvm.mmra = #[[$MMRA_TAG]]}

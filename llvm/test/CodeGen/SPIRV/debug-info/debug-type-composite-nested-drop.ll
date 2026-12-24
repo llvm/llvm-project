@@ -1,16 +1,16 @@
 ; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV
 ; RUN: %if spirv-tools %{ llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[str_inner_ty:%[0-9]+]] = OpString "Inner"
-; CHECK-SPIRV-DAG: [[str_outer:%[0-9]+]] = OpString "Outer"
-; CHECK-SPIRV-DAG: [[str_x:%[0-9]+]] = OpString "x"
-; CHECK-SPIRV-DAG: [[str_inner:%[0-9]+]] = OpString "inner"
-; CHECK-SPIRV: [[mem_x:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_x]]
-; CHECK-SPIRV: [[inner:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_inner_ty]] {{.*}} [[mem_x]]{{$}}
-; CHECK-SPIRV: [[mem_inner:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeMember [[str_inner]] [[inner]]
-; CHECK-SPIRV: OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_outer]] {{.*}} [[mem_inner]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#str_inner_ty:]] = OpString "Inner"
+; CHECK-SPIRV-DAG: %[[#str_outer:]] = OpString "Outer"
+; CHECK-SPIRV-DAG: %[[#str_x:]] = OpString "x"
+; CHECK-SPIRV-DAG: %[[#str_inner:]] = OpString "inner"
+; CHECK-SPIRV: %[[#mem_x:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_x]]
+; CHECK-SPIRV: %[[#inner:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_inner_ty]] {{.*}} %[[#mem_x]]{{$}}
+; CHECK-SPIRV: %[[#mem_inner:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeMember %[[#str_inner]] %[[#inner]]
+; CHECK-SPIRV: OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_outer]] {{.*}} %[[#mem_inner]]{{$}}
 
 define spir_func void @test() !dbg !12 {
 entry:

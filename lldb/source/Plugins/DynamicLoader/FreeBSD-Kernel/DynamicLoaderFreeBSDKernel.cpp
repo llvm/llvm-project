@@ -36,6 +36,7 @@
 #include "DynamicLoaderFreeBSDKernel.h"
 #include <memory>
 #include <mutex>
+#include <optional>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -140,6 +141,58 @@ static bool set_debug_file(const ModuleSP &module,
 
   module->SetSymbolFileFileSpec(debug_file);
   return true;
+}
+
+bool DynamicLoaderFreeBSDKernel::SetKernelDebugFile(const ModuleSP &module) {
+  if (!module)
+    return false;
+
+  FileSpec object_file = module->GetFileSpec();
+  FileSystem::Instance().Resolve(object_file);
+
+  FileSpec symbol_file = module->GetSymbolFileFileSpec();
+  if (symbol_file)
+    FileSystem::Instance().Resolve(symbol_file);
+  if (symbol_file && symbol_file != object_file)
+    return false;
+
+  auto *elf = llvm::dyn_cast_or_null<ObjectFileELF>(module->GetObjectFile());
+  if (!elf)
+    return false;
+
+  // GetDebugLink() returns information collected while parsing section
+  // headers, which might not have happened when a PT_NOTE supplied the UUID.
+  (void)elf->GetSectionList();
+  std::optional<FileSpec> debug_link = elf->GetDebugLink();
+  if (!debug_link || debug_link->GetFilename().empty())
+    return false;
+
+  // The kernel's linker_files list may require symbols from kernel.debug to
+  // locate.  Infer an extracted filesystem's root from the local kernel path
+  // and load its FreeBSD-installed debug file before the dynamic loader runs.
+  std::string object_path = object_file.GetPath();
+  FileSpec sysroot = object_file;
+  while (sysroot.RemoveLastPathComponent()) {
+    std::string sysroot_path = sysroot.GetPath();
+    llvm::StringRef relative_path(object_path);
+    if (!relative_path.consume_front(sysroot_path))
+      continue;
+    relative_path = relative_path.ltrim("/\\");
+
+    FileSpec relative_file(relative_path);
+    FileSpec debug_file = sysroot;
+    debug_file.AppendPathComponent("usr/lib/debug");
+    if (!relative_file.GetDirectory().empty())
+      debug_file.AppendPathComponent(relative_file.GetDirectory());
+    debug_file.AppendPathComponent(debug_link->GetFilename());
+    if (!FileSystem::Instance().Exists(debug_file))
+      continue;
+
+    module->SetSymbolFileFileSpec(debug_file);
+    return true;
+  }
+
+  return false;
 }
 
 static bool is_reloc(Module *module) {
@@ -689,10 +742,13 @@ bool DynamicLoaderFreeBSDKernel::ReadAllKmods(
     KModImageInfo::collection_type &kmods_list) {
 
   // Get offset of next member and load address symbol
-  static ConstString kld_off_address_symbol_name("kld_off_address");
-  static ConstString kld_off_next_symbol_name("kld_off_next");
-  static ConstString kld_off_filename_symbol_name("kld_off_filename");
-  static ConstString kld_off_pathname_symbol_name("kld_off_pathname");
+  static constexpr llvm::StringLiteral kld_off_address_symbol_name(
+      "kld_off_address");
+  static constexpr llvm::StringLiteral kld_off_next_symbol_name("kld_off_next");
+  static constexpr llvm::StringLiteral kld_off_filename_symbol_name(
+      "kld_off_filename");
+  static constexpr llvm::StringLiteral kld_off_pathname_symbol_name(
+      "kld_off_pathname");
   const Symbol *kld_off_address_symbol =
       m_kernel_image_info.GetModule()->FindFirstSymbolWithNameAndType(
           kld_off_address_symbol_name, eSymbolTypeData);
@@ -848,7 +904,7 @@ void DynamicLoaderFreeBSDKernel::LoadKernelModules() {
     return;
   }
 
-  static ConstString modlist_symbol_name("linker_files");
+  static constexpr llvm::StringLiteral modlist_symbol_name("linker_files");
 
   const Symbol *symbol =
       m_kernel_image_info.GetModule()->FindFirstSymbolWithNameAndType(

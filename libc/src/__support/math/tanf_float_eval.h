@@ -16,6 +16,7 @@
 
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
@@ -34,16 +35,11 @@ LIBC_INLINE float tanf(float x) {
   FPBits xbits(x);
   uint32_t x_abs = xbits.uintval() & 0x7fff'ffffU;
 
-  // |x| < 2^-12
+  // |x| < 2^-12.
   if (LIBC_UNLIKELY(x_abs < 0x3980'0000U)) {
-    // For signed zeros.
-    if (LIBC_UNLIKELY(x_abs == 0U))
-      return x;
     // When |x| < 2^-12, the relative error of the approximation tan(x) ~ x is:
     //   |tan(x) - x| / |tan(x)| < x^2 / 3 < 2^-25 < epsilon(1)/2.
-    // fma(x, 2^-25, x) gives the correctly rounded result in all rounding modes
-    // without underflowing for subnormal x.
-    return fputil::multiply_add(x, 0x1.0p-25f, x);
+    return fputil::round_small_away_from_zero(x);
   }
 
   float y;
@@ -95,7 +91,7 @@ LIBC_INLINE float tanf(float x) {
   // exactly 0 respectively, so the remaining term is computed with a small
   // relative error.
   float num = fputil::multiply_add(cos_k, t, sin_k);
-  float den = fputil::multiply_add(-sin_k, t, cos_k);
+  float den = fputil::sub_multiply(cos_k, sin_k, t);
   return num / den;
 }
 

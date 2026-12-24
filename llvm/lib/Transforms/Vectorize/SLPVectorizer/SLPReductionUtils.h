@@ -15,12 +15,14 @@
 #ifndef LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPREDUCTIONUTILS_H
 #define LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPREDUCTIONUTILS_H
 
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 
 namespace llvm {
+class AssumptionCache;
 class BasicBlock;
 class DataLayout;
 class DominatorTree;
@@ -77,6 +79,22 @@ Instruction *getNonPhiOperand(Instruction *I, PHINode *Phi);
 /// vectorization.
 bool isReductionCandidate(Instruction *I);
 
+/// Checks if select(C, X, Y) can be reduced as or(select(C, X, 0), Y) for a
+/// fixed compare operand. The conditions of the zero-terminated chain Y must
+/// be false and non-poison when C is true. Inspect up to \p MaxDepth selects.
+/// If \p RequireNonUndef, also requires the compare operand not to be undef.
+bool isOrLikeSelect(Instruction *I, const DataLayout &DL, unsigned MaxDepth,
+                    bool RequireNonUndef = false,
+                    AssumptionCache *AC = nullptr);
+
+/// Checks if freezing \p UnfrozenCmpOps only in the emitted vector code is
+/// safe: every candidate in \p Candidates must be a unique single-use select
+/// in \p ChainBB (except \p Root) whose compare has no external users.
+bool canFreezeOrLikeChain(const Value *Root, const BasicBlock *ChainBB,
+                          ArrayRef<Value *> Candidates,
+                          const SmallPtrSetImpl<Instruction *> &Visited,
+                          ArrayRef<Value *> UnfrozenCmpOps);
+
 /// Checks if the reduction, rooted at \p Root, reduces the loop accumulators,
 /// whose updates are the same expressions \p Shape in the same block, loading
 /// from consecutive addresses at each position. Such a reduction vectorizes
@@ -107,6 +125,9 @@ Value *tryEmitBoolReduxBitcastCmp(IRBuilderBase &Builder,
 /// \returns a candidate reduction value, or nullptr if none.
 Instruction *getReductionInstr(const DominatorTree *DT, PHINode *P,
                                BasicBlock *ParentBB, LoopInfo *LI);
+
+/// Gets recurrence kind from the specified value.
+RecurKind getRdxKind(Value *V);
 
 } // namespace llvm::slpvectorizer
 

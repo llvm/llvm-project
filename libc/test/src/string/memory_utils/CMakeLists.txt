@@ -1,8 +1,8 @@
 # Targets with implemented src/string/memory_utils/op_XXX.h specializations.
 if(LIBC_TARGET_ARCHITECTURE_IS_AARCH64 OR
-  LIBC_TARGET_ARCHITECTURE_IS_X86_64 OR
-  LIBC_TARGET_ARCHITECTURE_IS_X86 OR
-  LIBC_TARGET_ARCHITECTURE_IS_ANY_RISCV)
+    LIBC_TARGET_ARCHITECTURE_IS_X86_64 OR
+    LIBC_TARGET_ARCHITECTURE_IS_X86 OR
+    LIBC_TARGET_ARCHITECTURE_IS_ANY_RISCV)
   add_libc_test(
     utils_test
     SUITE
@@ -33,5 +33,6 @@ add_libc_test(
   COMPILE_OPTIONS
     ${LIBC_COMPILE_OPTIONS_NATIVE}
   DEPENDS
-    libc.src.string.memory_utils.memory_utils
+    libc.hdr.types.size_t
+    libc.src.string.string_length
 )
