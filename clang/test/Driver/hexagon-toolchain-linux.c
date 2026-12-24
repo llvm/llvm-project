@@ -216,6 +216,29 @@
 // CHECK-STATIC-PIE-NOT:  "{{.*}}basic_linux_libcxx_tree{{/|\\\\}}usr{{/|\\\\}}lib{{/|\\\\}}crt1.o"
 
 // -----------------------------------------------------------------------------
+// -static-pie links a static PIE: no dynamic linker, and rcrt1.o to relocate it.
+// -----------------------------------------------------------------------------
+// RUN: %clang -### --target=hexagon-unknown-linux-musl \
+// RUN:   -ccc-install-dir %S/Inputs/hexagon_tree/Tools/bin \
+// RUN:   -mcpu=hexagonv60 -Werror \
+// RUN:   --sysroot=%S/Inputs/basic_linux_libcxx_tree -static-pie %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-STATIC-PIE-FLAG %s
+// RUN: %clang -### --target=hexagon-unknown-linux-musl \
+// RUN:   -ccc-install-dir %S/Inputs/hexagon_tree/Tools/bin \
+// RUN:   -mcpu=hexagonv60 -Werror \
+// RUN:   --sysroot=%S/Inputs/basic_linux_libcxx_tree -static -static-pie %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-STATIC-PIE-FLAG %s
+// CHECK-STATIC-PIE-FLAG-NOT:  "-dynamic-linker=
+// CHECK-STATIC-PIE-FLAG:      "-static" "-pie" "--no-dynamic-linker" "-z" "text"
+// CHECK-STATIC-PIE-FLAG-NOT:  "-dynamic-linker=
+// CHECK-STATIC-PIE-FLAG:      "{{.*}}basic_linux_libcxx_tree{{/|\\\\}}usr{{/|\\\\}}lib{{/|\\\\}}rcrt1.o"
+
+// RUN: not %clang -### --target=hexagon-unknown-linux-musl \
+// RUN:   --sysroot=%S/Inputs/basic_linux_libcxx_tree -static-pie -no-pie %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHECK-STATIC-PIE-NO-PIE %s
+// CHECK-STATIC-PIE-NO-PIE: error: cannot specify 'nopie' along with 'static-pie'
+
+// -----------------------------------------------------------------------------
 // Startup object: -static -no-pie must still link the plain, non-relocating
 // crt1.o (a static non-PIE image has no relocations to apply).
 // -----------------------------------------------------------------------------

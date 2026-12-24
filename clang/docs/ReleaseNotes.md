@@ -1803,6 +1803,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   Guide.
 - `-march=razorlake` is now supported.
 
+#### Hexagon Support
+
+- `-static-pie` is now handled for `hexagon-unknown-linux-musl`. It was ignored,
+  so a link with `-static-pie -nostdlib` could produce a program that required a
+  dynamic loader but crashed when run by one.
+
 #### Arm and AArch64 Support
 
 - Added support for the following Arm processors (command-line identifiers in
