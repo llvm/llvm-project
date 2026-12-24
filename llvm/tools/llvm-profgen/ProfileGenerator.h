@@ -357,6 +357,9 @@ private:
   ContextTrieNode *
   getContextNodeForLeafProbe(const AddrBasedCtxKey *CtxKey,
                              const MCDecodedPseudoProbe *LeafProbe);
+  ContextTrieNode *
+  computeContextNodeForLeafProbe(const AddrBasedCtxKey *CtxKey,
+                                 const MCDecodedPseudoProbe *LeafProbe);
 
   // Helper function to get FunctionSamples for the leaf probe
   FunctionSamples &
@@ -391,6 +394,16 @@ private:
   std::unordered_set<SampleContextFrameVector, SampleContextFrameHash> Contexts;
 
   SampleContextTracker ContextTracker;
+
+  // Context nodes of the leaf probes of the calling context being processed.
+  // A node only depends on the probe's inline tree node and, through missing
+  // frame inference, on the function containing the probe.
+  DenseMap<
+      std::pair<const MCDecodedPseudoProbeInlineTree *, const BinaryFunction *>,
+      ContextTrieNode *>
+      LeafProbeContextNodes;
+  // The calling context that LeafProbeContextNodes belongs to.
+  const AddrBasedCtxKey *LeafProbeContextNodesKey = nullptr;
 
   bool IsProfileValidOnTrie = true;
 
