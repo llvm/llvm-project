@@ -36,7 +36,9 @@ value caml_alloc_some(value v) {
 #endif
 
 value caml_alloc_tuple_uninit(mlsize_t wosize) {
-  if (wosize <= Max_young_wosize) {
+  if (wosize == 0) {
+    return Atom(0);
+  } else if (wosize <= Max_young_wosize) {
     return caml_alloc_small(wosize, 0);
   } else {
     return caml_alloc_shr(wosize, 0);
