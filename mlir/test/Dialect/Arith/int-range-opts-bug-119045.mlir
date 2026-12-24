@@ -1,4 +1,4 @@
-// RUN: mlir-opt -int-range-optimizations %s
+// RUN: mlir-opt -int-range-optimizations %s | FileCheck %s
 
 // Note: I wish I had a simpler example than this, but getting rid of a
 // bunch of the arithmetic made the issue go away.
