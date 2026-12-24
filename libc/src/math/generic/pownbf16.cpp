@@ -16,7 +16,7 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
-LLVM_LIBC_FUNCTION(bfloat16, pownbf16, (bfloat16 x, intmax_t n)) {
+LLVM_LIBC_FUNCTION(bfloat16, pownbf16, (bfloat16 x, long long int n)) {
   return math::pownbf16(x, n);
 }
 

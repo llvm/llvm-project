@@ -19,7 +19,7 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
-bfloat16 pownbf16(bfloat16 x, intmax_t n);
+bfloat16 pownbf16(bfloat16 x, long long int n);
 
 } // namespace LIBC_NAMESPACE_DECL
 

@@ -32,7 +32,6 @@
 #include "src/__support/math/common_constants.h"
 #include "src/__support/math/exp10f_utils.h"
 #include "src/__support/sign.h"
-#include <cfenv>
 
 namespace LIBC_NAMESPACE_DECL {
 
