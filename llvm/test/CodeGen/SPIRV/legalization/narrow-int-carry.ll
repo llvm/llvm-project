@@ -87,3 +87,25 @@ define spir_func i40 @add_i40(i64 %a, i64 %b) {
   %r = add i40 %x, %y
   ret i40 %r
 }
+
+; A negative result is sign extended to the widened width.
+; CHECK-LABEL: Begin function fptosi_i24
+; CHECK: %[[#FPTOSI:]] = OpConvertFToS %[[#I32]] %[[#]]
+; CHECK: OpReturnValue %[[#FPTOSI]]
+define spir_func i32 @fptosi_i24(float %f) {
+  %r = fptosi float %f to i24
+  %z = zext i24 %r to i32
+  ret i32 %z
+}
+
+; The -1 result has all bits of the widened width set.
+; CHECK-LABEL: Begin function ucmp_i4
+; CHECK: %[[#ULT:]] = OpULessThan %[[#]] %[[#]] %[[#]]
+; CHECK: %[[#UCMP:]] = OpSelect %[[#I8]] %[[#ULT]] %[[#]] %[[#]]
+; CHECK: %[[#UCMP_Z:]] = OpUConvert %[[#I32]] %[[#UCMP]]
+; CHECK: OpReturnValue %[[#UCMP_Z]]
+define spir_func i32 @ucmp_i4(i32 %a, i32 %b) {
+  %r = call i4 @llvm.ucmp.i4.i32(i32 %a, i32 %b)
+  %z = zext i4 %r to i32
+  ret i32 %z
+}
