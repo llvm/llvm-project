@@ -1334,6 +1334,11 @@ static int64_t getAnchorInnerLaneData(Operation *op) {
 ///     Each use can have its own copy with a different layout.
 ///   - Broadcasts that change the innermost size add no constraint.
 ///     Do not follow their source, whose chunk need not match.
+///   - load_nd adds a fixed chunk from its anchor's innermost lane_data.
+///     Without that entry, packed or transposed loads fix the chunk at 1.
+///     Otherwise, divide the instruction's packed-format bit width by the
+///     element bit width. Round up and use at least 1.
+///     Use 1 if the 2D block-load instruction is unavailable.
 ///   - Gather and matrix loads with anchor lane_data add a fixed chunk.
 ///     Otherwise, their run length limits the chunks that stores may choose.
 ///     Gathers use contiguity, or 1 if absent or mask uniformity is unknown.
@@ -1424,7 +1429,21 @@ LayoutPropagation::getSharedLaneData(Value value,
     Operation *def = current.getDefiningOp();
     if (isa_and_present<arith::ConstantOp>(def))
       continue;
-    if (isa_and_present<xegpu::LoadGatherOp, xegpu::LoadMatrixOp>(def)) {
+    if (auto load = dyn_cast_if_present<xegpu::LoadNdOp>(def)) {
+      int64_t laneData = getAnchorInnerLaneData(def);
+      // Native packing fixes the chunk before the load receives a layout.
+      if (!laneData && !load.getPacked() && !load.getTranspose()) {
+        const auto *uArchInstruction =
+            dyn_cast_if_present<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+                uArch->getInstruction(
+                    xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
+        if (uArchInstruction)
+          laneData = std::max<int64_t>(
+              1, llvm::divideCeil(uArchInstruction->getPackedFormatBitSize(),
+                                  bitWidth(current)));
+      }
+      addFixed(laneData ? laneData : 1);
+    } else if (isa_and_present<xegpu::LoadGatherOp, xegpu::LoadMatrixOp>(def)) {
       if (int64_t laneData = getAnchorInnerLaneData(def))
         addFixed(laneData);
       else if (auto gather = dyn_cast<xegpu::LoadGatherOp>(def))
