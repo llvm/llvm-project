@@ -25,4 +25,9 @@ class DiagId(Enum):
         "The Python integer {value} does not fit in `{type}`"
     )
     TYPE_NO_CTYPE = "`{type}` has no C type: compiled code cannot take or return it"
+    TYPE_NO_DTYPE = "No DSL type has values of the MLIR type `{mlir_type}`"
     TYPE_RETURN_MISMATCH = "A traced function returns one DSL scalar or None, got {got}"
+    TYPE_SIGNLESS_TO_FLOAT = (
+        "`{type}` does not know the sign of an integer `ir.Value`: give it an "
+        "integer DSL type first, such as `Int32(value)`"
+    )

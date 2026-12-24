@@ -371,7 +371,7 @@ class BaseDSL:
     ) -> list[ir.Type]:
         """The MLIR type of each function argument: one per DSL value."""
         return [
-            type(arg).mlir_type
+            type(arg).plugin_mlir_type
             for arg in (*args, *kwonlyargs.values())
             if isinstance(arg, t.Numeric)
         ]

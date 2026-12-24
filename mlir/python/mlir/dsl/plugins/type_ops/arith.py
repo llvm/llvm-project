@@ -31,7 +31,7 @@ def const(value: Any, ty: Any) -> ir.Value:
     ``ir.Value`` passes through."""
     if isinstance(value, ir.Value):
         return value
-    mlir_type = ty.mlir_type
+    mlir_type = ty.plugin_mlir_type
     if isinstance(mlir_type, ir.FloatType):
         return arith.constant(mlir_type, float(value))
     value = int(value)
@@ -40,22 +40,26 @@ def const(value: Any, ty: Any) -> ir.Value:
     return arith.constant(mlir_type, value)
 
 
-def add(lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None) -> ir.Value:
+# Operator name -> (float, signed integer, unsigned integer) op.
+_BINARY_OPS = {
+    "add": (arith.addf, arith.addi, arith.addi),
+    "sub": (arith.subf, arith.subi, arith.subi),
+    "mul": (arith.mulf, arith.muli, arith.muli),
+}
+
+
+def _select(row: tuple, lhs: ir.Value, signed: bool | None) -> Any:
+    """The entry of a table row for the type of ``lhs``."""
     if _is_float_value(lhs):
-        return arith.addf(lhs, rhs)
-    return arith.addi(lhs, rhs)
+        return row[0]
+    return row[2] if _is_unsigned(signed, lhs.type) else row[1]
 
 
-def sub(lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None) -> ir.Value:
-    if _is_float_value(lhs):
-        return arith.subf(lhs, rhs)
-    return arith.subi(lhs, rhs)
-
-
-def mul(lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None) -> ir.Value:
-    if _is_float_value(lhs):
-        return arith.mulf(lhs, rhs)
-    return arith.muli(lhs, rhs)
+def binary(
+    op: str, lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None
+) -> ir.Value:
+    """The arithmetic operator ``op``, a key of ``_BINARY_OPS``."""
+    return _select(_BINARY_OPS[op], lhs, signed)(lhs, rhs)
 
 
 # Predicate name -> (cmpf, signed cmpi, unsigned cmpi). Float comparisons are
@@ -74,10 +78,8 @@ def cmp(
     pred: str, lhs: ir.Value, rhs: ir.Value, *, signed: bool | None = None
 ) -> ir.Value:
     """Compare two values into ``i1``; ``pred`` is a key of ``_CMP_PREDICATES``."""
-    fpred, spred, upred = _CMP_PREDICATES[pred]
-    if _is_float_value(lhs):
-        return arith.cmpf(fpred, lhs, rhs)
-    return arith.cmpi(upred if _is_unsigned(signed, lhs.type) else spred, lhs, rhs)
+    compare = arith.cmpf if _is_float_value(lhs) else arith.cmpi
+    return compare(_select(_CMP_PREDICATES[pred], lhs, signed), lhs, rhs)
 
 
 def cvtf(src: ir.Value, res_elem_type: ir.Type) -> ir.Value:
@@ -123,7 +125,7 @@ def int_to_int(
 ) -> ir.Value:
     """Convert an integer of the signedness ``src_signed`` to the integer
     dtype ``dst_elem_type``. Only signed to signed extends the sign."""
-    dst_mlir_type = dst_elem_type.mlir_type
+    dst_mlir_type = dst_elem_type.plugin_mlir_type
     if dst_elem_type.width == a.type.width:
         return a
     if dst_elem_type.width < a.type.width:
