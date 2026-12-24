@@ -45,12 +45,6 @@ public:
   Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
           ExecutorBase &Executor);
 
-  /// Return true if \p LF is a heap allocation libcall handled by Library.
-  static bool isHeapAllocLibFunc(LibFunc LF);
-
-  /// Return true if \p LF is a heap deallocation libcall handled by Library.
-  static bool isHeapFreeLibFunc(LibFunc LF);
-
   /// Simulates a libcall. Returns std::nullopt if an unsupported LibFunc is
   /// passed. Note that the caller is responsible for ensuring the types and
   /// number of the arguments are correct.
