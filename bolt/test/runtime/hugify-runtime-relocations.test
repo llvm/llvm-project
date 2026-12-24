@@ -1,0 +1,17 @@
+## llvm-bolt links the hugify runtime library into the output without dynamic
+## relocations. Check that no allocated section of the library takes
+## the address of __hot_start or __hot_end with an offset from an absolute
+## relocation: in a position-independent binary that would be a link-time
+## address.
+
+REQUIRES: system-linux, bolt-runtime
+REQUIRES: target=aarch64{{.*}} || target=x86_64{{.*}}
+
+## Keep allocated sections of archive members and lld's own ELF tables.
+RUN: echo 'SECTIONS { /DISCARD/ : { INPUT_SECTION_FLAGS(!SHF_ALLOC)' \
+RUN:      '*.a:(*) } }' > %t.lds
+RUN: ld.lld -r -T %t.lds --whole-archive %libbolt_rt_hugify -o %t.o
+RUN: llvm-readelf -r %t.o | FileCheck %s
+
+CHECK-NOT: R_AARCH64_ABS64 {{[0-9a-f]+}} __hot_{{start|end}} {{[-+] [1-9a-f]}}
+CHECK-NOT: R_X86_64_64 {{[0-9a-f]+}} __hot_{{start|end}} {{[-+] [1-9a-f]}}
