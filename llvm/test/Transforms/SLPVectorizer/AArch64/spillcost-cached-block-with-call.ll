@@ -15,9 +15,6 @@ declare void @g()
 ; The walk from %mid to %entry for the %w operand runs first and its "no
 ; spill" result is cached. The walk from %use to %entry for the %v operand
 ; then reaches %mid and must check %mid for calls before it takes that result.
-; FIXME: The cached result is taken before %mid is checked, so the spill cost
-; for the %v vector is missed and the stores are vectorized with
-; -slp-threshold=5.
 define void @call_block_cached_first(ptr %a, ptr %b, ptr %q) {
 ; DEFAULT-LABEL: define void @call_block_cached_first(
 ; DEFAULT-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Q:%.*]]) {
@@ -38,17 +35,26 @@ define void @call_block_cached_first(ptr %a, ptr %b, ptr %q) {
 ; THR5-LABEL: define void @call_block_cached_first(
 ; THR5-SAME: ptr [[A:%.*]], ptr [[B:%.*]], ptr [[Q:%.*]]) {
 ; THR5-NEXT:  [[ENTRY:.*:]]
-; THR5-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[A]], align 8
-; THR5-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[B]], align 8
+; THR5-NEXT:    [[A1P:%.*]] = getelementptr double, ptr [[A]], i64 1
+; THR5-NEXT:    [[B1P:%.*]] = getelementptr double, ptr [[B]], i64 1
+; THR5-NEXT:    [[W0:%.*]] = load double, ptr [[A]], align 8
+; THR5-NEXT:    [[W1:%.*]] = load double, ptr [[A1P]], align 8
+; THR5-NEXT:    [[V0:%.*]] = load double, ptr [[B]], align 8
+; THR5-NEXT:    [[V1:%.*]] = load double, ptr [[B1P]], align 8
 ; THR5-NEXT:    br label %[[MID:.*]]
 ; THR5:       [[MID]]:
-; THR5-NEXT:    [[TMP2:%.*]] = fmul <2 x double> [[TMP0]], <double 3.000000e+00, double 5.000000e+00>
+; THR5-NEXT:    [[U0:%.*]] = fmul double [[W0]], 3.000000e+00
+; THR5-NEXT:    [[U1:%.*]] = fmul double [[W1]], 5.000000e+00
 ; THR5-NEXT:    call void @g()
 ; THR5-NEXT:    br label %[[USE:.*]]
 ; THR5:       [[USE]]:
-; THR5-NEXT:    [[TMP3:%.*]] = fmul <2 x double> [[TMP1]], <double 7.000000e+00, double 9.000000e+00>
-; THR5-NEXT:    [[TMP4:%.*]] = fsub <2 x double> [[TMP3]], [[TMP2]]
-; THR5-NEXT:    store <2 x double> [[TMP4]], ptr [[Q]], align 8
+; THR5-NEXT:    [[T0:%.*]] = fmul double [[V0]], 7.000000e+00
+; THR5-NEXT:    [[T1:%.*]] = fmul double [[V1]], 9.000000e+00
+; THR5-NEXT:    [[R0:%.*]] = fsub double [[T0]], [[U0]]
+; THR5-NEXT:    [[R1:%.*]] = fsub double [[T1]], [[U1]]
+; THR5-NEXT:    [[Q1:%.*]] = getelementptr double, ptr [[Q]], i64 1
+; THR5-NEXT:    store double [[R0]], ptr [[Q]], align 8
+; THR5-NEXT:    store double [[R1]], ptr [[Q1]], align 8
 ; THR5-NEXT:    ret void
 ;
 entry:

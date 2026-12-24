@@ -15,28 +15,19 @@ declare void @ext()
 
 ; No call in the loop: the pair from %entry is never live across a call, so no
 ; spill is charged and the stores are vectorized even with a small budget.
-; FIXME: In the BUDGET run %loop is charged to the scan budget, a spill is
-; charged and the stores are not vectorized.
 define void @self_loop(ptr %a, ptr noalias %b, ptr noalias %c, i64 %n) {
 ; BUDGET-LABEL: define void @self_loop(
 ; BUDGET-SAME: ptr [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]], i64 [[N:%.*]]) {
 ; BUDGET-NEXT:  [[ENTRY:.*]]:
-; BUDGET-NEXT:    [[A1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
-; BUDGET-NEXT:    [[X0:%.*]] = load double, ptr [[A]], align 8
-; BUDGET-NEXT:    [[X1:%.*]] = load double, ptr [[A1]], align 8
+; BUDGET-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[A]], align 8
 ; BUDGET-NEXT:    br label %[[LOOP:.*]]
 ; BUDGET:       [[LOOP]]:
 ; BUDGET-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
 ; BUDGET-NEXT:    [[B0:%.*]] = getelementptr inbounds double, ptr [[B]], i64 [[I]]
-; BUDGET-NEXT:    [[B1:%.*]] = getelementptr inbounds double, ptr [[B0]], i64 1
 ; BUDGET-NEXT:    [[C0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[I]]
-; BUDGET-NEXT:    [[C1:%.*]] = getelementptr inbounds double, ptr [[C0]], i64 1
-; BUDGET-NEXT:    [[Y0:%.*]] = load double, ptr [[B0]], align 8
-; BUDGET-NEXT:    [[Y1:%.*]] = load double, ptr [[B1]], align 8
-; BUDGET-NEXT:    [[M0:%.*]] = fmul double [[X0]], [[Y0]]
-; BUDGET-NEXT:    [[M1:%.*]] = fmul double [[X1]], [[Y1]]
-; BUDGET-NEXT:    store double [[M0]], ptr [[C0]], align 8
-; BUDGET-NEXT:    store double [[M1]], ptr [[C1]], align 8
+; BUDGET-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[B0]], align 8
+; BUDGET-NEXT:    [[TMP2:%.*]] = fmul <2 x double> [[TMP0]], [[TMP1]]
+; BUDGET-NEXT:    store <2 x double> [[TMP2]], ptr [[C0]], align 8
 ; BUDGET-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 2
 ; BUDGET-NEXT:    [[CMP:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
 ; BUDGET-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -175,27 +166,18 @@ exit:
 ; The walk starts from %loop as the PHI's incoming block and must not skip it.
 ; %loop must be charged to the scan budget only once. If it is counted twice,
 ; the small budget in the BUDGET run runs out before the walk reaches %entry.
-; FIXME: In the BUDGET run %loop is counted twice, a spill is charged and the
-; stores are not vectorized.
 define void @phi_backedge(ptr %a, ptr %d, ptr noalias %c, i64 %n) {
 ; BUDGET-LABEL: define void @phi_backedge(
 ; BUDGET-SAME: ptr [[A:%.*]], ptr [[D:%.*]], ptr noalias [[C:%.*]], i64 [[N:%.*]]) {
 ; BUDGET-NEXT:  [[ENTRY:.*]]:
-; BUDGET-NEXT:    [[A1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
-; BUDGET-NEXT:    [[X0:%.*]] = load double, ptr [[A]], align 8
-; BUDGET-NEXT:    [[X1:%.*]] = load double, ptr [[A1]], align 8
-; BUDGET-NEXT:    [[D1:%.*]] = getelementptr inbounds double, ptr [[D]], i64 1
-; BUDGET-NEXT:    [[I0:%.*]] = load double, ptr [[D]], align 8
-; BUDGET-NEXT:    [[I1:%.*]] = load double, ptr [[D1]], align 8
+; BUDGET-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[A]], align 8
+; BUDGET-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[D]], align 8
 ; BUDGET-NEXT:    br label %[[LOOP:.*]]
 ; BUDGET:       [[LOOP]]:
 ; BUDGET-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP]] ]
-; BUDGET-NEXT:    [[P0:%.*]] = phi double [ [[X0]], %[[LOOP]] ], [ [[I0]], %[[ENTRY]] ]
-; BUDGET-NEXT:    [[P1:%.*]] = phi double [ [[X1]], %[[LOOP]] ], [ [[I1]], %[[ENTRY]] ]
+; BUDGET-NEXT:    [[TMP2:%.*]] = phi <2 x double> [ [[TMP0]], %[[LOOP]] ], [ [[TMP1]], %[[ENTRY]] ]
 ; BUDGET-NEXT:    [[C0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[I]]
-; BUDGET-NEXT:    [[C1:%.*]] = getelementptr inbounds double, ptr [[C0]], i64 1
-; BUDGET-NEXT:    store double [[P0]], ptr [[C0]], align 8
-; BUDGET-NEXT:    store double [[P1]], ptr [[C1]], align 8
+; BUDGET-NEXT:    store <2 x double> [[TMP2]], ptr [[C0]], align 8
 ; BUDGET-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 2
 ; BUDGET-NEXT:    [[CMP:%.*]] = icmp ult i64 [[I_NEXT]], [[N]]
 ; BUDGET-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[EXIT:.*]]

@@ -8,28 +8,20 @@
 ; the edge %latch -> %header. The predecessor walk of the spill cost analysis
 ; starts from %latch, which is strictly dominated by %header. It must not be
 ; dropped for that reason, otherwise the walk never reaches %body.
-; FIXME: %latch is dropped, a spill cost is charged and the stores are not
-; vectorized.
 define void @phi_operand_in_dominated_block(ptr %a, ptr noalias %c, i64 %n, i1 %k) {
 ; CHECK-LABEL: define void @phi_operand_in_dominated_block(
 ; CHECK-SAME: ptr [[A:%.*]], ptr noalias [[C:%.*]], i64 [[N:%.*]], i1 [[K:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[A1:%.*]] = getelementptr inbounds double, ptr [[A]], i64 1
-; CHECK-NEXT:    [[I0:%.*]] = load double, ptr [[A]], align 8
-; CHECK-NEXT:    [[I1:%.*]] = load double, ptr [[A1]], align 8
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x double>, ptr [[A]], align 8
 ; CHECK-NEXT:    br label %[[HEADER:.*]]
 ; CHECK:       [[HEADER]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
-; CHECK-NEXT:    [[P0:%.*]] = phi double [ [[I0]], %[[ENTRY]] ], [ [[V0:%.*]], %[[LATCH]] ]
-; CHECK-NEXT:    [[P1:%.*]] = phi double [ [[I1]], %[[ENTRY]] ], [ [[V1:%.*]], %[[LATCH]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = phi <2 x double> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP2:%.*]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[C0:%.*]] = getelementptr inbounds double, ptr [[C]], i64 [[I]]
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds double, ptr [[C0]], i64 1
-; CHECK-NEXT:    store double [[P0]], ptr [[C0]], align 8
-; CHECK-NEXT:    store double [[P1]], ptr [[C1]], align 8
+; CHECK-NEXT:    store <2 x double> [[TMP1]], ptr [[C0]], align 8
 ; CHECK-NEXT:    br label %[[BODY:.*]]
 ; CHECK:       [[BODY]]:
-; CHECK-NEXT:    [[V0]] = fadd double [[P0]], 1.000000e+00
-; CHECK-NEXT:    [[V1]] = fadd double [[P1]], 2.000000e+00
+; CHECK-NEXT:    [[TMP2]] = fadd <2 x double> [[TMP1]], <double 1.000000e+00, double 2.000000e+00>
 ; CHECK-NEXT:    br i1 [[K]], label %[[LATCH]], label %[[SIDE:.*]]
 ; CHECK:       [[SIDE]]:
 ; CHECK-NEXT:    br label %[[LATCH]]
