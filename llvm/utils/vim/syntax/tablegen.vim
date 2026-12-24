@@ -17,6 +17,14 @@ syn case match
 syn keyword tgKeyword   def let in code dag field include defm foreach defset defvar if then else assert dump
 syn keyword tgType      class int string list bit bits multiclass
 
+syn match   tgPreProc   /^\s*#\s*\(ifdef\|ifndef\|define\|else\|endif\)\>/ nextgroup=tgMacro skipwhite
+syn match   tgMacro     /\h\w*/ contained
+
+" Most classes and records are PascalCase.
+syn match   tgClassRef  /\<\u\w*\>/
+syn match   tgDefName   /\(\<\(def\|defm\|defset\|defvar\|class\|multiclass\)\s\+\)\@<=\h\w*/
+syn match   tgBangOp    /!\h\w*/
+
 syn match   tgNumber    /\<\d\+\>/
 syn match   tgNumber    /\<\d\+\.\d*\>/
 syn match   tgNumber    /\<0b[01]\+\>/
@@ -47,6 +55,11 @@ if version >= 508 || !exists("did_c_syn_inits")
   " May find a better Hilight group...
   HiLink tgCode Special
   HiLink tgTodo Todo
+  HiLink tgPreProc PreProc
+  HiLink tgMacro Macro
+  HiLink tgClassRef Type
+  HiLink tgDefName Function
+  HiLink tgBangOp Function
 
   delcommand HiLink
 endif
