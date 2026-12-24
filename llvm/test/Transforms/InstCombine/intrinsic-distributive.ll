@@ -827,6 +827,120 @@ define i8 @smin_of_sub_nsw_r_const(i8 %a, i8 %b) {
   ret i8 %res
 }
 
+; sub left-distributes over min/max (inverting the intrinsic):
+; minmax(sub Z, X, sub Z, Y) -> sub Z, inv_minmax(X, Y)
+define i8 @smin_of_sub_nsw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @smin_of_sub_nsw_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nsw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nsw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.smin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nsw i8 %c, %a
+  %sub2 = sub nsw i8 %c, %b
+  %res = call i8 @llvm.smin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @smax_of_sub_nsw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @smax_of_sub_nsw_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nsw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nsw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.smax.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nsw i8 %c, %a
+  %sub2 = sub nsw i8 %c, %b
+  %res = call i8 @llvm.smax.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umin_of_sub_nuw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_nuw_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw i8 %c, %a
+  %sub2 = sub nuw i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umax_of_sub_nuw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umax_of_sub_nuw_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umax.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw i8 %c, %a
+  %sub2 = sub nuw i8 %c, %b
+  %res = call i8 @llvm.umax.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umin_of_sub_nuw_nsw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_nuw_nsw_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw nsw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw nsw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw nsw i8 %c, %a
+  %sub2 = sub nuw nsw i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umin_of_sub_nuw_nsw_one_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_nuw_nsw_one_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw nsw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw nsw i8 %c, %a
+  %sub2 = sub nuw i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define <2 x i8> @umin_of_sub_nuw_l_vec(<2 x i8> %a, <2 x i8> %b, <2 x i8> %c) {
+; CHECK-LABEL: define <2 x i8> @umin_of_sub_nuw_l_vec(
+; CHECK-SAME: <2 x i8> [[A:%.*]], <2 x i8> [[B:%.*]], <2 x i8> [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw <2 x i8> [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw <2 x i8> [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call <2 x i8> @llvm.umin.v2i8(<2 x i8> [[SUB1]], <2 x i8> [[SUB2]])
+; CHECK-NEXT:    ret <2 x i8> [[RES]]
+;
+  %sub1 = sub nuw <2 x i8> %c, %a
+  %sub2 = sub nuw <2 x i8> %c, %b
+  %res = call <2 x i8> @llvm.umin.v2i8(<2 x i8> %sub1, <2 x i8> %sub2)
+  ret <2 x i8> %res
+}
+
+define i8 @umin_of_sub_nuw_l_const(i8 %a, i8 %b) {
+; CHECK-LABEL: define i8 @umin_of_sub_nuw_l_const(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw i8 8, [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw i8 8, [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw i8 8, %a
+  %sub2 = sub nuw i8 8, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
 ; Negative tests
 define i8 @smin_of_sub(i8 %a, i8 %b, i8 %c) {
 ; CHECK-LABEL: define i8 @smin_of_sub(
@@ -842,18 +956,59 @@ define i8 @smin_of_sub(i8 %a, i8 %b, i8 %c) {
   ret i8 %res
 }
 
-; sub does not left-distribute
-define i8 @smin_of_sub_nsw_l(i8 %a, i8 %b, i8 %c) {
-; CHECK-LABEL: define i8 @smin_of_sub_nsw_l(
+define i8 @umin_of_sub_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub i8 %c, %a
+  %sub2 = sub i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umin_of_sub_nsw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_nsw_l(
 ; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
 ; CHECK-NEXT:    [[SUB1:%.*]] = sub nsw i8 [[C]], [[A]]
 ; CHECK-NEXT:    [[SUB2:%.*]] = sub nsw i8 [[C]], [[B]]
-; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.smin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
 ; CHECK-NEXT:    ret i8 [[RES]]
 ;
   %sub1 = sub nsw i8 %c, %a
   %sub2 = sub nsw i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @smin_of_sub_nuw_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @smin_of_sub_nuw_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.smin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw i8 %c, %a
+  %sub2 = sub nuw i8 %c, %b
   %res = call i8 @llvm.smin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umin_of_sub_nuw_sub_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_nuw_sub_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw i8 [[C]], [[A]]
+; CHECK-NEXT:    [[SUB2:%.*]] = sub i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw i8 %c, %a
+  %sub2 = sub i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
   ret i8 %res
 }
 
@@ -913,6 +1068,22 @@ define i8 @smin_of_sub_nsw_multiuse_r(i8 %a, i8 %b, i8 %c) {
   call void @use8(i8 %sub1)
   %sub2 = sub nsw i8 %b, %c
   %res = call i8 @llvm.smin.i8(i8 %sub1, i8 %sub2)
+  ret i8 %res
+}
+
+define i8 @umin_of_sub_nuw_multiuse_l(i8 %a, i8 %b, i8 %c) {
+; CHECK-LABEL: define i8 @umin_of_sub_nuw_multiuse_l(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]]) {
+; CHECK-NEXT:    [[SUB1:%.*]] = sub nuw i8 [[C]], [[A]]
+; CHECK-NEXT:    call void @use8(i8 [[SUB1]])
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw i8 [[C]], [[B]]
+; CHECK-NEXT:    [[RES:%.*]] = call i8 @llvm.umin.i8(i8 [[SUB1]], i8 [[SUB2]])
+; CHECK-NEXT:    ret i8 [[RES]]
+;
+  %sub1 = sub nuw i8 %c, %a
+  call void @use8(i8 %sub1)
+  %sub2 = sub nuw i8 %c, %b
+  %res = call i8 @llvm.umin.i8(i8 %sub1, i8 %sub2)
   ret i8 %res
 }
 
