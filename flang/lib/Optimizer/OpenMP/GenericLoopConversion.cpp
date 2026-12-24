@@ -85,6 +85,18 @@ public:
         loopOp.removeReductionSymsAttr();
 
         rewriteToDistribute(loopOp, rewriter);
+
+        // A kernel marked SPMD or no-loop from the directive runs as generic if
+        // its loop body may start parallel work of its own.
+        if (auto targetOp = teamsOp->getParentOfType<mlir::omp::TargetOp>()) {
+          mlir::omp::TargetExecMode kernelType = targetOp.getKernelType();
+          if (kernelType == mlir::omp::TargetExecMode::spmd ||
+              kernelType == mlir::omp::TargetExecMode::spmd_no_loop) {
+            rewriter.modifyOpInPlace(targetOp, [&] {
+              targetOp.setKernelType(mlir::omp::TargetExecMode::generic);
+            });
+          }
+        }
       }
 
       break;
