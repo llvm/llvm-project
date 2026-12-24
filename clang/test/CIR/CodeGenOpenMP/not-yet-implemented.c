@@ -126,3 +126,36 @@ void loop_continue(int *a) {
     }
   }
 }
+
+int global_sum;
+
+void reductions(int *p) {
+  int s = 0;
+  int arr[4] = {0};
+  _Bool b = 1;
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP reduction modifier}}
+#pragma omp parallel for reduction(task, + : s)
+  for (int i = 0; i < 10; ++i)
+    s += i;
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP reduction on global or static variable}}
+#pragma omp parallel for reduction(+ : global_sum)
+  for (int i = 0; i < 10; ++i)
+    global_sum += i;
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP reduction on non-variable}}
+#pragma omp parallel for reduction(+ : p[0:4])
+  for (int i = 0; i < 10; ++i)
+    p[i % 4] += i;
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP reduction on non-scalar variable}}
+#pragma omp parallel for reduction(+ : arr)
+  for (int i = 0; i < 10; ++i)
+    arr[i % 4] += i;
+
+  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP reduction on unsupported scalar type}}
+#pragma omp parallel for reduction(&& : b)
+  for (int i = 0; i < 10; ++i)
+    b = b && i;
+}
