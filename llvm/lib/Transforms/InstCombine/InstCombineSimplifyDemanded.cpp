@@ -15,6 +15,7 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/PatternMatch.h"
@@ -1633,6 +1634,13 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
     if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
       replaceOperand(*Inst, OpNum, V);
       MadeChange = true;
+      // Lanes that are not demanded may now be poison, which must not cause UB.
+      if (II) {
+        AttributeMask UBImplyingAttrs =
+            AttributeFuncs::getUBImplyingAttributes();
+        II->removeParamAttrs(OpNum, UBImplyingAttrs);
+        II->removeRetAttrs(UBImplyingAttrs);
+      }
     }
   };
 

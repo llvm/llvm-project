@@ -1430,7 +1430,7 @@ define i32 @smax_noundef_return_operand_changed(<4 x i32> %a0) {
 ; noundef removed when masked-off lanes of an operand are simplified
 define void @masked_store_noundef(<4 x i8> %x, i8 %s, ptr %p) {
 ; CHECK-LABEL: @masked_store_noundef(
-; CHECK-NEXT:    call void @llvm.masked.store.v4i8.p0(<4 x i8> noundef [[X:%.*]], ptr align 4 [[P:%.*]], <4 x i1> <i1 true, i1 true, i1 false, i1 false>)
+; CHECK-NEXT:    call void @llvm.masked.store.v4i8.p0(<4 x i8> [[X:%.*]], ptr align 4 [[P:%.*]], <4 x i1> <i1 true, i1 true, i1 false, i1 false>)
 ; CHECK-NEXT:    ret void
 ;
   %ins = insertelement <4 x i8> %x, i8 %s, i64 3
@@ -1442,7 +1442,7 @@ define void @masked_store_noundef(<4 x i8> %x, i8 %s, ptr %p) {
 define void @masked_store_noundef_operand_changed_in_place(<4 x i8> %x, ptr %p) {
 ; CHECK-LABEL: @masked_store_noundef_operand_changed_in_place(
 ; CHECK-NEXT:    [[V:%.*]] = xor <4 x i8> [[X:%.*]], <i8 1, i8 2, i8 poison, i8 poison>
-; CHECK-NEXT:    call void @llvm.masked.store.v4i8.p0(<4 x i8> noundef [[V]], ptr align 4 [[P:%.*]], <4 x i1> <i1 true, i1 true, i1 false, i1 false>)
+; CHECK-NEXT:    call void @llvm.masked.store.v4i8.p0(<4 x i8> [[V]], ptr align 4 [[P:%.*]], <4 x i1> <i1 true, i1 true, i1 false, i1 false>)
 ; CHECK-NEXT:    ret void
 ;
   %v = xor <4 x i8> %x, <i8 1, i8 2, i8 3, i8 4>
@@ -1462,7 +1462,7 @@ define void @masked_store_noundef_operand_unchanged(<4 x i8> %x, ptr %p) {
 
 define void @masked_scatter_noundef_value(<2 x i8> %x, i8 %s, <2 x ptr> %p) {
 ; CHECK-LABEL: @masked_scatter_noundef_value(
-; CHECK-NEXT:    call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> noundef [[X:%.*]], <2 x ptr> noundef align 1 [[P:%.*]], <2 x i1> <i1 true, i1 false>)
+; CHECK-NEXT:    call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> [[X:%.*]], <2 x ptr> noundef align 1 [[P:%.*]], <2 x i1> <i1 true, i1 false>)
 ; CHECK-NEXT:    ret void
 ;
   %ins = insertelement <2 x i8> %x, i8 %s, i64 1
@@ -1472,7 +1472,7 @@ define void @masked_scatter_noundef_value(<2 x i8> %x, i8 %s, <2 x ptr> %p) {
 
 define void @masked_scatter_noundef_ptrs(<2 x i8> %x, <2 x ptr> %p, ptr %q) {
 ; CHECK-LABEL: @masked_scatter_noundef_ptrs(
-; CHECK-NEXT:    call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> noundef [[X:%.*]], <2 x ptr> noundef align 1 [[P:%.*]], <2 x i1> <i1 true, i1 false>)
+; CHECK-NEXT:    call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> noundef [[X:%.*]], <2 x ptr> align 1 [[P:%.*]], <2 x i1> <i1 true, i1 false>)
 ; CHECK-NEXT:    ret void
 ;
   %ins = insertelement <2 x ptr> %p, ptr %q, i64 1
@@ -1483,7 +1483,7 @@ define void @masked_scatter_noundef_ptrs(<2 x i8> %x, <2 x ptr> %p, ptr %q) {
 ; the memory metadata is kept
 define i8 @masked_load_noundef_passthru(ptr %p, <2 x i1> %m, <2 x i8> %x, i8 %s) {
 ; CHECK-LABEL: @masked_load_noundef_passthru(
-; CHECK-NEXT:    [[L:%.*]] = call noundef <2 x i8> @llvm.masked.load.v2i8.p0(ptr noundef align 1 [[P:%.*]], <2 x i1> [[M:%.*]], <2 x i8> noundef [[X:%.*]]), !tbaa [[TBAA0:![0-9]+]]
+; CHECK-NEXT:    [[L:%.*]] = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr noundef align 1 [[P:%.*]], <2 x i1> [[M:%.*]], <2 x i8> [[X:%.*]]), !tbaa [[TBAA0:![0-9]+]]
 ; CHECK-NEXT:    [[E:%.*]] = extractelement <2 x i8> [[L]], i64 0
 ; CHECK-NEXT:    ret i8 [[E]]
 ;
@@ -1497,7 +1497,7 @@ define i8 @masked_load_noundef_passthru(ptr %p, <2 x i1> %m, <2 x i8> %x, i8 %s)
 define i8 @masked_load_noundef_passthru_changed_in_place(ptr %p, <2 x i1> %m, <2 x i8> %x) {
 ; CHECK-LABEL: @masked_load_noundef_passthru_changed_in_place(
 ; CHECK-NEXT:    [[V:%.*]] = xor <2 x i8> [[X:%.*]], <i8 1, i8 poison>
-; CHECK-NEXT:    [[L:%.*]] = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr align 1 [[P:%.*]], <2 x i1> [[M:%.*]], <2 x i8> noundef [[V]])
+; CHECK-NEXT:    [[L:%.*]] = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr align 1 [[P:%.*]], <2 x i1> [[M:%.*]], <2 x i8> [[V]])
 ; CHECK-NEXT:    [[E:%.*]] = extractelement <2 x i8> [[L]], i64 0
 ; CHECK-NEXT:    ret i8 [[E]]
 ;
@@ -1510,7 +1510,7 @@ define i8 @masked_load_noundef_passthru_changed_in_place(ptr %p, <2 x i1> %m, <2
 ; noundef on the unchanged passthru is kept
 define <2 x i8> @masked_gather_noundef_ptrs(<2 x ptr> %p, ptr %q, <2 x i8> %x) {
 ; CHECK-LABEL: @masked_gather_noundef_ptrs(
-; CHECK-NEXT:    [[L:%.*]] = call <2 x i8> @llvm.masked.gather.v2i8.v2p0(<2 x ptr> noundef align 1 [[P:%.*]], <2 x i1> <i1 true, i1 false>, <2 x i8> noundef [[X:%.*]])
+; CHECK-NEXT:    [[L:%.*]] = call <2 x i8> @llvm.masked.gather.v2i8.v2p0(<2 x ptr> align 1 [[P:%.*]], <2 x i1> <i1 true, i1 false>, <2 x i8> noundef [[X:%.*]])
 ; CHECK-NEXT:    ret <2 x i8> [[L]]
 ;
   %ins = insertelement <2 x ptr> %p, ptr %q, i64 1
@@ -1521,7 +1521,7 @@ define <2 x i8> @masked_gather_noundef_ptrs(<2 x ptr> %p, ptr %q, <2 x i8> %x) {
 define <4 x i8> @vector_shuffle_noundef_src(<4 x i8> %x, i8 %s, <4 x i8> %idx) {
 ; CHECK-LABEL: @vector_shuffle_noundef_src(
 ; CHECK-NEXT:    [[M:%.*]] = and <4 x i8> [[IDX:%.*]], splat (i8 1)
-; CHECK-NEXT:    [[R:%.*]] = call <4 x i8> @llvm.vector.shuffle.v4i8.v4i8(<4 x i8> noundef [[X:%.*]], <4 x i8> [[M]])
+; CHECK-NEXT:    [[R:%.*]] = call <4 x i8> @llvm.vector.shuffle.v4i8.v4i8(<4 x i8> [[X:%.*]], <4 x i8> [[M]])
 ; CHECK-NEXT:    ret <4 x i8> [[R]]
 ;
   %ins = insertelement <4 x i8> %x, i8 %s, i64 3
@@ -1532,7 +1532,7 @@ define <4 x i8> @vector_shuffle_noundef_src(<4 x i8> %x, i8 %s, <4 x i8> %idx) {
 
 define i8 @vector_shuffle_noundef_mask_and_return(<4 x i8> %x, <4 x i8> %m, i8 %s) {
 ; CHECK-LABEL: @vector_shuffle_noundef_mask_and_return(
-; CHECK-NEXT:    [[R:%.*]] = call noundef <4 x i8> @llvm.vector.shuffle.v4i8.v4i8(<4 x i8> [[X:%.*]], <4 x i8> noundef [[M:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = call <4 x i8> @llvm.vector.shuffle.v4i8.v4i8(<4 x i8> [[X:%.*]], <4 x i8> [[M:%.*]])
 ; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i8> [[R]], i64 0
 ; CHECK-NEXT:    ret i8 [[E]]
 ;
