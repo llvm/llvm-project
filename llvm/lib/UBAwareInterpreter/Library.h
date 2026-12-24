@@ -21,6 +21,27 @@
 
 namespace llvm::ubi {
 
+/// Extended library functions modeled by llubi outside TargetLibraryInfo's
+/// LibFunc enum.
+///
+/// This enum collects external library and runtime functions that are not
+/// included in TargetLibraryInfo.td (LibFunc), yet are essential and must be
+/// modeled by llubi (such as POSIX threading/synchronization, C11 threads,
+/// GNU extensions, and Itanium C++ ABI guards). Because TargetLibraryInfo
+/// intentionally excludes these functions and keeps its FuncArgTypeID signature
+/// table private to TargetLibraryInfo.cpp, ExLibFunc provides an extensible
+/// counterpart inside llubi driven by ExLibFuncs.def as a single source of
+/// truth without writing per-function signature predicates.
+enum class ExLibFunc : unsigned {
+  /// Not a recognized extended library function.
+  NotExLibFunc = 0,
+#define EXLIB_FUNC(ENUM, NAME, RET, ...) ENUM,
+#include "ExLibFuncs.def"
+};
+
+/// Built-in library call dispatcher for llubi, handling both TargetLibraryInfo
+/// LibFuncs (heap alloc/free, memory ops, stdio, process exit) and extended
+/// library primitives (ExLibFunc) outside TargetLibraryInfo.td.
 class Library {
   Context &Ctx;
   EventHandler &Handler;
@@ -40,15 +61,40 @@ class Library {
   AnyValue executeAbort();
   AnyValue executeTerminate();
 
+  /// Return the IR instruction currently being executed (for error reporting).
+  const Instruction &getCurrentInst() const {
+    assert(Executor.CurrentFrame && Executor.CurrentFrame->BB &&
+           "Expected an active frame and basic block.");
+    return *Executor.CurrentFrame->PC;
+  }
+
+  /// Look up \p Callee in the extended libcall table and validate its
+  /// prototype, mirroring TargetLibraryInfo::getLibFunc(). Returns
+  /// ExLibFunc::NotExLibFunc silently for unrecognized symbols, or reports a
+  /// prototype error and returns ExLibFunc::NotExLibFunc on mismatch.
+  ExLibFunc getExLibFunc(const Function &Callee);
+  /// Dispatch a validated ExLibFunc call.
+  std::optional<AnyValue> executeExLibcall(ExLibFunc EF,
+                                           ArrayRef<AnyValue> Args);
+  /// Dispatch TargetLibraryInfo libcalls (heap and libc/C++). Returns
+  /// std::nullopt if \p LF is not implemented by Library.
+  std::optional<AnyValue> executeTLILibcall(LibFunc LF, StringRef Name,
+                                            FunctionType *FuncType,
+                                            ArrayRef<AnyValue> Args);
+
 public:
   Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
           ExecutorBase &Executor);
 
-  /// Simulates a libcall. Returns std::nullopt if an unsupported LibFunc is
-  /// passed. Note that the caller is responsible for ensuring the types and
-  /// number of the arguments are correct.
-  std::optional<AnyValue> executeLibcall(LibFunc LF, StringRef Name,
-                                         FunctionType *FuncType,
+  /// Resolve and simulate a built-in library call, covering both
+  /// TargetLibraryInfo LibFuncs (queried via the active frame's TLI) and
+  /// modeled ExLibFuncs.
+  ///
+  /// \p Name is the call-site instruction name used to label allocated heap
+  /// objects. Performs recognition, prototype validation, and unified
+  /// poison-argument checking before dispatching. Returns std::nullopt if
+  /// \p Callee is not a handled built-in.
+  std::optional<AnyValue> executeLibcall(const Function &Callee, StringRef Name,
                                          ArrayRef<AnyValue> Args);
 };
 

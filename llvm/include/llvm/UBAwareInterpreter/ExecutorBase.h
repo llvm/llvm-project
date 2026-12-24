@@ -83,11 +83,13 @@ enum class DiagnosticKind {
 };
 
 class DiagnosticReporter;
+class Library;
 
 /// Base class of the instruction executor. It provides the interface shared by
 /// the interpreter, the built-in libfunc handling, and EventHandler callbacks.
 class ExecutorBase {
   friend class DiagnosticReporter;
+  friend class Library;
 
 protected:
   Context &Ctx;

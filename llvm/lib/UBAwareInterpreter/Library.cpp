@@ -12,6 +12,7 @@
 
 #include "Library.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/Support/Format.h"
@@ -22,6 +23,144 @@ namespace llvm::ubi {
 static uint64_t getMaxAlign(const DataLayout &DL, unsigned AS) {
   // Return an alignment of 16 for 64-bit platforms, and 8 for 32-bit ones.
   return DL.getPointerABIAlignment(AS).value() >= 8 ? 16 : 8;
+}
+
+/// Return true if \p PtrBW is a byte-sized width in [8, 64], allowing
+/// pointer-sized handles (e.g., `pthread_t` / `thrd_t`) to round-trip safely
+/// through APInt / uint64_t.
+static bool isValidExLibPtrWidth(unsigned PtrBW) {
+  return PtrBW >= 8 && PtrBW <= 64 && PtrBW % 8 == 0;
+}
+
+namespace {
+
+/// Abstract argument and return type tags for table-driven extended-library
+/// prototype matching, mirroring TargetLibraryInfo's private FuncArgTypeID
+/// mechanism. Left unscoped inside the anonymous namespace so ExLibFuncs.def
+/// entries stay concise.
+enum ExLibArgType : uint8_t {
+  /// Sentinel terminating unused trailing entries in fixed-size parameter
+  /// lists.
+  None,
+  /// LLVM `void` return type.
+  Void,
+  /// Target C `int` (`i<IntBW>`).
+  Int,
+  /// Pointer-sized integer used for opaque thread handles such as `pthread_t`
+  /// or `thrd_t` (`i<PtrBW>` where `PtrBW` is a byte-sized width in [8, 64]).
+  PtrInt,
+  /// Pointer in default address space 0 (`ptr`).
+  PtrAS0,
+};
+
+/// Declarative descriptor for a single extended library function handled by
+/// Library. Adding a new extended function only requires one EXLIB_FUNC entry
+/// in ExLibFuncs.def and a case in executeExLibcall().
+struct ExLibFuncInfo {
+  /// Exact C symbol name matched against Callee.getName().
+  StringLiteral Name;
+  /// Expected LLVM return type tag.
+  ExLibArgType RetType;
+  /// Expected LLVM parameter type tags, terminated by ExLibArgType::None.
+  ExLibArgType ParamTypes[6];
+
+  /// Return the active prefix of ParamTypes before the first None sentinel.
+  ArrayRef<ExLibArgType> params() const {
+    return ArrayRef(ParamTypes).take_until([](ExLibArgType Tag) {
+      return Tag == ExLibArgType::None;
+    });
+  }
+};
+
+/// Prototype table indexed by static_cast<size_t>(ExLibFunc). Slot 0
+/// corresponds to ExLibFunc::NotExLibFunc.
+constexpr ExLibFuncInfo ExLibFuncTable[] = {
+    {"", Void, {}},
+#define EXLIB_FUNC(ENUM, NAME, RET, ...) {NAME, RET, __VA_ARGS__},
+#include "ExLibFuncs.def"
+};
+
+} // namespace
+
+/// Return true if IR type \p Ty matches abstract extended-library type tag
+/// \p Tag for target `int` width \p IntBW and AS0 pointer width \p PtrBW.
+static bool matchExLibArgType(ExLibArgType Tag, const Type *Ty, unsigned IntBW,
+                              unsigned PtrBW) {
+  switch (Tag) {
+  case ExLibArgType::Void:
+    return Ty->isVoidTy();
+  case ExLibArgType::Int:
+    return Ty->isIntegerTy(IntBW);
+  case ExLibArgType::PtrInt:
+    return Ty->isIntegerTy(PtrBW);
+  case ExLibArgType::PtrAS0:
+    return Ty->isPointerTy() && Ty->getPointerAddressSpace() == 0;
+  case ExLibArgType::None:
+    llvm_unreachable("ExLibArgType::None is only a table sentinel");
+  }
+  llvm_unreachable("Unhandled ExLibArgType");
+}
+
+/// Format an abstract extended-library type tag as an LLVM IR type string for
+/// diagnostics.
+static void printExLibArgType(raw_ostream &OS, ExLibArgType Tag, unsigned IntBW,
+                              unsigned PtrBW) {
+  switch (Tag) {
+  case ExLibArgType::Void:
+    OS << "void";
+    return;
+  case ExLibArgType::Int:
+    OS << 'i' << IntBW;
+    return;
+  case ExLibArgType::PtrInt:
+    OS << 'i' << PtrBW;
+    return;
+  case ExLibArgType::PtrAS0:
+    OS << "ptr";
+    return;
+  case ExLibArgType::None:
+    llvm_unreachable("ExLibArgType::None is only a table sentinel");
+  }
+  llvm_unreachable("Unhandled ExLibArgType");
+}
+
+/// Return true if non-variadic \p FT matches the declarative prototype
+/// (\p RetTy, \p ParamTys) for target widths \p IntBW and \p PtrBW.
+static bool matchExLibSignature(const FunctionType *FT, ExLibArgType RetTy,
+                                ArrayRef<ExLibArgType> ParamTys, unsigned IntBW,
+                                unsigned PtrBW) {
+  auto Matches = [&](ExLibArgType Tag, const Type *Ty) {
+    return matchExLibArgType(Tag, Ty, IntBW, PtrBW);
+  };
+  return !FT->isVarArg() && Matches(RetTy, FT->getReturnType()) &&
+         llvm::equal(ParamTys, FT->params(), Matches);
+}
+
+/// Format a declarative extended-library prototype (e.g., `i32 (i64, ptr)`) for
+/// unsupported-prototype diagnostics.
+static void printExLibSignature(raw_ostream &OS, ExLibArgType RetTy,
+                                ArrayRef<ExLibArgType> ParamTys, unsigned IntBW,
+                                unsigned PtrBW) {
+  printExLibArgType(OS, RetTy, IntBW, PtrBW);
+  OS << " (";
+  interleaveComma(ParamTys, OS, [&](ExLibArgType Tag) {
+    printExLibArgType(OS, Tag, IntBW, PtrBW);
+  });
+  OS << ')';
+}
+
+/// Verify that none of \p Args passed to a recognized library call is poison;
+/// reports immediate UB and returns false on the first poison argument.
+static bool checkNoPoisonArgs(ExecutorBase &Executor, ArrayRef<AnyValue> Args) {
+  for (auto [Idx, Arg] : enumerate(Args)) {
+    if (Arg.isPoison()) {
+      Executor.reportImmediateUB()
+          << "Poison argument passed to a library call at argument index "
+          << Idx << ".";
+      return false;
+    }
+  }
+  return true;
 }
 
 Library::Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
@@ -332,65 +471,108 @@ AnyValue Library::executeTerminate() {
   return AnyValue();
 }
 
-std::optional<AnyValue> Library::executeLibcall(LibFunc LF, StringRef Name,
-                                                FunctionType *FuncType,
-                                                ArrayRef<AnyValue> Args) {
-  Type *Type = FuncType->getReturnType();
+ExLibFunc Library::getExLibFunc(const Function &Callee) {
+  ExLibFunc EF = StringSwitch<ExLibFunc>(Callee.getName())
+#define EXLIB_FUNC(ENUM, NAME, RET, ...) .Case(NAME, ExLibFunc::ENUM)
+#include "ExLibFuncs.def"
+                     .Default(ExLibFunc::NotExLibFunc);
+  if (EF == ExLibFunc::NotExLibFunc)
+    return ExLibFunc::NotExLibFunc;
 
-  unsigned Index = 0;
-  for (const AnyValue &Arg : Args) {
-    if (Arg.isPoison()) {
-      Executor.reportImmediateUB()
-          << "Poison argument passed to a library call at argument index "
-          << Index << ".";
-      return AnyValue::poison();
-    }
-    ++Index;
+  const ExLibFuncInfo &Info = ExLibFuncTable[static_cast<size_t>(EF)];
+  // Unlike TLI LibFuncs validated by TargetLibraryInfo::getLibFunc(), extended
+  // library declarations outside TargetLibraryInfo.td must validate their
+  // function signature against ExLibFuncTable here before indexing Args.
+  unsigned IntBW = Executor.getIntSize();
+  unsigned PtrBW = DL.getPointerSizeInBits(/*AS=*/0);
+  if (isValidExLibPtrWidth(PtrBW) &&
+      matchExLibSignature(Callee.getFunctionType(), Info.RetType, Info.params(),
+                          IntBW, PtrBW))
+    return EF;
+
+  std::string ExpectedSig;
+  raw_string_ostream OS(ExpectedSig);
+  printExLibSignature(OS, Info.RetType, Info.params(), IntBW, PtrBW);
+  Executor.reportError() << "unsupported " << Info.Name
+                         << " prototype (expected " << OS.str()
+                         << "): " << getCurrentInst();
+  return ExLibFunc::NotExLibFunc;
+}
+
+std::optional<AnyValue> Library::executeExLibcall(ExLibFunc EF,
+                                                  ArrayRef<AnyValue> Args) {
+  switch (EF) {
+  case ExLibFunc::NotExLibFunc:
+    llvm_unreachable("Expected a recognized ExLibFunc");
   }
+  llvm_unreachable("Unhandled ExLibFunc");
+}
+
+std::optional<AnyValue> Library::executeTLILibcall(LibFunc LF, StringRef Name,
+                                                   FunctionType *FuncType,
+                                                   ArrayRef<AnyValue> Args) {
+  Type *RetTy = FuncType->getReturnType();
 
   switch (LF) {
   case LibFunc_malloc:
-    return executeMalloc(Name, Type, Args, MemAllocKind::Malloc);
+    return executeMalloc(Name, RetTy, Args, MemAllocKind::Malloc);
   case LibFunc_Znwm:
-    return executeMalloc(Name, Type, Args, MemAllocKind::New);
+    return executeMalloc(Name, RetTy, Args, MemAllocKind::New);
   case LibFunc_Znam:
-    return executeMalloc(Name, Type, Args, MemAllocKind::NewArray);
-
+    return executeMalloc(Name, RetTy, Args, MemAllocKind::NewArray);
   case LibFunc_calloc:
-    return executeCalloc(Name, Type, Args, MemAllocKind::Malloc);
-
+    return executeCalloc(Name, RetTy, Args, MemAllocKind::Malloc);
   case LibFunc_free:
   case LibFunc_ZdaPv:
   case LibFunc_ZdlPv:
     return executeFree(Args,
                        FuncType->getParamType(0)->getPointerAddressSpace());
-
   case LibFunc_memcpy:
     return executeMemTransfer(Args, Intrinsic::memcpy);
-
   case LibFunc_memmove:
     return executeMemTransfer(Args, Intrinsic::memmove);
-
   case LibFunc_memset:
     return executeMemset(Args);
-
   case LibFunc_puts:
     return executePuts(Args);
-
   case LibFunc_printf:
     return executePrintf(Args);
-
   case LibFunc_exit:
     return executeExit(Args);
-
   case LibFunc_abort:
     return executeAbort();
-
   case LibFunc_terminate:
     return executeTerminate();
-
   default:
     return std::nullopt;
   }
+}
+
+std::optional<AnyValue> Library::executeLibcall(const Function &Callee,
+                                                StringRef Name,
+                                                ArrayRef<AnyValue> Args) {
+  // 1. Identify and validate Callee as either a TargetLibraryInfo LibFunc or a
+  //    modeled ExLibFunc (essential library/runtime primitives outside
+  //    TargetLibraryInfo.td).
+  assert(Executor.CurrentFrame && "Expected an active frame for TLI lookup.");
+  LibFunc LF = Executor.CurrentFrame->TLI.getLibFunc(Callee);
+  ExLibFunc EF =
+      LF == NotLibFunc ? getExLibFunc(Callee) : ExLibFunc::NotExLibFunc;
+  if (Executor.hasProgramExited())
+    return std::nullopt;
+  if (LF == NotLibFunc && EF == ExLibFunc::NotExLibFunc)
+    return std::nullopt;
+
+  // 2. Reject poison arguments uniformly for every recognized library call
+  //    before dispatching to either ExLibFunc or TLI handlers.
+  if (!checkNoPoisonArgs(Executor, Args))
+    return AnyValue::poison();
+
+  // 3. Dispatch modeled ExLibFuncs.
+  if (EF != ExLibFunc::NotExLibFunc)
+    return executeExLibcall(EF, Args);
+
+  // 4. Dispatch TLI heap and libc/C++ libcalls.
+  return executeTLILibcall(LF, Name, Callee.getFunctionType(), Args);
 }
 } // namespace llvm::ubi

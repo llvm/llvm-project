@@ -2517,11 +2517,11 @@ public:
     if (ExternalResult)
       return std::move(*ExternalResult);
 
-    // Fall back to the built-in library.
-    LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
-      if (auto LibCallRes = Lib.executeLibcall(
-              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+    // Fall back to the built-in library (TLI LibFuncs and modeled ExLibFuncs)
+    // unless disabled via nobuiltin.
+    if (!CB.isNoBuiltin()) {
+      if (auto LibCallRes =
+              Lib.executeLibcall(*ResolvedCallee, CB.getName(), CalleeArgs))
         return *LibCallRes;
 
       if (ExitInfo)
