@@ -4,11 +4,16 @@ lit - LLVM Integrated Tester.
 See lit.pod for more information.
 """
 
+from __future__ import annotations
+
+import argparse
 import itertools
 import os
 import platform
 import sys
 import time
+from collections.abc import Container, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import lit.cl_arguments
 import lit.discovery
@@ -21,8 +26,13 @@ import lit.util
 from lit.formats.googletest import GoogleTest
 from lit.TestTimes import record_test_times
 
+if TYPE_CHECKING:
+    # The value of a parameter: a string, or for a builtin parameter also a
+    # mapping of strings.
+    ParamValue = str | Mapping[str, str]
 
-def main(builtin_params={}):
+
+def main(builtin_params: Mapping[str, ParamValue] = {}) -> None:
     opts = lit.cl_arguments.parse_args()
     params = create_params(builtin_params, opts.user_params)
     is_windows = platform.system() == "Windows"
@@ -155,8 +165,10 @@ def main(builtin_params={}):
             sys.exit(1)
 
 
-def create_params(builtin_params, user_params):
-    def parse(p):
+def create_params(
+    builtin_params: Mapping[str, ParamValue], user_params: Iterable[str]
+) -> dict[str, ParamValue]:
+    def parse(p: str) -> Sequence[str]:
         return p.split("=", 1) if "=" in p else (p, "")
 
     params = dict(builtin_params)
@@ -164,7 +176,9 @@ def create_params(builtin_params, user_params):
     return params
 
 
-def print_discovered(tests, show_suites, show_tests):
+def print_discovered(
+    tests: list[lit.Test.Test], show_suites: bool, show_tests: bool
+) -> None:
     tests.sort(key=lit.reports.by_suite_and_test_path)
 
     if show_suites:
@@ -188,7 +202,9 @@ def print_discovered(tests, show_suites, show_tests):
             print("  %s" % t.getFullName())
 
 
-def determine_order(tests, order):
+def determine_order(
+    tests: list[lit.Test.Test], order: str | lit.cl_arguments.TestOrder
+) -> None:
     from lit.cl_arguments import TestOrder
 
     enum_order = TestOrder(order)
@@ -205,7 +221,12 @@ def determine_order(tests, order):
         )
 
 
-def filter_by_shard(tests, run, shards, lit_config):
+def filter_by_shard(
+    tests: list[lit.Test.Test],
+    run: int,
+    shards: int,
+    lit_config: lit.LitConfig.LitConfig,
+) -> list[lit.Test.Test]:
     test_ixs = range(run - 1, len(tests), shards)
     selected_tests = [tests[i] for i in test_ixs]
 
@@ -224,7 +245,9 @@ def filter_by_shard(tests, run, shards, lit_config):
     return selected_tests
 
 
-def mark_xfail(selected_tests, opts):
+def mark_xfail(
+    selected_tests: Iterable[lit.Test.Test], opts: argparse.Namespace
+) -> None:
     for t in selected_tests:
         test_file = os.sep.join(t.path_in_suite)
         test_full_name = t.getFullName()
@@ -236,7 +259,9 @@ def mark_xfail(selected_tests, opts):
             t.exclude_xfail = True
 
 
-def mark_unsupported(selected_tests, opts):
+def mark_unsupported(
+    selected_tests: Iterable[lit.Test.Test], opts: argparse.Namespace
+) -> None:
     for t in selected_tests:
         test_file = os.sep.join(t.path_in_suite)
         test_full_name = t.getFullName()
@@ -248,14 +273,21 @@ def mark_unsupported(selected_tests, opts):
             t.unsupported_not = True
 
 
-def mark_excluded(discovered_tests, selected_tests):
+def mark_excluded(
+    discovered_tests: Iterable[lit.Test.Test], selected_tests: Iterable[lit.Test.Test]
+) -> None:
     excluded_tests = set(discovered_tests) - set(selected_tests)
     result = lit.Test.Result(lit.Test.EXCLUDED)
     for t in excluded_tests:
         t.setResult(result)
 
 
-def run_tests(tests, lit_config, opts, discovered_tests):
+def run_tests(
+    tests: list[lit.Test.Test],
+    lit_config: lit.LitConfig.LitConfig,
+    opts: argparse.Namespace,
+    discovered_tests: int,
+) -> None:
     workers = min(len(tests), opts.workers)
     display = lit.display.create_display(opts, tests, discovered_tests, workers)
 
@@ -266,7 +298,7 @@ def run_tests(tests, lit_config, opts, discovered_tests):
     display.print_header()
 
     interrupted = False
-    error = None
+    error: str | None = None
     try:
         execute_in_tmp_dir(run, lit_config)
     except KeyboardInterrupt:
@@ -284,13 +316,13 @@ def run_tests(tests, lit_config, opts, discovered_tests):
         sys.stderr.write("%s, skipping remaining tests\n" % error)
 
 
-def execute_in_tmp_dir(run, lit_config):
+def execute_in_tmp_dir(run: lit.run.Run, lit_config: lit.LitConfig.LitConfig) -> None:
     # Create a temp directory inside the normal temp directory so that we can
     # try to avoid temporary test file leaks. The user can avoid this behavior
     # by setting LIT_PRESERVES_TMP in the environment, so they can easily use
     # their own temp directory to monitor temporary file leaks or handle them at
     # the buildbot level.
-    tmp_dir = None
+    tmp_dir: str | None = None
     if "LIT_PRESERVES_TMP" not in os.environ:
         import tempfile
 
@@ -315,7 +347,7 @@ def execute_in_tmp_dir(run, lit_config):
                 )
 
 
-def print_histogram(tests, slowest_limit):
+def print_histogram(tests: Iterable[lit.Test.Test], slowest_limit: int) -> None:
     test_times = [
         (t.getFullName(), t.result.elapsed)
         for t in tests
@@ -325,8 +357,12 @@ def print_histogram(tests, slowest_limit):
         lit.util.printHistogram(test_times, slowest_limit, title="Tests")
 
 
-def print_results(tests, elapsed, opts):
-    tests_by_code = {code: [] for code in lit.Test.ResultCode.all_codes()}
+def print_results(
+    tests: list[lit.Test.Test], elapsed: float, opts: argparse.Namespace
+) -> None:
+    tests_by_code: dict[lit.Test.ResultCode, list[lit.Test.Test]] = {
+        code: [] for code in lit.Test.ResultCode.all_codes()
+    }
     total_tests = len(tests)
     for test in tests:
         tests_by_code[test.result.code].append(test)
@@ -342,7 +378,12 @@ def print_results(tests, elapsed, opts):
     print_summary(total_tests, tests_by_code, opts.terse_summary, elapsed)
 
 
-def print_group(tests, code, shown_codes, printPathRelativeCWD):
+def print_group(
+    tests: list[lit.Test.Test],
+    code: lit.Test.ResultCode,
+    shown_codes: Container[lit.Test.ResultCode],
+    printPathRelativeCWD: bool,
+) -> None:
     if not tests:
         return
     if not code.isFailure and code not in shown_codes:
@@ -354,7 +395,12 @@ def print_group(tests, code, shown_codes, printPathRelativeCWD):
     sys.stdout.write("\n")
 
 
-def print_summary(total_tests, tests_by_code, quiet, elapsed):
+def print_summary(
+    total_tests: int,
+    tests_by_code: Mapping[lit.Test.ResultCode, list[lit.Test.Test]],
+    quiet: bool,
+    elapsed: float,
+) -> None:
     if not quiet:
         print("\nTesting Time: %.2fs" % elapsed)
 
