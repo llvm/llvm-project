@@ -49,15 +49,20 @@ void test_fgets() {
     return;
 
   char Buf[3] = {10, 10, 10};
-  fgets(Buf, 3, F);
+  char *Ret = fgets(Buf, 3, F);
   // The check applies to success and failure.
-  clang_analyzer_dump(Buf[0]); // expected-warning {{conj_$}} Should not preserve the previous value, thus should not be 10.
-  clang_analyzer_dump(Buf[2]); // expected-warning {{conj_$}}
-  if (feof(F)) {
-    char Buf1[3] = {10, 10, 10};
-    fgets(Buf1, 3, F); // expected-warning {{is in EOF state}}
-    clang_analyzer_dump(Buf1[0]); // expected-warning {{10 S32b}}
-    clang_analyzer_dump(Buf1[2]); // expected-warning {{10 S32b}}
+  if (Ret) {
+    clang_analyzer_dump(Buf[0]); // expected-warning {{conj_$}} Should not preserve the previous value, thus should not be 10.
+    clang_analyzer_dump(Buf[2]); // expected-warning {{conj_$}}
+  } else {
+    if (feof(F)) {
+      char Buf1[3] = {10, 10, 10};
+      fgets(Buf1, 3, F); // expected-warning {{is in EOF state}}
+      clang_analyzer_dump(Buf1[0]); // expected-warning {{10 S32b}}
+      clang_analyzer_dump(Buf1[2]); // expected-warning {{10 S32b}}
+    } else {
+      clang_analyzer_dump(Buf[2]); // expected-warning {{is an uninitialized value}}
+    }
   }
 
   fclose(F);
