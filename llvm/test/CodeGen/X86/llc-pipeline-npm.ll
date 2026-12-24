@@ -167,6 +167,8 @@
 ; O2-NEXT:     register-coalescer
 ; O2-NEXT:     rename-independent-subregs
 ; O2-NEXT:     machine-scheduler
+; O2-NEXT:     greedy<tile>
+; O2-NEXT:     x86-tile-config
 ; O2-NEXT:     greedy<all>
 ; O2-NEXT:     virt-reg-rewriter
 ; O2-NEXT:     regalloc-scoring
@@ -387,6 +389,8 @@
 ; O3-WINDOWS-NEXT:     register-coalescer
 ; O3-WINDOWS-NEXT:     rename-independent-subregs
 ; O3-WINDOWS-NEXT:     machine-scheduler
+; O3-WINDOWS-NEXT:     greedy<tile>
+; O3-WINDOWS-NEXT:     x86-tile-config
 ; O3-WINDOWS-NEXT:     greedy<all>
 ; O3-WINDOWS-NEXT:     virt-reg-rewriter
 ; O3-WINDOWS-NEXT:     regalloc-scoring
