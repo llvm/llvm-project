@@ -520,6 +520,14 @@ public:
     assert(IRB.GetInsertBlock()->getParent() == OwnerFn);
 
     CallInst *Inst = IRB.CreateCall(Callee, Args, Name, nullptr);
+    // A call must have a debug location when the caller has debug info and
+    // the callee can be inlined, which a runtime function can be when it is in
+    // the same module (e.g. LTO of a program with its own runtime). Where the
+    // builder has none to give, as in the prologue, whose other instructions
+    // are left without one on purpose, the call alone gets one.
+    if (!Inst->getDebugLoc())
+      Inst->setDebugLoc(
+          InstrumentationIRBuilder::getImplicitDebugLoc(*OwnerFn));
     if (TrackInsertedCalls)
       InsertedCalls.push_back(Inst);
     return Inst;
@@ -2771,7 +2779,7 @@ bool AddressSanitizer::maybeInsertAsanInitAtFunctionEntry(Function &F) {
   if (F.getName().contains(" load]")) {
     FunctionCallee AsanInitFunction =
         declareSanitizerInitFunction(*F.getParent(), kAsanInitName, {});
-    IRBuilder<> IRB(F.front().begin());
+    InstrumentationIRBuilder IRB(F.front().begin());
     IRB.CreateCall(AsanInitFunction, {});
     return true;
   }

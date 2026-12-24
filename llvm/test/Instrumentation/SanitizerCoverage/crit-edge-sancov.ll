@@ -21,7 +21,7 @@ define void @update_shadow(i1 %c) !dbg !3 {
 ; CHECK:       if.end22.i:
 ; CHECK-NEXT:    call void @__sanitizer_cov_trace_pc() #[[ATTR0]], !dbg [[DBG8:![0-9]+]]
 ; CHECK:       [[DBG6]] = !DILocation(line: 192, scope: !3)
-; CHECK:       [[DBG7]] = !DILocation(line: 0, scope: !3)
+; CHECK:       [[DBG7]] = !DILocation(line: 0, scope: !3, isImplicitCode: true)
 ; CHECK:       [[DBG8]] = !DILocation(line: 129, column: 2, scope: !3)
 entry:
   br i1 %c, label %for.inc.i, label %if.end22.i
