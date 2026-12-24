@@ -172,6 +172,7 @@ OmpStructureChecker::OmpStructureChecker(SemanticsContext &context)
 void OmpStructureChecker::Enter(const parser::ProgramUnit &) { //
   ClearLabels();
   declareVariantPairs_.clear();
+  warnedNonDeclareTargetDeviceUseSymbols_.clear();
   // A REQUIRES directive with unified_address, unified_shared_memory, or
   // reverse_offload must appear lexically before any device construct or
   // device routine is scoped to a program unit.
@@ -837,6 +838,38 @@ bool OmpStructureChecker::IsNestedInDirective(llvm::omp::Directive directive) {
   return false;
 }
 
+static const WithOmpDeclarative *GetOmpDeclarative(const Symbol &symbol) {
+  const Symbol &ultimate{symbol.GetUltimate()};
+  return common::visit(
+      [&](const auto &details) -> const WithOmpDeclarative * {
+        using TypeD = llvm::remove_cvref_t<decltype(details)>;
+        if constexpr (std::is_base_of_v<WithOmpDeclarative, TypeD>) {
+          return &static_cast<const WithOmpDeclarative &>(details);
+        } else {
+          return nullptr;
+        }
+      },
+      ultimate.details());
+}
+
+static bool IsDeclareTarget(const Symbol &symbol) {
+  const Symbol &ultimate{symbol.GetUltimate()};
+  const WithOmpDeclarative *ompDecl{GetOmpDeclarative(ultimate)};
+  return ultimate.test(Symbol::Flag::OmpDeclareTarget) ||
+      (ompDecl && ompDecl->ompDeclTarget().count() != 0);
+}
+
+static bool IsHostOnlyDeclareTarget(const Symbol &symbol) {
+  const WithOmpDeclarative *ompDecl{GetOmpDeclarative(symbol)};
+  if (!ompDecl) {
+    return false;
+  }
+  if (const auto &deviceType{ompDecl->ompDeclTargetDeviceType()}) {
+    return *deviceType == common::OmpDeviceType::Host;
+  }
+  return false;
+}
+
 bool OmpStructureChecker::InTargetRegion() {
   if (IsNestedInDirective(llvm::omp::Directive::OMPD_target)) {
     // Return true even for device_type(host).
@@ -850,6 +883,84 @@ bool OmpStructureChecker::InTargetRegion() {
     }
   }
   return false;
+}
+
+// Return the enclosing subprogram if it is a declare target routine that can
+// execute on the device. Host-only declare target routines are intentionally
+// ignored.
+const Symbol *OmpStructureChecker::GetEnclosingNonHostDeclareTargetSubprogram(
+    parser::CharBlock source) {
+  const Scope &scope{context_.FindScope(source)};
+  if (scope.IsTopLevel()) {
+    return nullptr;
+  }
+
+  // Track the innermost executable subprogram containing the reference as the
+  // effective routine to diagnose/deduplicate. Continue walking outward because
+  // an internal procedure may not itself be explicitly DECLARE TARGET, but can
+  // be device-reachable through an enclosing non-host DECLARE TARGET routine.
+  const Symbol *effectiveSubprogram{nullptr};
+  for (const Scope *programUnit{&GetProgramUnitContaining(scope)};
+      !programUnit->IsTopLevel(); programUnit = &programUnit->parent()) {
+    const Symbol *symbol{programUnit->symbol()};
+    if (!symbol || !symbol->IsSubprogram()) {
+      continue;
+    }
+
+    const Symbol &ultimate{symbol->GetUltimate()};
+    if (const auto *subprogram{ultimate.detailsIf<SubprogramDetails>()};
+        subprogram && subprogram->isInterface()) {
+      return nullptr;
+    }
+
+    if (!effectiveSubprogram) {
+      effectiveSubprogram = &ultimate;
+    }
+
+    if (!IsDeclareTarget(ultimate)) {
+      continue;
+    }
+
+    if (IsHostOnlyDeclareTarget(ultimate)) {
+      return nullptr;
+    }
+
+    return effectiveSubprogram;
+  }
+
+  return nullptr;
+}
+
+void OmpStructureChecker::WarnIfNonDeclareTargetDeviceUse(
+    const parser::Name &name) {
+  if (!name.symbol || privateClauseDepth_ > 0) {
+    return;
+  }
+
+  const Symbol &symbol{name.symbol->GetUltimate()};
+  if (IsDeclareTarget(symbol) || symbol.test(Symbol::Flag::OmpThreadprivate) ||
+      symbol.test(Symbol::Flag::CompilerCreated) || symbol.IsSubprogram() ||
+      !symbol.has<ObjectEntityDetails>() || IsNamedConstant(symbol) ||
+      IsDummy(symbol) || symbol.owner().kind() != Scope::Kind::Module) {
+    return;
+  }
+
+  const Symbol *declareTargetSubprogram{
+      GetEnclosingNonHostDeclareTargetSubprogram(name.source)};
+  if (!declareTargetSubprogram ||
+      !warnedNonDeclareTargetDeviceUseSymbols_
+          .insert({declareTargetSubprogram, &symbol})
+          .second) {
+    return;
+  }
+
+  context_.Warn(common::UsageWarning::OpenMPUsage, name.source,
+      "Variable '%s' is referenced from an OpenMP DECLARE TARGET procedure but is not marked DECLARE TARGET"_warn_en_US,
+      symbol.name());
+}
+
+void OmpStructureChecker::Enter(const parser::Name &name) {
+  WarnIfNonDeclareTargetDeviceUse(name);
 }
 
 bool OmpStructureChecker::HasRequires(llvm::omp::Clause req) {
@@ -4944,12 +5055,17 @@ void OmpStructureChecker::Enter(const parser::OmpClause::Shared &x) {
 }
 
 void OmpStructureChecker::Enter(const parser::OmpClause::Private &x) {
+  ++privateClauseDepth_;
   SymbolSourceMap symbols;
   GetSymbolsInObjectList(x.v, symbols);
   CheckVarIsNotPartOfAnotherVar(GetContext().clauseSource, x.v, "PRIVATE",
       /*checkSubstrings=*/context_.langOptions().getOpenMPVersion() < 52);
   CheckIntentInPointer(symbols, llvm::omp::Clause::OMPC_private);
   CheckCrayPointee(x.v, "PRIVATE");
+}
+
+void OmpStructureChecker::Leave(const parser::OmpClause::Private &) {
+  --privateClauseDepth_;
 }
 
 void OmpStructureChecker::CheckTypeParamInquiry(const parser::CharBlock &source,
