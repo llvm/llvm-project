@@ -646,8 +646,8 @@ MCRegister SPIRVNonSemanticDebugHandler::getOrEmitOpTypeVoidReg(
 
 MCRegister SPIRVNonSemanticDebugHandler::getOrEmitOpTypeInt32Reg(
     SPIRV::ModuleAnalysisInfo &MAI) {
+  // Width 32, signedness 0 (unsigned).
   if (!CachedOpTypeInt32Reg.isValid())
-    // Width 32, signedness 0 (unsigned).
     CachedOpTypeInt32Reg = MAI.findOrEmitType(
         SPIRV::OpTypeInt, {MCOperand::createImm(32), MCOperand::createImm(0)},
         [this](MCInst &Inst) { emitMCInst(Inst); });
