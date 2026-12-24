@@ -45,6 +45,7 @@
 #include "llvm/Support/Debug.h"
 
 #include <cmath>
+#include <limits>
 #include <set>
 
 using namespace llvm;
@@ -246,6 +247,8 @@ struct NodeT {
   ChainT *CurChain{nullptr};
   // The offset of the node in the current chain.
   mutable uint64_t EstimatedAddr{0};
+  // Byte offset of the node within CurChain (kept up to date on merge).
+  uint64_t ChainOffset{0};
   // Forced successor of the node in the graph.
   NodeT *ForcedSucc{nullptr};
   // Forced predecessor of the node in the graph.
@@ -278,6 +281,75 @@ struct JumpT {
   uint64_t Offset{0};
 };
 
+/// Bottom-up iterative segment tree indexing self-edge jumps crossing any
+/// split offset in [1..NumNodes-1]. Built lazily on chains with many internal
+/// jumps so split-merge delta evaluation avoids O(|SelfEdge|) full scans.
+struct CrossingIndex {
+  size_t Pow2{0};
+  std::vector<uint32_t> Off;
+  std::vector<uint32_t> Entries;
+  bool Built{false};
+
+  void reset() {
+    Built = false;
+    Pow2 = 0;
+    Off.clear();
+    Entries.clear();
+  }
+
+  void build(size_t NumNodes, const std::vector<JumpT *> &SelfJumps) {
+    if (Built)
+      return;
+    Built = true;
+    size_t P = 1;
+    while (P < NumNodes)
+      P <<= 1;
+    Pow2 = P;
+    Off.assign(2 * P + 2, 0);
+    for (const JumpT *J : SelfJumps) {
+      auto [L, R] = std::minmax(J->Source->CurIndex, J->Target->CurIndex);
+      if (L >= R)
+        continue;
+      for (size_t A = L + 1 + P, B = R + 1 + P; A < B; A >>= 1, B >>= 1) {
+        if (A & 1)
+          ++Off[A++];
+        if (B & 1)
+          ++Off[--B];
+      }
+    }
+    uint32_t Total = 0;
+    for (size_t I = 0; I < 2 * P + 1; ++I) {
+      uint32_t C = Off[I];
+      Off[I] = Total;
+      Total += C;
+    }
+    Off[2 * P + 1] = Total;
+    Entries.resize(Total);
+    std::vector<uint32_t> Cur(Off.begin(), Off.begin() + 2 * P + 1);
+    for (uint32_t JIdx = 0; JIdx < SelfJumps.size(); ++JIdx) {
+      const JumpT *J = SelfJumps[JIdx];
+      auto [L, R] = std::minmax(J->Source->CurIndex, J->Target->CurIndex);
+      if (L >= R)
+        continue;
+      for (size_t A = L + 1 + P, B = R + 1 + P; A < B; A >>= 1, B >>= 1) {
+        if (A & 1)
+          Entries[Cur[A++]++] = JIdx;
+        if (B & 1)
+          Entries[Cur[--B]++] = JIdx;
+      }
+    }
+  }
+
+  template <typename F>
+  void forEachCrossing(size_t Offset, const std::vector<JumpT *> &SelfJumps,
+                       F &&Fn) const {
+    for (size_t Pos = Offset + Pow2; Pos > 0; Pos >>= 1) {
+      for (uint32_t I = Off[Pos], E = Off[Pos + 1]; I < E; ++I)
+        Fn(SelfJumps[Entries[I]]);
+    }
+  }
+};
+
 /// A chain (ordered sequence) of nodes in the graph.
 struct ChainT {
   ChainT(const ChainT &) = delete;
@@ -287,7 +359,9 @@ struct ChainT {
 
   explicit ChainT(uint64_t Id, NodeT *Node)
       : Id(Id), ExecutionCount(Node->ExecutionCount), Size(Node->Size),
-        Nodes(1, Node) {}
+        InitiallyHot(Node->ExecutionCount > 0), Nodes(1, Node) {
+    Node->ChainOffset = 0;
+  }
 
   size_t numBlocks() const { return Nodes.size(); }
 
@@ -333,10 +407,14 @@ struct ChainT {
     Size += Other->Size;
     Id = Nodes[0]->Index;
     // Update the node's data.
+    uint64_t ChainOff = 0;
     for (size_t Idx = 0; Idx < Nodes.size(); Idx++) {
       Nodes[Idx]->CurChain = this;
       Nodes[Idx]->CurIndex = Idx;
+      Nodes[Idx]->ChainOffset = ChainOff;
+      ChainOff += Nodes[Idx]->Size;
     }
+    CrossIdx.reset();
   }
 
   void mergeEdges(ChainT *Other);
@@ -346,21 +424,24 @@ struct ChainT {
     Nodes.shrink_to_fit();
     Edges.clear();
     Edges.shrink_to_fit();
+    CrossIdx.reset();
   }
 
   // Unique chain identifier.
   uint64_t Id;
-  // Cached ext-tsp score for the chain.
-  double Score{0};
   // The total execution count of the chain. Since the execution count of
   // a basic block is uint64_t, using doubles here to avoid overflow.
   double ExecutionCount{0};
   // The total size of the chain.
   uint64_t Size{0};
+  // Matches baseline HotChains membership populated before mergeForcedPairs().
+  bool InitiallyHot{false};
   // Nodes of the chain.
   std::vector<NodeT *> Nodes;
   // Adjacent chains and corresponding edges (lists of jumps).
   std::vector<std::pair<ChainT *, ChainEdge *>> Edges;
+  // Lazy segment-tree index of internal jumps crossing split offsets.
+  mutable CrossingIndex CrossIdx;
 };
 
 /// An edge in the graph representing jumps between two chains.
@@ -657,13 +738,10 @@ private:
 
     // Initialize chains.
     AllChains.reserve(NumNodes);
-    HotChains.reserve(NumNodes);
     for (NodeT &Node : AllNodes) {
       // Create a chain.
       AllChains.emplace_back(Node.Index, &Node);
       Node.CurChain = &AllChains.back();
-      if (Node.ExecutionCount > 0)
-        HotChains.push_back(&AllChains.back());
     }
 
     // Initialize chain edges.
@@ -739,64 +817,102 @@ private:
 
   /// Merge pairs of chains while improving the ExtTSP objective.
   void mergeChainPairs() {
-    /// Deterministically compare pairs of chains.
-    auto compareChainPairs = [](const ChainT *A1, const ChainT *B1,
-                                const ChainT *A2, const ChainT *B2) {
-      return std::make_tuple(A1->Id, B1->Id) < std::make_tuple(A2->Id, B2->Id);
+    struct PQItem {
+      double Score;
+      uint64_t PredId;
+      uint64_t SuccId;
+      ChainT *Pred;
+      ChainT *Succ;
+      ChainEdge *Edge;
+      MergeGainT Gain;
+    };
+    auto Cmp = [](const PQItem &L, const PQItem &R) {
+      return std::make_tuple(-L.Score, L.PredId, L.SuccId) <
+             std::make_tuple(-R.Score, R.PredId, R.SuccId);
+    };
+    std::set<PQItem, decltype(Cmp)> Queue(Cmp);
+
+    auto tryEnqueue = [&](ChainT *Pred, ChainT *Succ, ChainEdge *Edge) {
+      // Match baseline HotChains membership: only chains whose initial head
+      // had ExecutionCount > 0 participate as ChainPred.
+      if (!Pred->InitiallyHot)
+        return;
+      // Ignore loop edges and merges exceeding MaxChainSize.
+      if (Edge->isSelfEdge())
+        return;
+      if (Pred->numBlocks() + Succ->numBlocks() >= MaxChainSize)
+        return;
+      const double PredDensity = Pred->density();
+      const double SuccDensity = Succ->density();
+      assert(PredDensity > 0.0 && SuccDensity > 0.0 &&
+             "incorrectly computed chain densities");
+      auto [MinDensity, MaxDensity] = std::minmax(PredDensity, SuccDensity);
+      if (MaxDensity / MinDensity > MaxMergeDensityRatio)
+        return;
+
+      MergeGainT CurGain = getBestMergeGain(Pred, Succ, Edge);
+      if (CurGain.score() <= EPS)
+        return;
+      Queue.insert(PQItem{CurGain.score(), Pred->Id, Succ->Id, Pred, Succ, Edge,
+                          CurGain});
     };
 
-    while (HotChains.size() > 1) {
-      ChainT *BestChainPred = nullptr;
-      ChainT *BestChainSucc = nullptr;
-      MergeGainT BestGain;
-      // Iterate over all pairs of chains.
-      for (ChainT *ChainPred : HotChains) {
-        // Get candidates for merging with the current chain.
-        for (const auto &[ChainSucc, Edge] : ChainPred->Edges) {
-          // Ignore loop edges.
-          if (Edge->isSelfEdge())
-            continue;
-          // Skip the merge if the combined chain violates the maximum specified
-          // size.
-          if (ChainPred->numBlocks() + ChainSucc->numBlocks() >= MaxChainSize)
-            continue;
-          // Don't merge the chains if they have vastly different densities.
-          // Skip the merge if the ratio between the densities exceeds
-          // MaxMergeDensityRatio. Smaller values of the option result in fewer
-          // merges, and hence, more chains.
-          const double ChainPredDensity = ChainPred->density();
-          const double ChainSuccDensity = ChainSucc->density();
-          assert(ChainPredDensity > 0.0 && ChainSuccDensity > 0.0 &&
-                 "incorrectly computed chain densities");
-          auto [MinDensity, MaxDensity] =
-              std::minmax(ChainPredDensity, ChainSuccDensity);
-          const double Ratio = MaxDensity / MinDensity;
-          if (Ratio > MaxMergeDensityRatio)
-            continue;
+    auto erasePair = [&](ChainT *Pred, ChainT *Succ, ChainEdge *Edge) {
+      if (!Edge->hasCachedMergeGain(Pred, Succ))
+        return;
+      MergeGainT G = Edge->getCachedMergeGain(Pred, Succ);
+      if (G.score() <= EPS)
+        return;
+      Queue.erase(PQItem{G.score(), Pred->Id, Succ->Id, Pred, Succ, Edge, G});
+    };
 
-          // Compute the gain of merging the two chains.
-          MergeGainT CurGain = getBestMergeGain(ChainPred, ChainSucc, Edge);
-          if (CurGain.score() <= EPS)
-            continue;
+    for (ChainT &ChainPred : AllChains) {
+      if (ChainPred.Nodes.empty() || !ChainPred.InitiallyHot)
+        continue;
+      for (const auto &[ChainSucc, Edge] : ChainPred.Edges)
+        tryEnqueue(&ChainPred, ChainSucc, Edge);
+    }
 
-          if (BestGain < CurGain ||
-              (std::abs(CurGain.score() - BestGain.score()) < EPS &&
-               compareChainPairs(ChainPred, ChainSucc, BestChainPred,
-                                 BestChainSucc))) {
-            BestGain = CurGain;
-            BestChainPred = ChainPred;
-            BestChainSucc = ChainSucc;
-          }
-        }
+    while (!Queue.empty()) {
+      auto BestIt = Queue.begin();
+      const double TopScore = BestIt->Score;
+      // Preserve exact EPS deterministic (PredId, SuccId) tie-breaking while
+      // skipping every equal-score plateau in O(log Q) via upper_bound.
+      for (auto It = std::next(BestIt);
+           It != Queue.end() && (TopScore - It->Score) < EPS;) {
+        const double CurScore = It->Score;
+        if (CurScore != BestIt->Score &&
+            std::make_tuple(It->PredId, It->SuccId) <
+                std::make_tuple(BestIt->PredId, BestIt->SuccId))
+          BestIt = It;
+        It = Queue.upper_bound(PQItem{CurScore,
+                                      std::numeric_limits<uint64_t>::max(),
+                                      std::numeric_limits<uint64_t>::max(),
+                                      nullptr, nullptr, nullptr, MergeGainT()});
       }
 
-      // Stop merging when there is no improvement.
-      if (BestGain.score() <= EPS)
-        break;
+      ChainT *BestPred = BestIt->Pred;
+      ChainT *BestSucc = BestIt->Succ;
+      MergeGainT BestGain = BestIt->Gain;
 
-      // Merge the best pair of chains.
-      mergeChains(BestChainPred, BestChainSucc, BestGain.mergeOffset(),
+      // Remove outdated pairs incident to either endpoint before IDs/edges
+      // change.
+      for (const auto &[Nbr, Edge] : BestPred->Edges) {
+        erasePair(BestPred, Nbr, Edge);
+        erasePair(Nbr, BestPred, Edge);
+      }
+      for (const auto &[Nbr, Edge] : BestSucc->Edges) {
+        erasePair(BestSucc, Nbr, Edge);
+        erasePair(Nbr, BestSucc, Edge);
+      }
+
+      mergeChains(BestPred, BestSucc, BestGain.mergeOffset(),
                   BestGain.mergeType());
+
+      for (const auto &[Nbr, Edge] : BestPred->Edges) {
+        tryEnqueue(BestPred, Nbr, Edge);
+        tryEnqueue(Nbr, BestPred, Edge);
+      }
     }
   }
 
@@ -822,26 +938,6 @@ private:
     }
   }
 
-  /// Compute the Ext-TSP score for a given node order and a list of jumps.
-  double extTSPScore(const MergedNodesT &Nodes,
-                     const MergedJumpsT &Jumps) const {
-    uint64_t CurAddr = 0;
-    Nodes.forEach([&](const NodeT *Node) {
-      Node->EstimatedAddr = CurAddr;
-      CurAddr += Node->Size;
-    });
-
-    double Score = 0;
-    Jumps.forEach([&](const JumpT *Jump) {
-      const NodeT *SrcBlock = Jump->Source;
-      const NodeT *DstBlock = Jump->Target;
-      Score += ::extTSPScore(SrcBlock->EstimatedAddr, SrcBlock->Size,
-                             DstBlock->EstimatedAddr, Jump->ExecutionCount,
-                             Jump->IsConditional);
-    });
-    return Score;
-  }
-
   /// Compute the gain of merging two chains.
   ///
   /// The function considers all possible ways of merging two chains and
@@ -854,9 +950,7 @@ private:
       return Edge->getCachedMergeGain(ChainPred, ChainSucc);
 
     assert(!Edge->jumps().empty() && "trying to merge chains w/o jumps");
-    // Precompute jumps between ChainPred and ChainSucc.
     ChainEdge *EdgePP = ChainPred->getEdge(ChainPred);
-    MergedJumpsT Jumps(&Edge->jumps(), EdgePP ? &EdgePP->jumps() : nullptr);
 
     // This object holds the best chosen gain of merging two chains.
     MergeGainT Gain = MergeGainT();
@@ -864,7 +958,7 @@ private:
     /// Given a merge offset and a list of merge types, try to merge two chains
     /// and update Gain with a better alternative.
     auto tryChainMerging = [&](size_t Offset,
-                               const std::vector<MergeTypeT> &MergeTypes) {
+                               std::initializer_list<MergeTypeT> MergeTypes) {
       // Skip merging corresponding to concatenation w/o splitting.
       if (Offset == 0 || Offset == ChainPred->Nodes.size())
         return;
@@ -874,15 +968,28 @@ private:
         return;
       // Apply the merge, compute the corresponding gain, and update the best
       // value, if the merge is beneficial.
-      for (const MergeTypeT &MergeType : MergeTypes) {
-        Gain.updateIfLessThan(
-            computeMergeGain(ChainPred, ChainSucc, Jumps, Offset, MergeType));
+      for (MergeTypeT MergeType : MergeTypes) {
+        Gain.updateIfLessThan(computeMergeGain(ChainPred, ChainSucc, Edge,
+                                               EdgePP, Offset, MergeType));
       }
     };
 
-    // Try to concatenate two chains w/o splitting.
-    Gain.updateIfLessThan(
-        computeMergeGain(ChainPred, ChainSucc, Jumps, 0, MergeTypeT::X_Y));
+    // Try to concatenate X_Y without splitting: intra-X and intra-Y distances
+    // are unchanged, so only jumps on Edge(X, Y) contribute to the gain.
+    if (!ChainSucc->isEntry()) {
+      double Score = 0.0;
+      for (JumpT *Jump : Edge->jumps()) {
+        uint64_t SrcAddr = Jump->Source->CurChain == ChainPred
+                               ? Jump->Source->ChainOffset
+                               : ChainPred->Size + Jump->Source->ChainOffset;
+        uint64_t DstAddr = Jump->Target->CurChain == ChainPred
+                               ? Jump->Target->ChainOffset
+                               : ChainPred->Size + Jump->Target->ChainOffset;
+        Score += ::extTSPScore(SrcAddr, Jump->Source->Size, DstAddr,
+                               Jump->ExecutionCount, Jump->IsConditional);
+      }
+      Gain.updateIfLessThan(MergeGainT(Score, 0, MergeTypeT::X_Y));
+    }
 
     // Attach (a part of) ChainPred before the first node of ChainSucc.
     for (JumpT *Jump : ChainSucc->Nodes.front()->InJumps) {
@@ -925,28 +1032,83 @@ private:
   }
 
   /// Compute the score gain of merging two chains, respecting a given
-  /// merge 'type' and 'offset'.
+  /// merge 'type' and 'offset', in O(|Edge| + crossing(Offset)) time.
   ///
   /// The two chains are not modified in the method.
   MergeGainT computeMergeGain(const ChainT *ChainPred, const ChainT *ChainSucc,
-                              const MergedJumpsT &Jumps, size_t MergeOffset,
-                              MergeTypeT MergeType) const {
-    MergedNodesT MergedNodes =
-        mergeNodes(ChainPred->Nodes, ChainSucc->Nodes, MergeOffset, MergeType);
-
-    // Do not allow a merge that does not preserve the original entry point.
+                              const ChainEdge *Edge, const ChainEdge *EdgePP,
+                              size_t MergeOffset, MergeTypeT MergeType) const {
+    const bool FirstInX1 = (MergeType == MergeTypeT::X1_Y_X2);
+    const bool FirstInY = (MergeType == MergeTypeT::Y_X2_X1);
+    const bool FirstInX2 = (MergeType == MergeTypeT::X2_X1_Y);
     if ((ChainPred->isEntry() || ChainSucc->isEntry()) &&
-        !MergedNodes.getFirstNode()->isEntry())
+        ((FirstInX1 && !ChainPred->isEntry()) ||
+         (FirstInY && !ChainSucc->isEntry()) || FirstInX2))
       return MergeGainT();
 
-    // The gain for the new chain.
-    double NewScore = extTSPScore(MergedNodes, Jumps);
-    double CurScore = ChainPred->Score;
-    return MergeGainT(NewScore - CurScore, MergeOffset, MergeType);
+    const uint64_t SplitAddr = ChainPred->Nodes[MergeOffset]->ChainOffset;
+    const uint64_t X1Size = SplitAddr;
+    const uint64_t X2Size = ChainPred->Size - SplitAddr;
+    const uint64_t YSize = ChainSucc->Size;
+    auto addrOf = [&](const NodeT *Node) -> uint64_t {
+      const bool InY = (Node->CurChain == ChainSucc);
+      if (MergeType == MergeTypeT::X1_Y_X2) {
+        if (InY)
+          return X1Size + Node->ChainOffset;
+        return Node->CurIndex < MergeOffset ? Node->ChainOffset
+                                            : YSize + Node->ChainOffset;
+      }
+      if (MergeType == MergeTypeT::Y_X2_X1) {
+        if (InY)
+          return Node->ChainOffset;
+        return Node->CurIndex < MergeOffset
+                   ? YSize + X2Size + Node->ChainOffset
+                   : YSize + (Node->ChainOffset - SplitAddr);
+      }
+      // MergeTypeT::X2_X1_Y
+      if (InY)
+        return X2Size + X1Size + Node->ChainOffset;
+      return Node->CurIndex < MergeOffset ? X2Size + Node->ChainOffset
+                                          : Node->ChainOffset - SplitAddr;
+    };
+
+    // Intra-X1, intra-X2, and intra-Y block distances are invariant under all
+    // three split layouts, so only jumps in Edge and internal ChainPred jumps
+    // crossing MergeOffset contribute to the gain delta.
+    double Delta = 0.0;
+    for (JumpT *Jump : Edge->jumps()) {
+      Delta += ::extTSPScore(addrOf(Jump->Source), Jump->Source->Size,
+                             addrOf(Jump->Target), Jump->ExecutionCount,
+                             Jump->IsConditional);
+    }
+    if (EdgePP != nullptr) {
+      const auto &SelfJumps = EdgePP->jumps();
+      auto addDelta = [&](const JumpT *Jump) {
+        Delta += ::extTSPScore(addrOf(Jump->Source), Jump->Source->Size,
+                               addrOf(Jump->Target), Jump->ExecutionCount,
+                               Jump->IsConditional) -
+                 ::extTSPScore(Jump->Source->ChainOffset, Jump->Source->Size,
+                               Jump->Target->ChainOffset, Jump->ExecutionCount,
+                               Jump->IsConditional);
+      };
+      if (SelfJumps.size() <= 32) {
+        for (const JumpT *Jump : SelfJumps) {
+          if ((Jump->Source->CurIndex < MergeOffset) ==
+              (Jump->Target->CurIndex < MergeOffset))
+            continue;
+          addDelta(Jump);
+        }
+      } else {
+        ChainPred->CrossIdx.build(ChainPred->Nodes.size(), SelfJumps);
+        ChainPred->CrossIdx.forEachCrossing(MergeOffset, SelfJumps, addDelta);
+      }
+    }
+
+    return MergeGainT(Delta, MergeOffset, MergeType);
   }
 
-  /// Merge chain From into chain Into, update the list of active chains,
-  /// adjacency information, and the corresponding cached values.
+  /// Merge chain From into chain Into, update adjacency information, and
+  /// invalidate affected edge caches.
   void mergeChains(ChainT *Into, ChainT *From, size_t MergeOffset,
                    MergeTypeT MergeType) {
     assert(Into != From && "a chain cannot be merged with itself");
@@ -959,17 +1121,6 @@ private:
     // Merge the edges.
     Into->mergeEdges(From);
     From->clear();
-
-    // Update cached ext-tsp score for the new chain.
-    ChainEdge *SelfEdge = Into->getEdge(Into);
-    if (SelfEdge != nullptr) {
-      MergedNodes = MergedNodesT(Into->Nodes.begin(), Into->Nodes.end());
-      MergedJumpsT MergedJumps(&SelfEdge->jumps());
-      Into->Score = extTSPScore(MergedNodes, MergedJumps);
-    }
-
-    // Remove the chain from the list of active chains.
-    llvm::erase(HotChains, From);
 
     // Invalidate caches.
     for (auto EdgeIt : Into->Edges)
@@ -1028,8 +1179,6 @@ private:
   /// All edges between the chains.
   std::vector<ChainEdge> AllEdges;
 
-  /// Active chains. The vector gets updated at runtime when chains are merged.
-  std::vector<ChainT *> HotChains;
 };
 
 /// The implementation of the Cache-Directed Sort (CDSort) algorithm for
