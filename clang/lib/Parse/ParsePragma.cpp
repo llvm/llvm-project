@@ -386,6 +386,12 @@ struct PragmaMaxTokensTotalHandler : public PragmaHandler {
                     Token &FirstToken) override;
 };
 
+struct PragmaEnumHandler : public PragmaHandler {
+  explicit PragmaEnumHandler() : PragmaHandler("enum") {}
+  void HandlePragma(Preprocessor &PP, PragmaIntroducer Introducer,
+                    Token &FirstToken) override;
+};
+
 struct PragmaExportHandler : public PragmaHandler {
   explicit PragmaExportHandler() : PragmaHandler("export") {}
   void HandlePragma(Preprocessor &PP, PragmaIntroducer Introducer,
@@ -557,6 +563,8 @@ void Parser::initializePragmaHandlers() {
   PP.AddPragmaHandler("clang", MaxTokensTotalPragmaHandler.get());
 
   if (getLangOpts().ZOSExt) {
+    EnumHandler = std::make_unique<PragmaEnumHandler>();
+    PP.AddPragmaHandler(EnumHandler.get());
     ExportHandler = std::make_unique<PragmaExportHandler>();
     PP.AddPragmaHandler(ExportHandler.get());
   }
@@ -697,6 +705,8 @@ void Parser::resetPragmaHandlers() {
   MaxTokensTotalPragmaHandler.reset();
 
   if (getLangOpts().ZOSExt) {
+    PP.RemovePragmaHandler(EnumHandler.get());
+    EnumHandler.reset();
     PP.RemovePragmaHandler(ExportHandler.get());
     ExportHandler.reset();
   }
@@ -1466,6 +1476,13 @@ void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
     }
   } while (Tok.isNot(tok::eof));
   return;
+}
+
+void Parser::HandlePragmaEnum() {
+  assert(Tok.is(tok::annot_pragma_enum));
+  auto *Info = static_cast<Sema::PragmaEnumInfo *>(Tok.getAnnotationValue());
+  SourceLocation PragmaLoc = ConsumeAnnotationToken();
+  Actions.ActOnPragmaEnum(PragmaLoc, Info->Action, Info->Small);
 }
 
 void Parser::HandlePragmaExport() {
@@ -4209,6 +4226,80 @@ static void zOSPragmaHandlerHelper(Preprocessor &PP, Token &Tok,
                                                   TokenVector.size());
   AnnotTok.setAnnotationValue(Value);
   PP.EnterToken(AnnotTok, /*IsReinject*/ false);
+}
+
+/// #pragma enum(small)
+/// #pragma enum(pop)
+void PragmaEnumHandler::HandlePragma(Preprocessor &PP,
+                                     PragmaIntroducer Introducer, Token &Tok) {
+  SourceLocation EnumLoc = Tok.getLocation();
+  PP.Lex(Tok);
+  if (Tok.isNot(tok::l_paren)) {
+    PP.Diag(EnumLoc, diag::warn_pragma_expected_lparen) << "enum";
+    return;
+  }
+  PP.Lex(Tok);
+
+  // Save the argument location: parseSimpleIntegerLiteral() consumes the
+  // numeric token, so Tok no longer points at the argument afterwards.
+  SourceLocation ArgLoc = Tok.getLocation();
+
+  Sema::PragmaMsStackAction Action = Sema::PSK_Reset;
+  bool Value = false;
+  // 'int' is lexed as a keyword, not an identifier.
+  if (Tok.isOneOf(tok::identifier, tok::kw_int)) {
+    // The keywords are case insensitive.
+    StringRef Name = Tok.getIdentifierInfo()->getName();
+    if (Name.equals_insensitive("small")) {
+      Action = Sema::PSK_Push_Set;
+      Value = true;
+    } else if (Name.equals_insensitive("pop") ||
+               Name.equals_insensitive("reset")) {
+      Action = Sema::PSK_Pop;
+    } else if (Name.equals_insensitive("int") ||
+               Name.equals_insensitive("intlong")) {
+      PP.Diag(ArgLoc, diag::err_pragma_enum_unsupported_argument) << Name;
+      return;
+    }
+  } else if (Tok.is(tok::numeric_constant)) {
+    uint64_t SizeVal = 0;
+    if (PP.parseSimpleIntegerLiteral(Tok, SizeVal) &&
+        (SizeVal == 1 || SizeVal == 2 || SizeVal == 4 || SizeVal == 8)) {
+      PP.Diag(ArgLoc, diag::err_pragma_enum_unsupported_argument)
+          << llvm::utostr(SizeVal);
+      return;
+    }
+  }
+
+  if (Action == Sema::PSK_Reset) {
+    PP.Diag(ArgLoc, diag::warn_pragma_invalid_action) << "enum";
+    return;
+  }
+
+  PP.Lex(Tok);
+  if (Tok.isNot(tok::r_paren)) {
+    PP.Diag(EnumLoc, diag::warn_pragma_expected_rparen) << "enum";
+    return;
+  }
+
+  SourceLocation EndLoc = Tok.getLocation();
+  PP.Lex(Tok);
+  if (Tok.isNot(tok::eod)) {
+    PP.Diag(Tok.getLocation(), diag::warn_pragma_extra_tokens_at_eol) << "enum";
+    return;
+  }
+
+  auto *Info = PP.getPreprocessorAllocator().Allocate<Sema::PragmaEnumInfo>(1);
+  Info->Action = Action;
+  Info->Small = Value;
+
+  Token AnnotTok;
+  AnnotTok.startToken();
+  AnnotTok.setKind(tok::annot_pragma_enum);
+  AnnotTok.setLocation(EnumLoc);
+  AnnotTok.setAnnotationEndLoc(EndLoc);
+  AnnotTok.setAnnotationValue(static_cast<void *>(Info));
+  PP.EnterToken(AnnotTok, /*IsReinject=*/false);
 }
 
 /// Handle #pragma export.

@@ -21388,7 +21388,7 @@ void Sema::ActOnEnumBody(SourceLocation EnumLoc, SourceRange BraceRange,
   bool Packed = Enum->hasAttr<PackedAttr>();
   // -fshort-enums is the equivalent to specifying the packed attribute on all
   // enum definitions.
-  if (LangOpts.ShortEnums)
+  if (LangOpts.ShortEnums || EnumStack.CurrentValue)
     Packed = true;
 
   // If the enum already has a type because it is fixed or dictated by the

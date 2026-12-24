@@ -1172,6 +1172,8 @@ def warn_pragma_expected_action_or_r_paren : Warning<
 def warn_pragma_invalid_action : Warning<
   "unknown action for '#pragma %0' - ignored">,
   InGroup<IgnoredPragmas>;
+def err_pragma_enum_unsupported_argument : Error<
+  "'#pragma enum(%0)' is not supported">;
 def warn_pragma_pack_malformed : Warning<
   "expected integer or identifier in '#pragma pack' - ignored">,
   InGroup<IgnoredPragmas>;

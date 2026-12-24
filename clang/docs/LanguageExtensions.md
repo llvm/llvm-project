@@ -1143,6 +1143,44 @@ generated saying the pragma didn't resolve to a declaration. For example:
 int func(double) { return 0; } // warning: failed to resolve '#pragma export' to a declaration
 ```
 
+### #pragma enum
+
+Clang supports the enum pragma, which controls the size of enumeration types
+defined after it. The syntax for the pragma is:
+
+```c++
+#pragma enum(small)
+#pragma enum(pop)
+#pragma enum(reset)
+```
+
+`#pragma enum(small)` causes enumerations defined after the pragma to use the
+smallest integer type that can represent all of their enumerator values,
+instead of `int`. The effect is the same as compiling with `-fshort-enums`,
+applied only to the enumerations that follow the pragma. For example:
+
+```c++
+enum E1 { A = 1 };         // sizeof(enum E1) == 4
+#pragma enum(small)
+enum E2 { B = 1 };         // sizeof(enum E2) == 1
+enum E3 { C = 256 };       // sizeof(enum E3) == 2
+#pragma enum(pop)
+enum E4 { D = 1 };         // sizeof(enum E4) == 4
+```
+
+Each `#pragma enum(small)` saves that setting on a stack, and
+`#pragma enum(pop)` restores the most recently saved setting. `reset` is a
+synonym for `pop`. The stack starts out holding the setting given on the
+command line, so a `pop` returns to the `-fshort-enums` state of the
+compilation. Popping an empty stack produces a warning. The pragma may appear
+at file scope, inside a function, or inside a struct or class.
+
+The pragma is only recognized when `-fzos-extensions` is
+enabled, and is provided for compatibility with the z/OS system headers.
+The `int`, `intlong` and numeric-size forms of the pragma are not supported
+and are diagnosed with an error, so that the size of an enumeration is never
+silently changed.
+
 ## Overflow behavior types
 
 Clang provides an extension that allows developers to annotate integer types

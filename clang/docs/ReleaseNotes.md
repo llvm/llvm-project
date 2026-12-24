@@ -1967,6 +1967,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 #### SystemZ Support
 
+- Add support for `#pragma enum` on z/OS.  This pragma is used by the z/OS
+  system headers to ensure enums defined in the headers have the same
+  size when `-f[no-]short-enums` is used.  Only the
+  `enum(small|pop|reset)` forms of the pragma are supported.
+
 ### DWARF Support in Clang
 
 ### Floating Point Support in Clang
