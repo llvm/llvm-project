@@ -258,21 +258,21 @@ define i32 @pr232101(i16 %x, i32 %n) nounwind {
 ; X64-NEXT:    movq %rsp, %rbp
 ; X64-NEXT:    subq $16, %rsp
 ; X64-NEXT:    movw %di, -2(%rbp)
-; X64-NEXT:    movl %esi, %eax
-; X64-NEXT:    xorl %ecx, %ecx
+; X64-NEXT:    movl %esi, %esi
+; X64-NEXT:    xorl %eax, %eax
 ; X64-NEXT:    .p2align 4
 ; X64-NEXT:  .LBB4_1: # %loop
 ; X64-NEXT:    # =>This Inner Loop Header: Depth=1
-; X64-NEXT:    cmpl $2147483645, %ecx # imm = 0x7FFFFFFD
+; X64-NEXT:    cmpl $2147483645, %eax # imm = 0x7FFFFFFD
 ; X64-NEXT:    je .LBB4_7
 ; X64-NEXT:  # %bb.2: # %body
 ; X64-NEXT:    # in Loop: Header=BB4_1 Depth=1
-; X64-NEXT:    cmpb $20, -2(%rbp,%rcx)
+; X64-NEXT:    cmpb $20, -2(%rbp,%rax)
 ; X64-NEXT:    jb .LBB4_3
 ; X64-NEXT:  # %bb.4: # %latch
 ; X64-NEXT:    # in Loop: Header=BB4_1 Depth=1
-; X64-NEXT:    incq %rcx
-; X64-NEXT:    cmpl %ecx, %eax
+; X64-NEXT:    incq %rax
+; X64-NEXT:    cmpl %eax, %esi
 ; X64-NEXT:    jne .LBB4_1
 ; X64-NEXT:  # %bb.5:
 ; X64-NEXT:    xorl %eax, %eax

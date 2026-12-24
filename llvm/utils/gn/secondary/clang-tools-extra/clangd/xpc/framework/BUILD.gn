@@ -96,6 +96,7 @@ foreach(target, symlinks) {
     output = "$root_out_dir/lib/ClangdXPC.framework/$target"
   }
 }
+
 symlink_or_copy("clangdxpc_symlink_Versions_Current") {
   source = "A"
   output = "$root_out_dir/lib/ClangdXPC.framework/Versions/Current"
