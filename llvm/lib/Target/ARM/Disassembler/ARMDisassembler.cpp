@@ -2969,6 +2969,11 @@ static DecodeStatus DecodeTBLInstruction(MCInst &Inst, unsigned Insn,
   unsigned Rm = fieldFromInstruction(Insn, 0, 4);
   Rm |= fieldFromInstruction(Insn, 5, 1) << 4;
   unsigned op = fieldFromInstruction(Insn, 6, 1);
+  unsigned NumRegs = fieldFromInstruction(Insn, 8, 2) + 1;
+
+  // The printer expands three- and four-register lists from Rn.
+  if (Rn + NumRegs > 32)
+    return MCDisassembler::Fail;
 
   if (!Check(S, DecodeDPRRegisterClass(Inst, Rd, Address, Decoder)))
     return MCDisassembler::Fail;
