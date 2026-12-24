@@ -1427,13 +1427,17 @@ def DUNDER_ISOC99_SSCANF : RuntimeLibcall<Int, [Ptr, Ptr, Ellip]> {
 }
 
 def DUNDER_STRDUP : RuntimeLibcall<Ptr, [Ptr]> {
-  let FnAttrs = [NoFree, NoUnwind, WillReturn];
+  let FnAttrs = [NoFree, NoUnwind, WillReturn, AllocFamilyAttr<"malloc">,
+                 AllocKindAttr<"AllocFnKind::Alloc">];
+  let Memory = InaccessibleOrArgMemOrErrnoWrite;
   let RetAttrs = [NoAlias];
   let ParamAttrs = [[CapturesNone, ReadOnly]];
 }
 
 def DUNDER_STRNDUP : RuntimeLibcall<Ptr, [Ptr, SizeT]> {
-  let FnAttrs = [NoFree, NoUnwind, WillReturn];
+  let FnAttrs = [NoFree, NoUnwind, WillReturn, AllocFamilyAttr<"malloc">,
+                 AllocKindAttr<"AllocFnKind::Alloc">];
+  let Memory = InaccessibleOrArgMemOrErrnoWrite;
   let RetAttrs = [NoAlias];
   let ParamAttrs = [[CapturesNone, ReadOnly], [NoUndef]];
 }
@@ -2226,7 +2230,8 @@ def STRCSPN : RuntimeLibcall<SizeT, [Ptr, Ptr]> {
 }
 
 def STRDUP : RuntimeLibcall<Ptr, [Ptr]> {
-  let FnAttrs = [NoFree, NoUnwind, WillReturn, AllocFamilyAttr<"malloc">];
+  let FnAttrs = [NoFree, NoUnwind, WillReturn, AllocFamilyAttr<"malloc">,
+                 AllocKindAttr<"AllocFnKind::Alloc">];
   let Memory = InaccessibleOrArgMemOrErrnoWrite;
   let RetAttrs = [NoAlias];
   let ParamAttrs = [[CapturesNone, ReadOnly]];
@@ -2287,7 +2292,8 @@ def STRNCPY_CHK : RuntimeLibcall<Ptr, [Ptr, Ptr, SizeT, SizeT]> {
 }
 
 def STRNDUP : RuntimeLibcall<Ptr, [Ptr, SizeT]> {
-  let FnAttrs = [NoFree, NoUnwind, WillReturn, AllocFamilyAttr<"malloc">];
+  let FnAttrs = [NoFree, NoUnwind, WillReturn, AllocFamilyAttr<"malloc">,
+                 AllocKindAttr<"AllocFnKind::Alloc">];
   let Memory = InaccessibleOrArgMemOrErrnoWrite;
   let RetAttrs = [NoAlias];
   let ParamAttrs = [[CapturesNone, ReadOnly], [NoUndef]];
