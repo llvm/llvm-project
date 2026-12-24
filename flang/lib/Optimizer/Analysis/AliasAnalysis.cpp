@@ -2213,12 +2213,18 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
             if (!instantiationPoint)
               instantiationPoint = op;
 
-            if (op.getDummyScope()) {
+            if (mlir::Value dummyScope = op.getDummyScope()) {
               // Do not track past DeclareOp that has the dummy_scope
               // operand. This DeclareOp is known to represent
               // a dummy argument for some runtime instantiation
-              // of a procedure.
-              type = SourceKind::Argument;
+              // of a procedure. If the scope is not a fir.dummy_scope op
+              // (e.g. a block argument), treat the source conservatively
+              // as Unknown.
+              if (mlir::isa_and_nonnull<fir::DummyScopeOp>(
+                      dummyScope.getDefiningOp()))
+                type = SourceKind::Argument;
+              else
+                type = SourceKind::Unknown;
               breakFromLoop = true;
               return;
             }
@@ -2501,13 +2507,17 @@ fir::AliasAnalysis::getDeclarationScope(mlir::Operation *declareOp) {
   assert(declareOp && "expected a non-null declare op");
   // The explicit scope identifies the procedure instance owning the
   // declaration independently of where the declaration is located, so it
-  // stays correct after inlining and code motion. A declaration without one
-  // has an unknown owner: callers must treat it conservatively.
+  // stays correct after inlining and code motion. A declaration without one,
+  // or whose scope is not a fir.dummy_scope op (e.g. a block argument), has
+  // an unknown owner: callers must treat it conservatively.
+  mlir::Value scope;
   if (auto hlfirDeclareOp = mlir::dyn_cast<hlfir::DeclareOp>(declareOp))
-    return hlfirDeclareOp.getExplicitScope();
-  if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
-    return firDeclareOp.getExplicitScope();
-  return {};
+    scope = hlfirDeclareOp.getExplicitScope();
+  else if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
+    scope = firDeclareOp.getExplicitScope();
+  if (scope && !mlir::isa_and_nonnull<fir::DummyScopeOp>(scope.getDefiningOp()))
+    return {};
+  return scope;
 }
 
 fir::AliasAnalysis::Source fir::AliasAnalysis::buildSourceAtDeclare(

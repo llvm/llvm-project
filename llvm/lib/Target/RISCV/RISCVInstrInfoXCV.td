@@ -46,12 +46,13 @@ def CV_HI5: SDNodeXForm<imm, [{
                                    N->getValueType(0));
 }]>;
 
-def powerOf2Minus1 : ImmLeaf<XLenVT, [{ return isPowerOf2_32(Imm+1); }]>;
 def trailing1sPlus1 : SDNodeXForm<imm, [{
   return CurDAG->getTargetConstant(
                           llvm::countr_one(N->getZExtValue()) + 1,
                           SDLoc(N), N->getValueType(0));
 }]>;
+def powerOf2Minus1 : ImmLeaf<XLenVT, [{ return isPowerOf2_32(Imm+1); }],
+                             trailing1sPlus1>;
 
 //===----------------------------------------------------------------------===//
 // Instruction Class Templates
@@ -779,7 +780,7 @@ multiclass PatCoreVAluGprImm<Intrinsic intr> {
   def : PatGprGpr<intr, !cast<RVInst>("CV_" # NAME # "R")>;
   def : Pat<(intr (XLenVT GPR:$rs1), powerOf2Minus1:$upperBound),
             (!cast<RVInst>("CV_" # NAME) GPR:$rs1,
-            (trailing1sPlus1 imm:$upperBound))>;
+            powerOf2Minus1:$upperBound)>;
 }
 
 multiclass PatCoreVAluGprGprImm<Intrinsic intr> {

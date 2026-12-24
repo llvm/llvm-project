@@ -8,8 +8,8 @@
 
 #include "exhaustive_test.h"
 #include "src/__support/FPUtil/FPBits.h"
-#include "src/__support/FPUtil/Hypot.h"
 #include "src/__support/FPUtil/bfloat16.h"
+#include "src/__support/FPUtil/hypot.h"
 #include "src/math/hypotbf16.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "utils/MPFRWrapper/MPFRUtils.h"

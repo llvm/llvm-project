@@ -42,7 +42,7 @@ define void @stxvl2(<8 x i16> %a, ptr %b, i64 %c) {
 ; FUTURE-NEXT:    blr
 entry:
   %cconv =  trunc i64 %c to i32
-  tail call void @llvm.vp.store.v8i16.p0(<8 x i16> %a, ptr %b, <8 x i1> splat (i1 true), i32 %cconv)
+  tail call void @llvm.vp.store.v8i16.p0(<8 x i16> %a, ptr align 2 %b, <8 x i1> splat (i1 true), i32 %cconv)
   ret void
 }
 
@@ -61,7 +61,7 @@ define void @stxvl4(<4 x i32> %a, ptr %b, i64 %c) {
 ; FUTURE-NEXT:    blr
 entry:
   %cconv =  trunc i64 %c to i32
-  tail call void @llvm.vp.store.v4i32.p0(<4 x i32> %a, ptr %b, <4 x i1> splat (i1 true), i32 %cconv)
+  tail call void @llvm.vp.store.v4i32.p0(<4 x i32> %a, ptr align 4 %b, <4 x i1> splat (i1 true), i32 %cconv)
   ret void
 }
 
@@ -80,7 +80,7 @@ define void @stxvl8(<2 x i64> %a, ptr %b, i64 %c) {
 ; FUTURE-NEXT:    blr
 entry:
   %cconv =  trunc i64 %c to i32
-  tail call void @llvm.vp.store.v2i64.p0(<2 x i64> %a, ptr %b, <2 x i1> splat (i1 true), i32 %cconv)
+  tail call void @llvm.vp.store.v2i64.p0(<2 x i64> %a, ptr align 8 %b, <2 x i1> splat (i1 true), i32 %cconv)
   ret void
 }
 
@@ -117,7 +117,7 @@ define <8 x i16> @lxvl2(ptr %a, i64 %b) {
 ; FUTURE-NEXT:    blr
 entry:
   %bconv =  trunc i64 %b to i32
-  %0 = tail call <8 x i16> @llvm.vp.load.v8i16.p0(ptr %a, <8 x i1> splat (i1 true), i32 %bconv)
+  %0 = tail call <8 x i16> @llvm.vp.load.v8i16.p0(ptr align 2 %a, <8 x i1> splat (i1 true), i32 %bconv)
   ret <8 x i16> %0
 }
 
@@ -136,7 +136,7 @@ define <4 x i32> @lxvl4(ptr %a, i64 %b) {
 ; FUTURE-NEXT:    blr
 entry:
   %bconv =  trunc i64 %b to i32
-  %0 = tail call <4 x i32> @llvm.vp.load.v4i32.p0(ptr %a, <4 x i1> splat (i1 true), i32 %bconv)
+  %0 = tail call <4 x i32> @llvm.vp.load.v4i32.p0(ptr align 4 %a, <4 x i1> splat (i1 true), i32 %bconv)
   ret <4 x i32> %0
 }
 
@@ -155,6 +155,6 @@ define <2 x i64> @lxvl8(ptr %a, i64 %b) {
 ; FUTURE-NEXT:    blr
 entry:
   %bconv =  trunc i64 %b to i32
-  %0 = tail call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %a, <2 x i1> splat (i1 true), i32 %bconv)
+  %0 = tail call <2 x i64> @llvm.vp.load.v2i64.p0(ptr align 8 %a, <2 x i1> splat (i1 true), i32 %bconv)
   ret <2 x i64> %0
 }

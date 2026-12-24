@@ -35,7 +35,6 @@
 #include "llvm/Support/TypeSize.h"
 #include <array>
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -176,6 +175,12 @@ public:
   /// Returns true if MI is an instruction we are unable to reason about
   /// (like a call or something with unmodeled side effects).
   virtual bool isGlobalMemoryObject(const MachineInstr *MI) const;
+
+  /// Returns true if \p MI can occur within a terminator sequence. This is used
+  /// to inform how stack protector checks are inserted on function return.
+  virtual bool canOccurInTerminatorSequence(const MachineInstr &MI) const {
+    return false;
+  }
 
   /// Return true if the instruction is trivially rematerializable, meaning it
   /// has no side effects and requires no operands that aren't always available.

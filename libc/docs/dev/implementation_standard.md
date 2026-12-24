@@ -71,7 +71,7 @@ optional fourth argument that names the C alias, is in
     LLVM_LIBC_FUNCTION_IMPL(type, name, arglist)
 #define LLVM_LIBC_FUNCTION_IMPL(type, name, arglist)
     LLVM_LIBC_FUNCTION_ATTR decltype(LIBC_NAMESPACE::name)
-        __##name##_impl__ __asm__(#name);
+        __##name##_impl__ asm(#name);
     decltype(LIBC_NAMESPACE::name) name [[gnu::alias(#name)]];
     type __##name##_impl__ arglist
 ```

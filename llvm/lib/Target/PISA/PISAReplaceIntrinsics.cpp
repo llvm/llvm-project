@@ -38,11 +38,10 @@ using namespace llvm;
 
 namespace {
 
-class PISAReplaceIntrinsics : public MachineFunctionPass {
-
+class PISAReplaceIntrinsicsLegacy : public MachineFunctionPass {
 public:
   static char ID;
-  PISAReplaceIntrinsics() : MachineFunctionPass(ID) {}
+  PISAReplaceIntrinsicsLegacy() : MachineFunctionPass(ID) {}
   StringRef getPassName() const override { return DEBUG_NAME; }
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
@@ -50,18 +49,16 @@ public:
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
-
-private:
-  const PISAInstrInfo *TII = nullptr;
 };
 
 } // namespace
 
-char PISAReplaceIntrinsics::ID = 0;
-INITIALIZE_PASS(PISAReplaceIntrinsics, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISAReplaceIntrinsicsLegacy::ID = 0;
+INITIALIZE_PASS(PISAReplaceIntrinsicsLegacy, DEBUG_TYPE, DEBUG_NAME, false,
+                false)
 
-bool PISAReplaceIntrinsics::runOnMachineFunction(MachineFunction &MF) {
-  TII = MF.getSubtarget<PISASubtarget>().getInstrInfo();
+static bool replaceIntrinsics(MachineFunction &MF) {
+  const PISAInstrInfo *TII = MF.getSubtarget<PISASubtarget>().getInstrInfo();
   bool Changed = false;
 
   SmallVector<MachineInstr *, 8> Delete;
@@ -99,6 +96,21 @@ bool PISAReplaceIntrinsics::runOnMachineFunction(MachineFunction &MF) {
   return Changed;
 }
 
-FunctionPass *llvm::createPISAReplaceIntrinsicsPass() {
-  return new PISAReplaceIntrinsics();
+bool PISAReplaceIntrinsicsLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return replaceIntrinsics(MF);
+}
+
+FunctionPass *llvm::createPISAReplaceIntrinsicsLegacyPass() {
+  return new PISAReplaceIntrinsicsLegacy();
+}
+
+PreservedAnalyses
+PISAReplaceIntrinsicsPass::run(MachineFunction &MF,
+                               MachineFunctionAnalysisManager &) {
+  if (!replaceIntrinsics(MF))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

@@ -234,21 +234,9 @@ LIBC_INLINE double set_exceptional(double x) {
   uint64_t x_u = xbits.uintval();
   uint64_t x_abs = xbits.abs().uintval();
 
-  // |x| <= 2^-53.
-  if (x_abs <= 0x3ca0'0000'0000'0000ULL) {
-    // expm1(x) ~ x.
-    if (LIBC_UNLIKELY(x_abs <= 0x0370'0000'0000'0000ULL)) {
-      if (LIBC_UNLIKELY(x_abs == 0))
-        return x;
-      // For 0 < |x| <= 2^-968, scale up by 2^200 before rounding, then scale
-      // back down by 2^-200.
-      double scaled = fputil::multiply_add(x, 0x1.0p+200, 0x1.0p-1022);
-      return 0x1.0p-200 * scaled;
-    }
-
-    // 2^-968 < |x| <= 2^-53.
-    return fputil::round_result_slightly_up(x);
-  }
+  // |x| <= 2^-53: 0 <= expm1(x) - x ~ x^2 / 2 < ulp(x) / 2.
+  if (x_abs <= 0x3ca0'0000'0000'0000ULL)
+    return fputil::round_small_up(x);
 
   // x < log(2^-54) || x >= 0x1.62e42fefa39fp+9 or inf/nan.
 

@@ -1480,17 +1480,6 @@ class Base(unittest.TestCase):
     # (enables reading of the current test configuration)
     # ====================================================
 
-    def hasXMLSupport(self):
-        """Returns True if lldb was built with XML support. Use this check to
-        enable parts of tests, if you want to skip a whole test use skipIfXmlSupportMissing
-        instead."""
-        return (
-            lldb.SBDebugger.GetBuildConfiguration()
-            .GetValueForKey("xml")
-            .GetValueForKey("value")
-            .GetBooleanValue(False)
-        )
-
     def isMIPS(self):
         """Returns true if the architecture is MIPS."""
         arch = self.getArchitecture()
@@ -2863,9 +2852,7 @@ FileCheck input:
 FileCheck output:
 {3}
 {4}
-""".format(
-            cmd_status, filecheck_cmd, output, cmd_stdout, cmd_stderr
-        )
+""".format(cmd_status, filecheck_cmd, output, cmd_stdout, cmd_stderr)
 
         trace = cmd_status != 0 or traceAlways
         with recording(self, trace) as sbuf:

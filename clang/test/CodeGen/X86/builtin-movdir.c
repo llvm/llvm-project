@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 -ffreestanding -Wall -pedantic -triple x86_64-unknown-unknown -target-feature +movdiri -target-feature +movdir64b %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK,X86_64
 // RUN: %if cir-enabled %{ %clang_cc1 -fclangir -ffreestanding -Wall -pedantic -triple x86_64-unknown-unknown -target-feature +movdiri -target-feature +movdir64b %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK,X86_64 %}
+// RUN: %clang_cc1 -ffreestanding -Wall -pedantic -triple x86_64-windows-msvc -target-feature +movdiri -target-feature +movdir64b %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK,X86_64
 // RUN: %clang_cc1 -ffreestanding -Wall -pedantic -triple i386-unknown-unknown -target-feature +movdiri -target-feature +movdir64b %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK
 // RUN: %if cir-enabled %{ %clang_cc1 -fclangir -ffreestanding -Wall -pedantic -triple i386-unknown-unknown -target-feature +movdiri -target-feature +movdir64b %s -emit-llvm -o - | FileCheck %s --check-prefixes=CHECK %}
 
@@ -16,7 +17,8 @@ void test_directstore32(void *dst, uint32_t value) {
 
 void test_directstore64(void *dst, uint64_t value) {
   // X86_64-LABEL: test_directstore64
-  // X86_64: call void @llvm.x86.directstore64
+  // X86_64-NOT: trunc
+  // X86_64: call void @llvm.x86.directstore64(ptr %{{.*}}, i64 %{{.*}})
   _directstoreu_u64(dst, value);
 }
 

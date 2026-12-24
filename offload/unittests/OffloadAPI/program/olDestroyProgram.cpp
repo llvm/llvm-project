@@ -9,6 +9,7 @@
 #include "../common/Fixtures.hpp"
 #include <OffloadAPI.h>
 #include <gtest/gtest.h>
+#include <vector>
 
 using olDestroyProgramTest = OffloadProgramTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olDestroyProgramTest);
@@ -53,4 +54,45 @@ TEST_P(olDestroyProgramGlobalDtorTest, RunsGlobalDestructors) {
 
   ASSERT_EQ(*static_cast<uint32_t *>(Mem), 0xD7u);
   ASSERT_SUCCESS(olMemFree(Context, Mem));
+}
+
+// Destroying a program does not affect other programs created from the same
+// binary image.
+TEST_P(olDestroyProgramTest, SuccessIndependentPrograms) {
+  ol_program_handle_t Other = nullptr;
+  ASSERT_SUCCESS(olCreateProgram(Context, Device, DeviceBin->getBufferStart(),
+                                 DeviceBin->getBufferSize(), &Other));
+
+  ASSERT_SUCCESS(olDestroyProgram(Program));
+  Program = nullptr;
+
+  ol_symbol_handle_t Symbol = nullptr;
+  ASSERT_SUCCESS(olGetSymbol(Other, "foo", OL_SYMBOL_KIND_KERNEL, &Symbol));
+  ASSERT_NE(Symbol, nullptr);
+  ASSERT_SUCCESS(olDestroyProgram(Other));
+}
+
+// Distinct programs on the same device can be destroyed concurrently.
+TEST_P(olDestroyProgramTest, SuccessConcurrent) {
+  std::vector<ol_program_handle_t> Programs(20, nullptr);
+  for (ol_program_handle_t &P : Programs)
+    ASSERT_SUCCESS(olCreateProgram(Context, Device, DeviceBin->getBufferStart(),
+                                   DeviceBin->getBufferSize(), &P));
+
+  threadify([&](size_t I) { ASSERT_SUCCESS(olDestroyProgram(Programs[I])); });
+}
+
+// The context stays usable after a program is destroyed.
+TEST_P(olDestroyProgramTest, SuccessContextUsableAfterwards) {
+  ASSERT_SUCCESS(olDestroyProgram(Program));
+  Program = nullptr;
+
+  void *Mem = nullptr;
+  ASSERT_SUCCESS(olMemAlloc(Context, Device, OL_ALLOC_TYPE_MANAGED,
+                            sizeof(uint32_t), &Mem));
+  ASSERT_SUCCESS(olMemFree(Context, Mem));
+
+  ASSERT_SUCCESS(olCreateProgram(Context, Device, DeviceBin->getBufferStart(),
+                                 DeviceBin->getBufferSize(), &Program));
+  ASSERT_NE(Program, nullptr);
 }

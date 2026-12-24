@@ -74,7 +74,6 @@ write_cmake_config("lit_common_configured") {
     "SANITIZER_CAN_USE_CXXABI_PYBOOL=True",
     "SANITIZER_USE_STATIC_CXX_ABI_PYBOOL=False",
     "SANITIZER_USE_STATIC_LLVM_UNWINDER_PYBOOL=False",
-    "COMPILER_RT_HAS_AARCH64_SME_PYBOOL=False",
     "COMPILER_RT_DARWIN_LINKER_VERSION=",
     "COMPILER_RT_HAS_LLD_PYBOOL=True",
     "COMPILER_RT_HAS_GWP_ASAN_PYBOOL=False",
@@ -87,6 +86,12 @@ write_cmake_config("lit_common_configured") {
     values += [ "LLVM_ENABLE_EXPENSIVE_CHECKS_PYBOOL=True" ]
   } else {
     values += [ "LLVM_ENABLE_EXPENSIVE_CHECKS_PYBOOL=False" ]
+  }
+
+  if (current_cpu == "arm64") {
+    values += [ "COMPILER_RT_HAS_AARCH64_SME_PYBOOL=True" ]
+  } else {
+    values += [ "COMPILER_RT_HAS_AARCH64_SME_PYBOOL=False" ]
   }
 
   if (host_cpu == "x64") {

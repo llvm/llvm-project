@@ -670,6 +670,28 @@ define i32 @PR164107(<16 x i1> %0) {
   ret i32 %conv22.i
 }
 
+define <4 x double> @PR254548(ptr %src) {
+; X86-LABEL: PR254548:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vxorpd %xmm0, %xmm0, %xmm0
+; X86-NEXT:    vaddpd 48(%eax), %ymm0, %ymm0
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR254548:
+; X64:       # %bb.0:
+; X64-NEXT:    vxorpd %xmm0, %xmm0, %xmm0
+; X64-NEXT:    vaddpd 48(%rdi), %ymm0, %ymm0
+; X64-NEXT:    retq
+  %x = load <12 x double>, ptr %src, align 8
+  %a = shufflevector <12 x double> %x, <12 x double> zeroinitializer, <2 x i32> <i32 6, i32 7>
+  %b = shufflevector <12 x double> %x, <12 x double> zeroinitializer, <2 x i32> <i32 8, i32 9>
+  %p = fadd <2 x double> %a, zeroinitializer
+  %q = fadd <2 x double> %b, zeroinitializer
+  %r = shufflevector <2 x double> %p, <2 x double> %q, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x double> %r
+}
+
 define <4 x i64> @concat_self_v4i64(<2 x i64> %x) {
 ; AVX1-LABEL: concat_self_v4i64:
 ; AVX1:       # %bb.0:

@@ -167,6 +167,11 @@ def TuneEnableSelectOptimize
                        "Enable the select optimize pass for select loop "
                        "heuristics">;
 
+def TuneSlowRegRegAddrRk
+    : SubtargetFeature<"slow-reg-reg-addr-rk", "HasSlowRegRegAddrRk", "true",
+                       "RegReg load/store has higher latency for a recently "
+                       "computed rk operand">;
+
 //===----------------------------------------------------------------------===//
 // Schedule, Registers, instruction descriptions ...
 //===----------------------------------------------------------------------===//
@@ -223,7 +228,8 @@ def : ProcessorModel<"la664", LA664Model, [Feature64Bit,
                                              FeatureLD_SEQ_SA,
                                              FeatureDiv32,
                                              FeatureSCQ],
-                                            [TuneEnableSelectOptimize]>;
+                                            [TuneEnableSelectOptimize,
+                                             TuneSlowRegRegAddrRk]>;
 
 //===----------------------------------------------------------------------===//
 // Define the LoongArch target.

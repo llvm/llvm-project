@@ -244,6 +244,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
@@ -540,7 +542,7 @@ static void inferAttribute(Function *F, unsigned AttrIndex,
   }
   // Infer nonnull attribute.
   if (Val.isNotConstant() && Val.getNotConstant()->getType()->isPointerTy() &&
-      Val.getNotConstant()->isNullValue() &&
+      isa<ConstantPointerNull>(Val.getNotConstant()) &&
       !F->hasAttributeAtIndex(AttrIndex, Attribute::NonNull)) {
     F->addAttributeAtIndex(AttrIndex,
                            Attribute::get(F->getContext(), Attribute::NonNull));
@@ -1545,12 +1547,17 @@ void SCCPInstVisitor::visitCastInst(CastInst &I) {
   if (OpSt.isUnknownOrUndef())
     return;
 
+  bool OpMayHaveDifferentProvenance = OpSt.mayHaveDifferentProvenance();
   if (Constant *OpC = getConstant(OpSt, I.getOperand(0)->getType())) {
     // Fold the constant as we build.
     if (Constant *C =
             ConstantFoldCastOperand(I.getOpcode(), OpC, I.getType(), DL)) {
-      auto &LV = ValueState[&I];
-      mergeInValue(LV, &I, ValueLatticeElement::get(C));
+      // The operand of the cast may differ in provenance from its pointer
+      // constant, and so may the result of the cast.
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      if (OpMayHaveDifferentProvenance && I.getType()->isPtrOrPtrVectorTy())
+        Res.setMayHaveDifferentProvenance(true);
+      mergeInValue(ValueState[&I], &I, Res);
       return;
     }
   }
@@ -1747,9 +1754,16 @@ void SCCPInstVisitor::visitFreezeInst(FreezeInst &I) {
   if (V0State.isUnknownOrUndef())
     return;
 
-  if (SCCPSolver::isConstant(V0State) &&
-      isGuaranteedNotToBeUndefOrPoison(getConstant(V0State, I.getType())))
-    return (void)markConstant(IV, &I, getConstant(V0State, I.getType()));
+  if (SCCPSolver::isConstant(V0State)) {
+    Constant *C = getConstant(V0State, I.getType());
+    if (isGuaranteedNotToBeUndefOrPoison(C)) {
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      // A frozen pointer derives its provenance from its operand, and the
+      // constant being propagated may differ in provenance from the operand.
+      Res.setMayHaveDifferentProvenance(V0State.mayHaveDifferentProvenance());
+      return (void)mergeInValue(IV, &I, Res);
+    }
+  }
 
   markOverdefined(&I);
 }
@@ -1855,7 +1869,8 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
     return;
 
   // gep inbounds/nuw of non-null is non-null.
-  if (PtrState.isNotConstant() && PtrState.getNotConstant()->isNullValue()) {
+  if (PtrState.isNotConstant() &&
+      isa<ConstantPointerNull>(PtrState.getNotConstant())) {
     if (I.hasNoUnsignedWrap() ||
         (I.isInBounds() &&
          !NullPointerIsDefined(I.getFunction(), I.getAddressSpace())))
@@ -2153,8 +2168,11 @@ void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
       CondVal.setMayHaveDifferentProvenance(true);
     mergeInValue(IV, I, CondVal);
     return;
-  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant()) {
-    // Propagate inequalities.
+  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant() &&
+             !CopyOfVal.isUnknown() && !CopyOfVal.isConstant()) {
+    // Propagate inequalities, except for constant inputs, as keeping the
+    // constant is more precise than inequality. Same for unresolved inputs, as
+    // they could become constant later.
     addAdditionalUser(OtherOp, I);
     mergeInValue(IV, I, ValueLatticeElement::getNot(CondVal.getConstant()));
     return;
