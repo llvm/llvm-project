@@ -7,7 +7,7 @@
 subroutine target_teams_if_modifier(cond)
   logical, intent(in) :: cond
 
-  ! CHECK: omp.target host_eval(%{{.*}} -> %[[IF:.*]] : i1)
+  ! CHECK: omp.target {{.*}}host_eval(%{{.*}} -> %[[IF:.*]] : i1)
   ! CHECK: omp.teams if(%[[IF]])
   !$omp target teams if(teams: cond)
   call foo()
@@ -18,7 +18,7 @@ end subroutine target_teams_if_modifier
 subroutine target_teams_if_unmodified(cond)
   logical, intent(in) :: cond
 
-  ! CHECK: omp.target host_eval(%{{.*}} -> %[[IF:.*]] : i1) if(%{{.*}})
+  ! CHECK: omp.target {{.*}}if(%{{.*}}) host_eval(%{{.*}} -> %[[IF:.*]] : i1)
   ! CHECK: omp.teams if(%[[IF]])
   !$omp target teams if(cond)
   call foo()
@@ -29,7 +29,7 @@ end subroutine target_teams_if_unmodified
 subroutine target_teams_if_target_only(cond)
   logical, intent(in) :: cond
 
-  ! CHECK: omp.target if(%{{.*}}) {
+  ! CHECK: omp.target {{.*}}if(%{{.*}}) map_entries({{.*}}) {
   ! CHECK: omp.teams {
   !$omp target teams if(target: cond)
   call foo()
@@ -41,7 +41,7 @@ subroutine target_teams_distribute_parallel_do_if(cond)
   logical, intent(in) :: cond
   integer :: i
 
-  ! CHECK: omp.target host_eval({{.*}}-> %[[IF:.*]] : {{.*}}i1)
+  ! CHECK: omp.target {{.*}}host_eval({{.*}}-> %[[IF:.*]] : {{.*}}i1)
   ! CHECK: omp.teams if(%[[IF]])
   !$omp target teams distribute parallel do if(teams: cond)
   do i = 1, 10
@@ -55,7 +55,7 @@ end subroutine target_teams_distribute_parallel_do_if
 subroutine target_teams_if_unmodified_51(cond)
   logical, intent(in) :: cond
 
-  ! CHECK: omp.target if(%{{.*}}) {
+  ! CHECK: omp.target {{.*}}if(%{{.*}}) map_entries({{.*}}) {
   ! CHECK: omp.teams {
   !$omp target teams if(cond)
   call foo()
