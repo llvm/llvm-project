@@ -20,6 +20,7 @@ add_lldb_library(lldbPluginPlatformWasm PLUGIN
     lldbHost
     lldbTarget
     lldbUtility
+    lldbPluginPlatformGDBStubLauncher
   LINK_COMPONENTS
     Support
   )
