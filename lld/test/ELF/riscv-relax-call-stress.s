@@ -23,6 +23,20 @@
 # CHECK-NEXT:                  auipc   ra, 0xfff00
 # CHECK-NEXT:                  jalr    ra, -0x2(ra) <jump_high>
 
+## In the fifth pass, 'jump far' grows back to auipc+jalr and the lui in 'near'
+## is removed. The jump following each must keep its size (jal).
+# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax b.s -o b.o
+# RUN: ld.lld -T b.lds --relax-gp b.o -o b
+# RUN: llvm-objdump -d --no-show-raw-insn -M no-aliases b | FileCheck %s --check-prefix=CHECK-B
+
+# CHECK-B-LABEL: <_start>:
+# CHECK-B-NEXT:    auipc   t0, 0xfff00
+# CHECK-B-NEXT:    jalr    zero, -0x2(t0) <far>
+# CHECK-B-NEXT:    jal     zero, {{.*}} <near>
+# CHECK-B-LABEL: <near>:
+# CHECK-B-NEXT:    addi    a0, gp, 0x7fe
+# CHECK-B-NEXT:    jal     zero, {{.*}} <_start>
+
 #--- a.s
 ## At the beginning of state1, low-_start = 0x800-2, reachable by a c.j.
 ## This increases high-jump_high from 0x100000-2 to 0x100000, unreachable by a jal.
@@ -47,4 +61,37 @@ high:
 SECTIONS {
   .text 0x1000 : { *(.text) }
   .high 0x101000 : { *(.high) }
+}
+
+#--- b.s
+## Successive passes bring the tail calls into c.j range, moving 'far' down until
+## it is out of jal range of 'jump far' and in GP range.
+.section .chain,"ax",@progbits
+.rept 4
+  tail far
+.endr
+  .space 2036
+
+.section .far,"ax",@progbits
+far:
+  ret
+
+.text
+.global _start
+_start:
+  jump far, t0
+  jump near, t0
+  .space 2044
+
+.section .text.near,"ax",@progbits
+near:
+  lui a0, %hi(far)
+  addi a0, a0, %lo(far)
+  jump _start, t0
+
+#--- b.lds
+SECTIONS {
+  __global_pointer$ = 0x101000;
+  .far 0x101002 : { *(.chain) *(.far) }
+  .text 0x201800 : { *(.text) *(.text.near) }
 }
