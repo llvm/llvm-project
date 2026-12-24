@@ -201,19 +201,25 @@ bool DataInitializationCompiler<DSV>::Scan(const parser::Variable &var) {
 template <typename DSV>
 bool DataInitializationCompiler<DSV>::Scan(
     const parser::Designator &designator) {
+  parser::CharBlock at{parser::FindSourceLocation(designator)};
+  auto &messages{exprAnalyzer_.GetContextualMessages()};
+  parser::Messages buffer;
   MaybeExpr expr;
-  { // The out-of-range subscript errors from the designator folder are a
+  { // The out-of-range subscript errors from the designator folder are
     // more specific than the default ones from expression semantics, so
-    // disable those to avoid piling on.
-    auto restorer{exprAnalyzer_.GetContextualMessages().DiscardMessages()};
+    // drop the latter to avoid piling on, unless the analysis fails, e.g.
+    // for an out-of-range substring; then there is nothing to fold.
+    auto restoreLocation{messages.SetLocation(at)};
+    auto restoreMessages{messages.SetMessages(buffer)};
     expr = exprAnalyzer_.Analyze(designator);
   }
   if (expr) {
-    parser::CharBlock at{parser::FindSourceLocation(designator)};
     exprAnalyzer_.GetFoldingContext().messages().SetLocation(at);
     if (InitDesignator(*expr, exprAnalyzer_.context().FindScope(at), at)) {
       return true;
     }
+  } else if (auto *contextMessages{messages.messages()}) {
+    contextMessages->Annex(std::move(buffer));
   }
   return false;
 }
