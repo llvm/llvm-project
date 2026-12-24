@@ -1370,7 +1370,8 @@ def ConvertSPIRVToLLVMPass : ConversionPass<"convert-spirv-to-llvm", "ModuleOp">
   let options = [
     Option<"clientAPI", "client-api", "::mlir::spirv::ClientAPI",
 	   /*default=*/"::mlir::spirv::ClientAPI::Unknown",
-	   "Derive StorageClass to address space mapping from the client API",
+	   "Derive StorageClass to address space mapping and calling "
+	   "convention from the client API",
 	   [{::llvm::cl::values(
 	     clEnumValN(::mlir::spirv::ClientAPI::Unknown, "Unknown", "Unknown (default)"),
 	     clEnumValN(::mlir::spirv::ClientAPI::Metal, "Metal", "Metal"),

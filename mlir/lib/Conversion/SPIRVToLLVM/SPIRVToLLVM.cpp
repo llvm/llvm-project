@@ -1132,7 +1132,7 @@ public:
   LogicalResult
   matchAndRewrite(spirv::EntryPointOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    // SPIR-V forbids calling entry points, so call sites keep the default CC.
+    // SPIR-V forbids calling entry points, so call sites need no update.
     if (op.getExecutionModel() == spirv::ExecutionModel::Kernel)
       if (auto fn = SymbolTable::lookupNearestSymbolFrom<LLVM::LLVMFuncOp>(
               op, op.getFnAttr()))
@@ -1352,7 +1352,10 @@ public:
 template <typename SPIRVOp>
 class FunctionCallPattern : public SPIRVToLLVMConversion<SPIRVOp> {
 public:
-  using SPIRVToLLVMConversion<SPIRVOp>::SPIRVToLLVMConversion;
+  template <typename... Args>
+  FunctionCallPattern(LLVM::CConv cconv, Args &&...args)
+      : SPIRVToLLVMConversion<SPIRVOp>(std::forward<Args>(args)...),
+        cconv(cconv) {}
 
   LogicalResult
   matchAndRewrite(SPIRVOp callOp, typename SPIRVOp::Adaptor adaptor,
@@ -1365,6 +1368,7 @@ public:
     properties.operandSegmentSizes = {
         static_cast<int32_t>(adaptor.getOperands().size()), 0};
     properties.op_bundle_sizes = rewriter.getDenseI32ArrayAttr({});
+    properties.CConv = LLVM::CConvAttr::get(rewriter.getContext(), cconv);
 
     if (callOp.getNumResults() == 0) {
       rewriter.replaceOpWithNewOp<LLVM::CallOp>(callOp, TypeRange(),
@@ -1381,6 +1385,9 @@ public:
         callOp, dstType, adaptor.getOperands(), properties, discardableAttrs);
     return success();
   }
+
+private:
+  LLVM::CConv cconv;
 };
 
 /// Converts SPIR-V floating-point comparisons to llvm.fcmp "predicate"
@@ -2895,7 +2902,10 @@ public:
 
 class FuncConversionPattern : public SPIRVToLLVMConversion<spirv::FuncOp> {
 public:
-  using SPIRVToLLVMConversion<spirv::FuncOp>::SPIRVToLLVMConversion;
+  template <typename... Args>
+  FuncConversionPattern(LLVM::CConv cconv, Args &&...args)
+      : SPIRVToLLVMConversion<spirv::FuncOp>(std::forward<Args>(args)...),
+        cconv(cconv) {}
 
   LogicalResult
   matchAndRewrite(spirv::FuncOp funcOp, OpAdaptor adaptor,
@@ -2917,6 +2927,7 @@ public:
     Location loc = funcOp.getLoc();
     StringRef name = funcOp.getName();
     auto newFuncOp = LLVM::LLVMFuncOp::create(rewriter, loc, name, llvmType);
+    newFuncOp.setCConv(cconv);
 
     // Convert SPIR-V Function Control to equivalent LLVM function attribute
     auto setMemoryEffects = [&](LLVM::ModRefInfo info) {
@@ -2947,6 +2958,9 @@ public:
     rewriter.eraseOp(funcOp);
     return success();
   }
+
+private:
+  LLVM::CConv cconv;
 };
 
 //===----------------------------------------------------------------------===//
@@ -3173,14 +3187,12 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       ctx, typeConverter);
 
   // Control Flow ops
-  patterns
-      .add<BranchConversionPattern, BranchConditionalConversionPattern,
-           SwitchConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
-           FunctionCallPattern<spirv::INTELFunctionPointerCallOp>, LoopPattern,
-           SelectionPattern, ErasePattern<spirv::MergeOp>,
-           LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
-           LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
-          ctx, typeConverter);
+  patterns.add<BranchConversionPattern, BranchConditionalConversionPattern,
+               SwitchConversionPattern, LoopPattern, SelectionPattern,
+               ErasePattern<spirv::MergeOp>,
+               LifetimePattern<spirv::LifetimeStartOp, LLVM::LifetimeStartOp>,
+               LifetimePattern<spirv::LifetimeStopOp, LLVM::LifetimeEndOp>>(
+      ctx, typeConverter);
 
   // Entry points and execution mode are handled separately.
   patterns.add<EntryPointPattern, ExecutionModePattern<spirv::ExecutionModeOp>,
@@ -3405,8 +3417,15 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
 }
 
 void mlir::populateSPIRVToLLVMFunctionConversionPatterns(
-    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns) {
-  patterns.add<FuncConversionPattern>(patterns.getContext(), typeConverter);
+    const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns,
+    spirv::ClientAPI clientAPI) {
+  LLVM::CConv cconv = clientAPI == spirv::ClientAPI::OpenCL
+                          ? LLVM::CConv::SPIR_FUNC
+                          : LLVM::CConv::C;
+  patterns
+      .add<FuncConversionPattern, FunctionCallPattern<spirv::FunctionCallOp>,
+           FunctionCallPattern<spirv::INTELFunctionPointerCallOp>>(
+          cconv, patterns.getContext(), typeConverter);
 }
 
 void mlir::populateSPIRVToLLVMModuleConversionPatterns(
