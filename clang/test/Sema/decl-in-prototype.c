@@ -21,17 +21,17 @@ struct a {
 
 int f3(struct a { } *); // expected-warning {{will not be visible outside of this function}}
 
-struct A { struct b { int j; } t; }; // expected-note {{previous definition is here}}
+struct A { struct b { int j; } t; };
 
-int f4(struct A { struct b { int j; } t; } *); // expected-warning {{declaration of 'struct A' will not be visible outside of this function}} expected-warning {{redefinition of 'b' will not be visible outside of this function}}
+int f4(struct A { struct b { int j; } t; } *); // expected-warning {{declaration of 'struct A' will not be visible outside of this function}} expected-warning {{declaration of 'struct b' will not be visible outside of this function}}
 
 struct aA {
-    struct ab { // expected-note {{previous definition is here}} expected-note {{previous definition is here}}
+    struct ab {
         int j;
     } b;
 };
 
-int f5(struct aA { struct ab { int j; } b; struct ab { char glorx; } glorx; } *); // expected-warning {{declaration of 'struct aA' will not be visible}} expected-warning {{redefinition of 'ab' will not be visible}} expected-warning {{redefinition of 'ab' will not be visible}}
+int f5(struct aA { struct ab { int j; } b; struct ab { char glorx; } glorx; } *); // expected-warning {{declaration of 'struct aA' will not be visible}} expected-warning {{declaration of 'struct ab' will not be visible}} expected-error {{redefinition of 'ab'}} expected-note {{previous definition is here}}
 
 void f6(struct z {int b;} c) { // expected-warning {{declaration of 'struct z' will not be visible outside of this function}}
     struct z d;
@@ -93,3 +93,30 @@ void f12(void) {
       );
   struct S12 o; // expected-error {{incomplete type}} expected-note {{forward declaration}}
 }
+
+// GH165462: tags nested in a struct defined in a prototype are new types in the
+// prototype scope, not redefinitions of the file-scope tags they hide.
+struct gh165462_outer {
+  int a;
+  struct gh165462_inner { int c; } u;
+  union gh165462_union { int i; } w;
+  enum gh165462_enum { GH165462_X } e;
+};
+
+int gh165462(struct gh165462_outer { // expected-warning {{declaration of 'struct gh165462_outer' will not be visible outside of this function}}
+  int a;
+  struct gh165462_inner { // expected-warning {{declaration of 'struct gh165462_inner' will not be visible outside of this function}}
+    int c;
+    int arr[4];
+  } u;
+  union gh165462_union { float f; } w; // expected-warning {{declaration of 'union gh165462_union' will not be visible outside of this function}}
+  enum gh165462_enum { GH165462_Y } e; // expected-warning {{declaration of 'enum gh165462_enum' will not be visible outside of this function}}
+} *t) {
+  struct gh165462_inner *p = &t->u;
+  t->w.f = 1.0f;
+  t->e = GH165462_Y;
+  return t->u.arr[3] + p->c;
+}
+
+void gh165462_redef(struct gh165462_r { int x; } *a, // expected-warning {{declaration of 'struct gh165462_r' will not be visible outside of this function}} expected-note {{previous definition is here}}
+                    struct gh165462_r { int y; } *b); // expected-error {{redefinition of 'gh165462_r'}}
