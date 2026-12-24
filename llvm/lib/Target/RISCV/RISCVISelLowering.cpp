@@ -30397,6 +30397,7 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   bool NeedSWGuardedTail =
       MF.getInfo<RISCVMachineFunctionInfo>()->hasCFProtectionBranch() &&
       IsDirectCall;
+
   bool NeedSWGuardedCall =
       NeedSWGuardedTail &&
       getTargetMachine().getCodeModel() == CodeModel::Large;

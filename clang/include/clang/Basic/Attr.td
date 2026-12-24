@@ -4147,10 +4147,12 @@ def AnyX86NoCallerSavedRegisters : InheritableAttr,
   let SimpleHandler = 1;
 }
 
-def AnyX86NoCfCheck : DeclOrTypeAttr, TargetSpecificAttr<TargetAnyX86>{
+def NoCfCheck : DeclOrTypeAttr,
+                TargetSpecificAttr<
+                    TargetArch<["x86", "x86_64", "riscv32", "riscv64"]>> {
   let Spellings = [GCC<"nocf_check">];
   let Subjects = SubjectList<[FunctionLike]>;
-  let Documentation = [AnyX86NoCfCheckDocs];
+  let Documentation = [NoCfCheckDocs];
 }
 
 def X86ForceAlignArgPointer : InheritableAttr, TargetSpecificAttr<TargetAnyX86> {

@@ -3500,11 +3500,11 @@ void Parser::ParseDeclarationSpecifiers(
             PA.setInvalid();
             continue;
           }
-          // We reject AT_LifetimeBound and AT_AnyX86NoCfCheck, even though they
+          // We reject AT_LifetimeBound and AT_NoCfCheck, even though they
           // are type attributes, because we historically haven't allowed these
           // to be used as type attributes in C++11 / C23 syntax.
           if (PA.isTypeAttr() && PA.getKind() != ParsedAttr::AT_LifetimeBound &&
-              PA.getKind() != ParsedAttr::AT_AnyX86NoCfCheck)
+              PA.getKind() != ParsedAttr::AT_NoCfCheck)
             continue;
 
           if (PA.getKind() == ParsedAttr::AT_LifetimeBound)
