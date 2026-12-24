@@ -561,6 +561,13 @@ std::error_code SampleProfileReaderText::readImpl() {
     }
   }
 
+  if (TopLevelProbeProfileCount !=
+      (ProfileIsProbeBased ? Profiles.size() : 0)) {
+    reportError(0,
+                "Cannot have both probe-based profiles and regular profiles");
+    return sampleprof_error::malformed;
+  }
+
   // Honor the option to skip flat functions. Since they are already added to
   // the profile map, remove them all here.
   if (SkipFlatProf)
@@ -570,9 +577,6 @@ std::error_code SampleProfileReaderText::readImpl() {
   assert((CSProfileCount == 0 || CSProfileCount == Profiles.size()) &&
          "Cannot have both context-sensitive and regular profile");
   ProfileIsCS = (CSProfileCount > 0);
-  assert((TopLevelProbeProfileCount == 0 ||
-          TopLevelProbeProfileCount == Profiles.size()) &&
-         "Cannot have both probe-based profiles and regular profiles");
   FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
   FunctionSamples::ProfileIsCS = ProfileIsCS;
   FunctionSamples::ProfileIsPreInlined = ProfileIsPreInlined;

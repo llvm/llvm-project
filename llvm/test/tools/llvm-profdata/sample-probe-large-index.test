@@ -6,9 +6,12 @@
 # RUN: llvm-profdata show --sample %t/body.extbinary | FileCheck %s --check-prefix=BODY
 ## Test that CallSiteProfile IDs exceeding 65535 report an error for text profiles.
 # RUN: not llvm-profdata show --sample %t/callsite.proftext 2>&1 | FileCheck %s
+## Test that line offsets exceeding 65535 report an error for line-based profiles.
+# RUN: not llvm-profdata show --sample %t/line-based.proftext 2>&1 | FileCheck %s --check-prefix=LINE-BASED
 
 # BODY: 65536: 2
 # CHECK: callsite.proftext:2: Expected 'NUM[.NUM]: NUM[ mangled_name:NUM]*', found  65536: bar:2
+# LINE-BASED: line-based.proftext:2: Expected 'NUM[.NUM]: NUM[ mangled_name:NUM]*', found  65536: 2
 
 #--- body.proftext
 foo:2:0
@@ -19,3 +22,6 @@ foo:2:0
  65536: bar:2
   !CFGChecksum: 2
  !CFGChecksum: 1
+#--- line-based.proftext
+foo:2:0
+ 65536: 2
