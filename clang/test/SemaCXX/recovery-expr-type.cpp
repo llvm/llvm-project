@@ -200,6 +200,24 @@ S<P> s; // expected-note {{template template argument has different template par
 // expected-note@-3 {{previous template template parameter}} expected-note@-2 {{declared here}}
 } // namespace GH202117
 
+namespace GH45913 {
+bool g_volatile_bool; // #gh45913-bool
+a < b < // #gh45913-lt
+#if __cplusplus >= 202002L
+// expected-warning@#gh45913-lt {{declaration does not declare anything}}
+#else
+// expected-error@#gh45913-lt {{no template named 'a'}}
+#endif
+struct decltype((l_volatile_long = throw))::template c<>; // #gh45913-decl
+// expected-error@#gh45913-decl {{use of undeclared identifier 'l_volatile_long'; did you mean 'g_volatile_bool'?}}
+// expected-note@#gh45913-bool {{'g_volatile_bool' declared here}}
+// expected-error@#gh45913-decl 2 {{cannot use 'throw' with exceptions disabled}}
+// expected-error@#gh45913-decl 2 {{assigning to 'bool' from incompatible type 'void'}}
+// expected-error@#gh45913-decl 3 {{expected '>'}}
+// expected-note@#gh45913-lt 3 {{to match this '<'}}
+// expected-error@#gh45913-decl {{type name requires a specifier or qualifier}}
+} // namespace GH45913
+
 namespace test17 {
 struct A { int arr[1]; };
 struct B {
