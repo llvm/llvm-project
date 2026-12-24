@@ -371,34 +371,45 @@ DistributeLayoutAttr setupInsertStridedSliceResultLayout(
     LayoutKind layoutKind, VectorType srcVectorTy, VectorType resVectorTy,
     DistributeLayoutAttr consumerLayout, const uArch::uArch *uArch);
 
-/// Sets up the anchor layout for a load gather operation.
-/// `contigChunkSize` is the per-lane contiguous run the offsets allow, from
-/// the op's `contiguity` attribute (1 when it is absent).
-/// Use a default scatter IO layout when `consumerLayout` is absent.
-/// `numSg` is needed only for that default in Subgroup mode.
+/// Chooses the anchor layout for a gather load using its consumer's request.
+/// `contigChunkSize` gives the run length allowed for this memory access.
+/// A run contains elements next to each other in memory.
+/// Use contiguity when mask bits are known equal; otherwise use 1.
+/// A missing contiguity attribute also limits the run length to 1.
+/// Any chosen per-lane chunk must divide the supplied run length.
+/// Without consumerLayout, use the default layout for this memory operation.
+/// Only that default needs numSg when running in Subgroup mode.
 DistributeLayoutAttr setupLoadGatherAnchorLayout(
     LayoutKind layoutKind, VectorType vectorTy, int contigChunkSize,
     DistributeLayoutAttr consumerLayout, int numSg, const uArch::uArch *uArch);
 
-/// Sets up the anchor layout for load matrix operation.
-/// Use a default scatter IO layout when `consumerLayout` is absent.
-/// `numSg` is needed only for that default in Subgroup mode.
+/// Chooses the anchor layout for a matrix load using its consumer's request.
+/// `contigChunkSize` gives the run length allowed for this memory access.
+/// Derive it from the accessed tile's mem_desc layout and offset.
+/// Any chosen per-lane chunk must divide the supplied run length.
+/// Without consumerLayout, use the default layout for this memory operation.
+/// Only that default needs numSg when running in Subgroup mode.
 DistributeLayoutAttr setupLoadMatrixAnchorLayout(
     LayoutKind layoutKind, VectorType vectorTy, int contigChunkSize,
     DistributeLayoutAttr consumerLayout, int numSg, const uArch::uArch *uArch);
 
-/// Sets up the anchor layout for a store scatter operation.
-/// `contigChunkSize` is the per-lane contiguous run the offsets allow, from
-/// the op's `contiguity` attribute (1 when it is absent).
-/// `numSg` is only used for Subgroup-kind layouts.
+/// Chooses a scatter store's anchor layout from the allowed run length.
+/// `contigChunkSize` starts from contiguity, or 1 when that attribute is
+/// absent.
+/// The caller may narrow it for masks or constraints from shared values.
+/// Any chosen per-lane chunk must divide the supplied run length.
+/// The numSg count is needed only when choosing a Subgroup layout.
 DistributeLayoutAttr setupStoreScatterAnchorLayout(LayoutKind layoutKind,
                                                    VectorType vectorTy,
                                                    int contigChunkSize,
                                                    int numSg,
                                                    const uArch::uArch *uArch);
 
-/// Sets up the anchor layout for a store matrix operation.
-/// `numSg` is only used for Subgroup-kind layouts.
+/// Chooses a matrix store's anchor layout from the allowed run length.
+/// `contigChunkSize` comes from the accessed tile's mem_desc layout and offset.
+/// The caller may narrow it using the constraints from shared values.
+/// Any chosen per-lane chunk must divide the supplied run length.
+/// The numSg count is needed only when choosing a Subgroup layout.
 DistributeLayoutAttr setupStoreMatrixAnchorLayout(LayoutKind layoutKind,
                                                   VectorType vectorTy,
                                                   int contigChunkSize,

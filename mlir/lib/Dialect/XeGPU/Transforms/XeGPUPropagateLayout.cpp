@@ -13,6 +13,7 @@
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h"
+#include "mlir/Dialect/XeGPU/Transforms/Transforms.h"
 #include "mlir/Dialect/XeGPU/Transforms/XeGPULayoutImpl.h"
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
 #include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
@@ -43,6 +44,7 @@
 #include "llvm/Support/LogicalResult.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
+#include <numeric>
 
 #define GEN_PASS_DEF_XEGPUPROPAGATELAYOUT
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
@@ -53,6 +55,38 @@
 using namespace mlir;
 
 namespace {
+/// Collects chunk constraints shared by a store and connected vector values.
+/// A chunk is the innermost lane_data entry: elements held per lane.
+/// getSharedLaneData finds these constraints before the backward scan reaches
+/// the store's producers.
+struct SharedLaneData {
+  /// A chosen chunk must divide this greatest common divisor (gcd).
+  std::optional<int64_t> limit;
+  /// The required chunk, or 1 when the fixed layouts disagree.
+  std::optional<int64_t> fixed;
+
+  void addLimit(int64_t value) {
+    limit = limit ? std::gcd(*limit, value) : value;
+  }
+  void addFixed(int64_t value) {
+    fixed = !fixed || *fixed == value ? value : 1;
+  }
+
+  /// Returns the gcd of the store's run length and collected limits.
+  /// A run contains elements next to each other in memory.
+  /// Use a fixed chunk if it divides that gcd; otherwise use 1.
+  /// Without a fixed chunk, return the gcd for the caller to narrow.
+  /// The caller still checks the per-lane extent and access size limit.
+  /// This does not prove that lowering can move elements between lanes.
+  int64_t apply(int64_t contiguity) const {
+    if (limit)
+      contiguity = std::gcd(contiguity, *limit);
+    if (fixed)
+      contiguity = contiguity % *fixed == 0 ? *fixed : 1;
+    return contiguity;
+  }
+};
+
 //===----------------------------------------------------------------------===//
 // LayoutPropagation
 //===----------------------------------------------------------------------===//
@@ -73,14 +107,17 @@ namespace {
 ///     Requests are kept in one value -> layout map (requestedLayouts), which
 ///     each consumer overwrites. Because consumers are visited from farthest to
 ///     nearest, no program-order numbering is needed.
-///   - Propagation functions (visit*Op) do not modify the IR. They take the
-///     layouts requested for the op's results, return the layouts the op
-///     requests of its operands, and may replace a result layout the op
-///     requires (e.g. a reduction). Anchor propagation functions also return
-///     the layout attributes they decide for the op (AnchorLayouts). The driver
-///     keeps all of these and writes them into the IR after the walk
-///     (commitDecisions): anchor attributes, temporary layouts and tensor_desc
-///     types, including the scalar result of a reduction.
+///   - Visitors (visit*Op) usually record layout decisions without changing
+///     the IR. visitConvertLayoutOp is the exception at the inst_data level.
+///     It fills missing lane fields of convert_layout during the scan.
+///     Each visitor reads the layouts requested for the op's results.
+///     It returns the layouts that the op requests for its operands.
+///     It may also replace a result layout, as reductions require.
+///     Anchor visitors also return their chosen layout attributes in
+///     AnchorLayouts. commitDecisions writes the recorded decisions after
+///     the scan. These include anchor attributes, temporary layouts, and
+///     tensor_desc types. A reduction's scalar result also receives its
+///     recorded layout.
 ///   - Anchor ops (AnchorLayoutInterface) honour an anchor layout given in the
 ///     input IR and at most complete it. Otherwise, anchor ops with results
 ///     (loads and dpas) decide from the layout requested for their result.
@@ -253,6 +290,15 @@ private:
                             LayoutsMutRef operands, LayoutsMutRef results);
 
   bool hasParamsOfLayoutKind(xegpu::DistributeLayoutAttr anchorLayout);
+
+  // Save each convert_layout's input_layout and target_layout before the scan.
+  // visitConvertLayoutOp can fill missing lane fields while the scan runs.
+  // getSharedLaneData reads these saved layouts to avoid visit-order changes.
+  DenseMap<Operation *,
+           std::pair<xegpu::DistributeLayoutAttr, xegpu::DistributeLayoutAttr>>
+      originalConvertLayouts;
+  SharedLaneData getSharedLaneData(Value value,
+                                   const xegpu::uArch::uArch *uArch) const;
 
   // Number of subgroups for `op`. Missing count is fatal in subgroup mode.
   FailureOr<int64_t> getNumSgOrFail(Operation *op, int sgSize,
@@ -1122,9 +1168,13 @@ void LayoutPropagation::visitLoadGatherOp(xegpu::LoadGatherOp load,
   if (!uArch)
     return;
   VectorType resVecTy = load.getValueType();
-  // `contiguity` says how many neighbouring elements one lane may take in a
-  // single access. Absent, only one element per lane is safe.
-  int contigChunkSize = load.getContiguity().value_or(1);
+  // Use `contiguity` only when every mask bit is known to be equal.
+  // Lowering gates the lane's whole access with its first mask bit.
+  // A chosen chunk must divide `contiguity`, the length of each run.
+  // Missing contiguity or unknown mask uniformity limits the chunk to 1.
+  int contigChunkSize = xegpu::isUniformMask(load.getMask())
+                            ? load.getContiguity().value_or(1)
+                            : 1;
 
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
   if (hasParamsOfLayoutKind(anchorLayoutAttr)) {
@@ -1176,6 +1226,298 @@ void LayoutPropagation::visitLoadGatherOp(xegpu::LoadGatherOp load,
   operands[2] = requiredAnchorLayoutAttr;
 }
 
+/// Returns the contiguous run length for a load_matrix or store_matrix tile.
+/// For length C, runs start at tile positions 0, C, 2*C, ...
+/// Derive the length from the mem_desc layout and innermost access offset.
+/// Let W be the tile width and B the innermost block width.
+/// With unit innermost stride, the following rules determine the run length:
+///   - Without blocking, return W: each tile row forms one run.
+///   - With blocking, require a non-negative constant innermost access offset.
+///     Return W if the entire row fits inside one memory block.
+///     Otherwise, return gcd(W, B, offset) to avoid crossing block edges.
+///   - For a negative or unknown blocked offset, return 1 instead.
+///     Blocked addressing divides by B and rounds the result toward zero.
+///     Negative offsets therefore need not have block edges at multiples of B.
+/// Return 1 for non-unit innermost stride, scalar payloads, or scalable
+/// vectors.
+/// Also return 1 when W exceeds the innermost mem_desc dimension size.
+/// Stride and block lists must match the rank; blocks must be positive.
+/// Return 1 for descriptors that fail any of those shape checks.
+/// subgroup_block_io also requires 1: each lane receives every subgroup-size-th
+/// element, rather than a run of adjacent elements in memory.
+template <typename OpTy>
+static int64_t getMatrixContiguity(OpTy op) {
+  if (op.getSubgroupBlockIoAttr())
+    return 1;
+  // Reject scalable vectors: getDataShape reports only their minimum element
+  // counts, not the full shape of the accessed tile.
+  Type payloadTy;
+  if constexpr (std::is_same_v<OpTy, xegpu::LoadMatrixOp>)
+    payloadTy = op.getRes().getType();
+  else
+    payloadTy = op.getData().getType();
+  if (auto vecTy = dyn_cast<VectorType>(payloadTy);
+      !vecTy || vecTy.isScalable())
+    return 1;
+  ArrayRef<int64_t> dataShape = op.getDataShape();
+  SmallVector<OpFoldResult> offsets = op.getMixedOffsets();
+  if (dataShape.empty() || offsets.empty())
+    return 1;
+  xegpu::MemDescType mdescTy = op.getMemDesc().getType();
+  unsigned rank = mdescTy.getRank();
+  unsigned memInner = rank - 1;
+  int64_t inner = dataShape.back();
+  if (inner > mdescTy.getShape()[memInner])
+    return 1;
+  // The type verifier does not enforce these stride and block requirements.
+  // Use one element per run when the descriptor fails these checks.
+  ArrayAttr strideAttr = mdescTy.getStrideAttr();
+  SmallVector<int64_t> blockShape = mdescTy.getBlockShape();
+  if (strideAttr.size() != rank || blockShape.size() != rank ||
+      llvm::any_of(blockShape, [](int64_t size) { return size <= 0; }))
+    return 1;
+  if (cast<IntegerAttr>(strideAttr[memInner]).getInt() != 1)
+    return 1;
+  if (llvm::equal(blockShape, mdescTy.getShape()))
+    return inner;
+
+  int64_t blockInner = blockShape[memInner];
+  std::optional<int64_t> origin = getConstantIntValue(offsets.back());
+  if (!origin || *origin < 0)
+    return 1;
+  // Subtract the width instead of adding it to avoid integer overflow.
+  if (inner <= blockInner && *origin % blockInner <= blockInner - inner)
+    return inner;
+  // Reducing the offset modulo g leaves the greatest common divisor unchanged.
+  int64_t g = std::gcd(inner, blockInner);
+  return std::gcd(g, *origin % g);
+}
+
+/// Returns whether `op` preserves its vector operands' innermost lane_data.
+/// Elementwise ops preserve it, as do reductions that keep the innermost
+/// dimension. A shape_cast or broadcast qualifies when both vectors have the
+/// same innermost size.
+static bool keepsInnerLaneData(Operation *op) {
+  if (OpTrait::hasElementwiseMappableTraits(op))
+    return true;
+  if (auto reduction = dyn_cast<vector::MultiDimReductionOp>(op))
+    return isa<VectorType>(reduction.getType()) &&
+           !reduction.isReducedDim(reduction.getSourceVectorType().getRank() -
+                                   1);
+  if (!isa<vector::ShapeCastOp, vector::BroadcastOp>(op))
+    return false;
+  auto srcTy = dyn_cast<VectorType>(op->getOperand(0).getType());
+  auto resTy = cast<VectorType>(op->getResult(0).getType());
+  return srcTy && srcTy.getRank() > 0 && resTy.getRank() > 0 &&
+         srcTy.getShape().back() == resTy.getShape().back();
+}
+
+/// Returns the innermost lane_data from `op`'s anchor layout, or 0 if absent.
+static int64_t getAnchorInnerLaneData(Operation *op) {
+  auto anchorOp = dyn_cast<xegpu::AnchorLayoutInterface>(op);
+  xegpu::DistributeLayoutAttr anchor =
+      anchorOp ? anchorOp.getAnchorLayout() : nullptr;
+  SmallVector<int64_t> laneData =
+      anchor ? anchor.getEffectiveLaneDataAsInt() : SmallVector<int64_t>{};
+  return laneData.empty() ? 0 : laneData.back();
+}
+
+/// Collects chunk constraints before the backward scan reaches a store's
+/// producers. Follow values in both directions through ops accepted by
+/// keepsInnerLaneData. Also follow bitcasts, scaling counts by the element
+/// widths. Record every count in elements of the original stored `value`.
+/// Matching counts avoids some unsupported moves of elements between lanes.
+/// It does not prove that every required layout conversion can lower.
+///
+/// Constraints from the op that defines each value are handled as follows:
+///   - Constants add no constraint and stop the walk at that value.
+///     Each use can have its own copy with a different layout.
+///   - Broadcasts that change the innermost size add no constraint.
+///     Do not follow their source, whose chunk need not match.
+///   - Gather and matrix loads with anchor lane_data add a fixed chunk.
+///     Otherwise, their run length limits the chunks that stores may choose.
+///     Gathers use contiguity, or 1 if absent or mask uniformity is unknown.
+///     Matrix loads use the run length returned by getMatrixContiguity.
+///   - convert_layout fixes the chunk when its target specifies lane_data.
+///     With only input lane_data, add nothing: users determine the result.
+///     With neither input nor target lane_data, follow the source instead.
+///   - Bitcasts add no constraint themselves; follow their source with scaled
+///     element counts.
+///   - Other definitions and block arguments limit the chunk to 1.
+///
+/// Constraints from each user of the value are handled as follows:
+///   - Scatter and matrix stores with anchor lane_data add a fixed chunk.
+///     At the inst_data level, complete anchors that specify only inst_data.
+///     Use their completed chunk as fixed, or limit to 1 on failure.
+///     Other stores contribute their own run length, using the load rules.
+///   - convert_layout fixes the chunk from its input lane_data when present.
+///     Otherwise use its target lane_data, or follow the result if absent.
+///   - Bitcasts add no constraint themselves; follow their result with scaled
+///     element counts.
+///   - Ops accepted by keepsInnerLaneData connect their operands and results
+///     without adding constraints of their own.
+///   - All other users limit the chunk to one element per lane.
+///
+/// Read convert_layout attributes saved before the scan, not partially filled
+/// layouts. Complete inst_data-only store anchors just as their own visitors
+/// do.
+/// These rules keep the collected constraints independent of store visit order.
+SharedLaneData
+LayoutPropagation::getSharedLaneData(Value value,
+                                     const xegpu::uArch::uArch *uArch) const {
+  SharedLaneData shared;
+  // Count shared-value elements per stored-value element along the innermost
+  // dimension. Only bitcasts change this ratio between the two element counts.
+  struct Scale {
+    int64_t num = 1, den = 1;
+  };
+  SmallVector<Value> worklist{value};
+  llvm::SmallDenseMap<Value, Scale, 16> scales;
+  scales[value] = Scale();
+  auto join = [&](Value v, Scale scale) {
+    if (!isa<VectorType>(v.getType()))
+      return;
+    int64_t g = std::gcd(scale.num, scale.den);
+    scale.num /= g;
+    scale.den /= g;
+    if (scales.try_emplace(v, scale).second)
+      worklist.push_back(v);
+  };
+  // Express `count` in stored-value elements using the current bitcast scale.
+  // Return std::nullopt when the result is not a whole element count.
+  auto toValueElements = [](int64_t count,
+                            Scale scale) -> std::optional<int64_t> {
+    int64_t scaled = count * scale.den;
+    if (scaled % scale.num != 0)
+      return std::nullopt;
+    return scaled / scale.num;
+  };
+  auto bitWidth = [](Value v) {
+    return getElementTypeOrSelf(v.getType()).getIntOrFloatBitWidth();
+  };
+  while (!worklist.empty()) {
+    Value current = worklist.pop_back_val();
+    Scale scale = scales.lookup(current);
+    // A fractional limit allows only one element of the stored value.
+    // Skip fractional fixed counts: no whole-element chunk can match them.
+    // Such counts therefore do not constrain the store's own chunk choice.
+    auto addLimit = [&](int64_t count) {
+      shared.addLimit(toValueElements(count, scale).value_or(1));
+    };
+    auto addFixed = [&](int64_t count) {
+      if (std::optional<int64_t> elements = toValueElements(count, scale))
+        shared.addFixed(*elements);
+    };
+    // Read the innermost lane_data entry, using 0 when none is present.
+    auto innerLaneData = [](xegpu::DistributeLayoutAttr layout) -> int64_t {
+      SmallVector<int64_t> laneData =
+          layout ? layout.getEffectiveLaneDataAsInt() : SmallVector<int64_t>{};
+      return laneData.empty() ? 0 : laneData.back();
+    };
+    // Read both chunks from the convert_layout attributes saved before the
+    // scan.
+    auto convertLaneData = [&](xegpu::ConvertLayoutOp convert) {
+      auto [input, target] = originalConvertLayouts.lookup(convert);
+      return std::make_pair(innerLaneData(input), innerLaneData(target));
+    };
+
+    Operation *def = current.getDefiningOp();
+    if (isa_and_present<arith::ConstantOp>(def))
+      continue;
+    if (isa_and_present<xegpu::LoadGatherOp, xegpu::LoadMatrixOp>(def)) {
+      if (int64_t laneData = getAnchorInnerLaneData(def))
+        addFixed(laneData);
+      else if (auto gather = dyn_cast<xegpu::LoadGatherOp>(def))
+        addLimit(xegpu::isUniformMask(gather.getMask())
+                     ? gather.getContiguity().value_or(1)
+                     : 1);
+      else
+        addLimit(getMatrixContiguity(cast<xegpu::LoadMatrixOp>(def)));
+    } else if (auto convert =
+                   dyn_cast_if_present<xegpu::ConvertLayoutOp>(def)) {
+      auto [input, target] = convertLaneData(convert);
+      if (target)
+        addFixed(target);
+      else if (!input)
+        join(convert.getSource(), scale);
+    } else if (auto bitcast = dyn_cast_if_present<vector::BitCastOp>(def)) {
+      // Preserve the bit count per lane when following the bitcast source.
+      // Multiply result element counts by result width, then divide by source
+      // width.
+      join(bitcast.getSource(), {scale.num * bitWidth(current),
+                                 scale.den * bitWidth(bitcast.getSource())});
+    } else if (def && keepsInnerLaneData(def)) {
+      for (Value operand : def->getOperands())
+        join(operand, scale);
+    } else if (!isa_and_present<vector::BroadcastOp>(def)) {
+      addLimit(1);
+    }
+
+    for (OpOperand &use : current.getUses()) {
+      Operation *user = use.getOwner();
+      if (keepsInnerLaneData(user)) {
+        for (Value result : user->getResults())
+          join(result, scale);
+        continue;
+      }
+      if (auto bitcast = dyn_cast<vector::BitCastOp>(user)) {
+        join(bitcast.getResult(), {scale.num * bitWidth(current),
+                                   scale.den * bitWidth(bitcast.getResult())});
+        continue;
+      }
+      if (auto convert = dyn_cast<xegpu::ConvertLayoutOp>(user)) {
+        auto [input, target] = convertLaneData(convert);
+        if (input || target)
+          addFixed(input ? input : target);
+        else
+          join(convert.getResult(), scale);
+        continue;
+      }
+      std::optional<int64_t> storeLimit;
+      if (auto store = dyn_cast<xegpu::StoreScatterOp>(user);
+          store && &use == &store.getValueMutable())
+        storeLimit = xegpu::isUniformMask(store.getMask())
+                         ? store.getContiguity().value_or(1)
+                         : 1;
+      else if (auto store = dyn_cast<xegpu::StoreMatrixOp>(user);
+               store && &use == &store.getDataMutable())
+        storeLimit = getMatrixContiguity(store);
+      if (!storeLimit) {
+        addLimit(1);
+        continue;
+      }
+      xegpu::DistributeLayoutAttr layout =
+          cast<xegpu::AnchorLayoutInterface>(user).getAnchorLayout();
+      if (int64_t laneData = getAnchorInnerLaneData(user)) {
+        addFixed(laneData);
+        continue;
+      }
+      // Complete an inst_data-only store anchor just as its own visitor does.
+      // Treat the completed chunk as fixed when collecting shared constraints.
+      if (layoutKind == xegpu::LayoutKind::InstData && layout &&
+          !layout.getEffectiveInstDataAsInt().empty()) {
+        const auto *uArchInstruction =
+            dyn_cast_if_present<xegpu::uArch::StoreScatterInstruction>(
+                uArch->getInstruction(
+                    xegpu::uArch::InstructionKind::StoreScatter));
+        std::optional<xegpu::DistributeLayoutAttr> completed;
+        if (uArchInstruction)
+          completed = xegpu::completeScatterStoreLaneLayoutFromInstData(
+              layout, getElementTypeOrSelf(current.getType()), uArchInstruction,
+              uArch->getSubgroupSize());
+        int64_t laneData = completed ? innerLaneData(*completed) : 0;
+        if (laneData)
+          addFixed(laneData);
+        else
+          addLimit(1);
+        continue;
+      }
+      addLimit(*storeLimit);
+    }
+  }
+  return shared;
+}
+
 /// Set the layout for the value, tensor descriptor, offset and mask operands
 /// in the StoreScatterOp.
 void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
@@ -1190,9 +1532,13 @@ void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
   if (!uArch)
     return;
   VectorType srcVecTy = storeScatter.getValueType();
-  // `contiguity` says how many neighbouring elements one lane may write in a
-  // single access. Absent, only one element per lane is safe.
-  int contigChunkSize = storeScatter.getContiguity().value_or(1);
+  // Use `contiguity` only when every mask bit is known to be equal.
+  // Lowering gates the lane's whole access with its first mask bit.
+  // A chosen chunk must divide `contiguity`, the length of each run.
+  // Missing contiguity or unknown mask uniformity limits the chunk to 1.
+  int contigChunkSize = xegpu::isUniformMask(storeScatter.getMask())
+                            ? storeScatter.getContiguity().value_or(1)
+                            : 1;
 
   if (hasParamsOfLayoutKind(anchorLayoutAttr)) {
     requiredAnchorLayoutAttr = anchorLayoutAttr;
@@ -1225,6 +1571,10 @@ void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
         getNumSgOrFail(storeScatter, uArch->getSubgroupSize(), nullptr);
     if (failed(numSgOrErr))
       return;
+    // Apply the constraints from connected values before choosing the store
+    // chunk. The resulting chunk must still divide the store's run length.
+    contigChunkSize = getSharedLaneData(storeScatter.getValue(), uArch)
+                          .apply(contigChunkSize);
     requiredAnchorLayoutAttr = xegpu::setupStoreScatterAnchorLayout(
         layoutKind, srcVecTy, contigChunkSize, numSgOrErr.value_or(0), uArch);
     if (!requiredAnchorLayoutAttr) {
@@ -1263,14 +1613,15 @@ void LayoutPropagation::visitLoadMatrixOp(xegpu::LoadMatrixOp loadMatrixOp,
         xegpu::uArch::getUArch(getChipStr(loadMatrixOp).value_or(""));
     if (!uArch)
       return;
-    int chunkSize =
-        1; // placeHolder for future use when LoadMatrix supports coalescing
+    // Derive the run length from the tile's memory layout and offset.
+    // The chosen per-lane chunk must divide that computed run length.
+    int contigChunkSize = getMatrixContiguity(loadMatrixOp);
     auto numSgOrErr = getNumSgOrFail(loadMatrixOp, uArch->getSubgroupSize(),
                                      consumerLayoutAttr);
     if (failed(numSgOrErr))
       return;
     auto requiredAnchorLayoutAttr = xegpu::setupLoadMatrixAnchorLayout(
-        layoutKind, resVecTy, chunkSize, consumerLayoutAttr,
+        layoutKind, resVecTy, contigChunkSize, consumerLayoutAttr,
         numSgOrErr.value_or(0), uArch);
     if (!requiredAnchorLayoutAttr) {
       markWarning(loadMatrixOp,
@@ -1315,14 +1666,16 @@ void LayoutPropagation::visitStoreMatrixOp(xegpu::StoreMatrixOp storeMatrix,
                                  requiredAnchorLayoutAttr);
     }
   } else {
-    int chunkSize =
-        1; // placeHolder for future use when StoreMatrix supports coalescing
+    // Combine the tile's run length with constraints from connected values.
+    // As for scatter stores, the chosen chunk must divide that length.
+    int contigChunkSize = getSharedLaneData(storeMatrix.getData(), uArch)
+                              .apply(getMatrixContiguity(storeMatrix));
     auto numSgOrErr =
         getNumSgOrFail(storeMatrix, uArch->getSubgroupSize(), nullptr);
     if (failed(numSgOrErr))
       return;
     requiredAnchorLayoutAttr = xegpu::setupStoreMatrixAnchorLayout(
-        layoutKind, srcVecTy, chunkSize, numSgOrErr.value_or(0), uArch);
+        layoutKind, srcVecTy, contigChunkSize, numSgOrErr.value_or(0), uArch);
     if (!requiredAnchorLayoutAttr) {
       markFailure(storeMatrix,
                   "Failed to determine required layout for store matrix.");
@@ -1379,6 +1732,10 @@ LogicalResult LayoutPropagation::emitPendingDiagnostics() {
 }
 
 LogicalResult LayoutPropagation::run() {
+  scopeRoot->walk([&](xegpu::ConvertLayoutOp convert) {
+    originalConvertLayouts[convert] = {convert.getInputLayoutAttr(),
+                                       convert.getTargetLayoutAttr()};
+  });
   xegpu::walkBackward(scopeRoot, *this);
   return emitPendingDiagnostics();
 }
@@ -2093,10 +2450,17 @@ LogicalResult xegpu::propagateLayouts(OpBuilder &builder, Operation *target,
                                       LayoutKind layoutKind,
                                       unsigned /*indexBitWidth*/,
                                       bool printOnly) {
+  // Compute contiguity before memory-op visitors use it to choose lane_data.
+  // Only the inst_data and lane levels choose per-lane element counts.
+  // Keep these offset facts even if propagation only prints or fails.
+  if (layoutKind != LayoutKind::Subgroup)
+    runContiguityAnalysis(target);
   LayoutPropagation propagation(target, layoutKind);
   LogicalResult result = propagation.run();
-  // Print the analysis result (for debugging purposes), or stop on a fatal
-  // error; either way, leave the IR unchanged.
+  // Printing or failure skips committing layout decisions without undoing
+  // earlier IR changes. Keep the contiguity attributes computed before the
+  // scan in either case. Also keep the convert_layout lane fields filled
+  // during the scan.
   if (printOnly || failed(result)) {
     if (printOnly)
       propagation.print(llvm::outs());

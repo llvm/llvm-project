@@ -21,6 +21,7 @@
 #include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/ValueRange.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
@@ -929,6 +930,31 @@ Value xegpu::addElemOffsetInBytes(OpBuilder &builder, Location loc,
         eight);
   }
   return arith::AddIOp::create(builder, loc, baseAddr, byteOffset);
+}
+
+// TODO: Replace this producer list with a general vector uniformity query.
+// That would cover more forms without adding each new producer here.
+bool xegpu::isUniformMask(Value mask) {
+  if (!isa<VectorType>(mask.getType()))
+    return true;
+  DenseElementsAttr splat;
+  if (matchPattern(mask, m_Constant(&splat)) && splat.isSplat())
+    return true;
+  if (auto constantMask = mask.getDefiningOp<vector::ConstantMaskOp>()) {
+    // Only all-ones and all-zeros constant masks have the same bit everywhere.
+    // A zero dimension size is valid only when every dimension is zero.
+    return constantMask.isAllOnesMask() ||
+           llvm::all_of(constantMask.getMaskDimSizes(),
+                        [](int64_t size) { return size == 0; });
+  }
+  if (auto broadcast = mask.getDefiningOp<vector::BroadcastOp>())
+    return !isa<VectorType>(broadcast.getSource().getType());
+  if (auto fromElements = mask.getDefiningOp<vector::FromElementsOp>())
+    return llvm::all_equal(fromElements.getElements());
+  // A shape cast preserves the elements, so it also preserves mask uniformity.
+  if (auto shapeCast = mask.getDefiningOp<vector::ShapeCastOp>())
+    return isUniformMask(shapeCast.getSource());
+  return false;
 }
 
 // Check if dst shape is an expansion of src shape by inserting unit dimensions.

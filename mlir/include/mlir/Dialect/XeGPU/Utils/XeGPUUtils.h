@@ -267,6 +267,13 @@ bool requireTranspose(const DistributeLayoutAttr layout,
 /// Returns true if `type` has a static shape and static strides.
 bool hasStaticShapeAndStrides(MemRefType type);
 
+/// Returns whether all elements of `mask` are known to hold the same bit.
+/// A single bit can then gate the lane's entire memory access.
+/// Accepts scalar masks, splat constants, and all-ones or all-zeros
+/// vector.constant_mask results. Scalar broadcasts and vector.from_elements
+/// with one repeated value also qualify. Shape casts preserve this property.
+bool isUniformMask(Value mask);
+
 /// Returns `baseAddr + elemOffset * bitWidth / 8`, i.e. advances the byte
 /// address `baseAddr` by `elemOffset` elements of `memrefTy`'s element type.
 /// Sub-byte element types (e.g. i4) are supported. `baseAddr` and `elemOffset`
