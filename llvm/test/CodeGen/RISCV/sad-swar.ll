@@ -5,65 +5,39 @@
 define i32 @sad8_abs(ptr %pa, ptr %pb) {
 ; CHECK-LABEL: sad8_abs:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-NEXT:    sd s0, 8(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s1, 0(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    .cfi_offset s0, -8
-; CHECK-NEXT:    .cfi_offset s1, -16
-; CHECK-NEXT:    lbu a2, 0(a0)
-; CHECK-NEXT:    lbu a3, 1(a0)
-; CHECK-NEXT:    lbu a4, 2(a0)
-; CHECK-NEXT:    lbu a5, 3(a0)
-; CHECK-NEXT:    lbu a6, 4(a0)
-; CHECK-NEXT:    lbu a7, 5(a0)
-; CHECK-NEXT:    lbu t0, 6(a0)
-; CHECK-NEXT:    lbu a0, 7(a0)
-; CHECK-NEXT:    lbu t1, 4(a1)
-; CHECK-NEXT:    lbu t2, 0(a1)
-; CHECK-NEXT:    lbu t3, 1(a1)
-; CHECK-NEXT:    lbu t4, 2(a1)
-; CHECK-NEXT:    lbu t5, 3(a1)
-; CHECK-NEXT:    lbu t6, 5(a1)
-; CHECK-NEXT:    lbu s0, 6(a1)
-; CHECK-NEXT:    lbu a1, 7(a1)
-; CHECK-NEXT:    minu s1, a6, t1
-; CHECK-NEXT:    maxu a6, a6, t1
-; CHECK-NEXT:    minu t1, a2, t2
-; CHECK-NEXT:    maxu a2, a2, t2
-; CHECK-NEXT:    sub a6, a6, s1
-; CHECK-NEXT:    sub a2, a2, t1
-; CHECK-NEXT:    minu t1, t0, s0
-; CHECK-NEXT:    maxu t0, t0, s0
-; CHECK-NEXT:    minu t2, a4, t4
-; CHECK-NEXT:    maxu a4, a4, t4
-; CHECK-NEXT:    sub t0, t0, t1
-; CHECK-NEXT:    sub a4, a4, t2
-; CHECK-NEXT:    minu t1, a7, t6
-; CHECK-NEXT:    maxu a7, a7, t6
-; CHECK-NEXT:    minu t2, a3, t3
-; CHECK-NEXT:    maxu a3, a3, t3
-; CHECK-NEXT:    sub a7, a7, t1
-; CHECK-NEXT:    sub a3, a3, t2
-; CHECK-NEXT:    minu t1, a0, a1
-; CHECK-NEXT:    maxu a0, a0, a1
-; CHECK-NEXT:    minu a1, a5, t5
-; CHECK-NEXT:    maxu a5, a5, t5
-; CHECK-NEXT:    sub a0, a0, t1
-; CHECK-NEXT:    sub a5, a5, a1
-; CHECK-NEXT:    add a0, a5, a0
-; CHECK-NEXT:    add a3, a3, a7
-; CHECK-NEXT:    add a4, a4, t0
-; CHECK-NEXT:    add a2, a2, a6
-; CHECK-NEXT:    add a0, a3, a0
+; CHECK-NEXT:    ld a0, 0(a0)
+; CHECK-NEXT:    ld a1, 0(a1)
+; CHECK-NEXT:    lui a2, 4080
+; CHECK-NEXT:    addi a2, a2, 255
+; CHECK-NEXT:    lui a3, 16
+; CHECK-NEXT:    slli a4, a2, 32
+; CHECK-NEXT:    addi a3, a3, 1
 ; CHECK-NEXT:    add a2, a2, a4
-; CHECK-NEXT:    add a0, a2, a0
-; CHECK-NEXT:    ld s0, 8(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s1, 0(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    .cfi_restore s0
-; CHECK-NEXT:    .cfi_restore s1
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    .cfi_def_cfa_offset 0
+; CHECK-NEXT:    srli a4, a1, 8
+; CHECK-NEXT:    srli a5, a0, 8
+; CHECK-NEXT:    and a4, a4, a2
+; CHECK-NEXT:    and a5, a5, a2
+; CHECK-NEXT:    and a1, a1, a2
+; CHECK-NEXT:    sub a5, a5, a4
+; CHECK-NEXT:    and a0, a0, a2
+; CHECK-NEXT:    srli a2, a5, 15
+; CHECK-NEXT:    slli a4, a3, 32
+; CHECK-NEXT:    sub a0, a0, a1
+; CHECK-NEXT:    add a3, a3, a4
+; CHECK-NEXT:    srli a1, a0, 15
+; CHECK-NEXT:    and a2, a2, a3
+; CHECK-NEXT:    and a1, a1, a3
+; CHECK-NEXT:    slli a4, a2, 16
+; CHECK-NEXT:    slli a6, a1, 16
+; CHECK-NEXT:    sub a4, a4, a2
+; CHECK-NEXT:    sub a1, a6, a1
+; CHECK-NEXT:    add a5, a5, a4
+; CHECK-NEXT:    add a0, a0, a1
+; CHECK-NEXT:    xor a4, a5, a4
+; CHECK-NEXT:    xor a0, a0, a1
+; CHECK-NEXT:    add a0, a0, a4
+; CHECK-NEXT:    mul a0, a0, a3
+; CHECK-NEXT:    srli a0, a0, 48
 ; CHECK-NEXT:    ret
   %a = load <8 x i8>, ptr %pa, align 8
   %b = load <8 x i8>, ptr %pb, align 8
@@ -78,166 +52,227 @@ define i32 @sad8_abs(ptr %pa, ptr %pb) {
 
 ; Only use unaligned word loads when the target reports them as fast.
 define i32 @sad16_minmax_unaligned(ptr %pa, ptr %pb) {
-; CHECK-LABEL: sad16_minmax_unaligned:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -128
-; CHECK-NEXT:    .cfi_def_cfa_offset 128
-; CHECK-NEXT:    sd ra, 120(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s0, 112(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s1, 104(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s2, 96(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s3, 88(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s4, 80(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s5, 72(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s6, 64(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s7, 56(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s8, 48(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s9, 40(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s10, 32(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    sd s11, 24(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    .cfi_offset ra, -8
-; CHECK-NEXT:    .cfi_offset s0, -16
-; CHECK-NEXT:    .cfi_offset s1, -24
-; CHECK-NEXT:    .cfi_offset s2, -32
-; CHECK-NEXT:    .cfi_offset s3, -40
-; CHECK-NEXT:    .cfi_offset s4, -48
-; CHECK-NEXT:    .cfi_offset s5, -56
-; CHECK-NEXT:    .cfi_offset s6, -64
-; CHECK-NEXT:    .cfi_offset s7, -72
-; CHECK-NEXT:    .cfi_offset s8, -80
-; CHECK-NEXT:    .cfi_offset s9, -88
-; CHECK-NEXT:    .cfi_offset s10, -96
-; CHECK-NEXT:    .cfi_offset s11, -104
-; CHECK-NEXT:    lbu a7, 4(a0)
-; CHECK-NEXT:    lbu a4, 5(a0)
-; CHECK-NEXT:    lbu t0, 6(a0)
-; CHECK-NEXT:    lbu a2, 7(a0)
-; CHECK-NEXT:    sd a2, 16(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    lbu t1, 12(a0)
-; CHECK-NEXT:    lbu a6, 13(a0)
-; CHECK-NEXT:    lbu t2, 14(a0)
-; CHECK-NEXT:    lbu a2, 15(a0)
-; CHECK-NEXT:    sd a2, 8(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    lbu t3, 0(a0)
-; CHECK-NEXT:    lbu t4, 1(a0)
-; CHECK-NEXT:    lbu t5, 2(a0)
-; CHECK-NEXT:    lbu a5, 3(a0)
-; CHECK-NEXT:    lbu t6, 8(a0)
-; CHECK-NEXT:    lbu s0, 9(a0)
-; CHECK-NEXT:    lbu s1, 10(a0)
-; CHECK-NEXT:    lbu s2, 11(a0)
-; CHECK-NEXT:    lbu a0, 8(a1)
-; CHECK-NEXT:    lbu s3, 12(a1)
-; CHECK-NEXT:    lbu s4, 13(a1)
-; CHECK-NEXT:    lbu s5, 14(a1)
-; CHECK-NEXT:    lbu s6, 15(a1)
-; CHECK-NEXT:    lbu s7, 0(a1)
-; CHECK-NEXT:    lbu s8, 9(a1)
-; CHECK-NEXT:    lbu s9, 10(a1)
-; CHECK-NEXT:    lbu s10, 11(a1)
-; CHECK-NEXT:    minu s11, t6, a0
-; CHECK-NEXT:    maxu a0, t6, a0
-; CHECK-NEXT:    lbu t6, 1(a1)
-; CHECK-NEXT:    lbu ra, 2(a1)
-; CHECK-NEXT:    lbu a3, 3(a1)
-; CHECK-NEXT:    sub a0, a0, s11
-; CHECK-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    minu s11, t3, s7
-; CHECK-NEXT:    maxu t3, t3, s7
-; CHECK-NEXT:    lbu s7, 4(a1)
-; CHECK-NEXT:    sub t3, t3, s11
-; CHECK-NEXT:    minu s11, t1, s3
-; CHECK-NEXT:    maxu t1, t1, s3
-; CHECK-NEXT:    lbu s3, 5(a1)
-; CHECK-NEXT:    lbu a0, 6(a1)
-; CHECK-NEXT:    lbu a2, 7(a1)
-; CHECK-NEXT:    minu a1, a7, s7
-; CHECK-NEXT:    maxu a7, a7, s7
-; CHECK-NEXT:    sub t1, t1, s11
-; CHECK-NEXT:    sub a1, a7, a1
-; CHECK-NEXT:    minu a7, s1, s9
-; CHECK-NEXT:    maxu s1, s1, s9
-; CHECK-NEXT:    minu s7, t5, ra
-; CHECK-NEXT:    maxu t5, t5, ra
-; CHECK-NEXT:    sub a7, s1, a7
-; CHECK-NEXT:    sub t5, t5, s7
-; CHECK-NEXT:    minu s1, t2, s5
-; CHECK-NEXT:    maxu t2, t2, s5
-; CHECK-NEXT:    minu s5, t0, a0
-; CHECK-NEXT:    maxu a0, t0, a0
-; CHECK-NEXT:    sub t0, t2, s1
-; CHECK-NEXT:    sub a0, a0, s5
-; CHECK-NEXT:    minu t2, s0, s8
-; CHECK-NEXT:    maxu s0, s0, s8
-; CHECK-NEXT:    minu s1, t4, t6
-; CHECK-NEXT:    maxu t4, t4, t6
-; CHECK-NEXT:    sub t2, s0, t2
-; CHECK-NEXT:    sub t4, t4, s1
-; CHECK-NEXT:    minu t6, a6, s4
-; CHECK-NEXT:    maxu a6, a6, s4
-; CHECK-NEXT:    minu s0, a4, s3
-; CHECK-NEXT:    maxu a4, a4, s3
-; CHECK-NEXT:    sub a6, a6, t6
-; CHECK-NEXT:    sub a4, a4, s0
-; CHECK-NEXT:    minu t6, s2, s10
-; CHECK-NEXT:    maxu s0, s2, s10
-; CHECK-NEXT:    minu s1, a5, a3
-; CHECK-NEXT:    maxu a3, a5, a3
-; CHECK-NEXT:    sub a5, s0, t6
-; CHECK-NEXT:    sub a3, a3, s1
-; CHECK-NEXT:    ld s0, 8(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    minu t6, s0, s6
-; CHECK-NEXT:    maxu s0, s0, s6
-; CHECK-NEXT:    ld s2, 16(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    minu s1, s2, a2
-; CHECK-NEXT:    maxu a2, s2, a2
-; CHECK-NEXT:    sub t6, s0, t6
-; CHECK-NEXT:    sub a2, a2, s1
-; CHECK-NEXT:    add a2, a2, t6
-; CHECK-NEXT:    add a3, a3, a5
-; CHECK-NEXT:    add a4, a4, a6
-; CHECK-NEXT:    add t2, t4, t2
-; CHECK-NEXT:    add a2, a3, a2
-; CHECK-NEXT:    add a4, t2, a4
-; CHECK-NEXT:    add a0, a0, t0
-; CHECK-NEXT:    add a7, t5, a7
-; CHECK-NEXT:    add a1, a1, t1
-; CHECK-NEXT:    ld a3, 0(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    add t3, t3, a3
-; CHECK-NEXT:    add a0, a7, a0
-; CHECK-NEXT:    add a1, t3, a1
-; CHECK-NEXT:    add a2, a4, a2
-; CHECK-NEXT:    add a0, a1, a0
-; CHECK-NEXT:    add a0, a0, a2
-; CHECK-NEXT:    ld ra, 120(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s0, 112(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s1, 104(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s2, 96(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s3, 88(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s4, 80(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s5, 72(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s6, 64(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s7, 56(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s8, 48(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s9, 40(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s10, 32(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    ld s11, 24(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    .cfi_restore ra
-; CHECK-NEXT:    .cfi_restore s0
-; CHECK-NEXT:    .cfi_restore s1
-; CHECK-NEXT:    .cfi_restore s2
-; CHECK-NEXT:    .cfi_restore s3
-; CHECK-NEXT:    .cfi_restore s4
-; CHECK-NEXT:    .cfi_restore s5
-; CHECK-NEXT:    .cfi_restore s6
-; CHECK-NEXT:    .cfi_restore s7
-; CHECK-NEXT:    .cfi_restore s8
-; CHECK-NEXT:    .cfi_restore s9
-; CHECK-NEXT:    .cfi_restore s10
-; CHECK-NEXT:    .cfi_restore s11
-; CHECK-NEXT:    addi sp, sp, 128
-; CHECK-NEXT:    .cfi_def_cfa_offset 0
-; CHECK-NEXT:    ret
+; STRICT-LABEL: sad16_minmax_unaligned:
+; STRICT:       # %bb.0:
+; STRICT-NEXT:    addi sp, sp, -128
+; STRICT-NEXT:    .cfi_def_cfa_offset 128
+; STRICT-NEXT:    sd ra, 120(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s0, 112(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s1, 104(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s2, 96(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s3, 88(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s4, 80(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s5, 72(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s6, 64(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s7, 56(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s8, 48(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s9, 40(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s10, 32(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    sd s11, 24(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    .cfi_offset ra, -8
+; STRICT-NEXT:    .cfi_offset s0, -16
+; STRICT-NEXT:    .cfi_offset s1, -24
+; STRICT-NEXT:    .cfi_offset s2, -32
+; STRICT-NEXT:    .cfi_offset s3, -40
+; STRICT-NEXT:    .cfi_offset s4, -48
+; STRICT-NEXT:    .cfi_offset s5, -56
+; STRICT-NEXT:    .cfi_offset s6, -64
+; STRICT-NEXT:    .cfi_offset s7, -72
+; STRICT-NEXT:    .cfi_offset s8, -80
+; STRICT-NEXT:    .cfi_offset s9, -88
+; STRICT-NEXT:    .cfi_offset s10, -96
+; STRICT-NEXT:    .cfi_offset s11, -104
+; STRICT-NEXT:    lbu a7, 4(a0)
+; STRICT-NEXT:    lbu a4, 5(a0)
+; STRICT-NEXT:    lbu t0, 6(a0)
+; STRICT-NEXT:    lbu a2, 7(a0)
+; STRICT-NEXT:    sd a2, 16(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    lbu t1, 12(a0)
+; STRICT-NEXT:    lbu a6, 13(a0)
+; STRICT-NEXT:    lbu t2, 14(a0)
+; STRICT-NEXT:    lbu a2, 15(a0)
+; STRICT-NEXT:    sd a2, 8(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    lbu t3, 0(a0)
+; STRICT-NEXT:    lbu t4, 1(a0)
+; STRICT-NEXT:    lbu t5, 2(a0)
+; STRICT-NEXT:    lbu a5, 3(a0)
+; STRICT-NEXT:    lbu t6, 8(a0)
+; STRICT-NEXT:    lbu s0, 9(a0)
+; STRICT-NEXT:    lbu s1, 10(a0)
+; STRICT-NEXT:    lbu s2, 11(a0)
+; STRICT-NEXT:    lbu a0, 8(a1)
+; STRICT-NEXT:    lbu s3, 12(a1)
+; STRICT-NEXT:    lbu s4, 13(a1)
+; STRICT-NEXT:    lbu s5, 14(a1)
+; STRICT-NEXT:    lbu s6, 15(a1)
+; STRICT-NEXT:    lbu s7, 0(a1)
+; STRICT-NEXT:    lbu s8, 9(a1)
+; STRICT-NEXT:    lbu s9, 10(a1)
+; STRICT-NEXT:    lbu s10, 11(a1)
+; STRICT-NEXT:    minu s11, t6, a0
+; STRICT-NEXT:    maxu a0, t6, a0
+; STRICT-NEXT:    lbu t6, 1(a1)
+; STRICT-NEXT:    lbu ra, 2(a1)
+; STRICT-NEXT:    lbu a3, 3(a1)
+; STRICT-NEXT:    sub a0, a0, s11
+; STRICT-NEXT:    sd a0, 0(sp) # 8-byte Folded Spill
+; STRICT-NEXT:    minu s11, t3, s7
+; STRICT-NEXT:    maxu t3, t3, s7
+; STRICT-NEXT:    lbu s7, 4(a1)
+; STRICT-NEXT:    sub t3, t3, s11
+; STRICT-NEXT:    minu s11, t1, s3
+; STRICT-NEXT:    maxu t1, t1, s3
+; STRICT-NEXT:    lbu s3, 5(a1)
+; STRICT-NEXT:    lbu a0, 6(a1)
+; STRICT-NEXT:    lbu a2, 7(a1)
+; STRICT-NEXT:    minu a1, a7, s7
+; STRICT-NEXT:    maxu a7, a7, s7
+; STRICT-NEXT:    sub t1, t1, s11
+; STRICT-NEXT:    sub a1, a7, a1
+; STRICT-NEXT:    minu a7, s1, s9
+; STRICT-NEXT:    maxu s1, s1, s9
+; STRICT-NEXT:    minu s7, t5, ra
+; STRICT-NEXT:    maxu t5, t5, ra
+; STRICT-NEXT:    sub a7, s1, a7
+; STRICT-NEXT:    sub t5, t5, s7
+; STRICT-NEXT:    minu s1, t2, s5
+; STRICT-NEXT:    maxu t2, t2, s5
+; STRICT-NEXT:    minu s5, t0, a0
+; STRICT-NEXT:    maxu a0, t0, a0
+; STRICT-NEXT:    sub t0, t2, s1
+; STRICT-NEXT:    sub a0, a0, s5
+; STRICT-NEXT:    minu t2, s0, s8
+; STRICT-NEXT:    maxu s0, s0, s8
+; STRICT-NEXT:    minu s1, t4, t6
+; STRICT-NEXT:    maxu t4, t4, t6
+; STRICT-NEXT:    sub t2, s0, t2
+; STRICT-NEXT:    sub t4, t4, s1
+; STRICT-NEXT:    minu t6, a6, s4
+; STRICT-NEXT:    maxu a6, a6, s4
+; STRICT-NEXT:    minu s0, a4, s3
+; STRICT-NEXT:    maxu a4, a4, s3
+; STRICT-NEXT:    sub a6, a6, t6
+; STRICT-NEXT:    sub a4, a4, s0
+; STRICT-NEXT:    minu t6, s2, s10
+; STRICT-NEXT:    maxu s0, s2, s10
+; STRICT-NEXT:    minu s1, a5, a3
+; STRICT-NEXT:    maxu a3, a5, a3
+; STRICT-NEXT:    sub a5, s0, t6
+; STRICT-NEXT:    sub a3, a3, s1
+; STRICT-NEXT:    ld s0, 8(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    minu t6, s0, s6
+; STRICT-NEXT:    maxu s0, s0, s6
+; STRICT-NEXT:    ld s2, 16(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    minu s1, s2, a2
+; STRICT-NEXT:    maxu a2, s2, a2
+; STRICT-NEXT:    sub t6, s0, t6
+; STRICT-NEXT:    sub a2, a2, s1
+; STRICT-NEXT:    add a2, a2, t6
+; STRICT-NEXT:    add a3, a3, a5
+; STRICT-NEXT:    add a4, a4, a6
+; STRICT-NEXT:    add t2, t4, t2
+; STRICT-NEXT:    add a2, a3, a2
+; STRICT-NEXT:    add a4, t2, a4
+; STRICT-NEXT:    add a0, a0, t0
+; STRICT-NEXT:    add a7, t5, a7
+; STRICT-NEXT:    add a1, a1, t1
+; STRICT-NEXT:    ld a3, 0(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    add t3, t3, a3
+; STRICT-NEXT:    add a0, a7, a0
+; STRICT-NEXT:    add a1, t3, a1
+; STRICT-NEXT:    add a2, a4, a2
+; STRICT-NEXT:    add a0, a1, a0
+; STRICT-NEXT:    add a0, a0, a2
+; STRICT-NEXT:    ld ra, 120(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s0, 112(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s1, 104(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s2, 96(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s3, 88(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s4, 80(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s5, 72(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s6, 64(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s7, 56(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s8, 48(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s9, 40(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s10, 32(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    ld s11, 24(sp) # 8-byte Folded Reload
+; STRICT-NEXT:    .cfi_restore ra
+; STRICT-NEXT:    .cfi_restore s0
+; STRICT-NEXT:    .cfi_restore s1
+; STRICT-NEXT:    .cfi_restore s2
+; STRICT-NEXT:    .cfi_restore s3
+; STRICT-NEXT:    .cfi_restore s4
+; STRICT-NEXT:    .cfi_restore s5
+; STRICT-NEXT:    .cfi_restore s6
+; STRICT-NEXT:    .cfi_restore s7
+; STRICT-NEXT:    .cfi_restore s8
+; STRICT-NEXT:    .cfi_restore s9
+; STRICT-NEXT:    .cfi_restore s10
+; STRICT-NEXT:    .cfi_restore s11
+; STRICT-NEXT:    addi sp, sp, 128
+; STRICT-NEXT:    .cfi_def_cfa_offset 0
+; STRICT-NEXT:    ret
+;
+; FAST-LABEL: sad16_minmax_unaligned:
+; FAST:       # %bb.0:
+; FAST-NEXT:    ld a2, 8(a0)
+; FAST-NEXT:    ld a3, 8(a1)
+; FAST-NEXT:    lui a4, 4080
+; FAST-NEXT:    addi a4, a4, 255
+; FAST-NEXT:    ld a0, 0(a0)
+; FAST-NEXT:    slli a5, a4, 32
+; FAST-NEXT:    ld a1, 0(a1)
+; FAST-NEXT:    add a4, a4, a5
+; FAST-NEXT:    srli a5, a3, 8
+; FAST-NEXT:    srli a6, a2, 8
+; FAST-NEXT:    and a5, a5, a4
+; FAST-NEXT:    and a6, a6, a4
+; FAST-NEXT:    lui a7, 16
+; FAST-NEXT:    sub a5, a6, a5
+; FAST-NEXT:    addi a7, a7, 1
+; FAST-NEXT:    srli a6, a5, 15
+; FAST-NEXT:    and a3, a3, a4
+; FAST-NEXT:    and a2, a2, a4
+; FAST-NEXT:    slli t0, a7, 32
+; FAST-NEXT:    sub a2, a2, a3
+; FAST-NEXT:    add a7, a7, t0
+; FAST-NEXT:    srli a3, a2, 15
+; FAST-NEXT:    and a6, a6, a7
+; FAST-NEXT:    and a3, a3, a7
+; FAST-NEXT:    slli t0, a6, 16
+; FAST-NEXT:    slli t1, a3, 16
+; FAST-NEXT:    sub a6, t0, a6
+; FAST-NEXT:    sub a3, t1, a3
+; FAST-NEXT:    add a5, a5, a6
+; FAST-NEXT:    add a2, a2, a3
+; FAST-NEXT:    xor a5, a5, a6
+; FAST-NEXT:    xor a2, a2, a3
+; FAST-NEXT:    srli a3, a1, 8
+; FAST-NEXT:    srli a6, a0, 8
+; FAST-NEXT:    and a3, a3, a4
+; FAST-NEXT:    and a6, a6, a4
+; FAST-NEXT:    and a1, a1, a4
+; FAST-NEXT:    and a0, a0, a4
+; FAST-NEXT:    sub a3, a6, a3
+; FAST-NEXT:    sub a0, a0, a1
+; FAST-NEXT:    srli a1, a3, 15
+; FAST-NEXT:    srli a4, a0, 15
+; FAST-NEXT:    and a1, a1, a7
+; FAST-NEXT:    and a4, a4, a7
+; FAST-NEXT:    slli a6, a1, 16
+; FAST-NEXT:    slli t0, a4, 16
+; FAST-NEXT:    sub a1, a6, a1
+; FAST-NEXT:    sub a4, t0, a4
+; FAST-NEXT:    add a3, a3, a1
+; FAST-NEXT:    add a0, a0, a4
+; FAST-NEXT:    xor a1, a3, a1
+; FAST-NEXT:    xor a0, a0, a4
+; FAST-NEXT:    add a2, a2, a5
+; FAST-NEXT:    add a0, a0, a1
+; FAST-NEXT:    add a0, a0, a2
+; FAST-NEXT:    mul a0, a0, a7
+; FAST-NEXT:    srli a0, a0, 48
+; FAST-NEXT:    ret
   %a = load <16 x i8>, ptr %pa, align 1
   %b = load <16 x i8>, ptr %pb, align 1
   %hi = call <16 x i8> @llvm.umax.v16i8(<16 x i8> %a, <16 x i8> %b)
@@ -328,6 +363,3 @@ declare i32 @llvm.vector.reduce.add.v8i32(<8 x i32>)
 declare <16 x i8> @llvm.umax.v16i8(<16 x i8>, <16 x i8>)
 declare <16 x i8> @llvm.umin.v16i8(<16 x i8>, <16 x i8>)
 declare i32 @llvm.vector.reduce.add.v16i32(<16 x i32>)
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; FAST: {{.*}}
-; STRICT: {{.*}}
