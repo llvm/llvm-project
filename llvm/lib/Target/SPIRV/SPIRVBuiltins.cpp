@@ -1894,8 +1894,13 @@ static bool generateAtomicInst(const SPIRV::IncomingCall *Call,
     return buildAtomicLoadInst(Call, MIRBuilder, GR);
   case SPIRV::OpAtomicStore:
     return buildAtomicStoreInst(Call, MIRBuilder, GR);
-  case SPIRV::OpAtomicCompareExchange:
   case SPIRV::OpAtomicCompareExchangeWeak:
+    // Missing after SPIR-V 1.3.
+    if (MIRBuilder.getMF().getSubtarget<SPIRVSubtarget>().isAtLeastSPIRVVer(
+            VersionTuple(1, 4)))
+      Opcode = SPIRV::OpAtomicCompareExchange;
+    [[fallthrough]];
+  case SPIRV::OpAtomicCompareExchange:
     return buildAtomicCompareExchangeInst(Call, Builtin, Opcode, MIRBuilder,
                                           GR);
   case SPIRV::OpAtomicIAdd:
