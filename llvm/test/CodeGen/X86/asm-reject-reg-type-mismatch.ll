@@ -40,3 +40,10 @@ define void @cr0_v3f32(<3 x float> %0) {
   tail call void asm sideeffect "", "{cr0}"(<3 x float> %0)
   ret void
 }
+
+; RIP is in the i32 class LOW32_ADDR_ACCESS but has no 32-bit sub-register.
+; CHECK: error: could not allocate output register for constraint '{rip}'
+define i32 @rip_i32() {
+  %v = tail call i32 asm "", "={rip}"()
+  ret i32 %v
+}
