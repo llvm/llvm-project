@@ -1681,7 +1681,7 @@ void CIRGenFunction::emitCXXConstructorCall(const clang::CXXConstructorDecl *d,
 
   assert(!cir::MissingFeatures::sanitizers());
   emitCXXConstructorCall(d, type, forVirtualBase, delegating, thisAddr, args,
-                         e->getExprLoc());
+                         e->getExprLoc(), e);
 }
 
 static bool canEmitDelegateCallArgs(CIRGenModule &cgm, ASTContext &ctx,
@@ -1803,7 +1803,8 @@ void CIRGenFunction::emitInlinedInheritingCXXConstructorCall(
 
 void CIRGenFunction::emitCXXConstructorCall(
     const CXXConstructorDecl *d, CXXCtorType type, bool forVirtualBase,
-    bool delegating, Address thisAddr, CallArgList &args, SourceLocation loc) {
+    bool delegating, Address thisAddr, CallArgList &args, SourceLocation loc,
+    const CXXConstructExpr *e) {
 
   const CXXRecordDecl *crd = d->getParent();
 
@@ -1842,6 +1843,7 @@ void CIRGenFunction::emitCXXConstructorCall(
   cir::CIRCallOpInterface c;
   emitCall(info, callee, ReturnValueSlot(), args, &c, /*isMustTail=*/false,
            loc);
+  cgm.attachSourceExpr(c.getOperation(), e);
 
   if (cgm.getCodeGenOpts().OptimizationLevel != 0 && !crd->isDynamicClass() &&
       type != Ctor_Base && cgm.getCodeGenOpts().StrictVTablePointers)

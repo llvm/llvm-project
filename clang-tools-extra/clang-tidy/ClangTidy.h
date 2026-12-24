@@ -11,6 +11,7 @@
 
 #include "ClangTidyDiagnosticConsumer.h"
 #include "ClangTidyOptions.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include <memory>
 #include <vector>
@@ -31,15 +32,24 @@ namespace tidy {
 
 class ClangTidyCheckFactories;
 
+/// Creates an additional consumer for the current translation unit. It is
+/// called once the context holds the options for that file, so it can query
+/// which checks are enabled. Return null when none of the analyses it provides
+/// are enabled.
+using ExtraASTConsumerFactory = llvm::function_ref<std::unique_ptr<ASTConsumer>(
+    CompilerInstance &, ClangTidyContext &)>;
+
 class ClangTidyASTConsumerFactory {
 public:
   ClangTidyASTConsumerFactory(
       ClangTidyContext &Context,
       IntrusiveRefCntPtr<llvm::vfs::OverlayFileSystem> OverlayFS = nullptr);
 
-  /// Returns an ASTConsumer that runs the specified clang-tidy checks.
-  std::unique_ptr<ASTConsumer> createASTConsumer(CompilerInstance &Compiler,
-                                                 StringRef File);
+  /// Returns an ASTConsumer that runs the specified clang-tidy checks, and the
+  /// consumer created by \p CreateExtraConsumer, if any.
+  std::unique_ptr<ASTConsumer>
+  createASTConsumer(CompilerInstance &Compiler, StringRef File,
+                    ExtraASTConsumerFactory CreateExtraConsumer = nullptr);
 
   /// Get the list of enabled checks.
   std::vector<std::string> getCheckNames();
@@ -90,13 +100,17 @@ void filterCheckOptions(ClangTidyOptions &Options,
 /// \param StoreCheckProfile If provided, and EnableCheckProfile is true,
 /// the profile will not be output to stderr, but will instead be stored
 /// as a JSON file in the specified directory.
+/// \param CreateExtraConsumer If provided, it is called for each translation
+/// unit to run an additional analysis in the same frontend invocation as the
+/// checks, see ExtraASTConsumerFactory.
 std::vector<ClangTidyError>
 runClangTidy(ClangTidyContext &Context,
              const tooling::CompilationDatabase &Compilations,
              ArrayRef<std::string> InputFiles,
              llvm::IntrusiveRefCntPtr<llvm::vfs::OverlayFileSystem> BaseFS,
              bool ApplyAnyFix, bool EnableCheckProfile = false,
-             StringRef StoreCheckProfile = {}, bool Quiet = false);
+             StringRef StoreCheckProfile = {}, bool Quiet = false,
+             ExtraASTConsumerFactory CreateExtraConsumer = nullptr);
 
 /// Controls what kind of fixes clang-tidy is allowed to apply.
 enum FixBehaviour {
