@@ -7990,6 +7990,8 @@ static void genMetadirective(lower::AbstractConverter &converter,
 
   // Lower a single resolved candidate.
   auto genVariant = [&](const parser::OmpDirectiveSpecification *spec) {
+    // Keep this variant's bindings from leaking into the next selector or body.
+    lower::SymMapScope variantScope(symTable);
     if (!spec) {
       genMetadirectiveBody();
       return;
