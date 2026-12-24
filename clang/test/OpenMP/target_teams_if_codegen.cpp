@@ -30,8 +30,8 @@ void test_if_dynamic_num_teams(int cond) {
 // OMP52-LABEL: define dso_local void @{{.*}}test_if_unmodified{{.*}}(
 // OMP52: br i1 %{{.*}}, label %[[THEN:.*]], label %[[ELSE:.*]]
 // OMP52: [[THEN]]:
-// OMP52: %[[NUM_TEAMS:.*]] = select i1 %{{.*}}, i32 0, i32 1
-// OMP52: call i32 @__tgt_target_kernel(ptr @{{.*}}, i64 -1, i32 %[[NUM_TEAMS]], i32 0,
+// OMP52-NOT: select
+// OMP52: call i32 @__tgt_target_kernel(ptr @{{.*}}, i64 -1, i32 0, i32 0,
 // OMP51-LABEL: define dso_local void @{{.*}}test_if_unmodified{{.*}}(
 // OMP51: br i1 %{{.*}}, label %[[THEN51:.*]], label %{{.*}}
 // OMP51: [[THEN51]]:
@@ -48,6 +48,24 @@ void test_if_unmodified(int cond) {
 void test_nested_target_teams() {
 #pragma omp target
 #pragma omp teams if(teams: 0)
+  {}
+}
+
+// OMP52-LABEL: define dso_local void @{{.*}}test_nested_target_teams_dynamic_if{{.*}}(
+// OMP52: %[[NUM_TEAMS_NESTED:.*]] = select i1 %{{.*}}, i32 0, i32 1
+// OMP52: call i32 @__tgt_target_kernel(ptr @{{.*}}, i64 -1, i32 %[[NUM_TEAMS_NESTED]], i32 0,
+void test_nested_target_teams_dynamic_if(int cond) {
+#pragma omp target
+#pragma omp teams if(cond)
+  {}
+}
+
+// OMP52-LABEL: define dso_local void @{{.*}}test_nested_target_teams_dynamic_if_mod{{.*}}(
+// OMP52: %[[NUM_TEAMS_NESTED_MOD:.*]] = select i1 %{{.*}}, i32 0, i32 1
+// OMP52: call i32 @__tgt_target_kernel(ptr @{{.*}}, i64 -1, i32 %[[NUM_TEAMS_NESTED_MOD]], i32 0,
+void test_nested_target_teams_dynamic_if_mod(int cond) {
+#pragma omp target
+#pragma omp teams if(teams: cond)
   {}
 }
 

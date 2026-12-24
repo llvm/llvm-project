@@ -6851,7 +6851,8 @@ static const OMPIfClause *getTeamsIfClause(const OMPExecutableDirective &D,
     return nullptr;
 
   const OMPExecutableDirective *TeamsDir = &D;
-  if (D.getDirectiveKind() == OMPD_target) {
+  bool IsNestedTeams = (D.getDirectiveKind() == OMPD_target);
+  if (IsNestedTeams) {
     const auto *CS = D.getInnermostCapturedStmt();
     const auto *Body =
         CS->getCapturedStmt()->IgnoreContainers(/*IgnoreCaptured=*/true);
@@ -6866,8 +6867,8 @@ static const OMPIfClause *getTeamsIfClause(const OMPExecutableDirective &D,
   }
 
   for (const auto *C : TeamsDir->getClausesOfKind<OMPIfClause>()) {
-    if (C->getNameModifier() == OMPD_unknown ||
-        C->getNameModifier() == OMPD_teams)
+    if (C->getNameModifier() == OMPD_teams ||
+        (IsNestedTeams && C->getNameModifier() == OMPD_unknown))
       return C;
   }
   return nullptr;
