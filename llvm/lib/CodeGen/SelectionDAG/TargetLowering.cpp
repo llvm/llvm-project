@@ -1336,6 +1336,15 @@ static SDValue combineShiftToAVGSUB(SDValue Op,
   SDValue A = Sub.getOperand(0);
   SDValue B = Sub.getOperand(1);
 
+  // Fold (sub (sub c1, X), c2) -> (sub (c1 - c2), X) so the constant ends up
+  // in the minuend and can be narrowed together with the other operand.
+  if (A.getOpcode() == ISD::SUB && A.hasOneUse())
+    if (SDValue NewC = TLO.DAG.FoldConstantArithmetic(
+            ISD::SUB, SDLoc(Sub), Sub.getValueType(), {A.getOperand(0), B})) {
+      B = A.getOperand(1);
+      A = NewC;
+    }
+
   // If both operands have at least 2 sign bits or at least 1 leading zero, the
   // subtract can't overflow and the operands are extended from a narrower type.
   SelectionDAG &DAG = TLO.DAG;
