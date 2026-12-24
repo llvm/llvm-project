@@ -10213,7 +10213,7 @@ static llvm::IRBuilderBase::InsertPoint createDeviceArgumentAccessor(
 
   // Create the allocation for the argument.
   llvm::Value *v = nullptr;
-  if (omp::opInSharedDeviceContext(*targetOp) &&
+  if (mlirArg && omp::opInSharedDeviceContext(*targetOp) &&
       omp::allocaUsesRequireSharedMem(mlirArg)) {
     // Use the beginning of the codeGenIP rather than the usual allocation point
     // for shared memory allocations because otherwise these would be done prior
