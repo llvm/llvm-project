@@ -27,15 +27,9 @@ int main() {
     }
   }
   // A close mapping of a sub-section of storage that an enclosing construct
-  // already mapped should reuse that mapping rather than allocate again, so that
-  // the write inside the inner region lands in the storage the outer mapping
-  // copies back.
-  //
-  // FIXME: it allocates a second time instead, so the write goes to that
-  // allocation and is lost. The expected value is 99.0, and the reuse entry recorded for a
-  // unified-shared-memory mapping, in a later change in this series, makes it
-  // reuse the existing mapping.
-  // CHECK: base[1] = 0.000000 (expected 99.0)
+  // already mapped reuses that mapping rather than allocating again, so the write
+  // inside the inner region lands in the storage the outer mapping copies back.
+  // CHECK: base[1] = 99.000000 (expected 99.0)
   printf("base[1] = %f (expected 99.0)\n", base[1]);
   return 0;
 }

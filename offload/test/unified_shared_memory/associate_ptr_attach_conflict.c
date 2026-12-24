@@ -1,5 +1,5 @@
 // RUN: %libomptarget-compile-generic
-// RUN: %libomptarget-run-generic 2>&1 | %fcheck-generic
+// RUN: %libomptarget-run-fail-generic 2>&1 | %fcheck-generic
 
 // REQUIRES: unified_shared_memory
 // UNSUPPORTED: clang-6, clang-7, clang-8, clang-9
@@ -71,24 +71,27 @@ int main(void) {
   // Mapped on its own construct, so it is already present below.
 #pragma omp target enter data map(alloc : p1)
 
-  // FIXME: expected host-bound; the reuse entry that would record it is not
-  // created today, so omp_get_mapped_ptr finds nothing and reports otherwise.
-  // CHECK: p1 is device-bound
+  // CHECK: p1 is host-bound
   fprintf(stderr, "p1 is %s\n",
           omp_get_mapped_ptr(&p1, dev) == (void *)&p1 ? "host-bound"
                                                       : "device-bound");
 
   // p2 is new here, and both attachments are prescribed. No close modifier.
   //
-  // FIXME: p2 must hold a device address because x is device-bound and cannot be
-  // changed, which makes p2's own storage device memory, so p1 would have to hold
-  // a device address too -- but p1 is already present sharing storage with the
-  // original. That is not satisfiable, and a later change in this series reports
-  // it. Today it is performed anyway and the program runs to completion.
+  // p2 must hold a device address because x is device-bound and cannot be changed,
+  // which makes p2's own storage device memory, so p1 would have to hold a device
+  // address too -- but p1 is already present sharing storage with the original.
+  // That is not satisfiable, so it is reported rather than performed.
+  //
+  // clang-format off
+  // CHECK: omptarget message: could not do pointer attachment
+  // CHECK-SAME: would have to be device-bound as well
+  // CHECK: omptarget fatal error 1: failure of target construct while offloading is mandatory
+  // clang-format on
 #pragma omp target enter data map(alloc : p2) map(alloc : p2[0 : 10])          \
     map(alloc : p1[0 : 1])
 
-  // CHECK: reached the end
+  // CHECK-NOT: reached the end
   fprintf(stderr, "reached the end\n");
   return 0;
 }

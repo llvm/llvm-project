@@ -22,6 +22,7 @@
 #include <mutex>
 #include <string>
 
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 
 struct DeviceTy;
@@ -38,6 +39,10 @@ class MappingConfig {
     BoolEnvar TreatAttachAutoAsAlwaysEnvar(
         "LIBOMPTARGET_TREAT_ATTACH_AUTO_AS_ALWAYS", false);
     TreatAttachAutoAsAlways = TreatAttachAutoAsAlwaysEnvar;
+
+    BoolEnvar UntrackedSharedMapsEnvar("LIBOMPTARGET_USM_UNTRACKED_MAPS",
+                                       false);
+    UntrackedSharedMaps = UntrackedSharedMapsEnvar;
   }
 
 public:
@@ -56,6 +61,25 @@ public:
   /// device before encountering the construct. Can be modified with
   /// an environment variable.
   bool TreatAttachAutoAsAlways = false;
+
+  /// Flag to use the original storage for every map that can share it
+  /// (unified shared memory, auto zero-copy), without a mapping-table entry:
+  ///
+  ///   ---------------------------------+----------------+-----------------
+  ///   under USM                        | default        | flag set
+  ///   ---------------------------------+----------------+-----------------
+  ///   map(tofrom: x)                   | entry, shared  | no entry, shared
+  ///   map(close, tofrom: x)            | entry, device  | no entry, shared
+  ///   omp_target_is_present(x) inside  | true           | false
+  ///   a data region mapping x          |                |
+  ///
+  /// Can be modified with an environment variable.
+  ///
+  /// TODO: Select this with an `ompx` requires clause instead, e.g.
+  /// `requires ompx_untracked_self_maps`, so that the program, not its
+  /// environment, decides, and the choice is kept consistent across its
+  /// images.
+  bool UntrackedSharedMaps = false;
 };
 
 /// Information about shadow pointers.
@@ -118,8 +142,35 @@ struct HostDataToTargetTy {
   const uintptr_t HstPtrEnd;       // non-inclusive.
   const map_var_info_t HstPtrName; // Optional source name of mapped variable.
 
-  const uintptr_t TgtAllocBegin; // allocated target memory
-  const uintptr_t TgtPtrBegin; // mapped target memory = TgtAllocBegin + padding
+  // Not const: an entry created for this construct can be returned to sharing
+  // storage with the original, see shareStorageWithOriginal().
+  uintptr_t TgtAllocBegin; // allocated target memory
+  uintptr_t TgtPtrBegin;   // mapped target memory = TgtAllocBegin + padding
+
+  /// Whether this entry's storage is the host storage itself, i.e. it owns no
+  /// device allocation. That is the case for the entries recorded on the
+  /// unified-shared-memory host path.
+  bool isHostBound() const { return TgtPtrBegin == HstPtrBegin; }
+
+  /// Give this entry a device allocation, so that its storage stops being
+  /// shared with the original. The caller performs the allocation; see
+  /// MappingInfoTy::giveEntryDeviceStorage(), which is the only intended caller
+  /// and documents when this is legal.
+  void takeDeviceStorage(uintptr_t NewTgtAllocBegin, uintptr_t NewTgtPtrBegin) {
+    assert(isHostBound() && "Entry already owns a device allocation");
+    TgtAllocBegin = NewTgtAllocBegin;
+    TgtPtrBegin = NewTgtPtrBegin;
+  }
+
+  /// Return this entry's storage to being shared with the original. The caller
+  /// releases the device allocation; see
+  /// MappingInfoTy::shareEntryStorageWithOriginal(), which is the only intended
+  /// caller and documents when this is legal.
+  void shareStorageWithOriginal() {
+    assert(!isHostBound() && "Entry is already shared with the original");
+    TgtAllocBegin = HstPtrBegin;
+    TgtPtrBegin = HstPtrBegin;
+  }
 
 private:
   static const uint64_t INFRefCount = ~(uint64_t)0;
@@ -161,6 +212,9 @@ private:
     /// should be written as <tt>void *Event[2]</tt>.
     void *Event = nullptr;
 
+    /// Successful mapping notification, retained across storage changes.
+    bool OwnsMapNotification = false;
+
     /// Number of threads currently holding a reference to the entry at a
     /// targetDataEnd. This is used to ensure that only the last thread that
     /// references this entry will actually delete it.
@@ -199,6 +253,11 @@ public:
 
   /// Get the hold reference count.
   uint64_t getHoldRefCount() const { return States->HoldRefCount; }
+
+  bool ownsMapNotification() const { return States->OwnsMapNotification; }
+  void setOwnsMapNotification(bool Owns) const {
+    States->OwnsMapNotification = Owns;
+  }
 
   /// Get the event bound to this data map.
   void *getEvent() const { return States->Event; }
@@ -477,18 +536,29 @@ struct MapperComponentsTy {
 typedef void (*MapperFuncPtrTy)(void *, void *, void *, int64_t, int64_t,
                                 void *);
 
-/// Structure to store information about a single ATTACH map entry.
+/// Deferred ATTACH or shared-storage PTR_AND_OBJ link.
 struct AttachMapInfo {
   void *PointerBase;
   void *PointeeBegin;
   int64_t PointerSize;
   int64_t MapType;
   map_var_info_t Pointername;
+  void *PointeeBase;
 
   AttachMapInfo(void *PointerBase, void *PointeeBegin, int64_t Size,
-                int64_t Type, map_var_info_t Name)
+                int64_t Type, map_var_info_t Name, void *PointeeBase = nullptr)
       : PointerBase(PointerBase), PointeeBegin(PointeeBegin), PointerSize(Size),
-        MapType(Type), Pointername(Name) {}
+        MapType(Type), Pointername(Name), PointeeBase(PointeeBase) {}
+
+  bool isLegacy() const { return MapType & OMP_TGT_MAPTYPE_PTR_AND_OBJ; }
+};
+
+struct ReturnMapInfo {
+  void **ReturnSlot;
+  void *HstPtrBegin;
+  void *HstPtrBase;
+  int64_t Size;
+  int64_t MapType;
 };
 
 /// Host contents of attached pointers/descriptors, in the order they were
@@ -508,12 +578,27 @@ struct SavedHostPtrsTy {
 /// recursive calls (for handling mappers) to targetDataBegin/targetDataEnd/
 /// targetDataUpdate.
 struct StateInfoTy {
-  /// ATTACH map entries for deferred processing until all other maps are done.
+  /// ATTACH and shared-storage PTR_AND_OBJ links, processed after mapping.
   llvm::SmallVector<AttachMapInfo> AttachEntries;
 
-  /// Host pointers for which new memory was allocated.
+  /// Caller-owned slots; mapper-local argument arrays cannot outlive mapping.
+  llvm::SmallVector<ReturnMapInfo> ReturnEntries;
+
+  /// Host pointers for which new device memory was allocated.
   /// Key: host pointer, Value: allocation size.
+  /// Consulted by the 'present' map-type validation.
   llvm::DenseMap<void *, int64_t> NewAllocations;
+
+  /// Host pointers whose mapping was newly created in this construct
+  /// (reference count 0 -> 1) but for which no device memory was allocated,
+  /// i.e. the unified-shared-memory host path. Kept apart from NewAllocations,
+  /// which is about device allocation.
+  /// Key: host pointer, Value: mapped size.
+  llvm::DenseMap<void *, int64_t> NewMappings;
+
+  /// 0: no links; 1: links, no identity yet; >1: table-issued identity.
+  /// Opaque mappers may also emit attachment.
+  uint64_t NewMappingOwner = 0;
 
   /// Host pointers that had a FROM entry, but for which a data transfer was
   /// skipped due to the ref-count not being zero.
@@ -550,6 +635,11 @@ private:
   std::optional<std::pair<void *, int64_t>>
   findEntryForPtr(void *Ptr,
                   const llvm::DenseMap<void *, int64_t> &EntryMap) const {
+    if (EntryMap.empty())
+      return std::nullopt;
+    auto It = EntryMap.find(Ptr);
+    if (It != EntryMap.end() && It->second > 0)
+      return *It;
     for (const auto &Entry : EntryMap) {
       void *EntryBegin = Entry.first;
       int64_t EntrySize = Entry.second;
@@ -567,6 +657,14 @@ public:
   /// Returns the matching entry if found, otherwise std::nullopt.
   std::optional<std::pair<void *, int64_t>> wasNewlyAllocated(void *Ptr) const {
     return findEntryForPtr(Ptr, NewAllocations);
+  }
+
+  /// Check if a pointer's mapping was newly created in this construct, whether
+  /// or not device memory was allocated for it. Used by pointer attachment.
+  std::optional<std::pair<void *, int64_t>> wasNewlyMapped(void *Ptr) const {
+    if (auto Alloc = findEntryForPtr(Ptr, NewAllocations))
+      return Alloc;
+    return findEntryForPtr(Ptr, NewMappings);
   }
 
   /// Check if a pointer range [Ptr, Ptr+Size) is fully contained within any
@@ -648,6 +746,9 @@ int targetDataUpdate(ident_t *Loc, DeviceTy &Device, int32_t ArgNum,
 int processAttachEntries(DeviceTy &Device, StateInfoTy &StateInfo,
                          AsyncInfoTy &AsyncInfo);
 
+// Translate caller-owned RETURN_PARAM slots after storage settlement.
+void processReturnEntries(DeviceTy &Device, StateInfoTy &StateInfo);
+
 struct MappingInfoTy {
   MappingInfoTy(DeviceTy &Device) : Device(Device) {}
 
@@ -663,6 +764,91 @@ struct MappingInfoTy {
 
   /// The type used to access the HDTT map.
   using HDTTMapAccessorTy = decltype(HostDataToTargetMap)::AccessorTy;
+
+private:
+  /// Guarded by HostDataToTargetMap, including storage rebinding.
+  size_t NumDeviceBoundEntries = 0;
+
+  /// Table-guarded permission to change an entry's storage, present only for
+  /// fresh USM entries, host- or device-bound, created by a construct with
+  /// links or opaque mappers. Foreign observation erases permission;
+  /// identities never repeat.
+  llvm::DenseMap<HostDataToTargetTy *, uint64_t> UnobservedMappings;
+  uint64_t NextMappingOwner = 1;
+
+public:
+  bool hasDeviceBoundEntries(HDTTMapAccessorTy &) const {
+    return NumDeviceBoundEntries != 0;
+  }
+
+  /// Call with the table locked, before removal or after insertion.
+  void adjustDeviceBoundEntries(HDTTMapAccessorTy &, HostDataToTargetTy *Entry,
+                                int Delta) {
+    if (Delta < 0 && NextMappingOwner != 1 && !UnobservedMappings.empty())
+      UnobservedMappings.erase(Entry);
+    if (Entry->isHostBound())
+      return;
+    assert((Delta == 1 || (Delta == -1 && NumDeviceBoundEntries)) &&
+           "Unbalanced device-bound entry count");
+    if (Delta > 0)
+      ++NumDeviceBoundEntries;
+    else
+      --NumDeviceBoundEntries;
+  }
+
+  /// Caller holds the table lock. Owner lookups preserve permission;
+  /// other constructs and API queries revoke it before exposing the binding.
+  /// Returns whether \p Entry's storage is shared with the original.
+  LLVM_ATTRIBUTE_ALWAYS_INLINE bool
+  observeMapping(HDTTMapAccessorTy &, HostDataToTargetTy *Entry,
+                 const StateInfoTy *StateInfo = nullptr) {
+    // Identity 1 -> no candidate has ever been registered on this device.
+    if (NextMappingOwner != 1 && !UnobservedMappings.empty()) {
+      auto It = UnobservedMappings.find(Entry);
+      if (It != UnobservedMappings.end() &&
+          (!StateInfo || It->second != StateInfo->NewMappingOwner))
+        UnobservedMappings.erase(It);
+    }
+    return Entry->isHostBound();
+  }
+
+  /// Whether the construct of \p StateInfo created \p Entry and nothing else
+  /// has looked it up since, so that its storage may still change.
+  bool canChangeMapping(HDTTMapAccessorTy &, HostDataToTargetTy *Entry,
+                        const StateInfoTy &StateInfo) const {
+    auto It = UnobservedMappings.find(Entry);
+    return It != UnobservedMappings.end() &&
+           It->second == StateInfo.NewMappingOwner;
+  }
+
+  /// Give \p Entry, just created by the construct of \p StateInfo, permission
+  /// to change its storage until something else looks it up.
+  void grantChangePermission(HDTTMapAccessorTy &, HostDataToTargetTy *Entry,
+                             StateInfoTy &StateInfo);
+
+  /// Which pointers are attached to a given pointee, keyed by the pointee's
+  /// original address.
+  ///
+  /// Attachment records a shadow pointer on the entry holding the pointer,
+  /// which gives a pointer's pointee but not the reverse. This index provides
+  /// the reverse direction, which is needed to tell whether giving an entry a
+  /// device allocation is permissible: a pointer that is attached to storage
+  /// within that entry designates its current address, so the entry cannot move
+  /// unless that pointer can be attached again.
+  ///
+  /// Only pointers that are actually attached are recorded, so this stays empty
+  /// for mappings that never involve pointer attachment.
+  ///
+  /// Guarded by its own mutex rather than by the HDTT map accessor: it is
+  /// recorded from performPointerAttachment, which holds a lock on the
+  /// pointer's entry, so taking the map accessor there could deadlock against a
+  /// holder of the map that is waiting for that entry.
+  std::mutex AttachedPointersMtx;
+  llvm::DenseMap<void *, llvm::SmallVector<void **, 2>> AttachedPointers;
+
+  /// Record that \p HstPtrAddr is attached to the pointee at \p HstPteeBegin.
+  /// See AttachedPointers.
+  void recordAttachedPointer(void *HstPteeBegin, void **HstPtrAddr);
 
   /// Lookup the mapping of \p HstPtrBegin in \p HDTTMap. The accessor ensures
   /// exclusive access to the HDTT map.
@@ -718,6 +904,40 @@ struct MappingInfoTy {
   /// HstPtrBegin uses shared memory.
   [[nodiscard]] int eraseMapEntry(HDTTMapAccessorTy &HDTTMap,
                                   HostDataToTargetTy *Entry, int64_t Size);
+
+  /// Give \p Entry, whose storage is shared with the original, a device
+  /// allocation and copy the current contents of its storage into it.
+  ///
+  /// The creating construct must still own its unobserved host binding:
+  /// every foreign construct lookup or API query revokes the permission under
+  /// the table lock (canChangeMapping()). The caller holds \p HDTTMap through
+  /// validation, whole-entry copy and completion-event recording.
+  [[nodiscard]] int giveEntryDeviceStorage(HDTTMapAccessorTy &HDTTMap,
+                                           HostDataToTargetTy *Entry,
+                                           AsyncInfoTy &AsyncInfo,
+                                           const StateInfoTy &StateInfo);
+
+  /// Return the storage of \p Entry to being shared with the original,
+  /// releasing the device allocation it was created with.
+  ///
+  /// The creating construct must still own its unobserved device binding
+  /// (canChangeMapping()): changing the device address of an entry that
+  /// anything else has looked up would invalidate what it obtained, from
+  /// omp_get_mapped_ptr, a reusing construct, or otherwise.
+  ///
+  /// Used when a pointer is to be attached to \p Entry but the pointer's own
+  /// storage is shared with the original: the attachment would then write a
+  /// device address into the original pointer, so the pointee keeps host
+  /// storage instead and the attached address is the original one.
+  ///
+  /// Any transfer already queued into the allocation being released has to
+  /// complete before it is freed, so \p AsyncInfo is synchronized first.
+  ///
+  /// \p HDTTMap must be held by the caller.
+  [[nodiscard]] int shareEntryStorageWithOriginal(HDTTMapAccessorTy &HDTTMap,
+                                                  HostDataToTargetTy *Entry,
+                                                  AsyncInfoTy &AsyncInfo,
+                                                  const StateInfoTy &StateInfo);
 
   /// Deallocate the \p Entry from the device memory and delete it. Return \c
   /// OFFLOAD_SUCCESS if the deallocation operations executed successfully, and

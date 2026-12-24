@@ -1,11 +1,11 @@
 // RUN: %libomptarget-compile-generic
 // RUN: %libomptarget-run-generic 2>&1 \
-// RUN: | %fcheck-generic -check-prefixes=CHECK
+// RUN: | %fcheck-generic -check-prefixes=DEFAULT
 //
 // RUN: %libomptarget-compile-generic -DVIA_ALWAYS=1
 // RUN: env LIBOMPTARGET_TREAT_ATTACH_AUTO_AS_ALWAYS=1 \
-// RUN: %libomptarget-run-generic 2>&1 \
-// RUN: | %fcheck-generic -check-prefixes=CHECK
+// RUN: %libomptarget-run-fail-generic 2>&1 \
+// RUN: | %fcheck-generic -check-prefixes=ALWAYS
 
 // REQUIRES: unified_shared_memory
 // UNSUPPORTED: clang-6, clang-7, clang-8, clang-9
@@ -61,7 +61,7 @@ int main() {
   {
   }
 
-  // CHECK: before: p == &x[0]
+  // DEFAULT: before: p == &x[0]
   printf("before: p %s &x[0]\n", p == &x[0] ? "==" : "!=");
 
 #if VIA_ALWAYS
@@ -70,10 +70,14 @@ int main() {
 #pragma omp target enter data map(alloc : p)
 #pragma omp target enter data map(close, alloc : x[0 : 10])
   //
-  // FIXME: both the pointer and the pointee are already present here, so neither
-  // can be given different storage and the attachment cannot be satisfied. A
-  // later change in this series reports that; today it is performed and the
-  // program runs to completion.
+  // Both the pointer and the pointee are already present here, so neither can be
+  // given different storage and the attachment cannot be satisfied, so it is
+  // reported and the program stops before reaching the print below.
+  //
+  // clang-format off
+  // ALWAYS: omptarget message: could not do pointer attachment
+  // ALWAYS: omptarget fatal error 1: failure of target construct while offloading is mandatory
+  // clang-format on
 #pragma omp target enter data map(alloc : p[0 : 0])
 #else
   // The pointee is newly mapped with close, which triggers the attachment.
@@ -83,10 +87,10 @@ int main() {
 
   // The pointee gave its allocation up, because attaching the pointer would
   // otherwise have written a device address into the original p.
-  // CHECK: after attach: p == &x[0]
+  // DEFAULT: after attach: p == &x[0]
   printf("after attach: p %s &x[0]\n", p == &x[0] ? "==" : "!=");
 
-  // CHECK: Done!
+  // DEFAULT: Done!
   printf("Done!\n");
   return 0;
 }
