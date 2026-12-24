@@ -622,14 +622,6 @@ bool TailDuplicator::shouldTailDuplicate(bool IsSimple,
     if (PreRegAlloc && MI.isCall())
       return false;
 
-    // TailDuplicator::appendCopies will erroneously place COPYs after
-    // INLINEASM_BR instructions after 4b0aa5724fea, which demonstrates the same
-    // bug that was fixed in f7a53d82c090.
-    // FIXME: Use findPHICopyInsertPoint() to find the correct insertion point
-    //        for the COPY when replacing PHIs.
-    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
-      return false;
-
     if (MI.isBundle())
       InstrCount += MI.getBundleSize();
     else if (!MI.isPHI() && !MI.isMetaInstruction())
@@ -731,7 +723,7 @@ bool TailDuplicator::duplicateSimpleBB(
   SmallVector<MachineBasicBlock *, 8> Preds(TailBB->predecessors());
   bool Changed = false;
   for (MachineBasicBlock *PredBB : Preds) {
-    if (PredBB->hasEHPadSuccessor() || PredBB->getInlineAsmBr())
+    if (PredBB->hasEHPadSuccessor())
       continue;
 
     if (bothUsedInPHI(*PredBB, Succs))
@@ -806,15 +798,6 @@ bool TailDuplicator::canTailDuplicate(MachineBasicBlock *TailBB,
   if (TII->analyzeBranch(*PredBB, PredTBB, PredFBB, PredCond))
     return false;
   if (!PredCond.empty())
-    return false;
-  // FIXME: This is overly conservative; it may be ok to relax this in the
-  // future under more specific conditions. If TailBB is an INLINEASM_BR
-  // indirect target, we need to see if the edge from PredBB to TailBB is from
-  // an INLINEASM_BR in PredBB, and then also if that edge was from the
-  // indirect target list, fallthrough/default target, or potentially both. If
-  // it's both, TailDuplicator::tailDuplicate will remove the edge, corrupting
-  // the successor list in PredBB and predecessor list in TailBB.
-  if (TailBB->isInlineAsmBrIndirectTarget())
     return false;
   return true;
 }
