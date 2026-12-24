@@ -24,11 +24,12 @@
 #include "MoveOnly.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   for (int size = 1; size <= 5; ++size) {
-    std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
+    std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
     ASSERT_SAME_TYPE(void, decltype(c.pop_back()));
-    int* data = c.data();
+    T* data = c.data();
     c.pop_back();
     assert_inplace_vector_equal(c, std::views::iota(0, size - 1));
     if (size > 1) // references to the elements before the erased one are not invalidated
@@ -59,12 +60,29 @@ constexpr bool test() {
     }
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c{1};
+    c.pop_back();
+    assert(c.empty());
+    c.push_back(2); // the storage can be reused
+    assert_inplace_vector_equal(c, {2});
+  }
+  { // N == 2
+    std::inplace_vector<T, 2> c{1, 2};
+    c.pop_back();
+    assert_inplace_vector_equal(c, {1});
+    c.pop_back();
+    assert(c.empty());
+  }
+
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

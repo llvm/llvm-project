@@ -17,9 +17,12 @@
 #include <cassert>
 #include <concepts>
 #include <inplace_vector>
+#include <ranges>
+#include <string>
+#include <utility>
 
 #include "../common.h"
-#include "copy_move_types.h"
+#include "MoveOnly.h"
 #include "test_macros.h"
 
 struct A {
@@ -29,179 +32,108 @@ struct A {
   constexpr A() = default;
   constexpr A(int ii, int jj) : i(ii), j(jj) {}
 
-  constexpr A operator*(int n) const { return A(i * n, j * n); }
   constexpr bool operator==(const A&) const = default;
 };
 
-template <typename T, typename... Args>
-constexpr bool test_happy(Args... args) {
-  T val(args...);
+template <typename T>
+constexpr bool test() {
+  for (int size = 0; size < 5; ++size) {
+    for (int pos = 0; pos <= size; ++pos) {
+      using C = std::inplace_vector<T, 5>;
+      C c(std::from_range, std::views::iota(0, size));
+      std::same_as<typename C::iterator> decltype(auto) it = c.emplace(c.cbegin() + pos, 100);
+      assert(it == c.begin() + pos);
+
+      assert(std::cmp_equal(c.size(), size + 1));
+      assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + pos), std::views::iota(0, pos)));
+      assert(c[pos] == 100);
+      assert(std::ranges::equal(std::ranges::subrange(c.begin() + pos + 1, c.end()), std::views::iota(pos, size)));
+    }
+  }
+
   {
-    using C = std::inplace_vector<T, 1>;
-    C c;
-    std::same_as<typename C::iterator> decltype(auto) i = c.emplace(c.begin(), args...);
-    assert_inplace_vector_equal(c, std::initializer_list<T>{T(args...)});
+    using C = std::inplace_vector<A, 5>;
+    C c{A(1, 1), A(2, 2), A(3, 3)};
+    std::same_as<typename C::iterator> decltype(auto) i = c.emplace(c.begin() + 1, 7, 8);
+    assert(i == c.begin() + 1);
+    assert(*i == A(7, 8));
+    assert_inplace_vector_equal(c, {A(1, 1), A(7, 8), A(2, 2), A(3, 3)});
+    i = c.emplace(c.begin()); // no arguments: value-initialized
     assert(i == c.begin());
+    assert_inplace_vector_equal(c, {A(0, 0), A(1, 1), A(7, 8), A(2, 2), A(3, 3)});
   }
+
   {
-    using C = std::inplace_vector<T, 5>;
+    std::inplace_vector<T, 8> c{1, 2, 3};
+    c.emplace(c.begin(), c.back());
+    assert_inplace_vector_equal(c, {3, 1, 2, 3});
+    c.emplace(c.begin() + 2, c[3]);
+    assert_inplace_vector_equal(c, {3, 1, 3, 2, 3});
+    c.emplace(c.end(), c.front());
+    assert_inplace_vector_equal(c, {3, 1, 3, 2, 3, 3});
+  }
 
-    C c{val, val, val};
-
-    {
-      std::same_as<typename C::iterator> decltype(auto) i = c.emplace(c.begin() + 1, val * 2);
-
+  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+    { // LWG4147: Cpp17MoveInsertable and Cpp17MoveAssignable suffice
+      std::inplace_vector<MoveOnly, 4> c;
+      c.emplace_back(1);
+      c.emplace_back(3);
+      auto i = c.emplace(c.begin() + 1, 2);
       assert(i == c.begin() + 1);
-      assert(*i == val * 2);
-      assert(c.size() == 4);
-      assert_inplace_vector_equal(c, {val, val * 2, val, val});
+      i = c.emplace(c.begin(), 0);
+      assert(i == c.begin());
+      assert(c[0].get() == 0 && c[1].get() == 1 && c[2].get() == 2 && c[3].get() == 3);
     }
     {
-      std::same_as<typename C::iterator> decltype(auto) i = c.emplace(c.begin() + 2, val * 3);
-      assert(i == c.begin() + 2);
-      assert(*i == val * 3);
-      assert_inplace_vector_equal(c, {val, val * 2, val * 3, val, val});
-      assert(c.size() == c.capacity());
+      std::inplace_vector<std::string, 4> c{"a", "c"};
+      c.emplace(c.begin() + 1, 3, 'b');
+      c.emplace(c.begin(), std::string(100, 'z'));
+      assert_inplace_vector_equal(c, {std::string(100, 'z'), "a", "bbb", "c"});
     }
   }
-  {
-    using C = std::inplace_vector<T, 5>;
-    C c{val};
 
-    for (int i = 1; i < static_cast<int>(c.capacity()); i++) {
-      std::same_as<typename C::iterator> decltype(auto) j = c.emplace(c.end(), val * (i + 1));
-      assert(j == c.begin() + (c.size() - 1));
-      assert(*j == val * (i + 1));
-    }
-
-    assert_inplace_vector_equal(c, {val, val * 2, val * 3, val * 4, val * 5});
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    auto it = c.emplace(c.begin(), 1);
+    assert(it == c.begin());
+    assert_inplace_vector_equal(c, {1});
   }
 
   return true;
 }
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
-constexpr bool test_sad() {
-  {
-    std::inplace_vector<int, 0> c;
-    assert_throws_bad_alloc([&] { c.emplace(c.begin(), 1); });
-  }
-  {
-    std::inplace_vector<int, 2> c{1, 2};
-    assert_throws_bad_alloc([&] { c.emplace(c.begin(), 3); });
-    assert_inplace_vector_equal(c, {1, 2});
+void test_exceptions() {
+  { // N == 1
+    std::inplace_vector<int, 1> c{1};
+    assert_throws_bad_alloc([&] { c.emplace(c.begin(), 2); });
+    assert_inplace_vector_equal(c, {1});
   }
 
-  {
-    using C   = std::inplace_vector<ThrowingValue, 3>;
-    auto list = {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
-    C c(list);
-
-    ThrowingValue::reset();
-    try { // full, so
-      c.emplace(c.begin() + 1, 4);
-    } catch (const std::bad_alloc&) {
-      assert_inplace_vector_equal(c, list);
-    } catch (int) { // full, so the throwing constructor should not be called
-      assert(false);
-    }
+  for (int pos = 0; pos <= 3; ++pos) {
+    std::inplace_vector<int, 3> c{1, 2, 3};
+    assert_throws_bad_alloc([&] { c.emplace(c.begin() + pos, 100); });
+    assert_inplace_vector_equal(c, {1, 2, 3});
   }
 
-  // If an exception is thrown other than by the copy constructor, move constructor, assignment operator, or move assignment operator of T or by any InputIterator operation, there are no effects
-  {
-    using C   = std::inplace_vector<ThrowingValue, 4>;
-    auto list = {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
-    C c(list);
-
-    ThrowingValue::reset();
-    ThrowingValue::throw_after = 0;
-    try {
-      c.emplace(c.begin() + 1, 4);
-    } catch (int) {
-      // threw during args... construction, strong exception guarantee
-      ThrowingValue::reset();
-      assert_inplace_vector_equal(c, list);
-    }
-  }
-  // Let n be the value of size() before this call for the append_range overload, and distance(begin, position) otherwise.
-  // ... Otherwise, if an exception is thrown, then size() >= n and elements in the range begin() + [0, n) are not modified
-  {
-    using C   = std::inplace_vector<ThrowingValue, 8>;
-    auto list = {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
-    C c(list);
-    ThrowingValue::reset();
-    ThrowingValue::throw_after = 1;
-
-    auto pos = c.begin() + 1;
-    auto sz  = std::distance(c.begin(), pos);
-
-    try {
-      c.emplace(pos, 4);
-    } catch (int) { // should throw on the 1th element, so only [0, 1) is untouched
-      ThrowingValue::reset();
-      assert(c[0] == ThrowingValue(1));
-      assert(c.size() >= static_cast<C::size_type>(sz));
-    }
-  }
-
-  {
-    using C   = std::inplace_vector<ThrowingValue, 8>;
-    auto list = {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
-    C c(list);
-    ThrowingValue::reset();
-    ThrowingValue::throw_after = 2;
-
-    auto pos = c.begin() + 2;
-    auto sz  = std::distance(c.begin(), pos);
-
-    try {
-      c.emplace(pos, 4);
-    } catch (int) {
-      ThrowingValue::reset();
-      assert(c[0] == ThrowingValue(1));
-      assert(c[1] == ThrowingValue(2));
-      assert(c.size() >= sz);
-    }
-  }
-
-  {
-    using C   = std::inplace_vector<ThrowingValue, 8>;
-    auto list = {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
-    C c(list);
-    ThrowingValue::reset();
-    ThrowingValue::throw_after = 0;
-
-    auto pos = c.end();
-    auto sz  = std::distance(c.begin(), pos);
-
-    try {
-      // we threw trying to emplace at the end, the entire vector should be the same
-      c.emplace(pos, 4);
-    } catch (int) {
-      ThrowingValue::reset();
-      assert(c.size() >= sz);
-      assert_inplace_vector_equal(c, {ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)});
-    }
-  }
-
-  return true;
+  for_each_throw_point(
+      [] {
+        return std::inplace_vector<ThrowingValue, 5>{
+            ThrowingValue(0), ThrowingValue(1), ThrowingValue(2), ThrowingValue(3)};
+      },
+      [](auto& c) { c.emplace(c.begin() + 2, 100); },
+      [](auto& c, int) { assert(c.size() >= 2 && c[0] == 0 && c[1] == 1); });
 }
 #endif
 
-constexpr bool tests() {
-  test_happy<int>(1);
-  test_happy<A>(1, 2);
-  test_happy<double>(3.0);
-
-  return true;
-}
 int main(int, char**) {
-  tests();
-  static_assert(tests());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
-  test_sad();
-  // static_assert(test_sad());
+  test_exceptions();
 #endif
 
   return 0;

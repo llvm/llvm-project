@@ -23,22 +23,24 @@
 #include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   // Resize {1, 2, ..., size} to every sz that fits with the value 100, for every starting size.
   for (int size = 0; size <= 5; ++size) {
     for (int sz = 0; sz <= 5; ++sz) {
-      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(1, size + 1));
+      std::inplace_vector<T, 5> c(std::from_range, std::views::iota(1, size + 1));
       c.resize(sz, 100);
 
       int kept = std::min(size, sz);
       assert(std::cmp_equal(c.size(), sz));
       assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + kept), std::views::iota(1, kept + 1)));
-      assert(std::ranges::all_of(std::ranges::subrange(c.begin() + kept, c.end()), [](int v) { return v == 100; }));
+      assert(
+          std::ranges::all_of(std::ranges::subrange(c.begin() + kept, c.end()), [](const T& v) { return v == 100; }));
     }
   }
 
   { // capacity 1
-    std::inplace_vector<int, 1> c;
+    std::inplace_vector<T, 1> c;
     c.resize(1, 7);
     assert_inplace_vector_equal(c, {7});
     c.resize(1, 8);
@@ -48,7 +50,7 @@ constexpr bool test() {
   }
 
   {
-    std::inplace_vector<int, 5> c{1, 2, 3};
+    std::inplace_vector<T, 5> c{1, 2, 3};
     ASSERT_SAME_TYPE(void, decltype(c.resize(1, 1)));
     c.resize(5, 9);
     assert_inplace_vector_equal(c, {1, 2, 3, 9, 9});
@@ -63,13 +65,13 @@ constexpr bool test() {
   }
 
   { // N == 0
-    std::inplace_vector<int, 0> c;
+    std::inplace_vector<T, 0> c;
     c.resize(0, 1);
     assert(c.empty());
   }
 
   {
-    std::inplace_vector<int, 5> c{1, 2, 3};
+    std::inplace_vector<T, 5> c{1, 2, 3};
     c.resize(5, c[1]);
     assert_inplace_vector_equal(c, {1, 2, 3, 2, 2});
   }
@@ -113,6 +115,11 @@ void test_exceptions() {
     assert_inplace_vector_equal(c, {1, 2, 3});
   }
   {
+    std::inplace_vector<int, 1> c{1};
+    assert_throws_bad_alloc([&] { c.resize(2, -1); });
+    assert_inplace_vector_equal(c, {1});
+  }
+  {
     std::inplace_vector<int, 0> c;
     assert_throws_bad_alloc([&] { c.resize(1, -1); });
     assert(c.empty());
@@ -128,8 +135,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

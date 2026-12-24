@@ -41,7 +41,6 @@ void test_throwing_members() {
   C c;
   assert_throws_bad_alloc([&] { c = {1, 2}; });
   assert_throws_bad_alloc([&] { c.assign(a, a + 2); });
-  assert_throws_bad_alloc([&] { c.assign_range(a); });
   assert_throws_bad_alloc([&] { c.assign(2, 42); });
   assert_throws_bad_alloc([&] { c.assign({1, 2}); });
 

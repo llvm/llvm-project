@@ -11,6 +11,7 @@
 
 // <inplace_vector>
 
+#include <cstddef>
 #include <inplace_vector>
 #include <type_traits>
 
@@ -81,9 +82,9 @@ struct NoDefaultCtor {
   explicit NoDefaultCtor(int);
 };
 
-template <class T>
+template <class T, std::size_t N>
 constexpr bool nonzero_capacity() {
-  using IV = std::inplace_vector<T, 4>;
+  using IV = std::inplace_vector<T, N>;
 
   if constexpr (std::is_trivially_copy_constructible_v<T>)
     static_assert(std::is_trivially_copy_constructible_v<IV>);
@@ -111,13 +112,21 @@ constexpr bool zero_capacity() {
   return true;
 }
 
-static_assert(nonzero_capacity<int>());
-static_assert(nonzero_capacity<NonTrivialDtor>());
-static_assert(nonzero_capacity<NonTrivialCopyCtor>());
-static_assert(nonzero_capacity<NonTrivialMoveCtor>());
-static_assert(nonzero_capacity<NonTrivialCopyAssign>());
-static_assert(nonzero_capacity<NonTrivialMoveAssign>());
-static_assert(nonzero_capacity<MoveOnlyTrivial>());
+static_assert(nonzero_capacity<int, 4>());
+static_assert(nonzero_capacity<NonTrivialDtor, 4>());
+static_assert(nonzero_capacity<NonTrivialCopyCtor, 4>());
+static_assert(nonzero_capacity<NonTrivialMoveCtor, 4>());
+static_assert(nonzero_capacity<NonTrivialCopyAssign, 4>());
+static_assert(nonzero_capacity<NonTrivialMoveAssign, 4>());
+static_assert(nonzero_capacity<MoveOnlyTrivial, 4>());
+
+static_assert(nonzero_capacity<int, 1>());
+static_assert(nonzero_capacity<NonTrivialDtor, 1>());
+static_assert(nonzero_capacity<NonTrivialCopyCtor, 1>());
+static_assert(nonzero_capacity<NonTrivialMoveCtor, 1>());
+static_assert(nonzero_capacity<NonTrivialCopyAssign, 1>());
+static_assert(nonzero_capacity<NonTrivialMoveAssign, 1>());
+static_assert(nonzero_capacity<MoveOnlyTrivial, 1>());
 
 static_assert(zero_capacity<int>());
 static_assert(zero_capacity<NonTrivialDtor>());

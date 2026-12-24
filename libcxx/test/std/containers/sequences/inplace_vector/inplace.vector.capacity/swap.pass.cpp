@@ -38,16 +38,32 @@ struct ThrowingSwapNothrowMoveCtor {
   friend void swap(ThrowingSwapNothrowMoveCtor&, ThrowingSwapNothrowMoveCtor&) noexcept(false) {}
 };
 
+template <typename T>
 constexpr bool test() {
   { // N == 0
-    std::inplace_vector<int, 0> c1;
-    std::inplace_vector<int, 0> c2;
+    std::inplace_vector<T, 0> c1;
+    std::inplace_vector<T, 0> c2;
     c1.swap(c2);
     assert(c1.empty() && c2.empty());
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c1{1};
+    std::inplace_vector<T, 1> c2{2};
+    c1.swap(c2); // full with full
+    assert_inplace_vector_equal(c1, {2});
+    assert_inplace_vector_equal(c2, {1});
+    c2.clear();
+    c1.swap(c2); // full with empty
+    assert(c1.empty());
+    assert_inplace_vector_equal(c2, {2});
+    c1.swap(c2); // empty with full
+    assert_inplace_vector_equal(c1, {2});
+    assert(c2.empty());
+  }
+
   {
-    using C = std::inplace_vector<int, 4>;
+    using C = std::inplace_vector<T, 4>;
     ASSERT_SAME_TYPE(void, decltype(std::declval<C&>().swap(std::declval<C&>())));
     {
       C c1{1, 2};
@@ -166,8 +182,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

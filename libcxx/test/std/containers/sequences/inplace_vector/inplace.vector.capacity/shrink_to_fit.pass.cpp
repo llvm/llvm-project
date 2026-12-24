@@ -16,10 +16,12 @@
 #include <cassert>
 #include <inplace_vector>
 
+#include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
-  using C = std::inplace_vector<int, 8>;
+  using C = std::inplace_vector<T, 8>;
   ASSERT_NOEXCEPT(C::shrink_to_fit());
 
   C c{1, 2, 3};
@@ -34,19 +36,31 @@ constexpr bool test() {
   ASSERT_SAME_TYPE(void, decltype(C::shrink_to_fit()));
 
   { // N == 0
-    using Z = std::inplace_vector<int, 0>;
+    using Z = std::inplace_vector<T, 0>;
     ASSERT_NOEXCEPT(Z::shrink_to_fit());
     Z z;
     Z::shrink_to_fit();
     assert(z.empty());
   }
 
+  { // N == 1
+    using O = std::inplace_vector<T, 1>;
+    O empty;
+    O::shrink_to_fit();
+    assert(empty.empty());
+    O one{1};
+    O::shrink_to_fit();
+    assert_inplace_vector_equal(one, {1});
+  }
+
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

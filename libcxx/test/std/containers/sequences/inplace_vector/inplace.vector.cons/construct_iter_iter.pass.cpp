@@ -27,27 +27,34 @@ struct ExplicitFromInt {
   constexpr explicit ExplicitFromInt(int v) : value(v) {}
 };
 
-template <class Iter>
+template <class T, class Iter>
 constexpr void test_iterators() {
   {
     int a[] = {1, 2, 3, 4};
-    std::inplace_vector<int, 8> c(Iter(a), Iter(a + 4));
+    std::inplace_vector<T, 8> c(Iter(a), Iter(a + 4));
     assert_inplace_vector_equal(c, a);
   }
   { // empty range
     int a[] = {1};
-    std::inplace_vector<int, 8> c(Iter(a + 0), Iter(a + 0));
+    std::inplace_vector<T, 8> c(Iter(a + 0), Iter(a + 0));
     assert(c.empty());
   }
   { // empty range, N == 0
     int a[] = {1};
-    std::inplace_vector<int, 0> c(Iter(a + 0), Iter(a + 0));
+    std::inplace_vector<T, 0> c(Iter(a + 0), Iter(a + 0));
     assert(c.empty());
   }
   { // fill to capacity exactly
     int a[] = {1, 2, 3, 4};
-    std::inplace_vector<int, 4> c(Iter(a), Iter(a + 4));
+    std::inplace_vector<T, 4> c(Iter(a), Iter(a + 4));
     assert_inplace_vector_equal(c, a);
+  }
+  { // N == 1
+    int a[] = {1};
+    std::inplace_vector<T, 1> c(Iter(a), Iter(a + 1));
+    assert_inplace_vector_equal(c, a);
+    std::inplace_vector<T, 1> empty(Iter(a + 0), Iter(a + 0));
+    assert(empty.empty());
   }
   { // value type of the iterator differs from T
     int a[] = {1, 2, 3};
@@ -64,14 +71,15 @@ constexpr void test_iterators() {
   }
 }
 
+template <typename T>
 constexpr bool test() {
-  test_iterators<cpp17_input_iterator<int*> >();
-  test_iterators<forward_iterator<int*> >();
-  test_iterators<bidirectional_iterator<int*> >();
-  test_iterators<random_access_iterator<int*> >();
-  test_iterators<contiguous_iterator<int*> >();
-  test_iterators<int*>();
-  test_iterators<const int*>();
+  test_iterators<T, cpp17_input_iterator<int*> >();
+  test_iterators<T, forward_iterator<int*> >();
+  test_iterators<T, bidirectional_iterator<int*> >();
+  test_iterators<T, random_access_iterator<int*> >();
+  test_iterators<T, contiguous_iterator<int*> >();
+  test_iterators<T, int*>();
+  test_iterators<T, const int*>();
 
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
     int alive = 0;
@@ -87,7 +95,7 @@ constexpr bool test() {
 
   // The constructor is only viable for iterators; (size_type, value) is chosen for two integers.
   {
-    std::inplace_vector<int, 8> c(3, 4);
+    std::inplace_vector<T, 8> c(3, 4);
     assert_inplace_vector_equal(c, {4, 4, 4});
   }
 
@@ -95,8 +103,10 @@ constexpr bool test() {
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   {
@@ -108,6 +118,7 @@ int main(int, char**) {
     assert_throws_bad_alloc([&] {
       std::inplace_vector<int, 4> c(forward_iterator<int*>(a), forward_iterator<int*>(a + 5));
     });
+    assert_throws_bad_alloc([&] { std::inplace_vector<int, 1> c(a, a + 2); });
     assert_throws_bad_alloc([&] { std::inplace_vector<int, 0> c(a, a + 1); });
     assert_throws_bad_alloc([&] {
       std::inplace_vector<int, 0> c(cpp17_input_iterator<int*>(a), cpp17_input_iterator<int*>(a + 1));

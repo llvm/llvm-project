@@ -46,47 +46,48 @@ constexpr bool test_constraints() {
   return true;
 }
 
-template <class Iter, class Sent, std::size_t N>
+template <class T, class Iter, class Sent, std::size_t N>
 constexpr void test_with_input(std::array<int, N> input) {
   {
     auto in = wrap_input<Iter, Sent>(input);
-    std::inplace_vector<int, 8> c(std::from_range, in);
+    std::inplace_vector<T, 8> c(std::from_range, in);
     assert(c.size() == N);
     assert(std::ranges::equal(input, c));
   }
   { // filled exactly to capacity
     auto in = wrap_input<Iter, Sent>(input);
-    std::inplace_vector<int, N> c(std::from_range, in);
+    std::inplace_vector<T, N> c(std::from_range, in);
     assert(c.size() == N);
     assert(std::ranges::equal(input, c));
   }
 }
 
-template <class Iter, class Sent>
+template <class T, class Iter, class Sent>
 constexpr void test_iterators() {
-  test_with_input<Iter, Sent>(std::array{0, 5, 12, 7, -1, 8, 26});
-  test_with_input<Iter, Sent>(std::array<int, 0>{});
-  test_with_input<Iter, Sent>(std::array{5});
+  test_with_input<T, Iter, Sent>(std::array{0, 5, 12, 7, 1, 8, 26});
+  test_with_input<T, Iter, Sent>(std::array<int, 0>{});
+  test_with_input<T, Iter, Sent>(std::array{5}); // includes N == 1
 }
 
+template <typename T>
 constexpr bool test() {
   static_assert(test_constraints<int, 8, double>());
   static_assert(test_constraints<int, 0, double>());
 
-  test_iterators<cpp20_input_iterator<int*>, sentinel_wrapper<cpp20_input_iterator<int*>>>();
-  test_iterators<forward_iterator<int*>, sentinel_wrapper<forward_iterator<int*>>>();
-  test_iterators<forward_iterator<int*>, forward_iterator<int*>>();
-  test_iterators<bidirectional_iterator<int*>, bidirectional_iterator<int*>>();
-  test_iterators<random_access_iterator<int*>, random_access_iterator<int*>>();
-  test_iterators<random_access_iterator<int*>, sized_sentinel<random_access_iterator<int*>>>();
-  test_iterators<contiguous_iterator<int*>, contiguous_iterator<int*>>();
-  test_iterators<int*, int*>();
+  test_iterators<T, cpp20_input_iterator<int*>, sentinel_wrapper<cpp20_input_iterator<int*>>>();
+  test_iterators<T, forward_iterator<int*>, sentinel_wrapper<forward_iterator<int*>>>();
+  test_iterators<T, forward_iterator<int*>, forward_iterator<int*>>();
+  test_iterators<T, bidirectional_iterator<int*>, bidirectional_iterator<int*>>();
+  test_iterators<T, random_access_iterator<int*>, random_access_iterator<int*>>();
+  test_iterators<T, random_access_iterator<int*>, sized_sentinel<random_access_iterator<int*>>>();
+  test_iterators<T, contiguous_iterator<int*>, contiguous_iterator<int*>>();
+  test_iterators<T, int*, int*>();
 
   { // input-only sized range
     using Iter = cpp20_input_iterator<int*>;
     int a[]    = {1, 2, 3, 4};
     auto r     = std::views::counted(Iter(a), 4);
-    std::inplace_vector<int, 8> c(std::from_range, r);
+    std::inplace_vector<T, 8> c(std::from_range, r);
     assert_inplace_vector_equal(c, a);
   }
   { // range with a different (convertible) value type
@@ -96,13 +97,13 @@ constexpr bool test() {
   }
   { // N == 0 with a statically sized empty range
     std::array<int, 0> arr{};
-    std::inplace_vector<int, 0> c(std::from_range, arr);
+    std::inplace_vector<T, 0> c(std::from_range, arr);
     assert(c.empty());
   }
   {
     // LWG4396: a statically sized range of exactly N elements
     std::array<int, 5> arr{1, 2, 3, 4, 5};
-    std::inplace_vector<int, 5> c(std::from_range, arr);
+    std::inplace_vector<T, 5> c(std::from_range, arr);
     assert_inplace_vector_equal(c, arr);
   }
 
@@ -135,6 +136,7 @@ void test_exceptions() {
     int a[] = {1, 2, 3, 4, 5};
     auto r  = std::ranges::subrange(a, a + 5);
     assert_throws_bad_alloc([&] { std::inplace_vector<int, 4> c(std::from_range, r); });
+    assert_throws_bad_alloc([&] { std::inplace_vector<int, 1> c(std::from_range, r); });
     assert_throws_bad_alloc([&] { std::inplace_vector<int, 0> c(std::from_range, r); });
   }
   { // input-only range
@@ -169,8 +171,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

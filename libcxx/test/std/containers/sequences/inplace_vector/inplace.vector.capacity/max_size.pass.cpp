@@ -32,6 +32,13 @@ constexpr bool test() {
     assert(C::max_size() == 42);
   }
 
+  { // N == 1
+    using C = std::inplace_vector<int, 1>;
+    ASSERT_NOEXCEPT(C::max_size());
+    ASSERT_SAME_TYPE(C::size_type, decltype(C::max_size()));
+    assert(C::max_size() == 1);
+  }
+
   return true;
 }
 

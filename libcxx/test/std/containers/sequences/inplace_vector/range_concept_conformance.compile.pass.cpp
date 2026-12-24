@@ -28,4 +28,5 @@ constexpr bool test() {
 }
 
 static_assert(test<std::inplace_vector<int, 0> >());
+static_assert(test<std::inplace_vector<int, 1> >());
 static_assert(test<std::inplace_vector<int, 8> >());

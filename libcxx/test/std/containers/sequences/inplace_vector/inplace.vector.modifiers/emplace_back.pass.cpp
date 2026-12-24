@@ -38,10 +38,11 @@ struct DefaultValue {
   int value = 42;
 };
 
+template <typename T>
 constexpr bool test() {
   for (int size = 0; size < 5; ++size) {
-    std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-    std::same_as<int&> decltype(auto) r = c.emplace_back(100);
+    std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+    std::same_as<T&> decltype(auto) r = c.emplace_back(100);
     assert(&r == &c.back());
 
     assert(std::cmp_equal(c.size(), size + 1));
@@ -58,7 +59,7 @@ constexpr bool test() {
   }
 
   { // the argument may refer to an element of the container itself
-    std::inplace_vector<int, 4> c{1, 2, 3};
+    std::inplace_vector<T, 4> c{1, 2, 3};
     c.emplace_back(c[0]);
     assert_inplace_vector_equal(c, {1, 2, 3, 1});
   }
@@ -87,11 +88,24 @@ constexpr bool test() {
     }
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    std::same_as<T&> decltype(auto) r = c.emplace_back(1);
+    assert(&r == &c.back());
+    assert_inplace_vector_equal(c, {1});
+  }
+
   return true;
 }
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
 void test_exceptions() {
+  { // N == 1
+    std::inplace_vector<int, 1> c{1};
+    assert_throws_bad_alloc([&] { c.emplace_back(2); });
+    assert_inplace_vector_equal(c, {1});
+  }
+
   {
     std::inplace_vector<int, 5> c{0, 1, 2, 3, 4};
     assert_throws_bad_alloc([&] { c.emplace_back(100); });
@@ -119,8 +133,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

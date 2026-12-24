@@ -27,37 +27,38 @@ struct Comparable {
   constexpr bool operator==(int i) const { return value == i; }
 };
 
+template <typename T>
 constexpr bool test() {
   { // several matches, in the middle and at the end
-    std::inplace_vector<int, 8> c{1, 2, 3, 2, 4, 2};
-    ASSERT_SAME_TYPE(std::inplace_vector<int, 8>::size_type, decltype(std::erase(c, 2)));
+    std::inplace_vector<T, 8> c{1, 2, 3, 2, 4, 2};
+    ASSERT_SAME_TYPE(typename std::inplace_vector<T, 8>::size_type, decltype(std::erase(c, 2)));
     auto erased = std::erase(c, 2);
     assert(erased == 3);
     assert_inplace_vector_equal(c, {1, 3, 4});
   }
 
   { // none match
-    std::inplace_vector<int, 5> c{1, 2, 3, 4, 5};
+    std::inplace_vector<T, 5> c{1, 2, 3, 4, 5};
     assert(std::erase(c, 0) == 0);
     assert_inplace_vector_equal(c, {1, 2, 3, 4, 5});
   }
   { // all match
-    std::inplace_vector<int, 5> c{0, 0, 0, 0, 0};
+    std::inplace_vector<T, 5> c{0, 0, 0, 0, 0};
     assert(std::erase(c, 0) == 5);
     assert(c.empty());
   }
   { // first
-    std::inplace_vector<int, 5> c{0, 2, 3, 4, 5};
+    std::inplace_vector<T, 5> c{0, 2, 3, 4, 5};
     assert(std::erase(c, 0) == 1);
     assert_inplace_vector_equal(c, {2, 3, 4, 5});
   }
   { // adjacent matches
-    std::inplace_vector<int, 5> c{1, 0, 0, 4, 5};
+    std::inplace_vector<T, 5> c{1, 0, 0, 4, 5};
     assert(std::erase(c, 0) == 2);
     assert_inplace_vector_equal(c, {1, 4, 5});
   }
   { // empty
-    std::inplace_vector<int, 5> c;
+    std::inplace_vector<T, 5> c;
     assert(std::erase(c, 0) == 0);
     assert(c.empty());
   }
@@ -74,9 +75,30 @@ constexpr bool test() {
     assert(erased == 1);
     assert(c.size() == 2 && c[0].value == 1 && c[1].value == 1);
   }
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    assert(std::erase(c, 1) == 0);
+    assert(c.empty());
+    c.push_back(1);
+    assert(std::erase(c, 0) == 0);
+    assert_inplace_vector_equal(c, {1});
+    assert(std::erase(c, 1) == 1);
+    assert(c.empty());
+  }
+  { // N == 2
+    std::inplace_vector<T, 2> c{1, 2};
+    assert(std::erase(c, 1) == 1);
+    assert_inplace_vector_equal(c, {2});
+    c = {1, 2};
+    assert(std::erase(c, 2) == 1);
+    assert_inplace_vector_equal(c, {1});
+    c = {1, 1};
+    assert(std::erase(c, 1) == 2);
+    assert(c.empty());
+  }
   { // N == 0
-    std::inplace_vector<int, 0> c;
-    ASSERT_SAME_TYPE(std::inplace_vector<int, 0>::size_type, decltype(std::erase(c, 1)));
+    std::inplace_vector<T, 0> c;
+    ASSERT_SAME_TYPE(typename std::inplace_vector<T, 0>::size_type, decltype(std::erase(c, 1)));
     assert(std::erase(c, 1) == 0);
     assert(c.empty());
   }
@@ -121,8 +143,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

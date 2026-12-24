@@ -25,6 +25,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "common.h"
 #include "test_macros.h"
 
 template <class C>
@@ -60,36 +61,40 @@ constexpr void test_get_basic(C& c, int start_value) {
 template <class C>
 constexpr void test_get() {
   int start_value = 35;
-  C c             = make<C>(10, start_value);
-  const C& cc     = c;
-  test_get_basic(c, start_value);
-  test_get_basic(cc, start_value);
+  for (int n = 1; n <= static_cast<int>(C::capacity()); ++n) {
+    C c         = make<C>(n, start_value);
+    const C& cc = c;
+    test_get_basic(c, start_value);
+    test_get_basic(cc, start_value);
+  }
 }
 
 template <class C>
 constexpr void test_set() {
   int start_value = 35;
-  const int n     = 10;
-  C c             = make<C>(n, start_value);
+  for (int n = 1; n <= static_cast<int>(C::capacity()); ++n) {
+    C c = make<C>(n, start_value);
 
-  for (int i = 0; i != n; ++i) {
-    assert(c[i] == start_value + i);
-    c[i] = start_value + i + 1;
-    assert(c[i] == start_value + i + 1);
+    for (int i = 0; i != n; ++i) {
+      assert(c[i] == start_value + i);
+      c[i] = start_value + i + 1;
+      assert(c[i] == start_value + i + 1);
+    }
+    for (int i = 0; i != n; ++i) {
+      assert(c.at(i) == start_value + i + 1);
+      c.at(i) = start_value + i + 2;
+      assert(c.at(i) == start_value + i + 2);
+    }
+
+    assert(c.front() == start_value + 2);
+    assert(c.back() == start_value + n + 1);
+
+    c.front() = start_value + 3;
+    assert(c.front() == start_value + 3);
+
+    c.back() = start_value + n + 2;
+    assert(c.back() == start_value + n + 2);
   }
-  for (int i = 0; i != n; ++i) {
-    assert(c.at(i) == start_value + i + 1);
-    c.at(i) = start_value + i + 2;
-    assert(c.at(i) == start_value + i + 2);
-  }
-
-  assert(c.front() == start_value + 2);
-  c.front() = start_value + 3;
-  assert(c.front() == start_value + 3);
-
-  assert(c.back() == start_value + n + 1);
-  c.back() = start_value + n + 2;
-  assert(c.back() == start_value + n + 2);
 }
 
 template <class C>
@@ -111,12 +116,18 @@ constexpr void test() {
 
 constexpr bool tests() {
   test<std::inplace_vector<int, 16> >();
+  test<std::inplace_vector<int, 1> >();
   return true;
 }
 
 int main(int, char**) {
   tests();
   static_assert(tests());
+
+  test<std::inplace_vector<Stringy, 16> >();
+  test<std::inplace_vector<Stringy, 1> >();
+  test<std::inplace_vector<AllocatingType, 16> >();
+  test<std::inplace_vector<AllocatingType, 1> >();
 
   return 0;
 }

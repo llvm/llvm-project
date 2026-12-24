@@ -19,9 +19,10 @@
 #include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   {
-    std::inplace_vector<int, 4> c{1, 2, 3};
+    std::inplace_vector<T, 4> c{1, 2, 3};
     ASSERT_NOEXCEPT(c.clear());
     ASSERT_SAME_TYPE(decltype(c.clear()), void);
     c.clear();
@@ -29,7 +30,7 @@ constexpr bool test() {
   }
 
   {
-    std::inplace_vector<int, 0> c;
+    std::inplace_vector<T, 0> c;
     ASSERT_NOEXCEPT(c.clear());
     c.clear();
     assert(c.empty());
@@ -51,12 +52,25 @@ constexpr bool test() {
     assert(alive == 0);
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    c.clear();
+    assert(c.empty());
+    c.push_back(1);
+    c.clear();
+    assert(c.empty());
+    c.push_back(2); // the storage can be reused
+    assert_inplace_vector_equal(c, {2});
+  }
+
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

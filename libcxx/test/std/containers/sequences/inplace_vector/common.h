@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <compare>
 #include <cstddef>
 #include <iterator>
 #include <inplace_vector>
@@ -20,6 +21,8 @@
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
+#include <string>
+#include <memory>
 
 #include "test_macros.h"
 
@@ -36,9 +39,6 @@
 template <class T>
 using InplaceVector32 = std::inplace_vector<T, 32>;
 
-template <class T>
-using SmallInplaceVector = std::inplace_vector<T, 8>;
-
 template <class C, typename R = std::initializer_list<std::ranges::range_value_t<C>>>
   requires std::ranges::range<R>
 constexpr void assert_inplace_vector_equal(const C& c, R&& expected) {
@@ -46,9 +46,7 @@ constexpr void assert_inplace_vector_equal(const C& c, R&& expected) {
   assert(std::ranges::equal(c, expected));
 }
 
-// For element types that can be compared with an int but not implicitly built from one, such as
-// AliveTracker and ThrowingValue: assert_inplace_vector_equal(c, {1, 2, 3}) compares each element with
-// the corresponding int.
+// Overload to allow the following convenient shorthand: assert_inplace_vector_equal(vec, {1,2,3,4,5})
 template <class C>
   requires(!std::is_convertible_v<int, std::ranges::range_value_t<C>>)
 constexpr void assert_inplace_vector_equal(const C& c, std::initializer_list<int> expected) {
@@ -58,30 +56,56 @@ constexpr void assert_inplace_vector_equal(const C& c, std::initializer_list<int
     assert(elem == *it++);
 }
 
-template <class T, std::size_t N>
-constexpr std::inplace_vector<T, N> make_inplace_vector(std::initializer_list<T> il) {
-  std::inplace_vector<T, N> result;
-  result.insert(result.end(), il.begin(), il.end());
-  return result;
-}
+class Stringy {
+  std::string str_;
+
+public:
+  constexpr Stringy(int n = 0) : str_(n + 100, 'a') {}
+
+  constexpr Stringy(const Stringy&)                       = default;
+  constexpr Stringy(Stringy&&)                            = default;
+  constexpr Stringy& operator=(const Stringy&)            = default;
+  friend bool operator==(const Stringy&, const Stringy&)  = default;
+  friend auto operator<=>(const Stringy&, const Stringy&) = default;
+};
+
+class AllocatingType {
+  std::shared_ptr<int> p_;
+
+public:
+  constexpr AllocatingType(int n = 0) : p_(std::make_shared<int>(n)) {}
+  constexpr AllocatingType(const AllocatingType& r) : p_(r.p_) {}
+  constexpr AllocatingType(AllocatingType&& r) : p_(std::move(r.p_)) {}
+  constexpr AllocatingType& operator=(const AllocatingType& r) {
+    p_ = r.p_;
+    return *this;
+  }
+  friend bool operator==(const AllocatingType& l, const AllocatingType& r) { return *l.p_ == *r.p_; }
+  friend auto operator<=>(const AllocatingType& l, const AllocatingType& r) { return *l.p_ <=> *r.p_; }
+};
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
 struct ThrowingValue {
-  inline static int alive       = 0;
+  inline static int alive = 0;
+  // Throw once this many operations (of any kind) have succeeded. Never throw if negative.
   inline static int throw_after = -1;
+  // Same, but only counting constructions from an int. This allows checking that an operation has no effects when
+  // constructing an element throws, which isn't guaranteed when copying or moving an element throws.
+  inline static int throw_after_conversions = -1;
 
   int value = 0;
 
   static void reset() {
-    alive       = 0;
-    throw_after = -1;
+    alive                   = 0;
+    throw_after             = -1;
+    throw_after_conversions = -1;
   }
 
-  static void maybe_throw() {
-    if (throw_after == 0)
+  static void maybe_throw(int& counter = throw_after) {
+    if (counter == 0)
       throw 1;
-    if (throw_after > 0)
-      --throw_after;
+    if (counter > 0)
+      --counter;
   }
 
   ThrowingValue() {
@@ -89,8 +113,9 @@ struct ThrowingValue {
     ++alive;
   }
 
-  explicit ThrowingValue(int v) : value(v) {
+  ThrowingValue(int v) : value(v) {
     maybe_throw();
+    maybe_throw(throw_after_conversions);
     ++alive;
   }
 
@@ -122,16 +147,21 @@ struct ThrowingValue {
   friend bool operator==(const ThrowingValue& lhs, int rhs) { return lhs.value == rhs; }
 };
 
-// Runs `op` once for every ThrowingValue operation it performs, making a different one throw each
-// time. For n = 0, 1, 2, ...:
+// A utility helper to test every point a value can throw at during an operation which can have a constructor throw.
+// E.g. During the new object construction, or during moving in cases where the inplace_vector's items need to be
+// moved around.
 //
-//   auto x = make();     // a fresh input; nothing throws while it is built
-//   op(x);               // the n-th ThrowingValue operation performed here throws (counting from 0)
-//   on_throw(x, n);      // only if op threw: assert what must still hold
-//                        // x is destroyed: every ThrowingValue must have been destroyed exactly once
+// make() returns an inplace_vector configured however we want.
+// op(...) would run the function we want to test, e.g. emplace(...), resize(...)
+// on_throw(...) asserts the invariant that should hold, e.g. for the strong exception safety guarantee we want to verify
+// that the inplace_vector is unchanged.
 //
-// The loop stops at the first n for which op(x) returns normally, which means every operation that
-// could throw has been made to throw once.
+// Example:
+// We want to test std::inplace_vector<ThrowingValue, 5>::resize()
+// make = []{ return std::inplace_vector<ThrowingValue, 5>{...}; }
+// op = [&](auto&& c){ c.resize(5); }
+// on_throw = [&](auto&& c, n) { <verify that [0..n) is unchanged> }
+// n will run from 0, 1, 2, 3, 4, 5 and throw when constructed at the 0th, 1st, 2nd, 3rd, 4th and 5th positions.
 template <class Make, class Op, class OnThrow>
 void for_each_throw_point(Make make, Op op, OnThrow on_throw) {
   for (int n = 0;; ++n) {
@@ -150,6 +180,8 @@ void for_each_throw_point(Make make, Op op, OnThrow on_throw) {
       ThrowingValue::throw_after = -1;
     }
     assert(ThrowingValue::alive == alive_before); // nothing leaked or destroyed twice
+    // The loop terminates naturally because ThrowingValue::throw_after will be large enough that it can
+    // only throw at a point that's greater than the inplace_vector's capacity, which can't be reached.
     if (!threw)
       return;
   }

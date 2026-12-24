@@ -22,19 +22,21 @@
 #include <inplace_vector>
 #include <iterator>
 
+#include "common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   {
-    using C = std::inplace_vector<int, 8>;
+    using C = std::inplace_vector<T, 8>;
     C c;
     const C& cc = c;
-    ASSERT_SAME_TYPE(C::reverse_iterator, decltype(c.rbegin()));
-    ASSERT_SAME_TYPE(C::reverse_iterator, decltype(c.rend()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rbegin()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rend()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crbegin()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crend()));
+    ASSERT_SAME_TYPE(typename C::reverse_iterator, decltype(c.rbegin()));
+    ASSERT_SAME_TYPE(typename C::reverse_iterator, decltype(c.rend()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(cc.rbegin()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(cc.rend()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(c.crbegin()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(c.crend()));
     ASSERT_NOEXCEPT(c.rbegin());
     ASSERT_NOEXCEPT(c.rend());
     ASSERT_NOEXCEPT(cc.rbegin());
@@ -45,15 +47,15 @@ constexpr bool test() {
     assert(c.crbegin() == c.crend());
   }
   { // N == 0
-    using C = std::inplace_vector<int, 0>;
+    using C = std::inplace_vector<T, 0>;
     C c;
     const C& cc = c;
-    ASSERT_SAME_TYPE(C::reverse_iterator, decltype(c.rbegin()));
-    ASSERT_SAME_TYPE(C::reverse_iterator, decltype(c.rend()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rbegin()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rend()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crbegin()));
-    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crend()));
+    ASSERT_SAME_TYPE(typename C::reverse_iterator, decltype(c.rbegin()));
+    ASSERT_SAME_TYPE(typename C::reverse_iterator, decltype(c.rend()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(cc.rbegin()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(cc.rend()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(c.crbegin()));
+    ASSERT_SAME_TYPE(typename C::const_reverse_iterator, decltype(c.crend()));
     ASSERT_NOEXCEPT(c.rbegin());
     ASSERT_NOEXCEPT(c.rend());
     ASSERT_NOEXCEPT(cc.rbegin());
@@ -65,15 +67,15 @@ constexpr bool test() {
     assert(c.crbegin() == c.crend());
   }
   {
-    using C = std::inplace_vector<int, 8>;
+    using C = std::inplace_vector<T, 8>;
     C c{1, 2, 3, 4};
     const C& cc = c;
-    assert(c.rbegin() == C::reverse_iterator(c.end()));
-    assert(c.rend() == C::reverse_iterator(c.begin()));
-    assert(cc.rbegin() == C::const_reverse_iterator(cc.end()));
-    assert(cc.rend() == C::const_reverse_iterator(cc.begin()));
-    assert(c.crbegin() == C::const_reverse_iterator(c.cend()));
-    assert(c.crend() == C::const_reverse_iterator(c.cbegin()));
+    assert(c.rbegin() == typename C::reverse_iterator(c.end()));
+    assert(c.rend() == typename C::reverse_iterator(c.begin()));
+    assert(cc.rbegin() == typename C::const_reverse_iterator(cc.end()));
+    assert(cc.rend() == typename C::const_reverse_iterator(cc.begin()));
+    assert(c.crbegin() == typename C::const_reverse_iterator(c.cend()));
+    assert(c.crend() == typename C::const_reverse_iterator(c.cbegin()));
 
     int expected = 4;
     for (auto it = c.crbegin(); it != c.crend(); ++it)
@@ -84,12 +86,24 @@ constexpr bool test() {
     assert(c.back() == 5);
   }
 
+  { // N == 1
+    using C = std::inplace_vector<T, 1>;
+    C c;
+    assert(c.rbegin() == c.rend());
+    c.push_back(1);
+    assert(c.rend() - c.rbegin() == 1);
+    assert(*c.rbegin() == 1);
+    assert(*c.crbegin() == 1);
+  }
+
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

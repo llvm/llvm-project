@@ -16,9 +16,11 @@
 #include <cassert>
 #include <inplace_vector>
 
+constinit std::inplace_vector<int, 1> v1;
 constinit std::inplace_vector<int, 4> v;
 
 int main(int, char**) {
+  assert(v1.empty());
   assert(v.empty());
 
   return 0;

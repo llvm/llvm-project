@@ -36,10 +36,11 @@ struct A {
   constexpr bool operator==(const A& r) const { return r.i_ == i_ && r.j_ == j_; }
 };
 
+template <typename T>
 constexpr bool test() {
   for (int size = 0; size < 5; ++size) {
-    std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-    std::same_as<int&> decltype(auto) r = c.unchecked_emplace_back(100);
+    std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+    std::same_as<T&> decltype(auto) r = c.unchecked_emplace_back(100);
     assert(&r == &c.back());
 
     assert(std::cmp_equal(c.size(), size + 1));
@@ -63,6 +64,13 @@ constexpr bool test() {
     assert_inplace_vector_equal(c, {A{0, 0.0}, A{1, 2.0}, A{2, 4.0}, A{3, 6.0}});
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    std::same_as<T&> decltype(auto) r = c.unchecked_emplace_back(1);
+    assert(&r == &c.back());
+    assert_inplace_vector_equal(c, {1});
+  }
+
   return true;
 }
 
@@ -83,8 +91,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

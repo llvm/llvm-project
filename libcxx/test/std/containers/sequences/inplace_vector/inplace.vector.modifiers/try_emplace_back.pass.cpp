@@ -42,11 +42,12 @@ struct DefaultValue {
   int value = 42;
 };
 
+template <typename T>
 constexpr bool test() {
   // Try to append 100 to {0, 1, ..., size - 1}, for every size up to the capacity.
   for (int size = 0; size <= 5; ++size) {
-    std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-    std::same_as<std::optional<int&>> decltype(auto) r = c.try_emplace_back(100);
+    std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+    std::same_as<std::optional<T&>> decltype(auto) r = c.try_emplace_back(100);
 
     assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + size), std::views::iota(0, size)));
     if (size < 5) {
@@ -59,8 +60,8 @@ constexpr bool test() {
     }
   }
   {
-    std::inplace_vector<int, 0> c;
-    std::same_as<std::optional<int&>> decltype(auto) r = c.try_emplace_back(100);
+    std::inplace_vector<T, 0> c;
+    std::same_as<std::optional<T&>> decltype(auto) r = c.try_emplace_back(100);
     assert(!r.has_value());
     assert(c.empty());
   }
@@ -101,6 +102,14 @@ constexpr bool test() {
     }
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    auto r = c.try_emplace_back(1);
+    assert(r.has_value() && &*r == &c.back());
+    assert(!c.try_emplace_back(2).has_value());
+    assert_inplace_vector_equal(c, {1});
+  }
+
   return true;
 }
 
@@ -134,8 +143,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

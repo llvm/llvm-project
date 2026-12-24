@@ -17,26 +17,38 @@
 #include <concepts>
 #include <inplace_vector>
 
+#include "common.h"
+
+template <typename T>
 constexpr bool test() {
   {
-    std::inplace_vector<int, 8> c1;
-    std::inplace_vector<int, 8> c2;
+    std::inplace_vector<T, 8> c1;
+    std::inplace_vector<T, 8> c2;
     std::same_as<bool> decltype(auto) result = c1 == c2;
     assert(result);
     assert(!(c1 != c2));
   }
   {
-    std::inplace_vector<int, 8> c1{1, 2, 3};
-    std::inplace_vector<int, 8> c2{1, 2, 3};
-    std::inplace_vector<int, 8> c3{1, 2, 4};
-    std::inplace_vector<int, 8> c4{1, 2};
+    std::inplace_vector<T, 8> c1{1, 2, 3};
+    std::inplace_vector<T, 8> c2{1, 2, 3};
+    std::inplace_vector<T, 8> c3{1, 2, 4};
+    std::inplace_vector<T, 8> c4{1, 2};
     assert(c1 == c2);
     assert(c1 != c3);
     assert(c1 != c4);
   }
+  { // N == 1
+    std::inplace_vector<T, 1> empty;
+    std::inplace_vector<T, 1> c1{1};
+    std::inplace_vector<T, 1> c2{1};
+    std::inplace_vector<T, 1> c3{2};
+    assert(c1 == c2);
+    assert(c1 != c3);
+    assert(c1 != empty);
+  }
   { // N == 0
-    std::inplace_vector<int, 0> c1;
-    std::inplace_vector<int, 0> c2;
+    std::inplace_vector<T, 0> c1;
+    std::inplace_vector<T, 0> c2;
     assert(c1 == c2);
     assert(!(c1 != c2));
   }
@@ -45,8 +57,10 @@ constexpr bool test() {
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

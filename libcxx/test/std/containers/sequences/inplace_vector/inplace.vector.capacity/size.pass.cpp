@@ -17,14 +17,16 @@
 #include <inplace_vector>
 #include <utility>
 
+#include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   {
-    std::inplace_vector<int, 4> c;
+    std::inplace_vector<T, 4> c;
 
     ASSERT_NOEXCEPT(c.size());
-    ASSERT_SAME_TYPE(std::inplace_vector<int, 4>::size_type, decltype(c.size()));
+    ASSERT_SAME_TYPE(typename std::inplace_vector<T, 4>::size_type, decltype(c.size()));
     assert(std::as_const(c).size() == 0);
     c.push_back(1);
     assert(std::as_const(c).size() == 1);
@@ -37,7 +39,16 @@ constexpr bool test() {
   }
 
   {
-    const std::inplace_vector<int, 0> c;
+    const std::inplace_vector<T, 0> c;
+    assert(c.size() == 0);
+  }
+
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    assert(c.size() == 0);
+    c.push_back(1);
+    assert(c.size() == 1);
+    c.pop_back();
     assert(c.size() == 0);
   }
 
@@ -45,8 +56,10 @@ constexpr bool test() {
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

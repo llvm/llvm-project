@@ -40,6 +40,12 @@ constexpr bool test() {
       [[maybe_unused]] std::inplace_vector<AliveTracker, 4> c;
     }
     assert(alive == 0);
+    { // N == 1
+      std::inplace_vector<AliveTracker, 1> c;
+      c.emplace_back(alive, 1);
+      assert(alive == 1);
+    }
+    assert(alive == 0);
     { // partially filled
       std::inplace_vector<AliveTracker, 4> c;
       c.emplace_back(alive, 1);

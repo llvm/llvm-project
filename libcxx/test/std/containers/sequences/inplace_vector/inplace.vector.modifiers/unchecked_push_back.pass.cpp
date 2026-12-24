@@ -25,12 +25,13 @@
 #include "MoveOnly.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   for (int size = 0; size < 5; ++size) {
     { // const T&
-      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-      const int value                     = 100;
-      std::same_as<int&> decltype(auto) r = c.unchecked_push_back(value);
+      std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+      const T value                     = 100;
+      std::same_as<T&> decltype(auto) r = c.unchecked_push_back(value);
       assert(&r == &c.back());
 
       assert(std::cmp_equal(c.size(), size + 1));
@@ -39,8 +40,8 @@ constexpr bool test() {
     }
 
     { // T&&
-      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-      std::same_as<int&> decltype(auto) r = c.unchecked_push_back(100);
+      std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+      std::same_as<T&> decltype(auto) r = c.unchecked_push_back(100);
       assert(&r == &c.back());
 
       assert(std::cmp_equal(c.size(), size + 1));
@@ -71,6 +72,16 @@ constexpr bool test() {
       std::same_as<TracedCopyMove&> decltype(auto) r3 = c.unchecked_push_back(std::move(tracer));
       assert(r3.nonConstMove == 1);
     }
+  }
+
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    const T value(1);
+    c.unchecked_push_back(value); // const T&
+    assert_inplace_vector_equal(c, {1});
+    c.clear();
+    c.unchecked_push_back(2); // T&&
+    assert_inplace_vector_equal(c, {2});
   }
 
   return true;
@@ -107,8 +118,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

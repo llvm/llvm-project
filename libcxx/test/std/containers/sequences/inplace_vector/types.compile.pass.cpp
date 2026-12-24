@@ -64,8 +64,10 @@ void test() {
 
 int main(int, char**) {
   test<int, 0>();
+  test<int, 1>();
   test<int, 42>();
   test<Copyable, 0>();
+  test<Copyable, 1>();
   test<Copyable, 42>();
 
   return 0;

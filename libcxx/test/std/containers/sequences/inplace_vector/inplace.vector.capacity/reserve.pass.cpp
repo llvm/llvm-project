@@ -19,9 +19,10 @@
 #include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   {
-    using C = std::inplace_vector<int, 0>;
+    using C = std::inplace_vector<T, 0>;
     C c{};
     ASSERT_NOT_NOEXCEPT(C::reserve(0));
 
@@ -30,7 +31,7 @@ constexpr bool test() {
     assert(c.capacity() == 0);
   }
   {
-    using C = std::inplace_vector<int, 4>;
+    using C = std::inplace_vector<T, 4>;
     C c{1, 2};
 
     auto* data = c.data();
@@ -45,16 +46,27 @@ constexpr bool test() {
     assert(c.data() == data);
   }
 
+  { // N == 1
+    using C = std::inplace_vector<T, 1>;
+    C c{1};
+    C::reserve(0);
+    C::reserve(1);
+    assert_inplace_vector_equal(c, {1});
+  }
+
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   {
     assert_throws_bad_alloc([] { std::inplace_vector<int, 0>::reserve(1); });
+    assert_throws_bad_alloc([] { std::inplace_vector<int, 1>::reserve(2); });
   }
 
   {

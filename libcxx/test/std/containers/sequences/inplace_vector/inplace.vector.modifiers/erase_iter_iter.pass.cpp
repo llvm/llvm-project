@@ -79,14 +79,15 @@ constexpr void test_move_only() {
   }
 }
 
+template <typename T>
 constexpr bool tests() {
   // Erase every range [first, last) of {0, 1, 2, 3, 4}: empty, single-element, multi-element and the
   // full range, at the beginning, in the middle and at the end.
   for (int first = 0; first <= 5; ++first) {
     for (int last = first; last <= 5; ++last) {
-      using C = std::inplace_vector<int, 5>;
+      using C = std::inplace_vector<T, 5>;
       C c(std::from_range, std::views::iota(0, 5));
-      std::same_as<C::iterator> decltype(auto) it = c.erase(c.cbegin() + first, c.cbegin() + last);
+      std::same_as<typename C::iterator> decltype(auto) it = c.erase(c.cbegin() + first, c.cbegin() + last);
       assert(it == c.begin() + first);
 
       assert(std::cmp_equal(c.size(), 5 - (last - first)));
@@ -109,8 +110,18 @@ constexpr bool tests() {
     test_move_only<TrivialMoveOnly>();
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> c{1};
+    auto it = c.erase(c.begin(), c.begin());
+    assert(it == c.begin());
+    assert_inplace_vector_equal(c, {1});
+    it = c.erase(c.begin(), c.end());
+    assert(it == c.end());
+    assert(c.empty());
+  }
+
   { // N == 0: erasing the empty range
-    std::inplace_vector<int, 0> c;
+    std::inplace_vector<T, 0> c;
     auto it = c.erase(c.begin(), c.end());
     assert(it == c.end());
   }
@@ -152,8 +163,10 @@ void test_complexity() {
 }
 
 int main(int, char**) {
-  tests();
-  static_assert(tests());
+  tests<int>();
+  static_assert(tests<int>());
+  tests<Stringy>();
+  tests<AllocatingType>();
   test_complexity();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS

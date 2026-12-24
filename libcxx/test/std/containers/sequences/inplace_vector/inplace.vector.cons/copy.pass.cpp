@@ -19,27 +19,37 @@
 #include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
   {
-    std::inplace_vector<int, 8> c;
-    std::inplace_vector<int, 8> copy(c);
+    std::inplace_vector<T, 8> c;
+    std::inplace_vector<T, 8> copy(c);
     assert(copy.empty());
   }
   {
-    std::inplace_vector<int, 8> c{1, 2, 3};
-    std::inplace_vector<int, 8> copy(c);
+    std::inplace_vector<T, 8> c{1, 2, 3};
+    std::inplace_vector<T, 8> copy(c);
     assert_inplace_vector_equal(copy, {1, 2, 3});
     assert_inplace_vector_equal(c, {1, 2, 3});
   }
   { // copy a full, const inplace_vector
-    const std::inplace_vector<int, 3> c{1, 2, 3};
-    std::inplace_vector<int, 3> copy = c;
+    const std::inplace_vector<T, 3> c{1, 2, 3};
+    std::inplace_vector<T, 3> copy = c;
     assert_inplace_vector_equal(copy, {1, 2, 3});
     assert(copy == c);
   }
+  { // N == 1
+    std::inplace_vector<T, 1> empty;
+    std::inplace_vector<T, 1> empty_copy(empty);
+    assert(empty_copy.empty());
+    std::inplace_vector<T, 1> c{1};
+    std::inplace_vector<T, 1> copy(c);
+    assert_inplace_vector_equal(copy, {1});
+    assert_inplace_vector_equal(c, {1});
+  }
   { // N == 0
-    std::inplace_vector<int, 0> c;
-    std::inplace_vector<int, 0> copy(c);
+    std::inplace_vector<T, 0> c;
+    std::inplace_vector<T, 0> copy(c);
     assert(copy.empty());
   }
 
@@ -60,8 +70,10 @@ constexpr bool test() {
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

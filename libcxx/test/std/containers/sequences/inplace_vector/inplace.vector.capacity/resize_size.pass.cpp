@@ -38,22 +38,23 @@ struct DefaultTracked {
   ~DefaultTracked() { --alive; }
 };
 
+template <typename T>
 constexpr bool test() {
   for (int size = 0; size <= 5; ++size) { // test inplace_vectors of size 0..5
     for (int new_size = 0; new_size <= 5; ++new_size) {
       auto range = std::views::iota(1, size + 1);
-      std::inplace_vector<int, 5> c(std::from_range, range);
+      std::inplace_vector<T, 5> c(std::from_range, range);
       c.resize(new_size);
 
       int kept = std::min(size, new_size);
       assert(std::cmp_equal(c.size(), new_size));
       assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + kept), std::views::iota(1, kept + 1)));
-      assert(std::ranges::all_of(std::ranges::subrange(c.begin() + kept, c.end()), [](int v) { return v == 0; }));
+      assert(std::ranges::all_of(std::ranges::subrange(c.begin() + kept, c.end()), [](const T& v) { return v == 0; }));
     }
   }
 
   { // capacity 1
-    std::inplace_vector<int, 1> c;
+    std::inplace_vector<T, 1> c;
     c.resize(1);
     assert_inplace_vector_equal(c, {0});
     c[0] = 5;
@@ -64,7 +65,7 @@ constexpr bool test() {
   }
 
   {
-    std::inplace_vector<int, 5> c{1, 2, 3};
+    std::inplace_vector<T, 5> c{1, 2, 3};
     ASSERT_NOT_NOEXCEPT(c.resize(4));
     ASSERT_SAME_TYPE(void, decltype(c.resize(4)));
     c.resize(5);
@@ -76,13 +77,13 @@ constexpr bool test() {
   }
 
   {
-    std::inplace_vector<int, 5> c{1, 2, 3};
+    std::inplace_vector<T, 5> c{1, 2, 3};
     c.resize(3);
     assert_inplace_vector_equal(c, {1, 2, 3});
   }
 
   {
-    std::inplace_vector<int, 5> c{1, 2, 3, 4, 5};
+    std::inplace_vector<T, 5> c{1, 2, 3, 4, 5};
     c.resize(1);
     assert_inplace_vector_equal(c, {1});
     c.resize(5);
@@ -90,7 +91,7 @@ constexpr bool test() {
   }
 
   { // N == 0
-    std::inplace_vector<int, 0> c;
+    std::inplace_vector<T, 0> c;
     c.resize(0);
     assert(c.empty());
   }
@@ -135,6 +136,12 @@ void test_exceptions() {
   }
 
   {
+    std::inplace_vector<int, 1> c{1};
+    assert_throws_bad_alloc([&] { c.resize(2); });
+    assert_inplace_vector_equal(c, {1});
+  }
+
+  {
     std::inplace_vector<int, 0> c;
     assert_throws_bad_alloc([&] { c.resize(1); });
     assert(c.empty());
@@ -149,8 +156,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

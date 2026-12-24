@@ -34,10 +34,11 @@ struct ThrowingCopyNothrowMove {
   ThrowingCopyNothrowMove(ThrowingCopyNothrowMove&&) noexcept {}
 };
 
+template <typename T>
 constexpr bool test() {
   {
-    std::inplace_vector<int, 8> c{1, 2, 3};
-    std::inplace_vector<int, 8> moved(std::move(c));
+    std::inplace_vector<T, 8> c{1, 2, 3};
+    std::inplace_vector<T, 8> moved(std::move(c));
     assert_inplace_vector_equal(moved, {1, 2, 3});
   }
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
@@ -50,15 +51,24 @@ constexpr bool test() {
     assert(moved[1].get() == 2);
   }
 
+  { // N == 1
+    std::inplace_vector<T, 1> empty;
+    std::inplace_vector<T, 1> empty_moved(std::move(empty));
+    assert(empty_moved.empty());
+    std::inplace_vector<T, 1> c{1};
+    std::inplace_vector<T, 1> moved(std::move(c));
+    assert_inplace_vector_equal(moved, {1});
+  }
+
   { // N == 0
-    std::inplace_vector<int, 0> c;
-    std::inplace_vector<int, 0> moved(std::move(c));
+    std::inplace_vector<T, 0> c;
+    std::inplace_vector<T, 0> moved(std::move(c));
     assert(moved.empty());
   }
 
   { // empty source
-    std::inplace_vector<int, 4> c;
-    std::inplace_vector<int, 4> moved = std::move(c);
+    std::inplace_vector<T, 4> c;
+    std::inplace_vector<T, 4> moved = std::move(c);
     assert(moved.empty());
   }
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
@@ -84,8 +94,10 @@ constexpr bool test() {
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

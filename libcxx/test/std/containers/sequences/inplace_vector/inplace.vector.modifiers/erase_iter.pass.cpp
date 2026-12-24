@@ -53,13 +53,14 @@ constexpr void test_move_only() {
   }
 }
 
+template <typename T>
 constexpr bool tests() {
   // Erase every position of {0, 1, ..., size - 1}, for every non-zero size.
   for (int size = 1; size <= 5; ++size) {
     for (int pos = 0; pos < size; ++pos) {
-      using C = std::inplace_vector<int, 5>;
+      using C = std::inplace_vector<T, 5>;
       C c(std::from_range, std::views::iota(0, size));
-      std::same_as<C::iterator> decltype(auto) it = c.erase(c.cbegin() + pos);
+      std::same_as<typename C::iterator> decltype(auto) it = c.erase(c.cbegin() + pos);
       assert(it == c.begin() + pos);
 
       assert(std::cmp_equal(c.size(), size - 1));
@@ -81,6 +82,22 @@ constexpr bool tests() {
 
     test_move_only<MoveOnly>();
     test_move_only<TrivialMoveOnly>();
+  }
+
+  { // N == 1
+    std::inplace_vector<T, 1> c{1};
+    auto it = c.erase(c.begin());
+    assert(it == c.end());
+    assert(c.empty());
+  }
+  { // N == 2
+    std::inplace_vector<T, 2> c{1, 2};
+    auto it = c.erase(c.begin());
+    assert(it == c.begin());
+    assert_inplace_vector_equal(c, {2});
+    it = c.erase(c.begin());
+    assert(it == c.end());
+    assert(c.empty());
   }
 
   return true;
@@ -118,8 +135,10 @@ void test_complexity() {
 }
 
 int main(int, char**) {
-  tests();
-  static_assert(tests());
+  tests<int>();
+  static_assert(tests<int>());
+  tests<Stringy>();
+  tests<AllocatingType>();
   test_complexity();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS

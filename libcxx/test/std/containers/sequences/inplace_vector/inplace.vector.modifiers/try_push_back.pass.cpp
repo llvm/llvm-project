@@ -35,12 +35,13 @@ struct TracerWithValue {
   constexpr TracerWithValue(TracerWithValue&& other) : tracer(std::move(other.tracer)), value(2) {}
 };
 
+template <typename T>
 constexpr bool test() {
   for (int size = 0; size <= 5; ++size) {
     { // const T&
-      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-      const int value                                    = 100;
-      std::same_as<std::optional<int&>> decltype(auto) r = c.try_push_back(value);
+      std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+      const T value                                    = 100;
+      std::same_as<std::optional<T&>> decltype(auto) r = c.try_push_back(value);
 
       assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + size), std::views::iota(0, size)));
       if (size < 5) {
@@ -53,8 +54,8 @@ constexpr bool test() {
       }
     }
     { // T&&
-      std::inplace_vector<int, 5> c(std::from_range, std::views::iota(0, size));
-      std::same_as<std::optional<int&>> decltype(auto) r = c.try_push_back(100);
+      std::inplace_vector<T, 5> c(std::from_range, std::views::iota(0, size));
+      std::same_as<std::optional<T&>> decltype(auto) r = c.try_push_back(100);
 
       assert(std::ranges::equal(std::ranges::subrange(c.begin(), c.begin() + size), std::views::iota(0, size)));
       if (size < 5) {
@@ -68,15 +69,15 @@ constexpr bool test() {
     }
   }
   {
-    std::inplace_vector<int, 0> c;
-    const int value                                     = 100;
-    std::same_as<std::optional<int&>> decltype(auto) r1 = c.try_push_back(value);
-    std::same_as<std::optional<int&>> decltype(auto) r2 = c.try_push_back(100);
+    std::inplace_vector<T, 0> c;
+    const T value                                     = 100;
+    std::same_as<std::optional<T&>> decltype(auto) r1 = c.try_push_back(value);
+    std::same_as<std::optional<T&>> decltype(auto) r2 = c.try_push_back(100);
     assert(!r1.has_value() && !r2.has_value());
     assert(c.empty());
   }
   { // the argument may refer to an element of the container itself
-    std::inplace_vector<int, 3> c{1, 2};
+    std::inplace_vector<T, 3> c{1, 2};
     assert(c.try_push_back(c[0]).has_value());
     assert(!c.try_push_back(c[0]).has_value());
     assert_inplace_vector_equal(c, {1, 2, 1});
@@ -111,6 +112,20 @@ constexpr bool test() {
       assert(m.get() == 2);
       assert(c[0].get() == 1);
     }
+  }
+
+  { // N == 1
+    std::inplace_vector<T, 1> c;
+    const T value(1);
+    auto r1 = c.try_push_back(value); // const T&
+    assert(r1.has_value() && &*r1 == &c.back());
+    assert(!c.try_push_back(value).has_value());
+    assert_inplace_vector_equal(c, {1});
+    c.clear();
+    auto r2 = c.try_push_back(2); // T&&
+    assert(r2.has_value() && &*r2 == &c.back());
+    assert(!c.try_push_back(3).has_value());
+    assert_inplace_vector_equal(c, {2});
   }
 
   return true;
@@ -160,8 +175,10 @@ void test_exceptions() {
 #endif
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   test_exceptions();

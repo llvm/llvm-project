@@ -37,9 +37,14 @@ constexpr void test() {
 
 constexpr bool tests() {
   test<std::inplace_vector<int, 0> >();
+  test<std::inplace_vector<int, 1> >();
   test<std::inplace_vector<int, 8> >();
   if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
     test<std::inplace_vector<NotConstructible, 8> >();
+    test<std::inplace_vector<Stringy, 1> >();
+    test<std::inplace_vector<Stringy, 8> >();
+    test<std::inplace_vector<AllocatingType, 1> >();
+    test<std::inplace_vector<AllocatingType, 8> >();
   }
 
   {

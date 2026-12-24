@@ -19,25 +19,33 @@
 #include "../common.h"
 #include "test_macros.h"
 
+template <typename T>
 constexpr bool test() {
-  std::inplace_vector<int, 8> c = {1, 2, 3}; // the constructor is not explicit
+  std::inplace_vector<T, 8> c = {1, 2, 3};
   assert_inplace_vector_equal(c, {1, 2, 3});
 
-  std::inplace_vector<int, 3> full{1, 2, 3}; // fill to capacity
+  std::inplace_vector<T, 3> full{1, 2, 3};
   assert_inplace_vector_equal(full, {1, 2, 3});
 
-  std::inplace_vector<int, 0> empty_il(std::initializer_list<int>{});
+  std::inplace_vector<T, 1> one{1};
+  assert_inplace_vector_equal(one, {1});
+
+  std::inplace_vector<T, 0> empty_il(std::initializer_list<T>{});
   assert(empty_il.empty());
 
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
 #ifndef TEST_HAS_NO_EXCEPTIONS
   assert_throws_bad_alloc([] { std::inplace_vector<int, 2> c{1, 2, 3}; });
+  assert_throws_bad_alloc([] { std::inplace_vector<int, 1> c{1, 2}; });
+  assert_throws_bad_alloc([] { std::inplace_vector<int, 0> c{1}; });
 #endif
 
   return 0;

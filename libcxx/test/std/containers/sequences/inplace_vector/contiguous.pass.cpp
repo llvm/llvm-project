@@ -15,26 +15,37 @@
 #include <inplace_vector>
 #include <memory>
 
+#include "common.h"
+
+template <typename T>
 constexpr bool test() {
   {
-    std::inplace_vector<int, 8> c{1, 2, 3};
+    std::inplace_vector<T, 8> c{1, 2, 3};
     assert(std::to_address(c.begin()) == c.data());
     assert(std::to_address(c.begin() + 1) == c.data() + 1);
     assert(std::to_address(c.end()) == c.data() + c.size());
   }
   {
-    const std::inplace_vector<int, 8> c{1, 2, 3};
+    const std::inplace_vector<T, 8> c{1, 2, 3};
     assert(std::to_address(c.begin()) == c.data());
     assert(std::to_address(c.begin() + 1) == c.data() + 1);
     assert(std::to_address(c.end()) == c.data() + c.size());
+  }
+
+  { // N == 1
+    std::inplace_vector<T, 1> c{1};
+    assert(std::to_address(c.begin()) == c.data());
+    assert(std::to_address(c.end()) == c.data() + 1);
   }
 
   return true;
 }
 
 int main(int, char**) {
-  test();
-  static_assert(test());
+  test<int>();
+  static_assert(test<int>());
+  test<Stringy>();
+  test<AllocatingType>();
 
   return 0;
 }

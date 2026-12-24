@@ -86,7 +86,18 @@ constexpr bool test() {
     assert((c1 <=> c5) == std::strong_ordering::less);
   }
 
-  {
+  { // N == 1
+    std::inplace_vector<int, 1> empty;
+    std::inplace_vector<int, 1> c1{1};
+    std::inplace_vector<int, 1> c2{1};
+    std::inplace_vector<int, 1> c3{2};
+    assert((c1 <=> c2) == std::strong_ordering::equal);
+    assert((c1 <=> c3) == std::strong_ordering::less);
+    assert((c3 <=> c1) == std::strong_ordering::greater);
+    assert((empty <=> c1) == std::strong_ordering::less);
+  }
+
+  { // N == 0
     std::inplace_vector<int, 0> c1;
     std::inplace_vector<int, 0> c2;
     std::same_as<std::strong_ordering> decltype(auto) result = c1 <=> c2;
@@ -106,6 +117,8 @@ constexpr bool test() {
 int main(int, char**) {
   test();
   static_assert(test());
+  test_with_type<Stringy, std::strong_ordering>();
+  test_with_type<AllocatingType, std::strong_ordering>();
 
   return 0;
 }
