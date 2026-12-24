@@ -1,5 +1,22 @@
 ; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb -plugin-arg=Polly,-polly-print-scops '-passes=polly-custom<import-jscop>' -plugin-arg=Polly,-polly-print-import-jscop -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -disable-output < %s | FileCheck %s
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-import-jscop-postfix=transformed -S < %s | FileCheck %s --check-prefix=CODEGEN
+; DEFINE: %{codegen} = opt %loadNPMPolly -plugin-arg=Polly,-polly-stmt-granularity=bb \
+; DEFINE:   '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-import-jscop-postfix=transformed \
+; DEFINE:   -plugin-arg=Polly,-polly-print-import-jscop -verify-each -S
+; RUN: %{codegen} < %s | FileCheck %s --check-prefix=CODEGEN
+; RUN: %{codegen} -mtriple=i386-unknown-linux-gnu -data-layout=e-p:32:32 < %s | \
+; RUN:   FileCheck %s --check-prefixes=I386,FALLBACK --implicit-check-not=@malloc --implicit-check-not=polly.start
+;
+; E needs 2^63 bytes. Polly uses signed 64-bit sizes even with wider indices.
+; DEFINE: %{jscop} = create_arrays_heap___%for.cond1.preheader---%for.end18.jscop.transformed
+; RUN: mkdir -p %t
+; RUN: sed 's/"270336", "200000"/"1073741824", "1073741824"/' %S/%{jscop} > %t/%{jscop}
+; RUN: %{codegen} -data-layout=e-p:128:128 -plugin-arg=Polly,-polly-import-jscop-dir=%t < %s | \
+; RUN:   FileCheck %s --check-prefixes=WIDE,FALLBACK --implicit-check-not=@malloc --implicit-check-not=polly.start
+;
+; I386: double E[270336][200000]
+; WIDE: double E[1073741824][1073741824]
+; FALLBACK-LABEL: define void @create_arrays_heap(
+; FALLBACK: store double %mul, ptr %arrayidx12
 ;
 ; #define Ni 1056
 ; #define Nj 1056
@@ -26,17 +43,13 @@
 ; CHECK: double E[270336][200000]; // Element size 8
 ; CHECK: i64 F[270336]; // Element size 8
 ;
-; Check if there are the 3 expected malloc calls with the right parameters at polly.start.
-; 	%D : size(D) = product_all_dimensions*sizeof(type) = 270336*8 = 2162688 cast to double*
-;	%E : size(E) = 270336*200000*8 = 432537600000 cast to double*
-; 	%F : size(F) = 270336*8 = 2162688 cast to i64*
+; Allocate D and F with 270336 elements (2162688 bytes) each and E with
+; 270336 * 200000 elements (432537600000 bytes).
 ; CODEGEN: polly.start:
 ; CODEGEN: %D = tail call ptr @malloc(i64 2162688)
 ; CODEGEN: %E = tail call ptr @malloc(i64 432537600000)
 ; CODEGEN: %F = tail call ptr @malloc(i64 2162688)
 ;
-; Check if there are the 3 expected malloc calls with the right parameters at polly.exiting.
-; 	Cast to i8* before freeing because malloc give us a i8 and free is waiting for a i8*
 ; CODEGEN: polly.exiting:
 ; CODEGEN: tail call void @free(ptr %D)
 ; CODEGEN: tail call void @free(ptr %E)

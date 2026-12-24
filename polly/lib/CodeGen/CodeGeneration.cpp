@@ -31,6 +31,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/RegionInfo.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
@@ -39,10 +40,13 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "isl/ast.h"
+#include <algorithm>
 #include <cassert>
+#include <optional>
 
 using namespace llvm;
 using namespace polly;
@@ -166,6 +170,38 @@ static void removeLifetimeMarkers(Region *R) {
   }
 }
 
+/// Check that the allocation size fits both Polly's signed 64-bit arithmetic
+/// and the target's signed index type.
+static bool isHeapArraySizeRepresentable(const ScopArrayInfo &Array,
+                                         const DataLayout &DL) {
+  TypeSize ElemSize = DL.getTypeAllocSize(Array.getElementType());
+  if (ElemSize.isScalable()) {
+    POLLY_DEBUG(dbgs() << "Cannot allocate memory for scalable vectors\n");
+    return false;
+  }
+
+  const uint64_t MaxSize = maxIntN(std::min(64u, DL.getIndexSizeInBits(0)));
+  uint64_t Size = ElemSize.getFixedValue();
+  for (unsigned I = 0; I < Array.getNumberOfDimensions(); ++I) {
+    const auto *Dim =
+        dyn_cast_if_present<SCEVConstant>(Array.getDimensionSize(I));
+    std::optional<int64_t> Extent =
+        Dim ? Dim->getAPInt().trySExtValue() : std::nullopt;
+    if (!Extent || *Extent <= 0) {
+      POLLY_DEBUG(dbgs() << "Invalid extent for dimension " << I << " of "
+                         << Array.getName() << "\n");
+      return false;
+    }
+    if (Size > MaxSize / *Extent) {
+      POLLY_DEBUG(dbgs() << "Allocation size for " << Array.getName()
+                         << " exceeds " << MaxSize << " bytes\n");
+      return false;
+    }
+    Size *= *Extent;
+  }
+  return true;
+}
+
 static bool generateCode(Scop &S, IslAstInfo &AI, LoopInfo &LI,
                          DominatorTree &DT, ScalarEvolution &SE,
                          RegionInfo &RI) {
@@ -193,12 +229,17 @@ static bool generateCode(Scop &S, IslAstInfo &AI, LoopInfo &LI,
   if (AstRoot.is_null())
     return false;
 
+  const DataLayout &DL = S.getFunction().getDataLayout();
+  for (const ScopArrayInfo *Array : S.arrays())
+    if (!Array->getBasePtr() && Array->isOnHeap() &&
+        !isHeapArraySizeRepresentable(*Array, DL))
+      return false;
+
   // Collect statistics. Do it before we modify the IR to avoid having it any
   // influence on the result.
   auto ScopStats = S.getStatistics();
   ScopsProcessed++;
 
-  auto &DL = S.getFunction().getDataLayout();
   Region *R = &S.getRegion();
   assert(!R->isTopLevelRegion() && "Top level regions are not supported");
 
