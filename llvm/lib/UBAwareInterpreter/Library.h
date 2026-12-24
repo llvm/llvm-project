@@ -34,6 +34,18 @@ class Library {
   AnyValue executeFree(ArrayRef<AnyValue> Args, unsigned AS);
   AnyValue executeMemTransfer(ArrayRef<AnyValue> Args, Intrinsic::ID IID);
   AnyValue executeMemset(ArrayRef<AnyValue> Args);
+  /// Execute POSIX bzero(s, n) via ExecutorBase::executeMemSet.
+  AnyValue executeBzero(ArrayRef<AnyValue> Args);
+  /// Execute C memcmp(s1, s2, n) via unified checked range reads.
+  AnyValue executeMemcmp(ArrayRef<AnyValue> Args, Type *RetTy);
+  /// Execute C strlen(s) via ExecutorBase::readCString.
+  AnyValue executeStrlen(ArrayRef<AnyValue> Args, Type *RetTy);
+  /// Execute C strcmp(s1, s2) / strncmp(s1, s2, n) via readCString.
+  AnyValue executeStrcmp(ArrayRef<AnyValue> Args, Type *RetTy, bool Bounded);
+  /// Execute C strcpy(dst, src) via readCString + checked range write.
+  AnyValue executeStrcpy(ArrayRef<AnyValue> Args);
+  /// Execute C strncpy(dst, src, n) via bounded readCString + checked write.
+  AnyValue executeStrncpy(ArrayRef<AnyValue> Args);
   AnyValue executePuts(ArrayRef<AnyValue> Args);
   AnyValue executePrintf(ArrayRef<AnyValue> Args);
   AnyValue executeExit(ArrayRef<AnyValue> Args);

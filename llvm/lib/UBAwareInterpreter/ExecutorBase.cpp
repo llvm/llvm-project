@@ -263,12 +263,13 @@ void ExecutorBase::executeMemSet(const AnyValue &Dest, const AnyValue &Val,
   fill(DstMO->getBytes().slice(DstOffset, Len), FillByte);
 }
 
-std::optional<std::string> ExecutorBase::readCString(const Pointer &Ptr) {
+std::optional<std::string>
+ExecutorBase::readCString(const Pointer &Ptr, std::optional<uint64_t> MaxLen) {
   std::string Result;
   const APInt &Address = Ptr.address();
   uint64_t Offset = 0;
 
-  while (true) {
+  while (!MaxLen || Offset < *MaxLen) {
     auto [MO, ValidOffset] = verifyMemAccess(
         Ptr.getWithNewAddr(Address + Offset), 1, Align(1), /*IsStore=*/false);
     if (!MO)
@@ -282,14 +283,28 @@ std::optional<std::string> ExecutorBase::readCString(const Pointer &Ptr) {
       return std::nullopt;
     }
 
+    ++Offset;
     if (B.Value == 0)
       break;
 
     Result.push_back(static_cast<char>(B.Value));
-    ++Offset;
   }
 
   return Result;
+}
+
+bool ExecutorBase::verifyConcreteRead(const MemoryObject &MO, uint64_t Offset,
+                                      uint64_t Len) {
+  ArrayRef<Byte> Slice = MO.getBytes().slice(Offset, Len);
+  for (uint64_t I = 0; I != Len; ++I) {
+    if (Slice[I].ConcreteMask != 0xFF) {
+      reportImmediateUB() << "Library call read uninitialized or poison byte "
+                             "at offset "
+                          << (Offset + I) << ".";
+      return false;
+    }
+  }
+  return true;
 }
 
 void ExecutorBase::requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,

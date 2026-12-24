@@ -128,9 +128,17 @@ public:
   LLVM_ABI void executeMemSet(const AnyValue &Dest, const AnyValue &Val,
                               const AnyValue &Length);
 
-  /// Read a NUL-terminated C string from guest memory. Returns std::nullopt if
-  /// the memory access is invalid or the string contains uninitialized bytes.
-  LLVM_ABI std::optional<std::string> readCString(const Pointer &Ptr);
+  /// Read a NUL-terminated C string from guest memory (optionally capped at
+  /// \p MaxLen bytes). Returns std::nullopt if the memory access is invalid or
+  /// the string contains uninitialized/poison bytes.
+  LLVM_ABI std::optional<std::string>
+  readCString(const Pointer &Ptr,
+              std::optional<uint64_t> MaxLen = std::nullopt);
+
+  /// Verify that every byte in `[Offset, Offset + Len)` of \p MO is concrete
+  /// (not uninitialized or poison), reporting immediate UB on failure.
+  LLVM_ABI bool verifyConcreteRead(const MemoryObject &MO, uint64_t Offset,
+                                   uint64_t Len);
 
   Context &getContext() const { return Ctx; }
 

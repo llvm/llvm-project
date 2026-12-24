@@ -154,6 +154,118 @@ AnyValue Library::executeMemset(ArrayRef<AnyValue> Args) {
   return Dest;
 }
 
+AnyValue Library::executeBzero(ArrayRef<AnyValue> Args) {
+  AnyValue ZeroByte(APInt(8, 0));
+  Executor.executeMemSet(Args[0], ZeroByte, Args[1]);
+  return AnyValue();
+}
+
+AnyValue Library::executeMemcmp(ArrayRef<AnyValue> Args, Type *RetTy) {
+  const unsigned RetBW = RetTy->getIntegerBitWidth();
+  auto LenOpt = Args[2].asInteger().tryZExtValue();
+  if (!LenOpt) {
+    Executor.reportImmediateUB() << "memcmp called with length overflow.";
+    return AnyValue::poison();
+  }
+  const uint64_t Len = *LenOpt;
+  if (Len == 0)
+    return AnyValue(APInt(RetBW, 0));
+
+  auto [MO1, Off1] = Executor.verifyMemAccess(Args[0].asPointer(), Len,
+                                              Align(1), /*IsStore=*/false);
+  if (!MO1)
+    return AnyValue::poison();
+  auto [MO2, Off2] = Executor.verifyMemAccess(Args[1].asPointer(), Len,
+                                              Align(1), /*IsStore=*/false);
+  if (!MO2)
+    return AnyValue::poison();
+
+  if (!Executor.verifyConcreteRead(*MO1, Off1, Len) ||
+      !Executor.verifyConcreteRead(*MO2, Off2, Len))
+    return AnyValue::poison();
+
+  ArrayRef<Byte> B1 = MO1->getBytes().slice(Off1, Len);
+  ArrayRef<Byte> B2 = MO2->getBytes().slice(Off2, Len);
+  for (uint64_t I = 0; I != Len; ++I) {
+    if (B1[I].Value != B2[I].Value) {
+      int64_t Diff =
+          static_cast<int64_t>(B1[I].Value) - static_cast<int64_t>(B2[I].Value);
+      return AnyValue(APInt(RetBW, static_cast<uint64_t>(Diff),
+                            /*isSigned=*/true));
+    }
+  }
+  return AnyValue(APInt(RetBW, 0));
+}
+
+AnyValue Library::executeStrlen(ArrayRef<AnyValue> Args, Type *RetTy) {
+  auto Str = Executor.readCString(Args[0].asPointer());
+  if (!Str)
+    return AnyValue::poison();
+  return AnyValue(APInt(RetTy->getIntegerBitWidth(), Str->size()));
+}
+
+AnyValue Library::executeStrcmp(ArrayRef<AnyValue> Args, Type *RetTy,
+                                bool Bounded) {
+  const unsigned RetBW = RetTy->getIntegerBitWidth();
+  std::optional<uint64_t> MaxLen;
+  if (Bounded) {
+    MaxLen = Args[2].asInteger().tryZExtValue();
+    if (!MaxLen) {
+      Executor.reportImmediateUB() << "strncmp called with length overflow.";
+      return AnyValue::poison();
+    }
+    if (*MaxLen == 0)
+      return AnyValue(APInt(RetBW, 0));
+  }
+  auto S1 = Executor.readCString(Args[0].asPointer(), MaxLen);
+  if (!S1)
+    return AnyValue::poison();
+  auto S2 = Executor.readCString(Args[1].asPointer(), MaxLen);
+  if (!S2)
+    return AnyValue::poison();
+  int Cmp = S1->compare(*S2);
+  int64_t Res = Cmp < 0 ? -1 : (Cmp > 0 ? 1 : 0);
+  return AnyValue(APInt(RetBW, static_cast<uint64_t>(Res), /*isSigned=*/true));
+}
+
+AnyValue Library::executeStrcpy(ArrayRef<AnyValue> Args) {
+  auto Str = Executor.readCString(Args[1].asPointer());
+  if (!Str)
+    return AnyValue::poison();
+  const uint64_t CopyLen = Str->size() + 1;
+  auto [DstMO, DstOff] = Executor.verifyMemAccess(Args[0].asPointer(), CopyLen,
+                                                  Align(1), /*IsStore=*/true);
+  if (!DstMO)
+    return AnyValue::poison();
+  Ctx.storeRawBytes(*DstMO, DstOff, Str->c_str(), CopyLen);
+  return Args[0];
+}
+
+AnyValue Library::executeStrncpy(ArrayRef<AnyValue> Args) {
+  auto MaxLenOpt = Args[2].asInteger().tryZExtValue();
+  if (!MaxLenOpt) {
+    Executor.reportImmediateUB() << "strncpy called with length overflow.";
+    return AnyValue::poison();
+  }
+  const uint64_t N = *MaxLenOpt;
+  if (N == 0)
+    return Args[0];
+  auto Str = Executor.readCString(Args[1].asPointer(), N);
+  if (!Str)
+    return AnyValue::poison();
+  auto [DstMO, DstOff] = Executor.verifyMemAccess(Args[0].asPointer(), N,
+                                                  Align(1), /*IsStore=*/true);
+  if (!DstMO)
+    return AnyValue::poison();
+  const uint64_t CopyBytes = std::min<uint64_t>(Str->size(), N);
+  if (CopyBytes > 0)
+    Ctx.storeRawBytes(*DstMO, DstOff, Str->data(), CopyBytes);
+  if (CopyBytes < N)
+    fill(DstMO->getBytes().slice(DstOff + CopyBytes, N - CopyBytes),
+         Byte::concrete(0));
+  return Args[0];
+}
+
 AnyValue Library::executePuts(ArrayRef<AnyValue> Args) {
   const auto &PtrVal = Args[0];
 
@@ -373,6 +485,27 @@ std::optional<AnyValue> Library::executeLibcall(LibFunc LF, StringRef Name,
 
   case LibFunc_memset:
     return executeMemset(Args);
+
+  case LibFunc_bzero:
+    return executeBzero(Args);
+
+  case LibFunc_memcmp:
+    return executeMemcmp(Args, Type);
+
+  case LibFunc_strlen:
+    return executeStrlen(Args, Type);
+
+  case LibFunc_strcmp:
+    return executeStrcmp(Args, Type, /*Bounded=*/false);
+
+  case LibFunc_strncmp:
+    return executeStrcmp(Args, Type, /*Bounded=*/true);
+
+  case LibFunc_strcpy:
+    return executeStrcpy(Args);
+
+  case LibFunc_strncpy:
+    return executeStrncpy(Args);
 
   case LibFunc_puts:
     return executePuts(Args);
