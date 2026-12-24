@@ -135,11 +135,6 @@ public:
   readCString(const Pointer &Ptr,
               std::optional<uint64_t> MaxLen = std::nullopt);
 
-  /// Verify that every byte in `[Offset, Offset + Len)` of \p MO is concrete
-  /// (not uninitialized or poison), reporting immediate UB on failure.
-  LLVM_ABI bool verifyConcreteRead(const MemoryObject &MO, uint64_t Offset,
-                                   uint64_t Len);
-
   Context &getContext() const { return Ctx; }
 
   LLVM_ABI void requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,

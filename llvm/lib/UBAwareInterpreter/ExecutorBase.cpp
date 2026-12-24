@@ -293,20 +293,6 @@ ExecutorBase::readCString(const Pointer &Ptr, std::optional<uint64_t> MaxLen) {
   return Result;
 }
 
-bool ExecutorBase::verifyConcreteRead(const MemoryObject &MO, uint64_t Offset,
-                                      uint64_t Len) {
-  ArrayRef<Byte> Slice = MO.getBytes().slice(Offset, Len);
-  for (uint64_t I = 0; I != Len; ++I) {
-    if (Slice[I].ConcreteMask != 0xFF) {
-      reportImmediateUB() << "Library call read uninitialized or poison byte "
-                             "at offset "
-                          << (Offset + I) << ".";
-      return false;
-    }
-  }
-  return true;
-}
-
 void ExecutorBase::requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,
                                       uint64_t ExitCode) {
   ExitInfo.emplace(Kind, ExitCode);

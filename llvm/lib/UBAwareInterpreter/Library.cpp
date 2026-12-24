@@ -162,12 +162,7 @@ AnyValue Library::executeBzero(ArrayRef<AnyValue> Args) {
 
 AnyValue Library::executeMemcmp(ArrayRef<AnyValue> Args, Type *RetTy) {
   const unsigned RetBW = RetTy->getIntegerBitWidth();
-  auto LenOpt = Args[2].asInteger().tryZExtValue();
-  if (!LenOpt) {
-    Executor.reportImmediateUB() << "memcmp called with length overflow.";
-    return AnyValue::poison();
-  }
-  const uint64_t Len = *LenOpt;
+  const uint64_t Len = Args[2].asInteger().getLimitedValue();
   if (Len == 0)
     return AnyValue(APInt(RetBW, 0));
 
@@ -180,21 +175,27 @@ AnyValue Library::executeMemcmp(ArrayRef<AnyValue> Args, Type *RetTy) {
   if (!MO2)
     return AnyValue::poison();
 
-  if (!Executor.verifyConcreteRead(*MO1, Off1, Len) ||
-      !Executor.verifyConcreteRead(*MO2, Off2, Len))
-    return AnyValue::poison();
-
+  // Read all Len bytes with normal load semantics so undef bytes follow
+  // UndefValueBehavior and any poison byte propagates poison (matching
+  // SimplifyLibCalls lowering of memcmp to load + sub/icmp).
+  Type *I8Ty = Type::getInt8Ty(Ctx.getContext());
   ArrayRef<Byte> B1 = MO1->getBytes().slice(Off1, Len);
   ArrayRef<Byte> B2 = MO2->getBytes().slice(Off2, Len);
+  std::optional<int64_t> FirstDiff;
   for (uint64_t I = 0; I != Len; ++I) {
-    if (B1[I].Value != B2[I].Value) {
-      int64_t Diff =
-          static_cast<int64_t>(B1[I].Value) - static_cast<int64_t>(B2[I].Value);
-      return AnyValue(APInt(RetBW, static_cast<uint64_t>(Diff),
-                            /*isSigned=*/true));
+    AnyValue V1 = Ctx.fromBytes(B1.slice(I, 1), I8Ty);
+    AnyValue V2 = Ctx.fromBytes(B2.slice(I, 1), I8Ty);
+    if (V1.isPoison() || V2.isPoison())
+      return AnyValue::poison();
+    if (!FirstDiff) {
+      int64_t Diff = static_cast<int64_t>(V1.asInteger().getZExtValue()) -
+                     static_cast<int64_t>(V2.asInteger().getZExtValue());
+      if (Diff != 0)
+        FirstDiff = Diff;
     }
   }
-  return AnyValue(APInt(RetBW, 0));
+  return AnyValue(APInt(RetBW, static_cast<uint64_t>(FirstDiff.value_or(0)),
+                        /*isSigned=*/true));
 }
 
 AnyValue Library::executeStrlen(ArrayRef<AnyValue> Args, Type *RetTy) {
@@ -209,11 +210,7 @@ AnyValue Library::executeStrcmp(ArrayRef<AnyValue> Args, Type *RetTy,
   const unsigned RetBW = RetTy->getIntegerBitWidth();
   std::optional<uint64_t> MaxLen;
   if (Bounded) {
-    MaxLen = Args[2].asInteger().tryZExtValue();
-    if (!MaxLen) {
-      Executor.reportImmediateUB() << "strncmp called with length overflow.";
-      return AnyValue::poison();
-    }
+    MaxLen = Args[2].asInteger().getLimitedValue();
     if (*MaxLen == 0)
       return AnyValue(APInt(RetBW, 0));
   }
@@ -242,12 +239,7 @@ AnyValue Library::executeStrcpy(ArrayRef<AnyValue> Args) {
 }
 
 AnyValue Library::executeStrncpy(ArrayRef<AnyValue> Args) {
-  auto MaxLenOpt = Args[2].asInteger().tryZExtValue();
-  if (!MaxLenOpt) {
-    Executor.reportImmediateUB() << "strncpy called with length overflow.";
-    return AnyValue::poison();
-  }
-  const uint64_t N = *MaxLenOpt;
+  const uint64_t N = Args[2].asInteger().getLimitedValue();
   if (N == 0)
     return Args[0];
   auto Str = Executor.readCString(Args[1].asPointer(), N);
