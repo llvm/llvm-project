@@ -24,6 +24,7 @@ class BitcodeReaderValueList;
 class BitstreamCursor;
 class DISubprogram;
 class Function;
+class GlobalObject;
 class Instruction;
 class MDNode;
 class Metadata;
@@ -70,6 +71,15 @@ public:
 
   /// Return true if the Loader is stripping TBAA metadata.
   bool isStrippingTBAA();
+
+  /// Set the mode to strip debug info metadata on deferred global decl loads.
+  void setStripDebugInfo(bool StripDebugInfo = true);
+
+  /// Materialize any deferred global decl metadata attachments for \p GO.
+  Error materializeGlobalDeclAttachments(GlobalObject &GO);
+
+  /// Materialize all remaining deferred global decl metadata attachments.
+  Error materializeAllGlobalDeclAttachments();
 
   // Return true there are remaining unresolved forward references.
   bool hasFwdRefs() const;

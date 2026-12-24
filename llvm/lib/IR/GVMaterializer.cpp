@@ -12,6 +12,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/GVMaterializer.h"
+#include "llvm/Support/Error.h"
 using namespace llvm;
 
 GVMaterializer::~GVMaterializer() = default;
+
+Error GVMaterializer::materializeGlobalDeclAttachments(GlobalObject *GO) {
+  return Error::success();
+}

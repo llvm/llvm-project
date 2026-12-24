@@ -736,6 +736,7 @@ public:
 
   /// Materialize any deferred Metadata block.
   Error materializeMetadata() override;
+  Error materializeGlobalDeclAttachments(GlobalObject *GO) override;
 
   void setStripDebugInfo() override;
 
@@ -4068,7 +4069,17 @@ Error BitcodeReader::materializeMetadata() {
   return Error::success();
 }
 
-void BitcodeReader::setStripDebugInfo() { StripDebugInfo = true; }
+Error BitcodeReader::materializeGlobalDeclAttachments(GlobalObject *GO) {
+  if (!GO || !MDLoader)
+    return Error::success();
+  return MDLoader->materializeGlobalDeclAttachments(*GO);
+}
+
+void BitcodeReader::setStripDebugInfo() {
+  StripDebugInfo = true;
+  if (MDLoader)
+    MDLoader->setStripDebugInfo(true);
+}
 
 /// When we see the block for a function body, remember where it is and then
 /// skip it.  This lets us lazily deserialize the functions.
@@ -7291,6 +7302,9 @@ SyncScope::ID BitcodeReader::getDecodedSyncScopeID(unsigned Val) {
 //===----------------------------------------------------------------------===//
 
 Error BitcodeReader::materialize(GlobalValue *GV) {
+  if (auto *GO = dyn_cast<GlobalObject>(GV))
+    if (Error Err = materializeGlobalDeclAttachments(GO))
+      return Err;
   Function *F = dyn_cast<Function>(GV);
   // If it's not a function or is already material, ignore the request.
   if (!F || !F->isMaterializable())
@@ -7306,6 +7320,8 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
 
   // Materialize metadata before parsing any function bodies.
   if (Error Err = materializeMetadata())
+    return Err;
+  if (Error Err = materializeGlobalDeclAttachments(F))
     return Err;
 
   // Move the bit stream to the saved position of the deferred function body.
@@ -7418,6 +7434,9 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
 Error BitcodeReader::materializeModule() {
   if (Error Err = materializeMetadata())
     return Err;
+  if (MDLoader)
+    if (Error Err = MDLoader->materializeAllGlobalDeclAttachments())
+      return Err;
 
   // Promise to materialize all forward references.
   WillMaterializeAllForwardRefs = true;
