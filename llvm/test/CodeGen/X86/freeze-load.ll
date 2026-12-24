@@ -39,3 +39,20 @@ define <4 x i32> @insert_load_i1_index(<4 x i32> %v, i32 %x, ptr %p) nounwind {
   %r = insertelement <4 x i32> %v, i32 %x, i64 %i
   ret <4 x i32> %r
 }
+
+; The or must not turn into an add, because the loaded value may be larger than 7.
+define i32 @or_frozen_load_with_range(ptr %p, i32 %x) nounwind {
+; CHECK-LABEL: or_frozen_load_with_range:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movl (%rdi), %eax
+; CHECK-NEXT:    orl $8, %eax
+; CHECK-NEXT:    addl %esi, %eax
+; CHECK-NEXT:    retq
+  %v = load i32, ptr %p, !range !0
+  %f = freeze i32 %v
+  %o = or i32 %f, 8
+  %r = add i32 %o, %x
+  ret i32 %r
+}
+
+!0 = !{i32 0, i32 8}
