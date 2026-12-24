@@ -1025,47 +1025,86 @@ bb7:                                              ; preds = %bb2
 
 ; This test previously removed a sext.w without converting a slli to slliw.
 define signext i32 @bug(i32 signext %x) {
-; CHECK-LABEL: bug:
-; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    beqz a0, .LBB18_5
-; CHECK-NEXT:  # %bb.1: # %if.end
-; CHECK-NEXT:    srliw a2, a0, 16
-; CHECK-NEXT:    seqz a1, a2
-; CHECK-NEXT:    slli a1, a1, 4
-; CHECK-NEXT:    sllw a1, a0, a1
-; CHECK-NEXT:    beqz a2, .LBB18_3
-; CHECK-NEXT:  # %bb.2: # %if.end
-; CHECK-NEXT:    li a0, 32
-; CHECK-NEXT:    j .LBB18_4
-; CHECK-NEXT:  .LBB18_3:
-; CHECK-NEXT:    li a0, 16
-; CHECK-NEXT:  .LBB18_4: # %if.end
-; CHECK-NEXT:    srliw a2, a1, 24
-; CHECK-NEXT:    seqz a2, a2
-; CHECK-NEXT:    slli a3, a2, 3
-; CHECK-NEXT:    sllw a1, a1, a3
-; CHECK-NEXT:    srliw a3, a1, 28
-; CHECK-NEXT:    neg a2, a2
-; CHECK-NEXT:    seqz a3, a3
-; CHECK-NEXT:    andi a2, a2, -8
-; CHECK-NEXT:    slli a4, a3, 2
-; CHECK-NEXT:    add a0, a0, a2
-; CHECK-NEXT:    sllw a1, a1, a4
-; CHECK-NEXT:    neg a2, a3
-; CHECK-NEXT:    srliw a3, a1, 30
-; CHECK-NEXT:    andi a2, a2, -4
-; CHECK-NEXT:    seqz a3, a3
-; CHECK-NEXT:    add a0, a0, a2
-; CHECK-NEXT:    slli a2, a3, 1
-; CHECK-NEXT:    sllw a1, a1, a2
-; CHECK-NEXT:    neg a2, a3
-; CHECK-NEXT:    andi a2, a2, -2
-; CHECK-NEXT:    not a1, a1
-; CHECK-NEXT:    add a0, a0, a2
-; CHECK-NEXT:    srli a1, a1, 31
-; CHECK-NEXT:    addw a0, a0, a1
-; CHECK-NEXT:  .LBB18_5: # %cleanup
-; CHECK-NEXT:    ret
+; RV64I-LABEL: bug:
+; RV64I:       # %bb.0: # %entry
+; RV64I-NEXT:    beqz a0, .LBB18_5
+; RV64I-NEXT:  # %bb.1: # %if.end
+; RV64I-NEXT:    srliw a2, a0, 16
+; RV64I-NEXT:    seqz a1, a2
+; RV64I-NEXT:    slli a1, a1, 4
+; RV64I-NEXT:    sllw a1, a0, a1
+; RV64I-NEXT:    beqz a2, .LBB18_3
+; RV64I-NEXT:  # %bb.2: # %if.end
+; RV64I-NEXT:    li a0, 32
+; RV64I-NEXT:    j .LBB18_4
+; RV64I-NEXT:  .LBB18_3:
+; RV64I-NEXT:    li a0, 16
+; RV64I-NEXT:  .LBB18_4: # %if.end
+; RV64I-NEXT:    srliw a2, a1, 24
+; RV64I-NEXT:    seqz a2, a2
+; RV64I-NEXT:    slli a3, a2, 3
+; RV64I-NEXT:    sllw a1, a1, a3
+; RV64I-NEXT:    srliw a3, a1, 28
+; RV64I-NEXT:    neg a2, a2
+; RV64I-NEXT:    seqz a3, a3
+; RV64I-NEXT:    andi a2, a2, -8
+; RV64I-NEXT:    slli a4, a3, 2
+; RV64I-NEXT:    add a0, a0, a2
+; RV64I-NEXT:    sllw a1, a1, a4
+; RV64I-NEXT:    neg a2, a3
+; RV64I-NEXT:    srliw a3, a1, 30
+; RV64I-NEXT:    andi a2, a2, -4
+; RV64I-NEXT:    seqz a3, a3
+; RV64I-NEXT:    add a0, a0, a2
+; RV64I-NEXT:    slli a2, a3, 1
+; RV64I-NEXT:    sllw a1, a1, a2
+; RV64I-NEXT:    neg a2, a3
+; RV64I-NEXT:    andi a2, a2, -2
+; RV64I-NEXT:    not a1, a1
+; RV64I-NEXT:    add a0, a0, a2
+; RV64I-NEXT:    srli a1, a1, 31
+; RV64I-NEXT:    addw a0, a0, a1
+; RV64I-NEXT:  .LBB18_5: # %cleanup
+; RV64I-NEXT:    ret
+;
+; RV64ZBB-LABEL: bug:
+; RV64ZBB:       # %bb.0: # %entry
+; RV64ZBB-NEXT:    beqz a0, .LBB18_5
+; RV64ZBB-NEXT:  # %bb.1: # %if.end
+; RV64ZBB-NEXT:    srliw a2, a0, 16
+; RV64ZBB-NEXT:    seqz a1, a2
+; RV64ZBB-NEXT:    slli a1, a1, 4
+; RV64ZBB-NEXT:    sllw a1, a0, a1
+; RV64ZBB-NEXT:    beqz a2, .LBB18_3
+; RV64ZBB-NEXT:  # %bb.2: # %if.end
+; RV64ZBB-NEXT:    li a0, 32
+; RV64ZBB-NEXT:    j .LBB18_4
+; RV64ZBB-NEXT:  .LBB18_3:
+; RV64ZBB-NEXT:    li a0, 16
+; RV64ZBB-NEXT:  .LBB18_4: # %if.end
+; RV64ZBB-NEXT:    srliw a2, a1, 24
+; RV64ZBB-NEXT:    seqz a2, a2
+; RV64ZBB-NEXT:    slli a3, a2, 3
+; RV64ZBB-NEXT:    sllw a1, a1, a3
+; RV64ZBB-NEXT:    srliw a3, a1, 28
+; RV64ZBB-NEXT:    seqz a3, a3
+; RV64ZBB-NEXT:    slli a4, a3, 2
+; RV64ZBB-NEXT:    sllw a1, a1, a4
+; RV64ZBB-NEXT:    neg a2, a2
+; RV64ZBB-NEXT:    sh3add a0, a2, a0
+; RV64ZBB-NEXT:    srliw a2, a1, 30
+; RV64ZBB-NEXT:    neg a3, a3
+; RV64ZBB-NEXT:    seqz a2, a2
+; RV64ZBB-NEXT:    sh2add a0, a3, a0
+; RV64ZBB-NEXT:    slli a3, a2, 1
+; RV64ZBB-NEXT:    sllw a1, a1, a3
+; RV64ZBB-NEXT:    neg a2, a2
+; RV64ZBB-NEXT:    sh1add a0, a2, a0
+; RV64ZBB-NEXT:    not a1, a1
+; RV64ZBB-NEXT:    srli a1, a1, 31
+; RV64ZBB-NEXT:    addw a0, a0, a1
+; RV64ZBB-NEXT:  .LBB18_5: # %cleanup
+; RV64ZBB-NEXT:    ret
 ;
 ; NOREMOVAL-LABEL: bug:
 ; NOREMOVAL:       # %bb.0: # %entry
@@ -1087,23 +1126,20 @@ define signext i32 @bug(i32 signext %x) {
 ; NOREMOVAL-NEXT:    slli a3, a2, 3
 ; NOREMOVAL-NEXT:    sllw a1, a1, a3
 ; NOREMOVAL-NEXT:    srliw a3, a1, 28
-; NOREMOVAL-NEXT:    neg a2, a2
 ; NOREMOVAL-NEXT:    seqz a3, a3
-; NOREMOVAL-NEXT:    andi a2, a2, -8
 ; NOREMOVAL-NEXT:    slli a4, a3, 2
-; NOREMOVAL-NEXT:    add a0, a0, a2
 ; NOREMOVAL-NEXT:    sllw a1, a1, a4
-; NOREMOVAL-NEXT:    neg a2, a3
-; NOREMOVAL-NEXT:    srliw a3, a1, 30
-; NOREMOVAL-NEXT:    andi a2, a2, -4
-; NOREMOVAL-NEXT:    seqz a3, a3
-; NOREMOVAL-NEXT:    add a0, a0, a2
-; NOREMOVAL-NEXT:    slli a2, a3, 1
-; NOREMOVAL-NEXT:    sllw a1, a1, a2
-; NOREMOVAL-NEXT:    neg a2, a3
-; NOREMOVAL-NEXT:    andi a2, a2, -2
+; NOREMOVAL-NEXT:    neg a2, a2
+; NOREMOVAL-NEXT:    sh3add a0, a2, a0
+; NOREMOVAL-NEXT:    srliw a2, a1, 30
+; NOREMOVAL-NEXT:    neg a3, a3
+; NOREMOVAL-NEXT:    seqz a2, a2
+; NOREMOVAL-NEXT:    sh2add a0, a3, a0
+; NOREMOVAL-NEXT:    slli a3, a2, 1
+; NOREMOVAL-NEXT:    sllw a1, a1, a3
+; NOREMOVAL-NEXT:    neg a2, a2
+; NOREMOVAL-NEXT:    sh1add a0, a2, a0
 ; NOREMOVAL-NEXT:    not a1, a1
-; NOREMOVAL-NEXT:    add a0, a0, a2
 ; NOREMOVAL-NEXT:    srli a1, a1, 31
 ; NOREMOVAL-NEXT:    addw a0, a0, a1
 ; NOREMOVAL-NEXT:  .LBB18_5: # %cleanup

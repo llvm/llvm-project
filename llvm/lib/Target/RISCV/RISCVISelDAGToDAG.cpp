@@ -4343,6 +4343,16 @@ bool RISCVDAGToDAGISel::selectSHXADDOp(SDValue N, unsigned ShAmt,
     assert(VT == Subtarget->getXLenVT());
     SDValue N0 = N.getOperand(0);
 
+    // Look for (and y, c1) where y is all zeros or all ones and c1 is ones
+    // followed by ShAmt zeros. The AND is then the same as shifting y left by
+    // ShAmt, so y can be the input of a SHXADD.
+    const APInt &C1 = N.getConstantOperandAPInt(1);
+    if (C1.isNegatedPowerOf2() && C1.countr_zero() == ShAmt &&
+        CurDAG->ComputeNumSignBits(N0) == VT.getSizeInBits()) {
+      Val = N0;
+      return true;
+    }
+
     if (bool LeftShift = N0.getOpcode() == ISD::SHL;
         (LeftShift || N0.getOpcode() == ISD::SRL) &&
         isa<ConstantSDNode>(N0.getOperand(1))) {
