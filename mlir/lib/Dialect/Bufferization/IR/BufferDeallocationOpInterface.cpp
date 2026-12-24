@@ -291,8 +291,7 @@ bool ValueComparator::operator()(const Value &lhs, const Value &rhs) const {
     if (lhsRegion == rhsRegion) {
       Block *lhsBlock = lhsBBArg.getOwner();
       Block *rhsBlock = rhsBBArg.getOwner();
-      assert(lhsBlock != rhsBlock &&
-             "lhsBlock == rhsBlock implies lhs == rhs");
+      assert(lhsBlock != rhsBlock && "lhsBlock == rhsBlock implies lhs == rhs");
       return lhsBlock->computeBlockNumber() < rhsBlock->computeBlockNumber();
     }
   } else if (lhs.getDefiningOp() == rhs.getDefiningOp()) {
