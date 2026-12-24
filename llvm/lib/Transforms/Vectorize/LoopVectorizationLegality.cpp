@@ -1701,6 +1701,46 @@ static bool matchUncountableExitCondition(Value *Cond, Value *&Ptr,
       Cond, m_c_Cmp(m_Instruction(Load, m_Load(m_Value(Ptr))), m_Value(Other)));
 }
 
+/// Collect the in-loop loads feeding \p Cond, the condition of an uncountable
+/// exit, into \p Loads. Returns false if \p Cond depends on an operation that
+/// cannot be safely moved, or if no load contributes to it, or if a phi is
+/// encountered in the slice.
+static bool collectExitConditionSliceLoads(Value *Cond, const Loop *TheLoop,
+                                           SmallVectorImpl<LoadInst *> &Loads,
+                                           OptimizationRemarkEmitter *ORE) {
+  assert(Loads.empty() && "Condition loads should be empty.");
+  SmallVector<Value *> Worklist = {Cond};
+  SmallPtrSet<Value *, 4> Visited;
+  while (!Worklist.empty()) {
+    Value *CurrVal = Worklist.pop_back_val();
+    if (TheLoop->isLoopInvariant(CurrVal) || !Visited.insert(CurrVal).second)
+      continue;
+    // TODO: Induction phis can be accepted once the transform handles them.
+    if (isa<PHINode>(CurrVal)) {
+      reportVectorizationInfo("Exit condition depends on a phi",
+                              "ExitConditionDependsOnPhi", ORE, TheLoop);
+      Loads.clear();
+      return false;
+    }
+    Instruction *CurrI = cast<Instruction>(CurrVal);
+    LoadInst *LI = dyn_cast<LoadInst>(CurrI);
+    if (LI) {
+      Loads.push_back(LI);
+      continue;
+    }
+    if (!isSafeToSpeculativelyExecute(CurrI)) {
+      reportVectorizationInfo(
+          "Cannot vectorize early exit loop with "
+          "instructions that cannot be speculatively executed",
+          "ExitConditionNotSpeculatable", ORE, TheLoop);
+      Loads.clear();
+      return false;
+    }
+    append_range(Worklist, CurrI->operands());
+  }
+  return !Loads.empty();
+}
+
 /// Matches an exit condition formed by comparing the current value of an
 /// affine add recurrence in the given loop with a stride of 1 against a
 /// loop-invariant term.
@@ -1888,6 +1928,20 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   } else {
     // Check all uncountable exiting blocks for movable loads.
     for (BasicBlock *ExitingBB : UncountableExitingBlocks) {
+      if (Opts.enable_check_first_early_exit_vectorization) {
+        SmallVector<LoadInst *, 4> SliceLoads;
+        auto *CondBr = cast<CondBrInst>(ExitingBB->getTerminator());
+        if (collectExitConditionSliceLoads(CondBr->getCondition(), TheLoop,
+                                           SliceLoads, ORE)) {
+          for (LoadInst *LI : SliceLoads) {
+            if (!canMoveUncountableExitLoad(LI))
+              return false;
+          }
+          reportVectorizationInfo("Found a candidate early-exit loop for "
+                                  "check-first vectorization",
+                                  "CheckFirstCandidate", ORE, TheLoop);
+        }
+      }
       if (!canUncountableExitConditionLoadBeMoved(ExitingBB))
         return false;
     }
@@ -1928,6 +1982,67 @@ bool LoopVectorizationLegality::isVectorizableEarlyExitLoop() {
   return true;
 }
 
+bool LoopVectorizationLegality::canMoveUncountableExitLoad(LoadInst *Load) {
+  // Make sure that the load address is not loop invariant; we want an
+  // address calculation that we can rotate to the next vector iteration.
+  const auto *AR =
+      dyn_cast<SCEVAddRecExpr>(PSE.getSE()->getSCEV(Load->getPointerOperand()));
+  if (!AR || AR->getLoop() != TheLoop || !AR->isAffine()) {
+    reportVectorizationFailure(
+        "Uncountable exit condition depends on load with an address that is "
+        "not an add recurrence in the loop",
+        "EarlyExitLoadInvariantAddress", ORE, TheLoop);
+    return false;
+  }
+
+  ICFLoopSafetyInfo SafetyInfo(TheLoop);
+  // We need to know that load will be executed before we can hoist a
+  // copy out to run just before the first iteration.
+  if (!SafetyInfo.isGuaranteedToExecute(*Load, DT)) {
+    reportVectorizationFailure(
+        "Load for uncountable exit not guaranteed to execute",
+        "ConditionalUncountableExitLoad", ORE, TheLoop);
+    return false;
+  }
+
+  // Prohibit any potential aliasing with any instruction in the loop which
+  // might store to memory.
+  // FIXME: Relax this constraint where possible.
+  for (auto *BB : TheLoop->blocks()) {
+    for (auto &I : *BB) {
+      if (&I == Load)
+        continue;
+
+      // Pseudo-probes are placeholders with no real memory
+      // access, so they cannot alias the exit condition load and do not need
+      // to be masked.
+      // Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
+        continue;
+
+      if (I.mayReadOrWriteMemory()) {
+        // We need to mask all other memory ops.
+        ConditionallyExecutedOps.insert(&I);
+        if (isa<LoadInst>(&I))
+          continue;
+        if (auto *SI = dyn_cast<StoreInst>(&I)) {
+          AliasResult AR =
+              AA->alias(Load->getPointerOperand(), SI->getPointerOperand());
+          if (AR == AliasResult::NoAlias)
+            continue;
+        }
+
+        reportVectorizationFailure(
+            "Cannot determine whether critical uncountable exit load address "
+            "does not alias with a memory write",
+            "CantVectorizeAliasWithCriticalUncountableExitLoad", ORE, TheLoop);
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 bool LoopVectorizationLegality::canUncountableExitConditionLoadBeMoved(
     BasicBlock *ExitingBlock) {
   // Try to find a load in the critical path for the uncountable exit condition.
@@ -1963,63 +2078,7 @@ bool LoopVectorizationLegality::canUncountableExitConditionLoadBeMoved(
     return false;
   }
 
-  // Make sure that the load address is not loop invariant; we want an
-  // address calculation that we can rotate to the next vector iteration.
-  const auto *AR = dyn_cast<SCEVAddRecExpr>(PSE.getSE()->getSCEV(Ptr));
-  if (!AR || AR->getLoop() != TheLoop || !AR->isAffine()) {
-    reportVectorizationFailure(
-        "Uncountable exit condition depends on load with an address that is "
-        "not an add recurrence in the loop",
-        "EarlyExitLoadInvariantAddress", ORE, TheLoop);
-    return false;
-  }
-
-  ICFLoopSafetyInfo SafetyInfo(TheLoop);
-  LoadInst *Load = cast<LoadInst>(L);
-  // We need to know that load will be executed before we can hoist a
-  // copy out to run just before the first iteration.
-  if (!SafetyInfo.isGuaranteedToExecute(*Load, DT)) {
-    reportVectorizationFailure(
-        "Load for uncountable exit not guaranteed to execute",
-        "ConditionalUncountableExitLoad", ORE, TheLoop);
-    return false;
-  }
-
-  // Prohibit any potential aliasing with any instruction in the loop which
-  // might store to memory.
-  // FIXME: Relax this constraint where possible.
-  for (auto *BB : TheLoop->blocks()) {
-    for (auto &I : *BB) {
-      if (&I == Load)
-        continue;
-
-      // Pseudo-probes are placeholders with no real memory
-      // access, so they cannot alias the exit condition load and do not need
-      // to be masked. Assumes are dropped when vectorizing early-exit loops.
-      if (isa<PseudoProbeInst, AssumeInst>(I))
-        continue;
-
-      if (I.mayReadOrWriteMemory()) {
-        // We need to mask all other memory ops.
-        ConditionallyExecutedOps.insert(&I);
-        if (isa<LoadInst>(&I))
-          continue;
-        if (auto *SI = dyn_cast<StoreInst>(&I)) {
-          AliasResult AR = AA->alias(Ptr, SI->getPointerOperand());
-          if (AR == AliasResult::NoAlias)
-            continue;
-        }
-
-        reportVectorizationFailure(
-            "Cannot determine whether critical uncountable exit load address "
-            "does not alias with a memory write",
-            "CantVectorizeAliasWithCriticalUncountableExitLoad", ORE, TheLoop);
-        return false;
-      }
-    }
-  }
-
-  return true;
+  return canMoveUncountableExitLoad(cast<LoadInst>(L));
 }
 
 bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
