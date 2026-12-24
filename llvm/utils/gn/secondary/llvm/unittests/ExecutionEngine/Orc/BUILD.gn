@@ -48,6 +48,7 @@ unittest("OrcJITTests") {
     "ProxyTest.cpp",
     "RTDyldObjectLinkingLayerTest.cpp",
     "ReOptimizeLayerTest.cpp",
+    "ReexportsTest.cpp",
     "ResourceTrackerTest.cpp",
     "SPSHandlerSpecTest.cpp",
     "SPSProxySpecTest.cpp",

@@ -17,6 +17,7 @@
 #include "mlir/IR/Types.h"
 #include "clang/AST/VTTBuilder.h"
 #include "clang/AST/VTableBuilder.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 #include "llvm/ADT/SmallVector.h"
 
 using namespace llvm;
@@ -1145,16 +1146,27 @@ CIRGenModule::createTypeMetadata(QualType t, CharUnits offset,
                                     !isExternallyVisible(t->getLinkage()));
 }
 
-mlir::StringAttr CIRGenModule::getVirtualMemPtrTypeId(QualType t) {
-  mlir::StringAttr &id = virtualMetadataIdMap[t.getCanonicalType()];
+mlir::StringAttr
+CIRGenModule::getTypeIdImpl(QualType t,
+                            llvm::DenseMap<QualType, mlir::StringAttr> &map,
+                            StringRef suffix) {
+  mlir::StringAttr &id = map[t.getCanonicalType()];
   if (!id) {
     std::string name;
     llvm::raw_string_ostream out(name);
     getCXXABI().getMangleContext().mangleCanonicalTypeName(t, out);
-    out << ".virtual";
+    out << suffix;
     id = builder.getStringAttr(name);
   }
   return id;
+}
+
+mlir::StringAttr CIRGenModule::getTypeId(QualType t) {
+  return getTypeIdImpl(t, metadataIdMap, "");
+}
+
+mlir::StringAttr CIRGenModule::getVirtualMemPtrTypeId(QualType t) {
+  return getTypeIdImpl(t, virtualMetadataIdMap, ".virtual");
 }
 
 // Whether a vtable-based CFI check is enabled in non-trapping mode.
@@ -1185,22 +1197,20 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   struct AddressPoint {
     const CXXRecordDecl *base;
     size_t offset;
-    std::string typeName;
+    mlir::StringAttr typeId;
     bool operator<(const AddressPoint &rhs) const {
-      int d = typeName.compare(rhs.typeName);
+      int d = typeId.getValue().compare(rhs.typeId.getValue());
       return d < 0 || (d == 0 && offset < rhs.offset);
     }
   };
   std::vector<AddressPoint> addressPoints;
   for (auto &&ap : vtLayout.getAddressPoints()) {
-    AddressPoint n{ap.first.getBase(),
-                   vtLayout.getVTableOffset(ap.second.VTableIndex) +
-                       ap.second.AddressPointIndex,
-                   {}};
-    llvm::raw_string_ostream stream(n.typeName);
-    CanQualType t = getASTContext().getCanonicalTagType(n.base);
-    getCXXABI().getMangleContext().mangleCanonicalTypeName(t, stream);
-    addressPoints.push_back(std::move(n));
+    const CXXRecordDecl *base = ap.first.getBase();
+    addressPoints.push_back(
+        {base,
+         vtLayout.getVTableOffset(ap.second.VTableIndex) +
+             ap.second.AddressPointIndex,
+         getTypeId(getASTContext().getCanonicalTagType(base))});
   }
 
   // Sort the address points for determinism.
@@ -1210,8 +1220,8 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   ArrayRef<VTableComponent> comps = vtLayout.vtable_components();
   for (const AddressPoint &ap : addressPoints) {
     CanQualType t = getASTContext().getCanonicalTagType(ap.base);
-    entries.push_back(createTypeMetadata(t, componentWidth * ap.offset,
-                                         builder.getStringAttr(ap.typeName)));
+    entries.push_back(
+        createTypeMetadata(t, componentWidth * ap.offset, ap.typeId));
 
     // Slots are also reachable through member function pointers.
     for (unsigned i = 0; i != comps.size(); ++i) {
@@ -1228,6 +1238,27 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   if (!entries.empty())
     vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
 
-  // TODO(cir): !vcall_visibility.
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  if (codeGenOpts.VirtualFunctionElimination ||
+      codeGenOpts.WholeProgramVTables) {
+    llvm::DenseSet<const CXXRecordDecl *> visited;
+    cir::VCallVisibility typeVis;
+    switch (CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
+                                                  visited)) {
+    case CodeGenUtils::VCallVisibility::Public:
+      typeVis = cir::VCallVisibility::Public;
+      break;
+    case CodeGenUtils::VCallVisibility::LinkageUnit:
+      typeVis = cir::VCallVisibility::LinkageUnit;
+      break;
+    case CodeGenUtils::VCallVisibility::TranslationUnit:
+      typeVis = cir::VCallVisibility::TranslationUnit;
+      break;
+    }
+    vtable.setVcallVisibilityAttr(
+        cir::VCallVisibilityAttr::get(&getMLIRContext(), typeVis));
+  }
+}
+
+bool CIRGenModule::hasHiddenLTOVisibility(const CXXRecordDecl *rd) const {
+  return CodeGenUtils::hasHiddenLTOVisibility(rd, codeGenOpts, getTriple());
 }

@@ -4370,6 +4370,10 @@ SDValue SystemZTargetLowering::lowerGlobalTLSAddress(GlobalAddressSDNode *Node,
                                                      SelectionDAG &DAG) const {
   if (DAG.getTarget().useEmulatedTLS())
     return LowerToTLSEmulatedModel(Node, DAG);
+
+  if (Subtarget.isTargetzOS())
+    return lowerGlobalTLSAddresszOS(Node, DAG);
+
   SDLoc DL(Node);
   const GlobalValue *GV = Node->getGlobal();
   EVT PtrVT = getPointerTy(DAG.getDataLayout());
@@ -4457,6 +4461,92 @@ SDValue SystemZTargetLowering::lowerGlobalTLSAddress(GlobalAddressSDNode *Node,
 
   // Add the base and offset together.
   return DAG.getNode(ISD::ADD, DL, PtrVT, TP, Offset);
+}
+
+SDValue
+SystemZTargetLowering::lowerGlobalTLSAddresszOS(GlobalAddressSDNode *Node,
+                                                SelectionDAG &DAG) const {
+  SDLoc DL(Node);
+  EVT PtrVT = getPointerTy(DAG.getDataLayout());
+  SDValue Chain = DAG.getEntryNode();
+
+  if (!Subtarget.isTargetXPLINK64())
+    reportFatalUsageError("32-bit z/OS TLS is not yet supported");
+
+  // Load the descriptor address from the ADA. The descriptor has the same
+  // name as the original GV.
+  SDValue DescriptorPtr = getADAEntry(DAG, Node->getGlobal(), DL, PtrVT);
+
+  // Load pointer to LE Anchor Area, PSALAA. In 64bit, this is __ptr32.
+  // The sequence with AND is matched into LLGT instruction.
+  SDValue PSA = DAG.getIntPtrConstant(1208, DL);
+  SDValue LAAPtr = DAG.getNode(
+      ISD::AND, DL, MVT::i64,
+      DAG.getZExtOrTrunc(DAG.getLoad(MVT::i32, DL, Chain, PSA,
+                                     MachinePointerInfo(), MaybeAlign(4),
+                                     MachineMemOperand::MODereferenceable |
+                                         MachineMemOperand::MOInvariant),
+                         DL, MVT::i64),
+      DAG.getConstant(0x7fffffff, DL, MVT::i64));
+
+  // Load pointer to LE Library Control Area.
+  SDValue LLCAPtr = DAG.getLoad(
+      PtrVT, DL, Chain,
+      DAG.getMemBasePlusOffset(LAAPtr, TypeSize::getFixed(88), DL),
+      MachinePointerInfo(), MaybeAlign(4),
+      MachineMemOperand::MODereferenceable | MachineMemOperand::MOInvariant);
+
+  // Load pointer to LE Common Anchor Area.
+  SDValue LCAAPtr = DAG.getLoad(
+      PtrVT, DL, Chain,
+      DAG.getMemBasePlusOffset(LLCAPtr, TypeSize::getFixed(8), DL),
+      MachinePointerInfo(), MaybeAlign(4),
+      MachineMemOperand::MODereferenceable | MachineMemOperand::MOInvariant);
+
+  // Load pointer to fast vector.
+  SDValue FastVecPtr =
+      DAG.getZExtOrTrunc(DAG.getLoad(MVT::i32, DL, DAG.getEntryNode(),
+                                     DAG.getMemBasePlusOffset(
+                                         LCAAPtr, TypeSize::getFixed(1096), DL),
+                                     MachinePointerInfo(), MaybeAlign(4),
+                                     MachineMemOperand::MODereferenceable |
+                                         MachineMemOperand::MOInvariant),
+                         DL, MVT::i64);
+
+  // Add offset to __tls_get_addr.
+  SDValue TLSGetAddr = DAG.getNode(ISD::ADD, DL, PtrVT, FastVecPtr,
+                                   DAG.getConstant(128, DL, PtrVT));
+
+  // Call __tls_get_addr() via the function pointer.
+  auto &Regs = Subtarget.getSpecialRegisters<SystemZXPLINK64Registers>();
+  SDValue Callee = TLSGetAddr;
+  SDValue ADA;
+  getzOSCalleeAndADA(DAG, Callee, ADA, DL, Chain);
+
+  Chain = DAG.getCALLSEQ_START(Chain, 0, 0, DL);
+  SDValue Glue;
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getAddressOfCalleeRegister(), Callee,
+                           Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, SystemZ::R1D, DescriptorPtr, Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getADARegister(), ADA, Glue);
+  Glue = Chain.getValue(1);
+
+  const uint32_t *Mask = Subtarget.getRegisterInfo()->getCallPreservedMask(
+      DAG.getMachineFunction(), CallingConv::C);
+  SDValue Ops[] = {Chain,
+                   DAG.getRegister(Regs.getAddressOfCalleeRegister(), PtrVT),
+                   DAG.getRegister(SystemZ::R1D, PtrVT),
+                   DAG.getRegister(Regs.getADARegister(), PtrVT),
+                   DAG.getRegisterMask(Mask),
+                   Glue};
+  Chain = DAG.getNode(SystemZISD::CALL, DL,
+                      DAG.getVTList(MVT::Other, MVT::Glue), Ops);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCALLSEQ_END(Chain, 0, 0, Glue, DL);
+  Glue = Chain.getValue(1);
+  return DAG.getCopyFromReg(Chain, DL, SystemZ::R3D, PtrVT, Glue);
 }
 
 SDValue SystemZTargetLowering::lowerBlockAddress(BlockAddressSDNode *Node,

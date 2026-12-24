@@ -2103,7 +2103,7 @@ def CIR_GotoOp : CIR_Op<"goto", [Terminator]> {
       cir.unreachable
   ```
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
 
   let hasLLVMLowering = false;
@@ -2148,7 +2148,7 @@ def CIR_LabelOp : CIR_Op<"label", [AlwaysSpeculatable]> {
   let description = [{
     An identifier which may be referred by cir.goto operation
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
   let hasVerifier = 1;
 
@@ -3736,6 +3736,7 @@ def CIR_TLSModelAttr: CIR_EnumAttr<CIR_TLSModel, "tls_model"> {
 def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
   SymbolName, SymbolVisibility,
   DeclareOpInterfaceMethods<CIRGlobalValueInterface>,
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>,
   NoRegionArguments
 ]> {
   let summary = "Declare or define a global variable";
@@ -3811,7 +3812,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
                        OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata,
-                       OptionalAttr<StrAttr>:$partition
+                       OptionalAttr<StrAttr>:$partition,
+                       OptionalAttr<CIR_VCallVisibilityAttr>:$vcall_visibility
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3841,6 +3843,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`vcall_visibility` `` $vcall_visibility^)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
     (`partition` `(` $partition^ `)`)?
     attr-dict
@@ -4116,6 +4119,51 @@ def CIR_VTableGetVirtualFnByOffsetOp : CIR_Op<"vtable.get_virtual_fn_by_offset",
     $vptr `[` $offset `:` qualified(type($offset)) `]` attr-dict
     `:` qualified(type($vptr)) `->` qualified(type($result))
   }];
+}
+
+//===----------------------------------------------------------------------===//
+// VTableTypeTestOp
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableTypeTestOp : CIR_Op<"vtable.type_test", [Pure]> {
+  let summary = "Test whether a vtable belongs to a type";
+  let description = [{
+    The `vtable.type_test` operation returns whether the vtable pointed to by
+    `vptr` belongs to the class hierarchy that `type_id` identifies. It is
+    lowered to `llvm.type.test`.
+
+    `public` marks a type that is not known to have hidden LTO visibility. The
+    operation is then lowered to `llvm.public.type.test`, which LTO turns into
+    `llvm.type.test` only if the whole program is visible to it.
+
+    `internal` marks the type id of a class with internal linkage. Such a type
+    id is local to the module: it only matches the `internal` entries of the
+    `type_metadata` of globals with the same `type_id`. A class with internal
+    linkage has hidden LTO visibility, so `public` and `internal` are mutually
+    exclusive.
+
+    Example:
+    ```
+    %1 = cir.vtable.type_test %0, "_ZTS1A" public : !cir.vptr
+    cir.assume %1 : !cir.bool
+    %2 = cir.vtable.type_test %0, "_ZTSN12_GLOBAL__N_11BE" internal : !cir.vptr
+    ```
+  }];
+
+  let arguments = (ins
+    CIR_VPtrType:$vptr,
+    StrAttr:$type_id,
+    UnitAttr:$public_visibility,
+    UnitAttr:$internal);
+
+  let results = (outs CIR_BoolType:$result);
+
+  let assemblyFormat = [{
+    $vptr `,` $type_id (`public` $public_visibility^)? (`internal` $internal^)?
+    attr-dict `:` qualified(type($vptr))
+  }];
+
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//

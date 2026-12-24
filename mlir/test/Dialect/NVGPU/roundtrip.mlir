@@ -55,6 +55,44 @@ func.func @mma_sp_sync_i8_16864(%arg0: vector<4x4xi8>,
   return %d : vector<2x2xi32>
 }
 
+// CHECK-LABEL: func @mma_block_scale_mxf8f6f4(
+func.func @mma_block_scale_mxf8f6f4(%a: vector<4x4xf4E2M1FN>, %b: vector<2x4xf8E4M3FN>,
+                                    %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  //      CHECK: nvgpu.mma.block_scale(%{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}) scales(%{{[a-z0-9]+}}, %{{[a-z0-9]+}})
+  // CHECK-SAME: mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+  // CHECK-SAME: byteIdA = 3 threadIdA = 1 byteIdB = 2 threadIdB = 3
+  // CHECK-SAME: (vector<4x4xf4E2M1FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 32]
+         kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+         byteIdA = 3 threadIdA = 1 byteIdB = 2 threadIdB = 3
+       : (vector<4x4xf4E2M1FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// CHECK-LABEL: func @mma_block_scale_mxf4(
+func.func @mma_block_scale_mxf4(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>,
+                                %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  //      CHECK: nvgpu.mma.block_scale(%{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}) scales(%{{[a-z0-9]+}}, %{{[a-z0-9]+}})
+  // CHECK-SAME: mmaShape = [16, 8, 64] kind = <mxf4> scaleVecSize = <x2> blockScaleFormat = <ue8m0> :
+  // CHECK-SAME: (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 64]
+         kind = <mxf4> scaleVecSize = <x2> blockScaleFormat = <ue8m0>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// CHECK-LABEL: func @mma_block_scale_mxf4nvf4(
+func.func @mma_block_scale_mxf4nvf4(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>,
+                                    %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  //      CHECK: nvgpu.mma.block_scale(%{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}) scales(%{{[a-z0-9]+}}, %{{[a-z0-9]+}})
+  // CHECK-SAME: mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x4> blockScaleFormat = <ue4m3> :
+  // CHECK-SAME: (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 64]
+         kind = <mxf4nvf4> scaleVecSize = <x4> blockScaleFormat = <ue4m3>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
 func.func @async_cp(%dst : memref<2x7x5xf32, 3>, %src : memref<4x5xf32>){
   // CHECK-LABEL: func @async_cp
   %c0 = arith.constant 0 : index
@@ -84,5 +122,43 @@ func.func @warpgroup_mma_store(
   nvgpu.warpgroup.mma.store %acc, %dst :
       !nvgpu.warpgroup.accumulator<fragmented = vector<64x128xf32>>
       to memref<64x128xf32, 3>
+  return
+}
+
+// CHECK-LABEL: func @addf
+func.func @addf(%f16: f16, %bf16: bf16, %f32: f32, %f64: f64,
+                %v8f16: vector<8xf16>, %v2x3f32: vector<2x3xf32>) {
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} : f16
+  %0 = nvgpu.addf %f16, %f16 : f16
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} : bf16
+  %1 = nvgpu.addf %bf16, %bf16 : bf16
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} : f32
+  %2 = nvgpu.addf %f32, %f32 : f32
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} : f64
+  %3 = nvgpu.addf %f64, %f64 : f64
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} : vector<8xf16>
+  %4 = nvgpu.addf %v8f16, %v8f16 : vector<8xf16>
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} <rnd = rn> : vector<8xf16>
+  %5 = nvgpu.addf %v8f16, %v8f16 <{rnd = #nvvm.fp_rnd_mode<rn>}> : vector<8xf16>
+  // CHECK: nvgpu.addf %{{.*}}, %{{.*}} <rnd = rz, sat = sat, ftz = true> : vector<2x3xf32>
+  %6 = nvgpu.addf %v2x3f32, %v2x3f32 <{rnd = #nvvm.fp_rnd_mode<rz>, sat = #nvvm.sat_mode<sat>, ftz = true}> : vector<2x3xf32>
+  return
+}
+
+// CHECK-LABEL: func @subf
+func.func @subf(%f16: f16, %bf16: bf16, %f32: f32, %f64: f64,
+                %v3bf16: vector<3xbf16>, %v2x2f64: vector<2x2xf64>) {
+  // CHECK: nvgpu.subf %{{.*}}, %{{.*}} : f16
+  %0 = nvgpu.subf %f16, %f16 : f16
+  // CHECK: nvgpu.subf %{{.*}}, %{{.*}} : bf16
+  %1 = nvgpu.subf %bf16, %bf16 : bf16
+  // CHECK: nvgpu.subf %{{.*}}, %{{.*}} <rnd = rm> : f32
+  %2 = nvgpu.subf %f32, %f32 <{rnd = #nvvm.fp_rnd_mode<rm>}> : f32
+  // CHECK: nvgpu.subf %{{.*}}, %{{.*}} <rnd = rp> : f64
+  %3 = nvgpu.subf %f64, %f64 <{rnd = #nvvm.fp_rnd_mode<rp>}> : f64
+  // CHECK: nvgpu.subf %{{.*}}, %{{.*}} : vector<3xbf16>
+  %4 = nvgpu.subf %v3bf16, %v3bf16 : vector<3xbf16>
+  // CHECK: nvgpu.subf %{{.*}}, %{{.*}} : vector<2x2xf64>
+  %5 = nvgpu.subf %v2x2f64, %v2x2f64 : vector<2x2xf64>
   return
 }

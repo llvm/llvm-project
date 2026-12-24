@@ -232,7 +232,8 @@ CIRGenModule::CIRGenModule(mlir::MLIRContext &mlirContext,
           /*enable_noundef_attrs=*/cgo.EnableNoundefAttrs,
           /*no_trapping_math=*/langOpts.getDefaultExceptionMode() ==
               LangOptions::FPE_Ignore,
-          /*ssp_buffer_size=*/cgo.SSPBufferSize));
+          /*ssp_buffer_size=*/cgo.SSPBufferSize,
+          /*loop_alignment=*/cgo.LoopAlignment));
 
   if (cgo.OptimizationLevel > 0 || cgo.OptimizeSize > 0)
     getModule()->setAttr(cir::CIRDialect::getOptInfoAttrName(),
@@ -4314,6 +4315,16 @@ std::string CIRGenModule::getModuleInitializerName(clang::Module *mod) {
 }
 
 void CIRGenModule::release() {
+  // Aliases name their aliasee without triggering its deferred emission.
+  for (const GlobalDecl &gd : aliases) {
+    auto ddi =
+        deferredDecls.find(gd.getDecl()->getAttr<AliasAttr>()->getAliasee());
+    if (ddi != deferredDecls.end()) {
+      addDeferredDeclToEmit(ddi->second);
+      deferredDecls.erase(ddi);
+    }
+  }
+
   emitDeferred();
   emitVTablesOpportunistically();
   applyReplacements();
@@ -4328,6 +4339,11 @@ void CIRGenModule::release() {
     getModule()->setAttr(
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
+
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
 
   // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
   // classic codegen sets with setCodeModel and setLargeDataThreshold.
@@ -4457,9 +4473,9 @@ void CIRGenModule::emitAliasDefinition(GlobalDecl gd) {
       return;
   }
 
-  // Classic codegen pushes the alias onto an `Aliases` list at this point so
-  // that `checkAliases` can later validate the alias and recover on error.
+  // Classic codegen also validates this list in `checkAliases`.
   assert(!cir::MissingFeatures::checkAliases());
+  aliases.push_back(gd);
 
   mlir::Location loc = getLoc(d->getSourceRange());
   bool isFunction = isa<FunctionDecl>(d);

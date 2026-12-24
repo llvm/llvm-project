@@ -13,8 +13,16 @@
 
 // NOTE: NO INCLUDE GUARD DESIRED!
 
+#ifndef MODULE_PASS
+#define MODULE_PASS(NAME, CREATE_PASS)
+#endif
+MODULE_PASS("xtensa-asm-printer-begin", XtensaAsmPrinterBeginPass())
+MODULE_PASS("xtensa-asm-printer-end", XtensaAsmPrinterEndPass())
+#undef MODULE_PASS
+
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("xtensa-asm-printer", XtensaAsmPrinterPass())
 MACHINE_FUNCTION_PASS("xtensa-isel", XtensaISelDAGToDAGPass(*this, getOptLevel()))
 #undef MACHINE_FUNCTION_PASS

@@ -2150,11 +2150,17 @@ static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
   default:
     break;
   case Instruction::UDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
     // x / y is undefined if y == 0.
     if (!isKnownNonZero(RHS, Q))
       return nullptr;
     break;
   case Instruction::SDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
     // x / y is undefined if y == 0.
     // x / y is undefined if x == INT_MIN and y == -1.
     // This is harder to reason about so just bail on non-constant operands.
@@ -2162,14 +2168,32 @@ static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
         !match(RHS, m_AnyIntegralConstant()))
       return nullptr;
     break;
-  case Instruction::AShr:
+  case Instruction::AShr: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width duplicating the sign bit of
+    // LHS across the whole element.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)))
+      return nullptr;
+    unsigned BitWidth = LHS->getType()->getScalarType()->getIntegerBitWidth();
+    if (ShiftAmount->uge(BitWidth))
+      RHS = ConstantInt::get(LHS->getType(), BitWidth - 1);
+    break;
+  }
   case Instruction::LShr:
+    if (LHS == RHS)
+      return ConstantInt::get(LHS->getType(), 0);
+    [[fallthrough]];
   case Instruction::Shl: {
     // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width generating zero.
     const APInt *ShiftAmount;
-    if (!match(RHS, m_APInt(ShiftAmount)) ||
-        ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+    if (!match(RHS, m_APInt(ShiftAmount)))
       return nullptr;
+    if (ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+      return ConstantInt::get(LHS->getType(), 0);
     break;
   }
   }
@@ -6609,6 +6633,108 @@ static bool shouldUnrollMultiExitLoop(Loop *L, ScalarEvolution &SE,
   return true;
 }
 
+/// Returns true if \p L consists of affine load streams (whose addresses do not
+/// depend on loaded values) that directly feed a single reduction.
+static bool isSimpleLoadStreamsIntoReductionLoop(Loop *L, ScalarEvolution &SE) {
+  assert(L->isInnermost() && L->getNumBlocks() == 1 &&
+         "Expected an innermost single-block loop");
+
+  // Currently the only header phis must be the reduction and the integer IV.
+  if (!hasNItems(L->getHeader()->phis(), 2))
+    return false;
+
+  SmallVector<LoadInst *> LIs;
+  // Collect simple load streams.
+  for (auto *BB : L->blocks()) {
+    for (auto &I : *BB) {
+      // Any memory write may create a loop-carried memory dependence with the
+      // loads.
+      if (I.mayWriteToMemory())
+        return false;
+
+      auto *LI = dyn_cast<LoadInst>(&I);
+      if (!LI)
+        continue;
+
+      if (!LI->isSimple())
+        return false;
+
+      Value *Ptr = LI->getPointerOperand();
+      assert(Ptr && "Loads must have a pointer operand");
+      const SCEV *PtrSCEV = SE.getSCEV(Ptr);
+      // Currently every load must be a stream. A load from a loop-invariant
+      // address is normally hoisted by LICM.
+      if (SE.isLoopInvariant(PtrSCEV, L))
+        return false;
+
+      auto *AR = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+      // The address must advance as an affine function of the iteration
+      // count ({Start,+,Step}<L> with invariant Start and Step), thus cheap to
+      // calculate and independent of values loaded in the loop.
+      if (!AR || !AR->isAffine())
+        return false;
+      assert(AR->getLoop() == L &&
+             "A loop-variant recurrence of an innermost loop should not "
+             "belong to another loop");
+
+      LIs.push_back(LI);
+    }
+  }
+
+  // Currently we require at least 2 load streams.
+  if (LIs.size() < 2)
+    return false;
+
+  // Find the single reduction and its accumulator update.
+  Instruction *RdxOp = nullptr;
+  for (PHINode &Phi : L->getHeader()->phis()) {
+    // Currently, the only other header phi must be an integer induction.
+    // Classify it first, as it is cheaper than trying to recognize a reduction.
+    InductionDescriptor ID;
+    if (InductionDescriptor::isInductionPHI(&Phi, L, &SE, ID)) {
+      if (ID.getKind() != InductionDescriptor::IK_IntInduction)
+        return false;
+      continue;
+    }
+
+    RecurrenceDescriptor RdxDesc;
+    if (!RecurrenceDescriptor::isReductionPHI(&Phi, L, RdxDesc,
+                                              /*DB=*/nullptr, /*AC=*/nullptr,
+                                              /*DT=*/nullptr, &SE))
+      return false;
+
+    // Only a single reduction is currently supported.
+    if (RdxOp)
+      return false;
+
+    // getReductionOpChain does not support: AnyOf, FindIV, FindLast and
+    // recurrences whose phi has uses outside the reduction chain (e.g.
+    // argmin/argmax).
+    RecurKind RK = RdxDesc.getRecurrenceKind();
+    if (RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) ||
+        RecurrenceDescriptor::isFindRecurrenceKind(RK) ||
+        RdxDesc.hasUsesOutsideReductionChain())
+      return false;
+
+    SmallVector<Instruction *, 4> ReductionOpChain =
+        RdxDesc.getReductionOpChain(&Phi, L);
+    // Only a single accumulator update per iteration is currently supported.
+    if (ReductionOpChain.size() != 1)
+      return false;
+
+    RdxOp = ReductionOpChain.front();
+  }
+
+  // No reduction in the loop (e.g. both header phis are inductions).
+  if (!RdxOp)
+    return false;
+
+  // Every load stream must currently feed the accumulator update directly.
+  return all_of(LIs, [RdxOp](LoadInst *LI) {
+    return is_contained(RdxOp->operand_values(), LI);
+  });
+}
+
 /// For Apple CPUs, we want to runtime-unroll loops to make better use if the
 /// OOO engine's wide instruction window and various predictors.
 static void
@@ -6665,9 +6791,7 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     UP.AddAdditionalAccumulators = true;
   }
 
-  // Try to unroll small, single-block loops with low budget, if they have
-  // load/store dependencies, to expose more parallel memory access streams,
-  // or if they do little work inside a block (i.e. load -> X -> store pattern).
+  // Try to unroll small, single-block loops with low budget.
   BasicBlock *Header = L->getHeader();
   BasicBlock *Latch = L->getLoopLatch();
   if (Header == Latch) {
@@ -6701,6 +6825,9 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     if (BestUC == 1)
       return;
 
+    // Unroll small loops if they have load/store dependencies, to expose more
+    // parallel memory access streams, or if they do little work inside a block
+    // (i.e. load -> X -> store pattern).
     SmallPtrSet<Value *, 8> LoadedValuesPlus;
     SmallVector<StoreInst *> Stores;
     for (auto *BB : L->blocks()) {
@@ -6721,14 +6848,31 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
           Stores.push_back(cast<StoreInst>(&I));
       }
     }
+    bool HasLoadToStore = any_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
+      return LoadedValuesPlus.contains(SI->getOperand(0));
+    });
 
-    if (none_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
-          return LoadedValuesPlus.contains(SI->getOperand(0));
-        }))
+    // Unroll small loops with affine load streams that directly feed a single
+    // reduction, unless the reduction can be parallelized (handled above).
+    // Unrolling helps issue loads of later iterations earlier and amortizes the
+    // loop overhead, even though the reduction itself must stay a serial chain.
+    //
+    // Note that LoopVectorize currently declines interleaving (VF=1) of nested
+    // loops with an ordered scalar reduction, in contrast to this heuristic.
+    bool HasSimpleLoadStreamsIntoReduction =
+        !HasLoadToStore && !HasParellelizableReductions &&
+        isSimpleLoadStreamsIntoReductionLoop(L, SE);
+    if (!HasLoadToStore && !HasSimpleLoadStreamsIntoReduction)
       return;
 
+    // Set unroll count to 2 conservatively to avoid regressions on unknowingly
+    // low trip counts
+    if (HasSimpleLoadStreamsIntoReduction)
+      UP.DefaultUnrollRuntimeCount = 2;
+    else
+      UP.DefaultUnrollRuntimeCount = BestUC;
+
     UP.Runtime = true;
-    UP.DefaultUnrollRuntimeCount = BestUC;
     return;
   }
 
@@ -8235,6 +8379,119 @@ static bool shouldSinkVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
   return false;
 }
 
+/// Match an expression of scaled vscale splats, recording the operand chain
+/// in reverse-dominance order. E.g.
+///  %vscale = call i64 @llvm.vscale.i64()
+///  %step = shl i64 %vscale, 2
+///  %step.trunc = trunc i64 %step to i32
+///  %insert = insertelement <vscale x 4 x i32> poison, i32 %step.trunc, i64 0
+///  %splat = shufflevector <vscale x 4 x i32> %insert,
+///                         <vscale x 4 x i32> poison,
+///                         <vscale x 4 x i32> zeroinitializer
+///  %next = add <vscale x 4 x i32> %z, %splat
+/// which will become INCW after ISel.
+static std::optional<int64_t>
+getSplatVScaleMultiplier(Value *Op, SmallVectorImpl<Use *> &Ops,
+                         unsigned MaxDepth) {
+  if (!MaxDepth)
+    return std::nullopt;
+  --MaxDepth;
+
+  // LV or CSE might chain the vscale splats.
+  // E.g. splat(vscale x 2) + splat(vscale x 4) => splat(vscale x 6).
+  if (match(Op, m_Add(m_Value(), m_Value()))) {
+    auto *Add = cast<BinaryOperator>(Op);
+    Ops.push_back(&Add->getOperandUse(1));
+    std::optional<int64_t> RHS =
+        getSplatVScaleMultiplier(Add->getOperand(1), Ops, MaxDepth);
+    if (!RHS)
+      return std::nullopt;
+    Ops.push_back(&Add->getOperandUse(0));
+    std::optional<int64_t> LHS =
+        getSplatVScaleMultiplier(Add->getOperand(0), Ops, MaxDepth);
+    if (!LHS)
+      return std::nullopt;
+    return *LHS + *RHS;
+  }
+
+  // Specifically match Op as a shufflevector-splat of Scalar.
+  Value *Scalar;
+  if (!match(Op, m_Shuffle(m_InsertElt(m_Value(), m_Value(Scalar), m_ZeroInt()),
+                           m_Value(), m_ZeroMask())))
+    return std::nullopt;
+  auto *Shuffle = cast<ShuffleVectorInst>(Op);
+  Ops.push_back(&Shuffle->getOperandUse(0));
+  auto *Insert = cast<InsertElementInst>(Shuffle->getOperand(0));
+  Ops.push_back(&Insert->getOperandUse(1));
+
+  // Optionally match Scalar as trunc(elt)
+  if (auto *Trunc = dyn_cast<TruncInst>(Scalar)) {
+    Ops.push_back(&Trunc->getOperandUse(0));
+    Scalar = Trunc->getOperand(0);
+  }
+
+  // Optionally match Scalar as (sub 0, elt)
+  int64_t Multiplier = 1;
+  if (Value *NegatedScalar; match(Scalar, m_Neg(m_Value(NegatedScalar)))) {
+    Multiplier = -1;
+    Ops.push_back(&cast<BinaryOperator>(Scalar)->getOperandUse(1));
+    Scalar = NegatedScalar;
+  }
+
+  // Optionally match Scalar as elt x Multiplier
+  ConstantInt *Imm;
+  if (match(Scalar, m_Shl(m_Value(), m_ConstantInt(Imm)))) {
+    Multiplier *= int64_t(1) << Imm->getZExtValue();
+    Ops.push_back(&cast<Instruction>(Scalar)->getOperandUse(0));
+    Scalar = cast<Instruction>(Scalar)->getOperand(0);
+  } else if (match(Scalar, m_Mul(m_Value(), m_ConstantInt(Imm)))) {
+    Multiplier *= Imm->getValue().abs().getLimitedValue();
+    Ops.push_back(&cast<Instruction>(Scalar)->getOperandUse(0));
+    Scalar = cast<Instruction>(Scalar)->getOperand(0);
+  }
+
+  // Optionally match Scalar as zext(elt)
+  if (auto *Zext = dyn_cast<ZExtInst>(Scalar)) {
+    Ops.push_back(&Zext->getOperandUse(0));
+    Scalar = Zext->getOperand(0);
+  }
+
+  // Finally, match Scalar as VScale
+  if (!match(Scalar, m_VScale()))
+    return std::nullopt;
+
+  return Multiplier;
+}
+
+/// Decide whether a scaled vscale splat expression is worth sinking because it
+/// folds into a vector INC/DEC instruction.
+static bool shouldSinkSplatVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
+  auto *VT = dyn_cast<ScalableVectorType>(Op->getType());
+  if (!VT || !VT->getElementType()->isIntegerTy())
+    return false;
+
+  // DEC/INC support h, w and d elements.
+  unsigned EltBits = VT->getScalarSizeInBits();
+  unsigned NumElts = VT->getMinNumElements();
+  if (!is_contained({16U, 32U, 64U}, EltBits) ||
+      NumElts * EltBits != AArch64::SVEBitsPerBlock)
+    return false;
+
+  // DEC/INC support an immediate in [1, 16]
+  const unsigned MaxScale = 16 * NumElts;
+  SmallVector<Use *, 16> SplatOps;
+  std::optional<int64_t> Scale =
+      getSplatVScaleMultiplier(Op, SplatOps, /*MaxDepth=*/4);
+  if (!Scale || std::abs(*Scale) > MaxScale || *Scale % NumElts != 0)
+    return false;
+
+  // SplatOps is constructed in reverse-dominance order, it needs reversing.
+  // Note that CodeGenPrepare clones each instruction in the chain, so it can
+  // duplicate an instruciton if it appears multiple times.
+  Ops.append(SplatOps.rbegin(), SplatOps.rend());
+  return true;
+}
+
 static bool isFNeg(Value *Op) {
   // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
   return match(Op, m_FNegOrFSubNegZero(m_Value()));
@@ -8395,14 +8652,27 @@ bool AArch64TTIImpl::isProfitableToSinkOperands(Instruction *I,
     }
     break;
   }
-  case Instruction::GetElementPtr:
   case Instruction::Add:
   case Instruction::Sub:
+    if (ST->isSVEorStreamingSVEAvailable()) {
+      // Only the RHS of a subtraction can fold into an INC/DEC instruction.
+      unsigned FirstOp = I->getOpcode() == Instruction::Sub ? 1 : 0;
+      for (unsigned Op = FirstOp; Op < I->getNumOperands(); ++Op) {
+        if (shouldSinkSplatVScale(I->getOperand(Op), Ops)) {
+          Ops.push_back(&I->getOperandUse(Op));
+          return true;
+        }
+      }
+    }
+    [[fallthrough]];
+  case Instruction::GetElementPtr:
     // Sink vscales closer to uses for better isel
-    for (unsigned Op = 0; Op < I->getNumOperands(); ++Op) {
-      if (shouldSinkVScale(I->getOperand(Op), Ops)) {
-        Ops.push_back(&I->getOperandUse(Op));
-        return true;
+    if (ST->isSVEorStreamingSVEAvailable()) {
+      for (unsigned Op = 0; Op < I->getNumOperands(); ++Op) {
+        if (shouldSinkVScale(I->getOperand(Op), Ops)) {
+          Ops.push_back(&I->getOperandUse(Op));
+          return true;
+        }
       }
     }
     break;

@@ -99,6 +99,10 @@ def FeatureUA2007
   : SubtargetFeature<"ua2007", "IsUA2007", "true",
                      "Enable UltraSPARC Architecture 2007 extensions",
                      [FeatureV9, FeatureVIS, FeatureVIS2]>;
+def FeatureIMA
+  : SubtargetFeature<"ima", "HasIMA", "true",
+                     "Enable the integer multiply-add instructions",
+                     [FeatureV9]>;
 def FeatureOSA2011
   : SubtargetFeature<"osa2011", "IsOSA2011", "true",
                      "Enable Oracle SPARC Architecture 2011 extensions",
@@ -107,6 +111,11 @@ def FeatureCrypto
   : SubtargetFeature<"crypto", "IsCrypto", "true",
                      "Enable cryptographic extensions",
                      [FeatureOSA2011]>;
+def FeatureFJFMAU
+  : SubtargetFeature<"fjfmau", "HasFJFMAU", "true",
+                     "Enable the Fujitsu unfused multiply-add instructions",
+                     [FeatureV9]>;
+
 def FeatureLeon
   : SubtargetFeature<"leon", "IsLeon", "true",
                      "Enable LEON extensions">;

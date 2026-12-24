@@ -47,19 +47,6 @@ std::pair<Symbol *, bool> SymbolTable::insert(CachedHashStringRef name,
   return {sym, p.second};
 }
 
-namespace {
-struct DuplicateSymbolDiag {
-  const InputFile *file1;
-  const InputSection *isec1;
-  uint64_t value1;
-  const InputFile *file2;
-  const InputSection *isec2;
-  uint64_t value2;
-  const Symbol *sym;
-};
-SmallVector<DuplicateSymbolDiag> dupSymDiags;
-} // namespace
-
 // Move local symbols at \p fromOff in \p fromIsec into \p toIsec, unless that
 // symbol is \p skip, in which case we just remove it.
 static void transplantSymbolsAtOffset(InputSection *fromIsec,
@@ -69,12 +56,14 @@ static void transplantSymbolsAtOffset(InputSection *fromIsec,
   auto symSucceedsOff = [](uint64_t off, const Symbol *s) {
     return cast<Defined>(s)->value > off;
   };
-  [[maybe_unused]] auto symPrecedesOrAtOff = [&](const Symbol *s) {
-    return !symSucceedsOff(toOff, s);
-  };
-  assert(llvm::is_partitioned(toIsec->symbols, symPrecedesOrAtOff) &&
-         "Symbols in toIsec must be partitioned by toOff.");
   auto insertIt = llvm::upper_bound(toIsec->symbols, toOff, symSucceedsOff);
+  // toIsec->symbols is partitioned by toOff. The list is sorted,
+  // so it's enough to check the two ends against insertIt.
+  assert((insertIt == toIsec->symbols.begin() ||
+          !symSucceedsOff(toOff, toIsec->symbols.front())) &&
+         (insertIt == toIsec->symbols.end() ||
+          symSucceedsOff(toOff, toIsec->symbols.back())) &&
+         "Symbols in toIsec must be partitioned by toOff.");
   llvm::erase_if(fromIsec->symbols, [&](Symbol *s) {
     auto *d = cast<Defined>(s);
     if (d == skip)
@@ -127,9 +116,9 @@ Defined *SymbolTable::addDefined(CachedHashStringRef hashedName,
           concatIsec->wasCoalesced = true;
           // Any local symbols that alias the coalesced symbol should be moved
           // into the prevailing section. Note that we have sorted the symbols
-          // in ObjFile::parseSymbols() such that extern weak symbols appear
-          // last, so we don't need to worry about subsequent symbols being
-          // added to an already-coalesced section.
+          // in ObjFile::parseSymbolsPrepare() such that extern weak symbols
+          // appear last, so we don't need to worry about subsequent symbols
+          // being added to an already-coalesced section.
           if (defined->isec())
             transplantSymbolsAtOffset(concatIsec, defined->isec(),
                                       /*skip=*/nullptr, value, defined->value);
@@ -146,8 +135,10 @@ Defined *SymbolTable::addDefined(CachedHashStringRef hashedName,
                                       value);
         }
       } else {
-        dupSymDiags.push_back({defined->getFile(), defined->originalIsec,
-                               defined->value, file, isec, value, defined});
+        shardFor(hashedName)
+            .dupSymDiags.push_back({nextDriverKey(), defined->getFile(),
+                                    defined->originalIsec, defined->value, file,
+                                    isec, value, defined});
       }
 
     } else if (auto *dysym = dyn_cast<DylibSymbol>(s)) {
@@ -431,8 +422,17 @@ struct UndefinedDiag {
 MapVector<const Undefined *, UndefinedDiag> undefs;
 } // namespace
 
-void macho::reportPendingDuplicateSymbols() {
-  for (const auto &duplicate : dupSymDiags) {
+void SymbolTable::reportDuplicateSymbols() {
+  std::vector<DuplicateSymbolDiag> diags;
+  for (Shard &shard : shards) {
+    diags.insert(diags.end(), shard.dupSymDiags.begin(),
+                 shard.dupSymDiags.end());
+    shard.dupSymDiags.clear();
+  }
+  // Every duplicate diagnostic has a unique EventKey, so unstable sort is fine.
+  llvm::sort(diags, [](const DuplicateSymbolDiag &a,
+                       const DuplicateSymbolDiag &b) { return a.key < b.key; });
+  for (const auto &duplicate : diags) {
     if (!config->deadStripDuplicates || duplicate.sym->isLive()) {
       StringRef name = duplicate.sym->getName();
       std::string srcLoc1 =
@@ -453,6 +453,10 @@ void macho::reportPendingDuplicateSymbols() {
       error(message + toString(duplicate.file2));
     }
   }
+}
+
+void macho::reportPendingDuplicateSymbols() {
+  symtab->reportDuplicateSymbols();
 }
 
 // Check whether the definition name def is a mangled function name that matches

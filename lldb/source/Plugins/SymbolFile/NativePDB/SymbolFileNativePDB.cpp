@@ -798,7 +798,7 @@ lldb::TypeSP SymbolFileNativePDB::CreateTagType(PdbTypeSymId type_id,
     LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), maybeDecl.takeError(),
                    "Failed to resolve declaration for '{1}': {0}", uname);
 
-  TypeSP underlying_type = GetOrCreateType(er.UnderlyingType);
+  TypeSP underlying_type = GetOrCreateType(GetEnumUnderlyingType(er));
 
   return MakeType(
       toOpaqueUid(type_id), std::move(uname),
@@ -2426,6 +2426,123 @@ void SymbolFileNativePDB::FindFunctions(
     resolve_from(m_func_base_names);
   if (name_type_mask & eFunctionNameTypeMethod)
     resolve_from(m_func_method_names);
+
+  if (!include_inlines || parent_decl_ctx.IsValid())
+    return;
+
+  CacheInlineSiteNames();
+  std::vector<uint64_t> inline_site_uids;
+  if (name_type_mask & eFunctionNameTypeFull)
+    m_inline_site_full_names.GetValues(name, inline_site_uids);
+  if (name_type_mask & eFunctionNameTypeBase)
+    m_inline_site_base_names.GetValues(name, inline_site_uids);
+  if (name_type_mask & eFunctionNameTypeMethod)
+    m_inline_site_method_names.GetValues(name, inline_site_uids);
+
+  std::set<uint64_t> resolved_sites;
+  for (uint64_t uid : inline_site_uids)
+    if (resolved_sites.insert(uid).second)
+      AppendInlineSite(PdbSymUid(uid).asCompilandSym(), sc_list);
+}
+
+void SymbolFileNativePDB::CacheInlineSiteNames() {
+  if (m_cached_inline_site_names)
+    return;
+  m_cached_inline_site_names = true;
+
+  LazyRandomTypeCollection &ids = m_index->ipi().typeCollection();
+  for (uint16_t modi = 0; modi < GetNumCompileUnits(); ++modi) {
+    CompilandIndexItem &cci = m_index->compilands().GetOrCreateCompiland(modi);
+    if (cci.m_inline_map.empty())
+      continue;
+    const CVSymbolArray &syms = cci.m_debug_stream.getSymbolArray();
+    for (auto iter = syms.begin(); iter != syms.end(); ++iter) {
+      if (iter->kind() != S_INLINESITE)
+        continue;
+      InlineSiteSym inline_site(SymbolRecordKind::InlineSiteSym);
+      if (llvm::Error error = SymbolDeserializer::deserializeAs<InlineSiteSym>(
+              *iter, inline_site)) {
+        llvm::consumeError(std::move(error));
+        continue;
+      }
+      if (!cci.m_inline_map.count(inline_site.Inlinee))
+        continue;
+      std::optional<CVType> inlinee = ids.tryGetType(inline_site.Inlinee);
+      if (!inlinee)
+        continue;
+
+      llvm::StringRef basename;
+      std::string full_name;
+      if (inlinee->kind() == LF_FUNC_ID) {
+        FuncIdRecord fir;
+        if (llvm::Error error =
+                TypeDeserializer::deserializeAs<FuncIdRecord>(*inlinee, fir)) {
+          llvm::consumeError(std::move(error));
+          continue;
+        }
+        basename = fir.getName();
+        TypeIndex scope = fir.getParentScope();
+        if (!scope.isNoneType() && ids.tryGetType(scope))
+          full_name = (ids.getTypeName(scope) + "::" + basename).str();
+      } else if (inlinee->kind() == LF_MFUNC_ID) {
+        MemberFuncIdRecord mfr;
+        if (llvm::Error error =
+                TypeDeserializer::deserializeAs<MemberFuncIdRecord>(*inlinee,
+                                                                    mfr)) {
+          llvm::consumeError(std::move(error));
+          continue;
+        }
+        LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+        std::optional<CVType> class_type = types.tryGetType(mfr.getClassType());
+        if (!class_type || !IsTagRecord(*class_type))
+          continue;
+        basename = mfr.getName();
+        full_name =
+            (types.getTypeName(mfr.getClassType()) + "::" + basename).str();
+      } else {
+        continue;
+      }
+
+      uint64_t uid = toOpaqueUid(PdbCompilandSymId(modi, iter.offset()));
+      m_inline_site_base_names.Append(ConstString(basename), uid);
+      if (inlinee->kind() == LF_MFUNC_ID)
+        m_inline_site_method_names.Append(ConstString(basename), uid);
+      m_inline_site_full_names.Append(
+          ConstString(full_name.empty() ? basename : full_name), uid);
+    }
+  }
+  m_inline_site_base_names.Sort(std::less<uint64_t>());
+  m_inline_site_full_names.Sort(std::less<uint64_t>());
+  m_inline_site_method_names.Sort(std::less<uint64_t>());
+}
+
+void SymbolFileNativePDB::AppendInlineSite(PdbCompilandSymId inline_site_id,
+                                           SymbolContextList &sc_list) {
+  // Inline sites are nested in the procedure they were inlined into.
+  std::optional<PdbCompilandSymId> func_id = inline_site_id;
+  while (func_id) {
+    SymbolKind kind = m_index->ReadSymbolRecord(*func_id).kind();
+    if (kind == S_GPROC32 || kind == S_LPROC32)
+      break;
+    func_id = FindSymbolScope(*func_id);
+  }
+  if (!func_id)
+    return;
+
+  CompilandIndexItem &cci =
+      m_index->compilands().GetOrCreateCompiland(inline_site_id.modi);
+  SymbolContext sc;
+  sc.comp_unit = GetOrCreateCompileUnit(cci).get();
+  if (!sc.comp_unit)
+    return;
+  sc.function = GetOrCreateFunction(*func_id, *sc.comp_unit).get();
+  if (!sc.function)
+    return;
+  sc.block = sc.function->GetBlock(/*can_create=*/true)
+                 .FindBlockByID(toOpaqueUid(inline_site_id));
+  if (!sc.block)
+    return;
+  sc_list.Append(sc);
 }
 
 void SymbolFileNativePDB::FindFunctions(const RegularExpression &regex,
@@ -3127,7 +3244,52 @@ bool SymbolFileNativePDB::CompleteType(CompilerType &compiler_type) {
 
 void SymbolFileNativePDB::GetTypes(lldb_private::SymbolContextScope *sc_scope,
                                    TypeClass type_mask,
-                                   lldb_private::TypeList &type_list) {}
+                                   lldb_private::TypeList &type_list) {
+  std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
+
+  llvm::DenseSet<lldb_private::Type *> added;
+  auto add = [&](lldb_private::Type *type) {
+    if (!type || !added.insert(type).second)
+      return;
+    if (type_mask != eTypeClassAny &&
+        !(type->GetForwardCompilerType().GetTypeClass() & type_mask))
+      return;
+    type_list.Insert(type->shared_from_this());
+  };
+
+  CompileUnit *comp_unit =
+      sc_scope ? sc_scope->CalculateSymbolContextCompileUnit() : nullptr;
+  if (!comp_unit) {
+    BuildParentMap();
+    LazyRandomTypeCollection &types = m_index->tpi().typeCollection();
+    for (auto ti = types.getFirst(); ti; ti = types.getNext(*ti)) {
+      CVType cvt = types.getType(*ti);
+      if (IsTagRecord(cvt) && !IsForwardRefUdt(cvt))
+        add(GetOrCreateType(*ti).get());
+    }
+    for (const auto &entry : m_typedef_base_names)
+      add(GetOrCreateTypedef(PdbGlobalSymId{entry.value, false}).get());
+    return;
+  }
+
+  // Types aren't owned by a compile unit in a PDB, so report the types that
+  // the compile unit uses for its variables.
+  if (VariableListSP globals = comp_unit->GetVariableList(true))
+    for (const VariableSP &var : *globals)
+      add(var->GetType());
+
+  ParseFunctions(*comp_unit);
+  comp_unit->ForeachFunction([&](const FunctionSP &func) {
+    VariableList locals;
+    func->GetBlock(true).AppendBlockVariables(
+        /*can_create=*/true, /*get_child_block_variables=*/true,
+        /*stop_if_child_block_is_inlined_function=*/false,
+        [](Variable *) { return true; }, &locals);
+    for (const VariableSP &var : locals)
+      add(var->GetType());
+    return false;
+  });
+}
 
 CompilerDeclContext
 SymbolFileNativePDB::FindNamespace(ConstString name,
@@ -3439,6 +3601,12 @@ SymbolFileNativePDB::GetContextForType(TypeIndex ti) {
         Type::GetTypeScopeAndBasename(tag.name());
     if (!parsed_name)
       return {{tag.contextKind(), ConstString(tag.name())}};
+
+    // A function-local type (Scoped) is named after its function, e.g.
+    // "main::Local". Like SymbolFileDWARF, whose lookup context stops at the
+    // enclosing DW_TAG_subprogram, look it up by its own name only.
+    if (tag.asTag().isScoped())
+      return {{tag.contextKind(), ConstString(parsed_name->basename)}};
 
     // assume everything is a namespace at first
     for (llvm::StringRef scope : parsed_name->scope) {

@@ -19,7 +19,9 @@ class MathPass<string passArg, string operation = "">
 def MathUpliftToFMA : MathPass<"math-uplift-to-fma"> {
   let summary = "Uplift arith ops to math.fma.";
   let description = [{
-    Uplift sequence of addf and mulf ops to math.fma if fastmath flags allows it.
+    Fuse `arith.mulf` and `arith.addf` into `math.fma` when both ops allow
+    contraction. The fused operation rounds only once, using the rounding
+    mode of `arith.addf`.
   }];
   let dependentDialects = ["math::MathDialect"];
 }

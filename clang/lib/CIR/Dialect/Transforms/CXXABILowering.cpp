@@ -664,6 +664,18 @@ mlir::LogicalResult CIRBaseMethodOpABILowering::matchAndRewrite(
   return mlir::success();
 }
 
+// Returns true if an exception escaping \p op terminates the program before it
+// reaches a catch handler or an EH cleanup. The body of a catch-parameter copy
+// thunk is a terminate scope.
+static bool isInTerminateScope(mlir::Operation *op) {
+  if (mlir::Operation *scope = cir::getEnclosingEHScope(op)) {
+    auto tryOp = mlir::dyn_cast<cir::TryOp>(scope);
+    return tryOp && cir::isTerminateScope(tryOp);
+  }
+  auto func = op->getParentOfType<cir::FuncOp>();
+  return func && func->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName());
+}
+
 mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
     cir::DeleteArrayOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -712,12 +724,13 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   }
 
   // Create a cleanup scope to wrap the ArrayDtor operation (if needed) and
-  // call the array delete operator from the cleanup region. If no exceptions
-  // are thrown during the array dtor, the normal control flow will call the
-  // delete operator. The ArrayDtor operation will get its own cleanup region
-  // when it is expanded during LoweringPrepare. If an exception is thrown, the
-  // exception handling flow will be connected to the cleanup region here to
-  // call the delete operator on the exception path.
+  // call the array delete operator from the cleanup region. The normal path
+  // always runs the cleanup region after the array dtor completes. When the
+  // element dtor may throw, exceptions are enabled, and the op is not in a
+  // terminate scope, the cleanup scope also runs on the exception path, and the
+  // ArrayDtor is marked 'dtor_may_throw' so that LoweringPrepare gives it an EH
+  // cleanup that destroys the remaining elements. Otherwise, the exception path
+  // neither destroys the remaining elements nor calls the delete operator.
   mlir::FlatSymbolRefAttr dtorFn = op.getElementDtorAttr();
 
   auto deleteFnOp =
@@ -733,8 +746,11 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
     assert(dtorFnOp && "element destructor must be declared");
   }
 
+  bool emitEHCleanups = op.getDtorMayThrow() &&
+                        lowerModule->getLangOpts().Exceptions &&
+                        !isInTerminateScope(op);
   cir::CleanupKind cleanupKind =
-      op.getDtorMayThrow() ? cir::CleanupKind::All : cir::CleanupKind::Normal;
+      emitEHCleanups ? cir::CleanupKind::All : cir::CleanupKind::Normal;
   cir::CleanupScopeOp::create(
       rewriter, loc, cleanupKind,
       /*bodyBuilder=*/
@@ -753,7 +769,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
                   dtorCall.setNothrowAttr(bb.getUnitAttr());
                 cir::YieldOp::create(bb, ll);
               });
-          if (op.getDtorMayThrow())
+          if (emitEHCleanups)
             arrayDtor.setDtorMayThrow(true);
         }
         cir::YieldOp::create(b, l);

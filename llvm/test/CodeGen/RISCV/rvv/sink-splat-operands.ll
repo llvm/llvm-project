@@ -2296,7 +2296,7 @@ vector.body:                                      ; preds = %vector.body, %entry
   %0 = getelementptr inbounds i32, ptr %x, i64 %index
   %wide.load = load <4 x i32>, ptr %0, align 4
   %1 = icmp eq <4 x i32> %wide.load, %broadcast.splat
-  call void @llvm.masked.store.v4i32.p0(<4 x i32> zeroinitializer, ptr %0, i32 4, <4 x i1> %1)
+  call void @llvm.masked.store.v4i32.p0(<4 x i32> zeroinitializer, ptr align 4 %0, <4 x i1> %1)
   %index.next = add nuw i64 %index, 4
   %2 = icmp eq i64 %index.next, 1024
   br i1 %2, label %for.cond.cleanup, label %vector.body
@@ -2331,7 +2331,7 @@ vector.body:                                      ; preds = %vector.body, %entry
   %0 = getelementptr inbounds float, ptr %x, i64 %index
   %wide.load = load <4 x float>, ptr %0, align 4
   %1 = fcmp fast oeq <4 x float> %wide.load, %broadcast.splat
-  call void @llvm.masked.store.v4f32.p0(<4 x float> zeroinitializer, ptr %0, i32 4, <4 x i1> %1)
+  call void @llvm.masked.store.v4f32.p0(<4 x float> zeroinitializer, ptr align 4 %0, <4 x i1> %1)
   %index.next = add nuw i64 %index, 4
   %2 = icmp eq i64 %index.next, 1024
   br i1 %2, label %for.cond.cleanup, label %vector.body
@@ -4798,7 +4798,7 @@ vector.body:                                      ; preds = %vector.body, %entry
   %0 = getelementptr inbounds i32, ptr %x, i64 %index
   %wide.load = load <4 x i32>, ptr %0, align 4
   %1 = call <4 x i1> @llvm.vp.icmp.v4i32(<4 x i32> %wide.load, <4 x i32> %broadcast.splat, metadata !"eq", <4 x i1> %m, i32 %vl)
-  call void @llvm.masked.store.v4i32.p0(<4 x i32> zeroinitializer, ptr %0, i32 4, <4 x i1> %1)
+  call void @llvm.masked.store.v4i32.p0(<4 x i32> zeroinitializer, ptr align 4 %0, <4 x i1> %1)
   %index.next = add nuw i64 %index, 4
   %2 = icmp eq i64 %index.next, 1024
   br i1 %2, label %for.cond.cleanup, label %vector.body
@@ -4833,7 +4833,7 @@ vector.body:                                      ; preds = %vector.body, %entry
   %0 = getelementptr inbounds float, ptr %x, i64 %index
   %wide.load = load <4 x float>, ptr %0, align 4
   %1 = call <4 x i1> @llvm.vp.fcmp.v4f32(<4 x float> %wide.load, <4 x float> %broadcast.splat, metadata !"oeq", <4 x i1> %m, i32 %vl)
-  call void @llvm.masked.store.v4f32.p0(<4 x float> zeroinitializer, ptr %0, i32 4, <4 x i1> %1)
+  call void @llvm.masked.store.v4f32.p0(<4 x float> zeroinitializer, ptr align 4 %0, <4 x i1> %1)
   %index.next = add nuw i64 %index, 4
   %2 = icmp eq i64 %index.next, 1024
   br i1 %2, label %for.cond.cleanup, label %vector.body

@@ -561,6 +561,7 @@ set(files
   __locale_dir/support/apple.h
   __locale_dir/support/bsd_like.h
   __locale_dir/support/default/get_c_locale.h
+  __locale_dir/support/default/rune_table.h
   __locale_dir/support/freebsd.h
   __locale_dir/support/fuchsia.h
   __locale_dir/support/linux.h
@@ -712,6 +713,7 @@ set(files
   __pstl/backends/statpart/min_element.h
   __pstl/backends/statpart/minmax_element.h
   __pstl/backends/statpart/mismatch.h
+  __pstl/backends/statpart/remove_if.h
   __pstl/backends/statpart/reverse.h
   __pstl/backends/statpart/search.h
   __pstl/backends/statpart/search_n.h

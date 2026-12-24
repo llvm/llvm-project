@@ -23,8 +23,9 @@ define void @isr_call() #0 {
 ; CHECK-NEXT:  mflo $26, $ac2
 ; CHECK-NEXT:  sw $26, {{[0-9]+}}($sp)
 ; CHECK-NEXT:  mflo $26, $ac3
-; CHECK-NEXT:  jal write
 ; CHECK-NEXT:  sw $26, {{[0-9]+}}($sp)
+; CHECK-NEXT:  jal write
+; CHECK-NEXT:  nop
 ; CHECK-NEXT:  lw $26, {{[0-9]+}}($sp)
 ; CHECK-NEXT:  mtlo $26, $ac3
 ; CHECK-NEXT:  lw $26, {{[0-9]+}}($sp)

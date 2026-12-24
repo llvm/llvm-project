@@ -84,3 +84,37 @@ define <2 x i64> @scalarize_v2i64_const_mask(ptr %p, <2 x i64> %passthru) {
   %ret = call <2 x i64> @llvm.masked.expandload.v2i64.p0(ptr %p, <2 x i1> <i1 false, i1 true>, <2 x i64> %passthru)
   ret <2 x i64> %ret
 }
+
+define <2 x ptr> @scalarize_v2ptr(ptr %p, <2 x i1> %mask, <2 x ptr> %passthru) {
+; EXPAND-LABEL: @scalarize_v2ptr(
+; EXPAND-NEXT:    [[SCALAR_MASK:%.*]] = bitcast <2 x i1> [[MASK:%.*]] to i2
+; EXPAND-NEXT:    [[TMP1:%.*]] = and i2 [[SCALAR_MASK]], 1
+; EXPAND-NEXT:    [[TMP2:%.*]] = icmp ne i2 [[TMP1]], 0
+; EXPAND-NEXT:    br i1 [[TMP2]], label [[COND_LOAD:%.*]], label [[ELSE:%.*]]
+; EXPAND:       cond.load:
+; EXPAND-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[P:%.*]], align 1
+; EXPAND-NEXT:    [[TMP4:%.*]] = insertelement <2 x ptr> [[PASSTHRU:%.*]], ptr [[TMP3]], i64 0
+; EXPAND-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; EXPAND-NEXT:    br label [[ELSE]]
+; EXPAND:       else:
+; EXPAND-NEXT:    [[RES_PHI_ELSE:%.*]] = phi <2 x ptr> [ [[TMP4]], [[COND_LOAD]] ], [ [[PASSTHRU]], [[TMP0:%.*]] ]
+; EXPAND-NEXT:    [[PTR_PHI_ELSE:%.*]] = phi ptr [ [[TMP5]], [[COND_LOAD]] ], [ [[P]], [[TMP0]] ]
+; EXPAND-NEXT:    [[TMP6:%.*]] = and i2 [[SCALAR_MASK]], -2
+; EXPAND-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
+; EXPAND-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
+; EXPAND:       cond.load1:
+; EXPAND-NEXT:    [[TMP8:%.*]] = load ptr, ptr [[PTR_PHI_ELSE]], align 1
+; EXPAND-NEXT:    [[TMP9:%.*]] = insertelement <2 x ptr> [[RES_PHI_ELSE]], ptr [[TMP8]], i64 1
+; EXPAND-NEXT:    br label [[ELSE2]]
+; EXPAND:       else2:
+; EXPAND-NEXT:    [[RES_PHI_ELSE3:%.*]] = phi <2 x ptr> [ [[TMP9]], [[COND_LOAD1]] ], [ [[RES_PHI_ELSE]], [[ELSE]] ]
+; EXPAND-NEXT:    ret <2 x ptr> [[RES_PHI_ELSE3]]
+;
+; NATIVE-LABEL: @scalarize_v2ptr(
+; NATIVE-NEXT:    [[RET:%.*]] = call <2 x ptr> @llvm.masked.expandload.v2p0.p0(ptr [[P:%.*]], <2 x i1> [[MASK:%.*]], <2 x ptr> [[PASSTHRU:%.*]])
+; NATIVE-NEXT:    ret <2 x ptr> [[RET]]
+;
+  %ret = call <2 x ptr> @llvm.masked.expandload.v2p0.p0(ptr %p, <2 x i1> %mask, <2 x ptr> %passthru)
+  ret <2 x ptr> %ret
+}
+

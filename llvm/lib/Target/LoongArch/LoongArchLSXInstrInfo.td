@@ -90,6 +90,11 @@ def loongarch_vpermi : SDNode<"LoongArchISD::VPERMI", SDT_LoongArchV2RUimm>;
 
 def loongarch_vfrecipe: SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchVFRECIPE>;
 def loongarch_vfrsqrte: SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchVFRSQRTE>;
+def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
+
+// Vector floating-point maximum / minimum by magnitude
+def loongarch_vfmaxa: SDNode<"LoongArchISD::VFMAXA", SDTFPBinOp>;
+def loongarch_vfmina: SDNode<"LoongArchISD::VFMINA", SDTFPBinOp>;
 
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
@@ -2477,6 +2482,7 @@ defm : PatShiftVrUimm<loongarch_vsrli, "VSRLI">;
 
 // VSRLR[I]_{B/H/W/D}
 defm : PatVrVr<loongarch_vsrlr, "VSRLR">;
+defm : PatShiftVrVr<loongarch_vsrlr, "VSRLR">;
 defm : PatShiftVrSplatUimm<loongarch_vsrlr, "VSRLRI">;
 
 // VSRA[I]_{B/H/W/D}
@@ -2486,6 +2492,7 @@ defm : PatShiftVrSplatUimm<sra, "VSRAI">;
 
 // VSRAR[I]_{B/H/W/D}
 defm : PatVrVr<loongarch_vsrar, "VSRAR">;
+defm : PatShiftVrVr<loongarch_vsrar, "VSRAR">;
 defm : PatShiftVrSplatUimm<loongarch_vsrar, "VSRARI">;
 
 // VROTR[I]_{B/H/W/D}
@@ -2681,6 +2688,10 @@ defm : PatVrVrF<fdiv, "VFDIV">;
 defm : PatVrVrF<fmaxnum, "VFMAX">;
 defm : PatVrVrF<fminnum, "VFMIN">;
 
+// VFMAXA_{S/D}, VFMINA_{S/D}
+defm : PatVrVrF<loongarch_vfmaxa, "VFMAXA">;
+defm : PatVrVrF<loongarch_vfmina, "VFMINA">;
+
 // VFMADD_{S/D}
 def : Pat<(fma v4f32:$vj, v4f32:$vk, v4f32:$va),
           (VFMADD_S v4f32:$vj, v4f32:$vk, v4f32:$va)>;
@@ -2715,6 +2726,9 @@ def : Pat<(fma_nsz (fneg v2f64:$vj), v2f64:$vk, v2f64:$va),
 
 // VFSQRT_{S/D}
 defm : PatVrF<fsqrt, "VFSQRT">;
+
+// VFLOGB_{S/D}
+defm : PatVrF<loongarch_vflogb, "VFLOGB">;
 
 // VFRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v4f32:$vj),

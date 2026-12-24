@@ -796,6 +796,12 @@ Interpreter::PointerOffset(lldb::ValueObjectSP ptr, lldb::ValueObjectSP offset,
   if (ptr->GetCompilerType().IsPointerToVoid())
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "arithmetic on a pointer to void", location);
+  if (ptr->GetCompilerType().IsFunctionPointerType())
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr,
+        llvm::formatv("arithmetic on a pointer to the function type '{0}'",
+                      ptr->GetCompilerType().GetPointeeType().GetTypeName()),
+        location);
   if (ptr->GetValueAsUnsigned(0) == 0 && offset != 0)
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "arithmetic on a nullptr is undefined", location);
@@ -954,6 +960,13 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
     if (lhs_type.IsPointerToVoid() && rhs_type.IsPointerToVoid()) {
       return llvm::make_error<DILDiagnosticError>(
           m_expr, "arithmetic on pointers to void", location);
+    }
+    if (lhs_type.IsFunctionPointerType() && rhs_type.IsFunctionPointerType()) {
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr,
+          llvm::formatv("arithmetic on pointers to the function type '{0}'",
+                        lhs_type.GetPointeeType().GetTypeName()),
+          location);
     }
     // Compare canonical unqualified pointer types.
     CompilerType lhs_unqualified_type = lhs_type.GetCanonicalType();
@@ -1759,6 +1772,12 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
       return child_valobj_sp;
     }
 
+    if (base_type.IsFunctionPointerType())
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr,
+          llvm::formatv("subscript of pointer to function type '{0}'",
+                        base_type.GetPointeeType().GetTypeName()),
+          node.GetLocation());
     child_valobj_sp = base->GetSyntheticArrayMember(child_idx, true);
     if (!child_valobj_sp) {
       std::string err_msg = llvm::formatv(

@@ -4396,8 +4396,8 @@ HexagonTargetLowering::combineConcatOfScalarPreds(SDValue Op, unsigned BitBytes,
 
 SDValue HexagonTargetLowering::combineConcatVectorsBeforeLegal(
     SDValue Op, DAGCombinerInfo &DCI) const {
-  MVT ResTy = ty(Op);
-  MVT ElemTy = ResTy.getVectorElementType();
+  EVT ResTy = Op.getValueType();
+  EVT ElemTy = ResTy.getVectorElementType();
 
   if (ElemTy != MVT::i1) {
     return combineConcatOfShuffles(Op, DCI.DAG);

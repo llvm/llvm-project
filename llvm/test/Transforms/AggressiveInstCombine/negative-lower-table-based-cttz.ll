@@ -154,21 +154,7 @@ entry:
   ret i32 %0
 }
 
-;; A 32-bit table on an i64 where bit 32 may be set.
-
 @ctz_widened.table = internal unnamed_addr constant [32 x i32] [i32 0, i32 1, i32 28, i32 2, i32 29, i32 14, i32 24, i32 3, i32 30, i32 22, i32 20, i32 15, i32 25, i32 17, i32 4, i32 8, i32 31, i32 27, i32 13, i32 23, i32 21, i32 19, i32 16, i32 7, i32 26, i32 12, i32 18, i32 6, i32 11, i32 5, i32 10, i32 9], align 4
-
-define i32 @ctz_widened_33bits(i64 %y) {
-  %x = and i64 %y, 8589934591
-  %neg = sub nsw i64 0, %x
-  %lsb = and i64 %x, %neg
-  %mul = mul nuw nsw i64 %lsb, 125613361
-  %shr = lshr i64 %mul, 27
-  %idx = and i64 %shr, 31
-  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
-  %r = load i32, ptr %gep, align 4
-  ret i32 %r
-}
 
 ;; The high bits of x are known to be zero. No bit maps to index 0 with this
 ;; table, so table[0] (the result for x == 0) is not checked by the table walk.
@@ -218,15 +204,80 @@ define i32 @ctz_known_zero_bits_bit1_checked(i32 %y) {
   ret i32 %r
 }
 
-;; Bit 32 of x is known to be one, so bit 32 may still be the lowest set bit.
-define i32 @ctz_widened_known_one_bit32(i64 %y) {
-  %x = or i64 %y, 4294967296
-  %neg = sub i64 0, %x
-  %lsb = and i64 %x, %neg
-  %mul = mul i64 %lsb, 125613361
+;; An i32 index widened to i64 with the invalid table constant.
+define i32 @ctz1_widened_index(i64 %x) {
+; CHECK-LABEL: @ctz1_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 0, [[X:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[X]], [[SUB]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[AND]], 125613361
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[MUL]], 27
+; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[SHR]], 31
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr @ctz1.table, i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
   %shr = lshr i64 %mul, 27
   %idx = and i64 %shr, 31
-  %gep = getelementptr inbounds nuw [32 x i32], ptr @ctz_widened.table, i64 0, i64 %idx
-  %r = load i32, ptr %gep, align 4
-  ret i32 %r
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz1.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+;; Mask keeps product bit 32.
+define i32 @ctz2_widened_index_mask_too_wide(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_mask_too_wide(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 0, [[X:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[X]], [[SUB]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[AND]], 125613361
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[MUL]], 27
+; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[SHR]], 63
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 63
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+;; The mask drops an index bit.
+define i32 @ctz2_widened_index_mask_too_narrow(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_mask_too_narrow(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 0, [[X:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[X]], [[SUB]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[AND]], 125613361
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[MUL]], 27
+; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[SHR]], 15
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 15
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
 }

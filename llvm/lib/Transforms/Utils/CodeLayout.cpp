@@ -489,30 +489,48 @@ void ChainT::mergeEdges(ChainT *Other) {
   }
 }
 
+using NodeIter = std::vector<NodeT *>::const_iterator;
+static std::vector<NodeT *> EmptyList;
+
 /// A wrapper around three concatenated vectors (chains) of nodes; it is used
 /// to avoid extra instantiation of the vectors.
 struct MergedNodesT {
-  ArrayRef<NodeT *> A, B, C;
+  MergedNodesT(NodeIter Begin1, NodeIter End1,
+               NodeIter Begin2 = EmptyList.begin(),
+               NodeIter End2 = EmptyList.end(),
+               NodeIter Begin3 = EmptyList.begin(),
+               NodeIter End3 = EmptyList.end())
+      : Begin1(Begin1), End1(End1), Begin2(Begin2), End2(End2), Begin3(Begin3),
+        End3(End3) {}
 
   template <typename F> void forEach(const F &Func) const {
-    for (NodeT *E : A)
-      Func(E);
-    for (NodeT *E : B)
-      Func(E);
-    for (NodeT *E : C)
-      Func(E);
+    for (auto It = Begin1; It != End1; It++)
+      Func(*It);
+    for (auto It = Begin2; It != End2; It++)
+      Func(*It);
+    for (auto It = Begin3; It != End3; It++)
+      Func(*It);
   }
 
   std::vector<NodeT *> getNodes() const {
     std::vector<NodeT *> Result;
-    Result.reserve(A.size() + B.size() + C.size());
-    append_range(Result, A);
-    append_range(Result, B);
-    append_range(Result, C);
+    Result.reserve(std::distance(Begin1, End1) + std::distance(Begin2, End2) +
+                   std::distance(Begin3, End3));
+    Result.insert(Result.end(), Begin1, End1);
+    Result.insert(Result.end(), Begin2, End2);
+    Result.insert(Result.end(), Begin3, End3);
     return Result;
   }
 
-  const NodeT *getFirstNode() const { return A[0]; }
+  const NodeT *getFirstNode() const { return *Begin1; }
+
+private:
+  NodeIter Begin1;
+  NodeIter End1;
+  NodeIter Begin2;
+  NodeIter End2;
+  NodeIter Begin3;
+  NodeIter End3;
 };
 
 /// A wrapper around two concatenated vectors (chains) of jumps.
@@ -544,21 +562,25 @@ MergedNodesT mergeNodes(const std::vector<NodeT *> &X,
                         const std::vector<NodeT *> &Y, size_t MergeOffset,
                         MergeTypeT MergeType) {
   // Split the first chain, X, into X1 and X2.
-  ArrayRef<NodeT *> X1(&*X.begin(), MergeOffset);
-  ArrayRef<NodeT *> X2(&*X.begin() + MergeOffset, &*X.end());
+  NodeIter BeginX1 = X.begin();
+  NodeIter EndX1 = X.begin() + MergeOffset;
+  NodeIter BeginX2 = X.begin() + MergeOffset;
+  NodeIter EndX2 = X.end();
+  NodeIter BeginY = Y.begin();
+  NodeIter EndY = Y.end();
 
   // Construct a new chain from the three existing ones.
   switch (MergeType) {
   case MergeTypeT::X_Y:
-    return MergedNodesT{X, Y, {}};
+    return MergedNodesT(BeginX1, EndX2, BeginY, EndY);
   case MergeTypeT::Y_X:
-    return MergedNodesT{Y, X, {}};
+    return MergedNodesT(BeginY, EndY, BeginX1, EndX2);
   case MergeTypeT::X1_Y_X2:
-    return MergedNodesT{X1, Y, X2};
+    return MergedNodesT(BeginX1, EndX1, BeginY, EndY, BeginX2, EndX2);
   case MergeTypeT::Y_X2_X1:
-    return MergedNodesT{Y, X2, X1};
+    return MergedNodesT(BeginY, EndY, BeginX2, EndX2, BeginX1, EndX1);
   case MergeTypeT::X2_X1_Y:
-    return MergedNodesT{X2, X1, Y};
+    return MergedNodesT(BeginX2, EndX2, BeginX1, EndX1, BeginY, EndY);
   }
   llvm_unreachable("unexpected chain merge type");
 }
@@ -941,7 +963,7 @@ private:
     // Update cached ext-tsp score for the new chain.
     ChainEdge *SelfEdge = Into->getEdge(Into);
     if (SelfEdge != nullptr) {
-      MergedNodes = MergedNodesT{Into->Nodes, {}, {}};
+      MergedNodes = MergedNodesT(Into->Nodes.begin(), Into->Nodes.end());
       MergedJumpsT MergedJumps(&SelfEdge->jumps());
       Into->Score = extTSPScore(MergedNodes, MergedJumps);
     }

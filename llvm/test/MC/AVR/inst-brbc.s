@@ -10,9 +10,9 @@ foo:
   .short 0xf74c
   .short 0xf4c7
 
-; CHECK: brvc .Ltmp0+8+2   ; encoding: [0bAAAAA011,0b111101AA]
+; CHECK: brvc .Ltmp0+8   ; encoding: [0bAAAAA011,0b111101AA]
 ;
-; CHECK: brcc .Ltmp1-16+2  ; encoding: [0bAAAAA000,0b111101AA]
+; CHECK: brcc .Ltmp1-16  ; encoding: [0bAAAAA000,0b111101AA]
 
 ; INST-LABEL: <foo>:
 ; INST-NEXT: fb f7   brvc .-2

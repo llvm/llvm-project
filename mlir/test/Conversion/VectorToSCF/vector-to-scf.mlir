@@ -989,22 +989,31 @@ vector.transfer_write %cst, %m[%c0, %c0] : vector<2x3xf32>, memref<2x3xf32>
 // -----
 
 //-----------------------------------------------------------------------------
-// Negative tests: a transfer op inside `vector.mask` is left alone, since the
-// mask region can only hold that one op. The mask has to be lowered first.
+// Transfer ops inside `vector.mask`. The mask is unpacked like the mask
+// operand and each (N-1)-D transfer op is put in a `vector.mask` with its
+// slice of the mask. The FULL-UNROLL and TARGET-RANK-ZERO RUN lines leave
+// them alone.
 //-----------------------------------------------------------------------------
 
-// [Pattern: PrepareTransferReadConversion, UnrollTransferReadConversion]
+// [Pattern: PrepareTransferReadConversion, TransferOpConversion,
+//           UnrollTransferReadConversion]
 
-// CHECK-LABEL: @negative_masked_transfer_read
-// CHECK:       vector.mask %{{.*}} { vector.transfer_read
-// CHECK-NOT:   scf.for
-// FULL-UNROLL-LABEL: @negative_masked_transfer_read
+// CHECK-LABEL: @masked_transfer_read
+// CHECK-SAME:    %[[MEM:.*]]: memref<?x?xf32>, %[[MASK:.*]]: vector<4x8xi1>
+// CHECK:         %[[MASK_BUF:.*]] = memref.alloca() : memref<vector<4x8xi1>>
+// CHECK:         memref.store %[[MASK]], %[[MASK_BUF]][] : memref<vector<4x8xi1>>
+// CHECK:         %[[MASK_CAST:.*]] = vector.type_cast %[[MASK_BUF]] : memref<vector<4x8xi1>> to memref<4xvector<8xi1>>
+// CHECK:         scf.for %[[I:.*]] = {{.*}} {
+// CHECK:           scf.if {{.*}} {
+// CHECK:             %[[MASK_ROW:.*]] = memref.load %[[MASK_CAST]][%[[I]]] : memref<4xvector<8xi1>>
+// CHECK:             vector.mask %[[MASK_ROW]] { vector.transfer_read %[[MEM]][%[[I]], %{{.*}}], %{{.*}} : memref<?x?xf32>, vector<8xf32> } : vector<8xi1> -> vector<8xf32>
+// FULL-UNROLL-LABEL: @masked_transfer_read
 // FULL-UNROLL:       vector.mask %{{.*}} { vector.transfer_read
 // FULL-UNROLL-NOT:   vector.extract
-// TARGET-RANK-ZERO-LABEL: @negative_masked_transfer_read
+// TARGET-RANK-ZERO-LABEL: @masked_transfer_read
 // TARGET-RANK-ZERO:       vector.mask %{{.*}} { vector.transfer_read
 // TARGET-RANK-ZERO-NOT:   vector.extract
-func.func @negative_masked_transfer_read(%mem: memref<?x?xf32>, %mask: vector<4x8xi1>) -> vector<4x8xf32> {
+func.func @masked_transfer_read(%mem: memref<?x?xf32>, %mask: vector<4x8xi1>) -> vector<4x8xf32> {
   %c0 = arith.constant 0 : index
   %pad = arith.constant 0.0 : f32
   %0 = vector.mask %mask { vector.transfer_read %mem[%c0, %c0], %pad : memref<?x?xf32>, vector<4x8xf32> } : vector<4x8xi1> -> vector<4x8xf32>
@@ -1013,18 +1022,26 @@ func.func @negative_masked_transfer_read(%mem: memref<?x?xf32>, %mask: vector<4x
 
 // -----
 
-// [Pattern: PrepareTransferWriteConversion, UnrollTransferWriteConversion]
+// [Pattern: PrepareTransferWriteConversion, TransferOpConversion,
+//           UnrollTransferWriteConversion]
 
-// CHECK-LABEL: @negative_masked_transfer_write
-// CHECK:       vector.mask %{{.*}} { vector.transfer_write
-// CHECK-NOT:   scf.for
-// FULL-UNROLL-LABEL: @negative_masked_transfer_write
+// CHECK-LABEL: @masked_transfer_write
+// CHECK-SAME:    %[[VEC:.*]]: vector<4x8xf32>, %[[MEM:.*]]: memref<?x?xf32>, %[[MASK:.*]]: vector<4x8xi1>
+// CHECK:         %[[MASK_BUF:.*]] = memref.alloca() : memref<vector<4x8xi1>>
+// CHECK:         memref.store %[[MASK]], %[[MASK_BUF]][] : memref<vector<4x8xi1>>
+// CHECK:         %[[MASK_CAST:.*]] = vector.type_cast %[[MASK_BUF]] : memref<vector<4x8xi1>> to memref<4xvector<8xi1>>
+// CHECK:         scf.for %[[I:.*]] = {{.*}} {
+// CHECK:           scf.if {{.*}} {
+// CHECK:             %[[ROW:.*]] = memref.load %{{.*}}[%[[I]]] : memref<4xvector<8xf32>>
+// CHECK:             %[[MASK_ROW:.*]] = memref.load %[[MASK_CAST]][%[[I]]] : memref<4xvector<8xi1>>
+// CHECK:             vector.mask %[[MASK_ROW]] { vector.transfer_write %[[ROW]], %[[MEM]][%[[I]], %{{.*}}] : vector<8xf32>, memref<?x?xf32> } : vector<8xi1>
+// FULL-UNROLL-LABEL: @masked_transfer_write
 // FULL-UNROLL:       vector.mask %{{.*}} { vector.transfer_write
 // FULL-UNROLL-NOT:   vector.extract
-// TARGET-RANK-ZERO-LABEL: @negative_masked_transfer_write
+// TARGET-RANK-ZERO-LABEL: @masked_transfer_write
 // TARGET-RANK-ZERO:       vector.mask %{{.*}} { vector.transfer_write
 // TARGET-RANK-ZERO-NOT:   vector.extract
-func.func @negative_masked_transfer_write(%vec: vector<4x8xf32>, %mem: memref<?x?xf32>, %mask: vector<4x8xi1>) {
+func.func @masked_transfer_write(%vec: vector<4x8xf32>, %mem: memref<?x?xf32>, %mask: vector<4x8xi1>) {
   %c0 = arith.constant 0 : index
   vector.mask %mask { vector.transfer_write %vec, %mem[%c0, %c0] : vector<4x8xf32>, memref<?x?xf32> } : vector<4x8xi1>
   return
@@ -1037,20 +1054,65 @@ func.func @negative_masked_transfer_write(%vec: vector<4x8xf32>, %mem: memref<?x
 // TransferOp1dConversion rather than the patterns above (TARGET-RANK-ZERO
 // unrolls it first).
 
-// CHECK-LABEL: @negative_masked_transfer_read_1d_strided
-// CHECK:       vector.mask %{{.*}} { vector.transfer_read
-// CHECK-NOT:   scf.for
-// FULL-UNROLL-LABEL: @negative_masked_transfer_read_1d_strided
+// CHECK-LABEL: @masked_transfer_read_1d_strided
+// CHECK-SAME:    %[[MEM:.*]]: memref<?x?xf32>, %[[MASK:.*]]: vector<8xi1>
+// CHECK:         scf.for %[[I:.*]] = {{.*}} iter_args(%[[ACC:.*]] = %{{.*}}) -> (vector<8xf32>) {
+// CHECK:           %[[MASK_I:.*]] = vector.extract %[[MASK]][%[[I]]] : i1 from vector<8xi1>
+// CHECK:           %[[COND:.*]] = arith.andi %{{.*}}, %[[MASK_I]] : i1
+// CHECK:           scf.if %[[COND]] -> (vector<8xf32>) {
+// CHECK:             %[[VAL:.*]] = memref.load %[[MEM]][%[[I]], %{{.*}}] : memref<?x?xf32>
+// CHECK:             vector.insert %[[VAL]], %[[ACC]] [%[[I]]] : f32 into vector<8xf32>
+// CHECK-NOT:     vector.mask
+// FULL-UNROLL-LABEL: @masked_transfer_read_1d_strided
 // FULL-UNROLL:       vector.mask %{{.*}} { vector.transfer_read
 // FULL-UNROLL-NOT:   scf.for
-// TARGET-RANK-ZERO-LABEL: @negative_masked_transfer_read_1d_strided
+// TARGET-RANK-ZERO-LABEL: @masked_transfer_read_1d_strided
 // TARGET-RANK-ZERO:       vector.mask %{{.*}} { vector.transfer_read
 // TARGET-RANK-ZERO-NOT:   scf.for
-func.func @negative_masked_transfer_read_1d_strided(%mem: memref<?x?xf32>, %mask: vector<8xi1>) -> vector<8xf32> {
+func.func @masked_transfer_read_1d_strided(%mem: memref<?x?xf32>, %mask: vector<8xi1>) -> vector<8xf32> {
   %c0 = arith.constant 0 : index
   %pad = arith.constant 0.0 : f32
   %0 = vector.mask %mask { vector.transfer_read %mem[%c0, %c0], %pad {permutation_map = affine_map<(d0, d1) -> (d0)>} : memref<?x?xf32>, vector<8xf32> } : vector<8xi1> -> vector<8xf32>
   return %0 : vector<8xf32>
+}
+
+// -----
+
+// [Pattern: PrepareTransferReadConversion, TransferOpConversion]
+// The mask has no dim for the broadcast dim, so each row of the result is
+// read under the matching bit of the mask.
+
+// CHECK-LABEL: @masked_transfer_read_bcast
+// CHECK-SAME:    %[[MEM:.*]]: memref<?x?xf32>, %[[MASK:.*]]: vector<4xi1>
+// CHECK:         %[[MASK_BUF:.*]] = memref.alloca() : memref<vector<4xi1>>
+// CHECK:         memref.store %[[MASK]], %[[MASK_BUF]][] : memref<vector<4xi1>>
+// CHECK:         %[[MASK_LOAD:.*]] = memref.load %[[MASK_BUF]][] : memref<vector<4xi1>>
+// CHECK:         scf.for %[[I:.*]] = {{.*}} {
+// CHECK:           %[[MASK_I:.*]] = vector.extract %[[MASK_LOAD]][%[[I]]] : i1 from vector<4xi1>
+// CHECK:           %[[COND:.*]] = arith.andi %{{.*}}, %[[MASK_I]] : i1
+// CHECK:           scf.if %[[COND]] {
+// CHECK-NOT:     vector.mask
+func.func @masked_transfer_read_bcast(%mem: memref<?x?xf32>, %mask: vector<4xi1>) -> vector<4x8xf32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f32
+  %0 = vector.mask %mask { vector.transfer_read %mem[%c0, %c0], %pad {permutation_map = affine_map<(d0, d1) -> (d0, 0)>} : memref<?x?xf32>, vector<4x8xf32> } : vector<4xi1> -> vector<4x8xf32>
+  return %0 : vector<4x8xf32>
+}
+
+// -----
+
+// [Pattern: PrepareTransferReadConversion, TransferOp1dConversion]
+// The lowering fills the masked-off lanes with the padding, so a passthru is
+// not supported.
+
+// CHECK-LABEL: @negative_masked_transfer_read_passthru
+// CHECK:       vector.mask %{{.*}}, %{{.*}} { vector.transfer_read
+// CHECK-NOT:   scf.for
+func.func @negative_masked_transfer_read_passthru(%mem: memref<?x?xf32>, %mask: vector<4x8xi1>, %passthru: vector<4x8xf32>) -> vector<4x8xf32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f32
+  %0 = vector.mask %mask, %passthru { vector.transfer_read %mem[%c0, %c0], %pad : memref<?x?xf32>, vector<4x8xf32> } : vector<4x8xi1> -> vector<4x8xf32>
+  return %0 : vector<4x8xf32>
 }
 
 // -----
