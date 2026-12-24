@@ -1,5 +1,6 @@
-; FIXME: AuxData matches OpTypeFloat by bit width only, so the half constant
-; (15872) is wrongly typed as bfloat (OpTypeFloat 16 0) instead of half
+; FIXME: AuxData matches OpTypeFloat by bit width only and takes the first
+; match in the module. bfloat (OpTypeFloat 16 0) is declared first here, so
+; the half constant (15872) is wrongly typed as bfloat instead of half
 ; (OpTypeFloat 16).
 
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - \

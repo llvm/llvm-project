@@ -1,7 +1,6 @@
-; Test documenting that AuxData emits capability-gated scalar types
-; (half, double, i64) without declaring the corresponding capabilities
-; (Float16, Float64, Int64) when the module's code does not use those types.
-;
+; FIXME: AuxData emits capability-gated scalar types (half, double, i64)
+; without declaring the corresponding capabilities (Float16, Float64, Int64)
+; when the module's code does not use those types.
 
 ; RUN: llc -O0 -mtriple=spirv64-amd-amdhsa %s -o - \
 ; RUN:   | FileCheck %s --implicit-check-not='OpCapability Float16' \
