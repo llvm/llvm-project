@@ -59,6 +59,7 @@ define void @interleaved_global_and_dma(ptr addrspace(1) %foo, ptr addrspace(3) 
 ; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    global_load_dword v[3:4], off lds
 ; SDAG-NEXT:    ; asyncmark(stages=all)
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    global_load_dword v0, v[0:1], off
 ; SDAG-NEXT:    ; wave barrier
 ; SDAG-NEXT:    s_nop 0
@@ -92,6 +93,7 @@ define void @interleaved_global_and_dma(ptr addrspace(1) %foo, ptr addrspace(3) 
 ; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    global_load_dword v[3:4], off lds
 ; GISEL-NEXT:    ; asyncmark(stages=all)
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    global_load_dword v0, v[0:1], off
 ; GISEL-NEXT:    ; wave barrier
 ; GISEL-NEXT:    s_nop 0
@@ -161,11 +163,14 @@ define void @interleaved_buffer_and_dma(ptr addrspace(8) inreg %buf, ptr addrspa
 ; SDAG-NEXT:    ; wave barrier
 ; SDAG-NEXT:    buffer_load_dword v8, s[16:19], 0 offen lds
 ; SDAG-NEXT:    ; asyncmark(stages=all)
+; SDAG-NEXT:    s_waitcnt vmcnt(1)
+; SDAG-NEXT:    v_add_u32_e32 v6, v7, v6
 ; SDAG-NEXT:    global_load_dword v0, v[0:1], off
 ; SDAG-NEXT:    v_mov_b32_e32 v1, 0x58
 ; SDAG-NEXT:    ; wave barrier
 ; SDAG-NEXT:    buffer_load_dword v1, s[16:19], 0 offen lds
 ; SDAG-NEXT:    ; wave barrier
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    global_load_dword v1, v[2:3], off
 ; SDAG-NEXT:    v_mov_b32_e32 v2, s20
 ; SDAG-NEXT:    ; asyncmark(stages=all)
@@ -175,7 +180,6 @@ define void @interleaved_buffer_and_dma(ptr addrspace(8) inreg %buf, ptr addrspa
 ; SDAG-NEXT:    ; wait_asyncmark(0, stages=all)
 ; SDAG-NEXT:    s_waitcnt vmcnt(1)
 ; SDAG-NEXT:    ds_read_b32 v2, v2
-; SDAG-NEXT:    v_add_u32_e32 v6, v7, v6
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(1)
 ; SDAG-NEXT:    v_add3_u32 v0, v6, v3, v0
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
@@ -194,11 +198,14 @@ define void @interleaved_buffer_and_dma(ptr addrspace(8) inreg %buf, ptr addrspa
 ; GISEL-NEXT:    ; wave barrier
 ; GISEL-NEXT:    buffer_load_dword v8, s[16:19], 0 offen lds
 ; GISEL-NEXT:    ; asyncmark(stages=all)
+; GISEL-NEXT:    s_waitcnt vmcnt(1)
+; GISEL-NEXT:    v_add_u32_e32 v6, v7, v6
 ; GISEL-NEXT:    global_load_dword v0, v[0:1], off
 ; GISEL-NEXT:    v_mov_b32_e32 v1, 0x58
 ; GISEL-NEXT:    ; wave barrier
 ; GISEL-NEXT:    buffer_load_dword v1, s[16:19], 0 offen lds
 ; GISEL-NEXT:    ; wave barrier
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    global_load_dword v1, v[2:3], off
 ; GISEL-NEXT:    v_mov_b32_e32 v2, s20
 ; GISEL-NEXT:    ; asyncmark(stages=all)
@@ -208,7 +215,6 @@ define void @interleaved_buffer_and_dma(ptr addrspace(8) inreg %buf, ptr addrspa
 ; GISEL-NEXT:    ; wait_asyncmark(0, stages=all)
 ; GISEL-NEXT:    s_waitcnt vmcnt(1)
 ; GISEL-NEXT:    ds_read_b32 v2, v2
-; GISEL-NEXT:    v_add_u32_e32 v6, v7, v6
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(1)
 ; GISEL-NEXT:    v_add3_u32 v0, v6, v3, v0
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
@@ -270,6 +276,7 @@ define void @fence_with_asyncmark(ptr addrspace(8) inreg %buf, ptr addrspace(1) 
 ; SDAG-NEXT:    ; wave barrier
 ; SDAG-NEXT:    buffer_load_dword v1, s[16:19], 0 offen lds
 ; SDAG-NEXT:    ; wave barrier
+; SDAG-NEXT:    v_add_u32_e32 v6, v7, v6
 ; SDAG-NEXT:    global_load_dword v1, v[2:3], off
 ; SDAG-NEXT:    v_mov_b32_e32 v2, s20
 ; SDAG-NEXT:    ; asyncmark(stages=all)
@@ -278,7 +285,6 @@ define void @fence_with_asyncmark(ptr addrspace(8) inreg %buf, ptr addrspace(1) 
 ; SDAG-NEXT:    ; wait_asyncmark(0, stages=all)
 ; SDAG-NEXT:    s_waitcnt vmcnt(1)
 ; SDAG-NEXT:    ds_read_b32 v2, v2
-; SDAG-NEXT:    v_add_u32_e32 v6, v7, v6
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(1)
 ; SDAG-NEXT:    v_add3_u32 v0, v6, v3, v0
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
@@ -303,6 +309,7 @@ define void @fence_with_asyncmark(ptr addrspace(8) inreg %buf, ptr addrspace(1) 
 ; GISEL-NEXT:    ; wave barrier
 ; GISEL-NEXT:    buffer_load_dword v1, s[16:19], 0 offen lds
 ; GISEL-NEXT:    ; wave barrier
+; GISEL-NEXT:    v_add_u32_e32 v6, v7, v6
 ; GISEL-NEXT:    global_load_dword v1, v[2:3], off
 ; GISEL-NEXT:    v_mov_b32_e32 v2, s20
 ; GISEL-NEXT:    ; asyncmark(stages=all)
@@ -311,7 +318,6 @@ define void @fence_with_asyncmark(ptr addrspace(8) inreg %buf, ptr addrspace(1) 
 ; GISEL-NEXT:    ; wait_asyncmark(0, stages=all)
 ; GISEL-NEXT:    s_waitcnt vmcnt(1)
 ; GISEL-NEXT:    ds_read_b32 v2, v2
-; GISEL-NEXT:    v_add_u32_e32 v6, v7, v6
 ; GISEL-NEXT:    s_waitcnt lgkmcnt(1)
 ; GISEL-NEXT:    v_add3_u32 v0, v6, v3, v0
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)

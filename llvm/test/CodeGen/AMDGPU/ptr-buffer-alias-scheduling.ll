@@ -116,14 +116,17 @@ define amdgpu_kernel void @buffers_might_alias(ptr addrspace(8) %a, ptr addrspac
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_mul_f32_e32 v0, v0, v0
 ; SDAG-NEXT:    buffer_store_dword v0, off, s[12:15], 0
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:4
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_mul_f32_e32 v0, v0, v0
 ; SDAG-NEXT:    buffer_store_dword v0, off, s[12:15], 0 offset:4
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:8
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_mul_f32_e32 v0, v0, v0
 ; SDAG-NEXT:    buffer_store_dword v0, off, s[12:15], 0 offset:8
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:12
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_mul_f32_e32 v0, v0, v0
@@ -138,14 +141,17 @@ define amdgpu_kernel void @buffers_might_alias(ptr addrspace(8) %a, ptr addrspac
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v0
 ; GISEL-NEXT:    buffer_store_dword v0, off, s[12:15], 0
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:4
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v0
 ; GISEL-NEXT:    buffer_store_dword v0, off, s[12:15], 0 offset:4
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:8
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v0
 ; GISEL-NEXT:    buffer_store_dword v0, off, s[12:15], 0 offset:8
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    buffer_load_dword v0, off, s[8:11], 0 offset:12
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    v_mul_f32_e32 v0, v0, v0
