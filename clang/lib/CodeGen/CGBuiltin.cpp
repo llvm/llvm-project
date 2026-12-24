@@ -28,6 +28,7 @@
 #include "clang/AST/StmtVisitor.h"
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/CodeGenUtils/ExprUtils.h"
 #include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/IR/InlineAsm.h"
@@ -4284,33 +4285,21 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
                                              /*EmittedE=*/nullptr, IsDynamic));
   }
   case Builtin::BI__builtin_counted_by_ref: {
-    // Default to returning '(void *) 0'.
-    llvm::Value *Result = llvm::ConstantPointerNull::get(
-        llvm::PointerType::getUnqual(getLLVMContext()));
+    if (const MemberExpr *ME =
+            CodeGenUtils::getCountedByRefMember(E->getArg(0))) {
+      const auto *MemberDecl = cast<FieldDecl>(ME->getMemberDecl());
+      const FieldDecl *CountFD = MemberDecl->findCountedByField();
+      if (!CountFD)
+        llvm::report_fatal_error("Cannot find the counted_by 'count' field");
 
-    const Expr *Arg = E->getArg(0)->IgnoreParenImpCasts();
-
-    if (auto *UO = dyn_cast<UnaryOperator>(Arg);
-        UO && UO->getOpcode() == UO_AddrOf) {
-      Arg = UO->getSubExpr()->IgnoreParenImpCasts();
-
-      if (auto *ASE = dyn_cast<ArraySubscriptExpr>(Arg))
-        Arg = ASE->getBase()->IgnoreParenImpCasts();
+      if (llvm::Value *CountAddr =
+              GetCountedByFieldExprGEP(ME, MemberDecl, CountFD))
+        return RValue::get(CountAddr);
+      CGM.ErrorUnsupported(ME, "__builtin_counted_by_ref base expression");
     }
 
-    if (const MemberExpr *ME = dyn_cast_if_present<MemberExpr>(Arg)) {
-      if (auto *CATy =
-              ME->getMemberDecl()->getType()->getAs<CountAttributedType>();
-          CATy && CATy->getKind() == CountAttributedType::CountedBy) {
-        const auto *MemberDecl = cast<FieldDecl>(ME->getMemberDecl());
-        if (const FieldDecl *CountFD = MemberDecl->findCountedByField())
-          Result = GetCountedByFieldExprGEP(Arg, MemberDecl, CountFD);
-        else
-          llvm::report_fatal_error("Cannot find the counted_by 'count' field");
-      }
-    }
-
-    return RValue::get(Result);
+    return RValue::get(llvm::ConstantPointerNull::get(
+        llvm::PointerType::getUnqual(getLLVMContext())));
   }
   case Builtin::BI__builtin_prefetch: {
     Value *Locality, *RW, *Address = EmitScalarExpr(E->getArg(0));

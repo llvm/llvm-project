@@ -26,6 +26,7 @@
 #include "clang/Basic/OperatorKinds.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "clang/CodeGenUtils/ExprUtils.h"
 #include "clang/CodeGenUtils/FunctionUtils.h"
 #include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/ADT/STLExtras.h"
@@ -1895,6 +1896,22 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
     bool isDynamic = builtinID == Builtin::BI__builtin_dynamic_object_size;
     return RValue::get(emitBuiltinObjectSize(e->getArg(0), type, resType,
                                              /*EmittedE=*/nullptr, isDynamic));
+  }
+  case Builtin::BI__builtin_counted_by_ref: {
+    if (const MemberExpr *me =
+            CodeGenUtils::getCountedByRefMember(e->getArg(0))) {
+      const auto *memberDecl = cast<FieldDecl>(me->getMemberDecl());
+      const FieldDecl *countFD = memberDecl->findCountedByField();
+      if (!countFD)
+        llvm::report_fatal_error("Cannot find the counted_by 'count' field");
+
+      Address countAddr = emitAddrOfCountedByField(me, countFD);
+      if (countAddr.isValid())
+        return RValue::get(countAddr.getPointer());
+    }
+
+    return RValue::get(builder.getNullPtr(convertType(e->getType()),
+                                          getLoc(e->getSourceRange())));
   }
 
   case Builtin::BI__builtin_prefetch: {
