@@ -4605,6 +4605,9 @@ Value *CodeGenFunction::EmitAArch64BuiltinExpr(unsigned BuiltinID,
   if (BuiltinID == Builtin::BI__builtin_cpu_supports)
     return EmitAArch64CpuSupports(E);
 
+  if (BuiltinID == Builtin::BI__builtin_cpu_init)
+    return EmitAArch64CpuInit();
+
   unsigned HintID = static_cast<unsigned>(-1);
   switch (BuiltinID) {
   default: break;
@@ -7465,6 +7468,8 @@ Value *CodeGenFunction::EmitAArch64CpuSupports(const CallExpr *E) {
     if (Feature != "default")
       Features.push_back(Feature);
   }
+  if (!Features.empty() && getTarget().getTriple().isOSDarwin())
+    EmitAArch64CpuInit();
   return EmitAArch64CpuSupports(Features);
 }
 

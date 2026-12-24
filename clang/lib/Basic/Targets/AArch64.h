@@ -209,6 +209,7 @@ public:
   ParsedTargetAttr parseTargetAttr(StringRef Str) const override;
   bool supportsTargetAttributeTune() const override { return true; }
   bool supportsCpuSupports() const override { return true; }
+  bool supportsCpuInit() const override { return getTriple().isOSDarwin(); }
   bool checkArithmeticFenceSupported() const override { return true; }
 
   bool hasBFloat16Type() const override;
