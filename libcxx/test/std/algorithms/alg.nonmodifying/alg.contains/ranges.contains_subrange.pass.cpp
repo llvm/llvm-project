@@ -9,7 +9,8 @@
 // <algorithm>
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17, c++20
-// ADDITIONAL_COMPILE_FLAGS(has-fconstexpr-steps): -fconstexpr-steps=2000000
+// ADDITIONAL_COMPILE_FLAGS(has-fconstexpr-steps): -fconstexpr-steps=20000000
+// ADDITIONAL_COMPILE_FLAGS(has-fconstexpr-ops-limit): -fconstexpr-ops-limit=80000000
 
 // template<forward_iterator I1, sentinel_for<I1> S1,
 //          forward_iterator I2, sentinel_for<I2> S2, class Proj = identity>
@@ -27,6 +28,9 @@
 #include <array>
 #include <cassert>
 #include <concepts>
+#include <functional>
+#include <iterator>
+#include <list>
 #include <ranges>
 #include <utility>
 
@@ -299,6 +303,100 @@ constexpr void test_iterators() {
       assert(ret);
     }
   }
+
+  auto check = [](auto&& a, auto&& p, bool expected, auto&&... args) {
+    auto whole    = std::ranges::subrange(Iter1(std::data(a)), Sent1(Iter1(std::data(a) + std::size(a))));
+    auto subrange = std::ranges::subrange(Iter2(std::data(p)), Sent2(Iter2(std::data(p) + std::size(p))));
+    assert(std::ranges::contains_subrange(whole.begin(), whole.end(), subrange.begin(), subrange.end(), args...) ==
+           expected);
+    assert(std::ranges::contains_subrange(whole, subrange, args...) == expected);
+  };
+
+  { // subrange consists of a single element
+    int a[] = {1, 2, 3, 4, 5};
+    check(a, std::array{1}, true);
+    check(a, std::array{3}, true);
+    check(a, std::array{5}, true);
+    check(a, std::array{6}, false);
+    check(a, std::array{0}, false);
+    // with a predicate
+    check(a, std::array{-3}, true, [](int l, int r) { return l == -r; });
+    check(a, std::array{3}, false, [](int l, int r) { return l == -r; });
+    // with projections
+    check(a, std::array{30}, true, std::ranges::equal_to{}, [](int i) { return i * 10; });
+    check(a, std::array{-4}, true, std::ranges::equal_to{}, std::identity{}, [](int i) { return -i; });
+    check(a, std::array{4}, false, std::ranges::equal_to{}, std::identity{}, [](int i) { return -i; });
+  }
+
+  { // both ranges have the same length
+    int a[] = {1, 2, 3, 4, 5};
+    check(a, std::array{1, 2, 3, 4, 5}, true);
+    check(a, std::array{1, 2, 3, 4, 6}, false);
+    check(a, std::array{0, 2, 3, 4, 5}, false);
+    check(a, std::array{-1, -2, -3, -4, -5}, true, [](int l, int r) { return l == -r; });
+    check(a, std::array{2, 3, 4, 5, 6}, true, std::ranges::equal_to{}, [](int i) { return i + 1; });
+  }
+
+  { // the match is at the very end of the range
+    int a[] = {1, 2, 3, 4, 5};
+    check(a, std::array{4, 5}, true);
+    check(a, std::array{3, 4, 5}, true);
+    check(a, std::array{5, 6}, false);
+    check(a, std::array{4, 5, 6}, false);
+    check(a, std::array{2, 3, 4, 5}, true);
+    check(a, std::array{2, 3, 4, 5, 6}, false);
+  }
+
+  { // partial matches overlap with the actual match
+    int a[] = {1, 1, 1, 2, 1, 1, 2, 3};
+    check(a, std::array{1, 1, 2}, true);
+    check(a, std::array{1, 1, 1, 2}, true);
+    check(a, std::array{1, 2, 3}, true);
+    check(a, std::array{1, 1, 2, 3}, true);
+    check(a, std::array{1, 1, 1, 1}, false);
+    check(a, std::array{2, 1, 1, 2, 3}, true);
+    check(a, std::array{2, 1, 1, 2, 4}, false);
+  }
+}
+
+// Make sure that the needle isn't converted to the haystack's value type before comparing.
+constexpr void test_mixed_types() {
+  {
+    char a[] = {'a', 'b', 'c'};
+    assert(std::ranges::contains_subrange(a, std::array{int('b')}));
+    assert(!std::ranges::contains_subrange(a, std::array{int('b') + 256}));
+    assert(std::ranges::contains_subrange(a, std::array{int('b'), int('c')}));
+    assert(!std::ranges::contains_subrange(a, std::array{int('b'), int('c') + 256}));
+    assert(!std::ranges::contains_subrange(a, std::array{int('a') + 256, int('b'), int('c')}));
+  }
+  {
+    unsigned char a[] = {1, 255, 2};
+    assert(!std::ranges::contains_subrange(a, std::array{-1}));
+    assert(std::ranges::contains_subrange(a, std::array{255}));
+    assert(!std::ranges::contains_subrange(a, std::array{-1, 2}));
+    assert(std::ranges::contains_subrange(a, std::array{255, 2}));
+  }
+  {
+    long long a[] = {1, 1LL << 40, 2};
+    assert(std::ranges::contains_subrange(a, std::array{1LL << 40}));
+    assert(!std::ranges::contains_subrange(a, std::array{0}));
+    assert(std::ranges::contains_subrange(a, std::array{1, 2}, [](long long l, int r) { return l % 2 == r % 2; }));
+  }
+}
+
+// Sized ranges without a sized sentinel.
+void test_sized_ranges() {
+  std::list<int> a = {1, 2, 3, 4, 5};
+  assert(std::ranges::contains_subrange(a, std::list<int>{1, 2, 3, 4, 5}));
+  assert(!std::ranges::contains_subrange(a, std::list<int>{1, 2, 3, 4, 6}));
+  assert(!std::ranges::contains_subrange(a, std::list<int>{1, 2, 3, 4, 5, 6}));
+  assert(std::ranges::contains_subrange(a, std::list<int>{4, 5}));
+  assert(!std::ranges::contains_subrange(a, std::list<int>{5, 6}));
+  assert(std::ranges::contains_subrange(a, std::list<int>{3}));
+  assert(!std::ranges::contains_subrange(a, std::list<int>{6}));
+  assert(std::ranges::contains_subrange(a, std::list<int>{}));
+  assert(std::ranges::contains_subrange(std::list<int>{}, std::list<int>{}));
+  assert(!std::ranges::contains_subrange(std::list<int>{}, std::list<int>{1}));
 }
 
 constexpr bool test() {
@@ -315,12 +413,15 @@ constexpr bool test() {
       std::views::iota(0, 5), std::views::iota(0, 5) | std::views::filter([](int) { return true; })));
   assert(!std::ranges::contains_subrange(std::views::iota(0ULL, 42ULL), std::views::iota(0ULL, 1ULL << 32)));
 
+  test_mixed_types();
+
   return true;
 }
 
 int main(int, char**) {
   test();
   static_assert(test());
+  test_sized_ranges();
 
   return 0;
 }
