@@ -54,6 +54,14 @@ public:
   FPImmAction getFPImmAction(const APFloat &Imm, EVT VT,
                              bool ForCodeSize) const override;
 
+  /// Loads from XtensaISD::PCREL_WRAPPER read an L32R literal. They must
+  /// never be narrowed: a narrowed load would leave a bare PCREL_WRAPPER
+  /// as an address operand, which has no correct selection
+  /// (espressif/llvm-project#139).
+  bool shouldReduceLoadWidth(
+      SDNode *Load, ISD::LoadExtType ExtTy, EVT NewVT,
+      std::optional<unsigned> ByteOffset = std::nullopt) const override;
+
   std::pair<unsigned, const TargetRegisterClass *>
   getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
                                StringRef Constraint, MVT VT) const override;
