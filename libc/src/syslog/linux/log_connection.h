@@ -16,6 +16,7 @@
 
 #include "hdr/syslog_macros.h"
 #include "src/__support/CPP/string_view.h"
+#include "src/__support/error_or.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 
@@ -31,15 +32,16 @@ class LogConnection {
 public:
   LIBC_INLINE constexpr LogConnection() = default;
 
-  bool connect();
+  // Returns the socket, which is opened if it was not open.
+  ErrorOr<int> connect();
   void disconnect();
 
-  // Sends one record, reconnecting to a daemon that has been restarted.
-  // |record| must be followed by a null byte, which ends the record on a
-  // stream socket.
+  // Sends one record, whose last byte is a null byte. If this fails, it
+  // connects again, because the daemon may have restarted. Returns false if the
+  // record was not sent.
   bool send(cpp::string_view record);
 
-  // A null path restores the system's.
+  // A null path restores the default.
   void set_path(const char *new_path);
 };
 

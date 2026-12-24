@@ -5,10 +5,11 @@ add_object_library(
   HDRS
     log_connection.h
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.sys_socket_macros
     libc.hdr.syslog_macros
     libc.hdr.types.size_t
-    libc.hdr.types.socklen_t
+    libc.hdr.types.ssize_t
     libc.hdr.types.struct_sockaddr
     libc.hdr.types.struct_sockaddr_un
     libc.src.__support.CPP.string_view
@@ -16,8 +17,10 @@ add_object_library(
     libc.src.__support.OSUtil.linux.syscall_wrappers.connect
     libc.src.__support.OSUtil.linux.syscall_wrappers.sendto
     libc.src.__support.OSUtil.linux.syscall_wrappers.socket
+    libc.src.__support.error_or
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.string.memory_utils.inline_memcpy
 )
 
 add_object_library(
@@ -36,13 +39,14 @@ add_object_library(
     libc.hdr.types.struct_timespec
     libc.hdr.types.struct_tm
     libc.hdr.unistd_macros
+    libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
-    libc.src.__support.CPP.stringstream
     libc.src.__support.OSUtil.linux.syscall_wrappers.close
     libc.src.__support.OSUtil.linux.syscall_wrappers.getpid
     libc.src.__support.OSUtil.linux.syscall_wrappers.openat
     libc.src.__support.OSUtil.linux.syscall_wrappers.write
     libc.src.__support.arg_list
+    libc.src.__support.error_or
     libc.src.__support.integer_to_string
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config

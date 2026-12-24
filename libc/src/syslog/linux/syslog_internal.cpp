@@ -13,21 +13,24 @@
 
 #include "src/syslog/linux/syslog_internal.h"
 
+#include "hdr/errno_macros.h"
 #include "hdr/fcntl_macros.h"
 #include "hdr/syslog_macros.h"
 #include "hdr/time_macros.h"
 #include "hdr/types/pid_t.h"
 #include "hdr/types/size_t.h"
+#include "hdr/types/ssize_t.h"
 #include "hdr/types/struct_timespec.h"
 #include "hdr/types/struct_tm.h"
 #include "hdr/unistd_macros.h"
+#include "src/__support/CPP/span.h"
 #include "src/__support/CPP/string_view.h"
-#include "src/__support/CPP/stringstream.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/close.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/getpid.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/openat.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/write.h"
 #include "src/__support/arg_list.h"
+#include "src/__support/error_or.h"
 #include "src/__support/integer_to_string.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
@@ -44,54 +47,66 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace syslog_internal {
 
-namespace {
-
-constexpr size_t BUFFER_SIZE = 256;
-constexpr size_t RECORD_SIZE = 2048;
+// The most that is sent for one message. The rest of a longer one is dropped.
+static constexpr size_t RECORD_SIZE = 2048;
 // The length of "Mmm dd HH:MM:SS ".
-constexpr size_t TIMESTAMP_LENGTH = 16;
+static constexpr size_t TIMESTAMP_LENGTH = 16;
 
-Mutex log_mutex(/*is_priority_inherit=*/false, /*is_recursive=*/false,
-                /*is_robust=*/false, /*is_pshared=*/false);
-LIBC_CONSTINIT detail::LogState log_state;
+static Mutex log_mutex(/*is_priority_inherit=*/false, /*is_recursive=*/false,
+                       /*is_robust=*/false, /*is_pshared=*/false);
 
 // Guarded by log_mutex.
-LIBC_CONSTINIT LogConnection log_connection;
+LIBC_CONSTINIT static detail::LogState log_state;
+LIBC_CONSTINIT static LogConnection log_connection;
 
-int append_to_record(cpp::string_view str, void *record) {
-  // A record that does not fit is truncated.
-  *static_cast<cpp::StringStream *>(record) << str;
-  return printf_core::WRITE_OK;
+// Returns the part of a record that is meant for a person, which comes after
+// the priority and the timestamp.
+static cpp::string_view text_of(cpp::string_view record) {
+  const size_t start = record.find_first_of('>') + 1 + TIMESTAMP_LENGTH;
+  return start < record.size() ? record.substr(start) : record;
 }
 
-// |record| is followed by a null byte.
-void send_record(cpp::string_view record, int options) {
-  // What follows the priority and the timestamp is what a person reads.
-  size_t start = 0;
-  while (start < record.size() && record[start] != '>')
-    ++start;
-  start += 1 + TIMESTAMP_LENGTH;
-  if (start > record.size())
-    start = record.size();
-  const cpp::string_view text = record.substr(start);
+// Writes all of the text if it can. There is nobody to tell that it could not.
+static void write_all(int fd, cpp::string_view text) {
+  while (!text.empty()) {
+    ErrorOr<ssize_t> written =
+        linux_syscalls::write(fd, text.data(), text.size());
+    if (!written && written.error() == EINTR)
+      continue;
+    if (!written || *written <= 0)
+      return;
+    text.remove_prefix(static_cast<size_t>(*written));
+  }
+}
+
+// Sends a record to the logger and to where else `options` asks for. The last
+// byte of the record is its terminator, which this function sets.
+static void send_record(cpp::span<char> record, int options) {
+  const cpp::string_view view(record.data(), record.size());
+  const cpp::string_view text = text_of(view);
+  char &terminator = record[record.size() - 1];
 
   if (options & LOG_PERROR) {
-    linux_syscalls::write(STDERR_FILENO, text.data(), text.size());
-    linux_syscalls::write(STDERR_FILENO, "\n", 1);
+    terminator = '\n';
+    write_all(STDERR_FILENO, text);
   }
 
-  if (!log_connection.send(record) && (options & LOG_CONS)) {
-    ErrorOr<int> console = linux_syscalls::openat(AT_FDCWD, "/dev/console",
-                                                  O_WRONLY | O_NOCTTY, 0);
-    if (console) {
-      linux_syscalls::write(*console, text.data(), text.size());
-      linux_syscalls::write(*console, "\r\n", 2);
-      linux_syscalls::close(*console);
-    }
-  }
+  terminator = '\0';
+  log_mutex.lock();
+  const bool sent = log_connection.send(view);
+  log_mutex.unlock();
+  if (sent || !(options & LOG_CONS))
+    return;
+
+  ErrorOr<int> console =
+      linux_syscalls::openat(AT_FDCWD, "/dev/console",
+                             O_WRONLY | O_NOCTTY | O_CLOEXEC | O_NONBLOCK, 0);
+  if (!console)
+    return;
+  terminator = '\n';
+  write_all(*console, text);
+  linux_syscalls::close(*console);
 }
-
-} // namespace
 
 namespace detail {
 
@@ -175,33 +190,32 @@ int set_log_mask(int mask) {
 void log_message(int priority, const char *__restrict format,
                  internal::ArgList &args) {
   log_mutex.lock();
-  if (log_state.allows_priority(priority)) {
-    timespec now = {};
-    internal::clock_gettime(CLOCK_REALTIME, &now);
-    tm local_time = {};
-    if (time_utils::localtime_internal(&now.tv_sec, &local_time).has_value()) {
-      pid_t pid = (log_state.options & LOG_PID) ? linux_syscalls::getpid() : 0;
-      char data[RECORD_SIZE];
-      // The last byte is kept for the null after the record.
-      cpp::StringStream record({data, sizeof(data) - 1});
-      char buffer[BUFFER_SIZE];
-      printf_core::Writer writer = printf_core::make_writer(
-          buffer, sizeof(buffer),
-          &printf_core::overflow_write_flush_to_sink<char, append_to_record>,
-          &record);
-      if (detail::write_log_message(writer, log_state, priority, format, args,
-                                    local_time, pid,
-                                    program_invocation_short_name)) {
-        writer.get_write_buffer().flush_to_sink<append_to_record>(&record);
-        size_t length = record.str().size();
-        if (length > 0 && data[length - 1] == '\n')
-          --length;
-        data[length] = '\0';
-        send_record(cpp::string_view(data, length), log_state.options);
-      }
-    }
-  }
+  const detail::LogState state = log_state;
   log_mutex.unlock();
+  if (!state.allows_priority(priority))
+    return;
+
+  timespec now = {};
+  internal::clock_gettime(CLOCK_REALTIME, &now);
+  tm local_time = {};
+  if (!time_utils::localtime_internal(&now.tv_sec, &local_time).has_value())
+    return;
+
+  const pid_t pid = (state.options & LOG_PID) ? linux_syscalls::getpid() : 0;
+  char record[RECORD_SIZE];
+  // One byte is left for the terminator.
+  printf_core::Writer writer = printf_core::make_writer(
+      record, sizeof(record) - 1,
+      &printf_core::overflow_write_drop_overflow<char>);
+  if (!detail::write_log_message(writer, state, priority, format, args,
+                                 local_time, pid,
+                                 program_invocation_short_name))
+    return;
+
+  size_t length = writer.get_write_buffer().buff_cur;
+  if (length > 0 && record[length - 1] == '\n')
+    --length;
+  send_record({record, length + 1}, state.options);
 }
 
 } // namespace syslog_internal

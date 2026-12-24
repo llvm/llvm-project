@@ -7,56 +7,76 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// The connection to the system logger.
+/// Implementation of the connection to the system logger.
 ///
 //===----------------------------------------------------------------------===//
 
 #include "src/syslog/linux/log_connection.h"
 
+#include "hdr/errno_macros.h"
 #include "hdr/sys_socket_macros.h"
+#include "hdr/syslog_macros.h"
 #include "hdr/types/size_t.h"
-#include "hdr/types/socklen_t.h"
+#include "hdr/types/ssize_t.h"
 #include "hdr/types/struct_sockaddr.h"
 #include "hdr/types/struct_sockaddr_un.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/close.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/connect.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/sendto.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/socket.h"
+#include "src/__support/error_or.h"
+#include "src/__support/macros/config.h"
+#include "src/string/memory_utils/inline_memcpy.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace syslog_internal {
 
-namespace {
-
-int open_socket(const char *path, int type) {
-  ErrorOr<int> fd = linux_syscalls::socket(AF_UNIX, type | SOCK_CLOEXEC, 0);
-  if (!fd)
-    return -1;
+static ErrorOr<int> open_socket(cpp::string_view path, int type) {
   struct sockaddr_un addr = {};
   addr.sun_family = AF_UNIX;
-  for (size_t i = 0; path[i] != '\0' && i + 1 < sizeof(addr.sun_path); ++i)
-    addr.sun_path[i] = path[i];
-  if (!linux_syscalls::connect(*fd, reinterpret_cast<struct sockaddr *>(&addr),
-                               static_cast<socklen_t>(sizeof(addr)))) {
+  if (path.size() >= sizeof(addr.sun_path))
+    return Error(ENAMETOOLONG);
+  inline_memcpy(addr.sun_path, path.data(), path.size());
+
+  ErrorOr<int> fd = linux_syscalls::socket(AF_UNIX, type | SOCK_CLOEXEC, 0);
+  if (!fd)
+    return fd;
+  auto connected = linux_syscalls::connect(
+      *fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr));
+  if (!connected) {
     linux_syscalls::close(*fd);
-    return -1;
+    return Error(connected.error());
   }
-  return *fd;
+  return fd;
 }
 
-} // namespace
+// Sends all of `data`, which a stream socket may take in parts.
+static bool send_all(int fd, cpp::string_view data) {
+  while (!data.empty()) {
+    ErrorOr<ssize_t> sent = linux_syscalls::sendto(fd, data.data(), data.size(),
+                                                   MSG_NOSIGNAL, nullptr, 0);
+    if (sent)
+      data.remove_prefix(static_cast<size_t>(*sent));
+    else if (sent.error() != EINTR)
+      return false;
+  }
+  return true;
+}
 
-bool LogConnection::connect() {
+ErrorOr<int> LogConnection::connect() {
   if (fd >= 0)
-    return true;
+    return fd;
   // The daemon usually listens on a datagram socket, but may use a stream one.
   is_stream = false;
-  fd = open_socket(path, SOCK_DGRAM);
-  if (fd < 0) {
-    fd = open_socket(path, SOCK_STREAM);
-    is_stream = fd >= 0;
+  ErrorOr<int> opened = open_socket(path, SOCK_DGRAM);
+  if (!opened) {
+    is_stream = true;
+    opened = open_socket(path, SOCK_STREAM);
   }
-  return fd >= 0;
+  if (opened)
+    fd = *opened;
+  return opened;
 }
 
 void LogConnection::disconnect() {
@@ -66,12 +86,15 @@ void LogConnection::disconnect() {
 }
 
 bool LogConnection::send(cpp::string_view record) {
-  for (int attempt = 0; attempt < 2; ++attempt) {
-    if (!connect())
+  constexpr int ATTEMPTS = 2;
+  for (int attempt = 0; attempt < ATTEMPTS; ++attempt) {
+    ErrorOr<int> socket = connect();
+    if (!socket)
       return false;
-    const size_t length = record.size() + (is_stream ? 1 : 0);
-    if (linux_syscalls::sendto(fd, record.data(), length, MSG_NOSIGNAL, nullptr,
-                               0))
+    // The null byte separates the records on a stream. A datagram is one
+    // record, so it does not need the byte.
+    if (send_all(*socket,
+                 is_stream ? record : record.substr(0, record.size() - 1)))
       return true;
     disconnect();
   }

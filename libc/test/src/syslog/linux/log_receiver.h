@@ -21,7 +21,9 @@
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
+#include "src/sys/socket/accept.h"
 #include "src/sys/socket/bind.h"
+#include "src/sys/socket/listen.h"
 #include "src/sys/socket/recv.h"
 #include "src/sys/socket/socket.h"
 #include "src/syslog/closelog.h"
@@ -33,29 +35,41 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace testing {
 
-// Points the log at a datagram socket the test owns, so that the test can read
-// back what it logged and nothing it logs reaches the system's log.
+// What a test finds at the path of the log. NONE is a system without a log
+// daemon.
+enum class LogSocket { NONE, DATAGRAM, STREAM };
+
+// Points the log at a socket of the test, so that the test can read what it
+// logged, and nothing goes to the log of the system.
 class LogReceiver {
   TestDirectoryScope dir_scope;
   const char *path;
+  LogSocket kind;
   int fd = -1;
+  int stream_fd = -1;
 
-public:
-  // Without |listen| nothing is bound at the path, which is how a system with
-  // no log daemon looks.
-  explicit LogReceiver(const char *p, bool listen = true) : path(p) {
+  void open_socket() {
     LIBC_NAMESPACE::unlink(path);
-    if (listen) {
+    if (kind != LogSocket::NONE) {
       struct sockaddr_un addr;
       if (!make_sockaddr_un(path, addr))
         __builtin_trap();
-      fd = LIBC_NAMESPACE::socket(AF_UNIX, SOCK_DGRAM, 0);
+      fd = LIBC_NAMESPACE::socket(
+          AF_UNIX, kind == LogSocket::STREAM ? SOCK_STREAM : SOCK_DGRAM, 0);
       if (fd < 0 ||
           LIBC_NAMESPACE::bind(fd, reinterpret_cast<struct sockaddr *>(&addr),
                                sizeof(addr)) != 0)
         __builtin_trap();
+      if (kind == LogSocket::STREAM && LIBC_NAMESPACE::listen(fd, 1) != 0)
+        __builtin_trap();
     }
-    // A connection made earlier still goes wherever the log pointed then.
+  }
+
+public:
+  explicit LogReceiver(const char *p, LogSocket k = LogSocket::DATAGRAM)
+      : path(p), kind(k) {
+    open_socket();
+    // An open connection would still go to the previous path.
     LIBC_NAMESPACE::closelog();
     syslog_internal::set_log_path(path);
     libc_errno = 0;
@@ -64,6 +78,8 @@ public:
   ~LogReceiver() {
     LIBC_NAMESPACE::closelog();
     syslog_internal::set_log_path(nullptr);
+    if (stream_fd >= 0)
+      LIBC_NAMESPACE::close(stream_fd);
     if (fd >= 0)
       LIBC_NAMESPACE::close(fd);
     LIBC_NAMESPACE::unlink(path);
@@ -73,9 +89,25 @@ public:
   LogReceiver(const LogReceiver &) = delete;
   LogReceiver &operator=(const LogReceiver &) = delete;
 
-  // The next record, or an empty view if none is waiting.
+  // Replaces the socket with a new one at the same path, as a daemon that is
+  // started again does.
+  void restart() {
+    LIBC_NAMESPACE::close(fd);
+    open_socket();
+    libc_errno = 0;
+  }
+
+  // Waits for the log to connect. Only for a stream socket.
+  bool accept() {
+    stream_fd = LIBC_NAMESPACE::accept(fd, nullptr, nullptr);
+    return stream_fd >= 0;
+  }
+
+  // Returns what has arrived, which is one record for a datagram socket, or an
+  // empty view if there is nothing.
   cpp::string_view next(char *buf, size_t cap) {
-    ssize_t n = LIBC_NAMESPACE::recv(fd, buf, cap, MSG_DONTWAIT);
+    ssize_t n = LIBC_NAMESPACE::recv(kind == LogSocket::STREAM ? stream_fd : fd,
+                                     buf, cap, MSG_DONTWAIT);
     if (n <= 0) {
       libc_errno = 0;
       return cpp::string_view();

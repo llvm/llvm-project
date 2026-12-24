@@ -192,7 +192,7 @@ add_header(
     unistd-macros.h
 )
 
-add_macro_header(
+add_header(
   syslog_macros
   HDR
     syslog-macros.h

@@ -38,7 +38,9 @@ add_header_library(
     libc.src.__support.CPP.string_view
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
+    libc.src.sys.socket.accept
     libc.src.sys.socket.bind
+    libc.src.sys.socket.listen
     libc.src.sys.socket.recv
     libc.src.sys.socket.socket
     libc.src.syslog.closelog
@@ -103,12 +105,17 @@ add_libc_test(
     syslog_socket_test.cpp
   DEPENDS
     .log_receiver
+    libc.hdr.errno_macros
     libc.hdr.syslog_macros
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.scope
     libc.src.__support.CPP.string_view
     libc.src.__support.libc_errno
     libc.src.syslog.closelog
     libc.src.syslog.openlog
     libc.src.syslog.setlogmask
     libc.src.syslog.syslog
-    libc.src.syslog.vsyslog
+    libc.test.UnitTest.ErrnoCheckingTest
+  COMPILE_OPTIONS
+    ${syslog_internal_test_copts}
 )
