@@ -123,11 +123,13 @@ public:
   }
 
   void visitParamCommandComment(const comments::ParamCommandComment *P) {
-    Parameters[P->getParamNameAsWritten()] = P;
+    if (P->hasParamName())
+      Parameters[P->getParamNameAsWritten()] = P;
   }
 
   void visitTParamCommandComment(const comments::TParamCommandComment *TP) {
-    TemplateParameters[TP->getParamNameAsWritten()] = std::move(TP);
+    if (TP->hasParamName())
+      TemplateParameters[TP->getParamNameAsWritten()] = std::move(TP);
   }
 
   /// \brief Preprocesses the raw documentation string to prepare it for doxygen

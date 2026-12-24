@@ -340,14 +340,47 @@ const NamedDecl *getDeclForComment(const NamedDecl *D) {
   return DeclForComment;
 }
 
-// Look up information about D from the index, and add it to Hover.
-void enhanceFromIndex(HoverInfo &Hover, const NamedDecl &ND,
-                      const SymbolIndex *Index) {
-  assert(&ND == getDeclForComment(&ND));
-  // We only add documentation, so don't bother if we already have some.
-  if (!Hover.Documentation.empty() || !Index)
-    return;
+const NamedDecl *findDeclForSymbolLocation(const NamedDecl &ND,
+                                           const SymbolLocation &Loc) {
+  if (!Loc || Loc.Start.hasOverflow())
+    return nullptr;
+  const auto &SM = ND.getASTContext().getSourceManager();
+  std::string HintPath;
+  if (auto MainFE = SM.getFileEntryRefForID(SM.getMainFileID())) {
+    if (auto CanonMain = getCanonicalPath(*MainFE, SM.getFileManager()))
+      HintPath = std::move(*CanonMain);
+    else
+      HintPath = MainFE->getName().str();
+  }
+  auto ExpectedFile = URI::resolve(Loc.FileURI, HintPath);
+  if (!ExpectedFile) {
+    llvm::consumeError(ExpectedFile.takeError());
+    return nullptr;
+  }
 
+  Position TargetPos;
+  TargetPos.line = Loc.Start.line();
+  TargetPos.character = Loc.Start.column();
+
+  auto Matches = [&](const Decl *D) {
+    const auto *Redecl = dyn_cast<NamedDecl>(D);
+    if (!Redecl)
+      return false;
+    SourceLocation SL = nameLocation(*Redecl, SM);
+    if (SL.isInvalid() || sourceLocToPosition(SM, SL) != TargetPos)
+      return false;
+    auto FE = SM.getFileEntryRefForID(SM.getFileID(SL));
+    if (!FE)
+      return false;
+    auto Path = getCanonicalPath(*FE, SM.getFileManager());
+    return Path ? *Path == *ExpectedFile : FE->getName() == *ExpectedFile;
+  };
+  auto It = llvm::find_if(ND.redecls(), Matches);
+  return It != ND.redecls().end() ? cast<NamedDecl>(*It) : nullptr;
+}
+
+void lookupSymbolInIndex(const NamedDecl &ND, const SymbolIndex &Index,
+                         llvm::function_ref<void(const Symbol &)> Callback) {
   // Skip querying for non-indexable symbols, there's no point.
   // We're searching for symbols that might be indexed outside this main file.
   if (!SymbolCollector::shouldCollectSymbol(ND, ND.getASTContext(),
@@ -359,7 +392,38 @@ void enhanceFromIndex(HoverInfo &Hover, const NamedDecl &ND,
     return;
   LookupRequest Req;
   Req.IDs.insert(ID);
-  Index->lookup(Req, [&](const Symbol &S) {
+  Index.lookup(Req, Callback);
+}
+
+// Look up information about D from the index, and add it to Hover.
+void enhanceFromIndex(HoverInfo &Hover, const NamedDecl &ND,
+                      const SymbolIndex *Index) {
+  assert(&ND == getDeclForComment(&ND));
+  // We only add documentation, so don't bother if we already have some.
+  if (!Hover.Documentation.empty() || !Index)
+    return;
+
+  if (Config::current().Documentation.CommentFormat ==
+          Config::CommentFormatPolicy::Doxygen &&
+      isa<ParmVarDecl, TemplateTypeParmDecl>(ND)) {
+    // Parameters are not indexed; look up the enclosing declaration's
+    // documentation and extract the parameter comment.
+    const auto *EnclosingND = dyn_cast<NamedDecl>(ND.getDeclContext());
+    if (!EnclosingND)
+      return;
+    const NamedDecl *QueryND = getDeclForComment(EnclosingND);
+    lookupSymbolInIndex(*QueryND, *Index, [&](const Symbol &S) {
+      if (S.Documentation.empty())
+        return;
+      if (const NamedDecl *DocDecl =
+              findDeclForSymbolLocation(*QueryND, S.CanonicalDeclaration))
+        Hover.Documentation =
+            getParamDocFromComment(S.Documentation, ND, DocDecl);
+    });
+    return;
+  }
+
+  lookupSymbolInIndex(ND, *Index, [&](const Symbol &S) {
     Hover.Documentation = std::string(S.Documentation);
   });
 }

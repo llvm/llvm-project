@@ -97,6 +97,58 @@ std::string getDocComment(const ASTContext &Ctx,
                                  : "";
 }
 
+static llvm::StringRef getParamNameFromDecl(const NamedDecl &Param,
+                                            const NamedDecl &DocDecl) {
+  if (const auto *PVD = dyn_cast<ParmVarDecl>(&Param)) {
+    const auto *FD = dyn_cast<FunctionDecl>(&DocDecl);
+    if (const auto *FTD = dyn_cast<FunctionTemplateDecl>(&DocDecl))
+      FD = FTD->getTemplatedDecl();
+    if (!FD)
+      return Param.getName();
+    unsigned Index = PVD->getFunctionScopeIndex();
+    // Do not fall back to Param.getName() when the documented declaration
+    // leaves this parameter unnamed, since that can match a swapped name.
+    return Index < FD->getNumParams() ? FD->getParamDecl(Index)->getName() : "";
+  }
+
+  const auto *TTP = dyn_cast<TemplateTypeParmDecl>(&Param);
+  const auto *TD = dyn_cast<TemplateDecl>(&DocDecl);
+  if (!TD)
+    TD = DocDecl.getDescribedTemplate();
+  if (!TTP || !TD || !TD->getTemplateParameters())
+    return Param.getName();
+
+  const TemplateParameterList *TPL = TD->getTemplateParameters();
+  if (TTP->getDepth() != TPL->getDepth() || TTP->getIndex() >= TPL->size())
+    return "";
+  const auto *DocTTP =
+      dyn_cast<TemplateTypeParmDecl>(TPL->getParam(TTP->getIndex()));
+  return DocTTP ? DocTTP->getName() : "";
+}
+
+std::string getParamDocFromComment(llvm::StringRef DeclDoc,
+                                   const NamedDecl &Param,
+                                   const NamedDecl *DocDecl) {
+  if (DeclDoc.empty() || !isa<ParmVarDecl, TemplateTypeParmDecl>(Param))
+    return "";
+
+  llvm::StringRef ParamName =
+      DocDecl ? getParamNameFromDecl(Param, *DocDecl) : Param.getName();
+  if (ParamName.empty())
+    return "";
+
+  SymbolDocCommentVisitor V(DeclDoc,
+                            Param.getASTContext().getLangOpts().CommentOpts);
+  std::string RawDoc;
+  llvm::raw_string_ostream OS(RawDoc);
+  if (isa<ParmVarDecl>(Param))
+    V.parameterDocToString(ParamName, OS);
+  else
+    V.templateTypeParmDocToString(ParamName, OS);
+
+  return StringRef(RawDoc).trim().str();
+}
+
 std::string getDeclComment(const ASTContext &Ctx, const NamedDecl &Decl) {
   if (isa<NamespaceDecl>(Decl)) {
     // Namespaces often have too many redecls for any particular redecl comment
@@ -119,7 +171,10 @@ std::string getDeclComment(const ASTContext &Ctx, const NamedDecl &Decl) {
     if (!ND)
       return "";
 
-    RC = getCompletionComment(Ctx, ND);
+    const clang::Decl *OriginalDecl = nullptr;
+    RC = Ctx.getRawCommentForAnyRedecl(ND, &OriginalDecl);
+    if (!RC)
+      RC = getCompletionComment(Ctx, ND);
     if (!RC)
       return "";
 
@@ -132,17 +187,8 @@ std::string getDeclComment(const ASTContext &Ctx, const NamedDecl &Decl) {
     if (!looksLikeDocComment(DeclDoc))
       return "";
 
-    SymbolDocCommentVisitor V(DeclDoc, Ctx.getLangOpts().CommentOpts);
-    std::string RawDoc;
-    llvm::raw_string_ostream OS(RawDoc);
-
-    if (auto *PVD = dyn_cast<ParmVarDecl>(&Decl))
-      V.parameterDocToString(PVD->getName(), OS);
-    else
-      V.templateTypeParmDocToString(
-          cast<TemplateTypeParmDecl>(&Decl)->getName(), OS);
-
-    Doc = StringRef(RawDoc).trim().str();
+    Doc = getParamDocFromComment(DeclDoc, Decl,
+                                 dyn_cast_or_null<NamedDecl>(OriginalDecl));
   } else {
     RC = getCompletionComment(Ctx, &Decl);
     if (!RC)

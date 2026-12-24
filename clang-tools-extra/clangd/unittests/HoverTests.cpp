@@ -5374,6 +5374,291 @@ TEST(Hover, FunctionParameters) {
   }
 }
 
+TEST(Hover, DoxygenParamFromIndex) {
+  const char *HeaderCode = R"c(
+    /**
+     * @brief Scales a raw ADC reading into physical units.
+     * @param raw_counts Averaged ADC sample value in counts.
+     * @return Scaled value.
+     */
+    float scale_reading(float raw_counts, int zero_offset);
+
+    /**
+     * @brief Copies a buffer.
+     * @param dst Destination buffer.
+     */
+    __attribute__((nonnull(1))) void copy_buf(void *dst);
+
+    /// @param
+    void incomplete_param_doc(int par);
+
+    /// @param A DescriptionA.
+    /// @param B DescriptionB.
+    void swapped_params(int A, int B);
+
+    /// @param A DescriptionA.
+    /// @param B DescriptionB.
+    void unnamed_decl_params(int, int);
+  )c";
+  TestTU HeaderTU;
+  HeaderTU.Filename = "util.h";
+  HeaderTU.Code = HeaderCode;
+  auto Index = HeaderTU.index();
+
+  Annotations T(R"c(
+    float scale_reading(float raw^_counts, int zero^_offset) {
+      return (raw^_counts - (float)zero^_offset) * 0.5f;
+    }
+
+    void copy_buf(void *d^st) {
+      (void)d^st;
+    }
+
+    void incomplete_param_doc(int p^ar) {}
+
+    void swapped_params(int ^B, int ^A) {}
+
+    void unnamed_decl_params(int ^B, int ^A) {}
+  )c");
+  TestTU TU;
+  TU.Filename = "util.c";
+  TU.HeaderFilename = "util.h";
+  TU.HeaderCode = HeaderCode;
+  TU.Code = T.code().str();
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  auto Points = T.points();
+  ASSERT_EQ(Points.size(), 11u);
+
+  // Definition and use sites of documented parameter raw_counts.
+  for (size_t I : {0u, 2u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Averaged ADC sample value in counts.");
+  }
+  // Definition and use sites of undocumented parameter zero_offset.
+  for (size_t I : {1u, 3u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "");
+  }
+  // Parameter of a declaration with an attribute annotation prefix in index.
+  for (size_t I : {4u, 5u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Destination buffer.");
+  }
+  // Incomplete @param command in header must not crash.
+  {
+    auto H = getHover(AST, Points[6], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "");
+  }
+  // Swapped parameter names in definition match header declaration by position.
+  {
+    auto HB = getHover(AST, Points[7], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(HB);
+    EXPECT_EQ(HB->Documentation, "DescriptionA.");
+    auto HA = getHover(AST, Points[8], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(HA);
+    EXPECT_EQ(HA->Documentation, "DescriptionB.");
+  }
+  // Unnamed parameters in header must not fall back to definition names.
+  for (size_t I : {9u, 10u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "");
+  }
+}
+
+TEST(Hover, DoxygenParamCanonicalDeclFromIndex) {
+  const char *FwdHeader = "void f(int B, int A);\n";
+  const char *DocHeader = R"c(
+    /// @param A DescriptionA.
+    /// @param B DescriptionB.
+    void f(int A, int B);
+  )c";
+  TestTU HeaderTU;
+  HeaderTU.Filename = "doc.h";
+  HeaderTU.Code = DocHeader;
+  auto Index = HeaderTU.index();
+
+  Annotations T(R"c(
+    #include "fwd.h"
+    #include "doc.h"
+
+    void f(int ^B, int ^A) {}
+  )c");
+  TestTU TU;
+  TU.Filename = "util.c";
+  TU.AdditionalFiles["fwd.h"] = FwdHeader;
+  TU.AdditionalFiles["doc.h"] = DocHeader;
+  TU.Code = T.code().str();
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  auto Points = T.points();
+  ASSERT_EQ(Points.size(), 2u);
+
+  // Match S.CanonicalDeclaration in doc.h rather than fwd.h (getCanonicalDecl).
+  auto HB = getHover(AST, Points[0], format::getLLVMStyle(), Index.get());
+  ASSERT_TRUE(HB);
+  EXPECT_EQ(HB->Documentation, "DescriptionA.");
+  auto HA = getHover(AST, Points[1], format::getLLVMStyle(), Index.get());
+  ASSERT_TRUE(HA);
+  EXPECT_EQ(HA->Documentation, "DescriptionB.");
+}
+
+TEST(Hover, DoxygenParamUnincludedHeaderFromIndex) {
+  TestTU HeaderTU;
+  HeaderTU.Filename = "hdr.h";
+  HeaderTU.Code = R"c(
+    /// @param A DescriptionA.
+    /// @param B DescriptionB.
+    void f(int A, int B);
+  )c";
+  auto Index = HeaderTU.index();
+
+  Annotations T("void f(int ^B, int ^A) {}\n");
+  TestTU TU;
+  TU.Filename = "src.c";
+  TU.Code = T.code().str();
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  ASSERT_EQ(T.points().size(), 2u);
+  for (const auto &P : T.points()) {
+    auto H = getHover(AST, P, format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "");
+  }
+}
+
+TEST(Hover, DoxygenTemplateParamFromIndex) {
+  const char *HeaderCode = R"cpp(
+    /**
+     * @brief Returns its input unchanged.
+     * @tparam T Value type.
+     * @param value Input value.
+     */
+    template <typename T>
+    T identity(T value);
+
+    /**
+     * @brief Holds a value of type U.
+     * @tparam U Stored value type.
+     */
+    template <typename U>
+    struct Box;
+  )cpp";
+  TestTU HeaderTU;
+  HeaderTU.Filename = "util.hpp";
+  HeaderTU.Code = HeaderCode;
+  auto Index = HeaderTU.index();
+
+  Annotations T(R"cpp(
+    template <typename ^T>
+    ^T identity(^T val^ue) {
+      return val^ue;
+    }
+
+    template <typename ^U>
+    struct Box {
+      ^U value;
+    };
+  )cpp");
+  TestTU TU;
+  TU.Filename = "util.cpp";
+  TU.HeaderFilename = "util.hpp";
+  TU.HeaderCode = HeaderCode;
+  TU.Code = T.code().str();
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  auto Points = T.points();
+  ASSERT_EQ(Points.size(), 7u);
+
+  for (size_t I : {0u, 1u, 2u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Value type.");
+  }
+  for (size_t I : {3u, 4u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Input value.");
+  }
+  for (size_t I : {5u, 6u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Stored value type.");
+  }
+}
+
+TEST(Hover, DoxygenSwappedTemplateAndNestedDepth) {
+  Annotations T(R"cpp(
+    /// @param A DescA.
+    /// @param B DescB.
+    template <typename T>
+    void tmpl_swap(T A, T B);
+
+    template <typename T>
+    void tmpl_swap(T ^B, T ^A) {}
+
+    template <typename U>
+    struct Outer {
+      /// @tparam V DescV.
+      template <typename V>
+      void foo(V);
+    };
+
+    template <typename U>
+    template <typename ^V>
+    void Outer<^U>::foo(V) {}
+  )cpp");
+  TestTU TU = TestTU::withCode(T.code());
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  auto Points = T.points();
+  ASSERT_EQ(Points.size(), 4u);
+
+  // AST-path function template resolves swapped names via FunctionTemplateDecl.
+  {
+    auto HB = getHover(AST, Points[0], format::getLLVMStyle(), nullptr);
+    ASSERT_TRUE(HB);
+    EXPECT_EQ(HB->Documentation, "DescA.");
+    auto HA = getHover(AST, Points[1], format::getLLVMStyle(), nullptr);
+    ASSERT_TRUE(HA);
+    EXPECT_EQ(HA->Documentation, "DescB.");
+  }
+  // Outer depth-0 template parameter must not index into inner depth-1 TPL.
+  {
+    auto HV = getHover(AST, Points[2], format::getLLVMStyle(), nullptr);
+    ASSERT_TRUE(HV);
+    EXPECT_EQ(HV->Documentation, "DescV.");
+    auto HU = getHover(AST, Points[3], format::getLLVMStyle(), nullptr);
+    ASSERT_TRUE(HU);
+    EXPECT_EQ(HU->Documentation, "");
+  }
+}
+
 static void configureHLSL(TestTU &TU, bool EnableMatrix = false) {
   TU.Filename = "TestTU.hlsl";
   TU.ExtraArgs.push_back("-x");
