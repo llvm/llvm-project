@@ -634,7 +634,8 @@ protected:
       [[fallthrough]];
     case OMPD_target_teams_distribute_parallel_do:
     case OMPD_target_teams_distribute_parallel_do_simd:
-      cp.processIf(OMPD_teams, hostEvalInfo.ops);
+      if (semaCtx.langOptions().getOpenMPVersion() >= 52)
+        cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_distribute_parallel_do:
@@ -659,7 +660,8 @@ protected:
       cp.processThreadLimit(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_target_teams:
-      cp.processIf(OMPD_teams, hostEvalInfo.ops);
+      if (semaCtx.langOptions().getOpenMPVersion() >= 52)
+        cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       break;
 
@@ -671,7 +673,8 @@ protected:
     case OMPD_target_teams_distribute_simd:
       cp.processCollapse(loc, eval, hostEvalInfo.ops, hostEvalInfo.ops,
                          hostEvalInfo.iv);
-      cp.processIf(OMPD_teams, hostEvalInfo.ops);
+      if (semaCtx.langOptions().getOpenMPVersion() >= 52)
+        cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       return {};
 
@@ -679,7 +682,8 @@ protected:
       cp.processThreadLimit(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_target_teams_loop:
-      cp.processIf(OMPD_teams, hostEvalInfo.ops);
+      if (semaCtx.langOptions().getOpenMPVersion() >= 52)
+        cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_loop:
@@ -691,7 +695,8 @@ protected:
       cp.processThreadLimit(stmtCtx, hostEvalInfo.ops);
       [[fallthrough]];
     case OMPD_target_teams_workdistribute:
-      cp.processIf(OMPD_teams, hostEvalInfo.ops);
+      if (semaCtx.langOptions().getOpenMPVersion() >= 52)
+        cp.processIf(OMPD_teams, hostEvalInfo.ops);
       cp.processNumTeams(stmtCtx, hostEvalInfo.ops);
       break;
 
@@ -2861,7 +2866,8 @@ static void genTeamsClauses(lower::AbstractConverter &converter,
   cp.processDynGroupprivate(stmtCtx, clauseOps);
   HostEvalInfo *hostEvalInfo = getHostEvalInfoStackTop(converter);
   if (!hostEvalInfo || !hostEvalInfo->apply(clauseOps)) {
-    cp.processIf(llvm::omp::Directive::OMPD_teams, clauseOps);
+    if (semaCtx.langOptions().getOpenMPVersion() >= 52)
+      cp.processIf(llvm::omp::Directive::OMPD_teams, clauseOps);
     cp.processNumTeams(stmtCtx, clauseOps);
     cp.processThreadLimit(stmtCtx, clauseOps);
   }
