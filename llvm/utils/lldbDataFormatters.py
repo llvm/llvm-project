@@ -480,14 +480,11 @@ class DenseMapSynthetic:
         num_buckets = self.storage.GetChildMemberWithName("NumBuckets").unsigned
         used = self.storage.GetChildMemberWithName("Used")
 
-        # Occupancy is tracked in a packed 1-bit-per-bucket "used" array of
-        # uint32_t words. A bucket holds a valid entry iff its bit is set;
-        # empty and erased buckets are clear. Read the whole array in one go
-        # rather than fetching each word with a separate expression path.
-        num_words = (num_buckets + 31) // 32
-        words = used.GetPointeeData(0, num_words).uint32s
-        for index in range(num_buckets):
-            if (words[index >> 5] >> (index & 31)) & 1:
+        # Occupancy is tracked in a 1-byte-per-bucket "used" array. Read the
+        # whole array in one go rather than fetching each byte with a separate
+        # expression path.
+        for index, is_used in enumerate(used.GetPointeeData(0, num_buckets).uint8s):
+            if is_used:
                 self.child_buckets.append(index)
 
 

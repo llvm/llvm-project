@@ -158,10 +158,8 @@ class DenseMapPrinter:
             return self
 
         def isUsed(self, index):
-            # Occupancy is tracked in a packed 1-bit-per-bucket "used" array of
-            # uint32_t words, so a bucket is occupied iff its bit is set.
-            word = self.used[index >> 5]
-            return (int(word) >> (index & 31)) & 1
+            # Occupancy is tracked in a 1-byte-per-bucket "used" array.
+            return int(self.used[index]) != 0
 
         def advancePastEmptyBuckets(self):
             while self.index < self.num_buckets and not self.isUsed(self.index):

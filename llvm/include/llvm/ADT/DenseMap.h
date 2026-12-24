@@ -11,8 +11,8 @@
 ///
 /// The hash table is linear-probing open addressing with tombstone-free
 /// deletion (Knuth TAOCP 6.4 Algorithm R), power-of-two capacity, and a 0.75
-/// maximum load factor. No sentinel key. Occupancy is stored in a packed
-/// 1-bit-per-bucket "used" array.
+/// maximum load factor. No sentinel key. Occupancy is stored in a separate
+/// 1-byte-per-bucket "used" array.
 ///
 /// `SmallDenseMap` adds an inline small buffer optimization.
 ///
@@ -27,6 +27,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemAlloc.h"
 #include "llvm/Support/ReverseIteration.h"
@@ -105,24 +106,22 @@ template <typename BucketT> void relocateBucket(BucketT *Dst, BucketT *Src) {
   Src->getFirst().~KeyT();
 }
 
-using UsedT = uint32_t;
+// 1 for an occupied bucket, 0 for an empty one.
+using UsedT = uint8_t;
 
-// Number of used words backing N buckets where N is zero or a power of two.
-constexpr size_t usedWords(size_t N) {
-  assert((N == 0 || isPowerOf2_64(N)) &&
-         "bucket count must be zero or a power of two");
-  return (N + 31) / 32;
-}
+// Size of the used array of N buckets. The 8 bytes of padding are always 0 and
+// allow reading the state of 8 buckets at a time from any index.
+constexpr size_t usedBytes(size_t N) { return N + 8; }
 
-inline bool used(const UsedT *U, size_t I) {
-  return (U[I >> 5] >> (I & 31)) & 1;
-}
-inline void setUsed(UsedT *U, size_t I) { U[I >> 5] |= UsedT(1) << (I & 31); }
-inline void unsetUsed(UsedT *U, size_t I) {
-  U[I >> 5] &= ~(UsedT(1) << (I & 31));
-}
+inline bool used(const UsedT *U, size_t I) { return U[I]; }
+inline void setUsed(UsedT *U, size_t I) { U[I] = 1; }
+inline void unsetUsed(UsedT *U, size_t I) { U[I] = 0; }
 inline void clearUsed(UsedT *U, unsigned Num) {
-  std::memset(U, 0, usedWords(Num) * sizeof(UsedT));
+  std::memset(U, 0, usedBytes(Num));
+}
+// The state of the 8 buckets starting at \p U, one byte each, the first lowest.
+inline uint64_t usedGroup(const UsedT *U) {
+  return support::endian::read64le(U);
 }
 
 // Invoke Func(I) for each occupied bucket index I in [0, N). Set always_inline;
@@ -131,31 +130,24 @@ inline void clearUsed(UsedT *U, unsigned Num) {
 template <typename Fn>
 LLVM_ATTRIBUTE_ALWAYS_INLINE void forEachUsed(const UsedT *U, unsigned N,
                                               Fn Func) {
-  const unsigned NW = usedWords(N);
-  for (unsigned W = 0; W != NW; ++W) {
-    UsedT Bits = U[W];
-    while (Bits) {
-      Func((W << 5) + llvm::countr_zero(Bits));
-      Bits &= Bits - 1;
+  for (unsigned I = 0; I < N; I += 8) {
+    uint64_t Group = usedGroup(U + I);
+    while (Group) {
+      Func(I + llvm::countr_zero(Group) / 8);
+      Group &= Group - 1;
     }
   }
 }
 
 // Buckets and the used array share one allocation: the bucket array first, then
-// the used words.  NumBuckets is a power of two >= 4, so the bucket region size
-// is a multiple of sizeof(UsedT) and the trailing used words are aligned.
-template <typename BucketT> constexpr size_t allocAlign() {
-  return std::max(alignof(BucketT), alignof(UsedT));
-}
+// the used bytes.
 inline size_t allocBytes(size_t BucketSize, unsigned Num) {
-  return BucketSize * static_cast<size_t>(Num) + usedWords(Num) * sizeof(UsedT);
+  return BucketSize * static_cast<size_t>(Num) + usedBytes(Num);
 }
 template <typename BucketT> size_t allocBytes(unsigned Num) {
   return allocBytes(sizeof(BucketT), Num);
 }
 inline UsedT *usedFor(void *Buckets, size_t BucketSize, unsigned Num) {
-  assert(BucketSize * static_cast<size_t>(Num) % alignof(UsedT) == 0 &&
-         "used array would be misaligned");
   return reinterpret_cast<UsedT *>(static_cast<char *>(Buckets) +
                                    BucketSize * static_cast<size_t>(Num));
 }
@@ -242,7 +234,7 @@ public:
   void grow(unsigned MinNumBuckets, BucketHasher Hasher) {
     unsigned NewNumBuckets = roundUpNumBuckets(MinNumBuckets);
     setStorage(growRelocatable(Buckets, Used, NumBuckets, NewNumBuckets,
-                               sizeof(BucketT), allocAlign<BucketT>(), Hasher,
+                               sizeof(BucketT), alignof(BucketT), Hasher,
                                /*FreeOld=*/true),
                NewNumBuckets);
   }
@@ -251,7 +243,7 @@ public:
     if (NumBuckets == 0)
       return;
     deallocate_buffer(Buckets, allocBytes<BucketT>(NumBuckets),
-                      allocAlign<BucketT>());
+                      alignof(BucketT));
     Buckets = nullptr;
     Used = nullptr;
     NumBuckets = 0;
@@ -264,7 +256,7 @@ public:
       NumBuckets = 0;
       return false;
     }
-    setStorage(allocate_buffer(allocBytes<BucketT>(Num), allocAlign<BucketT>()),
+    setStorage(allocate_buffer(allocBytes<BucketT>(Num), alignof(BucketT)),
                Num);
     return true;
   }
@@ -295,16 +287,13 @@ template <typename BucketT, unsigned InlineBuckets> class SmallDenseMapStorage {
   static_assert(isPowerOf2_64(InlineBuckets),
                 "InlineBuckets must be a power of 2.");
 
-  // Number of used words backing the inline buckets (>= 1).
-  static constexpr unsigned InlineUsedWords = usedWords(InlineBuckets);
-
   unsigned Small : 1;
   unsigned NumEntries : 31;
 
-  // Inline storage: the bucket array followed by the parallel used words.
+  // Inline storage: the bucket array followed by the parallel used bytes.
   struct InlineRep {
     alignas(BucketT) char Buckets[sizeof(BucketT) * InlineBuckets];
-    UsedT Used[InlineUsedWords];
+    UsedT Used[usedBytes(InlineBuckets)];
   };
   struct LargeRep {
     BucketT *Buckets;
@@ -392,7 +381,7 @@ public:
 
     if (Small && RHS.Small) {
       // Both inline: swap the live bucket contents slot by slot, then the used
-      // words. Buckets are raw storage, so a value may only move in one
+      // bytes. Buckets are raw storage, so a value may only move in one
       // direction when exactly one side is occupied.
       UsedT *LU = getInlineUsed(), *RU = RHS.getInlineUsed();
       BucketT *LB = getInlineBuckets(), *RB = RHS.getInlineBuckets();
@@ -412,8 +401,7 @@ public:
           relocateBucket(&LB[I], &RB[I]);
         }
       }
-      for (unsigned W = 0; W != InlineUsedWords; ++W)
-        std::swap(LU[W], RU[W]);
+      std::swap(storage.Inline.Used, RHS.storage.Inline.Used);
       return;
     }
     if (!Small && !RHS.Small) {
@@ -436,8 +424,7 @@ public:
       for (unsigned I = 0; I != InlineBuckets; ++I)
         if (used(SU, I))
           relocateBucket(&LB[I], &SB[I]);
-      for (unsigned W = 0; W != InlineUsedWords; ++W)
-        LU[W] = SU[W];
+      std::memcpy(LU, SU, usedBytes(InlineBuckets));
     }
     SmallSide.Small = false;
     SmallSide.storage.Large = TmpRep;
@@ -456,7 +443,7 @@ public:
     }
     void *Storage = growRelocatable(
         getBuckets(), getUsed(), getNumBuckets(), NewNumBuckets,
-        sizeof(BucketT), allocAlign<BucketT>(), Hasher, /*FreeOld=*/!Small);
+        sizeof(BucketT), alignof(BucketT), Hasher, /*FreeOld=*/!Small);
     setLarge(Storage, NewNumBuckets);
   }
 
@@ -466,7 +453,7 @@ public:
 
     deallocate_buffer(storage.Large.Buckets,
                       allocBytes<BucketT>(storage.Large.NumBuckets),
-                      allocAlign<BucketT>());
+                      alignof(BucketT));
   }
 
   bool allocateBuckets(unsigned Num) {
@@ -474,8 +461,7 @@ public:
       Small = true;
       return true;
     }
-    setLarge(allocate_buffer(allocBytes<BucketT>(Num), allocAlign<BucketT>()),
-             Num);
+    setLarge(allocate_buffer(allocBytes<BucketT>(Num), alignof(BucketT)), Num);
     return true;
   }
 
@@ -540,7 +526,7 @@ private:
   BucketItTy Ptr = {};
   BucketItTy End = {};
   // The non-reversed bucket base and the parallel used array.  They map a
-  // bucket back to its index so AdvancePastEmptyBuckets can consult the bits.
+  // bucket back to its index so AdvancePastEmptyBuckets can test if it is used.
   pointer Buckets = {};
   const UsedT *Used = {};
 
@@ -632,25 +618,18 @@ private:
       if (Ptr == End)
         Ptr = BucketItTy();
     } else {
-      // Forward iteration skips empty buckets a used-word (32 buckets) at a
-      // time: scan from the current index for the next set occupancy bit.
+      // Forward iteration skips empty buckets 8 at a time.
       const size_t N = End - Buckets;
       size_t I = Ptr - Buckets;
-      if (I >= N) {
-        Ptr = nullptr;
-        return;
-      }
-      const size_t NW = llvm::densemap::detail::usedWords(N);
-      size_t W = I >> 5;
-      UsedT Bits = Used[W] & (~UsedT(0) << (I & 31));
-      while (Bits == 0) {
-        if (++W == NW) {
+      uint64_t Group;
+      while (!(Group = llvm::densemap::detail::usedGroup(Used + I))) {
+        I += 8;
+        if (I >= N) {
           Ptr = nullptr;
           return;
         }
-        Bits = Used[W];
       }
-      Ptr = Buckets + ((W << 5) + llvm::countr_zero(Bits));
+      Ptr = Buckets + (I + llvm::countr_zero(Group) / 8);
     }
   }
 
@@ -1026,7 +1005,9 @@ public:
   /// If entries are pointers to objects, the size of the referenced objects
   /// is not included.
   [[nodiscard]] size_t getMemorySize() const {
-    return llvm::densemap::detail::allocBytes<BucketT>(getNumBuckets());
+    unsigned NumBuckets = getNumBuckets();
+    return NumBuckets ? llvm::densemap::detail::allocBytes<BucketT>(NumBuckets)
+                      : 0;
   }
 
 private:
@@ -1121,8 +1102,7 @@ private:
     const unsigned NumBuckets = getNumBuckets();
     UsedT *U = getUsed();
     const UsedT *OtherU = other.getUsed();
-    std::memcpy(U, OtherU,
-                llvm::densemap::detail::usedWords(NumBuckets) * sizeof(UsedT));
+    std::memcpy(U, OtherU, llvm::densemap::detail::usedBytes(NumBuckets));
     if constexpr (densemap::detail::isRelocatableBucket<BucketT>) {
       memcpy(reinterpret_cast<void *>(Buckets), OtherBuckets,
              NumBuckets * sizeof(BucketT));
