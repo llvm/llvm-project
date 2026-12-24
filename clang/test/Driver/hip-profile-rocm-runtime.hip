@@ -6,18 +6,50 @@
 // RUN: touch %t/lib/x86_64-unknown-linux/libclang_rt.profile.a
 // RUN: touch %t/lib/x86_64-unknown-linux/libclang_rt.profile_rocm.a
 // RUN: touch %t/lib/amdgcn-amd-amdhsa/libclang_rt.profile.a
+// RUN: mkdir -p %t/fallback/lib/x86_64-unknown-linux %t/lib/x86_64-unknown-linux-musl
+// RUN: touch %t/fallback/lib/x86_64-unknown-linux/libclang_rt.profile.a
+// RUN: touch %t/lib/x86_64-unknown-linux-musl/libclang_rt.profile_rocm.a
 // RUN: touch %t.o
 
 // HIP host link with PGO links clang_rt.profile_rocm.
 // RUN: %clang -### --hip-link --target=x86_64-unknown-linux \
 // RUN:   -fprofile-instr-generate -resource-dir=%t \
-// RUN:   --rocm-path=%S/Inputs/rocm %t.o 2>&1 \
+// RUN:   --rocm-path=%S/Inputs/rocm -Wl,--as-needed %t.o 2>&1 \
 // RUN:   | FileCheck -check-prefix=HIP-PGO %s
-// profile_rocm must precede the base profile so the base archive stays inert.
-// HIP-PGO: "{{.*}}libclang_rt.profile_rocm.a"
-// The constructor-only hipModuleLoad* interceptor object is force-linked.
-// HIP-PGO: "-u" "__llvm_profile_offload_register_dynamic_module"
-// HIP-PGO: "{{.*}}libclang_rt.profile.a"
+// Host-scoped profiling of a HIP input selects the same ROCm runtime.
+// RUN: %clang -### --offload-host-only --target=x86_64-unknown-linux \
+// RUN:   -Xarch_host -fprofile-instr-generate -resource-dir=%t \
+// RUN:   --rocm-path=%S/Inputs/rocm -Wl,--as-needed %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=HIP-PGO %s
+//
+// Keep --as-needed in effect for the ROCm archive and its two dependencies.
+// The -u option retains the hipModuleLoad* interceptor. The ordinary profile
+// archive follows the ROCm archive so its definitions are not pulled in.
+// HIP-PGO: "--as-needed"
+// HIP-PGO-NOT: "--no-as-needed"
+// HIP-PGO-SAME: "{{[^"]*}}libclang_rt.profile_rocm.a" "-u" "__llvm_profile_offload_register_dynamic_module" "-lpthread" "-ldl"
+// HIP-PGO-SAME: "{{.*}}libclang_rt.profile.a"
+
+// The fallback to the ordinary profile runtime needs neither library.
+// RUN: %clang -### --hip-link --target=x86_64-unknown-linux \
+// RUN:   -fprofile-instr-generate -resource-dir=%t/fallback \
+// RUN:   --rocm-path=%S/Inputs/rocm %t.o 2>&1 \
+// RUN:   | FileCheck -check-prefix=BASE-PGO --implicit-check-not=libclang_rt.profile_rocm.a \
+// RUN:     --implicit-check-not='"-lpthread"' --implicit-check-not='"-ldl"' %s
+// BASE-PGO: "{{.*}}libclang_rt.profile.a"
+
+// musl supplies these symbols in libc. -nodefaultlibs leaves them to the caller.
+// RUN: %clang -### --hip-link --target=x86_64-unknown-linux-musl \
+// RUN:   -fprofile-instr-generate -resource-dir=%t \
+// RUN:   --rocm-path=%S/Inputs/rocm %t.o 2>&1 \
+// RUN:   | FileCheck -check-prefix=NO-PROFILE-DEPS --implicit-check-not='"-lpthread"' \
+// RUN:     --implicit-check-not='"-ldl"' %s
+// RUN: %clang -### --hip-link --target=x86_64-unknown-linux -nodefaultlibs \
+// RUN:   -fprofile-instr-generate -resource-dir=%t \
+// RUN:   --rocm-path=%S/Inputs/rocm %t.o 2>&1 \
+// RUN:   | FileCheck -check-prefix=NO-PROFILE-DEPS --implicit-check-not='"-lpthread"' \
+// RUN:     --implicit-check-not='"-ldl"' %s
+// NO-PROFILE-DEPS: "{{.*}}libclang_rt.profile_rocm.a"
 
 // Without profiling, the ROCm device-profile runtime is not linked.
 // RUN: %clang -### --hip-link --target=x86_64-unknown-linux \
