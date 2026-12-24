@@ -797,6 +797,25 @@ static bool areTypesABICompatible(ArrayRef<Type *> Types, const Function &F,
   });
 }
 
+/// Return true if Caller and Callee have matching function-level sanitizer
+/// attributes so promoting arguments does not move loads across differing
+/// sanitizer contexts (such as no_sanitize functions).
+static bool hasMatchingSanitizerAttrs(const Function &Caller,
+                                    const Function &Callee) {
+  static constexpr Attribute::AttrKind SanitizerAttrs[] = {
+      Attribute::SanitizeAddress,
+      Attribute::SanitizeHWAddress,
+      Attribute::SanitizeMemTag,
+      Attribute::SanitizeMemory,
+      Attribute::SanitizeThread,
+  };
+  for (Attribute::AttrKind Attr : SanitizerAttrs) {
+    if (Caller.hasFnAttribute(Attr) != Callee.hasFnAttribute(Attr))
+      return false;
+  }
+  return true;
+}
+
 /// PromoteArguments - This method checks the specified function to see if there
 /// are any promotable arguments and if it is safe to promote the function (for
 /// example, all callers are direct).  If safe to promote some arguments, it
@@ -850,6 +869,11 @@ static Function *promoteArguments(Function *F, FunctionAnalysisManager &FAM,
 
     // Can't change signature of musttail callee
     if (CB->isMustTailCall())
+      return nullptr;
+
+    // Avoid moving loads across functions with differing sanitizer attributes
+    // (such as no_sanitize functions) which can trigger false positives.
+    if (!hasMatchingSanitizerAttrs(*CB->getCaller(), *F))
       return nullptr;
 
     if (CB->getFunction() == F)
