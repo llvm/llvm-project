@@ -301,7 +301,7 @@ bool AMDGPUDAGToDAGISel::matchLoadD16FromBuildVector(SDNode *N) const {
 
   // Need to check for possible indirect dependencies on the other half of the
   // vector to avoid introducing a cycle.
-  if (LdHi && Hi.hasOneUse() && !LoIsT16Load &&
+  if (LdHi && Hi.hasOneUse() && LdHi->hasNUsesOfValue(1, 0) && !LoIsT16Load &&
       !LdHi->isPredecessorOf(Lo.getNode())) {
     SDVTList VTList = CurDAG->getVTList(VT, MVT::Other);
 
@@ -332,7 +332,7 @@ bool AMDGPUDAGToDAGISel::matchLoadD16FromBuildVector(SDNode *N) const {
   // build_vector (zextload ptr from i8), hi -> load_d16_lo_u8 ptr, hi
   // build_vector (sextload ptr from i8), hi -> load_d16_lo_i8 ptr, hi
   LoadSDNode *LdLo = dyn_cast<LoadSDNode>(stripBitcast(Lo));
-  if (LdLo && Lo.hasOneUse()) {
+  if (LdLo && Lo.hasOneUse() && LdLo->hasNUsesOfValue(1, 0)) {
     SDValue TiedIn = getHi16Elt(Hi);
     if (!TiedIn || LdLo->isPredecessorOf(TiedIn.getNode()))
       return false;
