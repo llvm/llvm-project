@@ -60,11 +60,39 @@ public:
 
   /// The vector operands.
   auto laneOperands() { return operands(); }
+
+  /// The same operation computing only lane \p Idx.
+  Instruction *scalarize(Value *Idx, IRBuilderBase &Builder) {
+    SmallVector<Value *, 2> Lanes;
+    for (Value *LaneOp : laneOperands())
+      Lanes.push_back(Builder.CreateExtractElement(LaneOp, Idx));
+    if (auto *UO = dyn_cast<UnaryOperator>(this))
+      return UnaryOperator::CreateWithCopiedFlags(UO->getOpcode(), Lanes[0],
+                                                  UO);
+    if (auto *BO = dyn_cast<BinaryOperator>(this))
+      return BinaryOperator::CreateWithCopiedFlags(BO->getOpcode(), Lanes[0],
+                                                   Lanes[1], BO);
+    auto *Cmp = cast<CmpInst>(this);
+    return CmpInst::CreateWithCopiedFlags(Cmp->getOpcode(), Cmp->getPredicate(),
+                                          Lanes[0], Lanes[1], Cmp);
+  }
 };
 } // namespace
 
 static inline match_bind<LaneWiseOperator> m_LaneWiseOp(LaneWiseOperator *&I) {
   return I;
+}
+
+/// Check whether \p Idx is a valid index for \p VT.
+static bool isValidIndex(ConstantInt *Idx, VectorType *VT) {
+  const unsigned MinNumElts = VT->getElementCount().getKnownMinValue();
+  return Idx->getValue().ult(MinNumElts);
+}
+
+/// Check whether \p Idx is a valid constant index for \p VT.
+static bool isValidIndex(Value *Idx, VectorType *VT) {
+  auto *ConstIdx = dyn_cast<ConstantInt>(Idx);
+  return ConstIdx && isValidIndex(ConstIdx, VT);
 }
 
 /// Check whether `extractelement V, Idx` folds away.
@@ -75,12 +103,10 @@ static bool willExtractFold(Value *V, Value *Idx) {
   if (auto *C = dyn_cast<Constant>(V))
     return CEI || C->getSplatValue();
 
-  if (CEI && match(V, m_Intrinsic<Intrinsic::stepvector>())) {
-    ElementCount EC = cast<VectorType>(V->getType())->getElementCount();
+  if (CEI && match(V, m_Intrinsic<Intrinsic::stepvector>()))
     // Index needs to be lower than the minimum size of the vector, because
     // for scalable vector, the vector size is known at run time.
-    return CEI->getValue().ult(EC.getKnownMinValue());
-  }
+    return isValidIndex(CEI, cast<VectorType>(V->getType()));
 
   // An insertelement to the same constant index as our extract will simplify
   // to the scalar inserted element. An insertelement to a different constant
@@ -114,6 +140,30 @@ static bool cheapToScalarize(Value *V, Value *EI) {
   assert(size(Ops) <= 2 && "Expected a unary or binary operation");
   return hasSingleElement(Ops) ||
          any_of(Ops, [EI](Value *Op) { return cheapToScalarize(Op, EI); });
+}
+
+/// Check whether \p EI has a constant valid index.
+static bool hasValidIndex(ExtractElementInst &EI) {
+  return isValidIndex(EI.getIndexOperand(), EI.getVectorOperandType());
+}
+
+/// Hoisting the extract above \p Op makes Op's operands poison if the index is
+/// out of range, which is only fine if Op cannot raise UB on poison.
+static bool canHoistExtract(ExtractElementInst &EI, LaneWiseOperator &Op) {
+  return hasValidIndex(EI) ||
+         isSafeToSpeculativelyExecuteWithVariableReplaced(&Op);
+}
+
+// extelt (op X, Y, ...), Idx --> op (extelt X, Idx), (extelt Y, Idx), ...
+static Instruction *foldExtractOfLaneWiseOp(ExtractElementInst &EI,
+                                            InstCombiner::BuilderTy &Builder) {
+  LaneWiseOperator *LWO;
+  if (!match(EI.getVectorOperand(), m_OneUse(m_LaneWiseOp(LWO))) ||
+      !canHoistExtract(EI, *LWO) ||
+      !cheapToScalarize(LWO, EI.getIndexOperand()))
+    return nullptr;
+
+  return LWO->scalarize(EI.getIndexOperand(), Builder);
 }
 
 // If we have a PHI node with a vector type that is only used to feed
@@ -525,21 +575,18 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
   // If extracting a specified index from the vector, see if we can recursively
   // find a previously computed scalar that was inserted into the vector.
   auto *IndexC = dyn_cast<ConstantInt>(Index);
-  bool HasKnownValidIndex = false;
   if (IndexC) {
     // Canonicalize type of constant indices to i64 to simplify CSE
     if (auto *NewIdx = getPreferredVectorIndex(IndexC))
       return replaceOperand(EI, 1, NewIdx);
 
     ElementCount EC = EI.getVectorOperandType()->getElementCount();
-    unsigned NumElts = EC.getKnownMinValue();
-    HasKnownValidIndex = IndexC->getValue().ult(NumElts);
 
     if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(SrcVec)) {
       Intrinsic::ID IID = II->getIntrinsicID();
       // Index needs to be lower than the minimum size of the vector, because
       // for scalable vector, the vector size is known at run time.
-      if (IID == Intrinsic::stepvector && IndexC->getValue().ult(NumElts)) {
+      if (IID == Intrinsic::stepvector && hasValidIndex(EI)) {
         Type *Ty = EI.getType();
         unsigned BitWidth = Ty->getIntegerBitWidth();
         Value *Idx;
@@ -556,7 +603,7 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
 
     // InstSimplify should handle cases where the index is invalid.
     // For fixed-length vector, it's invalid to extract out-of-range element.
-    if (!EC.isScalable() && IndexC->getValue().uge(NumElts))
+    if (!EC.isScalable() && !hasValidIndex(EI))
       return nullptr;
 
     if (Instruction *I = foldBitcastExtElt(EI))
@@ -576,40 +623,8 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
             m_Intrinsic<Intrinsic::vector_extract>(m_Value(V), m_Zero())))
     return ExtractElementInst::Create(V, Index);
 
-  // TODO come up with a n-ary matcher that subsumes both unary and
-  // binary matchers.
-  UnaryOperator *UO;
-  if (match(SrcVec, m_UnOp(UO)) && cheapToScalarize(SrcVec, Index)) {
-    // extelt (unop X), Index --> unop (extelt X, Index)
-    Value *X = UO->getOperand(0);
-    Value *E = Builder.CreateExtractElement(X, Index);
-    return UnaryOperator::CreateWithCopiedFlags(UO->getOpcode(), E, UO);
-  }
-
-  // If the binop is not speculatable, we cannot hoist the extractelement if
-  // it may make the operand poison.
-  BinaryOperator *BO;
-  if (match(SrcVec, m_BinOp(BO)) && cheapToScalarize(SrcVec, Index) &&
-      (HasKnownValidIndex ||
-       isSafeToSpeculativelyExecuteWithVariableReplaced(BO))) {
-    // extelt (binop X, Y), Index --> binop (extelt X, Index), (extelt Y, Index)
-    Value *X = BO->getOperand(0), *Y = BO->getOperand(1);
-    Value *E0 = Builder.CreateExtractElement(X, Index);
-    Value *E1 = Builder.CreateExtractElement(Y, Index);
-    return BinaryOperator::CreateWithCopiedFlags(BO->getOpcode(), E0, E1, BO);
-  }
-
-  Value *X, *Y;
-  CmpPredicate Pred;
-  if (match(SrcVec, m_Cmp(Pred, m_Value(X), m_Value(Y))) &&
-      cheapToScalarize(SrcVec, Index)) {
-    // extelt (cmp X, Y), Index --> cmp (extelt X, Index), (extelt Y, Index)
-    Value *E0 = Builder.CreateExtractElement(X, Index);
-    Value *E1 = Builder.CreateExtractElement(Y, Index);
-    CmpInst *SrcCmpInst = cast<CmpInst>(SrcVec);
-    return CmpInst::CreateWithCopiedFlags(SrcCmpInst->getOpcode(), Pred, E0, E1,
-                                          SrcCmpInst);
-  }
+  if (Instruction *I = foldExtractOfLaneWiseOp(EI, Builder))
+    return I;
 
   if (auto *I = dyn_cast<Instruction>(SrcVec)) {
     if (auto *IE = dyn_cast<InsertElementInst>(I)) {
@@ -620,10 +635,7 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
           !APInt::isSameValue(InsIdxC->getValue(), IndexC->getValue()))
         return replaceOperand(EI, 0, IE->getOperand(0));
     } else if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
-      auto *VecType = cast<VectorType>(GEP->getType());
-      ElementCount EC = VecType->getElementCount();
-      if (IndexC && IndexC->getValue().ult(EC.getKnownMinValue()) &&
-          GEP->hasOneUse()) {
+      if (hasValidIndex(EI) && GEP->hasOneUse()) {
         // Find out why we have a vector result - these are a few examples:
         //  1. We have a scalar pointer and a vector of indices, or
         //  2. We have a vector of pointers and a scalar index, or
