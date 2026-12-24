@@ -162,6 +162,10 @@ namespace std {
 _LIBCPP_PUSH_MACROS
 #  include <__undef_macros>
 
+// standard-mandated includes
+#  include <compare>
+#  include <initializer_list>
+
 #  if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_EXPERIMENTAL_INPLACE_VECTOR
 #    include <__algorithm/equal.h>
 #    include <__algorithm/fill_n.h>
@@ -218,10 +222,6 @@ _LIBCPP_PUSH_MACROS
 #    include <limits>
 #    include <stdexcept>
 #    include <version>
-
-// standard-mandated includes
-#    include <compare>
-#    include <initializer_list>
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
