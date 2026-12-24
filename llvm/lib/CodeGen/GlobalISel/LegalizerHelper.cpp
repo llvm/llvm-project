@@ -3086,14 +3086,70 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
     return Legalized;
 
   case TargetOpcode::G_ROTR:
-  case TargetOpcode::G_ROTL:
-    if (TypeIdx != 1)
+  case TargetOpcode::G_ROTL: {
+    if (TypeIdx == 1) {
+      // A rotate of a power-of-two width only reads the low log2(width) bits
+      // of the amount, so the new bits can be undefined if it has that many.
+      unsigned ValBits =
+          MRI.getType(MI.getOperand(0).getReg()).getScalarSizeInBits();
+      unsigned AmtBits =
+          MRI.getType(MI.getOperand(2).getReg()).getScalarSizeInBits();
+      unsigned ExtOpc = isPowerOf2_32(ValBits) && AmtBits >= Log2_32(ValBits)
+                            ? TargetOpcode::G_ANYEXT
+                            : TargetOpcode::G_ZEXT;
+      Observer.changingInstr(MI);
+      widenScalarSrc(MI, WideTy, 2, ExtOpc);
+      Observer.changedInstr(MI);
+      return Legalized;
+    }
+
+    // A value that repeats every NarrowBits bits rotates like the narrow value,
+    // whatever the amount, so fill the wide value with copies of the source and
+    // use the low bits of the wide rotate.
+    LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+    unsigned NarrowBits = Ty.getSizeInBits();
+    unsigned WideBits = WideTy.getSizeInBits();
+    if (!Ty.isScalar() || WideBits % NarrowBits != 0 ||
+        !isPowerOf2_32(WideBits / NarrowBits))
       return UnableToLegalize;
 
+    // For a constant amount, two shifts and an or are cheaper than repeating
+    // the value, and fold away when the value is constant too.
+    if (auto Amt = getIConstantVRegValWithLookThrough(MI.getOperand(2).getReg(),
+                                                      MRI)) {
+      uint64_t RotR = Amt->Value.urem(NarrowBits);
+      if (MI.getOpcode() == TargetOpcode::G_ROTL)
+        RotR = (NarrowBits - RotR) % NarrowBits;
+      // Only the right shift needs zeros above the value.
+      Register Src = MI.getOperand(1).getReg();
+      auto Lsr = MIRBuilder.buildLShr(WideTy, MIRBuilder.buildZExt(WideTy, Src),
+                                      MIRBuilder.buildConstant(WideTy, RotR));
+      auto Shl = MIRBuilder.buildShl(
+          WideTy, MIRBuilder.buildAnyExt(WideTy, Src),
+          MIRBuilder.buildConstant(WideTy, NarrowBits - RotR));
+      MIRBuilder.buildTrunc(MI.getOperand(0).getReg(),
+                            MIRBuilder.buildOr(WideTy, Lsr, Shl));
+      MI.eraseFromParent();
+      return Legalized;
+    }
+
+    // Each step keeps the low Bits bits and copies them above, so the garbage
+    // bits of the any-extended source are shifted out.
+    Register Rep =
+        MIRBuilder.buildAnyExt(WideTy, MI.getOperand(1).getReg()).getReg(0);
+    for (unsigned Bits = NarrowBits; Bits < WideBits; Bits *= 2) {
+      auto Lo = MIRBuilder.buildZExtInReg(WideTy, Rep, Bits);
+      auto ShAmt = MIRBuilder.buildConstant(WideTy, Bits);
+      auto Shl = MIRBuilder.buildShl(WideTy, Rep, ShAmt);
+      Rep = MIRBuilder.buildOr(WideTy, Lo, Shl).getReg(0);
+    }
+
     Observer.changingInstr(MI);
-    widenScalarSrc(MI, WideTy, 2, TargetOpcode::G_ZEXT);
+    MI.getOperand(1).setReg(Rep);
+    widenScalarDst(MI, WideTy);
     Observer.changedInstr(MI);
     return Legalized;
+  }
 
   case TargetOpcode::G_SDIV:
   case TargetOpcode::G_SREM:
