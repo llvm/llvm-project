@@ -664,6 +664,15 @@ static void poly_free_rec(__isl_take isl_poly_rec *rec)
 		isl_poly_free(rec->p[i]);
 }
 
+__isl_give isl_poly *isl_poly_copy(__isl_keep isl_poly *poly)
+{
+	if (!poly)
+		return NULL;
+
+	poly->ref++;
+	return poly;
+}
+
 __isl_give isl_poly *isl_poly_dup_cst(__isl_keep isl_poly *poly)
 {
 	isl_poly_cst *cst;
@@ -722,10 +731,16 @@ __isl_give isl_poly *isl_poly_dup(__isl_keep isl_poly *poly)
 		return isl_poly_dup_rec(poly);
 }
 
-#undef TYPE
-#define TYPE	isl_poly
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_poly *isl_poly_cow(__isl_take isl_poly *poly)
+{
+	if (!poly)
+		return NULL;
+
+	if (poly->ref == 1)
+		return poly;
+	poly->ref--;
+	return isl_poly_dup(poly);
+}
 
 __isl_null isl_poly *isl_poly_free(__isl_take isl_poly *poly)
 {
@@ -1331,6 +1346,15 @@ error:
 	return NULL;
 }
 
+__isl_give isl_qpolynomial *isl_qpolynomial_copy(__isl_keep isl_qpolynomial *qp)
+{
+	if (!qp)
+		return NULL;
+
+	qp->ref++;
+	return qp;
+}
+
 #undef TYPE
 #define TYPE	isl_qpolynomial
 
@@ -1370,10 +1394,16 @@ error:
 	return NULL;
 }
 
-#undef TYPE
-#define TYPE	isl_qpolynomial
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_qpolynomial *isl_qpolynomial_cow(__isl_take isl_qpolynomial *qp)
+{
+	if (!qp)
+		return NULL;
+
+	if (qp->ref == 1)
+		return qp;
+	qp->ref--;
+	return isl_qpolynomial_dup(qp);
+}
 
 __isl_null isl_qpolynomial *isl_qpolynomial_free(
 	__isl_take isl_qpolynomial *qp)
@@ -2578,7 +2608,7 @@ static __isl_give isl_qpolynomial *reduce_divs(__isl_take isl_qpolynomial *qp)
 	for (i = 0; i < n_div; ++i)
 		mat = isl_mat_set_element_si(mat, i, o_div + i, 1);
 
-	for (i = 0; i < n_div; ++i) {
+	for (i = 0; i < qp->div->n_row; ++i) {
 		normalize_div(qp, i);
 		reduce_div(qp, i, &mat);
 		if (needs_invert(qp->div, i)) {
@@ -3978,6 +4008,15 @@ error:
 	return NULL;
 }
 
+__isl_give isl_term *isl_term_copy(__isl_keep isl_term *term)
+{
+	if (!term)
+		return NULL;
+
+	term->ref++;
+	return term;
+}
+
 __isl_give isl_term *isl_term_dup(__isl_keep isl_term *term)
 {
 	int i;
@@ -4001,10 +4040,16 @@ __isl_give isl_term *isl_term_dup(__isl_keep isl_term *term)
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_term
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+__isl_give isl_term *isl_term_cow(__isl_take isl_term *term)
+{
+	if (!term)
+		return NULL;
+
+	if (term->ref == 1)
+		return term;
+	term->ref--;
+	return isl_term_dup(term);
+}
 
 __isl_null isl_term *isl_term_free(__isl_take isl_term *term)
 {

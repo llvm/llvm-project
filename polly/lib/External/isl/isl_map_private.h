@@ -348,8 +348,6 @@ __isl_give isl_basic_map *isl_basic_map_drop_unrelated_constraints(
 __isl_give isl_basic_map *isl_basic_map_remove_unknown_divs(
 	__isl_take isl_basic_map *bmap);
 
-__isl_give isl_basic_map *isl_basic_map_remove_duplicate_divs(
-	__isl_take isl_basic_map *bmap, int *progress);
 __isl_give isl_basic_map *isl_basic_map_eliminate_pure_unit_divs(
 	__isl_take isl_basic_map *bmap);
 __isl_give isl_basic_map *isl_basic_map_remove_duplicate_constraints(

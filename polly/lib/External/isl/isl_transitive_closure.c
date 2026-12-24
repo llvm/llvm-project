@@ -2557,7 +2557,7 @@ error:
 __isl_give isl_map *isl_map_transitive_closure(__isl_take isl_map *map,
 	isl_bool *exact)
 {
-	isl_space *target_space;
+	isl_space *target_dim;
 	isl_bool closed;
 
 	if (!map)
@@ -2577,9 +2577,9 @@ __isl_give isl_map *isl_map_transitive_closure(__isl_take isl_map *map,
 		return map;
 	}
 
-	target_space = isl_map_get_space(map);
+	target_dim = isl_map_get_space(map);
 	map = map_power(map, exact, 1);
-	map = isl_map_reset_space(map, target_space);
+	map = isl_map_reset_space(map, target_dim);
 
 	return map;
 error:

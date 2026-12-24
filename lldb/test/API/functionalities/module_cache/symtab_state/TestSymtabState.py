@@ -25,8 +25,6 @@ class SymtabStateTestCase(TestBase):
         Test that SBModule.GetSymtabState() reports whether the symbol table
         was parsed from the object file or loaded from the index cache.
         """
-        # The index cache path is latched on first use, so this must be the
-        # only test in this file.
         self.cache_dir = os.path.join(self.getBuildDir(), "lldb-module-cache")
         self.runCmd(
             'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
