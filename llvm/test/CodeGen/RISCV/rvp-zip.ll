@@ -62,10 +62,9 @@ define <8 x i8> @test_zip8hp_v8i8(<8 x i8> %a, <8 x i8> %b) {
 define <4 x i16> @test_zip16hp_v4i16(<4 x i16> %a, <4 x i16> %b) {
 ; RV32-LABEL: test_zip16hp_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a2, a3, 16
-; RV32-NEXT:    srli a4, a1, 16
+; RV32-NEXT:    ppairo.h a2, a1, a3
 ; RV32-NEXT:    pack a0, a1, a3
-; RV32-NEXT:    pack a1, a4, a2
+; RV32-NEXT:    mv a1, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_zip16hp_v4i16:
@@ -201,12 +200,9 @@ define <4 x i16> @test_unzip16p_v4i16(<4 x i16> %a, <4 x i16> %b) {
 define <4 x i16> @test_unzip16hp_v4i16(<4 x i16> %a, <4 x i16> %b) {
 ; RV32-LABEL: test_unzip16hp_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a3, a3, 16
-; RV32-NEXT:    srli a2, a2, 16
-; RV32-NEXT:    srli a4, a1, 16
-; RV32-NEXT:    srli a0, a0, 16
-; RV32-NEXT:    pack a1, a2, a3
-; RV32-NEXT:    pack a0, a0, a4
+; RV32-NEXT:    ppairo.h a2, a2, a3
+; RV32-NEXT:    ppairo.h a0, a0, a1
+; RV32-NEXT:    mv a1, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_unzip16hp_v4i16:
@@ -279,11 +275,9 @@ define <4 x i16> @test_unzip16p_v4i16_partial_poison(<4 x i16> %a, <4 x i16> %b)
 define <4 x i16> @test_unzip16hp_v4i16_partial_poison(<4 x i16> %a, <4 x i16> %b) {
 ; RV32-LABEL: test_unzip16hp_v4i16_partial_poison:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a1, a1, 16
-; RV32-NEXT:    srli a0, a0, 16
-; RV32-NEXT:    srli a3, a3, 16
-; RV32-NEXT:    pack a0, a0, a1
-; RV32-NEXT:    pack a1, a0, a3
+; RV32-NEXT:    ppaireo.h a2, a0, a3
+; RV32-NEXT:    ppairo.h a0, a0, a1
+; RV32-NEXT:    mv a1, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: test_unzip16hp_v4i16_partial_poison:

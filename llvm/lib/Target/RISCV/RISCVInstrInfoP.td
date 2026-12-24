@@ -2024,6 +2024,11 @@ def riscv_ppaireo : RVSDNode<"PPAIREO", SDT_RISCVPPair>;
 def riscv_ppairoe : RVSDNode<"PPAIROE", SDT_RISCVPPair>;
 def riscv_ppairo : RVSDNode<"PPAIRO", SDT_RISCVPPair>;
 
+// The high halfword of an i32 moved into element 0 of a v2i16.
+def srl16_v2i16
+    : PatFrag<(ops node:$rs),
+              (v2i16 (scalar_to_vector (i32 (srl node:$rs, (i32 16)))))>;
+
 // MULH/MULHU/MULHSU with rounding.
 def riscv_mulhr : RVSDNode<"MULHR", SDTIntBinOp, [SDNPCommutative]>;
 def riscv_mulhru : RVSDNode<"MULHRU", SDTIntBinOp, [SDNPCommutative]>;
@@ -2809,6 +2814,17 @@ let append Predicates = [IsRV32] in {
             (NSRA (BuildGPRPair GPR:$lo, GPR:$hi), shiftMask64:$shamt)>;
 
   def : PatGprGpr<riscv_ppaire, PACK, v2i16>;
+
+  // A build_vector of halfwords extracted from the high half of a GPR becomes a
+  // ppaire of shifted scalars. ppaire only reads the even halfword of each
+  // operand, so fold the shift by selecting the odd halfword instead.
+  def : Pat<(v2i16 (riscv_ppaire GPR:$rs1, (srl16_v2i16 GPR:$rs2))),
+            (PPAIREO_H GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(v2i16 (riscv_ppaire (srl16_v2i16 GPR:$rs1), GPR:$rs2)),
+            (PPAIROE_H GPR:$rs1, GPR:$rs2)>;
+  def : Pat<(v2i16 (riscv_ppaire (srl16_v2i16 GPR:$rs1),
+                                 (srl16_v2i16 GPR:$rs2))),
+            (PPAIRO_H GPR:$rs1, GPR:$rs2)>;
 
   // Match a pattern of 2 bytes being inserted into bits [31:16], with bits
   // bits [15:0] coming from a zero extended value. We can use pack with
