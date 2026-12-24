@@ -22,6 +22,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/TarWriter.h"
 #include "llvm/WindowsDriver/MSVCPaths.h"
+#include <future>
 #include <memory>
 #include <optional>
 #include <set>
@@ -48,6 +49,14 @@ struct ParsedDirectives {
   std::vector<StringRef> includes;
   std::vector<StringRef> excludes;
   llvm::opt::InputArgList args;
+};
+
+// A file that was opened and read or mapped: its contents and the ID that the
+// file system has for it, or the reason why it could not be opened.
+struct OpenedFile {
+  std::unique_ptr<MemoryBuffer> mb;
+  std::optional<llvm::sys::fs::UniqueID> id;
+  std::error_code ec;
 };
 
 class ArgParser {
@@ -188,10 +197,48 @@ private:
   void addThinArchiveBuffer(MemoryBufferRef mbref, StringRef symName,
                             bool lazy);
 
-  void enqueueTask(std::function<void()> task);
+  // An input queued for run() to open (if needed), deduplicate, and add.
+  struct PendingInput {
+    enum Kind {
+      // A positional input or /wholearchive:<file> argument from the command
+      // line. run() searches for, opens, and deduplicates it.
+      CommandLinePath,
+      // An already-resolved file path (a /defaultlib library or a PDB).
+      ResolvedPath,
+      // A member of a regular archive; bytes live in the archive buffer.
+      RegularMember,
+      // A member of a thin archive; bytes live in a separate file on disk.
+      ThinMember,
+    };
+    Kind kind;
+    InputOpt inputOpt = InputOpt::None;
+    bool lazy = false;
+    // Set by run() for a duplicate command-line input.
+    bool skip = false;
+    // Command-line name (replaced with the resolved path by run()) or file
+    // path.
+    std::string path;
+    // Populated by run() before adding the input (unused for RegularMember).
+    OpenedFile file;
+    // Valid when openInBackground() started opening the file at enqueue time.
+    std::future<OpenedFile> opening;
+
+    // Archive members: archive name, triggering symbol, and (for ThinMember
+    // error diagnostics) member name within the archive.
+    StringRef parentName;
+    std::optional<llvm::object::Archive::Symbol> archiveSym;
+    StringRef archiveMemberName;
+    // RegularMember only.
+    MemoryBufferRef mbRef;
+    uint64_t offsetInArchive = 0;
+  };
+
+  void enqueueCommandLinePath(StringRef filename, bool lazy, InputOpt inputOpt);
+  void addQueuedPath(PendingInput &item);
+  void addQueuedArchiveMember(PendingInput &item);
   bool run();
 
-  std::list<std::function<void()>> taskQueue;
+  std::vector<PendingInput> pendingInputs;
   std::vector<MemoryBufferRef> resources;
 
   llvm::DenseSet<StringRef> excludedSymbols;

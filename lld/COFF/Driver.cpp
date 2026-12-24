@@ -146,35 +146,58 @@ static bool isCrtend(StringRef s) {
   return !s.empty() && s.drop_back().ends_with("crtend");
 }
 
-// ErrorOr is not default constructible, so it cannot be used as the type
-// parameter of a future.
-// FIXME: We could open the file in createFutureForFile and avoid needing to
-// return an error here, but for the moment that would cost us a file descriptor
-// (a limited resource on Windows) for the duration that the future is pending.
-using MBErrPair = std::pair<std::unique_ptr<MemoryBuffer>, std::error_code>;
+// Opens and maps a file like MemoryBuffer::getFile(), returning its UniqueID
+// from the same open file handle so callers do not need a separate path lookup.
+static OpenedFile openInputFile(StringRef path, bool prefetchInputs) {
+  Expected<sys::fs::file_t> fdOrErr =
+      sys::fs::openNativeFileForRead(path, sys::fs::OF_None);
+  if (!fdOrErr)
+    return {nullptr, std::nullopt, errorToErrorCode(fdOrErr.takeError())};
+  sys::fs::file_t fd = *fdOrErr;
 
-// Create a std::future that opens and maps a file using the best strategy for
-// the host platform.
-static std::future<MBErrPair> createFutureForFile(std::string path,
-                                                  bool prefetchInputs) {
-#if _WIN64
-  // On Windows, file I/O is relatively slow so it is best to do this
-  // asynchronously.  But 32-bit has issues with potentially launching tons
-  // of threads
-  auto strategy = std::launch::async;
+  sys::fs::file_status st;
+  if (std::error_code ec = sys::fs::status(fd, st)) {
+    sys::fs::closeFile(fd);
+    return {nullptr, std::nullopt, ec};
+  }
+
+  // Pass the known size for regular/block files so getOpenFile() avoids a
+  // second status(fd) call; pass -1 for pipes/streams so it reads to EOF.
+  uint64_t fileSize = (st.type() == sys::fs::file_type::regular_file ||
+                       st.type() == sys::fs::file_type::block_file)
+                          ? st.getSize()
+                          : uint64_t(-1);
+  auto mbOrErr = MemoryBuffer::getOpenFile(fd, path, fileSize,
+                                           /*RequiresNullTerminator=*/false);
+  sys::fs::closeFile(fd);
+  if (!mbOrErr)
+    return {nullptr, st.getUniqueID(), mbOrErr.getError()};
+  // Prefetch memory pages in the background as we will need them soon enough.
+  if (prefetchInputs)
+    (*mbOrErr)->willNeedIfMmap();
+  return {std::move(*mbOrErr), st.getUniqueID(), std::error_code()};
+}
+
+// On 64-bit Windows, file opens are expensive enough that run() searches for
+// and opens command-line inputs in parallel on the thread pool (bounded by
+// /threads), and inputs queued with resolved paths (thin archive members,
+// /defaultlib libraries, type-server PDBs) start opening asynchronously via
+// std::async. 32-bit Windows is excluded because std::async can spawn many
+// threads; non-Windows hosts keep file opens on the main thread.
+#ifdef _WIN64
+static constexpr bool openInputsOnOtherThreads = true;
 #else
-  auto strategy = std::launch::deferred;
+static constexpr bool openInputsOnOtherThreads = false;
 #endif
-  return std::async(strategy, [=]() {
-    auto mbOrErr = MemoryBuffer::getFile(path, /*IsText=*/false,
-                                         /*RequiresNullTerminator=*/false);
-    if (!mbOrErr)
-      return MBErrPair{nullptr, mbOrErr.getError()};
-    // Prefetch memory pages in the background as we will need them soon enough.
-    if (prefetchInputs)
-      (*mbOrErr)->willNeedIfMmap();
-    return MBErrPair{std::move(*mbOrErr), std::error_code()};
-  });
+
+static std::future<OpenedFile> openInBackground(StringRef path,
+                                                bool prefetchInputs) {
+  if (!openInputsOnOtherThreads || parallel::strategy.ThreadsRequested == 1)
+    return {};
+  return std::async(std::launch::async,
+                    [p = std::string(path), prefetchInputs] {
+                      return openInputFile(p, prefetchInputs);
+                    });
 }
 
 llvm::Triple::ArchType LinkerDriver::getArch() {
@@ -436,73 +459,87 @@ void LinkerDriver::handleReproFile(StringRef path, InputOpt inputOpt) {
   *reproFile << absPath << "\"\n";
 }
 
+void LinkerDriver::enqueueCommandLinePath(StringRef filename, bool lazy,
+                                          InputOpt inputOpt) {
+  PendingInput item;
+  item.kind = PendingInput::CommandLinePath;
+  item.inputOpt = inputOpt;
+  item.lazy = lazy;
+  item.path = std::string(filename);
+  pendingInputs.push_back(std::move(item));
+}
+
 void LinkerDriver::enqueuePath(StringRef path, bool lazy, InputOpt inputOpt) {
-  auto future = std::make_shared<std::future<MBErrPair>>(
-      createFutureForFile(std::string(path), ctx.config.prefetchInputs));
-  std::string pathStr = std::string(path);
-  enqueueTask([=]() {
-    llvm::TimeTraceScope timeScope("File: ", pathStr);
-    MBErrPair mbErr;
-    {
-      ScopedTimer t(ctx.openBuffersTimer);
-      mbErr = future->get();
-    }
-    auto &[mb, ec] = mbErr;
-    if (ec) {
-      // Retry reading pathStr directly before consulting findFileIfNew: if the
-      // file already existed when findFileIfNew/findLibIfNew ran prior to
-      // enqueuePath, its UniqueID is already in visitedFiles, so findFileIfNew
-      // would return std::nullopt and silently drop the input file on error.
-      auto retryMb = MemoryBuffer::getFile(pathStr, /*IsText=*/false,
-                                           /*RequiresNullTerminator=*/false);
-      ec = retryMb.getError();
-      if (!ec) {
-        mb = std::move(*retryMb);
-        if (ctx.config.prefetchInputs)
-          mb->willNeedIfMmap();
-      } else if (findFile(pathStr) != pathStr) {
-        // Retry reading the file (synchronously) now that we may have added
-        // winsysroot search paths from SymbolTable::addFile().
-        // Retrying synchronously is important for keeping the order of inputs
-        // consistent.
-        // This makes it so that if the user passes something in the winsysroot
-        // before something we can find with an architecture, we won't find the
-        // winsysroot file.
-        if (std::optional<StringRef> retryPath = findFileIfNew(pathStr)) {
-          retryMb = MemoryBuffer::getFile(*retryPath, /*IsText=*/false,
-                                          /*RequiresNullTerminator=*/false);
-          ec = retryMb.getError();
-          if (!ec) {
-            mb = std::move(*retryMb);
-            // Prefetch memory pages in the background as we will need them soon
-            // enough.
-            if (ctx.config.prefetchInputs)
-              mb->willNeedIfMmap();
-          }
-        } else {
-          // We've already handled this file.
-          return;
+  PendingInput item;
+  item.kind = PendingInput::ResolvedPath;
+  item.inputOpt = inputOpt;
+  item.lazy = lazy;
+  item.path = std::string(path);
+  item.opening = openInBackground(item.path, ctx.config.prefetchInputs);
+  pendingInputs.push_back(std::move(item));
+}
+
+// Adds a file queued by enqueueCommandLinePath() or enqueuePath() to the link,
+// after run() has opened it.
+void LinkerDriver::addQueuedPath(PendingInput &item) {
+  const std::string &pathStr = item.path;
+  llvm::TimeTraceScope timeScope("File: ", pathStr);
+  std::unique_ptr<MemoryBuffer> &mb = item.file.mb;
+  std::error_code &ec = item.file.ec;
+  if (ec) {
+    // Retry reading pathStr directly before consulting findFileIfNew: if the
+    // file existed when it was first looked up, its UniqueID is already in
+    // visitedFiles, so findFileIfNew would return std::nullopt and silently
+    // drop the input file on error.
+    auto retryMb = MemoryBuffer::getFile(pathStr, /*IsText=*/false,
+                                         /*RequiresNullTerminator=*/false);
+    ec = retryMb.getError();
+    if (!ec) {
+      mb = std::move(*retryMb);
+      if (ctx.config.prefetchInputs)
+        mb->willNeedIfMmap();
+    } else if (findFile(pathStr) != pathStr) {
+      // Retry reading the file (synchronously) now that we may have added
+      // winsysroot search paths from SymbolTable::addFile().
+      // Retrying synchronously is important for keeping the order of inputs
+      // consistent.
+      // This makes it so that if the user passes something in the winsysroot
+      // before something we can find with an architecture, we won't find the
+      // winsysroot file.
+      if (std::optional<StringRef> retryPath = findFileIfNew(pathStr)) {
+        retryMb = MemoryBuffer::getFile(*retryPath, /*IsText=*/false,
+                                        /*RequiresNullTerminator=*/false);
+        ec = retryMb.getError();
+        if (!ec) {
+          mb = std::move(*retryMb);
+          // Prefetch memory pages in the background as we will need them soon
+          // enough.
+          if (ctx.config.prefetchInputs)
+            mb->willNeedIfMmap();
         }
+      } else {
+        // We've already handled this file.
+        return;
       }
     }
-    if (ec) {
-      std::string msg = "could not open '" + pathStr + "': " + ec.message();
-      // Check if the filename is a typo for an option flag. OptTable thinks
-      // that all args that are not known options and that start with / are
-      // filenames, but e.g. `/nodefaultlibs` is more likely a typo for
-      // the option `/nodefaultlib` than a reference to a file in the root
-      // directory.
-      std::string nearest;
-      if (ctx.optTable.findNearest(pathStr, nearest) > 1)
-        Err(ctx) << msg;
-      else
-        Err(ctx) << msg << "; did you mean '" << nearest << "'";
-    } else {
-      handleReproFile(pathStr, inputOpt);
-      ctx.driver.addBuffer(std::move(mb), inputOpt == InputOpt::WholeArchive,
-                           lazy);
-    }
-  });
+  }
+  if (ec) {
+    std::string msg = "could not open '" + pathStr + "': " + ec.message();
+    // Check if the filename is a typo for an option flag. OptTable thinks
+    // that all args that are not known options and that start with / are
+    // filenames, but e.g. `/nodefaultlibs` is more likely a typo for
+    // the option `/nodefaultlib` than a reference to a file in the root
+    // directory.
+    std::string nearest;
+    if (ctx.optTable.findNearest(pathStr, nearest) > 1)
+      Err(ctx) << msg;
+    else
+      Err(ctx) << msg << "; did you mean '" << nearest << "'";
+  } else {
+    handleReproFile(pathStr, item.inputOpt);
+    ctx.driver.addBuffer(std::move(mb), item.inputOpt == InputOpt::WholeArchive,
+                         item.lazy);
+  }
 }
 
 void LinkerDriver::addArchiveBuffer(MemoryBufferRef mb, StringRef symName,
@@ -544,30 +581,34 @@ void LinkerDriver::addThinArchiveBuffer(MemoryBufferRef mb, StringRef symName,
   addArchiveBuffer(mb, symName, /*parentName=*/"", /*OffsetInArchive=*/0, lazy);
 }
 
+static void reportBufferError(COFFLinkerContext &ctx, Error &&e,
+                              StringRef childName, const Archive::Symbol &sym,
+                              StringRef parentName) {
+  Fatal(ctx) << "could not get the buffer for the member defining symbol "
+             << &sym << ": " << parentName << "(" << childName
+             << "): " << std::move(e);
+}
+
 void LinkerDriver::enqueueArchiveMember(const Archive::Child &c,
                                         const Archive::Symbol &sym,
                                         StringRef parentName) {
-
-  auto reportBufferError = [=](Error &&e) {
-    StringRef childName = CHECK(
-        c.getName(), "could not get child name for archive " + parentName +
-                         " while loading symbol " + toCOFFString(ctx, sym));
-    Fatal(ctx) << "could not get the buffer for the member defining symbol "
-               << &sym << ": " << parentName << "(" << childName
-               << "): " << std::move(e);
-  };
+  PendingInput item;
+  item.parentName = parentName;
+  item.archiveSym = sym;
 
   if (!c.getParent()->isThin()) {
     uint64_t offsetInArchive = c.getChildOffset();
     Expected<MemoryBufferRef> mbOrErr = c.getMemoryBufferRef();
-    if (!mbOrErr)
-      reportBufferError(mbOrErr.takeError());
-    MemoryBufferRef mb = mbOrErr.get();
-    enqueueTask([=]() {
-      llvm::TimeTraceScope timeScope("Archive: ", mb.getBufferIdentifier());
-      ctx.driver.addArchiveBuffer(mb, toCOFFString(ctx, sym), parentName,
-                                  offsetInArchive, false);
-    });
+    if (!mbOrErr) {
+      StringRef childName = CHECK(
+          c.getName(), "could not get child name for archive " + parentName +
+                           " while loading symbol " + toCOFFString(ctx, sym));
+      reportBufferError(ctx, mbOrErr.takeError(), childName, sym, parentName);
+    }
+    item.kind = PendingInput::RegularMember;
+    item.mbRef = mbOrErr.get();
+    item.offsetInArchive = offsetInArchive;
+    pendingInputs.push_back(std::move(item));
     return;
   }
 
@@ -575,21 +616,36 @@ void LinkerDriver::enqueueArchiveMember(const Archive::Child &c,
       CHECK(c.getFullName(),
             "could not get the filename for the member defining symbol " +
                 toCOFFString(ctx, sym));
-  auto future = std::make_shared<std::future<MBErrPair>>(
-      createFutureForFile(childName, ctx.config.prefetchInputs));
-  enqueueTask([=]() {
-    MBErrPair mbOrErr;
-    {
-      ScopedTimer t(ctx.openBuffersTimer);
-      mbOrErr = future->get();
-    }
-    if (mbOrErr.second)
-      reportBufferError(errorCodeToError(mbOrErr.second));
-    llvm::TimeTraceScope timeScope("Archive: ",
-                                   mbOrErr.first->getBufferIdentifier());
-    ctx.driver.addThinArchiveBuffer(takeBuffer(std::move(mbOrErr.first)),
-                                    toCOFFString(ctx, sym), false);
-  });
+  item.kind = PendingInput::ThinMember;
+  item.path = std::move(childName);
+  // getFullName() already validated getName() above; keep the StringRef instead
+  // of copying Archive::Child (whose copy constructor clones its header).
+  item.archiveMemberName = cantFail(c.getName());
+  item.opening = openInBackground(item.path, ctx.config.prefetchInputs);
+  pendingInputs.push_back(std::move(item));
+}
+
+// Adds an archive member queued by enqueueArchiveMember() to the link, after
+// run() has opened it if it is a thin member.
+void LinkerDriver::addQueuedArchiveMember(PendingInput &item) {
+  const Archive::Symbol &sym = *item.archiveSym;
+  StringRef parentName = item.parentName;
+
+  if (item.kind == PendingInput::RegularMember) {
+    MemoryBufferRef mb = item.mbRef;
+    llvm::TimeTraceScope timeScope("Archive: ", mb.getBufferIdentifier());
+    ctx.driver.addArchiveBuffer(mb, toCOFFString(ctx, sym), parentName,
+                                item.offsetInArchive, false);
+    return;
+  }
+
+  OpenedFile &file = item.file;
+  if (file.ec)
+    reportBufferError(ctx, errorCodeToError(file.ec), item.archiveMemberName,
+                      sym, parentName);
+  llvm::TimeTraceScope timeScope("Archive: ", file.mb->getBufferIdentifier());
+  ctx.driver.addThinArchiveBuffer(takeBuffer(std::move(file.mb)),
+                                  toCOFFString(ctx, sym), false);
 }
 
 bool LinkerDriver::isDecorated(StringRef sym) {
@@ -722,33 +778,82 @@ void LinkerDriver::parseDirectives(InputFile *file) {
   }
 }
 
-// Find file from search paths. You can omit ".obj", this function takes
-// care of that. Note that the returned path is not guaranteed to exist.
-StringRef LinkerDriver::findFile(StringRef filename) {
-  auto getFilename = [this](StringRef filename) -> StringRef {
-    if (ctx.config.vfs)
-      if (auto statOrErr = ctx.config.vfs->status(filename))
-        return saver().save(statOrErr->getName());
-    return filename;
+// Searches for `filename` using lld-link's lookup rules: an absolute path is
+// returned as-is (after VFS remapping), and a relative path is tried in each
+// search path, also with ".obj" appended when `filename` has no extension.
+// Invokes `tryCandidate(candidate)` on each candidate (e.g. sys::fs::exists
+// from findFile(), or openInputFile() from findAndOpenFile()) and returns the
+// first candidate accepted, or `filename` if none matches. Does not touch
+// `ctx`, so worker threads can call it when `vfs` is null.
+static std::string searchFile(StringRef filename,
+                              ArrayRef<StringRef> searchPaths,
+                              vfs::FileSystem *vfs,
+                              function_ref<bool(StringRef)> tryCandidate) {
+  auto applyVFS = [vfs](SmallVectorImpl<char> &path) {
+    if (vfs)
+      if (auto statOrErr = vfs->status(path))
+        path.assign(statOrErr->getName().begin(), statOrErr->getName().end());
   };
 
-  if (sys::path::is_absolute(filename))
-    return getFilename(filename);
+  if (sys::path::is_absolute(filename)) {
+    SmallString<128> path = filename;
+    applyVFS(path);
+    return std::string(path);
+  }
   bool hasExt = filename.contains('.');
   for (StringRef dir : searchPaths) {
     SmallString<128> path = dir;
     sys::path::append(path, filename);
-    path = SmallString<128>{getFilename(path.str())};
-    if (sys::fs::exists(path.str()))
-      return saver().save(path.str());
+    applyVFS(path);
+    if (tryCandidate(path))
+      return std::string(path);
     if (!hasExt) {
       path.append(".obj");
-      path = SmallString<128>{getFilename(path.str())};
-      if (sys::fs::exists(path.str()))
-        return saver().save(path.str());
+      applyVFS(path);
+      if (tryCandidate(path))
+        return std::string(path);
     }
   }
-  return filename;
+  return filename.str();
+}
+
+// Find file from search paths. You can omit ".obj", this function takes
+// care of that. Note that the returned path is not guaranteed to exist.
+StringRef LinkerDriver::findFile(StringRef filename) {
+  return saver().save(
+      searchFile(filename, searchPaths, ctx.config.vfs.get(),
+                 [](StringRef path) { return sys::fs::exists(path); }));
+}
+
+// Searches for `filename` like findFile() and opens it in one step. Each
+// candidate is opened directly rather than tested with exists() first, and
+// openInputFile() returns the UniqueID from the open handle.
+static std::pair<std::string, OpenedFile>
+findAndOpenFile(StringRef filename, ArrayRef<StringRef> searchPaths,
+                vfs::FileSystem *vfs, bool prefetchInputs) {
+  OpenedFile file;
+  bool found = false;
+  std::string path =
+      searchFile(filename, searchPaths, vfs, [&](StringRef candidate) {
+        OpenedFile candidateFile = openInputFile(candidate, prefetchInputs);
+        // Stop on any candidate that exists, even if it cannot be read (e.g. a
+        // directory or unreadable file), so the error is reported for it. Keep
+        // searching when a search path is not a directory (ENOTDIR) or the
+        // candidate is missing (ENOENT).
+        if (!candidateFile.ec ||
+            (candidateFile.ec != std::errc::no_such_file_or_directory &&
+             sys::fs::exists(candidate))) {
+          file = std::move(candidateFile);
+          found = true;
+          return true;
+        }
+        return false;
+      });
+  // Absolute paths and misses across all search paths are not accepted by the
+  // callback above; open the resulting path directly.
+  if (!found)
+    file = openInputFile(path, prefetchInputs);
+  return {std::move(path), std::move(file)};
 }
 
 static std::optional<sys::fs::UniqueID> getUniqueID(StringRef path) {
@@ -1219,18 +1324,101 @@ void LinkerDriver::createImportLibrary(bool asLib) {
   }
 }
 
-void LinkerDriver::enqueueTask(std::function<void()> task) {
-  taskQueue.push_back(std::move(task));
-}
-
 bool LinkerDriver::run() {
   llvm::TimeTraceScope timeScope("Read input files");
   ScopedTimer t(ctx.inputFileTimer);
 
-  bool didWork = !taskQueue.empty();
-  while (!taskQueue.empty()) {
-    taskQueue.front()();
-    taskQueue.pop_front();
+  bool didWork = !pendingInputs.empty();
+  while (!pendingInputs.empty()) {
+    // Process everything currently queued as one batch. Adding a batch may
+    // queue more inputs (archive members, /defaultlib libraries, PDBs), which
+    // form the next batch, preserving FIFO order.
+    std::vector<PendingInput> batch;
+    batch.swap(pendingInputs);
+
+    bool hasCommandLinePaths = false;
+    bool needsOpen = false;
+    for (const PendingInput &item : batch) {
+      if (item.kind == PendingInput::CommandLinePath) {
+        hasCommandLinePaths = true;
+        needsOpen = true;
+        break;
+      }
+      if (item.kind != PendingInput::RegularMember)
+        needsOpen = true;
+    }
+
+    // Pass 1: find and open the files in the batch.
+    if (needsOpen) {
+      llvm::TimeTraceScope openScope("Open input files");
+      ScopedTimer openTimer(ctx.openBuffersTimer);
+      vfs::FileSystem *vfs = ctx.config.vfs.get();
+      bool prefetchInputs = ctx.config.prefetchInputs;
+      auto openItem = [&](PendingInput &item) {
+        if (item.kind == PendingInput::CommandLinePath)
+          std::tie(item.path, item.file) =
+              findAndOpenFile(item.path, searchPaths, vfs, prefetchInputs);
+        else if (item.kind != PendingInput::RegularMember)
+          item.file = item.opening.valid()
+                          ? item.opening.get()
+                          : openInputFile(item.path, prefetchInputs);
+      };
+      // Only command-line inputs benefit from parallelForEach here: resolved
+      // paths and thin archive members on 64-bit Windows are already opening
+      // via openInBackground(). Also stay sequential with /vfsoverlay because
+      // vfs::FileSystem::status() is not guaranteed thread-safe.
+      if (openInputsOnOtherThreads && hasCommandLinePaths && !vfs)
+        parallelForEach(batch, openItem);
+      else
+        llvm::for_each(batch, openItem);
+    }
+
+    // Pass 2: deduplicate command-line inputs in command-line order before
+    // adding any file (directives parsed in Pass 3 consult visitedFiles and
+    // visitedLibs). Collect /wholearchive:<file> IDs first so that
+    // "foo.obj /wholearchive:././foo.obj" marks the first mention as a whole
+    // archive.
+    if (hasCommandLinePaths) {
+      SmallSet<sys::fs::UniqueID, 0> wholeArchives;
+      for (PendingInput &item : batch) {
+        if (item.kind != PendingInput::CommandLinePath)
+          continue;
+        // A file that exists but failed to open (e.g. a directory or
+        // unreadable file) still needs its UniqueID to deduplicate errors.
+        if (!item.file.id &&
+            item.file.ec != std::errc::no_such_file_or_directory)
+          item.file.id = getUniqueID(item.path);
+        if (item.file.id && item.inputOpt == InputOpt::WholeArchive)
+          wholeArchives.insert(*item.file.id);
+      }
+      for (PendingInput &item : batch) {
+        if (item.kind != PendingInput::CommandLinePath)
+          continue;
+        if (const std::optional<sys::fs::UniqueID> &id = item.file.id) {
+          if (!visitedFiles.insert(*id).second) {
+            item.skip = true;
+            item.file.mb.reset();
+            continue;
+          }
+          if (wholeArchives.contains(*id))
+            item.inputOpt = InputOpt::WholeArchive;
+        }
+        StringRef path = item.path;
+        if (path.ends_with_insensitive(".lib"))
+          visitedLibs.insert(std::string(sys::path::filename(path).lower()));
+      }
+    }
+
+    // Pass 3: add the batch's inputs to the link in queue order.
+    for (PendingInput &item : batch) {
+      if (item.skip)
+        continue;
+      if (item.kind == PendingInput::CommandLinePath ||
+          item.kind == PendingInput::ResolvedPath)
+        addQueuedPath(item);
+      else
+        addQueuedArchiveMember(item);
+    }
   }
   return didWork;
 }
@@ -2428,32 +2616,18 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
   if (errCount(ctx))
     return;
 
-  SmallSet<sys::fs::UniqueID, 0> wholeArchives;
-  for (auto *arg : args.filtered(OPT_wholearchive_file))
-    if (std::optional<StringRef> path = findFile(arg->getValue()))
-      if (std::optional<sys::fs::UniqueID> id = getUniqueID(*path))
-        wholeArchives.insert(*id);
-
-  // A predicate returning true if a given path is an argument for
-  // /wholearchive:, or /wholearchive is enabled globally.
-  // This function is a bit tricky because "foo.obj /wholearchive:././foo.obj"
-  // needs to be handled as "/wholearchive:foo.obj foo.obj".
-  auto isWholeArchive = [&](StringRef path) -> bool {
-    if (args.hasArg(OPT_wholearchive_flag))
-      return true;
-    // Without /wholearchive:<file> no path can match, so do not ask the file
-    // system for the file's ID. That is one more round trip per input, and on
-    // Windows it opens the file a second time.
-    if (wholeArchives.empty())
-      return false;
-    if (std::optional<sys::fs::UniqueID> id = getUniqueID(path))
-      return wholeArchives.contains(*id);
-    return false;
-  };
+  // With /wholearchive, every input is a whole archive. An input that is also
+  // named by a /wholearchive:<file> option is one as well; run() finds that
+  // out when it has opened the inputs and knows which of them are the same
+  // file.
+  InputOpt inputOpt = args.hasArg(OPT_wholearchive_flag)
+                          ? InputOpt::WholeArchive
+                          : InputOpt::None;
 
   // Create a list of input files. These can be given as OPT_INPUT options
   // and OPT_wholearchive_file options, and we also need to track OPT_start_lib
-  // and OPT_end_lib.
+  // and OPT_end_lib. The files are searched for, opened and checked for
+  // duplicates by run().
   {
     llvm::TimeTraceScope timeScope2("Parse & queue inputs");
     ScopedTimer t(ctx.inputQueueTimer);
@@ -2471,14 +2645,10 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
         inLib = true;
         break;
       case OPT_wholearchive_file:
-        if (std::optional<StringRef> path = findFileIfNew(arg->getValue()))
-          enqueuePath(*path, inLib, InputOpt::WholeArchive);
+        enqueueCommandLinePath(arg->getValue(), inLib, InputOpt::WholeArchive);
         break;
       case OPT_INPUT:
-        if (std::optional<StringRef> path = findFileIfNew(arg->getValue()))
-          enqueuePath(*path, inLib,
-                      isWholeArchive(*path) ? InputOpt::WholeArchive
-                                            : InputOpt::None);
+        enqueueCommandLinePath(arg->getValue(), inLib, inputOpt);
         break;
       default:
         // Ignore other options.

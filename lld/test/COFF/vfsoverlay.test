@@ -5,6 +5,9 @@
 
 # RUN: lld-link %S/Inputs/hello64.obj /libpath:/noexist /out:%t.exe /entry:main /defaultlib:notstd64 /vfsoverlay:%t/overlay.yaml
 
+## The same for an input on the command line.
+# RUN: lld-link %S/Inputs/hello64.obj /libpath:/noexist /out:%t.exe /entry:main notstd64.lib /vfsoverlay:%t/overlay.yaml
+
 # RUN: not lld-link %S/Inputs/hello64.obj /libpath:/noexist /out:%t.exe /entry:main /defaultlib:notstd64 /vfsoverlay:noexist 2>&1 \
 # RUN:   | FileCheck %s
 # CHECK: error: {{[Nn]}}o such file or directory
