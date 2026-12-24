@@ -873,6 +873,18 @@ struct ShadowedByMember {
   void yy();
 };
 
+struct EmptyBase {};
+struct UnshadowedDerived : EmptyBase {
+  void method() { xx::yy(); }
+};
+
+struct BaseWithMember {
+  void yy();
+};
+struct ShadowedByBase : BaseWithMember {
+  void method() { xx::yy(); }
+};
+
 class Befriender {
   friend void xx::yy();
 };
@@ -908,6 +920,18 @@ struct ShadowedByMember {
   void yy();
 };
 
+struct EmptyBase {};
+struct UnshadowedDerived : EmptyBase {
+  void method() { yy(); }
+};
+
+struct BaseWithMember {
+  void yy();
+};
+struct ShadowedByBase : BaseWithMember {
+  void method() { xx::yy(); }
+};
+
 class Befriender {
   friend void xx::yy();
 };
@@ -915,6 +939,21 @@ class Befriender {
 void xx::yy() {
   yy();
 }
+)cpp");
+
+  // Derived class with in-class member initializer (regression test for base
+  // lookup with RecordPaths=false).
+  EXPECT_EQ(apply(R"cpp(
+namespace NS { int Test; }
+struct A {};
+struct B : A { int Var = NS::^Test; };
+)cpp"),
+            R"cpp(
+namespace NS { int Test; }
+using NS::Test;
+
+struct A {};
+struct B : A { int Var = Test; };
 )cpp");
 }
 
