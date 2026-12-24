@@ -88,11 +88,13 @@ public:
   std::optional<CharBlock> GetKeywordMacroName(const char *) const;
   TokenSequence ExpandKeywordMacro(CharBlock, Provenance) const;
 
+  enum class LineKind { Unknown, Continuation };
   const char *IsCompilerDirectiveSentinel(const char *, std::size_t) const;
   const char *IsCompilerDirectiveSentinel(CharBlock) const;
   // 'first' is the sentinel, 'second' is beginning of payload
   std::optional<std::pair<const char *, const char *>>
-  IsCompilerDirectiveSentinel(const char *p) const;
+  IsCompilerDirectiveSentinel(
+      const char *p, LineKind lineKind = LineKind::Unknown) const;
 
   // Returns the offset of the opening quote of an INCLUDE line.
   static std::optional<std::size_t> IsIncludeLineText(
@@ -280,7 +282,8 @@ private:
   bool CompilerDirectiveContinuation(TokenSequence &, const char *sentinel);
   bool SourceLineContinuation(TokenSequence &);
   std::optional<LineClassification>
-  IsCompilerDirectiveSentinelAfterKeywordMacro(const char *p) const;
+  IsCompilerDirectiveSentinelAfterKeywordMacro(
+      const char *p, LineKind lineKind = LineKind::Unknown) const;
 
   Messages &messages_;
   CookedSource &cooked_;
