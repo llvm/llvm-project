@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_POWERPC_PPC_H
 #define LLVM_LIB_TARGET_POWERPC_PPC_H
 
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/Support/CodeGen.h"
 
@@ -38,14 +39,49 @@ class ModulePass;
   FunctionPass *createPPCCTRLoopsVerify();
 #endif
   FunctionPass *createPPCLoopInstrFormPrepPass(PPCTargetMachine &TM);
-  FunctionPass *createPPCTOCRegDepsPass();
-  FunctionPass *createPPCEarlyReturnPass();
-  FunctionPass *createPPCVSXWACCCopyPass();
+
+  class PPCTOCRegDepsPass : public RequiredPassInfoMixin<PPCTOCRegDepsPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCTOCRegDepsLegacyPass();
+
+  class PPCEarlyReturnPass : public OptionalPassInfoMixin<PPCEarlyReturnPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+    MachineFunctionProperties getRequiredProperties() const {
+      return MachineFunctionProperties().setNoVRegs();
+    }
+  };
+
+  FunctionPass *createPPCEarlyReturnLegacyPass();
+
+  class PPCVSXWACCCopyPass : public RequiredPassInfoMixin<PPCVSXWACCCopyPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCVSXWACCCopyLegacyPass();
   FunctionPass *createPPCVSXFMAMutatePass();
   FunctionPass *createPPCVSXSwapRemovalPass();
   FunctionPass *createPPCReduceCRLogicalsPass();
   FunctionPass *createPPCMIPeepholePass();
-  FunctionPass *createPPCBranchSelectionPass();
+
+  class PPCBranchSelectorPass
+      : public RequiredPassInfoMixin<PPCBranchSelectorPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+    MachineFunctionProperties getRequiredProperties() const {
+      return MachineFunctionProperties().setNoVRegs();
+    }
+  };
+
+  FunctionPass *createPPCBranchSelectorLegacyPass();
   FunctionPass *createPPCBranchCoalescingPass();
 
   class PPCISelDAGToDAGPass : public SelectionDAGISelPass {
@@ -58,7 +94,15 @@ class ModulePass;
   FunctionPass *createPPCTLSDynamicCallPass();
   FunctionPass *createPPCBoolRetToIntPass();
   FunctionPass *createPPCPreEmitPeepholePass();
-  FunctionPass *createPPCExpandAtomicPseudoPass();
+
+  class PPCExpandAtomicPseudoPass
+      : public RequiredPassInfoMixin<PPCExpandAtomicPseudoPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCExpandAtomicPseudoLegacyPass();
   FunctionPass *createPPCCTRLoopsPass();
   ModulePass *createPPCPrepareIFuncsOnAIXPass();
   void LowerPPCMachineInstrToMCInst(const MachineInstr *MI, MCInst &OutMI,
@@ -71,19 +115,19 @@ class ModulePass;
   void initializePPCCTRLoopsVerifyPass(PassRegistry&);
 #endif
   void initializePPCLoopInstrFormPrepPass(PassRegistry&);
-  void initializePPCTOCRegDepsPass(PassRegistry&);
-  void initializePPCEarlyReturnPass(PassRegistry&);
-  void initializePPCVSXWACCCopyPass(PassRegistry &);
+  void initializePPCTOCRegDepsLegacyPass(PassRegistry &);
+  void initializePPCEarlyReturnLegacyPass(PassRegistry &);
+  void initializePPCVSXWACCCopyLegacyPass(PassRegistry &);
   void initializePPCVSXFMAMutatePass(PassRegistry&);
   void initializePPCVSXSwapRemovalPass(PassRegistry&);
   void initializePPCReduceCRLogicalsPass(PassRegistry&);
-  void initializePPCBSelPass(PassRegistry&);
+  void initializePPCBranchSelectorLegacyPass(PassRegistry &);
   void initializePPCBranchCoalescingPass(PassRegistry&);
   void initializePPCBoolRetToIntPass(PassRegistry &);
   void initializePPCPreEmitPeepholePass(PassRegistry &);
   void initializePPCTLSDynamicCallPass(PassRegistry &);
   void initializePPCMIPeepholePass(PassRegistry&);
-  void initializePPCExpandAtomicPseudoPass(PassRegistry &);
+  void initializePPCExpandAtomicPseudoLegacyPass(PassRegistry &);
   void initializePPCCTRLoopsPass(PassRegistry &);
   void initializePPCDAGToDAGISelLegacyPass(PassRegistry &);
   void initializePPCPrepareIFuncsOnAIXPass(PassRegistry &);

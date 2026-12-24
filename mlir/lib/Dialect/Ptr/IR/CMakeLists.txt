@@ -27,6 +27,8 @@ add_mlir_dialect_library(
   MLIRPtrOpsIncGen
   MLIRPtrOpsEnumsGen
   LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRTransformUtils>"
   PUBLIC
   MLIRIR
   MLIRDataLayoutInterfaces

@@ -140,6 +140,7 @@ void verifyfeaturestrings(void) {
   (void)__builtin_cpu_supports("usermsr");
   (void)__builtin_cpu_supports("avx10.1");
   (void)__builtin_cpu_supports("avx10.2");
+  (void)__builtin_cpu_supports("avx10.3");
   (void)__builtin_cpu_supports("avx10v2aux");
   (void)__builtin_cpu_supports("movrs");
 }
@@ -213,4 +214,5 @@ void verifycpustrings(void) {
   (void)__builtin_cpu_is("c86-4g-m6");
   (void)__builtin_cpu_is("c86-4g-m7");
   (void)__builtin_cpu_is("c86-4g-m8");
+  (void)__builtin_cpu_is("razorlake");
 }

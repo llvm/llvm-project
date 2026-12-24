@@ -76,10 +76,8 @@
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/CommandLine.h"
 
-namespace fir {
 #define GEN_PASS_DEF_FIRTOLLVMLOWERING
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-codegen"
 
@@ -177,6 +175,8 @@ splitBuilderAttributes(mlir::ConversionPatternRewriter &rewriter,
   Op::populateDefaultProperties(
       mlir::OperationName(Op::getOperationName(), rewriter.getContext()),
       result.properties);
+  // Call lowering relies on this step to turn the discardable FIR attribute
+  // default_func_attrs into an LLVM call property.
   mlir::LogicalResult converted = Op::setPropertiesFromAttr(
       result.properties, rewriter.getDictionaryAttr(attributes), [&]() {
         return mlir::emitError(rewriter.getUnknownLoc(),
@@ -581,6 +581,32 @@ struct BoxAddrOpConversion : public fir::FIROpConversion<fir::BoxAddrOp> {
     } else {
       rewriter.replaceOpWithNewOp<mlir::LLVM::ExtractValueOp>(boxaddr, a, 0);
     }
+    return mlir::success();
+  }
+};
+
+/// Lower `fir.box_set_addr` to a single store of the new base address into the
+/// base_addr field of the descriptor in memory.
+struct BoxSetAddrOpConversion : public fir::FIROpConversion<fir::BoxSetAddrOp> {
+  using FIROpConversion::FIROpConversion;
+
+  llvm::LogicalResult
+  matchAndRewrite(fir::BoxSetAddrOp op, OpAdaptor adaptor,
+                  mlir::ConversionPatternRewriter &rewriter) const override {
+    auto boxTy = mlir::cast<fir::BaseBoxType>(
+        fir::unwrapRefType(op.getBoxRef().getType()));
+    TypePair boxTyPair = getBoxTypePair(boxTy);
+    mlir::Location loc = op.getLoc();
+    auto addrField = mlir::LLVM::GEPOp::create(
+        rewriter, loc, ::getLlvmPtrType(op.getContext()), boxTyPair.llvm,
+        adaptor.getBoxRef(),
+        llvm::ArrayRef<mlir::LLVM::GEPArg>{0, kAddrPosInBox});
+    auto store = mlir::LLVM::StoreOp::create(rewriter, loc, adaptor.getAddr(),
+                                             addrField);
+    if (fir::isa_volatile_type(op.getBoxRef().getType()))
+      store.setVolatile_(true);
+    attachTBAATag(store, boxTyPair.fir, nullptr, addrField);
+    rewriter.eraseOp(op);
     return mlir::success();
   }
 };
@@ -1079,7 +1105,7 @@ struct ConvertOpConversion : public fir::FIROpConversion<fir::ConvertOp> {
     };
 
     // Handle conversions between pointer-like values and memref descriptors.
-    // These are produced by FIR-to-MemRef lowering and represent descriptor
+    // These are produced by FIRToMemRef lowering and represent descriptor
     // conversion rather than pure value conversions.
     if (toMemRefTy) {
       mlir::Value basePtr = adaptor.getValue();
@@ -1944,11 +1970,11 @@ static void genCUFFreeDescriptorAfterLastUse(
     auto decl = mlir::LLVM::LLVMFuncOp::create(builder, loc, name, fctTy);
     fir::registerSymbol(symbolTables, mod, decl);
   };
-  auto syncTy = mlir::LLVM::LLVMFunctionType::get(llvmInt32Type, {});
+  mlir::Type llvmVoidType = mlir::LLVM::LLVMVoidType::get(ctx);
+  auto syncTy = mlir::LLVM::LLVMFunctionType::get(llvmVoidType, {});
   auto freeTy = mlir::LLVM::LLVMFunctionType::get(
-      mlir::LLVM::LLVMVoidType::get(ctx),
-      {llvmPointerType, llvmPointerType, llvmInt32Type});
-  llvm::StringRef syncName = "cudadevicesynchronize_";
+      llvmVoidType, {llvmPointerType, llvmPointerType, llvmInt32Type});
+  llvm::StringRef syncName = RTNAME_STRING(CUFCleanupSynchronize);
   llvm::StringRef freeName = cudaDescriptorFreeFunction.empty()
                                  ? RTNAME_STRING(CUFFreeDescriptor)
                                  : cudaDescriptorFreeFunction;
@@ -4446,11 +4472,12 @@ struct UndefOpConversion : public fir::FIROpConversion<fir::UndefOp> {
   llvm::LogicalResult
   matchAndRewrite(fir::UndefOp undef, OpAdaptor,
                   mlir::ConversionPatternRewriter &rewriter) const override {
-    if (mlir::isa<fir::DummyScopeType>(undef.getType())) {
-      // Dummy scoping is used for Fortran analyses like AA. Once it gets to
-      // pre-codegen rewrite it is erased and a fir.undef is created to
-      // feed to the fir declare operation. Thus, during codegen, we can
-      // simply erase is as it is no longer used.
+    if (mlir::isa<fir::DummyScopeType>(undef.getType()) && undef.use_empty()) {
+      // Unused dummy-scope undefs can be erased. A used one (for example one
+      // feeding a block argument after block merging) must not be erased, or
+      // dialect conversion materializes a cycle of unrealized casts. It falls
+      // through to the generic path below, which lowers it to an
+      // llvm.mlir.undef of the converted type (i1).
       rewriter.eraseOp(undef);
       return mlir::success();
     }
@@ -5479,7 +5506,7 @@ void fir::populateFIRToLLVMConversionPatterns(
       BoxTypeDescOpConversion, CallOpConversion, CmpcOpConversion,
       VolatileCastOpConversion, ConvertOpConversion, CoordinateOpConversion,
       CopyOpConversion, DTEntryOpConversion, DeclareOpConversion,
-      DeclareValueOpConversion,
+      DeclareValueOpConversion, BoxSetAddrOpConversion,
       DoConcurrentSpecifierOpConversion<fir::LocalitySpecifierOp>,
       DoConcurrentSpecifierOpConversion<fir::DeclareReductionOp>,
       CreateBoxOpConversion, DivcOpConversion, EmboxOpConversion,

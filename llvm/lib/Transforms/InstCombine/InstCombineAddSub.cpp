@@ -393,6 +393,12 @@ unsigned FAddend::drillValueDownOneStep
   }
 
   if (I->getOpcode() == Instruction::FMul) {
+    // Extracting the constant coefficient and merging it into the surrounding
+    // add reassociates this multiply, so 'reassoc' must be on it too, not just
+    // on the root.
+    if (!I->hasAllowReassoc())
+      return 0;
+
     Value *V0 = I->getOperand(0);
     Value *V1 = I->getOperand(1);
     if (ConstantFP *C = dyn_cast<ConstantFP>(V0)) {
@@ -1989,6 +1995,24 @@ Instruction *InstCombinerImpl::visitAdd(BinaryOperator &I) {
         Builder.CreateIntrinsic(Intrinsic::umax, {I.getType()}, {A, B}));
   }
 
+  // trunc(ctpop(A)) + trunc(ctpop(B)) => trunc(ctpop(A) + ctpop(B))
+  if (match(LHS, m_OneUse(m_Trunc(m_Value(A, m_Ctpop(m_Value()))))) &&
+      match(RHS, m_OneUse(m_Trunc(m_Value(B, m_Ctpop(m_Value()))))) &&
+      A->getType() == B->getType())
+    return new TruncInst(Builder.CreateAdd(A, B), I.getType());
+
+  // ctpop(A >> C) + ctpop(A & M) --> ctpop(A & (M | (-1 << C))) if M < (1 << C)
+  uint64_t C;
+  const APInt *M;
+  if (match(&I, m_c_Add(m_OneUse(m_Ctpop(m_LShr(m_Value(A), m_ShiftAmt(C)))),
+                        m_OneUse(m_Ctpop(m_And(m_Deferred(A), m_APInt(M)))))) &&
+      M->getActiveBits() <= C) {
+    APInt High = APInt::getHighBitsSet(BitWidth, BitWidth - C);
+    return replaceInstUsesWith(
+        I, Builder.CreateUnaryIntrinsic(Intrinsic::ctpop,
+                                        Builder.CreateAnd(A, *M | High)));
+  }
+
   // ctpop(A) + ctpop(B) => ctpop(A | B) if A and B have no bits set in common.
   if (match(LHS, m_OneUse(m_Ctpop(m_Value(A)))) &&
       match(RHS, m_OneUse(m_Ctpop(m_Value(B)))) &&
@@ -2211,9 +2235,12 @@ Instruction *InstCombinerImpl::visitFAdd(BinaryOperator &I) {
     }
 
     // (X * MulC) + X --> X * (MulC + 1.0)
+    // This reassociates the multiply into the add, so 'reassoc' must be on
+    // both of them, not just on the add.
     Constant *MulC;
-    if (match(&I, m_c_FAdd(m_FMul(m_Value(X), m_ImmConstant(MulC)),
-                           m_Deferred(X)))) {
+    if (match(&I,
+              m_c_FAdd(m_AllowReassoc(m_FMul(m_Value(X), m_ImmConstant(MulC))),
+                       m_Deferred(X)))) {
       if (Constant *NewMulC = ConstantFoldBinaryOpOperands(
               Instruction::FAdd, MulC, ConstantFP::get(I.getType(), 1.0), DL))
         return BinaryOperator::CreateFMulFMF(X, NewMulC, &I);

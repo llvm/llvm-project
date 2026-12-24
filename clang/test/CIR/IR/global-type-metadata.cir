@@ -13,13 +13,24 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 
   cir.global external @c = #cir.int<0> : !s32i
   // CHECK: cir.global external @c = #cir.int<0> : !s32i{{$}}
+
+  cir.global external @d = #cir.int<0> : !s32i type_metadata([#cir.type_metadata<0, "_ZTS1A">]) vcall_visibility<linkage_unit>
+  // CHECK: cir.global external @d = #cir.int<0> : !s32i type_metadata([#cir.type_metadata<0, "_ZTS1A">]) vcall_visibility<linkage_unit>
+  // MLIR: llvm.mlir.global external @d(0 : i32) {{.*}}cir.vcall_visibility = #cir.vcall_visibility<linkage_unit>
+
+  cir.global external @e = #cir.int<0> : !s32i type_metadata([#cir.type_metadata<0, "_ZTS1A">]) vcall_visibility<public>
+  // CHECK: cir.global external @e = #cir.int<0> : !s32i type_metadata([#cir.type_metadata<0, "_ZTS1A">]) vcall_visibility<public>
+  // MLIR: llvm.mlir.global external @e(0 : i32) {{.*}}cir.vcall_visibility = #cir.vcall_visibility<public>
 }
 
 // The internal type identifier is a single distinct node shared by @a and @b.
 // LLVM: @a = global i32 0, !type ![[A:[0-9]+]], !type ![[B0:[0-9]+]]
 // LLVM: @b = global i32 0, !type ![[B4:[0-9]+]]
 // LLVM: @c = global i32 0{{$}}
+// LLVM: @d = global i32 0, !type ![[A]], !vcall_visibility ![[LU:[0-9]+]]
+// LLVM: @e = global i32 0, !type ![[A]]{{$}}
 // LLVM: ![[A]] = !{i64 0, !"_ZTS1A"}
 // LLVM: ![[B0]] = !{i64 8, ![[INTERNAL:[0-9]+]]}
 // LLVM: ![[INTERNAL]] = distinct !{}
 // LLVM: ![[B4]] = !{i64 4, ![[INTERNAL]]}
+// LLVM: ![[LU]] = !{i64 1}

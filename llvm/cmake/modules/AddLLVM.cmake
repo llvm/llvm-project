@@ -634,11 +634,19 @@ function(set_windows_version_resource_properties name resource_file)
                "RC_PRODUCT_VERSION=\"${ARG_VERSION_STRING}\"")
 endfunction(set_windows_version_resource_properties)
 
-# Create <name>.headers, the bridge: a target that depends on the generated
-# headers in <name>'s link closure and that <name>'s compilation (obj.<name>
-# when it exists) waits for. llvm_add_library and add_llvm_executable set up
-# ordering for their consumers. Raw CMake targets which use this mechanism
-# can call this helper once. It does nothing when ordering already exists.
+# Create a <name>.headers utility target that depends on the generators in
+# <name>'s link closure. Make obj.<name> wait for it before compilation if
+# that target exists. Otherwise make <name> wait for it. Any PCH variants
+# also wait for <name>.headers.
+#
+# llvm_add_library uses the bridge for libraries with an object target,
+# PCH variants, or explicit COMPILE_ONLY links, and for Xcode builds. Other
+# directly compiled libraries use a stamp if their link closure contains
+# generated headers. add_llvm_executable uses the bridge when obj.<name>
+# exists.
+#
+# Call this helper for a raw CMake target that needs this ordering. If a
+# bridge or stamp rule is already set up, the helper returns immediately.
 function(llvm_add_generated_header_bridge name)
   get_property(has_header_source TARGET ${name} PROPERTY LLVM_GENERATED_HEADER_SOURCE)
   if(TARGET ${name}.headers OR has_header_source)
@@ -678,20 +686,48 @@ function(llvm_republish_generated_headers target)
 endfunction()
 
 # Shared mode links these items PRIVATE. Keep their header interfaces visible
-# to <target>'s consumers through a helper interface library; CMake resolves
-# names, paths, flags and generator expressions there.
+# to <target>'s consumers through a helper library, <target>.demoted, that
+# links them; CMake resolves names, paths, flags and generator expressions
+# there. The helper is an INTERFACE library whose interface property is
+# queried, except on CMake 3.31.0 through 3.31.3. Those versions start a new
+# traversal for each nested interface property query (CMake issue 26457), so
+# generation time grows with the number of paths to a library and reaches
+# minutes on Flang. There the helper links the items PRIVATE and its
+# implementation property is queried, so all paths share a single traversal.
+# TODO: Remove the workaround once the minimum required CMake version is
+# 3.31.4 or higher.
 function(llvm_republish_demoted_links target)
   if("${ARGN}" STREQUAL "")
     return()
   endif()
-  if(NOT TARGET ${target}.demoted)
-    add_library(${target}.demoted INTERFACE)
+  set(helper ${target}.demoted)
+  if(CMAKE_VERSION VERSION_LESS 3.31.4)
+    set(link_scope PRIVATE)
+    set(header_property LLVM_GENERATED_HEADERS)
+  else()
+    set(link_scope INTERFACE)
+    set(header_property INTERFACE_LLVM_GENERATED_HEADERS)
+  endif()
+  if(NOT TARGET ${helper})
+    if(link_scope STREQUAL "PRIVATE")
+      # An OBJECT library is the cheapest target type that has a link
+      # implementation. It must list a source and name a linker language:
+      # a CMake file is never compiled, and C need not be enabled.
+      add_library(${helper} OBJECT EXCLUDE_FROM_ALL
+        "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+      get_subproject_title(subproject_title)
+      set_target_properties(${helper} PROPERTIES
+        LINKER_LANGUAGE C
+        FOLDER "${subproject_title}/Object Libraries")
+    else()
+      add_library(${helper} INTERFACE)
+    endif()
     string(CONCAT headers "$<BUILD_LOCAL_INTERFACE:"
-      "$<TARGET_PROPERTY:${target}.demoted,INTERFACE_LLVM_GENERATED_HEADERS>>")
+      "$<TARGET_PROPERTY:${helper},${header_property}>>")
     set_property(TARGET ${target} APPEND PROPERTY
       INTERFACE_LLVM_GENERATED_HEADERS "${headers}")
   endif()
-  target_link_libraries(${target}.demoted INTERFACE ${ARGN})
+  target_link_libraries(${helper} ${link_scope} ${ARGN})
 endfunction()
 
 # llvm_add_library(name sources...

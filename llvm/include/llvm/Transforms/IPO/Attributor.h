@@ -828,9 +828,15 @@ struct IRPosition {
 
   /// Return the attributes associated with this function or call site scope.
   AttributeList getAttrList() const {
-    if (auto *CB = dyn_cast<CallBase>(&getAnchorValue()))
+    return getAttrList(*getAttrListAnchor());
+  }
+
+  /// Return the attributes of \p AttrListAnchor, a function or call site as
+  /// returned by getAttrListAnchor().
+  static AttributeList getAttrList(const Value &AttrListAnchor) {
+    if (auto *CB = dyn_cast<CallBase>(&AttrListAnchor))
       return CB->getAttributes();
-    return getAssociatedFunction()->getAttributes();
+    return cast<Function>(AttrListAnchor).getAttributes();
   }
 
   /// Update the attributes associated with this function or call site scope.
@@ -6074,11 +6080,9 @@ struct AAInvariantLoadPointer : public AbstractAttribute {
 
   /// Return true if the pointer's contents are known to remain invariant.
   virtual bool isKnownInvariant() const = 0;
-  virtual bool isKnownLocallyInvariant() const = 0;
 
   /// Return true if the pointer's contents are assumed to remain invariant.
   virtual bool isAssumedInvariant() const = 0;
-  virtual bool isAssumedLocallyInvariant() const = 0;
 
   StringRef getName() const override { return "AAInvariantLoadPointer"; }
 

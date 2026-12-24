@@ -37,6 +37,12 @@ llvm_canonicalize_cmake_booleans(
   LLVM_HAVE_OPENCSD
   )
 
+# Keep the toolchain flags from the cache and encode them for the Python
+# template so that quotes and backslashes survive substitution.
+foreach(flag CMAKE_C_FLAGS CMAKE_CXX_FLAGS CMAKE_EXE_LINKER_FLAGS)
+  string(HEX "$CACHE{${flag}}" ${flag}_HEX)
+endforeach()
+
 configure_lit_site_cfg(
   ${CMAKE_CURRENT_SOURCE_DIR}/lit.site.cfg.py.in
   ${CMAKE_CURRENT_BINARY_DIR}/lit.site.cfg.py

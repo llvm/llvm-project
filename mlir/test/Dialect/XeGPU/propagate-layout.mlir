@@ -1363,3 +1363,91 @@ func.func @loop_result_takes_yield_operand_layout(%a: !xegpu.tensor_desc<8x16xf1
   return
 }
 }
+
+// -----
+
+// A dpas that specifies only a native layout_cd gets the default A / B lane
+// layouts.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @dpas_ab_from_cd_lane
+  // CHECK: xegpu.dpas
+  // CHECK-SAME: layout_a = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+  // CHECK-SAME: layout_b = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>
+  // CHECK-SAME: layout_cd = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+  gpu.func @dpas_ab_from_cd_lane() kernel {
+    %a = arith.constant dense<1.0> : vector<8x16xf16>
+    %b = arith.constant dense<2.0> : vector<16x16xf16>
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}>
+      : vector<8x16xf16>, vector<16x16xf16> -> vector<8x16xf32>
+    gpu.return
+  }
+}
+
+// -----
+// order = [1, 2, 0] walks split dim 1 before dim 2, the wrong way for the
+// row-major source dim, so the consumer layout does not collapse. The
+// shape_cast takes it with the default order instead.
+gpu.module @test {
+// CHECK-LABEL: func.func @shape_cast_split_wrong_walk_direction(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [4, 4], lane_data = [1, 1]>} dense<1.000000e+00> : vector<16x4xf32>
+// CHECK: vector.shape_cast %[[SRC]] {layout_result_0 = #xegpu.layout<lane_layout = [4, 2, 2], lane_data = [1, 1, 1]>} : vector<16x4xf32> to vector<16x2x2xf32>
+func.func @shape_cast_split_wrong_walk_direction() {
+  %src = arith.constant dense<1.0> : vector<16x4xf32>
+  %r = vector.shape_cast %src : vector<16x4xf32> to vector<16x2x2xf32>
+  %c = xegpu.convert_layout %r <{target_layout = #xegpu.layout<lane_layout = [4, 2, 2], lane_data = [1, 1, 1], order = [1, 2, 0]>}> : vector<16x2x2xf32>
+  "test.use"(%c) : (vector<16x2x2xf32>) -> ()
+  return
+}
+}
+
+// -----
+// order = [2, 1, 0] walks the split dims from the innermost, so the consumer
+// layout collapses as is.
+gpu.module @test {
+// CHECK-LABEL: func.func @shape_cast_split_row_major_walk(
+// CHECK: %[[SRC:.*]] = arith.constant {layout_result_0 = #xegpu.layout<lane_layout = [4, 4], lane_data = [1, 1], order = [1, 0]>} dense<1.000000e+00> : vector<16x4xf32>
+// CHECK: vector.shape_cast %[[SRC]] {layout_result_0 = #xegpu.layout<lane_layout = [4, 2, 2], lane_data = [1, 1, 1], order = [2, 1, 0]>} : vector<16x4xf32> to vector<16x2x2xf32>
+func.func @shape_cast_split_row_major_walk() {
+  %src = arith.constant dense<1.0> : vector<16x4xf32>
+  %r = vector.shape_cast %src : vector<16x4xf32> to vector<16x2x2xf32>
+  %c = xegpu.convert_layout %r <{target_layout = #xegpu.layout<lane_layout = [4, 2, 2], lane_data = [1, 1, 1], order = [2, 1, 0]>}> : vector<16x2x2xf32>
+  "test.use"(%c) : (vector<16x2x2xf32>) -> ()
+  return
+}
+}
+
+// -----
+
+gpu.module @test_bmg [#xevm.target<chip = "bmg">] {
+// CHECK-LABEL: func.func @dpas_f16_bmg(
+// CHECK: xegpu.dpas {{.*}} <{layout_a = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, layout_b = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>, layout_cd = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}>
+func.func @dpas_f16_bmg(%arg0: memref<8x16xf16>, %arg1: memref<16x16xf16>, %arg2: memref<8x16xf32>) {
+  %cst = arith.constant dense<0.000000e+00> : vector<8x16xf32>
+  %0 = xegpu.create_nd_tdesc %arg0 : memref<8x16xf16> -> !xegpu.tensor_desc<8x16xf16>
+  %1 = xegpu.create_nd_tdesc %arg1 : memref<16x16xf16> -> !xegpu.tensor_desc<16x16xf16>
+  %2 = xegpu.load_nd %0[0, 0] : !xegpu.tensor_desc<8x16xf16> -> vector<8x16xf16>
+  %3 = xegpu.load_nd %1[0, 0] : !xegpu.tensor_desc<16x16xf16> -> vector<16x16xf16>
+  %4 = xegpu.dpas %2, %3, %cst : vector<8x16xf16>, vector<16x16xf16>, vector<8x16xf32> -> vector<8x16xf32>
+  %5 = xegpu.create_nd_tdesc %arg2 : memref<8x16xf32> -> !xegpu.tensor_desc<8x16xf32>
+  xegpu.store_nd %4, %5[0, 0] : vector<8x16xf32>, !xegpu.tensor_desc<8x16xf32>
+  return
+}
+}
+
+// -----
+
+gpu.module @test_ptl_h [#xevm.target<chip = "ptl-h">] {
+// CHECK-LABEL: func.func @dpas_f16_ptl_h(
+// CHECK: xegpu.dpas {{.*}} <{layout_a = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, layout_b = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>, layout_cd = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}>
+func.func @dpas_f16_ptl_h(%arg0: memref<8x16xf16>, %arg1: memref<16x16xf16>, %arg2: memref<8x16xf32>) {
+  %cst = arith.constant dense<0.000000e+00> : vector<8x16xf32>
+  %0 = xegpu.create_nd_tdesc %arg0 : memref<8x16xf16> -> !xegpu.tensor_desc<8x16xf16>
+  %1 = xegpu.create_nd_tdesc %arg1 : memref<16x16xf16> -> !xegpu.tensor_desc<16x16xf16>
+  %2 = xegpu.load_nd %0[0, 0] : !xegpu.tensor_desc<8x16xf16> -> vector<8x16xf16>
+  %3 = xegpu.load_nd %1[0, 0] : !xegpu.tensor_desc<16x16xf16> -> vector<16x16xf16>
+  %4 = xegpu.dpas %2, %3, %cst : vector<8x16xf16>, vector<16x16xf16>, vector<8x16xf32> -> vector<8x16xf32>
+  %5 = xegpu.create_nd_tdesc %arg2 : memref<8x16xf32> -> !xegpu.tensor_desc<8x16xf32>
+  xegpu.store_nd %4, %5[0, 0] : vector<8x16xf32>, !xegpu.tensor_desc<8x16xf32>
+  return
+}
+}

@@ -155,6 +155,24 @@ void assign_operator_returns_unrelated(int *q) {
   a = q;
 }
 
+struct [[gsl::Pointer]] AssignBase {
+  void operator=(const AssignBase &);
+  AssignBase &operator=(int *);
+  AssignBase operator=(MyObj *);
+};
+
+struct AssignDerived : AssignBase {
+  using AssignBase::operator=;
+};
+
+void assign_operator_inherited_from_gsl_pointer_base(AssignDerived d,
+                                                     AssignBase b, int *p,
+                                                     MyObj *o) {
+  d = b;
+  d = p;
+  d = o;
+}
+
 void no_use_no_error() {
   MyObj* p;
   {

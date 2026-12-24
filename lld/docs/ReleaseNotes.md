@@ -41,15 +41,30 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 
 ### COFF Improvements
 
+* Non-standard section names prefixed with `.llvm.` or `llvm_` are no longer
+  truncated to the 8-character COFF limit. These sections hold LLVM-specific
+  metadata (such as GPU bitcode and offloading information) that are read from
+  disk by LLVM tools and libraries using the COFF reader, not from the runtime
+  image. Preserving their full names in the string table allows these tools to 
+  reliably locate and access them.
 * `lld-link` now emits the PDB FIXUP stream when linking with
   `/debug /debugtype:cv,fixup` or `/debug /profile`. The stream is present even
   when there are no fixup records, and can be inspected with
   `llvm-pdbutil dump --fixups`.
+  The stream includes linker-generated import, delay-import, and export
+  tables on both 32-bit and 64-bit targets, 64-bit delay-load thunks and
+  dispatchers, and x64 delay-dispatcher unwind table references.
 
 ### MinGW Improvements
 
 ### MachO Improvements
 
+* Added `--icf=relaxed_thunks` on arm64, which allows direct calls to bypass
+  thunks and branch directly to the function body. This mode may affect debugger
+  and tooling assumptions about function entry addresses.
+* `-segalign <boundary>` is now implemented: it aligns the address, size and
+  file offset of every segment to `<boundary>`, a power of 2 of at least the
+  page size. Previously the option was accepted but ignored with a warning.
 * `-objc_category_merging` now implies `--check-category-conflicts`, reporting
   conflicting Objective-C category and class methods.
 * Added `--pass-plugin-arg=<plugin>,<arg>`, as in ELF.
