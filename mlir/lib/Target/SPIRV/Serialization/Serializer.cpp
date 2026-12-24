@@ -310,6 +310,9 @@ static std::string getDecorationName(StringRef attrName) {
     return "CacheControlLoadINTEL";
   if (attrName == "cache_control_store_intel")
     return "CacheControlStoreINTEL";
+  // convertToCamelFromSnakeCase will not capitalize "KHR".
+  if (attrName == "per_vertex_khr")
+    return "PerVertexKHR";
 
   return llvm::convertToCamelFromSnakeCase(attrName, /*capitalizeFirst=*/true);
 }
@@ -384,7 +387,9 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::Binding:
   case spirv::Decoration::DescriptorSet:
   case spirv::Decoration::Location:
+  case spirv::Decoration::SpecId:
   case spirv::Decoration::Index:
+  case spirv::Decoration::InputAttachmentIndex:
   case spirv::Decoration::Offset:
   case spirv::Decoration::XfbBuffer:
   case spirv::Decoration::XfbStride:
@@ -409,8 +414,10 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
            << stringifyDecoration(decoration);
   case spirv::Decoration::Aliased:
   case spirv::Decoration::AliasedPointer:
+  case spirv::Decoration::Centroid:
   case spirv::Decoration::Flat:
   case spirv::Decoration::NonReadable:
+  case spirv::Decoration::NonUniform:
   case spirv::Decoration::NonWritable:
   case spirv::Decoration::NoPerspective:
   case spirv::Decoration::NoSignedWrap:
@@ -425,6 +432,7 @@ LogicalResult Serializer::processDecorationAttr(Location loc, uint32_t resultID,
   case spirv::Decoration::CPacked:
   case spirv::Decoration::Invariant:
   case spirv::Decoration::Patch:
+  case spirv::Decoration::PerVertexKHR:
   case spirv::Decoration::Coherent:
   case spirv::Decoration::Volatile:
   case spirv::Decoration::SaturatedConversion:
@@ -664,6 +672,13 @@ LogicalResult Serializer::prepareBasicType(
     // 0 indicates unsigned, or no signedness semantics
     // 1 indicates signed semantics."
     operands.push_back(intType.isSigned() ? 1 : 0);
+    return success();
+  }
+
+  if (isa<::mlir::MXI8Type>(type)) {
+    typeEnum = spirv::Opcode::OpTypeFloat;
+    operands.push_back(8);
+    operands.push_back(static_cast<uint32_t>(spirv::FPEncoding::MXInt8EXT));
     return success();
   }
 
@@ -1044,14 +1059,15 @@ Serializer::prepareGraphType(Location loc, GraphType type,
 
 uint32_t Serializer::prepareConstant(Location loc, Type constType,
                                      Attribute valueAttr) {
-  if (auto id = prepareConstantScalar(loc, valueAttr)) {
-    return id;
-  }
+  uint32_t scalarID = prepareConstantScalar(loc, constType, valueAttr);
+  if (scalarID || isa<::mlir::MXI8Type>(constType))
+    return scalarID;
 
   // This is a composite literal. We need to handle each component separately
   // and then emit an OpConstantComposite for the whole.
 
-  if (auto id = getConstantID(valueAttr)) {
+  std::pair<Attribute, Type> valueTypePair{valueAttr, constType};
+  if (auto id = getConstantCompositeID(valueTypePair)) {
     return id;
   }
 
@@ -1079,7 +1095,7 @@ uint32_t Serializer::prepareConstant(Location loc, Type constType,
     return 0;
   }
 
-  constIDMap[valueAttr] = resultID;
+  constCompositeIDMap[valueTypePair] = resultID;
   return resultID;
 }
 
@@ -1126,6 +1142,9 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
     if (auto attr = dyn_cast<DenseFPElementsAttr>(valueAttr)) {
       return prepareConstantFp(loc, attr.getValues<FloatAttr>()[index]);
     }
+    if (isa<::mlir::MXI8Type>(constType))
+      return prepareConstant(loc, constType,
+                             valueAttr.getValues<Attribute>()[index]);
     return 0;
   }
 
@@ -1190,6 +1209,16 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
 
 uint32_t Serializer::prepareConstantScalar(Location loc, Attribute valueAttr,
                                            bool isSpec) {
+  if (auto typedAttr = dyn_cast<TypedAttr>(valueAttr))
+    return prepareConstantScalar(loc, typedAttr.getType(), valueAttr, isSpec);
+  return 0;
+}
+
+uint32_t Serializer::prepareConstantScalar(Location loc, Type constType,
+                                           Attribute valueAttr, bool isSpec) {
+  if (isa<::mlir::MXI8Type>(constType))
+    return prepareConstantMXI8(loc, constType, valueAttr, isSpec);
+
   if (auto floatAttr = dyn_cast<FloatAttr>(valueAttr)) {
     return prepareConstantFp(loc, floatAttr, isSpec);
   }
@@ -1201,6 +1230,25 @@ uint32_t Serializer::prepareConstantScalar(Location loc, Attribute valueAttr,
   }
 
   return 0;
+}
+
+uint32_t Serializer::prepareConstantMXI8(Location loc, Type constType,
+                                         Attribute valueAttr, bool isSpec) {
+  auto intAttr = dyn_cast<IntegerAttr>(valueAttr);
+  if (!intAttr || !intAttr.getType().isSignlessInteger(8)) {
+    emitError(loc, "expected a signless i8 attribute for mxi8 constant");
+    return 0;
+  }
+  uint32_t bits = static_cast<uint32_t>(intAttr.getValue().getZExtValue());
+  uint32_t typeID = 0;
+  if (failed(processType(loc, constType, typeID)))
+    return 0;
+  uint32_t resultID = getNextID();
+  encodeInstructionInto(typesGlobalValues,
+                        isSpec ? spirv::Opcode::OpSpecConstant
+                               : spirv::Opcode::OpConstant,
+                        {typeID, resultID, bits});
+  return resultID;
 }
 
 uint32_t Serializer::prepareConstantBool(Location loc, BoolAttr boolAttr,
@@ -1395,21 +1443,6 @@ uint32_t Serializer::prepareConstantFp(Location loc, FloatAttr floatAttr,
   return resultID;
 }
 
-// Returns type of attribute. In case of a TypedAttr this will simply return
-// the type. But for an ArrayAttr which is untyped and can be multidimensional
-// it creates the ArrayType recursively.
-static Type getValueType(Attribute attr) {
-  if (auto typedAttr = dyn_cast<TypedAttr>(attr)) {
-    return typedAttr.getType();
-  }
-
-  if (auto arrayAttr = dyn_cast<ArrayAttr>(attr)) {
-    return spirv::ArrayType::get(getValueType(arrayAttr[0]), arrayAttr.size());
-  }
-
-  return nullptr;
-}
-
 uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
                                                        Type resultType,
                                                        Attribute valueAttr) {
@@ -1423,7 +1456,6 @@ uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
     return 0;
   }
 
-  Type valueType = getValueType(valueAttr);
   if (!valueAttr)
     return 0;
 
@@ -1433,7 +1465,7 @@ uint32_t Serializer::prepareConstantCompositeReplicate(Location loc,
   Type elementType = compositeType.getElementType(0);
 
   uint32_t constandID;
-  if (elementType == valueType) {
+  if (elementType == spirv::getConstantValueType(valueAttr, elementType)) {
     constandID = prepareConstant(loc, elementType, valueAttr);
   } else {
     constandID = prepareConstantCompositeReplicate(loc, elementType, valueAttr);

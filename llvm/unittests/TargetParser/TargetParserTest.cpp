@@ -6,7 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/TargetParser/TargetParser.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
@@ -1218,6 +1217,7 @@ INSTANTIATE_TEST_SUITE_P(
                       AArch64CPUTestParams("neoverse-n1", "armv8.2-a"),
                       AArch64CPUTestParams("neoverse-n2", "armv9-a"),
                       AArch64CPUTestParams("neoverse-n3", "armv9.2-a"),
+                      AArch64CPUTestParams("neoverse-n4", "armv9.3-a"),
                       AArch64CPUTestParams("ampere1", "armv8.6-a"),
                       AArch64CPUTestParams("ampere1a", "armv8.6-a"),
                       AArch64CPUTestParams("ampere1b", "armv8.7-a"),
@@ -1335,7 +1335,7 @@ INSTANTIATE_TEST_SUITE_P(
     AArch64CPUAliasTestParams::PrintToStringParamName);
 
 // Note: number of CPUs includes aliases.
-static constexpr unsigned NumAArch64CPUArchs = 106;
+static constexpr unsigned NumAArch64CPUArchs = 107;
 
 TEST(TargetParserTest, testAArch64CPUArchList) {
   SmallVector<StringRef, NumAArch64CPUArchs> List;
@@ -1760,6 +1760,7 @@ TEST(TargetParserTest, AArch64ArchExtFeature) {
       {"profile", "noprofile", "+spe", "-spe"},
       {"ras", "noras", "+ras", "-ras"},
       {"lse", "nolse", "+lse", "-lse"},
+      {"lse2", "nolse2", "+lse2", "-lse2"},
       {"rdm", "nordm", "+rdm", "-rdm"},
       {"sve", "nosve", "+sve", "-sve"},
       {"sve-b16b16", "nosve-b16b16", "+sve-b16b16", "-sve-b16b16"},
@@ -2591,6 +2592,7 @@ TEST(TargetParserTest, testAMDGPUArch) {
               Triple::AMDGPUSubArch1250S);
     EXPECT_EQ(Triple("amdgpu12.50--").getSubArch(), Triple::AMDGPUSubArch1250);
     EXPECT_EQ(Triple("amdgpu12.51--").getSubArch(), Triple::AMDGPUSubArch1251);
+    EXPECT_EQ(Triple("amdgpu12.60--").getSubArch(), Triple::AMDGPUSubArch1260);
     EXPECT_EQ(Triple("amdgpu122--").getSubArch(), Triple::NoSubArch); // Unknown
     EXPECT_EQ(Triple("amdgpu12.59--").getSubArch(),
               Triple::NoSubArch); // Unknown
@@ -2788,72 +2790,6 @@ TEST(TargetParserTest, testAMDGPUisCPUValidForSubArch) {
   EXPECT_TRUE(
       AMDGPU::isCPUValidForSubArch(Triple::NoSubArch, AMDGPU::GK_GENERIC_HSA));
   EXPECT_TRUE(AMDGPU::isCPUValidForSubArch(Triple::NoSubArch, "generic-hsa"));
-}
-
-TEST(TargetParserTest, testAMDGPUparseArchR600) {
-  // Canonical R600 GPU names map to their own GPUKind and round-trip through
-  // getArchNameR600.
-  struct CanonicalGPU {
-    StringRef Name;
-    AMDGPU::GPUKind Kind;
-    bool HasFMA;
-  };
-  static const CanonicalGPU Canonicals[] = {
-      {"r600", AMDGPU::GK_R600, false},
-      {"r630", AMDGPU::GK_R630, false},
-      {"rs880", AMDGPU::GK_RS880, false},
-      {"rv670", AMDGPU::GK_RV670, false},
-      {"rv710", AMDGPU::GK_RV710, false},
-      {"rv730", AMDGPU::GK_RV730, false},
-      {"rv770", AMDGPU::GK_RV770, false},
-      {"cedar", AMDGPU::GK_CEDAR, false},
-      {"cypress", AMDGPU::GK_CYPRESS, true},
-      {"juniper", AMDGPU::GK_JUNIPER, false},
-      {"redwood", AMDGPU::GK_REDWOOD, false},
-      {"sumo", AMDGPU::GK_SUMO, false},
-      {"barts", AMDGPU::GK_BARTS, false},
-      {"caicos", AMDGPU::GK_CAICOS, false},
-      {"cayman", AMDGPU::GK_CAYMAN, true},
-      {"turks", AMDGPU::GK_TURKS, false},
-  };
-  for (const CanonicalGPU &G : Canonicals) {
-    EXPECT_EQ(AMDGPU::parseArchR600(G.Name), G.Kind) << G.Name;
-    EXPECT_EQ(AMDGPU::getArchNameR600(G.Kind), G.Name) << G.Name;
-    EXPECT_EQ(AMDGPU::getFeatureBitsetR600(G.Kind).test(AMDGPU::R600_FEAT_FMAF),
-              G.HasFMA)
-        << G.Name;
-  }
-
-  // Aliases resolve to the canonical GPUKind but are not returned by
-  // getArchNameR600.
-  struct AliasGPU {
-    StringRef Alias;
-    AMDGPU::GPUKind Kind;
-  };
-  static const AliasGPU Aliases[] = {
-      {"rv630", AMDGPU::GK_R600},  {"rv635", AMDGPU::GK_R600},
-      {"rs780", AMDGPU::GK_RS880}, {"rv610", AMDGPU::GK_RS880},
-      {"rv620", AMDGPU::GK_RS880}, {"rv740", AMDGPU::GK_RV770},
-      {"palm", AMDGPU::GK_CEDAR},  {"hemlock", AMDGPU::GK_CYPRESS},
-      {"sumo2", AMDGPU::GK_SUMO},  {"aruba", AMDGPU::GK_CAYMAN},
-  };
-  for (const AliasGPU &A : Aliases) {
-    EXPECT_EQ(AMDGPU::parseArchR600(A.Alias), A.Kind) << A.Alias;
-    EXPECT_NE(AMDGPU::getArchNameR600(A.Kind), A.Alias) << A.Alias;
-  }
-
-  // Unknown and AMDGCN names do not parse as R600 GPUs.
-  EXPECT_EQ(AMDGPU::parseArchR600(""), AMDGPU::GK_NONE);
-  EXPECT_EQ(AMDGPU::parseArchR600("not-a-cpu"), AMDGPU::GK_NONE);
-  EXPECT_EQ(AMDGPU::parseArchR600("gfx900"), AMDGPU::GK_NONE);
-
-  // All canonical and alias names appear in the valid-arch list.
-  SmallVector<StringRef, 0> Values;
-  AMDGPU::fillValidArchListR600(Values);
-  for (const CanonicalGPU &G : Canonicals)
-    EXPECT_TRUE(llvm::is_contained(Values, G.Name)) << G.Name;
-  for (const AliasGPU &A : Aliases)
-    EXPECT_TRUE(llvm::is_contained(Values, A.Alias)) << A.Alias;
 }
 
 TEST(TargetParserTest, testAMDGPUfillAMDGPUFeatureMap) {
@@ -3164,6 +3100,7 @@ TEST(TargetParserTest, testAMDGPUgetGPUKindFromSubArch) {
       {Triple::AMDGPUSubArch1250S, AMDGPU::GK_GFX1250_STRICT},
       {Triple::AMDGPUSubArch1250, AMDGPU::GK_GFX1250},
       {Triple::AMDGPUSubArch1251, AMDGPU::GK_GFX1251},
+      {Triple::AMDGPUSubArch1260, AMDGPU::GK_GFX1260},
 
       // GFX13 family
       {Triple::AMDGPUSubArch13, AMDGPU::GK_GFX13_GENERIC},
@@ -3395,8 +3332,6 @@ TEST(TargetParserTest, testAMDGPUgetBufferResourceNumRecordsWidth) {
 
   EXPECT_EQ(AMDGPU::getBufferResourceNumRecordsWidth(AMDGPU::GK_NONE),
             std::nullopt);
-  EXPECT_EQ(AMDGPU::getBufferResourceNumRecordsWidth(AMDGPU::GK_R600),
-            std::nullopt);
 
   EXPECT_EQ(AMDGPU::getBufferResourceNumRecordsWidth(Triple::NoSubArch),
             std::nullopt);
@@ -3510,6 +3445,7 @@ TEST(TargetParserTest, testAMDGPUgetLDSGranules) {
       {AMDGPU::GK_GFX1200, Triple::AMDGPUSubArch1200, 1024, 512},
       {AMDGPU::GK_GFX1250, Triple::AMDGPUSubArch1250, 2048, 2048},
       {AMDGPU::GK_GFX1251, Triple::AMDGPUSubArch1251, 2048, 2048},
+      {AMDGPU::GK_GFX1260, Triple::AMDGPUSubArch1260, 2048, 2048},
       {AMDGPU::GK_GFX1310, Triple::AMDGPUSubArch1310, 1024, 1024},
       {AMDGPU::GK_GFX9_4_GENERIC, Triple::AMDGPUSubArch9_4, 512, 1280},
       {AMDGPU::GK_GFX10_1_GENERIC, Triple::AMDGPUSubArch10_1, 512, 512},
@@ -3622,6 +3558,11 @@ TEST(TargetParserTest, testAMDGPUParseTargetIDString) {
   EXPECT_FALSE(TargetID::parseTargetIDString(
       "amdgcn-amd-amdhsa-unknown-gfx900:sramecc+"));
 
+  EXPECT_FALSE(TargetID::parseTargetIDString(
+      "amdgcn-amd-amdhsa-unknown-gfx12-5-generic:xnack+"));
+  EXPECT_FALSE(TargetID::parseTargetIDString(
+      "amdgcn-amd-amdhsa-unknown-gfx12-5-generic:xnack-"));
+
   EXPECT_TRUE(TargetID::parseTargetIDString(
       "amdgcn-amd-amdhsa-unknown-gfx1250:xnack+"));
   EXPECT_TRUE(TargetID::parseTargetIDString(
@@ -3706,9 +3647,6 @@ TEST(TargetParserTest, testAMDGPUParseTargetIDString) {
   EXPECT_FALSE(TargetID::parse(AMDHSA, "gfxbogus").has_value());
   EXPECT_FALSE(TargetID::parse(AMDHSA, "gfx600:xnack+").has_value());
   EXPECT_FALSE(TargetID::parse(AMDHSA, "gfx900:").has_value());
-  // A non-AMDGCN triple has no target-id features.
-  EXPECT_FALSE(
-      TargetID::parse(Triple("r600-unknown-unknown"), "cypress").has_value());
 }
 
 TEST(TargetParserTest, testAMDGPUSramEccOnOffModes) {
@@ -3767,7 +3705,7 @@ TEST(TargetParserTest, testAMDGPUSramEccOnOffModes) {
 
   // gfx12.5 hardwires SRAMECC on, so the modifier is rejected.
   for (StringRef GPU :
-       {"gfx1250-strict", "gfx1250", "gfx1251", "gfx12-5-generic"}) {
+       {"gfx1250-strict", "gfx1250", "gfx1251", "gfx1260", "gfx12-5-generic"}) {
     SCOPED_TRACE(GPU);
     GPUKind Kind = parseArchAMDGCN(GPU);
     const AMDGPUFeatureBitset &Features = getFeatureBitset(Kind);

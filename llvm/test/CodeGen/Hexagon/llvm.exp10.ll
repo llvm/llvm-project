@@ -77,17 +77,20 @@ define <2 x float> @exp10_v2f32(<2 x float> %x) #0 {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call exp10f
-; CHECK-NEXT:     r16 = r1
+; CHECK-NEXT:     r17:16 = combine(r1,r0)
 ; CHECK-NEXT:     memd(r29+#-16) = r17:16
 ; CHECK-NEXT:     allocframe(#8)
 ; CHECK-NEXT:    } // 8-byte Folded Spill
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     call exp10f
-; CHECK-NEXT:     r17 = r0
-; CHECK-NEXT:     r0 = r16
+; CHECK-NEXT:     r16 = r0
+; CHECK-NEXT:     r0 = r17
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r1:0 = combine(r0,r17)
+; CHECK-NEXT:     r17 = r0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = combine(r17,r16)
 ; CHECK-NEXT:     r17:16 = memd(r29+#0)
 ; CHECK-NEXT:     dealloc_return
 ; CHECK-NEXT:    } // 8-byte Folded Reload

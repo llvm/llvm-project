@@ -19,12 +19,11 @@ define amdgpu_kernel void @select_constant_cttz(ptr addrspace(1) noalias %out, p
 ; GCN-NEXT:    s_and_b64 s[6:7], s[4:5], exec
 ; GCN-NEXT:    s_cselect_b32 s6, -1, s8
 ; GCN-NEXT:    s_flbit_i32 s7, s6
-; GCN-NEXT:    s_sub_i32 s8, 31, s7
+; GCN-NEXT:    s_sub_i32 s7, 31, s7
 ; GCN-NEXT:    s_cmp_eq_u32 s6, 0
-; GCN-NEXT:    s_cselect_b64 s[6:7], -1, 0
-; GCN-NEXT:    s_or_b64 s[4:5], s[4:5], s[6:7]
+; GCN-NEXT:    s_cselect_b64 s[4:5], -1, s[4:5]
 ; GCN-NEXT:    s_and_b64 s[4:5], s[4:5], exec
-; GCN-NEXT:    s_cselect_b32 s4, -1, s8
+; GCN-NEXT:    s_cselect_b32 s4, -1, s7
 ; GCN-NEXT:    v_mov_b32_e32 v0, s4
 ; GCN-NEXT:    buffer_store_dword v0, off, s[0:3], 0
 ; GCN-NEXT:    s_endpgm

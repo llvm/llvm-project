@@ -1,5 +1,12 @@
+from __future__ import annotations
+
 import os
 import sys
+from collections.abc import Callable, Iterable, Mapping
+
+import lit.formats
+import lit.LitConfig
+import lit.Test
 
 
 class TestingConfig:
@@ -8,7 +15,7 @@ class TestingConfig:
     """
 
     @staticmethod
-    def fromdefaults(litConfig):
+    def fromdefaults(litConfig: lit.LitConfig.LitConfig) -> TestingConfig:
         """
         fromdefaults(litConfig) -> TestingConfig
 
@@ -57,7 +64,7 @@ class TestingConfig:
             "AVRLIT_PORT",
             "FILECHECK_OPTS",
             "VCINSTALLDIR",
-            "VCToolsinstallDir",
+            "VCToolsInstallDir",
             "VSINSTALLDIR",
             "WindowsSdkDir",
             "WindowsSDKLibVersion",
@@ -67,6 +74,19 @@ class TestingConfig:
             "QEMU_LD_PREFIX",
             "QEMU_CPU",
             "HOME",
+        ]
+
+        # In nix closures glibc is patched to use the locale archive at the
+        # path named by "LOCALE_ARCHIVE_<version>" or "LOCALE_ARCHIVE" before
+        # trying fixed paths (https://nixos.org/manual/nixpkgs/stable/#locales).
+        #
+        # The test environment essentially "passes through" the global paths by
+        # virtue of linking glibc already, so this just does the same for nix
+        # closures.
+        pass_vars += [
+            k
+            for k in os.environ.keys()
+            if k == "LOCALE_ARCHIVE" or k.startswith("LOCALE_ARCHIVE_")
         ]
 
         # Pass through any additional environment variables requested via the
@@ -109,7 +129,7 @@ class TestingConfig:
                 environment[var] = val
 
         # Set the default available features based on the LitConfig.
-        available_features = []
+        available_features: list[str] = []
         if litConfig.useValgrind:
             available_features.append("valgrind")
             if litConfig.valgrindLeakCheck:
@@ -132,7 +152,7 @@ class TestingConfig:
             maxIndividualTestTime=litConfig.maxIndividualTestTime,
         )
 
-    def load_from_path(self, path, litConfig):
+    def load_from_path(self, path: str, litConfig: lit.LitConfig.LitConfig) -> None:
         """
         load_from_path(path, litConfig)
 
@@ -173,24 +193,24 @@ class TestingConfig:
 
     def __init__(
         self,
-        parent,
-        name,
-        suffixes,
-        test_format,
-        environment,
-        substitutions,
-        unsupported,
-        test_exec_root,
-        test_source_root,
-        excludes,
-        available_features,
-        pipefail,
-        limit_to_features=[],
-        is_early=False,
-        parallelism_group=None,
-        standalone_tests=False,
-        maxIndividualTestTime=0,
-    ):
+        parent: TestingConfig | None,
+        name: str,
+        suffixes: Iterable[str],
+        test_format: lit.formats.TestFormat | None,
+        environment: Mapping[str, str],
+        substitutions: Iterable[tuple[str, str | SubstituteCaptures]],
+        unsupported: bool,
+        test_exec_root: str | None,
+        test_source_root: str | None,
+        excludes: Iterable[str],
+        available_features: Iterable[str],
+        pipefail: bool,
+        limit_to_features: Iterable[str] = [],
+        is_early: bool = False,
+        parallelism_group: str | Callable[[lit.Test.Test], str] | None = None,
+        standalone_tests: bool = False,
+        maxIndividualTestTime: int = 0,
+    ) -> None:
         self.parent = parent
         self.name = str(name)
         self.suffixes = set(suffixes)
@@ -210,14 +230,14 @@ class TestingConfig:
         # Configurations can set this list to restrict the set of tests to run.
         self.limit_to_features = set(limit_to_features)
         self.parallelism_group = parallelism_group
-        self._recursiveExpansionLimit = None
+        self._recursiveExpansionLimit: int | None = None
 
     @property
-    def recursiveExpansionLimit(self):
+    def recursiveExpansionLimit(self) -> int | None:
         return self._recursiveExpansionLimit
 
     @recursiveExpansionLimit.setter
-    def recursiveExpansionLimit(self, value):
+    def recursiveExpansionLimit(self, value: int | None) -> None:
         if value is not None and not isinstance(value, int):
             raise ValueError(
                 "recursiveExpansionLimit must be either None or an integer (got <{}>)".format(
@@ -232,7 +252,7 @@ class TestingConfig:
             )
         self._recursiveExpansionLimit = value
 
-    def finish(self, litConfig):
+    def finish(self, litConfig: lit.LitConfig.LitConfig) -> None:
         """finish() - Finish this config object, after loading is complete."""
 
         self.name = str(self.name)
@@ -268,7 +288,7 @@ class TestingConfig:
             self.maxIndividualTestTime = litConfig.maxIndividualTestTime
 
     @property
-    def root(self):
+    def root(self) -> TestingConfig:
         """root attribute - The root configuration for the test suite."""
         if self.parent is None:
             return self
@@ -287,17 +307,17 @@ class SubstituteCaptures:
 
     """
 
-    def __init__(self, substitution):
+    def __init__(self, substitution: str) -> None:
         self.substitution = substitution
 
-    def replace(self, pattern, replacement):
+    def replace(self, pattern: str, replacement: str) -> str:
         return self.substitution
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.substitution
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.substitution)
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: int | slice) -> str:
         return self.substitution.__getitem__(item)

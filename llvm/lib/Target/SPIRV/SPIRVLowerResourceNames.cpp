@@ -8,14 +8,12 @@
 
 #include "SPIRV.h"
 #include "llvm/ADT/MapVector.h"
-#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Instructions.h"
-#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Pass.h"
@@ -27,8 +25,8 @@ using namespace llvm;
 #define DEBUG_TYPE "spirv-lower-resource-names"
 
 static void promoteNameAllocas(ArrayRef<CallInst *> Intrinsics) {
-  MapVector<Function *, SmallVector<AllocaInst *, 4>> Allocas;
-  SmallPtrSet<AllocaInst *, 8> Seen;
+  MapVector<Function *, SmallVector<Instruction *, 4>> Allocas;
+  SmallPtrSet<Instruction *, 8> Seen;
   for (CallInst *CI : Intrinsics) {
     auto *LI = dyn_cast<LoadInst>(CI->getArgOperand(4));
     if (!LI)

@@ -608,7 +608,7 @@ def HlxLR : RegisterClass<"Hexagon", [HLXVecI8, HLXVecI16, HLXVecI32, HLXVecQ16]
                           16384, (add (sequence "L%u", 0, 15))>;
 
 def HlxLLR : RegisterClass<"Hexagon", [HLXVecPI8, HLXVecPI16, HLXVecPI32, HLXVecPQ16],
-                           32768, (add (sequence "LL%u", 0, 7))>;
+                           16384, (add (sequence "LL%u", 0, 7))>;
 
 // Core register classes
 
@@ -625,9 +625,10 @@ def GeneralSubRegs : RegisterClass<"Hexagon", [i32], 32,
 def IntRegsLow8
     : RegisterClass<"Hexagon", [i32], 32, (add R7, R6, R5, R4, R3, R2, R1, R0)>;
 
-def DoubleRegs : RegisterClass<"Hexagon", [i64, f64, v8i8, v4i16, v2i32], 64,
-                               (add (sequence "D%u", 0, 4),
-                                   (sequence "D%u", 6, 13), D5, D14, D15)>;
+def DoubleRegs
+    : RegisterClass<"Hexagon", [i64, f64, v8i8, v4i16, v2i32, v2f32], 64,
+                    (add (sequence "D%u", 0, 4), (sequence "D%u", 6, 13), D5,
+                        D14, D15)>;
 
 def GeneralDoubleLow8Regs
     : RegisterClass<"Hexagon", [i64], 64,

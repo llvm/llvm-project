@@ -3,13 +3,16 @@
 # Source: http://code.activestate.com/recipes/475116/, with
 # modifications by Daniel Dunbar.
 
+from __future__ import annotations
+
 import os
 import re
 import sys
 import time
+from typing import TextIO
 
 
-def to_bytes(str):
+def to_bytes(str: str) -> bytes:
     # Encode to UTF-8 to get binary data.
     return str.encode("utf-8")
 
@@ -86,14 +89,14 @@ class TerminalController:
 
     _ANSICOLORS = "BLACK RED GREEN YELLOW BLUE MAGENTA CYAN WHITE".split()
 
-    def __new__(cls, term_stream=sys.stdout):
+    def __new__(cls, term_stream: TextIO = sys.stdout) -> TerminalController:
         if cls is TerminalController:
             if sys.platform == "win32":
                 return super().__new__(_WindowsTerminalController)
             return super().__new__(_PosixTerminalController)
         return super().__new__(cls)
 
-    def render(self, template):
+    def render(self, template: str) -> str:
         """
         Replace each $-substitutions in the given template string with
         the corresponding terminal control string (if it's defined) or
@@ -101,7 +104,7 @@ class TerminalController:
         """
         return re.sub(r"\$\$|\${\w+}", self._render_sub, template)
 
-    def _render_sub(self, match):
+    def _render_sub(self, match: re.Match[str]) -> str:
         s = match.group()
         if s == "$$":
             return s
@@ -117,7 +120,7 @@ class _PosixTerminalController(TerminalController):
     HIDE_CURSOR=cinvis SHOW_CURSOR=cnorm""".split()
     _COLORS = """BLACK BLUE GREEN CYAN RED MAGENTA YELLOW WHITE""".split()
 
-    def __init__(self, term_stream=sys.stdout):
+    def __init__(self, term_stream: TextIO = sys.stdout) -> None:
         try:
             import curses
         except:
@@ -141,7 +144,7 @@ class _PosixTerminalController(TerminalController):
 
         # Look up string capabilities.
         for capability in self._STRING_CAPABILITIES:
-            (attrib, cap_name) = capability.split("=")
+            attrib, cap_name = capability.split("=")
             setattr(self, attrib, self._tigetstr(cap_name) or "")
 
         # Colors
@@ -162,12 +165,12 @@ class _PosixTerminalController(TerminalController):
             for i, color in enumerate(self._ANSICOLORS):
                 setattr(self, "BG_" + color, self._tparm(set_bg_ansi, i))
 
-    def _tparm(self, arg, index):
+    def _tparm(self, arg: str, index: int) -> str:
         import curses
 
         return curses.tparm(to_bytes(arg), index).decode("utf-8") or ""
 
-    def _tigetstr(self, cap_name):
+    def _tigetstr(self, cap_name: str) -> str:
         # String capabilities can include "delays" of the form "$<2>".
         # For any modern terminal, we should be able to just ignore
         # these, so strip them out.
@@ -182,7 +185,7 @@ class _PosixTerminalController(TerminalController):
 
 
 class _WindowsTerminalController(TerminalController):
-    def __init__(self, term_stream=sys.stdout):
+    def __init__(self, term_stream: TextIO = sys.stdout) -> None:
         try:
             import ctypes
             import ctypes.wintypes
@@ -249,11 +252,11 @@ class SimpleProgressBar:
       'Header:  0.. 10.. 20.. ...'
     """
 
-    def __init__(self, header):
+    def __init__(self, header: str) -> None:
         self.header = header
-        self.atIndex = None
+        self.atIndex: int | None = None
 
-    def update(self, percent, message):
+    def update(self, percent: float, message: str) -> None:
         if self.atIndex is None:
             sys.stdout.write(self.header)
             self.atIndex = 0
@@ -275,7 +278,7 @@ class SimpleProgressBar:
         sys.stdout.flush()
         self.atIndex = next
 
-    def clear(self, interrupted):
+    def clear(self, interrupted: bool) -> None:
         if self.atIndex is not None and not interrupted:
             sys.stdout.write("\n")
             sys.stdout.flush()
@@ -297,7 +300,13 @@ class ProgressBar:
     BAR = "%s${%s}[${BOLD}%s%s${NORMAL}${%s}]${NORMAL}%s"
     HEADER = "${BOLD}${CYAN}%s${NORMAL}\n\n"
 
-    def __init__(self, term, header, minOutputInterval, useETA=True):
+    def __init__(
+        self,
+        term: TerminalController,
+        header: str,
+        minOutputInterval: float | None,
+        useETA: bool = True,
+    ) -> None:
         self.term = term
         if not (self.term.CLEAR_EOL and self.term.UP and self.term.BOL):
             raise ValueError(
@@ -327,7 +336,7 @@ class ProgressBar:
         # - we don't want to rate limit (ie drop) output to a file
         assert sys.stdout.isatty()
 
-    def update(self, percent, message):
+    def update(self, percent: float, message: str) -> None:
         # ratelimit updates
         if self.minOutputInterval is not None:
             now = time.time()
@@ -373,7 +382,7 @@ class ProgressBar:
         if not self.term.XN:
             sys.stdout.flush()
 
-    def clear(self, interrupted):
+    def clear(self, interrupted: bool) -> None:
         if not self.cleared:
             sys.stdout.write(
                 self.BOL

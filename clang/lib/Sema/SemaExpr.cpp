@@ -28,6 +28,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprObjC.h"
+#include "clang/AST/HLSLResource.h"
 #include "clang/AST/MangleNumberingContext.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/StmtVisitor.h"
@@ -669,6 +670,11 @@ ExprResult Sema::DefaultLvalueConversion(Expr *E) {
   // pointers (i.e. function or array types).
   if (T->canDecayToPointerType())
     return E;
+
+  if (getLangOpts().HLSL && T.getAddressSpace() == LangAS::hlsl_constant &&
+      hlsl::isStructOrArrayOfWithResources(T) &&
+      !HLSL().CheckResourceArrayAccess(E))
+    return ExprError();
 
   // We don't want to throw lvalue-to-rvalue casts on top of
   // expressions of certain types in C++.
@@ -2126,17 +2132,18 @@ static PredefinedIdentKind getPredefinedExprKind(tok::TokenKind Kind) {
 /// to determine the value of a PredefinedExpr. This can be either a
 /// block, lambda, captured statement, function, otherwise a nullptr.
 static Decl *getPredefinedExprDecl(Sema &S, DeclContext *DC) {
-  auto LSI = S.FunctionScopes.rbegin();
-
-  auto tryAdjustLambdaContext = [&S, &LSI](DeclContext *&DC) {
+  auto tryAdjustLambdaContext = [&S](DeclContext *&DC) {
     if (isLambdaCallOperator(DC)) {
-      auto E = S.FunctionScopes.rend();
-      while (LSI != E && !isa<LambdaScopeInfo>(*LSI))
-        ++LSI;
-      assert(LSI != E && "Should be in a lambda scope info");
-      if (dyn_cast<LambdaScopeInfo>(*LSI)->BeforeCompoundStatement)
-        DC = DC->getParent();
-      ++LSI;
+      for (auto FS : llvm::reverse(S.FunctionScopes)) {
+        if (auto *LSI = dyn_cast<LambdaScopeInfo>(FS); LSI != nullptr) {
+          assert(LSI->CallOperator != nullptr &&
+                 "A LambdaScopeInfo should have the call operator");
+          if (LSI->CallOperator == DC && LSI->BeforeCompoundStatement) {
+            DC = DC->getParent();
+            return;
+          }
+        }
+      }
     }
   };
 
@@ -2242,7 +2249,7 @@ Sema::ExpandFunctionLocalPredefinedMacros(ArrayRef<Token> Toks) {
       ExpandedToks.emplace_back(Tok);
       continue;
     }
-    if (isa<TranslationUnitDecl>(CurrentDecl))
+    if (isa<TranslationUnitDecl>(CurrentDecl) && !isUnevaluatedContext())
       Diag(Tok.getLocation(), diag::ext_predef_outside_function);
     // Stringify predefined expression
     Diag(Tok.getLocation(), diag::ext_string_literal_from_predefined)
@@ -3226,20 +3233,6 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
       FromRecordType = FromType;
       DestType = DestRecordType;
     }
-
-    LangAS FromAS = FromRecordType.getAddressSpace();
-    LangAS DestAS = DestRecordType.getAddressSpace();
-    if (FromAS != DestAS) {
-      QualType FromRecordTypeWithoutAS =
-          Context.removeAddrSpaceQualType(FromRecordType);
-      QualType FromTypeWithDestAS =
-          Context.getAddrSpaceQualType(FromRecordTypeWithoutAS, DestAS);
-      if (PointerConversions)
-        FromTypeWithDestAS = Context.getPointerType(FromTypeWithDestAS);
-      From = ImpCastExprToType(From, FromTypeWithDestAS,
-                               CK_AddressSpaceConversion, From->getValueKind())
-                 .get();
-    }
   } else {
     // No conversion necessary.
     return From;
@@ -3256,6 +3249,30 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
   SourceLocation FromLoc = FromRange.getBegin();
 
   ExprValueKind VK = From->getValueKind();
+
+  // Propagate qualifiers from the derived object (or pointee) to base
+  // subobjects as per C++ [basic.type.qualifier]p1.2:
+  //   A volatile object is [...] a subobject of a volatile object.
+  auto CastWithQualifiers = [&](QualType TargetType,
+                                const CXXCastPath &BasePath) -> ExprResult {
+    Qualifiers Quals = FromRecordType.getQualifiers();
+    auto QualifyInSourceAS = [&](QualType Ty) {
+      return Context.getQualifiedType(Context.removeAddrSpaceQualType(Ty),
+                                      Quals);
+    };
+    if (PointerConversions) {
+      QualType Pointee = QualifyInSourceAS(TargetType->getPointeeType());
+      // Preserve outer pointer qualifiers such as __restrict on 'this' from
+      // CXXMethodDecl::getThisType().
+      TargetType = Context.getQualifiedType(Context.getPointerType(Pointee),
+                                            TargetType.getQualifiers());
+    } else {
+      TargetType = QualifyInSourceAS(TargetType);
+    }
+
+    return ImpCastExprToType(From, TargetType, CK_UncheckedDerivedToBase, VK,
+                             &BasePath);
+  };
 
   // C++ [class.member.lookup]p8:
   //   [...] Ambiguities can often be resolved by qualifying a name with its
@@ -3290,13 +3307,14 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
                                        FromLoc, FromRange, &BasePath))
         return ExprError();
 
+      QType = QType.getUnqualifiedType();
       if (PointerConversions)
         QType = Context.getPointerType(QType);
-      From = ImpCastExprToType(From, QType, CK_UncheckedDerivedToBase,
-                               VK, &BasePath).get();
+      From = CastWithQualifiers(QType, BasePath).get();
 
-      FromType = QType;
-      FromRecordType = QRecordType;
+      FromType = From->getType();
+      FromRecordType =
+          PointerConversions ? FromType->getPointeeType() : FromType;
 
       // If the qualifier type was the same as the destination type,
       // we're done.
@@ -3311,15 +3329,7 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
                                    /*IgnoreAccess=*/true))
     return ExprError();
 
-  // Propagate qualifiers to base subobjects as per:
-  // C++ [basic.type.qualifier]p1.2:
-  //   A volatile object is [...] a subobject of a volatile object.
-  Qualifiers FromTypeQuals = FromType.getQualifiers();
-  FromTypeQuals.setAddressSpace(DestType.getAddressSpace());
-  DestType = Context.getQualifiedType(DestType, FromTypeQuals);
-
-  return ImpCastExprToType(From, DestType, CK_UncheckedDerivedToBase, VK,
-                           &BasePath);
+  return CastWithQualifiers(DestType, BasePath);
 }
 
 bool Sema::UseArgumentDependentLookup(const CXXScopeSpec &SS,
@@ -3707,7 +3717,10 @@ ExprResult Sema::BuildPredefinedExpr(SourceLocation Loc,
                                      PredefinedIdentKind IK) {
   Decl *currentDecl = getPredefinedExprDecl(*this, CurContext);
   if (!currentDecl) {
-    Diag(Loc, diag::ext_predef_outside_function);
+    // Do not warn in an unevaluated operand, such as glibc's
+    // decltype(assert(...)) at namespace scope. The name is never used there.
+    if (!isUnevaluatedContext())
+      Diag(Loc, diag::ext_predef_outside_function);
     currentDecl = Context.getTranslationUnitDecl();
   }
 
@@ -4687,6 +4700,7 @@ static void forEachVariableArrayType(
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::Record:
     case Type::Enum:
     case Type::TemplateSpecialization:
@@ -5212,6 +5226,14 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
                                            rbLoc);
   }
 
+  // A subscript of an OpenMP array shaping expression is a single-element
+  // array section.
+  if (base && !base->getType().isNull() && ArgExprs.size() == 1 &&
+      base->hasPlaceholderType(BuiltinType::OMPArrayShaping))
+    return OpenMP().ActOnOMPArraySectionExpr(
+        base, lbLoc, ArgExprs.front(), SourceLocation(), SourceLocation(),
+        /*Length=*/nullptr, /*Stride=*/nullptr, rbLoc);
+
   // Since this might be a postfix expression, get rid of ParenListExprs.
   if (isa<ParenListExpr>(base)) {
     ExprResult result = MaybeConvertParenListExprToParenExpr(S, base);
@@ -5281,6 +5303,7 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
   }
 
   // If the base is a matrix type, try to create a new MatrixSubscriptExpr.
+  // TODO: Add cooperative-matrix single-index subscripting support.
   if (base->getType()->isMatrixType()) {
     if (CheckAndReportCommaError(ArgExprs.front()))
       return ExprError();
@@ -7258,8 +7281,7 @@ ExprResult Sema::BuildCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
           continue;
 
         auto ParamAS = Param->getType()->getPointeeType().getAddressSpace();
-        auto ArgTy = ArgExprs[Idx]->getType();
-        auto ArgPtTy = ArgTy->getPointeeType();
+        auto ArgPtTy = ArgExprs[Idx]->getType()->getPointeeType();
         auto ArgAS = ArgPtTy.getAddressSpace();
 
         // Add address space cast if target address spaces are different
@@ -7279,14 +7301,15 @@ ExprResult Sema::BuildCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
           ArgExprs[Idx] = Res.get();
         }
 
-        // Construct a new arg type with address space of Param
+        // Change the pointee's address space and use the pointer value's
+        // qualifiers after lvalue conversion.
         Qualifiers ArgPtQuals = ArgPtTy.getQualifiers();
         ArgPtQuals.setAddressSpace(ParamAS);
         auto NewArgPtTy =
             Context.getQualifiedType(ArgPtTy.getUnqualifiedType(), ArgPtQuals);
         auto NewArgTy =
             Context.getQualifiedType(Context.getPointerType(NewArgPtTy),
-                                     ArgTy.getQualifiers());
+                                     ArgExprs[Idx]->getType().getQualifiers());
 
         // Finally perform an implicit address space cast
         ArgExprs[Idx] = ImpCastExprToType(ArgExprs[Idx], NewArgTy,
@@ -8228,6 +8251,21 @@ bool Sema::areMatrixTypesOfTheSameDimension(QualType srcTy, QualType destTy) {
          matSrcType->getNumColumns() == matDestType->getNumColumns();
 }
 
+bool Sema::areCoopMatrixTypesCompatible(QualType srcTy, QualType destTy) {
+  if (!destTy->isCooperativeMatrixType() || !srcTy->isCooperativeMatrixType())
+    return false;
+
+  const CooperativeMatrixType *matSrcType =
+      srcTy->getAs<CooperativeMatrixType>();
+  const CooperativeMatrixType *matDestType =
+      destTy->getAs<CooperativeMatrixType>();
+
+  return matSrcType->getScope() == matDestType->getScope() &&
+         matSrcType->getNumRows() == matDestType->getNumRows() &&
+         matSrcType->getNumColumns() == matDestType->getNumColumns() &&
+         matSrcType->getUse() == matDestType->getUse();
+}
+
 bool Sema::areVectorTypesSameSize(QualType SrcTy, QualType DestTy) {
   assert(DestTy->isVectorType() || SrcTy->isVectorType());
 
@@ -8338,6 +8376,27 @@ bool Sema::CheckMatrixCast(SourceRange R, QualType DestTy, QualType SrcTy,
   }
 
   Kind = CK_MatrixCast;
+  return false;
+}
+
+bool Sema::CheckCoopMatrixCast(SourceRange R, QualType DestTy, QualType SrcTy,
+                               CastKind &Kind) {
+  if (SrcTy->isCooperativeMatrixType() && DestTy->isCooperativeMatrixType()) {
+    if (!areCoopMatrixTypesCompatible(SrcTy, DestTy)) {
+      return Diag(R.getBegin(), diag::err_invalid_conversion_between_matrixes)
+             << DestTy << SrcTy << R;
+    }
+  } else if (SrcTy->isCooperativeMatrixType()) {
+    return Diag(R.getBegin(),
+                diag::err_invalid_conversion_between_matrix_and_type)
+           << SrcTy << DestTy << R;
+  } else if (DestTy->isCooperativeMatrixType()) {
+    return Diag(R.getBegin(),
+                diag::err_invalid_conversion_between_matrix_and_type)
+           << DestTy << SrcTy << R;
+  }
+
+  Kind = CK_CoopMatrixCast;
   return false;
 }
 
@@ -9816,12 +9875,12 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
   const auto *LFT = ltrans->getAs<FunctionType>();
   const auto *RFT = rtrans->getAs<FunctionType>();
   if (!S.getLangOpts().CPlusPlus && LFT && RFT) {
-    // The invocation of IsFunctionConversion below will try to transform rtrans
-    // to obtain an exact match for ltrans. This should not fail because of
-    // mismatches in result type and parameter types, they were already checked
-    // by typesAreCompatible above. So we will recreate rtrans (or where
-    // appropriate ltrans) using the result type and parameter types from ltrans
-    // (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
+    // The invocation of ASTContext::isFunctionConversion() below will try to
+    // transform rtrans to obtain an exact match for ltrans. This should not
+    // fail because of mismatches in result type and parameter types, they were
+    // already checked by typesAreCompatible above. So we will recreate rtrans
+    // (or where appropriate ltrans) using the result type and parameter types
+    // from ltrans (respectively rtrans), but keeping its ExtInfo/ExtProtoInfo.
     const auto *LFPT = dyn_cast<FunctionProtoType>(LFT);
     const auto *RFPT = dyn_cast<FunctionProtoType>(RFT);
     if (LFPT && RFPT) {
@@ -9845,7 +9904,7 @@ static AssignConvertType checkPointerTypesForAssignment(Sema &S,
                                                 RFT->getExtInfo());
     }
     if (!S.Context.hasSameUnqualifiedType(rtrans, ltrans) &&
-        !S.IsFunctionConversion(rtrans, ltrans))
+        !S.Context.isFunctionConversion(rtrans, ltrans))
       return AssignConvertType::IncompatibleFunctionPointer;
   }
   return ConvTy;
@@ -11564,9 +11623,14 @@ QualType Sema::CheckMultiplyDivideOperands(ExprResult &LHS, ExprResult &RHS,
   if (!IsDiv &&
       (LHSTy->isConstantMatrixType() || RHSTy->isConstantMatrixType()))
     return CheckMatrixMultiplyOperands(LHS, RHS, Loc, IsCompAssign);
+  if (!IsDiv &&
+      (LHSTy->isCooperativeMatrixType() || RHSTy->isCooperativeMatrixType()))
+    return CheckCoopMatrixMultiplyOperands(LHS, RHS, Loc, IsCompAssign);
   // For division, only matrix-by-scalar is supported. Other combinations with
   // matrix types are invalid.
   if (IsDiv && LHSTy->isConstantMatrixType() && RHSTy->isArithmeticType())
+    return CheckMatrixElementwiseOperands(LHS, RHS, Loc, IsCompAssign);
+  if (IsDiv && LHSTy->isCooperativeMatrixType() && RHSTy->isArithmeticType())
     return CheckMatrixElementwiseOperands(LHS, RHS, Loc, IsCompAssign);
 
   QualType compType = UsualArithmeticConversions(
@@ -11967,6 +12031,15 @@ QualType Sema::CheckAdditionOperands(ExprResult &LHS, ExprResult &RHS,
     return compType;
   }
 
+  if (LHS.get()->getType()->isCooperativeMatrixType() ||
+      RHS.get()->getType()->isCooperativeMatrixType()) {
+    QualType compType =
+        CheckCoopMatrixElementwiseOperands(LHS, RHS, Loc, CompLHSTy);
+    if (CompLHSTy)
+      *CompLHSTy = compType;
+    return compType;
+  }
+
   QualType compType = UsualArithmeticConversions(
       LHS, RHS, Loc,
       CompLHSTy ? ArithConvKind::CompAssign : ArithConvKind::Arithmetic);
@@ -12108,6 +12181,15 @@ QualType Sema::CheckSubtractionOperands(ExprResult &LHS, ExprResult &RHS,
       RHS.get()->getType()->isConstantMatrixType()) {
     QualType compType =
         CheckMatrixElementwiseOperands(LHS, RHS, Loc, CompLHSTy);
+    if (CompLHSTy)
+      *CompLHSTy = compType;
+    return compType;
+  }
+
+  if (LHS.get()->getType()->isCooperativeMatrixType() ||
+      RHS.get()->getType()->isCooperativeMatrixType()) {
+    QualType compType =
+        CheckCoopMatrixElementwiseOperands(LHS, RHS, Loc, CompLHSTy);
     if (CompLHSTy)
       *CompLHSTy = compType;
     return compType;
@@ -14167,6 +14249,56 @@ QualType Sema::CheckMatrixElementwiseOperands(ExprResult &LHS, ExprResult &RHS,
   return InvalidOperands(Loc, LHS, RHS);
 }
 
+QualType Sema::CheckCoopMatrixElementwiseOperands(ExprResult &LHS,
+                                                  ExprResult &RHS,
+                                                  SourceLocation Loc,
+                                                  bool IsCompAssign) {
+  if (!IsCompAssign) {
+    LHS = DefaultFunctionArrayLvalueConversion(LHS.get());
+    if (LHS.isInvalid())
+      return QualType();
+  }
+  RHS = DefaultFunctionArrayLvalueConversion(RHS.get());
+  if (RHS.isInvalid())
+    return QualType();
+
+  // For conversion purposes, we ignore any qualifiers.
+  // For example, "const float" and "float" are equivalent.
+  QualType LHSType = LHS.get()->getType().getUnqualifiedType();
+  QualType RHSType = RHS.get()->getType().getUnqualifiedType();
+
+  const CooperativeMatrixType *LHSMatType =
+      LHSType->getAs<CooperativeMatrixType>();
+  const CooperativeMatrixType *RHSMatType =
+      RHSType->getAs<CooperativeMatrixType>();
+  assert((LHSMatType || RHSMatType) &&
+         "At least one operand must be a cooperative matrix");
+
+  if (Context.hasSameType(LHSType, RHSType))
+    return Context.getCommonSugaredType(LHSType, RHSType);
+
+  // Type conversion may change LHS/RHS. Keep copies to the original results, in
+  // case we have to return InvalidOperands.
+  ExprResult OriginalLHS = LHS;
+  ExprResult OriginalRHS = RHS;
+  if (LHSMatType && !RHSMatType) {
+    RHS = tryConvertExprToType(RHS.get(), LHSMatType->getElementType());
+    if (!RHS.isInvalid())
+      return LHSType;
+
+    return InvalidOperands(Loc, OriginalLHS, OriginalRHS);
+  }
+
+  if (!LHSMatType && RHSMatType) {
+    LHS = tryConvertExprToType(LHS.get(), RHSMatType->getElementType());
+    if (!LHS.isInvalid())
+      return RHSType;
+    return InvalidOperands(Loc, OriginalLHS, OriginalRHS);
+  }
+
+  return InvalidOperands(Loc, LHS, RHS);
+}
+
 QualType Sema::CheckMatrixMultiplyOperands(ExprResult &LHS, ExprResult &RHS,
                                            SourceLocation Loc,
                                            bool IsCompAssign) {
@@ -14202,6 +14334,43 @@ QualType Sema::CheckMatrixMultiplyOperands(ExprResult &LHS, ExprResult &RHS,
         LHSMatType->getNumRows(), RHSMatType->getNumColumns());
   }
   return CheckMatrixElementwiseOperands(LHS, RHS, Loc, IsCompAssign);
+}
+
+QualType Sema::CheckCoopMatrixMultiplyOperands(ExprResult &LHS, ExprResult &RHS,
+                                               SourceLocation Loc,
+                                               bool IsCompAssign) {
+  if (!IsCompAssign) {
+    LHS = DefaultFunctionArrayLvalueConversion(LHS.get());
+    if (LHS.isInvalid())
+      return QualType();
+  }
+  RHS = DefaultFunctionArrayLvalueConversion(RHS.get());
+  if (RHS.isInvalid())
+    return QualType();
+
+  auto *LHSMatType = LHS.get()->getType()->getAs<CooperativeMatrixType>();
+  auto *RHSMatType = RHS.get()->getType()->getAs<CooperativeMatrixType>();
+  assert((LHSMatType || RHSMatType) && "At least one operand must be a matrix");
+  if (LHSMatType && RHSMatType) {
+    if (LHSMatType->getNumColumns() != RHSMatType->getNumRows())
+      return InvalidOperands(Loc, LHS, RHS);
+
+    if (Context.hasSameType(LHSMatType, RHSMatType))
+      return Context.getCommonSugaredType(
+          LHS.get()->getType().getUnqualifiedType(),
+          RHS.get()->getType().getUnqualifiedType());
+
+    QualType LHSELTy = LHSMatType->getElementType(),
+             RHSELTy = RHSMatType->getElementType();
+    if (!Context.hasSameType(LHSELTy, RHSELTy))
+      return InvalidOperands(Loc, LHS, RHS);
+
+    return Context.getCooperativeMatrixType(
+        Context.getCommonSugaredType(LHSELTy, RHSELTy), LHSMatType->getScope(),
+        LHSMatType->getNumRows(), RHSMatType->getNumColumns(),
+        LHSMatType->getUse());
+  }
+  return CheckCoopMatrixElementwiseOperands(LHS, RHS, Loc, IsCompAssign);
 }
 
 static bool isLegalBoolVectorBinaryOp(BinaryOperatorKind Opc) {
@@ -15915,6 +16084,58 @@ static bool needsConversionOfHalfVec(bool OpRequiresConversion, ASTContext &Ctx,
   return HasVectorOfHalfType(E0) && (!E1 || HasVectorOfHalfType(E1));
 }
 
+ExprResult Sema::CreateCoopMatBinOp(SourceLocation OpLoc,
+                                    BinaryOperatorKind Opc, Expr *LHSExpr,
+                                    Expr *RHSExpr) {
+  // Check types.
+  QualType LHSTy = LHSExpr->getType();
+  QualType RHSTy = RHSExpr->getType();
+  if (CheckCoopMatrixTypes(LHSTy, LHSExpr->getBeginLoc(), RHSTy,
+                           RHSExpr->getBeginLoc()))
+    return ExprError();
+  SmallVector<Expr *, 2> Args;
+  Args.push_back(LHSExpr);
+  Args.push_back(RHSExpr);
+  switch (Opc) {
+  case BO_Add:
+    return BuildBuiltinCallExpr(OpLoc, Builtin::BIcoop_mat_binary_add, Args);
+  case BO_Sub:
+    return BuildBuiltinCallExpr(OpLoc, Builtin::BIcoop_mat_binary_sub, Args);
+  case BO_Mul:
+    return BuildBuiltinCallExpr(OpLoc, Builtin::BIcoop_mat_binary_mul, Args);
+  case BO_Div:
+    return BuildBuiltinCallExpr(OpLoc, Builtin::BIcoop_mat_binary_div, Args);
+  default:
+    break;
+  }
+  return ExprError(Diag(OpLoc, diag::err_unsupported_coopmat_binary_operator));
+}
+
+ExprResult Sema::CreateCoopMatScalarOp(SourceLocation OpLoc,
+                                       BinaryOperatorKind Opc, Expr *LHSExpr,
+                                       Expr *RHSExpr) {
+  // Check types.
+  QualType LHSTy = LHSExpr->getType();
+  QualType RHSTy = RHSExpr->getType();
+  if (!Context.hasSameType(LHSTy->getAs<CooperativeMatrixType>()
+                               ->getElementType()
+                               .getUnqualifiedType(),
+                           RHSTy.getUnqualifiedType())) {
+    Diag(LHSExpr->getBeginLoc(), diag::err_incompatible_coopmat_types);
+    return ExprError();
+  }
+  SmallVector<Expr *, 2> Args;
+  Args.push_back(LHSExpr);
+  Args.push_back(RHSExpr);
+  switch (Opc) {
+  case BO_Mul:
+    return BuildBuiltinCallExpr(OpLoc, Builtin::BIcoop_mat_scalar_mul, Args);
+  default:
+    break;
+  }
+  return ExprError(Diag(OpLoc, diag::err_unsupported_coopmat_scalar_operator));
+}
+
 ExprResult Sema::CreateBuiltinBinOp(SourceLocation OpLoc,
                                     BinaryOperatorKind Opc, Expr *LHSExpr,
                                     Expr *RHSExpr, bool ForFoldExpression) {
@@ -15951,6 +16172,15 @@ ExprResult Sema::CreateBuiltinBinOp(SourceLocation OpLoc,
   if (getLangOpts().OpenCL) {
     QualType LHSTy = LHSExpr->getType();
     QualType RHSTy = RHSExpr->getType();
+    // Cooperative matrix support
+    if (BO_Assign != Opc) {
+      if (LHSTy->isCooperativeMatrixType() && RHSTy->isCooperativeMatrixType())
+        return CreateCoopMatBinOp(OpLoc, Opc, LHSExpr, RHSExpr);
+      else if (LHSTy->isCooperativeMatrixType() && RHSTy->isScalarType()) {
+        return CreateCoopMatScalarOp(OpLoc, Opc, LHSExpr, RHSExpr);
+      } else if (RHSTy->isCooperativeMatrixType() && LHSTy->isScalarType())
+        return CreateCoopMatScalarOp(OpLoc, Opc, RHSExpr, LHSExpr);
+    }
     // OpenCLC v2.0 s6.13.11.1 allows atomic variables to be initialized by
     // the ATOMIC_VAR_INIT macro.
     if (LHSTy->isAtomicType() || RHSTy->isAtomicType()) {
@@ -16637,6 +16867,13 @@ ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
   bool ConvertHalfVec = false;
   if (getLangOpts().OpenCL) {
     QualType Ty = InputExpr->getType();
+    if (Opc == UO_Minus && Ty->isCooperativeMatrixType())
+      return BuildBuiltinCallExpr(OpLoc, Builtin::BIcoop_mat_scalar_neg,
+                                  {InputExpr});
+    // The address operator cannot be applied to a cooperative matrix.
+    if (Opc == UO_AddrOf && Ty->isCooperativeMatrixType())
+      return ExprError(Diag(OpLoc, diag::err_invalid_coopmat_address_of)
+                       << InputExpr->getSourceRange());
     // The only legal unary operation for atomics is '&'.
     if ((Opc != UO_AddrOf && Ty->isAtomicType()) ||
     // OpenCL special types - image, sampler, pipe, and blocks are to be used
@@ -16717,7 +16954,9 @@ ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
       else if (getLangOpts().CPlusPlus && // C++ [expr.unary.op]p6
                Opc == UO_Plus && resultType->isPointerType())
         break;
-
+      else if (getLangOpts().OpenCL && Opc == UO_Minus &&
+               resultType->isCooperativeMatrixType())
+        break;
       return ExprError(Diag(OpLoc, diag::err_typecheck_unary_expr)
                        << resultType << Input.get()->getSourceRange());
 
@@ -17007,12 +17246,13 @@ void Sema::ActOnStmtExprError() {
 }
 
 ExprResult Sema::ActOnStmtExpr(Scope *S, SourceLocation LPLoc, Stmt *SubStmt,
-                               SourceLocation RPLoc) {
-  return BuildStmtExpr(LPLoc, SubStmt, RPLoc, getTemplateDepth(S));
+                               SourceLocation RPLoc, bool HasResult) {
+  return BuildStmtExpr(LPLoc, SubStmt, RPLoc, getTemplateDepth(S), HasResult);
 }
 
 ExprResult Sema::BuildStmtExpr(SourceLocation LPLoc, Stmt *SubStmt,
-                               SourceLocation RPLoc, unsigned TemplateDepth) {
+                               SourceLocation RPLoc, unsigned TemplateDepth,
+                               bool HasResult) {
   assert(SubStmt && isa<CompoundStmt>(SubStmt) && "Invalid action invocation!");
   CompoundStmt *Compound = cast<CompoundStmt>(SubStmt);
 
@@ -17030,7 +17270,7 @@ ExprResult Sema::BuildStmtExpr(SourceLocation LPLoc, Stmt *SubStmt,
   // as the type of the stmtexpr.
   QualType Ty = Context.VoidTy;
   bool StmtExprMayBindToTemp = false;
-  if (!Compound->body_empty()) {
+  if (HasResult && !Compound->body_empty()) {
     if (const auto *LastStmt = dyn_cast<ValueStmt>(Compound->body_back())) {
       if (const Expr *Value = LastStmt->getExprStmt()) {
         StmtExprMayBindToTemp = true;
@@ -18793,6 +19033,34 @@ void Sema::MarkExpressionAsImmediateEscalating(Expr *E) {
     FI->FoundImmediateEscalatingExpression = true;
 }
 
+/// Whether expressions in the current context can be immediate-escalating
+/// ([expr.const.imm]).
+static bool isImmediateEscalatingContext(const Sema &SemaRef) {
+  return !SemaRef.isUnevaluatedContext() &&
+         !SemaRef.isConstantEvaluatedContext() &&
+         !SemaRef.isImmediateFunctionContext() &&
+         !SemaRef.isCheckingDefaultArgumentOrInitializer() &&
+         !SemaRef.RebuildingImmediateInvocation;
+}
+
+static void recordImmediateConstantExpr(Sema &SemaRef, Expr *E) {
+  assert(isImmediateEscalatingContext(SemaRef) &&
+         "immediate constant expression cannot be immediate-escalating here");
+  SemaRef.ExprEvalContexts.back().ReferenceToConsteval.insert(E);
+}
+
+// An expression or conversion is 'manifestly constant-evaluated' if it is:
+// [...]
+// - the initializer of a variable that is usable in constant expressions or
+//   has constant initialization.
+static bool isInitializerImmediateFunctionContext(const Sema &SemaRef,
+                                                  const VarDecl *VD) {
+  if (!SemaRef.getLangOpts().CPlusPlus23)
+    return false;
+  return VD->isUsableInConstantExpressions(SemaRef.getASTContext()) ||
+         VD->hasConstantInitialization();
+}
+
 ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
   if (isUnevaluatedContext() || !E.isUsable() || !Decl ||
       !Decl->isImmediateFunction() || isAlwaysConstantEvaluatedContext() ||
@@ -18897,12 +19165,19 @@ static void EvaluateAndDiagnoseImmediateInvocation(
       return;
     SemaRef.Diag(CE->getBeginLoc(), diag::err_invalid_consteval_call)
         << FD << FD->isConsteval();
-    if (auto Context =
-            SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
+    if (std::optional<
+            Sema::ExpressionEvaluationContextRecord::InitializationContext>
+            Context =
+                SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
       SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
           << Context->Decl;
       SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
     }
+    // The conversion functions and the static invoker of a lambda are immediate
+    // because its call operator is.
+    if (auto *MD = dyn_cast<CXXMethodDecl>(FD);
+        MD && (MD->isLambdaStaticInvoker() || isLambdaConversionOperator(MD)))
+      FD = MD->getParent()->getLambdaCallOperator();
     if (!FD->isConsteval())
       SemaRef.DiagnoseImmediateEscalatingReason(FD);
     for (auto &Note : Notes)
@@ -18917,11 +19192,11 @@ static void RemoveNestedImmediateInvocation(
     SmallVector<Sema::ImmediateInvocationCandidate, 4>::reverse_iterator It) {
   struct ComplexRemove : TreeTransform<ComplexRemove> {
     using Base = TreeTransform<ComplexRemove>;
-    llvm::SmallPtrSetImpl<DeclRefExpr *> &DRSet;
+    llvm::SmallPtrSetImpl<Expr *> &DRSet;
     SmallVector<Sema::ImmediateInvocationCandidate, 4> &IISet;
     SmallVector<Sema::ImmediateInvocationCandidate, 4>::reverse_iterator
         CurrentII;
-    ComplexRemove(Sema &SemaRef, llvm::SmallPtrSetImpl<DeclRefExpr *> &DR,
+    ComplexRemove(Sema &SemaRef, llvm::SmallPtrSetImpl<Expr *> &DR,
                   SmallVector<Sema::ImmediateInvocationCandidate, 4> &II,
                   SmallVector<Sema::ImmediateInvocationCandidate,
                               4>::reverse_iterator Current)
@@ -19024,6 +19299,27 @@ static void RemoveNestedImmediateInvocation(
   }
 }
 
+static void diagnoseInvalidImmediateConstantExpr(Sema &SemaRef, Expr *E) {
+  auto *FD = cast<FunctionDecl>(cast<DeclRefExpr>(E)->getDecl());
+  const NamedDecl *ND = FD;
+  if (isLambdaMethod(FD))
+    ND = cast<CXXMethodDecl>(FD)->getParent();
+  SemaRef.Diag(E->getBeginLoc(), diag::err_invalid_consteval_take_address)
+      << ND << isa<CXXRecordDecl>(ND) << FD->isConsteval();
+  if (!FD->getBuiltinID())
+    SemaRef.Diag(ND->getLocation(), diag::note_declared_at);
+  if (std::optional<
+          Sema::ExpressionEvaluationContextRecord::InitializationContext>
+          Context =
+              SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
+    SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
+        << Context->Decl;
+    SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
+  }
+  if (FD->isImmediateEscalating() && !FD->isConsteval())
+    SemaRef.DiagnoseImmediateEscalatingReason(FD);
+}
+
 static void
 HandleImmediateInvocations(Sema &SemaRef,
                            Sema::ExpressionEvaluationContextRecord &Rec) {
@@ -19032,23 +19328,12 @@ HandleImmediateInvocations(Sema &SemaRef,
       Rec.isImmediateFunctionContext() || SemaRef.RebuildingImmediateInvocation)
     return;
 
-  // An expression or conversion is 'manifestly constant-evaluated' if it is:
-  // [...]
-  // - the initializer of a variable that is usable in constant expressions or
-  //   has constant initialization.
-  if (SemaRef.getLangOpts().CPlusPlus23 &&
-      Rec.ExprContext ==
-          Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
-    auto *VD = dyn_cast<VarDecl>(Rec.ManglingContextDecl);
-    if (VD && (VD->isUsableInConstantExpressions(SemaRef.Context) ||
-               VD->hasConstantInitialization())) {
-      // An expression or conversion is in an 'immediate function context' if it
-      // is potentially evaluated and either:
-      // [...]
-      // - it is a subexpression of a manifestly constant-evaluated expression
-      //   or conversion.
+  if (Rec.ExprContext ==
+      Sema::ExpressionEvaluationContextRecord::EK_VariableInit) {
+    // The declaration is null if the declarator was invalid.
+    auto *VD = dyn_cast_if_present<VarDecl>(Rec.ManglingContextDecl);
+    if (VD && isInitializerImmediateFunctionContext(SemaRef, VD))
       return;
-    }
   }
 
   /// When we have more than 1 ImmediateInvocationCandidates or previously
@@ -19074,8 +19359,8 @@ HandleImmediateInvocations(Sema &SemaRef,
   } else if (Rec.ImmediateInvocationCandidates.size() == 1 &&
              Rec.ReferenceToConsteval.size()) {
     struct SimpleRemove : DynamicRecursiveASTVisitor {
-      llvm::SmallPtrSetImpl<DeclRefExpr *> &DRSet;
-      SimpleRemove(llvm::SmallPtrSetImpl<DeclRefExpr *> &S) : DRSet(S) {}
+      llvm::SmallPtrSetImpl<Expr *> &DRSet;
+      SimpleRemove(llvm::SmallPtrSetImpl<Expr *> &S) : DRSet(S) {}
       bool VisitDeclRefExpr(DeclRefExpr *E) override {
         DRSet.erase(E);
         return DRSet.size();
@@ -19087,50 +19372,20 @@ HandleImmediateInvocations(Sema &SemaRef,
   for (auto CE : Rec.ImmediateInvocationCandidates)
     if (!CE.getInt())
       EvaluateAndDiagnoseImmediateInvocation(SemaRef, CE);
-  for (auto *DR : Rec.ReferenceToConsteval) {
+  for (Expr *E : Rec.ReferenceToConsteval) {
     // If the expression is immediate escalating, it is not an error;
     // The outer context itself becomes immediate and further errors,
     // if any, will be handled by DiagnoseImmediateEscalatingReason.
-    if (DR->isImmediateEscalating())
+    if (cast<DeclRefExpr>(E)->isImmediateEscalating())
       continue;
-    auto *FD = cast<FunctionDecl>(DR->getDecl());
-    const NamedDecl *ND = FD;
-    if (const auto *MD = dyn_cast<CXXMethodDecl>(ND);
-        MD && (MD->isLambdaStaticInvoker() || isLambdaCallOperator(MD)))
-      ND = MD->getParent();
 
-    // C++23 [expr.const]/p16
-    // An expression or conversion is immediate-escalating if it is not
-    // initially in an immediate function context and it is [...] a
-    // potentially-evaluated id-expression that denotes an immediate function
-    // that is not a subexpression of an immediate invocation.
-    bool ImmediateEscalating = false;
-    bool IsPotentiallyEvaluated =
-        Rec.Context ==
-            Sema::ExpressionEvaluationContext::PotentiallyEvaluated ||
-        Rec.Context ==
-            Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed;
-    if (SemaRef.inTemplateInstantiation() && IsPotentiallyEvaluated)
-      ImmediateEscalating = Rec.InImmediateEscalatingFunctionContext;
-
-    if (!Rec.InImmediateEscalatingFunctionContext ||
-        (SemaRef.inTemplateInstantiation() && !ImmediateEscalating)) {
-      SemaRef.Diag(DR->getBeginLoc(), diag::err_invalid_consteval_take_address)
-          << ND << isa<CXXRecordDecl>(ND) << FD->isConsteval();
-      if (!FD->getBuiltinID())
-        SemaRef.Diag(ND->getLocation(), diag::note_declared_at);
-      if (auto Context =
-              SemaRef.InnermostDeclarationWithDelayedImmediateInvocations()) {
-        SemaRef.Diag(Context->Loc, diag::note_invalid_consteval_initializer)
-            << Context->Decl;
-        SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
-      }
-      if (FD->isImmediateEscalating() && !FD->isConsteval())
-        SemaRef.DiagnoseImmediateEscalatingReason(FD);
-
-    } else {
-      SemaRef.MarkExpressionAsImmediateEscalating(DR);
-    }
+    // C++26 [expr.const.imm]p3:
+    //   An immediate-escalating expression shall appear only in an
+    //   immediate-escalating function.
+    if (Rec.InImmediateEscalatingFunctionContext)
+      SemaRef.MarkExpressionAsImmediateEscalating(E);
+    else
+      diagnoseInvalidImmediateConstantExpr(SemaRef, E);
   }
 }
 
@@ -19175,7 +19430,8 @@ void Sema::PopExpressionEvaluationContext() {
         Rec.ForRangeLifetimeExtendTemps);
   }
 
-  WarnOnPendingNoDerefs(Rec);
+  if (!Rec.PossibleDerefs.empty())
+    WarnOnPendingNoDerefs(Rec);
   HandleImmediateInvocations(*this, Rec);
 
   // Warn on any volatile-qualified simple-assignments that are not discarded-
@@ -19194,14 +19450,16 @@ void Sema::PopExpressionEvaluationContext() {
                              ExprCleanupObjects.end());
     Cleanup = Rec.ParentCleanup;
     CleanupVarDeclMarking();
-    std::swap(MaybeODRUseExprs, Rec.SavedMaybeODRUseExprs);
-  // Otherwise, merge the contexts together.
+    if (!MaybeODRUseExprs.empty() || !Rec.SavedMaybeODRUseExprs.empty())
+      std::swap(MaybeODRUseExprs, Rec.SavedMaybeODRUseExprs);
+    // Otherwise, merge the contexts together.
   } else {
     Cleanup.mergeFrom(Rec.ParentCleanup);
     MaybeODRUseExprs.insert_range(Rec.SavedMaybeODRUseExprs);
   }
 
-  DiagnoseMisalignedMembers();
+  if (!Rec.MisalignedMembers.empty())
+    DiagnoseMisalignedMembers();
 
   // Pop the current expression evaluation context off the stack.
   ExprEvalContexts.pop_back();
@@ -19716,7 +19974,7 @@ MarkVarDeclODRUsed(ValueDecl *V, SourceLocation Loc, Sema &SemaRef,
                 (VarTarget == SemaCUDA::CVT_Both &&
                  Var->hasAttr<CUDADeviceAttr>() &&
                  !Var->getAttr<CUDADeviceAttr>()->isImplicit())) &&
-               !Var->hasAttr<CUDASharedAttr>() &&
+               !Var->hasAttr<CUDASharedAttr>() && !Var->isStaticLocal() &&
                (UserTarget == CUDAFunctionTarget::Host ||
                 UserTarget == CUDAFunctionTarget::HostDevice)) {
       // Record a CUDA/HIP device side variable if it is ODR-used
@@ -21032,7 +21290,18 @@ ExprResult Sema::ActOnConstantExpression(ExprResult Res) {
   return CheckLValueToRValueConversionOperand(Res.get());
 }
 
+ExprResult Sema::ActOnArrayBound(ExprResult Bound) {
+  // Wrap now, before the bound's context drops the cleanups, with the lvalue
+  // conversion inside the wrapper.
+  if (!Bound.isUsable())
+    return Bound;
+  return MaybeCreateExprWithCleanups(DefaultLvalueConversion(Bound.get()));
+}
+
 void Sema::CleanupVarDeclMarking() {
+  if (MaybeODRUseExprs.empty())
+    return;
+
   // Iterate through a local copy in case MarkVarDeclODRUsed makes a recursive
   // call.
   MaybeODRUseExprSet LocalMaybeODRUseExprs;
@@ -21410,14 +21679,10 @@ void Sema::MarkDeclRefReferenced(DeclRefExpr *E, const Expr *Base) {
         !Method->getDevirtualizedMethod(Base, getLangOpts().AppleKext))
       OdrUse = false;
 
-  if (auto *FD = dyn_cast<FunctionDecl>(E->getDecl())) {
-    if (!isUnevaluatedContext() && !isConstantEvaluatedContext() &&
-        !isImmediateFunctionContext() &&
-        !isCheckingDefaultArgumentOrInitializer() &&
-        FD->isImmediateFunction() && !RebuildingImmediateInvocation &&
-        !FD->isDependentContext())
-      ExprEvalContexts.back().ReferenceToConsteval.insert(E);
-  }
+  if (auto *FD = dyn_cast<FunctionDecl>(E->getDecl());
+      FD && isImmediateEscalatingContext(*this) && FD->isImmediateFunction() &&
+      !FD->isDependentContext())
+    recordImmediateConstantExpr(*this, E);
   MarkExprReferenced(*this, E->getLocation(), E->getDecl(), E, OdrUse,
                      RefsMinusAssignments);
 }

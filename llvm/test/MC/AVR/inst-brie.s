@@ -11,8 +11,8 @@ foo:
 
 bar:
 
-; CHECK: brie .Ltmp0+20+2  ; encoding: [0bAAAAA111,0b111100AA]
-; CHECK: brie .Ltmp1+40+2  ; encoding: [0bAAAAA111,0b111100AA]
+; CHECK: brie .Ltmp0+20  ; encoding: [0bAAAAA111,0b111100AA]
+; CHECK: brie .Ltmp1+40  ; encoding: [0bAAAAA111,0b111100AA]
 ; CHECK: brie bar            ; encoding: [0bAAAAA111,0b111100AA]
 
 ; INST-LABEL: <foo>:

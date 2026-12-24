@@ -12,7 +12,6 @@ from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase, DAPTestSession
 from lldbsuite.test.skip_reason import UnsupportedReason
 
-
 requirePsutil = unittest.skipUnless(
     importlib.util.find_spec("psutil") is not None,
     UnsupportedReason(
@@ -40,8 +39,8 @@ class TestDAP_console(DAPTestCaseBase):
         contains: str,
         escape_prefix: str = "`",
     ):
-        resp_body = session.evaluate(f"{escape_prefix}{lldb_command}", context="repl")
-        session.verify_evaluate(resp_body, matches=f".*{contains}.*")
+        resp = session.evaluate(f"{escape_prefix}{lldb_command}", context="repl")
+        session.verify_evaluate(resp.body, matches=f".*{contains}.*")
 
     def do_test_with_escape_prefix(self, escape_prefix: str):
         """Launch with the given `commandEscapePrefix`, stop on the breakpoint,

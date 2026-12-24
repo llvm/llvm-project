@@ -316,11 +316,24 @@ Makes programs 10x faster by doing Special New Thing.
 - The IR Outliner has been removed, due to lack of a maintainer and the presence
   of correctness issues.
 
+- Added `-pgo-treat-zero-mismatch-as-cold` (off by default) to opt in to
+  marking functions with hash mismatches whose recorded profile counters are
+  all zero as cold (`entry_count = 0` and `cold` attribute) during PGO profile
+  use.
+
+- Added `-pgo-treat-missing-func={none,cold,hot}` (default `none`) to control
+  how PGO profile use annotates instrumentable functions missing from the
+  profile (`cold` sets `entry_count = 0` and `cold`; `hot` sets `hot`).
+
 ### Changes to Vectorizers
+
+* The SLP vectorizer skips functions that have the new `llvm.slp.disable`
+  metadata.
 
 ### Changes to the AArch64 Backend
 
-* Added support for C2-Pro and C2-Ultra CPUs.
+* Added support for C2-Pro, C2-Ultra and Neoverse N4 CPUs.
+
 * Added support for hardening return address signing against PACMAN attacks.
   Functions with the `"sign-return-address-harden"="load-return-address"`
   attribute perform a load from the return address before returning, reducing the
@@ -343,6 +356,8 @@ Makes programs 10x faster by doing Special New Thing.
   respectively, `apple-m6`, `apple-a20`, and `apple-s11`)
 
 ### Changes to the AMDGPU Backend
+
+* Initial support for gfx1260
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
   unless XNACK is explicitly disabled.
@@ -401,7 +416,7 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added `-mcpu=v5`, which includes the v4 instruction set and enables unsigned
   and signed high-half multiply instructions (`UHMUL` and `SHMUL`). Use
-  `-disable-hmul` to disable their generation.
+  `-bpf-hmul=false` to disable their generation.
 
 * Added `-mattr=+func-table`: a pointer to a function is an index into
   a read-only table of functions, and an indirect call is `callx` through
@@ -414,7 +429,17 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the Hexagon Backend
 
+- The HMX extensions (Hexagon Matrix eXtensions) are now supported, up to
+  the version 85. HMX is used to accelerate machine learning workloads by
+  implementing matrix multiplication and convolution operations. HMX can
+  be programmed using builtins/intrinsics/inline assembly blocks.
+  HMX is enabled with the `-mhmx` command line option or the `+hmx` feature.
+
 ### Changes to the LoongArch Backend
+
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring R4 and R5 in the epilogue could clobber the return
+  value.
 
 ### Changes to the MIPS Backend
 
@@ -422,13 +447,25 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the RISC-V Backend
 
-* Added experimental MC support for the ACLIC v0.20 extensions: `Smidctrl`,
+* Added support for processor aliases.
+* Added `-mcpu=xt-c9501fdvt` and `-mcpu=xt-c9501fdvkt` for the XuanTie C950 processor.
+* Added `-mcpu=xt-c9101fdt`, `-mcpu=xt-c9202fdt`, `-mcpu=xt-c9202fdvt`, `-mcpu=xt-c9203fd`, `-mcpu=xt-c9203fdt`, `-mcpu=xt-c9203fdv` and `-mcpu=xt-c9203fdvt` for the XuanTie C910/C920 processor.
+* Added `-mcpu=xt-c9081t`, `-mcpu=xt-c9081fdt`, `-mcpu=xt-c9081fdvt`, `-mcpu=xt-c9081fdt-rv32`, `-mcpu=xt-c9081fdvt-rv32`, `-mcpu=xt-c9082`, `-mcpu=xt-c9082t`, `-mcpu=xt-c9082fd`, `-mcpu=xt-c9082fdt`, `-mcpu=xt-c9082fdv`, `-mcpu=xt-c9082fdvk`, `-mcpu=xt-c9082fdvt`, `-mcpu=xt-c9082fdvkt`, `-mcpu=xt-c9082fd-rv32`, `-mcpu=xt-c9082fdt-rv32`, `-mcpu=xt-c9082fdv-rv32`, `-mcpu=xt-c9082fdvk-rv32`, `-mcpu=xt-c9082fdvt-rv32` and `-mcpu=xt-c9082fdvkt-rv32` for the XuanTie C908 processor.
+* Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
+* Added `-mcpu=xt-c9061t` and `-mcpu=xt-c9061fdt` for the XuanTie C906 processor.
+* Added `-mcpu=xt-c9071t`, `-mcpu=xt-c9071fdt`, `-mcpu=xt-c9071fdvt`, `-mcpu=xt-c9071t-rv32`, `-mcpu=xt-c9071fdt-rv32` and `-mcpu=xt-c9071fdvt-rv32` for the XuanTie C907 processor.
+* Added `-mcpu=xt-c9251fdt`, `-mcpu=xt-c9251fdvt`, `-mcpu=xt-c9251fdvkt`, `-mcpu=xt-c9301fdt` and `-mcpu=xt-c9301fdvkt` for the XuanTie C925/C930 processor.
+* `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
+* Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
   `Sscsps`, `Smip`, and `Ssip`.
+* Added experimental MC support for the Worlds extensions: `Smwid`,
+  `Smlwid`, `Smlwidlist`, `Smwiddeleg`, and `Sswid`.
 * Adds experimental assembler/CodeGen support for the `Zilx` (Indexed Integer
   Load) extension.
 * Bump Svukte extension to 1.0.
 * Remove experimental from Zicfiss.
+* Remove experimental from Zibi and bump it to 1.0.
 * Added support for `Sspmp`, `Sspmpen` and `Smpmpdeleg` extensions.
 * Removed veyron-v1 processor definition and tuning model.
 * Removed support for the `Ventana Conditional Operations` extension.
@@ -444,6 +481,9 @@ Makes programs 10x faster by doing Special New Thing.
   global variant of Ascalon X without `Zvkng` and with reduced vector FP64
   throughput.
 * Removed X5 from the preserve_most register list.
+* A `preserve_most` function no longer preserves the registers it uses to
+  return a value. Restoring X10 and X11 in the epilogue could clobber the
+  return value.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
@@ -464,12 +504,20 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
   instruction set.
+* Added assembler and code generation support for ACE FP16/FP32 outer product instructions (`TOP2PHPS`, `TOP1PS`).
+* Added `avx10.3` target feature and assembler and code generation support for
+  the AVX10.3 `VPINTERLEAVE` instructions.
+* Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`
+  instruction set.
+* AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
+  by default to improve multi-threaded performance.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
   `llvm.x86.tdpbssd` and the others outside the `_internal` forms) now declare
   their memory effects: they read or write the tile state as `target_mem0`,
   and the memory operations access only memory through their pointer
   argument. Before, each one could read and write any memory, so loads of
   loop-invariant values weren't hoisted out of loops of tile operations.
+* `-mcpu=razorlake` is now supported.
 
 * Non-temporal stores (`!nontemporal` metadata) now have the same
   memory-ordering semantics as normal stores, as is required by the LLVM IR
@@ -483,6 +531,8 @@ Makes programs 10x faster by doing Special New Thing.
   typical block-copy loops will not be impacted.
 
 ### Changes to the OCaml bindings
+
+* The minimum supported OCaml version is now 4.08.0.
 
 * Removed the `size_of` and `align_of` functions. Create a constant based on
   the result of `DataLayout.abi_size` or `DataLayout.abi_align` instead.
@@ -525,6 +575,15 @@ Makes programs 10x faster by doing Special New Thing.
   sequence. The latter API may fail if the indices cannot be converted into
   ptradd representation.
 
+* Added `LLVMBuildPtrAdd()` and `LLVMBuildScaledPtrAdd()`, which can be used
+  to create `ptradd` instructions. These are currently represented using
+  `getelementptr i8` and `getelementptr [Scale x i8]`.
+
+* `LLVMBuildGEP2()`, `LLVMBuildInBoundsGEP2()`, `LLVMBuildGEPWithNoWrapFlags()`,
+  and `LLVMBuildStructGEP2()` will now convert the GEP into a ptradd-compatible
+  representation, using a sequence of `getelementptr i8` and
+  `getelementptr [N x i8]` instructions.
+
 * Added `LLVMIsDSOLocal()` and `LLVMSetDSOLocal()` to query and set the
   `dso_local` runtime preemption specifier on global values (global variables,
   functions and aliases).
@@ -541,6 +600,10 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added `LLVMPrintMetadataToString()` to obtain a `LLVMMetadataRef`'s string
   representation without having to convert it to a `LLVMValueRef` first.
+
+* Added `LLVMOrcThreadSafeContextWithContextDo()` to provide locked access to
+  the `LLVMContext` wrapped by an `LLVMOrcThreadSafeContextRef`. This replaces
+  the `LLVMOrcThreadSafeContextGetContext()` function removed in LLVM 21.
 
 ### Changes to the CodeGen infrastructure
 
@@ -563,6 +626,11 @@ Makes programs 10x faster by doing Special New Thing.
   pointer and an integer selector (for example `{}`). Such a landingpad is now
   rejected with a clean "unsupported" diagnostic instead of an assertion
   failure.
+* SelectionDAG and GlobalISel now emit optimization remarks for tail calls.
+  Calls lowered as tail calls get a `TailCall` remark (`-pass-remarks=sdagisel`
+  or `-pass-remarks=gisel-ir-translator`; `-Rpass=isel` in Clang). Calls
+  marked `tail` that are in tail position but could not be lowered as tail
+  calls get a `NoTailCall` missed-optimization remark.
 
 ### Changes to the Metadata Info
 
@@ -592,6 +660,10 @@ Makes programs 10x faster by doing Special New Thing.
 * llvm-rc now supports `/showIncludes` to report header and resource-file
   dependencies in a format compatible with Ninja's `deps = msvc` mode.
 
+* llvm-rc and llvm-windres now support the `MESSAGETABLE` resource type. It
+  was previously stored as a user-defined type named "MESSAGETABLE" instead of
+  `RT_MESSAGETABLE` (11), so `FormatMessage` could not find the messages.
+
 * llvm-dwarfutil now supports `--compress-debug-sections[=<format>]` to compress
   the output debug sections. Previously, the debug sections were always written
   uncompressed after garbage collection and deduplication, even if the input
@@ -605,12 +677,33 @@ Makes programs 10x faster by doing Special New Thing.
   time to be ASCII, as it searches faster and gives the user fewer results to
   sift through. The `-eutf8` is also available to search for UTF-8 strings,
   which is mostly useful on Windows where configuring the system to use UTF-8 is
-  more involved than setting an environment variable.
+  more involved than setting an environment variable. In addition, llvm-strings
+  now supports the `-U` (`--unicode`) option to control how non-ASCII strings
+  are handled.
 
 * `llvm-readobj --unwind` now decodes only the part of `.pdata` covered by the
   exception directory for ARM and ARM64 PE images, instead of the whole
   section. Previously, other data merged into `.pdata` was decoded as unwind
   entries, which could cause a fatal error.
+
+* llvm-cov now excludes coverage associated with `LCOV_EXCL_LINE` and
+  `LCOV_EXCL_START`/`LCOV_EXCL_STOP` source markers. The markers apply to all
+  llvm-cov report metrics and formats, including text and HTML views,
+  summaries, and JSON and LCOV exports. Missing source files produce a warning
+  and do not contribute exclusion markers. Use
+  `--respect-coverage-exclusion-markers=false` to ignore all markers and report
+  all instrumented coverage.
+
+* `llvm-size` now supports the GNU output format via `-G` / `--format=gnu`
+  (including `--totals` and `--common`).
+
+* `llvm-exegesis` now uses `memfd_create` in subprocess mode for creating
+  memory-backed files rather than shm_open. This means subprocess mode now
+  requires Linux 3.17 or newer.
+
+* `llvm-profgen` now supports ARM Instrumentation Trace Macrocell (ITM) data
+  trace decoding using the OpenCSD library. The minimum required OpenCSD version
+  has been updated from 1.5.4 to 1.8.4.
 
 ### Changes to LLDB
 
@@ -624,6 +717,16 @@ Makes programs 10x faster by doing Special New Thing.
 * The pre-DIL implementation of `frame variable` has been removed, together with
   the `target.experimental.use-DIL` setting that selected it. Path expressions
   are now always evaluated by the Data Inspection Language (DIL).
+* LLDB now uses its own XML parser instead of libxml2, so XML support is always
+  available. Features that rely on XML, such as reading target descriptions,
+  memory maps and library lists from GDB remote stubs, no longer depend on how
+  LLDB was built. The `LLDB_ENABLE_LIBXML2` and `LLDB_LIBXML2_VERSION` CMake
+  options have been removed and are now ignored.
+* LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
+  ARM, AArch64, PPC, PPC64 and RISCV64.
+* The libedit based readline module for the embedded Python interpreter is now
+  enabled on OpenBSD. GNU readline is no longer loaded together with libedit,
+  which fixes the symbol size mismatch warnings printed when LLDB starts.
 
 #### SBAPI
 
@@ -644,6 +747,13 @@ Makes programs 10x faster by doing Special New Thing.
 * Python 3.11 or later is now required for building LLDB 24 on Windows.
 * For better performance, LLDB now turns off the Windows debug heap by default when debugging.
   If you need the debug heap enabled, set `platform.plugin.windows.disable-debug-heap` to `false`.
+* The DIA PDB symbol file reader has been removed. All PDBs now use the native 
+  reader, which became the default in LLDB 22. With this, support for the
+  `LLDB_USE_NATIVE_PDB_READER` environment variable and `plugin.symbol-file.pdb.reader` has been
+  removed.
+* `lldb-server` is now used for debugging on Windows regardless of how LLDB was built.
+  Previously this was only the case when LLDB was built with libxml2. To use the in-process
+  debugger, set the `LLDB_USE_LLDB_SERVER` environment variable to `1`.
 
 ### Changes to BOLT
 

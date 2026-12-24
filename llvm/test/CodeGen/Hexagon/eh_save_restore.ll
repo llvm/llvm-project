@@ -1,4 +1,4 @@
-; RUN: llc -O3 -mtriple=hexagon -hexagon-small-data-threshold=0 -disable-packetizer < %s | FileCheck %s
+; RUN: llc -O3 -mtriple=hexagon -hexagon-small-data-threshold=0 -disable-packetizer -enable-global-sched=false < %s | FileCheck %s
 
 ; This test was orignally written to test that we don't save an entire double
 ; register if only one of the integer registers needs to be saved. The problem
@@ -8,7 +8,8 @@
 ; Overtime, we evolved in to saving the double register and updating the debug
 ; information to cover the entire double register.
 
-; Disable the packetizer to avoid complications caused by potentially
+; Disable the packetizer and the global scheduler (which packetizes again
+; the blocks it changes) to avoid complications caused by potentially
 ; packetizing one of the stores with allocframe, which would change the
 ; relative order of the stores with the CFI instructions.
 
@@ -17,8 +18,8 @@
 ; CHECK-DAG: cfi_offset r17
 ; CHECK-DAG: cfi_offset r18
 ; CHECK-DAG: cfi_offset r19
-; CHECK: memd(r29+{{.*}}) = r17:16
-; CHECK: memd(r29+{{.*}}) = r19:18
+; CHECK-DAG: memd(r29+{{.*}}) = r17:16
+; CHECK-DAG: memd(r29+{{.*}}) = r19:18
 
 %s.0 = type { i32 }
 

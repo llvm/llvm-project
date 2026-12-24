@@ -7,6 +7,8 @@
 // SPARC-NEXT: note: valid target CPU values are:
 // SPARC-SAME: {{^}} at697e
 // SPARC-SAME: {{^}}, at697f
+// SPARC-SAME: {{^}}, cypress
+// SPARC-SAME: {{^}}, f930
 // SPARC-SAME: {{^}}, f934
 // SPARC-SAME: {{^}}, generic
 // SPARC-SAME: {{^}}, gr712rc
@@ -14,6 +16,7 @@
 // SPARC-SAME: {{^}}, hypersparc
 // SPARC-SAME: {{^}}, leon2
 // SPARC-SAME: {{^}}, leon3
+// SPARC-SAME: {{^}}, leon3v7
 // SPARC-SAME: {{^}}, leon4
 // SPARC-SAME: {{^}}, leon5
 // SPARC-SAME: {{^}}, ma2080

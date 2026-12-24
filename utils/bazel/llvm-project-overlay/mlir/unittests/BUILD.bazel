@@ -116,6 +116,7 @@ cc_test(
         "//mlir:FuncDialect",
         "//mlir:IR",
         "//mlir:Pass",
+        "//mlir:Support",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
     ],
@@ -282,6 +283,22 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "xegpu_tests",
+    size = "small",
+    srcs = glob([
+        "Dialect/XeGPU/*.cpp",
+    ]),
+    deps = [
+        "//llvm:Support",
+        "//llvm:TargetParser",
+        "//mlir:IR",
+        "//mlir:XeGPUuArch",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
 gentbl_cc_library(
     name = "EnumsIncGen",
     tbl_outs = {
@@ -347,6 +364,7 @@ cc_test(
         "//mlir:SideEffectInterfaces",
         "//mlir:TransformUtils",
         "//mlir:Transforms",
+        "//mlir:config",
         "//mlir/test:TestDialect",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",

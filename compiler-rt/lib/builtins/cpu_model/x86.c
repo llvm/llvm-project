@@ -243,6 +243,7 @@ enum ProcessorFeatures {
   FEATURE_AMX_MOVRS,
   FEATURE_AVX512BMM,
   FEATURE_AVX10_V2_AUX,
+  FEATURE_AVX10_3 = 127,
   CPU_FEATURE_MAX
 };
 
@@ -677,6 +678,16 @@ getIntelProcessorTypeAndSubtype(unsigned Family, unsigned Model,
     case 0x1:
     case 0x3:
       CPU = "novalake";
+      Type = INTEL_COREI7;
+      Subtype = INTEL_COREI7_NOVALAKE;
+      break;
+    // Razorlake desktop:
+    case 0x6:
+    case 0xa:
+    // Razorlake mobile:
+    case 0x7:
+    case 0x9:
+      CPU = "razorlake";
       Type = INTEL_COREI7;
       Subtype = INTEL_COREI7_NOVALAKE;
       break;
@@ -1164,6 +1175,8 @@ static void getAvailableFeatures(unsigned ECX, unsigned EDX, unsigned MaxLeaf,
       setFeature(FEATURE_AVX10_1);
     if (AVX10Ver >= 2)
       setFeature(FEATURE_AVX10_2);
+    if (AVX10Ver >= 3)
+      setFeature(FEATURE_AVX10_3);
     if (Leaf24MaxSubleaf >= 1) {
       unsigned EAX1, EBX1, ECX1, EDX1;
       if (!getX86CpuIDAndInfoEx(0x24, 0x1, &EAX1, &EBX1, &ECX1, &EDX1) &&
