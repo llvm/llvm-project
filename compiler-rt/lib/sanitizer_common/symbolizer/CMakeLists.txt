@@ -1,26 +1,43 @@
 include(ExternalProject)
 
+# The nested builds are always Release, so use a single-config generator.
+get_property(SYMBOLIZER_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(SYMBOLIZER_MULTI_CONFIG)
+  set(SYMBOLIZER_GENERATOR Ninja)
+else()
+  set(SYMBOLIZER_GENERATOR "${CMAKE_GENERATOR}")
+endif()
+
 set(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC "$ENV{ZLIB_SRC}" CACHE PATH
     "Path to a local copy of zlib source for the internal symbolizer")
 mark_as_advanced(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC)
 
-set(SYMBOLIZER_CC "${LLVM_TOOLS_BINARY_DIR}/clang${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_CXX "${LLVM_TOOLS_BINARY_DIR}/clang++${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_TBLGEN "${LLVM_TOOLS_BINARY_DIR}/llvm-tblgen${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_OPT "${LLVM_TOOLS_BINARY_DIR}/opt${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_AR "${LLVM_TOOLS_BINARY_DIR}/llvm-ar${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_RANLIB "${LLVM_TOOLS_BINARY_DIR}/llvm-ranlib${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_LINK "${LLVM_TOOLS_BINARY_DIR}/llvm-link${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_OBJCOPY "${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy${CMAKE_EXECUTABLE_SUFFIX}")
-set(SYMBOLIZER_NM "${LLVM_TOOLS_BINARY_DIR}/llvm-nm${CMAKE_EXECUTABLE_SUFFIX}")
-
-set(SYMBOLIZER_TOOL_DEPS "")
-foreach(tool IN ITEMS clang lld llvm-tblgen opt llvm-ar llvm-ranlib llvm-link
-                      llvm-objcopy llvm-nm)
-  if(TARGET ${tool})
-    list(APPEND SYMBOLIZER_TOOL_DEPS ${tool})
+# The tools run on the host.
+if(CMAKE_CROSSCOMPILING)
+  if(CMAKE_HOST_WIN32)
+    set(SYMBOLIZER_EXE_SUFFIX ".exe")
+  else()
+    set(SYMBOLIZER_EXE_SUFFIX "")
   endif()
-endforeach()
+else()
+  set(SYMBOLIZER_EXE_SUFFIX "${CMAKE_EXECUTABLE_SUFFIX}")
+endif()
+set(SYMBOLIZER_CC "${LLVM_TOOLS_BINARY_DIR}/clang${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_CXX "${LLVM_TOOLS_BINARY_DIR}/clang++${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_TBLGEN "${LLVM_TOOLS_BINARY_DIR}/llvm-tblgen${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_OPT "${LLVM_TOOLS_BINARY_DIR}/opt${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_AR "${LLVM_TOOLS_BINARY_DIR}/llvm-ar${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_RANLIB "${LLVM_TOOLS_BINARY_DIR}/llvm-ranlib${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_LINK "${LLVM_TOOLS_BINARY_DIR}/llvm-link${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_OBJCOPY "${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy${SYMBOLIZER_EXE_SUFFIX}")
+set(SYMBOLIZER_NM "${LLVM_TOOLS_BINARY_DIR}/llvm-nm${SYMBOLIZER_EXE_SUFFIX}")
+
+# Keep the GNU Make jobserver for the nested builds.
+if(CMAKE_GENERATOR MATCHES "Make")
+  set(SYMBOLIZER_BUILD_TARGETS "$(MAKE)")
+else()
+  set(SYMBOLIZER_BUILD_TARGETS ${CMAKE_COMMAND} --build <BINARY_DIR> --target)
+endif()
 
 set(SYMBOLIZER_PASSTHROUGH_ARGS "")
 foreach(var IN ITEMS CMAKE_C_COMPILER_LAUNCHER
@@ -28,7 +45,9 @@ foreach(var IN ITEMS CMAKE_C_COMPILER_LAUNCHER
                      CMAKE_SYSROOT
                      CMAKE_MAKE_PROGRAM)
   if(DEFINED ${var} AND NOT "${${var}}" STREQUAL "")
-    list(APPEND SYMBOLIZER_PASSTHROUGH_ARGS "-D${var}=${${var}}")
+    # Launchers can be lists, see LIST_SEPARATOR below.
+    string(REPLACE ";" "|" value "${${var}}")
+    list(APPEND SYMBOLIZER_PASSTHROUGH_ARGS "-D${var}=${value}")
   endif()
 endforeach()
 
@@ -99,35 +118,24 @@ file(CONFIGURE OUTPUT "${SYMBOLIZER_API_FILE}"
 
 foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
   get_target_flags_for_arch(${arch} TARGET_CFLAGS)
+  get_compiler_rt_target(${arch} TARGET_TRIPLE)
 
-  if(EXISTS "${SYMBOLIZER_CC}")
-    set(TRIPLE_CC "${SYMBOLIZER_CC}")
-  else()
-    set(TRIPLE_CC "${CMAKE_C_COMPILER}")
-  endif()
-  execute_process(
-    COMMAND "${TRIPLE_CC}" -print-target-triple ${TARGET_CFLAGS}
-    OUTPUT_VARIABLE TARGET_TRIPLE
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE TRIPLE_RESULT
-  )
-  if(NOT TRIPLE_RESULT EQUAL 0)
-    message(FATAL_ERROR
-            "Failed to determine target triple for ${arch} using ${TRIPLE_CC}")
-  endif()
-
-  set(BASE_FLAGS ${TARGET_CFLAGS})
+  # Flags that select the target. They go to CMAKE_<LANG>_FLAGS of the nested
+  # builds, because configure checks do not use CMAKE_<LANG>_FLAGS_RELEASE.
+  set(TARGET_FLAGS ${TARGET_CFLAGS})
   if("-m32" IN_LIST TARGET_CFLAGS)
     # Avoid new wrappers.
-    list(APPEND BASE_FLAGS -U_FILE_OFFSET_BITS)
+    list(APPEND TARGET_FLAGS -U_FILE_OFFSET_BITS)
   endif()
-  list(APPEND BASE_FLAGS
+  list(APPEND TARGET_FLAGS -target ${TARGET_TRIPLE})
+  string(JOIN " " TARGET_FLAGS_STR ${TARGET_FLAGS})
+
+  set(BASE_FLAGS
     -fPIC
     -flto
     -Oz
     -g0
     -DNDEBUG
-    -target ${TARGET_TRIPLE}
     -Wno-unused-command-line-argument
     -include "${CMAKE_CURRENT_SOURCE_DIR}/../sanitizer_redefine_builtins.h"
     -DSANITIZER_COMMON_REDEFINE_BUILTINS_IN_STD
@@ -140,7 +148,7 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
       "${CMAKE_CURRENT_BINARY_DIR}/RTSanitizerCommonSymbolizerInternal.${arch}")
   set(ZLIB_DIR "${WORK_DIR}/zlib")
   set(ZLIB_INSTALL "${WORK_DIR}/zlib-install")
-  set(ZLIB_LIB "${ZLIB_INSTALL}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}z${CMAKE_STATIC_LIBRARY_SUFFIX}")
+  set(ZLIB_LIB "${ZLIB_INSTALL}/lib/libz.a")
   set(LIBCXX_DIR "${WORK_DIR}/libcxx")
   set(LIBCXX_INSTALL "${WORK_DIR}/libcxx-install")
   set(LIBCXX_LIB "${LIBCXX_INSTALL}/lib/libc++.a")
@@ -152,28 +160,35 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
   set(ZLIB_TARGET "RTSanitizerCommonSymbolizerInternalZlib.${arch}")
   ExternalProject_Add(${ZLIB_TARGET}
     PREFIX "${ZLIB_DIR}"
-    SOURCE_DIR "${SYMBOLIZER_ZLIB_SRC}"
+    SOURCE_DIR "${ZLIB_DIR}/source"
     BINARY_DIR "${ZLIB_DIR}/build"
     INSTALL_DIR "${ZLIB_INSTALL}"
-    DOWNLOAD_COMMAND ""
+    # Build a copy, because zlib before 1.3.2 modifies the source directory.
+    DOWNLOAD_COMMAND ${CMAKE_COMMAND} -E copy_directory
+                     "${SYMBOLIZER_ZLIB_SRC}" <SOURCE_DIR>
     UPDATE_COMMAND ""
+    CMAKE_GENERATOR "${SYMBOLIZER_GENERATOR}"
     CMAKE_ARGS ${SYMBOLIZER_PASSTHROUGH_ARGS}
                -DCMAKE_BUILD_TYPE=Release
-               -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
-               -DCMAKE_INSTALL_LIBDIR=lib
-               -DCMAKE_INSTALL_MESSAGE=NEVER
                -DCMAKE_C_COMPILER=${SYMBOLIZER_CC}
                -DCMAKE_C_COMPILER_WORKS=ON
                -DCMAKE_AR=${SYMBOLIZER_AR}
                -DCMAKE_RANLIB=${SYMBOLIZER_RANLIB}
+               "-DCMAKE_C_FLAGS=${TARGET_FLAGS_STR}"
                "-DCMAKE_C_FLAGS_RELEASE=${BASE_FLAGS_STR} -Wno-deprecated-non-prototype"
                "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAGS}"
-               -DZLIB_BUILD_TESTING=OFF
-               -DZLIB_BUILD_SHARED=OFF
-               -DZLIB_BUILD_STATIC=ON
-               -DZLIB_INSTALL=ON
+    # Do not use the install target, it needs the shared library before 1.3.2.
+    BUILD_COMMAND ${SYMBOLIZER_BUILD_TARGETS} zlibstatic
+    INSTALL_COMMAND ${CMAKE_COMMAND} -E make_directory
+                    <INSTALL_DIR>/include <INSTALL_DIR>/lib
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    <SOURCE_DIR>/zlib.h <BINARY_DIR>/zconf.h <INSTALL_DIR>/include
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    <BINARY_DIR>/libz.a "${ZLIB_LIB}"
     INSTALL_BYPRODUCTS "${ZLIB_LIB}"
-    DEPENDS ${SYMBOLIZER_ZLIB_SRC_DEP} ${SYMBOLIZER_TOOL_DEPS}
+    BUILD_ALWAYS TRUE
+    DEPENDS ${SYMBOLIZER_ZLIB_SRC_DEP}
+    LIST_SEPARATOR |
     USES_TERMINAL_CONFIGURE TRUE
     USES_TERMINAL_BUILD TRUE
     USES_TERMINAL_INSTALL TRUE
@@ -187,6 +202,7 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     SOURCE_DIR "${SYMBOLIZER_RUNTIMES_SRC}"
     BINARY_DIR "${LIBCXX_DIR}/build"
     INSTALL_DIR "${LIBCXX_INSTALL}"
+    CMAKE_GENERATOR "${SYMBOLIZER_GENERATOR}"
     CMAKE_ARGS ${SYMBOLIZER_PASSTHROUGH_ARGS}
                ${SYMBOLIZER_PYTHON_ARGS}
                -DCMAKE_BUILD_TYPE=Release
@@ -205,6 +221,8 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
                -DLLVM_INCLUDE_DOCS=OFF
                -DLIBCXX_ABI_NAMESPACE=__InternalSymbolizer
                -DLIBCXX_EXTRA_SITE_DEFINES=_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS|_LIBCXXABI_DISABLE_VISIBILITY_ANNOTATIONS
+               "-DCMAKE_C_FLAGS=${TARGET_FLAGS_STR}"
+               "-DCMAKE_CXX_FLAGS=${TARGET_FLAGS_STR}"
                "-DCMAKE_C_FLAGS_RELEASE=${LIBCXX_FLAGS_STR}"
                "-DCMAKE_CXX_FLAGS_RELEASE=${LIBCXX_FLAGS_STR}"
                "-DCMAKE_SHARED_LINKER_FLAGS=${LINK_FLAGS}"
@@ -218,10 +236,10 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
                -DLIBCXX_ENABLE_SHARED=OFF
                -DLIBCXX_INCLUDE_TESTS=OFF
                -DLIBCXX_INCLUDE_BENCHMARKS=OFF
-    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target cxx cxxabi
-    INSTALL_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target install-cxx install-cxxabi
+    BUILD_COMMAND ${SYMBOLIZER_BUILD_TARGETS} cxx cxxabi
+    INSTALL_COMMAND ${SYMBOLIZER_BUILD_TARGETS} install-cxx install-cxxabi
     INSTALL_BYPRODUCTS "${LIBCXX_LIB}" "${LIBCXXABI_LIB}"
-    DEPENDS ${SYMBOLIZER_TOOL_DEPS}
+    BUILD_ALWAYS TRUE
     USES_TERMINAL_CONFIGURE TRUE
     USES_TERMINAL_BUILD TRUE
     USES_TERMINAL_INSTALL TRUE
@@ -229,7 +247,7 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     EXCLUDE_FROM_ALL TRUE
   )
 
-  set(CODEGEN_FLAGS ${BASE_FLAGS} -fno-rtti -fno-exceptions)
+  set(CODEGEN_FLAGS ${TARGET_FLAGS} ${BASE_FLAGS} -fno-rtti -fno-exceptions)
   set(LLVM_CFLAGS_STR "${BASE_FLAGS_STR} -fno-rtti -fno-exceptions -Wno-global-constructors")
   set(LLVM_CXXFLAGS_STR
       "-isystem ${LIBCXX_INSTALL}/include -isystem ${LIBCXX_INSTALL}/include/c++/v1 ${LLVM_CFLAGS_STR} -nostdinc++ -I${ZLIB_INSTALL}/include")
@@ -245,6 +263,7 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     PREFIX "${LLVM_DIR}"
     SOURCE_DIR "${SYMBOLIZER_LLVM_SRC}"
     BINARY_DIR "${LLVM_BUILD}"
+    CMAKE_GENERATOR "${SYMBOLIZER_GENERATOR}"
     CMAKE_ARGS ${SYMBOLIZER_PASSTHROUGH_ARGS}
                ${SYMBOLIZER_PYTHON_ARGS}
                -DCMAKE_BUILD_TYPE=Release
@@ -255,6 +274,8 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
                -DCMAKE_AR=${SYMBOLIZER_AR}
                -DCMAKE_RANLIB=${SYMBOLIZER_RANLIB}
                -DLLVM_ENABLE_LIBCXX=ON
+               "-DCMAKE_C_FLAGS=${TARGET_FLAGS_STR}"
+               "-DCMAKE_CXX_FLAGS=${TARGET_FLAGS_STR}"
                "-DCMAKE_C_FLAGS_RELEASE=${LLVM_CFLAGS_STR}"
                "-DCMAKE_CXX_FLAGS_RELEASE=${LLVM_CXXFLAGS_STR}"
                "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAGS} -stdlib=libc++ -L${LIBCXX_INSTALL}/lib"
@@ -272,10 +293,12 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
                "-DZLIB_LIBRARY=${ZLIB_LIB}"
                -DLLVM_ENABLE_ZSTD=OFF
                -DLLVM_ENABLE_THREADS=OFF
-    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target ${SYMBOLIZER_LLVM_LIBS}
+    BUILD_COMMAND ${SYMBOLIZER_BUILD_TARGETS} ${SYMBOLIZER_LLVM_LIBS}
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS ${LLVM_ARCHIVES}
-    DEPENDS ${LIBCXX_TARGET} ${ZLIB_TARGET} ${SYMBOLIZER_TOOL_DEPS}
+    BUILD_ALWAYS TRUE
+    LIST_SEPARATOR |
+    DEPENDS ${LIBCXX_TARGET} ${ZLIB_TARGET}
     USES_TERMINAL_CONFIGURE TRUE
     USES_TERMINAL_BUILD TRUE
     EXCLUDE_FROM_ALL TRUE
@@ -292,6 +315,9 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     "-I${LLVM_BUILD}/include"
     -std=c++17
   )
+  if(CMAKE_SYSROOT)
+    list(APPEND SYMBOLIZER_CXX_FLAGS "--sysroot=${CMAKE_SYSROOT}")
+  endif()
   set(SYMBOLIZER_OBJS "")
   foreach(src IN ITEMS sanitizer_symbolize.cpp sanitizer_wrappers.cpp)
     set(obj "${SYMBOLIZER_BUILD}/${src}.o")
@@ -306,7 +332,6 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
               ${LIBCXX_TARGET}
               ${ZLIB_TARGET}
               ${LLVM_TARGET}
-              ${SYMBOLIZER_TOOL_DEPS}
       COMMENT "Compiling internal symbolizer ${src} (${arch})"
     )
     list(APPEND SYMBOLIZER_OBJS "${obj}")
@@ -328,7 +353,6 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
             "${LIBCXXABI_LIB}"
             ${LLVM_ARCHIVES}
             "${ZLIB_LIB}"
-            ${SYMBOLIZER_TOOL_DEPS}
     COMMENT "Linking internal symbolizer bitcode (${arch})"
   )
 
@@ -340,7 +364,7 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
             "-internalize-public-api-list=${SYMBOLIZER_API_CSV}"
             "${ALL_BC}"
             -o "${OPT_BC}"
-    DEPENDS "${ALL_BC}" ${SYMBOLIZER_TOOL_DEPS}
+    DEPENDS "${ALL_BC}"
     COMMENT "Internalizing internal symbolizer symbols (${arch})"
   )
 
@@ -358,17 +382,19 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
             "-DINPUT=${SYMBOLIZER_OBJ}"
             "-DEXPECTED=${CMAKE_CURRENT_SOURCE_DIR}/scripts/global_symbols.txt"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_global_symbols.cmake"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SYMBOLIZER_OBJ}" "${OUTPUT_OBJ}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${SYMBOLIZER_OBJ}" "${OUTPUT_OBJ}"
     DEPENDS "${OPT_BC}"
             "${SYMBOLIZER_API_FILE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/global_symbols.txt"
             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_global_symbols.cmake"
-            ${SYMBOLIZER_TOOL_DEPS}
     COMMENT "Building and verifying internal symbolizer object (${arch})"
   )
 
   add_custom_target(RTSanitizerCommonSymbolizerInternalObj.${arch}
                     DEPENDS "${OUTPUT_OBJ}")
+
+  add_dependencies(RTSanitizerCommonSymbolizerInternal.${arch}
+                   RTSanitizerCommonSymbolizerInternalObj.${arch})
 
   set_property(TARGET RTSanitizerCommonSymbolizerInternal.${arch}
                PROPERTY IMPORTED_OBJECTS "${OUTPUT_OBJ}")

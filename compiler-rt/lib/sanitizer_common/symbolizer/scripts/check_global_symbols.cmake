@@ -1,5 +1,8 @@
 # Verifies that all global symbols in INPUT are listed in EXPECTED.
 
+# Scripts do not inherit policies, and IN_LIST needs CMP0057.
+cmake_minimum_required(VERSION 3.31.0)
+
 execute_process(
   COMMAND "${NM}" -f posix -g "${INPUT}"
   RESULT_VARIABLE nm_result
