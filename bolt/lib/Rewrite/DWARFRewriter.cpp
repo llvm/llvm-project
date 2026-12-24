@@ -1504,9 +1504,9 @@ void DWARFRewriter::updateUnitDebugInfo(
           if (E || InputLL.empty()) {
             consumeError(std::move(E));
             errs() << "BOLT-WARNING: empty location list detected at 0x"
-                   << Twine::utohexstr(Offset) << " for DIE at 0x" << Die
-                   << " in CU at 0x" << Twine::utohexstr(Unit.getOffset())
-                   << '\n';
+                   << Twine::utohexstr(Offset) << " for DIE at 0x"
+                   << Twine::utohexstr(Die->getOffset()) << " in CU at 0x"
+                   << Twine::utohexstr(Unit.getOffset()) << '\n';
           } else {
             const uint64_t Address = InputLL.front().LowPC;
             DebugLocationsVector OutputLL;
@@ -1516,7 +1516,7 @@ void DWARFRewriter::updateUnitDebugInfo(
               LLVM_DEBUG(if (OutputLL.empty()) {
                 dbgs() << "BOLT-DEBUG: location list translated to an empty "
                           "one at 0x"
-                       << Die << " in CU at 0x"
+                       << Twine::utohexstr(Die->getOffset()) << " in CU at 0x"
                        << Twine::utohexstr(Unit.getOffset()) << '\n';
               });
             } else {
