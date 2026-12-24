@@ -107,7 +107,7 @@ namespace CallScope {
 /// FIXME: The bytecode interpreter does not diagnose this.
 namespace GH250977 {
   constexpr int *out_of_lifetime() { int x = 0; return &x; } // both-warning {{address of stack}} \
-                                                              // ref-note {{declared here}}
+                                                             // ref-note {{declared here}}
   constexpr bool bind_ref() {
     int &r = *out_of_lifetime(); // ref-note {{read of object outside its lifetime}}
     return true;
