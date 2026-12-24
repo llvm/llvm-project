@@ -463,7 +463,13 @@ static void *ThreadStartFunc(void *arg) {
     Die();
   }
 #  endif
-  ThreadStart(tid, GetTid());
+  {
+    // Ignore allocations made while registering the thread, such as the
+    // cpuset glibc's pthread_getattr_np allocates: a leak check in another
+    // thread cannot find this thread's stack until ThreadStart returns.
+    ScopedInterceptorDisabler disabler;
+    ThreadStart(tid, GetTid());
+  }
   auto self = GetThreadSelf();
   auto args = GetThreadArgRetval().GetArgs(self);
   void *retval = (*args.routine)(args.arg_retval);

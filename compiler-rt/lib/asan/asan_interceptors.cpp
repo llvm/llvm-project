@@ -296,7 +296,15 @@ static thread_return_t THREAD_CALLING_CONV asan_thread_start(void* arg) {
   SetCurrentThread(t);
   auto self = GetThreadSelf();
   auto args = asanThreadArgRetval().GetArgs(self);
-  t->ThreadStart(GetTid());
+  {
+    // Ignore allocations made while registering the thread, such as the
+    // cpuset glibc's pthread_getattr_np allocates: a leak check in another
+    // thread cannot find this thread's stack until ThreadStart returns.
+#    if CAN_SANITIZE_LEAKS
+    __lsan::ScopedInterceptorDisabler disabler;
+#    endif
+    t->ThreadStart(GetTid());
+  }
 
 #    if SANITIZER_FREEBSD || SANITIZER_LINUX || SANITIZER_NETBSD || \
         SANITIZER_SOLARIS
