@@ -14,7 +14,8 @@ entry:
 define float @fnma32(float %a, float %b, float %c) nounwind readnone ssp {
 ; CHECK-LABEL: fnma32:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    fnmadd s0, s0, s1, s2
+; CHECK-NEXT:    fmadd s0, s0, s1, s2
+; CHECK-NEXT:    fneg s0, s0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call float @llvm.fma.f32(float %a, float %b, float %c)
@@ -68,7 +69,8 @@ entry:
 define double @fnma64(double %a, double %b, double %c) nounwind readnone ssp {
 ; CHECK-LABEL: fnma64:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    fnmadd d0, d0, d1, d2
+; CHECK-NEXT:    fmadd d0, d0, d1, d2
+; CHECK-NEXT:    fneg d0, d0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call double @llvm.fma.f64(double %a, double %b, double %c)
@@ -122,7 +124,8 @@ entry:
 define float @fnma32_strict(float %a, float %b, float %c) nounwind readnone ssp strictfp {
 ; CHECK-LABEL: fnma32_strict:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    fnmadd s0, s0, s1, s2
+; CHECK-NEXT:    fmadd s0, s0, s1, s2
+; CHECK-NEXT:    fneg s0, s0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call float @llvm.experimental.constrained.fma.f32(float %a, float %b, float %c, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
@@ -176,7 +179,8 @@ entry:
 define double @fnma64_strict(double %a, double %b, double %c) nounwind readnone ssp strictfp {
 ; CHECK-LABEL: fnma64_strict:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    fnmadd d0, d0, d1, d2
+; CHECK-NEXT:    fmadd d0, d0, d1, d2
+; CHECK-NEXT:    fneg d0, d0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call double @llvm.experimental.constrained.fma.f64(double %a, double %b, double %c, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
