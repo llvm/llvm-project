@@ -14,7 +14,9 @@
 #include "mlir/Dialect/Shard/Transforms/Transforms.h"
 
 #include "mlir/Dialect/Affine/IR/AffineDialect.h"
+#include "mlir/Dialect/Affine/Utils.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/Bufferization/IR/Bufferization.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -433,8 +435,20 @@ struct ConvertShardShapeOp : public OpConversionPattern<ShardShapeOp> {
         // Create a value from the static position in shardDimsOffsets.
         Value posVal = arith::ConstantOp::create(rewriter, loc,
                                                  rewriter.getIndexAttr(pos));
-        // Get the index of the local shard in the grid axis.
+        // Get the index of the local shard among the shards of this dimension.
+        // When the dimension is split over several grid axes, linearize the
+        // device coordinates over them, as the all_slice lowering does.
         Value idx = multiIdx[axes[0]];
+        if (axes.size() > 1) {
+          SmallVector<OpFoldResult> axesIdx, axesSizes;
+          for (GridAxis axis : axes.asArrayRef()) {
+            axesIdx.push_back(multiIdx[axis]);
+            axesSizes.push_back(rewriter.getIndexAttr(gridOp.getShape()[axis]));
+          }
+          idx = getValueOrCreateConstantIndexOp(
+              rewriter, loc,
+              affine::linearizeIndex(rewriter, loc, axesIdx, axesSizes));
+        }
         auto numShards =
             collectiveProcessGroupSize(axes.asArrayRef(), gridOp.getShape());
         if (shardedDimsOffs) {

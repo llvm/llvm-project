@@ -16,6 +16,7 @@ add_mlir_conversion_library(MLIRShardToMPI
   MLIRIR
   MLIRLinalgTransforms
   MLIRAffineDialect
+  MLIRAffineUtils
   MLIRArithDialect
   MLIRControlFlowDialect
   MLIRSCFDialect

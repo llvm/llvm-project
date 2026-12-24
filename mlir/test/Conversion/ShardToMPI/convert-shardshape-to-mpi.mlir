@@ -58,6 +58,18 @@ module <{dlti = #dlti.map<"MPI:comm_world_rank" = 24>}> {
     return %1#0, %1#1, %1#2 : index, index, index
   }
 
+  // The dimension is split over grid axes 0 and 2, so it has 15 shards and
+  // device [1, 0, 4] holds shard 1 * 5 + 4 = 9. The shard sizes are [1 x5, 2 x10].
+  // CHECK-LABEL: func.func @shard_shape_multi_axis() -> index {
+  func.func @shard_shape_multi_axis() -> index {
+    %sharding = shard.sharding @grid0 split_axes = [[0, 2]] : !shard.sharding
+    %0:3 = shard.process_multi_index on @grid0 : index, index, index
+    // CHECK: [[vc2:%.*]] = arith.constant 2 : index
+    %1 = shard.shard_shape dims = [25] sharding = %sharding device = [%0#0, %0#1, %0#2] : index
+    // CHECK: return [[vc2]] : index
+    return %1 : index
+  }
+
   // extract from sharded_dims_offsets
   // CHECK-LABEL: func.func @shard_shape_sharded_dims_offs() -> (index, index, index) {
   func.func @shard_shape_sharded_dims_offs() -> (index, index, index) {
