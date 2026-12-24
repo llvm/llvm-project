@@ -117,6 +117,9 @@ Module &Module::operator=(Module &&Other) {
 
 Module::~Module() {
   Context.removeModule(this);
+  // The globals are about to be destroyed; drop their GUIDs up front so that
+  // each removal below does not have to erase its own entry.
+  ValueToGUIDMap.clear();
   dropAllReferences();
   GlobalList.clear();
   FunctionList.clear();

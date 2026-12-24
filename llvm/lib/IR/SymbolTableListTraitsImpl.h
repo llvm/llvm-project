@@ -15,8 +15,10 @@
 #ifndef LLVM_LIB_IR_SYMBOLTABLELISTTRAITSIMPL_H
 #define LLVM_LIB_IR_SYMBOLTABLELISTTRAITSIMPL_H
 
+#include "llvm/IR/Module.h"
 #include "llvm/IR/SymbolTableListTraits.h"
 #include "llvm/IR/ValueSymbolTable.h"
+#include <type_traits>
 
 namespace llvm {
 
@@ -88,10 +90,15 @@ void SymbolTableListTraits<ValueSubClass, Args...>::addNodeToList(
 template <typename ValueSubClass, typename... Args>
 void SymbolTableListTraits<ValueSubClass, Args...>::removeNodeFromList(
     ValueSubClass *V) {
+  ItemParentClass *Owner = getListOwner();
   V->setParent(nullptr);
   if (V->hasName())
-    if (ValueSymbolTable *ST = getSymTab(getListOwner()))
+    if (ValueSymbolTable *ST = getSymTab(Owner))
       ST->removeValueName(V->getValueName());
+  // A global leaving its module must not leave a stale key in the module's
+  // value-to-GUID map.
+  if constexpr (std::is_same_v<ItemParentClass, Module>)
+    Owner->eraseGUID(V);
 }
 
 template <typename ValueSubClass, typename... Args>
@@ -118,6 +125,9 @@ void SymbolTableListTraits<ValueSubClass, Args...>::transferNodesFromList(
       V.setParent(NewIP);
       if (NewST && HasName)
         NewST->reinsertValue(&V);
+      // A global moving between modules takes its recorded GUID along.
+      if constexpr (std::is_same_v<ItemParentClass, Module>)
+        NewIP->transferGUID(*OldIP, &V);
     }
   } else {
     // Just transferring between blocks in the same function, simply update the
