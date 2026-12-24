@@ -607,12 +607,6 @@ bool ShrinkWrapImpl::postShrinkWrapping(bool HasCandidate, MachineFunction &MF,
       !MPDT->dominates(InitRestore, InitSave))
     return false;
 
-  // Bail out of the optimization if any of the basic block is target of
-  // INLINEASM_BR instruction
-  for (MachineBasicBlock &MBB : MF)
-    if (MBB.isInlineAsmBrIndirectTarget())
-      return false;
-
   DenseSet<const MachineBasicBlock *> DirtyBBs;
   for (MachineBasicBlock &MBB : MF) {
     if (!MDT->isReachableFromEntry(&MBB))
@@ -839,15 +833,15 @@ bool ShrinkWrapImpl::performShrinkWrapping(
                                "EH Funclets are not supported yet.",
                                MBB->front().getDebugLoc(), MBB);
 
-    if (MBB->isEHPad() || MBB->isInlineAsmBrIndirectTarget()) {
-      // Push the prologue and epilogue outside of the region that may throw (or
-      // jump out via inlineasm_br), by making sure that all the landing pads
-      // are at least at the boundary of the save and restore points.  The
-      // problem is that a basic block can jump out from the middle in these
-      // cases, which we do not handle.
+    if (MBB->isEHPad()) {
+      // Push the prologue and epilogue outside of the region that may throw,
+      // by making sure that all the landing pads are at least at the boundary
+      // of the save and restore points. The problem is that a basic block can
+      // jump out from the middle, at the call that may throw, which we do not
+      // handle.
       updateSaveRestorePoints(*MBB, RS);
       if (!ArePointsInteresting()) {
-        LLVM_DEBUG(dbgs() << "EHPad/inlineasm_br prevents shrink-wrapping\n");
+        LLVM_DEBUG(dbgs() << "EHPad prevents shrink-wrapping\n");
         return false;
       }
       continue;
