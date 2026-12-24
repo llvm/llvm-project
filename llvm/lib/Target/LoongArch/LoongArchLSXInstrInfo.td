@@ -3652,6 +3652,7 @@ defm : PatVrF<fceil, "VFRINTRP">;
 defm : PatVrF<ffloor, "VFRINTRM">;
 defm : PatVrF<ftrunc, "VFRINTRZ">;
 defm : PatVrF<froundeven, "VFRINTRNE">;
+defm : PatVrF<frint, "VFRINT">;
 
 def : Pat<(v4f32 (loongarch_vfcvt_s_d (v2f64 LSX128:$vj), (v2f64 LSX128:$vk))),
           (VFCVT_S_D LSX128:$vj, LSX128:$vk)>;
