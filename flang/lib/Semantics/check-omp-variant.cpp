@@ -778,45 +778,138 @@ void OmpStructureChecker::Leave(const parser::OmpDirectiveSpecification &x) {
   }
 }
 
-// Find the replacements of a METADIRECTIVE that can never be selected in the
-// current construct context.
-void OmpStructureChecker::FindUnreachableMetadirectiveVariants(
-    const parser::OmpClauseList &clauses) {
-  unreachableVariants_.clear();
-  // The METADIRECTIVE itself is the innermost context. Inside the region of
-  // an enclosing METADIRECTIVE, the replacement selected there also belongs
-  // to the context. That is not modeled, so every replacement is kept.
-  if (!InExecutionPart() || !selectedRegions_.empty() ||
-      llvm::any_of(
-          llvm::drop_end(dirContext_), [](const DirectiveContext &context) {
-            return context.directive ==
-                llvm::omp::Directive::OMPD_metadirective;
-          })) {
-    return;
-  }
-  llvm::SmallVector<llvm::omp::TraitProperty, 8> constructTraits;
-  for (const DirectiveContext &context : dirContext_) {
-    AppendDirectiveContextTraits(context.directive, constructTraits);
-  }
-  OmpVariantMatchContext matchContext{context_, constructTraits};
-  std::optional<MetadirectiveCandidateSet> candidateSet{
-      BuildMetadirectiveCandidateSet(clauses, context_, matchContext)};
-  if (!candidateSet) {
-    return;
-  }
-  llvm::SmallVector<const parser::OmpDirectiveSpecification *, 4> reachable{
-      GetReachableMetadirectiveVariants(*candidateSet, matchContext, context_)};
-  for (const parser::OmpClause &clause : clauses.v) {
-    if (const auto *variant{GetDirectiveVariant(clause)};
-        variant && !llvm::is_contained(reachable, variant)) {
-      unreachableVariants_.insert(variant);
+// Return the construct trait sequences that can enclose the current point, one
+// for each combination of the replacements selected by enclosing BEGIN
+// METADIRECTIVEs. The choices of a region are combined with every choice of
+// the enclosing regions, even if they depend on that choice, so some of the
+// combinations cannot occur. They only keep more replacements reachable.
+// Return none if there are too many combinations.
+std::optional<std::vector<llvm::SmallVector<llvm::omp::TraitProperty, 8>>>
+OmpStructureChecker::GetMetadirectiveConstructContexts() const {
+  using Traits = llvm::SmallVector<llvm::omp::TraitProperty, 8>;
+  // The construct context starts at the innermost TARGET, as in OMPContext, so
+  // drop the traits before it to merge equivalent contexts.
+  auto append{[](llvm::omp::Directive directive, Traits &traits) {
+    AppendDirectiveContextTraits(directive, traits);
+    auto target{llvm::find(llvm::reverse(traits),
+        llvm::omp::TraitProperty::construct_target_target)};
+    if (target != traits.rend()) {
+      traits.erase(traits.begin(), std::prev(target.base()));
+    }
+  }};
+  auto removeDuplicates{[](std::vector<Traits> &contexts) {
+    llvm::sort(contexts);
+    contexts.erase(
+        std::unique(contexts.begin(), contexts.end()), contexts.end());
+  }};
+  std::vector<Traits> contexts(1);
+  auto region{selectableReplacements_.begin()};
+  for (std::size_t i{0}; i <= dirContext_.size(); ++i) {
+    for (; region != selectableReplacements_.end() && region->position == i;
+        ++region) {
+      std::vector<Traits> next;
+      for (const Traits &traits : contexts) {
+        for (llvm::omp::Directive choice : region->choices) {
+          next.push_back(traits);
+          append(choice, next.back());
+        }
+      }
+      removeDuplicates(next);
+      if (next.size() > 64) {
+        return std::nullopt;
+      }
+      contexts = std::move(next);
+    }
+    if (i < dirContext_.size()) {
+      for (Traits &traits : contexts) {
+        append(dirContext_[i].directive, traits);
+      }
     }
   }
+  removeDuplicates(contexts);
+  return contexts;
+}
+
+// Rank the replacements of a METADIRECTIVE in the current construct context.
+// Record those that can never be selected in unreachableVariants_, and return
+// the directives that may be selected. NOTHING stands for selecting no
+// construct.
+llvm::SmallVector<llvm::omp::Directive, 4>
+OmpStructureChecker::RankMetadirectiveVariants(
+    const parser::OmpClauseList &clauses) {
+  unreachableVariants_.clear();
+  llvm::SmallVector<llvm::omp::Directive, 4> choices{
+      llvm::omp::Directive::OMPD_nothing};
+  auto keepAll{[&]() {
+    for (const parser::OmpClause &clause : clauses.v) {
+      if (const auto *variant{GetDirectiveVariant(clause)}) {
+        choices.push_back(variant->DirId());
+      }
+    }
+    return choices;
+  }};
+  // The replacement selected by a standalone METADIRECTIVE also belongs to
+  // the context of the construct that follows it. That is not modeled, so
+  // every replacement is kept there.
+  if (!InExecutionPart() || !selectedRegions_.empty()) {
+    return keepAll();
+  }
+  std::optional<std::vector<llvm::SmallVector<llvm::omp::TraitProperty, 8>>>
+      contexts{GetMetadirectiveConstructContexts()};
+  if (!contexts) {
+    return keepAll();
+  }
+  // A replacement is reachable if it can be selected in any of the contexts.
+  bool nothingReachable{false};
+  llvm::SmallPtrSet<const parser::OmpDirectiveSpecification *, 4> reachable;
+  for (const auto &constructTraits : *contexts) {
+    OmpVariantMatchContext matchContext{context_, constructTraits};
+    std::optional<MetadirectiveCandidateSet> candidateSet{
+        BuildMetadirectiveCandidateSet(clauses, context_, matchContext)};
+    if (!candidateSet) {
+      return keepAll();
+    }
+    for (const parser::OmpDirectiveSpecification *spec :
+        GetReachableMetadirectiveVariants(
+            *candidateSet, matchContext, context_)) {
+      if (spec) {
+        reachable.insert(spec);
+      } else {
+        nothingReachable = true;
+      }
+    }
+  }
+  choices.clear();
+  if (nothingReachable) {
+    choices.push_back(llvm::omp::Directive::OMPD_nothing);
+  }
+  for (const parser::OmpClause &clause : clauses.v) {
+    if (const auto *variant{GetDirectiveVariant(clause)}) {
+      if (reachable.contains(variant)) {
+        choices.push_back(variant->DirId());
+      } else {
+        unreachableVariants_.insert(variant);
+      }
+    }
+  }
+  return choices;
 }
 
 void OmpStructureChecker::Enter(const parser::OmpMetadirectiveDirective &x) {
-  FindUnreachableMetadirectiveVariants(x.v.Clauses());
+  RankMetadirectiveVariants(x.v.Clauses());
   EnterDirectiveNest(MetadirectiveNest);
+}
+
+// The replacement selected by a BEGIN METADIRECTIVE encloses its body.
+void OmpStructureChecker::Enter(
+    const parser::OmpDelimitedMetadirectiveDirective &x) {
+  selectableReplacements_.push_back(
+      {dirContext_.size(), RankMetadirectiveVariants(x.BeginDir().Clauses())});
+}
+
+void OmpStructureChecker::Leave(
+    const parser::OmpDelimitedMetadirectiveDirective &) {
+  selectableReplacements_.pop_back();
 }
 
 void OmpStructureChecker::Leave(const parser::OmpMetadirectiveDirective &x) {
