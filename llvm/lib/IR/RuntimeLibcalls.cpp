@@ -49,6 +49,8 @@ static RuntimeLibrary getVectorRuntimeLibrary(VectorLibrary VecLib) {
     return RuntimeLibrary::armpl;
   case VectorLibrary::AMDLIBM:
     return RuntimeLibrary::amdlibm;
+  case VectorLibrary::LLVM:
+    return RuntimeLibrary::llvm;
   }
 
   llvm_unreachable("no RuntimeLibrary for VectorLibrary");
