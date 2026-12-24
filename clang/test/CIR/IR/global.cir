@@ -53,6 +53,8 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.global external tls_model = tls_local_dyn @tls2 = #cir.int<0> : !s8i
   cir.global external tls_model = tls_init_exec @tls3 = #cir.int<0> : !s8i
   cir.global external tls_model = tls_local_exec @tls4 = #cir.int<0> : !s8i
+  cir.global external tls_model = tls_dyn tls_refs = <"_ZTW4tls5", "_ZTH4tls5", addr_space = target_address_space(1)> target_address_space(1) @tls5 = #cir.int<0> : !s8i
+  cir.global external tls_model = tls_dyn tls_refs = <"_ZTW4tls6", "_ZTH4tls6", "_ZGV4tls6", addr_space = target_address_space(1)> target_address_space(1) @tls6 = #cir.int<0> : !s8i
   cir.global external @gi = #cir.int<0> : !s32i
   cir.global external @gi_past_end = #cir.global_offset<@gi, 4> : !cir.ptr<!s32i>
   cir.global external @gi_before = #cir.global_offset<@gi, -4> : !cir.ptr<!s32i>
@@ -103,6 +105,8 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
 // CHECK: cir.global external tls_model = tls_local_dyn @tls2 = #cir.int<0> : !s8i
 // CHECK: cir.global external tls_model = tls_init_exec @tls3 = #cir.int<0> : !s8i
 // CHECK: cir.global external tls_model = tls_local_exec @tls4 = #cir.int<0> : !s8i
+// CHECK: cir.global external tls_model = tls_dyn tls_refs = <"_ZTW4tls5", "_ZTH4tls5", addr_space = target_address_space(1)> target_address_space(1) @tls5 = #cir.int<0> : !s8i
+// CHECK: cir.global external tls_model = tls_dyn tls_refs = <"_ZTW4tls6", "_ZTH4tls6", "_ZGV4tls6", addr_space = target_address_space(1)> target_address_space(1) @tls6 = #cir.int<0> : !s8i
 // CHECK: cir.global external @gi = #cir.int<0> : !s32i
 // CHECK: cir.global external @gi_past_end = #cir.global_offset<@gi, 4> : !cir.ptr<!s32i>
 // CHECK: cir.global external @gi_before = #cir.global_offset<@gi, -4> : !cir.ptr<!s32i>

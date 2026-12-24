@@ -2794,6 +2794,10 @@ def CIR_ThreadLocalGlobalWrapperInitAttr : CIR_Attr<
       lowering-prepare pass manages the generation of the wrapper,x
       initialization, and call rewrites.
 
+      The optional `addr_space` is the address space of the variable type. The
+      wrapper returns a pointer in it, which may differ from the address space
+      of the global.
+
       Example:
       ```
       cir.global tls_dyn dyn_tls_refs = <"_ZTW7tls_var", "_ZTH7tls_var"> @_ZZZ7tls_var = ...
@@ -2804,25 +2808,30 @@ def CIR_ThreadLocalGlobalWrapperInitAttr : CIR_Attr<
     let parameters = (ins
         "mlir::StringAttr" : $wrapper_name,
         "mlir::StringAttr" : $init_name,
-        OptionalParameter<"mlir::StringAttr">: $guard_name
+        OptionalParameter<"mlir::StringAttr">: $guard_name,
+        OptionalParameter<"mlir::ptr::MemorySpaceAttrInterface">: $addr_space
         );
 
     let builders = [
       AttrBuilder<(ins "llvm::StringRef"
                    : $wrapper, "llvm::StringRef"
                    : $init, "llvm::StringRef"
-                   : $guard),
+                   : $guard,
+                   CArg<"mlir::ptr::MemorySpaceAttrInterface", "{}">
+                   : $addrSpace),
                   [{
                     mlir::StringAttr guardAttr;
                     if (!guard.empty())
                       guardAttr = mlir::StringAttr::get($_ctxt, guard);
                     return $_get($_ctxt, mlir::StringAttr::get($_ctxt, wrapper),
                                  mlir::StringAttr::get($_ctxt, init),
-                                 guardAttr);
+                                 guardAttr, addrSpace);
                   }]>,
     ];
-    let assemblyFormat =
-        "`<` $wrapper_name `,` $init_name (`,` $guard_name^)? `>`";
+    let assemblyFormat = [{
+      `<` $wrapper_name `,` $init_name
+      `` custom<TlsGuardAndAddrSpace>($guard_name, $addr_space) `>`
+    }];
     let canHaveIllegalCXXABIType = 0;
 }
 
