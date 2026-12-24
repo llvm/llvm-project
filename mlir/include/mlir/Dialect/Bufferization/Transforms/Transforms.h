@@ -52,7 +52,9 @@ using ControlBuildSubsetExtractionFn =
 /// destination tensor that the given `op` inserts into.
 /// It returns a value which should replace the `emptyTensorOp` use
 /// that is being consumed by `user`.
-/// If no such a value found it will return an empty Value.
+/// If no such a value found it will return an empty Value. In particular, if
+/// `op.canBuildSubsetExtraction()` is "false", an empty Value is returned and
+/// the IR is not modified.
 Value buildSubsetExtraction(RewriterBase &rewriter,
                             SubsetInsertionOpInterface op,
                             tensor::EmptyOp emptyTensorOp, Operation *user);

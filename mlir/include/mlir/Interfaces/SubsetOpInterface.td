@@ -180,8 +180,9 @@ def SubsetInsertionOpInterface
       >,
       InterfaceMethod<
         /*desc=*/[{
-          Return the destination operand. The destination operand must be a
-          tensor.
+          Return the destination operand. The destination operand is usually a
+          tensor, but ops may also support buffer destinations (e.g.,
+          `bufferization.materialize_in_destination` with a memref `dest`).
 
           This function does not have to be implemented for destination style
           ops that have exactly one "init" operand.
@@ -255,8 +256,24 @@ def SubsetInsertionOpInterface
       >,
       InterfaceMethod<
         /*desc=*/[{
-          Return the subset of the destination tensor that this operation
-          inserts into.
+          Return "true" if `buildSubsetExtraction` can build a subset extraction
+          for this operation in its current state. This function must not modify
+          the IR.
+        }],
+        /*retType=*/"bool",
+        /*methodName=*/"canBuildSubsetExtraction",
+        /*args=*/(ins),
+        /*methodBody=*/"",
+        /*defaultImplementation=*/[{
+          return true;
+        }]
+      >,
+      InterfaceMethod<
+        /*desc=*/[{
+          Return the subset of the destination that this operation inserts into.
+          Return a null value if the subset extraction cannot be built. Callers
+          should check `canBuildSubsetExtraction` before modifying the IR in
+          preparation for calling this function.
 
           Example:
           ```
@@ -269,7 +286,8 @@ def SubsetInsertionOpInterface
           ```
 
           Note: Implementations do not necessarily have to build new IR. They
-          may return existing SSA values.
+          may return existing SSA values. They may also modify this operation
+          in-place.
         }],
         /*retType=*/"::mlir::Value",
         /*methodName=*/"buildSubsetExtraction",
