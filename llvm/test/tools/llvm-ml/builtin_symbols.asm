@@ -1,7 +1,12 @@
 ; RUN: llvm-ml -filetype=s %s /I %S /Fo /dev/null 2>&1 | FileCheck %s --check-prefixes=CHECK,CHECK-REALTIME
 ; RUN: llvm-ml -filetype=s %s /I %S /Fo /dev/null --timestamp=0 --utc 2>&1 | FileCheck %s --check-prefixes=CHECK,CHECK-FIXEDTIME
 
+; Before any segment directive, @CurSeg is empty.
+curseg_before_val TEXTEQU <[>, @CurSeg, <]>
+
 .code
+
+curseg_code_val TEXTEQU <[>, @CurSeg, <]>
 
 version_val TEXTEQU %@Version
 
@@ -61,5 +66,12 @@ unwind_val TEXTEQU %@UnwindVersion
 %ECHO @UnwindVersion = unwind_val
 ; CHECK-LABEL: t7:
 ; CHECK-NEXT: @UnwindVersion = 1
+
+ECHO t8:
+%ECHO CurSeg before any segment = curseg_before_val
+%ECHO CurSeg in a segment = curseg_code_val
+; CHECK-LABEL: t8:
+; CHECK-NEXT: CurSeg before any segment = []
+; CHECK-NEXT: CurSeg in a segment = [{{.+}}]
 
 end
