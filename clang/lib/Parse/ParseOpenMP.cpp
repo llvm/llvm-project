@@ -4779,14 +4779,14 @@ bool Parser::parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data,
         ConsumeToken();
         continue;
       }
-      // Potential map-type token as it is followed by a colon.
+      // Potential map-type token as it is followed by a colon. In OpenMP 6.0
+      // that only holds while no map type has been parsed yet.
       if (!Tok.isOneOf(tok::l_paren, tok::l_square, tok::l_brace) &&
           PP.LookAhead(0).is(tok::colon)) {
-        if (getLangOpts().OpenMP >= 60) {
-          break;
-        } else {
+        if (getLangOpts().OpenMP < 60)
           return false;
-        }
+        if (!HasMapType)
+          break;
       }
 
       Diag(Tok, diag::err_omp_unknown_map_type_modifier)
@@ -5439,10 +5439,13 @@ bool Parser::ParseOpenMPVarList(
         Diag(Tok, diag::err_omp_map_modifier_specification_list);
       IsInvalidMapperModifier =
           parseMapTypeModifiers(Data, HasIterator, InvalidIterator);
-      if (getLangOpts().OpenMP < 60 && !IsInvalidMapperModifier)
+      if (IsInvalidMapperModifier)
+        SkipUntil(tok::colon, tok::annot_pragma_openmp_end, StopBeforeMatch);
+      else if (getLangOpts().OpenMP < 60)
         parseMapType(*this, Data);
       else
-        SkipUntil(tok::colon, tok::annot_pragma_openmp_end, StopBeforeMatch);
+        SkipUntil(tok::colon, tok::r_paren, tok::annot_pragma_openmp_end,
+                  StopBeforeMatch);
     }
     if (Data.ExtraModifier == OMPC_MAP_unknown) {
       Data.ExtraModifier = OMPC_MAP_tofrom;

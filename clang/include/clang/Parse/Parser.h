@@ -7125,10 +7125,13 @@ public:
   bool parseMapperModifier(SemaOpenMP::OpenMPVarListDataTy &Data);
 
   /// Parse map-type-modifiers in map clause.
-  /// map([ [map-type-modifier[,] [map-type-modifier[,] ...] [map-type] : ] list)
+  /// map([[map-type-modifier[,] [map-type-modifier[,] ...] [map-type] :] list)
   /// where, map-type-modifier ::= always | close | mapper(mapper-identifier) |
-  /// present
+  /// iterator(iterators-definition) | present | self | ompx_hold
   /// where, map-type ::= alloc | delete | from | release | to | tofrom
+  /// Sets \p HasIterator and enters an OpenMP scope on the first iterator
+  /// modifier (caller must exit it); sets \p InvalidIterator if an iterator
+  /// modifier is disallowed in the active OpenMP version.
   bool parseMapTypeModifiers(SemaOpenMP::OpenMPVarListDataTy &Data,
                              bool &HasIterator, bool &InvalidIterator);
 
