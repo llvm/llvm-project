@@ -22,12 +22,12 @@
 #include "llvm/Object/BuildID.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
-#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 

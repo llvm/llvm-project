@@ -11,7 +11,7 @@
 
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Endian.h"
-#include <cinttypes>
+#include <cstdint>
 
 namespace llvm {
 namespace codeview {
