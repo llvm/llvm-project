@@ -57712,7 +57712,6 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
                                const X86Subtarget &Subtarget) {
   EVT VT = N->getValueType(0);
   SDValue Src = N->getOperand(0);
-  EVT SrcVT = Src.getValueType();
   SDLoc DL(N);
 
   // Attempt to pre-truncate inputs to arithmetic ops instead.
@@ -57733,34 +57732,6 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
 
   if (SDValue V = combinePMULHRS(Src, VT, DL, DAG, Subtarget))
     return V;
-
-  // Fold trunc(srl(load(p),c)) -> load(p+c/8)
-  // DAGCombiner only does this if the wide load has no other use, because it
-  // adds a load otherwise. If the wide load has to be split anyway, this is
-  // still better here, because the narrow load can often be folded into its
-  // user. Limit this to normal (non-ext) scalar integer loads.
-  if (SrcVT.isScalarInteger() && Src.getOpcode() == ISD::SRL &&
-      Src.hasOneUse() && ISD::isNormalLoad(Src.getOperand(0).getNode()) &&
-      isa<ConstantSDNode>(Src.getOperand(1)) &&
-      !DAG.getTargetLoweringInfo().isOperationLegal(ISD::LOAD, SrcVT)) {
-    auto *Ld = cast<LoadSDNode>(Src.getOperand(0));
-    const APInt &ShAmt = Src.getConstantOperandAPInt(1);
-    // Check the shift amount is byte aligned.
-    // Check the truncation doesn't use any shifted in (zero) top bits.
-    if (Ld->isSimple() && VT.isRound() && ShAmt.countr_zero() >= 3 &&
-        ShAmt.ule(SrcVT.getSizeInBits() - VT.getSizeInBits())) {
-      uint64_t Offset = ShAmt.getZExtValue() / 8;
-      SDValue NewPtr =
-          DAG.getMemBasePlusOffset(Ld->getBasePtr(), TypeSize::getFixed(Offset),
-                                   DL, SDNodeFlags::NoUnsignedWrap);
-      SDValue NewLoad = DAG.getLoad(
-          VT, DL, Ld->getChain(), NewPtr,
-          Ld->getPointerInfo().getWithOffset(Offset), Ld->getBaseAlign(),
-          Ld->getMemOperand()->getFlags(), Ld->getMMOMetadataForSubAccess());
-      DAG.makeEquivalentMemoryOrdering(Ld, NewLoad);
-      return NewLoad;
-    }
-  }
 
   // The bitcast source is a direct mmx result.
   // Detect bitcasts between i32 to x86mmx

@@ -651,8 +651,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue MatchLoadCombine(SDNode *N);
     SDValue mergeTruncStores(StoreSDNode *N);
     SDValue reduceLoadWidth(SDNode *N);
-    SDValue narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt, EVT VT,
-                                      const SDLoc &DL);
+    SDValue narrowShiftedLoad(LoadSDNode *Ld, SDValue ShAmt, EVT VT,
+                              const SDLoc &DL);
     SDValue ReduceLoadOpStoreWidth(SDNode *N);
     SDValue splitMergedValStore(StoreSDNode *ST);
     SDValue TransformFPLoadStorePair(SDNode *N);
@@ -17461,11 +17461,12 @@ SDValue DAGCombiner::visitIS_FPCLASS(SDNode *N) {
   return SDValue();
 }
 
-/// Fold (trunc (srl (load x), ShAmt)) -> (load (x + ShAmt / 8)) if ShAmt isn't
-/// a constant, but is known to be a multiple of 8. VT is the type of the
-/// truncate.
-SDValue DAGCombiner::narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt,
-                                               EVT VT, const SDLoc &DL) {
+/// Fold (trunc (srl (load x), ShAmt)) -> (load (x + ShAmt / 8)) if ShAmt is
+/// known to be a multiple of 8. This is for the cases that reduceLoadWidth
+/// doesn't handle itself: a variable ShAmt, or a load with other uses. VT is
+/// the type of the truncate.
+SDValue DAGCombiner::narrowShiftedLoad(LoadSDNode *Ld, SDValue ShAmt, EVT VT,
+                                       const SDLoc &DL) {
   if (!ISD::isNormalLoad(Ld) || !Ld->isSimple() || !VT.isRound())
     return SDValue();
   EVT SrcVT = Ld->getValueType(0);
@@ -17473,9 +17474,9 @@ SDValue DAGCombiner::narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt,
   if (!PtrVT.isSimple() || !PtrVT.isScalarInteger())
     return SDValue();
 
-  // If the wide load has to be split, so does the shift, and a narrow load is
-  // always better. Otherwise, it must replace the wide load, and the offset
-  // must be free.
+  // If the wide load has to be split, so does the shift, and a narrow load can
+  // be better even if the wide load has other uses. Otherwise, it must replace
+  // the wide load, and the offset must be free.
   LLVMContext &Ctx = *DAG.getContext();
   const DataLayout &Layout = DAG.getDataLayout();
   unsigned AS = Ld->getAddressSpace();
@@ -17507,6 +17508,11 @@ SDValue DAGCombiner::narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt,
                            : 0;
   Align NewAlign = commonAlignment(commonAlignment(Ld->getAlign(), LowOffset),
                                    OffsetMask.getZExtValue());
+  // The offset itself, if the shift amount is a constant.
+  std::optional<unsigned> ByteOffset;
+  if (isa<ConstantSDNode>(ShAmt))
+    ByteOffset = Layout.isBigEndian() ? LowOffset - OffsetMask.getZExtValue()
+                                      : OffsetMask.getZExtValue();
   // If the narrow load has to be split as well, check the loads it is split
   // into.
   EVT AccessVT = TLI.getRegisterType(Ctx, VT);
@@ -17517,8 +17523,7 @@ SDValue DAGCombiner::narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt,
   if (!TLI.allowsMemoryAccess(Ctx, Layout, AccessVT, AS, NewAlign, Flags,
                               &IsFast) ||
       !IsFast ||
-      !TLI.shouldReduceLoadWidth(Ld, ISD::NON_EXTLOAD, VT,
-                                 /*ByteOffset=*/std::nullopt))
+      !TLI.shouldReduceLoadWidth(Ld, ISD::NON_EXTLOAD, VT, ByteOffset))
     return SDValue();
 
   // After operations are legalized, only create legal ones.
@@ -17561,11 +17566,16 @@ SDValue DAGCombiner::narrowVariableShiftedLoad(LoadSDNode *Ld, SDValue ShAmt,
   // The original load itself didn't wrap, so an offset within it doesn't.
   SDValue NewPtr = DAG.getMemBasePlusOffset(Ld->getBasePtr(), Offset, DL,
                                             SDNodeFlags::NoUnsignedWrap);
-  // Discard the pointer info except the address space because the memory
-  // operand can't represent this new access since the offset is variable.
+  // Discard the pointer info except the address space if the offset is variable
+  // because the memory operand can't represent this new access then.
+  MachinePointerInfo PtrInfo(AS);
+  if (ByteOffset) {
+    PtrInfo = Ld->getPointerInfo().getWithOffset(*ByteOffset);
+    NewAlign = Ld->getBaseAlign();
+  }
   SDValue NewLoad =
-      DAG.getLoad(VT, DL, Ld->getChain(), NewPtr, MachinePointerInfo(AS),
-                  NewAlign, Flags, Ld->getMMOMetadataForSubAccess());
+      DAG.getLoad(VT, DL, Ld->getChain(), NewPtr, PtrInfo, NewAlign, Flags,
+                  Ld->getMMOMetadataForSubAccess());
   DAG.makeEquivalentMemoryOrdering(Ld, NewLoad);
   return NewLoad;
 }
@@ -17669,9 +17679,9 @@ SDValue DAGCombiner::reduceLoadWidth(SDNode *N) {
     // A variable shift amount is only handled for truncates.
     auto *SRL1C = dyn_cast<ConstantSDNode>(SRL.getOperand(1));
     if (!SRL1C)
-      return Opc == ISD::TRUNCATE ? narrowVariableShiftedLoad(
-                                        LN, SRL.getOperand(1), VT, SDLoc(N))
-                                  : SDValue();
+      return Opc == ISD::TRUNCATE
+                 ? narrowShiftedLoad(LN, SRL.getOperand(1), VT, SDLoc(N))
+                 : SDValue();
 
     // If the shift amount is larger than the input type then we're not
     // accessing any of the loaded bytes.  If the load was a zextload/extload
@@ -18499,6 +18509,14 @@ SDValue DAGCombiner::visitTRUNCATE(SDNode *N) {
       TLI.isTypeDesirableForOp(N0.getNode(), VT)) {
     if (SDValue Reduced = reduceLoadWidth(N))
       return Reduced;
+
+    // reduceLoadWidth doesn't narrow loads with other uses, but that can still
+    // be better if the wide load has to be split.
+    if (N0.getOpcode() == ISD::SRL && N0.hasOneUse() &&
+        !N0.getOperand(0).hasOneUse() && isa<ConstantSDNode>(N0.getOperand(1)))
+      if (auto *LN = dyn_cast<LoadSDNode>(N0.getOperand(0)))
+        if (SDValue Reduced = narrowShiftedLoad(LN, N0.getOperand(1), VT, DL))
+          return Reduced;
 
     // Handle the case where the truncated result is at least as wide as the
     // loaded type.

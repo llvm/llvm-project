@@ -185,6 +185,28 @@ define i32 @extractSub128_32_multi_use(ptr %word, i32 %idx, ptr %q) nounwind {
   ret i32 %res
 }
 
+; Negative test: a single extr is enough if the shift amount is constant.
+define i64 @extractSub128_64_const_multi_use(ptr %word, ptr %q) nounwind {
+; LE-LABEL: extractSub128_64_const_multi_use:
+; LE:       // %bb.0:
+; LE-NEXT:    ldp x8, x9, [x0]
+; LE-NEXT:    extr x0, x9, x8, #24
+; LE-NEXT:    stp x8, x9, [x1]
+; LE-NEXT:    ret
+;
+; BE-LABEL: extractSub128_64_const_multi_use:
+; BE:       // %bb.0:
+; BE-NEXT:    ldp x8, x9, [x0]
+; BE-NEXT:    extr x0, x8, x9, #24
+; BE-NEXT:    stp x8, x9, [x1]
+; BE-NEXT:    ret
+  %ld = load i128, ptr %word, align 8
+  store i128 %ld, ptr %q, align 8
+  %sub = lshr i128 %ld, 24
+  %res = trunc i128 %sub to i64
+  ret i64 %res
+}
+
 ; The narrow load must not be moved below the store.
 define i32 @extractSub128_32_store(ptr %word, i32 %idx, ptr %q) nounwind {
 ; LE-LABEL: extractSub128_32_store:
