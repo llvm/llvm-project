@@ -93,13 +93,13 @@ AnyValue Library::executeFree(ArrayRef<AnyValue> Args, unsigned AS) {
   if (Ptr.isNullPtr(AS, DL))
     return AnyValue();
 
-  MemoryObject *Obj = Ctx.checkProvenance(Ptr, [](const Provenance &) {
+  MemoryObject *Obj = Ctx.checkProvenance(Ptr, [](const Provenance &Prov) {
     // TODO: check nofree
-    return true;
+    return isModSet(Prov.getCapability());
   });
   if (!Obj) {
     Executor.reportImmediateUB()
-        << "freeing a pointer with nullary provenance.";
+        << "freeing " << Ptr << ": missing mod capability.";
     return AnyValue();
   }
 
