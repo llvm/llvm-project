@@ -1419,6 +1419,154 @@ BasicBlock *llvm::SplitBlockPredecessors(BasicBlock *BB,
                                     /*DT=*/nullptr, LI, MSSAU, PreserveLCSSA);
 }
 
+// OrigBB is split by moving its incoming edges to new blocks. Each of them has
+// a clone of the landingpad and branches to OrigBB. First, a block is created
+// for the predecessors in Preds, then one for the remaining predecessors, if
+// any. At the end, the landingpad in OrigBB is replaced with the clone, or with
+// a PHI of the clones.
+//
+// The drawings below show the resulting CFG, where New1 and New2 are newly
+// inserted blocks.
+//
+// Case 1: OrigBB is not the header of a loop.
+// The blocks are rearranged as below:
+//
+// 1a. If Preds has only some predecessors, e.g. {P1, P2}, then they're
+//     redirected to New1 and others - to New2.
+//
+//  P1    P2    Q1    Q2                P1    P2      Q1    Q2
+//   \     \    /     /                  \    /        \    /
+//    \     v  v     /                    v  v          v  v
+//     +-> OrigBB <-+       --->          New1          New2
+//           |                               \          /
+//           v                                v        v
+//         rest                                 OrigBB
+//                                                |
+//                                                v
+//                                              rest
+//
+// 1b. If Preds has all predecessors, there is no New2.
+//
+// Case 2: OrigBB is the header of a loop.
+// Then the blocks are rearranged as below:
+//
+// E1 and E2 are loop predecessors, B1 and B2 are the sources of the loop's
+// backedges, and body is the rest of the loop.
+//
+// Before the split:
+//
+//       E1   E2
+//       |    |
+//       v    v
+//   +-> OrigBB <--+
+//   |      |      |
+//   |      v      |
+//   |     body    |
+//   |    /    \   |
+//   +-- B1    B2 -+
+//
+// 2a. Preds has only some loop predecessors, e.g. {E1}. They branch to New1.
+//     The remaining loop predecessors and all backedges go to New2, and the
+//     loop becomes irreducible: it can be entered through New2, and through
+//     New1 at OrigBB.
+//
+//       E1     E2
+//       |      |
+//       v      v
+//      New1   New2 <--+
+//        \    /       |
+//         v  v        |
+//        OrigBB       |
+//          |          |
+//          v          |
+//         body        |
+//        |    |       |
+//       B1    B2      |
+//        |    |       |
+//        +----+-------+
+//
+// 2b. Preds has all loop predecessors and no backedges, i.e. {E1, E2}. Almost
+//     same as above: {E1, E2} branch to New1, the backedges go to New2. OrigBB
+//     stays the header.
+//
+// 2c. Preds has only some backedges, e.g. {B1}. They branch to New1. The loop
+//     predecessors and the remaining backedges go to New2, which becomes the
+//     header of the loop. OrigBB is then the header of a new inner loop.
+//
+//        E1     E2
+//         \     /
+//          v   v
+//           New2 <----+
+//            |        |
+//            v        |
+//    +--> OrigBB      |
+//    |       |        |
+//    |       v        |
+//    |     body       |
+//    |    /    \      |
+//    |   B1    B2 ----+
+//    |   |
+//    |   v
+//    +- New1
+//
+// 2d. Preds has all backedges and no loop predecessors, i.e. {B1, B2}. Almost
+//     same as above: {B1, B2} branch to New1, the loop predecessors go to New2.
+//     OrigBB stays the header.
+//
+// 2e. Preds has all predecessors of OrigBB. They branch to New1, which becomes
+//     the header.
+//
+//        E1  E2
+//         |  |
+//         v  v
+//    +--> New1 <--+
+//    |     |      |
+//    |     v      |
+//    |   OrigBB   |
+//    |     |      |
+//    |     v      |
+//    |    body    |
+//    |   /    \   |
+//    +- B1    B2 -+
+//
+// 2f. Preds mixes loop predecessors and backedges, and leaves out a loop
+//     predecessor, e.g. {E1, B1}. They branch to New1. The other loop
+//     predecessors and the remaining backedges, if any, go to New2. The loop
+//     becomes irreducible: it can be entered through New1 and through New2.
+//
+//        E1        E2
+//        |         |
+//        v         v
+//    +-> New1      New2 <-+
+//    |     \       /      |
+//    |      v     v       |
+//    |       OrigBB       |
+//    |         |          |
+//    |         v          |
+//    |        body        |
+//    |       /    \       |
+//    +---- B1     B2 -----+
+//
+// 2g. Preds mixes all loop predecessors with some backedges, e.g. {E1, E2, B1}.
+//     They branch to New1, and the remaining backedges go to New2. The loop
+//     becomes two nested loops: New1 is the header of the outer one, and OrigBB
+//     is the header of the inner one.
+//
+//        E1  E2
+//         |  |
+//         v  v
+//    +--> New1
+//    |     |
+//    |     v
+//    |   OrigBB <--+
+//    |     |       |
+//    |     v       |
+//    |    body     |
+//    |   /    \    |
+//    +- B1    B2   |
+//             |    |
+//             v    |
+//            New2 -+
 static void SplitLandingPadPredecessorsImpl(
     BasicBlock *OrigBB, ArrayRef<BasicBlock *> Preds, const char *Suffix1,
     const char *Suffix2, SmallVectorImpl<BasicBlock *> &NewBBs,
