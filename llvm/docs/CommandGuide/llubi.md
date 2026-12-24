@@ -71,16 +71,6 @@ Set the value of `llvm.vscale` to N. The default value is 4.
 Set the seed for random number generator to N. By default, the seed is 0.
 :::
 
-:::{option} -preemption-rate=rate
-Set the per-step preemption probability in `[0.0, 1.0]` for randomized
-cooperative thread scheduling (default `0.25`). At each step where another
-thread is ready, the active thread continues with probability `1 - rate` and is
-preempted uniformly to another ready thread with probability `rate`, forming
-geometrically distributed random time slices. Setting `0.0` disables voluntary
-preemption (each thread runs until it blocks or exits); setting `1.0` preempts
-on every step. Ignored when '`-deterministic`' is specified.
-:::
-
 :::{option} -undef-behavior=mode
 Set the behavior for undefined values (e.g., load from uninitialized memory or freeze a poison value).
 The options for `mode` are:
@@ -103,8 +93,8 @@ The options for `mode` are:
 :::{option} -deterministic
 Disable interpreter-introduced non-determinism (off by default).
 This option implies '`-undef-behavior=zero`', '`-nan-behavior=preferred`', and
-deterministic round-robin cooperative thread scheduling (otherwise multi-threaded
-execution uses '`-seed`' and '`-preemption-rate`' for randomized preemption).
+deterministic round-robin thread scheduling (otherwise multi-threaded execution
+uses '`-seed`' to pick the next ready thread at switch points).
 :::
 
 :::{option} -fuse-fmuladd

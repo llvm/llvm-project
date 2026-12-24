@@ -25,6 +25,7 @@
 #include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/UBAwareInterpreter/Value.h"
 
+#include <algorithm>
 #include <cassert>
 #include <deque>
 #include <limits>
@@ -188,11 +189,14 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   /// Cooperative ready queue of runnable ThreadIds (FIFO in --deterministic
   /// mode, seed-randomized selection in default mode).
   std::deque<uint32_t> ReadyQueue;
-  /// Logical thread currently executing in step().
+  /// Logical thread currently executing in runTurn().
   ThreadState *CurrentThread = nullptr;
   /// Global executed-instruction counter shared across all logical threads so
   /// --max-steps bounds total interpreter work.
   uint32_t Steps = 0;
+  /// Set when the active thread hits a synchronization/external switch point
+  /// so runTurn() yields back to the scheduler.
+  bool YieldRequested = false;
   AnyValue None;
   std::list<AnyValue> UnsupportedConstantValues;
   Library Lib;
@@ -2656,7 +2660,8 @@ public:
     // Slow path: suspend the caller in FrameState::Pending and return
     // std::nullopt so enterCall() skips returnFromCallee(). CurrentFrame->PC
     // stays on this pthread_join CallBase until Target exits, wakes this
-    // thread, and step() finishes the call via Pending -> returnFromCallee().
+    // thread, and runTurn() finishes the call via Pending ->
+    // returnFromCallee().
     CurrentThread->Status = ThreadRunStatus::Blocked;
     CurrentFrame->CalleeRetVal = makeIntResult(0);
     CurrentFrame->State = FrameState::Pending;
@@ -2670,6 +2675,10 @@ public:
   std::optional<AnyValue> callExternalFunction(CallBase &CB,
                                                Function *ResolvedCallee,
                                                ArrayRef<AnyValue> CalleeArgs) {
+    // Yield after external/runtime calls so synchronization primitives and
+    // externally visible operations act as thread switch points.
+    YieldRequested = true;
+
     // The EventHandler hook runs before the built-in library and is consulted
     // even for functions recognized by TargetLibraryInfo or calls with
     // nobuiltin.
@@ -3615,7 +3624,7 @@ public:
   /// Wake any thread blocked waiting to join \p Child when \p Child exits.
   /// Marks the joiner runnable and re-enqueues it; committing the result and
   /// advancing past the pthread_join CallBase happens when the joiner resumes
-  /// in step().
+  /// in runTurn().
   void onChildThreadExit(ThreadState &Child) {
     if (!Child.JoinerTid)
       return;
@@ -3660,87 +3669,95 @@ public:
     }
   }
 
-  /// Use FIFO in deterministic mode. Otherwise keep running the current
-  /// thread until it blocks, exits, or is preempted.
+  /// Default per-turn instruction budget before preempting a compute-bound
+  /// thread when another thread is ready.
+  static constexpr uint32_t DefaultMaxStepsPerTurn = 64;
+
+  /// Bound the instructions executed in a single turn, scaling down when a
+  /// small global --max-steps limit is configured so no single thread starves
+  /// other runnable threads.
+  static uint32_t getMaxStepsPerTurn(uint32_t MaxSteps) {
+    if (MaxSteps == 0)
+      return DefaultMaxStepsPerTurn;
+    return std::clamp<uint32_t>(MaxSteps / 16, 1, DefaultMaxStepsPerTurn);
+  }
+
+  /// Use FIFO in deterministic mode; otherwise pick uniformly using --seed.
   size_t pickNextReadyThreadIndex() {
     const size_t N = ReadyQueue.size();
     if (N == 1 || !Ctx.mayUseNonDeterminism())
       return 0;
-
-    // runMainLoop re-enqueues the current thread last if it can still run.
-    bool CanContinue = ReadyQueue.back() == CurrentThread->ThreadId;
-    double Rate = Ctx.getPreemptionRate();
-    if (Rate <= 0.0)
-      return CanContinue ? N - 1 : 0;
-
-    uint64_t R = Ctx.getRandomUInt64();
-    if (!CanContinue)
-      return R % N;
-
-    // Use the low bits to decide whether to preempt and the high bits to
-    // select another thread, consuming one draw per scheduling decision.
-    if (Rate < 1.0) {
-      constexpr double Scale = static_cast<double>(uint64_t{1} << 32);
-      uint64_t Threshold = static_cast<uint64_t>(Rate * Scale);
-      if (static_cast<uint32_t>(R) >= Threshold)
-        return N - 1;
-    }
-    return (R >> 32) % (N - 1);
+    return Ctx.getRandomUInt64() % N;
   }
 
-  /// Execute at most one instruction for logical thread \p Thread so
-  /// runMainLoop() can cooperatively preempt between any two IR instructions.
-  void step(ThreadState &Thread) {
-    assert(!Thread.CallStack.empty() && "Expected non-empty call stack.");
-    CurrentThread = &Thread;
-    Frame &Top = Thread.CallStack.back();
-    CurrentFrame = &Top;
+  /// Execute instructions for \p Thread until it blocks, exits, reaches a
+  /// synchronization/external/atomic switch point, or hits its per-turn budget.
+  void runTurn(ThreadState &Thread) {
+    const uint32_t MaxSteps = Ctx.getMaxSteps();
+    const uint32_t MaxStepsPerTurn = getMaxStepsPerTurn(MaxSteps);
+    uint32_t TurnSteps = 0;
+    YieldRequested = false;
 
-    if (Top.State != FrameState::Running) {
-      if (Top.State == FrameState::Entry) {
-        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
-      } else {
-        assert(Top.State == FrameState::Pending &&
-               "Expected to return from a callee.");
-        returnFromCallee();
+    CurrentThread = &Thread;
+    while (!hasProgramExited() && Thread.Status == ThreadRunStatus::Runnable) {
+      assert(!Thread.CallStack.empty() && "Expected non-empty call stack.");
+      Frame &Top = Thread.CallStack.back();
+      CurrentFrame = &Top;
+
+      if (Top.State != FrameState::Running) {
+        if (Top.State == FrameState::Entry) {
+          Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
+        } else {
+          assert(Top.State == FrameState::Pending &&
+                 "Expected to return from a callee.");
+          returnFromCallee();
+        }
+        if (hasProgramExited())
+          return;
+        Top.State = FrameState::Running;
       }
+
+      assert(Top.State == FrameState::Running &&
+             "Expected to be in running state.");
+
+      if (MaxSteps != 0 && Steps >= MaxSteps) {
+        reportError() << "Exceeded maximum number of execution steps.";
+        return;
+      }
+      ++Steps;
+      ++TurnSteps;
+
+      Instruction &I = *Top.PC;
+      visit(&I);
+      Ctx.resetNoncacheableConstantBuffer();
       if (hasProgramExited())
         return;
-      Top.State = FrameState::Running;
+
+      if (I.isAtomic())
+        YieldRequested = true;
+
+      if (Top.State != FrameState::Running) {
+        // A function call, blocking operation, or return has occurred.
+        // Finish the exiting frame or continue to switch to a different
+        // frame or thread.
+        if (Top.State == FrameState::Exit)
+          finishCurrentFrame(Thread, Top);
+        else
+          assert(Top.State == FrameState::Pending &&
+                 "Expected to enter a callee or block.");
+      } else if (!I.isTerminator()) {
+        // Otherwise, move to the next instruction if it is not a terminator.
+        // For terminators, the PC is updated in the visit* method.
+        ++Top.PC;
+      }
+
+      if (Thread.Status != ThreadRunStatus::Runnable)
+        return;
+      bool ShouldYield = YieldRequested || TurnSteps >= MaxStepsPerTurn;
+      YieldRequested = false;
+      if (!ReadyQueue.empty() && ShouldYield)
+        return;
     }
-
-    assert(Top.State == FrameState::Running &&
-           "Expected to be in running state.");
-
-    uint32_t MaxSteps = Ctx.getMaxSteps();
-    if (MaxSteps != 0 && Steps >= MaxSteps) {
-      reportError() << "Exceeded maximum number of execution steps.";
-      return;
-    }
-    ++Steps;
-
-    Instruction &I = *Top.PC;
-    visit(&I);
-    Ctx.resetNoncacheableConstantBuffer();
-    if (hasProgramExited())
-      return;
-
-    // A function call, blocking operation, or return has occurred.
-    // Finish the exiting frame or exit this step to switch to a different
-    // frame or thread.
-    if (Top.State != FrameState::Running) {
-      if (Top.State == FrameState::Exit)
-        finishCurrentFrame(Thread, Top);
-      else
-        assert(Top.State == FrameState::Pending &&
-               "Expected to enter a callee or block.");
-      return;
-    }
-
-    // Otherwise, move to the next instruction if it is not a terminator.
-    // For terminators, the PC is updated in the visit* method.
-    if (!I.isTerminator())
-      ++Top.PC;
   }
 
   /// This function implements the main interpreter loop.
@@ -3756,10 +3773,9 @@ public:
       ThreadState &Thread = Threads[Tid];
       assert(Thread.Status == ThreadRunStatus::Runnable &&
              "Expected runnable thread in ready queue.");
-      step(Thread);
+      runTurn(Thread);
       if (hasProgramExited())
         break;
-      // Keep the current thread last for pickNextReadyThreadIndex().
       if (Thread.Status == ThreadRunStatus::Runnable) {
         assert(!Thread.CallStack.empty() &&
                "Runnable thread must have a non-empty call stack.");
