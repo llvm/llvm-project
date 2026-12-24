@@ -163,6 +163,15 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "atan2l",
+    additional_deps = [
+        "//libc/src/__support/FPUtil:cast",
+        "//libc/src/__support/math:atan2",
+        "//libc/src/__support/math:atan2f128",
+    ],
+)
+
+libc_math_function(
     name = "atanhf",
     additional_deps = ["//libc/src/__support/math:atanhf"],
 )
@@ -524,6 +533,13 @@ libc_math_function(
     name = "isnanf16",
     additional_deps = [
         "//libc/src/__support/math:isnanf16",
+    ],
+)
+
+libc_math_function(
+    name = "isnanbf16",
+    additional_deps = [
+        "//libc/src/__support/math:isnanbf16",
     ],
 )
 
@@ -930,6 +946,13 @@ libc_math_function(
 libc_math_function(
     name = "exp2",
     additional_deps = ["//libc/src/__support/math:exp2"],
+)
+
+libc_math_function(
+    name = "exp2bf16",
+    additional_deps = [
+        "//libc/src/__support/math:exp2bf16",
+    ],
 )
 
 libc_math_function(

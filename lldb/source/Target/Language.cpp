@@ -406,6 +406,10 @@ bool Language::LanguageIsPascal(LanguageType language) {
   }
 }
 
+bool Language::LanguageIsRust(LanguageType language) {
+  return language == eLanguageTypeRust;
+}
+
 LanguageType Language::GetPrimaryLanguage(LanguageType language) {
   switch (language) {
   case eLanguageTypeC_plus_plus:
@@ -535,11 +539,11 @@ Language::GetFormatterPrefixSuffix(llvm::StringRef type_hint) {
 }
 
 bool Language::DemangledNameContainsPath(llvm::StringRef path,
-                                         ConstString demangled) const {
+                                         llvm::StringRef demangled) const {
   // The base implementation does a simple contains comparision:
   if (path.empty())
     return false;
-  return demangled.GetStringRef().contains(path);
+  return demangled.contains(path);
 }
 
 DumpValueObjectOptions::DeclPrintingHelper Language::GetDeclPrintingHelper() {

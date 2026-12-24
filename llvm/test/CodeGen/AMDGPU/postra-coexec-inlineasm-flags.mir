@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx950 -run-pass=postmisched -verify-machineinstrs -verify-misched -debug-only=machine-scheduler %s -o /dev/null 2>&1 | FileCheck %s
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -run-pass=post-mi-sched -verify-machineinstrs -verify-misched -debug-only=machine-scheduler %s -o /dev/null 2>&1 | FileCheck %s
 # REQUIRES: asserts
 
 # Encoded DS reads and reads without MMOs retain the modeled result latency
@@ -7,7 +7,6 @@
 
 ---
 name: encoded_read
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: encoded_read:%bb.0
   ; CHECK: SU(0): {{.*}}DS_READ_B32_vi_gfx9
@@ -21,7 +20,6 @@ body: |
 
 ---
 name: missing_mmo
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: missing_mmo:%bb.0
   ; CHECK: SU(0): {{.*}}DS_READ_B32_gfx9
@@ -35,7 +33,6 @@ body: |
 
 ---
 name: atomic_lds_result
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: atomic_lds_result:%bb.0
   ; CHECK: SU(0): {{.*}}DS_ADD_RTN_U32_gfx9

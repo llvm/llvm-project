@@ -90,6 +90,20 @@ createRISCVMCObjectFileInfo(MCContext &Ctx, bool PIC,
 }
 
 void RISCV::updateCZceFeatureImplications(MCSubtargetInfo &STI) {
+  // Zce implies Zcmp and Zcmt, except on RV64Y where they conflict with Zcy.
+  if (STI.hasFeature(RISCV::FeatureStdExtZce) &&
+      !(STI.hasFeature(RISCV::Feature64Bit) &&
+        STI.hasFeature(RISCV::FeatureStdExtY)))
+    STI.SetFeatureBitsTransitively(
+        {RISCV::FeatureStdExtZcmp, RISCV::FeatureStdExtZcmt});
+
+  // Add Zcy if Y and C or Zce are enabled.
+  if (STI.hasFeature(RISCV::FeatureStdExtY) &&
+      (STI.hasFeature(RISCV::FeatureStdExtC) ||
+       STI.hasFeature(RISCV::FeatureStdExtZce)) &&
+      !STI.hasFeature(RISCV::FeatureStdExtZcy))
+    STI.ToggleFeature(RISCV::FeatureStdExtZcy);
+
   // Add Zcd if C and D are enabled and we aren't targeting 64-bit RVY.
   if (STI.hasFeature(RISCV::FeatureStdExtC) &&
       STI.hasFeature(RISCV::FeatureStdExtD) &&
@@ -247,7 +261,7 @@ public:
       auto NumDefs = Info->get(Inst.getOpcode()).getNumDefs();
       for (unsigned I = 0; I < NumDefs; ++I) {
         auto DefReg = Inst.getOperand(I).getReg();
-        if (isGPR(DefReg))
+        if (isGPR(DefReg) || isYGPR(DefReg))
           setGPRState(DefReg, std::nullopt);
       }
       break;

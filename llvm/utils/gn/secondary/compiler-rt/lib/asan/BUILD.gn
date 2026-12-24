@@ -59,6 +59,7 @@ if (current_toolchain != host_toolchain) {
   if (current_os != "mac" && current_os != "win") {
     asan_sources += [ "asan_interceptors_vfork.S" ]
   }
+
   config("asan_config") {
     cflags = []
     if (current_os != "win") {
@@ -251,6 +252,7 @@ if (current_toolchain != host_toolchain) {
         "//compiler-rt/lib/ubsan:runtime_thunk",
       ]
     }
+
     static_library("asan_dynamic_runtime_thunk") {
       output_dir = crt_current_out_dir
       output_name =
@@ -273,6 +275,7 @@ if (current_toolchain != host_toolchain) {
       cflags = [ "-Zl" ]
     }
   }
+
   group("asan") {
     deps = [ ":asan_shared_library" ]
     if (current_os == "win") {

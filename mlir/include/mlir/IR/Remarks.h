@@ -619,16 +619,10 @@ private:
   /// Atomic counter for generating unique remark IDs.
   std::atomic<uint64_t> nextRemarkId{1};
 
-  /// Emit a remark using the given maker function, which should return
-  /// a Remark instance. The remark will be emitted using the main
-  /// remark streamer.
-  template <typename RemarkT>
-  InFlightRemark makeRemark(Location loc, RemarkOpts opts);
+  /// Create an in-flight remark of the given kind.
+  InFlightRemark makeRemark(RemarkKind kind, Location loc, RemarkOpts opts);
 
-  template <typename RemarkT>
-  InFlightRemark emitIfEnabled(Location loc, RemarkOpts opts,
-                               bool (RemarkEngine::*isEnabled)(StringRef)
-                                   const);
+  InFlightRemark emitIfEnabled(RemarkKind kind, Location loc, RemarkOpts opts);
   /// Report a remark.
   void reportImpl(const Remark &remark);
 

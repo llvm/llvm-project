@@ -91,7 +91,7 @@ public:
 
 // Write the given value to the address pointed to by P.
 static orc_rt_WrapperFunctionBuffer
-write_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
+write_value_sps_allocaction(const char *ArgData, size_t ArgSize) noexcept {
   return SPSAllocActionFunction<SPSExecutorAddr, uint64_t>::handle(
              ArgData, ArgSize,
              [](ExecutorAddr P, uint64_t Val) {
@@ -103,7 +103,7 @@ write_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
 
 // Read the uint64_t value at Src and write it to Dst.
 static orc_rt_WrapperFunctionBuffer
-read_value_sps_allocaction(const char *ArgData, size_t ArgSize) {
+read_value_sps_allocaction(const char *ArgData, size_t ArgSize) noexcept {
   return SPSAllocActionFunction<SPSExecutorAddr, SPSExecutorAddr>::handle(
              ArgData, ArgSize,
              [](ExecutorAddr Dst, ExecutorAddr Src) {
@@ -118,7 +118,7 @@ DirectCaller caller(orc_rt_WrapperFunction Fn) { return {nullptr, Fn}; }
 class SimpleNativeMemoryMapSPSCITest : public ::testing::Test {
 protected:
   void SetUp() override {
-    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch,
+    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch(),
                                   noErrors);
     SNMM = std::make_unique<SimpleNativeMemoryMap>(*S);
   }
@@ -355,7 +355,7 @@ TEST(SimpleNativeMemoryMapSPSCICreateTest, SessionOwnsCreatedInstance) {
   // instance is owned by the calling Session: destroying the Session should
   // shut the instance down, running the deallocation actions for its
   // initialized memory.
-  auto S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch,
+  auto S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch(),
                                      noErrors);
 
   std::future<Expected<Expected<void *>>> CreateResult;

@@ -71,6 +71,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/SimplifyLibCalls.h"
 #include <algorithm>
@@ -81,7 +82,6 @@
 #include <vector>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -566,6 +566,17 @@ static Instruction *foldCttzCtlz(IntrinsicInst &II, InstCombinerImpl &IC) {
       return BinaryOperator::CreateSub(Width, X);
     }
   } else {
+    // ctlz(umax(X, Y)) -> ctlz(X | Y)
+    Value *Y;
+    if (match(Op0, m_OneUse(m_UMax(m_Value(X), m_Value(Y)))))
+      return CallInst::Create(II.getCalledFunction(),
+                              {IC.Builder.CreateOr(X, Y), Op1});
+
+    // ctlz(X | 1) -> ctlz(X) if X is known nonzero.
+    if (match(Op0, m_c_Or(m_Value(X), m_One())) &&
+        isKnownNonZero(X, IC.getSimplifyQuery().getWithInstruction(&II)))
+      return CallInst::Create(II.getCalledFunction(), {X, Op1});
+
     // ctlz(lshr(%const, %val), 1) --> add(ctlz(%const, 1), %val)
     if (match(Op0, m_LShr(m_ImmConstant(C), m_Value(X))) &&
         match(Op1, m_One())) {
@@ -711,6 +722,15 @@ static Instruction *foldCtpop(IntrinsicInst &II, InstCombinerImpl &IC) {
                             IC.Builder.CreateICmp(ICmpInst::ICMP_NE, Op0,
                                                   Constant::getNullValue(Ty)),
                             Ty);
+
+  // The position of the bits doesn't matter, so look through the shift:
+  // ctpop((X >> C) & M) --> ctpop(X & (M << C))
+  uint64_t C;
+  const APInt *M;
+  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_ShiftAmt(C))),
+                                m_APInt(M)))))
+    return CallInst::Create(II.getCalledFunction(),
+                            IC.Builder.CreateAnd(X, M->shl(C)));
 
   // Add range attribute since known bits can't completely reflect what we know.
   if (BitWidth != 1) {
@@ -989,6 +1009,39 @@ static bool inputDenormalIsIEEE(const Function &F, const Type *Ty) {
 static bool inputDenormalIsDAZ(const Function &F, const Type *Ty) {
   Ty = Ty->getScalarType();
   return F.getDenormalMode(Ty->getFltSemantics()).inputsAreZero();
+}
+
+/// Return true if the product of \p X and \p Y in fma or fmuladd \p II cannot
+/// be -0.0, so that adding +0.0 to it is an identity. fma rounds once, and a
+/// nonzero exact product keeps its sign, so only an exact -0.0 product
+/// differs: a zero times a finite value of the other sign. fmuladd may be
+/// evaluated the same way.
+static bool productCannotBeNegZero(const IntrinsicInst *II, Value *X, Value *Y,
+                                   const SimplifyQuery &Q) {
+  DenormalMode Mode = II->getFunction()->getDenormalMode(
+      II->getType()->getScalarType()->getFltSemantics());
+
+  // x * x cannot be -0.0. If x is undef, its two uses may be zeros of opposite
+  // signs, but fma can return -0.0 too, when a tiny negative product rounds to
+  // it. Only if outputs may be flushed to +0.0 is that not guaranteed.
+  if (X == Y && (!Mode.outputsMayBePositiveZero() ||
+                 isGuaranteedNotToBeUndef(X, Q.AC, Q.CtxI, Q.DT)))
+    return true;
+
+  // A subnormal may be read as a zero.
+  KnownFPClass KY = KnownFPClass::applyInputDenormalMode(
+      computeKnownFPClass(Y, fcFinite, Q), Mode);
+  // If y may be either zero, x must not be finite.
+  if (!KY.isKnownNever(fcPosZero) && !KY.isKnownNever(fcNegZero))
+    return false;
+  KnownFPClass KX = KnownFPClass::applyInputDenormalMode(
+      computeKnownFPClass(X, fcFinite, Q), Mode);
+
+  auto NoNegZero = [](const KnownFPClass &A, const KnownFPClass &B) {
+    return (A.isKnownNever(fcPosZero) || B.isKnownNever(fcNegFinite)) &&
+           (A.isKnownNever(fcNegZero) || B.isKnownNever(fcPosFinite));
+  };
+  return NoNegZero(KX, KY) && NoNegZero(KY, KX);
 }
 
 /// Flushing a denormal to +0.0 breaks f(-x) = -f(x) for odd f.
@@ -1929,12 +1982,15 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (isa<Constant>(Arg))
     return nullptr;
 
-  // Look for a matching cos/sin intrinsic with the same argument.
+  // Look for a matching cos/sin intrinsic with the same argument, in the same
+  // basic block. Pairing across blocks would make the fused call execute on a
+  // path that ran neither of the two calls, or only one of them.
   IntrinsicInst *Match = nullptr;
   for (User *U : Arg->users()) {
     if (auto *Cand = dyn_cast<IntrinsicInst>(U)) {
       if (Cand != II && !Cand->use_empty() &&
-          Cand->getIntrinsicID() == MatchID) {
+          Cand->getIntrinsicID() == MatchID &&
+          Cand->getParent() == II->getParent()) {
         Match = Cand;
         break;
       }
@@ -1944,18 +2000,10 @@ static Value *foldSinAndCosToSinCos(IntrinsicInst *II, IRBuilderBase &B,
   if (!Match)
     return nullptr;
 
-  // Insert sincos right after the argument definition.
+  // Insert where the pair actually executes, so the fused call cannot be
+  // hoisted above a branch that guards one of them.
   IRBuilderBase::InsertPointGuard Guard(B);
-  if (auto *ArgInst = dyn_cast<Instruction>(Arg)) {
-    std::optional<BasicBlock::iterator> InsertPt =
-        ArgInst->getInsertionPointAfterDef();
-    if (!InsertPt)
-      return nullptr;
-    B.SetInsertPoint(*InsertPt);
-  } else {
-    BasicBlock &EntryBB = II->getFunction()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
-  }
+  B.SetInsertPoint(Match->comesBefore(II) ? Match : II);
 
   Function *SinCosFunc = Intrinsic::getOrInsertDeclaration(
       II->getModule(), Intrinsic::sincos, Arg->getType());
@@ -2043,7 +2091,7 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       return replaceInstUsesWith(CI, V);
   }
 
-  if (Value *FreedOp = getFreedOperand(&CI, &TLI))
+  if (Value *FreedOp = getFreedOperand(&CI))
     return visitFree(CI, FreedOp);
 
   // If the caller function (i.e. us, the function that contains this CallInst)
@@ -3310,10 +3358,13 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       return BinaryOperator::CreateFAddFMF(V, Src2, II->getFastMathFlags());
 
     // fma x, y, 0 -> fmul x, y
-    // This is always valid for -0.0, but requires nsz for +0.0 as
-    // -0.0 + 0.0 = 0.0, which would not be the same as the fmul on its own.
-    if (match(Src2, m_NegZeroFP()) ||
-        (match(Src2, m_PosZeroFP()) && II->getFastMathFlags().noSignedZeros()))
+    // This is always valid for -0.0. For +0.0 it needs nsz or a product that
+    // cannot be -0.0 (-0.0 + 0.0 = 0.0).
+    if (match(Src2, m_NegZeroFP()))
+      return BinaryOperator::CreateFMulFMF(Src0, Src1, II);
+    if (match(Src2, m_PosZeroFP()) &&
+        (II->getFastMathFlags().noSignedZeros() ||
+         productCannotBeNegZero(II, Src0, Src1, SQ.getWithInstruction(II))))
       return BinaryOperator::CreateFMulFMF(Src0, Src1, II);
 
     // fma x, -1.0, y -> fsub y, x
@@ -3514,8 +3565,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
 
       APFloat Scaled = scalbn(APFloat::getOne(FPTy), static_cast<int>(ConstExp),
                               APFloat::rmNearestTiesToEven);
-      if (!Scaled.isZero() && !Scaled.isInfinity()) {
-        // Skip overflow and underflow cases.
+      if (!Scaled.isZero() && !Scaled.isInfinity() &&
+          (!Scaled.isDenormal() || inputDenormalIsIEEE(F, Src->getType()))) {
+        // Skip overflow and underflow cases, and subnormal scale factors that
+        // may be flushed to zero.
         Constant *FPConst = ConstantFP::get(Src->getType(), Scaled);
         return BinaryOperator::CreateFMulFMF(Src, FPConst, II);
       }
@@ -4165,11 +4218,11 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
     // call void @llvm.assume(i1 %A)
     // into
     // call void @llvm.assume(i1 true) [ "nonnull"(i32* %PTR) ]
-    if (match(
-            IIOperand,
-            m_CombineOr(m_SpecificICmp(ICmpInst::ICMP_NE, m_Value(A), m_Zero()),
-                        m_Not(m_SpecificICmp(ICmpInst::ICMP_EQ, m_Value(A),
-                                             m_Zero())))) &&
+    if (match(IIOperand,
+              m_CombineOr(
+                  m_SpecificICmp(ICmpInst::ICMP_NE, m_Value(A), m_NullPtr()),
+                  m_Not(m_SpecificICmp(ICmpInst::ICMP_EQ, m_Value(A),
+                                       m_NullPtr())))) &&
         A->getType()->isPointerTy()) {
       Builder.CreateNonnullAssumption(A);
       return eraseInstFromFunction(*II);
@@ -4225,7 +4278,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
       Value *CurrCond = II->getArgOperand(0);
 
       // Remove a guard that it is immediately preceded by an identical guard.
-      // Otherwise canonicalize guard(a); guard(b) -> guard(a & b).
+      // Otherwise canonicalize guard(a); guard(b) -> guard(a && b). This has
+      // to be a logical and: if a is false, b may be poison.
       if (CurrCond != NextCond) {
         Instruction *MoveI = II->getNextNode();
         while (MoveI != NextInst) {
@@ -4233,7 +4287,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
           MoveI = MoveI->getNextNode();
           Temp->moveBefore(II->getIterator());
         }
-        replaceOperand(*II, 0, Builder.CreateAnd(CurrCond, NextCond));
+        Value *AndCond = Builder.CreateLogicalAnd(CurrCond, NextCond);
+        if (SelectInst *SI = dyn_cast<SelectInst>(AndCond))
+          setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+        replaceOperand(*II, 0, AndCond);
       }
       eraseInstFromFunction(*NextInst);
       return II;
@@ -5180,7 +5237,7 @@ bool InstCombinerImpl::annotateAnyAllocSite(CallBase &Call,
   }
 
   // Add alignment attribute if alignment is a power of two constant.
-  Value *Alignment = getAllocAlignment(&Call, TLI);
+  Value *Alignment = getAllocAlignment(&Call);
   if (!Alignment)
     return Changed;
 
@@ -5331,14 +5388,19 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     }
   }
 
-  // Try to optimize the call if possible, we require DataLayout for most of
-  // this.  None of these calls are seen as possibly dead so go ahead and
-  // delete the instruction now.
   if (CallInst *CI = dyn_cast<CallInst>(&Call)) {
-    Instruction *I = tryOptimizeCall(CI);
-    // If we changed something return the result, etc. Otherwise let
-    // the fallthrough check.
-    if (I) return eraseInstFromFunction(*I);
+    // Try to optimize the call via LibcallSimplifier. These calls are not seen
+    // as possibly dead, so erase them.
+    if (Instruction *I = tryOptimizeCall(CI))
+      return eraseInstFromFunction(*I);
+
+    // Try to fold a call that is side-effect free into a phi operand.
+    // Intrinsics with select/phi are already handled in visitCallInst.
+    if (!isa<IntrinsicInst>(CI))
+      for (auto *Phi : make_isa_range<PHINode>(CI->args()))
+        if (!CI->mayHaveSideEffects())
+          if (Instruction *R = foldOpIntoPhi(*CI, Phi))
+            return R;
   }
 
   if (!Call.use_empty() && !Call.isMustTailCall())
@@ -5384,7 +5446,7 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
     return NewCall;
   }
 
-  if (isRemovableAlloc(&Call, &TLI))
+  if (isRemovableAlloc(&Call))
     return visitAllocSite(Call);
 
   // Handle intrinsics which can be used in both call and invoke context.
@@ -5486,9 +5548,21 @@ Instruction *InstCombinerImpl::visitCallBase(CallBase &Call) {
   return Changed ? &Call : nullptr;
 }
 
-/// If the callee is a constexpr cast of a function, attempt to move the cast to
-/// the arguments of the call/invoke.
-/// CallBrInst is not supported.
+/// If the function type does not match between the call-site and the callee,
+/// try to adjust the call-site signature to match.
+///
+/// In practice, we care about this in two contexts. In K&R style C:
+///  * K&R style function declarations like "void foo();" leave the function
+///    arguments unspecified. On some targets, this will be lowered to a
+///    variadic call "call void (...) @foo()", while the corresponding
+///    definition will be non-variadic.
+///
+/// In Fortran when implicit interfaces are used:
+///  * Trailing extra arguments at the call-site, e.g. when passing a Fortran
+///    CHARACTER to a function taking an INTEGER(1) argument.
+///  * Missing arguments at the call-site, when emulating variadic functions
+///    in F77, prior to OPTIONAL support.
+///  * A call-site with void return calling a function with a non-void return.
 bool InstCombinerImpl::transformConstExprCastCall(CallBase &Call) {
   auto *Callee =
       dyn_cast<Function>(Call.getCalledOperand()->stripPointerCasts());
@@ -5649,8 +5723,10 @@ bool InstCombinerImpl::transformConstExprCastCall(CallBase &Call) {
     // type. Note that we made sure all incompatible ones are safe to drop.
     AttributeMask IncompatibleAttrs = AttributeFuncs::typeIncompatible(
         ParamTy, CallerPAL.getParamAttrs(i), AttributeFuncs::ASK_SAFE_TO_DROP);
-    ArgAttrs.push_back(
-        CallerPAL.getParamAttrs(i).removeAttributes(Ctx, IncompatibleAttrs));
+    AttributeSet ParamAttrs =
+        CallerPAL.getParamAttrs(i).removeAttributes(Ctx, IncompatibleAttrs);
+    ArgAttrs.push_back(AttributeFuncs::dropRetOnlyCaptureComponents(
+        Ctx, ParamAttrs, NewRetTy));
   }
 
   // If the function takes more arguments than the call was taking, add them

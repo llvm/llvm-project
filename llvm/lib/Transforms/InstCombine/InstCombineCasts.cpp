@@ -228,7 +228,9 @@ Instruction *InstCombinerImpl::commonCastTransforms(CastInst &CI) {
   Type *Ty = CI.getType();
 
   if (Value *Res =
-          simplifyCastInst(CI.getOpcode(), Src, Ty, SQ.getWithInstruction(&CI)))
+          simplifyCastInst(CI.getOpcode(), Src, Ty,
+                           isa<PossiblyNonNegInst>(CI) && CI.hasNonNeg(),
+                           SQ.getWithInstruction(&CI)))
     return replaceInstUsesWith(CI, Res);
 
   // Try to eliminate a cast of a cast.
@@ -334,9 +336,17 @@ private:
   [[nodiscard]] static bool canAlwaysEvaluateInType(Value *V, Type *Ty);
 
   /// Check if we traversed all the users of the multi-use values we've seen.
-  [[nodiscard]] bool allPendingVisited() const {
-    return llvm::all_of(Pending,
-                        [this](Value *V) { return Visited.contains(V); });
+  [[nodiscard]] bool allUsesVisited() const {
+    return llvm::all_of(MultiUseValues, [this](const Value *V) {
+      return llvm::all_of(V->uses(), [this](const Use &U) {
+        // For most instructions, evaluating them in a different type will
+        // change the type of all operands. This is not the case for select
+        // conditions. Make sure we don't retain an extra use via the select
+        // condition.
+        return Visited.contains(U.getUser()) &&
+               !(isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0);
+      });
+    });
   }
 
   /// A generic wrapper for canEvaluate* recursions to inject visitation
@@ -429,23 +439,10 @@ private:
     // to create a copy of the original %C to be used in foo(%C). Such
     // duplication might be not profitable.
     //
-    // For this reason, we collect all users of the mult-user values and mark
-    // them as "pending" and defer this decision to the very end. When we are
-    // done and and ready to have a positive verdict, we should double-check all
-    // of the pending users and ensure that we visited them. allPendingVisited
-    // predicate checks exactly that.
-    if (!I->hasOneUse()) {
-      for (Use &U : I->uses()) {
-        // For most instructions, evaluating them in a different type will
-        // change the type of all operands. This is not the case for select
-        // conditions. Make sure we don't retain an extra use via the select
-        // condition.
-        if (isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0)
-          return false;
-
-        Pending.push_back(U.getUser());
-      }
-    }
+    // Record multi-use values here. allUsesVisited() checks their uses only
+    // if the entire expression can be evaluated in Ty.
+    if (!I->hasOneUse())
+      MultiUseValues.push_back(I);
 
     SaveAndRestore RestoreDepth(Depth, Depth + 1);
     const bool Result = Pred(V, Ty);
@@ -482,7 +479,7 @@ private:
   SmallDenseMap<Value *, bool, 8> Visited;
 
   /// A list of pending values to check in the end.
-  SmallVector<Value *, 8> Pending;
+  SmallVector<Value *, 8> MultiUseValues;
 };
 
 } // anonymous namespace
@@ -532,7 +529,7 @@ bool TypeEvaluationHelper::canEvaluateTruncated(Value *V, Type *Ty,
   return TYH.canEvaluateTruncatedImpl(V, Ty, IC, CtxI) &&
          // We need to check whether we visited all users of multi-user values,
          // and we have to do it at the very end, outside of the recursion.
-         TYH.allPendingVisited();
+         TYH.allUsesVisited();
 }
 
 bool TypeEvaluationHelper::canEvaluateTruncatedImpl(Value *V, Type *Ty,
@@ -624,7 +621,7 @@ bool TypeEvaluationHelper::canEvaluateTruncatedPred(Value *V, Type *Ty,
         llvm::computeKnownBits(I->getOperand(1), IC.getDataLayout());
     unsigned ShiftedBits = OrigBitWidth - BitWidth;
     if (AmtKnownBits.getMaxValue().ult(BitWidth) &&
-        ShiftedBits < IC.ComputeNumSignBits(I->getOperand(0), CtxI))
+        ShiftedBits < IC.computeNumSignBits(I->getOperand(0), CtxI))
       return canEvaluateTruncatedImpl(I->getOperand(0), Ty, IC, CtxI) &&
              canEvaluateTruncatedImpl(I->getOperand(1), Ty, IC, CtxI);
     break;
@@ -776,15 +773,21 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   Value *VecOp;
   ConstantInt *Cst;
-  const APInt *ShiftAmount = nullptr;
+  uint64_t ShiftAmount = 0;
   if (!match(Src, m_OneUse(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)))) &&
       !match(Src,
              m_OneUse(m_LShr(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)),
-                             m_APInt(ShiftAmount)))))
+                             m_ShiftAmt(ShiftAmount)))))
     return nullptr;
 
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
   auto VecElts = VecOpTy->getElementCount();
+
+  // Do not create bitcasts for vectors with a non-power-of-2 element size,
+  // like <4 x i56> to <56 x i4>. Such bitcasts may not be legalizable by the
+  // backend.
+  if (!isPowerOf2_64(SrcBits))
+    return nullptr;
 
   uint64_t BitCastNumElts = VecElts.getKnownMinValue() * TruncRatio;
   // Computed in 64-bit above to avoid a 32-bit overflow. Bail out if the
@@ -803,12 +806,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   // Adjust index by the whole number of truncated elements.
   if (ShiftAmount) {
-    // Check shift amount is in range and shifts a whole number of truncated
-    // elements.
-    if (ShiftAmount->uge(SrcBits) || ShiftAmount->urem(DstBits) != 0)
+    // Check that the shift is by a whole number of truncated elements.
+    if (ShiftAmount % DstBits != 0)
       return nullptr;
 
-    uint64_t IdxOfs = ShiftAmount->udiv(DstBits).getZExtValue();
+    uint64_t IdxOfs = ShiftAmount / DstBits;
     // IdxOfs is guaranteed to be less than TruncRatio, so we won't overflow in
     // the adjustment.
     assert(IdxOfs < TruncRatio &&
@@ -1688,7 +1690,7 @@ Instruction *InstCombinerImpl::visitZExt(ZExtInst &Zext) {
     // cast with the result. If we've evaluated as a signed expressions then
     // instead check that the high bits are the sign bit, which we know is zero.
     if (EvaluateAsSigned
-            ? (ComputeNumSignBits(Res, &Zext) > DestBitSize - SrcBitsKept)
+            ? (computeNumSignBits(Res, &Zext) > DestBitSize - SrcBitsKept)
             : MaskedValueIsZero(
                   Res,
                   APInt::getHighBitsSet(DestBitSize, DestBitSize - SrcBitsKept),
@@ -1899,7 +1901,7 @@ Instruction *InstCombinerImpl::transformSExtICmp(ICmpInst *Cmp,
 bool TypeEvaluationHelper::canEvaluateSExtd(Value *V, Type *Ty,
                                             unsigned MaxTypeEvalDepth) {
   TypeEvaluationHelper TYH(MaxTypeEvalDepth);
-  return TYH.canEvaluateSExtdImpl(V, Ty) && TYH.allPendingVisited();
+  return TYH.canEvaluateSExtdImpl(V, Ty) && TYH.allUsesVisited();
 }
 
 bool TypeEvaluationHelper::canEvaluateSExtdImpl(Value *V, Type *Ty) {
@@ -1981,7 +1983,7 @@ Instruction *InstCombinerImpl::visitSExt(SExtInst &Sext) {
     unsigned XBitSize = X->getType()->getScalarSizeInBits();
     unsigned TruncatedBits = XBitSize - SrcBitSize;
     bool HasNSW = cast<TruncInst>(Src)->hasNoSignedWrap();
-    if (HasNSW || (ComputeNumSignBits(X, &Sext) > TruncatedBits)) {
+    if (HasNSW || (computeNumSignBits(X, &Sext) > TruncatedBits)) {
       auto *Res = CastInst::CreateIntegerCast(X, DestTy, /* isSigned */ true);
       if (auto *ResTrunc = dyn_cast<TruncInst>(Res); ResTrunc && HasNSW)
         ResTrunc->setHasNoSignedWrap(true);
@@ -1999,7 +2001,7 @@ Instruction *InstCombinerImpl::visitSExt(SExtInst &Sext) {
         match(X, m_LShr(m_Value(Y), m_APIntAllowPoison(C))) &&
         C->ule(TruncatedBits) &&
         (*C == TruncatedBits ||
-         ComputeNumSignBits(Y, &Sext) + C->getZExtValue() > TruncatedBits)) {
+         computeNumSignBits(Y, &Sext) + C->getZExtValue() > TruncatedBits)) {
       Value *Ashr = Builder.CreateAShr(Y, C->getZExtValue());
       return CastInst::CreateIntegerCast(Ashr, DestTy, /* isSigned */ true);
     }
@@ -2033,7 +2035,7 @@ Instruction *InstCombinerImpl::visitSExt(SExtInst &Sext) {
 
     // If the high bits are already filled with sign bit, just replace this
     // cast with the result.
-    if (ComputeNumSignBits(Res, &Sext) > DestBitSize - SrcBitSize)
+    if (computeNumSignBits(Res, &Sext) > DestBitSize - SrcBitSize)
       return replaceInstUsesWith(Sext, Res);
 
     // We need to emit a shl + ashr to do the sign extend.
@@ -2283,7 +2285,7 @@ bool InstCombiner::canBeCastedExactlyIntToFP(Value *V, Type *FPTy,
   // For sitofp, the sign maps to the FP sign bit, so only magnitude bits
   // (BitWidth - NumSignBits) consume mantissa.
   if (IsSigned) {
-    SigBits = (int)SrcTy->getScalarSizeInBits() - ComputeNumSignBits(V, CtxI);
+    SigBits = (int)SrcTy->getScalarSizeInBits() - computeNumSignBits(V, CtxI);
     if (SigBits <= DestNumSigBits)
       return true;
   }
@@ -3171,15 +3173,22 @@ static Instruction *foldBitCastBitwiseLogic(BitCastInst &BitCast,
     // bitcast(logic(bitcast(X), bitcast(Y))) -> bitcast'(logic(bitcast'(X), Y))
     if (match(BO->getOperand(0), m_OneUse(m_BitCast(m_Value(X)))) &&
         match(BO->getOperand(1), m_OneUse(m_BitCast(m_Value(Y))))) {
+      // Each lane of the new logic op must fit in a lane of the old logic op
+      // or of the result. Otherwise poison in one lane spreads to others.
+      auto FitsInLanes = [&](Type *Ty) {
+        unsigned Bits = Ty->getScalarSizeInBits();
+        return BO->getType()->getScalarSizeInBits() % Bits == 0 ||
+               DestTy->getScalarSizeInBits() % Bits == 0;
+      };
       if (X->getType()->isFPOrFPVectorTy() &&
-          Y->getType()->isIntOrIntVectorTy()) {
+          Y->getType()->isIntOrIntVectorTy() && FitsInLanes(Y->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(0), Y->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, Y);
         return CastInst::CreateBitOrPointerCast(NewBO, DestTy);
       }
       if (X->getType()->isIntOrIntVectorTy() &&
-          Y->getType()->isFPOrFPVectorTy()) {
+          Y->getType()->isFPOrFPVectorTy() && FitsInLanes(X->getType())) {
         Value *CastedOp =
             Builder.CreateBitCast(BO->getOperand(1), X->getType());
         Value *NewBO = Builder.CreateBinOp(BO->getOpcode(), CastedOp, X);

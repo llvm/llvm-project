@@ -385,8 +385,6 @@ bool M68kInstrInfo::ExpandMOVI(MachineInstrBuilder &MIB, MVT MVTSize) const {
 
   if (Imm == 0) {
     buildClearRegister(Reg, MBB, MIB, DL);
-    MachineInstr &NewMI = *std::prev((MachineBasicBlock::iterator)MIB);
-    LLVM_DEBUG(dbgs() << NewMI << "\n");
     MIB->removeFromParent();
 
     // Sign extension doesn't matter if we only use the bottom 8 bits.
@@ -1004,52 +1002,4 @@ M68kInstrInfo::getSerializableDirectMachineOperandTargetFlags() const {
       {MO_TLSIE, "m68k-tlsie"},
       {MO_TLSLE, "m68k-tlsle"}};
   return ArrayRef(TargetFlags);
-}
-
-#undef DEBUG_TYPE
-#define DEBUG_TYPE "m68k-create-global-base-reg"
-
-#define PASS_NAME "M68k PIC Global Base Reg Initialization"
-
-namespace {
-/// This initializes the PIC global base register
-struct M68kGlobalBaseReg : public MachineFunctionPass {
-  static char ID;
-  M68kGlobalBaseReg() : MachineFunctionPass(ID) {}
-
-  bool runOnMachineFunction(MachineFunction &MF) override {
-    const M68kSubtarget &STI = MF.getSubtarget<M68kSubtarget>();
-    M68kMachineFunctionInfo *MxFI = MF.getInfo<M68kMachineFunctionInfo>();
-
-    unsigned GlobalBaseReg = MxFI->getGlobalBaseReg();
-
-    // If we didn't need a GlobalBaseReg, don't insert code.
-    if (GlobalBaseReg == 0)
-      return false;
-
-    // Insert the set of GlobalBaseReg into the first MBB of the function
-    MachineBasicBlock &FirstMBB = MF.front();
-    MachineBasicBlock::iterator MBBI = FirstMBB.begin();
-    DebugLoc DL = FirstMBB.findDebugLoc(MBBI);
-    const M68kInstrInfo *TII = STI.getInstrInfo();
-
-    // Generate lea (__GLOBAL_OFFSET_TABLE_,%PC), %A5
-    BuildMI(FirstMBB, MBBI, DL, TII->get(M68k::LEA32q), GlobalBaseReg)
-        .addExternalSymbol("_GLOBAL_OFFSET_TABLE_", M68kII::MO_GOTPCREL);
-
-    return true;
-  }
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    AU.setPreservesCFG();
-    MachineFunctionPass::getAnalysisUsage(AU);
-  }
-};
-char M68kGlobalBaseReg::ID = 0;
-} // namespace
-
-INITIALIZE_PASS(M68kGlobalBaseReg, DEBUG_TYPE, PASS_NAME, false, false)
-
-FunctionPass *llvm::createM68kGlobalBaseRegPass() {
-  return new M68kGlobalBaseReg();
 }

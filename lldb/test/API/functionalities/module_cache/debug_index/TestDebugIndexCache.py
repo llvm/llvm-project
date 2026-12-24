@@ -47,9 +47,10 @@ class DebugIndexCacheTestcase(TestBase):
 
     def enable_lldb_index_cache(self):
         self.runCmd(
-            'settings set symbols.lldb-index-cache-path "%s"' % (self.cache_dir)
+            'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)
         )
-        self.runCmd("settings set symbols.enable-lldb-index-cache true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
+        self.runCmd("settings set symbols.lldb-index-cache.type.dwarf-index true")
 
     @no_debug_info_test
     def test_with_caching_enabled(self):
@@ -160,9 +161,6 @@ class DebugIndexCacheTestcase(TestBase):
         Test that SBModule.GetSymtabState() reports that the symbol table was
         parsed from the object file the first time, and loaded from the index
         cache when a new module is created for the same file.
-
-        The index cache path is fixed on first use within a process, so this
-        test doesn't look for cache files in its own build directory.
         """
         self.enable_lldb_index_cache()
         src_dir = self.getSourceDir()

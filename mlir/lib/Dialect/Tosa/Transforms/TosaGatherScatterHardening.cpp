@@ -28,12 +28,8 @@
 #include <cstdint>
 #include <type_traits>
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAGATHERSCATTERHARDENINGPASS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;

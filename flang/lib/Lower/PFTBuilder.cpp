@@ -995,7 +995,9 @@ private:
     lower::pft::Evaluation *targetEvaluation{
         labelEvaluationMap->find(label)->second};
     assert(targetEvaluation && "missing branch target evaluation");
-    markBranchTarget(sourceEvaluation, *targetEvaluation);
+    markBranchTarget(
+        sourceEvaluation,
+        lower::pft::resolveBranchTarget(*targetEvaluation, sourceEvaluation));
   }
 
   /// Mark the successor of an Evaluation as a new block.
@@ -2172,6 +2174,13 @@ Fortran::lower::pft::FunctionLikeUnit::getStartingSourceLoc() const {
   return parser::CharBlock{range.begin(), 1};
 }
 
+parser::CharBlock
+Fortran::lower::pft::FunctionLikeUnit::getActiveEntrySourceLoc() const {
+  if (Evaluation *entryEval = getEntryEval())
+    return entryEval->position;
+  return getStartingSourceLoc();
+}
+
 //===----------------------------------------------------------------------===//
 // ModuleLikeUnit implementation
 //===----------------------------------------------------------------------===//
@@ -2924,10 +2933,10 @@ static bool isStructurableWithUnstructuredInternals(
       loop.evaluationList->size() < 3)
     return false;
 
-  // Only an increment loop keeps all of its control outside the body. A DO
-  // WHILE or an infinite DO lowers through a header block and a back edge, and
-  // a do concurrent has no plain bounds triple either, so in each case the
-  // loop's own control flow runs through the body a wrap would cover.
+  // Only an increment loop or a do concurrent keeps all of its control outside
+  // the body. A DO WHILE or an infinite DO lowers through a header block and a
+  // back edge, so the loop's own control flow runs through the body a wrap
+  // would cover.
   const auto *doConstruct = loop.getIf<parser::DoConstruct>();
   if (!doConstruct)
     return false;
@@ -2936,22 +2945,28 @@ static bool isStructurableWithUnstructuredInternals(
   if (!loopControl)
     return false;
 
-  const auto *bounds =
-      std::get_if<parser::LoopControl::Bounds>(&loopControl->u);
-  if (!bounds)
-    return false;
+  // A do concurrent header puts no control flow in the body: its indices are
+  // always integer, and its mask is a test inside the innermost loop. The body
+  // checks below still apply.
+  if (!std::holds_alternative<parser::LoopControl::Concurrent>(
+          loopControl->u)) {
+    const auto *bounds =
+        std::get_if<parser::LoopControl::Bounds>(&loopControl->u);
+    if (!bounds)
+      return false;
 
-  // A REAL control variable does not lower to fir.do_loop, whose induction
-  // variable must be a signless integer or index, so such a loop is lowered as
-  // unstructured whatever its body looks like.
-  const semantics::Symbol *ctrlVar = bounds->Name().thing.symbol;
-  if (!ctrlVar)
-    return false;
+    // A REAL control variable does not lower to fir.do_loop, whose induction
+    // variable must be a signless integer or index, so such a loop is lowered
+    // as unstructured whatever its body looks like.
+    const semantics::Symbol *ctrlVar = bounds->Name().thing.symbol;
+    if (!ctrlVar)
+      return false;
 
-  const semantics::DeclTypeSpec *ctrlType = ctrlVar->GetType();
-  if (!ctrlType || ctrlType->category() != semantics::DeclTypeSpec::Numeric ||
-      ctrlType->numericTypeSpec().category() != common::TypeCategory::Integer)
-    return false;
+    const semantics::DeclTypeSpec *ctrlType = ctrlVar->GetType();
+    if (!ctrlType || ctrlType->category() != semantics::DeclTypeSpec::Numeric ||
+        ctrlType->numericTypeSpec().category() != common::TypeCategory::Integer)
+      return false;
+  }
 
   const Fortran::lower::pft::Evaluation *endDoStmt =
       &loop.evaluationList->back();
@@ -3084,6 +3099,32 @@ static void detectStructuredWithUnstructuredInternals(
         }
       };
   visit(unit.evaluationList);
+}
+
+Fortran::lower::pft::Evaluation &Fortran::lower::pft::resolveBranchTarget(
+    Fortran::lower::pft::Evaluation &target,
+    const Fortran::lower::pft::Evaluation &source) {
+  namespace parser = Fortran::parser;
+  // The target must be the DO statement of the outermost DoConstruct directly
+  // attached to an OpenACC loop construct.
+  if (!target.isA<parser::NonLabelDoStmt>())
+    return target;
+  Fortran::lower::pft::Evaluation *doConstruct = target.parentConstruct;
+  if (!doConstruct || !doConstruct->isA<parser::DoConstruct>() ||
+      &doConstruct->getFirstNestedEvaluation() != &target)
+    return target;
+  Fortran::lower::pft::Evaluation *construct = doConstruct->parentConstruct;
+  if (!construct || &construct->getFirstNestedEvaluation() != doConstruct)
+    return target;
+  const auto *acc = construct->getIf<parser::OpenACCConstruct>();
+  if (!acc || !std::holds_alternative<parser::OpenACCLoopConstruct>(acc->u))
+    return target;
+  // A branch from inside the construct restarts the loop at its DO statement.
+  for (const Fortran::lower::pft::Evaluation *p = &source; p;
+       p = p->parentConstruct)
+    if (p == construct)
+      return target;
+  return *construct;
 }
 
 bool Fortran::lower::pft::isWrappableConstruct(

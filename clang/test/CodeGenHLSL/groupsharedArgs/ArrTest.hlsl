@@ -13,7 +13,7 @@ groupshared float4 SharedArr[64];
 // CHECK: [[Splat:%.*]] = insertelement <1 x float> poison, float [[A]], i64 0
 // CHECK: [[B:%.*]] = shufflevector <1 x float> [[Splat]], <1 x float> poison, <4 x i32> zeroinitializer
 // CHECK: [[C:%.*]] = load ptr addrspace(3), ptr [[ArrAddr]], align 4, !align !3
-// CHECK: [[ArrIdx:%.*]] = getelementptr inbounds [64 x <4 x float>], ptr addrspace(3) [[C]], i32 0, i32 5
+// CHECK: [[ArrIdx:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[C]], i32 80
 // CHECK: store <4 x float> [[B]], ptr addrspace(3) [[ArrIdx]], align 4
 // CHECK: ret void
 void fn(groupshared float4 Arr[64], float F) {

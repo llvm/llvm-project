@@ -4,13 +4,13 @@
 ; them in the RTC's. We use i8* as max pointer type.
 ;
 ; CHECK:   polly.split_new_and_old:
-; CHECK:   %polly.access.B = getelementptr ptr, ptr %B, i64 1024
-; CHECK:   %polly.access.A = getelementptr ptr, ptr %A, i64 0
+; CHECK:   %polly.access.B = getelementptr i8, ptr %B, i64 8192
+; CHECK:   %polly.access.A = getelementptr i8, ptr %A, i64 0
 ; CHECK:   %[[paBb:[._a-zA-Z0-9]]] = ptrtoint ptr %polly.access.B to i64
 ; CHECK:   %[[paAb:[._a-zA-Z0-9]]] = ptrtoint ptr %polly.access.A to i64
 ; CHECK:   %[[ALeB:[._a-zA-Z0-9]]] = icmp ule i64 %[[paBb]], %[[paAb]]
-; CHECK:   %polly.access.A1 = getelementptr ptr, ptr %A, i64 1024
-; CHECK:   %polly.access.B2 = getelementptr ptr, ptr %B, i64 0
+; CHECK:   %polly.access.A1 = getelementptr i8, ptr %A, i64 8192
+; CHECK:   %polly.access.B2 = getelementptr i8, ptr %B, i64 0
 ; CHECK:   %[[paA1b:[._a-zA-Z0-9]]] = ptrtoint ptr %polly.access.A1 to i64
 ; CHECK:   %[[paB2b:[._a-zA-Z0-9]]] = ptrtoint ptr %polly.access.B2 to i64
 ; CHECK:   %[[A1LeB2:[._a-zA-Z0-9]]] = icmp ule i64 %[[paA1b]], %[[paB2b]]
