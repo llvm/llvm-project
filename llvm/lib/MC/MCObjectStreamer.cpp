@@ -324,8 +324,7 @@ void MCObjectStreamer::emitWeakReference(MCSymbol *Alias,
 
 void MCObjectStreamer::changeSection(MCSection *Section, uint32_t Subsection) {
   assert(Section && "Cannot switch to a null section!");
-  getContext().clearDwarfLocSeen();
-
+  
   // Register the section and create an initial fragment for subsection 0
   // if `Subsection` is non-zero.
   bool NewSec = getAssembler().registerSection(*Section);
