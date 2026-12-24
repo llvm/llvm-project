@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 --std=c++20 -fsyntax-only -verify -Wdangling-capture %s
-// RUN: %clang_cc1 --std=c++20 -fsyntax-only -Wno-dangling -verify=cfg -Wlifetime-safety %s
+// RUN: %clang_cc1 --std=c++20 -fsyntax-only -verify -Wdangling -Wreturn-stack-address %s
+// RUN: %clang_cc1 --std=c++20 -fsyntax-only -Wno-dangling -Wno-return-stack-address -verify=cfg -Wlifetime-safety %s
 
 #include "Inputs/lifetime-analysis.h"
 
@@ -945,6 +945,192 @@ void owning_and_raw_pointer_containers() {
   use(pointers);
 }
 } // namespace emplace
+
+namespace stl_wrapper_ctors {
+struct [[gsl::Pointer]] MyView {
+  operator std::string_view() const;
+};
+
+struct [[gsl::Pointer]] Handle {};
+Handle borrow(const std::string& s [[clang::lifetimebound]]);
+
+void temp_ctors() {
+  std::optional<std::string_view> o1(std::string("tmp")); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                          // cfg-warning {{temporary object does not live long enough}} \
+                                                          // cfg-note {{destroyed here}}
+  std::optional<std::string_view> o2(std::in_place, std::string("tmp")); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                                         // cfg-warning {{temporary object does not live long enough}} \
+                                                                         // cfg-note {{destroyed here}}
+  std::optional<Handle> o3(borrow(std::string("tmp"))); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                        // cfg-warning {{temporary object does not live long enough}} \
+                                                        // cfg-note {{result of call to 'borrow' aliases the storage of temporary object because parameter 's' is marked as lifetimebound}} \
+                                                        // cfg-note {{destroyed here}}
+  std::optional<std::string_view> o4(std::optional<std::string>(std::string("tmp"))); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                                                      // cfg-warning {{temporary object does not live long enough}} \
+                                                                                      // cfg-note {{destroyed here}}
+  std::pair<int, std::string_view> p1(1, std::string("tmp")); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                              // cfg-warning {{temporary object does not live long enough}} \
+                                                              // cfg-note {{destroyed here}}
+  std::pair<int, Handle> p2(1, borrow(std::string("tmp"))); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                            // cfg-warning {{temporary object does not live long enough}} \
+                                                            // cfg-note {{result of call to 'borrow' aliases the storage of temporary object because parameter 's' is marked as lifetimebound}} \
+                                                            // cfg-note {{destroyed here}}
+  std::tuple<int, std::string_view> t1(1, std::string("tmp")); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                               // cfg-warning {{temporary object does not live long enough}} \
+                                                               // cfg-note {{destroyed here}}
+  std::tuple<int, Handle> t2(1, borrow(std::string("tmp"))); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                             // cfg-warning {{temporary object does not live long enough}} \
+                                                             // cfg-note {{result of call to 'borrow' aliases the storage of temporary object because parameter 's' is marked as lifetimebound}} \
+                                                             // cfg-note {{destroyed here}}
+  std::optional<std::pair<int, std::string_view>> op(std::in_place, 1, std::string("tmp")); // expected-warning {{object backing the pointer will be destroyed}} \
+                                                                                            // cfg-warning {{temporary object does not live long enough}} \
+                                                                                            // cfg-note {{destroyed here}}
+  use(o1, o2, o3, o4, p1, p2, t1, t2, op); // cfg-note 9 {{later used here}}
+}
+
+void local_ctors() {
+  std::optional<std::string_view> o;
+  std::pair<int, Handle> p;
+  std::tuple<int, Handle> t;
+  {
+    std::string local("hi");
+    o = std::optional<std::string_view>(local); // cfg-warning {{local variable 'local' does not live long enough}}
+    p = std::pair<int, Handle>(1, borrow(local)); // cfg-warning {{local variable 'local' does not live long enough}} \
+                                                  // cfg-note {{result of call to 'borrow' aliases the storage of local variable 'local' because parameter 's' is marked as lifetimebound}}
+    t = std::tuple<int, Handle>(1, borrow(local)); // cfg-warning {{local variable 'local' does not live long enough}} \
+                                                   // cfg-note {{result of call to 'borrow' aliases the storage of local variable 'local' because parameter 's' is marked as lifetimebound}}
+  } // cfg-note 3 {{destroyed here}}
+  use(o, p, t); // cfg-note 3 {{later used here}}
+}
+
+std::optional<std::string_view> return_local_optional() {
+  std::string local;
+  return std::optional<std::string_view>(local); // expected-warning {{address of stack memory associated with local variable 'local' returned}} \
+                                                 // cfg-warning {{stack memory associated with local variable 'local' is returned}} \
+                                                 // cfg-note {{returned here}}
+}
+
+std::pair<int, std::string_view> return_local_pair() {
+  std::string local;
+  return std::pair<int, std::string_view>(1, local); // expected-warning {{address of stack memory associated with local variable 'local' returned}} \
+                                                     // cfg-warning {{stack memory associated with local variable 'local' is returned}} \
+                                                     // cfg-note {{returned here}}
+}
+
+void nested_emplace_temp() {
+  std::vector<std::pair<int, std::string_view>> vp;
+  vp.emplace_back(1, std::string("tmp")); // expected-warning {{object whose reference is captured by 'vp' will be destroyed}} \
+                                          // cfg-warning {{temporary object does not live long enough}} \
+                                          // cfg-note {{destroyed here}}
+  std::vector<std::pair<int, Handle>> vph;
+  vph.emplace_back(1, borrow(std::string("tmp"))); // expected-warning {{object whose reference is captured by 'vph' will be destroyed}} \
+                                                   // cfg-warning {{temporary object does not live long enough}} \
+                                                   // cfg-note {{result of call to 'borrow' aliases the storage of temporary object because parameter 's' is marked as lifetimebound}} \
+                                                   // cfg-note {{destroyed here}}
+  std::vector<std::tuple<int, std::string_view>> vt;
+  vt.emplace_back(1, std::string("tmp")); // expected-warning {{object whose reference is captured by 'vt' will be destroyed}} \
+                                          // cfg-warning {{temporary object does not live long enough}} \
+                                          // cfg-note {{destroyed here}}
+  std::vector<std::optional<std::string_view>> vo;
+  vo.emplace_back(std::string("tmp")); // expected-warning {{object whose reference is captured by 'vo' will be destroyed}} \
+                                       // cfg-warning {{temporary object does not live long enough}} \
+                                       // cfg-note {{destroyed here}}
+  std::vector<std::pair<int, std::optional<std::string_view>>> vpo;
+  vpo.emplace_back(1, std::string("tmp")); // expected-warning {{object whose reference is captured by 'vpo' will be destroyed}} \
+                                           // cfg-warning {{temporary object does not live long enough}} \
+                                           // cfg-note {{destroyed here}}
+  std::map<int, std::pair<int, std::string_view>> mp;
+  int k = 1;
+  mp.try_emplace(k, 1, std::string("tmp")); // expected-warning {{object whose reference is captured by 'mp' will be destroyed}} \
+                                            // cfg-warning {{temporary object does not live long enough}} \
+                                            // cfg-note {{destroyed here}}
+  use(vp, vph, vt, vo, vpo, mp); // cfg-note 6 {{later used here}}
+}
+
+void nested_emplace_local() {
+  std::vector<std::pair<int, Handle>> vp;
+  std::vector<std::tuple<int, std::string_view>> vt;
+  {
+    std::string local;
+    vp.emplace_back(1, borrow(local)); // cfg-warning {{local variable 'local' does not live long enough}} \
+                                       // cfg-note {{result of call to 'borrow' aliases the storage of local variable 'local' because parameter 's' is marked as lifetimebound}}
+    vt.emplace_back(1, local); // cfg-warning {{local variable 'local' does not live long enough}}
+  } // cfg-note 2 {{destroyed here}}
+  use(vp, vt); // cfg-note 2 {{later used here}}
+}
+
+void safe_cases() {
+  std::string_view lit = "lit";
+  std::optional<std::string_view> o1(std::string_view{});
+  std::optional<std::string_view> o2(std::string_view("lit"));
+  std::optional<std::string_view> o3(lit);
+  std::optional<Handle> o4(Handle{});
+  std::optional<std::string_view> o5(std::optional<MyView>{});
+
+  std::pair<int, std::string_view> p1(1, std::string_view("lit"));
+  std::pair<int, std::string_view> p2(1, lit);
+  std::pair<int, std::string_view> p3(std::pair<int, MyView>{});
+  std::pair<int, std::string_view> p4(std::piecewise_construct, std::tuple<int>(1), std::tuple<std::string_view>(lit));
+
+  std::tuple<int, std::string_view> t1(1, std::string_view("lit"));
+  std::tuple<int, std::string_view> t2(1, lit);
+  std::tuple<std::string_view> t3(std::tuple<MyView>{});
+
+  // Owning stored elements copy from view arguments.
+  std::optional<std::string> os(std::string_view(std::string("tmp")));
+  std::pair<std::string, int> ps(std::string_view(std::string("tmp")), 1);
+  std::pair<std::string, std::string_view> mixed(std::string_view(std::string("copy")), lit);
+  std::tuple<std::string, int> ts(std::string_view(std::string("tmp")), 1);
+
+  std::vector<std::pair<int, std::string>> vps;
+  vps.emplace_back(1, std::string_view(std::string("tmp")));
+
+  std::vector<std::pair<int, std::string_view>> vp;
+  vp.push_back(std::pair<int, std::string_view>{});
+  vp.push_back(std::pair<int, std::string_view>(1, "lit"));
+  vp.emplace_back(std::pair<int, std::string_view>(1, "lit"));
+
+  std::vector<std::optional<std::string_view>> vo;
+  vo.emplace_back(std::string_view("lit"));
+
+  use(o1, o2, o3, o4, o5, p1, p2, p3, p4, t1, t2, t3, os, ps, mixed, ts, vps, vp, vo);
+}
+
+template <typename T>
+struct [[gsl::Owner]] OwnerWrapper {
+  T val{};
+  const T& value() const [[clang::lifetimebound]] { return val; }
+  operator const T&() const [[clang::lifetimebound]] { return val; }
+};
+
+template <typename T>
+struct [[gsl::Pointer]] ViewRange {
+  ViewRange(const std::vector<T>&);
+};
+
+void owner_of_pointer_cases() {
+  // Custom Owner<P> converting to P copies the inner pointer rather than
+  // borrowing the wrapper itself.
+  std::optional<std::string_view> o1 = OwnerWrapper<std::string_view>{};
+  std::optional<std::string_view> o2(std::optional<OwnerWrapper<std::string_view>>{}); // expected-warning {{object backing the pointer will be destroyed}}
+  std::optional<std::string_view> o3 = OwnerWrapper<std::string_view>{}.value();
+  std::pair<int, std::string_view> p1(1, OwnerWrapper<std::string_view>{});
+  std::pair<int, std::string_view> p2(std::pair<int, OwnerWrapper<std::string_view>>{});
+  std::vector<std::string_view> v1;
+  v1.emplace_back(OwnerWrapper<std::string_view>{});
+
+  // A range view over Owner<P> borrows the container's buffer (inner P != ViewRange<P>).
+  std::optional<ViewRange<std::string_view>> bad = std::vector<std::string_view>{}; // expected-warning {{object backing the pointer will be destroyed}} \
+                                                                                    // cfg-warning {{temporary object does not live long enough}} \
+                                                                                    // cfg-note {{destroyed here}}
+  use(o1, o2, o3, p1, p2, v1, bad); // cfg-note {{later used here}}
+}
+
+std::optional<std::string_view>
+return_view_param_ok(std::string_view sv [[clang::lifetimebound]]) {
+  return sv;
+}
+} // namespace stl_wrapper_ctors
 } // namespace inferred_capture_by
 
 namespace on_constructor {

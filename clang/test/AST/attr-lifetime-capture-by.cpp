@@ -20,6 +20,7 @@ namespace std {
 template<typename T> class allocator {};
 template <typename T, typename Alloc = allocator<T>>
 struct vector {
+  using value_type = T;
   typedef __gnu_cxx::basic_iterator<T> iterator;
   iterator begin();
 
@@ -33,6 +34,8 @@ struct vector {
 
 template <typename Key, typename Value>
 struct map {
+  using key_type = Key;
+  using mapped_type = Value;
   Value& operator[](Key&& p);
   Value& operator[](const Key& p);
 };

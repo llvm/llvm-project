@@ -702,23 +702,26 @@ void test() {
   });
   use(v3);
 
-  std::optional<std::string_view> o1 = std::string(); // expected-warning {{object backing the pointer}}
-  use(o1);
+  std::optional<std::string_view> o1 = std::string(); // expected-warning {{object backing the pointer}} \
+                                                      // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
+  use(o1);                                            // cfg-note {{later used here}}
 
   std::string s;
   // This is a tricky use-after-free case, what it does:
   //   1. make_optional creates a temporary "optional<string>"" object
   //   2. the temporary object owns the underlying string which is copied from s.
   //   3. the t3 object holds the view to the underlying string of the temporary object.
-  std::optional<std::string_view> o2 = std::make_optional(s); // expected-warning {{object backing the pointer}}
-  std::optional<std::string_view> o3 = std::optional<std::string>(s); // expected-warning {{object backing the pointer}}
+  std::optional<std::string_view> o2 = std::make_optional(s); // expected-warning {{object backing the pointer}} \
+                                                              // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
+  std::optional<std::string_view> o3 = std::optional<std::string>(s); // expected-warning {{object backing the pointer}} \
+                                                                      // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
   std::optional<std::string_view> o4 = std::optional<std::string_view>(s);
-  use(o2, o3, o4);
+  use(o2, o3, o4); // cfg-note 2 {{later used here}}
 
   // FIXME: should work for assignment cases
   v1 = {std::string()};
-  o1 = std::string();
-  use(o1, v1);
+  o1 = std::string(); // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
+  use(o1, v1);        // cfg-note {{later used here}}
 
   // no warning on copying pointers.
   std::vector<std::string_view> n1 = {std::string_view()};
@@ -763,7 +766,8 @@ std::optional<std::string_view> test3(int i) {
   std::string s;
   std::string_view sv;
   if (i)
-   return s; // expected-warning {{address of stack memory associated}}
+   return s; // expected-warning {{address of stack memory associated}} \
+             // cfg-warning {{stack memory associated with local variable 's' is returned}} cfg-note {{returned here}}
   return sv; // fine
   Container2<std::string_view> c1 = Container1<Foo>(); // no diagnostic as Foo is not an Owner.
   Container2<std::string_view> c2 = Container1<FooOwner>(); // expected-warning {{object backing the pointer will be destroyed}}
@@ -861,12 +865,11 @@ const int& test12(Span<int> a) {
 }
 
 void test13() {
-  // FIXME: RHS is Owner<Pointer>, we skip this case to avoid false positives.
-  std::optional<Span<int*>> abc = std::vector<int*>{};
+  std::optional<Span<int*>> abc = std::vector<int*>{}; // expected-warning {{object backing the pointer will be destroyed}}
 
-  // FIXME: Detect this using the CFG-based lifetime analysis (container of pointer).
-  std::optional<Span<int>> t = std::vector<int> {}; // expected-warning {{object backing the pointer will be destroyed}}
-  use(t);
+  std::optional<Span<int>> t = std::vector<int> {}; // expected-warning {{object backing the pointer will be destroyed}} \
+                                                    // cfg-warning {{temporary object does not live long enough}} cfg-note {{destroyed here}}
+  use(t);                                           // cfg-note {{later used here}}
 }
 
 } // namespace GH100526
