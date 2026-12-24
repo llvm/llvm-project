@@ -30,6 +30,12 @@ namespace llvm {
 class LLVM_LIBRARY_VISIBILITY DAGTypeLegalizer {
   const TargetLowering &TLI;
   SelectionDAG &DAG;
+
+  /// A dummy node (which is not added to allnodes) that adds a reference to the
+  /// root node, preventing it from being deleted, and tracks any changes of the
+  /// root.
+  HandleSDNode RootHandle;
+
 public:
   /// This pass uses the NodeId on the SDNodes to hold information about the
   /// state of the node. The enum has all the values.
@@ -159,7 +165,7 @@ private:
 
 public:
   explicit DAGTypeLegalizer(SelectionDAG &dag)
-      : TLI(dag.getTargetLoweringInfo()), DAG(dag) {}
+      : TLI(dag.getTargetLoweringInfo()), DAG(dag), RootHandle(dag.getRoot()) {}
 
   /// This is the main entry point for the type legalizer.  This does a
   /// top-down traversal of the dag, legalizing types as it goes.  Returns
@@ -561,13 +567,16 @@ private:
   void SetSoftenedFloat(SDValue Op, SDValue Result);
 
   // Convert Float Results to Integer.
-  void SoftenFloatResult(SDNode *N, unsigned ResNo, SDValue Root);
+  void SoftenFloatResult(SDNode *N, unsigned ResNo);
   SDValue SoftenFloatRes_NoLibcall(SDNode *N, EVT NVT);
-  SDValue SoftenFloatRes_Unary(SDNode *N, RTLIB::Libcall LC);
+  /// Emit a libcall for N, as a tail call if N is in tail call position.
+  std::pair<SDValue, SDValue> makeSoftFloatLibCall(
+      SDNode *N, RTLIB::LibcallImpl LCImpl, EVT NVT, ArrayRef<SDValue> Ops,
+      TargetLowering::MakeLibCallOptions CallOptions, SDValue Chain);
+  SDValue SoftenFloatRes_LibCall(SDNode *N, RTLIB::Libcall LC,
+                                 bool AllowTailCall = false);
   bool SoftenFloatRes_UnaryWithTwoFPResults(
       SDNode *N, RTLIB::Libcall LC, std::optional<unsigned> CallRetResNo = {});
-  SDValue SoftenFloatRes_Binary(SDNode *N, RTLIB::Libcall LC,
-                                SDValue TailCallRoot = SDValue());
   SDValue SoftenFloatRes_MERGE_VALUES(SDNode *N, unsigned ResNo);
   SDValue SoftenFloatRes_ARITH_FENCE(SDNode *N);
   SDValue SoftenFloatRes_BITCAST(SDNode *N);
@@ -581,8 +590,8 @@ private:
   SDValue SoftenFloatRes_FATAN(SDNode *N);
   SDValue SoftenFloatRes_FATAN2(SDNode *N);
   SDValue SoftenFloatRes_FCANONICALIZE(SDNode *N);
-  SDValue SoftenFloatRes_FMINNUM(SDNode *N, SDValue Root);
-  SDValue SoftenFloatRes_FMAXNUM(SDNode *N, SDValue Root);
+  SDValue SoftenFloatRes_FMINNUM(SDNode *N);
+  SDValue SoftenFloatRes_FMAXNUM(SDNode *N);
   SDValue SoftenFloatRes_FMINIMUMNUM(SDNode *N);
   SDValue SoftenFloatRes_FMAXIMUMNUM(SDNode *N);
   SDValue SoftenFloatRes_FMINIMUM(SDNode *N);
