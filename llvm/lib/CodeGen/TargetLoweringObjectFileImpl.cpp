@@ -2957,13 +2957,16 @@ MCSection *TargetLoweringObjectFileGOFF::getExplicitSectionGlobal(
 MCSection *TargetLoweringObjectFileGOFF::getSectionForLSDA(
     const Function &F, const MCSymbol &FnSym, const TargetMachine &TM) const {
   std::string Name = "GCC_except." + F.getName().str();
+  const bool Is64Bit = getContext().getTargetTriple().isArch64Bit();
+  const GOFF::ESDRmode Rmode =
+      Is64Bit ? GOFF::ESD_RMODE_64 : GOFF::ESD_RMODE_31;
 
   MCSectionGOFF *SD = getContext().getGOFFSection(
       SectionKind::getMetadata(), Name,
       GOFF::SDAttr{GOFF::ESD_TA_Unspecified, GOFF::ESD_BSC_Section});
   MCSectionGOFF *WSA = getContext().getGOFFSection(
-      SectionKind::getMetadata(), GOFF::CLASS_WSA,
-      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      SectionKind::getMetadata(), GOFF::getWSAClass(Is64Bit),
+      GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
       SD);
@@ -3001,6 +3004,9 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
     GOFF::ESDBindingScope SDBindingScope =
         PRBindingScope == GOFF::ESD_BSC_Section ? GOFF::ESD_BSC_Section
                                                 : GOFF::ESD_BSC_Unspecified;
+    const bool Is64Bit = getContext().getTargetTriple().isArch64Bit();
+    const GOFF::ESDRmode Rmode =
+        Is64Bit ? GOFF::ESD_RMODE_64 : GOFF::ESD_RMODE_31;
     MaybeAlign Alignment;
     if (auto *F = dyn_cast<Function>(GO))
       Alignment = F->getAlign();
@@ -3010,8 +3016,8 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
         SectionKind::getMetadata(), Name,
         GOFF::SDAttr{GOFF::ESD_TA_Unspecified, SDBindingScope});
     MCSectionGOFF *ED = getContext().getGOFFSection(
-        SectionKind::getMetadata(), GOFF::CLASS_WSA,
-        GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+        SectionKind::getMetadata(), GOFF::getWSAClass(Is64Bit),
+        GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                      GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                      GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_0, 0},
         SD);
@@ -3045,9 +3051,12 @@ TargetLoweringObjectFileGOFF::getStaticXtorSection(unsigned Priority) const {
     Name = llvm::Twine(Name).concat(".").concat(llvm::utostr(Priority)).str();
 
   MCContext &Ctx = getContext();
+  const bool Is64Bit = Ctx.getTargetTriple().isArch64Bit();
+  const GOFF::ESDRmode Rmode =
+      Is64Bit ? GOFF::ESD_RMODE_64 : GOFF::ESD_RMODE_31;
   MCSectionGOFF *SInit = Ctx.getGOFFSection(
-      SectionKind::getMetadata(), GOFF::CLASS_SINIT,
-      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      SectionKind::getMetadata(), GOFF::getSInitClass(Is64Bit),
+      GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0,
                    GOFF::ESD_ALIGN_Doubleword},

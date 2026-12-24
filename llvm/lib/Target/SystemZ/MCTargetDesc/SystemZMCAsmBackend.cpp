@@ -203,12 +203,15 @@ public:
 };
 
 class GOFFSystemZAsmBackend : public SystemZMCAsmBackend {
+  const unsigned Is64Bit : 1;
+
 public:
-  GOFFSystemZAsmBackend() : SystemZMCAsmBackend(){};
+  GOFFSystemZAsmBackend(bool Is64Bit)
+      : SystemZMCAsmBackend(), Is64Bit(Is64Bit) {};
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {
-    return createSystemZGOFFObjectWriter();
+    return createSystemZGOFFObjectWriter(Is64Bit);
   }
 };
 } // namespace
@@ -218,7 +221,7 @@ MCAsmBackend *llvm::createSystemZMCAsmBackend(const Target &T,
                                               const MCRegisterInfo &MRI,
                                               const MCTargetOptions &Options) {
   if (STI.getTargetTriple().isOSzOS()) {
-    return new GOFFSystemZAsmBackend();
+    return new GOFFSystemZAsmBackend(STI.getTargetTriple().isArch64Bit());
   }
 
   uint8_t OSABI =
