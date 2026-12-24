@@ -99,3 +99,15 @@ br24abs_misaligned:
 
 br24abs_misaligned_target:
     blr
+
+# CHECK: error: address out of range (32780 not between -32768 and 32767) at .text+0x8020068
+.Ltmp0:
+.LTOC = .Ltmp0+32768
+toc_sym_out_of_range:
+    lwz 4, .LC0-.LTOC(30)
+    lwz 5, .LC1-.LTOC(30)
+.LC0:
+    .long	g0
+    .space 0x10000
+.LC1:
+    .long	g1
