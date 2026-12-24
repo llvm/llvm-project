@@ -405,6 +405,8 @@ bool AArch64FrameLowering::homogeneousPrologEpilog(
     return false;
 
   auto *AFI = MF.getInfo<AArch64FunctionInfo>();
+  if (AFI->isCSRPairingBlockedByReservedReg())
+    return false;
   if (AFI->hasSwiftAsyncContext() || AFI->hasStreamingModeChanges())
     return false;
 
@@ -1642,7 +1644,8 @@ static bool produceCompactUnwindFrame(const AArch64FrameLowering &AFL,
          !(Subtarget.getTargetLowering()->supportSwiftError() &&
            Attrs.hasAttrSomewhere(Attribute::SwiftError)) &&
          MF.getFunction().getCallingConv() != CallingConv::SwiftTail &&
-         !AFL.requiresSaveVG(MF) && !AFI->isSVECC();
+         !AFL.requiresSaveVG(MF) && !AFI->isSVECC() &&
+         !AFI->isCSRPairingBlockedByReservedReg();
 }
 
 static bool invalidateWindowsRegisterPairing(bool SpillExtendedVolatile,
@@ -2727,6 +2730,26 @@ void AArch64FrameLowering::determineCalleeSaves(MachineFunction &MF,
   BitVector UserReservedRegs = RegInfo->getUserReservedRegs(MF);
   BitVector ReservedRegs = RegInfo->getReservedRegs(MF);
 
+  // Compact unwind requires GPR CSRs to be saved in fixed pairs. If a register
+  // that must be saved is paired with a user-reserved register, the pair
+  // cannot be saved (the reserved register must not be saved or restored), so
+  // compact unwind cannot be used for this function. This must be determined
+  // before the first call to producePairRegisters() below.
+  for (unsigned i = 0; CSRegs[i]; ++i) {
+    const MCRegister Reg = CSRegs[i];
+    // The bp reg is saved in the loop below (even if it isn't modified)
+    const bool MustSave = SavedRegs.test(Reg) || Reg == BasePointerReg;
+
+    if (!MustSave || UserReservedRegs[Reg] ||
+        !AArch64::GPR64RegClass.contains(Reg))
+      continue;
+    const MCRegister PairedReg = CSRegs[i ^ 1];
+    if (PairedReg.isValid() && UserReservedRegs[PairedReg]) {
+      AFI->setCSRPairingBlockedByReservedReg(true);
+      break;
+    }
+  }
+  const bool ProducePairs = producePairRegisters(MF);
   // Figure out which callee-saved registers to save/restore.
   for (unsigned i = 0; CSRegs[i]; ++i) {
     const MCRegister Reg = CSRegs[i];
@@ -2769,7 +2792,10 @@ void AArch64FrameLowering::determineCalleeSaves(MachineFunction &MF,
            AArch64::FPR128RegClass.contains(Reg, PairedReg));
 
     if (!RegUsed) {
-      if (AArch64::GPR64RegClass.contains(Reg) && !ReservedRegs[Reg]) {
+      bool CanSaveCandidate =
+          !(ProducePairs && PairedReg.isValid() && UserReservedRegs[PairedReg]);
+      if (AArch64::GPR64RegClass.contains(Reg) && !ReservedRegs[Reg] &&
+          CanSaveCandidate) {
         UnspilledCSGPR = Reg;
         UnspilledCSGPRPaired = PairedReg;
       }
@@ -2779,8 +2805,7 @@ void AArch64FrameLowering::determineCalleeSaves(MachineFunction &MF,
     // MachO's compact unwind format relies on all registers being stored in
     // pairs.
     // FIXME: the usual format is actually better if unwinding isn't needed.
-    if (producePairRegisters(MF) && PairedReg.isValid() &&
-        !SavedRegs.test(PairedReg)) {
+    if (ProducePairs && PairedReg.isValid() && !SavedRegs.test(PairedReg)) {
       SavedRegs.set(PairedReg);
       if (AArch64::GPR64RegClass.contains(PairedReg) &&
           !ReservedRegs[PairedReg])
