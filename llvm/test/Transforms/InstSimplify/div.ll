@@ -668,3 +668,67 @@ define i8 @sdiv_mul_nuw(i8 %x) {
   %b = sdiv i8 %a, 24
   ret i8 %b
 }
+
+define i8 @udiv_mul_add_nuw(i8 %x, i8 %y) {
+; CHECK-LABEL: @udiv_mul_add_nuw(
+; CHECK-SAME:    i8 [[X:%.*]], i8 {{%.*}})
+; CHECK-NEXT:    ret i8 [[X]]
+;
+  %mul = mul nuw i8 %x, 7
+  %offset = and i8 %y, 3
+  %sum = add nuw i8 %mul, %offset
+  %quotient = udiv i8 %sum, 7
+  ret i8 %quotient
+}
+
+define i8 @udiv_mul_add_may_wrap_mul(i8 %x) {
+; CHECK-LABEL: @udiv_mul_add_may_wrap_mul(
+; CHECK-NEXT:    [[MUL:%.*]] = mul i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw i8 [[MUL]], 3
+; CHECK-NEXT:    [[QUOTIENT:%.*]] = udiv i8 [[SUM]], 7
+; CHECK-NEXT:    ret i8 [[QUOTIENT]]
+;
+  %mul = mul i8 %x, 7
+  %sum = add nuw i8 %mul, 3
+  %quotient = udiv i8 %sum, 7
+  ret i8 %quotient
+}
+
+define i8 @udiv_mul_add_may_wrap_add(i8 %x) {
+; CHECK-LABEL: @udiv_mul_add_may_wrap_add(
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[SUM:%.*]] = add i8 [[MUL]], 5
+; CHECK-NEXT:    [[QUOTIENT:%.*]] = udiv i8 [[SUM]], 7
+; CHECK-NEXT:    ret i8 [[QUOTIENT]]
+;
+  %mul = mul nuw i8 %x, 7
+  %sum = add i8 %mul, 5
+  %quotient = udiv i8 %sum, 7
+  ret i8 %quotient
+}
+
+define i8 @udiv_mul_add_offset_equals_divisor(i8 %x) {
+; CHECK-LABEL: @udiv_mul_add_offset_equals_divisor(
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw i8 [[MUL]], 7
+; CHECK-NEXT:    [[QUOTIENT:%.*]] = udiv i8 [[SUM]], 7
+; CHECK-NEXT:    ret i8 [[QUOTIENT]]
+;
+  %mul = mul nuw i8 %x, 7
+  %sum = add nuw i8 %mul, 7
+  %quotient = udiv i8 %sum, 7
+  ret i8 %quotient
+}
+
+define i8 @sdiv_mul_add_nuw(i8 %x) {
+; CHECK-LABEL: @sdiv_mul_add_nuw(
+; CHECK-NEXT:    [[MUL:%.*]] = mul nuw i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[SUM:%.*]] = add nuw i8 [[MUL]], 3
+; CHECK-NEXT:    [[QUOTIENT:%.*]] = sdiv i8 [[SUM]], 7
+; CHECK-NEXT:    ret i8 [[QUOTIENT]]
+;
+  %mul = mul nuw i8 %x, 7
+  %sum = add nuw i8 %mul, 3
+  %quotient = sdiv i8 %sum, 7
+  ret i8 %quotient
+}

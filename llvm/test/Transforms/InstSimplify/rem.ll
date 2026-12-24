@@ -543,3 +543,27 @@ define i8 @simplfy_urem_of_mul_fail_bad_mod(i8 %x) {
   %r = urem i8 %mul, 10
   ret i8 %r
 }
+
+define i8 @urem_mul_add_nuw_commuted(i8 %x, i8 %offset, i8 %d) {
+; CHECK-LABEL: @urem_mul_add_nuw_commuted(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[OFFSET:%.*]], [[D:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOLD:%.*]], label [[EXIT:%.*]]
+; CHECK:       fold:
+; CHECK-NEXT:    ret i8 [[OFFSET]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i8 0
+;
+entry:
+  %cmp = icmp ult i8 %offset, %d
+  br i1 %cmp, label %fold, label %exit
+
+fold:
+  %mul = mul nuw i8 %d, %x
+  %sum = add nuw i8 %offset, %mul
+  %remainder = urem i8 %sum, %d
+  ret i8 %remainder
+
+exit:
+  ret i8 0
+}
