@@ -2074,8 +2074,7 @@ static Value foldExtractFromExtractStrided(ExtractOp extractOp) {
     return Value();
 
   // 0-D vectors not supported.
-  assert(!hasZeroDimVectors(extractOp) && "0-D vectors not supported");
-  if (hasZeroDimVectors(extractStridedSliceOp))
+  if (hasZeroDimVectors(extractOp) || hasZeroDimVectors(extractStridedSliceOp))
     return Value();
 
   // Return if 'extractStridedSliceOp' has non-unit strides.
@@ -2129,8 +2128,7 @@ static Value foldExtractStridedOpFromInsertChain(ExtractOp extractOp) {
     return Value();
 
   // 0-D vectors not supported.
-  assert(!hasZeroDimVectors(extractOp) && "0-D vectors not supported");
-  if (hasZeroDimVectors(insertOp))
+  if (hasZeroDimVectors(extractOp) || hasZeroDimVectors(insertOp))
     return Value();
 
   while (insertOp) {
