@@ -57,10 +57,11 @@ static RuntimeLibrary getVectorRuntimeLibrary(VectorLibrary VecLib) {
 RuntimeLibcallsInfo::RuntimeLibcallsInfo(
     const Triple &TT, ExceptionHandling ExceptionModel, unsigned WCharSize,
     FloatABI::ABIType FloatABI, std::optional<LongDoubleFormat> LDblFormat,
-    StringRef ABIName, VectorLibrary VecLib)
+    StringRef ABIName, VectorLibrary VecLib, bool NonLazyBind)
     : WCharSize(WCharSize ? WCharSize : TT.getDefaultWCharSize()),
       LongDoubleFmt(LDblFormat.value_or(TT.getDefaultLongDoubleFormat())),
-      MathErrno(TT.supportsMathErrno()), ABIName(ABIName) {
+      MathErrno(TT.supportsMathErrno()), NonLazyBind(NonLazyBind),
+      ABIName(ABIName) {
   // Only an unspecified model resolves to the triple default; None is left as
   // an explicit disable.
   if (ExceptionModel == ExceptionHandling::Default)
@@ -80,7 +81,8 @@ RuntimeLibcallsInfo::RuntimeLibcallsInfo(const Module &M, StringRef ABIName,
                                          VectorLibrary VecLib)
     : RuntimeLibcallsInfo(M.getTargetTriple(), M.getExceptionModel(),
                           M.getWCharSize(), M.getFloatABI(),
-                          M.getLongDoubleFormat(), ABIName, VecLib) {}
+                          M.getLongDoubleFormat(), ABIName, VecLib,
+                          M.getRtLibUseGOT()) {}
 
 RTLIB::Libcall RuntimeLibcallsInfo::selectLongDoubleLibcall(
     RTLIB::Libcall F80, RTLIB::Libcall F128, RTLIB::Libcall PPCF128) const {
@@ -539,10 +541,13 @@ RuntimeLibcallsInfo::getDefaultFunctionTy(
     ArgAttrSet = ArgAttrSet.addAttributes(Ctx, StaticAttrs);
   }
 
-  return {FunctionType::get(RetTy, ArgTys, IsVarArg),
-          AttributeList::get(
-              Ctx, getLibcallImplFnAttributes(Ctx, LibcallImpl, MathErrno),
-              RetAttrs, ArgAttrs)};
+  AttributeList Attrs = AttributeList::get(
+      Ctx, getLibcallImplFnAttributes(Ctx, LibcallImpl, MathErrno), RetAttrs,
+      ArgAttrs);
+  if (NonLazyBind)
+    Attrs = Attrs.addFnAttribute(Ctx, Attribute::NonLazyBind);
+
+  return {FunctionType::get(RetTy, ArgTys, IsVarArg), Attrs};
 }
 
 Type *

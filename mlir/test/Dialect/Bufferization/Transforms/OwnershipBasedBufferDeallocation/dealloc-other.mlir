@@ -5,8 +5,10 @@
 // no memref operands.
 
 // CHECK-LABEL: func private @no_interface_no_operands(
-//  CHECK-NEXT:   %[[m:.*]] = bufferization.to_buffer
-//  CHECK-NEXT:   %[[clone:.*]] = bufferization.clone %[[m]]
+//       CHECK:   %[[m:.*]] = bufferization.to_buffer
+//   CHECK-NOT:   bufferization.dealloc
+//       CHECK:   %[[clone:.*]] = memref.alloc(
+//  CHECK-NEXT:   memref.copy %[[m]], %[[clone]]
 //  CHECK-NEXT:   return %[[clone]]
 func.func private @no_interface_no_operands(%t : tensor<?x?x?xf16>) -> memref<?x?x?xf16> {
   %0 = bufferization.to_buffer %t : tensor<?x?x?xf16> to memref<?x?x?xf16>

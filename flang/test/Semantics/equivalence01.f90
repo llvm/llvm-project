@@ -253,3 +253,21 @@ subroutine s19
   equivalence (e20, j)
   entry e20
 end
+
+subroutine s20
+  character(len=8) :: a, b
+  ! Two EQUIVALENCE statements that share b(2:2) form one set, where 'a' is
+  ! not the base and appears at two offsets.
+  !CHECK: error: 'a(1_8:1_8)' and 'a(2_8:2_8)' cannot have the same first storage unit
+  equivalence (a(1:1), b(2:2))
+  equivalence (a(2:2), b(2:2))
+end
+
+subroutine s21
+  integer :: a(4), b(4), c(8)
+  ! The statements share no object, but the first one makes a(3) the same
+  ! storage as b(3), so 'b' is at two offsets from the base 'c'.
+  !CHECK: error: 'b(3_8)' and 'b(2_8)' cannot have the same first storage unit
+  equivalence (a(1), b(1))
+  equivalence (a(3), b(2), c(5))
+end

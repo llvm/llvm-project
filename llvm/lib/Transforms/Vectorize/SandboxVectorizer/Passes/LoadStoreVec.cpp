@@ -145,6 +145,16 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Value *> Loads) {
   return VecL;
 }
 
+StoreInst *LoadStoreVec::createVectorStore(BndlRef<Value *> Stores,
+                                           Value *VecOp) {
+  Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
+  Align StAlign = VecUtils::getVecAlignment(Stores);
+  auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
+  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
+  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  return VecS;
+}
+
 bool SameSizeReinterpret::canReinterpret(Type *SrcTy, Type *DestTy,
                                          const DataLayout &DL) {
   return !isNonIntegralPtr(SrcTy, DL) && !isNonIntegralPtr(DestTy, DL);
@@ -381,12 +391,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
     VecOp = VecUtils::createPack(Operands, BB, *IMaps);
   }
 
-  // Generate vector store.
-  Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
-  Align StAlign = VecUtils::getVecAlignment(Stores);
-  auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
-  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  createVectorStore(Stores, VecOp);
 
   if (VecOp) {
     // The scalar stores are about to be erased, so only unpack the loads for
@@ -416,8 +421,32 @@ LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Value *> Loads, Region &Rgn) {
   saveIR(Rgn);
 
   auto *VecLoad = createVectorLoad(Loads);
+  if (VecLoad == nullptr) {
+    Ctx->accept();
+    return nullptr;
+  }
+
+  DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
+
+  // Try to match a simple Load->Store pattern.
+  InstrMaps IMaps;
+  SmallPtrSet<Instruction *, 4> Claimed;
+  SmallVector<Value *, 4> VectorizedStores;
+  for (const auto &UserBndl :
+       VecUtils::getNextUserBundles(Loads, IMaps, Claimed)) {
+    if (!all_of(UserBndl, [](Value *V) { return isa<StoreInst>(V); }))
+      break;
+    if (!canVectorize(UserBndl))
+      break;
+
+    createVectorStore(UserBndl, VecLoad);
+    VectorizedStores.insert(VectorizedStores.end(), UserBndl.begin(),
+                            UserBndl.end());
+    DeadInstrMorgue.collectPotentiallyDeadInstrs(BndlRef<Value *>(UserBndl));
+  }
+
   assert(VecLoad != nullptr && "Expected vector load");
-  unpackIfNeeded(VecLoad, Loads);
+  unpackIfNeeded(VecLoad, Loads, /*SkipUpsers=*/VectorizedStores);
 
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
   DeadInstrMorgue.tryEraseDeadInstrs();

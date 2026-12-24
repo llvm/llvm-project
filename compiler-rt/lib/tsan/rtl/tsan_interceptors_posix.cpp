@@ -919,8 +919,22 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
   } else {
     if (aligned_old_size > 0 && !fixed_unmap)
       UnmapShadow(thr, (uptr)old_address, aligned_old_size);
-    if (flags & MREMAP_FIXED)
+    if ((flags & MREMAP_FIXED) && aligned_new_size > 0) {
       UnmapShadow(thr, (uptr)res, aligned_new_size);
+      // The destination may be .text with read-only MapRodata shadow, which
+      // MADV_DONTNEED keeps read-only. Remap it with MADV_DONTDUMP, as
+      // InitializeShadowMemory does, so it merges with the surrounding shadow
+      // VMA.
+      uptr shadow_beg = RoundUpTo((uptr)MemToShadow((uptr)res), page_size);
+      uptr shadow_end = RoundDownTo(
+          (uptr)(MemToShadow((uptr)res + aligned_new_size - 1) + kShadowCnt),
+          page_size);
+      if (shadow_beg < shadow_end) {
+        if (!MmapFixedSuperNoReserve(shadow_beg, shadow_end - shadow_beg))
+          Die();
+        DontDumpShadow(shadow_beg, shadow_end - shadow_beg);
+      }
+    }
     MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res, aligned_new_size);
   }
   return res;
@@ -1967,6 +1981,17 @@ TSAN_INTERCEPTOR(int, pthread_once, void *o, void (*f)()) {
   }
   return 0;
 }
+
+#if SANITIZER_INTERCEPT_C11_THREADS
+TSAN_INTERCEPTOR(void, call_once, void* flag, void (*f)()) {
+  SCOPED_INTERCEPTOR_RAW(call_once, flag, f);
+  atomic_uint32_t* a = static_cast<atomic_uint32_t*>(flag);
+  if (guard_acquire(thr, pc, a)) {
+    (*f)();
+    guard_release(thr, pc, a, kGuardDone);
+  }
+}
+#endif
 
 #if SANITIZER_GLIBC
 TSAN_INTERCEPTOR(int, __fxstat, int version, int fd, void *buf) {
@@ -3438,6 +3463,9 @@ void InitializeInterceptors() {
   TSAN_INTERCEPT(pthread_barrier_wait);
 
   TSAN_INTERCEPT(pthread_once);
+#if SANITIZER_INTERCEPT_C11_THREADS
+  TSAN_INTERCEPT(call_once);
+#endif
 
   TSAN_MAYBE_INTERCEPT___FXSTAT;
   TSAN_MAYBE_INTERCEPT_FSTAT;

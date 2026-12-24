@@ -5917,25 +5917,27 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
     for (uint32_t i = 0; i < imgcount; i++) {
       // Read the struct image_entry.
       offset_t filepath_offset = m_data_nsp->GetU64(&payload_offset);
-      uuid_t uuid;
-      memcpy(&uuid, m_data_nsp->GetData(&payload_offset, sizeof(uuid_t)),
-             sizeof(uuid_t));
+      const void *uuid_bytes =
+          m_data_nsp->GetData(&payload_offset, sizeof(uuid_t));
+      if (!uuid_bytes)
+        return image_infos;
       uint64_t load_address = m_data_nsp->GetU64(&payload_offset);
       offset_t seg_addrs_offset = m_data_nsp->GetU64(&payload_offset);
       uint32_t segment_count = m_data_nsp->GetU32(&payload_offset);
       uint32_t currently_executing = m_data_nsp->GetU32(&payload_offset);
 
       MachOCorefileImageEntry image_entry;
-      image_entry.filename =
-          (const char *)m_data_nsp->GetCStr(&filepath_offset);
-      image_entry.uuid = UUID(uuid, sizeof(uuid_t));
+      if (const char *filepath = m_data_nsp->GetCStr(&filepath_offset))
+        image_entry.filename = filepath;
+      image_entry.uuid = UUID(uuid_bytes, sizeof(uuid_t));
       image_entry.load_address = load_address;
       image_entry.currently_executing = currently_executing;
 
       offset_t seg_vmaddrs_offset = seg_addrs_offset;
       for (uint32_t j = 0; j < segment_count; j++) {
         char segname[17];
-        m_data_nsp->CopyData(seg_vmaddrs_offset, 16, segname);
+        if (m_data_nsp->CopyData(seg_vmaddrs_offset, 16, segname) != 16)
+          break;
         segname[16] = '\0';
         seg_vmaddrs_offset += 16;
         uint64_t vmaddr = m_data_nsp->GetU64(&seg_vmaddrs_offset);
@@ -5959,16 +5961,18 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
     offset_t payload_offset = std::get<0>(lc_note);
     uint32_t version = m_data_nsp->GetU32(&payload_offset);
     if (version == 1) {
-      uuid_t uuid;
-      memcpy(&uuid, m_data_nsp->GetData(&payload_offset, sizeof(uuid_t)),
-             sizeof(uuid_t));
+      const void *uuid_bytes =
+          m_data_nsp->GetData(&payload_offset, sizeof(uuid_t));
+      if (!uuid_bytes)
+        continue;
       uint64_t load_address = m_data_nsp->GetU64(&payload_offset);
       uint64_t slide = m_data_nsp->GetU64(&payload_offset);
-      std::string filename = m_data_nsp->GetCStr(&payload_offset);
+      const char *name = m_data_nsp->GetCStr(&payload_offset);
+      std::string filename = name ? name : "";
 
       MachOCorefileImageEntry image_entry;
       image_entry.filename = filename;
-      image_entry.uuid = UUID(uuid, sizeof(uuid_t));
+      image_entry.uuid = UUID(uuid_bytes, sizeof(uuid_t));
       image_entry.load_address = load_address;
       image_entry.slide = slide;
       image_entry.currently_executing = true;

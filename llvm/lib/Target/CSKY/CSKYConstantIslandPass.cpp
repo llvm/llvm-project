@@ -26,6 +26,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -55,7 +56,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "CSKY-constant-islands"
+#define DEBUG_TYPE "csky-constant-islands"
 
 STATISTIC(NumCPEs, "Number of constpool entries");
 STATISTIC(NumSplit, "Number of uncond branches inserted");
@@ -79,7 +80,7 @@ using ReverseIter = MachineBasicBlock::reverse_iterator;
 ///   CPE     - A constant pool entry that has been placed somewhere, which
 ///             tracks a list of users.
 
-class CSKYConstantIslands : public MachineFunctionPass {
+class CSKYConstantIslandImpl {
   /// BasicBlockInfo - Information about the offset and size of a single
   /// basic block.
   struct BasicBlockInfo {
@@ -208,18 +209,7 @@ class CSKYConstantIslands : public MachineFunctionPass {
   unsigned createPICLabelUId() { return PICLabelUId++; }
 
 public:
-  static char ID;
-
-  CSKYConstantIslands() : MachineFunctionPass(ID) {}
-
-  StringRef getPassName() const override { return "CSKY Constant Islands"; }
-
-  bool runOnMachineFunction(MachineFunction &F) override;
-
-  MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().setNoVRegs();
-  }
-
+  bool run(MachineFunction &Mf);
   void doInitialPlacement(std::vector<MachineInstr *> &CPEMIs);
   CPEntry *findConstPoolEntry(unsigned CPI, const MachineInstr *CPEMI);
   Align getCPEAlign(const MachineInstr &CPEMI);
@@ -256,19 +246,35 @@ public:
   bool fixupConditionalBr(ImmBranch &Br);
   bool fixupUnconditionalBr(ImmBranch &Br);
 };
+
+class CSKYConstantIslandLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  CSKYConstantIslandLegacy() : MachineFunctionPass(ID) {}
+
+  StringRef getPassName() const override { return "CSKY Constant Islands"; }
+
+  bool runOnMachineFunction(MachineFunction &F) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+char CSKYConstantIslandLegacy::ID = 0;
+
 } // end anonymous namespace
 
-char CSKYConstantIslands::ID = 0;
-
-bool CSKYConstantIslands::isOffsetInRange(unsigned UserOffset,
-                                          unsigned TrialOffset,
-                                          const CPUser &U) {
+bool CSKYConstantIslandImpl::isOffsetInRange(unsigned UserOffset,
+                                             unsigned TrialOffset,
+                                             const CPUser &U) {
   return isOffsetInRange(UserOffset, TrialOffset, U.getMaxDisp(), U.NegOk);
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 /// print block size and offset information - debugging
-LLVM_DUMP_METHOD void CSKYConstantIslands::dumpBBs() {
+LLVM_DUMP_METHOD void CSKYConstantIslandImpl::dumpBBs() {
   for (unsigned J = 0, E = BBInfo.size(); J != E; ++J) {
     const BasicBlockInfo &BBI = BBInfo[J];
     dbgs() << format("%08x %bb.%u\t", BBI.Offset, J)
@@ -277,7 +283,7 @@ LLVM_DUMP_METHOD void CSKYConstantIslands::dumpBBs() {
 }
 #endif
 
-bool CSKYConstantIslands::runOnMachineFunction(MachineFunction &Mf) {
+bool CSKYConstantIslandImpl::run(MachineFunction &Mf) {
   MF = &Mf;
   MCP = Mf.getConstantPool();
   STI = &Mf.getSubtarget<CSKYSubtarget>();
@@ -301,8 +307,10 @@ bool CSKYConstantIslands::runOnMachineFunction(MachineFunction &Mf) {
   // Perform the initial placement of the constant pool entries.  To start with,
   // we put them all at the end of the function.
   std::vector<MachineInstr *> CPEMIs;
-  if (!MCP->isEmpty())
+  if (!MCP->isEmpty()) {
     doInitialPlacement(CPEMIs);
+    MadeChange = true;
+  }
 
   /// The next UID to take is the first unused one.
   initPICLabelUId(CPEMIs.size());
@@ -358,7 +366,7 @@ bool CSKYConstantIslands::runOnMachineFunction(MachineFunction &Mf) {
 
 /// doInitialPlacement - Perform the initial placement of the constant pool
 /// entries.  To start with, we put them all at the end of the function.
-void CSKYConstantIslands::doInitialPlacement(
+void CSKYConstantIslandImpl::doInitialPlacement(
     std::vector<MachineInstr *> &CPEMIs) {
   // Create the basic block to hold the CPE's.
   MachineBasicBlock *BB = MF->CreateMachineBasicBlock();
@@ -441,9 +449,9 @@ static bool bbHasFallthrough(MachineBasicBlock *MBB) {
 
 /// findConstPoolEntry - Given the constpool index and CONSTPOOL_ENTRY MI,
 /// look up the corresponding CPEntry.
-CSKYConstantIslands::CPEntry *
-CSKYConstantIslands::findConstPoolEntry(unsigned CPI,
-                                        const MachineInstr *CPEMI) {
+CSKYConstantIslandImpl::CPEntry *
+CSKYConstantIslandImpl::findConstPoolEntry(unsigned CPI,
+                                           const MachineInstr *CPEMI) {
   std::vector<CPEntry> &CPEs = CPEntries[CPI];
   // Number of entries per constpool index should be small, just do a
   // linear search.
@@ -456,7 +464,7 @@ CSKYConstantIslands::findConstPoolEntry(unsigned CPI,
 
 /// getCPEAlign - Returns the required alignment of the constant pool entry
 /// represented by CPEMI.  Alignment is measured in log2(bytes) units.
-Align CSKYConstantIslands::getCPEAlign(const MachineInstr &CPEMI) {
+Align CSKYConstantIslandImpl::getCPEAlign(const MachineInstr &CPEMI) {
   assert(CPEMI.getOpcode() == CSKY::CONSTPOOL_ENTRY);
 
   unsigned CPI = CPEMI.getOperand(1).getIndex();
@@ -467,7 +475,7 @@ Align CSKYConstantIslands::getCPEAlign(const MachineInstr &CPEMI) {
 /// initializeFunctionInfo - Do the initial scan of the function, building up
 /// information about the sizes of each block, the location of all the water,
 /// and finding all of the constant pool users.
-void CSKYConstantIslands::initializeFunctionInfo(
+void CSKYConstantIslandImpl::initializeFunctionInfo(
     const std::vector<MachineInstr *> &CPEMIs) {
   BBInfo.clear();
   BBInfo.resize(MF->getNumBlockIDs());
@@ -573,7 +581,7 @@ void CSKYConstantIslands::initializeFunctionInfo(
 
 /// computeBlockSize - Compute the size and some alignment information for MBB.
 /// This function updates BBInfo directly.
-void CSKYConstantIslands::computeBlockSize(MachineBasicBlock *MBB) {
+void CSKYConstantIslandImpl::computeBlockSize(MachineBasicBlock *MBB) {
   BasicBlockInfo &BBI = BBInfo[MBB->getNumber()];
   BBI.Size = 0;
 
@@ -584,7 +592,7 @@ void CSKYConstantIslands::computeBlockSize(MachineBasicBlock *MBB) {
 /// getOffsetOf - Return the current offset of the specified machine instruction
 /// from the start of the function.  This offset changes as stuff is moved
 /// around inside the function.
-unsigned CSKYConstantIslands::getOffsetOf(MachineInstr *MI) const {
+unsigned CSKYConstantIslandImpl::getOffsetOf(MachineInstr *MI) const {
   MachineBasicBlock *MBB = MI->getParent();
 
   // The offset is composed of two things: the sum of the sizes of all MBB's
@@ -610,7 +618,7 @@ static bool compareMbbNumbers(const MachineBasicBlock *LHS,
 /// updateForInsertedWaterBlock - When a block is newly inserted into the
 /// machine function, it upsets all of the block numbers.  Renumber the blocks
 /// and update the arrays that parallel this numbering.
-void CSKYConstantIslands::updateForInsertedWaterBlock(
+void CSKYConstantIslandImpl::updateForInsertedWaterBlock(
     MachineBasicBlock *NewBB) {
   // Renumber the MBB's to keep them consecutive.
   NewBB->getParent()->RenumberBlocks(NewBB);
@@ -625,7 +633,7 @@ void CSKYConstantIslands::updateForInsertedWaterBlock(
   WaterList.insert(IP, NewBB);
 }
 
-unsigned CSKYConstantIslands::getUserOffset(CPUser &U) const {
+unsigned CSKYConstantIslandImpl::getUserOffset(CPUser &U) const {
   unsigned UserOffset = getOffsetOf(U.MI);
 
   UserOffset &= ~3u;
@@ -637,7 +645,7 @@ unsigned CSKYConstantIslands::getUserOffset(CPUser &U) const {
 /// an unconditional branch.  Update data structures and renumber blocks to
 /// account for this change and returns the newly created block.
 MachineBasicBlock *
-CSKYConstantIslands::splitBlockBeforeInstr(MachineInstr &MI) {
+CSKYConstantIslandImpl::splitBlockBeforeInstr(MachineInstr &MI) {
   MachineBasicBlock *OrigBB = MI.getParent();
 
   // Create a new MBB for the code after the OrigBB.
@@ -705,9 +713,10 @@ CSKYConstantIslands::splitBlockBeforeInstr(MachineInstr &MI) {
 /// isOffsetInRange - Checks whether UserOffset (the location of a constant pool
 /// reference) is within MaxDisp of TrialOffset (a proposed location of a
 /// constant pool entry).
-bool CSKYConstantIslands::isOffsetInRange(unsigned UserOffset,
-                                          unsigned TrialOffset,
-                                          unsigned MaxDisp, bool NegativeOK) {
+bool CSKYConstantIslandImpl::isOffsetInRange(unsigned UserOffset,
+                                             unsigned TrialOffset,
+                                             unsigned MaxDisp,
+                                             bool NegativeOK) {
   if (UserOffset <= TrialOffset) {
     // User before the Trial.
     if (TrialOffset - UserOffset <= MaxDisp)
@@ -723,9 +732,9 @@ bool CSKYConstantIslands::isOffsetInRange(unsigned UserOffset,
 /// Water (a basic block) will be in range for the specific MI.
 ///
 /// Compute how much the function will grow by inserting a CPE after Water.
-bool CSKYConstantIslands::isWaterInRange(unsigned UserOffset,
-                                         MachineBasicBlock *Water, CPUser &U,
-                                         unsigned &Growth) {
+bool CSKYConstantIslandImpl::isWaterInRange(unsigned UserOffset,
+                                            MachineBasicBlock *Water, CPUser &U,
+                                            unsigned &Growth) {
   unsigned CPEOffset = BBInfo[Water->getNumber()].postOffset();
   unsigned NextBlockOffset;
   Align NextBlockAlignment;
@@ -763,11 +772,11 @@ bool CSKYConstantIslands::isWaterInRange(unsigned UserOffset,
 
 /// isCPEntryInRange - Returns true if the distance between specific MI and
 /// specific ConstPool entry instruction can fit in MI's displacement field.
-bool CSKYConstantIslands::isCPEntryInRange(MachineInstr *MI,
-                                           unsigned UserOffset,
-                                           MachineInstr *CPEMI,
-                                           unsigned MaxDisp, bool NegOk,
-                                           bool DoDump) {
+bool CSKYConstantIslandImpl::isCPEntryInRange(MachineInstr *MI,
+                                              unsigned UserOffset,
+                                              MachineInstr *CPEMI,
+                                              unsigned MaxDisp, bool NegOk,
+                                              bool DoDump) {
   unsigned CPEOffset = getOffsetOf(CPEMI);
 
   if (DoDump) {
@@ -802,7 +811,7 @@ static bool bbIsJumpedOver(MachineBasicBlock *MBB) {
 }
 #endif
 
-void CSKYConstantIslands::adjustBBOffsetsAfter(MachineBasicBlock *BB) {
+void CSKYConstantIslandImpl::adjustBBOffsetsAfter(MachineBasicBlock *BB) {
   unsigned BBNum = BB->getNumber();
   for (unsigned I = BBNum + 1, E = MF->getNumBlockIDs(); I < E; ++I) {
     // Get the offset and known bits at the end of the layout predecessor.
@@ -816,8 +825,8 @@ void CSKYConstantIslands::adjustBBOffsetsAfter(MachineBasicBlock *BB) {
 /// and instruction CPEMI, and decrement its refcount.  If the refcount
 /// becomes 0 remove the entry and instruction.  Returns true if we removed
 /// the entry, false if we didn't.
-bool CSKYConstantIslands::decrementCPEReferenceCount(unsigned CPI,
-                                                     MachineInstr *CPEMI) {
+bool CSKYConstantIslandImpl::decrementCPEReferenceCount(unsigned CPI,
+                                                        MachineInstr *CPEMI) {
   // Find the old entry. Eliminate it if it is no longer used.
   CPEntry *CPE = findConstPoolEntry(CPI, CPEMI);
   assert(CPE && "Unexpected!");
@@ -836,7 +845,7 @@ bool CSKYConstantIslands::decrementCPEReferenceCount(unsigned CPI,
 /// 0 = no existing entry found
 /// 1 = entry found, and there were no code insertions or deletions
 /// 2 = entry found, and there were code insertions or deletions
-int CSKYConstantIslands::findInRangeCPEntry(CPUser &U, unsigned UserOffset) {
+int CSKYConstantIslandImpl::findInRangeCPEntry(CPUser &U, unsigned UserOffset) {
   MachineInstr *UserMI = U.MI;
   MachineInstr *CPEMI = U.CPEMI;
 
@@ -909,8 +918,8 @@ static inline unsigned getUnconditionalBrDisp(int Opc) {
 /// terminates, the CPE location for a particular CPUser is only allowed to
 /// move to a lower address, so search backward from the end of the list and
 /// prefer the first water that is in range.
-bool CSKYConstantIslands::findAvailableWater(CPUser &U, unsigned UserOffset,
-                                             water_iterator &WaterIter) {
+bool CSKYConstantIslandImpl::findAvailableWater(CPUser &U, unsigned UserOffset,
+                                                water_iterator &WaterIter) {
   if (WaterList.empty())
     return false;
 
@@ -954,9 +963,9 @@ bool CSKYConstantIslands::findAvailableWater(CPUser &U, unsigned UserOffset,
 /// unconditional branch around it.  In either case NewMBB is set to a
 /// block following which the new island can be inserted (the WaterList
 /// is not adjusted).
-void CSKYConstantIslands::createNewWater(unsigned CPUserIndex,
-                                         unsigned UserOffset,
-                                         MachineBasicBlock *&NewMBB) {
+void CSKYConstantIslandImpl::createNewWater(unsigned CPUserIndex,
+                                            unsigned UserOffset,
+                                            MachineBasicBlock *&NewMBB) {
   CPUser &U = CPUsers[CPUserIndex];
   MachineInstr *UserMI = U.MI;
   MachineInstr *CPEMI = U.CPEMI;
@@ -1054,7 +1063,7 @@ void CSKYConstantIslands::createNewWater(unsigned CPUserIndex,
 /// is out-of-range.  If so, pick up the constant pool value and move it some
 /// place in-range.  Return true if we changed any addresses (thus must run
 /// another pass of branch lengthening), false otherwise.
-bool CSKYConstantIslands::handleConstantPoolUser(unsigned CPUserIndex) {
+bool CSKYConstantIslandImpl::handleConstantPoolUser(unsigned CPUserIndex) {
   CPUser &U = CPUsers[CPUserIndex];
   MachineInstr *UserMI = U.MI;
   MachineInstr *CPEMI = U.CPEMI;
@@ -1158,7 +1167,7 @@ bool CSKYConstantIslands::handleConstantPoolUser(unsigned CPUserIndex) {
 
 /// removeDeadCPEMI - Remove a dead constant pool entry instruction. Update
 /// sizes and offsets of impacted basic blocks.
-void CSKYConstantIslands::removeDeadCPEMI(MachineInstr *CPEMI) {
+void CSKYConstantIslandImpl::removeDeadCPEMI(MachineInstr *CPEMI) {
   MachineBasicBlock *CPEBB = CPEMI->getParent();
   unsigned Size = CPEMI->getOperand(2).getImm();
   CPEMI->eraseFromParent();
@@ -1184,7 +1193,7 @@ void CSKYConstantIslands::removeDeadCPEMI(MachineInstr *CPEMI) {
 
 /// removeUnusedCPEntries - Remove constant pool entries whose refcounts
 /// are zero.
-bool CSKYConstantIslands::removeUnusedCPEntries() {
+bool CSKYConstantIslandImpl::removeUnusedCPEntries() {
   unsigned MadeChange = false;
   for (unsigned I = 0, E = CPEntries.size(); I != E; ++I) {
     std::vector<CPEntry> &CPEs = CPEntries[I];
@@ -1201,9 +1210,9 @@ bool CSKYConstantIslands::removeUnusedCPEntries() {
 
 /// isBBInRange - Returns true if the distance between specific MI and
 /// specific BB can fit in MI's displacement field.
-bool CSKYConstantIslands::isBBInRange(MachineInstr *MI,
-                                      MachineBasicBlock *DestBB,
-                                      unsigned MaxDisp) {
+bool CSKYConstantIslandImpl::isBBInRange(MachineInstr *MI,
+                                         MachineBasicBlock *DestBB,
+                                         unsigned MaxDisp) {
   unsigned BrOffset = getOffsetOf(MI);
   unsigned DestOffset = BBInfo[DestBB->getNumber()].Offset;
 
@@ -1226,7 +1235,7 @@ bool CSKYConstantIslands::isBBInRange(MachineInstr *MI,
 
 /// fixupImmediateBr - Fix up an immediate branch whose destination is too far
 /// away to fit in its displacement field.
-bool CSKYConstantIslands::fixupImmediateBr(ImmBranch &Br) {
+bool CSKYConstantIslandImpl::fixupImmediateBr(ImmBranch &Br) {
   MachineInstr *MI = Br.MI;
   MachineBasicBlock *DestBB = TII->getBranchDestBlock(*MI);
 
@@ -1243,7 +1252,7 @@ bool CSKYConstantIslands::fixupImmediateBr(ImmBranch &Br) {
 /// too far away to fit in its displacement field. If the LR register has been
 /// spilled in the epilogue, then we can use BSR to implement a far jump.
 /// Otherwise, add an intermediate branch instruction to a branch.
-bool CSKYConstantIslands::fixupUnconditionalBr(ImmBranch &Br) {
+bool CSKYConstantIslandImpl::fixupUnconditionalBr(ImmBranch &Br) {
   MachineInstr *MI = Br.MI;
   MachineBasicBlock *MBB = MI->getParent();
 
@@ -1265,7 +1274,7 @@ bool CSKYConstantIslands::fixupUnconditionalBr(ImmBranch &Br) {
 /// fixupConditionalBr - Fix up a conditional branch whose destination is too
 /// far away to fit in its displacement field. It is converted to an inverse
 /// conditional branch + an unconditional branch to the destination.
-bool CSKYConstantIslands::fixupConditionalBr(ImmBranch &Br) {
+bool CSKYConstantIslandImpl::fixupConditionalBr(ImmBranch &Br) {
   MachineInstr *MI = Br.MI;
   MachineBasicBlock *DestBB = TII->getBranchDestBlock(*MI);
 
@@ -1356,10 +1365,23 @@ bool CSKYConstantIslands::fixupConditionalBr(ImmBranch &Br) {
 }
 
 /// Returns a pass that converts branches to long branches.
-FunctionPass *llvm::createCSKYConstantIslandPass() {
-  return new CSKYConstantIslands();
+FunctionPass *llvm::createCSKYConstantIslandLegacyPass() {
+  return new CSKYConstantIslandLegacy();
 }
 
-INITIALIZE_PASS(CSKYConstantIslands, DEBUG_TYPE,
+INITIALIZE_PASS(CSKYConstantIslandLegacy, DEBUG_TYPE,
                 "CSKY constant island placement and branch shortening pass",
                 false, false)
+
+bool CSKYConstantIslandLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return CSKYConstantIslandImpl().run(MF);
+}
+
+PreservedAnalyses
+CSKYConstantIslandPass::run(MachineFunction &MF,
+                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  if (!CSKYConstantIslandImpl().run(MF))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses();
+}

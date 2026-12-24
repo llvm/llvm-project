@@ -3233,7 +3233,7 @@ multiclass operation_subvector_mask_lowering<RegisterClass subRC, ValueType subV
   def : Pat<(subVT (extract_subvector (VT RC:$src), (iPTR 0))),
             (subVT (COPY_TO_REGCLASS RC:$src, subRC))>;
 
-  def : Pat<(VT (insert_subvector undef, subRC:$src, (iPTR 0))),
+  def : Pat<(VT (insert_subvector undef_or_freeze_undef, subRC:$src, (iPTR 0))),
             (VT (COPY_TO_REGCLASS subRC:$src, RC))>;
 }
 defm : operation_subvector_mask_lowering<VK1,  v1i1,  VK2,  v2i1>;
@@ -11195,9 +11195,9 @@ multiclass avx512_valign_common<string OpcodeStr, X86SchedWriteWidths sched,
   }
 }
 
-defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle,
+defm VALIGND: avx512_valign_common<"valignd", SchedWriteShuffle256,
                                    avx512vl_i32_info>, EVEX_CD8<32, CD8VF>;
-defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle,
+defm VALIGNQ: avx512_valign_common<"valignq", SchedWriteShuffle256,
                                    avx512vl_i64_info>, EVEX_CD8<64, CD8VF>,
                                    REX_W;
 
