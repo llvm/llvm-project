@@ -227,11 +227,11 @@ unsigned getAMDHSACodeObjectVersion(const Module &M) {
 }
 
 unsigned getAMDGPUABIWavesPerEU(const Module &M) {
-  if (auto *Val = mdconst::extract_or_null<ConstantInt>(
-          M.getModuleFlag("amdgpu_abi_waves_per_eu")))
-    return Val->getZExtValue();
-
-  return 0;
+  const ConstantInt *Val = mdconst::dyn_extract_or_null<ConstantInt>(
+      M.getModuleFlag("amdgpu_abi_waves_per_eu"));
+  if (!Val || !Val->getType()->isIntegerTy(32))
+    return 0;
+  return static_cast<unsigned>(Val->getZExtValue());
 }
 
 unsigned getDefaultAMDHSACodeObjectVersion() {
