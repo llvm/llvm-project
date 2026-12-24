@@ -671,7 +671,6 @@ new version
 numbers version
 numeric cctype
 numeric climits
-numeric compare
 numeric cstdint
 numeric cstring
 numeric ctime
@@ -680,7 +679,6 @@ numeric cwctype
 numeric initializer_list
 numeric limits
 numeric ratio
-numeric tuple
 numeric version
 optional compare
 optional cstdint

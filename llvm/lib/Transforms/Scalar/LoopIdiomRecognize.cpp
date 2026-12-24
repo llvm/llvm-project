@@ -196,7 +196,7 @@ private:
                                   Instruction *TheLoad,
                                   const SCEVAddRecExpr *StoreEv,
                                   const SCEVAddRecExpr *LoadEv,
-                                  const SCEV *BECount);
+                                  const SCEV *BECount, bool IsNegStride);
   bool avoidLIRForMultiBlockLoop(bool IsMemset = false,
                                  bool IsLoopMemset = false);
   bool optimizeCRCLoop(const PolynomialInfo &Info);
@@ -759,11 +759,29 @@ bool LoopIdiomRecognize::processLoopMemIntrinsic(
   return MadeChange;
 }
 
+/// Check that the stride and size match, i.e. an iteration reads from/writes to
+/// the whole region between the current and the next without any gaps.
+///
+/// Returns `nullopt` when stride and size don't match. Otherwise returns
+/// whether the stride is negative.
+static std::optional<bool>
+matchStrideToSize(const SCEV *Stride, const SCEV *Size, ScalarEvolution &SE) {
+  Type *Ty = SE.getWiderType(Stride->getType(), Size->getType());
+  Stride = SE.getNoopOrSignExtend(Stride, Ty);
+  Size = SE.getNoopOrZeroExtend(Size, Ty);
+  if (Stride == Size)
+    return false;
+  const SCEV *NegStride = SE.getNegativeSCEV(Stride);
+  if (NegStride == Size)
+    return true;
+  return std::nullopt;
+}
+
 /// processLoopMemCpy - See if this memcpy can be promoted to a large memcpy
 bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
                                            const SCEV *BECount) {
-  // We can only handle non-volatile memcpys with a constant size.
-  if (MCI->isVolatile() || !isa<ConstantInt>(MCI->getLength()))
+  // We can only handle non-volatile memcpys.
+  if (MCI->isVolatile())
     return false;
 
   // If we're not allowed to hack on memcpy, we fail. We don't mess with the
@@ -782,26 +800,27 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
   // something else, it's a random load or store we can't handle.
   const SCEV *StoreEv = SE->getSCEV(Dest);
   const SCEV *LoadEv = SE->getSCEV(Source);
-  const APInt *StoreStrideValue, *LoadStrideValue;
-  if (!match(StoreEv,
-             m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(StoreStrideValue),
-                                 m_SpecificLoop(CurLoop))) ||
-      !match(LoadEv,
-             m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(LoadStrideValue),
-                                 m_SpecificLoop(CurLoop))))
+  const SCEV *StoreStrideEv, *LoadStrideEv;
+  if (!match(StoreEv, m_scev_AffineAddRec(m_SCEV(), m_SCEV(StoreStrideEv),
+                                          m_SpecificLoop(CurLoop))) ||
+      !match(LoadEv, m_scev_AffineAddRec(m_SCEV(), m_SCEV(LoadStrideEv),
+                                         m_SpecificLoop(CurLoop))))
     return false;
 
-  // Reject memcpys that are so large that they overflow an unsigned.
-  uint64_t SizeInBytes = cast<ConstantInt>(MCI->getLength())->getZExtValue();
-  if ((SizeInBytes >> 32) != 0)
+  // The size needs to be loop-invariant.
+  const SCEV *SizeEv = SE->getSCEV(MCI->getLength());
+  if (!SE->isLoopInvariant(SizeEv, CurLoop))
     return false;
 
-  // Huge stride value - give up
-  if (StoreStrideValue->getBitWidth() > 64 ||
-      LoadStrideValue->getBitWidth() > 64)
+  // processLoopStoreOfLoopLoad extends constant sizes 64 bits.
+  const APInt *ConstSize;
+  if (match(SizeEv, m_scev_APInt(ConstSize)) && ConstSize->getActiveBits() > 64)
     return false;
 
-  if (SizeInBytes != *StoreStrideValue && SizeInBytes != -*StoreStrideValue) {
+  // Each iteration should update a stride-sized memory.
+  std::optional<bool> IsNegStride =
+      matchStrideToSize(StoreStrideEv, SizeEv, *SE);
+  if (!IsNegStride) {
     ORE.emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "SizeStrideUnequal", MCI)
              << ore::NV("Inst", "memcpy") << " in "
@@ -811,17 +830,13 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
     });
     return false;
   }
-
-  int64_t StoreStrideInt = StoreStrideValue->getSExtValue();
-  int64_t LoadStrideInt = LoadStrideValue->getSExtValue();
-  // Check if the load stride matches the store stride.
-  if (StoreStrideInt != LoadStrideInt)
+  if (matchStrideToSize(LoadStrideEv, SizeEv, *SE) != IsNegStride)
     return false;
 
   return processLoopStoreOfLoopLoad(
-      Dest, Source, SE->getConstant(Dest->getType(), SizeInBytes),
-      MCI->getDestAlign(), MCI->getSourceAlign(), MCI, MCI,
-      cast<SCEVAddRecExpr>(StoreEv), cast<SCEVAddRecExpr>(LoadEv), BECount);
+      Dest, Source, SizeEv, MCI->getDestAlign(), MCI->getSourceAlign(), MCI,
+      MCI, cast<SCEVAddRecExpr>(StoreEv), cast<SCEVAddRecExpr>(LoadEv), BECount,
+      *IsNegStride);
 }
 
 /// processLoopMemSet - See if this memset can be promoted to a large memset.
@@ -1284,9 +1299,10 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(StoreInst *SI,
   const SCEVAddRecExpr *LoadEv = cast<SCEVAddRecExpr>(SE->getSCEV(LoadPtr));
 
   const SCEV *StoreSizeSCEV = SE->getConstant(StorePtr->getType(), StoreSize);
+  bool IsNegStride = StoreSize == -getStoreStride(StoreEv);
   return processLoopStoreOfLoopLoad(StorePtr, LoadPtr, StoreSizeSCEV,
                                     SI->getAlign(), LI->getAlign(), SI, LI,
-                                    StoreEv, LoadEv, BECount);
+                                    StoreEv, LoadEv, BECount, IsNegStride);
 }
 
 namespace {
@@ -1343,7 +1359,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
     Value *DestPtr, Value *SourcePtr, const SCEV *StoreSizeSCEV,
     MaybeAlign StoreAlign, MaybeAlign LoadAlign, Instruction *TheStore,
     Instruction *TheLoad, const SCEVAddRecExpr *StoreEv,
-    const SCEVAddRecExpr *LoadEv, const SCEV *BECount) {
+    const SCEVAddRecExpr *LoadEv, const SCEV *BECount, bool IsNegStride) {
   // We currently don't convert inline intrinsics into larger ones, to avoid
   // code size increase. `processLoopMemCpy` checks that the intrinsic is not
   // inline before calling this function.
@@ -1365,14 +1381,14 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   unsigned StrAS = DestPtr->getType()->getPointerAddressSpace();
   Type *IntIdxTy = Builder.getIntNTy(DL->getIndexSizeInBits(StrAS));
 
-  APInt Stride = getStoreStride(StoreEv);
+  // The size is constant except when the store is a memcpy with a
+  // loop-invariant non-constant length. The size is only used on paths that
+  // require a constant size (atomics, load/store memmove, the range attribute).
   const SCEVConstant *ConstStoreSize = dyn_cast<SCEVConstant>(StoreSizeSCEV);
-
-  // TODO: Deal with non-constant size; Currently expect constant store size
-  assert(ConstStoreSize && "store size is expected to be a constant");
-
-  int64_t StoreSize = ConstStoreSize->getValue()->getZExtValue();
-  bool IsNegStride = StoreSize == -Stride;
+  assert((ConstStoreSize || isa<MemCpyInst>(TheStore)) &&
+         "only memcpy can have a non-constant size");
+  int64_t StoreSize =
+      ConstStoreSize ? ConstStoreSize->getValue()->getZExtValue() : 0;
 
   // Handle negative strided loops.
   if (IsNegStride)
@@ -1462,6 +1478,8 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   bool UseMemMove = IsMemCpy ? Verifier.IsSameObject : LoopAccessStore;
 
   if (IsAtomic) {
+    assert(ConstStoreSize && "atomic store size is expected to be a constant");
+
     // For now don't support unordered atomic memmove.
     if (UseMemMove)
       return Changed;
@@ -1523,7 +1541,8 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
         StoreBasePtr, *StoreAlign, LoadBasePtr, *LoadAlign, NumBytes, StoreSize,
         AATags);
   }
-  addRangeAttrFromTripCount(NewCall, StoreSize, CurLoop, SE);
+  if (ConstStoreSize)
+    addRangeAttrFromTripCount(NewCall, StoreSize, CurLoop, SE);
   NewCall->setDebugLoc(TheStore->getDebugLoc());
 
   if (MSSAU) {
@@ -3321,15 +3340,15 @@ static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
                                                 DominatorTree *DT) {
   using namespace PatternMatch;
 
-  auto *Pos = dyn_cast<ConstantInt>(BitPos);
+  uint64_t Pos;
   unsigned Bitwidth = X->getType()->getScalarSizeInBits();
-  if (!Pos || Bitwidth == 1 || Pos->getValue().uge(Bitwidth))
+  if (Bitwidth == 1 || !match(BitPos, m_ShiftAmt(Pos)))
     return false;
 
   SimplifyQuery SQ(DL, DT, /*AC=*/nullptr, Preheader->getTerminator());
   if (!isKnownNonZero(X, SQ))
     return false;
-  if (Pos->isZero())
+  if (Pos == 0)
     return true;
 
   // The guard must rule out set bits below BitPos; those bits can never
@@ -3356,7 +3375,7 @@ static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
   if (ZeroSuccessor != Preheader)
     return false;
 
-  return Mask->countr_one() >= Pos->getZExtValue();
+  return Mask->countr_one() >= Pos;
 }
 
 /// Look for the following loop:

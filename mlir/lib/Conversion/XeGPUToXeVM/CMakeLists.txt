@@ -23,6 +23,7 @@ add_mlir_conversion_library(MLIRXeGPUToXeVM
   MLIRSCFDialect
   MLIRXeGPUDialect
   MLIRXeGPUUtils
+  MLIRXeGPUuArch
   MLIRPass
   MLIRTransforms
   MLIRSCFTransforms

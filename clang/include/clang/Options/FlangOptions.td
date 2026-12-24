@@ -37,7 +37,6 @@ defm aggressive_function_elimination : BooleanFFlag<"aggressive-function-elimina
 defm align_commons : BooleanFFlag<"align-commons">, Group<gfortran_Group>;
 defm all_intrinsics : BooleanFFlag<"all-intrinsics">, Group<gfortran_Group>;
 def fautomatic : Flag<["-"], "fautomatic">; // -fno-automatic is significant
-defm backtrace : BooleanFFlag<"backtrace">, Group<gfortran_Group>;
 defm bounds_check : BooleanFFlag<"bounds-check">, Group<gfortran_Group>;
 defm check_array_temporaries : BooleanFFlag<"check-array-temporaries">, Group<gfortran_Group>;
 defm cray_pointer : BooleanFFlag<"cray-pointer">, Group<gfortran_Group>;
@@ -146,6 +145,11 @@ def ffixed_line_length_EQ : Joined<["-"], "ffixed-line-length=">, Group<f_Group>
   DocBrief<[{Set column after which characters are ignored in typical fixed-form lines in the source
 file}]>;
 def ffixed_line_length_VALUE : Joined<["-"], "ffixed-line-length-">, Group<f_Group>, Alias<ffixed_line_length_EQ>;
+def fbacktrace : Flag<["-"], "fbacktrace">, Group<f_Group>,
+  HelpText<"Print a stack trace on a fatal runtime error or fatal signal (default)">,
+  DocBrief<[{A trace is printed for SIGILL, SIGABRT, SIGFPE, and SIGSEGV, and for SIGQUIT, SIGBUS, SIGSYS, SIGTRAP, SIGXCPU, and SIGXFSZ where the system provides them. SIGINT and SIGTERM are not included.}]>;
+def fno_backtrace : Flag<["-"], "fno-backtrace">, Group<f_Group>,
+  HelpText<"Do not print a stack trace on a fatal runtime error or fatal signal">;
 def fconvert_EQ : Joined<["-"], "fconvert=">, Group<f_Group>,
   HelpText<"Set endian conversion of data for unformatted files">;
 def fdefault_double_8 : Flag<["-"],"fdefault-double-8">, Group<f_Group>,
@@ -518,6 +522,7 @@ def fpreprocess_include_lines : Flag<["-"], "fpreprocess-include-lines">, Group<
   HelpText<"Treat INCLUDE lines like #include directives in -E mode">;
 defm analyzed_objects_for_unparse : OptOutFC1FFlag<"analyzed-objects-for-unparse", "", "Do not use the analyzed objects when unparsing">;
 def foffload_device : Flag<["-"], "foffload-device">, Group<f_Group>, Flags<[HelpHidden]>;
+def fno_runtime_type_info : Flag<["-"], "fno-runtime-type-info">, Group<f_Group>, Flags<[HelpHidden]>;
 
 def emit_fir : Flag<["-"], "emit-fir">, Group<Action_Group>,
   HelpText<"Build the parse tree, then lower it to FIR">;

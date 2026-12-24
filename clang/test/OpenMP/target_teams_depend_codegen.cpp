@@ -97,13 +97,15 @@ int foo(int n) {
   // CHECK:       [[BOOL:%.+]] = icmp ne i32 %{{.+}}, 0
   // CHECK:       br i1 [[BOOL]], label %[[THEN:.+]], label %[[ELSE:.+]]
   // CHECK:       [[THEN]]:
-  // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP:%.+]], i32 0, i32 0
-  // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P:%.+]], i32 0, i32 0
+  // CHECK-DAG:   [[BPADDR0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{i32|i64}} 0
+  // CHECK-DAG:   [[PADDR0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{i32|i64}} 0
   // CHECK-DAG:   store ptr [[BP0:%[^,]+]], ptr [[BPADDR0]]
   // CHECK-DAG:   store ptr [[BP0]], ptr [[PADDR0]]
 
-  // CHECK-DAG:   [[BPADDR1:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP]], i32 0, i32 1
-  // CHECK-DAG:   [[PADDR1:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 1
+  // CHECK-64-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i64 8
+  // CHECK-32-DAG: [[BPADDR1:%.+]] = getelementptr inbounds i8, ptr [[BP]], i32 4
+  // CHECK-64-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i64 8
+  // CHECK-32-DAG: [[PADDR1:%.+]] = getelementptr inbounds i8, ptr [[P]], i32 4
   // CHECK-DAG:   store i[[SZ]] [[BP1:%[^,]+]], ptr [[BPADDR1]]
   // CHECK-DAG:   store i[[SZ]] [[BP1]], ptr [[PADDR1]]
   // CHECK-64:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12

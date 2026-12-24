@@ -1289,14 +1289,12 @@ define amdgpu_kernel void @add_i32_varying_nouse() {
 ; GFX1164_DPP-NEXT:    v_readlane_b32 s2, v1, 63
 ; GFX1164_DPP-NEXT:    s_waitcnt_depctr depctr_sa_sdst(0)
 ; GFX1164_DPP-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1164_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX1164_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1164_DPP-NEXT:    v_mbcnt_hi_u32_b32 v0, exec_hi, v0
-; GFX1164_DPP-NEXT:    s_mov_b32 s0, s2
-; GFX1164_DPP-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX1164_DPP-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1164_DPP-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1164_DPP-NEXT:  ; %bb.1:
-; GFX1164_DPP-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1164_DPP-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1164_DPP-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX1164_DPP-NEXT:    ds_add_u32 v4, v0
 ; GFX1164_DPP-NEXT:    s_waitcnt lgkmcnt(0)
@@ -1323,13 +1321,11 @@ define amdgpu_kernel void @add_i32_varying_nouse() {
 ; GFX1132_DPP-NEXT:    v_readlane_b32 s1, v1, 31
 ; GFX1132_DPP-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1132_DPP-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1132_DPP-NEXT:    s_mov_b32 s0, s1
-; GFX1132_DPP-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1132_DPP-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1132_DPP-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132_DPP-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1132_DPP-NEXT:  ; %bb.1:
-; GFX1132_DPP-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v3, 0
+; GFX1132_DPP-NEXT:    v_dual_mov_b32 v0, s1 :: v_dual_mov_b32 v3, 0
 ; GFX1132_DPP-NEXT:    ds_add_u32 v3, v0
 ; GFX1132_DPP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132_DPP-NEXT:    buffer_gl0_inv
@@ -1366,14 +1362,12 @@ define amdgpu_kernel void @add_i32_varying_nouse() {
 ; GFX1364-NEXT:    s_or_saveexec_b64 s[0:1], -1
 ; GFX1364-NEXT:    v_readlane_b32 s2, v1, 63
 ; GFX1364-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1364-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX1364-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1364-NEXT:    v_mbcnt_hi_u32_b32 v0, exec_hi, v0
-; GFX1364-NEXT:    s_mov_b32 s0, s2
-; GFX1364-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX1364-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1364-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1364-NEXT:  ; %bb.1:
-; GFX1364-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1364-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1364-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX1364-NEXT:    ds_add_u32 v4, v0
 ; GFX1364-NEXT:    s_wait_dscnt 0x0
@@ -1400,13 +1394,11 @@ define amdgpu_kernel void @add_i32_varying_nouse() {
 ; GFX1332-NEXT:    v_readlane_b32 s1, v1, 31
 ; GFX1332-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1332-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1332-NEXT:    s_mov_b32 s0, s1
-; GFX1332-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1332-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1332-NEXT:    s_cbranch_execz .LBB3_2
 ; GFX1332-NEXT:  ; %bb.1:
-; GFX1332-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v3, 0
+; GFX1332-NEXT:    v_dual_mov_b32 v0, s1 :: v_dual_mov_b32 v3, 0
 ; GFX1332-NEXT:    ds_add_u32 v3, v0
 ; GFX1332-NEXT:    s_wait_dscnt 0x0
 ; GFX1332-NEXT:    global_inv scope:SCOPE_SE
@@ -3261,16 +3253,14 @@ define amdgpu_kernel void @add_i64_varying_nouse() {
 ; GFX1164_DPP-NEXT:    v_readlane_b32 s3, v2, 63
 ; GFX1164_DPP-NEXT:    s_waitcnt_depctr depctr_sa_sdst(0)
 ; GFX1164_DPP-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1164_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_3) | instid1(VALU_DEP_2)
+; GFX1164_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
 ; GFX1164_DPP-NEXT:    v_mbcnt_hi_u32_b32 v6, exec_hi, v0
 ; GFX1164_DPP-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1164_DPP-NEXT:    s_mov_b64 s[0:1], s[2:3]
-; GFX1164_DPP-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX1164_DPP-NEXT:    v_cmpx_eq_u32_e32 0, v6
 ; GFX1164_DPP-NEXT:    s_cbranch_execz .LBB7_2
 ; GFX1164_DPP-NEXT:  ; %bb.1:
-; GFX1164_DPP-NEXT:    v_mov_b32_e32 v7, s1
-; GFX1164_DPP-NEXT:    v_mov_b32_e32 v6, s0
+; GFX1164_DPP-NEXT:    v_mov_b32_e32 v7, s3
+; GFX1164_DPP-NEXT:    v_mov_b32_e32 v6, s2
 ; GFX1164_DPP-NEXT:    ds_add_u64 v0, v[6:7]
 ; GFX1164_DPP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1164_DPP-NEXT:    buffer_gl0_inv
@@ -3324,10 +3314,9 @@ define amdgpu_kernel void @add_i64_varying_nouse() {
 ; GFX1132_DPP-NEXT:    v_readlane_b32 s0, v1, 31
 ; GFX1132_DPP-NEXT:    v_readlane_b32 s1, v2, 31
 ; GFX1132_DPP-NEXT:    s_mov_b32 exec_lo, s2
-; GFX1132_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX1132_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
 ; GFX1132_DPP-NEXT:    v_mbcnt_lo_u32_b32 v5, exec_lo, 0
 ; GFX1132_DPP-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1132_DPP-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1132_DPP-NEXT:    v_cmpx_eq_u32_e32 0, v5
 ; GFX1132_DPP-NEXT:    s_cbranch_execz .LBB7_2
 ; GFX1132_DPP-NEXT:  ; %bb.1:
@@ -3408,14 +3397,12 @@ define amdgpu_kernel void @add_i64_varying_nouse() {
 ; GFX1364-NEXT:    s_mov_b64 exec, s[0:1]
 ; GFX1364-NEXT:    v_mbcnt_hi_u32_b32 v6, exec_hi, v0
 ; GFX1364-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1364-NEXT:    s_mov_b64 s[0:1], s[2:3]
-; GFX1364-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX1364-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1364-NEXT:    v_cmpx_eq_u32_e32 0, v6
 ; GFX1364-NEXT:    s_cbranch_execz .LBB7_2
 ; GFX1364-NEXT:  ; %bb.1:
-; GFX1364-NEXT:    v_mov_b32_e32 v7, s1
-; GFX1364-NEXT:    v_mov_b32_e32 v6, s0
+; GFX1364-NEXT:    v_mov_b32_e32 v7, s3
+; GFX1364-NEXT:    v_mov_b32_e32 v6, s2
 ; GFX1364-NEXT:    ds_add_u64 v0, v[6:7]
 ; GFX1364-NEXT:    s_wait_dscnt 0x0
 ; GFX1364-NEXT:    global_inv scope:SCOPE_SE
@@ -3469,10 +3456,9 @@ define amdgpu_kernel void @add_i64_varying_nouse() {
 ; GFX1332-NEXT:    v_readlane_b32 s0, v1, 31
 ; GFX1332-NEXT:    v_readlane_b32 s1, v2, 31
 ; GFX1332-NEXT:    s_mov_b32 exec_lo, s2
-; GFX1332-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
+; GFX1332-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
 ; GFX1332-NEXT:    v_mbcnt_lo_u32_b32 v5, exec_lo, 0
 ; GFX1332-NEXT:    v_mov_b32_e32 v0, 0
-; GFX1332-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1332-NEXT:    v_cmpx_eq_u32_e32 0, v5
 ; GFX1332-NEXT:    s_cbranch_execz .LBB7_2
 ; GFX1332-NEXT:  ; %bb.1:
@@ -4772,14 +4758,12 @@ define amdgpu_kernel void @sub_i32_varying_nouse() {
 ; GFX1164_DPP-NEXT:    v_readlane_b32 s2, v1, 63
 ; GFX1164_DPP-NEXT:    s_waitcnt_depctr depctr_sa_sdst(0)
 ; GFX1164_DPP-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1164_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX1164_DPP-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1164_DPP-NEXT:    v_mbcnt_hi_u32_b32 v0, exec_hi, v0
-; GFX1164_DPP-NEXT:    s_mov_b32 s0, s2
-; GFX1164_DPP-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX1164_DPP-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1164_DPP-NEXT:    s_cbranch_execz .LBB11_2
 ; GFX1164_DPP-NEXT:  ; %bb.1:
-; GFX1164_DPP-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1164_DPP-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1164_DPP-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX1164_DPP-NEXT:    ds_sub_u32 v4, v0
 ; GFX1164_DPP-NEXT:    s_waitcnt lgkmcnt(0)
@@ -4806,13 +4790,11 @@ define amdgpu_kernel void @sub_i32_varying_nouse() {
 ; GFX1132_DPP-NEXT:    v_readlane_b32 s1, v1, 31
 ; GFX1132_DPP-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1132_DPP-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1132_DPP-NEXT:    s_mov_b32 s0, s1
-; GFX1132_DPP-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1132_DPP-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1132_DPP-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1132_DPP-NEXT:    s_cbranch_execz .LBB11_2
 ; GFX1132_DPP-NEXT:  ; %bb.1:
-; GFX1132_DPP-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v3, 0
+; GFX1132_DPP-NEXT:    v_dual_mov_b32 v0, s1 :: v_dual_mov_b32 v3, 0
 ; GFX1132_DPP-NEXT:    ds_sub_u32 v3, v0
 ; GFX1132_DPP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX1132_DPP-NEXT:    buffer_gl0_inv
@@ -4849,14 +4831,12 @@ define amdgpu_kernel void @sub_i32_varying_nouse() {
 ; GFX1364-NEXT:    s_or_saveexec_b64 s[0:1], -1
 ; GFX1364-NEXT:    v_readlane_b32 s2, v1, 63
 ; GFX1364-NEXT:    s_mov_b64 exec, s[0:1]
-; GFX1364-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX1364-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1364-NEXT:    v_mbcnt_hi_u32_b32 v0, exec_hi, v0
-; GFX1364-NEXT:    s_mov_b32 s0, s2
-; GFX1364-NEXT:    s_mov_b64 s[2:3], exec
 ; GFX1364-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1364-NEXT:    s_cbranch_execz .LBB11_2
 ; GFX1364-NEXT:  ; %bb.1:
-; GFX1364-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1364-NEXT:    v_mov_b32_e32 v0, s2
 ; GFX1364-NEXT:    v_mov_b32_e32 v4, 0
 ; GFX1364-NEXT:    ds_sub_u32 v4, v0
 ; GFX1364-NEXT:    s_wait_dscnt 0x0
@@ -4883,13 +4863,11 @@ define amdgpu_kernel void @sub_i32_varying_nouse() {
 ; GFX1332-NEXT:    v_readlane_b32 s1, v1, 31
 ; GFX1332-NEXT:    s_mov_b32 exec_lo, s0
 ; GFX1332-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1332-NEXT:    s_mov_b32 s0, s1
-; GFX1332-NEXT:    s_mov_b32 s1, exec_lo
 ; GFX1332-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX1332-NEXT:    v_cmpx_eq_u32_e32 0, v0
 ; GFX1332-NEXT:    s_cbranch_execz .LBB11_2
 ; GFX1332-NEXT:  ; %bb.1:
-; GFX1332-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v3, 0
+; GFX1332-NEXT:    v_dual_mov_b32 v0, s1 :: v_dual_mov_b32 v3, 0
 ; GFX1332-NEXT:    ds_sub_u32 v3, v0
 ; GFX1332-NEXT:    s_wait_dscnt 0x0
 ; GFX1332-NEXT:    global_inv scope:SCOPE_SE

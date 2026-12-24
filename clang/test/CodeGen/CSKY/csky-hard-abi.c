@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -triple csky -target-feature +fpuv2_sf -target-feature +fpuv2_df -target-feature +hard-float-abi -target-feature +hard-float -emit-llvm %s -o - | FileCheck %s
+// RUN: %clang_cc1 -triple csky -target-feature +fpuv2_sf -target-feature +fpuv2_df -mfloat-abi hard -target-feature +hard-float -emit-llvm %s -o - | FileCheck %s
 
 #include <stdint.h>
 

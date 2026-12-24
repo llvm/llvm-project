@@ -724,8 +724,7 @@ bool Sema::MergeCXXFunctionDecl(FunctionDecl *New, FunctionDecl *Old,
         << static_cast<int>(Old->getConstexprKind());
     Diag(Old->getLocation(), diag::note_previous_declaration);
     Invalid = true;
-  } else if (!Old->getMostRecentDecl()->isInlined() && New->isInlined() &&
-             Old->isDefined(Def) &&
+  } else if (New->isInlined() && Old->isDefined(Def) && !Def->isInlined() &&
              // If a friend function is inlined but does not have 'inline'
              // specifier, it is a definition. Do not report attribute conflict
              // in this case, redefinition will be diagnosed later.
@@ -1094,6 +1093,7 @@ static bool checkSimpleDecomposition(
     E = GetInit(Loc, E.get(), I++);
     if (E.isInvalid())
       return true;
+    E = S.MaybeCreateExprWithCleanups(E.get());
     B->setBinding(ElemType, E.get());
   }
 
@@ -1675,6 +1675,7 @@ static bool checkMemberDecomposition(Sema &S, ArrayRef<BindingDecl*> Bindings,
     Qualifiers Q = DecompType.getQualifiers();
     if (FD->isMutable())
       Q.removeConst();
+    E = S.MaybeCreateExprWithCleanups(E.get());
     B->setBinding(S.BuildQualifiedType(FD->getType(), Loc, Q), E.get());
   }
 
@@ -2656,7 +2657,7 @@ bool Sema::CheckImmediateEscalatingFunctionDefinition(
     return true;
   FD->setBodyContainsImmediateEscalatingExpressions(
       FSI->FoundImmediateEscalatingExpression);
-  if (FSI->FoundImmediateEscalatingExpression) {
+  if (FD->isImmediateFunction()) {
     auto it = UndefinedButUsed.find(FD->getCanonicalDecl());
     if (it != UndefinedButUsed.end()) {
       Diag(it->second, diag::err_immediate_function_used_before_definition)
@@ -12203,6 +12204,10 @@ void Sema::CheckConversionDeclarator(Declarator &D, QualType &R,
   if (D.isInvalidType())
     R = Context.getFunctionType(ConvType, {}, Proto->getExtProtoInfo());
 
+  if (!D.isInvalidType() && getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+    Diag(D.getIdentifierLoc(), diag::ext_hlsl_user_defined_conversion);
+
   // C++0x explicit conversion operators.
   if (DS.hasExplicitSpecifier())
     DiagCompat(DS.getExplicitSpecLoc(),
@@ -17619,6 +17624,11 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
                << FnDecl;
     }
   } else {
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x &&
+        !inTemplateInstantiation())
+      Diag(FnDecl->getLocation(), diag::ext_hlsl_non_member_operator);
+
     bool ClassOrEnumParam = false;
     for (auto *Param : FnDecl->parameters()) {
       QualType ParamType = Param->getType().getNonReferenceType();
@@ -18703,10 +18713,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                      !Str.empty();
         Msg << Str;
       }
-      Expr *InnerCond = nullptr;
-      std::string InnerCondDescription;
-      std::tie(InnerCond, InnerCondDescription) =
-        findFailedBooleanCondition(Converted.get());
+      Expr *InnerCond = findFailedBooleanCondition(Converted.get());
       if (const auto *ConceptIDExpr =
               dyn_cast_or_null<ConceptSpecializationExpr>(InnerCond)) {
         const ASTConstraintSatisfaction &Satisfaction =
@@ -18722,7 +18729,7 @@ Decl *Sema::BuildStaticAssertDeclaration(SourceLocation StaticAssertLoc,
                  !isa<IntegerLiteral>(InnerCond)) {
         Diag(InnerCond->getBeginLoc(),
              diag::err_static_assert_requirement_failed)
-            << InnerCondDescription << !HasMessage << Msg.str()
+            << InnerCond << !HasMessage << Msg.str()
             << InnerCond->getSourceRange();
         DiagnoseStaticAssertDetails(InnerCond);
       } else {
@@ -20047,7 +20054,7 @@ void Sema::LoadExternalVTableUses() {
 }
 
 void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                          bool DefinitionRequired) {
+                          bool DefinitionRequired, bool ForOpenMPOffload) {
   // Ignore any vtable uses in unevaluated operands or for classes that do
   // not have a vtable.
   if (!Class->isDynamicClass() || Class->isDependentContext() ||
@@ -20056,7 +20063,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
   // Do not mark as used if compiling for the device outside of the target
   // region.
   if (TUKind != TU_Prefix && LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice &&
-      !OpenMP().isInOpenMPDeclareTargetContext() &&
+      !ForOpenMPOffload && !OpenMP().isInOpenMPDeclareTargetContext() &&
       !OpenMP().isInOpenMPTargetExecutionDirective()) {
     if (!DefinitionRequired)
       MarkVirtualMembersReferenced(Loc, Class);
@@ -20085,7 +20092,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
     // destructor definition as in the Itanium ABI.
     if (Context.getTargetInfo().getCXXABI().isMicrosoft()) {
       CXXDestructorDecl *DD = Class->getDestructor();
-      if (DD && DD->isVirtual() && !DD->isDeleted()) {
+      if (DD && DD->isVirtual() && !DD->isDeleted() && !DD->isPureVirtual()) {
         if (Class->hasUserDeclaredDestructor() && !DD->isDefined()) {
           // If this is an out-of-line declaration, marking it referenced will
           // not do anything. Manually call CheckDestructor to look up operator

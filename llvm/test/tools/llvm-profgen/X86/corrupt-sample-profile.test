@@ -1,0 +1,15 @@
+; RUN: rm -rf %t
+; RUN: split-file %s %t
+
+;; Corrupt sample profile after a valid function entry must fail and not produce
+;; an output file.
+; RUN: not llvm-profgen --format=text --llvm-sample-profile=%t/corrupt.prof --binary=%S/Inputs/inline-cs-noprobe.perfbin --output=%t/out.prof 2>&1 | FileCheck %s
+; RUN: not test -e %t/out.prof
+
+; CHECK:      error: {{.*}}corrupt.prof:3: Expected 'mangled_name:NUM:NUM', found malformed line
+; CHECK-NEXT: llvm-profgen: error: {{.*}}corrupt.prof: Malformed sample profile data
+
+;--- corrupt.prof
+main:10:0
+ 1: 5
+malformed line

@@ -112,7 +112,7 @@ void CodeGenFunction::EmitDecl(const Decl &D, bool EvaluateConditionDecl) {
   case Decl::Record:    // struct/union/class X;
   case Decl::CXXRecord: // struct/union/class X; [C++]
     if (CGDebugInfo *DI = getDebugInfo()) {
-      DI->recordDeclarationLexicalScope(D);
+      DI->recordDeclarationLexicalScope(*this, D);
       if (cast<RecordDecl>(D).getDefinition())
         DI->EmitAndRetainType(
             getContext().getCanonicalTagType(cast<RecordDecl>(&D)));
@@ -120,7 +120,7 @@ void CodeGenFunction::EmitDecl(const Decl &D, bool EvaluateConditionDecl) {
     return;
   case Decl::Enum:      // enum X;
     if (CGDebugInfo *DI = getDebugInfo()) {
-      DI->recordDeclarationLexicalScope(D);
+      DI->recordDeclarationLexicalScope(*this, D);
       if (cast<EnumDecl>(D).getDefinition())
         DI->EmitAndRetainType(
             getContext().getCanonicalTagType(cast<EnumDecl>(&D)));
@@ -180,6 +180,10 @@ void CodeGenFunction::EmitDecl(const Decl &D, bool EvaluateConditionDecl) {
     const VarDecl &VD = cast<VarDecl>(D);
     assert(VD.isLocalVarDecl() &&
            "Should not see file-scope variables inside a function!");
+    // Record the current debug info scope for (possibly deferred) static local
+    // variable emission.
+    if (CGDebugInfo *DI = getDebugInfo(); DI && VD.isStaticLocal())
+      DI->recordDeclarationLexicalScope(*this, VD);
     EmitVarDecl(VD);
     if (EvaluateConditionDecl)
       MaybeEmitDeferredVarDeclInit(&VD);
@@ -202,7 +206,7 @@ void CodeGenFunction::EmitDecl(const Decl &D, bool EvaluateConditionDecl) {
   case Decl::TypeAlias: {  // using X = int; [C++0x]
     QualType Ty = cast<TypedefNameDecl>(D).getUnderlyingType();
     if (CGDebugInfo *DI = getDebugInfo()) {
-      DI->recordDeclarationLexicalScope(D);
+      DI->recordDeclarationLexicalScope(*this, D);
       DI->EmitAndRetainType(Ty);
     }
     if (Ty->isVariablyModifiedType())

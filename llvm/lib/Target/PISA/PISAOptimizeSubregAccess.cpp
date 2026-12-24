@@ -33,36 +33,36 @@ using namespace llvm;
 
 namespace {
 
-class PISAOptimizeSubregAccess : public MachineFunctionPass {
+class PISAOptimizeSubregAccessLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  PISAOptimizeSubregAccess();
+  PISAOptimizeSubregAccessLegacy();
 
   StringRef getPassName() const override { return DEBUG_NAME; }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-  int getCombineSubreg(unsigned, unsigned, unsigned, unsigned);
 };
 } // end anonymous namespace
 
-char PISAOptimizeSubregAccess::ID = 0;
-INITIALIZE_PASS(PISAOptimizeSubregAccess, DEBUG_TYPE, DEBUG_NAME, false, false)
+char PISAOptimizeSubregAccessLegacy::ID = 0;
+INITIALIZE_PASS(PISAOptimizeSubregAccessLegacy, DEBUG_TYPE, DEBUG_NAME, false,
+                false)
 
-void PISAOptimizeSubregAccess::getAnalysisUsage(AnalysisUsage &AU) const {
+void PISAOptimizeSubregAccessLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesCFG();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-PISAOptimizeSubregAccess::PISAOptimizeSubregAccess() : MachineFunctionPass(ID) {
-  initializePISAOptimizeSubregAccessPass(*PassRegistry::getPassRegistry());
+PISAOptimizeSubregAccessLegacy::PISAOptimizeSubregAccessLegacy()
+    : MachineFunctionPass(ID) {
+  initializePISAOptimizeSubregAccessLegacyPass(
+      *PassRegistry::getPassRegistry());
 }
 
-int PISAOptimizeSubregAccess::getCombineSubreg(unsigned RegSize,
-                                               unsigned SubRegSize,
-                                               unsigned Idx0, unsigned Idx1) {
+static int getCombineSubreg(unsigned RegSize, unsigned SubRegSize,
+                            unsigned Idx0, unsigned Idx1) {
   int NewIdx = -1; // invalid
   switch (SubRegSize) {
   case 8: {
@@ -97,7 +97,7 @@ int PISAOptimizeSubregAccess::getCombineSubreg(unsigned RegSize,
   return NewIdx;
 }
 
-bool PISAOptimizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
+static bool optimizeSubregAccess(MachineFunction &MF) {
   const PISASubtarget &ST = MF.getSubtarget<PISASubtarget>();
   const PISAInstrInfo *TII = ST.getInstrInfo();
   const PISARegisterInfo *TRI = ST.getRegisterInfo();
@@ -195,8 +195,25 @@ bool PISAOptimizeSubregAccess::runOnMachineFunction(MachineFunction &MF) {
   return Changed;
 }
 
+bool PISAOptimizeSubregAccessLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  return optimizeSubregAccess(MF);
+}
+
 namespace llvm {
-FunctionPass *createPISAOptimizeSubregAccess() {
-  return new PISAOptimizeSubregAccess();
+FunctionPass *createPISAOptimizeSubregAccessLegacyPass() {
+  return new PISAOptimizeSubregAccessLegacy();
 }
 } // end namespace llvm
+
+PreservedAnalyses
+PISAOptimizeSubregAccessPass::run(MachineFunction &MF,
+                                  MachineFunctionAnalysisManager &) {
+  if (!optimizeSubregAccess(MF))
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}

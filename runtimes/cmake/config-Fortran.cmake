@@ -51,116 +51,8 @@ function (check_fortran_builtins_available)
 endfunction ()
 
 
-set(RUNTIMES_ENABLE_FORTRAN OFF)
-
-# Targets compiling Fortran sources can depend on this target to ensure toolchain
-# prerequisites (runtime library and intrinsic modules) are built before.
-add_library(fortran-compile-options INTERFACE)
-add_library(fortran-compile-depends INTERFACE)
-target_link_libraries(fortran-compile-depends INTERFACE fortran-compile-options)
-
-if (NOT CMAKE_Fortran_COMPILER)
-  # Do not enable Fortran support unless a Fortran compiler is passed, i.e.
-  # compilation of Fortran is explicitly intended.
-  # The automatically detected C/C++ and Fortran compiler may not play together.
-  # An issue encountered is that CMake adds CMAKE_EXE_LINKER_FLAGS to the linker
-  # line of C/C++ as well as Fortran programs, but the compiler drivers may not
-  # use accept the same flags. Specifically, LLVM adds -Wl,--color-diagnostics
-  # which is supported by lld, but the flag is not accepted by ld.bfd used by
-  # gfortran's driver.
-  return ()
-endif ()
-
-
-include(CheckLanguage)
-check_language(Fortran)
-if (CMAKE_Fortran_COMPILER)
-  enable_language(Fortran)
-  include(CheckFortranSourceCompiles)
-
-  if (CMAKE_Fortran_COMPILER_ID MATCHES "LLVM")
-    target_compile_options(fortran-compile-options INTERFACE
-      # Flang bug workaround: Reformatting of cooked token buffer causes
-      # identifier to be split between lines
-      "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-Xflang;SHELL:-fno-reformat>"
-    )
-  endif ()
-
-  if (CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang" AND "flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
-    # In a bootstrapping build (or any runtimes-build that includes flang-rt),
-    # the intrinsic modules are not built yet. Targets can depend on
-    # flang-rt-mod to ensure that flang-rt's modules are built first.
-    target_link_libraries(fortran-compile-depends INTERFACE flang-rt-mod flang-rt-mod.barrier)
-    set(RUNTIMES_ENABLE_FORTRAN ON)
-    message(STATUS "Fortran support enabled using just-built Flang-RT builtin modules")
-  elseif (LLVM_TREE_AVAILABLE)
-    # Bootstrapping build without flang-rt: CMAKE_Fortran_COMPILER is
-    # necessarily Flang, but must avoid compiler introspection such as
-    # check_fortran_builtins_available() below. Because flang-rt is needed for
-    # building other Fortran code, disable Fortran.
-    message(STATUS "Fortran support disabled: bootstrapping build without LLVM_ENABLE_RUNTIMES=flang-rt")
-  else ()
-    # Check whether building modules works, avoid causing the entire build to
-    # fail because of Fortran. The primary situation we want to support here
-    # is Flang, or its intrinsic modules were built separately in a
-    # non-bootstrapping build.
-    check_fortran_builtins_available()
-    if (HAVE_FORTRAN_INTRINSIC_MODS)
-      set(RUNTIMES_ENABLE_FORTRAN ON)
-      message(STATUS "Fortran support enabled using compiler's own modules")
-    else ()
-      message(STATUS "Fortran support disabled: Not passing smoke check")
-    endif ()
-  endif ()
-else ()
-  message(STATUS "Fortran support disabled: not enabled in CMake; Use CMAKE_Fortran_COMPILER_WORKS=yes if the issues is missing builtin modules")
-endif ()
-
-
-# Check whether modules files are compatible with our version of Flang.
-set(RUNTIMES_FORTRAN_MODULES_default OFF)
-if (RUNTIMES_ENABLE_FORTRAN AND CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
-  set(RUNTIMES_FORTRAN_MODULES_default ON)
-endif ()
-option(RUNTIMES_FORTRAN_MODULES "Make Fortran .mod files available to Flang; should only be enabled if compiling with a matching version of Flang" "${RUNTIMES_FORTRAN_MODULES_default}")
-
-# Determine the paths for Fortran .mod files.
-if (RUNTIMES_FORTRAN_MODULES)
-  # Flang expects its builtin modules in Clang's resource directory.
-  get_toolchain_module_subdir(toolchain_mod_subdir)
-  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${RUNTIMES_OUTPUT_RESOURCE_DIR}" "${toolchain_mod_subdir}")
-  extend_path(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "${RUNTIMES_INSTALL_RESOURCE_PATH}" "${toolchain_mod_subdir}")
-  cmake_path(NORMAL_PATH RUNTIMES_INSTALL_RESOURCE_MOD_PATH)
-
-  # No way to find out which mod files are built by a target, so install the
-  # entire output directory. flang_module_target() will copy (only) the PUBLIC
-  # .mod file into the output directory.
-  # https://stackoverflow.com/questions/52712416/cmake-fortran-module-directory-to-be-used-with-add-library
-  set(destination "${RUNTIMES_INSTALL_RESOURCE_MOD_PATH}/..")
-  cmake_path(NORMAL_PATH destination)
-  install(DIRECTORY "${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}"
-    DESTINATION "${destination}"
-  )
-
-  # The INSTALL'ed directory must exist, even if empty, or `ninja install` will
-  # fail with an error.
-  file(MAKE_DIRECTORY "${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}")
-
-  # Let all Fortran sources find the public module files
-  target_compile_options(fortran-compile-options INTERFACE
-    "$<$<COMPILE_LANGUAGE:Fortran>:-fintrinsic-modules-path=${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}>"
-  )
-else ()
-  # If Flang modules are disabled (e.g. because the compiler is not Flang), avoid the risk of Flang accidentally picking them up.
-  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-${CMAKE_Fortran_COMPILER_ID}")
-
-  # We don't know how to install modules for other compilers. Do not install them at all.
-  set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
-endif ()
-cmake_path(NORMAL_PATH RUNTIMES_OUTPUT_RESOURCE_MOD_DIR)
-
-
-# Set options to compile Fortran module files. Assumes the code above has run.
+# Set options to compile Fortran module files. Assumes the remainder of this
+# file has run. Emits an error if Fortran support is disabled.
 #
 # Usage:
 #
@@ -174,6 +66,16 @@ cmake_path(NORMAL_PATH RUNTIMES_OUTPUT_RESOURCE_MOD_DIR)
 #     Also, installs the module with the toolchain.
 # )
 function (flang_module_target tgtname)
+  if (NOT RUNTIMES_ENABLE_FORTRAN)
+    message(FATAL_ERROR
+      "Building ${tgtname} requires Fortran support, but is disabled\n"
+      " Possible reasons for this error:\n"
+      " * A Fortran compiler has not been made available using e.g. CMAKE_Fortran_COMPILER=<path>/flang\n"
+      " * An option that requires Fortran support is explicitly enabled such as LIBOMP_FORTRAN_MODULES=ON or FLANG_RT_FORTRAN_MODULES=ON\n"
+      "See previous 'Fortran support disabled: ...' message"
+    )
+  endif ()
+
   set(options PUBLIC)
   cmake_parse_arguments(ARG
     "${options}"
@@ -219,3 +121,120 @@ function (flang_module_target tgtname)
     )
   endif ()
 endfunction ()
+
+
+set(RUNTIMES_ENABLE_FORTRAN OFF)
+
+# Targets compiling Fortran sources can depend on this target to ensure toolchain
+# prerequisites (runtime library and intrinsic modules) are built before.
+add_library(fortran-compile-options INTERFACE)
+add_library(fortran-compile-depends INTERFACE)
+target_link_libraries(fortran-compile-depends INTERFACE fortran-compile-options)
+
+if (CMAKE_Fortran_COMPILER)
+  include(CheckLanguage)
+  check_language(Fortran)
+  if (CMAKE_Fortran_COMPILER)
+    enable_language(Fortran)
+    include(CheckFortranSourceCompiles)
+
+    if (CMAKE_Fortran_COMPILER_ID MATCHES "LLVM")
+      target_compile_options(fortran-compile-options INTERFACE
+        # Flang bug workaround: Reformatting of cooked token buffer causes
+        # identifier to be split between lines
+        "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-Xflang;SHELL:-fno-reformat>"
+      )
+    endif ()
+
+    if (CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang" AND "flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES)
+      # In a bootstrapping build (or any runtimes-build that includes flang-rt),
+      # the intrinsic modules are not built yet. Targets can depend on
+      # flang-rt-mod to ensure that flang-rt's modules are built first.
+      target_link_libraries(fortran-compile-depends INTERFACE flang-rt-mod flang-rt-mod.barrier)
+      set(RUNTIMES_ENABLE_FORTRAN ON)
+      message(STATUS "Fortran support enabled using just-built Flang-RT builtin modules")
+    elseif (LLVM_TREE_AVAILABLE)
+      # Bootstrapping build without flang-rt: CMAKE_Fortran_COMPILER is
+      # necessarily Flang, but must avoid compiler introspection such as
+      # check_fortran_builtins_available() below. Because flang-rt is needed for
+      # building other Fortran code, disable Fortran.
+      message(STATUS "Fortran support disabled: bootstrapping build without LLVM_ENABLE_RUNTIMES=flang-rt")
+    else ()
+      # Check whether building modules works, avoid causing the entire build to
+      # fail because of Fortran. The primary situation we want to support here
+      # is Flang, or its intrinsic modules were built separately in a
+      # non-bootstrapping build.
+      check_fortran_builtins_available()
+      if (HAVE_FORTRAN_INTRINSIC_MODS)
+        set(RUNTIMES_ENABLE_FORTRAN ON)
+        message(STATUS "Fortran support enabled using compiler's own modules")
+      else ()
+        message(STATUS "Fortran support disabled: Not passing smoke check")
+      endif ()
+    endif ()
+  else ()
+    message(STATUS "Fortran support disabled: not enabled in CMake; Use CMAKE_Fortran_COMPILER_WORKS=yes if the issue is missing builtin modules")
+  endif ()
+else ()
+  # Do not enable Fortran support unless a Fortran compiler is passed, i.e.
+  # compilation of Fortran is explicitly intended.
+  # The automatically detected C/C++ and Fortran compiler may not play together.
+  # An issue encountered is that CMake adds CMAKE_EXE_LINKER_FLAGS to the linker
+  # line of C/C++ as well as Fortran programs, but the compiler drivers may not
+  # accept the same flags. Specifically, LLVM adds -Wl,--color-diagnostics
+  # which is supported by lld, but the flag is not accepted by ld.bfd used by
+  # gfortran's driver.
+  message(STATUS "Fortran support disabled: CMAKE_Fortran_COMPILER is not set")
+endif ()
+
+
+if (NOT RUNTIMES_ENABLE_FORTRAN)
+  # Placeholder values in case they are still used
+  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-disabled")
+  set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
+
+  return ()
+endif ()
+
+
+# Check whether modules files are compatible with our version of Flang.
+set(RUNTIMES_FORTRAN_MODULES_default OFF)
+if (RUNTIMES_ENABLE_FORTRAN AND CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
+  set(RUNTIMES_FORTRAN_MODULES_default ON)
+endif ()
+option(RUNTIMES_FORTRAN_MODULES "Make Fortran .mod files available to Flang; should only be enabled if compiling with a matching version of Flang" "${RUNTIMES_FORTRAN_MODULES_default}")
+
+# Determine the paths for Fortran .mod files.
+if (RUNTIMES_FORTRAN_MODULES)
+  # Flang expects its builtin modules in Clang's resource directory.
+  get_toolchain_module_subdir(toolchain_mod_subdir)
+  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${RUNTIMES_OUTPUT_RESOURCE_DIR}" "${toolchain_mod_subdir}")
+  extend_path(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "${RUNTIMES_INSTALL_RESOURCE_PATH}" "${toolchain_mod_subdir}")
+  cmake_path(NORMAL_PATH RUNTIMES_INSTALL_RESOURCE_MOD_PATH)
+
+  # No way to find out which mod files are built by a target, so install the
+  # entire output directory. flang_module_target() will copy (only) the PUBLIC
+  # .mod file into the output directory.
+  # https://stackoverflow.com/questions/52712416/cmake-fortran-module-directory-to-be-used-with-add-library
+  set(destination "${RUNTIMES_INSTALL_RESOURCE_MOD_PATH}/..")
+  cmake_path(NORMAL_PATH destination)
+  install(DIRECTORY "${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}"
+    DESTINATION "${destination}"
+  )
+
+  # The INSTALL'ed directory must exist, even if empty, or `ninja install` will
+  # fail with an error.
+  file(MAKE_DIRECTORY "${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}")
+
+  # Let all Fortran sources find the public module files
+  target_compile_options(fortran-compile-options INTERFACE
+    "$<$<COMPILE_LANGUAGE:Fortran>:-fintrinsic-modules-path=${RUNTIMES_OUTPUT_RESOURCE_MOD_DIR}>"
+  )
+else ()
+  # If Flang modules are disabled (e.g. because the compiler is not Flang), avoid the risk of Flang accidentally picking them up.
+  extend_path(RUNTIMES_OUTPUT_RESOURCE_MOD_DIR "${CMAKE_CURRENT_BINARY_DIR}" "finclude-${CMAKE_Fortran_COMPILER_ID}")
+
+  # We don't know how to install modules for other compilers. Do not install them at all.
+  set(RUNTIMES_INSTALL_RESOURCE_MOD_PATH "")
+endif ()
+cmake_path(NORMAL_PATH RUNTIMES_OUTPUT_RESOURCE_MOD_DIR)

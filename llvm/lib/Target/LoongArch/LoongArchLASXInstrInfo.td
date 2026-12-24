@@ -2209,6 +2209,7 @@ defm : PatShiftXrUimm<loongarch_vsrli, "XVSRLI">;
 
 // XVSRLR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrlr, "XVSRLR">;
+defm : PatShiftXrXr<loongarch_vsrlr, "XVSRLR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrlr, "XVSRLRI">;
 
 // XVSRA[I]_{B/H/W/D}
@@ -2218,6 +2219,7 @@ defm : PatShiftXrSplatUimm<sra, "XVSRAI">;
 
 // XVSRAR[I]_{B/H/W/D}
 defm : PatXrXr<loongarch_vsrar, "XVSRAR">;
+defm : PatShiftXrXr<loongarch_vsrar, "XVSRAR">;
 defm : PatShiftXrSplatUimm<loongarch_vsrar, "XVSRARI">;
 
 // XVROTR[I]_{B/H/W/D}
@@ -2413,6 +2415,10 @@ defm : PatXrXrF<fdiv, "XVFDIV">;
 defm : PatXrXrF<fmaxnum, "XVFMAX">;
 defm : PatXrXrF<fminnum, "XVFMIN">;
 
+// XVFMAXA_{S/D}, XVFMINA_{S/D}
+defm : PatXrXrF<loongarch_vfmaxa, "XVFMAXA">;
+defm : PatXrXrF<loongarch_vfmina, "XVFMINA">;
+
 // XVFMADD_{S/D}
 def : Pat<(fma v8f32:$xj, v8f32:$xk, v8f32:$xa),
           (XVFMADD_S v8f32:$xj, v8f32:$xk, v8f32:$xa)>;
@@ -2447,6 +2453,9 @@ def : Pat<(fma_nsz (fneg v4f64:$xj), v4f64:$xk, v4f64:$xa),
 
 // XVFSQRT_{S/D}
 defm : PatXrF<fsqrt, "XVFSQRT">;
+
+// XVFLOGB_{S/D}
+defm : PatXrF<loongarch_vflogb, "XVFLOGB">;
 
 // XVRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v8f32:$xj),
@@ -3099,6 +3108,12 @@ def : Pat<(loongarch_xvmskltz (v4i64 LASX256:$vj)), (PseudoXVMSKLTZ_D LASX256:$v
 def : Pat<(loongarch_xvmskgez (v32i8 LASX256:$vj)), (PseudoXVMSKGEZ_B LASX256:$vj)>;
 def : Pat<(loongarch_xvmskeqz (v32i8 LASX256:$vj)), (PseudoXVMSKEQZ_B LASX256:$vj)>;
 def : Pat<(loongarch_xvmsknez (v32i8 LASX256:$vj)), (PseudoXVMSKNEZ_B LASX256:$vj)>;
+
+defm : PatXr<loongarch_vmskltz_v, "XVMSKLTZ">;
+def : Pat<(v32i8 (loongarch_vmskgez_v (v32i8 LASX256:$xj))),
+          (XVMSKGEZ_B LASX256:$xj)>;
+def : Pat<(v32i8 (loongarch_vmsknez_v (v32i8 LASX256:$xj))),
+          (XVMSKNZ_B LASX256:$xj)>;
 
 // Subvector tricks
 // Patterns for insert_subvector/extract_subvector
