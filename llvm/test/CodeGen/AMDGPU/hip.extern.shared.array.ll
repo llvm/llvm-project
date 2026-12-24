@@ -80,9 +80,11 @@ define amdgpu_kernel void @dynamic_shared_array_3(i32 %idx) {
 ; The offset to the dynamic shared memory array should be aligned on the
 ; maximal one.
 ; CHECK-LABEL: {{^}}dynamic_shared_array_4:
-; CHECK: v_mov_b32_e32 [[DYNLDS:v[0-9]+]], 0x48
-; CHECK-DAG: v_lshl_add_u32 {{v[0-9]+}}, {{v[0-9]+}}, 2, [[DYNLDS]]
-; CHECK-DAG: v_lshl_add_u32 {{v[0-9]+}}, {{v[0-9]+}}, 3, [[DYNLDS]]
+; CHECK: v_lshlrev_b32_e32 [[TIDX4:v[0-9]+]], 2, {{v[0-9]+}}
+; CHECK: v_add_u32_e32 [[ADDR1:v[0-9]+]], 0x48, [[TIDX4]]
+; CHECK: v_add_u32_e32 [[ADDR2:v[0-9]+]], [[ADDR1]], [[TIDX4]]
+; CHECK: ds_write_b32 [[ADDR1]],
+; CHECK: ds_write2_b32 [[ADDR2]],
 define amdgpu_kernel void @dynamic_shared_array_4(i32 %idx) {
   %tid.x = tail call i32 @llvm.amdgcn.workitem.id.x()
   %vidx = add i32 %tid.x, %idx
@@ -99,9 +101,11 @@ define amdgpu_kernel void @dynamic_shared_array_4(i32 %idx) {
 
 ; Honor the explicit alignment from the specified variable.
 ; CHECK-LABEL: {{^}}dynamic_shared_array_5:
-; CHECK: v_mov_b32_e32 [[DYNLDS:v[0-9]+]], 0x44
-; CHECK-DAG: v_lshl_add_u32 {{v[0-9]+}}, {{v[0-9]+}}, 2, [[DYNLDS]]
-; CHECK-DAG: v_lshl_add_u32 {{v[0-9]+}}, {{v[0-9]+}}, 3, [[DYNLDS]]
+; CHECK: v_lshlrev_b32_e32 [[TIDX4:v[0-9]+]], 2, {{v[0-9]+}}
+; CHECK: v_add_u32_e32 [[ADDR1:v[0-9]+]], 0x44, [[TIDX4]]
+; CHECK: v_add_u32_e32 [[ADDR2:v[0-9]+]], [[ADDR1]], [[TIDX4]]
+; CHECK: ds_write_b32 [[ADDR1]],
+; CHECK: ds_write2_b32 [[ADDR2]],
 define amdgpu_kernel void @dynamic_shared_array_5(i32 %idx) {
   %tid.x = tail call i32 @llvm.amdgcn.workitem.id.x()
   %vidx = add i32 %tid.x, %idx
@@ -118,9 +122,11 @@ define amdgpu_kernel void @dynamic_shared_array_5(i32 %idx) {
 
 ; Honor the explicit alignment from the specified variable.
 ; CHECK-LABEL: {{^}}dynamic_shared_array_6:
-; CHECK: v_mov_b32_e32 [[DYNLDS:v[0-9]+]], 0x50
-; CHECK-DAG: v_lshl_add_u32 {{v[0-9]+}}, {{v[0-9]+}}, 2, [[DYNLDS]]
-; CHECK-DAG: v_lshl_add_u32 {{v[0-9]+}}, {{v[0-9]+}}, 3, [[DYNLDS]]
+; CHECK: v_lshlrev_b32_e32 [[TIDX4:v[0-9]+]], 2, {{v[0-9]+}}
+; CHECK: v_add_u32_e32 [[ADDR1:v[0-9]+]], 0x50, [[TIDX4]]
+; CHECK: v_add_u32_e32 [[ADDR2:v[0-9]+]], [[ADDR1]], [[TIDX4]]
+; CHECK: ds_write_b32 [[ADDR1]],
+; CHECK: ds_write2_b32 [[ADDR2]],
 define amdgpu_kernel void @dynamic_shared_array_6(i32 %idx) {
   %tid.x = tail call i32 @llvm.amdgcn.workitem.id.x()
   %vidx = add i32 %tid.x, %idx

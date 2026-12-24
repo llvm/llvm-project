@@ -3,10 +3,10 @@
 ; RUN: llc -mtriple=amdgpu9.42-amd-amdhsa -global-isel < %s | FileCheck -check-prefixes=GFX942,GFX942-GISEL %s
 
 ; A kernel that accesses a dynamic LDS variable both directly and through a
-; non-inlined callee. amdgpu-lower-module-lds rewrites only the callee's uses
-; to go through llvm.amdgcn.dynlds.offset.table and gives the per-kernel
-; llvm.amdgcn.kernel.dynlds variable absolute_symbol metadata. The kernel's
-; direct use still refers to the original @dynlds, which has no such metadata.
+; non-inlined callee. amdgpu-lower-module-lds rewrites the callee's uses to go
+; through llvm.amdgcn.dynlds.offset.table and the kernel's direct use to the
+; per-kernel llvm.amdgcn.kernel.dynlds variable, which has absolute_symbol
+; metadata.
 
 @dynlds = external addrspace(3) global [0 x i8], align 16
 
