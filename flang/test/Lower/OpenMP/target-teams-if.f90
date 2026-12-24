@@ -41,7 +41,7 @@ subroutine target_teams_distribute_parallel_do_if(cond)
   logical, intent(in) :: cond
   integer :: i
 
-  ! CHECK: omp.target host_eval(%{{.*}} -> %[[IF:.*]] : i1)
+  ! CHECK: omp.target host_eval({{.*}}-> %[[IF:.*]] : {{.*}}i1)
   ! CHECK: omp.teams if(%[[IF]])
   !$omp target teams distribute parallel do if(teams: cond)
   do i = 1, 10
