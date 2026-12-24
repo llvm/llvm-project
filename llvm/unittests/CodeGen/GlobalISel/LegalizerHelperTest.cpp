@@ -8,6 +8,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "GISelMITest.h"
+#include "llvm/CodeGen/GlobalISel/CSEMIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/LostDebugLocObserver.h"
 
 using namespace LegalizeActions;
@@ -3588,6 +3589,50 @@ TEST_F(AArch64GISelMITest, LowerBSWAPScalarS64) {
   )";
 
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
+// Test lowering of G_PEXT and G_PDEP by folding it on constant operands.
+TEST_F(AArch64GISelMITest, LowerPEXTPDEP) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  DefineLegalizerInfo(A, {});
+  AInfo Info(MF->getSubtarget());
+  DummyGISelObserver Observer;
+  CSEMIRBuilder CSEB(B.getState());
+  LegalizerHelper Helper(*MF, Info, Observer, CSEB);
+
+  auto Lower = [&](unsigned Opc, const APInt &Val, const APInt &Mask) {
+    LLT Ty = LLT::integer(Val.getBitWidth());
+    auto MIB = CSEB.buildInstr(
+        Opc, {Ty}, {CSEB.buildConstant(Ty, Val), CSEB.buildConstant(Ty, Mask)});
+    Register Dst = MIB.getReg(0);
+    EXPECT_EQ(LegalizerHelper::LegalizeResult::Legalized,
+              Helper.lower(*MIB, 0, LLT()));
+    auto Cst = getIConstantVRegValWithLookThrough(Dst, *MRI);
+    return Cst ? std::optional<APInt>(Cst->Value) : std::nullopt;
+  };
+
+  const uint64_t Patterns[] = {0,
+                               1,
+                               0x8000000080000081,
+                               0xAAAAAAAAAAAAAAAA,
+                               0xCCCCCCCCCCCCCCCC,
+                               0x0123456789ABCDEF,
+                               ~0ULL};
+  for (unsigned BW : {1, 5, 8, 32, 64}) {
+    for (uint64_t V : Patterns) {
+      for (uint64_t M : Patterns) {
+        APInt Val = APInt(64, V).trunc(BW);
+        APInt Mask = APInt(64, M).trunc(BW);
+        EXPECT_EQ(Lower(TargetOpcode::G_PEXT, Val, Mask),
+                  APIntOps::pext(Val, Mask));
+        EXPECT_EQ(Lower(TargetOpcode::G_PDEP, Val, Mask),
+                  APIntOps::pdep(Val, Mask));
+      }
+    }
+  }
 }
 
 // Test lowering of G_SDIVREM into G_SDIV and G_SREM
