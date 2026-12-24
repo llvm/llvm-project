@@ -400,6 +400,24 @@ spirv.func @copy_memory_two_masks(%arg0: !spirv.ptr<i32, Function>, %arg1: !spir
   spirv.Return
 }
 
+spirv.module Physical64 OpenCL {
+  // CHECK-LABEL: @copy_memory_i64_member
+  spirv.func @copy_memory_i64_member(%arg0: !spirv.ptr<!spirv.struct<(i32, i64)>, Function>, %arg1: !spirv.ptr<!spirv.struct<(i32, i64)>, Function>) "None" {
+    // CHECK: llvm.mlir.constant(16 : i64) : i64
+    spirv.CopyMemory "Function" %arg0, "Function" %arg1 : !spirv.struct<(i32, i64)>
+    spirv.Return
+  }
+}
+
+spirv.module Physical32 OpenCL {
+  // CHECK-LABEL: @copy_memory_pointer_member
+  spirv.func @copy_memory_pointer_member(%arg0: !spirv.ptr<!spirv.struct<(i32, !spirv.ptr<i32, Function>)>, Function>, %arg1: !spirv.ptr<!spirv.struct<(i32, !spirv.ptr<i32, Function>)>, Function>) "None" {
+    // CHECK: llvm.mlir.constant(8 : i64) : i64
+    spirv.CopyMemory "Function" %arg0, "Function" %arg1 : !spirv.struct<(i32, !spirv.ptr<i32, Function>)>
+    spirv.Return
+  }
+}
+
 //===----------------------------------------------------------------------===//
 // spirv.PtrEqual and spirv.PtrNotEqual
 //===----------------------------------------------------------------------===//
