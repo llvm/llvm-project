@@ -29,7 +29,6 @@
 #include "llvm/Support/MSVCErrorWorkarounds.h"
 
 #include <future>
-#include <type_traits>
 
 namespace llvm::orc {
 
