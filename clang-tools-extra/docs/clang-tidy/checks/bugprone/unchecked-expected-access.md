@@ -59,12 +59,28 @@ int g(std::expected<int, Error> e) {
 
 ## Additional notes
 
+### GoogleTest awareness
+
+The check recognizes the `ASSERT_TRUE` and `ASSERT_FALSE` macros:
+
+```c++
+TEST(ExpectedTest, CheckValue) {
+  std::expected<int, Error> e = compute();
+  EXPECT_TRUE(e.has_value());
+  EXPECT_EQ(*e, 42); // unsafe: EXPECT_TRUE doesn't terminate the test.
+
+  ASSERT_TRUE(e.has_value());
+  EXPECT_EQ(*e, 42); // safe: ASSERT_TRUE terminates if there is no value.
+}
+```
+
+Other macros such as `ASSERT_EQ` and `ASSERT_THAT` are not supported and are
+ignored, which may result in false positives.
+
 ### Limitations
 
 - `swap`, `and_then` and `or_else` are not modeled yet, so accessing their
   result without a check of its own is diagnosed, even when it is safe.
-- GoogleTest macros such as `ASSERT_TRUE(e.has_value())` are not recognized
-  yet.
 - Classes derived from `std::expected` or `tl::expected` are not analyzed.
 - Unsafe accesses inside lambdas are not reported yet:
 

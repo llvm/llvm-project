@@ -75,6 +75,7 @@ protected:
       #include "std_expected.h"
       #include "std_utility.h"
       #include "tl_expected.h"
+      #include "testing_defs.h"
 
       template <typename T>
       T Make();
@@ -2511,6 +2512,99 @@ TEST_P(UncheckedExpectedAccessTest, CallReturningPointerUnchecked) {
       if (!*fp())
         return 0;
       return **fp(); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, AssertTrueGtestMacro) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      ASSERT_TRUE(e.has_value());
+      EXPECT_EQ(*e, 42);
+      e.error(); // [[unsafe:error]]
+
+      e = $ns::unexpected<int>(1);
+      EXPECT_EQ(*e, 42); // [[unsafe]]
+      ASSERT_TRUE(e.value()); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      ASSERT_TRUE(e);
+      EXPECT_EQ(*e, 42);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target(const $ns::expected<int, int> &e) {
+      ASSERT_TRUE(e);
+      EXPECT_EQ(*e, 42);
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, AssertFalseGtestMacro) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      ASSERT_FALSE(e.has_value());
+      EXPECT_EQ(e.error(), 1);
+      EXPECT_EQ(*e, 42); // [[unsafe]]
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      ASSERT_FALSE(e);
+      EXPECT_EQ(e.error(), 1);
+    }
+  )");
+
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      ASSERT_FALSE(!e);
+      EXPECT_EQ(*e, 42);
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, ExpectTrueGtestMacroIsNotEnough) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    void target($ns::expected<int, int> e) {
+      EXPECT_TRUE(e.has_value());
+      EXPECT_EQ(*e, 42); // [[unsafe]]
+
+      EXPECT_TRUE(e);
+      EXPECT_EQ(*e, 42); // [[unsafe]]
+    }
+  )");
+}
+
+TEST_P(UncheckedExpectedAccessTest, AssertTrueGtestMacroOnTemporary) {
+  ExpectDiagnosticsFor(R"(
+    #include "unchecked_expected_access_test.h"
+
+    using E = $ns::expected<int, int>;
+
+    void target() {
+      ASSERT_TRUE(Make<E>());
+      ASSERT_TRUE(Make<E>().has_value());
+      ASSERT_FALSE(Make<const E &>());
+      EXPECT_EQ(*Make<E>(), 42); // [[unsafe]]
     }
   )");
 }
