@@ -1933,6 +1933,10 @@ bool IndVarSimplify::predicateLoopExits(Loop *L, SCEVExpander &Rewriter) {
   bool HasThreadLocalSideEffects = false;
   for (BasicBlock *BB : L->blocks())
     for (auto &I : *BB) {
+      // An assume has no effect at run time, so skipping it is safe.
+      if (isa<AssumeInst>(I))
+        continue;
+
       // TODO:isGuaranteedToTransfer
       if (I.mayHaveSideEffects()) {
         if (!Opts.indvars_predicate_loop_traps)
