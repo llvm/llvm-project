@@ -17,12 +17,21 @@
 
 namespace orc_rt {
 
-LoaderEngine::LoaderEngine() {
+LoaderEngine::Adapter::~Adapter() = default;
+
+LoaderEngine::LoaderEngine(Session &S) : S(S) {
   ORC_RT_LOG(Info, LoaderAPIs, "LoaderEngine %p constructed", this);
 }
 
 LoaderEngine::~LoaderEngine() {
   ORC_RT_LOG(Info, LoaderAPIs, "LoaderEngine %p destroyed", this);
+}
+
+void LoaderEngine::addAdapter(std::unique_ptr<Adapter> A) noexcept {
+  ORC_RT_LOG(Info, LoaderAPIs, "LoaderEngine %p adding adapter %p", this,
+             A.get());
+  std::scoped_lock<std::mutex> Lock(M);
+  Adapters.push_back(std::move(A));
 }
 
 } // namespace orc_rt

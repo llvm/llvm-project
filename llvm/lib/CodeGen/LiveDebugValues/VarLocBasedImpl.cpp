@@ -1503,6 +1503,12 @@ void VarLocBasedLDV::collectAllVarLocs(SmallVectorImpl<VarLoc> &Collected,
   }
 }
 
+/// Return true if \p MI is a terminator, or is in a bundle with one, so that a
+/// DBG_VALUE can't follow it.
+static bool isInTerminatorBundle(const MachineInstr &MI) {
+  return getBundleStart(MI.getIterator())->isTerminator();
+}
+
 /// Turn the entry value backup locations into primary locations.
 void VarLocBasedLDV::emitEntryValues(MachineInstr &MI,
                                      OpenRangesSet &OpenRanges,
@@ -1510,7 +1516,7 @@ void VarLocBasedLDV::emitEntryValues(MachineInstr &MI,
                                      InstToEntryLocMap &EntryValTransfers,
                                      VarLocsInRange &KillSet) {
   // Do not insert entry value locations after a terminator.
-  if (MI.isTerminator())
+  if (isInTerminatorBundle(MI))
     return;
 
   for (uint32_t ID : KillSet) {
@@ -1795,7 +1801,9 @@ void VarLocBasedLDV::transferSpillOrRestoreInst(MachineInstr &MI,
 
   // First, if there are any DBG_VALUEs pointing at a spill slot that is
   // written to, then close the variable location. The value in memory
-  // will have changed.
+  // will have changed. A DBG_VALUE can't follow a terminator, so a terminator
+  // that writes to the slot closes the location without one.
+  bool InsertAfterMI = !isInTerminatorBundle(MI);
   VarLocsInRange KillSet;
   if (isSpillInstruction(MI, MF)) {
     Loc = extractSpillBaseRegAndOffset(MI);
@@ -1815,6 +1823,8 @@ void VarLocBasedLDV::transferSpillOrRestoreInst(MachineInstr &MI,
         // At this stage, we already know which DBG_VALUEs are for spills and
         // where they are located; it's best to fix handle overwrites now.
         KillSet.insert(ID);
+        if (!InsertAfterMI)
+          continue;
         unsigned SpillLocIdx = VL.getSpillLocIdx(*Loc);
         VarLoc::MachineLoc OldLoc = VL.Locs[SpillLocIdx];
         VarLoc UndefVL = VarLoc::CreateCopyLoc(VL, OldLoc, 0);
@@ -1824,6 +1834,10 @@ void VarLocBasedLDV::transferSpillOrRestoreInst(MachineInstr &MI,
     }
     OpenRanges.erase(KillSet, VarLocIDs, LocIndex::kSpillLocation);
   }
+
+  // A spill or restore starts a new location with a DBG_VALUE after it.
+  if (!InsertAfterMI)
+    return;
 
   // Try to recognise spill and restore instructions that may create a new
   // variable location.
@@ -1881,6 +1895,11 @@ void VarLocBasedLDV::transferRegisterCopy(MachineInstr &MI,
                                            OpenRangesSet &OpenRanges,
                                            VarLocMap &VarLocIDs,
                                            TransferMap &Transfers) {
+  // A copy starts a new location with a DBG_VALUE after it, which can't follow
+  // a terminator.
+  if (isInTerminatorBundle(MI))
+    return;
+
   auto DestSrc = TII->isCopyLikeInstr(MI);
   if (!DestSrc)
     return;
@@ -2379,35 +2398,15 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
         OpenRanges.insertFromLocSet(getVarLocsInMBB(MBB, InLocs), VarLocIDs);
         LastNonDbgMI = nullptr;
         RegSetInstrs.clear();
-        // Iterate through instructions within each packet to handle VLIW
-        // bundles correctly; this keeps DBG_VALUE placement valid on
-        // packet-based targets.
-        for (auto I = MBB->instr_begin(), E = MBB->instr_end(); I != E;) {
-          auto BStart = llvm::getBundleStart(I);
-          auto BEnd = llvm::getBundleEnd(I);
-          bool PacketHasTerminator = false;
-          for (auto BI = BStart; BI != BEnd; ++BI) {
-            if (BI->isTerminator()) {
-              PacketHasTerminator = true;
-              break;
-            }
-          }
-          if (PacketHasTerminator) {
-            // FIXME: This drops debug info for spills in terminator bundles;
-            // DBG_VALUE instructions can't be inserted after the bundle.
-            // It may be possible to insert the DBG_VALUE elsewhere.
-            I = BEnd;
-            continue;
-          }
-          auto FirstOp = (BStart->isBundle()) ? std::next(BStart) : BStart;
-          for (auto BI = FirstOp; BI != BEnd; ++BI) {
-            if (BI->isTerminator())
-              continue;
-            process(*BI, OpenRanges, VarLocIDs, Transfers, EntryValTransfers,
+        // Look at the instructions in a bundle rather than at the bundle, so
+        // that the spills and copies in a VLIW packet are seen. A terminator,
+        // and anything bundled with one, still ends the locations that it
+        // overwrites, but doesn't start new ones, since no DBG_VALUE can
+        // follow it.
+        for (MachineInstr &MI : MBB->instrs())
+          if (!MI.isBundle())
+            process(MI, OpenRanges, VarLocIDs, Transfers, EntryValTransfers,
                     RegSetInstrs);
-          }
-          I = BEnd;
-        }
         OLChanged |= transferTerminator(MBB, OpenRanges, OutLocs, VarLocIDs);
 
         LLVM_DEBUG(printVarLocInMBB(MF, OutLocs, VarLocIDs,
@@ -2432,7 +2431,7 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
 
   // Add any DBG_VALUE instructions created by location transfers.
   for (auto &TR : Transfers) {
-    assert(!TR.TransferInst->isTerminator() &&
+    assert(!isInTerminatorBundle(*TR.TransferInst) &&
            "Cannot insert DBG_VALUE after terminator");
     MachineBasicBlock *MBB = TR.TransferInst->getParent();
     const VarLoc &VL = VarLocIDs[TR.LocationID];
@@ -2444,7 +2443,7 @@ bool VarLocBasedLDV::ExtendRanges(MachineFunction &MF,
   // Add DBG_VALUEs created using Backup Entry Value location.
   for (auto &TR : EntryValTransfers) {
     MachineInstr *TRInst = const_cast<MachineInstr *>(TR.first);
-    assert(!TRInst->isTerminator() &&
+    assert(!isInTerminatorBundle(*TRInst) &&
            "Cannot insert DBG_VALUE after terminator");
     MachineBasicBlock *MBB = TRInst->getParent();
     const VarLoc &VL = VarLocIDs[TR.second];

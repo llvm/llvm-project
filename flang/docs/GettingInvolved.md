@@ -67,11 +67,11 @@ Contributions to Flang are done using GitHub Pull Requests and follow the
 -   Time: Tuesdays 10:00 AM Pacific Time, every 4 weeks.
 -   The agenda is in this [Google Doc](https://docs.google.com/document/d/17U-WvX8qyKc3S36YUKr3xfF-GHunWyYowXbxEdpHscw).
 
-### OpenMP in Flang Biweekly Technical Call
+### OpenMP in Flang Monthly Technical Call
 
--   Development updates on OpenMP and OpenACC in the Flang Project.
+-   Development updates on OpenMP in the Flang project.
 -   Join [OpenMP in Flang Technical Call](https://bit.ly/39eQW3o)
--   Time: Biweekly call on Thursdays 7:30 AM Pacific time. Please check the [LLVM Community Calendar](https://calendar.google.com/calendar/u/0/embed?src=calendar@llvm.org) for the next scheduled call.
+-   Time: Monthly call on Thursdays, 7:30 AM Pacific Time. This changes by 30 minutes depending on daylight savings time in the United States. Please check the [LLVM Community Calendar](https://calendar.google.com/calendar/u/0/embed?src=calendar@llvm.org) for the next scheduled call.
 -   Meeting minutes are [here](https://docs.google.com/document/d/1yA-MeJf6RYY-ZXpdol0t7YoDoqtwAyBhFLr5thu5pFI).
 -   Status tracking [page](OpenMPSupport.md).
 

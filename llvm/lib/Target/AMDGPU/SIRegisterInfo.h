@@ -128,10 +128,6 @@ public:
     return 27;
   }
 
-  bool shouldCompactSlotIndexes(const MachineFunction &MF) const override {
-    return true;
-  }
-
   // When building a block VGPR load, we only really transfer a subset of the
   // registers in the block, based on a mask. Liveness analysis is not aware of
   // the mask, so it might consider that any register in the block is available
@@ -505,13 +501,15 @@ public:
 
   float
   getSpillWeightScaleFactor(const TargetRegisterClass *RC) const override {
-    // Prioritize VGPR_32_Lo256 over other classes which may occupy registers
-    // beyond v256.
+    // A range confined to v0-v255 cannot use the upper half of the file, so
+    // weigh it enough to evict unconfined ranges there instead of spilling.
     return AMDGPUGenRegisterInfo::getSpillWeightScaleFactor(RC) *
-           ((RC == &AMDGPU::VGPR_32_Lo256RegClass ||
-             RC == &AMDGPU::VReg_64_Lo256_Align2RegClass)
-                ? 2.0
-                : 1.0);
+           (isLo256VGPRClass(RC) ? 8.0 : 1.0);
+  }
+
+  bool isLo256VGPRClass(const TargetRegisterClass *RC) const {
+    return RC && isVGPRClass(RC) &&
+           RC == getAlignedLo256VGPRClassForBitWidth(getRegSizeInBits(*RC));
   }
 };
 

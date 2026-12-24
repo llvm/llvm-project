@@ -70,15 +70,15 @@ def MaskCompressOp : AVX512_Op<"mask.compress", [Pure,
   with their respective bit set in writemask `k`) to `dst`, and pass through the
   remaining elements from `src`.
   }];
-  let arguments = (ins VectorOfLengthAndType<[16, 8],
-                                             [I1]>:$k,
-                   VectorOfLengthAndType<[16, 8],
-                                         [F32, I32, F64, I64]>:$a,
-                   Optional<VectorOfLengthAndType<[16, 8],
-                                                  [F32, I32, F64, I64]>>:$src,
-                   OptionalAttr<ElementsAttr>:$constant_src);
-  let results = (outs VectorOfLengthAndType<[16, 8],
-                                            [F32, I32, F64, I64]>:$dst);
+  let arguments = (ins
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I1]>:$k,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, I32, F64, I64]>:$a,
+      Optional<FixedVectorOfRankAndLengthAndType<[1], [16, 8],
+                                                 [F32, I32, F64, I64]>>:$src,
+      OptionalAttr<ElementsAttr>:$constant_src);
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8],
+                                        [F32, I32, F64, I64]>:$dst);
   let assemblyFormat = "$k `,` $a (`,` $src^)? "
                        "(`constant_src` `=` $constant_src^)? attr-dict"
                        " `:` type($dst) (`,` type($src)^)?";
@@ -124,14 +124,16 @@ def MaskRndScaleOp : AVX512_Op<"mask.rndscale", [Pure,
     (elements are copied from src when the corresponding mask bit is not set).
   }];
   // Supports vector<16xf32> and vector<8xf64>.
-  let arguments = (ins VectorOfLengthAndType<[16, 8], [F32, F64]>:$src,
-                   I32:$k,
-                   VectorOfLengthAndType<[16, 8], [F32, F64]>:$a,
-                   AnyTypeOf<[I16, I8]>:$imm,
-                   // TODO: figure rounding out (optional operand?).
-                   I32:$rounding
-            );
-  let results = (outs VectorOfLengthAndType<[16, 8], [F32, F64]>:$dst);
+  let arguments = (ins
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$src,
+      I32:$k,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$a,
+      AnyTypeOf<[I16, I8]>:$imm,
+      // TODO: figure rounding out (optional operand?).
+      I32:$rounding
+  );
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$dst);
   let assemblyFormat =
     "$src `,` $k `,` $a `,` $imm `,` $rounding attr-dict `:` type($dst)";
 
@@ -176,14 +178,16 @@ def MaskScaleFOp : AVX512_Op<"mask.scalef", [Pure,
     when the corresponding mask bit is not set).
   }];
   // Supports vector<16xf32> and vector<8xf64>.
-  let arguments = (ins VectorOfLengthAndType<[16, 8], [F32, F64]>:$src,
-                   VectorOfLengthAndType<[16, 8], [F32, F64]>:$a,
-                   VectorOfLengthAndType<[16, 8], [F32, F64]>:$b,
-                   AnyTypeOf<[I16, I8]>:$k,
-                   // TODO: figure rounding out (optional operand?).
-                   I32:$rounding
-            );
-  let results = (outs VectorOfLengthAndType<[16, 8], [F32, F64]>:$dst);
+  let arguments = (ins
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$src,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$a,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$b,
+      AnyTypeOf<[I16, I8]>:$k,
+      // TODO: figure rounding out (optional operand?).
+      I32:$rounding
+  );
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>:$dst);
   // Fully specified by traits.
   let assemblyFormat =
     "$src `,` $a `,` $b `,` $k `,` $rounding attr-dict `:` type($dst)";
@@ -241,12 +245,14 @@ def Vp2IntersectOp : AVX512_Op<"vp2intersect", [Pure,
     `b` is indicated by a set bit in the corresponding bit of the mask
     registers.
   }];
-  let arguments = (ins VectorOfLengthAndType<[16, 8], [I32, I64]>:$a,
-                   VectorOfLengthAndType<[16, 8], [I32, I64]>:$b
-                   );
-  let results = (outs VectorOfLengthAndType<[16, 8], [I1]>:$k1,
-                 VectorOfLengthAndType<[16, 8], [I1]>:$k2
-                 );
+  let arguments = (ins
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I32, I64]>:$a,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I32, I64]>:$b
+  );
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I1]>:$k1,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I1]>:$k2
+  );
   let assemblyFormat =
     "$a `,` $b attr-dict `:` type($a)";
 
@@ -295,11 +301,13 @@ def DotBF16Op : AVX512_Op<"dot", [Pure,
     %dst = x86.avx512.dot %src, %a, %b : vector<32xbf16> -> vector<16xf32>
     ```
   }];
-  let arguments = (ins VectorOfLengthAndType<[4, 8, 16], [F32]>:$src,
-                   VectorOfLengthAndType<[8, 16, 32], [BF16]>:$a,
-                   VectorOfLengthAndType<[8, 16, 32], [BF16]>:$b
-                   );
-  let results = (outs VectorOfLengthAndType<[4, 8, 16], [F32]>:$dst);
+  let arguments = (ins
+      FixedVectorOfRankAndLengthAndType<[1], [4, 8, 16], [F32]>:$src,
+      FixedVectorOfRankAndLengthAndType<[1], [8, 16, 32], [BF16]>:$a,
+      FixedVectorOfRankAndLengthAndType<[1], [8, 16, 32], [BF16]>:$b
+  );
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [4, 8, 16], [F32]>:$dst);
   let assemblyFormat =
     "$src `,` $a `,` $b attr-dict `:` type($a) `->` type($src)";
 
@@ -339,8 +347,10 @@ def CvtPackedF32ToBF16Op : AVX512_Op<"cvt.packed.f32_to_bf16", [Pure,
     %dst = x86.avx512.cvt.packed.f32_to_bf16 %a : vector<8xf32> -> vector<8xbf16>
     ```
   }];
-  let arguments = (ins VectorOfLengthAndType<[8, 16], [F32]>:$a);
-  let results = (outs VectorOfLengthAndType<[8, 16], [BF16]>:$dst);
+  let arguments = (ins
+      FixedVectorOfRankAndLengthAndType<[1], [8, 16], [F32]>:$a);
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [8, 16], [BF16]>:$dst);
   let assemblyFormat =
     "$a attr-dict `:` type($a) `->` type($dst)";
 
@@ -394,11 +404,11 @@ def AVX10DotInt8Op : AVX10_Op<"dot.i8", [Pure,
     %dst = x86.avx10.dot.i8 %w, %a, %b : vector<64xi8> -> vector<16xi32>
     ```
   }];
-  let arguments = (ins VectorOfLengthAndType<[16], [I32]>:$w,
-                   VectorOfLengthAndType<[64], [I8]>:$a,
-                   VectorOfLengthAndType<[64], [I8]>:$b
+  let arguments = (ins FixedVectorOfRankAndLengthAndType<[1], [16], [I32]>:$w,
+                   FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>:$a,
+                   FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>:$b
                    );
-  let results = (outs VectorOfLengthAndType<[16], [I32]>:$dst);
+  let results = (outs FixedVectorOfRankAndLengthAndType<[1], [16], [I32]>:$dst);
   let assemblyFormat =
     "$w `,` $a `,` $b attr-dict `:` type($a) `->` type($w)";
 
@@ -437,8 +447,8 @@ def RsqrtOp : AVX_Op<"rsqrt", [Pure,
     SameOperandsAndResultType
   ]> {
   let summary = "Rsqrt";
-  let arguments = (ins VectorOfLengthAndType<[8], [F32]>:$a);
-  let results = (outs VectorOfLengthAndType<[8], [F32]>:$b);
+  let arguments = (ins FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>:$a);
+  let results = (outs FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>:$b);
   let assemblyFormat = "$a attr-dict `:` type($a)";
 
   let extraClassDeclaration = [{
@@ -473,9 +483,9 @@ def DotOp : AVX_LowOp<"dot", [Pure,
     %d = arith.addf %1, %2 : f32
     ```
   }];
-  let arguments = (ins VectorOfLengthAndType<[8], [F32]>:$a,
-                       VectorOfLengthAndType<[8], [F32]>:$b);
-  let results = (outs VectorOfLengthAndType<[8], [F32]>:$res);
+  let arguments = (ins FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>:$a,
+                       FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>:$b);
+  let results = (outs FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>:$res);
   let assemblyFormat = "$a `,` $b attr-dict `:` type($res)";
 
   let extraClassDeclaration = [{
@@ -522,11 +532,12 @@ def DotInt8Op : AVX_Op<"dot.i8", [Pure,
     %dst = x86.avx.dot.i8 %w, %a, %b : vector<32xi8> -> vector<8xi32>
     ```
   }];
-  let arguments = (ins VectorOfLengthAndType<[4, 8], [I32]>:$w,
-                   VectorOfLengthAndType<[16, 32], [I8]>:$a,
-                   VectorOfLengthAndType<[16, 32], [I8]>:$b
+  let arguments = (ins FixedVectorOfRankAndLengthAndType<[1], [4, 8], [I32]>:$w,
+                   FixedVectorOfRankAndLengthAndType<[1], [16, 32], [I8]>:$a,
+                   FixedVectorOfRankAndLengthAndType<[1], [16, 32], [I8]>:$b
                    );
-  let results = (outs VectorOfLengthAndType<[4, 8], [I32]>:$dst);
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [4, 8], [I32]>:$dst);
   let assemblyFormat =
     "$w `,` $a `,` $b attr-dict `:` type($a) `->` type($w)";
 
@@ -567,7 +578,8 @@ def BcstToPackedF32Op
     ```
   }];
   let arguments = (ins MemRefOf<[BF16, F16]>:$a);
-  let results = (outs VectorOfLengthAndType<[4, 8], [F32]>:$dst);
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [4, 8], [F32]>:$dst);
   let assemblyFormat =
     "$a  attr-dict`:` type($a)`->` type($dst)";
 
@@ -619,7 +631,8 @@ def CvtPackedEvenIndexedToF32Op
     ```
   }];
   let arguments = (ins MemRefOf<[BF16, F16]>:$a);
-  let results = (outs VectorOfLengthAndType<[4, 8], [F32]>:$dst);
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [4, 8], [F32]>:$dst);
   let assemblyFormat =
     "$a  attr-dict`:` type($a)`->` type($dst)";
 
@@ -666,7 +679,8 @@ def CvtPackedOddIndexedToF32Op
     ```
   }];
   let arguments = (ins MemRefOf<[BF16, F16]>:$a);
-  let results = (outs VectorOfLengthAndType<[4, 8], [F32]>:$dst);
+  let results = (outs
+      FixedVectorOfRankAndLengthAndType<[1], [4, 8], [F32]>:$dst);
   let assemblyFormat =
     "$a  attr-dict`:` type($a)`->` type($dst)";
 
@@ -996,7 +1010,7 @@ def TileMovRowOp : AMX_Op<"tile_mov_row", [Pure]> {
     AnyAMXTile:$tile,
     Index:$rowIndex
   );
-  let results = (outs VectorOfRankAndType<[1],
+  let results = (outs FixedVectorOfRankAndType<[1],
       [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>:$result);
 
    let extraClassDeclaration = [{
@@ -1252,8 +1266,10 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
   }];
 
   let arguments = (ins
-      VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$lhs,
-      VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>:$rhs,
+      FixedVectorOfRankAndLengthAndType<[1], [32, 64],
+                                        [BF16, F8E5M2, F8E4M3FN]>:$lhs,
+      FixedVectorOfRankAndLengthAndType<[1], [32, 64],
+                                        [BF16, F8E5M2, F8E4M3FN]>:$rhs,
       AMXTileF32:$acc,
       OptionalAttr<ACE_ScaleGroupAttr>:$lhsScaleGroup,
       OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup);
@@ -1332,8 +1348,8 @@ def TileMulIOutProdOp : ACE_Op<"tile_muli", [Pure,
         : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>
     ```
   }];
-  let arguments = (ins VectorOfLengthAndType<[64], [I8]>:$lhs,
-                       VectorOfLengthAndType<[64], [I8]>:$rhs,
+  let arguments = (ins FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>:$lhs,
+                       FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>:$rhs,
                        AnyTypeOf<[AMXTileI32, AMXTileF32]>:$acc,
                        UnitAttr:$isZextLhs,
                        UnitAttr:$isZextRhs,

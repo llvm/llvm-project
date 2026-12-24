@@ -39,7 +39,6 @@ struct MissingFeatures {
   static bool emitNVVMMetadata() { return false; }
 
   static bool supportIFuncAttr() { return false; }
-  static bool hiddenVisibility() { return false; }
   static bool defaultVisibility() { return false; }
 
   // Load/store attributes
@@ -159,7 +158,6 @@ struct MissingFeatures {
   static bool addHeapAllocSiteMetadata() { return false; }
   static bool aggEmitFinalDestCopyRValue() { return false; }
   static bool aggValueSlot() { return false; }
-  static bool aggValueSlotAlias() { return false; }
   static bool aggValueSlotDestructedFlag() { return false; }
   static bool aggValueSlotGC() { return false; }
   static bool aggValueSlotMayOverlap() { return false; }
@@ -215,7 +213,6 @@ struct MissingFeatures {
   static bool emitNullCheckForDeleteCalls() { return false; }
   static bool emitNullabilityCheck() { return false; }
   static bool emitTypeCheck() { return false; }
-  static bool emitTypeMetadataCodeForVCall() { return false; }
   static bool fakeUseCleanup() { return false; }
   static bool isPPC_FP128Ty() { return false; }
 
@@ -290,7 +287,6 @@ struct MissingFeatures {
   static bool vaArgABILowering() { return false; }
   static bool vectorConstants() { return false; }
   static bool vlas() { return false; }
-  static bool vtableEmitMetadata() { return false; }
   static bool writebacks() { return false; }
   static bool zosTargetCIRGenInfo() { return false; }
   static bool msvcCXXPersonality() { return false; }

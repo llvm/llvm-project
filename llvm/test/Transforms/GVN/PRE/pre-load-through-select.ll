@@ -3,39 +3,23 @@
 ; RUN: opt -passes='require<domtree>,loop(loop-simplifycfg),gvn<memoryssa>' -S %s | FileCheck %s --check-prefixes=CHECK,MSSA
 
 define i32 @test_pointer_phi_select_simp_1(ptr %a, ptr %b, i1 %cond) !prof !0 {
-; MDEP-LABEL: @test_pointer_phi_select_simp_1(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MDEP:       then:
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]], !prof [[PROF1:![0-9]+]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]], !prof [[PROF1]]
-; MDEP-NEXT:    br label [[EXIT:%.*]]
-; MDEP:       else:
-; MDEP-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
-; MDEP-NEXT:    br label [[EXIT]]
-; MDEP:       exit:
-; MDEP-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
-; MDEP-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MDEP-NEXT:    ret i32 [[RES_2]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_simp_1(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MSSA:       then:
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]], !prof [[PROF1:![0-9]+]]
-; MSSA-NEXT:    br label [[EXIT:%.*]]
-; MSSA:       else:
-; MSSA-NEXT:    br label [[EXIT]]
-; MSSA:       exit:
-; MSSA-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MSSA-NEXT:    [[RES_2:%.*]] = load i32, ptr [[P]], align 4
-; MSSA-NEXT:    ret i32 [[RES_2]]
+; CHECK-LABEL: @test_pointer_phi_select_simp_1(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]], !prof [[PROF1:![0-9]+]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]], !prof [[PROF1]]
+; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       else:
+; CHECK-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
+; CHECK-NEXT:    ret i32 [[RES_2]]
 ;
 entry:
   br i1 %cond, label %then, label %else
@@ -57,41 +41,24 @@ exit:
 }
 
 define i32 @test_pointer_phi_select_simp_non_local(ptr %a, ptr %b, ptr %c)  {
-; MDEP-LABEL: @test_pointer_phi_select_simp_non_local(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    [[COND:%.*]] = icmp sgt i32 [[L_1]], 0
-; MDEP-NEXT:    br i1 [[COND]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MDEP:       then:
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
-; MDEP-NEXT:    br label [[EXIT:%.*]]
-; MDEP:       else:
-; MDEP-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[C:%.*]], align 4
-; MDEP-NEXT:    br label [[EXIT]]
-; MDEP:       exit:
-; MDEP-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
-; MDEP-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[C]], [[ELSE]] ]
-; MDEP-NEXT:    ret i32 [[RES_2]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_simp_non_local(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    [[COND:%.*]] = icmp sgt i32 [[L_1]], 0
-; MSSA-NEXT:    br i1 [[COND]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MSSA:       then:
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MSSA-NEXT:    br label [[EXIT:%.*]]
-; MSSA:       else:
-; MSSA-NEXT:    br label [[EXIT]]
-; MSSA:       exit:
-; MSSA-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[C:%.*]], [[ELSE]] ]
-; MSSA-NEXT:    [[RES_2:%.*]] = load i32, ptr [[P]], align 4
-; MSSA-NEXT:    ret i32 [[RES_2]]
+; CHECK-LABEL: @test_pointer_phi_select_simp_non_local(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[COND:%.*]] = icmp sgt i32 [[L_1]], 0
+; CHECK-NEXT:    br i1 [[COND]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
+; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       else:
+; CHECK-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[C]], [[ELSE]] ]
+; CHECK-NEXT:    ret i32 [[RES_2]]
 ;
 entry:
   %l.1 = load i32, ptr %a, align 4
@@ -226,41 +193,24 @@ exit:
 }
 
 define i32 @test_pointer_phi_select_simp_store_noclobber(ptr %a, ptr %b, ptr noalias %c, i1 %cond)  {
-; MDEP-LABEL: @test_pointer_phi_select_simp_store_noclobber(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MDEP:       then:
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    store i32 99, ptr [[C:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
-; MDEP-NEXT:    br label [[EXIT:%.*]]
-; MDEP:       else:
-; MDEP-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
-; MDEP-NEXT:    br label [[EXIT]]
-; MDEP:       exit:
-; MDEP-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
-; MDEP-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MDEP-NEXT:    ret i32 [[RES_2]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_simp_store_noclobber(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MSSA:       then:
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    store i32 99, ptr [[C:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MSSA-NEXT:    br label [[EXIT:%.*]]
-; MSSA:       else:
-; MSSA-NEXT:    br label [[EXIT]]
-; MSSA:       exit:
-; MSSA-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MSSA-NEXT:    [[RES_2:%.*]] = load i32, ptr [[P]], align 4
-; MSSA-NEXT:    ret i32 [[RES_2]]
+; CHECK-LABEL: @test_pointer_phi_select_simp_store_noclobber(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    store i32 99, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
+; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       else:
+; CHECK-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
+; CHECK-NEXT:    ret i32 [[RES_2]]
 ;
 entry:
   br i1 %cond, label %then, label %else
@@ -359,41 +309,24 @@ exit:
 }
 
 define i32 @test_pointer_phi_select_simp_store_clobber_3(ptr %a, ptr %b, ptr %c, i1 %cond)  {
-; MDEP-LABEL: @test_pointer_phi_select_simp_store_clobber_3(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MDEP:       then:
-; MDEP-NEXT:    store i32 99, ptr [[C:%.*]], align 4
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
-; MDEP-NEXT:    br label [[EXIT:%.*]]
-; MDEP:       else:
-; MDEP-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
-; MDEP-NEXT:    br label [[EXIT]]
-; MDEP:       exit:
-; MDEP-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
-; MDEP-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MDEP-NEXT:    ret i32 [[RES_2]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_simp_store_clobber_3(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MSSA:       then:
-; MSSA-NEXT:    store i32 99, ptr [[C:%.*]], align 4
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MSSA-NEXT:    br label [[EXIT:%.*]]
-; MSSA:       else:
-; MSSA-NEXT:    br label [[EXIT]]
-; MSSA:       exit:
-; MSSA-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MSSA-NEXT:    [[RES_2:%.*]] = load i32, ptr [[P]], align 4
-; MSSA-NEXT:    ret i32 [[RES_2]]
+; CHECK-LABEL: @test_pointer_phi_select_simp_store_clobber_3(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    store i32 99, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
+; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       else:
+; CHECK-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
+; CHECK-NEXT:    ret i32 [[RES_2]]
 ;
 entry:
   br i1 %cond, label %then, label %else
@@ -669,45 +602,26 @@ exit:
 }
 
 define i32 @test_pointer_phi_select_simp_store_clobber_10(ptr %a, ptr %b, i1 %cond)  {
-; MDEP-LABEL: @test_pointer_phi_select_simp_store_clobber_10(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MDEP:       then:
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    store i32 99, ptr [[A]], align 4
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 99, i32 [[L_2]]
-; MDEP-NEXT:    br label [[EXIT:%.*]]
-; MDEP:       else:
-; MDEP-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
-; MDEP-NEXT:    br label [[EXIT]]
-; MDEP:       exit:
-; MDEP-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
-; MDEP-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MDEP-NEXT:    [[V:%.*]] = phi i32 [ [[L_2]], [[THEN]] ], [ 10, [[ELSE]] ]
-; MDEP-NEXT:    [[ADD:%.*]] = add i32 [[RES_2]], [[V]]
-; MDEP-NEXT:    ret i32 [[RES_2]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_simp_store_clobber_10(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
-; MSSA:       then:
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    store i32 99, ptr [[A]], align 4
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MSSA-NEXT:    br label [[EXIT:%.*]]
-; MSSA:       else:
-; MSSA-NEXT:    br label [[EXIT]]
-; MSSA:       exit:
-; MSSA-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
-; MSSA-NEXT:    [[V:%.*]] = phi i32 [ [[L_2]], [[THEN]] ], [ 10, [[ELSE]] ]
-; MSSA-NEXT:    [[RES_2:%.*]] = load i32, ptr [[P]], align 4
-; MSSA-NEXT:    [[ADD:%.*]] = add i32 [[RES_2]], [[V]]
-; MSSA-NEXT:    ret i32 [[RES_2]]
+; CHECK-LABEL: @test_pointer_phi_select_simp_store_clobber_10(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    store i32 99, ptr [[A]], align 4
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 99, i32 [[L_2]]
+; CHECK-NEXT:    br label [[EXIT:%.*]]
+; CHECK:       else:
+; CHECK-NEXT:    [[RES_2_PRE:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES_2:%.*]] = phi i32 [ [[TMP0]], [[THEN]] ], [ [[RES_2_PRE]], [[ELSE]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[MIN_SELECT]], [[THEN]] ], [ [[A]], [[ELSE]] ]
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[L_2]], [[THEN]] ], [ 10, [[ELSE]] ]
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[RES_2]], [[V]]
+; CHECK-NEXT:    ret i32 [[RES_2]]
 ;
 entry:
   br i1 %cond, label %then, label %else
@@ -818,23 +732,14 @@ exit:
 }
 
 define i32 @test_pointer_phi_select_single_block_store(ptr %a, ptr %b)  {
-; MDEP-LABEL: @test_pointer_phi_select_single_block_store(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
-; MDEP-NEXT:    ret i32 [[TMP0]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_single_block_store(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MSSA-NEXT:    [[RES_0:%.*]] = load i32, ptr [[MIN_SELECT]], align 4
-; MSSA-NEXT:    ret i32 [[RES_0]]
+; CHECK-LABEL: @test_pointer_phi_select_single_block_store(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
+; CHECK-NEXT:    ret i32 [[TMP0]]
 ;
 entry:
   %l.1 = load i32, ptr %a, align 4
@@ -909,25 +814,15 @@ entry:
 }
 
 define i32 @test_pointer_phi_select_single_block_store_after(ptr %a, ptr %b, ptr %c)  {
-; MDEP-LABEL: @test_pointer_phi_select_single_block_store_after(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MDEP-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MDEP-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MDEP-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
-; MDEP-NEXT:    store i32 99, ptr [[C:%.*]], align 4
-; MDEP-NEXT:    ret i32 [[TMP0]]
-;
-; MSSA-LABEL: @test_pointer_phi_select_single_block_store_after(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MSSA-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
-; MSSA-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
-; MSSA-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
-; MSSA-NEXT:    [[RES_0:%.*]] = load i32, ptr [[MIN_SELECT]], align 4
-; MSSA-NEXT:    store i32 99, ptr [[C:%.*]], align 4
-; MSSA-NEXT:    ret i32 [[RES_0]]
+; CHECK-LABEL: @test_pointer_phi_select_single_block_store_after(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[L_1:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    [[L_2:%.*]] = load i32, ptr [[B:%.*]], align 4
+; CHECK-NEXT:    [[CMP_I_I_I:%.*]] = icmp ult i32 [[L_1]], [[L_2]]
+; CHECK-NEXT:    [[MIN_SELECT:%.*]] = select i1 [[CMP_I_I_I]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP0:%.*]] = select i1 [[CMP_I_I_I]], i32 [[L_1]], i32 [[L_2]]
+; CHECK-NEXT:    store i32 99, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    ret i32 [[TMP0]]
 ;
 entry:
   %l.1 = load i32, ptr %a, align 4
@@ -940,56 +835,34 @@ entry:
 }
 
 define i32 @test_phi_select_index_non_local(ptr %A, i32 %N, i32 %i) !prof !0 {
-; MDEP-LABEL: @test_phi_select_index_non_local(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    [[CMP:%.*]] = icmp slt i32 [[I:%.*]], [[N:%.*]]
-; MDEP-NEXT:    br i1 [[CMP]], label [[LAND_LHS_TRUE:%.*]], label [[ENTRY_IF_END_CRIT_EDGE:%.*]]
-; MDEP:       entry.if.end_crit_edge:
-; MDEP-NEXT:    [[IDXPROM5_PHI_TRANS_INSERT:%.*]] = sext i32 [[I]] to i64
-; MDEP-NEXT:    [[ARRAYIDX6_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IDXPROM5_PHI_TRANS_INSERT]]
-; MDEP-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[ARRAYIDX6_PHI_TRANS_INSERT]], align 4
-; MDEP-NEXT:    br label [[IF_END:%.*]]
-; MDEP:       land.lhs.true:
-; MDEP-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I]] to i64
-; MDEP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM]]
-; MDEP-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; MDEP-NEXT:    [[ADD:%.*]] = add nsw i32 [[I]], 1
-; MDEP-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[ADD]] to i64
-; MDEP-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM1]]
-; MDEP-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
-; MDEP-NEXT:    [[CMP3:%.*]] = icmp slt i32 [[TMP0]], [[TMP1]]
-; MDEP-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[CMP3]], i32 [[ADD]], i32 [[I]], !prof [[PROF1]]
-; MDEP-NEXT:    [[TMP2:%.*]] = select i1 [[CMP3]], i32 [[TMP1]], i32 [[TMP0]], !prof [[PROF1]]
-; MDEP-NEXT:    [[DOTPRE1:%.*]] = sext i32 [[SPEC_SELECT]] to i64
-; MDEP-NEXT:    br label [[IF_END]]
-; MDEP:       if.end:
-; MDEP-NEXT:    [[IDXPROM5_PRE_PHI:%.*]] = phi i64 [ [[IDXPROM5_PHI_TRANS_INSERT]], [[ENTRY_IF_END_CRIT_EDGE]] ], [ [[DOTPRE1]], [[LAND_LHS_TRUE]] ]
-; MDEP-NEXT:    [[TMP3:%.*]] = phi i32 [ [[DOTPRE]], [[ENTRY_IF_END_CRIT_EDGE]] ], [ [[TMP2]], [[LAND_LHS_TRUE]] ]
-; MDEP-NEXT:    [[I_ADDR_0:%.*]] = phi i32 [ [[I]], [[ENTRY_IF_END_CRIT_EDGE]] ], [ [[SPEC_SELECT]], [[LAND_LHS_TRUE]] ]
-; MDEP-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM5_PRE_PHI]]
-; MDEP-NEXT:    ret i32 [[TMP3]]
-;
-; MSSA-LABEL: @test_phi_select_index_non_local(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    [[CMP:%.*]] = icmp slt i32 [[I:%.*]], [[N:%.*]]
-; MSSA-NEXT:    br i1 [[CMP]], label [[LAND_LHS_TRUE:%.*]], label [[IF_END:%.*]]
-; MSSA:       land.lhs.true:
-; MSSA-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I]] to i64
-; MSSA-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IDXPROM]]
-; MSSA-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; MSSA-NEXT:    [[ADD:%.*]] = add nsw i32 [[I]], 1
-; MSSA-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[ADD]] to i64
-; MSSA-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM1]]
-; MSSA-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
-; MSSA-NEXT:    [[CMP3:%.*]] = icmp slt i32 [[TMP0]], [[TMP1]]
-; MSSA-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[CMP3]], i32 [[ADD]], i32 [[I]], !prof [[PROF1]]
-; MSSA-NEXT:    br label [[IF_END]]
-; MSSA:       if.end:
-; MSSA-NEXT:    [[I_ADDR_0:%.*]] = phi i32 [ [[I]], [[ENTRY:%.*]] ], [ [[SPEC_SELECT]], [[LAND_LHS_TRUE]] ]
-; MSSA-NEXT:    [[IDXPROM5:%.*]] = sext i32 [[I_ADDR_0]] to i64
-; MSSA-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM5]]
-; MSSA-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX6]], align 4
-; MSSA-NEXT:    ret i32 [[TMP2]]
+; CHECK-LABEL: @test_phi_select_index_non_local(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[I:%.*]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[LAND_LHS_TRUE:%.*]], label [[ENTRY_IF_END_CRIT_EDGE:%.*]]
+; CHECK:       entry.if.end_crit_edge:
+; CHECK-NEXT:    [[IDXPROM5_PHI_TRANS_INSERT:%.*]] = sext i32 [[I]] to i64
+; CHECK-NEXT:    [[ARRAYIDX6_PHI_TRANS_INSERT:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IDXPROM5_PHI_TRANS_INSERT]]
+; CHECK-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[ARRAYIDX6_PHI_TRANS_INSERT]], align 4
+; CHECK-NEXT:    br label [[IF_END:%.*]]
+; CHECK:       land.lhs.true:
+; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[I]] to i64
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[I]], 1
+; CHECK-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[ADD]] to i64
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
+; CHECK-NEXT:    [[CMP3:%.*]] = icmp slt i32 [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[SPEC_SELECT:%.*]] = select i1 [[CMP3]], i32 [[ADD]], i32 [[I]], !prof [[PROF1]]
+; CHECK-NEXT:    [[TMP2:%.*]] = select i1 [[CMP3]], i32 [[TMP1]], i32 [[TMP0]], !prof [[PROF1]]
+; CHECK-NEXT:    [[DOTPRE1:%.*]] = sext i32 [[SPEC_SELECT]] to i64
+; CHECK-NEXT:    br label [[IF_END]]
+; CHECK:       if.end:
+; CHECK-NEXT:    [[IDXPROM5_PRE_PHI:%.*]] = phi i64 [ [[IDXPROM5_PHI_TRANS_INSERT]], [[ENTRY_IF_END_CRIT_EDGE]] ], [ [[DOTPRE1]], [[LAND_LHS_TRUE]] ]
+; CHECK-NEXT:    [[TMP3:%.*]] = phi i32 [ [[DOTPRE]], [[ENTRY_IF_END_CRIT_EDGE]] ], [ [[TMP2]], [[LAND_LHS_TRUE]] ]
+; CHECK-NEXT:    [[I_ADDR_0:%.*]] = phi i32 [ [[I]], [[ENTRY_IF_END_CRIT_EDGE]] ], [ [[SPEC_SELECT]], [[LAND_LHS_TRUE]] ]
+; CHECK-NEXT:    [[ARRAYIDX6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM5_PRE_PHI]]
+; CHECK-NEXT:    ret i32 [[TMP3]]
 ;
 entry:
   %cmp = icmp slt i32 %i, %N
@@ -1016,59 +889,33 @@ if.end:
 }
 
 define i32 @test_phi_select_index_loop(ptr %A, i32 %N)  {
-; MDEP-LABEL: @test_phi_select_index_loop(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[N:%.*]], 1
-; MDEP-NEXT:    br i1 [[CMP]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
-; MDEP:       for.body.preheader:
-; MDEP-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[A:%.*]], align 4
-; MDEP-NEXT:    br label [[FOR_BODY:%.*]]
-; MDEP:       for.body:
-; MDEP-NEXT:    [[TMP0:%.*]] = phi i32 [ [[TMP2:%.*]], [[FOR_BODY]] ], [ [[DOTPRE]], [[FOR_BODY_PREHEADER]] ]
-; MDEP-NEXT:    [[IDX:%.*]] = phi i32 [ [[IDX_NEXT:%.*]], [[FOR_BODY]] ], [ 1, [[FOR_BODY_PREHEADER]] ]
-; MDEP-NEXT:    [[RES:%.*]] = phi i32 [ [[SPEC_SELECT:%.*]], [[FOR_BODY]] ], [ 0, [[FOR_BODY_PREHEADER]] ]
-; MDEP-NEXT:    [[IDXPROM:%.*]] = sext i32 [[IDX]] to i64
-; MDEP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM]]
-; MDEP-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; MDEP-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[RES]] to i64
-; MDEP-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM1]]
-; MDEP-NEXT:    [[CMP1:%.*]] = icmp slt i32 [[TMP1]], [[TMP0]]
-; MDEP-NEXT:    [[SPEC_SELECT]] = select i1 [[CMP1]], i32 [[IDX]], i32 [[RES]]
-; MDEP-NEXT:    [[IDX_NEXT]] = add nsw i32 [[IDX]], 1
-; MDEP-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[IDX_NEXT]], [[N]]
-; MDEP-NEXT:    [[TMP2]] = select i1 [[CMP1]], i32 [[TMP1]], i32 [[TMP0]]
-; MDEP-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_COND_CLEANUP_LOOPEXIT:%.*]], label [[FOR_BODY]]
-; MDEP:       for.cond.cleanup.loopexit:
-; MDEP-NEXT:    br label [[FOR_COND_CLEANUP]]
-; MDEP:       for.cond.cleanup:
-; MDEP-NEXT:    [[RES_0_LCSSA:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[SPEC_SELECT]], [[FOR_COND_CLEANUP_LOOPEXIT]] ]
-; MDEP-NEXT:    ret i32 [[RES_0_LCSSA]]
-;
-; MSSA-LABEL: @test_phi_select_index_loop(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[N:%.*]], 1
-; MSSA-NEXT:    br i1 [[CMP]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
-; MSSA:       for.body.preheader:
-; MSSA-NEXT:    br label [[FOR_BODY:%.*]]
-; MSSA:       for.body:
-; MSSA-NEXT:    [[IDX:%.*]] = phi i32 [ [[IDX_NEXT:%.*]], [[FOR_BODY]] ], [ 1, [[FOR_BODY_PREHEADER]] ]
-; MSSA-NEXT:    [[RES:%.*]] = phi i32 [ [[SPEC_SELECT:%.*]], [[FOR_BODY]] ], [ 0, [[FOR_BODY_PREHEADER]] ]
-; MSSA-NEXT:    [[IDXPROM:%.*]] = sext i32 [[IDX]] to i64
-; MSSA-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IDXPROM]]
-; MSSA-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; MSSA-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[RES]] to i64
-; MSSA-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM1]]
-; MSSA-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX1]], align 4
-; MSSA-NEXT:    [[CMP1:%.*]] = icmp slt i32 [[TMP0]], [[TMP1]]
-; MSSA-NEXT:    [[SPEC_SELECT]] = select i1 [[CMP1]], i32 [[IDX]], i32 [[RES]]
-; MSSA-NEXT:    [[IDX_NEXT]] = add nsw i32 [[IDX]], 1
-; MSSA-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[IDX_NEXT]], [[N]]
-; MSSA-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_COND_CLEANUP_LOOPEXIT:%.*]], label [[FOR_BODY]]
-; MSSA:       for.cond.cleanup.loopexit:
-; MSSA-NEXT:    br label [[FOR_COND_CLEANUP]]
-; MSSA:       for.cond.cleanup:
-; MSSA-NEXT:    [[RES_0_LCSSA:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[SPEC_SELECT]], [[FOR_COND_CLEANUP_LOOPEXIT]] ]
-; MSSA-NEXT:    ret i32 [[RES_0_LCSSA]]
+; CHECK-LABEL: @test_phi_select_index_loop(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[N:%.*]], 1
+; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_BODY_PREHEADER:%.*]], label [[FOR_COND_CLEANUP:%.*]]
+; CHECK:       for.body.preheader:
+; CHECK-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[A:%.*]], align 4
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[TMP2:%.*]], [[FOR_BODY]] ], [ [[DOTPRE]], [[FOR_BODY_PREHEADER]] ]
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[IDX_NEXT:%.*]], [[FOR_BODY]] ], [ 1, [[FOR_BODY_PREHEADER]] ]
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[SPEC_SELECT:%.*]], [[FOR_BODY]] ], [ 0, [[FOR_BODY_PREHEADER]] ]
+; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[IDX]] to i64
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
+; CHECK-NEXT:    [[IDXPROM1:%.*]] = sext i32 [[RES]] to i64
+; CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[IDXPROM1]]
+; CHECK-NEXT:    [[CMP1:%.*]] = icmp slt i32 [[TMP1]], [[TMP0]]
+; CHECK-NEXT:    [[SPEC_SELECT]] = select i1 [[CMP1]], i32 [[IDX]], i32 [[RES]]
+; CHECK-NEXT:    [[IDX_NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[IDX_NEXT]], [[N]]
+; CHECK-NEXT:    [[TMP2]] = select i1 [[CMP1]], i32 [[TMP1]], i32 [[TMP0]]
+; CHECK-NEXT:    br i1 [[EXITCOND_NOT]], label [[FOR_COND_CLEANUP_LOOPEXIT:%.*]], label [[FOR_BODY]]
+; CHECK:       for.cond.cleanup.loopexit:
+; CHECK-NEXT:    br label [[FOR_COND_CLEANUP]]
+; CHECK:       for.cond.cleanup:
+; CHECK-NEXT:    [[RES_0_LCSSA:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[SPEC_SELECT]], [[FOR_COND_CLEANUP_LOOPEXIT]] ]
+; CHECK-NEXT:    ret i32 [[RES_0_LCSSA]]
 ;
 entry:
   %cmp = icmp sgt i32 %N, 1
@@ -1092,6 +939,103 @@ for.body:
   for.cond.cleanup:
   %res.0.lcssa = phi i32 [ 0, %entry ], [ %spec.select, %for.body ]
   ret i32 %res.0.lcssa
+}
+
+define i32 @test_phi_select_after_non_aliasing_store(ptr %a, ptr %b, ptr noalias %c, i1 %cond, i1 %cond.2) {
+; CHECK-LABEL: @test_phi_select_after_non_aliasing_store(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[BB1:%.*]], label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    store i32 0, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND_2:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    br label [[JOIN:%.*]]
+; CHECK:       bb2:
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       join:
+; CHECK-NEXT:    [[VAL_1:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 1, [[BB2]] ]
+; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 0, [[BB2]] ]
+; CHECK-NEXT:    [[PTR:%.*]] = phi ptr [ [[SEL]], [[BB1]] ], [ [[A]], [[BB2]] ]
+; CHECK-NEXT:    [[RV:%.*]] = add i32 [[PHI]], [[VAL_1]]
+; CHECK-NEXT:    ret i32 [[RV]]
+;
+entry:
+  br i1 %cond, label %bb1, label %bb2
+
+bb1:
+  store i32 0, ptr %c, align 4
+  %sel = select i1 %cond.2, ptr %a, ptr %b
+  %val = load i32, ptr %sel, align 4
+  br label %join
+
+bb2:
+  store i32 1, ptr %a, align 4
+  br label %join
+
+join:
+  %phi = phi i32 [ %val, %bb1 ], [ 0, %bb2 ]
+  %ptr = phi ptr [ %sel, %bb1 ], [ %a, %bb2 ]
+  %val.1 = load i32, ptr %ptr, align 4
+  %rv = add i32 %phi, %val.1
+  ret i32 %rv
+}
+
+define i32 @test_phi_select_after_non_aliasing_store_multiple_preds(ptr %a, ptr %b, ptr noalias %c, i1 %cond, i8 %x) {
+; CHECK-LABEL: @test_phi_select_after_non_aliasing_store_multiple_preds(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    switch i8 [[X:%.*]], label [[BB2:%.*]] [
+; CHECK-NEXT:      i8 1, label [[BB1:%.*]]
+; CHECK-NEXT:      i8 2, label [[BB3:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       bb1:
+; CHECK-NEXT:    store i32 0, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    br label [[JOIN:%.*]]
+; CHECK:       bb2:
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       bb3:
+; CHECK-NEXT:    store i32 2, ptr [[C]], align 4
+; CHECK-NEXT:    [[SEL_1:%.*]] = select i1 [[COND]], ptr [[B]], ptr [[A]]
+; CHECK-NEXT:    [[VAL_1:%.*]] = load i32, ptr [[SEL_1]], align 4
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       join:
+; CHECK-NEXT:    [[VAL_2:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 1, [[BB2]] ], [ [[VAL_1]], [[BB3]] ]
+; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 0, [[BB2]] ], [ [[VAL_1]], [[BB3]] ]
+; CHECK-NEXT:    [[PTR:%.*]] = phi ptr [ [[SEL]], [[BB1]] ], [ [[A]], [[BB2]] ], [ [[SEL_1]], [[BB3]] ]
+; CHECK-NEXT:    [[RV:%.*]] = add i32 [[PHI]], [[VAL_2]]
+; CHECK-NEXT:    ret i32 [[RV]]
+;
+entry:
+  switch i8 %x, label %bb2 [
+  i8 1, label %bb1
+  i8 2, label %bb3
+  ]
+
+bb1:
+  store i32 0, ptr %c, align 4
+  %sel = select i1 %cond, ptr %a, ptr %b
+  %val = load i32, ptr %sel, align 4
+  br label %join
+
+bb2:
+  store i32 1, ptr %a, align 4
+  br label %join
+
+bb3:
+  store i32 2, ptr %c, align 4
+  %sel.1 = select i1 %cond, ptr %b, ptr %a
+  %val.1 = load i32, ptr %sel.1, align 4
+  br label %join
+
+join:
+  %phi = phi i32 [ %val, %bb1 ], [ 0, %bb2 ], [ %val.1, %bb3 ]
+  %ptr = phi ptr [ %sel, %bb1 ], [ %a, %bb2 ], [ %sel.1, %bb3 ]
+  %val.2 = load i32, ptr %ptr, align 4
+  %rv = add i32 %phi, %val.2
+  ret i32 %rv
 }
 
 ; Negative test: a store that may clobber the loaded location sits between the
@@ -1156,47 +1100,27 @@ for.body:
 ; eliminated: translating the true side yields `zext nneg (trunc nuw %iv)` which
 ; folds back to `%iv`, matching the existing `arr[i]` address.
 define i32 @test_phi_select_index_loop_trunc(ptr %arr, i64 %n) {
-; MDEP-LABEL: @test_phi_select_index_loop_trunc(
-; MDEP-NEXT:  entry:
-; MDEP-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[ARR:%.*]], align 4
-; MDEP-NEXT:    br label [[FOR_BODY:%.*]]
-; MDEP:       for.body:
-; MDEP-NEXT:    [[TMP0:%.*]] = phi i32 [ [[DOTPRE]], [[ENTRY:%.*]] ], [ [[TMP3:%.*]], [[FOR_BODY]] ]
-; MDEP-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IV_NEXT:%.*]], [[FOR_BODY]] ]
-; MDEP-NEXT:    [[MINLOC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[SEL:%.*]], [[FOR_BODY]] ]
-; MDEP-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR]], i64 [[IV]]
-; MDEP-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; MDEP-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[MINLOC]] to i64
-; MDEP-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR]], i64 [[IDXPROM]]
-; MDEP-NEXT:    [[CMP:%.*]] = icmp slt i32 [[TMP1]], [[TMP0]]
-; MDEP-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[IV]] to i32
-; MDEP-NEXT:    [[SEL]] = select i1 [[CMP]], i32 [[TMP2]], i32 [[MINLOC]]
-; MDEP-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; MDEP-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
-; MDEP-NEXT:    [[TMP3]] = select i1 [[CMP]], i32 [[TMP1]], i32 [[TMP0]]
-; MDEP-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[FOR_BODY]]
-; MDEP:       exit:
-; MDEP-NEXT:    ret i32 [[SEL]]
-;
-; MSSA-LABEL: @test_phi_select_index_loop_trunc(
-; MSSA-NEXT:  entry:
-; MSSA-NEXT:    br label [[FOR_BODY:%.*]]
-; MSSA:       for.body:
-; MSSA-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[FOR_BODY]] ]
-; MSSA-NEXT:    [[MINLOC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[SEL:%.*]], [[FOR_BODY]] ]
-; MSSA-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR:%.*]], i64 [[IV]]
-; MSSA-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; MSSA-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[MINLOC]] to i64
-; MSSA-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR]], i64 [[IDXPROM]]
-; MSSA-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX2]], align 4
-; MSSA-NEXT:    [[CMP:%.*]] = icmp slt i32 [[TMP0]], [[TMP1]]
-; MSSA-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[IV]] to i32
-; MSSA-NEXT:    [[SEL]] = select i1 [[CMP]], i32 [[TMP2]], i32 [[MINLOC]]
-; MSSA-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; MSSA-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
-; MSSA-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[FOR_BODY]]
-; MSSA:       exit:
-; MSSA-NEXT:    ret i32 [[SEL]]
+; CHECK-LABEL: @test_phi_select_index_loop_trunc(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[DOTPRE:%.*]] = load i32, ptr [[ARR:%.*]], align 4
+; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
+; CHECK:       for.body:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi i32 [ [[DOTPRE]], [[ENTRY:%.*]] ], [ [[TMP3:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[IV_NEXT:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[MINLOC:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[SEL:%.*]], [[FOR_BODY]] ]
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR]], i64 [[IV]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
+; CHECK-NEXT:    [[IDXPROM:%.*]] = zext nneg i32 [[MINLOC]] to i64
+; CHECK-NEXT:    [[ARRAYIDX2:%.*]] = getelementptr inbounds [4 x i8], ptr [[ARR]], i64 [[IDXPROM]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[TMP1]], [[TMP0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc nuw nsw i64 [[IV]] to i32
+; CHECK-NEXT:    [[SEL]] = select i1 [[CMP]], i32 [[TMP2]], i32 [[MINLOC]]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    [[TMP3]] = select i1 [[CMP]], i32 [[TMP1]], i32 [[TMP0]]
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[FOR_BODY]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i32 [[SEL]]
 ;
 entry:
   br label %for.body
@@ -1226,7 +1150,8 @@ exit:
 ; failed because the address depends on a select, the entry for pred is still
 ; recorded as a select of its two arm addresses. However, the select recorded
 ; for pred through one path cannot be reused through the other too (bb.1 would
-; expect %sel.1, whereas bb.2 would expect %sel.2).
+; expect %sel.1, whereas bb.2 would expect %sel.2). Note that MSSA visits bb.1
+; and bb.2 in reverse order compared to MDA.
 define i32 @test_failed_phi_translation_same_pred_different_selects(ptr %p, i1 %c, i1 %c.entry, i1 %c.succ) {
 ; MDEP-LABEL: @test_failed_phi_translation_same_pred_different_selects(
 ; MDEP-NEXT:  entry:
@@ -1267,21 +1192,25 @@ define i32 @test_failed_phi_translation_same_pred_different_selects(ptr %p, i1 %
 ; MSSA-NEXT:    store i32 20, ptr [[GEP]], align 4
 ; MSSA-NEXT:    [[SEL_1:%.*]] = select i1 [[C:%.*]], i64 0, i64 1
 ; MSSA-NEXT:    [[SEL_2:%.*]] = select i1 [[C]], i64 1, i64 0
+; MSSA-NEXT:    [[TMP0:%.*]] = select i1 [[C]], i32 10, i32 20
+; MSSA-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 20, i32 10
 ; MSSA-NEXT:    br i1 [[C_SUCC:%.*]], label [[BB_1:%.*]], label [[BB_2:%.*]]
 ; MSSA:       other:
 ; MSSA-NEXT:    store i32 30, ptr [[P]], align 4
 ; MSSA-NEXT:    br i1 [[C_SUCC]], label [[BB_1]], label [[BB_2]]
 ; MSSA:       bb.1:
+; MSSA-NEXT:    [[RV2:%.*]] = phi i32 [ [[TMP0]], [[PRED]] ], [ 30, [[OTHER]] ]
 ; MSSA-NEXT:    [[IDX_1:%.*]] = phi i64 [ [[SEL_1]], [[PRED]] ], [ 0, [[OTHER]] ]
 ; MSSA-NEXT:    [[ADDR_1:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_1]]
 ; MSSA-NEXT:    br label [[MERGE:%.*]]
 ; MSSA:       bb.2:
+; MSSA-NEXT:    [[RV_PRE:%.*]] = phi i32 [ [[TMP1]], [[PRED]] ], [ 30, [[OTHER]] ]
 ; MSSA-NEXT:    [[IDX_2:%.*]] = phi i64 [ [[SEL_2]], [[PRED]] ], [ 0, [[OTHER]] ]
 ; MSSA-NEXT:    [[ADDR_2:%.*]] = getelementptr i32, ptr [[P]], i64 [[IDX_2]]
 ; MSSA-NEXT:    br label [[MERGE]]
 ; MSSA:       merge:
+; MSSA-NEXT:    [[RV:%.*]] = phi i32 [ [[RV2]], [[BB_1]] ], [ [[RV_PRE]], [[BB_2]] ]
 ; MSSA-NEXT:    [[ADDR:%.*]] = phi ptr [ [[ADDR_1]], [[BB_1]] ], [ [[ADDR_2]], [[BB_2]] ]
-; MSSA-NEXT:    [[RV:%.*]] = load i32, ptr [[ADDR]], align 4
 ; MSSA-NEXT:    ret i32 [[RV]]
 ;
 entry:
@@ -1318,7 +1247,5 @@ merge:
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 3, i32 5}
 ;.
-; MDEP: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
-;.
-; MSSA: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
+; CHECK: [[PROF1]] = !{!"branch_weights", i32 3, i32 5}
 ;.
