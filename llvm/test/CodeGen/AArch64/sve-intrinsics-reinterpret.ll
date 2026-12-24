@@ -137,6 +137,28 @@ define <vscale x 16 x i1> @reinterpret_cmpgt(<vscale x 8 x i1> %p, <vscale x 8 x
   ret <vscale x 16 x i1> %2
 }
 
+; Reinterpreting an unpacked predicate should not introduce an `and`
+; instruction, because punpklo/punpkhi already zero the inactive lanes.
+define <vscale x 16 x i1> @reinterpret_punpklo(<vscale x 16 x i1> %p) {
+; CHECK-LABEL: reinterpret_punpklo:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    punpklo p0.h, p0.b
+; CHECK-NEXT:    ret
+  %1 = tail call <vscale x 8 x i1> @llvm.aarch64.sve.punpklo.nxv16i1(<vscale x 16 x i1> %p)
+  %2 = tail call <vscale x 16 x i1> @llvm.aarch64.sve.convert.to.svbool.nxv8i1(<vscale x 8 x i1> %1)
+  ret <vscale x 16 x i1> %2
+}
+
+define <vscale x 16 x i1> @reinterpret_punpkhi(<vscale x 16 x i1> %p) {
+; CHECK-LABEL: reinterpret_punpkhi:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    punpkhi p0.h, p0.b
+; CHECK-NEXT:    ret
+  %1 = tail call <vscale x 8 x i1> @llvm.aarch64.sve.punpkhi.nxv16i1(<vscale x 16 x i1> %p)
+  %2 = tail call <vscale x 16 x i1> @llvm.aarch64.sve.convert.to.svbool.nxv8i1(<vscale x 8 x i1> %1)
+  ret <vscale x 16 x i1> %2
+}
+
 ; The first reinterpret should prevent the second one from being simplified as a nop
 define <vscale x 16 x i1> @chained_reinterpret() {
 ; CHECK-LABEL: chained_reinterpret:

@@ -325,6 +325,8 @@ static bool isZeroingInactiveLanes(SDValue Op) {
     case Intrinsic::aarch64_sve_whilelt:
     case Intrinsic::aarch64_sve_match:
     case Intrinsic::aarch64_sve_nmatch:
+    case Intrinsic::aarch64_sve_punpklo:
+    case Intrinsic::aarch64_sve_punpkhi:
     case Intrinsic::aarch64_sve_whilege_x2:
     case Intrinsic::aarch64_sve_whilegt_x2:
     case Intrinsic::aarch64_sve_whilehi_x2:
