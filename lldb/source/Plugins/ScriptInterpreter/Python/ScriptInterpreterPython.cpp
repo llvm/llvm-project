@@ -2279,11 +2279,12 @@ bool ScriptInterpreterPythonImpl::GetScriptedSummary(
     return false;
   }
 
+  // LLDBSwigPythonCallTypeScript hands over a reference to a new callable.
   if (new_callee && old_callee != new_callee) {
     Locker py_lock(this,
                    Locker::AcquireLock | Locker::InitSession | Locker::NoSTDIN);
     callee_wrapper_sp = std::make_shared<StructuredPythonObject>(
-        PythonObject(PyRefType::Borrowed, static_cast<PyObject *>(new_callee)));
+        PythonObject(PyRefType::Owned, static_cast<PyObject *>(new_callee)));
   }
 
   return ret_val;
