@@ -27,20 +27,26 @@
 
 #include <algorithm>
 
-/// Convert string, \p s, to an APFloat value. Recognize and handle Inf and
-/// NaN strings as well. \p s is assumed to not contain any spaces.
-static llvm::APFloat consAPFloat(const llvm::fltSemantics &fsem,
-                                 llvm::StringRef s) {
-  assert(!s.contains(' '));
-  if (s.compare_insensitive("-inf") == 0)
-    return llvm::APFloat::getInf(fsem, /*negative=*/true);
-  if (s.compare_insensitive("inf") == 0 || s.compare_insensitive("+inf") == 0)
-    return llvm::APFloat::getInf(fsem);
-  // TODO: Add support for quiet and signaling NaNs.
-  if (s.compare_insensitive("-nan") == 0)
-    return llvm::APFloat::getNaN(fsem, /*negative=*/true);
-  if (s.compare_insensitive("nan") == 0 || s.compare_insensitive("+nan") == 0)
-    return llvm::APFloat::getNaN(fsem);
+/// Convert a Fortran::evaluate real value to an APFloat value.
+/// Convert NaNs from their raw bit patterns to preserve sign, quiet/signaling
+/// bit and payload.
+/// Note: x87 unnormals (e.g., 3FFF0000000000000001, exponent neither zero nor
+///       all ones, integer bit clear) are classified as NaN so APFloat
+///       replaces the exponent.
+static llvm::APFloat
+consAPFloat(const llvm::fltSemantics &fsem,
+            const Fortran::evaluate::value::RealValue &value) {
+  if (value.IsNotANumber()) {
+    llvm::APInt bits(llvm::APFloat::semanticsSizeInBits(fsem),
+                     value.RawBits().Hexadecimal(), /*radix=*/16);
+    return llvm::APFloat(fsem, bits);
+  }
+
+  if (value.IsInfinite())
+    return llvm::APFloat::getInf(fsem, /*negative=*/value.IsNegative());
+
+  std::string s = value.DumpHexadecimal();
+  assert(!llvm::StringRef(s).contains(' '));
   return {fsem, s};
 }
 
@@ -71,9 +77,8 @@ static mlir::Attribute convertToAttribute(
       return builder.getIntegerAttr(type, value.word().ToInt64());
   } else {
     auto getFloatAttr = [&](const auto &value, mlir::Type type) {
-      std::string str = value.DumpHexadecimal();
       auto floatVal =
-          consAPFloat(builder.getKindMap().getFloatSemantics(kind), str);
+          consAPFloat(builder.getKindMap().getFloatSemantics(kind), value);
       return builder.getFloatAttr(type, floatVal);
     };
 
@@ -287,31 +292,31 @@ static mlir::Value genScalarLit(
         builder.createIntegerConstant(loc, intType, value.word().ToInt64());
     return fir::BitcastOp::create(builder, loc, logicalType, integer);
   } else if constexpr (TC == Fortran::common::TypeCategory::Real) {
-    std::string str = value.DumpHexadecimal();
     switch (kind) {
     case 2: {
-      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEhalf(), str);
+      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEhalf(), value);
       return genRealConstant(kind, builder, loc, floatVal);
     }
     case 3: {
-      auto floatVal = consAPFloat(llvm::APFloatBase::BFloat(), str);
+      auto floatVal = consAPFloat(llvm::APFloatBase::BFloat(), value);
       return genRealConstant(kind, builder, loc, floatVal);
     }
     case 4: {
-      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEsingle(), str);
+      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEsingle(), value);
       return genRealConstant(kind, builder, loc, floatVal);
     }
     case 10: {
-      auto floatVal = consAPFloat(llvm::APFloatBase::x87DoubleExtended(), str);
+      auto floatVal =
+          consAPFloat(llvm::APFloatBase::x87DoubleExtended(), value);
       return genRealConstant(kind, builder, loc, floatVal);
     }
     case 16: {
-      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEquad(), str);
+      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEquad(), value);
       return genRealConstant(kind, builder, loc, floatVal);
     }
     default: {
       // convert everything else to double
-      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEdouble(), str);
+      auto floatVal = consAPFloat(llvm::APFloatBase::IEEEdouble(), value);
       return genRealConstant(kind, builder, loc, floatVal);
     }
     }
