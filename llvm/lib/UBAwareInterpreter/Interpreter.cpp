@@ -2518,14 +2518,21 @@ public:
       return std::move(*ExternalResult);
 
     // Fall back to the built-in library.
-    LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
-    if (!CB.isNoBuiltin() && LF != NotLibFunc) {
-      if (auto LibCallRes = Lib.executeLibcall(
-              LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
-        return *LibCallRes;
-
+    if (!CB.isNoBuiltin()) {
+      if (auto AllocRes = Lib.executeAllocatorCall(CB, CalleeArgs))
+        return *AllocRes;
       if (ExitInfo)
         return AnyValue();
+
+      LibFunc LF = CurrentFrame->TLI.getLibFunc(*ResolvedCallee);
+      if (LF != NotLibFunc) {
+        if (auto LibCallRes = Lib.executeLibcall(
+                LF, CB.getName(), CB.getFunctionType(), CalleeArgs))
+          return *LibCallRes;
+
+        if (ExitInfo)
+          return AnyValue();
+      }
     }
 
     Handler.onUnrecognizedInstruction(CB);

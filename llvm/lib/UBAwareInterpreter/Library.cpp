@@ -25,67 +25,70 @@ static uint64_t getMaxAlign(const DataLayout &DL, unsigned AS) {
   return DL.getPointerABIAlignment(AS).value() >= 8 ? 16 : 8;
 }
 
+static std::optional<unsigned> findArgWithAttr(const CallBase &CB,
+                                               Attribute::AttrKind Kind) {
+  for (unsigned I = 0, E = CB.arg_size(); I < E; ++I)
+    if (CB.paramHasAttr(I, Kind))
+      return I;
+  return std::nullopt;
+}
+
+static bool checkNoPoisonArg(ExecutorBase &Executor, const AnyValue &Arg,
+                             unsigned Idx) {
+  if (!Arg.isPoison())
+    return true;
+  Executor.reportImmediateUB()
+      << "Poison argument passed to a library call at argument index " << Idx
+      << ".";
+  return false;
+}
+
+static bool checkNoPoisonArgs(ExecutorBase &Executor, ArrayRef<AnyValue> Args) {
+  for (auto [Idx, Arg] : enumerate(Args))
+    if (!checkNoPoisonArg(Executor, Arg, Idx))
+      return false;
+  return true;
+}
+
 Library::Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
                  ExecutorBase &Executor)
     : Ctx(Ctx), Handler(Handler), DL(DL), Executor(Executor) {}
 
-AnyValue Library::executeMalloc(StringRef Name, Type *Type,
-                                ArrayRef<AnyValue> Args, MemAllocKind AllocKind,
-                                bool NoThrow, bool HasExplicitAlign) {
-  assert((AllocKind == MemAllocKind::Malloc || AllocKind == MemAllocKind::New ||
-          AllocKind == MemAllocKind::NewArray) &&
-         "Unexpected MemAllocKind for malloc()/new/new[]");
-
-  const auto &SizeVal = Args[0];
-
-  const uint64_t AllocSize = SizeVal.asInteger().getLimitedValue();
-  const unsigned AS = Type->getPointerAddressSpace();
-
-  uint64_t Alignment = getMaxAlign(DL, AS);
-  if (HasExplicitAlign) {
-    assert(Args.size() >= 2 && "Expected alignment argument for aligned new");
-    // Per C++17 [basic.align] / [new.delete.single], std::align_val_t must be a
-    // non-zero power of two; use it directly instead of clamping to getMaxAlign
-    // because aligned operator new only guarantees the requested alignment.
-    std::optional<uint64_t> ExplicitAlign = Args[1].asInteger().tryZExtValue();
-    if (!ExplicitAlign || !isPowerOf2_64(*ExplicitAlign)) {
-      Executor.reportImmediateUB()
-          << "Invalid alignment passed to aligned operator new.";
-      return AnyValue::poison();
-    }
-    Alignment = *ExplicitAlign;
-  }
-
-  const IntrusiveRefCntPtr<MemoryObject> Obj = Ctx.allocate(
-      AllocSize, Alignment, Name, AS, MemInitKind::Uninitialized, AllocKind);
+AnyValue Library::executeAlloc(StringRef Name, Type *RetTy,
+                               std::optional<uint64_t> AllocSize,
+                               uint64_t Alignment, MemInitKind InitKind,
+                               bool NonNull) {
+  const unsigned AS = RetTy->getPointerAddressSpace();
+  const IntrusiveRefCntPtr<MemoryObject> Obj =
+      AllocSize ? Ctx.allocate(*AllocSize, Alignment, Name, AS, InitKind,
+                               MemAllocKind::Heap)
+                : nullptr;
 
   if (!Obj) {
-    // std::nothrow overloads return a null pointer on allocation failure
-    // instead of throwing std::bad_alloc.
-    if (!NoThrow && (AllocKind == MemAllocKind::New ||
-                     AllocKind == MemAllocKind::NewArray)) {
+    if (NonNull) {
       // FIXME: As llubi doesn't support stack unwinding yet, we report an error
-      // when new/new[] fails.
+      // when a non-null allocator (e.g. throwing operator new) fails.
       Executor.reportError() << "Insufficient heap space.";
       return AnyValue::poison();
     }
-    return AnyValue::getNullValue(Ctx, Type);
+    return AnyValue::getNullValue(Ctx, RetTy);
   }
 
   return Ctx.deriveFromMemoryObject(Obj);
 }
 
+AnyValue Library::executeMalloc(StringRef Name, Type *Type,
+                                ArrayRef<AnyValue> Args) {
+  const uint64_t AllocSize = Args[0].asInteger().getLimitedValue();
+  const unsigned AS = Type->getPointerAddressSpace();
+  return executeAlloc(Name, Type, AllocSize, getMaxAlign(DL, AS),
+                      MemInitKind::Uninitialized, /*NonNull=*/false);
+}
+
 AnyValue Library::executeCalloc(StringRef Name, Type *Type,
-                                ArrayRef<AnyValue> Args,
-                                MemAllocKind AllocKind) {
-  assert(AllocKind == MemAllocKind::Malloc &&
-         "Unexpected MemAllocKind for calloc()");
-
-  const auto &CountVal = Args[0];
-  const auto &SizeVal = Args[1];
-
-  const APInt &Count = CountVal.asInteger();
-  const APInt &Size = SizeVal.asInteger();
+                                ArrayRef<AnyValue> Args) {
+  const APInt &Count = Args[0].asInteger();
+  const APInt &Size = Args[1].asInteger();
 
   bool Overflow = false;
   const APInt AllocSize = Count.umul_ov(Size, Overflow);
@@ -93,19 +96,12 @@ AnyValue Library::executeCalloc(StringRef Name, Type *Type,
     return AnyValue::getNullValue(Ctx, Type);
   const unsigned AS = Type->getPointerAddressSpace();
 
-  const IntrusiveRefCntPtr<MemoryObject> Obj =
-      Ctx.allocate(AllocSize.getLimitedValue(), getMaxAlign(DL, AS), Name, AS,
-                   MemInitKind::Zeroed, AllocKind);
-
-  if (!Obj)
-    return AnyValue::getNullValue(Ctx, Type);
-
-  return Ctx.deriveFromMemoryObject(Obj);
+  return executeAlloc(Name, Type, AllocSize.getLimitedValue(),
+                      getMaxAlign(DL, AS), MemInitKind::Zeroed,
+                      /*NonNull=*/false);
 }
 
-AnyValue Library::executeFree(ArrayRef<AnyValue> Args, unsigned AS) {
-  const auto &PtrVal = Args[0];
-
+AnyValue Library::executeFree(const AnyValue &PtrVal, unsigned AS) {
   auto &Ptr = PtrVal.asPointer();
   // no-op when free is called with a null pointer.
   if (Ptr.isNullPtr(AS, DL))
@@ -145,11 +141,9 @@ AnyValue Library::executeFree(ArrayRef<AnyValue> Args, unsigned AS) {
     return AnyValue();
   }
 
-  // Currently we don't check for cases where a memory allocated with C
-  // allocation family (malloc, calloc, etc.) is freed with a different free
-  // function comes from a different family (C++ delete, etc.)
-  // TODO: Also check for UB when the size (sized operator delete) or alignment
-  // (aligned operator delete) mismatches the corresponding allocation.
+  // TODO: Check for mismatched "alloc-family" between allocation and
+  // deallocation (e.g., freeing memory from one alloc-family such as "malloc"
+  // or "_Znwm" with a deallocator from a different family).
 
   if (!Ctx.free(*Obj)) {
     Executor.reportImmediateUB() << "freeing an invalid pointer at 0x"
@@ -352,116 +346,116 @@ AnyValue Library::executeTerminate() {
   return AnyValue();
 }
 
+std::optional<AnyValue> Library::executeAllocatorCall(const CallBase &CB,
+                                                      ArrayRef<AnyValue> Args) {
+  Attribute AllocKindAttr = CB.getFnAttr(Attribute::AllocKind);
+  if (!AllocKindAttr.isValid())
+    return std::nullopt;
+
+  AllocFnKind Kind = AllocKindAttr.getAllocKind();
+  Type *RetTy = CB.getType();
+
+  // Handle free-like allocators (allockind("free")).
+  if ((Kind & AllocFnKind::Free) != AllocFnKind::Unknown) {
+    std::optional<unsigned> PtrIdx =
+        findArgWithAttr(CB, Attribute::AllocatedPointer);
+    if (!PtrIdx)
+      return std::nullopt;
+    if (!checkNoPoisonArg(Executor, Args[*PtrIdx], *PtrIdx))
+      return AnyValue::poison();
+
+    unsigned PtrAS =
+        CB.getArgOperand(*PtrIdx)->getType()->getPointerAddressSpace();
+    AnyValue Res = executeFree(Args[*PtrIdx], PtrAS);
+    // Per LangRef, an allockind("free") function returning an integer must
+    // return 0 when freeing an allocation from a matching alloc-family.
+    return RetTy->isIntegerTy() ? AnyValue::getNullValue(Ctx, RetTy) : Res;
+  }
+
+  // Handle alloc-like allocators (allockind("alloc")).
+  if ((Kind & AllocFnKind::Alloc) == AllocFnKind::Unknown ||
+      !RetTy->isPointerTy())
+    return std::nullopt;
+
+  // Require explicit initialization semantics and allocsize so functions like
+  // strdup/pvalloc are not misclassified as generic allocators.
+  bool IsZeroed = (Kind & AllocFnKind::Zeroed) != AllocFnKind::Unknown;
+  bool IsUninit = (Kind & AllocFnKind::Uninitialized) != AllocFnKind::Unknown;
+  if (!IsZeroed && !IsUninit)
+    return std::nullopt;
+
+  Attribute AllocSizeAttr = CB.getFnAttr(Attribute::AllocSize);
+  if (!AllocSizeAttr.isValid())
+    return std::nullopt;
+  auto [ElemIdx, NumIdx] = AllocSizeAttr.getAllocSizeArgs();
+
+  std::optional<unsigned> AlignIdx = findArgWithAttr(CB, Attribute::AllocAlign);
+  if ((Kind & AllocFnKind::Aligned) != AllocFnKind::Unknown && !AlignIdx)
+    return std::nullopt;
+
+  if (!checkNoPoisonArg(Executor, Args[ElemIdx], ElemIdx) ||
+      (NumIdx && !checkNoPoisonArg(Executor, Args[*NumIdx], *NumIdx)) ||
+      (AlignIdx && !checkNoPoisonArg(Executor, Args[*AlignIdx], *AlignIdx)))
+    return AnyValue::poison();
+
+  unsigned RetAS = RetTy->getPointerAddressSpace();
+  uint64_t Alignment = getMaxAlign(DL, RetAS);
+  if (AlignIdx) {
+    std::optional<uint64_t> ExplicitAlign =
+        Args[*AlignIdx].asInteger().tryZExtValue();
+    // Per LangRef, invalid (e.g. non-power-of-two) allocalign arguments are
+    // permitted so long as the returned pointer is null. If the call/callee
+    // carries nonnull (+ noundef), return-attribute handling turns this null
+    // into poison / immediate UB.
+    if (!ExplicitAlign || !isPowerOf2_64(*ExplicitAlign))
+      return AnyValue::getNullValue(Ctx, RetTy);
+    Alignment = *ExplicitAlign;
+  }
+  if (MaybeAlign RetAlign = CB.getRetAlign())
+    Alignment = std::max(Alignment, RetAlign->value());
+
+  const APInt &Elem = Args[ElemIdx].asInteger();
+  std::optional<uint64_t> AllocSize;
+  if (!NumIdx) {
+    AllocSize = Elem.getLimitedValue();
+  } else {
+    const APInt &Num = Args[*NumIdx].asInteger();
+    unsigned Width = std::max(
+        {Elem.getBitWidth(), Num.getBitWidth(), DL.getIndexSizeInBits(RetAS)});
+    bool Overflow = false;
+    APInt Product = Elem.zext(Width).umul_ov(Num.zext(Width), Overflow);
+    if (!Overflow)
+      AllocSize = Product.getLimitedValue();
+  }
+
+  return executeAlloc(CB.getName(), RetTy, AllocSize, Alignment,
+                      IsZeroed ? MemInitKind::Zeroed
+                               : MemInitKind::Uninitialized,
+                      CB.hasRetAttr(Attribute::NonNull));
+}
+
 std::optional<AnyValue> Library::executeLibcall(LibFunc LF, StringRef Name,
                                                 FunctionType *FuncType,
                                                 ArrayRef<AnyValue> Args) {
   Type *Type = FuncType->getReturnType();
 
-  unsigned Index = 0;
-  for (const AnyValue &Arg : Args) {
-    if (Arg.isPoison()) {
-      Executor.reportImmediateUB()
-          << "Poison argument passed to a library call at argument index "
-          << Index << ".";
-      return AnyValue::poison();
-    }
-    ++Index;
-  }
+  if (!checkNoPoisonArgs(Executor, Args))
+    return AnyValue::poison();
 
   switch (LF) {
+  // Retain TLI fallbacks for C malloc/calloc/free: unlike C++ replaceable
+  // operator new/delete (which emit allockind/allocsize/allocptr/alloc-family
+  // directly in the Clang frontend since Clang 24), Clang does not emit
+  // allocator attributes for C malloc/calloc/free at -O0 without running
+  // InferFunctionAttrs.
   case LibFunc_malloc:
-    return executeMalloc(Name, Type, Args, MemAllocKind::Malloc);
-
-  // Standard C++ operator new (throwing, default alignment).
-  case LibFunc_Znwm:
-  case LibFunc_Znwj:
-  case LibFunc_msvc_new_longlong:
-  case LibFunc_msvc_new_int:
-    return executeMalloc(Name, Type, Args, MemAllocKind::New);
-
-  // Standard C++ operator new (nothrow, default alignment).
-  case LibFunc_ZnwmRKSt9nothrow_t:
-  case LibFunc_ZnwjRKSt9nothrow_t:
-  case LibFunc_msvc_new_longlong_nothrow:
-  case LibFunc_msvc_new_int_nothrow:
-    return executeMalloc(Name, Type, Args, MemAllocKind::New,
-                         /*NoThrow=*/true);
-
-  // Standard C++17 aligned operator new (throwing).
-  case LibFunc_ZnwmSt11align_val_t:
-  case LibFunc_ZnwjSt11align_val_t:
-    return executeMalloc(Name, Type, Args, MemAllocKind::New,
-                         /*NoThrow=*/false, /*HasExplicitAlign=*/true);
-
-  // Standard C++17 aligned operator new (nothrow).
-  case LibFunc_ZnwmSt11align_val_tRKSt9nothrow_t:
-  case LibFunc_ZnwjSt11align_val_tRKSt9nothrow_t:
-    return executeMalloc(Name, Type, Args, MemAllocKind::New,
-                         /*NoThrow=*/true, /*HasExplicitAlign=*/true);
-
-  // Standard C++ operator new[] (throwing, default alignment).
-  case LibFunc_Znam:
-  case LibFunc_Znaj:
-  case LibFunc_msvc_new_array_longlong:
-  case LibFunc_msvc_new_array_int:
-    return executeMalloc(Name, Type, Args, MemAllocKind::NewArray);
-
-  // Standard C++ operator new[] (nothrow, default alignment).
-  case LibFunc_ZnamRKSt9nothrow_t:
-  case LibFunc_ZnajRKSt9nothrow_t:
-  case LibFunc_msvc_new_array_longlong_nothrow:
-  case LibFunc_msvc_new_array_int_nothrow:
-    return executeMalloc(Name, Type, Args, MemAllocKind::NewArray,
-                         /*NoThrow=*/true);
-
-  // Standard C++17 aligned operator new[] (throwing).
-  case LibFunc_ZnamSt11align_val_t:
-  case LibFunc_ZnajSt11align_val_t:
-    return executeMalloc(Name, Type, Args, MemAllocKind::NewArray,
-                         /*NoThrow=*/false, /*HasExplicitAlign=*/true);
-
-  // Standard C++17 aligned operator new[] (nothrow).
-  case LibFunc_ZnamSt11align_val_tRKSt9nothrow_t:
-  case LibFunc_ZnajSt11align_val_tRKSt9nothrow_t:
-    return executeMalloc(Name, Type, Args, MemAllocKind::NewArray,
-                         /*NoThrow=*/true, /*HasExplicitAlign=*/true);
+    return executeMalloc(Name, Type, Args);
 
   case LibFunc_calloc:
-    return executeCalloc(Name, Type, Args, MemAllocKind::Malloc);
+    return executeCalloc(Name, Type, Args);
 
-  // TODO: Check for UB when the size (or alignment/allocation family) passed
-  // to operator delete/delete[] mismatches the corresponding operator
-  // new/new[].
   case LibFunc_free:
-  case LibFunc_ZdaPv:
-  case LibFunc_ZdaPvRKSt9nothrow_t:
-  case LibFunc_ZdaPvSt11align_val_t:
-  case LibFunc_ZdaPvSt11align_val_tRKSt9nothrow_t:
-  case LibFunc_ZdaPvj:
-  case LibFunc_ZdaPvjSt11align_val_t:
-  case LibFunc_ZdaPvm:
-  case LibFunc_ZdaPvmSt11align_val_t:
-  case LibFunc_ZdlPv:
-  case LibFunc_ZdlPvRKSt9nothrow_t:
-  case LibFunc_ZdlPvSt11align_val_t:
-  case LibFunc_ZdlPvSt11align_val_tRKSt9nothrow_t:
-  case LibFunc_ZdlPvj:
-  case LibFunc_ZdlPvjSt11align_val_t:
-  case LibFunc_ZdlPvm:
-  case LibFunc_ZdlPvmSt11align_val_t:
-  case LibFunc_msvc_delete_ptr32:
-  case LibFunc_msvc_delete_ptr32_nothrow:
-  case LibFunc_msvc_delete_ptr32_int:
-  case LibFunc_msvc_delete_ptr64:
-  case LibFunc_msvc_delete_ptr64_nothrow:
-  case LibFunc_msvc_delete_ptr64_longlong:
-  case LibFunc_msvc_delete_array_ptr32:
-  case LibFunc_msvc_delete_array_ptr32_nothrow:
-  case LibFunc_msvc_delete_array_ptr32_int:
-  case LibFunc_msvc_delete_array_ptr64:
-  case LibFunc_msvc_delete_array_ptr64_nothrow:
-  case LibFunc_msvc_delete_array_ptr64_longlong:
-    return executeFree(Args,
+    return executeFree(Args[0],
                        FuncType->getParamType(0)->getPointerAddressSpace());
 
   case LibFunc_memcpy:

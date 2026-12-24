@@ -27,12 +27,12 @@ class Library {
   const DataLayout &DL;
   ExecutorBase &Executor;
 
-  AnyValue executeMalloc(StringRef Name, Type *Type, ArrayRef<AnyValue> Args,
-                         MemAllocKind AllocKind, bool NoThrow = false,
-                         bool HasExplicitAlign = false);
-  AnyValue executeCalloc(StringRef Name, Type *Type, ArrayRef<AnyValue> Args,
-                         MemAllocKind AllocKind);
-  AnyValue executeFree(ArrayRef<AnyValue> Args, unsigned AS);
+  AnyValue executeAlloc(StringRef Name, Type *RetTy,
+                        std::optional<uint64_t> AllocSize, uint64_t Alignment,
+                        MemInitKind InitKind, bool NonNull);
+  AnyValue executeMalloc(StringRef Name, Type *Type, ArrayRef<AnyValue> Args);
+  AnyValue executeCalloc(StringRef Name, Type *Type, ArrayRef<AnyValue> Args);
+  AnyValue executeFree(const AnyValue &PtrVal, unsigned AS);
   AnyValue executeMemTransfer(ArrayRef<AnyValue> Args, Intrinsic::ID IID);
   AnyValue executeMemset(ArrayRef<AnyValue> Args);
   AnyValue executePuts(ArrayRef<AnyValue> Args);
@@ -44,6 +44,13 @@ class Library {
 public:
   Library(Context &Ctx, EventHandler &Handler, const DataLayout &DL,
           ExecutorBase &Executor);
+
+  /// Simulates a call to an external allocator declaration annotated with
+  /// LLVM allocator attributes (`allockind`, `allocsize`, `allocalign`,
+  /// `allocptr`). Returns std::nullopt if the call does not carry a supported
+  /// allocator attribute combination.
+  std::optional<AnyValue> executeAllocatorCall(const CallBase &CB,
+                                               ArrayRef<AnyValue> Args);
 
   /// Simulates a libcall. Returns std::nullopt if an unsupported LibFunc is
   /// passed. Note that the caller is responsible for ensuring the types and
