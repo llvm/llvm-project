@@ -69,6 +69,7 @@
 #include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Timer.h"
 #include "llvm/Support/raw_ostream.h"
@@ -84,6 +85,16 @@ using namespace llvm;
 STATISTIC(NumGlobalSplits, "Number of split global live ranges");
 STATISTIC(NumLocalSplits,  "Number of split local live ranges");
 STATISTIC(NumEvicted,      "Number of interferences evicted");
+STATISTIC(NumRegionSplitCacheVerified,
+          "Number of region split cache hits verified by recomputation");
+STATISTIC(
+    NumRegionSplitCacheSemanticVerified,
+    "Number of verified region split cache hits with different endpoints");
+
+static cl::opt<bool> VerifyRegionSplitCache(
+    "verify-region-split-cache", cl::Hidden, cl::init(false),
+    cl::desc(
+        "Recompute region split cache hits and verify their region and cost"));
 
 static cl::opt<SplitEditor::ComplementSpillMode> SplitSpillMode(
     "split-spill-mode", cl::Hidden,
@@ -758,15 +769,14 @@ MCRegister RAGreedy::tryEvict(const LiveInterval &VirtReg,
 //                              Region Splitting
 //===----------------------------------------------------------------------===//
 
-/// addSplitConstraints - Fill out the SplitConstraints vector based on the
-/// interference pattern in Physreg and its aliases. Add the constraints to
-/// SpillPlacement and return the static cost of this split in Cost, assuming
-/// that all preferences in SplitConstraints are met.
-/// Return false if there are no bundles with positive bias, or if the static
-/// cost reaches MaxCost.
-bool RAGreedy::addSplitConstraints(InterferenceCache::Cursor Intf,
-                                   BlockFrequency &Cost,
-                                   BlockFrequency MaxCost) {
+/// buildSplitConstraints - Fill out the SplitConstraints vector based on the
+/// interference pattern in Physreg and its aliases. Return the static cost
+/// of this split in Cost, assuming all preferences in SplitConstraints are met.
+/// Return false if spilling is impossible or if the static cost reaches
+/// MaxCost.
+bool RAGreedy::buildSplitConstraints(InterferenceCache::Cursor Intf,
+                                     BlockFrequency &Cost,
+                                     BlockFrequency MaxCost) {
   ArrayRef<SplitAnalysis::BlockInfo> UseBlocks = SA->getUseBlocks();
 
   // Reset interference dependent info.
@@ -833,10 +843,24 @@ bool RAGreedy::addSplitConstraints(InterferenceCache::Cursor Intf,
   }
   Cost = StaticCost;
 
-  // Add constraints for use-blocks. Note that these are the only constraints
-  // that may add a positive bias, it is downhill from here.
-  SpillPlacer->addConstraints(SplitConstraints);
-  return SpillPlacer->scanActiveBundles();
+  return true;
+}
+
+// Share the entry/exit classification between through-block constraints and
+// equivalence matching. Endpoints in the same categories impose the same
+// through-block placement constraints.
+static SpillPlacement::BorderConstraint
+getThroughEntryConstraint(SlotIndex First, SlotIndex Start,
+                          SlotIndex InsertIdx) {
+  return First <= Start || SlotIndex::isEarlierInstr(First, InsertIdx)
+             ? SpillPlacement::MustSpill
+             : SpillPlacement::PrefSpill;
+}
+
+static SpillPlacement::BorderConstraint
+getThroughExitConstraint(SlotIndex Last, SlotIndex LastSplit) {
+  return Last >= LastSplit ? SpillPlacement::MustSpill
+                           : SpillPlacement::PrefSpill;
 }
 
 /// addThroughConstraints - Add constraints and links to SpillPlacer from the
@@ -878,17 +902,12 @@ bool RAGreedy::addThroughConstraints(InterferenceCache::Cursor Intf,
     SlotIndex InsertIdx = InsertPt == MBB->end()
                               ? Indexes->getMBBEndIdx(MBB)
                               : LIS->getInstructionIndex(*InsertPt);
-    if (Intf.first() <= Indexes->getMBBStartIdx(MBB) ||
-        SlotIndex::isEarlierInstr(Intf.first(), InsertIdx))
-      BCS[B].Entry = SpillPlacement::MustSpill;
-    else
-      BCS[B].Entry = SpillPlacement::PrefSpill;
+    BCS[B].Entry = getThroughEntryConstraint(
+        Intf.first(), Indexes->getMBBStartIdx(MBB), InsertIdx);
 
     // Interference for the live-out value.
-    if (Intf.last() >= SA->getLastSplitPoint(Number))
-      BCS[B].Exit = SpillPlacement::MustSpill;
-    else
-      BCS[B].Exit = SpillPlacement::PrefSpill;
+    BCS[B].Exit =
+        getThroughExitConstraint(Intf.last(), SA->getLastSplitPoint(Number));
 
     if (++B == GroupSize) {
       SpillPlacer->addConstraints(ArrayRef(BCS, B));
@@ -996,7 +1015,13 @@ bool RAGreedy::calcCompactRegion(GlobalSplitCandidate &Cand) {
 
   // The static split cost will be zero since Cand.Intf reports no interference.
   BlockFrequency Cost;
-  if (!addSplitConstraints(Cand.Intf, Cost, BlockFrequency::max())) {
+  if (!buildSplitConstraints(Cand.Intf, Cost, BlockFrequency::max())) {
+    LLVM_DEBUG(dbgs() << ", none.\n");
+    return false;
+  }
+
+  SpillPlacer->addConstraints(SplitConstraints);
+  if (!SpillPlacer->scanActiveBundles()) {
     LLVM_DEBUG(dbgs() << ", none.\n");
     return false;
   }
@@ -1043,7 +1068,7 @@ BlockFrequency RAGreedy::calcBlockSplitCost() {
 /// interference pattern in SplitConstraints.
 ///
 BlockFrequency RAGreedy::calcGlobalSplitCost(GlobalSplitCandidate &Cand,
-                                             const AllocationOrder &Order) {
+                                             BlockFrequency MaxCost) {
   BlockFrequency GlobalCost = BlockFrequency(0);
   const BitVector &LiveBundles = Cand.LiveBundles;
   ArrayRef<SplitAnalysis::BlockInfo> UseBlocks = SA->getUseBlocks();
@@ -1054,14 +1079,16 @@ BlockFrequency RAGreedy::calcGlobalSplitCost(GlobalSplitCandidate &Cand,
     bool RegOut = LiveBundles[Bundles->getBundle(BC.Number, true)];
     unsigned Ins = 0;
 
-    Cand.Intf.moveToBlock(BC.Number);
-
     if (BI.LiveIn)
       Ins += RegIn != (BC.Entry == SpillPlacement::PrefReg);
     if (BI.LiveOut)
       Ins += RegOut != (BC.Exit == SpillPlacement::PrefReg);
     while (Ins--)
       GlobalCost += SpillPlacer->getBlockFrequency(BC.Number);
+    // Remaining costs are nonnegative, so this candidate cannot improve on
+    // the incumbent once it reaches the remaining budget.
+    if (GlobalCost >= MaxCost)
+      return GlobalCost;
   }
 
   for (unsigned Number : Cand.ActiveBlocks) {
@@ -1076,10 +1103,14 @@ BlockFrequency RAGreedy::calcGlobalSplitCost(GlobalSplitCandidate &Cand,
         GlobalCost += SpillPlacer->getBlockFrequency(Number);
         GlobalCost += SpillPlacer->getBlockFrequency(Number);
       }
+      if (GlobalCost >= MaxCost)
+        return GlobalCost;
       continue;
     }
     // live-in / stack-out or stack-in live-out.
     GlobalCost += SpillPlacer->getBlockFrequency(Number);
+    if (GlobalCost >= MaxCost)
+      return GlobalCost;
   }
   return GlobalCost;
 }
@@ -1269,10 +1300,10 @@ MCRegister RAGreedy::tryRegionSplit(const LiveInterval &VirtReg,
 }
 
 unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
-                                                     AllocationOrder &Order,
                                                      BlockFrequency &BestCost,
                                                      unsigned &NumCands,
-                                                     unsigned &BestCand) {
+                                                     unsigned &BestCand,
+                                                     RegionSplitCache *Cache) {
   // Discard bad candidates before we run out of interference cache cursors.
   // This will only affect register classes with a lot of registers (>32).
   if (NumCands == IntfCache.getMaxCursors()) {
@@ -1298,9 +1329,8 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
   GlobalSplitCandidate &Cand = GlobalCand[NumCands];
   Cand.reset(IntfCache, PhysReg);
 
-  SpillPlacer->prepare(Cand.LiveBundles);
   BlockFrequency Cost;
-  if (!addSplitConstraints(Cand.Intf, Cost, BestCost)) {
+  if (!buildSplitConstraints(Cand.Intf, Cost, BestCost)) {
     LLVM_DEBUG(dbgs() << printReg(PhysReg, TRI)
                       << "\tno positive bundles or too expensive\n");
     return BestCand;
@@ -1317,7 +1347,88 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
     });
     return BestCand;
   }
+  const CachedRegionSplit *VerifyMatch = nullptr;
+  auto VerificationFailed = [&](StringRef Reason) {
+    report_fatal_error(Twine("Region split cache verification failed in ") +
+                           MF->getName() + ": " + Reason,
+                       false);
+  };
+  if (Cache) {
+    for (const CachedRegionSplit &Previous : *Cache) {
+      if (Previous.StaticCost != Cost ||
+          !llvm::equal(Previous.UseConstraints, SplitConstraints,
+                       [](const auto &A, const auto &B) {
+                         return A.Number == B.Number && A.Entry == B.Entry &&
+                                A.Exit == B.Exit &&
+                                A.ChangesValue == B.ChangesValue;
+                       }))
+        continue;
+
+      // Matching initial constraints and through-block placement constraints on
+      // the previously visited footprint reproduce the same region expansion.
+      // Unvisited through blocks cannot affect that expansion. Preserve the
+      // earlier representative: its cost has already been considered and
+      // BestCost can only decrease.
+      bool Same = true;
+      for (const auto &Block : Previous.ThroughBlocks) {
+        Cand.Intf.moveToBlock(Block.Number);
+        SlotIndex First = Cand.Intf.first();
+        SlotIndex Last = First.isValid() ? Cand.Intf.last() : SlotIndex();
+        if (First != Block.First || Last != Block.Last) {
+          // Region growth only observes whether the block has interference
+          // and whether its entry and exit must spill. Different endpoints
+          // within the same categories describe the same placement problem.
+          if (!First.isValid() || !Block.First.isValid()) {
+            Same = false;
+            break;
+          }
+          if (Last != Block.Last) {
+            SlotIndex LastSplit = SA->getLastSplitPoint(Block.Number);
+            if (getThroughExitConstraint(Last, LastSplit) !=
+                getThroughExitConstraint(Block.Last, LastSplit)) {
+              Same = false;
+              break;
+            }
+          }
+          if (First == Block.First)
+            continue;
+          MachineBasicBlock *MBB = MF->getBlockNumbered(Block.Number);
+          auto InsertPt =
+              MBB->SkipPHIsLabelsAndDebug(MBB->begin(), SA->getParent().reg());
+          SlotIndex InsertIdx = InsertPt == MBB->end()
+                                    ? Indexes->getMBBEndIdx(MBB)
+                                    : LIS->getInstructionIndex(*InsertPt);
+          SlotIndex Start = Indexes->getMBBStartIdx(MBB);
+          if (getThroughEntryConstraint(First, Start, InsertIdx) !=
+              getThroughEntryConstraint(Block.First, Start, InsertIdx)) {
+            Same = false;
+            break;
+          }
+        }
+      }
+      if (Same) {
+        if (!VerifyRegionSplitCache)
+          return BestCand;
+        VerifyMatch = &Previous;
+        break;
+      }
+    }
+  }
+
+  // An equivalent completed problem can be skipped before initializing the
+  // spill-placement network and scanning its active bundles.
+  SpillPlacer->prepare(Cand.LiveBundles);
+  SpillPlacer->addConstraints(SplitConstraints);
+  if (!SpillPlacer->scanActiveBundles()) {
+    if (VerifyMatch)
+      VerificationFailed("recomputed candidate has no positive bundles");
+    LLVM_DEBUG(dbgs() << ", no positive bundles.\n");
+    return BestCand;
+  }
+
   if (!growRegion(Cand)) {
+    if (VerifyMatch)
+      VerificationFailed("recomputed region growth did not complete");
     LLVM_DEBUG(dbgs() << ", cannot spill all interferences.\n");
     return BestCand;
   }
@@ -1326,11 +1437,70 @@ unsigned RAGreedy::calculateRegionSplitCostAroundReg(MCRegister PhysReg,
 
   // No live bundles, defer to splitSingleBlocks().
   if (!Cand.LiveBundles.any()) {
+    if (VerifyMatch)
+      VerificationFailed("recomputed region is empty");
     LLVM_DEBUG(dbgs() << " no bundles.\n");
     return BestCand;
   }
 
-  Cost += calcGlobalSplitCost(Cand, Order);
+  if (VerifyMatch) {
+    if (!VerifyMatch->Validation)
+      VerificationFailed("missing reference result");
+    const auto &Reference = *VerifyMatch->Validation;
+    if (Cand.LiveBundles != Reference.LiveBundles)
+      VerificationFailed("live bundles differ");
+    if (!llvm::equal(Cand.ActiveBlocks, Reference.ActiveBlocks))
+      VerificationFailed("visited through blocks differ");
+    // The incumbent can have changed since the reference was solved. Compare
+    // full costs, not the partial sums produced by incumbent-based cutoffs.
+    BlockFrequency TotalCost =
+        Cost + calcGlobalSplitCost(Cand, BlockFrequency::max());
+    if (TotalCost != Reference.TotalCost)
+      VerificationFailed("full split costs differ");
+    if (TotalCost < BestCost)
+      VerificationFailed("cached candidate would improve the incumbent");
+    ++NumRegionSplitCacheVerified;
+    for (const auto &Block : VerifyMatch->ThroughBlocks) {
+      Cand.Intf.moveToBlock(Block.Number);
+      SlotIndex First = Cand.Intf.first();
+      SlotIndex Last = First.isValid() ? Cand.Intf.last() : SlotIndex();
+      if (First != Block.First || Last != Block.Last) {
+        ++NumRegionSplitCacheSemanticVerified;
+        break;
+      }
+    }
+    // Preserve the normal cache-hit behavior: retain the earlier candidate
+    // without adding the recomputed candidate or changing the incumbent.
+    return BestCand;
+  }
+
+  // Only remember completed region solves. In particular, a growRegion()
+  // complexity cutoff must not be treated as an infeasible problem.
+  // Bound bookkeeping independently of the size of the register class.
+  if (Cache && Cache->size() < RegionSplitCacheLimit) {
+    CachedRegionSplit Previous;
+    Previous.StaticCost = Cost;
+    Previous.UseConstraints.append(SplitConstraints.begin(),
+                                   SplitConstraints.end());
+    Previous.ThroughBlocks.reserve(Cand.ActiveBlocks.size());
+    for (unsigned Number : Cand.ActiveBlocks) {
+      Cand.Intf.moveToBlock(Number);
+      SlotIndex First = Cand.Intf.first();
+      SlotIndex Last = First.isValid() ? Cand.Intf.last() : SlotIndex();
+      Previous.ThroughBlocks.push_back({Number, First, Last});
+    }
+    if (VerifyRegionSplitCache) {
+      Previous.Validation =
+          std::make_unique<CachedRegionSplit::ValidationResult>();
+      Previous.Validation->LiveBundles = Cand.LiveBundles;
+      Previous.Validation->ActiveBlocks = Cand.ActiveBlocks;
+      Previous.Validation->TotalCost =
+          Cost + calcGlobalSplitCost(Cand, BlockFrequency::max());
+    }
+    Cache->push_back(std::move(Previous));
+  }
+
+  Cost += calcGlobalSplitCost(Cand, BestCost - Cost);
   LLVM_DEBUG({
     dbgs() << ", total = " << printBlockFreq(*MBFI, Cost) << " with bundles";
     for (int I : Cand.LiveBundles.set_bits())
@@ -1352,13 +1522,14 @@ unsigned RAGreedy::calculateRegionSplitCost(const LiveInterval &VirtReg,
                                             unsigned &NumCands,
                                             bool IgnoreCSR) {
   unsigned BestCand = NoCand;
+  RegionSplitCache Cache;
   for (MCRegister PhysReg : Order) {
     assert(PhysReg);
     if (IgnoreCSR && EvictAdvisor->getUnusedCalleeSavedReg(VirtReg, PhysReg))
       continue;
 
-    calculateRegionSplitCostAroundReg(PhysReg, Order, BestCost, NumCands,
-                                      BestCand);
+    calculateRegionSplitCostAroundReg(PhysReg, BestCost, NumCands, BestCand,
+                                      &Cache);
   }
 
   return BestCand;
@@ -1484,7 +1655,7 @@ bool RAGreedy::trySplitAroundHintReg(MCRegister Hint,
   unsigned NumCands = 0;
   unsigned BestCand = NoCand;
   SA->analyze(&VirtReg);
-  calculateRegionSplitCostAroundReg(Hint, Order, Cost, NumCands, BestCand);
+  calculateRegionSplitCostAroundReg(Hint, Cost, NumCands, BestCand);
   if (BestCand == NoCand)
     return false;
 
