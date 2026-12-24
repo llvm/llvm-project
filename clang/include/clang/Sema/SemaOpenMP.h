@@ -212,6 +212,10 @@ public:
   /// \param Init First part of the for loop.
   void ActOnOpenMPLoopInitialization(SourceLocation ForLoc, Stmt *Init);
 
+  /// Return true if the current OpenMP loop directive has a reduction clause
+  /// with 'inscan' modifier and its 'scan' directive is not found yet.
+  bool isOpenMPLoopBeforeScanDirective() const;
+
   /// Called for metadirectives with user conditions that require runtime
   /// selection. \p Variants holds one complete directive (or the plain
   /// associated statement) per entry of \p TraitInfos.
