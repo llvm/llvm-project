@@ -1,13 +1,13 @@
 ## If an object contains a symbol with a broken (too large) st_shndx,
 ## check we report it.
 
-# RUN: yaml2obj %s -o %t1.o
+# RUN: yaml2obj --docnum=1 %s -o %t1.o
 # RUN: not ld.lld %t1.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=ERROR
 # RUN: ld.lld %t1.o -o /dev/null --noinhibit-exec 2>&1 | FileCheck %s --check-prefix=WARN
 # ERROR: error: {{.*}}1.o: invalid section index: 256
 # WARN: warning: {{.*}}1.o: invalid section index: 256
 
-!ELF
+--- !ELF
 FileHeader:
   Class:    ELFCLASS32
   Data:     ELFDATA2LSB
@@ -16,3 +16,45 @@ FileHeader:
 Symbols:
   - Name:   foo
     Index:  0x100
+
+## Check that we report all invalid section names, contents, and extended symbol
+## section indexes.
+
+# RUN: yaml2obj --docnum=2 %s -o %t2.o
+# RUN: not ld.lld %t2.o -o /dev/null --emit-relocs --noinhibit-exec 2>&1 | FileCheck %s --check-prefix=ALL --implicit-check-not=error:
+# ALL:      error: {{.*}}2.o: a section [index 1] has an invalid sh_name (0xffff) {{.*}}
+# ALL-NEXT: error: {{.*}}2.o: a section [index 2] has an invalid sh_name (0xffff) {{.*}}
+# ALL-NEXT: error: {{.*}}2.o: section [index 2] has a sh_offset ({{.*}}) + sh_size (0xffff) that is greater than the file size {{.*}}
+# ALL:      error: {{.*}}2.o: a section [index 3] has an invalid sh_name (0xffff) {{.*}}
+# ALL-NEXT: error: {{.*}}2.o: SHT_SYMTAB_SHNDX section is linked with SHT_NULL section (expected SHT_SYMTAB/SHT_DYNSYM)
+# ALL-NEXT: error: {{.*}}2.o: a section [index 4] has an invalid sh_name (0xffff) {{.*}}
+# ALL-NEXT: error: {{.*}}2.o: found an extended symbol index (1), but unable to locate the extended symbol index table
+# ALL-NEXT: error: {{.*}}2.o: found an extended symbol index (2), but unable to locate the extended symbol index table
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_AARCH64
+Sections:
+  - Type:   SHT_PROGBITS
+    ShName: 0xffff
+  - Type:   0x70000003 # SHT_AARCH64_ATTRIBUTES
+    ShName: 0xffff
+    ShSize: 0xffff
+  - Type:   0x70000001
+    ShName: 0xffff
+  - Name:   .rela
+    Type:   SHT_RELA
+    Info:   1
+    ShName: 0xffff
+  - Name:    .symtab_shndx
+    Type:    SHT_SYMTAB_SHNDX
+    Entries: [ ]
+Symbols:
+  - Name:  local
+    Index: SHN_XINDEX
+  - Name:    global
+    Index:   SHN_XINDEX
+    Binding: STB_GLOBAL

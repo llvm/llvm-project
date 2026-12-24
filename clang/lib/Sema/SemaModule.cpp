@@ -1192,7 +1192,7 @@ bool ExposureChecker::isTULocal(const NamedDecl *D) {
   // - a specialization of a TU-local template,
   // - a specialization of a template with any TU-local template argument, or
   ArrayRef<TemplateArgument> TemplateArgs;
-  NamedDecl *PrimaryTemplate = nullptr;
+  const TemplateDecl *PrimaryTemplate = nullptr;
   if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(D)) {
     TemplateArgs = CTSD->getTemplateArgs().asArray();
     PrimaryTemplate = CTSD->getSpecializedTemplate();
@@ -1215,6 +1215,11 @@ bool ExposureChecker::isTULocal(const NamedDecl *D) {
   if (!PrimaryTemplate)
     // Following off, we only check for specializations.
     return false;
+
+  // A recursive check can cache a negative result for a specialization
+  // before we discover that the templated declaration is an exposure.
+  if (ExposureSet.contains(PrimaryTemplate->getTemplatedDecl()))
+    return true;
 
   if (KnownNonExposureSet.count(D))
     return false;
@@ -1243,8 +1248,7 @@ bool ExposureChecker::isTULocal(const NamedDecl *D) {
   // [basic.link]p15.5
   // - a specialization of a template whose (possibly instantiated) declaration
   // is an exposure.
-  if (ExposureSet.count(PrimaryTemplate) ||
-      checkExposure(PrimaryTemplate, /*Diag=*/false))
+  if (checkExposure(PrimaryTemplate, /*Diag=*/false))
     return true;
 
   // Avoid calling checkExposure again since it is expensive.

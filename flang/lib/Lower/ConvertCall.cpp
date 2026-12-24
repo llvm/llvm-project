@@ -2643,6 +2643,35 @@ genIntrinsicRefCore(Fortran::lower::PreparedActualArguments &loweredActuals,
   return resultEntity;
 }
 
+/// Scalar values may be computed in a type other than their Fortran type:
+/// logicals as i1, which has no Fortran storage, and UNSIGNED constants as
+/// signless integers. Give such actual arguments their Fortran type.
+static void convertScalarValueActualsToFortranType(
+    Fortran::lower::PreparedActualArguments &loweredActuals,
+    CallContext &callContext) {
+  fir::FirOpBuilder &builder = callContext.getBuilder();
+  mlir::Location loc = callContext.loc;
+  for (auto [index, actual] : llvm::enumerate(loweredActuals)) {
+    if (!actual || actual->isArray())
+      continue;
+    hlfir::Entity value = actual->getActual(loc, builder);
+    if (value.isVariable() || !fir::isa_trivial(value.getType()))
+      continue;
+    const Fortran::lower::SomeExpr *expr =
+        callContext.procRef.UnwrapArgExpr(index);
+    assert(expr && "scalar value actual arguments must be expressions");
+    mlir::Type fortranType = callContext.converter.genType(*expr);
+    if (value.getType() == fortranType)
+      continue;
+    mlir::Value converted = builder.createConvert(loc, fortranType, value);
+    std::optional<mlir::Value> isPresent;
+    if (actual->handleDynamicOptional())
+      isPresent = actual->getIsPresent();
+    actual = Fortran::lower::PreparedActualArgument{hlfir::Entity{converted},
+                                                    isPresent};
+  }
+}
+
 /// Lower calls to intrinsic procedures with actual arguments that have been
 /// pre-lowered but have not yet been prepared according to the interface.
 static std::optional<hlfir::EntityWithAttributes> genHLFIRIntrinsicRefCore(
@@ -2670,6 +2699,10 @@ static std::optional<hlfir::EntityWithAttributes> genHLFIRIntrinsicRefCore(
         callContext.isElementalProcWithArrayArgs()
             ? hlfir::getFortranElementType(*callContext.resultType)
             : *callContext.resultType;
+
+    // TRANSFER reinterprets the storage of its arguments.
+    if (intrinsicName == "transfer")
+      convertScalarValueActualsToFortranType(loweredActuals, callContext);
 
     std::optional<hlfir::EntityWithAttributes> res =
         Fortran::lower::lowerHlfirIntrinsic(builder, loc, intrinsicName,

@@ -176,7 +176,7 @@ void AMDGPUInstPrinter::printCPol(const MCInst *MI, unsigned OpNo,
     if (Imm & CPol::SCAL)
       O << " scale_offset";
 
-    printTH(MI, TH, Scope, O);
+    printTH(MI, TH, Scope, STI, O);
     printScope(Scope, O);
 
     if (Imm & CPol::NV)
@@ -203,8 +203,54 @@ void AMDGPUInstPrinter::printCPol(const MCInst *MI, unsigned OpNo,
     O << " /* unexpected cache policy bit */";
 }
 
+static StringRef getVmemPrefetchTHName(int64_t TH, bool Has512B) {
+  using namespace AMDGPU::CPol;
+
+  if (Has512B) {
+    switch (TH) {
+    case PREFETCH_RT_SPEC_256B:
+      return "RT_SPEC_256B";
+    case PREFETCH_RT_NONSPEC_256B:
+      return "RT_NONSPEC_256B";
+    case PREFETCH_HT_SPEC_256B:
+      return "HT_SPEC_256B";
+    case PREFETCH_HT_NONSPEC_256B:
+      return "HT_NONSPEC_256B";
+    case PREFETCH_RT_SPEC_512B:
+      return "RT_SPEC_512B";
+    case PREFETCH_RT_NONSPEC_512B:
+      return "RT_NONSPEC_512B";
+    case PREFETCH_HT_SPEC_512B:
+      return "HT_SPEC_512B";
+    case PREFETCH_HT_NONSPEC_512B:
+      return "HT_NONSPEC_512B";
+    default:
+      return "";
+    }
+  }
+
+  switch (TH) {
+  case PREFETCH_RT_SPEC:
+    return "RT_SPEC";
+  case PREFETCH_RT_NONSPEC:
+    return "RT_NONSPEC";
+  case PREFETCH_HT_SPEC:
+    return "HT_SPEC";
+  case PREFETCH_HT_NONSPEC:
+    return "HT_NONSPEC";
+  case PREFETCH_NT_RT_SPEC:
+    return "NT_RT_SPEC";
+  case PREFETCH_RT_NT_SPEC:
+    return "RT_NT_SPEC";
+  case PREFETCH_NT_HT_SPEC:
+    return "NT_HT_SPEC";
+  default:
+    return "";
+  }
+}
+
 void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
-                                raw_ostream &O) {
+                                const MCSubtargetInfo &STI, raw_ostream &O) {
   // For th = 0 do not print this field
   if (TH == 0)
     return;
@@ -216,19 +262,30 @@ void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
 
   O << " th:";
 
+  if (AMDGPU::isVmemPrefetch(Opcode)) {
+    StringRef Name = getVmemPrefetchTHName(
+        TH, STI.hasFeature(AMDGPU::FeatureVMEMPrefetch512B));
+    if (Name.empty())
+      O << formatHex(TH);
+    else
+      O << "TH_PREFETCH_" << Name;
+    return;
+  }
+
   if (THType == AMDGPU::CPol::TH_TYPE_ATOMIC) {
-    O << "TH_ATOMIC_";
     if (TH & AMDGPU::CPol::TH_ATOMIC_CASCADE) {
-      if (Scope >= AMDGPU::CPol::SCOPE_DEV)
-        O << "CASCADE" << (TH & AMDGPU::CPol::TH_ATOMIC_NT ? "_NT" : "_RT");
+      // Cascade has no name below device scope or with the return bit.
+      if (Scope >= AMDGPU::CPol::SCOPE_DEV &&
+          !(TH & AMDGPU::CPol::TH_ATOMIC_RETURN))
+        O << "TH_ATOMIC_CASCADE"
+          << (TH & AMDGPU::CPol::TH_ATOMIC_NT ? "_NT" : "_RT");
       else
         O << formatHex(TH);
     } else if (TH & AMDGPU::CPol::TH_ATOMIC_NT)
-      O << "NT" << (TH & AMDGPU::CPol::TH_ATOMIC_RETURN ? "_RETURN" : "");
-    else if (TH & AMDGPU::CPol::TH_ATOMIC_RETURN)
-      O << "RETURN";
+      O << "TH_ATOMIC_NT"
+        << (TH & AMDGPU::CPol::TH_ATOMIC_RETURN ? "_RETURN" : "");
     else
-      O << formatHex(TH);
+      O << "TH_ATOMIC_RETURN";
   } else {
     if (!IsStore && TH == AMDGPU::CPol::TH_RESERVED)
       O << formatHex(TH);

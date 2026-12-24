@@ -164,6 +164,9 @@ public:
         Hashes.emplace_back(stable_hash_name(Seq->getAsString()));
         return stable_hash_combine(Hashes);
       }
+      Hashes.emplace_back(hashType(Seq->getElementType()));
+      Hashes.emplace_back(xxh3_64bits(Seq->getRawDataValues()));
+      return stable_hash_combine(Hashes);
     }
 
     switch (C->getValueID()) {

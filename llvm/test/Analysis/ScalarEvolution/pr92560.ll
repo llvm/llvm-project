@@ -134,3 +134,43 @@ while.body:
 while.end:
   ret void
 }
+
+; %l = 0, 84, 168, 252. nuw holds.
+; %r = 1, -42, -85, -128 (signed) or 1, 214, 171, 128 (unsigned). nsw holds.
+; %l u< %r first fails in iteration 3.
+define i8 @var_rhs_nuw_nsw() {
+; CHECK-LABEL: 'var_rhs_nuw_nsw'
+; CHECK-NEXT:  Classifying expressions for: @var_rhs_nuw_nsw
+; CHECK-NEXT:    %l = phi i8 [ 0, %entry ], [ %l.next, %loop ]
+; CHECK-NEXT:    --> {0,+,84}<nuw><%loop> U: [0,-3) S: [-128,125) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %r = phi i8 [ 1, %entry ], [ %r.next, %loop ]
+; CHECK-NEXT:    --> {1,+,-43}<nsw><%loop> U: [-128,2) S: [-128,2) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j = phi i8 [ 0, %entry ], [ %j.next, %loop ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,4) S: [0,4) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %l.next = add nuw i8 %l, 84
+; CHECK-NEXT:    --> {84,+,84}<nw><%loop> U: [0,-3) S: [-128,125) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %r.next = add nsw i8 %r, -43
+; CHECK-NEXT:    --> {-42,+,-43}<nw><%loop> U: [85,-41) S: [85,-41) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j.next = add nuw i8 %j, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,5) S: [1,5) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:  Determining loop execution counts for: @var_rhs_nuw_nsw
+; CHECK-NEXT:  Loop %loop: Unpredictable backedge-taken count.
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 3
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 3
+;
+entry:
+  br label %loop
+
+loop:
+  %l = phi i8 [ 0, %entry ], [ %l.next, %loop ]
+  %r = phi i8 [ 1, %entry ], [ %r.next, %loop ]
+  %j = phi i8 [ 0, %entry ], [ %j.next, %loop ]
+  %l.next = add nuw i8 %l, 84
+  %r.next = add nsw i8 %r, -43
+  %j.next = add nuw i8 %j, 1
+  %ec = icmp ult i8 %l, %r
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret i8 %j
+}

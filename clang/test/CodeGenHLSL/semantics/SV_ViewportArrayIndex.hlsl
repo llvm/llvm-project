@@ -3,10 +3,10 @@
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -emit-llvm -finclude-default-header -fnative-half-type -fnative-int16-type -disable-llvm-passes -DINT16 -o - %s | FileCheck %s --check-prefix=SPIRV16
 
 #ifdef INT16
-#define OUT_TYPE int16_t
+#define OUT_TYPE uint16_t
 #define IN_TYPE uint16_t
 #else
-#define OUT_TYPE int
+#define OUT_TYPE uint
 #define IN_TYPE uint
 #endif
 
@@ -42,7 +42,7 @@ float4 ps_main(float4 Pos : SV_Position, IN_TYPE Viewport : SV_ViewportArrayInde
 
 // The vertex input is a signed (4), arbitrary (kind 0) element. The output and
 // the pixel input are unsigned (5), nointerpolation (1) ViewPortArrayIndex
-// (kind 5) elements, even though the output is declared as int.
+// (kind 5) elements.
 // CHECK-DXIL-DAG: !{ptr @vs_main, ![[#VS_IN:]], ![[#VS_OUT:]]}
 // CHECK-DXIL-DAG: ![[#VS_IN]] = !{![[#VS_IN_VP:]]}
 // CHECK-DXIL-DAG: ![[#VS_IN_VP]] = !{i32 0, !"SV_ViewportArrayIndex", i32 4, i32 0, ![[#ZERO:]], i32 0, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
@@ -62,10 +62,10 @@ float4 ps_main(float4 Pos : SV_Position, IN_TYPE Viewport : SV_ViewportArrayInde
 //                                        `-> SPIR-V decoration 'BuiltIn'
 // CHECK-SPIRV-DAG: ![[#FLAT]] = !{i32 14}
 
-// The SPIR-V built-in is a 32-bit integer, so a signed 16-bit output is sign
+// The SPIR-V built-in is a 32-bit integer, so a 16-bit output is zero
 // extended and a 16-bit input is truncated.
 // SPIRV16-LABEL: define void @vs_main()
-// SPIRV16: %[[OUT:.*]] = sext i16 %{{.*}} to i32
+// SPIRV16: %[[OUT:.*]] = zext i16 %{{.*}} to i32
 // SPIRV16: store i32 %[[OUT]], ptr addrspace(8) @SV_ViewportArrayIndex
 // SPIRV16-LABEL: define void @ps_main()
 // SPIRV16: %[[IN:.*]] = load i32, ptr addrspace(7) @SV_ViewportArrayIndex.{{[0-9]+}}

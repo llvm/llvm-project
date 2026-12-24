@@ -151,7 +151,7 @@ public:
         register_backup_sp; // You need to restore the registers, of course...
     uint32_t current_inlined_depth;
     lldb::addr_t current_inlined_pc;
-    lldb::addr_t stopped_at_unexecuted_bp;
+    ProcessAddress stopped_at_unexecuted_bp;
   };
 
   /// Constructor
@@ -416,7 +416,7 @@ public:
   /// SetThreadHitBreakpointSite() can be called.  These two methods
   /// overwrite the same piece of state in the Thread, the last one
   /// called on a Thread wins.
-  void SetThreadStoppedAtUnexecutedBP(lldb::addr_t pc) {
+  void SetThreadStoppedAtUnexecutedBP(const ProcessAddress &pc) {
     m_stopped_at_unexecuted_bp = pc;
   }
   void SetThreadHitBreakpointSite() {
@@ -1022,7 +1022,7 @@ public:
                                  bool stop_other_threads, Status &status);
 
   virtual lldb::ThreadPlanSP QueueThreadPlanForStepUntil(
-      bool abort_other_plans, llvm::ArrayRef<lldb::addr_t> address_list,
+      bool abort_other_plans, llvm::ArrayRef<ProcessAddress> address_list,
       bool stop_others, uint32_t frame_idx, Status &status);
 
   virtual lldb::ThreadPlanSP
@@ -1444,9 +1444,10 @@ protected:
   bool m_should_run_before_public_stop;  // If this thread has "stop others" 
                                          // private work to do, then it will
                                          // set this.
-  lldb::addr_t m_stopped_at_unexecuted_bp; // Set to the address of a breakpoint
-                                           // instruction that we have not yet
-                                           // hit, but will hit when we resume.
+  ProcessAddress
+      m_stopped_at_unexecuted_bp; // Set to the address of a breakpoint
+                                  // instruction that we have not yet
+                                  // hit, but will hit when we resume.
   const uint32_t m_index_id; ///< A unique 1 based index assigned to each thread
                              /// for easy UI/command line access.
   lldb::RegisterContextSP m_reg_context_sp; ///< The register context for this

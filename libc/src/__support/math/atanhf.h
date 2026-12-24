@@ -1,19 +1,25 @@
-//===-- Implementation header for atanhf ------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for atanhf.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ATANHF_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_ATANHF_H
 
-#include "acoshf_utils.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/acoshf_utils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -50,12 +56,9 @@ LIBC_INLINE float atanhf(float x) {
 
   // |x| < ~0.10
   if (LIBC_UNLIKELY(x_abs <= 0x3dcc'0000U)) {
-    // |x| <= 2^-26
-    if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U)) {
-      return static_cast<float>(LIBC_UNLIKELY(x_abs == 0)
-                                    ? x
-                                    : (x + 0x1.5555555555555p-2 * x * x * x));
-    }
+    // |x| <= 2^-26: 0 <= (|atanh(x)| - |x|) / |x| ~ x^2 / 3 < 2^-53.
+    if (LIBC_UNLIKELY(x_abs <= 0x3280'0000U))
+      return fputil::round_small_away_from_zero(x);
 
     double xdbl = x;
     double x2 = xdbl * xdbl;

@@ -22,27 +22,27 @@
 ; STOP-AFTER-TOC-REG-DEPS: PowerPC TOC Register Dependencies
 
 
-; Test pass name: ppc-vsx-copy.
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-vsx-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-VSX-COPY
-; STOP-BEFORE-VSX-COPY-NOT: -ppc-vsx-copy
-; STOP-BEFORE-VSX-COPY-NOT: "ppc-vsx-copy" pass is not registered.
+; Test pass name: ppc-vsx-wacc-copy.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-vsx-wacc-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-VSX-COPY
+; STOP-BEFORE-VSX-COPY-NOT: -ppc-vsx-wacc-copy
+; STOP-BEFORE-VSX-COPY-NOT: "ppc-vsx-wacc-copy" pass is not registered.
 ; STOP-BEFORE-VSX-COPY-NOT: PowerPC VSX Copy Legalization
 
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-vsx-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-VSX-COPY
-; STOP-AFTER-VSX-COPY: -ppc-vsx-copy
-; STOP-AFTER-VSX-COPY-NOT: "ppc-vsx-copy" pass is not registered.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-vsx-wacc-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-VSX-COPY
+; STOP-AFTER-VSX-COPY: -ppc-vsx-wacc-copy
+; STOP-AFTER-VSX-COPY-NOT: "ppc-vsx-wacc-copy" pass is not registered.
 ; STOP-AFTER-VSX-COPY: PowerPC VSX Copy Legalization
 
 
-; Test pass name: ppc-early-ret.
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-early-ret -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-EARLY-RET
-; STOP-BEFORE-EARLY-RET-NOT: -ppc-early-ret
-; STOP-BEFORE-EARLY-RET-NOT: "ppc-early-ret" pass is not registered.
+; Test pass name: ppc-early-return.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-early-return -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-EARLY-RET
+; STOP-BEFORE-EARLY-RET-NOT: -ppc-early-return
+; STOP-BEFORE-EARLY-RET-NOT: "ppc-early-return" pass is not registered.
 ; STOP-BEFORE-EARLY-RET-NOT: PowerPC Early-Return Creation
 
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-early-ret -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-EARLY-RET
-; STOP-AFTER-EARLY-RET: -ppc-early-ret
-; STOP-AFTER-EARLY-RET-NOT: "ppc-early-ret" pass is not registered.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-early-return -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-EARLY-RET
+; STOP-AFTER-EARLY-RET: -ppc-early-return
+; STOP-AFTER-EARLY-RET-NOT: "ppc-early-return" pass is not registered.
 ; STOP-AFTER-EARLY-RET: PowerPC Early-Return Creation
 
 

@@ -49,7 +49,10 @@ public:
       : F(F), DL(&F.getDataLayout()), DT(DT), ST(ST) {}
   bool run();
   bool visitInstruction(Instruction &I) { return false; }
+  bool foldByteMask(BinaryOperator &BO);
   bool visitAnd(BinaryOperator &BO);
+  bool visitSub(BinaryOperator &BO) { return foldByteMask(BO); }
+  bool visitXor(BinaryOperator &BO) { return foldByteMask(BO); }
   bool visitMul(BinaryOperator &BO);
   bool visitIntrinsicInst(IntrinsicInst &I);
   bool expandVPStrideLoad(IntrinsicInst &I);
@@ -77,36 +80,98 @@ public:
 };
 } // namespace
 
-// Fold the SWAR byte-nonzero mask used by zstd's scalar row matcher before
-// ConstantHoisting separates the mask constants from the expression.
-static bool foldByteNonZeroMask(BinaryOperator &And) {
+// Recognize two ways to set the high bit of each nonzero byte. The low
+// seven result bits are not significant. With H = repeated 0x80 and
+// L = repeated 0x7f, (X | H) - repeated 0x01 equals (X & L) + L.
+static Value *matchByteNonZeroHighBits(Value *V, const APInt &HighBits,
+                                       const APInt &LowBits,
+                                       const APInt &ByteOnes) {
   using namespace PatternMatch;
-  const unsigned BitWidth = And.getType()->getIntegerBitWidth();
-  const APInt HighBits = APInt::getSplat(BitWidth, APInt(8, 0x80));
-  const APInt NegByteOnes = -APInt::getSplat(BitWidth, APInt(8, 0x01));
   Value *X = nullptr;
-  // Setting each byte's high bit prevents a borrow between bytes. OR with X
-  // restores the high bit for the input byte 0x80.
-  auto SetHighBits = m_OneUse(m_c_Or(m_Deferred(X), m_SpecificInt(HighBits)));
-  auto SubtractOnes =
-      m_OneUse(m_c_Add(SetHighBits, m_SpecificInt(NegByteOnes)));
-  auto NonZero = m_OneUse(m_c_Or(m_Value(X), SubtractOnes));
-  if (!match(&And, m_And(NonZero, m_SpecificInt(HighBits))))
+  const APInt NegByteOnes = -ByteOnes;
+  auto SetHigh = m_OneUse(m_Or(m_Deferred(X), m_SpecificInt(HighBits)));
+  auto ClearHigh = m_OneUse(m_And(m_Deferred(X), m_SpecificInt(LowBits)));
+  auto Test = m_OneUse(m_CombineOr(m_Add(SetHigh, m_SpecificInt(NegByteOnes)),
+                                   m_Add(ClearHigh, m_SpecificInt(LowBits))));
+  if (match(V, m_OneUse(m_c_Or(m_Value(X), Test))))
+    return X;
+  return nullptr;
+}
+
+// Fold SWAR byte masks before ConstantHoisting can separate the constants
+// from the expression.
+bool RISCVCodeGenPrepareImpl::foldByteMask(BinaryOperator &BO) {
+  unsigned Width = ST->getXLen();
+  if (!ST->hasStdExtZbb() || !BO.getType()->isIntegerTy(Width))
     return false;
 
-  IRBuilder<> Builder(&And);
-  Value *Old = And.getOperand(0);
-  And.setOperand(
-      0, Builder.CreateIntrinsic(Intrinsic::riscv_orc_b, {And.getType()}, {X}));
-  RecursivelyDeleteTriviallyDeadInstructions(Old);
+  using namespace PatternMatch;
+  const APInt HighBits = APInt::getSplat(Width, APInt(8, 0x80));
+  const APInt LowBits = ~HighBits;
+  const APInt ByteOnes = APInt::getSplat(Width, APInt(8, 1));
+
+  Value *Bits;
+  auto LowBitMask =
+      m_OneUse(m_And(m_OneUse(m_LShr(m_Value(Bits), m_SpecificInt(7))),
+                     m_SpecificInt(ByteOnes)));
+  switch (BO.getOpcode()) {
+  case Instruction::And:
+    if (!match(&BO, m_And(m_Value(Bits), m_SpecificInt(HighBits))))
+      return false;
+    break;
+  case Instruction::Xor:
+    // InstCombine can sink the mask and inversion through the shift.
+    if (!match(&BO, m_Xor(LowBitMask, m_SpecificInt(ByteOnes))))
+      return false;
+    break;
+  case Instruction::Mul:
+    // Expand bit zero of each byte to all eight bits.
+    if (!match(&BO, m_Mul(LowBitMask, m_SpecificInt(255))))
+      return false;
+    break;
+  case Instruction::Sub: {
+    Value *Mask = nullptr;
+    if (!match(&BO,
+               m_Sub(m_OneUse(m_Shl(m_Value(Mask), m_One())),
+                     m_OneUse(m_LShr(m_Deferred(Mask), m_SpecificInt(7))))) ||
+        !Mask->hasNUses(2) ||
+        !match(Mask, m_And(m_Value(Bits), m_SpecificInt(HighBits))))
+      return false;
+    break;
+  }
+  default:
+    llvm_unreachable("unexpected byte mask opcode");
+  }
+
+  // The AND in a byte-spreading expression may already have folded during
+  // the forward traversal.
+  Value *Result = Bits;
+  IRBuilder<> Builder(&BO);
+  if (BO.getOpcode() != Instruction::Sub ||
+      !match(Bits, m_Intrinsic<Intrinsic::riscv_orc_b>(m_Value()))) {
+    Value *X = matchByteNonZeroHighBits(Bits, HighBits, LowBits, ByteOnes);
+    if (!X)
+      return false;
+    Result =
+        Builder.CreateIntrinsic(Intrinsic::riscv_orc_b, {BO.getType()}, {X});
+  }
+  if (BO.getOpcode() == Instruction::Xor) {
+    Result = Builder.CreateNot(Result);
+    Result =
+        Builder.CreateAnd(Result, ConstantInt::get(BO.getType(), ByteOnes));
+  } else if (BO.getOpcode() == Instruction::And) {
+    Result =
+        Builder.CreateAnd(Result, ConstantInt::get(BO.getType(), HighBits));
+  }
+  BO.replaceAllUsesWith(Result);
+  RecursivelyDeleteTriviallyDeadInstructions(&BO);
   return true;
 }
 
-// Fold native-width byte-nonzero masks to orc.b with Zbb, or try to make an
-// i64 constant mask fit a signed immediate after zext nneg on RV64.
+// Fold byte masks, or try to make a constant i64 mask fit a signed immediate
+// after zext nneg.
 bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
-  if (ST->hasStdExtZbb() && BO.getType()->isIntegerTy(ST->getXLen()) &&
-      foldByteNonZeroMask(BO))
+  if (foldByteMask(BO))
     return true;
 
   if (!ST->is64Bit() || !BO.getType()->isIntegerTy(64))
@@ -153,6 +218,9 @@ bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
 // CodeGenPrepare will just sink the splat and SelectionDAG can sort it out.
 // TODO: Extend to sign extend or mismatched extends.
 bool RISCVCodeGenPrepareImpl::visitMul(BinaryOperator &BO) {
+  if (foldByteMask(BO))
+    return true;
+
   using namespace PatternMatch;
 
   if (!ST->hasVInstructions() || ST->sinkSplatOperands())
@@ -518,7 +586,8 @@ bool RISCVCodeGenPrepareImpl::expandVPStrideLoad(IntrinsicInst &II) {
 
   IRBuilder<> Builder(&II);
   Type *STy = VTy->getElementType();
-  Value *Val = Builder.CreateLoad(STy, BasePtr);
+  Value *Val =
+      Builder.CreateAlignedLoad(STy, BasePtr, II.getParamAlign(0).valueOrOne());
   Value *Res = Builder.CreateIntrinsic(
       Intrinsic::vp_merge, VTy,
       {II.getOperand(2), Builder.CreateVectorSplat(VTy->getElementCount(), Val),

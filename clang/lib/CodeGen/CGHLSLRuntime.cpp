@@ -185,6 +185,7 @@ static const VarDecl *findStructResourceParentDeclAndBuildName(
   const VarDecl *VD = nullptr;
 
   for (;;) {
+    E = E->IgnoreParens();
     if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
       assert(isa<VarDecl>(DRE->getDecl()) &&
              "member expr base is not a var decl");
@@ -2393,31 +2394,6 @@ static void markArbitrarySignatureElements(
     Element.SemanticKind = llvm::dxbc::PSV::SemanticKind::Arbitrary;
 }
 
-// These system values are never negative, so a signed declaration reads the
-// same value and the signature uses an unsigned component type. An arbitrary
-// interpretation of the same name keeps its declared component type.
-static void makeSystemValueSignatureElementsUnsigned(
-    SmallVectorImpl<llvm::hlsl::SemanticSignatureElement> &Signature,
-    size_t FirstElement) {
-  for (auto &Element : llvm::drop_begin(Signature, FirstElement)) {
-    switch (Element.SemanticKind) {
-    case llvm::dxbc::PSV::SemanticKind::SampleIndex:
-    case llvm::dxbc::PSV::SemanticKind::PrimitiveID:
-    case llvm::dxbc::PSV::SemanticKind::StencilRef:
-    case llvm::dxbc::PSV::SemanticKind::ViewPortArrayIndex:
-    case llvm::dxbc::PSV::SemanticKind::Coverage:
-    case llvm::dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
-      if (Element.CompType == llvm::dxil::ElementType::I16)
-        Element.CompType = llvm::dxil::ElementType::U16;
-      else if (Element.CompType == llvm::dxil::ElementType::I32)
-        Element.CompType = llvm::dxil::ElementType::U32;
-      break;
-    default:
-      break;
-    }
-  }
-}
-
 llvm::Value *CGHLSLRuntime::handleScalarSemanticLoad(
     IRBuilder<> &B, const FunctionDecl *FD, llvm::Type *Type,
     const clang::DeclaratorDecl *Decl, HLSLAppliedSemanticAttr *Semantic,
@@ -2452,12 +2428,9 @@ llvm::Value *CGHLSLRuntime::handleScalarSemanticLoad(
     markArbitrarySignatureElements(Signature, FirstElement);
     return Value;
   }
-  size_t FirstElement = Signature.size();
-  llvm::Value *Value = emitSystemSemanticLoad(
-      B, Type, Decl, Semantic, SemanticKind, ShaderAttr->getType(), Index,
-      Signature, InterpMode);
-  makeSystemValueSignatureElementsUnsigned(Signature, FirstElement);
-  return Value;
+  return emitSystemSemanticLoad(B, Type, Decl, Semantic, SemanticKind,
+                                ShaderAttr->getType(), Index, Signature,
+                                InterpMode);
 }
 
 void CGHLSLRuntime::handleScalarSemanticStore(
@@ -2496,10 +2469,8 @@ void CGHLSLRuntime::handleScalarSemanticStore(
     markArbitrarySignatureElements(Signature, FirstElement);
     return;
   }
-  size_t FirstElement = Signature.size();
   emitSystemSemanticStore(B, Source, Decl, Semantic, SemanticKind,
                           ShaderAttr->getType(), Index, Signature, InterpMode);
-  makeSystemValueSignatureElementsUnsigned(Signature, FirstElement);
 }
 
 std::pair<llvm::Value *, specific_attr_iterator<HLSLAppliedSemanticAttr>>

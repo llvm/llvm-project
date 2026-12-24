@@ -65,7 +65,7 @@ protected:
 
   Disassembler *GetDisassembler();
 
-  InstructionList *GetInstructionsForAddress(lldb::addr_t addr,
+  InstructionList *GetInstructionsForAddress(const ProcessAddress &addr,
                                              size_t &range_index,
                                              size_t &insn_offset);
 

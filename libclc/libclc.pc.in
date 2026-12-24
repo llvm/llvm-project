@@ -1,0 +1,6 @@
+prefix=@LIBCLC_PKGCONFIG_PREFIX@
+libexecdir=@LIBCLC_PKGCONFIG_LIBEXECDIR@
+
+Name: libclc
+Description: Library requirements of the OpenCL C programming language
+Version: @LLVM_VERSION_MAJOR@.@LLVM_VERSION_MINOR@.@LLVM_VERSION_PATCH@@LLVM_VERSION_SUFFIX@

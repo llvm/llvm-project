@@ -881,7 +881,8 @@ LogicalResult Parser::parseTdInclude(StringRef filename, llvm::SMRange fileLoc,
 
   // Parse the tablegen file.
   llvm::RecordKeeper tdRecords;
-  if (llvm::TableGenParseFile(tdSrcMgr, tdRecords))
+  if (llvm::TableGenParseFile(tdSrcMgr, tdRecords,
+                              /*TrackReferenceLocs=*/false))
     return failure();
 
   // Record processing can diagnose immediately at a TableGen definition. Its

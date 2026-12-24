@@ -1859,7 +1859,8 @@ func.func @warp_propagate_dead_user_multi_read(%laneid: index, %src: memref<4096
 
 // -----
 
-func.func @warp_propagate_masked_write(%laneid: index, %dest: memref<4096xf32>) {
+// TODO: Remove once the mask operand of Xfers is removed, see #239511.
+func.func @warp_propagate_write_with_mask(%laneid: index, %dest: memref<4096xf32>) {
   %c0 = arith.constant 0 : index
   gpu.warp_execute_on_lane_0(%laneid)[32] -> () {
     %mask = "test.mask_def_0"() : () -> (vector<4096xi1>)
@@ -1873,7 +1874,7 @@ func.func @warp_propagate_masked_write(%laneid: index, %dest: memref<4096xf32>) 
   return
 }
 
-// CHECK-DIST-AND-PROP-LABEL: func.func @warp_propagate_masked_write(
+// CHECK-DIST-AND-PROP-LABEL: func.func @warp_propagate_write_with_mask(
 //       CHECK-DIST-AND-PROP:   %[[W:.*]]:4 = gpu.warp_execute_on_lane_0(%{{.*}})[32] -> (vector<1xf32>, vector<1xi1>, vector<128xf32>, vector<128xi1>) {
 //       CHECK-DIST-AND-PROP:     %[[M0:.*]] = "test.mask_def_0"
 //       CHECK-DIST-AND-PROP:     %[[M1:.*]] = "test.mask_def_1"
@@ -1887,7 +1888,8 @@ func.func @warp_propagate_masked_write(%laneid: index, %dest: memref<4096xf32>) 
 
 // -----
 
-func.func @warp_propagate_masked_transfer_read(%laneid: index, %src: memref<4096x4096xf32>, %index: index) -> (vector<2xf32>, vector<2x2xf32>) {
+// TODO: Remove once the mask operand of Xfers is removed, see #239511.
+func.func @warp_propagate_read_with_mask(%laneid: index, %src: memref<4096x4096xf32>, %index: index) -> (vector<2xf32>, vector<2x2xf32>) {
   %f0 = arith.constant 0.000000e+00 : f32
   %c0 = arith.constant 0 : index
   %r:2 = gpu.warp_execute_on_lane_0(%laneid)[64] -> (vector<2xf32>, vector<2x2xf32>) {
@@ -1902,7 +1904,7 @@ func.func @warp_propagate_masked_transfer_read(%laneid: index, %src: memref<4096
 
 //   CHECK-PROP-DAG: #[[$MAP0:.+]] = affine_map<()[s0] -> (s0 * 2)>
 //   CHECK-PROP-DAG: #[[$MAP1:.+]] = affine_map<()[s0, s1] -> (s0 + s1 * 2)>
-// CHECK-PROP-LABEL: func.func @warp_propagate_masked_transfer_read
+// CHECK-PROP-LABEL: func.func @warp_propagate_read_with_mask
 //  CHECK-PROP-SAME:   %[[ARG0:.+]]: index, {{.*}}, %[[ARG2:.+]]: index
 //       CHECK-PROP:   %[[C0:.*]] = arith.constant 0 : index
 //       CHECK-PROP:   %[[R:.*]]:2 = gpu.warp_execute_on_lane_0(%{{.*}})[64] -> (vector<2xi1>, vector<2x2xi1>) {
@@ -1917,7 +1919,8 @@ func.func @warp_propagate_masked_transfer_read(%laneid: index, %src: memref<4096
 
 // -----
 
-func.func @warp_propagate_nontrivial_map_masked_transfer_read(%laneid: index, %src: memref<4096x4096xf32>, %index: index) -> vector<2xf32> {
+// TODO: Remove once the mask operand of Xfers is removed, see #239511.
+func.func @warp_propagate_nontrivial_map_read_with_mask(%laneid: index, %src: memref<4096x4096xf32>, %index: index) -> vector<2xf32> {
   %f0 = arith.constant 0.000000e+00 : f32
   %c0 = arith.constant 0 : index
   %r = gpu.warp_execute_on_lane_0(%laneid)[64] -> (vector<2xf32>) {
@@ -1930,7 +1933,7 @@ func.func @warp_propagate_nontrivial_map_masked_transfer_read(%laneid: index, %s
 
 //   CHECK-PROP-DAG: #[[$MAP0:.+]] = affine_map<()[s0, s1] -> (s0 + s1 * 2)>
 //   CHECK-PROP-DAG: #[[$MAP1:.+]] = affine_map<(d0, d1) -> (d0)>
-// CHECK-PROP-LABEL: func.func @warp_propagate_nontrivial_map_masked_transfer_read
+// CHECK-PROP-LABEL: func.func @warp_propagate_nontrivial_map_read_with_mask
 //  CHECK-PROP-SAME:   %[[ARG0:.+]]: index, {{.*}}, %[[ARG2:.+]]: index
 //       CHECK-PROP:   %[[C0:.*]] = arith.constant 0 : index
 //       CHECK-PROP:   %[[R:.*]] = gpu.warp_execute_on_lane_0(%{{.*}})[64] -> (vector<2xi1>) {
@@ -1943,7 +1946,8 @@ func.func @warp_propagate_nontrivial_map_masked_transfer_read(%laneid: index, %s
 
 // -----
 
-func.func @warp_propagate_masked_transfer_read_shared_mask(%laneid: index, %src: memref<4096x4096xf32>, %index: index, %index2: index, %mask_ub: index) -> (vector<2xf32>, vector<2xf32>) {
+// TODO: Remove once the mask operand of Xfers is removed, see #239511.
+func.func @warp_propagate_read_with_shared_mask(%laneid: index, %src: memref<4096x4096xf32>, %index: index, %index2: index, %mask_ub: index) -> (vector<2xf32>, vector<2xf32>) {
   %f0 = arith.constant 0.000000e+00 : f32
   %c0 = arith.constant 0 : index
   %r:2 = gpu.warp_execute_on_lane_0(%laneid)[64] -> (vector<2xf32>, vector<2xf32>) {
@@ -1955,11 +1959,81 @@ func.func @warp_propagate_masked_transfer_read_shared_mask(%laneid: index, %src:
   return %r#0, %r#1 : vector<2xf32>, vector<2xf32>
 }
 
-// CHECK-PROP-LABEL: func.func @warp_propagate_masked_transfer_read_shared_mask
+// CHECK-PROP-LABEL: func.func @warp_propagate_read_with_shared_mask
 //       CHECK-PROP:   vector.create_mask %{{.*}} : vector<2xi1>
 //       CHECK-PROP:   vector.transfer_read %{{.*}} : memref<4096x4096xf32>, vector<2xf32>
 //       CHECK-PROP:   vector.create_mask %{{.*}} : vector<2xi1>
 //       CHECK-PROP:   vector.transfer_read %{{.*}} : memref<4096x4096xf32>, vector<2xf32>
+
+// -----
+
+func.func @warp_propagate_masked_write(%laneid: index, %dest: memref<4096xf32>) {
+  %c0 = arith.constant 0 : index
+  gpu.warp_execute_on_lane_0(%laneid)[32] -> () {
+    %mask = "test.mask_def_0"() : () -> (vector<4096xi1>)
+    %0 = "test.some_def_0"() : () -> (vector<4096xf32>)
+    vector.mask %mask { vector.transfer_write %0, %dest[%c0] : vector<4096xf32>, memref<4096xf32> } : vector<4096xi1>
+    gpu.yield
+  }
+  return
+}
+
+// CHECK-DIST-AND-PROP-LABEL: func.func @warp_propagate_masked_write(
+//       CHECK-DIST-AND-PROP:   %[[W:.*]]:2 = gpu.warp_execute_on_lane_0(%{{.*}})[32] -> (vector<128xf32>, vector<128xi1>) {
+//       CHECK-DIST-AND-PROP:     %[[M0:.*]] = "test.mask_def_0"
+//       CHECK-DIST-AND-PROP:     %[[V0:.*]] = "test.some_def_0"
+//       CHECK-DIST-AND-PROP:     gpu.yield %[[V0]], %[[M0]] : vector<4096xf32>, vector<4096xi1>
+//       CHECK-DIST-AND-PROP:   }
+//       CHECK-DIST-AND-PROP:   vector.mask %[[W]]#1 { vector.transfer_write %[[W]]#0, {{.*}} {in_bounds = [true]} : vector<128xf32>, memref<4096xf32> } : vector<128xi1>
+
+// -----
+
+func.func @warp_propagate_masked_read(%laneid: index, %src: memref<4096x4096xf32>, %index: index) -> (vector<2xf32>, vector<2x2xf32>) {
+  %f0 = arith.constant 0.000000e+00 : f32
+  %c0 = arith.constant 0 : index
+  %r:2 = gpu.warp_execute_on_lane_0(%laneid)[64] -> (vector<2xf32>, vector<2x2xf32>) {
+    %mask = "test.mask_def_0"() : () -> (vector<128xi1>)
+    %0 = vector.mask %mask { vector.transfer_read %src[%c0, %index], %f0 {in_bounds = [true]} : memref<4096x4096xf32>, vector<128xf32> } : vector<128xi1> -> vector<128xf32>
+    %mask2 = "test.mask_def_1"() : () -> (vector<128x2xi1>)
+    %1 = vector.mask %mask2 { vector.transfer_read %src[%c0, %index], %f0 {in_bounds = [true, true]} : memref<4096x4096xf32>, vector<128x2xf32> } : vector<128x2xi1> -> vector<128x2xf32>
+    gpu.yield %0, %1 : vector<128xf32>, vector<128x2xf32>
+  }
+  return %r#0, %r#1 : vector<2xf32>, vector<2x2xf32>
+}
+
+//   CHECK-PROP-DAG: #[[$MAP0:.+]] = affine_map<()[s0] -> (s0 * 2)>
+//   CHECK-PROP-DAG: #[[$MAP1:.+]] = affine_map<()[s0, s1] -> (s0 + s1 * 2)>
+// CHECK-PROP-LABEL: func.func @warp_propagate_masked_read
+//  CHECK-PROP-SAME:   %[[ARG0:.+]]: index, {{.*}}, %[[ARG2:.+]]: index
+//       CHECK-PROP:   %[[C0:.*]] = arith.constant 0 : index
+//       CHECK-PROP:   %[[R:.*]]:2 = gpu.warp_execute_on_lane_0(%{{.*}})[64] -> (vector<2xi1>, vector<2x2xi1>) {
+//       CHECK-PROP:     %[[M0:.*]] = "test.mask_def_0"
+//       CHECK-PROP:     %[[M1:.*]] = "test.mask_def_1"
+//       CHECK-PROP:     gpu.yield %[[M0]], %[[M1]] : vector<128xi1>, vector<128x2xi1>
+//       CHECK-PROP:   }
+//       CHECK-PROP:   %[[DIST_READ_IDX0:.+]] = affine.apply #[[$MAP0]]()[%[[ARG0]]]
+//       CHECK-PROP:   vector.mask %[[R]]#1 { vector.transfer_read {{.*}}[%[[DIST_READ_IDX0]], %[[ARG2]]], {{.*}} vector<2x2xf32> } : vector<2x2xi1> -> vector<2x2xf32>
+//       CHECK-PROP:   %[[DIST_READ_IDX1:.+]] = affine.apply #[[$MAP1]]()[%[[ARG2]], %[[ARG0]]]
+//       CHECK-PROP:   vector.mask %[[R]]#0 { vector.transfer_read {{.*}}[%[[C0]], %[[DIST_READ_IDX1]]], {{.*}} vector<2xf32> } : vector<2xi1> -> vector<2xf32>
+
+// -----
+
+// The passthru is not distributed, so the read is not distributed either.
+func.func @negative_warp_propagate_masked_read_passthru(%laneid: index, %src: memref<4096x4096xf32>, %index: index, %passthru: vector<128xf32>) -> vector<2xf32> {
+  %f0 = arith.constant 0.000000e+00 : f32
+  %c0 = arith.constant 0 : index
+  %r = gpu.warp_execute_on_lane_0(%laneid)[64] -> (vector<2xf32>) {
+    %mask = "test.mask_def_0"() : () -> (vector<128xi1>)
+    %0 = vector.mask %mask, %passthru { vector.transfer_read %src[%c0, %index], %f0 {in_bounds = [true]} : memref<4096x4096xf32>, vector<128xf32> } : vector<128xi1> -> vector<128xf32>
+    gpu.yield %0 : vector<128xf32>
+  }
+  return %r : vector<2xf32>
+}
+
+// CHECK-PROP-LABEL: func.func @negative_warp_propagate_masked_read_passthru
+//       CHECK-PROP:   gpu.warp_execute_on_lane_0(%{{.*}})[64] -> (vector<2xf32>) {
+//       CHECK-PROP:     vector.mask %{{.*}}, %{{.*}} { vector.transfer_read {{.*}} vector<128xf32> }
+//       CHECK-PROP:     gpu.yield %{{.*}} : vector<128xf32>
 
 // -----
 
