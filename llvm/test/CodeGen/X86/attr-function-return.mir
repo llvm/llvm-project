@@ -11,6 +11,14 @@
     ret void
   }
 
+  define void @test_catchret() #0 {
+    ret void
+  }
+
+  define void @test_cleanupret() #0 {
+    ret void
+  }
+
   attributes #0 = { fn_ret_thunk_extern }
 
 ...
@@ -57,5 +65,56 @@ body:             |
     ; CHECK-LABEL: name: x
     ; CHECK: TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
     RET64
+
+...
+---
+name:            test_catchret
+tracksRegLiveness: true
+body:             |
+  ; CHECK-LABEL: name: test_catchret
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1 (machine-block-address-taken):
+  ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2 (landing-pad, ehfunclet-entry):
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   $rax = LEA64r $rip, 0, $noreg, %bb.1, $noreg
+  ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
+  bb.0:
+    successors: %bb.1, %bb.2
+    JMP_1 %bb.1
+
+  bb.1 (machine-block-address-taken):
+    RET64
+
+  bb.2 (landing-pad, ehfunclet-entry):
+    successors: %bb.1
+    $rax = LEA64r $rip, 0, $noreg, %bb.1, $noreg
+    CATCHRET %bb.1, %bb.0
+
+...
+---
+name:            test_cleanupret
+tracksRegLiveness: true
+body:             |
+  ; CHECK-LABEL: name: test_cleanupret
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1 (landing-pad, ehfunclet-entry, cleanup-funclet-entry):
+  ; CHECK-NEXT:   TAILJMPd &__x86_return_thunk, implicit $esp, implicit $ssp
+  bb.0:
+    successors: %bb.1
+    RET64
+
+  bb.1 (landing-pad, ehfunclet-entry, cleanup-funclet-entry):
+    CLEANUPRET
 
 ...
