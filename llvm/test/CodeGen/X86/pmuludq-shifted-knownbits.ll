@@ -6,57 +6,32 @@
 define <4 x i64> @fblamka_v4i64_shl1_mask32(<4 x i64> %x, <4 x i64> %y) {
 ; SSE2-LABEL: fblamka_v4i64_shl1_mask32:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [4294967295,0,4294967295,0]
+; SSE2-NEXT:    movdqa %xmm3, %xmm4
+; SSE2-NEXT:    paddq %xmm1, %xmm4
 ; SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; SSE2-NEXT:    paddq %xmm0, %xmm5
-; SSE2-NEXT:    pand %xmm4, %xmm0
-; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    paddq %xmm3, %xmm1
-; SSE2-NEXT:    paddq %xmm3, %xmm3
-; SSE2-NEXT:    paddq %xmm2, %xmm2
-; SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [8589934590,8589934590]
-; SSE2-NEXT:    movdqa %xmm2, %xmm7
-; SSE2-NEXT:    pand %xmm6, %xmm7
-; SSE2-NEXT:    pand %xmm3, %xmm6
-; SSE2-NEXT:    psrlq $32, %xmm6
-; SSE2-NEXT:    pmuludq %xmm4, %xmm6
-; SSE2-NEXT:    psllq $32, %xmm6
-; SSE2-NEXT:    pmuludq %xmm3, %xmm4
-; SSE2-NEXT:    paddq %xmm6, %xmm4
+; SSE2-NEXT:    pmuludq %xmm3, %xmm1
+; SSE2-NEXT:    paddq %xmm1, %xmm1
 ; SSE2-NEXT:    paddq %xmm4, %xmm1
-; SSE2-NEXT:    psrlq $32, %xmm7
-; SSE2-NEXT:    pmuludq %xmm0, %xmm7
-; SSE2-NEXT:    psllq $32, %xmm7
 ; SSE2-NEXT:    pmuludq %xmm2, %xmm0
-; SSE2-NEXT:    paddq %xmm7, %xmm0
+; SSE2-NEXT:    paddq %xmm0, %xmm0
 ; SSE2-NEXT:    paddq %xmm5, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; AVX2-LABEL: fblamka_v4i64_shl1_mask32:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm2 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7]
-; AVX2-NEXT:    vpaddq %ymm0, %ymm1, %ymm0
-; AVX2-NEXT:    vpaddq %ymm1, %ymm1, %ymm1
-; AVX2-NEXT:    vpsrlq $32, %ymm1, %ymm3
-; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [1,1,1,1]
-; AVX2-NEXT:    vpand %ymm4, %ymm3, %ymm3
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm3, %ymm3
-; AVX2-NEXT:    vpsllq $32, %ymm3, %ymm3
-; AVX2-NEXT:    vpmuludq %ymm2, %ymm1, %ymm1
-; AVX2-NEXT:    vpaddq %ymm3, %ymm1, %ymm1
-; AVX2-NEXT:    vpaddq %ymm1, %ymm0, %ymm0
+; AVX2-NEXT:    vpaddq %ymm0, %ymm1, %ymm2
+; AVX2-NEXT:    vpmuludq %ymm1, %ymm0, %ymm0
+; AVX2-NEXT:    vpaddq %ymm0, %ymm0, %ymm0
+; AVX2-NEXT:    vpaddq %ymm0, %ymm2, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512DQ-LABEL: fblamka_v4i64_shl1_mask32:
 ; AVX512DQ:       # %bb.0:
-; AVX512DQ-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX512DQ-NEXT:    vpblendd {{.*#+}} ymm2 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7]
-; AVX512DQ-NEXT:    vpaddq %ymm0, %ymm1, %ymm0
-; AVX512DQ-NEXT:    vpaddq %ymm1, %ymm1, %ymm1
-; AVX512DQ-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm1, %ymm1
-; AVX512DQ-NEXT:    vpmullq %ymm2, %ymm1, %ymm1
-; AVX512DQ-NEXT:    vpaddq %ymm1, %ymm0, %ymm0
+; AVX512DQ-NEXT:    vpaddq %ymm0, %ymm1, %ymm2
+; AVX512DQ-NEXT:    vpmuludq %ymm1, %ymm0, %ymm0
+; AVX512DQ-NEXT:    vpaddq %ymm0, %ymm0, %ymm0
+; AVX512DQ-NEXT:    vpaddq %ymm0, %ymm2, %ymm0
 ; AVX512DQ-NEXT:    retq
   %xl = and <4 x i64> %x, splat (i64 4294967295)
   %sum = add <4 x i64> %y, %x
@@ -146,35 +121,19 @@ define <8 x i64> @mul_v8i64_zext_shl2(<8 x i32> %a, <8 x i32> %b) {
 define <4 x i64> @mul_v4i64_masked_knownbits_only(<4 x i64> %a, <4 x i64> %b) {
 ; SSE2-LABEL: mul_v4i64_masked_knownbits_only:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [17179869180,17179869180]
-; SSE2-NEXT:    pand %xmm4, %xmm3
-; SSE2-NEXT:    pand %xmm2, %xmm4
-; SSE2-NEXT:    movdqa %xmm0, %xmm2
-; SSE2-NEXT:    pmuludq %xmm4, %xmm2
-; SSE2-NEXT:    psrlq $32, %xmm4
-; SSE2-NEXT:    pmuludq %xmm4, %xmm0
-; SSE2-NEXT:    psllq $32, %xmm0
-; SSE2-NEXT:    paddq %xmm2, %xmm0
-; SSE2-NEXT:    movdqa %xmm1, %xmm2
-; SSE2-NEXT:    pmuludq %xmm3, %xmm2
-; SSE2-NEXT:    psrlq $32, %xmm3
+; SSE2-NEXT:    psrlq $2, %xmm2
+; SSE2-NEXT:    pmuludq %xmm2, %xmm0
+; SSE2-NEXT:    psllq $2, %xmm0
+; SSE2-NEXT:    psrlq $2, %xmm3
 ; SSE2-NEXT:    pmuludq %xmm3, %xmm1
-; SSE2-NEXT:    psllq $32, %xmm1
-; SSE2-NEXT:    paddq %xmm2, %xmm1
+; SSE2-NEXT:    psllq $2, %xmm1
 ; SSE2-NEXT:    retq
 ;
 ; AVX2-LABEL: mul_v4i64_masked_knownbits_only:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpxor %xmm2, %xmm2, %xmm2
-; AVX2-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7]
-; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [17179869180,17179869180,17179869180,17179869180]
-; AVX2-NEXT:    vpand %ymm2, %ymm1, %ymm1
-; AVX2-NEXT:    vpmuludq %ymm1, %ymm0, %ymm2
-; AVX2-NEXT:    vpsrlq $32, %ymm1, %ymm1
+; AVX2-NEXT:    vpsrlq $2, %ymm1, %ymm1
 ; AVX2-NEXT:    vpmuludq %ymm1, %ymm0, %ymm0
-; AVX2-NEXT:    vpsllq $32, %ymm0, %ymm0
-; AVX2-NEXT:    vpaddq %ymm0, %ymm2, %ymm0
+; AVX2-NEXT:    vpsllq $2, %ymm0, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512DQ-LABEL: mul_v4i64_masked_knownbits_only:

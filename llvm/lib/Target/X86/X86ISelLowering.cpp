@@ -51971,13 +51971,41 @@ static SDValue combineMulToPMULDQ(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
 
   // If the upper bits are zero we can use a single pmuludq.
   APInt Mask = APInt::getHighBitsSet(64, 32);
-  if (DAG.MaskedValueIsZero(N0, Mask) && DAG.MaskedValueIsZero(N1, Mask)) {
-    auto PMULUDQBuilder = [](SelectionDAG &DAG, const SDLoc &DL,
-                             ArrayRef<SDValue> Ops) {
-      return DAG.getNode(X86ISD::PMULUDQ, DL, Ops[0].getValueType(), Ops);
-    };
+  bool Z0 = DAG.MaskedValueIsZero(N0, Mask);
+  bool Z1 = DAG.MaskedValueIsZero(N1, Mask);
+  auto PMULUDQBuilder = [](SelectionDAG &DAG, const SDLoc &DL,
+                           ArrayRef<SDValue> Ops) {
+    return DAG.getNode(X86ISD::PMULUDQ, DL, Ops[0].getValueType(), Ops);
+  };
+  if (Z0 && Z1) {
     return SplitOpsAndApply(DAG, Subtarget, DL, VT, {N0, N1}, PMULUDQBuilder,
                             /*CheckBWI*/ false);
+  }
+
+  // If one operand fits in unsigned 32 bits and the other operand's active
+  // bits fit within a 32-bit window shifted left by S (LZ < 32 && LZ + TZ >=
+  // 32), factor out 2^S: (OpA * (OpB >>u S)) << S using a single PMULUDQ. Even
+  // when AVX512DQ (VPMULLQ) is available, this eliminates redundant pre-shifts
+  // and 64-bit constant-pool masks when OpB is a shifted/masked value.
+  if (Z0 != Z1) {
+    SDValue OpA = Z0 ? N0 : N1;
+    SDValue OpB = Z0 ? N1 : N0;
+    bool CanFoldShiftOrMask = OpB.getOpcode() == ISD::SHL ||
+                              (OpB.getOpcode() == ISD::AND && OpB.hasOneUse() &&
+                               OpB.getOperand(0).getOpcode() == ISD::SHL);
+    if (!Subtarget.hasDQI() || CanFoldShiftOrMask) {
+      KnownBits KnownB = DAG.computeKnownBits(OpB);
+      unsigned LZ = KnownB.countMinLeadingZeros();
+      unsigned TZ = KnownB.countMinTrailingZeros();
+      if (LZ < 32 && LZ + TZ >= 32) {
+        unsigned ShiftAmt = 32 - LZ;
+        SDValue Amt = DAG.getShiftAmountConstant(ShiftAmt, VT, DL);
+        SDValue ShiftedB = DAG.getNode(ISD::SRL, DL, VT, OpB, Amt);
+        SDValue Prod = SplitOpsAndApply(DAG, Subtarget, DL, VT, {OpA, ShiftedB},
+                                        PMULUDQBuilder, /*CheckBWI*/ false);
+        return DAG.getNode(ISD::SHL, DL, VT, Prod, Amt);
+      }
+    }
   }
 
   return SDValue();
