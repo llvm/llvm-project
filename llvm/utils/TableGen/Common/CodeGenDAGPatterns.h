@@ -206,7 +206,8 @@ struct TypeSetByHwMode
     return *getSimple().begin();
   }
 
-  /// Return the type if it is the same single type in every mode.
+  /// Return the type if it is the same single type in every mode that has a
+  /// type.
   std::optional<MVT> getSingleType() const;
 
   bool isPossible() const;
@@ -1077,6 +1078,14 @@ public:
   unsigned getID() const { return ID; }
 
   std::string getPredicateCheck() const;
+
+  /// Since HwMode based types aren't expanded into separate patterns, a pattern
+  /// may only be valid for some of the HwModes. Return a predicate that checks
+  /// for those HwModes, or an empty string if the pattern is valid for all of
+  /// them. This matches the predicates that were used when the patterns were
+  /// expanded.
+  std::string getHwModeCheck(const CodeGenHwModes &CGH) const;
+
   void
   getPredicateRecords(SmallVectorImpl<const Record *> &PredicateRecs) const;
 
