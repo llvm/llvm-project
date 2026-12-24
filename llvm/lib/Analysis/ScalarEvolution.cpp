@@ -13492,7 +13492,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
   // implicit/exceptional) which causes the loop to execute before the
   // exiting instruction we're analyzing would trigger UB.
   auto WrapType = IsSigned ? SCEV::FlagNSW : SCEV::FlagNUW;
-  bool NoWrap = ControlsOnlyExit && any(IV->getNoWrapFlags(WrapType));
+  bool IVMayOverflow = !ControlsOnlyExit || !any(IV->getNoWrapFlags(WrapType));
   // Reverse the ordering for greater-than comparisons.
   ICmpInst::Predicate Cond = IsSigned ? ICmpInst::ICMP_SLT : ICmpInst::ICMP_ULT;
   if (Invert)
@@ -13503,10 +13503,6 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
   if (Invert)
     Stride = getNegativeSCEV(Stride);
   const SCEV *GuardedStride = Stride;
-
-  // Whether the IV may reach the maximum (or minimum if inverted) value
-  // before the exit is taken.
-  bool IVMayOverflow = true;
 
   bool PositiveStride = isKnownPositive(Stride);
   // A dominating guard may prove the stride positive.
@@ -13542,8 +13538,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     // The additional preconditions that we need to check to prove correctness
     // of the above formula is as follows -
     //
-    // a) IV is either nuw or nsw depending upon signedness (indicated by the
-    //    NoWrap flag).
+    // a) IV does not overflow.
     // b) the loop is guaranteed to be finite (e.g. is mustprogress and has
     // b) the loop is guaranteed to be finite (e.g. is mustprogress and has
     //    no side effects within the loop) or a predicate is added to ensure
@@ -13560,7 +13555,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     // The positive stride case is the same as isKnownPositive(Stride) returning
     // true (original behavior of the function).
     //
-    if (PredicatedIV || !NoWrap || !loopHasNoAbnormalExits(L))
+    if (PredicatedIV || IVMayOverflow || !loopHasNoAbnormalExits(L))
       return getCouldNotCompute();
 
     if (!loopIsFiniteByAssumption(L)) {
@@ -13607,15 +13602,21 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
         Stride = getUMaxExpr(Stride, getOne(Stride->getType()));
       }
     }
-  } else {
-    // Avoid proven overflow cases: this will ensure that the backedge taken
-    // count will not generate any unsigned overflow.
-    IVMayOverflow = canIVOverflowOnLT(RHS, GuardedStride, IsSigned, Invert) &&
-                    canIVOverflowOnLT(applyLoopGuards(RHS, Guards),
-                                      GuardedStride, IsSigned, Invert);
-    if (IVMayOverflow && !NoWrap)
-      return getCouldNotCompute();
   }
+
+  // Whether we need a stride-check to further qualify: we need it
+  // unconditionally in the unknown stride case, and conditionally on
+  // canIVOverflowOnLT in the positive-stride case.
+  bool NeedStrideCheck =
+      !PositiveStride ||
+      (canIVOverflowOnLT(RHS, GuardedStride, IsSigned, Invert) &&
+       canIVOverflowOnLT(applyLoopGuards(RHS, Guards), GuardedStride, IsSigned,
+                         Invert));
+
+  // If a stride check is needed, we cannot have IV overflowing, as it is one
+  // of the preconditions of the check.
+  if (NeedStrideCheck && IVMayOverflow)
+    return getCouldNotCompute();
 
   // On all paths just preceeding, we established the following invariant:
   //   IV can be assumed not to overflow up to and including the exiting
@@ -13713,7 +13714,7 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     // value, so the distance End - Start is at most UMAX - (Stride - 1) and
     // the (Stride - 1) addition below cannot overflow.
     const SCEV *One = getOne(Stride->getType());
-    bool AddingStrideMinusOneMayOverflow = IVMayOverflow && [&] {
+    bool AddingStrideMinusOneMayOverflow = NeedStrideCheck && [&] {
       if (isKnownToBeAPowerOfTwo(Stride)) {
         // Suppose Stride is a power of two, and Start/End are unsigned
         // integers.  Let UMAX be the largest representable unsigned
