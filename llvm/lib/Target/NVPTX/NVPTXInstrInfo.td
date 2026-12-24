@@ -2262,6 +2262,80 @@ def : Pat<(i64 (zext i32:$a)), (CVT_u64_u32 reg_or_imm:$a, CvtNONE)>;
 def : Pat<(i64 (anyext i32:$a)), (CVT_u64_u32 reg_or_imm:$a, CvtNONE)>;
 
 
+// Match integer saturation directly, including when legalization promotes i8
+// results or folds the truncation into a store. Both clamp orders are valid;
+// an unsigned upper bound is also valid after clamping a signed input to zero.
+class IntSatClamp<bit Signed, int Min, int Max> : PatFrags<(ops node:$a),
+    !if(Signed,
+        !listconcat([(smin (smax node:$a, Min), Max),
+                     (smax (smin node:$a, Max), Min)],
+                    !if(!eq(Min, 0), [(umin (smax node:$a, 0), Max)], [])),
+        [(umin node:$a, Max)])>;
+
+class IntSatDst<string sign, int width, int min, int max> {
+  string Type = sign # width;
+  bit Signed = !eq(sign, "s");
+  int Bits = width;
+  int Min = min;
+  int Max = max;
+}
+
+defset list<IntSatDst> IntSatDsts = {
+  def SatS8  : IntSatDst<"s",  8,        -128,        127>;
+  def SatU8  : IntSatDst<"u",  8,           0,        255>;
+  def SatS16 : IntSatDst<"s", 16,      -32768,      32767>;
+  def SatU16 : IntSatDst<"u", 16,           0,      65535>;
+  def SatS32 : IntSatDst<"s", 32, -2147483648, 2147483647>;
+  def SatU32 : IntSatDst<"u", 32,           0, 4294967295>;
+}
+
+foreach SrcVT = [i16, i32, i64] in {
+  defvar SrcOp = !cast<NVPTXRegOrImm>("B" # SrcVT.Size # "Op");
+  foreach Dst = !filter(D, IntSatDsts, !lt(D.Bits, SrcVT.Size)) in {
+    // PTX extends to the register width according to the destination format,
+    // so the register may be wider than the saturated type.
+    defvar RegVTs = !filter(VT, [i16, i32, i64],
+                            !and(!ge(VT.Size, Dst.Bits),
+                                 !le(VT.Size, SrcVT.Size)));
+    foreach SrcSign = ["s", "u"] in {
+      defvar SrcType = SrcSign # SrcVT.Size;
+      defvar SrcSigned = !eq(SrcSign, "s");
+      defvar Clamp = IntSatClamp<SrcSigned, Dst.Min, Dst.Max>;
+      defvar Input = (SrcVT (Clamp SrcVT:$a));
+
+      foreach RegVT = RegVTs in {
+        defvar CvtInstName = "CVT_SAT_" # Dst.Type # "_" # SrcType #
+                             "_" # RegVT;
+        defvar RC = !cast<RegisterClass>("B" # RegVT.Size);
+        let hasSideEffects = false in
+        def CvtInstName : BasicNVPTXInst<(outs RC:$dst), (ins SrcOp:$src),
+            "cvt.sat." # Dst.Type # "." # SrcType>;
+
+        defvar Output = (!cast<NVPTXInst>(CvtInstName) reg_or_imm:$a);
+        def : Pat<!if(!eq(RegVT, SrcVT), Input, (RegVT (trunc Input))), Output>;
+        if !and(!eq(RegVT.Size, Dst.Bits),
+                !or(SrcSigned, !not(Dst.Signed))) then {
+          defvar SatOp = !cond(!not(SrcSigned): truncusat_u,
+                               Dst.Signed: truncssat_s,
+                               true: truncssat_u);
+          def : Pat<(RegVT (SatOp SrcVT:$a)), Output>;
+        } // saturating truncation
+      } // RegVT
+    } // SrcSign
+  } // Dst
+} // SrcVT
+
+// Widening a signed input to an unsigned result still needs to clamp negative
+// values to zero.
+foreach SrcVT = [i16, i32, i64] in {
+  foreach DstVT = [i32, i64] in {
+    if !gt(DstVT.Size, SrcVT.Size) then
+      def : Pat<(DstVT (zext (SrcVT (smax SrcVT:$a, 0)))),
+                (!cast<NVPTXInst>("CVT_u" # DstVT.Size # "_s" # SrcVT.Size)
+                    reg_or_imm:$a, CvtSAT)>;
+  }
+}
+
 // truncate i64
 def : Pat<(i32 (trunc i64:$a)), (CVT_u32_u64 reg_or_imm:$a, CvtNONE)>;
 def : Pat<(i16 (trunc i64:$a)), (CVT_u16_u64 reg_or_imm:$a, CvtNONE)>;
