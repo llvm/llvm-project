@@ -973,7 +973,8 @@ def EmitC_IncludeOp
   let summary = "Include operation";
   let description = [{
     The `emitc.include` operation allows to define a source file inclusion via the
-    `#include` directive.
+    `#include` directive. Standard includes inserted by EmitC passes carry
+    the `emitc.generated` unit attribute so subsequent passes can reuse them.
 
     Example:
 
