@@ -216,7 +216,9 @@ struct ConvertShardingOp : public OpConversionPattern<ShardingOp> {
           getMixedAsValues(rewriter, loc, adaptor.getStaticShardedDimsOffsets(),
                            adaptor.getDynamicShardedDimsOffsets());
       int64_t curr = 0;
-      for (auto [i, axes] : llvm::enumerate(splitAxes)) {
+      auto nonEmptySplitAxes = llvm::make_filter_range(
+          splitAxes, [](auto axes) { return !axes.empty(); });
+      for (auto [i, axes] : llvm::enumerate(nonEmptySplitAxes)) {
         int64_t splitSize =
             collectiveProcessGroupSize(axes.asArrayRef(), gridOp.getShape());
         assert(splitSize != ShapedType::kDynamic && splitSize < maxSplitSize);
