@@ -470,17 +470,11 @@ void LinkerScript::assignSymbol(SymbolAssignment *cmd, bool inSec) {
 }
 
 bool InputSectionDescription::matchesFile(const InputFile &file) const {
-  bool matchAll = filePat.isTrivialMatchAll();
-  if (matchAll && excludedFilePat.empty())
+  if (filePat.isTrivialMatchAll())
     return true;
 
   if (!matchesFileCache || matchesFileCache->first != &file) {
-    if (!excludedFilePat.empty() &&
-        excludedFilePat.match(file.getNameForScript())) {
-      matchesFileCache.emplace(&file, false);
-    } else if (matchAll) {
-      matchesFileCache.emplace(&file, true);
-    } else if (matchType == MatchType::WholeArchive) {
+    if (matchType == MatchType::WholeArchive) {
       matchesFileCache.emplace(&file, filePat.match(file.archiveName));
     } else {
       if (matchType == MatchType::ArchivesExcluded && !file.archiveName.empty())

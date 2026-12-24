@@ -183,6 +183,10 @@ public:
         sortOuter(SortSectionPolicy::Default),
         sortInner(SortSectionPolicy::Default) {}
 
+  void addExcludedFiles(const StringMatcher &files) {
+    for (const SingleStringMatcher &pat : files.getPatterns())
+      excludedFilePat.addPattern(pat);
+  }
   bool excludesFile(const InputFile &file) const;
 
   StringMatcher sectionPat;
@@ -225,9 +229,6 @@ public:
   }
 
   bool matchesFile(const InputFile &file) const;
-
-  // EXCLUDE_FILE before the filename applies to every section pattern.
-  StringMatcher excludedFilePat;
 
   // Input sections that matches at least one of SectionPatterns
   // will be associated with this InputSectionDescription.

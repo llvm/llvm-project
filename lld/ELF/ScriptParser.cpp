@@ -652,7 +652,7 @@ SectionClassDesc *ScriptParser::readSectionClassDescription() {
   while (auto tok = till("}")) {
     if (tok == "(" || tok == ")") {
       setError("expected filename pattern");
-    } else if (tok == "EXCLUDE_FILE" || peek() == "(") {
+    } else if (peek() == "(") {
       InputSectionDescription *isd = readInputSectionDescription(tok);
       if (!isd->classRef.empty())
         setError("section class '" + name + "' references class '" +
@@ -862,14 +862,10 @@ ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
     expect("(");
     excludedFilePat = readFilePatterns();
     filePattern = next();
-    if (excludedFilePat.empty() || filePattern.empty() ||
-        filePattern == "EXCLUDE_FILE" || strchr("(){}", filePattern.front()))
-      setError("expected filename pattern");
   }
 
   auto *cmd =
       make<InputSectionDescription>(filePattern, withFlags, withoutFlags);
-  cmd->excludedFilePat = std::move(excludedFilePat);
   expect("(");
 
   while (peek() != ")" && !atEOF()) {
@@ -894,6 +890,7 @@ ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
     for (SectionPattern &pat : v) {
       pat.sortInner = inner;
       pat.sortOuter = outer;
+      pat.addExcludedFiles(excludedFilePat);
     }
 
     std::move(v.begin(), v.end(), std::back_inserter(cmd->sectionPatterns));
@@ -1134,7 +1131,7 @@ void ScriptParser::readOutputSectionStmt(OutputSection &osec, StringRef tok) {
     });
   } else if (tok == "(" || tok == ")") {
     setError("expected filename pattern");
-  } else if (tok == "EXCLUDE_FILE" || peek() == "(") {
+  } else if (peek() == "(") {
     osec.commands.push_back(readInputSectionDescription(tok));
   } else {
     // We have a file name and no input sections description. It is not a

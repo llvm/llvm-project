@@ -46,7 +46,7 @@
 # RUN: echo "SECTIONS { .foo : { EXCLUDE_FILE (*file1.o) } }" > %t5.script
 # RUN: not ld.lld -T %t5.script %tfile1.o -o /dev/null 2>&1 | \
 # RUN:   FileCheck %s --check-prefix=NOFILE
-# NOFILE: expected filename pattern
+# NOFILE: ( expected, but got }
 
 ## The inner exclusion applies only to .foo.1. KEEP must retain .foo.2
 ## and allow .foo.1 to be garbage collected.
