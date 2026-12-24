@@ -202,6 +202,8 @@ inline bool __is_terminal([[maybe_unused]] FILE* __stream) {
 }
 #    endif // _WIN32
 
+#    if _LIBCPP_HAS_C_STREAMS
+
 [[noreturn]] inline void __handle_output_error(FILE* __stream) {
   if (std::feof(__stream))
     std::__throw_system_error(EIO, "EOF while writing the formatted output");
@@ -215,7 +217,7 @@ inline void __output_nonunicode(FILE* __stream, string_view __text) {
     __print::__handle_output_error(__stream);
 }
 
-#    if _LIBCPP_HAS_UNICODE
+#      if _LIBCPP_HAS_UNICODE
 
 // Note these helper functions are mainly used to aid testing.
 // On POSIX systems and Windows the output is no longer considered a
@@ -223,7 +225,7 @@ inline void __output_nonunicode(FILE* __stream, string_view __text) {
 // output is redirected to be able to capture it. This makes it hard to
 // test this code path.
 
-#      if _LIBCPP_HAS_WIDE_CHARACTERS
+#        if _LIBCPP_HAS_WIDE_CHARACTERS
 inline void __output_unicode_windows([[maybe_unused]] FILE* __stream, string_view __text) {
   // UTF-16 uses the same number or less code units than UTF-8.
   // However the size of the code unit is 16 bits instead of 8 bits.
@@ -240,16 +242,16 @@ inline void __output_unicode_windows([[maybe_unused]] FILE* __stream, string_vie
 
   // The macro _LIBCPP_TESTING_PRINT_WRITE_TO_WINDOWS_CONSOLE_FUNCTION is used to change
   // the behavior in the test. This is not part of the public API.
-#        ifdef _LIBCPP_TESTING_PRINT_WRITE_TO_WINDOWS_CONSOLE_FUNCTION
+#          ifdef _LIBCPP_TESTING_PRINT_WRITE_TO_WINDOWS_CONSOLE_FUNCTION
   _LIBCPP_TESTING_PRINT_WRITE_TO_WINDOWS_CONSOLE_FUNCTION(__stream, __view);
-#        elif defined(_WIN32)
+#          elif defined(_WIN32)
   std::__write_to_windows_console(__stream, __view);
-#        else
+#          else
   std::__throw_runtime_error("No defintion of _LIBCPP_TESTING_PRINT_WRITE_TO_WINDOWS_CONSOLE_FUNCTION and "
                              "__write_to_windows_console is not available.");
-#        endif
+#          endif
 }
-#      endif // _LIBCPP_HAS_WIDE_CHARACTERS
+#        endif // _LIBCPP_HAS_WIDE_CHARACTERS
 
 inline void __output_unicode([[maybe_unused]] FILE* __stream, string_view __text) {
   _LIBCPP_ASSERT_NON_NULL(__stream, "__stream must be a valid pointer to an output C stream");
@@ -272,9 +274,9 @@ inline void __output_unicode([[maybe_unused]] FILE* __stream, string_view __text
   // so there the call can be forwarded to the non_unicode API. On
   // Windows there is a different API. This API requires transcoding.
 
-#      ifndef _WIN32
+#        ifndef _WIN32
   __print::__output_nonunicode(__stream, __text);
-#      elif _LIBCPP_HAS_WIDE_CHARACTERS
+#        elif _LIBCPP_HAS_WIDE_CHARACTERS
   if (__print::__is_terminal(__stream)) {
     // TODO PRINT Should flush errors throw too?
     std::fflush(__stream);
@@ -282,27 +284,30 @@ inline void __output_unicode([[maybe_unused]] FILE* __stream, string_view __text
   } else {
     __print::__output_nonunicode(__stream, __text);
   }
-#      else
-#        error "Windows builds with wchar_t disabled are not supported."
-#      endif
+#        else
+#          error "Windows builds with wchar_t disabled are not supported."
+#        endif
 }
 
-#    endif // _LIBCPP_HAS_UNICODE
+#      endif // _LIBCPP_HAS_UNICODE
+#    endif   // _LIBCPP_HAS_C_STREAMS
 
 } // namespace __print
+
+#    if _LIBCPP_HAS_C_STREAMS
 
 template <class... _Args>
 _LIBCPP_ALWAYS_INLINE void
 print(FILE* _LIBCPP_DIAGNOSE_NULLPTR __stream, format_string<_Args...> __fmt, _Args&&... __args) {
   auto __result = std::vformat(__fmt.get(), std::make_format_args(__args...));
-#    if _LIBCPP_HAS_UNICODE
+#      if _LIBCPP_HAS_UNICODE
   if constexpr (__print::__use_unicode_execution_charset)
     __print::__output_unicode(__stream, __result);
   else
     __print::__output_nonunicode(__stream, __result);
-#    else  // _LIBCPP_HAS_UNICODE
+#      else  // _LIBCPP_HAS_UNICODE
   __print::__output_nonunicode(__stream, __result);
-#    endif // _LIBCPP_HAS_UNICODE
+#      endif // _LIBCPP_HAS_UNICODE
 }
 
 template <class... _Args>
@@ -315,7 +320,7 @@ _LIBCPP_ALWAYS_INLINE void
 println(FILE* _LIBCPP_DIAGNOSE_NULLPTR __stream, format_string<_Args...> __fmt, _Args&&... __args) {
   auto __result = std::vformat(__fmt.get(), std::make_format_args(__args...));
   __result.push_back('\n');
-#    if _LIBCPP_HAS_UNICODE
+#      if _LIBCPP_HAS_UNICODE
   // Note the wording in the Standard is inefficient. The output of
   // std::format is a std::string which is then copied. This solution
   // just appends a newline at the end of the output.
@@ -323,9 +328,9 @@ println(FILE* _LIBCPP_DIAGNOSE_NULLPTR __stream, format_string<_Args...> __fmt, 
     __print::__output_unicode(__stream, __result);
   else
     __print::__output_nonunicode(__stream, __result);
-#    else  // _LIBCPP_HAS_UNICODE
+#      else  // _LIBCPP_HAS_UNICODE
   __print::__output_nonunicode(__stream, __result);
-#    endif // _LIBCPP_HAS_UNICODE
+#      endif // _LIBCPP_HAS_UNICODE
 }
 
 template <class _Void = void> // TODO: to_chars(floating-point) markup fires too eagerly (http://llvm.org/PR61563).
@@ -343,7 +348,7 @@ _LIBCPP_ALWAYS_INLINE void println(format_string<_Args...> __fmt, _Args&&... __a
   std::println(stdout, __fmt, std::forward<_Args>(__args)...);
 }
 
-#    if _LIBCPP_HAS_UNICODE
+#      if _LIBCPP_HAS_UNICODE
 template <class = void> // TODO: to_chars(floating-point) markup fires too eagerly (http://llvm.org/PR61563).
 inline void vprint_unicode(FILE* _LIBCPP_DIAGNOSE_NULLPTR __stream, string_view __fmt, format_args __args) {
   __print::__output_unicode(__stream, std::vformat(__fmt, __args));
@@ -354,7 +359,7 @@ inline void vprint_unicode(string_view __fmt, format_args __args) {
   std::vprint_unicode(stdout, __fmt, __args);
 }
 
-#    endif // _LIBCPP_HAS_UNICODE
+#      endif // _LIBCPP_HAS_UNICODE
 
 template <class = void> // TODO: to_chars(floating-point) markup fires too eagerly (http://llvm.org/PR61563).
 inline void vprint_nonunicode(FILE* _LIBCPP_DIAGNOSE_NULLPTR __stream, string_view __fmt, format_args __args) {
@@ -365,6 +370,8 @@ template <class = void> // TODO: to_chars(floating-point) markup fires too eager
 inline void vprint_nonunicode(string_view __fmt, format_args __args) {
   std::vprint_nonunicode(stdout, __fmt, __args);
 }
+
+#    endif // _LIBCPP_HAS_C_STREAMS
 
 _LIBCPP_END_NAMESPACE_STD
 

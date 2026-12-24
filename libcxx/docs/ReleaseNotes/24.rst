@@ -141,3 +141,6 @@ Build System Changes
 
 - The CMake configuration-time option ``LIBCXX_PSTL_BACKEND`` has been removed. The PSTL backend is now chosen based
   on the availability of threading (``_LIBCPP_HAS_THREADS``).
+
+- The new ``LIBCXX_ENABLE_C_STREAMS`` CMake option allows building libc++ on top of a C library that does not provide
+  C style streams. When disabled, the standard stream objects like ``std::cout`` and related functions are not available.

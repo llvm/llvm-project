@@ -81,9 +81,11 @@ inline void vprint_nonunicode(ostream& __os, string_view __fmt, format_args __ar
 //   native Unicode API;
 // Whether the returned FILE* is "a terminal capable of displaying Unicode"
 // is determined in the same way as the print(FILE*, ...) overloads.
+#    if _LIBCPP_HAS_C_STREAMS
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_EXPORTED_FROM_ABI FILE* __get_ostream_file(ostream& __os);
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
+#    endif
 
 #    if _LIBCPP_HAS_UNICODE
 template <class = void> // TODO: to_chars(floating-point) markup fires too eagerly (http://llvm.org/PR61563).

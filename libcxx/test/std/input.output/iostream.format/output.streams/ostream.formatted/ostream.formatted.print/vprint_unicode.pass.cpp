@@ -10,9 +10,6 @@
 // UNSUPPORTED: libcpp-has-no-unicode
 // UNSUPPORTED: GCC-ALWAYS_INLINE-FIXME
 
-// TODO PRINT Investigate see https://reviews.llvm.org/D156585
-// UNSUPPORTED: no-filesystem
-
 // XFAIL: availability-fp_to_chars-missing
 
 // <ostream>

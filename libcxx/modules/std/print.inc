@@ -8,7 +8,7 @@
 //===----------------------------------------------------------------------===//
 
 export namespace std {
-#if _LIBCPP_STD_VER >= 23
+#if _LIBCPP_STD_VER >= 23 && _LIBCPP_HAS_C_STREAMS
   // [print.fun], print functions
   using std::print;
   using std::println;
@@ -17,5 +17,5 @@ export namespace std {
 #  if _LIBCPP_HAS_UNICODE
   using std::vprint_unicode;
 #  endif // _LIBCPP_HAS_UNICODE
-#endif   // _LIBCPP_STD_VER >= 23
+#endif   // _LIBCPP_STD_VER >= 23 && _LIBCPP_HAS_C_STREAMS
 } // namespace std

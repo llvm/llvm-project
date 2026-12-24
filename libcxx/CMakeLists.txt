@@ -110,6 +110,14 @@ option(LIBCXX_ENABLE_LOCALIZATION
    the C locale API (e.g. embedded). When localization is not supported,
    several parts of the library will be disabled: <iostream>, <regex>, <locale>
    will be completely unusable, and other parts may be only partly available." ON)
+option(LIBCXX_ENABLE_C_STREAMS
+  "Whether to include support for parts of the library that rely on the C library
+   providing C streams, i.e. FILE and related utilities. When C streams are not
+   supported, standard stream objects like std::cout, <fstream> and parts of <print>
+   are not provided." ON)
+if (WIN32 AND NOT LIBCXX_ENABLE_C_STREAMS)
+  message(FATAL_ERROR "C Streams cannot be disabled on Windows.")
+endif()
 option(LIBCXX_ENABLE_UNICODE
   "Whether to include support for Unicode in the library. Disabling Unicode can
    be useful when porting to platforms that don't support UTF-8 encoding (e.g.
@@ -182,6 +190,7 @@ if (WIN32 OR MINGW OR ANDROID OR "${CMAKE_SYSTEM_NAME}" MATCHES "AIX"
     OR NOT LIBCXX_ENABLE_LOCALIZATION
     OR NOT LIBCXX_ENABLE_THREADS
     OR NOT LIBCXX_ENABLE_FILESYSTEM
+    OR NOT LIBCXX_ENABLE_C_STREAMS
     OR NOT LIBCXX_ENABLE_RANDOM_DEVICE
     OR NOT LIBCXX_ENABLE_EXCEPTIONS
     OR NOT LIBCXX_ENABLE_RTTI)
@@ -743,6 +752,7 @@ config_define_if(LIBCXX_NO_VCRUNTIME _LIBCPP_NO_VCRUNTIME)
 config_define(${LIBCXX_ENABLE_FILESYSTEM} _LIBCPP_HAS_FILESYSTEM)
 config_define(${LIBCXX_ENABLE_RANDOM_DEVICE} _LIBCPP_HAS_RANDOM_DEVICE)
 config_define(${LIBCXX_ENABLE_LOCALIZATION} _LIBCPP_HAS_LOCALIZATION)
+config_define(${LIBCXX_ENABLE_C_STREAMS} _LIBCPP_HAS_C_STREAMS)
 config_define(${LIBCXX_ENABLE_UNICODE} _LIBCPP_HAS_UNICODE)
 config_define(${LIBCXX_ENABLE_WIDE_CHARACTERS} _LIBCPP_HAS_WIDE_CHARACTERS)
 config_define(${LIBCXX_ENABLE_TIME_ZONE_DATABASE} _LIBCPP_HAS_TIME_ZONE_DATABASE)

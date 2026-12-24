@@ -40,7 +40,6 @@ set(LIBCXX_SOURCES
   new_handler.cpp
   new_helpers.cpp
   optional.cpp
-  print.cpp
   random_shuffle.cpp
   ryu/d2fixed.cpp
   ryu/d2s.cpp
@@ -86,19 +85,31 @@ if (LIBCXX_ENABLE_RANDOM_DEVICE)
     )
 endif()
 
+if (LIBCXX_ENABLE_C_STREAMS)
+  list(APPEND LIBCXX_SOURCES
+    print.cpp
+    )
+endif()
+
 if (LIBCXX_ENABLE_LOCALIZATION)
   list(APPEND LIBCXX_SOURCES
-    fstream.cpp
     include/sso_allocator.h
     ios.cpp
     ios.instantiations.cpp
-    iostream.cpp
     locale.cpp
-    ostream.cpp
     regex.cpp
     strstream.cpp
     text_encoding.cpp
     )
+
+  # File streams and the standard stream objects are implemented on top of C streams.
+  if (LIBCXX_ENABLE_C_STREAMS)
+    list(APPEND LIBCXX_SOURCES
+      fstream.cpp
+      iostream.cpp
+      ostream.cpp
+      )
+  endif()
 endif()
 
 if(WIN32)
@@ -312,7 +323,7 @@ set(LIBCXX_EXPERIMENTAL_SOURCES
   pstl/std_thread_sched.h
   )
 
-if (LIBCXX_ENABLE_LOCALIZATION AND LIBCXX_ENABLE_FILESYSTEM AND LIBCXX_ENABLE_TIME_ZONE_DATABASE)
+if (LIBCXX_ENABLE_LOCALIZATION AND LIBCXX_ENABLE_FILESYSTEM AND LIBCXX_ENABLE_C_STREAMS AND LIBCXX_ENABLE_TIME_ZONE_DATABASE)
   list(APPEND LIBCXX_EXPERIMENTAL_SOURCES
     experimental/include/tzdb/time_zone_private.h
     experimental/include/tzdb/types_private.h
