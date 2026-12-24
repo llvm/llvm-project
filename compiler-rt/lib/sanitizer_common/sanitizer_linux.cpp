@@ -402,8 +402,10 @@ static void statx_to_stat(struct statx *in, struct stat *out) {
 #    if SANITIZER_MIPS64 || SANITIZER_SPARC64
 #      if SANITIZER_MIPS64
 typedef struct kernel_stat kstat_t;
+#        define SYSCALL_FSTATAT_KSTAT SYSCALL(newfstatat)
 #      else
 typedef struct kernel_stat64 kstat_t;
+#        define SYSCALL_FSTATAT_KSTAT SYSCALL(fstatat64)
 #      endif
 // Undefine compatibility macros from <sys/stat.h>
 // so that they would not clash with the kernel_stat
@@ -453,18 +455,16 @@ uptr internal_stat(const char *path, void *buf) {
                              AT_NO_AUTOMOUNT, STATX_BASIC_STATS, (uptr)&bufx);
   statx_to_stat(&bufx, (struct stat *)buf);
   return res;
-#      elif (                                                                 \
-          SANITIZER_WORDSIZE == 64 || SANITIZER_X32 ||                        \
-          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)) && \
-          !SANITIZER_SPARC
+#      elif SANITIZER_MIPS64 || SANITIZER_SPARC64
+  kstat_t buf64;
+  int res = internal_syscall(SYSCALL_FSTATAT_KSTAT, AT_FDCWD, (uptr)path,
+                             (uptr)&buf64, 0);
+  kernel_stat_to_stat(&buf64, (struct stat*)buf);
+  return res;
+#      elif SANITIZER_WORDSIZE == 64 || SANITIZER_X32 || \
+          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)
   return internal_syscall(SYSCALL(newfstatat), AT_FDCWD, (uptr)path, (uptr)buf,
                           0);
-#      elif SANITIZER_SPARC64
-  kstat_t buf64;
-  int res = internal_syscall(SYSCALL(fstatat64), AT_FDCWD, (uptr)path,
-                             (uptr)&buf64, 0);
-  kernel_stat_to_stat(&buf64, (struct stat *)buf);
-  return res;
 #      else
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(fstatat64), AT_FDCWD, (uptr)path,
@@ -492,18 +492,16 @@ uptr internal_lstat(const char *path, void *buf) {
                              STATX_BASIC_STATS, (uptr)&bufx);
   statx_to_stat(&bufx, (struct stat *)buf);
   return res;
-#      elif (                                                                 \
-          defined(_LP64) || SANITIZER_X32 ||                                  \
-          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)) && \
-          !SANITIZER_SPARC
+#      elif SANITIZER_MIPS64 || SANITIZER_SPARC64
+  kstat_t buf64;
+  int res = internal_syscall(SYSCALL_FSTATAT_KSTAT, AT_FDCWD, (uptr)path,
+                             (uptr)&buf64, AT_SYMLINK_NOFOLLOW);
+  kernel_stat_to_stat(&buf64, (struct stat*)buf);
+  return res;
+#      elif defined(_LP64) || SANITIZER_X32 || \
+          (defined(__mips__) && defined(_ABIN32) && _MIPS_SIM == _ABIN32)
   return internal_syscall(SYSCALL(newfstatat), AT_FDCWD, (uptr)path, (uptr)buf,
                           AT_SYMLINK_NOFOLLOW);
-#      elif SANITIZER_SPARC64
-  kstat_t buf64;
-  int res = internal_syscall(SYSCALL(fstatat64), AT_FDCWD, (uptr)path,
-                             (uptr)&buf64, AT_SYMLINK_NOFOLLOW);
-  kernel_stat_to_stat(&buf64, (struct stat *)buf);
-  return res;
 #      else
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(fstatat64), AT_FDCWD, (uptr)path,
