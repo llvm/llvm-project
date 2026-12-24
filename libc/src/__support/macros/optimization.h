@@ -1,11 +1,15 @@
-//===-- Portable optimization macros ----------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
-// This header file defines portable macros for performance optimization.
+///
+/// \file
+/// This header file defines portable macros for performance optimization.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_OPTIMIZATION_H
@@ -81,18 +85,27 @@ LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED double &val) {
 #endif // !LIBC_COMPILER_IS_MSVC
 }
 
-template <typename T>
-LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &val) {
+template <typename T, typename... Ts>
+LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &first,
+                                                               Ts &...rest) {
 #if LIBC_HAS_BUILTIN_IS_CONSTANT_EVALUATED
   if (!__builtin_is_constant_evaluated())
-#endif
-    do_not_optimize_impl(val);
+#endif // LIBC_HAS_BUILTIN_IS_CONSTANT_EVALUATED
+    (do_not_optimize_impl(first), ..., do_not_optimize_impl(rest));
+}
+
+template <typename T, typename... Ts>
+LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
+    -> decltype((do_not_optimize_impl(first), ...,
+                 do_not_optimize_impl(rest))) {
+  (static_cast<void>(first), ..., static_cast<void>(rest));
 }
 
 } // namespace details
 } // namespace LIBC_NAMESPACE_DECL
 
-#define LIBC_DO_NOT_OPTIMIZE(var) LIBC_NAMESPACE::details::do_not_optimize(var)
+#define LIBC_DO_NOT_OPTIMIZE(...)                                              \
+  LIBC_NAMESPACE::details::do_not_optimize(__VA_ARGS__)
 
 #define LIBC_LIKELY(x)                                                         \
   (__builtin_expect(LIBC_NAMESPACE::details::expects_bool_condition((x)), true))
@@ -160,10 +173,11 @@ LIBC_ALWAYS_INLINE LIBC_CONSTEXPR_DEFAULT void do_not_optimize(T &val) {
 
 #if ((LIBC_MATH) & LIBC_MATH_ASSUME_ROUND_NEAREST_ONLY)
 #define LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(var) ((void)(var))
+#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(...)                                     \
+  LIBC_NAMESPACE::details::do_not_optimize_noop(__VA_ARGS__)
 #else
-#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(var) LIBC_DO_NOT_OPTIMIZE(var)
-#endif
+#define LIBC_DO_NOT_OPTIMIZE_ROUNDING(...) LIBC_DO_NOT_OPTIMIZE(__VA_ARGS__)
+#endif // ((LIBC_MATH) & LIBC_MATH_ASSUME_ROUND_NEAREST_ONLY)
 
 // Helper macros to compare math implementation namespace tokens in #if
 // directives (e.g. when LIBC_MATH_<FUNC>_IMPL is overridden via -D).

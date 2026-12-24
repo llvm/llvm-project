@@ -44,12 +44,12 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include <cassert>
 #include <optional>
 #include <utility>
 
 #define DEBUG_TYPE "instcombine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace PatternMatch;
@@ -3806,9 +3806,9 @@ static Instruction *foldNestedSelects(SelectInst &OuterSelVal,
   // of the condition), and some other condition.
   if (matchOuterCond(m_Specific(InnerSel.Cond))) {
     // Done!
-  } else if (Value * NotInnerCond; matchOuterCond(m_CombineAnd(
-                 m_Not(m_Specific(InnerSel.Cond)), m_Value(NotInnerCond)))) {
-    // Done!
+  } else if (Value *NotInnerCond; matchOuterCond(
+                 m_CombineAnd(m_NotForbidPoison(m_Specific(InnerSel.Cond)),
+                              m_Value(NotInnerCond)))) {
     std::swap(InnerSel.TrueVal, InnerSel.FalseVal);
     InnerSel.Cond = NotInnerCond;
     SwapInnerSelCond = !SwapInnerSelCond;

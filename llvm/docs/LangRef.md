@@ -3869,6 +3869,14 @@ validity of existing pointers, as long as they always satisfy the properties
 described above. Allocated objects are not permitted to grow to the left or to
 shrink, nor can they have holes.
 
+Allocations created based on types (such as for `alloca`, `byval`, or globals)
+use the "allocation size" of the type, which is the size of the type rounded
+up to the ABI alignment of the type. Additionally, allocations may have an
+explicitly specified minimum alignment requirement. However, this alignment has
+no impact on the allocation size. In particular, if the explicit alignment is
+larger than the allocation size, accessing an offset larger than the size but
+smaller than the alignment still causes undefined behavior.
+
 (objectlifetime)=
 
 ### Object Lifetime
@@ -17099,8 +17107,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type whose store size equals
-its allocation size, and for different address spaces.
+`llvm.experimental.memset.pattern` on any sized type with a non-zero store
+size that equals its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17121,8 +17129,8 @@ is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
 
-The type of the value must be sized, and its store size must equal its
-allocation size.
+The type of the value must be sized, and its store size must be non-zero and
+equal to its allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.

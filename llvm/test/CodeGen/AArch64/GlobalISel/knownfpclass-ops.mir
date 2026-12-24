@@ -1365,6 +1365,35 @@ body:             |
     %copy:_(<4 x f32>) = COPY %cat
 ...
 ---
+# Elements 0 and 1 of the concatenation come from %vec1, 2 and 3 from %vec2.
+name:            ConcatVec_DemandedElts
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @ConcatVec_DemandedElts
+  ; CHECK-NEXT: %neg:_ FPClasses:(nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %pos:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %vec1:_ FPClasses:(nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %vec2:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %cat:_ FPClasses:(norm) SignBitKnown:?
+  ; CHECK-NEXT: %c0:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %c1:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %c2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %elt1:_ FPClasses:(nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %elt2:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %ins0:_ FPClasses:(norm) SignBitKnown:?
+    %neg:_(f32) = G_FCONSTANT float -1.0
+    %pos:_(f32) = G_FCONSTANT float 1.0
+    %vec1:_(<2 x f32>) = G_BUILD_VECTOR %neg, %neg
+    %vec2:_(<2 x f32>) = G_BUILD_VECTOR %pos, %pos
+    %cat:_(<4 x f32>) = G_CONCAT_VECTORS %vec1, %vec2
+    %c0:_(i64) = G_CONSTANT i64 0
+    %c1:_(i64) = G_CONSTANT i64 1
+    %c2:_(i64) = G_CONSTANT i64 2
+    %elt1:_(f32) = G_EXTRACT_VECTOR_ELT %cat, %c1
+    %elt2:_(f32) = G_EXTRACT_VECTOR_ELT %cat, %c2
+    %ins0:_(<4 x f32>) = G_INSERT_VECTOR_ELT %cat, %pos, %c0
+...
+---
 name:            VecExtractElem
 body:             |
   bb.0:

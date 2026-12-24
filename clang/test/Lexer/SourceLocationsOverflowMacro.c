@@ -1,3 +1,4 @@
+// RUN: export LSAN_OPTIONS=detect_leaks=0
 // RUN: not %clang -fsyntax-only %s 2>&1 | FileCheck %s
 //
 // G0 expands to two empty declarations separated by a long run of

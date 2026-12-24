@@ -283,6 +283,7 @@ int main(int argc, const char **argv) {
   ExecutorOpts.IsOutOfProcess =
       !OOPExecutor.empty() || !Opts.oop_executor_connect.empty();
   ExecutorOpts.ExecutorPath = OOPExecutor;
+  ExecutorOpts.ExecutorConnect = Opts.oop_executor_connect.str();
   ExecutorOpts.RuntimePath = Opts.orc_runtime.str();
   ExecutorOpts.SlabAllocateSize = *SizeOrErr;
   ExecutorOpts.UseSharedMemory = Opts.use_shared_memory;

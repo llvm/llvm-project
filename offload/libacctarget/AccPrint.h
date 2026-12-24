@@ -46,6 +46,18 @@ inline raw_ostream &operator<<(raw_ostream &OS, AsyncArg A) {
   return OS << A.Value;
 }
 
+/// Prints an array of async arguments.
+struct AsyncArray {
+  const int64_t *Values;
+  int Count;
+};
+inline raw_ostream &operator<<(raw_ostream &OS, AsyncArray A) {
+  OS << "[";
+  for (int I = 0; I < A.Count; ++I)
+    OS << (I ? ", " : "") << async(A.Values[I]);
+  return OS << "]";
+}
+
 inline const char *cfiAttributeName(CFI_attribute_t A) {
   switch (A) {
   case CFI_attribute_pointer:

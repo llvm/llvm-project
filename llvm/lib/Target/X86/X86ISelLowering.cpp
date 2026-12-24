@@ -4918,7 +4918,8 @@ static SDValue insert1BitVector(SDValue Op, SelectionDAG &DAG,
   if (SubVec.isUndef())
     return Vec;
 
-  if (IdxVal == 0 && Vec.isUndef()) // the operation is legal
+  // the operation is legal
+  if (IdxVal == 0 && (Vec.isUndef() || ISD::isFreezeUndef(Vec)))
     return Op;
 
   MVT OpVT = Op.getSimpleValueType();
@@ -5517,8 +5518,10 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
   if ((SizeInBits % EltSizeInBits) != 0)
     return false;
 
-  // Bitcast a source array of element bits to the target size.
-  auto CastBitData = [&](APInt &UndefSrcElts, ArrayRef<APInt> SrcEltBits) {
+  // Bitcast a source array of element bits to the target size. Moves
+  // SrcEltBits into EltBits if no bitcast is needed.
+  auto CastBitData = [&](APInt &UndefSrcElts,
+                         SmallVectorImpl<APInt> &&SrcEltBits) {
     unsigned NumSrcElts = UndefSrcElts.getBitWidth();
     unsigned SrcEltSizeInBits = SrcEltBits[0].getBitWidth();
     assert((NumSrcElts * SrcEltSizeInBits) == SizeInBits &&
@@ -5532,7 +5535,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     // If we're already the right size, don't bother bitcasting.
     if (NumSrcElts == NumElts) {
       UndefElts = UndefSrcElts;
-      EltBits.assign(SrcEltBits.begin(), SrcEltBits.end());
+      EltBits = std::move(SrcEltBits);
       return true;
     }
 
@@ -5602,36 +5605,43 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     return false;
   };
 
-  // Collect the bits of element Idx of the constant vector Cst, reading
-  // ConstantDataSequential elements without a Constant lookup for each.
-  auto CollectElementBits = [&](const Constant *Cst, unsigned Idx, APInt &Mask,
-                                APInt &Undefs) {
+  // Collect the bits of the first NumCstElts elements of the constant vector
+  // Cst, reading ConstantDataSequential elements without Constant lookups.
+  auto CollectVectorBits = [&](const Constant *Cst, unsigned NumCstElts,
+                               APInt &Undefs, SmallVectorImpl<APInt> &Bits) {
+    Undefs = APInt::getZero(NumCstElts);
     if (auto *CDS = dyn_cast<ConstantDataSequential>(Cst)) {
-      Mask = CDS->getElementAsAPInt(Idx);
+      for (unsigned I = 0; I != NumCstElts; ++I)
+        Bits.push_back(CDS->getElementAsAPInt(I));
       return true;
     }
-    return CollectConstantBits(Cst->getAggregateElement(Idx), Mask, Undefs,
-                               Idx);
+    unsigned CstEltSizeInBits = Cst->getType()->getScalarSizeInBits();
+    for (unsigned I = 0; I != NumCstElts; ++I) {
+      APInt &Elt = Bits.emplace_back(CstEltSizeInBits, 0);
+      if (!CollectConstantBits(Cst->getAggregateElement(I), Elt, Undefs, I))
+        return false;
+    }
+    return true;
   };
 
   // Handle UNDEFs.
   if (Op.isUndef()) {
     APInt UndefSrcElts = APInt::getAllOnes(NumElts);
     SmallVector<APInt, 64> SrcEltBits(NumElts, APInt(EltSizeInBits, 0));
-    return CastBitData(UndefSrcElts, SrcEltBits);
+    return CastBitData(UndefSrcElts, std::move(SrcEltBits));
   }
 
   // Extract scalar constant bits.
   if (auto *Cst = dyn_cast<ConstantSDNode>(Op)) {
     APInt UndefSrcElts = APInt::getZero(1);
     SmallVector<APInt, 64> SrcEltBits(1, Cst->getAPIntValue());
-    return CastBitData(UndefSrcElts, SrcEltBits);
+    return CastBitData(UndefSrcElts, std::move(SrcEltBits));
   }
   if (auto *Cst = dyn_cast<ConstantFPSDNode>(Op)) {
     APInt UndefSrcElts = APInt::getZero(1);
     APInt RawBits = Cst->getValueAPF().bitcastToAPInt();
     SmallVector<APInt, 64> SrcEltBits(1, RawBits);
-    return CastBitData(UndefSrcElts, SrcEltBits);
+    return CastBitData(UndefSrcElts, std::move(SrcEltBits));
   }
 
   // Extract constant bits from build vector.
@@ -5644,7 +5654,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
       for (unsigned I = 0, E = SrcEltBits.size(); I != E; ++I)
         if (Undefs[I])
           UndefSrcElts.setBit(I);
-      return CastBitData(UndefSrcElts, SrcEltBits);
+      return CastBitData(UndefSrcElts, std::move(SrcEltBits));
     }
   }
 
@@ -5660,13 +5670,12 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     if ((SizeInBits % SrcEltSizeInBits) != 0)
       return false;
 
-    APInt UndefSrcElts(NumSrcElts, 0);
-    SmallVector<APInt, 64> SrcEltBits(NumSrcElts, APInt(SrcEltSizeInBits, 0));
-    for (unsigned i = 0; i != NumSrcElts; ++i)
-      if (!CollectElementBits(Cst, i, SrcEltBits[i], UndefSrcElts))
-        return false;
-
-    return CastBitData(UndefSrcElts, SrcEltBits);
+    // Collect straight into EltBits if no bitcast is needed.
+    APInt UndefSrcElts;
+    SmallVector<APInt, 64> SrcEltBits;
+    SmallVectorImpl<APInt> &Bits = NumSrcElts == NumElts ? EltBits : SrcEltBits;
+    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, Bits) &&
+           CastBitData(UndefSrcElts, std::move(Bits));
   }
 
   // Extract constant bits from a broadcasted constant pool scalar.
@@ -5689,7 +5698,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
         if (SrcEltBits[0].getBitWidth() != SrcEltSizeInBits)
           SrcEltBits[0] = SrcEltBits[0].trunc(SrcEltSizeInBits);
         SrcEltBits.append(NumSrcElts - 1, SrcEltBits[0]);
-        return CastBitData(UndefSrcElts, SrcEltBits);
+        return CastBitData(UndefSrcElts, std::move(SrcEltBits));
       }
     }
   }
@@ -5710,18 +5719,16 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
       unsigned CstEltSizeInBits = CstTy->getScalarSizeInBits();
       unsigned NumSubElts = SubVecSizeInBits / CstEltSizeInBits;
       unsigned NumSubVecs = SizeInBits / SubVecSizeInBits;
-      APInt UndefSubElts(NumSubElts, 0);
-      SmallVector<APInt, 64> SubEltBits(NumSubElts * NumSubVecs,
-                                        APInt(CstEltSizeInBits, 0));
-      for (unsigned i = 0; i != NumSubElts; ++i) {
-        if (!CollectElementBits(Cst, i, SubEltBits[i], UndefSubElts))
-          return false;
-        for (unsigned j = 1; j != NumSubVecs; ++j)
-          SubEltBits[i + (j * NumSubElts)] = SubEltBits[i];
-      }
+      APInt UndefSubElts;
+      SmallVector<APInt, 64> SubEltBits;
+      SubEltBits.reserve(NumSubElts * NumSubVecs);
+      if (!CollectVectorBits(Cst, NumSubElts, UndefSubElts, SubEltBits))
+        return false;
+      for (unsigned j = 1; j != NumSubVecs; ++j)
+        SubEltBits.append(SubEltBits.begin(), SubEltBits.begin() + NumSubElts);
       UndefSubElts = APInt::getSplat(NumSubVecs * UndefSubElts.getBitWidth(),
                                      UndefSubElts);
-      return CastBitData(UndefSubElts, SubEltBits);
+      return CastBitData(UndefSubElts, std::move(SubEltBits));
     }
   }
 
@@ -5737,7 +5744,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     const APInt &C = Op.getOperand(0).getConstantOperandAPInt(0);
     SrcEltBits.push_back(C.zextOrTrunc(SrcEltSizeInBits));
     SrcEltBits.append(NumSrcElts - 1, APInt(SrcEltSizeInBits, 0));
-    return CastBitData(UndefSrcElts, SrcEltBits);
+    return CastBitData(UndefSrcElts, std::move(SrcEltBits));
   }
 
   // Insert constant bits from a base and sub vector sources.
@@ -5761,7 +5768,7 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
       UndefSrcElts.insertBits(UndefSubElts, BaseIdx);
       for (unsigned i = 0, e = EltSubBits.size(); i != e; ++i)
         EltSrcBits[BaseIdx + i] = EltSubBits[i];
-      return CastBitData(UndefSrcElts, EltSrcBits);
+      return CastBitData(UndefSrcElts, std::move(EltSrcBits));
     }
   }
 
@@ -31727,6 +31734,8 @@ static SDValue LowerShiftByScalarVariable(SDValue Op, SelectionDAG &DAG,
         BitMask = DAG.getVectorShuffle(VT, dl, BitMask, BitMask,
                                        SmallVector<int, 64>(NumElts, 0));
 
+        // Freeze before the bitcast so poison cannot spread between bytes.
+        R = DAG.getFreeze(R);
         SDValue Res =
             getTargetVShiftNode(LogicalOp, dl, ExtVT, DAG.getBitcast(ExtVT, R),
                                 BaseShAmt, BaseShAmtIdx, Subtarget, DAG);
@@ -37415,7 +37424,7 @@ bool X86TargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
   if (!Subtarget.hasVLX() && !VT.is512BitVector())
     return false;
-  if (!VT.isVector() || VT.getScalarType() == MVT::i1)
+  if (!VT.isVector())
     return false;
 
   return true;
@@ -39957,6 +39966,7 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
   case X86::PTILEMOVROWtriV:
   case X86::PTILEMOVCOLtreV:
   case X86::PTILEMOVROWtreV:
+  case X86::PTOP2PHPStrrV:
   case X86::PTOP2BF16PStrrV:
   case X86::PTOP4BUUDtrrV:
   case X86::PTOP4BUSDtrrV:
@@ -40184,6 +40194,7 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     MI.eraseFromParent();
     return BB;
   }
+  case X86::PTOP2PHPStrr:
   case X86::PTOP2BF16PStrr:
   case X86::PTOP4BUUDtrr:
   case X86::PTOP4BUSDtrr:
@@ -40193,6 +40204,9 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     switch (MI.getOpcode()) {
     default:
       llvm_unreachable("Unexpected opcode!");
+    case X86::PTOP2PHPStrr:
+      Opc = X86::TOP2PHPStrr;
+      break;
     case X86::PTOP2BF16PStrr:
       Opc = X86::TOP2BF16PStrr;
       break;
@@ -40252,6 +40266,32 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
         .addReg(MI.getOperand(2).getReg())
         .addImm(Imm);
     MI.eraseFromParent();
+    return BB;
+  }
+  case X86::PTOP1PStrr: {
+    // The last operand is the rounding mode: CUR_DIRECTION selects the MXCSR
+    // form, a static rounding mode with NO_EXC selects the {er} form.
+    unsigned Rnd = MI.getOperand(3).getImm();
+    bool HasRC = Rnd != X86::STATIC_ROUNDING::CUR_DIRECTION;
+    if (HasRC &&
+        (Rnd & ~X86::STATIC_ROUNDING::TO_ZERO) != X86::STATIC_ROUNDING::NO_EXC)
+      reportFatalUsageError("invalid rounding mode for tile outer product");
+    unsigned Opc = HasRC ? X86::TOP1PStrrb : X86::TOP1PStrr;
+    unsigned DstReg = TMMImmToTMMReg(MI.getOperand(0).getImm());
+    MachineInstrBuilder MIB = BuildMI(*BB, MI, MIMD, TII->get(Opc), DstReg);
+    MIB.addReg(DstReg, RegState::Undef);
+    MIB.add(MI.getOperand(1));
+    MIB.add(MI.getOperand(2));
+    if (HasRC)
+      MIB.addImm(Rnd & X86::STATIC_ROUNDING::TO_ZERO);
+    MI.eraseFromParent();
+    return BB;
+  }
+  case X86::PTOP1PStrrV: {
+    unsigned Rnd = MI.getOperand(6).getImm();
+    if (Rnd != X86::STATIC_ROUNDING::CUR_DIRECTION &&
+        (Rnd & ~X86::STATIC_ROUNDING::TO_ZERO) != X86::STATIC_ROUNDING::NO_EXC)
+      reportFatalUsageError("invalid rounding mode for tile outer product");
     return BB;
   }
   }
@@ -43455,6 +43495,13 @@ static SDValue combineX86ShufflesRecursively(
     if (SDValue NewOp = TLI.SimplifyMultipleUseDemandedVectorElts(
             Op, OpScaledDemandedElts, DAG))
       Op = NewOp;
+
+    // The root is zero if it only takes known zero elements from its single
+    // input. To save compile time, skip target shuffles and fully used inputs.
+    if (Depth == 0 && Ops.size() == 1 && !OpScaledDemandedElts.isAllOnes() &&
+        !isTargetShuffle(peekThroughBitcasts(Op).getOpcode()) &&
+        DAG.MaskedVectorIsZero(Op, OpScaledDemandedElts))
+      return getZeroVector(RootVT, Subtarget, DAG, DL);
   }
 
   // Reresolve - we might have repeated subvector sources.
@@ -52664,7 +52711,8 @@ static SDValue combineShiftRightLogical(SDNode *N, SelectionDAG &DAG,
       CC = ISD::SETEQ;
     else
       X = N0;
-    if (X.getOpcode() == ISD::VECREDUCE_UMAX) {
+    if (X.getOpcode() == ISD::VECREDUCE_OR ||
+        X.getOpcode() == ISD::VECREDUCE_UMAX) {
       SDValue V = X.getOperand(0);
       EVT VecVT = V.getValueType();
       if (DAG.getTargetLoweringInfo().isTypeLegal(VecVT) &&
@@ -57710,7 +57758,15 @@ static SDValue combineTruncate(SDNode *N, SelectionDAG &DAG,
                    Use.getUser()->isPredecessorOf(ShAmt.getNode());
           })) {
         EVT PtrVT = Ld->getBasePtr().getValueType();
-        SDValue PtrBitOfs = DAG.getZExtOrTrunc(ShAmt, DL, PtrVT);
+        // KnownAmt only holds if ShAmt isn't poison, but the new load must not
+        // use a poison offset. Freeze ShAmt if it may be poison and clear its
+        // known zero bits, so the offset stays in range whatever its value.
+        EVT AmtVT = ShAmt.getValueType();
+        SDValue SafeAmt =
+            DAG.getNode(ISD::AND, DL, AmtVT,
+                        DAG.getFreeze(ShAmt, UndefPoisonKind::PoisonOnly),
+                        DAG.getConstant(~KnownAmt.Zero, DL, AmtVT));
+        SDValue PtrBitOfs = DAG.getZExtOrTrunc(SafeAmt, DL, PtrVT);
         SDValue PtrByteOfs =
             DAG.getNode(ISD::SRL, DL, PtrVT, PtrBitOfs,
                         DAG.getShiftAmountConstant(3, PtrVT, DL));
@@ -62301,7 +62357,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       unsigned NumSubElts0 = Src0.getValueType().getVectorNumElements();
       if (Src0.getOperand(0) == Src1.getOperand(0) &&
           (SrcIdx0 == 0 || SrcIdx0 == (NumSrcElts0 / 2)) &&
-          SrcIdx1 == (SrcIdx0 + NumSubElts0)) {
+          SrcIdx1 == (SrcIdx0 + NumSubElts0) && TLI.isTypeLegal(SrcVT0)) {
         return DAG.getBitcast(VT,
                               extractSubVector(Src0.getOperand(0),
                                                Src0.getConstantOperandVal(1),
@@ -63726,8 +63782,11 @@ static SDValue combineINSERT_SUBVECTOR(SDNode *N, SelectionDAG &DAG,
       ISD::isNormalLoad(SubVec.getNode()) &&
       DAG.areNonVolatileConsecutiveLoads(
           cast<LoadSDNode>(SubVec), cast<LoadSDNode>(Vec),
-          SubVec.getValueSizeInBits() / 8, IdxVal / SubVecNumElts))
+          SubVec.getValueSizeInBits() / 8, IdxVal / SubVecNumElts)) {
+    // Keep stores ordered after the subvector load when its value is removed.
+    DAG.makeEquivalentMemoryOrdering(cast<LoadSDNode>(SubVec), Vec);
     return Vec;
+  }
 
   return SDValue();
 }

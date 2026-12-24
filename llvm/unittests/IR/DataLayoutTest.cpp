@@ -67,6 +67,33 @@ TEST(DataLayoutTest, ParseMangling) {
                          FailedWithMessage("unknown mangling mode"));
 }
 
+TEST(DataLayoutTest, EffectiveSpecifications) {
+  DataLayout DL("i32:32-i32:64-f80:128-v128:64:128-p3:32:32-p1:16:16-"
+                "n8:16-n32:256-a:0:128-m:e-m:o");
+  EXPECT_THAT(DL.getLegalIntWidths(), testing::ElementsAre(8, 16, 32, 256));
+  EXPECT_EQ(DL.getAggregateABIAlignment(), Align(1));
+  EXPECT_EQ(DL.getAggregatePrefAlignment(), Align(16));
+  EXPECT_EQ(DL.getManglingMode(), "o");
+  EXPECT_TRUE(DataLayout("").getManglingMode().empty());
+
+  ArrayRef<DataLayout::PrimitiveSpec> Ints = DL.getIntegerSpecs();
+  ASSERT_EQ(Ints.size(), 4u);
+  EXPECT_EQ(Ints[0].BitWidth, 8u);
+  EXPECT_EQ(Ints[2].BitWidth, 32u);
+  EXPECT_EQ(Ints[2].ABIAlign, Align(8));
+  EXPECT_THAT(DL.getFloatSpecs(), testing::Contains(DataLayout::PrimitiveSpec{
+                                      80, Align(16), Align(16)}));
+  EXPECT_THAT(DL.getVectorSpecs(),
+              testing::ElementsAre(
+                  DataLayout::PrimitiveSpec{128, Align(8), Align(16)}));
+
+  ArrayRef<DataLayout::PointerSpec> Pointers = DL.getPointerSpecs();
+  ASSERT_EQ(Pointers.size(), 3u);
+  EXPECT_EQ(Pointers[0].AddrSpace, 0u);
+  EXPECT_EQ(Pointers[1].AddrSpace, 1u);
+  EXPECT_EQ(Pointers[2].AddrSpace, 3u);
+}
+
 TEST(DataLayoutTest, ParseStackNaturalAlign) {
   for (StringRef Str : {"S8", "S32768"})
     EXPECT_THAT_EXPECTED(DataLayout::parse(Str), Succeeded());

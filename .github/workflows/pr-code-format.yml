@@ -13,7 +13,7 @@ jobs:
   code_formatter:
     runs-on: ubuntu-26.04
     container:
-      image: 'ghcr.io/llvm/ci-ubuntu-26.04-format:latest@sha256:33134a19e8f3b6a0f83079864b5256ddf74a6dc6ea2409dbb0f7735be4cc2361'
+      image: 'ghcr.io/llvm/ci-ubuntu-26.04-format:latest@sha256:a7ea837dca9902909b5631afb882d74a2bce72e8bdde4ff686d64ab9209fd1b5'
     timeout-minutes: 30
     concurrency:
       group: ${{ github.workflow }}-${{ github.event.pull_request.number }}

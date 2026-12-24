@@ -416,10 +416,9 @@ public:
   }
 
   int getEHDataRegisterNumber(unsigned RegNo) const override {
-    if (RegNo == 0)
-      return 4;
-    if (RegNo == 1)
-      return 5;
+    // Like GCC, $4 - $7, or only $4 and $5 in MIPS16 code.
+    if (RegNo < (IsMips16 ? 2 : 4))
+      return RegNo + 4;
     return -1;
   }
 

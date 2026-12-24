@@ -118,6 +118,9 @@ getSymbolicOperandRequirements(SPIRV::OperandCategory::OperandCategory Category,
         }
       }
     }
+    // No capability is available and no extension can stand in for it.
+    if (ReqExts.empty())
+      return {false, {}, {}, VersionTuple(), VersionTuple()};
   }
   // If there are no capabilities, or we can't satisfy the version or
   // capability requirements, use the list of extensions (if the subtarget
@@ -1742,9 +1745,9 @@ static void AddDotProductRequirements(const MachineInstr &MI,
     SPIRVTypeInst ScalarTypeDef =
         MRI.getVRegDef(TypeDef->getOperand(1).getReg());
     assert(ScalarTypeDef->getOpcode() == SPIRV::OpTypeInt);
-    if (ScalarTypeDef->getOperand(1).getImm() == 8) {
-      assert(TypeDef->getOperand(2).getImm() == 4 &&
-             "Dot operand of 8-bit integer type requires 4 components");
+    if (ScalarTypeDef->getOperand(1).getImm() == 8 &&
+        TypeDef->getOpcode() == SPIRV::OpTypeVector &&
+        TypeDef->getOperand(2).getImm() == 4) {
       Reqs.addCapability(SPIRV::Capability::DotProductInput4x8Bit);
     } else {
       Reqs.addCapability(SPIRV::Capability::DotProductInputAll);
@@ -1895,12 +1898,15 @@ void addInstrRequirements(const MachineInstr &MI,
     unsigned NumComponents = MI.getOperand(2).getImm();
     if (NumComponents == 8 || NumComponents == 16)
       Reqs.addCapability(SPIRV::Capability::Vector16);
-    else if (requiresLongVectorEXT(NumComponents))
-      // Such widths are only expressible as OpTypeVectorIdEXT.
-      reportFatalUsageError(
-          "OpTypeVector with " + Twine(NumComponents) +
-          " components requires the following SPIR-V extension: "
-          "SPV_EXT_long_vector");
+    else if (requiresLongVectorEXT(NumComponents)) {
+      if (!ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+        reportFatalUsageError(
+            "OpTypeVector with " + Twine(NumComponents) +
+            " components requires the following SPIR-V extension: "
+            "SPV_EXT_long_vector");
+      Reqs.addExtension(SPIRV::Extension::SPV_EXT_long_vector);
+      Reqs.addCapability(SPIRV::Capability::LongVectorEXT);
+    }
 
     maybeAddScatterGatherReq(MI, Reqs, ST);
     break;

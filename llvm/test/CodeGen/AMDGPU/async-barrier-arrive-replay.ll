@@ -24,8 +24,7 @@
 ; RUN: llc -O0 -global-isel=0 -mtriple=amdgpu12.50-amd-amdhsa -verify-machineinstrs < %s | FileCheck --check-prefix=AFFECTED %s
 ; RUN: llc -O0 -enable-new-pm -global-isel=1 -global-isel-abort=1 -mtriple=amdgpu12.50-amd-amdhsa -verify-machineinstrs < %s | FileCheck --check-prefix=AFFECTED %s
 
-; RUN: llc -mtriple=amdgcn-amd-amdhsa -mcpu=gfx1250 < %s | FileCheck --check-prefix=AFFECTED %s
-; RUN: llc -enable-new-pm -mtriple=amdgcn-amd-amdhsa -mcpu=gfx1251 < %s | FileCheck --check-prefix=AFFECTED %s
+; RUN: llc -enable-new-pm -mtriple=amdgpu12.51-amd-amdhsa < %s | FileCheck --check-prefix=AFFECTED %s
 
 ; RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -mattr=+dumpcode -filetype=obj < %s | llvm-objcopy --dump-section .AMDGPU.disasm=- - /dev/null | FileCheck --check-prefix=DUMP %s
 

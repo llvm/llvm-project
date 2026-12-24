@@ -89,10 +89,6 @@
 ; CHECK-NEXT: declare i16 @__eqdf2(double, double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__eqsf2(float, float) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__eqtf2(fp128, fp128) [[NOMEM_ATTRS]]
-; CHECK-NEXT: declare double @__exp2_finite(double) [[ERRNO_ATTRS:#[0-9]+]]
-; CHECK-NEXT: declare float @__exp2f_finite(float) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare double @__exp_finite(double) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare float @__expf_finite(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare float @__extendbfsf2(bfloat) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare fp128 @__extenddftf2(double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare double @__extendhfdf2(half) [[NOMEM_ATTRS]]
@@ -175,12 +171,6 @@
 ; CHECK-NEXT: declare void @__llvm_memset_element_unordered_atomic_2(ptr writeonly, i16, i16) [[ARGMEM_WRITE_ATTRS]]
 ; CHECK-NEXT: declare void @__llvm_memset_element_unordered_atomic_4(ptr writeonly, i16, i16) [[ARGMEM_WRITE_ATTRS]]
 ; CHECK-NEXT: declare void @__llvm_memset_element_unordered_atomic_8(ptr writeonly, i16, i16) [[ARGMEM_WRITE_ATTRS]]
-; CHECK-NEXT: declare double @__log10_finite(double) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare float @__log10f_finite(float) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare double @__log2_finite(double) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare float @__log2f_finite(float) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare double @__log_finite(double) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare float @__logf_finite(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare i64 @__lshrdi3(i64, i16) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__lshrhi3(i16, i16) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__ltdf2(double, double) [[NOMEM_ATTRS]]
@@ -254,8 +244,6 @@
 ; CHECK-NEXT: declare i16 @__popcountdi2(i64) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__popcountsi2(i32) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__popcountti2(i128) [[NOMEM_ATTRS]]
-; CHECK-NEXT: declare double @__pow_finite(double, double) [[ERRNO_ATTRS]]
-; CHECK-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @__powidf2(double, i16) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare float @__powisf2(float, i16) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare fp128 @__powitf2(fp128, i16) [[NOMEM_ATTRS]]
@@ -285,7 +273,7 @@
 ; CHECK-NEXT: declare i16 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; CHECK-NEXT: declare i16 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
-; CHECK-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
+; CHECK-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; CHECK-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
 ; CHECK-NEXT: declare float @asinf(float) [[ERRNO_ATTRS]]
@@ -400,12 +388,12 @@
 ; CHECK-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; CHECK-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; CHECK-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
-; CHECK-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; CHECK-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; CHECK-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
 ; CHECK-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; CHECK-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
 ; CHECK-NEXT: attributes [[NORETURN_ATTRS]] = { nofree noreturn nounwind }
+; CHECK-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; CHECK-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; CHECK-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; CHECK-NEXT: attributes [[FREE_ATTRS]] = { nounwind willreturn allockind("free") memory(argmem: readwrite, inaccessiblemem: readwrite) "alloc-family"="malloc" }

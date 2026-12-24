@@ -389,6 +389,11 @@ Value *llvm::findScalarElement(Value *V, uint64_t EltNo) {
     if (!match(III->getOperand(2), m_ConstantInt(IIElt)))
       return nullptr;
 
+    // An out-of-bounds insert produces a full poison vector.
+    if (auto *FVTy = dyn_cast<FixedVectorType>(VTy);
+        FVTy && IIElt >= FVTy->getNumElements())
+      return PoisonValue::get(FVTy->getElementType());
+
     // If this is an insert to the element we are looking for, return the
     // inserted value.
     if (EltNo == IIElt)
@@ -505,6 +510,10 @@ bool llvm::isSplatValue(const Value *V, int Index, unsigned Depth) {
   // If both operands of a binop are splats, the result is a splat.
   Value *X, *Y, *Z;
   if (match(V, m_BinOp(m_Value(X), m_Value(Y))))
+    return isSplatValue(X, Index, Depth) && isSplatValue(Y, Index, Depth);
+
+  // If both operands of a compare are splats, the result is a splat.
+  if (match(V, m_Cmp(m_Value(X), m_Value(Y))))
     return isSplatValue(X, Index, Depth) && isSplatValue(Y, Index, Depth);
 
   // If all operands of a select are splats, the result is a splat. A scalar

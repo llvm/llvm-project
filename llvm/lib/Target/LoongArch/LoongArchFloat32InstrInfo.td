@@ -48,6 +48,8 @@ def loongarch_ftintrne : SDNode<"LoongArchISD::FTINTRNE", SDT_LoongArchFTINT>;
 def loongarch_ftint_current
     : SDNode<"LoongArchISD::FTINT_CURRENT", SDT_LoongArchFTINT>;
 
+def loongarch_fscaleb : SDNode<"LoongArchISD::FSCALEB", SDTFPBinOp>;
+
 // Floating point approximate reciprocal operation
 def loongarch_frecipe : SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchFRECIPE>;
 def loongarch_frsqrte : SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchFRSQRTE>;
@@ -463,9 +465,10 @@ def : Pat<(f32 (uint_to_fp (i64 (sexti32 (i64 GPR:$src))))),
           (FFINT_S_W (MOVGR2FR_W GPR:$src))>;
 } // Predicates = [HasBasicF, IsLA64]
 
-// FP Rounding
+// FP Rounding and Scaling
 let Predicates = [HasBasicF, IsLA64] in {
 def : PatFpr<frint, FRINT_S, FPR32>;
+def : PatFprFpr<loongarch_fscaleb, FSCALEB_S, FPR32>;
 } // Predicates = [HasBasicF, IsLA64]
 
 let Predicates = [HasBasicF, IsLA32] in {
