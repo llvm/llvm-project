@@ -334,6 +334,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   Opt.MISchedPostRA = Opts.misched_postra;
   Opt.DisableLSR = Opts.disable_lsr;
   Opt.DisableConstantHoisting = Opts.disable_constant_hoisting;
+  Opt.DisablePostRAScheduler = Opts.disable_post_ra;
   Opt.DisableCGP = Opts.disable_cgp;
   Opt.DisablePartialLibcallInlining = Opts.disable_partial_libcall_inlining;
   Opt.DisableSelectOptimize = Opts.disable_select_optimize;
