@@ -1268,17 +1268,14 @@ static void addRegUnits(const SIRegisterInfo &TRI, BitVector &BV,
     BV.set(static_cast<unsigned>(Unit));
 }
 
-static void addRegsToSet(const SIRegisterInfo &TRI,
-                         iterator_range<MachineInstr::const_mop_iterator> Ops,
-                         BitVector &DefSet, BitVector &UseSet) {
-  for (const MachineOperand &Op : Ops) {
-    if (Op.isReg())
-      addRegUnits(TRI, Op.isDef() ? DefSet : UseSet, Op.getReg().asMCReg());
-  }
-}
-
 void GCNHazardRecognizer::addClauseInst(const MachineInstr &MI) const {
-  addRegsToSet(TRI, MI.operands(), ClauseDefs, ClauseUses);
+  // Implicit defs are liveness bookkeeping, not register writes. Split
+  // spills need one for the whole super-register when a tuple is partially
+  // undef.
+  for (const MachineOperand &Op : MI.defs())
+    addRegUnits(TRI, ClauseDefs, Op.getReg().asMCReg());
+  for (const MachineOperand &Op : MI.all_uses())
+    addRegUnits(TRI, ClauseUses, Op.getReg().asMCReg());
 }
 
 static bool breaksSMEMSoftClause(MachineInstr *MI) {
