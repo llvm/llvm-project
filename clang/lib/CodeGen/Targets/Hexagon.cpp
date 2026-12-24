@@ -370,19 +370,25 @@ Address HexagonABIInfo::EmitVAArgForHexagonLinux(CodeGenFunction &CGF,
   llvm::Value *__overflow_area_pointer = CGF.Builder.CreateLoad(
       __overflow_area_pointer_p, "__overflow_area_pointer");
 
+  // Aggregates use their natural alignment on the stack, as the caller does
+  // when it passes them byval.
+  int OverflowAlign = ArgAlign;
+  if (isAggregateTypeForABI(Ty))
+    OverflowAlign = std::max(4, int(CGF.getContext().getTypeAlign(Ty) / 8));
+
   // Align the overflow area pointer according to the alignment of the argument
-  if (ArgAlign > 4) {
+  if (OverflowAlign > 4) {
     llvm::Value *__overflow_area_pointer_int =
         CGF.Builder.CreatePtrToInt(__overflow_area_pointer, CGF.Int32Ty);
 
-    __overflow_area_pointer_int =
-        CGF.Builder.CreateAdd(__overflow_area_pointer_int,
-                              llvm::ConstantInt::get(CGF.Int32Ty, ArgAlign - 1),
-                              "align_overflow_area_pointer");
+    __overflow_area_pointer_int = CGF.Builder.CreateAdd(
+        __overflow_area_pointer_int,
+        llvm::ConstantInt::get(CGF.Int32Ty, OverflowAlign - 1),
+        "align_overflow_area_pointer");
 
     __overflow_area_pointer_int = CGF.Builder.CreateAnd(
         __overflow_area_pointer_int,
-        llvm::ConstantInt::getSigned(CGF.Int32Ty, -ArgAlign),
+        llvm::ConstantInt::getSigned(CGF.Int32Ty, -OverflowAlign),
         "align_overflow_area_pointer");
 
     __overflow_area_pointer = CGF.Builder.CreateIntToPtr(
