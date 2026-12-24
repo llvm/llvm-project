@@ -15394,19 +15394,9 @@ calculateByteProvider(const SDValue &Op, unsigned Index, unsigned Depth,
                                      StartingIndex);
     if (!RHS)
       return std::nullopt;
-    auto LHS = calculateByteProvider(Op.getOperand(0), Index, Depth + 1,
-                                     StartingIndex);
-    if (!LHS)
-      return std::nullopt;
-    // A well formed Or will have two ByteProviders for each byte, one of which
-    // is constant zero
-    if (!LHS->isConstantZero() && !RHS->isConstantZero())
-      return std::nullopt;
-    if (!LHS || LHS->isConstantZero())
-      return RHS;
-    if (!RHS || RHS->isConstantZero())
-      return LHS;
-    return std::nullopt;
+    return selectOrByteProvider(calculateByteProvider(Op.getOperand(0), Index,
+                                                      Depth + 1, StartingIndex),
+                                RHS);
   }
 
   case ISD::AND: {
@@ -15438,7 +15428,7 @@ calculateByteProvider(const SDValue &Op, unsigned Index, unsigned Depth,
 
     // fshr(X,Y,Z): (X << (BW - (Z % BW))) | (Y >> (Z % BW))
     auto *ShiftOp = dyn_cast<ConstantSDNode>(Op->getOperand(2));
-    if (!ShiftOp || Op.getValueType().isVector())
+    if (!ShiftOp)
       return std::nullopt;
 
     uint64_t BitsProvided = Op.getValueSizeInBits();
@@ -15526,30 +15516,25 @@ calculateByteProvider(const SDValue &Op, unsigned Index, unsigned Depth,
       auto *VTSign = cast<VTSDNode>(Op->getOperand(1));
       NarrowBitWidth = VTSign->getVT().getSizeInBits();
     }
-    if (NarrowBitWidth % 8 != 0)
+    switch (classifyNarrowByte(Index, NarrowBitWidth,
+                               Op.getOpcode() == ISD::ZERO_EXTEND)) {
+    case NarrowByteAction::Unknown:
       return std::nullopt;
-    uint64_t NarrowByteWidth = NarrowBitWidth / 8;
-
-    if (Index >= NarrowByteWidth)
-      return Op.getOpcode() == ISD::ZERO_EXTEND
-                 ? std::optional<ByteProvider<SDValue>>(
-                       ByteProvider<SDValue>::getConstantZero())
-                 : std::nullopt;
-    return calculateByteProvider(NarrowOp, Index, Depth + 1, StartingIndex);
+    case NarrowByteAction::ConstantZero:
+      return ByteProvider<SDValue>::getConstantZero();
+    case NarrowByteAction::FromNarrow:
+      return calculateByteProvider(NarrowOp, Index, Depth + 1, StartingIndex);
+    }
+    llvm_unreachable("fully handled switch");
   }
 
   case ISD::TRUNCATE: {
     if (IsVec)
       return std::nullopt;
 
-    uint64_t NarrowByteWidth = BitWidth / 8;
-
-    if (NarrowByteWidth >= Index) {
-      return calculateByteProvider(Op.getOperand(0), Index, Depth + 1,
-                                   StartingIndex);
-    }
-
-    return std::nullopt;
+    // Index is already bounded by BitWidth / 8 above.
+    return calculateByteProvider(Op.getOperand(0), Index, Depth + 1,
+                                 StartingIndex);
   }
 
   case ISD::CopyFromReg: {
@@ -15562,26 +15547,16 @@ calculateByteProvider(const SDValue &Op, unsigned Index, unsigned Depth,
   case ISD::LOAD: {
     auto *L = cast<LoadSDNode>(Op.getNode());
 
-    unsigned NarrowBitWidth = L->getMemoryVT().getSizeInBits();
-    if (NarrowBitWidth % 8 != 0)
+    switch (classifyNarrowByte(Index, L->getMemoryVT().getSizeInBits(),
+                               L->getExtensionType() == ISD::ZEXTLOAD)) {
+    case NarrowByteAction::Unknown:
       return std::nullopt;
-    uint64_t NarrowByteWidth = NarrowBitWidth / 8;
-
-    // If the width of the load does not reach byte we are trying to provide for
-    // and it is not a ZEXTLOAD, then the load does not provide for the byte in
-    // question
-    if (Index >= NarrowByteWidth) {
-      return L->getExtensionType() == ISD::ZEXTLOAD
-                 ? std::optional<ByteProvider<SDValue>>(
-                       ByteProvider<SDValue>::getConstantZero())
-                 : std::nullopt;
-    }
-
-    if (NarrowByteWidth > Index) {
+    case NarrowByteAction::ConstantZero:
+      return ByteProvider<SDValue>::getConstantZero();
+    case NarrowByteAction::FromNarrow:
       return calculateSrcByte(Op, StartingIndex, Index);
     }
-
-    return std::nullopt;
+    llvm_unreachable("fully handled switch");
   }
 
   case ISD::BSWAP: {

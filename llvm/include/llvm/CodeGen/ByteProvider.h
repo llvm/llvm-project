@@ -8,9 +8,7 @@
 //
 // \file
 // This file implements ByteProvider. The purpose of ByteProvider is to provide
-// a map between a target node's byte (byte position is DestOffset) and the
-// source (and byte position) that provides it (in Src and SrcOffset
-// respectively) See CodeGen/SelectionDAG/DAGCombiner.cpp MatchLoadCombine
+// a map between a byte of a target node and the source that provides it.
 //
 //===----------------------------------------------------------------------===//
 
@@ -49,11 +47,8 @@ public:
   // For constant zero providers Src is set to nullopt. For actual providers
   // Src represents the node which originally produced the relevant bits.
   std::optional<ISelOp> Src = std::nullopt;
-  // DestOffset is the offset of the byte in the dest we are trying to map for.
-  int64_t DestOffset = 0;
-  // SrcOffset is the offset in the ultimate source node that maps to the
-  // DestOffset
-  int64_t SrcOffset = 0;
+  int64_t DestOffset = 0; // Load byte in DAGCombiner, unused in AMDGPU.
+  int64_t SrcOffset = 0;  // Vector lane in DAGCombiner, byte in Src in AMDGPU.
 
   ByteProvider() = default;
 
@@ -78,6 +73,34 @@ public:
            Other.SrcOffset == SrcOffset;
   }
 };
+
+/// In a well formed or, one of the two byte providers is constant zero.
+template <typename ISelOp>
+std::optional<ByteProvider<ISelOp>>
+selectOrByteProvider(const std::optional<ByteProvider<ISelOp>> &LHS,
+                     const std::optional<ByteProvider<ISelOp>> &RHS) {
+  if (!LHS || !RHS)
+    return std::nullopt;
+  if (LHS->isConstantZero())
+    return RHS;
+  if (RHS->isConstantZero())
+    return LHS;
+  return std::nullopt;
+}
+
+enum class NarrowByteAction { Unknown, ConstantZero, FromNarrow };
+
+/// FromNarrow keeps \p Index. \p NarrowBitWidth is not always the operand
+/// width, sign_extend_inreg takes it from the VTSDNode.
+inline NarrowByteAction
+classifyNarrowByte(unsigned Index, unsigned NarrowBitWidth, bool ZeroFills) {
+  if (NarrowBitWidth % 8 != 0)
+    return NarrowByteAction::Unknown;
+  if (Index < NarrowBitWidth / 8)
+    return NarrowByteAction::FromNarrow;
+  return ZeroFills ? NarrowByteAction::ConstantZero : NarrowByteAction::Unknown;
+}
+
 } // end namespace llvm
 
 #endif // LLVM_CODEGEN_BYTEPROVIDER_H
