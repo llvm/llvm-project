@@ -14,10 +14,12 @@
 // FUNC checks span each whole function, from its label through gpu.return.
 
 // -----
-// Each lane writes two elements of this tile into a 16-wide block.
-// Six-element chunks would cross block edges in the 96-element tile rows.
+// Both stores write two elements per lane to stay within each block.
+// Six elements per lane would cross the blocks' 16-element boundaries.
+// The second store gives only the instruction shape, inst_data = [1, 32].
+// Its completed layout also writes two elements per lane for this 96-wide tile.
 // CHECK-LABEL: gpu.func @store_matrix_blocked
-// CHECK-COUNT-24: llvm.store %{{.*}}, %{{.*}} : vector<2xf32>, !llvm.ptr<3>
+// CHECK-COUNT-48: llvm.store %{{.*}}, %{{.*}} : vector<2xf32>, !llvm.ptr<3>
 // CHECK-NOT: llvm.store
 // CHECK: gpu.return
 // FUNC-LABEL: gpu.func @store_matrix_blocked
@@ -25,9 +27,12 @@
 // FUNC: gpu.return
 gpu.module @test {
 gpu.func @store_matrix_blocked(
-    %dst: !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>) {
+    %dst: !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>,
+    %dst2: !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>) {
   %v = arith.constant dense<1.0> : vector<8x96xf32>
   xegpu.store_matrix %v, %dst[0, 0]
+      : vector<8x96xf32>, !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>
+  xegpu.store_matrix %v, %dst2[0, 0] <{layout = #xegpu.layout<inst_data = [1, 32]>}>
       : vector<8x96xf32>, !xegpu.mem_desc<8x96xf32, #xegpu.mem_layout<block = [8, 16]>>
   gpu.return
 }

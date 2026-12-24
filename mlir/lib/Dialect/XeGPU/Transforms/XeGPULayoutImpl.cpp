@@ -2356,27 +2356,38 @@ xegpu::DistributeLayoutAttr xegpu::setupStoreMatrixAnchorLayout(
                                      numSg);
 }
 
-/// Completes a scatter IO layout by deriving lane_layout and lane_data from
-/// `specifiedLayout`'s inst_data when they are missing. The layout is returned
-/// unchanged if `specifiedLayout` is null, carries no inst_data, or already has
-/// both lane_layout and lane_data.
+/// Checks lane_layout * lane_data == instData in every instruction dimension.
+/// This shape check does not check the addresses held by each lane.
+static bool coversInstDataExactly(ArrayRef<int64_t> instData,
+                                  ArrayRef<int64_t> laneLayout,
+                                  ArrayRef<int64_t> laneData) {
+  return llvm::all_of(llvm::seq<size_t>(0, instData.size()), [&](size_t d) {
+    return laneLayout[d] * laneData[d] == instData[d];
+  });
+}
+
+/// Completes missing lane_layout and lane_data from inst_data, the instruction
+/// shape. Leaves null layouts and layouts without inst_data unchanged.
+/// Also leaves layouts with both lane_layout and lane_data unchanged.
 ///
-/// When lane info is absent, inst_data is treated as the effective shape and
-/// the lane factorization is filled in as follows:
-///   - If `consumerLayout` is present and its lane_layout / lane_data are a
-///     valid factorization of inst_data, that consumer lane info is reused so
-///     the completed layout matches the consumer (avoiding a relayout).
-///   - Otherwise a standard scatter-style factorization is computed via
-///     `computeScatterIOLaneLayoutAndData`, bounded by `maxChunkSize` — the
-///     per-lane load width reported by the uArch's LoadGather instruction
-///     (`getMaxLaneAccessSizeBytes`).
+/// Tries the consumer's layout before computing a default scatter layout.
+/// Both layouts must satisfy lane_layout * lane_data == inst_data in every
+/// dimension. Only the innermost lane_data may be greater than one.
+/// That entry gives the chunk size: the number of elements per lane.
+/// `contiguity` gives the length of each run of adjacent memory elements.
+/// The chunk size must be a power of two for both layouts.
+/// Each chunk size must divide `contiguity` without leaving a remainder.
+/// The limit on chunk size comes from getMaxLaneAccessSizeBytes().
+/// Returns nullopt if neither layout meets all of these requirements.
 ///
+/// Lowering reads each lane's whole chunk from its first element's address.
+/// Every element in that chunk must therefore belong to one run.
 std::optional<xegpu::DistributeLayoutAttr>
 xegpu::completeScatterLoadLaneLayoutFromInstData(
     xegpu::DistributeLayoutAttr specifiedLayout,
     xegpu::DistributeLayoutAttr consumerLayout, Type elemTy,
     const xegpu::uArch::LoadGatherInstruction *uArchInstruction,
-    const int subgroupSize) {
+    const int subgroupSize, int contiguity) {
   if (!specifiedLayout)
     return specifiedLayout;
   SmallVector<int64_t> specifiedInstData =
@@ -2394,27 +2405,41 @@ xegpu::completeScatterLoadLaneLayoutFromInstData(
     auto consumerLaneLayout = consumerLayout.getEffectiveLaneLayoutAsInt();
     auto consumerLaneData = consumerLayout.getEffectiveLaneDataAsInt();
     if (!consumerLaneLayout.empty() && !consumerLaneData.empty() &&
-        isValidLaneLayout(specifiedInstData, consumerLaneLayout,
-                          consumerLaneData))
+        coversInstDataExactly(specifiedInstData, consumerLaneLayout,
+                              consumerLaneData) &&
+        llvm::all_of(ArrayRef(consumerLaneData).drop_back(),
+                     [](int64_t data) { return data == 1; }) &&
+        getScatterChunkSize(consumerLaneData.back(), contiguity,
+                            maxChunkSize) == consumerLaneData.back())
       return buildInstDataLayoutWithLane(context, specifiedInstData,
                                          consumerLaneLayout, consumerLaneData);
   }
   auto [defLaneLayout, defLaneData] = computeScatterIOLaneLayoutAndData(
-      specifiedInstData, subgroupSize, maxChunkSize);
-  if (!isValidLaneLayout(specifiedInstData, defLaneLayout, defLaneData))
+      specifiedInstData, subgroupSize, maxChunkSize, contiguity);
+  if (!coversInstDataExactly(specifiedInstData, defLaneLayout, defLaneData))
     return std::nullopt;
   return buildInstDataLayoutWithLane(context, specifiedInstData, defLaneLayout,
                                      defLaneData);
 }
 
-/// Like completeScatterLoadLaneLayoutFromInstData, but for scatter stores. A
-/// store is a data sink, so lane info is derived purely from inst_data (bounded
-/// by the uArch's per-lane store width); there is no consumer layout to reuse.
+/// Completes missing lane_layout and lane_data for scatter stores and
+/// store_matrix. Uses inst_data as the instruction shape, without reusing
+/// another operation's layout.
+/// `contiguity` gives the length of each run of adjacent memory elements.
+/// The chunk size is the number of elements held by one lane.
+/// Each chunk size must divide `contiguity` without leaving a remainder.
+/// The chunk size must also be a power of two.
+/// The store instruction's getMaxLaneAccessSizeBytes() supplies the limit on
+/// chunk size.
+/// Returns nullopt if the computed layout does not cover inst_data exactly.
+///
+/// Leaves null layouts and layouts without inst_data unchanged.
+/// Also leaves layouts with both lane_layout and lane_data unchanged.
 std::optional<xegpu::DistributeLayoutAttr>
 xegpu::completeScatterStoreLaneLayoutFromInstData(
     xegpu::DistributeLayoutAttr specifiedLayout, Type elemTy,
     const xegpu::uArch::StoreScatterInstruction *uArchInstruction,
-    const int subgroupSize) {
+    const int subgroupSize, int contiguity) {
   if (!specifiedLayout)
     return specifiedLayout;
   SmallVector<int64_t> specifiedInstData =
@@ -2429,8 +2454,8 @@ xegpu::completeScatterStoreLaneLayoutFromInstData(
   auto *context = specifiedLayout.getContext();
   int maxChunkSize = uArchInstruction->getMaxLaneAccessSizeBytes();
   auto [defLaneLayout, defLaneData] = computeScatterIOLaneLayoutAndData(
-      specifiedInstData, subgroupSize, maxChunkSize);
-  if (!isValidLaneLayout(specifiedInstData, defLaneLayout, defLaneData))
+      specifiedInstData, subgroupSize, maxChunkSize, contiguity);
+  if (!coversInstDataExactly(specifiedInstData, defLaneLayout, defLaneData))
     return std::nullopt;
   return buildInstDataLayoutWithLane(context, specifiedInstData, defLaneLayout,
                                      defLaneData);

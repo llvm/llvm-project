@@ -1188,9 +1188,9 @@ void LayoutPropagation::visitLoadGatherOp(xegpu::LoadGatherOp load,
         return;
       auto completed = xegpu::completeScatterLoadLaneLayoutFromInstData(
           anchorLayoutAttr, consumerLayoutAttr, resVecTy.getElementType(),
-          uArchInstruction, uArch->getSubgroupSize());
+          uArchInstruction, uArch->getSubgroupSize(), contigChunkSize);
       if (!completed) {
-        markWarning(
+        markFailure(
             load,
             "Failed to identify lane layouts for the specified inst_data.");
         return;
@@ -1523,7 +1523,7 @@ LayoutPropagation::getSharedLaneData(Value value,
         if (uArchInstruction)
           completed = xegpu::completeScatterStoreLaneLayoutFromInstData(
               layout, getElementTypeOrSelf(current.getType()), uArchInstruction,
-              uArch->getSubgroupSize());
+              uArch->getSubgroupSize(), *storeLimit);
         int64_t laneData = completed ? innerLaneData(*completed) : 0;
         if (laneData)
           addFixed(laneData);
@@ -1569,7 +1569,7 @@ void LayoutPropagation::visitStoreScatterOp(xegpu::StoreScatterOp storeScatter,
         return;
       auto completed = xegpu::completeScatterStoreLaneLayoutFromInstData(
           anchorLayoutAttr, srcVecTy.getElementType(), uArchInstruction,
-          uArch->getSubgroupSize());
+          uArch->getSubgroupSize(), contigChunkSize);
       if (!completed) {
         markFailure(
             storeScatter,
@@ -1673,7 +1673,7 @@ void LayoutPropagation::visitStoreMatrixOp(xegpu::StoreMatrixOp storeMatrix,
         return;
       auto completed = xegpu::completeScatterStoreLaneLayoutFromInstData(
           anchorLayoutAttr, srcVecTy.getElementType(), uArchInstruction,
-          uArch->getSubgroupSize());
+          uArch->getSubgroupSize(), getMatrixContiguity(storeMatrix));
       if (!completed) {
         markFailure(
             storeMatrix,

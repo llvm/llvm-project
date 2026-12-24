@@ -416,28 +416,34 @@ DistributeLayoutAttr setupStoreMatrixAnchorLayout(LayoutKind layoutKind,
                                                   int numSg,
                                                   const uArch::uArch *uArch);
 
-/// If the consumer layout has only inst_data (no lane_layout/lane_data),
-/// completes it by running the corresponding scatter-style Lane-kind setup
-/// rule with inst_data as the destination shape. The resulting lane info is
-/// merged with the consumer's inst_data so downstream setup* paths see a
-/// fully-populated layout.
-/// Returns the layout unchanged when it is null, has no inst_data, or already
-/// carries lane info; returns nullopt when the derived lane factorization does
-/// not divide the user's inst_data (an invalid inst_data).
+/// Completes missing lane_layout and lane_data from inst_data, the instruction
+/// shape. Tries the consumer's layout before computing a default scatter
+/// layout.
+/// Each dimension must satisfy lane_layout * lane_data == inst_data exactly.
+/// Only the innermost lane_data may be greater than one.
+/// That entry gives the chunk size: the number of elements per lane.
+/// `contiguity` gives the length of each run of adjacent memory elements.
+/// The chunk size must be a power of two for both layouts.
+/// Each chunk size must divide `contiguity` without leaving a remainder.
+/// It must also stay within the instruction's limit on chunk size.
+/// Returns nullopt if neither layout meets all of these requirements.
+/// Leaves null layouts and layouts without inst_data unchanged.
+/// Also leaves layouts with both lane_layout and lane_data unchanged.
 std::optional<DistributeLayoutAttr> completeScatterLoadLaneLayoutFromInstData(
     DistributeLayoutAttr userSpecifiedLayout,
     DistributeLayoutAttr consumerLayout, Type elemTy,
     const xegpu::uArch::LoadGatherInstruction *uArchInstruction,
-    const int subgroupSize);
+    const int subgroupSize, int contiguity);
 
-/// Like completeScatterLoadLaneLayoutFromInstData, but for scatter stores
-/// (store_scatter / store_matrix). A store is a data sink: lane info is derived
-/// purely from inst_data using the uArch's StoreScatter per-lane store width,
-/// with no consumer layout to reuse.
+/// Completes scatter store and store_matrix layouts under the same rules as
+/// loads. Computes the layout from inst_data, without reusing another
+/// operation's layout. Uses `contiguity` and the store instruction's limit on
+/// chunk size.
+/// Returns nullopt if the computed layout does not cover inst_data exactly.
 std::optional<DistributeLayoutAttr> completeScatterStoreLaneLayoutFromInstData(
     DistributeLayoutAttr specifiedLayout, Type elemTy,
     const xegpu::uArch::StoreScatterInstruction *uArchInstruction,
-    const int subgroupSize);
+    const int subgroupSize, int contiguity);
 
 /// Completes a user-provided 2D-block store_nd / prefetch_nd anchor that has
 /// only inst_data. These ops are data sinks, so lane info is derived purely
