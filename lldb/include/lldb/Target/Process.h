@@ -2353,14 +2353,20 @@ protected:
   UpdateBreakpointSites(const BreakpointSiteToActionMap &site_to_action);
 
 public:
-  using InferiorInterruptGuard = std::shared_ptr<void>;
+  /// Delay breakpoint updates while an instance of this class is alive.
+  class BreakpointUpdateBatch {
+  public:
+    /// Does nothing if \p process_sp is empty.
+    explicit BreakpointUpdateBatch(lldb::ProcessSP process_sp);
+    ~BreakpointUpdateBatch();
 
-  /// Interrupt the inferior and return a guard that lets it resume when the
-  /// last reference is released. Use it to send multiple requests during one
-  /// interruption. Release the last reference on the thread that acquired the
-  /// guard.
-  /// Returns an empty guard if interruption is unnecessary or unsupported.
-  virtual InferiorInterruptGuard InterruptInferior() { return {}; }
+    BreakpointUpdateBatch(const BreakpointUpdateBatch &) = delete;
+    const BreakpointUpdateBatch &
+    operator=(const BreakpointUpdateBatch &) = delete;
+
+  private:
+    lldb::ProcessSP m_process_sp;
+  };
 
   /// Performs `action` on `site`. If `forbid_delay` is true, the action is
   /// performed immediately, otherwise the method will delay the breakpoint if
@@ -3751,6 +3757,7 @@ protected:
 
   DelayedBreakpointCache m_delayed_breakpoints;
   std::recursive_mutex m_delayed_breakpoints_mutex;
+  uint32_t m_breakpoint_batch_count = 0;
 
   llvm::Error FlushDelayedBreakpoints();
 
