@@ -3604,8 +3604,11 @@ bool RISCVInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (int Idx = RISCVII::getFRMOpNum(Desc);
-      Idx >= 0 && MI.getOperand(Idx).getImm() == RISCVFPRndMode::DYN &&
+  int FRMIdx = RISCV::getNamedOperandIdx(MI.getOpcode(), RISCV::OpName::frm);
+  // Vector pseudos have FRM index indicated by TSFlags.
+  if (FRMIdx < 0)
+    FRMIdx = RISCVII::getFRMOpNum(Desc);
+  if (FRMIdx >= 0 && MI.getOperand(FRMIdx).getImm() == RISCVFPRndMode::DYN &&
       !MI.readsRegister(RISCV::FRM, /*TRI=*/nullptr)) {
     ErrInfo = "dynamic rounding mode should read FRM";
     return false;
