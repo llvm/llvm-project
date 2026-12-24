@@ -50,8 +50,7 @@ void test() {
 }
 
 namespace GH44272 {
-a = 0 && (enum b)c;
-// expected-error@-1 {{a type specifier is required for all declarations}}
-// expected-error@-2 {{ISO C++ forbids forward references to 'enum' types}}
-// expected-error@-3 {{use of undeclared identifier 'c'}}
+bool a = 0 && (enum b)c;
+// expected-error@-1 {{ISO C++ forbids forward references to 'enum' types}}
+// expected-error@-2 {{use of undeclared identifier 'c'}}
 }
