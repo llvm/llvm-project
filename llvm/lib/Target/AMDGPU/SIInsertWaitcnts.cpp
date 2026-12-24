@@ -4224,10 +4224,11 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
       const MachineBasicBlock *B = Worklist.pop_back_val();
       if (!Visited.insert(B).second)
         continue;
-      if (ML->isLoopLatch(B) || ML->isLoopExiting(B)) {
+      if (HoistSimBudget == 0 || ML->isLoopLatch(B) || ML->isLoopExiting(B)) {
         It->second = false;
         break;
       }
+      --HoistSimBudget;
       for (const MachineBasicBlock *Succ : B->successors())
         if (ML->contains(Succ))
           Worklist.push_back(Succ);
