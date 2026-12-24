@@ -210,3 +210,171 @@ latch:
 exit:
   ret void
 }
+
+define i8 @pow2_stride_early_exit_ult(i8 %len) {
+; CHECK-LABEL: 'pow2_stride_early_exit_ult'
+; CHECK-NEXT:  Classifying expressions for: @pow2_stride_early_exit_ult
+; CHECK-NEXT:    %iv = phi i8 [ 0, %start ], [ %iv.inc4, %latch ]
+; CHECK-NEXT:    --> {0,+,4}<nuw><nsw><%loop> U: [0,41) S: [0,41) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,11) S: [0,11) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %iv.inc4 = add nuw i8 %iv, 4
+; CHECK-NEXT:    --> {4,+,4}<nuw><nsw><%loop> U: [4,45) S: [4,45) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j.inc = add nuw nsw i8 %j, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,12) S: [1,12) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,11) S: [0,11)
+; CHECK-NEXT:  Determining loop execution counts for: @pow2_stride_early_exit_ult
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: i8 10
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 10
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 10
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: i8 10
+;
+start:
+  br label %loop
+
+loop:
+  %iv = phi i8 [ 0, %start ], [ %iv.inc4, %latch ]
+  %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+  %cmp1 = icmp ult i8 %iv, %len
+  br i1 %cmp1, label %latch, label %exit
+
+latch:
+  %iv.inc4 = add nuw i8 %iv, 4
+  %j.inc = add nuw nsw i8 %j, 1
+  %cmp2 = icmp eq i8 %j, 10
+  br i1 %cmp2, label %exit, label %loop
+
+exit:
+  %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+  ret i8 %res
+}
+
+define i8 @pow2_stride_early_exit_slt(i8 %len) {
+; CHECK-LABEL: 'pow2_stride_early_exit_slt'
+; CHECK-NEXT:  Classifying expressions for: @pow2_stride_early_exit_slt
+; CHECK-NEXT:    %iv = phi i8 [ -128, %start ], [ %iv.inc4, %latch ]
+; CHECK-NEXT:    --> {-128,+,4}<nuw><nsw><%loop> U: [-128,-87) S: [-128,-87) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,11) S: [0,11) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %iv.inc4 = add nsw i8 %iv, 4
+; CHECK-NEXT:    --> {-124,+,4}<nuw><nsw><%loop> U: [-124,-83) S: [-124,-83) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j.inc = add nuw nsw i8 %j, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,12) S: [1,12) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,11) S: [0,11)
+; CHECK-NEXT:  Determining loop execution counts for: @pow2_stride_early_exit_slt
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: i8 10
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 10
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 10
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: i8 10
+;
+start:
+  br label %loop
+
+loop:
+  %iv = phi i8 [ -128, %start ], [ %iv.inc4, %latch ]
+  %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+  %cmp1 = icmp slt i8 %iv, %len
+  br i1 %cmp1, label %latch, label %exit
+
+latch:
+  %iv.inc4 = add nsw i8 %iv, 4
+  %j.inc = add nuw nsw i8 %j, 1
+  %cmp2 = icmp eq i8 %j, 10
+  br i1 %cmp2, label %exit, label %loop
+
+exit:
+  %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+  ret i8 %res
+}
+
+define i8 @pow2_stride_early_exit_sgt(i8 %lim) {
+; CHECK-LABEL: 'pow2_stride_early_exit_sgt'
+; CHECK-NEXT:  Classifying expressions for: @pow2_stride_early_exit_sgt
+; CHECK-NEXT:    %iv = phi i8 [ 127, %start ], [ %iv.dec4, %latch ]
+; CHECK-NEXT:    --> {127,+,-4}<nsw><%loop> U: [87,-128) S: [87,-128) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,11) S: [0,11) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %iv.dec4 = add nsw i8 %iv, -4
+; CHECK-NEXT:    --> {123,+,-4}<nsw><%loop> U: [83,124) S: [83,124) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j.inc = add nuw nsw i8 %j, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,12) S: [1,12) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,11) S: [0,11)
+; CHECK-NEXT:  Determining loop execution counts for: @pow2_stride_early_exit_sgt
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: i8 10
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 10
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 10
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: i8 10
+;
+start:
+  br label %loop
+
+loop:
+  %iv = phi i8 [ 127, %start ], [ %iv.dec4, %latch ]
+  %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+  %cmp1 = icmp sgt i8 %iv, %lim
+  br i1 %cmp1, label %latch, label %exit
+
+latch:
+  %iv.dec4 = add nsw i8 %iv, -4
+  %j.inc = add nuw nsw i8 %j, 1
+  %cmp2 = icmp eq i8 %j, 10
+  br i1 %cmp2, label %exit, label %loop
+
+exit:
+  %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+  ret i8 %res
+}
+
+define i8 @early_exit_before_cmp_ult(i8 %len) {
+; CHECK-LABEL: 'early_exit_before_cmp_ult'
+; CHECK-NEXT:  Classifying expressions for: @early_exit_before_cmp_ult
+; CHECK-NEXT:    %iv = phi i8 [ 1, %start ], [ %iv.inc3, %latch ]
+; CHECK-NEXT:    --> {1,+,3}<nuw><%loop> U: [1,0) S: [1,0) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,86) S: [0,86) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %iv.inc3 = add nuw i8 %iv, 3
+; CHECK-NEXT:    --> {4,+,3}<nw><%loop> U: full-set S: full-set Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %j.inc = add nuw nsw i8 %j, 1
+; CHECK-NEXT:    --> {1,+,1}<nuw><nsw><%loop> U: [1,87) S: [1,87) Exits: <<Unknown>> LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+; CHECK-NEXT:    --> {0,+,1}<nuw><nsw><%loop> U: [0,86) S: [0,86)
+; CHECK-NEXT:  Determining loop execution counts for: @early_exit_before_cmp_ult
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: i8 85
+; CHECK-NEXT:    exit count for latch: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i8 85
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i8 85
+; CHECK-NEXT:    symbolic max exit count for loop: i8 85
+; CHECK-NEXT:    symbolic max exit count for latch: ***COULDNOTCOMPUTE***
+;
+start:
+  br label %loop
+
+loop:
+  %iv = phi i8 [ 1, %start ], [ %iv.inc3, %latch ]
+  %j = phi i8 [ 0, %start ], [ %j.inc, %latch ]
+  %cmp1 = icmp eq i8 %j, 85
+  br i1 %cmp1, label %exit, label %latch
+
+latch:
+  %cmp2 = icmp ult i8 %iv, %len
+  %iv.inc3 = add nuw i8 %iv, 3
+  %j.inc = add nuw nsw i8 %j, 1
+  br i1 %cmp2, label %loop, label %exit
+
+exit:
+  %res = phi i8 [ %j, %loop ], [ %j, %latch ]
+  ret i8 %res
+}
