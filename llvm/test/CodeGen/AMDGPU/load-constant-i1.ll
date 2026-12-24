@@ -4418,12 +4418,12 @@ define amdgpu_kernel void @constant_sextload_v2i1_to_v2i64(ptr addrspace(1) %out
 ; GFX1250-TRUE16-NEXT:    global_load_u8 v1, v4, s[2:3] nv
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v1.l
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 1, v1
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1250-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
-; GFX1250-TRUE16-NEXT:    v_dual_lshrrev_b32 v2, 1, v1 :: v_dual_ashrrev_i32 v1, 31, v0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 1
-; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GFX1250-TRUE16-NEXT:    v_bfe_i32 v2, v1, 0, 1
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-TRUE16-NEXT:    v_dual_ashrrev_i32 v1, 31, v0 :: v_dual_ashrrev_i32 v3, 31, v2
 ; GFX1250-TRUE16-NEXT:    global_store_b128 v4, v[0:3], s[0:1]
 ; GFX1250-TRUE16-NEXT:    s_endpgm
 ;
@@ -4438,13 +4438,11 @@ define amdgpu_kernel void @constant_sextload_v2i1_to_v2i64(ptr addrspace(1) %out
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-FAKE16-NEXT:    global_load_u8 v0, v4, s[2:3] nv
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    v_lshrrev_b32_e32 v2, 1, v0
+; GFX1250-FAKE16-NEXT:    v_lshrrev_b32_e32 v1, 1, v0
 ; GFX1250-FAKE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX1250-FAKE16-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
-; GFX1250-FAKE16-NEXT:    v_bfe_i32 v2, v2, 0, 1
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-FAKE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-FAKE16-NEXT:    v_bfe_i32 v2, v1, 0, 1
+; GFX1250-FAKE16-NEXT:    v_dual_ashrrev_i32 v1, 31, v0 :: v_dual_ashrrev_i32 v3, 31, v2
 ; GFX1250-FAKE16-NEXT:    global_store_b128 v4, v[0:3], s[0:1]
 ; GFX1250-FAKE16-NEXT:    s_endpgm
   %load = load <2 x i1>, ptr addrspace(4) %in
@@ -4710,23 +4708,24 @@ define amdgpu_kernel void @constant_sextload_v3i1_to_v3i64(ptr addrspace(1) %out
 ; GFX1250-TRUE16-NEXT:    v_nop
 ; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v5, 0
+; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    global_load_u8 v1, v5, s[2:3] nv
+; GFX1250-TRUE16-NEXT:    global_load_u8 v1, v6, s[2:3] nv
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-TRUE16-NEXT:    v_lshrrev_b32_e32 v2, 2, v1
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v1.l
-; GFX1250-TRUE16-NEXT:    v_dual_lshrrev_b32 v2, 2, v1 :: v_dual_lshrrev_b32 v4, 1, v1
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX1250-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 1, v1
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-TRUE16-NEXT:    v_bfe_i32 v4, v2, 0, 1
 ; GFX1250-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
-; GFX1250-TRUE16-NEXT:    v_bfe_i32 v6, v2, 0, 1
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-TRUE16-NEXT:    v_bfe_i32 v2, v4, 0, 1
-; GFX1250-TRUE16-NEXT:    v_dual_ashrrev_i32 v1, 31, v0 :: v_dual_ashrrev_i32 v7, 31, v6
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1250-TRUE16-NEXT:    v_bfe_i32 v2, v1, 0, 1
+; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GFX1250-TRUE16-NEXT:    v_dual_ashrrev_i32 v1, 31, v0 :: v_dual_ashrrev_i32 v3, 31, v2
 ; GFX1250-TRUE16-NEXT:    s_clause 0x1
-; GFX1250-TRUE16-NEXT:    global_store_b64 v5, v[6:7], s[0:1] offset:16
-; GFX1250-TRUE16-NEXT:    global_store_b128 v5, v[0:3], s[0:1]
+; GFX1250-TRUE16-NEXT:    global_store_b64 v6, v[4:5], s[0:1] offset:16
+; GFX1250-TRUE16-NEXT:    global_store_b128 v6, v[0:3], s[0:1]
 ; GFX1250-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX1250-FAKE16-LABEL: constant_sextload_v3i1_to_v3i64:
@@ -4736,21 +4735,21 @@ define amdgpu_kernel void @constant_sextload_v3i1_to_v3i64(ptr addrspace(1) %out
 ; GFX1250-FAKE16-NEXT:    v_nop
 ; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v5, 0
+; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v6, 0
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    global_load_u8 v0, v5, s[2:3] nv
+; GFX1250-FAKE16-NEXT:    global_load_u8 v0, v6, s[2:3] nv
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    v_dual_lshrrev_b32 v2, 2, v0 :: v_dual_lshrrev_b32 v4, 1, v0
+; GFX1250-FAKE16-NEXT:    v_dual_lshrrev_b32 v1, 2, v0 :: v_dual_lshrrev_b32 v2, 1, v0
 ; GFX1250-FAKE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX1250-FAKE16-NEXT:    v_bfe_i32 v6, v2, 0, 1
-; GFX1250-FAKE16-NEXT:    v_bfe_i32 v2, v4, 0, 1
-; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-FAKE16-NEXT:    v_dual_ashrrev_i32 v1, 31, v0 :: v_dual_ashrrev_i32 v7, 31, v6
-; GFX1250-FAKE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GFX1250-FAKE16-NEXT:    v_bfe_i32 v4, v1, 0, 1
+; GFX1250-FAKE16-NEXT:    v_bfe_i32 v2, v2, 0, 1
+; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX1250-FAKE16-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GFX1250-FAKE16-NEXT:    v_dual_ashrrev_i32 v5, 31, v4 :: v_dual_ashrrev_i32 v3, 31, v2
 ; GFX1250-FAKE16-NEXT:    s_clause 0x1
-; GFX1250-FAKE16-NEXT:    global_store_b64 v5, v[6:7], s[0:1] offset:16
-; GFX1250-FAKE16-NEXT:    global_store_b128 v5, v[0:3], s[0:1]
+; GFX1250-FAKE16-NEXT:    global_store_b64 v6, v[4:5], s[0:1] offset:16
+; GFX1250-FAKE16-NEXT:    global_store_b128 v6, v[0:3], s[0:1]
 ; GFX1250-FAKE16-NEXT:    s_endpgm
   %load = load <3 x i1>, ptr addrspace(4) %in
   %ext = sext <3 x i1> %load to <3 x i64>
@@ -5054,27 +5053,27 @@ define amdgpu_kernel void @constant_sextload_v4i1_to_v4i64(ptr addrspace(1) %out
 ; GFX1250-TRUE16-NEXT:    v_nop
 ; GFX1250-TRUE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-TRUE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v9, 0
+; GFX1250-TRUE16-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX1250-TRUE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-TRUE16-NEXT:    global_load_u8 v1, v9, s[2:3] nv
+; GFX1250-TRUE16-NEXT:    global_load_u8 v1, v8, s[2:3] nv
 ; GFX1250-TRUE16-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-TRUE16-NEXT:    v_dual_lshrrev_b32 v2, 3, v1 :: v_dual_lshrrev_b32 v3, 2, v1
 ; GFX1250-TRUE16-NEXT:    v_mov_b16_e32 v0.l, v1.l
-; GFX1250-TRUE16-NEXT:    v_dual_lshrrev_b32 v2, 3, v1 :: v_dual_lshrrev_b32 v4, 2, v1
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX1250-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
-; GFX1250-TRUE16-NEXT:    v_lshrrev_b32_e32 v8, 1, v1
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_4)
 ; GFX1250-TRUE16-NEXT:    v_bfe_i32 v6, v2, 0, 1
+; GFX1250-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 1, v1
+; GFX1250-TRUE16-NEXT:    v_bfe_i32 v4, v3, 0, 1
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX1250-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 1
-; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
-; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX1250-TRUE16-NEXT:    v_bfe_i32 v2, v8, 0, 1
-; GFX1250-TRUE16-NEXT:    v_dual_ashrrev_i32 v7, 31, v6 :: v_dual_ashrrev_i32 v5, 31, v4
+; GFX1250-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v7, 31, v6
+; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
+; GFX1250-TRUE16-NEXT:    v_bfe_i32 v2, v1, 0, 1
+; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1250-TRUE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
+; GFX1250-TRUE16-NEXT:    v_dual_ashrrev_i32 v1, 31, v0 :: v_dual_ashrrev_i32 v3, 31, v2
 ; GFX1250-TRUE16-NEXT:    s_clause 0x1
-; GFX1250-TRUE16-NEXT:    global_store_b128 v9, v[4:7], s[0:1] offset:16
-; GFX1250-TRUE16-NEXT:    global_store_b128 v9, v[0:3], s[0:1]
+; GFX1250-TRUE16-NEXT:    global_store_b128 v8, v[4:7], s[0:1] offset:16
+; GFX1250-TRUE16-NEXT:    global_store_b128 v8, v[0:3], s[0:1]
 ; GFX1250-TRUE16-NEXT:    s_endpgm
 ;
 ; GFX1250-FAKE16-LABEL: constant_sextload_v4i1_to_v4i64:
@@ -5084,25 +5083,25 @@ define amdgpu_kernel void @constant_sextload_v4i1_to_v4i64(ptr addrspace(1) %out
 ; GFX1250-FAKE16-NEXT:    v_nop
 ; GFX1250-FAKE16-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-FAKE16-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v9, 0
+; GFX1250-FAKE16-NEXT:    v_mov_b32_e32 v8, 0
 ; GFX1250-FAKE16-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-FAKE16-NEXT:    global_load_u8 v0, v9, s[2:3] nv
+; GFX1250-FAKE16-NEXT:    global_load_u8 v0, v8, s[2:3] nv
 ; GFX1250-FAKE16-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-FAKE16-NEXT:    v_dual_lshrrev_b32 v2, 3, v0 :: v_dual_lshrrev_b32 v4, 2, v0
-; GFX1250-FAKE16-NEXT:    v_lshrrev_b32_e32 v8, 1, v0
+; GFX1250-FAKE16-NEXT:    v_dual_lshrrev_b32 v1, 3, v0 :: v_dual_lshrrev_b32 v2, 2, v0
+; GFX1250-FAKE16-NEXT:    v_lshrrev_b32_e32 v3, 1, v0
 ; GFX1250-FAKE16-NEXT:    v_bfe_i32 v0, v0, 0, 1
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX1250-FAKE16-NEXT:    v_bfe_i32 v6, v2, 0, 1
-; GFX1250-FAKE16-NEXT:    v_bfe_i32 v4, v4, 0, 1
+; GFX1250-FAKE16-NEXT:    v_bfe_i32 v6, v1, 0, 1
+; GFX1250-FAKE16-NEXT:    v_bfe_i32 v4, v2, 0, 1
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_3)
 ; GFX1250-FAKE16-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
-; GFX1250-FAKE16-NEXT:    v_bfe_i32 v2, v8, 0, 1
+; GFX1250-FAKE16-NEXT:    v_bfe_i32 v2, v3, 0, 1
 ; GFX1250-FAKE16-NEXT:    v_dual_ashrrev_i32 v7, 31, v6 :: v_dual_ashrrev_i32 v5, 31, v4
 ; GFX1250-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX1250-FAKE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v2
 ; GFX1250-FAKE16-NEXT:    s_clause 0x1
-; GFX1250-FAKE16-NEXT:    global_store_b128 v9, v[4:7], s[0:1] offset:16
-; GFX1250-FAKE16-NEXT:    global_store_b128 v9, v[0:3], s[0:1]
+; GFX1250-FAKE16-NEXT:    global_store_b128 v8, v[4:7], s[0:1] offset:16
+; GFX1250-FAKE16-NEXT:    global_store_b128 v8, v[0:3], s[0:1]
 ; GFX1250-FAKE16-NEXT:    s_endpgm
   %load = load <4 x i1>, ptr addrspace(4) %in
   %ext = sext <4 x i1> %load to <4 x i64>

@@ -20488,9 +20488,6 @@ void SITargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
 
     return;
   }
-
-  if (TII->isImage(MI))
-    TII->enforceOperandRCAlignment(MI, AMDGPU::OpName::vaddr);
 }
 
 static SDValue buildSMovImm32(SelectionDAG &DAG, const SDLoc &DL,

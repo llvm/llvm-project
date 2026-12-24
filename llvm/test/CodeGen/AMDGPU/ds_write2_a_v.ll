@@ -975,7 +975,7 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-LABEL: ds_write2_b64_av_av_no_vgprs:
 ; GCN:       ; %bb.0:
 ; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GCN-NEXT:    v_accvgpr_write_b32 a1, v40 ; Reload Reuse
+; GCN-NEXT:    v_accvgpr_write_b32 a5, v40 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_write_b32 a6, v41 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_write_b32 a7, v42 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_write_b32 a8, v43 ; Reload Reuse
@@ -993,11 +993,15 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    v_accvgpr_write_b32 a20, v63 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_write_b32 a0, v0
 ; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; def a[2:3]
+; GCN-NEXT:    ; def v[0:1]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    v_accvgpr_write_b32 a2, v1
+; GCN-NEXT:    v_accvgpr_write_b32 a1, v0
 ; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; def a[4:5]
+; GCN-NEXT:    ; def v[0:1]
 ; GCN-NEXT:    ;;#ASMEND
+; GCN-NEXT:    v_accvgpr_write_b32 a4, v1
+; GCN-NEXT:    v_accvgpr_write_b32 a3, v0
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ; def v[0:31]
 ; GCN-NEXT:    ;;#ASMEND
@@ -1025,10 +1029,10 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    buffer_store_dword v20, off, s[0:3], s32 offset:80 ; 4-byte Folded Spill
 ; GCN-NEXT:    v_accvgpr_write_b32 a21, v31 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v0, a0
-; GCN-NEXT:    v_accvgpr_read_b32 v2, a2
-; GCN-NEXT:    v_accvgpr_read_b32 v3, a3
-; GCN-NEXT:    v_accvgpr_read_b32 v4, a4
-; GCN-NEXT:    v_accvgpr_read_b32 v5, a5
+; GCN-NEXT:    v_accvgpr_read_b32 v3, a2
+; GCN-NEXT:    v_accvgpr_read_b32 v2, a1
+; GCN-NEXT:    v_accvgpr_read_b32 v5, a4
+; GCN-NEXT:    v_accvgpr_read_b32 v4, a3
 ; GCN-NEXT:    ds_write2_b64 v0, v[2:3], v[4:5] offset0:10 offset1:24
 ; GCN-NEXT:    v_accvgpr_write_b32 a31, v21 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_write_b32 a30, v22 ; Reload Reuse
@@ -1091,7 +1095,7 @@ define void @ds_write2_b64_av_av_no_vgprs(ptr addrspace(3) %lds) #0 {
 ; GCN-NEXT:    v_accvgpr_read_b32 v43, a8 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v42, a7 ; Reload Reuse
 ; GCN-NEXT:    v_accvgpr_read_b32 v41, a6 ; Reload Reuse
-; GCN-NEXT:    v_accvgpr_read_b32 v40, a1 ; Reload Reuse
+; GCN-NEXT:    v_accvgpr_read_b32 v40, a5 ; Reload Reuse
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    s_setpc_b64 s[30:31]
   %gep.0 = getelementptr inbounds [512 x i64], ptr addrspace(3) %lds, i32 0, i32 10

@@ -6650,6 +6650,8 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
       if (Reg.isPhysical())
         return !(RI.getHWRegIndex(Reg) & 1);
       const TargetRegisterClass &RC = *MRI.getRegClass(Reg);
+      if (!Op->getSubReg() && RI.getRegSizeInBits(RC) == 32)
+        return AMDGPU::VGPR_32_Align2RegClass.hasSubClassEq(&RC);
       return RI.getRegSizeInBits(RC) > 32 && RI.isProperlyAlignedRC(RC) &&
              !(RI.getChannelFromSubReg(Op->getSubReg()) & 1);
     };
@@ -12468,40 +12470,6 @@ bool SIInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
   }
 
   return false;
-}
-
-void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
-                                            AMDGPU::OpName OpName) const {
-  if (!ST.needsAlignedVGPRs())
-    return;
-
-  int OpNo = AMDGPU::getNamedOperandIdx(MI.getOpcode(), OpName);
-  if (OpNo < 0)
-    return;
-  MachineOperand &Op = MI.getOperand(OpNo);
-  if (getOpSize(MI, OpNo) > 4)
-    return;
-
-  // Add implicit aligned super-reg to force alignment on the data operand.
-  const DebugLoc &DL = MI.getDebugLoc();
-  MachineBasicBlock *BB = MI.getParent();
-  MachineRegisterInfo &MRI = BB->getParent()->getRegInfo();
-  Register DataReg = Op.getReg();
-  bool IsAGPR = RI.isAGPR(MRI, DataReg);
-  Register Undef = MRI.createVirtualRegister(
-      IsAGPR ? &AMDGPU::AGPR_32RegClass : &AMDGPU::VGPR_32RegClass);
-  BuildMI(*BB, MI, DL, get(AMDGPU::IMPLICIT_DEF), Undef);
-  Register NewVR =
-      MRI.createVirtualRegister(IsAGPR ? &AMDGPU::AReg_64_Align2RegClass
-                                       : &AMDGPU::VReg_64_Align2RegClass);
-  BuildMI(*BB, MI, DL, get(AMDGPU::REG_SEQUENCE), NewVR)
-      .addReg(DataReg, {}, Op.getSubReg())
-      .addImm(AMDGPU::sub0)
-      .addReg(Undef)
-      .addImm(AMDGPU::sub1);
-  Op.setReg(NewVR);
-  Op.setSubReg(AMDGPU::sub0);
-  MI.addOperand(MachineOperand::CreateReg(NewVR, false, true));
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {

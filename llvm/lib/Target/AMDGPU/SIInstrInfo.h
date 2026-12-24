@@ -1965,12 +1965,6 @@ public:
       MachineRegisterInfo &MRI, MachineDominatorTree *MDT,
       DenseMap<MachineInstr *, V2PhysSCopyInfo> &WaterFalls,
       DenseMap<MachineInstr *, bool> &V2SPhyCopiesToErase) const;
-
-  // FIXME: This should be removed
-  // Enforce operand's \p OpName even alignment if required by target.
-  // This is used if an operand is a 32 bit register but needs to be aligned
-  // regardless.
-  void enforceOperandRCAlignment(MachineInstr &MI, AMDGPU::OpName OpName) const;
 };
 
 /// \brief Returns true if a reg:subreg pair P has a TRC class

@@ -2,7 +2,7 @@
 # RUN: FileCheck -check-prefix=ERR %s < %t.err
 
 # To allocate the vreg_512_align2, the allocation will attempt to
-# inflate the register class to av_512_align2. This will ultimately
+# inflate the register class to av_512. This will ultimately
 # not work, and the allocation will fail. There is an unproductive
 # live range split, and we end up with a snippet copy of an
 # unspillable register. Recursive assignment of interfering ranges
@@ -25,33 +25,53 @@
 ...
 
 # CHECK-LABEL: name: inflated_reg_class_copy_use_after_free
-# CHECK: S_NOP 0, implicit-def [[ORIG_REG:%[0-9]+]].sub0_sub1_sub2_sub3
-# CHECK-NEXT: SI_SPILL_AV512_SAVE [[ORIG_REG]], %stack.0, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.0, align 4, addrspace 5)
-# CHECK-NEXT: [[RESTORE0:%[0-9]+]]:vreg_512_align2 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
-# CHECK-NEXT: early-clobber $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = V_MFMA_F32_16X16X1F32_vgprcd_e64 undef %3:vgpr_32, undef %3:vgpr_32, [[RESTORE0]], 0, 0, 0, implicit $mode, implicit $exec, implicit $mode, implicit $exec
-# CHECK-NEXT: undef [[SPLIT0:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY undef $vgpr2_vgpr3 {
-# CHECK-NEXT: internal [[SPLIT0]].sub0:av_512_align2 = lr-split COPY undef $vgpr0
+# CHECK: S_NOP 0, implicit-def [[R9:%[0-9]+]].sub0_sub1_sub2_sub3
+# CHECK-NEXT: SI_SPILL_AV512_SAVE [[R9]], %stack.0, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: [[R13:%[0-9]+]]:vreg_512_align2 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: early-clobber $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = V_MFMA_F32_16X16X1F32_vgprcd_e64 undef %3:vgpr_32, undef %3:vgpr_32, [[R13]], 0, 0, 0, implicit $mode, implicit $exec, implicit $mode, implicit $exec
+# CHECK-NEXT: undef [[R20:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY undef $vgpr2_vgpr3 {
+# CHECK-NEXT: internal [[R20]].sub0:av_512 = lr-split COPY undef $vgpr0
 # CHECK-NEXT: }
-# CHECK-NEXT: undef [[SPLIT2:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY [[SPLIT0]].sub2_sub3 {
-# CHECK-NEXT: internal [[SPLIT2]].sub0:av_512_align2 = lr-split COPY [[SPLIT0]].sub0
+# CHECK-NEXT: undef [[R15:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R20]].sub2_sub3 {
+# CHECK-NEXT: internal [[R15]].sub0:av_512 = lr-split COPY [[R20]].sub0
 # CHECK-NEXT: }
-# CHECK-NEXT: [[RESTORE2:%[0-9]+]]:av_512_align2 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
-# CHECK-NEXT: [[MFMA_USE1:%[0-9]+]].sub0_sub1:vreg_512_align2 = lr-split COPY [[RESTORE2]].sub0_sub1
-# CHECK-NEXT: [[MFMA_USE1]].sub2:vreg_512_align2 = COPY [[SPLIT2]].sub3 
-# CHECK-NEXT: [[MFMA_USE1]].sub3:vreg_512_align2 = COPY [[SPLIT2]].sub2
-# CHECK-NEXT: [[MFMA_USE1]].sub4:vreg_512_align2 = COPY [[SPLIT2]].sub0
-# CHECK-NEXT: [[MFMA_USE1]].sub5:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub6:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub7:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub8:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub9:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub10:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub11:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub12:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub13:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub14:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]].sub15:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[MFMA_USE1]]:vreg_512_align2 = V_MFMA_F32_16X16X1F32_mac_vgprcd_e64 undef %3:vgpr_32, undef %3:vgpr_32, [[MFMA_USE1]], 0, 0, 0, implicit $mode, implicit $exec
+# CHECK-NEXT: undef [[R21:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R15]].sub2_sub3 {
+# CHECK-NEXT: internal [[R21]].sub0:av_512 = lr-split COPY [[R15]].sub0
+# CHECK-NEXT: }
+# CHECK-NEXT: SI_SPILL_AV512_SAVE [[R21]], %stack.1, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: [[R12:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R25:%[0-9]+]].sub0_sub1:av_512 = lr-split COPY [[R12]].sub0_sub1
+# CHECK-NEXT: [[R22:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R16:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R22]].sub2_sub3 {
+# CHECK-NEXT: internal [[R16]].sub0:av_512 = lr-split COPY [[R22]].sub0
+# CHECK-NEXT: }
+# CHECK-NEXT: undef [[R31:%[0-9]+]].sub0_sub1:av_512 = lr-split COPY [[R25]].sub0_sub1
+# CHECK-NEXT: undef [[R32:%[0-9]+]].sub0_sub1:av_512 = lr-split COPY [[R31]].sub0_sub1
+# CHECK-NEXT: [[R32]].sub2:av_512 = COPY [[R16]].sub3
+# CHECK-NEXT: SI_SPILL_AV512_SAVE [[R32]], %stack.0, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: [[R23:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R17:%[0-9]+]].sub0:av_512 = lr-split COPY [[R23]].sub0 {
+# CHECK-NEXT: internal [[R17]].sub2:av_512 = lr-split COPY [[R23]].sub2
+# CHECK-NEXT: }
+# CHECK-NEXT: [[R34:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R36:%[0-9]+]].sub0_sub1_sub2:av_512 = lr-split COPY [[R34]].sub0_sub1_sub2
+# CHECK-NEXT: [[R36]].sub3:av_512 = COPY [[R17]].sub2
+# CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3 = lr-split COPY [[R36]].sub0_sub1_sub2_sub3
+# CHECK-NEXT: [[R24:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R30:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_512_align2 = lr-split COPY undef $vgpr0_vgpr1_vgpr2_vgpr3
+# CHECK-NEXT: [[R30]].sub4:vreg_512_align2 = COPY [[R24]].sub0
+# CHECK-NEXT: [[R30]].sub5:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub6:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub7:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub8:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub9:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub10:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub11:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub12:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub13:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub14:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]].sub15:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R30]]:vreg_512_align2 = V_MFMA_F32_16X16X1F32_mac_vgprcd_e64 undef %3:vgpr_32, undef %3:vgpr_32, [[R30]], 0, 0, 0, implicit $mode, implicit $exec
 
 ---
 name:            inflated_reg_class_copy_use_after_free
@@ -97,51 +117,61 @@ body:             |
 # instruction does not read the full set of lanes after one attempted fix.
 
 # CHECK-LABEL: name: inflated_reg_class_copy_use_after_free_lane_subset
-# CHECK: S_NOP 0, implicit-def [[ORIG_REG:%[0-9]+]].sub0_sub1_sub2_sub3
-# CHECK-NEXT: SI_SPILL_AV512_SAVE [[ORIG_REG]], %stack.0, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.0, align 4, addrspace 5)
-# CHECK-NEXT: [[RESTORE_0:%[0-9]+]]:av_512_align2 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
-# CHECK-NEXT: S_NOP 0, implicit-def early-clobber $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, implicit [[RESTORE_0]].sub0_sub1_sub2_sub3, implicit [[RESTORE_0]].sub4_sub5_sub6_sub7
-# CHECK-NEXT: undef [[SPLIT0:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY undef $vgpr2_vgpr3 {
-# CHECK-NEXT: internal [[SPLIT0]].sub0:av_512_align2 = lr-split COPY undef $vgpr0
+# CHECK: S_NOP 0, implicit-def [[R11:%[0-9]+]].sub0_sub1_sub2_sub3
+# CHECK-NEXT: SI_SPILL_AV512_SAVE [[R11]], %stack.0, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: [[R17:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: S_NOP 0, implicit-def early-clobber $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, implicit [[R17]].sub0_sub1_sub2_sub3, implicit [[R17]].sub4_sub5_sub6_sub7
+# CHECK-NEXT: undef [[R19:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY undef $vgpr2_vgpr3 {
+# CHECK-NEXT: internal [[R19]].sub0:av_512 = lr-split COPY undef $vgpr0
 # CHECK-NEXT: }
-# CHECK-NEXT: undef [[SPLIT1:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY [[SPLIT0]].sub2_sub3 {
-# CHECK-NEXT: internal [[SPLIT1]].sub0:av_512_align2 = lr-split COPY [[SPLIT0]].sub0
+# CHECK-NEXT: undef [[R23:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R19]].sub2_sub3 {
+# CHECK-NEXT: internal [[R23]].sub0:av_512 = lr-split COPY [[R19]].sub0
 # CHECK-NEXT: }
-# CHECK-NEXT: undef [[SPLIT2:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY [[SPLIT1]].sub2_sub3 {
-# CHECK-NEXT: internal [[SPLIT2]].sub0:av_512_align2 = lr-split COPY [[SPLIT1]].sub0
+# CHECK-NEXT: undef [[R25:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R23]].sub2_sub3 {
+# CHECK-NEXT: internal [[R25]].sub0:av_512 = lr-split COPY [[R23]].sub0
 # CHECK-NEXT: }
-# CHECK-NEXT: SI_SPILL_AV512_SAVE [[SPLIT2]], %stack.1, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.1, align 4, addrspace 5)
-# CHECK-NEXT: [[RESTORE_1:%[0-9]+]]:av_512_align2 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
-# CHECK-NEXT: undef [[SPLIT3:%[0-9]+]].sub0_sub1:av_512_align2 = lr-split COPY [[RESTORE_1]].sub0_sub1
-# CHECK-NEXT: [[RESTORE_2:%[0-9]+]]:av_512_align2 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
-# CHECK-NEXT: undef [[SPLIT4:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY [[RESTORE_2]].sub2_sub3 {
-# CHECK-NEXT: internal [[SPLIT4]].sub0:av_512_align2 = lr-split COPY [[RESTORE_2]].sub0
+# CHECK-NEXT: SI_SPILL_AV512_SAVE [[R25]], %stack.1, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: [[R16:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R14:%[0-9]+]].sub0_sub1:av_512 = lr-split COPY [[R16]].sub0_sub1
+# CHECK-NEXT: [[R26:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R24:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R26]].sub2_sub3 {
+# CHECK-NEXT: internal [[R24]].sub0:av_512 = lr-split COPY [[R26]].sub0
 # CHECK-NEXT: }
-# CHECK-NEXT: undef [[SPLIT5:%[0-9]+]].sub2_sub3:av_512_align2 = lr-split COPY [[SPLIT4]].sub2_sub3 {
-# CHECK-NEXT: internal [[SPLIT5]].sub0:av_512_align2 = lr-split COPY [[SPLIT4]].sub0
+# CHECK-NEXT: undef [[R21:%[0-9]+]].sub2_sub3:av_512 = lr-split COPY [[R24]].sub2_sub3 {
+# CHECK-NEXT: internal [[R21]].sub0:av_512 = lr-split COPY [[R24]].sub0
 # CHECK-NEXT: }
-# CHECK-NEXT: [[SPLIT3]].sub2:av_512_align2 = COPY [[SPLIT5]].sub3
-# CHECK-NEXT: undef [[SPLIT6:%[0-9]+]].sub0_sub1_sub2:av_512_align2 = lr-split COPY [[SPLIT3]].sub0_sub1_sub2
-# CHECK-NEXT: undef [[SPLIT7:%[0-9]+]].sub0_sub1_sub2:av_512_align2 = lr-split COPY [[SPLIT6]].sub0_sub1_sub2
-# CHECK-NEXT: undef [[SPLIT8:%[0-9]+]].sub0:av_512_align2 = lr-split COPY [[SPLIT5]].sub0 {
-# CHECK-NEXT: internal [[SPLIT8]].sub2:av_512_align2 = lr-split COPY [[SPLIT5]].sub2
+# CHECK-NEXT: [[R14]].sub2:av_512 = COPY [[R21]].sub3
+# CHECK-NEXT: undef [[R15:%[0-9]+]].sub0_sub1_sub2:av_512 = lr-split COPY [[R14]].sub0_sub1_sub2
+# CHECK-NEXT: undef [[R28:%[0-9]+]].sub0:av_512 = lr-split COPY [[R21]].sub0 {
+# CHECK-NEXT: internal [[R28]].sub2:av_512 = lr-split COPY [[R21]].sub2
 # CHECK-NEXT: }
-# CHECK-NEXT: [[SPLIT7]].sub3:av_512_align2 = COPY [[SPLIT8]].sub2
-# CHECK-NEXT: undef [[SPLIT9:%[0-9]+]].sub0_sub1_sub2_sub3:av_512_align2 = lr-split COPY [[SPLIT7]].sub0_sub1_sub2_sub3
-# CHECK-NEXT: undef [[LAST_USE:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_512_align2 = lr-split COPY [[SPLIT9]].sub0_sub1_sub2_sub3
-# CHECK-NEXT: [[LAST_USE]].sub4:vreg_512_align2 = COPY [[SPLIT8]].sub0
-# CHECK-NEXT: [[LAST_USE]].sub5:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub6:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub7:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub8:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub9:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub10:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub11:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub12:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub13:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub14:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: [[LAST_USE]].sub15:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
-# CHECK-NEXT: S_NOP 0, implicit-def [[LAST_USE]], implicit [[LAST_USE]].sub0_sub1_sub2_sub3, implicit [[LAST_USE]].sub4_sub5_sub6_sub7, implicit [[LAST_USE]].sub8_sub9_sub10_sub11
+# CHECK-NEXT: dead undef [[R31:%[0-9]+]].sub0:av_512 = lr-split COPY [[R28]].sub0 {
+# CHECK-NEXT: internal [[R31]].sub2:av_512 = lr-split COPY [[R28]].sub2
+# CHECK-NEXT: }
+# CHECK-NEXT: undef [[R36:%[0-9]+]].sub0_sub1_sub2:av_512 = lr-split COPY [[R15]].sub0_sub1_sub2
+# CHECK-NEXT: [[R32:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R29:%[0-9]+]].sub0:av_512 = lr-split COPY [[R32]].sub0 {
+# CHECK-NEXT: internal [[R29]].sub2:av_512 = lr-split COPY [[R32]].sub2
+# CHECK-NEXT: }
+# CHECK-NEXT: undef [[R37:%[0-9]+]].sub0_sub1_sub2:av_512 = lr-split COPY [[R36]].sub0_sub1_sub2
+# CHECK-NEXT: [[R37]].sub3:av_512 = COPY [[R29]].sub2
+# CHECK-NEXT: SI_SPILL_AV512_SAVE [[R37]], %stack.0, $sgpr32, 0, implicit $exec :: (store (s512) into %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: [[R33:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.1, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.1, align 4, addrspace 5)
+# CHECK-NEXT: [[R39:%[0-9]+]]:av_512 = SI_SPILL_AV512_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s512) from %stack.0, align 4, addrspace 5)
+# CHECK-NEXT: undef [[R35:%[0-9]+]].sub0_sub1_sub2_sub3:vreg_512_align2 = lr-split COPY [[R39]].sub0_sub1_sub2_sub3
+# CHECK-NEXT: [[R35]].sub4:vreg_512_align2 = COPY [[R33]].sub0
+# CHECK-NEXT: [[R35]].sub5:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub6:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub7:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub8:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub9:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub10:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub11:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub12:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub13:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub14:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: [[R35]].sub15:vreg_512_align2 = V_MOV_B32_e32 0, implicit $exec
+# CHECK-NEXT: S_NOP 0, implicit-def [[R35]], implicit [[R35]].sub0_sub1_sub2_sub3, implicit [[R35]].sub4_sub5_sub6_sub7, implicit [[R35]].sub8_sub9_sub10_sub11
 
 ---
 name:            inflated_reg_class_copy_use_after_free_lane_subset
