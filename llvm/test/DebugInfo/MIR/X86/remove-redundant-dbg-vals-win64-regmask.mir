@@ -1,0 +1,98 @@
+# RUN: llc -mtriple=x86_64-pc-windows-msvc -mattr=+avx %s -o - -run-pass=removeredundantdebugvalues | FileCheck --implicit-check-not=DBG_VALUE %s
+# RUN: llc -mtriple=x86_64-pc-windows-msvc -mattr=+avx %s -o - -passes=remove-redundant-debug-values | FileCheck --implicit-check-not=DBG_VALUE %s
+
+## Regression test: Win64 csr_win64 preserves $xmm6 while clobbering the upper
+## half of $ymm6. A RegMask check must test active physical registers directly
+## rather than clobbering via shared MCRegUnits (which would wrongly drop $xmm6).
+
+# CHECK-DAG: ![[VAR_X:[0-9]+]] = !DILocalVariable(name: "x",
+# CHECK-DAG: ![[VAR_Y:[0-9]+]] = !DILocalVariable(name: "y",
+# CHECK-DAG: ![[VAR_Z:[0-9]+]] = !DILocalVariable(name: "z",
+
+# CHECK-LABEL: name: win64_regmask_subreg_vs_superreg
+# CHECK-LABEL: bb.0.entry:
+# CHECK:       DBG_VALUE $xmm6, $noreg, ![[VAR_X]], !DIExpression()
+# CHECK-NEXT:  DBG_VALUE $ymm6, $noreg, ![[VAR_Y]], !DIExpression()
+# CHECK-NEXT:  CALL64pcrel32 @bar, csr_win64
+# CHECK-NEXT:  DBG_VALUE $ymm6, $noreg, ![[VAR_Y]], !DIExpression()
+# CHECK-NEXT:  RET64
+
+# CHECK-LABEL: name: win64_clean_regmask_cache
+# CHECK-LABEL: bb.0.entry:
+# CHECK:       DBG_VALUE $xmm6, $noreg, ![[VAR_Z]], !DIExpression()
+# CHECK-NEXT:  CALL64pcrel32 @bar, csr_win64
+# CHECK-NEXT:  CALL64pcrel32 @bar, csr_win64
+# CHECK-NEXT:  RET64
+
+--- |
+  target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
+  target triple = "x86_64-pc-windows-msvc"
+
+  declare dso_local void @bar() local_unnamed_addr
+
+  define dso_local void @win64_regmask_subreg_vs_superreg() local_unnamed_addr !dbg !8 {
+  entry:
+    call void @bar(), !dbg !15
+    ret void, !dbg !15
+  }
+
+  define dso_local void @win64_clean_regmask_cache() local_unnamed_addr !dbg !16 {
+  entry:
+    call void @bar(), !dbg !18
+    call void @bar(), !dbg !18
+    ret void, !dbg !18
+  }
+
+  !llvm.dbg.cu = !{!0}
+  !llvm.module.flags = !{!3, !4, !5, !6}
+  !llvm.ident = !{!7}
+
+  !0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: "clang", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug, enums: !2)
+  !1 = !DIFile(filename: "win64.c", directory: "/")
+  !2 = !{}
+  !3 = !{i32 7, !"Dwarf Version", i32 4}
+  !4 = !{i32 2, !"Debug Info Version", i32 3}
+  !5 = !{i32 1, !"wchar_size", i32 2}
+  !6 = !{i32 7, !"uwtable", i32 2}
+  !7 = !{!"clang"}
+  !8 = distinct !DISubprogram(name: "win64_regmask_subreg_vs_superreg", scope: !1, file: !1, line: 1, type: !9, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !12)
+  !9 = !DISubroutineType(types: !10)
+  !10 = !{null, !11}
+  !11 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+  !12 = !{!13, !14}
+  !13 = !DILocalVariable(name: "x", scope: !8, file: !1, line: 1, type: !11)
+  !14 = !DILocalVariable(name: "y", scope: !8, file: !1, line: 1, type: !11)
+  !15 = !DILocation(line: 1, scope: !8)
+  !16 = distinct !DISubprogram(name: "win64_clean_regmask_cache", scope: !1, file: !1, line: 2, type: !9, scopeLine: 2, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !19)
+  !17 = !DILocalVariable(name: "z", scope: !16, file: !1, line: 2, type: !11)
+  !18 = !DILocation(line: 2, scope: !16)
+  !19 = !{!17}
+
+...
+---
+name:            win64_regmask_subreg_vs_superreg
+body:             |
+  bb.0.entry:
+    liveins: $ymm6
+
+    DBG_VALUE $xmm6, $noreg, !13, !DIExpression(), debug-location !15
+    DBG_VALUE $ymm6, $noreg, !14, !DIExpression(), debug-location !15
+    CALL64pcrel32 @bar, csr_win64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp, debug-location !15
+    DBG_VALUE $xmm6, $noreg, !13, !DIExpression(), debug-location !15
+    DBG_VALUE $ymm6, $noreg, !14, !DIExpression(), debug-location !15
+    RET64
+
+...
+---
+name:            win64_clean_regmask_cache
+body:             |
+  bb.0.entry:
+    liveins: $xmm6
+
+    DBG_VALUE $xmm6, $noreg, !17, !DIExpression(), debug-location !18
+    CALL64pcrel32 @bar, csr_win64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp, debug-location !18
+    CALL64pcrel32 @bar, csr_win64, implicit $rsp, implicit $ssp, implicit-def $rsp, implicit-def $ssp, debug-location !18
+    DBG_VALUE $xmm6, $noreg, !17, !DIExpression(), debug-location !18
+    RET64
+
+...
