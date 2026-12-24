@@ -252,6 +252,13 @@ Error JTFootprintReduction::runOnFunctions(BinaryContext &BC) {
     exit(1);
   }
 
+  // The code emitted by this pass uses absolute addresses.
+  if (!BC.HasFixedLoadAddress) {
+    BC.errs() << "BOLT-WARNING: disabling -jt-footprint-reduction for "
+                 "position-independent binaries\n";
+    return Error::success();
+  }
+
   if (opts::JumpTables == JTS_BASIC && BC.HasRelocations)
     return Error::success();
 

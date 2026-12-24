@@ -669,8 +669,8 @@
 
 - `--jt-footprint-reduction`
 
-  Make jump tables size smaller at the cost of using more instructions at jump
-  sites
+  Reduce jump table entry size or shorten dispatch on x86 binaries with a fixed
+  load address
 
 - `--jump-tables=<value>`
 
