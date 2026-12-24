@@ -265,6 +265,20 @@ path path::lexically_relative(const path& base) const {
       ++PPBase;
     if (CheckIterMismatchAtBase())
       return {};
+
+#ifdef _WIN32
+    // A filename can itself be a root-name if it consists of a drive letter and a colon.
+    auto ContainsRootName = [](PathParser It) {
+      for (; It; ++It) {
+        auto Part = *It;
+        if (Part.size() == 2 && Part[1] == ':' && isDriveLetter(Part[0]))
+          return true;
+      }
+      return false;
+    };
+    if (ContainsRootName(PP) || ContainsRootName(PPBase))
+      return {};
+#endif
   }
 
   // Find the first mismatching element
