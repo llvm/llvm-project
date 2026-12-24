@@ -17,8 +17,14 @@ get_filename_component(CLANG_LINT_SOURCE_DIR
 include_directories(${CLANG_LINT_SOURCE_DIR})
 include_directories(BEFORE "${CMAKE_CURRENT_SOURCE_DIR}/../../include-cleaner/include")
 
+set(LLVM_OPTIONAL_SOURCES ClangTidyCIRTest.cpp)
+if(CLANG_TIDY_ENABLE_CIR)
+  set(CIR_TEST_SOURCES ClangTidyCIRTest.cpp)
+endif()
+
 add_extra_unittest(ClangTidyTests
   AddConstTest.cpp
+  ${CIR_TEST_SOURCES}
   ClangTidyDiagnosticConsumerTest.cpp
   ClangTidyOptionsTest.cpp
   DeclRefExprUtilsTest.cpp
@@ -70,5 +76,14 @@ if(CLANG_TIDY_ENABLE_QUERY_BASED_CUSTOM_CHECKS)
   target_link_libraries(ClangTidyTests
     PRIVATE
     clangTidyCustomModule
+    )
+endif()
+
+if(CLANG_TIDY_ENABLE_CIR)
+  target_link_libraries(ClangTidyTests
+    PRIVATE
+    clangCIR
+    clangTidyCIR
+    MLIRCIRAnalysis
     )
 endif()

@@ -8,6 +8,8 @@ configure_file(
   ${CMAKE_CURRENT_BINARY_DIR}/clang-tidy-config.h)
 include_directories(BEFORE ${CMAKE_CURRENT_BINARY_DIR})
 
+set(LLVM_OPTIONAL_SOURCES ClangTidyCIR.cpp)
+
 add_clang_library(clangTidy STATIC
   ClangTidy.cpp
   ClangTidyCheck.cpp
@@ -46,6 +48,29 @@ if(CLANG_TIDY_ENABLE_STATIC_ANALYZER)
     clangStaticAnalyzerCore
     clangStaticAnalyzerFrontend
   )
+endif()
+
+# Analyses of ClangIR need CIRGen and MLIR. Only the tools that run them link
+# this library, so that clangTidy and clangd do not depend on either.
+if(CLANG_TIDY_ENABLE_CIR)
+  add_clang_library(clangTidyCIR STATIC
+    ClangTidyCIR.cpp
+
+    LINK_LIBS
+    clangCIR
+    clangTidy
+    MLIRIR
+    )
+  target_include_directories(clangTidyCIR PUBLIC
+    $<BUILD_INTERFACE:${LLVM_MAIN_SRC_DIR}/../mlir/include>
+    $<BUILD_INTERFACE:${LLVM_BINARY_DIR}/tools/mlir/include>
+    )
+  clang_target_link_libraries(clangTidyCIR
+    PRIVATE
+    clangAST
+    clangBasic
+    clangFrontend
+    )
 endif()
 
 # Checks.
