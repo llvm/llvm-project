@@ -44,7 +44,7 @@ body: |
     ; CHECK-LABEL: name: t2call_bti
     ; CHECK: liveins: $r0
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: BUNDLE implicit-def dead $lr, implicit-def $sp, implicit-def $r0, implicit $sp, implicit $r0 {
+    ; CHECK-NEXT: BUNDLE implicit-def $sp, implicit-def $r0, implicit-def dead $lr, implicit $sp, implicit $r0 {
     ; CHECK-NEXT:   tBL 14 /* CC::al */, $noreg, @setjmp, csr_aapcs, implicit-def dead $lr, implicit $sp, implicit $r0, implicit-def $sp, implicit-def $r0
     ; CHECK-NEXT:   t2BTI
     ; CHECK-NEXT: }
