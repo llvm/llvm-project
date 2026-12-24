@@ -442,7 +442,7 @@ defm : ValueField<"scalar-evolution-max-constant-evolving-depth", "unsigned", "3
   "Maximum depth of recursive constant evolving">;
 defm : ValueField<"scalar-evolution-max-guard-dom-tree-steps", "unsigned", "8",
   "Maximum number of immediate dominator steps taken when collecting loop guards">;
-defm : ValueField<"scalar-evolution-max-iterations", "unsigned", "100",
+defm : ValueField<"scalar-evolution-max-iterations", "unsigned", "1000",
   "Maximum number of iterations SCEV will symbolically execute a constant derived loop">;
 defm : ValueField<"scalar-evolution-max-loop-guard-collection-depth", "unsigned", "1",
   "Maximum depth for recursive loop guard collection">;
