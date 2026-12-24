@@ -400,7 +400,7 @@ define i32 @sbb_merge_add2(i32 %a0) nounwind {
 ; X64-NEXT:    callq use@PLT
 ; X64-NEXT:    xorl %ebp, %ebx
 ; X64-NEXT:    movl %ebx, %eax
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    retq

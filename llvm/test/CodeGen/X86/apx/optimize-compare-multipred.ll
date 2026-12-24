@@ -226,7 +226,7 @@ define void @call_on_path(i32 %x, i32 %y, ptr %pa, ptr %pc) nounwind {
 ; NF-NEXT:    cmpl $2, %r14d
 ; NF-NEXT:    cmovgel %r14d, %ebp
 ; NF-NEXT:    movl %ebp, (%rbx)
-; NF-NEXT:    addq $8, %rsp
+; NF-NEXT:    popq %rax
 ; NF-NEXT:    popq %rbx
 ; NF-NEXT:    popq %r14
 ; NF-NEXT:    popq %r15
@@ -253,7 +253,7 @@ define void @call_on_path(i32 %x, i32 %y, ptr %pa, ptr %pc) nounwind {
 ; NONF-NEXT:    cmpl $2, %r14d
 ; NONF-NEXT:    cmovgel %r14d, %ebp
 ; NONF-NEXT:    movl %ebp, (%rbx)
-; NONF-NEXT:    addq $8, %rsp
+; NONF-NEXT:    popq %rax
 ; NONF-NEXT:    popq %rbx
 ; NONF-NEXT:    popq %r14
 ; NONF-NEXT:    popq %r15

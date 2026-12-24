@@ -170,7 +170,7 @@ define i32 @test_calls_and_rets_noredzone(ptr%ptr) nounwind noredzone {
 ; X64-NOPIC-NEXT:    shlq $47, %rcx
 ; X64-NOPIC-NEXT:    movl %ebp, %eax
 ; X64-NOPIC-NEXT:    orq %rcx, %rsp
-; X64-NOPIC-NEXT:    addq $8, %rsp
+; X64-NOPIC-NEXT:    popq %rcx
 ; X64-NOPIC-NEXT:    popq %rbx
 ; X64-NOPIC-NEXT:    popq %r14
 ; X64-NOPIC-NEXT:    popq %r15
@@ -214,7 +214,7 @@ define i32 @test_calls_and_rets_noredzone(ptr%ptr) nounwind noredzone {
 ; X64-NOPIC-MCM-NEXT:    shlq $47, %rcx
 ; X64-NOPIC-MCM-NEXT:    movl %ebp, %eax
 ; X64-NOPIC-MCM-NEXT:    orq %rcx, %rsp
-; X64-NOPIC-MCM-NEXT:    addq $8, %rsp
+; X64-NOPIC-MCM-NEXT:    popq %rcx
 ; X64-NOPIC-MCM-NEXT:    popq %rbx
 ; X64-NOPIC-MCM-NEXT:    popq %r14
 ; X64-NOPIC-MCM-NEXT:    popq %r15
@@ -258,7 +258,7 @@ define i32 @test_calls_and_rets_noredzone(ptr%ptr) nounwind noredzone {
 ; X64-PIC-NEXT:    shlq $47, %rcx
 ; X64-PIC-NEXT:    movl %ebp, %eax
 ; X64-PIC-NEXT:    orq %rcx, %rsp
-; X64-PIC-NEXT:    addq $8, %rsp
+; X64-PIC-NEXT:    popq %rcx
 ; X64-PIC-NEXT:    popq %rbx
 ; X64-PIC-NEXT:    popq %r14
 ; X64-PIC-NEXT:    popq %r15

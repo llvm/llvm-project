@@ -15,7 +15,7 @@ define void @foo(i32 %0, i32 %1) nounwind "frame-pointer"="reserved" {
 ; CHECK-NEXT:    movl %r14d, %edi
 ; CHECK-NEXT:    movl %ebx, %esi
 ; CHECK-NEXT:    callq bar@PLT
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r14
 ; CHECK-NEXT:    retq

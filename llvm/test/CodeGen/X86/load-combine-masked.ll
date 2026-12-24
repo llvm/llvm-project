@@ -277,7 +277,7 @@ define i16 @negative_multiuse_and(ptr %p) nounwind {
 ; CHECK-NEXT:    shll $8, %ebx
 ; CHECK-NEXT:    orl %ebp, %ebx
 ; CHECK-NEXT:    movl %ebx, %eax
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rcx
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq

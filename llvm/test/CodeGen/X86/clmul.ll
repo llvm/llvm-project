@@ -3203,7 +3203,7 @@ define void @mul_use_commutative_clmul_i8(i8 %x, i8 %y, ptr %p0, ptr %p1) nounwi
 ; SCALAR-NEXT:    movl %ebp, %edi
 ; SCALAR-NEXT:    callq use@PLT
 ; SCALAR-NEXT:    movb %bpl, (%rbx)
-; SCALAR-NEXT:    addq $8, %rsp
+; SCALAR-NEXT:    popq %rax
 ; SCALAR-NEXT:    popq %rbx
 ; SCALAR-NEXT:    popq %rbp
 ; SCALAR-NEXT:    retq
@@ -3222,7 +3222,7 @@ define void @mul_use_commutative_clmul_i8(i8 %x, i8 %y, ptr %p0, ptr %p1) nounwi
 ; SSE-PCLMUL-NEXT:    movl %r14d, %edi
 ; SSE-PCLMUL-NEXT:    callq use@PLT
 ; SSE-PCLMUL-NEXT:    movb %r14b, (%rbx)
-; SSE-PCLMUL-NEXT:    addq $8, %rsp
+; SSE-PCLMUL-NEXT:    popq %rax
 ; SSE-PCLMUL-NEXT:    popq %rbx
 ; SSE-PCLMUL-NEXT:    popq %r14
 ; SSE-PCLMUL-NEXT:    retq
@@ -3241,7 +3241,7 @@ define void @mul_use_commutative_clmul_i8(i8 %x, i8 %y, ptr %p0, ptr %p1) nounwi
 ; AVX-NEXT:    movl %r14d, %edi
 ; AVX-NEXT:    callq use@PLT
 ; AVX-NEXT:    movb %r14b, (%rbx)
-; AVX-NEXT:    addq $8, %rsp
+; AVX-NEXT:    popq %rax
 ; AVX-NEXT:    popq %rbx
 ; AVX-NEXT:    popq %r14
 ; AVX-NEXT:    retq

@@ -1821,7 +1821,7 @@ define i1 @no_subcarry_soft_float(float %a, float %b, i1 %carry) nounwind "use-s
 ; X64-NEXT:    sete %al
 ; X64-NEXT:    andb %bl, %al
 ; X64-NEXT:    orb %r15b, %al
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %r14
 ; X64-NEXT:    popq %r15

@@ -924,7 +924,7 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64-NEXT:    movl %r14d, 4(%rbx)
 ; SOFT-FLOAT-64-NEXT:    movl %r12d, (%rbx)
 ; SOFT-FLOAT-64-NEXT:    movq %rbx, %rax
-; SOFT-FLOAT-64-NEXT:    addq $8, %rsp
+; SOFT-FLOAT-64-NEXT:    popq %rcx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 56
 ; SOFT-FLOAT-64-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 48
@@ -1002,7 +1002,7 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64-FMA-NEXT:    movl %r14d, 4(%rbx)
 ; SOFT-FLOAT-64-FMA-NEXT:    movl %r12d, (%rbx)
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %rbx, %rax
-; SOFT-FLOAT-64-FMA-NEXT:    addq $8, %rsp
+; SOFT-FLOAT-64-FMA-NEXT:    popq %rcx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 56
 ; SOFT-FLOAT-64-FMA-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 48
@@ -1080,7 +1080,7 @@ define <4 x float> @fmuladd_contract_v4f32(<4 x float> %a, <4 x float> %b, <4 x 
 ; SOFT-FLOAT-64-FMA4-NEXT:    movl %r14d, 4(%rbx)
 ; SOFT-FLOAT-64-FMA4-NEXT:    movl %r12d, (%rbx)
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %rbx, %rax
-; SOFT-FLOAT-64-FMA4-NEXT:    addq $8, %rsp
+; SOFT-FLOAT-64-FMA4-NEXT:    popq %rcx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 56
 ; SOFT-FLOAT-64-FMA4-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 48
@@ -1595,7 +1595,7 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-64-NEXT:    movq %r15, 8(%rbx)
 ; SOFT-FLOAT-64-NEXT:    movq %r13, (%rbx)
 ; SOFT-FLOAT-64-NEXT:    movq %rbx, %rax
-; SOFT-FLOAT-64-NEXT:    addq $8, %rsp
+; SOFT-FLOAT-64-NEXT:    popq %rcx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 56
 ; SOFT-FLOAT-64-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 48
@@ -1673,7 +1673,7 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %r15, 8(%rbx)
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %r13, (%rbx)
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %rbx, %rax
-; SOFT-FLOAT-64-FMA-NEXT:    addq $8, %rsp
+; SOFT-FLOAT-64-FMA-NEXT:    popq %rcx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 56
 ; SOFT-FLOAT-64-FMA-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 48
@@ -1751,7 +1751,7 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %r15, 8(%rbx)
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %r13, (%rbx)
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %rbx, %rax
-; SOFT-FLOAT-64-FMA4-NEXT:    addq $8, %rsp
+; SOFT-FLOAT-64-FMA4-NEXT:    popq %rcx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 56
 ; SOFT-FLOAT-64-FMA4-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 48

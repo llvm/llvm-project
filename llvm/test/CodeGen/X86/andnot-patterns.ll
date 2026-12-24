@@ -1380,7 +1380,7 @@ define i64 @andnot_zext_lowmask_i64_i32_multiuse_mask(i64 %a0, i32 %a1) nounwind
 ; X64-NOBMI-NEXT:    callq use_i32@PLT
 ; X64-NOBMI-NEXT:    andl %ebp, %ebx
 ; X64-NOBMI-NEXT:    movq %rbx, %rax
-; X64-NOBMI-NEXT:    addq $8, %rsp
+; X64-NOBMI-NEXT:    popq %rcx
 ; X64-NOBMI-NEXT:    popq %rbx
 ; X64-NOBMI-NEXT:    popq %rbp
 ; X64-NOBMI-NEXT:    retq
@@ -1399,7 +1399,7 @@ define i64 @andnot_zext_lowmask_i64_i32_multiuse_mask(i64 %a0, i32 %a1) nounwind
 ; X64-BMI-NEXT:    notl %edi
 ; X64-BMI-NEXT:    callq use_i32@PLT
 ; X64-BMI-NEXT:    andnl %ebx, %ebp, %eax
-; X64-BMI-NEXT:    addq $8, %rsp
+; X64-BMI-NEXT:    popq %rcx
 ; X64-BMI-NEXT:    popq %rbx
 ; X64-BMI-NEXT:    popq %rbp
 ; X64-BMI-NEXT:    retq

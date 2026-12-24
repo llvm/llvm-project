@@ -57,7 +57,7 @@ define <4 x float> @recip_v4f32(<4 x float> %n, <4 x float> %d) #2 {
 ; CHECK-NEXT:    movl %r15d, 4(%rbx)
 ; CHECK-NEXT:    movl %r13d, (%rbx)
 ; CHECK-NEXT:    movq %rbx, %rax
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rcx
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r12
 ; CHECK-NEXT:    popq %r13

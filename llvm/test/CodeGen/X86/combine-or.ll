@@ -168,7 +168,7 @@ define i32 @or_and_multiuse_and_multiuse_i32(i32 %x, i32 %y) nounwind {
 ; CHECK-NEXT:    movl %ebx, %edi
 ; CHECK-NEXT:    callq use_i32@PLT
 ; CHECK-NEXT:    movl %ebp, %eax
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rcx
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq

@@ -1110,6 +1110,22 @@ skipEpilogueCSRPops(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI) {
   return I;
 }
 
+// Return true if looking past epilogue callee-saved POPs is safe and
+// profitable.
+static bool shouldSkipEpilogueCSRPops(const MachineFunction &MF) {
+  // Always prefer the shorter POP encoding when optimizing for size.
+  if (MF.getFunction().hasOptSize())
+    return true;
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  // Avoid partial-store forwarding stalls from local or spill stack objects.
+  if (MFI.getObjectIndexEnd() != 0 || MFI.hasVarSizedObjects())
+    return false;
+  // Avoid partial-store forwarding stalls from narrow outgoing call arguments.
+  if (MFI.getMaxCallFrameSize() != 0)
+    return false;
+  return true;
+}
+
 unsigned
 X86RegisterInfo::findDeadScratchReg(MachineBasicBlock &MBB,
                                     MachineBasicBlock::iterator &MBBI) const {
@@ -1120,9 +1136,9 @@ X86RegisterInfo::findDeadScratchReg(MachineBasicBlock &MBB,
   if (MBBI == MBB.end())
     return 0;
 
-  // Under -Os/-Oz, look past callee-saved register POPs in the epilogue.
+  // Look past callee-saved register POPs in the epilogue when profitable.
   MachineBasicBlock::iterator Term = MBBI;
-  if (MF->getFunction().hasOptSize())
+  if (shouldSkipEpilogueCSRPops(*MF))
     Term = skipEpilogueCSRPops(MBB, MBBI);
 
   if (Term == MBB.end() || !isReturnOrTailCall(*Term))
