@@ -700,6 +700,7 @@ gpu.module @test_kernel {
 #l1_scale = #xegpu.layout<inst_data = [8, 1]>
 #l2_scale = #xegpu.layout<inst_data = [1, 16]>
 gpu.module @test_kernel {
+  // CHECK-LABEL: gpu.func @dpas_mx(
   gpu.func @dpas_mx(%A: memref<1024x1024xf4E2M1FN>, %B: memref<1024x1024xf4E2M1FN>, %C: memref<1024x1024xf32>, %scale_a: memref<1024x64xf8E8M0FNU>, %scale_b: memref<64x1024xf8E8M0FNU>) {
     %c0 = arith.constant 0 : index
     %c16 = arith.constant 16 : index
@@ -712,6 +713,10 @@ gpu.module @test_kernel {
     %n = arith.muli %block_id_y, %c32 : index
 
     %c_tdesc = xegpu.create_nd_tdesc %C : memref<1024x1024xf32> -> !xegpu.tensor_desc<16x32xf32, #l3>
+    // CHECK: %[[CINIT00:.*]] = xegpu.load_nd {{.*}}[%c0, %c0] {{.*}} -> vector<8x16xf32>
+    // CHECK-NEXT: %[[CINIT01:.*]] = xegpu.load_nd {{.*}}[%c0, %c16] {{.*}} -> vector<8x16xf32>
+    // CHECK-NEXT: %[[CINIT10:.*]] = xegpu.load_nd {{.*}}[%c8, %c0] {{.*}} -> vector<8x16xf32>
+    // CHECK-NEXT: %[[CINIT11:.*]] = xegpu.load_nd {{.*}}[%c8, %c16] {{.*}} -> vector<8x16xf32>
     %c_init = xegpu.load_nd %c_tdesc[0, 0] <{layout = #l3}>: !xegpu.tensor_desc<16x32xf32, #l3> -> vector<16x32xf32>
 
     %a_tdesc = xegpu.create_nd_tdesc %A : memref<1024x1024xf4E2M1FN> -> !xegpu.tensor_desc<16x64xf4E2M1FN, #l1>
@@ -722,19 +727,44 @@ gpu.module @test_kernel {
     %out = scf.for %k = %c0 to %c1024 step %c64
       iter_args(%arg2 = %c_init)
       -> (vector<16x32xf32>) {
-      //CHECK-COUNT-4: xegpu.load_nd {{.*}} -> vector<8x32xf4E2M1FN>
+      // CHECK: %[[LOOP:.*]]:4 = scf.for {{.*}} iter_args(%[[C00:[^ ]+]] = %[[CINIT00]], %[[C01:[^ ]+]] = %[[CINIT01]], %[[C10:[^ ]+]] = %[[CINIT10]], %[[C11:[^ ]+]] = %[[CINIT11]])
+      // CHECK: %[[A00:.*]] = xegpu.load_nd {{.*}} -> vector<8x32xf4E2M1FN>
+      // CHECK: %[[A01:.*]] = xegpu.load_nd {{.*}} -> vector<8x32xf4E2M1FN>
+      // CHECK: %[[A10:.*]] = xegpu.load_nd {{.*}} -> vector<8x32xf4E2M1FN>
+      // CHECK: %[[A11:.*]] = xegpu.load_nd {{.*}} -> vector<8x32xf4E2M1FN>
       %a = xegpu.load_nd %a_tdesc[%c0, %k] <{layout = #l1}>: !xegpu.tensor_desc<16x64xf4E2M1FN, #l1> -> vector<16x64xf4E2M1FN>
-      //CHECK-COUNT-4: xegpu.load_nd {{.*}} -> vector<32x16xf4E2M1FN>
+      // CHECK: %[[B00:.*]] = xegpu.load_nd {{.*}} -> vector<32x16xf4E2M1FN>
+      // CHECK: %[[B01:.*]] = xegpu.load_nd {{.*}} -> vector<32x16xf4E2M1FN>
+      // CHECK: %[[B10:.*]] = xegpu.load_nd {{.*}} -> vector<32x16xf4E2M1FN>
+      // CHECK: %[[B11:.*]] = xegpu.load_nd {{.*}} -> vector<32x16xf4E2M1FN>
       %b = xegpu.load_nd %b_tdesc[%k, %c0] <{layout = #l2}>: !xegpu.tensor_desc<64x32xf4E2M1FN, #l2> -> vector<64x32xf4E2M1FN>
-      //CHECK-COUNT-4: xegpu.load_nd {{.*}} -> vector<8x1xf8E8M0FNU>
+      // CHECK: %[[SA00:.*]] = xegpu.load_nd %{{[^[]+}}[%c0, %c0] {{.*}} -> vector<8x1xf8E8M0FNU>
+      // CHECK-NEXT: %[[SA01:.*]] = xegpu.load_nd %{{[^[]+}}[%c0, %c1] {{.*}} -> vector<8x1xf8E8M0FNU>
+      // CHECK-NEXT: %[[SA10:.*]] = xegpu.load_nd %{{[^[]+}}[%c8, %c0] {{.*}} -> vector<8x1xf8E8M0FNU>
+      // CHECK-NEXT: %[[SA11:.*]] = xegpu.load_nd %{{[^[]+}}[%c8, %c1] {{.*}} -> vector<8x1xf8E8M0FNU>
       %sa = xegpu.load_nd %scale_a_tdesc[%c0, %c0] <{layout = #l1_scale}>: !xegpu.tensor_desc<16x2xf8E8M0FNU, #l1_scale> -> vector<16x2xf8E8M0FNU>
-      //CHECK-COUNT-4: xegpu.load_nd {{.*}} -> vector<1x16xf8E8M0FNU>
+      // CHECK-NEXT: %[[SB00:.*]] = xegpu.load_nd %{{[^[]+}}[%c0, %c0] {{.*}} -> vector<1x16xf8E8M0FNU>
+      // CHECK-NEXT: %[[SB01:.*]] = xegpu.load_nd %{{[^[]+}}[%c0, %c16] {{.*}} -> vector<1x16xf8E8M0FNU>
+      // CHECK-NEXT: %[[SB10:.*]] = xegpu.load_nd %{{[^[]+}}[%c1, %c0] {{.*}} -> vector<1x16xf8E8M0FNU>
+      // CHECK-NEXT: %[[SB11:.*]] = xegpu.load_nd %{{[^[]+}}[%c1, %c16] {{.*}} -> vector<1x16xf8E8M0FNU>
       %sb = xegpu.load_nd %scale_b_tdesc[%c0, %c0] <{layout = #l2_scale}>: !xegpu.tensor_desc<2x32xf8E8M0FNU, #l2_scale> -> vector<2x32xf8E8M0FNU>
-      //CHECK-COUNT-8: xegpu.dpas_mx {{[^<]*}} :
+      // Emit N, then M, with the two K updates adjacent for each accumulator.
+      // CHECK-NEXT: %[[P00:.*]] = xegpu.dpas_mx %[[A00]], %[[B00]], %[[C00]] scale_a = %[[SA00]] scale_b = %[[SB00]]
+      // CHECK-NEXT: %[[R00:.*]] = xegpu.dpas_mx %[[A01]], %[[B10]], %[[P00]] scale_a = %[[SA01]] scale_b = %[[SB10]]
+      // CHECK-NEXT: %[[P10:.*]] = xegpu.dpas_mx %[[A10]], %[[B00]], %[[C10]] scale_a = %[[SA10]] scale_b = %[[SB00]]
+      // CHECK-NEXT: %[[R10:.*]] = xegpu.dpas_mx %[[A11]], %[[B10]], %[[P10]] scale_a = %[[SA11]] scale_b = %[[SB10]]
+      // CHECK-NEXT: %[[P01:.*]] = xegpu.dpas_mx %[[A00]], %[[B01]], %[[C01]] scale_a = %[[SA00]] scale_b = %[[SB01]]
+      // CHECK-NEXT: %[[R01:.*]] = xegpu.dpas_mx %[[A01]], %[[B11]], %[[P01]] scale_a = %[[SA01]] scale_b = %[[SB11]]
+      // CHECK-NEXT: %[[P11:.*]] = xegpu.dpas_mx %[[A10]], %[[B01]], %[[C11]] scale_a = %[[SA10]] scale_b = %[[SB01]]
+      // CHECK-NEXT: %[[R11:.*]] = xegpu.dpas_mx %[[A11]], %[[B11]], %[[P11]] scale_a = %[[SA11]] scale_b = %[[SB11]]
+      // CHECK-NEXT: scf.yield %[[R00]], %[[R01]], %[[R10]], %[[R11]]
       %c = xegpu.dpas_mx %a, %b, %arg2 scale_a = %sa scale_b = %sb <{layout_a=#l1, layout_b = #l2, layout_cd = #l3, layout_a_scale = #l1_scale, layout_b_scale = #l2_scale}> {layout_result_0 = #l3}: (vector<16x64xf4E2M1FN>, vector<64x32xf4E2M1FN>, vector<16x32xf32>, vector<16x2xf8E8M0FNU>, vector<2x32xf8E8M0FNU>) -> vector<16x32xf32>
       scf.yield %c : vector<16x32xf32>
     } {layout_result_0 = #l3}
-    //CHECK-COUNT-4: xegpu.store_nd {{.*}} : vector<8x16xf32>, !xegpu.tensor_desc<8x16xf32>
+    // CHECK: xegpu.store_nd %[[LOOP]]#0, {{.*}}[%c0, %c0]
+    // CHECK-NEXT: xegpu.store_nd %[[LOOP]]#1, {{.*}}[%c0, %c16]
+    // CHECK-NEXT: xegpu.store_nd %[[LOOP]]#2, {{.*}}[%c8, %c0]
+    // CHECK-NEXT: xegpu.store_nd %[[LOOP]]#3, {{.*}}[%c8, %c16]
     xegpu.store_nd %out, %c_tdesc[0, 0] <{layout = #l3}>: vector<16x32xf32>, !xegpu.tensor_desc<16x32xf32, #l3>
     gpu.return
   }
