@@ -67,6 +67,10 @@ class RISCVTTIImpl final : public BasicTTIImplBase<RISCVTTIImpl> {
   InstructionCost getConstantPoolLoadCost(Type *Ty,
                                           TTI::TargetCostKind CostKind) const;
 
+  std::optional<InstructionCost>
+  getIndexVectorCost(Type *Ty, std::pair<InstructionCost, MVT> LT,
+                     TTI::TargetCostKind CostKind) const;
+
   /// If this shuffle can be lowered as a masked slide pair (at worst),
   /// return a cost for it.
   InstructionCost getSlideCost(FixedVectorType *Tp, ArrayRef<int> Mask,
@@ -93,7 +97,9 @@ public:
 
   /// Return the cost of materializing an immediate for a value operand of
   /// a store instruction.
-  InstructionCost getStoreImmCost(Type *VecTy, TTI::OperandValueInfo OpInfo,
+  InstructionCost getStoreImmCost(Type *VecTy,
+                                  std::pair<InstructionCost, MVT> LT,
+                                  TTI::OperandValueInfo OpInfo,
                                   TTI::TargetCostKind CostKind) const;
 
   InstructionCost getIntImmCost(const APInt &Imm, Type *Ty,
