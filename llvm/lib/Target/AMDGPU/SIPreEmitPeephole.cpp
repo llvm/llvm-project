@@ -26,6 +26,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/Support/BranchProbability.h"
@@ -54,6 +55,7 @@ private:
   const SIRegisterInfo *TRI = nullptr;
   MachineLoopInfo *MLI = nullptr;
 
+  void undefDebugUsesAfter(MachineInstr &Def, Register Reg) const;
   std::optional<int64_t> matchVccMask(MachineInstr &A, Register &SReg,
                                       bool &Changed) const;
   bool optimizeVccBranch(MachineInstr &MI) const;
@@ -177,6 +179,20 @@ void SIPreEmitPeephole::updateMLIBeforeRemovingEdge(
   MLI->destroy(Loop);
 }
 
+// Def is about to be removed: mark debug values that read its result as
+// unavailable, up to the next instruction that redefines or clobbers Reg.
+void SIPreEmitPeephole::undefDebugUsesAfter(MachineInstr &Def,
+                                            Register Reg) const {
+  for (MachineInstr &I :
+       make_range(std::next(Def.getIterator()), Def.getParent()->instr_end())) {
+    PhysRegInfo Info = AnalyzePhysRegInBundle(I, Reg, TRI);
+    if (Info.FullyDefined || Info.Clobbered)
+      break;
+    if (I.isDebugValue() && I.readsRegister(Reg, TRI))
+      I.setDebugValueUndef();
+  }
+}
+
 // Match the instruction A that defines vcc for optimizeVccBranch. Returns 0 if
 // vcc == 0, -1 if vcc == exec, or std::nullopt otherwise. SReg is set to the
 // mask register when A is an S_AND/S_ANDN2 of exec with a register.
@@ -214,11 +230,12 @@ std::optional<int64_t> SIPreEmitPeephole::matchVccMask(MachineInstr &A,
   int64_t MaskValue = 0;
   if (Op2.isReg()) {
     SReg = Op2.getReg();
-    MachineBasicBlock::reverse_iterator M =
-        std::next(MachineBasicBlock::reverse_iterator(A));
     MachineBasicBlock::reverse_iterator E = A.getParent()->rend();
+    MachineBasicBlock::reverse_iterator M =
+        next_nodbg(MachineBasicBlock::reverse_iterator(A), E,
+                   /*SkipPseudoOp=*/false);
     bool ReadsSreg = false;
-    for (; M != E; ++M) {
+    for (; M != E; M = next_nodbg(M, E, /*SkipPseudoOp=*/false)) {
       if (M->definesRegister(SReg, TRI))
         break;
       if (M->modifiesRegister(SReg, TRI))
@@ -236,6 +253,7 @@ std::optional<int64_t> SIPreEmitPeephole::matchVccMask(MachineInstr &A,
     // into the AND.
     if (!ReadsSreg && Op2.isKill()) {
       A.getOperand(2).ChangeToImmediate(MaskValue);
+      undefDebugUsesAfter(*M, SReg);
       M->eraseFromParent();
     }
   } else if (Op2.isImm()) {
@@ -272,7 +290,8 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
                                       E = MBB.rend();
   bool ReadsCond = false;
   unsigned Threshold = 5;
-  for (++A; A != E; ++A) {
+  for (A = next_nodbg(A, E, /*SkipPseudoOp=*/false); A != E;
+       A = next_nodbg(A, E, /*SkipPseudoOp=*/false)) {
     if (!--Threshold)
       return false;
     if (A->modifiesRegister(ExecReg, TRI))
@@ -309,8 +328,13 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
             .addReg(ExecReg);
       }
     }
-    if (IsAnd || KillsCond)
+    if (IsAnd || KillsCond) {
+      // Only an AND whose result stays live is replaced by a MOV of the same
+      // value; otherwise vcc is no longer written here.
+      if (KillsCond)
+        undefDebugUsesAfter(*A, CondReg);
       A->eraseFromParent();
+    }
   }
 
   bool IsVCCZ = MI.getOpcode() == AMDGPU::S_CBRANCH_VCCZ;
