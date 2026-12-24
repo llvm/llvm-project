@@ -162,16 +162,15 @@ define i32 @rotate_needed_to_vectorize_early_exit_iv(i64 %sat, i32 %n) {
 ; CHECK-LABEL: define range(i32 0, 2147483647) i32 @rotate_needed_to_vectorize_early_exit_iv(
 ; CHECK-SAME: i64 [[SAT:%.*]], i32 [[N:%.*]]) local_unnamed_addr #[[ATTR2:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = zext i32 [[N]] to i64
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[N]] to i64
 ; CHECK-NEXT:    [[CMP4:%.*]] = icmp sgt i32 [[N]], 1
 ; CHECK-NEXT:    br i1 [[CMP4]], label %[[LOOP_BODY_LR_PH:.*]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_BODY_LR_PH]]:
-; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i32 [[N]], -1
-; CHECK-NEXT:    [[TMP2:%.*]] = zext i32 [[TMP1]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[TMP0]], -1
 ; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[N]], 17
 ; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[LOOP_BODY_PREHEADER:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[TMP2]], 4294967280
+; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[TMP1]], -16
 ; CHECK-NEXT:    [[TMP3:%.*]] = sub nsw i64 [[TMP0]], [[N_VEC]]
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <16 x i64> poison, i64 [[SAT]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <16 x i64> [[BROADCAST_SPLATINSERT]], <16 x i64> poison, <16 x i32> zeroinitializer
@@ -183,8 +182,7 @@ define i32 @rotate_needed_to_vectorize_early_exit_iv(i64 %sat, i32 %n) {
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
 ; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <16 x i64> [ [[TMP4]], %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY_INTERIM]] ]
 ; CHECK-NEXT:    [[TMP5:%.*]] = add nsw <16 x i64> [[VEC_IND]], splat (i64 -1)
-; CHECK-NEXT:    [[TMP6:%.*]] = and <16 x i64> [[TMP5]], splat (i64 4294967295)
-; CHECK-NEXT:    [[TMP7:%.*]] = shl nsw <16 x i64> splat (i64 -1), [[TMP6]]
+; CHECK-NEXT:    [[TMP7:%.*]] = shl nsw <16 x i64> splat (i64 -1), [[TMP5]]
 ; CHECK-NEXT:    [[TMP8:%.*]] = or <16 x i64> [[TMP7]], [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    [[DOTFR:%.*]] = freeze <16 x i64> [[TMP8]]
 ; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq <16 x i64> [[DOTFR]], splat (i64 -1)
@@ -197,7 +195,7 @@ define i32 @rotate_needed_to_vectorize_early_exit_iv(i64 %sat, i32 %n) {
 ; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[TMP11]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP5:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N_VEC]], [[TMP2]]
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP1]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT]], label %[[LOOP_BODY_PREHEADER]]
 ; CHECK:       [[LOOP_BODY_PREHEADER]]:
 ; CHECK-NEXT:    [[INDVARS_IV5_PH:%.*]] = phi i64 [ [[TMP0]], %[[LOOP_BODY_LR_PH]] ], [ [[TMP3]], %[[MIDDLE_BLOCK]] ]
@@ -207,23 +205,21 @@ define i32 @rotate_needed_to_vectorize_early_exit_iv(i64 %sat, i32 %n) {
 ; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <16 x i64> [[TMP5]], i64 [[FIRST_ACTIVE_LANE]]
 ; CHECK-NEXT:    br label %[[EXIT_SPLIT_LOOP_EXIT:.*]]
 ; CHECK:       [[LOOP_HEADER:.*]]:
-; CHECK-NEXT:    [[TMP13:%.*]] = trunc nuw i64 [[INDVARS_IV_NEXT:%.*]] to i32
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[TMP13]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i64 [[INDVARS_IV5:%.*]], 2
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_BODY]], label %[[EXIT]], !llvm.loop [[LOOP6:![0-9]+]]
 ; CHECK:       [[LOOP_BODY]]:
-; CHECK-NEXT:    [[INDVARS_IV5:%.*]] = phi i64 [ [[INDVARS_IV_NEXT]], %[[LOOP_HEADER]] ], [ [[INDVARS_IV5_PH]], %[[LOOP_BODY_PREHEADER]] ]
+; CHECK-NEXT:    [[INDVARS_IV5]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[LOOP_HEADER]] ], [ [[INDVARS_IV5_PH]], %[[LOOP_BODY_PREHEADER]] ]
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nsw i64 [[INDVARS_IV5]], -1
-; CHECK-NEXT:    [[IV_EXT:%.*]] = and i64 [[INDVARS_IV_NEXT]], 4294967295
-; CHECK-NEXT:    [[NOTMASK:%.*]] = shl nsw i64 -1, [[IV_EXT]]
+; CHECK-NEXT:    [[NOTMASK:%.*]] = shl nsw i64 -1, [[INDVARS_IV_NEXT]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = or i64 [[NOTMASK]], [[SAT]]
 ; CHECK-NEXT:    [[FOUND:%.*]] = icmp eq i64 [[TMP14]], -1
 ; CHECK-NEXT:    br i1 [[FOUND]], label %[[EXIT_SPLIT_LOOP_EXIT]], label %[[LOOP_HEADER]]
 ; CHECK:       [[EXIT_SPLIT_LOOP_EXIT]]:
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT_LCSSA:%.*]] = phi i64 [ [[TMP12]], %[[VECTOR_EARLY_EXIT]] ], [ [[INDVARS_IV_NEXT]], %[[LOOP_BODY]] ]
-; CHECK-NEXT:    [[INDVARS_LE:%.*]] = trunc i64 [[INDVARS_IV_NEXT_LCSSA]] to i32
+; CHECK-NEXT:    [[TMP13:%.*]] = trunc nuw nsw i64 [[INDVARS_IV_NEXT_LCSSA]] to i32
 ; CHECK-NEXT:    br label %[[EXIT]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[INDVARS_LE]], %[[EXIT_SPLIT_LOOP_EXIT]] ], [ 0, %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ], [ 0, %[[LOOP_HEADER]] ]
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[TMP13]], %[[EXIT_SPLIT_LOOP_EXIT]] ], [ 0, %[[MIDDLE_BLOCK]] ], [ 0, %[[ENTRY]] ], [ 0, %[[LOOP_HEADER]] ]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
 entry:
