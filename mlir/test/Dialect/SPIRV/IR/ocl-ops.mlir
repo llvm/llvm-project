@@ -1729,3 +1729,110 @@ func.func @sincos_invalid_Private(%x: f32, %p: !spirv.ptr<f32, Private>) {
   %0 = spirv.CL.sincos %x, %p : f32, !spirv.ptr<f32, Private> -> f32
   return
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.CL.vloadn
+//===----------------------------------------------------------------------===//
+
+func.func @vloadn(%offset: i64, %p: !spirv.ptr<f32, CrossWorkgroup>) {
+  // CHECK: spirv.CL.vloadn {{%.*}}, {{%.*}}, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+  %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @vloadn_storage_classes(%offset: i32, %w: !spirv.ptr<i8, Workgroup>,
+                                  %f: !spirv.ptr<f16, Function>,
+                                  %u: !spirv.ptr<i64, UniformConstant>,
+                                  %g: !spirv.ptr<f64, Generic>) {
+  // CHECK: spirv.CL.vloadn {{%.*}}, {{%.*}}, 3 : i32, !spirv.ptr<i8, Workgroup> -> vector<3xi8>
+  %0 = spirv.CL.vloadn %offset, %w, 3 : i32, !spirv.ptr<i8, Workgroup> -> vector<3xi8>
+  // CHECK: spirv.CL.vloadn {{%.*}}, {{%.*}}, 8 : i32, !spirv.ptr<f16, Function> -> vector<8xf16>
+  %1 = spirv.CL.vloadn %offset, %f, 8 : i32, !spirv.ptr<f16, Function> -> vector<8xf16>
+  // CHECK: spirv.CL.vloadn {{%.*}}, {{%.*}}, 16 : i32, !spirv.ptr<i64, UniformConstant> -> vector<16xi64>
+  %2 = spirv.CL.vloadn %offset, %u, 16 : i32, !spirv.ptr<i64, UniformConstant> -> vector<16xi64>
+  // CHECK: spirv.CL.vloadn {{%.*}}, {{%.*}}, 2 : i32, !spirv.ptr<f64, Generic> -> vector<2xf64>
+  %3 = spirv.CL.vloadn %offset, %g, 2 : i32, !spirv.ptr<f64, Generic> -> vector<2xf64>
+  return
+}
+
+// -----
+
+func.func @vloadn_invalid_Private(%offset: i64, %p: !spirv.ptr<f32, Private>) {
+  // expected-error @+1 {{op failed to verify that `p` points to CrossWorkgroup or Workgroup or Function or UniformConstant or Generic storage}}
+  %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<f32, Private> -> vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @vloadn_n_mismatch(%offset: i64, %p: !spirv.ptr<f32, CrossWorkgroup>) {
+  // expected-error @+1 {{result component count must be equal to n}}
+  %0 = spirv.CL.vloadn %offset, %p, 3 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @vloadn_pointee_mismatch(%offset: i64, %p: !spirv.ptr<f64, CrossWorkgroup>) {
+  // expected-error @+1 {{p must point to the result component type}}
+  %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<f64, CrossWorkgroup> -> vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @vloadn_vector_pointee(%offset: i64, %p: !spirv.ptr<vector<4xf32>, CrossWorkgroup>) {
+  // expected-error @+1 {{p must point to the result component type}}
+  %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<vector<4xf32>, CrossWorkgroup> -> vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @vloadn_scalar_result(%offset: i64, %p: !spirv.ptr<f32, CrossWorkgroup>) {
+  // expected-error @+1 {{invalid kind of type specified: expected builtin.vector, but found 'f32'}}
+  %0 = spirv.CL.vloadn %offset, %p, 1 : i64, !spirv.ptr<f32, CrossWorkgroup> -> f32
+  return
+}
+
+// -----
+
+func.func @vloadn_invalid_offset(%offset: i16, %p: !spirv.ptr<f32, CrossWorkgroup>) {
+  // expected-error @+1 {{op operand #0 must be 32/64-bit signless/unsigned integer}}
+  %0 = spirv.CL.vloadn %offset, %p, 4 : i16, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+  return
+}
+
+// -----
+
+spirv.module Physical32 OpenCL {
+  spirv.func @vloadn_physical32(%offset: i32, %p: !spirv.ptr<f32, CrossWorkgroup>) "None" {
+    // CHECK: spirv.CL.vloadn {{%.*}}, {{%.*}}, 4 : i32, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    %0 = spirv.CL.vloadn %offset, %p, 4 : i32, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL {
+  spirv.func @vloadn_invalid_offset_width(%offset: i32, %p: !spirv.ptr<f32, CrossWorkgroup>) "None" {
+    // expected-error @+1 {{offset must be 64-bit for the module addressing model}}
+    %0 = spirv.CL.vloadn %offset, %p, 4 : i32, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Logical OpenCL {
+  spirv.func @vloadn_logical_addressing(%offset: i64, %p: !spirv.ptr<f32, CrossWorkgroup>) "None" {
+    // expected-error @+1 {{requires Physical32 or Physical64 addressing model}}
+    %0 = spirv.CL.vloadn %offset, %p, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    spirv.Return
+  }
+}
