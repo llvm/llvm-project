@@ -49,7 +49,7 @@ define fastcc i32 @foo() #0 {
   ; CHECK-NEXT:   $exec_lo = S_MOV_B32 killed $sgpr5
   ; CHECK-NEXT:   $sgpr33 = S_MOV_B32 killed $sgpr4
   ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
-  ; CHECK-NEXT:   S_SETPC_B64_return undef $sgpr30_sgpr31, implicit undef $vgpr0
+  ; CHECK-NEXT:   S_SETPC_B64_return $sgpr30_sgpr31, implicit undef $vgpr0
   fence acquire
   call fastcc void @bar()
   br label %1
