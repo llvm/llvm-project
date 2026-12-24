@@ -5627,13 +5627,17 @@ bool llvm::HasLowerConstantMaterializationCost(unsigned Val1, unsigned Val2,
 /// | Frame overhead in Bytes |      2 |   4 |
 /// | Stack fixup required    |    Yes | Yes |
 /// +-------------------------+--------+-----+
+///
+/// \p MachineOutlinerStackAdjust makes the same SP adjustment as
+/// \p MachineOutlinerDefault without saving or restoring LR.
 
 enum MachineOutlinerClass {
   MachineOutlinerTailCall,
   MachineOutlinerThunk,
   MachineOutlinerNoLRSave,
   MachineOutlinerRegSave,
-  MachineOutlinerDefault
+  MachineOutlinerDefault,
+  MachineOutlinerStackAdjust
 };
 
 enum MachineOutlinerMBBFlags {
@@ -5878,7 +5882,6 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
                               (MachineBasicBlock::reverse_iterator)C.begin())
               : C.isAvailableAcrossAndOutOfSeq(ARM::LR, TRI);
       if (LRIsAvailable) {
-        FrameID = MachineOutlinerNoLRSave;
         NumBytesNoStackCalls += Costs.CallNoLRSave;
         C.setCallInfo(MachineOutlinerNoLRSave, Costs.CallNoLRSave);
         CandidatesWithoutStackFixups.push_back(C);
@@ -5887,7 +5890,6 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
       // Is an unused register available? If so, we won't modify the stack, so
       // we can outline with the same frame type as those that don't save LR.
       else if (findRegisterToSaveLRTo(C)) {
-        FrameID = MachineOutlinerRegSave;
         NumBytesNoStackCalls += Costs.CallRegSave;
         C.setCallInfo(MachineOutlinerRegSave, Costs.CallRegSave);
         CandidatesWithoutStackFixups.push_back(C);
@@ -5905,19 +5907,22 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
       // outline this by saving all of its bytes.
       else
         NumBytesNoStackCalls += SequenceSize;
+
+      // A shared stack fixup requires the same SP adjustment at every call,
+      // but only callers with a live LR need to save it.
+      C.setCallInfo(LRIsAvailable ? MachineOutlinerStackAdjust
+                                  : MachineOutlinerDefault,
+                    Costs.CallDefault);
     }
 
-    // If there are no places where we have to save LR, then note that we don't
-    // have to update the stack. Otherwise, give every candidate the default
-    // call type
+    // Prefer calls without stack fixups when they are no more expensive.
     if (NumBytesNoStackCalls <=
         RepeatedSequenceLocs.size() * Costs.CallDefault) {
       RepeatedSequenceLocs = CandidatesWithoutStackFixups;
       FrameID = MachineOutlinerNoLRSave;
       if (RepeatedSequenceLocs.size() < MinRepeats)
         return std::nullopt;
-    } else
-      SetCandidateCallInfo(MachineOutlinerDefault, Costs.CallDefault);
+    }
   }
 
   // Does every candidate's MBB contain a call?  If so, then we might have a
@@ -6431,14 +6436,9 @@ void ARMBaseInstrInfo::buildOutlinedFrame(
   BuildMI(MBB, MBB.end(), DebugLoc(), get(Subtarget.getReturnOpcode()))
       .add(predOps(ARMCC::AL));
 
-  // Did we have to modify the stack by saving the link register?
-  if (OF.FrameConstructionID != MachineOutlinerDefault &&
-      OF.Candidates[0].CallConstructionID != MachineOutlinerDefault)
-    return;
-
-  // We modified the stack.
-  // Walk over the basic block and fix up all the stack accesses.
-  fixupPostOutline(MBB);
+  // Fix up stack accesses if all callers adjust SP.
+  if (OF.FrameConstructionID == MachineOutlinerDefault)
+    fixupPostOutline(MBB);
 }
 
 MachineBasicBlock::iterator ARMBaseInstrInfo::insertOutlinedCall(
@@ -6475,6 +6475,27 @@ MachineBasicBlock::iterator ARMBaseInstrInfo::insertOutlinedCall(
     // No, so just insert the call.
     It = MBB.insert(It, CallMIB);
     return It;
+  }
+
+  if (C.CallConstructionID == MachineOutlinerStackAdjust) {
+    const MachineFunction &Caller = *C.getMF();
+    const bool AdjustCFA =
+        Caller.needsFrameMoves() &&
+        getRegisterInfo().getFrameRegister(Caller) == ARM::SP;
+    auto AdjustSP = [&](int Offset) {
+      auto Emit = isThumb ? emitT2RegPlusImmediate : emitARMRegPlusImmediate;
+      Emit(MBB, It, DebugLoc(), ARM::SP, ARM::SP, Offset, ARMCC::AL, 0, *this,
+           MachineInstr::NoFlags);
+      if (AdjustCFA)
+        CFIInstBuilder(MBB, It, MachineInstr::NoFlags)
+            .buildAdjustCFAOffset(-Offset);
+    };
+    const int Adjustment = getOutliningStackAdjustment(Caller);
+    AdjustSP(-Adjustment);
+    CallPt = MBB.insert(It, CallMIB);
+    AdjustSP(Adjustment);
+    --It;
+    return CallPt;
   }
 
   const ARMFunctionInfo &AFI = *C.getMF()->getInfo<ARMFunctionInfo>();
