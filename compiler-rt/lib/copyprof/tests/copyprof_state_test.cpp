@@ -271,7 +271,7 @@ TEST_F(CopyProfStateTest, PerObjectStateTrackingWorksCorrectly) {
   char obj[24] = {0};
 
   // Querying an untracked object returns 0 / false.
-  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0);
+  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0u);
   EXPECT_FALSE(GetPerObjectDidAllocate(obj));
 
   InitPerObjectState(obj, sizeof(obj));
@@ -286,7 +286,7 @@ TEST_F(CopyProfStateTest, PerObjectStateTrackingWorksCorrectly) {
   EXPECT_EQ(GetPerObjectTrackedSize(obj), sizeof(obj) + 77 + 32);
 
   RemovePerObjectState(obj);
-  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0);
+  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0u);
   EXPECT_FALSE(GetPerObjectDidAllocate(obj));
 }
 
@@ -340,7 +340,7 @@ TEST_F(CopyProfStateTest, AllocationDuringCopyIsRecordedInPerObjectState) {
   // must be zero.
   __copyprof_dtor_enter_callback(obj, sizeof(obj));
   __copyprof_dtor_exit_callback(obj, sizeof(obj));
-  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0);
+  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0u);
 }
 
 TEST_F(CopyProfStateTest, FailedAllocationDuringCopyIsNotRecorded) {
@@ -363,7 +363,7 @@ TEST_F(CopyProfStateTest, FailedAllocationDuringCopyIsNotRecorded) {
   // must be zero.
   __copyprof_dtor_enter_callback(obj, sizeof(obj));
   __copyprof_dtor_exit_callback(obj, sizeof(obj));
-  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0);
+  EXPECT_EQ(GetPerObjectTrackedSize(obj), 0u);
 }
 
 TEST_F(CopyProfStateTest,
