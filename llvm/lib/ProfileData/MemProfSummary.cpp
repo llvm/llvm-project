@@ -87,6 +87,6 @@ void MemProfSummary::buildDataAccessSummary(
     const DataAccessProfData &DataAccessProfile) {
   HasDataAccessProfile = true;
   NumHotSymbolsAndStringLiterals = DataAccessProfile.getRecords().size();
-  NumKnownColdSymbols = DataAccessProfile.getKnownColdSymbols().size();
-  NumKnownColdStringLiterals = DataAccessProfile.getKnownColdHashes().size();
+  NumKnownColdSymbols = DataAccessProfile.getNumKnownColdSymbols();
+  NumKnownColdStringLiterals = DataAccessProfile.getNumKnownColdHashes();
 }
