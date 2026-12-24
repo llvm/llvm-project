@@ -1,0 +1,53 @@
+## PIC code calls __sanitizer_cov through the GOT: "ld $25, off($gp)" and
+## "jalr $25". sancov should read the GOT entry at _gp + off to find the
+## callee.
+
+# RUN: yaml2obj -DENDIAN=ELFDATA2LSB -DCLASS=ELFCLASS32 \
+# RUN:   -DCODE=1080998f09f82003000000001480998f09f82003000000001080998f25c8800009f82003000000000800e00300000000 \
+# RUN:   -DGOT=2810000000100000 %s -o %t.el
+# RUN: sancov -print-coverage-pcs %t.el | FileCheck %s --implicit-check-not=0x
+# RUN: yaml2obj -DENDIAN=ELFDATA2MSB -DCLASS=ELFCLASS64 \
+# RUN:   -DCODE=df9980100320f80900000000df9980180320f80900000000df9980100080c8250320f8090000000003e0000800000000 \
+# RUN:   -DGOT=00000000000010280000000000001000 %s -o %t.be
+# RUN: sancov -print-coverage-pcs %t.be | FileCheck %s --implicit-check-not=0x
+
+## 0x1000: lw/ld $25, -0x7ff0($gp)   GOT[0] = 0x1028, __sanitizer_cov_trace_pc_guard
+## 0x1004: jalr $25
+## 0x1008: nop
+## 0x100c: lw/ld $25, -0x7fec/-0x7fe8($gp)   GOT[1] = 0x1000, not a coverage call
+## 0x1010: jalr $25
+## 0x1014: nop
+## 0x1018: lw/ld $25, -0x7ff0($gp)
+## 0x101c: move $25, $4   overwrites the GOT entry
+## 0x1020: jalr $25
+## 0x1024: nop
+## 0x1028: jr $ra
+## 0x102c: nop
+# CHECK: 0x1004
+
+--- !ELF
+FileHeader:
+  Class:   [[CLASS]]
+  Data:    [[ENDIAN]]
+  Type:    ET_EXEC
+  Machine: EM_MIPS
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address: 0x1000
+    Content: [[CODE]]
+  - Name:    .got
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_WRITE ]
+    Address: 0x2000
+    Content: [[GOT]]
+Symbols:
+  - Name:    __sanitizer_cov_trace_pc_guard
+    Type:    STT_FUNC
+    Section: .text
+    Value:   0x1028
+    Binding: STB_GLOBAL
+  - Name:    _gp
+    Section: .got
+    Value:   0x9ff0

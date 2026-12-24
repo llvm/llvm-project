@@ -26,6 +26,7 @@
 #include "llvm/Object/Archive.h"
 #include "llvm/Object/Binary.h"
 #include "llvm/Object/COFF.h"
+#include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Object/XCOFFObjectFile.h"
@@ -34,6 +35,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Driver.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -50,6 +52,7 @@
 #include "llvm/Support/YAMLParser.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -730,6 +733,99 @@ static uint64_t getPreviousInstructionPc(uint64_t PC, Triple TheTriple) {
   return PC - 4;
 }
 
+// MIPS PIC code calls through the GOT: "ld $25, %call16(f)($gp)" followed by
+// "jalr $25". Unless the linker relaxed the call to a direct bal, its target is
+// only known from the GOT entry, which holds the link-time address of f when f
+// is defined in the file. This assumes $gp holds _gp, so it does not handle
+// multi-GOT links.
+class MipsGOTCalls {
+  static constexpr int T9 = 25, GP = 28; // DWARF register numbers.
+
+  const object::ELFObjectFileBase *ELF = nullptr;
+  const MCRegisterInfo &MRI;
+  const MCInstrInfo &MII;
+  uint64_t GPValue = 0;
+  std::optional<uint64_t> T9Value;
+
+  bool isReg(const MCOperand &Op, int DwarfReg) const {
+    return Op.isReg() && Op.getReg() &&
+           MRI.getDwarfRegNum(Op.getReg(), false) == DwarfReg;
+  }
+
+  std::optional<uint64_t> readGOT(uint64_t Addr) const {
+    unsigned Size = ELF->getBytesInAddress();
+    for (object::SectionRef Sec : ELF->sections()) {
+      if (Sec.isVirtual() || Addr < Sec.getAddress() ||
+          Addr + Size > Sec.getAddress() + Sec.getSize())
+        continue;
+      Expected<StringRef> Contents = Sec.getContents();
+      if (!Contents) {
+        consumeError(Contents.takeError());
+        return std::nullopt;
+      }
+      const char *P = Contents->data() + (Addr - Sec.getAddress());
+      llvm::endianness E = ELF->isLittleEndian() ? llvm::endianness::little
+                                                 : llvm::endianness::big;
+      return Size == 8 ? support::endian::read64(P, E)
+                       : support::endian::read32(P, E);
+    }
+    return std::nullopt;
+  }
+
+public:
+  MipsGOTCalls(const object::ObjectFile &O, const MCRegisterInfo &MRI,
+               const MCInstrInfo &MII)
+      : MRI(MRI), MII(MII) {
+    if (!Triple(Triple::ArchType(O.getArch())).isMIPS())
+      return;
+    for (const object::SymbolRef &Symbol : O.symbols()) {
+      Expected<StringRef> Name = Symbol.getName();
+      Expected<uint64_t> Address = Symbol.getAddress();
+      if (Name && Address && *Name == "_gp") {
+        ELF = dyn_cast<object::ELFObjectFileBase>(&O);
+        GPValue = *Address;
+        return;
+      }
+      if (!Name)
+        consumeError(Name.takeError());
+      if (!Address)
+        consumeError(Address.takeError());
+    }
+  }
+
+  // Record the GOT entry loaded into $25 by "ld/lw $25, imm($gp)".
+  void update(const MCInst &Inst) {
+    if (!ELF)
+      return;
+    const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+    if (Desc.mayLoad() && Desc.getNumDefs() == 1 &&
+        Inst.getNumOperands() == 3 && isReg(Inst.getOperand(0), T9) &&
+        isReg(Inst.getOperand(1), GP) && Inst.getOperand(2).isImm()) {
+      T9Value = readGOT(GPValue + Inst.getOperand(2).getImm());
+      return;
+    }
+    // Forget $25 after a call or anything else that may write it.
+    if (Desc.isCall())
+      T9Value.reset();
+    for (unsigned I = 0, E = Desc.getNumDefs(); I != E; ++I)
+      if (isReg(Inst.getOperand(I), T9))
+        T9Value.reset();
+  }
+
+  // If Inst is "jalr $25" after a GOT load into $25, return the GOT entry.
+  bool getCallTarget(const MCInst &Inst, uint64_t &Target) const {
+    if (!T9Value)
+      return false;
+    const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+    for (unsigned I = Desc.getNumDefs(), E = Inst.getNumOperands(); I != E; ++I)
+      if (isReg(Inst.getOperand(I), T9)) {
+        Target = *T9Value;
+        return true;
+      }
+    return false;
+  }
+};
+
 // Locate addresses of all coverage points in a file. Coverage point
 // is defined as the 'address of instruction following __sanitizer_cov
 // call - 1'.
@@ -772,6 +868,8 @@ static void getObjectCoveragePoints(const object::ObjectFile &O,
   if (SanCovAddrs.empty())
     fail("__sanitizer_cov* functions not found");
 
+  MipsGOTCalls GOTCalls(O, *MRI, *MII);
+
   for (object::SectionRef Section : O.sections()) {
     if (Section.isVirtual() || !Section.isText()) // llvm-objdump does the same.
       continue;
@@ -809,9 +907,11 @@ static void getObjectCoveragePoints(const object::ObjectFile &O,
       uint64_t CovPoint = getPreviousInstructionPc(RetAddr, TheTriple);
       uint64_t Target;
       if (MIA->isCall(Inst) &&
-          MIA->evaluateBranch(Inst, SectionAddr + Index, Size, Target) &&
+          (MIA->evaluateBranch(Inst, SectionAddr + Index, Size, Target) ||
+           GOTCalls.getCallTarget(Inst, Target)) &&
           SanCovAddrs.find(Target) != SanCovAddrs.end())
         Addrs->insert(CovPoint);
+      GOTCalls.update(Inst);
       MIA->updateState(Inst, STI.get(), Addr);
     }
   }
