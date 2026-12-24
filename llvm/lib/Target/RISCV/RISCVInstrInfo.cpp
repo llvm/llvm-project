@@ -4091,7 +4091,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   // outlined body and the remaining code. To preserve correct unwind info, we
   // only outline when all CFIs in the function can be outlined together.
   for (outliner::Candidate &C : RepeatedSequenceLocs) {
-    std::vector<MCCFIInstruction> CFIInstructions =
+    const std::vector<MCCFIInstruction> &CFIInstructions =
         C.getMF()->getFrameInstructions();
 
     if (CFICount > 0 && CFICount != CFIInstructions.size())
