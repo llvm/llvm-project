@@ -1578,6 +1578,23 @@ if(LLVM_CCACHE_BUILD)
   endif()
 endif()
 
+if(WIN32 AND CMAKE_GENERATOR MATCHES "^Ninja")
+  foreach(lang IN ITEMS C CXX)
+    if(CMAKE_${lang}_COMPILER_ID STREQUAL "Clang" AND
+       CMAKE_${lang}_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" AND
+       CMAKE_DEPFILE_FLAGS_${lang} MATCHES "(^| )-clang:-MD( |$)" AND
+       (CMAKE_${lang}_COMPILER_LAUNCHER MATCHES "(^|[/\\\\])ccache(\\.exe)?(;|$)" OR
+        (LLVM_CCACHE_BUILD AND NOT CMAKE_HOST_WIN32)))
+      # ccache does not understand clang-cl's forwarded depfile flags. Older
+      # versions can drop the depfile on a cache hit or silently disable depend
+      # mode, allowing a stale PCH to be restored. Use /showIncludes so both
+      # ccache and Ninja can read the same include list.
+      set(CMAKE_DEPFILE_FLAGS_${lang} "/showIncludes")
+      set(CMAKE_${lang}_DEPFILE_FORMAT msvc)
+    endif()
+  endforeach()
+endif()
+
 set(LLVM_THINLTO_CACHE_PATH "${PROJECT_BINARY_DIR}/lto.cache" CACHE STRING "Set ThinLTO cache path. This can be used when building LLVM from several different directiories.")
 
 if(LLVM_ENABLE_LTO AND WIN32 AND NOT LINKER_IS_LLD_LINK AND NOT MINGW)
