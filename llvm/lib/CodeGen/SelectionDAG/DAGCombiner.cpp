@@ -781,10 +781,12 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// Helper function for mergeConsecutiveStores. Checks if candidate stores
     /// have indirect dependency through their operands. RootNode is the
     /// predecessor to all stores calculated by getStoreMergeCandidates and is
-    /// used to prune the dependency check. \return True if safe to merge.
+    /// used to prune the dependency check. RootNodes caches the TokenFactor
+    /// expansion of RootNode across failed checks while the DAG is unmodified.
+    /// \return True if safe to merge.
     bool checkMergeStoreCandidatesForDependencies(
         SmallVectorImpl<MemOpLink> &StoreNodes, unsigned NumStores,
-        SDNode *RootNode);
+        SDNode *RootNode, SmallPtrSet<const SDNode *, 32> &RootNodes);
 
     /// Helper function for tryStoreMergeOfLoads. Checks if the load/store
     /// chain has a call in it. \return True if a call is found.
@@ -799,8 +801,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// This is a helper function for mergeConsecutiveStores. It is used for
     /// store chains that are composed entirely of constant values.
     bool tryStoreMergeOfConstants(SmallVectorImpl<MemOpLink> &StoreNodes,
-                                  unsigned NumConsecutiveStores,
-                                  EVT MemVT, SDNode *Root, bool AllowVectors);
+                                  unsigned NumConsecutiveStores, EVT MemVT,
+                                  SDNode *Root,
+                                  SmallPtrSet<const SDNode *, 32> &RootNodes,
+                                  bool AllowVectors);
 
     /// This is a helper function for mergeConsecutiveStores. It is used for
     /// store chains that are composed entirely of extracted vector elements.
@@ -808,14 +812,17 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// vector store rather than a sequence of scalar stores.
     bool tryStoreMergeOfExtracts(SmallVectorImpl<MemOpLink> &StoreNodes,
                                  unsigned NumConsecutiveStores, EVT MemVT,
-                                 SDNode *Root);
+                                 SDNode *Root,
+                                 SmallPtrSet<const SDNode *, 32> &RootNodes);
 
     /// This is a helper function for mergeConsecutiveStores. It is used for
     /// store chains that are composed entirely of loaded values.
     bool tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
                               unsigned NumConsecutiveStores, EVT MemVT,
-                              SDNode *Root, bool AllowVectors,
-                              bool IsNonTemporalStore, bool IsNonTemporalLoad);
+                              SDNode *Root,
+                              SmallPtrSet<const SDNode *, 32> &RootNodes,
+                              bool AllowVectors, bool IsNonTemporalStore,
+                              bool IsNonTemporalLoad);
 
     /// Merge consecutive store operations into a wide store.
     /// This optimization uses wide integers or vectors when possible.
@@ -24318,29 +24325,30 @@ DAGCombiner::getStoreMergeCandidates(StoreSDNode *St,
 // its operands. Check in parallel by searching up from operands of candidates.
 bool DAGCombiner::checkMergeStoreCandidatesForDependencies(
     SmallVectorImpl<MemOpLink> &StoreNodes, unsigned NumStores,
-    SDNode *RootNode) {
+    SDNode *RootNode, SmallPtrSet<const SDNode *, 32> &RootNodes) {
   // FIXME: We should be able to truncate a full search of
   // predecessors by doing a BFS and keeping tabs the originating
   // stores from which worklist nodes come from in a similar way to
   // TokenFactor simplfication.
 
-  SmallPtrSet<const SDNode *, 32> Visited;
   SmallVector<const SDNode *, 8> Worklist;
 
   // RootNode is a predecessor to all candidates so we need not search
   // past it. Add RootNode (peeking through TokenFactors). Do not count
   // these towards size check.
-
-  Worklist.push_back(RootNode);
-  while (!Worklist.empty()) {
-    auto N = Worklist.pop_back_val();
-    if (!Visited.insert(N).second)
-      continue; // Already present in Visited.
-    if (N->getOpcode() == ISD::TokenFactor) {
-      for (SDValue Op : N->ops())
-        Worklist.push_back(Op.getNode());
+  if (RootNodes.empty()) {
+    Worklist.push_back(RootNode);
+    while (!Worklist.empty()) {
+      auto N = Worklist.pop_back_val();
+      if (!RootNodes.insert(N).second)
+        continue; // Already present in RootNodes.
+      if (N->getOpcode() == ISD::TokenFactor) {
+        for (SDValue Op : N->ops())
+          Worklist.push_back(Op.getNode());
+      }
     }
   }
+  SmallPtrSet<const SDNode *, 32> Visited = RootNodes;
 
   // Don't count pruning nodes towards max.
   unsigned int Max = 1024 + Visited.size();
@@ -24382,6 +24390,9 @@ bool DAGCombiner::checkMergeStoreCandidatesForDependencies(
       }
       return false;
     }
+  // The caller will now merge the stores and modify the DAG, so drop the
+  // cached expansion of RootNode.
+  RootNodes.clear();
   return true;
 }
 
@@ -24459,7 +24470,8 @@ DAGCombiner::getConsecutiveStores(SmallVectorImpl<MemOpLink> &StoreNodes,
 
 bool DAGCombiner::tryStoreMergeOfConstants(
     SmallVectorImpl<MemOpLink> &StoreNodes, unsigned NumConsecutiveStores,
-    EVT MemVT, SDNode *RootNode, bool AllowVectors) {
+    EVT MemVT, SDNode *RootNode, SmallPtrSet<const SDNode *, 32> &RootNodes,
+    bool AllowVectors) {
   LLVMContext &Context = *DAG.getContext();
   const DataLayout &DL = DAG.getDataLayout();
   int64_t ElementSizeBytes = MemVT.getStoreSize();
@@ -24568,8 +24580,8 @@ bool DAGCombiner::tryStoreMergeOfConstants(
     }
 
     // Check that we can merge these candidates without causing a cycle.
-    if (!checkMergeStoreCandidatesForDependencies(StoreNodes, NumElem,
-                                                  RootNode)) {
+    if (!checkMergeStoreCandidatesForDependencies(StoreNodes, NumElem, RootNode,
+                                                  RootNodes)) {
       StoreNodes.erase(StoreNodes.begin(), StoreNodes.begin() + NumElem);
       NumConsecutiveStores -= NumElem;
       continue;
@@ -24588,7 +24600,7 @@ bool DAGCombiner::tryStoreMergeOfConstants(
 
 bool DAGCombiner::tryStoreMergeOfExtracts(
     SmallVectorImpl<MemOpLink> &StoreNodes, unsigned NumConsecutiveStores,
-    EVT MemVT, SDNode *RootNode) {
+    EVT MemVT, SDNode *RootNode, SmallPtrSet<const SDNode *, 32> &RootNodes) {
   LLVMContext &Context = *DAG.getContext();
   const DataLayout &DL = DAG.getDataLayout();
   unsigned NumMemElts = MemVT.isVector() ? MemVT.getVectorNumElements() : 1;
@@ -24639,7 +24651,7 @@ bool DAGCombiner::tryStoreMergeOfExtracts(
 
     // Check that we can merge these candidates without causing a cycle.
     if (!checkMergeStoreCandidatesForDependencies(StoreNodes, NumStoresToMerge,
-                                                  RootNode)) {
+                                                  RootNode, RootNodes)) {
       StoreNodes.erase(StoreNodes.begin(),
                        StoreNodes.begin() + NumStoresToMerge);
       NumConsecutiveStores -= NumStoresToMerge;
@@ -24656,11 +24668,10 @@ bool DAGCombiner::tryStoreMergeOfExtracts(
   return MadeChange;
 }
 
-bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
-                                       unsigned NumConsecutiveStores, EVT MemVT,
-                                       SDNode *RootNode, bool AllowVectors,
-                                       bool IsNonTemporalStore,
-                                       bool IsNonTemporalLoad) {
+bool DAGCombiner::tryStoreMergeOfLoads(
+    SmallVectorImpl<MemOpLink> &StoreNodes, unsigned NumConsecutiveStores,
+    EVT MemVT, SDNode *RootNode, SmallPtrSet<const SDNode *, 32> &RootNodes,
+    bool AllowVectors, bool IsNonTemporalStore, bool IsNonTemporalLoad) {
   LLVMContext &Context = *DAG.getContext();
   const DataLayout &DL = DAG.getDataLayout();
   int64_t ElementSizeBytes = MemVT.getStoreSize();
@@ -24852,8 +24863,8 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
     }
 
     // Check that we can merge these candidates without causing a cycle.
-    if (!checkMergeStoreCandidatesForDependencies(StoreNodes, NumElem,
-                                                  RootNode)) {
+    if (!checkMergeStoreCandidatesForDependencies(StoreNodes, NumElem, RootNode,
+                                                  RootNodes)) {
       StoreNodes.erase(StoreNodes.begin(), StoreNodes.begin() + NumElem);
       LoadNodes.erase(LoadNodes.begin(), LoadNodes.begin() + NumElem);
       NumConsecutiveStores -= NumElem;
@@ -25045,6 +25056,7 @@ bool DAGCombiner::mergeConsecutiveStores(StoreSDNode *St) {
   // mergeable cases. To prevent this, we prune such stores from the
   // front of StoreNodes here.
   bool MadeChange = false;
+  SmallPtrSet<const SDNode *, 32> RootNodes;
   while (StoreNodes.size() > 1) {
     unsigned NumConsecutiveStores =
         getConsecutiveStores(StoreNodes, ElementSizeBytes);
@@ -25056,19 +25068,20 @@ bool DAGCombiner::mergeConsecutiveStores(StoreSDNode *St) {
     assert(NumConsecutiveStores >= 2 && "Expected at least 2 stores");
     switch (StoreSrc) {
     case StoreSource::Constant:
-      MadeChange |= tryStoreMergeOfConstants(StoreNodes, NumConsecutiveStores,
-                                             MemVT, RootNode, AllowVectors);
+      MadeChange |=
+          tryStoreMergeOfConstants(StoreNodes, NumConsecutiveStores, MemVT,
+                                   RootNode, RootNodes, AllowVectors);
       break;
 
     case StoreSource::Extract:
       MadeChange |= tryStoreMergeOfExtracts(StoreNodes, NumConsecutiveStores,
-                                            MemVT, RootNode);
+                                            MemVT, RootNode, RootNodes);
       break;
 
     case StoreSource::Load:
-      MadeChange |= tryStoreMergeOfLoads(StoreNodes, NumConsecutiveStores,
-                                         MemVT, RootNode, AllowVectors,
-                                         IsNonTemporalStore, IsNonTemporalLoad);
+      MadeChange |= tryStoreMergeOfLoads(
+          StoreNodes, NumConsecutiveStores, MemVT, RootNode, RootNodes,
+          AllowVectors, IsNonTemporalStore, IsNonTemporalLoad);
       break;
 
     default:
