@@ -587,6 +587,16 @@ define void @initializes(ptr initializes((-4, 0), (4, 8)) %a) {
   ret void
 }
 
+; CHECK: define void @initializes_bounds(ptr initializes((-9223372036854775808, 9223372036854775807)) %a)
+define void @initializes_bounds(ptr initializes((-9223372036854775808, 9223372036854775807)) %a) {
+  ret void
+}
+
+; CHECK: define void @initializes_wrap(ptr initializes((-1, 0)) %a)
+define void @initializes_wrap(ptr initializes((18446744073709551615, 0)) %a) {
+  ret void
+}
+
 ; CHECK: define void @captures(ptr captures(address) %p)
 define void @captures(ptr captures(address) %p) {
   ret void
