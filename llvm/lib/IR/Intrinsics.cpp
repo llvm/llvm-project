@@ -662,6 +662,13 @@ bool Intrinsic::isTriviallyScalarizable(ID id) {
 #include "llvm/IR/IntrinsicImpl.inc"
 }
 
+bool Intrinsic::propagatesPoison(ID id) {
+  if (id >= num_intrinsics)
+    return false;
+#define GET_INTRINSIC_PROPAGATES_POISON_TABLE
+#include "llvm/IR/IntrinsicImpl.inc"
+}
+
 bool Intrinsic::hasPrettyPrintedArgs(ID id){
 #define GET_INTRINSIC_PRETTY_PRINT_TABLE
 #include "llvm/IR/IntrinsicImpl.inc"

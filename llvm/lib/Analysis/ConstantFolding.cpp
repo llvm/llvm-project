@@ -4437,7 +4437,7 @@ static Constant *ConstantFoldScalarCall(StringRef Name,
                                         const Function *CtxF = nullptr) {
   if (IntrinsicID != Intrinsic::not_intrinsic &&
       any_of(Operands, IsaPred<PoisonValue>) &&
-      intrinsicPropagatesPoison(IntrinsicID))
+      Intrinsic::propagatesPoison(IntrinsicID))
     return PoisonValue::get(Ty);
 
   if (Operands.size() == 1)

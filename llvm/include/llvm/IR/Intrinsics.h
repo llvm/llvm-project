@@ -93,6 +93,9 @@ LLVM_ABI bool isOverloaded(ID id);
 /// scalar form and all vectors for the vector form.
 LLVM_ABI bool isTriviallyScalarizable(ID id);
 
+/// Returns true if the intrinsic propagates poison from all operands.
+LLVM_ABI bool propagatesPoison(ID id);
+
 /// Returns true if the intrinsic has pretty printed immediate arguments.
 LLVM_ABI bool hasPrettyPrintedArgs(ID id);
 

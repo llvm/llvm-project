@@ -2059,7 +2059,7 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
           II->dropUBImplyingAttrsAndMetadata();
         // A result lane is poison if any operand lane is poison, but only for
         // intrinsics that are known to propagate poison elementwise.
-        if (intrinsicPropagatesPoison(IID))
+        if (Intrinsic::propagatesPoison(IID))
           PoisonElts = PoisonEltsAcc;
       }
       break;
