@@ -9474,6 +9474,9 @@ SDValue TargetLowering::expandCLMUL(SDNode *Node, SelectionDAG &DAG) const {
         SDValue Zi = DAG.getConstant(0, DL, VT);
         for (unsigned J = 0; J < S; ++J) {
           unsigned K = (I + S - J) % S;
+          // When squaring, xJ * yK and xK * yJ are equal, so they cancel.
+          if (X == Y && J != K)
+            continue;
           SDValue P = DAG.getNode(ISD::MUL, DL, VT, Xp[J], Yp[K]);
           Zi = DAG.getNode(ISD::XOR, DL, VT, Zi, P);
         }
