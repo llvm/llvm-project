@@ -772,6 +772,25 @@ FailureOr<LinalgOp> mlir::linalg::specializeGenericOp(RewriterBase &rewriter,
 }
 
 namespace {
+
+class SpecializationListener : public RewriterBase::Listener {
+public:
+  SpecializationListener() {}
+
+protected:
+  void notifyOperationReplaced(Operation *op, ValueRange replacement) override {
+    // Replacement is always empty with linalg on memrefs
+    if (GenericOp genericOp = dyn_cast<linalg::GenericOp>(*op)) {
+      SmallVector<NamedAttribute> attrs =
+          linalg::getPrunedAttributeList(genericOp);
+      for (Value val : replacement) {
+        if (val.getDefiningOp())
+          val.getDefiningOp()->setDiscardableAttrs(attrs);
+      }
+    }
+  }
+};
+
 struct LinalgSpecializeGenericOpsPass
     : public impl::LinalgSpecializeGenericOpsPassBase<
           LinalgSpecializeGenericOpsPass> {
@@ -787,7 +806,11 @@ void LinalgSpecializeGenericOpsPass::runOnOperation() {
   populateLinalgGenericOpsSpecializationPatterns(patterns);
   populateDecomposeProjectedPermutationPatterns(patterns);
 
-  if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
+  SpecializationListener listener;
+
+  if (failed(
+          applyPatternsGreedily(getOperation(), std::move(patterns),
+                                GreedyRewriteConfig().setListener(&listener))))
     signalPassFailure();
 }
 
