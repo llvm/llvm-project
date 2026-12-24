@@ -383,10 +383,9 @@ for.end:
   ret <2 x i8> %urem
 }
 
-define <2 x i8> @known_power_of_two_urem_loop_ashr_vec_negative(<2 x i8> %x, i8 %n) {
 ; Cannot deduce induction variable is a power of 2 for ashr if one lane of its
 ; starting value is equal to sign bit.
-;
+define <2 x i8> @known_power_of_two_urem_loop_ashr_vec_negative(<2 x i8> %x, i8 %n) {
 ; CHECK-LABEL: @known_power_of_two_urem_loop_ashr_vec_negative(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
@@ -449,10 +448,9 @@ for.end:
   ret <2 x i8> %urem
 }
 
-define <2 x i8> @known_power_of_two_urem_loop_sdiv_vec_negative(<2 x i8> %x, i8 %n) {
 ; Cannot deduce induction variable is a power of 2 for sdiv if one lane of its
 ; starting value is equal to sign bit.
-;
+define <2 x i8> @known_power_of_two_urem_loop_sdiv_vec_negative(<2 x i8> %x, i8 %n) {
 ; CHECK-LABEL: @known_power_of_two_urem_loop_sdiv_vec_negative(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
