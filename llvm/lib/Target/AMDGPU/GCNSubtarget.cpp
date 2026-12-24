@@ -361,12 +361,24 @@ bool GCNSubtarget::zeroesHigh16BitsOfDest(unsigned Opcode) const {
   case AMDGPU::V_MAD_I16_e64:
   case AMDGPU::V_FMA_F16_e64:
   case AMDGPU::V_DIV_FIXUP_F16_e64:
-    // On gfx10, all 16-bit instructions preserve the high bits.
-    return getGeneration() <= AMDGPUSubtarget::GFX9;
   case AMDGPU::V_MADAK_F16:
   case AMDGPU::V_MADMK_F16:
   case AMDGPU::V_MAC_F16_e64:
   case AMDGPU::V_MAC_F16_e32:
+    // On gfx10, all 16-bit instructions preserve the high bits.
+    return getGeneration() <= AMDGPUSubtarget::GFX9;
+  case AMDGPU::V_CVT_U16_F16_e32:
+  case AMDGPU::V_CVT_U16_F16_e64:
+  case AMDGPU::V_CVT_I16_F16_e32:
+  case AMDGPU::V_CVT_I16_F16_e64:
+  case AMDGPU::V_CVT_NORM_U16_F16_e32:
+  case AMDGPU::V_CVT_NORM_U16_F16_e64:
+  case AMDGPU::V_CVT_NORM_I16_F16_e32:
+  case AMDGPU::V_CVT_NORM_I16_F16_e64:
+  case AMDGPU::V_SAT_PK_U8_I16_e32:
+  case AMDGPU::V_SAT_PK_U8_I16_e64:
+    // These have not been tested on gfx8.
+    return getGeneration() == AMDGPUSubtarget::GFX9;
   case AMDGPU::V_FMAMK_F16:
   case AMDGPU::V_FMAAK_F16:
   case AMDGPU::V_FMAC_F16_e64:
