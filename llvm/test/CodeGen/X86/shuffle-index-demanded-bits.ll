@@ -43,7 +43,6 @@ define <64 x i8> @vpermb_and(<64 x i8> %v, <64 x i8> %idx) nounwind {
 ;
 ; AVX512-LABEL: vpermb_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermb %zmm0, %zmm1, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <64 x i8> %idx, splat (i8 63)
@@ -99,7 +98,6 @@ define <32 x i16> @vpermw_and(<32 x i16> %v, <32 x i16> %idx) nounwind {
 ;
 ; AVX512-LABEL: vpermw_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermw %zmm0, %zmm1, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <32 x i16> %idx, splat (i16 31)
@@ -111,25 +109,24 @@ define <16 x i32> @vpermd_512_and(<16 x i32> %v, <16 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_512_and:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm4 = [15,15,15,15,15,15,15,15]
-; AVX2-NEXT:    vpand %ymm4, %ymm3, %ymm3
-; AVX2-NEXT:    vpand %ymm4, %ymm2, %ymm2
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm4 = [8,8,8,8,8,8,8,8]
-; AVX2-NEXT:    vpcmpgtd %ymm2, %ymm4, %ymm5
+; AVX2-NEXT:    vpand %ymm4, %ymm3, %ymm5
+; AVX2-NEXT:    vpand %ymm4, %ymm2, %ymm4
 ; AVX2-NEXT:    vpermd %ymm0, %ymm2, %ymm6
-; AVX2-NEXT:    vpsubd %ymm4, %ymm2, %ymm2
+; AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm7 = [8,8,8,8,8,8,8,8]
+; AVX2-NEXT:    vpcmpgtd %ymm4, %ymm7, %ymm4
+; AVX2-NEXT:    vpsubd %ymm7, %ymm2, %ymm2
 ; AVX2-NEXT:    vpermd %ymm1, %ymm2, %ymm2
-; AVX2-NEXT:    vblendvps %ymm5, %ymm6, %ymm2, %ymm2
-; AVX2-NEXT:    vpcmpgtd %ymm3, %ymm4, %ymm5
+; AVX2-NEXT:    vblendvps %ymm4, %ymm6, %ymm2, %ymm2
 ; AVX2-NEXT:    vpermd %ymm0, %ymm3, %ymm0
-; AVX2-NEXT:    vpsubd %ymm4, %ymm3, %ymm3
+; AVX2-NEXT:    vpcmpgtd %ymm5, %ymm7, %ymm4
+; AVX2-NEXT:    vpsubd %ymm7, %ymm3, %ymm3
 ; AVX2-NEXT:    vpermd %ymm1, %ymm3, %ymm1
-; AVX2-NEXT:    vblendvps %ymm5, %ymm0, %ymm1, %ymm1
+; AVX2-NEXT:    vblendvps %ymm4, %ymm0, %ymm1, %ymm1
 ; AVX2-NEXT:    vmovaps %ymm2, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermd_512_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermps %zmm0, %zmm1, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <16 x i32> %idx, splat (i32 15)
@@ -140,14 +137,11 @@ define <16 x i32> @vpermd_512_and(<16 x i32> %v, <16 x i32> %idx) nounwind {
 define <8 x i32> @vpermd_256_and(<8 x i32> %v, <8 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_256_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vbroadcastss {{.*#+}} ymm2 = [7,7,7,7,7,7,7,7]
-; AVX2-NEXT:    vandps %ymm2, %ymm1, %ymm1
 ; AVX2-NEXT:    vpermps %ymm0, %ymm1, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermd_256_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm1, %ymm1
 ; AVX512-NEXT:    vpermps %ymm0, %ymm1, %ymm0
 ; AVX512-NEXT:    retq
   %m = and <8 x i32> %idx, splat (i32 7)
@@ -159,20 +153,19 @@ define <4 x i64> @vpermq_256_and(<4 x i64> %v, <4 x i64> %idx) nounwind {
 ; AVX2-LABEL: vpermq_256_and:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpaddq %ymm1, %ymm1, %ymm1
-; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [6,6,6,6]
-; AVX2-NEXT:    vpand %ymm2, %ymm1, %ymm1
-; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm2 = [2,2,2,2]
-; AVX2-NEXT:    vpcmpgtq %ymm2, %ymm1, %ymm2
-; AVX2-NEXT:    vpermpd {{.*#+}} ymm3 = ymm0[2,3,2,3]
-; AVX2-NEXT:    vpermilpd %ymm1, %ymm3, %ymm3
+; AVX2-NEXT:    vpermpd {{.*#+}} ymm2 = ymm0[2,3,2,3]
+; AVX2-NEXT:    vpermilpd %ymm1, %ymm2, %ymm2
 ; AVX2-NEXT:    vpermpd {{.*#+}} ymm0 = ymm0[0,1,0,1]
 ; AVX2-NEXT:    vpermilpd %ymm1, %ymm0, %ymm0
-; AVX2-NEXT:    vblendvpd %ymm2, %ymm3, %ymm0, %ymm0
+; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [6,6,6,6]
+; AVX2-NEXT:    vpand %ymm3, %ymm1, %ymm1
+; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm3 = [2,2,2,2]
+; AVX2-NEXT:    vpcmpgtq %ymm3, %ymm1, %ymm1
+; AVX2-NEXT:    vblendvpd %ymm1, %ymm2, %ymm0, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermq_256_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm1, %ymm1
 ; AVX512-NEXT:    vpermpd %ymm0, %ymm1, %ymm0
 ; AVX512-NEXT:    retq
   %m = and <4 x i64> %idx, splat (i64 3)
@@ -183,14 +176,11 @@ define <4 x i64> @vpermq_256_and(<4 x i64> %v, <4 x i64> %idx) nounwind {
 define <4 x i32> @vpermilps_and(<4 x i32> %v, <4 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermilps_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vbroadcastss {{.*#+}} xmm2 = [3,3,3,3]
-; AVX2-NEXT:    vandps %xmm2, %xmm1, %xmm1
 ; AVX2-NEXT:    vpermilps %xmm1, %xmm0, %xmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermilps_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm1
 ; AVX512-NEXT:    vpermilps %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    retq
   %m = and <4 x i32> %idx, splat (i32 3)
@@ -203,14 +193,12 @@ define <2 x i64> @vpermilpd_and(<2 x i64> %v, <2 x i64> %idx) nounwind {
 ; AVX2-LABEL: vpermilpd_and:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpaddq %xmm1, %xmm1, %xmm1
-; AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
 ; AVX2-NEXT:    vpermilpd %xmm1, %xmm0, %xmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermilpd_and:
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vpaddq %xmm1, %xmm1, %xmm1
-; AVX512-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %xmm1
 ; AVX512-NEXT:    vpermilpd %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    retq
   %m = and <2 x i64> %idx, splat (i64 1)
@@ -222,13 +210,11 @@ define <2 x i64> @vpermilpd_and(<2 x i64> %v, <2 x i64> %idx) nounwind {
 define <2 x double> @vpermilpd_intrinsic_and(<2 x double> %v, <2 x i64> %idx) nounwind {
 ; AVX2-LABEL: vpermilpd_intrinsic_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
 ; AVX2-NEXT:    vpermilpd %xmm1, %xmm0, %xmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermilpd_intrinsic_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm1, %xmm1
 ; AVX512-NEXT:    vpermilpd %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    retq
   %m = and <2 x i64> %idx, splat (i64 2)
@@ -240,13 +226,11 @@ define <2 x double> @vpermilpd_intrinsic_and(<2 x double> %v, <2 x i64> %idx) no
 define <16 x i8> @pshufb_and_143(<16 x i8> %v, <16 x i8> %idx) nounwind {
 ; AVX2-LABEL: pshufb_and_143:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
 ; AVX2-NEXT:    vpshufb %xmm1, %xmm0, %xmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: pshufb_and_143:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm1, %xmm1
 ; AVX512-NEXT:    vpshufb %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    retq
   %m = and <16 x i8> %idx, splat (i8 143)
@@ -275,14 +259,11 @@ define <16 x i8> @pshufb_and_15(<16 x i8> %v, <16 x i8> %idx) nounwind {
 define <8 x i32> @vpermd_or(<8 x i32> %v, <8 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_or:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vbroadcastss {{.*#+}} ymm2 = [8,8,8,8,8,8,8,8]
-; AVX2-NEXT:    vorps %ymm2, %ymm1, %ymm1
 ; AVX2-NEXT:    vpermps %ymm0, %ymm1, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermd_or:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vorps {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm1, %ymm1
 ; AVX512-NEXT:    vpermps %ymm0, %ymm1, %ymm0
 ; AVX512-NEXT:    retq
   %m = or <8 x i32> %idx, splat (i32 8)
@@ -313,8 +294,6 @@ define <8 x i32> @vpermd_and_3(<8 x i32> %v, <8 x i32> %idx) nounwind {
 define <8 x i32> @vpermd_shared_index(<8 x i32> %v, <8 x i32> %w, <8 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_shared_index:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm3 = [7,7,7,7,7,7,7,7]
-; AVX2-NEXT:    vpand %ymm3, %ymm2, %ymm2
 ; AVX2-NEXT:    vpermd %ymm0, %ymm2, %ymm0
 ; AVX2-NEXT:    vpermd %ymm1, %ymm2, %ymm1
 ; AVX2-NEXT:    vpsubd %ymm1, %ymm0, %ymm0
@@ -322,7 +301,6 @@ define <8 x i32> @vpermd_shared_index(<8 x i32> %v, <8 x i32> %w, <8 x i32> %idx
 ;
 ; AVX512-LABEL: vpermd_shared_index:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm2, %ymm2
 ; AVX512-NEXT:    vpermd %ymm0, %ymm2, %ymm0
 ; AVX512-NEXT:    vpermd %ymm1, %ymm2, %ymm1
 ; AVX512-NEXT:    vpsubd %ymm1, %ymm0, %ymm0
@@ -339,16 +317,16 @@ define <8 x i32> @vpermd_index_other_use(<8 x i32> %v, <8 x i32> %idx) nounwind 
 ; AVX2-LABEL: vpermd_index_other_use:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpbroadcastd {{.*#+}} ymm2 = [7,7,7,7,7,7,7,7]
-; AVX2-NEXT:    vpand %ymm2, %ymm1, %ymm1
+; AVX2-NEXT:    vpand %ymm2, %ymm1, %ymm2
 ; AVX2-NEXT:    vpermd %ymm0, %ymm1, %ymm0
-; AVX2-NEXT:    vpsubd %ymm1, %ymm0, %ymm0
+; AVX2-NEXT:    vpsubd %ymm2, %ymm0, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermd_index_other_use:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm1, %ymm1
+; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm1, %ymm2
 ; AVX512-NEXT:    vpermd %ymm0, %ymm1, %ymm0
-; AVX512-NEXT:    vpsubd %ymm1, %ymm0, %ymm0
+; AVX512-NEXT:    vpsubd %ymm2, %ymm0, %ymm0
 ; AVX512-NEXT:    retq
   %m = and <8 x i32> %idx, splat (i32 7)
   %a = call <8 x i32> @llvm.vector.shuffle.v8i32.v8i32(<8 x i32> %v, <8 x i32> %m)
@@ -359,13 +337,11 @@ define <8 x i32> @vpermd_index_other_use(<8 x i32> %v, <8 x i32> %idx) nounwind 
 define <8 x i32> @vpermi2d_and(<8 x i32> %v, <8 x i32> %idx, <8 x i32> %w) nounwind "target-features"="+avx512vl" {
 ; AVX2-LABEL: vpermi2d_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm1, %ymm1
 ; AVX2-NEXT:    vpermt2d %ymm2, %ymm1, %ymm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermi2d_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm1, %ymm1
 ; AVX512-NEXT:    vpermt2d %ymm2, %ymm1, %ymm0
 ; AVX512-NEXT:    retq
   %m = and <8 x i32> %idx, splat (i32 15)
@@ -377,14 +353,12 @@ define <8 x i32> @vpermi2d_and(<8 x i32> %v, <8 x i32> %idx, <8 x i32> %w) nounw
 define <8 x i32> @vpermd_and_even_elts(<8 x i32> %v, <8 x i32> %w, <8 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_and_even_elts:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm2, %ymm2
 ; AVX2-NEXT:    vpermps %ymm0, %ymm2, %ymm0
 ; AVX2-NEXT:    vblendps {{.*#+}} ymm0 = ymm0[0],ymm1[1],ymm0[2],ymm1[3],ymm0[4],ymm1[5],ymm0[6],ymm1[7]
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermd_and_even_elts:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm2, %ymm2
 ; AVX512-NEXT:    vpermps %ymm0, %ymm2, %ymm0
 ; AVX512-NEXT:    vblendps {{.*#+}} ymm0 = ymm0[0],ymm1[1],ymm0[2],ymm1[3],ymm0[4],ymm1[5],ymm0[6],ymm1[7]
 ; AVX512-NEXT:    retq
@@ -397,7 +371,6 @@ define <8 x i32> @vpermd_and_even_elts(<8 x i32> %v, <8 x i32> %w, <8 x i32> %id
 define <4 x i32> @vpermd_and_low_half(<8 x i32> %v, <8 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_and_low_half:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm1, %ymm1
 ; AVX2-NEXT:    vpermps %ymm0, %ymm1, %ymm0
 ; AVX2-NEXT:    # kill: def $xmm0 killed $xmm0 killed $ymm0
 ; AVX2-NEXT:    vzeroupper
@@ -405,7 +378,6 @@ define <4 x i32> @vpermd_and_low_half(<8 x i32> %v, <8 x i32> %idx) nounwind {
 ;
 ; AVX512-LABEL: vpermd_and_low_half:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm1, %ymm1
 ; AVX512-NEXT:    vpermps %ymm0, %ymm1, %ymm0
 ; AVX512-NEXT:    # kill: def $xmm0 killed $xmm0 killed $ymm0
 ; AVX512-NEXT:    vzeroupper
@@ -419,7 +391,6 @@ define <4 x i32> @vpermd_and_low_half(<8 x i32> %v, <8 x i32> %idx) nounwind {
 define <8 x i32> @vpermd_shared_index_even_elts(<8 x i32> %v, <8 x i32> %w, <8 x i32> %x, <8 x i32> %idx) nounwind {
 ; AVX2-LABEL: vpermd_shared_index_even_elts:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm3, %ymm3
 ; AVX2-NEXT:    vpermd %ymm0, %ymm3, %ymm0
 ; AVX2-NEXT:    vpermd %ymm1, %ymm3, %ymm1
 ; AVX2-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7]
@@ -429,7 +400,6 @@ define <8 x i32> @vpermd_shared_index_even_elts(<8 x i32> %v, <8 x i32> %w, <8 x
 ;
 ; AVX512-LABEL: vpermd_shared_index_even_elts:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %ymm3, %ymm3
 ; AVX512-NEXT:    vpermd %ymm0, %ymm3, %ymm0
 ; AVX512-NEXT:    vpermd %ymm1, %ymm3, %ymm1
 ; AVX512-NEXT:    vpblendd {{.*#+}} ymm0 = ymm0[0],ymm2[1],ymm0[2],ymm2[3],ymm0[4],ymm2[5],ymm0[6],ymm2[7]
@@ -448,14 +418,12 @@ define <8 x i32> @vpermd_shared_index_even_elts(<8 x i32> %v, <8 x i32> %w, <8 x
 define <16 x i8> @pshufb_or_low_half(<16 x i8> %v, <16 x i8> %idx, <16 x i8> %w) nounwind {
 ; AVX2-LABEL: pshufb_or_low_half:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
 ; AVX2-NEXT:    vpshufb %xmm1, %xmm0, %xmm0
 ; AVX2-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm2[0]
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: pshufb_or_low_half:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
 ; AVX512-NEXT:    vpshufb %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm2[0]
 ; AVX512-NEXT:    retq
@@ -468,13 +436,11 @@ define <16 x i8> @pshufb_or_low_half(<16 x i8> %v, <16 x i8> %idx, <16 x i8> %w)
 define <8 x i64> @vpermq_512_and(<8 x i64> %v, <8 x i64> %idx) nounwind "target-features"="+avx512f" {
 ; AVX2-LABEL: vpermq_512_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1
-; AVX2-NEXT:    vpermq %zmm0, %zmm1, %zmm0
+; AVX2-NEXT:    vpermpd %zmm0, %zmm1, %zmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermq_512_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermpd %zmm0, %zmm1, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <8 x i64> %idx, splat (i64 7)
@@ -485,13 +451,11 @@ define <8 x i64> @vpermq_512_and(<8 x i64> %v, <8 x i64> %idx) nounwind "target-
 define <16 x float> @vpermilps_512_and(<16 x float> %v, <16 x i32> %idx) nounwind "target-features"="+avx512f" {
 ; AVX2-LABEL: vpermilps_512_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX2-NEXT:    vpermilps %zmm1, %zmm0, %zmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermilps_512_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandps {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermilps %zmm1, %zmm0, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <16 x i32> %idx, splat (i32 3)
@@ -502,13 +466,11 @@ define <16 x float> @vpermilps_512_and(<16 x float> %v, <16 x i32> %idx) nounwin
 define <8 x double> @vpermilpd_512_and(<8 x double> %v, <8 x i64> %idx) nounwind "target-features"="+avx512f" {
 ; AVX2-LABEL: vpermilpd_512_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1
 ; AVX2-NEXT:    vpermilpd %zmm1, %zmm0, %zmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermilpd_512_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vandpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermilpd %zmm1, %zmm0, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <8 x i64> %idx, splat (i64 2)
@@ -519,13 +481,11 @@ define <8 x double> @vpermilpd_512_and(<8 x double> %v, <8 x i64> %idx) nounwind
 define <64 x i8> @pshufb_512_and_143(<64 x i8> %v, <64 x i8> %idx) nounwind "target-features"="+avx512bw" {
 ; AVX2-LABEL: pshufb_512_and_143:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX2-NEXT:    vpshufb %zmm1, %zmm0, %zmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: pshufb_512_and_143:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpshufb %zmm1, %zmm0, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <64 x i8> %idx, splat (i8 143)
@@ -554,13 +514,11 @@ define <64 x i8> @pshufb_512_and_15(<64 x i8> %v, <64 x i8> %idx) nounwind "targ
 define <64 x i8> @vpermi2b_512_and(<64 x i8> %v, <64 x i8> %idx, <64 x i8> %w) nounwind "target-features"="+avx512vbmi" {
 ; AVX2-LABEL: vpermi2b_512_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX2-NEXT:    vpermt2b %zmm2, %zmm1, %zmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermi2b_512_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to16}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermt2b %zmm2, %zmm1, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <64 x i8> %idx, splat (i8 127)
@@ -571,13 +529,11 @@ define <64 x i8> @vpermi2b_512_and(<64 x i8> %v, <64 x i8> %idx, <64 x i8> %w) n
 define <8 x i64> @vpermi2q_512_and(<8 x i64> %v, <8 x i64> %idx, <8 x i64> %w) nounwind "target-features"="+avx512f" {
 ; AVX2-LABEL: vpermi2q_512_and:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1
 ; AVX2-NEXT:    vpermt2q %zmm2, %zmm1, %zmm0
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: vpermi2q_512_and:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vpandq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm1, %zmm1
 ; AVX512-NEXT:    vpermt2q %zmm2, %zmm1, %zmm0
 ; AVX512-NEXT:    retq
   %m = and <8 x i64> %idx, splat (i64 15)
