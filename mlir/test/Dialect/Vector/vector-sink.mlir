@@ -938,6 +938,35 @@ func.func @negative_extract_load_scalable(%arg0: memref<?xf32>, %arg1: index) ->
   return %1 : f32
 }
 
+// CHECK-LABEL: @extract_load_scalar_dyn_off_defined_before_load
+//  CHECK-SAME:   (%[[ARG0:.*]]: memref<?xf32>, %[[ARG1:.*]]: index, %[[ARG2:.*]]: index, %[[ARG3:.*]]: index)
+func.func @extract_load_scalar_dyn_off_defined_before_load(%arg0: memref<?xf32>, %arg1: index, %arg2: index, %arg3: index) -> f32 {
+// CHECK:   %[[POS:.*]] = arith.remui %[[ARG2]], %[[ARG3]] : index
+// CHECK:   %[[OFF:.*]] = arith.addi %[[ARG1]], %[[POS]] overflow<nsw> : index
+// CHECK:   %[[RES:.*]] = memref.load %[[ARG0]][%[[OFF]]] : memref<?xf32>
+// CHECK:   return %[[RES]] : f32
+  %pos = arith.remui %arg2, %arg3 : index
+  %0 = vector.load %arg0[%arg1] : memref<?xf32>, vector<4xf32>
+  %1 = vector.extract %0[%pos] : f32 from vector<4xf32>
+  return %1 : f32
+}
+
+// CHECK-LABEL: @negative_extract_load_dyn_off_loop_iv
+func.func @negative_extract_load_dyn_off_loop_iv(%arg0: memref<?xf32>, %arg1: index, %arg2: memref<4xf32>) {
+// CHECK:   %[[LOAD:.*]] = vector.load
+// CHECK:   scf.for %[[IV:.*]] =
+// CHECK:     vector.extract %[[LOAD]][%[[IV]]]
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %0 = vector.load %arg0[%arg1] : memref<?xf32>, vector<4xf32>
+  scf.for %i = %c0 to %c4 step %c1 {
+    %1 = vector.extract %0[%i] : f32 from vector<4xf32>
+    memref.store %1, %arg2[%i] : memref<4xf32>
+  }
+  return
+}
+
 //-----------------------------------------------------------------------------
 // [Pattern: StoreOpFromBroadcast]
 //-----------------------------------------------------------------------------
