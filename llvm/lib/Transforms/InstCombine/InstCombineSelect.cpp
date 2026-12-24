@@ -616,6 +616,37 @@ static bool isSelect01(const APInt &C1I, const APInt &C2I) {
   return C1I.isOne() || C1I.isAllOnes() || C2I.isOne() || C2I.isAllOnes();
 }
 
+/// select(C, minmax(Phi, X), Phi) --> minmax(Phi, select(C, X, Identity))
+/// and the same with the select arms swapped.
+/// Only do this if the select is an incoming value of Phi, i.e. a conditional
+/// update of a min/max recurrence. This makes the min/max the incoming value of
+/// Phi, which is the pattern recognized as a reduction. FoldOpIntoSelect does
+/// not undo this, as it leaves min/max recurrences alone.
+static Instruction *
+foldSelectIntoMinMaxRecurrence(SelectInst &SI, Value *TrueVal, Value *FalseVal,
+                               InstCombiner::BuilderTy &Builder) {
+  bool PhiIsTrueVal = isa<PHINode>(TrueVal);
+  auto *PN = dyn_cast<PHINode>(PhiIsTrueVal ? TrueVal : FalseVal);
+  auto *MM = dyn_cast<MinMaxIntrinsic>(PhiIsTrueVal ? FalseVal : TrueVal);
+  // The new min/max is created next to the select, so require the old one to
+  // be in the same block to not move it into a more frequently executed one.
+  if (!PN || !MM || !MM->hasOneUse() || MM->getParent() != SI.getParent() ||
+      !is_contained(PN->incoming_values(), &SI))
+    return nullptr;
+
+  Value *X;
+  if (!match(MM, m_c_MaxOrMin(m_Specific(PN), m_Value(X))))
+    return nullptr;
+
+  Constant *Identity =
+      ConstantExpr::getIntrinsicIdentity(MM->getIntrinsicID(), MM->getType());
+  Value *NewSel =
+      Builder.CreateSelect(SI.getCondition(), PhiIsTrueVal ? Identity : X,
+                           PhiIsTrueVal ? X : Identity, "", &SI);
+  NewSel->takeName(MM);
+  return CallInst::Create(MM->getCalledFunction(), {PN, NewSel});
+}
+
 /// Try to fold the select into one of the operands to allow further
 /// optimization.
 Instruction *InstCombinerImpl::foldSelectIntoOp(SelectInst &SI, Value *TrueVal,
@@ -706,7 +737,7 @@ Instruction *InstCombinerImpl::foldSelectIntoOp(SelectInst &SI, Value *TrueVal,
   if (Instruction *R = TryFoldSelectIntoOp(SI, FalseVal, TrueVal, true))
     return R;
 
-  return nullptr;
+  return foldSelectIntoMinMaxRecurrence(SI, TrueVal, FalseVal, Builder);
 }
 
 static Value *canoncalizeSelectICmpMinMax(const ICmpInst *Cmp, Value *TVal,
