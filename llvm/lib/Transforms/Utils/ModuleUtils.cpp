@@ -133,15 +133,27 @@ static void collectUsedGlobals(GlobalVariable *GV,
     Init.insert(cast<Constant>(Op));
 }
 
-static void appendToUsedList(Module &M, StringRef Name, ArrayRef<GlobalValue *> Values) {
+static void appendToUsedList(Module &M, StringRef Name,
+                             ArrayRef<GlobalValue *> Values) {
   GlobalVariable *GV = M.getGlobalVariable(Name);
 
   SmallSetVector<Constant *, 16> Init;
   collectUsedGlobals(GV, Init);
-  if (GV)
+  Type *ArrayEltTy = PointerType::getUnqual(M.getContext());
+  GlobalValue::ThreadLocalMode TLMode = GlobalValue::NotThreadLocal;
+  std::optional<unsigned> AddrSpace;
+  std::string Section = "llvm.metadata";
+  if (GV) {
+    if (auto *ATy = dyn_cast<ArrayType>(GV->getValueType());
+        ATy && ATy->getElementType()->isPointerTy())
+      ArrayEltTy = ATy->getElementType();
+    TLMode = GV->getThreadLocalMode();
+    AddrSpace = GV->getAddressSpace();
+    if (GV->hasInitializer() || GV->hasSection())
+      Section = GV->getSection().str();
     GV->eraseFromParent();
+  }
 
-  Type *ArrayEltTy = llvm::PointerType::getUnqual(M.getContext());
   for (auto *V : Values)
     Init.insert(ConstantExpr::getPointerBitCastOrAddrSpaceCast(V, ArrayEltTy));
 
@@ -151,8 +163,9 @@ static void appendToUsedList(Module &M, StringRef Name, ArrayRef<GlobalValue *> 
   ArrayType *ATy = ArrayType::get(ArrayEltTy, Init.size());
   GV = new llvm::GlobalVariable(M, ATy, false, GlobalValue::AppendingLinkage,
                                 ConstantArray::get(ATy, Init.getArrayRef()),
-                                Name);
-  GV->setSection("llvm.metadata");
+                                Name, /*InsertBefore=*/nullptr, TLMode,
+                                AddrSpace);
+  GV->setSection(Section);
 }
 
 void llvm::appendToUsed(Module &M, ArrayRef<GlobalValue *> Values) {
