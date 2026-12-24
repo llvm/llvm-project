@@ -1968,7 +1968,8 @@ body:             |
 ...
 # GCN-LABEL: name: nonxdl_sgemm4x4_mfma_write_agpr_nonxdl_mfma_read_overlap
 # GCN:      V_MFMA
-# GCN-NEXT: S_NOP 1
+# GFX942-NEXT: S_NOP 1
+# GFX950-NEXT: S_NOP 2
 # GCN-NEXT: V_MFMA
 name:            nonxdl_sgemm4x4_mfma_write_agpr_nonxdl_mfma_read_overlap
 body:             |
@@ -1976,6 +1977,29 @@ body:             |
     liveins: $vgpr0, $vgpr1, $agpr0_agpr1_agpr2_agpr3
     $agpr2_agpr3_agpr4_agpr5 = V_MFMA_F32_4X4X1F32_e64 $vgpr1, $vgpr0, $agpr0_agpr1_agpr2_agpr3, 0, 0, 0, implicit $mode, implicit $exec
     $agpr0_agpr1_agpr2_agpr3 = V_MFMA_F32_4X4X1F32_e64 $vgpr1, $vgpr0, $agpr0_agpr1_agpr2_agpr3, 0, 0, 0, implicit $mode, implicit $exec
+...
+# GCN-LABEL: name: nonxdl_sgemm4x4_mfma_write_vgpr_nonxdl_mfma_read_overlap
+# GCN:      V_MFMA
+# GFX942-NEXT: S_NOP 1
+# GFX950-NEXT: S_NOP 2
+# GCN-NEXT: V_MFMA
+name:            nonxdl_sgemm4x4_mfma_write_vgpr_nonxdl_mfma_read_overlap
+body:             |
+  bb.0:
+    liveins: $vgpr4, $vgpr5, $vgpr6, $vgpr7, $vgpr0_vgpr1_vgpr2_vgpr3
+    $vgpr0_vgpr1_vgpr2_vgpr3 = V_MFMA_F32_4X4X1F32_vgprcd_e64 $vgpr6, $vgpr7, $vgpr0_vgpr1_vgpr2_vgpr3, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr0_vgpr1_vgpr2_vgpr3 = V_MFMA_F32_4X4X1F32_vgprcd_e64 $vgpr6, $vgpr7, $vgpr2_vgpr3_vgpr4_vgpr5, 0, 0, 0, implicit $mode, implicit $exec
+...
+# GCN-LABEL: name: nonxdl_sgemm4x4_mfma_write_vgpr_dgemm_mfma_read_overlap
+# GCN:      V_MFMA
+# GCN-NEXT: S_NOP 1
+# GCN-NEXT: V_MFMA
+name:            nonxdl_sgemm4x4_mfma_write_vgpr_dgemm_mfma_read_overlap
+body:             |
+  bb.0:
+    liveins: $vgpr6, $vgpr7, $vgpr10_vgpr11, $vgpr0_vgpr1_vgpr2_vgpr3
+    $vgpr0_vgpr1_vgpr2_vgpr3 = V_MFMA_F32_4X4X1F32_vgprcd_e64 $vgpr6, $vgpr7, $vgpr0_vgpr1_vgpr2_vgpr3, 0, 0, 0, implicit $mode, implicit $exec
+    $vgpr8_vgpr9 = V_MFMA_F64_4X4X4F64_vgprcd_e64 $vgpr10_vgpr11, $vgpr10_vgpr11, $vgpr2_vgpr3, 0, 0, 0, implicit $mode, implicit $exec
 ...
 # GCN-LABEL: name: nonxdl_sgemm4x4_mfma_write_agpr_xdl_mfma_read_overlap
 # GCN:      V_MFMA
@@ -2939,7 +2963,8 @@ body:             |
 ...
 # GCN-LABEL: name: nonxdl_2pass_mfma_write_agpr_different_nonxdl_mfma_read_same_agpr_as_srcc
 # GCN:      V_MFMA_F32_4X4X1F32
-# GCN-NEXT: S_NOP 1
+# GFX942-NEXT: S_NOP 1
+# GFX950-NEXT: S_NOP 2
 # GCN-NEXT: V_MFMA_F32_16X16X4F32
 name:            nonxdl_2pass_mfma_write_agpr_different_nonxdl_mfma_read_same_agpr_as_srcc
 body:             |
