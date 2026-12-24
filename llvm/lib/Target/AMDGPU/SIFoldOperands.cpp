@@ -37,9 +37,6 @@ struct FoldableDef {
     int FrameIndexToFold;
   };
 
-  /// Register class of the originally defined value.
-  const TargetRegisterClass *DefRC = nullptr;
-
   /// Track the original defining instruction for the value.
   const MachineInstr *DefMI = nullptr;
 
@@ -50,9 +47,9 @@ struct FoldableDef {
   MachineOperand::MachineOperandType Kind;
 
   FoldableDef() = delete;
-  FoldableDef(MachineOperand &FoldOp, const TargetRegisterClass *DefRC,
+  FoldableDef(MachineOperand &FoldOp,
               unsigned DefSubReg = AMDGPU::NoSubRegister)
-      : DefRC(DefRC), DefSubReg(DefSubReg), Kind(FoldOp.getType()) {
+      : DefSubReg(DefSubReg), Kind(FoldOp.getType()) {
 
     if (FoldOp.isImm()) {
       ImmToFold = FoldOp.getImm();
@@ -66,9 +63,8 @@ struct FoldableDef {
     DefMI = FoldOp.getParent();
   }
 
-  FoldableDef(int64_t FoldImm, const TargetRegisterClass *DefRC,
-              unsigned DefSubReg = AMDGPU::NoSubRegister)
-      : ImmToFold(FoldImm), DefRC(DefRC), DefSubReg(DefSubReg),
+  FoldableDef(int64_t FoldImm, unsigned DefSubReg = AMDGPU::NoSubRegister)
+      : ImmToFold(FoldImm), DefSubReg(DefSubReg),
         Kind(MachineOperand::MO_Immediate) {}
 
   /// Copy the current def and apply \p SubReg to the value.
@@ -1289,7 +1285,7 @@ bool SIFoldOperandsImpl::foldOperand(
           continue;
         }
         if (tryFoldRegSeqSplat(RSUseMI, OpNo, SplatVal, SplatRC)) {
-          FoldableDef SplatDef(SplatVal, SplatRC);
+          FoldableDef SplatDef(SplatVal);
           appendFoldCandidate(FoldList, RSUseMI, OpNo, SplatDef);
           Changed = true;
           continue;
@@ -2383,7 +2379,7 @@ bool SIFoldOperandsImpl::tryFoldFoldableCopy(
       return true;
   }
 
-  FoldableDef Def(OpToFold, DstRC);
+  FoldableDef Def(OpToFold);
   bool Changed = foldInstOperand(MI, Def);
 
   // If we managed to fold all uses of this copy then we might as well
