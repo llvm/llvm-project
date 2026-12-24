@@ -94,6 +94,10 @@ public:
   std::optional<std::pair<const char *, const char *>>
   IsCompilerDirectiveSentinel(const char *p) const;
 
+  // Returns the offset of the opening quote of an INCLUDE line.
+  static std::optional<std::size_t> IsIncludeLineText(
+      const char *, bool inFixedForm);
+
   template <typename... A> Message &Say(A &&...a) {
     return messages_.Say(std::forward<A>(a)...);
   }
