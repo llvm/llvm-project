@@ -47,10 +47,6 @@ public:
                         lldb::addr_t stack_frame_top,
                         lldb_private::ExecutionContext &exe_ctx,
                         lldb_private::Timeout<std::micro> timeout);
-
-private:
-  static bool supportsFunction(llvm::Function &llvm_function,
-                               lldb_private::Status &err);
 };
 
 #endif

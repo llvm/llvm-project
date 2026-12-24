@@ -391,8 +391,6 @@ public:
 
   virtual std::unique_ptr<ScriptInterpreterLocker> AcquireInterpreterLock();
 
-  const char *GetScriptInterpreterPtyName();
-
   virtual llvm::Expected<unsigned>
   GetMaxPositionalArgumentsForCallable(const llvm::StringRef &callable_name) {
     return llvm::createStringError(

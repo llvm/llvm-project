@@ -167,25 +167,6 @@ public:
   /// Destructor.
   ~InlineFunctionInfo() override;
 
-  /// Compare two inlined function information objects.
-  ///
-  /// First compares the FunctionInfo objects, and if equal, compares the
-  /// mangled names.
-  ///
-  /// \param[in] lhs
-  ///     The Left Hand Side const InlineFunctionInfo object
-  ///     reference.
-  ///
-  /// \param[in] rhs
-  ///     The Right Hand Side const InlineFunctionInfo object
-  ///     reference.
-  ///
-  /// \return
-  ///     -1 if lhs < rhs
-  ///     0 if lhs == rhs
-  ///     1 if lhs > rhs
-  int Compare(const InlineFunctionInfo &lhs, const InlineFunctionInfo &rhs);
-
   /// Dump a description of this object to a Stream.
   ///
   /// Dump a description of the contents of this object to the supplied stream

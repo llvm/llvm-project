@@ -310,8 +310,6 @@ public:
   /// how to add one.
   virtual llvm::StringRef GetBroadcasterClass() const;
 
-  lldb::BroadcasterManagerSP GetManager();
-
   void SetPrimaryListener(lldb::ListenerSP listener_sp) {
     m_broadcaster_sp->SetPrimaryListener(listener_sp);
   }

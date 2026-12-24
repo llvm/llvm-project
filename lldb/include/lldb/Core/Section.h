@@ -160,8 +160,6 @@ public:
 
   ~Section();
 
-  static int Compare(const Section &a, const Section &b);
-
   bool ContainsFileAddress(lldb::addr_t vm_addr) const;
 
   SectionList &GetChildren() { return m_children; }

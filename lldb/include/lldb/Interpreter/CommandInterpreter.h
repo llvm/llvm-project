@@ -447,8 +447,6 @@ public:
   void GetHelp(CommandReturnObject &result,
                uint32_t types = eCommandTypesAllThem);
 
-  void GetAliasHelp(const char *alias_name, StreamString &help_string);
-
   void OutputFormattedHelpText(
       Stream &strm, llvm::StringRef prefix, llvm::StringRef help_text,
       std::optional<Stream::HighlightSettings> highlight = std::nullopt);

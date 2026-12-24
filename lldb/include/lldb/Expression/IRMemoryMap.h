@@ -127,7 +127,6 @@ private:
   AllocationMap m_allocations;
 
   lldb::addr_t FindSpace(size_t size);
-  bool ContainsHostOnlyAllocations();
   AllocationMap::iterator FindAllocation(lldb::addr_t addr, size_t size);
 
   // Returns true if the given allocation intersects any allocation in the
