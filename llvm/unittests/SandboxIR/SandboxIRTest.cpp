@@ -1652,6 +1652,33 @@ OperandNo: 0
   EXPECT_EQ(LLVMRet->getOperand(0), LLVMArg1);
 }
 
+TEST_F(SandboxIRTest, FilterUses) {
+  parseIR(C, R"IR(
+define i32 @foo(i32 %v0, i32 %v1) {
+  %add0 = add i32 %v0, %v1
+  ret i32 %add0
+}
+)IR");
+  Function &LLVMF = *M->getFunction("foo");
+  sandboxir::Context Ctx(C);
+  sandboxir::Function &F = *Ctx.createFunction(&LLVMF);
+  sandboxir::Argument *Arg1 = F.getArg(1);
+  sandboxir::Instruction *I0 = &*F.begin()->begin();
+
+  SmallVector<sandboxir::Use> Ops(
+      make_filter_range(I0->operands(), [Arg1](const sandboxir::Use &U) {
+        return U.get() == Arg1;
+      }));
+  ASSERT_EQ(Ops.size(), 1u);
+  EXPECT_EQ(Ops[0].getOperandNo(), 1u);
+  SmallVector<sandboxir::Use> Uses(
+      make_filter_range(Arg1->uses(), [I0](const sandboxir::Use &U) {
+        return U.getUser() == I0;
+      }));
+  ASSERT_EQ(Uses.size(), 1u);
+  EXPECT_EQ(Uses[0].getOperandNo(), 1u);
+}
+
 TEST_F(SandboxIRTest, RUOW) {
   parseIR(C, R"IR(
 declare void @bar0()
