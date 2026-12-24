@@ -1244,20 +1244,6 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
       C.addOffloadDeviceToolChain(&TC, Kind);
     }
   }
-
-  // Non-RDC SYCL device code is finalized by a clang-linker-wrapper job
-  // bound to one device toolchain, so only one SYCL target can be requested
-  // for now. This restriction might be relaxed in future updates.
-  if (Kinds.contains(Action::OFK_SYCL)) {
-    const Arg *RDCArg = C.getInputArgs().getLastArg(options::OPT_fgpu_rdc,
-                                                    options::OPT_fno_gpu_rdc);
-    if (RDCArg && RDCArg->getOption().matches(options::OPT_fno_gpu_rdc)) {
-      auto TCRange = C.getOffloadToolChains<Action::OFK_SYCL>();
-      if (std::distance(TCRange.first, TCRange.second) > 1)
-        Diag(clang::diag::err_drv_sycl_no_rdc_multiple_targets)
-            << RDCArg->getAsString(C.getInputArgs());
-    }
-  }
 }
 
 bool Driver::loadZOSCustomizationFile(llvm::cl::ExpansionContext &ExpCtx) {
@@ -4243,15 +4229,10 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
   if (offloadHostOnly() || !types::isSrcFile(Input.first))
     return HostAction;
 
-  bool HIPNoRDC =
-      C.isOffloadingHostKind(Action::OFK_HIP) &&
+  bool NoRDC =
       !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false);
-
-  // SYCL defaults to relocatable device code.
-  bool SYCLNoRDC =
-      C.isOffloadingHostKind(Action::OFK_SYCL) &&
-      !Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
-                    /*Default=*/true);
+  bool HIPNoRDC = NoRDC && C.isOffloadingHostKind(Action::OFK_HIP);
+  bool SYCLNoRDC = NoRDC && C.isOffloadingHostKind(Action::OFK_SYCL);
 
   bool HIPRelocatableObj =
       C.isOffloadingHostKind(Action::OFK_HIP) &&
@@ -4430,8 +4411,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
 
   OffloadAction::DeviceDependences DDep;
   if (!UsesLLVMOffloading && C.isOffloadingHostKind(Action::OFK_Cuda) &&
-      (!Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc, false) ||
-       Args.hasArg(options::OPT_cuda_emit_nvcc_abi))) {
+      (NoRDC || Args.hasArg(options::OPT_cuda_emit_nvcc_abi))) {
     // If we are not in RDC-mode or are targeting the NVCC ABI we just emit the
     // final CUDA fatbinary for each translation unit without any linking.
     Action *FatbinAction =
@@ -4446,7 +4426,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
     DDep.add(*FatbinAction,
              *C.getOffloadToolChains<Action::OFK_HIP>().first->second,
              /*BA=*/{}, Action::OFK_HIP);
-  } else if ((!UsesLLVMOffloading && HIPNoRDC) || SYCLNoRDC) {
+  } else if (!UsesLLVMOffloading && (HIPNoRDC || SYCLNoRDC)) {
     // Host + device assembly: defer to clang-offload-bundler (see
     // BuildActions).
     if (HIPNoRDC && HIPAsmBundleDeviceOut &&
