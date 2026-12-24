@@ -318,8 +318,8 @@ void check_escape3(void) {
   if (!F)
     return;
   fwrite("1", 1, 1, F); // may fail
-  fwrite("1", 1, 1, F); // no warning
-}
+  fwrite("1", 1, 1, F); // expected-warning {{might be 'indeterminate'}}
+} // expected-warning {{Opened stream never closed}}
 
 void check_escape4(void) {
   FILE *F = tmpfile();
