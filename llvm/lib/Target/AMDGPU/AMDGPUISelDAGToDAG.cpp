@@ -290,7 +290,7 @@ bool AMDGPUDAGToDAGISel::matchZextLoadBuildVectorZeroHi(SDNode *N) const {
   SDValue Hi = N->getOperand(1);
 
   LoadSDNode *LdLo = dyn_cast<LoadSDNode>(stripBitcast(Lo));
-  if (!LdLo || !Lo.hasOneUse())
+  if (!LdLo || !Lo.hasOneUse() || !SDValue(LdLo, 0).hasOneUse())
     return false;
 
   ISD::LoadExtType Ext = LdLo->getExtensionType();
