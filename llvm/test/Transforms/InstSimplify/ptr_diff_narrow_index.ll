@@ -6,7 +6,11 @@ target datalayout = "p:64:64:64:32"
 define i64 @one_gep(ptr %base) {
 ; CHECK-LABEL: define i64 @one_gep(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 1
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[BASE]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = ptrtoint ptr [[G]] to i64
+; CHECK-NEXT:    [[B:%.*]] = ptrtoint ptr [[BASE]] to i64
+; CHECK-NEXT:    [[D:%.*]] = sub i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[D]]
 ;
   %g = getelementptr i8, ptr %base, i32 1
   %a = ptrtoint ptr %g to i64
@@ -90,7 +94,12 @@ define i64 @one_gep_inbounds_commuted(ptr %base) {
 define i64 @two_gep(ptr %base) {
 ; CHECK-LABEL: define i64 @two_gep(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 -2147483647
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[BASE]], i32 1
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[BASE]], i32 -2147483648
+; CHECK-NEXT:    [[A:%.*]] = ptrtoint ptr [[G1]] to i64
+; CHECK-NEXT:    [[B:%.*]] = ptrtoint ptr [[G2]] to i64
+; CHECK-NEXT:    [[D:%.*]] = sub i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[D]]
 ;
   %g1 = getelementptr i8, ptr %base, i32 1
   %g2 = getelementptr i8, ptr %base, i32 -2147483648
@@ -116,7 +125,7 @@ define i64 @two_gep_nuw(ptr %base) {
 define i64 @two_gep_nusw(ptr %base) {
 ; CHECK-LABEL: define i64 @two_gep_nusw(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 2147483647
+; CHECK-NEXT:    ret i64 -2147483649
 ;
   %g1 = getelementptr nusw i8, ptr %base, i32 -2147483648
   %g2 = getelementptr nusw i8, ptr %base, i32 1
@@ -129,7 +138,7 @@ define i64 @two_gep_nusw(ptr %base) {
 define i64 @two_gep_inbounds(ptr %base) {
 ; CHECK-LABEL: define i64 @two_gep_inbounds(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 2147483647
+; CHECK-NEXT:    ret i64 -2147483649
 ;
   %g1 = getelementptr inbounds i8, ptr %base, i32 -2147483648
   %g2 = getelementptr inbounds i8, ptr %base, i32 1
@@ -142,7 +151,12 @@ define i64 @two_gep_inbounds(ptr %base) {
 define i64 @two_gep_one_flag(ptr %base) {
 ; CHECK-LABEL: define i64 @two_gep_one_flag(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 2147483647
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr nuw i8, ptr [[BASE]], i32 -2147483648
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr i8, ptr [[BASE]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = ptrtoint ptr [[G1]] to i64
+; CHECK-NEXT:    [[B:%.*]] = ptrtoint ptr [[G2]] to i64
+; CHECK-NEXT:    [[D:%.*]] = sub i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[D]]
 ;
   %g1 = getelementptr nuw i8, ptr %base, i32 -2147483648
   %g2 = getelementptr i8, ptr %base, i32 1
@@ -155,7 +169,12 @@ define i64 @two_gep_one_flag(ptr %base) {
 define i64 @two_gep_one_flag_commuted(ptr %base) {
 ; CHECK-LABEL: define i64 @two_gep_one_flag_commuted(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 2147483647
+; CHECK-NEXT:    [[G1:%.*]] = getelementptr i8, ptr [[BASE]], i32 -2147483648
+; CHECK-NEXT:    [[G2:%.*]] = getelementptr nuw i8, ptr [[BASE]], i32 1
+; CHECK-NEXT:    [[A:%.*]] = ptrtoint ptr [[G1]] to i64
+; CHECK-NEXT:    [[B:%.*]] = ptrtoint ptr [[G2]] to i64
+; CHECK-NEXT:    [[D:%.*]] = sub i64 [[A]], [[B]]
+; CHECK-NEXT:    ret i64 [[D]]
 ;
   %g1 = getelementptr i8, ptr %base, i32 -2147483648
   %g2 = getelementptr nuw i8, ptr %base, i32 1
@@ -181,7 +200,7 @@ define i64 @two_gep_nuw_nusw(ptr %base) {
 define i64 @two_gep_nusw_nuw(ptr %base) {
 ; CHECK-LABEL: define i64 @two_gep_nusw_nuw(
 ; CHECK-SAME: ptr [[BASE:%.*]]) {
-; CHECK-NEXT:    ret i64 2147483647
+; CHECK-NEXT:    ret i64 -2147483649
 ;
   %g1 = getelementptr nusw i8, ptr %base, i32 -2147483648
   %g2 = getelementptr nuw i8, ptr %base, i32 1

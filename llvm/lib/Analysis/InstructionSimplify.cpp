@@ -35,6 +35,7 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/IR/Constant.h"
 #include "llvm/IR/ConstantFPRange.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DataLayout.h"
@@ -879,9 +880,58 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
   // Variations on GEP(base, I, ...) - GEP(base, i, ...) -> GEP(null, I-i, ...).
   if (match(Op0, m_PtrToIntOrAddr(m_Value(X))) &&
       match(Op1, m_PtrToIntOrAddr(m_Value(Y)))) {
-    if (Constant *Result = computePointerDifference(Q.DL, X, Y))
-      return ConstantFoldIntegerCast(Result, Op0->getType(), /*IsSigned*/ true,
-                                     Q.DL);
+    const unsigned int OpBitWidth = Op0->getType()->getScalarSizeInBits();
+    auto ValidateGEPHasNoNarrowIndexWrap =
+        [&]() -> std::tuple<bool, bool, bool, bool> {
+      bool IsValid = false, IsNarrowIndex = false, IsXSigned = false,
+           IsYSigned = false;
+      GetElementPtrInst *XGEP = dyn_cast_or_null<GetElementPtrInst>(X);
+      GetElementPtrInst *YGEP = dyn_cast_or_null<GetElementPtrInst>(Y);
+
+      if (!XGEP && !YGEP) {
+        return {true, false, false, false};
+      }
+
+      if (XGEP) {
+        IsXSigned = XGEP->isInBounds() || XGEP->hasNoUnsignedSignedWrap();
+        IsNarrowIndex = OpBitWidth > Q.DL.getIndexTypeSizeInBits(X->getType());
+        IsValid = !IsNarrowIndex || IsXSigned || XGEP->hasNoUnsignedWrap();
+      } else {
+        // X is not a GEP, so validation only depends on Y.
+        IsValid = true;
+      }
+
+      if (YGEP) {
+        IsYSigned = YGEP->isInBounds() || YGEP->hasNoUnsignedSignedWrap();
+        IsNarrowIndex |= OpBitWidth > Q.DL.getIndexTypeSizeInBits(Y->getType());
+        IsValid &= !IsNarrowIndex || IsYSigned || YGEP->hasNoUnsignedWrap();
+      }
+
+      return {IsValid, IsNarrowIndex, IsXSigned, IsYSigned};
+    };
+    if (auto [IsValid, IsNarrowIndex, IsXSigned, IsYSigned] =
+            ValidateGEPHasNoNarrowIndexWrap();
+        IsValid) {
+      if (!IsNarrowIndex) {
+        if (Constant *Result = computePointerDifference(Q.DL, X, Y))
+          return ConstantFoldIntegerCast(Result, Op0->getType(),
+                                         /*IsSigned*/ true, Q.DL);
+      } else {
+        APInt XOffset = stripAndComputeConstantOffsets(Q.DL, X);
+        APInt YOffset = stripAndComputeConstantOffsets(Q.DL, Y);
+        if (X == Y) {
+          XOffset =
+              IsXSigned ? XOffset.sext(OpBitWidth) : XOffset.zext(OpBitWidth);
+          YOffset =
+              IsYSigned ? YOffset.sext(OpBitWidth) : YOffset.zext(OpBitWidth);
+          Constant *Result =
+              ConstantInt::get(X->getContext(), XOffset - YOffset);
+          if (auto *VecTy = dyn_cast<VectorType>(X->getType()))
+            Result = ConstantVector::getSplat(VecTy->getElementCount(), Result);
+          return Result;
+        }
+      }
+    }
   }
 
   // i1 sub -> xor.
