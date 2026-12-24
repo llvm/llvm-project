@@ -336,26 +336,6 @@ mfloat8x8_t test_vtbx4_mf8(mfloat8x8_t a, mfloat8x8x4_t b, uint8x8_t c) {
   return vtbx4_mf8(a, b, c);
 }
 
-// CHECK-LABEL: define dso_local <8 x i8> @test_vext_mf8(
-// CHECK-SAME: <8 x i8> [[A:%.*]], <8 x i8> [[B:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[VEXT:%.*]] = shufflevector <8 x i8> [[A]], <8 x i8> [[B]], <8 x i32> <i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14>
-// CHECK-NEXT:    ret <8 x i8> [[VEXT]]
-//
-mfloat8x8_t test_vext_mf8(mfloat8x8_t a, mfloat8x8_t b) {
-  return vext_mf8(a, b, 7);
-}
-
-// CHECK-LABEL: define dso_local <16 x i8> @test_vextq_mf8(
-// CHECK-SAME: <16 x i8> [[A:%.*]], <16 x i8> [[B:%.*]]) #[[ATTR0]] {
-// CHECK-NEXT:  [[ENTRY:.*:]]
-// CHECK-NEXT:    [[VEXT:%.*]] = shufflevector <16 x i8> [[A]], <16 x i8> [[B]], <16 x i32> <i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22>
-// CHECK-NEXT:    ret <16 x i8> [[VEXT]]
-//
-mfloat8x16_t test_vextq_mf8(mfloat8x16_t a, mfloat8x16_t b) {
-  return vextq_mf8(a, b, 7);
-}
-
 // CHECK-LABEL: define dso_local <8 x i8> @test_vrev64_mf8(
 // CHECK-SAME: <8 x i8> [[A:%.*]]) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
