@@ -1669,9 +1669,22 @@ static AttrBuilder IdentifyValidPoisonGeneratingAttributes(CallBase &CB) {
   return Valid;
 }
 
+static void propagateReturnNoFPClass(ReturnInst &RI, FPClassTest NoFPClass) {
+  // On a select, ninf constrains only the selected value.
+  if (auto *SI = dyn_cast<SelectInst>(RI.getReturnValue());
+      SI && SI->hasOneUse() && SI->getParent() == RI.getParent() &&
+      (NoFPClass & fcInf) == fcInf)
+    SI->setHasNoInfs(true);
+}
+
 static void
 AddReturnAttributes(CallBase &CB,
-                    function_ref<CallBase *(const CallBase &)> GetNewCall) {
+                    function_ref<CallBase *(const CallBase &)> GetNewCall,
+                    ArrayRef<ReturnInst *> Returns) {
+  if (FPClassTest NoFPClass = CB.getRetNoFPClass())
+    for (ReturnInst *RI : Returns)
+      propagateReturnNoFPClass(*RI, NoFPClass);
+
   AttrBuilder CallSiteValidUB = IdentifyValidUBGeneratingAttributes(CB);
   AttrBuilder CallSiteValidPG = IdentifyValidPoisonGeneratingAttributes(CB);
   if (!CallSiteValidUB.hasAttributes() && !CallSiteValidPG.hasAttributes())
@@ -2978,9 +2991,8 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       return NewCall;
     };
 
-    // Clone return attributes on the callsite into the calls within the inlined
-    // function which feed into its return value.
-    AddReturnAttributes(CB, GetClonedCall);
+    // Propagate call-site return attributes into the inlined function.
+    AddReturnAttributes(CB, GetClonedCall, Returns);
 
     // Clone attributes on the params of the callsite to calls within the
     // inlined function which use the same param.
