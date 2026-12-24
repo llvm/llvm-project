@@ -169,6 +169,13 @@ page](https://llvm.org/releases/).
   instead of 2 and 4 bytes.
 
 ## New Compiler Flags
+- Added `-fbacktrace` and `-fno-backtrace`. A fatal runtime error, `ERROR STOP`,
+  `ABORT`, or a fatal signal prints a stack trace. This is the default.
+  `-fno-backtrace` disables those traces. `CALL BACKTRACE()` is not affected
+  by the option. `FLANG_ERROR_BACKTRACE` overrides the option when it is
+  already set. See
+  [RuntimeEnvironment.md](RuntimeEnvironment.md).
+
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
   for the change in default behavior.
@@ -192,6 +199,10 @@ page](https://llvm.org/releases/).
   compatibility alias `-finit-local-zero` is equivalent to `-finit-local=zero`.
   Both modes fill every storage byte including struct padding.
   PowerPC vector locals (`vector(real(4))` etc.) are not initialized.
+
+- Added the clang-compatible `-fdiagnostics-absolute-paths` flag, which makes
+  flang print absolute paths in its parser/semantic diagnostics and optimization
+  remarks instead of the (relative) path it was invoked with.
 
 - Added `-f[no-]version-loops-for-trip-count`, enabled by default at `-O3` and
   above. It versions innermost array-section loops whose runtime bound may

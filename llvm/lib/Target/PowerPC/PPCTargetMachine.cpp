@@ -65,7 +65,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCLoopInstrFormPrepPass(PR);
   initializePPCTOCRegDepsLegacyPass(PR);
   initializePPCEarlyReturnLegacyPass(PR);
-  initializePPCVSXWACCCopyPass(PR);
+  initializePPCVSXWACCCopyLegacyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
   initializePPCVSXSwapRemovalPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
@@ -424,7 +424,7 @@ bool PPCPassConfig::addInstSelector() {
     addPass(createPPCCTRLoopsVerify());
 #endif
 
-  addPass(createPPCVSXWACCCopyPass());
+  addPass(createPPCVSXWACCCopyLegacyPass());
   return false;
 }
 

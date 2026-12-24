@@ -17,6 +17,7 @@
 #include "MCTargetDesc/PISAMCTargetDesc.h"
 #include "PISADefines.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Target/TargetMachine.h"
 
@@ -68,44 +69,136 @@ public:
 };
 
 FunctionPass *createPISAExpandIntrinsicsLegacyPass();
-FunctionPass *createPISAEmitIntrinsicsPass();
-FunctionPass *createPISALegalizeSubregAccess();
-FunctionPass *createPISAOptimizeSubregAccess();
-FunctionPass *createPISAOptimizeRedundantCopies();
-FunctionPass *createPISAInsertLifetimeStart();
-FunctionPass *createPISAMarkConvergentNoMerge();
-FunctionPass *createPISAPreLegalizerCombiner();
-FunctionPass *createPISAPostLegalizerCombiner();
-FunctionPass *createPISAReplaceIntrinsicsPass();
-MachineFunctionPass *createPISALegalizePredicatesPass();
-MachineFunctionPass *createPISACacheHintSelectorPass();
-MachineFunctionPass *createPISAScopeSelectorPass();
+
+class PISAEmitIntrinsicsPass
+    : public RequiredPassInfoMixin<PISAEmitIntrinsicsPass> {
+public:
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAEmitIntrinsicsLegacyPass();
+
+class PISALegalizeSubregAccessPass
+    : public RequiredPassInfoMixin<PISALegalizeSubregAccessPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISALegalizeSubregAccessLegacyPass();
+
+class PISAOptimizeSubregAccessPass
+    : public OptionalPassInfoMixin<PISAOptimizeSubregAccessPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAOptimizeSubregAccessLegacyPass();
+
+class PISAOptimizeRedundantCopiesPass
+    : public OptionalPassInfoMixin<PISAOptimizeRedundantCopiesPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAOptimizeRedundantCopiesLegacyPass();
+
+class PISAInsertLifetimeStartPass
+    : public OptionalPassInfoMixin<PISAInsertLifetimeStartPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createPISAInsertLifetimeStartLegacyPass();
+
+class PISAMarkConvergentNoMergePass
+    : public RequiredPassInfoMixin<PISAMarkConvergentNoMergePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAMarkConvergentNoMergeLegacyPass();
+
+class PISAPreLegalizerCombinerPass
+    : public RequiredPassInfoMixin<PISAPreLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createPISAPreLegalizerCombinerLegacyPass();
+
+class PISAPostLegalizerCombinerPass
+    : public RequiredPassInfoMixin<PISAPostLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createPISAPostLegalizerCombinerLegacyPass();
+
+class PISAReplaceIntrinsicsPass
+    : public RequiredPassInfoMixin<PISAReplaceIntrinsicsPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+FunctionPass *createPISAReplaceIntrinsicsLegacyPass();
+
+class PISALegalizePredicatesPass
+    : public OptionalPassInfoMixin<PISALegalizePredicatesPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+MachineFunctionPass *createPISALegalizePredicatesLegacyPass();
+
+class PISACacheHintSelectorPass
+    : public RequiredPassInfoMixin<PISACacheHintSelectorPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+MachineFunctionPass *createPISACacheHintSelectorLegacyPass();
+
+class PISAScopeSelectorPass
+    : public RequiredPassInfoMixin<PISAScopeSelectorPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF, MachineFunctionAnalysisManager &);
+};
+
+MachineFunctionPass *createPISAScopeSelectorLegacyPass();
 
 InstructionSelector *
 createPISAInstructionSelector(const PISATargetMachine &TM,
                               const PISASubtarget &Subtarget,
                               const RegisterBankInfo &RBI);
 
-FunctionPass *createPISALayoutPass();
+class PISALayoutPass : public RequiredPassInfoMixin<PISALayoutPass> {
+public:
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+};
 
-void initializePISACacheHintSelectorPass(PassRegistry &);
-void initializePISAEmitIntrinsicsPass(PassRegistry &);
+FunctionPass *createPISALayoutLegacyPass();
+
+void initializePISACacheHintSelectorLegacyPass(PassRegistry &);
+void initializePISAEmitIntrinsicsLegacyPass(PassRegistry &);
 void initializePISAExpandIntrinsicsLegacyPass(PassRegistry &);
-void initializePISAInsertLifetimeStartPass(PassRegistry &);
+void initializePISAInsertLifetimeStartLegacyPass(PassRegistry &);
 void initializePISAKernelByValArgsLoweringLegacyPass(PassRegistry &);
 void initializePISALegalizeCallsLegacyPass(PassRegistry &);
-void initializePISALegalizeSubregAccessPass(PassRegistry &);
-void initializePISAMarkConvergentNoMergePass(PassRegistry &);
-void initializePISAOptimizeRedundantCopiesPass(PassRegistry &);
-void initializePISAOptimizeSubregAccessPass(PassRegistry &);
-void initializePISALegalizePredicatesPass(PassRegistry &);
-void initializePISAPostLegalizerCombinerPass(PassRegistry &);
-void initializePISAPreLegalizerCombinerPass(PassRegistry &);
+void initializePISALegalizeSubregAccessLegacyPass(PassRegistry &);
+void initializePISAMarkConvergentNoMergeLegacyPass(PassRegistry &);
+void initializePISAOptimizeRedundantCopiesLegacyPass(PassRegistry &);
+void initializePISAOptimizeSubregAccessLegacyPass(PassRegistry &);
+void initializePISALegalizePredicatesLegacyPass(PassRegistry &);
+void initializePISAPostLegalizerCombinerLegacyPass(PassRegistry &);
+void initializePISAPreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializePISAPropagateNullPointersLegacyPass(PassRegistry &);
-void initializePISAReplaceIntrinsicsPass(PassRegistry &);
-void initializePISAScopeSelectorPass(PassRegistry &);
+void initializePISAReplaceIntrinsicsLegacyPass(PassRegistry &);
+void initializePISAScopeSelectorLegacyPass(PassRegistry &);
 void initializePISAVerifierLegacyPass(PassRegistry &);
-void initializePISALayoutPass(PassRegistry &);
+void initializePISALayoutLegacyPass(PassRegistry &);
 
 namespace PISA {
 LLVM_READONLY int16_t getNamedOperandIdx(uint16_t Opcode, uint16_t NamedIdx);

@@ -15,7 +15,6 @@
 #define LLVM_LIBC_SRC___SUPPORT_FILE_FILE_IMPL_H
 
 #include "hdr/errno_macros.h"
-#include "hdr/func/realloc.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/stdio_macros.h"
 #include "hdr/types/char32_t.h"
@@ -631,8 +630,6 @@ template <typename Platform> int FileImpl<Platform>::close() {
 
 template <typename Platform>
 int FileImpl<Platform>::set_buffer(void *buffer, size_t size, int buffer_mode) {
-  // We do not need to lock the file as this method should be called before
-  // other operations are performed on the file.
   if (buffer != nullptr && size == 0)
     return EINVAL;
 
@@ -644,41 +641,65 @@ int FileImpl<Platform>::set_buffer(void *buffer, size_t size, int buffer_mode) {
   // whatever mode was asked for.
   BufMode new_mode = size == 0 ? BufMode::NONE : *parsed_mode;
 
+  uint8_t *new_buf = nullptr;
   if (buffer == nullptr && new_mode != BufMode::NONE) {
     // We exclude the case of new_mode == BufMode::NONE in this branch
     // because we don't need to allocate a buffer in such a case.
     if (LIBC_UNLIKELY(exceeds_max_buffer_size(size)))
       return ENOMEM;
-    if (own_buf) {
-      // This is one of the places where a C allocation function is used
-      // as C++ does not have an equivalent of realloc.
-      buf = reinterpret_cast<uint8_t *>(realloc(buf, size));
-      if (buf == nullptr)
-        return ENOMEM;
-    } else {
-      AllocChecker ac;
-      buf = new (ac) uint8_t[size];
-      if (!ac)
-        return ENOMEM;
-      own_buf = true;
-    }
-    bufsize = static_cast<uint32_t>(size);
-    // TODO: Handle allocation failures.
-  } else {
-    if (own_buf)
-      delete buf;
-    if (new_mode != BufMode::NONE) {
-      buf = static_cast<uint8_t *>(buffer);
-      bufsize = clamp_buffer_size(size);
-    } else {
-      // We don't need any buffer.
-      buf = nullptr;
-      bufsize = 0;
-    }
-    own_buf = false;
+    AllocChecker ac;
+    new_buf = new (ac) uint8_t[size];
+    if (!ac)
+      return ENOMEM;
   }
-  bufmode = new_mode;
-  adjust_buf();
+
+  uint8_t *old_buf = nullptr;
+  int flush_err = 0;
+  {
+    FileLock lock(this);
+    // Flush any buffered data before replacing or freeing the existing buffer.
+    // Rewind unread input directly so seek failures (e.g., ESPIPE on a pipe)
+    // abort the buffer change instead of discarding buffered bytes.
+    if (prev_op == FileOp::READ && read_limit > pos) {
+      auto seek_res =
+          platform_seek(this, -static_cast<off_t>(read_limit - pos), SEEK_CUR);
+      if (!seek_res.has_value())
+        flush_err = seek_res.error();
+      else
+        pos = read_limit = 0;
+    } else {
+      flush_err = flush_unlocked();
+    }
+    if (flush_err == 0) {
+      if (own_buf)
+        old_buf = buf;
+      if (new_buf != nullptr) {
+        buf = new_buf;
+        bufsize = static_cast<uint32_t>(size);
+        own_buf = true;
+      } else if (new_mode != BufMode::NONE) {
+        buf = static_cast<uint8_t *>(buffer);
+        bufsize = clamp_buffer_size(size);
+        own_buf = false;
+      } else {
+        // We don't need any buffer.
+        buf = nullptr;
+        bufsize = 0;
+        own_buf = false;
+      }
+      bufmode = new_mode;
+      adjust_buf();
+    }
+  }
+
+  if (flush_err != 0) {
+    if (new_buf != nullptr)
+      delete[] new_buf;
+    return flush_err;
+  }
+
+  if (old_buf != nullptr)
+    delete[] old_buf;
   return 0;
 }
 

@@ -218,7 +218,8 @@ int main(int argc, const char *argv[]) {
       exitWithError(EC, SampleProfFilename);
     std::unique_ptr<sampleprof::SampleProfileReader> Reader =
         std::move(ReaderOrErr.get());
-    Reader->read();
+    if (std::error_code EC = Reader->read())
+      exitWithError(EC, SampleProfFilename);
     std::unique_ptr<ProfileGeneratorBase> Generator =
         ProfileGeneratorBase::create(Binary.get(), Reader->getProfiles(),
                                      Reader->profileIsCS());
