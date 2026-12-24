@@ -137,6 +137,9 @@ public:
   /// Implemented in AMDGPUMCInstLower.cpp
   void emitInstruction(const MachineInstr *MI) override;
 
+  /// Emit \p Inst, and add it to the disassembly if that is enabled.
+  void emitMCInst(const MCInst &Inst);
+
   void emitFunctionBodyStart() override;
 
   void endFunction(const MachineFunction *MF);
