@@ -2468,6 +2468,10 @@ public:
   void ActOnPragmaFPExceptions(SourceLocation Loc,
                                LangOptions::FPExceptionModeKind);
 
+  /// Called on well formed '\#pragma clang fp' that has option 'accuracy'.
+  /// \p Accuracy is encoded as in FPOptions::encodeFPAccuracy.
+  void ActOnPragmaFPAccuracy(SourceLocation Loc, unsigned Accuracy);
+
   /// Called to set constant rounding mode for floating point operations.
   void ActOnPragmaFEnvRound(SourceLocation Loc, llvm::RoundingMode);
 

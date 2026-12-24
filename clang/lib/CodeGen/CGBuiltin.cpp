@@ -3332,7 +3332,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     case Builtin::BI__builtin_elementwise_sqrt: {
       llvm::Value *Call = emitUnaryMaybeConstrainedFPBuiltin(
           *this, E, Intrinsic::sqrt, Intrinsic::experimental_constrained_sqrt);
-      SetSqrtFPAccuracy(Call);
+      SetSqrtFPAccuracy(Call, E->getFPFeaturesInEffect(getLangOpts()));
       return RValue::get(Call);
     }
 

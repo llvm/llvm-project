@@ -1174,9 +1174,14 @@ const char *TextNodeDumper::getCommandName(unsigned CommandID) {
 
 void TextNodeDumper::printFPOptions(FPOptionsOverride FPO) {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (FPO.has##NAME##Override())                                               \
+  if (FPO.has##NAME##Override() &&                                             \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     OS << " " #NAME "=" << FPO.get##NAME##Override();
 #include "clang/Basic/FPOptions.def"
+  if (FPO.hasFPAccuracyOverride()) {
+    OS << " FPAccuracy=";
+    FPOptions::printFPAccuracy(OS, FPO.getFPAccuracyOverride());
+  }
 }
 
 void TextNodeDumper::visitTextComment(const comments::TextComment *C,
