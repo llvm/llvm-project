@@ -11,6 +11,7 @@
 
 #include <mutex>
 
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/lldb-private.h"
 
 namespace lldb_private {
@@ -35,7 +36,7 @@ public:
 
   uint32_t GetFramesUpTo(uint32_t end_idx) {
     lldb::addr_t cfa;
-    lldb::addr_t pc;
+    ProcessAddress pc;
     uint32_t idx;
     bool behaves_like_zeroth_frame = (end_idx == 0);
 
@@ -48,7 +49,8 @@ public:
   }
 
   bool GetFrameInfoAtIndex(uint32_t frame_idx, lldb::addr_t &cfa,
-                           lldb::addr_t &pc, bool &behaves_like_zeroth_frame) {
+                           ProcessAddress &pc,
+                           bool &behaves_like_zeroth_frame) {
     std::lock_guard<std::recursive_mutex> guard(m_unwind_mutex);
     return DoGetFrameInfoAtIndex(frame_idx, cfa, pc, behaves_like_zeroth_frame);
   }
@@ -67,7 +69,7 @@ protected:
   virtual uint32_t DoGetFrameCount() = 0;
 
   virtual bool DoGetFrameInfoAtIndex(uint32_t frame_idx, lldb::addr_t &cfa,
-                                     lldb::addr_t &pc,
+                                     ProcessAddress &pc,
                                      bool &behaves_like_zeroth_frame) = 0;
 
   virtual lldb::RegisterContextSP

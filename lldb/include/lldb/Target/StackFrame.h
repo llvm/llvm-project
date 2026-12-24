@@ -114,14 +114,14 @@ public:
   ///   already been discovered.
   StackFrame(const lldb::ThreadSP &thread_sp, lldb::user_id_t frame_idx,
              lldb::user_id_t concrete_frame_idx, lldb::addr_t cfa,
-             bool cfa_is_valid, lldb::addr_t pc, Kind frame_kind,
+             bool cfa_is_valid, const ProcessAddress &pc, Kind frame_kind,
              bool artificial, bool behaves_like_zeroth_frame,
              const SymbolContext *sc_ptr);
 
   StackFrame(const lldb::ThreadSP &thread_sp, lldb::user_id_t frame_idx,
              lldb::user_id_t concrete_frame_idx,
              const lldb::RegisterContextSP &reg_context_sp, lldb::addr_t cfa,
-             lldb::addr_t pc, bool behaves_like_zeroth_frame,
+             const ProcessAddress &pc, bool behaves_like_zeroth_frame,
              const SymbolContext *sc_ptr);
 
   StackFrame(const lldb::ThreadSP &thread_sp, lldb::user_id_t frame_idx,
@@ -620,6 +620,9 @@ protected:
   /// The frame code address (might not be the same as the actual PC
   /// for inlined frames) as a section/offset address.
   Address m_frame_code_addr;
+  /// The address space of the frame code address while that has no section.
+  /// Only an Address with a section says which address space it is in.
+  lldb::addr_space_t m_frame_code_addr_space = LLDB_DEFAULT_ADDRESS_SPACE_ID;
   SymbolContext m_sc;
   Flags m_flags;
   Scalar m_frame_base;

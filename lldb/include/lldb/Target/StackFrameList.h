@@ -266,7 +266,7 @@ protected:
   /// The program counter value at the currently selected synthetic activation.
   /// This is only valid if m_current_inlined_depth is valid.
   // TODO: Use an optional instead of UINT32_MAX to denote invalid values.
-  lldb::addr_t m_current_inlined_pc;
+  ProcessAddress m_current_inlined_pc;
 
   /// Whether or not to show synthetic (inline) frames. Immutable.
   const bool m_show_inlined_frames;

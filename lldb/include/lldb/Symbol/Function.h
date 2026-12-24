@@ -272,12 +272,12 @@ public:
   /// returns. Returns LLDB_INVALID_ADDRESS iff this is a tail call. \p caller
   /// is the Function containing this call, and \p target is the Target which
   /// made the call.
-  lldb::addr_t GetReturnPCAddress(Function &caller, Target &target) const;
+  ProcessAddress GetReturnPCAddress(Function &caller, Target &target) const;
 
   /// Return an address in the caller. This can either be the address of the
   /// call instruction, or the address of the instruction after the call.
-  std::pair<AddrType, lldb::addr_t> GetCallerAddress(Function &caller,
-                                                     Target &target) const {
+  std::pair<AddrType, ProcessAddress> GetCallerAddress(Function &caller,
+                                                       Target &target) const {
     return {caller_address_type,
             GetLoadAddress(caller_address, caller, target)};
   }
@@ -301,8 +301,8 @@ protected:
 
   /// Helper that finds the load address of \p unresolved_pc, a file address
   /// which refers to an instruction within \p caller.
-  static lldb::addr_t GetLoadAddress(lldb::addr_t unresolved_pc,
-                                     Function &caller, Target &target);
+  static ProcessAddress GetLoadAddress(lldb::addr_t unresolved_pc,
+                                       Function &caller, Target &target);
 
   /// Find the function containing \p addr.
   static SymbolContext ResolveCallee(const Address &addr);
@@ -494,7 +494,8 @@ public:
   /// Get the outgoing call edge from this function which has the given return
   /// address \p return_pc, or return nullptr. Note that this will not return a
   /// tail-calling edge.
-  CallEdge *GetCallEdgeForReturnAddress(lldb::addr_t return_pc, Target &target);
+  CallEdge *GetCallEdgeForReturnAddress(const ProcessAddress &return_pc,
+                                        Target &target);
 
   /// Get accessor for the block list.
   ///

@@ -31,7 +31,7 @@ protected:
   uint32_t DoGetFrameCount() override;
 
   bool DoGetFrameInfoAtIndex(uint32_t frame_idx, lldb::addr_t &cfa,
-                             lldb::addr_t &pc,
+                             ProcessAddress &pc,
                              bool &behaves_like_zeroth_frame) override;
 
   lldb::RegisterContextSP

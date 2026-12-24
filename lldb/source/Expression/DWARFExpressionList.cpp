@@ -258,7 +258,9 @@ DWARFExpressionList::GetExpressionAtPC(ExecutionContext *exe_ctx,
   if (!pc.IsValid())
     return llvm::createStringError("invalid PC in frame");
 
-  addr_t pc_load_addr = pc.GetLoadAddress(exe_ctx->GetTargetPtr());
+  // Only the pc relative to the function matters.
+  addr_t pc_load_addr =
+      pc.GetProcessAddress(exe_ctx->GetTargetPtr()).GetValue();
   const DWARFExpression *entry =
       GetExpressionAtAddress(func_load_addr, pc_load_addr);
   if (!entry)
