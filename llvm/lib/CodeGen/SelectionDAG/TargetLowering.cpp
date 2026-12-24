@@ -11481,7 +11481,10 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
     V = DAG.getNode(ISD::MUL, dl, VT, Op, Mask01);
   } else {
     V = Op;
-    for (unsigned Shift = 8; Shift < EffectiveLen; Shift *= 2) {
+    // We can't use EffectiveLen directly here or the result won't end up in the
+    // upper byte.
+    // FIXME: Compensate for where the result would end up.
+    for (unsigned Shift = 8; Shift < Len; Shift *= 2) {
       SDValue ShiftC = DAG.getShiftAmountConstant(Shift, VT, dl);
       V = DAG.getNode(ISD::ADD, dl, VT, V,
                       DAG.getNode(ISD::SHL, dl, VT, V, ShiftC));
