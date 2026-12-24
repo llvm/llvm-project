@@ -32,6 +32,7 @@
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/SlotIndexes.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
 #include <utility>
 
 namespace llvm {
@@ -131,6 +132,9 @@ class LiveRangeCalc {
                     MachineBasicBlock &MBB, BitVector &DefOnEntry,
                     BitVector &UndefOnEntry);
 
+  /// Register unit whose non-entry live-ins are being repaired, if any.
+  std::optional<MCRegUnit> RepairLiveInUnit;
+
   /// Find the set of defs that can reach @p Kill. @p Kill must belong to
   /// @p UseMBB.
   ///
@@ -187,9 +191,12 @@ public:
   /// caches must be reset before attempting calculations with a live range
   /// that may overlap a previously computed live range, and before the first
   /// live range in a function.  If live ranges are not known to be
-  /// non-overlapping, call reset before each.
+  /// non-overlapping, call reset before each. Set @p RepairLiveInUnit only
+  /// when extending a formerly reserved physical register unit: its uses
+  /// may have moved across blocks without updating their live-in lists.
   LLVM_ABI void reset(const MachineFunction *mf, SlotIndexes *SI,
-                      MachineDominatorTree *MDT, VNInfo::Allocator *VNIA);
+                      MachineDominatorTree *MDT, VNInfo::Allocator *VNIA,
+                      std::optional<MCRegUnit> RepairLiveInUnit = std::nullopt);
 
   //===--------------------------------------------------------------------===//
   // Mid-level interface.

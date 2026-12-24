@@ -513,6 +513,10 @@ public:
   LLVM_ABI bool isLiveIn(MCRegister Reg,
                          LaneBitmask LaneMask = LaneBitmask::getAll()) const;
 
+  /// Return whether the live-in list covers this register unit.
+  LLVM_ABI bool isLiveInRegUnit(MCRegUnit Unit,
+                                const TargetRegisterInfo &TRI) const;
+
   /// Return true if any part of \p Reg is live in, accounting for live-ins of
   /// overlapping registers and their lane masks.
   LLVM_ABI bool isLiveInOverlappedWith(MCRegister Reg,
