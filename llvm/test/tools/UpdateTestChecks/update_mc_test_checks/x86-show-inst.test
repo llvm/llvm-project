@@ -1,0 +1,11 @@
+# REQUIRES: x86-registered-target
+# RUN: cp %S/Inputs/x86_show_inst.txt %t.txt
+# RUN: %update_mc_test_checks %t.txt
+# RUN: llvm-mc -triple=x86_64 -disassemble -show-inst %t.txt | FileCheck %t.txt
+
+## Both encodings print as movq %rcx, %rax. The generated MOV64rr check
+## must reject the encoding that disassembles to MOV64rr_REV.
+# RUN: echo '0x48 0x8b 0xc1' | llvm-mc -triple=x86_64 -disassemble -show-inst > %t.rev
+# RUN: FileCheck %s --check-prefix=REV < %t.rev
+# RUN: not FileCheck %t.txt < %t.rev
+# REV: movq %rcx, %rax # <MCInst #{{[0-9]+}} MOV64rr_REV
