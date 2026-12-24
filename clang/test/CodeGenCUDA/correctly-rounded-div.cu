@@ -60,4 +60,26 @@ __device__ double test_builtin_elementwise_f64(double a) {
   return __builtin_elementwise_sqrt(a);
 }
 
+__device__ float sqrt(float);
+
+// Direct call to sqrt.
+// COMMON-LABEL: @_Z8sqrtcallf
+// NCRDIV: call{{.*}} float @_Z4sqrtf(float noundef %{{.+}}) #{{[0-9]+}}, !fpmath !{{[0-9]+$}}
+// CRDIV: call{{.*}} float @_Z4sqrtf(float noundef %{{.+}}) #{{[0-9]+}}{{$}}
+__device__ float sqrtcall(float a) {
+  return sqrt(a);
+}
+
+static __device__ _Float16 sqrt(_Float16 x) { return x; }
+
+template <typename T> __device__ T sqrt(T x) { return x; }
+
+// Static functions and template specializations are not the library sqrt.
+// COMMON-LABEL: @_Z14sqrtnonlibcall
+// COMMON: call{{.*}} half @_ZL4sqrtDF16_({{[^!]*$}}
+// COMMON: call{{.*}} float @_Z4sqrtIfET_S0_({{[^!]*$}}
+__device__ float sqrtnonlibcall(_Float16 h, float f) {
+  return sqrt(h) + sqrt<float>(f);
+}
+
 // NCRSQRT: ![[MD]] = !{float 2.500000e+00}
