@@ -1011,6 +1011,260 @@ static bool sliceFingerprint(
   return true;
 }
 
+//===----------------------------------------------------------------------===//
+// Comparing signatures
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// The lifetimes of two signatures as nodes of a graph, for
+/// findUnpromisedOutlives. An edge from A to B is 'A : B'.
+class SignatureGraph {
+public:
+  static constexpr unsigned Static = 0;
+
+  /// One signature: the node at each lifetime position.
+  struct Signature {
+    llvm::SmallVector<llvm::SmallVector<unsigned, 4>, 4> Params;
+    llvm::SmallVector<unsigned, 4> Result;
+    llvm::SmallVector<unsigned, 4> ClassParams;
+    /// The result's lifetimes that the declaration doesn't relate to anything:
+    /// those an associated type brought into it alone, such as the iterator
+    /// type of an interface whose impls return one that borrows self.
+    llvm::BitVector UnspecifiedResult;
+  };
+
+  using Edges = llvm::SmallVector<llvm::SmallVector<unsigned, 2>, 16>;
+
+  explicit SignatureGraph(const ASTContext &Ctx) : Ctx(Ctx) {
+    newNode("'/static'");
+  }
+
+  unsigned size() const { return Names.size(); }
+  const std::string &name(unsigned N) const { return Names[N]; }
+
+  static void add(Edges &E, unsigned Longer, unsigned Shorter) {
+    if (Longer == Shorter)
+      return;
+    if (E.size() <= Longer)
+      E.resize(Longer + 1);
+    E[Longer].push_back(Shorter);
+  }
+
+  /// The nodes that \p From outlives by the relations \p E.
+  llvm::BitVector reachable(const Edges &E, unsigned From) const {
+    llvm::BitVector Seen(size());
+    llvm::SmallVector<unsigned, 8> Work{From};
+    Seen.set(From);
+    while (!Work.empty()) {
+      unsigned N = Work.pop_back_val();
+      if (N >= E.size())
+        continue;
+      for (unsigned To : E[N])
+        if (!Seen.test(To)) {
+          Seen.set(To);
+          Work.push_back(To);
+        }
+    }
+    return Seen;
+  }
+
+  /// Adds nodes for the lifetimes of \p FD, and to \p E what its declaration
+  /// says of them: its constraints and those its types imply. False if the
+  /// signature's lifetimes can't be followed.
+  bool addSignature(const FunctionDecl *FD, Signature &Sig, Edges &E) {
+    const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+    if (!FPT || FPT->isDependentType() ||
+        FPT->getNumParams() != FD->getNumParams())
+      return false;
+    const FunctionLifetimeInfo *Info = FPT->getLifetimeInfo();
+    llvm::SmallVector<llvm::ArrayRef<LifetimeArg>, 4> ParamArgs;
+    llvm::ArrayRef<LifetimeArg> ResultArgs;
+    if (Info && !sliceFingerprint(Ctx, FPT, Info, ParamArgs, ResultArgs))
+      return false;
+
+    llvm::SmallVector<unsigned, 4> Own;
+    if (Info) {
+      for (unsigned I = 0; I < Info->getNumParams(); ++I) {
+        const IdentifierInfo *II = Info->getParamName(I);
+        Own.push_back(
+            newNode(II ? "'/" + II->getName().str() + "'" : std::string()));
+      }
+      for (const LifetimeConstraint &C : Info->getConstraints())
+        if (C.Longer < Own.size())
+          add(E, Own[C.Longer], atOrStatic(Own, C.Shorter));
+    }
+    if (const auto *MD = dyn_cast<CXXMethodDecl>(FD)) {
+      const CXXRecordDecl *Class = MD->getParent();
+      for (unsigned I = 0, N = Ctx.getNumClassLifetimeParams(Class); I < N; ++I)
+        Sig.ClassParams.push_back(newNode(std::string()));
+      for (const LifetimeConstraint &C : Ctx.getClassLifetimeOutlives(Class))
+        add(E, Sig.ClassParams[C.Longer], atOrStatic(Sig.ClassParams, C.Shorter));
+    }
+
+    // The node at each position of T, one of the signature's types.
+    auto Resolve = [&](QualType T, llvm::ArrayRef<LifetimeArg> Args,
+                       llvm::ArrayRef<std::optional<unsigned>> ClassPositions,
+                       const std::string &Owner, bool IsResult,
+                       llvm::SmallVectorImpl<unsigned> &Out) {
+      for (unsigned K = 0, N = countRegions(Ctx, T); K < N; ++K) {
+        std::optional<unsigned> Node;
+        bool Unspecified = false;
+        if (K < Args.size()) {
+          const LifetimeArg &A = Args[K];
+          if (A.getKind() == LifetimeArg::Static)
+            Node = Static;
+          else if (A.getKind() == LifetimeArg::FunctionParam &&
+                   A.getDepth() == 0 && A.getIndex() < Own.size()) {
+            Node = Own[A.getIndex()];
+            // The parameters come first and name the lifetimes they show.
+            Unspecified = IsResult && Names[*Node].empty();
+          } else if (A.getKind() == LifetimeArg::ClassParam &&
+                   A.getIndex() < Sig.ClassParams.size())
+            Node = Sig.ClassParams[A.getIndex()];
+        }
+        // A position may show both a lifetime parameter of the function and
+        // one of the class: they are one lifetime.
+        if (K < ClassPositions.size() && ClassPositions[K] &&
+            *ClassPositions[K] < Sig.ClassParams.size()) {
+          unsigned Class = Sig.ClassParams[*ClassPositions[K]];
+          if (Node && *Node != Static) {
+            add(E, *Node, Class);
+            add(E, Class, *Node);
+          }
+          Node = Class;
+          Unspecified = false;
+        }
+        if (IsResult)
+          Sig.UnspecifiedResult.push_back(Unspecified);
+        if (!Node) {
+          Node = newNode(std::string());
+          // A lifetime of the result that names nothing may be that of any
+          // argument, so it ends before each of them.
+          if (IsResult)
+            for (const auto &Param : Sig.Params)
+              for (unsigned P : Param)
+                add(E, P, *Node);
+        }
+        if (Names[*Node].empty())
+          Names[*Node] = "the lifetime of " + Owner;
+        Out.push_back(*Node);
+      }
+      // What a borrow refers to outlives it, and so on.
+      llvm::SmallVector<LifetimeConstraint, 4> Outlives;
+      unsigned Pos = 0;
+      Ctx.collectLifetimeOutlives(T, Pos, Outlives);
+      if (Pos == Out.size())
+        for (const LifetimeConstraint &C : Outlives)
+          add(E, Out[C.Longer], atOrStatic(Out, C.Shorter));
+    };
+
+    llvm::SmallVector<std::optional<unsigned>, 4> ClassPositions;
+    for (unsigned I = 0; I < FPT->getNumParams(); ++I) {
+      QualType T = FPT->getParamType(I);
+      const ParmVarDecl *PVD = FD->getParamDecl(I);
+      collectParamClassPositions(Ctx, FD, PVD, countRegions(Ctx, T),
+                                 ClassPositions);
+      std::string Name = PVD->getNameAsString();
+      Sig.Params.emplace_back();
+      Resolve(T, I < ParamArgs.size() ? ParamArgs[I] : ResultArgs.take_front(0),
+              ClassPositions,
+              Name.empty() ? "parameter " + std::to_string(I + 1)
+                           : "'" + Name + "'",
+              /*IsResult=*/false, Sig.Params.back());
+    }
+    QualType ResultTy = FPT->getReturnType();
+    collectClassPositions(Ctx, FD, FD->getReturnType(), /*IsSelf=*/false,
+                          countRegions(Ctx, ResultTy), ClassPositions);
+    Resolve(ResultTy, ResultArgs, ClassPositions, "the return value",
+            /*IsResult=*/true, Sig.Result);
+    return true;
+  }
+
+private:
+  const ASTContext &Ctx;
+  /// What each node is called in a diagnostic.
+  llvm::SmallVector<std::string, 16> Names;
+
+  unsigned newNode(std::string Name) {
+    Names.push_back(std::move(Name));
+    return Names.size() - 1;
+  }
+
+  static unsigned atOrStatic(llvm::ArrayRef<unsigned> Nodes, unsigned Index) {
+    return Index == LifetimeConstraint::Static ? Static : Nodes[Index];
+  }
+};
+} // namespace
+
+std::optional<UnpromisedOutlives>
+safecxx::mir::findUnpromisedOutlives(const ASTContext &Ctx,
+                                     const FunctionDecl *Impl,
+                                     const FunctionDecl *Interface) {
+  // The interface's lifetimes are any that meet what its signature says
+  // (Promised). The impl's are chosen by the call: each is some lifetime that
+  // meets what the impl's signature says and what passing the arguments and
+  // the result requires (Needed). A choice exists if every relation that
+  // Needed implies between lifetimes of the interface is promised.
+  SignatureGraph Graph(Ctx);
+  SignatureGraph::Signature Outer, Inner;
+  SignatureGraph::Edges Promised, Needed;
+  if (!Graph.addSignature(Interface, Outer, Promised))
+    return std::nullopt;
+  unsigned NumOuter = Graph.size();
+  if (!Graph.addSignature(Impl, Inner, Needed) ||
+      Outer.Params.size() != Inner.Params.size())
+    return std::nullopt;
+
+  // The impl exists only for types that meet its class's constraints.
+  if (const auto *MD = dyn_cast<CXXMethodDecl>(Impl);
+      MD && Inner.ClassParams.size() == Outer.ClassParams.size())
+    for (const LifetimeConstraint &C :
+         Ctx.getClassLifetimeOutlives(MD->getParent()))
+      SignatureGraph::add(Promised, Outer.ClassParams[C.Longer],
+                          C.Shorter == LifetimeConstraint::Static
+                              ? SignatureGraph::Static
+                              : Outer.ClassParams[C.Shorter]);
+
+  // A value flows from the positions From to the positions To.
+  auto Flow = [&](QualType T, llvm::ArrayRef<unsigned> From,
+                  llvm::ArrayRef<unsigned> To,
+                  const llvm::BitVector &Unspecified) {
+    llvm::SmallVector<bool, 4> Inv;
+    collectVariance(Ctx, T, Inv);
+    for (size_t K = 0; K < From.size() && K < To.size(); ++K) {
+      if (K < Unspecified.size() && Unspecified.test(K))
+        continue;
+      SignatureGraph::add(Needed, From[K], To[K]);
+      if (K < Inv.size() && Inv[K])
+        SignatureGraph::add(Needed, To[K], From[K]);
+    }
+  };
+  const auto *FPT = Interface->getType()->castAs<FunctionProtoType>();
+  for (size_t I = 0; I < Outer.Params.size(); ++I)
+    Flow(FPT->getParamType(I), Outer.Params[I], Inner.Params[I], {});
+  Flow(FPT->getReturnType(), Inner.Result, Outer.Result,
+       Outer.UnspecifiedResult);
+
+  for (unsigned Longer = 1; Longer < NumOuter; ++Longer) {
+    llvm::BitVector Need = Graph.reachable(Needed, Longer);
+    llvm::BitVector Have = Graph.reachable(Promised, Longer);
+    // '/static' outlives everything.
+    if (Have.test(SignatureGraph::Static))
+      continue;
+    for (unsigned Shorter = 0; Shorter < NumOuter; ++Shorter) {
+      if (!Need.test(Shorter) || Have.test(Shorter))
+        continue;
+      UnpromisedOutlives Result;
+      Result.Longer = Graph.name(Longer);
+      Result.ShorterIsStatic = Shorter == SignatureGraph::Static;
+      if (!Result.ShorterIsStatic)
+        Result.Shorter = Graph.name(Shorter);
+      return Result;
+    }
+  }
+  return std::nullopt;
+}
+
 void RegionInference::createUniversalRegions() {
   const auto *FD = B.Function;
   const auto *FPT =

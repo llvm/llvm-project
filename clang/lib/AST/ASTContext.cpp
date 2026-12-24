@@ -5888,11 +5888,14 @@ ASTContext::getClassLifetimeOutlives(const CXXRecordDecl *RD) const {
     }
   }
   // A class whose relations depend on its own has the ones it declares.
+  // Before the class is complete they are all that is known, and not cached.
+  if (!Def || !Def->isCompleteDefinition())
+    return Result;
   SafeCxxClassLifetimeOutlives[Key] = Result;
 
   // Those that the types of its members need, as Rust infers them for a
   // struct's fields.
-  if (Def && Def->isCompleteDefinition()) {
+  {
     SmallVector<LifetimeArg, 4> Args;
     SmallVector<LifetimeConstraint, 4> Local;
     std::function<void(const RecordDecl *)> VisitFields =

@@ -233,6 +233,24 @@ private:
   void computeLoansInScope();
 };
 
+/// An outlives relation between two lifetimes of a signature, described for a
+/// diagnostic: "'/a'", or "the lifetime of 'x'" for one without a name.
+struct UnpromisedOutlives {
+  std::string Longer;
+  /// Empty if Longer is needed to be '/static'.
+  std::string Shorter;
+  bool ShorterIsStatic = false;
+};
+
+/// Compares the lifetimes of \p Impl with those of \p Interface, a function
+/// with the same parameter and return types: whether a caller that knows only
+/// \p Interface's signature may call \p Impl. Impl may be more general.
+/// Returns a relation between lifetimes of Interface that Impl needs and
+/// Interface doesn't promise, or none if there is no such relation.
+std::optional<UnpromisedOutlives>
+findUnpromisedOutlives(const ASTContext &Ctx, const FunctionDecl *Impl,
+                       const FunctionDecl *Interface);
+
 } // namespace mir
 } // namespace safecxx
 } // namespace clang

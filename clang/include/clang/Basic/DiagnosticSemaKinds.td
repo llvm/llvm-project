@@ -4485,6 +4485,12 @@ def err_safecxx_impl_missing_override : Error<
 def err_safecxx_impl_not_noreturn : Error<
   "'%0' implements '%1', which is declared 'noreturn', so it must be declared "
   "'noreturn' too">;
+def err_safecxx_impl_not_safe : Error<
+  "'%0' implements '%1', which is declared 'safe', so it must be declared "
+  "'safe' too">;
+def err_safecxx_impl_lifetimes : Error<
+  "'%0' needs %1 to %select{outlive %3|be '/static'}2, which '%4' does not "
+  "promise">;
 def err_safecxx_impl_overrides_nothing : Error<
   "'%0' is marked 'override' but does not implement a method of interface "
   "%1">;

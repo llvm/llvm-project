@@ -6866,6 +6866,33 @@ static bool isSafeCxxInterfaceDefault(const FunctionDecl *IM) {
          Pattern->doesThisDeclarationHaveABody();
 }
 
+/// Completes the classes in the parameter and return types of \p FD, through
+/// borrows, pointers, references, arrays and slices. Whether there were any to
+/// complete.
+static bool completeSafeCxxSignature(Sema &S, const FunctionDecl *FD,
+                                     SourceLocation Loc) {
+  bool Completed = false;
+  auto Complete = [&](QualType T) {
+    T = T.getCanonicalType();
+    while (true) {
+      if (T->isBorrowType() || T->isPointerType() || T->isReferenceType())
+        T = T->getPointeeType();
+      else if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
+        T = AT->getElementType();
+      else if (T->isSafeCxxSliceType())
+        T = S.Context.getSafeCxxSliceElementType(T);
+      else
+        break;
+    }
+    if (T->isRecordType() && T->isIncompleteType())
+      Completed |= S.isCompleteType(Loc, T);
+  };
+  Complete(FD->getReturnType());
+  for (const ParmVarDecl *P : FD->parameters())
+    Complete(P->getType());
+  return Completed;
+}
+
 void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
   if (Impl->isInvalidDecl())
     return;
@@ -6960,6 +6987,34 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
       if (IMPattern->isNoReturn() && !Match->isNoReturn()) {
         Diag(Match->getLocation(), diag::err_safecxx_impl_not_noreturn)
             << ImplMember(Match) << InterfaceMember(IM);
+        Diag(IMPattern->getLocation(),
+             diag::note_safecxx_interface_member_here)
+            << InterfaceMember(IM);
+      }
+      // Code that only knows the interface relies on its declaration: the
+      // impl promises at least as much and requires no more.
+      if (isSafeFunctionType(IM->getType()->getAs<FunctionProtoType>()) &&
+          !isSafeFunctionType(Match->getType()->getAs<FunctionProtoType>())) {
+        Diag(Match->getLocation(), diag::err_safecxx_impl_not_safe)
+            << ImplMember(Match) << InterfaceMember(IM);
+        SourceLocation Insert = getSafeSpecifierInsertLoc(*this, Match);
+        if (Insert.isValid())
+          Diag(Match->getLocation(), diag::note_safecxx_declare_override_safe)
+              << FixItHint::CreateInsertion(Insert, " safe");
+        Diag(IMPattern->getLocation(),
+             diag::note_safecxx_interface_member_here)
+            << InterfaceMember(IM);
+      }
+      std::optional<safecxx::mir::UnpromisedOutlives> Needed =
+          safecxx::mir::findUnpromisedOutlives(Context, Match, IM);
+      // The lifetimes of an incomplete class count as invariant, which can
+      // only add relations.
+      if (Needed && completeSafeCxxSignature(*this, IM, Match->getLocation()))
+        Needed = safecxx::mir::findUnpromisedOutlives(Context, Match, IM);
+      if (Needed) {
+        Diag(Match->getLocation(), diag::err_safecxx_impl_lifetimes)
+            << ImplMember(Match) << Needed->Longer << Needed->ShorterIsStatic
+            << Needed->Shorter << InterfaceMember(IM);
         Diag(IMPattern->getLocation(),
              diag::note_safecxx_interface_member_here)
             << InterfaceMember(IM);
