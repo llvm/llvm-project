@@ -207,9 +207,9 @@ define <2 x i128> @v_sdiv_v2i128_vv(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; SDAG-NEXT:    v_sub_i32_e32 v8, vcc, v4, v16
 ; SDAG-NEXT:    v_subb_u32_e32 v9, vcc, v5, v16, vcc
 ; SDAG-NEXT:    v_xor_b32_e32 v5, v6, v16
-; SDAG-NEXT:    v_ashrrev_i32_e32 v17, 31, v15
 ; SDAG-NEXT:    v_xor_b32_e32 v4, v7, v16
 ; SDAG-NEXT:    v_subb_u32_e32 v6, vcc, v5, v16, vcc
+; SDAG-NEXT:    v_ashrrev_i32_e32 v17, 31, v15
 ; SDAG-NEXT:    v_subb_u32_e32 v7, vcc, v4, v16, vcc
 ; SDAG-NEXT:    v_xor_b32_e32 v5, v12, v17
 ; SDAG-NEXT:    v_xor_b32_e32 v4, v13, v17

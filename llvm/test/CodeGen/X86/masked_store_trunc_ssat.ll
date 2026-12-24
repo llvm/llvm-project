@@ -1109,7 +1109,6 @@ define void @truncstore_v8i64_v8i8(<8 x i64> %x, ptr %p, <8 x i32> %mask) {
 ; SSE2-NEXT:    pmovmskb %xmm4, %eax
 ; SSE2-NEXT:    notl %eax
 ; SSE2-NEXT:    testb $1, %al
-; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB2_1
 ; SSE2-NEXT:  # %bb.2: # %else
 ; SSE2-NEXT:    testb $2, %al
@@ -1119,51 +1118,61 @@ define void @truncstore_v8i64_v8i8(<8 x i64> %x, ptr %p, <8 x i32> %mask) {
 ; SSE2-NEXT:    jne .LBB2_5
 ; SSE2-NEXT:  .LBB2_6: # %else4
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    je .LBB2_8
-; SSE2-NEXT:  .LBB2_7: # %cond.store5
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    jne .LBB2_7
 ; SSE2-NEXT:  .LBB2_8: # %else6
 ; SSE2-NEXT:    testb $16, %al
-; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB2_10
-; SSE2-NEXT:  # %bb.9: # %cond.store7
-; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    jne .LBB2_9
 ; SSE2-NEXT:  .LBB2_10: # %else8
 ; SSE2-NEXT:    testb $32, %al
-; SSE2-NEXT:    je .LBB2_12
-; SSE2-NEXT:  # %bb.11: # %cond.store9
-; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    jne .LBB2_11
 ; SSE2-NEXT:  .LBB2_12: # %else10
 ; SSE2-NEXT:    testb $64, %al
-; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB2_13
-; SSE2-NEXT:  # %bb.14: # %else12
+; SSE2-NEXT:  .LBB2_14: # %else12
 ; SSE2-NEXT:    testb $-128, %al
 ; SSE2-NEXT:    jne .LBB2_15
 ; SSE2-NEXT:  .LBB2_16: # %else14
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB2_1: # %cond.store
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, (%rdi)
 ; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB2_4
 ; SSE2-NEXT:  .LBB2_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 1(%rdi)
 ; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB2_6
 ; SSE2-NEXT:  .LBB2_5: # %cond.store3
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    jne .LBB2_7
-; SSE2-NEXT:    jmp .LBB2_8
+; SSE2-NEXT:    je .LBB2_8
+; SSE2-NEXT:  .LBB2_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    testb $16, %al
+; SSE2-NEXT:    je .LBB2_10
+; SSE2-NEXT:  .LBB2_9: # %cond.store7
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    testb $32, %al
+; SSE2-NEXT:    je .LBB2_12
+; SSE2-NEXT:  .LBB2_11: # %cond.store9
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    testb $64, %al
+; SSE2-NEXT:    je .LBB2_14
 ; SSE2-NEXT:  .LBB2_13: # %cond.store11
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, 6(%rdi)
 ; SSE2-NEXT:    testb $-128, %al
 ; SSE2-NEXT:    je .LBB2_16
 ; SSE2-NEXT:  .LBB2_15: # %cond.store13
-; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    pextrw $3, %xmm0, %eax
+; SSE2-NEXT:    movb %ah, 7(%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: truncstore_v8i64_v8i8:
@@ -2200,67 +2209,69 @@ define void @truncstore_v4i64_v4i8(<4 x i64> %x, ptr %p, <4 x i32> %mask) {
 ; SSE2-NEXT:    pand %xmm7, %xmm1
 ; SSE2-NEXT:    pandn %xmm6, %xmm7
 ; SSE2-NEXT:    por %xmm1, %xmm7
-; SSE2-NEXT:    movdqa {{.*#+}} xmm0 = [18446744073709551488,18446744073709551488]
-; SSE2-NEXT:    movdqa %xmm7, %xmm1
-; SSE2-NEXT:    pxor %xmm4, %xmm1
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm1[1,1,3,3]
+; SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [18446744073709551488,18446744073709551488]
+; SSE2-NEXT:    movdqa %xmm7, %xmm0
+; SSE2-NEXT:    pxor %xmm4, %xmm0
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm0[1,1,3,3]
 ; SSE2-NEXT:    pcmpeqd %xmm8, %xmm8
 ; SSE2-NEXT:    pcmpeqd %xmm8, %xmm6
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm9 = [18446744071562067840,18446744071562067840]
-; SSE2-NEXT:    pcmpgtd %xmm9, %xmm1
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm1[0,0,2,2]
+; SSE2-NEXT:    pcmpgtd %xmm9, %xmm0
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm0[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm6, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[1,1,3,3]
-; SSE2-NEXT:    por %xmm10, %xmm1
-; SSE2-NEXT:    pand %xmm1, %xmm7
-; SSE2-NEXT:    pandn %xmm0, %xmm1
-; SSE2-NEXT:    por %xmm7, %xmm1
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm0[1,1,3,3]
+; SSE2-NEXT:    por %xmm10, %xmm6
+; SSE2-NEXT:    pand %xmm6, %xmm7
+; SSE2-NEXT:    pandn %xmm1, %xmm6
+; SSE2-NEXT:    por %xmm7, %xmm6
 ; SSE2-NEXT:    pxor %xmm5, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[1,1,3,3]
-; SSE2-NEXT:    pcmpeqd %xmm8, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm4[1,1,3,3]
+; SSE2-NEXT:    pcmpeqd %xmm8, %xmm0
 ; SSE2-NEXT:    pcmpgtd %xmm9, %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm4[0,0,2,2]
-; SSE2-NEXT:    pand %xmm6, %xmm7
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
-; SSE2-NEXT:    por %xmm7, %xmm4
-; SSE2-NEXT:    pand %xmm4, %xmm5
-; SSE2-NEXT:    pandn %xmm0, %xmm4
-; SSE2-NEXT:    por %xmm5, %xmm4
-; SSE2-NEXT:    packssdw %xmm1, %xmm4
-; SSE2-NEXT:    packssdw %xmm4, %xmm4
-; SSE2-NEXT:    packsswb %xmm4, %xmm4
+; SSE2-NEXT:    pand %xmm0, %xmm7
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm4[1,1,3,3]
+; SSE2-NEXT:    por %xmm7, %xmm0
+; SSE2-NEXT:    pand %xmm0, %xmm5
+; SSE2-NEXT:    pandn %xmm1, %xmm0
+; SSE2-NEXT:    por %xmm5, %xmm0
+; SSE2-NEXT:    packssdw %xmm6, %xmm0
+; SSE2-NEXT:    packssdw %xmm0, %xmm0
+; SSE2-NEXT:    packsswb %xmm0, %xmm0
 ; SSE2-NEXT:    pcmpeqd %xmm3, %xmm2
-; SSE2-NEXT:    movmskps %xmm2, %ecx
-; SSE2-NEXT:    xorl $15, %ecx
-; SSE2-NEXT:    testb $1, %cl
-; SSE2-NEXT:    movd %xmm4, %eax
+; SSE2-NEXT:    movmskps %xmm2, %eax
+; SSE2-NEXT:    xorl $15, %eax
+; SSE2-NEXT:    testb $1, %al
 ; SSE2-NEXT:    jne .LBB5_1
 ; SSE2-NEXT:  # %bb.2: # %else
-; SSE2-NEXT:    testb $2, %cl
+; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    jne .LBB5_3
 ; SSE2-NEXT:  .LBB5_4: # %else2
-; SSE2-NEXT:    testb $4, %cl
+; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    jne .LBB5_5
 ; SSE2-NEXT:  .LBB5_6: # %else4
-; SSE2-NEXT:    testb $8, %cl
+; SSE2-NEXT:    testb $8, %al
 ; SSE2-NEXT:    jne .LBB5_7
 ; SSE2-NEXT:  .LBB5_8: # %else6
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB5_1: # %cond.store
-; SSE2-NEXT:    movb %al, (%rdi)
-; SSE2-NEXT:    testb $2, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, (%rdi)
+; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB5_4
 ; SSE2-NEXT:  .LBB5_3: # %cond.store1
-; SSE2-NEXT:    movb %ah, 1(%rdi)
-; SSE2-NEXT:    testb $4, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 1(%rdi)
+; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB5_6
 ; SSE2-NEXT:  .LBB5_5: # %cond.store3
-; SSE2-NEXT:    movl %eax, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
-; SSE2-NEXT:    testb $8, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
+; SSE2-NEXT:    testb $8, %al
 ; SSE2-NEXT:    je .LBB5_8
 ; SSE2-NEXT:  .LBB5_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %eax
 ; SSE2-NEXT:    shrl $24, %eax
 ; SSE2-NEXT:    movb %al, 3(%rdi)
 ; SSE2-NEXT:    retq
@@ -2883,34 +2894,35 @@ define void @truncstore_v2i64_v2i8(<2 x i64> %x, ptr %p, <2 x i64> %mask) {
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm4
 ; SSE2-NEXT:    pcmpeqd %xmm0, %xmm4
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm3[0,0,2,2]
-; SSE2-NEXT:    pand %xmm4, %xmm0
-; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
-; SSE2-NEXT:    por %xmm0, %xmm3
-; SSE2-NEXT:    pand %xmm3, %xmm5
-; SSE2-NEXT:    pandn {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
-; SSE2-NEXT:    por %xmm5, %xmm3
-; SSE2-NEXT:    packssdw %xmm3, %xmm3
-; SSE2-NEXT:    packssdw %xmm3, %xmm3
-; SSE2-NEXT:    packsswb %xmm3, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm3[0,0,2,2]
+; SSE2-NEXT:    pand %xmm4, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm3[1,1,3,3]
+; SSE2-NEXT:    por %xmm6, %xmm0
+; SSE2-NEXT:    pand %xmm0, %xmm5
+; SSE2-NEXT:    pandn {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE2-NEXT:    por %xmm5, %xmm0
+; SSE2-NEXT:    packssdw %xmm0, %xmm0
+; SSE2-NEXT:    packssdw %xmm0, %xmm0
+; SSE2-NEXT:    packsswb %xmm0, %xmm0
 ; SSE2-NEXT:    pcmpeqd %xmm2, %xmm1
-; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[1,0,3,2]
-; SSE2-NEXT:    pand %xmm1, %xmm0
-; SSE2-NEXT:    movmskpd %xmm0, %ecx
-; SSE2-NEXT:    xorl $3, %ecx
-; SSE2-NEXT:    testb $1, %cl
-; SSE2-NEXT:    movd %xmm3, %eax
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm1[1,0,3,2]
+; SSE2-NEXT:    pand %xmm1, %xmm2
+; SSE2-NEXT:    movmskpd %xmm2, %eax
+; SSE2-NEXT:    xorl $3, %eax
+; SSE2-NEXT:    testb $1, %al
 ; SSE2-NEXT:    jne .LBB8_1
 ; SSE2-NEXT:  # %bb.2: # %else
-; SSE2-NEXT:    testb $2, %cl
+; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    jne .LBB8_3
 ; SSE2-NEXT:  .LBB8_4: # %else2
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB8_1: # %cond.store
-; SSE2-NEXT:    movb %al, (%rdi)
-; SSE2-NEXT:    testb $2, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, (%rdi)
+; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB8_4
 ; SSE2-NEXT:  .LBB8_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %eax
 ; SSE2-NEXT:    movb %ah, 1(%rdi)
 ; SSE2-NEXT:    retq
 ;
@@ -3856,7 +3868,6 @@ define void @truncstore_v16i32_v16i8(<16 x i32> %x, ptr %p, <16 x i32> %mask) {
 ; SSE2-NEXT:    pmovmskb %xmm4, %eax
 ; SSE2-NEXT:    xorl $65535, %eax # imm = 0xFFFF
 ; SSE2-NEXT:    testb $1, %al
-; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB10_1
 ; SSE2-NEXT:  # %bb.2: # %else
 ; SSE2-NEXT:    testb $2, %al
@@ -3866,95 +3877,125 @@ define void @truncstore_v16i32_v16i8(<16 x i32> %x, ptr %p, <16 x i32> %mask) {
 ; SSE2-NEXT:    jne .LBB10_5
 ; SSE2-NEXT:  .LBB10_6: # %else4
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    je .LBB10_8
-; SSE2-NEXT:  .LBB10_7: # %cond.store5
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    jne .LBB10_7
 ; SSE2-NEXT:  .LBB10_8: # %else6
 ; SSE2-NEXT:    testb $16, %al
-; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB10_10
-; SSE2-NEXT:  # %bb.9: # %cond.store7
-; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    jne .LBB10_9
 ; SSE2-NEXT:  .LBB10_10: # %else8
 ; SSE2-NEXT:    testb $32, %al
-; SSE2-NEXT:    je .LBB10_12
-; SSE2-NEXT:  # %bb.11: # %cond.store9
-; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    jne .LBB10_11
 ; SSE2-NEXT:  .LBB10_12: # %else10
 ; SSE2-NEXT:    testb $64, %al
-; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB10_14
-; SSE2-NEXT:  # %bb.13: # %cond.store11
-; SSE2-NEXT:    movb %cl, 6(%rdi)
+; SSE2-NEXT:    jne .LBB10_13
 ; SSE2-NEXT:  .LBB10_14: # %else12
 ; SSE2-NEXT:    testb %al, %al
-; SSE2-NEXT:    jns .LBB10_16
-; SSE2-NEXT:  # %bb.15: # %cond.store13
-; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    js .LBB10_15
 ; SSE2-NEXT:  .LBB10_16: # %else14
 ; SSE2-NEXT:    testl $256, %eax # imm = 0x100
-; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB10_18
-; SSE2-NEXT:  # %bb.17: # %cond.store15
-; SSE2-NEXT:    movb %cl, 8(%rdi)
+; SSE2-NEXT:    jne .LBB10_17
 ; SSE2-NEXT:  .LBB10_18: # %else16
 ; SSE2-NEXT:    testl $512, %eax # imm = 0x200
-; SSE2-NEXT:    je .LBB10_20
-; SSE2-NEXT:  # %bb.19: # %cond.store17
-; SSE2-NEXT:    movb %ch, 9(%rdi)
+; SSE2-NEXT:    jne .LBB10_19
 ; SSE2-NEXT:  .LBB10_20: # %else18
 ; SSE2-NEXT:    testl $1024, %eax # imm = 0x400
-; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB10_22
-; SSE2-NEXT:  # %bb.21: # %cond.store19
-; SSE2-NEXT:    movb %cl, 10(%rdi)
+; SSE2-NEXT:    jne .LBB10_21
 ; SSE2-NEXT:  .LBB10_22: # %else20
 ; SSE2-NEXT:    testl $2048, %eax # imm = 0x800
-; SSE2-NEXT:    je .LBB10_24
-; SSE2-NEXT:  # %bb.23: # %cond.store21
-; SSE2-NEXT:    movb %ch, 11(%rdi)
+; SSE2-NEXT:    jne .LBB10_23
 ; SSE2-NEXT:  .LBB10_24: # %else22
 ; SSE2-NEXT:    testl $4096, %eax # imm = 0x1000
-; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB10_26
-; SSE2-NEXT:  # %bb.25: # %cond.store23
-; SSE2-NEXT:    movb %cl, 12(%rdi)
+; SSE2-NEXT:    jne .LBB10_25
 ; SSE2-NEXT:  .LBB10_26: # %else24
 ; SSE2-NEXT:    testl $8192, %eax # imm = 0x2000
-; SSE2-NEXT:    je .LBB10_28
-; SSE2-NEXT:  # %bb.27: # %cond.store25
-; SSE2-NEXT:    movb %ch, 13(%rdi)
+; SSE2-NEXT:    jne .LBB10_27
 ; SSE2-NEXT:  .LBB10_28: # %else26
 ; SSE2-NEXT:    testl $16384, %eax # imm = 0x4000
-; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB10_29
-; SSE2-NEXT:  # %bb.30: # %else28
+; SSE2-NEXT:  .LBB10_30: # %else28
 ; SSE2-NEXT:    testl $32768, %eax # imm = 0x8000
 ; SSE2-NEXT:    jne .LBB10_31
 ; SSE2-NEXT:  .LBB10_32: # %else30
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB10_1: # %cond.store
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, (%rdi)
 ; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB10_4
 ; SSE2-NEXT:  .LBB10_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 1(%rdi)
 ; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB10_6
 ; SSE2-NEXT:  .LBB10_5: # %cond.store3
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    jne .LBB10_7
-; SSE2-NEXT:    jmp .LBB10_8
+; SSE2-NEXT:    je .LBB10_8
+; SSE2-NEXT:  .LBB10_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    testb $16, %al
+; SSE2-NEXT:    je .LBB10_10
+; SSE2-NEXT:  .LBB10_9: # %cond.store7
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    testb $32, %al
+; SSE2-NEXT:    je .LBB10_12
+; SSE2-NEXT:  .LBB10_11: # %cond.store9
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    testb $64, %al
+; SSE2-NEXT:    je .LBB10_14
+; SSE2-NEXT:  .LBB10_13: # %cond.store11
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 6(%rdi)
+; SSE2-NEXT:    testb %al, %al
+; SSE2-NEXT:    jns .LBB10_16
+; SSE2-NEXT:  .LBB10_15: # %cond.store13
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    testl $256, %eax # imm = 0x100
+; SSE2-NEXT:    je .LBB10_18
+; SSE2-NEXT:  .LBB10_17: # %cond.store15
+; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 8(%rdi)
+; SSE2-NEXT:    testl $512, %eax # imm = 0x200
+; SSE2-NEXT:    je .LBB10_20
+; SSE2-NEXT:  .LBB10_19: # %cond.store17
+; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 9(%rdi)
+; SSE2-NEXT:    testl $1024, %eax # imm = 0x400
+; SSE2-NEXT:    je .LBB10_22
+; SSE2-NEXT:  .LBB10_21: # %cond.store19
+; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 10(%rdi)
+; SSE2-NEXT:    testl $2048, %eax # imm = 0x800
+; SSE2-NEXT:    je .LBB10_24
+; SSE2-NEXT:  .LBB10_23: # %cond.store21
+; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 11(%rdi)
+; SSE2-NEXT:    testl $4096, %eax # imm = 0x1000
+; SSE2-NEXT:    je .LBB10_26
+; SSE2-NEXT:  .LBB10_25: # %cond.store23
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 12(%rdi)
+; SSE2-NEXT:    testl $8192, %eax # imm = 0x2000
+; SSE2-NEXT:    je .LBB10_28
+; SSE2-NEXT:  .LBB10_27: # %cond.store25
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 13(%rdi)
+; SSE2-NEXT:    testl $16384, %eax # imm = 0x4000
+; SSE2-NEXT:    je .LBB10_30
 ; SSE2-NEXT:  .LBB10_29: # %cond.store27
+; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, 14(%rdi)
 ; SSE2-NEXT:    testl $32768, %eax # imm = 0x8000
 ; SSE2-NEXT:    je .LBB10_32
 ; SSE2-NEXT:  .LBB10_31: # %cond.store29
-; SSE2-NEXT:    movb %ch, 15(%rdi)
+; SSE2-NEXT:    pextrw $7, %xmm0, %eax
+; SSE2-NEXT:    movb %ah, 15(%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: truncstore_v16i32_v16i8:
@@ -5064,7 +5105,6 @@ define void @truncstore_v8i32_v8i8(<8 x i32> %x, ptr %p, <8 x i32> %mask) {
 ; SSE2-NEXT:    pmovmskb %xmm2, %eax
 ; SSE2-NEXT:    notl %eax
 ; SSE2-NEXT:    testb $1, %al
-; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB12_1
 ; SSE2-NEXT:  # %bb.2: # %else
 ; SSE2-NEXT:    testb $2, %al
@@ -5074,51 +5114,61 @@ define void @truncstore_v8i32_v8i8(<8 x i32> %x, ptr %p, <8 x i32> %mask) {
 ; SSE2-NEXT:    jne .LBB12_5
 ; SSE2-NEXT:  .LBB12_6: # %else4
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    je .LBB12_8
-; SSE2-NEXT:  .LBB12_7: # %cond.store5
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    jne .LBB12_7
 ; SSE2-NEXT:  .LBB12_8: # %else6
 ; SSE2-NEXT:    testb $16, %al
-; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB12_10
-; SSE2-NEXT:  # %bb.9: # %cond.store7
-; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    jne .LBB12_9
 ; SSE2-NEXT:  .LBB12_10: # %else8
 ; SSE2-NEXT:    testb $32, %al
-; SSE2-NEXT:    je .LBB12_12
-; SSE2-NEXT:  # %bb.11: # %cond.store9
-; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    jne .LBB12_11
 ; SSE2-NEXT:  .LBB12_12: # %else10
 ; SSE2-NEXT:    testb $64, %al
-; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB12_13
-; SSE2-NEXT:  # %bb.14: # %else12
+; SSE2-NEXT:  .LBB12_14: # %else12
 ; SSE2-NEXT:    testb $-128, %al
 ; SSE2-NEXT:    jne .LBB12_15
 ; SSE2-NEXT:  .LBB12_16: # %else14
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB12_1: # %cond.store
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, (%rdi)
 ; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB12_4
 ; SSE2-NEXT:  .LBB12_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 1(%rdi)
 ; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB12_6
 ; SSE2-NEXT:  .LBB12_5: # %cond.store3
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    jne .LBB12_7
-; SSE2-NEXT:    jmp .LBB12_8
+; SSE2-NEXT:    je .LBB12_8
+; SSE2-NEXT:  .LBB12_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    testb $16, %al
+; SSE2-NEXT:    je .LBB12_10
+; SSE2-NEXT:  .LBB12_9: # %cond.store7
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    testb $32, %al
+; SSE2-NEXT:    je .LBB12_12
+; SSE2-NEXT:  .LBB12_11: # %cond.store9
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    testb $64, %al
+; SSE2-NEXT:    je .LBB12_14
 ; SSE2-NEXT:  .LBB12_13: # %cond.store11
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, 6(%rdi)
 ; SSE2-NEXT:    testb $-128, %al
 ; SSE2-NEXT:    je .LBB12_16
 ; SSE2-NEXT:  .LBB12_15: # %cond.store13
-; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    pextrw $3, %xmm0, %eax
+; SSE2-NEXT:    movb %ah, 7(%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: truncstore_v8i32_v8i8:
@@ -5705,37 +5755,39 @@ define void @truncstore_v4i32_v4i8(<4 x i32> %x, ptr %p, <4 x i32> %mask) {
 ; SSE2-NEXT:    packssdw %xmm0, %xmm0
 ; SSE2-NEXT:    packsswb %xmm0, %xmm0
 ; SSE2-NEXT:    pcmpeqd %xmm1, %xmm2
-; SSE2-NEXT:    movmskps %xmm2, %ecx
-; SSE2-NEXT:    xorl $15, %ecx
-; SSE2-NEXT:    testb $1, %cl
-; SSE2-NEXT:    movd %xmm0, %eax
+; SSE2-NEXT:    movmskps %xmm2, %eax
+; SSE2-NEXT:    xorl $15, %eax
+; SSE2-NEXT:    testb $1, %al
 ; SSE2-NEXT:    jne .LBB14_1
 ; SSE2-NEXT:  # %bb.2: # %else
-; SSE2-NEXT:    testb $2, %cl
+; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    jne .LBB14_3
 ; SSE2-NEXT:  .LBB14_4: # %else2
-; SSE2-NEXT:    testb $4, %cl
+; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    jne .LBB14_5
 ; SSE2-NEXT:  .LBB14_6: # %else4
-; SSE2-NEXT:    testb $8, %cl
+; SSE2-NEXT:    testb $8, %al
 ; SSE2-NEXT:    jne .LBB14_7
 ; SSE2-NEXT:  .LBB14_8: # %else6
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB14_1: # %cond.store
-; SSE2-NEXT:    movb %al, (%rdi)
-; SSE2-NEXT:    testb $2, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, (%rdi)
+; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB14_4
 ; SSE2-NEXT:  .LBB14_3: # %cond.store1
-; SSE2-NEXT:    movb %ah, 1(%rdi)
-; SSE2-NEXT:    testb $4, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 1(%rdi)
+; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB14_6
 ; SSE2-NEXT:  .LBB14_5: # %cond.store3
-; SSE2-NEXT:    movl %eax, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
-; SSE2-NEXT:    testb $8, %cl
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
+; SSE2-NEXT:    testb $8, %al
 ; SSE2-NEXT:    je .LBB14_8
 ; SSE2-NEXT:  .LBB14_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %eax
 ; SSE2-NEXT:    shrl $24, %eax
 ; SSE2-NEXT:    movb %al, 3(%rdi)
 ; SSE2-NEXT:    retq
@@ -5928,7 +5980,6 @@ define void @truncstore_v32i16_v32i8(<32 x i16> %x, ptr %p, <32 x i8> %mask) {
 ; SSE2-NEXT:    shll $16, %eax
 ; SSE2-NEXT:    orl %ecx, %eax
 ; SSE2-NEXT:    testb $1, %al
-; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB15_1
 ; SSE2-NEXT:  # %bb.2: # %else
 ; SSE2-NEXT:    testb $2, %al
@@ -5938,80 +5989,49 @@ define void @truncstore_v32i16_v32i8(<32 x i16> %x, ptr %p, <32 x i8> %mask) {
 ; SSE2-NEXT:    jne .LBB15_5
 ; SSE2-NEXT:  .LBB15_6: # %else4
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    je .LBB15_8
-; SSE2-NEXT:  .LBB15_7: # %cond.store5
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    jne .LBB15_7
 ; SSE2-NEXT:  .LBB15_8: # %else6
 ; SSE2-NEXT:    testb $16, %al
-; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB15_10
-; SSE2-NEXT:  # %bb.9: # %cond.store7
-; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    jne .LBB15_9
 ; SSE2-NEXT:  .LBB15_10: # %else8
 ; SSE2-NEXT:    testb $32, %al
-; SSE2-NEXT:    je .LBB15_12
-; SSE2-NEXT:  # %bb.11: # %cond.store9
-; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    jne .LBB15_11
 ; SSE2-NEXT:  .LBB15_12: # %else10
 ; SSE2-NEXT:    testb $64, %al
-; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB15_14
-; SSE2-NEXT:  # %bb.13: # %cond.store11
-; SSE2-NEXT:    movb %cl, 6(%rdi)
+; SSE2-NEXT:    jne .LBB15_13
 ; SSE2-NEXT:  .LBB15_14: # %else12
 ; SSE2-NEXT:    testb %al, %al
-; SSE2-NEXT:    jns .LBB15_16
-; SSE2-NEXT:  # %bb.15: # %cond.store13
-; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    js .LBB15_15
 ; SSE2-NEXT:  .LBB15_16: # %else14
 ; SSE2-NEXT:    testl $256, %eax # imm = 0x100
-; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB15_18
-; SSE2-NEXT:  # %bb.17: # %cond.store15
-; SSE2-NEXT:    movb %cl, 8(%rdi)
+; SSE2-NEXT:    jne .LBB15_17
 ; SSE2-NEXT:  .LBB15_18: # %else16
 ; SSE2-NEXT:    testl $512, %eax # imm = 0x200
-; SSE2-NEXT:    je .LBB15_20
-; SSE2-NEXT:  # %bb.19: # %cond.store17
-; SSE2-NEXT:    movb %ch, 9(%rdi)
+; SSE2-NEXT:    jne .LBB15_19
 ; SSE2-NEXT:  .LBB15_20: # %else18
 ; SSE2-NEXT:    testl $1024, %eax # imm = 0x400
-; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB15_22
-; SSE2-NEXT:  # %bb.21: # %cond.store19
-; SSE2-NEXT:    movb %cl, 10(%rdi)
+; SSE2-NEXT:    jne .LBB15_21
 ; SSE2-NEXT:  .LBB15_22: # %else20
 ; SSE2-NEXT:    testl $2048, %eax # imm = 0x800
-; SSE2-NEXT:    je .LBB15_24
-; SSE2-NEXT:  # %bb.23: # %cond.store21
-; SSE2-NEXT:    movb %ch, 11(%rdi)
+; SSE2-NEXT:    jne .LBB15_23
 ; SSE2-NEXT:  .LBB15_24: # %else22
 ; SSE2-NEXT:    testl $4096, %eax # imm = 0x1000
-; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB15_26
-; SSE2-NEXT:  # %bb.25: # %cond.store23
-; SSE2-NEXT:    movb %cl, 12(%rdi)
+; SSE2-NEXT:    jne .LBB15_25
 ; SSE2-NEXT:  .LBB15_26: # %else24
 ; SSE2-NEXT:    testl $8192, %eax # imm = 0x2000
-; SSE2-NEXT:    je .LBB15_28
-; SSE2-NEXT:  # %bb.27: # %cond.store25
-; SSE2-NEXT:    movb %ch, 13(%rdi)
+; SSE2-NEXT:    jne .LBB15_27
 ; SSE2-NEXT:  .LBB15_28: # %else26
 ; SSE2-NEXT:    testl $16384, %eax # imm = 0x4000
-; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB15_30
-; SSE2-NEXT:  # %bb.29: # %cond.store27
-; SSE2-NEXT:    movb %cl, 14(%rdi)
+; SSE2-NEXT:    jne .LBB15_29
 ; SSE2-NEXT:  .LBB15_30: # %else28
-; SSE2-NEXT:    packsswb %xmm3, %xmm2
 ; SSE2-NEXT:    testw %ax, %ax
 ; SSE2-NEXT:    jns .LBB15_32
-; SSE2-NEXT:  # %bb.31: # %cond.store29
+; SSE2-NEXT:  .LBB15_31: # %cond.store29
+; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 15(%rdi)
 ; SSE2-NEXT:  .LBB15_32: # %else30
+; SSE2-NEXT:    packsswb %xmm3, %xmm2
 ; SSE2-NEXT:    testl $65536, %eax # imm = 0x10000
-; SSE2-NEXT:    movd %xmm2, %ecx
 ; SSE2-NEXT:    jne .LBB15_33
 ; SSE2-NEXT:  # %bb.34: # %else32
 ; SSE2-NEXT:    testl $131072, %eax # imm = 0x20000
@@ -6021,110 +6041,203 @@ define void @truncstore_v32i16_v32i8(<32 x i16> %x, ptr %p, <32 x i8> %mask) {
 ; SSE2-NEXT:    jne .LBB15_37
 ; SSE2-NEXT:  .LBB15_38: # %else36
 ; SSE2-NEXT:    testl $524288, %eax # imm = 0x80000
-; SSE2-NEXT:    je .LBB15_40
-; SSE2-NEXT:  .LBB15_39: # %cond.store37
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 19(%rdi)
+; SSE2-NEXT:    jne .LBB15_39
 ; SSE2-NEXT:  .LBB15_40: # %else38
 ; SSE2-NEXT:    testl $1048576, %eax # imm = 0x100000
-; SSE2-NEXT:    pextrw $2, %xmm2, %ecx
-; SSE2-NEXT:    je .LBB15_42
-; SSE2-NEXT:  # %bb.41: # %cond.store39
-; SSE2-NEXT:    movb %cl, 20(%rdi)
+; SSE2-NEXT:    jne .LBB15_41
 ; SSE2-NEXT:  .LBB15_42: # %else40
 ; SSE2-NEXT:    testl $2097152, %eax # imm = 0x200000
-; SSE2-NEXT:    je .LBB15_44
-; SSE2-NEXT:  # %bb.43: # %cond.store41
-; SSE2-NEXT:    movb %ch, 21(%rdi)
+; SSE2-NEXT:    jne .LBB15_43
 ; SSE2-NEXT:  .LBB15_44: # %else42
 ; SSE2-NEXT:    testl $4194304, %eax # imm = 0x400000
-; SSE2-NEXT:    pextrw $3, %xmm2, %ecx
-; SSE2-NEXT:    je .LBB15_46
-; SSE2-NEXT:  # %bb.45: # %cond.store43
-; SSE2-NEXT:    movb %cl, 22(%rdi)
+; SSE2-NEXT:    jne .LBB15_45
 ; SSE2-NEXT:  .LBB15_46: # %else44
 ; SSE2-NEXT:    testl $8388608, %eax # imm = 0x800000
-; SSE2-NEXT:    je .LBB15_48
-; SSE2-NEXT:  # %bb.47: # %cond.store45
-; SSE2-NEXT:    movb %ch, 23(%rdi)
+; SSE2-NEXT:    jne .LBB15_47
 ; SSE2-NEXT:  .LBB15_48: # %else46
 ; SSE2-NEXT:    testl $16777216, %eax # imm = 0x1000000
-; SSE2-NEXT:    pextrw $4, %xmm2, %ecx
-; SSE2-NEXT:    je .LBB15_50
-; SSE2-NEXT:  # %bb.49: # %cond.store47
-; SSE2-NEXT:    movb %cl, 24(%rdi)
+; SSE2-NEXT:    jne .LBB15_49
 ; SSE2-NEXT:  .LBB15_50: # %else48
 ; SSE2-NEXT:    testl $33554432, %eax # imm = 0x2000000
-; SSE2-NEXT:    je .LBB15_52
-; SSE2-NEXT:  # %bb.51: # %cond.store49
-; SSE2-NEXT:    movb %ch, 25(%rdi)
+; SSE2-NEXT:    jne .LBB15_51
 ; SSE2-NEXT:  .LBB15_52: # %else50
 ; SSE2-NEXT:    testl $67108864, %eax # imm = 0x4000000
-; SSE2-NEXT:    pextrw $5, %xmm2, %ecx
-; SSE2-NEXT:    je .LBB15_54
-; SSE2-NEXT:  # %bb.53: # %cond.store51
-; SSE2-NEXT:    movb %cl, 26(%rdi)
+; SSE2-NEXT:    jne .LBB15_53
 ; SSE2-NEXT:  .LBB15_54: # %else52
 ; SSE2-NEXT:    testl $134217728, %eax # imm = 0x8000000
-; SSE2-NEXT:    je .LBB15_56
-; SSE2-NEXT:  # %bb.55: # %cond.store53
-; SSE2-NEXT:    movb %ch, 27(%rdi)
+; SSE2-NEXT:    jne .LBB15_55
 ; SSE2-NEXT:  .LBB15_56: # %else54
 ; SSE2-NEXT:    testl $268435456, %eax # imm = 0x10000000
-; SSE2-NEXT:    pextrw $6, %xmm2, %ecx
-; SSE2-NEXT:    je .LBB15_58
-; SSE2-NEXT:  # %bb.57: # %cond.store55
-; SSE2-NEXT:    movb %cl, 28(%rdi)
+; SSE2-NEXT:    jne .LBB15_57
 ; SSE2-NEXT:  .LBB15_58: # %else56
 ; SSE2-NEXT:    testl $536870912, %eax # imm = 0x20000000
-; SSE2-NEXT:    je .LBB15_60
-; SSE2-NEXT:  # %bb.59: # %cond.store57
-; SSE2-NEXT:    movb %ch, 29(%rdi)
+; SSE2-NEXT:    jne .LBB15_59
 ; SSE2-NEXT:  .LBB15_60: # %else58
 ; SSE2-NEXT:    testl $1073741824, %eax # imm = 0x40000000
-; SSE2-NEXT:    pextrw $7, %xmm2, %ecx
 ; SSE2-NEXT:    jne .LBB15_61
-; SSE2-NEXT:  # %bb.62: # %else60
+; SSE2-NEXT:  .LBB15_62: # %else60
 ; SSE2-NEXT:    testl $-2147483648, %eax # imm = 0x80000000
 ; SSE2-NEXT:    jne .LBB15_63
 ; SSE2-NEXT:  .LBB15_64: # %else62
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB15_1: # %cond.store
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, (%rdi)
 ; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB15_4
 ; SSE2-NEXT:  .LBB15_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 1(%rdi)
 ; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB15_6
 ; SSE2-NEXT:  .LBB15_5: # %cond.store3
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    jne .LBB15_7
-; SSE2-NEXT:    jmp .LBB15_8
+; SSE2-NEXT:    je .LBB15_8
+; SSE2-NEXT:  .LBB15_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    testb $16, %al
+; SSE2-NEXT:    je .LBB15_10
+; SSE2-NEXT:  .LBB15_9: # %cond.store7
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    testb $32, %al
+; SSE2-NEXT:    je .LBB15_12
+; SSE2-NEXT:  .LBB15_11: # %cond.store9
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    testb $64, %al
+; SSE2-NEXT:    je .LBB15_14
+; SSE2-NEXT:  .LBB15_13: # %cond.store11
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 6(%rdi)
+; SSE2-NEXT:    testb %al, %al
+; SSE2-NEXT:    jns .LBB15_16
+; SSE2-NEXT:  .LBB15_15: # %cond.store13
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    testl $256, %eax # imm = 0x100
+; SSE2-NEXT:    je .LBB15_18
+; SSE2-NEXT:  .LBB15_17: # %cond.store15
+; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 8(%rdi)
+; SSE2-NEXT:    testl $512, %eax # imm = 0x200
+; SSE2-NEXT:    je .LBB15_20
+; SSE2-NEXT:  .LBB15_19: # %cond.store17
+; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 9(%rdi)
+; SSE2-NEXT:    testl $1024, %eax # imm = 0x400
+; SSE2-NEXT:    je .LBB15_22
+; SSE2-NEXT:  .LBB15_21: # %cond.store19
+; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 10(%rdi)
+; SSE2-NEXT:    testl $2048, %eax # imm = 0x800
+; SSE2-NEXT:    je .LBB15_24
+; SSE2-NEXT:  .LBB15_23: # %cond.store21
+; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 11(%rdi)
+; SSE2-NEXT:    testl $4096, %eax # imm = 0x1000
+; SSE2-NEXT:    je .LBB15_26
+; SSE2-NEXT:  .LBB15_25: # %cond.store23
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 12(%rdi)
+; SSE2-NEXT:    testl $8192, %eax # imm = 0x2000
+; SSE2-NEXT:    je .LBB15_28
+; SSE2-NEXT:  .LBB15_27: # %cond.store25
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 13(%rdi)
+; SSE2-NEXT:    testl $16384, %eax # imm = 0x4000
+; SSE2-NEXT:    je .LBB15_30
+; SSE2-NEXT:  .LBB15_29: # %cond.store27
+; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 14(%rdi)
+; SSE2-NEXT:    testw %ax, %ax
+; SSE2-NEXT:    js .LBB15_31
+; SSE2-NEXT:    jmp .LBB15_32
 ; SSE2-NEXT:  .LBB15_33: # %cond.store31
+; SSE2-NEXT:    movd %xmm2, %ecx
 ; SSE2-NEXT:    movb %cl, 16(%rdi)
 ; SSE2-NEXT:    testl $131072, %eax # imm = 0x20000
 ; SSE2-NEXT:    je .LBB15_36
 ; SSE2-NEXT:  .LBB15_35: # %cond.store33
+; SSE2-NEXT:    movd %xmm2, %ecx
 ; SSE2-NEXT:    movb %ch, 17(%rdi)
 ; SSE2-NEXT:    testl $262144, %eax # imm = 0x40000
 ; SSE2-NEXT:    je .LBB15_38
 ; SSE2-NEXT:  .LBB15_37: # %cond.store35
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 18(%rdi)
+; SSE2-NEXT:    movd %xmm2, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 18(%rdi)
 ; SSE2-NEXT:    testl $524288, %eax # imm = 0x80000
-; SSE2-NEXT:    jne .LBB15_39
-; SSE2-NEXT:    jmp .LBB15_40
+; SSE2-NEXT:    je .LBB15_40
+; SSE2-NEXT:  .LBB15_39: # %cond.store37
+; SSE2-NEXT:    movd %xmm2, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 19(%rdi)
+; SSE2-NEXT:    testl $1048576, %eax # imm = 0x100000
+; SSE2-NEXT:    je .LBB15_42
+; SSE2-NEXT:  .LBB15_41: # %cond.store39
+; SSE2-NEXT:    pextrw $2, %xmm2, %ecx
+; SSE2-NEXT:    movb %cl, 20(%rdi)
+; SSE2-NEXT:    testl $2097152, %eax # imm = 0x200000
+; SSE2-NEXT:    je .LBB15_44
+; SSE2-NEXT:  .LBB15_43: # %cond.store41
+; SSE2-NEXT:    pextrw $2, %xmm2, %ecx
+; SSE2-NEXT:    movb %ch, 21(%rdi)
+; SSE2-NEXT:    testl $4194304, %eax # imm = 0x400000
+; SSE2-NEXT:    je .LBB15_46
+; SSE2-NEXT:  .LBB15_45: # %cond.store43
+; SSE2-NEXT:    pextrw $3, %xmm2, %ecx
+; SSE2-NEXT:    movb %cl, 22(%rdi)
+; SSE2-NEXT:    testl $8388608, %eax # imm = 0x800000
+; SSE2-NEXT:    je .LBB15_48
+; SSE2-NEXT:  .LBB15_47: # %cond.store45
+; SSE2-NEXT:    pextrw $3, %xmm2, %ecx
+; SSE2-NEXT:    movb %ch, 23(%rdi)
+; SSE2-NEXT:    testl $16777216, %eax # imm = 0x1000000
+; SSE2-NEXT:    je .LBB15_50
+; SSE2-NEXT:  .LBB15_49: # %cond.store47
+; SSE2-NEXT:    pextrw $4, %xmm2, %ecx
+; SSE2-NEXT:    movb %cl, 24(%rdi)
+; SSE2-NEXT:    testl $33554432, %eax # imm = 0x2000000
+; SSE2-NEXT:    je .LBB15_52
+; SSE2-NEXT:  .LBB15_51: # %cond.store49
+; SSE2-NEXT:    pextrw $4, %xmm2, %ecx
+; SSE2-NEXT:    movb %ch, 25(%rdi)
+; SSE2-NEXT:    testl $67108864, %eax # imm = 0x4000000
+; SSE2-NEXT:    je .LBB15_54
+; SSE2-NEXT:  .LBB15_53: # %cond.store51
+; SSE2-NEXT:    pextrw $5, %xmm2, %ecx
+; SSE2-NEXT:    movb %cl, 26(%rdi)
+; SSE2-NEXT:    testl $134217728, %eax # imm = 0x8000000
+; SSE2-NEXT:    je .LBB15_56
+; SSE2-NEXT:  .LBB15_55: # %cond.store53
+; SSE2-NEXT:    pextrw $5, %xmm2, %ecx
+; SSE2-NEXT:    movb %ch, 27(%rdi)
+; SSE2-NEXT:    testl $268435456, %eax # imm = 0x10000000
+; SSE2-NEXT:    je .LBB15_58
+; SSE2-NEXT:  .LBB15_57: # %cond.store55
+; SSE2-NEXT:    pextrw $6, %xmm2, %ecx
+; SSE2-NEXT:    movb %cl, 28(%rdi)
+; SSE2-NEXT:    testl $536870912, %eax # imm = 0x20000000
+; SSE2-NEXT:    je .LBB15_60
+; SSE2-NEXT:  .LBB15_59: # %cond.store57
+; SSE2-NEXT:    pextrw $6, %xmm2, %ecx
+; SSE2-NEXT:    movb %ch, 29(%rdi)
+; SSE2-NEXT:    testl $1073741824, %eax # imm = 0x40000000
+; SSE2-NEXT:    je .LBB15_62
 ; SSE2-NEXT:  .LBB15_61: # %cond.store59
+; SSE2-NEXT:    pextrw $7, %xmm2, %ecx
 ; SSE2-NEXT:    movb %cl, 30(%rdi)
 ; SSE2-NEXT:    testl $-2147483648, %eax # imm = 0x80000000
 ; SSE2-NEXT:    je .LBB15_64
 ; SSE2-NEXT:  .LBB15_63: # %cond.store61
-; SSE2-NEXT:    movb %ch, 31(%rdi)
+; SSE2-NEXT:    pextrw $7, %xmm2, %eax
+; SSE2-NEXT:    movb %ah, 31(%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: truncstore_v32i16_v32i8:
@@ -7348,7 +7461,6 @@ define void @truncstore_v16i16_v16i8(<16 x i16> %x, ptr %p, <16 x i8> %mask) {
 ; SSE2-NEXT:    pmovmskb %xmm3, %eax
 ; SSE2-NEXT:    xorl $65535, %eax # imm = 0xFFFF
 ; SSE2-NEXT:    testb $1, %al
-; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB16_1
 ; SSE2-NEXT:  # %bb.2: # %else
 ; SSE2-NEXT:    testb $2, %al
@@ -7358,95 +7470,125 @@ define void @truncstore_v16i16_v16i8(<16 x i16> %x, ptr %p, <16 x i8> %mask) {
 ; SSE2-NEXT:    jne .LBB16_5
 ; SSE2-NEXT:  .LBB16_6: # %else4
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    je .LBB16_8
-; SSE2-NEXT:  .LBB16_7: # %cond.store5
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    jne .LBB16_7
 ; SSE2-NEXT:  .LBB16_8: # %else6
 ; SSE2-NEXT:    testb $16, %al
-; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB16_10
-; SSE2-NEXT:  # %bb.9: # %cond.store7
-; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    jne .LBB16_9
 ; SSE2-NEXT:  .LBB16_10: # %else8
 ; SSE2-NEXT:    testb $32, %al
-; SSE2-NEXT:    je .LBB16_12
-; SSE2-NEXT:  # %bb.11: # %cond.store9
-; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    jne .LBB16_11
 ; SSE2-NEXT:  .LBB16_12: # %else10
 ; SSE2-NEXT:    testb $64, %al
-; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB16_14
-; SSE2-NEXT:  # %bb.13: # %cond.store11
-; SSE2-NEXT:    movb %cl, 6(%rdi)
+; SSE2-NEXT:    jne .LBB16_13
 ; SSE2-NEXT:  .LBB16_14: # %else12
 ; SSE2-NEXT:    testb %al, %al
-; SSE2-NEXT:    jns .LBB16_16
-; SSE2-NEXT:  # %bb.15: # %cond.store13
-; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    js .LBB16_15
 ; SSE2-NEXT:  .LBB16_16: # %else14
 ; SSE2-NEXT:    testl $256, %eax # imm = 0x100
-; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB16_18
-; SSE2-NEXT:  # %bb.17: # %cond.store15
-; SSE2-NEXT:    movb %cl, 8(%rdi)
+; SSE2-NEXT:    jne .LBB16_17
 ; SSE2-NEXT:  .LBB16_18: # %else16
 ; SSE2-NEXT:    testl $512, %eax # imm = 0x200
-; SSE2-NEXT:    je .LBB16_20
-; SSE2-NEXT:  # %bb.19: # %cond.store17
-; SSE2-NEXT:    movb %ch, 9(%rdi)
+; SSE2-NEXT:    jne .LBB16_19
 ; SSE2-NEXT:  .LBB16_20: # %else18
 ; SSE2-NEXT:    testl $1024, %eax # imm = 0x400
-; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB16_22
-; SSE2-NEXT:  # %bb.21: # %cond.store19
-; SSE2-NEXT:    movb %cl, 10(%rdi)
+; SSE2-NEXT:    jne .LBB16_21
 ; SSE2-NEXT:  .LBB16_22: # %else20
 ; SSE2-NEXT:    testl $2048, %eax # imm = 0x800
-; SSE2-NEXT:    je .LBB16_24
-; SSE2-NEXT:  # %bb.23: # %cond.store21
-; SSE2-NEXT:    movb %ch, 11(%rdi)
+; SSE2-NEXT:    jne .LBB16_23
 ; SSE2-NEXT:  .LBB16_24: # %else22
 ; SSE2-NEXT:    testl $4096, %eax # imm = 0x1000
-; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB16_26
-; SSE2-NEXT:  # %bb.25: # %cond.store23
-; SSE2-NEXT:    movb %cl, 12(%rdi)
+; SSE2-NEXT:    jne .LBB16_25
 ; SSE2-NEXT:  .LBB16_26: # %else24
 ; SSE2-NEXT:    testl $8192, %eax # imm = 0x2000
-; SSE2-NEXT:    je .LBB16_28
-; SSE2-NEXT:  # %bb.27: # %cond.store25
-; SSE2-NEXT:    movb %ch, 13(%rdi)
+; SSE2-NEXT:    jne .LBB16_27
 ; SSE2-NEXT:  .LBB16_28: # %else26
 ; SSE2-NEXT:    testl $16384, %eax # imm = 0x4000
-; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB16_29
-; SSE2-NEXT:  # %bb.30: # %else28
+; SSE2-NEXT:  .LBB16_30: # %else28
 ; SSE2-NEXT:    testl $32768, %eax # imm = 0x8000
 ; SSE2-NEXT:    jne .LBB16_31
 ; SSE2-NEXT:  .LBB16_32: # %else30
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB16_1: # %cond.store
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, (%rdi)
 ; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB16_4
 ; SSE2-NEXT:  .LBB16_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 1(%rdi)
 ; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB16_6
 ; SSE2-NEXT:  .LBB16_5: # %cond.store3
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    jne .LBB16_7
-; SSE2-NEXT:    jmp .LBB16_8
+; SSE2-NEXT:    je .LBB16_8
+; SSE2-NEXT:  .LBB16_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    testb $16, %al
+; SSE2-NEXT:    je .LBB16_10
+; SSE2-NEXT:  .LBB16_9: # %cond.store7
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    testb $32, %al
+; SSE2-NEXT:    je .LBB16_12
+; SSE2-NEXT:  .LBB16_11: # %cond.store9
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    testb $64, %al
+; SSE2-NEXT:    je .LBB16_14
+; SSE2-NEXT:  .LBB16_13: # %cond.store11
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 6(%rdi)
+; SSE2-NEXT:    testb %al, %al
+; SSE2-NEXT:    jns .LBB16_16
+; SSE2-NEXT:  .LBB16_15: # %cond.store13
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    testl $256, %eax # imm = 0x100
+; SSE2-NEXT:    je .LBB16_18
+; SSE2-NEXT:  .LBB16_17: # %cond.store15
+; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 8(%rdi)
+; SSE2-NEXT:    testl $512, %eax # imm = 0x200
+; SSE2-NEXT:    je .LBB16_20
+; SSE2-NEXT:  .LBB16_19: # %cond.store17
+; SSE2-NEXT:    pextrw $4, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 9(%rdi)
+; SSE2-NEXT:    testl $1024, %eax # imm = 0x400
+; SSE2-NEXT:    je .LBB16_22
+; SSE2-NEXT:  .LBB16_21: # %cond.store19
+; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 10(%rdi)
+; SSE2-NEXT:    testl $2048, %eax # imm = 0x800
+; SSE2-NEXT:    je .LBB16_24
+; SSE2-NEXT:  .LBB16_23: # %cond.store21
+; SSE2-NEXT:    pextrw $5, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 11(%rdi)
+; SSE2-NEXT:    testl $4096, %eax # imm = 0x1000
+; SSE2-NEXT:    je .LBB16_26
+; SSE2-NEXT:  .LBB16_25: # %cond.store23
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 12(%rdi)
+; SSE2-NEXT:    testl $8192, %eax # imm = 0x2000
+; SSE2-NEXT:    je .LBB16_28
+; SSE2-NEXT:  .LBB16_27: # %cond.store25
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 13(%rdi)
+; SSE2-NEXT:    testl $16384, %eax # imm = 0x4000
+; SSE2-NEXT:    je .LBB16_30
 ; SSE2-NEXT:  .LBB16_29: # %cond.store27
+; SSE2-NEXT:    pextrw $7, %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, 14(%rdi)
 ; SSE2-NEXT:    testl $32768, %eax # imm = 0x8000
 ; SSE2-NEXT:    je .LBB16_32
 ; SSE2-NEXT:  .LBB16_31: # %cond.store29
-; SSE2-NEXT:    movb %ch, 15(%rdi)
+; SSE2-NEXT:    pextrw $7, %xmm0, %eax
+; SSE2-NEXT:    movb %ah, 15(%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: truncstore_v16i16_v16i8:
@@ -8098,7 +8240,6 @@ define void @truncstore_v8i16_v8i8(<8 x i16> %x, ptr %p, <8 x i16> %mask) {
 ; SSE2-NEXT:    pmovmskb %xmm2, %eax
 ; SSE2-NEXT:    notl %eax
 ; SSE2-NEXT:    testb $1, %al
-; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB17_1
 ; SSE2-NEXT:  # %bb.2: # %else
 ; SSE2-NEXT:    testb $2, %al
@@ -8108,51 +8249,61 @@ define void @truncstore_v8i16_v8i8(<8 x i16> %x, ptr %p, <8 x i16> %mask) {
 ; SSE2-NEXT:    jne .LBB17_5
 ; SSE2-NEXT:  .LBB17_6: # %else4
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    je .LBB17_8
-; SSE2-NEXT:  .LBB17_7: # %cond.store5
-; SSE2-NEXT:    shrl $24, %ecx
-; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    jne .LBB17_7
 ; SSE2-NEXT:  .LBB17_8: # %else6
 ; SSE2-NEXT:    testb $16, %al
-; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
-; SSE2-NEXT:    je .LBB17_10
-; SSE2-NEXT:  # %bb.9: # %cond.store7
-; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    jne .LBB17_9
 ; SSE2-NEXT:  .LBB17_10: # %else8
 ; SSE2-NEXT:    testb $32, %al
-; SSE2-NEXT:    je .LBB17_12
-; SSE2-NEXT:  # %bb.11: # %cond.store9
-; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    jne .LBB17_11
 ; SSE2-NEXT:  .LBB17_12: # %else10
 ; SSE2-NEXT:    testb $64, %al
-; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
 ; SSE2-NEXT:    jne .LBB17_13
-; SSE2-NEXT:  # %bb.14: # %else12
+; SSE2-NEXT:  .LBB17_14: # %else12
 ; SSE2-NEXT:    testb $-128, %al
 ; SSE2-NEXT:    jne .LBB17_15
 ; SSE2-NEXT:  .LBB17_16: # %else14
 ; SSE2-NEXT:    retq
 ; SSE2-NEXT:  .LBB17_1: # %cond.store
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, (%rdi)
 ; SSE2-NEXT:    testb $2, %al
 ; SSE2-NEXT:    je .LBB17_4
 ; SSE2-NEXT:  .LBB17_3: # %cond.store1
+; SSE2-NEXT:    movd %xmm0, %ecx
 ; SSE2-NEXT:    movb %ch, 1(%rdi)
 ; SSE2-NEXT:    testb $4, %al
 ; SSE2-NEXT:    je .LBB17_6
 ; SSE2-NEXT:  .LBB17_5: # %cond.store3
-; SSE2-NEXT:    movl %ecx, %edx
-; SSE2-NEXT:    shrl $16, %edx
-; SSE2-NEXT:    movb %dl, 2(%rdi)
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $16, %ecx
+; SSE2-NEXT:    movb %cl, 2(%rdi)
 ; SSE2-NEXT:    testb $8, %al
-; SSE2-NEXT:    jne .LBB17_7
-; SSE2-NEXT:    jmp .LBB17_8
+; SSE2-NEXT:    je .LBB17_8
+; SSE2-NEXT:  .LBB17_7: # %cond.store5
+; SSE2-NEXT:    movd %xmm0, %ecx
+; SSE2-NEXT:    shrl $24, %ecx
+; SSE2-NEXT:    movb %cl, 3(%rdi)
+; SSE2-NEXT:    testb $16, %al
+; SSE2-NEXT:    je .LBB17_10
+; SSE2-NEXT:  .LBB17_9: # %cond.store7
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %cl, 4(%rdi)
+; SSE2-NEXT:    testb $32, %al
+; SSE2-NEXT:    je .LBB17_12
+; SSE2-NEXT:  .LBB17_11: # %cond.store9
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movb %ch, 5(%rdi)
+; SSE2-NEXT:    testb $64, %al
+; SSE2-NEXT:    je .LBB17_14
 ; SSE2-NEXT:  .LBB17_13: # %cond.store11
+; SSE2-NEXT:    pextrw $3, %xmm0, %ecx
 ; SSE2-NEXT:    movb %cl, 6(%rdi)
 ; SSE2-NEXT:    testb $-128, %al
 ; SSE2-NEXT:    je .LBB17_16
 ; SSE2-NEXT:  .LBB17_15: # %cond.store13
-; SSE2-NEXT:    movb %ch, 7(%rdi)
+; SSE2-NEXT:    pextrw $3, %xmm0, %eax
+; SSE2-NEXT:    movb %ah, 7(%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE4-LABEL: truncstore_v8i16_v8i8:
