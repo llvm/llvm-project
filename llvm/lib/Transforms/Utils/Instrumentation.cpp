@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Utils/Instrumentation.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DiagnosticPrinter.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -91,6 +92,34 @@ GlobalVariable *llvm::createPrivateGlobalForString(Module &M, StringRef Str,
   GV->setAlignment(Align(1)); // Strings may not be merged w/o setting
                               // alignment explicitly.
   return GV;
+}
+
+std::string llvm::getPathRelativeToCompilationDir(StringRef Path,
+                                                  StringRef CompilationDir,
+                                                  sys::path::Style Style) {
+  if (!sys::path::is_absolute(Path, Style) ||
+      !sys::path::is_absolute(CompilationDir, Style))
+    return std::string(Path);
+
+  SmallString<256> Dir(CompilationDir);
+  sys::path::remove_dots(Dir, /*remove_dot_dot=*/true, Style);
+  SmallString<256> Result(Path);
+  sys::path::remove_dots(Result, /*remove_dot_dot=*/true, Style);
+
+  auto PathIt = sys::path::begin(Result, Style);
+  auto PathEnd = sys::path::end(Result);
+  for (auto DirIt = sys::path::begin(Dir, Style), DirEnd = sys::path::end(Dir);
+       DirIt != DirEnd; ++DirIt, ++PathIt) {
+    if (PathIt == PathEnd)
+      return std::string(Path);
+    if (sys::path::is_style_windows(Style) ? !DirIt->equals_insensitive(*PathIt)
+                                           : *DirIt != *PathIt)
+      return std::string(Path);
+  }
+  // Path is the directory itself.
+  if (PathIt == PathEnd)
+    return std::string(Path);
+  return std::string(Result.substr(PathIt->data() - Result.data()));
 }
 
 Comdat *llvm::getOrCreateFunctionComdat(Function &F, Triple &T) {
