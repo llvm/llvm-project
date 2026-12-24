@@ -153,6 +153,7 @@ void LiveIntervals::clear() {
       LR->~LiveRange();
   }
   RegUnitRanges.clear();
+  ABIBlocks.clear();
 
   IntervalRecycler.clear(RangeAllocator);
   RegUnitRangeRecycler.clear(RangeAllocator);
@@ -370,11 +371,23 @@ void LiveIntervals::insertMBBInMapsImpl(
 //
 
 /// Compute the live range of a register unit, based on the uses and defs of
-/// aliasing registers.  The range should be empty, or contain only dead
-/// phi-defs from ABI blocks.
+/// aliasing registers, and the live-ins of ABI blocks.  The range should be
+/// empty.
 void LiveIntervals::computeRegUnitRange(LiveRange &LR, MCRegUnit Unit) {
   assert(LICalc && "LICalc not initialized.");
   LICalc->reset(MF, getSlotIndexes(), DomTree, &getVNInfoAllocator());
+
+  // Create phi-defs at the start of the ABI blocks the unit is live into.
+  for (const MachineBasicBlock *MBB : ABIBlocks) {
+    if (MBB->livein_empty())
+      continue;
+    for (const MachineBasicBlock::RegisterMaskPair &LI : MBB->liveins()) {
+      if (TRI->hasRegUnit(LI.PhysReg, Unit)) {
+        LR.createDeadDef(Indexes->getMBBStartIdx(MBB), VNInfoAllocator);
+        break;
+      }
+    }
+  }
 
   // The physregs aliasing Unit are the roots and their super-registers.
   // Create all values as dead defs before extending to uses. Note that roots
@@ -427,13 +440,17 @@ void LiveIntervals::computeLiveInRegUnits() {
 
   // Check all basic blocks for live-ins.
   for (const MachineBasicBlock &MBB : *MF) {
-    // We only care about ABI blocks: Entry + landing pads.
-    if ((&MBB != &MF->front() && !MBB.isEHPad()) || MBB.livein_empty())
+    // We only care about ABI blocks: Entry + EH pads. Record them even without
+    // live-ins, which a later pass can add.
+    if (&MBB != &MF->front() && !MBB.isEHPad())
+      continue;
+    ABIBlocks.push_back(&MBB);
+    if (MBB.livein_empty())
       continue;
 
-    // Create phi-defs at Begin for all live-in registers.
-    SlotIndex Begin = Indexes->getMBBStartIdx(&MBB);
-    LLVM_DEBUG(dbgs() << Begin << "\t" << printMBBReference(MBB));
+    // Allocate the ranges of all live-in registers.
+    LLVM_DEBUG(dbgs() << Indexes->getMBBStartIdx(&MBB) << "\t"
+                      << printMBBReference(MBB));
     for (const auto &LI : MBB.liveins()) {
       for (MCRegUnit Unit : TRI->regunits(LI.PhysReg)) {
         LiveRange *LR = RegUnitRanges[static_cast<unsigned>(Unit)];
@@ -442,16 +459,14 @@ void LiveIntervals::computeLiveInRegUnits() {
               createRegUnitRange();
           NewRanges.push_back(Unit);
         }
-        VNInfo *VNI = LR->createDeadDef(Begin, getVNInfoAllocator());
-        (void)VNI;
-        LLVM_DEBUG(dbgs() << ' ' << printRegUnit(Unit, TRI) << '#' << VNI->id);
+        LLVM_DEBUG(dbgs() << ' ' << printRegUnit(Unit, TRI));
       }
     }
     LLVM_DEBUG(dbgs() << '\n');
   }
   LLVM_DEBUG(dbgs() << "Created " << NewRanges.size() << " new intervals.\n");
 
-  // Compute the 'normal' part of the ranges.
+  // Compute the ranges, phi-defs included.
   for (MCRegUnit Unit : NewRanges)
     computeRegUnitRange(*RegUnitRanges[static_cast<unsigned>(Unit)], Unit);
 }

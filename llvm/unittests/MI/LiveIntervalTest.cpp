@@ -213,6 +213,30 @@ static bool checkRegUnitInterference(LiveIntervals &LIS,
   return false;
 }
 
+/**
+ * Remove the live ranges of the register units of \p Reg, which is live into
+ * block \p BlockNum, and check that computing them again on demand gives the
+ * same ranges.
+ */
+static void testRecomputeRegUnits(MachineFunction &MF, LiveIntervals &LIS,
+                                  MCRegister Reg, unsigned BlockNum) {
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  SlotIndex Begin = LIS.getMBBStartIdx(MF.getBlockNumbered(BlockNum));
+  SmallVector<std::string> Computed;
+  for (MCRegUnit Unit : TRI.regunits(Reg)) {
+    const LiveRange &LR = LIS.getRegUnit(Unit);
+    EXPECT_TRUE(LR.liveAt(Begin));
+    raw_string_ostream(Computed.emplace_back()) << LR;
+  }
+
+  LIS.removeAllRegUnitsForPhysReg(Reg);
+  for (auto [Unit, Before] : zip_equal(TRI.regunits(Reg), Computed)) {
+    std::string After;
+    raw_string_ostream(After) << LIS.getRegUnit(Unit);
+    EXPECT_EQ(Before, After);
+  }
+}
+
 template <typename AnalysisType>
 static void doTest(StringRef MIRFunc,
                    typename TestPassT<AnalysisType>::TestFx T,
@@ -1002,6 +1026,86 @@ TEST(LiveIntervalTest, ClassifyPhiOnlyClassesWithoutDef) {
     ConnectedVNInfoEqClasses ConEQ(LIS);
     EXPECT_EQ(ConEQ.Classify(LR), 2u);
   });
+}
+
+TEST(LiveIntervalTest, RecomputeEntryLiveInRegUnits) {
+  doTest<LiveIntervalsWrapperPass>(
+      R"MIR(
+---
+...
+name: func
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $sgpr0
+    S_NOP 0, implicit $sgpr0
+    $sgpr0 = S_MOV_B32 1
+    S_NOP 0, implicit $sgpr0
+...
+)MIR",
+      [](MachineFunction &MF, LiveIntervalsWrapperPass &LIS) {
+        MCRegister Reg = getMI(MF, 0, 0).getOperand(1).getReg();
+        testRecomputeRegUnits(MF, LIS.getLIS(), Reg, 0);
+      });
+}
+
+TEST(LiveIntervalTest, RecomputeEHPadLiveInRegUnits) {
+  doTest<LiveIntervalsWrapperPass>(
+      R"MIR(
+---
+...
+name: func
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $sgpr4
+    S_NOP 0, implicit $sgpr4
+    S_BRANCH %bb.1
+  bb.1 (landing-pad):
+    liveins: $sgpr4
+    S_NOP 0, implicit $sgpr4
+...
+)MIR",
+      [](MachineFunction &MF, LiveIntervalsWrapperPass &LIS) {
+        MCRegister Reg = getMI(MF, 0, 1).getOperand(1).getReg();
+        testRecomputeRegUnits(MF, LIS.getLIS(), Reg, 1);
+      });
+}
+
+TEST(LiveIntervalTest, RecomputeAddedLiveInRegUnits) {
+  // A use of a live-in added after the analysis, as when callee-saved registers
+  // are saved in the entry block.
+  doTest<LiveIntervalsWrapperPass>(
+      R"MIR(
+---
+...
+name: func
+tracksRegLiveness: true
+body: |
+  bb.0:
+    S_NOP 0
+    $sgpr2 = S_MOV_B32 0
+    S_NOP 0, implicit $sgpr2
+...
+)MIR",
+      [](MachineFunction &MF, LiveIntervalsWrapperPass &LISWrapper) {
+        LiveIntervals &LIS = LISWrapper.getLIS();
+        const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+        MachineBasicBlock &MBB = MF.front();
+        MCRegister Reg = getMI(MF, 1, 0).getOperand(0).getReg();
+        MachineInstr *Use = MF.CloneMachineInstr(&getMI(MF, 0, 0));
+        Use->addOperand(MF, MachineOperand::CreateReg(Reg, /*isDef=*/false,
+                                                      /*isImp=*/true));
+        MBB.insert(MBB.begin(), Use);
+        LIS.InsertMachineInstrInMaps(*Use);
+        MBB.addLiveIn(Reg);
+        LIS.removeAllRegUnitsForPhysReg(Reg);
+
+        SlotIndex Begin = LIS.getMBBStartIdx(&MBB);
+        for (MCRegUnit Unit : TRI.regunits(Reg))
+          EXPECT_TRUE(LIS.getRegUnit(Unit).liveAt(Begin));
+      });
 }
 
 int main(int argc, char **argv) {
