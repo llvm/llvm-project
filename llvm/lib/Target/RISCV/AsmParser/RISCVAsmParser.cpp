@@ -3946,7 +3946,8 @@ bool RISCVAsmParser::checkPseudoTLSDESCCall(MCInst &Inst,
                                             OperandVector &Operands) {
   assert(Inst.getOpcode() == RISCV::PseudoTLSDESCCall && "Invalid instruction");
   assert(Inst.getOperand(0).isReg() && "Unexpected operand kind");
-  if (Inst.getOperand(0).getReg() != RISCV::X5) {
+  MCRegister ExpectedReg = hasStdExtYCapMode() ? RISCV::X5_Y : RISCV::X5;
+  if (Inst.getOperand(0).getReg() != ExpectedReg) {
     SMLoc ErrorLoc = ((RISCVOperand &)*Operands[3]).getStartLoc();
     return Error(ErrorLoc, "the output operand must be t0/x5 when using "
                            "%tlsdesc_call specifier");
