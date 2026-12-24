@@ -855,3 +855,28 @@ TEST_F(GDBRemoteCommunicationClientTest, MultiBreakpointdNotSupported) {
   ASSERT_FALSE(client.GetMultiBreakpointSupported());
   async_result.wait();
 }
+
+TEST_F(GDBRemoteCommunicationClientTest, StoppointPacketAddressSpace) {
+  const std::chrono::seconds timeout(1);
+  std::future<uint8_t> result = std::async(std::launch::async, [&] {
+    return client.SendGDBStoppointTypePacket(eBreakpointSoftware, true, 0x1000,
+                                             4, timeout);
+  });
+  HandlePacket(server, "Z0,1000,4", "OK");
+  ASSERT_EQ(0, result.get());
+
+  result = std::async(std::launch::async, [&] {
+    return client.SendGDBStoppointTypePacket(eBreakpointSoftware, true, 0x1000,
+                                             4, timeout,
+                                             ";address_space:1a;thread:47;");
+  });
+  HandlePacket(server, "Z0,1000,4;address_space:1a;thread:47;", "OK");
+  ASSERT_EQ(0, result.get());
+
+  result = std::async(std::launch::async, [&] {
+    return client.SendGDBStoppointTypePacket(eBreakpointHardware, false, 0x1000,
+                                             4, timeout, ";address_space:1a;");
+  });
+  HandlePacket(server, "z1,1000,4;address_space:1a;", "OK");
+  ASSERT_EQ(0, result.get());
+}
