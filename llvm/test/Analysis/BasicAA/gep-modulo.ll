@@ -407,3 +407,68 @@ bb:
   %mul = mul i64 %load, %load3
   ret i64 %mul
 }
+
+define void @zext_sext_scale_may_wrap_one_index(ptr %buf, i8 %v) {
+; CHECK-LABEL: Function: zext_sext_scale_may_wrap_one_index: 2 pointers, 0 call sites
+; CHECK-NEXT:  MayAlias: i32* %buf, i32* %p1
+  %sv = or i8 %v, 1
+  %s32 = sext i8 %sv to i32
+  %z64 = zext i32 %s32 to i64
+  %mul = mul i64 %z64, 4294967297
+  %idx = add i64 %mul, 1
+  %p1 = getelementptr i32, ptr %buf, i64 %idx
+  load i32, ptr %buf
+  load i32, ptr %p1
+  ret void
+}
+
+define void @zext_sext_scale_nowrap_boundary_one_index(ptr %buf, i8 %v) {
+; CHECK-LABEL: Function: zext_sext_scale_nowrap_boundary_one_index: 2 pointers, 0 call sites
+; CHECK-NEXT:  NoAlias: i32* %buf, i32* %p1
+  %sv = or i8 %v, 1
+  %s32 = sext i8 %sv to i32
+  %z64 = zext i32 %s32 to i64
+  %mul = mul i64 %z64, 1073741823
+  %idx = add i64 %mul, 1
+  %p1 = getelementptr i32, ptr %buf, i64 %idx
+  load i32, ptr %buf
+  load i32, ptr %p1
+  ret void
+}
+
+define void @zext_sext_scale_may_wrap_two_index(ptr %buf, i8 %x) {
+; CHECK-LABEL: Function: zext_sext_scale_may_wrap_two_index: 2 pointers, 0 call sites
+; CHECK-NEXT:  MayAlias: i32* %p0, i32* %p1
+  %v0 = or i8 %x, 1
+  %v1 = and i8 %x, -2
+  %s0 = sext i8 %v0 to i32
+  %z0 = zext i32 %s0 to i64
+  %m0 = mul i64 %z0, 4294967297
+  %idx0 = add i64 %m0, -1
+  %p0 = getelementptr i32, ptr %buf, i64 %idx0
+  %s1 = sext i8 %v1 to i32
+  %z1 = zext i32 %s1 to i64
+  %m1 = mul i64 %z1, 4294967297
+  %p1 = getelementptr i32, ptr %buf, i64 %m1
+  load i32, ptr %p0
+  load i32, ptr %p1
+  ret void
+}
+
+define void @zext_sext_scale_may_wrap_constant_offset(ptr %buf, i8 %x) {
+; CHECK-LABEL: Function: zext_sext_scale_may_wrap_constant_offset: 2 pointers, 0 call sites
+; CHECK-NEXT:  MayAlias: i32* %p0, i32* %p1
+  %x1 = add i8 %x, 1
+  %s0 = sext i8 %x to i32
+  %z0 = zext i32 %s0 to i64
+  %m0 = mul i64 %z0, 4294967297
+  %p0 = getelementptr i32, ptr %buf, i64 %m0
+  %s1 = sext i8 %x1 to i32
+  %z1 = zext i32 %s1 to i64
+  %m1 = mul i64 %z1, 4294967297
+  %idx1 = add i64 %m1, -1
+  %p1 = getelementptr i32, ptr %buf, i64 %idx1
+  load i32, ptr %p0
+  load i32, ptr %p1
+  ret void
+}
