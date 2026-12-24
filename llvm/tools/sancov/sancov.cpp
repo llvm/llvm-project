@@ -34,6 +34,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Driver.h"
+#include "llvm/Support/EndianStream.h"
 #include "llvm/Support/Errc.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -50,6 +51,7 @@
 #include "llvm/Support/YAMLParser.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -108,7 +110,6 @@ static const char *const DefaultIgnorelistStr = "fun:__sanitizer_.*\n"
 
 struct FileHeader {
   uint32_t Bitness;
-  uint32_t Magic;
 };
 
 static const uint32_t BinCoverageMagic = 0xC0BFFFFF;
@@ -214,11 +215,19 @@ static void failIfEmpty(const std::unique_ptr<T> &Ptr,
 
 // ----------- Coverage I/O ----------
 template <typename T>
-static void readInts(const char *Start, const char *End,
+static void readInts(const char *Start, const char *End, endianness Order,
                      std::set<uint64_t> *Ints) {
-  const T *S = reinterpret_cast<const T *>(Start);
-  const T *E = reinterpret_cast<const T *>(End);
-  std::copy(S, E, std::inserter(*Ints, Ints->end()));
+  for (size_t I = 0, N = (End - Start) / sizeof(T); I != N; ++I)
+    Ints->insert(support::endian::read<T>(Start + I * sizeof(T), Order));
+}
+
+// The runtime writes the header as one 64-bit word in the target's byte order,
+// with the magic in the high half and the bitness in the low half.
+static std::optional<endianness> getByteOrder(const char *Start) {
+  for (endianness Order : {endianness::little, endianness::big})
+    if (support::endian::read64(Start, Order) >> 32 == BinCoverageMagic)
+      return Order;
+  return std::nullopt;
 }
 
 ErrorOr<std::unique_ptr<RawCoverage>>
@@ -232,27 +241,30 @@ RawCoverage::read(const std::string &FileName) {
     errs() << "File too small (<8): " << Buf->getBufferSize() << '\n';
     return make_error_code(errc::illegal_byte_sequence);
   }
-  const FileHeader *Header =
-      reinterpret_cast<const FileHeader *>(Buf->getBufferStart());
-
-  if (Header->Magic != BinCoverageMagic) {
-    errs() << "Wrong magic: " << Header->Magic << '\n';
+  std::optional<endianness> Order = getByteOrder(Buf->getBufferStart());
+  if (!Order) {
+    uint64_t Word =
+        support::endian::read64(Buf->getBufferStart(), endianness::native);
+    errs() << "Wrong magic: " << (Word >> 32) << '\n';
     return make_error_code(errc::illegal_byte_sequence);
   }
+  FileHeader Header;
+  Header.Bitness = static_cast<uint32_t>(
+      support::endian::read64(Buf->getBufferStart(), *Order));
 
   auto Addrs = std::make_unique<std::set<uint64_t>>();
 
-  switch (Header->Bitness) {
+  switch (Header.Bitness) {
   case Bitness64:
-    readInts<uint64_t>(Buf->getBufferStart() + 8, Buf->getBufferEnd(),
+    readInts<uint64_t>(Buf->getBufferStart() + 8, Buf->getBufferEnd(), *Order,
                        Addrs.get());
     break;
   case Bitness32:
-    readInts<uint32_t>(Buf->getBufferStart() + 8, Buf->getBufferEnd(),
+    readInts<uint32_t>(Buf->getBufferStart() + 8, Buf->getBufferEnd(), *Order,
                        Addrs.get());
     break;
   default:
-    errs() << "Unsupported bitness: " << Header->Bitness << '\n';
+    errs() << "Unsupported bitness: " << Header.Bitness << '\n';
     return make_error_code(errc::illegal_byte_sequence);
   }
 
@@ -260,7 +272,7 @@ RawCoverage::read(const std::string &FileName) {
   // to compactify the data.
   Addrs->erase(0);
 
-  return std::make_unique<RawCoverage>(std::move(Addrs), *Header);
+  return std::make_unique<RawCoverage>(std::move(Addrs), Header);
 }
 
 // Print coverage addresses.
@@ -280,8 +292,9 @@ void RawCoverage::write(const std::string &FileName,
   raw_fd_ostream OS(FileName, EC, sys::fs::OF_None);
   failIfError(EC);
 
-  OS.write(reinterpret_cast<const char *>(&Coverage.Header),
-           sizeof(Coverage.Header));
+  support::endian::write<uint64_t>(
+      OS, uint64_t(BinCoverageMagic) << 32 | Coverage.Header.Bitness,
+      endianness::native);
 
   switch (Coverage.Header.Bitness) {
   case Bitness64:
@@ -891,9 +904,7 @@ static ErrorOr<bool> isCoverageFile(const std::string &FileName) {
   if (Buf->getBufferSize() < 8) {
     return false;
   }
-  const FileHeader *Header =
-      reinterpret_cast<const FileHeader *>(Buf->getBufferStart());
-  return Header->Magic == BinCoverageMagic;
+  return getByteOrder(Buf->getBufferStart()).has_value();
 }
 
 static bool isSymbolizedCoverageFile(const std::string &FileName) {
