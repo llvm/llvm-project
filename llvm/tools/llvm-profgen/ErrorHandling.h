@@ -18,15 +18,20 @@
 
 namespace llvm {
 
-[[noreturn]] inline void exitWithError(const Twine &Message,
-                                       StringRef Whence = StringRef(),
-                                       StringRef Hint = StringRef()) {
+inline void reportError(const Twine &Message, StringRef Whence = StringRef(),
+                        StringRef Hint = StringRef()) {
   WithColor::error(errs(), "llvm-profgen");
   if (!Whence.empty())
     errs() << Whence.str() << ": ";
   errs() << Message << "\n";
   if (!Hint.empty())
     WithColor::note() << Hint.str() << "\n";
+}
+
+[[noreturn]] inline void exitWithError(const Twine &Message,
+                                       StringRef Whence = StringRef(),
+                                       StringRef Hint = StringRef()) {
+  reportError(Message, Whence, Hint);
   ::exit(EXIT_FAILURE);
 }
 
