@@ -19,6 +19,7 @@ def Ampere1BModel : SchedMachineModel;
 def Ampere1Model : SchedMachineModel;
 def C1NanoModel : SchedMachineModel;
 def C1PremiumModel : SchedMachineModel;
+def C1ProModel : SchedMachineModel;
 def C1UltraModel : SchedMachineModel;
 def CortexA320Model : SchedMachineModel;
 def CortexA510Model : SchedMachineModel;
