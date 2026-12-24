@@ -136,7 +136,7 @@ Libc++ also supports common platforms and architectures:
 | Android API Level 23+        | i386, x86_64, arm, arm64 | The equivalent Android version for the API Level can be found at [this link](https://apilevels.com/).                                                                                                                                                          |
 | Windows 7+          | i386, x86_64, arm64      | Both MSVC and MinGW style environments, ABI in MSVC environments is {doc}`unstable <DesignDocs/ABIVersioning>`                                            |
 | AIX 7.2TL5+         | powerpc, powerpc64       |                                                                                                                                                           |
-| Embedded (picolibc) | arm                      |                                                                                                                                                           |
+| Embedded (picolibc) | arm                      | Only one version is tested, which you can find in `build-picolibc.sh`.                                                                                    |
 
 Generally speaking, libc++ should work on any platform that provides a fairly complete
 C Standard Library. It is also possible to turn off parts of the library for use on

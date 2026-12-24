@@ -70,11 +70,11 @@ picolibc_build_dir="${build_dir}/picolibc-build"
 mkdir -p "${picolibc_source_dir}"
 mkdir -p "${picolibc_build_dir}"
 # Download a known good version of picolibc.
-picolibc_commit="2ae376c6cdf4fef90ca2388ecf7a07457fa63cff"
-curl -L "https://github.com/picolibc/picolibc/archive/${picolibc_commit}.zip" --output "${picolibc_source_dir}/picolibc.zip"
+picolibc_version="1.8.12"
+curl -L "https://github.com/picolibc/picolibc/archive/refs/tags/${picolibc_version}.zip" --output "${picolibc_source_dir}/picolibc.zip"
 unzip -q "${picolibc_source_dir}/picolibc.zip" -d "${picolibc_source_dir}"
-mv "${picolibc_source_dir}/picolibc-${picolibc_commit}"/* "${picolibc_source_dir}"
-rm -rf "${picolibc_source_dir}/picolibc-${picolibc_commit}"
+mv "${picolibc_source_dir}/picolibc-${picolibc_version}"/* "${picolibc_source_dir}"
+rm -rf "${picolibc_source_dir}/picolibc-${picolibc_version}"
 
 cat <<EOF > "${picolibc_build_dir}/meson-cross-build.txt"
 [binaries]
