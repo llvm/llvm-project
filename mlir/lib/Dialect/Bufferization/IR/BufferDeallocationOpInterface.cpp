@@ -38,8 +38,6 @@ static Value buildBoolValue(OpBuilder &builder, Location loc, bool value) {
   return arith::ConstantOp::create(builder, loc, builder.getBoolAttr(value));
 }
 
-static bool isMemref(Value v) { return isa<BaseMemRefType>(v.getType()); }
-
 //===----------------------------------------------------------------------===//
 // Ownership
 //===----------------------------------------------------------------------===//
@@ -101,62 +99,67 @@ DeallocationState::DeallocationState(Operation *op,
          "expected an allocation operation implementing AllocationOpInterface");
 }
 
-void DeallocationState::updateOwnership(Value memref, Ownership ownership,
+bool DeallocationState::isSupportedBuffer(Value value) const {
+  return allocationOp.getInterface<AllocationOpInterface>()->supportsBufferType(
+      value.getType());
+}
+
+void DeallocationState::updateOwnership(Value buffer, Ownership ownership,
                                         Block *block) {
   // In most cases we care about the block where the value is defined.
   if (block == nullptr)
-    block = memref.getParentBlock();
+    block = buffer.getParentBlock();
 
-  // Update ownership of current memref itself.
-  ownershipMap[{memref, block}].combine(ownership);
+  // Update ownership of current buffer itself.
+  ownershipMap[{buffer, block}].combine(ownership);
 }
 
-void DeallocationState::resetOwnerships(ValueRange memrefs, Block *block) {
-  for (Value val : memrefs)
+void DeallocationState::resetOwnerships(ValueRange buffers, Block *block) {
+  for (Value val : buffers)
     ownershipMap[{val, block}] = Ownership::getUninitialized();
 }
 
-Ownership DeallocationState::getOwnership(Value memref, Block *block) const {
-  return ownershipMap.lookup({memref, block});
+Ownership DeallocationState::getOwnership(Value buffer, Block *block) const {
+  return ownershipMap.lookup({buffer, block});
 }
 
-void DeallocationState::addMemrefToDeallocate(Value memref, Block *block) {
-  memrefsToDeallocatePerBlock[block].push_back(memref);
+void DeallocationState::addBufferToDeallocate(Value buffer, Block *block) {
+  buffersToDeallocatePerBlock[block].push_back(buffer);
 }
 
-void DeallocationState::dropMemrefToDeallocate(Value memref, Block *block) {
-  llvm::erase(memrefsToDeallocatePerBlock[block], memref);
+void DeallocationState::dropBufferToDeallocate(Value buffer, Block *block) {
+  llvm::erase(buffersToDeallocatePerBlock[block], buffer);
 }
 
 void DeallocationState::mapValue(Value oldValue, Value newValue) {
   valueMapping[oldValue] = newValue;
 }
 
-void DeallocationState::getLiveMemrefsIn(Block *block,
-                                         SmallVectorImpl<Value> &memrefs) {
-  SmallVector<Value> liveMemrefs;
+void DeallocationState::getLiveBuffersIn(Block *block,
+                                         SmallVectorImpl<Value> &buffers) {
+  SmallVector<Value> liveBuffers;
   for (Value val : liveness.getLiveIn(block)) {
     // Translate any value that was replaced (e.g., by appendOpResults) to its
-    // current equivalent before checking whether it is a MemRef.
+    // current equivalent before checking whether it is a supported buffer.
     if (Value mapped = valueMapping.lookup(val))
       val = mapped;
-    if (isMemref(val))
-      liveMemrefs.push_back(val);
+    if (isSupportedBuffer(val))
+      liveBuffers.push_back(val);
   }
-  llvm::sort(liveMemrefs, ValueComparator());
-  memrefs.append(liveMemrefs);
+  llvm::sort(liveBuffers, ValueComparator());
+  buffers.append(liveBuffers);
 }
 
 FailureOr<std::pair<Value, Value>>
-DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
-                                                Value memref, Block *block) {
-  auto iter = ownershipMap.find({memref, block});
+DeallocationState::getBufferWithUniqueOwnership(OpBuilder &builder,
+                                                Value buffer, Block *block) {
+  auto iter = ownershipMap.find({buffer, block});
   assert(iter != ownershipMap.end() &&
          "Value must already have been registered in the ownership map");
 
   Ownership ownership = iter->second;
   if (ownership.isUnique())
-    return std::make_pair(memref, ownership.getIndicator());
+    return std::make_pair(buffer, ownership.getIndicator());
 
   // Instead of inserting a clone operation we could also insert a dealloc
   // operation earlier in the block and use the updated ownerships returned by
@@ -164,14 +167,14 @@ DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
   // check aliasing at runtime and use this information to combine two unique
   // ownerships more intelligently to not end up with an 'Unknown' ownership in
   // the first place.
-  FailureOr<Value> clone = buildClone(builder, memref);
+  FailureOr<Value> clone = buildClone(builder, buffer);
   if (failed(clone))
     return failure();
-  Value condition = buildBoolValue(builder, memref.getLoc(), true);
-  Value newMemref = *clone;
-  updateOwnership(newMemref, condition);
-  memrefsToDeallocatePerBlock[newMemref.getParentBlock()].push_back(newMemref);
-  return std::make_pair(newMemref, condition);
+  Value condition = buildBoolValue(builder, buffer.getLoc(), true);
+  Value newBuffer = *clone;
+  updateOwnership(newBuffer, condition);
+  buffersToDeallocatePerBlock[newBuffer.getParentBlock()].push_back(newBuffer);
+  return std::make_pair(newBuffer, condition);
 }
 
 FailureOr<Value> DeallocationState::buildClone(OpBuilder &builder,
@@ -188,19 +191,19 @@ FailureOr<Value> DeallocationState::buildClone(OpBuilder &builder,
   return *clone;
 }
 
-void DeallocationState::getMemrefsToRetain(
+void DeallocationState::getBuffersToRetain(
     Block *fromBlock, Block *toBlock, ValueRange destOperands,
     SmallVectorImpl<Value> &toRetain) const {
   for (Value operand : destOperands) {
-    if (!isMemref(operand))
+    if (!isSupportedBuffer(operand))
       continue;
     toRetain.push_back(operand);
   }
 
   // Translate any value replaced during the transformation (e.g., when an op
   // was cloned with extra results via appendOpResults) before checking whether
-  // it is a MemRef. The liveness analysis is computed once and may contain
-  // stale values after IR modifications.
+  // it is a supported buffer. The liveness analysis is computed once and may
+  // contain stale values after IR modifications.
   auto translateValue = [&](Value val) -> Value {
     if (Value mapped = valueMapping.lookup(val))
       return mapped;
@@ -210,7 +213,7 @@ void DeallocationState::getMemrefsToRetain(
   SmallPtrSet<Value, 16> liveOut;
   for (auto val : liveness.getLiveOut(fromBlock)) {
     val = translateValue(val);
-    if (isMemref(val))
+    if (isSupportedBuffer(val))
       liveOut.insert(val);
   }
 
@@ -218,7 +221,7 @@ void DeallocationState::getMemrefsToRetain(
     SmallPtrSet<Value, 16> liveIn;
     for (auto val : liveness.getLiveIn(toBlock)) {
       val = translateValue(val);
-      if (isMemref(val))
+      if (isSupportedBuffer(val))
         liveIn.insert(val);
     }
     llvm::set_intersect(liveOut, liveIn);
@@ -231,22 +234,29 @@ void DeallocationState::getMemrefsToRetain(
   toRetain.append(retainedByLiveness);
 }
 
-LogicalResult DeallocationState::getMemrefsAndConditionsToDeallocate(
+LogicalResult DeallocationState::getBuffersAndConditionsToDeallocate(
     OpBuilder &builder, Location loc, Block *block,
-    SmallVectorImpl<Value> &memrefs, SmallVectorImpl<Value> &conditions) const {
+    SmallVectorImpl<Value> &buffers, SmallVectorImpl<Value> &conditions) const {
 
-  for (auto [i, memref] :
-       llvm::enumerate(memrefsToDeallocatePerBlock.lookup(block))) {
-    Ownership ownership = ownershipMap.lookup({memref, block});
+  for (auto [i, buffer] :
+       llvm::enumerate(buffersToDeallocatePerBlock.lookup(block))) {
+    Ownership ownership = ownershipMap.lookup({buffer, block});
     if (!ownership.isUnique())
-      return emitError(memref.getLoc(),
-                       "MemRef value does not have valid ownership");
+      return emitError(buffer.getLoc(), "buffer does not have valid ownership");
+
+    // The base buffer of a buffer that is not a memref cannot be extracted: it
+    // is deallocated as it is, even if it is a view.
+    if (!isa<BaseMemRefType>(buffer.getType())) {
+      buffers.push_back(buffer);
+      conditions.push_back(ownership.getIndicator());
+      continue;
+    }
 
     // Simply cast unranked MemRefs to ranked memrefs with 0 dimensions such
     // that we can call extract_strided_metadata on it.
-    if (auto unrankedMemRefTy = dyn_cast<UnrankedMemRefType>(memref.getType()))
-      memref = memref::ReinterpretCastOp::create(
-          builder, loc, memref,
+    if (auto unrankedMemRefTy = dyn_cast<UnrankedMemRefType>(buffer.getType()))
+      buffer = memref::ReinterpretCastOp::create(
+          builder, loc, buffer,
           /*offset=*/builder.getIndexAttr(0),
           /*sizes=*/ArrayRef<OpFoldResult>{},
           /*strides=*/ArrayRef<OpFoldResult>{});
@@ -255,8 +265,8 @@ LogicalResult DeallocationState::getMemrefsAndConditionsToDeallocate(
     // memref. This is needed because the same MemRef that was produced by the
     // alloc operation has to be passed to the dealloc operation. Passing
     // subviews, etc. to a dealloc operation is not allowed.
-    memrefs.push_back(
-        memref::ExtractStridedMetadataOp::create(builder, loc, memref)
+    buffers.push_back(
+        memref::ExtractStridedMetadataOp::create(builder, loc, buffer)
             .getResult(0));
     conditions.push_back(ownership.getIndicator());
   }
@@ -347,17 +357,17 @@ FailureOr<Operation *> deallocation_impl::insertDeallocOpForReturnLike(
   // dealloc operation.
   OpBuilder builder(op);
   Block *block = op->getBlock();
-  SmallVector<Value> memrefs, conditions, toRetain;
-  if (failed(state.getMemrefsAndConditionsToDeallocate(
-          builder, op->getLoc(), block, memrefs, conditions)))
+  SmallVector<Value> buffers, conditions, toRetain;
+  if (failed(state.getBuffersAndConditionsToDeallocate(
+          builder, op->getLoc(), block, buffers, conditions)))
     return failure();
 
-  state.getMemrefsToRetain(block, /*toBlock=*/nullptr, operands, toRetain);
-  if (memrefs.empty() && toRetain.empty())
+  state.getBuffersToRetain(block, /*toBlock=*/nullptr, operands, toRetain);
+  if (buffers.empty() && toRetain.empty())
     return op;
 
   auto deallocOp = bufferization::DeallocOp::create(
-      builder, op->getLoc(), memrefs, conditions, toRetain);
+      builder, op->getLoc(), buffers, conditions, toRetain);
 
   // We want to replace the current ownership of the retained values with the
   // result values of the dealloc operation as they are always unique.
@@ -366,9 +376,11 @@ FailureOr<Operation *> deallocation_impl::insertDeallocOpForReturnLike(
        llvm::zip(deallocOp.getRetained(), deallocOp.getUpdatedConditions()))
     state.updateOwnership(retained, ownership, block);
 
-  unsigned numMemrefOperands = llvm::count_if(operands, isMemref);
+  unsigned numBufferOperands = llvm::count_if(operands, [&](Value operand) {
+    return state.isSupportedBuffer(operand);
+  });
   auto newOperandOwnerships =
-      deallocOp.getUpdatedConditions().take_front(numMemrefOperands);
+      deallocOp.getUpdatedConditions().take_front(numBufferOperands);
   updatedOperandOwnerships.append(newOperandOwnerships.begin(),
                                   newOperandOwnerships.end());
 

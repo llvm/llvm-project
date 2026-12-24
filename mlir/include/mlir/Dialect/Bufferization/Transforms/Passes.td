@@ -39,26 +39,28 @@ def OwnershipBasedBufferDeallocationPass
     deallocation operations for all buffers allocated by the operation named by
     the `allocation-op` option (by default `memref.alloc`) and all buffers
     returned by calls. A buffer allocated by any other operation is not
-    deallocated.
+    deallocated. The pass considers a value only if it is a supported buffer,
+    i.e., the `supportsBufferType` of the named operation's
+    `AllocationOpInterface` returns true for its type.
 
     The Buffer Deallocation pass operates on the level of operations
-    implementing the FunctionOpInterface. Such operations can take MemRefs as
+    implementing the FunctionOpInterface. Such operations can take buffers as
     arguments, but also return them. To ensure compatibility among all functions
     (including external ones), some rules have to be enforced. They are just
     assumed to hold for all external functions. Functions for which the
     definition is available ideally also already adhere to the ABI.
-    Otherwise, all MemRef write operations in the input IR must dominate all
-    MemRef read operations in the input IR. Then, the pass may modify the input
+    Otherwise, all buffer write operations in the input IR must dominate all
+    buffer read operations in the input IR. Then, the pass may modify the input
     IR by inserting clones, built by the `buildClone` of the allocation
     operation's `AllocationOpInterface`, such that the output IR adheres to the
     function boundary ABI:
-    * When a MemRef is passed as a function argument, ownership is never
+    * When a buffer is passed as a function argument, ownership is never
       acquired. It is always the caller's responsibility to deallocate such
-      MemRefs.
-    * Returning a MemRef from a function always passes ownership to the caller,
-      i.e., it is also the caller's responsibility to deallocate MemRefs
+      buffers.
+    * Returning a buffer from a function always passes ownership to the caller,
+      i.e., it is also the caller's responsibility to deallocate buffers
       returned from a called function.
-    * A function must not return a MemRef with the same allocated base buffer as
+    * A function must not return a buffer that belongs to the same allocation as
       one of its arguments (in this case a copy has to be created). Note that in
       this context two subviews of the same buffer that don't overlap are also
       considered an alias.
@@ -67,15 +69,15 @@ def OwnershipBasedBufferDeallocationPass
     the interface, or if a clone is needed and cannot be built.
 
     It is recommended to bufferize all operations first such that no tensor
-    values remain in the IR once this pass is applied. That way all MemRefs
+    values remain in the IR once this pass is applied. That way all buffers
     allocated by the allocation operation will be properly deallocated without
     any additional manual work.
     Otherwise, the pass that bufferizes the remaining tensors is responsible to
     add the corresponding deallocation operations. Note that this pass does not
-    consider any values of tensor type and assumes that MemRef values defined by
+    consider any values of tensor type and assumes that buffer values defined by
     `bufferization.to_buffer` do not return ownership and do not have to be
     deallocated. The result value of a `bufferization.to_tensor` operation is
-    not handled because it's a tensor (not a MemRef).
+    not handled because it's a tensor (not a buffer).
 
     Input
 
@@ -143,9 +145,9 @@ def OwnershipBasedBufferDeallocationPass
 
     The `private-function-dynamic-ownership` pass option allows the pass to add
     additional arguments to private functions to dynamically give ownership of
-    MemRefs to callees. This can enable earlier deallocations and allows the
+    buffers to callees. This can enable earlier deallocations and allows the
     pass to by-pass the function boundary ABI and thus potentially leading to
-    fewer MemRef clones being inserted. For example, the private function
+    fewer buffer clones being inserted. For example, the private function
     ```mlir
     func.func private @passthrough(%memref: memref<2xi32>) -> memref<2xi32> {
       return %memref : memref<2xi32>
@@ -158,7 +160,7 @@ def OwnershipBasedBufferDeallocationPass
       return %memref, %ownership : memref<2xi32>, i1
     }
     ```
-    and thus allows the returned MemRef to alias with the MemRef passed as
+    and thus allows the returned buffer to alias with the buffer passed as
     argument (which would otherwise be forbidden according to the function
     boundary ABI).
   }];
@@ -167,7 +169,7 @@ def OwnershipBasedBufferDeallocationPass
            "privateFuncDynamicOwnership", "private-function-dynamic-ownership",
            "bool", /*default=*/"false",
            "Allows to add additional arguments to private functions to "
-           "dynamically pass ownership of memrefs to callees. This can enable "
+           "dynamically pass ownership of buffers to callees. This can enable "
            "earlier deallocations.">,
        Option<"allocationOp", "allocation-op", "std::string",
               /*default=*/"\"memref.alloc\"",

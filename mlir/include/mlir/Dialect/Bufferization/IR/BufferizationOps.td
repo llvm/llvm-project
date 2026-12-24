@@ -431,7 +431,9 @@ def Bufferization_DeallocOp : Bufferization_Op<"dealloc", [
     The operands may be of any type that implements `BufferLikeType`. The
     lowering of this operation builds each operand's deallocation with the
     `AllocationOpInterface` of an allocation operation and each operand's
-    allocation id with the operand's `BufferLikeType`.
+    allocation id with the operand's `BufferLikeType`. An operand to deallocate
+    that is not a builtin memref may be any buffer that belongs to the
+    allocation, e.g., a view.
 
     This operation returns a variadic number of `updatedConditions` operands,
     one updated condition per retained memref. An updated condition indicates
