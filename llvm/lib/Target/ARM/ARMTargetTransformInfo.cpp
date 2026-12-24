@@ -2286,13 +2286,13 @@ unsigned ARMTTIImpl::getInlineCallPenalty(const Function *F,
     return DefaultCallPenalty;
 
   // getCallsiteCost already counts argument setup and one halfword of BL.
-  // Allow for the other halfword and for saving LR if inlining the only
-  // call in a straight-line wrapper could make it a leaf.
+  // Allow for the other halfword and for saving LR unless there is
+  // another call in the entry block. Calls on other paths may not run.
   unsigned Penalty = InlineConstants::getInstrCost(F->getContext());
   auto IsOtherCall = [&](const Instruction &I) {
     return &I != &Call && isa<CallBase>(I) && !isa<IntrinsicInst>(I);
   };
-  if (F->size() == 1 && llvm::none_of(F->getEntryBlock(), IsOtherCall))
+  if (llvm::none_of(F->getEntryBlock(), IsOtherCall))
     Penalty *= 2;
   return std::min(DefaultCallPenalty, Penalty);
 }

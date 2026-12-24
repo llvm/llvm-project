@@ -34,6 +34,24 @@ define i32 @leaf(i32 %x) minsize optsize {
   ret i32 %v
 }
 
+; A conditional call may still be the only reason to save LR.
+; CHECK-LABEL: define i32 @conditional_leaf(
+; CHECK-NOT: call
+; CHECK: ret i32
+define i32 @conditional_leaf(i32 %x, i1 %cond) minsize optsize {
+entry:
+  br i1 %cond, label %then, label %end
+
+then:
+  %r = call i32 @adjust(i32 %x)
+  %a = add i32 %r, 1
+  br label %end
+
+end:
+  %v = phi i32 [ %x, %entry ], [ %a, %then ]
+  ret i32 %v
+}
+
 ; Constant folding still makes this call profitable to inline.
 ; CHECK-LABEL: define i32 @folded(
 ; CHECK-NOT: call
