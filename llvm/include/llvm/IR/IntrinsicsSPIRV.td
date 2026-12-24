@@ -122,7 +122,8 @@ let TargetPrefix = "spv" in {
 
   // Conversions to and from an encoded floating-point type (e.g.
   // SPV_EXT_float8). The integer operand or result carries the bits of the
-  // encoded value. Immediate operands: FPEncoding, FPRoundingMode, saturation.
+  // encoded value and may pack several elements, e.g. an i8 holds two 4-bit
+  // values. Immediate operands: FPEncoding, FPRoundingMode, saturation.
   def int_spv_convert_to_arbitrary_fp
       : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                               [llvm_anyfloat_ty, llvm_i32_ty, llvm_i32_ty,

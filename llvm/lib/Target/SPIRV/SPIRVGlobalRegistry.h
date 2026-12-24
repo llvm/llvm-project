@@ -645,12 +645,12 @@ public:
                                      unsigned SPIRVOPcode, Type *LLVMTy);
   SPIRVTypeInst getOrCreateSPIRVFloatType(unsigned BitWidth, MachineInstr &I,
                                           const SPIRVInstrInfo &TII);
-  // Returns an OpTypeFloat with the given encoding and the width of the
-  // integer components of IntType, or a vector of the same shape as IntType.
-  // These types have no LLVM IR counterpart: IntType carries their bits in
-  // the IR and is reported as their LLVM type.
+  // Returns an OpTypeFloat with the given width and encoding, or a vector of
+  // it with the shape of FloatType. These types have no LLVM IR counterpart:
+  // an integer type of the same width and shape is reported as their LLVM
+  // type.
   SPIRVTypeInst
-  getOrCreateSPIRVEncodedFloatType(SPIRVTypeInst IntType,
+  getOrCreateSPIRVEncodedFloatType(SPIRVTypeInst FloatType, unsigned BitWidth,
                                    SPIRV::FPEncoding::FPEncoding Encoding,
                                    MachineInstr &I, const SPIRVInstrInfo &TII);
   SPIRVTypeInst getOrCreateSPIRVBoolType(MachineIRBuilder &MIRBuilder,
