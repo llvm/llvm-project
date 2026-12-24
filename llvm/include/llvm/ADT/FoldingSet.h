@@ -307,8 +307,8 @@ public:
 //===----------------------------------------------------------------------===//
 /// This class is used to maintain node state in a folding set.
 class FoldingSetNode {
-  // Hash of the node's profile, cached so that growth and removal never
-  // re-run Profile(). NotAHash while the node is in no folding set.
+  // Hash of the node's profile, cached so that removal never re-runs Profile().
+  // NotAHash while the node is in no folding set.
   uint32_t FoldingSetHash = FoldingSetNodeIDRef::NotAHash;
 
 public:
@@ -322,21 +322,27 @@ public:
 /// Forward iterator for FoldingSet and ContextualFoldingSet.
 template <class T> class FoldingSetIterator : DebugEpochBase::HandleBase {
   FoldingSetNode **Bucket = nullptr;
-  FoldingSetNode **End = nullptr;
+  const uint32_t *Hash = nullptr;
+  const uint32_t *HashEnd = nullptr;
 
   void advance() {
     assert(isHandleInSync() && "invalid iterator access!");
-    do
+    do {
       ++Bucket;
-    while (Bucket != End && *Bucket == nullptr);
+      ++Hash;
+    } while (Hash != HashEnd && *Hash == FoldingSetNodeIDRef::NotAHash);
   }
 
 public:
-  FoldingSetIterator(FoldingSetNode **Bucket, FoldingSetNode **End,
-                     const DebugEpochBase *Epoch)
-      : DebugEpochBase::HandleBase(Epoch), Bucket(Bucket), End(End) {
-    while (this->Bucket != this->End && *this->Bucket == nullptr)
+  FoldingSetIterator(FoldingSetNode **Bucket, const uint32_t *Hash,
+                     const uint32_t *HashEnd, const DebugEpochBase *Epoch)
+      : DebugEpochBase::HandleBase(Epoch), Bucket(Bucket), Hash(Hash),
+        HashEnd(HashEnd) {
+    while (this->Hash != this->HashEnd &&
+           *this->Hash == FoldingSetNodeIDRef::NotAHash) {
       ++this->Bucket;
+      ++this->Hash;
+    }
   }
 
   T &operator*() const {
@@ -370,14 +376,25 @@ public:
 /// the memory management and probing that does not depend on the node type.
 class FoldingSetBase : public DebugEpochBase {
 protected:
-  /// Array of node pointers; a null entry marks an empty slot.
+  /// Array of NumBuckets node pointers, immediately followed in the same
+  /// allocation by a parallel array of NumBuckets cached uint32_t hashes.
+  /// NotAHash marks an empty slot; Buckets[I] is only initialized when
+  /// getHashes()[I] != NotAHash.
   FoldingSetNode **Buckets = nullptr;
 
-  /// Length of the Buckets array.  Always a power of 2.
+  /// Length of the Buckets and trailing hash arrays.  Always a power of 2.
   unsigned NumBuckets = 0;
 
   /// Number of nodes in the folding set.
   unsigned NumNodes = 0;
+
+  /// Return the trailing hash array stored immediately after \p Buckets.
+  static uint32_t *hashesFor(FoldingSetNode **Buckets, unsigned NumBuckets) {
+    return reinterpret_cast<uint32_t *>(Buckets + NumBuckets);
+  }
+
+  uint32_t *getHashes() { return hashesFor(Buckets, NumBuckets); }
+  const uint32_t *getHashes() const { return hashesFor(Buckets, NumBuckets); }
 
   LLVM_ABI explicit FoldingSetBase(unsigned Log2InitSize);
   LLVM_ABI FoldingSetBase(FoldingSetBase &&Arg);
@@ -423,16 +440,20 @@ protected:
                         MatchFn IsMatch) {
     assert(Hash != FoldingSetNodeIDRef::NotAHash && "Hash must be normalized");
     unsigned Mask = NumBuckets - 1;
-    for (unsigned I = Hash & Mask; Buckets[I]; I = (I + 1) & Mask) {
-      FoldingSetNode *N = Buckets[I];
-      if (N->getFoldingSetHash() == Hash && IsMatch(N)) {
-        Token = {};
-        return N;
+    const uint32_t *Hashes = getHashes();
+    for (unsigned I = Hash & Mask;; I = (I + 1) & Mask) {
+      uint32_t SlotHash = Hashes[I];
+      if (SlotHash == Hash) {
+        FoldingSetNode *N = Buckets[I];
+        if (LLVM_LIKELY(IsMatch(N))) {
+          Token = {};
+          return N;
+        }
+      } else if (SlotHash == FoldingSetNodeIDRef::NotAHash) {
+        Token = FoldingSetInsertToken(Hash);
+        return nullptr;
       }
     }
-
-    Token = FoldingSetInsertToken(Hash);
-    return nullptr;
   }
 
   /// Insert the specified node into the folding set, knowing that it is not
@@ -482,18 +503,30 @@ public:
 public:
   using iterator = FoldingSetIterator<T>;
 
-  iterator begin() { return iterator(Buckets, Buckets + NumBuckets, this); }
+  iterator begin() {
+    if (empty())
+      return end();
+    const uint32_t *Hashes = getHashes();
+    return iterator(Buckets, Hashes, Hashes + NumBuckets, this);
+  }
   iterator end() {
-    return iterator(Buckets + NumBuckets, Buckets + NumBuckets, this);
+    const uint32_t *Hashes = getHashes();
+    return iterator(Buckets + NumBuckets, Hashes + NumBuckets,
+                    Hashes + NumBuckets, this);
   }
 
   using const_iterator = FoldingSetIterator<const T>;
 
   const_iterator begin() const {
-    return const_iterator(Buckets, Buckets + NumBuckets, this);
+    if (empty())
+      return end();
+    const uint32_t *Hashes = getHashes();
+    return const_iterator(Buckets, Hashes, Hashes + NumBuckets, this);
   }
   const_iterator end() const {
-    return const_iterator(Buckets + NumBuckets, Buckets + NumBuckets, this);
+    const uint32_t *Hashes = getHashes();
+    return const_iterator(Buckets + NumBuckets, Hashes + NumBuckets,
+                          Hashes + NumBuckets, this);
   }
 
   /// Remove a node from the folding set, returning true if one
@@ -699,17 +732,29 @@ public:
       : FoldingSetBase(Log2InitSize) {}
 
   using iterator = FoldingSetIterator<T>;
-  iterator begin() { return iterator(Buckets, Buckets + NumBuckets, this); }
+  iterator begin() {
+    if (empty())
+      return end();
+    const uint32_t *Hashes = getHashes();
+    return iterator(Buckets, Hashes, Hashes + NumBuckets, this);
+  }
   iterator end() {
-    return iterator(Buckets + NumBuckets, Buckets + NumBuckets, this);
+    const uint32_t *Hashes = getHashes();
+    return iterator(Buckets + NumBuckets, Hashes + NumBuckets,
+                    Hashes + NumBuckets, this);
   }
 
   using const_iterator = FoldingSetIterator<const T>;
   const_iterator begin() const {
-    return const_iterator(Buckets, Buckets + NumBuckets, this);
+    if (empty())
+      return end();
+    const uint32_t *Hashes = getHashes();
+    return const_iterator(Buckets, Hashes, Hashes + NumBuckets, this);
   }
   const_iterator end() const {
-    return const_iterator(Buckets + NumBuckets, Buckets + NumBuckets, this);
+    const uint32_t *Hashes = getHashes();
+    return const_iterator(Buckets + NumBuckets, Hashes + NumBuckets,
+                          Hashes + NumBuckets, this);
   }
 
   /// Look up \p Key.  On a hit \p Token is cleared; on a miss it receives a
