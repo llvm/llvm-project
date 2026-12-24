@@ -91,6 +91,8 @@ Improvements and New Features
 - Reduction algorithms (``std::reduce`` and ``std::transform_reduce``) are now up to ~4X faster when reducing
   floating-point numbers.
 
+- ``std::partition`` and ``ranges::partition`` are now up to ~6X faster on ``int`` when the predicate is unpredictable.
+
 Deprecations and Removals
 -------------------------
 
