@@ -35,6 +35,11 @@ std::string getDocComment(const ASTContext &Ctx,
 /// Similar to getDocComment, but returns the comment for a NamedDecl.
 std::string getDeclComment(const ASTContext &Ctx, const NamedDecl &D);
 
+/// Extracts the trimmed Doxygen documentation for a ParmVarDecl or
+/// TemplateTypeParmDecl from its enclosing declaration's formatted comment.
+std::string getParamDocFromComment(llvm::StringRef DeclDoc,
+                                   const NamedDecl &Param);
+
 /// Formats the signature for an item, as a display string and snippet.
 /// e.g. for const_reference std::vector<T>::at(size_type) const, this returns:
 ///   *Signature = "(size_type) const"

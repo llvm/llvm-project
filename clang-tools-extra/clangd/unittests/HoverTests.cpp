@@ -5374,6 +5374,133 @@ TEST(Hover, FunctionParameters) {
   }
 }
 
+TEST(Hover, DoxygenParamFromIndex) {
+  const char *HeaderCode = R"c(
+    /**
+     * @brief Scales a raw ADC reading into physical units.
+     * @param raw_counts Averaged ADC sample value in counts.
+     * @return Scaled value.
+     */
+    float scale_reading(float raw_counts, int zero_offset);
+
+    /**
+     * @brief Copies a buffer.
+     * @param dst Destination buffer.
+     */
+    __attribute__((nonnull(1))) void copy_buf(void *dst);
+  )c";
+  TestTU HeaderTU;
+  HeaderTU.Filename = "util.h";
+  HeaderTU.Code = HeaderCode;
+  auto Index = HeaderTU.index();
+
+  Annotations T(R"c(
+    float scale_reading(float raw^_counts, int zero^_offset) {
+      return (raw^_counts - (float)zero^_offset) * 0.5f;
+    }
+
+    void copy_buf(void *d^st) {
+      (void)d^st;
+    }
+  )c");
+  TestTU TU;
+  TU.Filename = "util.c";
+  TU.HeaderFilename = "util.h";
+  TU.HeaderCode = HeaderCode;
+  TU.Code = T.code().str();
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  auto Points = T.points();
+  ASSERT_EQ(Points.size(), 6u);
+
+  // Definition and use sites of documented parameter raw_counts.
+  for (size_t I : {0u, 2u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Averaged ADC sample value in counts.");
+  }
+  // Definition and use sites of undocumented parameter zero_offset.
+  for (size_t I : {1u, 3u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "");
+  }
+  // Parameter of a declaration with an attribute annotation prefix in index.
+  for (size_t I : {4u, 5u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Destination buffer.");
+  }
+}
+
+TEST(Hover, DoxygenTemplateParamFromIndex) {
+  const char *HeaderCode = R"cpp(
+    /**
+     * @brief Returns its input unchanged.
+     * @tparam T Value type.
+     * @param value Input value.
+     */
+    template <typename T>
+    T identity(T value);
+
+    /**
+     * @brief Holds a value of type U.
+     * @tparam U Stored value type.
+     */
+    template <typename U>
+    struct Box;
+  )cpp";
+  TestTU HeaderTU;
+  HeaderTU.Filename = "util.hpp";
+  HeaderTU.Code = HeaderCode;
+  auto Index = HeaderTU.index();
+
+  Annotations T(R"cpp(
+    template <typename ^T>
+    ^T identity(^T val^ue) {
+      return val^ue;
+    }
+
+    template <typename ^U>
+    struct Box {
+      ^U value;
+    };
+  )cpp");
+  TestTU TU;
+  TU.Filename = "util.cpp";
+  TU.HeaderFilename = "util.hpp";
+  TU.HeaderCode = HeaderCode;
+  TU.Code = T.code().str();
+  auto AST = TU.build();
+
+  Config Cfg;
+  Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
+  WithContextValue WithCfg(Config::Key, std::move(Cfg));
+
+  auto Points = T.points();
+  ASSERT_EQ(Points.size(), 7u);
+
+  for (size_t I : {0u, 1u, 2u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Value type.");
+  }
+  for (size_t I : {3u, 4u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Input value.");
+  }
+  for (size_t I : {5u, 6u}) {
+    auto H = getHover(AST, Points[I], format::getLLVMStyle(), Index.get());
+    ASSERT_TRUE(H);
+    EXPECT_EQ(H->Documentation, "Stored value type.");
+  }
+}
+
 static void configureHLSL(TestTU &TU, bool EnableMatrix = false) {
   TU.Filename = "TestTU.hlsl";
   TU.ExtraArgs.push_back("-x");

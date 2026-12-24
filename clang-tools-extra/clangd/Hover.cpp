@@ -340,6 +340,24 @@ const NamedDecl *getDeclForComment(const NamedDecl *D) {
   return DeclForComment;
 }
 
+std::string lookupDocFromIndex(const NamedDecl &ND, const SymbolIndex &Index) {
+  // Skip querying for non-indexable symbols, there's no point.
+  // We're searching for symbols that might be indexed outside this main file.
+  if (!SymbolCollector::shouldCollectSymbol(ND, ND.getASTContext(),
+                                            SymbolCollector::Options(),
+                                            /*IsMainFileOnly=*/false))
+    return "";
+  auto ID = getSymbolID(&ND);
+  if (!ID)
+    return "";
+  std::string Doc;
+  LookupRequest Req;
+  Req.IDs.insert(ID);
+  Index.lookup(Req,
+               [&](const Symbol &S) { Doc = std::string(S.Documentation); });
+  return Doc;
+}
+
 // Look up information about D from the index, and add it to Hover.
 void enhanceFromIndex(HoverInfo &Hover, const NamedDecl &ND,
                       const SymbolIndex *Index) {
@@ -348,20 +366,23 @@ void enhanceFromIndex(HoverInfo &Hover, const NamedDecl &ND,
   if (!Hover.Documentation.empty() || !Index)
     return;
 
-  // Skip querying for non-indexable symbols, there's no point.
-  // We're searching for symbols that might be indexed outside this main file.
-  if (!SymbolCollector::shouldCollectSymbol(ND, ND.getASTContext(),
-                                            SymbolCollector::Options(),
-                                            /*IsMainFileOnly=*/false))
+  if (Config::current().Documentation.CommentFormat ==
+          Config::CommentFormatPolicy::Doxygen &&
+      isa<ParmVarDecl, TemplateTypeParmDecl>(ND)) {
+    if (ND.getName().empty())
+      return;
+    // Parameters are not indexed; look up the enclosing declaration's
+    // documentation and extract the parameter comment.
+    const auto *EnclosingND = dyn_cast<NamedDecl>(ND.getDeclContext());
+    if (!EnclosingND)
+      return;
+    std::string EnclosingDoc =
+        lookupDocFromIndex(*getDeclForComment(EnclosingND), *Index);
+    Hover.Documentation = getParamDocFromComment(EnclosingDoc, ND);
     return;
-  auto ID = getSymbolID(&ND);
-  if (!ID)
-    return;
-  LookupRequest Req;
-  Req.IDs.insert(ID);
-  Index->lookup(Req, [&](const Symbol &S) {
-    Hover.Documentation = std::string(S.Documentation);
-  });
+  }
+
+  Hover.Documentation = lookupDocFromIndex(ND, *Index);
 }
 
 // Default argument might exist but be unavailable, in the case of unparsed
