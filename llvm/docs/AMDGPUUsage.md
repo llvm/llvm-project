@@ -4627,6 +4627,12 @@ if needed.
   * - 0x8
     - `FUNC_HALF_SIMD_MODE`
     - Function uses half SIMD execution mode; otherwise full SIMD mode
+  * - 0x10
+    - `FUNC_ALTERNATE_WAVESIZE`
+    - Function uses the alternate wave size of the target. On a target that
+      supports wave32, the default wave size is wave32 and the alternate wave
+      size is wave64. A target that does not support wave32 has only wave64, so
+      this bit is never set for it.
   :::
 
   Symbol references (`INFO_FUNC`, `INFO_USE`, `INFO_CALL`) generate
