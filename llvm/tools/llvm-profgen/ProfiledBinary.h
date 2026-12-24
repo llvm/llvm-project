@@ -289,7 +289,7 @@ class ProfiledBinary {
   std::map<uint64_t, FuncRange> StartAddrToFuncRangeMap;
 
   // Address to context location map. Used to expand the context.
-  // getCachedFrameLocationStack returns references to the mapped values while
+  // getCachedFrameLocationStack returns pointers to the mapped values while
   // later queries insert, so the values' addresses must be stable: keep
   // std::unordered_map.
   std::unordered_map<uint64_t, FrameLocationStack> AddressToLocStackMap;
@@ -453,9 +453,9 @@ class ProfiledBinary {
                            SectionSymbolsTy &Symbols,
                            const object::SectionRef &Section);
   /// Symbolize a given instruction pointer and return a full call context.
-  FrameLocationStack symbolize(const InstructionPointer &IP,
-                               bool UseCanonicalFnName = false,
-                               bool UseProbeDiscriminator = false);
+  Expected<FrameLocationStack> symbolize(const InstructionPointer &IP,
+                                         bool UseCanonicalFnName = false,
+                                         bool UseProbeDiscriminator = false);
 
 public:
   ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
@@ -472,13 +472,13 @@ public:
   Error load(StringRef TripleStr = "");
 
   /// Symbolize a data address and return the DIGlobal info.
-  DIGlobal symbolizeData(uint64_t Address);
+  Expected<DIGlobal> symbolizeData(uint64_t Address);
 
   /// Symbolize an address and return the symbol name. The returned StringRef is
   /// owned by this ProfiledBinary object.
-  StringRef symbolizeDataAddress(uint64_t Address);
+  Expected<StringRef> symbolizeDataAddress(uint64_t Address);
 
-  void decodePseudoProbe(bool ProfileIsCS);
+  Error decodePseudoProbe(bool ProfileIsCS);
 
   const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LibraryOptions;
@@ -660,26 +660,34 @@ public:
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
-  FrameLocationStack getFrameLocationStack(uint64_t Address,
-                                           bool UseProbeDiscriminator = false) {
+  Expected<FrameLocationStack>
+  getFrameLocationStack(uint64_t Address, bool UseProbeDiscriminator = false) {
     InstructionPointer IP(this, Address);
     return symbolize(IP, SymbolizerOpts.UseSymbolTable, UseProbeDiscriminator);
   }
 
-  const FrameLocationStack &
+  Expected<const FrameLocationStack *>
   getCachedFrameLocationStack(uint64_t Address,
                               bool UseProbeDiscriminator = false) {
-    auto I = AddressToLocStackMap.try_emplace(Address);
-    if (I.second) {
-      I.first->second = getFrameLocationStack(Address, UseProbeDiscriminator);
-    }
-    return I.first->second;
+    auto It = AddressToLocStackMap.find(Address);
+    if (It != AddressToLocStackMap.end())
+      return &It->second;
+    auto StackOrErr = getFrameLocationStack(Address, UseProbeDiscriminator);
+    if (!StackOrErr)
+      return StackOrErr.takeError();
+    auto [InsertedIt, _] =
+        AddressToLocStackMap.emplace(Address, std::move(*StackOrErr));
+    return &InsertedIt->second;
   }
 
-  std::optional<SampleContextFrame> getInlineLeafFrameLoc(uint64_t Address) {
-    const FrameLocationStack &Stack = getCachedFrameLocationStack(Address);
+  Expected<std::optional<SampleContextFrame>>
+  getInlineLeafFrameLoc(uint64_t Address) {
+    auto StackOrErr = getCachedFrameLocationStack(Address);
+    if (!StackOrErr)
+      return StackOrErr.takeError();
+    const FrameLocationStack &Stack = **StackOrErr;
     if (!Stack.HasValidLeafLoc)
-      return {};
+      return std::nullopt;
     assert(!Stack.Frames.empty() &&
            "Valid leaf location requires non-empty frame stack");
     return Stack.Frames.back();
@@ -688,20 +696,20 @@ public:
   void flushSymbolizer() { Symbolizer.reset(); }
 
   // Compare two addresses' inline context
-  bool inlineContextEqual(uint64_t Add1, uint64_t Add2);
+  Expected<bool> inlineContextEqual(uint64_t Add1, uint64_t Add2);
 
   // Get the full context of the current stack with inline context filled in.
   // It will search the disassembling info stored in AddressToLocStackMap. This
   // is used as the key of function sample map
-  SampleContextFrameVector
+  Expected<SampleContextFrameVector>
   getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
                      bool &WasLeafInlined);
   // Go through instructions among the given range and record its size for the
   // inline context.
-  void computeInlinedContextSizeForRange(uint64_t StartAddress,
-                                         uint64_t EndAddress);
+  Error computeInlinedContextSizeForRange(uint64_t StartAddress,
+                                          uint64_t EndAddress);
 
-  void computeInlinedContextSizeForFunc(const BinaryFunction *Func);
+  Error computeInlinedContextSizeForFunc(const BinaryFunction *Func);
 
   void loadSymbolsFromPseudoProbe();
 
