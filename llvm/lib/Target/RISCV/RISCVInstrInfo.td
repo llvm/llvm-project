@@ -224,19 +224,21 @@ def ImmZeroAsmOperand : AsmOperandClass {
   let DiagnosticString = "immediate must be zero";
 }
 
-// A parse method for (${gpr}) or 0(${gpr}), where the 0 is be silently ignored.
+// A parse method for (${gpr}) or 0(${gpr}), where the 0 is silently ignored.
 def ZeroOffsetMemOpOperand : AsmOperandClass {
   let Name = "ZeroOffsetMemOpOperand";
   let RenderMethod = "addRegOperands";
-  let PredicateMethod = "isGPR";
+  let PredicateMethod = "isBasePtrReg";
+  let PredicateUsesSubtarget = true;
   let ParserMethod = "parseZeroOffsetMemOp";
+  let DiagnosticType = !strconcat("Invalid", Name);
 }
 
 class MemOperand<RegisterClassLike regClass> : RegisterOperand<regClass> {
   let OperandType = "OPERAND_MEMORY";
 }
 
-def BasePtrZeroOffset : MemOperand<GPR> {
+def BasePtrZeroOffset : MemOperand<BasePtrRegClass> {
   let ParserMatchClass = ZeroOffsetMemOpOperand;
   let PrintMethod = "printZeroOffsetMemOp";
 }
