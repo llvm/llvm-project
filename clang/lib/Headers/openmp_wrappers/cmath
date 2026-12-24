@@ -75,7 +75,7 @@ __DEVICE__ float tgamma(float __x) { return ::tgammaf(__x); }
 
 #pragma omp end declare variant
 
-#ifdef __AMDGCN__
+#if defined(__AMDGCN__) && !defined(__SPIRV__)
 #pragma omp begin declare variant match(device = {arch(amdgcn)})
 
 #pragma push_macro("__constant__")
@@ -127,6 +127,6 @@ __DEVICE__ float tgamma(float __x) { return ::tgammaf(__x); }
 #undef __DEVICE__
 
 #pragma omp end declare variant
-#endif // __AMDGCN__
+#endif // defined(__AMDGCN__) && !defined(__SPIRV__)
 
 #endif
