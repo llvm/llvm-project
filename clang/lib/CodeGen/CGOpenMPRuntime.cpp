@@ -6874,25 +6874,31 @@ static const OMPIfClause *getTeamsIfClause(const OMPExecutableDirective &D,
   return nullptr;
 }
 
+static void emitIfClausePreInit(CodeGenFunction &CGF,
+                                const OMPIfClause *IfClause) {
+  if (const auto *PreInit =
+          cast_or_null<DeclStmt>(IfClause->getPreInitStmt())) {
+    for (const auto *I : PreInit->decls()) {
+      const auto *VD = cast<VarDecl>(I);
+      if (CGF.findLocalDecl(VD) != CGF.localDeclMapEnd())
+        continue;
+      if (!VD->hasAttr<OMPCaptureNoInitAttr>()) {
+        CGF.EmitVarDecl(*VD);
+      } else {
+        CodeGenFunction::AutoVarEmission Emission = CGF.EmitAutoVarAlloca(*VD);
+        CGF.EmitAutoVarCleanups(Emission);
+      }
+    }
+  }
+}
+
 static llvm::Value *emitIfClauseCondition(CodeGenFunction &CGF,
                                           const OMPIfClause *IfClause,
                                           bool EmitPreInit) {
   const Expr *CondExpr = IfClause->getCondition();
   CodeGenFunction::LexicalScope Scope(CGF, CondExpr->getSourceRange());
-  if (EmitPreInit) {
-    if (const auto *PreInit =
-            cast_or_null<DeclStmt>(IfClause->getPreInitStmt())) {
-      for (const auto *I : PreInit->decls()) {
-        if (!I->hasAttr<OMPCaptureNoInitAttr>()) {
-          CGF.EmitVarDecl(cast<VarDecl>(*I));
-        } else {
-          CodeGenFunction::AutoVarEmission Emission =
-              CGF.EmitAutoVarAlloca(cast<VarDecl>(*I));
-          CGF.EmitAutoVarCleanups(Emission);
-        }
-      }
-    }
-  }
+  if (EmitPreInit)
+    emitIfClausePreInit(CGF, IfClause);
   return CGF.EvaluateExprAsBool(CondExpr);
 }
 
@@ -6934,7 +6940,6 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
       NumTeamsVal = CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
       break;
     }
-    case OMPD_target_teams_loop:
     case OMPD_target_teams:
     case OMPD_target_teams_distribute:
     case OMPD_target_teams_distribute_simd:
@@ -7013,17 +7018,8 @@ static void getNumThreads(CodeGenFunction &CGF, const CapturedStmt *CS,
           }
         } else {
           CodeGenFunction::LexicalScope Scope(CGF, CondExpr->getSourceRange());
-          if (const auto *PreInit =
-                  cast_or_null<DeclStmt>(IfClause->getPreInitStmt())) {
-            for (const auto *I : PreInit->decls()) {
-              if (!I->hasAttr<OMPCaptureNoInitAttr>()) {
-                CGF.EmitVarDecl(cast<VarDecl>(*I));
-              } else {
-                CodeGenFunction::AutoVarEmission Emission =
-                    CGF.EmitAutoVarAlloca(cast<VarDecl>(*I));
-                CGF.EmitAutoVarCleanups(Emission);
-              }
-            }
+          if (IfClause->getPreInitStmt()) {
+            emitIfClausePreInit(CGF, IfClause);
             *CondVal = CGF.EvaluateExprAsBool(CondExpr);
           }
         }

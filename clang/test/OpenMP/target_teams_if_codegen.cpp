@@ -32,6 +32,9 @@ void test_if_dynamic_num_teams(int cond) {
 // OMP52: [[THEN]]:
 // OMP52-NOT: select
 // OMP52: call i32 @__tgt_target_kernel(ptr @{{.*}}, i64 -1, i32 0, i32 0,
+// OMP52-LABEL: define internal void @__omp_offloading_{{.*}}test_if_unmodified{{.*}}(
+// OMP52: omp_if.else:
+// OMP52: call void @__kmpc_push_num_teams(ptr @{{.*}}, i32 %{{.*}}, i32 1, i32 0)
 // OMP51-LABEL: define dso_local void @{{.*}}test_if_unmodified{{.*}}(
 // OMP51: br i1 %{{.*}}, label %[[THEN51:.*]], label %{{.*}}
 // OMP51: [[THEN51]]:
