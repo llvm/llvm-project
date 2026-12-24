@@ -1966,9 +1966,7 @@ Register PPCRegisterInfo::materializeFrameBaseRegister(MachineBasicBlock *MBB,
   unsigned ADDriOpc = TM.isPPC64() ? PPC::ADDI8 : PPC::ADDI;
 
   MachineBasicBlock::iterator Ins = MBB->begin();
-  DebugLoc DL;                  // Defaults to "unknown"
-  if (Ins != MBB->end())
-    DL = Ins->getDebugLoc();
+  DebugLoc DL = MBB->findDebugLoc(Ins);
 
   const MachineFunction &MF = *MBB->getParent();
   const PPCSubtarget &Subtarget = MF.getSubtarget<PPCSubtarget>();

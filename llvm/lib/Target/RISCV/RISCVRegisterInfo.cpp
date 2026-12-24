@@ -919,9 +919,7 @@ Register RISCVRegisterInfo::materializeFrameBaseRegister(MachineBasicBlock *MBB,
                                                          int FrameIdx,
                                                          int64_t Offset) const {
   MachineBasicBlock::iterator MBBI = MBB->begin();
-  DebugLoc DL;
-  if (MBBI != MBB->end())
-    DL = MBBI->getDebugLoc();
+  DebugLoc DL = MBB->findDebugLoc(MBBI);
   MachineFunction *MF = MBB->getParent();
   MachineRegisterInfo &MFI = MF->getRegInfo();
   const TargetInstrInfo *TII = MF->getSubtarget().getInstrInfo();
