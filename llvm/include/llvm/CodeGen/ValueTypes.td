@@ -109,6 +109,7 @@ def v512i1  : VTVec<512,  i1>; //  512 x i1 vector value
 def v1024i1 : VTVec<1024, i1>; // 1024 x i1 vector value
 def v2048i1 : VTVec<2048, i1>; // 2048 x i1 vector value
 def v4096i1 : VTVec<4096, i1>; // 4096 x i1 vector value
+def v8192i1 : VTVec<8192, i1>; // 8192 x i1 vector value
 
 def v128i2  : VTVec<128,  i2>; //  128 x i2 vector value
 def v256i2  : VTVec<256,  i2>; //  256 x i2 vector value
@@ -133,6 +134,7 @@ def v512i8  : VTVec<512,  i8>; //  512 x i8 vector value
 def v1024i8 : VTVec<1024, i8>; // 1024 x i8 vector value
 def v2048i8 : VTVec<2048, i8>; // 2048 x i8 vector value
 def v4096i8 : VTVec<4096, i8>; // 4096 x i8 vector value
+def v8192i8 : VTVec<8192, i8>; // 8192 x i8 vector value
 
 def v1i16    : VTVec<1,    i16>; //    1 x i16 vector value
 def v2i16    : VTVec<2,    i16>; //    2 x i16 vector value
