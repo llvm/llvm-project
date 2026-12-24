@@ -276,3 +276,193 @@ define <2 x double> @fmul2_negated_vec(<2 x double> %a, <2 x double> %b, <2 x do
 }
 
 attributes #0 = { "less-precise-fpmad"="true" "no-infs-fp-math"="true" "no-nans-fp-math"="true" }
+
+define float @fadd_fadd_consts(float %x) {
+; CHECK-LABEL: fadd_fadd_consts:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    retq
+  %t = fadd reassoc float %x, 1.0
+  %y = fadd reassoc nsz float %t, 2.0
+  ret float %y
+}
+
+define float @fadd_fadd_consts_nsz_inner(float %x) {
+; CHECK-LABEL: fadd_fadd_consts_nsz_inner:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    addss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    retq
+  %t = fadd nsz float %x, 1.0
+  %y = fadd reassoc nsz float %t, 2.0
+  ret float %y
+}
+
+define float @fadd_fmul_x_c_x(float %x) {
+; CHECK-LABEL: fadd_fmul_x_c_x:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    retq
+  %m = fmul reassoc float %x, 0.0
+  %y = fadd reassoc nsz float %m, %x
+  ret float %y
+}
+
+define float @fadd_fmul_x_c_x_nsz_mul(float %x) {
+; CHECK-LABEL: fadd_fmul_x_c_x_nsz_mul:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xorps %xmm1, %xmm1
+; CHECK-NEXT:    mulss %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %m = fmul nsz float %x, 0.0
+  %y = fadd reassoc nsz float %m, %x
+  ret float %y
+}
+
+define float @fadd_fmul_x_c_fadd_x_x(float %x) {
+; CHECK-LABEL: fadd_fmul_x_c_fadd_x_x:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addss %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %m = fmul reassoc float %x, 0.0
+  %d = fadd reassoc float %x, %x
+  %y = fadd reassoc nsz float %m, %d
+  ret float %y
+}
+
+define float @fadd_fmul_x_c_fadd_x_x_nsz_add(float %x) {
+; CHECK-LABEL: fadd_fmul_x_c_fadd_x_x_nsz_add:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xorps %xmm1, %xmm1
+; CHECK-NEXT:    mulss %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm0, %xmm0
+; CHECK-NEXT:    addss %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %m = fmul reassoc float %x, 0.0
+  %d = fadd nsz float %x, %x
+  %y = fadd reassoc nsz float %m, %d
+  ret float %y
+}
+
+define float @fadd_x_fmul_x_c(float %x) {
+; CHECK-LABEL: fadd_x_fmul_x_c:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    retq
+  %m = fmul reassoc float %x, 0.0
+  %y = fadd reassoc nsz float %x, %m
+  ret float %y
+}
+
+define float @fadd_x_fmul_x_c_nsz_mul(float %x) {
+; CHECK-LABEL: fadd_x_fmul_x_c_nsz_mul:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xorps %xmm1, %xmm1
+; CHECK-NEXT:    mulss %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %m = fmul nsz float %x, 0.0
+  %y = fadd reassoc nsz float %x, %m
+  ret float %y
+}
+
+define float @fadd_fadd_x_x_fmul_x_c(float %x) {
+; CHECK-LABEL: fadd_fadd_x_x_fmul_x_c:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addss %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd reassoc float %x, %x
+  %m = fmul reassoc float %x, 0.0
+  %y = fadd reassoc nsz float %d, %m
+  ret float %y
+}
+
+define float @fadd_fadd_x_x_fmul_x_c_nsz_add(float %x) {
+; CHECK-LABEL: fadd_fadd_x_x_fmul_x_c_nsz_add:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movaps %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm0, %xmm1
+; CHECK-NEXT:    xorps %xmm2, %xmm2
+; CHECK-NEXT:    mulss %xmm2, %xmm0
+; CHECK-NEXT:    addss %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd nsz float %x, %x
+  %m = fmul reassoc float %x, 0.0
+  %y = fadd reassoc nsz float %d, %m
+  ret float %y
+}
+
+define float @fadd_double_add(float %x) {
+; CHECK-LABEL: fadd_double_add:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd reassoc float %x, %x
+  %y = fadd reassoc nsz float %d, %x
+  ret float %y
+}
+
+define float @fadd_double_add_nsz_inner(float %x) {
+; CHECK-LABEL: fadd_double_add_nsz_inner:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movaps %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd nsz float %x, %x
+  %y = fadd reassoc nsz float %d, %x
+  ret float %y
+}
+
+define float @fadd_add_double(float %x) {
+; CHECK-LABEL: fadd_add_double:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd reassoc float %x, %x
+  %y = fadd reassoc nsz float %x, %d
+  ret float %y
+}
+
+define float @fadd_add_double_nsz_inner(float %x) {
+; CHECK-LABEL: fadd_add_double_nsz_inner:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movaps %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm0, %xmm1
+; CHECK-NEXT:    addss %xmm1, %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd nsz float %x, %x
+  %y = fadd reassoc nsz float %x, %d
+  ret float %y
+}
+
+define float @fadd_double_add_double(float %x) {
+; CHECK-LABEL: fadd_double_add_double:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd reassoc float %x, %x
+  %y = fadd reassoc nsz float %d, %d
+  ret float %y
+}
+
+define float @fadd_double_add_double_nsz_inner(float %x) {
+; CHECK-LABEL: fadd_double_add_double_nsz_inner:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addss %xmm0, %xmm0
+; CHECK-NEXT:    addss %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %d = fadd nsz float %x, %x
+  %y = fadd reassoc nsz float %d, %d
+  ret float %y
+}
+
+define float @fadd_marked_mul_nsz_operand(float %x) {
+; CHECK-LABEL: fadd_marked_mul_nsz_operand:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    retq
+  %u = fmul nsz float %x, 3.0
+  %m = fmul reassoc float %u, 0.0
+  %y = fadd reassoc nsz float %m, %u
+  ret float %y
+}

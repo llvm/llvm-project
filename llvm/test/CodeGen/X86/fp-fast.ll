@@ -79,6 +79,9 @@ define float @test7(float %a) #0 {
 define float @test8(float %a) #0 {
 ; CHECK-LABEL: test8:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    vxorps %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vmulss %xmm1, %xmm0, %xmm1
+; CHECK-NEXT:    vaddss %xmm1, %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %t1 = fmul nsz float %a, 0.0
   %t2 = fadd nnan reassoc nsz float %a, %t1
@@ -88,6 +91,9 @@ define float @test8(float %a) #0 {
 define float @test9(float %a) #0 {
 ; CHECK-LABEL: test9:
 ; CHECK:       # %bb.0:
+; CHECK-NEXT:    vxorps %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vmulss %xmm1, %xmm0, %xmm1
+; CHECK-NEXT:    vaddss %xmm0, %xmm1, %xmm0
 ; CHECK-NEXT:    retq
   %t1 = fmul nsz float 0.0, %a
   %t2 = fadd nnan reassoc nsz float %t1, %a
