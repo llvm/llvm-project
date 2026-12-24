@@ -1,3 +1,4 @@
+; REQUIRES: gnu-asm-syntax
 ; RUN: llc < %s | FileCheck %s
 
 ; CHECK: .reloc {{.*}}, BFD_RELOC_NONE, foo
