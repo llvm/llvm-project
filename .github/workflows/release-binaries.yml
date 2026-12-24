@@ -181,7 +181,7 @@ jobs:
             if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
               build_runs_on="$INPUTS_RUNS_ON"
             else
-              build_runs_on="depot-macos-14"
+              build_runs_on="depot-macos-15"
             fi
             test_runs_on="$INPUTS_RUNS_ON"
             ;;
