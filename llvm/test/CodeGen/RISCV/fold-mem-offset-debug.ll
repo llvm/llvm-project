@@ -10,7 +10,7 @@ source_filename = "<stdin>"
 define i64 @test_sh3add(ptr %p, i32 %x, i32 %y) !dbg !5 {
 ; RV32I-LABEL: test_sh3add:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add:1 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add:1 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .file 1 "/" "<stdin>"
 ; RV32I-NEXT:    .loc 1 2 1 prologue_end # <stdin>:2:1
 ; RV32I-NEXT:    slli a1, a1, 3
@@ -21,11 +21,11 @@ define i64 @test_sh3add(ptr %p, i32 %x, i32 %y) !dbg !5 {
 ; RV32I-NEXT:    .loc 1 3 1 # <stdin>:3:1
 ; RV32I-NEXT:    add a1, a1, a0
 ; RV32I-NEXT:  .Ltmp1:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add:3 <- [DW_OP_plus_uconst 80, DW_OP_stack_value] undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add:3 <- [DW_OP_plus_uconst 400, DW_OP_plus_uconst 80, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 5 1 # <stdin>:5:1
 ; RV32I-NEXT:    add a0, a0, a2
 ; RV32I-NEXT:  .Ltmp2:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add:5 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add:5 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 6 1 # <stdin>:6:1
 ; RV32I-NEXT:    lw a2, 400(a0)
 ; RV32I-NEXT:  .Ltmp3:
@@ -58,17 +58,17 @@ define i64 @test_sh3add(ptr %p, i32 %x, i32 %y) !dbg !5 {
 ;
 ; RV32ZBA-LABEL: test_sh3add:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:1 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:1 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:2 <- undef
 ; RV32ZBA-NEXT:    .file 1 "/" "<stdin>"
 ; RV32ZBA-NEXT:    .loc 1 3 1 prologue_end # <stdin>:3:1
 ; RV32ZBA-NEXT:    sh3add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp0:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:3 <- [DW_OP_plus_uconst 80, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:3 <- [DW_OP_plus_uconst 400, DW_OP_plus_uconst 80, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 5 1 # <stdin>:5:1
 ; RV32ZBA-NEXT:    sh3add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp1:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:5 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add:5 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 6 1 # <stdin>:6:1
 ; RV32ZBA-NEXT:    lw a2, 400(a0)
 ; RV32ZBA-NEXT:  .Ltmp2:
@@ -119,7 +119,7 @@ entry:
 define signext i32 @test_sh2add(ptr %p, i32 %x, i32 %y) !dbg !26 {
 ; RV32I-LABEL: test_sh2add:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add:8 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add:8 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 10 1 prologue_end # <stdin>:10:1
 ; RV32I-NEXT:    slli a1, a1, 2
 ; RV32I-NEXT:    .loc 1 12 1 # <stdin>:12:1
@@ -129,11 +129,11 @@ define signext i32 @test_sh2add(ptr %p, i32 %x, i32 %y) !dbg !26 {
 ; RV32I-NEXT:    .loc 1 10 1 # <stdin>:10:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp13:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add:9 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add:9 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 13 1 # <stdin>:13:1
 ; RV32I-NEXT:    add a0, a2, a0
 ; RV32I-NEXT:  .Ltmp14:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add:12 <- [DW_OP_plus_uconst 40, DW_OP_stack_value] undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add:12 <- [DW_OP_plus_uconst 1200, DW_OP_plus_uconst 40, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 11 1 # <stdin>:11:1
 ; RV32I-NEXT:    lw a1, 1200(a1)
 ; RV32I-NEXT:  .Ltmp15:
@@ -152,15 +152,15 @@ define signext i32 @test_sh2add(ptr %p, i32 %x, i32 %y) !dbg !26 {
 ;
 ; RV32ZBA-LABEL: test_sh2add:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add:8 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add:8 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 10 1 prologue_end # <stdin>:10:1
 ; RV32ZBA-NEXT:    sh2add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp11:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add:9 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add:9 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 13 1 # <stdin>:13:1
 ; RV32ZBA-NEXT:    sh2add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp12:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add:12 <- [DW_OP_plus_uconst 40, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add:12 <- [DW_OP_plus_uconst 1200, DW_OP_plus_uconst 40, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 11 1 # <stdin>:11:1
 ; RV32ZBA-NEXT:    lw a1, 1200(a1)
 ; RV32ZBA-NEXT:  .Ltmp13:
@@ -198,7 +198,7 @@ entry:
 define signext i16 @test_sh1add(ptr %p, i32 %x, i32 %y) !dbg !43 {
 ; RV32I-LABEL: test_sh1add:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add:15 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add:15 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 18 1 prologue_end # <stdin>:18:1
 ; RV32I-NEXT:    slli a1, a1, 1
 ; RV32I-NEXT:    .loc 1 20 1 # <stdin>:20:1
@@ -208,11 +208,11 @@ define signext i16 @test_sh1add(ptr %p, i32 %x, i32 %y) !dbg !43 {
 ; RV32I-NEXT:    .loc 1 18 1 # <stdin>:18:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp20:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add:16 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add:16 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 21 1 # <stdin>:21:1
 ; RV32I-NEXT:    add a0, a2, a0
 ; RV32I-NEXT:  .Ltmp21:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add:19 <- [DW_OP_plus_uconst 20, DW_OP_stack_value] undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add:19 <- [DW_OP_plus_uconst 1600, DW_OP_plus_uconst 20, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 19 1 # <stdin>:19:1
 ; RV32I-NEXT:    lh a1, 1600(a1)
 ; RV32I-NEXT:  .Ltmp22:
@@ -234,15 +234,15 @@ define signext i16 @test_sh1add(ptr %p, i32 %x, i32 %y) !dbg !43 {
 ;
 ; RV32ZBA-LABEL: test_sh1add:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add:15 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add:15 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 18 1 prologue_end # <stdin>:18:1
 ; RV32ZBA-NEXT:    sh1add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp17:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add:16 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add:16 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 21 1 # <stdin>:21:1
 ; RV32ZBA-NEXT:    sh1add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp18:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add:19 <- [DW_OP_plus_uconst 20, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add:19 <- [DW_OP_plus_uconst 1600, DW_OP_plus_uconst 20, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 19 1 # <stdin>:19:1
 ; RV32ZBA-NEXT:    lh a1, 1600(a1)
 ; RV32ZBA-NEXT:  .Ltmp19:
@@ -283,16 +283,16 @@ entry:
 define zeroext i8 @test_add(ptr %p, i32 %x, i32 %y) !dbg !61 {
 ; RV32I-LABEL: test_add:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_add:22 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_add:22 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 26 1 prologue_end # <stdin>:26:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp27:
-; RV32I-NEXT:    #DEBUG_VALUE: test_add:23 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_add:23 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 28 1 # <stdin>:28:1
 ; RV32I-NEXT:    add a0, a2, a0
 ; RV32I-NEXT:  .Ltmp28:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_add:25 <- undef
-; RV32I-NEXT:    #DEBUG_VALUE: test_add:26 <- [DW_OP_plus_uconst 10, DW_OP_stack_value] undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_add:26 <- [DW_OP_plus_uconst 1800, DW_OP_plus_uconst 10, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 27 1 # <stdin>:27:1
 ; RV32I-NEXT:    lbu a1, 1800(a1)
 ; RV32I-NEXT:  .Ltmp29:
@@ -313,16 +313,16 @@ define zeroext i8 @test_add(ptr %p, i32 %x, i32 %y) !dbg !61 {
 ;
 ; RV32ZBA-LABEL: test_add:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:22 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:22 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 26 1 prologue_end # <stdin>:26:1
 ; RV32ZBA-NEXT:    add a1, a0, a1
 ; RV32ZBA-NEXT:  .Ltmp24:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:23 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:23 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 28 1 # <stdin>:28:1
 ; RV32ZBA-NEXT:    add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp25:
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:25 <- undef
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:26 <- [DW_OP_plus_uconst 10, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add:26 <- [DW_OP_plus_uconst 1800, DW_OP_plus_uconst 10, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 27 1 # <stdin>:27:1
 ; RV32ZBA-NEXT:    lbu a1, 1800(a1)
 ; RV32ZBA-NEXT:  .Ltmp26:
@@ -361,7 +361,7 @@ entry:
 define i64 @test_sh3add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !79 {
 ; RV32I-LABEL: test_sh3add_uw:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:29 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:29 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:30 <- undef
 ; RV32I-NEXT:    .loc 1 35 1 prologue_end # <stdin>:35:1
 ; RV32I-NEXT:    slli a1, a1, 3
@@ -370,11 +370,11 @@ define i64 @test_sh3add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !79 {
 ; RV32I-NEXT:    .loc 1 35 1 # <stdin>:35:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp34:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:31 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:31 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 38 1 # <stdin>:38:1
 ; RV32I-NEXT:    add a0, a0, a2
 ; RV32I-NEXT:  .Ltmp35:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:34 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh3add_uw:34 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 36 1 # <stdin>:36:1
 ; RV32I-NEXT:    lw a2, 400(a1)
 ; RV32I-NEXT:  .Ltmp36:
@@ -409,16 +409,16 @@ define i64 @test_sh3add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !79 {
 ;
 ; RV32ZBA-LABEL: test_sh3add_uw:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:29 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:29 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:30 <- undef
 ; RV32ZBA-NEXT:    .loc 1 35 1 prologue_end # <stdin>:35:1
 ; RV32ZBA-NEXT:    sh3add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp31:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:31 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:31 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 38 1 # <stdin>:38:1
 ; RV32ZBA-NEXT:    sh3add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp32:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:34 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh3add_uw:34 <- [DW_OP_plus_uconst 400, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 36 1 # <stdin>:36:1
 ; RV32ZBA-NEXT:    lw a2, 400(a1)
 ; RV32ZBA-NEXT:  .Ltmp33:
@@ -473,7 +473,7 @@ entry:
 define signext i32 @test_sh2add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !98 {
 ; RV32I-LABEL: test_sh2add_uw:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:37 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:37 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:38 <- undef
 ; RV32I-NEXT:    .loc 1 44 1 prologue_end # <stdin>:44:1
 ; RV32I-NEXT:    slli a1, a1, 2
@@ -482,11 +482,11 @@ define signext i32 @test_sh2add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg 
 ; RV32I-NEXT:    .loc 1 44 1 # <stdin>:44:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp45:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:39 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:39 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 47 1 # <stdin>:47:1
 ; RV32I-NEXT:    add a0, a0, a2
 ; RV32I-NEXT:  .Ltmp46:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:42 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh2add_uw:42 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 45 1 # <stdin>:45:1
 ; RV32I-NEXT:    lw a1, 1200(a1)
 ; RV32I-NEXT:  .Ltmp47:
@@ -506,16 +506,16 @@ define signext i32 @test_sh2add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg 
 ;
 ; RV32ZBA-LABEL: test_sh2add_uw:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:37 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:37 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:38 <- undef
 ; RV32ZBA-NEXT:    .loc 1 44 1 prologue_end # <stdin>:44:1
 ; RV32ZBA-NEXT:    sh2add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp42:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:39 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:39 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 47 1 # <stdin>:47:1
 ; RV32ZBA-NEXT:    sh2add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp43:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:42 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh2add_uw:42 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 45 1 # <stdin>:45:1
 ; RV32ZBA-NEXT:    lw a1, 1200(a1)
 ; RV32ZBA-NEXT:  .Ltmp44:
@@ -555,7 +555,7 @@ entry:
 define signext i16 @test_sh1add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !117 {
 ; RV32I-LABEL: test_sh1add_uw:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:45 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:45 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:46 <- undef
 ; RV32I-NEXT:    .loc 1 53 1 prologue_end # <stdin>:53:1
 ; RV32I-NEXT:    slli a1, a1, 1
@@ -567,11 +567,11 @@ define signext i16 @test_sh1add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg 
 ; RV32I-NEXT:    .loc 1 53 1 # <stdin>:53:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp52:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:47 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:47 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 57 1 # <stdin>:57:1
 ; RV32I-NEXT:    add a0, a2, a0
 ; RV32I-NEXT:  .Ltmp53:
-; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:51 <- [DW_OP_plus_uconst 20, DW_OP_stack_value] undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_sh1add_uw:51 <- [DW_OP_plus_uconst 1600, DW_OP_plus_uconst 20, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 54 1 # <stdin>:54:1
 ; RV32I-NEXT:    lh a1, 1600(a1)
 ; RV32I-NEXT:  .Ltmp54:
@@ -593,16 +593,16 @@ define signext i16 @test_sh1add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg 
 ;
 ; RV32ZBA-LABEL: test_sh1add_uw:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:45 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:45 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:46 <- undef
 ; RV32ZBA-NEXT:    .loc 1 53 1 prologue_end # <stdin>:53:1
 ; RV32ZBA-NEXT:    sh1add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp48:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:47 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:47 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 57 1 # <stdin>:57:1
 ; RV32ZBA-NEXT:    sh1add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp49:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:51 <- [DW_OP_plus_uconst 20, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_sh1add_uw:51 <- [DW_OP_plus_uconst 1600, DW_OP_plus_uconst 20, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 54 1 # <stdin>:54:1
 ; RV32ZBA-NEXT:    lh a1, 1600(a1)
 ; RV32ZBA-NEXT:  .Ltmp50:
@@ -648,16 +648,16 @@ entry:
 define zeroext i8 @test_add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !138 {
 ; RV32I-LABEL: test_add_uw:
 ; RV32I:       # %bb.0: # %entry
-; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:54 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:54 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:55 <- undef
 ; RV32I-NEXT:    .loc 1 63 1 prologue_end # <stdin>:63:1
 ; RV32I-NEXT:    add a1, a0, a1
 ; RV32I-NEXT:  .Ltmp59:
-; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:56 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:56 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 66 1 # <stdin>:66:1
 ; RV32I-NEXT:    add a0, a0, a2
 ; RV32I-NEXT:  .Ltmp60:
-; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:59 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_add_uw:59 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 64 1 # <stdin>:64:1
 ; RV32I-NEXT:    lbu a1, 1800(a1)
 ; RV32I-NEXT:  .Ltmp61:
@@ -679,16 +679,16 @@ define zeroext i8 @test_add_uw(ptr %p, i32 signext %x, i32 signext %y) !dbg !138
 ;
 ; RV32ZBA-LABEL: test_add_uw:
 ; RV32ZBA:       # %bb.0: # %entry
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:54 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:54 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:55 <- undef
 ; RV32ZBA-NEXT:    .loc 1 63 1 prologue_end # <stdin>:63:1
 ; RV32ZBA-NEXT:    add a1, a0, a1
 ; RV32ZBA-NEXT:  .Ltmp55:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:56 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:56 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 66 1 # <stdin>:66:1
 ; RV32ZBA-NEXT:    add a0, a0, a2
 ; RV32ZBA-NEXT:  .Ltmp56:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:59 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_add_uw:59 <- [DW_OP_plus_uconst 1800, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 64 1 # <stdin>:64:1
 ; RV32ZBA-NEXT:    lbu a1, 1800(a1)
 ; RV32ZBA-NEXT:  .Ltmp57:
@@ -731,50 +731,51 @@ define signext i32 @test_scaled_index_addi(ptr %p, i32 %x) !dbg !157 {
 ; RV32I-LABEL: test_scaled_index_addi:
 ; RV32I:       # %bb.0: # %entry
 ; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:62 <- undef
-; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:63 <- undef
+; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:63 <- [DW_OP_constu 1, DW_OP_minus, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 72 1 prologue_end # <stdin>:72:1
 ; RV32I-NEXT:    slli a2, a1, 2
 ; RV32I-NEXT:    .loc 1 75 1 # <stdin>:75:1
 ; RV32I-NEXT:    slli a1, a1, 1
+; RV32I-NEXT:  .Ltmp66:
 ; RV32I-NEXT:    .loc 1 70 1 # <stdin>:70:1
 ; RV32I-NEXT:    add a2, a0, a2
-; RV32I-NEXT:  .Ltmp66:
-; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:64 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] undef
+; RV32I-NEXT:  .Ltmp67:
+; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:64 <- [DW_OP_constu 4, DW_OP_minus, DW_OP_plus_uconst 1200, DW_OP_stack_value] $x12
 ; RV32I-NEXT:    .loc 1 74 1 # <stdin>:74:1
 ; RV32I-NEXT:    add a0, a0, a1
-; RV32I-NEXT:  .Ltmp67:
-; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:67 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] undef
+; RV32I-NEXT:  .Ltmp68:
+; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:67 <- [DW_OP_constu 2, DW_OP_minus, DW_OP_plus_uconst 1600, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 73 1 # <stdin>:73:1
 ; RV32I-NEXT:    lw a1, 1196(a2)
-; RV32I-NEXT:  .Ltmp68:
+; RV32I-NEXT:  .Ltmp69:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:65 <- $x11
 ; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:66 <- undef
 ; RV32I-NEXT:    .loc 1 76 1 # <stdin>:76:1
 ; RV32I-NEXT:    lh a0, 1598(a0)
-; RV32I-NEXT:  .Ltmp69:
+; RV32I-NEXT:  .Ltmp70:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:68 <- [DW_OP_LLVM_convert 32 5, DW_OP_LLVM_convert 16 5, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:69 <- $x10
 ; RV32I-NEXT:    .loc 1 78 1 # <stdin>:78:1
 ; RV32I-NEXT:    add a0, a1, a0
-; RV32I-NEXT:  .Ltmp70:
+; RV32I-NEXT:  .Ltmp71:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:70 <- $x10
 ; RV32I-NEXT:    .loc 1 79 1 # <stdin>:79:1
 ; RV32I-NEXT:    ret
-; RV32I-NEXT:  .Ltmp71:
+; RV32I-NEXT:  .Ltmp72:
 ;
 ; RV32ZBA-LABEL: test_scaled_index_addi:
 ; RV32ZBA:       # %bb.0: # %entry
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:62 <- undef
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:63 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:63 <- [DW_OP_constu 1, DW_OP_minus, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 70 1 prologue_end # <stdin>:70:1
 ; RV32ZBA-NEXT:    sh2add a2, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp62:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:64 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:64 <- [DW_OP_constu 4, DW_OP_minus, DW_OP_plus_uconst 1200, DW_OP_stack_value] $x12
 ; RV32ZBA-NEXT:    .loc 1 74 1 # <stdin>:74:1
 ; RV32ZBA-NEXT:    sh1add a0, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp63:
 ; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:66 <- undef
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:67 <- [DW_OP_plus_uconst 1600, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_scaled_index_addi:67 <- [DW_OP_constu 2, DW_OP_minus, DW_OP_plus_uconst 1600, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 73 1 # <stdin>:73:1
 ; RV32ZBA-NEXT:    lw a1, 1196(a2)
 ; RV32ZBA-NEXT:  .Ltmp64:
@@ -820,50 +821,50 @@ define signext i32 @test_medium_offset(ptr %p, i32 %x, i32 %y) !dbg !178 {
 ; RV32I-NEXT:    slli a1, a1, 2
 ; RV32I-NEXT:    .loc 1 80 1 # <stdin>:80:1
 ; RV32I-NEXT:    addi a0, a0, 2047
-; RV32I-NEXT:  .Ltmp72:
-; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:71 <- undef
+; RV32I-NEXT:  .Ltmp73:
+; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:71 <- [DW_OP_plus_uconst 753, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 83 1 # <stdin>:83:1
 ; RV32I-NEXT:    slli a2, a2, 2
-; RV32I-NEXT:  .Ltmp73:
+; RV32I-NEXT:  .Ltmp74:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:74 <- undef
 ; RV32I-NEXT:    .loc 1 81 1 # <stdin>:81:1
 ; RV32I-NEXT:    add a1, a0, a1
-; RV32I-NEXT:  .Ltmp74:
-; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:72 <- undef
+; RV32I-NEXT:  .Ltmp75:
+; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:72 <- [DW_OP_plus_uconst 753, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 84 1 # <stdin>:84:1
 ; RV32I-NEXT:    add a0, a2, a0
-; RV32I-NEXT:  .Ltmp75:
-; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:75 <- [DW_OP_plus_uconst 40, DW_OP_stack_value] undef
+; RV32I-NEXT:  .Ltmp76:
+; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:75 <- [DW_OP_plus_uconst 753, DW_OP_plus_uconst 40, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 82 1 # <stdin>:82:1
 ; RV32I-NEXT:    lw a1, 753(a1)
-; RV32I-NEXT:  .Ltmp76:
+; RV32I-NEXT:  .Ltmp77:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:73 <- $x11
 ; RV32I-NEXT:    .loc 1 85 1 # <stdin>:85:1
 ; RV32I-NEXT:    lw a0, 793(a0)
-; RV32I-NEXT:  .Ltmp77:
+; RV32I-NEXT:  .Ltmp78:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:76 <- $x10
 ; RV32I-NEXT:    .loc 1 86 1 # <stdin>:86:1
 ; RV32I-NEXT:    add a0, a0, a1
-; RV32I-NEXT:  .Ltmp78:
+; RV32I-NEXT:  .Ltmp79:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_medium_offset:77 <- $x10
 ; RV32I-NEXT:    .loc 1 87 1 # <stdin>:87:1
 ; RV32I-NEXT:    ret
-; RV32I-NEXT:  .Ltmp79:
+; RV32I-NEXT:  .Ltmp80:
 ;
 ; RV32ZBA-LABEL: test_medium_offset:
 ; RV32ZBA:       # %bb.0: # %entry
 ; RV32ZBA-NEXT:    .loc 1 80 1 prologue_end # <stdin>:80:1
 ; RV32ZBA-NEXT:    addi a0, a0, 2047
 ; RV32ZBA-NEXT:  .Ltmp68:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_medium_offset:71 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_medium_offset:71 <- [DW_OP_plus_uconst 753, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 81 1 # <stdin>:81:1
 ; RV32ZBA-NEXT:    sh2add a1, a1, a0
 ; RV32ZBA-NEXT:  .Ltmp69:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_medium_offset:72 <- undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_medium_offset:72 <- [DW_OP_plus_uconst 753, DW_OP_stack_value] $x11
 ; RV32ZBA-NEXT:    .loc 1 84 1 # <stdin>:84:1
 ; RV32ZBA-NEXT:    sh2add a0, a2, a0
 ; RV32ZBA-NEXT:  .Ltmp70:
-; RV32ZBA-NEXT:    #DEBUG_VALUE: test_medium_offset:75 <- [DW_OP_plus_uconst 40, DW_OP_stack_value] undef
+; RV32ZBA-NEXT:    #DEBUG_VALUE: test_medium_offset:75 <- [DW_OP_plus_uconst 753, DW_OP_plus_uconst 40, DW_OP_stack_value] $x10
 ; RV32ZBA-NEXT:    .loc 1 82 1 # <stdin>:82:1
 ; RV32ZBA-NEXT:    lw a1, 753(a1)
 ; RV32ZBA-NEXT:  .Ltmp71:
@@ -904,37 +905,37 @@ define signext i32 @test_large_offset(ptr %p, i32 %x, i32 %y) !dbg !195 {
 ; RV32I-NEXT:    .loc 1 88 1 prologue_end # <stdin>:88:1
 ; RV32I-NEXT:    lui a3, 2
 ; RV32I-NEXT:    add a0, a0, a3
-; RV32I-NEXT:  .Ltmp80:
-; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:78 <- undef
+; RV32I-NEXT:  .Ltmp81:
+; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:78 <- [DW_OP_constu 1392, DW_OP_minus, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 89 1 # <stdin>:89:1
 ; RV32I-NEXT:    slli a1, a1, 2
 ; RV32I-NEXT:    .loc 1 91 1 # <stdin>:91:1
 ; RV32I-NEXT:    slli a2, a2, 2
-; RV32I-NEXT:  .Ltmp81:
+; RV32I-NEXT:  .Ltmp82:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:81 <- undef
 ; RV32I-NEXT:    .loc 1 89 1 # <stdin>:89:1
 ; RV32I-NEXT:    add a1, a0, a1
-; RV32I-NEXT:  .Ltmp82:
-; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:79 <- undef
+; RV32I-NEXT:  .Ltmp83:
+; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:79 <- [DW_OP_constu 1392, DW_OP_minus, DW_OP_stack_value] $x11
 ; RV32I-NEXT:    .loc 1 92 1 # <stdin>:92:1
 ; RV32I-NEXT:    add a0, a2, a0
-; RV32I-NEXT:  .Ltmp83:
-; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:82 <- [DW_OP_plus_uconst 40, DW_OP_stack_value] undef
+; RV32I-NEXT:  .Ltmp84:
+; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:82 <- [DW_OP_constu 1392, DW_OP_minus, DW_OP_plus_uconst 40, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 90 1 # <stdin>:90:1
 ; RV32I-NEXT:    lw a1, -1392(a1)
-; RV32I-NEXT:  .Ltmp84:
+; RV32I-NEXT:  .Ltmp85:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:80 <- $x11
 ; RV32I-NEXT:    .loc 1 93 1 # <stdin>:93:1
 ; RV32I-NEXT:    lw a0, -1352(a0)
-; RV32I-NEXT:  .Ltmp85:
+; RV32I-NEXT:  .Ltmp86:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:83 <- $x10
 ; RV32I-NEXT:    .loc 1 94 1 # <stdin>:94:1
 ; RV32I-NEXT:    add a0, a0, a1
-; RV32I-NEXT:  .Ltmp86:
+; RV32I-NEXT:  .Ltmp87:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_large_offset:84 <- $x10
 ; RV32I-NEXT:    .loc 1 95 1 # <stdin>:95:1
 ; RV32I-NEXT:    ret
-; RV32I-NEXT:  .Ltmp87:
+; RV32I-NEXT:  .Ltmp88:
 ;
 ; RV32ZBA-LABEL: test_large_offset:
 ; RV32ZBA:       # %bb.0: # %entry
@@ -993,28 +994,28 @@ define signext i32 @test_cse(ptr %p, i32 %x) !dbg !212 {
 ; RV32I-NEXT:    slli a1, a1, 2
 ; RV32I-NEXT:    .loc 1 96 1 # <stdin>:96:1
 ; RV32I-NEXT:    add a0, a0, a1
-; RV32I-NEXT:  .Ltmp88:
+; RV32I-NEXT:  .Ltmp89:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_cse:86 <- [DW_OP_plus_uconst 1200, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 100 1 # <stdin>:100:1
 ; RV32I-NEXT:    addi a1, a0, 2047
-; RV32I-NEXT:  .Ltmp89:
+; RV32I-NEXT:  .Ltmp90:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_cse:89 <- [DW_OP_plus_uconst 2800, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 98 1 # <stdin>:98:1
 ; RV32I-NEXT:    lw a0, 1200(a0)
-; RV32I-NEXT:  .Ltmp90:
+; RV32I-NEXT:  .Ltmp91:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_cse:87 <- $x10
 ; RV32I-NEXT:    #DEBUG_VALUE: test_cse:88 <- undef
 ; RV32I-NEXT:    .loc 1 101 1 # <stdin>:101:1
 ; RV32I-NEXT:    lw a1, 753(a1)
-; RV32I-NEXT:  .Ltmp91:
+; RV32I-NEXT:  .Ltmp92:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_cse:90 <- $x11
 ; RV32I-NEXT:    .loc 1 102 1 # <stdin>:102:1
 ; RV32I-NEXT:    add a0, a1, a0
-; RV32I-NEXT:  .Ltmp92:
+; RV32I-NEXT:  .Ltmp93:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_cse:91 <- $x10
 ; RV32I-NEXT:    .loc 1 103 1 # <stdin>:103:1
 ; RV32I-NEXT:    ret
-; RV32I-NEXT:  .Ltmp93:
+; RV32I-NEXT:  .Ltmp94:
 ;
 ; RV32ZBA-LABEL: test_cse:
 ; RV32ZBA:       # %bb.0: # %entry
@@ -1066,34 +1067,34 @@ define zeroext i8 @test_optsize(ptr %p, i32 %x, i32 %y) #0 !dbg !229 {
 ; RV32I:       # %bb.0: # %entry
 ; RV32I-NEXT:    .loc 1 104 1 prologue_end # <stdin>:104:1
 ; RV32I-NEXT:    addi a0, a0, 1800
-; RV32I-NEXT:  .Ltmp94:
+; RV32I-NEXT:  .Ltmp95:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:92 <- $x10
 ; RV32I-NEXT:    .loc 1 105 1 # <stdin>:105:1
 ; RV32I-NEXT:    add a1, a0, a1
-; RV32I-NEXT:  .Ltmp95:
+; RV32I-NEXT:  .Ltmp96:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:93 <- $x11
 ; RV32I-NEXT:    .loc 1 107 1 # <stdin>:107:1
 ; RV32I-NEXT:    add a0, a2, a0
-; RV32I-NEXT:  .Ltmp96:
+; RV32I-NEXT:  .Ltmp97:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:95 <- undef
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:96 <- [DW_OP_plus_uconst 10, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 106 1 # <stdin>:106:1
 ; RV32I-NEXT:    lbu a1, 0(a1)
-; RV32I-NEXT:  .Ltmp97:
+; RV32I-NEXT:  .Ltmp98:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:94 <- $x11
 ; RV32I-NEXT:    .loc 1 109 1 # <stdin>:109:1
 ; RV32I-NEXT:    lbu a0, 10(a0)
-; RV32I-NEXT:  .Ltmp98:
+; RV32I-NEXT:  .Ltmp99:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:97 <- $x10
 ; RV32I-NEXT:    .loc 1 110 1 # <stdin>:110:1
 ; RV32I-NEXT:    add a0, a0, a1
-; RV32I-NEXT:  .Ltmp99:
+; RV32I-NEXT:  .Ltmp100:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_optsize:98 <- $x10
 ; RV32I-NEXT:    .loc 1 111 1 # <stdin>:111:1
 ; RV32I-NEXT:    zext.b a0, a0
-; RV32I-NEXT:  .Ltmp100:
-; RV32I-NEXT:    ret
 ; RV32I-NEXT:  .Ltmp101:
+; RV32I-NEXT:    ret
+; RV32I-NEXT:  .Ltmp102:
 ;
 ; RV32ZBA-LABEL: test_optsize:
 ; RV32ZBA:       # %bb.0: # %entry
@@ -1151,34 +1152,34 @@ define zeroext i8 @test_minsize(ptr %p, i32 %x, i32 %y) #1 !dbg !246 {
 ; RV32I:       # %bb.0: # %entry
 ; RV32I-NEXT:    .loc 1 112 1 prologue_end # <stdin>:112:1
 ; RV32I-NEXT:    addi a0, a0, 1800
-; RV32I-NEXT:  .Ltmp102:
+; RV32I-NEXT:  .Ltmp103:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:99 <- $x10
 ; RV32I-NEXT:    .loc 1 113 1 # <stdin>:113:1
 ; RV32I-NEXT:    add a1, a0, a1
-; RV32I-NEXT:  .Ltmp103:
+; RV32I-NEXT:  .Ltmp104:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:100 <- $x11
 ; RV32I-NEXT:    .loc 1 115 1 # <stdin>:115:1
 ; RV32I-NEXT:    add a0, a2, a0
-; RV32I-NEXT:  .Ltmp104:
+; RV32I-NEXT:  .Ltmp105:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:102 <- undef
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:103 <- [DW_OP_plus_uconst 10, DW_OP_stack_value] $x10
 ; RV32I-NEXT:    .loc 1 114 1 # <stdin>:114:1
 ; RV32I-NEXT:    lbu a1, 0(a1)
-; RV32I-NEXT:  .Ltmp105:
+; RV32I-NEXT:  .Ltmp106:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:101 <- $x11
 ; RV32I-NEXT:    .loc 1 117 1 # <stdin>:117:1
 ; RV32I-NEXT:    lbu a0, 10(a0)
-; RV32I-NEXT:  .Ltmp106:
+; RV32I-NEXT:  .Ltmp107:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:104 <- $x10
 ; RV32I-NEXT:    .loc 1 118 1 # <stdin>:118:1
 ; RV32I-NEXT:    add a0, a0, a1
-; RV32I-NEXT:  .Ltmp107:
+; RV32I-NEXT:  .Ltmp108:
 ; RV32I-NEXT:    #DEBUG_VALUE: test_minsize:105 <- $x10
 ; RV32I-NEXT:    .loc 1 119 1 # <stdin>:119:1
 ; RV32I-NEXT:    zext.b a0, a0
-; RV32I-NEXT:  .Ltmp108:
-; RV32I-NEXT:    ret
 ; RV32I-NEXT:  .Ltmp109:
+; RV32I-NEXT:    ret
+; RV32I-NEXT:  .Ltmp110:
 ;
 ; RV32ZBA-LABEL: test_minsize:
 ; RV32ZBA:       # %bb.0: # %entry
