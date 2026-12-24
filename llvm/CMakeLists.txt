@@ -1238,6 +1238,8 @@ set(LLVM_HAVE_TFLITE "" CACHE BOOL "Use tflite")
 set(LLVM_MLGO_MODELS "" CACHE STRING "List of MLGO models")
 set(LLVM_MLGO_MLIR_OPT "" CACHE STRING "Path or system binary name for mlir-opt")
 set(LLVM_MLGO_MLIR_TRANSLATE "" CACHE STRING "Path or system binary name for mlir-translate")
+option(LLVM_MLGO_REMOVE_EMITC_INCLUDES
+  "Remove EmitC includes from MLGO models (consumers must supply required headers)" OFF)
 if (LLVM_MLGO_MLIR_OPT STREQUAL "mlir-opt")
   set(LLVM_MLGO_MLIR_OPT "" CACHE STRING "Path or system binary name for mlir-opt" FORCE)
 endif()
