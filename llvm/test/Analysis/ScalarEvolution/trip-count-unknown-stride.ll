@@ -512,6 +512,41 @@ for.end:
   ret i32 0
 }
 
+; The loop is finite by assumption, but the IV comparison does not control the
+; only exit: with a non-positive %s, the loop leaves through the latch exit
+; after 100 iterations. The exit count for %loop is only valid under a
+; positive-stride predicate.
+define i32 @multi_exit_unknown_stride(i32 %s) mustprogress {
+; CHECK-LABEL: 'multi_exit_unknown_stride'
+; CHECK-NEXT:  Determining loop execution counts for: @multi_exit_unknown_stride
+; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
+; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    exit count for latch: i32 100
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 100
+; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is i32 100
+; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
+; CHECK-NEXT:    symbolic max exit count for latch: i32 100
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %latch ]
+  %j = phi i32 [ 0, %entry ], [ %j.next, %latch ]
+  %c = icmp slt i32 %iv, 1
+  br i1 %c, label %latch, label %exit
+
+latch:
+  %iv.next = add nsw i32 %iv, %s
+  %j.next = add nuw nsw i32 %j, 1
+  %ec = icmp eq i32 %j, 100
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  %r = phi i32 [ %j, %loop ], [ %j, %latch ]
+  ret i32 %r
+}
+
 declare void @llvm.assume(i1)
 
 !8 = distinct !{!8, !9}
