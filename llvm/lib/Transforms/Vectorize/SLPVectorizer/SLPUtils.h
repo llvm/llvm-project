@@ -21,6 +21,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/MemoryLocation.h"
@@ -30,6 +31,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -236,6 +238,9 @@ bool allSameOpcode(ArrayRef<Value *> VL);
 /// \returns Optional element Idx for Extract{Value,Element} instructions.
 std::optional<unsigned> getExtractIndex(const Instruction *E);
 
+/// Return the vector whose elements appear in order across all lanes.
+Value *getFullWidthExtractSource(ArrayRef<Value *> Lanes);
+
 /// Compute the inverse permutation \p Mask of \p Indices.
 void inversePermutation(ArrayRef<unsigned> Indices, SmallVectorImpl<int> &Mask);
 
@@ -436,6 +441,39 @@ Align computeBlendedLoadBaseAlignment(ArrayRef<Value *> VL,
 /// Returns the select instruction picking between the candidate base pointers
 /// of the blended loads \p VL.
 SelectInst *getBlendedLoadSelect(ArrayRef<Value *> VL);
+
+/// Track state for select operand alignment.
+struct SelectOperandAlignment {
+  /// Scalar conditions whose selects exchanged their true and false operands.
+  /// Key by value so this decision follows each condition through reordering.
+  SmallPtrSet<Value *, 4> InvertedConditions;
+
+  /// Map \p OpIdx between scalar select \p SI and the aligned operand columns.
+  /// If its arms were swapped, indices 1 (true) and 2 (false) map to each
+  /// other in either direction.
+  unsigned getSelectOperandIndex(const SelectInst &SI, unsigned OpIdx) const;
+
+  /// Return the per-lane mask of swapped arms in \p Conditions order.
+  Constant *getInversionMask(ArrayRef<Value *> Conditions) const;
+};
+
+/// Normalize the select arms to a common predicate before building their SLP
+/// subtrees. An OEQ/UNE bundle uses OEQ regardless of how many UNE lanes need
+/// their arms swapped. Return the alignment, or nullptr if the operands are
+/// already aligned or cannot be aligned.
+std::unique_ptr<SelectOperandAlignment>
+alignSelectOperands(ArrayRef<Value *> VL, ArrayRef<Value *> Conditions,
+                    MutableArrayRef<Value *> TrueVals,
+                    MutableArrayRef<Value *> FalseVals,
+                    const TargetTransformInfo &TTI,
+                    TargetTransformInfo::TargetCostKind CostKind);
+
+/// Return the condition before the XOR correction when it uses \p FlipMask.
+Value *lookThroughSelectInversion(Value *Cond, Constant *FlipMask);
+
+/// Return true if this call is only used in the arms of select instructions.
+/// Vector library calls may take a slow path on inputs discarded by a select.
+bool isCallUsedOnlyAsSelectArm(const CallInst &CI);
 
 /// Returns the common type for the indices of the single-index GEP lanes of
 /// a GEP node with the main op \p VL0, or nullptr if no such type exists.
