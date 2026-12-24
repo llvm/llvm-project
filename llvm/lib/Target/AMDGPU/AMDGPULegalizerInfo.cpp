@@ -3601,6 +3601,23 @@ static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
   const unsigned ValSize = ValTy.getSizeInBits();
   const LLT I32 = LLT::integer(32);
 
+  auto reportUnsupported = [&](StringRef Reason) {
+    const Function &F = B.getMF().getFunction();
+    F.getContext().diagnose(DiagnosticInfoUnsupported(
+        F,
+        "unsupported access of VGPR 'as memory' address space (13); " + Reason,
+        LdSt.getDebugLoc()));
+    if (!IsStore)
+      B.buildUndef(ValReg);
+    LdSt.eraseFromParent();
+    return true;
+  };
+
+  const auto &ST = B.getMF().getSubtarget<GCNSubtarget>();
+  if (!ST.hasMovrel() && !ST.hasVGPRIndexMode())
+    return reportUnsupported(
+        "indirect VGPR access is not implemented for this target");
+
   // The combiner turns a masked or sign-extended whole-dword load into an
   // extending load of its low bits. Load the dword back and extend it in
   // registers; a load that really is sub-dword gets the checks below.
@@ -3627,18 +3644,9 @@ static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
   // The index is the pointer >> 2, so an under-aligned access would silently
   // reach the containing dword.
   const unsigned MemSize = MMO.getMemoryType().getSizeInBits();
-  if (MemSize != ValSize || MemSize % 32 != 0 || LdSt.getAlign() < Align(4)) {
-    const Function &F = B.getMF().getFunction();
-    F.getContext().diagnose(DiagnosticInfoUnsupported(
-        F,
-        "unsupported access of VGPR 'as memory' address space (13); only "
-        "dword-aligned whole-dword loads and stores are implemented",
-        LdSt.getDebugLoc()));
-    if (!IsStore)
-      B.buildUndef(ValReg);
-    LdSt.eraseFromParent();
-    return true;
-  }
+  if (MemSize != ValSize || MemSize % 32 != 0 || LdSt.getAlign() < Align(4))
+    return reportUnsupported(
+        "only dword-aligned whole-dword loads and stores are implemented");
 
   // A width no VGPR tuple has is split, the widest part first, and each part is
   // legalized again. When there is no part, the access is first made one of
