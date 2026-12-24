@@ -251,9 +251,9 @@ define i64 @urem_shl_by_pow2_mul(i64 %n, i64 range(i64 0, 5) %e) {
 ; CHECK-LABEL: 'urem_shl_by_pow2_mul'
 ; CHECK-NEXT:  Classifying expressions for: @urem_shl_by_pow2_mul
 ; CHECK-NEXT:    %pow2 = shl nuw i64 1, %e
-; CHECK-NEXT:    --> %pow2 U: [0,256) S: [0,256)
+; CHECK-NEXT:    --> %pow2 U: [1,256) S: [1,256)
 ; CHECK-NEXT:    %step = shl nuw nsw i64 %pow2, 5
-; CHECK-NEXT:    --> (32 * %pow2)<nuw><nsw> U: [0,8161) S: [0,8161)
+; CHECK-NEXT:    --> (32 * %pow2)<nuw><nsw> U: [32,8161) S: [32,8161)
 ; CHECK-NEXT:    %x = shl i64 %n, 10
 ; CHECK-NEXT:    --> (1024 * %n) U: [0,-1023) S: [-9223372036854775808,9223372036854774785)
 ; CHECK-NEXT:    %r = urem i64 %x, %step
@@ -271,7 +271,7 @@ define i64 @urem_shl_by_pow2(i64 %n, i64 range(i64 0, 5) %e) {
 ; CHECK-LABEL: 'urem_shl_by_pow2'
 ; CHECK-NEXT:  Classifying expressions for: @urem_shl_by_pow2
 ; CHECK-NEXT:    %pow2 = shl nuw i64 1, %e
-; CHECK-NEXT:    --> %pow2 U: [0,256) S: [0,256)
+; CHECK-NEXT:    --> %pow2 U: [1,256) S: [1,256)
 ; CHECK-NEXT:    %x = shl i64 %n, 4
 ; CHECK-NEXT:    --> (16 * %n) U: [0,-15) S: [-9223372036854775808,9223372036854775793)
 ; CHECK-NEXT:    %r = urem i64 %x, %pow2
