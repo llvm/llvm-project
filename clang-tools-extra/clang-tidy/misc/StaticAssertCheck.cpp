@@ -24,6 +24,19 @@ namespace clang::tidy::misc {
 StaticAssertCheck::StaticAssertCheck(StringRef Name, ClangTidyContext *Context)
     : ClangTidyCheck(Name, Context) {}
 
+static bool containsMacroArgExpansion(const Stmt *S, const SourceManager &SM) {
+  if (SM.isMacroArgExpansion(S->getBeginLoc()) ||
+      SM.isMacroArgExpansion(S->getEndLoc()))
+    return true;
+
+  if (any_of(S->children(), [&](const Stmt *Child) {
+        return containsMacroArgExpansion(Child, SM);
+      }))
+    return true;
+
+  return false;
+}
+
 void StaticAssertCheck::registerMatchers(MatchFinder *Finder) {
   auto NegatedString = unaryOperator(
       hasOperatorName("!"), hasUnaryOperand(ignoringImpCasts(stringLiteral())));
@@ -95,6 +108,9 @@ void StaticAssertCheck::check(const MatchFinder::MatchResult &Result) {
   if (MacroName != "assert" || Condition->isValueDependent() ||
       Condition->isTypeDependent() || Condition->isInstantiationDependent() ||
       !Condition->isEvaluatable(*ASTCtx))
+    return;
+
+  if (!containsMacroArgExpansion(Condition, SM))
     return;
 
   // False literal is not the result of macro expansion.

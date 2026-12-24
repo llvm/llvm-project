@@ -186,5 +186,19 @@ int main() {
   // CHECK-FIXES-CXX17: static_assert(10 == 5 + 5);
 #undef assert
 
+// Similar to glibc's variadic C23 assert() macro.  The inner conditional
+// operator validates that the macro received a single expression and must not
+// be mistaken for the condition of the asserted expression.
+#define assert(...)                                                            \
+  ((__VA_ARGS__) ? void (1 ? 1 : bool(__VA_ARGS__)) : abort())
+
+  assert(x == 0);
+  // CHECK-FIXES: assert(x == 0);
+
+  assert(10 == 5 && "Report me once!");
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be
+  // CHECK-FIXES: static_assert(10 == 5 , "Report me once!");
+#undef assert
+
   return 0;
 }
