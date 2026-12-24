@@ -176,6 +176,7 @@ codegen::getTargetOptions(const cl::LibraryOptionsContext &LibraryOptions,
   Options.VecLib = Opts.vector_library;
   Options.EmitStackSizeSection = Opts.stack_size_section;
   Options.EnableStaticDataPartitioning = Opts.partition_static_data_sections;
+  Options.PicDataIsTextRelative = Opts.pic_data_is_text_relative;
   Options.EmitAddrsig = Opts.addrsig;
   Options.EmitCallGraphSection = Opts.call_graph_section;
   Options.EmitCallSiteInfo = Opts.emit_call_site_info;
