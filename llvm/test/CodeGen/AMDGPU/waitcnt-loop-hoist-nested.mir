@@ -600,6 +600,7 @@ body:             |
   ; GFX9-NEXT: {{  $}}
   ; GFX9-NEXT:   $vgpr1 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
   ; GFX9-NEXT:   $sgpr6 = S_MOV_B32 0
+  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   S_BRANCH %bb.2
   ; GFX9-NEXT: {{  $}}
   ; GFX9-NEXT: bb.2:
@@ -621,7 +622,6 @@ body:             |
   ; GFX9-NEXT:   successors: %bb.2(0x40000000), %bb.5(0x40000000)
   ; GFX9-NEXT:   liveins: $sgpr3, $sgpr4, $sgpr5, $sgpr6, $vgpr1, $vgpr5, $vgpr10_vgpr11, $vgpr12_vgpr13
   ; GFX9-NEXT: {{  $}}
-  ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0
   ; GFX9-NEXT:   $vgpr2 = V_ADD_U32_e32 $vgpr1, $vgpr5, implicit $exec
   ; GFX9-NEXT:   $vgpr0 = GLOBAL_LOAD_DWORD $vgpr10_vgpr11, 0, 0, implicit $exec
   ; GFX9-NEXT:   S_WAITCNT .Vmcnt_0

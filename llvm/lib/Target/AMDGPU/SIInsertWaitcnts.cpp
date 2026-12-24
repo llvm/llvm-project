@@ -4200,8 +4200,34 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
   }
 
   // A preheader inside another loop runs once per iteration of that loop.
-  // Only hoist for uses that every entry of the loop executes.
+  // Only hoist for uses that every iteration of the loop executes, that is,
+  // whose block dominates all latches and exiting blocks. Every path from the
+  // preheader to such a block passes the header, and the path from the last
+  // header visit stays in the loop.
   const bool InOuterLoop = MLI.getLoopFor(&Preheader) != nullptr;
+  DenseMap<const MachineBasicBlock *, bool> ExecutedCache;
+  auto ExecutedOnEveryIteration = [&](const MachineBasicBlock *MBB) {
+    if (MBB == ML->getHeader())
+      return true;
+    auto [It, Inserted] = ExecutedCache.try_emplace(MBB, true);
+    if (!Inserted)
+      return It->second;
+    SmallPtrSet<const MachineBasicBlock *, 16> Visited{MBB};
+    SmallVector<const MachineBasicBlock *, 16> Worklist{ML->getHeader()};
+    while (!Worklist.empty()) {
+      const MachineBasicBlock *B = Worklist.pop_back_val();
+      if (!Visited.insert(B).second)
+        continue;
+      if (ML->isLoopLatch(B) || ML->isLoopExiting(B)) {
+        It->second = false;
+        break;
+      }
+      for (const MachineBasicBlock *Succ : B->successors())
+        if (ML->contains(Succ))
+          Worklist.push_back(Succ);
+    }
+    return It->second;
+  };
   struct HoistedUse {
     VMEMID ID;
     const MachineInstr *MI;
@@ -4213,7 +4239,7 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
     const MachineInstr *MI = Key.first;
     auto T = static_cast<AMDGPU::InstCounterType>(Key.second);
     const LoopUseRecorder::UseState &S = LoopUses.getUse(MI);
-    bool Executed = !InOuterLoop || MI->getParent() == ML->getHeader();
+    bool Executed = !InOuterLoop || ExecutedOnEveryIteration(MI->getParent());
     for (auto [ID, Count] : D) {
       bool Stricter = Count < S.Wait.get(T);
       bool Stalls = S.Outstanding[T] > Count || Growing[T];
