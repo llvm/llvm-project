@@ -43,7 +43,8 @@ MIR_FUNC_RE = re.compile(
     r".*?"
     r"(?:^ *fixedStack: *(\[\])? *\n"
     r"(?P<fixedStack>.*?)\n?"
-    r"^ *stack:"
+    # -simplify-mir can omit the stack field after fixedStack.
+    r"(?=^\S)(?P<stack>stack:)?"
     r".*?)?"
     r"^ *body: *\|\n"
     r"(?P<body>.*?)\n"
@@ -132,6 +133,9 @@ def build_function_info_dictionary(
     for m in MIR_FUNC_RE.finditer(raw_tool_output):
         func = m.group("func")
         fixedStack = m.group("fixedStack")
+        # Preserve prefix selection for tests that don't check fixedStack.
+        if not m.group("stack") and not getattr(test.args, "print_fixed_stack", False):
+            fixedStack = None
         body = m.group("body")
         if verbose:
             print("Processing function: {}".format(func), file=sys.stderr)
@@ -313,7 +317,7 @@ def add_mir_check_lines(
 
     output_lines.append("{}-LABEL: name: {}".format(check, func_name))
 
-    if print_fixed_stack:
+    if print_fixed_stack and func_info.extrascrub is not None:
         output_lines.append("{}: fixedStack:".format(check))
         for stack_line in func_info.extrascrub.splitlines():
             filecheck_directive = check + "-NEXT"

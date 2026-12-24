@@ -140,7 +140,7 @@ def update_test(ti: common.TestInfo):
                     mir_func_dict[prefix] = {}
 
             mir.build_function_info_dictionary(
-                ti.path,
+                ti,
                 raw_tool_output,
                 triple,
                 prefixes,

@@ -111,7 +111,7 @@ def update_test_file(ti):
             return
 
         mir.build_function_info_dictionary(
-            test,
+            ti,
             raw_tool_output,
             triple_in_cmd or triple_in_ir,
             prefixes,

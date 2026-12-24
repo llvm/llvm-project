@@ -10,3 +10,14 @@
 ## CHECK lines, because of UTC_ARGS.
 # RUN: %update_mir_test_checks %t.mir
 # RUN: diff -u %S/Inputs/print-stack.mir.expected %t.mir
+
+## With -simplify-mir, only the first function has fixedStack and only the
+## second has stack. Check that the two functions stay separate.
+# RUN: echo 'stack: [{ id: 0, size: 4, alignment: 4 }]' > %t.stack
+# RUN: sed -e '/^# RUN:/s/llc /llc -simplify-mir /' \
+# RUN:     -e '/^name: *test_arg_nostack/r %t.stack' %t.mir > %t.simple.mir
+# RUN: %update_mir_test_checks %t.simple.mir
+# RUN: grep 'CHECK-LABEL: name:' %t.simple.mir | count 2
+# RUN: grep 'CHECK-NEXT: .*{ id:' %t.simple.mir | count 2
+# RUN: llc -mtriple=x86_64-linux-gnu -simplify-mir -run-pass=none -o - %t.simple.mir \
+# RUN:   | FileCheck %t.simple.mir
