@@ -528,3 +528,53 @@ exit1:
 exit2:
   ret i32 0
 }
+
+define i32 @switch_dead_edge_in_loop(ptr %p, i1 %c) {
+; CHECK-LABEL: define i32 @switch_dead_edge_in_loop(
+; CHECK-SAME: ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[V_PRE:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[R:%.*]], %[[LATCH:.*]] ], [ [[V_PRE]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[V]], 0
+; CHECK-NEXT:    br i1 [[CMP]], label %[[SWAP:.*]], label %[[LATCH]]
+; CHECK:       [[SWAP]]:
+; CHECK-NEXT:    store i32 0, ptr [[P]], align 4
+; CHECK-NEXT:    switch i32 0, label %[[SWAP_LATCH_CRIT_EDGE:.*]] [
+; CHECK-NEXT:      i32 0, label %[[LIVE:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[SWAP_LATCH_CRIT_EDGE]]:
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LIVE]]:
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[R]] = phi i32 [ 0, %[[SWAP_LATCH_CRIT_EDGE]] ], [ 0, %[[LIVE]] ], [ [[V]], %[[LOOP]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i32 [[R]]
+;
+entry:
+  br label %loop
+
+loop:
+  %v = load i32, ptr %p, align 4
+  %cmp = icmp sgt i32 %v, 0
+  br i1 %cmp, label %swap, label %latch
+
+swap:
+  store i32 0, ptr %p, align 4
+  switch i32 0, label %latch [
+  i32 0, label %live
+  ]
+
+live:
+  br label %latch
+
+latch:
+  br i1 %c, label %exit, label %loop
+
+exit:
+  %r = load i32, ptr %p, align 4
+  ret i32 %r
+}
