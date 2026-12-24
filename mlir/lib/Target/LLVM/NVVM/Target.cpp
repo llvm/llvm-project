@@ -29,6 +29,8 @@
 
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Config/Targets.h"
+#include "llvm/IR/Function.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/DebugLog.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FileUtilities.h"
@@ -700,6 +702,21 @@ NVPTXSerializer::moduleToObject(llvm::Module &llvmModule) {
 #undef DEBUG_TYPE
   if (targetOptions.getCompilationTarget() == gpu::CompilationTarget::Offload)
     return SerializeGPUModuleBase::moduleToObject(llvmModule);
+
+  // Reject intrinsics that belong to another target before they reach
+  // instruction selection, which reports them as fatal errors. This happens
+  // when a GPU module contains operations from a different target dialect,
+  // e.g. a `rocdl` op in a module that is compiled for NVPTX.
+  for (llvm::Function &fn : llvmModule) {
+    llvm::Intrinsic::ID id = fn.getIntrinsicID();
+    if (id == llvm::Intrinsic::not_intrinsic ||
+        !llvm::Intrinsic::isTargetIntrinsic(id) || fn.use_empty())
+      continue;
+    if (!fn.getName().starts_with("llvm.nvvm."))
+      return getOperation().emitError()
+             << "intrinsic '" << fn.getName()
+             << "' is not supported by the NVPTX target";
+  }
 
 #if !LLVM_HAS_NVPTX_TARGET
   return getOperation()->emitError(
