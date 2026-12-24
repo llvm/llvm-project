@@ -76,6 +76,106 @@ func.func @mulf_bf16_with_scale_sel(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>
 
 // -----
 
+func.func @mulf_mixed_f16_bf16(%lhs: vector<32xf16>, %rhs: vector<32xbf16>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected both input vectors to be F16}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+    : vector<32xf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_f16_vector_length(%lhs: vector<16xf16>, %rhs: vector<16xf16>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected 32-element F16 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+    : vector<16xf16>, vector<16xf16>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_f16_with_scale_sel(%lhs: vector<32xf16>, %rhs: vector<32xf16>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected scale groups for F16 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc scale_sel(0, 0)
+    : vector<32xf16>, vector<32xf16>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_mixed_f32_f8(%lhs: vector<16xf32>, %rhs: vector<64xf8E5M2>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected both input vectors to be F32}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+    : vector<16xf32>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_f32_vector_length(%lhs: vector<32xf32>, %rhs: vector<32xf32>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op expected 16-element F32 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc
+    : vector<32xf32>, vector<32xf32>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_f32_with_scale_sel(%lhs: vector<16xf32>, %rhs: vector<16xf32>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected scale groups for F32 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc scale_sel(0, 0)
+    : vector<16xf32>, vector<16xf32>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_bf16_with_rounding(%lhs: vector<32xbf16>, %rhs: vector<32xbf16>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected rounding for non-F32 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc rounding(8)
+    : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_f16_with_rounding(%lhs: vector<32xf16>, %rhs: vector<32xf16>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected rounding for non-F32 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc rounding(8)
+    : vector<32xf16>, vector<32xf16>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_fp8_with_rounding(%lhs: vector<64xf8E5M2>, %rhs: vector<64xf8E5M2>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op unexpected rounding for non-F32 input vectors}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc scale_sel(0, 0) rounding(8)
+    : vector<64xf8E5M2>, vector<64xf8E5M2>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
+func.func @mulf_f32_rounding_range(%lhs: vector<16xf32>, %rhs: vector<16xf32>,
+    %acc: !x86.amx.tile<16x16xf32>) {
+  // expected-error@+1 {{'x86.ace.tile_mulf' op attribute 'rounding' failed to satisfy constraint}}
+  %0 = x86.ace.tile_mulf %lhs, %rhs, %acc rounding(4)
+    : vector<16xf32>, vector<16xf32>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// -----
+
 func.func @mulf_fp8_vector_length(%lhs: vector<32xf8E4M3FN>, %rhs: vector<32xf8E4M3FN>,
     %acc: !x86.amx.tile<16x16xf32>) {
   // expected-error@+1 {{'x86.ace.tile_mulf' op expected 64-element FP8 input vectors}}
@@ -197,7 +297,7 @@ func.func @muli_vector_length(%lhs: vector<32xi8>, %rhs: vector<32xi8>,
 // -----
 
 func.func @ace_tile_mulf_2d(%lhs: vector<2x16xbf16>, %rhs: vector<2x16xbf16>, %acc: !x86.amx.tile<16x16xf32>) -> !x86.amx.tile<16x16xf32> {
-  // expected-error@+1 {{'x86.ace.tile_mulf' op operand #0 must be fixed-length vector of bfloat16 type or f8E5M2 type or f8E4M3FN type values of length 32/64 of ranks 1, but got 'vector<2x16xbf16>'}}
+  // expected-error@+1 {{'x86.ace.tile_mulf' op operand #0 must be fixed-length vector of 32-bit float or bfloat16 type or 16-bit float or f8E5M2 type or f8E4M3FN type values of length 16/32/64 of ranks 1, but got 'vector<2x16xbf16>'}}
   %0 = x86.ace.tile_mulf %lhs, %rhs, %acc : vector<2x16xbf16>, vector<2x16xbf16>, !x86.amx.tile<16x16xf32>
   return %0 : !x86.amx.tile<16x16xf32>
 }
