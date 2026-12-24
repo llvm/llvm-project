@@ -11,7 +11,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/TargetLowering.h"
+#include "SDNodeDbgValue.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/CodeGen/Analysis.h"
@@ -1447,6 +1449,16 @@ bool TargetLowering::SimplifyDemandedBits(
         cast<ConstantFPSDNode>(Op)->getValueAPF().bitcastToAPInt());
     return false;
   }
+
+  // Simplifying Op for only some of its bits may change the others, which its
+  // debug values still describe. Other users of Op demand all of it.
+  bool AllDemanded = (!AssumeSingleUse && !Op.getNode()->hasOneUse()) ||
+                     (DemandedBits.isAllOnes() && DemandedElts.isAllOnes());
+  llvm::scope_exit InvalidateDbgValues([&] {
+    if (TLO.New && !AllDemanded)
+      for (SDDbgValue *DV : TLO.DAG.GetDbgValues(Op.getNode()))
+        DV->setIsInvalidated();
+  });
 
   // Other users may use these bits.
   bool HasMultiUse = false;
@@ -3585,6 +3597,15 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   // If Op has other users, assume that all elements are needed.
   if (!AssumeSingleUse && !Op.getNode()->hasOneUse())
     DemandedElts.setAllBits();
+
+  // Simplifying Op for only some of its elements may change the others, which
+  // its debug values still describe.
+  bool AllDemanded = DemandedElts.isAllOnes();
+  llvm::scope_exit InvalidateDbgValues([&] {
+    if (TLO.New && !AllDemanded)
+      for (SDDbgValue *DV : TLO.DAG.GetDbgValues(Op.getNode()))
+        DV->setIsInvalidated();
+  });
 
   // Not demanding any elements from Op.
   if (DemandedElts == 0) {
