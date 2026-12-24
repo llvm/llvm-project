@@ -1144,6 +1144,9 @@ void ScheduleDAGDependencyBuilder::buildDeps() {
       }
 
       for (auto &[AS, Frontiers] : AnalyzableFrontiers) {
+        if (UnanalyzableFrontiers[AS].Frontier.SequencingStore == SU)
+          continue;
+
         if (std::optional<bool> MayStore = GetMayStoreInAS(AS)) {
           for (auto &[_, AF] : Frontiers)
             addChainDependencies(SU, AF, *MayStore);
