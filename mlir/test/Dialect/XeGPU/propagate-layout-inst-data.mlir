@@ -950,9 +950,9 @@ gpu.module @test {
 }
 
 // -----
-// On 16 lanes, a 1x32xi4 row gives each lane two consecutive elements.
-// Both loads use one instruction block for the whole row, with or without a
-// consumer. The mismatch with the consumer is left to conflict resolution.
+// With boundary_check = false, the narrow 1x32xi4 row uses a 1D read.
+// Both loads use full-row inst_data with two adjacent i4 elements per lane.
+// Conflict resolution handles the mismatch with extui's layout.
 gpu.module @test {
   // CHECK-LABEL: load_nd_i4_row_one_byte_per_lane
   // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
@@ -961,9 +961,9 @@ gpu.module @test {
   // CHECK-SAME: -> vector<1x32xi4>
   // CHECK: arith.extui {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}
   gpu.func @load_nd_i4_row_one_byte_per_lane(%src: memref<32x512xi4>, %dst: memref<32x512xi32>) kernel {
-    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4>
-    %v = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<1x32xi4> -> vector<1x32xi4>
-    %unused = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<1x32xi4> -> vector<1x32xi4>
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    %v = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x32xi4>
+    %unused = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x32xi4>
     %e = arith.extui %v : vector<1x32xi4> to vector<1x32xi32>
     %o = xegpu.create_nd_tdesc %dst : memref<32x512xi32> -> !xegpu.tensor_desc<1x32xi32>
     xegpu.store_nd %e, %o[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<1x32xi32>, !xegpu.tensor_desc<1x32xi32>

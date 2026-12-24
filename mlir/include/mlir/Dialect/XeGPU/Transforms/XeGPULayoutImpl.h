@@ -470,6 +470,10 @@ DistributeLayoutAttr setupPrefetchNdAnchorLayout(
 /// when valid, the consumer's `inst_data` / `sg_layout` are honored.
 /// Otherwise defaults derived from uArch block parameters are used.
 /// Use the block load's default when `consumerLayout` is absent.
+/// `boundaryCheck` reports whether the tensor descriptor checks bounds.
+/// Try 1D before the consumer if no plain 2D block fits or 2D is unavailable.
+/// This fallback is limited to Lane and InstData with `boundaryCheck` false.
+/// It requires unit leading dimensions and one byte per lane of sub-byte data.
 /// `numSg` is needed only for that default in Subgroup mode.
 /// `lowLevelAnchorLayout` carries only levels below `layoutKind` (e.g.
 /// inst_data for LayoutKind::Subgroup); an anchor that already has the
@@ -480,8 +484,8 @@ DistributeLayoutAttr setupPrefetchNdAnchorLayout(
 /// the consumer's.
 DistributeLayoutAttr
 setupLoadNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
-                        DistributeLayoutAttr consumerLayout, int numSg,
-                        const uArch::uArch *uArch,
+                        bool boundaryCheck, DistributeLayoutAttr consumerLayout,
+                        int numSg, const uArch::uArch *uArch,
                         DistributeLayoutAttr lowLevelAnchorLayout = nullptr);
 
 /// Sets up the anchor layouts for a dpas operands (A, B, and C/D).
