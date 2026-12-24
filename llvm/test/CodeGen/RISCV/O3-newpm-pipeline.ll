@@ -19,6 +19,7 @@
 ; CHECK-NEXT:   expand-ir-insts<O3>
 ; CHECK-NEXT:   atomic-expand
 ; CHECK-NEXT:   riscv-zacas-abi-fix
+; CHECK-NEXT:   riscv-expand-f16-fma
 ; CHECK-NEXT:   loop-data-prefetch
 ; CHECK-NEXT:   riscv-gather-scatter-lowering
 ; CHECK-NEXT:   interleaved-access

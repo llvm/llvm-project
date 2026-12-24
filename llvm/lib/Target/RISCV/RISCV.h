@@ -31,6 +31,17 @@ class RISCVRegisterBankInfo;
 class RISCVSubtarget;
 class RISCVTargetMachine;
 
+class RISCVExpandF16FMAPass
+    : public RequiredPassInfoMixin<RISCVExpandF16FMAPass> {
+  const RISCVTargetMachine *TM;
+
+public:
+  explicit RISCVExpandF16FMAPass(const RISCVTargetMachine *TM) : TM(TM) {}
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+};
+FunctionPass *createRISCVExpandF16FMALegacyPass();
+void initializeRISCVExpandF16FMALegacyPass(PassRegistry &);
+
 class RISCVCodeGenPreparePass
     : public OptionalPassInfoMixin<RISCVCodeGenPreparePass> {
 private:
