@@ -1062,9 +1062,11 @@ ABIArgInfo CodeGenModule::convertABIArgInfo(const llvm::abi::ArgInfo &AbiInfo,
       DirectAlign = Align->value();
     // TODO: Move Padding into the ABIArgInfo struct when we add support for
     //       targets that need a different setting than we have here.
-    return ABIArgInfo::getDirect(CoercedType, AbiInfo.getDirectOffset(),
-                                 /*Padding=*/nullptr,
-                                 AbiInfo.getCanBeFlattened(), DirectAlign);
+    ABIArgInfo Res = ABIArgInfo::getDirect(
+        CoercedType, AbiInfo.getDirectOffset(),
+        /*Padding=*/nullptr, AbiInfo.getCanBeFlattened(), DirectAlign);
+    Res.setInReg(AbiInfo.isInReg());
+    return Res;
   }
   case llvm::abi::ArgInfo::Extend: {
     llvm::Type *CoercedType = nullptr;
@@ -1085,14 +1087,18 @@ ABIArgInfo CodeGenModule::convertABIArgInfo(const llvm::abi::ArgInfo &AbiInfo,
     else
       Res = ABIArgInfo::getNoExtend(cast<llvm::IntegerType>(CoercedType));
     Res.setConservative(AbiInfo.isConservative());
+    Res.setInReg(AbiInfo.isInReg());
     return Res;
   }
   case llvm::abi::ArgInfo::Indirect: {
     CharUnits Alignment =
         CharUnits::fromQuantity(AbiInfo.getIndirectAlign().value());
-    return ABIArgInfo::getIndirect(Alignment, AbiInfo.getIndirectAddrSpace(),
-                                   AbiInfo.getIndirectByVal(),
-                                   AbiInfo.getIndirectRealign());
+    ABIArgInfo Res = ABIArgInfo::getIndirect(
+        Alignment, AbiInfo.getIndirectAddrSpace(), AbiInfo.getIndirectByVal(),
+        AbiInfo.getIndirectRealign());
+    Res.setInReg(AbiInfo.isInReg());
+    Res.setSRetAfterThis(AbiInfo.isSRetAfterThis());
+    return Res;
   }
   case llvm::abi::ArgInfo::IndirectAliased: {
     // Aliased indirect carries an address space but never byval.
@@ -1104,6 +1110,8 @@ ABIArgInfo CodeGenModule::convertABIArgInfo(const llvm::abi::ArgInfo &AbiInfo,
   }
   case llvm::abi::ArgInfo::Ignore:
     return ABIArgInfo::getIgnore();
+  case llvm::abi::ArgInfo::Expand:
+    return ABIArgInfo::getExpand();
   case llvm::abi::ArgInfo::CoerceAndExpand: {
     llvm::StructType *CoercedType = llvm::cast<llvm::StructType>(
         AbiReverseMapper->convertType(AbiInfo.getCoerceToType()));
