@@ -2638,17 +2638,25 @@ Type *VPWidenMemIntrinsicRecipe::getAccessType(ElementCount VF) const {
 
 InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
     Intrinsic::ID IID, Type *Ty, bool IsMasked, Align Alignment,
-    VPCostContext &Ctx) {
+    VPCostContext &Ctx, const Value *StrideVal) {
   return Ctx.TTI.getMemIntrinsicInstrCost(
-      MemIntrinsicCostAttributes(IID, Ty, /*Ptr=*/nullptr, IsMasked, Alignment),
+      MemIntrinsicCostAttributes(IID, Ty, /*Ptr=*/nullptr, IsMasked, Alignment,
+                                 /*I=*/nullptr, StrideVal),
       Ctx.CostKind);
 }
 
 InstructionCost
 VPWidenMemIntrinsicRecipe::computeCost(ElementCount VF,
                                        VPCostContext &Ctx) const {
-  return computeMemIntrinsicCost(getVectorIntrinsicID(), getAccessType(VF),
-                                 !match(getMask(), m_True()), Alignment, Ctx);
+  Intrinsic::ID IID = getVectorIntrinsicID();
+  // Pass the stride of strided store to check whether unordered access can be
+  // used.
+  const Value *StrideVal = nullptr;
+  if (IID == Intrinsic::experimental_vp_strided_store)
+    StrideVal = cast<VPIRValue>(getOperand(2))->getValue();
+  return computeMemIntrinsicCost(IID, getAccessType(VF),
+                                 !match(getMask(), m_True()), Alignment, Ctx,
+                                 StrideVal);
 }
 
 void VPHistogramRecipe::execute(VPTransformState &State) {
