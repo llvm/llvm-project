@@ -3,13 +3,16 @@
 ## the addresses of the calls themselves.
 
 # RUN: yaml2obj -DENDIAN=ELFDATA2LSB -DCLASS=ELFCLASS32 \
-# RUN:   -DCODE=03001104000000000404000c000000000800e00300000000 %s -o %t.el
+# RUN:   -DCODE=03001104040044240404000c0020447c0800e00300000000 %s -o %t.el
 # RUN: sancov -print-coverage-pcs %t.el | FileCheck %s --implicit-check-not=0x
 # RUN: yaml2obj -DENDIAN=ELFDATA2MSB -DCLASS=ELFCLASS64 \
-# RUN:   -DCODE=04110003000000000c0004040000000003e0000800000000 %s -o %t.be
+# RUN:   -DCODE=04110003244400040c0004047c44200003e0000800000000 %s -o %t.be
 # RUN: sancov -print-coverage-pcs %t.be | FileCheck %s --implicit-check-not=0x
 
-## 0x1000: bal 0x1010; 0x1004: nop; 0x1008: jal 0x1010; 0x100c: nop
+## 0x1000: bal 0x1010
+## 0x1004: addiu $4, $2, 4
+## 0x1008: jal 0x1010
+## 0x100c: ext $4, $2, 0, 5 (needs MIPS32r2)
 # CHECK:      0x1000
 # CHECK-NEXT: 0x1008
 
