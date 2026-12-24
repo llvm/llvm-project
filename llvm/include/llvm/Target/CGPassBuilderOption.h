@@ -79,6 +79,8 @@ struct CGPassBuilderOption {
   bool PrintAfterISel = false;
   bool PrintISelInput = false;
   bool PrintRegUsage = false;
+  bool PrintMIR2Vec = false;
+  bool PrintMIR2VecVocab = false;
   bool RequiresCodeGenSCCOrder = false;
 
   RunOutliner EnableMachineOutliner = RunOutliner::TargetDefault;
