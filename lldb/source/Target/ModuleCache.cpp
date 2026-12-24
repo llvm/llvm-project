@@ -32,7 +32,8 @@ const char *kLockDirName = ".lock";
 const char *kTempFileName = ".temp";
 const char *kTempSymFileName = ".symtemp";
 const char *kSymFileExtension = ".sym";
-const char *kFSIllegalChars = "\\/:*?\"<>|";
+// Include '~' to avoid Windows 8.3 short-name aliases such as CACHE~1.
+const char *kFSIllegalChars = "\\/:*?\"<>|~";
 
 std::string GetEscapedHostname(const char *hostname) {
   if (hostname == nullptr)
@@ -44,6 +45,11 @@ std::string GetEscapedHostname(const char *hostname) {
         strchr(kFSIllegalChars, result[i]) != nullptr)
       result[i] = '_';
   }
+  if (result.empty())
+    return "unknown";
+  // A leading '.' could alias ".", ".." or the cache's own dot-directories.
+  if (result.front() == '.')
+    result.front() = '_';
   return result;
 }
 
@@ -64,6 +70,19 @@ static FileSpec JoinPath(const FileSpec &path1, llvm::StringRef path2) {
   return result_spec;
 }
 
+// Returns true if both views of a remote module land where they should: the
+// module file directly in module_dir, and the sysroot link below host_dir.
+// JoinPath() parses its result with the style of the cache directory, so this
+// sees the paths exactly as the host will, whatever the remote's path style.
+static bool StaysInCache(const FileSpec &module_dir, const FileSpec &host_dir,
+                         const FileSpec &remote_spec) {
+  const FileSpec module_file = JoinPath(module_dir, remote_spec.GetFilename());
+  const std::string link =
+      JoinPath(host_dir, remote_spec.GetPath()).GetPath(/*denormalize=*/false);
+  return module_file.GetDirectory() == module_dir.GetPath(false) &&
+         llvm::StringRef(link).starts_with(host_dir.GetPath(false) + "/");
+}
+
 static Status MakeDirectory(const FileSpec &dir_path) {
   namespace fs = llvm::sys::fs;
 
@@ -76,7 +95,8 @@ FileSpec GetModuleDirectory(const FileSpec &root_dir_spec, const UUID &uuid) {
 }
 
 FileSpec GetSymbolFileSpec(const FileSpec &module_file_spec) {
-  return FileSpec(module_file_spec.GetPath() + kSymFileExtension);
+  return FileSpec(module_file_spec.GetPath() + kSymFileExtension,
+                  module_file_spec.GetPathStyle());
 }
 
 void DeleteExistingModule(const FileSpec &root_dir_spec,
@@ -279,6 +299,13 @@ Status ModuleCache::GetAndPut(const FileSpec &root_dir_spec,
                               bool *did_create_ptr) {
   const auto module_spec_dir =
       GetModuleDirectory(root_dir_spec, module_spec.GetUUID());
+  const auto escaped_hostname(GetEscapedHostname(hostname));
+  if (!StaysInCache(module_spec_dir, JoinPath(root_dir_spec, escaped_hostname),
+                    module_spec.GetFileSpec()))
+    return Status::FromErrorStringWithFormatv(
+        "remote module path '{0}' resolves outside of the module cache",
+        module_spec.GetFileSpec());
+
   auto error = MakeDirectory(module_spec_dir);
   if (error.Fail())
     return error;
@@ -289,7 +316,6 @@ Status ModuleCache::GetAndPut(const FileSpec &root_dir_spec,
         "Failed to lock module %s: %s",
         module_spec.GetUUID().GetAsString().c_str(), error.AsCString());
 
-  const auto escaped_hostname(GetEscapedHostname(hostname));
   // Check local cache for a module.
   error = Get(root_dir_spec, escaped_hostname.c_str(), module_spec,
               cached_module_sp, did_create_ptr);
