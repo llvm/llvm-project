@@ -2753,6 +2753,9 @@ public:
     return new VPWidenPHIRecipe(operands(), getDebugLoc(), Name);
   }
 
+  /// Returns the name of the generated phi.
+  StringRef getName() const { return Name; }
+
   ~VPWidenPHIRecipe() override = default;
 
   /// This recipe generates a PHI.
