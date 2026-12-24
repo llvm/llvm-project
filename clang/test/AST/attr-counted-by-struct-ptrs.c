@@ -92,13 +92,12 @@ struct on_pointer_anon_count_ty_pos {
 };
 
 //==============================================================================
-// __counted_by in declaration-specifier position applies to the top-level type
+// __counted_by before the type specifier applies to the top-level type
 //==============================================================================
 
 // CHECK-LABEL: RecordDecl {{.+}} struct on_pointer_decl_spec_pos definition
 // CHECK-NEXT: |-FieldDecl {{.+}} referenced count 'int'
 // CHECK-NEXT: |-FieldDecl {{.+}} buf 'struct size_known * __counted_by(count)':'struct size_known *'
-// CHECK-NEXT: |-FieldDecl {{.+}} buf2 'struct size_known * __counted_by(count)':'struct size_known *'
 // CHECK-NEXT: |-FieldDecl {{.+}} a 'struct size_known * __counted_by(count)':'struct size_known *'
 // CHECK-NEXT: |-FieldDecl {{.+}} b 'struct size_known * __counted_by(count)':'struct size_known *'
 // CHECK-NEXT: |-FieldDecl {{.+}} pp 'struct size_known ** __counted_by(count)':'struct size_known **'
@@ -106,10 +105,6 @@ struct on_pointer_anon_count_ty_pos {
 struct on_pointer_decl_spec_pos {
   int count;
   __counted_by(count) struct size_known *buf;
-  // FIXME: After the type specifier, this should apply to the adjacent type,
-  // which isn't a pointer, and be rejected.
-  // See https://github.com/llvm/llvm-project/issues/241454.
-  struct size_known __counted_by(count) *buf2;
   __counted_by(count) struct size_known *a, *b;
   __counted_by(count) struct size_known **pp;
   __counted_by(count) struct size_known *(par);

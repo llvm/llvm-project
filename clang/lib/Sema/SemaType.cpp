@@ -9372,16 +9372,9 @@ static unsigned getPointerNestLevel(const Declarator &D, unsigned chunkIndex) {
   return Level;
 }
 
-/// A counted_by-family attribute written in the decl-spec applies to the
-/// top-level type of each declarator. Move it to the top-level declarator
-/// chunk, skipping parentheses, so that `__counted_by(n) int *p` is handled
-/// like `int *__counted_by(n) p`. Return false if there is no such chunk, in
-/// which case the decl-spec type is the top-level type.
-///
-/// FIXME: One written after the type specifier, as in
-/// `int __counted_by(n) *p`, should apply to the adjacent type and be
-/// rejected. Moving it to the top-level type is an existing bug, kept for now.
-/// See https://github.com/llvm/llvm-project/issues/241454.
+/// Move a counted_by-family attribute to the top-level declarator chunk,
+/// skipping parentheses. Leave it on the decl-spec type when there is no
+/// such chunk or when it follows the type specifier before a pointer.
 static bool distributeBoundsAttrFromDeclSpec(TypeProcessingState &State,
                                              ParsedAttr &Attr) {
   Declarator &D = State.getDeclarator();
@@ -9389,6 +9382,20 @@ static bool distributeBoundsAttrFromDeclSpec(TypeProcessingState &State,
     DeclaratorChunk &Chunk = D.getTypeObject(i);
     if (Chunk.Kind == DeclaratorChunk::Paren)
       continue;
+
+    // Preserve declaration attributes on flexible array members.
+    if (Chunk.Kind == DeclaratorChunk::Pointer) {
+      // In `int __counted_by(n) *p`, the attribute applies to int. Include
+      // specifiers such as unsigned and long that can imply int on their own.
+      const DeclSpec &DS = D.getDeclSpec();
+      const SourceManager &SM = State.getSema().getSourceManager();
+      for (SourceLocation Loc :
+           {DS.getTypeSpecTypeLoc(), DS.getTypeSpecSignLoc(),
+            DS.getTypeSpecWidthLoc(), DS.getTypeSpecComplexLoc()})
+        if (Loc.isValid() && SM.isBeforeInTranslationUnit(Loc, Attr.getLoc()))
+          return false;
+    }
+
     // The DeclSpec attributes are shared by every declarator of the
     // declaration, as `a` and `b` in `__counted_by(n) int *a, *b;`. Save them
     // so ~TypeProcessingState puts this attribute back on the DeclSpec once
