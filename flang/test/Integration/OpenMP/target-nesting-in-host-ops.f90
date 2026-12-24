@@ -36,7 +36,7 @@ subroutine nested_target_in_wsloop(v)
 end subroutine
 
 ! CHECK-NOT: define void @nested_target_in_parallel_with_private
-! CHECK: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{.*}}_nested_target_in_parallel_with_private_{{.*}}(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}})
+! CHECK: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{.*}}_nested_target_in_parallel_with_private_{{.*}}(ptr %{{.*}}, ptr %{{.*}})
 subroutine nested_target_in_parallel_with_private(v)
   implicit none
   integer, intent(inout) :: v(10)
@@ -50,7 +50,7 @@ subroutine nested_target_in_parallel_with_private(v)
 end subroutine
 
 ! CHECK-NOT: define void @nested_target_in_task_with_private
-! CHECK: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{.*}}_nested_target_in_task_with_private_{{.*}}(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}})
+! CHECK: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{.*}}_nested_target_in_task_with_private_{{.*}}(ptr %{{.*}}, ptr %{{.*}})
 subroutine nested_target_in_task_with_private(v)
   implicit none
   integer, intent(inout) :: v(10)
