@@ -53,7 +53,8 @@ struct Float16 {
       : bits(static_cast<uint16_t>(0U)) {
     if constexpr (cpp::is_floating_point_v<T>) {
       bits = fputil::cast<Float16>(value).bits;
-    } else if constexpr (cpp::is_integral_v<T>) {
+    } else if constexpr (cpp::is_integral_v<T> && !cpp::is_same_v<T, bool>) {
+      // bool has no unsigned counterpart, so it takes the float path below.
       using UnsignedT = cpp::make_unsigned_t<T>;
       Sign sign = Sign::POS;
       auto unsigned_value = static_cast<UnsignedT>(value);
@@ -92,47 +93,49 @@ struct Float16 {
   LIBC_INLINE constexpr explicit operator T() const {
     FPBits<Float16> x_bits(*this);
     // Like a native float, any nonzero value (inf and NaN too) is true.
-    if constexpr (cpp::is_same_v<T, bool>)
+    if constexpr (cpp::is_same_v<T, bool>) {
       return !x_bits.is_zero();
-    constexpr T MIN_T = cpp::numeric_limits<T>::min();
-    constexpr T MAX_T = cpp::numeric_limits<T>::max();
-    // Raise FE_INVALID for inf and NaN.
-    if (x_bits.is_inf_or_nan()) {
-      raise_except_if_required(FE_INVALID);
-      return x_bits.is_neg() ? MIN_T : MAX_T;
-    }
-    int exponent = x_bits.get_explicit_exponent();
-    // An unsigned T cannot hold x <= -1; x in (-1, 0] truncates to 0.
-    if constexpr (!cpp::is_signed_v<T>) {
-      if (x_bits.is_neg()) {
-        // get_explicit_exponent() is also 0 for zero, so exclude -0.0.
-        if (exponent >= 0 && !x_bits.is_zero())
-          raise_except_if_required(FE_INVALID);
-        return 0;
+    } else {
+      constexpr T MIN_T = cpp::numeric_limits<T>::min();
+      constexpr T MAX_T = cpp::numeric_limits<T>::max();
+      // Raise FE_INVALID for inf and NaN.
+      if (x_bits.is_inf_or_nan()) {
+        raise_except_if_required(FE_INVALID);
+        return x_bits.is_neg() ? MIN_T : MAX_T;
       }
-    }
-    // |x| >= 2^digits(T) does not fit, except for x in (-2^digits(T) - 1,
-    // -2^digits(T)] for a signed T, which truncates to the minimum of T.
-    constexpr int EXPONENT_LIMIT = cpp::numeric_limits<T>::digits;
-    constexpr int FRACTION_LEN = FPBits<Float16>::FRACTION_LEN;
-    bool out_of_range = exponent > EXPONENT_LIMIT;
-    if (exponent == EXPONENT_LIMIT) {
-      if (x_bits.is_pos()) {
-        out_of_range = true;
-      } else if constexpr (EXPONENT_LIMIT < FRACTION_LEN) {
-        // Only fraction bits below 2^0 may be set.
-        out_of_range =
-            (x_bits.get_mantissa() >> (FRACTION_LEN - EXPONENT_LIMIT)) != 0;
-      } else {
-        out_of_range = x_bits.get_mantissa() != 0;
+      int exponent = x_bits.get_explicit_exponent();
+      // An unsigned T cannot hold x <= -1; x in (-1, 0] truncates to 0.
+      if constexpr (!cpp::is_signed_v<T>) {
+        if (x_bits.is_neg()) {
+          // get_explicit_exponent() is also 0 for zero, so exclude -0.0.
+          if (exponent >= 0 && !x_bits.is_zero())
+            raise_except_if_required(FE_INVALID);
+          return 0;
+        }
       }
+      // |x| >= 2^digits(T) does not fit, except for x in (-2^digits(T) - 1,
+      // -2^digits(T)] for a signed T, which truncates to the minimum of T.
+      constexpr int EXPONENT_LIMIT = cpp::numeric_limits<T>::digits;
+      constexpr int FRACTION_LEN = FPBits<Float16>::FRACTION_LEN;
+      bool out_of_range = exponent > EXPONENT_LIMIT;
+      if (exponent == EXPONENT_LIMIT) {
+        if (x_bits.is_pos()) {
+          out_of_range = true;
+        } else if constexpr (EXPONENT_LIMIT < FRACTION_LEN) {
+          // Only fraction bits below 2^0 may be set.
+          out_of_range =
+              (x_bits.get_mantissa() >> (FRACTION_LEN - EXPONENT_LIMIT)) != 0;
+        } else {
+          out_of_range = x_bits.get_mantissa() != 0;
+        }
+      }
+      if (out_of_range) {
+        raise_except_if_required(FE_INVALID);
+        return x_bits.is_neg() ? MIN_T : MAX_T;
+      }
+      // x is in range and exact in float, so this cast is well defined.
+      return static_cast<T>(static_cast<float>(*this));
     }
-    if (out_of_range) {
-      raise_except_if_required(FE_INVALID);
-      return x_bits.is_neg() ? MIN_T : MAX_T;
-    }
-    // x is in range and exact in float, so this cast is well defined.
-    return static_cast<T>(static_cast<float>(*this));
   }
 
   LIBC_INLINE constexpr bool operator==(Float16 other) const {

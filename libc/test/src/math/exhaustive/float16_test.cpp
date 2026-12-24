@@ -38,7 +38,9 @@ struct Float16ConversionChecker : public virtual LIBC_NAMESPACE::testing::Test {
       FloatType x = x_bits.get_val();
 
       const Float16 libc_result = cast<Float16>(x);
-      const Float16 mpfr_result = mpfr::MPFRNumber(x).as<Float16>();
+      const Float16 mpfr_result =
+          mpfr::MPFRNumber(x, mpfr::ExtraPrecision<FloatType>::VALUE, rounding)
+              .as<Float16>();
 
       const bool correct =
           LIBC_NAMESPACE::testing::getMatcher<

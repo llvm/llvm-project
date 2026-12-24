@@ -337,4 +337,10 @@ TEST_F(LlvmLibcFloat16ConversionTest, IntegerConversion) {
   ASSERT_TRUE(static_cast<bool>(neg_inf));
   ASSERT_TRUE(static_cast<bool>(Float16Bits::quiet_nan().get_val()));
   EXPECT_EQ(test_except(FE_INVALID), 0);
+
+  // Constructing from bool gives 1.0 or 0.0, exactly and without exceptions.
+  clear_except(FE_ALL_EXCEPT);
+  EXPECT_FP_EQ(Float16(1.0f), Float16(true));
+  EXPECT_FP_EQ(zero, Float16(false));
+  EXPECT_EQ(test_except(FE_ALL_EXCEPT), 0);
 }
