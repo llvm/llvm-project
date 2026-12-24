@@ -648,11 +648,14 @@ ret:
 define void @recursive_phi(float %factor, i1 %condition, i1 %again) {
 ; CHECK-LABEL: define void @recursive_phi(
 ; CHECK-SAME: float [[FACTOR:%.*]], i1 [[CONDITION:%.*]], i1 [[AGAIN:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    br label %[[BACK:.*]]
+; CHECK-NEXT:    [[VALUE:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[MUL:%.*]], %[[BACK:.*]] ]
+; CHECK-NEXT:    br label %[[BACK]]
 ; CHECK:       [[BACK]]:
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[CONDITION]], float +qnan, float [[VALUE]]
+; CHECK-NEXT:    [[MUL]] = fmul nnan nsz float [[SELECT]], [[FACTOR]]
 ; CHECK-NEXT:    br i1 [[AGAIN]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
