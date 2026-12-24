@@ -361,7 +361,8 @@ bool Preprocessor::HandleEndOfFile(Token &Result, bool isEndOfMacro) {
       // Okay, this has a controlling macro, remember in HeaderFileInfo.
       if (OptionalFileEntryRef FE = CurLexer->getFileEntry()) {
         HeaderInfo.SetFileControllingMacro(*FE, ControllingMacro);
-        if (MacroInfo *MI = getMacroInfo(ControllingMacro))
+        if (MacroInfo *MI = getMacroInfo(ControllingMacro);
+            MI && !MI->isFunctionLike())
           MI->setUsedForHeaderGuard(true);
         if (const IdentifierInfo *DefinedMacro =
                 CurLexer->MIOpt.GetDefinedMacro()) {
