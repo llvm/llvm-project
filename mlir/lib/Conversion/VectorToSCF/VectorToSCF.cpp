@@ -52,15 +52,6 @@ static bool isTensorOp(VectorTransferOpInterface xferOp) {
   return false;
 }
 
-/// Fail to match if the transfer op is masked by a vector.mask.
-template <typename OpTy>
-static LogicalResult checkNotMasked(OpTy xferOp, PatternRewriter &rewriter) {
-  if (xferOp.isMasked())
-    return rewriter.notifyMatchFailure(
-        xferOp, "masked by vector.mask, lower the mask first");
-  return success();
-}
-
 /// Fail to match if the transfer op is masked by a vector.mask with a
 /// passthru: the lowering fills the masked-off lanes with the padding.
 template <typename OpTy>
@@ -1158,8 +1149,6 @@ struct ScalableTransposeTransferWriteConversion
                                 PatternRewriter &rewriter) const override {
     if (failed(checkLowerTensors(writeOp, rewriter)))
       return failure();
-    if (failed(checkNotMasked(writeOp, rewriter)))
-      return failure();
 
     VectorType vectorType = writeOp.getVectorType();
 
@@ -1192,11 +1181,13 @@ struct ScalableTransposeTransferWriteConversion
       return rewriter.notifyMatchFailure(writeOp, "source not transpose");
     }
 
+    Operation *rootOp = vector::getMaskingOpOrSelf(writeOp);
+    rewriter.setInsertionPoint(rootOp);
     auto loc = writeOp.getLoc();
     auto createVscaleMultiple =
         vector::makeVscaleConstantBuilder(rewriter, loc);
 
-    auto maskDims = getMaskDimSizes(writeOp.getMask(), createVscaleMultiple);
+    auto maskDims = getMaskDimSizes(getXferMask(writeOp), createVscaleMultiple);
     if (failed(maskDims)) {
       return rewriter.notifyMatchFailure(writeOp,
                                          "failed to resolve mask dims");
@@ -1258,19 +1249,20 @@ struct ScalableTransposeTransferWriteConversion
           auto newWriteOp = vector::TransferWriteOp::create(
               b, loc, sliceVec, dest, xferIndices,
               ArrayRef<bool>(writeOp.getInBoundsValues()).drop_front());
-          if (sliceMask)
-            newWriteOp.getMaskMutable().assign(sliceMask);
+          Operation *maskedWriteOp =
+              applyXferMask(b, writeOp, newWriteOp, sliceMask);
 
           // Yield from the loop.
           scf::YieldOp::create(b, loc,
-                               loopIterArgs.empty() ? ValueRange{}
-                                                    : newWriteOp.getResult());
+                               loopIterArgs.empty()
+                                   ? ValueRange{}
+                                   : maskedWriteOp->getResult(0));
         });
 
     if (isTensorOp(writeOp))
-      rewriter.replaceOp(writeOp, result);
+      rewriter.replaceOp(rootOp, result);
     else
-      rewriter.eraseOp(writeOp);
+      rewriter.eraseOp(rootOp);
 
     return success();
   }
@@ -1279,36 +1271,31 @@ struct ScalableTransposeTransferWriteConversion
 } // namespace lowering_n_d
 
 namespace lowering_n_d_unrolled {
-
 /// If the original transfer op has a mask, compute the mask of the new transfer
-/// op (for the current iteration `i`) and assign it.
+/// op for the current iteration `i`. Return a null value if the new transfer
+/// op needs no mask.
 template <typename OpTy>
-static void maybeAssignMask(OpBuilder &b, OpTy xferOp, OpTy newXferOp,
-                            int64_t i) {
-  if (!xferOp.getMask())
-    return;
+static Value getUnrolledMask(OpBuilder &b, OpTy xferOp, int64_t i) {
+  Value mask = getXferMask(xferOp);
+  if (!mask)
+    return Value();
 
   if (xferOp.isBroadcastDim(0)) {
     // To-be-unpacked dimension is a broadcast, which does not have a
-    // corresponding mask dimension. Mask attribute remains unchanged.
-    newXferOp.getMaskMutable().assign(xferOp.getMask());
-    return;
+    // corresponding mask dimension. Mask remains unchanged.
+    return mask;
   }
 
-  if (xferOp.getMaskType().getRank() > 1) {
+  if (getXferMaskType(xferOp).getRank() > 1) {
     // Unpack one dimension of the mask.
-    OpBuilder::InsertionGuard guard(b);
-    b.setInsertionPoint(newXferOp); // Insert load before newXfer.
-
     llvm::SmallVector<int64_t, 1> indices({i});
-    Location loc = xferOp.getLoc();
-    auto newMask = vector::ExtractOp::create(b, loc, xferOp.getMask(), indices);
-    newXferOp.getMaskMutable().assign(newMask);
+    return vector::ExtractOp::create(b, xferOp.getLoc(), mask, indices);
   }
 
   // If we end up here: The mask of the old transfer op is 1D and the unpacked
   // dim is not a broadcast, so no mask is needed on the new transfer op.
   // `generateInBoundsCheck` will have evaluated the mask already.
+  return Value();
 }
 
 /// Progressive lowering of vector TransferReadOp with unrolling: Unpack one
@@ -1360,15 +1347,16 @@ struct UnrollTransferReadConversion
                                        xferOp.getPadding());
   }
 
-  /// If the result of the TransferReadOp has exactly one user, which is a
-  /// vector::InsertOp, return that operation.
+  /// If the result of the TransferReadOp (or of its vector.mask) has exactly
+  /// one user, which is a vector::InsertOp, return that operation.
   vector::InsertOp getInsertOp(TransferReadOp xferOp) const {
-    if (xferOp->hasOneUse()) {
-      Operation *xferOpUser = *xferOp->getUsers().begin();
+    Operation *rootOp = vector::getMaskingOpOrSelf(xferOp);
+    if (rootOp->hasOneUse()) {
+      Operation *xferOpUser = *rootOp->getUsers().begin();
       // The unrolled reads are inserted into the destination of this InsertOp,
       // so the result must be the inserted value, not the destination.
       auto insertOp = dyn_cast<vector::InsertOp>(xferOpUser);
-      if (insertOp && insertOp.getValueToStore() == xferOp.getResult())
+      if (insertOp && insertOp.getValueToStore() == rootOp->getResult(0))
         return insertOp;
     }
 
@@ -1394,7 +1382,7 @@ struct UnrollTransferReadConversion
           xferOp, "vector rank is less or equal to target rank");
     if (failed(checkLowerTensors(xferOp, rewriter)))
       return failure();
-    if (failed(checkNotMasked(xferOp, rewriter)))
+    if (failed(checkNoPassthru(xferOp, rewriter)))
       return failure();
     if (xferOp.getVectorType().getElementType() !=
         xferOp.getShapedType().getElementType())
@@ -1406,6 +1394,8 @@ struct UnrollTransferReadConversion
           xferOp, "scalable dimensions cannot be unrolled at compile time");
     }
 
+    Operation *rootOp = vector::getMaskingOpOrSelf(xferOp);
+    rewriter.setInsertionPoint(rootOp);
     auto insertOp = getInsertOp(xferOp);
     auto vec = buildResultVector(rewriter, xferOp);
     auto vecType = dyn_cast<VectorType>(vec.getType());
@@ -1436,13 +1426,14 @@ struct UnrollTransferReadConversion
 
             auto inBoundsAttr = dropFirstElem(b, xferOp.getInBoundsAttr());
 
+            Value mask = getUnrolledMask(b, xferOp, i);
             auto newXferOp = vector::TransferReadOp::create(
                 b, loc, newXferVecType, xferOp.getBase(), xferIndices,
                 AffineMapAttr::get(unpackedPermutationMap(b, xferOp)),
                 xferOp.getPadding(), Value(), inBoundsAttr);
-            maybeAssignMask(b, xferOp, newXferOp, i);
 
-            Value valToInser = newXferOp.getResult();
+            Value valToInser =
+                applyXferMask(b, xferOp, newXferOp, mask)->getResult(0);
             if (newXferVecType.getRank() == 0) {
               // vector.insert does not accept rank-0 as the non-indexed
               // argument. Extract the scalar before inserting.
@@ -1462,9 +1453,9 @@ struct UnrollTransferReadConversion
     if (insertOp) {
       // Rewrite single user of the old TransferReadOp, which was an InsertOp.
       rewriter.replaceOp(insertOp, vec);
-      rewriter.eraseOp(xferOp);
+      rewriter.eraseOp(rootOp);
     } else {
-      rewriter.replaceOp(xferOp, vec);
+      rewriter.replaceOp(rootOp, vec);
     }
 
     return success();
@@ -1542,8 +1533,6 @@ struct UnrollTransferWriteConversion
 
     if (failed(checkLowerTensors(xferOp, rewriter)))
       return failure();
-    if (failed(checkNotMasked(xferOp, rewriter)))
-      return failure();
     // Transfer ops that modify the element type are not supported atm.
     if (inputVectorTy.getElementType() !=
         xferOp.getShapedType().getElementType())
@@ -1555,6 +1544,8 @@ struct UnrollTransferWriteConversion
       return failure();
     }
 
+    Operation *rootOp = vector::getMaskingOpOrSelf(xferOp);
+    rewriter.setInsertionPoint(rootOp);
     int64_t dimSize = inputVectorTy.getShape()[0];
     Value source = xferOp.getBase(); // memref or tensor to be written to.
     auto sourceType = isTensorOp(xferOp) ? xferOp.getShapedType() : Type();
@@ -1591,14 +1582,14 @@ struct UnrollTransferWriteConversion
             } else {
               xferVec = extracted;
             }
+            Value mask = getUnrolledMask(b, xferOp, i);
             auto newXferOp = vector::TransferWriteOp::create(
                 b, loc, sourceType, xferVec, source, xferIndices,
                 AffineMapAttr::get(unpackedPermutationMap(b, xferOp)), Value(),
                 inBoundsAttr);
+            Operation *maskedXferOp = applyXferMask(b, xferOp, newXferOp, mask);
 
-            maybeAssignMask(b, xferOp, newXferOp, i);
-
-            return isTensorOp(xferOp) ? newXferOp->getResult(0) : Value();
+            return isTensorOp(xferOp) ? maskedXferOp->getResult(0) : Value();
           },
           /*outOfBoundsCase=*/
           [&](OpBuilder &b, Location loc) {
@@ -1610,9 +1601,9 @@ struct UnrollTransferWriteConversion
     }
 
     if (isTensorOp(xferOp))
-      rewriter.replaceOp(xferOp, source);
+      rewriter.replaceOp(rootOp, source);
     else
-      rewriter.eraseOp(xferOp);
+      rewriter.eraseOp(rootOp);
 
     return success();
   }
