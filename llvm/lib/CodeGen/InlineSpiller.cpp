@@ -831,20 +831,29 @@ void InlineSpiller::markValueUsed(LiveInterval *LI, VNInfo *VNI) {
 
 /// Return true if the inline asm \p MI leaves a register of \p VReg's class
 /// for VReg whatever registers its other operands get. Each other virtual
-/// register operand is counted against the class, even one in another class,
-/// so the answer errs toward false.
+/// register operand is counted as the most registers of the class that one of
+/// its registers overlaps, so the answer errs toward false.
 static bool inlineAsmLeavesRegisterFor(const MachineInstr &MI, Register VReg) {
   const MachineFunction &MF = *MI.getMF();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  const TargetRegisterClass &RC = *MRI.getRegClass(VReg);
+  ArrayRef<MCPhysReg> Order = TRI.getRawAllocationOrder(RC, MF);
   SmallSet<Register, 8> OtherVRegs;
+  unsigned OtherWeight = 0;
   BitVector Taken(TRI.getNumRegs());
   for (const MachineOperand &MO : MI.operands()) {
     if (!MO.isReg() || !MO.getReg() || MO.getReg() == VReg)
       continue;
 
+    // A register of another class can take more than one register of RC, as
+    // an i686 GR32 register takes two GR8 registers.
     if (MO.getReg().isVirtual()) {
-      OtherVRegs.insert(MO.getReg());
+      if (OtherVRegs.insert(MO.getReg()).second) {
+        const TargetRegisterClass &OtherRC = *MRI.getRegClass(MO.getReg());
+        OtherWeight += TRI.getOverlapWeight(
+            RC, Order, OtherRC, TRI.getRawAllocationOrder(OtherRC, MF));
+      }
       continue;
     }
 
@@ -854,9 +863,8 @@ static bool inlineAsmLeavesRegisterFor(const MachineInstr &MI, Register VReg) {
   }
 
   unsigned Free = count_if(
-      TRI.getRawAllocationOrder(*MRI.getRegClass(VReg), MF),
-      [&](MCPhysReg R) { return !MRI.isReserved(R) && !Taken.test(R); });
-  return Free > OtherVRegs.size();
+      Order, [&](MCPhysReg R) { return !MRI.isReserved(R) && !Taken.test(R); });
+  return Free > OtherWeight;
 }
 
 bool llvm::canGuaranteeAssignmentAfterRemat(Register VReg,
