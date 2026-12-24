@@ -125,6 +125,41 @@ define <2 x i64> @scalarize_v2i64_select_splat_mask(ptr %p, i1 %c, <2 x i64> %pa
   ret <2 x i64> %ret
 }
 
+; A compare of two splats is also a splat mask.
+define <2 x i64> @scalarize_v2i64_cmp_splat_mask(ptr %p, i32 %a, i32 %b, <2 x i64> %passthrough) {
+; EXPAND-LABEL: @scalarize_v2i64_cmp_splat_mask(
+; EXPAND-NEXT:    [[A_VEC:%.*]] = insertelement <2 x i32> poison, i32 [[A:%.*]], i32 0
+; EXPAND-NEXT:    [[A_SPLAT:%.*]] = shufflevector <2 x i32> [[A_VEC]], <2 x i32> poison, <2 x i32> zeroinitializer
+; EXPAND-NEXT:    [[B_VEC:%.*]] = insertelement <2 x i32> poison, i32 [[B:%.*]], i32 0
+; EXPAND-NEXT:    [[B_SPLAT:%.*]] = shufflevector <2 x i32> [[B_VEC]], <2 x i32> poison, <2 x i32> zeroinitializer
+; EXPAND-NEXT:    [[MASK:%.*]] = icmp ult <2 x i32> [[A_SPLAT]], [[B_SPLAT]]
+; EXPAND-NEXT:    [[MASK_FIRST:%.*]] = extractelement <2 x i1> [[MASK]], i64 0
+; EXPAND-NEXT:    br i1 [[MASK_FIRST]], label [[COND_LOAD:%.*]], label [[TMP1:%.*]]
+; EXPAND:       cond.load:
+; EXPAND-NEXT:    [[RET_COND_LOAD:%.*]] = load <2 x i64>, ptr [[P:%.*]], align 8
+; EXPAND-NEXT:    br label [[TMP1]]
+; EXPAND:       1:
+; EXPAND-NEXT:    [[RET:%.*]] = phi <2 x i64> [ [[RET_COND_LOAD]], [[COND_LOAD]] ], [ [[PASSTHROUGH:%.*]], [[TMP0:%.*]] ]
+; EXPAND-NEXT:    ret <2 x i64> [[RET]]
+;
+; NATIVE-LABEL: @scalarize_v2i64_cmp_splat_mask(
+; NATIVE-NEXT:    [[A_VEC:%.*]] = insertelement <2 x i32> poison, i32 [[A:%.*]], i32 0
+; NATIVE-NEXT:    [[A_SPLAT:%.*]] = shufflevector <2 x i32> [[A_VEC]], <2 x i32> poison, <2 x i32> zeroinitializer
+; NATIVE-NEXT:    [[B_VEC:%.*]] = insertelement <2 x i32> poison, i32 [[B:%.*]], i32 0
+; NATIVE-NEXT:    [[B_SPLAT:%.*]] = shufflevector <2 x i32> [[B_VEC]], <2 x i32> poison, <2 x i32> zeroinitializer
+; NATIVE-NEXT:    [[MASK:%.*]] = icmp ult <2 x i32> [[A_SPLAT]], [[B_SPLAT]]
+; NATIVE-NEXT:    [[RET:%.*]] = call <2 x i64> @llvm.masked.load.v2i64.p0(ptr align 8 [[P:%.*]], <2 x i1> [[MASK]], <2 x i64> [[PASSTHROUGH:%.*]])
+; NATIVE-NEXT:    ret <2 x i64> [[RET]]
+;
+  %a.vec = insertelement <2 x i32> poison, i32 %a, i32 0
+  %a.splat = shufflevector <2 x i32> %a.vec, <2 x i32> poison, <2 x i32> zeroinitializer
+  %b.vec = insertelement <2 x i32> poison, i32 %b, i32 0
+  %b.splat = shufflevector <2 x i32> %b.vec, <2 x i32> poison, <2 x i32> zeroinitializer
+  %mask = icmp ult <2 x i32> %a.splat, %b.splat
+  %ret = call <2 x i64> @llvm.masked.load.v2i64.p0(ptr %p, i32 8, <2 x i1> %mask, <2 x i64> %passthrough)
+  ret <2 x i64> %ret
+}
+
 ; This use a byte sized but non power of 2 element size. This used to crash due to bad alignment calculation.
 define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-LABEL: @scalarize_v2i24(

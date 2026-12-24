@@ -79,6 +79,9 @@ BPFTargetMachine::BPFTargetMachine(const Target &T, const Triple &TT,
     this->Options.NoTrapAfterNoreturn = true;
   }
 
+  this->Options.FunctionSections = false;
+  this->Options.DataSections = false;
+
   initAsmInfo();
 
   BPFMCAsmInfo *MAI =

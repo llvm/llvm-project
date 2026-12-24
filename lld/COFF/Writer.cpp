@@ -2507,7 +2507,7 @@ void Writer::createRuntimePseudoRelocs() {
                << " runtime pseudo relocations";
       const char *symbolName = "_pei386_runtime_relocator";
       Symbol *relocator = symtab.findUnderscore(symbolName);
-      if (!relocator)
+      if (!isa_and_nonnull<Defined>(relocator))
         Err(ctx)
             << "output image has runtime pseudo relocations, but the function "
             << symbolName

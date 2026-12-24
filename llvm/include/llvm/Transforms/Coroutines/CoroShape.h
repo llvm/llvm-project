@@ -13,10 +13,10 @@
 #define LLVM_TRANSFORMS_COROUTINES_COROSHAPE_H
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 
 namespace llvm {
 

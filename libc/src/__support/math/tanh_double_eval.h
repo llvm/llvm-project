@@ -395,41 +395,21 @@ LIBC_MATH_SMALL_TABLES_INLINE double tanh_eval(double x) {
 
 // Evaluate tanh(x) for |x| < SMALL_BOUND (2^-27 + ulp(2^-27) when
 // LIBC_MATH_HAS_SKIP_ACCURATE_PASS is defined, or 2^-3 otherwise):
-LIBC_INLINE double tanh_small_eval(double x, uint64_t x_abs) {
-  using FPBits = fputil::FPBits<double>;
-
-  // Tiny and subnormal range: |x| <= 2^-27.
+LIBC_INLINE double tanh_small_eval(double x, [[maybe_unused]] uint64_t x_abs) {
+  // Small and subnormal range: |x| <= 2^-27.
   // For 0 < |x| <= 2^-27:
   //   0 < (|x| - |tanh(x)|) / |x| ~ x^2 / 3 < 2^-55 < 2^-1 * ulp(x),
   // so tanh(x) rounds to:
   //   - nextafter(x, 0) when rounding mode is FE_TOWARDZERO, or (x > 0 and
   //     FE_DOWNWARD), or (x < 0 and FE_UPWARD),
   //   - x otherwise, with FE_INEXACT raised for all x != 0 and FE_UNDERFLOW +
-  //     errno = ERANGE raised when |tanh(x)| < 2^-1022.
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  if (LIBC_UNLIKELY(x_abs <= 0x3e40'0000'0000'0000ULL))
-#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  {
-    if (LIBC_UNLIKELY(x_abs == 0))
-      return x;
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-    double res = fputil::sub_multiply(x, x, 0x1.0p-55);
+  //     errno = ERANGE raised according to LIBC_MATH_UNDERFLOW_BOUNDARY when
+  //     |tanh(x)| < 2^-1022.
+#ifdef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  return fputil::round_small_toward_zero(x);
 #else
-    // Avoid spurious FE_UNDERFLOW on x * -2^-55 when 2^-1022 < |x| < 2^-967,
-    // and preserve directed rounding for subnormal |x| <= 2^-1022:
-    double x_scaled = fputil::multiply_sub(x, 0x1.0p55, x);
-    double res = x_scaled * 0x1.0p-55;
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-    if (LIBC_UNLIKELY(x_abs <= 0x0010'0000'0000'0000ULL)) {
-      if (FPBits(res).abs().uintval() < 0x0010'0000'0000'0000ULL) {
-        fputil::set_errno_if_required(ERANGE);
-        fputil::raise_underflow_except_if_required<double>();
-      }
-    }
-    return res;
-  }
-
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+  if (LIBC_UNLIKELY(x_abs <= 0x3e40'0000'0000'0000ULL))
+    return fputil::round_small_toward_zero(x);
   using fputil::DoubleDouble;
 
   // 2^-27 < |x| < 2^-3:

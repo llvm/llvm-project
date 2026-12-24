@@ -8,6 +8,7 @@
 #ifndef LLVM_LIBC_SRC_STRING_MEMORY_UTILS_AARCH64_INLINE_STRLEN_H
 #define LLVM_LIBC_SRC_STRING_MEMORY_UTILS_AARCH64_INLINE_STRLEN_H
 
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/properties/cpu_features.h"
 
 #if defined(__ARM_NEON)
@@ -52,7 +53,8 @@ string_length(const char *src) {
 #include <arm_sve.h>
 namespace LIBC_NAMESPACE_DECL {
 namespace internal::sve {
-[[maybe_unused]] LIBC_INLINE static size_t string_length(const char *src) {
+[[maybe_unused]] LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static size_t
+string_length(const char *src) {
   const uint8_t *ptr = reinterpret_cast<const uint8_t *>(src);
   // Initialize the first-fault register to all true
   svsetffr();

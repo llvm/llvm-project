@@ -14,6 +14,7 @@
 #include "LowerToLLVMMetadata.h"
 #include "LowerToLLVMOffloadPrintf.h"
 #include "LowerToLLVMOpenCLMetadata.h"
+#include "clang/CIR/LowerToLLVM.h"
 
 #include <array>
 #include <optional>
@@ -1480,37 +1481,11 @@ struct ConvertCIRToLLVMPass
   }
   void runOnOperation() final;
 
-  void processCIRAttrs(mlir::ModuleOp module, LLVMTBAALowering &tbaaLowering);
-
-  void resolveBlockAddressOp(LLVMBlockAddressInfo &blockInfoAddr);
-
-  /// Collect (symbol_name, annotations, loc) from cir.func and cir.global ops
-  /// before the conversion runs (the annotations attribute is dropped during
-  /// FuncOp/GlobalOp lowering).
-  void collectGlobalAnnotations(mlir::ModuleOp module);
-
-  /// Emit @llvm.global.annotations and supporting string/args constants from
-  /// the previously-collected annotations. Mirrors what OGCG produces.
-  void buildGlobalAnnotationsVar(mlir::ModuleOp module,
-                                 LLVMAnnotationGlobals &annotationGlobals);
-
   StringRef getDescription() const override {
     return "Convert the prepared CIR dialect module to LLVM dialect";
   }
 
   StringRef getArgument() const override { return "cir-flat-to-llvm"; }
-
-private:
-  /// One annotation entry collected pre-conversion.
-  struct CollectedAnnotation {
-    mlir::StringAttr symName;
-    cir::AnnotationAttr annotation;
-    mlir::Location loc;
-    CollectedAnnotation(mlir::StringAttr symName,
-                        cir::AnnotationAttr annotation, mlir::Location loc)
-        : symName(symName), annotation(annotation), loc(loc) {}
-  };
-  llvm::SmallVector<CollectedAnnotation> collectedAnnotations;
 };
 
 mlir::LogicalResult CIRToLLVMSignBitOpLowering::matchAndRewrite(
@@ -2870,90 +2845,6 @@ mlir::LogicalResult CIRToLLVMAMDGPUFeaturePredicateOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
-/// Lowers CIR TBAA attributes to the LLVM dialect, caching the lowered type
-/// descriptors for the whole module.
-struct LLVMTBAALowering {
-  explicit LLVMTBAALowering(mlir::ModuleOp module) {
-    mlir::MLIRContext *ctx = module.getContext();
-    auto lang = module->getAttrOfType<cir::SourceLanguageAttr>(
-        cir::CIRDialect::getSourceLanguageAttrName());
-    bool isCXX = lang && (lang.isCXX() || lang.isOpenCLCXX());
-    auto root = mlir::LLVM::TBAARootAttr::get(
-        ctx, mlir::StringAttr::get(ctx, isCXX ? "Simple C++ TBAA"
-                                              : "Simple C/C++ TBAA"));
-    cache[cir::TBAAOmnipotentCharAttr::get(ctx)] =
-        createScalarTypeNode("omnipotent char", root);
-    cache[cir::TBAAVTablePointerAttr::get(ctx)] =
-        createScalarTypeNode("vtable pointer", root);
-  }
-
-  /// Returns the LLVM access tags for \p tag, or null if there is no tag.
-  mlir::ArrayAttr lowerTag(cir::TBAATagAttr tag) {
-    if (!tag)
-      return {};
-    return mlir::ArrayAttr::get(tag.getContext(), lowerTagAttr(tag));
-  }
-
-  /// Returns the LLVM tbaa.struct fields for \p fields, or null if there are
-  /// none.
-  mlir::ArrayAttr lowerStructFields(mlir::ArrayAttr fields) {
-    if (!fields)
-      return {};
-    llvm::SmallVector<mlir::Attribute> lowered;
-    for (auto field : fields.getAsRange<cir::TBAAStructFieldAttr>())
-      lowered.push_back(mlir::LLVM::TBAAStructFieldAttr::get(
-          field.getContext(), field.getOffset(), field.getSize(),
-          lowerTagAttr(field.getTag())));
-    return mlir::ArrayAttr::get(fields.getContext(), lowered);
-  }
-
-  /// Returns the LLVM access tag for \p tag.
-  mlir::LLVM::TBAATagAttr lowerTagAttr(cir::TBAATagAttr tag) {
-    return mlir::LLVM::TBAATagAttr::get(lowerTypeDescriptor(tag.getBase()),
-                                        lowerTypeDescriptor(tag.getAccess()),
-                                        tag.getOffset());
-  }
-
-private:
-  mlir::LLVM::TBAATypeDescriptorAttr
-  createScalarTypeNode(llvm::StringRef name, mlir::LLVM::TBAANodeAttr parent) {
-    return mlir::LLVM::TBAATypeDescriptorAttr::get(
-        parent.getContext(), name,
-        mlir::LLVM::TBAAMemberAttr::get(parent, /*offset=*/0));
-  }
-
-  mlir::LLVM::TBAATypeDescriptorAttr
-  lowerTypeDescriptor(cir::TBAATypeDescriptorAttr typeDesc) {
-    if (mlir::LLVM::TBAATypeDescriptorAttr cached = cache.lookup(typeDesc))
-      return cached;
-
-    mlir::LLVM::TBAATypeDescriptorAttr lowered =
-        llvm::TypeSwitch<cir::TBAATypeDescriptorAttr,
-                         mlir::LLVM::TBAATypeDescriptorAttr>(typeDesc)
-            .Case([&](cir::TBAAScalarAttr scalar) {
-              cir::TBAATypeDescriptorAttr parent = scalar.getParent();
-              if (!parent)
-                parent = cir::TBAAOmnipotentCharAttr::get(scalar.getContext());
-              return createScalarTypeNode(scalar.getId(),
-                                          lowerTypeDescriptor(parent));
-            })
-            .Case([&](cir::TBAAStructAttr record) {
-              llvm::SmallVector<mlir::LLVM::TBAAMemberAttr> members;
-              for (cir::TBAAMemberAttr member : record.getMembers())
-                members.push_back(mlir::LLVM::TBAAMemberAttr::get(
-                    lowerTypeDescriptor(member.getTypeDesc()),
-                    member.getOffset()));
-              return mlir::LLVM::TBAATypeDescriptorAttr::get(
-                  record.getContext(), record.getId(), members);
-            });
-    return cache[typeDesc] = lowered;
-  }
-
-  llvm::DenseMap<cir::TBAATypeDescriptorAttr,
-                 mlir::LLVM::TBAATypeDescriptorAttr>
-      cache;
-};
-
 mlir::LogicalResult CIRToLLVMCopyOpLowering::matchAndRewrite(
     cir::CopyOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -3565,6 +3456,10 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
       passthrough.push_back(rewriter.getStrArrayAttr(
           {"stack-protector-buffer-size",
            llvm::utostr(langOpts.getSspBufferSize())}));
+      if (uint32_t loopAlignment = langOpts.getLoopAlignment()) {
+        passthrough.push_back(rewriter.getStrArrayAttr(
+            {"align-loops", llvm::utostr(loopAlignment)}));
+      }
     }
   }
 
@@ -5343,21 +5238,6 @@ mlir::LogicalResult CIRToLLVMObjSizeOpLowering::matchAndRewrite(
 // @llvm.global.annotations emission
 //===----------------------------------------------------------------------===//
 
-/// Annotation strings and arguments, shared by all annotations in a module.
-struct LLVMAnnotationGlobals {
-  explicit LLVMAnnotationGlobals(mlir::ModuleOp module) {
-    assert(!cir::MissingFeatures::annotationConstantAddrSpace());
-    auto asAttr = mlir::dyn_cast_if_present<mlir::IntegerAttr>(
-        mlir::DataLayout(module).getGlobalMemorySpace());
-    addrSpace = asAttr ? asAttr.getUInt() : 0;
-  }
-
-  unsigned addrSpace;
-  llvm::StringMap<mlir::LLVM::GlobalOp> stringCache;
-  llvm::StringMap<mlir::LLVM::GlobalOp> argStringCache;
-  llvm::MapVector<mlir::ArrayAttr, mlir::LLVM::GlobalOp> argsCache;
-};
-
 namespace {
 constexpr StringRef llvmMetadataSectionName = "llvm.metadata";
 
@@ -5555,14 +5435,15 @@ mlir::LogicalResult CIRToLLVMAnnotationOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
-void ConvertCIRToLLVMPass::collectGlobalAnnotations(mlir::ModuleOp module) {
+static void collectGlobalAnnotations(CIRToLLVMConversionState &state) {
+  mlir::ModuleOp module = state.module;
   auto handleArray = [&](mlir::StringAttr symName, mlir::ArrayAttr arr,
                          mlir::Location loc) {
     if (!arr)
       return;
     for (mlir::Attribute a : arr)
       if (auto annot = mlir::dyn_cast<cir::AnnotationAttr>(a))
-        collectedAnnotations.emplace_back(symName, annot, loc);
+        state.collectedAnnotations.emplace_back(symName, annot, loc);
   };
 
   // Walk in IR order: GlobalOps first (they appear before functions in the
@@ -5575,9 +5456,10 @@ void ConvertCIRToLLVMPass::collectGlobalAnnotations(mlir::ModuleOp module) {
   });
 }
 
-void ConvertCIRToLLVMPass::buildGlobalAnnotationsVar(
-    mlir::ModuleOp module, LLVMAnnotationGlobals &annotationGlobals) {
-  if (collectedAnnotations.empty())
+static void buildGlobalAnnotationsVar(CIRToLLVMConversionState &state) {
+  mlir::ModuleOp module = state.module;
+  LLVMAnnotationGlobals &annotationGlobals = state.annotationGlobals;
+  if (state.collectedAnnotations.empty())
     return;
 
   mlir::MLIRContext *ctx = module.getContext();
@@ -5591,8 +5473,8 @@ void ConvertCIRToLLVMPass::buildGlobalAnnotationsVar(
   // Each entry: { ptr, ptr, ptr, i32, ptr }.
   auto entryTy = mlir::LLVM::LLVMStructType::getLiteral(
       ctx, {ptrTy, ptrTy, ptrTy, i32Ty, ptrTy});
-  auto arrayTy =
-      mlir::LLVM::LLVMArrayType::get(entryTy, collectedAnnotations.size());
+  auto arrayTy = mlir::LLVM::LLVMArrayType::get(
+      entryTy, state.collectedAnnotations.size());
 
   mlir::Location moduleLoc = module.getLoc();
   auto annotationsGlobal = mlir::LLVM::GlobalOp::create(
@@ -5621,7 +5503,7 @@ void ConvertCIRToLLVMPass::buildGlobalAnnotationsVar(
   mlir::Value arrayVal =
       mlir::LLVM::UndefOp::create(initBuilder, moduleLoc, arrayTy);
 
-  for (auto [idx, entry] : llvm::enumerate(collectedAnnotations)) {
+  for (auto [idx, entry] : llvm::enumerate(state.collectedAnnotations)) {
     mlir::Value entryVal =
         mlir::LLVM::UndefOp::create(initBuilder, moduleLoc, entryTy);
 
@@ -5687,10 +5569,9 @@ void ConvertCIRToLLVMPass::buildGlobalAnnotationsVar(
   mlir::LLVM::ReturnOp::create(initBuilder, moduleLoc, arrayVal);
 }
 
-void ConvertCIRToLLVMPass::resolveBlockAddressOp(
-    LLVMBlockAddressInfo &blockInfoAddr) {
-
-  mlir::ModuleOp module = getOperation();
+static void resolveBlockAddressOp(CIRToLLVMConversionState &state) {
+  mlir::ModuleOp module = state.module;
+  LLVMBlockAddressInfo &blockInfoAddr = state.blockInfoAddr;
   mlir::OpBuilder opBuilder(module.getContext());
   for (auto &[blockAddOp, blockInfo] :
        blockInfoAddr.getUnresolvedBlockAddress()) {
@@ -6094,8 +5975,8 @@ lowerLoopHints(mlir::ConversionPatternRewriter &rewriter,
   return LoopHintConverter(rewriter, hints).convert(loopId);
 }
 
-void ConvertCIRToLLVMPass::processCIRAttrs(mlir::ModuleOp module,
-                                           LLVMTBAALowering &tbaaLowering) {
+static void processCIRAttrs(mlir::ModuleOp module,
+                            LLVMTBAALowering &tbaaLowering) {
   // Lower the module attributes to LLVM equivalents.
   if (mlir::Attribute tripleAttr =
           module->getAttr(cir::CIRDialect::getTripleAttrName()))
@@ -6146,18 +6027,9 @@ struct GPULaunchFuncOperandLowering : public mlir::ConversionPattern {
 };
 } // namespace
 
-void ConvertCIRToLLVMPass::runOnOperation() {
-  llvm::TimeTraceScope scope("Convert CIR to LLVM Pass");
-
-  mlir::ModuleOp module = getOperation();
-  // CIR type of each symbol before lowering, for lookups that find the
-  // already-lowered LLVM symbol after replacement. This must cover every
-  // symbol kind that can be replaced: a kind missing from this loop
-  // quietly falls back to the adjusted LLVM type in readers (here and in
-  // LoweringHelpers).
-  // Aliases are covered: they are GlobalOp and FuncOp ops with an
-  // aliasee, not separate symbol kinds.
-  CIRPreConversionTypeMap preConversionTypes;
+CIRToLLVMConversionState::CIRToLLVMConversionState(mlir::ModuleOp module)
+    : module(module), dl(module), annotationGlobals(module),
+      tbaaLowering(module) {
   module.walk<mlir::WalkOrder::PreOrder>(
       [&](mlir::Operation *op) -> mlir::WalkResult {
         if (auto globalOp = mlir::dyn_cast<cir::GlobalOp>(op))
@@ -6168,81 +6040,69 @@ void ConvertCIRToLLVMPass::runOnOperation() {
           return mlir::WalkResult::advance();
         return mlir::WalkResult::skip();
       });
-  mlir::DataLayout dl(module);
-  mlir::LLVMTypeConverter converter(&getContext());
-  prepareTypeConverter(converter, dl, usesRelativeVTables(module));
+}
 
-  /// Tracks the state required to lower CIR `LabelOp` and `BlockAddressOp`.
-  /// Maps labels to their corresponding `BlockTagOp` and keeps bookkeeping
-  /// of unresolved `BlockAddressOp`s until they are matched with the
-  /// corresponding `BlockTagOp` in `resolveBlockAddressOp`.
-  LLVMBlockAddressInfo blockInfoAddr;
-  /// Cached symbol table collection used by call lowering patterns to avoid
-  /// repeated O(M) module-wide symbol scans for every call site.
-  mlir::SymbolTableCollection symbolTables;
-  LLVMAnnotationGlobals annotationGlobals(module);
-  LLVMTBAALowering tbaaLowering(module);
-  mlir::RewritePatternSet patterns(&getContext());
+void prepareCIRToLLVMConversion(CIRToLLVMConversionState &state) {
+  mlir::ModuleOp module = state.module;
+  processCIRAttrs(module, state.tbaaLowering);
+
+  // Collect annotation info from cir.func / cir.global before conversion;
+  // the annotations attribute is filtered out during FuncOp/GlobalOp lowering.
+  collectGlobalAnnotations(state);
+
+  // Resolve constant printf strings while their producers are still CIR.
+  annotateAMDGPUPrintfStrings(module, state.symbolTables);
+}
+
+void populateCIRToLLVMTypeConversion(mlir::LLVMTypeConverter &converter,
+                                     CIRToLLVMConversionState &state) {
+  prepareTypeConverter(converter, state.dl, usesRelativeVTables(state.module));
+}
+
+void populateCIRToLLVMConversionPatterns(
+    const mlir::LLVMTypeConverter &converter, mlir::RewritePatternSet &patterns,
+    CIRToLLVMConversionState &state) {
+  mlir::MLIRContext *ctx = patterns.getContext();
+  mlir::DataLayout &dl = state.dl;
+  mlir::SymbolTableCollection &symbolTables = state.symbolTables;
   patterns.add<CIRToLLVMVarAnnotationOpLowering,
                CIRToLLVMPtrAnnotationOpLowering, CIRToLLVMAnnotationOpLowering>(
-      converter, patterns.getContext(), dl, symbolTables, annotationGlobals);
+      converter, ctx, dl, symbolTables, state.annotationGlobals);
   patterns.add<CIRToLLVMLoadOpLowering, CIRToLLVMStoreOpLowering,
-               CIRToLLVMCopyOpLowering>(converter, patterns.getContext(), dl,
-                                        symbolTables, tbaaLowering);
+               CIRToLLVMCopyOpLowering>(converter, ctx, dl, symbolTables,
+                                        state.tbaaLowering);
   patterns.add<CIRToLLVMBlockAddressOpLowering, CIRToLLVMLabelOpLowering>(
-      converter, patterns.getContext(), dl, symbolTables, blockInfoAddr);
+      converter, ctx, dl, symbolTables, state.blockInfoAddr);
   patterns.add<CIRToLLVMGlobalOpLowering, CIRToLLVMConstantOpLowering>(
-      converter, patterns.getContext(), dl, symbolTables, blockInfoAddr,
-      preConversionTypes);
+      converter, ctx, dl, symbolTables, state.blockInfoAddr,
+      state.preConversionTypes);
 
   patterns.add<
 #define GET_LLVM_LOWERING_PATTERNS_LIST
 #include "clang/CIR/Dialect/IR/CIRLowering.inc"
 #undef GET_LLVM_LOWERING_PATTERNS_LIST
-      >(converter, patterns.getContext(), dl, symbolTables);
+      >(converter, ctx, dl, symbolTables);
   // Patterns reading replaced symbols take the pre-conversion type map.
   patterns
       .add<CIRToLLVMVTableAddrPointOpLowering, CIRToLLVMVTTAddrPointOpLowering>(
-          converter, patterns.getContext(), dl, symbolTables,
-          preConversionTypes);
+          converter, ctx, dl, symbolTables, state.preConversionTypes);
+}
 
-  processCIRAttrs(module, tbaaLowering);
-
-  // Collect annotation info from cir.func / cir.global before conversion;
-  // the annotations attribute is filtered out during FuncOp/GlobalOp lowering.
-  collectGlobalAnnotations(module);
-
-  // Resolve constant printf strings while their producers are still CIR.
-  annotateAMDGPUPrintfStrings(module, symbolTables);
-
-  mlir::ConversionTarget target(getContext());
+void configureCIRToLLVMConversionLegality(
+    mlir::ConversionTarget &target, const mlir::LLVMTypeConverter &converter) {
   target.addLegalOp<mlir::ModuleOp>();
   target.addLegalDialect<mlir::LLVM::LLVMDialect>();
-  mlir::configureOpenMPToLLVMConversionLegality(target, converter);
-  target.addLegalDialect<mlir::omp::OpenMPDialect>();
-  mlir::populateOpenMPToLLVMConversionPatterns(converter, patterns);
   target.addIllegalDialect<mlir::BuiltinDialect, cir::CIRDialect,
                            mlir::func::FuncDialect>();
-  // Kernels outlined from CIR keep CIR types in their signature and launch
-  // operands; convert them so later GPU-to-LLVM lowerings see LLVM types.
-  mlir::populateFunctionOpInterfaceTypeConversionPattern("gpu.func", patterns,
-                                                         converter);
-  patterns.add<GPULaunchFuncOperandLowering>(converter, &getContext());
-  mlir::MLIRContext *ctx = &getContext();
-  target.addDynamicallyLegalOp(
-      mlir::OperationName("gpu.func", ctx), [&](mlir::Operation *op) {
-        return converter.isSignatureLegal(mlir::cast<mlir::FunctionType>(
-            mlir::cast<mlir::FunctionOpInterface>(op).getFunctionType()));
-      });
-  target.addDynamicallyLegalOp(
-      mlir::OperationName("gpu.launch_func", ctx), [&](mlir::Operation *op) {
-        return converter.isLegal(op->getOperandTypes());
-      });
+}
 
-  llvm::SmallVector<mlir::Operation *> ops;
-  ops.push_back(module);
-  cir::collectUnreachable(module, ops);
+void getOpsToConvert(CIRToLLVMConversionState &state,
+                     llvm::SmallVectorImpl<mlir::Operation *> &ops) {
+  ops.push_back(state.module);
+  cir::collectUnreachable(state.module, ops);
+}
 
+mlir::ConversionConfig getCIRToLLVMConversionConfig() {
   // One-shot conversion (no pattern rollback): rewrites materialize
   // immediately, skipping the IRRewrite/value-mapping bookkeeping. The
   // CIR patterns here are compatible: nothing dereferences the root op
@@ -6250,12 +6110,11 @@ void ConvertCIRToLLVMPass::runOnOperation() {
   // explicitly at every module-symbol replacement.
   mlir::ConversionConfig config;
   config.allowPatternRollback = false;
-  if (failed(
-          applyPartialConversion(ops, target, std::move(patterns), config))) {
-    signalPassFailure();
-    return;
-  }
+  return config;
+}
 
+void finalizeCIRToLLVMConversion(CIRToLLVMConversionState &state) {
+  mlir::ModuleOp module = state.module;
   // Drop CIR-native data-layout entries.
   if (auto dlSpec = mlir::dyn_cast_or_null<mlir::DataLayoutSpecAttr>(
           module->getAttr(mlir::DLTIDialect::kDataLayoutAttrName))) {
@@ -6296,9 +6155,48 @@ void ConvertCIRToLLVMPass::runOnOperation() {
                                         dtorAttr.getPriority(), associated);
       });
   // Emit @llvm.global.annotations from the previously-collected entries.
-  buildGlobalAnnotationsVar(module, annotationGlobals);
+  buildGlobalAnnotationsVar(state);
 
-  resolveBlockAddressOp(blockInfoAddr);
+  resolveBlockAddressOp(state);
+}
+
+void ConvertCIRToLLVMPass::runOnOperation() {
+  llvm::TimeTraceScope scope("Convert CIR to LLVM Pass");
+
+  CIRToLLVMConversionState conversion(getOperation());
+  prepareCIRToLLVMConversion(conversion);
+  mlir::LLVMTypeConverter converter(&getContext());
+  populateCIRToLLVMTypeConversion(converter, conversion);
+  mlir::RewritePatternSet patterns(&getContext());
+  populateCIRToLLVMConversionPatterns(converter, patterns, conversion);
+  mlir::populateOpenMPToLLVMConversionPatterns(converter, patterns);
+  // Kernels outlined from CIR keep CIR types in their signature and launch
+  // operands; convert them so later GPU-to-LLVM lowerings see LLVM types.
+  mlir::populateFunctionOpInterfaceTypeConversionPattern("gpu.func", patterns,
+                                                         converter);
+  patterns.add<GPULaunchFuncOperandLowering>(converter, &getContext());
+  mlir::ConversionTarget target(getContext());
+  configureCIRToLLVMConversionLegality(target, converter);
+  mlir::configureOpenMPToLLVMConversionLegality(target, converter);
+  target.addLegalDialect<mlir::omp::OpenMPDialect>();
+  mlir::MLIRContext *ctx = &getContext();
+  target.addDynamicallyLegalOp(
+      mlir::OperationName("gpu.func", ctx), [&](mlir::Operation *op) {
+        return converter.isSignatureLegal(mlir::cast<mlir::FunctionType>(
+            mlir::cast<mlir::FunctionOpInterface>(op).getFunctionType()));
+      });
+  target.addDynamicallyLegalOp(
+      mlir::OperationName("gpu.launch_func", ctx), [&](mlir::Operation *op) {
+        return converter.isLegal(op->getOperandTypes());
+      });
+  llvm::SmallVector<mlir::Operation *> ops;
+  getOpsToConvert(conversion, ops);
+  if (failed(applyPartialConversion(ops, target, std::move(patterns),
+                                    getCIRToLLVMConversionConfig()))) {
+    signalPassFailure();
+    return;
+  }
+  finalizeCIRToLLVMConversion(conversion);
 }
 
 mlir::LogicalResult CIRToLLVMBrOpLowering::matchAndRewrite(
@@ -6857,6 +6755,28 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
+mlir::LogicalResult CIRToLLVMVTableTypeTestOpLowering::matchAndRewrite(
+    cir::VTableTypeTestOp op, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  mlir::Type resultType = getTypeConverter()->convertType(op.getType());
+  if (!resultType)
+    return emitTypeConversionError(op, op.getType());
+
+  mlir::StringAttr typeIdName = op.getTypeIdAttr();
+  auto typeId = mlir::LLVM::MetadataAsValueOp::create(
+      rewriter, op.getLoc(),
+      mlir::LLVM::MDStringAttr::get(rewriter.getContext(), typeIdName));
+  mlir::LLVM::CallIntrinsicOp call = createCallLLVMIntrinsicOp(
+      rewriter, op.getLoc(),
+      op.getPublicVisibility() ? "llvm.public.type.test" : "llvm.type.test",
+      resultType, {adaptor.getVptr(), typeId});
+  // The distinct type id node is created when translating to LLVM IR.
+  if (op.getInternal())
+    call->setAttr(cir::CIRDialect::getInternalTypeIdAttrName(), typeIdName);
+  rewriter.replaceOp(op, call);
+  return mlir::success();
+}
+
 mlir::LogicalResult CIRToLLVMVTableGetOffsetOpLowering::matchAndRewrite(
     cir::VTableGetOffsetOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -7192,53 +7112,25 @@ mlir::LogicalResult CIRToLLVMVecShuffleOpLowering::matchAndRewrite(
 mlir::LogicalResult CIRToLLVMVecShuffleDynamicOpLowering::matchAndRewrite(
     cir::VecShuffleDynamicOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  // LLVM IR does not have an operation that corresponds to this form of
-  // the built-in.
-  //     __builtin_shufflevector(V, I)
-  // is implemented as this pseudocode, where the for loop is unrolled
-  // and N is the number of elements:
-  //
-  // result = undef
-  // maskbits = NextPowerOf2(N - 1)
-  // masked = I & maskbits
-  // for (i in 0 <= i < N)
-  //    result[i] = V[masked[i]]
+  // This lowers directly to llvm.vector.shuffle (+ some masking of the indices)
   mlir::Location loc = op.getLoc();
   mlir::Value input = adaptor.getVec();
-  mlir::Type llvmIndexVecType =
-      getTypeConverter()->convertType(op.getIndices().getType());
-  mlir::Type llvmIndexType = getTypeConverter()->convertType(
-      op.getIndices().getType().getElementType());
+  mlir::Value indices = adaptor.getIndices();
+  auto indicesTy = mlir::cast<mlir::VectorType>(indices.getType());
   uint64_t numElements = op.getVec().getType().getFixedSize();
 
-  uint64_t maskBits = llvm::NextPowerOf2(numElements - 1) - 1;
-  mlir::Value maskValue = mlir::LLVM::ConstantOp::create(
-      rewriter, loc, llvmIndexType,
-      rewriter.getIntegerAttr(llvmIndexType, maskBits));
-  mlir::Value maskVector =
-      mlir::LLVM::UndefOp::create(rewriter, loc, llvmIndexVecType);
-
-  for (uint64_t i = 0; i < numElements; ++i) {
-    mlir::Value idxValue =
-        mlir::LLVM::ConstantOp::create(rewriter, loc, rewriter.getI64Type(), i);
-    maskVector = mlir::LLVM::InsertElementOp::create(rewriter, loc, maskVector,
-                                                     maskValue, idxValue);
-  }
+  auto laneMask = rewriter.getIntegerAttr(
+      indicesTy.getElementType(), llvm::NextPowerOf2(numElements - 1) - 1);
+  mlir::Value maskBits = mlir::LLVM::ConstantOp::create(
+      rewriter, loc, mlir::DenseElementsAttr::get(indicesTy, laneMask));
 
   mlir::Value maskedIndices = mlir::LLVM::AndOp::create(
-      rewriter, loc, llvmIndexVecType, adaptor.getIndices(), maskVector);
-  mlir::Value result = mlir::LLVM::UndefOp::create(
-      rewriter, loc, getTypeConverter()->convertType(op.getVec().getType()));
-  for (uint64_t i = 0; i < numElements; ++i) {
-    mlir::Value iValue =
-        mlir::LLVM::ConstantOp::create(rewriter, loc, rewriter.getI64Type(), i);
-    mlir::Value indexValue = mlir::LLVM::ExtractElementOp::create(
-        rewriter, loc, maskedIndices, iValue);
-    mlir::Value valueAtIndex =
-        mlir::LLVM::ExtractElementOp::create(rewriter, loc, input, indexValue);
-    result = mlir::LLVM::InsertElementOp::create(rewriter, loc, result,
-                                                 valueAtIndex, iValue);
-  }
+      rewriter, loc, indicesTy, adaptor.getIndices(), maskBits);
+
+  mlir::Value result =
+      createCallLLVMIntrinsicOp(rewriter, loc, "llvm.vector.shuffle",
+                                input.getType(), {input, maskedIndices})
+          ->getResult(0);
   rewriter.replaceOp(op, result);
   return mlir::success();
 }

@@ -95,10 +95,28 @@ callers must check.
 ### TaskDispatcher
 
 Runs Tasks within the ORC runtime. In particular, calls originating from the
-controller (via ControllerAccess) will be dispatched as Tasks.
+controller (via ControllerAccess), and continuations for results returned by
+the controller, will be dispatched as Tasks.
 
-TaskDispatchers are responsible for ensuring that all dispatched Tasks have
-completed or been destroyed during Session shutdown.
+The Session calls its TaskDispatcher's `shutdown` method from the Session
+destructor, once Session shutdown has completed. TaskDispatchers are
+responsible for ensuring that all dispatched Tasks have completed or been
+destroyed by the time `shutdown` returns. (Session shutdown itself may complete
+on one of the dispatcher's own threads, which is why the dispatcher is not shut
+down there.)
+
+`callAsyncAndBlockCurrentThread(Session &, Op, Args...)` (in
+`orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h`) calls an async function on
+the calling thread, then blocks that thread until the function's result is
+available. This supports synchronous ORC runtime APIs (e.g. a dlopen
+implemented via DlfcnLoaderAdapter) that must make async calls and then process
+their results on the calling thread. All calls must have returned before the
+Session is destroyed. While the caller waits, the Session's TaskDispatcher
+keeps dispatched tasks moving via its private `ensureProgressUntil` method: a
+single-threaded dispatcher may run tasks on the calling thread, while a thread
+pool may spawn a compensation thread if the caller is one of its own threads.
+A `TaskDispatcher &` overload is available for dispatchers used without a
+Session (e.g. in tests).
 
 ### WrapperFunction
 

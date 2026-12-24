@@ -664,7 +664,7 @@ public:
   bool requiresUniformRegister(MachineFunction &MF,
                                const Value *V) const override;
   Align
-  getPrefLoopAlignment(MachineLoop *ML,
+  getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML,
                        const MachineBasicBlock *BlockToAlign) const override;
   unsigned
   getMaxPermittedBytesForAlignment(MachineBasicBlock *MBB) const override;

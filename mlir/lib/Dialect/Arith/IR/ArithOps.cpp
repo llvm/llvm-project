@@ -3622,26 +3622,44 @@ OpFoldResult arith::ShRSIOp::fold(FoldAdaptor adaptor) {
 // Atomic Enum
 //===----------------------------------------------------------------------===//
 
+/// Returns the float min/max reduction identity representable in `semantics`.
+static APFloat getMinMaxReductionIdentity(const llvm::fltSemantics &semantics,
+                                          bool isMax, bool ignoresNaN,
+                                          bool useOnlyFiniteValue) {
+  bool isSigned = APFloat::semanticsHasSignedRepr(semantics);
+  // NaN is the identity of the kinds that ignore NaN operands.
+  if (ignoresNaN && !useOnlyFiniteValue && APFloat::semanticsHasNaN(semantics))
+    return APFloat::getNaN(semantics, /*Negative=*/isMax && isSigned);
+  bool useInf = !useOnlyFiniteValue && APFloat::semanticsHasInf(semantics);
+  if (!isMax)
+    return useInf ? APFloat::getInf(semantics) : APFloat::getLargest(semantics);
+  // The lowest value of an unsigned format is zero or its smallest value.
+  if (!isSigned)
+    return APFloat::semanticsHasZero(semantics)
+               ? APFloat::getZero(semantics)
+               : APFloat::getSmallest(semantics);
+  return useInf ? APFloat::getInf(semantics, /*Negative=*/true)
+                : APFloat::getLargest(semantics, /*Negative=*/true);
+}
+
 /// Returns the identity value attribute associated with an AtomicRMWKind op.
 TypedAttr mlir::arith::getIdentityValueAttr(AtomicRMWKind kind, Type resultType,
                                             OpBuilder &builder, Location loc,
                                             bool useOnlyFiniteValue) {
   switch (kind) {
-  case AtomicRMWKind::maximumf: {
-    const llvm::fltSemantics &semantic =
+  case AtomicRMWKind::maximumf:
+  case AtomicRMWKind::maxnumf:
+  case AtomicRMWKind::minimumf:
+  case AtomicRMWKind::minnumf: {
+    const llvm::fltSemantics &semantics =
         llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/true)
-                           : APFloat::getInf(semantic, /*Negative=*/true);
-    return builder.getFloatAttr(resultType, identity);
-  }
-  case AtomicRMWKind::maxnumf: {
-    const llvm::fltSemantics &semantic =
-        llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/true)
-                           : APFloat::getNaN(semantic, /*Negative=*/true);
-    return builder.getFloatAttr(resultType, identity);
+    bool isMax =
+        kind == AtomicRMWKind::maximumf || kind == AtomicRMWKind::maxnumf;
+    bool ignoresNaN =
+        kind == AtomicRMWKind::maxnumf || kind == AtomicRMWKind::minnumf;
+    return builder.getFloatAttr(
+        resultType, getMinMaxReductionIdentity(semantics, isMax, ignoresNaN,
+                                               useOnlyFiniteValue));
   }
   case AtomicRMWKind::addf:
   case AtomicRMWKind::addi:
@@ -3657,23 +3675,6 @@ TypedAttr mlir::arith::getIdentityValueAttr(AtomicRMWKind kind, Type resultType,
     return builder.getIntegerAttr(
         resultType, APInt::getSignedMinValue(
                         llvm::cast<IntegerType>(resultType).getWidth()));
-  case AtomicRMWKind::minimumf: {
-    const llvm::fltSemantics &semantic =
-        llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/false)
-                           : APFloat::getInf(semantic, /*Negative=*/false);
-
-    return builder.getFloatAttr(resultType, identity);
-  }
-  case AtomicRMWKind::minnumf: {
-    const llvm::fltSemantics &semantic =
-        llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/false)
-                           : APFloat::getNaN(semantic, /*Negative=*/false);
-    return builder.getFloatAttr(resultType, identity);
-  }
   case AtomicRMWKind::mins:
     return builder.getIntegerAttr(
         resultType, APInt::getSignedMaxValue(

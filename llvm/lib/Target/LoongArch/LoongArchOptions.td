@@ -14,6 +14,12 @@ def LoongArchOptions : OptionsStruct<prefix = "loongarch-">;
 defm : BoolField<"loongarch-annotate-tablejump", "false",
   "Annotate table jump instruction to correlate it with the jump table">;
 
+// LoongArchAvoidStoreForwardingBlocks.cpp
+defm : BoolField<"loongarch-avoid-sfb", "true",
+  "Enable the store forwarding blocks fixup">;
+defm : ValueField<"loongarch-sfb-inspection-limit", "unsigned", "20",
+  "Number of instructions backward to inspect for store forwarding blocks">;
+
 // LoongArchISelLowering.cpp
 defm : BoolField<"loongarch-check-zero-division", "false",
   "Trap on integer division by zero">;

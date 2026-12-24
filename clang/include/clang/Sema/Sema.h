@@ -10010,6 +10010,13 @@ public:
   void ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                ArrayRef<Expr *> Args, ADLResult &Functions);
 
+  /// Add to \p Previous the hidden friends of imported class template
+  /// instantiations that \p NewFD may redeclare. AST files leave them out of
+  /// their namespace's lookup table, so they're found through the classes of
+  /// \p NewFD's parameters instead.
+  void LookupImportedHiddenFriendRedeclarations(FunctionDecl *NewFD,
+                                                LookupResult &Previous);
+
   void LookupVisibleDecls(Scope *S, LookupNameKind Kind,
                           VisibleDeclConsumer &Consumer,
                           bool IncludeGlobalScope = true,

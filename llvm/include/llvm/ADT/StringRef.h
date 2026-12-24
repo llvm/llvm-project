@@ -971,6 +971,10 @@ std::string concat(First &&FirstArg, Rest const &...RestArgs) {
   auto const TotalSize =
       (StringRef{FirstArg}.size() + ... + StringRef{RestArgs}.size());
 
+  auto constexpr CanStealFirst =
+      std::is_rvalue_reference_v<First &&> &&
+      std::is_same_v<std::remove_reference_t<First>, std::string>;
+
   std::string Result;
 
 #if defined(__cpp_lib_string_resize_and_overwrite) &&                          \
@@ -986,10 +990,6 @@ std::string concat(First &&FirstArg, Rest const &...RestArgs) {
   };
 
   std::size_t OrigSize{0};
-
-  auto constexpr CanStealFirst =
-      std::is_rvalue_reference_v<First &&> &&
-      std::is_same_v<std::remove_reference_t<First>, std::string>;
 
   if constexpr (CanStealFirst) {
     OrigSize = FirstArg.size();

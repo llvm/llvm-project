@@ -1893,6 +1893,11 @@ defm : BufferAtomicPat<"atomic_load_udec_wrap_global", Ty, "BUFFER_ATOMIC_DEC" #
 
 } // end foreach Ty
 
+foreach vt = atomic_swap_b32_types in
+defm : BufferAtomicPat<"atomic_swap_global", vt, "BUFFER_ATOMIC_SWAP">;
+foreach vt = atomic_swap_b64_types in
+defm : BufferAtomicPat<"atomic_swap_global", vt, "BUFFER_ATOMIC_SWAP_X2">;
+
 let SubtargetPredicate = HasAtomicFMinFMaxF32GlobalInsts in {
 defm : BufferAtomicPat<"atomic_load_fmin_global", f32, "BUFFER_ATOMIC_FMIN">;
 defm : BufferAtomicPat<"atomic_load_fmax_global", f32, "BUFFER_ATOMIC_FMAX">;

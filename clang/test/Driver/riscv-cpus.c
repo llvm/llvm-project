@@ -894,6 +894,31 @@
 // MCPU-XT_C9203FDVT: "-target-cpu" "xt-c9203fdvt"
 // MCPU-XT_C9203FDVT-SAME: "-target-abi" "lp64d"
 
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9251fdt | FileCheck -check-prefix=MCPU-XT_C9251FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9251fdt.c`
+// MCPU-XT_C9251FDT: "-target-cpu" "xt-c9251fdt"
+// MCPU-XT_C9251FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9251fdvt | FileCheck -check-prefix=MCPU-XT_C9251FDVT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9251fdvt.c`
+// MCPU-XT_C9251FDVT: "-target-cpu" "xt-c9251fdvt"
+// MCPU-XT_C9251FDVT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9251fdvkt | FileCheck -check-prefix=MCPU-XT_C9251FDVKT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9251fdvkt.c`
+// MCPU-XT_C9251FDVKT: "-target-cpu" "xt-c9251fdvkt"
+// MCPU-XT_C9251FDVKT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9301fdt | FileCheck -check-prefix=MCPU-XT_C9301FDT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9301fdt.c`
+// MCPU-XT_C9301FDT: "-target-cpu" "xt-c9301fdt"
+// MCPU-XT_C9301FDT-SAME: "-target-abi" "lp64d"
+
+// RUN: %clang --target=riscv64 -### -c %s 2>&1 -menable-experimental-extensions -mcpu=xt-c9301fdvkt | FileCheck -check-prefix=MCPU-XT_C9301FDVKT %s
+// COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-xt-c9301fdvkt.c`
+// MCPU-XT_C9301FDVKT: "-target-cpu" "xt-c9301fdvkt"
+// MCPU-XT_C9301FDVKT-SAME: "-target-abi" "lp64d"
+
 // RUN: %clang --target=riscv64 -### -c %s 2>&1 -mcpu=gaisler-gr765 | FileCheck -check-prefix=MCPU-GAISLER-GR765 %s
 // COM: The list of extensions are tested in `test/Driver/print-enabled-extensions/riscv-gaisler-gr765.c`
 // MCPU-GAISLER-GR765: "-target-cpu" "gaisler-gr765"

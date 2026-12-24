@@ -125,7 +125,7 @@ OpFoldResult LLVM::ShlOp::fold(FoldAdaptor adaptor) {
     return {};
 
   if (rhs.getValue().uge(getLhs().getType().getIntOrFloatBitWidth()))
-    return {}; // TODO: Fold into poison.
+    return LLVM::PoisonAttr::get(getContext());
 
   auto lhs = dyn_cast_or_null<IntegerAttr>(adaptor.getLhs());
   if (!lhs)

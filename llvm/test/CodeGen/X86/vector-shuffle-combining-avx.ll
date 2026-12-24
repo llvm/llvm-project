@@ -670,19 +670,18 @@ define i32 @PR164107(<16 x i1> %0) {
   ret i32 %conv22.i
 }
 
-; FIXME: Incorrect offset calculating the subvector index from a non-pow2 vector source.
 define <4 x double> @PR254548(ptr %src) {
 ; X86-LABEL: PR254548:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    vxorpd %xmm0, %xmm0, %xmm0
-; X86-NEXT:    vaddpd 32(%eax), %ymm0, %ymm0
+; X86-NEXT:    vaddpd 48(%eax), %ymm0, %ymm0
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: PR254548:
 ; X64:       # %bb.0:
 ; X64-NEXT:    vxorpd %xmm0, %xmm0, %xmm0
-; X64-NEXT:    vaddpd 32(%rdi), %ymm0, %ymm0
+; X64-NEXT:    vaddpd 48(%rdi), %ymm0, %ymm0
 ; X64-NEXT:    retq
   %x = load <12 x double>, ptr %src, align 8
   %a = shufflevector <12 x double> %x, <12 x double> zeroinitializer, <2 x i32> <i32 6, i32 7>
