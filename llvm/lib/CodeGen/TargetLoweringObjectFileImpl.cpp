@@ -12,6 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
+#include "CodeGenOptions.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
@@ -751,6 +753,15 @@ public:
 };
 }
 
+static bool shouldUseUniqueSectionNameForCustomSection(const GlobalObject *GO,
+                                                       StringRef SectionName) {
+  if (SectionName.empty())
+    return false;
+  ArrayRef<StringRef> Sections =
+      getCodeGenOptions(GO->getContext()).unique_section_names_for;
+  return llvm::is_contained(Sections, SectionName);
+}
+
 /// Calculate an appropriate unique ID for a section, and update Flags,
 /// EntrySize and NextUniqueID where appropriate.
 static unsigned
@@ -758,7 +769,8 @@ calcUniqueIDUpdateFlagsAndSize(const GlobalObject *GO, StringRef SectionName,
                                SectionKind Kind, const TargetMachine &TM,
                                MCContext &Ctx, Mangler &Mang, unsigned &Flags,
                                unsigned &EntrySize, unsigned &NextUniqueID,
-                               const bool Retain, const bool ForceUnique) {
+                               const bool Retain, const bool ForceUnique,
+                               const bool HasUniqueSectionName) {
   // Increment uniqueID if we are forced to emit a unique section.
   // This works perfectly fine with section attribute or pragma section as the
   // sections with the same name are grouped together by the assembler.
@@ -796,13 +808,15 @@ calcUniqueIDUpdateFlagsAndSize(const GlobalObject *GO, StringRef SectionName,
     return MCSection::NonUniqueID;
   }
 
+  const bool SeparateNamed =
+      TM.getSeparateNamedSections() && !HasUniqueSectionName;
   const bool SymbolMergeable = Flags & ELF::SHF_MERGE;
   const bool SeenSectionNameBefore =
       Ctx.isELFGenericMergeableSection(SectionName);
   // If this is the first occurrence of this section name, treat it as the
   // generic section
   if (!SymbolMergeable && !SeenSectionNameBefore) {
-    if (TM.getSeparateNamedSections())
+    if (SeparateNamed)
       return NextUniqueID++;
     else
       return MCSection::NonUniqueID;
@@ -813,8 +827,7 @@ calcUniqueIDUpdateFlagsAndSize(const GlobalObject *GO, StringRef SectionName,
   // sections.
   const auto PreviousID =
       Ctx.getELFUniqueIDForEntsize(SectionName, Flags, EntrySize);
-  if (PreviousID &&
-      (!TM.getSeparateNamedSections() || *PreviousID == MCSection::NonUniqueID))
+  if (PreviousID && (!SeparateNamed || *PreviousID == MCSection::NonUniqueID))
     return *PreviousID;
 
   // If the user has specified the same section name as would be created
@@ -882,9 +895,37 @@ static MCSection *selectExplicitSectionGlobal(const GlobalObject *GO,
       getGlobalObjectInfo(GO, TM, SectionName, Kind);
   Flags |= ExtraFlags;
 
+  SmallString<128> UniqueSectionNameStorage;
+  bool HasUniqueSectionName = false;
+  if (shouldUseUniqueSectionNameForCustomSection(GO, SectionName)) {
+    bool EmitUniqueSection = ForceUnique || GO->hasComdat();
+    if (!EmitUniqueSection && !(Flags & ELF::SHF_MERGE) && !Kind.isCommon()) {
+      if (TM.getSeparateNamedSections())
+        EmitUniqueSection = true;
+      else if (Kind.isText())
+        EmitUniqueSection = TM.getFunctionSections();
+      else
+        EmitUniqueSection = TM.getDataSections();
+    }
+    if (EmitUniqueSection) {
+      if (TM.getUniqueSectionNames()) {
+        UniqueSectionNameStorage = SectionName;
+        if (!UniqueSectionNameStorage.ends_with("."))
+          UniqueSectionNameStorage.push_back('.');
+        TM.getNameWithPrefix(UniqueSectionNameStorage, GO, Mang,
+                             /*MayAlwaysUsePrivate=*/true);
+        SectionName = UniqueSectionNameStorage;
+        HasUniqueSectionName = true;
+        ForceUnique = false;
+      } else {
+        ForceUnique = true;
+      }
+    }
+  }
+
   const unsigned UniqueID = calcUniqueIDUpdateFlagsAndSize(
       GO, SectionName, Kind, TM, Ctx, Mang, Flags, EntrySize, NextUniqueID,
-      Retain, ForceUnique);
+      Retain, ForceUnique, HasUniqueSectionName);
 
   const MCSymbolELF *LinkedToSym = getLinkedToSymbol(GO, TM);
   MCSectionELF *Section =
@@ -1167,15 +1208,38 @@ MCSection *TargetLoweringObjectFileELF::getSectionForMachineBasicBlock(
   // name, or a unique ID for the section.
   SmallString<128> Name;
   StringRef FunctionSectionName = MBB.getParent()->getSection()->getName();
-  if (FunctionSectionName == ".text" ||
-      FunctionSectionName.starts_with(".text.")) {
-    // Function is in a regular .text section.
+  StringRef CustomSectionName =
+      F.hasSection() ? TargetLoweringObjectFile::getCustomSectionName(&F, TM)
+                     : StringRef();
+  const bool IsTextSection = FunctionSectionName == ".text" ||
+                             FunctionSectionName.starts_with(".text.");
+  const bool IsOptedInCustomSection =
+      !IsTextSection &&
+      shouldUseUniqueSectionNameForCustomSection(&F, CustomSectionName);
+  if (IsTextSection || IsOptedInCustomSection) {
+    // Function is in a regular .text section, or in an explicit custom section
+    // opted into unique section names (mirroring .text naming under the custom
+    // section prefix so `<custom_section>.*` linker rules retain all blocks).
     StringRef FunctionName = MBB.getParent()->getName();
     if (MBB.getSectionID() == MBBSectionID::ColdSectionID) {
-      Name += BBSectionsColdTextPrefix;
+      if (IsTextSection) {
+        Name += BBSectionsColdTextPrefix;
+      } else {
+        Name += CustomSectionName;
+        if (!Name.ends_with("."))
+          Name += ".";
+        Name += "split.";
+      }
       Name += FunctionName;
     } else if (MBB.getSectionID() == MBBSectionID::ExceptionSectionID) {
-      Name += ".text.eh.";
+      if (IsTextSection) {
+        Name += ".text.eh.";
+      } else {
+        Name += CustomSectionName;
+        if (!Name.ends_with("."))
+          Name += ".";
+        Name += "eh.";
+      }
       Name += FunctionName;
     } else {
       Name += FunctionSectionName;
