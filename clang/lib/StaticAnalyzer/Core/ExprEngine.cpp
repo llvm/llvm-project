@@ -3746,6 +3746,7 @@ void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
     // this can no longer happen (in particular no LIT test triggers it).
     ProgramPoint P = Pred->getLocation();
     if (!P.getAs<PostStmt>() || P.castAs<PostStmt>().getStmt() != Ex) {
+      assert(false && "This never happens!");
       Dst.insert(Pred);
       continue;
     }
