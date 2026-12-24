@@ -92,9 +92,12 @@ private:
   UnorderedSymbolSet needSet_; // symbols already in need_
   UnorderedSymbolSet useSet_; // use-associations that might be needed
   std::set<SourceName> imports_; // imports from host that are needed
+  // symbols referenced from outer scopes
+  std::vector<std::pair<SourceName, SymbolRef>> hostRefs_;
 
   void DoSymbol(const Symbol &);
   void DoSymbol(const SourceName &, const Symbol &);
+  void DoNestedInterface(const Symbol &);
   void DoType(const DeclTypeSpec *);
   void DoBound(const Bound &);
   void DoParamValue(const ParamValue &);
@@ -2356,8 +2359,16 @@ void SubprogramSymbolCollector::DoSymbol(const Symbol &symbol) {
 // Do symbols this one depends on; then add to need_
 void SubprogramSymbolCollector::DoSymbol(
     const SourceName &name, const Symbol &symbol) {
+  if (const auto *hostAssoc{symbol.detailsIf<HostAssocDetails>()}) {
+    // Host-associated variables from an enclosing subprogram only have
+    // HostAssocDetails stand-ins that are not written to the module files.
+    // Follow them to the real host symbol so IMPORT is emitted.
+    DoSymbol(name, hostAssoc->symbol());
+    return;
+  }
   const auto &scope{symbol.owner()};
   if (scope != scope_ && !scope.IsDerivedType()) {
+    hostRefs_.emplace_back(name, symbol);
     if (scope != scope_.parent()) {
       useSet_.insert(symbol);
     }
@@ -2408,6 +2419,9 @@ void SubprogramSymbolCollector::DoSymbol(
                     [this](const ProcBindingDetails &details) {
                       DoSymbol(details.symbol());
                     },
+                    [this, &symbol](const SubprogramDetails &) {
+                      DoNestedInterface(symbol);
+                    },
                     [](const auto &) {},
                 },
       symbol.details());
@@ -2427,6 +2441,20 @@ void SubprogramSymbolCollector::DoSymbol(
     }
   } else if (symbol.test(Fortran::semantics::Symbol::Flag::CrayPointee)) {
     DoSymbol(GetCrayPointer(symbol));
+  }
+}
+
+// Collect symbols IMPORTed by a nested interface so they are available in
+// this subprogram's module file entry, including USE-associated entities
+// not otherwise referenced here.
+void SubprogramSymbolCollector::DoNestedInterface(const Symbol &symbol) {
+  const auto &details{symbol.get<SubprogramDetails>()};
+  if (details.isInterface() && symbol.scope()) {
+    SubprogramSymbolCollector nested{symbol, *symbol.scope()};
+    nested.Collect();
+    for (const auto &[name, ref] : nested.hostRefs_) {
+      DoSymbol(name, *ref);
+    }
   }
 }
 
