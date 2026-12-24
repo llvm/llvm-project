@@ -9,6 +9,7 @@
 #include "llvm/ObjectYAML/YAML.h"
 #include "llvm/Support/YAMLTraits.h"
 #include "gtest/gtest.h"
+#include <cerrno>
 
 using namespace llvm;
 
@@ -43,7 +44,7 @@ TEST(ObjectYAML, UnknownOption) {
   yaml::Input Input(InputYAML);
   // test 1: default in trying to parse invalid key is an error case.
   Input >> BH;
-  EXPECT_EQ(Input.error().value(), 22);
+  EXPECT_EQ(Input.error().value(), EINVAL);
 
   // test 2: only warn about invalid key if actively set.
   yaml::Input Input2(InputYAML);
