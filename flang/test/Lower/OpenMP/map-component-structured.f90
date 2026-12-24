@@ -105,7 +105,7 @@ end subroutine
 ! CHECK-LABEL: func.func @_QPexplicit_parent_target(
 ! CHECK: %[[W:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFexplicit_parent_targetEw")
 ! CHECK: omp.map.info var_ptr(%[[W]]#1 : {{.*}}) map_clauses(storage) {{.*}}var_ptr_ptr(
-! CHECK: %[[DESC:.*]] = omp.map.info var_ptr(%[[W]]#1 : {{.*}}) map_clauses(always, to)
+! CHECK: %[[DESC:.*]] = omp.map.info var_ptr(%[[W]]#1 : {{.*}}) map_clauses(target_param, private, attach)
 ! CHECK: omp.target {{.*}}map_entries(%[[DESC]] ->
 subroutine explicit_parent_target(w)
   use component_structured_types
