@@ -796,6 +796,9 @@ public:
 
   bool IsForcefullyCompleted(lldb::opaque_compiler_type_t type) override;
 
+  std::vector<lldb_private::CompilerContext>
+  GetCompilerContext(lldb::opaque_compiler_type_t type) override;
+
   // Accessors
 
   std::string GetTypeName(lldb::opaque_compiler_type_t type,

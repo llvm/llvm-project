@@ -262,6 +262,16 @@ CompilerType ValueObject::GetCompilerType() {
 
   m_flags.m_did_calculate_complete_objc_class_type = true;
 
+  TargetSP target_sp = GetTargetSP();
+  if (target_sp && compiler_type.IsForcefullyCompletedType()) {
+    CompilerType complete_type =
+        target_sp->FindCompleteDefinition(compiler_type);
+    if (complete_type.IsValid()) {
+      m_override_type = complete_type;
+      return m_override_type;
+    }
+  }
+
   ProcessSP process_sp(
       GetUpdatePoint().GetExecutionContextRef().GetProcessSP());
 

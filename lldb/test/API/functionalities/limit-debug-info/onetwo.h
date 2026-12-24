@@ -64,3 +64,16 @@ struct One {
 };
 void One(float);
 } // namespace func_shadow
+
+namespace tmpl {
+// The explicit instantiation declaration keeps the definition of Box<int> out
+// of the debug info of all but one.cpp, which has the explicit instantiation
+// definition.
+template <typename T> struct Box {
+  T value;
+  constexpr Box(T value) : value(value) {}
+  virtual ~Box();
+};
+template <typename T> Box<T>::~Box() = default;
+extern template struct Box<int>;
+} // namespace tmpl

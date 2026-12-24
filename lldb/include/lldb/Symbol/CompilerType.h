@@ -269,6 +269,16 @@ public:
 
   bool IsForcefullyCompleted() const;
 
+  /// Whether the class this type names, after looking through typedefs,
+  /// qualifiers, arrays, pointers and references, is forcefully completed.
+  /// Unlike IsForcefullyCompleted(), this looks past those wrappers, but it
+  /// never looks at the members of the class.
+  bool IsForcefullyCompletedType() const;
+
+  /// Returns the declaration contexts enclosing this type, outermost first,
+  /// followed by the type itself. Empty if the type has no declaration.
+  std::vector<lldb_private::CompilerContext> GetCompilerContext() const;
+
   /// AST related queries.
   /// \{
   size_t GetPointerByteSize() const;
@@ -380,6 +390,10 @@ public:
   /// type is valid and the type system supports restrict modifiers, else return
   /// an invalid type.
   CompilerType AddRestrictModifier() const;
+
+  /// Return this type with the qualifiers in \a mask, in the format returned
+  /// by GetTypeQualifiers(), added.
+  CompilerType AddTypeQualifiers(unsigned mask) const;
 
   /// Create a typedef to this type using "name" as the name of the typedef this
   /// type is valid and the type system supports typedefs, else return an
