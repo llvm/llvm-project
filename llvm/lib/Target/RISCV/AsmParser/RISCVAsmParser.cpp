@@ -82,6 +82,11 @@ class RISCVAsmParser : public MCTargetAsmParser {
   SMLoc getLoc() const { return getParser().getTok().getLoc(); }
   bool isRV64() const { return getSTI().hasFeature(RISCV::Feature64Bit); }
   bool isRVE() const { return getSTI().hasFeature(RISCV::FeatureStdExtE); }
+  // Returns true when pointers use YGPR (capability pointer mode).
+  bool hasStdExtYCapMode() const {
+    return getSTI().hasFeature(RISCV::FeatureStdExtY);
+  }
+
   bool enableExperimentalExtension() const {
     return getSTI().hasFeature(RISCV::Experimental);
   }
@@ -138,47 +143,47 @@ class RISCVAsmParser : public MCTargetAsmParser {
 
   // Helper to emit a combination of LUI, ADDI(W), and SLLI instructions that
   // synthesize the desired immediate value into the destination register.
-  void emitLoadImm(MCRegister DestReg, int64_t Value, MCStreamer &Out);
+  bool emitLoadImm(MCRegister DestReg, int64_t Value, MCStreamer &Out);
 
   // Helper to emit a combination of AUIPC and SecondOpcode. Used to implement
   // helpers such as emitLoadLocalAddress and emitLoadAddress.
-  void emitAuipcInstPair(MCRegister DestReg, MCRegister TmpReg,
+  bool emitAuipcInstPair(MCRegister DestReg, MCRegister TmpReg,
                          const MCExpr *Symbol, RISCV::Specifier VKHi,
                          unsigned SecondOpcode, SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo instruction "lla" used in PC-rel addressing.
-  void emitLoadLocalAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
+  bool emitLoadLocalAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo instruction "lga" used in GOT-rel addressing.
-  void emitLoadGlobalAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
+  bool emitLoadGlobalAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo instruction "la" used in GOT/PC-rel addressing.
-  void emitLoadAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
+  bool emitLoadAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo instruction "la.tls.ie" used in initial-exec TLS
   // addressing.
-  void emitLoadTLSIEAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
+  bool emitLoadTLSIEAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo instruction "la.tls.gd" used in global-dynamic TLS
   // addressing.
-  void emitLoadTLSGDAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
+  bool emitLoadTLSGDAddress(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo load/store instruction with a symbol.
-  void emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
+  bool emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
                            MCStreamer &Out, bool HasTmpReg);
 
   // Helper to emit Xqcilo pseudo load/store as qc.e.li + PseudoQCAccess pair.
   // For loads: qc.e.li rd, sym; lx rd, 0(rd), %qc.access(sym)
   // For stores: qc.e.li rt, sym; sx rs, 0(rt), %qc.access(sym)
-  void emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
+  bool emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
                                 MCStreamer &Out, bool HasTmpReg);
 
   // Helper to emit pseudo sign/zero extend instruction.
-  void emitPseudoExtend(MCInst &Inst, bool SignExtend, int64_t Width,
+  bool emitPseudoExtend(MCInst &Inst, bool SignExtend, int64_t Width,
                         SMLoc IDLoc, MCStreamer &Out);
 
   // Helper to emit pseudo vmsge{u}.vx instruction.
-  void emitVMSGE(MCInst &Inst, unsigned Opcode, SMLoc IDLoc, MCStreamer &Out);
+  bool emitVMSGE(MCInst &Inst, unsigned Opcode, SMLoc IDLoc, MCStreamer &Out);
 
   // Checks that a PseudoAddTPRel is using x4/tp in its second input operand.
   // Enforcing this using a restricted register class for the second input
@@ -1221,12 +1226,12 @@ public:
   }
 
   static std::unique_ptr<RISCVOperand>
-  createRegReg(MCRegister BaseReg, MCRegister OffsetReg, SMLoc S) {
+  createRegReg(MCRegister BaseReg, MCRegister OffsetReg, SMLoc S, SMLoc E) {
     auto Op = std::make_unique<RISCVOperand>(KindTy::RegReg);
     Op->RegReg.BaseReg = BaseReg;
     Op->RegReg.OffsetReg = OffsetReg;
     Op->StartLoc = S;
-    Op->EndLoc = S;
+    Op->EndLoc = E;
     return Op;
   }
 
@@ -2778,10 +2783,11 @@ ParseStatus RISCVAsmParser::parseRegReg(OperandVector &Operands) {
     return Error(getLoc(), "expected GPR register");
   getLexer().Lex();
 
+  SMLoc E = getTok().getEndLoc();
   if (parseToken(AsmToken::RParen, "expected ')'"))
     return ParseStatus::Failure;
 
-  Operands.push_back(RISCVOperand::createRegReg(BaseReg, OffsetReg, S));
+  Operands.push_back(RISCVOperand::createRegReg(BaseReg, OffsetReg, S, E));
 
   return ParseStatus::Success;
 }
@@ -3551,7 +3557,7 @@ void RISCVAsmParser::emitToStreamer(MCStreamer &S, const MCInst &Inst) {
   S.emitInstruction((Res ? CInst : Inst), STI);
 }
 
-void RISCVAsmParser::emitLoadImm(MCRegister DestReg, int64_t Value,
+bool RISCVAsmParser::emitLoadImm(MCRegister DestReg, int64_t Value,
                                  MCStreamer &Out) {
   SmallVector<MCInst, 8> Seq;
   RISCVMatInt::generateMCInstSeq(Value, getSTI(), DestReg, Seq);
@@ -3559,9 +3565,10 @@ void RISCVAsmParser::emitLoadImm(MCRegister DestReg, int64_t Value,
   for (MCInst &Inst : Seq) {
     emitToStreamer(Out, Inst);
   }
+  return false;
 }
 
-void RISCVAsmParser::emitAuipcInstPair(MCRegister DestReg, MCRegister TmpReg,
+bool RISCVAsmParser::emitAuipcInstPair(MCRegister DestReg, MCRegister TmpReg,
                                        const MCExpr *Symbol,
                                        RISCV::Specifier VKHi,
                                        unsigned SecondOpcode, SMLoc IDLoc,
@@ -3585,9 +3592,10 @@ void RISCVAsmParser::emitAuipcInstPair(MCRegister DestReg, MCRegister TmpReg,
                           .addReg(DestReg)
                           .addReg(TmpReg)
                           .addExpr(RefToLinkTmpLabel));
+  return false;
 }
 
-void RISCVAsmParser::emitLoadLocalAddress(MCInst &Inst, SMLoc IDLoc,
+bool RISCVAsmParser::emitLoadLocalAddress(MCInst &Inst, SMLoc IDLoc,
                                           MCStreamer &Out) {
   // The load local address pseudo-instruction "lla" is used in PC-relative
   // addressing of local symbols:
@@ -3595,19 +3603,24 @@ void RISCVAsmParser::emitLoadLocalAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %pcrel_hi(symbol)
   //             ADDI rdest, rdest, %pcrel_lo(TmpLabel)
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "address-generation pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   if (STI->hasFeature(RISCV::Feature32Bit) &&
       STI->hasFeature(RISCV::FeatureVendorXqcili) &&
-      !ParserOptions.IsPicEnabled)
+      !ParserOptions.IsPicEnabled) {
     emitToStreamer(
         Out, MCInstBuilder(RISCV::QC_E_LI).addReg(DestReg).addExpr(Symbol));
-  else
-    emitAuipcInstPair(DestReg, DestReg, Symbol, RISCV::S_PCREL_HI, RISCV::ADDI,
-                      IDLoc, Out);
+    return false;
+  }
+  return emitAuipcInstPair(DestReg, DestReg, Symbol, RISCV::S_PCREL_HI,
+                           RISCV::ADDI, IDLoc, Out);
 }
 
-void RISCVAsmParser::emitLoadGlobalAddress(MCInst &Inst, SMLoc IDLoc,
+bool RISCVAsmParser::emitLoadGlobalAddress(MCInst &Inst, SMLoc IDLoc,
                                            MCStreamer &Out) {
   // The load global address pseudo-instruction "lga" is used in GOT-indirect
   // addressing of global symbols:
@@ -3615,14 +3628,18 @@ void RISCVAsmParser::emitLoadGlobalAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %got_pcrel_hi(symbol)
   //             Lx rdest, %pcrel_lo(TmpLabel)(rdest)
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "address-generation pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   unsigned SecondOpcode = isRV64() ? RISCV::LD : RISCV::LW;
-  emitAuipcInstPair(DestReg, DestReg, Symbol, RISCV::S_GOT_HI, SecondOpcode,
-                    IDLoc, Out);
+  return emitAuipcInstPair(DestReg, DestReg, Symbol, RISCV::S_GOT_HI,
+                           SecondOpcode, IDLoc, Out);
 }
 
-void RISCVAsmParser::emitLoadAddress(MCInst &Inst, SMLoc IDLoc,
+bool RISCVAsmParser::emitLoadAddress(MCInst &Inst, SMLoc IDLoc,
                                      MCStreamer &Out) {
   // The load address pseudo-instruction "la" is used in PC-relative and
   // GOT-indirect addressing of global symbols:
@@ -3632,12 +3649,11 @@ void RISCVAsmParser::emitLoadAddress(MCInst &Inst, SMLoc IDLoc,
   // or (for PIC)
   //   lga rdest, symbol
   if (ParserOptions.IsPicEnabled)
-    emitLoadGlobalAddress(Inst, IDLoc, Out);
-  else
-    emitLoadLocalAddress(Inst, IDLoc, Out);
+    return emitLoadGlobalAddress(Inst, IDLoc, Out);
+  return emitLoadLocalAddress(Inst, IDLoc, Out);
 }
 
-void RISCVAsmParser::emitLoadTLSIEAddress(MCInst &Inst, SMLoc IDLoc,
+bool RISCVAsmParser::emitLoadTLSIEAddress(MCInst &Inst, SMLoc IDLoc,
                                           MCStreamer &Out) {
   // The load TLS IE address pseudo-instruction "la.tls.ie" is used in
   // initial-exec TLS model addressing of global symbols:
@@ -3645,14 +3661,16 @@ void RISCVAsmParser::emitLoadTLSIEAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %tls_ie_pcrel_hi(symbol)
   //             Lx rdest, %pcrel_lo(TmpLabel)(rdest)
+  if (hasStdExtYCapMode())
+    return Error(IDLoc, "TLS pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   unsigned SecondOpcode = isRV64() ? RISCV::LD : RISCV::LW;
-  emitAuipcInstPair(DestReg, DestReg, Symbol, ELF::R_RISCV_TLS_GOT_HI20,
-                    SecondOpcode, IDLoc, Out);
+  return emitAuipcInstPair(DestReg, DestReg, Symbol, ELF::R_RISCV_TLS_GOT_HI20,
+                           SecondOpcode, IDLoc, Out);
 }
 
-void RISCVAsmParser::emitLoadTLSGDAddress(MCInst &Inst, SMLoc IDLoc,
+bool RISCVAsmParser::emitLoadTLSGDAddress(MCInst &Inst, SMLoc IDLoc,
                                           MCStreamer &Out) {
   // The load TLS GD address pseudo-instruction "la.tls.gd" is used in
   // global-dynamic TLS model addressing of global symbols:
@@ -3660,13 +3678,15 @@ void RISCVAsmParser::emitLoadTLSGDAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %tls_gd_pcrel_hi(symbol)
   //             ADDI rdest, rdest, %pcrel_lo(TmpLabel)
+  if (hasStdExtYCapMode())
+    return Error(IDLoc, "TLS pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
-  emitAuipcInstPair(DestReg, DestReg, Symbol, ELF::R_RISCV_TLS_GD_HI20,
-                    RISCV::ADDI, IDLoc, Out);
+  return emitAuipcInstPair(DestReg, DestReg, Symbol, ELF::R_RISCV_TLS_GD_HI20,
+                           RISCV::ADDI, IDLoc, Out);
 }
 
-void RISCVAsmParser::emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode,
+bool RISCVAsmParser::emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode,
                                          SMLoc IDLoc, MCStreamer &Out,
                                          bool HasTmpReg) {
   // The load/store pseudo-instruction does a pc-relative load with
@@ -3682,17 +3702,25 @@ void RISCVAsmParser::emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode,
   MCRegister TmpReg = Inst.getOperand(0).getReg();
 
   // If TmpReg is a GPR pair, get the even register.
+  const MCRegisterInfo *RI = getContext().getRegisterInfo();
   if (getRISCVMCRegisterClass(RISCV::GPRPairRegClassID).contains(TmpReg)) {
-    const MCRegisterInfo *RI = getContext().getRegisterInfo();
     TmpReg = RI->getSubReg(TmpReg, RISCV::sub_gpr_even);
   }
+  // The temporary register must be in the pointer register class which
+  // depends on capability mode
+  if (hasStdExtYCapMode() &&
+      getRISCVMCRegisterClass(RISCV::GPRRegClassID).contains(TmpReg))
+    TmpReg = convertToYGPR(TmpReg);
+  else if (!hasStdExtYCapMode() &&
+           getRISCVMCRegisterClass(RISCV::YGPRRegClassID).contains(TmpReg))
+    TmpReg = RI->getSubReg(TmpReg, RISCV::sub_cap_addr);
 
   const MCExpr *Symbol = Inst.getOperand(SymbolOpIdx).getExpr();
-  emitAuipcInstPair(DestReg, TmpReg, Symbol, RISCV::S_PCREL_HI, Opcode, IDLoc,
-                    Out);
+  return emitAuipcInstPair(DestReg, TmpReg, Symbol, RISCV::S_PCREL_HI, Opcode,
+                           IDLoc, Out);
 }
 
-void RISCVAsmParser::emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode,
+bool RISCVAsmParser::emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode,
                                               SMLoc IDLoc, MCStreamer &Out,
                                               bool HasTmpReg) {
   // For loads (HasTmpReg=false): operands are [rd, symbol]
@@ -3702,6 +3730,10 @@ void RISCVAsmParser::emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode,
   // For stores (HasTmpReg=true): operands are [rt, rs, symbol]
   //   qc.e.li rt, symbol
   //   sx rs, 0(rt), %qc.access(symbol)   [possibly compressed]
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "qc.e.* load/store pseudos are not supported in capability mode");
   MCRegister AddrReg = Inst.getOperand(0).getReg();
   unsigned SymbolOpIdx = HasTmpReg ? 2 : 1;
   const MCExpr *Symbol = Inst.getOperand(SymbolOpIdx).getExpr();
@@ -3775,9 +3807,10 @@ void RISCVAsmParser::emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode,
                             .addImm(0)
                             .addExpr(AccessExpr));
   }
+  return false;
 }
 
-void RISCVAsmParser::emitPseudoExtend(MCInst &Inst, bool SignExtend,
+bool RISCVAsmParser::emitPseudoExtend(MCInst &Inst, bool SignExtend,
                                       int64_t Width, SMLoc IDLoc,
                                       MCStreamer &Out) {
   // The sign/zero extend pseudo-instruction does two shifts, with the shift
@@ -3804,9 +3837,10 @@ void RISCVAsmParser::emitPseudoExtend(MCInst &Inst, bool SignExtend,
                           .addOperand(DestReg)
                           .addOperand(DestReg)
                           .addImm(ShAmt));
+  return false;
 }
 
-void RISCVAsmParser::emitVMSGE(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
+bool RISCVAsmParser::emitVMSGE(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
                                MCStreamer &Out) {
   if (Inst.getNumOperands() == 4 && !Inst.getOperand(3).getReg()) {
     // unmasked va >= x
@@ -3892,6 +3926,7 @@ void RISCVAsmParser::emitVMSGE(MCInst &Inst, unsigned Opcode, SMLoc IDLoc,
                             .addOperand(Inst.getOperand(0))
                             .setLoc(IDLoc));
   }
+  return false;
 }
 
 bool RISCVAsmParser::checkPseudoAddTPRel(MCInst &Inst,
@@ -4133,6 +4168,37 @@ bool RISCVAsmParser::validateInstruction(MCInst &Inst,
       return true;
   }
 
+  // A vector register cannot provide source operands with more than one EEW in
+  // a single instruction, and the mask register is read with EEW=1. So if v0 is
+  // used as the mask (or carry-in), it cannot also be a source with EEW!=1.
+  int MaskIdx = RISCV::getNamedOperandIdx(Opcode, RISCV::OpName::vm);
+  if (MaskIdx >= 0 && Inst.getOperand(MaskIdx).isReg() &&
+      Inst.getOperand(MaskIdx).getReg() == RISCV::V0) {
+    // These instructions read vs2 as a mask register, so EEW=1.
+    switch (Opcode) {
+    case RISCV::VCPOP_M:
+    case RISCV::VFIRST_M:
+    case RISCV::VMSBF_M:
+    case RISCV::VMSIF_M:
+    case RISCV::VMSOF_M:
+    case RISCV::VIOTA_M:
+      break;
+    default: {
+      for (auto OpName :
+           {RISCV::OpName::vs1, RISCV::OpName::vs2, RISCV::OpName::vs3}) {
+        int Idx = RISCV::getNamedOperandIdx(Opcode, OpName);
+        if (Idx < 0 || !Inst.getOperand(Idx).isReg())
+          continue;
+        if (Inst.getOperand(Idx).getReg() == RISCV::V0)
+          return Error(Operands[1]->getStartLoc(),
+                       "a source vector register group cannot overlap the "
+                       "mask register");
+      }
+      break;
+    }
+    }
+  }
+
   const MCInstrDesc &MCID = MII.get(Opcode);
   if (!(MCID.TSFlags & RISCVII::RVVConstraintMask))
     return false;
@@ -4189,8 +4255,7 @@ bool RISCVAsmParser::validateInstruction(MCInst &Inst,
     assert(VMIdx >= 0 && "No vm operand?");
 
     if (DestReg == RISCV::V0) {
-      if (MCID.operands()[Inst.getNumOperands() - 1].OperandType !=
-          RISCVOp::OPERAND_VMASK)
+      if (MCID.operands()[VMIdx].OperandType != RISCVOp::OPERAND_VMASK)
         return Error(Loc, "the destination vector register group cannot be V0");
 
       // Regardless masked or unmasked version, the number of operands is the
@@ -4308,6 +4373,10 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
   }
   case RISCV::PseudoLLAImm:
   case RISCV::PseudoLAImm:
+    if (hasStdExtYCapMode())
+      return Error(IDLoc, "address-generation pseudos are not supported in "
+                          "capability mode yet");
+    [[fallthrough]];
   case RISCV::PseudoLI: {
     MCRegister Reg = Inst.getOperand(0).getReg();
     const MCOperand &Op1 = Inst.getOperand(1);
@@ -4326,119 +4395,106 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     // represents the expected signed 64-bit number.
     if (!isRV64())
       Imm = SignExtend64<32>(Imm);
-    emitLoadImm(Reg, Imm, Out);
-    return false;
+    return emitLoadImm(Reg, Imm, Out);
   }
   case RISCV::PseudoLLA:
-    emitLoadLocalAddress(Inst, IDLoc, Out);
-    return false;
+    return emitLoadLocalAddress(Inst, IDLoc, Out);
   case RISCV::PseudoLGA:
-    emitLoadGlobalAddress(Inst, IDLoc, Out);
-    return false;
+    return emitLoadGlobalAddress(Inst, IDLoc, Out);
   case RISCV::PseudoLA:
-    emitLoadAddress(Inst, IDLoc, Out);
-    return false;
+    return emitLoadAddress(Inst, IDLoc, Out);
   case RISCV::PseudoLA_TLS_IE:
-    emitLoadTLSIEAddress(Inst, IDLoc, Out);
-    return false;
+    return emitLoadTLSIEAddress(Inst, IDLoc, Out);
   case RISCV::PseudoLA_TLS_GD:
-    emitLoadTLSGDAddress(Inst, IDLoc, Out);
-    return false;
+    return emitLoadTLSGDAddress(Inst, IDLoc, Out);
   case RISCV::PseudoLB:
-    emitLoadStoreSymbol(Inst, RISCV::LB, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LB, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLBU:
-    emitLoadStoreSymbol(Inst, RISCV::LBU, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LBU, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLH:
-    emitLoadStoreSymbol(Inst, RISCV::LH, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LH, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLHU:
-    emitLoadStoreSymbol(Inst, RISCV::LHU, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LHU, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLW:
-    emitLoadStoreSymbol(Inst, RISCV::LW, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LW, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLWU:
-    emitLoadStoreSymbol(Inst, RISCV::LWU, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LWU, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLD:
-    emitLoadStoreSymbol(Inst, RISCV::LD, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LD, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoLD_RV32:
-    emitLoadStoreSymbol(Inst, RISCV::LD_RV32, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::LD_RV32, IDLoc, Out,
+                               /*HasTmpReg=*/false);
+  case RISCV::PseudoLY:
+    return emitLoadStoreSymbol(Inst, RISCV::LY, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoFLH:
-    emitLoadStoreSymbol(Inst, RISCV::FLH, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FLH, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoFLW:
-    emitLoadStoreSymbol(Inst, RISCV::FLW, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FLW, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoFLD:
-    emitLoadStoreSymbol(Inst, RISCV::FLD, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FLD, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoFLQ:
-    emitLoadStoreSymbol(Inst, RISCV::FLQ, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FLQ, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoSB:
-    emitLoadStoreSymbol(Inst, RISCV::SB, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::SB, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSH:
-    emitLoadStoreSymbol(Inst, RISCV::SH, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::SH, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSW:
-    emitLoadStoreSymbol(Inst, RISCV::SW, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::SW, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSD:
-    emitLoadStoreSymbol(Inst, RISCV::SD, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::SD, IDLoc, Out, /*HasTmpReg=*/true);
+  case RISCV::PseudoSY:
+    return emitLoadStoreSymbol(Inst, RISCV::SY, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSD_RV32:
-    emitLoadStoreSymbol(Inst, RISCV::SD_RV32, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::SD_RV32, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoQC_E_LB:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLB, IDLoc, Out,
-                             /*HasTmpReg=*/false);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLB, IDLoc, Out,
+                                    /*HasTmpReg=*/false);
   case RISCV::PseudoQC_E_LBU:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLBU, IDLoc, Out,
-                             /*HasTmpReg=*/false);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLBU, IDLoc, Out,
+                                    /*HasTmpReg=*/false);
   case RISCV::PseudoQC_E_LH:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLH, IDLoc, Out,
-                             /*HasTmpReg=*/false);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLH, IDLoc, Out,
+                                    /*HasTmpReg=*/false);
   case RISCV::PseudoQC_E_LHU:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLHU, IDLoc, Out,
-                             /*HasTmpReg=*/false);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLHU, IDLoc, Out,
+                                    /*HasTmpReg=*/false);
   case RISCV::PseudoQC_E_LW:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLW, IDLoc, Out,
-                             /*HasTmpReg=*/false);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessLW, IDLoc, Out,
+                                    /*HasTmpReg=*/false);
   case RISCV::PseudoQC_E_SB:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessSB, IDLoc, Out,
-                             /*HasTmpReg=*/true);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessSB, IDLoc, Out,
+                                    /*HasTmpReg=*/true);
   case RISCV::PseudoQC_E_SH:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessSH, IDLoc, Out,
-                             /*HasTmpReg=*/true);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessSH, IDLoc, Out,
+                                    /*HasTmpReg=*/true);
   case RISCV::PseudoQC_E_SW:
-    emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessSW, IDLoc, Out,
-                             /*HasTmpReg=*/true);
-    return false;
+    return emitQCELILoadStoreSymbol(Inst, RISCV::PseudoQCAccessSW, IDLoc, Out,
+                                    /*HasTmpReg=*/true);
   case RISCV::PseudoFSH:
-    emitLoadStoreSymbol(Inst, RISCV::FSH, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FSH, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoFSW:
-    emitLoadStoreSymbol(Inst, RISCV::FSW, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FSW, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoFSD:
-    emitLoadStoreSymbol(Inst, RISCV::FSD, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FSD, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoFSQ:
-    emitLoadStoreSymbol(Inst, RISCV::FSQ, IDLoc, Out, /*HasTmpReg=*/true);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::FSQ, IDLoc, Out,
+                               /*HasTmpReg=*/true);
   case RISCV::PseudoAddTPRel:
     if (checkPseudoAddTPRel(Inst, Operands))
       return true;
@@ -4448,25 +4504,22 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
       return true;
     break;
   case RISCV::PseudoSEXT_B:
-    emitPseudoExtend(Inst, /*SignExtend=*/true, /*Width=*/8, IDLoc, Out);
-    return false;
+    return emitPseudoExtend(Inst, /*SignExtend=*/true, /*Width=*/8, IDLoc, Out);
   case RISCV::PseudoSEXT_H:
-    emitPseudoExtend(Inst, /*SignExtend=*/true, /*Width=*/16, IDLoc, Out);
-    return false;
+    return emitPseudoExtend(Inst, /*SignExtend=*/true, /*Width=*/16, IDLoc,
+                            Out);
   case RISCV::PseudoZEXT_H:
-    emitPseudoExtend(Inst, /*SignExtend=*/false, /*Width=*/16, IDLoc, Out);
-    return false;
+    return emitPseudoExtend(Inst, /*SignExtend=*/false, /*Width=*/16, IDLoc,
+                            Out);
   case RISCV::PseudoZEXT_W:
-    emitPseudoExtend(Inst, /*SignExtend=*/false, /*Width=*/32, IDLoc, Out);
-    return false;
+    return emitPseudoExtend(Inst, /*SignExtend=*/false, /*Width=*/32, IDLoc,
+                            Out);
   case RISCV::PseudoVMSGEU_VX_M:
   case RISCV::PseudoVMSGEU_VX_M_T:
-    emitVMSGE(Inst, RISCV::VMSLTU_VX, IDLoc, Out);
-    return false;
+    return emitVMSGE(Inst, RISCV::VMSLTU_VX, IDLoc, Out);
   case RISCV::PseudoVMSGE_VX_M:
   case RISCV::PseudoVMSGE_VX_M_T:
-    emitVMSGE(Inst, RISCV::VMSLT_VX, IDLoc, Out);
-    return false;
+    return emitVMSGE(Inst, RISCV::VMSLT_VX, IDLoc, Out);
   case RISCV::PseudoVMSGE_VI:
   case RISCV::PseudoVMSLT_VI: {
     // These instructions are signed and so is immediate so we can subtract one
@@ -4515,8 +4568,8 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     return false;
   }
   case RISCV::PseudoCV_ELW:
-    emitLoadStoreSymbol(Inst, RISCV::CV_ELW, IDLoc, Out, /*HasTmpReg=*/false);
-    return false;
+    return emitLoadStoreSymbol(Inst, RISCV::CV_ELW, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   }
 
   emitToStreamer(Out, Inst);

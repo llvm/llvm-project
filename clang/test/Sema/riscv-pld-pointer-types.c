@@ -21,22 +21,17 @@ int8x4_t test_pld_i8x4_array(void) {
   return __riscv_pld_i8x4(a);
 }
 
-int8x4_t test_pld_i8x4_wrong_pointer_type(float *p) {
-  // expected-error@+1 {{incompatible pointer types passing 'float *' to parameter of type 'int8_t *' (aka 'signed char *')}}
+int8x4_t test_pld_i8x4_wrong_pointer_type(const float *p) {
+  // expected-error@+1 {{incompatible pointer types passing 'const float *' to parameter of type 'const int8_t *' (aka 'const signed char *')}}
   return __riscv_pld_i8x4(p);
 }
 
-uint16x2_t test_pld_u16x2_wrong_pointer_type(uint32_t *p) {
-  // expected-error@+1 {{incompatible pointer types passing 'uint32_t *' (aka 'unsigned int *') to parameter of type 'uint16_t *' (aka 'unsigned short *')}}
+uint16x2_t test_pld_u16x2_wrong_pointer_type(const uint32_t *p) {
+  // expected-error@+1 {{incompatible pointer types passing 'const uint32_t *' (aka 'const unsigned int *') to parameter of type 'const uint16_t *' (aka 'const unsigned short *')}}
   return __riscv_pld_u16x2(p);
 }
 
-int32x2_t test_pld_i32x2_wrong_pointer_type(int8x4_t *p) {
-  // expected-error@+1 {{incompatible pointer types passing 'int8x4_t *' to parameter of type 'int32_t *' (aka 'int *')}}
+int32x2_t test_pld_i32x2_wrong_pointer_type(const int8x4_t *p) {
+  // expected-error@+1 {{incompatible pointer types passing 'const int8x4_t *' to parameter of type 'const int32_t *' (aka 'const int *')}}
   return __riscv_pld_i32x2(p);
-}
-
-int16x4_t test_pld_i16x4_const_discards_qualifiers(const int16_t *p) {
-  // expected-warning@+1 {{passing 'const int16_t *' (aka 'const short *') to parameter of type 'int16_t *' (aka 'short *') discards qualifiers}}
-  return __riscv_pld_i16x4(p);
 }
