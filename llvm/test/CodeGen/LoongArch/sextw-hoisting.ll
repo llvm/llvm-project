@@ -420,8 +420,9 @@ exit:
   ret void
 }
 
-; Negative test: the indirect edge of the callbr leaves %asm before its
-; terminators, so a sext.w placed there wouldn't be executed on that edge.
+; The callbr is %asm's terminator, so a sext.w placed before it would be
+; executed on the indirect edge too. MachineSink splits that edge to move the
+; zero for %i into it, and the sext.w goes into the new block.
 define void @no_hoist_inlineasm_br(i1 %cond, ptr %dest, i32 %a, i32 %b, i32 signext %n) nounwind {
 ; CHECK-LABEL: no_hoist_inlineasm_br:
 ; CHECK:       # %bb.0: # %entry
@@ -434,33 +435,35 @@ define void @no_hoist_inlineasm_br(i1 %cond, ptr %dest, i32 %a, i32 %b, i32 sign
 ; CHECK-NEXT:    move $fp, $a4
 ; CHECK-NEXT:    beqz $a0, .LBB5_3
 ; CHECK-NEXT:  # %bb.1: # %asm
-; CHECK-NEXT:    move $s0, $a2
-; CHECK-NEXT:    move $s1, $zero
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
-; CHECK-NEXT:  .LBB5_2: # %exit
+; CHECK-NEXT:    b .LBB5_5
+; CHECK-NEXT:  .LBB5_2: # Inline asm indirect target
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    move $s1, $zero
+; CHECK-NEXT:    addi.w $s0, $a2, 0
+; CHECK-NEXT:    b .LBB5_4
+; CHECK-NEXT:  .LBB5_3: # %ind
+; CHECK-NEXT:    move $s1, $zero
+; CHECK-NEXT:    addi.w $s0, $a3, 0
+; CHECK-NEXT:    jr $a1
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB5_4: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    move $a0, $s0
+; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
+; CHECK-NEXT:    jirl $ra, $ra, 0
+; CHECK-NEXT:    add.w $s0, $s0, $s1
+; CHECK-NEXT:    addi.w $s1, $s1, 1
+; CHECK-NEXT:    blt $s1, $fp, .LBB5_4
+; CHECK-NEXT:  .LBB5_5: # %exit
 ; CHECK-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
 ; CHECK-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
 ; CHECK-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
 ; CHECK-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
 ; CHECK-NEXT:    addi.d $sp, $sp, 32
 ; CHECK-NEXT:    ret
-; CHECK-NEXT:  .LBB5_3: # %ind
-; CHECK-NEXT:    move $s1, $zero
-; CHECK-NEXT:    move $s0, $a3
-; CHECK-NEXT:    jr $a1
-; CHECK-NEXT:    .p2align 4, , 16
-; CHECK-NEXT:  .LBB5_4: # Inline asm indirect target
-; CHECK-NEXT:    # %loop
-; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    # Label of block must be emitted
-; CHECK-NEXT:    addi.w $a0, $s0, 0
-; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
-; CHECK-NEXT:    jirl $ra, $ra, 0
-; CHECK-NEXT:    add.d $s0, $s0, $s1
-; CHECK-NEXT:    addi.w $s1, $s1, 1
-; CHECK-NEXT:    blt $s1, $fp, .LBB5_4
-; CHECK-NEXT:    b .LBB5_2
 ;
 ; NOHOIST-LABEL: no_hoist_inlineasm_br:
 ; NOHOIST:       # %bb.0: # %entry
@@ -473,24 +476,20 @@ define void @no_hoist_inlineasm_br(i1 %cond, ptr %dest, i32 %a, i32 %b, i32 sign
 ; NOHOIST-NEXT:    move $fp, $a4
 ; NOHOIST-NEXT:    beqz $a0, .LBB5_3
 ; NOHOIST-NEXT:  # %bb.1: # %asm
-; NOHOIST-NEXT:    move $s0, $a2
-; NOHOIST-NEXT:    move $s1, $zero
 ; NOHOIST-NEXT:    #APP
 ; NOHOIST-NEXT:    #NO_APP
-; NOHOIST-NEXT:  .LBB5_2: # %exit
-; NOHOIST-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
-; NOHOIST-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
-; NOHOIST-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
-; NOHOIST-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
-; NOHOIST-NEXT:    addi.d $sp, $sp, 32
-; NOHOIST-NEXT:    ret
-; NOHOIST-NEXT:  .LBB5_3: # %ind
+; NOHOIST-NEXT:    b .LBB5_5
+; NOHOIST-NEXT:  .LBB5_2: # Inline asm indirect target
+; NOHOIST-NEXT:    # Label of block must be emitted
 ; NOHOIST-NEXT:    move $s1, $zero
+; NOHOIST-NEXT:    move $s0, $a2
+; NOHOIST-NEXT:    b .LBB5_4
+; NOHOIST-NEXT:  .LBB5_3: # %ind
 ; NOHOIST-NEXT:    move $s0, $a3
+; NOHOIST-NEXT:    move $s1, $zero
 ; NOHOIST-NEXT:    jr $a1
 ; NOHOIST-NEXT:    .p2align 4, , 16
-; NOHOIST-NEXT:  .LBB5_4: # Inline asm indirect target
-; NOHOIST-NEXT:    # %loop
+; NOHOIST-NEXT:  .LBB5_4: # %loop
 ; NOHOIST-NEXT:    # =>This Inner Loop Header: Depth=1
 ; NOHOIST-NEXT:    # Label of block must be emitted
 ; NOHOIST-NEXT:    addi.w $a0, $s0, 0
@@ -499,7 +498,13 @@ define void @no_hoist_inlineasm_br(i1 %cond, ptr %dest, i32 %a, i32 %b, i32 sign
 ; NOHOIST-NEXT:    add.d $s0, $s0, $s1
 ; NOHOIST-NEXT:    addi.w $s1, $s1, 1
 ; NOHOIST-NEXT:    blt $s1, $fp, .LBB5_4
-; NOHOIST-NEXT:    b .LBB5_2
+; NOHOIST-NEXT:  .LBB5_5: # %exit
+; NOHOIST-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
+; NOHOIST-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
+; NOHOIST-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
+; NOHOIST-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
+; NOHOIST-NEXT:    addi.d $sp, $sp, 32
+; NOHOIST-NEXT:    ret
 entry:
   br i1 %cond, label %asm, label %ind
 
@@ -885,6 +890,106 @@ outer.latch:
   %j.next = add i32 %j, 1
   %c2 = icmp slt i32 %j.next, %m
   br i1 %c2, label %outer, label %exit
+
+exit:
+  ret void
+}
+
+; Negative test: like no_hoist_inlineasm_br, but the PHIs take the same values
+; along both edges into the loop, so MachineSink has nothing to move into the
+; indirect edge and doesn't split it. The incoming block is %asm itself, and
+; isLegalToHoistInto() rejects a block with an asm goto.
+define void @no_hoist_inlineasm_br_unsplit(i1 %cond, ptr %dest, i32 %a, i32 signext %s, i32 signext %n) nounwind {
+; CHECK-LABEL: no_hoist_inlineasm_br_unsplit:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    addi.d $sp, $sp, -32
+; CHECK-NEXT:    st.d $ra, $sp, 24 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $fp, $sp, 16 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $s0, $sp, 8 # 8-byte Folded Spill
+; CHECK-NEXT:    st.d $s1, $sp, 0 # 8-byte Folded Spill
+; CHECK-NEXT:    andi $a0, $a0, 1
+; CHECK-NEXT:    move $fp, $a4
+; CHECK-NEXT:    move $s0, $a3
+; CHECK-NEXT:    move $s1, $a2
+; CHECK-NEXT:    beqz $a0, .LBB9_3
+; CHECK-NEXT:  # %bb.1: # %asm
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  .LBB9_2: # %exit
+; CHECK-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
+; CHECK-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
+; CHECK-NEXT:    addi.d $sp, $sp, 32
+; CHECK-NEXT:    ret
+; CHECK-NEXT:  .LBB9_3: # %ind
+; CHECK-NEXT:    jr $a1
+; CHECK-NEXT:    .p2align 4, , 16
+; CHECK-NEXT:  .LBB9_4: # Inline asm indirect target
+; CHECK-NEXT:    # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    addi.w $a0, $s1, 0
+; CHECK-NEXT:    pcaddu18i $ra, %call36(use)
+; CHECK-NEXT:    jirl $ra, $ra, 0
+; CHECK-NEXT:    add.d $s1, $s1, $s0
+; CHECK-NEXT:    addi.w $s0, $s0, 1
+; CHECK-NEXT:    blt $s0, $fp, .LBB9_4
+; CHECK-NEXT:    b .LBB9_2
+;
+; NOHOIST-LABEL: no_hoist_inlineasm_br_unsplit:
+; NOHOIST:       # %bb.0: # %entry
+; NOHOIST-NEXT:    addi.d $sp, $sp, -32
+; NOHOIST-NEXT:    st.d $ra, $sp, 24 # 8-byte Folded Spill
+; NOHOIST-NEXT:    st.d $fp, $sp, 16 # 8-byte Folded Spill
+; NOHOIST-NEXT:    st.d $s0, $sp, 8 # 8-byte Folded Spill
+; NOHOIST-NEXT:    st.d $s1, $sp, 0 # 8-byte Folded Spill
+; NOHOIST-NEXT:    andi $a0, $a0, 1
+; NOHOIST-NEXT:    move $fp, $a4
+; NOHOIST-NEXT:    move $s0, $a3
+; NOHOIST-NEXT:    move $s1, $a2
+; NOHOIST-NEXT:    beqz $a0, .LBB9_3
+; NOHOIST-NEXT:  # %bb.1: # %asm
+; NOHOIST-NEXT:    #APP
+; NOHOIST-NEXT:    #NO_APP
+; NOHOIST-NEXT:  .LBB9_2: # %exit
+; NOHOIST-NEXT:    ld.d $s1, $sp, 0 # 8-byte Folded Reload
+; NOHOIST-NEXT:    ld.d $s0, $sp, 8 # 8-byte Folded Reload
+; NOHOIST-NEXT:    ld.d $fp, $sp, 16 # 8-byte Folded Reload
+; NOHOIST-NEXT:    ld.d $ra, $sp, 24 # 8-byte Folded Reload
+; NOHOIST-NEXT:    addi.d $sp, $sp, 32
+; NOHOIST-NEXT:    ret
+; NOHOIST-NEXT:  .LBB9_3: # %ind
+; NOHOIST-NEXT:    jr $a1
+; NOHOIST-NEXT:    .p2align 4, , 16
+; NOHOIST-NEXT:  .LBB9_4: # Inline asm indirect target
+; NOHOIST-NEXT:    # %loop
+; NOHOIST-NEXT:    # =>This Inner Loop Header: Depth=1
+; NOHOIST-NEXT:    # Label of block must be emitted
+; NOHOIST-NEXT:    addi.w $a0, $s1, 0
+; NOHOIST-NEXT:    pcaddu18i $ra, %call36(use)
+; NOHOIST-NEXT:    jirl $ra, $ra, 0
+; NOHOIST-NEXT:    add.d $s1, $s1, $s0
+; NOHOIST-NEXT:    addi.w $s0, $s0, 1
+; NOHOIST-NEXT:    blt $s0, $fp, .LBB9_4
+; NOHOIST-NEXT:    b .LBB9_2
+entry:
+  br i1 %cond, label %asm, label %ind
+
+asm:
+  callbr void asm "", "!i"() to label %exit [label %loop]
+
+ind:
+  indirectbr ptr %dest, [label %loop, label %exit]
+
+loop:
+  %p = phi i32 [ %a, %asm ], [ %a, %ind ], [ %next, %loop ]
+  %i = phi i32 [ %s, %asm ], [ %s, %ind ], [ %i.next, %loop ]
+  call void @use(i32 signext %p)
+  %next = add i32 %p, %i
+  %i.next = add i32 %i, 1
+  %c = icmp slt i32 %i.next, %n
+  br i1 %c, label %loop, label %exit
 
 exit:
   ret void
