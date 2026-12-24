@@ -33,8 +33,17 @@
 // RUN: FileCheck %s --check-prefix=REBUILD < %t/remarks.txt
 // REBUILD: remark: building module 'M'
 
+// A file that is both #embed'd and __has_embed'd must be validated by its
+// contents, not just its size, even when __has_embed comes after #embed. Change
+// only the contents and mtime, not the size.
+// RUN: cp %t/quoted3.bin %t/include/quoted.bin
+// RUN: touch -m -a -t 202902010000 %t/include/quoted.bin
+// RUN: %{compile} -Rmodule-build 2> %t/remarks.txt | FileCheck %s --check-prefixes=QUOTED3,ANGLED2,NONEMPTY
+// RUN: FileCheck %s --check-prefix=REBUILD < %t/remarks.txt
+
 // QUOTED1-DAG: @quoted = internal constant [{{[0-9]+}} x i8] c"initial quoted
 // QUOTED2-DAG: @quoted = internal constant [{{[0-9]+}} x i8] c"changed quoted contents
+// QUOTED3-DAG: @quoted = internal constant [{{[0-9]+}} x i8] c"changed quoted CONTENTS
 // ANGLED1-DAG: @angled = internal constant [{{[0-9]+}} x i8] c"initial angled
 // ANGLED2-DAG: @angled = internal constant [{{[0-9]+}} x i8] c"changed angled contents
 // EMPTY-DAG: @maybe_empty_is_empty = internal constant i32 1
@@ -47,6 +56,9 @@ module M { header "M.h" }
 static const char quoted[] = {
 #embed "quoted.bin"
 };
+#if !__has_embed("quoted.bin")
+#error quoted.bin should be found
+#endif
 
 static const char angled[] = {
 #embed <angled.bin>
@@ -65,6 +77,8 @@ initial angled
 //--- include/maybe_empty.bin
 //--- quoted2.bin
 changed quoted contents
+//--- quoted3.bin
+changed quoted CONTENTS
 //--- angled2.bin
 changed angled contents
 //--- nonempty.bin

@@ -55,6 +55,14 @@
 // HAS_EMBED: file '{{.*[/\\]}}h.bin' has been modified since the precompiled header '{{.*[/\\]}}a.pch' was built
 // HAS_EMBED: note: size changed
 //
+// PCH only: Test that a __has_embed file that has a content cache entry via
+// -fmodules-embed-file is still validated by size only.
+// RUN: %clang_cc1 -emit-pch -o %t/b.pch -I %t -x objective-c-header %t/a.h -fvalidate-ast-input-files-content -fmodules-embed-file=%t/h.bin
+// RUN: echo 'has_embeX' > %t/h.bin
+// RUN: touch -m -a -t 202901010000 %t/h.bin
+// RUN: %clang_cc1 -fsyntax-only -I %t -include-pch %t/b.pch %s -verify -fvalidate-ast-input-files-content
+// RUN: echo 'has_embed' > %t/h.bin
+//
 // PCH only: Test an mtime mismatch with content change of an #embed
 // RUN: echo 'embeX' > %t/e.bin
 // RUN: touch -m -a -t 202901010000 %t/e.bin
