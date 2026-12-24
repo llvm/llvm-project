@@ -1832,7 +1832,12 @@ Error WasmObjectFile::parseElemSection(ReadContext &Ctx) {
       }
     } else {
       while (NumElems--) {
-        Segment.Functions.push_back(readVaruint32(Ctx));
+        uint32_t FunctionIndex = readVaruint32(Ctx);
+        if (!isValidFunctionIndex(FunctionIndex))
+          return make_error<GenericBinaryError>(
+              "invalid function index in element segment",
+              object_error::parse_failed);
+        Segment.Functions.push_back(FunctionIndex);
       }
     }
     ElemSegments.push_back(Segment);
