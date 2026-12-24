@@ -147,8 +147,17 @@ class ModulePass;
 
   extern char &PPCVSXFMAMutateID;
 
-  ModulePass *createPPCLowerMASSVEntriesPass();
-  void initializePPCLowerMASSVEntriesPass(PassRegistry &);
+  class PPCLowerMASSVEntriesPass
+      : public RequiredPassInfoMixin<PPCLowerMASSVEntriesPass> {
+    const PPCTargetMachine &TM;
+
+  public:
+    PPCLowerMASSVEntriesPass(const PPCTargetMachine &TM) : TM(TM) {}
+    PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  };
+
+  ModulePass *createPPCLowerMASSVEntriesLegacyPass();
+  void initializePPCLowerMASSVEntriesLegacyPass(PassRegistry &);
   extern char &PPCLowerMASSVEntriesID;
 
   class PPCGenScalarMASSEntriesPass

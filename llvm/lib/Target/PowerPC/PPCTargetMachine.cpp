@@ -75,7 +75,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCPreEmitPeepholePass(PR);
   initializePPCTLSDynamicCallPass(PR);
   initializePPCMIPeepholePass(PR);
-  initializePPCLowerMASSVEntriesPass(PR);
+  initializePPCLowerMASSVEntriesLegacyPass(PR);
   initializePPCGenScalarMASSEntriesLegacyPass(PR);
   initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
@@ -360,7 +360,7 @@ void PPCPassConfig::addIRPasses() {
   addPass(createAtomicExpandLegacyPass());
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  addPass(createPPCLowerMASSVEntriesPass());
+  addPass(createPPCLowerMASSVEntriesLegacyPass());
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.

@@ -20,6 +20,8 @@
 ; O0-NEXT: function
 ; O0-NEXT:   expand-ir-insts<O0>
 ; O0-NEXT:   atomic-expand
+; O0-NEXT: ppc-lower-massv-entries
+; O0-NEXT: function
 ; O0-NEXT:   verify
 ; O0-NEXT:   gc-lowering
 ; O0-NEXT: shadow-stack-gc-lowering
@@ -76,6 +78,8 @@
 ; O3-NEXT:   expand-ir-insts<O3>
 ; O3-NEXT:   ppc-bool-ret-to-int
 ; O3-NEXT:   atomic-expand
+; O3-NEXT: ppc-lower-massv-entries
+; O3-NEXT: function
 ; O3-NEXT:   separate-const-offset-from-gep<lower-gep>
 ; O3-NEXT:   early-cse<>
 ; O3-NEXT:   loop-mssa
