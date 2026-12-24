@@ -93,8 +93,9 @@ static bool isSupportedBlockShape(const xegpu::uArch::uArch *uArch,
   if (!uArch || !uArch->isSupportedInstruction(instKind))
     return false;
 
-  const auto *blockInst = dyn_cast<xegpu::uArch::BlockIOInstructionInterface>(
-      uArch->getInstruction(instKind));
+  const auto *blockInst =
+      dyn_cast_or_null<xegpu::uArch::BlockIOInstructionInterface>(
+          uArch->getInstruction(instKind));
   if (!blockInst)
     return false;
 
@@ -1656,8 +1657,7 @@ static bool is2DBlockLoadable(PatternRewriter &rewriter,
   if (xferMask.maskingOp &&
       failed(isMaskReplaceableBy2DBlockIO(rewriter, readOp, xferMask)))
     return false;
-  const xegpu::uArch::uArch *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(readOp).value_or(""));
+  const xegpu::uArch::uArch *uArch = xegpu::getUArch(readOp);
   return isSupportedBlockShape(
       uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockLoad, tileShape,
       readOp.getVectorType().getElementType(), hasTranspose);
@@ -1686,8 +1686,7 @@ static bool is2DBlockStorable(PatternRewriter &rewriter,
   if (xferMask.maskingOp &&
       failed(isMaskReplaceableBy2DBlockIO(rewriter, writeOp, xferMask)))
     return false;
-  const xegpu::uArch::uArch *uArch =
-      xegpu::uArch::getUArch(xegpu::getChipStr(writeOp).value_or(""));
+  const xegpu::uArch::uArch *uArch = xegpu::getUArch(writeOp);
   return isSupportedBlockShape(
       uArch, xegpu::uArch::InstructionKind::Subgroup2DBlockStore,
       vecTy.getShape(), vecTy.getElementType());

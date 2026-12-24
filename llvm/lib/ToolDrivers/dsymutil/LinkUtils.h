@@ -77,7 +77,7 @@ struct LinkOptions {
       dwarf_linker::DWARFLinkerBase::OutputFileType::Object;
 
   /// The accelerator table kind
-  DsymutilAccelTableKind TheAccelTableKind;
+  DsymutilAccelTableKind TheAccelTableKind = DsymutilAccelTableKind::Default;
 
   /// -oso-prepend-path
   std::string PrependPath;
