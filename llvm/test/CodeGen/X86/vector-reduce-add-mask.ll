@@ -1516,7 +1516,7 @@ define i16 @test_v4i16_v4i8(<4 x i16> %a0) nounwind {
 ;
 ; X86-AVX1-FAST-LABEL: test_v4i16_v4i8:
 ; X86-AVX1-FAST:       # %bb.0:
-; X86-AVX1-FAST-NEXT:    vpmulhuw {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0 # [64,32,16,8,u,u,u,u]
+; X86-AVX1-FAST-NEXT:    vpmulhuw {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0 # [64,32,16,8,0,0,0,0]
 ; X86-AVX1-FAST-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
 ; X86-AVX1-FAST-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
 ; X86-AVX1-FAST-NEXT:    vphaddw %xmm0, %xmm0, %xmm0
@@ -1526,7 +1526,7 @@ define i16 @test_v4i16_v4i8(<4 x i16> %a0) nounwind {
 ;
 ; X64-AVX1-FAST-LABEL: test_v4i16_v4i8:
 ; X64-AVX1-FAST:       # %bb.0:
-; X64-AVX1-FAST-NEXT:    vpmulhuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [64,32,16,8,u,u,u,u]
+; X64-AVX1-FAST-NEXT:    vpmulhuw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [64,32,16,8,0,0,0,0]
 ; X64-AVX1-FAST-NEXT:    vpshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
 ; X64-AVX1-FAST-NEXT:    vpaddw %xmm1, %xmm0, %xmm0
 ; X64-AVX1-FAST-NEXT:    vphaddw %xmm0, %xmm0, %xmm0
