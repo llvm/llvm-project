@@ -30,10 +30,10 @@ using namespace llvm::object;
 
 // Returns the size of debug_str_offsets section headers in bytes.
 static uint64_t debugStrOffsetsHeaderSize(DataExtractor StrOffsetsData,
-                                          uint16_t DwarfVersion) {
+                                          uint16_t DwarfVersion,
+                                          uint64_t Offset = 0) {
   if (DwarfVersion <= 4)
     return 0; // There is no header before dwarf 5.
-  uint64_t Offset = 0;
   uint64_t Length = StrOffsetsData.getU32(&Offset);
   if (Length == llvm::dwarf::DW_LENGTH_DWARF64)
     return 16; // unit length: 12 bytes, version: 2 bytes, padding: 2 bytes.
@@ -68,7 +68,8 @@ static Expected<uint64_t> getCUAbbrev(StringRef Abbrev, uint64_t AbbrCode,
 
 static Expected<const char *>
 getIndexedString(dwarf::Form Form, DataExtractor InfoData, uint64_t &InfoOffset,
-                 StringRef StrOffsets, StringRef Str, uint16_t Version) {
+                 StringRef StrOffsets, StringRef Str, uint16_t Version,
+                 dwarf::DwarfFormat UnitFormat) {
   if (Form == dwarf::DW_FORM_string)
     return InfoData.getCStr(&InfoOffset);
   uint64_t StrIndex;
@@ -96,10 +97,14 @@ getIndexedString(dwarf::Form Form, DataExtractor InfoData, uint64_t &InfoOffset,
         "DW_FORM_strx3, DW_FORM_strx4, or DW_FORM_GNU_str_index.");
   }
   DataExtractor StrOffsetsData(StrOffsets, InfoData.isLittleEndian());
-  uint64_t StrOffsetsOffset = 4 * StrIndex;
-  StrOffsetsOffset += debugStrOffsetsHeaderSize(StrOffsetsData, Version);
+  uint64_t HeaderSize = debugStrOffsetsHeaderSize(StrOffsetsData, Version);
+  // Pre-v5 tables have no header; their entry size follows the unit format.
+  unsigned EntrySize = 4;
+  if (HeaderSize == 16 || (HeaderSize == 0 && UnitFormat == dwarf::DWARF64))
+    EntrySize = 8;
+  uint64_t StrOffsetsOffset = HeaderSize + EntrySize * StrIndex;
 
-  uint64_t StrOffset = StrOffsetsData.getU32(&StrOffsetsOffset);
+  uint64_t StrOffset = StrOffsetsData.getUnsigned(&StrOffsetsOffset, EntrySize);
   DataExtractor StrData(Str, InfoData.isLittleEndian());
   return StrData.getCStr(&StrOffset);
 }
@@ -137,8 +142,9 @@ getCUIdentifiers(InfoSectionUnitHeader &Header, StringRef Abbrev,
                              ImplicitConst)) {
     switch (Name) {
     case dwarf::DW_AT_name: {
-      Expected<const char *> EName = getIndexedString(
-          Form, InfoData, Offset, StrOffsets, Str, Header.Version);
+      Expected<const char *> EName =
+          getIndexedString(Form, InfoData, Offset, StrOffsets, Str,
+                           Header.Version, Header.Format);
       if (!EName)
         return EName.takeError();
       ID.Name = *EName;
@@ -146,8 +152,9 @@ getCUIdentifiers(InfoSectionUnitHeader &Header, StringRef Abbrev,
     }
     case dwarf::DW_AT_GNU_dwo_name:
     case dwarf::DW_AT_dwo_name: {
-      Expected<const char *> EName = getIndexedString(
-          Form, InfoData, Offset, StrOffsets, Str, Header.Version);
+      Expected<const char *> EName =
+          getIndexedString(Form, InfoData, Offset, StrOffsets, Str,
+                           Header.Version, Header.Format);
       if (!EName)
         return EName.takeError();
       ID.DWOName = *EName;
@@ -276,7 +283,7 @@ static Error addAllTypesFromTypesSection(
   for (StringRef Types : TypesSections) {
     Out.switchSection(OutputSection);
     uint64_t Offset = 0;
-    DataExtractor Data(Types, IsLittleEndian);
+    DWARFDataExtractor Data(Types, IsLittleEndian, 0);
     while (Data.isValidOffset(Offset)) {
       UnitIndexEntry Entry = CUEntry;
       // Zero out the debug_info contribution
@@ -284,23 +291,28 @@ static Error addAllTypesFromTypesSection(
       auto &C = Entry.Contributions[getContributionIndex(DW_SECT_EXT_TYPES, 2)];
       C.setOffset(TypesOffset);
       auto PrevOffset = Offset;
-      // Length of the unit, including the 4 byte length field.
-      C.setLength(Data.getU32(&Offset) + 4);
+      auto [Length, Format] = Data.getInitialLength(&Offset);
+      if (Length > Types.size() - Offset)
+        return make_error<DWPError>(
+            "type unit exceeds .debug_types section range: " +
+            utostr(Offset + Length) + " >= " + utostr(Types.size()));
+      C.setLength(Length + dwarf::getUnitLengthFieldByteSize(Format));
 
       Data.getU16(&Offset); // Version
-      Data.getU32(&Offset); // Abbrev offset
+      // Abbrev offset
+      Data.getUnsigned(&Offset, dwarf::getDwarfOffsetByteSize(Format));
       Data.getU8(&Offset);  // Address size
       auto Signature = Data.getU64(&Offset);
-      Offset = PrevOffset + C.getLength32();
+      Offset = PrevOffset + C.getLength();
 
       auto P = TypeIndexEntries.insert(std::make_pair(Signature, Entry));
       if (!P.second)
         continue;
 
-      Out.emitBytes(Types.substr(PrevOffset, C.getLength32()));
+      Out.emitBytes(Types.substr(PrevOffset, C.getLength()));
       uint32_t OldOffset = TypesOffset;
       TypesOffset += C.getLength32();
-      if (OldOffset > TypesOffset) {
+      if (std::numeric_limits<uint32_t>::max() - OldOffset < C.getLength()) {
         if (Error Err = sectionOverflowErrorOrWarning(OldOffset, TypesOffset,
                                                       "Types", OverflowOptValue,
                                                       AnySectionOverflow))
@@ -411,7 +423,7 @@ parseInfoSectionUnitHeader(StringRef Info, bool IsLittleEndian) {
     return make_error<DWPError>("cannot parse compile unit length: " +
                                 llvm::toString(std::move(Err)));
 
-  if (!InfoData.isValidOffset(Offset + (Header.Length - 1))) {
+  if (Header.Length > InfoData.size() - Offset) {
     return make_error<DWPError>(
         "compile unit exceeds .debug_info section range: " +
         utostr(Offset + Header.Length) + " >= " + utostr(InfoData.size()));
@@ -422,14 +434,15 @@ parseInfoSectionUnitHeader(StringRef Info, bool IsLittleEndian) {
     return make_error<DWPError>("cannot parse compile unit version: " +
                                 llvm::toString(std::move(Err)));
 
+  const unsigned OffsetSize = dwarf::getDwarfOffsetByteSize(Header.Format);
   uint64_t MinHeaderLength;
   if (Header.Version >= 5) {
-    // Size: Version (2), UnitType (1), AddrSize (1), DebugAbbrevOffset (4),
+    // Size: Version (2), UnitType (1), AddrSize (1), DebugAbbrevOffset (4/8),
     // Signature (8)
-    MinHeaderLength = 16;
+    MinHeaderLength = 12 + OffsetSize;
   } else {
-    // Size: Version (2), DebugAbbrevOffset (4), AddrSize (1)
-    MinHeaderLength = 7;
+    // Size: Version (2), DebugAbbrevOffset (4/8), AddrSize (1)
+    MinHeaderLength = 3 + OffsetSize;
   }
   if (Header.Length < MinHeaderLength) {
     return make_error<DWPError>("unit length is too small: expected at least " +
@@ -439,19 +452,19 @@ parseInfoSectionUnitHeader(StringRef Info, bool IsLittleEndian) {
   if (Header.Version >= 5) {
     Header.UnitType = InfoData.getU8(&Offset);
     Header.AddrSize = InfoData.getU8(&Offset);
-    Header.DebugAbbrevOffset = InfoData.getU32(&Offset);
+    Header.DebugAbbrevOffset = InfoData.getUnsigned(&Offset, OffsetSize);
     Header.Signature = InfoData.getU64(&Offset);
     if (Header.UnitType == dwarf::DW_UT_split_type) {
       // Type offset.
-      MinHeaderLength += 4;
+      MinHeaderLength += OffsetSize;
       if (Header.Length < MinHeaderLength)
         return make_error<DWPError>("type unit is missing type offset");
-      InfoData.getU32(&Offset);
+      InfoData.getUnsigned(&Offset, OffsetSize);
     }
   } else {
     // Note that, address_size and debug_abbrev_offset fields have switched
     // places between dwarf version 4 and 5.
-    Header.DebugAbbrevOffset = InfoData.getU32(&Offset);
+    Header.DebugAbbrevOffset = InfoData.getUnsigned(&Offset, OffsetSize);
     Header.AddrSize = InfoData.getU8(&Offset);
   }
 
@@ -462,7 +475,8 @@ parseInfoSectionUnitHeader(StringRef Info, bool IsLittleEndian) {
 static void
 writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
                        StringRef CurStrSection, StringRef CurStrOffsetSection,
-                       uint16_t Version, SectionLengths &SectionLength,
+                       uint16_t Version, dwarf::DwarfFormat UnitFormat,
+                       SectionLengths &SectionLength,
                        const Dwarf64StrOffsetsPromotion StrOffsetsOptValue,
                        bool SingleInput, bool IsLittleEndian) {
   // Could possibly produce an error or warning if one of these was non-null but
@@ -492,7 +506,6 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
   // emit a DWARF64 .debug_str_offsets table for this compile unit. If the
   // \a StrOffsetsOptValue argument is Dwarf64StrOffsetsPromotion::Always, then
   // force the emission of DWARF64 .debug_str_offsets for testing.
-  uint32_t OldOffsetSize = 4;
   uint32_t NewOffsetSize =
       StrOffsetsOptValue == Dwarf64StrOffsetsPromotion::Always ? 8 : 4;
   Out.switchSection(DS_Str);
@@ -515,9 +528,11 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
   uint64_t Size = CurStrOffsetSection.size();
   if (Version > 4) {
     while (Offset < Size) {
-      const uint64_t HeaderSize = debugStrOffsetsHeaderSize(Data, Version);
+      const uint64_t HeaderSize =
+          debugStrOffsetsHeaderSize(Data, Version, Offset);
       assert(HeaderSize <= Size - Offset &&
              "StrOffsetSection size is less than its header");
+      const uint32_t OldOffsetSize = HeaderSize == 16 ? 8 : 4;
 
       uint64_t ContributionEnd = 0;
       uint64_t ContributionSize = 0;
@@ -525,7 +540,6 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
       if (HeaderSize == 8) {
         ContributionSize = Data.getU32(&HeaderLengthOffset);
       } else if (HeaderSize == 16) {
-        OldOffsetSize = 8;
         HeaderLengthOffset += 4; // skip the dwarf64 marker
         ContributionSize = Data.getU64(&HeaderLengthOffset);
       }
@@ -564,13 +578,14 @@ writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
         Out.emitBytes(HeaderBytes);
       }
       writeNewOffsetsTo(Out, Data, OffsetRemapping, Offset, ContributionEnd,
-                        OldOffsetSize, NewOffsetSize);
+                        OldOffsetSize, std::max(OldOffsetSize, NewOffsetSize));
     }
 
   } else {
-    assert(OldOffsetSize == NewOffsetSize);
-    writeNewOffsetsTo(Out, Data, OffsetRemapping, Offset, Size, OldOffsetSize,
-                      NewOffsetSize);
+    const uint32_t OffsetSize = dwarf::getDwarfOffsetByteSize(UnitFormat);
+    assert(NewOffsetSize <= OffsetSize);
+    writeNewOffsetsTo(Out, Data, OffsetRemapping, Offset, Size, OffsetSize,
+                      std::max(OffsetSize, NewOffsetSize));
   }
 }
 
@@ -835,8 +850,9 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
     }
 
     writeStringsAndOffsets(Out, Strings, CurStrSection, CurStrOffsetSection,
-                           Header.Version, SectionLength, StrOffsetsOptValue,
-                           Inputs.size() == 1, Obj.isLittleEndian());
+                           Header.Version, Header.Format, SectionLength,
+                           StrOffsetsOptValue, Inputs.size() == 1,
+                           Obj.isLittleEndian());
 
     for (auto Pair : SectionLength) {
       auto Index = getContributionIndex(Pair.first, IndexVersion);
@@ -879,10 +895,11 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
           auto &C = Entry.Contributions[getContributionIndex(DW_SECT_INFO,
                                                              IndexVersion)];
           C.setOffset(InfoSectionOffset);
-          C.setLength(Header.Length + 4);
+          C.setLength(Header.Length +
+                      dwarf::getUnitLengthFieldByteSize(Header.Format));
 
           if (std::numeric_limits<uint32_t>::max() - InfoSectionOffset <
-              C.getLength32()) {
+              C.getLength()) {
             if (Error Err = sectionOverflowErrorOrWarning(
                     InfoSectionOffset, InfoSectionOffset + C.getLength32(),
                     "debug_info", OverflowOptValue, AnySectionOverflow))
@@ -893,12 +910,12 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
             }
           }
 
-          UnitOffset += C.getLength32();
+          UnitOffset += C.getLength();
           if (Header.Version < 5 ||
               Header.UnitType == dwarf::DW_UT_split_compile) {
             Expected<CompileUnitIdentifiers> EID = getCUIdentifiers(
                 Header, AbbrevSection,
-                Info.substr(UnitOffset - C.getLength32(), C.getLength32()),
+                Info.substr(UnitOffset - C.getLength(), C.getLength()),
                 CurStrOffsetSection, CurStrSection, Obj.isLittleEndian());
 
             if (!EID)
@@ -917,8 +934,7 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
             if (!P.second)
               continue;
           }
-          Out.emitBytes(
-              Info.substr(UnitOffset - C.getLength32(), C.getLength32()));
+          Out.emitBytes(Info.substr(UnitOffset - C.getLength(), C.getLength()));
           InfoSectionOffset += C.getLength32();
         }
         if (AnySectionOverflow)
