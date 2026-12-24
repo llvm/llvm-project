@@ -184,7 +184,7 @@ Expected<bool> LevelZeroPluginTy::isImageCompatible(StringRef Image) const {
     ImageKind ImageKind = InnerBinary->getImageKind();
     llvm::Triple Triple(InnerBinary->getTriple());
 
-    // PISA images are finalized by the Level Zero driver as well.
+    // PISA images are handled by the Level Zero driver as well.
     // TODO: Accept IMG_Object once AOT-compiled binaries are supported for the
     // PISA target.
     if (Triple.isPISA())
