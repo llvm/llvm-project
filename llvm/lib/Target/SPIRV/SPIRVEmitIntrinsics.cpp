@@ -346,7 +346,7 @@ class SPIRVEmitIntrinsicsImpl
   bool shouldTryToAddMemAliasingDecoration(Instruction *Inst);
   void insertSpirvDecorations(Instruction *I, IRBuilder<> &B);
   void insertConstantsForFPFastMathDefault(Module &M);
-  Value *buildSpvUndefComposite(Type *AggrTy, IRBuilder<> &B);
+  Value *buildSpvUndefComposite(Type *AggrTy, IRBuilder<> &B, bool AsPoison);
   void processGlobalValue(GlobalVariable &GV, IRBuilder<> &B);
   void processParamTypes(Function *F, IRBuilder<> &B);
   void processParamTypesByFunHeader(Function *F, IRBuilder<> &B);
@@ -3149,8 +3149,12 @@ shouldEmitIntrinsicsForGlobalValue(const GlobalVariableUsers &GVUsers,
 }
 
 Value *SPIRVEmitIntrinsicsImpl::buildSpvUndefComposite(Type *AggrTy,
-                                                       IRBuilder<> &B) {
-  auto MakeLeaf = [&](Type *ElemTy) -> Instruction * {
+                                                       IRBuilder<> &B,
+                                                       bool AsPoison) {
+  auto MakeLeaf = [&](Type *ElemTy) -> Value * {
+    if (AsPoison)
+      return lowerUndefOrPoison(PoisonValue::get(ElemTy), B,
+                                /*HasPoisonExt=*/true);
     CallInst *Leaf = B.CreateIntrinsicWithoutFolding(Intrinsic::spv_undef, {});
     AggrConsts[Leaf] = PoisonValue::get(ElemTy);
     AggrConstTypes[Leaf] = ElemTy;
@@ -3158,10 +3162,14 @@ Value *SPIRVEmitIntrinsicsImpl::buildSpvUndefComposite(Type *AggrTy,
   };
   SmallVector<Value *, 4> Elems;
   if (auto *ArrTy = dyn_cast<ArrayType>(AggrTy)) {
-    Elems.assign(ArrTy->getNumElements(), MakeLeaf(ArrTy->getElementType()));
+    // Poison too long for a single OpConstantComposite is left without
+    // elements, which lowers to OpConstantNull.
+    constexpr uint64_t MaxConstituents = UINT16_MAX - 3;
+    if (!AsPoison || ArrTy->getNumElements() <= MaxConstituents)
+      Elems.assign(ArrTy->getNumElements(), MakeLeaf(ArrTy->getElementType()));
   } else {
     auto *StructTy = cast<StructType>(AggrTy);
-    DenseMap<Type *, Instruction *> LeafByType;
+    DenseMap<Type *, Value *> LeafByType;
     for (unsigned I = 0; I < StructTy->getNumElements(); ++I) {
       Type *ElemTy = StructTy->getContainedType(I);
       auto &Entry = LeafByType[ElemTy];
@@ -3197,18 +3205,10 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
       Init = Null;
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
-      bool UsePoison =
+      bool AsPoison =
           isa<PoisonValue>(Init) &&
           STI->canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
-      if (UsePoison) {
-        CallInst *Call = B.CreateIntrinsicWithoutFolding(Intrinsic::spv_poison,
-                                                         {B.getInt32Ty()}, {});
-        AggrConsts[Call] = cast<PoisonValue>(Init);
-        AggrConstTypes[Call] = Init->getType();
-        InitOp = Call;
-      } else {
-        InitOp = buildSpvUndefComposite(Init->getType(), B);
-      }
+      InitOp = buildSpvUndefComposite(Init->getType(), B, AsPoison);
     }
     Type *Ty = isAggrConstForceInt32(Init) ? B.getInt32Ty() : Init->getType();
     Constant *Const = isAggrConstForceInt32(Init) ? B.getInt32(1) : Init;
