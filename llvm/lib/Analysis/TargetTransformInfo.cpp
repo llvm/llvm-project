@@ -823,6 +823,14 @@ InstructionCost TargetTransformInfo::getFPOpCost(Type *Ty) const {
   return Cost;
 }
 
+InstructionCost
+TargetTransformInfo::getAtomicRMWInstrCost(const AtomicRMWInst *RMW,
+                                           TargetCostKind CostKind) const {
+  InstructionCost Cost = TTIImpl->getAtomicRMWInstrCost(RMW, CostKind);
+  assert(Cost >= 0 && "TTI should not produce negative costs!");
+  return Cost;
+}
+
 // Prefer constant folding to use IEEE by default, and ignore the
 // denormal_fpenv function attribute. Targets may override this to return DM
 // unmodified to match denormal_fpenv where possible when folding, or may

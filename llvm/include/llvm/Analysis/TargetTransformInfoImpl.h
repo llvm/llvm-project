@@ -599,6 +599,12 @@ public:
     return TargetTransformInfo::TCC_Basic;
   }
 
+  virtual InstructionCost
+  getAtomicRMWInstrCost(const AtomicRMWInst *RMW,
+                        TTI::TargetCostKind CostKind) const {
+    return TTI::TCC_Basic;
+  }
+
   virtual InstructionCost getIntImmCodeSizeCost(unsigned Opcode, unsigned Idx,
                                                 const APInt &Imm,
                                                 Type *Ty) const {
