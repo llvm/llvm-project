@@ -277,6 +277,7 @@ public:
     AMDGPUSubArch1250S,
     AMDGPUSubArch1250,
     AMDGPUSubArch1251,
+    AMDGPUSubArch1260,
 
     AMDGPUSubArch13,
     AMDGPUSubArch1310,
@@ -1509,6 +1510,9 @@ public:
                                            const VersionTuple &Version);
 
   LLVM_ABI ExceptionHandling getDefaultExceptionHandling() const;
+
+  /// Returns the relocation model used by the target if none is specified.
+  LLVM_ABI Reloc::Model getDefaultRelocModel() const;
 
   /// Compute the LLVM IR data layout string based on the triple. Some targets
   /// customize the layout based on the ABIName string.

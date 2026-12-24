@@ -425,9 +425,13 @@ llvm::DIScope *CGDebugInfo::getContextDescriptor(const Decl *Context,
   return Default;
 }
 
-void CGDebugInfo::recordDeclarationLexicalScope(const Decl &D) {
-  if (LexicalBlockStack.empty())
+void CGDebugInfo::recordDeclarationLexicalScope(const CodeGenFunction &CGF,
+                                                const Decl &D) {
+  // Only record the scope when emitting an entity in its own declaration
+  // context.
+  if (CGF.CurCodeDecl != cast<Decl>(D.getDeclContext()))
     return;
+  assert(!LexicalBlockStack.empty() && "Region stack mismatch, stack empty!");
   LexicalBlockMap[D.getCanonicalDecl()].reset(LexicalBlockStack.back());
 }
 
@@ -4858,11 +4862,15 @@ void CGDebugInfo::collectVarDeclProps(const VarDecl *VD, llvm::DIFile *&Unit,
   }
 
   // Get context for static locals (that are technically globals) the same way
-  // we do for "local" locals -- by using current lexical block.
+  // as for local types -- by using the recorded lexical block.
+  // FIXME(llvm-project/issues/54475): Use
+  // CGDebugInfo::getDeclarationLexicalScope() once the GDB tuning restriction
+  // is lifted.
   if (VD->isStaticLocal()) {
-    assert(!LexicalBlockStack.empty() && "Region stack mismatch, stack empty!");
-    VDContext = LexicalBlockStack.back();
-    return;
+    if (llvm::DIScope *S = LexicalBlockMap.lookup(VD)) {
+      VDContext = S;
+      return;
+    }
   }
 
   // Since we emit declarations (DW_AT_members) for static members, place the
