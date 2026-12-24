@@ -44,6 +44,7 @@ add_libc_test(
   SRCS
     converter_test.cpp
   DEPENDS
+    libc.hdr.func.free
     libc.src.stdio.scanf_core.converter
     libc.src.stdio.scanf_core.string_reader
     libc.src.__support.CPP.string_view

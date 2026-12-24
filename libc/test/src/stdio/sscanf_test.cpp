@@ -13,8 +13,10 @@
 
 #include "src/stdio/sscanf.h"
 
+#include "hdr/func/free.h"
 #include "hdr/stdio_macros.h" // For EOF
 #include "src/__support/CPP/limits.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -771,4 +773,104 @@ TEST(LlvmLibcSScanfTest, CombinedConv) {
   EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(result, -1);
   ASSERT_STREQ(buffer, "abc");
+}
+
+TEST(LlvmLibcSScanfTest, AllocateStringConv) {
+  char *str1 = nullptr;
+  char *str2 = nullptr;
+
+  int ret_val =
+      LIBC_NAMESPACE::sscanf("  hello world", "%ms %ms", &str1, &str2);
+  ASSERT_EQ(ret_val, 2);
+  ASSERT_NE(str1, static_cast<char *>(nullptr));
+  ASSERT_NE(str2, static_cast<char *>(nullptr));
+  EXPECT_STREQ(str1, "hello");
+  EXPECT_STREQ(str2, "world");
+  ::free(str1);
+  ::free(str2);
+  str1 = nullptr;
+  str2 = nullptr;
+
+  // Width specifier with %m, including a very large width on a short input.
+  ret_val =
+      LIBC_NAMESPACE::sscanf("abcdef hi", "%3ms %1000000ms", &str1, &str2);
+  ASSERT_EQ(ret_val, 2);
+  ASSERT_NE(str1, static_cast<char *>(nullptr));
+  ASSERT_NE(str2, static_cast<char *>(nullptr));
+  EXPECT_STREQ(str1, "abc");
+  EXPECT_STREQ(str2, "def");
+  ::free(str1);
+  ::free(str2);
+  str1 = nullptr;
+  str2 = nullptr;
+
+  // %mc (single and multi-char, preserving spaces and not null-terminating)
+  // and %m[...] (scanset and inverted scanset).
+  char *ch = nullptr;
+  char *chars = nullptr;
+  char *scan = nullptr;
+  ret_val = LIBC_NAMESPACE::sscanf("x a b,rest", "%mc%4mc,%m[a-z]", &ch, &chars,
+                                   &scan);
+  ASSERT_EQ(ret_val, 3);
+  ASSERT_NE(ch, static_cast<char *>(nullptr));
+  ASSERT_NE(chars, static_cast<char *>(nullptr));
+  ASSERT_NE(scan, static_cast<char *>(nullptr));
+  EXPECT_EQ(ch[0], 'x');
+  EXPECT_EQ(LIBC_NAMESPACE::cpp::string_view(chars, 4),
+            LIBC_NAMESPACE::cpp::string_view(" a b", 4));
+  EXPECT_STREQ(scan, "rest");
+  ::free(ch);
+  ::free(chars);
+  ::free(scan);
+
+  // Assignment suppression takes precedence over %m and consumes no argument.
+  ret_val = LIBC_NAMESPACE::sscanf("skip keep", "%*ms %ms", &str1);
+  ASSERT_EQ(ret_val, 2);
+  ASSERT_NE(str1, static_cast<char *>(nullptr));
+  EXPECT_STREQ(str1, "keep");
+  ::free(str1);
+  str1 = nullptr;
+
+  // Partial match: first allocation succeeds, second fails without modifying
+  // its destination pointer.
+  char sentinel = 's';
+  str2 = &sentinel;
+  ret_val = LIBC_NAMESPACE::sscanf("first 123", "%ms %m[a-z]", &str1, &str2);
+  ASSERT_EQ(ret_val, 1);
+  ASSERT_NE(str1, static_cast<char *>(nullptr));
+  EXPECT_STREQ(str1, "first");
+  EXPECT_EQ(str2, &sentinel);
+  ::free(str1);
+  str1 = nullptr;
+
+  // Empty / whitespace-only input fails without modifying destination pointer.
+  str1 = &sentinel;
+  ret_val = LIBC_NAMESPACE::sscanf("   ", "%ms", &str1);
+  EXPECT_EQ(ret_val, 0);
+  EXPECT_EQ(str1, &sentinel);
+  str1 = nullptr;
+
+  // Long string exceeding initial buffer capacity.
+  char long_input[201];
+  for (size_t i = 0; i < 200; ++i)
+    long_input[i] = static_cast<char>('A' + (i % 26));
+  long_input[200] = '\0';
+  ret_val = LIBC_NAMESPACE::sscanf(long_input, "%ms", &str1);
+  ASSERT_EQ(ret_val, 1);
+  ASSERT_NE(str1, static_cast<char *>(nullptr));
+  EXPECT_STREQ(str1, long_input);
+  ::free(str1);
+  str1 = nullptr;
+
+#ifndef LIBC_COPT_SCANF_DISABLE_INDEX_MODE
+  str2 = nullptr;
+  ret_val = LIBC_NAMESPACE::sscanf("one two", "%2$ms %1$ms", &str1, &str2);
+  ASSERT_EQ(ret_val, 2);
+  ASSERT_NE(str1, static_cast<char *>(nullptr));
+  ASSERT_NE(str2, static_cast<char *>(nullptr));
+  EXPECT_STREQ(str1, "two");
+  EXPECT_STREQ(str2, "one");
+  ::free(str1);
+  ::free(str2);
+#endif
 }
