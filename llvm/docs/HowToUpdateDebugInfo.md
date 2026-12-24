@@ -143,6 +143,16 @@ The purpose of this rule is to prevent erratic or misleading single-stepping
 behavior in situations in which an instruction has no clear, unambiguous
 relationship to a source location.
 
+Use `Instruction::updateLocationAfterHoist()` when dropping the location of an
+instruction that has been hoisted into a predecessor block. It drops the
+location as `dropLocation()` does, unless the LLVM option
+`-preserve-hoisted-source-locations` is set, in which case the instruction keeps
+its location. The option is off by default and is meant for tools, such as
+profilers, that attribute the cost of an instruction to the code it came from.
+With the option set, a debugger may stop on a line whose block is not executed,
+and a sample-based PGO profile may count that line as executed. The option's
+name is appended to `DW_AT_producer` so that such debug info can be recognized.
+
 To handle an instruction without a location, the DWARF generator
 defaults to allowing the last-set location after a label to cascade forward, or
 to setting a line 0 location with viable scope information if no previous
