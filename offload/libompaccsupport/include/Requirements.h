@@ -38,7 +38,9 @@ enum OpenMPOffloadingRequiresDirFlags : int64_t {
   /// when running on an APU, the GPU plugin may decide to
   /// run in zero-copy even though the user did not program
   /// their application with unified_shared_memory requirement.
-  OMPX_REQ_AUTO_ZERO_COPY = 0x020
+  OMPX_REQ_AUTO_ZERO_COPY = 0x020,
+  /// self_maps clause, which implies unified_shared_memory.
+  OMP_REQ_SELF_MAPS = 0x040
 };
 
 /// Whether a mapping's corresponding storage can be the original storage
@@ -48,6 +50,12 @@ enum OpenMPOffloadingRequiresDirFlags : int64_t {
 inline bool mayShareStorageWithOriginal(int64_t Requirements) {
   return Requirements &
          (OMP_REQ_UNIFIED_SHARED_MEMORY | OMPX_REQ_AUTO_ZERO_COPY);
+}
+
+/// Whether every mapping is a self map, whose corresponding storage is the
+/// original storage itself.
+inline bool mapsAreSelfMaps(int64_t Requirements) {
+  return Requirements & OMP_REQ_SELF_MAPS;
 }
 
 class RequirementCollection {
@@ -93,6 +101,7 @@ public:
     //  - unified_address
     //  - unified_shared_memory
     //  - dynamic_allocators
+    //  - self_maps
     checkConsistency(NewFlags, SetFlags, OMP_REQ_REVERSE_OFFLOAD,
                      "reverse_offload");
     checkConsistency(NewFlags, SetFlags, OMP_REQ_UNIFIED_ADDRESS,
@@ -101,6 +110,7 @@ public:
                      "unified_shared_memory");
     checkConsistency(NewFlags, SetFlags, OMP_REQ_DYNAMIC_ALLOCATORS,
                      "dynamic_allocators");
+    checkConsistency(NewFlags, SetFlags, OMP_REQ_SELF_MAPS, "self_maps");
   }
 
   /// Return the user provided requirements.
