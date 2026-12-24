@@ -194,3 +194,50 @@ define ptr @gep_too_large_type(ptr %p) {
   %gep = getelementptr inbounds [4294967295 x i32], ptr %p, i32 1
   ret ptr %gep
 }
+
+; The type size 2^32 is 0 in the 32-bit index type, so the GEP is %p.
+define i1 @icmp_gep_type_size_exceeds_index_width_zero(ptr %p, i32 %i) {
+; CHECK-LABEL: @icmp_gep_type_size_exceeds_index_width_zero(
+; CHECK-NEXT:    ret i1 true
+;
+  %gep = getelementptr [4294967296 x i8], ptr %p, i32 %i
+  %cmp = icmp eq ptr %gep, %p
+  ret i1 %cmp
+}
+
+; The type size 2^32 + 7 is 7 in the 32-bit index type.
+define i32 @sub_gep_type_size_exceeds_index_width(ptr %p, i32 %i) {
+; CHECK-LABEL: @sub_gep_type_size_exceeds_index_width(
+; CHECK-NEXT:    [[GEP_IDX:%.*]] = mul i32 [[I:%.*]], 7
+; CHECK-NEXT:    ret i32 [[GEP_IDX]]
+;
+  %gep = getelementptr [4294967303 x i8], ptr %p, i32 %i
+  %gep.addr = ptrtoaddr ptr %gep to i32
+  %p.addr = ptrtoaddr ptr %p to i32
+  %sub = sub i32 %gep.addr, %p.addr
+  ret i32 %sub
+}
+
+define <2 x i1> @icmp_gep_type_size_exceeds_index_width_vector(<2 x ptr> %p, <2 x i32> %i) {
+; CHECK-LABEL: @icmp_gep_type_size_exceeds_index_width_vector(
+; CHECK-NEXT:    [[GEP_IDX_MASK:%.*]] = and <2 x i32> [[I:%.*]], splat (i32 1073741823)
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq <2 x i32> [[GEP_IDX_MASK]], zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+;
+  %gep = getelementptr [4294967300 x i8], <2 x ptr> %p, <2 x i32> %i
+  %cmp = icmp eq <2 x ptr> %gep, %p
+  ret <2 x i1> %cmp
+}
+
+; The type size 2^32 - 1 is the largest that fits.
+define i32 @sub_gep_type_size_fits_index_width(ptr %p, i32 %i) {
+; CHECK-LABEL: @sub_gep_type_size_fits_index_width(
+; CHECK-NEXT:    [[GEP_IDX:%.*]] = sub i32 0, [[I:%.*]]
+; CHECK-NEXT:    ret i32 [[GEP_IDX]]
+;
+  %gep = getelementptr [4294967295 x i8], ptr %p, i32 %i
+  %gep.addr = ptrtoaddr ptr %gep to i32
+  %p.addr = ptrtoaddr ptr %p to i32
+  %sub = sub i32 %gep.addr, %p.addr
+  ret i32 %sub
+}
