@@ -15,6 +15,7 @@
 
 #include "clang/AST/ASTConsumer.h"
 #include "clang/Basic/LLVM.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/VirtualFileSystemFwd.h"
 
@@ -88,6 +89,10 @@ public:
   ///
   /// This may return null if there was no matching declaration.
   const Decl *GetDeclForMangledName(llvm::StringRef MangledName);
+
+  /// Forget the deferred decls, vtables and manglings for which \p Pred is
+  /// true, so that no later module emits or looks them up.
+  void forgetDecls(llvm::function_ref<bool(const Decl *)> Pred);
 
   /// Given a global declaration, return a mangled name for this declaration
   /// which has been added to this code generator via a Handle method.
