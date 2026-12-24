@@ -249,13 +249,17 @@ getX86SSEConditionCode(CmpInst::Predicate Predicate) {
 }
 
 /// Adds a complex addressing mode to the given machine instr builder.
-/// Note, this will constrain the index register.  If its not possible to
-/// constrain the given index register, then a new one will be created.  The
-/// IndexReg field of the addressing mode will be updated to match in this case.
+/// Constrains the base and index registers to the operand classes, creating
+/// new registers if needed and updating AM.Base.Reg and AM.IndexReg.
 const MachineInstrBuilder &
 X86FastISel::addFullAddress(const MachineInstrBuilder &MIB,
                             X86AddressMode &AM) {
-  // First constrain the index register.  It needs to be a GR64_NOSP.
+  // Constrain the base register, e.g. to GR64_NOREX2 if the instruction
+  // cannot encode EGPRs.
+  if (AM.BaseType == X86AddressMode::RegBase)
+    AM.Base.Reg = constrainOperandRegClass(
+        MIB->getDesc(), AM.Base.Reg, MIB->getNumOperands() + X86::AddrBaseReg);
+  // Then the index register, which also excludes RSP.
   AM.IndexReg = constrainOperandRegClass(MIB->getDesc(), AM.IndexReg,
                                          MIB->getNumOperands() +
                                          X86::AddrIndexReg);
@@ -3998,8 +4002,10 @@ Register X86FastISel::X86MaterializeFP(const ConstantFP *CFP, MVT VT) {
       .addConstantPoolIndex(CPI, 0, OpFlag);
     MachineInstrBuilder MIB = BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
                                       TII.get(Opc), ResultReg);
-    addRegReg(MIB, AddrReg, false, X86::NoSubRegister, PICBase, false,
-              X86::NoSubRegister);
+    X86AddressMode AM;
+    AM.Base.Reg = AddrReg;
+    AM.IndexReg = PICBase;
+    addFullAddress(MIB, AM);
     MachineMemOperand *MMO = FuncInfo.MF->getMachineMemOperand(
         MachinePointerInfo::getConstantPool(*FuncInfo.MF),
         MachineMemOperand::MOLoad, DL.getPointerSize(), Alignment);
