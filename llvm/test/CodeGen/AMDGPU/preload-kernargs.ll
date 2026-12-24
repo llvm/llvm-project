@@ -1570,15 +1570,10 @@ define amdgpu_kernel void @i16_v2i8_kernel_preload_arg(ptr addrspace(1) inreg %o
 ; GFX942-NEXT:    .p2align 8
 ; GFX942-NEXT:  ; %bb.2:
 ; GFX942-NEXT:  .LBB31_0:
-; GFX942-NEXT:    s_lshr_b32 s0, s4, 16
-; GFX942-NEXT:    s_lshr_b32 s1, s4, 24
-; GFX942-NEXT:    v_mov_b32_e32 v0, s0
-; GFX942-NEXT:    v_mov_b32_e32 v1, 0x6050400
-; GFX942-NEXT:    v_perm_b32 v0, s1, v0, v1
-; GFX942-NEXT:    v_mov_b32_e32 v1, 0
-; GFX942-NEXT:    v_mov_b32_e32 v2, s4
-; GFX942-NEXT:    global_store_short v1, v2, s[2:3]
-; GFX942-NEXT:    global_store_short v1, v0, s[6:7]
+; GFX942-NEXT:    v_mov_b32_e32 v0, 0
+; GFX942-NEXT:    v_mov_b32_e32 v1, s4
+; GFX942-NEXT:    global_store_short v0, v1, s[2:3]
+; GFX942-NEXT:    global_store_short_d16_hi v0, v1, s[6:7]
 ; GFX942-NEXT:    s_endpgm
 ;
 ; GFX90a-LABEL: i16_v2i8_kernel_preload_arg:
@@ -1590,15 +1585,10 @@ define amdgpu_kernel void @i16_v2i8_kernel_preload_arg(ptr addrspace(1) inreg %o
 ; GFX90a-NEXT:    .p2align 8
 ; GFX90a-NEXT:  ; %bb.2:
 ; GFX90a-NEXT:  .LBB31_0:
-; GFX90a-NEXT:    s_lshr_b32 s0, s10, 16
-; GFX90a-NEXT:    s_lshr_b32 s1, s10, 24
-; GFX90a-NEXT:    v_mov_b32_e32 v0, s0
-; GFX90a-NEXT:    v_mov_b32_e32 v1, 0x6050400
-; GFX90a-NEXT:    v_perm_b32 v0, s1, v0, v1
-; GFX90a-NEXT:    v_mov_b32_e32 v1, 0
-; GFX90a-NEXT:    v_mov_b32_e32 v2, s10
-; GFX90a-NEXT:    global_store_short v1, v2, s[8:9]
-; GFX90a-NEXT:    global_store_short v1, v0, s[12:13]
+; GFX90a-NEXT:    v_mov_b32_e32 v0, 0
+; GFX90a-NEXT:    v_mov_b32_e32 v1, s10
+; GFX90a-NEXT:    global_store_short v0, v1, s[8:9]
+; GFX90a-NEXT:    global_store_short_d16_hi v0, v1, s[12:13]
 ; GFX90a-NEXT:    s_endpgm
 ;
 ; GFX1250-LABEL: i16_v2i8_kernel_preload_arg:
