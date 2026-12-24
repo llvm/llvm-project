@@ -1,0 +1,4 @@
+cmake>=3.31
+ninja
+auditwheel
+twine
