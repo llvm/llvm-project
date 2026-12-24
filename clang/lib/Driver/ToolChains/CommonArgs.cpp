@@ -723,6 +723,28 @@ void tools::renderDebugInfoCompressionArgs(const ArgList &Args,
   }
 }
 
+void tools::renderMemProfileArgs(const Driver &D, const ArgList &Args,
+                                 ArgStringList &CmdArgs) {
+  Arg *MemProfArg = Args.getLastArg(options::OPT_fmemory_profile,
+                                    options::OPT_fmemory_profile_EQ,
+                                    options::OPT_fno_memory_profile);
+  if (MemProfArg &&
+      !MemProfArg->getOption().matches(options::OPT_fno_memory_profile))
+    MemProfArg->render(Args, CmdArgs);
+
+  if (Arg *MemProfUseArg =
+          Args.getLastArg(options::OPT_fmemory_profile_use_EQ)) {
+    if (MemProfArg)
+      D.Diag(diag::err_drv_argument_not_allowed_with)
+          << MemProfUseArg->getAsString(Args) << MemProfArg->getAsString(Args);
+    if (Arg *PGOInstrArg = Args.getLastArg(options::OPT_fprofile_generate,
+                                           options::OPT_fprofile_generate_EQ))
+      D.Diag(diag::err_drv_argument_not_allowed_with)
+          << MemProfUseArg->getAsString(Args) << PGOInstrArg->getAsString(Args);
+    MemProfUseArg->render(Args, CmdArgs);
+  }
+}
+
 void tools::AddTargetFeature(const ArgList &Args,
                              std::vector<StringRef> &Features,
                              OptSpecifier OnOpt, OptSpecifier OffOpt,

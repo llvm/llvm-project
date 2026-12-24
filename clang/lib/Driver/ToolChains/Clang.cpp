@@ -5818,24 +5818,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (Args.getLastArg(options::OPT_save_dynamic_debugging_temps))
     Args.AddLastArg(CmdArgs, options::OPT_save_dynamic_debugging_temps);
 
-  auto *MemProfArg = Args.getLastArg(options::OPT_fmemory_profile,
-                                     options::OPT_fmemory_profile_EQ,
-                                     options::OPT_fno_memory_profile);
-  if (MemProfArg &&
-      !MemProfArg->getOption().matches(options::OPT_fno_memory_profile))
-    MemProfArg->render(Args, CmdArgs);
-
-  if (auto *MemProfUseArg =
-          Args.getLastArg(options::OPT_fmemory_profile_use_EQ)) {
-    if (MemProfArg)
-      D.Diag(diag::err_drv_argument_not_allowed_with)
-          << MemProfUseArg->getAsString(Args) << MemProfArg->getAsString(Args);
-    if (auto *PGOInstrArg = Args.getLastArg(options::OPT_fprofile_generate,
-                                            options::OPT_fprofile_generate_EQ))
-      D.Diag(diag::err_drv_argument_not_allowed_with)
-          << MemProfUseArg->getAsString(Args) << PGOInstrArg->getAsString(Args);
-    MemProfUseArg->render(Args, CmdArgs);
-  }
+  renderMemProfileArgs(D, Args, CmdArgs);
 
   auto *CopyProfArg =
       Args.getLastArg(options::OPT_fcopyprof, options::OPT_fno_copyprof);
