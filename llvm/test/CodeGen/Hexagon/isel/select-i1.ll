@@ -48,8 +48,30 @@ define void @f1(ptr %a0, ptr %a1, ptr %a2, ptr %a3) {
 ; CHECK-NEXT:     r0 = mux(p0,r1,r2)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
+; CHECK-NEXT:     r1 = memub(r0+#0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r0 = r1
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = interleave(r1:0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1 = r0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = interleave(r1:0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r0 = and(r0,#1)
+; CHECK-NEXT:     r1 = and(r0,#255)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1 = and(r1,#16)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r0 |= lsr(r1,#3)
 ; CHECK-NEXT:     jumpr r31
-; CHECK-NEXT:     r0 = memub(r0+#0)
 ; CHECK-NEXT:     memb(r3+#0) = r0.new
 ; CHECK-NEXT:    }
 b0:
@@ -75,9 +97,24 @@ define void @f2(ptr %a0, ptr %a1, ptr %a2, ptr %a3) {
 ; CHECK-NEXT:     r0 = mux(p0,r1,r2)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
+; CHECK-NEXT:     r1 = memub(r0+#0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r0 = r1
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = interleave(r1:0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1 = #0
+; CHECK-NEXT:     r0 = and(r0,#255)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = deinterleave(r1:0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     jumpr r31
-; CHECK-NEXT:     r0 = memub(r0+#0)
-; CHECK-NEXT:     memb(r3+#0) = r0.new
+; CHECK-NEXT:     memb(r3+#0) = r0
 ; CHECK-NEXT:    }
 b0:
   %v0 = load i1, ptr %a0
@@ -120,25 +157,54 @@ define void @f4(ptr %a0, ptr %a1, ptr %a2, ptr %a3) {
 ; CHECK:         .cfi_startproc
 ; CHECK-NEXT:  // %bb.0: // %b0
 ; CHECK-NEXT:    {
+; CHECK-NEXT:     r5 = memub(r0+#0)
 ; CHECK-NEXT:     r1 = memub(r1+#0)
-; CHECK-NEXT:     r0 = memub(r0+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     p0 = r0
-; CHECK-NEXT:     p1 = r1
-; CHECK-NEXT:     r2 = memub(r2+#0)
+; CHECK-NEXT:     r4 = r5
+; CHECK-NEXT:     r0 = r1
+; CHECK-NEXT:     r7 = memub(r2+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     p2 = r2
+; CHECK-NEXT:     r1:0 = interleave(r1:0)
+; CHECK-NEXT:     r5:4 = interleave(r5:4)
+; CHECK-NEXT:     r6 = r7
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r7:6 = interleave(r7:6)
+; CHECK-NEXT:     r1 = r0
+; CHECK-NEXT:     r5 = r4
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = interleave(r1:0)
+; CHECK-NEXT:     r5:4 = interleave(r5:4)
+; CHECK-NEXT:     r7 = r6
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     p0 = r4
+; CHECK-NEXT:     p1 = r0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r5:4 = interleave(r7:6)
 ; CHECK-NEXT:     p1 = and(p1,p0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     p2 = r4
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     p0 = or(p1,and(p2,!p0))
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r2 = p0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1 = and(r2,#16)
+; CHECK-NEXT:     r0 = and(r2,#1)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r0 |= lsr(r1,#3)
 ; CHECK-NEXT:     jumpr r31
-; CHECK-NEXT:     memb(r3+#0) = r2.new
+; CHECK-NEXT:     memb(r3+#0) = r0.new
 ; CHECK-NEXT:    }
 b0:
   %v0 = load <2 x i1>, ptr %a0
@@ -154,25 +220,43 @@ define void @f5(ptr %a0, ptr %a1, ptr %a2, ptr %a3) {
 ; CHECK:         .cfi_startproc
 ; CHECK-NEXT:  // %bb.0: // %b0
 ; CHECK-NEXT:    {
+; CHECK-NEXT:     r5 = memub(r0+#0)
 ; CHECK-NEXT:     r1 = memub(r1+#0)
-; CHECK-NEXT:     r0 = memub(r0+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     p0 = r0
-; CHECK-NEXT:     p1 = r1
-; CHECK-NEXT:     r2 = memub(r2+#0)
+; CHECK-NEXT:     r4 = r5
+; CHECK-NEXT:     r0 = r1
+; CHECK-NEXT:     r7 = memub(r2+#0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     p2 = r2
+; CHECK-NEXT:     r1:0 = interleave(r1:0)
+; CHECK-NEXT:     r5:4 = interleave(r5:4)
+; CHECK-NEXT:     r6 = r7
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r7:6 = interleave(r7:6)
+; CHECK-NEXT:     p0 = r4
+; CHECK-NEXT:     r1 = #0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     p1 = r0
+; CHECK-NEXT:     p2 = r6
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     p1 = and(p1,p0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     p0 = or(p1,and(p2,!p0))
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r2 = p0
+; CHECK-NEXT:     r0 = p0
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
+; CHECK-NEXT:     r1:0 = deinterleave(r1:0)
+; CHECK-NEXT:    }
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     jumpr r31
-; CHECK-NEXT:     memb(r3+#0) = r2.new
+; CHECK-NEXT:     memb(r3+#0) = r0
 ; CHECK-NEXT:    }
 b0:
   %v0 = load <4 x i1>, ptr %a0

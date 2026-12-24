@@ -1850,7 +1850,7 @@ Error olGetProgramInfoImplDetail(ol_program_handle_t Program,
 
   switch (PropName) {
   case OL_PROGRAM_INFO_IMAGE_BASE:
-    return Info.write<void *>(const_cast<void *>(Program->Image->getStart()));
+    return Info.write<const void *>(Program->Image->getStart());
   case OL_PROGRAM_INFO_IMAGE_SIZE:
     return Info.write<size_t>(Program->Image->getSize());
   default:

@@ -2293,9 +2293,14 @@ add_fp_unittest(
     libc-math-tests
   SRCS
     hypotf_test.cpp
+  HDRS
+    HypotTest.h
+    hypotf_hard_to_round.h
   DEPENDS
     libc.src.math.hypotf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.hypotf_double_eval
+    libc.src.__support.math.hypotf_integer_eval
 )
 
 add_fp_unittest(
@@ -2305,9 +2310,13 @@ add_fp_unittest(
     libc-math-tests
   SRCS
     hypot_test.cpp
+  HDRS
+    HypotTest.h
   DEPENDS
     libc.src.math.hypot
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.hypot_double_eval
+    libc.src.__support.math.hypot_integer_eval
 )
 
 add_fp_unittest(

@@ -358,10 +358,11 @@ static void addModuleInlinerPass(ModulePassManager &MPM,
   if (Opts.enable_module_inliner)
     MPM.addPass(ModuleInlinerPass(IP, Opts.enable_ml_inliner, Phase));
   else
-    MPM.addPass(ModuleInlinerWrapperPass(
-        IP,
-        /* MandatoryFirst */ true,
-        InlineContext{Phase, InlinePass::CGSCCInliner}));
+    MPM.addPass(
+        ModuleInlinerWrapperPass(IP,
+                                 /* MandatoryFirst */ true,
+                                 InlineContext{Phase, InlinePass::CGSCCInliner},
+                                 Opts.enable_ml_inliner));
 }
 
 // TODO: Investigate the cost/benefit of tail call elimination on debugging.

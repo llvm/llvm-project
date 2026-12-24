@@ -516,13 +516,20 @@ void UnwrappedLineParser::calculateBraceTypes(bool ExpectClassBody) {
   SmallVector<StackEntry, 8> LBraceStack;
   assert(Tok->is(tok::l_brace));
 
+  const FormatToken *BeforeMacro = nullptr;
   do {
     auto *NextTok = Tokens->getNextNonComment();
+    const FormatToken *PreviousTokenForNext = Tok;
+    // A macro replacement token is not adjacent to the surrounding code.
+    if (BeforeMacro && NextTok->HasUnescapedNewline)
+      PreviousTokenForNext = std::exchange(BeforeMacro, nullptr);
 
     if (!Line->InMacroBody && !Style.isTableGen()) {
       // Skip PPDirective lines (except macro definitions) and comments.
       while (NextTok->is(tok::hash)) {
         NextTok = Tokens->getNextToken();
+        if (NextTok->is(tok::pp_define))
+          BeforeMacro = PreviousTokenForNext;
         if (NextTok->isOneOf(tok::pp_not_keyword, tok::pp_define))
           break;
         do {
@@ -663,7 +670,7 @@ void UnwrappedLineParser::calculateBraceTypes(bool ExpectClassBody) {
       break;
     }
 
-    PrevTok = Tok;
+    PrevTok = PreviousTokenForNext;
     Tok = NextTok;
   } while (Tok->isNot(tok::eof) && !LBraceStack.empty());
 
