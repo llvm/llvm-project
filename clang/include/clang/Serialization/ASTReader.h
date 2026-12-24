@@ -46,6 +46,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Bitstream/BitstreamReader.h"
@@ -60,7 +61,6 @@
 #include <deque>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -488,7 +488,6 @@ private:
 
   SourceManager &SourceMgr;
   FileManager &FileMgr;
-  const PCHContainerReader &PCHContainerRdr;
   DiagnosticsEngine &Diags;
   // Sema has duplicate logic, but SemaObj can sometimes be null so ASTReader
   // has its own version.
@@ -540,6 +539,30 @@ private:
   /// A map of global bit offsets to the module that stores entities
   /// at those bit offsets.
   ContinuousRangeMap<uint64_t, ModuleFile*, 4> GlobalBitOffsetsMap;
+
+  /// Number of loaded non-empty HeaderFileInfo tables above which
+  /// GetHeaderFileInfo builds HeaderFileInfoIndex instead of scanning
+  /// ModuleMgr.
+  static constexpr unsigned HeaderFileInfoIndexThreshold = 4;
+
+  /// Unified index mapping header (Size, ModTime) to loaded ModuleFiles whose
+  /// HeaderFileInfoTable contains an entry with that (Size, ModTime).
+  llvm::DenseMap<std::pair<uint64_t, uint64_t>,
+                 llvm::TinyPtrVector<ModuleFile *>>
+      HeaderFileInfoIndex;
+
+  /// Loaded ModuleFiles with non-empty HeaderFileInfoTables not yet added to
+  /// HeaderFileInfoIndex.
+  llvm::SmallVector<ModuleFile *, 16> UnindexedHeaderFileInfoModules;
+
+  /// Cache of FileEntry pointers known not to have HeaderFileInfo in any
+  /// currently loaded module file (used below HeaderFileInfoIndexThreshold and
+  /// for multi-candidate (Size, ModTime) collision misses). Cleared whenever a
+  /// new non-empty HeaderFileInfoTable is loaded.
+  llvm::DenseSet<const FileEntry *> NegativeHeaderFileInfoCache;
+
+  bool HeaderFileInfoIndexBuilt = false;
+  bool HasTimestampedHeaderFileInfo = false;
 
   /// A map of negated SLocEntryIDs to the modules containing them.
   ContinuousRangeMap<unsigned, ModuleFile*, 64> GlobalSLocEntryMap;
@@ -640,6 +663,15 @@ private:
   /// linkage purposes.
   llvm::DenseMap<std::pair<DeclContext *, IdentifierInfo *>, NamedDecl *>
       ImportedTypedefNamesForLinkage;
+
+  /// Friends declared in implicit instantiations of class templates, keyed
+  /// by the canonical class and the friend's name, for merging. AST files
+  /// may leave these out of their namespace's lookup table (see
+  /// isHiddenFriendOfImplicitInstantiation), so a copy loaded earlier can't
+  /// reliably be found through the namespace.
+  llvm::DenseMap<std::pair<const Decl *, DeclarationName>,
+                 SmallVector<NamedDecl *, 1>>
+      InstantiatedFriendsForMerging;
 
   /// Mergeable declaration contexts that have anonymous declarations
   /// within them, and those anonymous declarations.
@@ -784,14 +816,6 @@ private:
   /// MacroInfo for the identifier with ID=I+1 that has already
   /// been loaded.
   std::vector<MacroInfo *> MacrosLoaded;
-
-  using LoadedMacroInfo =
-      std::pair<IdentifierInfo *, serialization::SubmoduleID>;
-
-  /// A set of #undef directives that we have loaded; used to
-  /// deduplicate the same #undef information coming from multiple module
-  /// files.
-  llvm::DenseSet<LoadedMacroInfo> LoadedUndefs;
 
   /// A vector containing submodules that have already been loaded.
   ///
@@ -1020,12 +1044,6 @@ private:
   /// The OpenCL extension settings.
   OpenCLOptions OpenCLExtensions;
 
-  /// Extensions required by an OpenCL type.
-  llvm::DenseMap<const Type *, std::set<std::string>> OpenCLTypeExtMap;
-
-  /// Extensions required by an OpenCL declaration.
-  llvm::DenseMap<const Decl *, std::set<std::string>> OpenCLDeclExtMap;
-
   /// A list of the namespaces we've seen.
   SmallVector<GlobalDeclID, 4> KnownNamespaces;
 
@@ -1054,6 +1072,10 @@ private:
 
   /// OpenMP 'requires' directives read from the AST file.
   SmallVector<GlobalDeclID> OpenMPRequiresDecls;
+
+  /// Deferred OpenMP offload vtables read from the AST file.
+  SmallVector<std::pair<GlobalDeclID, SourceLocation::UIntTy>>
+      OpenMPDeferredOffloadVTables;
 
   /// The RISC-V intrinsic pragma(including RVV, SiFive and Andes).
   SmallVector<bool, 3> RISCVVecIntrinsicPragma;
@@ -1409,6 +1431,11 @@ private:
 
   llvm::DenseMap<const Decl *, bool> DefinitionSource;
 
+  /// Whether the current compilation produces the object file for \p F, and
+  /// so must emit the definitions that \p F expects its object file to
+  /// provide.
+  bool isCompilingObjectFileFor(const ModuleFile &F);
+
   /// Friend functions that were defined but might have had their bodies
   /// removed.
   llvm::DenseSet<const FunctionDecl *> ThisDeclarationWasADefinitionSet;
@@ -1750,6 +1777,9 @@ private:
 
   /// Get a predefined Decl from ASTContext.
   Decl *getPredefinedDecl(PredefinedDeclIDs ID);
+
+  /// Incrementally add UnindexedHeaderFileInfoModules into HeaderFileInfoIndex.
+  void updateHeaderFileInfoIndex();
 
 public:
   /// Load the AST file and validate its contents against the given

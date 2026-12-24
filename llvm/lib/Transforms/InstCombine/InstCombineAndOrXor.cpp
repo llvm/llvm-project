@@ -347,14 +347,30 @@ getMaskedTypeForICmpPair(Value *&A, Value *&B, Value *&C, Value *&D, Value *&E,
       std::make_pair(LeftType, RightType));
 }
 
+/// When foldLogOpOfMaskedICmps returns RHS for a logical and/or, we need to
+/// make sure that RHS is not more poisonous, e.g. as a result of poison flags
+/// on icmp or trunc, or via poison elements in vector constants. Using freeze
+/// is insufficient here, because we need the constants to match those the
+/// analysis was performed on.
+/// D and E are expected to be poison-free constants here.
+static Value *getReconstructedMaskedICmp(IRBuilderBase &Builder, bool IsLogical,
+                                         Value *RHS, Value *A, Value *D,
+                                         Value *E, ICmpInst::Predicate PredR) {
+  if (!IsLogical)
+    return RHS;
+
+  Value *And = Builder.CreateAnd(A, D);
+  return Builder.CreateICmp(PredR, And, E);
+}
+
 /// Try to fold (icmp(A & B) ==/!= C) &/| (icmp(A & D) ==/!= E) into a single
 /// (icmp(A & X) ==/!= Y), where the left-hand side is of type Mask_NotAllZeros
 /// and the right hand side is of type BMask_Mixed. For example,
 /// (icmp (A & 12) != 0) & (icmp (A & 15) == 8) -> (icmp (A & 15) == 8).
 /// Also used for logical and/or, must be poison safe.
 static Value *foldLogOpOfMaskedICmps_NotAllZeros_BMask_Mixed(
-    Value *LHS, Value *RHS, bool IsAnd, Value *A, Value *B, Value *D, Value *E,
-    ICmpInst::Predicate PredL, ICmpInst::Predicate PredR,
+    Value *LHS, Value *RHS, bool IsAnd, bool IsLogical, Value *A, Value *B,
+    Value *D, Value *E, ICmpInst::Predicate PredL, ICmpInst::Predicate PredR,
     InstCombiner::BuilderTy &Builder) {
   // We are given the canonical form:
   //   (icmp ne (A & B), 0) & (icmp eq (A & D), E).
@@ -475,22 +491,16 @@ static Value *foldLogOpOfMaskedICmps_NotAllZeros_BMask_Mixed(
   // RHS. For example,
   // (icmp ne (A & 255), 0) & (icmp eq (A & 15), 8) -> (icmp eq (A & 15), 8).
   // (icmp ne (A & 15), 0) & (icmp eq (A & 15), 8) -> (icmp eq (A & 15), 8).
-  if (IsSuperSetOrEqual(BCst, DCst)) {
-    // We can't guarantee that samesign hold after this fold.
-    if (auto *ICmp = dyn_cast<ICmpInst>(RHS))
-      ICmp->setSameSign(false);
-    return RHS;
-  }
+  if (IsSuperSetOrEqual(BCst, DCst))
+    return getReconstructedMaskedICmp(Builder, IsLogical, RHS, A, D, E, PredR);
+
   // Otherwise, B is a subset of D. If B and E have a common bit set,
   // ie. (B & E) != 0, then LHS is subsumed by RHS. For example.
   // (icmp ne (A & 12), 0) & (icmp eq (A & 15), 8) -> (icmp eq (A & 15), 8).
   assert(IsSubSetOrEqual(BCst, DCst) && "Precondition due to above code");
-  if ((*BCst & ECst) != 0) {
-    // We can't guarantee that samesign hold after this fold.
-    if (auto *ICmp = dyn_cast<ICmpInst>(RHS))
-      ICmp->setSameSign(false);
-    return RHS;
-  }
+  if ((*BCst & ECst) != 0)
+    return getReconstructedMaskedICmp(Builder, IsLogical, RHS, A, D, E, PredR);
+
   // Otherwise, LHS and RHS contradict and the whole expression becomes false
   // (or true if negated.) For example,
   // (icmp ne (A & 7), 0) & (icmp eq (A & 15), 8) -> false.
@@ -503,9 +513,10 @@ static Value *foldLogOpOfMaskedICmps_NotAllZeros_BMask_Mixed(
 /// aren't of the common mask pattern type.
 /// Also used for logical and/or, must be poison safe.
 static Value *foldLogOpOfMaskedICmpsAsymmetric(
-    Value *LHS, Value *RHS, bool IsAnd, Value *A, Value *B, Value *C, Value *D,
-    Value *E, ICmpInst::Predicate PredL, ICmpInst::Predicate PredR,
-    unsigned LHSMask, unsigned RHSMask, InstCombiner::BuilderTy &Builder) {
+    Value *LHS, Value *RHS, bool IsAnd, bool IsLogical, Value *A, Value *B,
+    Value *C, Value *D, Value *E, ICmpInst::Predicate PredL,
+    ICmpInst::Predicate PredR, unsigned LHSMask, unsigned RHSMask,
+    InstCombiner::BuilderTy &Builder) {
   assert(ICmpInst::isEquality(PredL) && ICmpInst::isEquality(PredR) &&
          "Expected equality predicates for masked type of icmps.");
   // Handle Mask_NotAllZeros-BMask_Mixed cases.
@@ -519,12 +530,13 @@ static Value *foldLogOpOfMaskedICmpsAsymmetric(
   }
   if ((LHSMask & Mask_NotAllZeros) && (RHSMask & BMask_Mixed)) {
     if (Value *V = foldLogOpOfMaskedICmps_NotAllZeros_BMask_Mixed(
-            LHS, RHS, IsAnd, A, B, D, E, PredL, PredR, Builder)) {
+            LHS, RHS, IsAnd, IsLogical, A, B, D, E, PredL, PredR, Builder)) {
       return V;
     }
   } else if ((LHSMask & BMask_Mixed) && (RHSMask & Mask_NotAllZeros)) {
     if (Value *V = foldLogOpOfMaskedICmps_NotAllZeros_BMask_Mixed(
-            RHS, LHS, IsAnd, A, D, B, C, PredR, PredL, Builder)) {
+            RHS, LHS, IsAnd, /*IsLogical=*/false, A, D, B, C, PredR, PredL,
+            Builder)) {
       return V;
     }
   }
@@ -551,9 +563,9 @@ static Value *foldLogOpOfMaskedICmps(Value *LHS, Value *RHS, bool IsAnd,
   if (Mask == 0) {
     // Even if the two sides don't share a common pattern, check if folding can
     // still happen.
-    if (Value *V = foldLogOpOfMaskedICmpsAsymmetric(
-            LHS, RHS, IsAnd, A, B, C, D, E, PredL, PredR, LHSMask, RHSMask,
-            Builder))
+    if (Value *V = foldLogOpOfMaskedICmpsAsymmetric(LHS, RHS, IsAnd, IsLogical,
+                                                    A, B, C, D, E, PredL, PredR,
+                                                    LHSMask, RHSMask, Builder))
       return V;
     return nullptr;
   }
@@ -620,13 +632,9 @@ static Value *foldLogOpOfMaskedICmps(Value *LHS, Value *RHS, bool IsAnd,
       APInt NewMask = *ConstB & *ConstD;
       if (NewMask == *ConstB)
         return LHS;
-      if (NewMask == *ConstD) {
-        if (IsLogical) {
-          if (auto *RHSI = dyn_cast<Instruction>(RHS))
-            RHSI->dropPoisonGeneratingFlags();
-        }
-        return RHS;
-      }
+      if (NewMask == *ConstD)
+        return getReconstructedMaskedICmp(Builder, IsLogical, RHS, A, D, E,
+                                          PredR);
     }
 
     if (Mask & AMask_NotAllOnes) {
@@ -2061,22 +2069,25 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
       (Opcode == Instruction::And) ? Instruction::Or : Instruction::And;
 
   Value *Op0 = I.getOperand(0), *Op1 = I.getOperand(1);
-  Value *A, *B, *C, *X, *Y, *Dummy;
+  Value *A, *B, *C, *Inner, *X, *Y, *Dummy;
 
   // Match following expressions:
   // (~(A | B) & C)
   // (~(A & B) | C)
-  // Captures X = ~(A | B) or ~(A & B)
+  // Captures Inner = (A | B) or (A & B)
   const auto matchNotOrAnd =
       [Opcode, FlippedOpcode](Value *Op, auto m_A, auto m_B, auto m_C,
-                              Value *&X, bool CountUses = false) -> bool {
+                              Value *&Inner, bool CountUses = false) -> bool {
     if (CountUses && !Op->hasOneUse())
       return false;
 
+    Value *Not;
     if (match(Op,
               m_c_BinOp(FlippedOpcode,
-                        m_Value(X, m_Not(m_c_BinOp(Opcode, m_A, m_B))), m_C)))
-      return !CountUses || X->hasOneUse();
+                        m_Value(Not, m_Not(m_Value(
+                                         Inner, m_c_BinOp(Opcode, m_A, m_B)))),
+                        m_C)))
+      return !CountUses || Not->hasOneUse();
 
     return false;
   };
@@ -2086,7 +2097,7 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
   // TODO: One use checks are conservative. We just need to check that a total
   //       number of multiple used values does not exceed reduction
   //       in operations.
-  if (matchNotOrAnd(Op0, m_Value(A), m_Value(B), m_Value(C), X)) {
+  if (matchNotOrAnd(Op0, m_Value(A), m_Value(B), m_Value(C), Inner)) {
     // (~(A | B) & C) | (~(A | C) & B) --> (B ^ C) & ~A
     // (~(A & B) | C) & (~(A & C) | B) --> ~((B ^ C) & A)
     if (matchNotOrAnd(Op1, m_Specific(A), m_Specific(C), m_Specific(B), Dummy,
@@ -2130,10 +2141,9 @@ static Instruction *foldComplexAndOrPatterns(BinaryOperator &I,
               m_OneUse(m_Not(m_Value(
                   Y, m_c_BinOp(Opcode, m_Specific(C),
                                m_c_Xor(m_Specific(A), m_Specific(B)))))))) {
-      // X = ~(A | B)
-      // Y = (C | (A ^ B)
-      Value *Or = cast<BinaryOperator>(X)->getOperand(0);
-      return BinaryOperator::CreateNot(Builder.CreateAnd(Or, Y));
+      // Inner = (A | B)
+      // Y = (C | (A ^ B))
+      return BinaryOperator::CreateNot(Builder.CreateAnd(Inner, Y));
     }
   }
 
@@ -2563,23 +2573,21 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
     }
 
     unsigned Width = Ty->getScalarSizeInBits();
-    const APInt *ShiftC;
-    if (match(Op0, m_OneUse(m_SExt(m_AShr(m_Value(X), m_APInt(ShiftC))))) &&
-        ShiftC->ult(Width)) {
-      if (*C == APInt::getLowBitsSet(Width, Width - ShiftC->getZExtValue())) {
+    uint64_t AShrAmt;
+    if (match(Op0, m_OneUse(m_SExt(m_AShr(m_Value(X), m_ShiftAmt(AShrAmt)))))) {
+      if (*C == APInt::getLowBitsSet(Width, Width - AShrAmt)) {
         // We are clearing high bits that were potentially set by sext+ashr:
         // and (sext (ashr X, ShiftC)), C --> lshr (sext X), ShiftC
         Value *Sext = Builder.CreateSExt(X, Ty);
-        Constant *ShAmtC = ConstantInt::get(Ty, ShiftC->zext(Width));
-        return BinaryOperator::CreateLShr(Sext, ShAmtC);
+        return BinaryOperator::CreateLShr(Sext, ConstantInt::get(Ty, AShrAmt));
       }
     }
 
     // If this 'and' clears the sign-bits added by ashr, replace with lshr:
     // and (ashr X, ShiftC), C --> lshr X, ShiftC
-    if (match(Op0, m_AShr(m_Value(X), m_APInt(ShiftC))) && ShiftC->ult(Width) &&
-        C->isMask(Width - ShiftC->getZExtValue()))
-      return BinaryOperator::CreateLShr(X, ConstantInt::get(Ty, *ShiftC));
+    if (match(Op0, m_AShr(m_Value(X), m_ShiftAmt(AShrAmt))) &&
+        C->isMask(Width - AShrAmt))
+      return BinaryOperator::CreateLShr(X, ConstantInt::get(Ty, AShrAmt));
 
     const APInt *AddC;
     if (match(Op0, m_Add(m_Value(X), m_APInt(AddC)))) {
@@ -2678,6 +2686,7 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
     // constant, test if the shift amount equals the offset bit index:
     // (ShiftC << X) & C --> X == (log2(C) - log2(ShiftC)) ? C : 0
     // (ShiftC >> X) & C --> X == (log2(ShiftC) - log2(C)) ? C : 0
+    const APInt *ShiftC;
     if (C->isPowerOf2() &&
         match(Op0, m_OneUse(m_LogicalShift(m_Power2(ShiftC), m_Value(X))))) {
       int Log2ShiftC = ShiftC->exactLogBase2();
@@ -2728,6 +2737,32 @@ Instruction *InstCombinerImpl::visitAnd(BinaryOperator &I) {
               Cmp, ConstantInt::get(Ty, *C3), ConstantInt::getNullValue(Ty));
         }
       }
+    }
+
+    // and (or (shr (sub C, X), ShAmt), X), C  -->  umin(X, C)
+    // The fold holds when all of:
+    // - C is a low-bit mask: C = (1<<S)-1
+    // - S u<= ShAmt       -- When X u<= C, sub(C, X) u< 1<<ShAmt, so shr is 0
+    // - ShAmt + S u<= BW  -- the borrow's all-ones run reaches up to bit S-1
+    // - X u< 1<<ShAmt     -- bounds X - C u< 1<<ShAmt in the X u> C case
+    // Then shr(sub(C, X), ShAmt) is 0 when X u<= C and has all of C's bits set
+    // when X u> C, so (shr | X) & C clamps X to C. For ashr, the bound on X
+    // also means sub(C, X) is negative when X u> C, so shr is all-ones and
+    // ShAmt + S u<= BW is not needed.
+    uint64_t ShAmt;
+    Instruction *Shr;
+    if (C->isMask() &&
+        match(Op0, m_OneUse(m_c_Or(
+                       m_CombineAnd(m_Instruction(Shr),
+                                    m_Shr(m_Sub(m_SpecificInt(*C), m_Value(X)),
+                                          m_ShiftAmt(ShAmt))),
+                       m_Deferred(X))))) {
+      unsigned S = C->popcount();
+      bool IsAShr = Shr->getOpcode() == Instruction::AShr;
+      if (S <= ShAmt && (IsAShr || ShAmt + S <= Width) &&
+          MaskedValueIsZero(X, APInt::getBitsSetFrom(Width, ShAmt), &I))
+        return replaceInstUsesWith(
+            I, Builder.CreateBinaryIntrinsic(Intrinsic::umin, X, Op1));
     }
   }
 
@@ -3302,7 +3337,7 @@ Value *InstCombinerImpl::getSelectCondition(Value *A, Value *B,
     // original code.
     A = peekThroughBitcast(A);
     if (A->getType()->isIntOrIntVectorTy()) {
-      unsigned NumSignBits = ComputeNumSignBits(A);
+      unsigned NumSignBits = computeNumSignBits(A);
       if (NumSignBits == A->getType()->getScalarSizeInBits() &&
           NumSignBits <= Ty->getScalarSizeInBits())
         return Builder.CreateTrunc(A, CmpInst::makeCmpResultType(A->getType()));
@@ -3318,7 +3353,7 @@ Value *InstCombinerImpl::getSelectCondition(Value *A, Value *B,
   Constant *AConst, *BConst;
   if (match(A, m_Constant(AConst)) && match(B, m_Constant(BConst)))
     if (AConst == ConstantExpr::getNot(BConst) &&
-        ComputeNumSignBits(A) == Ty->getScalarSizeInBits())
+        computeNumSignBits(A) == Ty->getScalarSizeInBits())
       return Builder.CreateZExtOrTrunc(A, CmpInst::makeCmpResultType(Ty));
 
   // Look for more complex patterns. The 'not' op may be hidden behind various
@@ -4108,20 +4143,15 @@ Instruction *InstCombinerImpl::FoldOrOfLogicalAnds(Value *Op0, Value *Op1) {
                                m_Not(m_Specific(SelOp0->getTrueValue())));
     if (MayNeedFreeze)
       C = Builder.CreateFreeze(C);
-    if (!ProfcheckDisableMetadataFixes) {
-      Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
-      if (match(Op0, m_LogicalAnd(m_Specific(C), m_Value(A2))) && SelOp0) {
-        return SelectInst::Create(C, A, B, "", nullptr, SelOp0);
-      } else if (match(Op1, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(B2))) &&
-                 SelOp1) {
-        SelectInst *NewSI = SelectInst::Create(C, A, B, "", nullptr, SelOp1);
-        NewSI->swapProfMetadata();
-        return NewSI;
-      } else {
-        return createSelectInstWithUnknownProfile(C, A, B);
-      }
+    Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
+    if (match(Op0, m_LogicalAnd(m_Specific(C), m_Value(A2))) && SelOp0)
+      return SelectInst::Create(C, A, B, "", nullptr, SelOp0);
+    if (match(Op1, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(B2))) && SelOp1) {
+      SelectInst *NewSI = SelectInst::Create(C, A, B, "", nullptr, SelOp1);
+      NewSI->swapProfMetadata();
+      return NewSI;
     }
-    return SelectInst::Create(C, A, B);
+    return createSelectInstWithUnknownProfile(C, A, B);
   }
 
   // (!C && A) || (C && B)
@@ -4139,20 +4169,15 @@ Instruction *InstCombinerImpl::FoldOrOfLogicalAnds(Value *Op0, Value *Op1) {
                                m_Not(m_Specific(SelOp1->getTrueValue())));
     if (MayNeedFreeze)
       C = Builder.CreateFreeze(C);
-    if (!ProfcheckDisableMetadataFixes) {
-      Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
-      if (match(Op0, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(A2))) && SelOp0) {
-        SelectInst *NewSI = SelectInst::Create(C, B, A, "", nullptr, SelOp0);
-        NewSI->swapProfMetadata();
-        return NewSI;
-      } else if (match(Op1, m_LogicalAnd(m_Specific(C), m_Value(B2))) &&
-                 SelOp1) {
-        return SelectInst::Create(C, B, A, "", nullptr, SelOp1);
-      } else {
-        return createSelectInstWithUnknownProfile(C, B, A);
-      }
+    Value *C2 = nullptr, *A2 = nullptr, *B2 = nullptr;
+    if (match(Op0, m_LogicalAnd(m_Not(m_Value(C2)), m_Value(A2))) && SelOp0) {
+      SelectInst *NewSI = SelectInst::Create(C, B, A, "", nullptr, SelOp0);
+      NewSI->swapProfMetadata();
+      return NewSI;
     }
-    return SelectInst::Create(C, B, A);
+    if (match(Op1, m_LogicalAnd(m_Specific(C), m_Value(B2))) && SelOp1)
+      return SelectInst::Create(C, B, A, "", nullptr, SelOp1);
+    return createSelectInstWithUnknownProfile(C, B, A);
   }
 
   return nullptr;
@@ -4347,22 +4372,18 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
       // ((trunc (lshr X, S)) & C0) | ((lshr (trunc X), S) & C1)
       // --> ((trunc (lshr X, S)) & (C0 | C1)) (and similar cases)
       // A = trunc (lshr X, S) B = lshr (trunc X), S
-      const APInt *ShiftAmt;
-      if (match(A, m_Trunc(m_LShr(m_Value(X), m_APInt(ShiftAmt)))) &&
-          match(B, m_LShr(m_Trunc(m_Specific(X)), m_SpecificInt(*ShiftAmt))) &&
-          ShiftAmt->ult(A->getType()->getScalarSizeInBits()) &&
-          C1->isIntN(A->getType()->getScalarSizeInBits() -
-                     ShiftAmt->getZExtValue())) {
+      uint64_t ShiftAmt;
+      if (match(B, m_LShr(m_Trunc(m_Value(X)), m_ShiftAmt(ShiftAmt))) &&
+          match(A, m_Trunc(m_LShr(m_Specific(X), m_SpecificInt(ShiftAmt)))) &&
+          C1->isIntN(A->getType()->getScalarSizeInBits() - ShiftAmt)) {
         return BinaryOperator::CreateAnd(
             A, ConstantInt::get(I.getType(), *C0 | *C1));
       }
       // A = lshr (trunc X), S
       // B = trunc (lshr X, S)
-      if (match(B, m_Trunc(m_LShr(m_Value(X), m_APInt(ShiftAmt)))) &&
-          match(A, m_LShr(m_Trunc(m_Specific(X)), m_SpecificInt(*ShiftAmt))) &&
-          ShiftAmt->ult(A->getType()->getScalarSizeInBits()) &&
-          C0->isIntN(A->getType()->getScalarSizeInBits() -
-                     ShiftAmt->getZExtValue())) {
+      if (match(A, m_LShr(m_Trunc(m_Value(X)), m_ShiftAmt(ShiftAmt))) &&
+          match(B, m_Trunc(m_LShr(m_Specific(X), m_SpecificInt(ShiftAmt)))) &&
+          C0->isIntN(A->getType()->getScalarSizeInBits() - ShiftAmt)) {
         return BinaryOperator::CreateAnd(
             B, ConstantInt::get(I.getType(), *C0 | *C1));
       }
@@ -4517,6 +4538,7 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
   // be simplified by a later pass either, so we try swapping the inner/outer
   // ORs in the hopes that we'll be able to simplify it this way.
   // (X|C) | V --> (X|V) | C
+  // V | (X|C) --> (X|V) | C
   // Pass the disjoint flag in the following two patterns:
   // 1. or-disjoint (or-disjoint X, C), V -->
   //    or-disjoint (or-disjoint X, V), C
@@ -4524,12 +4546,16 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
   // 2. or-disjoint (or X, C), V -->
   //    or (or-disjoint X, V), C
   ConstantInt *CI;
-  if (Op0->hasOneUse() && !match(Op1, m_ConstantInt()) &&
-      match(Op0, m_Or(m_Value(A), m_ConstantInt(CI)))) {
+  Instruction *InnerOr;
+  Value *V;
+  if (match(&I, m_c_Or(m_OneUse(m_Instruction(
+                           InnerOr, m_Or(m_Value(A), m_ConstantInt(CI)))),
+                       m_Value(V))) &&
+      !match(V, m_ConstantInt())) {
     bool IsDisjointOuter = cast<PossiblyDisjointInst>(I).isDisjoint();
-    bool IsDisjointInner = cast<PossiblyDisjointInst>(Op0)->isDisjoint();
-    Value *Inner = Builder.CreateOr(A, Op1, "", /*IsDisjoint=*/IsDisjointOuter);
-    Inner->takeName(Op0);
+    bool IsDisjointInner = cast<PossiblyDisjointInst>(InnerOr)->isDisjoint();
+    Value *Inner = Builder.CreateOr(A, V, "", /*IsDisjoint=*/IsDisjointOuter);
+    Inner->takeName(InnerOr);
     return IsDisjointOuter && IsDisjointInner
                ? BinaryOperator::CreateDisjointOr(Inner, CI)
                : BinaryOperator::CreateOr(Inner, CI);

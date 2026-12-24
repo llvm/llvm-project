@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/FunctionPropertiesAnalysis.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -21,8 +22,6 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Support/Compiler.h"
 #include <deque>
 
 using namespace llvm;
@@ -38,27 +37,6 @@ using namespace llvm;
   STATISTIC(Num##Name##PreOptimization, Description " (before "                \
                                                     "optimizations)");
 #include "llvm/IR/FunctionProperties.def"
-
-namespace llvm {
-LLVM_ABI cl::opt<bool> EnableDetailedFunctionProperties(
-    "enable-detailed-function-properties", cl::Hidden, cl::init(false),
-    cl::desc("Whether or not to compute detailed function properties."));
-
-static cl::opt<unsigned> BigBasicBlockInstructionThreshold(
-    "big-basic-block-instruction-threshold", cl::Hidden, cl::init(500),
-    cl::desc("The minimum number of instructions a basic block should contain "
-             "before being considered big."));
-
-static cl::opt<unsigned> MediumBasicBlockInstructionThreshold(
-    "medium-basic-block-instruction-threshold", cl::Hidden, cl::init(15),
-    cl::desc("The minimum number of instructions a basic block should contain "
-             "before being considered medium-sized."));
-} // namespace llvm
-
-static cl::opt<unsigned> CallWithManyArgumentsThreshold(
-    "call-with-many-arguments-threshold", cl::Hidden, cl::init(4),
-    cl::desc("The minimum number of arguments a function call must have before "
-             "it is considered having many arguments."));
 
 namespace {
 int64_t getNumBlocksFromCond(const BasicBlock &BB) {
@@ -98,9 +76,11 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
       StoreInstCount += Direction;
     }
   }
-  TotalInstructionCount += Direction * BB.size();
+  size_t BBSize = BB.size();
+  TotalInstructionCount += Direction * BBSize;
 
-  if (EnableDetailedFunctionProperties) {
+  if (DetailedOpts) {
+    const AnalysisOptions &Opts = *DetailedOpts;
     unsigned SuccessorCount = succ_size(&BB);
     if (SuccessorCount == 1)
       BasicBlocksWithSingleSuccessor += Direction;
@@ -116,9 +96,9 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
     else if (BB.hasNPredecessorsOrMore(3))
       BasicBlocksWithMoreThanTwoPredecessors += Direction;
 
-    if (TotalInstructionCount > BigBasicBlockInstructionThreshold)
+    if (BBSize > Opts.big_basic_block_instruction_threshold)
       BigBasicBlocks += Direction;
-    else if (TotalInstructionCount > MediumBasicBlockInstructionThreshold)
+    else if (BBSize > Opts.medium_basic_block_instruction_threshold)
       MediumBasicBlocks += Direction;
     else
       SmallBasicBlocks += Direction;
@@ -159,7 +139,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
         IntegerInstructionCount += Direction;
 
       if (isa<IntrinsicInst>(I))
-        ++IntrinsicCount;
+        IntrinsicCount += Direction;
 
       if (const auto *Call = dyn_cast<CallInst>(&I)) {
         if (Call->doesNotReturn())
@@ -185,7 +165,7 @@ void FunctionPropertiesInfo::updateForBB(const BasicBlock &BB,
             CallReturnsVectorPointerCount += Direction;
         }
 
-        if (Call->arg_size() > CallWithManyArgumentsThreshold)
+        if (Call->arg_size() > Opts.call_with_many_arguments_threshold)
           CallWithManyArgumentsCount += Direction;
 
         for (const auto &Arg : Call->args()) {
@@ -276,6 +256,9 @@ FunctionPropertiesInfo FunctionPropertiesInfo::getFunctionPropertiesInfo(
     const ir2vec::Vocabulary *Vocabulary) {
 
   FunctionPropertiesInfo FPI;
+  const AnalysisOptions &Opts = getAnalysisOptions(F);
+  if (Opts.enable_detailed_function_properties)
+    FPI.DetailedOpts = &Opts;
   if (Vocabulary && Vocabulary->isValid()) {
     FPI.IR2VecVocab = Vocabulary;
     FPI.FunctionEmbedding = ir2vec::Embedding(Vocabulary->getDimension(), 0.0);
@@ -352,7 +335,7 @@ void FunctionPropertiesInfo::print(raw_ostream &OS) const {
 #define FUNCTION_PROPERTY(Name, Description) OS << #Name ": " << Name << "\n";
 
 #define DETAILED_FUNCTION_PROPERTY(Name, Description)                          \
-  if (EnableDetailedFunctionProperties) {                                      \
+  if (DetailedOpts) {                                                          \
     OS << #Name ": " << Name << "\n";                                          \
   }
 
@@ -378,6 +361,14 @@ FunctionPropertiesPrinterPass::run(Function &F, FunctionAnalysisManager &AM) {
      << "\n";
   AM.getResult<FunctionPropertiesAnalysis>(F).print(OS);
   return PreservedAnalyses::all();
+}
+
+void FunctionPropertiesStatisticsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<FunctionPropertiesStatisticsPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (IsPreOptimization)
+    OS << "<pre-opt>";
 }
 
 PreservedAnalyses
@@ -423,8 +414,8 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
   // The users of the value returned by call instruction can change
   // leading to the change in embeddings being computed, when used.
   // We conservatively add the BBs with such uses to LikelyToChangeBBs.
-  for (const auto *User : CB.users())
-    CallUsers.insert(dyn_cast<Instruction>(User)->getParent());
+  for (const Instruction *User : CB.users())
+    CallUsers.insert(User->getParent());
   // CallSiteBB can be removed from CallUsers if present, it's taken care
   // separately.
   CallUsers.erase(&CallSiteBB);

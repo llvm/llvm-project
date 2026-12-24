@@ -301,7 +301,8 @@ def ext_string_too_long : Extension<"string literal of length %0 exceeds "
 def err_character_too_large : Error<
   "character too large for enclosing character literal type">;
 def err_exec_charset_conversion_failed
-    : Error<"conversion to literal encoding failed: '%0'">;
+    : Error<"conversion %select{to literal encoding|to asm string encoding|"
+            "from literal encoding to UTF-8}1 failed: '%0'">;
 def warn_c99_compat_unicode_literal : Warning<
   "unicode literals are incompatible with C99">,
   InGroup<C99Compat>, DefaultIgnore;
@@ -610,6 +611,8 @@ def err_pp_duplicate_name_in_arg_list : Error<
   "duplicate macro parameter name %0">;
 def err_pp_stringize_not_parameter : Error<
   "'%select{#|#@}0' is not followed by a macro parameter">;
+def note_pp_macro_continuation : Note<
+  "macro definition continues here">;
 def err_pp_malformed_ident : Error<"invalid #ident directive">;
 def err_pp_unterminated_conditional : Error<
   "unterminated conditional directive">;

@@ -19,10 +19,8 @@
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_PROPAGATEFORTRANVARIABLEATTRIBUTES
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "propagate-fortran-attrs"
 
@@ -99,10 +97,12 @@ void Propagator::process(mlir::Operation *op) {
         continue;
       }
       mlir::TypeSwitch<mlir::Operation *, void>(useOp)
-          .Case(
-              [&](fir::ConvertOp op) { workList.push_back(op.getOperation()); })
+          .Case([&](fir::ConvertOp op) {
+            if (fir::convertPreservesContinuity(op))
+              workList.push_back(op.getOperation());
+          })
           .Case([&](fir::EmboxOp op) {
-            if (op.getMemref() == use.get())
+            if (op.getMemref() == use.get() && fir::isContiguousEmbox(op))
               workList.push_back(op.getOperation());
           })
           .Case([&](fir::ReboxOp op) {

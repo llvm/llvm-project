@@ -15,6 +15,7 @@
 
 #include "clang/AST/Decl.h"
 #include "clang/Analysis/Analyses/LifetimeSafety/LifetimeStats.h"
+#include "clang/Basic/ClangIRAnalysisWarnings.h"
 #include "clang/Sema/ScopeInfo.h"
 #include <memory>
 
@@ -22,7 +23,6 @@ namespace clang {
 
 class AnalysisDeclContext;
 class Decl;
-class FunctionDecl;
 class QualType;
 class Sema;
 class VarDecl;
@@ -58,12 +58,11 @@ private:
   class InterProceduralData;
   std::unique_ptr<InterProceduralData> IPData;
 
-  enum VisitFlag { NotVisited = 0, Visited = 1, Pending = 2 };
-  llvm::DenseMap<const FunctionDecl*, VisitFlag> VisitedFD;
   std::multimap<VarDecl *, PossiblyUnreachableDiag>
       VarDeclPossiblyUnreachableDiags;
 
   Policy PolicyOverrides;
+  ClangIRAnalysisWarningSet IssuedByClangIR;
   void clearOverrides();
 
   /// Caches results for getPolicyInEffectAt().
@@ -141,6 +140,15 @@ public:
 
   /// Drop cached getPolicyInEffectAt() results (diagnostic state changed).
   void clearPolicyCache();
+
+  /// Leave \p Warnings to ClangIR, which issues them instead of the CFG
+  /// (-fclangir-analysis-warnings=).
+  void setIssuedByClangIR(ClangIRAnalysisWarningSet Warnings) {
+    IssuedByClangIR = Warnings;
+  }
+  bool isIssuedByClangIR(ClangIRAnalysisWarning W) const {
+    return IssuedByClangIR.contains(W);
+  }
 
   void PrintStats() const;
 };

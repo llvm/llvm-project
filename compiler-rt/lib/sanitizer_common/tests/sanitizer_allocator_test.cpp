@@ -160,17 +160,17 @@ template <typename AddressSpaceView>
 using Allocator64DenseASVT = SizeClassAllocator64<AP64Dense<AddressSpaceView>>;
 using Allocator64Dense = Allocator64DenseASVT<LocalAddressSpaceView>;
 
-#elif defined(__mips64)
+#  elif SANITIZER_MIPS64
 static const u64 kAddressSpaceSize = 1ULL << 40;
-#elif defined(__aarch64__)
+#  elif defined(__aarch64__)
 static const u64 kAddressSpaceSize = 1ULL << 39;
-#elif defined(__s390x__)
+#  elif defined(__s390x__)
 static const u64 kAddressSpaceSize = 1ULL << 53;
-#elif defined(__s390__)
+#  elif defined(__s390__)
 static const u64 kAddressSpaceSize = 1ULL << 31;
-#else
+#  else
 static const u64 kAddressSpaceSize = 1ULL << 32;
-#endif
+#  endif
 
 static const uptr kRegionSizeLog = FIRST_32_SECOND_64(20, 24);
 
@@ -750,6 +750,58 @@ void TestCombinedAllocator(uptr premapped_heap = 0) {
     allocated.clear();
     a->SwallowCache(&cache);
   }
+
+  // A failing Reallocate() must keep p allocated. (uptr)-1 overflows the
+  // size-plus-alignment check inside Allocate(), which logs a warning.
+  {
+    const uptr kSize = 128;
+    char* p = reinterpret_cast<char*>(a->Allocate(&cache, kSize, 1));
+    ASSERT_NE(p, nullptr);
+    uptr* meta = reinterpret_cast<uptr*>(a->GetMetaData(p));
+    *meta = kSize;
+    internal_memset(p, 'x', kSize);
+
+    EXPECT_EQ(a->Reallocate(&cache, p, (uptr)-1, 1), nullptr);
+
+    // These hold even for a released chunk; the loop below is what detects it.
+    EXPECT_EQ(*reinterpret_cast<uptr*>(a->GetMetaData(p)), kSize);
+    EXPECT_EQ(p[0], 'x');
+    EXPECT_EQ(p[kSize - 1], 'x');
+
+    void* others[8];
+    for (uptr i = 0; i < ARRAY_SIZE(others); i++) {
+      others[i] = a->Allocate(&cache, kSize, 1);
+      EXPECT_NE(others[i], p);
+    }
+    for (uptr i = 0; i < ARRAY_SIZE(others); i++)
+      a->Deallocate(&cache, others[i]);
+
+    *meta = 0;
+    a->Deallocate(&cache, p);
+    a->SwallowCache(&cache);
+  }
+
+  // Same for the secondary, where a release unmaps the chunk. A regression
+  // leaves p unmapped, so assert ownership before reading through it.
+  {
+    const uptr kLarge = 1 << 20;
+    void* p = a->Allocate(&cache, kLarge, 1);
+    ASSERT_NE(p, nullptr);
+    if (!a->FromPrimary(p)) {
+      uptr* meta = reinterpret_cast<uptr*>(a->GetMetaData(p));
+      *meta = kLarge;
+
+      EXPECT_EQ(a->Reallocate(&cache, p, (uptr)-1, 1), nullptr);
+
+      ASSERT_TRUE(a->PointerIsMine(p));
+      EXPECT_EQ(a->GetBlockBegin(p), p);
+      EXPECT_EQ(*reinterpret_cast<uptr*>(a->GetMetaData(p)), kLarge);
+      *meta = 0;
+    }
+    a->Deallocate(&cache, p);
+    a->SwallowCache(&cache);
+  }
+
   a->DestroyCache(&cache);
   a->TestOnlyUnmap();
 }

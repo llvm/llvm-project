@@ -11,15 +11,19 @@ add_libc_test(
   SRCS
     affinity_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
     libc.hdr.types.cpu_set_t
     libc.hdr.types.pid_t
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
-    libc.src.errno.errno
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.OSUtil.linux.syscall_wrappers.gettid
     libc.src.sched.sched_getaffinity
     libc.src.sched.sched_setaffinity
+    libc.src.string.memory_utils.inline_memset
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
+    libc.test.UnitTest.MemoryMatcher
 )
 
 add_libc_test(
@@ -29,9 +33,21 @@ add_libc_test(
   SRCS
     yield_test.cpp
   DEPENDS
-    libc.src.errno.errno
     libc.src.sched.sched_yield
     libc.test.UnitTest.ErrnoCheckingTest
+)
+
+add_libc_test(
+  unshare_test
+  SUITE
+    libc-sched-tests
+  SRCS
+    unshare_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.src.sched.unshare
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
 )
 
 add_libc_test(
@@ -42,7 +58,6 @@ add_libc_test(
     get_priority_test.cpp
   DEPENDS
     libc.hdr.sched_macros
-    libc.src.errno.errno
     libc.src.sched.sched_get_priority_min
     libc.src.sched.sched_get_priority_max
     libc.test.UnitTest.ErrnoCheckingTest
@@ -55,7 +70,6 @@ add_libc_test(
   SRCS
     getcpu_test.cpp
   DEPENDS
-    libc.src.errno.errno
     libc.src.sched.getcpu
     libc.test.UnitTest.ErrnoCheckingTest
 )
@@ -67,7 +81,6 @@ add_libc_test(
   SRCS
     sched_getcpu_test.cpp
   DEPENDS
-    libc.src.errno.errno
     libc.src.sched.sched_getcpu
     libc.test.UnitTest.ErrnoCheckingTest
 )
@@ -81,7 +94,6 @@ add_libc_test(
   DEPENDS
     libc.hdr.sched_macros
     libc.hdr.types.struct_sched_param
-    libc.src.errno.errno
     libc.src.sched.sched_getscheduler
     libc.src.sched.sched_setscheduler
     libc.src.sched.sched_getparam
@@ -101,7 +113,6 @@ add_libc_test(
   DEPENDS
     libc.hdr.sched_macros
     libc.hdr.types.struct_timespec
-    libc.src.errno.errno
     libc.src.sched.sched_getscheduler
     libc.src.sched.sched_setscheduler
     libc.src.sched.sched_get_priority_min
@@ -137,9 +148,7 @@ add_libc_test(
     libc.hdr.sched_macros
     libc.hdr.types.cpu_set_t
     libc.hdr.types.pid_t
-    libc.include.sys_syscall
-    libc.src.__support.OSUtil.osutil
-    libc.src.errno.errno
+    libc.src.__support.OSUtil.linux.syscall_wrappers.gettid
     libc.src.sched.sched_getaffinity
     libc.src.sched.__sched_clrcpuset
     libc.src.sched.__sched_getcpucount

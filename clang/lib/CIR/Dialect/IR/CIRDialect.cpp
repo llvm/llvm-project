@@ -13,6 +13,7 @@
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
+#include "clang/CIR/Dialect/IR/CIRDataLayout.h"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.h"
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
 
@@ -21,6 +22,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/FunctionImplementation.h"
@@ -30,13 +32,14 @@
 #include "clang/CIR/Dialect/IR/CIROpsDialect.cpp.inc"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.cpp.inc"
 #include "clang/CIR/MissingFeatures.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SetOperations.h"
-#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/LogicalResult.h"
 
 #include "CIRDialectBytecode.h"
+#include "CIROpDefinitions.h"
 
 using namespace mlir;
 using namespace cir;
@@ -44,6 +47,7 @@ using namespace cir;
 //===----------------------------------------------------------------------===//
 // CIR Dialect
 //===----------------------------------------------------------------------===//
+
 namespace {
 struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
   using OpAsmDialectInterface::OpAsmDialectInterface;
@@ -92,18 +96,97 @@ struct CIROpAsmDialectInterface : public OpAsmDialectInterface {
       os << cmpThreeWayInfoAttr.getAlias();
       return AliasResult::FinalAlias;
     }
+    if (mlir::isa<cir::TBAAOmnipotentCharAttr>(attr)) {
+      os << "tbaa_char";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAVTablePointerAttr>(attr)) {
+      os << "tbaa_vptr";
+      return AliasResult::OverridableAlias;
+    }
+    if (auto scalar = mlir::dyn_cast<cir::TBAAScalarAttr>(attr)) {
+      os << "tbaa_scalar_" << scalar.getId();
+      return AliasResult::OverridableAlias;
+    }
+    if (auto record = mlir::dyn_cast<cir::TBAAStructAttr>(attr)) {
+      os << "tbaa_struct_" << record.getId();
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAATagAttr>(attr)) {
+      os << "tbaa_tag";
+      return AliasResult::OverridableAlias;
+    }
+    if (mlir::isa<cir::TBAAStructFieldAttr>(attr)) {
+      os << "tbaa_field";
+      return AliasResult::OverridableAlias;
+    }
     return AliasResult::NoAlias;
   }
 };
+
+std::optional<APInt> getIntOrBoolConstant(mlir::Attribute attr) {
+  if (auto intAttr = mlir::dyn_cast_if_present<cir::IntAttr>(attr))
+    return intAttr.getValue();
+  if (auto boolAttr = mlir::dyn_cast_if_present<cir::BoolAttr>(attr))
+    return APInt(1, boolAttr.getValue());
+  return std::nullopt;
+}
+
+mlir::Attribute makeIntOrBoolConstant(mlir::Type type, const APInt &value) {
+  if (mlir::isa<cir::BoolType>(type))
+    return cir::BoolAttr::get(type.getContext(), !value.isZero());
+  return cir::IntAttr::get(type, value);
+}
+
+// Fold an integer binary operator that has constant operands, using a functor
+// to do the APInt math. If either operand is a poison, or if the functor fails
+// at converting the operations, the result is a poison.
+// If the inputs aren't constant int operands (or bool), this fails.
+mlir::Attribute foldIntBinOp(
+    mlir::Attribute lhs, mlir::Attribute rhs, mlir::Type type,
+    llvm::function_ref<std::optional<APInt>(const APInt &, const APInt &)>
+        fold) {
+  if (mlir::isa_and_present<cir::PoisonAttr>(lhs) ||
+      mlir::isa_and_present<cir::PoisonAttr>(rhs))
+    return cir::PoisonAttr::get(type);
+
+  std::optional<APInt> lhsVal = getIntOrBoolConstant(lhs);
+  if (!lhsVal)
+    return {};
+
+  std::optional<APInt> rhsVal = getIntOrBoolConstant(rhs);
+  if (!rhsVal)
+    return {};
+
+  std::optional<APInt> result = fold(*lhsVal, *rhsVal);
+  if (!result)
+    return cir::PoisonAttr::get(type);
+
+  return makeIntOrBoolConstant(type, *result);
+}
+
+using DivRemCheckTy = APInt (APInt::*)(const APInt &) const;
+mlir::Attribute foldIntDivRemOp(mlir::Attribute lhs, mlir::Attribute rhs,
+                                mlir::Type type, DivRemCheckTy signedFunctor,
+                                DivRemCheckTy unsignedFunctor) {
+  auto intTy = mlir::dyn_cast<cir::IntType>(type);
+  bool isSigned = intTy && intTy.isSigned();
+
+  auto functor = [isSigned, signedFunctor, unsignedFunctor](
+                     const APInt &l, const APInt &r) -> std::optional<APInt> {
+    // Div/rem by zero and INT_MIN / -1 are UB, and IRBuilder folds them to
+    // poison, so do the same here.
+    if (r.isZero() || (isSigned && l.isMinSignedValue() && r.isAllOnes()))
+      return std::nullopt;
+
+    return isSigned ? (l.*signedFunctor)(r) : (l.*unsignedFunctor)(r);
+  };
+
+  return foldIntBinOp(lhs, rhs, type, functor);
+}
 } // namespace
 
 void cir::CIRDialect::initialize() {
-  registerTypes();
-  registerAttributes();
-  addOperations<
-#define GET_OP_LIST
-#include "clang/CIR/Dialect/IR/CIROps.cpp.inc"
-      >();
   addInterfaces<CIROpAsmDialectInterface>();
   detail::addBytecodeInterface(this);
 }
@@ -114,6 +197,28 @@ Operation *cir::CIRDialect::materializeConstant(mlir::OpBuilder &builder,
                                                 mlir::Location loc) {
   return cir::ConstantOp::create(builder, loc, type,
                                  mlir::cast<mlir::TypedAttr>(value));
+}
+
+void cir::setUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  op->setAttr(CIRDialect::getAttrName(kind),
+              mlir::UnitAttr::get(op->getContext()));
+}
+
+void cir::setUnitAttr(mlir::NamedAttrList &attrs, mlir::MLIRContext *ctx,
+                      UnitAttrKind kind) {
+  attrs.set(CIRDialect::getAttrName(kind), mlir::UnitAttr::get(ctx));
+}
+
+bool cir::hasUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  return op->hasAttr(CIRDialect::getAttrName(kind));
+}
+
+void cir::removeUnitAttr(mlir::Operation *op, UnitAttrKind kind) {
+  op->removeAttr(CIRDialect::getAttrName(kind));
+}
+
+void cir::removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind) {
+  attrs.erase(CIRDialect::getAttrName(kind));
 }
 
 static bool isOpenCLVersionAttrName(StringRef attrName) {
@@ -305,6 +410,37 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
                              << "' attribute to be attached to '"
                              << mlir::ModuleOp::getOperationName() << "'";
 
+  // A catch-copy thunk runs in a terminate scope (C++ [except.terminate]), so
+  // its body has no EH cleanups, handlers, or unwind edges, in either the
+  // structured or the flattened form.
+  if (attrName == getCatchCopyThunkAttrName()) {
+    if (!mlir::isa<cir::FuncOp>(op))
+      return op->emitOpError() << "expects '" << getCatchCopyThunkAttrName()
+                               << "' attribute to be attached to '"
+                               << cir::FuncOp::getOperationName() << "'";
+    if (!mlir::isa<mlir::UnitAttr>(attr.getValue()))
+      return op->emitOpError() << "expects '" << getCatchCopyThunkAttrName()
+                               << "' to be a unit attribute";
+    auto hasEHCleanup = [](mlir::Operation *nested) {
+      if (auto cleanupScope = mlir::dyn_cast<cir::CleanupScopeOp>(nested))
+        return cleanupScope.getCleanupKindAttr().isEH();
+      if (auto loop = mlir::dyn_cast<cir::LoopOpInterface>(nested))
+        return loop.maybeGetCleanup() && loop.maybeGetCleanupKind().isEH();
+      return false;
+    };
+    mlir::WalkResult result = op->walk([&](mlir::Operation *nested) {
+      if (mlir::isa<cir::TryOp, cir::EhInitiateOp, cir::TryCallOp,
+                    cir::TryThrowOp>(nested) ||
+          hasEHCleanup(nested)) {
+        nested->emitOpError() << "not allowed in a function with the '"
+                              << getCatchCopyThunkAttrName() << "' attribute";
+        return mlir::WalkResult::interrupt();
+      }
+      return mlir::WalkResult::advance();
+    });
+    return mlir::failure(result.wasInterrupted());
+  }
+
   if (attrName == getModuleFramePointerAttrName()) {
     if (!mlir::isa<mlir::ModuleOp>(op))
       return op->emitOpError() << "expects '" << getModuleFramePointerAttrName()
@@ -329,6 +465,53 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
     return cir::ConstArrayAttr::verify([&] { return op->emitOpError(); },
                                        arrayTy, bytes,
                                        /*trailingZerosNum=*/0);
+  }
+
+  if (attrName == getCUDAOffloadEntriesAttrName()) {
+    if (!mlir::isa<mlir::ModuleOp>(op))
+      return op->emitOpError() << "expects '" << getCUDAOffloadEntriesAttrName()
+                               << "' attribute to be attached to '"
+                               << mlir::ModuleOp::getOperationName() << "'";
+    auto entries = mlir::dyn_cast<mlir::ArrayAttr>(attr.getValue());
+    if (!entries ||
+        !llvm::all_of(entries, llvm::IsaPred<cir::CUDAOffloadEntryAttr>))
+      return op->emitOpError() << "expects '" << getCUDAOffloadEntriesAttrName()
+                               << "' to be an array of #cir.cu.offload_entry";
+    return success();
+  }
+
+  if (attrName == getTripleAttrName()) {
+    if (!op->hasTrait<mlir::OpTrait::SymbolTable>())
+      return op->emitOpError()
+             << "expects '" << getTripleAttrName() << "' attribute to be "
+             << "attached to a module";
+
+    auto tripleStr = mlir::dyn_cast<mlir::StringAttr>(attr.getValue());
+    if (!tripleStr)
+      return op->emitOpError() << "expects '" << getTripleAttrName() << "' to "
+                               << "be a string";
+    llvm::Triple triple(tripleStr.getValue());
+    // "Validate" our triple by checking if it has a known architecture;
+    // although not all triples have a corresponding clang TargetInfo.
+    if (triple.getArch() == llvm::Triple::UnknownArch)
+      return op->emitOpError()
+             << "unknown triple '" << tripleStr.getValue() << "' in '"
+             << getTripleAttrName() << "' attribute";
+  }
+
+  if (attrName == getOptInfoAttrName()) {
+    if (!mlir::isa<mlir::ModuleOp>(op))
+      return op->emitOpError()
+             << "expects '" << getOptInfoAttrName() << "' attribute to be "
+             << "attached to '" << mlir::ModuleOp::getOperationName() << "'";
+
+    auto optInfo = mlir::dyn_cast<cir::OptInfoAttr>(attr.getValue());
+    // Checks whether or not OptInfoAttr is even parseable; opt info range
+    // sanity checks are done in OptInfoAttr::verify.
+    if (!optInfo)
+      return op->emitOpError()
+             << "malformed " << cir::CIRDialect::getOptInfoAttrName()
+             << " attribute";
   }
 
   return success();
@@ -446,6 +629,18 @@ static LogicalResult verifyProducedBy(Operation *op, Value operand,
   return success();
 }
 
+std::optional<llvm::Triple> cir::getTripleFromModule(mlir::ModuleOp mod) {
+  auto tripleAttr =
+      mod->getAttrOfType<mlir::StringAttr>(CIRDialect::getTripleAttrName());
+  if (!tripleAttr)
+    return std::nullopt;
+
+  // Verifying the validity of the triple attribute happens in
+  // cir::CIRDialect::verifyOperationAttribute; verifyOperationAttribute
+  // should error first if we have an invalid attribute.
+  return llvm::Triple{tripleAttr.getValue()};
+}
+
 //===----------------------------------------------------------------------===//
 // InlineKindAttr (FIXME: remove once FuncOp uses assembly format)
 //===----------------------------------------------------------------------===//
@@ -486,8 +681,8 @@ void printInlineKindAttr(OpAsmPrinter &p, cir::InlineKindAttr inlineKindAttr) {
 // CIR Custom Parsers/Printers
 //===----------------------------------------------------------------------===//
 
-static mlir::ParseResult parseOmittedTerminatorRegion(mlir::OpAsmParser &parser,
-                                                      mlir::Region &region) {
+mlir::ParseResult cir::parseOmittedTerminatorRegion(mlir::OpAsmParser &parser,
+                                                    mlir::Region &region) {
   auto regionLoc = parser.getCurrentLocation();
   if (parser.parseRegion(region))
     return failure();
@@ -496,20 +691,12 @@ static mlir::ParseResult parseOmittedTerminatorRegion(mlir::OpAsmParser &parser,
   return success();
 }
 
-static void printOmittedTerminatorRegion(mlir::OpAsmPrinter &printer,
-                                         cir::ScopeOp &op,
-                                         mlir::Region &region) {
+void cir::printOmittedTerminatorRegion(mlir::OpAsmPrinter &printer,
+                                       cir::ScopeOp &op, mlir::Region &region) {
   printer.printRegion(region,
                       /*printEntryBlockArgs=*/false,
                       /*printBlockTerminators=*/!omitRegionTerm(region));
 }
-
-mlir::OptionalParseResult
-parseGlobalMemorySpace(mlir::AsmParser &p,
-                       mlir::ptr::MemorySpaceAttrInterface &attr);
-
-void printGlobalMemorySpace(mlir::AsmPrinter &printer, cir::GlobalOp op,
-                            mlir::ptr::MemorySpaceAttrInterface attr);
 
 //===----------------------------------------------------------------------===//
 // AllocaOp
@@ -524,6 +711,17 @@ void cir::AllocaOp::build(mlir::OpBuilder &odsBuilder,
     odsState.addAttribute(getAlignmentAttrName(odsState.name), alignment);
   }
   odsState.addTypes(addr);
+}
+
+bool cir::usesRelativeVTables(mlir::ModuleOp mod) {
+  mlir::DataLayoutSpecInterface spec = mod.getDataLayoutSpec();
+  return spec && cir::VTableEntryType::usesRelativeLayout(
+                     spec.getSpecForType<cir::VTableEntryType>());
+}
+
+uint64_t cir::getVTableEntrySize(mlir::MLIRContext *ctx,
+                                 const mlir::DataLayout &dataLayout) {
+  return dataLayout.getTypeSize(cir::VTableEntryType::get(ctx));
 }
 
 cir::AllocaOp cir::getUnderlyingAlloca(mlir::Value addr) {
@@ -583,6 +781,10 @@ template <typename Op> static LogicalResult verifyArrayCtorDtor(Op op) {
       return op.emitOpError(
           "block argument pointee type must match the innermost array "
           "element type");
+
+    if (expectedEltPtrTy.getAddrSpace() != ptrTy.getAddrSpace())
+      return op.emitOpError(
+          "block argument address space must match the 'addr' address space");
   }
 
   return success();
@@ -615,6 +817,34 @@ LogicalResult cir::DeleteArrayOp::verify() {
   if (getDtorMayThrow() && !getElementDtorAttr())
     return emitOpError(
         "'dtor_may_throw' requires an 'element_dtor' to be present");
+
+  if (!getElementAlignAttr() && hasArrayCookie())
+    return emitOpError("'element_align' must be present if an 'element_dtor' "
+                       "is present or 'delete_params' takes the size");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cir::NewArrayOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  auto fn =
+      symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, getCalleeAttr());
+  if (!fn)
+    return emitOpError("'")
+           << getCalleeAttr() << "' does not reference a valid "
+           << "function";
+
+  cir::FuncType fnType = fn.getFunctionType();
+  if (fnType.getNumInputs() != getNumOperands() ||
+      !llvm::equal(fnType.getInputs(), getOperandTypes()))
+    return emitOpError("operand types must match the parameters of '")
+           << getCalleeAttr() << "'";
+  if (fnType.getReturnType() != getAllocation().getType())
+    return emitOpError("result type must match the return type of '")
+           << getCalleeAttr() << "'";
   return success();
 }
 
@@ -622,10 +852,9 @@ LogicalResult cir::DeleteArrayOp::verify() {
 // AssumeOp
 //===----------------------------------------------------------------------===//
 
-static void printAssumeBundle(OpAsmPrinter &p, cir::AssumeOp op,
-                              cir::AssumeBundleKindAttr kindAttr,
-                              OperandRange bundleArgs,
-                              TypeRange bundleArgTypes) {
+void cir::printAssumeBundle(OpAsmPrinter &p, cir::AssumeOp op,
+                            cir::AssumeBundleKindAttr kindAttr,
+                            OperandRange bundleArgs, TypeRange bundleArgTypes) {
   cir::AssumeBundleKind kind = kindAttr.getValue();
   if (kind == cir::AssumeBundleKind::None)
     return;
@@ -641,7 +870,7 @@ static void printAssumeBundle(OpAsmPrinter &p, cir::AssumeOp op,
   p << ")";
 }
 
-static ParseResult parseAssumeBundle(
+ParseResult cir::parseAssumeBundle(
     OpAsmParser &p, cir::AssumeBundleKindAttr &bundleKindAttr,
     llvm::SmallVector<mlir::OpAsmParser::UnresolvedOperand, 4> &bundleArgs,
     llvm::SmallVector<mlir::Type, 1> &bundleArgTypes) {
@@ -701,6 +930,16 @@ LogicalResult cir::AssumeOp::verify() {
     break;
   }
   return success();
+}
+
+//===----------------------------------------------------------------------===//
+// AnnotationOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::AnnotationOp::verify() {
+  if (mlir::ArrayAttr args = getAnnotation().getArgs(); args && !args.empty())
+    return emitOpError("annotation must not have arguments");
+  return mlir::success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -777,26 +1016,53 @@ cir::RegisterExitDtorOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
 // BranchOpTerminatorInterface Methods
 //===----------------------------------
 
+/// Return true if a cir.break may leave `loop`. A break nested in an inner
+/// loop or switch leaves that operation instead.
+static bool mayBreakOutOf(cir::LoopOpInterface loop) {
+  mlir::Operation *loopOp = loop.getOperation();
+  return loopOp
+      ->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation *op) {
+        if (op != loopOp && isa<cir::LoopOpInterface, cir::SwitchOp>(op))
+          return mlir::WalkResult::skip();
+        if (isa<cir::BreakOp>(op))
+          return mlir::WalkResult::interrupt();
+        return mlir::WalkResult::advance();
+      })
+      .wasInterrupted();
+}
+
 void cir::ConditionOp::getSuccessorRegions(
     ArrayRef<Attribute> operands, SmallVectorImpl<RegionSuccessor> &regions) {
-  // TODO(cir): The condition value may be folded to a constant, narrowing
-  // down its list of possible successors.
+  // A constant condition selects only one of the successors below.
+  FoldAdaptor adaptor(operands, *this);
+  auto cond = mlir::dyn_cast_if_present<cir::BoolAttr>(adaptor.getCondition());
+  bool mayBeTrue = !cond || cond.getValue();
+  bool mayBeFalse = !cond || !cond.getValue();
 
   // Parent is a loop: condition may branch to the body, or on the false edge
   // to the per-iteration cleanup region if present, otherwise to the parent op.
+  // cir.break is not a region branch terminator (see the FIXME in
+  // getLoopOpSuccessorRegions), so the false edge also stands for the loop
+  // exit through a break and is kept when the loop may break.
   if (auto loopOp = dyn_cast<LoopOpInterface>(getOperation()->getParentOp())) {
-    regions.emplace_back(&loopOp.getBody());
-    if (mlir::Region *cleanup = loopOp.maybeGetCleanup())
-      regions.emplace_back(cleanup);
-    else
-      regions.emplace_back(getOperation());
+    if (mayBeTrue)
+      regions.emplace_back(&loopOp.getBody());
+    if (mayBeFalse || mayBreakOutOf(loopOp)) {
+      if (mlir::Region *cleanup = loopOp.maybeGetCleanup())
+        regions.emplace_back(cleanup);
+      else
+        regions.emplace_back(loopOp.getOperation());
+    }
     return;
   }
 
-  // Parent is an await: condition may branch to resume or suspend regions.
+  // Parent is an await: condition may branch to resume (true) or suspend
+  // (false) regions.
   auto await = cast<AwaitOp>(getOperation()->getParentOp());
-  regions.emplace_back(&await.getResume());
-  regions.emplace_back(&await.getSuspend());
+  if (mayBeTrue)
+    regions.emplace_back(&await.getResume());
+  if (mayBeFalse)
+    regions.emplace_back(&await.getSuspend());
 }
 
 MutableOperandRange
@@ -807,7 +1073,7 @@ cir::ConditionOp::getMutableSuccessorOperands(RegionSuccessor point) {
 
 MutableOperandRange
 cir::ResumeOp::getMutableSuccessorOperands(RegionSuccessor point) {
-  // The eh_token operand is not forwarded to the parent region.
+  // The eh_token operand is not modeled as forwarded to any successor.
   return MutableOperandRange(getOperation(), 0, 0);
 }
 
@@ -873,10 +1139,11 @@ static LogicalResult checkConstantTypes(mlir::Operation *op, mlir::Type opType,
 
   if (isa<cir::ZeroAttr>(attrType)) {
     if (isa<cir::RecordType, cir::ArrayType, cir::MatrixType, cir::VectorType,
-            cir::ComplexType>(opType))
+            cir::SveTupleType, cir::ComplexType>(opType) ||
+        cir::isAnyOpaqueFloatingPointType(opType))
       return success();
-    return op->emitOpError(
-        "zero expects struct, array, vector, or complex type");
+    return op->emitOpError("zero expects struct, array, vector, SVE tuple, "
+                           "complex, or opaque floating-point type");
   }
 
   if (mlir::isa<cir::UndefAttr>(attrType)) {
@@ -952,7 +1219,6 @@ LogicalResult cir::CastOp::verify() {
   mlir::Type resType = getType();
   mlir::Type srcType = getSrc().getType();
   cir::CastKind kind = getKind();
-
   if (getFenvAttr() && !isFloatingPointCastKind(kind))
     return emitOpError()
            << "'fenv' is only valid for floating-point cast kinds";
@@ -970,18 +1236,58 @@ LogicalResult cir::CastOp::verify() {
   auto srcVTy = mlir::dyn_cast<cir::VectorType>(srcType);
   auto resVTy = mlir::dyn_cast<cir::VectorType>(resType);
   if (srcVTy && resVTy) {
-    if ((kind == cir::CastKind::int_to_float ||
-         kind == cir::CastKind::float_to_int) &&
+    if (kind != cir::CastKind::bitcast &&
         srcVTy.getSize() != resVTy.getSize()) {
-      return emitOpError()
-             << "vector float-to-int and int-to-float casts require "
-                "source and destination vectors to have the same number of "
-                "elements";
+      return emitOpError() << "vector " << cir::stringifyCastKind(kind)
+                           << " cast require source and destination vectors to "
+                              "have the same number of "
+                              "elements";
+    }
+    // A bitcast converts a scalable SVE vector to and from a fixed-length
+    // vector that is either an SVE vector of the same kind or a generic
+    // vector. A data vector keeps its element type. A predicate's fixed-length
+    // form has 8-bit integer elements.
+    if (kind == cir::CastKind::bitcast &&
+        srcVTy.isScalable() != resVTy.isScalable()) {
+      cir::VectorType fixedTy = srcVTy.isScalable() ? resVTy : srcVTy;
+      cir::VectorType scalableTy = srcVTy.isScalable() ? srcVTy : resVTy;
+      if (fixedTy.getKind() != scalableTy.getKind() &&
+          fixedTy.getKind() != cir::VectorAbiKind::Generic)
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "vectors requires a fixed-length vector that "
+                                "is generic or of the same SVE kind";
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEData &&
+          fixedTy.getElementType() != scalableTy.getElementType())
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE data vectors requires the same element "
+                                "type";
+      auto fixedEltTy = mlir::dyn_cast<cir::IntType>(fixedTy.getElementType());
+      if (scalableTy.getKind() == cir::VectorAbiKind::SVEPredicate &&
+          (!fixedEltTy || fixedEltTy.getWidth() != 8))
+        return emitOpError() << "bitcast between fixed-length and scalable "
+                                "SVE predicates requires 8-bit integer "
+                                "elements in the fixed-length vector";
     }
     // Use the element type of the vector to verify the cast kind. (Except for
     // bitcast, see below.)
     srcType = srcVTy.getElementType();
     resType = resVTy.getElementType();
+  }
+
+  auto srcMatTy = mlir::dyn_cast<cir::MatrixType>(srcType);
+  auto resMatTy = mlir::dyn_cast<cir::MatrixType>(resType);
+  if (srcMatTy && resMatTy) {
+    if (kind != cir::CastKind::bitcast &&
+        (srcMatTy.getNumRows() != resMatTy.getNumRows() ||
+         srcMatTy.getNumColumns() != resMatTy.getNumColumns())) {
+      return emitOpError() << "matrix " << cir::stringifyCastKind(kind)
+                           << " cast require source and destination matrices "
+                              "to have the same number of "
+                              "rows and columns";
+    }
+
+    srcType = srcMatTy.getElementType();
+    resType = resMatTy.getElementType();
   }
 
   switch (kind) {
@@ -1256,15 +1562,21 @@ static Value tryFoldCastChain(cir::CastOp op) {
   return {};
 }
 
-OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
-  if (mlir::isa_and_present<cir::PoisonAttr>(adaptor.getSrc())) {
-    // Propagate poison value
-    return cir::PoisonAttr::get(getContext(), getType());
-  }
+/// Returns `#cir.undef` or `#cir.poison` of type \p type when \p attr is that
+/// constant, and null otherwise.
+static mlir::Attribute propagateUndefOrPoison(mlir::Attribute attr,
+                                              mlir::Type type) {
+  if (mlir::isa_and_present<cir::UndefAttr>(attr))
+    return cir::UndefAttr::get(type);
+  if (mlir::isa_and_present<cir::PoisonAttr>(attr))
+    return cir::PoisonAttr::get(type);
+  return {};
+}
 
-  // Propagate Undef value
-  if (mlir::isa_and_present<cir::UndefAttr>(adaptor.getSrc()))
-    return cir::UndefAttr::get(getType());
+OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
+  if (mlir::Attribute result =
+          propagateUndefOrPoison(adaptor.getSrc(), getType()))
+    return result;
 
   if (getSrc().getType() == getType()) {
     switch (getKind()) {
@@ -1286,7 +1598,7 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
     return result;
 
   // Handle simple constant casts.
-  if (auto srcConst = getSrc().getDefiningOp<cir::ConstantOp>()) {
+  if (mlir::Attribute src = adaptor.getSrc()) {
     switch (getKind()) {
     case cir::CastKind::integral: {
       mlir::Type srcTy = getSrc().getType();
@@ -1298,7 +1610,7 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
 
       auto srcIntTy = mlir::cast<cir::IntType>(srcTy);
       auto dstIntTy = mlir::cast<cir::IntType>(getType());
-      auto constIntAttr = srcConst.getValueAttr<cir::IntAttr>();
+      auto constIntAttr = mlir::dyn_cast<cir::IntAttr>(src);
       if (!constIntAttr)
         return {};
 
@@ -1308,11 +1620,35 @@ OpFoldResult cir::CastOp::fold(FoldAdaptor adaptor) {
                          : srcValue.zextOrTrunc(dstIntTy.getWidth());
       return cir::IntAttr::get(dstIntTy, newVal);
     }
+    case cir::CastKind::int_to_bool:
+      if (auto intAttr = mlir::dyn_cast<cir::IntAttr>(src))
+        return cir::BoolAttr::get(getContext(), !intAttr.getValue().isZero());
+      break;
+    case cir::CastKind::bool_to_int:
+      // Zero-extend the bit, which also fits a signed one-bit integer.
+      if (auto boolAttr = mlir::dyn_cast<cir::BoolAttr>(src))
+        return cir::IntAttr::get(
+            getType(),
+            llvm::APInt(mlir::cast<cir::IntType>(getType()).getWidth(),
+                        boolAttr.getValue()));
+      break;
     default:
       break;
     }
   }
   return {};
+}
+
+//===----------------------------------------------------------------------===//
+// DynamicCastOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::DynamicCastOp::verify() {
+  // Only a cast to void pointer is lowered to a vtable pointer load.
+  if (getTbaa() && !isCastToVoid())
+    return emitOpError("TBAA access tag is only allowed on a cast to a void "
+                       "pointer");
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -1442,6 +1778,13 @@ static ParseResult checkEffectAttrKinds(mlir::OpAsmParser &parser,
              << CIRDialect::getFramePointerAttrName()
              << "' must be a #cir.frame_pointer attribute";
 
+  if (mlir::Attribute vscaleRange =
+          attrs.get(CIRDialect::getVScaleRangeAttrName()))
+    if (!mlir::isa<cir::VScaleRangeAttr>(vscaleRange))
+      return parser.emitError(loc, "attribute '")
+             << CIRDialect::getVScaleRangeAttrName()
+             << "' must be a #cir.vscale_range attribute";
+
   for (llvm::StringRef name :
        {CIRDialect::getNoUnwindAttrName(), CIRDialect::getWillReturnAttrName(),
         CIRDialect::getMustProgressAttrName()})
@@ -1500,21 +1843,26 @@ static mlir::ParseResult parseCallCommon(mlir::OpAsmParser &parser,
         cir::CallingConvAttr::get(parser.getContext(), callingConv));
   }
 
-  if (parser.parseOptionalKeyword("musttail").succeeded())
-    result.addAttribute(CIRDialect::getMustTailAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+  // The `none` kind is the default, so it is not spelled.
+  llvm::StringRef tailCallKindKeyword;
+  if (parser
+          .parseOptionalKeyword(&tailCallKindKeyword,
+                                {"tail", "musttail", "notail"})
+          .succeeded())
+    result.addAttribute(CIRDialect::getTailCallKindAttrName(),
+                        cir::TailCallKindAttr::get(
+                            parser.getContext(),
+                            *cir::symbolizeTailCallKind(tailCallKindKeyword)));
 
   if (parser.parseOptionalKeyword("nothrow").succeeded())
-    result.addAttribute(CIRDialect::getNoThrowAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(), UnitAttrKind::NoThrow);
 
   if (parser.parseOptionalKeyword("nounwind").succeeded())
-    result.addAttribute(CIRDialect::getNoUnwindAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(), UnitAttrKind::NoUnwind);
 
   if (parser.parseOptionalKeyword("willreturn").succeeded())
-    result.addAttribute(CIRDialect::getWillReturnAttrName(),
-                        mlir::UnitAttr::get(parser.getContext()));
+    setUnitAttr(result.attributes, parser.getContext(),
+                UnitAttrKind::WillReturn);
 
   llvm::SMLoc attrsLoc = parser.getCurrentLocation();
   if (parser.parseOptionalAttrDict(result.attributes))
@@ -1611,22 +1959,24 @@ static void printCallCommon(mlir::Operation *op,
   if (callingConv != cir::CallingConv::C)
     printer << " cc(" << stringifyCallingConv(callingConv) << ")";
 
-  if (op->hasAttr(CIRDialect::getMustTailAttrName()))
-    printer << " musttail";
+  if (auto tailCallKind = op->getAttrOfType<cir::TailCallKindAttr>(
+          CIRDialect::getTailCallKindAttrName());
+      tailCallKind && tailCallKind.getValue() != cir::TailCallKind::None)
+    printer << " " << stringifyTailCallKind(tailCallKind.getValue());
 
   if (isNothrow)
     printer << " nothrow";
 
-  if (op->hasAttr(CIRDialect::getNoUnwindAttrName()))
+  if (hasUnitAttr(op, UnitAttrKind::NoUnwind))
     printer << " nounwind";
 
-  if (op->hasAttr(CIRDialect::getWillReturnAttrName()))
+  if (hasUnitAttr(op, UnitAttrKind::WillReturn))
     printer << " willreturn";
 
   llvm::StringRef elidedAttrs[] = {
       CIRDialect::getCalleeAttrName(),
       CIRDialect::getCallingConvAttrName(),
-      CIRDialect::getMustTailAttrName(),
+      CIRDialect::getTailCallKindAttrName(),
       CIRDialect::getNoThrowAttrName(),
       CIRDialect::getNoUnwindAttrName(),
       CIRDialect::getWillReturnAttrName(),
@@ -1679,6 +2029,71 @@ void cir::CallOp::print(mlir::OpAsmPrinter &p) {
   mlir::Value indirectCallee = isIndirect() ? getIndirectCall() : nullptr;
   printCallCommon(*this, getCalleeAttr(), indirectCallee, p, getNothrow(),
                   getArgAttrsAttr(), getResAttrsAttr());
+}
+
+static LogicalResult verifyExtensionAttrs(Operation *op, Type type,
+                                          DictionaryAttr attrs,
+                                          StringRef valueKind) {
+  bool hasSignExt = static_cast<bool>(attrs.get("llvm.signext"));
+  bool hasZeroExt = static_cast<bool>(attrs.get("llvm.zeroext"));
+
+  if (!hasSignExt && !hasZeroExt)
+    return success();
+
+  if (hasSignExt && hasZeroExt)
+    return op->emitOpError()
+           << valueKind << " cannot have both llvm.signext and llvm.zeroext";
+
+  if (isa<cir::BoolType>(type)) {
+    if (hasSignExt)
+      return op->emitOpError() << "llvm.signext is incompatible with a boolean "
+                               << valueKind << " type";
+    return success();
+  }
+
+  auto intType = dyn_cast<cir::IntType>(type);
+  if (!intType)
+    return op->emitOpError()
+           << "extension attributes are incompatible with a non-integer "
+           << valueKind << " type";
+
+  if (hasSignExt && intType.isUnsigned())
+    return op->emitOpError() << "llvm.signext is incompatible with an unsigned "
+                             << valueKind << " type";
+
+  if (hasZeroExt && intType.isSigned())
+    return op->emitOpError() << "llvm.zeroext is incompatible with a signed "
+                             << valueKind << " type";
+
+  return success();
+}
+
+static LogicalResult verifyResultExtensionAttrs(Operation *op, Type resultType,
+                                                ArrayAttr resAttrs) {
+  if (!resAttrs || resAttrs.empty())
+    return success();
+
+  return verifyExtensionAttrs(op, resultType, cast<DictionaryAttr>(resAttrs[0]),
+                              "result");
+}
+
+static LogicalResult verifyArgumentExtensionAttrs(Operation *op,
+                                                  TypeRange argTypes,
+                                                  ArrayAttr argAttrs) {
+  if (!argAttrs)
+    return success();
+
+  if (argAttrs.size() != argTypes.size())
+    return op->emitOpError(
+        "argument attribute count does not match argument count");
+
+  for (unsigned i = 0, e = argTypes.size(); i != e; ++i) {
+    if (failed(verifyExtensionAttrs(
+            op, argTypes[i], cast<DictionaryAttr>(argAttrs[i]), "argument")))
+      return failure();
+  }
+
+  return success();
 }
 
 static LogicalResult
@@ -1748,7 +2163,17 @@ verifyCallCommInSymbolUses(mlir::Operation *op,
            << op->getResult(0).getType();
   }
 
-  return mlir::success();
+  if (failed(verifyArgumentExtensionAttrs(
+          op, callIf.getArgOperands().getTypes(),
+          op->getAttrOfType<ArrayAttr>(CIRDialect::getArgAttrsAttrName()))))
+    return failure();
+
+  if (op->getNumResults() == 1)
+    return verifyResultExtensionAttrs(
+        op, op->getResult(0).getType(),
+        op->getAttrOfType<ArrayAttr>(CIRDialect::getResAttrsAttrName()));
+
+  return success();
 }
 
 LogicalResult
@@ -1912,6 +2337,29 @@ void cir::buildTerminatedBody(OpBuilder &builder, Location loc) {
   cir::YieldOp::create(builder, loc);
 }
 
+void cir::walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr, cir::LabelAttr)> callback) {
+  if (auto blockAddr = mlir::dyn_cast<BlockAddressOp>(op)) {
+    BlockAddrInfoAttr info = blockAddr.getBlockAddrInfo();
+    callback(info.getFunc().getAttr(), info.getLabel());
+    return;
+  }
+  if (!mlir::isa<GlobalOp, ConstantOp>(op))
+    return;
+  op->getName().walkInherentAttrs(
+      op, [&](llvm::StringRef, mlir::Attribute &attr) {
+        attr.walk(
+            [&](BlockAddrInfoAttr info) {
+              callback(info.getFunc().getAttr(), info.getLabel());
+            },
+            [&](BlockAddrDiffAttr diff) {
+              callback(diff.getFunc().getAttr(), diff.getLhsLabel());
+              callback(diff.getFunc().getAttr(), diff.getRhsLabel());
+            });
+      });
+}
+
 /// Given the region at `index`, or the parent operation if `index` is None,
 /// return the successor regions. These are the regions that may be selected
 /// during the flow of control. `operands` is a set of optional attributes that
@@ -1934,6 +2382,26 @@ void cir::IfOp::getSuccessorRegions(mlir::RegionBranchPoint point,
   regions.push_back(RegionSuccessor(&getThenRegion()));
   if (elseRegion)
     regions.push_back(RegionSuccessor(elseRegion));
+  else
+    regions.emplace_back(getOperation());
+}
+
+void cir::IfOp::getEntrySuccessorRegions(
+    ArrayRef<Attribute> operands, SmallVectorImpl<RegionSuccessor> &regions) {
+  FoldAdaptor adaptor(operands, *this);
+  auto cond = mlir::dyn_cast_if_present<cir::BoolAttr>(adaptor.getCondition());
+  if (!cond) {
+    getSuccessorRegions(mlir::RegionBranchPoint::parent(), regions);
+    return;
+  }
+
+  // A constant condition selects one region. Without an else region, a false
+  // condition skips straight to the parent operation, the same parent edge
+  // getSuccessorRegions reports for an unknown condition.
+  if (cond.getValue())
+    regions.emplace_back(&getThenRegion());
+  else if (!getElseRegion().empty())
+    regions.emplace_back(&getElseRegion());
   else
     regions.emplace_back(getOperation());
 }
@@ -2049,7 +2517,7 @@ LogicalResult cir::CleanupScopeOp::verify() {
   // cleanups must never contain musttail calls.
   cir::CallOp mustTailCall;
   getBodyRegion().walk([&](cir::CallOp callOp) {
-    if (!callOp.getMusttail())
+    if (callOp.getTailCallKind() != cir::TailCallKind::MustTail)
       return WalkResult::advance();
     mustTailCall = callOp;
     return WalkResult::interrupt();
@@ -2069,31 +2537,31 @@ LogicalResult cir::CleanupScopeOp::verify() {
 
 void cir::CleanupScopeOp::getSuccessorRegions(
     mlir::RegionBranchPoint point, SmallVectorImpl<RegionSuccessor> &regions) {
-  // Execution always starts in the body region.
+  // The cleanup can also run from the middle of the body, on an unwind out of
+  // a call or on a cir.return, cir.break, cir.continue or cir.goto. None of
+  // these is a branch point, so the cleanup region is a successor of the
+  // parent and of every body exit to stand in for them.
   if (point.isParent()) {
+    regions.reserve(regions.size() + 2);
     regions.emplace_back(&getBodyRegion());
+    regions.emplace_back(&getCleanupRegion());
     return;
   }
 
   mlir::Operation *term = point.getTerminatorPredecessorOrNull();
-  assert(term && "expected a terminator predecessor");
-
-  if (term->getParentRegion() == &getBodyRegion()) {
-    // cir.resume unwinds out of the body. Every other terminator, such as
-    // cir.yield or cir.co_return, is a normal exit.
-    cir::CleanupKindAttr kind = getCleanupKindAttr();
-    if (isa<cir::ResumeOp>(term) ? kind.isEH() : kind.isNormal()) {
-      regions.emplace_back(&getCleanupRegion());
-      return;
-    }
+  if (term->getParentRegion() == &getCleanupRegion()) {
+    regions.emplace_back(getOperation());
+    return;
   }
 
-  // Exiting the cleanup region, or a body exit that skips it, leaves the
-  // operation. An unwind out of the middle of the body is not a
-  // RegionBranchPoint, and neither are cir.return, cir.break, cir.continue or
-  // cir.goto, so a cleanup region reached only that way has no predecessor
-  // here.
-  regions.emplace_back(getOperation());
+  regions.emplace_back(&getCleanupRegion());
+
+  // cir.resume unwinds out of the body, and every other terminator is a
+  // normal exit. An exit that the cleanup kind does not cover can also leave
+  // the operation directly.
+  cir::CleanupKindAttr kind = getCleanupKindAttr();
+  if (isa<cir::ResumeOp>(term) ? !kind.isEH() : !kind.isNormal())
+    regions.emplace_back(getOperation());
 }
 
 LogicalResult cir::CleanupScopeOp::canonicalize(CleanupScopeOp op,
@@ -2124,6 +2592,11 @@ LogicalResult cir::CleanupScopeOp::canonicalize(CleanupScopeOp op,
 
   Block &bodyBlock = body.front();
   if (!isa<cir::YieldOp>(bodyBlock.getTerminator()))
+    return failure();
+
+  // A cir.label must start its block, and inlining could put it behind other
+  // operations, so keep a body that starts with one.
+  if (isa<cir::LabelOp>(bodyBlock.front()))
     return failure();
 
   Operation *yield = bodyBlock.getTerminator();
@@ -2184,6 +2657,13 @@ LogicalResult cir::BrOp::canonicalize(BrOp op, PatternRewriter &rewriter) {
   if (isa<cir::LabelOp, cir::IndirectBrOp>(dst->front()))
     return failure();
 
+  // The merged block takes the source's place in the region. Keep a region
+  // exit in the last block, where CFG flattening and the cir.await verifier
+  // expect it.
+  if (src->getNextNode() != dst && dst == &dst->getParent()->back() &&
+      isa<RegionBranchTerminatorOpInterface>(dst->getTerminator()))
+    return failure();
+
   // An operand that is an argument of the destination itself (possible in an
   // unreachable cycle) would be replaced by itself, leaving its other uses
   // dangling once the destination is erased.
@@ -2219,7 +2699,7 @@ cir::IndirectBrOp::getSuccessorOperands(unsigned index) {
   return mlir::SuccessorOperands(getSuccOperandsMutable()[index]);
 }
 
-ParseResult parseIndirectBrOpSucessors(
+ParseResult cir::parseIndirectBrOpSucessors(
     OpAsmParser &parser, Type &flagType,
     SmallVectorImpl<Block *> &succOperandBlocks,
     SmallVectorImpl<SmallVector<OpAsmParser::UnresolvedOperand>> &succOperands,
@@ -2251,10 +2731,10 @@ ParseResult parseIndirectBrOpSucessors(
   return success();
 }
 
-void printIndirectBrOpSucessors(OpAsmPrinter &p, cir::IndirectBrOp op,
-                                Type flagType, SuccessorRange succs,
-                                OperandRangeRange succOperands,
-                                const TypeRangeRange &succOperandsTypes) {
+void cir::printIndirectBrOpSucessors(OpAsmPrinter &p, cir::IndirectBrOp op,
+                                     Type flagType, SuccessorRange succs,
+                                     OperandRangeRange succOperands,
+                                     const TypeRangeRange &succOperandsTypes) {
   p << "[";
   llvm::interleave(
       llvm::zip(succs, succOperands),
@@ -2388,7 +2868,7 @@ cir::SwitchFlatOp::getSuccessorForOperands(ArrayRef<Attribute> operands) {
 
 /// <cases> ::= `[` (case (`,` case )* )? `]`
 /// <case>  ::= integer `:` bb-id (`(` ssa-use-and-type-list `)`)?
-static ParseResult parseSwitchFlatOpCases(
+ParseResult cir::parseSwitchFlatOpCases(
     OpAsmParser &parser, Type flagType, mlir::ArrayAttr &caseValues,
     SmallVectorImpl<Block *> &caseDestinations,
     SmallVectorImpl<llvm::SmallVector<OpAsmParser::UnresolvedOperand>>
@@ -2431,11 +2911,11 @@ static ParseResult parseSwitchFlatOpCases(
   return parser.parseRSquare();
 }
 
-static void printSwitchFlatOpCases(OpAsmPrinter &p, cir::SwitchFlatOp op,
-                                   Type flagType, mlir::ArrayAttr caseValues,
-                                   SuccessorRange caseDestinations,
-                                   OperandRangeRange caseOperands,
-                                   const TypeRangeRange &caseOperandTypes) {
+void cir::printSwitchFlatOpCases(OpAsmPrinter &p, cir::SwitchFlatOp op,
+                                 Type flagType, mlir::ArrayAttr caseValues,
+                                 SuccessorRange caseDestinations,
+                                 OperandRangeRange caseOperands,
+                                 const TypeRangeRange &caseOperandTypes) {
   p << '[';
   p.printNewline();
   if (!caseValues) {
@@ -2530,6 +3010,10 @@ mlir::LogicalResult cir::GlobalOp::verify() {
         !getDtorRegion().empty())
       return emitOpError("global alias shall not have an initializer or "
                          "constructor/destructor regions");
+    if (getTypeMetadata())
+      return emitOpError("global alias shall not have type metadata");
+    if (getVcallVisibility())
+      return emitOpError("global alias shall not have vcall visibility");
   }
 
   // TODO(CIR): Many other checks for properties that haven't been upstreamed
@@ -2611,13 +3095,12 @@ static void printComdatName(OpAsmPrinter &p, StringAttr comdat) {
     p << "(\"" << comdat.getValue() << "\")";
 }
 
-static void printComdatName(OpAsmPrinter &p, cir::GlobalOp op,
-                            StringAttr comdat) {
-  printComdatName(p, comdat);
+void cir::printComdatName(OpAsmPrinter &p, cir::GlobalOp op,
+                          StringAttr comdat) {
+  ::printComdatName(p, comdat);
 }
 
-static ParseResult parseComdatName(OpAsmParser &parser,
-                                   StringAttr &comdatAttr) {
+ParseResult cir::parseComdatName(OpAsmParser &parser, StringAttr &comdatAttr) {
   if (parser.parseOptionalKeyword("comdat").failed())
     return success();
   std::string comdatKey;
@@ -2630,10 +3113,10 @@ static ParseResult parseComdatName(OpAsmParser &parser,
   return success();
 }
 
-static void printGlobalOpTypeAndInitialValue(OpAsmPrinter &p, cir::GlobalOp op,
-                                             TypeAttr type, Attribute initAttr,
-                                             mlir::Region &ctorRegion,
-                                             mlir::Region &dtorRegion) {
+void cir::printGlobalOpTypeAndInitialValue(OpAsmPrinter &p, cir::GlobalOp op,
+                                           TypeAttr type, Attribute initAttr,
+                                           mlir::Region &ctorRegion,
+                                           mlir::Region &dtorRegion) {
   auto printType = [&]() { p << ": " << type; };
   // Aliases are definitions but they have no initial value or ctor/dtor; the
   // assembly prints them like declarations (`: type`).
@@ -2661,11 +3144,11 @@ static void printGlobalOpTypeAndInitialValue(OpAsmPrinter &p, cir::GlobalOp op,
   }
 }
 
-static ParseResult parseGlobalOpTypeAndInitialValue(OpAsmParser &parser,
-                                                    TypeAttr &typeAttr,
-                                                    Attribute &initialValueAttr,
-                                                    mlir::Region &ctorRegion,
-                                                    mlir::Region &dtorRegion) {
+ParseResult cir::parseGlobalOpTypeAndInitialValue(OpAsmParser &parser,
+                                                  TypeAttr &typeAttr,
+                                                  Attribute &initialValueAttr,
+                                                  mlir::Region &ctorRegion,
+                                                  mlir::Region &dtorRegion) {
   mlir::Type opTy;
   if (parser.parseOptionalEqual().failed()) {
     // Absence of equal means a declaration, so we need to parse the type.
@@ -2756,13 +3239,31 @@ cir::GetGlobalOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
            << resultType.getPointee() << "' does not match type " << symTy
            << " of the global @" << getName();
 
-  if (symAddrSpaceAttr != resultType.getAddrSpace()) {
+  // A function address may also be taken in the program address space.
+  auto targetAS =
+      dyn_cast_if_present<TargetAddressSpaceAttr>(resultType.getAddrSpace());
+  bool isProgramAS =
+      isa<FuncOp>(op) && targetAS &&
+      targetAS.getValue() ==
+          CIRDataLayout(getOperation()->getParentOfType<ModuleOp>())
+              .getProgramAddressSpace();
+  if (!isProgramAS && symAddrSpaceAttr != resultType.getAddrSpace()) {
     return emitOpError()
            << "result type address space does not match the address "
               "space of the global @"
            << getName();
   }
 
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// VTableTypeTestOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::VTableTypeTestOp::verify() {
+  if (getPublicVisibility() && getInternal())
+    return emitOpError("type id of an internal type cannot be public");
   return success();
 }
 
@@ -2784,9 +3285,24 @@ cir::VTableAddrPointOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   std::optional<mlir::Attribute> init = op.getInitialValue();
   if (!init)
     return success();
-  if (!isa<cir::VTableAttr>(*init))
+  auto vtable = dyn_cast<cir::VTableAttr>(*init);
+  if (!vtable)
     return emitOpError("Expected #cir.vtable in initializer for global '")
            << name << "'";
+
+  // The address point has to be the one that the vtable records for the
+  // array that it points into.
+  cir::AddressPointAttr addressPoint = getAddressPoint();
+  mlir::ArrayAttr addressPoints = vtable.getAddressPoints();
+  if (addressPoint.getIndex() < 0 ||
+      static_cast<size_t>(addressPoint.getIndex()) >= addressPoints.size())
+    return emitOpError("address point refers to vtable ")
+           << addressPoint.getIndex() << ", but '" << name << "' has "
+           << addressPoints.size() << " vtables";
+  if (addressPoint != addressPoints[addressPoint.getIndex()])
+    return emitOpError("address point ")
+           << addressPoint << " does not match the address point "
+           << addressPoints[addressPoint.getIndex()] << " of '" << name << "'";
   return success();
 }
 
@@ -2808,6 +3324,12 @@ cir::VTTAddrPointOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   if (!op)
     return emitOpError("'")
            << name << "' does not reference a valid cir.global";
+  auto resultType = mlir::cast<cir::PointerType>(getAddr().getType());
+  if (op.getAddrSpaceAttr() != resultType.getAddrSpace())
+    return emitOpError()
+           << "result type address space does not match the address "
+              "space of the global @"
+           << name;
   std::optional<mlir::Attribute> init = op.getInitialValue();
   if (!init)
     return success();
@@ -2827,9 +3349,13 @@ LogicalResult cir::VTTAddrPointOp::verify() {
   if (getSymAddr())
     return success();
 
-  mlir::Type resultType = getAddr().getType();
+  // Both pointer levels may carry an address space.
+  auto resultType = mlir::cast<cir::PointerType>(getAddr().getType());
+  auto eltTy = mlir::dyn_cast<cir::PointerType>(resultType.getPointee());
   mlir::Type resTy = cir::PointerType::get(
-      cir::PointerType::get(cir::VoidType::get(getContext())));
+      cir::PointerType::get(cir::VoidType::get(getContext()),
+                            eltTy ? eltTy.getAddrSpace() : nullptr),
+      resultType.getAddrSpace());
 
   if (resultType != resTy)
     return emitOpError("result type must be ")
@@ -2850,7 +3376,9 @@ static llvm::StringRef getLinkageAttrNameString() { return "linkage"; }
 static bool isFuncAttrInDict(llvm::StringRef name) {
   return name == CIRDialect::getMemoryEffectsAttrName() ||
          name == CIRDialect::getUwtableAttrName() ||
-         name == CIRDialect::getFramePointerAttrName();
+         name == CIRDialect::getFramePointerAttrName() ||
+         name == CIRDialect::getVScaleRangeAttrName() ||
+         name == CIRDialect::getPartitionAttrName();
 }
 
 void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
@@ -2866,6 +3394,10 @@ void cir::FuncOp::build(OpBuilder &builder, OperationState &result,
       GlobalLinkageKindAttr::get(builder.getContext(), linkage));
   result.addAttribute(getCallingConvAttrName(result.name),
                       CallingConvAttr::get(builder.getContext(), callingConv));
+  // A function starts out written in source-level types, and CallConvLowering
+  // rewrites it to the target ABI later.
+  result.addAttribute(getRequiresCallConvLoweringAttrName(result.name),
+                      builder.getUnitAttr());
 }
 
 //===----------------------------------------------------------------------===//
@@ -2894,12 +3426,15 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
   mlir::StringAttr inlineKindNameAttr = getInlineKindAttrName(state.name);
   mlir::StringAttr lambdaNameAttr = getLambdaAttrName(state.name);
   mlir::StringAttr noProtoNameAttr = getNoProtoAttrName(state.name);
+  mlir::StringAttr requiresCallConvLoweringNameAttr =
+      getRequiresCallConvLoweringAttrName(state.name);
   mlir::StringAttr comdatNameAttr = getComdatAttrName(state.name);
   mlir::StringAttr alignmentNameAttr = getAlignmentAttrName(state.name);
   mlir::StringAttr preferredAlignmentNameAttr =
       getPreferredAlignmentAttrName(state.name);
   mlir::StringAttr visNameAttr = getSymVisibilityAttrName(state.name);
   mlir::StringAttr dsoLocalNameAttr = getDsoLocalAttrName(state.name);
+  mlir::StringAttr unnamedAddrNameAttr = getUnnamedAddrAttrName(state.name);
   mlir::StringAttr funcInfoNameAttr = getFuncInfoAttrName(state.name);
 
   if (::mlir::succeeded(parser.parseOptionalKeyword(builtinNameAttr.strref())))
@@ -2942,9 +3477,9 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
         parser.parseRParen().failed())
       return failure();
 
-    if (value <= 0)
+    if (value <= 0 || !llvm::isPowerOf2_64(static_cast<uint64_t>(value)))
       return static_cast<LogicalResult>(parser.emitError(
-          loc, "function alignment must be a positive integer"));
+          loc, "function alignment must be a positive power of 2"));
 
     return success();
   };
@@ -2983,6 +3518,9 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
 
   if (parser.parseOptionalKeyword(dsoLocalNameAttr).succeeded())
     state.addAttribute(dsoLocalNameAttr, parser.getBuilder().getUnitAttr());
+
+  if (parser.parseOptionalKeyword(unnamedAddrNameAttr).succeeded())
+    state.addAttribute(unnamedAddrNameAttr, parser.getBuilder().getUnitAttr());
 
   StringAttr nameAttr;
   if (parser.parseSymbolName(nameAttr, getSymNameAttrName(state.name),
@@ -3141,6 +3679,10 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
       annotationsAttr)
     state.addAttribute(annotationsNameAttr, annotationsAttr);
 
+  if (parser.parseOptionalKeyword(requiresCallConvLoweringNameAttr).succeeded())
+    state.addAttribute(requiresCallConvLoweringNameAttr,
+                       parser.getBuilder().getUnitAttr());
+
   // Parse the rest of the attributes.
   NamedAttrList parsedAttrs;
   llvm::SMLoc attrsLoc = parser.getCurrentLocation();
@@ -3272,7 +3814,7 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 
   if (getComdatAttr()) {
     p << ' ';
-    printComdatName(p, getComdatAttr());
+    ::printComdatName(p, getComdatAttr());
   }
 
   if (getAlignment())
@@ -3293,6 +3835,9 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 
   if (getDsoLocal())
     p << " dso_local";
+
+  if (getUnnamedAddr())
+    p << " unnamed_addr";
 
   p << ' ';
   p.printSymbolName(getSymName());
@@ -3341,6 +3886,9 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
     p.printAttribute(annotations);
   }
 
+  if (getRequiresCallConvLowering())
+    p << ' ' << getRequiresCallConvLoweringAttrName().getValue();
+
   // Every other declared attribute is printed by the syntax above.
   llvm::SmallVector<llvm::StringRef> elidedAttrs;
   for (llvm::StringRef name : cir::FuncOp::getAttributeNames())
@@ -3359,6 +3907,15 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 
 mlir::LogicalResult cir::FuncOp::verify() {
 
+  if (failed(verifyResultExtensionAttrs(getOperation(),
+                                        getFunctionType().getReturnType(),
+                                        getResAttrsAttr())))
+    return failure();
+
+  if (failed(verifyArgumentExtensionAttrs(getOperation(), getArgumentTypes(),
+                                          getArgAttrsAttr())))
+    return failure();
+
   if (!isDeclaration() && getCoroutineKind() == cir::CoroutineKind::Coroutine) {
     int coroutineOpCount = 0;
     this->walk([&](Operation *op) {
@@ -3375,70 +3932,46 @@ mlir::LogicalResult cir::FuncOp::verify() {
              << "coroutine function must have exactly one cir.coroutine op";
   }
 
-  llvm::SmallSet<llvm::StringRef, 16> labels;
-  llvm::SmallSet<llvm::StringRef, 16> gotos;
-  llvm::SmallSet<llvm::StringRef, 16> blockAddresses;
+  llvm::SmallDenseSet<cir::LabelAttr, 16> labels;
+  llvm::SmallVector<cir::GotoOp> gotos;
+  llvm::SmallDenseSet<cir::LabelAttr, 16> blockAddresses;
   bool invalidBlockAddress = false;
-  getOperation()->walk([&](mlir::Operation *op) {
+  mlir::WalkResult walk = getOperation()->walk([&](mlir::Operation *op) {
     if (auto lab = dyn_cast<cir::LabelOp>(op)) {
-      labels.insert(lab.getLabel());
-    } else if (auto goTo = dyn_cast<cir::GotoOp>(op)) {
-      gotos.insert(goTo.getLabel());
-    } else if (auto blkAdd = dyn_cast<cir::BlockAddressOp>(op)) {
-      if (blkAdd.getBlockAddrInfoAttr().getFunc().getAttr() != getSymName()) {
-        // Stop the walk early, no need to continue
-        invalidBlockAddress = true;
+      if (!labels.insert(lab.getLabel()).second) {
+        lab.emitOpError() << "duplicate label";
         return mlir::WalkResult::interrupt();
       }
-      blockAddresses.insert(blkAdd.getBlockAddrInfoAttr().getLabel());
+    } else if (auto goTo = dyn_cast<cir::GotoOp>(op)) {
+      gotos.push_back(goTo);
+    } else {
+      // Block addresses in cir.block_address and in cir.const attributes.
+      cir::walkBlockAddressLabels(
+          op, [&](mlir::StringAttr func, cir::LabelAttr label) {
+            invalidBlockAddress |= func != getSymNameAttr();
+            blockAddresses.insert(label);
+          });
     }
     return mlir::WalkResult::advance();
   });
 
+  if (walk.wasInterrupted())
+    return failure();
+
   if (invalidBlockAddress)
     return emitOpError() << "blockaddress references a different function";
 
-  llvm::SmallSet<llvm::StringRef, 16> mismatched;
-  if (!labels.empty() || !gotos.empty()) {
-    mismatched = llvm::set_difference(gotos, labels);
-
-    if (!mismatched.empty())
-      return emitOpError() << "goto/label mismatch";
+  for (cir::GotoOp goTo : gotos) {
+    if (!labels.contains(goTo.getLabel()))
+      return goTo.emitOpError()
+             << "references a missing label " << goTo.getLabel().getName();
   }
 
-  mismatched.clear();
-
-  if (!labels.empty() || !blockAddresses.empty()) {
-    mismatched = llvm::set_difference(blockAddresses, labels);
-
-    if (!mismatched.empty())
-      return emitOpError()
-             << "expects an existing label target in the referenced function";
-  }
+  if (!llvm::set_is_subset(blockAddresses, labels))
+    return emitOpError()
+           << "expects an existing label target in the referenced function";
 
   return success();
-}
-
-//===----------------------------------------------------------------------===//
-// AddOp / SubOp
-//===----------------------------------------------------------------------===//
-
-// The integer-only type constraint on these ops makes the nsw/nuw/sat flag
-// type checks unnecessary. Only the mutual-exclusivity between nsw/nuw and
-// sat needs to be verified.
-
-LogicalResult cir::AddOp::verify() {
-  if (getSaturated() && (getNoSignedWrap() || getNoUnsignedWrap()))
-    return emitOpError()
-           << "the nsw/nuw flags and the saturated flag are mutually exclusive";
-  return mlir::success();
-}
-
-LogicalResult cir::SubOp::verify() {
-  if (getSaturated() && (getNoSignedWrap() || getNoUnsignedWrap()))
-    return emitOpError()
-           << "the nsw/nuw flags and the saturated flag are mutually exclusive";
-  return mlir::success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -3470,6 +4003,17 @@ void cir::TernaryOp::build(
          "expected zero or one result type");
   if (yield && yield.getNumOperands() == 1)
     result.addTypes(TypeRange{yield.getOperandTypes().front()});
+}
+
+void cir::TernaryOp::getEntrySuccessorRegions(
+    ArrayRef<Attribute> operands, SmallVectorImpl<RegionSuccessor> &regions) {
+  // A constant condition selects one region.
+  FoldAdaptor adaptor(operands, *this);
+  auto cond = mlir::dyn_cast_if_present<cir::BoolAttr>(adaptor.getCond());
+  if (!cond || cond.getValue())
+    regions.emplace_back(&getTrueRegion());
+  if (!cond || !cond.getValue())
+    regions.emplace_back(&getFalseRegion());
 }
 
 //===----------------------------------------------------------------------===//
@@ -3512,8 +4056,81 @@ LogicalResult cir::SelectOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// AddOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::AddOp::fold(FoldAdaptor adaptor) {
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l + r; });
+}
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::SubOp::fold(FoldAdaptor adaptor) {
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l - r; });
+}
+
+//===----------------------------------------------------------------------===//
+// MulOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::MulOp::fold(FoldAdaptor adaptor) {
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l * r; });
+}
+
+//===----------------------------------------------------------------------===//
+// DivOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::DivOp::fold(FoldAdaptor adaptor) {
+  return foldIntDivRemOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                         &APInt::sdiv, &APInt::udiv);
+}
+
+//===----------------------------------------------------------------------===//
+// RemOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::RemOp::fold(FoldAdaptor adaptor) {
+  return foldIntDivRemOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                         &APInt::srem, &APInt::urem);
+}
+
+//===----------------------------------------------------------------------===//
+// AndOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::AndOp::fold(FoldAdaptor adaptor) {
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l & r; });
+}
+
+//===----------------------------------------------------------------------===//
+// OrOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::OrOp::fold(FoldAdaptor adaptor) {
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l | r; });
+}
+
+//===----------------------------------------------------------------------===//
+// XorOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::XorOp::fold(FoldAdaptor adaptor) {
+  return foldIntBinOp(adaptor.getLhs(), adaptor.getRhs(), getType(),
+                      [](const APInt &l, const APInt &r) { return l ^ r; });
+}
+
+//===----------------------------------------------------------------------===//
 // ShiftOp
 //===----------------------------------------------------------------------===//
+
 LogicalResult cir::ShiftOp::verify() {
   mlir::Operation *op = getOperation();
   auto op0VecTy = mlir::dyn_cast<cir::VectorType>(op->getOperand(0).getType());
@@ -3543,6 +4160,71 @@ LogicalResult cir::ShiftOp::verify() {
   }
 
   return mlir::success();
+}
+
+OpFoldResult cir::ShiftOp::fold(FoldAdaptor adaptor) {
+  // Only fold integral shifts.
+  auto intTy = mlir::dyn_cast<cir::IntType>(getType());
+  if (!intTy)
+    return {};
+
+  bool isLeft = getIsShiftleft();
+  bool isSigned = intTy.isSigned();
+
+  auto functor = [isLeft,
+                  isSigned](const APInt &value,
+                            const APInt &amount) -> std::optional<APInt> {
+    // Shifting by greater/equal to the bit-size of the value is UB (as is
+    // negative shift amounts!), so replace this with poison.
+    if (amount.uge(value.getBitWidth()))
+      return std::nullopt;
+
+    unsigned amountVal = amount.getZExtValue();
+
+    if (isLeft)
+      return value.shl(amountVal);
+    if (isSigned)
+      return value.ashr(amountVal);
+    return value.lshr(amountVal);
+  };
+
+  return foldIntBinOp(adaptor.getValue(), adaptor.getAmount(), getType(),
+                      functor);
+}
+
+//===----------------------------------------------------------------------===//
+// GlobalOp block addresses
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cir::GlobalOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  // FuncOp::verify checks block addresses inside a function. Those in a global
+  // name another function's labels; group them by function to walk each once.
+  llvm::SmallDenseMap<mlir::StringAttr, llvm::SmallDenseSet<cir::LabelAttr>, 1>
+      missing;
+  getOperation()->walk([&](mlir::Operation *op) {
+    walkBlockAddressLabels(op,
+                           [&](mlir::StringAttr func, cir::LabelAttr label) {
+                             missing[func].insert(label);
+                           });
+  });
+  for (auto &entry : missing) {
+    // Not a structured binding: the walk lambda below captures `labels`.
+    auto &labels = entry.second;
+    auto func =
+        symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, entry.first);
+    if (func) {
+      func.walk([&](cir::LabelOp op) {
+        labels.erase(op.getLabel());
+        return labels.empty() ? mlir::WalkResult::interrupt()
+                              : mlir::WalkResult::advance();
+      });
+    }
+    if (!func || !labels.empty())
+      return emitOpError()
+             << "expects an existing label target in the referenced function";
+  }
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -3863,10 +4545,12 @@ void cir::CoroutineOp::getSuccessorRegions(
   }
 
   // body can fall through into final_suspend (co_return), exit directly
-  // from any suspend_point inside it that just suspends, or reach destroy,
-  // either from a suspend_point being destroyed, or from an exception
-  // escaping body's own catch-all.
+  // from any suspend_point inside it that just suspends, or reach destroy
+  // from a suspend_point being destroyed. An exception that escapes body, for
+  // example one that unhandled_exception() rethrows, will leave through the
+  // unwind region once it is implemented.
   if (parent == &getBody()) {
+    assert(!cir::MissingFeatures::coroUnwindRegion());
     regions.emplace_back(&getFinalSuspend());
     regions.emplace_back(&getExit());    // any suspend_point inside body
     regions.emplace_back(&getDestroy()); // destroy() on any suspend inside body
@@ -3884,13 +4568,9 @@ void cir::CoroutineOp::getSuccessorRegions(
     return;
   }
 
-  // destroy has two possible outcomes depending on why it was entered:
-  // ordinary destroy dispatch falls through to exit (normal return); an
-  // exception that reached destroy needs to keep propagating instead, i.e.
-  // leave the whole op rather than go through exit's cir.return.
+  // destroy falls through to exit (normal return).
   if (parent == &getDestroy()) {
     regions.emplace_back(&getExit());
-    regions.push_back(RegionSuccessor(getOperation())); // unwind out of the op
     return;
   }
   // exit always terminates the op there's no region it loops back into.
@@ -4008,8 +4688,8 @@ LogicalResult cir::CoroutineOp::verify() {
 // Prints the pointer type(s) for a `cir.copy`. `src` and `dst` share the same
 // pointee type but may differ in address space; a single type is printed when
 // they match, otherwise both are printed (`src` first).
-static void printCopyTypes(mlir::OpAsmPrinter &printer, mlir::Operation *,
-                           mlir::Type srcType, mlir::Type dstType) {
+void cir::printCopyTypes(mlir::OpAsmPrinter &printer, mlir::Operation *,
+                         mlir::Type srcType, mlir::Type dstType) {
   printer.printType(srcType);
   if (srcType != dstType) {
     printer << ", ";
@@ -4017,9 +4697,9 @@ static void printCopyTypes(mlir::OpAsmPrinter &printer, mlir::Operation *,
   }
 }
 
-static mlir::ParseResult parseCopyTypes(mlir::OpAsmParser &parser,
-                                        mlir::Type &srcType,
-                                        mlir::Type &dstType) {
+mlir::ParseResult cir::parseCopyTypes(mlir::OpAsmParser &parser,
+                                      mlir::Type &srcType,
+                                      mlir::Type &dstType) {
   if (parser.parseType(srcType))
     return mlir::failure();
   if (parser.parseOptionalComma().succeeded()) {
@@ -4078,6 +4758,9 @@ LogicalResult cir::GetRuntimeMemberOp::verify() {
     return emitError() << "record type does not match the member pointer type";
   if (getType().getPointee() != memberPtrTy.getMemberTy())
     return emitError() << "result type does not match the member pointer type";
+  if (getType().getAddrSpace() != getAddr().getType().getAddrSpace())
+    return emitError()
+           << "result address space does not match the object address space";
   return mlir::success();
 }
 
@@ -4200,6 +4883,28 @@ LogicalResult cir::InsertMemberOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// TupleExtractOp and TupleInsertOp Definitions
+//===----------------------------------------------------------------------===//
+
+static LogicalResult verifyTupleIndex(mlir::Operation *op,
+                                      cir::SveTupleType tupleTy,
+                                      uint64_t index) {
+  if (index >= tupleTy.getNumVectors())
+    return op->emitOpError()
+           << "index " << index << " is out of range for a tuple of "
+           << tupleTy.getNumVectors() << " vectors";
+  return mlir::success();
+}
+
+LogicalResult cir::TupleExtractOp::verify() {
+  return verifyTupleIndex(*this, getTuple().getType(), getIndex());
+}
+
+LogicalResult cir::TupleInsertOp::verify() {
+  return verifyTupleIndex(*this, getTuple().getType(), getIndex());
+}
+
+//===----------------------------------------------------------------------===//
 // VecCreateOp
 //===----------------------------------------------------------------------===//
 
@@ -4273,26 +4978,60 @@ LogicalResult cir::CmpOp::verify() {
   return success();
 }
 
+mlir::Attribute cir::CmpOp::foldConstantOperands(mlir::Attribute lhsAttr,
+                                                 mlir::Attribute rhsAttr) {
+  // Booleans compare as unsigned.
+  llvm::APInt lhs, rhs;
+  bool isSigned = false;
+  if (auto lhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(lhsAttr)) {
+    auto rhsInt = mlir::dyn_cast_if_present<cir::IntAttr>(rhsAttr);
+    if (!rhsInt)
+      return {};
+    lhs = lhsInt.getValue();
+    rhs = rhsInt.getValue();
+    isSigned = mlir::cast<cir::IntType>(lhsInt.getType()).isSigned();
+  } else if (auto lhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(lhsAttr)) {
+    auto rhsBool = mlir::dyn_cast_if_present<cir::BoolAttr>(rhsAttr);
+    if (!rhsBool)
+      return {};
+    lhs = llvm::APInt(1, lhsBool.getValue());
+    rhs = llvm::APInt(1, rhsBool.getValue());
+  } else {
+    return {};
+  }
+
+  bool result;
+  switch (getKind()) {
+  case cir::CmpOpKind::lt:
+    result = isSigned ? lhs.slt(rhs) : lhs.ult(rhs);
+    break;
+  case cir::CmpOpKind::le:
+    result = isSigned ? lhs.sle(rhs) : lhs.ule(rhs);
+    break;
+  case cir::CmpOpKind::gt:
+    result = isSigned ? lhs.sgt(rhs) : lhs.ugt(rhs);
+    break;
+  case cir::CmpOpKind::ge:
+    result = isSigned ? lhs.sge(rhs) : lhs.uge(rhs);
+    break;
+  case cir::CmpOpKind::eq:
+    result = lhs == rhs;
+    break;
+  case cir::CmpOpKind::ne:
+    result = lhs != rhs;
+    break;
+  case cir::CmpOpKind::one:
+  case cir::CmpOpKind::uno:
+    return {};
+  }
+  return cir::BoolAttr::get(getContext(), result);
+}
+
 //===----------------------------------------------------------------------===//
 // VecCmpOp
 //===----------------------------------------------------------------------===//
 
-LogicalResult cir::VecCmpOp::verify() {
-  if (getFenvAttr() && !cir::isFPOrVectorOfFPType(getLhs().getType()))
-    return emitOpError()
-           << "'fenv' is only valid for floating-point comparisons";
-  return success();
-}
-
 OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
-  // Do not fold when fenv is present.
-  // TODO(cir): This is overly conservative. We could fold comparisons as long
-  //            as we can prove that the operation wouldn't raise exceptions or
-  //            when the fenv attribute does not require strict exception
-  //            semantics.
-  if (getFenvAttr())
-    return {};
-
   auto lhsVecAttr =
       mlir::dyn_cast_if_present<cir::ConstVectorAttr>(adaptor.getLhs());
   auto rhsVecAttr =
@@ -4302,7 +5041,9 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
 
   mlir::Type inputElemTy =
       mlir::cast<cir::VectorType>(lhsVecAttr.getType()).getElementType();
-  if (!isAnyIntegerOrFloatingPointType(inputElemTy))
+  auto IntTy = mlir::dyn_cast<cir::IntType>(inputElemTy);
+  // FIXME: Fold vectors of bool too?
+  if (!IntTy)
     return {};
 
   cir::CmpOpKind opKind = adaptor.getKind();
@@ -4311,103 +5052,59 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
   uint64_t vecSize = lhsVecElhs.size();
 
   SmallVector<mlir::Attribute, 16> elements(vecSize);
-  bool isIntAttr = vecSize && mlir::isa<cir::IntAttr>(lhsVecElhs[0]);
-  bool isUnsignedInt =
-      isIntAttr && mlir::cast<cir::IntType>(inputElemTy).isUnsigned();
+  bool isUnsignedInt = IntTy.isUnsigned();
   for (uint64_t i = 0; i < vecSize; i++) {
     mlir::Attribute lhsAttr = lhsVecElhs[i];
     mlir::Attribute rhsAttr = rhsVecElhs[i];
     bool cmpResult = false;
     switch (opKind) {
     case cir::CmpOpKind::lt: {
-      if (isIntAttr) {
-        if (isUnsignedInt)
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() <
-                      mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-        else
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() <
-                      mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      } else {
-        cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue() <
-                    mlir::cast<cir::FPAttr>(rhsAttr).getValue();
-      }
+      if (isUnsignedInt)
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() <
+                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
+      else
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() <
+                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
       break;
     }
     case cir::CmpOpKind::le: {
-      if (isIntAttr) {
-        if (isUnsignedInt)
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() <=
-                      mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-        else
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() <=
-                      mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      } else {
-        cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue() <=
-                    mlir::cast<cir::FPAttr>(rhsAttr).getValue();
-      }
+      if (isUnsignedInt)
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() <=
+                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
+      else
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() <=
+                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
       break;
     }
     case cir::CmpOpKind::gt: {
-      if (isIntAttr) {
-        if (isUnsignedInt)
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() >
-                      mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-        else
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() >
-                      mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      } else {
-        cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue() >
-                    mlir::cast<cir::FPAttr>(rhsAttr).getValue();
-      }
+      if (isUnsignedInt)
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() >
+                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
+      else
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() >
+                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
       break;
     }
     case cir::CmpOpKind::ge: {
-      if (isIntAttr) {
-        if (isUnsignedInt)
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() >=
-                      mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
-        else
-          cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() >=
-                      mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      } else {
-        cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue() >=
-                    mlir::cast<cir::FPAttr>(rhsAttr).getValue();
-      }
-      break;
-    }
-    case cir::CmpOpKind::eq: {
-      if (isIntAttr) {
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() ==
+      if (isUnsignedInt)
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getUInt() >=
+                    mlir::cast<cir::IntAttr>(rhsAttr).getUInt();
+      else
+        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() >=
                     mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      } else {
-        cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue() ==
-                    mlir::cast<cir::FPAttr>(rhsAttr).getValue();
-      }
       break;
     }
-    case cir::CmpOpKind::ne: {
-      if (isIntAttr) {
-        cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getSInt() !=
-                    mlir::cast<cir::IntAttr>(rhsAttr).getSInt();
-      } else {
-        cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue() !=
-                    mlir::cast<cir::FPAttr>(rhsAttr).getValue();
-      }
+    case cir::CmpOpKind::eq:
+      cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getValue() ==
+                  mlir::cast<cir::IntAttr>(rhsAttr).getValue();
       break;
-    }
-    case cir::CmpOpKind::one: {
-      llvm::APFloat::cmpResult cr =
-          mlir::cast<cir::FPAttr>(lhsAttr).getValue().compare(
-              mlir::cast<cir::FPAttr>(rhsAttr).getValue());
-      cmpResult =
-          cr != llvm::APFloat::cmpUnordered && cr != llvm::APFloat::cmpEqual;
+    case cir::CmpOpKind::ne:
+      cmpResult = mlir::cast<cir::IntAttr>(lhsAttr).getValue() !=
+                  mlir::cast<cir::IntAttr>(rhsAttr).getValue();
       break;
-    }
+    case cir::CmpOpKind::one:
     case cir::CmpOpKind::uno: {
-      cmpResult = mlir::cast<cir::FPAttr>(lhsAttr).getValue().compare(
-                      mlir::cast<cir::FPAttr>(rhsAttr).getValue()) ==
-                  llvm::APFloat::cmpUnordered;
-      break;
+      llvm_unreachable("Should not reach fp-only comparison kinds here");
     }
     }
 
@@ -4416,6 +5113,111 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
     // bit pattern as 1 and 0, respectively.
     elements[i] =
         cir::IntAttr::get(getType().getElementType(), cmpResult ? -1LL : 0LL);
+  }
+
+  return cir::ConstVectorAttr::get(
+      getType(), mlir::ArrayAttr::get(getContext(), elements));
+}
+
+//===----------------------------------------------------------------------===//
+// VecFCmpOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
+  // Folding drops the exceptions the comparison would raise, such as invalid
+  // for a signaling NaN, or for any NaN in a signaling comparison, so a
+  // constrained comparison folds only when it can ignore exceptions. The
+  // rounding mode does not affect a comparison.
+  // TODO(cir): This is still conservative. We could also fold when we can
+  //            prove that the operation wouldn't raise exceptions.
+  if (cir::FenvAttr fenv = getFenvAttr(); fenv && !fenv.canIgnoreExceptions())
+    return {};
+
+  cir::FCmpOpKind kind = getKind();
+  if (kind == cir::FCmpOpKind::_true || kind == cir::FCmpOpKind::_false) {
+    mlir::Attribute elt =
+        cir::IntAttr::get(getType().getElementType(),
+                          (kind == cir::FCmpOpKind::_true) ? -1LL : 0LL);
+    SmallVector<mlir::Attribute, 16> elements(getType().getFixedSize(), elt);
+    return cir::ConstVectorAttr::get(
+        getType(), mlir::ArrayAttr::get(getContext(), elements));
+  }
+
+  auto lhsVecAttr =
+      mlir::dyn_cast_if_present<cir::ConstVectorAttr>(adaptor.getLhs());
+  auto rhsVecAttr =
+      mlir::dyn_cast_if_present<cir::ConstVectorAttr>(adaptor.getRhs());
+  if (!lhsVecAttr || !rhsVecAttr)
+    return {};
+
+  mlir::ArrayAttr lhsElts = lhsVecAttr.getElts();
+  mlir::ArrayAttr rhsElts = rhsVecAttr.getElts();
+  uint64_t vecSize = lhsElts.size();
+  SmallVector<mlir::Attribute, 16> elements;
+  elements.reserve(vecSize);
+  for (auto [lhsElt, rhsElt] : llvm::zip_equal(lhsElts, rhsElts)) {
+    auto lhsFP = mlir::cast<cir::FPAttr>(lhsElt);
+    auto rhsFP = mlir::cast<cir::FPAttr>(rhsElt);
+
+    llvm::APFloat::cmpResult cr = lhsFP.getValue().compare(rhsFP.getValue());
+    bool unordered = cr == llvm::APFloat::cmpUnordered;
+    bool eq = cr == llvm::APFloat::cmpEqual;
+    bool lt = cr == llvm::APFloat::cmpLessThan;
+    bool gt = cr == llvm::APFloat::cmpGreaterThan;
+    bool cmpResult = false;
+    switch (kind) {
+    case cir::FCmpOpKind::oeq:
+      cmpResult = eq;
+      break;
+    case cir::FCmpOpKind::ogt:
+      cmpResult = gt;
+      break;
+    case cir::FCmpOpKind::oge:
+      cmpResult = gt || eq;
+      break;
+    case cir::FCmpOpKind::olt:
+      cmpResult = lt;
+      break;
+    case cir::FCmpOpKind::ole:
+      cmpResult = lt || eq;
+      break;
+    case cir::FCmpOpKind::one:
+      cmpResult = lt || gt;
+      break;
+    case cir::FCmpOpKind::ord:
+      cmpResult = !unordered;
+      break;
+    case cir::FCmpOpKind::ueq:
+      cmpResult = unordered || eq;
+      break;
+    case cir::FCmpOpKind::ugt:
+      cmpResult = unordered || gt;
+      break;
+    case cir::FCmpOpKind::uge:
+      cmpResult = unordered || gt || eq;
+      break;
+    case cir::FCmpOpKind::ult:
+      cmpResult = unordered || lt;
+      break;
+    case cir::FCmpOpKind::ule:
+      cmpResult = unordered || lt || eq;
+      break;
+    case cir::FCmpOpKind::une:
+      cmpResult = unordered || lt || gt;
+      break;
+    case cir::FCmpOpKind::uno:
+      cmpResult = unordered;
+      break;
+    case cir::FCmpOpKind::_true:
+    case cir::FCmpOpKind::_false:
+      llvm_unreachable("Op kind have been handled already");
+    }
+
+    // A true result is all bits set (-1 in two's complement), and a false
+    // result is all bits clear. For a 1-bit element type these are the same
+    // bit pattern as 1 and 0, respectively.
+    elements.push_back(
+        cir::IntAttr::get(getType().getElementType(), cmpResult ? -1LL : 0LL));
   }
 
   return cir::ConstVectorAttr::get(
@@ -4457,31 +5259,50 @@ OpFoldResult cir::VecShuffleOp::fold(FoldAdaptor adaptor) {
   }
 
   return cir::ConstVectorAttr::get(
-      getType(), mlir::ArrayAttr::get(getContext(), elements));
+      mlir::cast<cir::VectorType>(getType()),
+      mlir::ArrayAttr::get(getContext(), elements));
+}
+
+LogicalResult cir::VecMaskedLoadOp::verify() {
+  mlir::Type addrPointeeTy = getAddr().getType().getPointee();
+  mlir::Type resTy = getResult().getType();
+  if (addrPointeeTy == resTy)
+    return success();
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(resTy))
+    if (addrPointeeTy == vecTy.getElementType())
+      return success();
+  return emitOpError() << "type of 'result' (" << resTy
+                       << ") must either match pointee type of 'addr' ("
+                       << addrPointeeTy
+                       << ") or be a vector of the pointee type";
 }
 
 LogicalResult cir::VecShuffleOp::verify() {
-  if (getVec1().getType().isScalable() || getVec2().getType().isScalable() ||
-      getResult().getType().isScalable())
+  if (!mlir::isa<cir::VectorType>(getType()))
+    return success();
+
+  auto vec1Ty = mlir::cast<cir::VectorType>(getVec1().getType());
+  auto vec2Ty = mlir::cast<cir::VectorType>(getVec2().getType());
+  auto resultTy = mlir::cast<cir::VectorType>(getResult().getType());
+  if (vec1Ty.isScalable() || vec2Ty.isScalable() || resultTy.isScalable())
     return emitOpError() << "scalable vectors are not supported";
 
   // The number of elements in the indices array must match the number of
   // elements in the result type.
-  if (getIndices().size() != getResult().getType().getFixedSize()) {
+  if (getIndices().size() != resultTy.getFixedSize()) {
     return emitOpError() << ": the number of elements in " << getIndices()
-                         << " and " << getResult().getType() << " don't match";
+                         << " and " << resultTy << " don't match";
   }
 
   // The element types of the two input vectors and of the result type must
   // match.
-  if (getVec1().getType().getElementType() !=
-      getResult().getType().getElementType()) {
+  if (vec1Ty.getElementType() != resultTy.getElementType()) {
     return emitOpError() << ": element types of " << getVec1().getType()
-                         << " and " << getResult().getType() << " don't match";
+                         << " and " << resultTy << " don't match";
   }
 
-  const uint64_t maxValidIndex = getVec1().getType().getFixedSize() +
-                                 getVec2().getType().getFixedSize() - 1;
+  const uint64_t maxValidIndex =
+      vec1Ty.getFixedSize() + vec2Ty.getFixedSize() - 1;
   if (llvm::any_of(
           getIndices().getAsRange<cir::IntAttr>(), [&](cir::IntAttr idxAttr) {
             return idxAttr.getSInt() != -1 && idxAttr.getUInt() > maxValidIndex;
@@ -4586,6 +5407,59 @@ OpFoldResult cir::VecTernaryOp::fold(FoldAdaptor adaptor) {
 }
 
 //===----------------------------------------------------------------------===//
+// LdexpOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::LdexpOp::verify() {
+  auto srcVecTy = mlir::dyn_cast<cir::VectorType>(getSrc().getType());
+  auto expVecTy = mlir::dyn_cast<cir::VectorType>(getExp().getType());
+  if (!srcVecTy != !expVecTy ||
+      (srcVecTy && srcVecTy.getSize() != expVecTy.getSize()))
+    return emitOpError()
+           << "exponent must have the same number of elements as the value";
+  return success();
+}
+
+LogicalResult cir::Exp10Op::verify() {
+  if (getFenvAttr())
+    return emitOpError()
+           << "cannot have an FP environment: LLVM has no constrained exp10";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// LoadOp, GetBitfieldOp and MatrixColumnMajorLoadOp
+//===----------------------------------------------------------------------===//
+
+/// Adds the effects of a load from `addr`. A volatile or atomic load also has
+/// unknown read and write effects, as in the LLVM dialect, so that it is never
+/// erased when its result is unused.
+static void
+getLoadEffects(OpOperand &addr, bool isVolatileOrAtomic,
+               SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  effects.emplace_back(MemoryEffects::Read::get(), &addr);
+  if (isVolatileOrAtomic) {
+    effects.emplace_back(MemoryEffects::Write::get());
+    effects.emplace_back(MemoryEffects::Read::get());
+  }
+}
+
+void cir::LoadOp::getEffects(
+    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  getLoadEffects(getAddrMutable(), isVolatileOrAtomic(), effects);
+}
+
+void cir::GetBitfieldOp::getEffects(
+    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  getLoadEffects(getAddrMutable(), getIsVolatile(), effects);
+}
+
+void cir::MatrixColumnMajorLoadOp::getEffects(
+    SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
+  getLoadEffects(getValueMutable(), getIsVolatile(), effects);
+}
+
+//===----------------------------------------------------------------------===//
 // MatrixTransposeOp
 //===----------------------------------------------------------------------===//
 
@@ -4624,11 +5498,13 @@ LogicalResult cir::ComplexCreateOp::verify() {
 OpFoldResult cir::ComplexCreateOp::fold(FoldAdaptor adaptor) {
   mlir::Attribute real = adaptor.getReal();
   mlir::Attribute imag = adaptor.getImag();
-  if (!real || !imag)
+  // The operation folds into a `#cir.const_complex`, which holds int or float
+  // literals only. Any other constant part, such as undef or poison, leaves
+  // the operation in place.
+  constexpr auto isLiteral = llvm::IsaAndPresentPred<cir::IntAttr, cir::FPAttr>;
+  if (!isLiteral(real) || !isLiteral(imag))
     return {};
 
-  // When both of real and imag are constants, we can fold the operation into an
-  // `#cir.const_complex` operation.
   auto realAttr = mlir::cast<mlir::TypedAttr>(real);
   auto imagAttr = mlir::cast<mlir::TypedAttr>(imag);
   return cir::ConstComplexAttr::get(realAttr, imagAttr);
@@ -4637,6 +5513,40 @@ OpFoldResult cir::ComplexCreateOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 // ComplexRealOp
 //===----------------------------------------------------------------------===//
+
+namespace {
+/// The real and imaginary parts of a complex value, as far as a folder knows
+/// them. An unknown part is null.
+struct ComplexParts {
+  mlir::OpFoldResult real;
+  mlir::OpFoldResult imag;
+};
+} // namespace
+
+/// Returns the parts of \p complexValue, whose constant value is
+/// \p complexAttr (if any), as values or attributes of type \p partTy.
+static ComplexParts getComplexParts(mlir::Value complexValue,
+                                    mlir::Attribute complexAttr,
+                                    mlir::Type partTy) {
+  if (auto create = complexValue.getDefiningOp<cir::ComplexCreateOp>())
+    return {create.getReal(), create.getImag()};
+  if (!complexAttr)
+    return {};
+  if (auto constant = mlir::dyn_cast<cir::ConstComplexAttr>(complexAttr))
+    return {constant.getReal(), constant.getImag()};
+
+  // `#cir.zero`, `#cir.undef` and `#cir.poison` give both parts the same value.
+  mlir::Attribute part;
+  if (mlir::isa<cir::ZeroAttr>(complexAttr)) {
+    if (mlir::isa<cir::IntType>(partTy))
+      part = cir::IntAttr::get(partTy, 0);
+    else
+      part = cir::FPAttr::getZero(partTy);
+  } else {
+    part = propagateUndefOrPoison(complexAttr, partTy);
+  }
+  return {part, part};
+}
 
 LogicalResult cir::ComplexRealOp::verify() {
   mlir::Type operandTy = getOperand().getType();
@@ -4655,12 +5565,7 @@ OpFoldResult cir::ComplexRealOp::fold(FoldAdaptor adaptor) {
   if (!mlir::isa<cir::ComplexType>(getOperand().getType()))
     return nullptr;
 
-  if (auto complexCreateOp = getOperand().getDefiningOp<cir::ComplexCreateOp>())
-    return complexCreateOp.getOperand(0);
-
-  auto complex =
-      mlir::cast_if_present<cir::ConstComplexAttr>(adaptor.getOperand());
-  return complex ? complex.getReal() : nullptr;
+  return getComplexParts(getOperand(), adaptor.getOperand(), getType()).real;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4684,12 +5589,7 @@ OpFoldResult cir::ComplexImagOp::fold(FoldAdaptor adaptor) {
   if (!mlir::isa<cir::ComplexType>(getOperand().getType()))
     return nullptr;
 
-  if (auto complexCreateOp = getOperand().getDefiningOp<cir::ComplexCreateOp>())
-    return complexCreateOp.getOperand(1);
-
-  auto complex =
-      mlir::cast_if_present<cir::ConstComplexAttr>(adaptor.getOperand());
-  return complex ? complex.getImag() : nullptr;
+  return getComplexParts(getOperand(), adaptor.getOperand(), getType()).imag;
 }
 
 //===----------------------------------------------------------------------===//
@@ -4873,24 +5773,20 @@ void cir::InlineAsmOp::print(OpAsmPrinter &p) {
   p.printNewline();
 
   llvm::SmallVector<std::string, 3> names{"out", "in", "in_out"};
-  auto *nameIt = names.begin();
-  auto *attrIt = getOperandAttrs().begin();
+  mlir::MutableOperandRangeRange groups = getAsmOperandsMutable();
 
-  for (mlir::OperandRange ops : getAsmOperands()) {
-    p << *nameIt << " = ";
+  for (auto [index, name] : llvm::enumerate(names)) {
+    p << name << " = ";
 
     p << '[';
-    llvm::interleaveComma(llvm::make_range(ops.begin(), ops.end()), p,
-                          [&](Value value) {
-                            p.printOperand(value);
-                            p << " : " << value.getType();
-                            if (mlir::isa<mlir::UnitAttr>(*attrIt))
-                              p << " (maybe_memory)";
-                            attrIt++;
-                          });
+    llvm::interleaveComma(groups[index], p, [&](OpOperand &operand) {
+      p.printOperand(operand.get());
+      p << " : " << operand.get().getType();
+      if (isMemoryOperand(operand.getOperandNumber()))
+        p << " (maybe_memory)";
+    });
     p << "],";
     p.printNewline();
-    ++nameIt;
   }
 
   p << "{";
@@ -4902,6 +5798,8 @@ void cir::InlineAsmOp::print(OpAsmPrinter &p) {
   p << ')';
   if (getSideEffects())
     p << " side_effects";
+  if (getConvergent())
+    p << " convergent";
 
   p.printOptionalAttrDict(
       getOperation()->getDiscardableAttrDictionary().getValue());
@@ -4913,7 +5811,8 @@ void cir::InlineAsmOp::print(OpAsmPrinter &p) {
 void cir::InlineAsmOp::build(OpBuilder &odsBuilder, OperationState &odsState,
                              ArrayRef<ValueRange> asmOperands,
                              StringRef asmString, StringRef constraints,
-                             bool sideEffects, cir::AsmFlavor asmFlavor,
+                             bool sideEffects, bool convergent,
+                             cir::AsmFlavor asmFlavor,
                              ArrayRef<Attribute> operandAttrs) {
   // Set up the operands_segments for VariadicOfVariadic
   SmallVector<int32_t> segments;
@@ -4932,6 +5831,9 @@ void cir::InlineAsmOp::build(OpBuilder &odsBuilder, OperationState &odsState,
 
   if (sideEffects)
     odsState.addAttribute("side_effects", odsBuilder.getUnitAttr());
+
+  if (convergent)
+    odsState.addAttribute("convergent", odsBuilder.getUnitAttr());
 
   odsState.addAttribute("operand_attrs", odsBuilder.getArrayAttr(operandAttrs));
 }
@@ -5044,6 +5946,9 @@ ParseResult cir::InlineAsmOp::parse(OpAsmParser &parser,
   if (parser.parseOptionalKeyword("side_effects").succeeded())
     result.attributes.set("side_effects", UnitAttr::get(ctxt));
 
+  if (parser.parseOptionalKeyword("convergent").succeeded())
+    result.attributes.set("convergent", UnitAttr::get(ctxt));
+
   if (parser.parseOptionalAttrDict(result.attributes).failed())
     return mlir::failure();
 
@@ -5063,6 +5968,19 @@ ParseResult cir::InlineAsmOp::parse(OpAsmParser &parser,
   return mlir::success();
 }
 
+LogicalResult cir::InlineAsmOp::verify() {
+  if (getOperandAttrs().size() != getNumOperands())
+    return emitOpError() << "expects " << getNumOperands()
+                         << " operand attributes, but got "
+                         << getOperandAttrs().size();
+  for (auto [index, operand] : llvm::enumerate(getOperands()))
+    if (isMemoryOperand(index) && !isa<cir::PointerType>(operand.getType()))
+      return emitOpError() << "memory operand #" << index
+                           << " must be a pointer, but got "
+                           << operand.getType();
+  return success();
+}
+
 void InlineAsmOp::getEffects(
     llvm::SmallVectorImpl<mlir::MemoryEffects::EffectInstance> &effects) {
   // If we have any side effects (that is, we're volatile asm), add a read and
@@ -5070,6 +5988,13 @@ void InlineAsmOp::getEffects(
   if (getSideEffects()) {
     effects.emplace_back(mlir::MemoryEffects::Read::get());
     effects.emplace_back(mlir::MemoryEffects::Write::get());
+  }
+  // Memory operands are read and written through.
+  for (OpOperand &operand : getOperation()->getOpOperands()) {
+    if (!isMemoryOperand(operand.getOperandNumber()))
+      continue;
+    effects.emplace_back(mlir::MemoryEffects::Read::get(), &operand);
+    effects.emplace_back(mlir::MemoryEffects::Write::get(), &operand);
   }
 }
 
@@ -5119,7 +6044,7 @@ LogicalResult cir::AtomicFetchOp::verify() {
        getBinop() == cir::AtomicFetchKind::Minimum ||
        getBinop() == cir::AtomicFetchKind::MaximumNum ||
        getBinop() == cir::AtomicFetchKind::MinimumNum) &&
-      !mlir::isa<cir::FPTypeInterface>(getVal().getType()))
+      !cir::isFPOrVectorOfFPType(getVal().getType()))
     return emitError("atomic maximum, minimum, maximum_num, and minimum_num "
                      "operation could only operate on floating-point values");
 
@@ -5147,18 +6072,30 @@ LogicalResult cir::TypeInfoAttr::verify(
 void cir::TryOp::getSuccessorRegions(
     mlir::RegionBranchPoint point,
     llvm::SmallVectorImpl<mlir::RegionSuccessor> &regions) {
-  // The `try` and the `catchers` region branch back to the parent operation.
-  if (!point.isParent()) {
-    regions.emplace_back(getOperation());
-    return;
+  if (point.isParent()) {
+    regions.emplace_back(&getTryRegion());
+  } else {
+    // A handler exit leaves the operation.
+    mlir::Operation *term = point.getTerminatorPredecessorOrNull();
+    if (term->getParentRegion() != &getTryRegion()) {
+      regions.emplace_back(getOperation());
+      return;
+    }
+    // A cir.resume ending the try region unwinds into a handler, so it leaves
+    // the operation only when there is none. Every other exit can leave it.
+    if (!isa<cir::ResumeOp>(term) || getHandlerRegions().empty())
+      regions.emplace_back(getOperation());
   }
 
-  regions.push_back(mlir::RegionSuccessor(&getTryRegion()));
-
+  // Most handlers are entered by an unwind out of a call in the try region,
+  // which is not a branch point, so the handlers are successors of the parent
+  // and of every exit from the try region to stand in for it.
+  //
   // TODO(CIR): If we know a target function never throws a specific type, we
   // can remove the catch handler.
-  for (mlir::Region &handlerRegion : this->getHandlerRegions())
-    regions.push_back(mlir::RegionSuccessor(&handlerRegion));
+  regions.reserve(regions.size() + getHandlerRegions().size());
+  for (mlir::Region &handlerRegion : getHandlerRegions())
+    regions.emplace_back(&handlerRegion);
 }
 
 /// Verify that each cir.init_catch_param in \p handlerRegion, outside any
@@ -5311,10 +6248,10 @@ LogicalResult cir::TryOp::verifyRegions() {
   return success();
 }
 
-static void
-printTryHandlerRegions(mlir::OpAsmPrinter &printer, cir::TryOp op,
-                       mlir::MutableArrayRef<mlir::Region> handlerRegions,
-                       mlir::ArrayAttr handlerTypes) {
+void cir::printTryHandlerRegions(
+    mlir::OpAsmPrinter &printer, cir::TryOp op,
+    mlir::MutableArrayRef<mlir::Region> handlerRegions,
+    mlir::ArrayAttr handlerTypes) {
   if (!handlerTypes)
     return;
 
@@ -5354,7 +6291,7 @@ printTryHandlerRegions(mlir::OpAsmPrinter &printer, cir::TryOp op,
   }
 }
 
-static mlir::ParseResult parseTryHandlerRegions(
+mlir::ParseResult cir::parseTryHandlerRegions(
     mlir::OpAsmParser &parser,
     llvm::SmallVectorImpl<std::unique_ptr<mlir::Region>> &handlerRegions,
     mlir::ArrayAttr &handlerTypes) {
@@ -5603,7 +6540,7 @@ LogicalResult cir::ConstructCatchParamOp::verifySymbolUses(
     return emitOpError("'")
            << *getCopyFn() << "' does not reference a valid cir.func";
 
-  if (!fn->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName()))
+  if (!cir::hasUnitAttr(fn, cir::UnitAttrKind::CatchCopyThunk))
     return emitOpError("catch-init copy_fn must be tagged with the ")
            << cir::CIRDialect::getCatchCopyThunkAttrName() << " attribute";
 
@@ -5653,11 +6590,10 @@ LogicalResult cir::EhDispatchOp::verify() {
   return success();
 }
 
-static ParseResult
-parseEhDispatchDestinations(OpAsmParser &parser, mlir::ArrayAttr &catchTypes,
-                            SmallVectorImpl<Block *> &catchDestinations,
-                            Block *&defaultDestination,
-                            mlir::UnitAttr &defaultIsCatchAll) {
+ParseResult cir::parseEhDispatchDestinations(
+    OpAsmParser &parser, mlir::ArrayAttr &catchTypes,
+    SmallVectorImpl<Block *> &catchDestinations, Block *&defaultDestination,
+    mlir::UnitAttr &defaultIsCatchAll) {
   // Parse: [ ... ]
   if (parser.parseLSquare())
     return failure();
@@ -5793,11 +6729,11 @@ parseEhDispatchDestinations(OpAsmParser &parser, mlir::ArrayAttr &catchTypes,
   return success();
 }
 
-static void printEhDispatchDestinations(OpAsmPrinter &p, cir::EhDispatchOp op,
-                                        mlir::ArrayAttr catchTypes,
-                                        SuccessorRange catchDestinations,
-                                        Block *defaultDestination,
-                                        mlir::UnitAttr defaultIsCatchAll) {
+void cir::printEhDispatchDestinations(OpAsmPrinter &p, cir::EhDispatchOp op,
+                                      mlir::ArrayAttr catchTypes,
+                                      SuccessorRange catchDestinations,
+                                      Block *defaultDestination,
+                                      mlir::UnitAttr defaultIsCatchAll) {
   p << " [";
   p.printNewline();
 
@@ -5851,10 +6787,3 @@ bool cir::StdFindOp::signatureMatches(mlir::TypeRange operands,
   mlir::Type iterTy = operands[0];
   return iterTy == operands[1] && iterTy == operands[2] && iterTy == results[0];
 }
-
-//===----------------------------------------------------------------------===//
-// TableGen'd op method definitions
-//===----------------------------------------------------------------------===//
-
-#define GET_OP_CLASSES
-#include "clang/CIR/Dialect/IR/CIROps.cpp.inc"

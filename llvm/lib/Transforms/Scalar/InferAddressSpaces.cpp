@@ -354,7 +354,7 @@ static bool isNoopPtrIntCastPair(const Operator *I2P, const DataLayout &DL,
 // Returns true if V is an address expression.
 // TODO: Currently, we only consider:
 //   - arguments
-//   - phi, bitcast, addrspacecast, and getelementptr operators
+//   - phi, bitcast, addrspacecast, inttoptr, and getelementptr operators
 bool InferAddressSpacesImpl::isAddressExpression(
     const Value &V, const DataLayout &DL,
     const TargetTransformInfo *TTI) const {
@@ -372,6 +372,10 @@ bool InferAddressSpacesImpl::isAddressExpression(
     assert(Op->getType()->isPtrOrPtrVectorTy());
     return true;
   case Instruction::BitCast:
+    // A bitcast from or to a non-pointer, e.g. b64 to ptr, is not an address
+    // expression.
+    return Op->getType()->isPtrOrPtrVectorTy() &&
+           Op->getOperand(0)->getType()->isPtrOrPtrVectorTy();
   case Instruction::AddrSpaceCast:
   case Instruction::GetElementPtr:
     return true;
@@ -382,8 +386,11 @@ bool InferAddressSpacesImpl::isAddressExpression(
     return II && II->getIntrinsicID() == Intrinsic::ptrmask;
   }
   case Instruction::IntToPtr:
+    // Reason about integers converted to pointers if they round-trip from a
+    // pointer, or if the target assumes an address space for the result.
     return isNoopPtrIntCastPair(Op, DL, TTI) ||
-           isSafeToCastIntToPtrAddrSpace(Op);
+           isSafeToCastIntToPtrAddrSpace(Op) ||
+           TTI->getAssumedAddrSpace(&V) != UninitializedAddressSpace;
   default:
     // That value is an address expression if it has an assumed address space.
     return TTI->getAssumedAddrSpace(&V) != UninitializedAddressSpace;
@@ -717,6 +724,15 @@ InferAddressSpacesImpl::collectFlatAddressExpressions(Function &F) const {
     appendsFlatAddressExpressionToPostorderStack(Ptr, PostorderStack, Visited);
   };
 
+  // Constant expressions in instruction operands that were already checked for
+  // an addrspacecast from flat, see below.
+  DenseSet<ConstantExpr *> VisitedCE;
+  SmallVector<ConstantExpr *, 8> CEWorklist;
+  auto PushConstantExpr = [&](Value *V) {
+    if (auto *CE = dyn_cast<ConstantExpr>(V); CE && VisitedCE.insert(CE).second)
+      CEWorklist.push_back(CE);
+  };
+
   // Look at operations that may be interesting accelerate by moving to a known
   // address space. We aim at generating after loads and stores, but pure
   // addressing calculations may also be faster.
@@ -756,6 +772,21 @@ InferAddressSpacesImpl::collectFlatAddressExpressions(Function &F) const {
       if (auto *RV = RI->getReturnValue();
           RV && RV->getType()->isPtrOrPtrVectorTy())
         PushPtrOperand(RV);
+    }
+
+    // An addrspacecast from flat folded into a constant expression, possibly
+    // nested, is not an AddrSpaceCastInst, so the checks above miss it, e.g. in
+    // a call operand. Use its pointer operand as a root in the same way. Other
+    // constant expressions only produce another flat pointer.
+    for (Value *Op : I.operands())
+      PushConstantExpr(Op);
+    while (!CEWorklist.empty()) {
+      ConstantExpr *CE = CEWorklist.pop_back_val();
+      if (auto *ASC = dyn_cast<AddrSpaceCastOperator>(CE);
+          ASC && ASC->getSrcAddressSpace() == FlatAddrSpace)
+        PushPtrOperand(ASC->getPointerOperand());
+      for (Value *Op : CE->operands())
+        PushConstantExpr(Op);
     }
   }
 
@@ -1515,15 +1546,15 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
   User *CurUser = U.getUser();
 
-  if (replaceIfSimplePointerUse(*TTI, CurUser, V, NewV))
-    return;
-
   // Skip if the current user is the new value itself.
   if (CurUser == NewV)
     return;
 
   auto *CurUserI = dyn_cast<Instruction>(CurUser);
   if (!CurUserI || CurUserI->getFunction() != F)
+    return;
+
+  if (replaceIfSimplePointerUse(*TTI, CurUser, V, NewV))
     return;
 
   // Handle more complex cases like intrinsic that need to be remangled.
@@ -1551,6 +1582,9 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
     if (Value *OtherNewV = ValueWithNewAddrSpace.lookup(OtherSrc)) {
       if (OtherNewV->getType()->getPointerAddressSpace() == NewAS) {
+        // FIXME: As with a constant operand below, an ordered comparison is
+        // not preserved across a non-noop cast, e.g. if one of the inferred
+        // pointers is a null value that differs between the address spaces.
         Cmp->setOperand(OtherIdx, OtherNewV);
         Cmp->setOperand(SrcIdx, NewV);
         return;
@@ -1559,7 +1593,14 @@ void InferAddressSpacesImpl::performPointerReplacement(
 
     // Even if the type mismatches, we can cast the constant.
     if (auto *KOtherSrc = dyn_cast<Constant>(OtherSrc)) {
-      if (isSafeToCastConstAddrSpace(KOtherSrc, NewAS)) {
+      // An ordered comparison is only preserved if the cast does not change
+      // pointer values. A non-noop cast, e.g. from 64-bit flat to 32-bit
+      // local, may map the constant to an unrelated value (this includes
+      // null, whose value may differ between the address spaces), so keep
+      // the comparison in the original address space.
+      unsigned SrcAS = KOtherSrc->getType()->getPointerAddressSpace();
+      if (isSafeToCastConstAddrSpace(KOtherSrc, NewAS) &&
+          (Cmp->isEquality() || TTI->isNoopAddrSpaceCast(SrcAS, NewAS))) {
         Cmp->setOperand(SrcIdx, NewV);
         Cmp->setOperand(OtherIdx, ConstantExpr::getAddrSpaceCast(
                                       KOtherSrc, NewV->getType()));
@@ -1648,8 +1689,6 @@ bool InferAddressSpacesImpl::rewriteWithNewAddressSpaces(
   }
 
   SmallVector<Instruction *, 16> DeadInstructions;
-  ValueToValueMapTy VMap;
-  ValueMapper VMapper(VMap, RF_NoModuleLevelChanges | RF_IgnoreMissingLocals);
 
   // Replaces the uses of the old address expressions with the new ones.
   for (const WeakTrackingVH &WVH : Postorder) {
@@ -1678,7 +1717,13 @@ bool InferAddressSpacesImpl::rewriteWithNewAddressSpaces(
           }
         }
         if (!WorkList.empty()) {
+          // Use a new map for each constant. The mapper caches every constant
+          // that it visits, so an entry from an earlier constant could stop
+          // this remap, e.g. when one instruction uses two rewritten constants.
+          ValueToValueMapTy VMap;
           VMap[C] = Replace;
+          ValueMapper VMapper(VMap,
+                              RF_NoModuleLevelChanges | RF_IgnoreMissingLocals);
           DenseSet<User *> Visited{WorkList.begin(), WorkList.end()};
           while (!WorkList.empty()) {
             User *U = WorkList.pop_back_val();

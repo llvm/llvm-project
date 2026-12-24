@@ -136,6 +136,7 @@ static void optimizeCWD(CowCompilerInvocation &BuildInvocation, StringRef CWD) {
   BuildInvocation.getMutFileSystemOpts().WorkingDir.clear();
   BuildInvocation.getMutCodeGenOpts().DebugCompilationDir.clear();
   BuildInvocation.getMutCodeGenOpts().CoverageCompilationDir.clear();
+  BuildInvocation.getMutCodeGenOpts().SanitizeCompilationDir.clear();
 }
 
 static std::vector<std::string> splitString(std::string S, char Separator) {
@@ -185,6 +186,7 @@ void dependencies::resetBenignCodeGenOptions(frontend::ActionKind ProgramAction,
       (ProgramAction == frontend::GenerateModule && !LangOpts.ModulesCodegen)) {
     CGOpts.DebugCompilationDir.clear();
     CGOpts.CoverageCompilationDir.clear();
+    CGOpts.SanitizeCompilationDir.clear();
     CGOpts.CoverageDataFile.clear();
     CGOpts.CoverageNotesFile.clear();
     CGOpts.ProfileInstrumentUsePath.clear();
@@ -591,6 +593,19 @@ public:
 
     MDC.handleImport(Imported);
   }
+
+  void EmbedDirective(SourceLocation HashLoc, StringRef FileName, bool IsAngled,
+                      OptionalFileEntryRef File,
+                      const LexEmbedParametersResult &Params) override {
+    assert(File);
+    MDC.addFileDep(File->getName());
+  }
+
+  void HasEmbed(SourceLocation Loc, StringRef FileName, bool IsAngled,
+                OptionalFileEntryRef File) override {
+    if (File)
+      MDC.addFileDep(File->getName());
+  }
 };
 
 void ModuleDepCollector::addRequiredStdCXXModule(StringRef ModuleName) {
@@ -881,7 +896,6 @@ void ModuleDepCollector::addAllModuleDeps(serialization::ModuleFile &MF,
                                           ModuleDeps &MD) {
   auto &MDC = *this;
 
-  llvm::DenseSet<const Module *> Seen;
   for (serialization::ModuleFile *Import : MF.Imports) {
     if (MDC.isPrebuiltModule(Import)) {
       MD.PrebuiltModuleDeps.push_back(createPrebuiltModuleDep(Import));

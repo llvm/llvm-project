@@ -156,3 +156,50 @@ func.func @muli_type_combination() {
   %3 = x86.amx.tile_muli %0, %1, %2 : !x86.amx.tile<8x16xi8>, !x86.amx.tile<8x16xi32>, !x86.amx.tile<2x2xi32>
   return
 }
+
+// -----
+
+func.func @tile_mov_row_elem_mismatch(%row: index) {
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op result element type 'i32' does not match tile element type 'f32'}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xi32>
+  return
+}
+
+// -----
+
+func.func @tile_mov_row_result_width(%row: index) {
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x32xbf16>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op expected a 512-bit result vector}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x32xbf16> -> vector<16xbf16>
+  return
+}
+
+// -----
+
+func.func @tile_mov_row_row_out_of_bounds() {
+  %row = arith.constant 16 : index
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op row index 16 is out of bounds for tile with 16 rows}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xf32>
+  return
+}
+
+// -----
+
+func.func @tile_mov_row_negative_row() {
+  %row = arith.constant -1 : index
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op row index -1 is out of bounds for tile with 16 rows}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xf32>
+  return
+}
+
+// -----
+
+func.func @tile_mov_row_scalable(%row: index) {
+  %0 = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // expected-error@+1 {{'x86.amx.tile_mov_row' op result #0 must be fixed-length vector of 32-bit float or 16-bit float or bfloat16 type or 32-bit signless integer or 8-bit signless integer or f8E4M3FN type or f8E5M2 type values of ranks 1, but got 'vector<[16]xf32>'}}
+  %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<[16]xf32>
+  return
+}

@@ -89,6 +89,7 @@ enum class LegalityResultID {
 /// The reason for vectorizing or not vectorizing.
 enum class ResultReason {
   NotInstructions,
+  UnsupportedOpcodes,
   DiffOpcodes,
   DiffTypes,
   DiffMathFlags,
@@ -125,6 +126,8 @@ struct ToStr {
     switch (Reason) {
     case ResultReason::NotInstructions:
       return "NotInstructions";
+    case ResultReason::UnsupportedOpcodes:
+      return "UnsupportedOpcodes";
     case ResultReason::DiffOpcodes:
       return "DiffOpcodes";
     case ResultReason::DiffTypes:
@@ -351,6 +354,12 @@ public:
     return cast<ResultT>(*ResultPool.back());
   }
 
+  /// \returns true if \p Values are all instructions.
+  template <typename ValueT>
+  static bool allInstructions(BndlRef<ValueT *> Values) {
+    return all_of(Values, [](auto *V) { return isa<Instruction>(V); });
+  }
+
   /// \returns true if \p Instrs are in different blocks.
   template <typename ValueT>
   static bool differentBlock(BndlRef<ValueT *> Instrs) {
@@ -368,7 +377,8 @@ public:
 
   /// \returns true if the alignment of the vector composed of \p Values has
   /// alignment that is supported by the target.
-  LLVM_ABI bool isAlignmentSupported(ArrayRef<Value *> Values) const;
+  template <typename ValueT>
+  LLVM_ABI bool isAlignmentSupported(BndlRef<ValueT *> Values) const;
 
   /// Checks if it's legal to vectorize the instructions in \p Bndl.
   /// \Returns a LegalityResult object owned by LegalityAnalysis.
@@ -378,7 +388,7 @@ public:
                                               bool SkipScheduling = false);
   /// Similar to canVectorize() but specific to LoadStoreVec.
   // TODO: Try to unify with canVectorize().
-  LLVM_ABI const LegalityResult &canVectorizeLSV(BndlRef<Instruction *> Bndl);
+  LLVM_ABI const LegalityResult &canVectorizeLSV(BndlRef<Value *> Bndl);
   /// \Returns a Pack with reason 'ForcePackForDebugging'.
   const LegalityResult &getForcedPackForDebugging() {
     return createLegalityResult<Pack>(ResultReason::ForcePackForDebugging);

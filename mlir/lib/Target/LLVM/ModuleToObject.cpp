@@ -26,6 +26,7 @@
 #include "llvm/Linker/Linker.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/raw_ostream.h"
@@ -40,12 +41,13 @@ ModuleToObject::ModuleToObject(
     int optLevel, function_ref<void(llvm::Module &)> initialLlvmIRCallback,
     function_ref<void(llvm::Module &)> linkedLlvmIRCallback,
     function_ref<void(llvm::Module &)> optimizedLlvmIRCallback,
-    function_ref<void(StringRef)> isaCallback)
+    function_ref<void(StringRef)> isaCallback,
+    const llvm::cl::LibraryOptionsContext *libraryOptions)
     : module(module), triple(triple), chip(chip), features(features),
       optLevel(optLevel), initialLlvmIRCallback(initialLlvmIRCallback),
       linkedLlvmIRCallback(linkedLlvmIRCallback),
       optimizedLlvmIRCallback(optimizedLlvmIRCallback),
-      isaCallback(isaCallback) {}
+      isaCallback(isaCallback), libraryOptions(libraryOptions) {}
 
 ModuleToObject::~ModuleToObject() = default;
 
@@ -64,8 +66,10 @@ FailureOr<llvm::TargetMachine *> ModuleToObject::getOrCreateTargetMachine() {
            << "Failed to lookup target for triple '" << triple << "' " << error;
 
   // Create the target machine using the target.
+  llvm::TargetOptions options;
+  options.MCOptions.LibraryOptions = libraryOptions;
   targetMachine.reset(
-      target->createTargetMachine(parsedTriple, chip, features, {}, {}));
+      target->createTargetMachine(parsedTriple, chip, features, options, {}));
   if (!targetMachine)
     return getOperation().emitError()
            << "Failed to create target machine for triple '" << triple << "'";
@@ -143,7 +147,18 @@ LogicalResult ModuleToObject::loadBitcodeFilesFromList(
 
 std::unique_ptr<llvm::Module>
 ModuleToObject::translateToLLVMIR(llvm::LLVMContext &llvmContext) {
-  return translateModuleToLLVMIR(&getOperation(), llvmContext);
+  // Translate with the data layout of the target: the translation computes
+  // sizes and offsets from it. `setDataLayoutAndTriple` sets it on a module,
+  // so read it from an empty one. What the hook leaves unset is not passed.
+  llvm::Module targetModule("", llvmContext);
+  setDataLayoutAndTriple(targetModule);
+  const llvm::DataLayout &dataLayout = targetModule.getDataLayout();
+  const llvm::Triple &targetTriple = targetModule.getTargetTriple();
+  return translateModuleToLLVMIR(
+      &getOperation(), llvmContext, "LLVMDialectModule",
+      /*disableVerification=*/false, /*fs=*/nullptr,
+      dataLayout.isDefault() ? nullptr : &dataLayout,
+      targetTriple.empty() ? nullptr : &targetTriple);
 }
 
 LogicalResult
@@ -251,14 +266,13 @@ void ModuleToObject::setupLLVMContext(llvm::LLVMContext &llvmContext) {
 
 std::optional<SmallVector<char, 0>> ModuleToObject::run() {
   // Translate the module to LLVM IR.
-  llvm::LLVMContext llvmContext;
+  llvm::LLVMContext llvmContext(libraryOptions);
   setupLLVMContext(llvmContext);
   std::unique_ptr<llvm::Module> llvmModule = translateToLLVMIR(llvmContext);
   if (!llvmModule) {
     getOperation().emitError() << "Failed creating the llvm::Module.";
     return std::nullopt;
   }
-  setDataLayoutAndTriple(*llvmModule);
 
   if (initialLlvmIRCallback)
     initialLlvmIRCallback(*llvmModule);

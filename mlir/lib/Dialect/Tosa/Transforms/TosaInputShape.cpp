@@ -17,12 +17,8 @@
 #include "mlir/Dialect/Tosa/Transforms/Passes.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAINPUTSHAPE
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;
@@ -47,7 +43,7 @@ FailureOr<IdxAndShape> parseInputShape(Location loc, StringRef input) {
   input = input.substr(colonPos + 1);
 
   size_t index;
-  if (indexStr.getAsInteger(10, index) || index < 0) {
+  if (indexStr.getAsInteger(10, index)) {
     emitError(loc) << "invalid argument index, got " << indexStr;
     return failure();
   }

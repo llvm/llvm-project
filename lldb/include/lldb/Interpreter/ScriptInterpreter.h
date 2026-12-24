@@ -212,10 +212,10 @@ public:
     return Status::FromErrorString("not implemented");
   }
 
-  virtual bool GenerateWatchpointCommandCallbackData(StringList &input,
-                                                     std::string &output,
-                                                     bool is_callback) {
-    return false;
+  virtual llvm::Error GenerateWatchpointCommandCallbackData(StringList &input,
+                                                            std::string &output,
+                                                            bool is_callback) {
+    return llvm::createStringError("not implemented");
   }
 
   virtual bool GenerateTypeScriptFunction(const char *oneliner,
@@ -323,9 +323,9 @@ public:
     return true;
   }
 
-  virtual void Clear() {
-    // Clean up any ref counts to SBObjects that might be in global variables
-  }
+  /// Releases what the interpreter holds for its debugger. The debugger calls
+  /// this when it is cleared.
+  virtual void Clear() {}
 
   virtual bool
   RunScriptBasedCommand(const char *impl_function, llvm::StringRef args,

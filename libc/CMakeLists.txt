@@ -1,12 +1,4 @@
-cmake_minimum_required(VERSION 3.20.0)
-if("${CMAKE_VERSION}" VERSION_LESS "3.31.0")
-  message(WARNING
-    "Your CMake version is ${CMAKE_VERSION}. Starting with LLVM 24, the "
-    "minimum version of CMake required to build LLVM will become 3.31.0, and "
-    "using an older CMake will become an error. Please upgrade your CMake to "
-    "at least 3.31.0 now to avoid issues in the future.")
-endif()
-
+cmake_minimum_required(VERSION 3.31.0)
 set(LLVM_SUBPROJECT_TITLE "libc")
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -57,8 +49,8 @@ set(LIBC_ENABLE_USE_BY_CLANG OFF CACHE BOOL "Whether or not to place libc in a b
 # Defining a global namespace to enclose all libc functions.
 set(default_namespace "__llvm_libc")
 if(LLVM_VERSION_MAJOR)
-  string(REPLACE "-" "" NS_LLVM_VERSION_SUFFIX "${LLVM_VERSION_SUFFIX}")
-  set(default_namespace "__llvm_libc_${LLVM_VERSION_MAJOR}_${LLVM_VERSION_MINOR}_${LLVM_VERSION_PATCH}_${NS_LLVM_VERSION_SUFFIX}")
+  set(default_namespace "__llvm_libc_${LLVM_VERSION_MAJOR}_${LLVM_VERSION_MINOR}_${LLVM_VERSION_PATCH}${LLVM_VERSION_SUFFIX}")
+  string(MAKE_C_IDENTIFIER "${default_namespace}" default_namespace)
 endif()
 set(LIBC_NAMESPACE ${default_namespace}
   CACHE STRING "The namespace to use to enclose internal implementations. Must start with '__llvm_libc'."
@@ -288,6 +280,14 @@ if(LIBC_TARGET_OS_IS_LINUX)
     set(kernel_headers "/usr/${LIBC_TARGET_TRIPLE}/include")
   else()
     set(kernel_headers "/usr/include")
+    if(LIBC_TARGET_TRIPLE)
+      set(multiarch_triple "${LIBC_TARGET_TRIPLE}")
+    else()
+      set(multiarch_triple "${CMAKE_LIBRARY_ARCHITECTURE}")
+    endif()
+    if(multiarch_triple AND EXISTS "/usr/include/${multiarch_triple}/asm")
+      list(PREPEND kernel_headers "/usr/include/${multiarch_triple}")
+    endif()
   endif()
 endif()
 set(LIBC_KERNEL_HEADERS "${kernel_headers}" CACHE STRING "Path to Linux kernel headers")
@@ -412,10 +412,7 @@ endif()
 
 if(LIBC_TARGET_OS_IS_GPU)
   include(prepare_libc_gpu_build)
-  find_program(LIBC_LLVM_LINK llvm-link HINTS ${LLVM_TOOLS_BINARY_DIR})
-  if(NOT LIBC_LLVM_LINK)
-    message(FATAL_ERROR "llvm-link not found in ${LLVM_TOOLS_BINARY_DIR} or system path")
-  endif()
+  include(${LLVM_COMMON_CMAKE_UTILS}/Modules/LLVMLinkBitcode.cmake)
 endif()
 
 include(LLVMLibCCheckMPFR)

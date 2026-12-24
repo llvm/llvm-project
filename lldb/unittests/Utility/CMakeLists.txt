@@ -18,6 +18,7 @@ add_lldb_unittest(UtilityTests
   FileSpecListTest.cpp
   FileSpecTest.cpp
   FlagsTest.cpp
+  IterableTest.cpp
   ListenerTest.cpp
   LockedTest.cpp
   LogTest.cpp
@@ -25,6 +26,7 @@ add_lldb_unittest(UtilityTests
   NonNullSharedPtrTest.cpp
   PolicyTest.cpp
   PredicateTest.cpp
+  ProcessAddressTest.cpp
   ProcessInfoTest.cpp
   ProcessInstanceInfoTest.cpp
   RangeMapTest.cpp

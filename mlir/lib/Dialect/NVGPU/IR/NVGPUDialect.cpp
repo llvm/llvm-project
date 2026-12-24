@@ -17,11 +17,10 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
-#include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Verifier.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
 using namespace mlir::nvgpu;
@@ -29,18 +28,6 @@ using namespace mlir::nvgpu;
 #include "mlir/Dialect/NVGPU/IR/NVGPUDialect.cpp.inc"
 
 void NVGPUDialect::initialize() {
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUTypeDefs.cpp.inc"
-      >();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUAttrDefs.cpp.inc"
-      >();
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUOps.cpp.inc"
-      >();
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LdMatrixOp>();
   declarePromisedInterfaces<memref::IndexedMemCopyOpInterface,
                             DeviceAsyncCopyOp>();
@@ -275,6 +262,13 @@ LogicalResult MmaSyncOp::verify() {
                          getTf32Enabled().value_or(false));
 }
 
+Speculation::Speculatability MmaSyncOp::getSpeculatability() {
+  // A warp-level MMA requires all threads of the warp to execute it together;
+  // speculating it across control flow can change the set of active threads
+  // and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // NVGPU_MmaSparseSyncOp
 //===----------------------------------------------------------------------===//
@@ -297,6 +291,106 @@ LogicalResult MmaSparseSyncOp::verify() {
   return verifyMmaSyncOp(this->getOperation(), getMatrixA(), getMatrixB(),
                          getMatrixC(), getMmaShapeAsArray(),
                          getTf32Enabled().value_or(false), true);
+}
+
+Speculation::Speculatability MmaSparseSyncOp::getSpeculatability() {
+  // A sparse warp-level MMA has the same convergence requirements as the dense
+  // variant above.
+  return Speculation::NotSpeculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// NVGPU_MmaBlockScaleOp
+//===----------------------------------------------------------------------===//
+LogicalResult MmaBlockScaleOp::verify() {
+  using NVVM::BlockScaleFormat;
+  using NVVM::MMABlockScaleKind;
+  using NVVM::ScaleVecSize;
+
+  MMABlockScaleKind kind = getKind();
+  bool isMxf8f6f4 = kind == MMABlockScaleKind::MXF8F6F4;
+
+  // PTX has m16n8k32 for mxf8f6f4 and m16n8k64 for mxf4 and mxf4nvf4.
+  int64_t k = isMxf8f6f4 ? 32 : 64;
+  SmallVector<int64_t> mmaShape = llvm::map_to_vector(
+      getMmaShape(), [](Attribute a) { return cast<IntegerAttr>(a).getInt(); });
+  if (mmaShape != ArrayRef<int64_t>{16, 8, k})
+    return emitOpError() << "expected mmaShape [16, 8, " << k << "] for kind "
+                         << stringifyEnum(kind);
+
+  auto isAllowedElementType = [&](Type t) {
+    if (isMxf8f6f4)
+      return isa<Float8E4M3FNType, Float8E5M2Type, Float6E3M2FNType,
+                 Float6E2M3FNType, Float4E2M1FNType>(t);
+    return isa<Float4E2M1FNType>(t);
+  };
+  VectorType aType = getMatrixA().getType();
+  VectorType bType = getMatrixB().getType();
+  if (!isAllowedElementType(aType.getElementType()) ||
+      !isAllowedElementType(bType.getElementType()))
+    return emitOpError() << "unsupported matrix A or B element type for kind "
+                         << stringifyEnum(kind);
+
+  // Each thread holds four 32-bit registers of A, two of B and four f32
+  // elements of C. With mxf8f6f4 a register holds four elements, one per byte;
+  // with mxf4 and mxf4nvf4 it holds eight packed f4E2M1FN elements.
+  int64_t elementsPerRegister = isMxf8f6f4 ? 4 : 8;
+  if (aType.getShape() != ArrayRef<int64_t>{4, elementsPerRegister})
+    return emitOpError() << "expected matrix A to be shaped (4 x "
+                         << elementsPerRegister << ")";
+  if (bType.getShape() != ArrayRef<int64_t>{2, elementsPerRegister})
+    return emitOpError() << "expected matrix B to be shaped (2 x "
+                         << elementsPerRegister << ")";
+  if (getMatrixC().getType().getShape() != ArrayRef<int64_t>{2, 2})
+    return emitOpError() << "expected matrix C to be shaped (2 x 2)";
+
+  // Valid kind, scale vector size and scale format combinations.
+  ScaleVecSize scaleVecSize = getScaleVecSize();
+  BlockScaleFormat format = getBlockScaleFormat();
+  bool isUE8M0 = format == BlockScaleFormat::UE8M0;
+  bool isValidScale = false;
+  switch (kind) {
+  case MMABlockScaleKind::MXF8F6F4:
+    isValidScale = scaleVecSize == ScaleVecSize::X1 && isUE8M0;
+    break;
+  case MMABlockScaleKind::MXF4:
+    isValidScale = scaleVecSize == ScaleVecSize::X2 && isUE8M0;
+    break;
+  case MMABlockScaleKind::MXF4NVF4:
+    isValidScale = (scaleVecSize == ScaleVecSize::X2 && isUE8M0) ||
+                   scaleVecSize == ScaleVecSize::X4;
+    break;
+  }
+  if (!isValidScale)
+    return emitOpError() << "unsupported scaleVecSize "
+                         << stringifyEnum(scaleVecSize)
+                         << " and blockScaleFormat " << stringifyEnum(format)
+                         << " for kind " << stringifyEnum(kind);
+
+  // Valid selector values. Any other value is undefined behavior in PTX.
+  auto isValidByteId = [&](uint16_t byteId) {
+    switch (scaleVecSize) {
+    case ScaleVecSize::X1:
+      return byteId <= 3;
+    case ScaleVecSize::X2:
+      return byteId == 0 || byteId == 2;
+    case ScaleVecSize::X4:
+      return byteId == 0;
+    }
+    llvm_unreachable("unknown scale vector size");
+  };
+  if (!isValidByteId(getByteIdA()) || !isValidByteId(getByteIdB()))
+    return emitOpError() << "expected byteIdA and byteIdB to be "
+                         << (scaleVecSize == ScaleVecSize::X1   ? "0, 1, 2 or 3"
+                             : scaleVecSize == ScaleVecSize::X2 ? "0 or 2"
+                                                                : "0")
+                         << " for scaleVecSize " << stringifyEnum(scaleVecSize);
+  if (getThreadIdA() > 1)
+    return emitOpError() << "expected threadIdA to be 0 or 1";
+  if (getThreadIdB() > 3)
+    return emitOpError() << "expected threadIdB to be 0, 1, 2 or 3";
+
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
@@ -815,6 +909,35 @@ LogicalResult ExtfOp::verify() {
 
   return success();
 }
+
+//===----------------------------------------------------------------------===//
+// NVGPU_AddFOp / NVGPU_SubFOp
+//===----------------------------------------------------------------------===//
+
+template <typename OpType>
+static LogicalResult verifyFloatBinaryOp(OpType op) {
+  Type elemType = getElementTypeOrSelf(op.getType());
+  NVVM::FPRoundingMode rnd = op.getRnd();
+  bool hasSatOrFtz = op.getSat() != NVVM::SaturationMode::NONE || op.getFtz();
+
+  if (elemType.isF64() && hasSatOrFtz)
+    return op.emitOpError("ftz and saturation are not supported for f64");
+
+  if (elemType.isF16() || elemType.isBF16()) {
+    if (rnd != NVVM::FPRoundingMode::NONE && rnd != NVVM::FPRoundingMode::RN)
+      return op.emitOpError("only RN rounding mode is supported for ")
+             << elemType << ", but got " << op.getRndAttr();
+  }
+
+  if (elemType.isBF16() && hasSatOrFtz)
+    return op.emitOpError("ftz and saturation are not supported for bf16");
+
+  return success();
+}
+
+LogicalResult AddFOp::verify() { return verifyFloatBinaryOp(*this); }
+
+LogicalResult SubFOp::verify() { return verifyFloatBinaryOp(*this); }
 
 //===----------------------------------------------------------------------===//
 // TableGen'd dialect, type, and op definitions

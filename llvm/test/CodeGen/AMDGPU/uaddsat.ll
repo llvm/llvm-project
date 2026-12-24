@@ -73,32 +73,32 @@ define amdgpu_ps i16 @s_uaddsat_i16(i16 inreg %lhs, i16 inreg %rhs) {
 ;
 ; GFX8-LABEL: s_uaddsat_i16:
 ; GFX8:       ; %bb.0:
-; GFX8-NEXT:    s_and_b32 s1, 0xffff, s1
-; GFX8-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX8-NEXT:    s_and_b32 s1, s1, 0xffff
+; GFX8-NEXT:    s_and_b32 s0, s0, 0xffff
 ; GFX8-NEXT:    s_add_i32 s0, s0, s1
 ; GFX8-NEXT:    s_min_u32 s0, s0, 0xffff
 ; GFX8-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-LABEL: s_uaddsat_i16:
 ; GFX9:       ; %bb.0:
-; GFX9-NEXT:    s_and_b32 s1, 0xffff, s1
-; GFX9-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX9-NEXT:    s_and_b32 s1, s1, 0xffff
+; GFX9-NEXT:    s_and_b32 s0, s0, 0xffff
 ; GFX9-NEXT:    s_add_i32 s0, s0, s1
 ; GFX9-NEXT:    s_min_u32 s0, s0, 0xffff
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: s_uaddsat_i16:
 ; GFX10:       ; %bb.0:
-; GFX10-NEXT:    s_and_b32 s1, 0xffff, s1
-; GFX10-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX10-NEXT:    s_and_b32 s1, s1, 0xffff
+; GFX10-NEXT:    s_and_b32 s0, s0, 0xffff
 ; GFX10-NEXT:    s_add_i32 s0, s0, s1
 ; GFX10-NEXT:    s_min_u32 s0, s0, 0xffff
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: s_uaddsat_i16:
 ; GFX11:       ; %bb.0:
-; GFX11-NEXT:    s_and_b32 s1, 0xffff, s1
-; GFX11-NEXT:    s_and_b32 s0, 0xffff, s0
+; GFX11-NEXT:    s_and_b32 s1, s1, 0xffff
+; GFX11-NEXT:    s_and_b32 s0, s0, 0xffff
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_add_i32 s0, s0, s1
 ; GFX11-NEXT:    s_min_u32 s0, s0, 0xffff
@@ -154,6 +154,7 @@ define amdgpu_ps <2 x i16> @s_uaddsat_v2i16(<2 x i16> inreg %lhs, <2 x i16> inre
 ; GFX11-NEXT:    v_pk_add_u16 v0, s0, s1 clamp
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call <2 x i16> @llvm.uadd.sat.v2i16(<2 x i16> %lhs, <2 x i16> %rhs)
   ret <2 x i16> %result
@@ -221,6 +222,7 @@ define amdgpu_ps <3 x i16> @s_uaddsat_v3i16(<3 x i16> inreg %lhs, <3 x i16> inre
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call <3 x i16> @llvm.uadd.sat.v3i16(<3 x i16> %lhs, <3 x i16> %rhs)
   ret <3 x i16> %result
@@ -300,6 +302,7 @@ define amdgpu_ps <4 x i16> @s_uaddsat_v4i16(<4 x i16> inreg %lhs, <4 x i16> inre
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX11-NEXT:    v_readfirstlane_b32 s1, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call <4 x i16> @llvm.uadd.sat.v4i16(<4 x i16> %lhs, <4 x i16> %rhs)
   ret <4 x i16> %result
@@ -915,7 +918,6 @@ define <16 x i32> @v_uaddsat_v16i32(<16 x i32> %lhs, <16 x i32> %rhs) {
 ; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX6-NEXT:    v_not_b32_e32 v31, v16
 ; GFX6-NEXT:    v_min_u32_e32 v0, v0, v31
-; GFX6-NEXT:    buffer_load_dword v31, off, s[0:3], s32
 ; GFX6-NEXT:    v_add_i32_e32 v0, vcc, v0, v16
 ; GFX6-NEXT:    v_not_b32_e32 v16, v17
 ; GFX6-NEXT:    v_min_u32_e32 v1, v1, v16
@@ -925,27 +927,28 @@ define <16 x i32> @v_uaddsat_v16i32(<16 x i32> %lhs, <16 x i32> %rhs) {
 ; GFX6-NEXT:    v_min_u32_e32 v3, v3, v16
 ; GFX6-NEXT:    v_not_b32_e32 v16, v20
 ; GFX6-NEXT:    v_min_u32_e32 v4, v4, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v21
-; GFX6-NEXT:    v_min_u32_e32 v5, v5, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v22
-; GFX6-NEXT:    v_min_u32_e32 v6, v6, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v23
-; GFX6-NEXT:    v_min_u32_e32 v7, v7, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v24
-; GFX6-NEXT:    v_min_u32_e32 v8, v8, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v25
-; GFX6-NEXT:    v_min_u32_e32 v9, v9, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v26
-; GFX6-NEXT:    v_min_u32_e32 v10, v10, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v27
-; GFX6-NEXT:    v_min_u32_e32 v11, v11, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v28
-; GFX6-NEXT:    v_min_u32_e32 v12, v12, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v29
-; GFX6-NEXT:    v_min_u32_e32 v13, v13, v16
-; GFX6-NEXT:    v_not_b32_e32 v16, v30
-; GFX6-NEXT:    v_min_u32_e32 v14, v14, v16
+; GFX6-NEXT:    buffer_load_dword v16, off, s[0:3], s32
 ; GFX6-NEXT:    v_add_i32_e32 v1, vcc, v1, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v21
+; GFX6-NEXT:    v_min_u32_e32 v5, v5, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v22
+; GFX6-NEXT:    v_min_u32_e32 v6, v6, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v23
+; GFX6-NEXT:    v_min_u32_e32 v7, v7, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v24
+; GFX6-NEXT:    v_min_u32_e32 v8, v8, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v25
+; GFX6-NEXT:    v_min_u32_e32 v9, v9, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v26
+; GFX6-NEXT:    v_min_u32_e32 v10, v10, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v27
+; GFX6-NEXT:    v_min_u32_e32 v11, v11, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v28
+; GFX6-NEXT:    v_min_u32_e32 v12, v12, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v29
+; GFX6-NEXT:    v_min_u32_e32 v13, v13, v17
+; GFX6-NEXT:    v_not_b32_e32 v17, v30
+; GFX6-NEXT:    v_min_u32_e32 v14, v14, v17
 ; GFX6-NEXT:    v_add_i32_e32 v2, vcc, v2, v18
 ; GFX6-NEXT:    v_add_i32_e32 v3, vcc, v3, v19
 ; GFX6-NEXT:    v_add_i32_e32 v4, vcc, v4, v20
@@ -960,9 +963,9 @@ define <16 x i32> @v_uaddsat_v16i32(<16 x i32> %lhs, <16 x i32> %rhs) {
 ; GFX6-NEXT:    v_add_i32_e32 v13, vcc, v13, v29
 ; GFX6-NEXT:    v_add_i32_e32 v14, vcc, v14, v30
 ; GFX6-NEXT:    s_waitcnt vmcnt(0)
-; GFX6-NEXT:    v_not_b32_e32 v16, v31
-; GFX6-NEXT:    v_min_u32_e32 v15, v15, v16
-; GFX6-NEXT:    v_add_i32_e32 v15, vcc, v15, v31
+; GFX6-NEXT:    v_not_b32_e32 v17, v16
+; GFX6-NEXT:    v_min_u32_e32 v15, v15, v17
+; GFX6-NEXT:    v_add_i32_e32 v15, vcc, v15, v16
 ; GFX6-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-LABEL: v_uaddsat_v16i32:

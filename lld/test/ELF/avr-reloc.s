@@ -96,3 +96,15 @@ sts b, r21
 .byte lo8(a)   ; R_AVR_8_LO8
 .byte hi8(a)   ; R_AVR_8_HI8
 .byte hlo8(a)  ; R_AVR_8_HLO8
+
+.section .NONE,"ax",@progbits
+; HEX-LABEL: section .NONE:
+; HEX-NEXT:  {{.*}} 00
+.byte 0
+.reloc 0, R_AVR_NONE, a
+
+.section .debug_none,"",@progbits
+; HEX-LABEL: section .debug_none:
+; HEX-NEXT:  {{.*}} 00
+.byte 0
+.reloc 0, R_AVR_NONE, a

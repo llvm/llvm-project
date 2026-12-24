@@ -19,6 +19,7 @@ include "mlir/IR/CommonAttrConstraints.td"
 class OpenMP_Attr<string name, string attrMnemonic, list<Trait> traits = [],
                   string baseCppClass = "::mlir::Attribute">
     : AttrDef<OpenMP_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["mlir/Dialect/OpenMP/OpenMPOpsAttributes.h"];
   let mnemonic = attrMnemonic;
 }
 
@@ -46,7 +47,8 @@ def DeclareTargetAttr : OpenMP_Attr<"DeclareTarget", "declaretarget"> {
       (ins "mlir::omp::DeclareTargetDeviceType":$device_type,
           "mlir::omp::DeclareTargetCaptureClause":$capture_clause,
           DefaultValuedParameter<"bool", "false">:$automap,
-          DefaultValuedParameter<"bool", "false">:$implicit);
+          DefaultValuedParameter<"bool", "false">:$implicit,
+          DefaultValuedParameter<"bool", "false">:$indirect);
 
   let assemblyFormat = "`<` struct(params) `>`";
 }
@@ -68,6 +70,16 @@ def FlagsAttr : OpenMP_Attr<"Flags", "flags"> {
   );
 
   let assemblyFormat = "`<` struct(params) `>`";
+}
+
+//===----------------------------------------------------------------------===//
+// ReductionModifierArrayAttr
+//===----------------------------------------------------------------------===//
+
+def ReductionModifierArrayAttr
+    : TypedArrayAttrBase<ReductionModifierAttr,
+                         "array of reduction modifiers"> {
+  let constBuilderCall = ?;
 }
 
 //===----------------------------------------------------------------------===//

@@ -722,8 +722,17 @@ DIE *DwarfUnit::getOrCreateTypeDIE(const MDNode *TyNode) {
 
 void DwarfUnit::updateAcceleratorTables(const DIScope *Context,
                                         const DIType *Ty, const DIE &TyDIE) {
-  if (Ty->getName().empty())
-    return;
+  // A type's name may be encoded in the type's specification
+  // (DW_AT_specification), so search up the specification chain until the name
+  // is found.
+  const DIType *NameSource = Ty;
+  while (NameSource->getName().empty()) {
+    auto *CT = dyn_cast<DICompositeType>(NameSource);
+    NameSource = CT ? CT->getSpecification() : nullptr;
+    if (!NameSource)
+      return;
+  }
+  StringRef Name = NameSource->getName();
   if (Ty->isForwardDecl())
     return;
 
@@ -737,16 +746,19 @@ void DwarfUnit::updateAcceleratorTables(const DIScope *Context,
       Flags = dwarf::DW_FLAG_type_implementation;
   }
 
-  DD->addAccelType(*this, CUNode->getNameTableKind(), Ty->getName(), TyDIE,
-                   Flags);
+  DD->addAccelType(*this, CUNode->getNameTableKind(), Name, TyDIE, Flags);
 
   if (auto *CT = dyn_cast<DICompositeType>(Ty))
-    if (Ty->getName() != CT->getIdentifier() &&
+    if (Name != CT->getIdentifier() &&
         CT->getRuntimeLang() == dwarf::DW_LANG_Swift)
       DD->addAccelType(*this, CUNode->getNameTableKind(), CT->getIdentifier(),
                        TyDIE, Flags);
 
-  addGlobalType(Ty, TyDIE, Context);
+  // The inherited name is deliberately not used for the global type lookup
+  // tables: they are keyed by name and the specification already owns the
+  // entry.
+  if (!Ty->getName().empty())
+    addGlobalType(Ty, TyDIE, Context);
 }
 
 void DwarfUnit::addGlobalType(const DIType *Ty, const DIE &TyDIE,
@@ -1423,13 +1435,6 @@ DIE *DwarfUnit::getOrCreateSubprogramDIE(const DISubprogram *SP,
     if (!Minimal) {
       // Build the decl now to ensure it precedes the definition.
       getOrCreateSubprogramDIE(SPDecl, nullptr);
-      // Check whether the DIE for SP has already been created after the call
-      // above.
-      // FIXME: Should the creation of definition subprogram DIE during
-      // the creation of declaration subprogram DIE be allowed?
-      // See https://github.com/llvm/llvm-project/pull/154636.
-      if (DIE *SPDie = getDIE(SP))
-        return SPDie;
     }
   }
 
@@ -2226,6 +2231,14 @@ void DwarfTypeUnit::addGlobalName(StringRef Name, const DIE &Die,
 void DwarfTypeUnit::addGlobalTypeImpl(const DIType *Ty, const DIE &Die,
                                       const DIScope *Context) {
   getCU().addGlobalTypeUnitType(Ty, Context);
+}
+
+DIE *DwarfTypeUnit::getOrCreateContextDIE(const DIScope *Context) {
+  // Because DwarfTypeUnit does not handle lexical blocks, local types are
+  // emitted as immediate children of subprograms.
+  if (auto *LS = dyn_cast_or_null<DILexicalBlockBase>(Context))
+    Context = LS->getSubprogram();
+  return DwarfUnit::getOrCreateContextDIE(Context);
 }
 
 const MCSymbol *DwarfUnit::getCrossSectionRelativeBaseAddress() const {

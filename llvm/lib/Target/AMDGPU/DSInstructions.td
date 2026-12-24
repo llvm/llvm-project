@@ -55,6 +55,15 @@ class DS_Real <DS_Pseudo ps, string opName = ps.Mnemonic> :
   InstSI <ps.OutOperandList, ps.InOperandList, opName # ps.AsmOperands>,
   Enc64 {
 
+  // The instructions that always access GDS have the gds modifier, which they
+  // require to be set.
+  bit IsGDSOnly = !and(!not(ps.has_gds), ps.gdsValue);
+  let InOperandList =
+    !con(ps.InOperandList, !if(IsGDSOnly, (ins GDS1:$gds), (ins)));
+  let AsmString =
+    opName # !if(IsGDSOnly, !subst(" gds", "$gds", ps.AsmOperands),
+                 ps.AsmOperands);
+
   let isPseudo = 0;
   let isCodeGenOnly = 0;
   let LGKM_CNT = 1;
@@ -80,7 +89,7 @@ class DS_Real <DS_Pseudo ps, string opName = ps.Mnemonic> :
 
   // encoding fields
   bits<10> vdst;
-  bits<1> gds;
+  bits<1> gds = !if(ps.has_gds, ?, ps.gdsValue);
   bits<8> addr;
   bits<10> data0;
   bits<10> data1;
@@ -1318,6 +1327,8 @@ multiclass DSAtomicCmpXChg_mc<DS_Pseudo inst, DS_Pseudo noRetInst, ValueType vt,
 
 // 32-bit atomics.
 defm : DSAtomicRetPat_mc<DS_WRXCHG_RTN_B32, i32, "atomic_swap">;
+foreach vt = atomic_swap_b32_types in
+defm : DSAtomicRetPat_mc<DS_WRXCHG_RTN_B32, vt, "atomic_swap">;
 defm : DSAtomicRetNoRetPat_mc<DS_ADD_RTN_U32, DS_ADD_U32, i32, "atomic_load_add">;
 defm : DSAtomicRetNoRetPat_mc<DS_SUB_RTN_U32, DS_SUB_U32, i32, "atomic_load_sub">;
 defm : DSAtomicRetNoRetPat_mc<DS_INC_RTN_U32, DS_INC_U32, i32, "atomic_load_uinc_wrap">;
@@ -1360,6 +1371,8 @@ defm : DSAtomicRetNoRetPat_mc<DS_ADD_RTN_F32, DS_ADD_F32, f32, "atomic_load_fadd
 
 // 64-bit atomics.
 defm : DSAtomicRetPat_mc<DS_WRXCHG_RTN_B64, i64, "atomic_swap">;
+foreach vt = atomic_swap_b64_types in
+defm : DSAtomicRetPat_mc<DS_WRXCHG_RTN_B64, vt, "atomic_swap">;
 defm : DSAtomicRetNoRetPat_mc<DS_ADD_RTN_U64, DS_ADD_U64, i64, "atomic_load_add">;
 defm : DSAtomicRetNoRetPat_mc<DS_SUB_RTN_U64, DS_SUB_U64, i64, "atomic_load_sub">;
 defm : DSAtomicRetNoRetPat_mc<DS_INC_RTN_U64, DS_INC_U64, i64, "atomic_load_uinc_wrap">;
@@ -1472,7 +1485,7 @@ class Base_DS_Real_gfx6_gfx7_gfx10_gfx11_gfx12_gfx13<bits<8> op, DS_Pseudo ps, i
 
   let Inst{7-0}   = !if(ps.has_offset0, offset0, 0);
   let Inst{15-8}  = !if(ps.has_offset1, offset1, 0);
-  let Inst{17}    = !if(ps.has_gds, gds, ps.gdsValue);
+  let Inst{17}    = gds;
   let Inst{25-18} = op;
   let Inst{31-26} = 0x36;
   let Inst{39-32} = !if(ps.has_addr, addr, !if(ps.has_gws_data0, data0{7-0}, 0));
@@ -1480,7 +1493,7 @@ class Base_DS_Real_gfx6_gfx7_gfx10_gfx11_gfx12_gfx13<bits<8> op, DS_Pseudo ps, i
   let Inst{55-48} = !if(ps.has_data1, data1{7-0}, 0);
   let Inst{63-56} = !if(ps.has_vdst, vdst{7-0}, 0);
 
-  let gds = !if(hasGDS, ?, 0);
+  let gds = !if(!and(hasGDS, ps.has_gds), ?, ps.gdsValue);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1935,15 +1948,11 @@ defm DS_MAX_SRC2_F64        : DS_Real_gfx6_gfx7_gfx10<0x0d3, DS_MAX_SRC2_F64, DS
 //===----------------------------------------------------------------------===//
 
 class DS_Real_Base_vi <bits<8> op, DS_Pseudo ps> :
-  DS_Real <ps>,
-  SIMCInstr <ps.PseudoInstr, SIEncodingFamily.VI> {
-  let AssemblerPredicate = isGFX8GFX9;
-  let DecoderNamespace = "GFX8";
-
+  DS_Real <ps>, Select_vi <ps.PseudoInstr> {
   // encoding
   let Inst{7-0}   = !if(ps.has_offset0, offset0, 0);
   let Inst{15-8}  = !if(ps.has_offset1, offset1, 0);
-  let Inst{16}    = !if(ps.has_gds, gds, ps.gdsValue);
+  let Inst{16}    = gds;
   let Inst{24-17} = op;
   let Inst{25}    = acc;
   let Inst{31-26} = 0x36; // ds prefix

@@ -5,7 +5,7 @@
 ; Check that we recognize this idiom for rotation too:
 ;    a << (b & (OpSize-1)) | a >> ((0 - b) & (OpSize-1))
 
-define i32 @rotate_left_32(i32 %a, i32 %b) {
+define i32 @rotate_left_32(i32 %a, i32 %b) nounwind {
 ; X86-LABEL: rotate_left_32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -29,7 +29,7 @@ define i32 @rotate_left_32(i32 %a, i32 %b) {
   ret i32 %or
 }
 
-define i32 @rotate_right_32(i32 %a, i32 %b) {
+define i32 @rotate_right_32(i32 %a, i32 %b) nounwind {
 ; X86-LABEL: rotate_right_32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -53,18 +53,12 @@ define i32 @rotate_right_32(i32 %a, i32 %b) {
   ret i32 %or
 }
 
-define i64 @rotate_left_64(i64 %a, i64 %b) {
+define i64 @rotate_left_64(i64 %a, i64 %b) nounwind {
 ; X86-LABEL: rotate_left_64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
-; X86-NEXT:    .cfi_offset %esi, -16
-; X86-NEXT:    .cfi_offset %edi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
@@ -91,11 +85,8 @@ define i64 @rotate_left_64(i64 %a, i64 %b) {
 ; X86-NEXT:    orl %ebx, %edx
 ; X86-NEXT:    orl %esi, %eax
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: rotate_left_64:
@@ -114,18 +105,12 @@ define i64 @rotate_left_64(i64 %a, i64 %b) {
   ret i64 %or
 }
 
-define i64 @rotate_right_64(i64 %a, i64 %b) {
+define i64 @rotate_right_64(i64 %a, i64 %b) nounwind {
 ; X86-LABEL: rotate_right_64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
-; X86-NEXT:    .cfi_offset %esi, -16
-; X86-NEXT:    .cfi_offset %edi, -12
-; X86-NEXT:    .cfi_offset %ebx, -8
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
@@ -152,11 +137,8 @@ define i64 @rotate_right_64(i64 %a, i64 %b) {
 ; X86-NEXT:    orl %esi, %edx
 ; X86-NEXT:    orl %ebx, %eax
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: rotate_right_64:
@@ -177,7 +159,7 @@ define i64 @rotate_right_64(i64 %a, i64 %b) {
 
 ; Also check mem operand.
 
-define void @rotate_left_m32(ptr%pa, i32 %b) {
+define void @rotate_left_m32(ptr%pa, i32 %b) nounwind {
 ; X86-LABEL: rotate_left_m32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -202,7 +184,7 @@ define void @rotate_left_m32(ptr%pa, i32 %b) {
   ret void
 }
 
-define void @rotate_right_m32(ptr%pa, i32 %b) {
+define void @rotate_right_m32(ptr%pa, i32 %b) nounwind {
 ; X86-LABEL: rotate_right_m32:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -227,21 +209,13 @@ define void @rotate_right_m32(ptr%pa, i32 %b) {
   ret void
 }
 
-define void @rotate_left_m64(ptr%pa, i64 %b) {
+define void @rotate_left_m64(ptr%pa, i64 %b) nounwind {
 ; X86-LABEL: rotate_left_m64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebp
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 16
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 20
-; X86-NEXT:    .cfi_offset %esi, -20
-; X86-NEXT:    .cfi_offset %edi, -16
-; X86-NEXT:    .cfi_offset %ebx, -12
-; X86-NEXT:    .cfi_offset %ebp, -8
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl (%eax), %esi
@@ -271,13 +245,9 @@ define void @rotate_left_m64(ptr%pa, i64 %b) {
 ; X86-NEXT:    movl %edx, (%eax)
 ; X86-NEXT:    movl %edi, 4(%eax)
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebp
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: rotate_left_m64:
@@ -297,21 +267,13 @@ define void @rotate_left_m64(ptr%pa, i64 %b) {
   ret void
 }
 
-define void @rotate_right_m64(ptr%pa, i64 %b) {
+define void @rotate_right_m64(ptr%pa, i64 %b) nounwind {
 ; X86-LABEL: rotate_right_m64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %ebp
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    pushl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    pushl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 16
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 20
-; X86-NEXT:    .cfi_offset %esi, -20
-; X86-NEXT:    .cfi_offset %edi, -16
-; X86-NEXT:    .cfi_offset %ebx, -12
-; X86-NEXT:    .cfi_offset %ebp, -8
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl (%eax), %ebx
@@ -341,13 +303,9 @@ define void @rotate_right_m64(ptr%pa, i64 %b) {
 ; X86-NEXT:    movl %edi, (%eax)
 ; X86-NEXT:    movl %edx, 4(%eax)
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 16
 ; X86-NEXT:    popl %edi
-; X86-NEXT:    .cfi_def_cfa_offset 12
 ; X86-NEXT:    popl %ebx
-; X86-NEXT:    .cfi_def_cfa_offset 8
 ; X86-NEXT:    popl %ebp
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: rotate_right_m64:
@@ -370,7 +328,7 @@ define void @rotate_right_m64(ptr%pa, i64 %b) {
 ; The next 8 tests include masks of the narrow width shift amounts that should be eliminated.
 ; These patterns are produced by instcombine after r310509.
 
-define i8 @rotate_left_8(i8 %x, i32 %amount) {
+define i8 @rotate_left_8(i8 %x, i32 %amount) nounwind {
 ; X86-LABEL: rotate_left_8:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -396,7 +354,7 @@ define i8 @rotate_left_8(i8 %x, i32 %amount) {
   ret i8 %or
 }
 
-define i8 @rotate_right_8(i8 %x, i32 %amount) {
+define i8 @rotate_right_8(i8 %x, i32 %amount) nounwind {
 ; X86-LABEL: rotate_right_8:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -422,7 +380,7 @@ define i8 @rotate_right_8(i8 %x, i32 %amount) {
   ret i8 %or
 }
 
-define i16 @rotate_left_16(i16 %x, i32 %amount) {
+define i16 @rotate_left_16(i16 %x, i32 %amount) nounwind {
 ; X86-LABEL: rotate_left_16:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -448,7 +406,7 @@ define i16 @rotate_left_16(i16 %x, i32 %amount) {
   ret i16 %or
 }
 
-define i16 @rotate_right_16(i16 %x, i32 %amount) {
+define i16 @rotate_right_16(i16 %x, i32 %amount) nounwind {
 ; X86-LABEL: rotate_right_16:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -474,7 +432,7 @@ define i16 @rotate_right_16(i16 %x, i32 %amount) {
   ret i16 %or
 }
 
-define void @rotate_left_m8(ptr %p, i32 %amount) {
+define void @rotate_left_m8(ptr %p, i32 %amount) nounwind {
 ; X86-LABEL: rotate_left_m8:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -500,7 +458,7 @@ define void @rotate_left_m8(ptr %p, i32 %amount) {
   ret void
 }
 
-define void @rotate_right_m8(ptr %p, i32 %amount) {
+define void @rotate_right_m8(ptr %p, i32 %amount) nounwind {
 ; X86-LABEL: rotate_right_m8:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -526,7 +484,7 @@ define void @rotate_right_m8(ptr %p, i32 %amount) {
   ret void
 }
 
-define void @rotate_left_m16(ptr %p, i32 %amount) {
+define void @rotate_left_m16(ptr %p, i32 %amount) nounwind {
 ; X86-LABEL: rotate_left_m16:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -552,7 +510,7 @@ define void @rotate_left_m16(ptr %p, i32 %amount) {
   ret void
 }
 
-define void @rotate_right_m16(ptr %p, i32 %amount) {
+define void @rotate_right_m16(ptr %p, i32 %amount) nounwind {
 ; X86-LABEL: rotate_right_m16:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
@@ -578,7 +536,7 @@ define void @rotate_right_m16(ptr %p, i32 %amount) {
   ret void
 }
 
-define i32 @rotate_demanded_bits(i32, i32) {
+define i32 @rotate_demanded_bits(i32, i32) nounwind {
 ; X86-LABEL: rotate_demanded_bits:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -604,7 +562,7 @@ define i32 @rotate_demanded_bits(i32, i32) {
   ret i32 %8
 }
 
-define i32 @rotate_demanded_bits_2(i32, i32) {
+define i32 @rotate_demanded_bits_2(i32, i32) nounwind {
 ; X86-LABEL: rotate_demanded_bits_2:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -630,7 +588,7 @@ define i32 @rotate_demanded_bits_2(i32, i32) {
   ret i32 %8
 }
 
-define i32 @rotate_demanded_bits_3(i32, i32) {
+define i32 @rotate_demanded_bits_3(i32, i32) nounwind {
 ; X86-LABEL: rotate_demanded_bits_3:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx

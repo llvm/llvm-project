@@ -30,6 +30,7 @@
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
@@ -50,8 +51,8 @@ static bool isUsedOutsideOfDefiningBlock(const Instruction *I) {
   if (I->use_empty()) return false;
   if (isa<PHINode>(I)) return true;
   const BasicBlock *BB = I->getParent();
-  for (const User *U : I->users())
-    if (cast<Instruction>(U)->getParent() != BB || isa<PHINode>(U))
+  for (const Instruction *U : I->users())
+    if (U->getParent() != BB || isa<PHINode>(U))
       return true;
 
   return false;
@@ -86,9 +87,17 @@ static ISD::NodeType getPreferredExtendForValue(const Instruction *I) {
   return ExtendKind;
 }
 
+void ValueRegisterMap::init(const Function &F) {
+  this->F = &F;
+  NumArgs = F.arg_size();
+  Regs.assign(NumArgs + F.getMaxInstructionNumber(), Absent);
+  Epoch = F.getInstructionNumberEpoch();
+}
+
 void FunctionLoweringInfo::set(const Function &fn, MachineFunction &mf,
                                SelectionDAG *DAG) {
   Fn = &fn;
+  ValueMap.init(fn);
   MF = &mf;
   TLI = MF->getSubtarget().getTargetLowering();
   RegInfo = &MF->getRegInfo();
@@ -133,17 +142,17 @@ void FunctionLoweringInfo::set(const Function &fn, MachineFunction &mf,
   // Initialize the mapping of values to registers.  This is only set up for
   // instruction values that are used outside of the block that defines
   // them.
-  const Align StackAlign = TFI->getStackAlign();
+  const Align StackAlign = MF->getFrameInfo().getStackAlign();
   for (const BasicBlock &BB : *Fn) {
     for (const Instruction &I : BB) {
       if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
         Align Alignment = AI->getAlign();
 
         // Static allocas can be folded into the initial stack frame
-        // adjustment. For targets that don't realign the stack, don't
+        // adjustment. If this function can't realign the stack, don't
         // do this if there is an extra alignment requirement.
-        if (AI->isStaticAlloca() &&
-            (TFI->isStackRealignable() || (Alignment <= StackAlign))) {
+        if (AI->isStaticAlloca() && (MF->getFrameInfo().isStackRealignable() ||
+                                     Alignment <= StackAlign)) {
           TypeSize AllocaSize = AI->getAllocationSize(MF->getDataLayout())
                                     .value_or(TypeSize::getZero());
           uint64_t TySize = AllocaSize.getKnownMinValue();
@@ -446,11 +455,11 @@ void FunctionLoweringInfo::ComputePHILiveOutRegInfo(const PHINode *PN) {
   IntVT = TLI->getRegisterType(PN->getContext(), IntVT);
   unsigned BitWidth = IntVT.getSizeInBits();
 
-  auto It = ValueMap.find(PN);
-  if (It == ValueMap.end())
+  const Register *It = ValueMap.find(PN);
+  if (!It)
     return;
 
-  Register BaseReg = It->second;
+  Register BaseReg = *It;
   if (!BaseReg)
     return;
   assert(BaseReg.isVirtual() && "Expected a virtual reg");
@@ -576,17 +585,23 @@ const Value *
 FunctionLoweringInfo::getValueFromVirtualReg(Register Vreg) {
   if (VirtReg2Value.empty()) {
     SmallVector<EVT, 4> ValueVTs;
-    for (auto &P : ValueMap) {
+    auto Add = [&](const Value &V) {
+      const Register *R = ValueMap.find(&V);
+      if (!R)
+        return;
       ValueVTs.clear();
-      ComputeValueVTs(*TLI, Fn->getDataLayout(),
-                      P.first->getType(), ValueVTs);
-      Register Reg = P.second;
+      ComputeValueVTs(*TLI, Fn->getDataLayout(), V.getType(), ValueVTs);
+      Register Reg = *R;
       for (EVT VT : ValueVTs) {
         unsigned NumRegisters = TLI->getNumRegisters(Fn->getContext(), VT);
         for (unsigned i = 0, e = NumRegisters; i != e; ++i)
-          VirtReg2Value[Reg++] = P.first;
+          VirtReg2Value[Reg++] = &V;
       }
-    }
+    };
+    for (const Argument &A : Fn->args())
+      Add(A);
+    for (const Instruction &I : instructions(*Fn))
+      Add(I);
   }
   return VirtReg2Value.lookup(Vreg);
 }

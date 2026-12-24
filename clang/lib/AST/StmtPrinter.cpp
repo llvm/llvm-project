@@ -46,6 +46,7 @@
 #include "clang/Lex/Lexer.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Compiler.h"
@@ -122,7 +123,7 @@ namespace {
     void PrintRawDeclStmt(const DeclStmt *S);
     void PrintRawIfStmt(IfStmt *If);
     void PrintRawCXXCatchStmt(CXXCatchStmt *Catch);
-    void PrintCallArgs(CallExpr *E);
+    void PrintCallArgs(CallExpr *E, unsigned FirstArg = 0);
     void PrintRawSEHExceptHandler(SEHExceptStmt *S);
     void PrintRawSEHFinallyStmt(SEHFinallyStmt *S);
     void PrintOMPExecutableDirective(OMPExecutableDirective *S,
@@ -796,7 +797,60 @@ void StmtPrinter::PrintOMPExecutableDirective(OMPExecutableDirective *S,
 
 void StmtPrinter::VisitOMPMetaDirective(OMPMetaDirective *Node) {
   Indent() << "#pragma omp metadirective";
-  PrintOMPExecutableDirective(Node);
+  llvm::omp::Version OpenMPVersion =
+      Context ? Context->getLangOpts().getOpenMPVersion()
+              : llvm::omp::FallbackVersion;
+  OMPClausePrinter Printer(OS, Policy, OpenMPVersion);
+  ArrayRef<Stmt *> Variants = Node->variants();
+  ArrayRef<OMPTraitInfo *> TraitInfos = Node->traitInfos();
+  unsigned NumClauses =
+      Node->getNumVariants() - (Node->hasImplicitOtherwise() ? 1 : 0);
+  for (unsigned I : llvm::seq<unsigned>(NumClauses)) {
+    if (TraitInfos[I]->Sets.empty()) {
+      OS << (OpenMPVersion < 52 ? " default(" : " otherwise(");
+    } else {
+      OS << " when(";
+      TraitInfos[I]->print(OS, Policy);
+      OS << ": ";
+    }
+    if (auto *D = dyn_cast<OMPExecutableDirective>(Variants[I])) {
+      OS << getOpenMPDirectiveName(D->getDirectiveKind(), OpenMPVersion);
+      if (auto *C = dyn_cast<OMPCancelDirective>(D)) {
+        OS << ' '
+           << getOpenMPDirectiveName(C->getCancelRegion(), OpenMPVersion);
+      } else if (auto *C = dyn_cast<OMPCancellationPointDirective>(D)) {
+        OS << ' '
+           << getOpenMPDirectiveName(C->getCancelRegion(), OpenMPVersion);
+      } else if (auto *C = dyn_cast<OMPCriticalDirective>(D)) {
+        if (C->getDirectiveName().getName()) {
+          OS << " (";
+          C->getDirectiveName().printName(OS, Policy);
+          OS << ')';
+        }
+      }
+      for (OMPClause *C : D->clauses()) {
+        if (C && !C->isImplicit()) {
+          OS << ' ';
+          Printer.Visit(C);
+        }
+      }
+    }
+    OS << ')';
+  }
+  OS << NL;
+  // Print the statement once. If neither a variant nor the metadirective
+  // holds it, it follows the metadirective.
+  if (Stmt *Shared = Node->getSharedStmt()) {
+    PrintStmt(Shared);
+    return;
+  }
+  for (OMPExecutableDirective *D :
+       llvm::make_isa_range<OMPExecutableDirective>(Variants)) {
+    if (D->isStandaloneDirective())
+      continue;
+    PrintStmt(D->getRawStmt());
+    break;
+  }
 }
 
 void StmtPrinter::VisitOMPParallelDirective(OMPParallelDirective *Node) {
@@ -945,6 +999,11 @@ void StmtPrinter::VisitOMPTaskwaitDirective(OMPTaskwaitDirective *Node) {
 
 void StmtPrinter::VisitOMPAssumeDirective(OMPAssumeDirective *Node) {
   Indent() << "#pragma omp assume";
+  PrintOMPExecutableDirective(Node);
+}
+
+void StmtPrinter::VisitOMPTaskgraphDirective(OMPTaskgraphDirective *Node) {
+  Indent() << "#pragma omp taskgraph";
   PrintOMPExecutableDirective(Node);
 }
 
@@ -1241,6 +1300,12 @@ void StmtPrinter::VisitOMPParallelGenericLoopDirective(
 void StmtPrinter::VisitOMPTargetParallelGenericLoopDirective(
     OMPTargetParallelGenericLoopDirective *Node) {
   Indent() << "#pragma omp target parallel loop";
+  PrintOMPExecutableDirective(Node);
+}
+
+void StmtPrinter::VisitOMPTargetGenericLoopDirective(
+    OMPTargetGenericLoopDirective *Node) {
+  Indent() << "#pragma omp target loop";
   PrintOMPExecutableDirective(Node);
 }
 
@@ -1603,7 +1668,7 @@ void StmtPrinter::VisitFixedPointLiteral(FixedPointLiteral *Node) {
 static void PrintFloatingLiteral(raw_ostream &OS, FloatingLiteral *Node,
                                  bool PrintSuffix) {
   SmallString<16> Str;
-  Node->getValue().toString(Str);
+  Node->getValue().toStringShortest(Str);
   OS << Str;
   if (Str.find_first_not_of("-0123456789") == StringRef::npos)
     OS << '.'; // Trailing dot in order to separate from ints.
@@ -1823,14 +1888,15 @@ void StmtPrinter::VisitOMPIteratorExpr(OMPIteratorExpr *Node) {
   OS << ")";
 }
 
-void StmtPrinter::PrintCallArgs(CallExpr *Call) {
-  for (unsigned i = 0, e = Call->getNumArgs(); i != e; ++i) {
+void StmtPrinter::PrintCallArgs(CallExpr *Call, unsigned FirstArg) {
+  llvm::ListSeparator Sep;
+  for (unsigned i = FirstArg, e = Call->getNumArgs(); i != e; ++i) {
     if (isa<CXXDefaultArgExpr>(Call->getArg(i))) {
       // Don't print any defaulted arguments
       break;
     }
 
-    if (i) OS << ", ";
+    OS << Sep;
     PrintExpr(Call->getArg(i));
   }
 }
@@ -2180,12 +2246,7 @@ void StmtPrinter::VisitCXXOperatorCallExpr(CXXOperatorCallExpr *Node) {
   } else if (Kind == OO_Call || Kind == OO_Subscript) {
     PrintExpr(Node->getArg(0));
     OS << (Kind == OO_Call ? '(' : '[');
-    for (unsigned ArgIdx = 1; ArgIdx < Node->getNumArgs(); ++ArgIdx) {
-      if (ArgIdx > 1)
-        OS << ", ";
-      if (!isa<CXXDefaultArgExpr>(Node->getArg(ArgIdx)))
-        PrintExpr(Node->getArg(ArgIdx));
-    }
+    PrintCallArgs(Node, /*FirstArg=*/1);
     OS << (Kind == OO_Call ? ')' : ']');
   } else if (Node->getNumArgs() == 1) {
     OS << getOperatorSpelling(Kind) << ' ';
@@ -2773,6 +2834,14 @@ void StmtPrinter::VisitSubstNonTypeTemplateParmPackExpr(
 
 void StmtPrinter::VisitSubstNonTypeTemplateParmExpr(
                                        SubstNonTypeTemplateParmExpr *Node) {
+  // A template argument value with no source spelling is printed as a
+  // template argument value
+  if (auto *CE = dyn_cast<ConstantExpr>(Node->getReplacement());
+      CE && isa<OpaqueValueExpr>(CE->getSubExpr()) && CE->hasAPValueResult()) {
+    CE->getAPValueResult().printPretty(OS, Policy, Node->getParameterType(),
+                                       Context);
+    return;
+  }
   Visit(Node->getReplacement());
 }
 

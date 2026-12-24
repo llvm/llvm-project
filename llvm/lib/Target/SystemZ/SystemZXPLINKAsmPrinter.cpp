@@ -19,11 +19,13 @@
 #include "SystemZMachineFunctionInfo.h"
 #include "SystemZSubtarget.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalAlias.h"
 #include "llvm/IR/GlobalObject.h"
+#include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInstBuilder.h"
@@ -157,6 +159,20 @@ void SystemZXPLINKAsmPrinter::emitInstruction(const MachineInstr *MI) {
                     .addReg(0);
     break;
 
+  case SystemZ::XPLINK_STACKRESTORE: {
+    if (!StackRestoreStub)
+      StackRestoreStub = OutContext.createTempSymbol("stackrestore");
+    EmitToStreamer(*OutStreamer, MCInstBuilder(SystemZ::LARL)
+                                     .addReg(SystemZ::R3D)
+                                     .addExpr(MCSymbolRefExpr::create(
+                                         StackRestoreStub, OutContext)));
+    EmitToStreamer(
+        *OutStreamer,
+        MCInstBuilder(SystemZ::BASR).addReg(SystemZ::R3D).addReg(SystemZ::R3D));
+    emitCallInformation(CallType::BASR33);
+    return;
+  }
+
   case SystemZ::CallBASR_STACKEXT:
     EmitToStreamer(*OutStreamer, MCInstBuilder(SystemZ::BASR)
                                      .addReg(SystemZ::R3D)
@@ -269,6 +285,15 @@ void SystemZXPLINKAsmPrinter::emitXXStructorList(const DataLayout &DL,
   }
 }
 
+bool SystemZXPLINKAsmPrinter::doFinalization(Module &M) {
+  // The stack restore stub follows the last function. It must be emitted
+  // before the debug information is finalized, which may end the code section
+  // (emitEndOfAsmFile is too late).
+  if (StackRestoreStub)
+    emitStackRestoreStub();
+  return SystemZAsmPrinter::doFinalization(M);
+}
+
 void SystemZXPLINKAsmPrinter::emitEndOfAsmFile(Module &M) {
   auto *ZOS = getTargetStreamer();
   emitADASection();
@@ -300,14 +325,15 @@ void SystemZXPLINKAsmPrinter::emitEndOfAsmFile(Module &M) {
 // a weak reference to CELQBST, so without it autocall would not include it.
 void SystemZXPLINKAsmPrinter::emitCELQMAIN(const Function &MainFn) {
   MCSymbol *MainSym = getSymbol(&MainFn);
-  auto ExternalOSSymbol = [&](StringRef Name) {
+  auto ExternalOSSymbol = [&](StringRef Name, bool IsRenameable) {
     MCSymbol *Sym = OutContext.getOrCreateSymbol(Name);
     OutStreamer->emitSymbolAttribute(Sym, MCSA_OSLinkage);
     OutStreamer->emitSymbolAttribute(Sym, MCSA_Global);
+    getTargetStreamer()->emitRenameable(Sym, IsRenameable);
     return Sym;
   };
-  MCSymbol *CELQINPL = ExternalOSSymbol("CELQINPL");
-  MCSymbol *CELQBST = ExternalOSSymbol("CELQBST");
+  MCSymbol *CELQINPL = ExternalOSSymbol("CELQINPL", /*IsRenameable=*/false);
+  MCSymbol *CELQBST = ExternalOSSymbol("CELQBST", /*IsRenameable=*/true);
 
   OutStreamer->pushSection();
   OutStreamer->switchSection(getObjFileLowering().getTextSection());
@@ -475,6 +501,10 @@ void SystemZXPLINKAsmPrinter::emitIDRLSection(Module &M) {
 }
 
 void SystemZXPLINKAsmPrinter::emitFunctionBodyEnd() {
+  // A stub (naked function) has no PPA1 and thus no end of function symbol.
+  if (MF->getFunction().hasFnAttribute(Attribute::Naked))
+    return;
+
   // Emit symbol for the end of function if the z/OS target streamer
   // is used. This is needed to calculate the size of the function.
   auto *ZOS = getTargetStreamer();
@@ -691,6 +721,51 @@ void SystemZXPLINKAsmPrinter::emitStartOfAsmFile(Module &M) {
   AsmPrinter::emitStartOfAsmFile(M);
 }
 
+// Emit the stack restore stub. A stack restore must copy the frame header
+// (which @@ALCAXP moved down with the stack pointer) to the restored stack
+// pointer, and no signal may be delivered while the stack pointer is changed
+// and the header is copied. Language Environment delays signals while a stub
+// runs, so this is done in a stub routine: it has a stub entry marker
+// (preceded by 8 bytes of padding, so that the entry is 16 bytes after the
+// start, like for a normal routine), no PPA1 and no save area. Like the stack
+// extension routine, it is called with BASR 3,3 and returns with B 2(3). It
+// gets the new stack pointer in R1. The new stack pointer is never below the
+// current one, and both are multiples of 32 apart (0 if no storage was
+// allocated), so copying the header in blocks of 32 bytes from the highest
+// block down never overwrites a block that is still to be copied.
+void SystemZXPLINKAsmPrinter::emitStackRestoreStub() {
+  const MCSubtargetInfo &STI = TM.getMCSubtargetInfo();
+  auto Emit = [&](const MCInst &Inst) {
+    OutStreamer->emitInstruction(Inst, STI);
+  };
+
+  OutStreamer->pushSection();
+  OutStreamer->switchSection(getObjFileLowering().getTextSection());
+  OutStreamer->emitValueToAlignment(Align(8));
+  OutStreamer->AddComment("XPLINK Stub Entry Padding");
+  OutStreamer->emitIntValue(0, 8);
+  OutStreamer->AddComment("XPLINK Stub Entry Marker");
+  OutStreamer->AddComment("Eyecatcher 0x00C300C500C500");
+  OutStreamer->emitIntValueInHex(0x00C300C500C500, 7);
+  OutStreamer->AddComment("Mark Type C'4'");
+  OutStreamer->emitInt8(0xF4);
+  OutStreamer->emitLabel(StackRestoreStub);
+
+  SystemZXPLINK64Registers Regs;
+  const int Bias = Regs.getStackPointerBias();
+  const int Block = 32;
+  for (int Off = Regs.getCallFrameSize() - Block; Off >= 0; Off -= Block)
+    Emit(MCInstBuilder(SystemZ::MVC)
+             .addReg(SystemZ::R1D)
+             .addImm(Bias + Off)
+             .addImm(Block)
+             .addReg(SystemZ::R4D)
+             .addImm(Bias + Off));
+  Emit(MCInstBuilder(SystemZ::LGR).addReg(SystemZ::R4D).addReg(SystemZ::R1D));
+  Emit(MCInstBuilder(SystemZ::B).addReg(SystemZ::R3D).addImm(2).addReg(0));
+  OutStreamer->popSection();
+}
+
 void SystemZXPLINKAsmPrinter::emitPPA2(Module &M) {
   auto *ZOS = getTargetStreamer();
   OutStreamer->pushSection();
@@ -701,6 +776,7 @@ void SystemZXPLINKAsmPrinter::emitPPA2(Module &M) {
   MCSymbol *CELQSTRT = OutContext.getOrCreateSymbol(StartSymbolName);
   OutStreamer->emitSymbolAttribute(CELQSTRT, MCSA_OSLinkage);
   OutStreamer->emitSymbolAttribute(CELQSTRT, MCSA_Global);
+  ZOS->emitRenameable(CELQSTRT, /*IsRenamable=*/false);
 
   // Create symbol and assign to streamer field for use in PPA1.
   ZOS->PPA2Sym = OutContext.createTempSymbol("PPA2", false);
@@ -813,25 +889,84 @@ void SystemZXPLINKAsmPrinter::emitGlobalAlias(const Module &M,
   // Aliased function labels have already been emitted for z/OS
 }
 
+void SystemZXPLINKAsmPrinter::emitGlobalVariable(const GlobalVariable *GV) {
+  // Non-TLS variables use the default path.
+  if (!GV->isThreadLocal()) {
+    AsmPrinter::emitGlobalVariable(GV);
+    return;
+  }
+
+  if (GV->isDeclaration())
+    return;
+
+  auto *ZOS = getTargetStreamer();
+  const unsigned PointerSize = getDataLayout().getPointerSize();
+  const DataLayout &DL = GV->getParent()->getDataLayout();
+
+  // Sort keys that order the TLS parts in the binder:
+  //  @@TLS@BEGIN < the TLS storage of each variable < @@TLS@END.
+  constexpr uint32_t TLSBeginSortKey = 101;
+  constexpr uint32_t TLSStorageSortKey = 150;
+
+  // TLS storage <name>@tls@.
+  MCSymbol *TLSSym =
+      OutContext.getOrCreateSymbol(Twine(GV->getName()) + "@tls@");
+  MCSection *TLSSection = getObjFileLowering().SectionForGlobal(
+      GV, SectionKind::getThreadData(), TM);
+  ZOS->emitSortKey(TLSSection, TLSStorageSortKey);
+  OutStreamer->switchSection(TLSSection);
+  OutStreamer->emitLabel(TLSSym);
+  emitGlobalConstant(DL, GV->getInitializer()); // Emit bytes of TLS data.
+
+  // TLS Descriptor <name>.
+  MCSymbol *DescSym = getSymbol(GV);
+  MCSection *DescSection =
+      getObjFileLowering().SectionForGlobal(GV, SectionKind::getData(), TM);
+  OutStreamer->switchSection(DescSection);
+  OutStreamer->emitLabel(DescSym);
+
+  // Word 0: A(@@TLS@MOD@ID).
+  MCSymbol *TlsModuleId = OutContext.getOrCreateSymbol("@@TLS@MOD@ID");
+  ZOS->emitADA(TlsModuleId, getObjFileLowering().getADASection());
+  OutStreamer->emitSymbolAttribute(TlsModuleId, MCSA_ELF_TypeObject);
+  OutStreamer->emitValue(
+      MCSymbolRefExpr::create(TlsModuleId, SystemZ::S_None, OutContext),
+      PointerSize);
+
+  // Word 1: A(<name>@tls@ - @@TLS@BEGIN) — offset of storage from TLS base.
+  MCSymbol *TlsBegin = OutContext.getOrCreateSymbol("@@TLS@BEGIN");
+  ZOS->emitADA(TlsBegin, getObjFileLowering().getADASection());
+  ZOS->emitSortKey(TlsBegin, TLSBeginSortKey);
+  OutStreamer->emitSymbolAttribute(TlsBegin, MCSA_ELF_TypeObject);
+  OutStreamer->emitValue(
+      MCSpecifierExpr::create(
+          MCBinaryExpr::createSub(
+              MCSymbolRefExpr::create(TLSSym, SystemZ::S_None, OutContext),
+              MCSymbolRefExpr::create(TlsBegin, SystemZ::S_None, OutContext),
+              OutContext),
+          SystemZ::S_None, OutContext),
+      PointerSize);
+}
+
 const MCExpr *SystemZXPLINKAsmPrinter::lowerConstant(const Constant *CV,
                                                      const Constant *BaseCV,
                                                      uint64_t Offset) {
   const GlobalAlias *GA = dyn_cast<GlobalAlias>(CV);
   const GlobalVariable *GV = dyn_cast<GlobalVariable>(CV);
   const Function *FV = dyn_cast<Function>(CV);
-  bool IsFunc = !GV && (FV || (GA && isa<Function>(GA->getAliaseeObject())));
 
-  MCSymbol *Sym = NULL;
-
+  MCSymbol *Sym = nullptr;
   if (GA)
     Sym = getSymbol(GA);
-  else if (IsFunc)
+  else if (FV)
     Sym = getSymbol(FV);
   else if (GV)
     Sym = getSymbol(GV);
+  else
+    return AsmPrinter::lowerConstant(CV);
 
-  if (IsFunc) {
-    OutStreamer->emitSymbolAttribute(Sym, MCSA_ELF_TypeFunction);
+  // Functions and function aliases need special handling.
+  if (FV || (GA && isa<Function>(GA->getAliaseeObject()))) {
     // A function pointer must point to a function descriptor (a V-con would
     // yield the entry point instead), and it must compare equal to the address
     // of the same function taken in code. For a function that is not internal,
@@ -858,57 +993,71 @@ const MCExpr *SystemZXPLINKAsmPrinter::lowerConstant(const Constant *CV,
             SystemZ::S_None, OutContext),
         MCConstantExpr::create(Disp, OutContext), OutContext);
   }
-  if (Sym) {
-    OutStreamer->emitSymbolAttribute(Sym, MCSA_ELF_TypeObject);
-    return MCSymbolRefExpr::create(Sym, OutContext);
-  }
-  return AsmPrinter::lowerConstant(CV);
+  auto *ZOS = getTargetStreamer();
+  ZOS->emitADA(Sym, OutContext.getObjectFileInfo()->getADASection());
+  OutStreamer->emitSymbolAttribute(Sym, MCSA_ELF_TypeObject);
+  return MCSymbolRefExpr::create(Sym, OutContext);
 }
 
 void SystemZXPLINKAsmPrinter::emitFunctionEntryLabel() {
   auto *ZOS = getTargetStreamer();
-  calculatePPA1();
 
-  // EntryPoint Marker
-  const MachineFrameInfo &MFFrame = MF->getFrameInfo();
-  bool IsUsingAlloca = MFFrame.hasVarSizedObjects();
-  uint32_t DSASize = MFFrame.getStackSize();
-  bool IsLeaf = DSASize == 0 && MFFrame.getCalleeSavedInfo().empty();
+  // A naked function is an XPLINK stub: it has a stub entry marker and no PPA1.
+  if (MF->getFunction().hasFnAttribute(Attribute::Naked)) {
+    // The entry marker of a normal function is 16 bytes. Pad the 8 byte stub
+    // marker, so that the entry point is at the same offset from the start of
+    // the function.
+    OutStreamer->AddComment("XPLINK Stub Entry Padding");
+    OutStreamer->emitZeros(8);
+    OutStreamer->AddComment("XPLINK Stub Entry Marker");
+    OutStreamer->AddComment("Eyecatcher 0x00C300C500C500");
+    OutStreamer->emitIntValueInHex(0x00C300C500C500, 7); // Eyecatcher.
+    OutStreamer->AddComment("Mark Type C'4'");
+    OutStreamer->emitInt8(0xF4); // Mark Type.
+  } else {
+    calculatePPA1();
 
-  // Set Flags.
-  uint8_t Flags = 0;
-  if (IsLeaf)
-    Flags |= 0x08;
-  if (IsUsingAlloca)
-    Flags |= 0x04;
+    // EntryPoint Marker
+    const MachineFrameInfo &MFFrame = MF->getFrameInfo();
+    bool IsUsingAlloca = MFFrame.hasVarSizedObjects();
+    uint32_t DSASize = MFFrame.getStackSize();
+    bool IsLeaf = DSASize == 0 && MFFrame.getCalleeSavedInfo().empty();
 
-  // Combine into top 27 bits of DSASize and bottom 5 bits of Flags.
-  uint32_t DSAAndFlags = DSASize & 0xFFFFFFE0; // (x/32) << 5
-  DSAAndFlags |= Flags;
+    // Set Flags.
+    uint8_t Flags = 0;
+    if (IsLeaf)
+      Flags |= 0x08;
+    if (IsUsingAlloca)
+      Flags |= 0x04;
 
-  // Emit entry point marker section.
-  OutStreamer->AddComment("XPLINK Routine Layout Entry");
-  OutStreamer->emitLabel(ZOS->DeferredPPA1.back().EPMarker);
-  OutStreamer->AddComment("Eyecatcher 0x00C300C500C500");
-  OutStreamer->emitIntValueInHex(0x00C300C500C500, 7); // Eyecatcher.
-  OutStreamer->AddComment("Mark Type C'1'");
-  OutStreamer->emitInt8(0xF1); // Mark Type.
-  OutStreamer->AddComment("Offset to PPA1");
-  OutStreamer->emitAbsoluteSymbolDiff(ZOS->DeferredPPA1.back().PPA1,
-                                      ZOS->DeferredPPA1.back().EPMarker, 4);
-  if (OutStreamer->isVerboseAsm()) {
-    OutStreamer->AddComment("DSA Size 0x" + Twine::utohexstr(DSASize));
-    OutStreamer->AddComment("Entry Flags");
-    if (Flags & 0x08)
-      OutStreamer->AddComment("  Bit 1: 1 = Leaf function");
-    else
-      OutStreamer->AddComment("  Bit 1: 0 = Non-leaf function");
-    if (Flags & 0x04)
-      OutStreamer->AddComment("  Bit 2: 1 = Uses alloca");
-    else
-      OutStreamer->AddComment("  Bit 2: 0 = Does not use alloca");
+    // Combine into top 27 bits of DSASize and bottom 5 bits of Flags.
+    uint32_t DSAAndFlags = DSASize & 0xFFFFFFE0; // (x/32) << 5
+    DSAAndFlags |= Flags;
+
+    // Emit entry point marker section.
+    OutStreamer->AddComment("XPLINK Routine Layout Entry");
+    OutStreamer->emitLabel(ZOS->DeferredPPA1.back().EPMarker);
+    OutStreamer->AddComment("Eyecatcher 0x00C300C500C500");
+    OutStreamer->emitIntValueInHex(0x00C300C500C500, 7); // Eyecatcher.
+    OutStreamer->AddComment("Mark Type C'1'");
+    OutStreamer->emitInt8(0xF1); // Mark Type.
+    OutStreamer->AddComment("Offset to PPA1");
+    OutStreamer->emitAbsoluteSymbolDiff(ZOS->DeferredPPA1.back().PPA1,
+                                        ZOS->DeferredPPA1.back().EPMarker, 4);
+    if (OutStreamer->isVerboseAsm()) {
+      OutStreamer->AddComment("DSA Size 0x" + Twine::utohexstr(DSASize));
+      OutStreamer->AddComment("Entry Flags");
+      if (Flags & 0x08)
+        OutStreamer->AddComment("  Bit 1: 1 = Leaf function");
+      else
+        OutStreamer->AddComment("  Bit 1: 0 = Non-leaf function");
+      if (Flags & 0x04)
+        OutStreamer->AddComment("  Bit 2: 1 = Uses alloca");
+      else
+        OutStreamer->AddComment("  Bit 2: 0 = Does not use alloca");
+    }
+    OutStreamer->emitInt32(DSAAndFlags);
   }
-  OutStreamer->emitInt32(DSAAndFlags);
 
   ZOS->emitADA(CurrentFnSym, getObjFileLowering().getADASection());
 
@@ -918,6 +1067,7 @@ void SystemZXPLINKAsmPrinter::emitFunctionEntryLabel() {
   // Emit aliasing label for function entry point label.
   for (const GlobalAlias *Alias : GOAliasMap[F]) {
     MCSymbol *Sym = getSymbol(Alias);
+    ZOS->emitADA(Sym, getObjFileLowering().getADASection());
     OutStreamer->emitSymbolAttribute(Sym, MCSA_ELF_TypeFunction);
     emitVisibility(Sym, Alias->getVisibility());
     emitLinkage(Alias, Sym);

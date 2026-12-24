@@ -23,7 +23,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VirtualFileSystem.h"
-#include "llvm/TargetParser/TargetParser.h"
+#include "llvm/Support/xxhash.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib> // ::getenv
 
@@ -67,7 +67,6 @@ llvm::Triple::ArchType darwin::getArchTypeForMachOArchName(StringRef Str) {
       .Cases({"arm64", "arm64e"}, llvm::Triple::aarch64)
       .Case("arm64_32", llvm::Triple::aarch64_32)
       .Cases({"amdgpu", "amdgcn"}, llvm::Triple::amdgpu)
-      .Case("r600", llvm::Triple::r600)
       .Case("nvptx", llvm::Triple::nvptx)
       .Case("nvptx64", llvm::Triple::nvptx64)
       .Case("amdil", llvm::Triple::amdil)
@@ -213,7 +212,8 @@ static void AddMachOSysLibRoot(Compilation &C, const ArgList &Args,
   // --isysroot as the syslibroot.
   // We check `OPT__sysroot_EQ` directly instead of `getSysRoot` to make sure we
   // prioritise command line arguments over configuration of `DEFAULT_SYSROOT`.
-  if (const Arg *A = Args.getLastArg(options::OPT__sysroot_EQ)) {
+  if (const Arg *A = Args.getLastArg(options::OPT__sysroot_EQ);
+      A && !StringRef(A->getValue()).empty()) {
     CmdArgs.push_back("-syslibroot");
     CmdArgs.push_back(A->getValue());
   } else if (const Arg *A = Args.getLastArg(options::OPT_isysroot)) {
@@ -455,6 +455,12 @@ void darwin::Linker::AddLinkArgs(Compilation &C, const ArgList &Args,
     CmdArgs.push_back("-disable-atexit-based-global-dtor-lowering");
   }
 
+  if (useMachORelocatableDwarf(getToolChain().getTriple(),
+                               getDwarfVersion(getToolChain(), Args))) {
+    CmdArgs.push_back("-mllvm");
+    CmdArgs.push_back("-macho-relocatable-dwarf");
+  }
+
   Args.AddLastArg(CmdArgs, options::OPT_prebind);
   Args.AddLastArg(CmdArgs, options::OPT_noprebind);
   Args.AddLastArg(CmdArgs, options::OPT_nofixprebinding);
@@ -495,6 +501,9 @@ void darwin::Linker::AddLinkArgs(Compilation &C, const ArgList &Args,
   Args.AddAllArgs(CmdArgs, options::OPT_dylinker__install__name);
   Args.AddLastArg(CmdArgs, options::OPT_dylinker);
   Args.AddLastArg(CmdArgs, options::OPT_Mach);
+
+  if (Version >= VersionTuple(900))
+    Args.AddLastArg(CmdArgs, options::OPT_O_Group);
 
   if (LinkerIsLLD) {
     if (auto *CSPGOGenerateArg = getLastCSProfileGenerateArg(Args)) {
@@ -818,7 +827,8 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
     // If we have both -nostdlib/nodefaultlibs and -fapple-link-rtlib then
     // we just want to link the builtins, not the other libs like libSystem.
-    if (NoStdOrDefaultLibs && ForceLinkBuiltins) {
+    if (NoStdOrDefaultLibs && ForceLinkBuiltins &&
+        getToolChain().GetRuntimeLibType(Args) != ToolChain::RLT_None) {
       getMachOToolChain().AddLinkRuntimeLib(Args, CmdArgs, "builtins");
     } else {
       // Let the tool chain choose which runtime library to link.
@@ -1129,6 +1139,11 @@ void AppleMachO::AddCudaIncludeArgs(const ArgList &DriverArgs,
 void AppleMachO::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                    ArgStringList &CC1Args) const {
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void AppleMachO::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                       ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
 }
 
 void AppleMachO::addSYCLIncludeArgs(const ArgList &DriverArgs,
@@ -1749,7 +1764,7 @@ ToolChain::RuntimeLibType DarwinClang::GetRuntimeLibType(
     const ArgList &Args) const {
   if (Arg* A = Args.getLastArg(options::OPT_rtlib_EQ)) {
     StringRef Value = A->getValue();
-    if (Value != "compiler-rt" && Value != "platform")
+    if (Value != "compiler-rt" && Value != "platform" && Value != "none")
       getDriver().Diag(clang::diag::err_drv_unsupported_rtlib_for_platform)
           << Value << "darwin";
   }
@@ -1765,14 +1780,14 @@ void DarwinClang::AddLinkRuntimeLibArgs(const ArgList &Args,
     return MachO::AddLinkRuntimeLibArgs(Args, CmdArgs, ForceLinkBuiltinRT);
 
   // Call once to ensure diagnostic is printed if wrong value was specified
-  GetRuntimeLibType(Args);
+  RuntimeLibType RLT = GetRuntimeLibType(Args);
 
   // Darwin doesn't support real static executables, don't link any runtime
   // libraries with -static.
   if (Args.hasArg(options::OPT_static) ||
       Args.hasArg(options::OPT_fapple_kext) ||
       Args.hasArg(options::OPT_mkernel)) {
-    if (ForceLinkBuiltinRT)
+    if (ForceLinkBuiltinRT && RLT != ToolChain::RLT_None)
       AddLinkRuntimeLib(Args, CmdArgs, "builtins");
     return;
   }
@@ -1887,7 +1902,9 @@ void DarwinClang::AddLinkRuntimeLibArgs(const ArgList &Args,
         !isTargetIOSSimulator()) ||
        (isTargetMacOSBased() && isMacosxVersionLT(10, 6))))
     CmdArgs.push_back("-lgcc_s.1");
-  AddLinkRuntimeLib(Args, CmdArgs, "builtins");
+
+  if (RLT != ToolChain::RLT_None)
+    AddLinkRuntimeLib(Args, CmdArgs, "builtins");
 }
 
 /// Returns the most appropriate macOS target version for the current process.
@@ -3693,6 +3710,27 @@ void Darwin::addClangCC1ASTargetOptions(
       }
     }
   }
+}
+
+void Darwin::addImplicitModulesValidationKeys(const ArgList &DriverArgs,
+                                              ArgStringList &CC1Args) const {
+  // Rebuild implicitly built modules when the SDK is updated in place. Its
+  // SystemVersion.plist changes with every build of the SDK, so hash it instead
+  // of parsing it, as Clang doesn't have an XML parser.
+  StringRef SDKRoot =
+      DriverArgs.getLastArgValue(options::OPT_isysroot, getDriver().SysRoot);
+  if (SDKRoot.empty())
+    return;
+  SmallString<256> Path(SDKRoot);
+  llvm::sys::path::append(Path, "System", "Library", "CoreServices",
+                          "SystemVersion.plist");
+  auto Buffer = getVFS().getBufferForFile(Path);
+  if (!Buffer)
+    return;
+  uint64_t Hash = llvm::xxh3_64bits((*Buffer)->getBuffer());
+  CC1Args.push_back(DriverArgs.MakeArgString(
+      "-fimplicit-modules-validation-key=darwin-sdk-system-version:" +
+      llvm::utohexstr(Hash, /*LowerCase=*/true)));
 }
 
 DerivedArgList *

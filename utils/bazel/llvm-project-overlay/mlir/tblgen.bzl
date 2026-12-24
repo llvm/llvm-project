@@ -257,8 +257,9 @@ def _gentbl_test_impl(ctx):
 
     test_args.extend(["-o", "/dev/null"])
 
+    exe = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.write(
-        ctx.outputs.executable,
+        exe,
         content = " ".join(test_args),
         is_executable = True,
     )
@@ -282,7 +283,11 @@ def _gentbl_test_impl(ctx):
             source_attributes = ["td_file", "td_srcs"],
             dependency_attributes = ["tblgen", "deps"],
         ),
-        DefaultInfo(runfiles = runfiles),
+        DefaultInfo(
+            files = depset([exe]),
+            executable = exe,
+            runfiles = runfiles,
+        ),
     ]
 
 gentbl_test = rule(
@@ -444,6 +449,7 @@ def gentbl_cc_library(
         skip_opts = ["-gen-op-doc"],
         **kwargs
     )
+    cc_features = kwargs.pop("features", []) + ["-header_modules"]
     cc_library(
         name = name,
         # strip_include_prefix does not apply to textual_hdrs.
@@ -452,6 +458,7 @@ def gentbl_cc_library(
         strip_include_prefix = strip_include_prefix,
         textual_hdrs = [":" + filegroup_name],
         copts = copts,
+        features = cc_features,
         **kwargs
     )
 
@@ -473,7 +480,6 @@ def _gentbl_shard_impl(ctx):
 gentbl_shard_rule = rule(
     _gentbl_shard_impl,
     doc = "",
-    output_to_genfiles = True,
     attrs = {
         "index": attr.int(mandatory = True, doc = ""),
         "sharder": attr.label(

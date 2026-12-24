@@ -22,11 +22,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUInstrInfo.h"
 #include "GCNSubtarget.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/InitializePasses.h"
@@ -158,6 +160,11 @@ bool AMDGPUAtomicOptimizerImpl::run() {
 
   visit(F);
   if (ToReplace.empty())
+    return false;
+
+  // The new cross-lane operations are convergent and carry no convergence
+  // control token, so they must not be added to a function that uses tokens.
+  if (any_of(instructions(F), IsaPred<ConvergenceControlInst>))
     return false;
 
   for (auto &[I, Op, ValIdx, ValDivergent, IsLDS] : ToReplace)
@@ -323,11 +330,13 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
     break;
   }
 
-  auto *Aux = cast<ConstantInt>(I.getArgOperand(I.arg_size() - 1));
+  const AMDGPU::BufferIntrinsicInfo &BufInfo =
+      *AMDGPU::lookupBufferIntrinsic(I.getIntrinsicID());
+  auto *Aux = cast<ConstantInt>(I.getArgOperand(*BufInfo.getAuxArg()));
   if (Aux->getZExtValue() & AMDGPU::CPol::VOLATILE)
     return;
 
-  const unsigned ValIdx = 0;
+  const unsigned ValIdx = *BufInfo.getVDataArg();
 
   const bool ValDivergent = UA.isDivergentAtUse(I.getOperandUse(ValIdx));
 

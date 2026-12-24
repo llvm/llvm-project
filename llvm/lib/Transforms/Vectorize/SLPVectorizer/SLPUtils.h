@@ -22,9 +22,11 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/VFABIDemangler.h"
 
 #include <cstdint>
 #include <limits>
@@ -34,16 +36,23 @@
 
 namespace llvm {
 class AssumptionCache;
+class BasicBlock;
+class BatchAAResults;
+class CallInst;
 class Constant;
 class DataLayout;
 class DebugLoc;
+class DominatorTree;
+class Function;
 class InsertElementInst;
 class Instruction;
 class IRBuilderBase;
 class LoadInst;
 class Loop;
+class LoopInfo;
 class PHINode;
 class ScalarEvolution;
+class SelectInst;
 class TargetLibraryInfo;
 class Type;
 class Value;
@@ -61,11 +70,16 @@ inline constexpr int UsesLimit = 64;
 /// expressions).
 bool isConstant(Value *V);
 
-/// \returns True if \p V is the integer identity constant for binary \p Opcode
-/// (e.g. 0 for add, 1 for mul, all-ones for and). Floating-point identities are
-/// excluded: a ConstantInt never matches the ConstantFP getBinOpIdentity()
-/// returns for FAdd/FMul, whose identity fast-math may break anyway.
-bool isBinOpIdentityConstant(const Value *V, unsigned Opcode);
+/// \returns the identity constant of type \p Ty for the operands of the
+/// binary \p Opcode chain (e.g. 0 for add, 1 for mul, all-ones for and, -0.0
+/// for fadd, 1.0 for fmul). If \p Negated, the identity of an operand
+/// subtracted from the chain, which is +0.0 for fadd.
+Constant *getReassocIdentity(unsigned Opcode, Type *Ty, bool Negated);
+
+/// \returns True if \p V is the identity constant for the operands of the
+/// binary \p Opcode chain, subtracted from the chain if \p Negated.
+bool isBinOpIdentityConstant(const Value *V, unsigned Opcode,
+                             bool Negated = false);
 
 /// \returns True if \p V is an integer binary operator, which gives an undef
 /// result for the undef operands: neither a shift nor a division.
@@ -127,6 +141,51 @@ bool isSplat(ArrayRef<Value *> VL);
 /// otherwise Intrinsic::fma), or Intrinsic::not_intrinsic if they are not
 /// equivalent.
 Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS);
+
+/// Returns true if \p CI accesses only the memory of its arguments and has the
+/// vector variants or, for \p ReVec, calls the vector function.
+bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
+                              bool ReVec);
+
+/// Returns the unmasked vector variant of \p CI for \p VF elements, none for
+/// the nobuiltin or vararg call. For the known lane calls \p VL, the variant,
+/// taking the trailing arguments as linear scalars of the first lane, is
+/// preferred if \p AllowLinear is set and these arguments advance by the linear
+/// steps across the lanes. Otherwise, the variant with all the arguments
+/// vectorized is returned, which may be wider than \p VF for the non-power-of-2
+/// \p VF of the calls without memory accesses. The calls of the vector function
+/// use the vector function of the same scalar function, which processes all the
+/// elements.
+std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
+                                           ArrayRef<Value *> VL,
+                                           ScalarEvolution &SE,
+                                           const TargetLibraryInfo &TLI,
+                                           bool AllowLinear = true);
+
+/// Returns the number of the leading calls of \p VL, which form the widest
+/// power-of-2 part with a vector variant, if the remaining calls are covered
+/// by such parts of at least 2 calls too. Returns 0 otherwise.
+unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
+
+/// Returns the number of the leading arguments of the calls \p VL with the main
+/// call \p CI, vectorized for the vector variant. The remaining linear
+/// arguments are passed as the scalars of the first lane.
+unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
+                              ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
+
+/// Returns true if the pointer arguments of the calls \p VL with the main call
+/// \p CI may overlap in some of the writing calls. The vector function may
+/// write the results in the order, different from the scalar function.
+bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
+                            BatchAAResults &BatchAA,
+                            const TargetLibraryInfo &TLI);
+
+/// Returns the mask, widening \p VF lanes to \p PaddedVF lanes. The padded
+/// lanes repeat the first lane, since the vector function may require
+/// well-defined arguments.
+SmallVector<int> createPaddingMask(unsigned VF, unsigned PaddedVF);
 
 /// \returns True if \p I is commutative, handles CmpInst and BinaryOperator.
 /// For BinaryOperator, it also checks if \p ValWithUses is used in specific
@@ -302,6 +361,19 @@ Value *createInsertVector(
 Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
                            unsigned SubVecVF, unsigned Index);
 
+/// \returns true if \p InsertPt dominates all the uses of \p I from the block
+/// of \p InsertPt. Returns false if \p I precedes \p InsertPt and has too many
+/// uses to check.
+bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
+                      const Instruction &I);
+
+/// \returns the division of \p X by \p Y in the block \p BB, paired with the
+/// remainder \p Opcode of the same operands, for which \p Pred holds, or
+/// nullptr.
+Instruction *findPairedDivision(unsigned Opcode, Value *X, Value *Y,
+                                const BasicBlock *BB,
+                                function_ref<bool(Instruction *)> Pred);
+
 /// Specifies the way the mask should be analyzed for undefs/poisonous elements
 /// in the shuffle mask.
 enum class UseMask {
@@ -323,15 +395,17 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg);
 
 /// Checks if the given value is actually an undefined constant vector.
 /// Also, if the \p UseMask is not empty, tries to check if the non-masked
-/// elements actually mask the insertelement buildvector, if any.
+/// elements actually mask the insertelement buildvector, if any. Elements set
+/// in \p UseMask are unused and always reported as undefined.
 template <bool IsPoisonOnly = false>
 SmallBitVector isUndefVector(const Value *V,
                              const SmallBitVector &UseMask = {});
 
 /// \returns True if in-tree use also needs extract. This refers to
-/// possible scalar operand in vectorized instruction.
+/// possible scalar operand in vectorized instruction, including the arguments
+/// of the vector function call after the first \p NumVecArgs vectorized ones.
 bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
-                                 TargetLibraryInfo *TLI,
+                                 unsigned NumVecArgs, TargetLibraryInfo *TLI,
                                  const TargetTransformInfo *TTI);
 
 /// \returns the AA location that is being access by the instruction.
@@ -358,6 +432,10 @@ bool isSelectedBaseLoad(Type *ScalarTy, ArrayRef<Value *> PointerOps,
 /// the loads \p VL.
 Align computeBlendedLoadBaseAlignment(ArrayRef<Value *> VL,
                                       const DataLayout &DL);
+
+/// Returns the select instruction picking between the candidate base pointers
+/// of the blended loads \p VL.
+SelectInst *getBlendedLoadSelect(ArrayRef<Value *> VL);
 
 /// Returns the common type for the indices of the single-index GEP lanes of
 /// a GEP node with the main op \p VL0, or nullptr if no such type exists.
@@ -546,6 +624,32 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 /// \p LoopAwareTripCount. Returns 1 when the budget is 0.
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
+
+/// The regions of a sibling loop (the producer) and of the sibling loops after
+/// it without the proven equal trip counts (the consumers), which use the
+/// producer values. The trees, which reach the producer through the consumers,
+/// gather the producer values.
+struct SiblingLoopRegions {
+  /// The producer loop and the blocks after it up to the consumer loops, by
+  /// the block numbers.
+  SmallBitVector Producer;
+  /// The consumer loops and the blocks after them, by the block numbers.
+  SmallBitVector Consumer;
+};
+
+/// \returns the regions of the sibling loops in \p LI, see SiblingLoopRegions.
+SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
+                                                          ScalarEvolution &SE);
+
+/// Check if two insertelement instructions are from the same buildvector.
+bool areTwoInsertFromSameBuildVector(
+    InsertElementInst *VU, InsertElementInst *V,
+    function_ref<Value *(InsertElementInst *)> GetBaseOperand);
+
+/// Emits a freeze of \p V right after its definition, or at the entry block of
+/// \p F for non-instructions, preserving \p Builder's insert point.
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name = "");
 
 } // namespace llvm::slpvectorizer
 

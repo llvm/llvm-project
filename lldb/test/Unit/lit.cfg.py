@@ -3,6 +3,7 @@
 # Configuration file for the 'lit' test runner.
 
 import os
+import shutil
 import sys
 
 import lit.formats
@@ -18,6 +19,14 @@ config.suffixes = []
 # test_exec_root: The root path where tests should be run.
 config.test_source_root = os.path.join(config.lldb_obj_root, "unittests")
 config.test_exec_root = config.test_source_root
+
+# lldb's default index cache directory, see ModuleListProperties().  Start each
+# lit.py invocation with it empty, so that the results don't depend on what
+# earlier runs cached.
+if os.path.isdir(config.lldb_index_cache):
+    lit_config.note("Deleting index cache at %s." % config.lldb_index_cache)
+    shutil.rmtree(config.lldb_index_cache)
+config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = config.lldb_index_cache
 
 # One of our unit tests dynamically links against python.dll, and on Windows
 # it needs to be able to find it at runtime.  This is fine if Python is on your
@@ -41,9 +50,10 @@ if config.llvm_use_sanitizer:
     tsan_suppressions = os.path.join(
         os.path.dirname(os.path.dirname(__file__)), "tsan-suppressions.txt"
     )
-    config.environment["TSAN_OPTIONS"] = (
-        "halt_on_error=1:suppressions=" + tsan_suppressions
-    )
+    tsan_options = "halt_on_error=1:suppressions=" + tsan_suppressions
+    if config.lldb_test_extra_tsan_options:
+        tsan_options += ":" + config.lldb_test_extra_tsan_options
+    config.environment["TSAN_OPTIONS"] = tsan_options
     config.environment["MallocNanoZone"] = "0"
 
 # testFormat: The test format to use to interpret tests.

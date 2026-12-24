@@ -1,25 +1,31 @@
-//===-- Double-precision log1p(x) function --------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Double-precision log1p(x) implementation.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_LOG1P_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_LOG1P_H
 
-#include "common_constants.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
-#include "src/__support/FPUtil/PolyEval.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
+#include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/common.h"
 #include "src/__support/integer_literals.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h" // LIBC_UNLIKELY
+#include "src/__support/math/common_constants.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -929,8 +935,7 @@ LIBC_INLINE double log1p(double x) {
     }
   } else {
     // |x| < 1
-    if (LIBC_UNLIKELY(xbits.get_biased_exponent() <
-                      EXP_BIAS - FRACTION_LEN - 1)) {
+    if (LIBC_UNLIKELY(x_exp < EXP_BIAS - FRACTION_LEN - 1)) {
       // Quick return when |x| < 2^-53.
       // Since log(1 + x) = x - x^2/2 + x^3/3 - ...,
       // for |x| < 2^-53,
@@ -939,27 +944,7 @@ LIBC_INLINE double log1p(double x) {
       //   log(1 + x) = nextafter(x, -inf) for FE_DOWNWARD, or
       //                                       FE_TOWARDZERO and x > 0,
       //              = x                  otherwise.
-      if (x + x == 0.0)
-        return x + x; // Handle FTZ/DAZ correctly.
-
-      volatile float tpv = 1.0f;
-      volatile float tnv = -1.0f;
-
-      float tp = tpv - 0x1p-25f;
-      float tn = tnv - 0x1p-25f;
-
-      bool rdp = (tp != tpv);
-      bool rdn = (tn != tnv);
-
-      if (x > 0 && rdp) {
-        return FPBits_t(x_u - 1).get_val();
-      }
-
-      if (x < 0 && rdn) {
-        return FPBits_t(x_u + 1).get_val();
-      }
-
-      return x;
+      return fputil::round_small_down(x);
     }
     x_dd = fputil::exact_add(1.0, x);
   }
@@ -1024,7 +1009,7 @@ LIBC_INLINE double log1p(double x) {
 
   // Perform exact range reduction
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-  double v_hi = fputil::multiply_add(r, m_dd.hi, -1.0); // Exact.
+  double v_hi = fputil::multiply_sub(r, m_dd.hi, 1.0); // Exact.
 #else
   // c = 1 + idx * 2^-7.
   double c = FPBits_t((static_cast<uint64_t>(idx) << (FRACTION_LEN - 7)) +

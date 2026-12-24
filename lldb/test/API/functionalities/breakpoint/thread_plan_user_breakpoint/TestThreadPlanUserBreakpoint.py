@@ -7,7 +7,6 @@ which should be eStopReasonBreakpoint in general,
 and eStopReasonPlanComplete when breakpoint's condition fails or it is disabled.
 """
 
-
 import unittest
 import lldb
 from lldbsuite.test.decorators import *
@@ -22,7 +21,7 @@ class ThreadPlanUserBreakpointsTestCase(TestBase):
         # Build and run to starting breakpoint
         self.build()
         src = lldb.SBFileSpec("main.cpp")
-        (self.target, self.process, self.thread, _) = lldbutil.run_to_source_breakpoint(
+        self.target, self.process, self.thread, _ = lldbutil.run_to_source_breakpoint(
             self, "// Start from here", src
         )
 
@@ -109,6 +108,7 @@ class ThreadPlanUserBreakpointsTestCase(TestBase):
             condition=True, set_up_breakpoint_func=self.set_up_breakpoints_condition
         )
 
+    @skipIfWasm  # a step on Wasm runs to exit
     def test_thread_plan_user_breakpoint_conditional_inactive(self):
         # Test with breakpoints having false condition
         self.check_thread_plan_user_breakpoint(
@@ -122,6 +122,7 @@ class ThreadPlanUserBreakpointsTestCase(TestBase):
             condition=True, set_up_breakpoint_func=self.set_up_breakpoints_enable
         )
 
+    @skipIfWasm  # a step on Wasm runs to exit
     def test_thread_plan_user_breakpoint_unconditional_inactive(self):
         # Test with breakpoints disabled unconditionally
         self.check_thread_plan_user_breakpoint(
@@ -135,6 +136,7 @@ class ThreadPlanUserBreakpointsTestCase(TestBase):
             condition=True, set_up_breakpoint_func=self.set_up_breakpoints_callback
         )
 
+    @skipIfWasm  # a step on Wasm runs to exit
     def test_thread_plan_user_breakpoint_callback_inactive(self):
         # Test with breakpoints with callback that returns 'False'
         self.check_thread_plan_user_breakpoint(

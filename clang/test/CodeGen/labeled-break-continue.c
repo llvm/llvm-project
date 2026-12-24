@@ -4,7 +4,7 @@ bool g1();
 bool g2();
 bool g3();
 
-// CHECK-LABEL: define {{.*}} void @f1()
+// CHECK-LABEL: define {{.*}} void @while_true()
 // CHECK: entry:
 // CHECK:   br label %l1
 // CHECK: l1:
@@ -17,12 +17,12 @@ bool g3();
 // CHECK:   br label %while.body1
 // CHECK: while.body1:
 // CHECK:   br label %while.body1
-void f1() {
+void while_true() {
   l1: while (true) break l1;
   l2: while (true) continue l2;
 }
 
-// CHECK-LABEL: define {{.*}} void @f2()
+// CHECK-LABEL: define {{.*}} void @for_ever()
 // CHECK: entry:
 // CHECK:   br label %l1
 // CHECK: l1:
@@ -35,12 +35,12 @@ void f1() {
 // CHECK:   br label %for.cond1
 // CHECK: for.cond1:
 // CHECK:   br label %for.cond1
-void f2() {
+void for_ever() {
   l1: for (;;) break l1;
   l2: for (;;) continue l2;
 }
 
-// CHECK-LABEL: define {{.*}} void @f3()
+// CHECK-LABEL: define {{.*}} void @do_while_true()
 // CHECK: entry:
 // CHECK:   br label %l1
 // CHECK: l1:
@@ -59,12 +59,12 @@ void f2() {
 // CHECK:   br i1 true, label %do.body1, label %do.end3
 // CHECK: do.end3:
 // CHECK:   ret void
-void f3() {
+void do_while_true() {
   l1: do { break l1; } while (true);
   l2: do { continue l2; } while (true);
 }
 
-// CHECK-LABEL: define {{.*}} void @f4()
+// CHECK-LABEL: define {{.*}} void @while_in_while()
 // CHECK: entry:
 // CHECK:   br label %l1
 // CHECK: l1:
@@ -105,7 +105,7 @@ void f3() {
 // CHECK:   br label %while.cond
 // CHECK: while.end14:
 // CHECK:   ret void
-void f4() {
+void while_in_while() {
   l1: while (g1()) {
     l2: while (g2()) {
       if (g3()) break l1;
@@ -116,7 +116,35 @@ void f4() {
   }
 }
 
-// CHECK-LABEL: define {{.*}} void @f5()
+// CHECK-LABEL: define {{.*}} void @switch_in_while()
+// CHECK: entry:
+// CHECK:   br label %loop
+// CHECK: loop:
+// CHECK:   br label %while.cond
+// CHECK: while.cond:
+// CHECK:   %call = call {{.*}} i1 @g1()
+// CHECK:   br i1 %call, label %while.body, label %while.end
+// CHECK: while.body:
+// CHECK:   %call1 = call {{.*}} i1 @g2()
+// CHECK:   %conv = zext i1 %call1 to i32
+// CHECK:   switch i32 %conv, label %sw.epilog [
+// CHECK:     i32 1, label %sw.bb
+// CHECK:   ]
+// CHECK: sw.bb:
+// CHECK:   br label %while.end
+// CHECK: sw.epilog:
+// CHECK:   br label %while.cond
+// CHECK: while.end:
+// CHECK:   ret void
+void switch_in_while() {
+  loop: while (g1()) {
+    switch (g2()) {
+      case 1: break loop;
+    }
+  }
+}
+
+// CHECK-LABEL: define {{.*}} void @switch_in_while_with_continue()
 // CHECK: entry:
 // CHECK:   br label %l1
 // CHECK: l1:
@@ -144,7 +172,7 @@ void f4() {
 // CHECK:   br label %while.cond
 // CHECK: while.end:
 // CHECK:   ret void
-void f5() {
+void switch_in_while_with_continue() {
   l1: while (g1()) {
     l2: switch (g2()) {
       case 1: break l1;
@@ -154,7 +182,52 @@ void f5() {
   }
 }
 
-// CHECK-LABEL: define {{.*}} void @f6()
+// CHECK-LABEL: define {{.*}} void @while_with_case_label_in_switch()
+// CHECK: entry:
+// CHECK:   switch i32 0, label %sw.epilog [
+// CHECK:   i32 0, label %sw.bb
+// CHECK:   ]
+// CHECK: l1:
+// CHECK:   br label %sw.bb
+// CHECK: sw.bb:
+// CHECK:   br label %l2
+// CHECK: l2:
+// CHECK:   br label %while.body
+// CHECK: while.body:
+// CHECK:   br label %while.end
+// CHECK: while.end:
+// CHECK:   br label %sw.epilog
+// CHECK: sw.epilog:
+// CHECK:   ret void
+void while_with_case_label_in_switch() {
+  switch (0) {
+  l1: case 0: l2: while (true) break l1;
+  }
+}
+
+// CHECK-LABEL: define {{.*}} void @while_with_default_label_in_switch()
+// CHECK: entry:
+// CHECK:   switch i32 0, label %sw.default [
+// CHECK:   ]
+// CHECK: l1:
+// CHECK:   br label %sw.default
+// CHECK: sw.default:
+// CHECK:   br label %l2
+// CHECK: l2:
+// CHECK:   br label %while.body
+// CHECK: while.body:
+// CHECK:   br label %while.end
+// CHECK: while.end:
+// CHECK:   br label %sw.epilog
+// CHECK: sw.epilog:
+// CHECK:   ret void
+void while_with_default_label_in_switch() {
+  switch (0) {
+  l1: default: l2: while (true) break l1;
+  }
+}
+
+// CHECK-LABEL: define {{.*}} void @nested_loops()
 // CHECK: entry:
 // CHECK:   br label %l1
 // CHECK: l1:
@@ -233,7 +306,7 @@ void f5() {
 // CHECK:   br label %while.cond
 // CHECK: while.end28:
 // CHECK:   ret void
-void f6() {
+void nested_loops() {
   l1: while (g1()) {
     l2: for (; g1();) {
       l3: do {
@@ -252,36 +325,8 @@ void f6() {
   }
 }
 
-// CHECK-LABEL: define {{.*}} void @f7()
-// CHECK: entry:
-// CHECK:   br label %loop
-// CHECK: loop:
-// CHECK:   br label %while.cond
-// CHECK: while.cond:
-// CHECK:   %call = call {{.*}} i1 @g1()
-// CHECK:   br i1 %call, label %while.body, label %while.end
-// CHECK: while.body:
-// CHECK:   %call1 = call {{.*}} i1 @g2()
-// CHECK:   %conv = zext i1 %call1 to i32
-// CHECK:   switch i32 %conv, label %sw.epilog [
-// CHECK:     i32 1, label %sw.bb
-// CHECK:   ]
-// CHECK: sw.bb:
-// CHECK:   br label %while.end
-// CHECK: sw.epilog:
-// CHECK:   br label %while.cond
-// CHECK: while.end:
-// CHECK:   ret void
-void f7() {
-  loop: while (g1()) {
-    switch (g2()) {
-      case 1: break loop;
-    }
-  }
-}
-
 /// https://github.com/llvm/llvm-project/issues/184060
-// CHECK-LABEL: define {{.*}} void @f8()
+// CHECK-LABEL: define {{.*}} void @statement_expr_break_in_switch_cond()
 // CHECK: entry:
 // CHECK:   %tmp = alloca i32, align 4
 // CHECK:   br label %l1
@@ -299,7 +344,7 @@ void f7() {
 // CHECK:   br label %for.cond
 // CHECK: for.end:
 // CHECK:   ret void
-void f8() {
+void statement_expr_break_in_switch_cond() {
 l1: for (;;) {
     switch (({ break l1; 1; })) {}
     g1();
@@ -307,7 +352,7 @@ l1: for (;;) {
 }
 
 /// https://github.com/llvm/llvm-project/issues/184060
-// CHECK-LABEL: define {{.*}} void @f9()
+// CHECK-LABEL: define {{.*}} void @statement_expr_continue_in_switch_cond()
 // CHECK: entry:
 // CHECK:   %tmp = alloca i32, align 4
 // CHECK:   br label %l1
@@ -323,7 +368,7 @@ l1: for (;;) {
 // CHECK: sw.epilog:
 // CHECK:   call {{.*}} i1 @g1()
 // CHECK:   br label %for.cond
-void f9() {
+void statement_expr_continue_in_switch_cond() {
 l1: for (;;) {
     switch (({ continue l1; 1; })) {}
     g1();

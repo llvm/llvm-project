@@ -20,17 +20,23 @@
 
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
+#include "llvm/IR/Analysis.h"
+#include "llvm/Pass.h"
 #include "llvm/Support/ErrorHandling.h"
+
+using namespace llvm;
 
 namespace llvm {
 
-AVRFrameLowering::AVRFrameLowering()
-    : TargetFrameLowering(TargetFrameLowering::StackGrowsDown, Align(1), -2) {}
+AVRFrameLowering::AVRFrameLowering(const AVRSubtarget &STI)
+    : TargetFrameLowering(TargetFrameLowering::StackGrowsDown, Align(1),
+                          STI.hasEIJMPCALL() ? -3 : -2) {}
 
 bool AVRFrameLowering::canSimplifyCallFramePseudos(
     const MachineFunction &MF) const {
@@ -343,34 +349,23 @@ bool AVRFrameLowering::restoreCalleeSavedRegisters(
   return true;
 }
 
-/// Replace pseudo store instructions that pass arguments through the stack with
-/// real instructions.
-static void fixStackStores(MachineBasicBlock &MBB,
-                           MachineBasicBlock::iterator StartMI,
-                           const TargetInstrInfo &TII) {
-  // Iterate through the BB until we hit a call instruction or we reach the end.
-  for (MachineInstr &MI :
-       llvm::make_early_inc_range(llvm::make_range(StartMI, MBB.end()))) {
-    if (MI.isCall())
-      break;
+/// rewriteStackArgStores() places an SPREAD right after the call frame setup
+/// instruction \p MI, to load SP into the base register of the stack argument
+/// stores. Once \p MI is expanded, \p SrcReg already holds the same value as
+/// SP, so replace that SPREAD with a cheaper copy from \p SrcReg (or remove it
+/// if the base register is \p SrcReg itself).
+static void foldSPReadAfter(MachineBasicBlock &MBB,
+                            MachineBasicBlock::iterator MI,
+                            const TargetInstrInfo &TII, MCRegister SrcReg) {
+  MachineBasicBlock::iterator Next = next_nodbg(MI, MBB.end());
+  if (Next == MBB.end() || Next->getOpcode() != AVR::SPREAD)
+    return;
 
-    unsigned Opcode = MI.getOpcode();
-
-    // Only care of pseudo store instructions where SP is the base pointer.
-    if (Opcode != AVR::STDSPQRr && Opcode != AVR::STDWSPQRr)
-      continue;
-
-    assert(MI.getOperand(0).getReg() == AVR::SP &&
-           "SP is expected as base pointer");
-
-    // Replace this instruction with a regular store. Use Y as the base
-    // pointer since it is guaranteed to contain a copy of SP.
-    unsigned STOpc =
-        (Opcode == AVR::STDWSPQRr) ? AVR::STDWPtrQRr : AVR::STDPtrQRr;
-
-    MI.setDesc(TII.get(STOpc));
-    MI.getOperand(0).setReg(AVR::R31R30);
-  }
+  Register DstReg = Next->getOperand(0).getReg();
+  if (DstReg != SrcReg)
+    TII.copyPhysReg(MBB, Next, Next->getDebugLoc(), DstReg, SrcReg,
+                    /*KillSrc=*/false);
+  Next->eraseFromParent();
 }
 
 MachineBasicBlock::iterator AVRFrameLowering::eliminateCallFramePseudoInstr(
@@ -380,6 +375,10 @@ MachineBasicBlock::iterator AVRFrameLowering::eliminateCallFramePseudoInstr(
   const AVRInstrInfo &TII = *STI.getInstrInfo();
 
   if (hasReservedCallFrame(MF)) {
+    // SP equals Y within the reserved call frame.
+    if (TII.isFrameSetup(*MI))
+      foldSPReadAfter(MBB, MI, TII, AVR::R29R28);
+
     return MBB.erase(MI);
   }
 
@@ -409,9 +408,8 @@ MachineBasicBlock::iterator AVRFrameLowering::eliminateCallFramePseudoInstr(
 
     BuildMI(MBB, MI, DL, TII.get(AVR::SPWRITE), AVR::SP).addReg(AVR::R31R30);
 
-    // Make sure the remaining stack stores are converted to real store
-    // instructions.
-    fixStackStores(MBB, MI, TII);
+    // Z now holds the new SP.
+    foldSPReadAfter(MBB, MI, TII, AVR::R31R30);
   } else {
     assert(Opcode == TII.getCallFrameDestroyOpcode());
 
@@ -445,72 +443,177 @@ void AVRFrameLowering::determineCalleeSaves(MachineFunction &MF,
   }
 }
 
+} // end of namespace llvm
+
+namespace {
 /// The frame analyzer pass.
 ///
-/// Scans the function for allocas and used arguments
-/// that are passed through the stack.
-struct AVRFrameAnalyzer : public MachineFunctionPass {
+/// Scans the function for allocas and used arguments that are passed through
+/// the stack, then rewrites stores of outgoing stack arguments if the call
+/// frame might not be reserved (see rewriteStackArgStores()).
+struct AVRFrameAnalyzerLegacy : public MachineFunctionPass {
   static char ID;
-  AVRFrameAnalyzer() : MachineFunctionPass(ID) {}
+  AVRFrameAnalyzerLegacy() : MachineFunctionPass(ID) {}
 
-  bool runOnMachineFunction(MachineFunction &MF) override {
-    const MachineFrameInfo &MFI = MF.getFrameInfo();
-    AVRMachineFunctionInfo *AFI = MF.getInfo<AVRMachineFunctionInfo>();
+  bool runOnMachineFunction(MachineFunction &MF) override;
 
-    // If there are no fixed frame indexes during this stage it means there
-    // are allocas present in the function.
-    if (MFI.getNumObjects() != MFI.getNumFixedObjects()) {
-      // Check for the type of allocas present in the function. We only care
-      // about fixed size allocas so do not give false positives if only
-      // variable sized allocas are present.
-      for (unsigned i = 0, e = MFI.getObjectIndexEnd(); i != e; ++i) {
-        if (!MFI.isVariableSizedObjectIndex(i) && !MFI.isDeadObjectIndex(i)) {
-          AFI->setHasAllocas(true);
-          break;
-        }
+  StringRef getPassName() const override { return "AVR Frame Analyzer"; }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+};
+
+} // namespace
+
+char AVRFrameAnalyzerLegacy::ID = 0;
+
+/// Creates instance of the frame analyzer pass.
+FunctionPass *llvm::createAVRFrameAnalyzerLegacyPass() {
+  return new AVRFrameAnalyzerLegacy();
+}
+
+static bool runFrameAnalyzer(MachineFunction &MF) {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  AVRMachineFunctionInfo *AFI = MF.getInfo<AVRMachineFunctionInfo>();
+
+  // If there are no fixed frame indexes during this stage it means there
+  // are allocas present in the function.
+  if (MFI.getNumObjects() != MFI.getNumFixedObjects()) {
+    // Check for the type of allocas present in the function. We only care
+    // about fixed size allocas so do not give false positives if only
+    // variable sized allocas are present.
+    for (unsigned i = 0, e = MFI.getObjectIndexEnd(); i != e; ++i) {
+      if (!MFI.isVariableSizedObjectIndex(i) && !MFI.isDeadObjectIndex(i)) {
+        AFI->setHasAllocas(true);
+        break;
       }
     }
+  }
 
-    // If there are fixed frame indexes present, scan the function to see if
-    // they are really being used.
-    if (MFI.getNumFixedObjects() == 0) {
-      return false;
-    }
-
-    // Ok fixed frame indexes present, now scan the function to see if they
-    // are really being used, otherwise we can ignore them.
-    for (const MachineBasicBlock &BB : MF) {
-      for (const MachineInstr &MI : BB) {
-        int Opcode = MI.getOpcode();
-
-        if ((Opcode != AVR::LDDRdPtrQ) && (Opcode != AVR::LDDWRdPtrQ) &&
-            (Opcode != AVR::STDPtrQRr) && (Opcode != AVR::STDWPtrQRr) &&
-            (Opcode != AVR::FRMIDX)) {
-          continue;
-        }
-
-        for (const MachineOperand &MO : MI.operands()) {
-          if (!MO.isFI()) {
-            continue;
-          }
-
-          if (MFI.isFixedObjectIndex(MO.getIndex())) {
-            AFI->setHasStackArgs(true);
-            return false;
-          }
-        }
-      }
-    }
-
+  // If there are fixed frame indexes present, scan the function to see if
+  // they are really being used.
+  if (MFI.getNumFixedObjects() == 0) {
     return false;
   }
 
-  StringRef getPassName() const override { return "AVR Frame Analyzer"; }
-};
+  // Ok fixed frame indexes present, now scan the function to see if they
+  // are really being used, otherwise we can ignore them.
+  for (const MachineBasicBlock &BB : MF) {
+    for (const MachineInstr &MI : BB) {
+      int Opcode = MI.getOpcode();
 
-char AVRFrameAnalyzer::ID = 0;
+      if ((Opcode != AVR::LDDRdPtrQ) && (Opcode != AVR::LDDWRdPtrQ) &&
+          (Opcode != AVR::STDPtrQRr) && (Opcode != AVR::STDWPtrQRr) &&
+          (Opcode != AVR::FRMIDX)) {
+        continue;
+      }
 
-/// Creates instance of the frame analyzer pass.
-FunctionPass *createAVRFrameAnalyzerPass() { return new AVRFrameAnalyzer(); }
+      for (const MachineOperand &MO : MI.operands()) {
+        if (!MO.isFI()) {
+          continue;
+        }
 
-} // end of namespace llvm
+        if (MFI.isFixedObjectIndex(MO.getIndex())) {
+          AFI->setHasStackArgs(true);
+          return false;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/// Rewrite stores of outgoing stack arguments, if needed.
+///
+/// Instruction selection emits these stores as STDSPQRr / STDWSPQRr with SP as
+/// the base. If the call frame is reserved, Y equals SP during the call
+/// sequence and they're simply expanded into Y-based stores.
+///
+/// Otherwise SP gets adjusted through Z, but we can't rely on Z keeping that
+/// value until the call, since the register allocator may reuse it in between.
+/// So instead we read SP into a virtual register right after ADJCALLSTACKDOWN
+/// and use *that* as the base - this way the value stays correct even if the
+/// call frame ends up being reserved after all.
+static bool rewriteStackArgStores(MachineFunction &MF) {
+  const AVRSubtarget &STI = MF.getSubtarget<AVRSubtarget>();
+
+  // hasReservedCallFrame() depends on hasFP(), which in turn depends on
+  // AVRMachineFunctionInfo::HasSpills - and that's only set during register
+  // allocation. So at this point it may return false for a function that
+  // ends up with a reserved call frame after all, but never the other way
+  // around, i.e. true here means the call frame is definitely reserved.
+  if (!MF.getFrameInfo().hasCalls() ||
+      STI.getFrameLowering()->hasReservedCallFrame(MF))
+    return false;
+
+  const TargetInstrInfo &TII = *STI.getInstrInfo();
+  MachineRegisterInfo &MRI = MF.getRegInfo();
+  bool Changed = false;
+
+  for (MachineBasicBlock &MBB : MF) {
+    MachineInstr *Setup = nullptr;
+    Register Base;
+
+    for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
+      if (TII.isFrameInstr(MI)) {
+        Setup = TII.isFrameSetup(MI) ? &MI : nullptr;
+        Base = Register();
+        continue;
+      }
+
+      unsigned Opcode = MI.getOpcode();
+
+      if (Opcode != AVR::STDSPQRr && Opcode != AVR::STDWSPQRr)
+        continue;
+
+      assert(Setup && "Stack argument store outside of a call sequence");
+
+      assert(MI.getOperand(0).getReg() == AVR::SP &&
+             "SP is expected as base pointer");
+
+      if (!Base) {
+        Base = MRI.createVirtualRegister(&AVR::PTRDISPREGSRegClass);
+
+        BuildMI(MBB, std::next(Setup->getIterator()), Setup->getDebugLoc(),
+                TII.get(AVR::SPREAD), Base)
+            .addReg(AVR::SP);
+      }
+
+      unsigned NewOpc =
+          (Opcode == AVR::STDWSPQRr) ? AVR::STDWPtrQRr : AVR::STDPtrQRr;
+
+      BuildMI(MBB, MI, MI.getDebugLoc(), TII.get(NewOpc))
+          .addReg(Base)
+          .add(MI.getOperand(1))
+          .add(MI.getOperand(2))
+          .setMemRefs(MI.memoperands());
+
+      MI.eraseFromParent();
+      Changed = true;
+    }
+  }
+
+  return Changed;
+}
+
+bool AVRFrameAnalyzerLegacy::runOnMachineFunction(MachineFunction &MF) {
+  bool Changed = runFrameAnalyzer(MF);
+  Changed |= rewriteStackArgStores(MF);
+  return Changed;
+}
+
+PreservedAnalyses
+AVRFrameAnalyzerPass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  bool Changed = runFrameAnalyzer(MF);
+  Changed |= rewriteStackArgStores(MF);
+  if (!Changed)
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}

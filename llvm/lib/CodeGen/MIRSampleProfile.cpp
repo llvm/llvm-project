@@ -14,6 +14,7 @@
 #include "llvm/CodeGen/MIRSampleProfile.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BlockFrequencyInfoImpl.h"
 #include "llvm/CodeGen/MIRFSDiscriminatorOptions.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
@@ -91,10 +92,6 @@ namespace llvm {
 // -view-block-layout-with-bfi={none | fraction | integer | count}
 extern cl::opt<GVDAGType> ViewBlockLayoutWithBFI;
 
-// Command line option to specify the name of the function for CFG dump
-// Defined in Analysis/BlockFrequencyInfo.cpp:  -view-bfi-func-name=
-extern cl::opt<std::string> ViewBlockFreqFuncName;
-
 std::optional<PseudoProbe> extractProbe(const MachineInstr &MI) {
   if (MI.isPseudoProbe()) {
     PseudoProbe Probe;
@@ -145,12 +142,11 @@ class MIRProfileLoader final
     : public SampleProfileLoaderBaseImpl<MachineFunction> {
 public:
   void setInitVals(MachineDominatorTree *MDT, MachinePostDominatorTree *MPDT,
-                   MachineLoopInfo *MLI, MachineBlockFrequencyInfo *MBFI,
+                   MachineLoopInfo *MLI,
                    MachineOptimizationRemarkEmitter *MORE) {
     DT = MDT;
     PDT = MPDT;
     LI = MLI;
-    BFI = MBFI;
     ORE = MORE;
   }
   void setFSPass(FSDiscriminatorPass Pass) {
@@ -172,9 +168,6 @@ public:
 
 protected:
   friend class SampleCoverageTracker;
-
-  /// Hold the information of the basic block frequency.
-  MachineBlockFrequencyInfo *BFI;
 
   /// PassNum is the sequence number this pass is called, start from 1.
   FSDiscriminatorPass P;
@@ -347,7 +340,7 @@ bool MIRProfileLoader::runOnFunction(MachineFunction &MF) {
 MIRProfileLoaderPass::MIRProfileLoaderPass(
     std::string FileName, std::string RemappingFileName, FSDiscriminatorPass P,
     IntrusiveRefCntPtr<vfs::FileSystem> FS)
-    : MachineFunctionPass(ID), ProfileFileName(FileName), P(P) {
+    : MachineFunctionPass(ID), P(P) {
   LowBit = getFSPassBitBegin(P);
   HighBit = getFSPassBitEnd(P);
 
@@ -371,12 +364,13 @@ bool MIRProfileLoaderPass::runOnMachineFunction(MachineFunction &MF) {
   MF.RenumberBlocks();
 
   MIRSampleLoader->setInitVals(
-      MDT, MPDT, &getAnalysis<MachineLoopInfoWrapperPass>().getLI(), MBFI,
+      MDT, MPDT, &getAnalysis<MachineLoopInfoWrapperPass>().getLI(),
       &getAnalysis<MachineOptimizationRemarkEmitterPass>().getORE());
 
-  if (ViewBFIBefore && ViewBlockLayoutWithBFI != GVDT_None &&
-      (ViewBlockFreqFuncName.empty() ||
-       MF.getFunction().getName() == ViewBlockFreqFuncName)) {
+  StringRef ViewFuncName =
+      getViewBlockFreqFuncName(MF.getFunction().getContext());
+  if (ViewBFIBefore && ViewBlockLayoutWithBFI != GVDAGType::None &&
+      (ViewFuncName.empty() || MF.getFunction().getName() == ViewFuncName)) {
     MBFI->view("MIR_Prof_loader_b." + MF.getName(), false);
   }
 
@@ -387,9 +381,8 @@ bool MIRProfileLoaderPass::runOnMachineFunction(MachineFunction &MF) {
     MBFI->calculate(MF, *MBFI->getMBPI(), MCI);
   }
 
-  if (ViewBFIAfter && ViewBlockLayoutWithBFI != GVDT_None &&
-      (ViewBlockFreqFuncName.empty() ||
-       MF.getFunction().getName() == ViewBlockFreqFuncName)) {
+  if (ViewBFIAfter && ViewBlockLayoutWithBFI != GVDAGType::None &&
+      (ViewFuncName.empty() || MF.getFunction().getName() == ViewFuncName)) {
     MBFI->view("MIR_prof_loader_a." + MF.getName(), false);
   }
 

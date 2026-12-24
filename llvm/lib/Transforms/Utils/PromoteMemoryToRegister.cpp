@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <cassert>
 #include <iterator>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -63,7 +64,10 @@ STATISTIC(NumSingleStore,   "Number of alloca's promoted with a single store");
 STATISTIC(NumDeadAlloca,    "Number of dead alloca's removed");
 STATISTIC(NumPHIInsert,     "Number of PHI nodes inserted");
 
-bool llvm::isAllocaPromotable(const AllocaInst *AI) {
+bool llvm::isAllocaPromotable(const Instruction *AI) {
+  assert((isa<AllocaInst>(AI) || isa<StructuredAllocaInst>(AI)) &&
+         "Instruction is not an alloca");
+
   // Only allow direct and non-volatile loads and stores...
   // All loads and stores must use the same type (determined by the first one
   // seen). We don't require the type to match the alloca's declared type.
@@ -124,7 +128,7 @@ class AssignmentTrackingInfo {
   SmallVector<DbgVariableRecord *> DVRAssigns;
 
 public:
-  void init(AllocaInst *AI) {
+  void init(Instruction *AI) {
     SmallSet<DebugVariable, 2> Vars;
     for (DbgVariableRecord *DVR : at::getDVRAssignmentMarkers(AI)) {
       if (Vars.insert(DebugVariable(DVR)).second)
@@ -221,15 +225,13 @@ struct AllocaInfo {
 
   /// Scan the uses of the specified alloca, filling in the AllocaInfo used
   /// by the rest of the pass to reason about the uses of this alloca.
-  void AnalyzeAlloca(AllocaInst *AI) {
+  void AnalyzeAlloca(Instruction *AI) {
     clear();
 
     // As we scan the uses of the alloca instruction, keep track of stores,
     // and decide whether all of the loads and stores to the alloca are within
     // the same basic block.
-    for (User *U : AI->users()) {
-      Instruction *User = cast<Instruction>(U);
-
+    for (Instruction *User : AI->users()) {
       if (StoreInst *SI = dyn_cast<StoreInst>(User)) {
         // Remember the basic blocks which define new values for the alloca
         DefiningBlocks.push_back(SI->getParent());
@@ -266,6 +268,10 @@ struct AllocaInfo {
     AssignmentTracking.init(AI);
   }
 };
+
+using DVRIndirectValuesAtStoreMap =
+    DenseMap<StoreInst *, SmallVector<DbgVariableRecord *, 1>>;
+using DVRIndirectValueLastStoreMap = DenseMap<DbgVariableRecord *, StoreInst *>;
 
 template <typename T> class VectorWithUndo {
   SmallVector<T, 8> Vals;
@@ -328,8 +334,10 @@ public:
 
   /// This code only looks at accesses to allocas.
   static bool isInterestingInstruction(const Instruction *I) {
-    return (isa<LoadInst>(I) && isa<AllocaInst>(I->getOperand(0))) ||
-           (isa<StoreInst>(I) && isa<AllocaInst>(I->getOperand(1)));
+    return (isa<LoadInst>(I) &&
+            isa<AllocaInst, StructuredAllocaInst>(I->getOperand(0))) ||
+           (isa<StoreInst>(I) &&
+            isa<AllocaInst, StructuredAllocaInst>(I->getOperand(1)));
   }
 
   /// Get or calculate the index of the specified instruction.
@@ -363,7 +371,7 @@ public:
 
 struct PromoteMem2Reg {
   /// The alloca instructions being promoted.
-  std::vector<AllocaInst *> Allocas;
+  std::vector<Instruction *> Allocas;
 
   DominatorTree &DT;
   DIBuilder DIB;
@@ -374,7 +382,7 @@ struct PromoteMem2Reg {
   const SimplifyQuery SQ;
 
   /// Reverse mapping of Allocas.
-  DenseMap<AllocaInst *, unsigned> AllocaLookup;
+  DenseMap<Value *, unsigned> AllocaLookup;
 
   /// The PhiNodes we're adding.
   ///
@@ -401,6 +409,12 @@ struct PromoteMem2Reg {
   /// dbg.values. Call cleanUpDbgAssigns to delete them.
   SmallPtrSet<DbgVariableRecord *, 8> DVRAssignsToDelete;
 
+  /// For each store to an alloca, the #dbg_values with a deref alive there.
+  DVRIndirectValuesAtStoreMap DVRIndirectValuesAtStore;
+  /// For each #dbg_value with a deref, the last store to its alloca before it,
+  /// in its block.
+  DVRIndirectValueLastStoreMap DVRIndirectValueLastStore;
+
   /// The set of basic blocks the renamer has already visited.
   BitVector Visited;
 
@@ -421,12 +435,11 @@ struct PromoteMem2Reg {
   bool NoSignedZeros = false;
 
 public:
-  PromoteMem2Reg(ArrayRef<AllocaInst *> Allocas, DominatorTree &DT,
+  PromoteMem2Reg(ArrayRef<Instruction *> Allocas, DominatorTree &DT,
                  AssumptionCache *AC)
       : Allocas(Allocas.begin(), Allocas.end()), DT(DT),
         DIB(*DT.getRoot()->getParent()->getParent(), /*AllowUnresolved*/ false),
-        AC(AC), SQ(DT.getRoot()->getDataLayout(),
-                   nullptr, &DT, AC) {}
+        AC(AC), SQ(DT.getRoot()->getDataLayout(), nullptr, &DT, AC) {}
 
   void run();
 
@@ -445,9 +458,11 @@ private:
     return NP - 1;
   }
 
-  void ComputeLiveInBlocks(AllocaInst *AI, AllocaInfo &Info,
+  void ComputeLiveInBlocks(Instruction *AI, AllocaInfo &Info,
                            const SmallPtrSetImpl<BasicBlock *> &DefBlocks,
-                           SmallPtrSetImpl<BasicBlock *> &LiveInBlocks);
+                           SmallPtrSetImpl<BasicBlock *> &LiveInBlocks,
+                           LargeBlockInfo &LBI);
+  void collectDVRIndirectValuesAtStores();
   void RenamePass(BasicBlock *BB, BasicBlock *Pred);
   bool QueuePhiNode(BasicBlock *BB, unsigned AllocaIdx, unsigned &Version);
 
@@ -508,7 +523,7 @@ static void convertMetadataToAssumes(LoadInst *LI, Value *Val,
     addAssumeNonNull(AC, LI);
 }
 
-static void removeIntrinsicUsers(AllocaInst *AI) {
+static void removeIntrinsicUsers(Instruction *AI) {
   // Knowing that this alloca is promotable, we know that it's safe to kill all
   // instructions except for load and store.
 
@@ -544,9 +559,12 @@ static void removeIntrinsicUsers(AllocaInst *AI) {
     if (PromotedType)
       if (auto *II = dyn_cast<IntrinsicInst>(I))
         if (II->isLifetimeStartOrEnd()) {
-          auto *Store = new StoreInst(UndefValue::get(PromotedType), AI,
-                                      /*isVolatile=*/false, AI->getAlign(),
-                                      I->getIterator());
+          Align Alignment = isa<AllocaInst>(AI)
+                                ? cast<AllocaInst>(AI)->getAlign()
+                                : cast<StructuredAllocaInst>(AI)->getAlign();
+          auto *Store =
+              new StoreInst(UndefValue::get(PromotedType), AI,
+                            /*isVolatile=*/false, Alignment, I->getIterator());
           Store->setDebugLoc(II->getDebugLoc());
         }
 
@@ -563,8 +581,8 @@ static void removeIntrinsicUsers(AllocaInst *AI) {
 /// and thus must be phi-ed with undef. We fall back to the standard alloca
 /// promotion algorithm in that case.
 static bool rewriteSingleStoreAlloca(
-    AllocaInst *AI, AllocaInfo &Info, LargeBlockInfo &LBI, const DataLayout &DL,
-    DominatorTree &DT, AssumptionCache *AC,
+    Instruction *AI, AllocaInfo &Info, LargeBlockInfo &LBI,
+    const DataLayout &DL, DominatorTree &DT, AssumptionCache *AC,
     SmallPtrSet<DbgVariableRecord *, 8> *DVRAssignsToDelete) {
   StoreInst *OnlyStore = Info.OnlyStore;
   Value *ReplVal = OnlyStore->getOperand(0);
@@ -580,8 +598,7 @@ static bool rewriteSingleStoreAlloca(
   // Clear out UsingBlocks.  We will reconstruct it here if needed.
   Info.UsingBlocks.clear();
 
-  for (User *U : make_early_inc_range(AI->users())) {
-    Instruction *UserInst = cast<Instruction>(U);
+  for (Instruction *UserInst : make_early_inc_range(AI->users())) {
     if (UserInst == OnlyStore)
       continue;
     LoadInst *LI = cast<LoadInst>(UserInst);
@@ -676,9 +693,11 @@ static bool rewriteSingleStoreAlloca(
 ///    *A = 42;
 ///  }
 static bool promoteSingleBlockAlloca(
-    AllocaInst *AI, const AllocaInfo &Info, LargeBlockInfo &LBI,
+    Instruction *AI, const AllocaInfo &Info, LargeBlockInfo &LBI,
     const DataLayout &DL, DominatorTree &DT, AssumptionCache *AC,
-    SmallPtrSet<DbgVariableRecord *, 8> *DVRAssignsToDelete) {
+    SmallPtrSet<DbgVariableRecord *, 8> *DVRAssignsToDelete,
+    const DVRIndirectValuesAtStoreMap &DVRIndirectValuesAtStore,
+    const DVRIndirectValueLastStoreMap &DVRIndirectValueLastStore) {
   // The trickiest case to handle is when we have large blocks. Because of this,
   // this code is optimized assuming that large blocks happen.  This does not
   // significantly pessimize the small block case.  This uses LargeBlockInfo to
@@ -737,6 +756,31 @@ static bool promoteSingleBlockAlloca(
     LBI.deleteValue(LI);
   }
 
+  // Each #dbg_value with a deref takes the value of the last store to the
+  // alloca, with its deref stripped.
+  SmallVector<std::pair<DbgVariableRecord *, Value *>, 1> DVRIndirectValues;
+  for (DbgVariableRecord *DbgItem : Info.DPUsers) {
+    if (!DbgItem->isDbgValue() || !DbgItem->getExpression()->startsWithDeref())
+      continue;
+
+    StoreInst *SI = DVRIndirectValueLastStore.lookup(DbgItem);
+    // If there is no store to the alloca yet, or if the content is undef, the
+    // variable should keep its previous location.
+    Value *LastStoreValue = nullptr;
+    if (SI && (!isa<UndefValue>(SI->getValueOperand()) ||
+               isa<PoisonValue>(SI->getValueOperand()))) {
+      LastStoreValue = SI->getValueOperand();
+    }
+
+    // If the next instruction is a store, mark the record for removal to avoid
+    // a duplicate record, as the store will also create a record.
+    auto *Next = dyn_cast<StoreInst>(DbgItem->getInstruction());
+    if (Next && Next->getPointerOperand() == AI) {
+      LastStoreValue = nullptr;
+    }
+    DVRIndirectValues.push_back({DbgItem, LastStoreValue});
+  }
+
   // Remove the (now dead) stores and alloca.
   DIBuilder DIB(*AI->getModule(), /*AllowUnresolved*/ false);
   while (!AI->use_empty()) {
@@ -747,8 +791,16 @@ static bool promoteSingleBlockAlloca(
     for (DbgVariableRecord *DbgItem : Info.DPUsers) {
       if (DbgItem->isAddressOfVariable()) {
         ConvertDebugDeclareToDebugValue(DbgItem, SI, DIB);
+      } else if (DbgItem->isDbgDeclareValue() &&
+                 DbgItem->getExpression()->startsWithDeref()) {
+        // A #dbg_declare_value is converted to a #dbg_value at each store,
+        // with its deref stripped.
+        InsertDebugValueAtStoreLoc(DbgItem, SI, DIB);
       }
     }
+    // Each live #dbg_value is cloned at each store with its deref stripped.
+    for (DbgVariableRecord *DbgItem : DVRIndirectValuesAtStore.lookup(SI))
+      InsertDebugValueAtStoreLoc(DbgItem, SI, DIB);
 
     SI->eraseFromParent();
     LBI.deleteValue(SI);
@@ -758,15 +810,89 @@ static bool promoteSingleBlockAlloca(
   at::deleteAssignmentMarkers(AI);
   AI->eraseFromParent();
 
-  // The alloca's debuginfo can be removed as well.
+  // The alloca's #dbg_declare records have been rewritten and can be deleted.
   for (DbgVariableRecord *DbgItem : Info.DPUsers) {
     if (DbgItem->isAddressOfVariable() ||
-        DbgItem->getExpression()->startsWithDeref())
+        (DbgItem->isDbgDeclareValue() &&
+         DbgItem->getExpression()->startsWithDeref()))
       DbgItem->eraseFromParent();
+  }
+  // Indirect #dbg_value records are rewritten to use the last store to the
+  // alloca, or removed if there is none.
+  for (auto [DbgItem, V] : DVRIndirectValues) {
+    if (!V) {
+      DbgItem->eraseFromParent();
+      continue;
+    }
+    DbgItem->setRawLocation(ValueAsMetadata::get(V));
+    DbgItem->setExpression(DIExpression::get(
+        V->getContext(), DbgItem->getExpression()
+                             ->getSingleLocationExpressionElements()
+                             ->drop_front()));
   }
 
   ++NumLocalPromoted;
   return true;
+}
+
+/// Collect which records are valid at each store, and which store reaches each
+/// record, walking each block once for all allocas.
+void PromoteMem2Reg::collectDVRIndirectValuesAtStores() {
+  // A #dbg_value with a deref can be cloned and rewritten at each store.
+  // Any other kind is left to be poisoned.
+  SmallPtrSet<DbgVariableRecord *, 8> DVRIndirectValues;
+  SmallSetVector<BasicBlock *, 4> BlocksToProcess;
+  for (Instruction *AI : Allocas)
+    for (DbgVariableRecord *DVR : findDVRValues(AI))
+      if (DVR->isDbgValue() && DVR->getExpression()->startsWithDeref()) {
+        DVRIndirectValues.insert(DVR);
+        BlocksToProcess.insert(DVR->getParent());
+      }
+
+  // Only promoteSingleBlockAlloca is supported, so each block is processed
+  // individually.
+  for (BasicBlock *BB : BlocksToProcess) {
+    // The records alive at this point, for each variable. There can be
+    // multiple if there are fragments.
+    SmallDenseMap<DebugVariableAggregate, SmallVector<DbgVariableRecord *, 1>>
+        LiveByVar;
+    // The records alive at this point, whose value use the alloca.
+    SmallDenseMap<Value *, SmallVector<DbgVariableRecord *, 1>> LiveByAlloca;
+    // The last store to each alloca before this point.
+    SmallDenseMap<Value *, StoreInst *> LastStore;
+    for (Instruction &I : *BB) {
+      for (DbgVariableRecord &DVR : filterDbgVars(I.getDbgRecordRange())) {
+        // Only #dbg_values have a meaningful location.
+        if (!DVR.isDbgValue())
+          continue;
+        // Any overlapping previous record is no longer live.
+        auto &Live = LiveByVar[DebugVariableAggregate(&DVR)];
+        erase_if(Live, [&](DbgVariableRecord *L) {
+          if (!L->getExpression()->fragmentsOverlap(DVR.getExpression()))
+            return false;
+          erase(LiveByAlloca[L->getVariableLocationOp(0)], L);
+          return true;
+        });
+        // If this is one of our indirect records, mark it live.
+        if (DVRIndirectValues.contains(&DVR)) {
+          Live.push_back(&DVR);
+          Value *Ptr = DVR.getVariableLocationOp(0);
+          LiveByAlloca[Ptr].push_back(&DVR);
+          if (StoreInst *SI = LastStore.lookup(Ptr))
+            DVRIndirectValueLastStore[&DVR] = SI;
+        }
+      }
+      // Save the records alive at this point.
+      auto *SI = dyn_cast<StoreInst>(&I);
+      if (!SI)
+        continue;
+      LastStore[SI->getPointerOperand()] = SI;
+      // Copy the list of live records into the map, if it was tracked.
+      auto Live = LiveByAlloca.lookup(SI->getPointerOperand());
+      if (!Live.empty())
+        DVRIndirectValuesAtStore[SI] = std::move(Live);
+    }
+  }
 }
 
 void PromoteMem2Reg::run() {
@@ -786,15 +912,17 @@ void PromoteMem2Reg::run() {
   // LBI.getInstructionIndex lookup causes a full O(|BB|) basic block rescan.
   // Doing all inserts in advance lets us capture all the new instructions in
   // just a single rescan.
-  for (AllocaInst *AI : Allocas) {
+  for (Instruction *AI : Allocas) {
     assert(isAllocaPromotable(AI) && "Cannot promote non-promotable alloca!");
     assert(AI->getParent()->getParent() == &F &&
            "All allocas should be in the same function, which is same as DF!");
     removeIntrinsicUsers(AI);
   }
 
+  collectDVRIndirectValuesAtStores();
+
   for (unsigned AllocaNum = 0; AllocaNum != Allocas.size(); ++AllocaNum) {
-    AllocaInst *AI = Allocas[AllocaNum];
+    Instruction *AI = Allocas[AllocaNum];
 
     if (AI->use_empty()) {
       // If there are no uses of the alloca, just delete it now.
@@ -826,7 +954,8 @@ void PromoteMem2Reg::run() {
     // linear sweep over the block to eliminate it.
     if (Info.OnlyUsedInOneBlock &&
         promoteSingleBlockAlloca(AI, Info, LBI, SQ.DL, DT, AC,
-                                 &DVRAssignsToDelete)) {
+                                 &DVRAssignsToDelete, DVRIndirectValuesAtStore,
+                                 DVRIndirectValueLastStore)) {
       // The alloca has been processed, move on.
       RemoveFromAllocasList(AllocaNum);
       continue;
@@ -853,7 +982,7 @@ void PromoteMem2Reg::run() {
     // Determine which blocks the value is live in.  These are blocks which lead
     // to uses.
     SmallPtrSet<BasicBlock *, 32> LiveInBlocks;
-    ComputeLiveInBlocks(AI, Info, DefBlocks, LiveInBlocks);
+    ComputeLiveInBlocks(AI, Info, DefBlocks, LiveInBlocks, LBI);
 
     // At this point, we're committed to promoting the alloca using IDF's, and
     // the standard SSA construction algorithm.  Determine which blocks need phi
@@ -1014,44 +1143,43 @@ void PromoteMem2Reg::run() {
 /// inserting PHI nodes into blocks which don't lead to uses (thus, the
 /// inserted phi nodes would be dead).
 void PromoteMem2Reg::ComputeLiveInBlocks(
-    AllocaInst *AI, AllocaInfo &Info,
+    Instruction *AI, AllocaInfo &Info,
     const SmallPtrSetImpl<BasicBlock *> &DefBlocks,
-    SmallPtrSetImpl<BasicBlock *> &LiveInBlocks) {
+    SmallPtrSetImpl<BasicBlock *> &LiveInBlocks, LargeBlockInfo &LBI) {
   // To determine liveness, we must iterate through the predecessors of blocks
   // where the def is live.  Blocks are added to the worklist if we need to
-  // check their predecessors.  Start with all the using blocks.
-  SmallVector<BasicBlock *, 64> LiveInBlockWorklist(Info.UsingBlocks.begin(),
-                                                    Info.UsingBlocks.end());
+  // check their predecessors.
+  SmallVector<BasicBlock *, 64> LiveInBlockWorklist;
 
   // If any of the using blocks is also a definition block, check to see if the
   // definition occurs before or after the use.  If it happens before the use,
   // the value isn't really live-in.
-  for (unsigned i = 0, e = LiveInBlockWorklist.size(); i != e; ++i) {
-    BasicBlock *BB = LiveInBlockWorklist[i];
-    if (!DefBlocks.count(BB))
-      continue;
+  struct FirstAccess {
+    unsigned Index = std::numeric_limits<unsigned>::max();
+    bool IsLoad = false;
+  };
+  SmallDenseMap<BasicBlock *, FirstAccess, 8> DefUseFirstAccess;
+  for (BasicBlock *BB : Info.UsingBlocks) {
+    if (!DefBlocks.contains(BB))
+      LiveInBlockWorklist.push_back(BB);
+    else
+      DefUseFirstAccess.try_emplace(BB);
+  }
 
-    // Okay, this is a block that both uses and defines the value.  If the first
-    // reference to the alloca is a def (store), then we know it isn't live-in.
-    for (BasicBlock::iterator I = BB->begin();; ++I) {
-      if (StoreInst *SI = dyn_cast<StoreInst>(I)) {
-        if (SI->getOperand(1) != AI)
-          continue;
-
-        // We found a store to the alloca before a load.  The alloca is not
-        // actually live-in here.
-        LiveInBlockWorklist[i] = LiveInBlockWorklist.back();
-        LiveInBlockWorklist.pop_back();
-        --i;
-        --e;
-        break;
-      }
-
-      if (LoadInst *LI = dyn_cast<LoadInst>(I))
-        // Okay, we found a load before a store to the alloca.  It is actually
-        // live into this block.
-        if (LI->getOperand(0) == AI)
-          break;
+  if (!DefUseFirstAccess.empty()) {
+    for (Instruction *User : AI->users()) {
+      auto It = DefUseFirstAccess.find(User->getParent());
+      if (It == DefUseFirstAccess.end())
+        continue;
+      unsigned Idx = LBI.getInstructionIndex(User);
+      if (Idx < It->second.Index)
+        It->second = {Idx, isa<LoadInst>(User)};
+    }
+    for (const auto &[BB, Access] : DefUseFirstAccess) {
+      assert(Access.Index != std::numeric_limits<unsigned>::max() &&
+             "Def-use block must have an access to AI");
+      if (Access.IsLoad)
+        LiveInBlockWorklist.push_back(BB);
     }
   }
 
@@ -1183,11 +1311,10 @@ void PromoteMem2Reg::RenamePass(BasicBlock *BB, BasicBlock *Pred) {
     Instruction *I = &*II++; // get the instruction, increment iterator
 
     if (LoadInst *LI = dyn_cast<LoadInst>(I)) {
-      AllocaInst *Src = dyn_cast<AllocaInst>(LI->getPointerOperand());
-      if (!Src)
+      if (!isa<AllocaInst, StructuredAllocaInst>(LI->getPointerOperand()))
         continue;
 
-      auto AI = AllocaLookup.find(Src);
+      auto AI = AllocaLookup.find(LI->getPointerOperand());
       if (AI == AllocaLookup.end())
         continue;
 
@@ -1200,11 +1327,10 @@ void PromoteMem2Reg::RenamePass(BasicBlock *BB, BasicBlock *Pred) {
     } else if (StoreInst *SI = dyn_cast<StoreInst>(I)) {
       // Delete this instruction and mark the name as the current holder of the
       // value
-      AllocaInst *Dest = dyn_cast<AllocaInst>(SI->getPointerOperand());
-      if (!Dest)
+      if (!isa<AllocaInst, StructuredAllocaInst>(SI->getPointerOperand()))
         continue;
 
-      auto ai = AllocaLookup.find(Dest);
+      auto ai = AllocaLookup.find(SI->getPointerOperand());
       if (ai == AllocaLookup.end())
         continue;
 
@@ -1233,11 +1359,17 @@ void PromoteMem2Reg::RenamePass(BasicBlock *BB, BasicBlock *Pred) {
       pushToWorklist(S, BB);
 }
 
-void llvm::PromoteMemToReg(ArrayRef<AllocaInst *> Allocas, DominatorTree &DT,
+void llvm::PromoteMemToReg(ArrayRef<Instruction *> Allocas, DominatorTree &DT,
                            AssumptionCache *AC) {
   // If there is nothing to do, bail out...
   if (Allocas.empty())
     return;
+
+  assert(llvm::all_of(Allocas,
+                      [](Instruction *Inst) {
+                        return isa<AllocaInst, StructuredAllocaInst>(Inst);
+                      }) &&
+         "Can only promote allocas");
 
   PromoteMem2Reg(Allocas, DT, AC).run();
 }

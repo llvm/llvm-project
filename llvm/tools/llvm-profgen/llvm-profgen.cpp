@@ -15,7 +15,6 @@
 #include "PerfReader.h"
 #include "ProfileGenerator.h"
 #include "ProfiledBinary.h"
-#include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
@@ -90,12 +89,24 @@ static cl::opt<std::string> DataAccessProfileFilename(
     cl::cat(ProfGenCategory));
 
 static cl::opt<std::string> ETMPath("etm", cl::value_desc("etm"),
-                                    cl::desc("Path of raw ETM trace file"),
+                                    cl::desc("Path of raw ETM/ITM trace file"),
                                     cl::cat(ProfGenCategory));
 
+// Per the Arm CoreSight specification, each trace source in a shared stream has
+// its own 7-bit Trace ID (0x01-0x6F), configured in separate hardware registers
+// for ETM (TRCTRACEIDR) and ITM (ITM_TCR). Since the specification does not
+// define fixed IDs, different debug probes use different values (e.g., 0x01
+// for ETM and 0x11 for ITM).
 static cl::opt<unsigned> ETMTraceID(
-    "etm-trace-id", cl::init(0x10),
-    cl::desc("CoreSight Trace ID (CSID) used to route ETM trace data."),
+    "etm-trace-id", cl::init(0x01),
+    cl::desc("ARM CoreSight Trace ID (CSID) used to route ETM trace data "
+             "(default: 0x01)."),
+    cl::cat(ProfGenCategory));
+
+static cl::opt<unsigned> ITMTraceID(
+    "itm-trace-id", cl::init(0x11),
+    cl::desc("ARM CoreSight Trace ID (CSID) used to route ITM trace data "
+             "(default: 0x11)."),
     cl::cat(ProfGenCategory));
 
 static cl::opt<std::string>
@@ -203,11 +214,16 @@ int main(int argc, const char *argv[]) {
     auto FS = vfs::getRealFileSystem();
     auto ReaderOrErr =
         SampleProfileReader::create(SampleProfFilename, Context, *FS);
-    if (std::error_code EC = ReaderOrErr.getError())
-      exitWithError(EC, SampleProfFilename);
+    if (std::error_code EC = ReaderOrErr.getError()) {
+      reportError(EC.message(), SampleProfFilename);
+      return EXIT_FAILURE;
+    }
     std::unique_ptr<sampleprof::SampleProfileReader> Reader =
         std::move(ReaderOrErr.get());
-    Reader->read();
+    if (std::error_code EC = Reader->read()) {
+      reportError(EC.message(), SampleProfFilename);
+      return EXIT_FAILURE;
+    }
     std::unique_ptr<ProfileGeneratorBase> Generator =
         ProfileGeneratorBase::create(Binary.get(), Reader->getProfiles(),
                                      Reader->profileIsCS());
@@ -225,7 +241,8 @@ int main(int argc, const char *argv[]) {
 
     if (File.Format == InputFormat::ETMFormat) {
       EtmReader = std::make_unique<ETMReader>(Binary.get(), File.InputFilePath,
-                                              static_cast<uint8_t>(ETMTraceID));
+                                              static_cast<uint8_t>(ETMTraceID),
+                                              static_cast<uint8_t>(ITMTraceID));
       EtmReader->parseETMTraces();
       Counters = &EtmReader->getSampleCounters();
     } else {
@@ -235,9 +252,10 @@ int main(int argc, const char *argv[]) {
 
       if (!DataAccessProfileFilename.empty()) {
         if (PerfReader->profileIsCS() || Binary->usePseudoProbes()) {
-          exitWithError("Symbolizing vtables from data access profiles is not "
-                        "yet supported for context-sensitive perf traces or "
-                        "when pseudo-probe based mapping is enabled. ");
+          reportError("Symbolizing vtables from data access profiles is not "
+                      "yet supported for context-sensitive perf traces or "
+                      "when pseudo-probe based mapping is enabled. ");
+          return EXIT_FAILURE;
         }
         // Parse the data access perf traces into <ip, data-addr> pairs,
         // symbolize the data-addr to data-symbol. If the data-addr is a vtable,
@@ -245,8 +263,9 @@ int main(int argc, const char *argv[]) {
         if (Error E = PerfReader->parseDataAccessPerfTraces(
                 DataAccessProfileFilename, PIDFilter)) {
           handleAllErrors(std::move(E), [&](const StringError &SE) {
-            exitWithError(SE.getMessage());
+            reportError(SE.getMessage());
           });
+          return EXIT_FAILURE;
         }
       }
       Counters = &PerfReader->getSampleCounters();

@@ -42,61 +42,35 @@ constexpr size_t SIG_ARRAY_SIZE = max_key_val(PLATFORM_SIGNALS) + 1;
 constexpr MessageMapper<SIG_ARRAY_SIZE, TOTAL_STR_LEN>
     signal_mapper(PLATFORM_SIGNALS);
 
-cpp::string_view signal_base_string(int &sig_num) {
+const char *build_signal_string(int sig_num,
+                                cpp::span<char> buffer LIBC_LIFETIMEBOUND) {
+  const char *base_str = "Unknown signal";
   if (sig_num >= SIGRTMIN && sig_num <= SIGRTMAX) {
+    base_str = "Real-time signal";
     sig_num -= SIGRTMIN;
-    return "Real-time signal";
   }
-  return "Unknown signal";
-}
 
-// The buffer has to hold the text and a terminator for the caller that wants a
-// C string. Otherwise only the base string is given.
-bool can_build_signal_string(cpp::string_view base_str,
-                             cpp::span<char> buffer) {
-  return buffer.size() >=
-         base_str.size() + 1 + IntegerToString<int>::buffer_size() + 1;
-}
+  // If the buffer might not hold base_str + ' ' + num_str and a terminator,
+  // then just return base_str.
+  if (buffer.size() < SIG_BUFFER_SIZE)
+    return base_str;
 
-// Writes the text into the buffer without a terminator.
-cpp::string_view build_signal_string(cpp::string_view base_str, int sig_num,
-                                     cpp::span<char> buffer) {
   cpp::StringStream buffer_stream(buffer);
-  buffer_stream << base_str << ' ' << sig_num;
-  return buffer_stream.str();
+  buffer_stream << base_str << ' ' << sig_num << '\0';
+  return buffer.data();
 }
 
 } // namespace
 
-cpp::string_view get_signal_string(int sig_num) {
-  return get_signal_string(sig_num, {signal_buffer, SIG_BUFFER_SIZE});
+const char *get_signal_string(int sig_num) {
+  return get_signal_string(sig_num, signal_buffer);
 }
 
-cpp::string_view get_signal_string(int sig_num, cpp::span<char> buffer) {
-  auto opt_str = signal_mapper.get_str(sig_num);
-  if (opt_str)
-    return *opt_str;
-  cpp::string_view base_str = signal_base_string(sig_num);
-  if (!can_build_signal_string(base_str, buffer))
-    return base_str;
-  return build_signal_string(base_str, sig_num, buffer);
-}
-
-const char *get_signal_cstring(int sig_num) {
-  return get_signal_cstring(sig_num, {signal_buffer, SIG_BUFFER_SIZE});
-}
-
-const char *get_signal_cstring(int sig_num, cpp::span<char> buffer) {
-  // The descriptions of known signals are stored with their terminator.
-  auto opt_str = signal_mapper.get_str(sig_num);
-  if (opt_str)
+const char *get_signal_string(int sig_num,
+                              cpp::span<char> buffer LIBC_LIFETIMEBOUND) {
+  if (auto opt_str = signal_mapper.get_str(sig_num))
     return opt_str->data();
-  cpp::string_view base_str = signal_base_string(sig_num);
-  if (!can_build_signal_string(base_str, buffer))
-    return base_str.data();
-  cpp::string_view text = build_signal_string(base_str, sig_num, buffer);
-  buffer[text.size()] = '\0';
-  return buffer.data();
+  return build_signal_string(sig_num, buffer);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

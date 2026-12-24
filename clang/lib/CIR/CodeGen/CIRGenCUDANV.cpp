@@ -101,7 +101,8 @@ public:
                      getDeviceSideName(cast<NamedDecl>(vd)),
                      cir::CUDADeviceVarKind::Variable, isExtern, isConstant,
                      vd->hasAttr<HIPManagedAttr>(),
-                     /*surfTexType=*/0));
+                     /*surfTexType=*/0,
+                     /*normalized=*/false));
     deviceVars.push_back({
         var,
         vd,
@@ -119,7 +120,8 @@ public:
                      getDeviceSideName(cast<NamedDecl>(vd)),
                      cir::CUDADeviceVarKind::Surface, isExtern,
                      /*isConstant=*/false,
-                     /*isManaged=*/false, surfaceType));
+                     /*isManaged=*/false, surfaceType,
+                     /*normalized=*/false));
 
     deviceVars.push_back({
         var,
@@ -128,7 +130,8 @@ public:
     });
   }
 
-  void registerDeviceTex(const VarDecl *vd, cir::GlobalOp &var, bool isExtern) {
+  void registerDeviceTex(const VarDecl *vd, cir::GlobalOp &var, bool isExtern,
+                         int32_t textureType, bool normalized) {
     auto &builder = cgm.getBuilder();
 
     var->setAttr(cir::CUDAVarRegistrationInfoAttr::getMnemonic(),
@@ -137,8 +140,7 @@ public:
                      getDeviceSideName(cast<NamedDecl>(vd)),
                      cir::CUDADeviceVarKind::Texture, isExtern,
                      /*isConstant=*/false,
-                     /*isManaged=*/false,
-                     /*surfTexType=*/0));
+                     /*isManaged=*/false, textureType, normalized));
 
     deviceVars.push_back({
         var,
@@ -168,6 +170,10 @@ CIRGenNVCUDARuntime::CIRGenNVCUDARuntime(CIRGenModule &cgm)
     prefix = "hip";
   else
     prefix = "cuda";
+  if (cgm.getLangOpts().CUDANVCCABI &&
+      cgm.getLangOpts().GPURelocatableDeviceCode &&
+      !cgm.getLangOpts().CUDAIsDevice)
+    cgm.errorNYI("CIRGenNVCUDARuntime: NVCC ABI with relocatable device code");
 }
 
 mlir::Value CIRGenNVCUDARuntime::prepareKernelArgs(CIRGenFunction &cgf,
@@ -363,8 +369,7 @@ void CIRGenNVCUDARuntime::emitDeviceStub(CIRGenFunction &cgf, cir::FuncOp fn,
     auto gv = cir::GlobalViewAttr::get(fnPtrTy, sym);
 
     globalOp->setAttr("initial_value", gv);
-    globalOp->setAttr("alignment", builder.getI64IntegerAttr(
-                                       cgm.getPointerAlign().getQuantity()));
+    globalOp.setAlignment(cgm.getPointerAlign().getQuantity());
 
     // The stub's linkage is only final once it is defined, so the handle
     // takes it over here.
@@ -429,8 +434,7 @@ mlir::Operation *CIRGenNVCUDARuntime::getKernelHandle(cir::FuncOp fn,
   cir::GlobalOp globalOp =
       cgm.createGlobalOp(fn.getLoc(), globalName, fnPtrTy, /*isConstant=*/true);
 
-  globalOp->setAttr("alignment", builder.getI64IntegerAttr(
-                                     cgm.getPointerAlign().getQuantity()));
+  globalOp.setAlignment(cgm.getPointerAlign().getQuantity());
 
   // Inherit visibility and comdat from the kernel's declaration.
   auto *fd = cast<FunctionDecl>(gd.getDecl());
@@ -463,10 +467,6 @@ void CIRGenNVCUDARuntime::internalizeDeviceSideVar(
       d->getType()->isCUDADeviceBuiltinTextureType()) {
     linkage = cir::GlobalLinkageKind::InternalLinkage;
   }
-
-  if (d->getType()->isCUDADeviceBuiltinTextureType())
-    cgm.errorNYI(d->getSourceRange(),
-                 "internalizeDeviceSideVar: CUDA Texture support");
 }
 
 std::string CIRGenNVCUDARuntime::getDeviceSideName(const NamedDecl *nd) {
@@ -544,8 +544,20 @@ void CIRGenNVCUDARuntime::handleVarRegistration(const VarDecl *vd,
   } else if (vd->getType()->isCUDADeviceBuiltinTextureType()) {
     // Builtin textures and their template arguments are also registered
     // with CUDA runtime.
+    const auto *td = cast<ClassTemplateSpecializationDecl>(
+        vd->getType()->castAsCXXRecordDecl());
+    const TemplateArgumentList &args = td->getTemplateArgs();
+
+    assert(args.size() == 3 &&
+           "Unexpected number of template arguments of CUDA device "
+           "builtin texture type.");
+
+    llvm::APSInt textureType = args[1].getAsIntegral();
+    llvm::APSInt normalized = args[2].getAsIntegral();
+
     if (!vd->hasExternalStorage())
-      registerDeviceTex(vd, var, !vd->hasDefinition());
+      registerDeviceTex(vd, var, !vd->hasDefinition(),
+                        textureType.getSExtValue(), normalized.getZExtValue());
   }
 }
 
@@ -589,6 +601,8 @@ void CIRGenNVCUDARuntime::recordDeviceBinary() {
     return;
 
   const LangOptions &langOpts = cgm.getLangOpts();
+  if (langOpts.GPURelocatableDeviceCode && !langOpts.CUDANVCCABI)
+    return;
   if ((langOpts.HIP || !langOpts.GPURelocatableDeviceCode) &&
       !hasEntitiesToRegister(cgm.getModule()))
     return;
