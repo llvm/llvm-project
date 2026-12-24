@@ -28,7 +28,7 @@
 /// 2. Analyze the GadgetGraph to determine which SOURCE+SINK pairs (i.e.,
 /// gadgets) are already mitigated by existing LFENCEs. If all gadgets have been
 /// mitigated, go to step 6.
-/// 3. Use a heuristic or plugin to approximate minimal LFENCE insertion.
+/// 3. Use a heuristic to approximate minimal LFENCE insertion.
 /// 4. Insert one LFENCE along each CFG edge that was cut in step 3.
 /// 5. Go to step 2.
 /// 6. If any LFENCEs were inserted, return `true` from runOnMachineFunction()
@@ -58,7 +58,6 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/DOTGraphTraits.h"
 #include "llvm/Support/Debug.h"
-#include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/GraphWriter.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -72,12 +71,6 @@ STATISTIC(NumFunctionsConsidered, "Number of functions analyzed");
 STATISTIC(NumFunctionsMitigated, "Number of functions for which mitigations "
                                  "were deployed");
 STATISTIC(NumGadgets, "Number of LVI gadgets detected during analysis");
-
-static llvm::sys::DynamicLibrary OptimizeDL;
-typedef int (*OptimizeCutT)(unsigned int *Nodes, unsigned int NodesSize,
-                            unsigned int *Edges, int *EdgeValues,
-                            int *CutEdges /* out */, unsigned int EdgesSize);
-static OptimizeCutT OptimizeCut = nullptr;
 
 namespace {
 
@@ -141,8 +134,6 @@ private:
   getGadgetGraph(MachineFunction &MF, const MachineLoopInfo &MLI,
                  const MachineDominatorTree &MDT,
                  const MachineDominanceFrontier &MDF) const;
-  int hardenLoadsWithPlugin(MachineFunction &MF,
-                            std::unique_ptr<MachineGadgetGraph> Graph) const;
   int hardenLoadsWithHeuristic(MachineFunction &MF,
                                std::unique_ptr<MachineGadgetGraph> Graph) const;
   int elimMitigatedEdgesAndNodes(MachineGadgetGraph &G,
@@ -267,23 +258,7 @@ bool X86LoadValueInjectionLoadHardeningImpl::run(
       return false;
   }
 
-  int FencesInserted;
-  if (!CLOpts.lvi_load_opt_plugin.empty()) {
-    if (!OptimizeDL.isValid()) {
-      std::string ErrorMsg;
-      OptimizeDL = llvm::sys::DynamicLibrary::getPermanentLibrary(
-          CLOpts.lvi_load_opt_plugin.str().c_str(), &ErrorMsg);
-      if (!ErrorMsg.empty())
-        report_fatal_error(Twine("Failed to load opt plugin: \"") + ErrorMsg +
-                           "\"");
-      OptimizeCut = (OptimizeCutT)OptimizeDL.getAddressOfSymbol("optimize_cut");
-      if (!OptimizeCut)
-        report_fatal_error("Invalid optimization plugin");
-    }
-    FencesInserted = hardenLoadsWithPlugin(MF, std::move(Graph));
-  } else { // Use the default greedy heuristic
-    FencesInserted = hardenLoadsWithHeuristic(MF, std::move(Graph));
-  }
+  int FencesInserted = hardenLoadsWithHeuristic(MF, std::move(Graph));
 
   if (FencesInserted > 0)
     ++NumFunctionsMitigated;
@@ -574,51 +549,6 @@ X86LoadValueInjectionLoadHardeningImpl::trimMitigatedEdges(
                                RemainingGadgets);
   }
   return Graph;
-}
-
-int X86LoadValueInjectionLoadHardeningImpl::hardenLoadsWithPlugin(
-    MachineFunction &MF, std::unique_ptr<MachineGadgetGraph> Graph) const {
-  int FencesInserted = 0;
-
-  do {
-    LLVM_DEBUG(dbgs() << "Eliminating mitigated paths...\n");
-    Graph = trimMitigatedEdges(std::move(Graph));
-    LLVM_DEBUG(dbgs() << "Eliminating mitigated paths... Done\n");
-    if (Graph->NumGadgets == 0)
-      break;
-
-    LLVM_DEBUG(dbgs() << "Cutting edges...\n");
-    EdgeSet CutEdges{*Graph};
-    auto Nodes = std::make_unique<unsigned int[]>(Graph->nodes_size() +
-                                                  1 /* terminator node */);
-    auto Edges = std::make_unique<unsigned int[]>(Graph->edges_size());
-    auto EdgeCuts = std::make_unique<int[]>(Graph->edges_size());
-    auto EdgeValues = std::make_unique<int[]>(Graph->edges_size());
-    for (const Node &N : Graph->nodes()) {
-      Nodes[Graph->getNodeIndex(N)] = Graph->getEdgeIndex(*N.edges_begin());
-    }
-    Nodes[Graph->nodes_size()] = Graph->edges_size(); // terminator node
-    for (const Edge &E : Graph->edges()) {
-      Edges[Graph->getEdgeIndex(E)] = Graph->getNodeIndex(*E.getDest());
-      EdgeValues[Graph->getEdgeIndex(E)] = E.getValue();
-    }
-    OptimizeCut(Nodes.get(), Graph->nodes_size(), Edges.get(), EdgeValues.get(),
-                EdgeCuts.get(), Graph->edges_size());
-    for (int I = 0; I < Graph->edges_size(); ++I)
-      if (EdgeCuts[I])
-        CutEdges.set(I);
-    LLVM_DEBUG(dbgs() << "Cutting edges... Done\n");
-    LLVM_DEBUG(dbgs() << "Cut " << CutEdges.count() << " edges\n");
-
-    LLVM_DEBUG(dbgs() << "Inserting LFENCEs...\n");
-    FencesInserted += insertFences(MF, *Graph, CutEdges);
-    LLVM_DEBUG(dbgs() << "Inserting LFENCEs... Done\n");
-    LLVM_DEBUG(dbgs() << "Inserted " << FencesInserted << " fences\n");
-
-    Graph = GraphBuilder::trim(*Graph, NodeSet{*Graph}, CutEdges);
-  } while (true);
-
-  return FencesInserted;
 }
 
 int X86LoadValueInjectionLoadHardeningImpl::hardenLoadsWithHeuristic(
