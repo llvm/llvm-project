@@ -384,6 +384,23 @@ public:
   static const mask xdigit       = _ISXDIGIT;
   static const mask blank        = _ISBLANK;
   static const mask __regex_word = 0x8000;
+#elif _LIBCPP_LIBC_PICOLIBC
+  // Same type as Picolibc's _ctype_wide array in picolibc/libc/include/ctype.h.
+  typedef short mask;
+  static const mask space        = __CTYPE_SPACE;
+  static const mask print        = __CTYPE_PUNCT | __CTYPE_UPPER | __CTYPE_LOWER | __CTYPE_DIGIT | __CTYPE_BLANK;
+  static const mask cntrl        = __CTYPE_CNTRL;
+  static const mask upper        = __CTYPE_UPPER;
+  static const mask lower        = __CTYPE_LOWER;
+  static const mask alpha        = __CTYPE_UPPER | __CTYPE_LOWER;
+  static const mask digit        = __CTYPE_DIGIT;
+  static const mask punct        = __CTYPE_PUNCT;
+  static const mask xdigit       = __CTYPE_HEX | __CTYPE_DIGIT;
+  static const mask blank        = __CTYPE_BLANK | __CTYPE_TAB;
+  static const mask __regex_word = 0x200;
+#  define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_PRINT
+#  define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_ALPHA
+#  define _LIBCPP_CTYPE_MASK_IS_COMPOSITE_XDIGIT
 #elif _LIBCPP_LIBC_NEWLIB
   // Same type as Newlib's _ctype_ array in newlib/libc/include/ctype.h.
   typedef char mask;
