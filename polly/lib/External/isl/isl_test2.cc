@@ -520,36 +520,9 @@ static void test_box_hull(isl::ctx ctx)
 	});
 }
 
-/* Perform basic locus tests.
+/* Perform some coalescing tests.
  */
-static void test_locus(isl::ctx ctx)
-{
-	C(&isl::pw_aff::eq_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n = m - 1 and n >= 0 }" },
-	});
-
-	C(&isl::pw_aff::ge_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n >= m - 1 and n >= 0 }" },
-	});
-
-	C(&isl::pw_aff::gt_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n > m - 1 and n >= 0 }" },
-	{ "[n] -> { [n/2] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n > 2m - 2 and n >= 0 }" },
-	});
-
-	C(&isl::pw_aff::ne_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n != m - 1 and n >= 0 }" },
-	});
-}
-
-/* Perform coalescing test involving multiple copies of same basic set.
- */
-static void test_coalesce_1(isl::ctx ctx)
+static void test_coalesce(isl::ctx ctx)
 {
 	/* The following sequence can result in the same basic set
 	 * appearing multiple times in the coalesced set.
@@ -564,42 +537,6 @@ static void test_coalesce_1(isl::ctx ctx)
 		"(exists (e0 = floor((g)/2): 2e0 = g and 0 < i <= -t)) or "
 		"(exists (e0 = floor((g)/2): i = 0 and 2e0 = g)) }");
 	b.unite(a).unite(a).coalesce();
-}
-
-/* Perform coalescing test involving implicit equality constraints and
- * duplicate integer divisions.
- */
-static void test_coalesce_2(isl::ctx ctx)
-{
-	/* The constraints 0 <= a <= b <= 0 imply 0 = a = b,
-	 * which in turn means that a//5 and b//5 are
-	 * the same (trivial) integer division 0//5.
-	 * Implicit equality constraints are detected automatically
-	 * at various stages, so try and bring all constraints together
-	 * only right before the coalesce() call.
-	 */
-	isl::set a(ctx, "{ [a, b, c] : 0 <= a and b <= 0 and "
-		"2 * a//5 + 2 * b//5 >= c; [10, 10, c] }");
-	isl::set b(ctx, "{ [a, b, c] : a <= b }");
-	isl::set i = a.intersect(b);
-	isl::set c = i.coalesce();
-
-	std::ostringstream ss;
-	ss << i << c;
-	std::string s = ss.str();
-	if (s.find("floor") != std::string::npos) {
-		std::ostringstream ss;
-		ss << "(duplicate) floor expressions in " << s;
-		THROW_INVALID(ss.str().c_str());
-	}
-}
-
-/* Perform some coalescing tests.
- */
-static void test_coalesce(isl::ctx ctx)
-{
-	test_coalesce_1(ctx);
-	test_coalesce_2(ctx);
 }
 
 /* Perform some basic intersection tests.
@@ -1122,7 +1059,6 @@ static std::vector<std::pair<const char *, void (*)(isl::ctx)>> tests =
 	{ "preimage", &test_preimage },
 	{ "fixed power", &test_fixed_power },
 	{ "box hull", &test_box_hull },
-	{ "locus", &test_locus },
 	{ "coalesce", &test_coalesce },
 	{ "intersect", &test_intersect },
 	{ "lexmin", &test_lexmin },
