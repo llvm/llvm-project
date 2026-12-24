@@ -1156,16 +1156,12 @@ static void runIslScheduleOptimizerImpl(
 
     isl::union_map Validity = D.getDependences(ValidityKinds);
     isl::union_map Proximity = D.getDependences(ProximityKinds);
+    isl::union_map ExactValidity = Validity;
+    isl::union_map ExactProximity = Proximity;
 
-    // Simplify the dependences by removing the constraints introduced by the
-    // domains. This can speed up the scheduling time significantly, as large
-    // constant coefficients will be removed from the dependences. The
-    // introduction of some additional dependences reduces the possible
-    // transformations, but in most cases, such transformation do not seem to be
-    // interesting anyway. In some cases this option may stop the scheduler to
-    // find any schedule.
+    // Removing domain constraints can eliminate large coefficients and speed
+    // up scheduling. The additional dependences may rule out some schedules.
     if (SimplifyDeps == "yes") {
-      isl::union_map ExactProximity = Proximity;
       Validity = Validity.gist_domain(Domain);
       Validity = Validity.gist_range(Domain);
       Proximity = Proximity.gist_domain(Domain);
@@ -1220,6 +1216,19 @@ static void runIslScheduleOptimizerImpl(
     SC = SC.set_coincidence(Validity);
 
     {
+      IslQuotaScope MaxOpScope = MaxOpGuard.enter();
+      Schedule = SC.compute_schedule();
+    }
+
+    // Simplification can introduce cycles through statement instances outside
+    // their domains. Retry with exact dependences using the remaining quota.
+    if (Schedule.is_null() && SimplifyDeps == "yes" &&
+        !MaxOpGuard.hasQuotaExceeded()) {
+      POLLY_DEBUG(dbgs() << "Retrying with the exact dependences\n");
+      isl_ctx_reset_error(Ctx);
+      SC = SC.set_proximity(ExactProximity);
+      SC = SC.set_validity(ExactValidity);
+      SC = SC.set_coincidence(ExactValidity);
       IslQuotaScope MaxOpScope = MaxOpGuard.enter();
       Schedule = SC.compute_schedule();
     }
