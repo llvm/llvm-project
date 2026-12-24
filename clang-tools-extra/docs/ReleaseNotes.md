@@ -119,6 +119,10 @@ infrastructure are described first, followed by tool-specific sections.
   `__attribute__((...))` and `__declspec(...)`) from the declaration to the
   generated out-of-line definition.
 
+- New `Replace with structured binding` tweak that turns a variable declared
+  with `auto` into a structured binding, e.g.
+  `for (auto X : Map)` becomes `for (auto [key, value] : Map)`.
+
 #### Signature help
 
 - Parameters declared with a `decltype` are now displayed as the type the
