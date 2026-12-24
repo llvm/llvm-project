@@ -33,6 +33,7 @@ add_mlir_library(MLIRIR
   PatternMatch.cpp
   QuantStorageTypeInterface.cpp
   Region.cpp
+  RegionExitInterfaces.cpp
   RegionKindInterface.cpp
   Remarks.cpp
   SymbolTable.cpp
@@ -70,6 +71,7 @@ add_mlir_library(MLIRIR
   MLIRInferIntRangeInterfaceIncGen
   MLIROpAsmInterfaceIncGen
   MLIRQuantStorageTypeInterfaceIncGen
+  MLIRRegionExitInterfacesIncGen
   MLIRRegionKindInterfaceIncGen
   MLIRSideEffectInterfacesIncGen
   MLIRSymbolInterfacesIncGen
