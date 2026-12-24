@@ -3,7 +3,7 @@
 // RUN: %clang_cc1 -fsyntax-only -x c++ -std=c++03 -pedantic-errors -W %s
 
 #include "completely-empty-header-file.h"
-// no-warning -- an empty file is OK
+// Including an empty header does not add a declaration to the translation unit.
 
 #define A_MACRO_IS_NOT_GOOD_ENOUGH 1
 
