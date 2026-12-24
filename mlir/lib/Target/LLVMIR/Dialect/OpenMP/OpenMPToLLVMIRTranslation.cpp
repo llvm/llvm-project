@@ -5137,6 +5137,18 @@ convertOmpTaskwaitOp(omp::TaskwaitOp twOp, llvm::IRBuilderBase &builder,
   return success();
 }
 
+/// Whether the end-of-loop barrier of a host worksharing loop is redundant
+/// because the loop is the last operation of its combined parallel region.
+static bool isLoopBarrierRedundant(omp::WsloopOp wsloopOp,
+                                   bool isTargetDevice) {
+  if (isTargetDevice)
+    return false;
+  auto parallelOp =
+      dyn_cast_if_present<omp::ParallelOp>(wsloopOp->getParentOp());
+  return parallelOp && parallelOp.isCombined() &&
+         isa_and_present<omp::TerminatorOp>(wsloopOp->getNextNode());
+}
+
 /// Converts an OpenMP workshare loop into LLVM IR using OpenMPIRBuilder.
 static LogicalResult
 convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
@@ -5227,7 +5239,9 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
   bool isOrdered = wsloopOp.getOrdered().has_value();
   std::optional<omp::ScheduleModifier> scheduleMod = wsloopOp.getScheduleMod();
   bool isSimd = wsloopOp.getScheduleSimd();
-  bool loopNeedsBarrier = !wsloopOp.getNowait();
+  bool loopNeedsBarrier =
+      !wsloopOp.getNowait() &&
+      !isLoopBarrierRedundant(wsloopOp, ompBuilder->Config.isTargetDevice());
 
   // The only legal way for the direct parent to be omp.distribute is that this
   // represents 'distribute parallel do'. Otherwise, this is a regular
@@ -5435,10 +5449,11 @@ convertOmpWsloop(Operation &opInst, llvm::IRBuilderBase &builder,
     emitTaskReductionModifierFini(/*isWorksharing=*/true, builder,
                                   moduleTranslation);
 
-  // Process the reductions if required.
+  // Process the reductions if required. If the loop-end barrier was omitted,
+  // the reduction must not add its own.
   if (failed(createReductionsAndCleanup(*wsloopOp, builder, moduleTranslation,
                                         allocaIP, reductionInfo,
-                                        wsloopOp.getNowait(),
+                                        !loopNeedsBarrier,
                                         /*isTeamsReduction=*/false,
                                         /*excludeInscan=*/isInScanRegion)))
     return failure();

@@ -6,8 +6,8 @@
 ! added to this directory and sub-directories.
 !===----------------------------------------------------------------------===!
 
-! RUN: %flang_fc1 -fopenmp -emit-llvm %s -o - | FileCheck %s
-! RUN: %if amdgpu-registered-target %{ %flang_fc1 -triple amdgcn-amd-amdhsa -emit-llvm -fopenmp -fopenmp-is-target-device %s -o - | FileCheck %s %}
+! RUN: %flang_fc1 -fopenmp -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,HOST
+! RUN: %if amdgpu-registered-target %{ %flang_fc1 -triple amdgcn-amd-amdhsa -emit-llvm -fopenmp -fopenmp-is-target-device %s -o - | FileCheck %s --check-prefixes=CHECK,DEVICE %}
 
 subroutine lastprivate_allocatable_barrier_host
   integer, allocatable :: a
@@ -33,6 +33,11 @@ end subroutine
 ! CHECK-LABEL: define internal void @{{.*}}lastprivate_allocatable_barrier_{{(host|device)}}
 ! CHECK:         call void @__kmpc_barrier
 ! CHECK-NEXT:    br label %omp.wsloop.region
-! CHECK:         call void @__kmpc_barrier
-! CHECK-NEXT:    br label %omp_loop.after
+! On the host the end of the combined parallel region already synchronizes the
+! team, so the loop-end barrier is omitted. The device lowering conservatively
+! keeps it.
+! HOST-NOT:      call void @__kmpc_barrier
+! HOST:          br label %omp_loop.after
+! DEVICE:        call void @__kmpc_barrier
+! DEVICE-NEXT:   br label %omp_loop.after
 ! CHECK-LABEL: define{{.*}}void @{{.*}}lastprivate_allocatable_barrier_device
