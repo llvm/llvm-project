@@ -230,6 +230,24 @@ void TestThreadInfo(bool main) {
   EXPECT_TRUE((tls_begin < stk_begin) == (tls_end < stk_begin));
 #endif
 
+#if SANITIZER_GLIBC
+  // LSan finds memory referenced only through pthread_setspecific by scanning
+  // this range, so it must cover the first-level key slots in struct pthread.
+  pthread_key_t key;
+  ASSERT_EQ(0, pthread_key_create(&key, nullptr));
+  // glibc keeps keys below PTHREAD_KEY_2NDLEVEL_SIZE in struct pthread.
+  if (key < 32) {
+    int marker = 0;
+    ASSERT_EQ(0, pthread_setspecific(key, &marker));
+    bool found = false;
+    for (uptr p = RoundUpTo(tls_begin, sizeof(uptr));
+         p + sizeof(uptr) <= tls_end; p += sizeof(uptr))
+      found |= *reinterpret_cast<void**>(p) == &marker;
+    EXPECT_TRUE(found);
+  }
+  ASSERT_EQ(0, pthread_key_delete(key));
+#endif
+
 #if SANITIZER_APPLE
   ASSERT_LT(tls_begin, tls_end);
   InternalMmapVector<pthread_key_t> keys;
