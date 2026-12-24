@@ -21626,6 +21626,31 @@ static SDValue combineVMergeOfSelect(SDNode *N, SelectionDAG &DAG) {
       False, N->getOperand(3), N->getOperand(4));
 }
 
+static SDValue combineAndXorToAndn(SDNode *N, SelectionDAG &DAG,
+                                   const RISCVSubtarget &Subtarget) {
+  // Fold (X & M) ^ M to M & ~X so Zbb/Zbkb can select a single ANDN.
+  EVT VT = N->getValueType(0);
+  // RV64 promotes i32 operations during legalization, so match them before
+  // promotion as well as matching operations at the register width.
+  if (VT != Subtarget.getXLenVT() && !(Subtarget.is64Bit() && VT == MVT::i32))
+    return SDValue();
+
+  // Match all operand permutations with a single-use AND and the same mask.
+  using namespace SDPatternMatch;
+  SDValue X, Mask;
+  if (!sd_match(N, m_Xor(m_Value(Mask),
+                         m_OneUse(m_And(m_Value(X), m_Deferred(Mask))))))
+    return SDValue();
+
+  // Require ANDN support and avoid non-opaque constant masks, which may be
+  // cheaper to handle with immediate logical instructions.
+  if (!DAG.getTargetLoweringInfo().hasAndNot(Mask))
+    return SDValue();
+
+  SDLoc DL(N);
+  return DAG.getNode(ISD::AND, DL, VT, Mask, DAG.getNOT(DL, X, VT));
+}
+
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
                                  const RISCVSubtarget &Subtarget) {
   SDValue N0 = N->getOperand(0);
@@ -21677,6 +21702,9 @@ static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
   if (SDValue V = combineBinOpToReduce(N, DAG, Subtarget))
     return V;
   if (SDValue V = combineBinOpOfExtractToReduceTree(N, DAG, Subtarget))
+    return V;
+
+  if (SDValue V = combineAndXorToAndn(N, DAG, Subtarget))
     return V;
 
   // fold (xor (select cond, 0, y), x) ->
