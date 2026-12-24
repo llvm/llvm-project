@@ -288,8 +288,13 @@ bool ValueComparator::operator()(const Value &lhs, const Value &rhs) const {
     }
     lhsRegion = lhsBBArg.getParentRegion();
     rhsRegion = rhsBBArg.getParentRegion();
-    assert(lhsRegion != rhsRegion &&
-           "lhsRegion == rhsRegion implies lhs == rhs");
+    if (lhsRegion == rhsRegion) {
+      Block *lhsBlock = lhsBBArg.getOwner();
+      Block *rhsBlock = rhsBBArg.getOwner();
+      assert(lhsBlock != rhsBlock &&
+             "lhsBlock == rhsBlock implies lhs == rhs");
+      return lhsBlock->computeBlockNumber() < rhsBlock->computeBlockNumber();
+    }
   } else if (lhs.getDefiningOp() == rhs.getDefiningOp()) {
     return llvm::cast<OpResult>(lhs).getResultNumber() <
            llvm::cast<OpResult>(rhs).getResultNumber();
