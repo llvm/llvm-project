@@ -86,3 +86,8 @@ enum Car {
   Hatchback ///< Comment 4
 };
 } // namespace Vehicles
+
+class Traffic {
+public:
+  enum class Light : unsigned char { Stop, Go };
+};
