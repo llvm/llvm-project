@@ -29,7 +29,6 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
-#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -1011,6 +1010,7 @@ public:
   struct LaterWait {
     const MachineInstr *MI;
     AMDGPU::InstCounterType T;
+    unsigned Wait;
     // The wait count, less the operations issued on T since the use.
     unsigned Count;
   };
@@ -1022,6 +1022,8 @@ public:
   };
 
   explicit LoopUseRecorder(unsigned MinDistance) : MinDistance(MinDistance) {}
+  LoopUseRecorder(const LoopUseRecorder &) = delete;
+  LoopUseRecorder &operator=(const LoopUseRecorder &) = delete;
 
   void addUse(const MachineInstr *MI) { States.try_emplace(MI); }
   const UseState &getUse(const MachineInstr *MI) const {
@@ -1043,13 +1045,8 @@ private:
 void LoopUseRecorder::operator()(const MachineInstr &MI,
                                  const WaitcntBrackets &Brackets,
                                  const AMDGPU::Waitcnt &Wait) {
-  auto [FirstIt, Inserted] = FirstInst.try_emplace(MI.getParent());
-  if (Inserted)
-    FirstIt->second =
-        &*find_if(MI.getParent()->instrs(), [](const MachineInstr &I) {
-          return !isNonWaitcntMetaInst(I);
-        });
-  if (&MI == FirstIt->second) {
+  // The simulator always walks a block from its first instruction.
+  if (FirstInst.try_emplace(MI.getParent(), &MI).first->second == &MI) {
     Pos = 0;
     Active.clear();
   }
@@ -1061,8 +1058,8 @@ void LoopUseRecorder::operator()(const MachineInstr &MI,
       if (Wait.get(T) == ~0u)
         continue;
       unsigned Issued = Brackets.getLastScore(T) - S->LastScore[T];
-      S->Later.push_back(
-          {&MI, T, Wait.get(T) > Issued ? Wait.get(T) - Issued : 0});
+      S->Later.push_back({&MI, T, Wait.get(T),
+                          Wait.get(T) > Issued ? Wait.get(T) - Issued : 0});
     }
   }
   auto It = States.find(&MI);
@@ -1081,6 +1078,11 @@ void LoopUseRecorder::operator()(const MachineInstr &MI,
 bool LoopWaitSimulator::walkBlock(MachineBasicBlock &MBB,
                                   WaitcntBrackets &Brackets, unsigned &Budget,
                                   RegDepFn OnRegDep, BeforeWaitFn BeforeWait) {
+  // Charge the block too, it can be empty.
+  if (Budget == 0)
+    return false;
+  --Budget;
+
   const MachineInstr *CurMI = nullptr;
   auto OnDep = [&](MCRegister Reg, AMDGPU::InstCounterType T, unsigned Count) {
     if (OnRegDep)
@@ -4083,6 +4085,11 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
   DenseSet<VMEMID> LoopIDs;
   unsigned NumInsts = 0;
   for (MachineBasicBlock *MBB : ML->blocks()) {
+    if (!Stress) {
+      if (HoistSimBudget == 0)
+        return {};
+      --HoistSimBudget;
+    }
     for (MachineInstr &MI : MBB->instrs()) {
       if (isNonWaitcntMetaInst(MI))
         continue;
@@ -4183,8 +4190,7 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
 
   // Run 2: the loop alone. Record the wait that the loop needs for itself at
   // each dependency and the operations outstanding there.
-  const unsigned MinDistance = Opts.waitcnt_loop_hoist_min_distance;
-  LoopUseRecorder LoopUses(MinDistance);
+  LoopUseRecorder LoopUses(/*MinDistance=*/0);
   for (const auto &[Key, D] : Deps)
     LoopUses.addUse(Key.first);
   std::array<bool, AMDGPU::NUM_INST_CNTS> Growing{};
@@ -4264,7 +4270,7 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
 
     std::unique_ptr<WaitcntBrackets> HoistEntry =
         ProjectEntry({Flags, HoistIDs});
-    LoopUseRecorder HoistUses(MinDistance);
+    LoopUseRecorder HoistUses(Opts.waitcnt_loop_hoist_min_distance);
     for (const HoistedUse &U : Uses)
       HoistUses.addUse(U.MI);
     if (!LoopWaitSimulator(*this, Blocks)
@@ -4280,15 +4286,13 @@ SmallVector<VMEMID, 4> SIInsertWaitcnts::analyzePreheaderHoist(
       const LoopUseRecorder::UseState &S = HoistUses.getUse(U.MI);
       if (S.Wait.get(U.T) <= EntryWaits.lookup(U.MI).get(U.T))
         return false;
-      // If the loop waits for the same operations soon after the use, and does
-      // not wait there without the hoist, the hoist only moves the wait in the
-      // loop down a few instructions and adds one to the preheader.
-      const auto *Drain =
-          find_if(S.Later, [&](const LoopUseRecorder::LaterWait &W) {
-            return W.T == U.T && W.Count <= U.Count;
-          });
-      return Drain == S.Later.end() ||
-             EntryWaits.lookup(Drain->MI).get(U.T) != ~0u;
+      // If the loop waits for the same operations soon after the use, and that
+      // wait is weaker or absent without the hoist, the hoist only moves the
+      // wait in the loop down a few instructions and adds one to the preheader.
+      return none_of(S.Later, [&](const LoopUseRecorder::LaterWait &W) {
+        return W.T == U.T && W.Count <= U.Count &&
+               W.Wait < EntryWaits.lookup(W.MI).get(U.T);
+      });
     };
     DenseSet<VMEMID> Kept;
     for (const HoistedUse &U : Uses) {
