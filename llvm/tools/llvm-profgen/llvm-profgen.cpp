@@ -139,22 +139,11 @@ static Error validateCommandLine() {
       return makeProfgenError(Msg);
     }
 
-    auto CheckFileExists = [](bool H, StringRef File) -> Error {
-      if (H && !llvm::sys::fs::exists(File))
-        return makeProfgenError("Input perf file(" + File + ") doesn't exist.");
-      return Error::success();
-    };
-
-    for (auto [HasFile, Filename] : {
-             std::pair<bool, StringRef>{HasPerfData, PerfDataFilename},
-             std::pair<bool, StringRef>{HasPerfScript, PerfScriptFilename},
-             std::pair<bool, StringRef>{HasUnsymbolizedProfile,
-                                        UnsymbolizedProfFilename},
-             std::pair<bool, StringRef>{HasSampleProfile, SampleProfFilename},
-             std::pair<bool, StringRef>{HasEtm, ETMPath},
-         }) {
-      if (Error E = CheckFileExists(HasFile, Filename))
-        return E;
+    for (const cl::opt<std::string> *Opt :
+         {&PerfDataFilename, &PerfScriptFilename, &UnsymbolizedProfFilename,
+          &SampleProfFilename, &ETMPath}) {
+      if (Opt->getNumOccurrences() > 0 && !llvm::sys::fs::exists(*Opt))
+        return makeProfgenError("Input perf file(" + *Opt + ") doesn't exist.");
     }
   }
 
