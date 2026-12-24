@@ -5,7 +5,7 @@
 inline MCRegisterClass createRegisterClass(LaneBitmask LaneMask = {}) {
   // clang-format off
   return {0, 0, 0, 0, 0, 0, 0, 0, 0, /*Allocatable=*/true, /*BaseClass=*/true,
-          0, 0, 0, LaneMask, 0, 0, 0, 0, 0, 0, 0, 0};
+          0, 0, 0, LaneMask, 0, 0, 0, 0, 0, 0, /*NumDisjointRegs=*/0, 0, 0};
   // clang-format on
 }
 

@@ -643,7 +643,7 @@ TEST(MachineInstrTest, SwapOperands) {
   // clang-format off
   MCRegisterClass RC{
       0, 0, 0, 0, 0, 0, 0, 0, 0, /*Allocatable=*/true, /*BaseClass=*/true,
-      0, 0, 0, {}, 0, 0, 0, 0, 0, 0, 0, 0};
+      0, 0, 0, {}, 0, 0, 0, 0, 0, 0, /*NumDisjointRegs=*/0, 0, 0};
   // clang-format on
   MachineRegisterInfo &MRI = MF->getRegInfo();
   Register A = MRI.createVirtualRegister(&RC);
