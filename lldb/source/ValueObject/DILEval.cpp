@@ -639,7 +639,10 @@ Interpreter::Visit(const IdentifierNode &node) {
 llvm::Expected<lldb::ValueObjectSP>
 Interpreter::Visit(const UnaryOpNode &node) {
   Status error;
-  auto op_or_err = Evaluate(node.GetOperand());
+  // Every operator except `*` acts on the referent of a reference.
+  auto op_or_err = node.GetKind() == UnaryOpKind::Deref
+                       ? Evaluate(node.GetOperand())
+                       : EvaluateAndDereference(node.GetOperand());
   if (!op_or_err)
     return op_or_err;
 
@@ -674,11 +677,6 @@ Interpreter::Visit(const UnaryOpNode &node) {
     return value;
   }
   case UnaryOpKind::Minus: {
-    if (operand->GetCompilerType().IsReferenceType()) {
-      operand = operand->Dereference(error);
-      if (error.Fail())
-        return error.ToError();
-    }
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetOperand().GetLocation());
     if (!conv_op)
@@ -704,11 +702,6 @@ Interpreter::Visit(const UnaryOpNode &node) {
     break;
   }
   case UnaryOpKind::Plus: {
-    if (operand->GetCompilerType().IsReferenceType()) {
-      operand = operand->Dereference(error);
-      if (error.Fail())
-        return error.ToError();
-    }
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetOperand().GetLocation());
     if (!conv_op)
@@ -727,11 +720,6 @@ Interpreter::Visit(const UnaryOpNode &node) {
     return operand;
   }
   case UnaryOpKind::Not: {
-    if (operand->GetCompilerType().IsReferenceType()) {
-      operand = operand->Dereference(error);
-      if (error.Fail())
-        return error.ToError();
-    }
     llvm::Expected<lldb::ValueObjectSP> conv_op =
         UnaryConversion(operand, node.GetLocation());
     if (!conv_op)
@@ -761,11 +749,6 @@ Interpreter::Visit(const UnaryOpNode &node) {
     break;
   }
   case UnaryOpKind::LNot: {
-    if (operand->GetCompilerType().IsReferenceType()) {
-      operand = operand->Dereference(error);
-      if (error.Fail())
-        return error.ToError();
-    }
     CompilerType operand_type = operand->GetCompilerType();
     if (!operand_type.IsContextuallyConvertibleToBool()) {
       std::string errMsg =
