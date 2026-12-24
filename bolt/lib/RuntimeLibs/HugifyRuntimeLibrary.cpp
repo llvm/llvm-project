@@ -34,6 +34,12 @@ static cl::opt<std::string>
 
 void HugifyRuntimeLibrary::adjustCommandLineOptions(
     const BinaryContext &BC) const {
+  if (!BC.HasRelocations && !BC.HasFixedLoadAddress && !BC.HasInterpHeader &&
+      !BC.IsStaticExecutable) {
+    errs() << "BOLT-ERROR: --hugify on a shared library requires relocations "
+              "(link with --emit-relocs)\n";
+    exit(1);
+  }
   if (opts::HotText) {
     errs()
         << "BOLT-ERROR: -hot-text should be applied to binaries with "
