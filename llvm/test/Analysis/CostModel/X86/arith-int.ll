@@ -977,7 +977,7 @@ define i32 @mul(i32 %arg) {
 ; AVX2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512F-LABEL: 'mul'
-; AVX512F-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:6 SizeLat:2 for: %I64 = mul i64 undef, undef
+; AVX512F-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:3 SizeLat:2 for: %I64 = mul i64 undef, undef
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:8 Lat:10 SizeLat:8 for: %V2I64 = mul <2 x i64> undef, undef
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:8 Lat:10 SizeLat:13 for: %V4I64 = mul <4 x i64> undef, undef
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:8 Lat:9 SizeLat:8 for: %V8I64 = mul <8 x i64> undef, undef
@@ -999,7 +999,7 @@ define i32 @mul(i32 %arg) {
 ; AVX512F-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512BW-LABEL: 'mul'
-; AVX512BW-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:6 SizeLat:2 for: %I64 = mul i64 undef, undef
+; AVX512BW-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:3 SizeLat:2 for: %I64 = mul i64 undef, undef
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:8 Lat:10 SizeLat:8 for: %V2I64 = mul <2 x i64> undef, undef
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:8 Lat:10 SizeLat:13 for: %V4I64 = mul <4 x i64> undef, undef
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:6 CodeSize:8 Lat:9 SizeLat:8 for: %V8I64 = mul <8 x i64> undef, undef
@@ -1021,7 +1021,7 @@ define i32 @mul(i32 %arg) {
 ; AVX512BW-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
 ;
 ; AVX512DQ-LABEL: 'mul'
-; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:6 SizeLat:2 for: %I64 = mul i64 undef, undef
+; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:1 CodeSize:1 Lat:3 SizeLat:2 for: %I64 = mul i64 undef, undef
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:15 SizeLat:3 for: %V2I64 = mul <2 x i64> undef, undef
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:15 SizeLat:3 for: %V4I64 = mul <4 x i64> undef, undef
 ; AVX512DQ-NEXT:  Cost Model: Found costs of RThru:3 CodeSize:1 Lat:15 SizeLat:3 for: %V8I64 = mul <8 x i64> undef, undef

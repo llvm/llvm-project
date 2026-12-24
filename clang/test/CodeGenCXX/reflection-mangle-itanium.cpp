@@ -51,3 +51,19 @@ int main() {
   // CHECK: @_Z3fooITnDaLDmta4TypeEEvv
   return 0;
 }
+
+int g(info, int);
+
+template <info R> struct S {
+  template <class T> static auto h(T t) -> decltype(g(info(), t)) { return 0; }
+  template <class T> static auto f(T t) -> decltype(g(R, t)) { return 0; }
+};
+
+void substituted() {
+  S<^^int>::f(1);
+  // CHECK: @_ZN1SILDmtyiEE1fIiEEDTcl1gLDmtyiEfp_EET_
+  S<info{}>::f(1);
+  // CHECK: @_ZN1SILDmnuEE1fIiEEDTcl1gLDmnuEfp_EET_
+  S<info{}>::h(1);
+  // CHECK: @_ZN1SILDmnuEE1hIiEEDTcl1gcvDm_Efp_EET_
+}

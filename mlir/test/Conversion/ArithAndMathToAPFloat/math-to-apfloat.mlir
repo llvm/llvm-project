@@ -78,3 +78,39 @@ func.func @test_vector() {
   %d1_vec = math.fma %a1_vec, %b1_vec, %c1_vec : vector<4xf8E4M3FN>
   return
 }
+
+// -----
+
+// f64 already has the width of the runtime's i64 bits: no extui / trunci.
+// CHECK-LABEL: func.func @f64_ops(
+//  CHECK-SAME:     %[[ARG0:.*]]: f64)
+//       CHECK:   %[[BITS0:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   %[[ABS:.*]] = call @_mlir_apfloat_abs(%{{.*}}, %[[BITS0]]) : (i32, i64) -> i64
+//   CHECK-NOT:   arith.trunci
+//       CHECK:   %[[ABSF:.*]] = arith.bitcast %[[ABS]] : i64 to f64
+//       CHECK:   %[[BITS1:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   call @_mlir_apfloat_isnormal(%{{.*}}, %[[BITS1]]) : (i32, i64) -> i1
+//       CHECK:   %[[BITS2:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   call @_mlir_apfloat_isnan(%{{.*}}, %[[BITS2]]) : (i32, i64) -> i1
+//       CHECK:   %[[BITS3:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   call @_mlir_apfloat_isfinite(%{{.*}}, %[[BITS3]]) : (i32, i64) -> i1
+//       CHECK:   %[[BITS4:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   call @_mlir_apfloat_isinfinite(%{{.*}}, %[[BITS4]]) : (i32, i64) -> i1
+//   CHECK-NOT:   arith.extui
+//       CHECK:   %[[FMA:.*]] = call @_mlir_apfloat_fused_multiply_add(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (i32, i64, i64, i64) -> i64
+//   CHECK-NOT:   arith.trunci
+//       CHECK:   arith.bitcast %[[FMA]] : i64 to f64
+func.func @f64_ops(%arg0: f64) -> (f64, i1, i1, i1, i1, f64) {
+  %abs = math.absf %arg0 : f64
+  %isnormal = math.isnormal %arg0 : f64
+  %isnan = math.isnan %arg0 : f64
+  %isfinite = math.isfinite %arg0 : f64
+  %isinf = math.isinf %arg0 : f64
+  %fma = math.fma %arg0, %arg0, %arg0 : f64
+  return %abs, %isnormal, %isnan, %isfinite, %isinf, %fma : f64, i1, i1, i1, i1, f64
+}

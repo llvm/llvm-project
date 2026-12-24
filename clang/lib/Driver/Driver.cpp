@@ -4274,7 +4274,7 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
         getFinalPhase(Args) == phases::Preprocess))
     return HostAction;
 
-  bool UsesLLVMOffloading = Args.hasArg(
+  bool UsesLLVMOffloading = Args.hasFlag(
       options::OPT_foffload_via_llvm, options::OPT_fno_offload_via_llvm, false);
 
   ActionList OffloadActions;
@@ -4644,11 +4644,12 @@ Action *Driver::ConstructPhaseAction(
       }
       return C.MakeAction<BackendJobAction>(Input, Output);
     }
-    // SYCL device compilations produce IR unless the user explicitly requested
-    // device-only assembly output, in which case emit textual SPIR-V.
-    if (Args.hasArg(options::OPT_emit_llvm) ||
-        (TargetDeviceOffloadKind == Action::OFK_SYCL &&
-         !(offloadDeviceOnly() && Args.hasArg(options::OPT_S)))) {
+    // SYCL device code is bitcode, even with -S. Only a device-only compilation
+    // with -S gives text: SPIR-V assembly, or LLVM IR with -emit-llvm.
+    if (TargetDeviceOffloadKind == Action::OFK_SYCL &&
+        (!offloadDeviceOnly() || !Args.hasArg(options::OPT_S)))
+      return C.MakeAction<BackendJobAction>(Input, types::TY_LLVM_BC);
+    if (Args.hasArg(options::OPT_emit_llvm)) {
       types::ID Output =
           Args.hasArg(options::OPT_S) ? types::TY_LLVM_IR : types::TY_LLVM_BC;
       return C.MakeAction<BackendJobAction>(Input, Output);

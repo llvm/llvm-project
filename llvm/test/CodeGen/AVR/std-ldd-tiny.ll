@@ -103,8 +103,6 @@ define void @stack_arg_no_fp(i8 %x) {
 ; TINY-NEXT:    subi r30, 255
 ; TINY-NEXT:    sbci r31, 255
 ; TINY-NEXT:    st Z, r24
-; TINY-NEXT:    subi r30, 1
-; TINY-NEXT:    sbci r31, 0
 ; TINY-NEXT:    rcall baz
 ; TINY-NEXT:    in r30, 61
 ; TINY-NEXT:    clr r31

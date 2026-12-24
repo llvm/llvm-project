@@ -49,14 +49,18 @@
 //    is nested inside the block_x strip, so consecutive iterations go to
 //    consecutive threads of a block and then to the next block.
 //
-// 2. Gang chunking: A block_x loop with gang(static:N) and no reductions gets
-//    an additional sequential loop of width N, so gangs receive chunks of N
-//    consecutive iterations in round-robin order.
+// 2. Chunking: A block_x loop with gang(static:N) or a thread_x loop with
+//    vector(static:N), and no reductions, gets an additional sequential loop
+//    of width N, so gangs or vector lanes receive chunks of N consecutive
+//    iterations in round-robin order. A vector chunk size takes precedence.
 //
-// 3. Fully covered loops: A thread_x loop whose trip count equals the thread_x
+// 3. Vector unrolling: A thread_x loop with vector(unroll:N) keeps its
+//    schedule, and the loop of a lane is annotated to be unrolled by N.
+//
+// 4. Fully covered loops: A thread_x loop whose trip count equals the thread_x
 //    width runs its body at most once per lane.
 //
-// 4. Reductions: An explicit reduction, written as acc.reduction_accumulate
+// 5. Reductions: An explicit reduction, written as acc.reduction_accumulate
 //    after the loop, moves together with the ops that compute its operands
 //    into the innermost strip after the sequential loop. Each lane then
 //    accumulates its own partial result.
@@ -163,16 +167,23 @@ static LoopRange outerCoalescedStrip(IRRewriter &rewriter, Location loc,
   return {newLB, orig.ub, newStep};
 }
 
-/// Runtime unrolling emits a trip-count division and a remainder loop in every
-/// thread, which only pays off when a lane runs many iterations.
-static void disableRuntimeUnroll(Operation *loop) {
+/// Annotate the loop a lane runs. With a factor, the loop is unrolled by it.
+/// Without one, runtime unrolling is turned off: it emits a trip-count division
+/// and a remainder loop in every thread, which only pays off when a lane runs
+/// many iterations.
+static void setLaneLoopUnroll(Operation *loop, int64_t factor = 0) {
   // An annotation already on the loop states an intent, so leave it alone.
   if (loop->getDiscardableAttr(LLVM::getLoopAnnotationAttrName()))
     return;
   MLIRContext *ctx = loop->getContext();
+  IntegerAttr count;
+  BoolAttr runtimeDisable;
+  if (factor > 1)
+    count = IntegerAttr::get(IntegerType::get(ctx, 32), factor);
+  else
+    runtimeDisable = BoolAttr::get(ctx, true);
   auto unroll = LLVM::LoopUnrollAttr::get(
-      ctx, /*disable=*/{}, /*count=*/{},
-      /*runtimeDisable=*/BoolAttr::get(ctx, true), /*full=*/{}, {}, {}, {});
+      ctx, /*disable=*/{}, count, runtimeDisable, /*full=*/{}, {}, {}, {});
   auto annotation = LLVM::LoopAnnotationAttr::get(
       ctx, /*id=*/{}, /*disableNonforced=*/{}, /*vectorize=*/{},
       /*interleave=*/{}, /*unroll=*/unroll, /*unrollAndJam=*/{}, /*licm=*/{},
@@ -182,14 +193,23 @@ static void disableRuntimeUnroll(Operation *loop) {
   loop->setDiscardableAttr(LLVM::getLoopAnnotationAttrName(), annotation);
 }
 
-/// Chunk size of a gang(static:N) loop, or 1 when the loop is not chunked.
-/// A missing, zero, negative, or unit chunk means 1.
-static int64_t getGangChunkSize(scf::ParallelOp loop,
-                                ArrayRef<GPUParallelDimAttr> parDims) {
-  if (!llvm::any_of(parDims,
-                    [](GPUParallelDimAttr dim) { return dim.isBlockX(); }))
-    return 1;
-  std::optional<int64_t> chunk = getChunkSize(loop);
+static bool hasThreadX(ArrayRef<GPUParallelDimAttr> parDims) {
+  return llvm::any_of(parDims,
+                      [](GPUParallelDimAttr dim) { return dim.isThreadX(); });
+}
+
+/// Chunk size of a vector(static:N) or gang(static:N) loop, or 1 when the loop
+/// is not chunked. A missing, zero, negative, or unit chunk means 1. A chunk
+/// is what one vector lane executes, so a vector size takes precedence.
+static int64_t getStaticChunkSize(scf::ParallelOp loop,
+                                  ArrayRef<GPUParallelDimAttr> parDims) {
+  std::optional<int64_t> chunk;
+  if (hasThreadX(parDims))
+    chunk = getVectorChunkSize(loop);
+  if ((!chunk || *chunk <= 1) &&
+      llvm::any_of(parDims,
+                   [](GPUParallelDimAttr dim) { return dim.isBlockX(); }))
+    chunk = getChunkSize(loop);
   if (!chunk || *chunk <= 1)
     return 1;
 
@@ -212,8 +232,7 @@ static int64_t getGangChunkSize(scf::ParallelOp loop,
     }
   }
   if (hasReduction) {
-    LLVM_DEBUG(llvm::dbgs()
-               << "gang chunk size ignored: loop has reductions\n");
+    LLVM_DEBUG(llvm::dbgs() << "chunk size ignored: loop has reductions\n");
     return 1;
   }
   return *chunk;
@@ -288,9 +307,10 @@ LogicalResult ACCPartitionKernelLoops::partitionParallelOp(
 
   Location loc = parallelOp.getLoc();
 
-  // gang(static:N): iterations are divided into chunks of N, assigned to gangs
-  // round-robin. The chunk loop is the first strip, so it has stride 1.
-  int64_t chunkSize = getGangChunkSize(seqLoop, parDims);
+  // gang(static:N), vector(static:N): iterations are divided into chunks of N,
+  // assigned to gangs or vector lanes round-robin. The chunk loop is the first
+  // strip, so it has stride 1.
+  int64_t chunkSize = getStaticChunkSize(seqLoop, parDims);
   if (chunkSize > 1) {
     rewriter.setInsertionPoint(parallelOp);
     Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
@@ -472,8 +492,14 @@ LogicalResult ACCPartitionKernelLoops::partitionParallelOp(
     newLoopRange.step = newLoopRange.ub;
   setLoopRange(rewriter, seqLoop, 0, newLoopRange);
 
-  if (isStridedLoop && !loopTCEqualToBlockWidth && gridCoversTripCount)
-    disableRuntimeUnroll(seqLoop);
+  if (isStridedLoop && !loopTCEqualToBlockWidth) {
+    // vector(unroll:N): a lane runs N of its iterations in each pass.
+    int64_t unroll = getVectorUnroll(seqLoop).value_or(1);
+    if (unroll > 1 && hasThreadX(parDims))
+      setLaneLoopUnroll(seqLoop, unroll);
+    else if (gridCoversTripCount)
+      setLaneLoopUnroll(seqLoop);
+  }
 
   LLVM_DEBUG(llvm::dbgs() << "partitioned-loop: " << parallelOp);
   return success();

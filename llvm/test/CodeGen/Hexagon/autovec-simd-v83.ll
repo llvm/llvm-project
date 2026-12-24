@@ -86,5 +86,32 @@ for.end:
   ret void
 }
 
+; f32,f32->f64 reductions must NOT vectorize: v2f32 has no widening multiply,
+; so the product would be unpacked into sf->df converts and scalar dfadds.
+; CHECK-LABEL: @test_v2f32_f64_reduction(
+; CHECK-NOT: fmul <2 x float>
+
+define double @test_v2f32_f64_reduction(ptr %a, ptr %b) {
+entry:
+  br label %for.body
+
+for.body:
+  %i = phi i32 [ 0, %entry ], [ %inc, %for.body ]
+  %sum = phi double [ 0.000000e+00, %entry ], [ %add, %for.body ]
+  %arrayidx = getelementptr inbounds float, ptr %a, i32 %i
+  %0 = load float, ptr %arrayidx, align 4
+  %arrayidx1 = getelementptr inbounds float, ptr %b, i32 %i
+  %1 = load float, ptr %arrayidx1, align 4
+  %mul = fmul float %0, %1
+  %conv = fpext float %mul to double
+  %add = fadd double %sum, %conv
+  %inc = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %inc, 16
+  br i1 %exitcond, label %for.end, label %for.body, !llvm.loop !0
+
+for.end:
+  ret double %add
+}
+
 !0 = distinct !{!0, !1}
 !1 = !{!"llvm.loop.vectorize.enable"}

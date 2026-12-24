@@ -20,6 +20,7 @@ config.target_triple = "@LLVM_TARGET_TRIPLE@"
 config.llvm_use_sanitizer = "@LLVM_USE_SANITIZER@"
 config.have_icu = @HAVE_ICU@
 config.have_iconv = @HAVE_ICONV@
+config.have_libedit = "@HAVE_LIBEDIT@"
 config.have_zlib = @LLVM_ENABLE_ZLIB@
 config.have_zstd = @LLVM_ENABLE_ZSTD@
 config.clang_objc_rewriter = @CLANG_ENABLE_OBJC_REWRITER@

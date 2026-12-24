@@ -4,6 +4,7 @@ Test the 'register' command.
 
 import os
 import sys
+import uuid
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -530,12 +531,25 @@ class RegisterCommandsTestCase(TestBase):
         self.runCmd("register write rax 0x1234567887654321")
         self.expect("register read rax", substrs=["0x1234567887654321"])
 
+    def spawn_and_wait_for_attach(self, exe):
+        """Spawn the inferior and block until lldb_enable_attach() has run."""
+        sync_file_path = lldbutil.append_to_process_working_directory(
+            self, f"sync_{uuid.uuid4().hex}"
+        )
+        if not lldb.remote_platform:
+            self.addTearDownHook(
+                lambda: os.path.exists(sync_file_path) and os.remove(sync_file_path)
+            )
+        pid = self.spawnSubprocess(exe, [sync_file_path]).pid
+        lldbutil.wait_for_file_on_target(self, sync_file_path)
+        return pid
+
     def convenience_registers_with_process_attach(self, test_16bit_regs):
         """Test convenience registers after a 'process attach'."""
         exe = self.getBuildArtifact("a.out")
 
         # Spawn a new process
-        pid = self.spawnSubprocess(exe, ["wait_for_attach"]).pid
+        pid = self.spawn_and_wait_for_attach(exe)
 
         if self.TraceOn():
             print("pid of spawned process: %d" % pid)
@@ -720,7 +734,7 @@ class RegisterCommandsTestCase(TestBase):
         """Check that all register commands error when the process is not stopped."""
         self.build()
         exe = self.getBuildArtifact("a.out")
-        pid = self.spawnSubprocess(exe, ["wait_for_attach"]).pid
+        pid = self.spawn_and_wait_for_attach(exe)
         # Async so we can enter commands while the process is running.
         self.setAsync(True)
         self.runCmd("process attach --continue -p %d" % pid)

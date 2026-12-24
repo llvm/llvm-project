@@ -849,20 +849,18 @@ define i128 @atomicrmw_umin_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; NO-LD-SEQ-SA-NEXT:  .LBB16_1: # %atomicrmw.start
 ; NO-LD-SEQ-SA-NEXT:    # =>This Loop Header: Depth=1
 ; NO-LD-SEQ-SA-NEXT:    # Child Loop BB16_3 Depth 2
-; NO-LD-SEQ-SA-NEXT:    xor $a5, $a3, $a2
-; NO-LD-SEQ-SA-NEXT:    sltui $a5, $a5, 1
-; NO-LD-SEQ-SA-NEXT:    sltu $a6, $a2, $a3
-; NO-LD-SEQ-SA-NEXT:    xori $a6, $a6, 1
-; NO-LD-SEQ-SA-NEXT:    masknez $a6, $a6, $a5
+; NO-LD-SEQ-SA-NEXT:    sltu $a5, $a2, $a3
+; NO-LD-SEQ-SA-NEXT:    xor $a6, $a3, $a2
+; NO-LD-SEQ-SA-NEXT:    sltui $a6, $a6, 1
+; NO-LD-SEQ-SA-NEXT:    masknez $a5, $a5, $a6
 ; NO-LD-SEQ-SA-NEXT:    sltu $a7, $a1, $a4
-; NO-LD-SEQ-SA-NEXT:    xori $a7, $a7, 1
-; NO-LD-SEQ-SA-NEXT:    maskeqz $a5, $a7, $a5
-; NO-LD-SEQ-SA-NEXT:    or $a5, $a5, $a6
-; NO-LD-SEQ-SA-NEXT:    masknez $a6, $a2, $a5
-; NO-LD-SEQ-SA-NEXT:    maskeqz $a7, $a3, $a5
+; NO-LD-SEQ-SA-NEXT:    maskeqz $a6, $a7, $a6
+; NO-LD-SEQ-SA-NEXT:    or $a5, $a6, $a5
+; NO-LD-SEQ-SA-NEXT:    masknez $a6, $a3, $a5
+; NO-LD-SEQ-SA-NEXT:    maskeqz $a7, $a2, $a5
 ; NO-LD-SEQ-SA-NEXT:    or $a6, $a7, $a6
-; NO-LD-SEQ-SA-NEXT:    masknez $a7, $a1, $a5
-; NO-LD-SEQ-SA-NEXT:    maskeqz $a5, $a4, $a5
+; NO-LD-SEQ-SA-NEXT:    masknez $a7, $a4, $a5
+; NO-LD-SEQ-SA-NEXT:    maskeqz $a5, $a1, $a5
 ; NO-LD-SEQ-SA-NEXT:    or $a5, $a5, $a7
 ; NO-LD-SEQ-SA-NEXT:    vinsgr2vr.d $vr0, $a4, 0
 ; NO-LD-SEQ-SA-NEXT:    vinsgr2vr.d $vr0, $a3, 1
@@ -904,20 +902,18 @@ define i128 @atomicrmw_umin_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LD-SEQ-SA-NEXT:  .LBB16_1: # %atomicrmw.start
 ; LD-SEQ-SA-NEXT:    # =>This Loop Header: Depth=1
 ; LD-SEQ-SA-NEXT:    # Child Loop BB16_3 Depth 2
-; LD-SEQ-SA-NEXT:    xor $a5, $a3, $a2
-; LD-SEQ-SA-NEXT:    sltui $a5, $a5, 1
-; LD-SEQ-SA-NEXT:    sltu $a6, $a2, $a3
-; LD-SEQ-SA-NEXT:    xori $a6, $a6, 1
-; LD-SEQ-SA-NEXT:    masknez $a6, $a6, $a5
+; LD-SEQ-SA-NEXT:    sltu $a5, $a2, $a3
+; LD-SEQ-SA-NEXT:    xor $a6, $a3, $a2
+; LD-SEQ-SA-NEXT:    sltui $a6, $a6, 1
+; LD-SEQ-SA-NEXT:    masknez $a5, $a5, $a6
 ; LD-SEQ-SA-NEXT:    sltu $a7, $a1, $a4
-; LD-SEQ-SA-NEXT:    xori $a7, $a7, 1
-; LD-SEQ-SA-NEXT:    maskeqz $a5, $a7, $a5
-; LD-SEQ-SA-NEXT:    or $a5, $a5, $a6
-; LD-SEQ-SA-NEXT:    masknez $a6, $a2, $a5
-; LD-SEQ-SA-NEXT:    maskeqz $a7, $a3, $a5
+; LD-SEQ-SA-NEXT:    maskeqz $a6, $a7, $a6
+; LD-SEQ-SA-NEXT:    or $a5, $a6, $a5
+; LD-SEQ-SA-NEXT:    masknez $a6, $a3, $a5
+; LD-SEQ-SA-NEXT:    maskeqz $a7, $a2, $a5
 ; LD-SEQ-SA-NEXT:    or $a6, $a7, $a6
-; LD-SEQ-SA-NEXT:    masknez $a7, $a1, $a5
-; LD-SEQ-SA-NEXT:    maskeqz $a5, $a4, $a5
+; LD-SEQ-SA-NEXT:    masknez $a7, $a4, $a5
+; LD-SEQ-SA-NEXT:    maskeqz $a5, $a1, $a5
 ; LD-SEQ-SA-NEXT:    or $a5, $a5, $a7
 ; LD-SEQ-SA-NEXT:    vinsgr2vr.d $vr0, $a4, 0
 ; LD-SEQ-SA-NEXT:    vinsgr2vr.d $vr0, $a3, 1
@@ -966,20 +962,18 @@ define i128 @atomicrmw_umin_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-NEXT:    .p2align 4, , 16
 ; LA64-NEXT:  .LBB16_1: # %atomicrmw.start
 ; LA64-NEXT:    # =>This Inner Loop Header: Depth=1
-; LA64-NEXT:    xor $a0, $a1, $fp
-; LA64-NEXT:    sltui $a0, $a0, 1
-; LA64-NEXT:    sltu $a2, $fp, $a1
-; LA64-NEXT:    xori $a2, $a2, 1
-; LA64-NEXT:    masknez $a2, $a2, $a0
+; LA64-NEXT:    sltu $a0, $fp, $a1
+; LA64-NEXT:    xor $a2, $a1, $fp
+; LA64-NEXT:    sltui $a2, $a2, 1
+; LA64-NEXT:    masknez $a0, $a0, $a2
 ; LA64-NEXT:    sltu $a3, $s0, $a4
-; LA64-NEXT:    xori $a3, $a3, 1
-; LA64-NEXT:    maskeqz $a0, $a3, $a0
-; LA64-NEXT:    or $a0, $a0, $a2
-; LA64-NEXT:    masknez $a2, $s0, $a0
-; LA64-NEXT:    maskeqz $a3, $a4, $a0
+; LA64-NEXT:    maskeqz $a2, $a3, $a2
+; LA64-NEXT:    or $a0, $a2, $a0
+; LA64-NEXT:    masknez $a2, $a4, $a0
+; LA64-NEXT:    maskeqz $a3, $s0, $a0
 ; LA64-NEXT:    or $a2, $a3, $a2
-; LA64-NEXT:    masknez $a3, $fp, $a0
-; LA64-NEXT:    maskeqz $a0, $a1, $a0
+; LA64-NEXT:    masknez $a3, $a1, $a0
+; LA64-NEXT:    maskeqz $a0, $fp, $a0
 ; LA64-NEXT:    or $a3, $a0, $a3
 ; LA64-NEXT:    st.d $a4, $sp, 0
 ; LA64-NEXT:    st.d $a1, $sp, 8
