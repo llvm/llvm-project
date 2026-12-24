@@ -11,6 +11,7 @@
 #include "mlir/Conversion/ConvertToEmitC/ToEmitCInterface.h"
 #include "mlir/Dialect/Arith/IR/ArithOpInterfaces.h"
 #include "mlir/Dialect/EmitC/IR/EmitC.h"
+#include "mlir/Dialect/EmitC/Transforms/Transforms.h"
 #include "mlir/Dialect/Math/IR/Math.h"
 #include "mlir/Transforms/DialectConversion.h"
 
@@ -31,6 +32,16 @@ struct MathToEmitCDialectInterface : public ConvertToEmitCPatternInterface {
         patterns, lowerToCpp.value_or(true) ? emitc::LanguageTarget::cpp11
                                             : emitc::LanguageTarget::c99);
   }
+
+  void populateConvertToEmitCConversionPatternsForModule(
+      ConversionTarget &target, TypeConverter &typeConverter,
+      RewritePatternSet &patterns, std::optional<bool> lowerToCpp) const final {
+    populateConvertMathToEmitCPatterns(patterns,
+                                       lowerToCpp.value_or(true)
+                                           ? emitc::LanguageTarget::cpp11
+                                           : emitc::LanguageTarget::c99,
+                                       /*insertHeaders=*/true);
+  }
 };
 
 template <typename OpType>
@@ -38,13 +49,15 @@ class LowerToEmitCCallOpaque : public OpRewritePattern<OpType> {
   std::string calleeStr;
   emitc::LanguageTarget languageTarget;
   bool typeSuffix;
+  StringRef header;
 
 public:
   LowerToEmitCCallOpaque(MLIRContext *context, std::string calleeStr,
-                         emitc::LanguageTarget languageTarget,
+                         emitc::LanguageTarget languageTarget, StringRef header,
                          bool typeSuffix = true)
       : OpRewritePattern<OpType>(context), calleeStr(std::move(calleeStr)),
-        languageTarget(languageTarget), typeSuffix(typeSuffix) {}
+        languageTarget(languageTarget), typeSuffix(typeSuffix), header(header) {
+  }
 
   LogicalResult matchAndRewrite(OpType op,
                                 PatternRewriter &rewriter) const override;
@@ -74,8 +87,10 @@ LogicalResult LowerToEmitCCallOpaque<OpType>::matchAndRewrite(
     if (operandType.isF32())
       modifiedCalleeStr = calleeStr + "f";
   }
-  rewriter.replaceOpWithNewOp<emitc::CallOpaqueOp>(
+  emitc::CallOpaqueOp call = rewriter.replaceOpWithNewOp<emitc::CallOpaqueOp>(
       op, op.getType(), modifiedCalleeStr, op->getOperands());
+  if (!header.empty())
+    emitc::addStandardInclude(rewriter, call, header);
   return success();
 }
 
@@ -90,80 +105,88 @@ void mlir::registerConvertMathToEmitCInterface(DialectRegistry &registry) {
 // Populates patterns to replace `math` operations with `emitc.call_opaque`,
 // using function names consistent with those in <math.h> or a builtin.
 void mlir::populateConvertMathToEmitCPatterns(
-    RewritePatternSet &patterns, emitc::LanguageTarget languageTarget) {
+    RewritePatternSet &patterns, emitc::LanguageTarget languageTarget,
+    bool insertHeaders) {
   auto *context = patterns.getContext();
-  patterns.insert<LowerToEmitCCallOpaque<math::FloorOp>>(context, "floor",
-                                                         languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::RoundOp>>(context, "round",
-                                                         languageTarget);
+  StringRef header;
+  if (insertHeaders)
+    header =
+        languageTarget == emitc::LanguageTarget::cpp11 ? "cmath" : "math.h";
+  patterns.insert<LowerToEmitCCallOpaque<math::FloorOp>>(
+      context, "floor", languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::RoundOp>>(
+      context, "round", languageTarget, header);
+  // Both targets use the compiler builtin. Its spelling is unqualified and
+  // takes the C-style `f` suffix for f32.
   patterns.insert<LowerToEmitCCallOpaque<math::RoundEvenOp>>(
-      context, "__builtin_roundeven", emitc::LanguageTarget::c99);
+      context, "__builtin_roundeven", emitc::LanguageTarget::c99,
+      /*header=*/StringRef());
   patterns.insert<LowerToEmitCCallOpaque<math::ExpOp>>(context, "exp",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::CosOp>>(context, "cos",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::SinOp>>(context, "sin",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::AcosOp>>(context, "acos",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::AsinOp>>(context, "asin",
-                                                        languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::Atan2Op>>(context, "atan2",
-                                                         languageTarget);
+                                                        languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::Atan2Op>>(
+      context, "atan2", languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::CeilOp>>(context, "ceil",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::AbsFOp>>(context, "fabs",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::PowFOp>>(context, "pow",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::SqrtOp>>(context, "sqrt",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::TanOp>>(context, "tan",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::AtanOp>>(context, "atan",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::SinhOp>>(context, "sinh",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::CoshOp>>(context, "cosh",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::TanhOp>>(context, "tanh",
-                                                        languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::AsinhOp>>(context, "asinh",
-                                                         languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::AcoshOp>>(context, "acosh",
-                                                         languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::AtanhOp>>(context, "atanh",
-                                                         languageTarget);
+                                                        languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::AsinhOp>>(
+      context, "asinh", languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::AcoshOp>>(
+      context, "acosh", languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::AtanhOp>>(
+      context, "atanh", languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::Exp2Op>>(context, "exp2",
-                                                        languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::ExpM1Op>>(context, "expm1",
-                                                         languageTarget);
+                                                        languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::ExpM1Op>>(
+      context, "expm1", languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::LogOp>>(context, "log",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::Log2Op>>(context, "log2",
-                                                        languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::Log10Op>>(context, "log10",
-                                                         languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::Log1pOp>>(context, "log1p",
-                                                         languageTarget);
+                                                        languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::Log10Op>>(
+      context, "log10", languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::Log1pOp>>(
+      context, "log1p", languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::CbrtOp>>(context, "cbrt",
-                                                        languageTarget);
+                                                        languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::ErfOp>>(context, "erf",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::ErfcOp>>(context, "erfc",
-                                                        languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::TruncOp>>(context, "trunc",
-                                                         languageTarget);
-  patterns.insert<LowerToEmitCCallOpaque<math::CopySignOp>>(context, "copysign",
-                                                            languageTarget);
+                                                        languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::TruncOp>>(
+      context, "trunc", languageTarget, header);
+  patterns.insert<LowerToEmitCCallOpaque<math::CopySignOp>>(
+      context, "copysign", languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::FmaOp>>(context, "fma",
-                                                       languageTarget);
+                                                       languageTarget, header);
   patterns.insert<LowerToEmitCCallOpaque<math::IsNaNOp>>(
-      context, "isnan", languageTarget, /*typeSuffix=*/false);
+      context, "isnan", languageTarget, header, /*typeSuffix=*/false);
   patterns.insert<LowerToEmitCCallOpaque<math::IsInfOp>>(
-      context, "isinf", languageTarget, /*typeSuffix=*/false);
+      context, "isinf", languageTarget, header, /*typeSuffix=*/false);
   patterns.insert<LowerToEmitCCallOpaque<math::IsFiniteOp>>(
-      context, "isfinite", languageTarget, /*typeSuffix=*/false);
+      context, "isfinite", languageTarget, header, /*typeSuffix=*/false);
   patterns.insert<LowerToEmitCCallOpaque<math::IsNormalOp>>(
-      context, "isnormal", languageTarget, /*typeSuffix=*/false);
+      context, "isnormal", languageTarget, header, /*typeSuffix=*/false);
 }
