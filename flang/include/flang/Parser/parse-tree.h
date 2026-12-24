@@ -2106,10 +2106,30 @@ struct BoundsRemapping {
 // R1034 data-pointer-object ->
 //         variable-name | scalar-variable % data-pointer-component-name
 // R1038 proc-pointer-object -> proc-pointer-name | proc-component-ref
+// F2023 R1034 pointer-assignment-stmt has two more forms of data pointer
+// assignment, in which the bounds of all of the dimensions are given by
+// rank-1 integer array expressions:
+//         data-pointer-object ( lower-bounds-expr : ) => data-target |
+//         data-pointer-object ( lower-bounds-expr : upper-bounds-expr ) =>
+//           data-target
+// Only the first of these, with lower bounds alone, is represented so far.
+// The standard has no named rule for its bounds, so this one is used here,
+// named after bounds-spec in the way that the standard's
+// explicit-shape-bounds-spec is named after explicit-shape-spec:
+//   bounds-bounds-spec -> lower-bounds-expr :
+// F2023 R937 lower-bounds-expr -> int-expr
+// A bounds-bounds-spec can't be distinguished from a bounds-spec-list of one
+// bounds-spec without knowing the rank of the bound, so the parser always
+// produces a bounds-spec-list, and expression semantics rewrites it into a
+// bounds-bounds-spec.
+WRAPPER_CLASS(BoundsBoundsSpec, IntExpr);
+
 struct PointerAssignmentStmt {
   struct Bounds {
     UNION_CLASS_BOILERPLATE(Bounds);
-    std::variant<std::list<BoundsRemapping>, std::list<BoundsSpec>> u;
+    std::variant<std::list<BoundsRemapping>, std::list<BoundsSpec>,
+        BoundsBoundsSpec>
+        u;
   };
   TUPLE_CLASS_BOILERPLATE(PointerAssignmentStmt);
   mutable TypedAssignment typedAssignment;
