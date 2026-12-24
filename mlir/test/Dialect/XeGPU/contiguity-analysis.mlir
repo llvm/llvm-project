@@ -243,9 +243,9 @@ func.func @load_select_two_aps(%ptr: i64, %cond: i1) -> vector<32xf32> {
 }
 
 // -----
-// The pattern `(254 + [0, 2, 4, 6]) / 2` in i8 wraps: 254 + 2 is 0. The
-// offsets are [127, 0, 1, 2], so they are not one run. The analysis does not
-// track integers narrower than 32 bits, so no attribute is set.
+// No `contiguity` attribute is set for arithmetic on integers below 32 bits.
+// Here, adding 254 to [0, 2, 4, 6] in i8 gives [254, 0, 2, 4].
+// Unsigned division by 2 then gives [127, 0, 1, 2], not consecutive offsets.
 // CHECK-LABEL: func.func @load_div_wrapped_i8(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
@@ -264,9 +264,10 @@ func.func @load_div_wrapped_i8(%ptr: i64) -> vector<4xf32> {
 }
 
 // -----
-// A cast from index to i32 can truncate. With %base = 2^31 - 2, the i32
-// values are [2^31 - 2, 2^31 - 1, -2^31, ...], which is not one run. So the
-// cast drops the contiguity, and no attribute is set.
+// No `contiguity` attribute is set because the i32 cast can discard high bits.
+// For example, use 64-bit index and %base = 2^31 - 2.
+// The i32 values then start [2^31 - 2, 2^31 - 1, -2^31].
+// These values are not consecutive, even after casting them back to index.
 // CHECK-LABEL: func.func @load_truncating_index_cast(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
@@ -284,8 +285,9 @@ func.func @load_truncating_index_cast(%ptr: i64, %base: index) -> vector<16xf32>
 }
 
 // -----
-// `index_castui` zero-extends. With a 64-bit index, [-2, -1, 0, 1] becomes
-// [2^32 - 2, 2^32 - 1, 0, 1], which is not one run. No attribute is set.
+// No `contiguity` attribute is set because zero extension can break consecutive
+// offsets. With 64-bit index, `index_castui` converts [-2, -1, 0, 1] from i32
+// to [2^32 - 2, 2^32 - 1, 0, 1].
 // CHECK-LABEL: func.func @load_unsigned_index_cast(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
@@ -300,8 +302,9 @@ func.func @load_unsigned_index_cast(%ptr: i64) -> vector<4xf32> {
 }
 
 // -----
-// The add has no signed wrap (`nsw`). A cast from i32 to index sign-extends
-// and cannot truncate, so it keeps every fact: the offsets stay one run of 16.
+// The load keeps `contiguity = 16` because this signed cast preserves every
+// offset. Casting i32 to index either sign-extends or keeps the same width.
+// The addition forbids signed overflow with `nsw`, meaning no signed wrap.
 // CHECK-LABEL: func.func @load_sign_extending_index_cast(
 // CHECK: xegpu.load
 // CHECK-SAME: <{contiguity = 16 : i64}>
@@ -317,8 +320,9 @@ func.func @load_sign_extending_index_cast(%ptr: i64, %base: i32) -> vector<16xf3
 }
 
 // -----
-// 2^32 + 1 cast to i32 is 1, and cast back to index it stays 1. So the
-// offsets are `step * 1`, one run of 16.
+// The load gets `contiguity = 16` after both casts fold to 1.
+// Casting 2^32 + 1 to i32 discards high bits and gives 1.
+// Casting back to index keeps 1, so multiplication preserves the step.
 // CHECK-LABEL: func.func @load_index_cast_folds_constant(
 // CHECK: xegpu.load
 // CHECK-SAME: <{contiguity = 16 : i64}>
@@ -335,8 +339,9 @@ func.func @load_index_cast_folds_constant(%ptr: i64) -> vector<16xf32> {
 }
 
 // -----
-// The difference between these two constants does not fit in int64_t. They
-// are not a run, so no attribute is set.
+// No `contiguity` attribute is set because these offsets are not consecutive.
+// Subtracting INT64_MAX from INT64_MIN exceeds the range of int64_t.
+// Leave the stride unknown to avoid overflowing the compiler's subtraction.
 // CHECK-LABEL: func.func @load_constant_difference_overflow(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
@@ -351,8 +356,9 @@ func.func @load_constant_difference_overflow(%ptr: i64) -> vector<2xf32> {
 }
 
 // -----
-// For a 64-bit index, `divui` reads -2 as 2^64 - 2. The offsets are
-// [2^63 - 1, 0, 1, 2], so they are not one run. No attribute is set.
+// No `contiguity` attribute is set because unsigned division produces a gap.
+// With 64-bit index, `divui` reads -2 as the unsigned value 2^64 - 2.
+// The quotient offsets are [2^63 - 1, 0, 1, 2], which are not consecutive.
 // CHECK-LABEL: func.func @load_divui_negative(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
@@ -368,9 +374,9 @@ func.func @load_divui_negative(%ptr: i64) -> vector<4xf32> {
 }
 
 // -----
-// A signed remainder takes the sign of the element: [-1, 1, 3, 5] % 2 is
-// [-1, 1, 1, 1]. Adding a step gives [-1, 2, 3, 4], which is not one run. No
-// attribute is set.
+// No `contiguity` attribute is set because signed remainder can keep negative
+// values. Signed remainder of [-1, 1, 3, 5] by 2 gives [-1, 1, 1, 1].
+// Adding [0, 1, 2, 3] then gives [-1, 2, 3, 4], not consecutive offsets.
 // CHECK-LABEL: func.func @load_remsi_crosses_zero(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
@@ -388,9 +394,10 @@ func.func @load_remsi_crosses_zero(%ptr: i64) -> vector<4xf32> {
 }
 
 // -----
-// When 2 divides every element, the signed remainder is 0 for all of them,
-// negative or not. A remainder is never negative, so the unsigned remainder
-// keeps it 0. Adding a step gives one run of 4.
+// The load gets `contiguity = 4` because every remainder here is zero.
+// Signed remainder by 2 gives zero even for these negative multiples.
+// That zero is non-negative, so unsigned remainder also preserves the zeros.
+// Adding [0, 1, 2, 3] then produces four consecutive offsets.
 // CHECK-LABEL: func.func @load_remsi_exact(
 // CHECK: xegpu.load
 // CHECK-SAME: <{contiguity = 4 : i64}>
@@ -408,9 +415,11 @@ func.func @load_remsi_exact(%ptr: i64) -> vector<4xf32> {
 }
 
 // -----
-// Values known to be non-negative stay so through `x - c` for a constant
-// `c <= 0`, and through `x & m` for a non-negative `m`. The unsigned ops after
-// them keep their facts: both loads read one run of 4.
+// Both loads get `contiguity = 4` because their offsets remain consecutive.
+// Subtracting -2 from [0, 1, 2, 3] keeps every value non-negative.
+// Unsigned division by 1 preserves those values without changing their order.
+// Bitwise AND with zero produces zeros, which unsigned remainder preserves.
+// Adding [0, 1, 2, 3] to those zeros gives consecutive offsets.
 // CHECK-LABEL: func.func @load_unsigned_after_sub_and_andi(
 // CHECK: xegpu.load
 // CHECK-SAME: <{contiguity = 4 : i64}>
@@ -437,8 +446,9 @@ func.func @load_unsigned_after_sub_and_andi(%ptr: i64)
 }
 
 // -----
-// `shrui` also reads -2 as 2^64 - 2 for a 64-bit index: [-2, 0, 2, 4] >> 1 is
-// [2^63 - 1, 0, 1, 2]. No attribute is set.
+// No `contiguity` attribute is set because unsigned right shift produces a gap.
+// With 64-bit index, `shrui` treats -2 as the unsigned value 2^64 - 2.
+// Shifting [-2, 0, 2, 4] right by 1 gives [2^63 - 1, 0, 1, 2].
 // CHECK-LABEL: func.func @load_shrui_negative(
 // CHECK: xegpu.load
 // CHECK-NOT: contiguity
