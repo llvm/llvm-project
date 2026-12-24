@@ -127,6 +127,7 @@ FakeStack* FakeStack::Create(uptr stack_size_log) {
       kFlagsOffset - SizeRequiredForFlags(stack_size_log));
   res->true_start = true_res;
   res->stack_size_log_ = stack_size_log;
+  res->gc_above_ = res->collected_up_to_ = ~(uptr)0;  // No garbage yet.
   u8* p = reinterpret_cast<u8*>(res);
   VReport(1,
           "T%d: FakeStack created: %p -- %p stack_size_log: %zd; "
@@ -164,14 +165,22 @@ void FakeStack::PoisonAll(u8 magic) {
 ALWAYS_INLINE USED
 #endif
     FakeFrame* FakeStack::Allocate(uptr stack_size_log, uptr class_id,
-                                   uptr real_stack) {
+                                   uptr real_stack, u32 call_site) {
   CHECK_LT(class_id, kNumberOfSizeClasses);
-  if (UNLIKELY(needs_gc_))
-    GC(real_stack);
+  if (UNLIKELY(real_stack > gc_above_))
+    GC(real_stack, call_site);
   uptr& hint_position = hint_position_[class_id];
   const int num_iter = NumberOfFrames(stack_size_log, class_id);
   u8* flags = GetFlags(stack_size_log, class_id);
-  for (int i = 0; i < num_iter; i++) {
+  for (int i = 0;; i++) {
+    if (UNLIKELY(i == num_iter)) {
+      // Some frames may have become garbage since the last GC.
+      if (real_stack < collected_up_to_ || !GC(real_stack, call_site)) {
+        gc_above_ = collected_up_to_;
+        return nullptr;  // We are out of fake stack.
+      }
+      i = 0;
+    }
     uptr pos = ModuloNumberOfFrames(stack_size_log, class_id, hint_position++);
     // This part is tricky. On one hand, checking and setting flags[pos]
     // should be atomic to ensure async-signal safety. But on the other hand,
@@ -186,16 +195,16 @@ ALWAYS_INLINE USED
     FakeFrame* res =
         reinterpret_cast<FakeFrame*>(GetFrame(stack_size_log, class_id, pos));
     res->real_stack = real_stack;
+    *GetCallSite(stack_size_log, &flags[pos]) = call_site;
     *SavedFlagPtr(reinterpret_cast<uptr>(res), class_id) = &flags[pos];
     return res;
   }
-  return nullptr;  // We are out of fake stack.
 }
 
 uptr FakeStack::AddrIsInFakeStack(uptr ptr, uptr* frame_beg, uptr* frame_end) {
   uptr stack_size_log = this->stack_size_log();
   uptr beg = reinterpret_cast<uptr>(GetFrame(stack_size_log, 0, 0));
-  uptr end = reinterpret_cast<uptr>(this) + RequiredSize(stack_size_log);
+  uptr end = beg + SizeRequiredForFrames(stack_size_log);
   if (ptr < beg || ptr >= end)
     return 0;
   uptr class_id = (ptr - beg) >> stack_size_log;
@@ -209,7 +218,10 @@ uptr FakeStack::AddrIsInFakeStack(uptr ptr, uptr* frame_beg, uptr* frame_end) {
   return res;
 }
 
-void FakeStack::HandleNoReturn() { needs_gc_ = true; }
+void FakeStack::HandleNoReturn() {
+  gc_above_ = collected_up_to_ = 0;
+  gcs_left_ = kExtraGCsPerNoReturn;
+}
 
 // Calls fn(frame, class_id, flag) for every frame whose allocation flag is set.
 template <typename Fn>
@@ -241,28 +253,48 @@ ALWAYS_INLINE void FakeStack::ForEachAllocatedFrame(Fn fn) {
 // When throw, longjmp or some such happens we don't call OnFree() and
 // as the result may leak one or more fake frames, but the good news is that
 // we are notified about all such events by HandleNoReturn().
-// If we recently had such no-return event we need to collect garbage frames.
-// We do it based on their 'real_stack' values -- everything that is lower
-// than the current real_stack is garbage.
-NOINLINE void FakeStack::GC(uptr real_stack) {
+// After such an event we need to collect garbage frames. We do it based on
+// their 'real_stack' values -- everything that is lower than the current
+// real_stack is garbage. So is everything at the current real_stack that the
+// same call site allocated. The frames of other call sites there may be live,
+// as LTO can inline functions into each other after they are instrumented. We
+// can't tell for the frames that are higher, e.g. an exception may still be
+// unwinding them if a destructor got us here. So we collect again when a frame
+// is allocated at the same height or higher, but only a few times, as each GC
+// looks at all flags. After that, we only do so if we run out of frames.
+// Returns true if it freed any frames.
+NOINLINE bool FakeStack::GC(uptr real_stack, u32 call_site) {
+  if (real_stack == collected_up_to_ && call_site == collected_by_)
+    return false;  // The last GC already did this, e.g. for a call in a loop.
   AsanThread* curr_thread = GetCurrentThread();
   if (!curr_thread)
-    return;  // Try again when we have a thread.
+    return false;  // Try again when we have a thread.
   auto top = curr_thread->stack_top();
   auto bottom = curr_thread->stack_bottom();
   if (real_stack < bottom || real_stack > top)
-    return;  // Not the default stack.
+    return false;  // Not the default stack.
 
+  bool freed = false;
   ForEachAllocatedFrame([&](FakeFrame* ff, uptr class_id, u8* flag) {
     // GC only on the default stack.
-    if (bottom < ff->real_stack && ff->real_stack < real_stack) {
+    if (bottom < ff->real_stack &&
+        (ff->real_stack < real_stack ||
+         (ff->real_stack == real_stack &&
+          *GetCallSite(stack_size_log(), flag) == call_site))) {
       *flag = 0;
+      freed = true;
       // Poison the frame, so any access will be reported as UAR.
       SetShadow(reinterpret_cast<uptr>(ff), BytesInSizeClass(class_id),
                 class_id, kAsanStackAfterReturnMagic);
     }
   });
-  needs_gc_ = false;
+  collected_up_to_ = real_stack;
+  collected_by_ = call_site;
+  // Another call site may still have garbage at this height.
+  gc_above_ = gcs_left_ > 0 ? real_stack - 1 : ~(uptr)0;
+  if (gcs_left_ > 0)
+    gcs_left_--;
+  return freed;
 }
 
 void FakeStack::ForEachFakeFrame(RangeIteratorCallback callback, void* arg) {
@@ -332,8 +364,8 @@ static ALWAYS_INLINE uptr OnMalloc(uptr size) {
   FakeStack* fs = GetFakeStackFast();
   if (UNLIKELY(!fs))
     return 0;
-  FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
+  FakeFrame* ff = fs->Allocate(fs->stack_size_log(), ClassId,
+                               GET_CURRENT_FRAME(), (u32)GET_CALLER_PC());
   if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
@@ -346,8 +378,8 @@ static ALWAYS_INLINE uptr OnMallocAlways(uptr size) {
   FakeStack* fs = GetFakeStackFastAlways();
   if (UNLIKELY(!fs))
     return 0;
-  FakeFrame* ff =
-      fs->Allocate(fs->stack_size_log(), ClassId, GET_CURRENT_FRAME());
+  FakeFrame* ff = fs->Allocate(fs->stack_size_log(), ClassId,
+                               GET_CURRENT_FRAME(), (u32)GET_CALLER_PC());
   if (UNLIKELY(!ff))
     return 0;  // Out of fake stack.
   uptr ptr = reinterpret_cast<uptr>(ff);
