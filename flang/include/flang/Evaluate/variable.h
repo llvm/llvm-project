@@ -482,7 +482,8 @@ private:
 };
 
 // Represents the extraction of a single scalar element from a rank-1
-// integer array expression used as an explicit-shape array bound (F2023).
+// integer array expression used as the bounds of an explicit-shape or
+// assumed-shape array (F2023).
 // The inner expression is rank-1; this node is scalar (Rank() == 0).
 // dimension_ is zero-based.
 class RankOneBoundElement {

@@ -3094,6 +3094,13 @@ void Fortran::lower::mapSymbolAttributes(
   if (isAssumedRank && !allowAssumedRank)
     TODO(loc, "assumed-rank variable in procedure implemented in Fortran");
 
+  if (const auto *object =
+          sym.GetUltimate()
+              .detailsIf<Fortran::semantics::ObjectEntityDetails>())
+    if (object->shape().isFromRankOneBounds() &&
+        Fortran::semantics::IsAssumedShape(sym))
+      TODO(loc, "assumed-shape array with rank-1 integer array lower bounds");
+
   Fortran::lower::BoxAnalyzer ba;
   ba.analyze(sym);
 
