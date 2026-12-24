@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-compute -x hlsl -hlsl-entry entry -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-compute -x hlsl -std=hlsl202x -hlsl-entry entry -fsyntax-only -verify %s
 
 typedef float float2x1 __attribute__((matrix_type(2,1)));
 typedef float float2x2 __attribute__((matrix_type(2,2)));

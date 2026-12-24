@@ -4,9 +4,9 @@
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -fnative-half-type -fnative-int16-type -disable-llvm-passes -DINT16 -o - %s | FileCheck --check-prefix=CHECK-SPIRV16 %s
 
 #ifdef INT16
-#define TYPE int16_t
+#define TYPE uint16_t
 #else
-#define TYPE int
+#define TYPE uint
 #endif
 
 struct Output {
@@ -28,7 +28,7 @@ Output main(float4 p : SV_Position) {
 // CHECK-DXIL16: call void @llvm.dx.store.output.i16(i32 0, i32 0, i8 0, i16 %{{.*}})
 // CHECK-DXIL: call void @llvm.dx.store.output.v4f32(i32 1, i32 0, i8 0, <4 x float> %{{.*}})
 
-// Signed declarations use an unsigned DXIL component type.
+// SV_StencilRef uses an unsigned DXIL component type.
 // CHECK-DXIL32-DAG: !{i32 0, !"SV_StencilRef", i32 5, i32 20, ![[#ZERO:]], i32 0, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 // CHECK-DXIL16-DAG: !{i32 0, !"SV_StencilRef", i32 3, i32 20, ![[#ZERO:]], i32 0, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 // CHECK-DXIL-DAG: !{i32 1, !"SV_Target", i32 9, i32 16, ![[#ZERO]], i32 0, i32 1, i8 4, i32 0, i8 0, i8 0, i8 0, i32 0}
@@ -46,9 +46,9 @@ Output main(float4 p : SV_Position) {
 // CHECK-SPIRV-DAG: ![[#MD_2]] = !{![[#LOC:]]}
 // CHECK-SPIRV-DAG: ![[#LOC]] = !{i32 30, i32 0}
 
-// The SPIR-V built-in is a 32-bit integer, so a signed 16-bit declaration is
-// sign extended.
+// The SPIR-V built-in is a 32-bit integer, so a 16-bit declaration is
+// zero extended.
 // CHECK-SPIRV16: @SV_StencilRef = {{.*}} addrspace(8) global i32,
 // CHECK-SPIRV16-LABEL: define void @main()
-// CHECK-SPIRV16: %[[S32:.*]] = sext i16 %{{.*}} to i32
+// CHECK-SPIRV16: %[[S32:.*]] = zext i16 %{{.*}} to i32
 // CHECK-SPIRV16: store i32 %[[S32]], ptr addrspace(8) @SV_StencilRef

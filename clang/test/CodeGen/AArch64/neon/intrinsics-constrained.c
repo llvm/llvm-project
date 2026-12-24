@@ -174,3 +174,38 @@ uint64_t test_vcltzd_f64(float64_t a) {
 // LLVM: ret i64 [[RES]]
   return vcltzd_f64(a);
 }
+
+//===------------------------------------------------------===//
+// 2.1.1.12.1 Pairwise addition
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#pairwise-addition
+//===------------------------------------------------------===//
+
+// LLVM-LABEL: @test_vpadds_f32(
+// CIR-LABEL: @vpadds_f32(
+float32_t test_vpadds_f32(float32x2_t a) {
+  // CIR: cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.float>
+  // CIR: cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.float>
+  // CIR: cir.fadd %{{.*}}, %{{.*}} : !cir.float fenv<except_mode = unknown, strict_except = true>
+
+  // LLVM-SAME: <2 x float> {{.*}} [[A:%.*]])
+  // LLVM: [[LANE0_I:%.*]] = extractelement <2 x float> [[A]], i64 0
+  // LLVM: [[LANE1_I:%.*]] = extractelement <2 x float> [[A]], i64 1
+  // LLVM: [[VPADDD_I:%.*]] = call float @llvm.experimental.constrained.fadd.f32(float [[LANE0_I]], float [[LANE1_I]], metadata !"round.tonearest", metadata !"fpexcept.strict")
+  // LLVM: ret float [[VPADDD_I]]
+  return vpadds_f32(a);
+}
+
+// LLVM-LABEL: @test_vpaddd_f64(
+// CIR-LABEL: @vpaddd_f64(
+float64_t test_vpaddd_f64(float64x2_t a) {
+  // CIR: cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+  // CIR: cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<2 x !cir.double>
+  // CIR: cir.fadd %{{.*}}, %{{.*}} : !cir.double fenv<except_mode = unknown, strict_except = true>
+
+  // LLVM-SAME: <2 x double> {{.*}} [[A:%.*]])
+  // LLVM: [[LANE0_I:%.*]] = extractelement <2 x double> [[A]], i64 0
+  // LLVM: [[LANE1_I:%.*]] = extractelement <2 x double> [[A]], i64 1
+  // LLVM: [[VPADDD_I:%.*]] = call double @llvm.experimental.constrained.fadd.f64(double [[LANE0_I]], double [[LANE1_I]], metadata !"round.tonearest", metadata !"fpexcept.strict")
+  // LLVM: ret double [[VPADDD_I]]
+  return vpaddd_f64(a);
+}

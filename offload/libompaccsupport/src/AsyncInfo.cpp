@@ -17,7 +17,10 @@
 using namespace llvm::omp::target::debug;
 
 AsyncInfoTy::AsyncInfoTy(DeviceTy &Device, SyncTy SyncType)
-    : Device(Device), SyncType(SyncType) {
+    : Device(Device), SyncType(SyncType) {}
+
+void AsyncInfoTy::createQueue() {
+  assert(!Queue && "Queue already created");
   if (auto Res = olCreateQueue(Device.Context, Device.DeviceHandle, &Queue)) {
     REPORT() << "Failed to create queue for device " << Device.DeviceID << ": "
              << Res->Details;
@@ -27,9 +30,9 @@ AsyncInfoTy::AsyncInfoTy(DeviceTy &Device, SyncTy SyncType)
 
 AsyncInfoTy::~AsyncInfoTy() {
   (void)synchronize();
-  if (Queue) {
-    if (auto Res = olDestroyQueue(Queue))
-      REPORT() << "Failed to destroy queue " << Queue << ": " << Res->Details;
+  if (ol_queue_handle_t Q = getQueueIfCreated()) {
+    if (auto Res = olDestroyQueue(Q))
+      REPORT() << "Failed to destroy queue " << Q << ": " << Res->Details;
   }
 }
 
@@ -81,11 +84,13 @@ int32_t AsyncInfoTy::runPostProcessing() {
 }
 
 bool AsyncInfoTy::isQueueEmpty() const {
-  if (!Queue)
+  // Do not create a queue just to find out that it is empty.
+  ol_queue_handle_t Q = getQueueIfCreated();
+  if (!Q)
     return true;
   bool IsComplete;
-  if (auto Res = olQueryQueue(Queue, &IsComplete)) {
-    REPORT() << "Failed to query queue " << Queue << ": " << Res->Details;
+  if (auto Res = olQueryQueue(Q, &IsComplete)) {
+    REPORT() << "Failed to query queue " << Q << ": " << Res->Details;
     return false;
   }
   return IsComplete;

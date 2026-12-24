@@ -7174,6 +7174,8 @@ def : Pat<(v16i8 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
           (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
 def : Pat<(v8i16 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
           (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
+def : Pat<(v4i32 (X86insertqi VR128:$src,VR128:$src2, timm:$len, timm:$idx)),
+          (INSERTQI VR128:$src,VR128:$src2, timm:$len, timm:$idx)>;
 
 // Non-temporal (unaligned) scalar stores.
 let AddedComplexity = 400 in { // Prefer non-temporal versions

@@ -6,10 +6,12 @@ define amdgpu_ps <4 x float> @sample_1d(<8 x i32> inreg %rsrc, i32 %samp, float 
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], v5, s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample v[2:5], v1, s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.1d.v4f32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -144,13 +146,14 @@ define amdgpu_ps <4 x float> @sample_1d_tfe_adjust_writemask_12(<8 x i32> inreg 
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v4, v1 :: v_dual_mov_b32 v3, v0
-; GFX13-NEXT:    v_mov_b32_e32 v0, 0
-; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX13-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, v0
+; GFX13-NEXT:    v_mov_b32_e32 v2, 0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX13-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_mov_b32 v4, v2
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:2], v4, s[0:7], rsrcidx(v3) dmask:0x3 dim:SQ_RSRC_IMG_1D tfe
+; GFX13-NEXT:    image_sample v[2:4], v1, s[0:7], rsrcidx(v0) dmask:0x3 dim:SQ_RSRC_IMG_1D tfe
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_mov_b32_e32 v2, v4
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call {<4 x float>,i32} @llvm.amdgcn.image.sample.1d.v4f32i32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 1, i32 0)
@@ -170,13 +173,14 @@ define amdgpu_ps <4 x float> @sample_1d_tfe_adjust_writemask_24(<8 x i32> inreg 
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v4, v1 :: v_dual_mov_b32 v3, v0
-; GFX13-NEXT:    v_mov_b32_e32 v0, 0
-; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX13-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, v0
+; GFX13-NEXT:    v_mov_b32_e32 v2, 0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX13-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_mov_b32 v4, v2
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:2], v4, s[0:7], rsrcidx(v3) dmask:0xa dim:SQ_RSRC_IMG_1D tfe
+; GFX13-NEXT:    image_sample v[2:4], v1, s[0:7], rsrcidx(v0) dmask:0xa dim:SQ_RSRC_IMG_1D tfe
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_mov_b32_e32 v2, v4
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call {<4 x float>,i32} @llvm.amdgcn.image.sample.1d.v4f32i32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 1, i32 0)
@@ -196,14 +200,15 @@ define amdgpu_ps <4 x float> @sample_1d_tfe_adjust_writemask_134(<8 x i32> inreg
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
-; GFX13-NEXT:    v_mov_b32_e32 v0, 0
+; GFX13-NEXT:    v_mov_b32_e32 v2, 0
 ; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX13-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, v0
-; GFX13-NEXT:    v_mov_b32_e32 v3, v0
+; GFX13-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_mov_b32 v4, v2
+; GFX13-NEXT:    v_mov_b32_e32 v5, v2
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], v5, s[0:7], rsrcidx(v4) dmask:0xd dim:SQ_RSRC_IMG_1D tfe
+; GFX13-NEXT:    image_sample v[2:5], v1, s[0:7], rsrcidx(v0) dmask:0xd dim:SQ_RSRC_IMG_1D tfe
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call {<4 x float>,i32} @llvm.amdgcn.image.sample.1d.v4f32i32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 1, i32 0)
@@ -252,11 +257,12 @@ define amdgpu_ps <4 x float> @sample_2d(<8 x i32> inreg %rsrc, i32 %samp, float 
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v2 :: v_dual_mov_b32 v6, v1
-; GFX13-NEXT:    v_mov_b32_e32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], [v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample v[3:6], [v1, v2], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v3 :: v_dual_mov_b32 v1, v4
+; GFX13-NEXT:    v_dual_mov_b32 v2, v5 :: v_dual_mov_b32 v3, v6
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.2d.v4f32.f32(i32 15, float %s, float %t, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -268,11 +274,12 @@ define amdgpu_ps <4 x float> @sample_3d(<8 x i32> inreg %rsrc, i32 %samp, float 
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_3D
+; GFX13-NEXT:    image_sample v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_3D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.3d.v4f32.f32(i32 15, float %s, float %t, float %r, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -284,11 +291,12 @@ define amdgpu_ps <4 x float> @sample_cube(<8 x i32> inreg %rsrc, i32 %samp, floa
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_CUBE
+; GFX13-NEXT:    image_sample v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_CUBE
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.cube.v4f32.f32(i32 15, float %s, float %t, float %face, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -300,11 +308,12 @@ define amdgpu_ps <4 x float> @sample_1darray(<8 x i32> inreg %rsrc, i32 %samp, f
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v2 :: v_dual_mov_b32 v6, v1
-; GFX13-NEXT:    v_mov_b32_e32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], [v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D_ARRAY
+; GFX13-NEXT:    image_sample v[3:6], [v1, v2], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D_ARRAY
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v3 :: v_dual_mov_b32 v1, v4
+; GFX13-NEXT:    v_dual_mov_b32 v2, v5 :: v_dual_mov_b32 v3, v6
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.1darray.v4f32.f32(i32 15, float %s, float %slice, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -316,11 +325,12 @@ define amdgpu_ps <4 x float> @sample_2darray(<8 x i32> inreg %rsrc, i32 %samp, f
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_2D_ARRAY
+; GFX13-NEXT:    image_sample v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D_ARRAY
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.2darray.v4f32.f32(i32 15, float %s, float %t, float %slice, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -332,11 +342,12 @@ define amdgpu_ps <4 x float> @sample_c_1d(<8 x i32> inreg %rsrc, i32 %samp, floa
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v2 :: v_dual_mov_b32 v6, v1
-; GFX13-NEXT:    v_mov_b32_e32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c v[0:3], [v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_c v[3:6], [v1, v2], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v3 :: v_dual_mov_b32 v1, v4
+; GFX13-NEXT:    v_dual_mov_b32 v2, v5 :: v_dual_mov_b32 v3, v6
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.1d.v4f32.f32(i32 15, float %zcompare, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -348,11 +359,12 @@ define amdgpu_ps <4 x float> @sample_c_2d(<8 x i32> inreg %rsrc, i32 %samp, floa
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_c v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.2d.v4f32.f32(i32 15, float %zcompare, float %s, float %t, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -364,11 +376,12 @@ define amdgpu_ps <4 x float> @sample_cl_1d(<8 x i32> inreg %rsrc, i32 %samp, flo
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v2 :: v_dual_mov_b32 v6, v1
-; GFX13-NEXT:    v_mov_b32_e32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_cl v[0:3], [v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_cl v[3:6], [v1, v2], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v3 :: v_dual_mov_b32 v1, v4
+; GFX13-NEXT:    v_dual_mov_b32 v2, v5 :: v_dual_mov_b32 v3, v6
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.cl.1d.v4f32.f32(i32 15, float %s, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -380,11 +393,12 @@ define amdgpu_ps <4 x float> @sample_cl_2d(<8 x i32> inreg %rsrc, i32 %samp, flo
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_cl v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_cl v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.cl.2d.v4f32.f32(i32 15, float %s, float %t, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -396,11 +410,12 @@ define amdgpu_ps <4 x float> @sample_c_cl_1d(<8 x i32> inreg %rsrc, i32 %samp, f
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c_cl v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_c_cl v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.cl.1d.v4f32.f32(i32 15, float %zcompare, float %s, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -412,11 +427,12 @@ define amdgpu_ps <4 x float> @sample_c_cl_2d(<8 x i32> inreg %rsrc, i32 %samp, f
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v6, v3 :: v_dual_mov_b32 v7, v2
-; GFX13-NEXT:    v_dual_mov_b32 v8, v1 :: v_dual_mov_b32 v5, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c_cl v[0:3], [v8, v7, v6, v4], s[0:7], rsrcidx(v5) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_c_cl v[5:8], [v1, v2, v3, v4], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v5 :: v_dual_mov_b32 v1, v6
+; GFX13-NEXT:    v_dual_mov_b32 v2, v7 :: v_dual_mov_b32 v3, v8
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.cl.2d.v4f32.f32(i32 15, float %zcompare, float %s, float %t, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -428,11 +444,12 @@ define amdgpu_ps <4 x float> @sample_b_1d(<8 x i32> inreg %rsrc, i32 %samp, floa
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v2 :: v_dual_mov_b32 v6, v1
-; GFX13-NEXT:    v_mov_b32_e32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_b v[0:3], [v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_b v[3:6], [v1, v2], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v3 :: v_dual_mov_b32 v1, v4
+; GFX13-NEXT:    v_dual_mov_b32 v2, v5 :: v_dual_mov_b32 v3, v6
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.b.1d.v4f32.f32.f32(i32 15, float %bias, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -444,11 +461,12 @@ define amdgpu_ps <4 x float> @sample_b_2d(<8 x i32> inreg %rsrc, i32 %samp, floa
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_b v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_b v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.b.2d.v4f32.f32.f32(i32 15, float %bias, float %s, float %t, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -460,11 +478,12 @@ define amdgpu_ps <4 x float> @sample_c_b_1d(<8 x i32> inreg %rsrc, i32 %samp, fl
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c_b v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_c_b v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.b.1d.v4f32.f32.f32(i32 15, float %bias, float %zcompare, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -476,11 +495,12 @@ define amdgpu_ps <4 x float> @sample_c_b_2d(<8 x i32> inreg %rsrc, i32 %samp, fl
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v6, v3 :: v_dual_mov_b32 v7, v2
-; GFX13-NEXT:    v_dual_mov_b32 v8, v1 :: v_dual_mov_b32 v5, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c_b v[0:3], [v8, v7, v6, v4], s[0:7], rsrcidx(v5) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_c_b v[5:8], [v1, v2, v3, v4], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v5 :: v_dual_mov_b32 v1, v6
+; GFX13-NEXT:    v_dual_mov_b32 v2, v7 :: v_dual_mov_b32 v3, v8
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.b.2d.v4f32.f32.f32(i32 15, float %bias, float %zcompare, float %s, float %t, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -492,11 +512,12 @@ define amdgpu_ps <4 x float> @sample_b_cl_1d(<8 x i32> inreg %rsrc, i32 %samp, f
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v3 :: v_dual_mov_b32 v6, v2
-; GFX13-NEXT:    v_dual_mov_b32 v7, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_b_cl v[0:3], [v7, v6, v5], s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_b_cl v[4:7], [v1, v2, v3], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v4 :: v_dual_mov_b32 v1, v5
+; GFX13-NEXT:    v_dual_mov_b32 v2, v6 :: v_dual_mov_b32 v3, v7
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.b.cl.1d.v4f32.f32.f32(i32 15, float %bias, float %s, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -508,11 +529,12 @@ define amdgpu_ps <4 x float> @sample_b_cl_2d(<8 x i32> inreg %rsrc, i32 %samp, f
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v6, v3 :: v_dual_mov_b32 v7, v2
-; GFX13-NEXT:    v_dual_mov_b32 v8, v1 :: v_dual_mov_b32 v5, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_b_cl v[0:3], [v8, v7, v6, v4], s[0:7], rsrcidx(v5) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_b_cl v[5:8], [v1, v2, v3, v4], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v5 :: v_dual_mov_b32 v1, v6
+; GFX13-NEXT:    v_dual_mov_b32 v2, v7 :: v_dual_mov_b32 v3, v8
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.b.cl.2d.v4f32.f32.f32(i32 15, float %bias, float %s, float %t, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -524,11 +546,12 @@ define amdgpu_ps <4 x float> @sample_c_b_cl_1d(<8 x i32> inreg %rsrc, i32 %samp,
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v6, v3 :: v_dual_mov_b32 v7, v2
-; GFX13-NEXT:    v_dual_mov_b32 v8, v1 :: v_dual_mov_b32 v5, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c_b_cl v[0:3], [v8, v7, v6, v4], s[0:7], rsrcidx(v5) dmask:0xf dim:SQ_RSRC_IMG_1D
+; GFX13-NEXT:    image_sample_c_b_cl v[5:8], [v1, v2, v3, v4], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v5 :: v_dual_mov_b32 v1, v6
+; GFX13-NEXT:    v_dual_mov_b32 v2, v7 :: v_dual_mov_b32 v3, v8
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.b.cl.1d.v4f32.f32.f32(i32 15, float %bias, float %zcompare, float %s, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -540,11 +563,12 @@ define amdgpu_ps <4 x float> @sample_c_b_cl_2d(<8 x i32> inreg %rsrc, i32 %samp,
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v7, v3 :: v_dual_mov_b32 v8, v2
-; GFX13-NEXT:    v_dual_mov_b32 v9, v1 :: v_dual_mov_b32 v6, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample_c_b_cl v[0:3], [v9, v8, v7, v[4:5]], s[0:7], rsrcidx(v6) dmask:0xf dim:SQ_RSRC_IMG_2D
+; GFX13-NEXT:    image_sample_c_b_cl v[6:9], [v1, v2, v3, v[4:5]], s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_2D
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v6 :: v_dual_mov_b32 v1, v7
+; GFX13-NEXT:    v_dual_mov_b32 v2, v8 :: v_dual_mov_b32 v3, v9
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.c.b.cl.2d.v4f32.f32.f32(i32 15, float %bias, float %zcompare, float %s, float %t, float %clamp, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 0)
@@ -807,12 +831,14 @@ main_body:
 define amdgpu_ps <4 x float> @sample_c_d_o_2darray_V2_tfe(<8 x i32> inreg %rsrc, i32 %samp, i32 %offset, float %zcompare, float %dsdh, float %dtdh, float %dsdv, float %dtdv, float %s, float %t, float %slice) {
 ; GFX13-LABEL: sample_c_d_o_2darray_V2_tfe:
 ; GFX13:       ; %bb.0: ; %main_body
-; GFX13-NEXT:    v_dual_mov_b32 v10, v0 :: v_dual_mov_b32 v0, 0
-; GFX13-NEXT:    v_dual_mov_b32 v11, v2 :: v_dual_mov_b32 v12, v1
-; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX13-NEXT:    v_dual_mov_b32 v1, v0 :: v_dual_mov_b32 v2, v0
-; GFX13-NEXT:    image_sample_c_d_o v[0:2], [v12, v11, v3, v[4:9]], s[0:7], rsrcidx(v10) dmask:0x6 dim:SQ_RSRC_IMG_2D_ARRAY tfe
+; GFX13-NEXT:    v_mov_b32_e32 v10, 0
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; GFX13-NEXT:    v_dual_mov_b32 v11, v10 :: v_dual_mov_b32 v12, v10
+; GFX13-NEXT:    image_sample_c_d_o v[10:12], [v1, v2, v3, v[4:9]], s[0:7], rsrcidx(v0) dmask:0x6 dim:SQ_RSRC_IMG_2D_ARRAY tfe
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v10 :: v_dual_mov_b32 v1, v11
+; GFX13-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX13-NEXT:    v_mov_b32_e32 v2, v12
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call {<2 x float>, i32} @llvm.amdgcn.image.sample.c.d.o.2darray.v2f32i32.f32.f32(i32 6, i32 %offset, float %zcompare, float %dsdh, float %dtdh, float %dsdv, float %dtdv, float %s, float %t, float %slice, <8 x i32> %rsrc, i32 %samp, i1 0, i32 1, i32 0)
@@ -832,10 +858,12 @@ define amdgpu_ps <4 x float> @sample_1d_unorm(<8 x i32> inreg %rsrc, i32 %samp, 
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], v5, s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D unorm
+; GFX13-NEXT:    image_sample v[2:5], v1, s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D unorm
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.1d.v4f32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 1, i32 0, i32 0)
@@ -847,10 +875,12 @@ define amdgpu_ps <4 x float> @sample_1d_glc(<8 x i32> inreg %rsrc, i32 %samp, fl
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], v5, s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D th:TH_LOAD_NT
+; GFX13-NEXT:    image_sample v[2:5], v1, s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D th:TH_LOAD_NT
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.1d.v4f32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 1)
@@ -862,10 +892,12 @@ define amdgpu_ps <4 x float> @sample_1d_slc(<8 x i32> inreg %rsrc, i32 %samp, fl
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], v5, s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D th:TH_LOAD_HT
+; GFX13-NEXT:    image_sample v[2:5], v1, s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D th:TH_LOAD_HT
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.1d.v4f32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 2)
@@ -877,10 +909,12 @@ define amdgpu_ps <4 x float> @sample_1d_glc_slc(<8 x i32> inreg %rsrc, i32 %samp
 ; GFX13:       ; %bb.0: ; %main_body
 ; GFX13-NEXT:    s_mov_b32 s8, exec_lo
 ; GFX13-NEXT:    s_wqm_b32 exec_lo, exec_lo
-; GFX13-NEXT:    v_dual_mov_b32 v5, v1 :: v_dual_mov_b32 v4, v0
+; GFX13-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX13-NEXT:    s_and_b32 exec_lo, exec_lo, s8
-; GFX13-NEXT:    image_sample v[0:3], v5, s[0:7], rsrcidx(v4) dmask:0xf dim:SQ_RSRC_IMG_1D th:TH_LOAD_LU
+; GFX13-NEXT:    image_sample v[2:5], v1, s[0:7], rsrcidx(v0) dmask:0xf dim:SQ_RSRC_IMG_1D th:TH_LOAD_LU
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
+; GFX13-NEXT:    v_dual_mov_b32 v0, v2 :: v_dual_mov_b32 v1, v3
+; GFX13-NEXT:    v_dual_mov_b32 v2, v4 :: v_dual_mov_b32 v3, v5
 ; GFX13-NEXT:    ; return to shader part epilog
 main_body:
   %v = call <4 x float> @llvm.amdgcn.image.sample.1d.v4f32.f32(i32 15, float %s, <8 x i32> %rsrc, i32 %samp, i1 0, i32 0, i32 3)

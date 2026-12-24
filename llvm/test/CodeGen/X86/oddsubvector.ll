@@ -11,19 +11,32 @@
 ; RUN: llc < %s -mtriple=x86_64-pc-linux -mattr=+xop | FileCheck %s --check-prefixes=AVX,XOP
 
 define void @insert_v7i8_v2i16_2(ptr%a0, ptr%a1) nounwind {
-; SSE-LABEL: insert_v7i8_v2i16_2:
-; SSE:       # %bb.0:
-; SSE-NEXT:    movl (%rsi), %eax
-; SSE-NEXT:    movd %eax, %xmm0
-; SSE-NEXT:    movq (%rdi), %rcx
-; SSE-NEXT:    movq %rcx, %xmm1
-; SSE-NEXT:    punpcklwd {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3]
-; SSE-NEXT:    shrq $48, %rcx
-; SSE-NEXT:    movb %cl, 6(%rdi)
-; SSE-NEXT:    shrl $16, %eax
-; SSE-NEXT:    movw %ax, 4(%rdi)
-; SSE-NEXT:    movd %xmm1, (%rdi)
-; SSE-NEXT:    retq
+; SSE2-LABEL: insert_v7i8_v2i16_2:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movl (%rsi), %eax
+; SSE2-NEXT:    movd %eax, %xmm0
+; SSE2-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE2-NEXT:    shrl $16, %eax
+; SSE2-NEXT:    movw %ax, 4(%rdi)
+; SSE2-NEXT:    pextrw $3, %xmm1, %eax
+; SSE2-NEXT:    punpcklwd {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3]
+; SSE2-NEXT:    movd %xmm1, (%rdi)
+; SSE2-NEXT:    movb %al, 6(%rdi)
+; SSE2-NEXT:    retq
+;
+; SSE42-LABEL: insert_v7i8_v2i16_2:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    movl (%rsi), %eax
+; SSE42-NEXT:    movd %eax, %xmm0
+; SSE42-NEXT:    movq (%rdi), %rcx
+; SSE42-NEXT:    movq %rcx, %xmm1
+; SSE42-NEXT:    punpcklwd {{.*#+}} xmm1 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3]
+; SSE42-NEXT:    shrq $48, %rcx
+; SSE42-NEXT:    movb %cl, 6(%rdi)
+; SSE42-NEXT:    shrl $16, %eax
+; SSE42-NEXT:    movw %ax, 4(%rdi)
+; SSE42-NEXT:    movd %xmm1, (%rdi)
+; SSE42-NEXT:    retq
 ;
 ; AVX-LABEL: insert_v7i8_v2i16_2:
 ; AVX:       # %bb.0:

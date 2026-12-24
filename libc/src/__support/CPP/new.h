@@ -57,7 +57,7 @@ LIBC_INLINE void *operator new[](size_t, void *p) noexcept { return p; }
 
 #ifndef LIBC_COMPILER_IS_MSVC
 #define DELETE_NAME(name)                                                      \
-  __asm__(LLVM_LIBC_STRINGIFY(LIBC_NAMESPACE) "_" LLVM_LIBC_STRINGIFY(name))
+  asm(LLVM_LIBC_STRINGIFY(LIBC_NAMESPACE) "_" LLVM_LIBC_STRINGIFY(name))
 #else
 #define DELETE_NAME(name)
 #endif // LIBC_COMPILER_IS_MSVC

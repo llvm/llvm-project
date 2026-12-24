@@ -37,7 +37,7 @@ LIBC_INLINE_VAR constexpr size_t LOOP_UNROLL_FACTOR = 4;
 LIBC_INLINE_VAR constexpr size_t LOOP_BLOCK_SIZE =
     LOOP_UNROLL_FACTOR * VEC_SIZE;
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static mask_ty
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static mask_ty
 are_equal_and_nonzero(const unsigned char *lhs, const unsigned char *rhs) {
   constexpr vec_ty zero = 0;
   vec_ty a = cpp::load<vec_ty>(lhs, /*aligned=*/false);
@@ -75,7 +75,7 @@ cmp_scalar_n(const unsigned char *lhs, const unsigned char *rhs, size_t n) {
 // Compares LOOP_BLOCK_SIZE (4 * VEC_SIZE) bytes per iteration while at least
 // LOOP_BLOCK_SIZE bytes remain before either pointer's page boundary. Uses
 // unsigned min reduction to perform a single null check per 4-vector block.
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE static cpp::optional<int>
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static cpp::optional<int>
 cmp_block_loop(const unsigned char *&lhs, const unsigned char *&rhs,
                size_t &safe_bytes) {
   LIBC_LOOP_NOUNROLL
@@ -111,8 +111,8 @@ cmp_block_loop(const unsigned char *&lhs, const unsigned char *&rhs,
   return cpp::nullopt;
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE int strcmp(const char *left,
-                                                          const char *right) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static int strcmp(const char *left,
+                                                     const char *right) {
   constexpr size_t min_page_size = 4096;
   static_assert(cpp::has_single_bit(min_page_size) &&
                     cpp::has_single_bit(LOOP_BLOCK_SIZE) &&

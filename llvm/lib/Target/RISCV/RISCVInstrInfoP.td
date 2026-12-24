@@ -1756,12 +1756,6 @@ class PatGprSplatGpr<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
     : Pat<(VecVT (OpNode GPR:$rs1, (splat_vector (ScalarVT GPR:$rs2)))),
           (Inst GPR:$rs1, GPR:$rs2)>;
 
-// Similar to PatGprShiftMask, but without the mask. Shift amount is a scalar.
-class PatGprShift<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
-                  ValueType ScalarVT = XLenVT>
-    : Pat<(VecVT (OpNode (VecVT GPR:$rs1), (ScalarVT GPR:$rs2))),
-          (Inst GPR:$rs1, GPR:$rs2)>;
-
 // Pattern classes for GPRPair operations
 class PatGprPairGprPair<SDPatternOperator OpNode, RVInst Inst, ValueType vt>
     : Pat<(vt (OpNode (vt GPRPair:$rs1), (vt GPRPair:$rs2))),
@@ -1817,13 +1811,6 @@ class PatGprPairShiftMask<SDPatternOperator OpNode, RVInst Inst,
 class PatGprPairSplatGpr<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
                          ValueType ScalarVT = XLenVT>
     : Pat<(VecVT (OpNode GPRPair:$rs1, (splat_vector (ScalarVT GPR:$rs2)))),
-          (Inst GPRPair:$rs1, GPR:$rs2)>;
-
-// Similar to PatGprPairShiftMask, but without the mask. Shift amount is a
-// scalar.
-class PatGprPairShift<SDPatternOperator OpNode, RVInst Inst, ValueType VecVT,
-                      ValueType ScalarVT = XLenVT>
-    : Pat<(VecVT (OpNode (VecVT GPRPair:$rs1), (ScalarVT GPR:$rs2))),
           (Inst GPRPair:$rs1, GPR:$rs2)>;
 
 
@@ -2480,10 +2467,10 @@ let Predicates = [HasStdExtP] in {
   def : PatGprImm<riscv_sshar, PSSLAI_H, uimm4, XLenVecI16VT>;
   def : PatGprImm<riscv_ssha, PSRAI_H, uimm4_neg, XLenVecI16VT>;
   def : PatGprImm<riscv_sshar, PSRARI_H, uimm4_neg, XLenVecI16VT>;
-  def : PatGprShift<riscv_ssha, PSSHA_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshar, PSSHAR_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshl, PSSHL_HS, XLenVecI16VT>;
-  def : PatGprShift<riscv_sshlr, PSSHLR_HS, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_ssha, PSSHA_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshar, PSSHAR_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshl, PSSHL_HS, shiftMask256, XLenVecI16VT>;
+  def : PatGprShiftMask<riscv_sshlr, PSSHLR_HS, shiftMask256, XLenVecI16VT>;
 
   // 16-bit packed saturation patterns
   def : PatGprImm<riscv_sati, PSATI_H, sati_width4, XLenVecI16VT>;
@@ -3156,10 +3143,10 @@ let append Predicates = [IsRV32] in {
   def : PatGprPairImm<riscv_sshar, PSSLAI_DH, uimm4, v4i16>;
   def : PatGprPairImm<riscv_ssha, PSRAI_DH, uimm4_neg, v4i16>;
   def : PatGprPairImm<riscv_sshar, PSRARI_DH, uimm4_neg, v4i16>;
-  def : PatGprPairShift<riscv_ssha, PSSHA_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshar, PSSHAR_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshl, PSSHL_DHS, v4i16>;
-  def : PatGprPairShift<riscv_sshlr, PSSHLR_DHS, v4i16>;
+  def : PatGprPairShiftMask<riscv_ssha, PSSHA_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshar, PSSHAR_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshl, PSSHL_DHS, shiftMask256, v4i16>;
+  def : PatGprPairShiftMask<riscv_sshlr, PSSHLR_DHS, shiftMask256, v4i16>;
 
   // 16-bit packed saturation patterns
   def : PatGprPairImm<riscv_sati, PSATI_DH, sati_width4, v4i16>;
@@ -3170,10 +3157,10 @@ let append Predicates = [IsRV32] in {
   def : PatGprPairImm<riscv_sshar, PSSLAI_DW, uimm5, v2i32>;
   def : PatGprPairImm<riscv_ssha, PSRAI_DW, uimm5_neg, v2i32>;
   def : PatGprPairImm<riscv_sshar, PSRARI_DW, uimm5_neg, v2i32>;
-  def : PatGprPairShift<riscv_ssha, PSSHA_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshar, PSSHAR_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshl, PSSHL_DWS, v2i32>;
-  def : PatGprPairShift<riscv_sshlr, PSSHLR_DWS, v2i32>;
+  def : PatGprPairShiftMask<riscv_ssha, PSSHA_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshar, PSSHAR_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshl, PSSHL_DWS, shiftMask256, v2i32>;
+  def : PatGprPairShiftMask<riscv_sshlr, PSSHLR_DWS, shiftMask256, v2i32>;
 
   // 32-bit packed saturation patterns
   def : PatGprPairImm<riscv_sati, PSATI_DW, sati_width5, v2i32>;

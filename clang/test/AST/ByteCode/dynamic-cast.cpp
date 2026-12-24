@@ -381,3 +381,25 @@ namespace RootPtr {
   static_assert(dynamic_cast<T *>(u.bar())); // both-error {{not an integral constant expression}} \
                                              // both-note {{in call to}}
 }
+
+namespace DeadPointer {
+  struct B {
+    virtual ~B() = default;
+  };
+
+  struct D {};
+
+  constexpr B *foo() {
+    B b; // both-note {{declared here}}
+    return &b; // both-warning {{address of stack memory}}
+  }
+
+  constexpr int bar() {
+    B *baz = foo();
+    D *d = dynamic_cast<D *>(baz); // both-note {{dynamic_cast of object outside its lifetime}}
+    return 0;
+  }
+
+  constexpr auto qux = bar(); // both-error {{must be initialized by a constant expression}} \
+                              // both-note {{in call to}}
+}

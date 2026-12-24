@@ -72,8 +72,8 @@ ProgramStateRef getWidenedLoopState(ProgramStateRef PrevState,
                      RegionAndSymbolInvalidationTraits::TK_PreserveContents);
   }
 
-  return PrevState->invalidateRegions(Regions, Elem, BlockCount, SF, true,
-                                      nullptr, nullptr, &ITraits);
+  return PrevState->invalidateRegions(Regions, SF, true, nullptr, nullptr,
+                                      &ITraits);
 }
 
 } // end namespace ento

@@ -83,6 +83,12 @@ public:
 
   const_iterator find(KeyT K) const { return const_iterator(Map.find(K)); }
 
+  /// Returns true if [KS, KE) is wholly contained within a single range in
+  /// the set. See IntervalMap::contains.
+  bool contains(KeyT KS, KeyT KE) const noexcept {
+    return Map.contains(KS, KE);
+  }
+
   /// Returns true if [KS, KE) overlaps any range(s) in the set. See
   /// IntervalMap::overlaps.
   bool overlaps(KeyT KS, KeyT KE) const noexcept {

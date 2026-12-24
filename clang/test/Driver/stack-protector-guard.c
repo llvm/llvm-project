@@ -110,6 +110,25 @@
 
 // INVALID-REG-RISCV: error: invalid value 'sp' in 'mstack-protector-guard-reg=', expected one of: tp
 
+// RUN: %clang -### -target hexagon-unknown-elf -mstack-protector-guard=tls -mstack-protector-guard-offset=24 %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=CHECK-TLS-HEXAGON %s
+// RUN: %clang -### -target hexagon-unknown-linux-musl -mstack-protector-guard=global %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=CHECK-GLOBAL %s
+
+// CHECK-TLS-HEXAGON: "-cc1" {{.*}}"-mstack-protector-guard=tls" "-mstack-protector-guard-offset=24"
+
+// RUN: not %clang -target hexagon-unknown-elf -mstack-protector-guard=tls %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=MISSING-OFFSET %s
+
+// RUN: not %clang -target hexagon-unknown-elf -mstack-protector-guard=sysreg %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=INVALID-VALUE2 %s
+
+// RUN: not %clang -target hexagon-unknown-elf -mstack-protector-guard=tls \
+// RUN: -mstack-protector-guard-offset=24 -mstack-protector-guard-reg=ugp %s 2>&1 | \
+// RUN:   FileCheck -check-prefix=INVALID-REG-HEXAGON %s
+
+// INVALID-REG-HEXAGON: error: unsupported option '-mstack-protector-guard-reg=ugp' for target 'hexagon-unknown-unknown-elf'
+
 // RUN: %clang -### -target powerpc64-unknown-elf -mstack-protector-guard=tls -mstack-protector-guard-offset=24 -mstack-protector-guard-reg=r13 %s 2>&1 | \
 // RUN:   FileCheck -v -check-prefix=CHECK-TLS-POWERPC64 %s
 // RUN: %clang -### -target powerpc64-unknown-linux-gnu -mstack-protector-guard=global %s 2>&1 | \

@@ -146,14 +146,12 @@ define double @llround_i64_f64_simd(double %x)  {
 define float @lrint_i32_f16_simd(half %x)  {
 ; CHECK-FPRCVT-LABEL: lrint_i32_f16_simd:
 ; CHECK-FPRCVT:       // %bb.0:
-; CHECK-FPRCVT-NEXT:    frintx h0, h0
-; CHECK-FPRCVT-NEXT:    fcvtzs s0, h0
+; CHECK-FPRCVT-NEXT:    fcvtns s0, h0
 ; CHECK-FPRCVT-NEXT:    ret
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i32_f16_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx h0, h0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs w8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtns w8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i32 @llvm.lrint.i32.f16(half %x)
@@ -164,8 +162,7 @@ define float @lrint_i32_f16_simd(half %x)  {
 define float @lrint_i32_f32_simd(float %x)  {
 ; CHECK-LABEL: lrint_i32_f32_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs s0, s0
+; CHECK-NEXT:    fcvtns s0, s0
 ; CHECK-NEXT:    ret
   %val = call i32 @llvm.lrint.i32.f32(float %x)
   %bc  = bitcast i32 %val to float
@@ -175,14 +172,12 @@ define float @lrint_i32_f32_simd(float %x)  {
 define float @lrint_i32_f64_simd(double %x)  {
 ; CHECK-FPRCVT-LABEL: lrint_i32_f64_simd:
 ; CHECK-FPRCVT:       // %bb.0:
-; CHECK-FPRCVT-NEXT:    frintx d0, d0
-; CHECK-FPRCVT-NEXT:    fcvtzs s0, d0
+; CHECK-FPRCVT-NEXT:    fcvtns s0, d0
 ; CHECK-FPRCVT-NEXT:    ret
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i32_f64_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx d0, d0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs w8, d0
+; CHECK-NOFPRCVT-NEXT:    fcvtns w8, d0
 ; CHECK-NOFPRCVT-NEXT:    fmov s0, w8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i32 @llvm.lrint.i32.f64(double %x)
@@ -193,14 +188,12 @@ define float @lrint_i32_f64_simd(double %x)  {
 define double @lrint_i64_f16_simd(half %x)  {
 ; CHECK-FPRCVT-LABEL: lrint_i64_f16_simd:
 ; CHECK-FPRCVT:       // %bb.0:
-; CHECK-FPRCVT-NEXT:    frintx h0, h0
-; CHECK-FPRCVT-NEXT:    fcvtzs d0, h0
+; CHECK-FPRCVT-NEXT:    fcvtns d0, h0
 ; CHECK-FPRCVT-NEXT:    ret
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i64_f16_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx h0, h0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.lrint.i64.f16(half %x)
@@ -211,14 +204,12 @@ define double @lrint_i64_f16_simd(half %x)  {
 define double @lrint_i64_f32_simd(float %x)  {
 ; CHECK-FPRCVT-LABEL: lrint_i64_f32_simd:
 ; CHECK-FPRCVT:       // %bb.0:
-; CHECK-FPRCVT-NEXT:    frintx s0, s0
-; CHECK-FPRCVT-NEXT:    fcvtzs d0, s0
+; CHECK-FPRCVT-NEXT:    fcvtns d0, s0
 ; CHECK-FPRCVT-NEXT:    ret
 ;
 ; CHECK-NOFPRCVT-LABEL: lrint_i64_f32_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx s0, s0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, s0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, s0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.lrint.i64.f32(float %x)
@@ -229,8 +220,7 @@ define double @lrint_i64_f32_simd(float %x)  {
 define double @lrint_i64_f64_simd(double %x)  {
 ; CHECK-LABEL: lrint_i64_f64_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    frintx d0, d0
-; CHECK-NEXT:    fcvtzs d0, d0
+; CHECK-NEXT:    fcvtns d0, d0
 ; CHECK-NEXT:    ret
   %val = call i64 @llvm.lrint.i64.f64(double %x)
   %bc  = bitcast i64 %val to double
@@ -244,14 +234,12 @@ define double @lrint_i64_f64_simd(double %x)  {
 define double @llrint_i64_f16_simd(half %x)  {
 ; CHECK-FPRCVT-LABEL: llrint_i64_f16_simd:
 ; CHECK-FPRCVT:       // %bb.0:
-; CHECK-FPRCVT-NEXT:    frintx h0, h0
-; CHECK-FPRCVT-NEXT:    fcvtzs d0, h0
+; CHECK-FPRCVT-NEXT:    fcvtns d0, h0
 ; CHECK-FPRCVT-NEXT:    ret
 ;
 ; CHECK-NOFPRCVT-LABEL: llrint_i64_f16_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx h0, h0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, h0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, h0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.llrint.i64.f16(half %x)
@@ -262,14 +250,12 @@ define double @llrint_i64_f16_simd(half %x)  {
 define double @llrint_i64_f32_simd(float %x)  {
 ; CHECK-FPRCVT-LABEL: llrint_i64_f32_simd:
 ; CHECK-FPRCVT:       // %bb.0:
-; CHECK-FPRCVT-NEXT:    frintx s0, s0
-; CHECK-FPRCVT-NEXT:    fcvtzs d0, s0
+; CHECK-FPRCVT-NEXT:    fcvtns d0, s0
 ; CHECK-FPRCVT-NEXT:    ret
 ;
 ; CHECK-NOFPRCVT-LABEL: llrint_i64_f32_simd:
 ; CHECK-NOFPRCVT:       // %bb.0:
-; CHECK-NOFPRCVT-NEXT:    frintx s0, s0
-; CHECK-NOFPRCVT-NEXT:    fcvtzs x8, s0
+; CHECK-NOFPRCVT-NEXT:    fcvtns x8, s0
 ; CHECK-NOFPRCVT-NEXT:    fmov d0, x8
 ; CHECK-NOFPRCVT-NEXT:    ret
   %val = call i64 @llvm.llrint.i64.f32(float %x)
@@ -280,8 +266,7 @@ define double @llrint_i64_f32_simd(float %x)  {
 define double @llrint_i64_f64_simd(double %x)  {
 ; CHECK-LABEL: llrint_i64_f64_simd:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    frintx d0, d0
-; CHECK-NEXT:    fcvtzs d0, d0
+; CHECK-NEXT:    fcvtns d0, d0
 ; CHECK-NEXT:    ret
   %val = call i64 @llvm.llrint.i64.f64(double %x)
   %bc  = bitcast i64 %val to double

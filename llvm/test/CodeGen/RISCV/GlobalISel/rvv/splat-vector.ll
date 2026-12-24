@@ -181,3 +181,30 @@ define <vscale x 2 x i64> @splat_int32min_nxv2i64() {
 ; CHECK-NEXT:    ret
   ret <vscale x 2 x i64> splat (i64 -2147483648)
 }
+
+define <vscale x 8 x i64> @splat_i64_hi_lo_nxv8i64() nounwind {
+; RV32-LABEL: splat_i64_hi_lo_nxv8i64:
+; RV32:       # %bb.0:
+; RV32-NEXT:    addi sp, sp, -16
+; RV32-NEXT:    lui a0, 144470
+; RV32-NEXT:    addi a0, a0, 1929
+; RV32-NEXT:    li a1, 1
+; RV32-NEXT:    addi a2, sp, 8
+; RV32-NEXT:    sw a0, 8(sp)
+; RV32-NEXT:    sw a1, 12(sp)
+; RV32-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
+; RV32-NEXT:    vlse64.v v8, (a2), zero
+; RV32-NEXT:    addi sp, sp, 16
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: splat_i64_hi_lo_nxv8i64:
+; RV64:       # %bb.0:
+; RV64-NEXT:    lui a0, 146
+; RV64-NEXT:    addi a0, a0, -1493
+; RV64-NEXT:    slli a0, a0, 13
+; RV64-NEXT:    addi a0, a0, 1929
+; RV64-NEXT:    vsetvli a1, zero, e64, m8, ta, ma
+; RV64-NEXT:    vmv.v.x v8, a0
+; RV64-NEXT:    ret
+  ret <vscale x 8 x i64> splat (i64 u0x123456789)
+}

@@ -27,9 +27,9 @@ void *AllocateMemoryOrCrash(const Terminator &terminator, std::size_t bytes) {
   return nullptr;
 }
 
-void *ReallocateMemoryOrCrash(
-    const Terminator &terminator, void *ptr, std::size_t newByteSize) {
-  if (void *p{Fortran::runtime::realloc(ptr, newByteSize)}) {
+void *ReallocateMemoryOrCrash(const Terminator &terminator, void *ptr,
+    std::size_t oldByteSize, std::size_t newByteSize) {
+  if (void *p{Fortran::runtime::realloc(ptr, oldByteSize, newByteSize)}) {
     return p;
   }
   if (newByteSize > 0) {
