@@ -28,8 +28,8 @@
 
 // Using inplace_vector<T, N> with a non-trivial T (or N > 0 and a T that is not trivially default
 // constructible) in constant expressions requires compiler support for P3074R7 (trivial unions).
-// Clang: https://github.com/llvm/llvm-project/pull/185886 and
-//        https://github.com/llvm/llvm-project/pull/252384
+// GH #127601
+
 #ifdef __cpp_trivial_union
 #  define TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR 1
 #else
