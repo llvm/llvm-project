@@ -120,3 +120,12 @@ spirv.func @shift_left_logical_vector(%arg0: vector<4xi64>, %arg1: vector<4xsi64
   %3 = spirv.ShiftLeftLogical %arg0, %arg3 : vector<4xi64>, vector<4xui32>
   spirv.Return
 }
+
+// CHECK-LABEL: @shift_left_logical_wrap_flags
+spirv.func @shift_left_logical_wrap_flags(%arg0: i64, %arg1: i32) "None" {
+  // CHECK: llvm.shl %{{.*}}, %{{.*}} overflow<nsw> : i64
+  %0 = spirv.ShiftLeftLogical %arg0, %arg0 {no_signed_wrap} : i64, i64
+  // CHECK: llvm.shl %{{.*}}, %{{.*}} overflow<nsw, nuw> : i64
+  %1 = spirv.ShiftLeftLogical %arg0, %arg1 {no_signed_wrap, no_unsigned_wrap} : i64, i32
+  spirv.Return
+}
