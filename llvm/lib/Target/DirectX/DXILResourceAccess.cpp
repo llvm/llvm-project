@@ -691,7 +691,9 @@ static void createRawLoads(IntrinsicInst *II, LoadInst *LI,
          "Resource load should be scalar or vector type");
 
   Value *V;
-  if (auto *VT = dyn_cast<FixedVectorType>(LI->getType())) {
+  if (auto *VT = dyn_cast<FixedVectorType>(LI->getType());
+      VT && II->getModule()->getTargetTriple().getDXILVersion() <
+                VersionTuple(1, 9)) {
     // Split into loads of at most 4 elements.
     Type *EltTy = VT->getElementType();
     Value *Stride = ConstantInt::get(Builder.getInt32Ty(),

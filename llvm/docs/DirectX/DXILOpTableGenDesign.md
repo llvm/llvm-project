@@ -130,6 +130,9 @@ Type notation used in this document viz., `<size>Ty` corresponds to TableGen rec
 LLVM types `llvm_<size>_ty`. Apart from `overloadTy` described above, `resRetF32Ty` is
 used to denote resource return type and `handleTy` is used to denote handle type.
 
+Native vector buffer loads use `OverloadTy = { <N x T>, i32 }`.
+Validation and mangling use `<N x T>`, e.g. `dx.op.rawBufferVectorLoad.v7f32`.
+
 ## Specification of DXIL Operation
 
 A DXIL Operation is represented by the following TableGen class that encapsulates the various

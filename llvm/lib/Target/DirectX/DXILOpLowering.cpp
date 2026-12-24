@@ -469,9 +469,12 @@ public:
   }
 
   /// Replace uses of \c Intrin with the values in the `dx.ResRet` of \c Op.
-  /// Since we expect to be post-scalarization, make an effort to avoid vectors.
+  /// Reconstruct vectors only for the four-scalar resource result.
   Error replaceResRetUses(CallInst *Intrin, CallInst *Op, bool HasCheckBit) {
     IRBuilder<> &IRB = OpBuilder.getIRB();
+    // SM6_0-8 scalar form: { T, T, T, T, i32 } — index 4.
+    // SM6_9+  vector form: { <N x T>, i32    } — index 1.
+    auto *ResRetTy = cast<StructType>(Op->getType());
 
     Instruction *OldResult = Intrin;
     Type *OldTy = Intrin->getType();
@@ -489,7 +492,8 @@ public:
           if (Indices[0] != 1)
             continue;
           if (!CheckOp) {
-            Value *NewEVI = IRB.CreateExtractValue(Op, 4);
+            Value *NewEVI =
+                IRB.CreateExtractValue(Op, ResRetTy->getNumElements() - 1);
             Expected<CallInst *> OpCall = OpBuilder.tryCreateOp(
                 OpCode::CheckAccessFullyMapped, {NewEVI},
                 OldResult->hasName() ? OldResult->getName() + "_check"
@@ -517,8 +521,8 @@ public:
       OldTy = ST->getElementType(0);
     }
 
-    // For scalars, we just extract the first element.
-    if (!isa<FixedVectorType>(OldTy)) {
+    // Scalars and native vectors are both in the first field.
+    if (OldTy == ResRetTy->getElementType(0)) {
       Value *EVI = IRB.CreateExtractValue(Op, 0);
       OldResult->replaceAllUsesWith(EVI);
       OldResult->eraseFromParent();
@@ -857,45 +861,44 @@ public:
   [[nodiscard]] bool lowerRawBufferLoad(Function &F) {
     const DataLayout &DL = F.getDataLayout();
     IRBuilder<> &IRB = OpBuilder.getIRB();
-    Type *Int8Ty = IRB.getInt8Ty();
-    Type *Int32Ty = IRB.getInt32Ty();
 
     return replaceFunction(F, [&](CallInst *CI) -> Error {
       IRB.SetInsertPoint(CI);
 
       Type *OldTy = cast<StructType>(CI->getType())->getElementType(0);
       Type *ScalarTy = OldTy->getScalarType();
-      Type *NewRetTy = OpBuilder.getResRetType(ScalarTy);
+      uint64_t NumElements =
+          DL.getTypeSizeInBits(OldTy) / DL.getTypeSizeInBits(ScalarTy);
+      bool UseVectorLoad =
+          MMDI.DXILVersion >= VersionTuple(1, 9) && NumElements > 1;
+      Type *NewRetTy =
+          OpBuilder.getResRetType(UseVectorLoad ? OldTy : ScalarTy);
 
       Value *Handle =
           createTmpHandleCast(CI->getArgOperand(0), OpBuilder.getHandleType());
       Value *Index0 = CI->getArgOperand(1);
       Value *Index1 = CI->getArgOperand(2);
-      uint64_t NumElements =
-          DL.getTypeSizeInBits(OldTy) / DL.getTypeSizeInBits(ScalarTy);
-      Value *Mask = ConstantInt::get(Int8Ty, ~(~0U << NumElements));
-      Value *Align =
-          ConstantInt::get(Int32Ty, DL.getPrefTypeAlign(ScalarTy).value());
+      Value *Align = IRB.getInt32(DL.getPrefTypeAlign(ScalarTy).value());
 
       if (Error E = validateRawBufferElementIndex(CI->getOperand(0), Index1))
         return E;
       if (isa<PoisonValue>(Index1))
         Index1 = UndefValue::get(Index1->getType());
 
+      SmallVector<Value *> Args{Handle, Index0, Index1};
+      OpCode LoadOp = OpCode::BufferLoad;
+      if (UseVectorLoad) {
+        LoadOp = OpCode::RawBufferVectorLoad;
+        Args.push_back(Align);
+      } else if (MMDI.DXILVersion >= VersionTuple(1, 2)) {
+        LoadOp = OpCode::RawBufferLoad;
+        Args.append({IRB.getInt8(~(~0U << NumElements)), Align});
+      }
       Expected<CallInst *> OpCall =
-          MMDI.DXILVersion >= VersionTuple(1, 2)
-              ? OpBuilder.tryCreateOp(OpCode::RawBufferLoad,
-                                      {Handle, Index0, Index1, Mask, Align},
-                                      CI->getName(), NewRetTy)
-              : OpBuilder.tryCreateOp(OpCode::BufferLoad,
-                                      {Handle, Index0, Index1}, CI->getName(),
-                                      NewRetTy);
+          OpBuilder.tryCreateOp(LoadOp, Args, CI->getName(), NewRetTy);
       if (Error E = OpCall.takeError())
         return E;
-      if (Error E = replaceResRetUses(CI, *OpCall, /*HasCheckBit=*/true))
-        return E;
-
-      return Error::success();
+      return replaceResRetUses(CI, *OpCall, /*HasCheckBit=*/true);
     });
   }
 

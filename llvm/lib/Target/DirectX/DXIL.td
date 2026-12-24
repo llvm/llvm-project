@@ -166,6 +166,7 @@ defset list<DXILOpClass> OpClasses = {
   def quadVote : DXILOpClass;
   def quaternary : DXILOpClass;
   def rawBufferLoad : DXILOpClass;
+  def rawBufferVectorLoad : DXILOpClass;
   def rawBufferStore : DXILOpClass;
   def rayFlags : DXILOpClass;
   def rayQuery_Abort : DXILOpClass;
@@ -1737,6 +1738,19 @@ def StartInstanceLocation : DXILOp<257, startInstanceLocation> {
   let overloads = [Overloads<DXIL1_8, [Int32Ty]>];
   let stages = [Stages<DXIL1_8, [vertex]>];
   let attributes = [Attributes<DXIL1_0, [DXILReadNone]>];
+}
+
+def RawBufferVectorLoad : DXILOp<303, rawBufferVectorLoad> {
+  let Doc = "reads a vector from a raw buffer or structured buffer";
+  // Handle, Coord0, Coord1, Alignment
+  let arguments = [HandleTy, Int32Ty, Int32Ty, Int32Ty];
+  let result = OverloadTy;
+  let overloads = [
+    Overloads<DXIL1_9,
+              [HalfTy, FloatTy, DoubleTy, Int16Ty, Int32Ty, Int64Ty, VectorTy]>
+  ];
+  let stages = [Stages<DXIL1_9, [all_stages]>];
+  let attributes = [Attributes<DXIL1_9, [DXILReadOnly]>];
 }
 
 def DebugBreak : DXILOp<343, debugBreak> {
