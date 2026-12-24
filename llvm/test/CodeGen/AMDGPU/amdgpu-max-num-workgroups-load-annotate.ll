@@ -101,12 +101,53 @@ define i32 @use_grid_size_x_max_num_workgroups_zero() #3 {
   ret i32 %grid.size.x
 }
 
+define void @workgroup_id_ranges(ptr addrspace(1) %out) #0 {
+; CHECK-LABEL: define void @workgroup_id_ranges(
+; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[X:%.*]] = call range(i32 0, 36) i32 @llvm.amdgcn.workgroup.id.x()
+; CHECK-NEXT:    [[Y:%.*]] = call range(i32 0, 42) i32 @llvm.amdgcn.workgroup.id.y()
+; CHECK-NEXT:    [[Z:%.*]] = call range(i32 0, 89) i32 @llvm.amdgcn.workgroup.id.z()
+; CHECK-NEXT:    [[SUM_XY:%.*]] = add i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[SUM_XY]], [[Z]]
+; CHECK-NEXT:    store i32 [[SUM]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %x = call i32 @llvm.amdgcn.workgroup.id.x()
+  %y = call i32 @llvm.amdgcn.workgroup.id.y()
+  %z = call i32 @llvm.amdgcn.workgroup.id.z()
+  %sum.xy = add i32 %x, %y
+  %sum = add i32 %sum.xy, %z
+  store i32 %sum, ptr addrspace(1) %out
+  ret void
+}
+
+define void @cluster_id_ranges() #4 {
+; CHECK-LABEL: define void @cluster_id_ranges(
+; CHECK-SAME: ) #[[ATTR4:[0-9]+]] {
+; CHECK-NEXT:    [[CX:%.*]] = call range(i32 0, 9) i32 @llvm.amdgcn.cluster.id.x()
+; CHECK-NEXT:    [[CY:%.*]] = call range(i32 0, 21) i32 @llvm.amdgcn.cluster.id.y()
+; CHECK-NEXT:    [[CZ:%.*]] = call range(i32 0, 30) i32 @llvm.amdgcn.cluster.id.z()
+; CHECK-NEXT:    [[WX:%.*]] = call range(i32 0, 4) i32 @llvm.amdgcn.cluster.workgroup.id.x()
+; CHECK-NEXT:    [[WY:%.*]] = call range(i32 0, 2) i32 @llvm.amdgcn.cluster.workgroup.id.y()
+; CHECK-NEXT:    [[WZ:%.*]] = call range(i32 0, 3) i32 @llvm.amdgcn.cluster.workgroup.id.z()
+; CHECK-NEXT:    ret void
+;
+  %cx = call i32 @llvm.amdgcn.cluster.id.x()
+  %cy = call i32 @llvm.amdgcn.cluster.id.y()
+  %cz = call i32 @llvm.amdgcn.cluster.id.z()
+  %wx = call i32 @llvm.amdgcn.cluster.workgroup.id.x()
+  %wy = call i32 @llvm.amdgcn.cluster.workgroup.id.y()
+  %wz = call i32 @llvm.amdgcn.cluster.workgroup.id.z()
+  ret void
+}
+
 declare noundef align 4 ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr() #3
 
 attributes #0 = { "amdgpu-max-num-workgroups"="36,42,89" }
 attributes #1 = { "amdgpu-max-num-workgroups"="4294967294,42,89" }
 attributes #2 = { "amdgpu-max-num-workgroups"="4294967295,42,89" }
 attributes #3 = { "amdgpu-max-num-workgroups"="0,42,89" }
+attributes #4 = { "amdgpu-cluster-dims"="4,2,3" "amdgpu-max-num-workgroups"="36,42,90" }
 
 !0 = !{i32 0, i32 -1}
 
@@ -115,7 +156,8 @@ attributes #3 = { "amdgpu-max-num-workgroups"="0,42,89" }
 ; CHECK: attributes #[[ATTR1]] = { "amdgpu-max-num-workgroups"="4294967294,42,89" }
 ; CHECK: attributes #[[ATTR2]] = { "amdgpu-max-num-workgroups"="4294967295,42,89" }
 ; CHECK: attributes #[[ATTR3]] = { "amdgpu-max-num-workgroups"="0,42,89" }
-; CHECK: attributes #[[ATTR4:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+; CHECK: attributes #[[ATTR4]] = { "amdgpu-cluster-dims"="4,2,3" "amdgpu-max-num-workgroups"="36,42,90" }
+; CHECK: attributes #[[ATTR5:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 ;.
 ; CHECK: [[RNG0]] = !{i32 1, i32 37}
 ; CHECK: [[RNG1]] = !{i32 0, i32 -1}
