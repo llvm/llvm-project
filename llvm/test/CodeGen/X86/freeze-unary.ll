@@ -464,12 +464,7 @@ define <16 x i8> @freeze_parity_vec(<16 x i8> %a0) nounwind {
 define float @ftrunc_freeze_fnearbyint(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_fnearbyint:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll nearbyintf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp nearbyintf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_fnearbyint:
 ; X64:       # %bb.0:
@@ -484,12 +479,7 @@ define float @ftrunc_freeze_fnearbyint(float %a0) nounwind {
 define float @ftrunc_freeze_fround(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_fround:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll roundf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp roundf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_fround:
 ; X64:       # %bb.0:
@@ -509,12 +499,7 @@ define float @ftrunc_freeze_fround(float %a0) nounwind {
 define float @ftrunc_freeze_froundeven(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_froundeven:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll roundevenf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp roundevenf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_froundeven:
 ; X64:       # %bb.0:
@@ -529,12 +514,7 @@ define float @ftrunc_freeze_froundeven(float %a0) nounwind {
 define float @ftrunc_freeze_frint(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_frint:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll rintf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp rintf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_frint:
 ; X64:       # %bb.0:
@@ -549,12 +529,7 @@ define float @ftrunc_freeze_frint(float %a0) nounwind {
 define float @ftrunc_freeze_ftrunc(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_ftrunc:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll truncf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp truncf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_ftrunc:
 ; X64:       # %bb.0:
@@ -569,12 +544,7 @@ define float @ftrunc_freeze_ftrunc(float %a0) nounwind {
 define float @ftrunc_freeze_ffloor(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_ffloor:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll floorf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp floorf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_ffloor:
 ; X64:       # %bb.0:
@@ -589,12 +559,7 @@ define float @ftrunc_freeze_ffloor(float %a0) nounwind {
 define float @ftrunc_freeze_fceil(float %a0) nounwind {
 ; X86-LABEL: ftrunc_freeze_fceil:
 ; X86:       # %bb.0:
-; X86-NEXT:    pushl %eax
-; X86-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-NEXT:    movss %xmm0, (%esp)
-; X86-NEXT:    calll ceilf
-; X86-NEXT:    popl %eax
-; X86-NEXT:    retl
+; X86-NEXT:    jmp ceilf # TAILCALL
 ;
 ; X64-LABEL: ftrunc_freeze_fceil:
 ; X64:       # %bb.0:

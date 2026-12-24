@@ -11,15 +11,15 @@ define i32 @f(i8 %a, i8 %b, ptr %out) nounwind {
 ; X86-NEXT:    movsbl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    orl $1, %edx
 ; X86-NEXT:    pxor %xmm0, %xmm0
-; X86-NEXT:    movdqa {{.*#+}} xmm1 = [0,0,4294967295,0]
 ; X86-NEXT:    movl $1, %esi
 ; X86-NEXT:    subl %edx, %esi
 ; X86-NEXT:    movl %esi, (%ecx)
-; X86-NEXT:    movd %eax, %xmm2
-; X86-NEXT:    pcmpeqd %xmm2, %xmm0
-; X86-NEXT:    psubd %xmm2, %xmm1
-; X86-NEXT:    pand %xmm0, %xmm1
-; X86-NEXT:    movd %xmm1, %eax
+; X86-NEXT:    movd %eax, %xmm1
+; X86-NEXT:    movdqa %xmm1, %xmm2
+; X86-NEXT:    pcmpeqd %xmm0, %xmm2
+; X86-NEXT:    psubd %xmm1, %xmm0
+; X86-NEXT:    pand %xmm2, %xmm0
+; X86-NEXT:    movd %xmm0, %eax
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    retl
 ;

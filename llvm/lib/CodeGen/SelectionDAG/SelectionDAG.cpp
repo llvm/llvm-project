@@ -6062,6 +6062,16 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
 
         return ::isGuaranteedNotToBeUndefOrPoison(Cst, Kind);
       }
+      SDValue Ptr = LD->getBasePtr();
+      if (Ptr.getOpcode() == ISD::FrameIndex ||
+          Ptr.getOpcode() == ISD::TargetFrameIndex) {
+        if (auto *FI = dyn_cast<FrameIndexSDNode>(Ptr)) {
+          const MachineFrameInfo &MFI = getMachineFunction().getFrameInfo();
+          int Idx = FI->getIndex();
+          if (MFI.isFixedObjectIndex(Idx) && MFI.isImmutableObjectIndex(Idx))
+            return true;
+        }
+      }
     }
     break;
   }
