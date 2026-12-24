@@ -19,7 +19,7 @@ define void @compress_store(ptr writeonly noalias %dst, ptr readonly %src, i32 %
 ; NEEDS-SPLIT-LABEL: 'compress_store'
 ; NEEDS-SPLIT:  Cost of 6 for VF vscale x 128: WIDEN-INTRINSIC vp<[[VP8:%[0-9]+]]> = call llvm.vp.merge(ir<true>, ir<%cmp>, ir<false>, vp<%evl>)
 ; NEEDS-SPLIT:  Cost of 200 for VF vscale x 128: WIDEN-INTRINSIC vp<[[VP10:%[0-9]+]]> = call llvm.masked.compressstore(ir<%load.src>, vp<[[VP9:%[0-9]+]]>, vp<[[VP8]]>) (!vplan.execution.frequency 9223372036854775807 (50%, estimated))
-; NEEDS-SPLIT:  Cost of 278 for VF vscale x 128: EMIT vp<%handled.lanes> = num-active-lanes vp<[[VP8]]>
+; NEEDS-SPLIT:  Cost of 282 for VF vscale x 128: EMIT vp<%handled.lanes> = num-active-lanes vp<[[VP8]]>
 ;
 entry:
   br label %for.body
@@ -63,7 +63,7 @@ define void @expand_load(ptr noalias %dst, ptr readonly %src, i32 %c, i64 %n) {
 ; NEEDS-SPLIT-LABEL: 'expand_load'
 ; NEEDS-SPLIT:  Cost of 6 for VF vscale x 128: WIDEN-INTRINSIC vp<[[VP8:%[0-9]+]]> = call llvm.vp.merge(ir<true>, ir<%cmp>, ir<false>, vp<%evl>)
 ; NEEDS-SPLIT:  Cost of 776 for VF vscale x 128: WIDEN-INTRINSIC vp<[[VP10:%[0-9]+]]> = call llvm.masked.expandload(vp<[[VP9:%[0-9]+]]>, vp<[[VP8]]>, ir<poison>.1) (!vplan.execution.frequency 9223372036854775807 (50%, estimated))
-; NEEDS-SPLIT:  Cost of 278 for VF vscale x 128: EMIT vp<%handled.lanes> = num-active-lanes vp<[[VP8]]>
+; NEEDS-SPLIT:  Cost of 282 for VF vscale x 128: EMIT vp<%handled.lanes> = num-active-lanes vp<[[VP8]]>
 ;
 entry:
   br label %for.body
