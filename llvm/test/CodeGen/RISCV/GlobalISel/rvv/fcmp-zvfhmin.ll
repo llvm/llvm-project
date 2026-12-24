@@ -8,10 +8,10 @@ define <vscale x 2 x i1> @fcmp_oeq_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_oeq_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmfeq.vv v0, v9, v10
+; CHECK-NEXT:    vmfeq.vv v0, v10, v8
 ; CHECK-NEXT:    ret
   %c = fcmp oeq <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -21,10 +21,10 @@ define <vscale x 2 x i1> @fcmp_ogt_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_ogt_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmflt.vv v0, v10, v9
+; CHECK-NEXT:    vmflt.vv v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp ogt <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -34,10 +34,10 @@ define <vscale x 2 x i1> @fcmp_oge_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_oge_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmfle.vv v0, v10, v9
+; CHECK-NEXT:    vmfle.vv v0, v8, v10
 ; CHECK-NEXT:    ret
   %c = fcmp oge <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -47,10 +47,10 @@ define <vscale x 2 x i1> @fcmp_olt_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_olt_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmflt.vv v0, v9, v10
+; CHECK-NEXT:    vmflt.vv v0, v10, v8
 ; CHECK-NEXT:    ret
   %c = fcmp olt <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -60,10 +60,10 @@ define <vscale x 2 x i1> @fcmp_ole_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_ole_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmfle.vv v0, v9, v10
+; CHECK-NEXT:    vmfle.vv v0, v10, v8
 ; CHECK-NEXT:    ret
   %c = fcmp ole <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -73,12 +73,12 @@ define <vscale x 2 x i1> @fcmp_one_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_one_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmflt.vv v8, v9, v10
-; CHECK-NEXT:    vmflt.vv v9, v10, v9
-; CHECK-NEXT:    vmor.mm v0, v9, v8
+; CHECK-NEXT:    vmflt.vv v9, v10, v8
+; CHECK-NEXT:    vmflt.vv v8, v8, v10
+; CHECK-NEXT:    vmor.mm v0, v8, v9
 ; CHECK-NEXT:    ret
   %c = fcmp one <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -104,12 +104,12 @@ define <vscale x 2 x i1> @fcmp_ueq_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_ueq_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmflt.vv v8, v9, v10
-; CHECK-NEXT:    vmflt.vv v9, v10, v9
-; CHECK-NEXT:    vmnor.mm v0, v9, v8
+; CHECK-NEXT:    vmflt.vv v9, v10, v8
+; CHECK-NEXT:    vmflt.vv v8, v8, v10
+; CHECK-NEXT:    vmnor.mm v0, v8, v9
 ; CHECK-NEXT:    ret
   %c = fcmp ueq <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -119,10 +119,10 @@ define <vscale x 2 x i1> @fcmp_ugt_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_ugt_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmfle.vv v8, v9, v10
+; CHECK-NEXT:    vmfle.vv v8, v10, v8
 ; CHECK-NEXT:    vmnot.m v0, v8
 ; CHECK-NEXT:    ret
   %c = fcmp ugt <vscale x 2 x half> %a, %b
@@ -133,10 +133,10 @@ define <vscale x 2 x i1> @fcmp_uge_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_uge_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmflt.vv v8, v9, v10
+; CHECK-NEXT:    vmflt.vv v8, v10, v8
 ; CHECK-NEXT:    vmnot.m v0, v8
 ; CHECK-NEXT:    ret
   %c = fcmp uge <vscale x 2 x half> %a, %b
@@ -147,10 +147,10 @@ define <vscale x 2 x i1> @fcmp_ult_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_ult_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmfle.vv v8, v10, v9
+; CHECK-NEXT:    vmfle.vv v8, v8, v10
 ; CHECK-NEXT:    vmnot.m v0, v8
 ; CHECK-NEXT:    ret
   %c = fcmp ult <vscale x 2 x half> %a, %b
@@ -161,10 +161,10 @@ define <vscale x 2 x i1> @fcmp_ule_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_ule_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmflt.vv v8, v10, v9
+; CHECK-NEXT:    vmflt.vv v8, v8, v10
 ; CHECK-NEXT:    vmnot.m v0, v8
 ; CHECK-NEXT:    ret
   %c = fcmp ule <vscale x 2 x half> %a, %b
@@ -175,10 +175,10 @@ define <vscale x 2 x i1> @fcmp_une_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x
 ; CHECK-LABEL: fcmp_une_nxv2f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, mf2, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v10, v9
-; CHECK-NEXT:    vfwcvt.f.f.v v9, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v10, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v8, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmfne.vv v0, v9, v10
+; CHECK-NEXT:    vmfne.vv v0, v10, v8
 ; CHECK-NEXT:    ret
   %c = fcmp une <vscale x 2 x half> %a, %b
   ret <vscale x 2 x i1> %c
@@ -223,10 +223,10 @@ define <vscale x 16 x i1> @fcmp_oeq_nxv16f16(<vscale x 16 x half> %a, <vscale x 
 ; CHECK-LABEL: fcmp_oeq_nxv16f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m4, ta, ma
-; CHECK-NEXT:    vfwcvt.f.f.v v16, v12
-; CHECK-NEXT:    vfwcvt.f.f.v v24, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v16, v8
+; CHECK-NEXT:    vfwcvt.f.f.v v24, v12
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
-; CHECK-NEXT:    vmfeq.vv v0, v24, v16
+; CHECK-NEXT:    vmfeq.vv v0, v16, v24
 ; CHECK-NEXT:    ret
   %c = fcmp oeq <vscale x 16 x half> %a, %b
   ret <vscale x 16 x i1> %c
