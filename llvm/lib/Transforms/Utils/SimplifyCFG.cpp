@@ -3190,6 +3190,13 @@ bool SimplifyCFGOpt::speculativelyExecuteBB(CondBrInst *BI,
   if (!Options.SpeculateBlocks)
     return false;
 
+  // Everything but ThenBB's terminator is hoisted into BB, where the PHIs in
+  // EndBB get selects of their incoming values, so they can't read a value
+  // that the terminator defines, such as the output of a callbr with no
+  // indirect destinations.
+  if (!ThenBB->getTerminator()->use_empty())
+    return false;
+
   BasicBlock *BB = BI->getParent();
   BasicBlock *EndBB = ThenBB->getTerminator()->getSuccessor(0);
   InstructionCost Budget =
