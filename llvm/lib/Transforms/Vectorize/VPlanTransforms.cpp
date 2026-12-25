@@ -27,6 +27,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -6178,6 +6179,165 @@ void VPlanTransforms::createPartialReductions(VPlan &Plan,
   }
 }
 
+static bool isUniformSelectBase(VPValue *Base, PredicatedScalarEvolution &PSE,
+                                const Loop *L) {
+  Value *UnderlyingV = Base->getUnderlyingValue();
+  return vputils::isSingleScalar(Base) && UnderlyingV &&
+         PSE.getSE()->isLoopInvariant(PSE.getSCEV(UnderlyingV), L);
+}
+
+static bool hasUnitStrideGEPIndex(Value *Index, Type *IndexTy,
+                                  PredicatedScalarEvolution &PSE,
+                                  const Loop *L) {
+  ScalarEvolution &SE = *PSE.getSE();
+  const SCEV *IndexSCEV = PSE.getSCEV(Index);
+  if (!match(IndexSCEV,
+             m_scev_AffineAddRec(m_SCEV(), m_SCEV(), m_SpecificLoop(L))))
+    return false;
+
+  // GEP indices are sign-extended or truncated to the pointer index type.
+  // Require the converted recurrence to still have unit stride.
+  IndexSCEV = SE.getTruncateOrSignExtend(IndexSCEV, IndexTy);
+  return match(IndexSCEV,
+               m_scev_AffineAddRec(m_SCEV(), m_scev_One(), m_SpecificLoop(L)));
+}
+
+static bool trySplitSelectBaseMemOp(VPInstruction *VPI, VFRange &Range,
+                                    VPCostContext &CostCtx) {
+  assert(
+      is_contained({Instruction::Load, Instruction::Store}, VPI->getOpcode()) &&
+      "expected a load or store");
+  bool IsLoad = VPI->getOpcode() == Instruction::Load;
+
+  // A GEP of a select of uniform bases is not consecutive, even when its index
+  // is. Split it into one consecutive access per base.
+  VPValue *Ptr = VPI->getOperand(!IsLoad);
+  Instruction *I = VPI->getUnderlyingInstr();
+  Type *ScalarTy = vputils::getLoadStoreValueType(VPI);
+  Align Alignment = getLoadStoreAlignment(I);
+  if (!CostCtx.Config.isLegalMaskedLoadOrStore(IsLoad, ScalarTy, Alignment,
+                                               getLoadStoreAddressSpace(I)))
+    return false;
+
+  Type *SourceElementTy = nullptr;
+  ArrayRef<VPValue *> GEPOperands;
+  auto *GEPRecipe = dyn_cast_or_null<VPInstruction>(Ptr->getDefiningRecipe());
+  auto *GEP = dyn_cast_or_null<GetElementPtrInst>(Ptr->getUnderlyingValue());
+  if (!GEPRecipe || !GEP || GEP->getNumIndices() != 1 ||
+      !match(Ptr, m_GetElementPtr(SourceElementTy, GEPOperands)) ||
+      GEPOperands.size() != 2)
+    return false;
+
+  VPValue *Cond = nullptr, *TrueBase = nullptr, *FalseBase = nullptr;
+  if (!match(GEPOperands[0], m_Select(m_VPValue(Cond), m_VPValue(TrueBase),
+                                      m_VPValue(FalseBase))) ||
+      vputils::isSingleScalar(Cond) ||
+      !isUniformSelectBase(TrueBase, CostCtx.PSE, CostCtx.L) ||
+      !isUniformSelectBase(FalseBase, CostCtx.PSE, CostCtx.L))
+    return false;
+
+  auto AreKnownNoAlias = [](VPValue *A, VPValue *B) {
+    const Value *ObjA = getUnderlyingObject(A->getUnderlyingValue());
+    const Value *ObjB = getUnderlyingObject(B->getUnderlyingValue());
+    return ObjA != ObjB && isIdentifiedObject(ObjA) && isIdentifiedObject(ObjB);
+  };
+  if (!IsLoad && !AreKnownNoAlias(TrueBase, FalseBase))
+    return false;
+
+  VPlan &Plan = *VPI->getParent()->getPlan();
+  const DataLayout &Layout = Plan.getDataLayout();
+  TypeSize ElementSize = Layout.getTypeAllocSize(SourceElementTy);
+  assert(!ElementSize.isScalable() && "unexpected scalable GEP element type");
+  if (ElementSize != Layout.getTypeStoreSize(ScalarTy))
+    return false;
+
+  Type *GEPIndexTy = Layout.getIndexType(GEP->getType());
+  if (!hasUnitStrideGEPIndex(*GEP->idx_begin(), GEPIndexTy, CostCtx.PSE,
+                             CostCtx.L))
+    return false;
+
+  auto ComputeMemOpCost = [&](ElementCount VF, VPValue *Addr, VPValue *Mask,
+                              bool Consecutive) {
+    if (IsLoad) {
+      VPWidenLoadRecipe Recipe(*cast<LoadInst>(I), Addr, Mask, Consecutive,
+                               Alignment, *VPI, VPI->getDebugLoc());
+      return Recipe.computeCost(VF, CostCtx);
+    }
+    VPWidenStoreRecipe Recipe(*cast<StoreInst>(I), Addr, VPI->getOperand(0),
+                              Mask, Consecutive, Alignment, *VPI,
+                              VPI->getDebugLoc());
+    return Recipe.computeCost(VF, CostCtx);
+  };
+
+  auto IsProfitable = [&](ElementCount VF) {
+    Type *DataTy = VectorType::get(ScalarTy, VF);
+    Type *MaskTy = VectorType::get(Type::getInt1Ty(Plan.getContext()), VF);
+    // Avoid VFs that split the index vector, which require rebuilding the
+    // condition mask across parts and can outweigh the benefit of splitting
+    // the gather or scatter.
+    if (CostCtx.TTI.getNumberOfParts(VectorType::get(GEPIndexTy, VF)) != 1)
+      return false;
+    InstructionCost GatherScatterCost =
+        ComputeMemOpCost(VF, Ptr, VPI->getMask(), /*Consecutive=*/false);
+    InstructionCost MaskedMemCost =
+        ComputeMemOpCost(VF, Ptr, Cond, /*Consecutive=*/true);
+    InstructionCost AddressCost = CostCtx.TTI.getAddressComputationCost(
+        GEP->getType(), nullptr, nullptr, CostCtx.CostKind);
+    InstructionCost SplitCost = 2 * (AddressCost + MaskedMemCost) +
+                                CostCtx.TTI.getArithmeticInstrCost(
+                                    Instruction::Xor, MaskTy, CostCtx.CostKind);
+    if (IsLoad)
+      SplitCost += CostCtx.TTI.getCmpSelInstrCost(
+          Instruction::Select, DataTy, MaskTy, CmpInst::BAD_ICMP_PREDICATE,
+          CostCtx.CostKind);
+    if (VPI->getMask())
+      SplitCost += 2 * CostCtx.TTI.getArithmeticInstrCost(
+                           Instruction::And, MaskTy, CostCtx.CostKind);
+    return GatherScatterCost.isValid() && SplitCost.isValid() &&
+           SplitCost < GatherScatterCost;
+  };
+  if (!LoopVectorizationPlanner::getDecisionAndClampRange(IsProfitable, Range))
+    return false;
+
+  DebugLoc DL = VPI->getDebugLoc();
+  VPBuilder Builder(VPI);
+  auto CreatePointer = [&](VPValue *Base) {
+    SmallVector<VPValue *> Operands(GEPOperands);
+    Operands[0] = Base;
+    auto *ArmGEP = GEPRecipe->cloneWithOperands(Operands, Ptr->getScalarType());
+    ArmGEP->dropPoisonGeneratingFlags();
+    Builder.insert(ArmGEP);
+    return Builder.createConsecutiveVectorPointer(ArmGEP, ScalarTy,
+                                                  /*Reverse=*/false, DL);
+  };
+  VPValue *TruePtr = CreatePointer(TrueBase);
+  VPValue *FalsePtr = CreatePointer(FalseBase);
+
+  VPValue *TrueMask = Cond;
+  VPValue *FalseMask = Builder.createNot(Cond, DL);
+  if (VPValue *Mask = VPI->getMask()) {
+    TrueMask = Builder.createLogicalAnd(Mask, TrueMask, DL);
+    FalseMask = Builder.createLogicalAnd(Mask, FalseMask, DL);
+  }
+
+  auto CreateMemOp = [&](VPValue *Ptr, VPValue *Mask) -> VPRecipeBase * {
+    if (IsLoad)
+      return Builder.createWidenLoad(*cast<LoadInst>(I), Ptr, Mask,
+                                     /*Consecutive=*/true, Alignment, *VPI, DL);
+    return Builder.createWidenStore(*cast<StoreInst>(I), Ptr,
+                                    VPI->getOperand(0), Mask,
+                                    /*Consecutive=*/true, Alignment, *VPI, DL);
+  };
+  VPRecipeBase *TrueMemOp = CreateMemOp(TruePtr, TrueMask);
+  VPRecipeBase *FalseMemOp = CreateMemOp(FalsePtr, FalseMask);
+  if (IsLoad)
+    VPI->replaceAllUsesWith(
+        Builder.createSelect(Cond, TrueMemOp->getVPSingleValue(),
+                             FalseMemOp->getVPSingleValue(), DL));
+  VPI->eraseFromParent();
+  return true;
+}
+
 void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
                                                  VPRecipeBuilder &RecipeBuilder,
                                                  VPCostContext &CostCtx) {
@@ -6289,6 +6449,11 @@ void VPlanTransforms::makeMemOpWideningDecisions(VPlan &Plan, VFRange &Range,
           return true;
         });
   }
+
+  VPlanTransforms::runPass(
+      "splitSelectBaseMemOps", ProcessSubset, Plan, [&](VPInstruction *VPI) {
+        return trySplitSelectBaseMemOp(VPI, Range, CostCtx);
+      });
 
   // Widen unit-stride consecutive accesses, matching the legacy CM. Both
   // forward (stride +1) and reverse (stride -1) accesses are handled.
