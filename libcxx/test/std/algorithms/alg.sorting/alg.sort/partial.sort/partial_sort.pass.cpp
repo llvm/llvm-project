@@ -49,6 +49,27 @@ TEST_CONSTEXPR_CXX20 bool test()
     return true;
 }
 
+// Test a range that is large enough to not always use the heap-based implementation.
+template <class T, class Iter>
+void test_large() {
+  const int n = 300;
+  for (int m = 0; m <= n; ++m) {
+    // 0, 1, ..., 149, 150, 149, ..., 1: both ends are small, which leads to bad pivots.
+    T work[n];
+    for (int i = 0; i < n; ++i)
+      work[i] = T(i < n / 2 ? i : n - i);
+
+    std::partial_sort(Iter(work), Iter(work + m), Iter(work + n));
+
+    // The smallest elements are sorted, and sorting the others must sort the whole range.
+    for (int i = 0; i < m; ++i)
+      assert(work[i] == T((i + 1) / 2));
+    std::sort(work + m, work + n);
+    for (int i = m; i < n; ++i)
+      assert(work[i] == T((i + 1) / 2));
+  }
+}
+
 int main(int, char**)
 {
     int i = 42;
@@ -57,10 +78,14 @@ int main(int, char**)
 
     test<int, random_access_iterator<int*> >();
     test<int, int*>();
+    test_large<int, random_access_iterator<int*> >();
+    test_large<int, int*>();
 
 #if TEST_STD_VER >= 11
     test<MoveOnly, random_access_iterator<MoveOnly*>>();
     test<MoveOnly, MoveOnly*>();
+    test_large<MoveOnly, random_access_iterator<MoveOnly*>>();
+    test_large<MoveOnly, MoveOnly*>();
 #endif
 
 #if TEST_STD_VER >= 20
