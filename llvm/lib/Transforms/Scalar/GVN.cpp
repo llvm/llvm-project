@@ -3327,11 +3327,9 @@ bool GVNValueTable::areCallValsEqual(uint32_t Num, uint32_t NewNum,
       MD->getNonLocalCallDependency(Call);
 
   // Check to see if the Call has no function local clobber.
-  for (const NonLocalDepEntry &D : Deps) {
-    if (D.getResult().isNonFuncLocal())
-      return true;
-  }
-  return false;
+  return all_of(Deps, [](const NonLocalDepEntry &D) {
+    return D.getResult().isNonLocal() || D.getResult().isNonFuncLocal();
+  });
 }
 
 /// Translate value number \p Num using phis, so that it has the values of

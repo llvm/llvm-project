@@ -117,22 +117,19 @@ if.end:                                           ; preds = %if.then, %entry
 define i32 @clobber_in_pred(i1 %c) {
 ; CHECK-LABEL: define i32 @clobber_in_pred(
 ; CHECK-SAME: i1 [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call i32 @_Z3gooi(i32 2)
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[CALL]], 5
 ; CHECK-NEXT:    [[CALL1:%.*]] = tail call i32 @_Z3gooi(i32 3)
-; CHECK-NEXT:    br i1 [[C]], label %[[IF_THEN:.*]], label %[[ENTRY_IF_END_CRIT_EDGE:.*]]
-; CHECK:       [[ENTRY_IF_END_CRIT_EDGE]]:
-; CHECK-NEXT:    [[DOTPRE:%.*]] = add nsw i32 [[CALL1]], 5
-; CHECK-NEXT:    br label %[[IF_END:.*]]
+; CHECK-NEXT:    br i1 [[C]], label %[[IF_THEN:.*]], label %[[IF_END:.*]]
 ; CHECK:       [[IF_THEN]]:
 ; CHECK-NEXT:    store i32 5, ptr @global, align 4
 ; CHECK-NEXT:    br label %[[IF_END]]
 ; CHECK:       [[IF_END]]:
-; CHECK-NEXT:    [[ADD4_PRE_PHI:%.*]] = phi i32 [ [[DOTPRE]], %[[ENTRY_IF_END_CRIT_EDGE]] ], [ [[ADD]], %[[IF_THEN]] ]
-; CHECK-NEXT:    [[I_0:%.*]] = phi i32 [ 2, %[[IF_THEN]] ], [ 3, %[[ENTRY_IF_END_CRIT_EDGE]] ]
+; CHECK-NEXT:    [[I_0:%.*]] = phi i32 [ 2, %[[IF_THEN]] ], [ 3, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[CALL3:%.*]] = tail call i32 @_Z3gooi(i32 [[I_0]])
-; CHECK-NEXT:    ret i32 [[ADD4_PRE_PHI]]
+; CHECK-NEXT:    [[ADD4:%.*]] = add nsw i32 [[CALL3]], 5
+; CHECK-NEXT:    ret i32 [[ADD4]]
 ;
 entry:
   %call = tail call i32 @_Z3gooi(i32 2)
