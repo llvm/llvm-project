@@ -749,6 +749,61 @@ define i1 @implies_shared_add_not_rewritten_rhs(i8 %x) {
   ret i1 %res
 }
 
+; The other compare already uses %sub, so the %sub ==/!= 0 side must not be
+; rewritten to %x ==/!= 45. Each test checks one direction only.
+
+; LHS guard, %sub is the RHS of the other compare.
+define i1 @implies_shared_sub_lhs_swapped(i8 %x) {
+; CHECK-LABEL: @implies_shared_sub_lhs_swapped(
+; CHECK-NEXT:    ret i1 true
+;
+  %sub = sub i8 %x, 45
+  %cmp1 = icmp eq i8 %sub, 0
+  %cmp2 = icmp uge i8 %x, %sub
+  %res = icmp ule i1 %cmp1, %cmp2
+  ret i1 %res
+}
+
+; RHS guard, %sub is the LHS of the other compare.
+define i1 @implies_shared_sub_rhs(i8 %x) {
+; CHECK-LABEL: @implies_shared_sub_rhs(
+; CHECK-NEXT:    ret i1 true
+;
+  %sub = sub i8 %x, 45
+  %cmp1 = icmp ugt i8 %sub, %x
+  %cmp2 = icmp ne i8 %sub, 0
+  %res = icmp ule i1 %cmp1, %cmp2
+  ret i1 %res
+}
+
+; RHS guard, %sub is the RHS of the other compare.
+define i1 @implies_shared_sub_rhs_swapped(i8 %x) {
+; CHECK-LABEL: @implies_shared_sub_rhs_swapped(
+; CHECK-NEXT:    ret i1 true
+;
+  %sub = sub i8 %x, 45
+  %cmp1 = icmp ult i8 %x, %sub
+  %cmp2 = icmp ne i8 %sub, 0
+  %res = icmp ule i1 %cmp1, %cmp2
+  ret i1 %res
+}
+
+; Negative test: only eq/ne can be rewritten.
+define i1 @implies_sub_c_x_slt_zero(i8 %x) {
+; CHECK-LABEL: @implies_sub_c_x_slt_zero(
+; CHECK-NEXT:    [[CMP1:%.*]] = icmp slt i8 [[X:%.*]], 45
+; CHECK-NEXT:    [[SUB:%.*]] = sub i8 45, [[X]]
+; CHECK-NEXT:    [[CMP2:%.*]] = icmp slt i8 [[SUB]], 0
+; CHECK-NEXT:    [[RES:%.*]] = icmp ule i1 [[CMP1]], [[CMP2]]
+; CHECK-NEXT:    ret i1 [[RES]]
+;
+  %cmp1 = icmp slt i8 %x, 45
+  %sub = sub i8 45, %x
+  %cmp2 = icmp slt i8 %sub, 0
+  %res = icmp ule i1 %cmp1, %cmp2
+  ret i1 %res
+}
+
 ; Negative test: wrong constant.
 define i1 @implies_sub_c_x_ne_zero_wrong_const(i8 %x) {
 ; CHECK-LABEL: @implies_sub_c_x_ne_zero_wrong_const(

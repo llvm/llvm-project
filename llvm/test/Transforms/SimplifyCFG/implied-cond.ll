@@ -105,5 +105,77 @@ out_of_bounds2:
   unreachable
 }
 
+; Both compares use %sub, so the first one must not be rewritten to %x == 45.
+define void @test_shared_sub(i8 %x) {
+; CHECK-LABEL: @test_shared_sub(
+; CHECK-NEXT:    [[SUB:%.*]] = sub i8 [[X:%.*]], 45
+; CHECK-NEXT:    [[CMP1:%.*]] = icmp eq i8 [[SUB]], 0
+; CHECK-NEXT:    br i1 [[CMP1]], label [[FALSE:%.*]], label [[COMMON_RET:%.*]]
+; CHECK:       common.ret:
+; CHECK-NEXT:    ret void
+; CHECK:       false:
+; CHECK-NEXT:    call void @foo(i64 0)
+; CHECK-NEXT:    br label [[COMMON_RET]]
+;
+  %sub = sub i8 %x, 45
+  %cmp1 = icmp eq i8 %sub, 0
+  br i1 %cmp1, label %taken, label %end
+
+taken:
+  %cmp2 = icmp ugt i8 %sub, %x
+  br i1 %cmp2, label %true, label %false
+
+true:
+  call void @foo(i64 1)
+  ret void
+
+false:
+  call void @foo(i64 0)
+  ret void
+
+end:
+  ret void
+}
+
+; Negative test: 301 is 45 when truncated to i8, but 301 - zext(%x) is never 0.
+define void @test_neg_zext_const_too_large(i8 %x) {
+; CHECK-LABEL: @test_neg_zext_const_too_large(
+; CHECK-NEXT:    [[CMP1:%.*]] = icmp eq i8 [[X:%.*]], 45
+; CHECK-NEXT:    br i1 [[CMP1]], label [[TAKEN:%.*]], label [[COMMON_RET:%.*]]
+; CHECK:       taken:
+; CHECK-NEXT:    [[Z:%.*]] = zext i8 [[X]] to i32
+; CHECK-NEXT:    [[SUB:%.*]] = sub i32 301, [[Z]]
+; CHECK-NEXT:    [[CMP2:%.*]] = icmp eq i32 [[SUB]], 0
+; CHECK-NEXT:    br i1 [[CMP2]], label [[TRUE:%.*]], label [[FALSE:%.*]]
+; CHECK:       common.ret:
+; CHECK-NEXT:    ret void
+; CHECK:       true:
+; CHECK-NEXT:    call void @foo(i64 1)
+; CHECK-NEXT:    br label [[COMMON_RET]]
+; CHECK:       false:
+; CHECK-NEXT:    call void @foo(i64 0)
+; CHECK-NEXT:    br label [[COMMON_RET]]
+;
+  %cmp1 = icmp eq i8 %x, 45
+  br i1 %cmp1, label %taken, label %end
+
+taken:
+  %z = zext i8 %x to i32
+  %sub = sub i32 301, %z
+  %cmp2 = icmp eq i32 %sub, 0
+  br i1 %cmp2, label %true, label %false
+
+true:
+  call void @foo(i64 1)
+  ret void
+
+false:
+  call void @foo(i64 0)
+  ret void
+
+end:
+  ret void
+}
+
 declare void @foo(i64)
 

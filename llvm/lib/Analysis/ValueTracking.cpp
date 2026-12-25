@@ -8492,16 +8492,17 @@ isImpliedCondICmps(CmpPredicate LPred, const Value *L0, const Value *L1,
     LPred = ICmpInst::getInverseCmpPredicate(LPred);
 
   // Rewrite "(X op C) ==/!= 0" as "X ==/!= C'" only when that exposes an
-  // operand shared with the other compare. Otherwise we would lose matches on
-  // the original value, e.g. "(X - C) == 0" implies "(X - C) u< 10".
+  // operand shared with the other compare, and the original value is not
+  // already shared. Otherwise we would lose matches on the original value,
+  // e.g. "(X - C) == 0" implies "(X - C) u< 10" and "(X - C) u> X" is false.
   APInt LXC, RXC;
   const Value *LX = matchEqZeroOfConstOp(LPred, L0, L1, LXC);
   const Value *RX = matchEqZeroOfConstOp(RPred, R0, R1, RXC);
-  if (LX && (LX == R0 || LX == R1 || LX == RX)) {
+  if (LX && L0 != R0 && L0 != R1 && (LX == R0 || LX == R1 || LX == RX)) {
     L0 = LX;
     L1 = ConstantInt::get(LX->getType(), LXC);
   }
-  if (RX && (RX == L0 || RX == L1)) {
+  if (RX && R0 != L0 && R0 != L1 && (RX == L0 || RX == L1)) {
     R0 = RX;
     R1 = ConstantInt::get(RX->getType(), RXC);
   }
