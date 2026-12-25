@@ -9,7 +9,7 @@
 #include <sys/resource.h>
 
 #if __has_feature(memory_sanitizer)
-#include <sanitizer/msan_interface.h>
+#  include <sanitizer/msan_interface.h>
 #endif
 
 int main(int argc, char **argv) {
