@@ -5142,7 +5142,7 @@ libc_support_library(
     hdrs = ["log1pf16.h"],
     deps = [
         ":expxf16_utils",
-        "//libc:llvm_libc_macros_float16_macros",
+        "//libc/include:llvm_libc_macros_float16_macros",
         "//libc/hdr:errno_macros",
         "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
