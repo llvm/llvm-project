@@ -824,6 +824,10 @@ private:
     return LoopAccessInfo::blockNeedsPredication(BB, TheLoop, DT);
   }
 
+  /// Returns true if TheLoop contains other loops, as in the VPlan-native path.
+  /// Loop nests have no LoopAccessInfo.
+  bool isLoopNest() const;
+
   /// Returns true if LoopAccessInfo can be used for dependence queries.
   bool areDependencesValid() const {
     return LAI && LAI->getDepChecker().getDependences();
