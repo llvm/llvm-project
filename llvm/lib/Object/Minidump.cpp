@@ -69,8 +69,12 @@ MinidumpFile::getMemoryInfoList() const {
   if (!ExpectedHeader)
     return ExpectedHeader.takeError();
   const minidump::MemoryInfoListHeader &H = ExpectedHeader.get()[0];
-  Expected<ArrayRef<uint8_t>> Data =
-      getDataSlice(*Stream, H.SizeOfHeader, H.SizeOfEntry * H.NumberOfEntries);
+  if (H.SizeOfEntry < sizeof(minidump::MemoryInfo))
+    return createError("MemoryInfo entry size too small");
+  if (H.NumberOfEntries > std::numeric_limits<uint64_t>::max() / H.SizeOfEntry)
+    return createEOFError();
+  Expected<ArrayRef<uint8_t>> Data = getDataSlice(
+      *Stream, H.SizeOfHeader, uint64_t(H.SizeOfEntry) * H.NumberOfEntries);
   if (!Data)
     return Data.takeError();
   return make_range(MemoryInfoIterator(*Data, H.SizeOfEntry),
@@ -166,15 +170,21 @@ MinidumpFile::getMemory64List(Error &Err) const {
     return make_range(end, end);
   }
 
-  if (!Descriptors->empty() &&
-      ListHeader->BaseRVA + Descriptors->front().DataSize > getData().size()) {
-    Err = createError("Memory64List header RVA out of range");
+  if (Descriptors->empty())
+    return make_range(end, end);
+
+  Expected<ArrayRef<uint8_t>> FirstRange = getDataSlice(
+      getData(), ListHeader->BaseRVA, Descriptors->front().DataSize);
+  if (!FirstRange) {
+    Err = FirstRange.takeError();
     return make_range(end, end);
   }
 
-  return make_range(FallibleMemory64Iterator::itr(
-                        Memory64Iterator::begin(
-                            getData().slice(ListHeader->BaseRVA), *Descriptors),
-                        Err),
-                    FallibleMemory64Iterator::end(Memory64Iterator::end()));
+  return make_range(
+      FallibleMemory64Iterator::itr(
+          Memory64Iterator::begin(
+              getData().slice(static_cast<size_t>(ListHeader->BaseRVA)),
+              *Descriptors),
+          Err),
+      FallibleMemory64Iterator::end(Memory64Iterator::end()));
 }
