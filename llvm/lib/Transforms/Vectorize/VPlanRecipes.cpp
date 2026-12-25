@@ -2336,18 +2336,26 @@ VPIRAttributes::VPIRAttributes(const VPInstruction &Call,
   for (unsigned I = 0; I != NumArgs; ++I) {
     Type *WideArgTy = WideTy->getParamType(I);
     bool IsWidenedArg = WideArgTy != Call.getOperand(I)->getScalarType();
-    if (Call.isMasked() && (!IsMaskedVariant || !IsWidenedArg))
-      continue;
-    ArgAttrs[I] = Filter(WideArgTy, ScalarAttrs.getParamAttrs(I));
+    if (!Call.isMasked() || (IsMaskedVariant && IsWidenedArg))
+      ArgAttrs[I] = Filter(WideArgTy, ScalarAttrs.getParamAttrs(I));
+
+    // Uniform and linear arguments keep their ABI even if the first lane
+    // is inactive. The extension may be specified only on the call site.
+    if (!IsWidenedArg && WideArgTy->isIntegerTy())
+      if (auto Kind = ScalarAttrs.getParamExtAttr(I))
+        ArgAttrs[I] = ArgAttrs[I].addAttribute(Ctx, Kind);
   }
 
   CallAttrs = AttributeList::get(Ctx, AttributeSet(), RetAttrs, ArgAttrs);
 }
 
-void VPIRAttributes::intersectAttrs(const VPIRAttributes &Other,
+bool VPIRAttributes::intersectAttrs(const VPIRAttributes &Other,
                                     LLVMContext &Ctx) {
-  CallAttrs =
-      CallAttrs.intersectWith(Ctx, Other.CallAttrs).value_or(AttributeList());
+  auto Merged = CallAttrs.intersectWith(Ctx, Other.CallAttrs);
+  if (!Merged)
+    return false;
+  CallAttrs = *Merged;
+  return true;
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

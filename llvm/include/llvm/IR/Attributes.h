@@ -29,6 +29,7 @@
 #include <cassert>
 #include <climits>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -1031,6 +1032,15 @@ public:
   /// Return the attribute object that exists at the given index.
   Attribute getParamAttr(unsigned ArgNo, StringRef Kind) const {
     return getAttributeAtIndex(ArgNo + FirstArgIndex, Kind);
+  }
+
+  /// Return the integer extension specified for this argument, if any.
+  Attribute::AttrKind getParamExtAttr(unsigned ArgNo) const {
+    AttributeSet AS = getParamAttrs(ArgNo);
+    for (auto Kind : {Attribute::SExt, Attribute::ZExt, Attribute::NoExt})
+      if (AS.hasAttribute(Kind))
+        return Kind;
+    return Attribute::None;
   }
 
   /// Return the attribute object that exists for the function.

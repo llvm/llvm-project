@@ -1135,6 +1135,16 @@ TEST_F(VPRecipeTest, CastVPWidenRecipeToVPUser) {
   delete AI;
 }
 
+TEST_F(VPRecipeTest, IntersectCallAttrs) {
+  auto WithExt = [&](Attribute::AttrKind Kind) {
+    return VPIRAttributes(AttributeList().addParamAttribute(C, 0, Kind));
+  };
+  VPIRAttributes Attrs = WithExt(Attribute::SExt);
+  EXPECT_FALSE(Attrs.intersectAttrs(WithExt(Attribute::ZExt), C));
+  EXPECT_FALSE(Attrs.intersectAttrs(VPIRAttributes(), C));
+  EXPECT_TRUE(Attrs.intersectAttrs(WithExt(Attribute::SExt), C));
+}
+
 TEST_F(VPRecipeTest, CastVPWidenCallRecipeToVPUserAndVPRecipeBase) {
   VPlan &Plan = getPlan();
   IntegerType *Int32 = IntegerType::get(C, 32);

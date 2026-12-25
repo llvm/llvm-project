@@ -1238,7 +1238,7 @@ class VPInstruction;
 /// Manage IR attributes for call recipes. Call VPInstructions store all
 /// call-site attributes. Widened calls only store return and per-argument
 /// attributes that are valid to propagate to the widened call.
-class VPIRAttributes {
+class LLVM_ABI_FOR_TEST VPIRAttributes {
   AttributeList CallAttrs;
 
 public:
@@ -1248,12 +1248,14 @@ public:
 
   /// Stores the return and per-arg attributes of the call VPInstruction \p
   /// Call that are valid for a widened call with type \p WideTy. If \p Call is
-  /// masked, the scalar call only executes for some lanes, so argument
-  /// attributes are only kept for widened arguments passed to a masked variant.
+  /// masked, only widened arguments passed to a masked variant keep their
+  /// optimization attributes. Scalar arguments keep their ABI extensions.
   VPIRAttributes(const VPInstruction &Call, FunctionType *WideTy);
 
-  /// Keep only the attributes valid for both this and \p Other.
-  void intersectAttrs(const VPIRAttributes &Other, LLVMContext &Ctx);
+  /// Keep only the attributes valid for both calls. Return false and leave
+  /// the attributes unchanged if the calls cannot be merged.
+  [[nodiscard]] bool intersectAttrs(const VPIRAttributes &Other,
+                                    LLVMContext &Ctx);
 
   /// Apply the stored attributes to the widened call \p WideCall.
   void applyAttrs(CallInst &WideCall) const {

@@ -18,6 +18,7 @@
 #include "CGCXXABI.h"
 #include "CGCleanup.h"
 #include "CGDebugInfo.h"
+#include "CGOpenMPRuntime.h"
 #include "CGRecordLayout.h"
 #include "CodeGenFunction.h"
 #include "CodeGenModule.h"
@@ -6657,6 +6658,11 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   // Apply the attributes and calling convention.
   CI->setAttributes(Attrs);
   CI->setCallingConv(static_cast<llvm::CallingConv::ID>(CallingConv));
+
+  if (getLangOpts().OpenMP && isa<llvm::CallInst>(CI))
+    if (const auto *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl))
+      CGM.getOpenMPRuntime().recordDeclareSimdCall(*this, FD,
+                                                   cast<llvm::CallInst>(CI));
 
   // Apply various metadata.
 
