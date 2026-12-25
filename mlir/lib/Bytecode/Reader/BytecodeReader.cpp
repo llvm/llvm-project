@@ -22,6 +22,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -31,6 +32,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <list>
 #include <memory>
 #include <numeric>
@@ -2445,32 +2447,58 @@ LogicalResult BytecodeReader::Impl::parseResourceSection(
 FailureOr<BytecodeReader::Impl::UseListMapT>
 BytecodeReader::Impl::parseUseListOrderForRange(EncodingReader &reader,
                                                 uint64_t numResults) {
+  if (numResults == 0)
+    return reader.emitError("unexpected use-list order for empty value range");
+
   BytecodeReader::Impl::UseListMapT map;
   uint64_t numValuesToRead = 1;
   if (numResults > 1 && failed(reader.parseVarInt(numValuesToRead)))
     return failure();
+  if (numValuesToRead == 0 || numValuesToRead > numResults) {
+    return reader.emitError("invalid use-list order value count: ",
+                            numValuesToRead, " for range of size ", numResults);
+  }
 
-  for (size_t valueIdx = 0; valueIdx < numValuesToRead; valueIdx++) {
+  for (uint64_t valueIdx = 0; valueIdx < numValuesToRead; ++valueIdx) {
     uint64_t resultIdx = 0;
     if (numResults > 1 && failed(reader.parseVarInt(resultIdx)))
       return failure();
+    // Ensure resultIdx is in range and stays below unsigned sentinel keys
+    // (0xFFFFFFFE / 0xFFFFFFFF) before DenseMap insertion.
+    if (resultIdx >= numResults ||
+        resultIdx >= std::numeric_limits<unsigned>::max() - 1) {
+      return reader.emitError("invalid use-list order result index: ",
+                              resultIdx);
+    }
 
     uint64_t numValues;
     bool indexPairEncoding;
     if (failed(reader.parseVarIntWithFlag(numValues, indexPairEncoding)))
       return failure();
+    // Each encoded index consumes at least one byte in the stream.
+    if (numValues > reader.size()) {
+      return reader.emitError("invalid use-list order index count: ",
+                              numValues);
+    }
 
     SmallVector<unsigned, 4> useListOrders;
-    for (size_t idx = 0; idx < numValues; idx++) {
+    for (uint64_t idx = 0; idx < numValues; ++idx) {
       uint64_t index;
       if (failed(reader.parseVarInt(index)))
         return failure();
-      useListOrders.push_back(index);
+      if (index > std::numeric_limits<unsigned>::max())
+        return reader.emitError("use-list order index out of range: ", index);
+      useListOrders.push_back(static_cast<unsigned>(index));
     }
 
-    // Store in a map the result index
-    map.try_emplace(resultIdx, UseListOrderStorage(indexPairEncoding,
-                                                   std::move(useListOrders)));
+    // Store the use-list order for resultIdx, rejecting duplicate entries.
+    if (!map.try_emplace(static_cast<unsigned>(resultIdx),
+                         UseListOrderStorage(indexPairEncoding,
+                                             std::move(useListOrders)))
+             .second) {
+      return reader.emitError("duplicate use-list order for result index: ",
+                              resultIdx);
+    }
   }
 
   return map;
@@ -2529,43 +2557,44 @@ LogicalResult BytecodeReader::Impl::sortUseListOrder(Value value) {
   UseListOrderStorage customOrder =
       valueToUseListMap.at(value.getAsOpaquePointer());
   SmallVector<unsigned, 4> shuffle = std::move(customOrder.indices);
-  uint64_t numUses = value.getNumUses();
+  uint64_t numUses = currentOrder.size();
+  if (numUses > std::numeric_limits<unsigned>::max())
+    return failure();
 
   // If the encoding was a pair of indices `(src, dst)` for every permutation,
   // reconstruct the shuffle vector for every use. Initialize the shuffle vector
   // as identity, and then apply the mapping encoded in the indices.
   // This produces shuffle[oldIdx] = newPos (i.e., old_index -> new_position).
   if (customOrder.isIndexPairEncoding) {
-    // Return failure if the number of indices was not representing pairs.
-    if (shuffle.size() & 1)
+    // Return failure if the number of indices does not represent valid pairs.
+    if ((shuffle.size() & 1) || shuffle.size() / 2 > numUses)
       return failure();
 
     SmallVector<unsigned, 4> newShuffle(numUses);
-    size_t idx = 0;
-    std::iota(newShuffle.begin(), newShuffle.end(), idx);
-    for (idx = 0; idx < shuffle.size(); idx += 2) {
-      // Return failure if the pair refers to a use that does not exist.
-      if (shuffle[idx] >= numUses || shuffle[idx + 1] >= numUses)
+    std::iota(newShuffle.begin(), newShuffle.end(), 0U);
+    llvm::SmallBitVector seenSources(static_cast<unsigned>(numUses));
+    for (size_t idx = 0; idx < shuffle.size(); idx += 2) {
+      unsigned src = shuffle[idx];
+      unsigned dst = shuffle[idx + 1];
+      if (src >= numUses || dst >= numUses || seenSources.test(src))
         return failure();
-      newShuffle[shuffle[idx]] = shuffle[idx + 1];
+      seenSources.set(src);
+      newShuffle[src] = dst;
     }
 
     shuffle = std::move(newShuffle);
   }
 
-  // Make sure that the indices represent a valid mapping. That is, the sum of
-  // all the values needs to be equal to (numUses - 1) * numUses / 2, and no
-  // duplicates are allowed in the list.
-  DenseSet<unsigned> set;
-  uint64_t accumulator = 0;
-  for (const auto &elem : shuffle) {
-    if (!set.insert(elem).second)
-      return failure();
-    accumulator += elem;
-  }
-  if (numUses != shuffle.size() ||
-      accumulator != (((numUses - 1) * numUses) >> 1))
+  // Make sure that the indices represent a valid permutation of [0, numUses).
+  if (shuffle.size() != numUses)
     return failure();
+
+  llvm::SmallBitVector seen(static_cast<unsigned>(numUses));
+  for (unsigned elem : shuffle) {
+    if (elem >= numUses || seen.test(elem))
+      return failure();
+    seen.set(elem);
+  }
 
   // Compose the shuffle with the current memory layout to produce the final
   // indices for shuffleUseList. shuffleUseList(indices) places the use at
