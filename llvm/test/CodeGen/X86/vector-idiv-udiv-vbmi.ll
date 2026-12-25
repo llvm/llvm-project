@@ -621,3 +621,92 @@ define <16 x i8> @udiv_v16i8_optsize(<16 x i8> %x, <16 x i8> %y) optsize {
   %q = udiv <16 x i8> %x, %y
   ret <16 x i8> %q
 }
+
+define <16 x i8> @udiv_v16i8_strictfp(<16 x i8> %x, <16 x i8> %y) strictfp {
+; BW-LABEL: udiv_v16i8_strictfp:
+; BW:       # %bb.0:
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; BW-NEXT:    vdivps {rn-sae}, %zmm1, %zmm0, %zmm0
+; BW-NEXT:    vcvttps2udq {sae}, %zmm0, %zmm0
+; BW-NEXT:    vpmovdb %zmm0, %xmm0
+; BW-NEXT:    vzeroupper
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: udiv_v16i8_strictfp:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa {{.*#+}} ymm5 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
+; VBMI-NEXT:    vpaddb %xmm2, %xmm1, %xmm3
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm2 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm2
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm3, %zmm4
+; VBMI-NEXT:    vptestnmb %xmm3, %xmm3, %k1
+; VBMI-NEXT:    vpermi2b %ymm2, %ymm4, %ymm5
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm2 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
+; VBMI-NEXT:    vpmulhuw %ymm5, %ymm2, %ymm2
+; VBMI-NEXT:    vpmovwb %ymm2, %xmm2
+; VBMI-NEXT:    vmovdqu8 %xmm0, %xmm2 {%k1}
+; VBMI-NEXT:    vpcmpnltub %xmm1, %xmm0, %k1
+; VBMI-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+; VBMI-NEXT:    vpblendvb %xmm3, %xmm0, %xmm2, %xmm2
+; VBMI-NEXT:    vmovdqa %xmm2, %xmm0
+; VBMI-NEXT:    vzeroupper
+; VBMI-NEXT:    retq
+  %q = udiv <16 x i8> %x, %y
+  ret <16 x i8> %q
+}
+
+; Exercise the fallback when the target legalizes vectors to YMM registers.
+define <16 x i8> @udiv_v16i8_min_legal_width_256(<16 x i8> %x, <16 x i8> %y) #0 {
+; BW-LABEL: udiv_v16i8_min_legal_width_256:
+; BW:       # %bb.0:
+; BW-NEXT:    vpmovzxbd {{.*#+}} ymm2 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %ymm2, %ymm2
+; BW-NEXT:    vpmovzxbd {{.*#+}} ymm3 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %ymm3, %ymm3
+; BW-NEXT:    vdivps %ymm2, %ymm3, %ymm2
+; BW-NEXT:    vcvttps2dq %ymm2, %ymm2
+; BW-NEXT:    vpmovdb %ymm2, %xmm2
+; BW-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[2,3,2,3]
+; BW-NEXT:    vpmovzxbd {{.*#+}} ymm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %ymm1, %ymm1
+; BW-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; BW-NEXT:    vpmovzxbd {{.*#+}} ymm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %ymm0, %ymm0
+; BW-NEXT:    vdivps %ymm1, %ymm0, %ymm0
+; BW-NEXT:    vcvttps2dq %ymm0, %ymm0
+; BW-NEXT:    vpmovdb %ymm0, %xmm0
+; BW-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm2[0],xmm0[0]
+; BW-NEXT:    vzeroupper
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: udiv_v16i8_min_legal_width_256:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} ymm2 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} ymm3 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero
+; VBMI-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[2,3,2,3]
+; VBMI-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} ymm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} ymm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %ymm2, %ymm2
+; VBMI-NEXT:    vcvtdq2ps %ymm3, %ymm3
+; VBMI-NEXT:    vcvtdq2ps %ymm1, %ymm1
+; VBMI-NEXT:    vcvtdq2ps %ymm0, %ymm0
+; VBMI-NEXT:    vdivps %ymm2, %ymm3, %ymm2
+; VBMI-NEXT:    vdivps %ymm1, %ymm0, %ymm0
+; VBMI-NEXT:    vcvttps2dq %ymm2, %ymm2
+; VBMI-NEXT:    vcvttps2dq %ymm0, %ymm0
+; VBMI-NEXT:    vpmovdb %ymm2, %xmm2
+; VBMI-NEXT:    vpmovdb %ymm0, %xmm0
+; VBMI-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm2[0],xmm0[0]
+; VBMI-NEXT:    vzeroupper
+; VBMI-NEXT:    retq
+  %q = udiv <16 x i8> %x, %y
+  ret <16 x i8> %q
+}
+
+attributes #0 = { "min-legal-vector-width"="256" "target-features"="+avx512vl,+prefer-256-bit" }
