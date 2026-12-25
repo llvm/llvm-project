@@ -2108,7 +2108,8 @@ def FeatureForcedAtomics : SubtargetFeature<
     "forced-atomics", "HasForcedAtomics", "true",
     "Assume that lock-free native-width atomics are available">;
 def HasAtomicLdSt
-    : Predicate<"Subtarget->hasStdExtZalrsc() || Subtarget->hasForcedAtomics()">;
+    : Predicate<"Subtarget->hasStdExtZalrsc() || "
+                "Subtarget->hasStdExtZacas() || Subtarget->hasForcedAtomics()">;
 
 // The RISC-V Unprivileged Architecture - ISA Volume 1 (Version: 20250508)
 // [https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf]

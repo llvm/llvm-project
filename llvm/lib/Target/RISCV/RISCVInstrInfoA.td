@@ -172,7 +172,7 @@ class seq_cst_store<PatFrag base>
 }
 } // IsAtomic = 1
 
-// Atomic load/store are available under +zalrsc (thus also +a) and
+// Atomic load/store are available under +zalrsc (thus also +a), +zacas and
 // +force-atomics.  Fences will be inserted for atomic load/stores according to
 // the logic in RISCVTargetLowering::{emitLeadingFence,emitTrailingFence}.
 // The normal loads/stores are relaxed (unordered) loads/stores that don't have

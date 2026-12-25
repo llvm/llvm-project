@@ -913,7 +913,10 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
     setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i64, MVT::i32, Custom);
   }
 
-  if (Subtarget.hasStdExtZalrsc()) {
+  // Atomics up to XLEN are inlined with Zalrsc, or without it with Zacas
+  // (which implies Zaamo): an AMO where one exists, else a loop on AMOCAS.
+  if (Subtarget.hasStdExtZalrsc() ||
+      (Subtarget.hasStdExtZacas() && !Subtarget.hasForcedAtomics())) {
     setMaxAtomicSizeInBitsSupported(Subtarget.getXLen());
     if (Subtarget.hasStdExtZabha() && Subtarget.hasStdExtZacas())
       setMinCmpXchgSizeInBits(8);
@@ -31165,6 +31168,18 @@ RISCVTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *AI) const {
     return AtomicExpansionKind::None;
 
   unsigned Size = AI->getType()->getPrimitiveSizeInBits();
+
+  // Without Zalrsc (so with Zacas and Zaamo), use the AMO where there is one
+  // at this width, and a CAS loop for the rest. AtomicExpand widens a sub-word
+  // and/or/xor to a 32-bit AMO and the other sub-word ops to a loop on a
+  // 32-bit cmpxchg.
+  if (!Subtarget.hasStdExtZalrsc()) {
+    if (AI->getOperation() == AtomicRMWInst::Nand ||
+        (Size < 32 && !Subtarget.hasStdExtZabha()))
+      return AtomicExpansionKind::CmpXChg;
+    return AtomicExpansionKind::None;
+  }
+
   if (AI->getOperation() == AtomicRMWInst::Nand) {
     if (Subtarget.hasStdExtZacas() &&
         (Size >= 32 || Subtarget.hasStdExtZabha()))
@@ -31269,8 +31284,11 @@ RISCVTargetLowering::shouldExpandAtomicCmpXchgInIR(
   if (Subtarget.hasForcedAtomics())
     return AtomicExpansionKind::None;
 
+  // Without Zalrsc, a cmpxchg narrower than the minimum cmpxchg size is
+  // expanded by AtomicExpand onto a 32-bit cmpxchg (amocas.w).
   unsigned Size = CI->getCompareOperand()->getType()->getPrimitiveSizeInBits();
-  if (!(Subtarget.hasStdExtZabha() && Subtarget.hasStdExtZacas()) &&
+  if (Subtarget.hasStdExtZalrsc() &&
+      !(Subtarget.hasStdExtZabha() && Subtarget.hasStdExtZacas()) &&
       (Size == 8 || Size == 16))
     return AtomicExpansionKind::MaskedIntrinsic;
   return AtomicExpansionKind::None;
