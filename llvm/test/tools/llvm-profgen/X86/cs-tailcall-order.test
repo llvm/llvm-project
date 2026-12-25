@@ -1,9 +1,8 @@
 ; Test that missing frames inferred through a cycle of tail calls do not
 ; depend on the order in which frames are inferred.
-; REQUIRES: x86_64-linux, lld
+; REQUIRES: x86_64-linux
 ; RUN: split-file %s %t
-; RUN: llvm-mc -triple=x86_64-unknown-linux -filetype=obj %t/cycle.s -o %t/cycle.o
-; RUN: ld.lld --image-base=0 -Ttext=0x1000 -e call_a %t/cycle.o -o %t/cycle
+; RUN: yaml2obj %t/binary.yaml -o %t/cycle
 ; RUN: llvm-profgen --binary=%t/cycle --perfscript=%t/a-first.script --output=%t/a-first --format=text --csspgo-preinliner=0 --gen-cs-nested-profile=0 --profile-summary-hot-count=0
 ; RUN: FileCheck %s --input-file=%t/a-first --check-prefix=A-FIRST
 ; RUN: llvm-profgen --binary=%t/cycle --perfscript=%t/b-first.script --output=%t/b-first --format=text --csspgo-preinliner=0 --gen-cs-nested-profile=0 --profile-summary-hot-count=0
@@ -148,3 +147,93 @@ endfunc call_b, 1423541398775040199
 1
   1022
 0x1042/0x1020/P/-/-/0
+
+;--- gen
+llvm-mc -triple=x86_64-unknown-linux -filetype=obj cycle.s -o cycle.o
+ld.lld --image-base=0 -Ttext=0x1000 -e call_a cycle.o -o cycle
+obj2yaml cycle
+;--- binary.yaml
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_X86_64
+  Entry:           0x1060
+ProgramHeaders:
+  - Type:            PT_PHDR
+    Flags:           [ PF_R ]
+    VAddr:           0x40
+    Align:           0x8
+    Offset:          0x40
+  - Type:            PT_LOAD
+    Flags:           [ PF_R ]
+    Align:           0x1000
+    Offset:          0x0
+  - Type:            PT_LOAD
+    Flags:           [ PF_X, PF_R ]
+    FirstSec:        .text
+    LastSec:         .text
+    VAddr:           0x1000
+    Align:           0x1000
+    Offset:          0x1000
+  - Type:            PT_GNU_STACK
+    Flags:           [ PF_W, PF_R ]
+    Align:           0x0
+    Offset:          0x0
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Offset:          0x1000
+    Content:         909090E9FAFFFFFFE873000000E84E000000C3909090909090909090909090909090E919000000E9D4FFFFFF90909090909090909090909090909090909090909090E9D9FFFFFF909090909090909090909090909090909090909090909090909090E8B9FFFFFFC39090909090909090909090909090909090909090909090909090E8B9FFFFFFC3
+  - Name:            .pseudo_probe_desc
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x1
+    Content:         B9ECE18C950AFBFA010000000000000001547FC56270E7A70FA8010000000000000001419D5ED678FE57BCCA010000000000000001425BA7033BAEDFD36801000000000000000663616C6C5F61C7880C255C6FC11301000000000000000663616C6C5F62
+  - Name:            .pseudo_probe
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_LINK_ORDER ]
+    Link:            .text
+    AddressAlign:    0x1
+    Content:         7FC56270E7A70FA803000180020282000382059D5ED678FE57BCCA0200018002028200B9ECE18C950AFBFA03000180020282060382055BA7033BAEDFD3680200018002028200C7880C255C6FC1130200018002028200
+  - Name:            .comment
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_MERGE, SHF_STRINGS ]
+    AddressAlign:    0x1
+    EntSize:         0x1
+    Content:         4C696E6B65723A204C4C442032342E302E302028676974406769746875622E636F6D3A6C6C766D2F6C6C766D2D70726F6A6563742E67697420666332653039383639623035666637656232333031363237363561363434613830663138383538322900
+Symbols:
+  - Name:            T
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x13
+  - Name:            call_b
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1080
+    Size:            0x8
+  - Name:            call_a
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1060
+    Size:            0x8
+  - Name:            A
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1020
+    Size:            0xC
+  - Name:            B
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1040
+    Size:            0x7
+...

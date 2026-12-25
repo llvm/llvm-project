@@ -1,7 +1,5 @@
-# REQUIRES: lld
 # RUN: split-file %s %t
-# RUN: llvm-mc -triple=aarch64 -filetype=obj %t/a.s -o %t/a.o
-# RUN: ld.lld --image-base=0 -Ttext=0x1000 -e main %t/a.o -o %t/cs-bogus-trace.exe
+# RUN: yaml2obj %t/binary.yaml -o %t/cs-bogus-trace.exe
 # RUN: llvm-profgen --binary=%t/cs-bogus-trace.exe --perfscript=%t/perfscript \
 # RUN:   --skip-symbolization --format=text --output=%t/profile \
 # RUN:   --show-detailed-warning 2>&1 \
@@ -158,3 +156,95 @@ PERF_RECORD_MMAP2 1/1: [0x0(0x2000) @ 0 00:00 0 0]: r-xp /tmp/cs-bogus-trace.exe
 	            1088
 	            104c
  0x1048/0x1080/P/-/-/0
+
+#--- gen
+llvm-mc -triple=aarch64-unknown-linux -filetype=obj a.s -o a.o
+ld.lld --image-base=0 -Ttext=0x1000 -e main a.o -o a.out
+obj2yaml a.out
+#--- binary.yaml
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_AARCH64
+  Entry:           0x1040
+ProgramHeaders:
+  - Type:            PT_PHDR
+    Flags:           [ PF_R ]
+    VAddr:           0x40
+    Align:           0x8
+    Offset:          0x40
+  - Type:            PT_LOAD
+    Flags:           [ PF_R ]
+    Align:           0x10000
+    Offset:          0x0
+  - Type:            PT_LOAD
+    Flags:           [ PF_X, PF_R ]
+    FirstSec:        .text
+    LastSec:         .text
+    VAddr:           0x1000
+    Align:           0x10000
+    Offset:          0x1000
+  - Type:            PT_GNU_STACK
+    Flags:           [ PF_W, PF_R ]
+    Align:           0x0
+    Offset:          0x0
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Offset:          0x1000
+    Content:         1F2003D51F2003D51F2003D51F2003D51F2003D51F2003D51F2003D5C0035FD61F2003D51F2003D51F2003D5FDFFFF971F2003D51F2003D51F2003D5C0035FD61F2003D51F2003D50E0000941F2003D5F4FFFF971F2003D51F2003D5C0035FD61F2003D51F2003D51F2003D51F2003D51F2003D51F2003D51F2003D5C0035FD61F2003D51F2003D51F2003D51F2003D5DCFFFF971F2003D51F2003D5F1FFFF1700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+  - Name:            .pseudo_probe_desc
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x1
+  - Name:            .pseudo_probe
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x1
+  - Name:            .comment
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_MERGE, SHF_STRINGS ]
+    AddressAlign:    0x1
+    EntSize:         0x1
+    Content:         4C696E6B65723A204C4C442032342E302E302028676974406769746875622E636F6D3A6C6C766D2F6C6C766D2D70726F6A6563742E67697420666332653039383639623035666637656232333031363237363561363434613830663138383538322900
+Symbols:
+  - Name:            '$x'
+    Section:         .text
+    Value:           0x1000
+  - Name:            '$d'
+    Section:         .text
+    Value:           0x10A0
+  - Name:            g
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1000
+    Size:            0x20
+  - Name:            r
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1020
+    Size:            0x20
+  - Name:            main
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1040
+    Size:            0x20
+  - Name:            f
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1080
+    Size:            0x180
+  - Name:            h
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x1060
+    Size:            0x20
+...
