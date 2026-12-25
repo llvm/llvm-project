@@ -509,6 +509,11 @@ struct UnrollContractionPattern
       loopOrder = options.unrollOrderForContractOp;
     }
 
+    // The operands of a contraction can have different ranks, e.g. for matvec.
+    SmallVector<int64_t> lhsStrides(lhsNewShape.size(), 1);
+    SmallVector<int64_t> rhsStrides(rhsNewShape.size(), 1);
+    SmallVector<int64_t> accStrides(accNewShape.size(), 1);
+
     // 4. Unroll
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
@@ -518,24 +523,18 @@ struct UnrollContractionPattern
       // LHS
       SmallVector<int64_t> lhsOffets =
           applyPermutationMap(lhsPermutationMap, ArrayRef<int64_t>(offsets));
-      SmallVector<int64_t> strides(lhsOffets.size(), 1);
-
       slicesOperands[0] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-          loc, lhs, lhsOffets, lhsNewShape, strides);
+          loc, lhs, lhsOffets, lhsNewShape, lhsStrides);
 
       // RHS
       SmallVector<int64_t> rhsOffets =
           applyPermutationMap(rhsPermutationMap, ArrayRef<int64_t>(offsets));
-
-      // Since all strides are 1 and (rank LHS)  == (rank RHS), `strides` ca be
-      // re-used.
       slicesOperands[1] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-          loc, rhs, rhsOffets, rhsNewShape, strides);
+          loc, rhs, rhsOffets, rhsNewShape, rhsStrides);
 
       // ACC
       SmallVector<int64_t> accOffets =
           applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
-      strides = SmallVector<int64_t>(accOffets.size(), 1);
       auto *accIt = accCache.find(accOffets);
       // If a version of the accumulator has already been computed, use it
       // otherwise extract the first version from the original operand.
@@ -543,7 +542,7 @@ struct UnrollContractionPattern
           accIt != accCache.end()
               ? accIt->second
               : rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-                    loc, acc, accOffets, accNewShape, strides);
+                    loc, acc, accOffets, accNewShape, accStrides);
 
       // 4.2. Createa new contraction Op
       SmallVector<int64_t> dstShape = applyPermutationMap(

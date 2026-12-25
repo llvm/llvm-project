@@ -440,6 +440,9 @@ math_mpfr_test(
 math_mpfr_test(
     name = "fabsf16",
     hdrs = ["FAbsTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float16",
+    ],
 )
 
 math_mpfr_test(

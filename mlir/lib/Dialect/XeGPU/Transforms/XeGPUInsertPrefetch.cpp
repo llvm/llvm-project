@@ -143,9 +143,7 @@ static StringRef checkPrefetchable(
   xegpu::TensorDescType tdescTy = load.getTensorDescType();
   if (tdescTy.getRank() < 2)
     return "the tile has rank below two";
-  std::optional<std::string> chip = xegpu::getChipStr(load);
-  const xegpu::uArch::uArch *uArch =
-      chip ? xegpu::uArch::getUArch(*chip) : nullptr;
+  const xegpu::uArch::uArch *uArch = xegpu::getUArch(load);
   if (!uArch)
     return "the number of subgroups is unknown without a supported Xe target";
   FailureOr<int64_t> numSg =
