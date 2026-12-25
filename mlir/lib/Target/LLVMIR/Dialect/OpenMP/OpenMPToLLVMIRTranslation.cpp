@@ -541,6 +541,39 @@ static omp::PrivateClauseOp findPrivatizer(Operation *from,
   return privatizer;
 }
 
+namespace {
+/// The kinds of map an iterator of a `declare_mapper.info` may yield.
+enum class IteratedMapKind {
+  Unsupported,
+  /// Storage of the mapper variable, described by var_ptr + bounds.
+  InVariable,
+  /// The pointee of a descriptor: a ref_ptee map with the descriptor in
+  /// var_ptr and its base address in var_ptr_ptr + bounds.
+  Pointee,
+  /// The attach map of such a pointee, with the same var_ptr, var_ptr_ptr and
+  /// bounds.
+  Attach,
+};
+} // namespace
+
+static IteratedMapKind getIteratedMapKind(omp::MapInfoOp mapInfoOp) {
+  omp::ClauseMapFlags mapType = mapInfoOp.getMapType();
+  bool isAttach = bitEnumContainsAll(mapType, omp::ClauseMapFlags::attach);
+  if (!mapInfoOp.getVarPtrPtr())
+    return isAttach || bitEnumContainsAny(mapType,
+                                          omp::ClauseMapFlags::ref_ptr |
+                                              omp::ClauseMapFlags::ref_ptee)
+               ? IteratedMapKind::Unsupported
+               : IteratedMapKind::InVariable;
+  if (!bitEnumContainsAll(mapType, omp::ClauseMapFlags::ref_ptee) ||
+      bitEnumContainsAll(mapType, omp::ClauseMapFlags::ref_ptr))
+    return IteratedMapKind::Unsupported;
+  if (!isAttach)
+    return IteratedMapKind::Pointee;
+  return mapInfoOp.getMapperId() ? IteratedMapKind::Unsupported
+                                 : IteratedMapKind::Attach;
+}
+
 /// Check whether translation to LLVM IR for the given operation is currently
 /// supported. If not, descriptive diagnostics will be emitted to let users know
 /// this is a not-yet-implemented feature.
@@ -722,8 +755,7 @@ static LogicalResult checkImplementationStatus(Operation &op) {
 
   // `declare_mapper.info` supports a single-dimension iterator whose region
   // (which may itself span several blocks) yields one member-free omp.map.info
-  // for a locator described by var_ptr + bounds. Descriptor-indirect
-  // (var_ptr_ptr) locators aren't handled yet. Anything else falls back to the
+  // of a kind getIteratedMapKind recognizes. Anything else falls back to the
   // generic (not yet implemented) diagnostic above.
   auto checkDeclareMapperMap = [&todo](omp::DeclareMapperInfoOp op,
                                        LogicalResult &result) {
@@ -737,9 +769,10 @@ static LogicalResult checkImplementationStatus(Operation &op) {
           auto mapInfoOp =
               yieldOp.getResults()[0].getDefiningOp<omp::MapInfoOp>();
           supported =
-              mapInfoOp && !mapInfoOp.getVarPtrPtr() &&
-              mapInfoOp.getMembers().empty() &&
-              mapInfoOp.getMapCaptureType() == omp::VariableCaptureKind::ByRef;
+              mapInfoOp && mapInfoOp.getMembers().empty() &&
+              mapInfoOp.getMapCaptureType() ==
+                  omp::VariableCaptureKind::ByRef &&
+              getIteratedMapKind(mapInfoOp) != IteratedMapKind::Unsupported;
         }
       }
       if (!supported) {
@@ -9372,11 +9405,23 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     // acts as if the list item were omitted). The parent must precede every
     // other component: the runtime maps components in order and rejects a
     // later one that extends an earlier mapping.
+    //
+    // The pointee of a descriptor selected by the iterator (e.g. the elements
+    // of v%s(i)%a(1:m), with a an ALLOCATABLE or POINTER component) lives in
+    // storage of its own, and each iteration selects a different descriptor,
+    // as OpenMP requires of list items that use an iterator. Such entries are
+    // pushed like the pointee and attach entries of a statically-known map
+    // (see processIndividualMap): pointee storage with HasAttachPtr and no
+    // MEMBER_OF, and an ATTACH entry pointing the descriptor at it, both
+    // mapping nothing when the descriptor's base address is null.
     struct IteratedEntryInfo {
       mlir::omp::IteratorOp itersOp;
       mlir::omp::MapInfoOp mapInfoOp;
+      IteratedMapKind kind;
       llvm::Type *baseLLVMTy;
       llvm::Value *elemSizeVal;
+      /// Size of the descriptor, for attach entries.
+      llvm::Value *descriptorSizeVal;
       IteratorInfo iterInfo;
     };
     llvm::SmallVector<IteratedEntryInfo, 2> iteratedEntries;
@@ -9392,15 +9437,24 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
           yieldOp.getResults()[0].getDefiningOp<mlir::omp::MapInfoOp>();
       assert(mapInfoOp && "expected an omp.map.info in the map_iterated body");
 
-      mlir::Type varPtrMlirTy = mapInfoOp.getVarPtrType();
+      IteratedMapKind kind = getIteratedMapKind(mapInfoOp);
+      // The data of a pointee or attach entry is the pointee of the
+      // descriptor in var_ptr, typed by var_ptr_ptr.
+      mlir::Type dataMlirTy = kind == IteratedMapKind::InVariable
+                                  ? mapInfoOp.getVarPtrType()
+                                  : *mapInfoOp.getVarPtrPtrType();
       // Byte size of one element of the locator's innermost dimension; the
       // bounds supply the (runtime) element count per iteration.
-      uint64_t elemSizeInBits = dl.getTypeSizeInBits(varPtrMlirTy);
-      if (auto arrTy = mlir::dyn_cast<mlir::LLVM::LLVMArrayType>(varPtrMlirTy))
+      uint64_t elemSizeInBits = dl.getTypeSizeInBits(dataMlirTy);
+      if (auto arrTy = mlir::dyn_cast<mlir::LLVM::LLVMArrayType>(dataMlirTy))
         elemSizeInBits = getArrayElementSizeInBits(arrTy, dl);
+      llvm::Value *descriptorSizeVal =
+          kind == IteratedMapKind::Attach
+              ? builder.getInt64(dl.getTypeSize(mapInfoOp.getVarPtrType()))
+              : nullptr;
       iteratedEntries.push_back(
-          {itersOp, mapInfoOp, moduleTranslation.convertType(varPtrMlirTy),
-           builder.getInt64(elemSizeInBits / 8),
+          {itersOp, mapInfoOp, kind, moduleTranslation.convertType(dataMlirTy),
+           builder.getInt64(elemSizeInBits / 8), descriptorSizeVal,
            IteratorInfo(itersOp, moduleTranslation, builder)});
     }
 
@@ -9418,16 +9472,27 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
                                        info.itersOp.getRegion(), b,
                                        moduleTranslation)))
         return llvm::make_error<PreviouslyReportedError>();
+      // The base pointer is that of a statically-known map of the same kind:
+      // the array base of storage in the variable, the descriptor's base
+      // address field for its pointee, and the descriptor for its attachment.
       llvm::Value *base =
           moduleTranslation.lookupValue(info.mapInfoOp.getVarPtr());
+      llvm::Value *data = base;
+      if (info.kind != IteratedMapKind::InVariable) {
+        llvm::Value *baseAddrField =
+            moduleTranslation.lookupValue(info.mapInfoOp.getVarPtrPtr());
+        data = b.CreateLoad(b.getPtrTy(), baseAddrField);
+        if (info.kind == IteratedMapKind::Pointee)
+          base = baseAddrField;
+      }
       bool isByteOffset = false;
       std::vector<llvm::Value *> offsetIdx = calculateBoundsOffset(
           moduleTranslation, b, info.baseLLVMTy->isArrayTy(),
           info.mapInfoOp.getBounds(), isByteOffset);
-      llvm::Value *addr = base;
+      llvm::Value *addr = data;
       if (!offsetIdx.empty())
         addr = b.CreateInBoundsGEP(
-            isByteOffset ? b.getInt8Ty() : info.baseLLVMTy, base, offsetIdx);
+            isByteOffset ? b.getInt8Ty() : info.baseLLVMTy, data, offsetIdx);
       // Size = product over dimensions of (ub - lb + 1), times the element
       // size, the same calculation getSizeInBytes does for static entries.
       llvm::Value *elementCount = b.getInt64(1);
@@ -9443,13 +9508,20 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
             elementCount, b.CreateAdd(b.CreateSub(ub, lb), b.getInt64(1)));
       }
       llvm::Value *size = b.CreateMul(elementCount, info.elemSizeVal);
+      if (info.kind == IteratedMapKind::Attach)
+        size = info.descriptorSizeVal;
+      // A descriptor that is not associated has no pointee to map or attach.
+      if (info.kind != IteratedMapKind::InVariable)
+        size = b.CreateSelect(b.CreateIsNull(data), b.getInt64(0), size);
       moduleTranslation.forgetMapping(info.itersOp.getRegion());
-      // The array base is the component's base pointer, as for a
-      // statically-known member; MEMBER_OF ties it to the parent entry.
       return llvm::SmallVector<llvm::Value *, 3>{base, addr, size};
     };
 
-    bool hasIterated = !iteratedEntries.empty();
+    // Only storage in the variable is grouped under a component for it.
+    bool hasIterated =
+        llvm::any_of(iteratedEntries, [](const IteratedEntryInfo &info) {
+          return info.kind == IteratedMapKind::InVariable;
+        });
     std::optional<unsigned> iteratedParentIdx;
     // Span of the iterated elements, computed when the mapper does not map
     // the variable whole; null otherwise.
@@ -9488,6 +9560,8 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
         llvm::Value *endSlot =
             builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.end");
         for (IteratedEntryInfo &info : iteratedEntries) {
+          if (info.kind != IteratedMapKind::InVariable)
+            continue;
           llvm::Value *trips = info.iterInfo.getTotalTrips();
           llvm::Value *hasTrips =
               builder.CreateICmpNE(trips, builder.getInt64(0));
@@ -9616,10 +9690,11 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     for (IteratedEntryInfo &info : iteratedEntries) {
       llvm::omp::OpenMPOffloadMappingFlags mapType =
           convertClauseMapFlags(info.mapInfoOp.getMapType());
-      ompBuilder->setCorrectMemberOfFlag(mapType, iteratedMemberOf);
-      bool hasAttachPtr =
-          (mapType & llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_ATTACH) !=
-          llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE;
+      if (info.kind == IteratedMapKind::InVariable)
+        ompBuilder->setCorrectMemberOfFlag(mapType, iteratedMemberOf);
+      // HasAttachPtr marks storage reached through an attach pointer, not the
+      // ATTACH entry itself.
+      bool hasAttachPtr = info.kind == IteratedMapKind::Pointee;
 
       combinedInfo.DynamicSegments.push_back(MapInfosTy::DynamicSegment{
           info.iterInfo.getTotalTrips(), {}, mapType, hasAttachPtr});

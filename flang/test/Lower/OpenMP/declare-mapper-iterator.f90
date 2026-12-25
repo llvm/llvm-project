@@ -55,10 +55,13 @@ subroutine declare_mapper_nondefault_lb()
 end
 
 subroutine declare_mapper_alloc_section()
-  type :: t
+  type :: e
     integer, allocatable :: a(:)
   end type
-  !$omp declare mapper(m: t :: v) map(iterator(i = 1:9): v%a(i:i+1))
+  type :: t
+    type(e) :: s(9)
+  end type
+  !$omp declare mapper(m: t :: v) map(iterator(i = 1:9): v%s(i)%a(i:i+1))
 end
 
 subroutine declare_mapper_multi()
@@ -84,19 +87,25 @@ subroutine declare_mapper_2d()
 end
 
 subroutine declare_mapper_pointer()
-  type :: t
+  type :: e
     integer, pointer :: a(:)
   end type
-  !$omp declare mapper(m: t :: v) map(iterator(i = 1:10): v%a(i))
+  type :: t
+    type(e) :: s(10)
+  end type
+  !$omp declare mapper(m: t :: v) map(iterator(i = 1:10): v%s(i)%a(1:2))
 end
 
 subroutine declare_mapper_allocatable(arg)
-  type :: t
+  type :: e
     integer, allocatable :: a(:)
+  end type
+  type :: t
+    type(e) :: s(10)
   end type
   type(t) :: arg(:)
 
-  !$omp declare mapper(m: t :: v) map(iterator(i = 1:10): v%a(i))
+  !$omp declare mapper(m: t :: v) map(iterator(i = 1:10): v%s(i)%a(1:2))
 end
 
 subroutine declare_mapper_iterator(arg)
@@ -125,31 +134,47 @@ end
 ! CHECK:   } inclusive -> !omp.iterated<!llvm.ptr>
 ! CHECK:   omp.declare_mapper.info map_iterated(%[[IT]] : !omp.iterated<!llvm.ptr>)
 
+! The elements of the ALLOCATABLE component of each iterated element of v%s:
+! each iteration maps the pointee of another descriptor with ref_ptee, which
+! MapInfoFinalization expands into a map of the descriptor's base address,
+! and a copy of the iterator yields the attach map of that descriptor.
 ! CHECK-LABEL: omp.declare_mapper @_QQFdeclare_mapper_allocatablem
 ! CHECK: ^bb0(%[[ARG2:.*]]: !fir.ref<!fir.type<_QFdeclare_mapper_allocatableTt{{.*}}>):
 ! CHECK:   %[[DECL2:.*]]:2 = hlfir.declare %[[ARG2]] uniq_name("_QFdeclare_mapper_allocatableEv")
 ! CHECK:   %[[IT2:.*]] = omp.iterator(%[[IV2:.*]]: i32) = ({{.*}} to {{.*}} step {{.*}}) {
-! CHECK:     %[[BOX_REF:.*]] = hlfir.designate %[[DECL2]]#0{"a"}{{.*}} -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
-! CHECK:     %[[BOX:.*]] = fir.load %[[BOX_REF]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+! CHECK:     %[[ELEM:.*]] = hlfir.designate %[[DECL2]]#0{"s"} <%{{.*}}> (%{{.*}})
+! CHECK:     %[[DESC:.*]] = hlfir.designate %[[ELEM]]{"a"}{{.*}} -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+! CHECK:     %[[BOX:.*]] = fir.load %[[DESC]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
 ! CHECK:     %[[DIMS0:.*]]:3 = fir.box_dims %[[BOX]], %{{.*}} : (!fir.box<!fir.heap<!fir.array<?xi32>>>, index) -> (index, index, index)
 ! CHECK:     %[[DIMS1:.*]]:3 = fir.box_dims %[[BOX]], %{{.*}} : (!fir.box<!fir.heap<!fir.array<?xi32>>>, index) -> (index, index, index)
 ! CHECK:     %[[BOUNDS2:.*]] = omp.map.bounds lower_bound(%{{.*}} : index) upper_bound(%{{.*}} : index) extent(%[[DIMS1]]#1 : index) stride(%[[DIMS1]]#2 : index) start_idx(%[[DIMS0]]#0 : index) stride_in_bytes(true)
-! CHECK:     %[[BASE:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.heap<!fir.array<?xi32>>>) -> !fir.heap<!fir.array<?xi32>>
-! CHECK:     %[[MAP2:.*]] = omp.map.info var_ptr(%[[BASE]] : !fir.heap<!fir.array<?xi32>>, i32) map_clauses(tofrom) capture(ByRef) bounds(%[[BOUNDS2]]) name("") -> !llvm.ptr
+! CHECK:     %[[BASE_ADDR:.*]] = fir.box_offset %[[DESC]] base_addr : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>) -> !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>
+! CHECK:     %[[MAP2:.*]] = omp.map.info var_ptr(%[[DESC]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.box<!fir.heap<!fir.array<?xi32>>>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%[[BASE_ADDR]] : !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>, i32) bounds(%[[BOUNDS2]]) name("") -> !llvm.ptr
 ! CHECK:     omp.yield(%[[MAP2]] : !llvm.ptr)
 ! CHECK:   } inclusive -> !omp.iterated<!llvm.ptr>
-! CHECK:   omp.declare_mapper.info map_iterated(%[[IT2]] : !omp.iterated<!llvm.ptr>)
+! CHECK:   %[[ATTACH_IT2:.*]] = omp.iterator(%{{.*}}: i32) = ({{.*}} to {{.*}} step {{.*}}) {
+! CHECK:     %[[ELEM:.*]] = hlfir.designate %[[DECL2]]#0{"s"} <%{{.*}}> (%{{.*}})
+! CHECK:     %[[DESC:.*]] = hlfir.designate %[[ELEM]]{"a"}
+! CHECK:     %[[BOUNDS2:.*]] = omp.map.bounds
+! CHECK:     %[[BASE_ADDR:.*]] = fir.box_offset %[[DESC]] base_addr
+! CHECK:     %[[ATTACH2:.*]] = omp.map.info var_ptr(%[[DESC]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.box<!fir.heap<!fir.array<?xi32>>>) map_clauses(attach, ref_ptee) capture(ByRef) var_ptr_ptr(%[[BASE_ADDR]] : !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>, i32) bounds(%[[BOUNDS2]]) name("") -> !llvm.ptr
+! CHECK:     omp.yield(%[[ATTACH2]] : !llvm.ptr)
+! CHECK:   } inclusive -> !omp.iterated<!llvm.ptr>
+! CHECK:   omp.declare_mapper.info map_iterated(%[[IT2]], %[[ATTACH_IT2]] : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
 
 ! CHECK-LABEL: omp.declare_mapper @_QQFdeclare_mapper_pointerm
 ! CHECK: ^bb0(%[[ARG:.*]]: !fir.ref<!fir.type<_QFdeclare_mapper_pointerTt{{.*}}>):
 ! CHECK:   %[[DECL:.*]]:2 = hlfir.declare %[[ARG]] uniq_name("_QFdeclare_mapper_pointerEv")
 ! CHECK:   %[[IT:.*]] = omp.iterator(%{{.*}}: i32) = ({{.*}}) {
-! CHECK:     %[[BOX_REF:.*]] = hlfir.designate %[[DECL]]#0{"a"}{{.*}} -> !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
-! CHECK:     %[[BOX:.*]] = fir.load %[[BOX_REF]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
-! CHECK:     %[[BASE:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.ptr<!fir.array<?xi32>>>) -> !fir.ptr<!fir.array<?xi32>>
-! CHECK:     %[[MAP:.*]] = omp.map.info var_ptr(%[[BASE]] : !fir.ptr<!fir.array<?xi32>>, i32) map_clauses(tofrom) capture(ByRef) bounds(%{{.*}}) name("") -> !llvm.ptr
+! CHECK:     %[[ELEM:.*]] = hlfir.designate %[[DECL]]#0{"s"} <%{{.*}}> (%{{.*}})
+! CHECK:     %[[DESC:.*]] = hlfir.designate %[[ELEM]]{"a"}{{.*}} -> !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
+! CHECK:     %[[BASE_ADDR:.*]] = fir.box_offset %[[DESC]] base_addr : (!fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>) -> !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>
+! CHECK:     %[[MAP:.*]] = omp.map.info var_ptr(%[[DESC]] : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>, !fir.box<!fir.ptr<!fir.array<?xi32>>>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%[[BASE_ADDR]] : !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>, i32) bounds(%{{.*}}) name("") -> !llvm.ptr
 ! CHECK:   } inclusive -> !omp.iterated<!llvm.ptr>
-! CHECK:   omp.declare_mapper.info map_iterated(%[[IT]] : !omp.iterated<!llvm.ptr>)
+! CHECK:   %[[ATTACH_IT:.*]] = omp.iterator(%{{.*}}: i32) = ({{.*}}) {
+! CHECK:     omp.map.info var_ptr(%{{.*}} : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>, !fir.box<!fir.ptr<!fir.array<?xi32>>>) map_clauses(attach, ref_ptee) capture(ByRef) var_ptr_ptr(
+! CHECK:   } inclusive -> !omp.iterated<!llvm.ptr>
+! CHECK:   omp.declare_mapper.info map_iterated(%[[IT]], %[[ATTACH_IT]] : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
 
 ! CHECK-LABEL: omp.declare_mapper @_QQFdeclare_mapper_2dm
 ! CHECK: ^bb0(%[[ARG:.*]]: !fir.ref<!fir.type<_QFdeclare_mapper_2dTt{{.*}}>):
@@ -238,8 +263,9 @@ end
 ! CHECK:   %[[DECL:.*]]:2 = hlfir.declare %[[ARG]] uniq_name("_QFdeclare_mapper_alloc_sectionEv")
 ! CHECK:   %[[IT:.*]] = omp.iterator(%{{.*}}: i32) = ({{.*}}) {
 ! CHECK:     %[[IV_DECL:.*]]:2 = hlfir.declare %{{.*}} uniq_name("_QQ_QFdeclare_mapper_alloc_sectionEi.omp.iter")
-! CHECK:     %[[BOX_REF:.*]] = hlfir.designate %[[DECL]]#0{"a"}{{.*}} -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
-! CHECK:     %[[BOX:.*]] = fir.load %[[BOX_REF]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+! CHECK:     %[[ELEM:.*]] = hlfir.designate %[[DECL]]#0{"s"} <%{{.*}}> (%{{.*}})
+! CHECK:     %[[DESC:.*]] = hlfir.designate %[[ELEM]]{"a"}{{.*}} -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+! CHECK:     %[[BOX:.*]] = fir.load %[[DESC]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
 ! CHECK:     %[[DIMS0:.*]]:3 = fir.box_dims %[[BOX]], %{{.*}}
 ! CHECK:     %[[DIMS1:.*]]:3 = fir.box_dims %[[BOX]], %{{.*}}
 ! CHECK:     %[[LO:.*]] = fir.load %[[IV_DECL]]#0
@@ -252,10 +278,11 @@ end
 ! CHECK:     %[[HI_IDX:.*]] = fir.convert %[[HI_I64]] : (i64) -> index
 ! CHECK:     %[[UB:.*]] = arith.subi %[[HI_IDX]], %[[DIMS0]]#0 : index
 ! CHECK:     %[[BOUNDS:.*]] = omp.map.bounds lower_bound(%[[LB]] : index) upper_bound(%[[UB]] : index) extent(%[[DIMS1]]#1 : index) stride(%[[DIMS1]]#2 : index) start_idx(%[[DIMS0]]#0 : index) stride_in_bytes(true)
-! CHECK:     %[[BASE:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.heap<!fir.array<?xi32>>>) -> !fir.heap<!fir.array<?xi32>>
-! CHECK:     %[[MAP:.*]] = omp.map.info var_ptr(%[[BASE]] : !fir.heap<!fir.array<?xi32>>, i32) map_clauses(tofrom) capture(ByRef) bounds(%[[BOUNDS]]) name("") -> !llvm.ptr
+! CHECK:     %[[BASE_ADDR:.*]] = fir.box_offset %[[DESC]] base_addr
+! CHECK:     %[[MAP:.*]] = omp.map.info var_ptr(%[[DESC]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.box<!fir.heap<!fir.array<?xi32>>>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%[[BASE_ADDR]] : !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>, i32) bounds(%[[BOUNDS]]) name("") -> !llvm.ptr
 ! CHECK:   } inclusive -> !omp.iterated<!llvm.ptr>
-! CHECK:   omp.declare_mapper.info map_iterated(%[[IT]] : !omp.iterated<!llvm.ptr>)
+! CHECK:   %[[ATTACH_IT:.*]] = omp.iterator
+! CHECK:   omp.declare_mapper.info map_iterated(%[[IT]], %[[ATTACH_IT]] : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
 
 ! CHECK-LABEL: omp.declare_mapper @_QQFdeclare_mapper_nondefault_lbm
 ! CHECK: ^bb0(%[[ARG:.*]]: !fir.ref<!fir.type<_QFdeclare_mapper_nondefault_lbTt{{.*}}>):
@@ -464,15 +491,20 @@ end subroutine
 !--- self.f90
 ! An iterated component of the mapper's own type does not use the mapper.
 subroutine self_component_mapper()
-  type :: t
-    integer :: n
+  type :: w
     type(t), allocatable :: kids(:)
   end type
-  !$omp declare mapper(t :: v) map(iterator(i = 1:2): v%kids(i))
+  type :: t
+    integer :: n
+    type(w) :: ws(2)
+  end type
+  !$omp declare mapper(t :: v) map(iterator(i = 1:2): v%ws(i)%kids(1:1))
 end subroutine
 
 ! CHECK-LABEL: omp.declare_mapper @_QQFself_component_mappert_omp_default_mapper
-! CHECK:         omp.map.info {{.*}} map_clauses(tofrom) capture(ByRef) bounds(%{{.*}}) name("") -> !llvm.ptr
+! CHECK:         omp.iterator
+! CHECK-NOT:     mapper(
+! CHECK:         omp.map.info {{.*}} map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%{{.*}}) bounds(%{{.*}}) name("") -> !llvm.ptr
 
 !--- reconcile.f90
 ! The mapper variable's own map and its iterator-produced members follow the

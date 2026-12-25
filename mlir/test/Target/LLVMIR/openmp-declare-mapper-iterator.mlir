@@ -265,3 +265,75 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
 // CHECK: omp_mapper.iterator.body:
 // CHECK: add nuw i64 281474976710659, %[[SHIFTED3]]
 // CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %{{.*}}, ptr %{{.*}}, i64 %{{.*}}, i64 %{{.*}}, ptr null)
+
+// -----
+
+// Elements of an ALLOCATABLE or POINTER component of each iterated element:
+// each iteration selects another descriptor, and MapInfoFinalization yields a
+// ref_ptee map of its pointee (base address in var_ptr_ptr) from one iterator
+// and its attach map from a copy of that iterator. Like the pointee and attach
+// entries of a statically-known map, each iteration pushes pointee storage
+// with no MEMBER_OF and an ATTACH entry pointing the descriptor at it, both of
+// size zero for a null base address. They are not grouped under the variable,
+// so no span is computed.
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_pointee : !llvm.struct<"t", (array<4 x struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>>)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %c3 = llvm.mlir.constant(3 : i64) : i64
+    %c4 = llvm.mlir.constant(4 : i64) : i64
+    %whole = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"t", (array<4 x struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>>)>) map_clauses(tofrom) capture(ByRef) name("v") -> !llvm.ptr
+    %it = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %desc = llvm.getelementptr %arg[0, 0, %iv] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<"t", (array<4 x struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>>)>
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%c0 : i64) upper_bound(%c1 : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } inclusive -> !omp.iterated<!llvm.ptr>
+    %ita = omp.iterator(%iv: i64) = (%c0 to %c3 step %c1) {
+      %desc = llvm.getelementptr %arg[0, 0, %iv] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.struct<"t", (array<4 x struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>>)>
+      %baddr = llvm.getelementptr %desc[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
+      %bounds = omp.map.bounds lower_bound(%c0 : i64) upper_bound(%c1 : i64) extent(%c4 : i64) stride(%c4 : i64) start_idx(%c0 : i64) stride_in_bytes(true)
+      %m = omp.map.info var_ptr(%desc : !llvm.ptr, !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>) map_clauses(attach, ref_ptee) capture(ByRef) var_ptr_ptr(%baddr : !llvm.ptr, i32) bounds(%bounds) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } inclusive -> !omp.iterated<!llvm.ptr>
+    omp.declare_mapper.info map_entries(%whole : !llvm.ptr) map_iterated(%it, %ita : !omp.iterated<!llvm.ptr>, !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_data_mapper_pointee(%addr : !llvm.ptr) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"t", (array<4 x struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>>)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_pointee) name("") -> !llvm.ptr
+    omp.target_data map_entries(%map : !llvm.ptr) {
+      omp.terminator
+    }
+    llvm.return
+  }
+}
+
+// CHECK-LABEL: define internal void @.omp_mapper.mapper_pointee
+// CHECK-NOT: omp.iterparent
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %omp.arraymap.ptrcurrent, ptr %omp.arraymap.ptrcurrent, i64 192, i64 %omp.maptype.with.modifiers, ptr @{{.*}})
+//
+// Pointee: base is the descriptor's base address field, begin the selected
+// elements, map type the clause's own (no MEMBER_OF).
+// CHECK: omp_mapper.iterator.body:
+// CHECK: %[[DESC:.*]] = getelementptr {{.*}}ptr %omp.arraymap.ptrcurrent, {{.*}}
+// CHECK: %[[FIELD:.*]] = getelementptr {{.*}}ptr %[[DESC]], {{.*}}
+// CHECK: %[[DATA:.*]] = load ptr, ptr %[[FIELD]]
+// CHECK: %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[DATA]], i64 0
+// CHECK: %[[NULL:.*]] = icmp eq ptr %[[DATA]], null
+// CHECK: %[[SIZE:.*]] = select i1 %[[NULL]], i64 0, i64 8
+// CHECK: %omp.maptype{{.*}} = phi i64 [ 0, %{{.*}} ], [ 1, %{{.*}} ], [ 2, %{{.*}} ], [ 3, %{{.*}} ]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[FIELD]], ptr %[[BEGIN]], i64 %[[SIZE]], i64 %omp.maptype.with.modifiers{{.*}}, ptr null)
+//
+// Attach: base is the descriptor, size the descriptor's, map type ATTACH
+// without the modifiers of the outer map.
+// CHECK: omp_mapper.iterator.body{{.*}}:
+// CHECK: %[[DESC:.*]] = getelementptr {{.*}}ptr %omp.arraymap.ptrcurrent, {{.*}}
+// CHECK: %[[FIELD:.*]] = getelementptr {{.*}}ptr %[[DESC]], {{.*}}
+// CHECK: %[[DATA:.*]] = load ptr, ptr %[[FIELD]]
+// CHECK: %[[BEGIN:.*]] = getelementptr inbounds i8, ptr %[[DATA]], i64 0
+// CHECK: %[[NULL:.*]] = icmp eq ptr %[[DATA]], null
+// CHECK: %[[SIZE:.*]] = select i1 %[[NULL]], i64 0, i64 48
+// CHECK: %[[ATTACH:omp.maptype.*]] = phi i64 [ 16384, %{{.*}} ], [ 16384, %{{.*}} ], [ 16384, %{{.*}} ], [ 16384, %{{.*}} ]
+// CHECK: call void @__tgt_push_mapper_component(ptr %{{.*}}, ptr %[[DESC]], ptr %[[BEGIN]], i64 %[[SIZE]], i64 %[[ATTACH]], ptr null)
