@@ -4565,8 +4565,7 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
   }
 
   uint64_t ShiftAmt;
-  if (match(Cond, m_Shl(m_Value(Op0), m_ConstantInt(ShiftAmt))) &&
-      ShiftAmt < Op0->getType()->getScalarSizeInBits() &&
+  if (match(Cond, m_Shl(m_Value(Op0), m_ShiftAmt(ShiftAmt))) &&
       all_of(SI.cases(), [&](const auto &Case) {
         return Case.getCaseValue()->getValue().countr_zero() >= ShiftAmt;
       })) {
