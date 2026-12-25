@@ -76,3 +76,75 @@ entry:
   store i32 %0, ptr %px
   ret void
 }
+
+; Byte and halfword accesses use GPRs even when the value is in an FPR.
+define void @store_i8_from_float(float %x, ptr %p) {
+; MIPS32-LABEL: store_i8_from_float:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    mfc1 $1, $f12
+; MIPS32-NEXT:    sb $1, 0($5)
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+  %i = bitcast float %x to i32
+  %t = trunc i32 %i to i8
+  store i8 %t, ptr %p
+  ret void
+}
+
+define void @store_i16_from_float(float %x, ptr %p) {
+; MIPS32-LABEL: store_i16_from_float:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    mfc1 $1, $f12
+; MIPS32-NEXT:    sh $1, 0($5)
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+  %i = bitcast float %x to i32
+  %t = trunc i32 %i to i16
+  store i16 %t, ptr %p
+  ret void
+}
+
+define float @load_i8_to_float(ptr %p) {
+; MIPS32-LABEL: load_i8_to_float:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    lbu $1, 0($4)
+; MIPS32-NEXT:    mtc1 $1, $f0
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+  %v = load i8, ptr %p
+  %z = zext i8 %v to i32
+  %f = bitcast i32 %z to float
+  ret float %f
+}
+
+define float @load_i16_to_float(ptr %p) {
+; MIPS32-LABEL: load_i16_to_float:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    lh $1, 0($4)
+; MIPS32-NEXT:    mtc1 $1, $f0
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+  %v = load i16, ptr %p
+  %s = sext i16 %v to i32
+  %f = bitcast i32 %s to float
+  ret float %f
+}
+
+; The byte store makes the load an integer load, despite the use in the fadd.
+define float @load_i32_store_i8_fadd(ptr %p, ptr %q, float %y) {
+; MIPS32-LABEL: load_i32_store_i8_fadd:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    lw $1, 0($4)
+; MIPS32-NEXT:    sb $1, 0($5)
+; MIPS32-NEXT:    mtc1 $1, $f0
+; MIPS32-NEXT:    mtc1 $6, $f1
+; MIPS32-NEXT:    add.s $f0, $f0, $f1
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    nop
+  %v = load i32, ptr %p
+  %t = trunc i32 %v to i8
+  store i8 %t, ptr %q
+  %f = bitcast i32 %v to float
+  %r = fadd float %f, %y
+  ret float %r
+}

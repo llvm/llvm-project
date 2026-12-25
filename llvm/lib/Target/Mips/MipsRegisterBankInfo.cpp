@@ -117,6 +117,16 @@ static bool isGprbTwoInstrUnalignedLoadOrStore(const MachineInstr *MI) {
   return false;
 }
 
+/// Byte and halfword accesses require GPRs even if the value flows through a
+/// copy to or from an FPR.
+static bool isByteOrHalfwordLoadOrStore(const MachineInstr *MI) {
+  if (MI->getOpcode() != TargetOpcode::G_LOAD &&
+      MI->getOpcode() != TargetOpcode::G_STORE)
+    return false;
+  LLT MemTy = (*MI->memoperands_begin())->getMemoryType();
+  return MemTy.getSizeInBits().getFixedValue() < 32;
+}
+
 static bool isAmbiguous(unsigned Opc) {
   switch (Opc) {
   case TargetOpcode::G_LOAD:
@@ -232,7 +242,8 @@ bool MipsRegisterBankInfo::TypeInfoForMF::visit(
   startVisit(MI);
   AmbiguousRegDefUseContainer DefUseContainer(MI);
 
-  if (isGprbTwoInstrUnalignedLoadOrStore(MI)) {
+  if (isGprbTwoInstrUnalignedLoadOrStore(MI) ||
+      isByteOrHalfwordLoadOrStore(MI)) {
     setTypes(MI, Integer);
     return true;
   }
@@ -467,10 +478,7 @@ MipsRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
       break;
     }
 
-    // Byte and halfword accesses require GPRs even if the value flows
-    // through a copy to or from an FPR.
-    LLT MemTy = (*MI.memoperands_begin())->getMemoryType();
-    if (!Op0Ty.isPointer() && MemTy.getSizeInBits().getFixedValue() >= 32)
+    if (!Op0Ty.isPointer())
       InstTy = TI.determineInstType(&MI);
 
     if (isFloatingPoint_32or64(InstTy, Op0Size) ||
