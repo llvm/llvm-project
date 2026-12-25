@@ -9,7 +9,6 @@ define i32 @shl_nuw_shl_nuw(i32 %x, ptr %p) {
 ; CHECK-NEXT:    movl %edi, %ecx
 ; CHECK-NEXT:    shll $5, %ecx
 ; CHECK-NEXT:    movl %ecx, (%rsi)
-; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
   %s1 = shl nuw i32 %x, 2
   %s2 = shl nuw i32 %s1, 3
@@ -26,7 +25,6 @@ define i32 @shl_nuw_shl_nsw(i32 %x, ptr %p) {
 ; CHECK-NEXT:    movl %edi, %ecx
 ; CHECK-NEXT:    shll $5, %ecx
 ; CHECK-NEXT:    movl %ecx, (%rsi)
-; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
   %s1 = shl nsw i32 %x, 2
   %s2 = shl nuw i32 %s1, 3
@@ -93,13 +91,12 @@ define <2 x i32> @vec_shl_nuw_shl_nsw_outer_zero(<2 x i32> %x, ptr %p) {
 define <2 x i32> @vec_shl_nuw_shl_nsw_outer_nonzero(<2 x i32> %x, ptr %p) {
 ; CHECK-LABEL: vec_shl_nuw_shl_nsw_outer_nonzero:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movdqa %xmm0, %xmm1
-; CHECK-NEXT:    pslld $3, %xmm1
-; CHECK-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,1,1]
-; CHECK-NEXT:    pslld $5, %xmm2
-; CHECK-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1]
-; CHECK-NEXT:    movq %xmm1, (%rdi)
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[1,1,1,1]
+; CHECK-NEXT:    movdqa %xmm0, %xmm2
+; CHECK-NEXT:    pslld $3, %xmm2
+; CHECK-NEXT:    pslld $5, %xmm1
+; CHECK-NEXT:    punpckldq {{.*#+}} xmm2 = xmm2[0],xmm1[0],xmm2[1],xmm1[1]
+; CHECK-NEXT:    movq %xmm2, (%rdi)
 ; CHECK-NEXT:    retq
   %s1 = shl nsw <2 x i32> %x, <i32 2, i32 2>
   %s2 = shl nuw <2 x i32> %s1, <i32 1, i32 3>
@@ -113,10 +110,6 @@ define i32 @shl_nsw_shl_nsw(i32 %x, i32 %y) {
 ; CHECK-LABEL: shl_nsw_shl_nsw:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    testl %edi, %edi
-; CHECK-NEXT:    cmovgl %edi, %eax
-; CHECK-NEXT:    shll $5, %eax
-; CHECK-NEXT:    andl $-2147483648, %eax # imm = 0x80000000
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %mask = add i32 %z, -2147483648
@@ -189,7 +182,6 @@ define i32 @srl_exact_srl_exact(i32 %x, i32 %y) {
 ; CHECK-LABEL: srl_exact_srl_exact:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-32, %eax
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %m = add i32 %z, 32
@@ -234,7 +226,6 @@ define i32 @sra_exact_sra_exact(i32 %x, i32 %y) {
 ; CHECK-LABEL: sra_exact_sra_exact:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-32, %eax
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %m = add i32 %z, 32
@@ -249,7 +240,6 @@ define i32 @sra_exact_sra_exact_clamped(i32 %x, i32 %y) {
 ; CHECK-LABEL: sra_exact_sra_exact_clamped:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-2147483648, %eax # imm = 0x80000000
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %m = add i32 %z, -2147483648
