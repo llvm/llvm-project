@@ -1835,22 +1835,19 @@ _LIBCPP_HIDE_FROM_ABI future<_Rp> __make_async_assoc_state(_Fp&& __f) {
 
 template <class _Fp, class... _Args>
 class _LIBCPP_HIDDEN __async_func {
-  tuple<_Fp, _Args...> __f_;
+  _LIBCPP_NO_UNIQUE_ADDRESS _Fp __func_;
+  tuple<_Args...> __args_;
 
 public:
   using _Rp _LIBCPP_NODEBUG = __direct_invoke_result_t<_Fp, _Args...>;
 
   template <class _Gp, class... _BArgs>
   _LIBCPP_HIDE_FROM_ABI explicit __async_func(_Gp&& __g, _BArgs&&... __bargs)
-      : __f_(std::forward<_Gp>(__g), std::forward<_BArgs>(__bargs)...) {}
+      : __func_(std::forward<_Gp>(__g)), __args_(std::forward<_BArgs>(__bargs)...) {}
 
-  _LIBCPP_HIDE_FROM_ABI __async_func(__async_func&& __f) : __f_(std::move(__f.__f_)) {}
+  _LIBCPP_HIDE_FROM_ABI __async_func(__async_func&& __f) : __args_(std::move(__f.__args_)) {}
 
-  _LIBCPP_HIDE_FROM_ABI _Rp operator()() {
-    return [&]<size_t... _Indices>(__index_sequence<_Indices...>) -> _Rp {
-      return std::__invoke(std::move(std::get<_Indices>(__f_))...);
-    }(__index_sequence_for<_Fp, _Args...>{});
-  }
+  _LIBCPP_HIDE_FROM_ABI _Rp operator()() { return std::__apply(std::move(__func_), std::move(__args_)); }
 };
 
 inline _LIBCPP_HIDE_FROM_ABI bool __does_policy_contain(launch __policy, launch __value) {

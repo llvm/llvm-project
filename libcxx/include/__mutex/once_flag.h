@@ -79,18 +79,16 @@ private:
 
 #ifndef _LIBCPP_CXX03_LANG
 
-template <class _Fp>
+template <class _Func, class... _Args>
 class __call_once_param {
-  _Fp& __f_;
+  _Func __func_;
+  tuple<_Args...> __args_;
 
 public:
-  explicit __call_once_param(_Fp& __f) : __f_(__f) {}
+  explicit __call_once_param(_Func __func, _Args... __args)
+      : __func_(std::forward<_Func>(__func)), __args_(std::forward<_Args>(__args)...) {}
 
-  void operator()() {
-    [&]<size_t... _Indices>(__index_sequence<_Indices...>) -> void {
-      std::__invoke(std::get<_Indices>(std::move(__f_))...);
-    }(__make_index_sequence<tuple_size<_Fp>::value>());
-  }
+  void operator()() { std::__apply(__func_, __args_); }
 };
 
 #else
@@ -131,10 +129,9 @@ inline _ValueType __libcpp_acquire_load(_ValueType const* __value) {
 template <class _Callable, class... _Args>
 inline void call_once(once_flag& __flag, _Callable&& __func, _Args&&... __args) {
   if (__libcpp_acquire_load(&__flag.__state_) != once_flag::_Complete) {
-    typedef tuple<_Callable&&, _Args&&...> _Gp;
-    _Gp __f(std::forward<_Callable>(__func), std::forward<_Args>(__args)...);
-    __call_once_param<_Gp> __p(__f);
-    std::__call_once(__flag.__state_, std::addressof(__p), std::addressof(__call_once_proxy<_Gp>));
+    using _Param = __call_once_param<_Callable&&, _Args&&...>;
+    _Param __p(std::forward<_Callable>(__func), std::forward<_Args>(__args)...);
+    std::__call_once(__flag.__state_, std::addressof(__p), std::addressof(__call_once_proxy<_Param>));
   }
 }
 
