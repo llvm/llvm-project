@@ -19,6 +19,7 @@
 
 #include "llvm/Support/Compiler.h"
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <tuple>
 #include <type_traits>

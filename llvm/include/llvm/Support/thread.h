@@ -18,6 +18,8 @@
 
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Support/Compiler.h"
+#include <exception>
+#include <memory>
 #include <optional>
 #include <tuple>
 #include <utility>
