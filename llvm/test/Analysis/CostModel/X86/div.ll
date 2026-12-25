@@ -6,6 +6,7 @@
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx2 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX2
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX512F
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f,+avx512bw 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX512BW
+; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=znver5 2>&1 | FileCheck %s --check-prefix=AVX512VBMI
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f,+avx512dq 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX512DQ
 ;
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=slm 2>&1 | FileCheck %s --check-prefixes=CHECK,SSE,SLM
@@ -13,6 +14,11 @@
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=btver2 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX1
 
 define i32 @sdiv() {
+; AVX512VBMI-LABEL: 'sdiv'
+; AVX512VBMI:       Cost Model: Found costs of RThru:7 CodeSize:20 Lat:28 SizeLat:25 for: %V16i8 = sdiv <16 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:20 Lat:37 SizeLat:28 for: %V32i8 = sdiv <32 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:22 Lat:33 SizeLat:27 for: %V64i8 = sdiv <64 x i8> undef, undef
+;
 ; SSE-LABEL: 'sdiv'
 ; SSE-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:2 Lat:24 SizeLat:4 for: %I64 = sdiv i64 undef, undef
 ; SSE-NEXT:  Cost Model: Found costs of RThru:1640 CodeSize:4 Lat:4 SizeLat:4 for: %V2i64 = sdiv <2 x i64> undef, undef
@@ -151,6 +157,11 @@ define i32 @sdiv() {
 }
 
 define i32 @udiv() {
+; AVX512VBMI-LABEL: 'udiv'
+; AVX512VBMI:       Cost Model: Found costs of RThru:8 CodeSize:17 Lat:29 SizeLat:24 for: %V16i8 = udiv <16 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:17 Lat:37 SizeLat:28 for: %V32i8 = udiv <32 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:21 Lat:33 SizeLat:27 for: %V64i8 = udiv <64 x i8> undef, undef
+;
 ; SSE-LABEL: 'udiv'
 ; SSE-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:2 Lat:24 SizeLat:4 for: %I64 = udiv i64 undef, undef
 ; SSE-NEXT:  Cost Model: Found costs of RThru:1640 CodeSize:4 Lat:4 SizeLat:4 for: %V2i64 = udiv <2 x i64> undef, undef
