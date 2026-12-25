@@ -156,3 +156,19 @@ body: |
     $x0 = SUBXri $x0, 4, 0
     RET_ReallyLR implicit $x0
 ...
+---
+name: test_LDRQ_implicits
+body: |
+  bb.0.entry:
+    liveins: $x0, $x1
+
+    ; CHECK-LABEL: name: test_LDRQ_implicits
+    ; CHECK: liveins: $x0, $x1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: early-clobber $x0, $q0 = LDRQpost $x0, 1, implicit-def $q0_q1 :: (load (s128))
+    ; CHECK-NEXT: early-clobber $x1, $q2 = LDRQpre $x1, 1, implicit-def $q2_q3 :: (load (s128))
+    $q0 = LDRQui $x0, 0, implicit-def $q0_q1 :: (load (s128))
+    $x0 = ADDXri $x0, 1, 0
+    $x1 = ADDXri $x1, 1, 0
+    $q2 = LDRQui $x1, 0, implicit-def $q2_q3 :: (load (s128))
+...
