@@ -22,6 +22,7 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicsNVPTX.h"
+#include "llvm/IR/NVVMIntrinsicUtils.h"
 #include "llvm/Support/Casting.h"
 
 #include <array>
@@ -219,9 +220,47 @@ static LogicalResult verifyTMALoadParams(size_t tensorDims, size_t numIm2colOff,
   return success();
 }
 
+static LogicalResult
+verifyPrefetchEvictionPriority(std::optional<CacheEvictionPriority> evict,
+                               Value cacheHint, Location loc) {
+  if (evict && cacheHint)
+    return emitError(loc, "Cache eviction priority and cache hint are mutually "
+                          "exclusive");
+  if (evict && *evict != CacheEvictionPriority::EvictLast)
+    return emitError(loc, "TMA eviction priority must be evict_last");
+  return success();
+}
+
+LogicalResult CpAsyncBulkPrefetchOp::verify() {
+  return verifyPrefetchEvictionPriority(getEvict(), getL2CacheHint(), getLoc());
+}
+
 LogicalResult CpAsyncBulkTensorPrefetchOp::verify() {
+  if (failed(verifyPrefetchEvictionPriority(getEvict(), getL2CacheHint(),
+                                            getLoc())))
+    return failure();
   return verifyTMALoadParams(getCoordinates().size(), getIm2colOffsets().size(),
                              getMode(), getLoc());
+}
+
+LogicalResult CpAsyncBulkTensorPrefetchOverrideAddrOp::verify() {
+  bool isTile = getMode() == TMALoadMode::TILE;
+
+  if (failed(verifyPrefetchEvictionPriority(getEvict(), getL2CacheHint(),
+                                            getLoc())))
+    return failure();
+
+  if (failed(verifyTMALoadParams(getCoordinates().size(),
+                                 getIm2colOffsets().size(), getMode(),
+                                 getLoc())))
+    return failure();
+
+  if (failed(CpAsyncBulkTensorOverrideAddrCommonVerifier(
+          getCoordinates(), getTensorSize(), getLowerStride(), getUpperStride(),
+          isTile, getLoc())))
+    return failure();
+
+  return success();
 }
 
 LogicalResult CpAsyncBulkTensorGlobalToSharedClusterOp::verify() {
@@ -449,22 +488,40 @@ CpAsyncOp::getIntrinsicIDAndArgs(Operation &op, LLVM::ModuleTranslation &mt,
   return id;
 }
 
+// Appends evict policy or cache-policy argument based on the provided operands.
+static void
+appendPrefetchCachePolicyArgs(llvm::SmallVector<llvm::Value *> &args,
+                              std::optional<CacheEvictionPriority> evict,
+                              Value cacheHint, LLVM::ModuleTranslation &mt,
+                              llvm::IRBuilderBase &builder) {
+  if (evict) {
+    args.push_back(builder.getInt32(
+        static_cast<unsigned>(llvm::nvvm::EvictPolicyType::EVICT_LAST)));
+    return;
+  }
+
+  const bool hasCacheHint = static_cast<bool>(cacheHint);
+  args.push_back(hasCacheHint ? mt.lookupValue(cacheHint)
+                              : builder.getInt64(0));
+  args.push_back(builder.getInt1(hasCacheHint));
+}
+
 mlir::NVVM::IDArgPair CpAsyncBulkPrefetchOp::getIntrinsicIDAndArgs(
     Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
   auto thisOp = cast<NVVM::CpAsyncBulkPrefetchOp>(op);
   llvm::SmallVector<llvm::Value *> args;
-  llvm::Intrinsic::ID id = llvm::Intrinsic::nvvm_cp_async_bulk_prefetch_L2;
 
   // Fill the Intrinsic Args
   args.push_back(mt.lookupValue(thisOp.getSrcMem()));
   args.push_back(mt.lookupValue(thisOp.getSize()));
 
-  mlir::Value cacheHint = thisOp.getL2CacheHint();
-  const bool hasCacheHint = static_cast<bool>(cacheHint);
-  llvm::Value *i64Unused =
-      llvm::ConstantInt::get(llvm::Type::getInt64Ty(mt.getLLVMContext()), 0);
-  args.push_back(hasCacheHint ? mt.lookupValue(cacheHint) : i64Unused);
-  args.push_back(builder.getInt1(hasCacheHint));
+  appendPrefetchCachePolicyArgs(args, thisOp.getEvict(),
+                                thisOp.getL2CacheHint(), mt, builder);
+
+  llvm::Intrinsic::ID id =
+      thisOp.getEvict()
+          ? llvm::Intrinsic::nvvm_cp_async_bulk_prefetch_evict_priority
+          : llvm::Intrinsic::nvvm_cp_async_bulk_prefetch_L2;
 
   return {id, std::move(args)};
 }
@@ -689,44 +746,172 @@ mlir::NVVM::IDArgPair CpAsyncBulkTensorPrefetchOp::getIntrinsicIDAndArgs(
   for (auto v : thisOp.getIm2colOffsets())
     args.push_back(mt.lookupValue(v));
 
-  mlir::Value cacheHint = thisOp.getL2CacheHint();
-  const bool hasCacheHint = static_cast<bool>(cacheHint);
-  llvm::Value *i64Unused =
-      llvm::ConstantInt::get(llvm::Type::getInt64Ty(mt.getLLVMContext()), 0);
-  args.push_back(hasCacheHint ? mt.lookupValue(cacheHint) : i64Unused);
-  args.push_back(builder.getInt1(hasCacheHint));
+  appendPrefetchCachePolicyArgs(args, thisOp.getEvict(),
+                                thisOp.getL2CacheHint(), mt, builder);
 
-  const unsigned NI = llvm::Intrinsic::not_intrinsic;
-  static constexpr llvm::Intrinsic::ID IDTable[][6] = {
-      {NI, llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_tile_1d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_tile_2d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_tile_3d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_tile_4d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_tile_5d},
+  using namespace llvm::Intrinsic;
+  const unsigned NI = not_intrinsic;
+  static constexpr ID IDTable[][6] = {
+      {NI, nvvm_cp_async_bulk_tensor_prefetch_tile_1d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_2d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_5d},
+      {NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_im2col_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_5d},
+      {NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_im2col_w_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_5d},
+      {NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_5d},
+      {NI, NI, NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_tile_gather4_2d}};
+  static constexpr ID IDTableEvict[][6] = {
+      {NI, nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_1d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_2d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_5d},
+      {NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_5d},
       {NI, NI, NI,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_3d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_4d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_5d},
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_5d},
       {NI, NI, NI,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_w_3d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_w_4d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_w_5d},
-      {NI, NI, NI,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_3d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_4d,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_5d},
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_128_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_128_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_128_5d},
       {NI, NI, NI, NI, NI,
-       llvm::Intrinsic::nvvm_cp_async_bulk_tensor_prefetch_tile_gather4_2d}};
-
-  static_assert(getMaxEnumValForTMALoadMode() == std::size(IDTable) - 1,
-                "TMALoadModes must match number of rows in IDTable");
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_gather4_2d}};
+  static_assert(getMaxEnumValForTMALoadMode() == std::size(IDTable) - 1 &&
+                    getMaxEnumValForTMALoadMode() ==
+                        std::size(IDTableEvict) - 1,
+                "TMALoadModes must match number of rows in IDTable and "
+                "IDTableEvict");
   size_t mode = static_cast<size_t>(thisOp.getMode());
   size_t dim = thisOp.getCoordinates().size();
-  llvm::Intrinsic::ID id = IDTable[mode][dim];
-  if (id == llvm::Intrinsic::not_intrinsic)
+  ID id = thisOp.getEvict() ? IDTableEvict[mode][dim] : IDTable[mode][dim];
+  if (id == not_intrinsic)
     llvm_unreachable("Invalid intrinsic for CpAsyncBulkTensorPrefetchOp.");
 
   return {id, std::move(args)};
+}
+
+mlir::NVVM::IDArgPair
+CpAsyncBulkTensorPrefetchOverrideAddrOp::getIntrinsicIDAndArgs(
+    Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  auto thisOp = cast<NVVM::CpAsyncBulkTensorPrefetchOverrideAddrOp>(op);
+  llvm::SmallVector<llvm::Value *> args;
+
+  args.push_back(mt.lookupValue(thisOp.getTmaDescriptor()));
+  args.push_back(mt.lookupValue(thisOp.getOverrideAddr()));
+
+  for (Value v : thisOp.getTensorSize())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getLowerStride())
+    args.push_back(mt.lookupValue(v));
+  if (thisOp.getUpperStride())
+    args.push_back(mt.lookupValue(thisOp.getUpperStride()));
+
+  for (Value v : thisOp.getCoordinates())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getIm2colOffsets())
+    args.push_back(mt.lookupValue(v));
+
+  appendPrefetchCachePolicyArgs(args, thisOp.getEvict(),
+                                thisOp.getL2CacheHint(), mt, builder);
+
+  using namespace llvm::Intrinsic;
+  const unsigned NI = not_intrinsic;
+  // clang-format off
+  // Address-only override variants, indexed [mode][dim].
+  static constexpr ID IDTable[][6] = {
+      {NI, nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_1d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_2d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_5d},
+      {NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_im2col_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_override_addr_5d},
+      {NI, NI, NI, nvvm_cp_async_bulk_tensor_prefetch_im2col_w_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_im2col_w_128_override_addr_5d},
+      {NI, NI, NI, NI, NI,
+       nvvm_cp_async_bulk_tensor_prefetch_tile_gather4_override_addr_2d}};
+
+  // Address-only override variants with eviction priority, indexed [mode][dim].
+  static constexpr ID IDTableEvict[][6] = {
+      {NI,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_1d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_2d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_128_override_addr_3d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_128_override_addr_4d,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_im2col_w_128_override_addr_5d},
+      {NI, NI, NI, NI, NI,
+       nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_gather4_override_addr_2d}};
+
+  // Tile-only override_addr_dim (1D) / override_addr_dim_stride (2D-5D)
+  // variants, indexed [dim].
+  static constexpr ID dimStrideIDTable[] = {
+      NI, nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_dim_1d,
+      nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_dim_stride_2d,
+      nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_dim_stride_3d,
+      nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_dim_stride_4d,
+      nvvm_cp_async_bulk_tensor_prefetch_tile_override_addr_dim_stride_5d};
+
+  // Tile-only dim/stride variants with eviction priority, indexed [dim].
+  static constexpr ID dimStrideEvictIDTable[] = {
+      NI,
+      nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_dim_1d,
+      nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_dim_stride_2d,
+      nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_dim_stride_3d,
+      nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_dim_stride_4d,
+      nvvm_cp_async_bulk_tensor_prefetch_evict_priority_tile_override_addr_dim_stride_5d};
+  // clang-format on
+
+  static_assert(getMaxEnumValForTMALoadMode() == std::size(IDTable) - 1 &&
+                    getMaxEnumValForTMALoadMode() ==
+                        std::size(IDTableEvict) - 1,
+                "TMALoadModes must match number of rows in IDTable and "
+                "IDTableEvict");
+
+  size_t mode = static_cast<size_t>(thisOp.getMode());
+  size_t dim = thisOp.getCoordinates().size();
+  bool isDimStride = !thisOp.getTensorSize().empty();
+  bool hasEvict = thisOp.getEvict().has_value();
+
+  assert(mode < std::size(IDTable) &&
+         "Invalid mode for CpAsyncBulkTensorPrefetchOverrideAddrOp");
+  assert(dim < std::size(IDTable[mode]) && dim < std::size(dimStrideIDTable) &&
+         "Invalid dim for CpAsyncBulkTensorPrefetchOverrideAddrOp");
+
+  ID intrinsicID =
+      isDimStride
+          ? (hasEvict ? dimStrideEvictIDTable[dim] : dimStrideIDTable[dim])
+          : (hasEvict ? IDTableEvict[mode][dim] : IDTable[mode][dim]);
+  assert(intrinsicID != NI &&
+         "Invalid intrinsic for CpAsyncBulkTensorPrefetchOverrideAddrOp");
+  return {intrinsicID, std::move(args)};
 }
 
 mlir::NVVM::IDArgPair
