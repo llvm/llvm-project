@@ -6,6 +6,8 @@
 
 ; RUN: llc -mtriple=amdgpu11.00-amd-amdhsa -asm-verbose=0 < %s | FileCheck -check-prefixes=GCN,GCN-ASM,GFX11END-ASM %s
 ; RUN: llc -mtriple=amdgpu11.00-amd-amdhsa -filetype=obj < %s | llvm-objdump --triple=amdgpu11.00 -d - | FileCheck --check-prefixes=GCN,GCN-OBJ,GFX11END-OBJ %s
+; RUN: llc -mtriple=amdgpu11.00-amd-amdhsa -function-sections -asm-verbose=0 < %s | FileCheck -check-prefixes=FUNCSECT-ASM %s
+; RUN: llc -mtriple=amdgpu11.00-amd-amdhsa -function-sections -filetype=obj < %s | llvm-objdump --triple=amdgpu11.00 -d - | FileCheck --check-prefixes=FUNCSECT-OBJ %s
 
 ; RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa -asm-verbose=0 < %s | FileCheck -check-prefixes=GCN,GCN-ASM,GFX90AEND-ASM %s
 ; RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa -filetype=obj < %s | llvm-objdump --triple=amdgpu9.0a --disassemble - | FileCheck -check-prefixes=GCN,GCN-OBJ,GFX90AEND-OBJ %s
@@ -61,6 +63,15 @@ define amdgpu_kernel void @a_kernel2() #0 {
 ; GFX11END-OBJ-COUNT-47:  s_code_end
 ; GFX90AEND-OBJ:           s_nop 0 // {{[0-9A-F]+}}:
 ; GFX90AEND-OBJ-COUNT-255: s_nop 0
+
+; FUNCSECT-ASM:           .section .text.a_function,"ax",@progbits
+; FUNCSECT-ASM:           .size a_function, .Lfunc_end2-a_function
+; FUNCSECT-ASM:           .p2alignl 7, 3214868480
+; FUNCSECT-ASM-NEXT:      .fill 96, 4, 3214868480
+
+; FUNCSECT-OBJ:           Disassembly of section .text.a_function:
+; FUNCSECT-OBJ:           s_setpc_b64
+; FUNCSECT-OBJ-NEXT:      s_code_end
 
 define void @a_function() #0 {
   ret void
