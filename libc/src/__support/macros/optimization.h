@@ -182,9 +182,11 @@ LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
 // Helper macros to compare math implementation namespace tokens in #if
 // directives (e.g. when LIBC_MATH_<FUNC>_IMPL is overridden via -D).
 #define LIBC_MATH_IMPL_ID_double_eval 1
-#define LIBC_MATH_IMPL_ID_float_eval 2
-#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 3
-#define LIBC_MATH_IMPL_ID_integer_eval 4
+#define LIBC_MATH_IMPL_ID_double_eval_fast 2
+#define LIBC_MATH_IMPL_ID_float_eval 3
+#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 4
+#define LIBC_MATH_IMPL_ID_integer_eval 5
+
 #define LIBC_MATH_IMPL_CONCAT_INNER(a, b) a##b
 #define LIBC_MATH_IMPL_CONCAT(a, b) LIBC_MATH_IMPL_CONCAT_INNER(a, b)
 #define LIBC_MATH_IMPL_IS(impl, target)                                        \
