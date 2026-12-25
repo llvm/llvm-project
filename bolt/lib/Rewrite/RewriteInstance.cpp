@@ -67,6 +67,7 @@
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <fstream>
 #include <memory>
@@ -4248,9 +4249,11 @@ void RewriteInstance::buildFunctionsCFG() {
                      "Build Binary Functions", opts::TimeBuild);
 
   // Create annotation indices to allow lock-free execution
+  BC->MIB->getOrCreateAnnotationIndex("InterproceduralFallThrough");
   BC->MIB->getOrCreateAnnotationIndex("JTIndexReg");
   BC->MIB->getOrCreateAnnotationIndex("NOP");
 
+  std::atomic<bool> HadFatalError{false};
   ParallelUtilities::WorkFuncWithAllocTy WorkFun =
       [&](BinaryFunction &BF, MCPlusBuilder::AllocatorIdTy AllocId) {
         bool HadErrors{false};
@@ -4258,7 +4261,7 @@ void RewriteInstance::buildFunctionsCFG() {
           if (!E.getMessage().empty())
             E.log(BC->errs());
           if (E.isFatal())
-            exit(1);
+            HadFatalError = true;
           HadErrors = true;
         });
 
@@ -4279,6 +4282,10 @@ void RewriteInstance::buildFunctionsCFG() {
       *BC, ParallelUtilities::SchedulingPolicy::SP_INST_LINEAR, WorkFun,
       SkipPredicate, "disassembleFunctions-buildCFG",
       /*ForceSequential*/ opts::SequentialDisassembly || opts::PrintAll);
+
+  // Do not exit from a worker while the thread pool is still active.
+  if (HadFatalError)
+    exit(1);
 
   BC->postProcessSymbolTable();
 }

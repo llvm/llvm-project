@@ -1573,6 +1573,42 @@ void BinaryFunction::analyzeInstructionForFuncReference(const MCInst &Inst) {
   }
 }
 
+// Some targets also accept traps or data as alignment padding. Such
+// bytes cannot be skipped when execution reaches the end of a function.
+static bool hasOnlyNopPadding(BinaryFunction &BF, ArrayRef<uint8_t> Data) {
+  BinaryContext &BC = BF.getBinaryContext();
+  for (uint64_t Offset = BF.getSize(); Offset < Data.size();) {
+    uint64_t Size = 0;
+    MCInst Inst;
+    if (BC.DisAsm->getInstruction(Inst, Size, Data.slice(Offset),
+                                  BF.getAddress() + Offset,
+                                  nulls()) != MCDisassembler::Success ||
+        !Size || !BC.MIB->isNoop(Inst))
+      return false;
+    Offset += Size;
+  }
+  return true;
+}
+
+static BinaryFunction *getFallThroughTarget(BinaryFunction &BF,
+                                            const MCInst &Last) {
+  BinaryContext &BC = BF.getBinaryContext();
+  const MCPlusBuilder &MIB = *BC.MIB;
+  if (!BC.isELF() || !BC.HasRelocations || BF.isPseudo() || !BF.getSize() ||
+      BF.isInConstantIsland(BF.getAddress() + BF.getSize() - 1) ||
+      MIB.isBreakpoint(Last) ||
+      (MIB.isTailCall(Last) && !MIB.getConditionalTailCall(Last)) ||
+      (MIB.isTerminator(Last) && !MIB.isConditionalBranch(Last)))
+    return nullptr;
+
+  BinaryFunction *Next =
+      BC.getBinaryFunctionAtAddress(BF.getAddress() + BF.getMaxSize());
+  if (!Next || Next == &BF || Next->isPseudo() ||
+      Next->getOriginSection() != BF.getOriginSection())
+    return nullptr;
+  return Next;
+}
+
 bool BinaryFunction::scanExternalRefs() {
   bool Success = true;
   bool DisassemblyFailed = false;
@@ -1618,6 +1654,7 @@ bool BinaryFunction::scanExternalRefs() {
   uint64_t Size = 0; // instruction size
   MCInst Instruction;
   MCInst PrevInstruction;
+  bool CanFallThrough = true;
   for (uint64_t Offset = 0; Offset < getSize(); Offset += Size) {
     // Check for data inside code and ignore it
     if (const size_t DataInCodeSize = getSizeOfDataInCodeAt(Offset)) {
@@ -1639,6 +1676,20 @@ bool BinaryFunction::scanExternalRefs() {
       Success = false;
       DisassemblyFailed = true;
       break;
+    }
+
+    // Keep a skipped function's continuation at its original address.
+    // Ignore trailing alignment NOPs following an unconditional transfer.
+    if (isIgnored()) {
+      if (!BC.MIB->isNoop(Instruction))
+        CanFallThrough = !BC.MIB->isTerminator(Instruction) ||
+                         BC.MIB->isConditionalBranch(Instruction);
+      if (Offset + Size == getSize() && CanFallThrough) {
+        BinaryFunction *Next = getFallThroughTarget(*this, Instruction);
+        if (Next && BC.shouldEmit(*Next) &&
+            hasOnlyNopPadding(*this, FunctionData))
+          Next->setIgnored();
+      }
     }
 
     // Return true if we can skip handling the Target function reference.
@@ -1946,6 +1997,19 @@ bool BinaryFunction::validateInternalBranches() {
 void BinaryFunction::postProcessEntryPoints() {
   if (!isSimple())
     return;
+
+  // A local label in alignment padding may have been promoted to a
+  // function. Keep a NOP-only entry with a successor that will not move.
+  if (!Instructions.empty() && llvm::all_of(Instructions, [&](const auto &I) {
+        return BC.MIB->isNoop(I.second);
+      })) {
+    BinaryFunction *Next =
+        getFallThroughTarget(*this, Instructions.rbegin()->second);
+    if (Next && !BC.shouldEmit(*Next)) {
+      setIgnored();
+      return;
+    }
+  }
 
   for (auto &KV : Labels) {
     MCSymbol *Label = KV.second;
@@ -2284,6 +2348,79 @@ void BinaryFunction::recomputeLandingPads() {
   }
 }
 
+// The last block has no in-function layout successor. Represent its
+// continuation by the same symbolic jump as an explicit external branch.
+static Error materializeFallThrough(BinaryFunction &BF, BinaryBasicBlock &BB,
+                                    uint64_t LastOffset,
+                                    MCPlusBuilder::AllocatorIdTy AllocatorId) {
+  const auto Last = BB.getLastNonPseudo();
+  if (Last == BB.rend() ||
+      (!BB.pred_size() && !BB.isEntryPoint() && !BB.isLandingPad()))
+    return Error::success();
+
+  BinaryFunction *Target = getFallThroughTarget(BF, *Last);
+  if (!Target)
+    return Error::success();
+
+  BinaryContext &BC = BF.getBinaryContext();
+  MCPlusBuilder &MIB = *BC.MIB;
+  // A call at the end of a function often targets a noreturn routine.
+  // Only model a return continuation for calls with a local definition.
+  if (MIB.isCall(*Last) && !MIB.isTailCall(*Last)) {
+    const MCSymbol *Sym = MIB.getTargetSymbol(*Last);
+    if (!Sym && BC.isRISCV() && std::next(Last) != BB.rend()) {
+      const MCInst &Prev = *std::next(Last);
+      if (MIB.isRISCVCall(Prev, *Last))
+        Sym = MIB.getTargetSymbol(Prev);
+    }
+    const BinaryFunction *Callee = Sym ? BC.getFunctionForSymbol(Sym) : nullptr;
+    if (!Callee || Callee->isPLTFunction())
+      return Error::success();
+  }
+
+  auto Fail = [&](StringRef Reason) {
+    return createFatalBOLTError("cannot preserve fall-through from " +
+                                BF.getPrintName() + " to " +
+                                Target->getPrintName() + ": " + Reason);
+  };
+  const auto Data = BF.getData();
+  if (!Data || Data->size() < BF.getMaxSize() || LastOffset >= BF.getSize())
+    return Fail("invalid function boundary");
+
+  MCInst Jump;
+  {
+    auto Lock = BC.scopeLock();
+    // The disassembler may have stopped before the end of the symbol.
+    uint64_t Size = 0;
+    MCInst Inst;
+    if (BC.DisAsm->getInstruction(Inst, Size, Data->slice(LastOffset),
+                                  BF.getAddress() + LastOffset,
+                                  nulls()) != MCDisassembler::Success ||
+        LastOffset + Size != BF.getSize())
+      return Fail("incomplete instruction at function boundary");
+    if (!hasOnlyNopPadding(BF, *Data))
+      return Fail("non-NOP padding");
+
+    MIB.createUncondBranch(Jump, Target->getSymbol(), BC.Ctx.get());
+    if (!MIB.convertJmpToTailCall(Jump))
+      return Fail("unsupported external branch");
+    MIB.addAnnotation(Jump, "InterproceduralFallThrough", true, AllocatorId);
+  }
+
+  if (!MIB.isConditionalBranch(*Last) && !MIB.getConditionalTailCall(*Last)) {
+    BB.addInstruction(std::move(Jump));
+    return Error::success();
+  }
+
+  // Keep the taken edge first and give the untaken path a local successor.
+  BinaryBasicBlock *Exit = BF.addBasicBlock();
+  Exit->setOffset(BB.getInputOffset());
+  Exit->setCFIState(BB.getCFIStateAtExit());
+  Exit->addInstruction(std::move(Jump));
+  BB.addSuccessor(Exit);
+  return Error::success();
+}
+
 Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
   auto &MIB = BC.MIB;
 
@@ -2537,6 +2674,8 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
 
   normalizeCFIState();
 
+  const uint64_t LastOffset = Instructions.rbegin()->first;
+
   // Clean-up memory taken by intermediate structures.
   //
   // NB: don't clear Labels list as we may need them if we mark the function
@@ -2547,6 +2686,14 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
 
   // Update the state.
   CurrentState = State::CFG;
+
+  // The loop above consumes a pending fall-through only when another
+  // block follows. Resolve the one left at the function boundary.
+  if (IsPrevFT) {
+    if (Error E =
+            materializeFallThrough(*this, *PrevBB, LastOffset, AllocatorId))
+      return E;
+  }
 
   // Make any necessary adjustments for indirect branches.
   bool ValidCFG = postProcessIndirectBranches(AllocatorId);

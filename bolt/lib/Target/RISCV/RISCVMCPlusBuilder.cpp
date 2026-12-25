@@ -210,6 +210,11 @@ public:
     return Inst.getOpcode() == RISCV::C_NOP;
   }
 
+  bool isBreakpoint(const MCInst &Inst) const override {
+    return Inst.getOpcode() == RISCV::EBREAK ||
+           Inst.getOpcode() == RISCV::C_EBREAK;
+  }
+
   bool isNoop(const MCInst &Inst) const override {
     return isNop(Inst) || isCNop(Inst);
   }
