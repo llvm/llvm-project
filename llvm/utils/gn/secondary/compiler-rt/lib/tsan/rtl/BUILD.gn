@@ -105,6 +105,7 @@ target(tsan_target_type, "rtl") {
   if (target_os == "mac") {
     sources += [
       "tsan_interceptors_libdispatch.cpp",
+      "tsan_interceptors_libdispatch.h",
       "tsan_interceptors_mac.cpp",
       "tsan_interceptors_mach_vm.cpp",
       "tsan_platform_mac.cpp",

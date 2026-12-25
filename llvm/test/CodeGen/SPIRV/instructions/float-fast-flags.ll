@@ -1,7 +1,6 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; DISABLED-CHECK-DAG: OpName %[[#FNEG:]] "scalar_fneg"
 ; CHECK-DAG: OpName %[[#FADD:]] "test_fadd"
 ; CHECK-DAG: OpName %[[#FSUB:]] "test_fsub"
 ; CHECK-DAG: OpName %[[#FMUL:]] "test_fmul"
