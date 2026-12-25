@@ -213,6 +213,14 @@ mlir::Value genScalarDefaultInitializerValue(
     Fortran::lower::AbstractConverter &converter, mlir::Location loc,
     const Fortran::semantics::Symbol &sym, mlir::Type symTy);
 
+/// Warn that a private copy of \p sym does not get the alignment that a
+/// !DIR$ ALIGN directive requests for \p sym. \p source is the construct or
+/// the clause that makes the copy; the name of \p sym stands in for it when
+/// it is empty. Does nothing when \p sym has no such directive.
+void warnAlignmentIgnoredForPrivateCopy(
+    Fortran::lower::AbstractConverter &converter,
+    const Fortran::semantics::Symbol &sym, Fortran::parser::CharBlock source);
+
 } // namespace lower
 } // namespace Fortran
 #endif // FORTRAN_LOWER_CONVERT_VARIABLE_H
