@@ -5,11 +5,13 @@
 ; Each 12-bit value in <6 x i12> takes up one and a half bytes.
 ; The first three values fill bytes 0 through 3 and half of byte 4.
 ; The fourth value (index 3) uses the other half of byte 4 and all of byte 5.
-; FIXME: LLVM reads bytes 3 and 4, missing byte 5 entirely.
 define i32 @load_v6i12_fourth(ptr %src) {
 ; CHECK-LABEL: load_v6i12_fourth:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzwl 3(%rdi), %eax
+; CHECK-NEXT:    movq (%rdi), %rax
+; CHECK-NEXT:    shrq $36, %rax
+; CHECK-NEXT:    andl $4095, %eax # imm = 0xFFF
+; CHECK-NEXT:    # kill: def $eax killed $eax killed $rax
 ; CHECK-NEXT:    retq
   %v = load <6 x i12>, ptr %src, align 1
   %lane = extractelement <6 x i12> %v, i32 3
@@ -20,11 +22,11 @@ define i32 @load_v6i12_fourth(ptr %src) {
 ; <24 x i3> packs 24 three-bit values into nine bytes.
 ; The last value (index 23) fits entirely in the last byte (byte 8).
 ; Skip the lower 5 bits of that byte and keep the top 3.
-; FIXME: LLVM returns byte 0 without extracting the last value.
 define i32 @load_v24i3_last(ptr %src) {
 ; CHECK-LABEL: load_v24i3_last:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzbl (%rdi), %eax
+; CHECK-NEXT:    movzbl 8(%rdi), %eax
+; CHECK-NEXT:    shrl $5, %eax
 ; CHECK-NEXT:    retq
   %v = load <24 x i3>, ptr %src, align 1
   %lane = extractelement <24 x i3> %v, i32 23
@@ -37,11 +39,14 @@ define i32 @load_v24i3_last(ptr %src) {
 ; the 64-bit boundary. It uses the top bit of byte 7 and the bottom
 ; 2 bits of byte 8.
 ; Use align 8 so LLVM can read the first eight bytes in one 64-bit load.
-; FIXME: LLVM returns byte 0 instead of combining bits from bytes 7 and 8.
 define i32 @load_v24i3_crossing(ptr %src) {
 ; CHECK-LABEL: load_v24i3_crossing:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movzbl (%rdi), %eax
+; CHECK-NEXT:    movq (%rdi), %rcx
+; CHECK-NEXT:    movl 8(%rdi), %eax
+; CHECK-NEXT:    shldq $1, %rcx, %rax
+; CHECK-NEXT:    andl $7, %eax
+; CHECK-NEXT:    # kill: def $eax killed $eax killed $rax
 ; CHECK-NEXT:    retq
   %v = load <24 x i3>, ptr %src, align 8
   %lane = extractelement <24 x i3> %v, i32 21
