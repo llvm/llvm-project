@@ -744,9 +744,9 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  2      11    0.50    *                   vpaddw	(%rax), %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpalignr	$1, %zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpalignr	$1, (%rax), %zmm17, %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpalignr	$1, %zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpalignr	$1, %zmm16, %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpalignr	$1, (%rax), %zmm17, %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpalignr	$1, %zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpalignr	$1, %zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpalignr	$1, (%rax), %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpavgb	%zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpavgb	(%rax), %zmm17, %zmm19
@@ -973,15 +973,15 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpshufb	(%rax), %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpshufhw	$0, %zmm16, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpshufhw	$0, (%rax), %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpshufhw	$0, %zmm16, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpshufhw	$0, %zmm16, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpshufhw	$0, (%rax), %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpshufhw	$0, %zmm16, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpshufhw	$0, %zmm16, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpshufhw	$0, (%rax), %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpshuflw	$0, %zmm16, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpshuflw	$0, (%rax), %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpshuflw	$0, %zmm16, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpshuflw	$0, %zmm16, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpshuflw	$0, (%rax), %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpshuflw	$0, %zmm16, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpshuflw	$0, %zmm16, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpshuflw	$0, (%rax), %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpslldq	$1, %zmm16, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpslldq	$1, (%rax), %zmm19
@@ -1095,27 +1095,27 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  2      3     1.00    *                   vptestnmw	(%rax), %zmm1, %k2 {%k3}
 # CHECK-NEXT:  1      1     1.00                        vpunpckhbw	%zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpunpckhbw	(%rax), %zmm17, %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpunpckhbw	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpunpckhbw	%zmm16, %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpckhbw	(%rax), %zmm17, %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpunpckhbw	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpunpckhbw	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpckhbw	(%rax), %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpunpckhwd	%zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpunpckhwd	(%rax), %zmm17, %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpunpckhwd	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpunpckhwd	%zmm16, %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpckhwd	(%rax), %zmm17, %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpunpckhwd	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpunpckhwd	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpckhwd	(%rax), %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpunpcklbw	%zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpunpcklbw	(%rax), %zmm17, %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpunpcklbw	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpunpcklbw	%zmm16, %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpcklbw	(%rax), %zmm17, %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpunpcklbw	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpunpcklbw	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpcklbw	(%rax), %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  1      1     1.00                        vpunpcklwd	%zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  2      9     1.00    *                   vpunpcklwd	(%rax), %zmm17, %zmm19
-# CHECK-NEXT:  1      3     1.00                        vpunpcklwd	%zmm16, %zmm17, %zmm19 {%k1}
+# CHECK-NEXT:  1      1     1.00                        vpunpcklwd	%zmm16, %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpcklwd	(%rax), %zmm17, %zmm19 {%k1}
-# CHECK-NEXT:  1      3     1.00                        vpunpcklwd	%zmm16, %zmm17, %zmm19 {%k1} {z}
+# CHECK-NEXT:  1      1     1.00                        vpunpcklwd	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      11    1.00    *                   vpunpcklwd	(%rax), %zmm17, %zmm19 {%k1} {z}
 
 # CHECK:      Resources:

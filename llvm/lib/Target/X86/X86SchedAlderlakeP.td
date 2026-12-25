@@ -366,7 +366,6 @@ defm : X86WriteRes<WriteNop, [], 1, [], 0>;
 defm : ADLPWriteResPair<WritePack,  [ADLPPort05], 4, [2], 2, 8>;
 defm : ADLPWriteResPair<WritePackX, [ADLPPort05], 3, [1], 1, 7>;
 defm : ADLPWriteResPair<WritePackY, [ADLPPort05], 3, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WritePackZ>;
 defm : X86WriteRes<WritePCmpEStrI, [ADLPPort00, ADLPPort00_01_05, ADLPPort00_06, ADLPPort01, ADLPPort05], 16, [3, 2, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrILd, [ADLPPort00, ADLPPort00_01_05, ADLPPort00_06, ADLPPort01, ADLPPort02_03_10, ADLPPort05], 31, [3, 1, 1, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrM, [ADLPPort00, ADLPPort00_01_05, ADLPPort00_06, ADLPPort01, ADLPPort05], 16, [3, 3, 1, 1, 1], 9>;
