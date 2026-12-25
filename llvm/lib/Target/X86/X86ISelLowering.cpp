@@ -52184,9 +52184,67 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
                        Mag);
 }
 
-// x86 has no vector integer divide instructions. Lower vector
-// UDIV/SDIV/UREM/SREM through float division instead of scalarizing into N
-// scalar hardware divides.
+static SDValue combineUInt8DivRemViaVBMI(SDValue Dividend, SDValue Divisor,
+                                         bool IsRem, SelectionDAG &DAG,
+                                         const SDLoc &DL) {
+  MVT VT = MVT::v64i8;
+  MVT WordVT = MVT::v32i16;
+  unsigned ByteBits = VT.getScalarSizeInBits();
+  unsigned Scale = 1U << WordVT.getScalarSizeInBits();
+  unsigned NumElts = VT.getVectorNumElements();
+
+  // For nonzero d, rounding Scale / d up changes x / d by at most
+  // x / Scale < 1 / d, so the multiply-high gives the exact quotient.
+  auto BuildTable = [&](unsigned FirstDivisor, unsigned Shift) {
+    SmallVector<SDValue, 64> Table;
+    for (unsigned I = 0; I != NumElts; ++I) {
+      unsigned Reciprocal = divideCeil(Scale, FirstDivisor + I);
+      Table.push_back(
+          DAG.getConstant(uint8_t(Reciprocal >> Shift), DL, MVT::i8));
+    }
+    return DAG.getBuildVector(VT, DL, Table);
+  };
+
+  // Keep a single choice for undef operands across the lookup and remainder.
+  Dividend = DAG.getFreeze(Dividend, UndefPoisonKind::UndefOnly);
+  Divisor = DAG.getFreeze(Divisor, UndefPoisonKind::UndefOnly);
+
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  SDValue One = DAG.getConstant(1, DL, VT);
+  SDValue Index = DAG.getNode(ISD::SUB, DL, VT, Divisor, One);
+  auto Lookup = [&](unsigned FirstDivisor, unsigned Shift) {
+    SDValue LoTable = BuildTable(FirstDivisor, Shift);
+    SDValue HiTable = BuildTable(FirstDivisor + NumElts, Shift);
+    return DAG.getNode(X86ISD::VPERMV3, DL, VT, LoTable, Index, HiTable);
+  };
+
+  // Each permute uses seven index bits. For divisors > 128 the high byte is
+  // always one, so only the low byte needs a second lookup.
+  SDValue Lo0 = Lookup(1, 0);
+  SDValue Lo1 = Lookup(2 * NumElts + 1, 0);
+  SDValue Lo = getVSelectCC(DAG, DL, Index, Zero, Lo1, Lo0, ISD::SETLT);
+  SDValue Hi =
+      getVSelectCC(DAG, DL, Index, Zero, One, Lookup(1, ByteBits), ISD::SETLT);
+
+  auto MulHigh = [&](bool Upper) {
+    SDValue X =
+        DAG.getBitcast(WordVT, getUnpack(DAG, DL, VT, Dividend, Zero, Upper));
+    SDValue R = DAG.getBitcast(WordVT, getUnpack(DAG, DL, VT, Lo, Hi, Upper));
+    return DAG.getNode(ISD::MULHU, DL, WordVT, X, R);
+  };
+  SDValue QLo = MulHigh(false);
+  SDValue QHi = MulHigh(true);
+  // Each multiply-high result fits in an unsigned byte.
+  SDValue Q = DAG.getNode(X86ISD::PACKUS, DL, VT, QLo, QHi);
+  // The reciprocal for divisor one needs 17 bits.
+  Q = getVSelectCC(DAG, DL, Index, Zero, Dividend, Q, ISD::SETEQ);
+  if (!IsRem)
+    return Q;
+  return DAG.getNode(ISD::SUB, DL, VT, Dividend,
+                     DAG.getNode(ISD::MUL, DL, VT, Q, Divisor));
+}
+
+// Lower vector integer division and remainder without scalarizing all lanes.
 static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
                                 TargetLowering::DAGCombinerInfo &DCI,
                                 const X86Subtarget &Subtarget) {
@@ -52232,6 +52290,12 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   // Magic multiply lowers constant divisors cheaper than a divide.
   if (DAG.isConstantIntBuildVectorOrConstantInt(Divisor))
     return SDValue();
+
+  // A full byte vector needs four FP divides. Use the lookup unless
+  // optimizing for size, where the constant pool cost can outweigh the gain.
+  if (VT == MVT::v64i8 && !IsSigned && Subtarget.hasVBMI() &&
+      DAG.getTargetLoweringInfo().isTypeLegal(VT) && !DAG.shouldOptForSize())
+    return combineUInt8DivRemViaVBMI(Dividend, Divisor, IsRem, DAG, DL);
 
   unsigned EltBits = VT.getScalarSizeInBits();
   auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
