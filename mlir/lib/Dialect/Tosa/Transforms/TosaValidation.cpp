@@ -1655,6 +1655,27 @@ LogicalResult checkErrorIfAvgPool2d(Operation *op) {
   return success();
 }
 
+template <typename MatMulOpT>
+static LogicalResult checkErrorIfMatMulOp(MatMulOpT matmulOp) {
+  if (FailureOr<int64_t> maybeAZp = matmulOp.getAZeroPoint();
+      succeeded(maybeAZp) && matmulOp.verifyAZeroPoint(*maybeAZp).failed())
+    return failure();
+
+  if (FailureOr<int64_t> maybeBZp = matmulOp.getBZeroPoint();
+      succeeded(maybeBZp) && matmulOp.verifyBZeroPoint(*maybeBZp).failed())
+    return failure();
+
+  return success();
+}
+
+LogicalResult checkErrorIfMatMul(Operation *op) {
+  if (auto matmul = dyn_cast<tosa::MatMulOp>(op))
+    return checkErrorIfMatMulOp(matmul);
+  if (auto matmulT = dyn_cast<tosa::MatMulTOp>(op))
+    return checkErrorIfMatMulOp(matmulT);
+  return success();
+}
+
 LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
   if (failed(checkErrorIfResize(op, strictOpSpecAlignment)) ||
       failed(checkErrorIfMul(op)) || failed(checkErrorIfTable(op)) ||
@@ -1662,7 +1683,7 @@ LogicalResult TosaValidation::applyErrorIfCheck(Operation *op) {
       failed(checkErrorIfTile(op)) || failed(checkErrorIfReshape(op)) ||
       failed(checkErrorIfSlice(op)) || failed(checkErrorIfCondIf(op)) ||
       failed(checkErrorIfWhileLoop(op)) || failed(checkErrorIfScatter(op)) ||
-      failed(checkErrorIfAvgPool2d(op)))
+      failed(checkErrorIfAvgPool2d(op)) || failed(checkErrorIfMatMul(op)))
     return failure();
   return success();
 }

@@ -1673,6 +1673,13 @@ public:
     const int64_t aZpVal = *maybeAZp;
     const int64_t bZpVal = *maybeBZp;
 
+    if (op.verifyAZeroPoint(aZpVal).failed())
+      return rewriter.notifyMatchFailure(
+          op, "input A zero point must be zero for non-int8 integer types");
+    if (op.verifyBZeroPoint(bZpVal).failed())
+      return rewriter.notifyMatchFailure(
+          op, "input B zero point must be zero for non-int8 integer types");
+
     if (aZpVal == 0 && bZpVal == 0)
       return rewriter.notifyMatchFailure(
           op, "requires at least one nonzero zero point");
