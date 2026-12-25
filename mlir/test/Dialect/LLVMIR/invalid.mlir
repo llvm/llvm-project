@@ -2198,7 +2198,6 @@ llvm.module_flags [#llvm.mlir.module_flag<error, "ProfileSummary",
        detailed_summary =
          <cut_off = 10000, min_count = 86427, num_counts = 1>,
          <cut_off = 100000, min_count = 86427, num_counts = 1>
-      // expected-error@below {{failed to parse ModuleFlagAttr parameter}}
 >>]
 
 // -----
@@ -3110,4 +3109,25 @@ llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !l
     is_volatile = false, rows = 3, columns = 16 :
     vector<48xf32> to !llvm.ptr stride i128
   llvm.return
+}
+
+// -----
+
+module {
+  // expected-error@below {{integer value too large for 'i8'}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "too-large", 256 : i8>]
+}
+
+// -----
+
+module {
+  // expected-error@below {{expected a signless integer type, got 'ui32'}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "unsigned", 4 : ui32>]
+}
+
+// -----
+
+module {
+  // expected-error@below {{invalid kind of type specified: expected builtin.integer, but found 'index'}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
 }
