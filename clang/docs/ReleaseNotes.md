@@ -395,6 +395,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   when partial ordering constant template parameters declared
   with placeholder types.
 
+- Clang now diagnoses `defined` in all evaluated and unevaluated
+  subexpressions of `#embed` and `__has_embed` `limit` (and `clang::offset`)
+  parameters, including binary, ternary, unary, and parenthesized operands, as
+  part of [CWG3018](https://wg21.link/cwg3018).
+
 ### C Language Changes
 
 #### C2y Feature Support
