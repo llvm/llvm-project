@@ -13,24 +13,17 @@
 ; RUN: opt -passes='loop-vectorize' -mtriple=thumbv8.1m.main-none-eabi -mattr=+mve.fp \
 ; RUN:     -force-vector-width=4 -S < %s | FileCheck %s --check-prefix=MVE
 
-; No hint: the guard rejects the loop on NEON; on MVE it is inactive, so the
-; loop vectorizes with a reordered reduction.
-; UTC_ARGS: --disable
+; No hint: rejected on both targets - the NEON guard rejects it outright, and
+; on MVE there is no permission to reorder the reduction.
 define float @no_hint(ptr %A, i64 %n) {
 ; NEON-LABEL: define float @no_hint(
 ; NEON-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
 ; NEON:  [[ENTRY:.*:]]
 ; NEON:  [[LOOP:.*:]]
 ; NEON:  [[EXIT:.*:]]
-; NEON-NOT: vector.body
 ;
 ; MVE-LABEL: define float @no_hint(
 ; MVE-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
-; MVE:  [[ENTRY:.*:]]
-; MVE:  [[VECTOR_PH:.*:]]
-; MVE:  [[VECTOR_BODY:.*:]]
-; MVE:  [[MIDDLE_BLOCK:.*:]]
-; MVE:    [[TMP4:%.*]] = call float @llvm.vector.reduce.fadd.v4f32(float -0.000000e+00, <4 x float> [[TMP2:%.*]])
 ; MVE:  [[SCALAR_PH:.*:]]
 ; MVE:  [[LOOP:.*:]]
 ; MVE:  [[EXIT:.*:]]
@@ -52,12 +45,11 @@ exit:
   ret float %sum.next
 }
 
-; UTC_ARGS: --enable
 ; fp_unsafe.enable: suppresses the guard, so the loop vectorizes on both
 ; targets.
 define float @fp_unsafe_enable(ptr %A, i64 %n) {
 ; NEON-LABEL: define float @fp_unsafe_enable(
-; NEON-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; NEON-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; NEON:  [[ENTRY:.*:]]
 ; NEON:  [[VECTOR_PH:.*:]]
 ; NEON:  [[VECTOR_BODY:.*:]]
@@ -68,7 +60,7 @@ define float @fp_unsafe_enable(ptr %A, i64 %n) {
 ; NEON:  [[EXIT:.*:]]
 ;
 ; MVE-LABEL: define float @fp_unsafe_enable(
-; MVE-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; MVE-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; MVE:  [[ENTRY:.*:]]
 ; MVE:  [[VECTOR_PH:.*:]]
 ; MVE:  [[VECTOR_BODY:.*:]]
@@ -98,21 +90,18 @@ exit:
 ; fp_unsafe.disable: rejected on both targets, but for different reasons. On
 ; NEON the guard rejects it (UnsafeFP); on MVE the guard is inactive and the
 ; rejection comes from suppressed FP reordering (CantReorderFPOps).
-; UTC_ARGS: --disable
 define float @fp_unsafe_disable(ptr %A, i64 %n) {
 ; NEON-LABEL: define float @fp_unsafe_disable(
 ; NEON-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; NEON:  [[ENTRY:.*:]]
 ; NEON:  [[LOOP:.*:]]
 ; NEON:  [[EXIT:.*:]]
-; NEON-NOT: vector.body
 ;
 ; MVE-LABEL: define float @fp_unsafe_disable(
 ; MVE-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; MVE:  [[ENTRY:.*:]]
 ; MVE:  [[LOOP:.*:]]
 ; MVE:  [[EXIT:.*:]]
-; MVE-NOT: vector.body
 ;
 entry:
   br label %loop

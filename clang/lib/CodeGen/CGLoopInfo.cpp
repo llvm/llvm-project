@@ -280,6 +280,10 @@ clang::CodeGen::LoopInfo::createLoopVectorizeMetadata(
         Ctx, {MDString::get(Ctx, VectorizeEnabled
                                      ? "llvm.loop.vectorize.enable"
                                      : "llvm.loop.vectorize.disable")}));
+
+    if (VectorizeEnabled)
+      Args.push_back(MDNode::get(
+          Ctx, {MDString::get(Ctx, "llvm.loop.vectorize.fp_unsafe.enable")}));
   }
 
   // Apply all loop properties to the vectorized loop.

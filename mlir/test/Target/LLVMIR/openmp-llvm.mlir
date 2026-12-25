@@ -763,6 +763,7 @@ llvm.func @simd_simple(%lb : i64, %ub : i64, %step : i64, %arg0: !llvm.ptr) {
 }
 // CHECK: llvm.loop.parallel_accesses
 // CHECK-NEXT: llvm.loop.vectorize.enable
+// CHECK-NEXT: llvm.loop.vectorize.fp_unsafe.enable
 
 // -----
 
@@ -940,6 +941,7 @@ llvm.func @simd_simple_multiple(%lb1 : i64, %ub1 : i64, %step1 : i64, %lb2 : i64
 }
 // CHECK: llvm.loop.parallel_accesses
 // CHECK-NEXT: llvm.loop.vectorize.enable
+// CHECK-NEXT: llvm.loop.vectorize.fp_unsafe.enable
 
 // -----
 
@@ -963,6 +965,7 @@ llvm.func @simd_simple_multiple_simdlen(%lb1 : i64, %ub1 : i64, %step1 : i64, %l
 }
 // CHECK: llvm.loop.parallel_accesses
 // CHECK-NEXT: llvm.loop.vectorize.enable
+// CHECK-NEXT: llvm.loop.vectorize.fp_unsafe.enable
 // CHECK-NEXT: llvm.loop.vectorize.width{{.*}}i64 2
 
 // -----
@@ -982,6 +985,7 @@ llvm.func @simd_simple_multiple_safelen(%lb1 : i64, %ub1 : i64, %step1 : i64, %l
   llvm.return
 }
 // CHECK: llvm.loop.vectorize.enable
+// CHECK-NEXT: llvm.loop.vectorize.fp_unsafe.enable
 // CHECK-NEXT: llvm.loop.vectorize.width{{.*}}i64 2
 
 // -----
@@ -1001,6 +1005,7 @@ llvm.func @simd_simple_multiple_simdlen_safelen(%lb1 : i64, %ub1 : i64, %step1 :
   llvm.return
 }
 // CHECK: llvm.loop.vectorize.enable
+// CHECK-NEXT: llvm.loop.vectorize.fp_unsafe.enable
 // CHECK-NEXT: llvm.loop.vectorize.width{{.*}}i64 1
 
 // -----
@@ -1050,6 +1055,7 @@ llvm.func @simd_order() {
 // are marked parallel even if 'safelen' is finite.
 // CHECK: llvm.loop.parallel_accesses
 // CHECK-NEXT: llvm.loop.vectorize.enable
+// CHECK-NEXT: llvm.loop.vectorize.fp_unsafe.enable
 // CHECK-NEXT: llvm.loop.vectorize.width{{.*}}i64 2
 // -----
 
