@@ -1,10 +1,9 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2017 -fsyntax-only -verify=expected,hlsl2017 %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2018 -fsyntax-only -verify=expected,hlsl2018 %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2017 -finclude-default-header -fsyntax-only -verify=expected,hlsl2017 %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2018 -finclude-default-header -fsyntax-only -verify=expected,hlsl2018 %s
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2021 -finclude-default-header -fsyntax-only -verify=expected %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202x -fsyntax-only -verify=available %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202y -fsyntax-only -verify=available %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2021 -Wno-hlsl-202x-extensions -fsyntax-only -verify=available %s
-// RUN: %clang_cc1 -x c++ -std=c++11 -fsyntax-only -verify=available %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202x -finclude-default-header -fsyntax-only -verify=available %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl202y -finclude-default-header -fsyntax-only -verify=available %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -std=hlsl2021 -finclude-default-header -Wno-hlsl-202x-extensions -fsyntax-only -verify=available %s
 
 // available-no-diagnostics
 // hlsl2017-warning@*{{support for HLSL language version hlsl2017 is incomplete, recommend using hlsl202x instead}}
@@ -36,14 +35,14 @@ template <typename T> struct Wrapper {
 };
 
 int useConversions(Intensity Value) {
-  float FloatValue = (float)Value;
-  int IntValue = (int)Value;
-  bool Nonzero = (bool)Value;
+  float FloatValue = hlsl::elementwise_cast<float>(Value);
+  int IntValue = hlsl::elementwise_cast<int>(Value);
+  bool Nonzero = hlsl::elementwise_cast<bool>(Value);
   return (int)FloatValue + IntValue + (int)Nonzero;
 }
 
 int useTemplates() {
   Wrapper<int> Ints = {1};
   Wrapper<float> Floats = {2.0f};
-  return (int)Ints + (int)(float)Floats;
+  return hlsl::elementwise_cast<int>(Ints) + (int)hlsl::elementwise_cast<float>(Floats);
 }

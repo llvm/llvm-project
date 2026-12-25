@@ -30,6 +30,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TargetInfo.h"
+#include "clang/Sema/DeclSpec.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/ParsedAttr.h"
@@ -6032,6 +6033,21 @@ bool SemaHLSL::CanPerformAggregateSplatCast(Expr *Src, QualType DestTy) {
       return false;
   }
   return true;
+}
+
+ExprResult SemaHLSL::ActOnBuiltinElementwiseCastExpr(SourceLocation KWLoc,
+                                                     Declarator &D,
+                                                     ExprResult Operand,
+                                                     SourceLocation RParenLoc) {
+  assert(!D.isInvalidType());
+
+  TypeSourceInfo *TInfo =
+      SemaRef.GetTypeForDeclaratorCast(D, Operand.get()->getType());
+  if (D.isInvalidType())
+    return ExprError();
+
+  return SemaRef.BuildHLSLElementwiseCastExpr(KWLoc, TInfo, Operand.get(),
+                                              RParenLoc);
 }
 
 // Can we perform an HLSL Elementwise cast?

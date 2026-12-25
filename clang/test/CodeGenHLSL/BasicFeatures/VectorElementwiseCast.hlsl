@@ -226,3 +226,24 @@ struct BoolVecStruct {
 export void call10(BoolVecStruct s) {
     bool2 V = (bool2)s;
 }
+
+export int2 builtin_to_vector(S Value) {
+  return hlsl::elementwise_cast<int2>(Value);
+}
+
+export S builtin_to_record(int2 Value) {
+  return hlsl::elementwise_cast<S>(Value);
+}
+
+// CHECK-LABEL: define linkonce_odr {{.*}}elementwise_cast
+// CHECK: insertelement <2 x i32>
+// CHECK: fptosi float {{.*}} to i32
+// CHECK: insertelement <2 x i32>
+// CHECK: ret <2 x i32>
+
+// CHECK-LABEL: define linkonce_odr {{.*}}elementwise_cast
+// CHECK: extractelement <2 x i32>
+// CHECK: store i32
+// CHECK: extractelement <2 x i32>
+// CHECK: sitofp {{.*}}i32 {{.*}} to float
+// CHECK: store float

@@ -68,6 +68,12 @@ void call3() {
 // CHECK-NEXT: BuiltinType {{.*}} 'int'
 // CHECK-NEXT: ParmVarDecl {{.*}} Val 'int[3]'
 
+// CHECK: FunctionDecl {{.*}} used template_fn 'void (float[3])' implicit_instantiation
+// CHECK-NEXT: TemplateArgument type 'float[3]'
+// CHECK-NEXT: ArrayParameterType {{.*}} 'float[3]' 3
+// CHECK-NEXT: BuiltinType {{.*}} 'float'
+// CHECK-NEXT: ParmVarDecl {{.*}} Val 'float[3]'
+
 template<typename T>
 void template_fn(T Val) {}
 
@@ -92,4 +98,17 @@ void call(float FA2[2], float FA4[4], int IA3[3]) {
   template_fn(FA2);
   template_fn(FA4);
   template_fn(IA3);
+}
+
+// Local arrays are deduced as by-value array types rather than decaying to
+// pointers, and top-level element qualifiers are dropped.
+// CHECK: FunctionDecl {{.*}} call_local 'void ()'
+// CHECK: CallExpr {{.*}} 'void'
+// CHECK-NEXT: ImplicitCastExpr {{.*}} 'void (*)(float[3])' <FunctionToPointerDecay>
+// CHECK-NEXT: DeclRefExpr {{.*}} 'void (float[3])' lvalue Function {{.*}} 'template_fn' 'void (float[3])' (FunctionTemplate {{.*}} 'template_fn')
+// CHECK-NEXT: ImplicitCastExpr {{.*}} 'const float[3]' <HLSLArrayRValue>
+// CHECK-NEXT: DeclRefExpr {{.*}} 'const float[3]' lvalue Var {{.*}} 'Local' 'const float[3]'
+void call_local() {
+  const float Local[3] = {1, 2, 3};
+  template_fn(Local);
 }

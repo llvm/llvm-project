@@ -1949,6 +1949,13 @@ void ASTStmtReader::VisitBuiltinBitCastExpr(BuiltinBitCastExpr *E) {
   E->RParenLoc = readSourceLocation();
 }
 
+void ASTStmtReader::VisitBuiltinElementwiseCastExpr(
+    BuiltinElementwiseCastExpr *E) {
+  VisitExplicitCastExpr(E);
+  E->KWLoc = readSourceLocation();
+  E->RParenLoc = readSourceLocation();
+}
+
 void ASTStmtReader::VisitUserDefinedLiteral(UserDefinedLiteral *E) {
   VisitCallExpr(E);
   E->UDSuffixLoc = readSourceLocation();
@@ -4360,6 +4367,10 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
       S = CXXFunctionalCastExpr::CreateEmpty(Context, PathSize, HasFPFeatures);
       break;
     }
+
+    case EXPR_BUILTIN_ELEMENTWISE_CAST:
+      S = new (Context) BuiltinElementwiseCastExpr(Empty);
+      break;
 
     case EXPR_BUILTIN_BIT_CAST: {
 #ifndef NDEBUG

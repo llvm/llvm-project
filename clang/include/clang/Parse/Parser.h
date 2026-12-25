@@ -4794,6 +4794,9 @@ private:
   /// Parse a __builtin_bit_cast(T, E), used to implement C++2a std::bit_cast.
   ExprResult ParseBuiltinBitCast();
 
+  /// Parse an HLSL __builtin_elementwise_cast(T, E).
+  ExprResult ParseBuiltinElementwiseCast();
+
   //===--------------------------------------------------------------------===//
   // C++ 5.2p1: C++ Type Identification
 
