@@ -1143,6 +1143,25 @@ static Instruction *foldLoadOfSelectOfConstPtrs(LoadInst &LI,
                             cast<Instruction>(Base));
 }
 
+static bool canLoadSelectArmsUnconditionally(
+    SelectInst *SI, Type *Ty, Align Alignment, const SimplifyQuery &SQ,
+    SmallVectorImpl<SelectInst *> &NestedSelects, unsigned Depth = 0) {
+  for (Value *Op : {SI->getTrueValue(), SI->getFalseValue()}) {
+    if (isSafeToLoadUnconditionally(Op, Ty, Alignment,
+                                    SQ.getWithInstruction(SI)))
+      continue;
+    auto *Inner = dyn_cast<SelectInst>(Op);
+    if (Inner && Inner->hasOneUse() && Depth < MaxAnalysisRecursionDepth &&
+        canLoadSelectArmsUnconditionally(Inner, Ty, Alignment, SQ,
+                                         NestedSelects, Depth + 1)) {
+      NestedSelects.push_back(Inner);
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   Value *Op = LI.getOperand(0);
   if (Value *Res = simplifyLoadInst(&LI, Op, SQ.getWithInstruction(&LI)))
@@ -1207,31 +1226,37 @@ Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
       // load (addrspacecast(select (Cond, &V1, &V2))) -->
       //  select(Cond, load (addrspacecast(&V1)), load (addrspacecast(&V2))).
       Align Alignment = LI.getAlign();
-      if (isSafeToLoadUnconditionally(SI->getOperand(1), LI.getType(),
-                                      Alignment, SQ.getWithInstruction(SI)) &&
-          isSafeToLoadUnconditionally(SI->getOperand(2), LI.getType(),
-                                      Alignment, SQ.getWithInstruction(SI))) {
-
+      SmallVector<SelectInst *, 4> NestedSelects;
+      if (canLoadSelectArmsUnconditionally(SI, LI.getType(), Alignment, SQ,
+                                           NestedSelects)) {
         auto MaybeCastedLoadOperand = [&](Value *Op) {
           if (ASC)
             return Builder.CreateAddrSpaceCast(Op, ASC->getType(),
                                                Op->getName() + ".cast");
           return Op;
         };
-        Value *LoadOp1 = MaybeCastedLoadOperand(SI->getOperand(1));
-        LoadInst *V1 =
-            Builder.CreateLoad(LI.getType(), LoadOp1, LI.getProperties(),
-                               LoadOp1->getName() + ".val");
-
-        Value *LoadOp2 = MaybeCastedLoadOperand(SI->getOperand(2));
-        LoadInst *V2 =
-            Builder.CreateLoad(LI.getType(), LoadOp2, LI.getProperties(),
-                               LoadOp2->getName() + ".val");
         assert(LI.isUnordered() && "implied by above");
-        // It is safe to copy any metadata that does not trigger UB. Copy any
-        // poison-generating metadata.
-        V1->copyMetadata(LI, Metadata::PoisonGeneratingIDs);
-        V2->copyMetadata(LI, Metadata::PoisonGeneratingIDs);
+        auto LoadArm = [&](auto &Self, Value *Op) -> Value * {
+          // Flattern nested select.
+          auto *InnerSelect = dyn_cast<SelectInst>(Op);
+          if (InnerSelect && is_contained(NestedSelects, InnerSelect)) {
+            Value *TV = Self(Self, InnerSelect->getTrueValue());
+            Value *FV = Self(Self, InnerSelect->getFalseValue());
+            return Builder.CreateSelect(InnerSelect->getCondition(), TV, FV,
+                                        InnerSelect->getName() + ".val",
+                                        InnerSelect);
+          }
+          Value *LoadOp = MaybeCastedLoadOperand(Op);
+          LoadInst *V =
+              Builder.CreateLoad(LI.getType(), LoadOp, LI.getProperties(),
+                                 LoadOp->getName() + ".val");
+          // It is safe to copy any metadata that does not trigger UB. Copy any
+          // poison-generating metadata.
+          V->copyMetadata(LI, Metadata::PoisonGeneratingIDs);
+          return V;
+        };
+        Value *V1 = LoadArm(LoadArm, SI->getTrueValue());
+        Value *V2 = LoadArm(LoadArm, SI->getFalseValue());
         return SelectInst::Create(SI->getCondition(), V1, V2, "", nullptr, SI);
       }
     }
