@@ -20,7 +20,6 @@ define i32 @dtoi32(double %x) {
   ret i32 %sel
 }
 
-; ===== Negative case 1 =====
 ; Fallback is INT_MAX, not INT_MIN. Matcher requires isMinSignedConstant(LHS),
 ; so the fold must not fire. ucomisd must survive.
 ; CHECK-LABEL: wrong_fallback:
@@ -35,7 +34,6 @@ define i32 @wrong_fallback(double %x) {
   ret i32 %sel
 }
 
-; ===== Negative case 2 =====
 ; Range constant is 2^30, not 2^31. The constant check in the matcher
 ; requires the exact 2^(N-1) value, so the fold must not fire.
 ; CHECK-LABEL: wrong_range_const:
@@ -50,7 +48,6 @@ define i32 @wrong_range_const(double %x) {
   ret i32 %sel
 }
 
-; ===== Negative case 3 =====
 ; Conversion is fptoui, not fptosi. The matcher only accepts
 ; ISD::FP_TO_SINT / X86ISD::CVTTS2SI, so the fold must not fire.
 ; CHECK-LABEL: unsigned_conv:
