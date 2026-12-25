@@ -640,6 +640,10 @@ def ACCComputeLowering
     2. Compute construct conversion: `acc.parallel`, `acc.kernels`, and
        `acc.serial` are replaced by `acc.kernel_environment` containing
        `acc.compute_region`.
+
+    Each compute construct with a file location also gets the kernel name
+    `<function symbol>_<line>` in `kernel_func_name` of its
+    `acc.compute_region`.
   }];
   let dependentDialects = [
     "mlir::arith::ArithDialect",
