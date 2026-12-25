@@ -246,6 +246,35 @@ func.func @extract_construct(%val1: vector<3xf32>, %val2: f32) -> (f32, f32) {
 
 // -----
 
+// Not folded: a cooperative matrix has no compile-time element count.
+
+// CHECK-LABEL: extract_construct_coopmatrix
+func.func @extract_construct_coopmatrix(%val: f32) -> f32 {
+  // CHECK: spirv.CompositeConstruct
+  %construct = spirv.CompositeConstruct %val : (f32) -> !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: spirv.CompositeExtract
+  %1 = spirv.CompositeExtract %construct[0 : i32] : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  return %1 : f32
+}
+
+// -----
+
+// CHECK-LABEL: extract_insert_construct_coopmatrix
+//  CHECK-SAME: (%[[VAL1:.+]]: f32, %[[VAL2:.+]]: f32)
+func.func @extract_insert_construct_coopmatrix(%val1: f32, %val2: f32) -> (f32, f32) {
+  // CHECK: spirv.CompositeConstruct
+  %construct = spirv.CompositeConstruct %val1 : (f32) -> !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: %[[INSERT:.+]] = spirv.CompositeInsert %[[VAL2]]
+  %insert = spirv.CompositeInsert %val2, %construct[1 : i32] : f32 into !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: %[[EXTRACT:.+]] = spirv.CompositeExtract %[[INSERT]][0 : i32]
+  %1 = spirv.CompositeExtract %insert[0 : i32] : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  %2 = spirv.CompositeExtract %insert[1 : i32] : !spirv.coopmatrix<16x16xf32, Subgroup, MatrixAcc>
+  // CHECK: return %[[EXTRACT]], %[[VAL2]]
+  return %1, %2 : f32, f32
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // spirv.Constant
 //===----------------------------------------------------------------------===//
@@ -360,8 +389,10 @@ func.func @iadd_poison(%arg0: i32) -> i32 {
 //===----------------------------------------------------------------------===//
 
 // CHECK-LABEL: @iaddcarry_x_0
+// CHECK-SAME: (%[[ARG:.*]]: i32)
 func.func @iaddcarry_x_0(%arg0 : i32) -> !spirv.struct<(i32, i32)> {
-  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct
+  // CHECK: %[[C0:.*]] = spirv.Constant 0
+  // CHECK: %[[RET:.*]] = spirv.CompositeConstruct %[[ARG]], %[[C0]]
   %c0 = spirv.Constant 0 : i32
   %0 = spirv.IAddCarry %arg0, %c0 : !spirv.struct<(i32, i32)>
 

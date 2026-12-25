@@ -67,6 +67,26 @@ public:
 };
 
 #ifndef __EMSCRIPTEN__
+TEST(OrcIncrementalExecutorBuilderTest, Configure) {
+  IncrementalCompilerBuilder CB;
+  OrcIncrementalExecutorBuilder Builder;
+  IncrementalExecutorBuilder::Options Opts;
+  Opts.IsOutOfProcess = true;
+  Opts.ExecutorPath = "executor";
+  Opts.ExecutorConnect = "127.0.0.1:12345";
+  Opts.RuntimePath = "runtime";
+  Opts.SlabAllocateSize = 4096;
+  Opts.UseSharedMemory = true;
+
+  ASSERT_THAT_ERROR(Builder.configure(CB, Opts), llvm::Succeeded());
+  EXPECT_EQ(Builder.IsOutOfProcess, Opts.IsOutOfProcess);
+  EXPECT_EQ(Builder.OOPExecutor, Opts.ExecutorPath);
+  EXPECT_EQ(Builder.OOPExecutorConnect, Opts.ExecutorConnect);
+  EXPECT_EQ(Builder.OrcRuntimePath, Opts.RuntimePath);
+  EXPECT_EQ(Builder.SlabAllocateSize, Opts.SlabAllocateSize);
+  EXPECT_EQ(Builder.UseSharedMemory, Opts.UseSharedMemory);
+}
+
 class CustomJBInterpreter : public Interpreter {
   using CustomJITBuilderCreatorFunction =
       std::function<llvm::Expected<std::unique_ptr<llvm::orc::LLJITBuilder>>()>;

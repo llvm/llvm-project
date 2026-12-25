@@ -874,6 +874,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOpTypeVectorImpl(
           "extension",
           DebugLoc(), DS_Error));
     }
+    // OpTypeVectorIdEXT requires a scalar Component Type.
+    IsLongVectorEXT = false;
   } else {
     [[maybe_unused]] auto EleOpc = ElemType->getOpcode();
     assert((EleOpc == SPIRV::OpTypeInt || EleOpc == SPIRV::OpTypeFloat ||

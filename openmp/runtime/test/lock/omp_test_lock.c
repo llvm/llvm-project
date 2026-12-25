@@ -1,6 +1,8 @@
 // RUN: %libomp-compile-and-run
 // RUN: env KMP_LOCK_KIND=tas %libomp-run
 // RUN: env KMP_LOCK_KIND=futex %libomp-run
+// RUN: env KMP_LOCK_KIND=ticket %libomp-run
+// RUN: env KMP_LOCK_KIND=ticket KMP_CONSISTENCY_CHECK=all %libomp-run
 #include <stdio.h>
 #include "omp_testsuite.h"
 

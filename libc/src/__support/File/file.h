@@ -27,6 +27,7 @@
 #include "src/__support/CPP/utility.h"
 #include "src/__support/File/file_io_result.h"
 #include "src/__support/File/file_mode.h"
+#include "src/__support/File/file_mutex.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
 #include "src/__support/macros/attributes.h"
@@ -165,7 +166,7 @@ private:
 
   internal::mbstate mbstate;
 
-  LIBC_NO_UNIQUE_ADDRESS Mutex mutex;
+  LIBC_NO_UNIQUE_ADDRESS FileMutex mutex;
 
   // Used to handle the File's mode
   FileMode mode;
@@ -203,11 +204,10 @@ private:
                                  bool owned, FileMode mode, bool owned_file)
       : buf(buffer), bufsize(clamp_buffer_size(buffer_size)), pos(0),
         read_limit(0), ungetc_buf{}, prev(nullptr), next(nullptr), mbstate(),
-        mutex(/*timed=*/false, /*recursive=*/true,
-              /*robust=*/false, /*pshared=*/false),
-        mode(mode), bufmode(init_bufmode(buffer_mode)), prev_op(FileOp::NONE),
-        orientation(Orientation::UNORIENTED), own_buf(owned),
-        own_file(owned_file), eof(false), err(false), kind(dispatch_kind) {
+        mutex(), mode(mode), bufmode(init_bufmode(buffer_mode)),
+        prev_op(FileOp::NONE), orientation(Orientation::UNORIENTED),
+        own_buf(owned), own_file(owned_file), eof(false), err(false),
+        kind(dispatch_kind) {
     adjust_buf();
   }
 
