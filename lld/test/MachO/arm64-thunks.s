@@ -12,8 +12,8 @@
 ## Notes:
 ## 0x4000000 = 64 Mi = half the magnitude of the forward-branch range
 
-# RUN: rm -rf %t; mkdir %t
-# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %s -o %t/input.o
+# RUN: rm -rf %t; split-file %s %t
+# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %t/input.s -o %t/input.o
 ## Use --icf=safe_thunks to test that branch extension algo is compatible
 ## with safe_thunks ICF.
 # RUN: %lld -arch arm64 -dead_strip -lSystem -U _extern_sym -map %t/thunk.map -o %t/thunk %t/input.o --icf=safe_thunks
@@ -24,6 +24,15 @@
 # RUN: FileCheck %s --check-prefix=OBJC < %t/headers.txt
 
 # RUN: FileCheck %s --input-file %t/thunk.map --check-prefix=MAP
+
+## Verify that a caller late in a batch advances the pre-finalization frontier
+## before creating a thunk, so a target past batchBegin + 128 MiB but within
+## 128 MiB of the caller does not get a redundant thunk.
+# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %t/blind-spot.s -o %t/blind-spot.o
+# RUN: %lld -arch arm64 -lSystem -e _batch_start -o %t/blind-spot %t/blind-spot.o
+# RUN: llvm-objdump --macho --syms %t/blind-spot | FileCheck %s --check-prefix=BLIND-SPOT --implicit-check-not=_target.thunk
+
+# BLIND-SPOT: _target{{$}}
 
 # OBJC: Sections:
 # OBJC: __text
@@ -236,6 +245,7 @@
 # CHECK: <_objc_msgSend$bar>:
 # CHECK: <_objc_msgSend$foo>:
 
+#--- input.s
 .section  __TEXT,__objc_methname,cstring_literals
 lselref1:
   .asciz  "foo"
@@ -417,3 +427,31 @@ _fold_func_high_addr:
   # dramatic memory usage and a huge linker map file
   .space 0x4000000, 'A'
   .byte 0
+
+#--- blind-spot.s
+.subsections_via_symbols
+.text
+
+.globl _batch_start
+.p2align 2
+_batch_start:
+  ret
+
+.p2align 2
+_spacer1:
+  .space 0x200000
+
+.globl _late_caller
+.p2align 2
+_late_caller:
+  bl _target
+  ret
+
+.p2align 2
+_spacer2:
+  .space 0x7f00000
+
+.globl _target
+.p2align 2
+_target:
+  ret
