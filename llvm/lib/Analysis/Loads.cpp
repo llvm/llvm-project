@@ -1112,10 +1112,6 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!ConstOffset.ult(Stride))
     return std::nullopt;
 
-  // Don't handle overlapping loads for now.
-  if (!Stride.uge(EltSize.getFixedValue()))
-    return std::nullopt;
-
   // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
   // - With nusw: `Idx * Stride` does not wrap as signed, and the following
   //   enumeration over ArrayElementCount is valid so long as the stride is
@@ -1130,17 +1126,37 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!StrideIsValid)
     return std::nullopt;
 
+  // Count the indices for which the load is fully within the global. The loaded
+  // elements overlap when the stride is smaller than the load size.
   uint64_t Offset = ConstOffset.getZExtValue();
   uint64_t Size = GlobalSize.getFixedValue();
-  uint64_t ArrayElementCount =
-      Offset < Size ? divideCeil(Size - Offset, Stride.getZExtValue()) : 0;
+  uint64_t LoadSize = EltSize.getFixedValue();
+  uint64_t ArrayElementCount = 0;
+  if (Offset < Size && LoadSize <= Size - Offset)
+    ArrayElementCount = (Size - Offset - LoadSize) / Stride.getZExtValue() + 1;
 
-  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
+  // For defined loads, we know that the base is aligned by the global's
+  // alignment, and the load address `Base + Offset` should also be aligned by
+  // the load's alignment. We have three cases:
+  // - Base and load are same aligned, e.g. 4. In this case only offsets that
+  //   are also 4 byte aligned are defined. (0, 4, 8, ..)
+  // - Base is more aligned than the load, e.g. 4-byte aligned base at 0x100 and
+  //   1-byte aligned load. In this case all loads are defined, and the required
+  //   offset alignment is 1.
+  // - Base is less aligned than the load, e.g. 2-byte aligned base at 0x112 and
+  //   4-byte aligned load. The valid offsets are 2, 6, 10, i.e. 2-byte aligned.
+  // So the min. of base and load alignment gives the alignment of the offsets
+  // that may be defined.
+  Align OffsetAlign = std::min(LI->getAlign(), GV->getPointerAlignment(DL));
+
+  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy, OffsetAlign);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
   assert(Idx < ElementCount);
   APInt Offset = Expr.Offset + (Expr.Scale * Idx);
+  if (!isAligned(OffsetAlign, Offset.getZExtValue()))
+    return PoisonValue::get(EltTy);
   GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
   return ConstantFoldLoadFromConst(GV->getInitializer(), EltTy, Offset,
                                    GV->getDataLayout());
