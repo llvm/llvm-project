@@ -1370,6 +1370,25 @@ def fminnum_nnan : PatFrag<(ops node:$Rn, node:$Rm),
   return N->getFlags().hasNoNaNs();
   }]>;
 
+// Match "ninf" flagged fmul/fdiv for fixed-point f16 conversions where an
+// intermediate f16 value could otherwise overflow to +/-inf.
+def fmul_ninf : PatFrag<(ops node:$lhs, node:$rhs),
+                        (fmul node:$lhs, node:$rhs), [{
+  return N->getFlags().hasNoInfs();
+}]> {
+  let GISelPredicateCode = [{
+    return MI.getFlag(MachineInstr::FmNoInfs);
+  }];
+}
+def fdiv_ninf : PatFrag<(ops node:$lhs, node:$rhs),
+                        (fdiv node:$lhs, node:$rhs), [{
+  return N->getFlags().hasNoInfs();
+}]> {
+  let GISelPredicateCode = [{
+    return MI.getFlag(MachineInstr::FmNoInfs);
+  }];
+}
+
 //===----------------------------------------------------------------------===//
 
 //===----------------------------------------------------------------------===//
@@ -7262,11 +7281,12 @@ def gi_fixedpoint_recip_f64_i64
     : GIComplexOperandMatcher<s64, "selectCVTFixedPosRecipOperand<64>">,
       GIComplexPatternEquiv<fixedpoint_recip_f64_i64>;
 
-multiclass FPToIntegerFmulPats<SDPatternOperator round, string INST> { 
+multiclass FPToIntegerFmulPats<SDPatternOperator round, string INST,
+                               SDPatternOperator F16FMulOp = fmul> { 
   let Predicates = [HasFullFP16] in {
-  def : Pat<(i32 (round (fmul f16:$Rn, fixedpoint_f16_i32:$scale))),
+  def : Pat<(i32 (round (F16FMulOp f16:$Rn, fixedpoint_f16_i32:$scale))),
             (!cast<Instruction>(INST # SWHri) $Rn, fixedpoint_f16_i32:$scale)>;
-  def : Pat<(i64 (round (fmul f16:$Rn, fixedpoint_f16_i64:$scale))),
+  def : Pat<(i64 (round (F16FMulOp f16:$Rn, fixedpoint_f16_i64:$scale))),
             (!cast<Instruction>(INST # SXHri) $Rn, fixedpoint_f16_i64:$scale)>;
   }
   def : Pat<(i32 (round (fmul f32:$Rn, fixedpoint_f32_i32:$scale))),
@@ -7286,8 +7306,8 @@ multiclass FPToIntegerFmulPats<SDPatternOperator round, string INST> {
 
 defm : FPToIntegerFmulPats<any_fp_to_sint, "FCVTZS">;
 defm : FPToIntegerFmulPats<any_fp_to_uint, "FCVTZU">;
-defm : FPToIntegerFmulPats<int_aarch64_neon_fcvtzs, "FCVTZS">;
-defm : FPToIntegerFmulPats<int_aarch64_neon_fcvtzu, "FCVTZU">;
+defm : FPToIntegerFmulPats<int_aarch64_neon_fcvtzs, "FCVTZS", fmul_ninf>;
+defm : FPToIntegerFmulPats<int_aarch64_neon_fcvtzu, "FCVTZU", fmul_ninf>;
 
 // AArch64's FCVT instructions saturate when out of range.
 multiclass FPToIntegerSatPats<SDNode to_int_sat, string INST> {
@@ -7345,9 +7365,9 @@ multiclass FPToIntegerSatPats<SDNode to_int_sat, string INST> {
   }
 
   let Predicates = [HasFullFP16] in {
-  def : Pat<(i32 (to_int_sat (fmul f16:$Rn, fixedpoint_f16_i32:$scale), i32)),
+  def : Pat<(i32 (to_int_sat (fmul_ninf f16:$Rn, fixedpoint_f16_i32:$scale), i32)),
             (!cast<Instruction>(INST # SWHri) $Rn, fixedpoint_f16_i32:$scale)>;
-  def : Pat<(i64 (to_int_sat (fmul f16:$Rn, fixedpoint_f16_i64:$scale), i64)),
+  def : Pat<(i64 (to_int_sat (fmul_ninf f16:$Rn, fixedpoint_f16_i64:$scale), i64)),
             (!cast<Instruction>(INST # SXHri) $Rn, fixedpoint_f16_i64:$scale)>;
   }
   def : Pat<(i32 (to_int_sat (fmul f32:$Rn, fixedpoint_f32_i32:$scale), i32)),
@@ -9827,13 +9847,13 @@ def gi_fixedpoint_scalar_xform
       GISDNodeXFormEquiv<fixedpoint_scalar_xform>;
 
 multiclass IntegerToFPScalarPats<SDPatternOperator OpNode, string INST> {
-  def : Pat<(f16 (fdiv (f16 (OpNode (i32 GPR32:$Rn))), fixedpoint_f16_i32:$scale)),
+  def : Pat<(f16 (fdiv_ninf (f16 (OpNode (i32 GPR32:$Rn))), fixedpoint_f16_i32:$scale)),
             (!cast<Instruction>(INST # "SWHri") GPR32:$Rn, fixedpoint_f16_i32:$scale)>;
   def : Pat<(f32 (fdiv (f32 (OpNode (i32 GPR32:$Rn))), fixedpoint_f32_i32:$scale)),
             (!cast<Instruction>(INST # "SWSri") GPR32:$Rn, fixedpoint_f32_i32:$scale)>;
   def : Pat<(f64 (fdiv (f64 (OpNode (i32 GPR32:$Rn))), fixedpoint_f64_i32:$scale)),
             (!cast<Instruction>(INST # "SWDri") GPR32:$Rn, fixedpoint_f64_i32:$scale)>;
-  def : Pat<(f16 (fdiv (f16 (OpNode (i64 GPR64:$Rn))), fixedpoint_f16_i64:$scale)),
+  def : Pat<(f16 (fdiv_ninf (f16 (OpNode (i64 GPR64:$Rn))), fixedpoint_f16_i64:$scale)),
             (!cast<Instruction>(INST # "SXHri") GPR64:$Rn, fixedpoint_f16_i64:$scale)>;
   def : Pat<(f32 (fdiv (f32 (OpNode (i64 GPR64:$Rn))), fixedpoint_f32_i64:$scale)),
             (!cast<Instruction>(INST # "SXSri") GPR64:$Rn, fixedpoint_f32_i64:$scale)>;
@@ -10143,11 +10163,12 @@ def gi_fixedpoint_recip_v8f16
       GIComplexPatternEquiv<fixedpoint_recip_v8f16>;
 
 multiclass CVTFRecipPat<ValueType FVT, ValueType IVT,
-                        RegisterOperand RC, ComplexPattern fixedpoint> {
+                        RegisterOperand RC, ComplexPattern fixedpoint,
+                        SDPatternOperator UFMulOp = fmul> {
   def : Pat<(FVT (fmul (sint_to_fp (IVT RC:$Rn)), fixedpoint:$scale)),
             (!cast<Instruction>("SCVTF"#IVT#"_shift") RC:$Rn,
                 (fixedpoint_recip_vec_xform fixedpoint:$scale))>;
-  def : Pat<(FVT (fmul (uint_to_fp (IVT RC:$Rn)), fixedpoint:$scale)),
+  def : Pat<(FVT (UFMulOp (uint_to_fp (IVT RC:$Rn)), fixedpoint:$scale)),
             (!cast<Instruction>("UCVTF"#IVT#"_shift") RC:$Rn,
                 (fixedpoint_recip_vec_xform fixedpoint:$scale))>;
 }
@@ -10212,8 +10233,8 @@ defm : CVTFRecipPat<v2f32, v2i32, V64, fixedpoint_recip_v2f32>;
 defm : CVTFRecipPat<v4f32, v4i32, V128, fixedpoint_recip_v4f32>;
 }
 let Predicates = [HasNEON, HasFullFP16] in {
-defm : CVTFRecipPat<v4f16, v4i16, V64, fixedpoint_recip_v4f16>;
-defm : CVTFRecipPat<v8f16, v8i16, V128, fixedpoint_recip_v8f16>;
+defm : CVTFRecipPat<v4f16, v4i16, V64, fixedpoint_recip_v4f16, fmul_ninf>;
+defm : CVTFRecipPat<v8f16, v8i16, V128, fixedpoint_recip_v8f16, fmul_ninf>;
 }
 
 def VImm0080:         PatLeaf<(AArch64movi_shift (i32 128), (i32 0))>;
