@@ -17,6 +17,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/raw_ostream.h"
+#include <mutex>
 
 namespace llvm {
 struct LTOCodeGenerator;
@@ -82,6 +83,25 @@ public:
   // Returns a symbol for a given name. Returns a nullptr if not found.
   Symbol *find(StringRef name) const;
   Symbol *findUnderscore(StringRef name) const;
+
+  // Returns the symbol for `name`, creating a placeholder if there is none.
+  // A placeholder is not in the symbol table: find() and forEachSymbol() do
+  // not see it until an add*() call for the name replaces it. `name` is not
+  // copied and has to outlive the symbol table.
+  //
+  // Several threads may call this between setConcurrent(true) and
+  // setConcurrent(false). A symbol created then is allocated in the arena of
+  // the calling thread. That arena is freed when the thread exits, not with
+  // the linker context, so the thread has to outlive the symbol table: the
+  // main thread and the threads of the llvm::parallel pool do, a std::async
+  // thread does not.
+  Symbol *intern(llvm::CachedHashStringRef name);
+
+  // Call with true before several threads call intern(), and with false once
+  // they have finished. In between, intern() is the only function of the
+  // symbol table that may be called. The first call with true splits the name
+  // map into shards; a link that never calls it with true keeps a single map.
+  void setConcurrent(bool v);
 
   void addUndefinedGlob(StringRef arg);
 
@@ -214,11 +234,37 @@ private:
   std::pair<Symbol *, bool> insert(StringRef name);
   /// Same as insert(Name), but also sets isUsedInRegularObj.
   std::pair<Symbol *, bool> insert(StringRef name, InputFile *f);
+  /// Adds a symbol that intern() returned to the symbol table if it is still a
+  /// placeholder. The caller then has to replace it before the next insert().
+  std::pair<Symbol *, bool> insert(Symbol *sym);
 
   bool findUnderscoreMangle(StringRef sym);
   std::vector<Symbol *> getSymsWithPrefix(StringRef prefix);
 
+  // The map from symbol name to symbol. One thread is fastest with a single
+  // map, so this one is used until setConcurrent(true) is called for the first
+  // time. Its entries then move to `shards`.
   llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> symMap;
+
+  // Shard by the high bits of the hash so that intern() can run on several
+  // threads. DenseMap picks buckets by the low bits. `mu` is locked only
+  // while `concurrent` is true.
+  struct Shard {
+    llvm::DenseMap<llvm::CachedHashStringRef, Symbol *> map;
+    std::mutex mu;
+    std::unique_lock<std::mutex> getLock(bool concurrent) {
+      return concurrent ? std::unique_lock<std::mutex>(mu)
+                        : std::unique_lock<std::mutex>();
+    }
+  };
+  static constexpr unsigned shardBits = 8;
+  static size_t shardIndex(llvm::CachedHashStringRef key) {
+    return key.hash() >> (32 - shardBits);
+  }
+  // Null until the map is split.
+  std::unique_ptr<Shard[]> shards;
+  bool concurrent = false;
+
   llvm::SmallVector<Symbol *, 0> symVector;
   std::unique_ptr<BitcodeCompiler> lto;
   std::vector<std::pair<Symbol *, Symbol *>> entryThunks;

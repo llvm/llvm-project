@@ -456,6 +456,8 @@ void SymbolTable::resolveRemainingUndefines(std::vector<Undefined *> &aliases) {
   DenseMap<Symbol *, Symbol *> localImports;
 
   for (Symbol *sym : symVector) {
+    // Every caller of insert() has replaced its placeholder by now.
+    assert(!sym->isPlaceholder() && "placeholder in the symbol table");
     auto *undef = dyn_cast<Undefined>(sym);
     if (!undef)
       continue;
@@ -521,21 +523,55 @@ void SymbolTable::resolveRemainingUndefines(std::vector<Undefined *> &aliases) {
       false);
 }
 
-std::pair<Symbol *, bool> SymbolTable::insert(StringRef name) {
+void SymbolTable::setConcurrent(bool v) {
+  if (v && !shards) {
+    // Split the map. The symbols stay where they are.
+    shards = std::make_unique<Shard[]>(size_t(1) << shardBits);
+    for (const auto &kv : symMap)
+      shards[shardIndex(kv.first)].map.insert(kv);
+    // Free the buckets of the single map.
+    decltype(symMap)().swap(symMap);
+  }
+  concurrent = v;
+}
+
+Symbol *SymbolTable::intern(CachedHashStringRef name) {
+  // The arena of the linker context is not thread-safe, so while workers
+  // intern, a symbol comes from the arena of the calling thread.
+  auto alloc = [&] {
+    return concurrent ? makeThreadLocal<SymbolUnion>() : make<SymbolUnion>();
+  };
+  if (!shards) {
+    Symbol *&sym = symMap[name];
+    if (!sym)
+      sym = new (alloc()) Symbol(Symbol::PlaceholderKind, name.val());
+    return sym;
+  }
+  Shard &shard = shards[shardIndex(name)];
+  auto l = shard.getLock(concurrent);
+  Symbol *&sym = shard.map[name];
+  if (!sym)
+    sym = new (alloc()) Symbol(Symbol::PlaceholderKind, name.val());
+  return sym;
+}
+
+std::pair<Symbol *, bool> SymbolTable::insert(Symbol *sym) {
+  assert(!concurrent && "insert() must not run while workers intern symbols");
+  assert((symVector.empty() || !symVector.back()->isPlaceholder()) &&
+         "the previous caller of insert() did not replace its placeholder");
   bool inserted = false;
-  Symbol *&sym = symMap[CachedHashStringRef(name)];
-  if (!sym) {
-    sym = reinterpret_cast<Symbol *>(make<SymbolUnion>());
-    sym->isUsedInRegularObj = false;
-    sym->pendingArchiveLoad = false;
-    sym->canInline = true;
+  if (sym->isPlaceholder()) {
     inserted = true;
     symVector.push_back(sym);
 
-    if (isEC() && name.starts_with("EXP+"))
+    if (isEC() && sym->getRawName().starts_with("EXP+"))
       expSymbols.push_back(sym);
   }
   return {sym, inserted};
+}
+
+std::pair<Symbol *, bool> SymbolTable::insert(StringRef name) {
+  return insert(intern(CachedHashStringRef(name)));
 }
 
 std::pair<Symbol *, bool> SymbolTable::insert(StringRef name, InputFile *file) {
@@ -987,7 +1023,11 @@ void SymbolTable::addLibcall(StringRef name) {
 }
 
 Symbol *SymbolTable::find(StringRef name) const {
-  return symMap.lookup(CachedHashStringRef(name));
+  assert(!concurrent && "find() must not run while workers intern symbols");
+  CachedHashStringRef key(name);
+  Symbol *sym =
+      shards ? shards[shardIndex(key)].map.lookup(key) : symMap.lookup(key);
+  return sym && !sym->isPlaceholder() ? sym : nullptr;
 }
 
 Symbol *SymbolTable::findUnderscore(StringRef name) const {
