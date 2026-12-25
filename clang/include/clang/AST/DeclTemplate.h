@@ -3727,6 +3727,43 @@ bool isSafeCxxImplTemplate(const TemplateDecl *TD);
 /// impl template.
 bool isSafeCxxImplRecord(const Decl *D);
 
+/// The name of the implicit class template behind Safe C++ `dyn I` types.
+inline constexpr llvm::StringLiteral SafeCxxDynTemplateName = "__safecxx_dyn";
+
+/// Whether \p TD is the implicit class template whose specializations are the
+/// Safe C++ types `dyn I`, `dyn I + send` and so on: `template<template<class>
+/// class Interface, bool Send, bool Sync> struct __safecxx_dyn/(b = static)`.
+/// It has no definition, since an object of such a type has no size known when
+/// compiling. A borrow of one holds the object's address and its method table.
+bool isSafeCxxDynTemplate(const TemplateDecl *TD);
+
+/// Whether \p D is a specialization of the Safe C++ dyn template.
+bool isSafeCxxDynRecord(const Decl *D);
+
+/// The interface I of the Safe C++ type `dyn I` that \p Dyn declares; null if
+/// it isn't one or its interface is dependent.
+ClassTemplateDecl *getSafeCxxDynInterface(const Decl *Dyn);
+
+/// Whether the Safe C++ impl method \p M has the signature of the interface
+/// method \p IM: the same parameter and return types. Exception
+/// specifications may differ (an impl method may be noexcept).
+bool isSafeCxxSameSignature(const ASTContext &Context, const CXXMethodDecl *M,
+                            const CXXMethodDecl *IM);
+
+/// The methods that \p Interface, a Safe C++ interface instantiated for some
+/// type, declares, in the order of the entries of its method tables.
+void getSafeCxxInterfaceMethods(const CXXRecordDecl *Interface,
+                                SmallVectorImpl<CXXMethodDecl *> &Methods);
+
+/// Collects the methods of the table with which a \p T is used as the Safe C++
+/// type `dyn I` that \p Dyn declares: for each method of I, the one in
+/// `impl<T, I>`, or I's default. Returns that impl, or null if it has not been
+/// instantiated.
+CXXRecordDecl *
+getSafeCxxDynTableMethods(const ASTContext &Context, QualType T,
+                          const CXXRecordDecl *Dyn,
+                          SmallVectorImpl<CXXMethodDecl *> &Methods);
+
 /// Whether \p D is a Safe C++ interface: the implicit class template
 /// `template<class self_type> I` that `interface I { ... }` declares, its
 /// pattern, or one of its specializations.

@@ -547,6 +547,7 @@ void Parser::Initialize() {
     Ident_match = &PP.getIdentifierTable().get("match");
     Ident_interface = &PP.getIdentifierTable().get("interface");
     Ident_impl = &PP.getIdentifierTable().get("impl");
+    Ident_dyn = &PP.getIdentifierTable().get("dyn");
   }
 
   Ident_super = &PP.getIdentifierTable().get("super");

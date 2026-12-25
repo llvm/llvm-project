@@ -1905,6 +1905,10 @@ bool CastExpr::CastConsistency() const {
     assert(!getSubExpr()->getType()->isSafeCxxFatPointerType());
     goto CheckNoBasePath;
 
+  case CK_SafeCxxToDyn:
+    assert(getType()->getPointeeType()->isSafeCxxDynType());
+    goto CheckNoBasePath;
+
   case CK_SafeCxxStringConstant:
     assert(getType()->isRecordType());
     assert(isa<StringLiteral>(getSubExpr()->IgnoreParens()));

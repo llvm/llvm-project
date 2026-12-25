@@ -3856,6 +3856,9 @@ void Parser::ParseDeclarationSpecifiers(
           continue;
         }
       }
+      // Safe C++ dyn type, 'dyn I'.
+      if (Tok.is(tok::identifier) && TryAnnotateSafeCxxDynType())
+        continue;
       // Safe C++: the type impl<T, I>, possibly naming a member of it.
       if (Tok.is(tok::identifier) && TryAnnotateSafeCxxImplTemplateId()) {
         if (Tok.is(tok::annot_template_id) &&
@@ -6013,6 +6016,9 @@ bool Parser::isDeclarationSpecifier(
     if (getLangOpts().ObjC && NextToken().is(tok::period))
       return false;
     if (TryAltiVecVectorToken())
+      return true;
+    // Safe C++ dyn type, 'dyn I'.
+    if (TryAnnotateSafeCxxDynType())
       return true;
     [[fallthrough]];
   case tok::kw_decltype: // decltype(T())::type

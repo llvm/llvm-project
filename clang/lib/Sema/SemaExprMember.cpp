@@ -744,10 +744,12 @@ ExprResult Sema::BuildMemberReferenceExpr(
 
     // Safe C++: `self.g()` in an interface's method calls the interface's g;
     // for a self type that is not a class, before member lookup rejects it.
+    // So does a member access on a 'dyn I', which is never complete.
     if (!SS.isSet() && !Base->isTypeDependent()) {
       QualType ObjectType =
           IsArrow ? Base->getType()->getPointeeType() : Base->getType();
-      if (!ObjectType.isNull() && !ObjectType->isRecordType()) {
+      if (!ObjectType.isNull() &&
+          (!ObjectType->isRecordType() || ObjectType->isSafeCxxDynType())) {
         ExprResult SelfResult = BuildSafeCxxSelfInterfaceMemberReference(
             Base, OpLoc, IsArrow, TemplateKWLoc, NameInfo, TemplateArgs, S);
         if (SelfResult.isInvalid() || SelfResult.get())

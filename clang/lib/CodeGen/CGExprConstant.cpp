@@ -1411,6 +1411,7 @@ public:
     case CK_HLSLElementwiseCast:
     case CK_HLSLAggregateSplatCast:
     case CK_SafeCxxArrayToSlice:
+    case CK_SafeCxxToDyn:
       return nullptr;
     }
     llvm_unreachable("Invalid CastKind");

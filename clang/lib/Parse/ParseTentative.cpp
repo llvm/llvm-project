@@ -1180,6 +1180,11 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     if (isSafeCxxUnsafeQualifier())
       return TPResult::True;
 
+    // Safe C++ dyn type, 'dyn I'.
+    if (TryAnnotateSafeCxxDynType())
+      return isCXXDeclarationSpecifier(AllowImplicitTypename, BracedCastResult,
+                                       InvalidAsDeclSpec);
+
     if (GetLookAheadToken(1).is(tok::ellipsis) &&
         GetLookAheadToken(2).is(tok::l_square)) {
 
@@ -1935,6 +1940,77 @@ bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
     PP.EnterToken(Tok, /*IsReinject=*/true);
   Tok.setKind(tok::annot_typename);
   setTypeAnnotation(Tok, Array);
+  Tok.setAnnotationEndLoc(EndLoc);
+  Tok.setLocation(StartLoc);
+  PP.AnnotateCachedTokens(Tok);
+  return true;
+}
+
+bool Parser::isSafeCxxDynTypeStart() {
+  return isSafeCxxKeyword(Tok, Ident_dyn) &&
+         NextToken().isOneOf(tok::identifier, tok::coloncolon,
+                             tok::annot_cxxscope) &&
+         Actions.isSafeCxxContextualKeyword(getCurScope(), Ident_dyn,
+                                            Tok.getLocation());
+}
+
+bool Parser::TryAnnotateSafeCxxDynType() {
+  if (!isSafeCxxDynTypeStart())
+    return false;
+
+  SourceLocation StartLoc = ConsumeToken();
+  SourceLocation NameLoc = StartLoc, EndLoc = StartLoc;
+  auto ParseInterfaceName = [&]() -> TemplateName {
+    CXXScopeSpec SS;
+    if (ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
+                                       /*ObjectHasErrors=*/false,
+                                       /*EnteringContext=*/false))
+      return TemplateName();
+    if (Tok.isNot(tok::identifier)) {
+      Diag(Tok, diag::err_expected) << tok::identifier;
+      return TemplateName();
+    }
+    IdentifierInfo *Name = Tok.getIdentifierInfo();
+    EndLoc = NameLoc = ConsumeToken();
+    return Actions.ActOnSafeCxxImplInterfaceName(getCurScope(), SS, Name,
+                                                 NameLoc);
+  };
+
+  TemplateName Interface = ParseInterfaceName();
+  bool Invalid = Interface.isNull();
+  SourceLocation InterfaceLoc = NameLoc;
+  bool Send = false, Sync = false;
+  while (Tok.is(tok::plus) &&
+         NextToken().isOneOf(tok::identifier, tok::coloncolon)) {
+    ConsumeToken();
+    // 'send' and 'sync' are std2's, which need not be visible.
+    if (Tok.is(tok::identifier) && NextToken().isNot(tok::coloncolon) &&
+        (Tok.getIdentifierInfo()->isStr("send") ||
+         Tok.getIdentifierInfo()->isStr("sync"))) {
+      (Tok.getIdentifierInfo()->isStr("send") ? Send : Sync) = true;
+      EndLoc = ConsumeToken();
+      continue;
+    }
+    TemplateName Marker = ParseInterfaceName();
+    if (Marker.isNull() ||
+        !Actions.ActOnSafeCxxDynMarker(Marker, NameLoc, Send, Sync))
+      Invalid = true;
+    if (Marker.isNull())
+      break;
+  }
+
+  TypeResult Dyn = true;
+  if (!Invalid)
+    Dyn = Actions.ActOnSafeCxxDynType(StartLoc, Interface, InterfaceLoc, Send,
+                                      Sync, EndLoc);
+
+  // Replace the tokens with the annotation, as for decltype.
+  if (PP.isBacktrackEnabled())
+    PP.RevertCachedTokens(1);
+  else
+    PP.EnterToken(Tok, /*IsReinject=*/true);
+  Tok.setKind(tok::annot_typename);
+  setTypeAnnotation(Tok, Dyn);
   Tok.setAnnotationEndLoc(EndLoc);
   Tok.setLocation(StartLoc);
   PP.AnnotateCachedTokens(Tok);

@@ -1049,6 +1049,94 @@ bool clang::isSafeCxxImplRecord(const Decl *D) {
   return Spec && isSafeCxxImplTemplate(Spec->getSpecializedTemplate());
 }
 
+bool clang::isSafeCxxDynTemplate(const TemplateDecl *TD) {
+  return isSafeCxxImplicitTemplate(TD, SafeCxxDynTemplateName);
+}
+
+bool clang::isSafeCxxDynRecord(const Decl *D) {
+  const auto *Spec = getSafeCxxSpecialization(D);
+  return Spec && isSafeCxxDynTemplate(Spec->getSpecializedTemplate());
+}
+
+ClassTemplateDecl *clang::getSafeCxxDynInterface(const Decl *Dyn) {
+  if (!isSafeCxxDynRecord(Dyn))
+    return nullptr;
+  const TemplateArgumentList &Args =
+      cast<ClassTemplateSpecializationDecl>(Dyn)->getTemplateArgs();
+  if (Args.size() != 3 || Args[0].getKind() != TemplateArgument::Template)
+    return nullptr;
+  return dyn_cast_or_null<ClassTemplateDecl>(
+      Args[0].getAsTemplate().getAsTemplateDecl());
+}
+
+bool clang::isSafeCxxSameSignature(const ASTContext &Context,
+                                   const CXXMethodDecl *M,
+                                   const CXXMethodDecl *IM) {
+  const auto *A = M->getType()->getAs<FunctionProtoType>();
+  const auto *B = IM->getType()->getAs<FunctionProtoType>();
+  if (!A || !B || A->getNumParams() != B->getNumParams() ||
+      A->isVariadic() != B->isVariadic() ||
+      M->isExplicitObjectMemberFunction() !=
+          IM->isExplicitObjectMemberFunction() ||
+      M->isStatic() != IM->isStatic())
+    return false;
+  if (!Context.hasSameType(A->getReturnType(), B->getReturnType()))
+    return false;
+  for (unsigned I = 0, N = A->getNumParams(); I != N; ++I)
+    if (!Context.hasSameType(A->getParamType(I), B->getParamType(I)))
+      return false;
+  return true;
+}
+
+void clang::getSafeCxxInterfaceMethods(
+    const CXXRecordDecl *Interface, SmallVectorImpl<CXXMethodDecl *> &Methods) {
+  for (Decl *D : Interface->decls())
+    if (auto *M = dyn_cast<CXXMethodDecl>(D);
+        M && !M->isImplicit() &&
+        !isa<CXXConstructorDecl, CXXDestructorDecl>(M))
+      Methods.push_back(M);
+}
+
+CXXRecordDecl *clang::getSafeCxxDynTableMethods(
+    const ASTContext &Context, QualType T, const CXXRecordDecl *Dyn,
+    SmallVectorImpl<CXXMethodDecl *> &Methods) {
+  ClassTemplateDecl *Interface = getSafeCxxDynInterface(Dyn);
+  if (!Interface)
+    return nullptr;
+  TemplateArgument Self(T.getCanonicalType().getUnqualifiedType());
+  llvm::FoldingSetInsertToken InsertPos;
+  ClassTemplateSpecializationDecl *InterfaceRD =
+      Interface->findSpecialization({Self}, InsertPos);
+
+  const TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  ClassTemplateSpecializationDecl *Impl = nullptr;
+  for (NamedDecl *D : TU->lookup(&Context.Idents.get(SafeCxxImplTemplateName)))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D);
+        TD && isSafeCxxImplTemplate(TD)) {
+      TemplateArgument Args[] = {
+          Self, TemplateArgument(Context.getCanonicalTemplateName(
+                    TemplateName(Interface)))};
+      llvm::FoldingSetInsertToken ImplPos;
+      if ((Impl = TD->findSpecialization(Args, ImplPos)))
+        break;
+    }
+  if (!InterfaceRD || !Impl || !InterfaceRD->getDefinition() ||
+      !Impl->getDefinition())
+    return nullptr;
+
+  size_t Start = Methods.size();
+  getSafeCxxInterfaceMethods(InterfaceRD->getDefinition(), Methods);
+  CXXRecordDecl *ImplDef = Impl->getDefinition();
+  for (size_t I = Start; I != Methods.size(); ++I)
+    for (NamedDecl *ND : ImplDef->lookup(Methods[I]->getDeclName()))
+      if (auto *M = dyn_cast<CXXMethodDecl>(ND);
+          M && isSafeCxxSameSignature(Context, M, Methods[I])) {
+        Methods[I] = M;
+        break;
+      }
+  return ImplDef;
+}
+
 bool clang::isSafeCxxInterface(const Decl *D) {
   const auto *TD = dyn_cast_or_null<ClassTemplateDecl>(D);
   if (const auto *RD = dyn_cast_or_null<CXXRecordDecl>(D)) {
@@ -1076,6 +1164,10 @@ void ClassTemplateSpecializationDecl::getNameForDiagnostic(
   }
   if (isSafeCxxArrayRecord(this)) {
     printSafeCxxArrayArguments(OS, getTemplateArgs().asArray(), Policy);
+    return;
+  }
+  if (isSafeCxxDynRecord(this)) {
+    printSafeCxxDynArguments(OS, getTemplateArgs().asArray(), Policy);
     return;
   }
   if (isSafeCxxImplRecord(this))

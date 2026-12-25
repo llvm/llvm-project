@@ -640,6 +640,7 @@ ComplexPairTy ComplexExprEmitter::EmitCast(CastKind CK, Expr *Op,
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxToDyn:
   case CK_SafeCxxStringConstant:
     llvm_unreachable("invalid cast kind for complex value");
 

@@ -18,6 +18,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/Expr.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/NestedNameSpecifier.h"
 #include "clang/AST/PrettyPrinter.h"
 #include "clang/AST/TemplateBase.h"
@@ -1638,6 +1639,13 @@ void TypePrinter::printTagType(const TagType *T, raw_ostream &OS) {
     spaceBeforePlaceHolder(OS);
     return;
   }
+  if (isSafeCxxDynRecord(D)) {
+    printSafeCxxDynArguments(
+        OS, cast<ClassTemplateSpecializationDecl>(D)->getTemplateArgs().asArray(),
+        Policy);
+    spaceBeforePlaceHolder(OS);
+    return;
+  }
 
   bool PrintedKindDecoration = false;
   if (T->isCanonicalUnqualified()) {
@@ -1843,6 +1851,11 @@ void TypePrinter::printTemplateId(const TemplateSpecializationType *T,
   }
   if (isSafeCxxArrayTemplate(TD)) {
     printSafeCxxArrayArguments(OS, T->template_arguments(), Policy);
+    spaceBeforePlaceHolder(OS);
+    return;
+  }
+  if (isSafeCxxDynTemplate(TD)) {
+    printSafeCxxDynArguments(OS, T->template_arguments(), Policy);
     spaceBeforePlaceHolder(OS);
     return;
   }
@@ -2753,6 +2766,28 @@ void clang::printSafeCxxTupleArguments(raw_ostream &OS,
   if (Count == 1)
     OS << ", ";
   OS << ')';
+}
+
+void clang::printSafeCxxDynArguments(raw_ostream &OS,
+                                     ArrayRef<TemplateArgument> Args,
+                                     const PrintingPolicy &Policy) {
+  OS << "dyn ";
+  if (Args.size() != 3)
+    return;
+  Args[0].print(Policy, OS, /*IncludeType=*/false);
+  static constexpr llvm::StringLiteral Markers[] = {"send", "sync"};
+  for (unsigned I = 0; I != 2; ++I) {
+    const TemplateArgument &Arg = Args[I + 1];
+    bool Set = false;
+    if (Arg.getKind() == TemplateArgument::Integral)
+      Set = Arg.getAsIntegral().getBoolValue();
+    else if (Arg.getKind() == TemplateArgument::Expression)
+      if (const auto *Lit = dyn_cast<CXXBoolLiteralExpr>(
+              Arg.getAsExpr()->IgnoreImplicit()))
+        Set = Lit->getValue();
+    if (Set)
+      OS << " + " << Markers[I];
+  }
 }
 
 void clang::printSafeCxxArrayArguments(raw_ostream &OS,

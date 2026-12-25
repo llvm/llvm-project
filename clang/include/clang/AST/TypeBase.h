@@ -2701,8 +2701,11 @@ public:
   bool isBlockPointerType() const;
   bool isBorrowType() const; // Safe C++ T^
   bool isSafeCxxSliceType() const; // Safe C++ [T; dyn]
-  /// Whether this is a pointer, borrow or reference to a Safe C++ slice,
-  /// which holds a length beside the address.
+  bool isSafeCxxDynType() const;   // Safe C++ dyn I
+  /// Whether this is `[T; dyn]` or `dyn I`, whose addresses are two words.
+  bool isSafeCxxUnsizedType() const;
+  /// Whether this is a pointer, borrow or reference to a Safe C++ slice or
+  /// `dyn I`, which holds a length or a method table beside the address.
   bool isSafeCxxFatPointerType() const;
   bool isVoidPointerType() const;
   bool isReferenceType() const;
@@ -8011,6 +8014,11 @@ void printSafeCxxTupleArguments(raw_ostream &OS,
 void printSafeCxxArrayArguments(raw_ostream &OS,
                                 ArrayRef<TemplateArgument> Args,
                                 const PrintingPolicy &Policy);
+
+/// Print the arguments of a Safe C++ dyn type as the type is written:
+/// `dyn I`, `dyn I + send + sync`.
+void printSafeCxxDynArguments(raw_ostream &OS, ArrayRef<TemplateArgument> Args,
+                              const PrintingPolicy &Policy);
 
 /// Make a best-effort determination of whether the type T can be produced by
 /// substituting Args into the default argument of Param.

@@ -170,6 +170,7 @@ bool castPreservesZero(const CastExpr *CE) {
     return false;
 
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxToDyn:
     // A null array pointer becomes a slice pointer with a nonzero length.
     return false;
 

@@ -470,6 +470,9 @@ bool Sema::BuildCXXNestedNameSpecifier(Scope *S, NestedNameSpecInfo &IdInfo,
                                      IdInfo.IdentifierLoc, IdInfo.CCLoc,
                                      ObjectType, SS))
     return false;
+  // A 'dyn I' has no members of its own to look a qualifier up in.
+  if (!ObjectType.isNull() && ObjectType->isSafeCxxDynType())
+    ObjectType = QualType();
 
   // Determine where to perform name lookup
   DeclContext *LookupCtx = nullptr;

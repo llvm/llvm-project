@@ -10218,6 +10218,12 @@ bool Sema::RequireCompleteTypeImpl(SourceLocation Loc, QualType T,
     return false;
   }
 
+  if (T->isSafeCxxDynType()) {
+    if (Diagnoser)
+      Diag(Loc, diag::err_safecxx_dyn_incomplete) << T.getUnqualifiedType();
+    return true;
+  }
+
   TagDecl *Tag = dyn_cast_or_null<TagDecl>(Def);
   ObjCInterfaceDecl *IFace = dyn_cast_or_null<ObjCInterfaceDecl>(Def);
 

@@ -384,6 +384,11 @@ CAST_OPERATION(HLSLAggregateSplatCast)
 // '[T; N]') to the same kind of fat pointer to '[T; dyn]', whose length is N.
 CAST_OPERATION(SafeCxxArrayToSlice)
 
+// [Safe C++] Converts a pointer or borrow to T to the same kind of fat pointer
+// to 'dyn I', which holds the method table of 'impl<T, I>'; or one to
+// 'dyn I + send' to one to 'dyn I', with the same table.
+CAST_OPERATION(SafeCxxToDyn)
+
 // [Safe C++] Converts a string literal (an lvalue array of N C) to a prvalue
 // of class std2::string_constant<C>, whose one data member is a borrow to the
 // literal's first N - 1 elements (the text without its terminating null).

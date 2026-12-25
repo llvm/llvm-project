@@ -20582,6 +20582,7 @@ bool IntExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_CoopMatrixCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxToDyn:
   case CK_SafeCxxStringConstant:
     llvm_unreachable("invalid cast kind for integral value");
 
@@ -21533,6 +21534,7 @@ bool ComplexExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxToDyn:
   case CK_SafeCxxStringConstant:
     llvm_unreachable("invalid cast kind for complex value");
 

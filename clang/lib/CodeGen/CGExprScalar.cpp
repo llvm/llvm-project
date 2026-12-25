@@ -740,7 +740,7 @@ public:
   }
   // The address of a glvalue; for a slice, its fat pointer.
   Value *EmitAddressOf(const Expr *E) {
-    if (E->getType()->isSafeCxxSliceType())
+    if (E->getType()->isSafeCxxUnsizedType())
       return CGF.EmitSafeCxxSliceAddress(E);
     return EmitLValue(E).getPointer(CGF);
   }
@@ -3148,6 +3148,16 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     return CGF.EmitSafeCxxFatPointer(
         Ptr, llvm::ConstantInt::get(CGF.SizeTy, Length), DestTy);
   }
+  case CK_SafeCxxToDyn: {
+    QualType Pointee = E->getType()->getPointeeType();
+    Value *Ptr = Visit(E);
+    // Dropping a marker, as in 'dyn I + send' to 'dyn I', keeps the table.
+    if (Pointee->isSafeCxxDynType())
+      return Ptr;
+    return CGF.EmitSafeCxxFatPointer(
+        Ptr, CGF.EmitSafeCxxDynTable(Pointee, DestTy->getPointeeType()),
+        DestTy);
+  }
     // CK_HLSLAggregateSplatCast only handles splatting to vectors from a vec1
     // Casts were inserted in Sema to Cast the Src Expr to a Scalar and
     // To perform any necessary Scalar Cast, so this Cast can be handled
@@ -5552,7 +5562,11 @@ Value *ScalarExprEmitter::EmitCompare(const BinaryOperator *E,
     Value *RHS = CGF.EmitScalarExpr(E->getRHS());
     Value *LPtr = Builder.CreateExtractValue(LHS, 0);
     Value *RPtr = Builder.CreateExtractValue(RHS, 0);
-    if (E->getOpcode() == BO_EQ || E->getOpcode() == BO_NE) {
+    // Pointers to a 'dyn I' are compared by address alone: one type can have
+    // several method tables, and several types can share one.
+    if (LHSTy->getPointeeType()->isSafeCxxDynType()) {
+      Result = Builder.CreateICmp(UICmpOpc, LPtr, RPtr, "cmp");
+    } else if (E->getOpcode() == BO_EQ || E->getOpcode() == BO_NE) {
       Value *SamePtr = Builder.CreateICmpEQ(LPtr, RPtr, "slice.ptr.eq");
       Value *SameLen =
           Builder.CreateICmpEQ(Builder.CreateExtractValue(LHS, 1),

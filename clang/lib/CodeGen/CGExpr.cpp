@@ -704,7 +704,7 @@ EmitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *M) {
 
 RValue
 CodeGenFunction::EmitReferenceBindingToExpr(const Expr *E) {
-  if (E->getType()->isSafeCxxSliceType())
+  if (E->getType()->isSafeCxxUnsizedType())
     return RValue::get(EmitSafeCxxSliceAddress(E));
 
   // Emit the expression as an lvalue.
@@ -3962,7 +3962,7 @@ LValue CodeGenFunction::EmitUnaryOpLValue(const UnaryOperator *E) {
     QualType T = E->getSubExpr()->getType()->getPointeeType();
     assert(!T.isNull() && "CodeGenFunction::EmitUnaryOpLValue: Illegal type");
 
-    if (T->isSafeCxxSliceType()) {
+    if (T->isSafeCxxUnsizedType()) {
       LValue LV =
           MakeSafeCxxSliceLValue(EmitScalarExpr(E->getSubExpr()), T);
       LV.getQuals().setAddressSpace(ExprTy.getAddressSpace());
@@ -6648,6 +6648,7 @@ LValue CodeGenFunction::EmitCastLValue(const CastExpr *E) {
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxToDyn:
   case CK_SafeCxxStringConstant:
     return EmitUnsupportedLValue(E, "unexpected cast lvalue");
 
@@ -7251,7 +7252,7 @@ LValue CodeGenFunction::EmitCallExprLValue(const CallExpr *E,
          "Can't have a scalar return unless the return type is a "
          "reference type!");
 
-  if (E->getType()->isSafeCxxSliceType())
+  if (E->getType()->isSafeCxxUnsizedType())
     return MakeSafeCxxSliceLValue(RV.getScalarVal(), E->getType());
   return MakeNaturalAlignPointeeAddrLValue(RV.getScalarVal(), E->getType());
 }
@@ -7933,6 +7934,13 @@ llvm::Value *CodeGenFunction::EmitSafeCxxFatPointer(llvm::Value *Ptr,
 
 LValue CodeGenFunction::MakeSafeCxxSliceLValue(llvm::Value *Fat,
                                                QualType SliceTy) {
+  if (SliceTy->isSafeCxxDynType()) {
+    // Nothing is known of the object but its address and method table.
+    Address Object(Builder.CreateExtractValue(Fat, 0, "dyn.ptr"), Int8Ty,
+                   CharUnits::One());
+    return MakeAddrLValue(Object, SliceTy, AlignmentSource::Type)
+        .setSafeCxxSliceLength(Builder.CreateExtractValue(Fat, 1, "dyn.table"));
+  }
   QualType ElemTy = getContext().getSafeCxxSliceElementType(SliceTy);
   llvm::Value *Ptr = Builder.CreateExtractValue(Fat, 0, "slice.ptr");
   llvm::Value *Length = Builder.CreateExtractValue(Fat, 1, "slice.len");
@@ -7960,6 +7968,120 @@ llvm::Value *CodeGenFunction::EmitSafeCxxSliceAddress(const Expr *E) {
   return EmitSafeCxxFatPointer(LV.getPointer(*this),
                                getSafeCxxSliceLength(*this, LV, E),
                                getContext().getPointerType(E->getType()));
+}
+
+llvm::Value *CodeGenFunction::EmitSafeCxxDynTable(QualType T, QualType DynTy) {
+  ASTContext &Ctx = getContext();
+  SmallVector<CXXMethodDecl *, 8> Methods;
+  CXXRecordDecl *Impl = getSafeCxxDynTableMethods(
+      Ctx, T, DynTy->getAsCXXRecordDecl(), Methods);
+  if (!Impl) {
+    CGM.Error(SourceLocation(), "cannot find the impl for a 'dyn' conversion");
+    return llvm::PoisonValue::get(SizeTy);
+  }
+
+  // One table for each impl, whatever the markers of the dyn type are.
+  SmallString<128> Name("__safecxx_dyn_table.");
+  llvm::raw_svector_ostream OS(Name);
+  CGM.getCXXABI().getMangleContext().mangleCanonicalTypeName(
+      Ctx.getCanonicalTagType(Impl), OS);
+  llvm::GlobalVariable *Table =
+      CGM.getModule().getGlobalVariable(Name, /*AllowInternal=*/true);
+  if (!Table) {
+    // The size and alignment of the object, the function that destroys it, or
+    // null, and the methods in the order of the interface.
+    TypeInfoChars Info = Ctx.getTypeInfoInChars(T);
+    llvm::Constant *Destroy = llvm::ConstantPointerNull::get(Int8PtrTy);
+    if (const auto *RD = T->getAsCXXRecordDecl();
+        RD && !RD->hasTrivialDestructor())
+      if (CXXDestructorDecl *Dtor = RD->getDestructor();
+          Dtor && !Dtor->isDeleted())
+        Destroy = CGM.getAddrOfCXXStructor(GlobalDecl(Dtor, Dtor_Complete));
+    SmallVector<llvm::Constant *, 8> Entries = {
+        llvm::ConstantInt::get(SizeTy, Info.Width.getQuantity()),
+        llvm::ConstantInt::get(SizeTy, Info.Align.getQuantity()), Destroy};
+    for (CXXMethodDecl *M : Methods)
+      Entries.push_back(CGM.GetAddrOfFunction(M));
+    llvm::Constant *Init = llvm::ConstantStruct::getAnon(Entries);
+
+    // An impl for a type that no other translation unit can name is local.
+    bool Shared = isExternallyVisible(Impl->getLinkageInternal());
+    Table = new llvm::GlobalVariable(
+        CGM.getModule(), Init->getType(), /*isConstant=*/true,
+        Shared ? llvm::GlobalValue::LinkOnceODRLinkage
+               : llvm::GlobalValue::InternalLinkage,
+        Init, Name);
+    // The address of a table means nothing: two types can share one, and one
+    // type can have two.
+    Table->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
+    Table->setAlignment(CGM.getPointerAlign().getAsAlign());
+    if (Shared) {
+      Table->setVisibility(llvm::GlobalValue::HiddenVisibility);
+      if (CGM.supportsCOMDAT())
+        Table->setComdat(CGM.getModule().getOrInsertComdat(Name));
+    }
+  }
+  return Builder.CreatePtrToInt(Table, SizeTy);
+}
+
+void CodeGenFunction::EmitSafeCxxDynMethodBody(const FunctionDecl *FD,
+                                               unsigned Index,
+                                               SourceLocation Loc) {
+  ASTContext &Ctx = getContext();
+  llvm::Value *Self =
+      Builder.CreateLoad(GetAddrOfLocalVar(FD->getParamDecl(0)), "self");
+  llvm::Value *Object = Builder.CreateExtractValue(Self, 0, "dyn.ptr");
+  llvm::Value *Table = Builder.CreateIntToPtr(
+      Builder.CreateExtractValue(Self, 1, "dyn.table"), Int8PtrTy);
+
+  // The size, the alignment and the destroy function come first.
+  CharUnits WordSize = CGM.getPointerSize();
+  Address Slot(Builder.CreateConstInBoundsGEP1_64(
+                   Int8Ty, Table, (Index + 3) * WordSize.getQuantity()),
+               Int8PtrTy, CGM.getPointerAlign());
+  llvm::LoadInst *Callee = Builder.CreateLoad(Slot, "dyn.method");
+  Callee->setMetadata(llvm::LLVMContext::MD_invariant_load,
+                      llvm::MDNode::get(getLLVMContext(), {}));
+
+  // The method takes the address of the object alone.
+  const auto *FPT = FD->getType()->castAs<FunctionProtoType>();
+  SmallVector<QualType, 8> ParamTypes(FPT->param_types());
+  ParamTypes[0] = Ctx.VoidPtrTy;
+  CallArgList Args;
+  Args.add(RValue::get(Object), Ctx.VoidPtrTy);
+  for (const ParmVarDecl *P : FD->parameters().drop_front())
+    EmitDelegateCallArg(Args, P, Loc);
+  FunctionProtoType::ExtProtoInfo EPI;
+  EPI.ExtInfo = FPT->getExtInfo();
+  EPI.ExceptionSpec.Type =
+      FPT->isNothrow() ? EST_BasicNoexcept : EST_None;
+  QualType ResultTy = FPT->getReturnType();
+  QualType CalleeTy = Ctx.getFunctionType(ResultTy, ParamTypes, EPI);
+  const CGFunctionInfo &Info = CGM.getTypes().arrangeFreeFunctionCall(
+      Args, CalleeTy->castAs<FunctionType>(), /*ChainCall=*/false,
+      /*ABIInfoFD=*/nullptr);
+
+  ReturnValueSlot Slot2;
+  if (!ResultTy->isVoidType() &&
+      (Info.getReturnInfo().getKind() == ABIArgInfo::Indirect ||
+       hasAggregateEvaluationKind(ResultTy)))
+    Slot2 = ReturnValueSlot(ReturnValue, ResultTy.isVolatileQualified(),
+                            /*IsUnused=*/false,
+                            /*IsExternallyDestructed=*/true);
+  RValue Result = EmitCall(
+      Info, CGCallee(CGCalleeInfo(CalleeTy->castAs<FunctionProtoType>()),
+                     Callee),
+      Slot2, Args, /*CallOrInvoke=*/nullptr, /*IsMustTail=*/false, Loc);
+  if (FPT->getNoReturnAttr() || FD->isNoReturn()) {
+    EmitUnreachable(Loc);
+    Builder.ClearInsertionPoint();
+    return;
+  }
+  if (!ResultTy->isVoidType() && Slot2.isNull())
+    EmitReturnOfRValue(Result, ResultTy);
+  else
+    EmitBranchThroughCleanup(ReturnBlock);
+  Builder.ClearInsertionPoint();
 }
 
 llvm::Value *CodeGenFunction::EmitSafeCxxLength(const Expr *E) {

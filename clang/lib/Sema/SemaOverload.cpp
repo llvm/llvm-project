@@ -203,6 +203,7 @@ ImplicitConversionRank clang::GetConversionRank(ImplicitConversionKind Kind) {
       ICR_Exact_Match,
       ICR_Conversion,
       ICR_Exact_Match,
+      ICR_Conversion,
   };
   static_assert(std::size(Rank) == (int)ICK_Num_Conversion_Kinds);
   return Rank[(int)Kind];
@@ -272,6 +273,7 @@ static const char *GetImplicitConversionName(ImplicitConversionKind Kind) {
       "Mutable borrow",
       "Array-to-slice conversion",
       "String-constant conversion",
+      "Dyn conversion",
   };
   static_assert(std::size(Name) == (int)ICK_Num_Conversion_Kinds);
   return Name[Kind];
@@ -2716,6 +2718,12 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
     // elements.
     SCS.Second = ICK_SafeCxx_Array_To_Slice;
     FromType = Slice;
+  } else if (QualType Dyn = S.getSafeCxxDynConversion(FromType, ToType,
+                                                      From->getExprLoc());
+             !Dyn.isNull()) {
+    // Likewise.
+    SCS.Second = ICK_SafeCxx_To_Dyn;
+    FromType = Dyn;
   } else if (S.IsPointerConversion(From, FromType, ToType, InOverloadResolution,
                                    FromType, IncompatibleObjC)) {
     // Pointer conversions (C++ 4.10).
@@ -6791,6 +6799,7 @@ static bool CheckConvertedConstantConversions(Sema &S,
   case ICK_HLSL_Packed_Type_Conversion:
   case ICK_SafeCxx_Array_To_Slice:
   case ICK_SafeCxx_String_Constant:
+  case ICK_SafeCxx_To_Dyn:
     return false;
 
   case ICK_Lvalue_To_Rvalue:

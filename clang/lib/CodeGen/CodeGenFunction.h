@@ -4773,8 +4773,16 @@ public:
   /// The lvalue of the slice of type \p SliceTy that the fat pointer \p Fat
   /// points to.
   LValue MakeSafeCxxSliceLValue(llvm::Value *Fat, QualType SliceTy);
-  /// The fat pointer to the slice glvalue \p E.
+  /// The fat pointer to the glvalue \p E of a slice or 'dyn I' type. The second
+  /// word of one to a 'dyn I' is the address of its method table.
   llvm::Value *EmitSafeCxxSliceAddress(const Expr *E);
+  /// The method table with which an object of type \p T is used as the Safe C++
+  /// type \p DynTy, `dyn I`, as a size_t.
+  llvm::Value *EmitSafeCxxDynTable(QualType T, QualType DynTy);
+  /// The body of a method of `impl<dyn I, I>`: calls the method at \p Index in
+  /// the table of the first parameter, with the same arguments.
+  void EmitSafeCxxDynMethodBody(const FunctionDecl *FD, unsigned Index,
+                                SourceLocation Loc);
   /// 'E~length' and 'E~as_pointer' of an array or slice glvalue \p E.
   llvm::Value *EmitSafeCxxLength(const Expr *E);
   llvm::Value *EmitSafeCxxDataPointer(const Expr *E);

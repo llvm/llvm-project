@@ -6499,16 +6499,28 @@ bool Sema::CheckSafeCxxSlicePointerConversion(QualType FromType,
   bool ToFat = ToType->isSafeCxxFatPointerType();
   // A cast to a reference binds a glvalue, which is a slice exactly when the
   // reference is fat.
+  QualType FromPointee =
+      ToType->isReferenceType() ? FromType : FromType->getPointeeType();
   if (ToType->isReferenceType())
-    FromFat = FromType->isSafeCxxSliceType();
-  if (FromFat == ToFat || ToType->isBooleanType() || ToType->isVoidType())
+    FromFat = FromType->isSafeCxxSliceType() || FromType->isSafeCxxDynType();
+  // The second word is a length for one and a method table for the other, and
+  // each interface has its own tables.
+  bool Mixed = FromFat && ToFat &&
+               (FromPointee->isSafeCxxDynType() ||
+                ToType->getPointeeType()->isSafeCxxDynType()) &&
+               !Context.hasSameUnqualifiedType(FromPointee,
+                                               ToType->getPointeeType());
+  if ((FromFat == ToFat && !Mixed) || ToType->isBooleanType() ||
+      ToType->isVoidType())
     return false;
   // A null pointer constant, or a nullptr_t, converts to a slice pointer.
   if (ToFat && FromType->isNullPtrType())
     return false;
+  bool IsDyn = (FromFat && FromPointee->isSafeCxxDynType()) ||
+               (ToFat && ToType->getPointeeType()->isSafeCxxDynType());
   Diag(Loc, diag::err_safecxx_slice_pointer_cast)
       << (FromFat ? FromType : ToType) << (FromFat ? ToType : FromType)
-      << Range;
+      << IsDyn << Range;
   return true;
 }
 
@@ -6606,6 +6618,107 @@ Expr *Sema::BuildSafeCxxArrayElements(Expr *E) {
 // Interfaces and impls
 //===----------------------------------------------------------------------===//
 
+/// The template template parameter `template <class> class Interface` at
+/// position \p Position of an implicit class template.
+static TemplateTemplateParmDecl *
+createSafeCxxInterfaceParam(ASTContext &Context, unsigned Position) {
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  auto *InnerParam = TemplateTypeParmDecl::Create(
+      Context, TU, SourceLocation(), SourceLocation(), /*D=*/1, /*P=*/0,
+      /*Id=*/nullptr, /*Typename=*/false, /*ParameterPack=*/false);
+  InnerParam->setImplicit();
+  NamedDecl *InnerParamDecls[] = {InnerParam};
+  auto *InnerParams = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), InnerParamDecls,
+      SourceLocation(), /*RequiresClause=*/nullptr);
+  auto *InterfaceParam = TemplateTemplateParmDecl::Create(
+      Context, TU, SourceLocation(), /*D=*/0, Position,
+      /*ParameterPack=*/false, &Context.Idents.get("Interface"),
+      TNK_Type_template, /*Typename=*/false, InnerParams);
+  InterfaceParam->setImplicit();
+  // Its context becomes the pattern record, where a declaration needs an
+  // access specifier.
+  InterfaceParam->setAccess(AS_public);
+  return InterfaceParam;
+}
+
+ClassTemplateDecl *Sema::getSafeCxxDynTemplate() {
+  if (SafeCxxDynTemplate)
+    return SafeCxxDynTemplate;
+
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  IdentifierInfo *II = &Context.Idents.get(SafeCxxDynTemplateName);
+  for (NamedDecl *D : TU->lookup(II))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxDynTemplate(TD))
+      return SafeCxxDynTemplate = TD;
+
+  // template <template <class> class Interface, bool Send, bool Sync>
+  // struct __safecxx_dyn/(b = static);
+  auto MarkerParam = [&](unsigned Position, StringRef Name) {
+    auto *Param = NonTypeTemplateParmDecl::Create(
+        Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, Position,
+        &Context.Idents.get(Name), Context.BoolTy, /*ParameterPack=*/false,
+        Context.getTrivialTypeSourceInfo(Context.BoolTy));
+    Param->setImplicit();
+    return Param;
+  };
+  NamedDecl *ParamDecls[] = {createSafeCxxInterfaceParam(Context, 0),
+                             MarkerParam(1, "Send"), MarkerParam(2, "Sync")};
+  auto *Params = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), ParamDecls,
+      SourceLocation(), /*RequiresClause=*/nullptr);
+  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
+                                        SourceLocation(), SourceLocation(), II);
+  Pattern->setImplicit();
+  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
+                                       DeclarationName(II), Params, Pattern);
+  TD->setImplicit();
+  Pattern->setDescribedClassTemplate(TD);
+  // What the object borrows outlives b.
+  Context.setClassLifetimeParams(Pattern, {&Context.Idents.get("b")});
+  Pattern->addAttr(SafeCxxStaticLifetimesAttr::CreateImplicit(
+      Context, /*Mask=*/1, SourceLocation()));
+  attachSafeCxxImplicitTemplateToGlobalModule(TD);
+  TU->addDecl(TD);
+  return SafeCxxDynTemplate = TD;
+}
+
+TypeResult Sema::ActOnSafeCxxDynType(SourceLocation DynLoc,
+                                     TemplateName Interface,
+                                     SourceLocation InterfaceLoc, bool Send,
+                                     bool Sync, SourceLocation EndLoc) {
+  // An interface that isn't defined yet is checked where the type is used.
+  if (auto *TD =
+          dyn_cast_or_null<ClassTemplateDecl>(Interface.getAsTemplateDecl());
+      TD && TD->getTemplatedDecl()->getDefinition() &&
+      !TD->getTemplatedDecl()->getDefinition()->isBeingDefined() &&
+      !checkSafeCxxDynInterface(TD, InterfaceLoc, /*Diagnose=*/true))
+    return true;
+
+  TemplateArgumentListInfo Args(DynLoc, EndLoc);
+  Args.addArgument(TemplateArgumentLoc(
+      Context, TemplateArgument(Interface), /*TemplateKWLoc=*/SourceLocation(),
+      NestedNameSpecifierLoc(), InterfaceLoc));
+  for (bool Marker : {Send, Sync}) {
+    auto *Lit = CXXBoolLiteralExpr::Create(Context, Marker, Context.BoolTy,
+                                           EndLoc);
+    Args.addArgument(TemplateArgumentLoc(
+        TemplateArgument(Lit, /*IsCanonical=*/false), Lit));
+  }
+  QualType Dyn = CheckTemplateIdType(ElaboratedTypeKeyword::None,
+                                     TemplateName(getSafeCxxDynTemplate()),
+                                     DynLoc, Args, /*Scope=*/nullptr,
+                                     /*ForNestedNameSpecifier=*/false);
+  if (Dyn.isNull())
+    return true;
+
+  TypeLocBuilder TLB;
+  TLB.push<TemplateSpecializationTypeLoc>(Dyn).set(
+      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), DynLoc,
+      Args);
+  return CreateParsedType(Dyn, TLB.getTypeSourceInfo(Context, Dyn));
+}
+
 ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
   if (SafeCxxImplTemplate)
     return SafeCxxImplTemplate;
@@ -6623,23 +6736,8 @@ ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
       &Context.Idents.get("Self"), /*Typename=*/false,
       /*ParameterPack=*/false);
   SelfParam->setImplicit();
-  auto *InnerParam = TemplateTypeParmDecl::Create(
-      Context, TU, SourceLocation(), SourceLocation(), /*D=*/1, /*P=*/0,
-      /*Id=*/nullptr, /*Typename=*/false, /*ParameterPack=*/false);
-  InnerParam->setImplicit();
-  NamedDecl *InnerParamDecls[] = {InnerParam};
-  auto *InnerParams = TemplateParameterList::Create(
-      Context, SourceLocation(), SourceLocation(), InnerParamDecls,
-      SourceLocation(), /*RequiresClause=*/nullptr);
-  auto *InterfaceParam = TemplateTemplateParmDecl::Create(
-      Context, TU, SourceLocation(), /*D=*/0, /*P=*/1,
-      /*ParameterPack=*/false, &Context.Idents.get("Interface"),
-      TNK_Type_template, /*Typename=*/false, InnerParams);
-  InterfaceParam->setImplicit();
-  // Its context becomes the pattern record, where a declaration needs an
-  // access specifier.
-  InterfaceParam->setAccess(AS_public);
-  NamedDecl *ParamDecls[] = {SelfParam, InterfaceParam};
+  NamedDecl *ParamDecls[] = {SelfParam,
+                             createSafeCxxInterfaceParam(Context, 1)};
   auto *Params = TemplateParameterList::Create(
       Context, SourceLocation(), SourceLocation(), ParamDecls,
       SourceLocation(), /*RequiresClause=*/nullptr);
@@ -6803,27 +6901,6 @@ void Sema::CheckSafeCxxInterfaceMembers(CXXRecordDecl *RD) {
     if (!isa<TagDecl>(D))
       D->setInvalidDecl();
   }
-}
-
-/// Whether the impl method \p M has the signature of the interface method
-/// \p IM: the same parameter and return types. Exception specifications may
-/// differ (an impl method may be noexcept).
-static bool isSafeCxxSameSignature(ASTContext &Context, const CXXMethodDecl *M,
-                                   const CXXMethodDecl *IM) {
-  const auto *A = M->getType()->getAs<FunctionProtoType>();
-  const auto *B = IM->getType()->getAs<FunctionProtoType>();
-  if (!A || !B || A->getNumParams() != B->getNumParams() ||
-      A->isVariadic() != B->isVariadic() ||
-      M->isExplicitObjectMemberFunction() !=
-          IM->isExplicitObjectMemberFunction() ||
-      M->isStatic() != IM->isStatic())
-    return false;
-  if (!Context.hasSameType(A->getReturnType(), B->getReturnType()))
-    return false;
-  for (unsigned I = 0, N = A->getNumParams(); I != N; ++I)
-    if (!Context.hasSameType(A->getParamType(I), B->getParamType(I)))
-      return false;
-  return true;
 }
 
 /// The interface I of the impl \p Impl, a specialization `impl<X, I>`, and
@@ -7070,6 +7147,234 @@ static bool isSafeCxxSendSyncInterface(const ClassTemplateDecl *Interface,
   return true;
 }
 
+bool Sema::ActOnSafeCxxDynMarker(TemplateName Marker, SourceLocation Loc,
+                                 bool &Send, bool &Sync) {
+  auto *Interface =
+      dyn_cast_or_null<ClassTemplateDecl>(Marker.getAsTemplateDecl());
+  bool IsSync = false;
+  if (!Interface || !isSafeCxxSendSyncInterface(Interface, IsSync)) {
+    Diag(Loc, diag::err_safecxx_dyn_marker) << Marker;
+    return false;
+  }
+  (IsSync ? Sync : Send) = true;
+  return true;
+}
+
+bool Sema::checkSafeCxxDynInterface(ClassTemplateDecl *Interface,
+                                    SourceLocation Loc, bool Diagnose) {
+  CXXRecordDecl *Pattern = nullptr;
+  for (ClassTemplateDecl *TD = Interface; TD && !Pattern;
+       TD = TD->getInstantiatedFromMemberTemplate())
+    Pattern = TD->getTemplatedDecl()->getDefinition();
+  if (!Pattern || Pattern->isBeingDefined())
+    return false;
+
+  // In the order of err_safecxx_dyn_interface's select.
+  enum Reason {
+    AssociatedType,
+    Static,
+    Template,
+    NoSelfBorrow,
+    UsesSelfType,
+    DeducedReturn,
+    Variadic
+  };
+  auto Reject = [&](const NamedDecl *Member, Reason R) {
+    if (Diagnose) {
+      std::string Name =
+          (Interface->getName() + "::" + Member->getNameAsString()).str();
+      Diag(Loc, diag::err_safecxx_dyn_interface)
+          << Interface << R << "'" + Name + "'";
+      Diag(Member->getLocation(), diag::note_safecxx_interface_member_here)
+          << Name;
+    }
+    return false;
+  };
+
+  QualType SelfType = getSafeCxxSelfType(Pattern);
+  unsigned Depth = SelfType->castAs<TemplateTypeParmType>()->getDepth();
+  auto UsesSelf = [&](QualType T) {
+    llvm::SmallBitVector Used(1);
+    MarkUsedTemplateParameters(TemplateArgument(T.getCanonicalType()),
+                               /*OnlyDeduced=*/false, Depth, Used);
+    return Used.test(0);
+  };
+  for (Decl *D : Pattern->decls()) {
+    if (auto *Alias = dyn_cast<TypedefNameDecl>(D);
+        Alias && Alias->hasAttr<SafeCxxAssociatedTypeAttr>())
+      return Reject(Alias, AssociatedType);
+    if (auto *FTD = dyn_cast<FunctionTemplateDecl>(D))
+      return Reject(FTD, Template);
+    auto *M = dyn_cast<CXXMethodDecl>(D);
+    if (!M || M->isImplicit() || M->isInvalidDecl())
+      continue;
+    if (M->isStatic())
+      return Reject(M, Static);
+    const auto *Self =
+        M->isExplicitObjectMemberFunction()
+            ? M->getParamDecl(0)->getType()->getAs<BorrowType>()
+            : nullptr;
+    if (!Self ||
+        !Context.hasSameUnqualifiedType(Self->getPointeeType(), SelfType))
+      return Reject(M, NoSelfBorrow);
+    if (M->getReturnType()->getContainedDeducedType())
+      return Reject(M, DeducedReturn);
+    if (M->isVariadic())
+      return Reject(M, Variadic);
+    if (UsesSelf(M->getReturnType()))
+      return Reject(M, UsesSelfType);
+    for (const ParmVarDecl *P : M->parameters().drop_front())
+      if (UsesSelf(P->getType()))
+        return Reject(M, UsesSelfType);
+  }
+  return true;
+}
+
+bool Sema::defineSafeCxxDynImpl(ClassTemplateSpecializationDecl *Impl,
+                                QualType Dyn, ClassTemplateDecl *Interface,
+                                SourceLocation Loc) {
+  if (Impl->getDefinition())
+    return !Impl->isInvalidDecl();
+  if (!checkSafeCxxDynInterface(Interface, Loc, /*Diagnose=*/false))
+    return false;
+  QualType InterfaceType =
+      buildSafeCxxInterfaceType(*this, Interface, Dyn, Loc);
+  if (InterfaceType.isNull() || !isCompleteType(Loc, InterfaceType))
+    return false;
+  SmallVector<CXXMethodDecl *, 8> Methods;
+  getSafeCxxInterfaceMethods(
+      InterfaceType->getAsCXXRecordDecl()->getDefinition(), Methods);
+
+  Impl->setSpecializationKind(TSK_ImplicitInstantiation);
+  Impl->setPointOfInstantiation(Loc);
+  Impl->setImplicit();
+  Impl->startDefinition();
+  for (unsigned Index = 0; Index != Methods.size(); ++Index) {
+    CXXMethodDecl *IM = Methods[Index];
+    // Located at the interface's declaration, wherever it is first used.
+    SourceLocation MethodLoc = IM->getLocation();
+    auto *M = CXXMethodDecl::Create(
+        Context, Impl, MethodLoc,
+        DeclarationNameInfo(IM->getDeclName(), MethodLoc), IM->getType(),
+        Context.getTrivialTypeSourceInfo(IM->getType(), MethodLoc), SC_None,
+        /*UsesFPIntrin=*/false, /*isInline=*/true,
+        ConstexprSpecKind::Unspecified, MethodLoc);
+    SmallVector<ParmVarDecl *, 4> Params;
+    for (const ParmVarDecl *P : IM->parameters()) {
+      auto *NewP = ParmVarDecl::Create(
+          Context, M, P->getLocation(), P->getLocation(), P->getIdentifier(),
+          P->getType(),
+          Context.getTrivialTypeSourceInfo(P->getType(), P->getLocation()),
+          SC_None, /*DefArg=*/nullptr);
+      NewP->setScopeInfo(/*scopeDepth=*/0, Params.size());
+      if (Params.empty())
+        NewP->setExplicitObjectParameterLoc(MethodLoc);
+      Params.push_back(NewP);
+    }
+    M->setParams(Params);
+    M->setAccess(AS_public);
+    M->setImplicit();
+    if (IM->hasAttr<CXX11NoReturnAttr>())
+      M->addAttr(CXX11NoReturnAttr::CreateImplicit(Context, MethodLoc));
+    // CodeGen emits the call through the method table for this empty body.
+    M->addAttr(SafeCxxDynMethodAttr::CreateImplicit(Context, Index, MethodLoc));
+    M->setBody(CompoundStmt::Create(Context, {}, FPOptionsOverride(), MethodLoc,
+                                    MethodLoc));
+    Impl->addDecl(M);
+  }
+  Impl->completeDefinition();
+  return true;
+}
+
+/// The type that \p T points to or borrows, or null; \p IsBorrow says which.
+static QualType getSafeCxxPointerOrBorrowPointee(QualType T, bool &IsBorrow) {
+  if (const auto *P = T->getAs<PointerType>()) {
+    IsBorrow = false;
+    return P->getPointeeType();
+  }
+  if (const auto *B = T->getAs<BorrowType>()) {
+    IsBorrow = true;
+    return B->getPointeeType();
+  }
+  return QualType();
+}
+
+/// Whether the type `dyn I` that \p Dyn declares has `+ send`, or `+ sync` if
+/// \p Sync is set.
+static bool hasSafeCxxDynMarker(const CXXRecordDecl *Dyn, bool Sync) {
+  const TemplateArgument &Arg = cast<ClassTemplateSpecializationDecl>(Dyn)
+                                    ->getTemplateArgs()[Sync ? 2 : 1];
+  return Arg.getKind() == TemplateArgument::Integral &&
+         Arg.getAsIntegral().getBoolValue();
+}
+
+QualType Sema::getSafeCxxDynConversion(QualType FromType, QualType ToType,
+                                       SourceLocation Loc) {
+  // Only like converts to like: a pointer to a pointer, a borrow to a borrow.
+  bool ToBorrow = false, FromBorrow = false;
+  QualType ToPointee = getSafeCxxPointerOrBorrowPointee(ToType, ToBorrow);
+  if (ToPointee.isNull() || !ToPointee->isSafeCxxDynType())
+    return QualType();
+  QualType FromPointee = getSafeCxxPointerOrBorrowPointee(FromType, FromBorrow);
+  if (FromPointee.isNull() || FromBorrow != ToBorrow ||
+      FromPointee->isDependentType() ||
+      Context.hasSameUnqualifiedType(FromPointee, ToPointee))
+    return QualType();
+  const CXXRecordDecl *Dyn = ToPointee->getAsCXXRecordDecl();
+  ClassTemplateDecl *Interface = getSafeCxxDynInterface(Dyn);
+  if (!Interface)
+    return QualType();
+
+  if (FromPointee->isSafeCxxDynType()) {
+    // 'dyn I + send' converts to 'dyn I', with the same table.
+    const CXXRecordDecl *FromDyn = FromPointee->getAsCXXRecordDecl();
+    const ClassTemplateDecl *FromInterface = getSafeCxxDynInterface(FromDyn);
+    if (!FromInterface || FromInterface->getCanonicalDecl() !=
+                              Interface->getCanonicalDecl())
+      return QualType();
+    for (bool Sync : {false, true})
+      if (hasSafeCxxDynMarker(Dyn, Sync) && !hasSafeCxxDynMarker(FromDyn, Sync))
+        return QualType();
+  } else {
+    // The table gives a size, so a slice has none to give.
+    QualType T = FromPointee.getUnqualifiedType();
+    if (T->isSafeCxxSliceType() || T->isArrayType() || !T->isObjectType() ||
+        !isCompleteType(Loc, T) ||
+        !checkSafeCxxDynInterface(Interface, Loc, /*Diagnose=*/false) ||
+        !isSafeCxxImplemented(T, Interface, Loc))
+      return QualType();
+    for (bool Sync : {false, true})
+      if (hasSafeCxxDynMarker(Dyn, Sync) && !isSafeCxxSendOrSync(Loc, T, Sync))
+        return QualType();
+  }
+
+  QualType Pointee = Context.getQualifiedType(ToPointee.getUnqualifiedType(),
+                                              FromPointee.getQualifiers());
+  return ToBorrow ? Context.getBorrowType(Pointee)
+                  : Context.getPointerType(Pointee);
+}
+
+void Sema::markSafeCxxDynTableReferenced(SourceLocation Loc, QualType FromType,
+                                         QualType ToType) {
+  bool IsBorrow = false;
+  QualType T = getSafeCxxPointerOrBorrowPointee(FromType, IsBorrow);
+  if (T->isSafeCxxDynType())
+    return;
+  SmallVector<CXXMethodDecl *, 8> Methods;
+  getSafeCxxDynTableMethods(
+      Context, T,
+      getSafeCxxPointerOrBorrowPointee(ToType, IsBorrow)->getAsCXXRecordDecl(),
+      Methods);
+  for (CXXMethodDecl *M : Methods)
+    MarkFunctionReferenced(Loc, M);
+  // The table can destroy the object, for the owners of a 'dyn I'.
+  if (const auto *RD = T->getAsCXXRecordDecl();
+      RD && !RD->hasTrivialDestructor())
+    if (CXXDestructorDecl *Dtor = LookupDestructor(RD->getDefinition());
+        Dtor && !Dtor->isDeleted())
+      MarkFunctionReferenced(Loc, Dtor);
+}
+
 namespace {
 /// Derives whether a type is send or sync from its structure.
 class SafeCxxSendSync {
@@ -7133,6 +7438,9 @@ public:
     if (T->isFunctionType() || T->isBuiltinType() || T->isEnumeralType() ||
         T->isVectorType() || T->isAnyComplexType() || T->isBitIntType())
       return true;
+    // A dyn type hides what the object is, so it says so itself.
+    if (T->isSafeCxxDynType())
+      return hasSafeCxxDynMarker(T->getAsCXXRecordDecl(), Sync);
     if (!T->isRecordType() || !S.isCompleteType(Loc, T))
       return false;
 
@@ -7403,6 +7711,15 @@ bool Sema::isSafeCxxImplDefined(SourceLocation Loc, QualType T) {
       Interface && isSafeCxxSendSyncInterface(Interface, Sync) &&
       isSafeCxxSendOrSync(Loc, Self, Sync))
     return true;
+  else if (Interface && Self->isSafeCxxDynType()) {
+    // 'dyn I' implements I.
+    const ClassTemplateDecl *Own =
+        getSafeCxxDynInterface(Self->getAsCXXRecordDecl());
+    if (Own && Own->getCanonicalDecl() == Interface->getCanonicalDecl())
+      return defineSafeCxxDynImpl(
+          cast<ClassTemplateSpecializationDecl>(T->getAsCXXRecordDecl()), Self,
+          Interface, Loc);
+  }
   // Instantiates a partial specialization that matches, without diagnosing
   // the primary template's missing definition.
   return isCompleteType(Loc, T) && !RD->isInvalidDecl();
@@ -7623,35 +7940,66 @@ ExprResult Sema::BuildSafeCxxSelfInterfaceMemberReference(
     Expr *Base, SourceLocation OpLoc, bool IsArrow,
     SourceLocation TemplateKWLoc, const DeclarationNameInfo &NameInfo,
     const TemplateArgumentListInfo *TemplateArgs, const Scope *S) {
-  // Only in a method of an interface instantiated for X, on an object of
-  // type X.
-  auto *Method =
-      dyn_cast_or_null<CXXMethodDecl>(getCurFunctionDecl(/*AllowLambda=*/true));
-  auto *Spec = Method ? dyn_cast<ClassTemplateSpecializationDecl>(
-                            Method->getParent())
-                      : nullptr;
-  if (!Spec || !isSafeCxxInterface(Spec->getSpecializedTemplate()))
-    return ExprEmpty();
-  const TemplateArgumentList &Args = Spec->getTemplateArgs();
-  if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Type)
-    return ExprEmpty();
-  QualType Self = Args[0].getAsType();
   QualType ObjectType = Base->getType();
   if (IsArrow)
     ObjectType = ObjectType->getPointeeType();
-  if (ObjectType.isNull() || !Context.hasSameUnqualifiedType(ObjectType, Self))
+  if (ObjectType.isNull())
     return ExprEmpty();
+  // The members of 'dyn I' are I's methods, everywhere.
+  bool IsDyn = ObjectType->isSafeCxxDynType();
+  QualType Self;
+  ClassTemplateDecl *Interface = nullptr;
+  if (IsDyn) {
+    Self = ObjectType.getUnqualifiedType();
+    Interface = getSafeCxxDynInterface(ObjectType->getAsCXXRecordDecl());
+    if (!Interface)
+      return ExprEmpty();
+  } else {
+    // Only in a method of an interface instantiated for X, on an object of
+    // type X.
+    auto *Method = dyn_cast_or_null<CXXMethodDecl>(
+        getCurFunctionDecl(/*AllowLambda=*/true));
+    auto *Spec = Method ? dyn_cast<ClassTemplateSpecializationDecl>(
+                              Method->getParent())
+                        : nullptr;
+    if (!Spec || !isSafeCxxInterface(Spec->getSpecializedTemplate()))
+      return ExprEmpty();
+    const TemplateArgumentList &Args = Spec->getTemplateArgs();
+    if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Type)
+      return ExprEmpty();
+    Self = Args[0].getAsType();
+    if (!Context.hasSameUnqualifiedType(ObjectType, Self))
+      return ExprEmpty();
+    Interface = Spec->getSpecializedTemplate();
+  }
 
   SourceLocation Loc = NameInfo.getLoc();
-  QualType ImplType = buildSafeCxxImplType(*this, Self,
-                                           Spec->getSpecializedTemplate(), Loc);
-  if (ImplType.isNull() || !isSafeCxxImplDefined(Loc, ImplType))
-    return ExprEmpty();
+  // In a template, a destructor call on a type parameter can name one.
+  if (IsDyn && NameInfo.getName().getNameKind() ==
+                   DeclarationName::CXXDestructorName) {
+    RequireCompleteType(Loc, ObjectType, diag::err_incomplete_member_access);
+    return ExprError();
+  }
+  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
+  if (ImplType.isNull() || !isSafeCxxImplDefined(Loc, ImplType)) {
+    if (!IsDyn)
+      return ExprEmpty();
+    // The interface was incomplete, or not usable, where the type was named.
+    if (checkSafeCxxDynInterface(Interface, Loc, /*Diagnose=*/true))
+      Diag(Loc, diag::err_safecxx_not_implemented) << Self << Interface;
+    return ExprError();
+  }
   auto *Impl = ImplType->getAsCXXRecordDecl();
   LookupResult R(*this, NameInfo, LookupMemberName);
   LookupQualifiedName(R, Impl);
-  if (R.empty() || R.isAmbiguous())
+  if (R.isAmbiguous())
     return ExprEmpty();
+  if (R.empty()) {
+    if (!IsDyn)
+      return ExprEmpty();
+    Diag(Loc, diag::err_no_member) << NameInfo.getName() << ObjectType;
+    return ExprError();
+  }
   CXXScopeSpec SS;
   makeSafeCxxImplQualifier(*this, SS, ImplType, Loc, Loc);
   if (IsArrow) {

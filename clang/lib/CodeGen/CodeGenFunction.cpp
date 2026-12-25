@@ -1628,6 +1628,8 @@ void CodeGenFunction::GenerateCode(GlobalDecl GD, llvm::Function *Fn,
     // for delegate call to make sure this is the original call op and not the
     // new forwarding function for the static invoker.
     EmitLambdaInAllocaCallOpBody(cast<CXXMethodDecl>(FD));
+  } else if (const auto *Dyn = FD->getAttr<SafeCxxDynMethodAttr>()) {
+    EmitSafeCxxDynMethodBody(FD, Dyn->getIndex(), Loc);
   } else if (FD->isDefaulted() && isa<CXXMethodDecl>(FD) &&
              (cast<CXXMethodDecl>(FD)->isCopyAssignmentOperator() ||
               cast<CXXMethodDecl>(FD)->isMoveAssignmentOperator())) {

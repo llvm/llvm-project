@@ -1629,9 +1629,12 @@ llvm::DIType *CGDebugInfo::CreateSafeCxxFatPointerType(const Type *Ty,
                                                        QualType SliceTy,
                                                        llvm::DIFile *Unit) {
   // A pointer, borrow or reference to '[T; dyn]' is shown as a structure of
-  // a pointer to the first element and the number of elements.
+  // a pointer to the first element and the number of elements; one to 'dyn I'
+  // as a pointer to the object and the address of its method table.
   ASTContext &Ctx = CGM.getContext();
-  QualType ElemTy = Ctx.getSafeCxxSliceElementType(SliceTy);
+  bool IsDyn = SliceTy->isSafeCxxDynType();
+  QualType ElemTy =
+      IsDyn ? Ctx.VoidTy : Ctx.getSafeCxxSliceElementType(SliceTy);
   QualType PtrTy = Ctx.getPointerType(ElemTy);
   QualType SizeTy = Ctx.getSizeType();
   uint64_t PtrSize = Ctx.getTypeSize(PtrTy);
@@ -1641,7 +1644,8 @@ llvm::DIType *CGDebugInfo::CreateSafeCxxFatPointerType(const Type *Ty,
                                 Ctx.getTypeAlign(PtrTy), 0,
                                 llvm::DINode::FlagZero,
                                 getOrCreateType(PtrTy, Unit)),
-      DBuilder.createMemberType(Unit, "length", Unit, 0, SizeSize,
+      DBuilder.createMemberType(Unit, IsDyn ? "table" : "length", Unit, 0,
+                                SizeSize,
                                 Ctx.getTypeAlign(SizeTy), PtrSize,
                                 llvm::DINode::FlagZero,
                                 getOrCreateType(SizeTy, Unit))};

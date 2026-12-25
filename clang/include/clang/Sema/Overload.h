@@ -229,6 +229,10 @@ class Sema;
     /// to std2::string_constant<C>, borrowing its text.
     ICK_SafeCxx_String_Constant,
 
+    /// Safe C++ dyn conversion: a pointer or borrow to a T that implements the
+    /// interface I converts to the same kind of pointer to 'dyn I'.
+    ICK_SafeCxx_To_Dyn,
+
     /// The number of conversion kinds
     ICK_Num_Conversion_Kinds,
   };

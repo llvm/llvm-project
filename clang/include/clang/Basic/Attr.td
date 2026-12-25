@@ -1039,6 +1039,16 @@ def SafeCxxAssociatedType : InheritableAttr {
   let Documentation = [InternalOnly];
 }
 
+// [Safe C++] A method of 'impl<dyn I, I>', whose body CodeGen provides: it
+// calls the method at this index in the method table of its 'self'.
+def SafeCxxDynMethod : InheritableAttr {
+  // This attribute has no spellings as it is only ever created implicitly.
+  let Spellings = [];
+  let Args = [UnsignedArgument<"Index">];
+  let SemaHandler = 0;
+  let Documentation = [InternalOnly];
+}
+
 // [Safe C++] The lifetime parameters of a class that are declared '= static',
 // one bit each: where no lifetime is written, they are '/static' outside the
 // parameters of a function.

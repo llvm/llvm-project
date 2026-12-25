@@ -121,6 +121,14 @@ ParsedType Sema::getDestructorName(const IdentifierInfo &II,
                                    SourceLocation NameLoc, Scope *S,
                                    CXXScopeSpec &SS, ParsedType ObjectTypePtr,
                                    bool EnteringContext) {
+  // Safe C++: the destructor of the object of a 'dyn I' can't be named.
+  if (QualType ObjectType = GetTypeFromParser(ObjectTypePtr);
+      !ObjectType.isNull() && ObjectType->isSafeCxxDynType()) {
+    RequireCompleteType(NameLoc, ObjectType,
+                        diag::err_incomplete_member_access);
+    return nullptr;
+  }
+
   // Determine where to perform name lookup.
 
   // FIXME: This area of the standard is very messy, and the current
@@ -5446,6 +5454,13 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
                              VK_PRValue, /*BasePath=*/nullptr, CCK)
                .get();
     break;
+  case ICK_SafeCxx_To_Dyn:
+    markSafeCxxDynTableReferenced(From->getExprLoc(), From->getType(),
+                                  SCS.getToType(1));
+    From = ImpCastExprToType(From, SCS.getToType(1), CK_SafeCxxToDyn,
+                             VK_PRValue, /*BasePath=*/nullptr, CCK)
+               .get();
+    break;
   case ICK_SafeCxx_String_Constant:
     if (const auto *Lit = dyn_cast<StringLiteral>(From->IgnoreParens()))
       if (!checkSafeCxxStringConstantText(Lit, SCS.getToType(1)))
@@ -7245,6 +7260,13 @@ ExprResult Sema::ActOnStartCXXMemberReference(Scope *S, Expr *Base,
   if (!BaseType->isRecordType()) {
     ObjectType = ParsedType::make(BaseType);
     MayBePseudoDestructor = true;
+    return Base;
+  }
+
+  // Safe C++: a 'dyn I' is never complete. Its members are the methods of I,
+  // which are looked up later.
+  if (BaseType->isSafeCxxDynType()) {
+    ObjectType = ParsedType::make(BaseType);
     return Base;
   }
 

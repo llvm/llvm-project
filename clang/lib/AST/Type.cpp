@@ -915,7 +915,16 @@ bool Type::isSafeCxxFatPointerType() const {
     Pointee = RT->getPointeeType();
   else
     return false;
-  return Pointee->isSafeCxxSliceType();
+  return Pointee->isSafeCxxUnsizedType();
+}
+
+bool Type::isSafeCxxUnsizedType() const {
+  return isSafeCxxSliceType() || isSafeCxxDynType();
+}
+
+bool Type::isSafeCxxDynType() const {
+  const auto *RT = dyn_cast<RecordType>(CanonicalType);
+  return RT && isSafeCxxDynRecord(RT->getDecl());
 }
 
 const RecordType *Type::getAsStructureType() const {

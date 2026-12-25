@@ -5732,6 +5732,10 @@ ASTContext::getClassLifetimeVariance(const CXXRecordDecl *RD) const {
   SmallVector<bool, 2> AllInvariant(N, true);
   if (N == 0)
     return {};
+  // Nothing that takes a 'dyn I' can name the lifetime bound of its object, so
+  // it can only be shortened. A mutable borrow makes it invariant as usual.
+  if (isSafeCxxDynRecord(RD))
+    return SmallVector<bool, 2>(N, false);
   RD = RD->getDefinition();
   if (!RD || !RD->isCompleteDefinition())
     return AllInvariant;

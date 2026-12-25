@@ -9147,6 +9147,48 @@ public:
   /// template.
   ClassTemplateDecl *getSafeCxxImplTemplate();
 
+  /// Safe C++: the implicit class template `__safecxx_dyn` behind the types
+  /// `dyn I`, declared but never defined; created or found like the tuple
+  /// template.
+  ClassTemplateDecl *getSafeCxxDynTemplate();
+
+  /// Safe C++: the type `dyn I`, with `+ send` and `+ sync` as \p Send and
+  /// \p Sync say, for the interface \p Interface.
+  TypeResult ActOnSafeCxxDynType(SourceLocation DynLoc, TemplateName Interface,
+                                 SourceLocation InterfaceLoc, bool Send,
+                                 bool Sync, SourceLocation EndLoc);
+
+  /// Safe C++: the interface \p Marker after a '+' in a dyn type, which must
+  /// be std2::send or std2::sync; sets \p Send or \p Sync. Diagnoses and
+  /// returns false for any other.
+  bool ActOnSafeCxxDynMarker(TemplateName Marker, SourceLocation Loc,
+                             bool &Send, bool &Sync);
+
+  /// Safe C++: whether `dyn` can be used with \p Interface: every method takes
+  /// `self` by borrow and can be called without knowing the type. Diagnoses at
+  /// \p Loc the first member that prevents it if \p Diagnose is set.
+  bool checkSafeCxxDynInterface(ClassTemplateDecl *Interface,
+                                SourceLocation Loc, bool Diagnose);
+
+  /// Safe C++: defines \p Impl, the specialization `impl<dyn I, I>` for the
+  /// type \p Dyn and its interface \p Interface, whose methods call through
+  /// the method table. Returns false if the interface doesn't allow it.
+  bool defineSafeCxxDynImpl(ClassTemplateSpecializationDecl *Impl, QualType Dyn,
+                            ClassTemplateDecl *Interface, SourceLocation Loc);
+
+  /// Safe C++: if \p FromType is a pointer or borrow to a type that implements
+  /// I and \p ToType is the same kind of pointer to `dyn I`, ignoring
+  /// qualifiers, the pointer to `dyn I` with the qualifiers of \p FromType's
+  /// pointee, which a qualification conversion may then take to \p ToType.
+  /// Null otherwise.
+  QualType getSafeCxxDynConversion(QualType FromType, QualType ToType,
+                                   SourceLocation Loc);
+
+  /// Safe C++: marks as used the functions in the method table that converting
+  /// \p FromType to \p ToType, a pointer or borrow to `dyn I`, needs.
+  void markSafeCxxDynTableReferenced(SourceLocation Loc, QualType FromType,
+                                     QualType ToType);
+
   /// Safe C++: the implicit template parameter `self_type` of the interface
   /// whose declaration starts at \p Loc, at template depth \p Depth: the type
   /// of an interface method's `self`, standing for the implementing type.
@@ -9355,6 +9397,7 @@ private:
   ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
   ClassTemplateDecl *SafeCxxArrayTemplate = nullptr;
   ClassTemplateDecl *SafeCxxImplTemplate = nullptr;
+  ClassTemplateDecl *SafeCxxDynTemplate = nullptr;
 
 public:
 

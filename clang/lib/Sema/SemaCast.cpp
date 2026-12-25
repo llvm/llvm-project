@@ -202,7 +202,7 @@ namespace {
     /// between a slice pointer and something else is diagnosed.
     bool checkSafeCxxSliceCast() {
       if (Kind == CK_NullToPointer || Kind == CK_SafeCxxArrayToSlice ||
-          Kind == CK_PointerToBoolean || Kind == CK_ToVoid ||
+          Kind == CK_SafeCxxToDyn || Kind == CK_PointerToBoolean || Kind == CK_ToVoid ||
           Kind == CK_Dependent)
         return true;
       return !Self.CheckSafeCxxSlicePointerConversion(

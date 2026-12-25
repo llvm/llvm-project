@@ -2987,6 +2987,7 @@ private:
   /// the name doesn't refer to a declaration.
   IdentifierInfo *Ident_interface = nullptr;
   IdentifierInfo *Ident_impl = nullptr;
+  IdentifierInfo *Ident_dyn = nullptr;
 
   /// Whether the tokens from the current one begin an interface definition,
   /// 'interface' identifier '{' (or ':', to diagnose base classes).
@@ -3096,6 +3097,16 @@ private:
   /// declaration specifiers, a nested array type '[[T; N]; M]' is taken for
   /// an attribute (as in Circle).
   bool TryAnnotateSafeCxxArrayType(bool NoTypeYet = false);
+
+  /// Whether the current token is the `dyn` that begins a dyn type.
+  bool isSafeCxxDynTypeStart();
+
+  /// If safety is on and the current token begins a Safe C++ dyn type,
+  ///   dyn-type:
+  ///     'dyn' interface-name ( '+' ( 'send' | 'sync' ) )*
+  /// parse it and replace its tokens with an annot_typename token, returning
+  /// true.
+  bool TryAnnotateSafeCxxDynType();
 
   /// Tentatively: whether the tokens from the current '[' form an array type.
   bool isSafeCxxArrayTypeAhead();

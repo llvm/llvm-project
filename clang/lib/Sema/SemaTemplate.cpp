@@ -395,6 +395,11 @@ bool Sema::LookupTemplateName(LookupResult &Found, Scope *S, CXXScopeSpec &SS,
 
   Found.setTemplateNameLookup(true);
 
+  // Safe C++: a 'dyn I' is never complete, and none of its methods is a
+  // template.
+  if (!ObjectType.isNull() && ObjectType->isSafeCxxDynType())
+    return false;
+
   // Determine where to perform name lookup
   DeclContext *LookupCtx = nullptr;
   bool IsDependent = false;

@@ -336,8 +336,15 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
   for (const Projection &Proj : P.Projections) {
     switch (Proj.K) {
     case Projection::Deref:
-      if (!Info.Type.isNull() && Info.Type->getAs<BorrowType>() &&
-          !Info.Regions.empty()) {
+      if (const auto *BT = Info.Type.isNull()
+                               ? nullptr
+                               : Info.Type->getAs<BorrowType>();
+          BT && !Info.Regions.empty()) {
+        // What a shared borrow refers to stays borrowed for as long as that
+        // borrow's lifetime, however the borrow was reached: it could have
+        // been copied out. A mutable one can only be used through the path.
+        if (BT->getPointeeType().getCanonicalType().isConstQualified())
+          Info.DerefRegions.clear();
         Info.DerefRegions.push_back(Info.Regions.front());
         Info.Regions.erase(Info.Regions.begin());
       }
@@ -507,10 +514,27 @@ void ConstraintBuilder::visitAssign(const Statement &S) {
   case Rvalue::AddressOf:
     flow(placeInfo(RV.P).Regions, Dest);
     return;
+  case Rvalue::Cast:
+    if (RV.Opcode == CK_SafeCxxToDyn && RV.Operands.size() == 1) {
+      // The last region of a borrow of 'dyn I' is the bound of what the object
+      // borrows: every region of the object's own type outlives it. A raw
+      // pointer has no region of its own.
+      llvm::SmallVector<RegionId, 4> Src = operandRegions(RV.Operands[0]);
+      size_t Own = Dest.Regions.empty() ? 0 : Dest.Regions.size() - 1;
+      if (Src.size() < Own || Dest.Regions.empty()) {
+        flowAll(Src, Dest.Regions);
+        return;
+      }
+      for (size_t I = 0; I != Own; ++I)
+        outlives(Src[I], Dest.Regions[I]);
+      flowAll(llvm::ArrayRef<RegionId>(Src).drop_front(Own),
+              Dest.Regions.back());
+      return;
+    }
+    [[fallthrough]];
   case Rvalue::Use:
   case Rvalue::Unary:
   case Rvalue::Binary:
-  case Rvalue::Cast:
     for (const Operand &O : RV.Operands)
       flow(operandRegions(O), Dest);
     return;

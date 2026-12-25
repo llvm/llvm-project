@@ -4462,7 +4462,7 @@ def err_safecxx_slice_property : Error<
   "'~%select{length|as_pointer}0' must be applied to an array or slice, not "
   "%1">;
 def err_safecxx_slice_pointer_cast : Error<
-  "cannot convert between slice pointer type %0 and %1">;
+  "cannot convert between %select{slice|'dyn'}2 pointer type %0 and %1">;
 def err_safecxx_unsafe_subscript_tag : Error<
   "unsafe subscript of class type %0 requires 'std2::no_runtime_check' to be "
   "defined">;
@@ -4496,6 +4496,20 @@ def err_safecxx_impl_overrides_nothing : Error<
   "%1">;
 def note_safecxx_interface_declared_here : Note<"interface %0 declared here">;
 def note_safecxx_interface_member_here : Note<"'%0' declared here">;
+def err_safecxx_dyn_interface : Error<
+  "interface %0 can't be used with 'dyn': %select{"
+  "it has the associated type|"
+  "it can't be called without knowing the type, since it is static:|"
+  "it can't be called without knowing the type, since it is a template:|"
+  "it doesn't take 'self' by borrow:|"
+  "it uses 'self_type' apart from 'self':|"
+  "its return type is deduced:|"
+  "it is variadic:}1 %2">;
+def err_safecxx_dyn_incomplete : Error<
+  "the size of %0 isn't known when compiling; use it behind a borrow or a "
+  "pointer">;
+def err_safecxx_dyn_marker : Error<
+  "only 'send' and 'sync' can follow '+' in a 'dyn' type, not %0">;
 def err_safecxx_not_implemented : Error<
   "%0 does not implement interface %1">;
 def err_safecxx_std2_interface_missing : Error<

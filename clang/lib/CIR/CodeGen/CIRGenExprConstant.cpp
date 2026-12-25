@@ -649,6 +649,7 @@ public:
     case CK_HLSLElementwiseCast:
     case CK_HLSLAggregateSplatCast:
     case CK_SafeCxxArrayToSlice:
+    case CK_SafeCxxToDyn:
     case CK_SafeCxxStringConstant:
       return {};
     }
