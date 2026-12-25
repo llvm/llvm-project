@@ -86,6 +86,27 @@ define i32 @same_address_volatile_memmove(i32 %arg) {
   ret i32 %ret
 }
 
+define i32 @same_address_different_gep_volatile_memmove(i32 %arg) {
+; CHECK-LABEL: define i32 @same_address_different_gep_volatile_memmove(
+; CHECK-SAME: i32 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store volatile i32 [[ARG]], ptr [[A_SROA_0]], align 4
+; CHECK-NEXT:    [[A_SROA_0_2_A_2_SRC_SROA_IDX1:%.*]] = getelementptr inbounds i8, ptr [[A_SROA_0]], i64 2
+; CHECK-NEXT:    [[A_SROA_0_2_A_2_DST_SROA_IDX2:%.*]] = getelementptr inbounds i8, ptr [[A_SROA_0]], i64 2
+; CHECK-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr align 2 [[A_SROA_0_2_A_2_DST_SROA_IDX2]], ptr align 2 [[A_SROA_0_2_A_2_SRC_SROA_IDX1]], i64 4, i1 true)
+; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_RET:%.*]] = load volatile i32, ptr [[A_SROA_0]], align 4
+; CHECK-NEXT:    ret i32 [[A_SROA_0_0_A_SROA_0_0_RET]]
+;
+  %a = alloca [4 x i8], align 4
+  %a.0 = getelementptr i8, ptr %a, i64 0
+  %a.2.src = getelementptr i8, ptr %a, i64 2
+  %a.2.dst = getelementptr i8, ptr %a, i64 2
+  store volatile i32 %arg, ptr %a.0, align 4
+  call void @llvm.memmove.p0.p0.i64(ptr %a.2.dst, ptr %a.2.src, i64 4, i1 true)
+  %ret = load volatile i32, ptr %a.0, align 4
+  ret i32 %ret
+}
+
 ; Tests of memmove where the source or destination are entirely out of bounds.
 ; The memmove will be removed, resulting in a final return value that's either
 ; poison or undef. We do each test with the order of allocas swapped as the
