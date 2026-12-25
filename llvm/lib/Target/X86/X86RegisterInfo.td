@@ -854,6 +854,11 @@ let CopyCost = -1 in // Don't allow copying of tile registers
 def TILE : RegisterClass<"X86", [x86amx], 8192,
                          (sequence "TMM%u", 0, 7)> {let Size = 8192;}
 
+// The block scale register. It stays reserved, so the class exists to give the
+// spill a size and an opcode rather than to allocate anything.
+let CopyCost = -1, isAllocatable = 0 in
+def BSR : RegisterClass<"X86", [v128i8], 1024, (add BSR0)> {let Size = 1024;}
+
 //===----------------------------------------------------------------------===//
 // Register categories.
 //
