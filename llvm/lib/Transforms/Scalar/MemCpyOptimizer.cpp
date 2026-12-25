@@ -941,6 +941,13 @@ bool MemCpyOptPass::performCallSlotOptzn(Instruction *cpyLoad,
   if (!srcAlloca)
     return false;
 
+  // A swifterror value stands for a register, not for memory: a call takes one
+  // in a swifterror argument and nowhere else, and takes nothing else there.
+  if (srcAlloca->isSwiftError() || cpyDest->isSwiftError()) {
+    LLVM_DEBUG(dbgs() << "Call Slot: swifterror value\n");
+    return false;
+  }
+
   const DataLayout &DL = cpyLoad->getDataLayout();
   // We can't optimize scalable types or variable-length allocas.
   std::optional<TypeSize> SrcAllocaSize = srcAlloca->getAllocationSize(DL);
@@ -1648,6 +1655,13 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
   AllocaInst *SrcAlloca = dyn_cast<AllocaInst>(getUnderlyingObject(SrcPtr));
   if (!SrcAlloca)
     return false;
+
+  // As in performCallSlotOptzn: neither alloca can take over the uses of the
+  // other when one of them is a swifterror value.
+  if (SrcAlloca->isSwiftError() || DestAlloca->isSwiftError()) {
+    LLVM_DEBUG(dbgs() << "Stack Move: swifterror alloca\n");
+    return false;
+  }
 
   // Explicitly don't handle degenerate case of a partial copy within one
   // alloca. It would always fail the dominator check later anyways, and
