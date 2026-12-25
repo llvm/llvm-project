@@ -491,3 +491,66 @@ define i1 @and_ord_olt_absz(float %x, float %y, float %z) {
   %and = and i1 %cmp1, %cmp2
   ret i1 %and
 }
+
+; A denormal constant compares like zero if input denormals are flushed.
+
+define i1 @and_oeq_denormal_ogt_zero_preservesign(float %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @and_oeq_denormal_ogt_zero_preservesign(
+; CHECK-NEXT:    [[CMP1:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
+; CHECK-NEXT:    [[CMP2:%.*]] = fcmp ogt float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[AND:%.*]] = and i1 [[CMP1]], [[CMP2]]
+; CHECK-NEXT:    ret i1 [[AND]]
+;
+  %cmp1 = fcmp oeq float %x, 0x3800000000000000
+  %cmp2 = fcmp ogt float %x, 0.0
+  %and = and i1 %cmp1, %cmp2
+  ret i1 %and
+}
+
+define i1 @or_une_denormal_ole_zero_positivezero(float %x) denormal_fpenv(positivezero) {
+; CHECK-LABEL: @or_une_denormal_ole_zero_positivezero(
+; CHECK-NEXT:    [[CMP1:%.*]] = fcmp une float [[X:%.*]], f0x00400000
+; CHECK-NEXT:    [[CMP2:%.*]] = fcmp ole float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[OR:%.*]] = or i1 [[CMP1]], [[CMP2]]
+; CHECK-NEXT:    ret i1 [[OR]]
+;
+  %cmp1 = fcmp une float %x, 0x3800000000000000
+  %cmp2 = fcmp ole float %x, 0.0
+  %or = or i1 %cmp1, %cmp2
+  ret i1 %or
+}
+
+define i1 @and_oeq_denormal_ogt_zero_dynamic(float %x) denormal_fpenv(dynamic) {
+; CHECK-LABEL: @and_oeq_denormal_ogt_zero_dynamic(
+; CHECK-NEXT:    [[CMP1:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
+; CHECK-NEXT:    [[CMP2:%.*]] = fcmp ogt float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[AND:%.*]] = and i1 [[CMP1]], [[CMP2]]
+; CHECK-NEXT:    ret i1 [[AND]]
+;
+  %cmp1 = fcmp oeq float %x, 0x3800000000000000
+  %cmp2 = fcmp ogt float %x, 0.0
+  %and = and i1 %cmp1, %cmp2
+  ret i1 %and
+}
+
+define i1 @and_oeq_denormal_ogt_zero_ieee(float %x) {
+; CHECK-LABEL: @and_oeq_denormal_ogt_zero_ieee(
+; CHECK-NEXT:    [[CMP1:%.*]] = fcmp oeq float [[X:%.*]], f0x00400000
+; CHECK-NEXT:    ret i1 [[CMP1]]
+;
+  %cmp1 = fcmp oeq float %x, 0x3800000000000000
+  %cmp2 = fcmp ogt float %x, 0.0
+  %and = and i1 %cmp1, %cmp2
+  ret i1 %and
+}
+
+define i1 @and_oeq_normal_ogt_zero_preservesign(float %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @and_oeq_normal_ogt_zero_preservesign(
+; CHECK-NEXT:    [[CMP1:%.*]] = fcmp oeq float [[X:%.*]], 1.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP1]]
+;
+  %cmp1 = fcmp oeq float %x, 1.0
+  %cmp2 = fcmp ogt float %x, 0.0
+  %and = and i1 %cmp1, %cmp2
+  ret i1 %and
+}
