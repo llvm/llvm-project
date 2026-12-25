@@ -130,6 +130,7 @@ struct MissingFeatures {
   static bool atomicInfoGetAtomicPointer() { return false; }
   static bool atomicInfoGetAtomicAddress() { return false; }
   static bool atomicSyncScopeID() { return false; }
+  static bool atomicUseLibCall() { return false; }
   static bool atomicMicrosoftVolatile() { return false; }
   static bool atomicOpenMP() { return false; }
   static bool atomicAMDGPUAvailableVisibleMMRA() { return false; }
