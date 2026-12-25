@@ -146,6 +146,10 @@ bool MipsMCCodeEmitter::isMicroMips(const MCSubtargetInfo &STI) const {
   return STI.hasFeature(Mips::FeatureMicroMips);
 }
 
+bool MipsMCCodeEmitter::isMips16(const MCSubtargetInfo &STI) const {
+  return STI.hasFeature(Mips::FeatureMips16);
+}
+
 bool MipsMCCodeEmitter::isMips32r6(const MCSubtargetInfo &STI) const {
   return STI.hasFeature(Mips::FeatureMips32r6);
 }
@@ -253,7 +257,9 @@ void MipsMCCodeEmitter::encodeInstruction(const MCInst &MI,
   if (Size == 2) {
     support::endian::write<uint16_t>(CB, Binary, Endian);
   } else if (IsLittleEndian && Size == 4 &&
-             (isMicroMips(STI) || isNanoMips(STI))) {
+             (isMicroMips(STI) || isNanoMips(STI) || isMips16(STI))) {
+    // The first halfword (the EXTEND or the jal opcode for MIPS16) comes
+    // first.
     support::endian::write<uint16_t>(CB, Binary >> 16, Endian);
     support::endian::write<uint16_t>(CB, Binary & 0xffff, Endian);
   } else if (IsLittleEndian && Size == 6 && isNanoMips(STI)) {
