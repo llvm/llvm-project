@@ -72,22 +72,16 @@ constexpr bool test() {
 
   // Test `constexpr auto outer_iterator::value_type::size() const`
   {
-    auto it_1_1 = chunked_1_1.begin();
-    auto it_1_2 = chunked_1_2.begin();
-    auto it_8_2 = chunked_8_2.begin();
-    auto it_8_3 = chunked_8_3.begin();
-    auto it_8_9 = chunked_8_9.begin();
-
-    assert((*it_1_1).size() == 1);
-    assert((*it_1_2).size() == 1);
-    assert((*it_8_2).size() == 2);
-    assert((*++it_8_2).size() == 2);
-    assert((*++it_8_2).size() == 2);
-    assert((*++it_8_2).size() == 2);
-    assert((*it_8_3).size() == 3);
-    assert((*++it_8_3).size() == 3);
-    assert((*++it_8_3).size() == 2);
-    assert((*it_8_9).size() == 8);
+    assert((*chunked_1_1.begin()).size() == 1);
+    assert((*chunked_1_2.begin()).size() == 1);
+    assert((*chunked_8_2.begin()).size() == 2);
+    assert((*++chunked_8_2.begin()).size() == 2);
+    assert((*++++chunked_8_2.begin()).size() == 2);
+    assert((*++++++chunked_8_2.begin()).size() == 2);
+    assert((*chunked_8_3.begin()).size() == 3);
+    assert((*++chunked_8_3.begin()).size() == 3);
+    assert((*++++chunked_8_3.begin()).size() == 2);
+    assert((*chunked_8_9.begin()).size() == 8);
   }
 
   return true;

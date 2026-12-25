@@ -101,10 +101,20 @@ constexpr bool test() {
 
     assert(std::default_sentinel - chunked_0_1.begin() == 0);
     assert(std::default_sentinel - chunked_1_1.begin() == 1);
+    assert(std::default_sentinel - ++chunked_1_1.begin() == 0);
     assert(std::default_sentinel - chunked_1_2.begin() == 1);
+    assert(std::default_sentinel - ++chunked_1_2.begin() == 0);
     assert(std::default_sentinel - chunked_8_2.begin() == 4);
+    assert(std::default_sentinel - ++chunked_8_2.begin() == 3);
+    assert(std::default_sentinel - ++++chunked_8_2.begin() == 2);
+    assert(std::default_sentinel - ++++++chunked_8_2.begin() == 1);
+    assert(std::default_sentinel - ++++++++chunked_8_2.begin() == 0);
     assert(std::default_sentinel - chunked_8_3.begin() == 3);
+    assert(std::default_sentinel - ++chunked_8_3.begin() == 2);
+    assert(std::default_sentinel - ++++chunked_8_3.begin() == 1);
+    assert(std::default_sentinel - ++++++chunked_8_3.begin() == 0);
     assert(std::default_sentinel - chunked_8_9.begin() == 1);
+    assert(std::default_sentinel - ++chunked_8_9.begin() == 0);
   }
 
   // Test `friend constexpr difference_type operator-(const outer_iterator&, default_sentinel_t)`
@@ -124,10 +134,20 @@ constexpr bool test() {
 
     assert(chunked_0_1.begin() - std::default_sentinel == -0);
     assert(chunked_1_1.begin() - std::default_sentinel == -1);
+    assert(++chunked_1_1.begin() - std::default_sentinel == -0);
     assert(chunked_1_2.begin() - std::default_sentinel == -1);
+    assert(++chunked_1_2.begin() - std::default_sentinel == -0);
     assert(chunked_8_2.begin() - std::default_sentinel == -4);
+    assert(++chunked_8_2.begin() - std::default_sentinel == -3);
+    assert(++++chunked_8_2.begin() - std::default_sentinel == -2);
+    assert(++++++chunked_8_2.begin() - std::default_sentinel == -1);
+    assert(++++++++chunked_8_2.begin() - std::default_sentinel == -0);
     assert(chunked_8_3.begin() - std::default_sentinel == -3);
+    assert(++chunked_8_3.begin() - std::default_sentinel == -2);
+    assert(++++chunked_8_3.begin() - std::default_sentinel == -1);
+    assert(++++++chunked_8_3.begin() - std::default_sentinel == -0);
     assert(chunked_8_9.begin() - std::default_sentinel == -1);
+    assert(++chunked_8_9.begin() - std::default_sentinel == -0);
   }
 
   return true;

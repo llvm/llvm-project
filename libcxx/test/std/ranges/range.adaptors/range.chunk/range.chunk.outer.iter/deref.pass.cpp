@@ -78,33 +78,33 @@ constexpr bool test() {
     assert(std::ranges::equal(*chunked_1_1.begin(), std::vector<int>{1}));
     assert(std::ranges::equal(*chunked_1_2.begin(), std::vector<int>{1}));
     assert(std::ranges::equal(*chunked_8_2.begin(), std::vector<int>{1, 2}));
+    assert(std::ranges::equal(*++chunked_8_2.begin(), std::vector<int>{3, 4}));
+    assert(std::ranges::equal(*++++chunked_8_2.begin(), std::vector<int>{5, 6}));
+    assert(std::ranges::equal(*++++++chunked_8_2.begin(), std::vector<int>{7, 8}));
     assert(std::ranges::equal(*chunked_8_3.begin(), std::vector<int>{1, 2, 3}));
+    assert(std::ranges::equal(*++chunked_8_3.begin(), std::vector<int>{4, 5, 6}));
+    assert(std::ranges::equal(*++++chunked_8_3.begin(), std::vector<int>{7, 8}));
     assert(std::ranges::equal(*chunked_8_9.begin(), std::vector<int>{1, 2, 3, 4, 5, 6, 7, 8}));
   }
 
   // Test `constexpr inner_iterator outer_iterator::value_type::begin() const noexcept`
   {
-    auto iterator_1_1 = chunked_1_1.begin();
-    auto iterator_1_2 = chunked_1_2.begin();
-    auto iterator_8_2 = chunked_8_2.begin();
-    auto iterator_8_3 = chunked_8_3.begin();
-    auto iterator_8_9 = chunked_8_9.begin();
-    auto value_1_1 = *iterator_1_1;
-    auto value_1_2 = *iterator_1_1;
-    auto value_8_2 = *iterator_1_1;
-    auto value_8_3 = *iterator_1_1;
-    auto value_8_9 = *iterator_1_1;
+    auto value_1_1 = *chunked_1_1.begin();
+    auto value_1_2 = *chunked_1_2.begin();
+    auto value_8_2 = *chunked_8_2.begin();
+    auto value_8_3 = *chunked_8_3.begin();
+    auto value_8_9 = *chunked_8_9.begin();
 
-    assert(*(*iterator_1_1).begin() == 1);
-    assert(*(*iterator_1_2).begin() == 1);
-    assert(*(*iterator_8_2).begin() == 1);
-    assert(*(*++iterator_8_2).begin() == 3);
-    assert(*(*++iterator_8_2).begin() == 5);
-    assert(*(*++iterator_8_2).begin() == 7);
-    assert(*(*iterator_8_3).begin() == 1);
-    assert(*(*++iterator_8_3).begin() == 4);
-    assert(*(*++iterator_8_3).begin() == 7);
-    assert(*(*iterator_8_9).begin() == 1);
+    assert(*(*chunked_1_1.begin()).begin() == 1);
+    assert(*(*chunked_1_2.begin()).begin() == 1);
+    assert(*(*chunked_8_2.begin()).begin() == 1);
+    assert(*(*++chunked_8_2.begin()).begin() == 3);
+    assert(*(*++++chunked_8_2.begin()).begin() == 5);
+    assert(*(*++++++chunked_8_2.begin()).begin() == 7);
+    assert(*(*chunked_8_3.begin()).begin() == 1);
+    assert(*(*++chunked_8_3.begin()).begin() == 4);
+    assert(*(*++++chunked_8_3.begin()).begin() == 7);
+    assert(*(*chunked_8_9.begin()).begin() == 1);
 
     static_assert(noexcept(value_1_1.begin()));
     static_assert(noexcept(value_1_2.begin()));

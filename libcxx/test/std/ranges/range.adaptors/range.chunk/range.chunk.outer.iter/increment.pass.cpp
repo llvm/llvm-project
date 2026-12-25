@@ -74,64 +74,58 @@ constexpr bool test() {
 
   // Test `constexpr outer_iterator& operator++();`
   {
-    auto it_1_1 = chunked_1_1.begin();
-    auto it_1_2 = chunked_1_2.begin();
-    auto it_8_2 = chunked_8_2.begin();
-    auto it_8_3 = chunked_8_3.begin();
-    auto it_8_9 = chunked_8_9.begin();
+    static_assert(std::same_as<decltype(++chunked_1_1.begin()), decltype(chunked_1_1.begin())&>);
+    static_assert(std::same_as<decltype(++chunked_1_2.begin()), decltype(chunked_1_2.begin())&>);
+    static_assert(std::same_as<decltype(++chunked_8_2.begin()), decltype(chunked_8_2.begin())&>);
+    static_assert(std::same_as<decltype(++chunked_8_3.begin()), decltype(chunked_8_3.begin())&>);
+    static_assert(std::same_as<decltype(++chunked_8_9.begin()), decltype(chunked_8_9.begin())&>);
 
-    static_assert(std::same_as<decltype(++it_1_1), decltype(it_1_1)&>);
-    static_assert(std::same_as<decltype(++it_1_2), decltype(it_1_2)&>);
-    static_assert(std::same_as<decltype(++it_8_2), decltype(it_8_2)&>);
-    static_assert(std::same_as<decltype(++it_8_3), decltype(it_8_3)&>);
-    static_assert(std::same_as<decltype(++it_8_9), decltype(it_8_9)&>);
-
-    assert(++it_1_1 == chunked_1_1.end());
-    assert(++it_1_2 == chunked_1_2.end());
-    assert(std::ranges::equal(*++it_8_2, std::vector<int>{3, 4}));
-    assert(std::ranges::equal(*++it_8_2, std::vector<int>{5, 6}));
-    assert(std::ranges::equal(*++it_8_2, std::vector<int>{7, 8}));
-    assert(++it_8_2 == chunked_8_2.end());
-    assert(std::ranges::equal(*++it_8_3, std::vector<int>{4, 5, 6}));
-    assert(std::ranges::equal(*++it_8_3, std::vector<int>{7, 8}));
-    assert(++it_8_3 == chunked_8_3.end());
-    assert(++it_8_9 == chunked_8_9.end());
+    assert(++chunked_1_1.begin() == chunked_1_1.end());
+    assert(++chunked_1_2.begin() == chunked_1_2.end());
+    assert(std::ranges::equal(*++chunked_8_2.begin(), std::vector<int>{3, 4}));
+    assert(std::ranges::equal(*++++chunked_8_2.begin(), std::vector<int>{5, 6}));
+    assert(std::ranges::equal(*++++++chunked_8_2.begin(), std::vector<int>{7, 8}));
+    assert(++++++++chunked_8_2.begin() == chunked_8_2.end());
+    assert(std::ranges::equal(*++chunked_8_3.begin(), std::vector<int>{4, 5, 6}));
+    assert(std::ranges::equal(*++++chunked_8_3.begin(), std::vector<int>{7, 8}));
+    assert(++++++chunked_8_3.begin() == chunked_8_3.end());
+    assert(++chunked_8_9.begin() == chunked_8_9.end());
   }
 
   // Test `constexpr void operator++(int);`
   {
-    auto it_1_1 = chunked_1_1.begin();
-    auto it_1_2 = chunked_1_2.begin();
-    auto it_8_2 = chunked_8_2.begin();
-    auto it_8_3 = chunked_8_3.begin();
-    auto it_8_9 = chunked_8_9.begin();
+    auto iterator_1_1 = chunked_1_1.begin();
+    auto iterator_1_2 = chunked_1_2.begin();
+    auto iterator_8_2 = chunked_8_2.begin();
+    auto iterator_8_3 = chunked_8_3.begin();
+    auto iterator_8_9 = chunked_8_9.begin();
 
-    static_assert(std::same_as<decltype(it_1_1++), void>);
-    static_assert(std::same_as<decltype(it_1_2++), void>);
-    static_assert(std::same_as<decltype(it_8_2++), void>);
-    static_assert(std::same_as<decltype(it_8_3++), void>);
-    static_assert(std::same_as<decltype(it_8_9++), void>);
+    static_assert(std::same_as<decltype(iterator_1_1++), void>);
+    static_assert(std::same_as<decltype(iterator_1_2++), void>);
+    static_assert(std::same_as<decltype(iterator_8_2++), void>);
+    static_assert(std::same_as<decltype(iterator_8_3++), void>);
+    static_assert(std::same_as<decltype(iterator_8_9++), void>);
 
-    it_1_1++;
-    assert(it_1_1 == chunked_1_1.end());
-    it_1_2++;
-    assert(it_1_2 == chunked_1_2.end());
-    it_8_2++;
-    assert(std::ranges::equal(*it_8_2, std::vector<int>{3, 4}));
-    it_8_2++;
-    assert(std::ranges::equal(*it_8_2, std::vector<int>{5, 6}));
-    it_8_2++;
-    assert(std::ranges::equal(*it_8_2, std::vector<int>{7, 8}));
-    it_8_2++;
-    assert(it_8_2 == chunked_8_2.end());
-    it_8_3++;
-    assert(std::ranges::equal(*it_8_3, std::vector<int>{4, 5, 6}));
-    it_8_3++;
-    assert(std::ranges::equal(*it_8_3, std::vector<int>{7, 8}));
-    it_8_3++;
-    assert(it_8_3 == chunked_8_3.end());
-    it_8_9++;
-    assert(it_8_9 == chunked_8_9.end());
+    iterator_1_1++;
+    assert(iterator_1_1 == chunked_1_1.end());
+    iterator_1_2++;
+    assert(iterator_1_2 == chunked_1_2.end());
+    iterator_8_2++;
+    assert(std::ranges::equal(*iterator_8_2, std::vector<int>{3, 4}));
+    iterator_8_2++;
+    assert(std::ranges::equal(*iterator_8_2, std::vector<int>{5, 6}));
+    iterator_8_2++;
+    assert(std::ranges::equal(*iterator_8_2, std::vector<int>{7, 8}));
+    iterator_8_2++;
+    assert(iterator_8_2 == chunked_8_2.end());
+    iterator_8_3++;
+    assert(std::ranges::equal(*iterator_8_3, std::vector<int>{4, 5, 6}));
+    iterator_8_3++;
+    assert(std::ranges::equal(*iterator_8_3, std::vector<int>{7, 8}));
+    iterator_8_3++;
+    assert(iterator_8_3 == chunked_8_3.end());
+    iterator_8_9++;
+    assert(iterator_8_9 == chunked_8_9.end());
   }
 
   return true;
