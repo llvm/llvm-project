@@ -2149,14 +2149,8 @@ public:
                                      const AbstractAttribute &AA,
                                      bool &UsedAssumedInformation);
 
-  /// Return true if \p AA (or its context instruction) is assumed dead.
-  ///
-  /// If \p LivenessAA is not provided it is queried.
-  LLVM_ABI bool isAssumedDead(const AbstractAttribute &AA,
-                              const AAIsDead *LivenessAA,
-                              bool &UsedAssumedInformation,
-                              bool CheckBBLivenessOnly = false,
-                              DepClassTy DepClass = DepClassTy::OPTIONAL);
+  /// Return true if the block of \p AA's context instruction is assumed dead.
+  LLVM_ABI bool isAssumedDead(const AbstractAttribute &AA);
 
   /// Return true if \p I is assumed dead.
   ///

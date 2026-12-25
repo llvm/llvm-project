@@ -1532,17 +1532,22 @@ Attributor::~Attributor() {
   }
 }
 
-bool Attributor::isAssumedDead(const AbstractAttribute &AA,
-                               const AAIsDead *FnLivenessAA,
-                               bool &UsedAssumedInformation,
-                               bool CheckBBLivenessOnly, DepClassTy DepClass) {
+bool Attributor::isAssumedDead(const AbstractAttribute &AA) {
   if (!Configuration.UseLiveness)
     return false;
+
+  // Don't check liveness for constants, e.g. functions, used as (floating)
+  // values since the context instruction and such is here meaningless.
   const IRPosition &IRP = AA.getIRPosition();
-  if (!Functions.count(IRP.getAnchorScope()))
+  if (isa<Constant>(IRP.getAssociatedValue()) &&
+      IRP.getPositionKind() == IRPosition::IRP_FLOAT)
     return false;
-  return isAssumedDead(IRP, &AA, FnLivenessAA, UsedAssumedInformation,
-                       CheckBBLivenessOnly, DepClass);
+
+  Instruction *CtxI = IRP.getCtxI();
+  if (!CtxI || !Functions.count(CtxI->getFunction()))
+    return false;
+
+  return isAssumedDead(*CtxI->getParent(), &AA, /*FnLivenessAA=*/nullptr);
 }
 
 bool Attributor::isAssumedDead(const Use &U,
@@ -1711,10 +1716,17 @@ bool Attributor::isAssumedDead(const BasicBlock &BB,
                                DepClassTy DepClass) {
   if (!Configuration.UseLiveness)
     return false;
+
+  if (ManifestAddedBlocks.contains(&BB))
+    return false;
+
+  const IRPosition::CallBaseContext *CBCtx =
+      QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
   const Function &F = *BB.getParent();
-  if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F),
+  if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F) {
+    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F, CBCtx),
                                               QueryingAA, DepClassTy::NONE);
+  }
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
@@ -2277,9 +2289,7 @@ ChangeStatus Attributor::manifestAttributes() {
       continue;
 
     // Skip dead code.
-    bool UsedAssumedInformation = false;
-    if (isAssumedDead(*AA, nullptr, UsedAssumedInformation,
-                      /* CheckBBLivenessOnly */ true))
+    if (isAssumedDead(*AA))
       continue;
     // Check if the manifest debug counter that allows skipping manifestation of
     // AAs
@@ -2691,9 +2701,7 @@ ChangeStatus Attributor::updateAA(AbstractAttribute &AA) {
 
   auto &AAState = AA.getState();
   ChangeStatus CS = ChangeStatus::UNCHANGED;
-  bool UsedAssumedInformation = false;
-  if (!isAssumedDead(AA, nullptr, UsedAssumedInformation,
-                     /* CheckBBLivenessOnly */ true))
+  if (!isAssumedDead(AA))
     CS = AA.update(*this);
 
   if (!AA.isQueryAA() && DV.empty() && !AA.isStateAtFixpoint()) {
