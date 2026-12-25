@@ -101,6 +101,8 @@ void HeaderSearch::PrintStats() {
 
   llvm::errs() << NumFrameworkLookups << " framework lookups.\n"
                << NumSubFrameworkLookups << " subframework lookups.\n";
+  if (ListingCache)
+    ListingCache->printStats(llvm::errs());
 }
 
 void HeaderSearch::SetSearchPaths(
@@ -474,9 +476,23 @@ OptionalFileEntryRef HeaderSearch::getFileAndSuggestModule(
     bool IsSystemHeaderDir, Module *RequestingModule,
     ModuleMap::KnownHeader *SuggestedModule, bool OpenFile /*=true*/,
     bool CacheFailures /*=true*/) {
+  // A header that is not in the listing of its directory does not exist, and
+  // the file manager, which would ask the file system, is not asked. Only
+  // where a header that was not found may stay not found.
+  std::optional<DirectoryListingCache::PassReason> PassedOn;
+  if (HSOpts.CacheDirectoryListings && CacheFailures) {
+    if (!ListingCache)
+      ListingCache = std::make_unique<DirectoryListingCache>(FileMgr);
+    PassedOn = ListingCache->classify(FileName);
+    if (!PassedOn)
+      return std::nullopt;
+  }
+
   // If we have a module map that might map this header, load it and
   // check whether we'll have a suggestion for a module.
   auto File = getFileMgr().getFileRef(FileName, OpenFile, CacheFailures);
+  if (PassedOn)
+    ListingCache->notePassedOn(*PassedOn, !File);
   if (!File) {
     // For rare, surprising errors (e.g. "out of file handles"), diag the EC
     // message.
