@@ -1,0 +1,94 @@
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -verify-machineinstrs -verify-regalloc %s -o - | FileCheck --enable-var-scope %s
+
+# A full-width COPY folds to one whole-register use.
+# CHECK-LABEL: name: fold_full_source
+# CHECK: [[SRC:%[0-9]+]]:sgpr_64 = S_LOAD_DWORDX2_IMM
+# CHECK-NEXT: SI_SPILL_S64_SAVE [[SRC]], [[SLOT:%stack\.[0-9]+]],
+---
+name: fold_full_source
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64, split-from: '%2' }
+  - { id: 4, class: sgpr_64, split-from: '%2' }
+  - { id: 5, class: sgpr_64, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    %1:sgpr_64 = COPY %0
+    undef %3.sub0:sgpr_64 = COPY %1.sub0
+    undef %4.sub1:sgpr_64 = COPY %1.sub1
+    %5:sgpr_64 = COPY %1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %3.sub0
+    S_NOP 0, implicit %4.sub1
+    S_NOP 0, implicit %5
+    S_NOP 0, implicit %2
+    S_ENDPGM 0
+...
+
+# The two folded uses of a discontiguous mask end at different slots.
+# CHECK-LABEL: name: fold_lane_end
+# CHECK: SI_SPILL_S128_SAVE_OFFSET [[SRC:%[0-9]+]].sub0, [[SLOT:%stack\.[0-9]+]], 0, {{.*}}(store (s32) into [[SLOT]],
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, [[SLOT]], 8, {{.*}}(store (s32) into [[SLOT]] + 8,
+---
+name: fold_lane_end
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+  - { id: 4, class: sgpr_128, split-from: '%2' }
+  - { id: 5, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    undef %2.sub0:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s32), addrspace 4)
+    %2.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 4, 0 :: (volatile load (s32), addrspace 4)
+    S_BRANCH %bb.1
+  bb.1:
+    %0:sgpr_128 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    %1:sgpr_128 = COPY %0
+    undef %3.sub0:sgpr_128 = COPY %1.sub0
+    undef %4.sub2:sgpr_128 = COPY %1.sub2
+    %5:sgpr_128 = COPY %1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.2
+  bb.2:
+    S_NOP 0, implicit %3.sub0
+    S_NOP 0, implicit %4.sub2
+    S_NOP 0, implicit %5.sub0, implicit %5.sub2
+    S_NOP 0, implicit %2.sub0, implicit %2.sub2
+    S_ENDPGM 0
+...
+
+# A full-width spill hoisted above the split COPY uses the whole register.
+# CHECK-LABEL: name: hoist_full_source
+# CHECK: [[SRC:%[0-9]+]]:sgpr_64 = S_LOAD_DWORDX2_IMM
+# CHECK-NEXT: SI_SPILL_S64_SAVE [[SRC]], [[SLOT:%stack\.[0-9]+]],
+---
+name: hoist_full_source
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    KILL %0
+    %1:sgpr_64 = lr-split COPY %0
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1, implicit %2
+    S_ENDPGM 0
+...

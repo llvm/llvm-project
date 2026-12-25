@@ -1,0 +1,212 @@
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -verify-machineinstrs -verify-regalloc %s -o - | FileCheck %s
+
+# The sibling %3 copies sub2 from the spill source inside the movement window.
+# Its definition preserves sub2. The final COPY reads sub2_sub3, but only
+# sub2 is live in the source, so the hoisted store writes one word.
+---
+name: sibling_same
+# Both siblings use the original word 2. Their reloads share the first save.
+# CHECK-LABEL: name: sibling_same
+# CHECK:      undef [[SRC:%[0-9]+]].sub2:sgpr_128 = lr-split COPY [[IN:%[0-9]+]].sub2
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, [[FI:%stack\.[0-9]+]], 8,
+# CHECK-NEXT: undef %0.sub2:sgpr_128 = COPY [[IN]].sub2
+# CHECK-NEXT: KILL %0.sub2
+# CHECK-NEXT: undef %3.sub2:sgpr_128 = COPY %0.sub2
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      SI_SPILL_S128_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    undef %2.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = COPY %0.sub2
+    KILL %3.sub2
+    undef %1.sub2_sub3:sgpr_128 = lr-split COPY %0.sub2_sub3
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1.sub2, implicit %2.sub2
+    S_ENDPGM 0
+...
+---
+name: sibling_different
+# The independent load is a different value and has its own original register.
+# CHECK-LABEL: name: sibling_different
+# CHECK:      undef [[SRC:%[0-9]+]].sub2:sgpr_128 = lr-split COPY [[IN:%[0-9]+]].sub2
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, [[FI:%stack\.[0-9]+]], 8,
+# CHECK-NEXT: undef %0.sub2:sgpr_128 = COPY [[IN]].sub2
+# CHECK-NEXT: KILL %0.sub2
+# CHECK:      undef %3.sub2:sgpr_128 = S_LOAD_DWORD_IMM
+# CHECK-NEXT: KILL %3.sub2
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      SI_SPILL_S128_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    undef %2.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 4, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    KILL %3.sub2
+    undef %1.sub2:sgpr_128 = lr-split COPY %0.sub2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1.sub2, implicit %2.sub2
+    S_ENDPGM 0
+...
+---
+name: slot_same
+# The copies keep word 2 from the predecessor all the way to the reload.
+# CHECK-LABEL: name: slot_same
+# CHECK:      bb.0:
+# CHECK:      undef [[SRC:%[0-9]+]].sub2:sgpr_128 = lr-split COPY [[IN:%[0-9]+]].sub2
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, [[FI:%stack\.[0-9]+]], 8,
+# CHECK-NEXT: undef %4.sub2:sgpr_128 = COPY [[IN]].sub2
+# CHECK:      bb.1:
+# CHECK:      undef %0.sub2:sgpr_128 = COPY %4.sub2
+# CHECK-NEXT: KILL %0.sub2
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      bb.2:
+# CHECK:      SI_SPILL_S128_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s128), addrspace 4)
+    undef %4.sub2:sgpr_128 = COPY %2.sub2
+    S_BRANCH %bb.1
+  bb.1:
+    undef %0.sub2:sgpr_128 = COPY %4.sub2
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = COPY %0.sub2
+    undef %1.sub2:sgpr_128 = lr-split COPY %0.sub2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.2
+  bb.2:
+    S_NOP 0, implicit %1.sub2, implicit %2.sub2
+    S_NOP 0, implicit %3.sub2
+    S_NOP 0, implicit %2.sub2
+    S_ENDPGM 0
+...
+---
+name: slot_different
+# The independent load spills to a different slot, even though both spills
+# write word 2. Check that each reload uses its own slot.
+# CHECK-LABEL: name: slot_different
+# CHECK:      undef [[SRC:%[0-9]+]].sub2:sgpr_128 = lr-split COPY
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, %stack.0, 8,
+# CHECK:      undef [[OTHER:%[0-9]+]].sub2:sgpr_128 = S_LOAD_DWORD_IMM
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[OTHER]].sub2, %stack.1, 8,
+# CHECK:      bb.1:
+# CHECK:      SI_SPILL_S128_RESTORE %stack.0,
+# CHECK:      SI_SPILL_S128_RESTORE %stack.1,
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    undef %2.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 4, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    undef %1.sub2:sgpr_128 = lr-split COPY %0.sub2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1.sub2, implicit %2.sub2
+    S_NOP 0, implicit %3.sub2
+    S_NOP 0, implicit %2.sub2
+    S_ENDPGM 0
+...
+---
+name: slot_same_phi_word
+# Each predecessor supplies word 2 of its own definition of the original.
+# CHECK-LABEL: name: slot_same_phi_word
+# CHECK:      bb.1:
+# CHECK:      SI_SPILL_S128_SAVE_OFFSET {{.*}}.sub2, [[FI:%stack\.[0-9]+]], 8,
+# CHECK:      bb.2:
+# CHECK:      SI_SPILL_S128_SAVE_OFFSET {{.*}}.sub2, [[FI]], 8,
+# CHECK:      bb.3:
+# CHECK:      SI_SPILL_S128_SAVE_OFFSET %0.sub2, [[FI]], 8,
+# CHECK-NEXT: KILL %0.sub2
+# CHECK-NEXT: S_NOP 0, implicit-def
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9, $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+  bb.1:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s128), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    S_BRANCH %bb.3
+  bb.2:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 16, 0 :: (dereferenceable invariant load (s128), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+  bb.3:
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = COPY %0.sub2
+    undef %1.sub2:sgpr_128 = lr-split COPY %0.sub2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.4
+  bb.4:
+    S_NOP 0, implicit %1.sub2, implicit %2.sub2
+    S_NOP 0, implicit %3.sub2
+    S_NOP 0, implicit %2.sub2
+    S_ENDPGM 0
+...
+---
+name: folded_statepoint
+# The relocated value and the original high word use separate slots.
+# CHECK-LABEL: name: folded_statepoint
+# CHECK:      SI_SPILL_S64_SAVE_OFFSET {{.*}}.sub1, %stack.0, 4,
+# CHECK:      STATEPOINT {{.*}} :: (load store (s64) on %stack.1,
+# CHECK:      bb.1:
+# CHECK:      SI_SPILL_S64_RESTORE %stack.0,
+# CHECK:      SI_SPILL_S64_RESTORE %stack.1,
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s64), addrspace 4)
+    %3:sgpr_64 = COPY %2
+    undef %0.sub1:sgpr_64 = COPY %2.sub1
+    KILL %0.sub1
+    %3:sgpr_64 = STATEPOINT 1, 0, 0, 0, 2, 0, 2, 0, 2, 0, 2, 1, %3(tied-def 0), 2, 0, 2, 1, 0, 0
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1.sub1, implicit %2.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...

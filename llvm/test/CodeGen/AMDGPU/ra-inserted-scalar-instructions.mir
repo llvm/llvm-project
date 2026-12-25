@@ -24,7 +24,7 @@ body:             |
   ; GCN-NEXT:   dead undef [[DEF1:%[0-9]+]].sub1:vreg_64 = IMPLICIT_DEF
   ; GCN-NEXT:   SI_SPILL_S32_SAVE $sgpr1, %stack.15, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.15, addrspace 5)
   ; GCN-NEXT:   undef [[COPY:%[0-9]+]].sub1:sgpr_64 = COPY $sgpr0
-  ; GCN-NEXT:   SI_SPILL_S64_SAVE [[COPY]], %stack.2, implicit $exec, implicit $sgpr32 :: (store (s64) into %stack.2, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S64_SAVE_OFFSET [[COPY]].sub1, %stack.2, 4, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.2 + 4, addrspace 5)
   ; GCN-NEXT:   undef [[V_READFIRSTLANE_B32_:%[0-9]+]].sub0:sgpr_64 = V_READFIRSTLANE_B32 undef [[DEF]], implicit $exec
   ; GCN-NEXT:   [[V_READFIRSTLANE_B32_:%[0-9]+]].sub1:sgpr_64 = V_READFIRSTLANE_B32 undef [[DEF]], implicit $exec
   ; GCN-NEXT:   undef [[V_READFIRSTLANE_B32_1:%[0-9]+]].sub0:sgpr_64 = V_READFIRSTLANE_B32 undef [[DEF]], implicit $exec
@@ -48,7 +48,7 @@ body:             |
   ; GCN-NEXT:   successors: %bb.3(0x40000000), %bb.4(0x40000000)
   ; GCN-NEXT: {{  $}}
   ; GCN-NEXT:   [[S_LOAD_DWORDX4_IMM:%[0-9]+]]:sgpr_128 = S_LOAD_DWORDX4_IMM undef [[V_READFIRSTLANE_B32_2]], 132, 0 :: ("amdgpu-noclobber" load (s128), align 8, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S128_SAVE [[S_LOAD_DWORDX4_IMM]], %stack.14, implicit $exec, implicit $sgpr32 :: (store (s128) into %stack.14, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S128_SAVE_OFFSET [[S_LOAD_DWORDX4_IMM]].sub0_sub1_sub2, %stack.14, 0, implicit $exec, implicit $sgpr32 :: (store (s96) into %stack.14, align 4, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM undef [[V_READFIRSTLANE_B32_2]], 188, 0 :: ("amdgpu-noclobber" load (s256), align 8, addrspace 1)
   ; GCN-NEXT:   S_CBRANCH_SCC1 %bb.4, implicit undef $scc
   ; GCN-NEXT:   S_BRANCH %bb.3
@@ -63,19 +63,19 @@ body:             |
   ; GCN-NEXT: {{  $}}
   ; GCN-NEXT:   SI_SPILL_S32_SAVE [[S_MOV_B32_]], %stack.9, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.9, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec = S_LOAD_DWORDX2_IMM undef [[V_READFIRSTLANE_B32_2]], 120, 0 :: ("amdgpu-noclobber" load (s64), align 16, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S64_SAVE [[S_LOAD_DWORDX2_IMM]], %stack.18, implicit $exec, implicit $sgpr32 :: (store (s64) into %stack.18, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S64_SAVE_OFFSET [[S_LOAD_DWORDX2_IMM]].sub1, %stack.18, 4, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.18 + 4, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM1:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM undef [[V_READFIRSTLANE_B32_2]], 352, 0 :: ("amdgpu-noclobber" load (s256), align 16, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM1]], %stack.10, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.10, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM1]].lo16_hi16_sub1_lo16_sub1_hi16_sub2_lo16_sub2_hi16_sub3_lo16_sub3_hi16_sub4_lo16_sub4_hi16_sub5_lo16_sub5_hi16_sub6_lo16_sub6_hi16, %stack.10, 0, implicit $exec, implicit $sgpr32 :: (store (s224) into %stack.10, align 4, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORD_IMM:%[0-9]+]]:sreg_32_xm0_xexec = S_LOAD_DWORD_IMM undef %17:sreg_64, 0, 0
   ; GCN-NEXT:   SI_SPILL_S32_SAVE [[S_LOAD_DWORD_IMM]], %stack.11, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.11, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM2:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM undef [[V_READFIRSTLANE_B32_2]], 652, 0 :: ("amdgpu-noclobber" load (s256), align 8, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM2]], %stack.6, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.6, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM2]].lo16_hi16_sub1_lo16_sub1_hi16_sub2_lo16_sub2_hi16_sub3_lo16_sub3_hi16_sub4_lo16_sub4_hi16_sub5_lo16_sub5_hi16_sub6_lo16_sub6_hi16, %stack.6, 0, implicit $exec, implicit $sgpr32 :: (store (s224) into %stack.6, align 4, addrspace 5)
   ; GCN-NEXT:   [[S_MOV_B64_:%[0-9]+]]:sreg_64 = S_MOV_B64 0
   ; GCN-NEXT:   [[S_LOAD_DWORD_IMM1:%[0-9]+]]:sreg_32_xm0_xexec = S_LOAD_DWORD_IMM [[S_MOV_B64_]], 0, 0 :: ("amdgpu-noclobber" load (s32), align 8, addrspace 1)
   ; GCN-NEXT:   SI_SPILL_S32_SAVE [[S_LOAD_DWORD_IMM1]], %stack.3, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.3, addrspace 5)
   ; GCN-NEXT:   SI_SPILL_S64_SAVE [[V_READFIRSTLANE_B32_2]], %stack.1, implicit $exec, implicit $sgpr32 :: (store (s64) into %stack.1, align 4, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM3:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM [[V_READFIRSTLANE_B32_2]], 688, 0 :: ("amdgpu-noclobber" load (s256), align 16, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM3]], %stack.4, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.4, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM3]].sub0_sub1_sub2_sub3_sub4_sub5, %stack.4, 0, implicit $exec, implicit $sgpr32 :: (store (s192) into %stack.4, align 4, addrspace 5)
   ; GCN-NEXT:   [[S_MOV_B32_2:%[0-9]+]]:sgpr_32 = S_MOV_B32 0
   ; GCN-NEXT:   [[S_MOV_B32_3:%[0-9]+]]:sreg_32_xm0_xexec = S_MOV_B32 0
   ; GCN-NEXT:   S_CBRANCH_SCC1 %bb.6, implicit undef $scc
@@ -92,16 +92,31 @@ body:             |
   ; GCN-NEXT:   SI_SPILL_S32_SAVE [[S_MOV_B32_3]], %stack.5, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.5, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORD_IMM2:%[0-9]+]]:sgpr_32 = S_LOAD_DWORD_IMM undef %122:sgpr_64, 0, 0 :: ("amdgpu-noclobber" load (s32), align 16, addrspace 1)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM4:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM undef %123:sgpr_64, 152, 0 :: ("amdgpu-noclobber" load (s256), align 4, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM4]], %stack.20, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.20, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM4]].sub0, %stack.20, 0, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.20, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM4]].sub2, %stack.20, 8, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.20 + 8, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM4]].sub4, %stack.20, 16, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.20 + 16, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM4]].sub7, %stack.20, 28, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.20 + 28, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM5:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM undef %124:sgpr_64, 220, 0 :: ("amdgpu-noclobber" load (s256), align 4, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM5]], %stack.16, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.16, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM5]].sub0, %stack.16, 0, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.16, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM5]].sub2, %stack.16, 8, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.16 + 8, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM5]].sub5, %stack.16, 20, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.16 + 20, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM5]].sub7, %stack.16, 28, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.16 + 28, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM6:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM undef %125:sgpr_64, 384, 0 :: ("amdgpu-noclobber" load (s256), align 4, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM6]], %stack.13, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.13, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM6]].sub0, %stack.13, 0, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.13, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM6]].sub2, %stack.13, 8, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.13 + 8, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM6]].sub4, %stack.13, 16, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.13 + 16, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM6]].sub7, %stack.13, 28, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.13 + 28, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX16_IMM:%[0-9]+]]:sgpr_512 = S_LOAD_DWORDX16_IMM undef %126:sgpr_64, 440, 0 :: ("amdgpu-noclobber" load (s512), align 8, addrspace 1)
   ; GCN-NEXT:   [[S_LOAD_DWORDX16_IMM1:%[0-9]+]]:sgpr_512 = S_LOAD_DWORDX16_IMM undef %127:sgpr_64, 584, 0 :: ("amdgpu-noclobber" load (s512), align 16, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S512_SAVE [[S_LOAD_DWORDX16_IMM1]], %stack.12, implicit $exec, implicit $sgpr32 :: (store (s512) into %stack.12, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub1, %stack.12, 4, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub5, %stack.12, 20, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 20, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub6, %stack.12, 24, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 24, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub9, %stack.12, 36, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 36, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub10, %stack.12, 40, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 40, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub12, %stack.12, 48, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 48, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S512_SAVE_OFFSET [[S_LOAD_DWORDX16_IMM1]].sub15, %stack.12, 60, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.12 + 60, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORDX8_IMM7:%[0-9]+]]:sgpr_256 = S_LOAD_DWORDX8_IMM [[V_READFIRSTLANE_B32_]], 156, 0 :: ("amdgpu-noclobber" load (s256), align 8, addrspace 1)
-  ; GCN-NEXT:   SI_SPILL_S256_SAVE [[S_LOAD_DWORDX8_IMM7]], %stack.7, implicit $exec, implicit $sgpr32 :: (store (s256) into %stack.7, align 4, addrspace 5)
+  ; GCN-NEXT:   SI_SPILL_S256_SAVE_OFFSET [[S_LOAD_DWORDX8_IMM7]].sub7, %stack.7, 28, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.7 + 28, addrspace 5)
   ; GCN-NEXT:   [[SI_SPILL_S64_RESTORE:%[0-9]+]]:sgpr_64 = SI_SPILL_S64_RESTORE %stack.19, implicit $exec, implicit $sgpr32 :: (load (s64) from %stack.19, align 4, addrspace 5)
   ; GCN-NEXT:   [[S_LOAD_DWORD_IMM3:%[0-9]+]]:sgpr_32 = S_LOAD_DWORD_IMM [[SI_SPILL_S64_RESTORE]], 0, 0 :: ("amdgpu-noclobber" load (s32), align 8, addrspace 1)
   ; GCN-NEXT:   SI_SPILL_S32_SAVE [[S_LOAD_DWORD_IMM3]], %stack.8, implicit $exec, implicit $sgpr32 :: (store (s32) into %stack.8, addrspace 5)

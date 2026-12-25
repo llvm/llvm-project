@@ -1,0 +1,82 @@
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -verify-machineinstrs -verify-regalloc %s -o - | FileCheck %s
+# RUN: %if asserts %{ llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -debug-only=regalloc %s -o /dev/null 2>&1 | FileCheck %s --check-prefix=WRITE %}
+
+# The COPY requests sub2_lo16 of an SGPR_128. Spill only the containing
+# word at byte offset 8. In the second function, the other spilled word
+# must remain at byte offset 4.
+--- |
+  define amdgpu_kernel void @hoist_half_word() { ret void }
+  define amdgpu_kernel void @spill_half_word() { ret void }
+...
+---
+name: hoist_half_word
+# WRITE-LABEL: Function: hoist_half_word
+# WRITE:      spill: {{[0-9]+r}} SI_SPILL_S128_SAVE_OFFSET {{.*}}, [[FI:%stack\.[0-9]+]], 8,
+# WRITE:      hoisted: {{[0-9]+r}} SI_SPILL_S128_SAVE_OFFSET {{.*}}, [[FI]], 8,
+# CHECK-LABEL: name: hoist_half_word
+# CHECK:      undef [[SRC:%[0-9]+]].sub2:sgpr_128 = COPY
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, %stack.[[FI:[0-9]+]], 8, {{.*}}(store (s32) into %stack.[[FI]] + 8,
+# CHECK-NEXT: KILL [[SRC]].sub2
+machineFunctionInfo:
+  isEntryFunction: true
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    undef %2.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = COPY %0.sub2
+    KILL %3.sub2
+    undef %1.sub2_lo16:sgpr_128 = lr-split COPY %0.sub2_lo16
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1.sub2_lo16, implicit %2.sub2
+    S_ENDPGM 0
+...
+---
+name: spill_half_word
+# WRITE-LABEL: Function: spill_half_word
+# WRITE:      spill: {{[0-9]+r}} SI_SPILL_S128_SAVE_OFFSET {{.*}}, [[FI:%stack\.[0-9]+]], 4,
+# WRITE:      hoisted: {{[0-9]+r}} SI_SPILL_S128_SAVE_OFFSET {{.*}}, [[FI]], 8,
+# CHECK-LABEL: name: spill_half_word
+# CHECK:      SI_SPILL_S128_SAVE_OFFSET {{%[0-9]+}}.sub1, %stack.[[FI:[0-9]+]], 4,
+# CHECK:      undef [[SRC:%[0-9]+]].sub2:sgpr_128 = COPY
+# CHECK-NEXT: SI_SPILL_S128_SAVE_OFFSET [[SRC]].sub2, %stack.[[FI]], 8, {{.*}}(store (s32) into %stack.[[FI]] + 8,
+# CHECK-NEXT: KILL [[SRC]].sub2
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      S_NOP
+# CHECK:      S_STORE_DWORD_IMM $sgpr17,
+# CHECK:      [[RELOAD:%[0-9]+]]:sgpr_128 = SI_SPILL_S128_RESTORE %stack.[[FI]],
+# CHECK-NEXT: S_STORE_DWORD_IMM [[RELOAD]].sub1,
+machineFunctionInfo:
+  isEntryFunction: true
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s128), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    KILL %0.sub2
+    undef %3.sub2:sgpr_128 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 4, 0 :: (dereferenceable invariant load (s32), addrspace 4)
+    KILL %3.sub2
+    $sgpr1 = S_MOV_B32 91
+    undef %1.sub2_lo16:sgpr_128 = lr-split COPY %0.sub2_lo16
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    liveins: $sgpr8_sgpr9
+    $sgpr17 = S_AND_B32 %1.sub2, 65535, implicit-def $scc
+    S_STORE_DWORD_IMM $sgpr17, $sgpr8_sgpr9, 68, 0 :: (volatile store (s32), addrspace 1)
+    S_STORE_DWORD_IMM %2.sub1, $sgpr8_sgpr9, 64, 0 :: (volatile store (s32), addrspace 1)
+    S_ENDPGM 0
+...

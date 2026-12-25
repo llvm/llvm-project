@@ -765,11 +765,11 @@ static MachineInstr *foldInlineAsmMemOperand(MachineInstr &MI,
   return &NewMI;
 }
 
-MachineInstr *TargetInstrInfo::foldMemoryOperand(MachineInstr &MI,
-                                                 ArrayRef<unsigned> Ops, int FI,
-                                                 MachineInstr *&CopyMI,
-                                                 LiveIntervals *LIS,
-                                                 VirtRegMap *VRM) const {
+MachineInstr *
+TargetInstrInfo::foldMemoryOperand(MachineInstr &MI, ArrayRef<unsigned> Ops,
+                                   int FI, MachineInstr *&CopyMI,
+                                   LiveIntervals *LIS, VirtRegMap *VRM,
+                                   std::optional<LaneBitmask> StoreMask) const {
   auto Flags = MachineMemOperand::MONone;
   for (unsigned OpIdx : Ops)
     Flags |= MI.getOperand(OpIdx).isDef() ? MachineMemOperand::MOStore
@@ -852,10 +852,12 @@ MachineInstr *TargetInstrInfo::foldMemoryOperand(MachineInstr &MI,
   const MachineOperand &MO = MI.getOperand(1 - Ops[0]);
   MachineBasicBlock::iterator Pos = MI;
   if (Flags == MachineMemOperand::MOStore) {
-    if (MO.isUndef()) {
-      // If this is an undef copy, we do not need to bother we inserting spill
-      // code.
+    if (MO.isUndef() || (StoreMask && StoreMask->none())) {
+      // The COPY has no value to spill.
       BuildMI(*MBB, Pos, MI.getDebugLoc(), get(TargetOpcode::KILL)).add(MO);
+    } else if (StoreMask) {
+      storeRegToStackSlot(*MBB, Pos, MO.getReg(), MO.isKill(), FI, RC,
+                          Register(), MachineInstr::NoFlags, *StoreMask);
     } else {
       storeRegToStackSlot(*MBB, Pos, MO.getReg(), MO.isKill(), FI, RC,
                           Register());

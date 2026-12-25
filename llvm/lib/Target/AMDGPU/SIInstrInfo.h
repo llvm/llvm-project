@@ -382,6 +382,17 @@ public:
       bool isKill, int FrameIndex, const TargetRegisterClass *RC, Register VReg,
       MachineInstr::MIFlag Flags = MachineInstr::NoFlags) const override;
 
+  void storeRegToStackSlot(MachineBasicBlock &MBB,
+                           MachineBasicBlock::iterator MI, Register SrcReg,
+                           bool isKill, int FrameIndex,
+                           const TargetRegisterClass *RC, Register VReg,
+                           MachineInstr::MIFlag Flags,
+                           LaneBitmask Lanes) const override;
+
+  PartialSpillParts getPartialSpillParts(
+      const TargetRegisterClass *RC,
+      LaneBitmask Lanes = LaneBitmask::getAll()) const override;
+
   void loadRegFromStackSlot(
       MachineBasicBlock &MBB, MachineBasicBlock::iterator MI, Register DestReg,
       int FrameIndex, const TargetRegisterClass *RC, Register VReg,
@@ -999,6 +1010,9 @@ public:
            Opcode == AMDGPU::SI_RESTORE_S32_FROM_VGPR ||
            (isSpill(Opcode) && isSALU(Opcode));
   }
+
+  // Return the byte offset for an SGPR save with an explicit offset operand.
+  std::optional<int64_t> getSGPRSpillStoreOffset(const MachineInstr &MI) const;
 
   bool isSpill(uint32_t Opcode) const {
     return SIInstrFlags::isSpill(get(Opcode));
@@ -1820,6 +1834,10 @@ public:
 
   Register isStoreToStackSlot(const MachineInstr &MI, int &FrameIndex,
                               TypeSize &MemBytes) const override;
+
+  Register isStoreToStackSlot(const MachineInstr &MI, int &FrameIndex,
+                              TypeSize &MemBytes,
+                              StackOffset &Offset) const override;
 
   unsigned getInstSizeInBytes(const MachineInstr &MI) const override;
 

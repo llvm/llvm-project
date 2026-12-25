@@ -395,36 +395,25 @@ LLVM_DUMP_METHOD void SplitEditor::dump() const {
 /// interval @p LI. The interval @p LI is assumed to contain such a subrange.
 /// This function is used to find corresponding subranges between the
 /// original interval and the new intervals.
-template <typename T> auto &getSubrangeImpl(LaneBitmask LM, T &LI) {
+template <typename T>
+static auto &getSubRangeForMaskExact(LaneBitmask LM, T &LI) {
   for (auto &S : LI.subranges())
     if (S.LaneMask == LM)
       return S;
   llvm_unreachable("SubRange for this mask not found");
 }
 
-LiveInterval::SubRange &getSubRangeForMaskExact(LaneBitmask LM,
-                                                LiveInterval &LI) {
-  return getSubrangeImpl(LM, LI);
-}
-
-const LiveInterval::SubRange &getSubRangeForMaskExact(LaneBitmask LM,
-                                                      const LiveInterval &LI) {
-  return getSubrangeImpl(LM, LI);
-}
-
-/// Find a subrange corresponding to the lane mask @p LM, or a superset of it,
-/// in the live interval @p LI.
-/// \return nullptr is such subrange is not found.
-const LiveInterval::SubRange *findSubRangeForMask(LaneBitmask LM,
-                                                  const LiveInterval &LI) {
-  for (const LiveInterval::SubRange &S : LI.subranges())
-    if ((S.LaneMask & LM) == LM)
-      return &S;
+/// Find a subrange containing all of Mask, or return null if none does.
+static const LiveInterval::SubRange *
+findSubRangeForMask(LaneBitmask Mask, const LiveInterval &LI) {
+  for (const LiveInterval::SubRange &SR : LI.subranges())
+    if ((SR.LaneMask & Mask) == Mask)
+      return &SR;
   return nullptr;
 }
 
-LaneBitmask getLiveLaneMaskAt(const LiveInterval &LI, SlotIndex Idx,
-                              const MachineRegisterInfo &MRI) {
+LaneBitmask llvm::getLiveLaneMaskAt(const LiveInterval &LI, SlotIndex Idx,
+                                    const MachineRegisterInfo &MRI) {
   if (!LI.hasSubRanges())
     return MRI.getMaxLaneMaskForVReg(LI.reg());
 
