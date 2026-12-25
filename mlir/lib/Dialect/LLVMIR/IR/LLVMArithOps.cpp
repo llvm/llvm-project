@@ -94,15 +94,14 @@ static Attribute getBoolAttribute(Type type, MLIRContext *ctx, bool value) {
 OpFoldResult LLVM::AddOp::fold(FoldAdaptor adaptor) {
   // x + (y - x) = y
   Value y;
-  // x + (y - x) = y
   if (matchPattern(getRhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
                                                matchers::m_Val(getLhs()))))
     return y;
 
   // (y - x) + x = y
-  if (auto lhsOp = getLhs().getDefiningOp<LLVM::SubOp>())
-    if (lhsOp.getRhs() == getRhs())
-      return lhsOp.getLhs();
+  if (matchPattern(getLhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
+                                               matchers::m_Val(getRhs()))))
+    return y;
 
   return {};
 }
@@ -111,14 +110,16 @@ OpFoldResult LLVM::AddOp::fold(FoldAdaptor adaptor) {
 // SubOp
 //===----------------------------------------------------------------------===//
 OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
-  if (auto lhsOp = getLhs().getDefiningOp<LLVM::AddOp>()) {
-    // (x + y) - y = x
-    if (lhsOp.getRhs() == getRhs())
-      return lhsOp.getLhs();
-    // (y + x) - y = x
-    if (lhsOp.getLhs() == getRhs())
-      return lhsOp.getRhs();
-  }
+  // (x + y) - y = x
+  Value x;
+  if (matchPattern(getLhs(), m_Op<LLVM::AddOp>(matchers::m_Any(&x),
+                                               matchers::m_Val(getRhs()))))
+    return x;
+
+  // (y + x) - y = x
+  if (matchPattern(getLhs(), m_Op<LLVM::AddOp>(matchers::m_Val(getRhs()),
+                                               matchers::m_Any(&x))))
+    return x;
 
   return {};
 }
