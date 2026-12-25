@@ -5603,8 +5603,9 @@ bool llvm::getConstantStringInfo(const Value *V, StringRef &Str,
 /// If we can compute the length of the string pointed to by
 /// the specified pointer, return 'len+1'.  If we can't, return 0.
 static uint64_t GetStringLengthH(const Value *V,
-                                 SmallPtrSetImpl<const PHINode*> &PHIs,
-                                 unsigned CharSize) {
+                                 SmallPtrSetImpl<const PHINode *> &PHIs,
+                                 unsigned CharSize,
+                                 bool RequireNullTerminator) {
   // Look through noop bitcast instructions.
   V = V->stripPointerCasts();
 
@@ -5617,7 +5618,8 @@ static uint64_t GetStringLengthH(const Value *V,
     // If it was new, see if all the input strings are the same length.
     uint64_t LenSoFar = ~0ULL;
     for (Value *IncValue : PN->incoming_values()) {
-      uint64_t Len = GetStringLengthH(IncValue, PHIs, CharSize);
+      uint64_t Len =
+          GetStringLengthH(IncValue, PHIs, CharSize, RequireNullTerminator);
       if (Len == 0) return 0; // Unknown length -> unknown.
 
       if (Len == ~0ULL) continue;
@@ -5633,9 +5635,11 @@ static uint64_t GetStringLengthH(const Value *V,
 
   // strlen(select(c,x,y)) -> strlen(x) ^ strlen(y)
   if (const SelectInst *SI = dyn_cast<SelectInst>(V)) {
-    uint64_t Len1 = GetStringLengthH(SI->getTrueValue(), PHIs, CharSize);
+    uint64_t Len1 = GetStringLengthH(SI->getTrueValue(), PHIs, CharSize,
+                                     RequireNullTerminator);
     if (Len1 == 0) return 0;
-    uint64_t Len2 = GetStringLengthH(SI->getFalseValue(), PHIs, CharSize);
+    uint64_t Len2 = GetStringLengthH(SI->getFalseValue(), PHIs, CharSize,
+                                     RequireNullTerminator);
     if (Len2 == 0) return 0;
     if (Len1 == ~0ULL) return Len2;
     if (Len2 == ~0ULL) return Len1;
@@ -5648,34 +5652,38 @@ static uint64_t GetStringLengthH(const Value *V,
   if (!getConstantDataArrayInfo(V, Slice, CharSize))
     return 0;
 
-  if (Slice.Array == nullptr)
+  if (Slice.Array == nullptr) {
     // Zeroinitializer (including an empty one).
+    if (RequireNullTerminator && Slice.Length == 0)
+      return 0;
     return 1;
+  }
 
   // Search for the first nul character.  Return a conservative result even
-  // when there is no nul.  This is safe since otherwise the string function
-  // being folded such as strlen is undefined, and can be preferable to
-  // making the undefined library call.
+  // when there is no nul (unless RequireNullTerminator is set).  This is safe
+  // since otherwise the string function being folded such as strlen is
+  // undefined, and can be preferable to making the undefined library call.
   unsigned NullIndex = 0;
   for (unsigned E = Slice.Length; NullIndex < E; ++NullIndex) {
     if (Slice.Array->getElementAsInteger(Slice.Offset + NullIndex) == 0)
-      break;
+      return NullIndex + 1;
   }
 
-  return NullIndex + 1;
+  return RequireNullTerminator ? 0 : NullIndex + 1;
 }
 
 /// If we can compute the length of the string pointed to by
 /// the specified pointer, return 'len+1'.  If we can't, return 0.
-uint64_t llvm::GetStringLength(const Value *V, unsigned CharSize) {
+uint64_t llvm::GetStringLength(const Value *V, unsigned CharSize,
+                               bool RequireNullTerminator) {
   if (!V->getType()->isPointerTy())
     return 0;
 
   SmallPtrSet<const PHINode*, 32> PHIs;
-  uint64_t Len = GetStringLengthH(V, PHIs, CharSize);
+  uint64_t Len = GetStringLengthH(V, PHIs, CharSize, RequireNullTerminator);
   // If Len is ~0ULL, we had an infinite phi cycle: this is dead code, so return
-  // an empty string as a length.
-  return Len == ~0ULL ? 1 : Len;
+  // an empty string as a length unless a nul terminator is required.
+  return Len == ~0ULL ? (RequireNullTerminator ? 0 : 1) : Len;
 }
 
 const Value *
