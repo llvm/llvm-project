@@ -25,6 +25,14 @@ public:
                         MachineFunctionAnalysisManager &MFAM);
 };
 
+class EarlyTailDuplicatePass;
+class TailDuplicatePass;
+
+extern template class LLVM_TEMPLATE_ABI
+    TailDuplicatePassBase<EarlyTailDuplicatePass, true>;
+extern template class LLVM_TEMPLATE_ABI
+    TailDuplicatePassBase<TailDuplicatePass, false>;
+
 class EarlyTailDuplicatePass
     : public TailDuplicatePassBase<EarlyTailDuplicatePass, true> {
 public:
@@ -37,10 +45,5 @@ class TailDuplicatePass
     : public TailDuplicatePassBase<TailDuplicatePass, false> {};
 
 } // namespace llvm
-
-extern template class LLVM_TEMPLATE_ABI
-    llvm::TailDuplicatePassBase<llvm::EarlyTailDuplicatePass, true>;
-extern template class LLVM_TEMPLATE_ABI
-    llvm::TailDuplicatePassBase<llvm::TailDuplicatePass, false>;
 
 #endif // LLVM_CODEGEN_TAILDUPLICATIONPASS_H

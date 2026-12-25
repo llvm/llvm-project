@@ -20,16 +20,19 @@ public:
                         MachineFunctionAnalysisManager &MFAM);
 };
 
+class EarlyMachineLICMPass;
+class MachineLICMPass;
+
+extern template class LLVM_TEMPLATE_ABI
+    MachineLICMBasePass<EarlyMachineLICMPass, true>;
+extern template class LLVM_TEMPLATE_ABI
+    MachineLICMBasePass<MachineLICMPass, false>;
+
 class EarlyMachineLICMPass
     : public MachineLICMBasePass<EarlyMachineLICMPass, true> {};
 
 class MachineLICMPass : public MachineLICMBasePass<MachineLICMPass, false> {};
 
 } // namespace llvm
-
-extern template class LLVM_TEMPLATE_ABI
-    llvm::MachineLICMBasePass<llvm::EarlyMachineLICMPass, true>;
-extern template class LLVM_TEMPLATE_ABI
-    llvm::MachineLICMBasePass<llvm::MachineLICMPass, false>;
 
 #endif // LLVM_CODEGEN_MACHINELICM_H
