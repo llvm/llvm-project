@@ -2390,6 +2390,32 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
         std::make_pair(arg->getValue(0), arg->getValue(1)));
   }
 
+  for (const Arg *arg : args.filtered(OPT_alias_list)) {
+    StringRef path = arg->getValue();
+    std::optional<MemoryBufferRef> buffer = readFile(path);
+    if (!buffer) {
+      error("Could not read alias list file: " + path);
+      continue;
+    }
+    // Each line is "<symbol_name> <alternate_name>", as for -alias.
+    // '#'-comments and blank lines are ignored.
+    for (StringRef line : args::getLines(*buffer)) {
+      line = line.take_until([](char c) { return c == '#'; }).trim();
+      if (line.empty())
+        continue;
+      size_t sep = line.find_first_of(" \t");
+      if (sep == StringRef::npos) {
+        error("alias list file " + path +
+              ": expected \"<symbol_name> <alternate_name>\", got '" + line +
+              "'");
+        continue;
+      }
+      config->aliasedSymbols.push_back(
+          std::make_pair(saver().save(line.take_front(sep)),
+                         saver().save(line.drop_front(sep + 1).ltrim())));
+    }
+  }
+
   if (const char *zero = getenv("ZERO_AR_DATE"))
     config->zeroModTime = strcmp(zero, "0") != 0;
   if (args.getLastArg(OPT_reproducible))
