@@ -335,10 +335,14 @@ private:
   const InitKind Kind;
 
 protected:
-  uint8_t Opc; // Used by UnOpInit, BinOpInit, and TernOpInit
+  // The operator of UnOpInit, BinOpInit, and TernOpInit. For StringInit, the
+  // number of the RefMask bit that represents this name.
+  uint8_t Opc;
 
-  /// Set if resolveReferences returns this value unchanged with any resolver.
-  bool TriviallyResolved;
+  // The variable names that resolveReferences can look up, hashed to bits, and
+  // the *RefBit values below. A resolver whose mask does not intersect it
+  // returns this value unchanged.
+  uint32_t RefMask;
 
 private:
   virtual void anchor();
@@ -353,16 +357,35 @@ public:
            K == IK_StringInit || K == IK_UnsetInit;
   }
 
-  /// Return true if resolveReferences returns this value unchanged with any
-  /// resolver. This is a cheap, conservative subset of isConcrete().
-  bool isTriviallyResolved() const { return TriviallyResolved; }
+  // Set if the result of resolveReferences depends on Resolver::isFinal().
+  static constexpr uint32_t FinalRefBit = 1u << 31;
+  // Every resolver has this bit. Set in values that any resolver may change,
+  // and for variables whose name is not a string.
+  static constexpr uint32_t AlwaysRefBit = 1u << 30;
+
+  uint32_t getRefMask() const { return RefMask; }
+
+  // Return the RefMask bit that represents the variable named by this value.
+  uint32_t getNameRefBit() const {
+    return Kind == IK_StringInit ? 1u << Opc : AlwaysRefBit;
+  }
 
   /// Get the record keeper that initialized this Init.
   RecordKeeper &getRecordKeeper() const;
 
 protected:
   explicit Init(InitKind K, uint8_t Opc = 0)
-      : Kind(K), Opc(Opc), TriviallyResolved(isLeafKind(K)) {}
+      : Kind(K), Opc(Opc), RefMask(isLeafKind(K) ? 0 : AlwaysRefBit) {}
+
+  static uint32_t getRefMask(ArrayRef<const Init *> Inits) {
+    uint32_t Mask = 0;
+    for (const Init *I : Inits)
+      Mask |= I->RefMask;
+    return Mask;
+  }
+
+  // Implement resolveReferences for a value that may be changed by R.
+  virtual const Init *resolveImpl(Resolver &R) const { return this; }
 
 public:
   Init(const Init &) = delete;
@@ -420,7 +443,7 @@ public:
   /// variables which may not be defined at the time the expression is formed.
   /// If a value is set for the variable later, this method will be called on
   /// users of the value to allow the value to propagate out.
-  virtual const Init *resolveReferences(Resolver &R) const { return this; }
+  inline const Init *resolveReferences(Resolver &R) const;
 
   /// Get the \p Init value of the specified bit.
   virtual const Init *getBit(unsigned Bit) const = 0;
@@ -519,7 +542,7 @@ private:
 protected:
   explicit ArgumentInit(const Init *Value, ArgAuxType Aux)
       : Init(IK_ArgumentInit), Value(Value), Aux(Aux) {
-    TriviallyResolved = Value->isTriviallyResolved();
+    RefMask = Value->getRefMask();
   }
 
 public:
@@ -550,7 +573,7 @@ public:
 
   std::pair<const Init *, ArgAuxType> getKey() const { return {Value, Aux}; }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
   std::string getAsString() const override {
     if (isPositional())
       return utostr(getIndex()) + ": " + Value->getAsString();
@@ -643,7 +666,7 @@ public:
   bool isConcrete() const override;
   std::string getAsString() const override;
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   ArrayRef<const Init *> getBits() const { return getTrailingObjects(NumBits); }
 
@@ -687,7 +710,9 @@ class AnonymousNameInit final : public TypedInit {
   mutable const StringInit *NameInit = nullptr;
 
   explicit AnonymousNameInit(RecordKeeper &RK, unsigned V)
-      : TypedInit(IK_AnonymousNameInit, StringRecTy::get(RK)), Value(V) {}
+      : TypedInit(IK_AnonymousNameInit, StringRecTy::get(RK)), Value(V) {
+    RefMask = getNameRefBit() | FinalRefBit;
+  }
 
 public:
   AnonymousNameInit(const AnonymousNameInit &) = delete;
@@ -705,7 +730,7 @@ public:
 
   std::string getAsString() const override;
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned Bit) const override {
     llvm_unreachable("Illegal bit reference off string");
@@ -724,8 +749,8 @@ private:
   StringRef Value;
   StringFormat Format;
 
-  explicit StringInit(RecordKeeper &RK, StringRef V, StringFormat Fmt)
-      : TypedInit(IK_StringInit, StringRecTy::get(RK)), Value(V), Format(Fmt) {}
+  explicit StringInit(RecordKeeper &RK, StringRef V, StringFormat Fmt,
+                      uint32_t Hash);
 
 public:
   StringInit(const StringInit &) = delete;
@@ -808,12 +833,7 @@ public:
 
   const Init *convertInitializerTo(const RecTy *Ty) const override;
 
-  /// This method is used by classes that refer to other
-  /// variables which may not be defined at the time they expression is formed.
-  /// If a value is set for the variable later, this method will be called on
-  /// users of the value to allow the value to propagate out.
-  ///
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   bool isComplete() const override;
   bool isConcrete() const override;
@@ -881,7 +901,9 @@ private:
   const Init *foldImpl(const Record *CurRec, bool IsFinal) const;
 
   UnOpInit(UnaryOp opc, const Init *lhs, const RecTy *Type)
-      : OpInit(IK_UnOpInit, Type, opc), LHS(lhs) {}
+      : OpInit(IK_UnOpInit, Type, opc), LHS(lhs) {
+    RefMask = LHS->getRefMask() | (opc == CAST ? FinalRefBit : 0);
+  }
 
 public:
   UnOpInit(const UnOpInit &) = delete;
@@ -904,7 +926,7 @@ public:
   // possible to fold.
   const Init *Fold(const Record *CurRec, bool IsFinal = false) const;
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   std::string getAsString() const override;
 };
@@ -950,8 +972,7 @@ private:
 
   const Init *foldImpl(const Record *CurRec) const;
 
-  BinOpInit(BinaryOp opc, const Init *lhs, const Init *rhs, const RecTy *Type)
-      : OpInit(IK_BinOpInit, Type, opc), LHS(lhs), RHS(rhs) {}
+  BinOpInit(BinaryOp Opc, const Init *LHS, const Init *RHS, const RecTy *Type);
 
 public:
   BinOpInit(const BinOpInit &) = delete;
@@ -982,7 +1003,7 @@ public:
   // possible to fold.
   const Init *Fold(const Record *CurRec) const;
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   std::string getAsString() const override;
 };
@@ -1011,7 +1032,9 @@ private:
 
   TernOpInit(TernaryOp opc, const Init *lhs, const Init *mhs, const Init *rhs,
              const RecTy *Type)
-      : OpInit(IK_TernOpInit, Type, opc), LHS(lhs), MHS(mhs), RHS(rhs) {}
+      : OpInit(IK_TernOpInit, Type, opc), LHS(lhs), MHS(mhs), RHS(rhs) {
+    RefMask = getRefMask({LHS, MHS, RHS});
+  }
 
 public:
   TernOpInit(const TernOpInit &) = delete;
@@ -1042,7 +1065,7 @@ public:
     return LHS->isComplete() && MHS->isComplete() && RHS->isComplete();
   }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   std::string getAsString() const override;
 };
@@ -1097,7 +1120,7 @@ public:
 
   const Init *Fold(const Record *CurRec) const;
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   bool isConcrete() const override;
   bool isComplete() const override;
@@ -1129,7 +1152,9 @@ private:
   FoldOpInit(const Init *Start, const Init *List, const Init *A, const Init *B,
              const Init *Expr, const RecTy *Type)
       : TypedInit(IK_FoldOpInit, Type), Start(Start), List(List), A(A), B(B),
-        Expr(Expr) {}
+        Expr(Expr) {
+    RefMask = getRefMask({Start, List, Expr});
+  }
 
 public:
   FoldOpInit(const FoldOpInit &) = delete;
@@ -1153,7 +1178,7 @@ public:
 
   bool isComplete() const override { return false; }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned Bit) const override;
 
@@ -1168,7 +1193,9 @@ private:
 
   IsAOpInit(const RecTy *CheckType, const Init *Expr)
       : TypedInit(IK_IsAOpInit, IntRecTy::get(CheckType->getRecordKeeper())),
-        CheckType(CheckType), Expr(Expr) {}
+        CheckType(CheckType), Expr(Expr) {
+    RefMask = Expr->getRefMask();
+  }
 
 public:
   IsAOpInit(const IsAOpInit &) = delete;
@@ -1188,7 +1215,7 @@ public:
 
   bool isComplete() const override { return false; }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned Bit) const override;
 
@@ -1204,7 +1231,9 @@ private:
 
   ExistsOpInit(const RecTy *CheckType, const Init *Expr)
       : TypedInit(IK_ExistsOpInit, IntRecTy::get(CheckType->getRecordKeeper())),
-        CheckType(CheckType), Expr(Expr) {}
+        CheckType(CheckType), Expr(Expr) {
+    RefMask = Expr->getRefMask() | FinalRefBit;
+  }
 
 public:
   ExistsOpInit(const ExistsOpInit &) = delete;
@@ -1224,7 +1253,7 @@ public:
 
   bool isComplete() const override { return false; }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned Bit) const override;
 
@@ -1241,7 +1270,9 @@ private:
 
   InstancesOpInit(const RecTy *Type, const Init *Regex)
       : TypedInit(IK_InstancesOpInit, ListRecTy::get(Type)), Type(Type),
-        Regex(Regex) {}
+        Regex(Regex) {
+    RefMask = Regex->getRefMask() | FinalRefBit;
+  }
 
 public:
   InstancesOpInit(const InstancesOpInit &) = delete;
@@ -1261,7 +1292,7 @@ public:
 
   bool isComplete() const override { return false; }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned Bit) const override {
     llvm_unreachable("Illegal bit reference off !instances");
@@ -1275,7 +1306,9 @@ class VarInit final : public TypedInit {
   const Init *VarName;
 
   explicit VarInit(const Init *VN, const RecTy *T)
-      : TypedInit(IK_VarInit, T), VarName(VN) {}
+      : TypedInit(IK_VarInit, T), VarName(VN) {
+    RefMask = VN->getNameRefBit();
+  }
 
 public:
   VarInit(const VarInit &) = delete;
@@ -1295,12 +1328,7 @@ public:
     return getNameInit()->getAsUnquotedString();
   }
 
-  /// This method is used by classes that refer to other
-  /// variables which may not be defined at the time they expression is formed.
-  /// If a value is set for the variable later, this method will be called on
-  /// users of the value to allow the value to propagate out.
-  ///
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned Bit) const override;
 
@@ -1315,6 +1343,7 @@ class VarBitInit final : public TypedInit {
   VarBitInit(const TypedInit *T, unsigned B)
       : TypedInit(IK_VarBitInit, BitRecTy::get(T->getRecordKeeper())), TI(T),
         Bit(B) {
+    RefMask = T->getRefMask();
     assert(T->getType() &&
            (isa<IntRecTy>(T->getType()) ||
             (isa<BitsRecTy>(T->getType()) &&
@@ -1336,7 +1365,7 @@ public:
   unsigned getBitNum() const { return Bit; }
 
   std::string getAsString() const override;
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   const Init *getBit(unsigned B) const override {
     assert(B < 1 && "Bit index out of range!");
@@ -1408,7 +1437,7 @@ public:
     return {Class, args()};
   }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
   const Init *Fold() const;
 
   std::string getAsString() const override;
@@ -1439,6 +1468,7 @@ class FieldInit final : public TypedInit {
 
   FieldInit(const Init *R, const StringInit *FN)
       : TypedInit(IK_FieldInit, R->getFieldType(FN)), Rec(R), FieldName(FN) {
+    RefMask = Rec->getRefMask();
 #ifndef NDEBUG
     if (!getType()) {
       llvm::errs() << "In Record = " << Rec->getAsString()
@@ -1467,7 +1497,7 @@ public:
 
   const Init *getBit(unsigned Bit) const override;
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   bool isConcrete() const override;
   std::string getAsString() const override {
@@ -1571,7 +1601,7 @@ public:
     });
   }
 
-  const Init *resolveReferences(Resolver &R) const override;
+  const Init *resolveImpl(Resolver &R) const override;
 
   bool isConcrete() const override;
   std::string getAsString() const override;
@@ -2362,13 +2392,20 @@ raw_ostream &operator<<(raw_ostream &OS, const RecordKeeper &RK);
 /// Init::resolveReferences.
 class Resolver {
   const Record *CurRec;
-  bool IsFinal = false;
+
+protected:
+  // The bits of the names that resolve() may resolve, and Init::FinalRefBit if
+  // isFinal(). See Init::RefMask.
+  uint32_t RefMask;
 
 public:
-  explicit Resolver(const Record *CurRec) : CurRec(CurRec) {}
+  explicit Resolver(const Record *CurRec, uint32_t RefMask = ~Init::FinalRefBit)
+      : CurRec(CurRec), RefMask(RefMask | Init::AlwaysRefBit) {}
   virtual ~Resolver() = default;
 
   const Record *getCurrentRecord() const { return CurRec; }
+
+  uint32_t getRefMask() const { return RefMask; }
 
   /// Return the initializer for the given variable name (should normally be a
   /// StringInit), or nullptr if the name could not be resolved.
@@ -2382,10 +2419,11 @@ public:
   // Whether this is the final resolve step before adding a record to the
   // RecordKeeper. Error reporting during resolve and related constant folding
   // should only happen when this is true.
-  bool isFinal() const { return IsFinal; }
+  bool isFinal() const { return RefMask & Init::FinalRefBit; }
 
   void setFinal(bool Final) {
-    IsFinal = Final;
+    RefMask =
+        Final ? RefMask | Init::FinalRefBit : RefMask & ~Init::FinalRefBit;
     clearCachedResults();
   }
 
@@ -2407,6 +2445,15 @@ protected:
   virtual void clearCachedResults() {}
 };
 
+inline const Init *Init::resolveReferences(Resolver &R) const {
+  if (RefMask & R.getRefMask())
+    return resolveImpl(R);
+#ifdef EXPENSIVE_CHECKS
+  assert(resolveImpl(R) == this && "RefMask lacks a name that R resolves");
+#endif
+  return this;
+}
+
 /// Resolve arbitrary mappings.
 class MapResolver final : public Resolver {
   struct MappedValue {
@@ -2425,10 +2472,11 @@ class MapResolver final : public Resolver {
   unsigned NumInProgress = 0;
 
 public:
-  explicit MapResolver(const Record *CurRec = nullptr) : Resolver(CurRec) {}
+  explicit MapResolver(const Record *CurRec = nullptr) : Resolver(CurRec, 0) {}
 
   void set(const Init *Key, const Init *Value) {
     Map[Key] = {Value, false};
+    RefMask |= Key->getNameRefBit();
     clearCachedResults();
   }
 
@@ -2506,9 +2554,7 @@ class ShadowResolver final : public Resolver {
 
 public:
   explicit ShadowResolver(Resolver &R)
-      : Resolver(R.getCurrentRecord()), R(R) {
-    setFinal(R.isFinal());
-  }
+      : Resolver(R.getCurrentRecord(), R.getRefMask()), R(R) {}
 
   void addShadow(const Init *Key) { Shadowed.insert(Key); }
 
@@ -2559,7 +2605,8 @@ class HasReferenceResolver final : public Resolver {
 
 public:
   explicit HasReferenceResolver(const Init *VarNameToTrack)
-      : Resolver(nullptr), VarNameToTrack(VarNameToTrack) {}
+      : Resolver(nullptr, VarNameToTrack->getNameRefBit()),
+        VarNameToTrack(VarNameToTrack) {}
 
   bool found() const { return Found; }
 

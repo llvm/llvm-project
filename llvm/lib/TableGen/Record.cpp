@@ -392,10 +392,7 @@ const ArgumentInit *ArgumentInit::get(const Init *Value, ArgAuxType Aux) {
   return I;
 }
 
-const Init *ArgumentInit::resolveReferences(Resolver &R) const {
-  if (isTriviallyResolved())
-    return this;
-
+const Init *ArgumentInit::resolveImpl(Resolver &R) const {
   const Init *NewValue = Value->resolveReferences(R);
   if (NewValue != Value)
     return cloneWithValue(NewValue);
@@ -427,8 +424,7 @@ BitsInit::BitsInit(RecordKeeper &RK, ArrayRef<const Init *> Bits)
     : TypedInit(IK_BitsInit, BitsRecTy::get(RK, Bits.size())),
       NumBits(Bits.size()) {
   llvm::uninitialized_copy(Bits, getTrailingObjects());
-  // Other values are converted to a bit when resolved.
-  TriviallyResolved = all_of(Bits, IsaPred<BitInit, UnsetInit>);
+  RefMask = getRefMask(Bits);
 }
 
 BitsInit *BitsInit::get(RecordKeeper &RK, ArrayRef<const Init *> Bits) {
@@ -519,12 +515,7 @@ std::string BitsInit::getAsString() const {
   return Result + " }";
 }
 
-// resolveReferences - If there are any field references that refer to fields
-// that have been filled in, we can propagate the values now.
-const Init *BitsInit::resolveReferences(Resolver &R) const {
-  if (isTriviallyResolved())
-    return this;
-
+const Init *BitsInit::resolveImpl(Resolver &R) const {
   bool Changed = false;
   SmallVector<const Init *, 16> NewBits(getNumBits());
 
@@ -628,7 +619,7 @@ std::string AnonymousNameInit::getAsString() const {
   return "anonymous_" + utostr(Value);
 }
 
-const Init *AnonymousNameInit::resolveReferences(Resolver &R) const {
+const Init *AnonymousNameInit::resolveImpl(Resolver &R) const {
   auto *Old = this;
   auto *New = R.resolve(Old);
   New = New ? New : Old;
@@ -638,14 +629,28 @@ const Init *AnonymousNameInit::resolveReferences(Resolver &R) const {
   return New;
 }
 
+// Template arguments, unlike fields, have qualified names like "Class:Arg". Use
+// different bits for the two, because substituting template arguments does not
+// affect references to fields.
+static uint8_t getNameRefBitNo(StringRef Name, uint32_t Hash) {
+  return Name.contains(':') ? 4 + Hash % 26 : Hash % 4;
+}
+
+StringInit::StringInit(RecordKeeper &RK, StringRef V, StringFormat Fmt,
+                       uint32_t Hash)
+    : TypedInit(IK_StringInit, StringRecTy::get(RK), getNameRefBitNo(V, Hash)),
+      Value(V), Format(Fmt) {}
+
 const StringInit *StringInit::get(RecordKeeper &RK, StringRef V,
                                   StringFormat Fmt) {
   detail::RecordKeeperImpl &RKImpl = RK.getImpl();
   auto &InitMap = Fmt == SF_String ? RKImpl.StringInitStringPool
                                    : RKImpl.StringInitCodePool;
-  auto &Entry = *InitMap.try_emplace(V, nullptr).first;
+  uint32_t Hash = StringMapImpl::hash(V);
+  auto &Entry = *InitMap.try_emplace_with_hash(V, Hash, nullptr).first;
   if (!Entry.second)
-    Entry.second = new (RKImpl.Allocator) StringInit(RK, Entry.getKey(), Fmt);
+    Entry.second =
+        new (RKImpl.Allocator) StringInit(RK, Entry.getKey(), Fmt, Hash);
   return Entry.second;
 }
 
@@ -660,8 +665,7 @@ ListInit::ListInit(ArrayRef<const Init *> Elements, const RecTy *EltTy)
     : TypedInit(IK_ListInit, ListRecTy::get(EltTy)),
       NumElements(Elements.size()) {
   llvm::uninitialized_copy(Elements, getTrailingObjects());
-  TriviallyResolved = all_of(
-      Elements, [](const Init *Elt) { return Elt->isTriviallyResolved(); });
+  RefMask = getRefMask(Elements);
 }
 
 const ListInit *ListInit::get(ArrayRef<const Init *> Elements,
@@ -718,10 +722,7 @@ const Record *ListInit::getElementAsRecord(unsigned Idx) const {
   return DI->getDef();
 }
 
-const Init *ListInit::resolveReferences(Resolver &R) const {
-  if (isTriviallyResolved())
-    return this;
-
+const Init *ListInit::resolveImpl(Resolver &R) const {
   SmallVector<const Init *, 8> Resolved;
   Resolved.reserve(size());
   bool Changed = false;
@@ -998,7 +999,7 @@ const Init *UnOpInit::foldImpl(const Record *CurRec, bool IsFinal) const {
   return this;
 }
 
-const Init *UnOpInit::resolveReferences(Resolver &R) const {
+const Init *UnOpInit::resolveImpl(Resolver &R) const {
   const Init *lhs = LHS->resolveReferences(R);
 
   if (LHS != lhs || (R.isFinal() && getOpcode() == CAST))
@@ -1038,6 +1039,35 @@ std::string UnOpInit::getAsString() const {
     break;
   }
   return Result + "(" + LHS->getAsString() + ")";
+}
+
+// Return the result of an operator whose LHS determines it.
+static const Init *getShortCircuitResult(BinOpInit::BinaryOp Opc,
+                                         const Init *LHS) {
+  if (Opc != BinOpInit::AND && Opc != BinOpInit::OR)
+    return nullptr;
+  // Short-circuit. Regardless whether this is a logical or bitwise
+  // AND/OR.
+  // Ideally we could also short-circuit `!or(true, ...)`, but it's
+  // difficult to do it right without knowing if rest of the operands
+  // are all `bit` or not. Therefore, we're only implementing a relatively
+  // limited version of short-circuit against all ones (`true` is casted
+  // to 1 rather than all ones before we evaluate `!or`).
+  if (const auto *LHSi = dyn_cast_or_null<IntInit>(
+          LHS->convertInitializerTo(IntRecTy::get(LHS->getRecordKeeper())))) {
+    if ((Opc == BinOpInit::AND && !LHSi->getValue()) ||
+        (Opc == BinOpInit::OR && LHSi->getValue() == -1))
+      return LHSi;
+  }
+  return nullptr;
+}
+
+BinOpInit::BinOpInit(BinaryOp Opc, const Init *LHS, const Init *RHS,
+                     const RecTy *Type)
+    : OpInit(IK_BinOpInit, Type, Opc), LHS(LHS), RHS(RHS) {
+  RefMask = getRefMask({LHS, RHS});
+  if (getShortCircuitResult(Opc, LHS))
+    RefMask |= AlwaysRefBit;
 }
 
 const BinOpInit *BinOpInit::get(BinaryOp Opc, const Init *LHS, const Init *RHS,
@@ -1547,25 +1577,11 @@ unresolved:
   return this;
 }
 
-const Init *BinOpInit::resolveReferences(Resolver &R) const {
+const Init *BinOpInit::resolveImpl(Resolver &R) const {
   const Init *NewLHS = LHS->resolveReferences(R);
 
-  unsigned Opc = getOpcode();
-  if (Opc == AND || Opc == OR) {
-    // Short-circuit. Regardless whether this is a logical or bitwise
-    // AND/OR.
-    // Ideally we could also short-circuit `!or(true, ...)`, but it's
-    // difficult to do it right without knowing if rest of the operands
-    // are all `bit` or not. Therefore, we're only implementing a relatively
-    // limited version of short-circuit against all ones (`true` is casted
-    // to 1 rather than all ones before we evaluate `!or`).
-    if (const auto *LHSi = dyn_cast_or_null<IntInit>(
-            NewLHS->convertInitializerTo(IntRecTy::get(getRecordKeeper())))) {
-      if ((Opc == AND && !LHSi->getValue()) ||
-          (Opc == OR && LHSi->getValue() == -1))
-        return LHSi;
-    }
-  }
+  if (const Init *Result = getShortCircuitResult(getOpcode(), NewLHS))
+    return Result;
 
   const Init *NewRHS = RHS->resolveReferences(R);
 
@@ -1987,7 +2003,7 @@ const Init *TernOpInit::foldImpl(const Record *CurRec) const {
   return this;
 }
 
-const Init *TernOpInit::resolveReferences(Resolver &R) const {
+const Init *TernOpInit::resolveImpl(Resolver &R) const {
   const Init *lhs = LHS->resolveReferences(R);
 
   if (getOpcode() == IF && lhs != LHS) {
@@ -2075,7 +2091,7 @@ const Init *FoldOpInit::Fold(const Record *CurRec) const {
   return this;
 }
 
-const Init *FoldOpInit::resolveReferences(Resolver &R) const {
+const Init *FoldOpInit::resolveImpl(Resolver &R) const {
   const Init *NewStart = Start->resolveReferences(R);
   const Init *NewList = List->resolveReferences(R);
   ShadowResolver SR(R);
@@ -2137,7 +2153,7 @@ const Init *IsAOpInit::Fold() const {
   return this;
 }
 
-const Init *IsAOpInit::resolveReferences(Resolver &R) const {
+const Init *IsAOpInit::resolveImpl(Resolver &R) const {
   const Init *NewExpr = Expr->resolveReferences(R);
   if (Expr != NewExpr)
     return get(CheckType, NewExpr)->Fold();
@@ -2199,7 +2215,7 @@ const Init *ExistsOpInit::Fold(const Record *CurRec, bool IsFinal) const {
   return this;
 }
 
-const Init *ExistsOpInit::resolveReferences(Resolver &R) const {
+const Init *ExistsOpInit::resolveImpl(Resolver &R) const {
   const Init *NewExpr = Expr->resolveReferences(R);
   if (Expr != NewExpr || R.isFinal())
     return get(CheckType, NewExpr)->Fold(R.getCurrentRecord(), R.isFinal());
@@ -2251,7 +2267,7 @@ const Init *InstancesOpInit::Fold(const Record *CurRec, bool IsFinal) const {
   return ListInit::get(Selected, Type);
 }
 
-const Init *InstancesOpInit::resolveReferences(Resolver &R) const {
+const Init *InstancesOpInit::resolveImpl(Resolver &R) const {
   const Init *NewRegex = Regex->resolveReferences(R);
   if (Regex != NewRegex || R.isFinal())
     return get(Type, NewRegex)->Fold(R.getCurrentRecord(), R.isFinal());
@@ -2342,7 +2358,7 @@ const Init *VarInit::getBit(unsigned Bit) const {
   return VarBitInit::get(this, Bit);
 }
 
-const Init *VarInit::resolveReferences(Resolver &R) const {
+const Init *VarInit::resolveImpl(Resolver &R) const {
   if (const Init *Val = R.resolve(VarName))
     return Val;
   return this;
@@ -2360,7 +2376,7 @@ std::string VarBitInit::getAsString() const {
   return TI->getAsString() + "{" + utostr(Bit) + "}";
 }
 
-const Init *VarBitInit::resolveReferences(Resolver &R) const {
+const Init *VarBitInit::resolveImpl(Resolver &R) const {
   const Init *I = TI->resolveReferences(R);
   if (TI != I)
     return I->getBit(getBitNum());
@@ -2391,6 +2407,9 @@ VarDefInit::VarDefInit(SMLoc Loc, const Record *Class,
     : TypedInit(IK_VarDefInit, RecordRecTy::get(Class)), Loc(Loc), Class(Class),
       NumArgs(Args.size()) {
   llvm::uninitialized_copy(Args, getTrailingObjects());
+  RefMask = 0;
+  for (const ArgumentInit *Arg : Args)
+    RefMask |= Arg->getRefMask();
 }
 
 const VarDefInit *VarDefInit::get(SMLoc Loc, const Record *Class,
@@ -2469,7 +2488,7 @@ const DefInit *VarDefInit::instantiate() {
   return Def = NewRec->getDefInit();
 }
 
-const Init *VarDefInit::resolveReferences(Resolver &R) const {
+const Init *VarDefInit::resolveImpl(Resolver &R) const {
   bool CachedUnresolved = false;
   if (const Init *Cached = R.getCachedResult(this, CachedUnresolved)) {
     if (CachedUnresolved)
@@ -2537,7 +2556,7 @@ const Init *FieldInit::getBit(unsigned Bit) const {
   return VarBitInit::get(this, Bit);
 }
 
-const Init *FieldInit::resolveReferences(Resolver &R) const {
+const Init *FieldInit::resolveImpl(Resolver &R) const {
   const Init *NewRec = Rec->resolveReferences(R);
   return NewRec == Rec ? this
                        : getFolded(NewRec, FieldName, R.getCurrentRecord());
@@ -2573,6 +2592,14 @@ CondOpInit::CondOpInit(ArrayRef<const Init *> Conds,
   const Init **TrailingObjects = getTrailingObjects();
   llvm::uninitialized_copy(Conds, TrailingObjects);
   llvm::uninitialized_copy(Values, TrailingObjects + NumConds);
+  RefMask = getRefMask(Conds) | getRefMask(Values);
+  // Any resolver drops the cases after one that is known to be true.
+  if (any_of(drop_end(Conds), [](const Init *Cond) {
+        const auto *Int = dyn_cast_or_null<IntInit>(
+            Cond->convertInitializerTo(IntRecTy::get(Cond->getRecordKeeper())));
+        return Int && Int->getValue();
+      }))
+    RefMask |= AlwaysRefBit;
 }
 
 const CondOpInit *CondOpInit::get(ArrayRef<const Init *> Conds,
@@ -2594,7 +2621,7 @@ const CondOpInit *CondOpInit::get(ArrayRef<const Init *> Conds,
   return I;
 }
 
-const Init *CondOpInit::resolveReferences(Resolver &R) const {
+const Init *CondOpInit::resolveImpl(Resolver &R) const {
   SmallVector<const Init *, 4> NewConds;
   SmallVector<const Init *, 4> NewVals;
 
@@ -2681,9 +2708,7 @@ DagInit::DagInit(const Init *V, const StringInit *VN,
       ValName(VN), NumArgs(Args.size()) {
   llvm::uninitialized_copy(Args, getTrailingObjects<const Init *>());
   llvm::uninitialized_copy(ArgNames, getTrailingObjects<const StringInit *>());
-  TriviallyResolved =
-      V->isTriviallyResolved() &&
-      all_of(Args, [](const Init *Arg) { return Arg->isTriviallyResolved(); });
+  RefMask = V->getRefMask() | getRefMask(Args);
 }
 
 const DagInit *DagInit::get(const Init *V, const StringInit *VN,
@@ -2732,10 +2757,7 @@ std::optional<unsigned> DagInit::getArgNo(StringRef Name) const {
   return std::distance(ArgNames.begin(), It);
 }
 
-const Init *DagInit::resolveReferences(Resolver &R) const {
-  if (isTriviallyResolved())
-    return this;
-
+const Init *DagInit::resolveImpl(Resolver &R) const {
   SmallVector<const Init *, 8> NewArgs;
   NewArgs.reserve(arg_size());
   bool ArgsChanged = false;
@@ -2918,6 +2940,8 @@ void Record::resolveReferences(Resolver &R, const RecordVal *SkipVal) {
     if (SkipVal == &Value) // Skip resolve the same field as the given one
       continue;
     const Init *VR = Value.getValue()->resolveReferences(R);
+    if (VR == Value.getValue())
+      continue;
     if (Value.setValue(VR)) {
       std::string Type;
       if (const auto *VRT = dyn_cast<TypedInit>(VR))
