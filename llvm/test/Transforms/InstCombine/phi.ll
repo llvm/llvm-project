@@ -1692,7 +1692,7 @@ define i1 @phi_knownnonzero_samesign(i1 %c1, i1 %c2, i8 %x) {
 ; CHECK-NEXT:    br label [[END]]
 ; CHECK:       end:
 ; CHECK-NEXT:    [[P:%.*]] = phi i8 [ [[X:%.*]], [[ENTRY:%.*]] ], [ -1, [[A]] ], [ -1, [[B]] ]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign eq i8 [[P]], 0
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[P]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
@@ -1721,7 +1721,7 @@ define i1 @phi_knownnonzero_samesign_or(i1 %c1, i1 %c2, i8 %x, i8 %mask) {
 ; CHECK:       end:
 ; CHECK-NEXT:    [[P:%.*]] = phi i8 [ [[X:%.*]], [[ENTRY:%.*]] ], [ -1, [[A]] ], [ -1, [[B]] ]
 ; CHECK-NEXT:    [[OR:%.*]] = or i8 [[P]], [[MASK:%.*]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ne i8 [[OR]], 0
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[OR]], 0
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
 entry:
