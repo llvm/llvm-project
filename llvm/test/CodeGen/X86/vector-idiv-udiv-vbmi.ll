@@ -593,3 +593,31 @@ define <16 x i32> @sdiv_wide_divisor(<16 x i8> %x, <16 x i32> %y) {
   %q = sdiv <16 x i32> %wide.x, %y
   ret <16 x i32> %q
 }
+
+define <16 x i8> @udiv_v16i8_optsize(<16 x i8> %x, <16 x i8> %y) optsize {
+; BW-LABEL: udiv_v16i8_optsize:
+; BW:       # %bb.0:
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; BW-NEXT:    vdivps %zmm1, %zmm0, %zmm0
+; BW-NEXT:    vcvttps2dq %zmm0, %zmm0
+; BW-NEXT:    vpmovdb %zmm0, %xmm0
+; BW-NEXT:    vzeroupper
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: udiv_v16i8_optsize:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; VBMI-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; VBMI-NEXT:    vdivps %zmm1, %zmm0, %zmm0
+; VBMI-NEXT:    vcvttps2dq %zmm0, %zmm0
+; VBMI-NEXT:    vpmovdb %zmm0, %xmm0
+; VBMI-NEXT:    vzeroupper
+; VBMI-NEXT:    retq
+  %q = udiv <16 x i8> %x, %y
+  ret <16 x i8> %q
+}
