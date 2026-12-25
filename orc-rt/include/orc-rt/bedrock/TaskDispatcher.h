@@ -41,6 +41,41 @@ public:
   /// implementations may require (and assert) that shutdown has been called
   /// before destruction.
   virtual void shutdown() = 0;
+
+private:
+  // Defined in orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h.
+  template <typename OpFn, typename... ArgTs>
+  friend auto callAsyncAndBlockCurrentThread(TaskDispatcher &D, OpFn &&Op,
+                                             ArgTs &&...Args) noexcept;
+
+  /// Ensure forward progress for tasks dispatched to this dispatcher until
+  /// Ready returns true.
+  ///
+  /// Called by callAsyncAndBlockCurrentThread on the thread that called it,
+  /// after Op has been called. That may be any thread, including threads that
+  /// this dispatcher does not own, and the caller may be holding locks (e.g.
+  /// inside a synchronous API such as dlopen). Once ensureProgressUntil
+  /// returns, the calling thread blocks until the result is available.
+  ///
+  /// Implementations may either:
+  ///   - run tasks on the calling thread until Ready returns true (e.g.
+  ///     single-threaded dispatchers), or
+  ///   - arrange for progress to be made elsewhere and return immediately
+  ///     (e.g. a thread pool can spawn a compensating thread if the calling
+  ///     thread is one of its own, and need do nothing otherwise).
+  ///
+  /// Ready may already return true on entry (e.g. if Op completed
+  /// synchronously), so implementations should check it before doing any
+  /// work, in particular before spawning a thread. Once Ready returns true it
+  /// will continue to return true.
+  ///
+  /// Ready is thread-safe and shares ownership of the state it checks, so it
+  /// may be called from any thread, and may be retained (e.g. by a compensating
+  /// thread) after ensureProgressUntil and callAsyncAndBlockCurrentThread have
+  /// returned. Ready is cheap, non-blocking, and acquires no locks, so
+  /// implementations may call it while holding their own internal locks.
+  virtual void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept = 0;
 };
 
 } // End namespace orc_rt

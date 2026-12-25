@@ -3362,15 +3362,10 @@ collectBitParts(Value *V, bool MatchBSwaps, bool MatchBitReversals,
     }
 
     // If this is a logical shift by a constant, recurse then shift the result.
-    if (match(V, m_LogicalShift(m_Value(X), m_APInt(C)))) {
-      const APInt &BitShift = *C;
-
-      // Ensure the shift amount is defined.
-      if (BitShift.uge(BitWidth))
-        return Result;
-
+    uint64_t BitShift;
+    if (match(V, m_LogicalShift(m_Value(X), m_ShiftAmt(BitShift)))) {
       // For bswap-only, limit shift amounts to whole bytes, for an early exit.
-      if (!MatchBitReversals && (BitShift.getZExtValue() % 8) != 0)
+      if (!MatchBitReversals && (BitShift % 8) != 0)
         return Result;
 
       const auto &Res = collectBitParts(X, MatchBSwaps, MatchBitReversals, BPS,
@@ -3382,11 +3377,11 @@ collectBitParts(Value *V, bool MatchBSwaps, bool MatchBitReversals,
       // Perform the "shift" on BitProvenance.
       auto &P = Result->Provenance;
       if (I->getOpcode() == Instruction::Shl) {
-        P.erase(std::prev(P.end(), BitShift.getZExtValue()), P.end());
-        P.insert(P.begin(), BitShift.getZExtValue(), BitPart::Unset);
+        P.erase(std::prev(P.end(), BitShift), P.end());
+        P.insert(P.begin(), BitShift, BitPart::Unset);
       } else {
-        P.erase(P.begin(), std::next(P.begin(), BitShift.getZExtValue()));
-        P.insert(P.end(), BitShift.getZExtValue(), BitPart::Unset);
+        P.erase(P.begin(), std::next(P.begin(), BitShift));
+        P.insert(P.end(), BitShift, BitPart::Unset);
       }
 
       return Result;
