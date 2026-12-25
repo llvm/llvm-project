@@ -4308,8 +4308,9 @@ bool SIInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
 
     // TODO: Try to fold with AMDGPU::V_MOV_B16_t16_e64
     for (unsigned MovOp :
-         {AMDGPU::S_MOV_B32, AMDGPU::V_MOV_B32_e32, AMDGPU::S_MOV_B64,
-          AMDGPU::V_MOV_B64_PSEUDO, AMDGPU::V_ACCVGPR_WRITE_B32_e64}) {
+         {AMDGPU::S_MOV_B32, AMDGPU::V_MOV_B32_e32,
+          AMDGPU::S_MOV_B64_IMM_PSEUDO, AMDGPU::V_MOV_B64_PSEUDO,
+          AMDGPU::V_ACCVGPR_WRITE_B32_e64}) {
       const MCInstrDesc &MovDesc = get(MovOp);
 
       const TargetRegisterClass *MovDstRC = getRegClass(MovDesc, 0);
