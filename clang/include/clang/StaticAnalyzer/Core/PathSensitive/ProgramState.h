@@ -300,7 +300,7 @@ public:
   /// region will be equal to \p V, unless overwritten later by the program.
   /// This method should not be used on regions that are already initialized.
   /// If you need to indicate that memory contents have suddenly become unknown
-  /// within a certain region of memory, consider invalidateRegions().
+  /// within a certain region of memory, consider InvalidationRequest.
   [[nodiscard]] ProgramStateRef bindDefaultInitial(SVal loc, SVal V,
                                                    const StackFrame *SF) const;
 
@@ -310,39 +310,6 @@ public:
                                                 const StackFrame *SF) const;
 
   [[nodiscard]] ProgramStateRef killBinding(Loc LV) const;
-
-  /// Returns the state with bindings for the given regions cleared from the
-  /// store. If \p Call is non-null, also invalidates global regions (but if
-  /// \p Call is from a system header, then this is limited to globals declared
-  /// in system headers).
-  ///
-  /// Prefer InvalidationRequest, which names each of the behaviors this
-  /// function derives from \p Call and \p CausesPointerEscape.
-  ///
-  /// This calls the lower-level method \c StoreManager::invalidateRegions to
-  /// do the actual invalidation, then calls the checker callbacks which should
-  /// be triggered by this event.
-  ///
-  /// \param Regions the set of regions to be invalidated.
-  /// \param CausesPointerEscape the flag is set to true when the invalidation
-  ///        entails escape of a symbol (representing a pointer). For example,
-  ///        due to it being passed as an argument in a call.
-  /// \param IS the set of invalidated symbols.
-  /// \param Call if non-null, the invalidated regions represent parameters to
-  ///        the call and should be considered directly invalidated.
-  /// \param ITraits information about special handling for particular regions
-  ///        or symbols.
-  [[nodiscard]] ProgramStateRef
-  invalidateRegions(ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
-                    bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
-                    const CallEvent *Call = nullptr,
-                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
-
-  [[nodiscard]] ProgramStateRef
-  invalidateRegions(ArrayRef<SVal> Values, const StackFrame *SF,
-                    bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
-                    const CallEvent *Call = nullptr,
-                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
 
   /// enterStackFrame - Returns the state for entry to the given stack frame,
   ///  preserving the current state.
@@ -494,11 +461,8 @@ private:
 
   friend class InvalidationRequest;
 
-  /// Performs \p Req, using \p ITraits in place of the traits of \p Req.
-  /// \param IS if non-null, filled with the invalidated symbols.
-  ProgramStateRef invalidate(const InvalidationRequest &Req,
-                             RegionAndSymbolInvalidationTraits &ITraits,
-                             InvalidatedSymbols *IS) const;
+  /// Performs \p Req; see InvalidationRequest::apply().
+  ProgramStateRef invalidate(const InvalidationRequest &Req) const;
 
   SVal desugarReference(SVal Val) const;
   SVal wrapSymbolicRegion(SVal Base) const;
