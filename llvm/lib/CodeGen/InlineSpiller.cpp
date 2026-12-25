@@ -1077,6 +1077,14 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
   }
   LLVM_DEBUG(dbgs() << "\t        " << UseIdx << '\t' << MI << '\n');
 
+  // Like a reload's register, NewVReg can't be spilled again: the remat has
+  // left the original value dead at MI. canGuaranteeAssignmentAfterRemat()
+  // made sure that an inline asm leaves a register for it, but its spill
+  // weight keeps an interval that an inline asm can fold spillable, however
+  // short, so say so here.
+  if (MI.isInlineAsm() && MI.mayFoldInlineAsmReg(NewVReg))
+    LIS.getInterval(NewVReg).markNotSpillable();
+
   ++NumRemats;
   return true;
 }
