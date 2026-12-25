@@ -793,12 +793,42 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
-  // Variable divisors lower through a float divide. strictfp needs SAE
+  bool IsDivRem = ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
+                  ISD == ISD::SREM;
+
+  // The byte reciprocal lookup needs ZMM registers. Costs are based on
+  // llvm-mca estimates for a standalone divide, including the table loads.
+  // clang-format off
+  static const CostKindTblEntry AVX512VBMIVarDivCostTable[] = {
+    { ISD::UDIV, MVT::v16i8, {  8, 29, 17, 24 } },
+    { ISD::UREM, MVT::v16i8, {  9, 34, 19, 25 } },
+    { ISD::SDIV, MVT::v16i8, {  7, 28, 20, 25 } },
+    { ISD::SREM, MVT::v16i8, {  8, 33, 21, 26 } },
+    { ISD::UDIV, MVT::v32i8, { 11, 37, 17, 28 } },
+    { ISD::UREM, MVT::v32i8, { 12, 42, 19, 29 } },
+    { ISD::SDIV, MVT::v32i8, { 10, 37, 20, 28 } },
+    { ISD::SREM, MVT::v32i8, { 11, 42, 21, 29 } },
+    { ISD::UDIV, MVT::v64i8, { 11, 33, 21, 27 } },
+    { ISD::UREM, MVT::v64i8, { 13, 38, 25, 30 } },
+    { ISD::SDIV, MVT::v64i8, { 10, 33, 22, 27 } },
+    { ISD::SREM, MVT::v64i8, { 12, 38, 25, 30 } },
+  };
+  // clang-format on
+
+  if (IsDivRem && !Op2Info.isConstant() &&
+      (!CtxI || !CtxI->getFunction()->hasOptSize())) {
+    EVT VT = TLI->getValueType(DL, Ty);
+    if (VT.isSimple() && TLI->shouldUseVBMIForByteDiv(VT.getSimpleVT()))
+      if (const auto *Entry =
+              CostTableLookup(AVX512VBMIVarDivCostTable, ISD, VT.getSimpleVT()))
+        if (auto KindCost = Entry->Cost[CostKind])
+          return *KindCost;
+  }
+
+  // Other variable divisors lower through a float divide. strictfp needs SAE
   // rounding which is 512-bit only.
   bool IsStrictFP =
       CtxI && CtxI->getFunction()->hasFnAttribute(Attribute::StrictFP);
-  bool IsDivRem = ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
-                  ISD == ISD::SREM;
   bool VarDivToFP = IsDivRem && !Op2Info.isConstant() &&
                     (!IsStrictFP || ST->useAVX512Regs());
 
