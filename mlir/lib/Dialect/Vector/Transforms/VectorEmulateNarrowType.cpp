@@ -2072,14 +2072,19 @@ struct RewriteBitCastOfTruncI : OpRewritePattern<vector::BitCastOp> {
     // Set up the BitCastRewriter and verify the precondition.
     VectorType sourceVectorType = bitCastOp.getSourceVectorType();
     VectorType targetVectorType = bitCastOp.getResultVectorType();
+    Value truncValue = truncOp.getIn();
+    auto shuffledElementType =
+        cast<IntegerType>(getElementTypeOrSelf(truncValue.getType()));
+    if (targetVectorType.getElementTypeBitWidth() >
+        shuffledElementType.getWidth())
+      return rewriter.notifyMatchFailure(
+          bitCastOp, "target element does not fit in the shuffle element type");
+
     BitCastRewriter bcr(sourceVectorType, targetVectorType);
     if (failed(bcr.commonPrecondition(rewriter, targetVectorType, bitCastOp)))
       return failure();
 
     // Perform the rewrite.
-    Value truncValue = truncOp.getIn();
-    auto shuffledElementType =
-        cast<IntegerType>(getElementTypeOrSelf(truncValue.getType()));
     Value runningResult;
     for (const BitCastRewriter ::Metadata &metadata :
          bcr.precomputeMetadata(shuffledElementType)) {
@@ -2088,23 +2093,11 @@ struct RewriteBitCastOfTruncI : OpRewritePattern<vector::BitCastOp> {
     }
 
     // Finalize the rewrite.
-    bool narrowing = targetVectorType.getElementTypeBitWidth() <=
-                     shuffledElementType.getIntOrFloatBitWidth();
-    if (narrowing) {
-      if (runningResult.getType() == bitCastOp.getResultVectorType()) {
-        rewriter.replaceOp(bitCastOp, runningResult);
-      } else {
-        rewriter.replaceOpWithNewOp<arith::TruncIOp>(
-            bitCastOp, bitCastOp.getResultVectorType(), runningResult);
-      }
-    } else {
-      if (runningResult.getType() == bitCastOp.getResultVectorType()) {
-        rewriter.replaceOp(bitCastOp, runningResult);
-      } else {
-        rewriter.replaceOpWithNewOp<arith::ExtUIOp>(
-            bitCastOp, bitCastOp.getResultVectorType(), runningResult);
-      }
-    }
+    if (runningResult.getType() == targetVectorType)
+      rewriter.replaceOp(bitCastOp, runningResult);
+    else
+      rewriter.replaceOpWithNewOp<arith::TruncIOp>(bitCastOp, targetVectorType,
+                                                   runningResult);
 
     return success();
   }
@@ -2136,6 +2129,11 @@ struct RewriteExtOfBitCast : OpRewritePattern<ExtOpType> {
     // Set up the BitCastRewriter and verify the precondition.
     VectorType sourceVectorType = bitCastOp.getSourceVectorType();
     VectorType targetVectorType = bitCastOp.getResultVectorType();
+    if (targetVectorType.getElementTypeBitWidth() >
+        sourceVectorType.getElementTypeBitWidth())
+      return rewriter.notifyMatchFailure(
+          extOp, "target element does not fit in the shuffle element type");
+
     BitCastRewriter bcr(sourceVectorType, targetVectorType);
     if (failed(bcr.commonPrecondition(
             rewriter, cast<VectorType>(extOp.getOut().getType()), bitCastOp)))
