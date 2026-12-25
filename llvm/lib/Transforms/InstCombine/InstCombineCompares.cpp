@@ -6658,6 +6658,101 @@ Instruction *InstCombinerImpl::foldICmpWithTrunc(ICmpInst &ICmp) {
   return nullptr;
 }
 
+static Instruction *foldSharedZextICmps(ICmpInst &ICmp, InstCombinerImpl &IC) {
+  auto *Z0 = dyn_cast<ZExtInst>(ICmp.getOperand(0));
+  auto *Z1 = dyn_cast<ZExtInst>(ICmp.getOperand(1));
+  if (!Z0 || !Z1)
+    return nullptr;
+
+  Value *Src0 = Z0->getOperand(0);
+  Value *Src1 = Z1->getOperand(0);
+  unsigned Bits0 = Src0->getType()->getScalarSizeInBits();
+  unsigned Bits1 = Src1->getType()->getScalarSizeInBits();
+  if (Bits0 == Bits1)
+    return nullptr;
+
+  // Canonicalize so NarrowExt has the smaller source type.
+  ZExtInst *NarrowExt = Bits0 < Bits1 ? Z0 : Z1;
+  ZExtInst *WideExt = Bits0 < Bits1 ? Z1 : Z0;
+  Value *NarrowSrc = NarrowExt->getOperand(0);
+  Value *WideSrc = WideExt->getOperand(0);
+  Type *WideSrcTy = WideSrc->getType();
+
+  BasicBlock *BB = ICmp.getParent();
+  SmallVector<std::pair<ICmpInst *, ICmpInst::Predicate>> Candidates;
+  Instruction *InsertPt = &ICmp;
+
+  // Bound the scan to avoid compile-time regressions on high-fanout casts.
+  constexpr unsigned MaxSharedCmpUserScan = 16;
+  unsigned Scanned = 0;
+
+  for (User *U : NarrowExt->users()) {
+    if (++Scanned > MaxSharedCmpUserScan)
+      return nullptr;
+
+    auto *OtherCmp = dyn_cast<ICmpInst>(U);
+    if (!OtherCmp || OtherCmp->getParent() != BB)
+      return nullptr;
+
+    Value *Op0 = OtherCmp->getOperand(0);
+    Value *Op1 = OtherCmp->getOperand(1);
+    ICmpInst::Predicate Pred = OtherCmp->getPredicate();
+
+    if (Op0 == NarrowExt && Op1 == WideExt) {
+      // Already in canonical (NarrowExt, WideExt) order.
+    } else if (Op0 == WideExt && Op1 == NarrowExt) {
+      Pred = ICmpInst::getSwappedPredicate(Pred);
+    } else {
+      return nullptr;
+    }
+
+    // Both operands are zero-extended, so signed comparisons are equivalent to
+    // unsigned comparisons in the wider type.
+    if (!ICmpInst::isEquality(Pred))
+      Pred = ICmpInst::getUnsignedPredicate(Pred);
+
+    Candidates.push_back({OtherCmp, Pred});
+    if (OtherCmp->comesBefore(InsertPt))
+      InsertPt = OtherCmp;
+  }
+
+  // Require at least two comparisons and ensure both extensions have
+  // exactly the candidate comparisons as users.
+  //
+  // Every use of NarrowExt is a candidate comparison, and each candidate
+  // uses WideExt exactly once. Equal use counts therefore ensure that
+  // WideExt has no additional users.
+  if (Candidates.size() < 2 || NarrowExt->getNumUses() != WideExt->getNumUses())
+    return nullptr;
+
+  // Create a single shared narrow zext before the earliest candidate ICmp.
+  IC.Builder.SetInsertPoint(InsertPt);
+  Value *SharedZExt = IC.Builder.CreateZExt(NarrowSrc, WideSrcTy,
+                                            NarrowSrc->getName() + ".zext");
+
+  Instruction *Replacement = nullptr;
+  for (auto [CandCmp, NewPred] : Candidates) {
+    IC.Builder.SetInsertPoint(CandCmp);
+    auto *NewCmp =
+        cast<ICmpInst>(IC.Builder.CreateICmp(NewPred, SharedZExt, WideSrc));
+
+    // The original comparison may have samesign because both operands were
+    // zero-extended. This is not necessarily true after narrowing because
+    // WideSrc may have its sign bit set in WideSrcTy.
+    NewCmp->setHasSameSign(false);
+    NewCmp->takeName(CandCmp);
+
+    if (CandCmp == &ICmp) {
+      Replacement = NewCmp;
+    } else {
+      IC.replaceInstUsesWith(*CandCmp, NewCmp);
+      IC.eraseInstFromFunction(*CandCmp);
+    }
+  }
+
+  return Replacement;
+}
+
 Instruction *InstCombinerImpl::foldICmpWithZextOrSext(ICmpInst &ICmp) {
   assert(isa<CastInst>(ICmp.getOperand(0)) && "Expected cast for operand 0");
   auto *CastOp0 = cast<CastInst>(ICmp.getOperand(0));
@@ -6704,7 +6799,7 @@ Instruction *InstCombinerImpl::foldICmpWithZextOrSext(ICmpInst &ICmp) {
     if (XTy != YTy) {
       // One of the casts must have one use because we are creating a new cast.
       if (!ICmp.getOperand(0)->hasOneUse() && !ICmp.getOperand(1)->hasOneUse())
-        return nullptr;
+        return foldSharedZextICmps(ICmp, *this);
       // Extend the narrower operand to the type of the wider operand.
       CastInst::CastOps CastOpcode =
           IsSignedExt ? Instruction::SExt : Instruction::ZExt;
