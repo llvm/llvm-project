@@ -3192,6 +3192,12 @@ defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, froundeven,
                            "VFTINTRNE_W_S", "VFTINTRNE_L_D", "VFTINTRNE_W_D">;
 defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, ftrunc,
                            "VFTINTRZ_W_S", "VFTINTRZ_L_D", "VFTINTRZ_W_D">;
+defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, frint,
+                           "VFTINT_W_S", "VFTINT_L_D", "VFTINT_W_D">;
+
+// VFTINT_{WU_S/LU_D}
+def : Pat<(v4i32 (fp_to_uint (frint v4f32:$vj))), (VFTINT_WU_S v4f32:$vj)>;
+def : Pat<(v2i64 (fp_to_uint (frint v2f64:$vj))), (VFTINT_LU_D v2f64:$vj)>;
 
 // VFTINTRZ_{W_SU/L_DU}
 def : Pat<(v4i32 (fp_to_uint v4f32:$vj)), (VFTINTRZ_WU_S v4f32:$vj)>;

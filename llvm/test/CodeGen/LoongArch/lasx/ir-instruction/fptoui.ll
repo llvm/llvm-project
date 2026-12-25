@@ -117,8 +117,7 @@ define void @fptoui_rint_v8f32_v8i32(ptr %res, ptr %in) {
 ; CHECK-LABEL: fptoui_rint_v8f32_v8i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvfrint.s $xr0, $xr0
-; CHECK-NEXT:    xvftintrz.wu.s $xr0, $xr0
+; CHECK-NEXT:    xvftint.wu.s $xr0, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
   %v0 = load <8 x float>, ptr %in
@@ -132,8 +131,7 @@ define void @fptoui_rint_v4f64_v4i64(ptr %res, ptr %in) {
 ; CHECK-LABEL: fptoui_rint_v4f64_v4i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvfrint.d $xr0, $xr0
-; CHECK-NEXT:    xvftintrz.lu.d $xr0, $xr0
+; CHECK-NEXT:    xvftint.lu.d $xr0, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
   %v0 = load <4 x double>, ptr %in
@@ -147,8 +145,7 @@ define void @fptoui_rint_v4f64_v4i32(ptr %res, ptr %in) {
 ; CHECK-LABEL: fptoui_rint_v4f64_v4i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    xvld $xr0, $a1, 0
-; CHECK-NEXT:    xvfrint.d $xr0, $xr0
-; CHECK-NEXT:    xvftintrz.lu.d $xr0, $xr0
+; CHECK-NEXT:    xvftint.lu.d $xr0, $xr0
 ; CHECK-NEXT:    xvpermi.d $xr1, $xr0, 238
 ; CHECK-NEXT:    xvpickev.w $xr0, $xr1, $xr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
@@ -164,10 +161,9 @@ define void @fptoui_rint_v4f32_v4i64(ptr %res, ptr %in) {
 ; CHECK-LABEL: fptoui_rint_v4f32_v4i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vfrint.s $vr0, $vr0
 ; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
 ; CHECK-NEXT:    xvfcvtl.d.s $xr0, $xr0
-; CHECK-NEXT:    xvftintrz.lu.d $xr0, $xr0
+; CHECK-NEXT:    xvftint.lu.d $xr0, $xr0
 ; CHECK-NEXT:    xvst $xr0, $a0, 0
 ; CHECK-NEXT:    ret
   %v0 = load <4 x float>, ptr %in
