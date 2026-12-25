@@ -823,6 +823,9 @@ define amdgpu_kernel void @test_vscnt_global_stores(ptr addrspace(1) %buf) #0 {
 ; GFX12-EXPAND-NEXT:    global_store_b32 v0, v2, s[0:1] offset:256
 ; GFX12-EXPAND-NEXT:    global_store_b32 v0, v3, s[0:1] offset:512
 ; GFX12-EXPAND-NEXT:    global_wb scope:SCOPE_SYS
+; GFX12-EXPAND-NEXT:    s_wait_storecnt 0x3
+; GFX12-EXPAND-NEXT:    s_wait_storecnt 0x2
+; GFX12-EXPAND-NEXT:    s_wait_storecnt 0x1
 ; GFX12-EXPAND-NEXT:    s_wait_storecnt 0x0
 ; GFX12-EXPAND-NEXT:    s_endpgm
 ;
