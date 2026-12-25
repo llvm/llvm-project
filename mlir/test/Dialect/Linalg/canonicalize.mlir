@@ -1845,6 +1845,31 @@ func.func @concats_of_fill(
 
 // -----
 
+func.func @concats_of_fill_static_result_type(
+    %arg0 : index, %arg1 : index, %arg2 : index)
+    -> tensor<5x8x?xf32>
+{
+  %cst = arith.constant 0.0 : f32
+  %0 = tensor.empty(%arg0, %arg2) : tensor<5x?x?xf32>
+  %1 = linalg.fill ins(%cst : f32) outs(%0 : tensor<5x?x?xf32>) -> tensor<5x?x?xf32>
+  %2 = tensor.empty(%arg1, %arg2) : tensor<5x?x?xf32>
+  %3 = linalg.fill ins(%cst : f32) outs(%2 : tensor<5x?x?xf32>) -> tensor<5x?x?xf32>
+  %4 = tensor.concat dim(1) %1, %3 : (tensor<5x?x?xf32>, tensor<5x?x?xf32>) -> tensor<5x8x?xf32>
+  return %4 : tensor<5x8x?xf32>
+}
+//       CHECK: func @concats_of_fill_static_result_type(
+//  CHECK-SAME:     %[[ARG0:[a-zA-Z0-9]+]]: index,
+//  CHECK-SAME:     %[[ARG1:[a-zA-Z0-9]+]]: index,
+//  CHECK-SAME:     %[[ARG2:[a-zA-Z0-9]+]]: index)
+//   CHECK-DAG:   %[[CST:.+]] = arith.constant 0.0
+//   CHECK-DAG:   %[[EMPTY0:.+]] = tensor.empty(%[[ARG0]], %[[ARG2]])
+//   CHECK-DAG:   %[[EMPTY1:.+]] = tensor.empty(%[[ARG1]], %[[ARG2]])
+//       CHECK:   %[[CONCAT:.+]] = tensor.concat dim(1) %[[EMPTY0]], %[[EMPTY1]] : (tensor<5x?x?xf32>, tensor<5x?x?xf32>) -> tensor<5x8x?xf32>
+//       CHECK:   %[[FILL:.+]] = linalg.fill ins(%[[CST]] : f32) outs(%[[CONCAT]] : tensor<5x8x?xf32>) -> tensor<5x8x?xf32>
+//       CHECK:   return %[[FILL]] : tensor<5x8x?xf32>
+
+// -----
+
 func.func @transpose_buffer(%input: memref<?xf32>,
                             %init: memref<?xf32>) {
   linalg.transpose ins(%input:memref<?xf32>)
