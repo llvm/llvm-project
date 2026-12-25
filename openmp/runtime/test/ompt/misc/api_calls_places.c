@@ -2,6 +2,10 @@
 // RUN: %libomp-compile && env OMP_PLACES=cores %libomp-run | FileCheck %s
 // REQUIRES: ompt, linux
 // clang-format on
+
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "callback.h"
 #include <omp.h>
 #define __USE_GNU
