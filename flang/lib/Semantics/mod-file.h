@@ -116,6 +116,11 @@ private:
 
   parser::Message &Say(const char *verb, SourceName, const std::string &,
       parser::MessageFixedText &&, const std::string &);
+  void WarnAboutHomonym(SourceName, ModuleDependences::ModuleFileInfo &,
+      const std::string &requiredBy, const Symbol *homonymInUse);
+  void WarnAboutCachedHomonym(SourceName, const Symbol &module,
+      const std::string &requiredBy, const Symbol *homonymInUse);
+  bool IsInIntrinsicModuleDirectory(const std::string &path) const;
 };
 
 } // namespace Fortran::semantics
