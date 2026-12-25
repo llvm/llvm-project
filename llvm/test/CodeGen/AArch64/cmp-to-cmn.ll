@@ -723,3 +723,29 @@ define i1 @cmn_nsw_neg_64(i64 %a, i64 %b) {
   %cmp = icmp sgt i64 %a, %sub
   ret i1 %cmp
 }
+
+; Folding the negation swaps the predicate of the compare, and both selects have
+; to use the swapped one.
+define i64 @cmn_nsw_neg_two_selects(i64 %a, i64 %b, i64 %c, i64 %d) {
+; CHECK-SD-LABEL: cmn_nsw_neg_two_selects:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    cmn x1, x0
+; CHECK-SD-NEXT:    csel x8, x2, x3, ge
+; CHECK-SD-NEXT:    csel x9, x3, x0, ge
+; CHECK-SD-NEXT:    mul x0, x8, x9
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: cmn_nsw_neg_two_selects:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    cmn x0, x1
+; CHECK-GI-NEXT:    csel x8, x2, x3, ge
+; CHECK-GI-NEXT:    csel x9, x3, x0, ge
+; CHECK-GI-NEXT:    mul x0, x8, x9
+; CHECK-GI-NEXT:    ret
+  %sub = sub nsw i64 0, %a
+  %cmp = icmp sle i64 %sub, %b
+  %x = select i1 %cmp, i64 %c, i64 %d
+  %y = select i1 %cmp, i64 %d, i64 %a
+  %r = mul i64 %x, %y
+  ret i64 %r
+}
