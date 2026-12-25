@@ -3079,6 +3079,24 @@ INTERCEPTOR(int, getsockname, int sock_fd, void *addr, unsigned *addrlen) {
 #define INIT_GETSOCKNAME
 #endif
 
+#if SANITIZER_INTERCEPT_GETHOSTNAME
+INTERCEPTOR(int, gethostname, char *name, SIZE_T len) {
+  void *ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, gethostname, name, len);
+  int res = REAL(gethostname)(name, len);
+  if (!res || (res == -1 && errno == errno_ENAMETOOLONG)) {
+    SIZE_T real_len = internal_strnlen(name, len);
+    if (real_len < len)
+      ++real_len;
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, name, real_len);
+  }
+  return res;
+}
+#define INIT_GETHOSTNAME COMMON_INTERCEPT_FUNCTION(gethostname);
+#else
+#define INIT_GETHOSTNAME
+#endif
+
 #if SANITIZER_INTERCEPT_GETHOSTBYNAME || SANITIZER_INTERCEPT_GETHOSTBYNAME_R
 static void write_hostent(void *ctx, struct __sanitizer_hostent *h) {
   COMMON_INTERCEPTOR_WRITE_RANGE(ctx, h, sizeof(__sanitizer_hostent));
@@ -10859,6 +10877,7 @@ static void InitializeCommonInterceptors() {
   INIT_GETADDRINFO;
   INIT_GETNAMEINFO;
   INIT_GETSOCKNAME;
+  INIT_GETHOSTNAME;
   INIT_GETHOSTBYNAME;
   INIT_GETHOSTBYNAME2;
   INIT_GETHOSTBYNAME_R;

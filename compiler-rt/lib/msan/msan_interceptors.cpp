@@ -982,18 +982,6 @@ INTERCEPTOR(int, prlimit64, int pid, int resource, void *new_rlimit,
 #define MSAN_MAYBE_INTERCEPT_PRLIMIT64
 #endif
 
-INTERCEPTOR(int, gethostname, char *name, SIZE_T len) {
-  ENSURE_MSAN_INITED();
-  int res = REAL(gethostname)(name, len);
-  if (!res || (res == -1 && errno == errno_ENAMETOOLONG)) {
-    SIZE_T real_len = internal_strnlen(name, len);
-    if (real_len < len)
-      ++real_len;
-    __msan_unpoison(name, real_len);
-  }
-  return res;
-}
-
 #if !SANITIZER_FREEBSD && !SANITIZER_NETBSD
 INTERCEPTOR(int, epoll_wait, int epfd, void *events, int maxevents,
     int timeout) {
@@ -1919,7 +1907,6 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT_GETRLIMIT64;
   MSAN_MAYBE_INTERCEPT_PRLIMIT;
   MSAN_MAYBE_INTERCEPT_PRLIMIT64;
-  INTERCEPT_FUNCTION(gethostname);
   MSAN_MAYBE_INTERCEPT_EPOLL_WAIT;
   MSAN_MAYBE_INTERCEPT_EPOLL_PWAIT;
   INTERCEPT_FUNCTION(strsignal);
