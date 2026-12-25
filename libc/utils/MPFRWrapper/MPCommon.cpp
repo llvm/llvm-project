@@ -395,6 +395,25 @@ MPFRNumber MPFRNumber::pow(const MPFRNumber &b) {
   return result;
 }
 
+MPFRNumber MPFRNumber::pown(long long int n) const {
+  MPFRNumber result(*this);
+
+  // Compute |n| without signed overflow when n == INTMAX_MIN.
+  uintmax_t magnitude =
+      n < 0 ? static_cast<uintmax_t>(-(n + 1)) + 1 : static_cast<uintmax_t>(n);
+
+  mpfr_t exponent;
+  mpfr_init2(exponent, sizeof(uintmax_t) * 8);
+  mpfr_set_ui(exponent, static_cast<unsigned long>(magnitude >> 32), MPFR_RNDN);
+  mpfr_mul_2ui(exponent, exponent, 32, MPFR_RNDN);
+  mpfr_set_sj(exponent, n, MPFR_RNDN);
+
+  mpfr_pow(result.value, value, exponent, mpfr_rounding);
+
+  mpfr_clear(exponent);
+  return result;
+}
+
 MPFRNumber MPFRNumber::remquo(const MPFRNumber &divisor, int &quotient) {
   MPFRNumber remainder(*this);
   long q;

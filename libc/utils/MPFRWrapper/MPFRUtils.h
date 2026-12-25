@@ -79,7 +79,7 @@ enum class Operation : int {
   Frexp, // Floating point output, the first output, is the fractional part.
   EndUnaryOperationsTwoOutputs,
 
-  // Operations wich take two floating point nubmers of the same type as
+  // Operations which take two floating point numbers of the same type as
   // input and produce a single floating point number of the same type as
   // output.
   BeginBinaryOperationsSingleOutput,
@@ -92,6 +92,12 @@ enum class Operation : int {
   Pow,
   Sub,
   EndBinaryOperationsSingleOutput,
+
+  // Operations which take a floating point number and an integer as
+  // input and produce a single floating point number.
+  BeginBinaryFloatIntOperationsSingleOutput,
+  Pown,
+  EndBinaryFloatIntOperationsSingleOutput,
 
   // Operations which take two floating point numbers of the same type as
   // input and produce two outputs. The first output is a floating point number
@@ -118,6 +124,19 @@ template <typename T> struct BinaryInput {
 
   using Type = T;
   T x, y;
+};
+
+template <typename FloatType, typename IntType> struct BinaryInputFloatInt {
+  static_assert(
+      LIBC_NAMESPACE::cpp::is_floating_point_v<FloatType>,
+      "First parameter of BinaryInputFloatInt must be a floating point type.");
+  static_assert(
+      LIBC_NAMESPACE::cpp::is_integral_v<IntType>,
+      "Second parameter of BinaryInputFloatInt must be an integer type.");
+  using Type1 = FloatType;
+  using Type2 = IntType;
+  FloatType x;
+  IntType n;
 };
 
 template <typename T> struct TernaryInput {
@@ -152,6 +171,18 @@ template <typename T> struct IsBinaryInput {
 
 template <typename T> struct IsBinaryInput<BinaryInput<T>> {
   static constexpr bool VALUE = true;
+};
+
+template <typename T> struct IsBinaryInputFloatInt {
+  static constexpr bool VALUE = false;
+  using FloatType = void;
+};
+
+template <typename TFloat, typename TInt>
+struct IsBinaryInputFloatInt<BinaryInputFloatInt<TFloat, TInt>> {
+  static constexpr bool VALUE =
+      cpp::is_floating_point_v<TFloat> && cpp::is_integral_v<TInt>;
+  using FloatType = TFloat;
 };
 
 template <typename T> struct IsTernaryInput {
@@ -194,6 +225,11 @@ bool compare_binary_operation_one_output(Operation op,
                                          double ulp_tolerance,
                                          RoundingMode rounding);
 
+template <typename FloatType, typename IntType, typename OutputType>
+bool compare_binary_float_int_operation_one_output(
+    Operation op, const BinaryInputFloatInt<FloatType, IntType> &input,
+    OutputType libc_output, double ulp_tolerance, RoundingMode rounding);
+
 template <typename InputType, typename OutputType>
 bool compare_ternary_operation_one_output(Operation op,
                                           const TernaryInput<InputType> &input,
@@ -220,6 +256,11 @@ template <typename InputType, typename OutputType>
 void explain_binary_operation_one_output_error(
     Operation op, const BinaryInput<InputType> &input, OutputType match_value,
     double ulp_tolerance, RoundingMode rounding);
+
+template <typename FloatType, typename IntType, typename OutputType>
+void explain_binary_float_int_operation_one_output_error(
+    Operation op, const BinaryInputFloatInt<FloatType, IntType> &input,
+    OutputType match_value, double ulp_tolerance, RoundingMode rounding);
 
 template <typename InputType, typename OutputType>
 void explain_ternary_operation_one_output_error(
@@ -269,6 +310,12 @@ private:
                                                rounding);
   }
 
+  template <typename FloatType, typename IntType>
+  bool match(const BinaryInputFloatInt<FloatType, IntType> &in, FloatType out) {
+    return compare_binary_float_int_operation_one_output(
+        op, in, out, ulp_tolerance, rounding);
+  }
+
   template <typename T>
   bool match(BinaryInput<T> in, const BinaryOutput<T> &out) {
     return compare_binary_operation_two_outputs(op, in, out, ulp_tolerance,
@@ -304,6 +351,13 @@ private:
                                               rounding);
   }
 
+  template <typename FloatType, typename IntType>
+  void explain_error(const BinaryInputFloatInt<FloatType, IntType> &in,
+                     FloatType out) {
+    explain_binary_float_int_operation_one_output_error(
+        op, in, out, ulp_tolerance, rounding);
+  }
+
   template <typename InType, typename OutType>
   void explain_error(const TernaryInput<InType> &in, OutType out) {
     explain_ternary_operation_one_output_error(op, in, out, ulp_tolerance,
@@ -337,6 +391,12 @@ constexpr bool is_valid_operation() {
           op < Operation::EndUnaryOperationsSingleOutput &&
           cpp::is_same_v<InputType, OutputType> &&
           cpp::is_floating_point_v<InputType>) ||
+         (Operation::BeginBinaryFloatIntOperationsSingleOutput < op &&
+          op < Operation::EndBinaryFloatIntOperationsSingleOutput &&
+          internal::IsBinaryInputFloatInt<InputType>::VALUE &&
+          cpp::is_same_v<
+              typename internal::IsBinaryInputFloatInt<InputType>::FloatType,
+              OutputType>) ||
          (Operation::BeginUnaryOperationsTwoOutputs < op &&
           op < Operation::EndUnaryOperationsTwoOutputs &&
           cpp::is_floating_point_v<InputType> &&
