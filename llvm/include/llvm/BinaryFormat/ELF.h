@@ -559,6 +559,7 @@ enum : unsigned {
   EF_SPARC_SUN_US1 = 0x000200,
   EF_SPARC_HAL_R1 = 0x000400,
   EF_SPARC_SUN_US3 = 0x000800,
+  EF_SPARC_LEDATA = 0x800000, // Little-endian data
 
   // Memory model selection mask for EM_SPARCV9 objects.
   EF_SPARCV9_MM = 0x3,
