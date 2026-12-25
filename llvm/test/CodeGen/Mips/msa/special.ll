@@ -253,3 +253,93 @@ define i64 @dlsa_shift_5(i64 %a, i64 %b) nounwind {
   %sum = add i64 %a, %shift
   ret i64 %sum
 }
+
+define i32 @lsa_shift_1(i32 %a, i32 %b) nounwind {
+; MSA32-LABEL: lsa_shift_1:
+; MSA32:       # %bb.0:
+; MSA32-NEXT:    jr $ra
+; MSA32-NEXT:    lsa $2, $5, $4, 1
+;
+; MSA64-LABEL: lsa_shift_1:
+; MSA64:       # %bb.0:
+; MSA64-NEXT:    sll $1, $4, 0
+; MSA64-NEXT:    sll $2, $5, 0
+; MSA64-NEXT:    jr $ra
+; MSA64-NEXT:    lsa $2, $2, $1, 1
+;
+; R6_32-LABEL: lsa_shift_1:
+; R6_32:       # %bb.0:
+; R6_32-NEXT:    sll $1, $5, 1
+; R6_32-NEXT:    jr $ra
+; R6_32-NEXT:    addu $2, $4, $1
+;
+; R6_64-LABEL: lsa_shift_1:
+; R6_64:       # %bb.0:
+; R6_64-NEXT:    sll $1, $4, 0
+; R6_64-NEXT:    sll $2, $5, 0
+; R6_64-NEXT:    sll $2, $2, 1
+; R6_64-NEXT:    jr $ra
+; R6_64-NEXT:    addu $2, $1, $2
+  %shift = shl i32 %b, 1
+  %sum = add i32 %a, %shift
+  ret i32 %sum
+}
+
+define i64 @dlsa_shift_1(i64 %a, i64 %b) nounwind {
+; MSA32-LABEL: dlsa_shift_1:
+; MSA32:       # %bb.0:
+; MSA32-NEXT:    lsa $3, $7, $5, 1
+; MSA32-NEXT:    sltu $1, $3, $5
+; MSA32-NEXT:    srl $2, $7, 31
+; MSA32-NEXT:    sll $5, $6, 1
+; MSA32-NEXT:    or $2, $5, $2
+; MSA32-NEXT:    addu $2, $4, $2
+; MSA32-NEXT:    jr $ra
+; MSA32-NEXT:    addu $2, $2, $1
+;
+; MSA64-LABEL: dlsa_shift_1:
+; MSA64:       # %bb.0:
+; MSA64-NEXT:    jr $ra
+; MSA64-NEXT:    dlsa $2, $5, $4, 1
+;
+; R6_32-LABEL: dlsa_shift_1:
+; R6_32:       # %bb.0:
+; R6_32-NEXT:    sll $1, $7, 1
+; R6_32-NEXT:    addu $3, $5, $1
+; R6_32-NEXT:    sltu $1, $3, $5
+; R6_32-NEXT:    srl $2, $7, 31
+; R6_32-NEXT:    sll $5, $6, 1
+; R6_32-NEXT:    or $2, $5, $2
+; R6_32-NEXT:    addu $2, $4, $2
+; R6_32-NEXT:    jr $ra
+; R6_32-NEXT:    addu $2, $2, $1
+;
+; R6_64-LABEL: dlsa_shift_1:
+; R6_64:       # %bb.0:
+; R6_64-NEXT:    dsll $1, $5, 1
+; R6_64-NEXT:    jr $ra
+; R6_64-NEXT:    daddu $2, $4, $1
+  %shift = shl i64 %b, 1
+  %sum = add i64 %a, %shift
+  ret i64 %sum
+}
+
+; The shift amount is out of range for LSA.
+define i32 @lsa_shift_5(i32 %a, i32 %b) nounwind {
+; MIPS32-LABEL: lsa_shift_5:
+; MIPS32:       # %bb.0:
+; MIPS32-NEXT:    sll $1, $5, 5
+; MIPS32-NEXT:    jr $ra
+; MIPS32-NEXT:    addu $2, $4, $1
+;
+; MIPS64-LABEL: lsa_shift_5:
+; MIPS64:       # %bb.0:
+; MIPS64-NEXT:    sll $1, $4, 0
+; MIPS64-NEXT:    sll $2, $5, 0
+; MIPS64-NEXT:    sll $2, $2, 5
+; MIPS64-NEXT:    jr $ra
+; MIPS64-NEXT:    addu $2, $1, $2
+  %shift = shl i32 %b, 5
+  %sum = add i32 %a, %shift
+  ret i32 %sum
+}
