@@ -54,6 +54,18 @@ Tester::isInteresting(Operation *topOp) const {
   return std::make_pair(isInteresting(filepath), size);
 }
 
+LogicalResult Tester::checkTestScript(Location loc) const {
+  if (testScript.empty())
+    return emitError(loc) << "no interestingness test script given, set it "
+                             "with the 'test' pass option";
+
+  if (!llvm::sys::fs::can_execute(testScript))
+    return emitError(loc) << "interestingness test script '" << testScript
+                          << "' does not exist or is not executable";
+
+  return success();
+}
+
 /// Runs the interestingness testing script on a MLIR test case file. Returns
 /// true if the interesting behavior is present in the test case or false
 /// otherwise.
