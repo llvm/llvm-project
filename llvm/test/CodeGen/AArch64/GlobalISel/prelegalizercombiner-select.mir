@@ -8,6 +8,14 @@
   define void @self_not_equivalent_overwrite_w0_implicit() { ret void }
   define void @self_not_equivalent_different_copies() { ret void }
   define void @self_with_assert_zext() { ret void }
+  define void @self_not_equivalent_different_flags() { ret void }
+  define void @self_same_flags() { ret void }
+  define void @self_not_equivalent_get_rounding() { ret void }
+  define void @self_not_equivalent_dyn_stackalloc() { ret void }
+  define void @self_not_equivalent_strict_fadd() { ret void }
+  define void @self_not_equivalent_load_range() { ret void }
+
+  !0 = !{i32 0, i32 10}
 ...
 ---
 name:            self
@@ -154,6 +162,176 @@ body:             |
     %cond_wide:gpr(i32) = COPY $w1
     %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
     %select:_(i32) = G_SELECT %cond(i1), %a_assert_zext, %b
+    $w0 = COPY %select(i32)
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            self_not_equivalent_different_flags
+body:             |
+  bb.0:
+    liveins: $w0, $w1, $w2
+    ; %a can be poison when %b is not.
+    ; CHECK-LABEL: name: self_not_equivalent_different_flags
+    ; CHECK: liveins: $w0, $w1, $w2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x:_(i32) = COPY $w0
+    ; CHECK-NEXT: %y:_(i32) = COPY $w1
+    ; CHECK-NEXT: %cond_wide:gpr(i32) = COPY $w2
+    ; CHECK-NEXT: %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    ; CHECK-NEXT: %a:_(i32) = nsw G_SUB %x, %y
+    ; CHECK-NEXT: %b:_(i32) = G_SUB %x, %y
+    ; CHECK-NEXT: %select:_(i32) = G_SELECT %cond(i1), %a, %b
+    ; CHECK-NEXT: $w0 = COPY %select(i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %x:_(i32) = COPY $w0
+    %y:_(i32) = COPY $w1
+    %cond_wide:gpr(i32) = COPY $w2
+    %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    %a:_(i32) = nsw G_SUB %x, %y
+    %b:_(i32) = G_SUB %x, %y
+    %select:_(i32) = G_SELECT %cond(i1), %a, %b
+    $w0 = COPY %select(i32)
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            self_same_flags
+body:             |
+  bb.0:
+    liveins: $w0, $w1, $w2
+    ; Same instruction with the same flags: still optimized.
+    ; CHECK-LABEL: name: self_same_flags
+    ; CHECK: liveins: $w0, $w1, $w2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x:_(i32) = COPY $w0
+    ; CHECK-NEXT: %y:_(i32) = COPY $w1
+    ; CHECK-NEXT: %a:_(i32) = nsw G_SUB %x, %y
+    ; CHECK-NEXT: $w0 = COPY %a(i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %x:_(i32) = COPY $w0
+    %y:_(i32) = COPY $w1
+    %cond_wide:gpr(i32) = COPY $w2
+    %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    %a:_(i32) = nsw G_SUB %x, %y
+    %b:_(i32) = nsw G_SUB %x, %y
+    %select:_(i32) = G_SELECT %cond(i1), %a, %b
+    $w0 = COPY %select(i32)
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            self_not_equivalent_get_rounding
+body:             |
+  bb.0:
+    liveins: $w0, $w2
+    ; The rounding mode changes between %a and %b.
+    ; CHECK-LABEL: name: self_not_equivalent_get_rounding
+    ; CHECK: liveins: $w0, $w2
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %mode:_(i32) = COPY $w0
+    ; CHECK-NEXT: %cond_wide:gpr(i32) = COPY $w2
+    ; CHECK-NEXT: %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    ; CHECK-NEXT: %a:_(i32) = G_GET_ROUNDING
+    ; CHECK-NEXT: G_SET_ROUNDING %mode(i32)
+    ; CHECK-NEXT: %b:_(i32) = G_GET_ROUNDING
+    ; CHECK-NEXT: %select:_(i32) = G_SELECT %cond(i1), %a, %b
+    ; CHECK-NEXT: $w0 = COPY %select(i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %mode:_(i32) = COPY $w0
+    %cond_wide:gpr(i32) = COPY $w2
+    %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    %a:_(i32) = G_GET_ROUNDING
+    G_SET_ROUNDING %mode(i32)
+    %b:_(i32) = G_GET_ROUNDING
+    %select:_(i32) = G_SELECT %cond(i1), %a, %b
+    $w0 = COPY %select(i32)
+    RET_ReallyLR implicit $w0
+
+...
+---
+name:            self_not_equivalent_dyn_stackalloc
+body:             |
+  bb.0:
+    liveins: $w2, $x0
+    ; Two allocations have different addresses.
+    ; CHECK-LABEL: name: self_not_equivalent_dyn_stackalloc
+    ; CHECK: liveins: $w2, $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %size:_(i64) = COPY $x0
+    ; CHECK-NEXT: %cond_wide:gpr(i32) = COPY $w2
+    ; CHECK-NEXT: %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    ; CHECK-NEXT: %a:_(p0) = G_DYN_STACKALLOC %size(i64), 1
+    ; CHECK-NEXT: %b:_(p0) = G_DYN_STACKALLOC %size(i64), 1
+    ; CHECK-NEXT: %select:_(p0) = G_SELECT %cond(i1), %a, %b
+    ; CHECK-NEXT: $x0 = COPY %select(p0)
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0
+    %size:_(i64) = COPY $x0
+    %cond_wide:gpr(i32) = COPY $w2
+    %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    %a:_(p0) = G_DYN_STACKALLOC %size(i64), 1
+    %b:_(p0) = G_DYN_STACKALLOC %size(i64), 1
+    %select:_(p0) = G_SELECT %cond(i1), %a, %b
+    $x0 = COPY %select(p0)
+    RET_ReallyLR implicit $x0
+
+...
+---
+name:            self_not_equivalent_strict_fadd
+body:             |
+  bb.0:
+    liveins: $w0, $w2, $s0, $s1
+    ; The rounding mode changes between %a and %b.
+    ; CHECK-LABEL: name: self_not_equivalent_strict_fadd
+    ; CHECK: liveins: $w0, $w2, $s0, $s1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x:_(f32) = COPY $s0
+    ; CHECK-NEXT: %y:_(f32) = COPY $s1
+    ; CHECK-NEXT: %mode:_(i32) = COPY $w0
+    ; CHECK-NEXT: %cond_wide:gpr(i32) = COPY $w2
+    ; CHECK-NEXT: %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    ; CHECK-NEXT: %a:_(f32) = nofpexcept G_STRICT_FADD %x, %y
+    ; CHECK-NEXT: G_SET_ROUNDING %mode(i32)
+    ; CHECK-NEXT: %b:_(f32) = nofpexcept G_STRICT_FADD %x, %y
+    ; CHECK-NEXT: %select:_(f32) = G_SELECT %cond(i1), %a, %b
+    ; CHECK-NEXT: $s0 = COPY %select(f32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $s0
+    %x:_(f32) = COPY $s0
+    %y:_(f32) = COPY $s1
+    %mode:_(i32) = COPY $w0
+    %cond_wide:gpr(i32) = COPY $w2
+    %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    %a:_(f32) = nofpexcept G_STRICT_FADD %x, %y
+    G_SET_ROUNDING %mode(i32)
+    %b:_(f32) = nofpexcept G_STRICT_FADD %x, %y
+    %select:_(f32) = G_SELECT %cond(i1), %a, %b
+    $s0 = COPY %select(f32)
+    RET_ReallyLR implicit $s0
+
+...
+---
+name:            self_not_equivalent_load_range
+body:             |
+  bb.0:
+    liveins: $w2, $x0
+    ; %a is poison when the loaded value is not below 10.
+    ; CHECK-LABEL: name: self_not_equivalent_load_range
+    ; CHECK: liveins: $w2, $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %ptr:_(p0) = COPY $x0
+    ; CHECK-NEXT: %cond_wide:gpr(i32) = COPY $w2
+    ; CHECK-NEXT: %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    ; CHECK-NEXT: %a:_(i32) = G_LOAD %ptr(p0) :: (dereferenceable invariant load (i32), !range !0)
+    ; CHECK-NEXT: %b:_(i32) = G_LOAD %ptr(p0) :: (dereferenceable invariant load (i32))
+    ; CHECK-NEXT: %select:_(i32) = G_SELECT %cond(i1), %a, %b
+    ; CHECK-NEXT: $w0 = COPY %select(i32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %ptr:_(p0) = COPY $x0
+    %cond_wide:gpr(i32) = COPY $w2
+    %cond:gpr(i1) = G_TRUNC %cond_wide(i32)
+    %a:_(i32) = G_LOAD %ptr(p0) :: (dereferenceable invariant load (i32), !range !0)
+    %b:_(i32) = G_LOAD %ptr(p0) :: (dereferenceable invariant load (i32))
+    %select:_(i32) = G_SELECT %cond(i1), %a, %b
     $w0 = COPY %select(i32)
     RET_ReallyLR implicit $w0
 ...
