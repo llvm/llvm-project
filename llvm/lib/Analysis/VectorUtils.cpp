@@ -44,6 +44,9 @@ using namespace llvm::PatternMatch;
 /// intrinsic (except operands that are marked as always being scalar by
 /// isVectorIntrinsicWithScalarOpAtArg).
 bool llvm::isTriviallyVectorizable(Intrinsic::ID ID) {
+  if (Intrinsic::isTriviallyVectorizable(ID))
+    return true;
+
   switch (ID) {
   case Intrinsic::abs:   // Begin integer bit-manipulation.
   case Intrinsic::bswap:

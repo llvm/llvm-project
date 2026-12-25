@@ -6336,6 +6336,14 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     case Intrinsic::x86_sse_cvttss2si:
       handleSSEVectorConvertIntrinsic(I, 1);
       break;
+    case Intrinsic::x86_cvtss2si:
+    case Intrinsic::x86_cvttss2si:
+      // Per-lane shadow, so a poison padding lane does not warn here.
+      if (I.getArgOperand(0)->getType()->isVectorTy())
+        handleSSEVectorConvertIntrinsicByProp(I, /*HasRoundingMode=*/false);
+      else
+        handleSSEVectorConvertIntrinsic(I, 1);
+      break;
     case Intrinsic::x86_sse_cvtps2pi:
     case Intrinsic::x86_sse_cvttps2pi:
       handleSSEVectorConvertIntrinsic(I, 2);

@@ -86,6 +86,9 @@ struct CodeGenIntrinsic {
   // True if the intrinsic is marked as IntrTriviallyScalarizable.
   bool isTriviallyScalarizable = false;
 
+  // True if the intrinsic is marked as IntrTriviallyVectorizable.
+  bool isTriviallyVectorizable = false;
+
   /// Function attribute records from Attributes.td, sorted by record ID.
   SmallVector<const Record *, 8> FnAttributes;
 

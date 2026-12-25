@@ -2264,6 +2264,21 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
   case Intrinsic::x86_avx512_cvttsd2si64:
   case Intrinsic::x86_avx512_cvttsd2usi:
   case Intrinsic::x86_avx512_cvttsd2usi64: {
+    // strictfp keeps the legacy intrinsic.
+    Intrinsic::ID ID = II.getIntrinsicID();
+    if ((ID == Intrinsic::x86_sse_cvtss2si ||
+         ID == Intrinsic::x86_sse_cvttss2si) &&
+        !II.isStrictFP()) {
+      Value *Scalar =
+          IC.Builder.CreateExtractElement(II.getArgOperand(0), uint64_t(0));
+      Intrinsic::ID CanonicalID = ID == Intrinsic::x86_sse_cvtss2si
+                                      ? Intrinsic::x86_cvtss2si
+                                      : Intrinsic::x86_cvttss2si;
+      return IC.replaceInstUsesWith(
+          II,
+          IC.Builder.CreateIntrinsic(CanonicalID, {II.getType()}, {Scalar}));
+    }
+
     // These intrinsics only demand the 0th element of their input vectors. If
     // we can simplify the input based on that, do so now.
     Value *Arg = II.getArgOperand(0);
