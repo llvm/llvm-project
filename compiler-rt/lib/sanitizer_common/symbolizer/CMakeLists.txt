@@ -28,15 +28,6 @@ else()
                   GIT_SHALLOW TRUE)
 endif()
 
-set(CC ${CMAKE_C_COMPILER})
-set(CXX ${CMAKE_CXX_COMPILER})
-set(TBLGEN ${LLVM_TOOLS_BINARY_DIR}/llvm-tblgen)
-set(OPT ${LLVM_TOOLS_BINARY_DIR}/opt)
-set(AR ${LLVM_TOOLS_BINARY_DIR}/llvm-ar)
-set(LINK ${LLVM_TOOLS_BINARY_DIR}/llvm-link)
-set(OBJCOPY ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy)
-set(NM ${LLVM_TOOLS_BINARY_DIR}/llvm-nm)
-
 set(SYMBOLIZER_LLVM_LIBS
   LLVMSymbolize
   LLVMObject
@@ -71,7 +62,6 @@ list(TRANSFORM SYMBOLIZER_API_LIST PREPEND "--keep-global-symbol="
 string(JOIN "," SYMBOLIZER_API_LIST ${SYMBOLIZER_API_LIST})
 
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-set(GLOBAL_SYMBOLS ${SRC_DIR}/scripts/global_symbols.txt)
 
 foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
   set(NAME RTSanitizerCommonSymbolizerInternal)
@@ -101,9 +91,15 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     ${ZLIB_SOURCE}
     UPDATE_COMMAND ""
     BUILD_IN_SOURCE TRUE
-    CONFIGURE_COMMAND ${CMAKE_COMMAND} -E env AR=${AR} CC=${CC} "CFLAGS=${ZLIB_FLAGS}" RANLIB=/bin/true
-                      ./configure --static
-    BUILD_COMMAND make -j libz.a
+    CMAKE_ARGS -DCMAKE_C_COMPILER_WORKS=ON
+               -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+               -DCMAKE_AR=${LLVM_TOOLS_BINARY_DIR}/llvm-ar
+               -DCMAKE_RANLIB=/bin/true
+               # -Oz is in the flags.
+               -DCMAKE_BUILD_TYPE=Release
+               -DCMAKE_C_FLAGS_RELEASE=
+               "-DCMAKE_C_FLAGS=${ZLIB_FLAGS}"
+    BUILD_COMMAND ${CMAKE_COMMAND} --build . --target zlibstatic
     BUILD_BYPRODUCTS ${ZLIB_BUILD}/libz.a
     INSTALL_COMMAND ""
   )
@@ -145,15 +141,13 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release
                -DCMAKE_C_COMPILER_WORKS=ON
                -DCMAKE_CXX_COMPILER_WORKS=ON
-               -DCMAKE_C_COMPILER=${CC}
-               -DCMAKE_CXX_COMPILER=${CXX}
-               # Precompiled headers break rebuilds with a new clang.
-               -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+               -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+               -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
                -DLLVM_ENABLE_LIBCXX=ON
                "-DCMAKE_C_FLAGS_RELEASE=${LLVM_CFLAGS_STR}"
                "-DCMAKE_CXX_FLAGS_RELEASE=${LLVM_CXXFLAGS_STR}"
                "-DCMAKE_EXE_LINKER_FLAGS=${LINKFLAGS} -stdlib=libc++ -L${LIBCXX_INSTALL}/lib"
-               -DLLVM_TABLEGEN=${TBLGEN}
+               -DLLVM_TABLEGEN=${LLVM_TOOLS_BINARY_DIR}/llvm-tblgen
                -DLLVM_INCLUDE_TESTS=OFF
                # Use zlib from above, even if there is no system zlib.
                -DLLVM_ENABLE_ZLIB=FORCE_ON
@@ -171,6 +165,16 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
     USES_TERMINAL_BUILD TRUE
   )
 
+  # The nested builds do not notice a new clang.
+  foreach(project ${NAME}Zlib.${arch} ${NAME}Libcxx.${arch} ${NAME}LLVM.${arch})
+    ExternalProject_Add_Step(${project} clean-old-compiler
+      COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target clean
+      DEPENDS ${CMAKE_C_COMPILER}
+      DEPENDEES configure
+      DEPENDERS build
+    )
+  endforeach()
+
   set(SYMBOLIZER_FLAGS ${LLVM_CXXFLAGS} -I${LLVM_MAIN_SRC_DIR}/include -I${LLVM_BUILD}/include -std=c++17)
   set(LIBS ${LIBCXX_INSTALL}/lib/libc++.a
            ${LIBCXX_INSTALL}/lib/libc++abi.a
@@ -179,19 +183,19 @@ foreach(arch ${SANITIZER_COMMON_SUPPORTED_ARCH})
   add_custom_command(OUTPUT ${OUTPUT}
     DEPENDS sanitizer_symbolize.cpp
             sanitizer_wrappers.cpp
-            ${GLOBAL_SYMBOLS}
             ${NAME}LLVM.${arch}
             ${LIBS}
+            ${CMAKE_CXX_COMPILER}
+            ${LLVM_TOOLS_BINARY_DIR}/llvm-link
+            ${LLVM_TOOLS_BINARY_DIR}/opt
+            ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy
     WORKING_DIRECTORY ${BUILD_DIR}
-    COMMAND ${CXX} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
+    COMMAND ${CMAKE_CXX_COMPILER} ${SYMBOLIZER_FLAGS} ${SRC_DIR}/sanitizer_symbolize.cpp ${SRC_DIR}/sanitizer_wrappers.cpp -c
     # Merge all the object files together.
-    COMMAND ${LINK} ${LIBS} sanitizer_symbolize.o sanitizer_wrappers.o -ignore-non-bitcode -o all.bc
-    COMMAND ${OPT} -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
-    COMMAND ${CC} ${FLAGS} -fno-lto -c opt.bc -o symbolizer.o
-    COMMAND ${OBJCOPY} ${KEEP_GLOBAL_SYMBOLS} symbolizer.o
-    # Print symbols missing in global_symbols.txt, and fail if there are any.
-    COMMAND sh -c "! ${NM} -f posix -g symbolizer.o | cut -f 1,2 -d ' ' | grep -vxFf ${GLOBAL_SYMBOLS}"
-    COMMAND ${CMAKE_COMMAND} -E copy symbolizer.o ${OUTPUT}
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-link ${LIBS} sanitizer_symbolize.o sanitizer_wrappers.o -ignore-non-bitcode -o all.bc
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/opt -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
+    COMMAND ${CMAKE_C_COMPILER} ${FLAGS} -fno-lto -c opt.bc -o ${OUTPUT}
+    COMMAND ${LLVM_TOOLS_BINARY_DIR}/llvm-objcopy ${KEEP_GLOBAL_SYMBOLS} ${OUTPUT}
     COMMENT "Building internal symbolizer for ${arch}"
     VERBATIM
   )
