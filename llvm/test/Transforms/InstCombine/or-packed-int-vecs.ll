@@ -924,3 +924,125 @@ define i32 @bitcast.v2i.half(<2 x half> %v) {
   %x = or i32 %x.0, %x.1
   ret i32 %x
 }
+
+; The phi and select let InstCombine visit the bitcast after the shift amount
+; becomes constant but before the shifts themselves are folded.
+define <4 x i8> @int2vec_shifts_before_zext(i8 %x, i1 %cond) {
+; CHECK-BE-LABEL: define <4 x i8> @int2vec_shifts_before_zext(
+; CHECK-BE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-BE-NEXT:  [[ENTRY:.*:]]
+; CHECK-BE-NEXT:    br label %[[LOOP:.*]]
+; CHECK-BE:       [[LOOP]]:
+; CHECK-BE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK-BE:       [[EXIT]]:
+; CHECK-BE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 poison, i8 0, i8 0>, i8 [[X]], i64 1
+; CHECK-BE-NEXT:    ret <4 x i8> [[VEC]]
+;
+; CHECK-LE-LABEL: define <4 x i8> @int2vec_shifts_before_zext(
+; CHECK-LE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-LE-NEXT:  [[ENTRY:.*:]]
+; CHECK-LE-NEXT:    br label %[[LOOP:.*]]
+; CHECK-LE:       [[LOOP]]:
+; CHECK-LE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK-LE:       [[EXIT]]:
+; CHECK-LE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 0, i8 poison, i8 0>, i8 [[X]], i64 2
+; CHECK-LE-NEXT:    ret <4 x i8> [[VEC]]
+;
+entry:
+  br label %loop
+
+loop:
+  %amt = phi i16 [ 8, %entry ], [ %next, %loop ]
+  %pos = icmp sgt i16 %amt, 0
+  %ext = zext i8 %x to i16
+  %sh1 = shl i16 %ext, %amt
+  %sh2 = shl i16 %sh1, %amt
+  %wide = zext i16 %sh2 to i32
+  %sel = select i1 %pos, i32 %wide, i32 -1
+  %vec = bitcast i32 %sel to <4 x i8>
+  %next = add i16 %amt, 0
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret <4 x i8> %vec
+}
+
+define <4 x i8> @int2vec_zext_between_shifts(i8 %x, i1 %cond) {
+; CHECK-BE-LABEL: define <4 x i8> @int2vec_zext_between_shifts(
+; CHECK-BE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-BE-NEXT:  [[ENTRY:.*:]]
+; CHECK-BE-NEXT:    br label %[[LOOP:.*]]
+; CHECK-BE:       [[LOOP]]:
+; CHECK-BE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK-BE:       [[EXIT]]:
+; CHECK-BE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 poison, i8 0, i8 0>, i8 [[X]], i64 1
+; CHECK-BE-NEXT:    ret <4 x i8> [[VEC]]
+;
+; CHECK-LE-LABEL: define <4 x i8> @int2vec_zext_between_shifts(
+; CHECK-LE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-LE-NEXT:  [[ENTRY:.*:]]
+; CHECK-LE-NEXT:    br label %[[LOOP:.*]]
+; CHECK-LE:       [[LOOP]]:
+; CHECK-LE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK-LE:       [[EXIT]]:
+; CHECK-LE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 0, i8 poison, i8 0>, i8 [[X]], i64 2
+; CHECK-LE-NEXT:    ret <4 x i8> [[VEC]]
+;
+entry:
+  br label %loop
+
+loop:
+  %amt = phi i16 [ 8, %entry ], [ %next, %loop ]
+  %pos = icmp sgt i16 %amt, 0
+  %ext = zext i8 %x to i16
+  %sh1 = shl i16 %ext, %amt
+  %wide = zext i16 %sh1 to i32
+  %sh2 = shl i32 %wide, 8
+  %sel = select i1 %pos, i32 %sh2, i32 -1
+  %vec = bitcast i32 %sel to <4 x i8>
+  %next = add i16 %amt, 0
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret <4 x i8> %vec
+}
+
+define <4 x i8> @int2vec_shifted_or_constant(i8 %x, i1 %cond) {
+; CHECK-BE-LABEL: define <4 x i8> @int2vec_shifted_or_constant(
+; CHECK-BE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-BE-NEXT:  [[ENTRY:.*:]]
+; CHECK-BE-NEXT:    br label %[[LOOP:.*]]
+; CHECK-BE:       [[LOOP]]:
+; CHECK-BE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK-BE:       [[EXIT]]:
+; CHECK-BE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 1, i8 poison, i8 0>, i8 [[X]], i64 2
+; CHECK-BE-NEXT:    ret <4 x i8> [[VEC]]
+;
+; CHECK-LE-LABEL: define <4 x i8> @int2vec_shifted_or_constant(
+; CHECK-LE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-LE-NEXT:  [[ENTRY:.*:]]
+; CHECK-LE-NEXT:    br label %[[LOOP:.*]]
+; CHECK-LE:       [[LOOP]]:
+; CHECK-LE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK-LE:       [[EXIT]]:
+; CHECK-LE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 poison, i8 1, i8 0>, i8 [[X]], i64 1
+; CHECK-LE-NEXT:    ret <4 x i8> [[VEC]]
+;
+entry:
+  br label %loop
+
+loop:
+  %amt = phi i16 [ 8, %entry ], [ %next, %loop ]
+  %pos = icmp sgt i16 %amt, 0
+  %ext = zext i8 %x to i16
+  %bits = or i16 %ext, 256
+  %sh = shl i16 %bits, %amt
+  %wide = zext i16 %sh to i32
+  %sel = select i1 %pos, i32 %wide, i32 -1
+  %vec = bitcast i32 %sel to <4 x i8>
+  %next = add i16 %amt, 0
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret <4 x i8> %vec
+}
