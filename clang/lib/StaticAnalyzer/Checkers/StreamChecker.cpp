@@ -873,12 +873,12 @@ static std::optional<int64_t> getKnownValue(ProgramStateRef State, SVal V) {
   return std::nullopt;
 }
 
-/// Invalidate only the requested elements instead of the whole buffer.
-/// This is basically a refinement of the more generic 'escapeArgs'.
+/// Overwrite only the requested elements instead of the whole buffer.
+/// This is basically a refinement of the more generic 'overwriteArgs'.
 static ProgramStateRef
-escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,
-                           const SubRegion *Buffer, QualType ElemType,
-                           int64_t StartIndex, int64_t ElementCount) {
+overwriteBufferElements(ProgramStateRef State, const CallEvent &Call,
+                        const SubRegion *Buffer, QualType ElemType,
+                        int64_t StartIndex, int64_t ElementCount) {
   const ASTContext &Ctx = State->getStateManager().getContext();
   SValBuilder &SVB = State->getStateManager().getSValBuilder();
   auto &RegionManager = Buffer->getMemRegionManager();
@@ -891,16 +891,18 @@ escapeByStartIndexAndCount(ProgramStateRef State, const CallEvent &Call,
     Req.invalidate(Element).doNotInvalidateSuperRegion(Element);
   }
   // FIXME: Reading into the buffer should not invalidate the globals, and the
-  // whole-buffer fallback (escapeArgs) does not do that either.
+  // whole-buffer fallback (overwriteArgs) does not do that either.
   // Passing the call to the region changes is probably not intended either.
   Req.invalidateGlobalsVisibleToCall().passCallToRegionChanges();
   return Req.apply(State);
 }
 
-static ProgramStateRef escapeArgs(ProgramStateRef State, const CallEvent &Call,
-                                  ArrayRef<unsigned int> EscapingArgs) {
+/// The objects that the arguments at \p Args point to get unknown contents.
+static ProgramStateRef overwriteArgs(ProgramStateRef State,
+                                     const CallEvent &Call,
+                                     ArrayRef<unsigned int> Args) {
   MemoryEffects Effects = MemoryEffects::forCall(Call);
-  for (unsigned Idx : EscapingArgs)
+  for (unsigned Idx : Args)
     Effects.overwrites(Call.getArgSVal(Idx));
   return Effects.apply(State);
 }
@@ -1136,11 +1138,12 @@ static std::optional<NonLoc> getStartIndex(SValBuilder &SVB,
   return std::nullopt;
 }
 
-static ProgramStateRef
-tryToInvalidateFReadBufferByElements(ProgramStateRef State, CheckerContext &C,
-                                     const CallEvent &Call, NonLoc SizeVal,
-                                     NonLoc NMembVal) {
-  // Try to invalidate the individual elements.
+static ProgramStateRef tryToOverwriteFReadBufferElements(ProgramStateRef State,
+                                                         CheckerContext &C,
+                                                         const CallEvent &Call,
+                                                         NonLoc SizeVal,
+                                                         NonLoc NMembVal) {
+  // Try to overwrite the individual elements.
   const auto *Buffer =
       dyn_cast_or_null<SubRegion>(Call.getArgSVal(0).getAsRegion());
 
@@ -1168,11 +1171,11 @@ tryToInvalidateFReadBufferByElements(ProgramStateRef State, CheckerContext &C,
     int64_t NumCompleteOrIncompleteElementsRead =
         NumBytesRead / ElemSizeInChars + IncompleteLastElement;
 
-    constexpr int MaxInvalidatedElementsLimit = 64;
-    if (NumCompleteOrIncompleteElementsRead <= MaxInvalidatedElementsLimit) {
-      return escapeByStartIndexAndCount(State, Call, Buffer, ElemTy,
-                                        *StartIndexVal,
-                                        NumCompleteOrIncompleteElementsRead);
+    constexpr int MaxOverwrittenElementsLimit = 64;
+    if (NumCompleteOrIncompleteElementsRead <= MaxOverwrittenElementsLimit) {
+      return overwriteBufferElements(State, Call, Buffer, ElemTy,
+                                     *StartIndexVal,
+                                     NumCompleteOrIncompleteElementsRead);
     }
   }
   return nullptr;
@@ -1206,14 +1209,15 @@ void StreamChecker::evalFreadFwrite(const FnDescription *Desc,
     return;
   }
 
-  // At read, invalidate the buffer in any case of error or success,
+  // At read, overwrite the buffer in any case of error or success,
   // except if EOF was already present.
   if (IsFread && !E.isStreamEof()) {
-    // Try to invalidate the individual elements.
-    // Otherwise just fall back to invalidating the whole buffer.
-    ProgramStateRef InvalidatedState = tryToInvalidateFReadBufferByElements(
-        State, C, Call, *SizeVal, *NMembVal);
-    State = InvalidatedState ? InvalidatedState : escapeArgs(State, Call, {0});
+    // Try to overwrite the individual elements.
+    // Otherwise just fall back to overwriting the whole buffer.
+    ProgramStateRef OverwrittenState =
+        tryToOverwriteFReadBufferElements(State, C, Call, *SizeVal, *NMembVal);
+    State =
+        OverwrittenState ? OverwrittenState : overwriteArgs(State, Call, {0});
   }
 
   // Generate a transition for the success state.
@@ -1265,7 +1269,7 @@ void StreamChecker::evalFgetx(const FnDescription *Desc, const CallEvent &Call,
   if (!E.isStreamEof()) {
     // If there was already EOF, assume that read buffer is not changed.
     // Otherwise it may change at success or failure.
-    State = escapeArgs(State, Call, {0});
+    State = overwriteArgs(State, Call, {0});
     if (SingleChar) {
       // Generate a transition for the success state of `fgetc`.
       NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1426,8 +1430,8 @@ void StreamChecker::evalFscanf(const FnDescription *Desc, const CallEvent &Call,
 
     if (auto const *Callee = Call.getCalleeIdentifier();
         !Callee || Callee->getName() != "vfscanf") {
-      auto EscArgs = llvm::to_vector(llvm::seq(2u, Call.getNumArgs()));
-      StateNotFailed = escapeArgs(StateNotFailed, Call, EscArgs);
+      auto OutArgs = llvm::to_vector(llvm::seq(2u, Call.getNumArgs()));
+      StateNotFailed = overwriteArgs(StateNotFailed, Call, OutArgs);
     }
 
     if (StateNotFailed)
@@ -1495,9 +1499,9 @@ void StreamChecker::evalGetdelim(const FnDescription *Desc,
   // If an error occurs, the function shall return -1 and set 'errno'.
 
   if (!E.isStreamEof()) {
-    // Escape buffer and size (may change by the call).
+    // Overwrite the buffer pointer and the size (may change by the call).
     // May happen even at error (partial read?).
-    State = escapeArgs(State, Call, {0, 1});
+    State = overwriteArgs(State, Call, {0, 1});
 
     // Add transition for the successful state.
     NonLoc RetVal = makeRetVal(C, E.Elem.value()).castAs<NonLoc>();
@@ -1594,7 +1598,7 @@ void StreamChecker::evalFgetpos(const FnDescription *Desc,
 
   ProgramStateRef StateNotFailed, StateFailed;
   std::tie(StateFailed, StateNotFailed) = E.makeRetValAndAssumeDual(State, C);
-  StateNotFailed = escapeArgs(StateNotFailed, Call, {1});
+  StateNotFailed = overwriteArgs(StateNotFailed, Call, {1});
 
   // This function does not affect the stream state.
   // Still we add success and failure state with the appropriate return value.
