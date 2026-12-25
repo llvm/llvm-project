@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_CPU_FEATURES_H
 #define LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_CPU_FEATURES_H
 
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/architectures.h"
 #include "src/__support/macros/properties/compiler.h"
 
@@ -180,5 +181,25 @@
     defined(LIBC_TARGET_ARCH_IS_HEXAGON) || defined(__loongarch__)
 #define LIBC_TARGET_CPU_HAS_UNDERFLOW_AFTER_ROUNDING
 #endif // LIBC_TARGET_CPU_HAS_UNDERFLOW_AFTER_ROUNDING
+
+namespace LIBC_NAMESPACE_DECL {
+
+template <typename T> struct TargetCpuHasFma {
+  static constexpr bool VALUE = false;
+};
+
+#ifdef LIBC_TARGET_CPU_HAS_FMA_FLOAT
+template <> struct TargetCpuHasFma<float> {
+  static constexpr bool VALUE = true;
+};
+#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
+
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+template <> struct TargetCpuHasFma<double> {
+  static constexpr bool VALUE = true;
+};
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+
+} // namespace LIBC_NAMESPACE_DECL
 
 #endif // LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_CPU_FEATURES_H
