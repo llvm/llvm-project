@@ -126,7 +126,7 @@ int RTDEF(CUFAllocatableAllocateSource)(Descriptor &alloc,
     //  data.
     if (alloc.rank() > 0 && source.rank() == 0 && !sourceIsDevice &&
         (alloc.GetAllocIdx() == kManagedAllocatorPos ||
-            alloc.GetAllocIdx() == kUnifiedAllocatorPoss)) {
+            alloc.GetAllocIdx() == kUnifiedAllocatorPos)) {
       Fortran::runtime::DoFromSourceAssign(alloc, source, terminator);
     } else {
       Fortran::runtime::DoFromSourceAssign(alloc, source, terminator,
