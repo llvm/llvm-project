@@ -548,9 +548,9 @@ struct Exp2MantResult {
 //     drop the cross-terms u.hi * u.lo and 0.5 * u.hi^2 * u.lo in
 //     exp(u.hi + u.lo).
 template <bool LARGE_U_LO = false>
-LIBC_ALWAYS_INLINE Exp2MantResult exp2_mant_eval(const DoubleDouble &exp2_mid,
-                                                 const DoubleDouble &u,
-                                                 double err_d) {
+LIBC_ALWAYS_INLINE Exp2MantResult exp2_mant_eval(
+    const DoubleDouble &exp2_mid, const DoubleDouble &u, double err_d,
+    const double (&p_coeffs)[4] = exp_fast_internal::EXP_P_COEFFS) {
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   // Decompose exp2_mid * (1 + u + u^2 * P(u)) ~ r_hi + (r_lo + tail):
   //   r_hi + r_lo = exp2_mid.hi * (1 + u.hi)
@@ -562,7 +562,7 @@ LIBC_ALWAYS_INLINE Exp2MantResult exp2_mant_eval(const DoubleDouble &exp2_mid,
 
   // p ~ (exp(u.hi) - 1 - u.hi) / u.hi^2
   double u2 = u.hi * u.hi;
-  double p = fputil::estrin_polyeval(u.hi, exp_fast_internal::EXP_P_COEFFS);
+  double p = fputil::estrin_polyeval(u.hi, p_coeffs);
   double u_lo = u.lo;
   if constexpr (LARGE_U_LO) {
     // Keep cross-terms from exp(u.hi + u.lo) ~ exp(u.hi) * (1 + u.lo):
@@ -600,7 +600,7 @@ LIBC_ALWAYS_INLINE Exp2MantResult exp2_mant_eval(const DoubleDouble &exp2_mid,
   double u_sum = u.hi + u.lo;
   // p ~ (exp(u) - 1 - u) / u^2
   double u2 = u_sum * u_sum;
-  double p = fputil::estrin_polyeval(u_sum, exp_fast_internal::EXP_P_COEFFS);
+  double p = fputil::estrin_polyeval(u_sum, p_coeffs);
 
   // Split exp2_mid = m_hi + m_lo with lsb(m_hi) >= 2^-22 and |m_lo| < 2^-22:
   LIBC_BIT_CAST_CONSTEXPR_VAR double HI_MASK_22 =

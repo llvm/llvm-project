@@ -40,9 +40,7 @@ namespace pow_internal {
 using FPBits = fputil::FPBits<double>;
 using fputil::DoubleDouble;
 
-// Bit masks for |x| and extracting m_x in [1, 2):
-LIBC_BIT_CAST_CONSTEXPR_VAR double ABS_MASK =
-    cpp::bit_cast<double>(FPBits::EXP_SIG_MASK);
+// Bit masks for extracting m_x in [1, 2):
 LIBC_BIT_CAST_CONSTEXPR_VAR double MANT_MASK =
     cpp::bit_cast<double>(FPBits::FRACTION_MASK);
 LIBC_BIT_CAST_CONSTEXPR_VAR double ONE_MASK =
@@ -52,18 +50,20 @@ LIBC_BIT_CAST_CONSTEXPR_VAR double ONE_MASK =
 // (x_u = bit_cast<uint64_t>(x)), with -2^-8 <= dx < 2^-7 (!SMALL, idx_x =
 // (x_u >> 45) & 0x7f) or -35/1024 <= dx <= 1/32 (SMALL, idx_x = (((x_u >> 47)
 // & 0x1f) + 1) >> 1).
+// mant_mask and one_mask must equal MANT_MASK and ONE_MASK.
 template <bool SMALL = false>
-LIBC_ALWAYS_INLINE double compute_dx([[maybe_unused]] double x,
-                                     [[maybe_unused]] uint64_t x_u,
-                                     unsigned idx_x) {
+LIBC_ALWAYS_INLINE double
+compute_dx([[maybe_unused]] double x, [[maybe_unused]] uint64_t x_u,
+           unsigned idx_x, [[maybe_unused]] double mant_mask = MANT_MASK,
+           [[maybe_unused]] double one_mask = ONE_MASK) {
   if constexpr (TargetCpuHasFma<double>::VALUE) {
-    double x_frac = fputil::fp_and(x, MANT_MASK);
-    double m_x = fputil::fp_or(x_frac, ONE_MASK);
+    double x_frac = fputil::fp_and(x, mant_mask);
+    double m_x = fputil::fp_or(x_frac, one_mask);
     if constexpr (SMALL)
-      return fputil::multiply_sub(log_internal::RD_SMALL[idx_x], m_x, 1.0);
+      return fputil::multiply_sub(log_internal::RD_SMALL[idx_x], m_x, one_mask);
     else
       return fputil::multiply_sub(common_constants_internal::RD[idx_x], m_x,
-                                  1.0);
+                                  one_mask);
   } else {
     // Without FMA, compute k = mant_x * rd - 2^SHIFT in integer arithmetic
     // (exact, since dx = k * 2^-SHIFT with |k| < 2^53), biased by +2^54 so

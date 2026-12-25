@@ -74,6 +74,83 @@ LIBC_INLINE_VAR constexpr double POW_LOG_SMALL_COEFFS[8] = {
     -0x1.9a7d4bc81eb8ep-4, 0x1.7a5ec94d49e25p-4,
 };
 
+// Floating-point constants for fast and small-table pow, ordered by use and
+// read through details::load_constants_from() so targets like AArch64 load
+// them pairwise with ldp from a single base register.
+struct alignas(64) PowFastConsts {
+  double mant_mask;
+  double one;
+  double log_coeffs[6];
+  double one_third_hi;
+  double log_2_hi;
+  double log_2_lo;
+  double log2_e_scale;
+  double round_bias;
+  double round_shift;
+  double mlog_2_hi;
+  double mlog_2_lo;
+  double exp_coeffs[4];
+};
+
+LIBC_INLINE_VAR constexpr PowFastConsts POW_FAST_CONSTS = {
+    0x0.fffffffffffffp-1022, // bit pattern of FPBits::FRACTION_MASK
+    1.0,
+    {POW_LOG_FAST_COEFFS[0], POW_LOG_FAST_COEFFS[1], POW_LOG_FAST_COEFFS[2],
+     POW_LOG_FAST_COEFFS[3], POW_LOG_FAST_COEFFS[4], POW_LOG_FAST_COEFFS[5]},
+    ONE_THIRD_HI,
+    common_constants_internal::LOG_2_HI,
+    common_constants_internal::LOG_2_LO,
+    exp_fast_internal::EXP_SCALE * double_eval::LOG2_E_DD.hi,
+    double_eval::ROUND_BIAS,
+    double_eval::ROUND_SHIFT,
+    TargetCpuHasFma<double>::VALUE
+        ? -double_eval::LOG_2_DD.hi * exp_fast_internal::EXP_SCALE_INV
+        : exp_fast_internal::MLOG_2_EXP2_HI,
+    TargetCpuHasFma<double>::VALUE
+        ? -double_eval::LOG_2_DD.lo * exp_fast_internal::EXP_SCALE_INV
+        : exp_fast_internal::MLOG_2_EXP2_MID,
+    {exp_fast_internal::EXP_P_COEFFS[0], exp_fast_internal::EXP_P_COEFFS[1],
+     exp_fast_internal::EXP_P_COEFFS[2], exp_fast_internal::EXP_P_COEFFS[3]},
+};
+
+struct alignas(64) PowSmallConsts {
+  double mant_mask;
+  double one;
+  double log_coeffs[8];
+  double one_third_hi;
+  double log_2_hi;
+  double log_2_lo;
+  double log2_e_scale;
+  double round_bias;
+  double round_shift;
+  double mlog_2_hi;
+  double mlog_2_lo;
+  double exp_coeffs[6];
+};
+
+LIBC_INLINE_VAR constexpr PowSmallConsts POW_SMALL_CONSTS = {
+    0x0.fffffffffffffp-1022, // bit pattern of FPBits::FRACTION_MASK
+    1.0,
+    {POW_LOG_SMALL_COEFFS[0], POW_LOG_SMALL_COEFFS[1], POW_LOG_SMALL_COEFFS[2],
+     POW_LOG_SMALL_COEFFS[3], POW_LOG_SMALL_COEFFS[4], POW_LOG_SMALL_COEFFS[5],
+     POW_LOG_SMALL_COEFFS[6], POW_LOG_SMALL_COEFFS[7]},
+    ONE_THIRD_HI,
+    common_constants_internal::LOG_2_HI,
+    common_constants_internal::LOG_2_LO,
+    exp_small_internal::EXP_SCALE * double_eval::LOG2_E_DD.hi,
+    double_eval::ROUND_BIAS,
+    double_eval::ROUND_SHIFT,
+    TargetCpuHasFma<double>::VALUE
+        ? -double_eval::LOG_2_DD.hi * exp_small_internal::EXP_SCALE_INV
+        : exp_small_internal::MLOG_2_EXP2_HI,
+    TargetCpuHasFma<double>::VALUE
+        ? -double_eval::LOG_2_DD.lo * exp_small_internal::EXP_SCALE_INV
+        : exp_small_internal::MLOG_2_EXP2_MID,
+    {exp_small_internal::EXP_P_COEFFS[0], exp_small_internal::EXP_P_COEFFS[1],
+     exp_small_internal::EXP_P_COEFFS[2], exp_small_internal::EXP_P_COEFFS[3],
+     exp_small_internal::EXP_P_COEFFS[4], exp_small_internal::EXP_P_COEFFS[5]},
+};
+
 struct FastLogResult {
   DoubleDouble log_x;
   double t3; // dx^3 / 3 for fast range-reduction rounding when !SMALL
@@ -115,7 +192,7 @@ pow_out_of_range(double y, double z_hi, double e_x, double r, uint64_t x_u,
         return fputil::set_overflow<double>(out_sign);
     }
     // Finite only when hi == 1024 and |r| < 1.0 (unbiased exponent -1).
-    double r_abs = fputil::fp_and(r, ABS_MASK);
+    double r_abs = FPBits(r).abs().get_val();
     if (hi > 1024 || r_abs >= 1.0)
       return fputil::set_overflow<double>(out_sign);
     return fputil::scale_exp2(r, hi);
@@ -146,7 +223,7 @@ pow_out_of_range(double y, double z_hi, double e_x, double r, uint64_t x_u,
   double res =
       ziv_test_denorm</*SKIP_ZIV_TEST=*/true>(hi, r, 0.0, 0.0, is_neg).value();
 
-  double r_abs = fputil::fp_and(r, ABS_MASK);
+  double r_abs = FPBits(r).abs().get_val();
   if (LIBC_UNLIKELY(FPBits(res).is_normal())) {
     // res rounded up to +-min_normal (2^-1022); check underflow according to
     // LIBC_MATH_UNDERFLOW_BOUNDARY (r is already rounded to 53 bits):
@@ -168,10 +245,10 @@ pow_out_of_range(double y, double z_hi, double e_x, double r, uint64_t x_u,
 // Evaluate (-1)^is_neg * exp(y * log(|x|)) for fast pow implementations.
 // Assumes log_res from log_eval<SMALL>, Y_LOWER_BOUND < |y| < Y_UPPER_BOUND,
 // x_mant = x_u & FRACTION_MASK, and e_x is exact when x_mant == 0.
-template <bool SMALL, bool IS_NEG_POSSIBLE = false>
-LIBC_ALWAYS_INLINE double exp2_pow_eval(const FastLogResult &log_res, double y,
-                                        double e_x, uint64_t x_u,
-                                        bool is_neg = false) {
+template <bool SMALL, bool IS_NEG_POSSIBLE = false, typename Consts>
+LIBC_ALWAYS_INLINE double
+exp2_pow_eval(const Consts &c, const FastLogResult &log_res, double y,
+              double e_x, uint64_t x_u, bool is_neg = false) {
   using namespace double_eval;
 
   const DoubleDouble &log_x = log_res.log_x;
@@ -180,22 +257,10 @@ LIBC_ALWAYS_INLINE double exp2_pow_eval(const FastLogResult &log_res, double y,
   //   y * log(|x|) = k * (2^-N_BITS * log(2)) + u,  k = (hi << N_BITS) + idx_y.
   constexpr int N_BITS =
       SMALL ? exp_small_internal::EXP_N_BITS : exp_fast_internal::EXP_N_BITS;
-  constexpr double SCALE =
-      SMALL ? exp_small_internal::EXP_SCALE : exp_fast_internal::EXP_SCALE;
-  constexpr double SCALE_INV = SMALL ? exp_small_internal::EXP_SCALE_INV
-                                     : exp_fast_internal::EXP_SCALE_INV;
   constexpr unsigned MASK = static_cast<unsigned>(
       SMALL ? exp_small_internal::EXP_MASK : exp_fast_internal::EXP_MASK);
-  constexpr double MLOG_2_HI = SMALL ? exp_small_internal::MLOG_2_EXP2_HI
-                                     : exp_fast_internal::MLOG_2_EXP2_HI;
-  constexpr double MLOG_2_MID = SMALL ? exp_small_internal::MLOG_2_EXP2_MID
-                                      : exp_fast_internal::MLOG_2_EXP2_MID;
 
-  constexpr double LOG2_E_SCALE = SCALE * LOG2_E_DD.hi;
-  constexpr double MLOG_2_HI_53 = -LOG_2_DD.hi * SCALE_INV;
-  constexpr double MLOG_2_LO_53 = -LOG_2_DD.lo * SCALE_INV;
-
-  double y_log2_e_scale = y * LOG2_E_SCALE;
+  double y_log2_e_scale = y * c.log2_e_scale;
   DoubleDouble z = fputil::mul_dd</*ACCURATE=*/false>(y, log_x.hi);
   // Include log_res.t3 (for !SMALL) or log_x.lo (for SMALL) when rounding k so
   // |u| stays within 2^-(N_BITS + 1) * log(2) even for x near 1.0 with large
@@ -203,11 +268,12 @@ LIBC_ALWAYS_INLINE double exp2_pow_eval(const FastLogResult &log_res, double y,
   double log_corr = SMALL ? log_x.lo : log_res.t3;
   double k_biased;
   if constexpr (TargetCpuHasFma<double>::VALUE) {
-    double k_base = fputil::multiply_add(y_log2_e_scale, log_corr, ROUND_BIAS);
+    double k_base =
+        fputil::multiply_add(y_log2_e_scale, log_corr, c.round_bias);
     k_biased = fputil::multiply_add(y_log2_e_scale, log_x.hi, k_base);
   } else {
     double log_k = log_x.hi + log_corr;
-    k_biased = fputil::multiply_add(y_log2_e_scale, log_k, ROUND_BIAS);
+    k_biased = fputil::multiply_add(y_log2_e_scale, log_k, c.round_bias);
   }
 
   // Extract integer exponent hi, table index idx_y, and kd = double(k):
@@ -216,21 +282,13 @@ LIBC_ALWAYS_INLINE double exp2_pow_eval(const FastLogResult &log_res, double y,
   int hi = static_cast<int32_t>(k_u32 - ROUND_SHIFT_HI) >> N_BITS;
   unsigned idx_y = k_u32 & MASK;
 
-  double kd = fputil::fp_and(k_biased, ROUND_MASK) - ROUND_SHIFT;
+  double kd = fputil::fp_and(k_biased, ROUND_MASK) - c.round_shift;
 
   // Compute reduced argument u = y * log(|x|) - k * (2^-N_BITS * log(2)):
-  double u;
-  if constexpr (TargetCpuHasFma<double>::VALUE) {
-    double t1 = fputil::multiply_add(kd, MLOG_2_HI_53, z.hi); // exact
-    double d0 = fputil::multiply_add(kd, MLOG_2_LO_53, z.lo);
-    double d = fputil::multiply_add(y, log_x.lo, d0);
-    u = t1 + d;
-  } else {
-    double t1 = fputil::multiply_add(kd, MLOG_2_HI, z.hi); // exact
-    double d0 = fputil::multiply_add(kd, MLOG_2_MID, z.lo);
-    double d = fputil::multiply_add(y, log_x.lo, d0);
-    u = t1 + d;
-  }
+  double t1 = fputil::multiply_add(kd, c.mlog_2_hi, z.hi); // exact
+  double d0 = fputil::multiply_add(kd, c.mlog_2_lo, z.lo);
+  double d = fputil::multiply_add(y, log_x.lo, d0);
+  double u = t1 + d;
 
   // Evaluate exp2_mid * (1 + u + u^2 * P(u)) using Estrin's scheme:
   double exp2_mid;
@@ -249,11 +307,7 @@ LIBC_ALWAYS_INLINE double exp2_pow_eval(const FastLogResult &log_res, double y,
     }
   }
   double u2 = u * u;
-  double p;
-  if constexpr (SMALL)
-    p = fputil::estrin_polyeval(u, exp_small_internal::EXP_P_COEFFS);
-  else
-    p = fputil::estrin_polyeval(u, exp_fast_internal::EXP_P_COEFFS);
+  double p = fputil::estrin_polyeval(u, c.exp_coeffs);
   double poly_lo = fputil::multiply_add(u2, p, u);
   double r;
   if constexpr (SMALL) {
@@ -279,23 +333,22 @@ LIBC_ALWAYS_INLINE double exp2_pow_eval(const FastLogResult &log_res, double y,
 //     t3 = dx^3 / 3 for k_biased rounding.
 //   - SMALL:  idx_x in [0, 16], e_x_log = e_x; folds dx^3 / 3 into s.
 // Unlike the CR log_eval, log_x is not renormalized with a second exact_add.
-template <bool SMALL>
-LIBC_ALWAYS_INLINE FastLogResult log_eval(double e_x_log, double x,
-                                          uint64_t x_u, unsigned idx_x) {
-  using namespace common_constants_internal;
-
+template <bool SMALL, typename Consts>
+LIBC_ALWAYS_INLINE FastLogResult log_eval(const Consts &c, double e_x_log,
+                                          double x, uint64_t x_u,
+                                          unsigned idx_x) {
   // Range reduction: dx = r * m_x - 1 and log_r = -log(r):
-  double dx = compute_dx<SMALL>(x, x_u, idx_x);
+  double dx = compute_dx<SMALL>(x, x_u, idx_x, c.mant_mask, c.one);
   DoubleDouble log_r;
   if constexpr (SMALL)
     log_r = log_internal::LOG_R_SMALL_DD[idx_x];
   else
-    log_r = LOG_R_DD[idx_x];
+    log_r = common_constants_internal::LOG_R_DD[idx_x];
 
   // hi = e_x_log * LOG_2_HI + log_r.hi is exact, and |hi| >= |s.hi| whenever
   // hi != 0.
-  double hi = fputil::multiply_add(e_x_log, LOG_2_HI, log_r.hi);
-  double lo = fputil::multiply_add(e_x_log, LOG_2_LO, log_r.lo);
+  double hi = fputil::multiply_add(e_x_log, c.log_2_hi, log_r.hi);
+  double lo = fputil::multiply_add(e_x_log, c.log_2_lo, log_r.lo);
 
   if constexpr (SMALL) {
     // For SMALL (|dx| <= 35/1024), include dx^3 / 3 inside s = dx + dx^2 *
@@ -307,9 +360,9 @@ LIBC_ALWAYS_INLINE FastLogResult log_eval(double e_x_log, double x,
     double p;
     if constexpr (TargetCpuHasFma<double>::VALUE) {
       // q = -0.5 + dx * ONE_THIRD_HI is exact since |-0.5| >= 2 * |dx / 3|:
-      double q_hi = fputil::multiply_add(dx, ONE_THIRD_HI, -0.5);
+      double q_hi = fputil::multiply_add(dx, c.one_third_hi, -0.5);
       LIBC_DO_NOT_OPTIMIZE_ROUNDING(q_hi);
-      double q_lo = fputil::multiply_add(dx, ONE_THIRD_HI, -0.5 - q_hi);
+      double q_lo = fputil::multiply_add(dx, c.one_third_hi, -0.5 - q_hi);
 
       // s ~ dx + dx^2 * q in DoubleDouble (|dx| >= 2 * |dx^2 * q_hi|):
       DoubleDouble dx2 = fputil::mul_dd(dx, dx);
@@ -321,7 +374,7 @@ LIBC_ALWAYS_INLINE FastLogResult log_eval(double e_x_log, double x,
 
       // Higher-order polynomial p ~ (log(1 + dx) - dx + dx^2/2 - dx^3/3)/dx^4:
       dx4 = dx2.hi * dx2.hi;
-      p = fputil::estrin_polyeval(dx, POW_LOG_SMALL_COEFFS);
+      p = fputil::estrin_polyeval(dx, c.log_coeffs);
     } else {
       // Split dx = dx_hi + dx_lo (26-bit hi) and form dx^2 = dx2_hi + dx2_lo:
       LIBC_BIT_CAST_CONSTEXPR_VAR double HI_MASK =
@@ -334,10 +387,10 @@ LIBC_ALWAYS_INLINE FastLogResult log_eval(double e_x_log, double x,
       // Higher-order polynomial p ~ (log(1 + dx) - dx + dx^2/2 - dx^3/3)/dx^4:
       double dx2 = dx * dx;
       dx4 = dx2 * dx2;
-      p = fputil::estrin_polyeval(dx, POW_LOG_SMALL_COEFFS);
+      p = fputil::estrin_polyeval(dx, c.log_coeffs);
 
       // q ~ -0.5 + dx / 3 in DoubleDouble:
-      double dx_third = dx * ONE_THIRD_HI;
+      double dx_third = dx * c.one_third_hi;
       DoubleDouble q = fputil::exact_add(-0.5, dx_third);
 
       // s ~ dx + dx^2 * q = dx + dx2_hi * q.hi + dx2_hi * q.lo + dx2_lo * q.hi:
@@ -362,8 +415,8 @@ LIBC_ALWAYS_INLINE FastLogResult log_eval(double e_x_log, double x,
     DoubleDouble s = compute_dx_mhalf_dx2(dx);
     double dx2 = dx * dx;
     double dx3 = dx2 * dx;
-    double p = fputil::estrin_polyeval(dx, POW_LOG_FAST_COEFFS);
-    double dx_third = ONE_THIRD_HI * dx;
+    double p = fputil::estrin_polyeval(dx, c.log_coeffs);
+    double dx_third = c.one_third_hi * dx;
     double t3 = dx2 * dx_third;
 
     // Combine hi + s.hi + (dx^3 * p + lo + s.lo):
@@ -391,10 +444,11 @@ LIBC_COLD LIBC_NOINLINE LIBC_INLINE double pow_fast_exceptional(double x,
       static_cast<unsigned>(x_u >> (FPBits::FRACTION_LEN - 7)) & 0x7fU;
   double e_x_log = (idx_x == 127U) ? (e_x + 1.0) : e_x;
 
+  const PowFastConsts &c = *details::load_constants_from(&POW_FAST_CONSTS);
   FastLogResult log_res =
-      log_eval</*SMALL=*/false>(e_x_log, x_norm, x_u, idx_x);
+      log_eval</*SMALL=*/false>(c, e_x_log, x_norm, x_u, idx_x);
   return exp2_pow_eval</*SMALL=*/false, /*IS_NEG_POSSIBLE=*/true>(
-      log_res, y, e_x, x_u, is_neg);
+      c, log_res, y, e_x, x_u, is_neg);
 }
 
 } // namespace fast
@@ -423,10 +477,12 @@ LIBC_ALWAYS_INLINE double pow(double x, double y) {
                                        FPBits::EXP_BIAS);
   // e_x is only used in pow_out_of_range when x_mant == 0 (idx_x == 0), where
   // e_x_log == e_x.
+  const fast::PowFastConsts &c =
+      *details::load_constants_from(&fast::POW_FAST_CONSTS);
   fast::FastLogResult log_res =
-      fast::log_eval</*SMALL=*/false>(e_x_log, x, x_u, idx_x);
+      fast::log_eval</*SMALL=*/false>(c, e_x_log, x, x_u, idx_x);
   return fast::exp2_pow_eval</*SMALL=*/false, /*IS_NEG_POSSIBLE=*/false>(
-      log_res, y, e_x_log, x_u);
+      c, log_res, y, e_x_log, x_u);
 }
 
 } // namespace double_eval_fast
@@ -464,10 +520,12 @@ LIBC_ALWAYS_INLINE double pow(double x, double y) {
       static_cast<unsigned>(x_u >> (FPBits::FRACTION_LEN - 5)) & 0x1fU;
   unsigned idx_x = (top5 + 1U) >> 1;
 
+  const fast::PowSmallConsts &c =
+      *details::load_constants_from(&fast::POW_SMALL_CONSTS);
   fast::FastLogResult log_res =
-      fast::log_eval</*SMALL=*/true>(e_x, x, x_u, idx_x);
+      fast::log_eval</*SMALL=*/true>(c, e_x, x, x_u, idx_x);
   return fast::exp2_pow_eval</*SMALL=*/true, /*IS_NEG_POSSIBLE=*/true>(
-      log_res, y, e_x, x_u, is_neg);
+      c, log_res, y, e_x, x_u, is_neg);
 }
 
 } // namespace double_eval_small
