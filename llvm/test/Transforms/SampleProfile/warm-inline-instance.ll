@@ -1,4 +1,5 @@
-; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/warm-inline-instance.prof -S | FileCheck %s
+; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/warm-inline-instance.prof -S | FileCheck %s --check-prefixes=CHECK,HYBRID
+; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/warm-inline-instance.prof -sample-profile-noninlined-call-weight=zero -S | FileCheck %s --check-prefixes=CHECK,ZERO
 
 @.str = private unnamed_addr constant [11 x i8] c"sum is %d\0A\00", align 1
 
@@ -63,10 +64,16 @@ if.then:                                          ; preds = %while.body
   br label %if.end, !dbg !18
 
 if.else:                                          ; preds = %while.body
-; call @goo 's basicblock doesn't get any sample, so no profile will be annotated.
-; CHECK: call i32 @goo(i32 2, i32 3), !dbg !{{[0-9]+}}
-; CHECK-NOT: !prof
-; CHECK-SAME: {{$}}
+; @goo is inlined in the profile (4.1: goo:60) but not by the sample loader
+; (it has no debug info), and nothing else in its block has a sample. With
+; -sample-profile-noninlined-call-weight=zero the call gets 0, so no profile is
+; annotated. With the default (hybrid) the block weight is estimated from the
+; inlined instance: @goo's entry block has no debug info, so the head samples
+; (20) are used.
+; HYBRID: call i32 @goo(i32 2, i32 3), !dbg !{{[0-9]+}}, !prof ![[GOO_PROF:[0-9]+]]
+; ZERO: call i32 @goo(i32 2, i32 3), !dbg !{{[0-9]+}}
+; ZERO-NOT: !prof
+; ZERO-SAME: {{$}}
   %call2 = call i32 @goo(i32 2, i32 3), !dbg !26
   store i32 %call2, ptr %s, align 4, !dbg !20
   br label %if.end
@@ -114,3 +121,5 @@ attributes #0 = { "use-sample-profile" }
 !24 = !DILocation(line: 11, scope: !7)
 !25 = !DILocation(line: 12, scope: !7)
 !26 = !DILocation(line: 11, scope: !19)
+
+; HYBRID: ![[GOO_PROF]] = !{!"branch_weights", i32 20}
