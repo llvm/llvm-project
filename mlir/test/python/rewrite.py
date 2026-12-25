@@ -1,6 +1,7 @@
 # RUN: %PYTHON %s 2>&1 | FileCheck %s
 
 import gc
+import weakref
 from mlir.ir import *
 from mlir.passmanager import *
 from mlir.dialects.builtin import ModuleOp
@@ -315,3 +316,166 @@ def testConversionPattern():
         t2 = converter.convert_type(F32Type.get())
         # CHECK: None
         print(t2)
+
+
+# CHECK-LABEL: TEST: testTypeConverterKeepsCallbackAlive
+@run
+def testTypeConverterKeepsCallbackAlive():
+    def make_converter():
+        def convert(t):
+            return IntegerType.get_signless(64)
+
+        converter = TypeConverter()
+        converter.add_conversion(convert)
+        return converter, weakref.ref(convert)
+
+    with Context():
+        converter, convert_ref = make_converter()
+        gc.collect()
+        # CHECK: callback alive: True
+        print("callback alive:", convert_ref() is not None)
+        # CHECK: converted: i64
+        print("converted:", converter.convert_type(IntegerType.get_signless(32)))
+
+        del converter
+        gc.collect()
+        # CHECK: callback alive after converter: False
+        print("callback alive after converter:", convert_ref() is not None)
+
+
+# CHECK-LABEL: TEST: testConversionPatternKeepsTypeConverterAlive
+@run
+def testConversionPatternKeepsTypeConverterAlive():
+    def lower_addi(op, adaptor, converter, rewriter):
+        rewriter.replace_op(op, [op.lhs])
+
+    # The converter is local: only the patterns refer to it after returning.
+    def make_patterns():
+        def convert(t):
+            return t
+
+        converter = TypeConverter()
+        converter.add_conversion(convert)
+        patterns = RewritePatternSet()
+        patterns.add_conversion(arith.AddIOp, lower_addi, converter)
+        return patterns.freeze(), weakref.ref(convert)
+
+    with Context():
+        module = ModuleOp.parse(r"""
+            module {
+                func.func @f(%0: i32) -> i32 {
+                    %1 = arith.addi %0, %0 : i32
+                    return %1 : i32
+                }
+            }
+            """)
+        frozen, convert_ref = make_patterns()
+        gc.collect()
+        # The converter, and therefore its callback, has to outlive the patterns.
+        # CHECK: converter alive: True
+        print("converter alive:", convert_ref() is not None, flush=True)
+
+        target = ConversionTarget()
+        target.add_legal_dialect("arith", "func")
+        target.add_illegal_op(arith.AddIOp)
+        apply_partial_conversion(module, target, frozen)
+        # CHECK: return %arg0 : i32
+        print(module)
+
+        del frozen
+        gc.collect()
+        # CHECK: converter alive after patterns: False
+        print("converter alive after patterns:", convert_ref() is not None)
+
+
+ADDI_MODULE = r"""
+    module {
+        func.func @f(%0: i32) -> i32 {
+            %1 = arith.addi %0, %0 : i32
+            return %1 : i32
+        }
+    }
+    """
+
+
+def addi_is_illegal():
+    target = ConversionTarget()
+    target.add_legal_dialect("arith", "func")
+    target.add_illegal_op(arith.AddIOp)
+    return target
+
+
+def replace_with_lhs(op, adaptor, converter, rewriter):
+    rewriter.replace_op(op, [op.lhs])
+
+
+# CHECK-LABEL: TEST: testAddConversionOnPatternTypeConverter
+@run
+def testAddConversionOnPatternTypeConverter():
+    callback_refs = []
+
+    with Context():
+        converter = TypeConverter()
+        converter.add_conversion(lambda t: t)
+
+        def lower_addi(op, adaptor, pattern_converter, rewriter):
+            # Only convert a type which the running conversion does not use.
+            def convert(t):
+                return IntegerType.get_signless(64) if t == F32Type.get() else None
+
+            # CHECK: same converter: True
+            print("same converter:", pattern_converter is converter)
+            pattern_converter.add_conversion(convert)
+            callback_refs.append(weakref.ref(convert))
+            replace_with_lhs(op, adaptor, pattern_converter, rewriter)
+
+        patterns = RewritePatternSet()
+        patterns.add_conversion(arith.AddIOp, lower_addi, converter)
+        module = ModuleOp.parse(ADDI_MODULE)
+        apply_partial_conversion(module, addi_is_illegal(), patterns.freeze())
+
+        gc.collect()
+        # CHECK: callback alive: True
+        print("callback alive:", callback_refs[0]() is not None, flush=True)
+        # CHECK: converted: i64
+        print("converted:", converter.convert_type(F32Type.get()))
+
+
+# CHECK-LABEL: TEST: testReusePatternTypeConverter
+@run
+def testReusePatternTypeConverter():
+    pattern_converters = []
+
+    def stash_converter(op, adaptor, converter, rewriter):
+        pattern_converters.append(converter)
+        replace_with_lhs(op, adaptor, converter, rewriter)
+
+    def make_patterns():
+        def convert(t):
+            return t
+
+        converter = TypeConverter()
+        converter.add_conversion(convert)
+        patterns = RewritePatternSet()
+        patterns.add_conversion(arith.AddIOp, stash_converter, converter)
+        return patterns.freeze(), weakref.ref(convert)
+
+    with Context():
+        frozen, convert_ref = make_patterns()
+        apply_partial_conversion(ModuleOp.parse(ADDI_MODULE), addi_is_illegal(), frozen)
+
+        # Use the converter in a pattern which outlives the original ones.
+        patterns = RewritePatternSet()
+        patterns.add_conversion(
+            arith.AddIOp, replace_with_lhs, pattern_converters.pop()
+        )
+        reused = patterns.freeze()
+        del frozen, patterns
+        gc.collect()
+        # CHECK: converter alive: True
+        print("converter alive:", convert_ref() is not None, flush=True)
+
+        module = ModuleOp.parse(ADDI_MODULE)
+        apply_partial_conversion(module, addi_is_illegal(), reused)
+        # CHECK: return %arg0 : i32
+        print(module)
