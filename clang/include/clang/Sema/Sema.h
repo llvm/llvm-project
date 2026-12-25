@@ -9848,10 +9848,6 @@ public:
   /// Look up the default constructor for the given class.
   CXXConstructorDecl *LookupDefaultConstructor(CXXRecordDecl *Class);
 
-  /// Look up the copying constructor for the given class.
-  CXXConstructorDecl *LookupCopyingConstructor(CXXRecordDecl *Class,
-                                               unsigned Quals);
-
   /// Look up the copying assignment operator for the given class.
   CXXMethodDecl *LookupCopyingAssignment(CXXRecordDecl *Class, unsigned Quals,
                                          bool RValueThis, unsigned ThisQuals);

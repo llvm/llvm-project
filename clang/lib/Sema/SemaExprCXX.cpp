@@ -967,6 +967,58 @@ static void getUnambiguousPublicSubobjects(
   }
 }
 
+/// Find the constructor which the MSVC runtime calls to copy an exception
+/// object of type \p RD. Returns null if it can't be copied.
+static CXXConstructorDecl *
+lookupExceptionObjectCopyConstructor(Sema &S, CXXRecordDecl *RD,
+                                     SourceLocation Loc) {
+  // Copy the constructors, as our processing of them may load new declarations
+  // from an external source and invalidate lookup_result.
+  DeclContext::lookup_result R = S.LookupConstructors(RD);
+  SmallVector<NamedDecl *, 8> Constructors(R.begin(), R.end());
+
+  OpaqueValueExpr ExceptionObject(Loc, S.Context.getCanonicalTagType(RD),
+                                  VK_LValue);
+  Expr *Arg = &ExceptionObject;
+
+  // The copy is copy-initialized from an lvalue, so explicit constructors are
+  // not candidates. If there is no other viable constructor, MSVC falls back to
+  // an explicit copy constructor, but not to an explicit constructor template.
+  for (bool AllowExplicit : {false, true}) {
+    OverloadCandidateSet Candidates(Loc, OverloadCandidateSet::CSK_Normal);
+
+    for (NamedDecl *D : Constructors) {
+      ConstructorInfo Info = getConstructorInfo(D);
+      if (!Info || Info.Constructor->isInvalidDecl())
+        continue;
+
+      if (!Info.ConstructorTmpl)
+        S.AddOverloadCandidate(Info.Constructor, Info.FoundDecl, Arg,
+                               Candidates, /*SuppressUserConversions=*/true,
+                               /*PartialOverloading=*/false, AllowExplicit);
+      else if (!AllowExplicit)
+        S.AddTemplateOverloadCandidate(
+            Info.ConstructorTmpl, Info.FoundDecl,
+            /*ExplicitTemplateArgs=*/nullptr, Arg, Candidates,
+            /*SuppressUserConversions=*/true, /*PartialOverloading=*/false,
+            AllowExplicit);
+    }
+
+    OverloadCandidateSet::iterator Best;
+    switch (Candidates.BestViableFunction(S, Loc, Best)) {
+    case OR_Success:
+      return cast<CXXConstructorDecl>(Best->Function);
+    case OR_No_Viable_Function:
+      continue;
+    case OR_Ambiguous:
+    case OR_Deleted:
+      return nullptr;
+    }
+  }
+
+  return nullptr;
+}
+
 bool Sema::CheckCXXThrowOperand(SourceLocation ThrowLoc,
                                 QualType ExceptionObjectTy, Expr *E) {
   //   If the type of the exception would be an incomplete type or a pointer
@@ -1054,8 +1106,9 @@ bool Sema::CheckCXXThrowOperand(SourceLocation ThrowLoc,
       // will spring into action, like template instantiation, which means this
       // cannot be a simple walk of the class's decls.  Instead, we must perform
       // lookup and overload resolution.
-      CXXConstructorDecl *CD = LookupCopyingConstructor(Subobject, 0);
-      if (!CD || CD->isDeleted())
+      CXXConstructorDecl *CD =
+          lookupExceptionObjectCopyConstructor(*this, Subobject, ThrowLoc);
+      if (!CD)
         continue;
 
       // Mark the constructor referenced as it is used by this throw expression.
