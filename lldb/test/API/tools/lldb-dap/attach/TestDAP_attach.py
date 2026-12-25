@@ -27,9 +27,20 @@ class TestDAP_attach(DAPTestCaseBase):
         sync_token = lldbutil.append_to_process_working_directory(
             self, f"sync_{uuid.uuid4().hex}"
         )
+        # Under Linux Yama ptrace_scope=1, lldb-server can see the newly exec'd
+        # process and attempt PTRACE_ATTACH before main() reaches
+        # lldb_enable_attach(). When not waiting for sync, launch via a shim
+        # that enables attach before exec'ing `program` (preserving its PID).
+        if not wait_for_sync and self.getPlatform() in ["linux", "android"]:
+            self.build(dictionary={"EXE": "shim", "C_SOURCES": "shim.c"})
+            executable = self.getBuildArtifact("shim")
+            args = [lldbutil.install_to_target(self, program), sync_token]
+        else:
+            executable = program
+            args = [sync_token]
         proc = self.spawnSubprocess(
-            executable=program,
-            args=[sync_token],
+            executable=executable,
+            args=args,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             universal_newlines=True,
