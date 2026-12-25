@@ -18,18 +18,18 @@
 #include <vector>
 
 constexpr bool test() {
-  std::vector<int> vector        = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-  std::vector<int> empty_vector  = {};
-  std::vector<int> single_vector = {1};
+  std::vector<int> vector_0  = {};
+  std::vector<int> vector_1 = {1};
+  std::vector<int> vector_12        = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 
   // Test `chunk_view.size()` when V models `forward_range`
   {
-    auto chunked_0_3    = empty_vector | std::views::chunk(3);
-    auto chunked_1_3    = single_vector | std::views::chunk(3);
-    auto chunked_12_2   = vector | std::views::chunk(2);
-    auto chunked_12_3   = vector | std::views::chunk(3);
-    auto chunked_12_5   = vector | std::views::chunk(5);
-    auto chunked_12_100 = vector | std::views::chunk(100);
+    auto chunked_0_3    = vector_0 | std::views::chunk(3);
+    auto chunked_1_3    = vector_1 | std::views::chunk(3);
+    auto chunked_12_2   = vector_12 | std::views::chunk(2);
+    auto chunked_12_3   = vector_12 | std::views::chunk(3);
+    auto chunked_12_5   = vector_12 | std::views::chunk(5);
+    auto chunked_12_100 = vector_12 | std::views::chunk(100);
     
     assert(chunked_0_3.size() == 0);
     assert(chunked_1_3.size() == 1);
