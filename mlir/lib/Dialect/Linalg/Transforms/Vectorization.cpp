@@ -1314,13 +1314,14 @@ static Operation *reduceIfNeeded(OpBuilder &b, const VectorizationState &state,
     return nullptr;
   Value reduceVec = bvm.lookup(reduceValue);
   Value outputVec = bvm.lookup(initialValue);
-  // A scalar value to reduce (e.g. a constant or a value defined above the op)
-  // is invariant across the iteration space, but it is still combined into the
-  // accumulator once per iteration. Broadcast it to the iteration space so that
-  // the reduction accounts for every iteration.
-  if (!isa<VectorType>(reduceVec.getType()))
-    reduceVec = broadcastIfNeeded(
-        b, reduceVec, state.getCanonicalVecType(reduceVec.getType()));
+  // The value to reduce may not span the whole iteration space: a scalar (e.g.
+  // a constant or a value defined above the op) is invariant across it, and a
+  // `linalg.index` of the trailing dimension is vectorized as a 1-D vector. It
+  // is still combined into the accumulator once per iteration. Broadcast it to
+  // the iteration space so that the reduction accounts for every iteration.
+  reduceVec = broadcastIfNeeded(
+      b, reduceVec,
+      state.getCanonicalVecType(getElementTypeOrSelf(reduceVec.getType())));
   SmallVector<bool> dimsToMask = getDimsToReduce(linalgOp);
   return buildMultiDimReduce(b, op, reduceVec, outputVec, dimsToMask);
 }
