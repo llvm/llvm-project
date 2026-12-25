@@ -1728,11 +1728,19 @@ static bool isSplatOne(Type elemType, DenseElementsAttr val, int64_t shift) {
   return false;
 }
 
-// For floats only -0.0 is the additive identity: -0.0 + +0.0 == +0.0, so
-// folding x + +0.0 -> x would be wrong when x is -0.0.
+// Returns true if `val` is a splat additive identity: 0 for integers and
+// -0.0 for floats (-0.0 + +0.0 == +0.0, so +0.0 is not an identity). Float
+// types without a negative zero (e.g. FNUZ types) use +0.0 instead.
 static bool isSplatAddIdentity(Type elemType, DenseElementsAttr val) {
-  if (llvm::isa<FloatType>(elemType))
-    return val && val.isSplat() && val.getSplatValue<APFloat>().isNegZero();
+  if (auto floatTy = llvm::dyn_cast<FloatType>(elemType)) {
+    if (!val || !val.isSplat())
+      return false;
+    APFloat v = val.getSplatValue<APFloat>();
+    bool hasNegZero =
+        APFloat::getZero(floatTy.getFloatSemantics(), /*Negative=*/true)
+            .isNegative();
+    return v.isNegZero() || (v.isZero() && !hasNegZero);
+  }
   if (llvm::isa<IntegerType>(elemType))
     return val && val.isSplat() && val.getSplatValue<APInt>().isZero();
   return false;

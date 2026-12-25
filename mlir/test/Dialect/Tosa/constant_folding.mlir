@@ -146,6 +146,17 @@ func.func @fold_add_neg_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
 
 // -----
 
+// FNUZ types have no -0.0, so +0.0 is their additive identity.
+// CHECK-LABEL: @fold_add_zero_rhs_f8E5M2FNUZ
+func.func @fold_add_zero_rhs_f8E5M2FNUZ(%arg0: tensor<f8E5M2FNUZ>) -> tensor<f8E5M2FNUZ> {
+  %zero = "tosa.const"() <{values = dense<0.0> : tensor<f8E5M2FNUZ>}> : () -> tensor<f8E5M2FNUZ>
+  %add = tosa.add %arg0, %zero : (tensor<f8E5M2FNUZ>, tensor<f8E5M2FNUZ>) -> tensor<f8E5M2FNUZ>
+  // CHECK: return %arg0
+  return %add : tensor<f8E5M2FNUZ>
+}
+
+// -----
+
 // CHECK-LABEL: @fold_add_neg_zero_plus_pos_zero_f32
 func.func @fold_add_neg_zero_plus_pos_zero_f32() -> tensor<f32> {
   // CHECK: tosa.const values(dense<0.000000e+00>
