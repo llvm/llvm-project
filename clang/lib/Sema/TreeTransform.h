@@ -9648,6 +9648,9 @@ StmtResult TreeTransform<Derived>::TransformCXXExpansionStmtPattern(
   if (!ESD || ESD->isInvalidDecl())
     return StmtError();
   CXXExpansionStmtDecl *NewESD = cast<CXXExpansionStmtDecl>(ESD);
+  EnterExpressionEvaluationContext EECtx(
+      SemaRef, Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
+      /*LambdaContextDecl=*/NewESD);
 
   // This is required because some parts of an expansion statement (e.g. the
   // init-statement) are not in a dependent context and must thus be transformed
@@ -16401,6 +16404,11 @@ TreeTransform<Derived>::TransformCXXTemporaryObjectExpr(
 template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformLambdaExpr(LambdaExpr *E) {
+  std::optional<EnterExpressionEvaluationContext> SaveExpansionContext;
+  if (auto *CXXExpansion = dyn_cast<CXXExpansionStmtDecl>(SemaRef.CurContext))
+    SaveExpansionContext.emplace(
+        SemaRef, SemaRef.parentEvaluationContext().Context, CXXExpansion);
+
   // Transform any init-capture expressions before entering the scope of the
   // lambda body, because they are not semantically within that scope.
   typedef std::pair<ExprResult, QualType> InitCaptureInfoTy;
