@@ -158,6 +158,7 @@ def LLVM_AddOp : LLVM_IntArithmeticOpWithOverflowFlag<"add", "Add",
 def LLVM_SubOp : LLVM_IntArithmeticOpWithOverflowFlag<"sub", "Sub", [Pure]>;
 def LLVM_MulOp : LLVM_IntArithmeticOpWithOverflowFlag<"mul", "Mul",
     [Commutative, Pure]>;
+let hasFolder = 1 in {
 def LLVM_UDivOp : LLVM_IntArithmeticOpWithExactFlag<"udiv", "UDiv",
     [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
 def LLVM_SDivOp : LLVM_IntArithmeticOpWithExactFlag<"sdiv", "SDiv",
@@ -168,6 +169,7 @@ def LLVM_URemOp : LLVM_IntArithmeticOp<
 def LLVM_SRemOp : LLVM_IntArithmeticOp<
     "srem", "SRem",
     [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
+}
 def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Commutative, Pure]>;
 def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or",
     [Commutative, Pure]> {
