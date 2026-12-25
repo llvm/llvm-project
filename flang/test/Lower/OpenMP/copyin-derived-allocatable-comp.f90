@@ -1,9 +1,10 @@
 ! Test lowering of COPYIN clause for derived types with allocatable components.
 ! Threadprivate copies may have uninitialized allocatable component descriptors
-! (zero-filled by the OpenMP runtime). For non-master threads, use
-! temporary_lhs semantics so that AssignTemporary initializes descriptors
-! before performing the deep copy. The master thread is skipped via a runtime
-! address comparison (lhs == rhs means same threadprivate storage).
+! (zero-filled by the OpenMP runtime). Use temporary_lhs semantics so that
+! AssignTemporary initializes descriptors before performing the deep copy. The
+! primary thread skips all COPYIN copies: the construct compares the addresses
+! of the original and the threadprivate copy (they are the same on the primary
+! thread).
 
 ! RUN: bbc -fopenmp -emit-hlfir %s -o - | FileCheck %s
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp %s -o - | FileCheck %s
@@ -27,12 +28,11 @@ subroutine copyin_derived_alloc_comp()
 ! CHECK:        hlfir.declare
 ! CHECK:        fir.convert {{.*}} -> index
 ! CHECK:        fir.convert {{.*}} -> index
-! CHECK:        arith.cmpi eq, {{.*}} : index
-! CHECK:        fir.if
-! CHECK:        } else {
-! CHECK:          hlfir.assign {{.*}} temporary_lhs
-! CHECK:        }
-! CHECK:        omp.barrier
+! CHECK:        %[[NOTPRIMARY:.*]] = arith.cmpi ne, {{.*}} : index
+! CHECK:        fir.if %[[NOTPRIMARY]] {
+! CHECK-NEXT:     hlfir.assign {{.*}} temporary_lhs
+! CHECK-NEXT:   {{^ *}}}
+! CHECK-NEXT:   omp.barrier
   !$omp parallel copyin(x)
     call sub(x(1)%s%a)
   !$omp end parallel
@@ -54,19 +54,18 @@ subroutine copyin_scalar_derived_alloc_comp()
 ! CHECK:        hlfir.declare
 ! CHECK:        fir.convert {{.*}} -> index
 ! CHECK:        fir.convert {{.*}} -> index
-! CHECK:        arith.cmpi eq, {{.*}} : index
-! CHECK:        fir.if
-! CHECK:        } else {
-! CHECK:          hlfir.assign {{.*}} temporary_lhs
-! CHECK:        }
-! CHECK:        omp.barrier
+! CHECK:        %[[NOTPRIMARY:.*]] = arith.cmpi ne, {{.*}} : index
+! CHECK:        fir.if %[[NOTPRIMARY]] {
+! CHECK-NEXT:     hlfir.assign {{.*}} temporary_lhs
+! CHECK-NEXT:   {{^ *}}}
+! CHECK-NEXT:   omp.barrier
   !$omp parallel copyin(y)
     call sub(y%a)
   !$omp end parallel
   deallocate(y%a)
 end subroutine
 
-! Derived type WITHOUT allocatable components: plain assign, no address check.
+! Derived type WITHOUT allocatable components: plain assign.
 ! CHECK-LABEL: func.func @_QPcopyin_no_alloc_comp
 subroutine copyin_no_alloc_comp()
   type simple
@@ -77,10 +76,14 @@ subroutine copyin_no_alloc_comp()
 ! CHECK:      omp.parallel {
 ! CHECK:        omp.threadprivate
 ! CHECK:        hlfir.declare
-! CHECK-NOT:    arith.cmpi
-! CHECK:        hlfir.assign
-! CHECK-NOT:    temporary_lhs
-! CHECK:        omp.barrier
+! CHECK:        %[[NOTPRIMARY:.*]] = arith.cmpi ne, {{.*}} : index
+! CHECK:        fir.if %[[NOTPRIMARY]] {
+! CHECK-NOT:      arith.cmpi
+! CHECK-NOT:      temporary_lhs
+! CHECK:          hlfir.assign
+! CHECK-NOT:      temporary_lhs
+! CHECK:        {{^ *}}}
+! CHECK-NEXT:   omp.barrier
   !$omp parallel copyin(z)
     call sub2(z%val)
   !$omp end parallel
