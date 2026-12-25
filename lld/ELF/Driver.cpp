@@ -1658,6 +1658,7 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
       std::make_pair("bti-report", &ctx.arg.zBtiReport),
       std::make_pair("cet-report", &ctx.arg.zCetReport),
       std::make_pair("execute-only-report", &ctx.arg.zExecuteOnlyReport),
+      std::make_pair("frame-chain-report", &ctx.arg.zFrameChainReport),
       std::make_pair("gcs-report", &ctx.arg.zGcsReport),
       std::make_pair("gcs-report-dynamic", &ctx.arg.zGcsReportDynamic),
       std::make_pair("pauth-report", &ctx.arg.zPauthReport),
@@ -2922,6 +2923,10 @@ static void redirectSymbols(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 // with CET. We enable the feature only when all object files are compatible
 // with CET.
 //
+// Generic bitwise-AND properties (GNU_PROPERTY_1_AND, such as
+// GNU_PROPERTY_1_FRAME_CHAIN) use the same mechanism across all ELF
+// architectures.
+//
 // This is also the case with AARCH64's BTI and PAC which use the similar
 // GNU_PROPERTY_AARCH64_FEATURE_1_AND mechanism.
 //
@@ -2932,6 +2937,29 @@ static void redirectSymbols(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 // RISC-V Zicfilp/Zicfiss extension also use the same mechanism to record
 // enabled features in the GNU_PROPERTY_RISCV_FEATURE_1_AND bit mask.
 static void readSecurityNotes(Ctx &ctx) {
+  auto report = [&](ReportPolicy policy) -> ELFSyncStream {
+    return {ctx, toDiagLevel(policy)};
+  };
+  auto reportMissing = [&](ReportPolicy policy, bool has, ELFFileBase *f,
+                           StringRef option, StringRef property) {
+    if (!has && policy != ReportPolicy::None)
+      report(policy) << f << ": " << option << ": file does not have "
+                     << property << " property";
+  };
+
+  // Merge processor-independent GNU_PROPERTY_1_AND features (such as
+  // GNU_PROPERTY_1_FRAME_CHAIN) across all ELF architectures.
+  if (!ctx.objectFiles.empty()) {
+    ctx.arg.genericAndFeatures = ~0u;
+    for (ELFFileBase *f : ctx.objectFiles) {
+      uint32_t genericAndFeatures = f->genericAndFeatures;
+      reportMissing(ctx.arg.zFrameChainReport,
+                    genericAndFeatures & GNU_PROPERTY_1_FRAME_CHAIN, f,
+                    "-z frame-chain-report", "GNU_PROPERTY_1_FRAME_CHAIN");
+      ctx.arg.genericAndFeatures &= genericAndFeatures;
+    }
+  }
+
   if (ctx.arg.emachine != EM_386 && ctx.arg.emachine != EM_X86_64 &&
       ctx.arg.emachine != EM_AARCH64 && ctx.arg.emachine != EM_RISCV)
     return;
@@ -2948,16 +2976,6 @@ static void readSecurityNotes(Ctx &ctx) {
   }
   bool hasValidPauthAbiCoreInfo =
       ctx.aarch64PauthAbiCoreInfo && ctx.aarch64PauthAbiCoreInfo->isValid();
-
-  auto report = [&](ReportPolicy policy) -> ELFSyncStream {
-    return {ctx, toDiagLevel(policy)};
-  };
-  auto reportMissing = [&](ReportPolicy policy, bool has, ELFFileBase *f,
-                           StringRef option, StringRef property) {
-    if (!has && policy != ReportPolicy::None)
-      report(policy) << f << ": " << option << ": file does not have "
-                     << property << " property";
-  };
 
   // We start with a mask with all bits set, unless we have no true object
   // file like in ld -b binary invocations.

@@ -293,6 +293,7 @@ struct Config {
   ReportPolicy zZicfilpUnlabeledReport = ReportPolicy::None;
   ReportPolicy zZicfilpFuncSigReport = ReportPolicy::None;
   ReportPolicy zZicfissReport = ReportPolicy::None;
+  ReportPolicy zFrameChainReport = ReportPolicy::None;
   bool ltoBBAddrMap;
   llvm::StringRef ltoBasicBlockSections;
   std::pair<llvm::StringRef, llvm::StringRef> thinLTOObjectSuffixReplace;
@@ -526,6 +527,10 @@ struct Config {
 
   // Holds set of ELF header flags for the target.
   uint32_t eflags = 0;
+
+  // Merged processor-independent GNU_PROPERTY_1_AND feature bits across all
+  // input object files.
+  uint32_t genericAndFeatures = 0;
 
   // The ELF spec defines two types of relocation table entries, RELA and
   // REL. RELA is a triplet of (offset, info, addend) while REL is a

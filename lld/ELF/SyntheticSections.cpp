@@ -151,36 +151,49 @@ GnuPropertySection::GnuPropertySection(Ctx &ctx)
                        ctx.arg.wordsize) {}
 
 void GnuPropertySection::writeTo(uint8_t *buf) {
-  uint32_t featureAndType;
-  switch (ctx.arg.emachine) {
-  case EM_386:
-  case EM_X86_64:
-    featureAndType = GNU_PROPERTY_X86_FEATURE_1_AND;
-    break;
-  case EM_AARCH64:
-    featureAndType = GNU_PROPERTY_AARCH64_FEATURE_1_AND;
-    break;
-  case EM_RISCV:
-    featureAndType = GNU_PROPERTY_RISCV_FEATURE_1_AND;
-    break;
-  default:
-    llvm_unreachable(
-        "target machine does not support .note.gnu.property section");
-  }
-
   write32(ctx, buf, 4);                          // Name size
   write32(ctx, buf + 4, getSize() - 16);         // Content size
   write32(ctx, buf + 8, NT_GNU_PROPERTY_TYPE_0); // Type
-  memcpy(buf + 12, "GNU", 4);               // Name string
+  memcpy(buf + 12, "GNU", 4);                    // Name string
 
   unsigned offset = 16;
+  // Emit GNU_PROPERTY_1_AND (0xb0000000) before processor-specific
+  // FEATURE_1_AND (0xc0000000+) to keep properties in ascending pr_type order.
+  // Each 4-byte property uses 16 bytes in ELF64 (with 4-byte pad) and 12 bytes
+  // in ELF32 (no pad).
+  if (ctx.arg.genericAndFeatures != 0) {
+    write32(ctx, buf + offset + 0, GNU_PROPERTY_1_AND);         // Feature type
+    write32(ctx, buf + offset + 4, 4);                          // Feature size
+    write32(ctx, buf + offset + 8, ctx.arg.genericAndFeatures); // Feature flags
+    if (ctx.arg.is64)
+      write32(ctx, buf + offset + 12, 0); // Padding
+    offset += ctx.arg.is64 ? 16 : 12;
+  }
+
   if (ctx.arg.andFeatures != 0) {
+    uint32_t featureAndType;
+    switch (ctx.arg.emachine) {
+    case EM_386:
+    case EM_X86_64:
+      featureAndType = GNU_PROPERTY_X86_FEATURE_1_AND;
+      break;
+    case EM_AARCH64:
+      featureAndType = GNU_PROPERTY_AARCH64_FEATURE_1_AND;
+      break;
+    case EM_RISCV:
+      featureAndType = GNU_PROPERTY_RISCV_FEATURE_1_AND;
+      break;
+    default:
+      llvm_unreachable(
+          "target machine does not support .note.gnu.property section");
+    }
+
     write32(ctx, buf + offset + 0, featureAndType);      // Feature type
     write32(ctx, buf + offset + 4, 4);                   // Feature size
     write32(ctx, buf + offset + 8, ctx.arg.andFeatures); // Feature flags
     if (ctx.arg.is64)
       write32(ctx, buf + offset + 12, 0); // Padding
-    offset += 16;
+    offset += ctx.arg.is64 ? 16 : 12;
   }
 
   if (ctx.aarch64PauthAbiCoreInfo) {
@@ -193,6 +206,8 @@ void GnuPropertySection::writeTo(uint8_t *buf) {
 
 size_t GnuPropertySection::getSize() const {
   uint32_t contentSize = 0;
+  if (ctx.arg.genericAndFeatures != 0)
+    contentSize += ctx.arg.is64 ? 16 : 12;
   if (ctx.arg.andFeatures != 0)
     contentSize += ctx.arg.is64 ? 16 : 12;
   if (ctx.aarch64PauthAbiCoreInfo)
@@ -4707,7 +4722,8 @@ void elf::createSyntheticSections(Ctx &ctx) {
   ctx.in.iplt = std::make_unique<IpltSection>(ctx);
   add(*ctx.in.iplt);
 
-  if (ctx.arg.andFeatures || ctx.aarch64PauthAbiCoreInfo) {
+  if (ctx.arg.genericAndFeatures || ctx.arg.andFeatures ||
+      ctx.aarch64PauthAbiCoreInfo) {
     ctx.in.gnuProperty = std::make_unique<GnuPropertySection>(ctx);
     add(*ctx.in.gnuProperty);
   }
