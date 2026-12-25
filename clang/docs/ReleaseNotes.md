@@ -1071,9 +1071,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed diagnostic source ranges for empty delimited escape sequences and
   incomplete named universal character names.
 
-- `-Wundefined-var-template` now shows the explicit instantiation declaration
-  that suppresses it, such as `extern template int S<int>::value;`. (#GH62121)
-
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
