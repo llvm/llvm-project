@@ -274,6 +274,12 @@ public:
   /// Print '/(a, b where a : b, T : static)', or nothing if there are no
   /// parameters and no constraints.
   void printParams(raw_ostream &OS, const PrintingPolicy &Policy) const;
+
+  /// Print the canonical form as an identifier for use in mangled names:
+  ///   lt <param count> { c <longer> o (<shorter> | s | k <class>) } _ { <arg> }
+  /// where each <arg> is u (unbound), s (static), p (placeholder),
+  /// f <depth> x <index> (function parameter) or k <index> (class parameter).
+  void printMangled(raw_ostream &OS) const;
 };
 
 } // namespace clang

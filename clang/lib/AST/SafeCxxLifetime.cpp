@@ -97,6 +97,39 @@ void FunctionLifetimeInfo::Profile(
   }
 }
 
+void FunctionLifetimeInfo::printMangled(raw_ostream &OS) const {
+  OS << "lt" << NumParams;
+  for (const LifetimeConstraint &C : getConstraints()) {
+    OS << 'c' << C.Longer << 'o';
+    if (C.Shorter == LifetimeConstraint::Static)
+      OS << 's';
+    else if (LifetimeConstraint::isClassParam(C.Shorter))
+      OS << 'k' << LifetimeConstraint::classParamIndex(C.Shorter);
+    else
+      OS << C.Shorter;
+  }
+  OS << '_';
+  for (LifetimeArg Arg : getArgs()) {
+    switch (Arg.getKind()) {
+    case LifetimeArg::Unbound:
+      OS << 'u';
+      break;
+    case LifetimeArg::Static:
+      OS << 's';
+      break;
+    case LifetimeArg::Placeholder:
+      OS << 'p';
+      break;
+    case LifetimeArg::FunctionParam:
+      OS << 'f' << Arg.getDepth() << 'x' << Arg.getIndex();
+      break;
+    case LifetimeArg::ClassParam:
+      OS << 'k' << Arg.getIndex();
+      break;
+    }
+  }
+}
+
 void FunctionLifetimeInfo::printParams(raw_ostream &OS,
                                        const PrintingPolicy &Policy) const {
   // Parameters invented by lifetime elision have no name. With spelled names,

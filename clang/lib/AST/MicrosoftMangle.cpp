@@ -2626,6 +2626,28 @@ void MicrosoftCXXNameMangler::mangleType(QualType T, SourceRange Range,
     return;
   }
 
+  // The Microsoft ABI has no place for the Safe C++ 'unsafe' qualifier, so
+  // 'unsafe T' is mangled as the artificial template specialization
+  // '__clang::__unsafe<T>'.
+  if (Quals.hasUnsafe()) {
+    T = getASTContext().getQualifiedType(T.getLocalUnqualifiedType(),
+                                         Quals.withoutUnsafe());
+    if (QMM == QMM_Drop)
+      return mangleType(T, Range, QMM);
+    if (QMM == QMM_Result)
+      Out << '?';
+    if (QMM != QMM_Escape)
+      mangleQualifiers(Qualifiers(), /*IsMember=*/false);
+    llvm::SmallString<64> TemplateMangling;
+    llvm::raw_svector_ostream Stream(TemplateMangling);
+    MicrosoftCXXNameMangler Extra(Context, Stream);
+    Stream << "?$";
+    Extra.mangleSourceName("__unsafe");
+    Extra.mangleType(T, Range, QMM_Escape);
+    mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
+    return;
+  }
+
   bool IsPointer = T->isAnyPointerType() || T->isMemberPointerType() ||
                    T->isReferenceType() || T->isBlockPointerType();
 
@@ -3152,7 +3174,28 @@ void MicrosoftCXXNameMangler::mangleFunctionType(const FunctionType *T,
 
   // <return-type> ::= <type>
   //               ::= @ # structors (they have no declared return type)
-  if (IsStructor) {
+  if (!D && Proto && (Proto->isSafe() || Proto->getLifetimeInfo())) {
+    // The Safe C++ safe-specifier and lifetime parameters are part of a
+    // function type, but not of the name of a function. The Microsoft ABI has
+    // no place for them, so the return type R is mangled as the artificial
+    // template specialization '__clang::__safecxx_fn<R, struct safe, struct
+    // lt...>'.
+    llvm::SmallString<64> TemplateMangling;
+    llvm::raw_svector_ostream Stream(TemplateMangling);
+    MicrosoftCXXNameMangler Extra(Context, Stream);
+    Stream << "?$";
+    Extra.mangleSourceName("__safecxx_fn");
+    Extra.mangleType(Proto->getReturnType(), Range, QMM_Escape);
+    if (Proto->isSafe())
+      Extra.mangleArtificialTagType(TagTypeKind::Struct, "safe");
+    if (const FunctionLifetimeInfo *Lifetimes = Proto->getLifetimeInfo()) {
+      llvm::SmallString<32> Name;
+      llvm::raw_svector_ostream OS(Name);
+      Lifetimes->printMangled(OS);
+      Extra.mangleArtificialTagType(TagTypeKind::Struct, Name);
+    }
+    mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
+  } else if (IsStructor) {
     if (isa<CXXDestructorDecl>(D) && isStructorDecl(D)) {
       // The deleting destructors take an extra argument of type int that
       // indicates whether the storage for the object should be deleted and
