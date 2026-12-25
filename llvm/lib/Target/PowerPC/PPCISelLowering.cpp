@@ -1303,7 +1303,9 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
       // Lower following f128 select_cc pattern:
       // select_cc x, y, tv, fv, cc -> select_cc (setcc x, y, cc), 0, tv, fv, NE
       setOperationAction(ISD::SELECT_CC, MVT::f128, Custom);
+    }
 
+    if (!Subtarget.hasP9Vector()) {
       // We need to handle f128 SELECT_CC with integer result type.
       setOperationAction(ISD::SELECT_CC, MVT::i32, Custom);
       setOperationAction(ISD::SELECT_CC, MVT::i64, isPPC64 ? Custom : Expand);
