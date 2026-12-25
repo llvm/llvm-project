@@ -195,6 +195,9 @@ def NoDivergenceSource : EnumAttr<"nodivergencesource", IntersectAnd, [FnAttr]>;
 /// Function always returns a uniform value.
 def AlwaysUniform : EnumAttr<"alwaysuniform", IntersectAnd, [FnAttr]>;
 
+/// Function must not be specialized for the arguments it is called with.
+def NoClone : EnumAttr<"noclone", IntersectPreserve, [FnAttr]>;
+
 /// Call cannot be duplicated.
 def NoDuplicate : EnumAttr<"noduplicate", IntersectPreserve, [FnAttr]>;
 
