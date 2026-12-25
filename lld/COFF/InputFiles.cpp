@@ -1478,7 +1478,7 @@ void BitcodeFile::parse() {
 void BitcodeFile::parseLazy() {
   for (const lto::InputFile::Symbol &sym : obj->symbols())
     if (!sym.isUndefined()) {
-      symtab.addLazyObject(this, sym.getName());
+      symtab.addLazyObject(this, saver().save(sym.getName()));
       if (!lazy)
         return;
     }
@@ -1560,7 +1560,7 @@ void DLLFile::parse() {
         std::optional<std::string> mangledName =
             getArm64ECMangledFunctionName(symbolName);
         if (mangledName)
-          symtab.addLazyDLLSymbol(this, s, *mangledName);
+          symtab.addLazyDLLSymbol(this, s, saver().save(*mangledName));
       }
     }
   }
