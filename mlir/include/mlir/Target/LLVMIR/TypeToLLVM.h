@@ -47,6 +47,11 @@ public:
   // TODO: this should be removed when MLIR has proper data layout.
   unsigned getPreferredAlignment(Type type, const llvm::DataLayout &layout);
 
+  /// Returns the ABI alignment for the type given the data layout. Note that
+  /// this will perform type conversion and store its results for future uses.
+  // TODO: this should be removed when MLIR has proper data layout.
+  unsigned getABIAlignment(Type type, const llvm::DataLayout &layout);
+
   /// Translates the given MLIR LLVM dialect type to LLVM IR.
   llvm::Type *translateType(Type type);
 
