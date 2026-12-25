@@ -3479,6 +3479,10 @@ void LinkerDriver::link(opt::InputArgList &args) {
       return;
   }
 
+  // The merged RISC-V ISA determines whether to create .riscv.jvt.
+  if (ctx.arg.emachine == EM_RISCV)
+    mergeRISCVAttributesSections(ctx);
+
   // Create synthesized sections such as .got and .plt. This is called before
   // processSectionCommands() so that they can be placed by SECTIONS commands.
   createSyntheticSections(ctx);
@@ -3492,10 +3496,6 @@ void LinkerDriver::link(opt::InputArgList &args) {
   // Merge .hexagon.attributes sections.
   if (ctx.arg.emachine == EM_HEXAGON)
     mergeHexagonAttributesSections(ctx);
-
-  // Merge .riscv.attributes sections.
-  if (ctx.arg.emachine == EM_RISCV)
-    mergeRISCVAttributesSections(ctx);
 
   {
     llvm::TimeTraceScope timeScope("Assign sections");

@@ -38,7 +38,7 @@
 # RUN:   | FileCheck %s --check-prefix=NO-RELAX-DIS \
 # RUN:     --implicit-check-not=cm.jt --implicit-check-not=cm.jalt
 
-# RUN: ld.lld -e _start --relax-tbljal norvc.o -o norvc 2>&1 \
+# RUN: ld.lld -e _start --relax-tbljal zcmt.o norvc.o -o norvc 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=NORVC-WARN
 # RUN: llvm-readelf -S -s norvc | FileCheck /dev/null \
 # RUN:   --implicit-check-not=.riscv.jvt --implicit-check-not=__jvt_base$
@@ -77,11 +77,4 @@ callee:
   ret
 
 #--- norvc.s
-.globl _start
-_start:
-  .rept 5
-  tail callee
-  .endr
-  .space 4096
-callee:
   ret

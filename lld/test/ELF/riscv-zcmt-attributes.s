@@ -2,46 +2,52 @@
 
 # RUN: rm -rf %t && split-file %s %t && cd %t
 
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax noattr.s -o noattr.o
-# RUN: ld.lld -e _start --relax-tbljal noattr.o -o noattr
-# RUN: llvm-objdump -d --no-show-raw-insn -M no-aliases noattr | FileCheck %s --check-prefix=JUMP
-# RUN: llvm-readelf -S -s noattr | FileCheck %s --check-prefix=HAS-JVT
-# RUN: llvm-readelf -A noattr | FileCheck %s --check-prefix=ATTR
+## Without Zcmt in the merged ISA, the option must have no effect, even
+## when a jump table would be profitable. Ordinary relaxation still applies.
+# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax jumps.s -o noattr.o
+# RUN: ld.lld noattr.o -o ref
+# RUN: ld.lld --fatal-warnings --relax-tbljal noattr.o -o noattr
+# RUN: cmp ref noattr
 
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax noattr-nocandidate.s -o noattr-nocandidate.o
-# RUN: ld.lld -e _start --relax-tbljal noattr-nocandidate.o -o noattr-nocandidate
-# RUN: llvm-readelf -h -S -l -s -A noattr-nocandidate | FileCheck %s \
-# RUN:   --check-prefix=NO-ATTR --implicit-check-not=.riscv.attributes \
-# RUN:   --implicit-check-not=RISCV_ATTRIBUTES --implicit-check-not=__jvt_base$ \
-# RUN:   --implicit-check-not="TagName: arch"
+# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax noarch.s -o noarch.o
+# RUN: ld.lld noarch.o -o ref
+# RUN: ld.lld --fatal-warnings --relax-tbljal noarch.o -o noarch
+# RUN: cmp ref noarch
 
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax nozcmt.s -o nozcmt.o
-# RUN: ld.lld -e _start --relax-tbljal nozcmt.o -o nozcmt
-# RUN: llvm-objdump -d --no-show-raw-insn -M no-aliases nozcmt | FileCheck %s --check-prefix=JUMP
-# RUN: llvm-readelf -S -s nozcmt | FileCheck %s --check-prefix=HAS-JVT
-# RUN: llvm-readelf -A nozcmt | FileCheck %s --check-prefix=ATTR
+# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+zca,+relax nozcmt.s -o nozcmt.o
+# RUN: ld.lld nozcmt.o -o ref
+# RUN: ld.lld --fatal-warnings --relax-tbljal nozcmt.o -o nozcmt
+# RUN: cmp ref nozcmt
 
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+zcmt,+relax candidate.s -o candidate.o
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax support-nozcmt.s -o support-nozcmt.o
-# RUN: ld.lld -e _start --relax-tbljal candidate.o support-nozcmt.o -o mixed
+# RUN: llvm-mc -filetype=obj -triple=riscv32 -mattr=+zca,+relax zcmp.s -o zcmp.o
+# RUN: ld.lld zcmp.o -o ref
+# RUN: ld.lld --fatal-warnings --relax-tbljal=zcmt zcmp.o -o zcmp
+# RUN: cmp ref zcmp
+# RUN: llvm-objdump -d --no-show-raw-insn -M no-aliases zcmp | FileCheck %s --check-prefix=JAL
+# JAL-COUNT-5: jal zero, {{.*}} <callee>
+
+# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax zcd.s -o zcd.o
+# RUN: ld.lld zcd.o -o ref
+# RUN: ld.lld --fatal-warnings --relax-tbljal zcd.o -o zcd
+# RUN: cmp ref zcd
+
+## Only the second object advertises Zcmt. Its Tag_RISCV_arch makes the
+## jumps in the first object eligible for relaxation.
+# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+zca,+zcmt,+relax support.s -o support.o
+# RUN: ld.lld --fatal-warnings --relax-tbljal nozcmt.o support.o -o mixed
 # RUN: llvm-objdump -d --no-show-raw-insn -M no-aliases mixed | FileCheck %s --check-prefix=JUMP
 # RUN: llvm-readelf -S -s mixed | FileCheck %s --check-prefix=HAS-JVT
 # RUN: llvm-readelf -A mixed | FileCheck %s --check-prefix=ATTR
 
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax compatible-nocandidate.s -o compatible-nocandidate.o
-# RUN: ld.lld -e _start --relax-tbljal compatible-nocandidate.o -o compatible-nocandidate
-# RUN: llvm-readelf -S -s compatible-nocandidate | FileCheck /dev/null \
-# RUN:   --implicit-check-not=.riscv.jvt --implicit-check-not=__jvt_base$
-
-# RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+zcmt,+relax zcd.s -o zcd.o
-# RUN: ld.lld -e _start --relax-tbljal zcd.o -o zcd 2>&1 | FileCheck %s --check-prefix=ZCD
-# RUN: llvm-readelf -S -s zcd | FileCheck /dev/null \
-# RUN:   --implicit-check-not=.riscv.jvt --implicit-check-not=__jvt_base$
+## Merging Zcd and Zcmt is an ISA error even without table-jump relaxation.
+# RUN: not ld.lld zcd.o support.o -o conflict 2>&1 | FileCheck %s --check-prefix=CONFLICT
+# RUN: not ld.lld --relax-tbljal zcd.o support.o -o conflict 2>&1 | FileCheck %s --check-prefix=CONFLICT
+# CONFLICT: error: 'zcmt' and 'zcd' extensions are incompatible
 
 ## Only the first code range uses the JVT. Preserve its M extension, the
 ## incompatible Zcd range, the intervening data and the untouched M range.
 # RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+c,+relax regions.s -o regions.o
-# RUN: ld.lld -e _start --relax-tbljal regions.o -o regions
+# RUN: ld.lld -e _start --relax-tbljal regions.o support.o -o regions
 # RUN: llvm-readelf -sW regions | FileCheck %s --check-prefix=REGION-SYM
 # RUN: llvm-objdump -d --no-show-raw-insn -M no-aliases regions | FileCheck %s --check-prefix=REGION-DIS
 
@@ -56,7 +62,7 @@
 # REGION-DIS-LABEL: <callee>:
 # REGION-DIS-NEXT: mul a0, a0, a1
 
-# JUMP: cm.jt
+# JUMP-COUNT-5: cm.jt
 # HAS-JVT: .riscv.jvt
 # HAS-JVT: __jvt_base$
 # ATTR: TagName: arch
@@ -64,12 +70,8 @@
 # ATTR-SAME: zicsr
 # ATTR-SAME: zca
 # ATTR-SAME: zcmt
-# NO-ATTR: ELF Header:
-# ZCD: warning: --relax-tbljal is disabled because
-# ZCD-SAME: advertises incompatible Zcd/compressed-FP profile
 
-#--- noattr.s
-.option rvc
+#--- jumps.s
 .globl _start
 _start:
   .rept 5
@@ -79,60 +81,27 @@ _start:
 callee:
   ret
 
-#--- noattr-nocandidate.s
-.option rvc
-.globl _start
-_start:
-  ret
+#--- noarch.s
+.attribute stack_align, 16
+## With no ISA attribute, the linker must leave this definition alone.
+.globl __jvt_base$
+__jvt_base$:
+.include "jumps.s"
 
 #--- nozcmt.s
 .attribute arch, "rv64i2p1_zicsr2p0_zca1p0"
-.option rvc
-.globl _start
-_start:
-  .rept 5
-  tail callee
-  .endr
-  .space 4096
-callee:
-  ret
+.include "jumps.s"
 
-#--- candidate.s
-.attribute arch, "rv64i2p1_zicsr2p0_zca1p0_zcmt1p0"
-.option rvc
-.globl _start
-_start:
-  .rept 5
-  tail callee
-  .endr
-  .space 4096
-callee:
-  ret
-
-#--- support-nozcmt.s
-.attribute arch, "rv64i2p1_zca1p0"
-.option rvc
-.globl support
-support:
-  ret
-
-#--- compatible-nocandidate.s
-.attribute arch, "rv64i2p1_zca1p0"
-.option rvc
-.globl _start
-_start:
-  ret
+#--- zcmp.s
+.attribute arch, "rv32ima_zca_zcb_zcmp"
+.include "jumps.s"
 
 #--- zcd.s
 .attribute arch, "rv64i2p1_zicsr2p0_zca1p0_zcd1p0"
-.option rvc
-.globl _start
-_start:
-  .rept 5
-  tail callee
-  .endr
-  .space 4096
-callee:
+.include "jumps.s"
+
+#--- support.s
+.attribute arch, "rv64i2p1_zicsr2p0_zca1p0_zcmt1p0"
   ret
 
 #--- regions.s

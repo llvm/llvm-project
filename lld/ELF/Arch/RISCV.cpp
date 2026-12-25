@@ -29,11 +29,6 @@ using namespace llvm::ELF;
 using namespace lld;
 using namespace lld::elf;
 
-static Expected<std::string> getZcmtArch(unsigned xlen, StringRef arch);
-static void addZcmtOutputAttributes(Ctx &ctx);
-static bool discardZcmtOutputAttributes(Ctx &ctx);
-static bool shouldCreateZcmtSyntheticSections(Ctx &ctx);
-
 namespace {
 struct ZcmtJvtEntry {
   const Symbol *sym = nullptr;
@@ -124,9 +119,7 @@ public:
       zcmtSelectedSites;
   mutable bool zcmtSelected = false;
   mutable bool zcmtSelectionDone = false;
-  mutable bool zcmtWarnedDisabled = false;
 
-  bool zcmtEnabled() const;
   std::optional<uint8_t> getZcmtIndex(const InputSection &sec,
                                       uint64_t offset) const;
   bool selectZcmtCandidates() const;
@@ -224,111 +217,6 @@ RISCV::RISCV(Ctx &ctx) : TargetInfo(ctx) {
   pltHeaderSize = 32;
   pltEntrySize = 16;
   ipltEntrySize = 16;
-}
-
-void RISCV::initTargetSpecificSections() {
-  if (!shouldCreateZcmtSyntheticSections(ctx))
-    return;
-  jvtSec = std::make_unique<RISCVJvtSection>(ctx);
-  jvtSec->keep = true;
-  ctx.inputSections.push_back(jvtSec.get());
-
-  if (Symbol *s = ctx.symtab->find("__jvt_base$")) {
-    if (s->isDefined() || s->isCommon()) {
-      Err(ctx) << "duplicate definition of __jvt_base$";
-      return;
-    }
-    ctx.synthesizedSymbols.push_back(s);
-    s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
-                            STV_HIDDEN, STT_NOTYPE, 0, 0, jvtSec.get()});
-    s->isUsedInRegularObj = true;
-    jvtSym = cast<Defined>(s);
-  }
-}
-
-static bool shouldCreateZcmtSyntheticSections(Ctx &ctx) {
-  return ctx.arg.relaxZcmt && !ctx.arg.shared && !ctx.arg.pie &&
-         !ctx.arg.relocatable && ctx.arg.relax;
-}
-
-static bool hasZcmtCompatibleProfile(Ctx &ctx, InputFile *file, bool diagnose) {
-  for (InputSection *sec : file->getSections()) {
-    if (!sec || sec == ctx.discardedSec || sec->type != SHT_RISCV_ATTRIBUTES)
-      continue;
-
-    RISCVAttributeParser parser;
-    if (Error e = parser.parse(sec->content(), llvm::endianness::little)) {
-      if (diagnose)
-        Warn(ctx) << "--relax-tbljal is disabled because " << sec
-                  << " could not be parsed: " << std::move(e);
-      else
-        consumeError(std::move(e));
-      return false;
-    }
-
-    std::optional<StringRef> arch = parser.getAttributeString(RISCVAttrs::ARCH);
-    if (!arch)
-      continue;
-
-    auto maybeInfo = RISCVISAInfo::parseNormalizedArchString(*arch);
-    if (!maybeInfo) {
-      if (diagnose)
-        Warn(ctx) << "--relax-tbljal is disabled because " << sec << ": "
-                  << *arch << ": " << maybeInfo.takeError();
-      else
-        consumeError(maybeInfo.takeError());
-      return false;
-    }
-
-    const RISCVISAInfo &info = **maybeInfo;
-    if (info.hasExtension("zcd")) {
-      if (diagnose)
-        Warn(ctx) << "--relax-tbljal is disabled because " << sec
-                  << " advertises incompatible Zcd/compressed-FP profile";
-      return false;
-    }
-  }
-
-  return true;
-}
-
-bool RISCV::zcmtEnabled() const {
-  if (!ctx.arg.relaxZcmt)
-    return false;
-
-  if (ctx.arg.shared || ctx.arg.pie) {
-    if (!zcmtWarnedDisabled) {
-      Warn(ctx) << "--relax-tbljal is disabled for PIE and shared links";
-      zcmtWarnedDisabled = true;
-    }
-    return false;
-  }
-
-  if (!ctx.arg.relax) {
-    if (!zcmtWarnedDisabled) {
-      Warn(ctx) << "--relax-tbljal requires --relax";
-      zcmtWarnedDisabled = true;
-    }
-    return false;
-  }
-
-  for (InputFile *file : ctx.objectFiles)
-    if ((file->eflags & EF_RISCV_RVC) == 0) {
-      if (!zcmtWarnedDisabled) {
-        Warn(ctx) << "--relax-tbljal is disabled because " << file
-                  << " is not marked RVC-capable";
-        zcmtWarnedDisabled = true;
-      }
-      return false;
-    }
-
-  for (InputFile *file : ctx.objectFiles)
-    if (!hasZcmtCompatibleProfile(ctx, file, !zcmtWarnedDisabled)) {
-      zcmtWarnedDisabled = true;
-      return false;
-    }
-
-  return true;
 }
 
 uint32_t RISCV::calcEFlags() const {
@@ -958,6 +846,28 @@ static void advanceZcmtMapping(ArrayRef<SymbolAnchor> &anchors, uint64_t offset,
   }
 }
 
+static Expected<std::string> getZcmtMappingArch(StringRef arch) {
+  auto info = RISCVISAInfo::parseNormalizedArchString(arch);
+  if (!info)
+    return info.takeError();
+  auto exts = (*info)->getExtensions();
+
+  auto addExt = [&](StringRef name, RISCVISAUtils::ExtensionVersion version) {
+    auto [it, inserted] = exts.try_emplace(name.str(), version);
+    if (!inserted && std::tie(it->second.Major, it->second.Minor) <
+                         std::tie(version.Major, version.Minor))
+      it->second = version;
+  };
+  addExt("zca", {1, 0});
+  addExt("zicsr", {2, 0});
+  addExt("zcmt", {1, 0});
+
+  auto result = RISCVISAInfo::createFromExtMap((*info)->getXLen(), exts);
+  if (!result)
+    return result.takeError();
+  return (*result)->toString();
+}
+
 // Bare $x uses the file attributes. An explicit $x<ISA> must preserve the
 // region's other extensions and any dot-prefixed uniquifier.
 static StringRef getZcmtMappingName(Ctx &ctx, StringRef name) {
@@ -966,7 +876,7 @@ static StringRef getZcmtMappingName(Ctx &ctx, StringRef name) {
     return name;
   if (base == "$d")
     return {};
-  auto arch = getZcmtArch(ctx.arg.is64 ? 64 : 32, base.drop_front(2));
+  auto arch = getZcmtMappingArch(base.drop_front(2));
   if (!arch) {
     consumeError(arch.takeError());
     return {};
@@ -1102,7 +1012,7 @@ bool RISCV::selectZcmtCandidates() const {
                   "table was selected";
     jvtSec->keep = false;
     discardEmptyJvt();
-    return discardZcmtOutputAttributes(ctx);
+    return false;
   }
 
   DenseMap<const Symbol *, StringRef> renamedMappings;
@@ -1146,7 +1056,6 @@ bool RISCV::selectZcmtCandidates() const {
 
   if (ctx.in.symTab && !renamedMappings.empty())
     ctx.in.symTab->renameLocalSymbols(renamedMappings);
-  addZcmtOutputAttributes(ctx);
   zcmtSelected = true;
   return true;
 }
@@ -1616,17 +1525,6 @@ bool RISCV::relaxOnce(int pass) const {
   if (pass == 0)
     initSymbolAnchors(ctx);
 
-  const bool enableZcmt = zcmtEnabled();
-  if (!enableZcmt && jvtSec && jvtSec->keep) {
-    if (jvtSym)
-      Err(ctx) << "__jvt_base$ is referenced but --relax-tbljal could not "
-                  "emit a jump table";
-    jvtSec->keep = false;
-    discardEmptyJvt();
-    discardZcmtOutputAttributes(ctx);
-    zcmtSelectionDone = true;
-  }
-
   SmallVector<InputSection *, 0> storage;
   bool changed = false;
   for (OutputSection *osec : ctx.outputSections) {
@@ -1636,7 +1534,7 @@ bool RISCV::relaxOnce(int pass) const {
       if (sec->relaxAux())
         changed |= relax(ctx, pass, *sec);
   }
-  if (!changed && enableZcmt && !zcmtSelectionDone)
+  if (!changed && jvtSec && !zcmtSelectionDone)
     changed = selectZcmtCandidates();
   return changed;
 }
@@ -1878,16 +1776,13 @@ public:
   }
 
   size_t getSize() const override { return size; }
-  bool isNeeded() const override { return keep; }
   void writeTo(uint8_t *buf) override;
-  void updateSize();
 
   static constexpr StringRef vendor = "riscv";
   DenseMap<unsigned, unsigned> intAttr;
   DenseMap<unsigned, StringRef> strAttr;
   size_t size = 0;
-  bool keep = true;
-  bool createdForZcmt = false;
+  bool hasZcmt = false;
 };
 } // namespace
 
@@ -2088,6 +1983,10 @@ mergeAttributesSection(Ctx &ctx,
 
   if (hasArch && xlen != 0) {
     if (auto result = RISCVISAInfo::createFromExtMap(xlen, exts)) {
+      // Checking Zcmt alone is sufficient here. createFromExtMap adds its
+      // dependencies (Zca and Zicsr) and rejects Zcmt together with Zcd
+      // because their instruction encodings overlap.
+      merged.hasZcmt = (*result)->hasExtension("zcmt");
       merged.strAttr.try_emplace(RISCVAttrs::ARCH,
                                  ctx.saver.save((*result)->toString()));
     } else {
@@ -2095,114 +1994,17 @@ mergeAttributesSection(Ctx &ctx,
     }
   }
 
-  merged.updateSize();
-  return &merged;
-}
-
-static Expected<std::string> getZcmtArch(unsigned xlen, StringRef arch) {
-  RISCVISAUtils::OrderedExtensionMap exts;
-  if (!arch.empty()) {
-    auto maybeInfo = RISCVISAInfo::parseNormalizedArchString(arch);
-    if (!maybeInfo)
-      return maybeInfo.takeError();
-    RISCVISAInfo &info = **maybeInfo;
-    xlen = info.getXLen();
-    exts = info.getExtensions();
-  }
-
-  auto addExt = [&](StringRef name, RISCVISAUtils::ExtensionVersion version) {
-    auto [it, inserted] = exts.try_emplace(name.str(), version);
-    if (!inserted && std::tie(it->second.Major, it->second.Minor) <
-                         std::tie(version.Major, version.Minor))
-      it->second = version;
-  };
-  addExt("zca", {1, 0});
-  addExt("zicsr", {2, 0});
-  addExt("zcmt", {1, 0});
-
-  auto result = RISCVISAInfo::createFromExtMap(xlen, exts);
-  if (!result)
-    return result.takeError();
-  return (*result)->toString();
-}
-
-static void addZcmtOutputAttributes(Ctx &ctx) {
-  if (!ctx.in.riscvAttributes)
-    return;
-  auto &attrs = static_cast<RISCVAttributesSection &>(*ctx.in.riscvAttributes);
-  StringRef arch = attrs.strAttr.lookup(RISCVAttrs::ARCH);
-  if (auto result = getZcmtArch(ctx.arg.is64 ? 64 : 32, arch)) {
-    attrs.strAttr[RISCVAttrs::ARCH] = ctx.saver.save(*result);
-    attrs.updateSize();
-  } else {
-    Err(ctx) << ".riscv.attributes: " << arch << ": " << result.takeError();
-  }
-}
-
-static bool discardZcmtOutputAttributes(Ctx &ctx) {
-  if (!ctx.in.riscvAttributes)
-    return false;
-
-  auto &attrs = static_cast<RISCVAttributesSection &>(*ctx.in.riscvAttributes);
-  // Drop the placeholder that was kept only so late Zcmt selection could
-  // populate attributes if it emitted table-jump instructions.
-  if (!attrs.createdForZcmt || attrs.size != 0)
-    return false;
-
-  attrs.keep = false;
-  OutputSection *osec = attrs.getParent();
-  if (!osec)
-    return false;
-
-  const bool orphanAttrs =
-      osec->name == ".riscv.attributes" &&
-      llvm::is_contained(ctx.script->orphanSections, &attrs);
-  for (SectionCommand *cmd : osec->commands) {
-    auto *isd = dyn_cast<InputSectionDescription>(cmd);
-    if (!isd)
-      continue;
-    llvm::erase(isd->sectionBases, &attrs);
-    llvm::erase(isd->sections, &attrs);
-  }
-  llvm::erase(ctx.inputSections, &attrs);
-  llvm::erase(ctx.script->orphanSections, &attrs);
-  attrs.parent = nullptr;
-
-  if (!orphanAttrs)
-    return false;
-
-  // Orphan SHT_RISCV_ATTRIBUTES sections get an automatic PT_RISCV_ATTRIBUTES.
-  llvm::erase_if(ctx.phdrs, [&](const std::unique_ptr<PhdrEntry> &phdr) {
-    return phdr->p_type == PT_RISCV_ATTRIBUTES && phdr->firstSec == osec &&
-           phdr->lastSec == osec;
-  });
-  if (ctx.out.programHeaders)
-    ctx.out.programHeaders->size =
-        (ctx.arg.is64 ? sizeof(Elf64_Phdr) : sizeof(Elf32_Phdr)) *
-        ctx.phdrs.size();
-
-  llvm::erase(ctx.outputSections, osec);
-  llvm::erase_if(ctx.script->sectionCommands, [&](const SectionCommand *cmd) {
-    if (auto *osd = dyn_cast<OutputDesc>(cmd))
-      return &osd->osec == osec;
-    return false;
-  });
-  for (auto [i, sec] : llvm::enumerate(ctx.outputSections))
-    sec->sectionIndex = i + 1;
-  return true;
-}
-
-void RISCVAttributesSection::updateSize() {
   // The total size of headers: format-version [ <section-length> "vendor-name"
   // [ <file-tag> <size>.
-  size_t newSize = 5 + vendor.size() + 1 + 5;
-  for (auto &attr : intAttr)
+  size_t size = 5 + merged.vendor.size() + 1 + 5;
+  for (auto &attr : merged.intAttr)
     if (attr.second != 0)
-      newSize += getULEB128Size(attr.first) + getULEB128Size(attr.second);
-  for (auto &attr : strAttr)
+      size += getULEB128Size(attr.first) + getULEB128Size(attr.second);
+  for (auto &attr : merged.strAttr)
     if (!attr.second.empty())
-      newSize += getULEB128Size(attr.first) + attr.second.size() + 1;
-  size = newSize;
+      size += getULEB128Size(attr.first) + attr.second.size() + 1;
+  merged.size = size;
+  return &merged;
 }
 
 void RISCVAttributesSection::writeTo(uint8_t *buf) {
@@ -2240,18 +2042,8 @@ void elf::mergeRISCVAttributesSections(Ctx &ctx) {
       llvm::find_if(ctx.inputSections,
                     [](auto *s) { return s->type == SHT_RISCV_ATTRIBUTES; }) -
       ctx.inputSections.begin();
-  if (place == ctx.inputSections.size()) {
-    if (shouldCreateZcmtSyntheticSections(ctx)) {
-      // Zcmt selection runs after output sections are created. Insert an empty
-      // attributes section now so it can be populated if relaxation emits Zcmt.
-      ctx.in.riscvAttributes = std::make_unique<RISCVAttributesSection>(ctx);
-      auto &attrs =
-          static_cast<RISCVAttributesSection &>(*ctx.in.riscvAttributes);
-      attrs.createdForZcmt = true;
-      ctx.inputSections.push_back(&attrs);
-    }
+  if (place == ctx.inputSections.size())
     return;
-  }
 
   // Extract all SHT_RISCV_ATTRIBUTES sections into `sections`.
   SmallVector<InputSection *, 0> sections;
@@ -2265,6 +2057,48 @@ void elf::mergeRISCVAttributesSections(Ctx &ctx) {
   // Add the merged section.
   ctx.inputSections.insert(ctx.inputSections.begin() + place,
                            mergeAttributesSection(ctx, sections));
+}
+
+void RISCV::initTargetSpecificSections() {
+  if (!ctx.arg.relaxZcmt || ctx.arg.relocatable)
+    return;
+  if (ctx.arg.shared || ctx.arg.pie) {
+    Warn(ctx) << "--relax-tbljal is disabled for PIE and shared links";
+    return;
+  }
+  if (!ctx.arg.relax) {
+    Warn(ctx) << "--relax-tbljal requires --relax";
+    return;
+  }
+
+  // Table jumps must not raise the ISA requirements of the linked image.
+  const auto *attrs =
+      static_cast<const RISCVAttributesSection *>(ctx.in.riscvAttributes.get());
+  if (!attrs || !attrs->hasZcmt)
+    return;
+
+  for (InputFile *file : ctx.objectFiles)
+    if ((file->eflags & EF_RISCV_RVC) == 0) {
+      Warn(ctx) << "--relax-tbljal is disabled because " << file
+                << " is not marked RVC-capable";
+      return;
+    }
+
+  jvtSec = std::make_unique<RISCVJvtSection>(ctx);
+  jvtSec->keep = true;
+  ctx.inputSections.push_back(jvtSec.get());
+
+  if (Symbol *s = ctx.symtab->find("__jvt_base$")) {
+    if (s->isDefined() || s->isCommon()) {
+      Err(ctx) << "duplicate definition of __jvt_base$";
+      return;
+    }
+    ctx.synthesizedSymbols.push_back(s);
+    s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
+                            STV_HIDDEN, STT_NOTYPE, 0, 0, jvtSec.get()});
+    s->isUsedInRegularObj = true;
+    jvtSym = cast<Defined>(s);
+  }
 }
 
 void elf::setRISCVTargetInfo(Ctx &ctx) { ctx.target.reset(new RISCV(ctx)); }
