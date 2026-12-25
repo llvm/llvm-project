@@ -91,6 +91,10 @@ public:
   /// \returns true if the IR is changed.
   bool run();
 
+  /// Add the instructions that may simplify because of ChangedAssumes to the
+  /// worklist.
+  void addUsersAffectedByAssume();
+
   // Visitation implementation - Implement instruction combining for different
   // instruction types.  The semantics are as follows:
   // Return Value:
