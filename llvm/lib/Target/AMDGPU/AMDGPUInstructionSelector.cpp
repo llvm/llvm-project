@@ -6070,11 +6070,9 @@ bool AMDGPUInstructionSelector::selectScaleOffset(MachineOperand &Root,
   return true;
 }
 
-bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
-                                                 Register &Base,
-                                                 Register *SOffset,
-                                                 int64_t *Offset,
-                                                 bool *ScaleOffset) const {
+bool AMDGPUInstructionSelector::selectSmrdOffset(
+    MachineOperand &Root, Register &Base, Register *SOffset, int64_t *Offset,
+    bool *ScaleOffset, bool RequireDwordAlignment) const {
   MachineInstr *MI = Root.getParent();
   MachineBasicBlock *MBB = MI->getParent();
 
@@ -6092,6 +6090,14 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
   if (ScaleOffset)
     *ScaleOffset = false;
 
+  if (RequireDwordAlignment && !isAligned(Align(4), GEPI.Imm))
+    return false;
+
+  auto IsSOffsetAligned = [&](Register Reg) {
+    return !RequireDwordAlignment || (ScaleOffset && *ScaleOffset) ||
+           VT->getKnownBits(Reg).countMinTrailingZeros() >= 2;
+  };
+
   if (SOffset && Offset) {
     EncodedImm = AMDGPU::getSMRDEncodedOffset(STI, GEPI.Imm, /*IsBuffer=*/false,
                                               /*HasSOffset=*/true);
@@ -6104,7 +6110,7 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
           *ScaleOffset = selectScaleOffset(
               Root, OffsetReg, false /* IsSigned */, true /* IsSMEM */);
         OffsetReg = matchZeroExtendFromS32OrS32(OffsetReg);
-        if (OffsetReg) {
+        if (OffsetReg && IsSOffsetAligned(OffsetReg)) {
           Base = GEPI2.SgprParts[0];
           *SOffset = OffsetReg;
           *Offset = *EncodedImm;
@@ -6154,7 +6160,7 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
       *ScaleOffset = selectScaleOffset(Root, OffsetReg, false /* IsSigned */,
                                        true /* IsSMEM */);
     OffsetReg = matchZeroExtendFromS32OrS32(OffsetReg);
-    if (OffsetReg) {
+    if (OffsetReg && IsSOffsetAligned(OffsetReg)) {
       Base = GEPI.SgprParts[0];
       *SOffset = OffsetReg;
       return true;
@@ -6164,12 +6170,13 @@ bool AMDGPUInstructionSelector::selectSmrdOffset(MachineOperand &Root,
   return false;
 }
 
+template <bool RequireDwordAlignment>
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectSmrdImm(MachineOperand &Root) const {
   Register Base;
   int64_t Offset;
   if (!selectSmrdOffset(Root, Base, /* SOffset= */ nullptr, &Offset,
-                        /* ScaleOffset */ nullptr))
+                        /* ScaleOffset */ nullptr, RequireDwordAlignment))
     return std::nullopt;
 
   return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(Base); },
@@ -6197,12 +6204,13 @@ AMDGPUInstructionSelector::selectSmrdImm32(MachineOperand &Root) const {
   }};
 }
 
+template <bool RequireDwordAlignment>
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectSmrdSgpr(MachineOperand &Root) const {
   Register Base, SOffset;
   bool ScaleOffset;
   if (!selectSmrdOffset(Root, Base, &SOffset, /* Offset= */ nullptr,
-                        &ScaleOffset))
+                        &ScaleOffset, RequireDwordAlignment))
     return std::nullopt;
 
   unsigned CPol = ScaleOffset ? AMDGPU::CPol::SCAL : 0;
@@ -6211,12 +6219,14 @@ AMDGPUInstructionSelector::selectSmrdSgpr(MachineOperand &Root) const {
            [=](MachineInstrBuilder &MIB) { MIB.addImm(CPol); }}};
 }
 
+template <bool RequireDwordAlignment>
 InstructionSelector::ComplexRendererFns
 AMDGPUInstructionSelector::selectSmrdSgprImm(MachineOperand &Root) const {
   Register Base, SOffset;
   int64_t Offset;
   bool ScaleOffset;
-  if (!selectSmrdOffset(Root, Base, &SOffset, &Offset, &ScaleOffset))
+  if (!selectSmrdOffset(Root, Base, &SOffset, &Offset, &ScaleOffset,
+                        RequireDwordAlignment))
     return std::nullopt;
 
   unsigned CPol = ScaleOffset ? AMDGPU::CPol::SCAL : 0;
