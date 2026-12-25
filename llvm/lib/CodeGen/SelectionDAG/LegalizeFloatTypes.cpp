@@ -2599,7 +2599,6 @@ void DAGTypeLegalizer::SoftPromoteHalfResult(SDNode *N, unsigned ResNo) {
   case ISD::FLOG2:
   case ISD::FLOG10:
   case ISD::FNEARBYINT:
-  case ISD::FREEZE:
   case ISD::FRINT:
   case ISD::FROUND:
   case ISD::FROUNDEVEN:
@@ -2615,6 +2614,9 @@ void DAGTypeLegalizer::SoftPromoteHalfResult(SDNode *N, unsigned ResNo) {
     break;
   case ISD::FNEG:
     R = SoftPromoteHalfRes_FNEG(N);
+    break;
+  case ISD::FREEZE:
+    R = SoftPromoteHalfRes_FREEZE(N);
     break;
   case ISD::AssertNoFPClass:
     R = SoftPromoteHalfRes_AssertNoFPClass(N);
@@ -3021,6 +3023,11 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfRes_FNEG(SDNode *N) {
   // Invert the sign bit.
   return DAG.getNode(ISD::XOR, dl, MVT::i16, Op,
                      DAG.getConstant(0x8000, dl, MVT::i16));
+}
+
+SDValue DAGTypeLegalizer::SoftPromoteHalfRes_FREEZE(SDNode *N) {
+  return DAG.getNode(ISD::FREEZE, SDLoc(N), MVT::i16,
+                     GetSoftPromotedHalf(N->getOperand(0)));
 }
 
 SDValue DAGTypeLegalizer::SoftPromoteHalfRes_AssertNoFPClass(SDNode *N) {
