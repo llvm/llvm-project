@@ -129,8 +129,8 @@ define i32 @and_freeze_volatile_load(ptr %p) {
 define i32 @and_freeze_invalid_mask(ptr %p) {
 ; CHECK-LABEL: and_freeze_invalid_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl (%rdi), %eax
-; CHECK-NEXT:    andl $170, %eax
+; CHECK-NEXT:    movl $170, %eax
+; CHECK-NEXT:    andl (%rdi), %eax
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -279,8 +279,8 @@ define i32 @and_freeze_atomic_load(ptr %p) {
 define i32 @and_freeze_non_contiguous_mask(ptr %p) {
 ; CHECK-LABEL: and_freeze_non_contiguous_mask:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl (%rdi), %eax
-; CHECK-NEXT:    andl $170, %eax
+; CHECK-NEXT:    movl $170, %eax
+; CHECK-NEXT:    andl (%rdi), %eax
 ; CHECK-NEXT:    retq
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
