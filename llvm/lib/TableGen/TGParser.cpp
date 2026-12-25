@@ -3344,7 +3344,7 @@ const Init *TGParser::ParseValue(Record *CurRec, const RecTy *ItemType,
         }
       }
 
-      Result = FieldInit::get(Result, FieldName)->Fold(CurRec);
+      Result = FieldInit::getFolded(Result, FieldName, CurRec);
       Lex.Lex(); // eat field name
       break;
     }

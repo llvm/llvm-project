@@ -684,6 +684,7 @@ public:
 /// "anonymous_n" - Represent an anonymous record name
 class AnonymousNameInit final : public TypedInit {
   unsigned Value;
+  mutable const StringInit *NameInit = nullptr;
 
   explicit AnonymousNameInit(RecordKeeper &RK, unsigned V)
       : TypedInit(IK_AnonymousNameInit, StringRecTy::get(RK)), Value(V) {}
@@ -833,6 +834,11 @@ public:
 ///
 class OpInit : public TypedInit {
 protected:
+  // The result of Fold, if it is a different value that can never change.
+  mutable const Init *Folded = nullptr;
+
+  const Init *memoize(const Init *Result) const;
+
   explicit OpInit(InitKind K, const RecTy *Type, uint8_t Opc)
       : TypedInit(K, Type, Opc) {}
 
@@ -871,6 +877,8 @@ public:
 
 private:
   const Init *LHS;
+
+  const Init *foldImpl(const Record *CurRec, bool IsFinal) const;
 
   UnOpInit(UnaryOp opc, const Init *lhs, const RecTy *Type)
       : OpInit(IK_UnOpInit, Type, opc), LHS(lhs) {}
@@ -940,6 +948,8 @@ public:
 private:
   const Init *LHS, *RHS;
 
+  const Init *foldImpl(const Record *CurRec) const;
+
   BinOpInit(BinaryOp opc, const Init *lhs, const Init *rhs, const RecTy *Type)
       : OpInit(IK_BinOpInit, Type, opc), LHS(lhs), RHS(rhs) {}
 
@@ -996,6 +1006,8 @@ public:
 
 private:
   const Init *LHS, *MHS, *RHS;
+
+  const Init *foldImpl(const Record *CurRec) const;
 
   TernOpInit(TernaryOp opc, const Init *lhs, const Init *mhs, const Init *rhs,
              const RecTy *Type)
@@ -1446,6 +1458,9 @@ public:
   }
 
   static const FieldInit *get(const Init *R, const StringInit *FN);
+  // Return the value of a field of R, or a FieldInit if it is not known yet.
+  static const Init *getFolded(const Init *R, const StringInit *FN,
+                               const Record *CurRec);
 
   const Init *getRecord() const { return Rec; }
   const StringInit *getFieldName() const { return FieldName; }
@@ -1453,7 +1468,6 @@ public:
   const Init *getBit(unsigned Bit) const override;
 
   const Init *resolveReferences(Resolver &R) const override;
-  const Init *Fold(const Record *CurRec) const;
 
   bool isConcrete() const override;
   std::string getAsString() const override {
