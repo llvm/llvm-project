@@ -1,14 +1,23 @@
+from __future__ import annotations
+
 import inspect
 import os
 import enum
 import platform
 import sys
+from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING
 
 import lit.Test
 import lit.formats
 import lit.TestingConfig
 import lit.util
 from lit.DiffUpdater import diff_test_updater
+
+if TYPE_CHECKING:
+    # Only needed for annotations. Importing it at runtime would also load the
+    # command line parser in every worker process.
+    import lit.cl_arguments
 
 
 # LitConfig must be a new style class for properties to work
@@ -24,26 +33,26 @@ class LitConfig:
 
     def __init__(
         self,
-        progname,
-        path,
-        diagnostic_level,
-        useValgrind,
-        valgrindLeakCheck,
-        valgrindArgs,
-        noExecute,
-        debug,
-        isWindows,
-        order,
-        params,
-        config_prefix=None,
-        pass_env=[],
-        maxIndividualTestTime=None,
-        maxRetriesPerTest=None,
-        parallelism_groups={},
-        per_test_coverage=False,
-        gtest_sharding=True,
-        update_tests=False,
-    ):
+        progname: str,
+        path: Iterable[str],
+        diagnostic_level: str,
+        useValgrind: bool,
+        valgrindLeakCheck: bool,
+        valgrindArgs: Iterable[str],
+        noExecute: bool,
+        debug: bool,
+        isWindows: bool,
+        order: str | lit.cl_arguments.TestOrder,
+        params: Mapping[str, str | Mapping[str, str]],
+        config_prefix: str | None = None,
+        pass_env: Iterable[str] = [],
+        maxIndividualTestTime: int | None = None,
+        maxRetriesPerTest: int | None = None,
+        parallelism_groups: Mapping[str, int | None] = {},
+        per_test_coverage: bool = False,
+        gtest_sharding: bool = True,
+        update_tests: bool = False,
+    ) -> None:
         # The name of the test runner.
         self.progname = progname
         # The items to add to the PATH environment variable.
@@ -60,7 +69,7 @@ class LitConfig:
         # Extra environment variables to pass through to the test environment,
         # in addition to the built-in allow-list (see TestingConfig).
         self.pass_env = list(pass_env)
-        self.bashPath = None
+        self.bashPath: str | None = None
 
         # Configuration files to look for when discovering test suites.
         self.config_prefix = config_prefix or "lit"
@@ -76,7 +85,7 @@ class LitConfig:
         self.numErrors = 0
         self.numWarnings = 0
 
-        self.valgrindArgs = []
+        self.valgrindArgs: list[str] = []
         if self.useValgrind:
             self.valgrindArgs = [
                 "valgrind",
@@ -102,7 +111,7 @@ class LitConfig:
         self.test_updaters = [diff_test_updater]
 
     @property
-    def maxIndividualTestTime(self):
+    def maxIndividualTestTime(self) -> int | None:
         """
         Interface for getting maximum time to spend executing
         a single test
@@ -110,7 +119,7 @@ class LitConfig:
         return self._maxIndividualTestTime
 
     @property
-    def maxIndividualTestTimeIsSupported(self):
+    def maxIndividualTestTimeIsSupported(self) -> tuple[bool, str]:
         """
         Returns a tuple (<supported> , <error message>)
         where
@@ -123,7 +132,7 @@ class LitConfig:
         return lit.util.killProcessAndChildrenIsSupported()
 
     @maxIndividualTestTime.setter
-    def maxIndividualTestTime(self, value):
+    def maxIndividualTestTime(self, value: int | None) -> None:
         """
         Interface for setting maximum time to spend executing
         a single test
@@ -150,14 +159,14 @@ class LitConfig:
             self.fatal("The timeout per test must be >= 0 seconds")
 
     @property
-    def per_test_coverage(self):
+    def per_test_coverage(self) -> bool:
         """
         Interface for getting the per_test_coverage value
         """
         return self._per_test_coverage
 
     @per_test_coverage.setter
-    def per_test_coverage(self, value):
+    def per_test_coverage(self, value: bool) -> None:
         """
         Interface for setting the per_test_coverage value
         """
@@ -165,14 +174,16 @@ class LitConfig:
             self.fatal("per_test_coverage must set to a value of type bool.")
         self._per_test_coverage = value
 
-    def load_config(self, config, path):
+    def load_config(
+        self, config: lit.TestingConfig.TestingConfig, path: str
+    ) -> lit.TestingConfig.TestingConfig:
         """load_config(config, path) - Load a config object from an alternate
         path."""
         self.dbg("load_config from %r" % path)
         config.load_from_path(path, self)
         return config
 
-    def getBashPath(self):
+    def getBashPath(self) -> str:
         """getBashPath - Get the path to 'bash'"""
         if self.bashPath is not None:
             return self.bashPath
@@ -206,7 +217,9 @@ class LitConfig:
 
         return self.bashPath
 
-    def getToolsPath(self, dir, paths, tools):
+    def getToolsPath(
+        self, dir: str | None, paths: str, tools: Iterable[str]
+    ) -> str | None:
         if dir is not None and os.path.isabs(dir) and os.path.isdir(dir):
             if not lit.util.checkToolsPath(dir, tools):
                 return None
@@ -220,7 +233,7 @@ class LitConfig:
 
         return dir
 
-    def _write_message(self, kind, message):
+    def _write_message(self, kind: str, message: str) -> None:
         if not self.diagnostic_level_enabled(kind):
             return
         # Get the file/line where this message was generated.
@@ -244,7 +257,7 @@ class LitConfig:
             # output.
             sys.stderr.flush()
 
-    def substitute(self, string):
+    def substitute(self, string: str) -> str:
         """substitute - Interpolate params into a string"""
         try:
             return string % self.params
@@ -254,32 +267,34 @@ class LitConfig:
                 "unable to find %r parameter, use '--param=%s=VALUE'" % (key, key)
             )
 
-    def diagnostic_level_enabled(self, kind):
+    def diagnostic_level_enabled(self, kind: str) -> bool:
         if kind == "debug":
             return self.debug
         return DiagnosticLevel.create(self.diagnostic_level) >= DiagnosticLevel.create(
             kind
         )
 
-    def dbg(self, message):
+    def dbg(self, message: str) -> None:
         self._write_message("debug", message)
 
-    def note(self, message):
+    def note(self, message: str) -> None:
         self._write_message("note", message)
 
-    def warning(self, message):
+    def warning(self, message: str) -> None:
         self._write_message("warning", message)
         self.numWarnings += 1
 
-    def error(self, message):
+    def error(self, message: str) -> None:
         self._write_message("error", message)
         self.numErrors += 1
 
-    def fatal(self, message):
+    def fatal(self, message: str) -> None:
         self._write_message("fatal", message)
         sys.exit(2)
 
-    def run_command_cached(self, cmd, allow_failure=False, **kwargs):
+    def run_command_cached(
+        self, cmd: list[str] | str, allow_failure: bool = False, **kwargs
+    ) -> bytes | None:
         """
         Run a command with subprocess.run, with a cache global to this llvm-lit invocation
         If allow_failure is True, lit_config.fatal will be invoked if the command fails.
@@ -304,7 +319,7 @@ class DiagnosticLevel(enum.IntEnum):
     NOTE = 3
 
     @classmethod
-    def create(cls, value):
+    def create(cls, value: str) -> DiagnosticLevel:
         if value == "fatal":
             return cls.FATAL
         if value == "error":

@@ -841,7 +841,7 @@ void ASTStmtWriter::VisitStringLiteral(StringLiteral *E) {
   // Store the trailing array of char holding the string data.
   StringRef StrData = E->getBytes();
   for (unsigned I = 0, N = E->getByteLength(); I != N; ++I)
-    Record.push_back(StrData[I]);
+    Record.push_back(static_cast<unsigned char>(StrData[I]));
 
   Code = serialization::EXPR_STRING_LITERAL;
 }

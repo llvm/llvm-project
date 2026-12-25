@@ -1265,10 +1265,7 @@ cc_library(
         "lib/Index/*.cpp",
         "lib/Index/*.h",
     ]),
-    hdrs = glob([
-        "include/clang/Index/*.h",
-        "include/clang-c/*.h",
-    ]),
+    hdrs = glob(["include/clang/Index/*.h"]),
     includes = ["include"],
     deps = [
         ":ast",
@@ -2515,6 +2512,9 @@ cc_plugin_library(
         "@platforms//os:windows": ["-D_CINDEX_LIB_"],
         "//conditions:default": [],
     }),
+    # `strip_include_prefix` creates a `_virtual_includes` copy of `clang-c/*.h`
+    # that duplicates headers owned by `:sema` / `:libclang_static`.
+    features = ["-header_modules"],
     strip_include_prefix = "include",
     deps = [
         ":ast",
@@ -3047,14 +3047,14 @@ cc_library(
         "lib/ScalableStaticAnalysis/Core/**/*.cpp",
         "lib/ScalableStaticAnalysis/Core/**/*.h",
     ]),
-    hdrs = glob(["include/clang/ScalableStaticAnalysis/Core/**/*.h"] + [
-        "include/clang/ScalableStaticAnalysis/SSAFBuiltinForceLinker.h",
-        "include/clang/ScalableStaticAnalysis/SSAFForceLinker.h",
-    ]),
+    hdrs = glob(["include/clang/ScalableStaticAnalysis/Core/**/*.h"]),
     textual_hdrs = glob([
         "include/clang/ScalableStaticAnalysis/Core/**/*.def",
         "include/clang/ScalableStaticAnalysis/*.def",
-    ]),
+    ]) + [
+        "include/clang/ScalableStaticAnalysis/SSAFBuiltinForceLinker.h",
+        "include/clang/ScalableStaticAnalysis/SSAFForceLinker.h",
+    ],
     deps = [
         ":ast",
         ":support",
@@ -3408,6 +3408,7 @@ cc_library(
         ":cir_target_lowering",
         "//llvm:ABI",
         "//llvm:Core",
+        "//llvm:FrontendOffloading",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//mlir:ABI",

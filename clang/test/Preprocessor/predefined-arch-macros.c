@@ -4784,6 +4784,14 @@
 // CHECK_PPC_GCC_ATOMICS: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_4 1
 // CHECK_PPC_GCC_ATOMICS: #define __GCC_HAVE_SYNC_COMPARE_AND_SWAP_8 1
 
+// RUN: %clang -E -dM %s -o - 2>&1 \
+// RUN:     --target=powerpc64le-linux-gnu -m32 \
+// RUN:   | FileCheck -match-full-lines %s -check-prefix=CHECK_PPC64LE_M32
+// CHECK_PPC64LE_M32: #define __ILP32__ 1
+// CHECK_PPC64LE_M32: #define __LITTLE_ENDIAN__ 1
+// CHECK_PPC64LE_M32-NOT: #define __powerpc64__{{.*}}
+// CHECK_PPC64LE_M32: #define __powerpc__ 1
+
 // End PPC/GCC/Linux tests ------------------
 
 // Begin Sparc/GCC/Linux tests ----------------

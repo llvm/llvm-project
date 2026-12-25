@@ -3206,6 +3206,36 @@ void AMDGPUInstructionSelector::initM0(MachineInstr &I) const {
 bool AMDGPUInstructionSelector::selectG_LOAD_STORE_ATOMICRMW(
   MachineInstr &I) const {
   initM0(I);
+  if (selectImpl(I, *CoverageInfo))
+    return true;
+
+  // FIXME: There's no way to write an importable DAG pattern for a vector of
+  // pointers, and only some pointer types have patterns, so hack out pointers
+  // to integers.
+  if (I.getOpcode() != AMDGPU::G_ATOMICRMW_XCHG)
+    return false;
+
+  Register DstReg = I.getOperand(0).getReg();
+  Register ValReg = I.getOperand(2).getReg();
+  LLT Ty = MRI->getType(DstReg);
+  if (!Ty.isPointerOrPointerVector())
+    return false;
+
+  const TargetRegisterClass *RC =
+      TRI.getRegClassForTypeOnBank(Ty, *RBI.getRegBank(DstReg, *MRI, TRI));
+  if (!RBI.constrainGenericRegister(ValReg, *RC, *MRI))
+    return false;
+
+  // All users of the result have already been selected, so its type can be
+  // changed directly.
+  LLT IntTy = Ty.changeElementType(LLT::integer(Ty.getScalarSizeInBits()));
+  MRI->setType(DstReg, IntTy);
+
+  Register IntVal = MRI->createVirtualRegister(RC);
+  MRI->setType(IntVal, IntTy);
+  BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(AMDGPU::COPY), IntVal)
+      .addReg(ValReg);
+  I.getOperand(2).setReg(IntVal);
   return selectImpl(I, *CoverageInfo);
 }
 

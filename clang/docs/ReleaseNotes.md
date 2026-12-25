@@ -489,6 +489,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   expression into account where possible. This can improve devirtualization
   when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
 
+- Reduced BMIs no longer contain the implicit instantiations of templates from
+  the global module fragment that only the module unit's own code needs, such
+  as instantiations used only by the bodies of non-inline functions. Importers
+  that need one instantiate it themselves. This makes reduced BMIs smaller and
+  usually makes translation units that import them faster to compile. Modules can
+  instantiate commonly used specializations for their importers; see
+  {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
+  `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which
@@ -594,6 +603,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   source file name into the names of functions with internal linkage, profiles
   collected with these flags by older compilers may no longer match such
   functions.
+
+- `-ffile-prefix-map` is now also applied to the source file paths recorded in
+  the BMIs of C++20 named modules. This lets BMIs built in different build
+  directories be bit-identical. Map the build directory to `.` to have the
+  recorded paths resolved against the importer's working directory. Header
+  units, precompiled headers and Clang modules (built from a module map) are
+  not affected.
 
 ### Removed Compiler Flags
 
@@ -703,6 +719,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed spurious `-Wimplicit-void-ptr-cast` warnings in C for parenthesized
   null pointer macros such as `(NULL)`. (#GH171874)
+
+- `-Wfortify-source` now diagnoses destination buffer-size mismatches in calls to
+  `read`, `pread`, `pread64`, `readlink`, `readlinkat`, and `getcwd` when the buffer
+  size and byte count are statically known. It also diagnoses source buffer
+  over-reads in `write`, `pwrite`, and `pwrite64`.
 
 - `-Wfortify-source` now diagnoses when `strlcat`, `__builtin_strlcat`, `strlcpy`, or
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
@@ -1088,6 +1109,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed diagnostic source ranges for empty delimited escape sequences and
   incomplete named universal character names.
 
+- Non-viable candidates for a call without an object argument, such as
+  `S::f(...)` naming static member functions, are now ordered by the quality of
+  their argument conversions, as candidates for free functions already were.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1209,6 +1234,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   ends up in the dependency output. (#GH120891)
 - Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
   parsed as code when it came from a macro expansion.
+- Macros used in `#pragma clang fp` are now expanded in `-E` output.
+  Previously the output could fail to compile.
+- Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
+  a module. (#GH255107)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1415,6 +1444,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   copy so the union's object representation is copied, matching the defaulted
   union copy constructor.
 
+- Fixed an assertion failure when emitting code that uses C++26 `constexpr`
+  structured bindings. (#GH253589)
+
 - Compute value dependence correctly for structured bindings. This mostly
   affect C++26 constexpr structured bindings and expansion statements, but
   also affects some uses of plain structured bindings. (#GH211930)
@@ -1610,6 +1642,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   then included textually. Whether the error appeared depended on the import
   order. (#GH252028)
 
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+  
+- Clang no longer rejects immediate-escalating expressions in constexpr member
+  functions of class templates.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1762,14 +1800,23 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
+- Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `_directstoreu_u64` now takes an `unsigned long long` value instead of
+  `unsigned long`, matching GCC and the Intel Intrinsics Guide. Previously the
+  upper 32 bits of the value were dropped on targets where `long` is 32-bit,
+  such as 64-bit Windows, and constant arguments could crash the backend.
+- The mask argument of `_mm_mask_sqrt_sh` and `_mm_maskz_sqrt_sh` is now
+  `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
+  Guide.
 - `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
@@ -1875,6 +1922,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
+
+- On FreeBSD, `--hip-link` and links with HIP inputs now add the HIP runtime
+  library (`libamdhip64.so`) as on Linux, so `-lamdhip64` no longer has to be
+  passed by hand. Similarly, `-fsycl` now adds the SYCL runtime library
+  (`libLLVMSYCL.so`).
 
 #### CUDA Support
 
