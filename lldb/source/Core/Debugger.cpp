@@ -47,6 +47,7 @@
 #include "lldb/Target/Process.h"
 #include "lldb/Target/StructuredDataPlugin.h"
 #include "lldb/Target/Target.h"
+#include "lldb/Target/TargetGroup.h"
 #include "lldb/Target/TargetList.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Target/ThreadList.h"
@@ -2235,8 +2236,18 @@ ProcessSP Debugger::HandleProcessEvent(const EventSP &event_sp) {
     output_stream_up->Flush();
     error_stream_up->Flush();
 
-    if (pop_process_io_handler)
+    if (pop_process_io_handler) {
       process_sp->PopProcessIOHandler();
+      if (auto group_sp =
+              process_sp->GetTarget()
+                  .GetFirstTargetGroupOfType<TargetGroupCPUAndAccelerators>()) {
+        if (TargetSP cpu_target_sp = group_sp->GetCPUTarget();
+            cpu_target_sp && cpu_target_sp.get() != &process_sp->GetTarget()) {
+          if (ProcessSP cpu_process_sp = cpu_target_sp->GetProcessSP())
+            cpu_process_sp->PopProcessIOHandler();
+        }
+      }
+    }
   }
   return process_sp;
 }

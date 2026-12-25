@@ -2092,6 +2092,72 @@ TEST_F(MemoryTest, TestShouldUseMemoryCache) {
   EXPECT_EQ(process_sp->m_reads[0].second, sizeof(buf));
 }
 
+TEST_F(MemoryTest, TestThreadSpecificFlatApertureBypassesCache) {
+  ArchSpec arch("x86_64-apple-macosx-");
+  Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  TargetSP target_sp = CreateTarget(debugger_sp, arch);
+  ASSERT_TRUE(target_sp);
+
+  ProcessSP process_sp = CreateProcess(target_sp);
+  ASSERT_TRUE(process_sp);
+
+  auto *dummy = static_cast<DummyProcess *>(process_sp.get());
+  dummy->SetMaxReadSize(4096);
+  dummy->SetAddressSpaces({
+      {"thread_local", 3, /*is_thread_specific=*/true,
+       FlatAperture{/*base=*/0x100000ULL, /*size=*/0x1000ULL,
+                    /*pointer_unit=*/1ULL}},
+      {"shared", 5, /*is_thread_specific=*/false,
+       FlatAperture{/*base=*/0x200000ULL, /*size=*/0x1000ULL,
+                    /*pointer_unit=*/1ULL}},
+      {"unbounded_tls", 7, /*is_thread_specific=*/true,
+       FlatAperture{/*base=*/0x300000ULL, /*size=*/0ULL,
+                    /*pointer_unit=*/1ULL}},
+  });
+
+  char buf[4] = {};
+  Status error;
+
+  // Thread-specific flat apertures bypass the per-process memory cache.
+  dummy->m_reads.clear();
+  EXPECT_EQ(process_sp->ReadMemory(0x100010, buf, sizeof(buf), error),
+            sizeof(buf));
+  ASSERT_EQ(dummy->m_reads.size(), 1u);
+  EXPECT_EQ(dummy->m_reads[0].first, 0x100010ULL);
+  EXPECT_EQ(dummy->m_reads[0].second, sizeof(buf));
+
+  dummy->m_reads.clear();
+  EXPECT_EQ(process_sp->ReadMemory(0x300010, buf, sizeof(buf), error),
+            sizeof(buf));
+  ASSERT_EQ(dummy->m_reads.size(), 1u);
+  EXPECT_EQ(dummy->m_reads[0].first, 0x300010ULL);
+  EXPECT_EQ(dummy->m_reads[0].second, sizeof(buf));
+
+  // Shared flat apertures and addresses outside thread-specific apertures
+  // continue to use the cache.
+  dummy->m_reads.clear();
+  EXPECT_EQ(process_sp->ReadMemory(0x101000, buf, sizeof(buf), error),
+            sizeof(buf));
+  ASSERT_EQ(dummy->m_reads.size(), 1u);
+  EXPECT_GT(dummy->m_reads[0].second, sizeof(buf));
+
+  dummy->m_reads.clear();
+  EXPECT_EQ(process_sp->ReadMemory(0x200010, buf, sizeof(buf), error),
+            sizeof(buf));
+  ASSERT_EQ(dummy->m_reads.size(), 1u);
+  EXPECT_GT(dummy->m_reads[0].second, sizeof(buf));
+
+  dummy->m_reads.clear();
+  EXPECT_EQ(process_sp->ReadMemory(0x1000, buf, sizeof(buf), error),
+            sizeof(buf));
+  ASSERT_EQ(dummy->m_reads.size(), 1u);
+  EXPECT_GT(dummy->m_reads[0].second, sizeof(buf));
+}
+
 // Test that a read that bypasses the memory cache is completed when the
 // process serves fewer bytes at a time than it is asked for.
 TEST_F(MemoryTest, TestUncachedReadServedInPieces) {

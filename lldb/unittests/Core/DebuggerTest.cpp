@@ -10,11 +10,22 @@
 #include "Plugins/Platform/MacOSX/PlatformMacOSX.h"
 #include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/IOHandler.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/Process.h"
+#include "lldb/Target/Target.h"
+#include "lldb/Target/TargetGroup.h"
+#include "lldb/Target/TargetGroupList.h"
+#include "lldb/Utility/Event.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <mutex>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -103,4 +114,108 @@ TEST_F(DebuggerTest, DebuggerIterable) {
 
   Debugger::Destroy(debugger_a);
   Debugger::Destroy(debugger_b);
+}
+
+TEST_F(DebuggerTest, AcceleratorStopPopsCPUProcessIOHandler) {
+  class FakeIOHandler : public IOHandler {
+  public:
+    FakeIOHandler(Debugger &debugger, std::promise<void> &cancelled)
+        : IOHandler(debugger, IOHandler::Type::ProcessIO),
+          m_cancelled(cancelled) {}
+    void Run() override {}
+    void Cancel() override {
+      if (!m_did_cancel.exchange(true))
+        m_cancelled.set_value();
+    }
+    bool Interrupt() override { return false; }
+    void GotEOF() override {}
+
+  private:
+    std::promise<void> &m_cancelled;
+    std::atomic<bool> m_did_cancel{false};
+  };
+
+  class FakeProcess : public Process {
+  public:
+    FakeProcess(TargetSP target_sp, ListenerSP listener_sp)
+        : Process(std::move(target_sp), std::move(listener_sp)) {}
+    bool CanDebug(TargetSP, bool) override { return true; }
+    Status DoDestroy() override { return {}; }
+    void RefreshStateAfterStop() override {}
+    bool IsAlive() override { return true; }
+    size_t DoReadMemory(const ProcessAddress &, void *, size_t,
+                        Status &) override {
+      return 0;
+    }
+    bool DoUpdateThreadList(ThreadList &, ThreadList &) override {
+      return false;
+    }
+    llvm::StringRef GetPluginName() override { return "fake"; }
+    void SetInputReader(IOHandlerSP reader_sp) {
+      std::lock_guard<std::mutex> guard(m_process_input_reader_mutex);
+      m_process_input_reader = std::move(reader_sp);
+    }
+    using Process::PushProcessIOHandler;
+  };
+
+  struct TargetHack : public Target {
+    void SetProcess(ProcessSP process) { m_process_sp = std::move(process); }
+  };
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  ArchSpec arch("x86_64-apple-macosx-");
+  PlatformSP platform_sp;
+  TargetSP cpu_target_sp;
+  TargetSP accel_target_sp;
+  ASSERT_TRUE(debugger_sp->GetTargetList()
+                  .CreateTarget(*debugger_sp, "", arch, eLoadDependentsNo,
+                                platform_sp, cpu_target_sp)
+                  .Success());
+  ASSERT_TRUE(debugger_sp->GetTargetList()
+                  .CreateTarget(*debugger_sp, "", arch, eLoadDependentsNo,
+                                platform_sp, accel_target_sp)
+                  .Success());
+  debugger_sp->GetTargetList().SetSelectedTarget(cpu_target_sp);
+
+  auto group_sp = debugger_sp->GetTargetGroupList()
+                      .CreateTargetGroup<TargetGroupCPUAndAccelerators>(
+                          "CPU and accelerator targets");
+  ASSERT_TRUE(group_sp);
+  ASSERT_THAT_ERROR(group_sp->AddTarget(cpu_target_sp, TargetGroup::Role::CPU),
+                    llvm::Succeeded());
+  ASSERT_THAT_ERROR(
+      group_sp->AddTarget(accel_target_sp, TargetGroup::Role::Accelerator),
+      llvm::Succeeded());
+
+  ListenerSP listener_sp = debugger_sp->GetListener();
+  auto cpu_process_sp =
+      std::make_shared<FakeProcess>(cpu_target_sp, listener_sp);
+  auto accel_process_sp =
+      std::make_shared<FakeProcess>(accel_target_sp, listener_sp);
+  static_cast<TargetHack *>(cpu_target_sp.get())->SetProcess(cpu_process_sp);
+  static_cast<TargetHack *>(accel_target_sp.get())
+      ->SetProcess(accel_process_sp);
+
+  std::promise<void> cancelled_promise;
+  std::future<void> cancelled_future = cancelled_promise.get_future();
+  auto cpu_io_handler_sp =
+      std::make_shared<FakeIOHandler>(*debugger_sp, cancelled_promise);
+  cpu_process_sp->SetInputReader(cpu_io_handler_sp);
+  ASSERT_TRUE(cpu_process_sp->PushProcessIOHandler());
+  ASSERT_TRUE(debugger_sp->IsTopIOHandler(cpu_io_handler_sp));
+
+  ASSERT_TRUE(debugger_sp->StartEventHandlerThread());
+  EventSP stop_event_sp = std::make_shared<Event>(
+      Process::eBroadcastBitStateChanged,
+      new Process::ProcessEventData(accel_process_sp, eStateStopped));
+  accel_process_sp->BroadcastEvent(stop_event_sp);
+
+  EXPECT_EQ(cancelled_future.wait_for(std::chrono::seconds(5)),
+            std::future_status::ready);
+  debugger_sp->StopEventHandlerThread();
+  EXPECT_FALSE(debugger_sp->IsTopIOHandler(cpu_io_handler_sp));
+
+  Debugger::Destroy(debugger_sp);
 }
