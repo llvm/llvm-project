@@ -60,6 +60,21 @@ entry:
   ret float %2
 }
 
+; CHECK-LABEL: @f4
+; CHECK: addrspacecast ptr {{%.*}} to ptr addrspace(101)
+; CHECK: getelementptr inbounds float, ptr addrspace(101)
+; CHECK: load float, ptr addrspace(101)
+define float @f4(ptr %p) {
+entry:
+  %0 = call i1 @llvm.nvvm.isspacep.param(ptr %p)
+  tail call void @llvm.assume(i1 %0)
+  %1 = tail call i32 @llvm.nvvm.read.ptx.sreg.tid.x()
+  %idxprom = zext i32 %1 to i64
+  %arrayidx = getelementptr inbounds float, ptr %p, i64 %idxprom
+  %2 = load float, ptr %arrayidx, align 4
+  ret float %2
+}
+
 ; CHECK-LABEL: @g0
 ; CHECK: if.then:
 ; CHECK: addrspacecast ptr {{%.*}} to ptr addrspace(3)
@@ -97,6 +112,7 @@ declare void @llvm.assume(i1)
 declare i1 @llvm.nvvm.isspacep.const(ptr)
 declare i1 @llvm.nvvm.isspacep.global(ptr)
 declare i1 @llvm.nvvm.isspacep.local(ptr)
+declare i1 @llvm.nvvm.isspacep.param(ptr)
 declare i1 @llvm.nvvm.isspacep.shared(ptr)
 declare i32 @llvm.nvvm.read.ptx.sreg.tid.x()
 declare i32 @llvm.nvvm.read.ptx.sreg.tid.y()
