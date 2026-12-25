@@ -8935,7 +8935,7 @@ static bool passingValueIsAlwaysUndefined(Value *V, Instruction *I, bool PtrValu
       if (isa<UndefValue>(C) && HasNoUndefAttr)
         return true;
       // Return null to a nonnull+noundef return value is undefined.
-      if (C->isNullValue() && HasNoUndefAttr &&
+      if (isa<ConstantPointerNull>(C) && HasNoUndefAttr &&
           Ret->getFunction()->hasRetAttribute(Attribute::NonNull)) {
         return !PtrValueMayBeModified;
       }
@@ -8962,7 +8962,8 @@ static bool passingValueIsAlwaysUndefined(Value *V, Instruction *I, bool PtrValu
     }
 
     if (auto *CB = dyn_cast<CallBase>(User)) {
-      if (C->isNullValue() && NullPointerIsDefined(CB->getFunction()))
+      if (isa<ConstantPointerNull>(C) &&
+          NullPointerIsDefined(CB->getFunction()))
         return false;
       // A call to null is undefined.
       if (CB->getCalledOperand() == I)

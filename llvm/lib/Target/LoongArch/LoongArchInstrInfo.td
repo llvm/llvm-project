@@ -146,6 +146,7 @@ def loongarch_bstrpick
 
 // Byte-swapping and bit-reversal
 def loongarch_revb_2h : SDNode<"LoongArchISD::REVB_2H", SDTUnaryOp>;
+def loongarch_revb_4h : SDNode<"LoongArchISD::REVB_4H", SDTUnaryOp>;
 def loongarch_revb_2w : SDNode<"LoongArchISD::REVB_2W", SDTUnaryOp>;
 def loongarch_bitrev_4b : SDNode<"LoongArchISD::BITREV_4B", SDTUnaryOp>;
 def loongarch_bitrev_8b : SDNode<"LoongArchISD::BITREV_8B", SDTUnaryOp>;
@@ -1380,6 +1381,12 @@ def shiftMaskGRLen
     : ComplexPattern<GRLenVT, 1, "selectShiftMaskGRLen", [], [], 0>;
 def shiftMask32 : ComplexPattern<i64, 1, "selectShiftMask32", [], [], 0>;
 
+// A single-use mul that isn't selected as ALSL + SLLI or ALSL + ALSL.
+def mul_oneuse_not_alsl : PatFrag<(ops node:$lhs, node:$rhs),
+                                  (mul node:$lhs, node:$rhs), [{
+  return N->hasOneUse() && !isMulImmSelectedAsAlsl(N->getOperand(1));
+}]>;
+
 def sexti32 : ComplexPattern<i64, 1, "selectSExti32">;
 def zexti32 : ComplexPattern<i64, 1, "selectZExti32">;
 
@@ -1446,6 +1453,14 @@ def : PatGprImm<loongarch_rotr_w, ROTRI_W, uimm5>;
 def : PatGprGpr<mul, MUL_D>;
 def : PatGprGpr<mulhs, MULH_D>;
 def : PatGprGpr<mulhu, MULH_DU>;
+// Both MULH.W and MULH.WU sign-extend the high word. Keep the full
+// multiply if it is shared, and the cheaper ALSL sequences for constants.
+def : Pat<(sra (mul_oneuse_not_alsl (sexti32 GPR:$rj), (sexti32 GPR:$rk)),
+               (i64 32)),
+          (MULH_W GPR:$rj, GPR:$rk)>;
+def : Pat<(sra (mul_oneuse_not_alsl (zexti32 GPR:$rj), (zexti32 GPR:$rk)),
+               (i64 32)),
+          (MULH_WU GPR:$rj, GPR:$rk)>;
 // Select MULW_D_W for calculating the full 64 bits product of i32xi32 signed
 // multiplication.
 def : Pat<(i64 (mul (sext_inreg GPR:$rj, i32), (sext_inreg GPR:$rk, i32))),
@@ -2117,6 +2132,7 @@ def : Pat<(bitreverse (bswap GPR:$rj)), (BITREV_4B GPR:$rj)>;
 let Predicates = [IsLA64] in {
 def : Pat<(loongarch_rotr_w (loongarch_revb_2w GPR:$rj), 16),
           (REVB_2H GPR:$rj)>;
+def : Pat<(loongarch_revb_4h GPR:$rj), (REVB_4H GPR:$rj)>;
 def : Pat<(loongarch_revb_2w GPR:$rj), (REVB_2W GPR:$rj)>;
 def : Pat<(bswap GPR:$rj), (REVB_D GPR:$rj)>;
 def : Pat<(loongarch_bitrev_8b GPR:$rj), (BITREV_8B GPR:$rj)>;

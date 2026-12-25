@@ -17,6 +17,7 @@
 #include "lldb/Host/Terminal.h"
 #include "lldb/Utility/StreamString.h"
 
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 
@@ -205,13 +206,6 @@ public:
 
   const char *GetDictionaryName() { return m_dictionary_name.c_str(); }
 
-  PyThreadState *GetThreadState() { return m_command_thread_state; }
-
-  void SetThreadState(PyThreadState *s) {
-    if (s)
-      m_command_thread_state = s;
-  }
-
   // IOHandlerDelegate
   void IOHandlerActivated(IOHandler &io_handler, bool interactive) override;
 
@@ -298,21 +292,24 @@ public:
 
   void LeaveSession();
 
-  uint32_t IsExecutingPython() {
+  /// Returns the thread that Interrupt() stops: the one that has run Python
+  /// for this debugger the longest. Returns zero if no thread runs Python for
+  /// it.
+  unsigned long GetCommandThread() {
     std::lock_guard<std::mutex> guard(m_mutex);
-    return m_lock_count > 0;
+    return m_lock_counts.empty() ? 0 : m_lock_counts.front().first;
   }
 
-  uint32_t IncrementLockCount() {
+  void IncrementLockCount() {
     std::lock_guard<std::mutex> guard(m_mutex);
-    return ++m_lock_count;
+    ++m_lock_counts[PyThread_get_thread_ident()];
   }
 
-  uint32_t DecrementLockCount() {
+  void DecrementLockCount() {
     std::lock_guard<std::mutex> guard(m_mutex);
-    if (m_lock_count > 0)
-      --m_lock_count;
-    return m_lock_count;
+    auto it = m_lock_counts.find(PyThread_get_thread_ident());
+    if (it != m_lock_counts.end() && --it->second == 0)
+      m_lock_counts.erase(it);
   }
 
   enum ActiveIOHandler {
@@ -367,9 +364,9 @@ public:
   bool m_session_is_active;
   bool m_pty_secondary_is_open;
   bool m_valid_session;
-  uint32_t m_lock_count;
   std::mutex m_mutex;
-  PyThreadState *m_command_thread_state;
+  /// The number of Lockers each thread holds, oldest thread first.
+  llvm::SmallMapVector<unsigned long, uint32_t, 2> m_lock_counts;
 };
 
 class IOHandlerPythonInterpreter : public IOHandler {

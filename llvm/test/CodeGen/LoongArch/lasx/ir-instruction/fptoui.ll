@@ -3,8 +3,11 @@
 ; RUN: llc --mtriple=loongarch64 --mattr=+lasx < %s | FileCheck %s
 
 declare <4 x double> @llvm.trunc.v4f64(<4 x double>)
+declare <4 x double> @llvm.rint.v4f64(<4 x double>)
 
 declare <8 x float> @llvm.trunc.v8f32(<8 x float>)
+declare <8 x float> @llvm.rint.v8f32(<8 x float>)
+declare <4 x float> @llvm.rint.v4f32(<4 x float>)
 
 define void @fptoui_v8f32_v8i32(ptr %res, ptr %in){
 ; CHECK-LABEL: fptoui_v8f32_v8i32:
@@ -106,6 +109,66 @@ define void @fptoui_trunc_v4f64_v4i64(ptr %res, ptr %in) {
   %v0 = load <4 x double>, ptr %in
   %v1 = call <4 x double> @llvm.trunc.v4f64(<4 x double> %v0)
   %v2 = fptoui <4 x double> %v1 to <4 x i64>
+  store <4 x i64> %v2, ptr %res
+  ret void
+}
+
+define void @fptoui_rint_v8f32_v8i32(ptr %res, ptr %in) {
+; CHECK-LABEL: fptoui_rint_v8f32_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvftint.wu.s $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+  %v0 = load <8 x float>, ptr %in
+  %v1 = call <8 x float> @llvm.rint.v8f32(<8 x float> %v0)
+  %v2 = fptoui <8 x float> %v1 to <8 x i32>
+  store <8 x i32> %v2, ptr %res
+  ret void
+}
+
+define void @fptoui_rint_v4f64_v4i64(ptr %res, ptr %in) {
+; CHECK-LABEL: fptoui_rint_v4f64_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvftint.lu.d $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+  %v0 = load <4 x double>, ptr %in
+  %v1 = call <4 x double> @llvm.rint.v4f64(<4 x double> %v0)
+  %v2 = fptoui <4 x double> %v1 to <4 x i64>
+  store <4 x i64> %v2, ptr %res
+  ret void
+}
+
+define void @fptoui_rint_v4f64_v4i32(ptr %res, ptr %in) {
+; CHECK-LABEL: fptoui_rint_v4f64_v4i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvftint.lu.d $xr0, $xr0
+; CHECK-NEXT:    xvpermi.d $xr1, $xr0, 238
+; CHECK-NEXT:    xvpickev.w $xr0, $xr1, $xr0
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
+  %v0 = load <4 x double>, ptr %in
+  %v1 = call <4 x double> @llvm.rint.v4f64(<4 x double> %v0)
+  %v2 = fptoui <4 x double> %v1 to <4 x i32>
+  store <4 x i32> %v2, ptr %res
+  ret void
+}
+
+define void @fptoui_rint_v4f32_v4i64(ptr %res, ptr %in) {
+; CHECK-LABEL: fptoui_rint_v4f32_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    xvpermi.d $xr0, $xr0, 216
+; CHECK-NEXT:    xvfcvtl.d.s $xr0, $xr0
+; CHECK-NEXT:    xvftint.lu.d $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+  %v0 = load <4 x float>, ptr %in
+  %v1 = call <4 x float> @llvm.rint.v4f32(<4 x float> %v0)
+  %v2 = fptoui <4 x float> %v1 to <4 x i64>
   store <4 x i64> %v2, ptr %res
   ret void
 }

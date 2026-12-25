@@ -127,6 +127,9 @@ bool Fortran::frontend::parseDiagnosticArgs(clang::DiagnosticOptions &opts,
   opts.setShowColors(parseShowColorsArgs(args) ? clang::ShowColorsKind::On
                                                : clang::ShowColorsKind::Off);
 
+  opts.AbsolutePath =
+      args.hasArg(clang::options::OPT_fdiagnostics_absolute_paths);
+
   return true;
 }
 
@@ -408,6 +411,17 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
 
   if (args.hasArg(clang::options::OPT_fno_optimize_sibling_calls))
     opts.DisableTailCalls = 1;
+
+  // -funwind-tables=1 (synchronous) or -funwind-tables=2 (asynchronous).
+  if (const llvm::opt::Arg *a =
+          args.getLastArg(clang::options::OPT_funwind_tables_EQ)) {
+    unsigned level;
+    if (llvm::StringRef(a->getValue()).getAsInteger(10, level) || level > 2)
+      diags.Report(clang::diag::err_drv_invalid_value)
+          << a->getAsString(args) << a->getValue();
+    else
+      opts.UnwindTables = level;
+  }
 
   // -fplt / -fno-plt. The driver forwards only -fno-plt, and only for ELF
   // x86 and AArch64. Last flag wins if both reach the frontend.
@@ -932,6 +946,13 @@ static bool parseFrontendArgs(FrontendOptions &opts, llvm::opt::ArgList &args,
     }
   }
 
+  // -fbacktrace is the default, matching gfortran. -fno-backtrace is passed to
+  // the runtime by setting FLANG_ERROR_BACKTRACE when that variable is not
+  // already set, so an explicit environment value still wins.
+  if (!args.hasFlag(clang::options::OPT_fbacktrace,
+                    clang::options::OPT_fno_backtrace, /*Default=*/true))
+    opts.envDefaults.push_back({"FLANG_ERROR_BACKTRACE", "0"});
+
   // Set conversion based on -fconvert=<value>
   if (const auto *arg = args.getLastArg(clang::options::OPT_fconvert_EQ)) {
     const char *argValue = arg->getValue();
@@ -1141,6 +1162,11 @@ static bool parseSemaArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     res.setHermeticModuleFileOutput(true);
   }
 
+  // -fno-runtime-type-info
+  if (args.hasArg(clang::options::OPT_fno_runtime_type_info)) {
+    res.setRuntimeTypeInfo(false);
+  }
+
   // -module-suffix
   if (const auto *moduleSuffix =
           args.getLastArg(clang::options::OPT_module_suffix)) {
@@ -1239,6 +1265,10 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   diags.getDiagnosticOptions().setShowColors(colorsMode);
   res.getDiagnosticOpts().setShowColors(colorsMode);
   res.getFrontendOpts().showColors = showColors;
+
+  // -fdiagnostics-absolute-paths
+  res.getDiagnosticOpts().AbsolutePath =
+      args.hasArg(clang::options::OPT_fdiagnostics_absolute_paths);
   return !diags.hasUncompilableErrorOccurred();
 }
 
@@ -2189,6 +2219,9 @@ void CompilerInvocation::setFortranOpts() {
   if (frontendOptions.showColors)
     fortranOptions.showColors = true;
 
+  if (getDiagnosticOpts().AbsolutePath)
+    fortranOptions.showAbsolutePaths = true;
+
   if (frontendOptions.needProvenanceRangeToCharBlockMappings)
     fortranOptions.needProvenanceRangeToCharBlockMappings = true;
 
@@ -2211,6 +2244,7 @@ CompilerInvocation::getSemanticsCtx(
       .set_maxErrors(getMaxErrors())
       .set_warningsAreErrors(getWarnAsErr())
       .set_moduleFileSuffix(getModuleFileSuffix())
+      .set_runtimeTypeInfo(getRuntimeTypeInfo())
       .set_underscoring(getCodeGenOpts().Underscoring)
       .set_openAccDefaultNoneScalarsStrictDisableOption(
           clang::getDriverOptTable()

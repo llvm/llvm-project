@@ -861,6 +861,7 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
       Lexer TL(SourceMgr.getLocForStartOfFile(LocFileID),
                PP.getLangOpts(), ScratchBufStart,
                ResultTokStrPtr, ResultTokStrPtr+LHSLen+RHSLen);
+      TL.setAllowReservedUDSuffix(true);
 
       // Lex a token in raw mode.  This way it won't look up identifiers
       // automatically, lexing off the end will return an eof token, and

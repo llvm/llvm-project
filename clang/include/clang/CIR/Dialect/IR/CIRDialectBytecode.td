@@ -135,10 +135,14 @@ def OpenCLVersionAttr : DialectAttribute<(attr
   CheckedInt32:$minorVersion
 )>;
 
+def LabelAttr : DialectAttribute<(attr
+  Attr<"mlir::StringAttr">:$name
+)>;
+
 def BlockAddrInfoAttr : DialectAttribute<(attr
   Ty<"cir::PointerType">:$type,
   Attr<"mlir::FlatSymbolRefAttr">:$func,
-  Attr<"mlir::StringAttr">:$label
+  Attr<"cir::LabelAttr">:$label
 )>;
 
 def BitfieldInfoAttr : DialectAttribute<(attr
@@ -270,8 +274,8 @@ def VTableAttr : DialectAttribute<(attr
 def BlockAddrDiffAttr : DialectAttribute<(attr
   Ty<"cir::IntType">:$type,
   Attr<"mlir::FlatSymbolRefAttr">:$func,
-  Attr<"mlir::StringAttr">:$lhs_label,
-  Attr<"mlir::StringAttr">:$rhs_label
+  Attr<"cir::LabelAttr">:$lhs_label,
+  Attr<"cir::LabelAttr">:$rhs_label
 )>;
 
 // Containers only pay off once their nested attributes are encoded too.
@@ -611,7 +615,8 @@ def LoweringOptionsAttr : DialectAttribute<(attr
   Bool:$sanitize_hwaddress,
   Bool:$enable_noundef_attrs,
   Bool:$no_trapping_math,
-  CheckedUint32:$ssp_buffer_size
+  CheckedUint32:$ssp_buffer_size,
+  CheckedUint32:$loop_alignment
 )>;
 
 def MemoryEffectsAttr : DialectAttribute<(attr
@@ -876,6 +881,7 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     VectorSpecAttr,
     CodeModelAttr,
     VCallVisibilityAttr,
+    LabelAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision

@@ -60,6 +60,7 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/ConstantRangeList.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/Dominators.h"
@@ -80,7 +81,6 @@
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/BuildLibCalls.h"
@@ -876,6 +876,9 @@ struct KillingLocInfo {
   mutable bool ObjSizeComputed = false;
   mutable std::optional<TypeSize> ObjSize;
 
+  // Cache for the base pointer and constant offset of the location.
+  mutable std::optional<std::pair<const Value *, APInt>> BaseAndOffset;
+
   KillingLocInfo(const Instruction *I, const MemoryLocation &Loc,
                  const Value *UndObj)
       : I(I), Loc(Loc), UndObj(UndObj) {}
@@ -890,6 +893,19 @@ struct KillingLocInfo {
       ObjSize = ::getBaseObjectSize(UndObj, DL, &TLI);
     }
     return ObjSize;
+  }
+
+  /// Returns the location's pointer decomposed into a base pointer and a
+  /// constant offset.
+  const std::pair<const Value *, APInt> &
+  getBaseAndOffset(const DataLayout &DL) const {
+    if (!BaseAndOffset) {
+      APInt Offset(DL.getIndexTypeSizeInBits(Loc.Ptr->getType()), 0);
+      const Value *Base = Loc.Ptr->stripAndAccumulateConstantOffsets(
+          DL, Offset, /*AllowNonInbounds=*/true);
+      BaseAndOffset.emplace(Base, std::move(Offset));
+    }
+    return *BaseAndOffset;
   }
 };
 
@@ -1212,7 +1228,6 @@ OverwriteResult DSEState::isOverwrite(const KillingLocInfo &KillingInfo,
   LocationSize KillingLocSize =
       strengthenLocationSize(KillingInfo.I, KillingInfo.Loc.Size);
   const Value *DeadPtr = DeadLoc.Ptr->stripPointerCasts();
-  const Value *KillingPtr = KillingInfo.Loc.Ptr->stripPointerCasts();
   const Value *DeadUndObj = getUnderlyingObject(DeadPtr);
 
   // Check whether the killing store overwrites the whole object, in which
@@ -1287,9 +1302,12 @@ OverwriteResult DSEState::isOverwrite(const KillingLocInfo &KillingInfo,
   if (DeadUndObj != KillingInfo.UndObj)
     return CheckAA();
 
+  const auto &[KillingBasePtr, KillingBaseOff] =
+      KillingInfo.getBaseAndOffset(DL);
+
   // Offsets in different address spaces may wrap at different widths.
   unsigned IdxWidth = DL.getIndexTypeSizeInBits(DeadPtr->getType());
-  if (IdxWidth != DL.getIndexTypeSizeInBits(KillingPtr->getType()))
+  if (IdxWidth != KillingBaseOff.getBitWidth())
     return CheckAA();
 
   // Okay, we have stores to two completely different pointers.  Try to
@@ -1298,11 +1316,8 @@ OverwriteResult DSEState::isOverwrite(const KillingLocInfo &KillingInfo,
   DeadOff = 0;
   KillingOff = 0;
   APInt DeadBaseOff(IdxWidth, 0);
-  APInt KillingBaseOff(IdxWidth, 0);
   const Value *DeadBasePtr = DeadPtr->stripAndAccumulateConstantOffsets(
       DL, DeadBaseOff, /*AllowNonInbounds=*/true);
-  const Value *KillingBasePtr = KillingPtr->stripAndAccumulateConstantOffsets(
-      DL, KillingBaseOff, /*AllowNonInbounds=*/true);
 
   // If the base pointers still differ, we have two completely different
   // stores.

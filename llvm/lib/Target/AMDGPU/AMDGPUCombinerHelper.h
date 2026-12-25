@@ -49,6 +49,9 @@ public:
 
   bool matchConstantIs32BitMask(Register Reg) const;
 
+  /// Match a 64-bit shift with a nonconstant amount known to be at least 32.
+  bool matchShiftKnownGeHalfWidth(MachineInstr &MI, BuildFnTy &MatchInfo) const;
+
   /// Match an s64 and/or where one operand is a 32-bit mask (see
   /// matchConstantIs32BitMask), used to narrow it into two s32 ops. Bails when
   /// both operands are constants, since folding the binop to a single constant

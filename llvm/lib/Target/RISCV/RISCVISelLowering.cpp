@@ -2019,9 +2019,9 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
 
   // Allow scalar min/max to be combined with vector reductions.
   if (Subtarget.hasVInstructions())
-    setTargetDAGCombine({ISD::UMAX, ISD::UMIN});
+    setTargetDAGCombine(ISD::UMAX);
   if (Subtarget.hasVInstructions() || Subtarget.hasStdExtP())
-    setTargetDAGCombine({ISD::SMAX, ISD::SMIN});
+    setTargetDAGCombine({ISD::SMAX, ISD::SMIN, ISD::UMIN});
 
   if ((Subtarget.hasStdExtZbs() && Subtarget.is64Bit()) ||
       Subtarget.hasVInstructions() || Subtarget.hasStdExtP())
@@ -12504,22 +12504,23 @@ static SDValue lowerVectorIntrinsicScalars(SDValue Op, SelectionDAG &DAG,
   assert(XLenVT == MVT::i32 && OpVT == MVT::i64 &&
          VT.getVectorElementType() == MVT::i64 && "Unexpected VTs!");
 
-  // vclmul.vx and vclmulh.vx zero extend the scalar when SEW>XLEN instead of
-  // sign extending it like most other instructions.
-  bool ZExtScalar = false;
+  // Use the scalar form if extending the low 32 bits reproduces the operand.
+  bool CanTruncate;
   switch (IntNo) {
   case Intrinsic::riscv_vclmul:
   case Intrinsic::riscv_vclmul_mask:
   case Intrinsic::riscv_vclmulh:
   case Intrinsic::riscv_vclmulh_mask:
-    ZExtScalar = true;
+    // vclmul.vx and vclmulh.vx zero-extend the scalar when SEW > XLEN.
+    CanTruncate =
+        DAG.MaskedValueIsZero(ScalarOp, APInt::getHighBitsSet(64, 32));
+    break;
+  default:
+    CanTruncate = DAG.ComputeNumSignBits(ScalarOp) > 32;
     break;
   }
 
-  // If this is a sign-extended 32-bit value and ZExtScalar is false,
-  // we can truncate it and rely on the instruction to extend since SEW>XLEN.
-  // FIXME: Check MaskedValueIsZero for ZExtScalar.
-  if (!ZExtScalar && DAG.ComputeNumSignBits(ScalarOp) > 32) {
+  if (CanTruncate) {
     ScalarOp = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, ScalarOp);
     return DAG.getNode(Op->getOpcode(), DL, Op->getVTList(), Operands);
   }
@@ -26123,6 +26124,29 @@ static SDValue performSHLCombine(SDNode *N,
                      Passthru, Mask, VL);
 }
 
+// Fold smax(X, ssubsat(0, X)) to riscv_psabs X.
+// Fold umin(X, ssubsat(0, X)) to riscv_psabs X.
+static SDValue combineMinMaxToPSABS(SDNode *N,
+                                    TargetLowering::DAGCombinerInfo &DCI,
+                                    const RISCVSubtarget &Subtarget) {
+  using namespace SDPatternMatch;
+
+  if (!DCI.isAfterLegalizeDAG())
+    return SDValue();
+
+  MVT VT = N->getSimpleValueType(0);
+  if (!Subtarget.isPExtPackedType(VT) || VT == MVT::v2i32)
+    return SDValue();
+
+  SDValue X;
+  auto SatNeg = m_OneUse(m_BinOp(ISD::SSUBSAT, m_Zero(), m_Deferred(X)));
+  if (!sd_match(N, m_SMax(m_Value(X), SatNeg)) &&
+      !sd_match(N, m_UMin(m_Value(X), SatNeg)))
+    return SDValue();
+
+  return DCI.DAG.getNode(RISCVISD::PSABS, SDLoc(N), VT, X);
+}
+
 // Fold (smax (smin X, (1 << C) - 1), -(1 << C)) -> riscv_sati X, C+1.
 // Fold (smin (smax X, -(1 << C)), (1 << C) - 1) -> riscv_sati X, C+1.
 // Fold (smax (smin X, (1 << C) - 1), 0) -> riscv_usati X, C.
@@ -26757,9 +26781,12 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
       return SDValue();
     return DAG.getNode(RISCVISD::FSGNJX, DL, VT, N1, N0->getOperand(1));
   }
-  case ISD::UMAX:
-  case ISD::UMIN:
   case ISD::SMAX:
+  case ISD::UMIN:
+    if (SDValue V = combineMinMaxToPSABS(N, DCI, Subtarget))
+      return V;
+    [[fallthrough]];
+  case ISD::UMAX:
   case ISD::SMIN:
     if (SDValue V = combineMinMaxToSat(N, DCI, Subtarget))
       return V;
@@ -28388,14 +28415,14 @@ void RISCVTargetLowering::computeKnownBitsForTargetInstr(
   switch (MI->getOpcode()) {
   default:
     return;
-  case RISCV::G_BREV8: {
+  case RISCV::G_BREV8:
+  case RISCV::G_ORC_B: {
     Analysis.computeKnownBitsImpl(MI->getOperand(1).getReg(), Known,
                                   DemandedElts, Depth + 1);
 
-    Known.Zero =
-        ~computeGREVOrGORC(~Known.Zero.getZExtValue(), 7, /*IsGORC=*/false);
-    Known.One =
-        computeGREVOrGORC(Known.One.getZExtValue(), 7, /*IsGORC=*/false);
+    bool IsGORC = MI->getOpcode() == RISCV::G_ORC_B;
+    Known.Zero = ~computeGREVOrGORC(~Known.Zero.getZExtValue(), 7, IsGORC);
+    Known.One = computeGREVOrGORC(Known.One.getZExtValue(), 7, IsGORC);
     return;
   }
   }
@@ -29228,12 +29255,16 @@ static MachineBasicBlock *emitFROUND(MachineInstr &MI, MachineBasicBlock *MBB,
   // Convert to integer.
   Register F2IReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
   MIB = BuildMI(CvtMBB, DL, TII.get(F2IOpc), F2IReg).addReg(SrcReg).addImm(FRM);
+  if (FRM == RISCVFPRndMode::DYN)
+    MIB.addReg(RISCV::FRM, RegState::Implicit);
   if (MI.getFlag(MachineInstr::MIFlag::NoFPExcept))
     MIB->setFlag(MachineInstr::MIFlag::NoFPExcept);
 
   // Convert back to FP.
   Register I2FReg = MRI.createVirtualRegister(RC);
   MIB = BuildMI(CvtMBB, DL, TII.get(I2FOpc), I2FReg).addReg(F2IReg).addImm(FRM);
+  if (FRM == RISCVFPRndMode::DYN)
+    MIB.addReg(RISCV::FRM, RegState::Implicit);
   if (MI.getFlag(MachineInstr::MIFlag::NoFPExcept))
     MIB->setFlag(MachineInstr::MIFlag::NoFPExcept);
 
@@ -32070,7 +32101,9 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::URem || Op == Instruction::Shl ||
       Op == Instruction::LShr || Op == Instruction::AShr ||
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
-      Op == Instruction::SExt || Op == Instruction::ExtractElement)
+      Op == Instruction::SExt || Op == Instruction::ExtractElement ||
+      Op == Instruction::Select || Op == Instruction::FCmp ||
+      Op == Instruction::FPExt || Op == Instruction::FPTrunc)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
@@ -32191,25 +32224,12 @@ namespace llvm::RISCVVIntrinsicsTable {
 } // namespace llvm::RISCVVIntrinsicsTable
 
 bool RISCVTargetLowering::hasInlineStackProbe(const MachineFunction &MF) const {
-
-  // If the function specifically requests inline stack probes, emit them.
-  if (MF.getFunction().hasFnAttribute("probe-stack"))
-    return MF.getFunction().getFnAttribute("probe-stack").getValueAsString() ==
-           "inline-asm";
-
-  return false;
+  return MF.getInfo<RISCVMachineFunctionInfo>()->hasStackProbing();
 }
 
-unsigned RISCVTargetLowering::getStackProbeSize(const MachineFunction &MF,
-                                                Align StackAlign) const {
-  // The default stack probe size is 4096 if the function has no
-  // stack-probe-size attribute.
-  const Function &Fn = MF.getFunction();
-  unsigned StackProbeSize =
-      Fn.getFnAttributeAsParsedInteger("stack-probe-size", 4096);
-  // Round down to the stack alignment.
-  StackProbeSize = alignDown(StackProbeSize, StackAlign.value());
-  return StackProbeSize ? StackProbeSize : StackAlign.value();
+unsigned
+RISCVTargetLowering::getStackProbeSize(const MachineFunction &MF) const {
+  return MF.getInfo<RISCVMachineFunctionInfo>()->getStackProbeSize();
 }
 
 SDValue RISCVTargetLowering::lowerDYNAMIC_STACKALLOC(SDValue Op,
@@ -32251,9 +32271,7 @@ RISCVTargetLowering::emitDynamicProbedAlloc(MachineInstr &MI,
 
   const RISCVInstrInfo *TII = Subtarget.getInstrInfo();
   bool IsRV64 = Subtarget.is64Bit();
-  Align StackAlign = Subtarget.getFrameLowering()->getStackAlign();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, StackAlign);
+  uint64_t ProbeSize = getStackProbeSize(MF);
 
   MachineFunction::iterator MBBInsertPoint = std::next(MBB->getIterator());
   MachineBasicBlock *LoopTestMBB =

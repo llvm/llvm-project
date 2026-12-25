@@ -8,6 +8,7 @@ add_library(acctarget SHARED
   AccAPI.cpp
   AccAPIImpl.cpp
   DeviceManager.cpp
+  QueueManager.cpp
   Interface.cpp
   RuntimeState.cpp
 

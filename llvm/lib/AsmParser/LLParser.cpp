@@ -32,8 +32,10 @@
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/FunctionLocalMetadata.h"
+#include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/GlobalObject.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
@@ -42,6 +44,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/NoFolder.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/IR/Value.h"
 #include "llvm/IR/ValueSymbolTable.h"
@@ -65,6 +68,10 @@ static cl::opt<bool> AllowIncompleteIR(
     cl::desc(
         "Allow incomplete IR on a best effort basis (references to unknown "
         "metadata will be dropped)"));
+
+static cl::opt<bool> CanonicalizeGEPs(
+    "irparser-canonicalize-geps", cl::init(false), cl::Hidden,
+    cl::desc("Canonicalize getelementptr to ptradd during IR parsing"));
 
 static std::string getTypeString(Type *T) {
   std::string Result;
@@ -4946,13 +4953,22 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       if (!ConstantExpr::isSupportedGetElementPtr(Ty))
         return error(ID.Loc, "invalid base element for constant getelementptr");
 
-      if (!GetElementPtrInst::getIndexedType(Ty, Indices))
-        return error(ID.Loc, "invalid getelementptr indices");
+      if (checkGEPIndices(
+              ID.Loc, Ty,
+              ArrayRef((Value *const *)Indices.data(), Indices.size())))
+        return true;
 
-      LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
-      ID.ConstantVal =
-          ConstantExpr::getGetElementPtr(Ty, Elts[0], Indices, NW, InRange);
-      LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+      if (CanonicalizeGEPs) {
+        ID.ConstantVal = ConstantExpr::getGetElementPtr(
+            M->getDataLayout(), Ty, Elts[0], Indices, NW, InRange);
+        if (!ID.ConstantVal)
+          return error(ID.Loc, "could not convert getelementptr to ptradd");
+      } else {
+        LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
+        ID.ConstantVal =
+            ConstantExpr::getGetElementPtr(Ty, Elts[0], Indices, NW, InRange);
+        LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+      }
     } else if (Opc == Instruction::ShuffleVector) {
       if (Elts.size() != 3)
         return error(ID.Loc, "expected three operands to shufflevector");
@@ -8201,7 +8217,7 @@ int LLParser::parseInstruction(Instruction *&Inst, BasicBlock *BB,
   case lltok::kw_fence:
     return parseFence(Inst, PFS);
   case lltok::kw_getelementptr:
-    return parseGetElementPtr(Inst, PFS);
+    return parseGetElementPtr(Inst, BB, PFS);
   case lltok::kw_extractvalue:
     return parseExtractValue(Inst, PFS);
   case lltok::kw_insertvalue:
@@ -9700,9 +9716,30 @@ int LLParser::parseFence(Instruction *&Inst, PerFunctionState &PFS) {
   return InstNormal;
 }
 
+bool LLParser::checkGEPIndices(LocTy Loc, Type *Ty, ArrayRef<Value *> Indices) {
+  if (!GetElementPtrInst::getIndexedType(Ty, Indices))
+    return error(Loc, "invalid getelementptr indices");
+
+  // Check that GEP does not index into a vector with non-byte-addressable
+  // elements.
+  for (auto GTI = gep_type_begin(Ty, Indices), GTE = gep_type_end(Ty, Indices);
+       GTI != GTE; ++GTI) {
+    if (GTI.isVector()) {
+      Type *ElemTy = GTI.getIndexedType();
+      if (!M->getDataLayout().typeSizeEqualsStoreSize(ElemTy))
+        return error(
+            Loc,
+            "getelementptr into vector with non-byte-addressable element type");
+    }
+  }
+
+  return false;
+}
+
 /// parseGetElementPtr
 ///   ::= 'getelementptr' 'inbounds'? TypeAndValue (',' TypeAndValue)*
-int LLParser::parseGetElementPtr(Instruction *&Inst, PerFunctionState &PFS) {
+int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
+                                 PerFunctionState &PFS) {
   Value *Ptr = nullptr;
   Value *Val = nullptr;
   LocTy Loc, EltLoc;
@@ -9762,11 +9799,19 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, PerFunctionState &PFS) {
   if (!Indices.empty() && !Ty->isSized())
     return error(Loc, "base element of getelementptr must be sized");
 
-  if (!GetElementPtrInst::getIndexedType(Ty, Indices))
-    return error(Loc, "invalid getelementptr indices");
-  GetElementPtrInst *GEP = GetElementPtrInst::Create(Ty, Ptr, Indices);
-  Inst = GEP;
-  GEP->setNoWrapFlags(NW);
+  if (checkGEPIndices(Loc, Ty, Indices))
+    return true;
+
+  if (CanonicalizeGEPs) {
+    IRBuilder<NoFolder> Builder(BB->end());
+    Inst = cast<Instruction>(Builder.CreateGEP(Ty, Ptr, Indices, "", NW));
+    // Caller expects a non-inserted instruction.
+    Inst->removeFromParent();
+  } else {
+    GetElementPtrInst *GEP = GetElementPtrInst::Create(Ty, Ptr, Indices);
+    Inst = GEP;
+    GEP->setNoWrapFlags(NW);
+  }
   return AteExtraComma ? InstExtraComma : InstNormal;
 }
 

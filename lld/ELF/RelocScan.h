@@ -70,10 +70,9 @@ public:
   // Process R_PC relocations. These are the most common relocation type, so we
   // inline the isStaticLinkTimeConstant check.
   void processR_PC(RelType type, uint64_t offset, int64_t addend, Symbol &sym) {
-    if (LLVM_UNLIKELY(sym.isGnuIFunc()))
-      sym.setFlags(HAS_DIRECT_RELOC);
-    if (sym.isPreemptible || (isAbsolute(sym) && ctx.arg.isPic))
-      processAux(R_PC, type, offset, sym, addend);
+    if (sym.isGnuIFunc() || sym.isPreemptible ||
+        (isAbsolute(sym) && ctx.arg.isPic))
+      process(R_PC, type, offset, sym, addend);
     else
       sec->addReloc({R_PC, type, offset, addend, &sym});
   }
@@ -169,22 +168,6 @@ public:
     }
   }
 };
-
-// Call the target-specific scanSectionImpl with the relocations of `sec`, REL
-// implicit addends included.
-template <class Target>
-void scanSection1(Target &target, InputSection &sec, unsigned shard) {
-  // Reused across sections to avoid an allocation per section.
-  static thread_local SmallVector<ELF64LE::Rela, 0> storage;
-  ArrayRef<ELF64LE::Rela> rels = sec.relas(storage);
-  if (sec.implicitAddends) {
-    Ctx &ctx = target.ctx;
-    for (ELF64LE::Rela &r : storage)
-      r.r_addend = ctx.target->getImplicitAddend(
-          sec.content().data() + r.r_offset, r.getType(ctx.arg.isMips64EL));
-  }
-  target.scanSectionImpl(sec, rels, shard);
-}
 } // namespace lld::elf
 
 #endif

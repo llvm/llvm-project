@@ -55,32 +55,36 @@ struct TSDRegistrySharedT {
       return;
 
     Instance->init();
-    for (u32 I = 0; I < TSDsArraySize; I++)
-      TSDs[I].init(Instance);
     const u32 NumberOfCPUs = getNumberOfCPUs();
-    setNumberOfTSDs((NumberOfCPUs == 0) ? DefaultTSDCount
-                                        : Min(NumberOfCPUs, DefaultTSDCount));
-    atomic_store_relaxed(&Initialized, 1);
+    u32 NumberOfTSDsToSet = (NumberOfCPUs == 0)
+                                ? DefaultTSDCount
+                                : Min(NumberOfCPUs, DefaultTSDCount);
+    setNumberOfTSDs(Instance, NumberOfTSDsToSet);
+    atomic_store(&Initialized, 1, memory_order_release);
   }
 
   void initOnceMaybe(Allocator *Instance) {
-    if (LIKELY(atomic_load_relaxed(&Initialized) != 0))
+    if (LIKELY(atomic_load(&Initialized, memory_order_acquire) != 0))
       return;
     init(Instance); // Sets Initialized.
   }
 
   void unmapTestOnly(Allocator *Instance) {
     ScopedLock L(Mutex);
-    for (u32 I = 0; I < TSDsArraySize; I++) {
+    const u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
+    for (u32 I = 0; I < TotalTSDs; I++) {
       TSDs[I].commitBack(Instance);
       TSDs[I] = {};
     }
     setCurrentTSD(nullptr);
     atomic_store_relaxed(&Initialized, 0);
+    atomic_store_relaxed(&NumberOfTSDs, 0);
+    atomic_store_relaxed(&NumberOfCoPrimes, 0);
   }
 
   void drainCaches(Allocator *Instance) {
-    u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
+    // Use acquire to verify all other memory ops have been ordered properly.
+    const u32 TotalTSDs = atomic_load(&NumberOfTSDs, memory_order_acquire);
     for (uptr I = 0; I < TotalTSDs; ++I) {
       TSDs[I].lock();
       Instance->drainCache(&TSDs[I]);
@@ -112,10 +116,17 @@ struct TSDRegistrySharedT {
     Mutex.unlock();
   }
 
-  bool setOption(Option O, sptr Value) {
+  bool setOption(Allocator *Instance, Option O, sptr Value) {
     if (O == Option::MaxTSDsCount) {
+      if (Value <= 0)
+        return false;
+      if constexpr (sizeof(Value) > sizeof(u32)) {
+        if (Value > UINT32_MAX)
+          return false;
+      }
+      initOnceMaybe(Instance);
       ScopedLock L(Mutex);
-      return setNumberOfTSDs(static_cast<u32>(Value));
+      return setNumberOfTSDs(Instance, static_cast<u32>(Value));
     }
     if (O == Option::ThreadDisableMemInit)
       setDisableMemInit(Value);
@@ -126,7 +137,8 @@ struct TSDRegistrySharedT {
   bool getDisableMemInit() const { return *getTlsPtr() & 1; }
 
   void getStats(ScopedString *Str) {
-    u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
+    // Use acquire to verify all other memory ops have been ordered properly.
+    u32 TotalTSDs = atomic_load(&NumberOfTSDs, memory_order_acquire);
     Str->append("Stats: SharedTSDs: %u available; total %u\n", TotalTSDs,
                 TSDsArraySize);
     for (uptr I = 0; I < TotalTSDs; ++I) {
@@ -178,7 +190,7 @@ private:
   }
 
   // Requires a lock to avoid multiple threads trying to set the TSDs at once.
-  bool setNumberOfTSDs(u32 N) REQUIRES(Mutex) {
+  bool setNumberOfTSDs(Allocator *Instance, u32 N) REQUIRES(Mutex) {
     DCHECK_GT(N, 0);
     const u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
     // In order to avoid needing locks for these values, the number of TSDs
@@ -188,6 +200,15 @@ private:
 
     if (N > TSDsArraySize)
       N = TSDsArraySize;
+
+    // Setting to the same value, nothing to do.
+    if (N == TotalTSDs)
+      return true;
+
+    // Initialize the new TSDs.
+    for (u32 I = TotalTSDs; I < N; I++) {
+      TSDs[I].init(Instance);
+    }
 
     // In order to avoid locks around the CoPrimes, compute all of the
     // new values and then set them in place after.
@@ -214,7 +235,7 @@ private:
     // is called while they are being modified, nothing crashes, or encounters
     // a zero CoPrime value.
     for (u32 I = 0; I < NewNumberOfCoPrimes; I++) {
-      atomic_store(&CoPrimes[I], NewCoPrimes[I], memory_order_release);
+      atomic_store_relaxed(&CoPrimes[I], NewCoPrimes[I]);
     }
     atomic_store(&NumberOfCoPrimes, NewNumberOfCoPrimes, memory_order_release);
     atomic_store(&NumberOfTSDs, N, memory_order_release);
@@ -230,14 +251,17 @@ private:
     initOnceMaybe(Instance);
     // Initial context assignment is done in a plain round-robin fashion.
     const u32 Index = atomic_fetch_add(&CurrentIndex, 1U, memory_order_relaxed);
-    setCurrentTSD(&TSDs[Index % atomic_load_relaxed(&NumberOfTSDs)]);
+    // Use acquire to verify all other memory ops have been ordered properly.
+    setCurrentTSD(
+        &TSDs[Index % atomic_load(&NumberOfTSDs, memory_order_acquire)]);
     Instance->callPostInitCallback();
   }
 
   // TSDs is an array of locks which is not supported for marking thread-safety
   // capability.
   NOINLINE TSD<Allocator> *getTSDSlow(TSD<Allocator> *CurrentTSD) {
-    const u32 TotalTSDs = atomic_load_relaxed(&NumberOfTSDs);
+    // Use acquire to verify all other memory ops have been ordered properly.
+    const u32 TotalTSDs = atomic_load(&NumberOfTSDs, memory_order_acquire);
     if (UNLIKELY(TotalTSDs == 1U)) {
       CurrentTSD->lock();
       return CurrentTSD;
@@ -247,7 +271,8 @@ private:
     // in the slow path, it means that tryLock failed, and as a result it's
     // very likely that said Precedence is non-zero.
     const u32 R = static_cast<u32>(CurrentTSD->getPrecedence());
-    const u32 TotalCoPrimes = atomic_load_relaxed(&NumberOfCoPrimes);
+    const u32 TotalCoPrimes =
+        atomic_load(&NumberOfCoPrimes, memory_order_acquire);
     DCHECK_NE(TotalCoPrimes, 0U);
     const u32 Inc = atomic_load_relaxed(&CoPrimes[R % TotalCoPrimes]);
 
@@ -266,9 +291,7 @@ private:
         CandidateTSD = &TSDs[Index];
         LowestPrecedence = Precedence;
       }
-      Index += Inc;
-      if (Index >= TotalTSDs)
-        Index -= TotalTSDs;
+      Index = (Index + Inc) % TotalTSDs;
     }
     if (CandidateTSD) {
       CandidateTSD->lock();

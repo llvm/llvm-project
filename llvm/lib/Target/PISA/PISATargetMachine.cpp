@@ -18,6 +18,7 @@
 #include "TargetInfo/PISATargetInfo.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/Legalizer.h"
@@ -37,7 +38,7 @@
 
 using namespace llvm;
 
-static cl::opt<bool>
+cl::opt<bool>
     EnableLoadStoreVectorizer("pisa-load-store-vectorizer",
                               cl::desc("Enable load store vectorizer"),
                               cl::init(true), cl::Hidden);
@@ -49,24 +50,24 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializePISATarget() {
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
   initializeGlobalISel(PR);
-  initializePISALegalizeCallsPass(PR);
-  initializePISAEmitIntrinsicsPass(PR);
-  initializePISAExpandIntrinsicsPass(PR);
-  initializePISALegalizeSubregAccessPass(PR);
-  initializePISAPreLegalizerCombinerPass(PR);
-  initializePISAPostLegalizerCombinerPass(PR);
-  initializePISALegalizePredicatesPass(PR);
-  initializePISAReplaceIntrinsicsPass(PR);
-  initializePISAPropagateNullPointersPass(PR);
-  initializePISACacheHintSelectorPass(PR);
-  initializePISAVerifierPass(PR);
-  initializePISAOptimizeRedundantCopiesPass(PR);
-  initializePISAOptimizeSubregAccessPass(PR);
-  initializePISAInsertLifetimeStartPass(PR);
-  initializePISAMarkConvergentNoMergePass(PR);
-  initializePISAScopeSelectorPass(PR);
+  initializePISALegalizeCallsLegacyPass(PR);
+  initializePISAEmitIntrinsicsLegacyPass(PR);
+  initializePISAExpandIntrinsicsLegacyPass(PR);
+  initializePISALegalizeSubregAccessLegacyPass(PR);
+  initializePISAPreLegalizerCombinerLegacyPass(PR);
+  initializePISAPostLegalizerCombinerLegacyPass(PR);
+  initializePISALegalizePredicatesLegacyPass(PR);
+  initializePISAReplaceIntrinsicsLegacyPass(PR);
+  initializePISAPropagateNullPointersLegacyPass(PR);
+  initializePISACacheHintSelectorLegacyPass(PR);
+  initializePISAVerifierLegacyPass(PR);
+  initializePISAOptimizeRedundantCopiesLegacyPass(PR);
+  initializePISAOptimizeSubregAccessLegacyPass(PR);
+  initializePISAInsertLifetimeStartLegacyPass(PR);
+  initializePISAMarkConvergentNoMergeLegacyPass(PR);
+  initializePISAScopeSelectorLegacyPass(PR);
   initializePISAKernelByValArgsLoweringLegacyPass(PR);
-  initializePISALayoutPass(PR);
+  initializePISALayoutLegacyPass(PR);
 }
 
 MachineFunctionInfo *PISATargetMachine::createMachineFunctionInfo(
@@ -185,11 +186,17 @@ public:
   void addPreRegAlloc() override;
   void addPostRegAlloc() override;
   void addPreEmitPass() override;
+
+  std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
 };
 } // namespace
 
+std::unique_ptr<CSEConfigBase> PISAPassConfig::getCSEConfig() const {
+  return getStandardCSEConfigForOpt(TM->getOptLevel());
+}
+
 void PISAPassConfig::addIRPasses() {
-  addPass(createPISAVerifierPass());
+  addPass(createPISAVerifierLegacyPass());
 
   // Legalize atomics with LLVM's AtomicExpandPass, driven by the
   // PISATargetLowering atomic hooks, before the standard IR transformation
@@ -198,16 +205,16 @@ void PISAPassConfig::addIRPasses() {
 
   TargetPassConfig::addIRPasses();
 
-  addPass(createPISAPropagateNullPointersPass());
+  addPass(createPISAPropagateNullPointersLegacyPass());
   addPass(createPISAKernelByValArgsLoweringLegacyPass());
-  addPass(createPISAExpandIntrinsicsPass());
-  addPass(createPISALegalizeCallsPass());
+  addPass(createPISAExpandIntrinsicsLegacyPass());
+  addPass(createPISALegalizeCallsLegacyPass());
 
   if ((getOptLevel() != CodeGenOptLevel::None) && EnableLoadStoreVectorizer)
     addPass(createLoadStoreVectorizerPass());
 
   // A temporary solution to prevent divergent barrier calls.
-  addPass(createPISALayoutPass());
+  addPass(createPISALayoutLegacyPass());
 
   // Disable post-RA passes not desired by PISA.
   disablePass(&PrologEpilogCodeInserterID);
@@ -216,20 +223,20 @@ void PISAPassConfig::addIRPasses() {
 }
 
 void PISAPassConfig::addISelPrepare() {
-  addPass(createPISAEmitIntrinsicsPass());
+  addPass(createPISAEmitIntrinsicsLegacyPass());
   TargetPassConfig::addISelPrepare();
 }
 
 bool PISAPassConfig::addIRTranslator() {
   addPass(new IRTranslatorLegacy(getOptLevel()));
-  addPass(createPISAReplaceIntrinsicsPass());
+  addPass(createPISAReplaceIntrinsicsLegacyPass());
   return false;
 }
 
 void PISAPassConfig::addPreLegalizeMachineIR() {
   if (getOptLevel() != CodeGenOptLevel::None) {
-    addPass(createPISALegalizePredicatesPass());
-    addPass(createPISAPreLegalizerCombiner());
+    addPass(createPISALegalizePredicatesLegacyPass());
+    addPass(createPISAPreLegalizerCombinerLegacyPass());
   }
 }
 
@@ -241,7 +248,7 @@ bool PISAPassConfig::addLegalizeMachineIR() {
 void PISAPassConfig::addPreRegBankSelect() {
   if (getOptLevel() != CodeGenOptLevel::None) {
     addPass(&MachineCSELegacyID);
-    addPass(createPISAPostLegalizerCombiner());
+    addPass(createPISAPostLegalizerCombinerLegacyPass());
   }
 }
 
@@ -258,8 +265,8 @@ bool PISAPassConfig::addGlobalInstructionSelect() {
     addPass(&MachineCSELegacyID);
 
   addPass(new InstructionSelectLegacy(getOptLevel()));
-  addPass(createPISAScopeSelectorPass());
-  addPass(createPISACacheHintSelectorPass());
+  addPass(createPISAScopeSelectorLegacyPass());
+  addPass(createPISACacheHintSelectorLegacyPass());
   // G_BUILD_VECTOR will produce IMPLICIT_DEFS that must be removed.
   if (getOptLevel() == CodeGenOptLevel::None)
     addPass(&ProcessImplicitDefsID);
@@ -274,12 +281,12 @@ void PISAPassConfig::addPreRegAlloc() {
 }
 
 void PISAPassConfig::addPostRegAlloc() {
-  addPass(createPISALegalizeSubregAccess());
+  addPass(createPISALegalizeSubregAccessLegacyPass());
   if (getOptLevel() != CodeGenOptLevel::None) {
-    addPass(createPISAOptimizeSubregAccess());
-    addPass(createPISAOptimizeRedundantCopies());
+    addPass(createPISAOptimizeSubregAccessLegacyPass());
+    addPass(createPISAOptimizeRedundantCopiesLegacyPass());
   }
-  addPass(createPISAMarkConvergentNoMerge());
+  addPass(createPISAMarkConvergentNoMergeLegacyPass());
   // The machine block placement pass is able to rearrange blocks in a way that
   // breaks control flow for kernels with disabled IFP.
   disablePass(&MachineBlockPlacementID);
@@ -290,7 +297,7 @@ void PISAPassConfig::addPreEmitPass() {
   // The lifetime.start marker names a *post-coalescing* virtual register, so it
   // must run after Register Coalescer and PISAOptimizeRedundantCopies.
   if (getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPISAInsertLifetimeStart());
+    addPass(createPISAInsertLifetimeStartLegacyPass());
   TargetPassConfig::addPreEmitPass();
 }
 

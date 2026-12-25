@@ -2830,7 +2830,6 @@ void ArchiveFile::fetchUnopenable() {
       fetch(sym);
   }
   // A later reference may need another of these members.
-  discoveredBy.store(UINT32_MAX, std::memory_order_relaxed);
   lazy = true;
 }
 
@@ -3093,13 +3092,6 @@ static void parseInput(InputFile *file) {
   }
 }
 
-namespace {
-struct FoundLazy {
-  InputFile *file;
-  NameEntry *reason;
-};
-} // namespace
-
 static void loadLazyFile(InputFile *file, const NameEntry *reason,
                          std::vector<InputFile *> &loaded) {
   file->lazy = false;
@@ -3109,44 +3101,6 @@ static void loadLazyFile(InputFile *file, const NameEntry *reason,
   if (!isa<ArchiveFile>(file))
     printArchiveMemberLoad(reason->name(), file);
   loaded.push_back(file);
-}
-
-static void scanRefsForLazyOwners(InputFile *file, uint32_t index,
-                                  std::vector<FoundLazy> &found) {
-  for (NameEntry *entry : file->refs) {
-    if (!entry->referenced.load(std::memory_order_relaxed))
-      entry->referenced.store(true, std::memory_order_relaxed);
-    InputFile *owner = entry->owner();
-    if (!owner || !owner->lazy)
-      continue;
-    uint32_t cur = owner->discoveredBy.load(std::memory_order_relaxed);
-    while (index < cur) {
-      if (owner->discoveredBy.compare_exchange_weak(
-              cur, index, std::memory_order_relaxed)) {
-        found.push_back({owner, entry});
-        break;
-      }
-    }
-  }
-}
-
-static bool loadFoundLazyFiles(ArrayRef<std::vector<FoundLazy>> found,
-                               std::vector<InputFile *> &loaded) {
-  bool invalidated = false;
-  for (size_t i = 0; i < found.size(); ++i) {
-    for (const FoundLazy &f : found[i]) {
-      if (!f.file->lazy ||
-          f.file->discoveredBy.load(std::memory_order_relaxed) != i)
-        continue;
-      if (f.reason->owner() != f.file) {
-        f.file->discoveredBy.store(UINT32_MAX, std::memory_order_relaxed);
-        invalidated = true;
-      } else {
-        loadLazyFile(f.file, f.reason, loaded);
-      }
-    }
-  }
-  return invalidated;
 }
 
 static std::vector<InputFile *> markLiveArchiveMembers(
@@ -3169,20 +3123,29 @@ static std::vector<InputFile *> markLiveArchiveMembers(
 
   // Traverse references level by level in parallel, loading lazy files in
   // deterministic order so -why_load output does not depend on thread timing.
-  std::vector<std::vector<FoundLazy>> found;
+  std::vector<std::vector<NameEntry *>> found;
   std::vector<InputFile *> level(notLazy.begin(), notLazy.end());
   level.insert(level.end(), loaded.begin(), loaded.end());
   while (!level.empty()) {
     size_t numLoaded = loaded.size();
-    do {
-      found.assign(level.size(), {});
-      parallelFor(0, level.size(), [&](size_t i) {
-        scanRefsForLazyOwners(level[i], i, found[i]);
-      });
-    } while (loadFoundLazyFiles(found, loaded));
+    found.assign(level.size(), {});
+    parallelFor(0, level.size(), [&](size_t i) {
+      for (NameEntry *entry : level[i]->refs) {
+        if (!entry->referenced.load(std::memory_order_relaxed))
+          entry->referenced.store(true, std::memory_order_relaxed);
+        InputFile *owner = entry->owner();
+        if (owner && owner->lazy)
+          found[i].push_back(entry);
+      }
+      level[i]->refs = {};
+    });
+    // Loading a file can change who owns the names that follow, so look up the
+    // owner again here.
+    for (const std::vector<NameEntry *> &entries : found)
+      for (NameEntry *entry : entries)
+        if (InputFile *owner = entry->owner(); owner->lazy)
+          loadLazyFile(owner, entry, loaded);
 
-    for (InputFile *file : level)
-      file->refs = {};
     level.assign(loaded.begin() + numLoaded, loaded.end());
   }
 

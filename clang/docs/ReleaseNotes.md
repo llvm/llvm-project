@@ -249,6 +249,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Clang now correctly mangles `__real__` and `__imag__` operators in template
+  definitions. Previously these operators were simply dropped from the mangled
+  expressions. This is technically an ABI break, however the specific
+  requirements needed to encounter this change are extremely unlikely to exist
+  in any real world code.
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
@@ -463,6 +469,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Updates Unicode Names data to Unicode 18.0 (from Unicode 18.0 Beta).
 
+- Precompiled headers and modules no longer list hidden friends of implicit
+  class template instantiations in their namespace's lookup table. These
+  friends are found through the class instead, which makes argument-dependent
+  lookup of commonly used names, such as `operator==` or `swap`, faster in
+  translation units that import large modules.
+
 - `clang-scan-deps` now reports the directories whose listing a module depends
   on, such as umbrella directories, via `directory-deps` in its
   `experimental-full` output. When the listing of one of these directories or
@@ -476,6 +488,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   using the Itanium C++ ABI, taking the static type of the object in the call
   expression into account where possible. This can improve devirtualization
   when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
+
+- Reduced BMIs no longer contain the implicit instantiations of templates from
+  the global module fragment that only the module unit's own code needs, such
+  as instantiations used only by the bodies of non-inline functions. Importers
+  that need one instantiate it themselves. This makes reduced BMIs smaller and
+  usually makes translation units that import them faster to compile. Modules can
+  instantiate commonly used specializations for their importers; see
+  {doc}`StandardCPlusPlusModules`. The previous behavior can be restored with
+  `-Xclang -fno-modules-elide-unused-gmf-instantiations`.
 
 ### New Compiler Flags
 
@@ -583,6 +604,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   collected with these flags by older compilers may no longer match such
   functions.
 
+- `-ffile-prefix-map` is now also applied to the source file paths recorded in
+  the BMIs of C++20 named modules. This lets BMIs built in different build
+  directories be bit-identical. Map the build directory to `.` to have the
+  recorded paths resolved against the importer's working directory. Header
+  units, precompiled headers and Clang modules (built from a module map) are
+  not affected.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang
@@ -670,6 +698,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Improvements to Clang's diagnostics
 
+- The `translation unit is too large for Clang to process: ran out of source
+  locations` error now reports a source location and the per-file
+  source-location usage breakdown when the address space is exhausted by macro
+  expansion, matching the existing behavior for included files.
+
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 
@@ -686,6 +719,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed spurious `-Wimplicit-void-ptr-cast` warnings in C for parenthesized
   null pointer macros such as `(NULL)`. (#GH171874)
+
+- `-Wfortify-source` now diagnoses destination buffer-size mismatches in calls to
+  `read`, `pread`, `pread64`, `readlink`, `readlinkat`, and `getcwd` when the buffer
+  size and byte count are statically known. It also diagnoses source buffer
+  over-reads in `write`, `pwrite`, and `pwrite64`.
 
 - `-Wfortify-source` now diagnoses when `strlcat`, `__builtin_strlcat`, `strlcpy`, or
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
@@ -1064,12 +1102,28 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   through a typedef or alias, which made messages show identical types such as
   `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
 
+- Clang now points to the backslash that continues a function-like macro
+  definition when a directive such as `#include` on the next line triggers
+  a stringization error. (#GH97482)
+
+- Fixed diagnostic source ranges for empty delimited escape sequences and
+  incomplete named universal character names.
+
+- Non-viable candidates for a call without an object argument, such as
+  `S::f(...)` naming static member functions, are now ordered by the quality of
+  their argument conversions, as candidates for free functions already were.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
 
 ### Bug Fixes in This Version
 
+- Fixed an assertion failure when parsing an `asm` label followed by a
+  parenthesized expression list in C. (#GH122120)
+- Fixed a bug in C++11 and later where token pasting (`##`) producing a
+  character or string literal with a reserved `ud-suffix` (not starting with
+  `_`) was rejected as an invalid preprocessing token. (#GH132535)
 - Fixed a bug where token pasting (`##`) producing an invalid universal
   character name (such as `\u0000`), invalid raw string literal, or other
   unknown token was not diagnosed as an invalid preprocessing token.
@@ -1172,10 +1226,18 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Clang now normalize `\r\n` to `\n` during `-E` to avoid emitting `\r\r\n`. (#GH122070)
+- Fixed a crash in function template partial ordering during constructor signature help in a class template with a pack. (#GH226788)
 - `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
   ends up in the dependency output. (#GH120891)
+- Fixed a rejected `#pragma clang fp` leaving the rest of the pragma to be
+  parsed as code when it came from a macro expansion.
+- Macros used in `#pragma clang fp` are now expanded in `-E` output.
+  Previously the output could fail to compile.
+- Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
+  a module. (#GH255107)
 
 #### Bug Fixes to Compiler Builtins
 
@@ -1382,6 +1444,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   copy so the union's object representation is copied, matching the defaulted
   union copy constructor.
 
+- Fixed an assertion failure when emitting code that uses C++26 `constexpr`
+  structured bindings. (#GH253589)
+
 - Compute value dependence correctly for structured bindings. This mostly
   affect C++26 constexpr structured bindings and expansion statements, but
   also affects some uses of plain structured bindings. (#GH211930)
@@ -1571,6 +1636,18 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameter of pointer or reference type is substituted with a pointer or
   reference to a subobject.
 
+- Fixed a spurious "inline declaration of X follows non-inline definition"
+  error when a function template or variable is declared without `inline` in
+  one imported module and defined `inline` in another, and its headers are
+  then included textually. Whether the error appeared depended on the import
+  order. (#GH252028)
+
+- Clang now diagnoses uses of a function template specialization that becomes
+  an immediate function once its template is defined.
+  
+- Clang no longer rejects immediate-escalating expressions in constexpr member
+  functions of class templates.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1723,14 +1800,23 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 #### X86 Support
 
 - Support `AVX10_V2_AUX` ISA (`-mavx10v2aux`).
+- Support ACE FP16/FP32 outer product ISAs (`-maceopfp16`, `-maceopfp32`).
 - Support `AVX10.3` ISA (`-mavx10.3`), including the `VPINTERLEAVE`
   intrinsics.
+- Support `AVX10_VPMLDSABFLYDQ` ISA (`-mavx10vpmldsabflydq`).
 - `__FLT_EVAL_METHOD__` is now 0 instead of 2 when SSE is disabled and float
   and double are not evaluated in x87 registers: when x87 is also disabled, for
   example with `-mno-sse -mno-x87`, `-mgeneral-regs-only` or `-march=lakemont`,
   matching GCC, or when the `soft-float` target feature is set. `-msoft-float`
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
+- `_directstoreu_u64` now takes an `unsigned long long` value instead of
+  `unsigned long`, matching GCC and the Intel Intrinsics Guide. Previously the
+  upper 32 bits of the value were dropped on targets where `long` is 32-bit,
+  such as 64-bit Windows, and constant arguments could crash the backend.
+- The mask argument of `_mm_mask_sqrt_sh` and `_mm_maskz_sqrt_sh` is now
+  `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
+  Guide.
 - `-march=razorlake` is now supported.
 
 #### Arm and AArch64 Support
@@ -1836,6 +1922,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   CUDA device code. Previously these were silently ignored, potentially causing
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
+
+- On FreeBSD, `--hip-link` and links with HIP inputs now add the HIP runtime
+  library (`libamdhip64.so`) as on Linux, so `-lamdhip64` no longer has to be
+  passed by hand. Similarly, `-fsycl` now adds the SYCL runtime library
+  (`libLLVMSYCL.so`).
 
 #### CUDA Support
 
@@ -2081,6 +2172,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - Fixed an OpenMP `requires` directive read from a PCH or module losing its effect on
   semantic checks, which caused spurious `reverse_offload` errors.
 - Fixed a crash on `cancel taskgroup` inside a `masked taskloop` directive. (#GH154552)
+- Added parsing and semantic analysis for the OpenMP 6.0 `taskgraph`
+  directive. Code generation is not supported yet.
 - Added the OpenMP 6.1 `#pragma omp flatten` loop transformation and the
   `depth` clause. Flatten combines perfectly nested canonical loops into one
   loop. `depth(k)` selects how many outermost loops to combine (default 2).
@@ -2129,6 +2222,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   but not by `collapse`. (#GH199449)
 - Fixed a crash when a non-static data member appears in a `lastprivate` clause
   inside a member function template of a non-template class. (#GH144302)
+- Fixed a crash on an OpenMP directive inside the trailing return type of a
+  lambda. (#GH210261)
 - Fixed a crash when a `linear` clause with the `uval` modifier names a
   reference without an initializer, such as a reference parameter. (#GH108166)
 - Loop-transforming constructs such as `tile` and `unroll` are now allowed
@@ -2184,6 +2279,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - On a target device, a `declare variant` with `adjust_args` using
   `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
   as required by OpenMP 6.0.
+- Added parsing and semantic analysis support for the optional
+  `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
+  generation does not support the argument yet and reports an error.
 
 ### SYCL Support
 

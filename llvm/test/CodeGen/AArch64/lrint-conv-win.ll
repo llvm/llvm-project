@@ -5,8 +5,7 @@
 define i64 @testmsxs(float %x) {
 ; CHECK-LABEL: testmsxs:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs w8, s0
+; CHECK-NEXT:    fcvtns w8, s0
 ; CHECK-NEXT:    sxtw x0, w8
 ; CHECK-NEXT:    ret
 entry:
@@ -18,8 +17,7 @@ entry:
 define i32 @testmsws(float %x) {
 ; CHECK-LABEL: testmsws:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs w0, s0
+; CHECK-NEXT:    fcvtns w0, s0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call i32 @llvm.lrint.i32.f32(float %x)
@@ -29,8 +27,7 @@ entry:
 define i64 @testmsxd(double %x) {
 ; CHECK-LABEL: testmsxd:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx d0, d0
-; CHECK-NEXT:    fcvtzs w8, d0
+; CHECK-NEXT:    fcvtns w8, d0
 ; CHECK-NEXT:    sxtw x0, w8
 ; CHECK-NEXT:    ret
 entry:
@@ -42,8 +39,7 @@ entry:
 define i32 @testmswd(double %x) {
 ; CHECK-LABEL: testmswd:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx d0, d0
-; CHECK-NEXT:    fcvtzs w0, d0
+; CHECK-NEXT:    fcvtns w0, d0
 ; CHECK-NEXT:    ret
 entry:
   %0 = tail call i32 @llvm.lrint.i32.f64(double %x)

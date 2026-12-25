@@ -1178,18 +1178,26 @@ workspace_root(name = "workspace_root")
 
 cc_library(
     name = "ast",
-    srcs = glob([
-        "lib/AST/*.cpp",
-        "lib/AST/*.h",
-        "lib/AST/ByteCode/*.cpp",
-        "lib/AST/ByteCode/*.h",
-    ]) + [
+    srcs = glob(
+        [
+            "lib/AST/*.cpp",
+            "lib/AST/*.h",
+            "lib/AST/ByteCode/*.cpp",
+            "lib/AST/ByteCode/*.h",
+        ],
+        exclude = [
+            "lib/AST/ByteCode/Context.h",
+        ],
+    ) + [
         "lib/AST/AttrDocTable.inc",
         "lib/AST/ByteCode/Opcodes.inc",
     ],
     hdrs = glob([
         "include/clang/AST/*.h",
-    ]),
+    ]) + [
+        # Included by lib/Serialization/ASTReaderDecl.cpp.
+        "lib/AST/ByteCode/Context.h",
+    ],
     copts = [
         # FIXME: This is necessary to allow "file relative" include paths from
         # non-generated `srcs` to find generated `srcs` above. Bazel should
@@ -1257,10 +1265,7 @@ cc_library(
         "lib/Index/*.cpp",
         "lib/Index/*.h",
     ]),
-    hdrs = glob([
-        "include/clang/Index/*.h",
-        "include/clang-c/*.h",
-    ]),
+    hdrs = glob(["include/clang/Index/*.h"]),
     includes = ["include"],
     deps = [
         ":ast",
@@ -1678,6 +1683,7 @@ cc_library(
         "//llvm:Option",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//llvm:config",
     ],
 )
 
@@ -2407,7 +2413,6 @@ cc_library(
     hdrs = glob([
         "include/clang/Serialization/*.h",
     ]),
-    features = ["-layering_check"],
     includes = ["include"],
     textual_hdrs = glob([
         "include/clang/Serialization/*.def",
@@ -2456,6 +2461,7 @@ cc_library(
     ] + select({
         ":cir_enabled": [
             ":cir_frontend_action",
+            ":cir_lowering_common",
             ":cir_transforms",
             "//mlir:IR",
             "//mlir:Pass",
@@ -2506,6 +2512,9 @@ cc_plugin_library(
         "@platforms//os:windows": ["-D_CINDEX_LIB_"],
         "//conditions:default": [],
     }),
+    # `strip_include_prefix` creates a `_virtual_includes` copy of `clang-c/*.h`
+    # that duplicates headers owned by `:sema` / `:libclang_static`.
+    features = ["-header_modules"],
     strip_include_prefix = "include",
     deps = [
         ":ast",
@@ -3038,14 +3047,14 @@ cc_library(
         "lib/ScalableStaticAnalysis/Core/**/*.cpp",
         "lib/ScalableStaticAnalysis/Core/**/*.h",
     ]),
-    hdrs = glob(["include/clang/ScalableStaticAnalysis/Core/**/*.h"] + [
-        "include/clang/ScalableStaticAnalysis/SSAFBuiltinForceLinker.h",
-        "include/clang/ScalableStaticAnalysis/SSAFForceLinker.h",
-    ]),
+    hdrs = glob(["include/clang/ScalableStaticAnalysis/Core/**/*.h"]),
     textual_hdrs = glob([
         "include/clang/ScalableStaticAnalysis/Core/**/*.def",
         "include/clang/ScalableStaticAnalysis/*.def",
-    ]),
+    ]) + [
+        "include/clang/ScalableStaticAnalysis/SSAFBuiltinForceLinker.h",
+        "include/clang/ScalableStaticAnalysis/SSAFForceLinker.h",
+    ],
     deps = [
         ":ast",
         ":support",
@@ -3399,6 +3408,7 @@ cc_library(
         ":cir_target_lowering",
         "//llvm:ABI",
         "//llvm:Core",
+        "//llvm:FrontendOffloading",
         "//llvm:Support",
         "//llvm:TargetParser",
         "//mlir:ABI",

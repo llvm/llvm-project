@@ -92,6 +92,10 @@ def loongarch_vfrecipe: SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchVFRECIPE>;
 def loongarch_vfrsqrte: SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchVFRSQRTE>;
 def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
 
+// Vector floating-point maximum / minimum by magnitude
+def loongarch_vfmaxa: SDNode<"LoongArchISD::VFMAXA", SDTFPBinOp>;
+def loongarch_vfmina: SDNode<"LoongArchISD::VFMINA", SDTFPBinOp>;
+
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
 def loongarch_vsrli : SDNode<"LoongArchISD::VSRLI", SDT_LoongArchV1RUimm>;
@@ -2684,6 +2688,10 @@ defm : PatVrVrF<fdiv, "VFDIV">;
 defm : PatVrVrF<fmaxnum, "VFMAX">;
 defm : PatVrVrF<fminnum, "VFMIN">;
 
+// VFMAXA_{S/D}, VFMINA_{S/D}
+defm : PatVrVrF<loongarch_vfmaxa, "VFMAXA">;
+defm : PatVrVrF<loongarch_vfmina, "VFMINA">;
+
 // VFMADD_{S/D}
 def : Pat<(fma v4f32:$vj, v4f32:$vk, v4f32:$va),
           (VFMADD_S v4f32:$vj, v4f32:$vk, v4f32:$va)>;
@@ -3184,6 +3192,12 @@ defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, froundeven,
                            "VFTINTRNE_W_S", "VFTINTRNE_L_D", "VFTINTRNE_W_D">;
 defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, ftrunc,
                            "VFTINTRZ_W_S", "VFTINTRZ_L_D", "VFTINTRZ_W_D">;
+defm : PatVrFToIntRoundLSX<fp_to_sint, fp_to_sint_sat, frint,
+                           "VFTINT_W_S", "VFTINT_L_D", "VFTINT_W_D">;
+
+// VFTINT_{WU_S/LU_D}
+def : Pat<(v4i32 (fp_to_uint (frint v4f32:$vj))), (VFTINT_WU_S v4f32:$vj)>;
+def : Pat<(v2i64 (fp_to_uint (frint v2f64:$vj))), (VFTINT_LU_D v2f64:$vj)>;
 
 // VFTINTRZ_{W_SU/L_DU}
 def : Pat<(v4i32 (fp_to_uint v4f32:$vj)), (VFTINTRZ_WU_S v4f32:$vj)>;
@@ -3644,6 +3658,7 @@ defm : PatVrF<fceil, "VFRINTRP">;
 defm : PatVrF<ffloor, "VFRINTRM">;
 defm : PatVrF<ftrunc, "VFRINTRZ">;
 defm : PatVrF<froundeven, "VFRINTRNE">;
+defm : PatVrF<frint, "VFRINT">;
 
 def : Pat<(v4f32 (loongarch_vfcvt_s_d (v2f64 LSX128:$vj), (v2f64 LSX128:$vk))),
           (VFCVT_S_D LSX128:$vj, LSX128:$vk)>;

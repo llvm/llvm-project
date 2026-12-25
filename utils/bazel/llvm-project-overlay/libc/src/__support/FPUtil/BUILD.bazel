@@ -239,22 +239,20 @@ libc_support_library(
 
 libc_support_library(
     name = "hypot",
-    hdrs = ["Hypot.h"],
+    hdrs = ["hypot.h"],
     deps = [
-        ":cast",
         ":except_value_utils",
         ":fenv_impl",
         ":fp_bits",
         ":rounding_mode",
         "//libc/hdr:fenv_macros",
-        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support:common",
         "//libc/src/__support:uint128",
         "//libc/src/__support/CPP:bit",
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
-        "//libc/src/__support/macros/properties:types",
     ],
 )
 
@@ -491,6 +489,27 @@ libc_support_library(
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
+    name = "float16",
+    hdrs = ["float16.h"],
+    deps = [
+        ":basic_operations",
+        ":cast",
+        ":comparison_operations",
+        ":dyadic_float",
+        ":fenv_impl",
+        ":fp_bits",
+        "//libc/hdr:stdint_proxy",
+        "//libc/src/__support:sign",
+        "//libc/src/__support/CPP:algorithm",
+        "//libc/src/__support/CPP:limits",
+        "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:types",
     ],
 )
 
