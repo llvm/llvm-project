@@ -32,6 +32,7 @@ add_llvm_unittest(UtilsTests
   ScalarEvolutionExpanderTest.cpp
   SizeOptsTest.cpp
   SSAUpdaterBulkTest.cpp
+  SSAUpdaterTest.cpp
   UnrollLoopTest.cpp
   ValueMapperTest.cpp
   ProfDataUtilTest.cpp
