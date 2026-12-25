@@ -53,7 +53,7 @@ void check_signed_zero_counts<float>(const std::vector<float>& orig, const float
 
 template <class T>
 T make_edge_value(std::mt19937_64& rng, std::true_type) {
-  switch (rng() % 12) {
+  switch (rng() % 14) {
   case 0:
     return T(-0.0);
   case 1:
@@ -64,13 +64,21 @@ T make_edge_value(std::mt19937_64& rng, std::true_type) {
   case 3:
     return -std::numeric_limits<T>::infinity();
 #endif
+#if !defined(__arm__)
+  // 32-bit ARM NEON flushes subnormals to zero in libc++'s auto-vectorized
+  // __bitset_partition, disagreeing with scalar VFP in std::stable_sort.
   case 4:
     return std::numeric_limits<T>::denorm_min();
   case 5:
     return -std::numeric_limits<T>::denorm_min();
+#endif
   case 6:
-    return std::numeric_limits<T>::max();
+    return std::numeric_limits<T>::min();
   case 7:
+    return -std::numeric_limits<T>::min();
+  case 8:
+    return std::numeric_limits<T>::max();
+  case 9:
     return std::numeric_limits<T>::lowest();
   default:
     return static_cast<T>(static_cast<std::int32_t>(rng())) * T(0.125);
