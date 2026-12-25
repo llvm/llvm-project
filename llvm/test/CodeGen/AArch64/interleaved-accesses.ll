@@ -4111,6 +4111,224 @@ entry:
 }
 
 
+; The two interleaved halves are %v1 then %v0, so st2 must store { %v1, %v0 }.
+define void @store_factor2_swapped(ptr %ptr, <2 x i32> %v0, <2 x i32> %v1) {
+; NEON-LABEL: store_factor2_swapped:
+; NEON:       // %bb.0:
+; NEON-NEXT:    // kill: def $d0 killed $d0 def $q0
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    zip1 v0.4s, v1.4s, v0.4s
+; NEON-NEXT:    str q0, [x0]
+; NEON-NEXT:    ret
+;
+; NO_NEON-LABEL: store_factor2_swapped:
+; NO_NEON:       // %bb.0:
+; NO_NEON-NEXT:    stp w4, w2, [x0, #8]
+; NO_NEON-NEXT:    stp w3, w1, [x0]
+; NO_NEON-NEXT:    ret
+;
+; CHECK-GI-LABEL: store_factor2_swapped:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-GI-NEXT:    zip1 v0.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    str q0, [x0]
+; CHECK-GI-NEXT:    ret
+  %interleaved.vec = shufflevector <2 x i32> %v0, <2 x i32> %v1, <4 x i32> <i32 2, i32 0, i32 3, i32 1>
+  store <4 x i32> %interleaved.vec, ptr %ptr, align 4
+  ret void
+}
+
+define void @store_factor2_swapped_q(ptr %ptr, <4 x i32> %v0, <4 x i32> %v1) {
+; NEON-IAENABLED-LABEL: store_factor2_swapped_q:
+; NEON-IAENABLED:       // %bb.0:
+; NEON-IAENABLED-NEXT:    // kill: def $q1 killed $q1 def $q1_q2
+; NEON-IAENABLED-NEXT:    mov v2.16b, v0.16b
+; NEON-IAENABLED-NEXT:    st2 { v1.4s, v2.4s }, [x0]
+; NEON-IAENABLED-NEXT:    ret
+;
+; NEON-IADISABLED-LABEL: store_factor2_swapped_q:
+; NEON-IADISABLED:       // %bb.0:
+; NEON-IADISABLED-NEXT:    zip2 v2.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    zip1 v0.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    stp q0, q2, [x0]
+; NEON-IADISABLED-NEXT:    ret
+;
+; NO_NEON-LABEL: store_factor2_swapped_q:
+; NO_NEON:       // %bb.0:
+; NO_NEON-NEXT:    ldr w8, [sp]
+; NO_NEON-NEXT:    stp w7, w3, [x0, #16]
+; NO_NEON-NEXT:    stp w6, w2, [x0, #8]
+; NO_NEON-NEXT:    stp w8, w4, [x0, #24]
+; NO_NEON-NEXT:    stp w5, w1, [x0]
+; NO_NEON-NEXT:    ret
+;
+; CHECK-GI-LABEL: store_factor2_swapped_q:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    zip1 v2.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    zip2 v0.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    stp q2, q0, [x0]
+; CHECK-GI-NEXT:    ret
+  %interleaved.vec = shufflevector <4 x i32> %v0, <4 x i32> %v1, <8 x i32> <i32 4, i32 0, i32 5, i32 1, i32 6, i32 2, i32 7, i32 3>
+  store <8 x i32> %interleaved.vec, ptr %ptr, align 4
+  ret void
+}
+
+; The parts are the high half of %v0, the low half of %v0, then the low half
+; of %v1.
+define void @store_factor3_swapped(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1) {
+; NEON-IAENABLED-LABEL: store_factor3_swapped:
+; NEON-IAENABLED:       // %bb.0:
+; NEON-IAENABLED-NEXT:    mov v4.16b, v2.16b
+; NEON-IAENABLED-NEXT:    mov v2.16b, v1.16b
+; NEON-IAENABLED-NEXT:    mov v3.16b, v0.16b
+; NEON-IAENABLED-NEXT:    st3 { v2.4s, v3.4s, v4.4s }, [x0]
+; NEON-IAENABLED-NEXT:    ret
+;
+; NEON-IADISABLED-LABEL: store_factor3_swapped:
+; NEON-IADISABLED:       // %bb.0:
+; NEON-IADISABLED-NEXT:    ext v3.16b, v0.16b, v0.16b, #12
+; NEON-IADISABLED-NEXT:    uzp1 v4.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    trn1 v5.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    ext v3.16b, v1.16b, v3.16b, #8
+; NEON-IADISABLED-NEXT:    uzp2 v0.4s, v0.4s, v4.4s
+; NEON-IADISABLED-NEXT:    mov v5.d[1], v1.d[0]
+; NEON-IADISABLED-NEXT:    mov v3.s[0], v2.s[2]
+; NEON-IADISABLED-NEXT:    mov v0.s[1], v2.s[1]
+; NEON-IADISABLED-NEXT:    mov v5.s[2], v2.s[0]
+; NEON-IADISABLED-NEXT:    mov v3.s[3], v2.s[3]
+; NEON-IADISABLED-NEXT:    stp q5, q0, [x0]
+; NEON-IADISABLED-NEXT:    str q3, [x0, #32]
+; NEON-IADISABLED-NEXT:    ret
+;
+; NO_NEON-LABEL: store_factor3_swapped:
+; NO_NEON:       // %bb.0:
+; NO_NEON-NEXT:    ldr w8, [sp, #24]
+; NO_NEON-NEXT:    ldr w9, [sp]
+; NO_NEON-NEXT:    mov w11, w4
+; NO_NEON-NEXT:    ldr w10, [sp, #32]
+; NO_NEON-NEXT:    ldr w12, [sp, #16]
+; NO_NEON-NEXT:    mov w13, w2
+; NO_NEON-NEXT:    orr x8, x8, x9, lsl #32
+; NO_NEON-NEXT:    mov w9, w7
+; NO_NEON-NEXT:    // kill: def $w3 killed $w3 def $x3
+; NO_NEON-NEXT:    // kill: def $w6 killed $w6 def $x6
+; NO_NEON-NEXT:    // kill: def $w1 killed $w1 def $x1
+; NO_NEON-NEXT:    orr x10, x11, x10, lsl #32
+; NO_NEON-NEXT:    orr x9, x9, x3, lsl #32
+; NO_NEON-NEXT:    ldr w11, [sp, #8]
+; NO_NEON-NEXT:    stp x8, x10, [x0, #32]
+; NO_NEON-NEXT:    orr x8, x13, x12, lsl #32
+; NO_NEON-NEXT:    mov w10, w5
+; NO_NEON-NEXT:    orr x11, x11, x6, lsl #32
+; NO_NEON-NEXT:    stp x8, x9, [x0, #16]
+; NO_NEON-NEXT:    orr x9, x10, x1, lsl #32
+; NO_NEON-NEXT:    stp x9, x11, [x0]
+; NO_NEON-NEXT:    ret
+;
+; CHECK-GI-LABEL: store_factor3_swapped:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov s3, v1.s[0]
+; CHECK-GI-NEXT:    mov s4, v0.s[1]
+; CHECK-GI-NEXT:    mov s5, v2.s[2]
+; CHECK-GI-NEXT:    mov v3.s[1], v0.s[0]
+; CHECK-GI-NEXT:    mov v4.s[1], v2.s[1]
+; CHECK-GI-NEXT:    mov v5.s[1], v1.s[3]
+; CHECK-GI-NEXT:    mov v3.s[2], v2.s[0]
+; CHECK-GI-NEXT:    mov v4.s[2], v1.s[2]
+; CHECK-GI-NEXT:    mov v5.s[2], v0.s[3]
+; CHECK-GI-NEXT:    mov v3.s[3], v1.s[1]
+; CHECK-GI-NEXT:    mov v4.s[3], v0.s[2]
+; CHECK-GI-NEXT:    mov v5.s[3], v2.s[3]
+; CHECK-GI-NEXT:    stp q3, q4, [x0]
+; CHECK-GI-NEXT:    str q5, [x0, #32]
+; CHECK-GI-NEXT:    ret
+  %interleaved.vec = shufflevector <8 x i32> %v0, <8 x i32> %v1, <12 x i32> <i32 4, i32 0, i32 8, i32 5, i32 1, i32 9, i32 6, i32 2, i32 10, i32 7, i32 3, i32 11>
+  store <12 x i32> %interleaved.vec, ptr %ptr, align 4
+  ret void
+}
+
+; The first two parts are swapped: the high half of %v0 comes first.
+define void @store_factor4_swapped(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1) {
+; NEON-IAENABLED-LABEL: store_factor4_swapped:
+; NEON-IAENABLED:       // %bb.0:
+; NEON-IAENABLED-NEXT:    mov v6.16b, v3.16b
+; NEON-IAENABLED-NEXT:    mov v5.16b, v2.16b
+; NEON-IAENABLED-NEXT:    mov v3.16b, v1.16b
+; NEON-IAENABLED-NEXT:    mov v4.16b, v0.16b
+; NEON-IAENABLED-NEXT:    st4 { v3.4s, v4.4s, v5.4s, v6.4s }, [x0]
+; NEON-IAENABLED-NEXT:    ret
+;
+; NEON-IADISABLED-LABEL: store_factor4_swapped:
+; NEON-IADISABLED:       // %bb.0:
+; NEON-IADISABLED-NEXT:    ext v4.16b, v0.16b, v0.16b, #12
+; NEON-IADISABLED-NEXT:    zip1 v5.4s, v2.4s, v3.4s
+; NEON-IADISABLED-NEXT:    trn1 v6.4s, v2.4s, v3.4s
+; NEON-IADISABLED-NEXT:    zip2 v7.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    zip2 v3.4s, v2.4s, v3.4s
+; NEON-IADISABLED-NEXT:    trn2 v16.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    zip1 v0.4s, v1.4s, v0.4s
+; NEON-IADISABLED-NEXT:    ext v4.16b, v1.16b, v4.16b, #12
+; NEON-IADISABLED-NEXT:    ext v1.16b, v2.16b, v5.16b, #8
+; NEON-IADISABLED-NEXT:    mov v7.d[1], v6.d[1]
+; NEON-IADISABLED-NEXT:    mov v16.d[1], v5.d[1]
+; NEON-IADISABLED-NEXT:    mov v4.d[1], v3.d[1]
+; NEON-IADISABLED-NEXT:    mov v0.d[1], v1.d[1]
+; NEON-IADISABLED-NEXT:    stp q0, q16, [x0]
+; NEON-IADISABLED-NEXT:    stp q7, q4, [x0, #32]
+; NEON-IADISABLED-NEXT:    ret
+;
+; NO_NEON-LABEL: store_factor4_swapped:
+; NO_NEON:       // %bb.0:
+; NO_NEON-NEXT:    ldr w8, [sp, #64]
+; NO_NEON-NEXT:    ldr w9, [sp, #32]
+; NO_NEON-NEXT:    ldr w10, [sp, #24]
+; NO_NEON-NEXT:    str w4, [x0, #52]
+; NO_NEON-NEXT:    str w8, [x0, #60]
+; NO_NEON-NEXT:    ldr w8, [sp]
+; NO_NEON-NEXT:    str w9, [x0, #56]
+; NO_NEON-NEXT:    ldr w9, [sp, #56]
+; NO_NEON-NEXT:    str w10, [x0, #40]
+; NO_NEON-NEXT:    stp w9, w8, [x0, #44]
+; NO_NEON-NEXT:    ldr w8, [sp, #48]
+; NO_NEON-NEXT:    ldr w9, [sp, #16]
+; NO_NEON-NEXT:    str w3, [x0, #36]
+; NO_NEON-NEXT:    stp w8, w7, [x0, #28]
+; NO_NEON-NEXT:    ldr w8, [sp, #40]
+; NO_NEON-NEXT:    str w9, [x0, #24]
+; NO_NEON-NEXT:    ldr w9, [sp, #8]
+; NO_NEON-NEXT:    str w2, [x0, #20]
+; NO_NEON-NEXT:    stp w8, w6, [x0, #12]
+; NO_NEON-NEXT:    stp w1, w9, [x0, #4]
+; NO_NEON-NEXT:    str w5, [x0]
+; NO_NEON-NEXT:    ret
+;
+; CHECK-GI-LABEL: store_factor4_swapped:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov s4, v1.s[0]
+; CHECK-GI-NEXT:    mov s5, v1.s[1]
+; CHECK-GI-NEXT:    mov s6, v1.s[2]
+; CHECK-GI-NEXT:    mov s1, v1.s[3]
+; CHECK-GI-NEXT:    mov v4.s[1], v0.s[0]
+; CHECK-GI-NEXT:    mov v5.s[1], v0.s[1]
+; CHECK-GI-NEXT:    mov v6.s[1], v0.s[2]
+; CHECK-GI-NEXT:    mov v1.s[1], v0.s[3]
+; CHECK-GI-NEXT:    mov v4.s[2], v2.s[0]
+; CHECK-GI-NEXT:    mov v5.s[2], v2.s[1]
+; CHECK-GI-NEXT:    mov v6.s[2], v2.s[2]
+; CHECK-GI-NEXT:    mov v1.s[2], v2.s[3]
+; CHECK-GI-NEXT:    mov v4.s[3], v3.s[0]
+; CHECK-GI-NEXT:    mov v5.s[3], v3.s[1]
+; CHECK-GI-NEXT:    mov v6.s[3], v3.s[2]
+; CHECK-GI-NEXT:    mov v1.s[3], v3.s[3]
+; CHECK-GI-NEXT:    stp q4, q5, [x0]
+; CHECK-GI-NEXT:    stp q6, q1, [x0, #32]
+; CHECK-GI-NEXT:    ret
+  %interleaved.vec = shufflevector <8 x i32> %v0, <8 x i32> %v1, <16 x i32> <i32 4, i32 0, i32 8, i32 12, i32 5, i32 1, i32 9, i32 13, i32 6, i32 2, i32 10, i32 14, i32 7, i32 3, i32 11, i32 15>
+  store <16 x i32> %interleaved.vec, ptr %ptr, align 4
+  ret void
+}
+
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; NO_NEON-IADISABLED: {{.*}}
 ; NO_NEON-IAENABLED: {{.*}}
