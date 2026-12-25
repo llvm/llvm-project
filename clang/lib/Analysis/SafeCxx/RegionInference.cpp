@@ -350,6 +350,14 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
       }
       Info.Type = pointeeOf(Info.Type);
       break;
+    case Projection::Subslice: {
+      QualType Element;
+      uint64_t Size;
+      if (!Info.Type.isNull() &&
+          Ctx.getSafeCxxArrayElements(Info.Type, Element, Size))
+        Info.Type = Ctx.getSafeCxxSliceType(Element);
+      break;
+    }
     case Projection::Index:
     case Projection::ConstantIndex:
       if (!Info.Type.isNull()) {

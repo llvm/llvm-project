@@ -3671,6 +3671,11 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
                                     BuiltinID == Builtin::BI__rel_write);
   case Builtin::BI__slice_pointer:
     return BuiltinSafeCxxSlicePointer(*this, TheCall);
+  case Builtin::BI__slice_pattern_element:
+  case Builtin::BI__slice_pattern_rest:
+    Diag(TheCall->getBeginLoc(), diag::err_safecxx_slice_pattern_builtin)
+        << Context.BuiltinInfo.getName(BuiltinID);
+    return ExprError();
   case Builtin::BI__dyn_destroy:
     return BuiltinSafeCxxDyn(*this, TheCall, BuiltinID, Context.VoidTy);
   case Builtin::BI__dyn_address:

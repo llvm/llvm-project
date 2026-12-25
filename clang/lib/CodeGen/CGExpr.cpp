@@ -6407,15 +6407,16 @@ void CodeGenFunction::EmitSafeCxxMatch(
   // variable, since a match may be evaluated conditionally. A temporary
   // operand is a full-expression temporary.
   const VarDecl *Var = M->getOperandVar();
-  LValue Operand;
+  llvm::Value *Operand;
   const auto *MTE =
       dyn_cast<MaterializeTemporaryExpr>(Var->getInit()->IgnoreParens());
   collectSafeCxxEndedVarsOnce();
-  if (MTE && !MTE->getExtendingDecl() && SafeCxxEndedVars->count(Var) &&
+  if (MTE && !MTE->getExtendingDecl() &&
+      (SafeCxxEndedVars->count(Var) || hasSafeCxxEndedFields(Var)) &&
       MTE->getType().isDestructedType() == QualType::DK_cxx_destructor) {
     // An arm relocates or drops a binding out of the temporary operand: it
-    // is destroyed at the end of the full-expression only while its drop
-    // flag says it still owns its value.
+    // is destroyed at the end of the full-expression only as far as its drop
+    // flags say it still owns its value.
     QualType Ty = MTE->getType();
     RawAddress Tmp = CreateMemTemp(Ty, "match.tmp");
     // The bind would push a second, unflagged destructor cleanup.
@@ -6424,15 +6425,23 @@ void CodeGenFunction::EmitSafeCxxMatch(
       Init = Bind->getSubExpr();
     EmitAnyExprToMem(Init, Tmp, Ty.getQualifiers(),
                      /*IsInitializer=*/true);
-    pushDestroy(NormalAndEHCleanup, Tmp, Ty, destroyCXXObject,
-                /*useEHCleanupForArray=*/true);
-    pushSafeCxxDropFlag(Var);
-    Operand = MakeAddrLValue(Tmp, Ty);
+    if (hasSafeCxxEndedFields(Var)) {
+      pushSafeCxxPartialDestroy(Var, Tmp);
+    } else {
+      pushDestroy(NormalAndEHCleanup, Tmp, Ty, destroyCXXObject,
+                  /*useEHCleanupForArray=*/true);
+      pushSafeCxxDropFlag(Var);
+    }
+    Operand = Tmp.getPointer();
   } else {
-    Operand = EmitLValue(Var->getInit());
+    // A reference to a slice holds its length too.
+    const Expr *Init = Var->getInit();
+    Operand = Init->getType()->isSafeCxxUnsizedType()
+                  ? EmitSafeCxxSliceAddress(Init)
+                  : EmitLValue(Init).getPointer(*this);
   }
   RawAddress Slot = CreateMemTemp(Var->getType(), "match.operand");
-  Builder.CreateStore(Operand.getPointer(*this), Slot);
+  Builder.CreateStore(Operand, Slot);
   setAddrOfLocalVar(Var, Slot);
 
   // Guards and arm expressions are evaluated conditionally, so their
@@ -7242,6 +7251,11 @@ LValue CodeGenFunction::EmitHLSLArrayAssignLValue(const BinaryOperator *E) {
 
 LValue CodeGenFunction::EmitCallExprLValue(const CallExpr *E,
                                            llvm::CallBase **CallOrInvoke) {
+  if (unsigned ID = E->getBuiltinCallee();
+      ID == Builtin::BI__slice_pattern_element ||
+      ID == Builtin::BI__slice_pattern_rest)
+    return EmitSafeCxxSlicePatternPlace(E);
+
   RValue RV = EmitCallExpr(E, ReturnValueSlot(), CallOrInvoke);
 
   if (!RV.isScalar())
@@ -8168,6 +8182,44 @@ LValue CodeGenFunction::EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E) {
       getContext().getTypeAlignInChars(ElemTy), "slice.elem");
   return MakeAddrLValue(Elem, ElemTy, Base.getBaseInfo(),
                         CGM.getTBAAAccessInfo(ElemTy));
+}
+
+LValue CodeGenFunction::EmitSafeCxxSlicePatternPlace(const CallExpr *E) {
+  const Expr *Object = E->getArg(0);
+  bool IsSlice = Object->getType()->isSafeCxxSliceType();
+  LValue Base = EmitLValue(Object);
+  QualType ElemTy;
+  uint64_t Size = 0;
+  llvm::Value *Length;
+  if (IsSlice) {
+    ElemTy = getContext().getSafeCxxSliceElementType(Object->getType());
+    Length = getSafeCxxSliceLength(*this, Base, Object);
+  } else {
+    getContext().getSafeCxxArrayElements(Object->getType(), ElemTy, Size);
+    Length = llvm::ConstantInt::get(SizeTy, Size);
+  }
+  auto Operand = [&](unsigned I) {
+    return llvm::ConstantInt::get(
+        SizeTy, cast<IntegerLiteral>(E->getArg(I))->getValue().getZExtValue());
+  };
+
+  bool IsElement = E->getBuiltinCallee() == Builtin::BI__slice_pattern_element;
+  // The test of the pattern has established that these are in bounds.
+  llvm::Value *Index = Operand(1);
+  if (IsElement && !Operand(2)->isZero())
+    Index = Builder.CreateNUWSub(Length, Index, "slice.index");
+  llvm::Type *ElemLLVMTy = ConvertTypeForMem(ElemTy);
+  Address Elem = Builder.CreateInBoundsGEP(
+      Base.getAddress().withElementType(ElemLLVMTy), {Index}, ElemLLVMTy,
+      getContext().getTypeAlignInChars(ElemTy), "slice.elem");
+  if (IsElement)
+    return MakeAddrLValue(Elem, ElemTy, Base.getBaseInfo(),
+                          CGM.getTBAAAccessInfo(ElemTy));
+  Length = Builder.CreateNUWSub(
+      Length, Builder.CreateNUWAdd(Operand(1), Operand(2)), "slice.len");
+  return MakeAddrLValue(Elem.withElementType(ConvertTypeForMem(E->getType())),
+                        E->getType(), AlignmentSource::Type)
+      .setSafeCxxSliceLength(Length);
 }
 
 /// The module's Safe C++ panic routine,

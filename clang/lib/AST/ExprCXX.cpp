@@ -1917,6 +1917,13 @@ SafeCxxPattern *SafeCxxPattern::CreateAlternative(
                      LParenLoc, Children, RParenLoc);
 }
 
+SafeCxxPattern *SafeCxxPattern::CreateRest(const ASTContext &C,
+                                           SourceLocation DotDotLoc) {
+  return new (allocate(C, 0))
+      SafeCxxPattern(Rest, nullptr, DotDotLoc, SourceLocation(),
+                     SourceLocation(), SourceLocation(), {}, SourceLocation());
+}
+
 SafeCxxPattern *SafeCxxPattern::CreateValue(const ASTContext &C, Expr *E) {
   Stmt *Children[] = {E};
   return new (allocate(C, 1))
@@ -2028,6 +2035,7 @@ void SafeCxxPattern::collectBindings(SmallVectorImpl<BindingDecl *> &Out) const 
   case Wildcard:
   case Value:
   case Range:
+  case Rest:
     return;
   }
 }
@@ -2045,6 +2053,7 @@ SourceLocation SafeCxxPattern::getBeginLoc() const {
 SourceLocation SafeCxxPattern::getEndLoc() const {
   switch (Kind) {
   case Wildcard:
+  case Rest:
     return Loc;
   case Binding:
     if (SafeCxxPattern *Sub = getSubPattern())

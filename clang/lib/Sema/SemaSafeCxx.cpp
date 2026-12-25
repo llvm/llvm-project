@@ -40,6 +40,7 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -2765,6 +2766,13 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
       return NotOwned(NotOwnedReason::Dereference, UO->getOperatorLoc(),
                       UO->getSubExpr()->getType());
 
+    // A place that a slice pattern names is part of the array or slice.
+    if (const auto *CE = dyn_cast<CallExpr>(Cur);
+        CE && safecxx::mir::isSlicePatternPlace(CE)) {
+      Cur = CE->getArg(0);
+      continue;
+    }
+
     if (isa<CallExpr>(Cur))
       return NotOwned(NotOwnedReason::Call, Cur->getExprLoc(),
                       cast<CallExpr>(Cur)->getCallReturnType(Context));
@@ -3478,6 +3486,10 @@ SafeCxxPattern *Sema::ActOnSafeCxxWildcardPattern(SourceLocation Loc) {
   return SafeCxxPattern::CreateWildcard(Context, Loc);
 }
 
+SafeCxxPattern *Sema::ActOnSafeCxxRestPattern(SourceLocation DotDotLoc) {
+  return SafeCxxPattern::CreateRest(Context, DotDotLoc);
+}
+
 SafeCxxPattern *Sema::ActOnSafeCxxBindingPattern(
     SafeCxxPattern::BindingMode Mode, SourceLocation ModeLoc,
     IdentifierInfo *Name, SourceLocation NameLoc, SourceLocation AtLoc,
@@ -3544,6 +3556,8 @@ static SafeCxxPattern *cloneSafeCxxPatternAsWritten(ASTContext &Ctx,
   switch (P->getPatternKind()) {
   case SafeCxxPattern::Wildcard:
     return SafeCxxPattern::CreateWildcard(Ctx, P->getBeginLoc());
+  case SafeCxxPattern::Rest:
+    return SafeCxxPattern::CreateRest(Ctx, P->getBeginLoc());
   case SafeCxxPattern::Binding:
     return SafeCxxPattern::CreateBinding(
         Ctx, P->getBindingMode(),
@@ -3574,11 +3588,10 @@ static SafeCxxPattern *cloneSafeCxxPatternAsWritten(ASTContext &Ctx,
 }
 
 namespace {
-/// A part of the object an aggregate pattern matches: a field of a class
-/// (a tuple's element is its field) or an element of an array.
+/// A part of the class that an aggregate pattern matches: a field (a tuple's
+/// element is its field).
 struct SafeCxxAggregatePart {
   FieldDecl *Field = nullptr;
-  unsigned Index = 0;
   /// The part's type, with the object's cv-qualifiers; a reference field's
   /// is the type it refers to.
   QualType Type;
@@ -3605,28 +3618,15 @@ static QualType getSafeCxxFieldType(ASTContext &Ctx, QualType ObjectTy,
 }
 
 /// The parts an aggregate pattern matches in an object of the complete,
-/// non-dependent type \p T: the fields of a tuple or aggregate class, or the
-/// elements of an array of known bound.
+/// non-dependent type \p T, which is not an array: the fields of a tuple or
+/// aggregate class.
 static SafeCxxAggregateKind
 getSafeCxxAggregateParts(ASTContext &Ctx, QualType T,
                          SmallVectorImpl<SafeCxxAggregatePart> &Parts) {
-  if (const ConstantArrayType *CAT = Ctx.getAsConstantArrayType(T)) {
-    uint64_t Size = CAT->getZExtSize();
-    for (uint64_t I = 0; I != Size; ++I)
-      Parts.push_back({nullptr, unsigned(I), CAT->getElementType()});
-    return SafeCxxAggregateKind::Aggregate;
-  }
   const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
   if (!RD || !RD->hasDefinition() || RD->isChoice() || RD->isUnion() ||
       RD->isLambda() || !RD->isAggregate())
     return SafeCxxAggregateKind::NotAggregate;
-  // The parts of '[T; N]' are the elements of its one field, 'T[N]'.
-  if (isSafeCxxArrayRecord(RD)) {
-    if (RD->isInvalidDecl() || RD->field_empty())
-      return SafeCxxAggregateKind::NotAggregate;
-    return getSafeCxxAggregateParts(
-        Ctx, getSafeCxxFieldType(Ctx, T, *RD->field_begin()), Parts);
-  }
   if (RD->getNumBases())
     return SafeCxxAggregateKind::HasBase;
   for (FieldDecl *FD : RD->fields()) {
@@ -3634,7 +3634,7 @@ getSafeCxxAggregateParts(ASTContext &Ctx, QualType T,
       continue;
     if (FD->isAnonymousStructOrUnion())
       return SafeCxxAggregateKind::HasAnonymousMember;
-    Parts.push_back({FD, 0, getSafeCxxFieldType(Ctx, T, FD)});
+    Parts.push_back({FD, getSafeCxxFieldType(Ctx, T, FD)});
   }
   return SafeCxxAggregateKind::Aggregate;
 }
@@ -3753,11 +3753,19 @@ namespace {
 /// AST is shared.
 class SafeCxxPatternChecker {
 public:
-  /// A step into the payload of Alt, the field Field, or the element Index.
+  /// A step into the payload of Alt, the field Field, or the element Index of
+  /// an array or slice; or if IsRest is set, to the slice of those without the
+  /// first Index and the last Last.
   struct Step {
     ChoiceAlternativeDecl *Alt = nullptr;
     FieldDecl *Field = nullptr;
-    unsigned Index = 0;
+    uint64_t Index = 0;
+    uint64_t Last = 0;
+    /// For an element of a slice: whether Index counts from the end, where 1
+    /// is the last element, and the least length the pattern tested for.
+    bool FromEnd = false;
+    uint64_t MinLength = 0;
+    bool IsRest = false;
   };
   using Path = SmallVector<Step, 2>;
 
@@ -3769,9 +3777,8 @@ private:
   /// The operand may be mutated only in the mutable context, so borrow and
   /// reference bindings are const.
   bool ImplicitConst;
-  /// The parts each resolved aggregate pattern matches.
-  llvm::DenseMap<const SafeCxxPattern *, SmallVector<SafeCxxAggregatePart, 4>>
-      AggregateParts;
+  /// The step to what each element of a resolved aggregate pattern matches.
+  llvm::DenseMap<const SafeCxxPattern *, SmallVector<Step, 4>> ElementSteps;
 
   /// How to build the expression a binding is bound to: the subobject at
   /// Subject, or, for a binding of an or-pattern, the binding in the first
@@ -3876,6 +3883,40 @@ public:
     return Ctx.getQualifiedType(T, ChoiceTy.getQualifiers());
   }
 
+  /// The slice type of elements of type \p ElemTy, which may be qualified.
+  QualType sliceOf(QualType ElemTy) {
+    return Ctx.getQualifiedType(
+        Ctx.getSafeCxxSliceType(ElemTy.getUnqualifiedType()),
+        ElemTy.getQualifiers());
+  }
+
+  Expr *buildSize(uint64_t Value, SourceLocation Loc) {
+    QualType SizeTy = Ctx.getSizeType();
+    return IntegerLiteral::Create(
+        Ctx, llvm::APInt(Ctx.getTypeSize(SizeTy), Value), SizeTy, Loc);
+  }
+
+  /// An lvalue of type \p T naming the part of the array or slice \p Object
+  /// that the builtin \p ID with the operands \p Operands names.
+  Expr *buildPatternPlace(Builtin::ID ID, Expr *Object,
+                          ArrayRef<uint64_t> Operands, QualType T,
+                          SourceLocation Loc) {
+    std::string Name = Ctx.BuiltinInfo.getName(ID);
+    LookupResult R(S, &Ctx.Idents.get(Name), Loc, Sema::LookupOrdinaryName);
+    S.LookupName(R, S.TUScope, /*AllowBuiltinCreation=*/true);
+    auto *FD = R.getAsSingle<FunctionDecl>();
+    assert(FD && "failed to find builtin declaration");
+    Expr *Callee = S.BuildDeclRefExpr(FD, Ctx.BuiltinFnTy, VK_PRValue, Loc);
+    Callee = S.ImpCastExprToType(Callee, Ctx.getPointerType(FD->getType()),
+                                 CK_BuiltinFnToFnPtr)
+                 .get();
+    SmallVector<Expr *, 4> Args = {Object};
+    for (uint64_t Operand : Operands)
+      Args.push_back(buildSize(Operand, Loc));
+    return CallExpr::Create(Ctx, Callee, Args, T, VK_LValue, Loc,
+                            FPOptionsOverride());
+  }
+
   /// An lvalue naming the subobject at \p P.
   Expr *buildSubject(ArrayRef<Step> P, SourceLocation Loc) {
     QualType T = operandType();
@@ -3899,13 +3940,25 @@ public:
                                          ElemsTy, VK_LValue, OK_Ordinary);
           T = ElemsTy;
         }
-        QualType ElemTy = Ctx.getAsArrayType(T)->getElementType();
+        QualType ElemTy = T->isSafeCxxSliceType()
+                              ? Ctx.getSafeCxxSliceElementType(T)
+                              : Ctx.getAsArrayType(T)->getElementType();
+        if (St.IsRest) {
+          T = sliceOf(ElemTy);
+          E = buildPatternPlace(Builtin::BI__slice_pattern_rest, E,
+                                {St.Index, St.Last}, T, Loc);
+          continue;
+        }
+        if (T->isSafeCxxSliceType()) {
+          T = ElemTy;
+          E = buildPatternPlace(Builtin::BI__slice_pattern_element, E,
+                                {St.Index, St.FromEnd, St.MinLength}, T, Loc);
+          continue;
+        }
         Expr *Base = ImplicitCastExpr::Create(
             Ctx, Ctx.getPointerType(ElemTy), CK_ArrayToPointerDecay, E,
             nullptr, VK_PRValue, FPOptionsOverride());
-        Expr *Index = IntegerLiteral::Create(
-            Ctx, llvm::APInt(Ctx.getTypeSize(Ctx.getSizeType()), St.Index),
-            Ctx.getSizeType(), Loc);
+        Expr *Index = buildSize(St.Index, Loc);
         E = new (Ctx) ArraySubscriptExpr(Base, Index, ElemTy, VK_LValue,
                                          OK_Ordinary, Loc);
         T = ElemTy;
@@ -3928,12 +3981,36 @@ public:
                                   OK_Ordinary, Loc, FPOptionsOverride());
   }
 
+  /// The test that the slice at \p P has as many elements as the aggregate
+  /// pattern \p Pat, or with a rest pattern at least as many as the others;
+  /// null if every length passes or the object at \p P isn't a slice.
+  Expr *buildLengthTest(SafeCxxPattern *Pat, ArrayRef<Step> P) {
+    SourceLocation Loc = Pat->getBeginLoc();
+    Expr *Subject = buildSubject(P, Loc);
+    if (!Subject->getType()->isSafeCxxSliceType())
+      return nullptr;
+    ArrayRef<SafeCxxPattern *> Elements = Pat->getElements();
+    bool HasRest = llvm::any_of(
+        Elements, [](SafeCxxPattern *E) { return E->isRestElement(); });
+    uint64_t Length = Elements.size() - HasRest;
+    if (HasRest && !Length)
+      return nullptr;
+    Expr *Actual = UnaryOperator::Create(
+        Ctx, Subject, UO_Length, Ctx.getSizeType(), VK_PRValue, OK_Ordinary,
+        Loc, /*CanOverflow=*/false, FPOptionsOverride());
+    return BinaryOperator::Create(Ctx, Actual, buildSize(Length, Loc),
+                                  HasRest ? BO_GE : BO_EQ, Ctx.BoolTy,
+                                  VK_PRValue, OK_Ordinary, Loc,
+                                  FPOptionsOverride());
+  }
+
   /// The test that the subobject at \p P matches \p Pat, or null if any
   /// value does. A value pattern that is value-dependent matches anything
   /// until it is instantiated.
   Expr *buildTest(SafeCxxPattern *Pat, Path &P) {
     switch (Pat->getPatternKind()) {
     case SafeCxxPattern::Wildcard:
+    case SafeCxxPattern::Rest:
       return nullptr;
     case SafeCxxPattern::Binding:
       if (SafeCxxPattern *Sub = Pat->getSubPattern())
@@ -3953,14 +4030,16 @@ public:
       return Test;
     }
     case SafeCxxPattern::Aggregate: {
-      // The element tests in order, as if by '&&'. While the operand is
-      // dependent the pattern has no parts and matches anything.
-      auto It = AggregateParts.find(Pat);
-      if (It == AggregateParts.end())
+      // The test of a slice's length, then the element tests in order, as if
+      // by '&&'. While the operand is dependent the pattern has no steps and
+      // matches anything.
+      auto It = ElementSteps.find(Pat);
+      if (It == ElementSteps.end())
         return nullptr;
-      Expr *Test = nullptr;
-      for (auto [Element, Part] : llvm::zip(Pat->getElements(), It->second)) {
-        P.push_back({nullptr, Part.Field, Part.Index});
+      Expr *Test = buildLengthTest(Pat, P);
+      for (auto [Element, ElementStep] :
+           llvm::zip(Pat->getElements(), It->second)) {
+        P.push_back(ElementStep);
         Expr *ElementTest = buildTest(Element, P);
         P.pop_back();
         if (ElementTest)
@@ -4037,12 +4116,21 @@ public:
   }
 
   /// Checks \p Pat against the subobject at \p P, of type \p T, adding the
-  /// bindings it declares to \p Bindings. Returns true on error.
+  /// bindings it declares to \p Bindings. \p IsElement is whether it is an
+  /// element of an aggregate pattern, which may be a rest pattern. Returns
+  /// true on error.
   bool check(SafeCxxPattern *Pat, Path &P, QualType T,
-             SmallVectorImpl<BindingDecl *> &Bindings) {
+             SmallVectorImpl<BindingDecl *> &Bindings,
+             bool IsElement = false) {
     switch (Pat->getPatternKind()) {
     case SafeCxxPattern::Wildcard:
       return false;
+
+    case SafeCxxPattern::Rest:
+      if (IsElement)
+        return false;
+      S.Diag(Pat->getBeginLoc(), diag::err_safecxx_match_rest_misplaced);
+      return true;
 
     case SafeCxxPattern::Binding: {
       SafeCxxPattern::BindingMode Mode = Pat->getBindingMode();
@@ -4068,7 +4156,7 @@ public:
           BD->setBinding(BD->getType(), Subject);
       }
       if (SafeCxxPattern *Sub = Pat->getSubPattern())
-        Invalid |= check(Sub, P, T, Bindings);
+        Invalid |= check(Sub, P, T, Bindings, IsElement && Sub->isRest());
       return Invalid;
     }
 
@@ -4111,10 +4199,21 @@ public:
 
     case SafeCxxPattern::Aggregate: {
       ArrayRef<SafeCxxPattern *> Elements = Pat->getElements();
+      size_t N = Elements.size();
+      std::optional<size_t> RestAt;
+      for (size_t I = 0; I != N; ++I) {
+        if (!Elements[I]->isRestElement())
+          continue;
+        if (RestAt) {
+          S.Diag(Elements[I]->getEndLoc(), diag::err_safecxx_match_rest_twice);
+          return true;
+        }
+        RestAt = I;
+      }
       bool Invalid = false;
       if (T->isDependentType()) {
         for (SafeCxxPattern *Element : Elements)
-          Invalid |= check(Element, P, T, Bindings);
+          Invalid |= check(Element, P, T, Bindings, /*IsElement=*/true);
         return Invalid;
       }
       SourceLocation Loc = Pat->getBeginLoc();
@@ -4122,8 +4221,20 @@ public:
           S.RequireCompleteType(Loc, T, diag::err_incomplete_type))
         return true;
       SmallVector<SafeCxxAggregatePart, 4> Parts;
-      switch (getSafeCxxAggregateParts(Ctx, T, Parts)) {
+      QualType ElemTy;
+      uint64_t Size = 0;
+      bool IsSlice = T->isSafeCxxSliceType();
+      bool IsArray = !IsSlice && Ctx.getSafeCxxArrayElements(T, ElemTy, Size);
+      if (IsSlice) {
+        ElemTy = Ctx.getSafeCxxSliceElementType(T);
+        if (S.RequireCompleteType(Loc, ElemTy, diag::err_incomplete_type))
+          return true;
+      }
+      switch (IsSlice || IsArray ? SafeCxxAggregateKind::Aggregate
+                                 : getSafeCxxAggregateParts(Ctx, T, Parts)) {
       case SafeCxxAggregateKind::Aggregate:
+        if (!IsSlice && !IsArray)
+          Size = Parts.size();
         break;
       case SafeCxxAggregateKind::NotAggregate:
         S.Diag(Loc, diag::err_safecxx_match_not_aggregate)
@@ -4138,19 +4249,64 @@ public:
             << Pat->getSourceRange();
         return true;
       }
-      if (Parts.size() != Elements.size()) {
-        S.Diag(Loc, diag::err_safecxx_match_aggregate_count)
-            << unsigned(Elements.size()) << T << unsigned(Parts.size())
-            << Pat->getSourceRange();
+      // The number of elements the pattern names.
+      uint64_t Named = N - RestAt.has_value();
+      if (!IsSlice && (RestAt ? Size < Named : Size != Named)) {
+        S.Diag(Loc, RestAt ? diag::err_safecxx_match_rest_count
+                           : diag::err_safecxx_match_aggregate_count)
+            << unsigned(Named) << T << unsigned(Size) << Pat->getSourceRange();
         return true;
       }
-      for (auto [Element, Part] : llvm::zip(Elements, Parts)) {
-        P.push_back({nullptr, Part.Field, Part.Index});
-        Invalid |= check(Element, P, Part.Type, Bindings);
+      SmallVector<Step, 4> Steps;
+      for (size_t I = 0; I != N; ++I) {
+        SafeCxxPattern *Element = Elements[I];
+        Step St;
+        QualType Ty = ElemTy;
+        if (I == RestAt) {
+          St.IsRest = true;
+          St.Index = I;
+          St.Last = N - 1 - I;
+          if (Element->isBinding()) {
+            SafeCxxPattern::BindingMode Mode = Element->getBindingMode();
+            bool IsRel = Mode == SafeCxxPattern::BindRelocate;
+            if (!IsSlice && !IsArray) {
+              S.Diag(Element->getEndLoc(),
+                     diag::err_safecxx_match_rest_binding)
+                  << T << Element->getSourceRange();
+              Invalid = true;
+            } else if (Mode == SafeCxxPattern::BindCopy || IsRel) {
+              S.Diag(Element->getBeginLoc(), diag::err_safecxx_match_rest_mode)
+                  << IsRel << Element->getSourceRange();
+              Invalid = true;
+            }
+          }
+          // The type is not used for an invalid binding; it is only declared.
+          Ty = Invalid ? Ctx.DependentTy
+                       : (IsSlice || IsArray ? sliceOf(ElemTy) : T);
+        } else {
+          // An element after the rest pattern counts from the end.
+          bool AfterRest = RestAt && I > *RestAt;
+          St.Index = I;
+          if (AfterRest && IsSlice) {
+            St.FromEnd = true;
+            St.Index = N - I;
+          } else if (AfterRest) {
+            St.Index = Size - (N - I);
+          }
+          St.MinLength = Named;
+          if (!IsSlice && !IsArray) {
+            const SafeCxxAggregatePart &Part = Parts[St.Index];
+            St.Field = Part.Field;
+            Ty = Part.Type;
+          }
+        }
+        P.push_back(St);
+        Invalid |= check(Element, P, Ty, Bindings, /*IsElement=*/true);
         P.pop_back();
+        Steps.push_back(St);
       }
       if (!Invalid)
-        AggregateParts[Pat] = std::move(Parts);
+        ElementSteps[Pat] = std::move(Steps);
       return Invalid;
     }
 
@@ -4377,7 +4533,8 @@ namespace {
 /// scoped enumeration (as in Circle) form complete sets of constructors;
 /// other integers and unscoped enumerations can only be covered by '_' or
 /// a binding. A tuple, array or aggregate class has a single constructor
-/// (0) whose fields are its parts.
+/// whose fields are its parts. A slice has one constructor for each length;
+/// lengths that no pattern tells apart are one constructor (see Lengths).
 ///
 /// A range of integers matches the constructors (values) inside it. It is
 /// not split into the values it covers, so ranges alone never cover a type:
@@ -4387,11 +4544,13 @@ class SafeCxxExhaustivenessChecker {
 public:
   /// A pattern reduced to what matters here: anything, a constructor (an
   /// alternative, by index, or a value) with its fields, a range of values
-  /// [Value, Hi], or a choice.
+  /// [Value, Hi], a sequence of elements, or a choice.
   struct Pat {
-    enum Kind { Wild, Ctor, Or, Range } K = Wild;
+    enum Kind { Wild, Ctor, Or, Range, Seq } K = Wild;
     llvm::APSInt Value, Hi;
     SmallVector<const Pat *, 2> Subs;
+    /// Where the rest pattern of a sequence is among Subs, which leave it out.
+    std::optional<size_t> RestAt;
   };
   using Row = SmallVector<const Pat *, 4>;
 
@@ -4400,6 +4559,8 @@ public:
     bool IsWild = true;
     llvm::APSInt Value;
     std::vector<Witness> Fields;
+    /// Where Fields, those of a sequence, leave out any number of elements.
+    std::optional<size_t> RestAt;
   };
 
   explicit SafeCxxExhaustivenessChecker(ASTContext &Ctx) : Ctx(Ctx) {}
@@ -4407,6 +4568,7 @@ public:
   const Pat *lower(const SafeCxxPattern *P) {
     switch (P->getPatternKind()) {
     case SafeCxxPattern::Wildcard:
+    case SafeCxxPattern::Rest:
       return &WildPat;
     case SafeCxxPattern::Binding:
       if (const SafeCxxPattern *Sub = P->getSubPattern())
@@ -4434,10 +4596,13 @@ public:
       return &New;
     }
     case SafeCxxPattern::Aggregate: {
-      Pat &New = make(Pat::Ctor);
-      New.Value = llvm::APSInt::getUnsigned(0);
-      for (const SafeCxxPattern *Element : P->getElements())
-        New.Subs.push_back(lower(Element));
+      Pat &New = make(Pat::Seq);
+      for (const SafeCxxPattern *Element : P->getElements()) {
+        if (Element->isRestElement())
+          New.RestAt = New.Subs.size();
+        else
+          New.Subs.push_back(lower(Element));
+      }
       return &New;
     }
     case SafeCxxPattern::Range: {
@@ -4500,6 +4665,19 @@ public:
     }
     if (Head->K == Pat::Ctor)
       return usefulCtor(Expanded, Q, Types, Head->Value);
+
+    // A sequence, or '_' where earlier rows have one: each length it matches.
+    if (std::optional<Sequence> S = sequenceOf(Ty);
+        S && (Head->K == Pat::Seq || llvm::any_of(Expanded, [](const Row &R) {
+                return R.front()->K == Pat::Seq;
+              }))) {
+      Lengths L = lengthsOf(*S, Expanded, Head);
+      for (uint64_t N = L.Min; N <= L.Max; ++N)
+        if (matchesLength(Head, N))
+          if (auto W = usefulLength(Expanded, Q, Types, *S, L, N))
+            return W;
+      return std::nullopt;
+    }
 
     // '_', or a range: with a complete set of constructors, each (in the
     // range) must be checked; otherwise the rows that match anything here
@@ -4606,12 +4784,13 @@ public:
         S += "(" + spell(W.Fields.front(), fieldTypes(Ty, W.Value)[0]) + ")";
       return S;
     }
-    SmallVector<SafeCxxAggregatePart, 4> Parts;
-    if (isAggregate(Ty, Parts)) {
-      std::string S = "[";
+    if (std::optional<Sequence> Seq = sequenceOf(Ty)) {
+      SmallVector<std::string, 4> Elements;
       for (size_t I = 0; I != W.Fields.size(); ++I)
-        S += (I ? ", " : "") + spell(W.Fields[I], Parts[I].Type);
-      return S + "]";
+        Elements.push_back(spell(W.Fields[I], Seq->elementType(I)));
+      if (W.RestAt)
+        Elements.insert(Elements.begin() + *W.RestAt, "..");
+      return "[" + llvm::join(Elements, ", ") + "]";
     }
     if (Ty->isBooleanType())
       return W.Value.getBoolValue() ? "true" : "false";
@@ -4669,12 +4848,81 @@ private:
     return nullptr;
   }
 
-  /// Whether \p Ty is matched by aggregate patterns, and if so its parts.
-  bool isAggregate(QualType Ty, SmallVectorImpl<SafeCxxAggregatePart> &Parts) {
-    if (Ty->isRecordType() && !Ty->getAsCXXRecordDecl()->hasDefinition())
-      return false;
-    return getSafeCxxAggregateParts(Ctx, Ty, Parts) ==
-           SafeCxxAggregateKind::Aggregate;
+  /// A type matched by aggregate patterns: a slice of elements of type Elem,
+  /// an array of Size of them, or a tuple or class with the parts Parts.
+  struct Sequence {
+    enum Kind { Slice, Array, Record } K = Slice;
+    uint64_t Size = 0;
+    QualType Elem;
+    SmallVector<SafeCxxAggregatePart, 4> Parts;
+
+    QualType elementType(size_t I) const {
+      return (K == Record ? Parts[I].Type : Elem).getUnqualifiedType();
+    }
+  };
+
+  std::optional<Sequence> sequenceOf(QualType Ty) {
+    Sequence S;
+    if (Ty->isSafeCxxSliceType()) {
+      S.Elem = Ctx.getSafeCxxSliceElementType(Ty);
+      return S;
+    }
+    if (Ctx.getSafeCxxArrayElements(Ty, S.Elem, S.Size)) {
+      S.K = Sequence::Array;
+      return S;
+    }
+    if ((Ty->isRecordType() && !Ty->getAsCXXRecordDecl()->hasDefinition()) ||
+        getSafeCxxAggregateParts(Ctx, Ty, S.Parts) !=
+            SafeCxxAggregateKind::Aggregate)
+      return std::nullopt;
+    S.K = Sequence::Record;
+    S.Size = S.Parts.size();
+    return S;
+  }
+
+  /// The lengths of a sequence to tell apart: Min to Max. If Open is set, Max
+  /// stands for itself and every greater length the sequence can have, of
+  /// which no pattern looks at the elements between the first Prefix and the
+  /// last Max - Prefix.
+  struct Lengths {
+    uint64_t Min, Max;
+    bool Open = false;
+    size_t Prefix = 0;
+  };
+
+  Lengths lengthsOf(const Sequence &S, ArrayRef<Row> Rows, const Pat *Head) {
+    if (S.K == Sequence::Record)
+      return {S.Size, S.Size};
+    // Longer than any pattern without a rest pattern, and long enough for the
+    // start and end of those with one not to overlap.
+    uint64_t Prefix = 0, Suffix = 0, Fixed = 0;
+    auto Add = [&](const Pat *P) {
+      if (P->K != Pat::Seq)
+        return;
+      if (P->RestAt) {
+        Prefix = std::max<uint64_t>(Prefix, *P->RestAt);
+        Suffix = std::max<uint64_t>(Suffix, P->Subs.size() - *P->RestAt);
+      } else {
+        Fixed = std::max<uint64_t>(Fixed, P->Subs.size() + 1);
+      }
+    };
+    Add(Head);
+    for (const Row &R : Rows)
+      Add(R.front());
+    uint64_t Max = std::max(Prefix + Suffix, Fixed);
+    Prefix = Max - Suffix;
+    if (S.K == Sequence::Slice)
+      return {0, Max, /*Open=*/true, Prefix};
+    if (Max >= S.Size)
+      return {S.Size, S.Size};
+    return {Max, Max, /*Open=*/true, Prefix};
+  }
+
+  /// Whether \p P, a sequence pattern or '_', matches some sequence of length
+  /// \p N.
+  static bool matchesLength(const Pat *P, uint64_t N) {
+    return P->K != Pat::Seq ||
+           (P->RestAt ? P->Subs.size() <= N : P->Subs.size() == N);
   }
 
   unsigned arity(QualType Ty, const llvm::APSInt &C) {
@@ -4692,21 +4940,12 @@ private:
                             .getUnqualifiedType());
       return Types;
     }
-    SmallVector<SafeCxxAggregatePart, 4> Parts;
-    if (isAggregate(Ty, Parts))
-      for (const SafeCxxAggregatePart &Part : Parts)
-        Types.push_back(Part.Type.getUnqualifiedType());
     return Types;
   }
 
   /// The constructors of \p Ty if they form a complete set.
   std::optional<SmallVector<llvm::APSInt, 8>> allCtors(QualType Ty) {
     SmallVector<llvm::APSInt, 8> All;
-    SmallVector<SafeCxxAggregatePart, 4> Parts;
-    if (!choiceOf(Ty) && isAggregate(Ty, Parts)) {
-      All.push_back(llvm::APSInt::getUnsigned(0));
-      return All;
-    }
     if (const CXXRecordDecl *Choice = choiceOf(Ty)) {
       for (const Decl *D : Choice->decls())
         if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
@@ -4751,6 +4990,54 @@ private:
       Out.append(R.begin() + 1, R.end());
       return true;
     };
+    Witness Head;
+    Head.IsWild = false;
+    Head.Value = C;
+    return usefulFields(Rows, Q, Types, fieldTypes(Ty, C), Specialize,
+                        std::move(Head));
+  }
+
+  /// As usefulCtor, for the sequences of the type \p S that have the length
+  /// \p N of \p L.
+  std::optional<SmallVector<Witness, 4>>
+  usefulLength(ArrayRef<Row> Rows, const Row &Q, ArrayRef<QualType> Types,
+               const Sequence &S, const Lengths &L, uint64_t N) {
+    auto Specialize = [&](const Row &R, Row &Out) {
+      const Pat *Head = R.front();
+      if (!matchesLength(Head, N))
+        return false;
+      if (Head->K == Pat::Seq) {
+        size_t First = Head->RestAt.value_or(Head->Subs.size());
+        Out.append(Head->Subs.begin(), Head->Subs.begin() + First);
+        Out.append(N - Head->Subs.size(), &WildPat);
+        Out.append(Head->Subs.begin() + First, Head->Subs.end());
+      } else {
+        Out.append(N, &WildPat);
+      }
+      Out.append(R.begin() + 1, R.end());
+      return true;
+    };
+    SmallVector<QualType, 4> Fields;
+    for (uint64_t I = 0; I != N; ++I)
+      Fields.push_back(S.elementType(I));
+    Witness Head;
+    Head.IsWild = false;
+    if (L.Open && N == L.Max)
+      Head.RestAt = L.Prefix;
+    return usefulFields(Rows, Q, Types, std::move(Fields), Specialize,
+                        std::move(Head));
+  }
+
+  /// Usefulness of \p Q among \p Rows with the first pattern of each replaced
+  /// by the patterns of its fields, of types \p Fields, by \p Specialize, which
+  /// returns false for a row to leave out. \p Head is the witness for the first
+  /// pattern, without its fields.
+  std::optional<SmallVector<Witness, 4>>
+  usefulFields(ArrayRef<Row> Rows, const Row &Q, ArrayRef<QualType> Types,
+               SmallVector<QualType, 4> Fields,
+               llvm::function_ref<bool(const Row &, Row &)> Specialize,
+               Witness Head) {
+    size_t N = Fields.size();
     SmallVector<Row, 8> Specialized;
     for (const Row &R : Rows) {
       Row Out;
@@ -4759,15 +5046,11 @@ private:
     }
     Row Q2;
     Specialize(Q, Q2);
-    SmallVector<QualType, 4> Types2 = fieldTypes(Ty, C);
-    Types2.append(Types.begin() + 1, Types.end());
+    Fields.append(Types.begin() + 1, Types.end());
 
-    auto W = useful(Specialized, Q2, Types2);
+    auto W = useful(Specialized, Q2, Fields);
     if (!W)
       return std::nullopt;
-    Witness Head;
-    Head.IsWild = false;
-    Head.Value = C;
     Head.Fields.assign(std::make_move_iterator(W->begin()),
                        std::make_move_iterator(W->begin() + N));
     // An empty erase would move each witness onto itself.
@@ -4807,7 +5090,8 @@ static bool checkSafeCxxMatchExhaustive(Sema &S, SourceLocation MatchLoc,
   SmallVector<Checker::Row, 8> Covering, All;
   for (const SafeCxxMatchExpr::Arm &A : Arms) {
     Checker::Row R = {C.lower(A.Pattern)};
-    if (!C.useful(Covering, R, Ty))
+    // Another instantiation of a template may reach the arm.
+    if (!S.inTemplateInstantiation() && !C.useful(Covering, R, Ty))
       S.Diag(A.Pattern->getBeginLoc(),
              diag::warn_safecxx_match_unreachable_arm)
           << A.Pattern->getSourceRange();

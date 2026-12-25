@@ -501,6 +501,8 @@ static bool isPlaceExpr(const Expr *E) {
   E = E->IgnoreParens();
   if (isa<DeclRefExpr, MemberExpr, ArraySubscriptExpr>(E))
     return true;
+  if (const auto *CE = dyn_cast<CallExpr>(E); CE && isSlicePatternPlace(CE))
+    return true;
   const auto *UO = dyn_cast<UnaryOperator>(E);
   return UO && UO->getOpcode() == UO_Deref;
 }
@@ -1129,6 +1131,23 @@ Value Builder::lowerImpl(const Expr *E) {
   if (const auto *BO = dyn_cast<BinaryOperator>(E))
     return lowerBinary(BO);
   if (const auto *CE = dyn_cast<CallExpr>(E)) {
+    if (isSlicePatternPlace(CE)) {
+      const Expr *Object = CE->getArg(0);
+      Place P = toPlace(lower(Object), Object);
+      auto Operand = [&](unsigned I) {
+        return cast<IntegerLiteral>(CE->getArg(I))->getValue().getZExtValue();
+      };
+      if (CE->getBuiltinCallee() == Builtin::BI__slice_pattern_element)
+        return Value::place(P.project(
+            Projection::sliceElement(Operand(1), Operand(2), Operand(3))));
+      QualType Element;
+      uint64_t Size;
+      if (Ctx.getSafeCxxArrayElements(Object->getType(), Element, Size))
+        return Value::place(P.project(Projection::subslice(
+            Operand(1), Size - Operand(2), /*FromEnd=*/false)));
+      return Value::place(P.project(
+          Projection::subslice(Operand(1), Operand(2), /*FromEnd=*/true)));
+    }
     // `b->` on a box used as the borrow it returns (the object argument of a
     // `self^` member function) is a borrow of the box's value.
     if (std::optional<Place> Boxed = boxContents(CE)) {

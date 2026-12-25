@@ -4686,8 +4686,10 @@ public:
 ///   enumeration object for equality;
 /// - or: 'p | q | ...', matches if any branch does;
 /// - aggregate: '[p, q, ...]', tests the elements of a tuple, the elements
-///   of an array or the fields of an aggregate class, in order, against the
-///   element patterns;
+///   of an array or slice, or the fields of an aggregate class, in order,
+///   against the element patterns. One element may be a rest pattern;
+/// - rest: '..', only as an element of an aggregate or, as 'x @ ..', bound to
+///   a name there. It matches however many elements the others leave;
 /// - range: 'lo..hi' (half-open), 'lo..=hi' (closed), 'lo..', '..hi' or
 ///   '..=hi', tests an integer against constant bounds;
 /// - type: '{T}' or '{T}(pattern)', tests that a choice holds any
@@ -4719,7 +4721,8 @@ public:
     Or,
     Aggregate,
     Range,
-    Type
+    Type,
+    Rest
   };
 
   /// How a binding names the object it matches, as in Circle:
@@ -4754,7 +4757,7 @@ private:
   SafeCxxPattern *Resolved = nullptr;
   /// Loc is the '_' of a wildcard, the '.' of an alternative, the mode (or
   /// else the name) of a binding, the '[' of an aggregate, the '..' of a
-  /// range and the '{' of a type pattern; NameLoc is the name of a binding
+  /// range or rest pattern and the '{' of a type pattern; NameLoc is the name of a binding
   /// or alternative, or the '}' of a type pattern. LParenLoc and RParenLoc
   /// are the brackets of an aggregate, or the parentheses of an alternative
   /// or type pattern.
@@ -4791,6 +4794,8 @@ public:
                     IdentifierInfo *Name, SourceLocation NameLoc,
                     SourceLocation LParenLoc, SafeCxxPattern *Sub,
                     SourceLocation RParenLoc);
+  static SafeCxxPattern *CreateRest(const ASTContext &C,
+                                    SourceLocation DotDotLoc);
   static SafeCxxPattern *CreateValue(const ASTContext &C, Expr *E);
   static SafeCxxPattern *CreateOr(const ASTContext &C,
                                   ArrayRef<SafeCxxPattern *> Branches);
@@ -4823,6 +4828,13 @@ public:
   bool isAggregate() const { return Kind == Aggregate; }
   bool isRange() const { return Kind == Range; }
   bool isType() const { return Kind == Type; }
+  bool isRest() const { return Kind == Rest; }
+  /// Whether this is an element of an aggregate that matches the elements
+  /// the others leave: '..' or 'x @ ..'.
+  bool isRestElement() const {
+    return isRest() || (isBinding() && getSubPattern() &&
+                        getSubPattern()->isRest());
+  }
 
   /// The mode of a binding (BindDefault for other patterns).
   BindingMode getBindingMode() const { return Mode; }

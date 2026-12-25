@@ -4470,10 +4470,6 @@ SafeCxxPattern *Parser::ParseSafeCxxPattern() {
 }
 
 SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
-  auto Unsupported = [&](unsigned Kind) -> SafeCxxPattern * {
-    Diag(Tok, diag::err_safecxx_match_unsupported_pattern) << Kind;
-    return nullptr;
-  };
   // A range such as '0..128' lexes as a single numeric literal, and '..0'
   // as '.' followed by '.0'.
   auto IsRangeLiteral = [&](const Token &T) {
@@ -4590,6 +4586,9 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
     }
     if (!TryConsumeToken(tok::period))
       return ExpectedPattern();
+    // '..' as an element of an aggregate, or bound with '@' as one.
+    if (!Lower && Tok.isOneOf(tok::comma, tok::r_square))
+      return Actions.ActOnSafeCxxRestPattern(DotDotLoc);
     return FinishRange(Lower, DotDotLoc);
   };
   // A range whose lower bound is a numeric literal: 'lo..hi' lexes as one
@@ -4777,18 +4776,14 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
         Sub, RParenLoc);
   }
 
-  // '[' pattern, ... ']': an aggregate.
+  // '[' pattern, ... ']': an aggregate, of which an element may be a rest
+  // pattern.
   if (Tok.is(tok::l_square)) {
     BalancedDelimiterTracker T(*this, tok::l_square);
     T.consumeOpen();
     SmallVector<SafeCxxPattern *, 4> Elements;
     if (Tok.isNot(tok::r_square)) {
       while (true) {
-        if (Tok.is(tok::period) && NextToken().is(tok::period)) {
-          Unsupported(2);
-          T.skipToEnd();
-          return nullptr;
-        }
         SafeCxxPattern *Element = ParseSafeCxxPattern();
         if (!Element) {
           T.skipToEnd();

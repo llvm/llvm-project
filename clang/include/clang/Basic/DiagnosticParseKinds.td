@@ -1808,7 +1808,5 @@ def err_safecxx_unwrap_operand : Error<
   "[[safety::unwrap]] alternative">;
 def err_safecxx_match_value_parens : Error<
   "a pattern that is not a literal must be parenthesized">;
-def err_safecxx_match_unsupported_pattern : Error<
-  "%select{range|type|rest}0 patterns are not supported yet">;
 
 } // end of Parser diagnostics

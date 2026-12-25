@@ -17505,6 +17505,8 @@ TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
   switch (P->getPatternKind()) {
   case SafeCxxPattern::Wildcard:
     return SemaRef.ActOnSafeCxxWildcardPattern(P->getBeginLoc());
+  case SafeCxxPattern::Rest:
+    return SemaRef.ActOnSafeCxxRestPattern(P->getBeginLoc());
   case SafeCxxPattern::Binding:
     return SemaRef.ActOnSafeCxxBindingPattern(
         P->getBindingMode(),

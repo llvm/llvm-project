@@ -63,6 +63,35 @@ struct Access {
 };
 } // namespace
 
+/// Whether the parts of one array or slice that \p A and \p B select have no
+/// element in common, whatever a slice's length. An element at a run-time index
+/// may be any of them. As rustc's place_projection_conflict.
+static bool elementsDisjoint(const Projection &A, const Projection &B) {
+  constexpr auto Element = Projection::ConstantIndex;
+  constexpr auto Subslice = Projection::Subslice;
+  if (A.K == Element && B.K == Element) {
+    if (A.FromEnd == B.FromEnd)
+      return A.Offset != B.Offset;
+    // One counts from the start and the other from the end. They are furthest
+    // from meeting when the slice is as short as both allow.
+    const Projection &Front = A.FromEnd ? B : A, &Back = A.FromEnd ? A : B;
+    uint64_t MinLength = std::max(A.MinLength, B.MinLength);
+    return MinLength >= Back.Offset &&
+           Front.Offset < MinLength - Back.Offset;
+  }
+  if (A.K == Subslice && B.K == Element)
+    return elementsDisjoint(B, A);
+  if (A.K == Element && B.K == Subslice) {
+    if (A.FromEnd)
+      return B.FromEnd && A.Offset <= B.End;
+    return A.Offset < B.Offset || (!B.FromEnd && A.Offset >= B.End);
+  }
+  if (A.K == Subslice && B.K == Subslice)
+    return !A.FromEnd && !B.FromEnd &&
+           (A.End <= B.Offset || B.End <= A.Offset);
+  return false;
+}
+
 /// Whether \p Loan, a loan of a place, and an access of \p Accessed with
 /// depth \p D touch overlapping memory.
 static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
@@ -73,14 +102,13 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
   for (size_t I = 0; I < Common; ++I) {
     const Projection &L = Loan.Projections[I];
     const Projection &A = Accessed.Projections[I];
-    // Elements at two different constant indices are disjoint; an element
-    // at a run-time index may be any of them.
-    if (L.K == Projection::ConstantIndex && A.K == Projection::ConstantIndex) {
-      if (L.Offset != A.Offset)
-        return false;
-      continue;
-    }
-    if (L.K != A.K)
+    if (elementsDisjoint(L, A))
+      return false;
+    // Places that overlap without being the same, as a subslice and one of its
+    // elements: what the paths select inside them can't be compared.
+    if (L.K != A.K || L.FromEnd != A.FromEnd ||
+        (L.K == Projection::Subslice &&
+         (L.Offset != A.Offset || L.End != A.End)))
       return true;
     switch (L.K) {
     case Projection::Field:
@@ -98,6 +126,7 @@ static bool placesConflict(const Place &Loan, const Place &Accessed, Depth D) {
     case Projection::Deref:
     case Projection::Index:
     case Projection::ConstantIndex:
+    case Projection::Subslice:
       break;
     }
   }
@@ -151,6 +180,9 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
       break;
     case Projection::Base:
       T = QualType();
+      break;
+    case Projection::Subslice:
+      // The elements have the same type as those of the array or slice.
       break;
     case Projection::Index:
     case Projection::ConstantIndex:
@@ -216,6 +248,9 @@ static bool isImmutableThroughSharedBorrow(const Body &B, const Place &P) {
       break;
     case Projection::Base:
       return false;
+    case Projection::Subslice:
+      // The elements have the same type as those of the array or slice.
+      break;
     case Projection::Index:
     case Projection::ConstantIndex:
       if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
@@ -634,7 +669,11 @@ std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
       break;
     case Projection::ConstantIndex:
       Wrap(PendingDerefs);
-      S += "[" + std::to_string(Proj.Offset) + "]";
+      S += Proj.FromEnd ? "[...]" : "[" + std::to_string(Proj.Offset) + "]";
+      break;
+    case Projection::Subslice:
+      Wrap(PendingDerefs);
+      S += "[" + std::to_string(Proj.Offset) + "..]";
       break;
     }
     PendingDerefs = 0;

@@ -2957,6 +2957,9 @@ void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
         P->getElements(), OS, [&](SafeCxxPattern *E) { Visit(E); }, ", ");
     OS << "]";
     return;
+  case SafeCxxPattern::Rest:
+    OS << "..";
+    return;
   case SafeCxxPattern::Range:
     if (Expr *Lower = P->getLower())
       PrintExpr(Lower);

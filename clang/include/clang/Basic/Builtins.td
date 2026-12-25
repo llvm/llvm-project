@@ -1298,6 +1298,23 @@ def SafeCxxDynAlign : LangBuiltin<"CXX_LANG"> {
   let Prototype = "void(...)";
 }
 
+// [Safe C++] The places that a slice pattern names, which only the compiler
+// builds. __slice_pattern_element(s, i, from_end, n) is element i of the slice
+// s, or if from_end is 1 the element i before its end, where s is known to have
+// n elements or more. __slice_pattern_rest(s, first, last) is the slice of an
+// array or slice s without that many elements at its start and at its end.
+def SafeCxxSlicePatternElement : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__slice_pattern_element"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def SafeCxxSlicePatternRest : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__slice_pattern_rest"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
 def IsConstantEvaluated : LangBuiltin<"CXX_LANG"> {
   let Spellings = ["__builtin_is_constant_evaluated"];
   let Attributes = [NoThrow, Constexpr];

@@ -185,6 +185,7 @@ add_clang_library(clangCodeGen
   LINK_LIBS
   clangAST
   clangAnalysis
+  clangAnalysisSafeCxx
   clangBasic
   clangCodeGenUtils
   clangFrontend

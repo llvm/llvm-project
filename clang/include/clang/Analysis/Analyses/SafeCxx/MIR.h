@@ -37,6 +37,7 @@ class raw_ostream;
 namespace clang {
 class ASTContext;
 class ArraySubscriptExpr;
+class CallExpr;
 class CXXRecordDecl;
 class Expr;
 class FieldDecl;
@@ -94,12 +95,25 @@ struct Projection {
     /// An element of an array at an index known at compile time and within
     /// the array's bounds. Like a field, it is part of an owned place.
     ConstantIndex,
+    /// The elements of an array or slice but for a number at its start and a
+    /// number at its end, as 'x @ ..' names in a pattern: a slice.
+    Subslice,
   };
   Kind K;
   const FieldDecl *Member = nullptr;
   const CXXRecordDecl *BaseClass = nullptr;
   LocalId IndexLocal = 0;
+  /// The index of a ConstantIndex, or the number of elements a Subslice leaves
+  /// out at the start.
   uint64_t Offset = 0;
+  /// For an element of a slice that a pattern names: whether Offset counts from
+  /// the end, where 1 is the last element, and a length the slice is known to
+  /// have at least. For a Subslice, whether End counts from the end.
+  bool FromEnd = false;
+  uint64_t MinLength = 0;
+  /// The index of the element after a Subslice, or if FromEnd is set the number
+  /// of elements it leaves out at the end.
+  uint64_t End = 0;
 
   static Projection deref() { return {Deref}; }
   static Projection field(const FieldDecl *FD) {
@@ -120,6 +134,21 @@ struct Projection {
   static Projection constantIndex(uint64_t Offset) {
     Projection P{ConstantIndex};
     P.Offset = Offset;
+    return P;
+  }
+  static Projection sliceElement(uint64_t Offset, bool FromEnd,
+                                 uint64_t MinLength) {
+    Projection P{ConstantIndex};
+    P.Offset = Offset;
+    P.FromEnd = FromEnd;
+    P.MinLength = MinLength;
+    return P;
+  }
+  static Projection subslice(uint64_t Offset, uint64_t End, bool FromEnd) {
+    Projection P{Subslice};
+    P.Offset = Offset;
+    P.End = End;
+    P.FromEnd = FromEnd;
     return P;
   }
 };
@@ -154,6 +183,11 @@ const FieldDecl *getBoxContents(const CXXRecordDecl *RD);
 /// subscript names a fixed element, a ConstantIndex projection.
 std::optional<uint64_t> constantArrayIndex(const ASTContext &Ctx,
                                            const ArraySubscriptExpr *E);
+
+/// Whether \p E is a place that a slice pattern names: a call of
+/// __slice_pattern_element or __slice_pattern_rest, whose first argument is the
+/// array or slice.
+bool isSlicePatternPlace(const CallExpr *E);
 
 struct Operand {
   enum Kind : uint8_t {

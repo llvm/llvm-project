@@ -1648,34 +1648,50 @@ private:
   /// `drp` clear it, and the cleanup tests it.
   llvm::DenseMap<const VarDecl *, RawAddress> SafeCxxDropFlags;
 
+public:
+  /// Safe C++: a step from an object to a subobject: to the member Field, or
+  /// if Field is null, to the array element Index.
+  struct SafeCxxSubobject {
+    const FieldDecl *Field = nullptr;
+    uint64_t Index = 0;
+    friend bool operator==(const SafeCxxSubobject &A,
+                           const SafeCxxSubobject &B) {
+      return A.Field == B.Field && A.Index == B.Index;
+    }
+    friend bool operator<(const SafeCxxSubobject &A,
+                          const SafeCxxSubobject &B) {
+      return std::tie(A.Field, A.Index) < std::tie(B.Field, B.Index);
+    }
+  };
+  using SafeCxxSubobjectPath = SmallVector<SafeCxxSubobject, 2>;
+
+private:
+
   /// Safe C++: for each local variable or parameter of the current function,
-  /// the member subobjects (as '.' access paths) that are operands of `rel`
-  /// or `drp`; computed with SafeCxxEndedVars.
+  /// and each match's variable for a temporary operand, the subobjects that
+  /// are operands of `rel` or `drp`; computed with SafeCxxEndedVars.
   llvm::DenseMap<const VarDecl *,
-                 SmallVector<SmallVector<const FieldDecl *, 2>, 1>>
+                 SmallVector<SafeCxxSubobjectPath, 1>>
       SafeCxxEndedFields;
 
   /// Safe C++: the drop flags of those subobjects, for variables with a
   /// partial destroy cleanup (pushSafeCxxPartialDestroy).
   llvm::DenseMap<const VarDecl *,
-                 SmallVector<std::pair<SmallVector<const FieldDecl *, 2>,
-                                       RawAddress>,
+                 SmallVector<std::pair<SafeCxxSubobjectPath, RawAddress>,
                              1>>
       SafeCxxFieldDropFlags;
 
-  /// Safe C++: for each match binding to a payload, the member subobjects of
-  /// the payload (as '.' access paths) that are operands of `rel` or `drp`;
-  /// computed with SafeCxxEndedVars, which then holds the variable that owns
+  /// Safe C++: for each match binding to a payload, the subobjects of the
+  /// payload that are operands of `rel` or `drp`; computed with SafeCxxEndedVars, which then holds the variable that owns
   /// the payload.
   llvm::DenseMap<const BindingDecl *,
-                 SmallVector<SmallVector<const FieldDecl *, 2>, 1>>
+                 SmallVector<SafeCxxSubobjectPath, 1>>
       SafeCxxEndedBindingFields;
 
   /// Safe C++: the drop flags of those subobjects, while the arm of the
   /// binding is emitted (pushSafeCxxBindingPartialDestroy).
   llvm::DenseMap<const BindingDecl *,
-                 SmallVector<std::pair<SmallVector<const FieldDecl *, 2>,
-                                       RawAddress>,
+                 SmallVector<std::pair<SafeCxxSubobjectPath, RawAddress>,
                              1>>
       SafeCxxBindingFieldDropFlags;
 
@@ -4802,6 +4818,9 @@ public:
   /// The element 'S[I]' of the slice glvalue \p E's base, panicking when the
   /// index is out of bounds unless the subscript is unchecked.
   LValue EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E);
+  /// The place that a slice pattern names, a call of __slice_pattern_element
+  /// or __slice_pattern_rest.
+  LValue EmitSafeCxxSlicePatternPlace(const CallExpr *E);
   /// Safe C++ runtime check: continues when \p OK is true, and otherwise
   /// panics. A panic writes "file:line:column", the enclosing function and
   /// \p Reason, each on its own line, to stderr and aborts.

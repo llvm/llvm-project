@@ -4623,12 +4623,27 @@ def err_safecxx_match_type_no_alternative : Error<
   "no alternative of %0 has a payload of type %1">;
 def err_safecxx_match_not_aggregate : Error<
   "an aggregate pattern cannot match a value of type %0; it must be a tuple, "
-  "an array of known bound or an aggregate class">;
+  "an array of known bound, a slice or an aggregate class">;
 def err_safecxx_match_aggregate_member : Error<
   "an aggregate pattern cannot match %0, which has %select{a base class|an "
   "anonymous struct or union member}1">;
 def err_safecxx_match_aggregate_count : Error<
   "aggregate pattern has %0 element%s0, but a value of type %1 has %2">;
+def err_safecxx_match_rest_count : Error<
+  "aggregate pattern needs at least %0 element%s0, but a value of type %1 has "
+  "%2">;
+def err_safecxx_match_rest_misplaced : Error<
+  "'..' must be an element of its own in an aggregate pattern">;
+def err_safecxx_match_rest_twice : Error<
+  "an aggregate pattern can have only one '..'">;
+def err_safecxx_match_rest_binding : Error<
+  "'..' cannot be bound to a name in a pattern for %0; only elements of an "
+  "array or a slice can">;
+def err_safecxx_match_rest_mode : Error<
+  "the elements '..' matches cannot be bound with '%select{cpy|rel}0', because "
+  "a slice has no size at compile time; borrow them with '^' or '^const'">;
+def err_safecxx_slice_pattern_builtin : Error<
+  "'%0' is part of how slice patterns are compiled and cannot be called">;
 def err_safecxx_match_pointer_operand : Error<
   "cannot match a value of pointer type %0; dereference it first">;
 def err_safecxx_match_binding_redeclared : Error<

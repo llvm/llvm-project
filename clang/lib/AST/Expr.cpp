@@ -1635,6 +1635,12 @@ bool CallExpr::isUnevaluatedBuiltinCall(const ASTContext &Ctx) const {
 }
 
 QualType CallExpr::getCallReturnType(const ASTContext &Ctx) const {
+  // Those of the builtins that name a part of a slice are lvalues, which the
+  // type of the builtin doesn't say.
+  if (unsigned ID = getBuiltinCallee();
+      ID == Builtin::BI__slice_pattern_element ||
+      ID == Builtin::BI__slice_pattern_rest)
+    return Ctx.getLValueReferenceType(getType());
   const Expr *Callee = getCallee();
   QualType CalleeType = Callee->getType();
   if (const auto *FnTypePtr = CalleeType->getAs<PointerType>()) {

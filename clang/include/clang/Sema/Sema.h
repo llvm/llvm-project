@@ -9448,6 +9448,7 @@ public:
   /// Safe C++: a pattern as written, before it is checked against the
   /// operand of its match (see ActOnSafeCxxMatchArmPattern).
   SafeCxxPattern *ActOnSafeCxxWildcardPattern(SourceLocation Loc);
+  SafeCxxPattern *ActOnSafeCxxRestPattern(SourceLocation DotDotLoc);
   SafeCxxPattern *
   ActOnSafeCxxBindingPattern(SafeCxxPattern::BindingMode Mode,
                              SourceLocation ModeLoc, IdentifierInfo *Name,

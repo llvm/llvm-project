@@ -25,6 +25,7 @@
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/PrettyPrinter.h"
+#include "clang/Basic/Builtins.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace clang;
@@ -84,6 +85,12 @@ safecxx::mir::constantArrayIndex(const ASTContext &Ctx,
   return Idx->getZExtValue();
 }
 
+bool safecxx::mir::isSlicePatternPlace(const CallExpr *E) {
+  unsigned ID = E->getBuiltinCallee();
+  return ID == Builtin::BI__slice_pattern_element ||
+         ID == Builtin::BI__slice_pattern_rest;
+}
+
 const FieldDecl *safecxx::mir::getBoxContents(const CXXRecordDecl *RD) {
   if (!RD || !RD->getIdentifier() || RD->getName() != "box" ||
       !RD->hasDefinition())
@@ -116,7 +123,11 @@ void safecxx::mir::printPlace(llvm::raw_ostream &OS, const Place &P) {
       S += "[_" + std::to_string(Proj.IndexLocal) + "]";
       break;
     case Projection::ConstantIndex:
-      S += "[" + std::to_string(Proj.Offset) + "]";
+      S += (Proj.FromEnd ? "[-" : "[") + std::to_string(Proj.Offset) + "]";
+      break;
+    case Projection::Subslice:
+      S += "[" + std::to_string(Proj.Offset) + ".." +
+           (Proj.FromEnd ? "-" : "") + std::to_string(Proj.End) + "]";
       break;
     }
   }
