@@ -1146,11 +1146,13 @@ public:
   matchSimplifyDemandedBitsForTargetInstr(MachineInstr &MI,
                                           BuildFnTy &MatchInfo) const;
 
-private:
-  Register simplifyMultipleUseDemandedBits(Register R,
-                                           const APInt &DemandedBits,
-                                           unsigned Depth) const;
+protected:
+  /// Return an existing value that agrees with \p R on \p DemandedBits.
+  LLVM_ABI Register simplifyMultipleUseDemandedBits(Register R,
+                                                    const APInt &DemandedBits,
+                                                    unsigned Depth) const;
 
+private:
   /// Walk a use operand; \p DoRewrite false probes without changing MIR.
   bool simplifyDemandedBitsImpl(MachineInstr &MI, unsigned OpNo,
                                 const APInt &DemandedBits, KnownBits &Known,
