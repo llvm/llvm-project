@@ -2552,6 +2552,17 @@ private:
   /// Also adjust the state if we know further updates are not necessary.
   LLVM_ABI ChangeStatus updateAA(AbstractAttribute &AA);
 
+  /// Return the liveness attribute of \p F in the call base context \p CBCtx.
+  ///
+  /// Use this instead of `getOrCreateAAFor`. The liveness of a function is
+  /// queried very often, and the attribute almost always exists. In that case,
+  /// this function only does a lookup, which is cheaper.
+  ///
+  /// This does not record a dependence on the attribute. A caller that relies
+  /// on code being assumed dead must do that itself, see `recordDependence`.
+  const AAIsDead *getFunctionLiveness(const Function &F,
+                                      const IRPosition::CallBaseContext *CBCtx);
+
   /// Remember the dependences on the top of the dependence stack such that they
   /// may trigger further updates. (\see DependenceStack)
   void rememberDependences();
