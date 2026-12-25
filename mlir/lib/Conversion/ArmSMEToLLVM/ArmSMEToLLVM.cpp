@@ -776,7 +776,8 @@ struct OuterProductOpConversion
 };
 
 /// Lower 2-way and 4-way widening outer products to intrinsics.
-template <class OuterProductWideningOp, class OuterProductWideningIntrOp>
+template <class OuterProductWideningOp, class OuterProductWideningIntrOp,
+          bool ReadsFpmr = false>
 struct OuterProductWideningOpConversion
     : public ConvertArmSMEOpToLLVMPattern<OuterProductWideningOp> {
   using ConvertArmSMEOpToLLVMPattern<
@@ -807,6 +808,16 @@ struct OuterProductWideningOpConversion
           rewriter, loc, DenseElementsAttr::get(predTy, true));
       lhsMask = allActiveMask;
       rhsMask = allActiveMask;
+    }
+
+    if constexpr (ReadsFpmr) {
+      // FPMR.F8S1 and FPMR.F8S2 hold the format of the first and second source.
+      uint64_t lhsFormat = static_cast<uint64_t>(op.getLhsFp8Format());
+      uint64_t rhsFormat = static_cast<uint64_t>(op.getRhsFp8Format());
+      Value fpmr = arith::ConstantOp::create(
+          rewriter, loc,
+          rewriter.getI64IntegerAttr(lhsFormat | rhsFormat << 3));
+      arm_sme::aarch64_set_fpmr::create(rewriter, loc, fpmr);
     }
 
     OuterProductWideningIntrOp::create(rewriter, loc, tileId, lhsMask, rhsMask,
@@ -956,7 +967,9 @@ void mlir::configureArmSMEToLLVMConversionLegality(ConversionTarget &target) {
       arm_sme::aarch64_sme_smops_za32, arm_sme::aarch64_sme_umopa_za32,
       arm_sme::aarch64_sme_umops_za32, arm_sme::aarch64_sme_sumopa_wide,
       arm_sme::aarch64_sme_sumops_wide, arm_sme::aarch64_sme_usmopa_wide,
-      arm_sme::aarch64_sme_usmops_wide, arm_sme::aarch64_sme_cntsd>();
+      arm_sme::aarch64_sme_usmops_wide, arm_sme::aarch64_sme_fp8_fmopa_za16,
+      arm_sme::aarch64_sme_fp8_fmopa_za32, arm_sme::aarch64_sme_cntsd,
+      arm_sme::aarch64_set_fpmr>();
   target.addLegalDialect<arith::ArithDialect,
                          /* The following are used to lower tile spills/fills */
                          vector::VectorDialect, scf::SCFDialect,
@@ -1010,6 +1023,12 @@ void mlir::populateArmSMEToLLVMConversionPatterns(LLVMTypeConverter &converter,
                                        arm_sme::aarch64_sme_usmopa_wide>,
       OuterProductWideningOpConversion<arm_sme::UsMops4WayOp,
                                        arm_sme::aarch64_sme_usmops_wide>,
+      OuterProductWideningOpConversion<arm_sme::FP8FmopaZa16Op,
+                                       arm_sme::aarch64_sme_fp8_fmopa_za16,
+                                       /*ReadsFpmr=*/true>,
+      OuterProductWideningOpConversion<arm_sme::FP8FmopaZa32Op,
+                                       arm_sme::aarch64_sme_fp8_fmopa_za32,
+                                       /*ReadsFpmr=*/true>,
       ZeroOpConversion>(patterns, converter);
 }
 
