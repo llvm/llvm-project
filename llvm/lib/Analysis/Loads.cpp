@@ -1094,8 +1094,8 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   const DataLayout &DL = LI->getDataLayout();
 
   Type *EltTy = LI->getType();
-  TypeSize EltSize = DL.getTypeStoreSize(EltTy);
-  if (EltSize.isScalable())
+  TypeSize LoadSize = DL.getTypeStoreSize(EltTy);
+  if (LoadSize.isScalable())
     return std::nullopt;
 
   LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
@@ -1106,34 +1106,63 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
 
   const APInt &Stride = Expr.Scale;
-  const APInt &ConstOffset = Expr.Offset;
 
-  // Allow an additional context offset, but only within the stride.
-  if (!ConstOffset.ult(Stride))
+  // Zero stride means the `load` accesses the same element for all values of
+  // the dynamic index. To keep things simple we bail out for now.
+  if (Stride.isZero())
     return std::nullopt;
 
   // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
   // - With nusw: `Idx * Stride` does not wrap as signed, and the following
-  //   enumeration over ArrayElementCount is valid so long as the stride is
+  //   enumeration over ElementCount is valid so long as the stride is
   //   positive.
   // - Without nusw or nuw: `Idx * Stride` is computed modulo 2^N (see
-  //   getIndex), and the masking we may do in buildCanonicalIndex is only
+  //   getIndex), and the masking we may do in `buildCanonicalIndex` is only
   //   exact when the stride is a power of two.
   bool StrideIsValid =
       Expr.Flags.hasNoUnsignedWrap() ||
-      (Expr.Flags.hasNoUnsignedSignedWrap() ? !Stride.isNegative()
+      (Expr.Flags.hasNoUnsignedSignedWrap() ? Stride.isNonNegative()
                                             : Stride.isPowerOf2());
   if (!StrideIsValid)
     return std::nullopt;
 
-  // Count the indices for which the load is fully within the global. The loaded
-  // elements overlap when the stride is smaller than the load size.
-  uint64_t Offset = ConstOffset.getZExtValue();
-  uint64_t Size = GlobalSize.getFixedValue();
-  uint64_t LoadSize = EltSize.getFixedValue();
-  uint64_t ArrayElementCount = 0;
-  if (Offset < Size && LoadSize <= Size - Offset)
-    ArrayElementCount = (Size - Offset - LoadSize) / Stride.getZExtValue() + 1;
+  // We'll treat the stride as unsigned to keep things simple:
+  // - With nuw the arithmetic does not wrap as unsigned, so it's fine to treat
+  //   stride as unsigned regardless of the value.
+  // - With nusw we check that the stride is non-negative above, so both signed
+  //   and unsigned are the same.
+  // - Without flags the stride is 2^K, and `buildCanonicalIndex` masks the
+  //   index to [0, 2^(N-K)), so `CanonicalIdx * Stride` doesn't wrap as
+  //   unsigned.
+  // We do the arithmetic in `int64_t`, so bail out if stride doesn't fit as
+  // unsigned.
+  if (Stride.getActiveBits() > 63)
+    return std::nullopt;
+
+  int64_t StrideZeroExt = Stride.getZExtValue();
+  int64_t ExprOffset = Expr.Offset.getSExtValue();
+  int64_t OffsetIdx = divideFloorSigned(ExprOffset, StrideZeroExt);
+  int64_t Offset = ExprOffset - (OffsetIdx * StrideZeroExt);
+
+  // Let S = Stride, B = Offset (byte offset, within the stride),
+  // G = GlobalSize, L = LoadSize, O = OffsetIdx (index offset).
+  // Count number of Is satisfying:
+  //                  0 <= ((O + I) * S) + B <= G - L
+  //                 -B <= (O + I) * S       <= G - L - B
+  //       ceil(-B / S) <= O + I             <= floor((G - L - B) / S)
+  //   ceil(-B / S) - O <= I                 <= floor((G - L - B) / S) - O
+  // So the count is:
+  //   floor((G - L - B) / S) - ceil(-B / S) + 1
+  // `Offset` (B) is smaller than `Stride` (S), so this simplifies to:
+  //   floor((G - L - B) / S) + 1
+  //
+  // When `Offset` is larger than `GlobalSize - LoadSize` (call it `MaxOffset`)
+  // no element can be loaded. Check for this first, as the subtraction can
+  // overflow in that case.
+  int64_t MaxOffset =
+      int64_t(GlobalSize.getFixedValue()) - int64_t(LoadSize.getFixedValue());
+  int64_t ElementCount =
+      Offset > MaxOffset ? 0 : (MaxOffset - Offset) / StrideZeroExt + 1;
 
   // For defined loads, we know that the base is aligned by the global's
   // alignment, and the load address `Base + Offset` should also be aligned by
@@ -1149,12 +1178,12 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   // that may be defined.
   Align OffsetAlign = std::min(LI->getAlign(), GV->getPointerAlignment(DL));
 
-  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy, OffsetAlign);
+  return ConstGlobalLoad(DL, Expr, OffsetIdx, ElementCount, GV, EltTy,
+                         OffsetAlign);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {
-  assert(Idx < ElementCount);
-  APInt Offset = Expr.Offset + (Expr.Scale * Idx);
+  APInt Offset = Expr.Offset + ((int64_t(Idx) - OffsetIdx) * Expr.Scale);
   if (!isAligned(OffsetAlign, Offset.getZExtValue()))
     return PoisonValue::get(EltTy);
   GlobalVariable *GV = cast<GlobalVariable>(Expr.BasePtr);
@@ -1174,6 +1203,9 @@ Value *ConstGlobalLoad::buildCanonicalIndex(IRBuilderBase &Builder) const {
   // `countr_zero(Stride)` bits of `Idx`. Since `fromLoadInst` only accepts
   // power-of-two strides in this case, `CanonicalIdx * Stride` doesn't wrap.
   Value *Idx = Expr.Index;
+  if (OffsetIdx != 0)
+    Idx = Builder.CreateAdd(Idx,
+                            ConstantInt::getSigned(Idx->getType(), OffsetIdx));
   unsigned Shift = Expr.Scale.countr_zero();
   if (Expr.Flags.hasNoUnsignedWrap() || Expr.Flags.hasNoUnsignedSignedWrap() ||
       Shift == 0)
