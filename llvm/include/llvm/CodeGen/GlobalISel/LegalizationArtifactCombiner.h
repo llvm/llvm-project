@@ -365,6 +365,9 @@ public:
     }
 
     // trunc(ext x) -> x
+    // ArtifactValueFinder needs fixed sizes.
+    if (DstTy.isScalableVector())
+      return false;
     ArtifactValueFinder Finder(MRI, Builder, LI);
     if (Register FoundReg =
             Finder.findValueFromDef(DstReg, 0, DstTy.getSizeInBits(), DstTy)) {
