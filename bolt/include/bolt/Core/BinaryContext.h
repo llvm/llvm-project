@@ -28,6 +28,7 @@
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/iterator.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/BinaryFormat/MachO.h"
@@ -201,6 +202,9 @@ class BinaryContext {
 
   /// GNU property note indicating AArch64 BTI.
   bool UsesBTI{false};
+
+  /// Symbols whose references must be updated even in skipped functions.
+  StringSet<> RequiredRelocationSymbols;
 
   /// Set of all sections.
   struct CompareSections {
@@ -451,6 +455,11 @@ public:
   void setHasSymbolsWithFileName(bool Value) { HasSymbolsWithFileName = Value; }
 
   std::shared_ptr<orc::SymbolStringPool> getSymbolStringPool() { return SSP; }
+
+  void requireSymbolRelocations(const MCSymbol &Symbol) {
+    RequiredRelocationSymbols.insert(Symbol.getName());
+  }
+
   /// Return true if relocations against symbol with a given name
   /// must be created.
   bool forceSymbolRelocations(StringRef SymbolName) const;
