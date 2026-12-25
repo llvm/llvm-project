@@ -46,14 +46,13 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED:       [[VEC_EPILOG_PH]]:
 ; CHECK-FIXED-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-FIXED-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP7]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-FIXED-NEXT:    [[TMP8:%.*]] = insertelement <8 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-FIXED-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TMP0]], i64 8)
 ; CHECK-FIXED-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[TMP0]])
 ; CHECK-FIXED-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-FIXED:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-FIXED-NEXT:    [[INDEX3:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT5:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-FIXED-NEXT:    [[VEC_PHI4:%.*]] = phi <8 x i32> [ [[TMP8]], %[[VEC_EPILOG_PH]] ], [ [[TMP12:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-FIXED-NEXT:    [[VEC_PHI4:%.*]] = phi <8 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[TMP12:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-FIXED-NEXT:    [[TMP9:%.*]] = add i64 [[INDEX3]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-FIXED-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP9]]
 ; CHECK-FIXED-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <8 x i32> @llvm.masked.load.v8i32.p0(ptr align 1 [[TMP10]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i32> poison)
@@ -66,6 +65,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    br i1 [[TMP14]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK-FIXED:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-FIXED-NEXT:    [[TMP15:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP12]])
+; CHECK-FIXED-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP15]], [[BC_MERGE_RDX]]
 ; CHECK-FIXED-NEXT:    br label %[[EXIT]]
 ; CHECK-FIXED:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-FIXED-NEXT:    br label %[[LOOP:.*]]
@@ -79,7 +79,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-FIXED-NEXT:    [[EXIT_COND:%.*]] = icmp eq i64 [[IV]], [[N]]
 ; CHECK-FIXED-NEXT:    br i1 [[EXIT_COND]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK-FIXED:       [[EXIT]]:
-; CHECK-FIXED-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[LOOP]] ], [ [[TMP7]], %[[MIDDLE_BLOCK]] ], [ [[TMP15]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-FIXED-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[LOOP]] ], [ [[TMP7]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-FIXED-NEXT:    ret i32 [[ADD_LCSSA]]
 ;
 ; CHECK-SCALABLE-LABEL: define i32 @add_redc(
@@ -122,14 +122,13 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP9]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-SCALABLE-NEXT:    [[TMP10:%.*]] = call i64 @llvm.vscale.i64()
 ; CHECK-SCALABLE-NEXT:    [[TMP11:%.*]] = shl nuw i64 [[TMP10]], 3
-; CHECK-SCALABLE-NEXT:    [[TMP12:%.*]] = insertelement <vscale x 8 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-SCALABLE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[TMP0]], i64 [[TMP11]])
 ; CHECK-SCALABLE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <vscale x 8 x i1> @llvm.get.active.lane.mask.nxv8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[TMP0]])
 ; CHECK-SCALABLE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-SCALABLE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-SCALABLE-NEXT:    [[INDEX3:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT5:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <vscale x 8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-SCALABLE-NEXT:    [[VEC_PHI4:%.*]] = phi <vscale x 8 x i32> [ [[TMP12]], %[[VEC_EPILOG_PH]] ], [ [[TMP16:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-SCALABLE-NEXT:    [[VEC_PHI4:%.*]] = phi <vscale x 8 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[TMP16:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-SCALABLE-NEXT:    [[TMP13:%.*]] = add i64 [[INDEX3]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-SCALABLE-NEXT:    [[TMP14:%.*]] = getelementptr inbounds i32, ptr [[SRC]], i64 [[TMP13]]
 ; CHECK-SCALABLE-NEXT:    [[WIDE_MASKED_LOAD:%.*]] = call <vscale x 8 x i32> @llvm.masked.load.nxv8i32.p0(ptr align 1 [[TMP14]], <vscale x 8 x i1> [[ACTIVE_LANE_MASK]], <vscale x 8 x i32> poison)
@@ -142,6 +141,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    br i1 [[TMP18]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK-SCALABLE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-SCALABLE-NEXT:    [[TMP19:%.*]] = call i32 @llvm.vector.reduce.add.nxv8i32(<vscale x 8 x i32> [[TMP16]])
+; CHECK-SCALABLE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP19]], [[BC_MERGE_RDX]]
 ; CHECK-SCALABLE-NEXT:    br label %[[EXIT]]
 ; CHECK-SCALABLE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-SCALABLE-NEXT:    br label %[[LOOP:.*]]
@@ -155,7 +155,7 @@ define i32 @add_redc(ptr %src, i64 %n) {
 ; CHECK-SCALABLE-NEXT:    [[EXIT_COND:%.*]] = icmp eq i64 [[IV]], [[N]]
 ; CHECK-SCALABLE-NEXT:    br i1 [[EXIT_COND]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK-SCALABLE:       [[EXIT]]:
-; CHECK-SCALABLE-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ], [ [[TMP19]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-SCALABLE-NEXT:    [[ADD_LCSSA:%.*]] = phi i32 [ [[ADD]], %[[LOOP]] ], [ [[TMP9]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-SCALABLE-NEXT:    ret i32 [[ADD_LCSSA]]
 ;
 entry:

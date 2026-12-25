@@ -128,14 +128,13 @@ define i32 @pred_reduction(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP12]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP13:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 8)
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[INDEX5:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT10:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI6:%.*]] = phi <2 x i32> [ [[TMP13]], %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI6:%.*]] = phi <2 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP14:%.*]] = add i64 [[INDEX5]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[COND]], i64 [[TMP14]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[WIDE_MASKED_LOAD7:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[TMP15]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i8> poison)
@@ -153,6 +152,7 @@ define i32 @pred_reduction(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP23:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[PARTIAL_REDUCE9]])
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP23]], [[BC_MERGE_RDX]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[EXIT]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[FOR_BODY:.*]]
@@ -175,7 +175,7 @@ define i32 @pred_reduction(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[EXIT]]:
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[TMP23]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    ret i32 [[SUM_1_LCSSA]]
 ;
 entry:
@@ -327,14 +327,13 @@ define i32 @pred_reduction_sext(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP12]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP13:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 8)
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[INDEX5:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT10:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI6:%.*]] = phi <2 x i32> [ [[TMP13]], %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI6:%.*]] = phi <2 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP14:%.*]] = add i64 [[INDEX5]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[COND]], i64 [[TMP14]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[WIDE_MASKED_LOAD7:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[TMP15]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i8> poison)
@@ -352,6 +351,7 @@ define i32 @pred_reduction_sext(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP23:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[PARTIAL_REDUCE9]])
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP23]], [[BC_MERGE_RDX]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[EXIT]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[FOR_BODY:.*]]
@@ -374,7 +374,7 @@ define i32 @pred_reduction_sext(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[EXIT]]:
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[TMP23]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    ret i32 [[SUM_1_LCSSA]]
 ;
 entry:
@@ -546,14 +546,13 @@ define i32 @pred_reduction_dotprod(ptr %a, ptr %b, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP18]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP19:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 8)
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[INDEX7:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT13:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI8:%.*]] = phi <2 x i32> [ [[TMP19]], %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE12:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI8:%.*]] = phi <2 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE12:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP20:%.*]] = add i64 [[INDEX7]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP21:%.*]] = getelementptr inbounds nuw i8, ptr [[COND]], i64 [[TMP20]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[WIDE_MASKED_LOAD9:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[TMP21]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i8> poison)
@@ -575,6 +574,7 @@ define i32 @pred_reduction_dotprod(ptr %a, ptr %b, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[TMP31]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP32:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[PARTIAL_REDUCE12]])
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP32]], [[BC_MERGE_RDX]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[EXIT]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[FOR_BODY:.*]]
@@ -601,7 +601,7 @@ define i32 @pred_reduction_dotprod(ptr %a, ptr %b, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[EXIT]]:
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP18]], %[[MIDDLE_BLOCK]] ], [ [[TMP32]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP18]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    ret i32 [[SUM_1_LCSSA]]
 ;
 entry:
@@ -1012,14 +1012,13 @@ define i32 @chained_pred_reduction(ptr %src, ptr noalias %src_b, ptr %cond, i64 
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP16]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP17:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 8)
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[INDEX9:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT16:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI10:%.*]] = phi <2 x i32> [ [[TMP17]], %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE15:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI10:%.*]] = phi <2 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE15:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP18:%.*]] = add i64 [[INDEX9]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i8, ptr [[COND]], i64 [[TMP18]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[WIDE_MASKED_LOAD11:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[TMP19]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i8> poison)
@@ -1042,6 +1041,7 @@ define i32 @chained_pred_reduction(ptr %src, ptr noalias %src_b, ptr %cond, i64 
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[TMP29]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP15:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP30:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[PARTIAL_REDUCE15]])
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP30]], [[BC_MERGE_RDX]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[EXIT]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[FOR_BODY:.*]]
@@ -1068,7 +1068,7 @@ define i32 @chained_pred_reduction(ptr %src, ptr noalias %src_b, ptr %cond, i64 
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP16:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[EXIT]]:
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_2_LCSSA:%.*]] = phi i32 [ [[SUM_2]], %[[FOR_INC]] ], [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[TMP30]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_2_LCSSA:%.*]] = phi i32 [ [[SUM_2]], %[[FOR_INC]] ], [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    ret i32 [[SUM_2_LCSSA]]
 ;
 entry:
@@ -1245,14 +1245,13 @@ define i32 @reduction_before_pred(ptr %src, ptr noalias %src_b, ptr %cond, i64 %
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP16]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP17:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 8)
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[INDEX9:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT16:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI10:%.*]] = phi <2 x i32> [ [[TMP17]], %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE15:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI10:%.*]] = phi <2 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE15:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP18:%.*]] = add i64 [[INDEX9]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC_B]], i64 [[TMP18]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[WIDE_MASKED_LOAD11:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[TMP19]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i8> poison)
@@ -1275,6 +1274,7 @@ define i32 @reduction_before_pred(ptr %src, ptr noalias %src_b, ptr %cond, i64 %
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[TMP29]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP18:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP30:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[PARTIAL_REDUCE15]])
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP30]], [[BC_MERGE_RDX]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[EXIT]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[FOR_BODY:.*]]
@@ -1301,7 +1301,7 @@ define i32 @reduction_before_pred(ptr %src, ptr noalias %src_b, ptr %cond, i64 %
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP19:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[EXIT]]:
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_2_LCSSA:%.*]] = phi i32 [ [[SUM_2]], %[[FOR_INC]] ], [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[TMP30]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_2_LCSSA:%.*]] = phi i32 [ [[SUM_2]], %[[FOR_INC]] ], [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    ret i32 [[SUM_2_LCSSA]]
 ;
 entry:
@@ -1465,14 +1465,13 @@ define i32 @pred_reduction_incoming_1(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[BC_MERGE_RDX:%.*]] = phi i32 [ [[TMP12]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP13:%.*]] = insertelement <2 x i32> zeroinitializer, i32 [[BC_MERGE_RDX]], i64 0
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 8)
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_VECTOR_BODY]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[INDEX5:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT10:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <8 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI6:%.*]] = phi <2 x i32> [ [[TMP13]], %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[VEC_PHI6:%.*]] = phi <2 x i32> [ zeroinitializer, %[[VEC_EPILOG_PH]] ], [ [[PARTIAL_REDUCE9:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP14:%.*]] = add i64 [[INDEX5]], [[VEC_EPILOG_RESUME_VAL]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[COND]], i64 [[TMP14]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[WIDE_MASKED_LOAD7:%.*]] = call <8 x i8> @llvm.masked.load.v8i8.p0(ptr align 1 [[TMP15]], <8 x i1> [[ACTIVE_LANE_MASK]], <8 x i8> poison)
@@ -1490,6 +1489,7 @@ define i32 @pred_reduction_incoming_1(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP21:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[TMP23:%.*]] = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> [[PARTIAL_REDUCE9]])
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[RDX_START:%.*]] = add i32 [[TMP23]], [[BC_MERGE_RDX]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[EXIT]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[VEC_EPILOG_SCALAR_PH]]:
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br label %[[FOR_BODY:.*]]
@@ -1512,7 +1512,7 @@ define i32 @pred_reduction_incoming_1(ptr %src, ptr %cond, i64 %N) #0 {
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT]], label %[[FOR_BODY]], !llvm.loop [[LOOP22:![0-9]+]]
 ; CHECK-TAILFOLD-EPILOGUE:       [[EXIT]]:
-; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[TMP23]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; CHECK-TAILFOLD-EPILOGUE-NEXT:    [[SUM_1_LCSSA:%.*]] = phi i32 [ [[SUM_1]], %[[FOR_INC]] ], [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[RDX_START]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
 ; CHECK-TAILFOLD-EPILOGUE-NEXT:    ret i32 [[SUM_1_LCSSA]]
 ;
 entry:
