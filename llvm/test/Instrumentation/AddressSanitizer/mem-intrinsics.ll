@@ -6,6 +6,8 @@
 ; RUN: opt < %s -passes=asan -S -mtriple=s390x-unknown-linux | FileCheck --check-prefix=EXT %s
 ; RUN: opt < %s -passes=asan -S -mtriple=mips-linux-gnu | FileCheck --check-prefix=MIPS_EXT %s
 ; RUN: opt < %s -passes=asan -S -mtriple=loongarch64-unknown-linux-gnu | FileCheck --check-prefix=LA_EXT %s
+; RUN: opt < %s -passes=asan -S -mtriple=mips64el-unknown-linux-gnuabin32 -data-layout="e-m:e-p:32:32-i8:8:32-i16:16:32-i64:64-n32:64-S128" | FileCheck --check-prefix=N32_EXT %s
+; RUN: opt < %s -passes=asan -S -mtriple=i686-unknown-linux-gnu -data-layout="e-m:e-p:32:32-i64:32-f80:32-n8:16:32-S128" | FileCheck --check-prefix=NO_EXT32 %s
 ; REQUIRES: x86-registered-target, systemz-registered-target, mips-registered-target, loongarch-registered-target
 
 target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-v128:128:128-a0:0:64-s0:64:64-f80:128:128-n8:16:32:64"
@@ -82,3 +84,9 @@ define void @memintr_element_atomic_test(ptr %a, ptr %b) nounwind uwtable saniti
 ; EXT:          declare ptr @__asan_memset(ptr, i32 zeroext, i64)
 ; MIPS_EXT:     declare ptr @__asan_memset(ptr, i32 signext, i64)
 ; LA_EXT:       declare ptr @__asan_memset(ptr, i32 signext, i64)
+; N32_EXT-DAG:  declare ptr @__asan_memmove(ptr, ptr, i32 signext)
+; N32_EXT-DAG:  declare ptr @__asan_memcpy(ptr, ptr, i32 signext)
+; N32_EXT-DAG:  declare ptr @__asan_memset(ptr, i32 signext, i32 signext)
+; NO_EXT32-DAG: declare ptr @__asan_memmove(ptr, ptr, i32)
+; NO_EXT32-DAG: declare ptr @__asan_memcpy(ptr, ptr, i32)
+; NO_EXT32-DAG: declare ptr @__asan_memset(ptr, i32, i32)
