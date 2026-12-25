@@ -4468,26 +4468,26 @@ foreach Idx = 0-15 in {
                           (and (i32 (vector_extract v16i8:$src, Idx)),
                                255))))),
             (f32 (XSCVUXDSP (EXTRACT_SUBREG
-                              (VEXTRACTUB !add(Idx, Idx), $src), sub_64)))>;
+                              (VEXTRACTUB Idx, $src), sub_64)))>;
   def : Pat<(f32 (PPCfcfids
                    (f64 (PPCmtvsra
                           (i32 (sext_inreg (vector_extract v16i8:$src, Idx),
                                i8)))))),
           (f32 (XSCVSXDSP (EXTRACT_SUBREG
-                            (VEXTSH2D (VEXTRACTUB !add(Idx, Idx), $src)),
+                            (VEXTSB2D (VEXTRACTUB Idx, $src)),
                             sub_64)))>;
   def : Pat<(f64 (PPCfcfidu
                    (f64 (PPCmtvsrz
                           (and (i32 (vector_extract v16i8:$src, Idx)),
                           255))))),
             (f64 (XSCVUXDDP (EXTRACT_SUBREG
-                              (VEXTRACTUB !add(Idx, Idx), $src), sub_64)))>;
+                              (VEXTRACTUB Idx, $src), sub_64)))>;
   def : Pat<(f64 (PPCfcfid
                    (f64 (PPCmtvsra
                           (i32 (sext_inreg (vector_extract v16i8:$src, Idx),
                                i8)))))),
           (f64 (XSCVSXDDP (EXTRACT_SUBREG
-                            (VEXTSH2D (VEXTRACTUB !add(Idx, Idx), $src)),
+                            (VEXTSB2D (VEXTRACTUB Idx, $src)),
                             sub_64)))>;
 }
 } // HasVSX, HasP9Vector, IsBigEndian, IsPPC64
@@ -4773,7 +4773,7 @@ foreach Idx = [[0,15],[1,14],[2,13],[3,12],[4,11],[5,10],[6,9],[7,8],[8,7],
                           (i32 (sext_inreg
                             (vector_extract v16i8:$src, !head(Idx)), i8)))))),
             (f32 (XSCVSXDSP
-                    (EXTRACT_SUBREG (VEXTSH2D
+                    (EXTRACT_SUBREG (VEXTSB2D
                                       (VEXTRACTUB !head(!tail(Idx)), $src)),
                                     sub_64)))>;
   def : Pat<(f64 (PPCfcfidu
@@ -4787,7 +4787,7 @@ foreach Idx = [[0,15],[1,14],[2,13],[3,12],[4,11],[5,10],[6,9],[7,8],[8,7],
                         (i32 (sext_inreg
                             (vector_extract v16i8:$src, !head(Idx)), i8)))))),
             (f64 (XSCVSXDDP
-                    (EXTRACT_SUBREG (VEXTSH2D
+                    (EXTRACT_SUBREG (VEXTSB2D
                                       (VEXTRACTUB !head(!tail(Idx)), $src)),
                                     sub_64)))>;
 
