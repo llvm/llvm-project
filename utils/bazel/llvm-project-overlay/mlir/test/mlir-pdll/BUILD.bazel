@@ -1,25 +1,25 @@
-load("//llvm:lit_test.bzl", "lit_test")
+load("//llvm:lit_test.bzl", "lit_testsuite")
 
 licenses(["notice"])
 
 package(default_visibility = ["//visibility:public"])
 
-[
-    lit_test(
-        name = "%s.test" % src,
-        srcs = [src],
-        data = glob([
-            "Parser/include/**",
-            "CodeGen/MLIR/include/**",
-            "CodeGen/CPP/include/**",
-        ]) + [
-            "//mlir:OpBaseTdFiles",
-            "//mlir:mlir-pdll",
-            "//mlir/test:lit_data",
+lit_testsuite(
+    name = "check-mlir-mlir-pdll",
+    srcs = glob([
+        "**/*.mlir",
+        "**/*.pdll",
+    ]),
+    data = [
+        "//mlir:OpBaseTdFiles",
+        "//mlir:mlir-opt",
+        "//mlir:mlir-pdll",
+        "//mlir/test:lit_data",
+    ] + glob(
+        [
+            "**/*.td",
+            "**/lit.local.cfg",
         ],
-    )
-    for src in glob(
-        include = ["**/*.pdll"],
-        exclude = ["Parser/include/included.pdll"],
-    )
-]
+        allow_empty = True,
+    ),
+)
