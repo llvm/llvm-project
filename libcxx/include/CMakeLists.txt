@@ -708,6 +708,7 @@ set(files
   __pstl/backends/statpart/find_end.h
   __pstl/backends/statpart/find_if.h
   __pstl/backends/statpart/for_each.h
+  __pstl/backends/statpart/includes.h
   __pstl/backends/statpart/is_heap_until.h
   __pstl/backends/statpart/merge.h
   __pstl/backends/statpart/min_element.h
