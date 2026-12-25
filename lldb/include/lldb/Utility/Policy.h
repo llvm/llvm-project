@@ -33,8 +33,10 @@ class Stream;
 struct Policy {
   /// What view of the process this thread sees.
   enum class View {
-    Public,  ///< Provider-augmented frames, public state, public run lock.
-    Private, ///< Parent (unwinder) frames, private state, private run lock.
+    Public,      ///< Provider-augmented frames, public state, public run lock.
+    Private,     ///< Parent (unwinder) frames, private state, private run lock.
+    StopCallback ///< Provider-augmented frames, private state, temporary run
+                 ///< lock.
   };
 
   /// What operations this thread is allowed to perform.
@@ -58,10 +60,7 @@ struct Policy {
   /// RunThreadPlan expression evaluation, which must not run frame
   /// providers or recognizers (see StackFrameList::SelectMostRelevantFrame
   /// and Thread::GetStackFrameList).
-  enum class PrivateStatePurpose {
-    Default,
-    RunningExpression,
-  };
+  enum class PrivateStatePurpose { Default, RunningExpression };
 
   View view = View::Public;
   Capabilities capabilities;
@@ -77,6 +76,11 @@ struct Policy {
       PrivateStatePurpose purpose = PrivateStatePurpose::Default);
   static Policy CreatePublicStateRunningExpression();
   static Policy CreateScriptedExtensionCall();
+  // Stop callbacks are run when the private state is stopped, but the public
+  // state is still running.  They need to be able to use the Private State
+  // thread, since they might run expressions, but they can't cause the Public
+  // state to change.
+  static Policy CreateStopCallbackState();
   /// @}
 
   void Dump(Stream &s) const;
@@ -99,7 +103,7 @@ class PolicyStack {
 public:
   static PolicyStack &Get();
 
-  Policy Current() const;
+  Policy Current();
 
   void Dump(Stream &s) const;
 
@@ -122,6 +126,13 @@ public:
 
   private:
     Guard() : m_thread_id(std::this_thread::get_id()), m_active(true) {}
+    Guard(PolicyStack *stack_to_pop)
+        : m_stack_to_pop(stack_to_pop), m_thread_id(std::this_thread::get_id()),
+          m_active(true) {}
+    // We might make a guard that deletes a stack belonging to another stack,
+    // for instance when we need to coordinate activity between the event
+    // handling thead and the private state thread.
+    PolicyStack *m_stack_to_pop = nullptr;
     std::thread::id m_thread_id;
     bool m_active = false;
   };
@@ -135,6 +146,14 @@ public:
                        Policy::PrivateStatePurpose::Default) {
     Push(Policy::CreatePrivateState(purpose));
     return Guard();
+  }
+
+  // Callback states may be set on the event handling thread for the stack on
+  // the private state thread, so make sure to pass in the right policy stack
+  // here.
+  [[nodiscard]] Guard PushStopCallbackState() {
+    Push(Policy::CreateStopCallbackState());
+    return Guard(this);
   }
 
   [[nodiscard]] Guard PushPublicStateRunningExpression() {
