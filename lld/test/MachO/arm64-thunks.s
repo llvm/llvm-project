@@ -34,6 +34,18 @@
 
 # BLIND-SPOT: _target{{$}}
 
+## Verify deterministic thunk creation and redirection across multiple parallel
+## scan chunks (>256 input sections per batch).
+# RUN: llvm-mc -filetype=obj -triple=arm64-apple-darwin %t/parallel.s -o %t/parallel.o
+# RUN: %lld -arch arm64 -lSystem -no_adhoc_codesign -final_output out --threads=1 -o %t/parallel.1 %t/parallel.o
+# RUN: %lld -arch arm64 -lSystem -no_adhoc_codesign -final_output out --threads=4 -o %t/parallel.4 %t/parallel.o
+# RUN: cmp %t/parallel.1 %t/parallel.4
+# RUN: llvm-objdump --macho --syms %t/parallel.4 | FileCheck %s --check-prefix=PARALLEL
+
+# PARALLEL-DAG: _far_target_0.thunk.0
+# PARALLEL-DAG: _far_target_1.thunk.0
+# PARALLEL-DAG: ___nan.thunk.0
+# PARALLEL-DAG: _caller_0.thunk.0
 # OBJC: Sections:
 # OBJC: __text
 # OBJC-NEXT: __stubs
@@ -427,7 +439,6 @@ _fold_func_high_addr:
   # dramatic memory usage and a huge linker map file
   .space 0x4000000, 'A'
   .byte 0
-
 #--- blind-spot.s
 .subsections_via_symbols
 .text
@@ -454,4 +465,56 @@ _spacer2:
 .globl _target
 .p2align 2
 _target:
+  ret
+
+#--- parallel.s
+.subsections_via_symbols
+.text
+
+.macro early_caller
+.globl _caller_\@
+.p2align 2
+_caller_\@:
+  bl _far_target_0
+  bl _far_target_1
+  bl ___nan
+  ret
+.endm
+
+.rept 300
+early_caller
+.endr
+
+.p2align 2
+_spacer:
+  .space 0x8000000
+
+.globl _far_target_0
+.p2align 2
+_far_target_0:
+  ret
+
+.globl _far_target_1
+.p2align 2
+_far_target_1:
+  ret
+
+.macro late_caller
+.globl _late_\@
+.p2align 2
+_late_\@:
+  bl _caller_0
+  bl ___nan
+  ret
+.endm
+
+.rept 300
+late_caller
+.endr
+
+.globl _main
+.p2align 2
+_main:
+  bl _caller_0
+  bl _far_target_0
   ret
