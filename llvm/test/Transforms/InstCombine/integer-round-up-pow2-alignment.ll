@@ -521,9 +521,11 @@ define i8 @add_of_and_wrong_bias(i8 %x.in, i8 %y, i1 %p, i1 %c) {
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    [[X_SHR:%.*]] = ashr i8 [[X_IN:%.*]], 3
-; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i8 [[X_SHR]], 15
-; CHECK-NEXT:    [[TMP1:%.*]] = and i8 [[TMP0]], -16
-; CHECK-NEXT:    [[X_ROUNDEDUP:%.*]] = select i1 [[P:%.*]], i8 [[TMP1]], i8 0
+; CHECK-NEXT:    [[X:%.*]] = select i1 [[P:%.*]], i8 [[X_SHR]], i8 0
+; CHECK-NEXT:    [[X_LOWBITS:%.*]] = and i8 [[X]], 15
+; CHECK-NEXT:    [[X_LOWBITS_ARE_ZERO:%.*]] = icmp eq i8 [[X_LOWBITS]], 0
+; CHECK-NEXT:    [[X_BIASED:%.*]] = or i8 [[X]], 15
+; CHECK-NEXT:    [[X_ROUNDEDUP:%.*]] = select i1 [[X_LOWBITS_ARE_ZERO]], i8 [[X]], i8 [[X_BIASED]]
 ; CHECK-NEXT:    ret i8 [[X_ROUNDEDUP]]
 ;
 entry:
@@ -555,12 +557,15 @@ define i8 @add_of_and_wrong_bias_multi_use(i8 %x.in, i8 %y, i1 %p, i1 %c) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[X_SHR:%.*]] = ashr i8 [[X_IN:%.*]], 3
-; CHECK-NEXT:    [[TMP0:%.*]] = or i8 [[X_SHR]], 15
-; CHECK-NEXT:    [[X_BIASED:%.*]] = select i1 [[P:%.*]], i8 [[TMP0]], i8 15
+; CHECK-NEXT:    [[X:%.*]] = select i1 [[P:%.*]], i8 [[X_SHR]], i8 0
+; CHECK-NEXT:    [[X_BIASED:%.*]] = or i8 [[X]], 15
 ; CHECK-NEXT:    call void @use.i8(i8 [[X_BIASED]])
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    ret i8 [[X_BIASED]]
+; CHECK-NEXT:    [[X_LOWBITS:%.*]] = and i8 [[X]], 15
+; CHECK-NEXT:    [[X_LOWBITS_ARE_ZERO:%.*]] = icmp eq i8 [[X_LOWBITS]], 0
+; CHECK-NEXT:    [[X_ROUNDEDUP:%.*]] = select i1 [[X_LOWBITS_ARE_ZERO]], i8 [[X]], i8 [[X_BIASED]]
+; CHECK-NEXT:    ret i8 [[X_ROUNDEDUP]]
 ;
 entry:
   br label %loop

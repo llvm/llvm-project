@@ -3637,7 +3637,8 @@ foldSelectOfOrderedFAbsCmpOfNaNScrubbedValue(SelectInst &SI,
 // Define:
 //   %alignment = add i8 %lowbitmask, 1
 // Iff 1. an %alignment is a power-of-two (aka, %lowbitmask is a low bit mask)
-// and 2. %bias is equal to either %lowbitmask or %alignment,
+// and 2. %bias is equal to %alignment, or to %lowbitmask when the add is
+//        inside the and ((%x & %highbitmask) + %lowbitmask is not a round-up),
 // and 3. %highbitmask is equal to ~%lowbitmask (aka, to -%alignment)
 // then this pattern can be transformed into:
 //   %x.offset = add i8 %x, %lowbitmask
@@ -3666,9 +3667,12 @@ foldRoundUpIntegerWithPow2Alignment(SelectInst &SI,
 
   // Match even if the AND and ADD are swapped.
   const APInt *BiasCst, *HighBitMaskCst;
-  if (!match(XBiasedHighBits,
-             m_And(m_Add(m_Specific(X), m_APIntAllowPoison(BiasCst)),
-                   m_APIntAllowPoison(HighBitMaskCst))) &&
+  bool IsAndOfAdd =
+      match(XBiasedHighBits,
+            m_And(m_Add(m_Specific(X),
+                        m_APIntAllowPoison(BiasCst)),
+                  m_APIntAllowPoison(HighBitMaskCst)));
+  if (!IsAndOfAdd &&
       !match(XBiasedHighBits,
              m_Add(m_And(m_Specific(X), m_APIntAllowPoison(HighBitMaskCst)),
                    m_APIntAllowPoison(BiasCst))))
@@ -3683,7 +3687,10 @@ foldRoundUpIntegerWithPow2Alignment(SelectInst &SI,
 
   APInt AlignmentCst = *LowBitMaskCst + 1;
 
-  if (*BiasCst != AlignmentCst && *BiasCst != *LowBitMaskCst)
+  // (X & -Alignment) + LowBitMask does not round up, so a bias of LowBitMask
+  // is only valid when the add is inside the and.
+  if (*BiasCst != AlignmentCst &&
+      (!IsAndOfAdd || *BiasCst != *LowBitMaskCst))
     return nullptr;
 
   if (!XBiasedHighBits->hasOneUse()) {
