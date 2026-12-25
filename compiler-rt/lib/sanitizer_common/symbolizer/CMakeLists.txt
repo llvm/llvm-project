@@ -3,7 +3,7 @@
 # Symbols exported by the object files will be used by Sanitizer runtime
 # libraries to symbolize code/data in-process.
 #
-# If you want to use a local copy of zlib, set ZLIB_SRC or
+# If you want to use a local copy of zlib, set
 # COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC. zlib can be downloaded from
 # http://www.zlib.net.
 #
@@ -17,6 +17,8 @@
 
 include(ExternalProject)
 
+# The ZLIB_SRC environment variable is deprecated, use
+# COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC instead.
 set(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC "$ENV{ZLIB_SRC}" CACHE PATH
     "Local zlib source for the internal symbolizer. If empty, zlib is downloaded.")
 mark_as_advanced(COMPILER_RT_INTERNAL_SYMBOLIZER_ZLIB_SRC)
