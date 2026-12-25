@@ -7,6 +7,9 @@
 // RUN: FileCheck --check-prefix=CHECK4 --input-file=%t %s
 // RUN: FileCheck --check-prefix=CHECK5 --input-file=%t %s
 // RUN: FileCheck --check-prefix=CHECK6 --input-file=%t %s
+// RUN: FileCheck --check-prefix=CHECK7 --input-file=%t %s
+
+// RUN: %clang_cc1 %s -triple i686-linux -emit-llvm -o - -mconstructor-aliases -O1 -disable-llvm-passes -std=c++14 | FileCheck --check-prefix=CXX14 %s
 
 // RUN: %clang_cc1 %s -triple i686-pc-windows-gnu -emit-llvm -o - -mconstructor-aliases -O1 -disable-llvm-passes | FileCheck --check-prefix=COFF %s
 
@@ -246,3 +249,37 @@ template class foo<1>;
 // CHECK6: @_ZN6test123fooILi1EED1Ev = weak_odr unnamed_addr alias {{.*}} @_ZN6test123fooILi1EED2Ev
 // CHECK6: define weak_odr void @_ZN6test123fooILi1EED2Ev({{.*}}) {{.*}} comdat($_ZN6test123fooILi1EED5Ev)
 }
+
+namespace test13 {
+// Test that we don't alias a noexcept destructor to a base class destructor
+// that can throw.
+struct bar {
+  ~bar() noexcept(false);
+};
+bar::~bar() noexcept(false) {}
+struct foo : public bar {
+  ~foo() noexcept;
+};
+foo::~foo() noexcept {}
+struct baz : public bar {
+  ~baz() noexcept(false);
+};
+baz::~baz() noexcept(false) {}
+// CHECK7: @_ZN6test133bazD2Ev ={{.*}} unnamed_addr alias {{.*}} @_ZN6test133barD2Ev
+// CHECK7: define{{.*}} void @_ZN6test133fooD2Ev(
+}
+
+#if __cplusplus < 201703L
+namespace test14 {
+// Same as test13, but with dynamic exception specifications.
+struct bar {
+  ~bar() throw(int, char);
+};
+bar::~bar() throw(int, char) {}
+struct foo : public bar {
+  ~foo() throw(char);
+};
+foo::~foo() throw(char) {}
+// CXX14: define{{.*}} void @_ZN6test143fooD2Ev(
+}
+#endif
