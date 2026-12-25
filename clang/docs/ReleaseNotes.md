@@ -1923,12 +1923,6 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   link-time failures. `dynamic_cast<void*>` is still allowed because it does not
   use RTTI.
 
-- In CUDA and HIP, explicitly deleted functions (`= delete`) now follow the
-  usual host/device targeting rules. An unannotated deleted member can hide a
-  matching host member introduced by `using` or override a deleted host virtual
-  function. A device call can select a `__device__` overload even when an
-  unannotated deleted overload is an exact match for the arguments.
-
 - On FreeBSD, `--hip-link` and links with HIP inputs now add the HIP runtime
   library (`libamdhip64.so`) as on Linux, so `-lamdhip64` no longer has to be
   passed by hand. Similarly, `-fsycl` now adds the SYCL runtime library
