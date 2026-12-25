@@ -101,3 +101,83 @@ latch:
 b:
   ret void
 }
+
+; The indirectbr is on a block between the block of the state phi and the switch
+; block, on one of two routes. The path through that block must not be threaded;
+; the paths through %mid2 are.
+define i32 @indirectbr_between(i1 %c, i1 %d, i32 %n) {
+; CHECK-LABEL: @indirectbr_between(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[PHIBB:%.*]]
+; CHECK:       phibb:
+; CHECK-NEXT:    [[STATE:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi i32 [ 0, [[ENTRY]] ]
+; CHECK-NEXT:    br i1 [[D:%.*]], label [[MID:%.*]], label [[MID2:%.*]]
+; CHECK:       phibb.jt2:
+; CHECK-NEXT:    [[STATE_JT2:%.*]] = phi i32 [ 2, [[B:%.*]] ]
+; CHECK-NEXT:    [[ACC_JT2:%.*]] = phi i32 [ [[ACC_B:%.*]], [[B]] ]
+; CHECK-NEXT:    br i1 [[D]], label [[MID]], label [[MID2_JT2:%.*]]
+; CHECK:       phibb.jt1:
+; CHECK-NEXT:    [[STATE_JT1:%.*]] = phi i32 [ 1, [[A:%.*]] ]
+; CHECK-NEXT:    [[ACC_JT1:%.*]] = phi i32 [ [[ACC_A:%.*]], [[A]] ]
+; CHECK-NEXT:    br i1 [[D]], label [[MID]], label [[MID2_JT1:%.*]]
+; CHECK:       mid:
+; CHECK-NEXT:    [[ACC3:%.*]] = phi i32 [ [[ACC_JT2]], [[PHIBB_JT2:%.*]] ], [ [[ACC_JT1]], [[PHIBB_JT1:%.*]] ], [ [[ACC]], [[PHIBB]] ]
+; CHECK-NEXT:    [[STATE1:%.*]] = phi i32 [ [[STATE_JT2]], [[PHIBB_JT2]] ], [ [[STATE_JT1]], [[PHIBB_JT1]] ], [ [[STATE]], [[PHIBB]] ]
+; CHECK-NEXT:    [[T:%.*]] = select i1 [[C:%.*]], ptr blockaddress(@indirectbr_between, [[SW:%.*]]), ptr blockaddress(@indirectbr_between, [[EXIT:%.*]])
+; CHECK-NEXT:    indirectbr ptr [[T]], [label [[SW]], label [[EXIT]]]
+; CHECK:       mid2:
+; CHECK-NEXT:    br label [[SW]]
+; CHECK:       mid2.jt2:
+; CHECK-NEXT:    br label [[SW_JT2:%.*]]
+; CHECK:       mid2.jt1:
+; CHECK-NEXT:    br label [[SW_JT1:%.*]]
+; CHECK:       sw:
+; CHECK-NEXT:    [[ACC6:%.*]] = phi i32 [ [[ACC]], [[MID2]] ], [ [[ACC3]], [[MID]] ]
+; CHECK-NEXT:    [[STATE2:%.*]] = phi i32 [ [[STATE]], [[MID2]] ], [ [[STATE1]], [[MID]] ]
+; CHECK-NEXT:    switch i32 [[STATE2]], label [[EXIT]] [
+; CHECK-NEXT:      i32 0, label [[A]]
+; CHECK-NEXT:      i32 1, label [[B]]
+; CHECK-NEXT:    ]
+; CHECK:       sw.jt2:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       sw.jt1:
+; CHECK-NEXT:    br label [[B]]
+; CHECK:       a:
+; CHECK-NEXT:    [[ACC_A]] = add i32 [[ACC6]], 1
+; CHECK-NEXT:    br label [[PHIBB_JT1]]
+; CHECK:       b:
+; CHECK-NEXT:    [[ACC5:%.*]] = phi i32 [ [[ACC_JT1]], [[SW_JT1]] ], [ [[ACC6]], [[SW]] ]
+; CHECK-NEXT:    [[ACC_B]] = add i32 [[ACC5]], 2
+; CHECK-NEXT:    [[DONE:%.*]] = icmp sgt i32 [[ACC_B]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT]], label [[PHIBB_JT2]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[ACC4:%.*]] = phi i32 [ [[ACC_JT2]], [[SW_JT2]] ], [ [[ACC5]], [[B]] ], [ [[ACC6]], [[SW]] ], [ [[ACC3]], [[MID]] ]
+; CHECK-NEXT:    ret i32 [[ACC4]]
+;
+entry:
+  br label %phibb
+phibb:
+  %state = phi i32 [ 0, %entry ], [ 1, %a ], [ 2, %b ]
+  %acc = phi i32 [ 0, %entry ], [ %acc.a, %a ], [ %acc.b, %b ]
+  br i1 %d, label %mid, label %mid2
+mid:
+  %t = select i1 %c, ptr blockaddress(@indirectbr_between, %sw), ptr blockaddress(@indirectbr_between, %exit)
+  indirectbr ptr %t, [label %sw, label %exit]
+mid2:
+  br label %sw
+sw:
+  switch i32 %state, label %exit [
+  i32 0, label %a
+  i32 1, label %b
+  ]
+a:
+  %acc.a = add i32 %acc, 1
+  br label %phibb
+b:
+  %acc.b = add i32 %acc, 2
+  %done = icmp sgt i32 %acc.b, %n
+  br i1 %done, label %exit, label %phibb
+exit:
+  ret i32 %acc
+}
