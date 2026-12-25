@@ -382,16 +382,15 @@ define i64 @mulwide_u32_lshr(i64 %a) {
 define i64 @mulwide_u32_xor(i64 %a, i64 %b) {
 ; OPT-LABEL: mulwide_u32_xor(
 ; OPT:       {
-; OPT-NEXT:    .reg .b32 %r<2>;
-; OPT-NEXT:    .reg .b64 %rd<5>;
+; OPT-NEXT:    .reg .b32 %r<4>;
+; OPT-NEXT:    .reg .b64 %rd<2>;
 ; OPT-EMPTY:
 ; OPT-NEXT:  // %bb.0:
-; OPT-NEXT:    ld.param.b32 %rd1, [mulwide_u32_xor_param_0+4];
-; OPT-NEXT:    ld.param.b64 %rd2, [mulwide_u32_xor_param_1];
-; OPT-NEXT:    xor.b64 %rd3, %rd1, %rd2;
-; OPT-NEXT:    cvt.u32.u64 %r1, %rd3;
-; OPT-NEXT:    mul.wide.u32 %rd4, %r1, -845247145;
-; OPT-NEXT:    st.param.b64 [func_retval0], %rd4;
+; OPT-NEXT:    ld.param.b32 %r1, [mulwide_u32_xor_param_0+4];
+; OPT-NEXT:    ld.param.b32 %r2, [mulwide_u32_xor_param_1];
+; OPT-NEXT:    xor.b32 %r3, %r1, %r2;
+; OPT-NEXT:    mul.wide.u32 %rd1, %r3, -845247145;
+; OPT-NEXT:    st.param.b64 [func_retval0], %rd1;
 ; OPT-NEXT:    ret;
 ;
 ; NOOPT-LABEL: mulwide_u32_xor(
