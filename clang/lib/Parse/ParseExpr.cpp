@@ -197,8 +197,8 @@ ExprResult
 Parser::ParseConstraintLogicalAndExpression(bool IsTrailingRequiresClause) {
   EnterExpressionEvaluationContext ConstantEvaluated(
       Actions, Sema::ExpressionEvaluationContext::Unevaluated);
-  bool NotPrimaryExpression = false;
   auto ParsePrimary = [&]() {
+    bool NotPrimaryExpression = false;
     ExprResult E = ParseCastExpression(
         CastParseKind::PrimaryExprOnly,
         /*isAddressOfOperand=*/false, TypoCorrectionTypeBehavior::AllowNonTypes,
@@ -227,14 +227,12 @@ Parser::ParseConstraintLogicalAndExpression(bool IsTrailingRequiresClause) {
         // expression
         getBinOpPrecedence(Tok.getKind(), GreaterThanIsOperator,
                            /*CPlusPlus11=*/true) > prec::LogicalAnd ||
-        // Postfix operators other than '(' (which will be checked for in
-        // CheckConstraintExpression).
+        // Postfix operators other than '(' (which will be checked for below).
         Tok.isOneOf(tok::period, tok::plusplus, tok::minusminus) ||
         (Tok.is(tok::l_square) && !NextToken().is(tok::l_square))) {
       E = RecoverFromNonPrimary(E, /*Note=*/false);
       if (E.isInvalid())
         return ExprError();
-      NotPrimaryExpression = false;
     }
     bool PossibleNonPrimary = [&] {
       QualType Type = E.get()->getType();
@@ -250,21 +248,12 @@ Parser::ParseConstraintLogicalAndExpression(bool IsTrailingRequiresClause) {
           // Which also looks like a function call due to the lambda
           // parentheses, but unlike the first case, isn't an error, so this
           // check is skipped.
-          (Tok.is(tok::l_paren) &&
-           (IsTrailingRequiresClause ||
-            (Type->isDependentType() && isa<UnresolvedLookupExpr>(E.get()) &&
-             !dyn_cast_if_present<sema::LambdaScopeInfo>(
-                 Actions.getCurFunction())) ||
-            Type->isFunctionType() ||
-            Type->isSpecificBuiltinType(BuiltinType::Overload))) ||
-          // We have the following case:
-          // template<typename T> requires size_<T> == 0 struct S { };
-          // The user probably isn't aware of the parentheses required around
-          // the binary operator, and we're only going to parse 'func' as the
-          // first operand, and complain that it is of non-bool type.
-          getBinOpPrecedence(Tok.getKind(),
-                             /*GreaterThanIsOperator=*/true,
-                             getLangOpts().CPlusPlus11) > prec::LogicalAnd;
+          Tok.is(tok::l_paren) &&
+          (IsTrailingRequiresClause ||
+           (Type->isDependentType() && !isa_and_present<sema::LambdaScopeInfo>(
+                                           Actions.getCurFunction())) ||
+           Type->isFunctionType() ||
+           Type->isSpecificBuiltinType(BuiltinType::Overload));
     }();
 
     bool IsConstraintExpr = Actions.CheckConstraintExpression(E.get());
