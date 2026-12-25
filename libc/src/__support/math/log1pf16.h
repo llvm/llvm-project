@@ -7,8 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Implementation of the log1pf16 function, which computes log(1 + x) for
-/// float16.
+/// Implementation of log1pf16.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -23,10 +22,10 @@
 #include "hdr/fenv_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
-#include "src/__support/FPUtil/PolyEval.h"
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
+#include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
@@ -131,9 +130,6 @@ LIBC_INLINE float16 log1pf16(float16 x) {
 
   using FPBitsFloat = fputil::FPBits<float>;
   FPBitsFloat y_bits(y);
-
-  if (LIBC_UNLIKELY(y_bits.is_zero()))
-    return FPBits::inf(Sign::NEG).get_val();
 
   int m = y_bits.get_exponent();
   y_bits.set_biased_exponent(FPBitsFloat::EXP_BIAS);

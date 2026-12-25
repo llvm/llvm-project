@@ -846,6 +846,7 @@ alias(
         "log10p1f16",
         "log1p",
         "log1pf",
+        "log1pf16",
         "log2",
         "log2f",
         "log2f16",
