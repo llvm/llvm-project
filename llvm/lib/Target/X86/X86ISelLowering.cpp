@@ -52185,14 +52185,17 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
 }
 
 static SDValue combineIntDivRemViaLookupTable(SDValue Dividend, SDValue Divisor,
-                                              EVT ResultVT, bool IsSigned,
-                                              bool IsRem, SelectionDAG &DAG,
+                                              bool IsSigned, bool IsRem,
+                                              SelectionDAG &DAG,
                                               const SDLoc &DL) {
-  MVT VT = Dividend.getSimpleValueType();
+  EVT ResultVT = Dividend.getValueType();
+  unsigned NumElts = ResultVT.getVectorNumElements();
+  MVT VT = MVT::getVectorVT(MVT::i8, NumElts);
+  Dividend = DAG.getZExtOrTrunc(Dividend, DL, VT);
+  Divisor = DAG.getZExtOrTrunc(Divisor, DL, VT);
   MVT TableVT = MVT::v64i8;
   unsigned ByteBits = VT.getScalarSizeInBits();
   unsigned Scale = 1U << (2 * ByteBits);
-  unsigned NumElts = VT.getVectorNumElements();
   unsigned TableElts = TableVT.getVectorNumElements();
 
   // For nonzero d, rounding Scale / d up changes x / d by at most
@@ -52415,12 +52418,9 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     N = DAG.getNode(Opc, DL, WideVT, Dividend, Divisor).getNode();
   }
 
-  MVT ByteVT = MVT::getVectorVT(MVT::i8, NumElts);
   SDValue Res =
       UseLookupTableDiv ? combineIntDivRemViaLookupTable(
-                              DAG.getZExtOrTrunc(Dividend, DL, ByteVT),
-                              DAG.getZExtOrTrunc(Divisor, DL, ByteVT), VT,
-                              IsSigned, IsRem, DAG, DL)
+                              Dividend, Divisor, IsSigned, IsRem, DAG, DL)
       : UseExactFPDiv
           ? combineIntDivRemViaExactFPDiv(N, FPSclVT, IsSigned, IsRem, IsStrict,
                                           DAG, DCI, Subtarget, DL)
