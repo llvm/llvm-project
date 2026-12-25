@@ -13574,7 +13574,7 @@ body:             |
   ; GFX908-NEXT: {{  $}}
   ; GFX908-NEXT: bb.2:
   ; GFX908-NEXT:   [[S_LOAD_DWORDX16_IMM:%[0-9]+]]:sgpr_512 = S_LOAD_DWORDX16_IMM undef [[DEF]], 64, 0 :: (invariant load (s512), align 32, addrspace 4)
-  ; GFX908-NEXT:   [[IMAGE_SAMPLE_V1_V2_:%[0-9]+]]:vgpr_32 = IMAGE_SAMPLE_V1_V2 undef [[DEF1]], [[DEF3]].sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, undef [[DEF4]].sub8_sub9_sub10_sub11, 4, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
+  ; GFX908-NEXT:   [[IMAGE_SAMPLE_V1_V2_:%[0-9]+]]:vgpr_32 = IMAGE_SAMPLE_V1_V2 undef [[DEF1]], [[DEF3]].sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, undef %12.sub8_sub9_sub10_sub11:sgpr_512, 4, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
   ; GFX908-NEXT:   [[IMAGE_SAMPLE_V4_V2_:%[0-9]+]]:vreg_128 = IMAGE_SAMPLE_V4_V2 undef [[DEF1]], [[S_LOAD_DWORDX16_IMM]].sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, [[DEF3]].sub8_sub9_sub10_sub11, 15, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
   ; GFX908-NEXT:   [[IMAGE_SAMPLE_V4_V2_1:%[0-9]+]]:vreg_128 = IMAGE_SAMPLE_V4_V2 undef [[DEF1]], [[S_LOAD_DWORDX16_IMM]].sub8_sub9_sub10_sub11_sub12_sub13_sub14_sub15, [[DEF3]].sub12_sub13_sub14_sub15, 15, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
   ; GFX908-NEXT:   S_NOP 0, implicit [[IMAGE_SAMPLE_V4_V2_]], implicit [[IMAGE_SAMPLE_V1_V2_]], implicit [[IMAGE_SAMPLE_V4_V2_1]]
@@ -13603,7 +13603,7 @@ body:             |
   ; GFX908-GCNTRACKERS-NEXT: {{  $}}
   ; GFX908-GCNTRACKERS-NEXT: bb.2:
   ; GFX908-GCNTRACKERS-NEXT:   [[S_LOAD_DWORDX16_IMM:%[0-9]+]]:sgpr_512 = S_LOAD_DWORDX16_IMM undef [[DEF]], 64, 0 :: (invariant load (s512), align 32, addrspace 4)
-  ; GFX908-GCNTRACKERS-NEXT:   [[IMAGE_SAMPLE_V1_V2_:%[0-9]+]]:vgpr_32 = IMAGE_SAMPLE_V1_V2 undef [[DEF1]], [[DEF3]].sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, undef [[DEF4]].sub8_sub9_sub10_sub11, 4, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
+  ; GFX908-GCNTRACKERS-NEXT:   [[IMAGE_SAMPLE_V1_V2_:%[0-9]+]]:vgpr_32 = IMAGE_SAMPLE_V1_V2 undef [[DEF1]], [[DEF3]].sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, undef %12.sub8_sub9_sub10_sub11:sgpr_512, 4, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
   ; GFX908-GCNTRACKERS-NEXT:   [[IMAGE_SAMPLE_V4_V2_:%[0-9]+]]:vreg_128 = IMAGE_SAMPLE_V4_V2 undef [[DEF1]], [[S_LOAD_DWORDX16_IMM]].sub0_sub1_sub2_sub3_sub4_sub5_sub6_sub7, [[DEF3]].sub8_sub9_sub10_sub11, 15, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
   ; GFX908-GCNTRACKERS-NEXT:   [[IMAGE_SAMPLE_V4_V2_1:%[0-9]+]]:vreg_128 = IMAGE_SAMPLE_V4_V2 undef [[DEF1]], [[S_LOAD_DWORDX16_IMM]].sub8_sub9_sub10_sub11_sub12_sub13_sub14_sub15, [[DEF3]].sub12_sub13_sub14_sub15, 15, 0, 0, 0, 0, 0, 0, 0, implicit $exec :: (dereferenceable load (s128), addrspace 8)
   ; GFX908-GCNTRACKERS-NEXT:   S_NOP 0, implicit [[IMAGE_SAMPLE_V4_V2_]], implicit [[IMAGE_SAMPLE_V1_V2_]], implicit [[IMAGE_SAMPLE_V4_V2_1]]
