@@ -588,6 +588,39 @@ loadsFromSameMemoryLocationWrittenBy(Operation *loadOp, Operation *storeOp,
   return accessSameMemory;
 }
 
+/// Return true if `firstOp` from the first parallel loop and `secondOp` from
+/// the second one are proven to write exactly the same memory in the same
+/// iteration. Return false if this cannot be proven: the writes may then
+/// conflict, even if the ops are of different kinds.
+static bool provablyWriteSameMemory(Operation *firstOp, Operation *secondOp,
+                                    const IRMapping &firstToSecondPloopIVsMap,
+                                    OpBuilder &b) {
+  // The permutation map and the mask of a vector.transfer_write also decide
+  // which elements it writes, so compare it only with a matching one.
+  auto writeOp1 = dyn_cast<vector::TransferWriteOp>(firstOp);
+  auto writeOp2 = dyn_cast<vector::TransferWriteOp>(secondOp);
+  if (writeOp1 || writeOp2)
+    return writeOp1 && writeOp2 &&
+           opsAccessSameIndices(writeOp1, writeOp2, firstToSecondPloopIVsMap,
+                                b) &&
+           (writeOp1.getVectorType() == writeOp2.getVectorType()) &&
+           (writeOp1.getPermutationMap() == writeOp2.getPermutationMap()) &&
+           (writeOp1.getMask() == writeOp2.getMask()) && !writeOp1.isMasked() &&
+           !writeOp2.isMasked() &&
+           (writeOp1.getInBounds() == writeOp2.getInBounds());
+
+  auto access1 = dyn_cast<memref::IndexedAccessOpInterface>(firstOp);
+  auto access2 = dyn_cast<memref::IndexedAccessOpInterface>(secondOp);
+  if (!access1 || !access2)
+    return false;
+  // Masked and compressing stores may write only part of the accessed shape.
+  if (isa<vector::MaskedStoreOp, vector::CompressStoreOp>(firstOp) ||
+      isa<vector::MaskedStoreOp, vector::CompressStoreOp>(secondOp))
+    return false;
+  return access1.getAccessedShape() == access2.getAccessedShape() &&
+         opsAccessSameIndices(access1, access2, firstToSecondPloopIVsMap, b);
+}
+
 static Value getStoreOpTargetBuffer(Operation *op) {
   return llvm::TypeSwitch<Operation *, Value>(op)
       .Case([&](memref::StoreOp storeOp) { return storeOp.getMemRef(); })
@@ -626,9 +659,15 @@ static bool haveNoDataDependenciesExceptSameIndex(
 
   auto collectStoreOpsInWalk = [&](Operation *op) {
     auto memOpInterf = dyn_cast_if_present<MemoryEffectOpInterface>(op);
+    // Ops with unknown memory effects (e.g. func.call) may write any buffer.
+    // Nested ops of ops with recursive effects are visited by the walk.
+    if (!memOpInterf)
+      return op->hasTrait<OpTrait::HasRecursiveMemoryEffects>()
+                 ? WalkResult::advance()
+                 : WalkResult::interrupt();
     // Ignore ops that don't write to memory
-    if (!memOpInterf || (!memOpInterf.hasEffect<MemoryEffects::Write>() &&
-                         !memOpInterf.hasEffect<MemoryEffects::Free>()))
+    if (!memOpInterf.hasEffect<MemoryEffects::Write>() &&
+        !memOpInterf.hasEffect<MemoryEffects::Free>())
       return WalkResult::advance();
 
     // Only these memory-writing ops are supported for now:
@@ -653,6 +692,35 @@ static bool haveNoDataDependenciesExceptSameIndex(
   if (firstPloop.getBody()->walk(collectStoreOpsInWalk).wasInterrupted())
     return false;
 
+  // In the first parallel loop, multiple writes to the same memref are allowed
+  // only on the same memory location. Return the first of them, or null.
+  auto getUniqueWriteToBuffer = [&](ArrayRef<Operation *> writeOps) {
+    Operation *writeOp = writeOps.front();
+    if (!llvm::all_of(writeOps, [&](Operation *otherWriteOp) {
+          return opsWriteSameMemLocation(writeOp, otherWriteOp);
+        }))
+      return static_cast<Operation *>(nullptr);
+    return writeOp;
+  };
+
+  // Check that this store/write op in the second parallel loop writes the
+  // buffers written in the first loop only on the same memory location.
+  auto checkStoreHasNoIncompatibleDataDeps = [&](Operation *storeOp) {
+    Value storeOpBase = getStoreOpTargetBuffer(storeOp);
+    if (!storeOpBase || !isa<MemrefValue>(storeOpBase))
+      return WalkResult::interrupt();
+    Value buffer =
+        memref::skipFullyAliasingOperations(cast<MemrefValue>(storeOpBase));
+    auto writeOpsIt = bufferStoresInFirstPloop.find(buffer);
+    if (writeOpsIt == bufferStoresInFirstPloop.end())
+      return WalkResult::advance();
+    Operation *writeOp = getUniqueWriteToBuffer(writeOpsIt->second);
+    if (!writeOp || !provablyWriteSameMemory(writeOp, storeOp,
+                                             firstToSecondPloopIndices, b))
+      return WalkResult::interrupt();
+    return WalkResult::advance();
+  };
+
   // Check that this load/read op encountered while walking the second parallel
   // loop does not have incompatible data dependencies with the store/write ops
   // collected from the first parallel loop: the loops can be fused only if in
@@ -668,13 +736,16 @@ static bool haveNoDataDependenciesExceptSameIndex(
     if (!memOpInterf &&
         !loadOp->hasTrait<mlir::OpTrait::HasRecursiveMemoryEffects>())
       return WalkResult::advance();
-    // Ignore ops that don't read from memory, and wrapping ops that have nested
-    // memory effects (e.g. loops, conditionals) as they will be analyzed when
-    // visiting their nested ops.
-    if ((!memOpInterf &&
-         loadOp->hasTrait<mlir::OpTrait::HasRecursiveMemoryEffects>()) ||
-        (memOpInterf && !memOpInterf.hasEffect<MemoryEffects::Read>()))
+    // Ignore wrapping ops that have nested memory effects (e.g. loops,
+    // conditionals) as they will be analyzed when visiting their nested ops.
+    if (!memOpInterf &&
+        loadOp->hasTrait<mlir::OpTrait::HasRecursiveMemoryEffects>())
       return WalkResult::advance();
+    // Writes must not conflict with the writes of the first loop either.
+    if (!memOpInterf.hasEffect<MemoryEffects::Read>())
+      return memOpInterf.hasEffect<MemoryEffects::Write>()
+                 ? checkStoreHasNoIncompatibleDataDeps(loadOp)
+                 : WalkResult::advance();
     // Support only these memory-reading ops for now
     if (!isa<memref::LoadOp, vector::TransferReadOp, vector::LoadOp>(loadOp) ||
         !isa<MemrefValue>(loadOp->getOperand(0)))
@@ -703,15 +774,9 @@ static bool haveNoDataDependenciesExceptSameIndex(
     if (writeOps.empty())
       return WalkResult::advance();
 
-    Operation *writeOp = writeOps.front();
-
-    // In the first parallel loop, multiple writes to the same memref are
-    // allowed only on the same memory location
-    if (!llvm::all_of(writeOps, [&](Operation *otherWriteOp) {
-          return opsWriteSameMemLocation(writeOp, otherWriteOp);
-        })) {
+    Operation *writeOp = getUniqueWriteToBuffer(writeOps);
+    if (!writeOp)
       return WalkResult::interrupt();
-    }
 
     // Check that the load in secondPloop reads from the same memory location as
     // written by the corresponding store in firstPloop
@@ -730,9 +795,9 @@ static bool haveNoDataDependenciesExceptSameIndex(
               .wasInterrupted();
 }
 
-/// Check that in each loop there are no read ops on the buffers written
-/// by the other loop, except when reading from the same exact memory location
-/// (same indices) as written in the other loop.
+/// Check that in each loop there are no read or write ops on the buffers
+/// written by the other loop, except when accessing the same exact memory
+/// location (same indices) as written in the other loop.
 static bool
 noIncompatibleDataDependencies(ParallelOp firstPloop, ParallelOp secondPloop,
                                const IRMapping &firstToSecondPloopIndices,
