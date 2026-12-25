@@ -361,8 +361,8 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
   else
     ShiftAmt = (StoreSize - LoadSize - Offset) * 8;
 
-  // Integers drop provenance, and one poison bit poisons the whole value.
-  // A vector tracks poison per lane.
+  // Extract from a byte type instead of an integer. Integers drop provenance,
+  // and one poison bit poisons the whole value.
   if (SrcTy->isByteOrByteVectorTy() ||
       (SrcTy->isPtrOrPtrVectorTy() && LoadTy->isByteOrByteVectorTy()) ||
       (SrcTy->isVectorTy() && LoadSize != StoreSize)) {
