@@ -167,6 +167,7 @@ private:
     return selectVSplatUimm(Root, Bits);
   }
   ComplexRendererFns selectVSplat(MachineOperand &Root) const;
+  ComplexRendererFns selectVFSplat(MachineOperand &Root) const;
 
   ComplexRendererFns selectVMNOTOp(MachineOperand &Root) const;
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
@@ -553,6 +554,24 @@ RISCVInstructionSelector::selectVSplat(MachineOperand &Root) const {
 
   // Only integer splats. FP splats are matched by the .vf patterns.
   if (RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::GPRBRegBankID)
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
+}
+
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVFSplat(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  Register ScalarReg = findVSplatScalar(Root.getReg(), *MRI);
+  if (!ScalarReg)
+    return std::nullopt;
+
+  // Only FP splats. Integer splats, including i64 splats in an FPR on RV32,
+  // are matched by selectVSplat.
+  if (!MRI->getType(ScalarReg).isFloat() ||
+      RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::FPRBRegBankID)
     return std::nullopt;
 
   return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
