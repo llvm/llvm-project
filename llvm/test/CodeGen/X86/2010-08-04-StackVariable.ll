@@ -1,9 +1,13 @@
 ; RUN: llc -O0 -mtriple=x86_64-apple-darwin -filetype=obj < %s \
 ; RUN:   | llvm-dwarfdump -debug-info - | FileCheck %s
 
-; The arguments are spilled to stack slots, which describe them for the whole
-; function.
-; CHECK:      DW_AT_location (DW_OP_fbreg -12)
+; The arguments are spilled to stack slots. "i" is still read from %edi after
+; its spill, so it is described by %rdi until that read and by its stack slot
+; before and after, with no gap between the ranges.
+; CHECK:      DW_AT_location (0x{{[0-9a-f]+}}:
+; CHECK-NEXT:   [0x{{[0-9a-f]+}}, 0x[[A:[0-9a-f]+]]): DW_OP_breg7 RSP-12
+; CHECK-NEXT:   [0x[[A]], 0x[[B:[0-9a-f]+]]): DW_OP_reg5 RDI
+; CHECK-NEXT:   [0x[[B]], 0x{{[0-9a-f]+}}): DW_OP_breg7 RSP-12)
 ; CHECK-NEXT: DW_AT_name ("i")
 ; CHECK:      DW_AT_location (DW_OP_fbreg -8)
 ; CHECK-NEXT: DW_AT_name ("location")
