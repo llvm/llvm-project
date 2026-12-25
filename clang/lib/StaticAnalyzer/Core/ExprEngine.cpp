@@ -50,10 +50,10 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopUnrolling.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/MemoryEffects.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
@@ -423,10 +423,7 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
       break;
     case SubobjectAdjustment::MemberPointerAdjustment:
       // FIXME: Unimplemented.
-      return InvalidationRequest(SF)
-          .invalidate(Reg)
-          .notifyPointerEscape()
-          .apply(State);
+      return MemoryEffects(SF).escapes(Reg).apply(State);
     }
   }
 
@@ -3468,16 +3465,12 @@ void ExprEngine::VisitAtomicExpr(const AtomicExpr *AE, ExplodedNode *Pred,
   ProgramStateRef State = Pred->getState();
   const StackFrame *SF = Pred->getStackFrame();
 
-  SmallVector<SVal, 8> ValuesToInvalidate;
+  MemoryEffects Effects(SF);
   for (const Stmt *SubExpr : AE->children()) {
     SVal SubExprVal = State->getSVal(cast<Expr>(SubExpr), SF);
-    ValuesToInvalidate.push_back(SubExprVal);
+    Effects.escapes(SubExprVal);
   }
-
-  State = InvalidationRequest(SF)
-              .invalidate(ValuesToInvalidate)
-              .notifyPointerEscape()
-              .apply(State);
+  State = Effects.apply(State);
 
   Dst.insert(Engine.makeNodeWithBinding(Pred, AE, UnknownVal(), State));
 }
@@ -3804,10 +3797,7 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
 
   ProgramStateRef state = Pred->getState();
   auto Invalidate = [&](Loc LV) {
-    state = InvalidationRequest(Pred->getStackFrame())
-                .invalidate(LV)
-                .notifyPointerEscape()
-                .apply(state);
+    state = MemoryEffects(Pred->getStackFrame()).escapes(LV).apply(state);
   };
 
   for (const Expr *O : A->outputs()) {

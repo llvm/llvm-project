@@ -37,6 +37,7 @@ add_clang_library(clangStaticAnalyzerCore
   InvalidationRequest.cpp
   LoopUnrolling.cpp
   LoopWidening.cpp
+  MemoryEffects.cpp
   MemRegion.cpp
   PlistDiagnostics.cpp
   ProgramState.cpp
