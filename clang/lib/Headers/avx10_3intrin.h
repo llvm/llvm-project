@@ -46,8 +46,7 @@
 /// \returns
 ///    A 128-bit vector of [16 x bf8]. Lower elements correspond to the
 ///    (converted) elements from \a __A; upper elements are zeroed.
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvtbf16_bf8(__m128bh __A) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvtbf16_bf8(__m128bh __A) {
   return (__m128i)__builtin_ia32_vcvtbf162bf8_128_mask(
       (__v8bf)__A, (__v16qi)(__m128i)_mm_undefined_si128(), (__mmask8)-1);
 }
@@ -606,8 +605,7 @@ _mm512_maskz_cvts_bf16_bf8(__mmask32 __U, __m512bh __A) {
 /// \returns
 ///    A 128-bit vector of [16 x hf8]. Lower elements correspond to the
 ///    (converted) elements from \a __A; upper elements are zeroed.
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvtbf16_hf8(__m128bh __A) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvtbf16_hf8(__m128bh __A) {
   return (__m128i)__builtin_ia32_vcvtbf162hf8_128_mask(
       (__v8bf)__A, (__v16qi)(__m128i)_mm_undefined_si128(), (__mmask8)-1);
 }
@@ -1166,8 +1164,7 @@ _mm512_maskz_cvts_bf16_hf8(__mmask32 __U, __m512bh __A) {
 /// \returns
 ///    A 128-bit vector of [16 x uf8]. Lower elements correspond to the
 ///    (converted) elements from \a __A; upper elements are zeroed.
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvtbf16_uf8(__m128bh __A) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvtbf16_uf8(__m128bh __A) {
   return (__m128i)__builtin_ia32_vcvtbf162uf8_128_mask(
       (__v8bf)__A, (__v16qi)(__m128i)_mm_undefined_si128(), (__mmask8)-1);
 }
@@ -1732,8 +1729,8 @@ _mm512_maskz_cvts_bf16_uf8(__mmask32 __U, __m512bh __A) {
 /// \returns
 ///    A 128-bit vector of [16 x bf8] containing the converted elements from
 ///    \a __B (lower half) and \a __A (upper half).
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvt2bf16_bf8(__m128bh __A, __m128bh __B) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvt2bf16_bf8(__m128bh __A,
+                                                                 __m128bh __B) {
   return (__m128i)__builtin_ia32_vcvt2bf162bf8_128((__v8bf)__A, (__v8bf)__B);
 }
 
@@ -2433,8 +2430,8 @@ _mm512_maskz_cvts_2bf16_bf8(__mmask64 __U, __m512bh __A, __m512bh __B) {
 /// \returns
 ///    A 128-bit vector of [16 x hf8] containing the converted elements from
 ///    \a __B (lower half) and \a __A (upper half).
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvt2bf16_hf8(__m128bh __A, __m128bh __B) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvt2bf16_hf8(__m128bh __A,
+                                                                 __m128bh __B) {
   return (__m128i)__builtin_ia32_vcvt2bf162hf8_128((__v8bf)__A, (__v8bf)__B);
 }
 
@@ -3134,8 +3131,8 @@ _mm512_maskz_cvts_2bf16_hf8(__mmask64 __U, __m512bh __A, __m512bh __B) {
 /// \returns
 ///    A 128-bit vector of [16 x uf8] containing the converted elements from
 ///    \a __B (lower half) and \a __A (upper half).
-static __inline__ __m128i __DEFAULT_FN_ATTRS128
-_mm_cvt2bf16_uf8(__m128bh __A, __m128bh __B) {
+static __inline__ __m128i __DEFAULT_FN_ATTRS128 _mm_cvt2bf16_uf8(__m128bh __A,
+                                                                 __m128bh __B) {
   return (__m128i)__builtin_ia32_vcvt2bf162uf8_128((__v8bf)__A, (__v8bf)__B);
 }
 
@@ -3829,8 +3826,7 @@ _mm512_maskz_cvts_2bf16_uf8(__mmask64 __U, __m512bh __A, __m512bh __B) {
 /// \returns
 ///    A 128-bit vector of [8 x bf16] containing the converted elements from
 ///    \a __A.
-static __inline__ __m128bh __DEFAULT_FN_ATTRS128
-_mm_cvtbf8_pbh(__m128i __A) {
+static __inline__ __m128bh __DEFAULT_FN_ATTRS128 _mm_cvtbf8_pbh(__m128i __A) {
   return (__m128bh)__builtin_ia32_vcvtbf82bf16_128((__v16qi)__A);
 }
 
@@ -4114,8 +4110,7 @@ _mm512_maskz_cvtbf8_pbh(__mmask32 __U, __m256i __A) {
 /// \returns
 ///    A 128-bit vector of [8 x bf16] containing the converted elements from
 ///    \a __A.
-static __inline__ __m128bh __DEFAULT_FN_ATTRS128
-_mm_cvthf8_pbh(__m128i __A) {
+static __inline__ __m128bh __DEFAULT_FN_ATTRS128 _mm_cvthf8_pbh(__m128i __A) {
   return (__m128bh)__builtin_ia32_vcvthf82bf16_128((__v16qi)__A);
 }
 
@@ -4520,8 +4515,8 @@ _mm_maskz_cvtbiasbf16_bf8(__mmask8 __U, __m128i __A, __m128bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m128i __DEFAULT_FN_ATTRS256
 _mm256_cvtbiasbf16_bf8(__m256i __A, __m256bh __B) {
-  return (__m128i)__builtin_ia32_vcvtbiasbf162bf8_256(
-      (__v16hu)__A, (__v16bf)__B);
+  return (__m128i)__builtin_ia32_vcvtbiasbf162bf8_256((__v16hu)__A,
+                                                      (__v16bf)__B);
 }
 
 /// Convert 256-bit vector \a __B containing packed BF16 floating-point elements
@@ -4861,8 +4856,8 @@ _mm_maskz_cvts_biasbf16_bf8(__mmask8 __U, __m128i __A, __m128bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m128i __DEFAULT_FN_ATTRS256
 _mm256_cvts_biasbf16_bf8(__m256i __A, __m256bh __B) {
-  return (__m128i)__builtin_ia32_vcvtbiasbf162bf8s_256(
-      (__v16hu)__A, (__v16bf)__B);
+  return (__m128i)__builtin_ia32_vcvtbiasbf162bf8s_256((__v16hu)__A,
+                                                       (__v16bf)__B);
 }
 
 /// Convert 256-bit vector \a __B containing packed BF16 floating-point elements
@@ -5199,8 +5194,8 @@ _mm_maskz_cvtbiasbf16_hf8(__mmask8 __U, __m128i __A, __m128bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m128i __DEFAULT_FN_ATTRS256
 _mm256_cvtbiasbf16_hf8(__m256i __A, __m256bh __B) {
-  return (__m128i)__builtin_ia32_vcvtbiasbf162hf8_256(
-      (__v16hu)__A, (__v16bf)__B);
+  return (__m128i)__builtin_ia32_vcvtbiasbf162hf8_256((__v16hu)__A,
+                                                      (__v16bf)__B);
 }
 
 /// Convert 256-bit vector \a __B containing packed BF16 floating-point elements
@@ -5311,8 +5306,8 @@ _mm256_maskz_cvtbiasbf16_hf8(__mmask16 __U, __m256i __A, __m256bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m256i __DEFAULT_FN_ATTRS512
 _mm512_cvtbiasbf16_hf8(__m512i __A, __m512bh __B) {
-  return (__m256i)__builtin_ia32_vcvtbiasbf162hf8_512(
-      (__v32hu)__A, (__v32bf)__B);
+  return (__m256i)__builtin_ia32_vcvtbiasbf162hf8_512((__v32hu)__A,
+                                                      (__v32bf)__B);
 }
 
 /// Convert 512-bit vector \a __B containing packed BF16 floating-point elements
@@ -5540,8 +5535,8 @@ _mm_maskz_cvts_biasbf16_hf8(__mmask8 __U, __m128i __A, __m128bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m128i __DEFAULT_FN_ATTRS256
 _mm256_cvts_biasbf16_hf8(__m256i __A, __m256bh __B) {
-  return (__m128i)__builtin_ia32_vcvtbiasbf162hf8s_256(
-      (__v16hu)__A, (__v16bf)__B);
+  return (__m128i)__builtin_ia32_vcvtbiasbf162hf8s_256((__v16hu)__A,
+                                                       (__v16bf)__B);
 }
 
 /// Convert 256-bit vector \a __B containing packed BF16 floating-point elements
@@ -5653,8 +5648,8 @@ _mm256_maskz_cvts_biasbf16_hf8(__mmask16 __U, __m256i __A, __m256bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m256i __DEFAULT_FN_ATTRS512
 _mm512_cvts_biasbf16_hf8(__m512i __A, __m512bh __B) {
-  return (__m256i)__builtin_ia32_vcvtbiasbf162hf8s_512(
-      (__v32hu)__A, (__v32bf)__B);
+  return (__m256i)__builtin_ia32_vcvtbiasbf162hf8s_512((__v32hu)__A,
+                                                       (__v32bf)__B);
 }
 
 /// Convert 512-bit vector \a __B containing packed BF16 floating-point elements
