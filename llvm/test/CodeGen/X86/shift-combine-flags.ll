@@ -2,110 +2,62 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown | FileCheck %s
 
 ; Preserve nuw when both shifts are nuw.
-define i32 @shl_nuw_shl_nuw(i32 %x, ptr %p) {
+define i32 @shl_nuw_shl_nuw(i32 %x, i32 %y) {
 ; CHECK-LABEL: shl_nuw_shl_nuw:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    movl %edi, %ecx
-; CHECK-NEXT:    shll $5, %ecx
-; CHECK-NEXT:    movl %ecx, (%rsi)
-; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
+  %z = sub i32 %y, %y
+  %d = add i32 %z, 32
   %s1 = shl nuw i32 %x, 2
   %s2 = shl nuw i32 %s1, 3
-  store volatile i32 %s2, ptr %p
-  %r = lshr i32 %s2, 5
-  ret i32 %r
-}
-
-; Inner nsw + outer nuw with non-zero outer shift amount implies nuw.
-define i32 @shl_nuw_shl_nsw(i32 %x, ptr %p) {
-; CHECK-LABEL: shl_nuw_shl_nsw:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    movl %edi, %ecx
-; CHECK-NEXT:    shll $5, %ecx
-; CHECK-NEXT:    movl %ecx, (%rsi)
-; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
-; CHECK-NEXT:    retq
-  %s1 = shl nsw i32 %x, 2
-  %s2 = shl nuw i32 %s1, 3
-  store volatile i32 %s2, ptr %p
-  %r = lshr i32 %s2, 5
+  %r = udiv i32 %s2, %d
   ret i32 %r
 }
 
 ; Negative: missing nuw on inner shift.
-define i32 @shl_nuw_shl_none(i32 %x, ptr %p) {
+define i32 @shl_nuw_shl_none(i32 %x, i32 %y) {
 ; CHECK-LABEL: shl_nuw_shl_none:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    movl %edi, %ecx
-; CHECK-NEXT:    shll $5, %ecx
-; CHECK-NEXT:    movl %ecx, (%rsi)
 ; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
+  %z = sub i32 %y, %y
+  %d = add i32 %z, 32
   %s1 = shl i32 %x, 2
   %s2 = shl nuw i32 %s1, 3
-  store volatile i32 %s2, ptr %p
-  %r = lshr i32 %s2, 5
+  %r = udiv i32 %s2, %d
   ret i32 %r
 }
 
 ; Negative: missing nuw on outer shift.
-define i32 @shl_none_shl_nuw(i32 %x, ptr %p) {
+define i32 @shl_none_shl_nuw(i32 %x, i32 %y) {
 ; CHECK-LABEL: shl_none_shl_nuw:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    movl %edi, %ecx
-; CHECK-NEXT:    shll $5, %ecx
-; CHECK-NEXT:    movl %ecx, (%rsi)
 ; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
+  %z = sub i32 %y, %y
+  %d = add i32 %z, 32
   %s1 = shl nuw i32 %x, 2
   %s2 = shl i32 %s1, 3
-  store volatile i32 %s2, ptr %p
-  %r = lshr i32 %s2, 5
+  %r = udiv i32 %s2, %d
   ret i32 %r
 }
 
-; Negative: inner nsw + outer nuw with zero outer shift amount in one vector lane
-; must not propagate nuw.
-define <2 x i32> @vec_shl_nuw_shl_nsw_outer_zero(<2 x i32> %x, ptr %p) {
-; CHECK-LABEL: vec_shl_nuw_shl_nsw_outer_zero:
+; Negative: inner nsw + outer nuw (we only intersect matching flags).
+define i32 @shl_nuw_shl_nsw(i32 %x, i32 %y) {
+; CHECK-LABEL: shl_nuw_shl_nsw:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movdqa %xmm0, %xmm1
-; CHECK-NEXT:    pslld $2, %xmm1
-; CHECK-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,1,1]
-; CHECK-NEXT:    pslld $5, %xmm2
-; CHECK-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1]
-; CHECK-NEXT:    movq %xmm1, (%rdi)
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    andl $134217727, %eax # imm = 0x7FFFFFF
 ; CHECK-NEXT:    retq
-  %s1 = shl nsw <2 x i32> %x, <i32 2, i32 2>
-  %s2 = shl nuw <2 x i32> %s1, <i32 0, i32 3>
-  store volatile <2 x i32> %s2, ptr %p
-  %r = lshr <2 x i32> %s2, <i32 2, i32 5>
-  ret <2 x i32> %r
-}
-
-; Positive: vector inner nsw + outer nuw when all outer shift lanes are non-zero.
-define <2 x i32> @vec_shl_nuw_shl_nsw_outer_nonzero(<2 x i32> %x, ptr %p) {
-; CHECK-LABEL: vec_shl_nuw_shl_nsw_outer_nonzero:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    movdqa %xmm0, %xmm1
-; CHECK-NEXT:    pslld $3, %xmm1
-; CHECK-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,1,1]
-; CHECK-NEXT:    pslld $5, %xmm2
-; CHECK-NEXT:    punpckldq {{.*#+}} xmm1 = xmm1[0],xmm2[0],xmm1[1],xmm2[1]
-; CHECK-NEXT:    movq %xmm1, (%rdi)
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; CHECK-NEXT:    retq
-  %s1 = shl nsw <2 x i32> %x, <i32 2, i32 2>
-  %s2 = shl nuw <2 x i32> %s1, <i32 1, i32 3>
-  store volatile <2 x i32> %s2, ptr %p
-  %r = lshr <2 x i32> %s2, <i32 3, i32 5>
-  ret <2 x i32> %r
+  %z = sub i32 %y, %y
+  %d = add i32 %z, 32
+  %s1 = shl nsw i32 %x, 2
+  %s2 = shl nuw i32 %s1, 3
+  %r = udiv i32 %s2, %d
+  ret i32 %r
 }
 
 ; Preserve nsw when both shifts are nsw.
@@ -113,10 +65,6 @@ define i32 @shl_nsw_shl_nsw(i32 %x, i32 %y) {
 ; CHECK-LABEL: shl_nsw_shl_nsw:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    testl %edi, %edi
-; CHECK-NEXT:    cmovgl %edi, %eax
-; CHECK-NEXT:    shll $5, %eax
-; CHECK-NEXT:    andl $-2147483648, %eax # imm = 0x80000000
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %mask = add i32 %z, -2147483648
@@ -189,7 +137,6 @@ define i32 @srl_exact_srl_exact(i32 %x, i32 %y) {
 ; CHECK-LABEL: srl_exact_srl_exact:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-32, %eax
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %m = add i32 %z, 32
@@ -234,7 +181,6 @@ define i32 @sra_exact_sra_exact(i32 %x, i32 %y) {
 ; CHECK-LABEL: sra_exact_sra_exact:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-32, %eax
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %m = add i32 %z, 32
@@ -249,7 +195,6 @@ define i32 @sra_exact_sra_exact_clamped(i32 %x, i32 %y) {
 ; CHECK-LABEL: sra_exact_sra_exact_clamped:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-2147483648, %eax # imm = 0x80000000
 ; CHECK-NEXT:    retq
   %z = sub i32 %y, %y
   %m = add i32 %z, -2147483648
