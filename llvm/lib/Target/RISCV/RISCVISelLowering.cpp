@@ -20129,27 +20129,29 @@ static SDValue combineSelectAndUseCommutative(SDNode *N, SelectionDAG &DAG,
 // FIXME: Do this for sub or other binops?
 static SDValue combineAddOfMaskExt(SDNode *N, SelectionDAG &DAG,
                                    const TargetLowering &TLI) {
+  using namespace SDPatternMatch;
   EVT VT = N->getValueType(0);
   if (!VT.isVector() || !TLI.isTypeLegal(VT))
     return SDValue();
-  // Try operand 1 first.
-  for (unsigned I = 2; I-- != 0;) {
-    SDValue Ext = N->getOperand(I);
-    SDValue X = N->getOperand(1 - I);
-    bool IsSExt = Ext.getOpcode() == ISD::SIGN_EXTEND;
-    if ((Ext.getOpcode() != ISD::ZERO_EXTEND && !IsSExt) || !Ext.hasOneUse() ||
-        Ext.getOperand(0).getValueType().getVectorElementType() != MVT::i1)
-      continue;
-    // Don't undo the generic (vselect c, C+1, C) -> (add (zext c), C) fold.
-    if (DAG.isConstantIntBuildVectorOrConstantInt(X))
-      continue;
-    SDLoc DL(N);
-    X = DAG.getFreeze(X);
-    SDValue Inc = DAG.getNode(ISD::ADD, DL, VT, X,
-                              DAG.getSignedConstant(IsSExt ? -1 : 1, DL, VT));
-    return DAG.getSelect(DL, VT, Ext.getOperand(0), Inc, X);
-  }
-  return SDValue();
+
+  SDValue X, Ext, Mask;
+  if (!sd_match(
+          N,
+          m_Add(m_Value(X),
+                m_Value(Ext, m_OneUse(m_ZExtOrSExt(m_Value(
+                                 Mask, m_SpecificVectorElementVT(MVT::i1))))))))
+    return SDValue();
+
+  // Don't undo the generic (vselect c, C+1, C) -> (add (zext c), C) fold.
+  if (DAG.isConstantIntBuildVectorOrConstantInt(X))
+    return SDValue();
+
+  SDLoc DL(N);
+  X = DAG.getFreeze(X);
+  int64_t Imm = Ext.getOpcode() == ISD::SIGN_EXTEND ? -1 : 1;
+  SDValue Inc =
+      DAG.getNode(ISD::ADD, DL, VT, X, DAG.getSignedConstant(Imm, DL, VT));
+  return DAG.getSelect(DL, VT, Mask, Inc, X);
 }
 
 // Transform (add (mul x, c0), c1) ->
