@@ -100,22 +100,18 @@ define i32 @one(fp128 %a, fp128 %b) nounwind {
 ; PPC64-NEXT:    stw 12, 8(1)
 ; PPC64-NEXT:    mflr 0
 ; PPC64-NEXT:    stdu 1, -160(1)
+; PPC64-NEXT:    li 3, 128
 ; PPC64-NEXT:    std 0, 176(1)
-; PPC64-NEXT:    std 27, 120(1) # 8-byte Folded Spill
-; PPC64-NEXT:    mr 27, 3
-; PPC64-NEXT:    std 28, 128(1) # 8-byte Folded Spill
-; PPC64-NEXT:    mr 28, 4
-; PPC64-NEXT:    std 29, 136(1) # 8-byte Folded Spill
-; PPC64-NEXT:    mr 29, 5
-; PPC64-NEXT:    std 30, 144(1) # 8-byte Folded Spill
-; PPC64-NEXT:    mr 30, 6
+; PPC64-NEXT:    stvx 30, 1, 3 # 16-byte Folded Spill
+; PPC64-NEXT:    li 3, 144
+; PPC64-NEXT:    vmr 30, 2
+; PPC64-NEXT:    stvx 31, 1, 3 # 16-byte Folded Spill
+; PPC64-NEXT:    vmr 31, 3
 ; PPC64-NEXT:    bl __unordkf2
 ; PPC64-NEXT:    nop
+; PPC64-NEXT:    vmr 2, 30
 ; PPC64-NEXT:    cmpwi 2, 3, 0
-; PPC64-NEXT:    mr 3, 27
-; PPC64-NEXT:    mr 4, 28
-; PPC64-NEXT:    mr 5, 29
-; PPC64-NEXT:    mr 6, 30
+; PPC64-NEXT:    vmr 3, 31
 ; PPC64-NEXT:    bl __eqkf2
 ; PPC64-NEXT:    nop
 ; PPC64-NEXT:    bc 4, 10, .LBB1_3
@@ -128,10 +124,10 @@ define i32 @one(fp128 %a, fp128 %b) nounwind {
 ; PPC64-NEXT:  .LBB1_3: # %e
 ; PPC64-NEXT:    li 3, 0
 ; PPC64-NEXT:  .LBB1_4: # %t
-; PPC64-NEXT:    ld 30, 144(1) # 8-byte Folded Reload
-; PPC64-NEXT:    ld 29, 136(1) # 8-byte Folded Reload
-; PPC64-NEXT:    ld 28, 128(1) # 8-byte Folded Reload
-; PPC64-NEXT:    ld 27, 120(1) # 8-byte Folded Reload
+; PPC64-NEXT:    li 4, 144
+; PPC64-NEXT:    lvx 31, 1, 4 # 16-byte Folded Reload
+; PPC64-NEXT:    li 4, 128
+; PPC64-NEXT:    lvx 30, 1, 4 # 16-byte Folded Reload
 ; PPC64-NEXT:    addi 1, 1, 160
 ; PPC64-NEXT:    ld 0, 16(1)
 ; PPC64-NEXT:    lwz 12, 8(1)
