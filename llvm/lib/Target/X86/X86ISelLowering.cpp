@@ -52356,23 +52356,22 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   };
 
   unsigned NumElts = VT.getVectorNumElements();
-  MVT ByteVT = MVT::getVectorVT(MVT::i8, NumElts);
   // The lookups require ZMM registers even for narrower vectors. Avoid the
   // tables when optimizing for size.
-  bool UseLookupTableDiv =
-      EltBits >= 8 && Subtarget.hasVBMI() &&
-      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) &&
-      (ByteVT == MVT::v16i8 || ByteVT == MVT::v32i8 || ByteVT == MVT::v64i8) &&
+  bool CanUseLookupTable =
+      Subtarget.hasVBMI() &&
+      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) && NumElts >= 16 &&
+      NumElts <= 64 && isPowerOf2_32(NumElts) && EltBits >= 8 &&
       !DAG.shouldOptForSize();
-  if (UseLookupTableDiv && EltBits > 8) {
-    // C and C++ also promote unsigned bytes to signed integers.
-    bool FitsUnsigned = FitsBits(Dividend, 8, /*Signed=*/false) &&
-                        FitsBits(Divisor, 8, /*Signed=*/false);
-    IsSigned = IsSigned && !FitsUnsigned;
-    UseLookupTableDiv =
-        FitsUnsigned || (IsSigned && FitsBits(Dividend, 8, /*Signed=*/true) &&
-                         FitsBits(Divisor, 8, /*Signed=*/true));
-  }
+  // C and C++ also promote unsigned bytes to signed integers.
+  bool UseUnsignedLookup = CanUseLookupTable && IsSigned && EltBits > 8 &&
+                           FitsBits(Dividend, 8, /*Signed=*/false) &&
+                           FitsBits(Divisor, 8, /*Signed=*/false);
+  IsSigned = IsSigned && !UseUnsignedLookup;
+  bool UseLookupTableDiv =
+      CanUseLookupTable &&
+      (EltBits == 8 || UseUnsignedLookup ||
+       (FitsBits(Dividend, 8, IsSigned) && FitsBits(Divisor, 8, IsSigned)));
 
   // i64 needs the qq converts which is AVX512DQ only.
   bool NarrowI64 = EltBits == 64 && Subtarget.hasDQI() &&
@@ -52412,6 +52411,7 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     N = DAG.getNode(Opc, DL, WideVT, Dividend, Divisor).getNode();
   }
 
+  MVT ByteVT = MVT::getVectorVT(MVT::i8, NumElts);
   SDValue Res =
       UseLookupTableDiv ? combineIntDivRemViaLookupTable(
                               DAG.getZExtOrTrunc(Dividend, DL, ByteVT),
