@@ -425,6 +425,50 @@ entry:
   ret void
 }
 
+; A value whose own type breaks down into several legal registers, but which
+; the constraint's register class holds in one (i128 in a VReg_128). The
+; register count must come from the class, or this is rejected as an output
+; with multiple defining registers.
+define amdgpu_kernel void @asm_i128_output(ptr addrspace(1) %p, ptr addrspace(1) %o) {
+  ; CHECK-LABEL: name: asm_i128_output
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $sgpr8_sgpr9
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p4) = COPY $sgpr8_sgpr9
+  ; CHECK-NEXT:   [[INT:%[0-9]+]]:_(p4) = G_INTRINSIC intrinsic(@llvm.amdgcn.kernarg.segment.ptr)
+  ; CHECK-NEXT:   [[LOAD:%[0-9]+]]:_(p1) = G_LOAD [[INT]](p4) :: (invariant load (p1) from %ir.p.kernarg.offset, align 16, addrspace 4)
+  ; CHECK-NEXT:   [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
+  ; CHECK-NEXT:   [[PTR_ADD:%[0-9]+]]:_(p4) = nuw nusw inbounds G_PTR_ADD [[INT]], [[C]](i64)
+  ; CHECK-NEXT:   [[LOAD1:%[0-9]+]]:_(p1) = G_LOAD [[PTR_ADD]](p4) :: (invariant load (p1) from %ir.o.kernarg.offset, addrspace 4)
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:vreg_64 = COPY [[LOAD]](p1)
+  ; CHECK-NEXT:   INLINEASM &"global_load_dwordx4 $0, $1 off", sideeffect mayload maystore attdialect, regdef:VReg_128, def %20, reguse:VReg_64, [[COPY1]]
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:_(i128) = COPY %20
+  ; CHECK-NEXT:   G_STORE [[COPY2]](i128), [[LOAD1]](p1) :: (store (i128) into %ir.o.load, align 8, addrspace 1)
+  ; CHECK-NEXT:   S_ENDPGM 0
+  %v = call i128 asm sideeffect "global_load_dwordx4 $0, $1 off", "=v,v,~{memory}"(ptr addrspace(1) %p)
+  store i128 %v, ptr addrspace(1) %o
+  ret void
+}
+
+define amdgpu_kernel void @asm_i128_input(ptr addrspace(1) %o, i128 %v) {
+  ; CHECK-LABEL: name: asm_i128_input
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   liveins: $sgpr8_sgpr9
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:_(p4) = COPY $sgpr8_sgpr9
+  ; CHECK-NEXT:   [[INT:%[0-9]+]]:_(p4) = G_INTRINSIC intrinsic(@llvm.amdgcn.kernarg.segment.ptr)
+  ; CHECK-NEXT:   [[LOAD:%[0-9]+]]:_(p1) = G_LOAD [[INT]](p4) :: (invariant load (p1) from %ir.o.kernarg.offset, align 16, addrspace 4)
+  ; CHECK-NEXT:   [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 8
+  ; CHECK-NEXT:   [[PTR_ADD:%[0-9]+]]:_(p4) = nuw nusw inbounds G_PTR_ADD [[INT]], [[C]](i64)
+  ; CHECK-NEXT:   [[LOAD1:%[0-9]+]]:_(i128) = G_LOAD [[PTR_ADD]](p4) :: (invariant load (i128) from %ir.v.kernarg.offset, align 8, addrspace 4)
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:vreg_64 = COPY [[LOAD]](p1)
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:vreg_128 = COPY [[LOAD1]](i128)
+  ; CHECK-NEXT:   INLINEASM &"global_store_dwordx4 $0, $1 off", sideeffect mayload maystore attdialect, reguse:VReg_64, [[COPY1]], reguse:VReg_128, [[COPY2]]
+  ; CHECK-NEXT:   S_ENDPGM 0
+  call void asm sideeffect "global_store_dwordx4 $0, $1 off", "v,v,~{memory}"(ptr addrspace(1) %o, i128 %v)
+  ret void
+}
+
 !llvm.module.flags = !{!1}
 !0 = !{i32 70}
 !1 = !{i32 1, !"amdhsa_code_object_version", i32 500}

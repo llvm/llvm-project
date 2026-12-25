@@ -122,6 +122,16 @@ static void getRegistersForValue(MachineFunction &MF,
   if (OpInfo.isMatchingInputConstraint())
     return;
 
+  // If the value's type is not legal for the chosen class but the two are the
+  // same size, take the type from the class: it holds the whole value in one
+  // register, while the value's own type may legalize into several.
+  const MVT RegVT = *TRI.legalclasstypes_begin(*RC);
+  if (OpInfo.ConstraintVT != MVT::Other && RegVT != MVT::Other &&
+      RegVT != MVT::Untyped &&
+      !TRI.isTypeLegalForClass(*RC, OpInfo.ConstraintVT) &&
+      RegVT.getSizeInBits() == OpInfo.ConstraintVT.getSizeInBits())
+    OpInfo.ConstraintVT = RegVT;
+
   // Initialize NumRegs.
   unsigned NumRegs = 1;
   if (OpInfo.ConstraintVT != MVT::Other)
