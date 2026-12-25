@@ -766,6 +766,9 @@ math_test(
 math_test(
     name = "fabsf16",
     hdrs = ["FAbsTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float16",
+    ],
 )
 
 math_test(
