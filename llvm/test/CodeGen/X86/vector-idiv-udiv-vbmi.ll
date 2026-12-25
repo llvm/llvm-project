@@ -709,4 +709,165 @@ define <16 x i8> @udiv_v16i8_min_legal_width_256(<16 x i8> %x, <16 x i8> %y) #0 
   ret <16 x i8> %q
 }
 
+; The lookup handles at most 64 lanes, so v128i8 uses the fallback.
+define <128 x i8> @udiv_v128i8(<128 x i8> %x, <128 x i8> %y) {
+; BW-LABEL: udiv_v128i8:
+; BW:       # %bb.0:
+; BW-NEXT:    vextracti64x4 $1, %zmm2, %ymm4
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; BW-NEXT:    vextracti64x4 $1, %zmm0, %ymm6
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm7 = xmm6[0],zero,zero,zero,xmm6[1],zero,zero,zero,xmm6[2],zero,zero,zero,xmm6[3],zero,zero,zero,xmm6[4],zero,zero,zero,xmm6[5],zero,zero,zero,xmm6[6],zero,zero,zero,xmm6[7],zero,zero,zero,xmm6[8],zero,zero,zero,xmm6[9],zero,zero,zero,xmm6[10],zero,zero,zero,xmm6[11],zero,zero,zero,xmm6[12],zero,zero,zero,xmm6[13],zero,zero,zero,xmm6[14],zero,zero,zero,xmm6[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm7, %zmm7
+; BW-NEXT:    vdivps %zmm5, %zmm7, %zmm5
+; BW-NEXT:    vcvttps2dq %zmm5, %zmm5
+; BW-NEXT:    vpmovdb %zmm5, %xmm5
+; BW-NEXT:    vextracti128 $1, %ymm4, %xmm4
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm4, %zmm4
+; BW-NEXT:    vextracti128 $1, %ymm6, %xmm6
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm6[0],zero,zero,zero,xmm6[1],zero,zero,zero,xmm6[2],zero,zero,zero,xmm6[3],zero,zero,zero,xmm6[4],zero,zero,zero,xmm6[5],zero,zero,zero,xmm6[6],zero,zero,zero,xmm6[7],zero,zero,zero,xmm6[8],zero,zero,zero,xmm6[9],zero,zero,zero,xmm6[10],zero,zero,zero,xmm6[11],zero,zero,zero,xmm6[12],zero,zero,zero,xmm6[13],zero,zero,zero,xmm6[14],zero,zero,zero,xmm6[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; BW-NEXT:    vdivps %zmm4, %zmm6, %zmm4
+; BW-NEXT:    vcvttps2dq %zmm4, %zmm4
+; BW-NEXT:    vpmovdb %zmm4, %xmm4
+; BW-NEXT:    vinserti128 $1, %xmm4, %ymm5, %ymm4
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; BW-NEXT:    vdivps %zmm5, %zmm6, %zmm5
+; BW-NEXT:    vcvttps2dq %zmm5, %zmm5
+; BW-NEXT:    vpmovdb %zmm5, %xmm5
+; BW-NEXT:    vextracti128 $1, %ymm2, %xmm2
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm2 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; BW-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; BW-NEXT:    vdivps %zmm2, %zmm0, %zmm0
+; BW-NEXT:    vcvttps2dq %zmm0, %zmm0
+; BW-NEXT:    vpmovdb %zmm0, %xmm0
+; BW-NEXT:    vinserti128 $1, %xmm0, %ymm5, %ymm0
+; BW-NEXT:    vinserti64x4 $1, %ymm4, %zmm0, %zmm0
+; BW-NEXT:    vextracti64x4 $1, %zmm3, %ymm2
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm4 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm4, %zmm4
+; BW-NEXT:    vextracti64x4 $1, %zmm1, %ymm5
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm5[0],zero,zero,zero,xmm5[1],zero,zero,zero,xmm5[2],zero,zero,zero,xmm5[3],zero,zero,zero,xmm5[4],zero,zero,zero,xmm5[5],zero,zero,zero,xmm5[6],zero,zero,zero,xmm5[7],zero,zero,zero,xmm5[8],zero,zero,zero,xmm5[9],zero,zero,zero,xmm5[10],zero,zero,zero,xmm5[11],zero,zero,zero,xmm5[12],zero,zero,zero,xmm5[13],zero,zero,zero,xmm5[14],zero,zero,zero,xmm5[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; BW-NEXT:    vdivps %zmm4, %zmm6, %zmm4
+; BW-NEXT:    vcvttps2dq %zmm4, %zmm4
+; BW-NEXT:    vpmovdb %zmm4, %xmm4
+; BW-NEXT:    vextracti128 $1, %ymm2, %xmm2
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm2 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; BW-NEXT:    vextracti128 $1, %ymm5, %xmm5
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm5[0],zero,zero,zero,xmm5[1],zero,zero,zero,xmm5[2],zero,zero,zero,xmm5[3],zero,zero,zero,xmm5[4],zero,zero,zero,xmm5[5],zero,zero,zero,xmm5[6],zero,zero,zero,xmm5[7],zero,zero,zero,xmm5[8],zero,zero,zero,xmm5[9],zero,zero,zero,xmm5[10],zero,zero,zero,xmm5[11],zero,zero,zero,xmm5[12],zero,zero,zero,xmm5[13],zero,zero,zero,xmm5[14],zero,zero,zero,xmm5[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; BW-NEXT:    vdivps %zmm2, %zmm5, %zmm2
+; BW-NEXT:    vcvttps2dq %zmm2, %zmm2
+; BW-NEXT:    vpmovdb %zmm2, %xmm2
+; BW-NEXT:    vinserti128 $1, %xmm2, %ymm4, %ymm2
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm4 = xmm3[0],zero,zero,zero,xmm3[1],zero,zero,zero,xmm3[2],zero,zero,zero,xmm3[3],zero,zero,zero,xmm3[4],zero,zero,zero,xmm3[5],zero,zero,zero,xmm3[6],zero,zero,zero,xmm3[7],zero,zero,zero,xmm3[8],zero,zero,zero,xmm3[9],zero,zero,zero,xmm3[10],zero,zero,zero,xmm3[11],zero,zero,zero,xmm3[12],zero,zero,zero,xmm3[13],zero,zero,zero,xmm3[14],zero,zero,zero,xmm3[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm4, %zmm4
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; BW-NEXT:    vdivps %zmm4, %zmm5, %zmm4
+; BW-NEXT:    vcvttps2dq %zmm4, %zmm4
+; BW-NEXT:    vpmovdb %zmm4, %xmm4
+; BW-NEXT:    vextracti128 $1, %ymm3, %xmm3
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm3 = xmm3[0],zero,zero,zero,xmm3[1],zero,zero,zero,xmm3[2],zero,zero,zero,xmm3[3],zero,zero,zero,xmm3[4],zero,zero,zero,xmm3[5],zero,zero,zero,xmm3[6],zero,zero,zero,xmm3[7],zero,zero,zero,xmm3[8],zero,zero,zero,xmm3[9],zero,zero,zero,xmm3[10],zero,zero,zero,xmm3[11],zero,zero,zero,xmm3[12],zero,zero,zero,xmm3[13],zero,zero,zero,xmm3[14],zero,zero,zero,xmm3[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm3, %zmm3
+; BW-NEXT:    vextracti128 $1, %ymm1, %xmm1
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; BW-NEXT:    vdivps %zmm3, %zmm1, %zmm1
+; BW-NEXT:    vcvttps2dq %zmm1, %zmm1
+; BW-NEXT:    vpmovdb %zmm1, %xmm1
+; BW-NEXT:    vinserti128 $1, %xmm1, %ymm4, %ymm1
+; BW-NEXT:    vinserti64x4 $1, %ymm2, %zmm1, %zmm1
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: udiv_v128i8:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vextracti64x4 $1, %zmm2, %ymm4
+; VBMI-NEXT:    vextracti64x4 $1, %zmm0, %ymm6
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm7 = xmm6[0],zero,zero,zero,xmm6[1],zero,zero,zero,xmm6[2],zero,zero,zero,xmm6[3],zero,zero,zero,xmm6[4],zero,zero,zero,xmm6[5],zero,zero,zero,xmm6[6],zero,zero,zero,xmm6[7],zero,zero,zero,xmm6[8],zero,zero,zero,xmm6[9],zero,zero,zero,xmm6[10],zero,zero,zero,xmm6[11],zero,zero,zero,xmm6[12],zero,zero,zero,xmm6[13],zero,zero,zero,xmm6[14],zero,zero,zero,xmm6[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm4, %xmm4
+; VBMI-NEXT:    vextracti128 $1, %ymm6, %xmm6
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm6[0],zero,zero,zero,xmm6[1],zero,zero,zero,xmm6[2],zero,zero,zero,xmm6[3],zero,zero,zero,xmm6[4],zero,zero,zero,xmm6[5],zero,zero,zero,xmm6[6],zero,zero,zero,xmm6[7],zero,zero,zero,xmm6[8],zero,zero,zero,xmm6[9],zero,zero,zero,xmm6[10],zero,zero,zero,xmm6[11],zero,zero,zero,xmm6[12],zero,zero,zero,xmm6[13],zero,zero,zero,xmm6[14],zero,zero,zero,xmm6[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; VBMI-NEXT:    vcvtdq2ps %zmm7, %zmm7
+; VBMI-NEXT:    vcvtdq2ps %zmm4, %zmm4
+; VBMI-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; VBMI-NEXT:    vdivps %zmm5, %zmm7, %zmm5
+; VBMI-NEXT:    vdivps %zmm4, %zmm6, %zmm4
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm2, %xmm2
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm2 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; VBMI-NEXT:    vcvttps2dq %zmm5, %zmm5
+; VBMI-NEXT:    vcvttps2dq %zmm4, %zmm4
+; VBMI-NEXT:    vpmovdb %zmm5, %xmm5
+; VBMI-NEXT:    vpmovdb %zmm4, %xmm4
+; VBMI-NEXT:    vinserti128 $1, %xmm4, %ymm5, %ymm4
+; VBMI-NEXT:    vcvtdq2ps %zmm6, %zmm5
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; VBMI-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; VBMI-NEXT:    vdivps %zmm5, %zmm6, %zmm5
+; VBMI-NEXT:    vdivps %zmm2, %zmm0, %zmm0
+; VBMI-NEXT:    vextracti64x4 $1, %zmm3, %ymm2
+; VBMI-NEXT:    vcvttps2dq %zmm5, %zmm5
+; VBMI-NEXT:    vcvttps2dq %zmm0, %zmm0
+; VBMI-NEXT:    vpmovdb %zmm5, %xmm5
+; VBMI-NEXT:    vpmovdb %zmm0, %xmm0
+; VBMI-NEXT:    vinserti128 $1, %xmm0, %ymm5, %ymm0
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm2, %xmm2
+; VBMI-NEXT:    vinserti64x4 $1, %ymm4, %zmm0, %zmm0
+; VBMI-NEXT:    vextracti64x4 $1, %zmm1, %ymm4
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm2 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero,xmm2[4],zero,zero,zero,xmm2[5],zero,zero,zero,xmm2[6],zero,zero,zero,xmm2[7],zero,zero,zero,xmm2[8],zero,zero,zero,xmm2[9],zero,zero,zero,xmm2[10],zero,zero,zero,xmm2[11],zero,zero,zero,xmm2[12],zero,zero,zero,xmm2[13],zero,zero,zero,xmm2[14],zero,zero,zero,xmm2[15],zero,zero,zero
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm4, %xmm4
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; VBMI-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; VBMI-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; VBMI-NEXT:    vcvtdq2ps %zmm4, %zmm4
+; VBMI-NEXT:    vdivps %zmm5, %zmm6, %zmm5
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm3[0],zero,zero,zero,xmm3[1],zero,zero,zero,xmm3[2],zero,zero,zero,xmm3[3],zero,zero,zero,xmm3[4],zero,zero,zero,xmm3[5],zero,zero,zero,xmm3[6],zero,zero,zero,xmm3[7],zero,zero,zero,xmm3[8],zero,zero,zero,xmm3[9],zero,zero,zero,xmm3[10],zero,zero,zero,xmm3[11],zero,zero,zero,xmm3[12],zero,zero,zero,xmm3[13],zero,zero,zero,xmm3[14],zero,zero,zero,xmm3[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm3, %xmm3
+; VBMI-NEXT:    vdivps %zmm2, %zmm4, %zmm2
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm3 = xmm3[0],zero,zero,zero,xmm3[1],zero,zero,zero,xmm3[2],zero,zero,zero,xmm3[3],zero,zero,zero,xmm3[4],zero,zero,zero,xmm3[5],zero,zero,zero,xmm3[6],zero,zero,zero,xmm3[7],zero,zero,zero,xmm3[8],zero,zero,zero,xmm3[9],zero,zero,zero,xmm3[10],zero,zero,zero,xmm3[11],zero,zero,zero,xmm3[12],zero,zero,zero,xmm3[13],zero,zero,zero,xmm3[14],zero,zero,zero,xmm3[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm6, %zmm4
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm6 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; VBMI-NEXT:    vextracti128 $1, %ymm1, %xmm1
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; VBMI-NEXT:    vcvtdq2ps %zmm3, %zmm3
+; VBMI-NEXT:    vcvtdq2ps %zmm6, %zmm6
+; VBMI-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; VBMI-NEXT:    vdivps %zmm4, %zmm6, %zmm4
+; VBMI-NEXT:    vcvttps2dq %zmm5, %zmm5
+; VBMI-NEXT:    vdivps %zmm3, %zmm1, %zmm1
+; VBMI-NEXT:    vcvttps2dq %zmm2, %zmm2
+; VBMI-NEXT:    vpmovdb %zmm5, %xmm5
+; VBMI-NEXT:    vpmovdb %zmm2, %xmm2
+; VBMI-NEXT:    vinserti128 $1, %xmm2, %ymm5, %ymm2
+; VBMI-NEXT:    vcvttps2dq %zmm4, %zmm4
+; VBMI-NEXT:    vcvttps2dq %zmm1, %zmm1
+; VBMI-NEXT:    vpmovdb %zmm4, %xmm3
+; VBMI-NEXT:    vpmovdb %zmm1, %xmm1
+; VBMI-NEXT:    vinserti128 $1, %xmm1, %ymm3, %ymm1
+; VBMI-NEXT:    vinserti64x4 $1, %ymm2, %zmm1, %zmm1
+; VBMI-NEXT:    retq
+  %q = udiv <128 x i8> %x, %y
+  ret <128 x i8> %q
+}
+
 attributes #0 = { "min-legal-vector-width"="256" "target-features"="+avx512vl,+prefer-256-bit" }
