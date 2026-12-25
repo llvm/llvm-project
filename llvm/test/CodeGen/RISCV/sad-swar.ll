@@ -52,6 +52,7 @@ define i32 @sad8_abs(ptr %pa, ptr %pb) {
 
 ; Only use unaligned word loads when the target reports them as fast.
 define i32 @sad16_minmax_unaligned(ptr %pa, ptr %pb) {
+;
 ; STRICT-LABEL: sad16_minmax_unaligned:
 ; STRICT:       # %bb.0:
 ; STRICT-NEXT:    addi sp, sp, -128
@@ -363,3 +364,47 @@ declare i32 @llvm.vector.reduce.add.v8i32(<8 x i32>)
 declare <16 x i8> @llvm.umax.v16i8(<16 x i8>, <16 x i8>)
 declare <16 x i8> @llvm.umin.v16i8(<16 x i8>, <16 x i8>)
 declare i32 @llvm.vector.reduce.add.v16i32(<16 x i32>)
+
+define i32 @sad8_abs_optsize(ptr %pa, ptr %pb) optsize {
+; CHECK-LABEL: sad8_abs_optsize:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a2, %hi(.LCPI3_0)
+; CHECK-NEXT:    ld a0, 0(a0)
+; CHECK-NEXT:    ld a1, 0(a1)
+; CHECK-NEXT:    ld a2, %lo(.LCPI3_0)(a2)
+; CHECK-NEXT:    lui a3, %hi(.LCPI3_1)
+; CHECK-NEXT:    ld a3, %lo(.LCPI3_1)(a3)
+; CHECK-NEXT:    and a4, a1, a2
+; CHECK-NEXT:    and a5, a0, a2
+; CHECK-NEXT:    srli a1, a1, 8
+; CHECK-NEXT:    srli a0, a0, 8
+; CHECK-NEXT:    and a1, a1, a2
+; CHECK-NEXT:    and a0, a0, a2
+; CHECK-NEXT:    sub a5, a5, a4
+; CHECK-NEXT:    sub a0, a0, a1
+; CHECK-NEXT:    srli a1, a5, 15
+; CHECK-NEXT:    srli a2, a0, 15
+; CHECK-NEXT:    and a1, a1, a3
+; CHECK-NEXT:    and a2, a2, a3
+; CHECK-NEXT:    slli a4, a1, 16
+; CHECK-NEXT:    slli a6, a2, 16
+; CHECK-NEXT:    sub a4, a4, a1
+; CHECK-NEXT:    sub a1, a6, a2
+; CHECK-NEXT:    add a5, a5, a4
+; CHECK-NEXT:    add a0, a0, a1
+; CHECK-NEXT:    xor a4, a5, a4
+; CHECK-NEXT:    xor a0, a0, a1
+; CHECK-NEXT:    add a0, a4, a0
+; CHECK-NEXT:    mul a0, a0, a3
+; CHECK-NEXT:    srli a0, a0, 48
+; CHECK-NEXT:    ret
+  %a = load <8 x i8>, ptr %pa, align 8
+  %b = load <8 x i8>, ptr %pb, align 8
+  %a16 = zext <8 x i8> %a to <8 x i16>
+  %b16 = zext <8 x i8> %b to <8 x i16>
+  %sub = sub <8 x i16> %a16, %b16
+  %d = call <8 x i16> @llvm.abs.v8i16(<8 x i16> %sub, i1 false)
+  %x = zext <8 x i16> %d to <8 x i32>
+  %r = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> %x)
+  ret i32 %r
+}

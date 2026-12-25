@@ -25406,69 +25406,78 @@ static SDValue foldReduceOperandViaVDOT4A(SDValue InVec, const SDLoc &DL,
       {DAG.getConstant(0, DL, ResVT), A.getOperand(0), B.getOperand(0)});
 }
 
+// Compute four absolute differences in 16-bit fields. For byte difference
+// T and incoming borrow B, each field holds T - B in [-256, 255]. Its sign
+// bit is the outgoing borrow. Adding 0xffff to fields with the sign
+// bit set reproduces the borrows as carries. Each field becomes T or
+// T - 1. XOR with the mask gives abs(T), even when T == 0 and B == 1.
+static SDValue getByteAbsDiff4(SDValue X, SDValue Y, SDValue Ones,
+                               const SDLoc &DL, SelectionDAG &DAG) {
+  SDValue ByteMask = DAG.getConstant(0x00ff00ff00ff00ffULL, DL, MVT::i64);
+  X = DAG.getNode(ISD::AND, DL, MVT::i64, X, ByteMask);
+  Y = DAG.getNode(ISD::AND, DL, MVT::i64, Y, ByteMask);
+  SDValue Diff = DAG.getNode(ISD::SUB, DL, MVT::i64, X, Y);
+  SDValue Bits = DAG.getNode(ISD::SRL, DL, MVT::i64, Diff,
+                             DAG.getConstant(15, DL, MVT::i64));
+  Bits = DAG.getNode(ISD::AND, DL, MVT::i64, Bits, Ones);
+  SDValue Mask = DAG.getNode(ISD::MUL, DL, MVT::i64, Bits,
+                             DAG.getConstant(65535, DL, MVT::i64));
+  Diff = DAG.getNode(ISD::ADD, DL, MVT::i64, Diff, Mask);
+  return DAG.getNode(ISD::XOR, DL, MVT::i64, Diff, Mask);
+}
+
+static SDValue getByteSADPairs(SDValue X, SDValue Y, SDValue Ones,
+                               const SDLoc &DL, SelectionDAG &DAG) {
+  // Use the same value for even and odd bytes if a load contains undef.
+  X = DAG.getFreeze(X);
+  Y = DAG.getFreeze(Y);
+  SDValue Even = getByteAbsDiff4(X, Y, Ones, DL, DAG);
+  SDValue Shift = DAG.getConstant(8, DL, MVT::i64);
+  X = DAG.getNode(ISD::SRL, DL, MVT::i64, X, Shift);
+  Y = DAG.getNode(ISD::SRL, DL, MVT::i64, Y, Shift);
+  SDValue Odd = getByteAbsDiff4(X, Y, Ones, DL, DAG);
+  return DAG.getNode(ISD::ADD, DL, MVT::i64, Even, Odd);
+}
+
 // Sum 8 or 16 unsigned byte differences in RV64 integer registers.
 static SDValue lowerByteSADToSWAR(SDValue X, SDValue Y, const SDLoc &DL,
                                   SelectionDAG &DAG) {
-  auto C = [&](uint64_t Val) { return DAG.getConstant(Val, DL, MVT::i64); };
-  auto Bin = [&](unsigned Opc, SDValue L, SDValue R) {
-    return DAG.getNode(Opc, DL, MVT::i64, L, R);
-  };
-  SDValue ByteMask = C(0x00ff00ff00ff00ffULL);
-  SDValue Ones = C(0x0001000100010001ULL);
-
-  // Compute four absolute differences in 16-bit fields. For byte difference
-  // T and incoming borrow B, each field holds T - B in [-256, 255]. Its sign
-  // bit is the outgoing borrow. Adding 0xffff to fields with the sign
-  // bit set reproduces the borrows as carries. Each field becomes T or
-  // T - 1. XOR with the mask gives abs(T), even when T == 0 and B == 1.
-  auto AbsDiff4 = [&](SDValue A, SDValue B) {
-    SDValue D =
-        Bin(ISD::SUB, Bin(ISD::AND, A, ByteMask), Bin(ISD::AND, B, ByteMask));
-    SDValue Bits = Bin(ISD::AND, Bin(ISD::SRL, D, C(15)), Ones);
-    SDValue Mask = Bin(ISD::MUL, Bits, C(65535));
-    return Bin(ISD::XOR, Bin(ISD::ADD, D, Mask), Mask);
-  };
-
-  // Use the same value for even and odd bytes if a load contains undef.
-  auto SumPairs = [&](SDValue A, SDValue B) {
-    A = DAG.getFreeze(A);
-    B = DAG.getFreeze(B);
-    SDValue Even = AbsDiff4(A, B);
-    SDValue Odd = AbsDiff4(Bin(ISD::SRL, A, C(8)), Bin(ISD::SRL, B, C(8)));
-    return Bin(ISD::ADD, Even, Odd);
-  };
-
+  SDValue Ones = DAG.getConstant(0x0001000100010001ULL, DL, MVT::i64);
   SDValue Sum;
   if (X.getValueType() == MVT::v16i8) {
     // A vector bitcast to v2i64 can still be split into individual byte
     // loads for align 1. Expose the two scalar halves before legalization.
-    auto Split = [&](SDValue V) {
-      return DAG.SplitScalar(DAG.getBitcast(MVT::i128, V), DL, MVT::i64,
-                             MVT::i64);
-    };
-    auto [XLo, XHi] = Split(X);
-    auto [YLo, YHi] = Split(Y);
-    SDValue Lo = SumPairs(XLo, YLo);
-    SDValue Hi = SumPairs(XHi, YHi);
-    Sum = Bin(ISD::ADD, Lo, Hi);
+    auto [XLo, XHi] =
+        DAG.SplitScalar(DAG.getBitcast(MVT::i128, X), DL, MVT::i64, MVT::i64);
+    auto [YLo, YHi] =
+        DAG.SplitScalar(DAG.getBitcast(MVT::i128, Y), DL, MVT::i64, MVT::i64);
+    SDValue Lo = getByteSADPairs(XLo, YLo, Ones, DL, DAG);
+    SDValue Hi = getByteSADPairs(XHi, YHi, Ones, DL, DAG);
+    Sum = DAG.getNode(ISD::ADD, DL, MVT::i64, Lo, Hi);
   } else {
-    Sum = SumPairs(DAG.getBitcast(MVT::i64, X), DAG.getBitcast(MVT::i64, Y));
+    Sum = getByteSADPairs(DAG.getBitcast(MVT::i64, X),
+                          DAG.getBitcast(MVT::i64, Y), Ones, DL, DAG);
   }
 
   // Multiplication by Ones forms prefix sums of the four fields. Even
   // the full sum (at most 16 * 255) fits in the high 16 bits.
-  SDValue Total = Bin(ISD::MUL, Sum, Ones);
-  return DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, Bin(ISD::SRL, Total, C(48)));
+  SDValue Total = DAG.getNode(ISD::MUL, DL, MVT::i64, Sum, Ones);
+  Total = DAG.getNode(ISD::SRL, DL, MVT::i64, Total,
+                      DAG.getConstant(48, DL, MVT::i64));
+  return DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, Total);
 }
 
 // Match a full unsigned byte SAD before type legalization splits the reduction.
 // Keep the original loads and let the bitcast combines preserve their chains.
 static SDValue combineScalarByteSAD(SDNode *N, SelectionDAG &DAG,
                                     const RISCVTargetLowering &TLI) {
+  // With minsize, outlining repeated scalar sequences can be smaller.
+  if (DAG.getMachineFunction().getFunction().hasMinSize())
+    return SDValue();
+
   SDValue Ext = N->getOperand(0);
   if (N->getValueType(0) != MVT::i32 || Ext.getOpcode() != ISD::ZERO_EXTEND ||
-      !Ext.hasOneUse() || Ext.getValueType().getScalarType() != MVT::i32 ||
-      DAG.getMachineFunction().getFunction().hasOptSize())
+      !Ext.hasOneUse() || Ext.getValueType().getScalarType() != MVT::i32)
     return SDValue();
 
   SDValue Diff = Ext.getOperand(0);
