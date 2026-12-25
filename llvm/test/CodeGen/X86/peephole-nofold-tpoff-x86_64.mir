@@ -22,6 +22,19 @@
     ret i32 %zext
   }
 
+  define i32 @foo_nd() {
+    %1 = tail call ptr @llvm.threadlocal.address.p0(ptr nonnull @x)
+    %cmp = icmp eq ptr %1, null
+    %zext = zext i1 %cmp to i32
+    ret i32 %zext
+  }
+  define i32 @foo_nd32() {
+    %1 = tail call ptr @llvm.threadlocal.address.p0(ptr nonnull @x)
+    %cmp = icmp eq ptr %1, null
+    %zext = zext i1 %cmp to i32
+    ret i32 %zext
+  }
+
   ; Function Attrs: nocallback nofree nosync nounwind readnone speculatable willreturn
   declare nonnull ptr @llvm.threadlocal.address.p0(ptr nonnull) #0
 
@@ -47,6 +60,56 @@ body:             |
     %0:gr64 = MOV64rm $noreg, 1, $noreg, 0, $fs :: (load (s64) from `ptr addrspace(257) null`, addrspace 257)
     %1:gr64 = ADD64rm %0, $rip, 1, $noreg, target-flags(x86-gottpoff) @x, $noreg, implicit-def dead $eflags :: (load (s64) from got)
     TEST64rr %1, %1, implicit-def $eflags
+    %2:gr8 = SETCCr 4, implicit $eflags
+    %3:gr32 = MOVZX32rr8 %2
+    $eax = COPY %3
+    RET 0, $eax
+
+...
+---
+name:            foo_nd
+alignment:       16
+frameInfo:
+  maxAlignment:    1
+machineFunctionInfo: {}
+body:             |
+  bb.0 (%ir-block.0):
+    ; CHECK-LABEL: name: foo_nd
+    ; CHECK: [[MOV64rm:%[0-9]+]]:gr64 = MOV64rm $noreg, 1, $noreg, 0, $fs :: (load (s64) from `ptr addrspace(257) null`, addrspace 257)
+    ; CHECK-NEXT: [[ADD64rm_ND:%[0-9]+]]:gr64 = ADD64rm_ND [[MOV64rm]], $rip, 1, $noreg, target-flags(x86-gottpoff) @x, $noreg, implicit-def dead $eflags :: (load (s64) from got)
+    ; CHECK-NEXT: TEST64rr [[ADD64rm_ND]], [[ADD64rm_ND]], implicit-def $eflags
+    ; CHECK-NEXT: [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
+    ; CHECK-NEXT: [[MOVZX32rr8_:%[0-9]+]]:gr32 = MOVZX32rr8 [[SETCCr]]
+    ; CHECK-NEXT: $eax = COPY [[MOVZX32rr8_]]
+    ; CHECK-NEXT: RET 0, $eax
+    %0:gr64 = MOV64rm $noreg, 1, $noreg, 0, $fs :: (load (s64) from `ptr addrspace(257) null`, addrspace 257)
+    %1:gr64 = ADD64rm_ND %0, $rip, 1, $noreg, target-flags(x86-gottpoff) @x, $noreg, implicit-def dead $eflags :: (load (s64) from got)
+    TEST64rr %1, %1, implicit-def $eflags
+    %2:gr8 = SETCCr 4, implicit $eflags
+    %3:gr32 = MOVZX32rr8 %2
+    $eax = COPY %3
+    RET 0, $eax
+
+...
+---
+name:            foo_nd32
+alignment:       16
+frameInfo:
+  maxAlignment:    1
+machineFunctionInfo: {}
+body:             |
+  bb.0 (%ir-block.0):
+    ; CHECK-LABEL: name: foo_nd32
+    ; CHECK: [[MOV32rm:%[0-9]+]]:gr32 = MOV32rm $noreg, 1, $noreg, 0, $fs :: (load (s32) from `ptr addrspace(257) null`, addrspace 257)
+    ; CHECK-NEXT: [[ADD32rm_ND:%[0-9]+]]:gr32 = ADD32rm_ND [[MOV32rm]], $rip, 1, $noreg, target-flags(x86-gottpoff) @x, $noreg, implicit-def dead $eflags :: (load (s32) from got)
+    ; CHECK-NEXT: TEST32rr [[ADD32rm_ND]], [[ADD32rm_ND]], implicit-def $eflags
+    ; CHECK-NEXT: [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
+    ; CHECK-NEXT: [[MOVZX32rr8_:%[0-9]+]]:gr32 = MOVZX32rr8 [[SETCCr]]
+    ; CHECK-NEXT: $eax = COPY [[MOVZX32rr8_]]
+    ; CHECK-NEXT: RET 0, $eax
+    %0:gr32 = MOV32rm $noreg, 1, $noreg, 0, $fs :: (load (s32) from `ptr addrspace(257) null`, addrspace 257)
+    %1:gr32 = ADD32rm_ND %0, $rip, 1, $noreg, target-flags(x86-gottpoff) @x, $noreg, implicit-def dead $eflags :: (load (s32) from got)
+    TEST32rr %1, %1, implicit-def $eflags
     %2:gr8 = SETCCr 4, implicit $eflags
     %3:gr32 = MOVZX32rr8 %2
     $eax = COPY %3
