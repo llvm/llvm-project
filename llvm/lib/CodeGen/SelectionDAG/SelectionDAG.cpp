@@ -70,6 +70,7 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Support/UndefPoison.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
@@ -6284,7 +6285,7 @@ bool SelectionDAG::canCreateUndefOrPoison(SDValue Op, const APInt &DemandedElts,
     auto *SVN = cast<ShuffleVectorSDNode>(Op);
     for (auto [Idx, Elt] : enumerate(SVN->getMask()))
       if (Elt < 0 && DemandedElts[Idx])
-        return true;
+        return includesUndef(Kind);
     return false;
   }
 
