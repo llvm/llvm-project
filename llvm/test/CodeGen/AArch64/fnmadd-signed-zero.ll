@@ -2,7 +2,8 @@
 ; RUN: llc -mtriple=aarch64 -mattr=+fullfp16 < %s | FileCheck %s --check-prefixes=CHECK,CHECK-SD
 ; RUN: llc -mtriple=aarch64 -mattr=+fullfp16 -global-isel -global-isel-abort=1 < %s | FileCheck %s --check-prefixes=CHECK,CHECK-GI
 
-; Check that fneg(fma(a, b, c)) is only selected as fnmadd when the fma has nsz.
+; Check that fneg(fma(a, b, c)) is only selected as fnmadd when the fneg has
+; nsz.
 ; fnmadd computes -(a * b) - c, which gets the sign of a zero result wrong:
 ; -fma(1.0, 1.0, -1.0) is -0.0 but fnmadd gives +0.0.
 
@@ -39,45 +40,45 @@ define double @neg_fma_f64(double %a, double %b, double %c) {
   ret double %neg
 }
 
-define half @neg_fma_nsz_f16(half %a, half %b, half %c) {
-; CHECK-LABEL: neg_fma_nsz_f16:
+define half @neg_nsz_fma_f16(half %a, half %b, half %c) {
+; CHECK-LABEL: neg_nsz_fma_f16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    fnmadd h0, h0, h1, h2
 ; CHECK-NEXT:    ret
-  %fma = call nsz half @llvm.fma.f16(half %a, half %b, half %c)
-  %neg = fneg half %fma
+  %fma = call half @llvm.fma.f16(half %a, half %b, half %c)
+  %neg = fneg nsz half %fma
   ret half %neg
 }
 
-define float @neg_fma_nsz_f32(float %a, float %b, float %c) {
-; CHECK-LABEL: neg_fma_nsz_f32:
+define float @neg_nsz_fma_f32(float %a, float %b, float %c) {
+; CHECK-LABEL: neg_nsz_fma_f32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    fnmadd s0, s0, s1, s2
 ; CHECK-NEXT:    ret
-  %fma = call nsz float @llvm.fma.f32(float %a, float %b, float %c)
-  %neg = fneg float %fma
+  %fma = call float @llvm.fma.f32(float %a, float %b, float %c)
+  %neg = fneg nsz float %fma
   ret float %neg
 }
 
-define double @neg_fma_nsz_f64(double %a, double %b, double %c) {
-; CHECK-LABEL: neg_fma_nsz_f64:
+define double @neg_nsz_fma_f64(double %a, double %b, double %c) {
+; CHECK-LABEL: neg_nsz_fma_f64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    fnmadd d0, d0, d1, d2
 ; CHECK-NEXT:    ret
-  %fma = call nsz double @llvm.fma.f64(double %a, double %b, double %c)
-  %neg = fneg double %fma
+  %fma = call double @llvm.fma.f64(double %a, double %b, double %c)
+  %neg = fneg nsz double %fma
   ret double %neg
 }
 
-; nsz on the fneg but not on the fma is not enough.
-define double @neg_nsz_fma_f64(double %a, double %b, double %c) {
-; CHECK-LABEL: neg_nsz_fma_f64:
+; nsz on the fma but not on the fneg is not enough.
+define double @neg_fma_nsz_f64(double %a, double %b, double %c) {
+; CHECK-LABEL: neg_fma_nsz_f64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    fmadd d0, d0, d1, d2
 ; CHECK-NEXT:    fneg d0, d0
 ; CHECK-NEXT:    ret
-  %fma = call double @llvm.fma.f64(double %a, double %b, double %c)
-  %neg = fneg nsz double %fma
+  %fma = call nsz double @llvm.fma.f64(double %a, double %b, double %c)
+  %neg = fneg double %fma
   ret double %neg
 }
 

@@ -239,6 +239,19 @@ define float @negated_constant(float %x) {
   ret float %nfma
 }
 
+; A strict fma may not use round-to-nearest, so nsz on the fneg is not enough.
+define double @fnma64_strict_nsz(double %a, double %b, double %c) nounwind readnone ssp strictfp {
+; CHECK-LABEL: fnma64_strict_nsz:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fmadd d0, d0, d1, d2
+; CHECK-NEXT:    fneg d0, d0
+; CHECK-NEXT:    ret
+entry:
+  %0 = tail call double @llvm.experimental.constrained.fma.f64(double %a, double %b, double %c, metadata !"round.dynamic", metadata !"fpexcept.strict") #0
+  %neg = fneg nsz double %0
+  ret double %neg
+}
+
 attributes #0 = { strictfp }
 
 declare float @llvm.fma.f32(float, float, float) nounwind readnone

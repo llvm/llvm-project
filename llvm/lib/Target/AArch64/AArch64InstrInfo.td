@@ -6115,9 +6115,8 @@ def : Pat<(f16 (fcanonicalize f16:$a)),
 // Floating point three operand instructions.
 //===----------------------------------------------------------------------===//
 
-// An fma that carries the nsz fast-math flag.
-def any_fma_nsz : PatFrag<(ops node:$LHS, node:$MHS, node:$RHS),
-                          (any_fma node:$LHS, node:$MHS, node:$RHS), [{
+// An fneg that carries the nsz fast-math flag.
+def fneg_nsz : PatFrag<(ops node:$Rn), (fneg node:$Rn), [{
   return N->getFlags().hasNoSignedZeros();
 }]> {
   let GISelPredicateCode = [{
@@ -6130,10 +6129,12 @@ defm FMSUB  : ThreeOperandFPData<0, 1, "fmsub",
      TriOpFrag<(any_fma node:$LHS, (fneg node:$MHS), node:$RHS)> >;
 // fnmadd computes -(Rn * Rm) - Ra. This is the same as -(Rn * Rm + Ra) unless
 // the sum is exactly zero, e.g. -fma(1.0, 1.0, -1.0) is -0.0 but fnmadd gives
-// +0.0, so we need nsz on the fma to select it for a negated fma. The
-// fma(-Rn, Rm, -Ra) patterns below match fnmadd exactly and don't need nsz.
+// +0.0, so we need nsz on the fneg to select it for a negated fma. A strict
+// fma is not matched, as the two can also round differently when rounding up
+// or down. The fma(-Rn, Rm, -Ra) patterns below match fnmadd exactly and
+// don't need nsz.
 defm FNMADD : ThreeOperandFPData<1, 0, "fnmadd",
-     TriOpFrag<(fneg (any_fma_nsz node:$LHS, node:$MHS, node:$RHS))> >;
+     TriOpFrag<(fneg_nsz (fma node:$LHS, node:$MHS, node:$RHS))> >;
 defm FNMSUB : ThreeOperandFPData<1, 1, "fnmsub",
      TriOpFrag<(any_fma node:$LHS, node:$MHS, (fneg node:$RHS))> >;
 
