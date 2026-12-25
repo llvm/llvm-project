@@ -81,16 +81,16 @@ define <8 x i32> @vec_v8i32(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; X64-AVX1-NEXT:    vpsrld %xmm8, %xmm2, %xmm8
 ; X64-AVX1-NEXT:    vpsrld %xmm3, %xmm2, %xmm3
 ; X64-AVX1-NEXT:    vpblendw {{.*#+}} xmm3 = xmm3[0,1,2,3],xmm8[4,5,6,7]
-; X64-AVX1-NEXT:    vpsrlq $32, %xmm1, %xmm8
+; X64-AVX1-NEXT:    vpslld $23, %xmm1, %xmm8
 ; X64-AVX1-NEXT:    vpblendw {{.*#+}} xmm3 = xmm3[0,1],xmm6[2,3],xmm3[4,5],xmm6[6,7]
-; X64-AVX1-NEXT:    vpslld $23, %xmm1, %xmm6
+; X64-AVX1-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm1[12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X64-AVX1-NEXT:    vpaddd %xmm4, %xmm8, %xmm4
+; X64-AVX1-NEXT:    vpsrlq $32, %xmm1, %xmm8
+; X64-AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm1 = xmm1[0],zero,xmm1[1],zero
 ; X64-AVX1-NEXT:    vpcmpeqd %xmm3, %xmm5, %xmm3
 ; X64-AVX1-NEXT:    vpcmpeqd %xmm5, %xmm5, %xmm5
-; X64-AVX1-NEXT:    vpaddd %xmm4, %xmm6, %xmm4
-; X64-AVX1-NEXT:    vpsrldq {{.*#+}} xmm6 = xmm1[12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-AVX1-NEXT:    vpmovzxdq {{.*#+}} xmm1 = xmm1[0],zero,xmm1[1],zero
-; X64-AVX1-NEXT:    vpxor %xmm5, %xmm3, %xmm3
 ; X64-AVX1-NEXT:    vcvttps2dq %xmm4, %xmm4
+; X64-AVX1-NEXT:    vpxor %xmm5, %xmm3, %xmm3
 ; X64-AVX1-NEXT:    vpmulld %xmm4, %xmm0, %xmm4
 ; X64-AVX1-NEXT:    vpsrld %xmm6, %xmm4, %xmm6
 ; X64-AVX1-NEXT:    vpsrld %xmm8, %xmm4, %xmm8
@@ -134,6 +134,7 @@ define <16 x i16> @vec_v16i16(<16 x i16> %x, <16 x i16> %y) nounwind {
 ; X64-AVX1-NEXT:    vmovdqa {{.*#+}} xmm6 = [1065353216,1065353216,1065353216,1065353216]
 ; X64-AVX1-NEXT:    vextractf128 $1, %ymm1, %xmm4
 ; X64-AVX1-NEXT:    vpxor %xmm5, %xmm5, %xmm5
+; X64-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm10
 ; X64-AVX1-NEXT:    vpunpckhwd {{.*#+}} xmm2 = xmm4[4],xmm5[4],xmm4[5],xmm5[5],xmm4[6],xmm5[6],xmm4[7],xmm5[7]
 ; X64-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm3 = xmm4[0],zero,xmm4[1],zero,xmm4[2],zero,xmm4[3],zero
 ; X64-AVX1-NEXT:    vpsllw $12, %xmm4, %xmm8
@@ -151,8 +152,7 @@ define <16 x i16> @vec_v16i16(<16 x i16> %x, <16 x i16> %y) nounwind {
 ; X64-AVX1-NEXT:    vcvttps2dq %xmm3, %xmm3
 ; X64-AVX1-NEXT:    vcvttps2dq %xmm5, %xmm5
 ; X64-AVX1-NEXT:    vpackusdw %xmm2, %xmm3, %xmm2
-; X64-AVX1-NEXT:    vextractf128 $1, %ymm0, %xmm3
-; X64-AVX1-NEXT:    vpmullw %xmm2, %xmm3, %xmm2
+; X64-AVX1-NEXT:    vpmullw %xmm2, %xmm10, %xmm2
 ; X64-AVX1-NEXT:    vpsrlw $8, %xmm2, %xmm7
 ; X64-AVX1-NEXT:    vpblendvb %xmm4, %xmm7, %xmm2, %xmm7
 ; X64-AVX1-NEXT:    vpsrlw $4, %xmm7, %xmm8
@@ -163,9 +163,9 @@ define <16 x i16> @vec_v16i16(<16 x i16> %x, <16 x i16> %y) nounwind {
 ; X64-AVX1-NEXT:    vpblendvb %xmm9, %xmm8, %xmm7, %xmm7
 ; X64-AVX1-NEXT:    vpsrlw $1, %xmm7, %xmm8
 ; X64-AVX1-NEXT:    vpblendvb %xmm4, %xmm8, %xmm7, %xmm4
-; X64-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm7 = xmm1[0],zero,xmm1[1],zero,xmm1[2],zero,xmm1[3],zero
-; X64-AVX1-NEXT:    vpslld $23, %xmm7, %xmm7
-; X64-AVX1-NEXT:    vpcmpeqw %xmm4, %xmm3, %xmm3
+; X64-AVX1-NEXT:    vpmovzxwd {{.*#+}} xmm8 = xmm1[0],zero,xmm1[1],zero,xmm1[2],zero,xmm1[3],zero
+; X64-AVX1-NEXT:    vpslld $23, %xmm8, %xmm7
+; X64-AVX1-NEXT:    vpcmpeqw %xmm4, %xmm10, %xmm3
 ; X64-AVX1-NEXT:    vpaddd %xmm6, %xmm7, %xmm6
 ; X64-AVX1-NEXT:    vpsllw $12, %xmm1, %xmm7
 ; X64-AVX1-NEXT:    vpsllw $4, %xmm1, %xmm1
@@ -255,14 +255,14 @@ define <32 x i8> @vec_v32i8(<32 x i8> %x, <32 x i8> %y) nounwind {
 ; X64-AVX1-NEXT:    vpsrlw $1, %xmm5, %xmm6
 ; X64-AVX1-NEXT:    vpand %xmm6, %xmm11, %xmm6
 ; X64-AVX1-NEXT:    vpblendvb %xmm8, %xmm6, %xmm5, %xmm5
-; X64-AVX1-NEXT:    vpaddb %xmm1, %xmm1, %xmm6
-; X64-AVX1-NEXT:    vpaddb %xmm6, %xmm6, %xmm8
+; X64-AVX1-NEXT:    vpsllw $4, %xmm0, %xmm6
 ; X64-AVX1-NEXT:    vpcmpeqb %xmm5, %xmm2, %xmm2
 ; X64-AVX1-NEXT:    vpcmpeqd %xmm5, %xmm5, %xmm5
 ; X64-AVX1-NEXT:    vpblendvb %xmm2, %xmm3, %xmm5, %xmm2
-; X64-AVX1-NEXT:    vpsllw $4, %xmm0, %xmm3
-; X64-AVX1-NEXT:    vpand %xmm4, %xmm3, %xmm3
+; X64-AVX1-NEXT:    vpand %xmm4, %xmm6, %xmm3
+; X64-AVX1-NEXT:    vpaddb %xmm1, %xmm1, %xmm6
 ; X64-AVX1-NEXT:    vpblendvb %xmm1, %xmm3, %xmm0, %xmm3
+; X64-AVX1-NEXT:    vpaddb %xmm6, %xmm6, %xmm8
 ; X64-AVX1-NEXT:    vpaddb %xmm3, %xmm3, %xmm4
 ; X64-AVX1-NEXT:    vpaddb %xmm4, %xmm4, %xmm4
 ; X64-AVX1-NEXT:    vpblendvb %xmm6, %xmm4, %xmm3, %xmm3

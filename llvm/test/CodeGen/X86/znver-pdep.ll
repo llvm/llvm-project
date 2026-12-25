@@ -8,58 +8,58 @@
 define <4 x i32> @pdep_v4i32(<4 x i32> %val, <4 x i32> %mask) nounwind {
 ; SLOW-ZNVER-LABEL: pdep_v4i32:
 ; SLOW-ZNVER:       # %bb.0:
+; SLOW-ZNVER-NEXT:    vpbroadcastq {{.*#+}} xmm12 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
 ; SLOW-ZNVER-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-ZNVER-NEXT:    vpxor %xmm2, %xmm1, %xmm3
 ; SLOW-ZNVER-NEXT:    vpaddd %xmm3, %xmm3, %xmm5
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm6
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm3
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm4
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm12, %xmm6, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm6
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm4[0],xmm3[0],xmm4[1],xmm3[1]
-; SLOW-ZNVER-NEXT:    vpbroadcastq {{.*#+}} xmm3 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm6, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm6, %xmm6
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm4[0],xmm6[0],xmm4[1],xmm6[1]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm5, %xmm4, %xmm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm6
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm7
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm12, %xmm9, %xmm8
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm7[0],xmm6[0],xmm7[1],xmm6[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm7, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm7, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm9, %xmm7
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm5, %xmm6, %xmm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm7
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm8
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm12, %xmm10, %xmm9
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm7[0],xmm8[1],xmm7[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm8, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm8, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm10, %xmm8
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm5, %xmm7, %xmm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm8
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm9
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm11
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm12, %xmm11, %xmm10
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm9, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm9, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm11, %xmm9
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm5, %xmm8, %xmm5
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm9
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm2
 ; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm12, %xmm5, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm5, %xmm3
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm9[0],xmm2[1],xmm9[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm5, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm3
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm9[0],xmm3[1],xmm9[1]
 ; SLOW-ZNVER-NEXT:    vpand %xmm1, %xmm4, %xmm9
 ; SLOW-ZNVER-NEXT:    vpxor %xmm1, %xmm9, %xmm4
 ; SLOW-ZNVER-NEXT:    vpsrld $1, %xmm9, %xmm5
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm10[0],xmm3[1],xmm10[1]
 ; SLOW-ZNVER-NEXT:    vpor %xmm5, %xmm4, %xmm4
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
 ; SLOW-ZNVER-NEXT:    vpand %xmm4, %xmm6, %xmm5
 ; SLOW-ZNVER-NEXT:    vpxor %xmm5, %xmm4, %xmm4
 ; SLOW-ZNVER-NEXT:    vpsrld $2, %xmm5, %xmm6
@@ -98,58 +98,58 @@ define <4 x i32> @pdep_v4i32(<4 x i32> %val, <4 x i32> %mask) nounwind {
 ;
 ; SLOW-BDVER4-LABEL: pdep_v4i32:
 ; SLOW-BDVER4:       # %bb.0:
+; SLOW-BDVER4-NEXT:    vpbroadcastq {{.*#+}} xmm12 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
 ; SLOW-BDVER4-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-BDVER4-NEXT:    vpxor %xmm2, %xmm1, %xmm3
 ; SLOW-BDVER4-NEXT:    vpaddd %xmm3, %xmm3, %xmm5
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm6
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm3
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm4
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm12, %xmm6, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm6
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm4[0],xmm3[0],xmm4[1],xmm3[1]
-; SLOW-BDVER4-NEXT:    vpbroadcastq {{.*#+}} xmm3 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm6, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm6, %xmm6
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm4[0],xmm6[0],xmm4[1],xmm6[1]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm4, %xmm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm6
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm12, %xmm9, %xmm8
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm7[0],xmm6[0],xmm7[1],xmm6[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm7, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm7, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm9, %xmm7
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm6, %xmm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm8
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm12, %xmm10, %xmm9
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm7[0],xmm8[1],xmm7[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm8, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm8, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm10, %xmm8
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm7, %xmm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm8
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm9
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm11
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm12, %xmm11, %xmm10
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm9, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm9, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm11, %xmm9
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm8, %xmm5
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm9
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm2
 ; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm5
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm12, %xmm5, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm5, %xmm3
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm9[0],xmm2[1],xmm9[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm5, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm3
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm9[0],xmm3[1],xmm9[1]
 ; SLOW-BDVER4-NEXT:    vpand %xmm1, %xmm4, %xmm9
 ; SLOW-BDVER4-NEXT:    vpxor %xmm1, %xmm9, %xmm4
 ; SLOW-BDVER4-NEXT:    vpsrld $1, %xmm9, %xmm5
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm10[0],xmm3[1],xmm10[1]
 ; SLOW-BDVER4-NEXT:    vpor %xmm5, %xmm4, %xmm4
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
 ; SLOW-BDVER4-NEXT:    vpand %xmm4, %xmm6, %xmm5
 ; SLOW-BDVER4-NEXT:    vpxor %xmm5, %xmm4, %xmm4
 ; SLOW-BDVER4-NEXT:    vpsrld $2, %xmm5, %xmm6
@@ -180,19 +180,19 @@ define <4 x i32> @pdep_v4i32(<4 x i32> %val, <4 x i32> %mask) nounwind {
 ; FAST:       # %bb.0:
 ; FAST-NEXT:    vpextrd $1, %xmm1, %eax
 ; FAST-NEXT:    vpextrd $1, %xmm0, %ecx
+; FAST-NEXT:    vmovd %xmm1, %esi
 ; FAST-NEXT:    vmovd %xmm0, %edx
 ; FAST-NEXT:    pdepl %eax, %ecx, %eax
-; FAST-NEXT:    vmovd %xmm1, %ecx
-; FAST-NEXT:    pdepl %ecx, %edx, %ecx
+; FAST-NEXT:    pdepl %esi, %edx, %ecx
+; FAST-NEXT:    vpextrd $2, %xmm1, %esi
+; FAST-NEXT:    vpextrd $3, %xmm1, %edx
 ; FAST-NEXT:    vmovd %ecx, %xmm2
 ; FAST-NEXT:    vpextrd $2, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
-; FAST-NEXT:    vpextrd $2, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %esi, %ecx, %eax
 ; FAST-NEXT:    vpextrd $3, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
-; FAST-NEXT:    vpextrd $3, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
 ; FAST-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm0
 ; FAST-NEXT:    retq
   %res = call <4 x i32> @llvm.pdep.v4i32(<4 x i32> %val, <4 x i32> %mask)
@@ -203,101 +203,101 @@ define <8 x i32> @pdep_v8i32(<8 x i32> %val, <8 x i32> %mask) nounwind {
 ; SLOW-ZNVER-LABEL: pdep_v8i32:
 ; SLOW-ZNVER:       # %bb.0:
 ; SLOW-ZNVER-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
+; SLOW-ZNVER-NEXT:    vpbroadcastq {{.*#+}} xmm14 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
 ; SLOW-ZNVER-NEXT:    vpxor %ymm2, %ymm1, %ymm2
 ; SLOW-ZNVER-NEXT:    vpaddd %ymm2, %ymm2, %ymm5
 ; SLOW-ZNVER-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm5, %xmm3
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm8
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm10
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm3, %xmm4
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm6
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm3, %xmm3
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm3, %xmm7
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm6[0],xmm4[0],xmm6[1],xmm4[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm3, %xmm6
-; SLOW-ZNVER-NEXT:    vpbroadcastq {{.*#+}} xmm3 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm6, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm6, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm3, %xmm6
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm7
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm4[0],xmm6[0],xmm4[1],xmm6[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm6
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm7[0],xmm6[0],xmm7[1],xmm6[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm7, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm7, %xmm7
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm10, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm10, %xmm7
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm4, %ymm6, %ymm4
 ; SLOW-ZNVER-NEXT:    vpandn %ymm5, %ymm4, %ymm6
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm6, %xmm5
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm6, %xmm11
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm7
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm8
 ; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm5, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm5, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm5, %xmm5
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm7[0],xmm8[1],xmm7[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm5, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm5
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm5 = xmm5[0],xmm8[0],xmm5[1],xmm8[1]
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm8
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm5 = xmm5[0],xmm9[0],xmm5[1],xmm9[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm6, %xmm9
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm5 = xmm7[0],xmm5[0],xmm7[1],xmm5[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm6, %xmm7
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm7[0],xmm8[1],xmm7[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm6, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm8, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm8, %xmm8
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm11, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm11, %xmm8
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm5, %ymm7, %ymm5
 ; SLOW-ZNVER-NEXT:    vpandn %ymm6, %ymm5, %ymm7
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm7, %xmm6
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm7, %xmm12
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm6, %xmm8
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm9
 ; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm6, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm6, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm6, %xmm6
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm6, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm6, %xmm6
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm9[0],xmm6[1],xmm9[1]
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm9
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm10[0],xmm6[1],xmm10[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm10
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm8[0],xmm6[0],xmm8[1],xmm6[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm8
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm7, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm9, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm9, %xmm9
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm12, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm12, %xmm9
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm6, %ymm8, %ymm6
 ; SLOW-ZNVER-NEXT:    vpandn %ymm7, %ymm6, %ymm7
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm7, %xmm8
+; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm7, %xmm13
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm8, %xmm9
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm8, %xmm10
 ; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm8, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm8, %xmm11
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm8, %xmm8
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm9[0],xmm10[1],xmm9[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm8, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm8, %xmm8
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm10[0],xmm8[1],xmm10[1]
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm10
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm11[0],xmm8[1],xmm11[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm11
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm9
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm9[0],xmm10[1],xmm9[1]
-; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm7, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm10, %xmm11
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm10, %xmm10
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm11[0],xmm10[1],xmm11[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm13, %xmm11
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm13, %xmm10
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm10 = xmm10[0],xmm11[0],xmm10[1],xmm11[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm8, %ymm9, %ymm8
 ; SLOW-ZNVER-NEXT:    vpandn %ymm7, %ymm8, %ymm7
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm7, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm12
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm9, %xmm10
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm9, %xmm11
 ; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm9, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm9, %xmm12
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm9, %xmm9
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm10 = xmm11[0],xmm10[0],xmm11[1],xmm10[1]
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm12[0],xmm9[1],xmm12[1]
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm12
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm2
 ; SLOW-ZNVER-NEXT:    vpsrlq $32, %xmm7, %xmm7
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm10 = xmm11[0],xmm10[0],xmm11[1],xmm10[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm9, %xmm11
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm9, %xmm9
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm12[0],xmm2[1],xmm12[1]
-; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm11[0],xmm9[1],xmm11[1]
-; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm3, %xmm7, %xmm11
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm3, %xmm7, %xmm3
+; SLOW-ZNVER-NEXT:    vpclmulqdq $17, %xmm14, %xmm7, %xmm11
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm14, %xmm7, %xmm3
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm9[0],xmm10[1],xmm9[1]
+; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm12[0],xmm2[1],xmm12[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm11[0],xmm3[1],xmm11[1]
 ; SLOW-ZNVER-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm9, %ymm2, %ymm3
@@ -344,101 +344,101 @@ define <8 x i32> @pdep_v8i32(<8 x i32> %val, <8 x i32> %mask) nounwind {
 ; SLOW-BDVER4-LABEL: pdep_v8i32:
 ; SLOW-BDVER4:       # %bb.0:
 ; SLOW-BDVER4-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
+; SLOW-BDVER4-NEXT:    vpbroadcastq {{.*#+}} xmm14 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
 ; SLOW-BDVER4-NEXT:    vpxor %ymm2, %ymm1, %ymm2
 ; SLOW-BDVER4-NEXT:    vpaddd %ymm2, %ymm2, %ymm5
 ; SLOW-BDVER4-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm5, %xmm3
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm8
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm10
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm3, %xmm4
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm6
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm3, %xmm3
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm3, %xmm7
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm6[0],xmm4[0],xmm6[1],xmm4[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm3, %xmm6
-; SLOW-BDVER4-NEXT:    vpbroadcastq {{.*#+}} xmm3 = [255,255,255,255,0,0,0,0,255,255,255,255,0,0,0,0]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm6, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm6, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm3, %xmm6
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm4 = xmm4[0],xmm6[0],xmm4[1],xmm6[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm6
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm7[0],xmm6[0],xmm7[1],xmm6[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm7, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm7, %xmm7
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm10, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm10, %xmm7
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm7[0],xmm6[1],xmm7[1]
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm4, %ymm6, %ymm4
 ; SLOW-BDVER4-NEXT:    vpandn %ymm5, %ymm4, %ymm6
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm6, %xmm5
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm6, %xmm11
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm8
 ; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm5, %xmm5
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm5, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm5, %xmm5
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm7[0],xmm8[1],xmm7[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm5, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm5
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm5 = xmm5[0],xmm8[0],xmm5[1],xmm8[1]
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm8
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm5 = xmm5[0],xmm9[0],xmm5[1],xmm9[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm6, %xmm9
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm5 = xmm7[0],xmm5[0],xmm7[1],xmm5[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm6, %xmm7
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm7[0],xmm8[1],xmm7[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm6, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm8, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm8, %xmm8
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm11, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm11, %xmm8
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm7 = xmm7[0],xmm8[0],xmm7[1],xmm8[1]
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm5, %ymm7, %ymm5
 ; SLOW-BDVER4-NEXT:    vpandn %ymm6, %ymm5, %ymm7
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm7, %xmm6
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm7, %xmm12
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm6, %xmm8
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm9
 ; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm6, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm6, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm6, %xmm6
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm6, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm6, %xmm6
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm9[0],xmm6[1],xmm9[1]
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm9
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm6[0],xmm10[0],xmm6[1],xmm10[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm10
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm6 = xmm8[0],xmm6[0],xmm8[1],xmm6[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm8
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm7, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm9, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm9, %xmm9
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm12, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm12, %xmm9
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm9[0],xmm8[1],xmm9[1]
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm6, %ymm8, %ymm6
 ; SLOW-BDVER4-NEXT:    vpandn %ymm7, %ymm6, %ymm7
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm7, %xmm8
+; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm7, %xmm13
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm8, %xmm9
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm8, %xmm10
 ; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm8, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm8, %xmm11
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm8, %xmm8
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm9[0],xmm10[1],xmm9[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm8, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm8, %xmm8
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm10[0],xmm8[1],xmm10[1]
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm10
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm8[0],xmm11[0],xmm8[1],xmm11[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm11
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm8 = xmm9[0],xmm8[0],xmm9[1],xmm8[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm9
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm9[0],xmm10[1],xmm9[1]
-; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm7, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm10, %xmm11
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm10, %xmm10
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm11[0],xmm10[1],xmm11[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm13, %xmm11
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm13, %xmm10
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm10 = xmm10[0],xmm11[0],xmm10[1],xmm11[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm10[0],xmm9[1],xmm10[1]
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm8, %ymm9, %ymm8
 ; SLOW-BDVER4-NEXT:    vpandn %ymm7, %ymm8, %ymm7
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm7, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm12
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm9, %xmm10
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm9, %xmm11
 ; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm9, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm9, %xmm12
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm9, %xmm9
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm10 = xmm11[0],xmm10[0],xmm11[1],xmm10[1]
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm12[0],xmm9[1],xmm12[1]
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm2, %xmm7, %xmm12
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm2
 ; SLOW-BDVER4-NEXT:    vpsrlq $32, %xmm7, %xmm7
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm10 = xmm11[0],xmm10[0],xmm11[1],xmm10[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm9, %xmm11
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm9, %xmm9
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm12[0],xmm2[1],xmm12[1]
-; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm9[0],xmm11[0],xmm9[1],xmm11[1]
-; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm3, %xmm7, %xmm11
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm7, %xmm3
+; SLOW-BDVER4-NEXT:    vpclmulqdq $17, %xmm14, %xmm7, %xmm11
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm14, %xmm7, %xmm3
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm9 = xmm10[0],xmm9[0],xmm10[1],xmm9[1]
+; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm12[0],xmm2[1],xmm12[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm3 = xmm3[0],xmm11[0],xmm3[1],xmm11[1]
 ; SLOW-BDVER4-NEXT:    vpunpckldq {{.*#+}} xmm2 = xmm2[0],xmm3[0],xmm2[1],xmm3[1]
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm9, %ymm2, %ymm2
@@ -474,39 +474,39 @@ define <8 x i32> @pdep_v8i32(<8 x i32> %val, <8 x i32> %mask) nounwind {
 ;
 ; FAST-LABEL: pdep_v8i32:
 ; FAST:       # %bb.0:
-; FAST-NEXT:    vextracti128 $1, %ymm0, %xmm3
 ; FAST-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; FAST-NEXT:    vextracti128 $1, %ymm0, %xmm3
 ; FAST-NEXT:    vpextrd $1, %xmm2, %eax
 ; FAST-NEXT:    vpextrd $1, %xmm3, %ecx
+; FAST-NEXT:    vmovd %xmm2, %edi
 ; FAST-NEXT:    vmovd %xmm3, %edx
+; FAST-NEXT:    vpextrd $3, %xmm2, %esi
 ; FAST-NEXT:    pdepl %eax, %ecx, %eax
-; FAST-NEXT:    vmovd %xmm2, %ecx
-; FAST-NEXT:    pdepl %ecx, %edx, %ecx
-; FAST-NEXT:    vmovd %xmm0, %edx
+; FAST-NEXT:    pdepl %edi, %edx, %ecx
+; FAST-NEXT:    vpextrd $2, %xmm2, %edx
 ; FAST-NEXT:    vmovd %ecx, %xmm4
 ; FAST-NEXT:    vpextrd $2, %xmm3, %ecx
 ; FAST-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
-; FAST-NEXT:    vpextrd $2, %xmm2, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
 ; FAST-NEXT:    vpextrd $3, %xmm3, %ecx
+; FAST-NEXT:    vpextrd $1, %xmm1, %edx
 ; FAST-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
-; FAST-NEXT:    vpextrd $3, %xmm2, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %esi, %ecx, %eax
 ; FAST-NEXT:    vpextrd $1, %xmm0, %ecx
+; FAST-NEXT:    vmovd %xmm1, %esi
 ; FAST-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm2
-; FAST-NEXT:    vpextrd $1, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
-; FAST-NEXT:    vmovd %xmm1, %ecx
-; FAST-NEXT:    pdepl %ecx, %edx, %ecx
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
+; FAST-NEXT:    vmovd %xmm0, %edx
+; FAST-NEXT:    pdepl %esi, %edx, %ecx
+; FAST-NEXT:    vpextrd $2, %xmm1, %esi
+; FAST-NEXT:    vpextrd $3, %xmm1, %edx
 ; FAST-NEXT:    vmovd %ecx, %xmm3
 ; FAST-NEXT:    vpextrd $2, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
-; FAST-NEXT:    vpextrd $2, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %esi, %ecx, %eax
 ; FAST-NEXT:    vpextrd $3, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
-; FAST-NEXT:    vpextrd $3, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
 ; FAST-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm0
 ; FAST-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
 ; FAST-NEXT:    retq
@@ -527,36 +527,36 @@ define <2 x i64> @pdep_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm5 = xmm5[0],xmm2[0]
 ; SLOW-ZNVER-NEXT:    vpand %xmm1, %xmm5, %xmm2
 ; SLOW-ZNVER-NEXT:    vpandn %xmm3, %xmm5, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm5, %xmm3
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm5, %xmm8
 ; SLOW-ZNVER-NEXT:    vpxor %xmm2, %xmm1, %xmm6
 ; SLOW-ZNVER-NEXT:    vpsrlq $1, %xmm2, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm5, %xmm3
 ; SLOW-ZNVER-NEXT:    vpor %xmm7, %xmm6, %xmm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm5, %xmm7
-; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm7[0],xmm3[0]
+; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm8[0],xmm3[0]
 ; SLOW-ZNVER-NEXT:    vpand %xmm6, %xmm7, %xmm3
 ; SLOW-ZNVER-NEXT:    vpandn %xmm5, %xmm7, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm7, %xmm9
 ; SLOW-ZNVER-NEXT:    vpxor %xmm3, %xmm6, %xmm6
 ; SLOW-ZNVER-NEXT:    vpsrlq $2, %xmm3, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm5
 ; SLOW-ZNVER-NEXT:    vpor %xmm6, %xmm8, %xmm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm7, %xmm8
-; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm8 = xmm8[0],xmm5[0]
-; SLOW-ZNVER-NEXT:    vpand %xmm6, %xmm8, %xmm5
+; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm8 = xmm9[0],xmm5[0]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm7, %xmm8, %xmm7
+; SLOW-ZNVER-NEXT:    vpand %xmm6, %xmm8, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm7, %xmm10
 ; SLOW-ZNVER-NEXT:    vpxor %xmm5, %xmm6, %xmm6
 ; SLOW-ZNVER-NEXT:    vpsrlq $4, %xmm5, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm8
 ; SLOW-ZNVER-NEXT:    vpor %xmm6, %xmm9, %xmm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm7, %xmm9
-; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm8 = xmm9[0],xmm8[0]
-; SLOW-ZNVER-NEXT:    vpand %xmm6, %xmm8, %xmm9
+; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm8 = xmm10[0],xmm8[0]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm7, %xmm8, %xmm7
+; SLOW-ZNVER-NEXT:    vpand %xmm6, %xmm8, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm7, %xmm11
 ; SLOW-ZNVER-NEXT:    vpxor %xmm6, %xmm9, %xmm6
 ; SLOW-ZNVER-NEXT:    vpsrlq $8, %xmm9, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm8
 ; SLOW-ZNVER-NEXT:    vpor %xmm6, %xmm10, %xmm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm4, %xmm7, %xmm10
-; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm8 = xmm10[0],xmm8[0]
+; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} xmm8 = xmm11[0],xmm8[0]
 ; SLOW-ZNVER-NEXT:    vpandn %xmm7, %xmm8, %xmm7
 ; SLOW-ZNVER-NEXT:    vpand %xmm6, %xmm8, %xmm10
 ; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm4, %xmm7, %xmm8
@@ -605,36 +605,36 @@ define <2 x i64> @pdep_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm5 = xmm5[0],xmm2[0]
 ; SLOW-BDVER4-NEXT:    vpand %xmm1, %xmm5, %xmm2
 ; SLOW-BDVER4-NEXT:    vpandn %xmm4, %xmm5, %xmm5
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm4
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm8
 ; SLOW-BDVER4-NEXT:    vpxor %xmm2, %xmm1, %xmm6
 ; SLOW-BDVER4-NEXT:    vpsrlq $1, %xmm2, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm4
 ; SLOW-BDVER4-NEXT:    vpor %xmm7, %xmm6, %xmm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm7
-; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm7[0],xmm4[0]
-; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm4
+; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm8[0],xmm4[0]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm7, %xmm5
+; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm4
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm9
 ; SLOW-BDVER4-NEXT:    vpxor %xmm4, %xmm6, %xmm6
 ; SLOW-BDVER4-NEXT:    vpsrlq $2, %xmm4, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vpor %xmm6, %xmm8, %xmm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm8
-; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm8[0],xmm7[0]
-; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm8
+; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm9[0],xmm7[0]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm7, %xmm5
+; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm10
 ; SLOW-BDVER4-NEXT:    vpxor %xmm6, %xmm8, %xmm6
 ; SLOW-BDVER4-NEXT:    vpsrlq $4, %xmm8, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vpor %xmm6, %xmm9, %xmm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm9
-; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm9[0],xmm7[0]
-; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm9
+; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm10[0],xmm7[0]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm7, %xmm5
+; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm11
 ; SLOW-BDVER4-NEXT:    vpxor %xmm6, %xmm9, %xmm6
 ; SLOW-BDVER4-NEXT:    vpsrlq $8, %xmm9, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vpor %xmm6, %xmm10, %xmm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm3, %xmm5, %xmm10
-; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm10[0],xmm7[0]
+; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} xmm7 = xmm11[0],xmm7[0]
 ; SLOW-BDVER4-NEXT:    vpandn %xmm5, %xmm7, %xmm5
 ; SLOW-BDVER4-NEXT:    vpand %xmm6, %xmm7, %xmm10
 ; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm3, %xmm5, %xmm7
@@ -681,69 +681,69 @@ define <4 x i64> @pdep_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; SLOW-ZNVER-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
 ; SLOW-ZNVER-NEXT:    movq $-1, %rax
 ; SLOW-ZNVER-NEXT:    vpxor %ymm2, %ymm1, %ymm2
+; SLOW-ZNVER-NEXT:    vmovq %rax, %xmm12
 ; SLOW-ZNVER-NEXT:    vpaddq %ymm2, %ymm2, %ymm4
-; SLOW-ZNVER-NEXT:    vmovq %rax, %xmm2
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm4, %xmm3
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm3
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm3, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm4, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm3, %xmm3
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm5, %ymm6, %ymm5
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm4, %xmm6
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm3, %ymm6, %ymm3
 ; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm3 = ymm3[0],ymm5[0],ymm3[2],ymm5[2]
 ; SLOW-ZNVER-NEXT:    vpandn %ymm4, %ymm3, %ymm5
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm5, %xmm4
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm5, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm4
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm5, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm4, %xmm6
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm4, %xmm4
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm6, %ymm7, %ymm6
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm5, %xmm7
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm4, %ymm7, %ymm4
 ; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm4 = ymm4[0],ymm6[0],ymm4[2],ymm6[2]
 ; SLOW-ZNVER-NEXT:    vpandn %ymm5, %ymm4, %ymm6
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm6, %xmm5
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm5, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm5
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm5, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm5, %xmm5
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm7, %ymm8, %ymm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm8
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm5, %ymm8, %ymm5
 ; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm5 = ymm5[0],ymm7[0],ymm5[2],ymm7[2]
 ; SLOW-ZNVER-NEXT:    vpandn %ymm6, %ymm5, %ymm6
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm6, %xmm7
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm7, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm7
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm7, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm7, %xmm7
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm8, %ymm9, %ymm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm9
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm7, %ymm9, %ymm7
 ; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm7[0],ymm8[0],ymm7[2],ymm8[2]
 ; SLOW-ZNVER-NEXT:    vpandn %ymm6, %ymm7, %ymm6
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm6, %xmm8
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm8, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm8, %xmm8
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm8, %xmm9
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm8, %xmm8
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm9, %ymm10, %ymm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm10
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm8, %ymm10, %ymm8
 ; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm8 = ymm8[0],ymm9[0],ymm8[2],ymm9[2]
 ; SLOW-ZNVER-NEXT:    vpandn %ymm6, %ymm8, %ymm6
 ; SLOW-ZNVER-NEXT:    vextracti128 $1, %ymm6, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm11
-; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm2, %xmm9, %xmm10
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm9, %xmm9
-; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm2
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm11
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm2
+; SLOW-ZNVER-NEXT:    vpclmulqdq $1, %xmm12, %xmm9, %xmm10
+; SLOW-ZNVER-NEXT:    vpclmulqdq $0, %xmm12, %xmm9, %xmm9
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm10, %ymm11, %ymm10
+; SLOW-ZNVER-NEXT:    vpand %ymm1, %ymm3, %ymm11
 ; SLOW-ZNVER-NEXT:    vinserti128 $1, %xmm9, %ymm2, %ymm2
-; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm2[0],ymm10[0],ymm2[2],ymm10[2]
-; SLOW-ZNVER-NEXT:    vpand %ymm1, %ymm3, %ymm10
-; SLOW-ZNVER-NEXT:    vpxor %ymm1, %ymm10, %ymm3
-; SLOW-ZNVER-NEXT:    vpsrlq $1, %ymm10, %ymm9
+; SLOW-ZNVER-NEXT:    vpxor %ymm1, %ymm11, %ymm3
+; SLOW-ZNVER-NEXT:    vpsrlq $1, %ymm11, %ymm9
 ; SLOW-ZNVER-NEXT:    vpor %ymm3, %ymm9, %ymm9
+; SLOW-ZNVER-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm2[0],ymm10[0],ymm2[2],ymm10[2]
 ; SLOW-ZNVER-NEXT:    vpand %ymm4, %ymm9, %ymm3
 ; SLOW-ZNVER-NEXT:    vpxor %ymm3, %ymm9, %ymm4
-; SLOW-ZNVER-NEXT:    vpsrlq $2, %ymm3, %ymm9
-; SLOW-ZNVER-NEXT:    vpor %ymm4, %ymm9, %ymm4
+; SLOW-ZNVER-NEXT:    vpsrlq $2, %ymm3, %ymm10
+; SLOW-ZNVER-NEXT:    vpor %ymm4, %ymm10, %ymm4
 ; SLOW-ZNVER-NEXT:    vpand %ymm4, %ymm5, %ymm5
 ; SLOW-ZNVER-NEXT:    vpxor %ymm5, %ymm4, %ymm4
 ; SLOW-ZNVER-NEXT:    vpsrlq $4, %ymm5, %ymm9
@@ -777,9 +777,9 @@ define <4 x i64> @pdep_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; SLOW-ZNVER-NEXT:    vpsllq $2, %ymm0, %ymm0
 ; SLOW-ZNVER-NEXT:    vpand %ymm3, %ymm0, %ymm0
 ; SLOW-ZNVER-NEXT:    vpor %ymm0, %ymm4, %ymm0
-; SLOW-ZNVER-NEXT:    vpandn %ymm0, %ymm10, %ymm3
+; SLOW-ZNVER-NEXT:    vpandn %ymm0, %ymm11, %ymm3
 ; SLOW-ZNVER-NEXT:    vpaddq %ymm0, %ymm0, %ymm0
-; SLOW-ZNVER-NEXT:    vpand %ymm0, %ymm10, %ymm0
+; SLOW-ZNVER-NEXT:    vpand %ymm0, %ymm11, %ymm0
 ; SLOW-ZNVER-NEXT:    vpor %ymm0, %ymm3, %ymm0
 ; SLOW-ZNVER-NEXT:    vpand %ymm1, %ymm0, %ymm0
 ; SLOW-ZNVER-NEXT:    retq
@@ -789,66 +789,66 @@ define <4 x i64> @pdep_v4i64(<4 x i64> %val, <4 x i64> %mask) nounwind {
 ; SLOW-BDVER4-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
 ; SLOW-BDVER4-NEXT:    movq $-1, %rax
 ; SLOW-BDVER4-NEXT:    vpxor %ymm2, %ymm1, %ymm2
+; SLOW-BDVER4-NEXT:    vmovq %rax, %xmm12
 ; SLOW-BDVER4-NEXT:    vpaddq %ymm2, %ymm2, %ymm4
-; SLOW-BDVER4-NEXT:    vmovq %rax, %xmm2
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm4, %xmm3
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm3, %xmm5
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm3, %xmm3
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm3, %xmm5
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm4, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm3, %xmm3
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm5, %ymm6, %ymm5
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm4, %xmm6
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm3, %ymm6, %ymm3
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} ymm3 = ymm3[0],ymm5[0],ymm3[2],ymm5[2]
 ; SLOW-BDVER4-NEXT:    vpandn %ymm4, %ymm3, %ymm5
 ; SLOW-BDVER4-NEXT:    vpand %ymm1, %ymm3, %ymm3
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm5, %xmm4
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm5, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm4, %xmm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm4, %xmm4
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm4, %xmm6
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm4, %xmm4
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm6, %ymm7, %ymm6
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm5, %xmm7
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm4, %ymm7, %ymm4
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} ymm4 = ymm4[0],ymm6[0],ymm4[2],ymm6[2]
 ; SLOW-BDVER4-NEXT:    vpandn %ymm5, %ymm4, %ymm6
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm6, %xmm5
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm5, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm5, %xmm5
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm5, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm5, %xmm5
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm7, %ymm8, %ymm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm8
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm5, %ymm8, %ymm5
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} ymm5 = ymm5[0],ymm7[0],ymm5[2],ymm7[2]
 ; SLOW-BDVER4-NEXT:    vpandn %ymm6, %ymm5, %ymm6
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm6, %xmm7
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm7, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm7, %xmm7
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm7, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm7, %xmm7
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm8, %ymm9, %ymm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm9
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm7, %ymm9, %ymm7
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm7[0],ymm8[0],ymm7[2],ymm8[2]
 ; SLOW-BDVER4-NEXT:    vpandn %ymm6, %ymm7, %ymm6
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm6, %xmm8
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm8, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm8, %xmm8
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm8, %xmm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm8, %xmm8
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm9, %ymm10, %ymm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm10
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm8, %ymm10, %ymm8
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} ymm8 = ymm8[0],ymm9[0],ymm8[2],ymm9[2]
 ; SLOW-BDVER4-NEXT:    vpandn %ymm6, %ymm8, %ymm6
 ; SLOW-BDVER4-NEXT:    vextracti128 $1, %ymm6, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm6, %xmm11
-; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm2, %xmm9, %xmm10
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm9, %xmm9
-; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm2, %xmm6, %xmm2
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm6, %xmm11
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm6, %xmm2
 ; SLOW-BDVER4-NEXT:    vpxor %ymm3, %ymm1, %ymm6
-; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm9, %ymm2, %ymm2
-; SLOW-BDVER4-NEXT:    vpsrlq $1, %ymm3, %ymm9
+; SLOW-BDVER4-NEXT:    vpclmulqdq $1, %xmm12, %xmm9, %xmm10
+; SLOW-BDVER4-NEXT:    vpclmulqdq $0, %xmm12, %xmm9, %xmm9
 ; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm10, %ymm11, %ymm10
-; SLOW-BDVER4-NEXT:    vpor %ymm6, %ymm9, %ymm6
-; SLOW-BDVER4-NEXT:    vpand %ymm6, %ymm4, %ymm4
+; SLOW-BDVER4-NEXT:    vinserti128 $1, %xmm9, %ymm2, %ymm2
 ; SLOW-BDVER4-NEXT:    vpunpcklqdq {{.*#+}} ymm2 = ymm2[0],ymm10[0],ymm2[2],ymm10[2]
+; SLOW-BDVER4-NEXT:    vpsrlq $1, %ymm3, %ymm10
+; SLOW-BDVER4-NEXT:    vpor %ymm6, %ymm10, %ymm6
+; SLOW-BDVER4-NEXT:    vpand %ymm6, %ymm4, %ymm4
 ; SLOW-BDVER4-NEXT:    vpxor %ymm4, %ymm6, %ymm6
 ; SLOW-BDVER4-NEXT:    vpsrlq $2, %ymm4, %ymm9
 ; SLOW-BDVER4-NEXT:    vpor %ymm6, %ymm9, %ymm6
@@ -917,17 +917,17 @@ define <4 x i32> @pdep_v4i32_minsize(<4 x i32> %val, <4 x i32> %mask) nounwind m
 ; SLOW-ZNVER:       # %bb.0:
 ; SLOW-ZNVER-NEXT:    vpextrd $1, %xmm1, %eax
 ; SLOW-ZNVER-NEXT:    vpextrd $1, %xmm0, %ecx
+; SLOW-ZNVER-NEXT:    vmovd %xmm1, %esi
 ; SLOW-ZNVER-NEXT:    vmovd %xmm0, %edx
-; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm0, %esi
+; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm1, %edi
 ; SLOW-ZNVER-NEXT:    pdepl %eax, %ecx, %eax
-; SLOW-ZNVER-NEXT:    vmovd %xmm1, %ecx
-; SLOW-ZNVER-NEXT:    pdepl %ecx, %edx, %ecx
+; SLOW-ZNVER-NEXT:    pdepl %esi, %edx, %ecx
 ; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm1, %edx
+; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm0, %esi
 ; SLOW-ZNVER-NEXT:    pdepl %edx, %esi, %edx
 ; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm0, %esi
 ; SLOW-ZNVER-NEXT:    vmovd %ecx, %xmm2
-; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm1, %ecx
-; SLOW-ZNVER-NEXT:    pdepl %ecx, %esi, %ecx
+; SLOW-ZNVER-NEXT:    pdepl %edi, %esi, %ecx
 ; SLOW-ZNVER-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm0
 ; SLOW-ZNVER-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm0
 ; SLOW-ZNVER-NEXT:    vpinsrd $3, %ecx, %xmm0, %xmm0
@@ -937,17 +937,17 @@ define <4 x i32> @pdep_v4i32_minsize(<4 x i32> %val, <4 x i32> %mask) nounwind m
 ; SLOW-BDVER4:       # %bb.0:
 ; SLOW-BDVER4-NEXT:    vpextrd $1, %xmm1, %eax
 ; SLOW-BDVER4-NEXT:    vpextrd $1, %xmm0, %ecx
+; SLOW-BDVER4-NEXT:    vmovd %xmm1, %esi
 ; SLOW-BDVER4-NEXT:    vmovd %xmm0, %edx
-; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm0, %esi
+; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm1, %edi
 ; SLOW-BDVER4-NEXT:    pdepl %eax, %ecx, %eax
-; SLOW-BDVER4-NEXT:    vmovd %xmm1, %ecx
-; SLOW-BDVER4-NEXT:    pdepl %ecx, %edx, %ecx
+; SLOW-BDVER4-NEXT:    pdepl %esi, %edx, %ecx
 ; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm1, %edx
+; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm0, %esi
 ; SLOW-BDVER4-NEXT:    pdepl %edx, %esi, %edx
 ; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm0, %esi
 ; SLOW-BDVER4-NEXT:    vmovd %ecx, %xmm2
-; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm1, %ecx
-; SLOW-BDVER4-NEXT:    pdepl %ecx, %esi, %ecx
+; SLOW-BDVER4-NEXT:    pdepl %edi, %esi, %ecx
 ; SLOW-BDVER4-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm0
 ; SLOW-BDVER4-NEXT:    vpinsrd $2, %edx, %xmm0, %xmm0
 ; SLOW-BDVER4-NEXT:    vpinsrd $3, %ecx, %xmm0, %xmm0
@@ -957,19 +957,19 @@ define <4 x i32> @pdep_v4i32_minsize(<4 x i32> %val, <4 x i32> %mask) nounwind m
 ; FAST:       # %bb.0:
 ; FAST-NEXT:    vpextrd $1, %xmm1, %eax
 ; FAST-NEXT:    vpextrd $1, %xmm0, %ecx
+; FAST-NEXT:    vmovd %xmm1, %esi
 ; FAST-NEXT:    vmovd %xmm0, %edx
 ; FAST-NEXT:    pdepl %eax, %ecx, %eax
-; FAST-NEXT:    vmovd %xmm1, %ecx
-; FAST-NEXT:    pdepl %ecx, %edx, %ecx
+; FAST-NEXT:    pdepl %esi, %edx, %ecx
+; FAST-NEXT:    vpextrd $2, %xmm1, %esi
+; FAST-NEXT:    vpextrd $3, %xmm1, %edx
 ; FAST-NEXT:    vmovd %ecx, %xmm2
 ; FAST-NEXT:    vpextrd $2, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
-; FAST-NEXT:    vpextrd $2, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %esi, %ecx, %eax
 ; FAST-NEXT:    vpextrd $3, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $2, %eax, %xmm2, %xmm2
-; FAST-NEXT:    vpextrd $3, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
 ; FAST-NEXT:    vpinsrd $3, %eax, %xmm2, %xmm0
 ; FAST-NEXT:    retq
   %res = call <4 x i32> @llvm.pdep.v4i32(<4 x i32> %val, <4 x i32> %mask)
@@ -985,13 +985,13 @@ define <8 x i32> @pdep_v8i32_minsize(<8 x i32> %val, <8 x i32> %mask) nounwind m
 ; SLOW-ZNVER-NEXT:    vmovd %xmm0, %r9d
 ; SLOW-ZNVER-NEXT:    vpextrd $1, %xmm2, %eax
 ; SLOW-ZNVER-NEXT:    vpextrd $1, %xmm3, %ecx
+; SLOW-ZNVER-NEXT:    vmovd %xmm2, %edi
 ; SLOW-ZNVER-NEXT:    vmovd %xmm3, %edx
 ; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm3, %esi
-; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm3, %edi
 ; SLOW-ZNVER-NEXT:    pdepl %eax, %ecx, %eax
-; SLOW-ZNVER-NEXT:    vmovd %xmm2, %ecx
-; SLOW-ZNVER-NEXT:    pdepl %ecx, %edx, %ecx
+; SLOW-ZNVER-NEXT:    pdepl %edi, %edx, %ecx
 ; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm2, %edx
+; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm3, %edi
 ; SLOW-ZNVER-NEXT:    pdepl %edx, %esi, %edx
 ; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm2, %esi
 ; SLOW-ZNVER-NEXT:    pdepl %esi, %edi, %esi
@@ -1002,13 +1002,13 @@ define <8 x i32> @pdep_v8i32_minsize(<8 x i32> %val, <8 x i32> %mask) nounwind m
 ; SLOW-ZNVER-NEXT:    vmovd %ecx, %xmm2
 ; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm0, %ecx
 ; SLOW-ZNVER-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
-; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm1, %eax
 ; SLOW-ZNVER-NEXT:    vpinsrd $2, %edx, %xmm2, %xmm2
-; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm0, %edx
-; SLOW-ZNVER-NEXT:    pdepl %eax, %ecx, %eax
-; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm1, %ecx
+; SLOW-ZNVER-NEXT:    vpextrd $2, %xmm1, %edx
 ; SLOW-ZNVER-NEXT:    vpinsrd $3, %esi, %xmm2, %xmm2
-; SLOW-ZNVER-NEXT:    pdepl %ecx, %edx, %ecx
+; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm1, %esi
+; SLOW-ZNVER-NEXT:    pdepl %edx, %ecx, %eax
+; SLOW-ZNVER-NEXT:    vpextrd $3, %xmm0, %edx
+; SLOW-ZNVER-NEXT:    pdepl %esi, %edx, %ecx
 ; SLOW-ZNVER-NEXT:    vmovd %r8d, %xmm3
 ; SLOW-ZNVER-NEXT:    vpinsrd $1, %edi, %xmm3, %xmm3
 ; SLOW-ZNVER-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm0
@@ -1024,13 +1024,13 @@ define <8 x i32> @pdep_v8i32_minsize(<8 x i32> %val, <8 x i32> %mask) nounwind m
 ; SLOW-BDVER4-NEXT:    vmovd %xmm0, %r9d
 ; SLOW-BDVER4-NEXT:    vpextrd $1, %xmm2, %eax
 ; SLOW-BDVER4-NEXT:    vpextrd $1, %xmm3, %ecx
+; SLOW-BDVER4-NEXT:    vmovd %xmm2, %edi
 ; SLOW-BDVER4-NEXT:    vmovd %xmm3, %edx
 ; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm3, %esi
-; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm3, %edi
 ; SLOW-BDVER4-NEXT:    pdepl %eax, %ecx, %eax
-; SLOW-BDVER4-NEXT:    vmovd %xmm2, %ecx
-; SLOW-BDVER4-NEXT:    pdepl %ecx, %edx, %ecx
+; SLOW-BDVER4-NEXT:    pdepl %edi, %edx, %ecx
 ; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm2, %edx
+; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm3, %edi
 ; SLOW-BDVER4-NEXT:    pdepl %edx, %esi, %edx
 ; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm2, %esi
 ; SLOW-BDVER4-NEXT:    pdepl %esi, %edi, %esi
@@ -1041,13 +1041,13 @@ define <8 x i32> @pdep_v8i32_minsize(<8 x i32> %val, <8 x i32> %mask) nounwind m
 ; SLOW-BDVER4-NEXT:    vmovd %ecx, %xmm2
 ; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm0, %ecx
 ; SLOW-BDVER4-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
-; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm1, %eax
 ; SLOW-BDVER4-NEXT:    vpinsrd $2, %edx, %xmm2, %xmm2
-; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm0, %edx
-; SLOW-BDVER4-NEXT:    pdepl %eax, %ecx, %eax
-; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm1, %ecx
+; SLOW-BDVER4-NEXT:    vpextrd $2, %xmm1, %edx
 ; SLOW-BDVER4-NEXT:    vpinsrd $3, %esi, %xmm2, %xmm2
-; SLOW-BDVER4-NEXT:    pdepl %ecx, %edx, %ecx
+; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm1, %esi
+; SLOW-BDVER4-NEXT:    pdepl %edx, %ecx, %eax
+; SLOW-BDVER4-NEXT:    vpextrd $3, %xmm0, %edx
+; SLOW-BDVER4-NEXT:    pdepl %esi, %edx, %ecx
 ; SLOW-BDVER4-NEXT:    vmovd %r8d, %xmm3
 ; SLOW-BDVER4-NEXT:    vpinsrd $1, %edi, %xmm3, %xmm3
 ; SLOW-BDVER4-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm0
@@ -1057,39 +1057,39 @@ define <8 x i32> @pdep_v8i32_minsize(<8 x i32> %val, <8 x i32> %mask) nounwind m
 ;
 ; FAST-LABEL: pdep_v8i32_minsize:
 ; FAST:       # %bb.0:
-; FAST-NEXT:    vextracti128 $1, %ymm0, %xmm3
 ; FAST-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; FAST-NEXT:    vextracti128 $1, %ymm0, %xmm3
 ; FAST-NEXT:    vpextrd $1, %xmm2, %eax
 ; FAST-NEXT:    vpextrd $1, %xmm3, %ecx
+; FAST-NEXT:    vmovd %xmm2, %edi
 ; FAST-NEXT:    vmovd %xmm3, %edx
+; FAST-NEXT:    vpextrd $3, %xmm2, %esi
 ; FAST-NEXT:    pdepl %eax, %ecx, %eax
-; FAST-NEXT:    vmovd %xmm2, %ecx
-; FAST-NEXT:    pdepl %ecx, %edx, %ecx
-; FAST-NEXT:    vmovd %xmm0, %edx
+; FAST-NEXT:    pdepl %edi, %edx, %ecx
+; FAST-NEXT:    vpextrd $2, %xmm2, %edx
 ; FAST-NEXT:    vmovd %ecx, %xmm4
 ; FAST-NEXT:    vpextrd $2, %xmm3, %ecx
 ; FAST-NEXT:    vpinsrd $1, %eax, %xmm4, %xmm4
-; FAST-NEXT:    vpextrd $2, %xmm2, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
 ; FAST-NEXT:    vpextrd $3, %xmm3, %ecx
+; FAST-NEXT:    vpextrd $1, %xmm1, %edx
 ; FAST-NEXT:    vpinsrd $2, %eax, %xmm4, %xmm4
-; FAST-NEXT:    vpextrd $3, %xmm2, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %esi, %ecx, %eax
 ; FAST-NEXT:    vpextrd $1, %xmm0, %ecx
+; FAST-NEXT:    vmovd %xmm1, %esi
 ; FAST-NEXT:    vpinsrd $3, %eax, %xmm4, %xmm2
-; FAST-NEXT:    vpextrd $1, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
-; FAST-NEXT:    vmovd %xmm1, %ecx
-; FAST-NEXT:    pdepl %ecx, %edx, %ecx
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
+; FAST-NEXT:    vmovd %xmm0, %edx
+; FAST-NEXT:    pdepl %esi, %edx, %ecx
+; FAST-NEXT:    vpextrd $2, %xmm1, %esi
+; FAST-NEXT:    vpextrd $3, %xmm1, %edx
 ; FAST-NEXT:    vmovd %ecx, %xmm3
 ; FAST-NEXT:    vpextrd $2, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $1, %eax, %xmm3, %xmm3
-; FAST-NEXT:    vpextrd $2, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %esi, %ecx, %eax
 ; FAST-NEXT:    vpextrd $3, %xmm0, %ecx
 ; FAST-NEXT:    vpinsrd $2, %eax, %xmm3, %xmm3
-; FAST-NEXT:    vpextrd $3, %xmm1, %eax
-; FAST-NEXT:    pdepl %eax, %ecx, %eax
+; FAST-NEXT:    pdepl %edx, %ecx, %eax
 ; FAST-NEXT:    vpinsrd $3, %eax, %xmm3, %xmm0
 ; FAST-NEXT:    vinserti128 $1, %xmm2, %ymm0, %ymm0
 ; FAST-NEXT:    retq
