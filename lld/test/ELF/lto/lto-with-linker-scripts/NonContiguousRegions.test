@@ -1,0 +1,57 @@
+# REQUIRES: x86
+# RUN: rm -rf %t && split-file %s %t
+# RUN: llvm-as %t/functions.ll -o %t/functions.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64-unknown-linux-gnu %t/main.s -o %t/main.o
+# RUN: ld.lld --lto-linker-scripts --enable-non-contiguous-regions -plugin-opt=O2 -save-temps \
+# RUN:   -T %t/script.t -e _start %t/functions.o %t/main.o -o %t/out
+# RUN: llvm-dis %t/out.0.0.preopt.bc -o - | FileCheck %s --check-prefix=IR
+# RUN: llvm-readelf -S -s -W %t/out | FileCheck %s
+
+# IR: define dso_local i32 @callee() #[[CALLEE_ATTR:[0-9]+]] section
+# IR: define dso_local i32 @caller_last() #[[LAST_ATTR:[0-9]+]] section
+# IR: attributes #[[CALLEE_ATTR]] = { {{.*}}"linker_output_section"=".first"{{.*}} }
+# IR: attributes #[[LAST_ATTR]] = { {{.*}}"linker_output_section"=".last"{{.*}} }
+
+# CHECK: [ [[FIRST:[0-9]+]]] .first PROGBITS {{.*}} 000000 00 AX
+# CHECK: [ [[LAST:[0-9]+]]] .last PROGBITS
+# CHECK: FUNC GLOBAL DEFAULT [[LAST]] callee
+# CHECK: FUNC GLOBAL DEFAULT [[LAST]] caller_last
+
+#--- functions.ll
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+
+define i32 @callee() section ".text.callee" {
+  ret i32 17
+}
+
+define i32 @caller_last() section ".text.caller_last" {
+  ret i32 23
+}
+
+define i32 @caller_unmatched() section ".text.unmatched" {
+  ret i32 31
+}
+
+#--- main.s
+.text
+.section .text.start,"ax",@progbits
+.globl _start
+.type _start,@function
+_start:
+  call callee
+  call caller_last
+  call caller_unmatched
+  ret
+.size _start, .-_start
+
+#--- script.t
+MEMORY {
+  first : ORIGIN = 0, LENGTH = 0
+  last : ORIGIN = 1, LENGTH = 4096
+}
+
+SECTIONS {
+  .first : { *(.text.callee) } >first
+  .last : { *(.text.callee) *(.text.caller_last) *(.text.start) } >last
+}
