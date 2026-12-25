@@ -1220,6 +1220,9 @@ KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc_,
   // The only negative value that can be returned is -0.0 for -0.0 inputs.
   Known.knownNot(fcNegInf | fcNegSubnormal | fcNegNormal);
 
+  if (KnownSrc.isKnownNever(fcPosSubnormal | fcPosNormal))
+    Known.knownNot(fcPosNormal);
+
   // Only sqrt(+0.0) == +0.0.
   if (KnownSrc.isKnownNever(fcPosZero))
     Known.knownNot(fcPosZero);
