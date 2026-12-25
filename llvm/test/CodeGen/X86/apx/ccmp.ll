@@ -1899,21 +1899,21 @@ define i32 @ccmp_nobranch(i32 noundef %a, i32 noundef %b) {
 ; PREFER_NO_LEGACY_SETCC-LABEL: ccmp_nobranch:
 ; PREFER_NO_LEGACY_SETCC:       # %bb.0: # %entry
 ; PREFER_NO_LEGACY_SETCC-NEXT:    testl %edi, %edi # encoding: [0x85,0xff]
-; PREFER_NO_LEGACY_SETCC-NEXT:    setzug %al # encoding: [0x62,0xf4,0x7f,0x18,0x4f,0xc0]
+; PREFER_NO_LEGACY_SETCC-NEXT:    setzug %cl # encoding: [0x62,0xf4,0x7f,0x18,0x4f,0xc1]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    cmpl $2, %esi # encoding: [0x83,0xfe,0x02]
-; PREFER_NO_LEGACY_SETCC-NEXT:    setzuge %cl # encoding: [0x62,0xf4,0x7f,0x18,0x4d,0xc1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; PREFER_NO_LEGACY_SETCC-NEXT:    setzuge %al # encoding: [0x62,0xf4,0x7f,0x18,0x4d,0xc0]
+; PREFER_NO_LEGACY_SETCC-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    retq # encoding: [0xc3]
 ;
 ; PREFER_LEGACY_SETCC-LABEL: ccmp_nobranch:
 ; PREFER_LEGACY_SETCC:       # %bb.0: # %entry
+; PREFER_LEGACY_SETCC-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; PREFER_LEGACY_SETCC-NEXT:    testl %edi, %edi # encoding: [0x85,0xff]
-; PREFER_LEGACY_SETCC-NEXT:    setg %al # encoding: [0x0f,0x9f,0xc0]
+; PREFER_LEGACY_SETCC-NEXT:    setg %cl # encoding: [0x0f,0x9f,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
 ; PREFER_LEGACY_SETCC-NEXT:    cmpl $2, %esi # encoding: [0x83,0xfe,0x02]
-; PREFER_LEGACY_SETCC-NEXT:    setge %cl # encoding: [0x0f,0x9d,0xc1]
-; PREFER_LEGACY_SETCC-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; PREFER_LEGACY_SETCC-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    setge %al # encoding: [0x0f,0x9d,0xc0]
+; PREFER_LEGACY_SETCC-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; PREFER_LEGACY_SETCC-NEXT:    retq # encoding: [0xc3]
 entry:
   %cmp = icmp sgt i32 %a, 0
@@ -1945,27 +1945,28 @@ define i32 @ccmp_continous_nobranch(i32 noundef %a, i32 noundef %b, i32 noundef 
 ; PREFER_NO_LEGACY_SETCC-LABEL: ccmp_continous_nobranch:
 ; PREFER_NO_LEGACY_SETCC:       # %bb.0: # %entry
 ; PREFER_NO_LEGACY_SETCC-NEXT:    cmpl $2, %edi # encoding: [0x83,0xff,0x02]
-; PREFER_NO_LEGACY_SETCC-NEXT:    setzuge %al # encoding: [0x62,0xf4,0x7f,0x18,0x4d,0xc0]
+; PREFER_NO_LEGACY_SETCC-NEXT:    setzuge %cl # encoding: [0x62,0xf4,0x7f,0x18,0x4d,0xc1]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    cmpl $2, %esi # encoding: [0x83,0xfe,0x02]
-; PREFER_NO_LEGACY_SETCC-NEXT:    setzul %cl # encoding: [0x62,0xf4,0x7f,0x18,0x4c,0xc1]
+; PREFER_NO_LEGACY_SETCC-NEXT:    setzul %al # encoding: [0x62,0xf4,0x7f,0x18,0x4c,0xc0]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    cmpl $4, %edx # encoding: [0x83,0xfa,0x04]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    setzuge %dl # encoding: [0x62,0xf4,0x7f,0x18,0x4d,0xc2]
-; PREFER_NO_LEGACY_SETCC-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    andb %dl, %cl # encoding: [0x20,0xd1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; PREFER_NO_LEGACY_SETCC-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
+; PREFER_NO_LEGACY_SETCC-NEXT:    andl %edx, %eax # encoding: [0x21,0xd0]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    retq # encoding: [0xc3]
 ;
 ; PREFER_LEGACY_SETCC-LABEL: ccmp_continous_nobranch:
 ; PREFER_LEGACY_SETCC:       # %bb.0: # %entry
+; PREFER_LEGACY_SETCC-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; PREFER_LEGACY_SETCC-NEXT:    cmpl $2, %edi # encoding: [0x83,0xff,0x02]
-; PREFER_LEGACY_SETCC-NEXT:    setge %al # encoding: [0x0f,0x9d,0xc0]
+; PREFER_LEGACY_SETCC-NEXT:    setge %cl # encoding: [0x0f,0x9d,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
 ; PREFER_LEGACY_SETCC-NEXT:    cmpl $2, %esi # encoding: [0x83,0xfe,0x02]
-; PREFER_LEGACY_SETCC-NEXT:    setl %cl # encoding: [0x0f,0x9c,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    setl %al # encoding: [0x0f,0x9c,0xc0]
+; PREFER_LEGACY_SETCC-NEXT:    xorl %esi, %esi # encoding: [0x31,0xf6]
 ; PREFER_LEGACY_SETCC-NEXT:    cmpl $4, %edx # encoding: [0x83,0xfa,0x04]
-; PREFER_LEGACY_SETCC-NEXT:    setge %dl # encoding: [0x0f,0x9d,0xc2]
-; PREFER_LEGACY_SETCC-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; PREFER_LEGACY_SETCC-NEXT:    andb %dl, %cl # encoding: [0x20,0xd1]
-; PREFER_LEGACY_SETCC-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    setge %sil # encoding: [0x40,0x0f,0x9d,0xc6]
+; PREFER_LEGACY_SETCC-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
+; PREFER_LEGACY_SETCC-NEXT:    andl %esi, %eax # encoding: [0x21,0xf0]
 ; PREFER_LEGACY_SETCC-NEXT:    retq # encoding: [0xc3]
 entry:
   %cmp = icmp sgt i32 %a, 1
@@ -2085,21 +2086,21 @@ define i32 @test_or_fp_int(double %a, double %b, i32 %c, i32 %d) {
 ; PREFER_NO_LEGACY_SETCC-LABEL: test_or_fp_int:
 ; PREFER_NO_LEGACY_SETCC:       # %bb.0:
 ; PREFER_NO_LEGACY_SETCC-NEXT:    cmpl %esi, %edi # encoding: [0x39,0xf7]
-; PREFER_NO_LEGACY_SETCC-NEXT:    setzune %al # encoding: [0x62,0xf4,0x7f,0x18,0x45,0xc0]
+; PREFER_NO_LEGACY_SETCC-NEXT:    setzune %cl # encoding: [0x62,0xf4,0x7f,0x18,0x45,0xc1]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    ucomisd %xmm1, %xmm0 # encoding: [0x66,0x0f,0x2e,0xc1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    setzube %cl # encoding: [0x62,0xf4,0x7f,0x18,0x46,0xc1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; PREFER_NO_LEGACY_SETCC-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; PREFER_NO_LEGACY_SETCC-NEXT:    setzube %al # encoding: [0x62,0xf4,0x7f,0x18,0x46,0xc0]
+; PREFER_NO_LEGACY_SETCC-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; PREFER_NO_LEGACY_SETCC-NEXT:    retq # encoding: [0xc3]
 ;
 ; PREFER_LEGACY_SETCC-LABEL: test_or_fp_int:
 ; PREFER_LEGACY_SETCC:       # %bb.0:
+; PREFER_LEGACY_SETCC-NEXT:    xorl %ecx, %ecx # encoding: [0x31,0xc9]
 ; PREFER_LEGACY_SETCC-NEXT:    cmpl %esi, %edi # encoding: [0x39,0xf7]
-; PREFER_LEGACY_SETCC-NEXT:    setne %al # encoding: [0x0f,0x95,0xc0]
+; PREFER_LEGACY_SETCC-NEXT:    setne %cl # encoding: [0x0f,0x95,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    xorl %eax, %eax # encoding: [0x31,0xc0]
 ; PREFER_LEGACY_SETCC-NEXT:    ucomisd %xmm1, %xmm0 # encoding: [0x66,0x0f,0x2e,0xc1]
-; PREFER_LEGACY_SETCC-NEXT:    setbe %cl # encoding: [0x0f,0x96,0xc1]
-; PREFER_LEGACY_SETCC-NEXT:    orb %al, %cl # encoding: [0x08,0xc1]
-; PREFER_LEGACY_SETCC-NEXT:    movzbl %cl, %eax # encoding: [0x0f,0xb6,0xc1]
+; PREFER_LEGACY_SETCC-NEXT:    setbe %al # encoding: [0x0f,0x96,0xc0]
+; PREFER_LEGACY_SETCC-NEXT:    orl %ecx, %eax # encoding: [0x09,0xc8]
 ; PREFER_LEGACY_SETCC-NEXT:    retq # encoding: [0xc3]
   %cmp = icmp ne i32 %c, %d
   %cmp1 = fcmp fast ole double %a, %b
