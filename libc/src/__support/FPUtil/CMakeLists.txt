@@ -146,7 +146,7 @@ add_header_library(
 add_header_library(
   fma
   HDRS
-    FMA.h
+    fma.h
   DEPENDS
     libc.src.__support.common
     libc.src.__support.CPP.type_traits
