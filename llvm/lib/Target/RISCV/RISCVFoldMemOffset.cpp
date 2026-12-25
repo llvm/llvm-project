@@ -17,9 +17,12 @@
 
 #include "RISCV.h"
 #include "RISCVSubtarget.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include <queue>
+#include <tuple>
 
 using namespace llvm;
 
@@ -35,7 +38,12 @@ public:
 private:
   bool foldOffset(Register OrigReg, int64_t InitialOffset,
                   const MachineRegisterInfo &MRI,
-                  DenseMap<MachineInstr *, int64_t> &FoldableInstrs);
+                  DenseMap<MachineInstr *, int64_t> &FoldableInstrs,
+                  DenseMap<Register, int64_t> &RegToOffsetMap);
+  // Rewrite every debug use of |MovedReg| that sits in a describable location
+  // to |AnchorReg + Delta|.
+  void correctDebugUses(MachineRegisterInfo &MRI, Register MovedReg,
+                        Register AnchorReg, int64_t Delta);
 };
 
 class RISCVFoldMemOffsetLegacy : public MachineFunctionPass {
@@ -97,9 +105,8 @@ FunctionPass *llvm::createRISCVFoldMemOffsetLegacyPass() {
 // FIXME: Add multiplication by constant. The constant will be in a register.
 bool RISCVFoldMemOffsetImpl::foldOffset(
     Register OrigReg, int64_t InitialOffset, const MachineRegisterInfo &MRI,
-    DenseMap<MachineInstr *, int64_t> &FoldableInstrs) {
-  // Map to hold how much the offset contributes to the value of this register.
-  DenseMap<Register, int64_t> RegToOffsetMap;
+    DenseMap<MachineInstr *, int64_t> &FoldableInstrs,
+    DenseMap<Register, int64_t> &RegToOffsetMap) {
 
   // Insert root offset into the map.
   RegToOffsetMap[OrigReg] = InitialOffset;
@@ -241,6 +248,61 @@ bool RISCVFoldMemOffsetImpl::foldOffset(
   return true;
 }
 
+void RISCVFoldMemOffsetImpl::correctDebugUses(MachineRegisterInfo &MRI,
+                                              Register MovedReg,
+                                              Register AnchorReg,
+                                              int64_t Delta) {
+  assert(Delta != 0);
+
+  // DIExpression::appendOffset pushes at most 3 ops.
+  SmallVector<uint64_t, 3> Ops;
+  DIExpression::appendOffset(Ops, Delta);
+
+  for (MachineInstr &UseMI :
+       llvm::make_early_inc_range(MRI.use_instructions(MovedReg))) {
+    if (!UseMI.isDebugValue() || !UseMI.hasDebugOperandForReg(MovedReg))
+      continue;
+
+    if (UseMI.isIndirectDebugValue() || UseMI.isDebugEntryValue()) {
+      UseMI.setDebugValueUndef();
+      continue;
+    }
+
+    // This "2" is from llvm::salvageDebugInfoForDbgValue.
+    // (LocMO, ArgNo)
+    SmallVector<std::tuple<MachineOperand *, unsigned>, 2> LocMOs;
+    for (MachineOperand *LocMO :
+         make_pointer_range(UseMI.getDebugOperandsForReg(MovedReg))) {
+      LocMOs.emplace_back(LocMO, UseMI.getDebugOperandIndex(LocMO));
+    }
+
+    if (any_of(LocMOs, [](const auto &Pair) {
+          return std::get<0>(Pair)->getSubReg() != RISCV::NoSubRegister;
+        })) {
+      UseMI.setDebugValueUndef();
+      continue;
+    }
+
+    const DIExpression *Expr = UseMI.getDebugExpression();
+
+    // DIExpression::appendOpsToArg asserts this.
+    if (!any_of(Expr->expr_ops(),
+                [](const auto &Op) { return Op.is(dwarf::DW_OP_LLVM_arg); }) &&
+        any_of(LocMOs,
+               [&](const auto &Pair) { return std::get<1>(Pair) != 0; })) {
+      UseMI.setDebugValueUndef();
+      continue;
+    }
+
+    for (auto &[LocMO, ArgNo] : LocMOs) {
+      Expr = DIExpression::appendOpsToArg(Expr, Ops, ArgNo,
+                                          /*StackValue=*/true);
+      LocMO->setReg(AnchorReg);
+    }
+    UseMI.getDebugExpressionOp().setMetadata(Expr);
+  }
+}
+
 bool RISCVFoldMemOffsetImpl::run(MachineFunction &MF) {
   // This optimization may increase size by preventing compression.
   if (MF.getFunction().hasOptSize())
@@ -268,8 +330,12 @@ bool RISCVFoldMemOffsetImpl::run(MachineFunction &MF) {
       assert(isInt<12>(Offset));
 
       DenseMap<MachineInstr *, int64_t> FoldableInstrs;
+      // Map to hold how much the offset contributes to the value of this
+      // register.
+      DenseMap<Register, int64_t> RegToOffsetMap;
 
-      if (!foldOffset(MI.getOperand(0).getReg(), Offset, MRI, FoldableInstrs))
+      if (!foldOffset(MI.getOperand(0).getReg(), Offset, MRI, FoldableInstrs,
+                      RegToOffsetMap))
         continue;
 
       if (FoldableInstrs.empty())
@@ -277,6 +343,26 @@ bool RISCVFoldMemOffsetImpl::run(MachineFunction &MF) {
 
       // We can fold this ADDI.
       // Rewrite all the instructions.
+
+      for (const auto &[Reg, Delta] : RegToOffsetMap) {
+        if (Delta == 0)
+          continue;
+
+        // For the root "ADDI rd, rs, Delta", compute |rs + Delta|. For others,
+        // compute |Reg + Delta|.
+        correctDebugUses(
+            MRI, Reg,
+            Reg == MI.getOperand(0).getReg() ? MI.getOperand(1).getReg() : Reg,
+            Delta);
+
+        // Even if we have corrected |Reg|'s uses, we still need to erase its
+        // defining instruction's number because it "will produce a different
+        // value, as a result of the mutation".
+        // https://llvm.org/docs/InstrRefDebugInfo.html#target-specific-optimisation-instrumentation
+        if (MachineInstr *DefMI = MRI.getVRegDef(Reg))
+          DefMI->dropDebugNumber();
+      }
+
       for (auto [MemMI, NewOffset] : FoldableInstrs)
         MemMI->getOperand(2).setImm(NewOffset);
 
