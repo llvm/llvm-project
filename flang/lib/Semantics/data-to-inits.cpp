@@ -138,9 +138,10 @@ private:
 
 // Returns true when an expression that could not be folded refers to a symbol
 // whose own error must have been reported already: a named constant without a
-// value, or a variable that is not a data object of this scope.  A valid named
-// constant can also remain in an expression after folding, e.g. as an array
-// with a subscript that could not be folded.
+// value, or a name that is neither a data object nor a procedure pointer of
+// this scope, e.g. in an interface body, which may not have a DATA statement.
+// A valid named constant can also remain in an expression after folding, e.g.
+// as an array with a subscript that could not be folded.
 static bool RefersToErroneousSymbol(
     SemanticsContext &context, const SomeExpr &expr) {
   if (context.AnyFatalError()) {
@@ -151,7 +152,8 @@ static bool RefersToErroneousSymbol(
         if (object && !object->init()) {
           return true;
         }
-      } else if (!symbol.has<ObjectEntityDetails>()) {
+      } else if (!symbol.has<ObjectEntityDetails>() &&
+          !IsProcedurePointer(symbol)) {
         return true;
       }
     }
