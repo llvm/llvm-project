@@ -21,6 +21,7 @@ void llvm::initializeGlobalISel(PassRegistry &Registry) {
   initializeLocalizerLegacyPass(Registry);
   initializeRegBankSelectLegacyPass(Registry);
   initializeInstructionSelectLegacyPass(Registry);
+  initializeTypeBasedRegBankSelectLegacyPass(Registry);
   initializeGISelValueTrackingAnalysisLegacyPass(Registry);
   initializeGISelCSEAnalysisWrapperPassPass(Registry);
 }

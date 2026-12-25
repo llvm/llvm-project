@@ -19,8 +19,7 @@ define i8 @popcount128(ptr nocapture nonnull readonly %0) {
 ; CHECKO0-NEXT:    cnt v0.16b, v0.16b
 ; CHECKO0-NEXT:    uaddlv h0, v0.16b
 ; CHECKO0-NEXT:    // kill: def $q0 killed $h0
-; CHECKO0-NEXT:    // kill: def $s0 killed $s0 killed $q0
-; CHECKO0-NEXT:    fmov w0, s0
+; CHECKO0-NEXT:    mov w0, v0.s[0]
 ; CHECKO0-NEXT:    ret
 ;
 ; NEON-LABEL: popcount128:
@@ -80,8 +79,7 @@ define i8 @popcount128(ptr nocapture nonnull readonly %0) {
 ; GISELO0-NEXT:    cnt v0.16b, v0.16b
 ; GISELO0-NEXT:    uaddlv h0, v0.16b
 ; GISELO0-NEXT:    // kill: def $q0 killed $h0
-; GISELO0-NEXT:    // kill: def $s0 killed $s0 killed $q0
-; GISELO0-NEXT:    fmov w0, s0
+; GISELO0-NEXT:    mov w0, v0.s[0]
 ; GISELO0-NEXT:    ret
 Entry:
   %1 = load i128, ptr %0, align 16
@@ -110,8 +108,7 @@ define i16 @popcount256(ptr nocapture nonnull readonly %0) {
 ; CHECKO0-NEXT:    cnt v1.16b, v1.16b
 ; CHECKO0-NEXT:    uaddlv h1, v1.16b
 ; CHECKO0-NEXT:    // kill: def $q1 killed $h1
-; CHECKO0-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECKO0-NEXT:    fmov w0, s1
+; CHECKO0-NEXT:    mov w0, v1.s[0]
 ; CHECKO0-NEXT:    mov w10, wzr
 ; CHECKO0-NEXT:    mov w9, w0
 ; CHECKO0-NEXT:    mov w8, w10
@@ -119,8 +116,7 @@ define i16 @popcount256(ptr nocapture nonnull readonly %0) {
 ; CHECKO0-NEXT:    cnt v0.16b, v0.16b
 ; CHECKO0-NEXT:    uaddlv h0, v0.16b
 ; CHECKO0-NEXT:    // kill: def $q0 killed $h0
-; CHECKO0-NEXT:    // kill: def $s0 killed $s0 killed $q0
-; CHECKO0-NEXT:    fmov w0, s0
+; CHECKO0-NEXT:    mov w0, v0.s[0]
 ; CHECKO0-NEXT:    mov w8, w0
 ; CHECKO0-NEXT:    // kill: def $x10 killed $w10
 ; CHECKO0-NEXT:    bfi x8, x10, #32, #32
@@ -232,8 +228,7 @@ define i16 @popcount256(ptr nocapture nonnull readonly %0) {
 ; GISELO0-NEXT:    cnt v1.16b, v1.16b
 ; GISELO0-NEXT:    uaddlv h1, v1.16b
 ; GISELO0-NEXT:    // kill: def $q1 killed $h1
-; GISELO0-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; GISELO0-NEXT:    fmov w0, s1
+; GISELO0-NEXT:    mov w0, v1.s[0]
 ; GISELO0-NEXT:    mov w10, wzr
 ; GISELO0-NEXT:    mov w9, w0
 ; GISELO0-NEXT:    mov w8, w10
@@ -241,8 +236,7 @@ define i16 @popcount256(ptr nocapture nonnull readonly %0) {
 ; GISELO0-NEXT:    cnt v0.16b, v0.16b
 ; GISELO0-NEXT:    uaddlv h0, v0.16b
 ; GISELO0-NEXT:    // kill: def $q0 killed $h0
-; GISELO0-NEXT:    // kill: def $s0 killed $s0 killed $q0
-; GISELO0-NEXT:    fmov w0, s0
+; GISELO0-NEXT:    mov w0, v0.s[0]
 ; GISELO0-NEXT:    mov w8, w0
 ; GISELO0-NEXT:    // kill: def $x10 killed $w10
 ; GISELO0-NEXT:    bfi x8, x10, #32, #32
@@ -269,8 +263,7 @@ define <1 x i128> @popcount1x128(<1 x i128> %0) {
 ; CHECKO0-NEXT:    uaddlv h0, v0.16b
 ; CHECKO0-NEXT:    // kill: def $q0 killed $h0
 ; CHECKO0-NEXT:    mov x1, xzr
-; CHECKO0-NEXT:    // kill: def $s0 killed $s0 killed $q0
-; CHECKO0-NEXT:    fmov w0, s0
+; CHECKO0-NEXT:    mov w0, v0.s[0]
 ; CHECKO0-NEXT:    mov w8, wzr
 ; CHECKO0-NEXT:    // kill: def $x0 killed $w0
 ; CHECKO0-NEXT:    // kill: def $x8 killed $w8
@@ -338,8 +331,7 @@ define <1 x i128> @popcount1x128(<1 x i128> %0) {
 ; GISELO0-NEXT:    uaddlv h0, v0.16b
 ; GISELO0-NEXT:    // kill: def $q0 killed $h0
 ; GISELO0-NEXT:    mov x1, xzr
-; GISELO0-NEXT:    // kill: def $s0 killed $s0 killed $q0
-; GISELO0-NEXT:    fmov w0, s0
+; GISELO0-NEXT:    mov w0, v0.s[0]
 ; GISELO0-NEXT:    mov w8, wzr
 ; GISELO0-NEXT:    // kill: def $x0 killed $w0
 ; GISELO0-NEXT:    // kill: def $x8 killed $w8
@@ -777,13 +769,12 @@ define i32 @ctpop_into_extract(ptr %p) {
 ; CHECKO0-NEXT:    // implicit-def: $q1
 ; CHECKO0-NEXT:    fmov d1, d0
 ; CHECKO0-NEXT:    mov w9, v1.s[0]
-; CHECKO0-NEXT:    mov w1, w9
-; CHECKO0-NEXT:    fmov d1, x1
+; CHECKO0-NEXT:    fmov s1, w9
+; CHECKO0-NEXT:    // kill: def $d1 killed $s1
 ; CHECKO0-NEXT:    cnt v1.8b, v1.8b
 ; CHECKO0-NEXT:    uaddlv h1, v1.8b
 ; CHECKO0-NEXT:    // kill: def $q1 killed $h1
-; CHECKO0-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECKO0-NEXT:    fmov w9, s1
+; CHECKO0-NEXT:    mov w9, v1.s[0]
 ; CHECKO0-NEXT:    // implicit-def: $q1
 ; CHECKO0-NEXT:    fmov d1, d2
 ; CHECKO0-NEXT:    mov v1.s[1], w9
@@ -878,13 +869,12 @@ define i32 @ctpop_into_extract(ptr %p) {
 ; GISELO0-NEXT:    // implicit-def: $q1
 ; GISELO0-NEXT:    fmov d1, d0
 ; GISELO0-NEXT:    mov w9, v1.s[0]
-; GISELO0-NEXT:    mov w1, w9
-; GISELO0-NEXT:    fmov d1, x1
+; GISELO0-NEXT:    fmov s1, w9
+; GISELO0-NEXT:    // kill: def $d1 killed $s1
 ; GISELO0-NEXT:    cnt v1.8b, v1.8b
 ; GISELO0-NEXT:    uaddlv h1, v1.8b
 ; GISELO0-NEXT:    // kill: def $q1 killed $h1
-; GISELO0-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; GISELO0-NEXT:    fmov w9, s1
+; GISELO0-NEXT:    mov w9, v1.s[0]
 ; GISELO0-NEXT:    // implicit-def: $q1
 ; GISELO0-NEXT:    fmov d1, d2
 ; GISELO0-NEXT:    mov v1.s[1], w9
@@ -905,9 +895,8 @@ define <8 x i8> @bitcast_upper_bits(i32 %b, <8 x i8> %v) {
 ; CHECKO0-LABEL: bitcast_upper_bits:
 ; CHECKO0:       // %bb.0:
 ; CHECKO0-NEXT:    fmov d1, d0
-; CHECKO0-NEXT:    mov w8, w0
-; CHECKO0-NEXT:    mov w0, w8
-; CHECKO0-NEXT:    fmov d0, x0
+; CHECKO0-NEXT:    fmov s0, w0
+; CHECKO0-NEXT:    // kill: def $d0 killed $s0
 ; CHECKO0-NEXT:    add v0.8b, v0.8b, v1.8b
 ; CHECKO0-NEXT:    ret
 ;
@@ -935,9 +924,8 @@ define <8 x i8> @bitcast_upper_bits(i32 %b, <8 x i8> %v) {
 ; GISELO0-LABEL: bitcast_upper_bits:
 ; GISELO0:       // %bb.0:
 ; GISELO0-NEXT:    fmov d1, d0
-; GISELO0-NEXT:    mov w8, w0
-; GISELO0-NEXT:    mov w0, w8
-; GISELO0-NEXT:    fmov d0, x0
+; GISELO0-NEXT:    fmov s0, w0
+; GISELO0-NEXT:    // kill: def $d0 killed $s0
 ; GISELO0-NEXT:    add v0.8b, v0.8b, v1.8b
 ; GISELO0-NEXT:    ret
   %a = zext i32 %b to i64

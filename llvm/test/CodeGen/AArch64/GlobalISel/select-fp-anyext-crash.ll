@@ -17,14 +17,14 @@ define i32 @test() {
 ; CHECK-NEXT:    mov x8, #0 ; =0x0
 ; CHECK-NEXT:    mov w10, #0 ; =0x0
 ; CHECK-NEXT:    str w10, [sp, #60] ; 4-byte Spill
-; CHECK-NEXT:    ldr s0, [x9]
-; CHECK-NEXT:    ; kill: def $d0 killed $s0
+; CHECK-NEXT:    ldr w9, [x9]
+; CHECK-NEXT:    mov x10, x9
 ; CHECK-NEXT:    mov x9, sp
 ; CHECK-NEXT:    str xzr, [x9]
 ; CHECK-NEXT:    str xzr, [x9, #8]
 ; CHECK-NEXT:    str xzr, [x9, #16]
 ; CHECK-NEXT:    str xzr, [x9, #24]
-; CHECK-NEXT:    str d0, [x9, #32]
+; CHECK-NEXT:    str x10, [x9, #32]
 ; CHECK-NEXT:    str xzr, [x9, #40]
 ; CHECK-NEXT:    mov x0, x8
 ; CHECK-NEXT:    blr x8

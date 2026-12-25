@@ -14,6 +14,7 @@
   define void @bitcast_s64_fpr_gpr() { ret void }
   define void @bitcast_s64_v2f32_fpr() { ret void }
   define void @bitcast_s64_v8i8_fpr() { ret void }
+  define void @bitcast_s64_with_gpr_use() { ret void }
   define void @bitcast_i16_gpr_to_f16_fpr() { ret void }
   define void @bitcast_f16_fpr_to_i16_gpr() { ret void }
 ...
@@ -225,6 +226,27 @@ body:             |
     %0:fpr(i64) = COPY $d0
     %1:fpr(<8 x i8>) = G_BITCAST %0
     $x0 = COPY %1(<8 x i8>)
+...
+
+---
+name:            bitcast_s64_with_gpr_use
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.0:
+    liveins: $d0
+
+    ; CHECK-LABEL: name: bitcast_s64_with_gpr_use
+    ; CHECK: [[GPR:%[0-9]+]]:gpr64all = COPY $d0
+    ; CHECK-NEXT: [[FPR:%[0-9]+]]:fpr64 = COPY [[GPR]]
+    ; CHECK-NEXT: $x0 = COPY [[GPR]]
+    ; CHECK-NEXT: $d0 = COPY [[FPR]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $x0, implicit $d0
+    %0:gpr(i64) = COPY $d0
+    %1:fpr(<8 x i8>) = G_BITCAST %0
+    $x0 = COPY %0(i64)
+    $d0 = COPY %1(<8 x i8>)
+    RET_ReallyLR implicit $x0, implicit $d0
 ...
 
 ---
