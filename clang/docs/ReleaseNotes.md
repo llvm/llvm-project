@@ -2172,6 +2172,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   an OpenMP runtime from this release.
 - Added parsing and semantic support for `dims` modifier in `num_teams`,
   `thread_limit` and `num_threads` clauses for OpenMP 6.1 or later.
+- The OpenMP 6.0 list of expressions in the `num_threads` clause, which
+  specifies the number of threads for nested parallel regions, is not yet
+  supported and is diagnosed as an error.
 - Array shaping expressions can now be the base of array sections in the `to`
   and `from` clauses of `target update`. (#GH136294)
 - Map-type-modifying modifiers applied to a list item with a user-defined mapper
