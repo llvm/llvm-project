@@ -1995,6 +1995,20 @@ gentbl_cc_library(
     deps = [":ArmTdFiles"],
 )
 
+# The two HLSL intrinsic headers CMake generates into the resource dir
+# (clang/lib/Headers/CMakeLists.txt, "Generate HLSL intrinsic overloads"):
+# the alias declarations included by hlsl_alias_intrinsics.h and the inline
+# definitions included by hlsl_intrinsics.h.
+gentbl_cc_library(
+    name = "headers_hlsl_intrinsics_gen",
+    tbl_outs = {
+        "lib/Headers/hlsl/hlsl_alias_intrinsics_gen.inc": ["-gen-hlsl-alias-intrinsics"],
+        "lib/Headers/hlsl/hlsl_inline_intrinsics_gen.inc": ["-gen-hlsl-inline-intrinsics"],
+    },
+    tblgen = ":clang-tblgen",
+    td_file = "include/clang/Basic/HLSLIntrinsics.td",
+)
+
 gentbl_cc_library(
     name = "headers_arm_bf16_gen",
     tbl_outs = {"lib/Headers/arm_bf16.h": ["-gen-arm-bf16"]},
@@ -2036,7 +2050,6 @@ builtin_headers = glob(
         # FIXME: They are not handled in CMake side.
         "lib/Headers/openmp_wrappers/stdlib.h",
         "lib/Headers/openmp_wrappers/time.h",
-        "lib/Headers/ppc_wrappers/nmmintrin.h",
     ],
 ) + [
     # keep sorted
@@ -2049,10 +2062,14 @@ builtin_headers = glob(
     "lib/Headers/arm_sve.h",
     "lib/Headers/arm_vector_types.h",
     "lib/Headers/cuda_wrappers/algorithm",
+    "lib/Headers/cuda_wrappers/bits/basic_string.tcc",
+    "lib/Headers/cuda_wrappers/cmath",
     "lib/Headers/cuda_wrappers/complex",
     "lib/Headers/cuda_wrappers/new",
     "lib/Headers/cxx/meta",
     "lib/Headers/cxx/module.modulemap",
+    "lib/Headers/hlsl/hlsl_alias_intrinsics_gen.inc",
+    "lib/Headers/hlsl/hlsl_inline_intrinsics_gen.inc",
     "lib/Headers/module.modulemap",
     "lib/Headers/openmp_wrappers/cmath",
     "lib/Headers/openmp_wrappers/complex",
