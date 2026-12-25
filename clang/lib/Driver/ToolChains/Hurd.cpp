@@ -37,6 +37,9 @@ std::string Hurd::getMultiarchTriple(const Driver &D,
   case llvm::Triple::aarch64:
     return "aarch64-gnu";
 
+  case llvm::Triple::loongarch64:
+    return "loongarch64-gnu";
+
   case llvm::Triple::riscv64:
     return "riscv64-gnu";
 
@@ -150,8 +153,10 @@ std::string Hurd::getDynamicLinker(const ArgList &Args) const {
   switch (getArch()) {
   case llvm::Triple::aarch64:
     return "/lib/ld-aarch64.so.1";
+  case llvm::Triple::loongarch64:
+    return "/lib/ld-loongarch-lp64d.so.1";
   case llvm::Triple::riscv64:
-    return "/lib/ld-riscv64-lp64.so.1";
+    return "/lib/ld-riscv64-lp64d.so.1";
   case llvm::Triple::x86:
     return "/lib/ld.so";
   case llvm::Triple::x86_64:
