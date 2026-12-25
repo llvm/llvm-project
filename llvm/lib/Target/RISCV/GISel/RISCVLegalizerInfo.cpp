@@ -709,10 +709,24 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (EltTy == f64 && ST.hasVInstructionsF64());
   };
 
+  // With only Zvfhmin, f16 vectors are compared in f32 when the f32 vector is
+  // legal, up to LMUL 8.
+  // FIXME: Split nxv32f16, which would need LMUL 16 in f32.
+  LegalityPredicate FCmpZvfhminPred = [=, &ST](const LegalityQuery &Query) {
+    LLT VecTy = Query.Types[1];
+    return VecTy.getElementType() == f16 && !ST.hasVInstructionsF16() &&
+           ST.hasVInstructionsF16Minimal() &&
+           VecTy.getElementCount().getKnownMinValue() <= 16;
+  };
+
   getActionDefinitionsBuilder(G_FCMP)
       // Vector predicates without an instruction are rewritten.
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
+      .widenScalarIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         FCmpZvfhminPred),
+                     changeElementTo(1, f32))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
