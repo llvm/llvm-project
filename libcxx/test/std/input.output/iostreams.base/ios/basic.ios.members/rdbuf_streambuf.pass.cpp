@@ -6,6 +6,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+// This test intentionally passes a dummy non-null (std::streambuf*)1 pointer to verify it is
+// never dereferenced, which crashes under cfi-unrelated-cast in basic_ios::rdbuf().
+// ADDITIONAL_COMPILE_FLAGS(cfi): -fno-sanitize=cfi-unrelated-cast
+
 // <ios>
 
 // template <class charT, class traits> class basic_ios
