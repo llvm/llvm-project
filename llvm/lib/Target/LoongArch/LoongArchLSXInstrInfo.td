@@ -92,6 +92,10 @@ def loongarch_vfrecipe: SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchVFRECIPE>;
 def loongarch_vfrsqrte: SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchVFRSQRTE>;
 def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
 
+// Vector floating-point maximum / minimum by magnitude
+def loongarch_vfmaxa: SDNode<"LoongArchISD::VFMAXA", SDTFPBinOp>;
+def loongarch_vfmina: SDNode<"LoongArchISD::VFMINA", SDTFPBinOp>;
+
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
 def loongarch_vsrli : SDNode<"LoongArchISD::VSRLI", SDT_LoongArchV1RUimm>;
@@ -2683,6 +2687,10 @@ defm : PatVrVrF<fdiv, "VFDIV">;
 // VFMAX_{S/D}, VFMIN_{S/D}
 defm : PatVrVrF<fmaxnum, "VFMAX">;
 defm : PatVrVrF<fminnum, "VFMIN">;
+
+// VFMAXA_{S/D}, VFMINA_{S/D}
+defm : PatVrVrF<loongarch_vfmaxa, "VFMAXA">;
+defm : PatVrVrF<loongarch_vfmina, "VFMINA">;
 
 // VFMADD_{S/D}
 def : Pat<(fma v4f32:$vj, v4f32:$vk, v4f32:$va),

@@ -1342,11 +1342,8 @@ static bool useAccReductionCombineOp(mlir::Type elementType,
                                      mlir::acc::ReductionOperator op) {
   if (useAccReductionCombineAll)
     return true;
-  // LOGICAL operators do not have mlir operators and requires FIR specific
-  // logic to interpret the TRUE and FALSE values from the storage (implemented
-  // in fir.convert to i1).
-  if (!llvm::isa<mlir::IntegerType, mlir::FloatType, mlir::ComplexType>(
-          elementType))
+  if (!llvm::isa<mlir::IntegerType, mlir::FloatType, mlir::ComplexType,
+                 fir::LogicalType>(elementType))
     return false;
   // MIN/MAX for floating point can have different edge-case behaviors (NANs).
   // Currently the mlir operator does not match the behavior implemented by
