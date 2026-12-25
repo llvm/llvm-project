@@ -265,6 +265,53 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPfrom_device_source()
 ! CHECK: cuf.allocate{{.*}}device_source
+
+module host_globals
+  real, pointer :: host_ptr(:)
+  real, allocatable :: host_alloc(:)
+end module
+
+! A host global has no descriptor on the device, also when it is allocated from
+! a device source.
+subroutine host_global_from_device_source(d, n)
+  use host_globals
+  integer :: n
+  real, device :: d(n)
+  allocate(host_ptr, source=d)
+  allocate(host_alloc, source=d)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPhost_global_from_device_source(
+! CHECK: cuf.allocate %{{.*}} : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>> source(%{{.*}} : !fir.box<!fir.array<?xf32>>) pointer device_source -> i32
+! CHECK: cuf.allocate %{{.*}} : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> source(%{{.*}} : !fir.box<!fir.array<?xf32>>) device_source -> i32
+
+! An object whose type has a device component is allocated with MOLD= and
+! deallocated in the same way as it is allocated without MOLD=.
+subroutine cuda_component_mold()
+  use globals
+  type(t1), pointer :: d, e
+  allocate(d)
+  allocate(e, mold=d)
+  deallocate(e)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPcuda_component_mold()
+! CHECK: cuf.allocate %{{.*}} data_attr(managed) pointer -> i32
+! CHECK: cuf.allocate %{{.*}} data_attr(managed) pointer -> i32
+! CHECK: cuf.deallocate %{{.*}} data_attr(managed) pointer -> i32
+
+! A polymorphic object keeps the runtime call that resets its dynamic type.
+subroutine cuda_component_polymorphic()
+  use globals
+  class(t1), allocatable :: c
+  allocate(c)
+  deallocate(c)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPcuda_component_polymorphic()
+! CHECK-NOT: cuf.deallocate
+! CHECK: fir.call @_FortranAAllocatableDeallocatePolymorphic(
+
 ! CHECK-LABEL: fir.global @_QMglobalsEa_device <{data_attr = #cuf.cuda<device>}> : !fir.box<!fir.heap<!fir.array<?xf32>>>
 ! CHECK: %{{.*}} = fir.embox %{{.*}}(%{{.*}}) allocator_idx(2) : (!fir.heap<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.heap<!fir.array<?xf32>>>
 

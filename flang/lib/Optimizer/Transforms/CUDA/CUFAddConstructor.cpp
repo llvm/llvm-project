@@ -374,6 +374,17 @@ struct CUFAddConstructor
       });
     }
     if (!needAllocatorRegistration) {
+      // An allocation that goes through the Fortran runtime selects its CUDA
+      // allocator by the index stored in the descriptor.
+      mod.walk([&](fir::EmboxOp emboxOp) {
+        if (emboxOp.getAllocatorIdx()) {
+          needAllocatorRegistration = true;
+          return mlir::WalkResult::interrupt();
+        }
+        return mlir::WalkResult::advance();
+      });
+    }
+    if (!needAllocatorRegistration) {
       mod.walk([&](fir::GlobalOp globalOp) {
         if (globalOp.getDataAttrAttr()) {
           if (auto baseBoxType =

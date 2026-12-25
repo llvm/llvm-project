@@ -816,12 +816,8 @@ bool needCUDAAlloc(const Fortran::semantics::Symbol &sym) {
     // buffer in the AbstractResult pass, so it must not be CUDA allocated.
     if (Fortran::semantics::IsFunctionResult(sym))
       return false;
-    const Fortran::semantics::DeclTypeSpec *type{details->type()};
-    const Fortran::semantics::DerivedTypeSpec *derived{type ? type->AsDerived()
-                                                            : nullptr};
-    if (derived)
-      if (FindCUDADeviceAllocatableUltimateComponent(*derived))
-        return true;
+    if (Fortran::semantics::HasCUDAComponent(sym))
+      return true;
   }
   return false;
 }

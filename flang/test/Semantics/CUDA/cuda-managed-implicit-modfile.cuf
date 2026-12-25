@@ -1,7 +1,7 @@
-! Under -gpu=managed the compiler attributes unattributed ALLOCATABLE and
-! POINTER entities as managed on the user's behalf. A module file records that
-! it did so, with the (IMPLICIT) qualifier, so that a reader can tell such an
-! attribute from one the user wrote.
+! Under -gpu=managed the compiler attributes unattributed ALLOCATABLE entities
+! as managed on the user's behalf. A module file records that it did so, with
+! the (IMPLICIT) qualifier, so that a reader can tell such an attribute from
+! one the user wrote.
 
 ! RUN: rm -rf %t && split-file %s %t
 ! RUN: cd %t && bbc -emit-hlfir -fcuda -gpu=managed def.cuf -o /dev/null

@@ -296,6 +296,25 @@ struct FindHostArray
   }
 };
 
+// A pointer with no CUDA attribute that device code does not own is a host
+// object: it has no descriptor on the device.
+struct FindHostPointer
+    : public evaluate::AnyTraverse<FindHostPointer, const Symbol *> {
+  using Result = const Symbol *;
+  using Base = evaluate::AnyTraverse<FindHostPointer, Result>;
+  FindHostPointer() : Base(*this) {}
+  using Base::operator();
+  Result operator()(const Symbol &symbol) const {
+    const Symbol &ultimate{symbol.GetUltimate()};
+    if (IsPointer(ultimate) && ultimate.has<ObjectEntityDetails>() &&
+        !ultimate.owner().IsDerivedType() && !GetCUDADataAttr(&ultimate) &&
+        !FindCUDADeviceContext(&ultimate.owner())) {
+      return &symbol;
+    }
+    return nullptr;
+  }
+};
+
 // Intrinsics that only use the address or the descriptor of their arguments.
 static const llvm::StringSet<> hostAddressIntrinsics_ = {
     "__builtin_c_devloc", "__builtin_c_loc", "c_sizeof", "loc", "sizeof"};
@@ -720,6 +739,13 @@ private:
       context_.Say(source,
           "Host array '%s' cannot be present in device context"_err_en_US,
           hostArray->name());
+    } else if (!IsCUFKernelDo) {
+      // A kernel loop can still read a scalar host pointer.
+      if (const Symbol *hostPointer{FindHostPointer{}(expr)}) {
+        context_.Say(source,
+            "Host pointer '%s' cannot be present in device context"_err_en_US,
+            hostPointer->name());
+      }
     }
   }
   void ErrorInCUFKernel(parser::CharBlock source) {
