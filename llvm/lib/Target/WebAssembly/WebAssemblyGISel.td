@@ -73,6 +73,16 @@ def : Pat<(select (i32 (seteq I32:$cond, 0)), p0:$lhs, p0:$rhs),
 def : Pat<(select (i32 (seteq I32:$cond, 0)), p0:$lhs, p0:$rhs),
           (SELECT_I64 I64:$rhs, I64:$lhs, I32:$cond)>, Requires<[HasAddr64]>;
 
+
+//===----------------------------------------------------------------------===//
+// Miscallenous patterns
+//===----------------------------------------------------------------------===//
+
+def : GINodeEquiv<G_DEBUGTRAP, debugtrap>;
+
+def : Pat<(f32 (strict_fmul F32:$lhs, F32:$rhs)), (MUL_F32 F32:$lhs, F32:$rhs)>;
+def : Pat<(f64 (strict_fmul F64:$lhs, F64:$rhs)), (MUL_F64 F64:$lhs, F64:$rhs)>;
+
 //===----------------------------------------------------------------------===//
 // Complex pattern equivalents
 //===----------------------------------------------------------------------===//

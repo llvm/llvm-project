@@ -96,30 +96,26 @@ define i48 @load_i48(ptr %x) {
 ; WASM32-LABEL: load_i48:
 ; WASM32:         .functype load_i48 (i32) -> (i64)
 ; WASM32-NEXT:  # %bb.0:
-; WASM32-NEXT:    local.get $push7=, 0
-; WASM32-NEXT:    i64.load32_u $push0=, 0($pop7)
-; WASM32-NEXT:    local.get $push8=, 0
-; WASM32-NEXT:    i32.const $push1=, 4
-; WASM32-NEXT:    i32.add $push2=, $pop8, $pop1
-; WASM32-NEXT:    i64.load16_u $push3=, 0($pop2)
-; WASM32-NEXT:    i64.const $push4=, 32
-; WASM32-NEXT:    i64.shl $push5=, $pop3, $pop4
-; WASM32-NEXT:    i64.or $push6=, $pop0, $pop5
-; WASM32-NEXT:    return $pop6
+; WASM32-NEXT:    local.get $push5=, 0
+; WASM32-NEXT:    i64.load32_u $push0=, 0($pop5)
+; WASM32-NEXT:    local.get $push6=, 0
+; WASM32-NEXT:    i64.load16_u $push1=, 4($pop6)
+; WASM32-NEXT:    i64.const $push2=, 32
+; WASM32-NEXT:    i64.shl $push3=, $pop1, $pop2
+; WASM32-NEXT:    i64.or $push4=, $pop0, $pop3
+; WASM32-NEXT:    return $pop4
 ;
 ; WASM64-LABEL: load_i48:
 ; WASM64:         .functype load_i48 (i64) -> (i64)
 ; WASM64-NEXT:  # %bb.0:
-; WASM64-NEXT:    local.get $push7=, 0
-; WASM64-NEXT:    i64.load32_u $push0=, 0($pop7)
-; WASM64-NEXT:    local.get $push8=, 0
-; WASM64-NEXT:    i64.const $push1=, 4
-; WASM64-NEXT:    i64.add $push2=, $pop8, $pop1
-; WASM64-NEXT:    i64.load16_u $push3=, 0($pop2)
-; WASM64-NEXT:    i64.const $push4=, 32
-; WASM64-NEXT:    i64.shl $push5=, $pop3, $pop4
-; WASM64-NEXT:    i64.or $push6=, $pop0, $pop5
-; WASM64-NEXT:    return $pop6
+; WASM64-NEXT:    local.get $push5=, 0
+; WASM64-NEXT:    i64.load32_u $push0=, 0($pop5)
+; WASM64-NEXT:    local.get $push6=, 0
+; WASM64-NEXT:    i64.load16_u $push1=, 4($pop6)
+; WASM64-NEXT:    i64.const $push2=, 32
+; WASM64-NEXT:    i64.shl $push3=, $pop1, $pop2
+; WASM64-NEXT:    i64.or $push4=, $pop0, $pop3
+; WASM64-NEXT:    return $pop4
   %a = load i48, ptr %x
   ret i48 %a
 }

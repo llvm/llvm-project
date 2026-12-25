@@ -113,42 +113,34 @@ define void @store_i32_align1(ptr %x, i32 %y) {
 define void @store_i48(ptr %x, i48 %y) {
 ; WASM32-LABEL: store_i48:
 ; WASM32:         .functype store_i48 (i32, i64) -> ()
-; WASM32-NEXT:    .local i64, i32
+; WASM32-NEXT:    .local i64
 ; WASM32-NEXT:  # %bb.0:
-; WASM32-NEXT:    local.get $push3=, 1
+; WASM32-NEXT:    local.get $push2=, 1
 ; WASM32-NEXT:    i64.const $push0=, 32
-; WASM32-NEXT:    i64.shr_u $push2=, $pop3, $pop0
-; WASM32-NEXT:    local.set 2, $pop2
-; WASM32-NEXT:    local.get $push5=, 0
-; WASM32-NEXT:    i32.const $push1=, 4
-; WASM32-NEXT:    i32.add $push4=, $pop5, $pop1
-; WASM32-NEXT:    local.set 3, $pop4
-; WASM32-NEXT:    local.get $push7=, 0
-; WASM32-NEXT:    local.get $push6=, 1
-; WASM32-NEXT:    i64.store32 0($pop7), $pop6
-; WASM32-NEXT:    local.get $push9=, 3
-; WASM32-NEXT:    local.get $push8=, 2
-; WASM32-NEXT:    i64.store16 0($pop9), $pop8
+; WASM32-NEXT:    i64.shr_u $push1=, $pop2, $pop0
+; WASM32-NEXT:    local.set 2, $pop1
+; WASM32-NEXT:    local.get $push4=, 0
+; WASM32-NEXT:    local.get $push3=, 1
+; WASM32-NEXT:    i64.store32 0($pop4), $pop3
+; WASM32-NEXT:    local.get $push6=, 0
+; WASM32-NEXT:    local.get $push5=, 2
+; WASM32-NEXT:    i64.store16 4($pop6), $pop5
 ; WASM32-NEXT:    return
 ;
 ; WASM64-LABEL: store_i48:
 ; WASM64:         .functype store_i48 (i64, i64) -> ()
-; WASM64-NEXT:    .local i64, i64
+; WASM64-NEXT:    .local i64
 ; WASM64-NEXT:  # %bb.0:
-; WASM64-NEXT:    local.get $push3=, 1
+; WASM64-NEXT:    local.get $push2=, 1
 ; WASM64-NEXT:    i64.const $push0=, 32
-; WASM64-NEXT:    i64.shr_u $push2=, $pop3, $pop0
-; WASM64-NEXT:    local.set 2, $pop2
-; WASM64-NEXT:    local.get $push5=, 0
-; WASM64-NEXT:    i64.const $push1=, 4
-; WASM64-NEXT:    i64.add $push4=, $pop5, $pop1
-; WASM64-NEXT:    local.set 3, $pop4
-; WASM64-NEXT:    local.get $push7=, 0
-; WASM64-NEXT:    local.get $push6=, 1
-; WASM64-NEXT:    i64.store32 0($pop7), $pop6
-; WASM64-NEXT:    local.get $push9=, 3
-; WASM64-NEXT:    local.get $push8=, 2
-; WASM64-NEXT:    i64.store16 0($pop9), $pop8
+; WASM64-NEXT:    i64.shr_u $push1=, $pop2, $pop0
+; WASM64-NEXT:    local.set 2, $pop1
+; WASM64-NEXT:    local.get $push4=, 0
+; WASM64-NEXT:    local.get $push3=, 1
+; WASM64-NEXT:    i64.store32 0($pop4), $pop3
+; WASM64-NEXT:    local.get $push6=, 0
+; WASM64-NEXT:    local.get $push5=, 2
+; WASM64-NEXT:    i64.store16 4($pop6), $pop5
 ; WASM64-NEXT:    return
   store i48 %y, ptr %x
   ret void
