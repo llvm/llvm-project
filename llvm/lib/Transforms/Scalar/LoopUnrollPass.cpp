@@ -1271,11 +1271,11 @@ tryToUnrollLoop(Loop *L, DominatorTree &DT, LoopInfo *LI, ScalarEvolution &SE,
       TripMultiple = SE.getSmallConstantTripMultiple(L, ExitingBlock);
   }
 
-  // If the loop contains a convergent operation, the prelude we'd add
-  // to do the first few instructions before we hit the unrolled loop
-  // is unsafe -- it adds a control-flow dependency to the convergent
-  // operation. Therefore restrict remainder loop (try unrolling without).
+  // If the loop contains a convergent operation, the prelude added by a
+  // remainder loop or peeling is unsafe -- it adds a control-flow dependency
+  // to the convergent operation. Therefore restrict both transformations.
   UP.AllowRemainder &= UCE.ConvergenceAllowsRuntime;
+  PP.AllowPeeling &= UCE.ConvergenceAllowsRuntime;
 
   // Try to find the trip count upper bound if we cannot find the exact trip
   // count.
