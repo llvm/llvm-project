@@ -34,6 +34,7 @@ asm(; // expected-error {{expected string literal in 'asm'}}
 
 asm("") // expected-error {{expected ';' after top-level asm block}}
 
+// GH205320
 // Don't crash on an empty asm label followed by a parenthesized initializer.
 char hello __asm__("")('c', 'c'); // expected-error {{cannot use an empty string literal in 'asm'}}
 // expected-error@-1 {{expected ';' after top level declarator}}
