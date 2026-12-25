@@ -30,8 +30,11 @@
 
 #include "gtest/gtest.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <memory>
+#include <thread>
+#include <vector>
 
 using namespace lldb;
 using namespace lldb_private;
@@ -169,6 +172,62 @@ TEST(MangledTest, RegisterManglingSchemeWithMatcher) {
   Mangled::UnregisterManglingScheme(scheme);
 }
 
+// Mangling schemes are looked up on many threads while plugins may be
+// initialized and terminated. A lookup must always find a scheme that stays
+// registered, and for a scheme that is being registered and unregistered,
+// either that scheme or none.
+TEST(MangledTest, ManglingSchemeLookupWhileRegistering) {
+  Mangled::ManglingScheme stable =
+      Mangled::RegisterManglingScheme({"$test5_"}, eLanguageTypeAda83);
+  ASSERT_NE(stable, Mangled::eManglingSchemeNone);
+
+  std::atomic<bool> done = false;
+  std::atomic<unsigned> started = 0;
+  std::atomic<unsigned> wrong_answers = 0;
+  auto reader = [&] {
+    ++started;
+    do {
+      if (Mangled::GetManglingScheme("$test5_foo") != stable)
+        ++wrong_answers;
+      if (Mangled::GetLanguageForManglingScheme(stable) != eLanguageTypeAda83)
+        ++wrong_answers;
+      if (Mangled::GetManglingScheme("$test7_foo") !=
+          Mangled::eManglingSchemeNone)
+        ++wrong_answers;
+      Mangled::ManglingScheme found = Mangled::GetManglingScheme("$test6_foo");
+      if (found != Mangled::eManglingSchemeNone &&
+          Mangled::GetLanguageForManglingScheme(found) != eLanguageTypeAda95)
+        ++wrong_answers;
+    } while (!done);
+  };
+  const unsigned num_readers = 4;
+  std::vector<std::thread> readers;
+  for (unsigned i = 0; i < num_readers; ++i)
+    readers.emplace_back(reader);
+  // Make sure the readers overlap with registering a new scheme.
+  while (started < num_readers)
+    std::this_thread::yield();
+
+  Mangled::ManglingScheme toggled =
+      Mangled::RegisterManglingScheme({"$test6_"}, eLanguageTypeAda95);
+  for (int i = 0; i < 1000; ++i) {
+    Mangled::UnregisterManglingScheme(toggled);
+    EXPECT_EQ(Mangled::RegisterManglingScheme({"$test6_"}, eLanguageTypeAda95),
+              toggled);
+  }
+  done = true;
+  for (std::thread &thread : readers)
+    thread.join();
+
+  EXPECT_NE(toggled, Mangled::eManglingSchemeNone);
+  EXPECT_NE(toggled, stable);
+  EXPECT_EQ(wrong_answers, 0u);
+  Mangled::UnregisterManglingScheme(toggled);
+  EXPECT_EQ(Mangled::GetManglingScheme("$test6_foo"),
+            Mangled::eManglingSchemeNone);
+  Mangled::UnregisterManglingScheme(stable);
+}
+
 TEST(MangledTest, BoolConversionOperator) {
   {
     ConstString MangledName("_ZN1a1b1cIiiiEEvm");
@@ -304,7 +363,7 @@ Symbols:
 
   auto Count = [M](const char *Name, FunctionNameType Type) -> int {
     SymbolContextList SymList;
-    M->FindFunctionSymbols(ConstString(Name), Type, SymList);
+    M->FindFunctionSymbols(Name, Type, SymList);
     return SymList.GetSize();
   };
 

@@ -337,6 +337,24 @@ bool XtensaFrameLowering::restoreCalleeSavedRegisters(
   return TargetFrameLowering::restoreCalleeSavedRegisters(MBB, MI, CSI, TRI);
 }
 
+// Reserve the outgoing argument area in the prologue when there are no
+// variable-sized objects and the call frame is at most 1020 bytes. This limit
+// makes sure the emergency spill slot always stays within reach of L32I and
+// S32I.
+bool XtensaFrameLowering::hasReservedCallFrame(
+    const MachineFunction &MF) const {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+
+  // TODO: Without a frame pointer, keep reserving any call frame size as
+  // before. But actually, a call frame larger than 1020 bytes should force a
+  // frame pointer, similar to PR #182124. After that is fixed, this check can
+  // be removed.
+  if (!hasFP(MF))
+    return true;
+
+  return !MFI.hasVarSizedObjects() && MFI.getMaxCallFrameSize() <= 1020;
+}
+
 // Eliminate ADJCALLSTACKDOWN, ADJCALLSTACKUP pseudo instructions
 MachineBasicBlock::iterator XtensaFrameLowering::eliminateCallFramePseudoInstr(
     MachineFunction &MF, MachineBasicBlock &MBB,

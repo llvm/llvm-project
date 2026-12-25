@@ -133,8 +133,8 @@ static Status ValidateNamedSummary(const char *str, void *) {
     return Status::FromErrorStringWithFormat(
         "must specify a valid named summary");
   TypeSummaryImplSP summary_sp;
-  if (!DataVisualization::NamedSummaryFormats::GetSummaryFormat(
-          ConstString(str), summary_sp))
+  if (!DataVisualization::NamedSummaryFormats::GetSummaryFormat(str,
+                                                                summary_sp))
     return Status::FromErrorStringWithFormat(
         "must specify a valid named summary");
   return Status();

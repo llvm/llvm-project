@@ -186,6 +186,10 @@ bool DIEAttributeCloner::shouldSkipAttribute(
   case dwarf::DW_AT_low_pc:
   case dwarf::DW_AT_high_pc:
   case dwarf::DW_AT_ranges:
+  // The linked line table has no sequence for a function that does not
+  // reference a live address, so drop DW_AT_LLVM_stmt_sequence with the
+  // address attributes.
+  case dwarf::DW_AT_LLVM_stmt_sequence:
     if (InUnit.getGlobalData().getOptions().UpdateIndexTablesOnly)
       return false;
 

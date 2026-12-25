@@ -20,14 +20,8 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace omp {
-
 #define GEN_PASS_DEF_MARKDECLARETARGETPASS
 #include "mlir/Dialect/OpenMP/Transforms/Passes.h.inc"
-
-} // namespace omp
-} // namespace mlir
 
 using namespace mlir;
 
@@ -286,7 +280,8 @@ class MarkDeclareTargetPass
       // Update the operation and add callees to the worklist to propagate it.
       declareTargetOp.setDeclareTarget(changedDeviceType,
                                        omp::DeclareTargetCaptureClause::to,
-                                       /*automap=*/false, /*implicit=*/true);
+                                       /*automap=*/false, /*implicit=*/true,
+                                       /*indirect=*/false);
 
       for (auto &callee : calls[workItem.first])
         worklist.push_back({callee.getKey(), changedDeviceType});

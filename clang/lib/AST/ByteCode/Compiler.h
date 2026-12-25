@@ -117,10 +117,9 @@ class Compiler final : public ConstStmtVisitor<Compiler<Emitter>, bool>,
                        public Emitter {
 protected:
   // Aliases for types defined in the emitter.
-  using LabelTy = typename Emitter::LabelTy;
   using AddrTy = typename Emitter::AddrTy;
   using OptLabelTy = UnsignedOrNone;
-  using CaseMap = llvm::DenseMap<const SwitchCase *, LabelTy>;
+  using CaseMap = llvm::DenseMap<const SwitchCase *, uint32_t>;
 
   struct LabelInfo {
     const Stmt *Name;

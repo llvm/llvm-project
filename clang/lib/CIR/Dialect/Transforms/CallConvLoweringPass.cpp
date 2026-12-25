@@ -53,10 +53,8 @@ using namespace mlir;
 using namespace mlir::abi;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CALLCONVLOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 /// Whether \p ty, or an aggregate member/element reached by value (never
 /// through a pointer), is an incomplete record.  Such a record has no known
@@ -74,10 +72,11 @@ static bool hasIncompleteRecordByValue(mlir::Type ty) {
 /// introduced: an sret slot for an indirect return, or an indirect or byref
 /// argument.
 static bool hasIndirectSlot(const FunctionClassification &fc) {
-  if (fc.returnInfo.kind == ArgKind::Indirect)
+  if (fc.returnInfo.getKind() == ArgKind::Indirect)
     return true;
   return llvm::any_of(fc.argInfos, [](const ArgClassification &ac) {
-    return ac.kind == ArgKind::Indirect || ac.kind == ArgKind::IndirectAliased;
+    return ac.getKind() == ArgKind::Indirect ||
+           ac.getKind() == ArgKind::IndirectAliased;
   });
 }
 

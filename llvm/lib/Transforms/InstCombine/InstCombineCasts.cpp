@@ -228,7 +228,9 @@ Instruction *InstCombinerImpl::commonCastTransforms(CastInst &CI) {
   Type *Ty = CI.getType();
 
   if (Value *Res =
-          simplifyCastInst(CI.getOpcode(), Src, Ty, SQ.getWithInstruction(&CI)))
+          simplifyCastInst(CI.getOpcode(), Src, Ty,
+                           isa<PossiblyNonNegInst>(CI) && CI.hasNonNeg(),
+                           SQ.getWithInstruction(&CI)))
     return replaceInstUsesWith(CI, Res);
 
   // Try to eliminate a cast of a cast.
@@ -334,9 +336,17 @@ private:
   [[nodiscard]] static bool canAlwaysEvaluateInType(Value *V, Type *Ty);
 
   /// Check if we traversed all the users of the multi-use values we've seen.
-  [[nodiscard]] bool allPendingVisited() const {
-    return llvm::all_of(Pending,
-                        [this](Value *V) { return Visited.contains(V); });
+  [[nodiscard]] bool allUsesVisited() const {
+    return llvm::all_of(MultiUseValues, [this](const Value *V) {
+      return llvm::all_of(V->uses(), [this](const Use &U) {
+        // For most instructions, evaluating them in a different type will
+        // change the type of all operands. This is not the case for select
+        // conditions. Make sure we don't retain an extra use via the select
+        // condition.
+        return Visited.contains(U.getUser()) &&
+               !(isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0);
+      });
+    });
   }
 
   /// A generic wrapper for canEvaluate* recursions to inject visitation
@@ -429,23 +439,10 @@ private:
     // to create a copy of the original %C to be used in foo(%C). Such
     // duplication might be not profitable.
     //
-    // For this reason, we collect all users of the mult-user values and mark
-    // them as "pending" and defer this decision to the very end. When we are
-    // done and and ready to have a positive verdict, we should double-check all
-    // of the pending users and ensure that we visited them. allPendingVisited
-    // predicate checks exactly that.
-    if (!I->hasOneUse()) {
-      for (Use &U : I->uses()) {
-        // For most instructions, evaluating them in a different type will
-        // change the type of all operands. This is not the case for select
-        // conditions. Make sure we don't retain an extra use via the select
-        // condition.
-        if (isa<SelectInst>(U.getUser()) && U.getOperandNo() == 0)
-          return false;
-
-        Pending.push_back(U.getUser());
-      }
-    }
+    // Record multi-use values here. allUsesVisited() checks their uses only
+    // if the entire expression can be evaluated in Ty.
+    if (!I->hasOneUse())
+      MultiUseValues.push_back(I);
 
     SaveAndRestore RestoreDepth(Depth, Depth + 1);
     const bool Result = Pred(V, Ty);
@@ -482,7 +479,7 @@ private:
   SmallDenseMap<Value *, bool, 8> Visited;
 
   /// A list of pending values to check in the end.
-  SmallVector<Value *, 8> Pending;
+  SmallVector<Value *, 8> MultiUseValues;
 };
 
 } // anonymous namespace
@@ -532,7 +529,7 @@ bool TypeEvaluationHelper::canEvaluateTruncated(Value *V, Type *Ty,
   return TYH.canEvaluateTruncatedImpl(V, Ty, IC, CtxI) &&
          // We need to check whether we visited all users of multi-user values,
          // and we have to do it at the very end, outside of the recursion.
-         TYH.allPendingVisited();
+         TYH.allUsesVisited();
 }
 
 bool TypeEvaluationHelper::canEvaluateTruncatedImpl(Value *V, Type *Ty,
@@ -776,11 +773,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   Value *VecOp;
   ConstantInt *Cst;
-  const APInt *ShiftAmount = nullptr;
+  uint64_t ShiftAmount = 0;
   if (!match(Src, m_OneUse(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)))) &&
       !match(Src,
              m_OneUse(m_LShr(m_ExtractElt(m_Value(VecOp), m_ConstantInt(Cst)),
-                             m_APInt(ShiftAmount)))))
+                             m_ShiftAmt(ShiftAmount)))))
     return nullptr;
 
   auto *VecOpTy = cast<VectorType>(VecOp->getType());
@@ -809,12 +806,11 @@ static Instruction *foldVecExtTruncToExtElt(TruncInst &Trunc,
 
   // Adjust index by the whole number of truncated elements.
   if (ShiftAmount) {
-    // Check shift amount is in range and shifts a whole number of truncated
-    // elements.
-    if (ShiftAmount->uge(SrcBits) || ShiftAmount->urem(DstBits) != 0)
+    // Check that the shift is by a whole number of truncated elements.
+    if (ShiftAmount % DstBits != 0)
       return nullptr;
 
-    uint64_t IdxOfs = ShiftAmount->udiv(DstBits).getZExtValue();
+    uint64_t IdxOfs = ShiftAmount / DstBits;
     // IdxOfs is guaranteed to be less than TruncRatio, so we won't overflow in
     // the adjustment.
     assert(IdxOfs < TruncRatio &&
@@ -1905,7 +1901,7 @@ Instruction *InstCombinerImpl::transformSExtICmp(ICmpInst *Cmp,
 bool TypeEvaluationHelper::canEvaluateSExtd(Value *V, Type *Ty,
                                             unsigned MaxTypeEvalDepth) {
   TypeEvaluationHelper TYH(MaxTypeEvalDepth);
-  return TYH.canEvaluateSExtdImpl(V, Ty) && TYH.allPendingVisited();
+  return TYH.canEvaluateSExtdImpl(V, Ty) && TYH.allUsesVisited();
 }
 
 bool TypeEvaluationHelper::canEvaluateSExtdImpl(Value *V, Type *Ty) {

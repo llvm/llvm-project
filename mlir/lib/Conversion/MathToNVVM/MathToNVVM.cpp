@@ -1,4 +1,4 @@
-//===-- MathToNVVM.cpp - conversion from Math to CUDA libdevice calls ----===//
+//===-- MathToNVVM.cpp - conversion from Math to CUDA libdevice calls -----===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -25,10 +25,8 @@
 #include "../GPUCommon/GPUOpsLowering.h"
 #include "../GPUCommon/OpToFuncCallLowering.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTMATHTONVVM
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

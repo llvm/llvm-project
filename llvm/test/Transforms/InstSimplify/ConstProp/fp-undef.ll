@@ -542,7 +542,7 @@ define <2 x double> @frem_undef_op0_constant_vec(<2 x double> %x) {
 
 define <2 x double> @maximumnum_nan_op0_vec_partial_poison_op1_poison(<2 x double> %x) {
 ; CHECK-LABEL: @maximumnum_nan_op0_vec_partial_poison_op1_poison(
-; CHECK-NEXT:    ret <2 x double> <double +qnan, double poison>
+; CHECK-NEXT:    ret <2 x double> poison
 ;
   %r = call <2 x double> @llvm.maximumnum.v2f64(<2 x double> <double +qnan, double poison>, <2 x double> poison)
   ret <2 x double> %r
@@ -550,7 +550,7 @@ define <2 x double> @maximumnum_nan_op0_vec_partial_poison_op1_poison(<2 x doubl
 
 define <2 x double> @maximumnum_nan_op1_vec_partial_poison_op0_poison(<2 x double> %x) {
 ; CHECK-LABEL: @maximumnum_nan_op1_vec_partial_poison_op0_poison(
-; CHECK-NEXT:    ret <2 x double> <double +qnan, double poison>
+; CHECK-NEXT:    ret <2 x double> poison
 ;
   %r = call <2 x double> @llvm.maximumnum.v2f64(<2 x double> poison, <2 x double> <double +qnan, double poison>)
   ret <2 x double> %r
@@ -558,7 +558,7 @@ define <2 x double> @maximumnum_nan_op1_vec_partial_poison_op0_poison(<2 x doubl
 
 define <2 x double> @minimumnum_nan_op0_vec_partial_poison_op1_poison(<2 x double> %x) {
 ; CHECK-LABEL: @minimumnum_nan_op0_vec_partial_poison_op1_poison(
-; CHECK-NEXT:    ret <2 x double> <double +qnan, double poison>
+; CHECK-NEXT:    ret <2 x double> poison
 ;
   %r = call <2 x double> @llvm.minimumnum.v2f64(<2 x double> <double +qnan, double poison>, <2 x double> poison)
   ret <2 x double> %r
@@ -566,7 +566,7 @@ define <2 x double> @minimumnum_nan_op0_vec_partial_poison_op1_poison(<2 x doubl
 
 define <2 x double> @minimumnum_nan_op1_vec_partial_poison_op0_poison(<2 x double> %x) {
 ; CHECK-LABEL: @minimumnum_nan_op1_vec_partial_poison_op0_poison(
-; CHECK-NEXT:    ret <2 x double> <double +qnan, double poison>
+; CHECK-NEXT:    ret <2 x double> poison
 ;
   %r = call <2 x double> @llvm.minimumnum.v2f64(<2 x double> poison, <2 x double> <double +qnan, double poison>)
   ret <2 x double> %r
@@ -606,7 +606,7 @@ define <2 x double> @minimum_nan_op1_vec_partial_undef_op0_undef(<2 x double> %x
 
 define <2 x double> @maxnum_nan_op0_vec_partial_undef_op1_undef(<2 x double> %x) {
 ; CHECK-LABEL: @maxnum_nan_op0_vec_partial_undef_op1_undef(
-; CHECK-NEXT:    ret <2 x double> <double +qnan, double undef>
+; CHECK-NEXT:    ret <2 x double> undef
 ;
   %r = call <2 x double> @llvm.maxnum.v2f64(<2 x double> <double +qnan, double undef>, <2 x double> undef)
   ret <2 x double> %r
@@ -622,7 +622,7 @@ define <2 x double> @maxnum_nan_op1_vec_partial_undef_op0_undef(<2 x double> %x)
 
 define <2 x double> @minnum_nan_op0_vec_partial_undef_op1_undef(<2 x double> %x) {
 ; CHECK-LABEL: @minnum_nan_op0_vec_partial_undef_op1_undef(
-; CHECK-NEXT:    ret <2 x double> <double +qnan, double undef>
+; CHECK-NEXT:    ret <2 x double> undef
 ;
   %r = call <2 x double> @llvm.minnum.v2f64(<2 x double> <double +qnan, double undef>, <2 x double> undef)
   ret <2 x double> %r
@@ -633,5 +633,13 @@ define <2 x double> @minnum_nan_op1_vec_partial_undef_op0_undef(<2 x double> %x)
 ; CHECK-NEXT:    ret <2 x double> <double +qnan, double undef>
 ;
   %r = call <2 x double> @llvm.minnum.v2f64(<2 x double> undef, <2 x double> <double +qnan, double undef>)
+  ret <2 x double> %r
+}
+
+define <2 x double> @minnum_poison_lane() {
+; CHECK-LABEL: @minnum_poison_lane(
+; CHECK-NEXT:    ret <2 x double> <double poison, double 2.000000e+00>
+;
+  %r = call <2 x double> @llvm.minnum.v2f64(<2 x double> <double poison, double 2.0>, <2 x double> <double 1.0, double 3.0>)
   ret <2 x double> %r
 }

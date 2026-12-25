@@ -75,7 +75,7 @@ let Definition = "modulelist_index_cache", Path = "symbols.lldb-index-cache" in 
   def IndexCachePath: Property<"path", "FileSpec">,
     Global,
     DefaultStringValue<"">,
-    Desc<"The path to the LLDB index cache directory.">;
+    Desc<"The path to the LLDB index cache directory. The default is a directory in the platform's cache directory, or the LLDB_DEFAULT_INDEX_CACHE_DIR environment variable if it is set and not empty.">;
   def IndexCacheMaxByteSize: Property<"max-byte-size", "UInt64">,
     Global,
     DefaultUnsignedValue<0>,
@@ -114,6 +114,14 @@ let Definition = "modulelist_experimental", Path = "symbols.experimental" in {
     Global,
     DefaultFalse,
     Desc<"Use TypeSystemClike to model C/C++/Objective-C types in LLDB.">;
+  def TypeSystemClangThreadSafety: Property<"typesystem-clang-thread-safety", "Boolean">,
+    Global,
+    DefaultFalse,
+    Desc<"Guard all accesses to Clang-based type systems with a lock, "
+         "which allows them to be used from several threads at the same time "
+         "(e.g., when evaluating expressions in several targets that share the same modules). "
+         "When this setting is enabled, the Objective-C runtime is not loaded "
+         "for live processes, so Objective-C types and expressions don't work.">;
 }
 
 let Definition = "diagnostics", Path = "diagnostics" in {

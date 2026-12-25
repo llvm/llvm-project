@@ -18,3 +18,20 @@ subroutine unresolved_component
 !$omp parallel reduction(+:a%missing(1:2))
 !$omp end parallel
 end subroutine unresolved_component
+
+module m
+  type base
+  end type
+  type, extends(base) :: derived
+    real r
+  end type
+end module
+
+program main
+  use m
+  type(derived) d(2)
+!ERROR: A variable that is part of another variable cannot appear on the REDUCTION clause
+!ERROR: Reference to 'r' must be a contiguous object
+!$omp parallel reduction(+:d%r)
+!$omp end parallel
+end program

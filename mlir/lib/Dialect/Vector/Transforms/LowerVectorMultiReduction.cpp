@@ -19,12 +19,8 @@
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace vector {
 #define GEN_PASS_DEF_LOWERVECTORMULTIREDUCTION
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
-} // namespace vector
-} // namespace mlir
 
 #define DEBUG_TYPE "vector-multi-reduction"
 
@@ -303,7 +299,8 @@ private:
 
 /// Lowers 2D vector.multi_reduction to a squence of Arith Ops
 ///
-/// The reduction dimension must be the outer-most dimension.
+/// The reduction dimension must be the outer-most dimension. The outer
+/// dimension is unrolled, so it must not be scalable.
 ///
 /// BEFORE:
 ///
@@ -343,6 +340,11 @@ struct TwoDimMultiReductionToElementWise
     if (multiReductionOp.isReducedDim(1) || !multiReductionOp.isReducedDim(0))
       return failure();
 
+    // TODO: Support scalable outer dims.
+    if (multiReductionOp.getSourceVectorType().getScalableDims()[0])
+      return rewriter.notifyMatchFailure(
+          multiReductionOp, "cannot unroll a scalable outer dimension");
+
     Value mask = maskingOp ? maskingOp.getMask() : Value();
 
     auto loc = multiReductionOp.getLoc();
@@ -367,7 +369,8 @@ struct TwoDimMultiReductionToElementWise
 
 /// Lowers 2D vector.multi_reduction to a sequence of vector.reduction Ops.
 ///
-/// The reduction dimension must be the inner-most dimension.
+/// The reduction dimension must be the inner-most dimension. The outer
+/// dimension is unrolled, so it must not be scalable.
 ///
 /// BEFORE:
 ///  vector.multi_reduction <mul>, %src, %acc [1] : vector<2x4xf32> to
@@ -400,6 +403,11 @@ struct TwoDimMultiReductionToReduction
 
     if (multiReductionOp.isReducedDim(0) || !multiReductionOp.isReducedDim(1))
       return failure();
+
+    // TODO: Support scalable outer dims.
+    if (multiReductionOp.getSourceVectorType().getScalableDims()[0])
+      return rewriter.notifyMatchFailure(
+          multiReductionOp, "cannot unroll a scalable outer dimension");
 
     Value mask = maskingOp ? maskingOp.getMask() : nullptr;
 

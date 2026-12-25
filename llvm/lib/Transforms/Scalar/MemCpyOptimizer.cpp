@@ -29,9 +29,9 @@
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/PostDominators.h"
-#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -1389,8 +1389,8 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   // loop if BasicAA is smart enough to understand that dst and dst + src_size
   // are still MustAlias after the transform.
   Value *SrcSize = MemCpy->getLength();
-  if (!isKnownNonZero(SrcSize,
-                      SimplifyQuery(MemCpy->getDataLayout(), DT, AC, MemCpy)))
+  SimplifyQuery SQ(MemCpy->getDataLayout(), DT, AC, MemCpy);
+  if (!isKnownNonZero(SrcSize, SQ))
     return false;
 
   // Check that src and dst of the memcpy aren't the same. While memcpy
@@ -1418,6 +1418,24 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   if (DestSize == SrcSize) {
     eraseInstruction(MemSet);
     return true;
+  }
+
+  if (auto *SetLen = dyn_cast<ConstantInt>(DestSize);
+      SetLen && !MemSet->isForceInlined() && !isa<ConstantInt>(SrcSize)) {
+    APInt MinCopied =
+        computeConstantRangeIncludingKnownBits(SrcSize, /*ForSigned=*/false, SQ)
+            .getUnsignedMin();
+    if (MinCopied.isZero())
+      MinCopied = 1; // SrcSize is known nonzero.
+    unsigned Width = std::max(SetLen->getBitWidth(), MinCopied.getBitWidth());
+    if (MinCopied.zext(Width).uge(SetLen->getValue().zext(Width))) {
+      eraseInstruction(MemSet);
+      return true;
+    }
+
+    // A variable-length tail may turn a few fixed stores into branches or a
+    // library call.
+    return false;
   }
 
   // By default, create an unaligned memset.
@@ -1924,9 +1942,11 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
     return true;
   }
 
-  MemoryUseOrDef *MA = MSSA->getMemoryAccess(M);
-  if (!MA)
-    // Degenerate case: memcpy marked as not accessing memory.
+  // The remaining transformations require a MemoryDef.
+  auto *MemCpyDef = dyn_cast_if_present<MemoryDef>(MSSA->getMemoryAccess(M));
+  if (!MemCpyDef)
+    // Degenerate case: memcpy marked as not accessing memory or only reading
+    // memory.
     return false;
 
   // If copying from a constant, try to turn the memcpy into a memset.
@@ -1938,9 +1958,8 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
         Instruction *NewM = createMemSet(
             Builder, M->getRawDest(), ByteVal, M->getLength(),
             M->getDestAlign(), M->isForceInlined(), M->getAAMetadata());
-        auto *LastDef = cast<MemoryDef>(MA);
         auto *NewAccess =
-            MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
+            MSSAU->createMemoryAccessAfter(NewM, nullptr, MemCpyDef);
         MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
 
         eraseInstruction(M);
@@ -1950,7 +1969,7 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
 
   BatchAAResults BAA(*AA, EEA);
   // FIXME: Not using getClobberingMemoryAccess() here due to PR54682.
-  MemoryAccess *AnyClobber = MA->getDefiningAccess();
+  MemoryAccess *AnyClobber = MemCpyDef->getDefiningAccess();
   MemoryLocation DestLoc = MemoryLocation::getForDest(M);
   const MemoryAccess *DestClobber =
       MSSA->getWalker()->getClobberingMemoryAccess(AnyClobber, DestLoc, BAA);
@@ -2204,6 +2223,9 @@ bool MemCpyOptPass::processByValArgument(CallBase &CB, unsigned ArgNo) {
 /// 4. The memcpy src is not modified during the call. (ModRef check shows no
 /// Mod.)
 bool MemCpyOptPass::processImmutArgument(CallBase &CB, unsigned ArgNo) {
+  if (CB.isInAllocaArgument(ArgNo))
+    return false;
+
   BatchAAResults BAA(*AA, EEA);
   Value *ImmutArg = CB.getArgOperand(ArgNo);
 
@@ -2323,10 +2345,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
       else if (auto *M = dyn_cast<MemMoveInst>(I))
         RepeatInstruction = processMemMove(M, BI);
       else if (auto *CB = dyn_cast<CallBase>(I)) {
+        bool ArgMemIsReadOnly =
+            !isModSet(CB->getMemoryEffects().getModRef(IRMemLocation::ArgMem));
         for (unsigned i = 0, e = CB->arg_size(); i != e; ++i) {
           if (CB->isByValArgument(i))
             MadeChange |= processByValArgument(*CB, i);
-          else if (CB->onlyReadsMemory(i))
+          else if (CB->getArgOperand(i)->getType()->isPointerTy() &&
+                   (CB->onlyReadsMemory(i) || ArgMemIsReadOnly))
             MadeChange |= processImmutArgument(*CB, i);
         }
       }
@@ -2344,14 +2369,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
 }
 
 PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
-  auto &TLI = AM.getResult<TargetLibraryAnalysis>(F);
   auto *AA = &AM.getResult<AAManager>(F);
   auto *AC = &AM.getResult<AssumptionAnalysis>(F);
   auto *DT = &AM.getResult<DominatorTreeAnalysis>(F);
   auto *PDT = &AM.getResult<PostDominatorTreeAnalysis>(F);
   auto *MSSA = &AM.getResult<MemorySSAAnalysis>(F);
 
-  bool MadeChange = runImpl(F, &TLI, AA, AC, DT, PDT, &MSSA->getMSSA());
+  bool MadeChange = runImpl(F, AA, AC, DT, PDT, &MSSA->getMSSA());
   if (!MadeChange)
     return PreservedAnalyses::all();
 
@@ -2361,12 +2385,10 @@ PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PA;
 }
 
-bool MemCpyOptPass::runImpl(Function &F, TargetLibraryInfo *TLI_,
-                            AliasAnalysis *AA_, AssumptionCache *AC_,
-                            DominatorTree *DT_, PostDominatorTree *PDT_,
-                            MemorySSA *MSSA_) {
+bool MemCpyOptPass::runImpl(Function &F, AliasAnalysis *AA_,
+                            AssumptionCache *AC_, DominatorTree *DT_,
+                            PostDominatorTree *PDT_, MemorySSA *MSSA_) {
   bool MadeChange = false;
-  TLI = TLI_;
   AA = AA_;
   AC = AC_;
   DT = DT_;

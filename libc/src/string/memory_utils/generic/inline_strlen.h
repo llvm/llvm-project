@@ -26,7 +26,7 @@ shift_mask(cpp::simd_mask<char> mask, size_t shift) {
   return cpp::from_bitmask<lanes>(cpp::to_bitmask(mask) >> shift);
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE size_t string_length(const char *src) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
   constexpr cpp::simd<char> null_byte = cpp::splat('\0');
 
   size_t alignment = alignof(cpp::simd<char>);
@@ -67,7 +67,7 @@ LIBC_INLINE_VAR constexpr size_t LOOP_BLOCK_SIZE =
 // before s, so the caller needs to guarantee that [s + n - VEC_SIZE, s)
 // is readable and does not contain c.
 template <size_t VecN>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE static const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static const void *
 find_first_character_small(const unsigned char *s, cpp::simd<char> c,
                            size_t n) {
   static_assert(VecN >= 1 && VecN <= LOOP_UNROLL_FACTOR - 1);
@@ -100,7 +100,7 @@ find_first_character_small(const unsigned char *s, cpp::simd<char> c,
 // A find_first_character implementation for large inputs. The input is
 // expected to be aligned to LOOP_BLOCK_SIZE. There is then a loop that
 // does four VEC_SIZE loads per iteration.
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE static const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static const void *
 find_first_aligned_loop(const cpp::simd<char> *s, cpp::simd<char> c, size_t n) {
   LIBC_LOOP_NOUNROLL
   for (;;) {
@@ -133,7 +133,7 @@ find_first_aligned_loop(const cpp::simd<char> *s, cpp::simd<char> c, size_t n) {
   }
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_ALWAYS_INLINE static const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static const void *
 find_first_character(const unsigned char *s, unsigned char c, size_t n) {
   // s doesn't have to be dereferenceable if there is nothing to search.
   if (n == 0)

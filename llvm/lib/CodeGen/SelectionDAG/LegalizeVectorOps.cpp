@@ -194,6 +194,9 @@ class VectorLegalizer {
 
   void PromoteVECTOR_COMPRESS(SDNode *Node, SmallVectorImpl<SDValue> &Results);
 
+  void PromoteVECTOR_SHUFFLE_VAR(SDNode *Node,
+                                 SmallVectorImpl<SDValue> &Results);
+
 public:
   VectorLegalizer(SelectionDAG& dag) :
       DAG(dag), TLI(dag.getTargetLoweringInfo()) {}
@@ -300,7 +303,7 @@ SDValue VectorLegalizer::LegalizeOp(SDValue Op) {
     EVT LoadedVT = LD->getMemoryVT();
     if (LoadedVT.isVector() && ExtType != ISD::NON_EXTLOAD)
       Action = TLI.getLoadAction(LD->getValueType(0), LoadedVT, LD->getAlign(),
-                                 LD->getAddressSpace(), ExtType, false);
+                                 LD->getAddressSpace(), ExtType);
     break;
   }
   case ISD::STORE: {
@@ -773,6 +776,19 @@ void VectorLegalizer::PromoteVECTOR_COMPRESS(
   Results.push_back(Result);
 }
 
+void VectorLegalizer::PromoteVECTOR_SHUFFLE_VAR(
+    SDNode *Node, SmallVectorImpl<SDValue> &Results) {
+  SDLoc DL(Node);
+  MVT VT = Node->getSimpleValueType(0);
+  MVT PromotedVT = TLI.getTypeToPromoteTo(Node->getOpcode(), VT);
+  // Zero-extend so the truncate back can see the high bits are clear.
+  SDValue Vec =
+      DAG.getNode(ISD::ZERO_EXTEND, DL, PromotedVT, Node->getOperand(0));
+  SDValue Result = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, PromotedVT, Vec,
+                               Node->getOperand(1));
+  Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, VT, Result));
+}
+
 void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   // For a few operations there is a specific concept for promotion based on
   // the operand's type.
@@ -828,6 +844,9 @@ void VectorLegalizer::Promote(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     return;
   case ISD::VECTOR_COMPRESS:
     PromoteVECTOR_COMPRESS(Node, Results);
+    return;
+  case ISD::VECTOR_SHUFFLE_VAR:
+    PromoteVECTOR_SHUFFLE_VAR(Node, Results);
     return;
 
   case ISD::FP_ROUND:
@@ -1254,6 +1273,13 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   case ISD::USHLSAT:
   case ISD::SSHLSAT:
     if (SDValue Expanded = TLI.expandShlSat(Node, DAG)) {
+      Results.push_back(Expanded);
+      return;
+    }
+    break;
+  case ISD::LRINT:
+  case ISD::LLRINT:
+    if (SDValue Expanded = TLI.expandXRINT(Node, DAG)) {
       Results.push_back(Expanded);
       return;
     }

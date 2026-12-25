@@ -277,6 +277,7 @@ public:
     AMDGPUSubArch1250S,
     AMDGPUSubArch1250,
     AMDGPUSubArch1251,
+    AMDGPUSubArch1260,
 
     AMDGPUSubArch13,
     AMDGPUSubArch1310,
@@ -301,7 +302,8 @@ public:
     OpenEmbedded,
     Intel,
     Meta,
-    LastVendorType = Meta
+    Nintendo,
+    LastVendorType = Nintendo
   };
   enum OSType {
     UnknownOS,
@@ -355,7 +357,8 @@ public:
     Firmware,
     QURT,
     H2,
-    LastOSType = H2
+    NintendoOS,
+    LastOSType = NintendoOS
   };
   enum EnvironmentType {
     UnknownEnvironment,
@@ -759,6 +762,8 @@ public:
   bool isOSSolaris() const { return getOS() == Triple::Solaris; }
 
   bool isOSIAMCU() const { return getOS() == Triple::ELFIAMCU; }
+
+  bool isNintendoOS() const { return getOS() == Triple::NintendoOS; }
 
   bool isOSUnknown() const { return getOS() == Triple::UnknownOS; }
 
@@ -1202,7 +1207,9 @@ public:
   bool isSPARC() const { return isSPARC32() || isSPARC64(); }
 
   /// Tests whether the target is SystemZ.
-  bool isSystemZ() const { return getArch() == Triple::systemz; }
+  bool isSystemZ() const {
+    return getArch() == Triple::systemz || getArch() == Triple::systemz32;
+  }
 
   /// Tests whether the target is x86 (32- or 64-bit).
   bool isX86() const {
@@ -1503,6 +1510,9 @@ public:
                                            const VersionTuple &Version);
 
   LLVM_ABI ExceptionHandling getDefaultExceptionHandling() const;
+
+  /// Returns the relocation model used by the target if none is specified.
+  LLVM_ABI Reloc::Model getDefaultRelocModel() const;
 
   /// Compute the LLVM IR data layout string based on the triple. Some targets
   /// customize the layout based on the ABIName string.
