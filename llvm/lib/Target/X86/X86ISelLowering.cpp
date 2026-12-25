@@ -52344,12 +52344,15 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   unsigned EltBits = VT.getScalarSizeInBits();
-  auto FitsBits = [&](SDValue V, unsigned Bits, bool Signed) {
-    return Signed ? DAG.ComputeNumSignBits(V) + Bits > EltBits
-                  : DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
+  auto FitsUnsignedBits = [&](SDValue V, unsigned Bits) {
+    return DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
   };
-  auto FitsFP = [&, IsSigned](SDValue V, const fltSemantics &Sem) {
-    return FitsBits(V, APFloat::semanticsPrecision(Sem), IsSigned);
+  auto FitsBits = [&, IsSigned](SDValue V, unsigned Bits) {
+    return IsSigned ? DAG.ComputeNumSignBits(V) + Bits > EltBits
+                    : FitsUnsignedBits(V, Bits);
+  };
+  auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
+    return FitsBits(V, APFloat::semanticsPrecision(Sem));
   };
   auto BothFitFP = [&](const fltSemantics &Sem) {
     return FitsFP(Dividend, Sem) && FitsFP(Divisor, Sem);
@@ -52363,15 +52366,14 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
       DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) && NumElts >= 16 &&
       NumElts <= 64 && isPowerOf2_32(NumElts) && EltBits >= 8 &&
       !DAG.shouldOptForSize();
-  // C and C++ also promote unsigned bytes to signed integers.
+  // Masked signed div/rem can have zero-extended unsigned byte operands.
   bool UseUnsignedLookup = CanUseLookupTable && IsSigned && EltBits > 8 &&
-                           FitsBits(Dividend, 8, /*Signed=*/false) &&
-                           FitsBits(Divisor, 8, /*Signed=*/false);
+                           FitsUnsignedBits(Dividend, 8) &&
+                           FitsUnsignedBits(Divisor, 8);
   IsSigned = IsSigned && !UseUnsignedLookup;
   bool UseLookupTableDiv =
-      CanUseLookupTable &&
-      (EltBits == 8 || UseUnsignedLookup ||
-       (FitsBits(Dividend, 8, IsSigned) && FitsBits(Divisor, 8, IsSigned)));
+      CanUseLookupTable && (EltBits == 8 || UseUnsignedLookup ||
+                            (FitsBits(Dividend, 8) && FitsBits(Divisor, 8)));
 
   // i64 needs the qq converts which is AVX512DQ only.
   bool NarrowI64 = EltBits == 64 && Subtarget.hasDQI() &&
