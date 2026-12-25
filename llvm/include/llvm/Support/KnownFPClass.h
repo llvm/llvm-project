@@ -661,12 +661,12 @@ public:
   LLVM_ABI static KnownFPClass ldexp(const KnownFPClass &Src,
                                      const APInt &ConstantRangeMin,
                                      const APInt &ConstantRangeMax,
-                                     const fltSemantics &Flt,
-                                     DenormalMode Mode);
+                                     const fltSemantics &Flt, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
   LLVM_ABI static KnownFPClass ldexp(const KnownFPClass &Src,
                                      const KnownBits &ExpBits,
-                                     const fltSemantics &Flt,
-                                     DenormalMode Mode);
+                                     const fltSemantics &Flt, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for pow
   LLVM_ABI static KnownFPClass pow(const KnownFPClass &LHS,

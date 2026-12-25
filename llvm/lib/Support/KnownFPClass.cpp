@@ -1797,10 +1797,13 @@ KnownFPClass KnownFPClass::frexp_mant(const KnownFPClass &KnownSrc_,
 KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
                                  const APInt &ConstantRangeExpMin,
                                  const APInt &ConstantRangeExpMax,
-                                 const fltSemantics &Flt, DenormalMode Mode) {
+                                 const fltSemantics &Flt, DenormalMode Mode,
+                                 bool MayBeNSZ) {
   KnownFPClass Known;
 
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+    KnownSrc |= fcZero;
 
   if (ConstantRangeExpMin.isZero() && ConstantRangeExpMax.isZero()) {
     // ldexp(x, 0) -> x
@@ -1854,9 +1857,10 @@ KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
 
 KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc,
                                  const KnownBits &ExpBits,
-                                 const fltSemantics &Flt, DenormalMode Mode) {
+                                 const fltSemantics &Flt, DenormalMode Mode,
+                                 bool MayBeNSZ) {
   return ldexp(KnownSrc, ExpBits.getSignedMinValue(),
-               ExpBits.getSignedMaxValue(), Flt, Mode);
+               ExpBits.getSignedMaxValue(), Flt, Mode, MayBeNSZ);
 }
 
 KnownFPClass KnownFPClass::pow(const KnownFPClass &KnownLHS,
