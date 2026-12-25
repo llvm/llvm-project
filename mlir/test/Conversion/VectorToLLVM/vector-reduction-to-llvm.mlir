@@ -574,3 +574,33 @@ func.func @masked_reduce_xor_i8_scalable(%arg0: vector<[32]xi8>, %mask : vector<
 // CHECK:           %[[CAST_I32:.*]] = arith.index_cast %[[CAST_IDX]] : index to i32
 // CHECK:           %[[VL_MUL:.*]] = arith.muli %[[VL_BASE]], %[[CAST_I32]] : i32
 // CHECK:           "llvm.intr.vp.reduce.xor"(%[[NEUTRAL]], %[[INPUT]], %[[MASK]], %[[VL_MUL]]) : (i8, vector<[32]xi8>, vector<[32]xi1>, i32) -> i8
+
+// -----
+
+// Reductions over float types that have no LLVM equivalent are not converted.
+
+func.func @reduce_unsupported_fp_type(%arg0: vector<4xf8E4M3FN>, %arg1: vector<4xf4E2M1FN>) -> (f8E4M3FN, f4E2M1FN) {
+  %0 = vector.reduction <maximumf>, %arg0 : vector<4xf8E4M3FN> into f8E4M3FN
+  %1 = vector.reduction <add>, %arg1 : vector<4xf4E2M1FN> into f4E2M1FN
+  return %0, %1 : f8E4M3FN, f4E2M1FN
+}
+
+// CHECK-LABEL:   func.func @reduce_unsupported_fp_type(
+// CHECK:           vector.reduction <maximumf>, %{{.*}} : vector<4xf8E4M3FN> into f8E4M3FN
+// CHECK:           vector.reduction <add>, %{{.*}} : vector<4xf4E2M1FN> into f4E2M1FN
+
+// -----
+
+func.func @masked_reduce_unsupported_fp_type(%arg0: vector<4xf8E4M3FN>, %arg1: vector<4xf4E2M1FN>, %mask : vector<4xi1>) -> (f8E4M3FN, f4E2M1FN, f8E4M3FN, f8E4M3FN) {
+  %0 = vector.mask %mask { vector.reduction <maximumf>, %arg0 : vector<4xf8E4M3FN> into f8E4M3FN } : vector<4xi1> -> f8E4M3FN
+  %1 = vector.mask %mask { vector.reduction <maxnumf>, %arg1 : vector<4xf4E2M1FN> into f4E2M1FN } : vector<4xi1> -> f4E2M1FN
+  %2 = vector.mask %mask { vector.reduction <maximumnumf>, %arg0 : vector<4xf8E4M3FN> into f8E4M3FN } : vector<4xi1> -> f8E4M3FN
+  %3 = vector.mask %mask { vector.reduction <add>, %arg0 : vector<4xf8E4M3FN> into f8E4M3FN } : vector<4xi1> -> f8E4M3FN
+  return %0, %1, %2, %3 : f8E4M3FN, f4E2M1FN, f8E4M3FN, f8E4M3FN
+}
+
+// CHECK-LABEL:   func.func @masked_reduce_unsupported_fp_type(
+// CHECK:           vector.mask %{{.*}} { vector.reduction <maximumf>, %{{.*}} : vector<4xf8E4M3FN> into f8E4M3FN }
+// CHECK:           vector.mask %{{.*}} { vector.reduction <maxnumf>, %{{.*}} : vector<4xf4E2M1FN> into f4E2M1FN }
+// CHECK:           vector.mask %{{.*}} { vector.reduction <maximumnumf>, %{{.*}} : vector<4xf8E4M3FN> into f8E4M3FN }
+// CHECK:           vector.mask %{{.*}} { vector.reduction <add>, %{{.*}} : vector<4xf8E4M3FN> into f8E4M3FN }

@@ -849,11 +849,12 @@ static Value lowerPredicatedReductionWithStartValue(
 
 /// Conversion pattern for all vector reductions.
 class VectorReductionOpConversion
-    : public ConvertOpToLLVMPattern<vector::ReductionOp> {
+    : public ConvertOpToLLVMPattern<vector::ReductionOp,
+                                    /*FailOnUnsupportedFP=*/true> {
 public:
   explicit VectorReductionOpConversion(const LLVMTypeConverter &typeConv,
                                        bool reassociateFPRed)
-      : ConvertOpToLLVMPattern<vector::ReductionOp>(typeConv),
+      : ConvertOpToLLVMPattern(typeConv),
         reassociateFPReductions(reassociateFPRed) {}
 
   LogicalResult
@@ -1035,6 +1036,12 @@ public:
       vector::MaskOp maskOp, MaskableOpInterface maskableOp,
       ConversionPatternRewriter &rewriter) const override {
     auto reductionOp = cast<ReductionOp>(maskableOp.getOperation());
+    // Bail on unsupported floating point types.
+    if (LLVM::detail::opHasUnsupportedFloatingPointTypes(reductionOp,
+                                                         *getTypeConverter()))
+      return rewriter.notifyMatchFailure(maskOp,
+                                         "unsupported floating point type");
+
     auto kind = reductionOp.getKind();
     Type eltType = reductionOp.getResult().getType();
     Type llvmType = typeConverter->convertType(eltType);
