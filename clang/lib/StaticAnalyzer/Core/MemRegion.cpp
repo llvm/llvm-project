@@ -22,6 +22,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/PrettyPrinter.h"
 #include "clang/AST/RecordLayout.h"
+#include "clang/AST/StmtCXX.h"
 #include "clang/AST/Type.h"
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Analysis/Support/BumpVector.h"
@@ -1054,6 +1055,22 @@ static bool isStdStreamVar(const VarDecl *D) {
          (N == "stdin" || N == "stdout" || N == "stderr");
 }
 
+/// Returns true if \p D is the implicit promise object of a coroutine.
+///
+/// The analyzer only models the user-written body of a coroutine (see
+/// AnalysisDeclContext::getBody()). The promise is constructed before that
+/// body runs, so its construction never appears in the CFG, yet the body
+/// refers to it (e.g. co_return calls promise.return_value()).
+static bool isCoroutinePromise(const VarDecl *D) {
+  if (!D->isImplicit())
+    return false;
+  const auto *FD = dyn_cast<FunctionDecl>(D->getDeclContext());
+  if (!FD)
+    return false;
+  const auto *Body = dyn_cast_or_null<CoroutineBodyStmt>(FD->getBody());
+  return Body && Body->getPromiseDecl() == D;
+}
+
 const VarRegion *MemRegionManager::getVarRegion(const VarDecl *D,
                                                 const StackFrame *SF) {
   assert(SF);
@@ -1138,7 +1155,10 @@ const VarRegion *MemRegionManager::getVarRegion(const VarDecl *D,
       sReg = getUnknownRegion();
     } else {
       if (D->hasLocalStorage()) {
-        sReg = isa<ParmVarDecl, ImplicitParamDecl>(D)
+        // The coroutine promise lives in the argument space: like a
+        // parameter, it already exists when the analyzed body begins, so its
+        // contents are symbolic instead of garbage.
+        sReg = isa<ParmVarDecl, ImplicitParamDecl>(D) || isCoroutinePromise(D)
                    ? static_cast<const MemRegion *>(getStackArgumentsRegion(SF))
                    : static_cast<const MemRegion *>(getStackLocalsRegion(SF));
       }
