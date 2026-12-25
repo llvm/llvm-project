@@ -3667,11 +3667,9 @@ foldRoundUpIntegerWithPow2Alignment(SelectInst &SI,
 
   // Match even if the AND and ADD are swapped.
   const APInt *BiasCst, *HighBitMaskCst;
-  bool IsAndOfAdd =
-      match(XBiasedHighBits,
-            m_And(m_Add(m_Specific(X),
-                        m_APIntAllowPoison(BiasCst)),
-                  m_APIntAllowPoison(HighBitMaskCst)));
+  bool IsAndOfAdd = match(
+      XBiasedHighBits, m_And(m_Add(m_Specific(X), m_APIntAllowPoison(BiasCst)),
+                             m_APIntAllowPoison(HighBitMaskCst)));
   if (!IsAndOfAdd &&
       !match(XBiasedHighBits,
              m_Add(m_And(m_Specific(X), m_APIntAllowPoison(HighBitMaskCst)),
@@ -3689,8 +3687,7 @@ foldRoundUpIntegerWithPow2Alignment(SelectInst &SI,
 
   // (X & -Alignment) + LowBitMask does not round up, so a bias of LowBitMask
   // is only valid when the add is inside the and.
-  if (*BiasCst != AlignmentCst &&
-      (!IsAndOfAdd || *BiasCst != *LowBitMaskCst))
+  if (*BiasCst != AlignmentCst && (!IsAndOfAdd || *BiasCst != *LowBitMaskCst))
     return nullptr;
 
   if (!XBiasedHighBits->hasOneUse()) {
