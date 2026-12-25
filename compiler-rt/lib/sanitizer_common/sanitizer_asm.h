@@ -69,7 +69,14 @@
 // $t9 to get the address of current function, instead of PCREL, even
 // on MIPSr6. To be compatiable with them, we have to set $t9 properly.
 // MIPS uses GOT to get the address of preemptible functions.
-#if defined(__mips64)
+#if defined(__mips64) && _MIPS_SIM == _ABIN32 /* clang-format off */
+#  define C_ASM_TAIL_CALL(t_func, i_func)                       \
+    "lui $t8, %hi(%neg(%gp_rel(" t_func ")))\n"                 \
+    "addu $t8, $t8, $t9\n"                                      \
+    "addiu $t8, $t8, %lo(%neg(%gp_rel(" t_func ")))\n"          \
+    "lw $t9, %got_disp(" i_func ")($t8)\n"                      \
+    "jr $t9\n"
+#elif defined(__mips64) /* clang-format on */
 #  define C_ASM_TAIL_CALL(t_func, i_func)                       \
     "lui $t8, %hi(%neg(%gp_rel(" t_func ")))\n"                 \
     "daddu $t8, $t8, $t9\n"                                     \
