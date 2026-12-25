@@ -230,16 +230,16 @@ DynamicLoaderFreeBSDKernel::CreateInstance(lldb_private::Process *process,
     }
   }
 
-  // ProcessFreeBSDKernelCore explicitly selects this plugin after libkvm has
-  // established the kernel's section load addresses.  Some architectures do
-  // not map the ELF file and program headers at the kernel's load address, so
-  // use the supplied kernel module instead of requiring an in-memory header.
+  // A core plugin may have already set the kernel's section load addresses.
+  // Some kernels do not map the ELF headers at the load address.
   if (force && exec) {
     Address base_address = exec->GetObjectFile()->GetBaseAddress();
     addr_t kernel_address = base_address.GetLoadAddress(&process->GetTarget());
-    if (kernel_address == LLDB_INVALID_ADDRESS)
+    const bool kernel_already_loaded = kernel_address != LLDB_INVALID_ADDRESS;
+    if (!kernel_already_loaded)
       kernel_address = base_address.GetFileAddress();
-    return new DynamicLoaderFreeBSDKernel(process, kernel_address);
+    return new DynamicLoaderFreeBSDKernel(process, kernel_address,
+                                          kernel_already_loaded);
   }
 
   // At this point we have checked the target is a FreeBSD kernel and all we
@@ -247,7 +247,8 @@ DynamicLoaderFreeBSDKernel::CreateInstance(lldb_private::Process *process,
   const addr_t kernel_address = FindFreeBSDKernel(process);
 
   if (CheckForKernelImageAtAddress(process, kernel_address).IsValid())
-    return new DynamicLoaderFreeBSDKernel(process, kernel_address);
+    return new DynamicLoaderFreeBSDKernel(process, kernel_address,
+                                          /*kernel_already_loaded=*/false);
 
   return nullptr;
 }
@@ -401,10 +402,11 @@ lldb_private::UUID DynamicLoaderFreeBSDKernel::CheckForKernelImageAtAddress(
 void DynamicLoaderFreeBSDKernel::DebuggerInit(
     lldb_private::Debugger &debugger) {}
 
-DynamicLoaderFreeBSDKernel::DynamicLoaderFreeBSDKernel(Process *process,
-                                                       addr_t kernel_address)
+DynamicLoaderFreeBSDKernel::DynamicLoaderFreeBSDKernel(
+    Process *process, addr_t kernel_address, bool kernel_already_loaded)
     : DynamicLoader(process), m_process(process),
-      m_kernel_load_address(kernel_address), m_mutex() {
+      m_kernel_load_address(kernel_address),
+      m_kernel_already_loaded(kernel_already_loaded), m_mutex() {
   process->SetCanRunCode(false);
 }
 
@@ -875,6 +877,8 @@ void DynamicLoaderFreeBSDKernel::LoadKernelModules() {
     if (is_kernel(module_sp.get())) {
       m_kernel_image_info.SetModule(module_sp);
       m_kernel_image_info.SetIsKernel(true);
+      if (m_kernel_already_loaded)
+        m_kernel_image_info.SetStopID(m_process->GetStopID());
     }
 
     // Set name for kernel
