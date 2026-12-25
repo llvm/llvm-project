@@ -131,8 +131,8 @@ static bool isAbsoluteOrTls(const Symbol &sym) {
 // Returns true if Expr refers a PLT entry.
 static bool needsPlt(RelExpr expr) {
   return oneof<R_PLT, R_PLT_PC, R_PLT_GOTREL, R_PLT_GOTPLT, R_GOTPLT_GOTREL,
-               R_GOTPLT_PC, RE_LOONGARCH_PLT_PAGE_PC, RE_PPC32_PLTREL,
-               RE_PPC64_CALL_PLT>(expr);
+               R_GOTPLT_PC, RE_LOONGARCH_PLT_PAGE_PC, RE_PPC32_GOTPLT,
+               RE_PPC32_PLTREL, RE_PPC64_CALL_PLT>(expr);
 }
 
 bool lld::elf::needsGot(RelExpr expr) {
@@ -851,9 +851,10 @@ bool RelocScan::isStaticLinkTimeConstant(RelExpr e, RelType type,
             RE_MIPS_GOTREL, RE_MIPS_GOT_OFF, RE_MIPS_GOT_OFF32,
             RE_MIPS_GOT_GP_PC, RE_AARCH64_GOT_PAGE_PC, R_GOT_PC, R_GOTONLY_PC,
             R_GOTPLTONLY_PC, R_PLT_PC, R_PLT_GOTREL, R_PLT_GOTPLT,
-            R_GOTPLT_GOTREL, R_GOTPLT_PC, RE_PPC32_PLTREL, RE_PPC64_CALL_PLT,
-            RE_RISCV_ADD, RE_AARCH64_GOT_PAGE, RE_LOONGARCH_PLT_PAGE_PC,
-            RE_LOONGARCH_GOT, RE_LOONGARCH_GOT_PAGE_PC>(e))
+            R_GOTPLT_GOTREL, R_GOTPLT_PC, RE_PPC32_GOTPLT, RE_PPC32_PLTREL,
+            RE_PPC64_CALL_PLT, RE_RISCV_ADD, RE_AARCH64_GOT_PAGE,
+            RE_LOONGARCH_PLT_PAGE_PC, RE_LOONGARCH_GOT,
+            RE_LOONGARCH_GOT_PAGE_PC>(e))
     return true;
 
   // These never do, except if the entire file is position dependent or if
