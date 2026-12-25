@@ -99,9 +99,17 @@ public:
 
   void UpdateISAToDescriptorMapIfNeeded() override;
 
+  ClassDescriptorSP GetClassDescriptorFromISA(ObjCISA isa) override;
+
 protected:
   // Call CreateInstance instead.
   GNUstepObjCRuntime(Process *process);
+
+  /// Finds a complete Objective-C interface type named \p class_name in the
+  /// target's debug info. Used to attach a real type to a dynamic value when
+  /// the base class's symbol-name-keyed cache misses (the gnustep-2.x class
+  /// symbol is not named after the class).
+  lldb::TypeSP LookupClassTypeInDebugInfo(ConstString class_name);
 
   lldb::ModuleSP m_objc_module_sp;
 };

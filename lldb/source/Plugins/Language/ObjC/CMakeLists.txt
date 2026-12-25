@@ -22,6 +22,7 @@ add_lldb_library(lldbPluginObjCLanguage PLUGIN
     lldbUtility
     lldbValueObject
     lldbPluginAppleObjCRuntime
+    lldbPluginGNUstepObjCRuntime
     lldbPluginTypeSystemClang
   CLANG_LIBS
     clangAST

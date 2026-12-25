@@ -10,6 +10,7 @@
 #include "CFBasicHash.h"
 
 #include "Plugins/LanguageRuntime/ObjC/AppleObjCRuntime/AppleObjCRuntime.h"
+#include "Plugins/LanguageRuntime/ObjC/GNUstepObjCRuntime/GNUstepObjCRuntime.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Target/Target.h"
@@ -230,6 +231,9 @@ bool lldb_private::formatters::NSSetSummaryProvider(
   ObjCLanguageRuntime *runtime = ObjCLanguageRuntime::Get(*process_sp);
 
   if (!runtime)
+    return false;
+  // This reads Apple's Foundation layout, which gnustep-base does not share.
+  if (llvm::isa<GNUstepObjCRuntime>(runtime))
     return false;
 
   ObjCLanguageRuntime::ClassDescriptorSP descriptor(
