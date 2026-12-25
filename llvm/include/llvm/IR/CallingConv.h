@@ -300,6 +300,9 @@ namespace CallingConv {
     /// Used for PISA kernel functions.
     PISA_KERNEL = 128,
 
+    /// x86 wincall for APX to fix calling convention issues for Windows
+    X86_WinCall = 129,
+
     /// The highest possible ID. Must be some 2^k - 1.
     MaxID = 1023
   };
