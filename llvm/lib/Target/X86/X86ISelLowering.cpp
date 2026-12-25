@@ -49753,10 +49753,50 @@ static SDValue commuteSelect(SDNode *N, SelectionDAG &DAG, const SDLoc &DL,
   return DAG.getSelect(DL, LHS.getValueType(), NewCond, RHS, LHS);
 }
 
+// Create the X86 target node for scalar float/double -> signed int
+// with truncation (cvttss2si / cvttsd2si).
+// The target node has defined hardware semantics: it returns the
+// integer-indefinite value (INT_MIN) for NaN and out-of-range inputs.
+static SDValue getCVTTFpToSInt(SDValue X, EVT VT, const SDLoc &DL,
+                               SelectionDAG &DAG, const TargetLowering &TLI) {
+  EVT SrcVT = X.getValueType();
+  if (!SrcVT.isFloatingPoint() || SrcVT.isVector())
+    return SDValue();
+
+  // Keep this narrow initially: scalar f32/f64 -> i32/i64.
+  if (VT != MVT::i32 && VT != MVT::i64)
+    return SDValue();
+  if (SrcVT != MVT::f32 && SrcVT != MVT::f64)
+    return SDValue();
+
+  unsigned EltBits = SrcVT.getScalarSizeInBits();
+  MVT FPVT = SrcVT.getSimpleVT();
+  MVT VecVT = MVT::getVectorVT(FPVT, 128 / EltBits);
+
+  // The reviewer explicitly required this: types must be legal before
+  // creating target-specific nodes.
+  if (!TLI.isTypeLegal(VT) || !TLI.isTypeLegal(VecVT))
+    return SDValue();
+
+  SDValue Vec = DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, VecVT, X);
+  return DAG.getNode(X86ISD::CVTTS2SI, DL, VT, Vec);
+}
+
 /// Do target-specific dag combines on SELECT and VSELECT nodes.
 static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
                              TargetLowering::DAGCombinerInfo &DCI,
                              const X86Subtarget &Subtarget) {
+  auto getFpToSIntSource = [](SDValue V) -> SDValue {
+  if (V.getOpcode() == ISD::FP_TO_SINT)
+    return V.getOperand(0);
+
+  if (V.getOpcode() == X86ISD::CVTTS2SI) {
+    SDValue Vec = V.getOperand(0);
+    if (Vec.getOpcode() == ISD::SCALAR_TO_VECTOR)
+      return Vec.getOperand(0);
+  }
+  return SDValue();
+};
   SDLoc DL(N);
   SDValue Cond = N->getOperand(0);
   SDValue LHS = N->getOperand(1);
@@ -50024,6 +50064,42 @@ static SDValue combineSelect(SDNode *N, SelectionDAG &DAG,
     SDValue Cond0 = Cond.getOperand(0);
     SDValue Cond1 = Cond.getOperand(1);
     ISD::CondCode CC = Cond.getOperandCondCode(2);
+
+  // Fold a guarded fptosi into an X86 target conversion when the
+  // guard covers exactly the poison domain of the conversion and the
+  // fallback is the hardware integer-indefinite value (INT_MIN).
+  //
+  // The generic ISD::FP_TO_SINT is only a pattern anchor. The result
+  // returned is X86ISD::CVTTS2SI, which has defined hardware semantics.
+  if (!DCI.isBeforeLegalize() && N->getOpcode() == ISD::SELECT &&
+      (VT == MVT::i32 || VT == MVT::i64) &&
+      isMinSignedConstant(LHS)) {
+
+    SDValue X = getFpToSIntSource(RHS);
+    if (X) {
+      bool IsNaNCheck =
+          CC == ISD::SETUO && Cond0 == Cond1 && Cond0 == X;
+
+      bool IsRangeCheck = false;
+      if (CC == ISD::SETOGE &&
+          Cond0.getOpcode() == ISD::FABS &&
+          Cond0.getOperand(0) == X) {
+        if (auto *C = dyn_cast<ConstantFPSDNode>(Cond1)) {
+          unsigned N = VT.getScalarSizeInBits();
+          APFloat MaxAbsFP(X.getValueType().getFltSemantics());
+          MaxAbsFP.convertFromAPInt(APInt::getSignedMinValue(N),
+                                    /*IsSigned=*/false,
+                                    APFloat::rmNearestTiesToEven);
+          IsRangeCheck = C->getValueAPF().bitwiseIsEqual(MaxAbsFP);
+        }
+      }
+
+      if (IsNaNCheck || IsRangeCheck) {
+        if (SDValue Conv = getCVTTFpToSInt(X, VT, DL, DAG, TLI))
+          return Conv;
+      }
+    }
+  }
 
     // Canonicalize min/max:
     // (x > 0) ? x : 0 -> (x >= 0) ? x : 0
