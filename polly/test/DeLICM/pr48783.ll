@@ -2,7 +2,11 @@
 ;
 ; llvm.org/PR48783
 ;
-; PHI predecessors of statement instances can only be reliably derived in defined behaviour situations. In this case, the inner loop's counter would overflow when its upper bound (%call24) is lower than its lower bound (2). However, due to the nsw flag, this would be undefined behavior and therefore not added to any runtime-check context, but to the defined-behaviour context.
+; PHI predecessors can only be derived reliably for defined executions.
+; Polly needs a runtime check for %call24 < 0 because zext turns negative
+; values into large positive loop bounds. For %call24 in [0, 2], the first
+; exit test already compares 3 against the bound. Reaching it would require
+; the nsw increment to overflow, so these cases are undefined.
 ;
 ; Derived from test case pr41656.ll
 ;
@@ -82,7 +86,7 @@ attributes #2 = { nounwind }
 
 
 ; CHECK:      Invalid Context:
-; CHECK-NEXT: [call24] -> { : false }
+; CHECK-NEXT: [call24] -> { : call24 < 0 }
 ; CHECK:      Defined Behavior Context:
 ; CHECK-NEXT: [call24] -> {  : 3 <= call24 <= 2147483647 }
 
