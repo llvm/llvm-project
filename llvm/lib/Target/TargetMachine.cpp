@@ -377,22 +377,17 @@ TargetIRAnalysis TargetMachine::getTargetIRAnalysis() const {
 }
 
 StringRef TargetMachine::getTargetABIName(const Module &M) const {
-  if (const auto *MD = cast_or_null<MDString>(M.getModuleFlag("target-abi")))
-    return MD->getString();
+  if (StringRef ABIName = M.getTargetABIFromMD(); !ABIName.empty())
+    return ABIName;
   return Options.MCOptions.getABIName();
 }
 
 void TargetMachine::verifyOptionsConsistency(const Module &M) const {
   // The "target-abi" module flag must agree with the -target-abi option.
   StringRef OptionABI = Options.MCOptions.getABIName();
-  if (!OptionABI.empty()) {
-    if (const auto *MD =
-            cast_or_null<MDString>(M.getModuleFlag("target-abi"))) {
-      if (OptionABI != MD->getString())
-        M.getContext().emitError(
-            "-target-abi option != target-abi module flag");
-    }
-  }
+  StringRef ModuleABI = M.getTargetABIFromMD();
+  if (!OptionABI.empty() && !ModuleABI.empty() && OptionABI != ModuleABI)
+    M.getContext().emitError("-target-abi option != target-abi module flag");
 }
 
 const MCSubtargetInfo &TargetMachine::getMCSubtargetInfo(StringRef CPU,
