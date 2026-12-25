@@ -6539,12 +6539,12 @@ define <4 x float>@test_int_x86_avx512_mask_vfmadd_ss_rm(<4 x float> %x0, <4 x f
 }
 
 
-; FIXME: PR255632 - The load is the addend, not a multiplicand.
+; PR255632 - The load is the addend, not a multiplicand.
 define <4 x float>@test_int_x86_avx512_maskz_vfmadd_ss_rm(<4 x float> %x0, <4 x float> %x1,ptr%ptr_b ,i8 %x3,i32 %x4) {
 ; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_rm:
 ; X64:       # %bb.0:
 ; X64-NEXT:    kmovw %esi, %k1
-; X64-NEXT:    vfmadd132ss {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X64-NEXT:    vfmadd213ss {{.*#+}} xmm0 {%k1} {z} = (xmm1 * xmm0) + mem
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_rm:
@@ -6552,7 +6552,7 @@ define <4 x float>@test_int_x86_avx512_maskz_vfmadd_ss_rm(<4 x float> %x0, <4 x 
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    kmovw %ecx, %k1
-; X86-NEXT:    vfmadd132ss {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X86-NEXT:    vfmadd213ss {{.*#+}} xmm0 {%k1} {z} = (xmm1 * xmm0) + mem
 ; X86-NEXT:    retl
   %q = load float, ptr %ptr_b
   %vecinit.i = insertelement <4 x float> undef, float %q, i32 0
@@ -6567,12 +6567,12 @@ define <4 x float>@test_int_x86_avx512_maskz_vfmadd_ss_rm(<4 x float> %x0, <4 x 
   ret <4 x float> %8
 }
 
-; FIXME: PR255632 - The load is the addend, not a multiplicand.
+; PR255632 - The load is the addend, not a multiplicand.
 define <2 x double> @test_int_x86_avx512_maskz_vfmadd_sd_rm(<2 x double> %x0, <2 x double> %x1, ptr %ptr_b, i8 %x3) {
 ; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_sd_rm:
 ; X64:       # %bb.0:
 ; X64-NEXT:    kmovw %esi, %k1
-; X64-NEXT:    vfmadd132sd {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X64-NEXT:    vfmadd213sd {{.*#+}} xmm0 {%k1} {z} = (xmm1 * xmm0) + mem
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_sd_rm:
@@ -6580,7 +6580,7 @@ define <2 x double> @test_int_x86_avx512_maskz_vfmadd_sd_rm(<2 x double> %x0, <2
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    kmovw %ecx, %k1
-; X86-NEXT:    vfmadd132sd {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X86-NEXT:    vfmadd213sd {{.*#+}} xmm0 {%k1} {z} = (xmm1 * xmm0) + mem
 ; X86-NEXT:    retl
   %a = extractelement <2 x double> %x0, i64 0
   %b = extractelement <2 x double> %x1, i64 0
@@ -6593,22 +6593,20 @@ define <2 x double> @test_int_x86_avx512_maskz_vfmadd_sd_rm(<2 x double> %x0, <2
   ret <2 x double> %res
 }
 
-; FIXME: PR255632 - The load should be folded.
+; PR255632 - The load is a multiplicand and should be folded.
 define <4 x float> @test_int_x86_avx512_maskz_vfmadd_ss_load1(<4 x float> %x0, ptr %ptr_b, <4 x float> %x1, i8 %x3) {
 ; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_load1:
 ; X64:       # %bb.0:
-; X64-NEXT:    vmovss {{.*#+}} xmm2 = mem[0],zero,zero,zero
 ; X64-NEXT:    kmovw %esi, %k1
-; X64-NEXT:    vfmadd213ss {{.*#+}} xmm0 {%k1} {z} = (xmm2 * xmm0) + xmm1
+; X64-NEXT:    vfmadd132ss {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
 ; X64-NEXT:    retq
 ;
 ; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_load1:
 ; X86:       # %bb.0:
-; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    vmovss {{.*#+}} xmm2 = mem[0],zero,zero,zero
-; X86-NEXT:    kmovw %eax, %k1
-; X86-NEXT:    vfmadd213ss {{.*#+}} xmm0 {%k1} {z} = (xmm2 * xmm0) + xmm1
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    kmovw %ecx, %k1
+; X86-NEXT:    vfmadd132ss {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
 ; X86-NEXT:    retl
   %a = extractelement <4 x float> %x0, i64 0
   %b = load float, ptr %ptr_b

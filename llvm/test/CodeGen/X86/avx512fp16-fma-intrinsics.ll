@@ -527,20 +527,20 @@ define <8 x half>@test_int_x86_avx512_maskz_vfmadd_sh(<8 x half> %x0, <8 x half>
   ret <8 x half> %8
 }
 
-; FIXME: PR255632 - The load is the addend, not a multiplicand.
+; PR255632 - The load is the addend, not a multiplicand.
 define <8 x half> @test_int_x86_avx512_maskz_vfmadd_sh_rm(<8 x half> %x0, <8 x half> %x1, ptr %ptr_b, i8 %x3) {
 ; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_sh_rm:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx # encoding: [0x0f,0xb6,0x4c,0x24,0x08]
 ; X86-NEXT:    kmovd %ecx, %k1 # encoding: [0xc5,0xfb,0x92,0xc9]
-; X86-NEXT:    vfmadd132sh (%eax), %xmm1, %xmm0 {%k1} {z} # encoding: [0x62,0xf6,0x75,0x89,0x99,0x00]
+; X86-NEXT:    vfmadd213sh (%eax), %xmm1, %xmm0 {%k1} {z} # encoding: [0x62,0xf6,0x75,0x89,0xa9,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
 ;
 ; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_sh_rm:
 ; X64:       # %bb.0:
 ; X64-NEXT:    kmovd %esi, %k1 # encoding: [0xc5,0xfb,0x92,0xce]
-; X64-NEXT:    vfmadd132sh (%rdi), %xmm1, %xmm0 {%k1} {z} # encoding: [0x62,0xf6,0x75,0x89,0x99,0x07]
+; X64-NEXT:    vfmadd213sh (%rdi), %xmm1, %xmm0 {%k1} {z} # encoding: [0x62,0xf6,0x75,0x89,0xa9,0x07]
 ; X64-NEXT:    retq # encoding: [0xc3]
   %a = extractelement <8 x half> %x0, i64 0
   %b = extractelement <8 x half> %x1, i64 0
