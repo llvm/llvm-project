@@ -203,7 +203,7 @@ void MatchTable::emitUse(raw_ostream &OS) const { OS << "MatchTable" << ID; }
 void MatchTable::emitDeclaration(raw_ostream &OS) const {
   static constexpr unsigned BaseIndent = 4;
   unsigned Indentation = 0;
-  OS << "  constexpr static uint8_t MatchTable" << ID << "[] = {";
+  OS << "  static const uint8_t MatchTable" << ID << "[] = {";
   LineBreak.emit(OS, true, *this);
 
   // We want to display the table index of each line in a consistent
