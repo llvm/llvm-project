@@ -26,7 +26,7 @@ Error LaunchRequestHandler::Run(const LaunchRequestArguments &arguments) const {
     return err;
 
   dap.SetConfiguration(arguments.configuration, /*is_attach=*/false);
-  dap.last_launch_request = arguments;
+  dap.last_launch_args = arguments;
 
   PrintWelcomeMessage();
 
@@ -43,7 +43,11 @@ Error LaunchRequestHandler::Run(const LaunchRequestArguments &arguments) const {
   if (Error err = dap.RunInitCommands())
     return err;
 
-  dap.ConfigureSourceMaps();
+  // The targets launchCommands create copy the global source map.
+  // TODO(da-viper): In server mode warn about launch commands using the global
+  // source map.
+  if (!arguments.launchCommands.empty())
+    dap.ConfigureSourceMaps();
 
   lldb::SBError error;
   lldb::SBTarget target = dap.CreateTarget(dap.configuration.program, error);
@@ -51,6 +55,8 @@ Error LaunchRequestHandler::Run(const LaunchRequestArguments &arguments) const {
     return ToError(error);
 
   dap.SetTarget(target);
+  if (arguments.launchCommands.empty())
+    dap.ConfigureSourceMaps();
 
   // Run any pre run LLDB commands the user specified in the launch.json
   if (Error err = dap.RunPreRunCommands())

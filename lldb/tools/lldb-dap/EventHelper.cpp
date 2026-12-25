@@ -63,8 +63,9 @@ static llvm::DenseSet<AdapterFeature> GetTargetBasedCapabilities(DAP &dap) {
   if (target_triple.starts_with("x86"))
     capabilities.insert(protocol::eAdapterFeatureStepInTargetsRequest);
 
-  // We only support restarting launch requests not attach requests.
-  if (dap.last_launch_request)
+  // We only support restarting launch requests without launchCommands, not
+  // attach requests.
+  if (dap.last_launch_args && dap.last_launch_args->launchCommands.empty())
     capabilities.insert(protocol::eAdapterFeatureRestartRequest);
 
   return capabilities;
