@@ -908,8 +908,8 @@ vpunpcklwd        (%rax), %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  2      8     1.00    *                   vpminuw	(%rax), %zmm17, %zmm19 {%k1}
 # CHECK-NEXT:  1      1     1.00                        vpminuw	%zmm16, %zmm17, %zmm19 {%k1} {z}
 # CHECK-NEXT:  2      8     1.00    *                   vpminuw	(%rax), %zmm17, %zmm19 {%k1} {z}
-# CHECK-NEXT:  1      1     1.00                        vpmovb2m	%zmm0, %k0
-# CHECK-NEXT:  1      1     1.00                        vpmovw2m	%zmm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovb2m	%zmm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovw2m	%zmm0, %k0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2b	%k0, %zmm0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2w	%k0, %zmm0
 # CHECK-NEXT:  1      3     1.00                        vpmovsxbw	%ymm16, %zmm19

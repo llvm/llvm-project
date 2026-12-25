@@ -1602,10 +1602,10 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  2      8     0.50    *                   vpminuw	(%rax), %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  1      1     0.50                        vpminuw	%ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  2      8     0.50    *                   vpminuw	(%rax), %ymm17, %ymm19 {%k1} {z}
-# CHECK-NEXT:  1      1     0.33                        vpmovb2m	%xmm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovw2m	%xmm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovb2m	%ymm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovw2m	%ymm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovb2m	%xmm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovw2m	%xmm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovb2m	%ymm0, %k0
+# CHECK-NEXT:  1      2     1.00                        vpmovw2m	%ymm0, %k0
 # CHECK-NEXT:  1      1     0.33                        vpmovm2b	%k0, %xmm0
 # CHECK-NEXT:  1      1     0.33                        vpmovm2w	%k0, %xmm0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2b	%k0, %ymm0
@@ -2033,7 +2033,7 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]
-# CHECK-NEXT:  -      -     214.67 282.67 8.00   464.67 226.00 226.00
+# CHECK-NEXT:  -      -     217.33 281.33 8.00   463.33 226.00 226.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6.0]  [6.1]  Instructions:
@@ -2541,10 +2541,10 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  -      -      -     0.50    -     0.50   0.50   0.50   vpminuw	(%rax), %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  -      -      -     0.50    -     0.50    -      -     vpminuw	%ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -     0.50    -     0.50   0.50   0.50   vpminuw	(%rax), %ymm17, %ymm19 {%k1} {z}
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovb2m	%xmm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovw2m	%xmm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovb2m	%ymm0, %k0
-# CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovw2m	%ymm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovb2m	%xmm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovw2m	%xmm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovb2m	%ymm0, %k0
+# CHECK-NEXT:  -      -     1.00    -      -      -      -      -     vpmovw2m	%ymm0, %k0
 # CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovm2b	%k0, %xmm0
 # CHECK-NEXT:  -      -     0.33   0.33    -     0.33    -      -     vpmovm2w	%k0, %xmm0
 # CHECK-NEXT:  -      -     0.50    -      -     0.50    -      -     vpmovm2b	%k0, %ymm0

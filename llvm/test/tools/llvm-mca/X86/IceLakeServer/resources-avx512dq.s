@@ -745,8 +745,8 @@ vxorps            (%rax){1to16}, %zmm17, %zmm19 {z}{k1}
 # CHECK-NEXT:  2      6     0.50    *                   vpinsrq	$1, (%rax), %xmm16, %xmm19
 # CHECK-NEXT:  1      1     0.50                        vpmovm2d	%k0, %zmm0
 # CHECK-NEXT:  1      1     0.50                        vpmovm2q	%k0, %zmm0
-# CHECK-NEXT:  1      1     1.00                        vpmovd2m	%zmm0, %k0
-# CHECK-NEXT:  1      1     1.00                        vpmovq2m	%zmm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovd2m	%zmm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovq2m	%zmm0, %k0
 # CHECK-NEXT:  3      15    3.00                        vpmullq	%zmm16, %zmm17, %zmm19
 # CHECK-NEXT:  4      22    3.00    *                   vpmullq	(%rax), %zmm17, %zmm19
 # CHECK-NEXT:  3      15    3.00                        vpmullq	%zmm16, %zmm17, %zmm19 {%k1}

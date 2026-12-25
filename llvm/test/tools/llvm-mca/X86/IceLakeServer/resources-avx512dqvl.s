@@ -961,10 +961,10 @@ vxorps            (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  1      1     0.33                        vpmovm2q	%k0, %xmm0
 # CHECK-NEXT:  1      1     0.33                        vpmovm2d	%k0, %ymm0
 # CHECK-NEXT:  1      1     0.33                        vpmovm2q	%k0, %ymm0
-# CHECK-NEXT:  1      1     1.00                        vpmovd2m	%xmm0, %k0
-# CHECK-NEXT:  1      1     1.00                        vpmovq2m	%xmm0, %k0
-# CHECK-NEXT:  1      1     1.00                        vpmovd2m	%ymm0, %k0
-# CHECK-NEXT:  1      1     1.00                        vpmovq2m	%ymm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovd2m	%xmm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovq2m	%xmm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovd2m	%ymm0, %k0
+# CHECK-NEXT:  1      3     1.00                        vpmovq2m	%ymm0, %k0
 # CHECK-NEXT:  1      1     0.33                        vorpd	%xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  2      7     0.50    *                   vorpd	(%rax), %xmm17, %xmm19
 # CHECK-NEXT:  2      7     0.50    *                   vorpd	(%rax){1to2}, %xmm17, %xmm19
