@@ -8639,7 +8639,18 @@ static bool getGatherLanePattern(MachineInstr &Root,
       MF->getSubtarget<AArch64Subtarget>().getCLOpts().search_limit;
   SmallPtrSet<const MachineInstr *, 16> RemainingLoadInstrs;
   RemainingLoadInstrs.insert(LoadInstrs.begin(), LoadInstrs.end());
+  // Root holds the last lane, so it is merged as well and LoadInstrs does not
+  // include it.
+  RemainingLoadInstrs.insert(&Root);
   const MachineBasicBlock *MBB = Root.getParent();
+
+  // The lane loads are merged into a single sequence at Root's position, so
+  // all of them have to be in Root's MBB: the walk below only covers that MBB
+  // and would not see the memory effects between another block's load and Root.
+  if (any_of(LoadInstrs, [&](const MachineInstr *LoadInstr) {
+        return !LoadInstr || LoadInstr->getParent() != MBB;
+      }))
+    return false;
 
   for (; MBBItr != MBB->begin() && RemainingSteps > 0 &&
          !RemainingLoadInstrs.empty();
@@ -8647,11 +8658,17 @@ static bool getGatherLanePattern(MachineInstr &Root,
     const MachineInstr &CurrInstr = *MBBItr;
 
     // Remove this instruction from remaining loads if it's one we're tracking.
-    RemainingLoadInstrs.erase(&CurrInstr);
+    bool IsMergedList = RemainingLoadInstrs.erase(&CurrInstr) != 0;
 
     // Check for potential aliasing with any of the load instructions to
     // optimize.
     if (CurrInstr.isLoadFoldBarrier())
+      return false;
+
+    // The merged loads form a dependency chain and are re-emitted in chain
+    // order, so they keep their relative order. Any other volatile or atomic
+    // access between them must stay where it is.
+    if (!IsMergedList && CurrInstr.hasOrderedMemoryRef())
       return false;
   }
 
