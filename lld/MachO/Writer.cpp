@@ -1290,39 +1290,43 @@ void Writer::finalizeAddresses() {
   // Note that at this point, __LINKEDIT sections are empty, but we need to
   // determine addresses of other segments/sections before generating its
   // contents.
+  //
+  // Segments with a fixed start address (-segaddr, or the first segment
+  // after __PAGEZERO when -image_base is given) are placed at exactly that
+  // address; the remaining "floating" segments flow upward from wherever
+  // the cursor happens to be. This mirrors ld64's fixed/floating placement
+  // (ld.cpp assignFileOffsets) and is what allows XNU's __PRELINK_TEXT
+  // (fixed at 0xfffffff004004000) to sit *below* the __TEXT image base
+  // 0xfffffff007004000: a fixed segment below the floating cursor never
+  // drags the cursor down with it.
   bool firstSegmentPlaced = false;
+  struct PlacedSegment {
+    uint64_t start;
+    uint64_t end;
+    StringRef name;
+  };
+  SmallVector<PlacedSegment, 8> placedSegments;
   for (OutputSegment *seg : outputSegments) {
     if (seg == linkEditSegment)
       continue;
-    if (!firstSegmentPlaced && seg->name != segment_names::pageZero) {
-      // -image_base fixes the address of the first segment after
-      // __PAGEZERO (the one carrying the Mach header).
-      if (config->imageBase != 0) {
-        if (config->imageBase < addr) {
-          error("-image_base 0x" + utohexstr(config->imageBase) +
-                " overlaps the segments placed before it (ending at 0x" +
-                utohexstr(addr) + ")");
-        } else {
-          addr = config->imageBase;
-        }
-      }
-      firstSegmentPlaced = true;
-    }
-    // -segaddr fixes the start address of a named segment.
+    std::optional<uint64_t> fixedStart;
     auto segStartIt = llvm::find_if(config->segmentStartAddresses,
                                     [&](const SegmentStart &s) {
                                       return s.name == seg->name;
                                     });
     if (segStartIt != config->segmentStartAddresses.end()) {
-      if (segStartIt->address < addr) {
-        warn("-segaddr for " + seg->name + " (0x" +
-             utohexstr(segStartIt->address) +
-             ") is below the current address 0x" + utohexstr(addr) +
-             "; ignoring");
-      } else {
-        addr = segStartIt->address;
-      }
+      fixedStart = segStartIt->address;
+    } else if (!firstSegmentPlaced && config->imageBase != 0 &&
+               seg->name != segment_names::pageZero) {
+      // -image_base fixes the address of the first segment after
+      // __PAGEZERO (the one carrying the Mach header).
+      fixedStart = config->imageBase;
     }
+    firstSegmentPlaced |= seg->name != segment_names::pageZero;
+
+    uint64_t addrBefore = addr;
+    if (fixedStart)
+      addr = *fixedStart;
     seg->addr = addr;
     assignAddresses(seg);
     // codesign / libstuff checks for segment ordering by verifying that
@@ -1341,6 +1345,33 @@ void Writer::finalizeAddresses() {
     seg->vmSize = addr - seg->addr;
     seg->fileSize = fileOff - seg->fileOff;
     seg->assignAddressesToStartEndSymbols();
+    if (fixedStart) {
+      // A fixed segment above the cursor makes the following floating
+      // segments flow after it (ld64: "if TEXT segment address is fixed,
+      // then flow other segments after it"); one below leaves the cursor
+      // alone.
+      placedSegments.push_back(
+          {seg->addr, seg->addr + seg->vmSize, seg->name});
+      addr = std::max(addr, addrBefore);
+    } else if (seg->name != segment_names::pageZero) {
+      placedSegments.push_back(
+          {seg->addr, seg->addr + seg->vmSize, seg->name});
+    }
+  }
+
+  // Fixed-address placement can collide; validate the final layout.
+  llvm::sort(placedSegments,
+             [](const PlacedSegment &a, const PlacedSegment &b) {
+               return a.start < b.start;
+             });
+  for (size_t i = 1; i < placedSegments.size(); ++i) {
+    if (placedSegments[i - 1].end > placedSegments[i].start) {
+      error("segments " + placedSegments[i - 1].name + " (0x" +
+            utohexstr(placedSegments[i - 1].start) + "-0x" +
+            utohexstr(placedSegments[i - 1].end) + ") and " +
+            placedSegments[i].name + " (0x" +
+            utohexstr(placedSegments[i].start) + ") overlap");
+    }
   }
 }
 

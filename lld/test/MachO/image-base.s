@@ -26,6 +26,25 @@
 # RUN:     | FileCheck %s --check-prefix=WARN
 # WARN: warning: -image_base is only implemented for -static output, ignoring
 
+## A fixed segment below the floating cursor is placed at its address and does
+## not drag the cursor down with it (ld64's fixed/floating placement).
+# RUN: %no-lsystem-lld -arch x86_64 -platform_version macos 13.0 13.0 -static \
+# RUN:     -image_base 0x200010000 -segaddr __DATA 0x200000000 -o %t/fixed %t.o
+# RUN: llvm-readobj --macho-segment %t/fixed | FileCheck %s --check-prefix=FIXED
+
+# FIXED:      Name: __TEXT
+# FIXED-NEXT: Size:
+# FIXED-NEXT: vmaddr: 0x200010000
+# FIXED:      Name: __DATA
+# FIXED-NEXT: Size:
+# FIXED-NEXT: vmaddr: 0x200000000
+
+## Overlapping fixed segments are diagnosed.
+# RUN: not %no-lsystem-lld -arch x86_64 -platform_version macos 13.0 13.0 \
+# RUN:     -static -image_base 0x200000000 -segaddr __DATA 0x200000000 \
+# RUN:     -o %t/overlap %t.o 2>&1 | FileCheck %s --check-prefix=OVERLAP
+# OVERLAP: error: segments {{.*}} overlap
+
 .globl _main
 _main:
   ret
