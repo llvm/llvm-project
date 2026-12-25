@@ -9,6 +9,7 @@
 #ifndef MOVEONLY_H
 #define MOVEONLY_H
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 
 #include <cstddef>
@@ -66,6 +67,17 @@ struct std::hash<MoveOnly>
     typedef std::size_t result_type;
     TEST_CONSTEXPR std::size_t operator()(const MoveOnly& x) const {return static_cast<size_t>(x.get());}
 };
+
+
+#if TEST_STD_VER >= 26
+template <>
+struct support::constexpr_hash<MoveOnly>
+{
+    typedef MoveOnly argument_type;
+    typedef std::size_t result_type;
+    constexpr std::size_t operator()(const MoveOnly& x) const {return static_cast<size_t>(x.get());}
+};
+#endif
 
 class TrivialMoveOnly {
     int data_;

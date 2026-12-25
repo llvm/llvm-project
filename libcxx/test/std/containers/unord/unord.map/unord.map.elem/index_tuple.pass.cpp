@@ -22,8 +22,10 @@
 #include <tuple>
 #include <unordered_map>
 
+#include "test_macros.h"
+
 struct my_hash {
-  std::size_t operator()(const std::tuple<int, int>&) const { return 0; }
+  TEST_CONSTEXPR_CXX26 std::size_t operator()(const std::tuple<int, int>&) const { return 0; }
 };
 
 TEST_CONSTEXPR_CXX26 bool test() {
