@@ -152,9 +152,15 @@ sparc::FloatABI sparc::getSparcFloatABI(const Driver &D,
   // Only the hard-float ABI on Sparc is standardized, and it is the
   // default. GCC also supports a nonstandard soft-float ABI mode, also
   // implemented in LLVM. However as this is not standard we set the default
-  // to be hard-float.
+  // to be hard-float, except for the SPARClite CPUs without an FPU, which
+  // default to soft-float.
   if (ABI == sparc::FloatABI::Invalid) {
     ABI = sparc::FloatABI::Hard;
+    if (const Arg *A = Args.getLastArg(options::OPT_mcpu_EQ)) {
+      StringRef CPU = A->getValue();
+      if (CPU == "f930" || CPU == "sparclite86x")
+        ABI = sparc::FloatABI::Soft;
+    }
   }
 
   return ABI;
