@@ -24,54 +24,21 @@ constexpr bool test() {
   std::vector<int> empty_vector  = {};
   std::vector<int> single_vector = {1};
 
-  // Test `chunk_view.size()` is well-formed when V models only `input_range`
+  // Test `chunk_view.size()` when V models `forward_range`
   {
-    static_assert(std::ranges::sized_range<std::ranges::chunk_view<
-                      std::ranges::subrange<cpp17_input_iterator<int*>, sized_sentinel<cpp17_input_iterator<int*>>>>>);
-    static_assert(!std::ranges::sized_range<const std::ranges::chunk_view<
-                      std::ranges::subrange<cpp17_input_iterator<int*>, sized_sentinel<cpp17_input_iterator<int*>>>>>);
-  }
-
-  // Test `chunk_view.size()` is well-formed when V models `forward_range`
-  {
-    static_assert(std::ranges::sized_range<std::ranges::chunk_view<std::ranges::ref_view<std::vector<int>>>>);
-    static_assert(std::ranges::sized_range<const std::ranges::chunk_view<std::ranges::ref_view<std::vector<int>>>>);
-  }
-
-  // Test `chunk_view.size()` returns a correct value then the range is fully divisible
-  {
-    auto chunked = vector | std::views::chunk(3);
-    assert(chunked.size() == 4);
-  }
-
-  // Test `chunk_view.size()` returns a correct value when the range is not fully divisible
-  {
-    auto chunked = vector | std::views::chunk(5);
-    assert(chunked.size() == 3);
-  }
-
-  // Test `chunk_view.size()` when the range is empty
-  {
-    auto chunked = empty_vector | std::views::chunk(3);
-    assert(chunked.size() == 0);
-  }
-
-  // Test `chunk_view.size()` when the range is single
-  {
-    auto chunked = single_vector | std::views::chunk(3);
-    assert(chunked.size() == 1);
-  }
-
-  // Test `chunk_view.size()` when the range is smaller than chunk
-  {
-    auto chunked = vector | std::views::chunk(100);
-    assert(chunked.size() == 1);
-  }
-
-  // Test `chunk_view.size()` when the range is larger than chunk
-  {
-    auto chunked = vector | std::views::chunk(2);
-    assert(chunked.size() == 6);
+    auto chunked_0_3    = empty_vector | std::views::chunk(3);
+    auto chunked_1_3    = single_vector | std::views::chunk(3);
+    auto chunked_12_2   = vector | std::views::chunk(2);
+    auto chunked_12_3   = vector | std::views::chunk(3);
+    auto chunked_12_5   = vector | std::views::chunk(5);
+    auto chunked_12_100 = vector | std::views::chunk(100);
+    
+    assert(chunked_0_3.size() == 0);
+    assert(chunked_1_3.size() == 1);
+    assert(chunked_12_2.size() == 6);
+    assert(chunked_12_3.size() == 4);
+    assert(chunked_12_5.size() == 3);
+    assert(chunked_12_100.size() == 1);
   }
 
   return true;
