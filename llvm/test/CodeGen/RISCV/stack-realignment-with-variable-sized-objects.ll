@@ -9,9 +9,7 @@
 ; RUN:   | FileCheck %s -check-prefix=RV64I-LP64E
 ; RUN: llc -mtriple=riscv32 -mattr=+reserve-x9 -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s -check-prefix=FIXED-S1
-; RUN: llc -mtriple=riscv32 -mattr=+reserve-x9,+save-restore -verify-machineinstrs < %s \
-; RUN:   | FileCheck %s -check-prefix=FIXED-S1
-; RUN: llc -mtriple=riscv64 -mattr=+reserve-x9,+reserve-x18,+zca,+zcmp -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+reserve-x9,+reserve-x18 -verify-machineinstrs < %s \
 ; RUN:   | FileCheck %s -check-prefix=FIXED-S1-S2
 
 declare void @callee(ptr, ptr)

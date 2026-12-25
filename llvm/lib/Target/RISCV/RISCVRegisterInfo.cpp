@@ -269,18 +269,6 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
     }
   }
 
-  // The frame size estimate in interruptNeedsScratchGPR is conservative.
-  // Diagnose exhausted GPRs only if the adjustment actually needs one.
-  auto CreateScratchReg = [&]() {
-    if (DestReg == RISCV::X2 && SrcReg == RISCV::X2 &&
-        MF.getFunction().hasFnAttribute("interrupt") &&
-        llvm::none_of(RISCV::GPRRegClass,
-                      [&](MCRegister Reg) { return MRI.isAllocatable(Reg); }))
-      reportFatalUsageError(
-          "No register available for interrupt stack adjustment");
-    return MRI.createVirtualRegister(&RISCV::GPRRegClass);
-  };
-
   bool KillSrcReg = false;
 
   if (Offset.getScalable()) {
@@ -293,7 +281,7 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
     // Get vlenb and multiply vlen with the number of vector registers.
     Register ScratchReg = DestReg;
     if (DestReg == SrcReg)
-      ScratchReg = CreateScratchReg();
+      ScratchReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
 
     assert(ScalableValue > 0 && "There is no need to get VLEN scaled value.");
     assert(ScalableValue % RISCV::RVVBytesPerBlock == 0 &&
@@ -423,7 +411,7 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
       Val = Val >> 2;
     }
     if (Opc) {
-      Register ScratchReg = CreateScratchReg();
+      Register ScratchReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
       TII->movImm(MBB, II, DL, ScratchReg, Val, Flag);
       BuildMI(MBB, II, DL, TII->get(Opc), DestReg)
           .addReg(ScratchReg, RegState::Kill)
@@ -451,7 +439,7 @@ void RISCVRegisterInfo::adjustReg(MachineBasicBlock &MBB,
     Opc = RISCV::SUB;
   }
 
-  Register ScratchReg = CreateScratchReg();
+  Register ScratchReg = MRI.createVirtualRegister(&RISCV::GPRRegClass);
   TII->movImm(MBB, II, DL, ScratchReg, Val, Flag);
   BuildMI(MBB, II, DL, TII->get(Opc), DestReg)
       .addReg(SrcReg, getKillRegState(KillSrcReg))

@@ -2237,67 +2237,6 @@ static bool interruptNeedsScratchGPR(const MachineFunction &MF,
   return false;
 }
 
-// Save one more GPR so the scavenger can adjust SP without spilling across
-// the adjustment. Use the effective save list, which excludes fixed registers.
-// Prefer t0 as before and keep ra as a last resort.
-static MCRegister getInterruptScratchGPR(const MachineFunction &MF,
-                                         const BitVector &SavedRegs,
-                                         const MCPhysReg *CSRegs) {
-  if (!interruptNeedsScratchGPR(MF, SavedRegs))
-    return MCRegister();
-
-  const MachineRegisterInfo &MRI = MF.getRegInfo();
-  MCRegister FallbackRA;
-  for (; *CSRegs; ++CSRegs) {
-    MCRegister Reg = *CSRegs;
-    if (!RISCV::GPRRegClass.contains(Reg) || MRI.isReserved(Reg) ||
-        MRI.isLiveIn(Reg))
-      continue;
-    if (Reg != RAReg)
-      return Reg;
-    FallbackRA = Reg;
-  }
-  return FallbackRA;
-}
-
-// Push/pop and save/restore libcalls restore a contiguous range. Do not
-// undo writes to a fixed register in that range, e.g. s1 when saving s2.
-static bool hasReservedRegInSaveRange(const MachineFunction &MF,
-                                      const BitVector &SavedRegs) {
-  const auto &STI = MF.getSubtarget<RISCVSubtarget>();
-  if (!STI.getUserReservedXRegs().any())
-    return false;
-
-  const auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
-  bool IsPush = RVFI->isPushable(MF);
-  if (!IsPush && !RVFI->useSaveRestoreLibCalls(MF))
-    return false;
-
-  ArrayRef<MCPhysReg> Regs = FixedCSRFIMap;
-  unsigned Count = Regs.size();
-  while (Count && !SavedRegs.test(Regs[Count - 1]))
-    --Count;
-
-  if (IsPush) {
-    // A push that saves s10 must also save s11.
-    if (SavedRegs.test(RISCV::X26))
-      Count = Regs.size();
-  } else {
-    // Libcalls share restore sequences for the same aligned frame size.
-    // On RVE, libgcc may restore ra, s0 and s1 together.
-    unsigned RegSize = STI.getXLen() / 8;
-    unsigned GroupSize =
-        RISCVABI::isRVE(STI.getTargetABI())
-            ? 3
-            : STI.getFrameLowering()->getStackAlignment() / RegSize;
-    Count = alignTo(Count, GroupSize);
-  }
-
-  return llvm::any_of(Regs.take_front(Count), [&](MCPhysReg Reg) {
-    return STI.isRegisterReservedByUser(Reg);
-  });
-}
-
 void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
                                               BitVector &SavedRegs,
                                               RegScavenger *RS) const {
@@ -2313,6 +2252,7 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const MCPhysReg *CSRegs = MRI.getCalleeSavedRegs();
   const RISCVRegisterInfo &TRI = *STI.getRegisterInfo();
+  bool SavesRVV = false;
   for (unsigned i = 0; CSRegs[i]; ++i) {
     unsigned CSReg = CSRegs[i];
     // Only vector registers need special care.
@@ -2324,6 +2264,7 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     auto SubRegs = TRI.subregs(CSReg);
     // Set the register and all its subregisters.
     if (!MRI.def_empty(CSReg) || MRI.getUsedPhysRegsMask().test(CSReg)) {
+      SavesRVV = true;
       SavedRegs.set(CSReg);
       for (unsigned Reg : SubRegs)
         SavedRegs.set(Reg);
@@ -2338,33 +2279,30 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(FPReg);
   }
   // Mark BP as used if function has dedicated base pointer.
+  bool UsesAlternateBP = false;
   if (hasBP(MF)) {
     MCRegister BP = getBPReg(MF);
+    UsesAlternateBP = BP != RISCVABI::getBPReg();
     // An explicit register operand or a call mask may conflict with the
     // fallback. It is too late to reserve a different register here.
-    if (BP != RISCVABI::getBPReg() && MRI.isPhysRegUsed(BP))
+    if (UsesAlternateBP && MRI.isPhysRegUsed(BP))
       MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported{
           MF.getFunction(), "Base pointer register is already in use."});
     SavedRegs.set(BP);
   }
 
   // Account for SP adjustments before deciding whether X5 can hold a CSR.
-  if (MCRegister Scratch = getInterruptScratchGPR(MF, SavedRegs, CSRegs))
-    SavedRegs.set(Scratch);
+  if (interruptNeedsScratchGPR(MF, SavedRegs))
+    SavedRegs.set(RISCV::X5);
 
   auto *RVFI = MF.getInfo<RISCVMachineFunctionInfo>();
   // Keep the second saved CSR in X5 unless the handler needs X5 elsewhere.
   if (RVFI->isSiFivePreemptibleInterrupt(MF) ||
       RVFI->isACLICPreemptibleInterrupt(MF)) {
-    if (MRI.isReserved(RISCV::X5))
-      reportFatalUsageError("Preemptible interrupt handlers require t0");
     RVFI->setSpillSecondInterruptCSR(SavedRegs.test(RISCV::X5) ||
                                      MRI.isPhysRegUsed(RISCV::X5));
     SavedRegs.set(RISCV::X5);
   }
-
-  if (hasReservedRegInSaveRange(MF, SavedRegs))
-    RVFI->disablePushPopAndSaveRestore();
 
   // When using cm.push/pop we must save X27 if we save X26.
   if (RVFI->isPushable(MF) && SavedRegs.test(RISCV::X26))
@@ -2415,6 +2353,12 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
       MCRegister OddReg = TRI.getSubReg(CSReg, RISCV::sub_gpr_odd);
       CombineToSuperReg =
           SavedRegs.test(EvenReg.id()) && SavedRegs.test(OddReg.id());
+      // An alternate BP can form a new GPR pair. Pair slots are appended
+      // after the RVV saves, which the frame layout expects to come last.
+      if (UsesAlternateBP && SavesRVV) {
+        SavedRegs.reset(CSReg);
+        continue;
+      }
       // If s0(x8) is used as FP we can't generate load/store pair because it
       // breaks the frame chain.
       if (hasFP(MF) && CSReg == RISCV::X8_X9)
