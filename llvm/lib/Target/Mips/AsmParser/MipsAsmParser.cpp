@@ -776,8 +776,10 @@ public:
     return getSTI().hasFeature(Mips::FeatureMips16);
   }
 
+  // MIPS I has no trap instructions, so use break there even with
+  // use-tcc-in-div.
   bool useTraps() const {
-    return getSTI().hasFeature(Mips::FeatureUseTCCInDIV);
+    return getSTI().hasFeature(Mips::FeatureUseTCCInDIV) && hasMips2();
   }
 
   bool useSoftFloat() const {

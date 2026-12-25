@@ -310,10 +310,10 @@ static const MemoryMapParams Linux_S390X_MemoryMapParams = {
 
 // aarch64 Linux
 static const MemoryMapParams Linux_AArch64_MemoryMapParams = {
-    0,               // AndMask (not used)
-    0x0B00000000000, // XorMask
-    0,               // ShadowBase (not used)
-    0x0200000000000, // OriginBase
+    0,                  // AndMask (not used)
+    0x600000000000,     // XorMask
+    0,                  // ShadowBase (not used)
+    -0x5C0000000000ULL, // OriginBase (origin is below shadow)
 };
 
 // loongarch64 Linux
