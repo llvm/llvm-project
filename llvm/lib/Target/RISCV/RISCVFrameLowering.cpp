@@ -683,6 +683,29 @@ bool RISCVFrameLowering::hasFPImpl(const MachineFunction &MF) const {
   return false;
 }
 
+// Select the same BP before register allocation and during frame lowering.
+// Use the function's save list, not the physical registers used by its body.
+// Allocation can change the latter, but not which s-registers are preserved.
+MCRegister RISCVFrameLowering::getBPReg(const MachineFunction &MF) const {
+  MCRegister BP = RISCVABI::getBPReg();
+  if (!STI.isRegisterReservedByUser(BP) || STI.hasStdExtE() ||
+      RISCVABI::isRVE(STI.getTargetABI()))
+    return BP;
+
+  // Use s2-s10. Long branches may use s11, and Graal reserves s7.
+  for (const MCPhysReg *R = MF.getRegInfo().getCalleeSavedRegs(); *R; ++R) {
+    if (*R < RISCV::X18 || *R > RISCV::X26 || STI.isRegisterReservedByUser(*R))
+      continue;
+    if (*R == RISCV::X23 &&
+        MF.getFunction().getCallingConv() == CallingConv::GRAAL)
+      continue;
+    return *R;
+  }
+
+  // Let emitPrologue diagnose the conflict if a BP is required.
+  return BP;
+}
+
 bool RISCVFrameLowering::hasBP(const MachineFunction &MF) const {
   const MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetRegisterInfo *TRI = STI.getRegisterInfo();
@@ -1197,8 +1220,6 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   MachineBasicBlock::iterator MBBI = MBB.begin();
   bool PreferAscendingLS = STI.preferAscendingLoadStore();
 
-  Register BPReg = RISCVABI::getBPReg();
-
   // Debug location must be unknown since the first debug location is used
   // to determine the end of the prologue.
   DebugLoc DL;
@@ -1540,6 +1561,7 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
       // another base register BP to record SP after re-alignment. SP will
       // track the current stack after allocating variable sized objects.
       if (hasBP(MF)) {
+        MCRegister BPReg = getBPReg(MF);
         if (STI.isRegisterReservedByUser(BPReg))
           MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported{
               MF.getFunction(),
@@ -2013,7 +2035,7 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
     // | VarSize objects          | |
     // |--------------------------| -- <-- SP
     if (hasBP(MF)) {
-      FrameReg = RISCVABI::getBPReg();
+      FrameReg = getBPReg(MF);
     } else {
       // VarSize objects must be empty in this case!
       assert(!MFI.hasVarSizedObjects());
@@ -2082,7 +2104,7 @@ RISCVFrameLowering::getFrameIndexReference(const MachineFunction &MF, int FI,
 
   // This case handles indexing off both SP and BP.
   // If indexing off SP, there must not be any var sized objects
-  assert(FrameReg == RISCVABI::getBPReg() || !MFI.hasVarSizedObjects());
+  assert(FrameReg == getBPReg(MF) || !MFI.hasVarSizedObjects());
 
   // When using SP to access frame objects, we need to add RVV stack size.
   //
@@ -2230,6 +2252,7 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const MCPhysReg *CSRegs = MRI.getCalleeSavedRegs();
   const RISCVRegisterInfo &TRI = *STI.getRegisterInfo();
+  bool SavesRVV = false;
   for (unsigned i = 0; CSRegs[i]; ++i) {
     unsigned CSReg = CSRegs[i];
     // Only vector registers need special care.
@@ -2241,6 +2264,7 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     auto SubRegs = TRI.subregs(CSReg);
     // Set the register and all its subregisters.
     if (!MRI.def_empty(CSReg) || MRI.getUsedPhysRegsMask().test(CSReg)) {
+      SavesRVV = true;
       SavedRegs.set(CSReg);
       for (unsigned Reg : SubRegs)
         SavedRegs.set(Reg);
@@ -2255,8 +2279,17 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(FPReg);
   }
   // Mark BP as used if function has dedicated base pointer.
-  if (hasBP(MF))
-    SavedRegs.set(RISCVABI::getBPReg());
+  bool UsesAlternateBP = false;
+  if (hasBP(MF)) {
+    MCRegister BP = getBPReg(MF);
+    UsesAlternateBP = BP != RISCVABI::getBPReg();
+    // An explicit register operand or a call mask may conflict with the
+    // fallback. It is too late to reserve a different register here.
+    if (UsesAlternateBP && MRI.isPhysRegUsed(BP))
+      MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported{
+          MF.getFunction(), "Base pointer register is already in use."});
+    SavedRegs.set(BP);
+  }
 
   // Account for SP adjustments before deciding whether X5 can hold a CSR.
   if (interruptNeedsScratchGPR(MF, SavedRegs))
@@ -2320,6 +2353,12 @@ void RISCVFrameLowering::determineCalleeSaves(MachineFunction &MF,
       MCRegister OddReg = TRI.getSubReg(CSReg, RISCV::sub_gpr_odd);
       CombineToSuperReg =
           SavedRegs.test(EvenReg.id()) && SavedRegs.test(OddReg.id());
+      // An alternate BP can form a new GPR pair. Pair slots are appended
+      // after the RVV saves, which the frame layout expects to come last.
+      if (UsesAlternateBP && SavesRVV) {
+        SavedRegs.reset(CSReg);
+        continue;
+      }
       // If s0(x8) is used as FP we can't generate load/store pair because it
       // breaks the frame chain.
       if (hasFP(MF) && CSReg == RISCV::X8_X9)
