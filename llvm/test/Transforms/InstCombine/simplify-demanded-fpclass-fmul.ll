@@ -122,8 +122,7 @@ define nofpclass(inf norm sub zero snan) float @ret_only_qnan_results_square(flo
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan_results_square(float noundef %x) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan_results_square(
 ; CHECK-SAME: float noundef [[X:%.*]]) {
-; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[X]], [[X]]
-; CHECK-NEXT:    ret float [[MUL]]
+; CHECK-NEXT:    ret float poison
 ;
   %mul = fmul float %x, %x
   ret float %mul
@@ -942,8 +941,7 @@ define nofpclass(inf norm sub zero snan) float @ret_only_qnan_results_fmul(float
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan_results_fmul(float %x, float %y) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan_results_fmul(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
-; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[X]], [[Y]]
-; CHECK-NEXT:    ret float [[MUL]]
+; CHECK-NEXT:    ret float poison
 ;
   %mul = fmul float %x, %y
   ret float %mul

@@ -27,8 +27,7 @@ declare nofpclass(inf norm sub) half @returns_zero_or_nan_f16()
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan__fpext(half %x) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan__fpext(
 ; CHECK-SAME: half [[X:%.*]]) {
-; CHECK-NEXT:    [[RESULT:%.*]] = fpext ninf half [[X]] to float
-; CHECK-NEXT:    ret float [[RESULT]]
+; CHECK-NEXT:    ret float poison
 ;
   %result = fpext half %x to float
   ret float %result

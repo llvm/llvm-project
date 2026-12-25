@@ -41,34 +41,31 @@ bool InstCombinerImpl::SimplifyDemandedInstructionFPClass(Instruction &Inst) {
 /// value.
 static Constant *getFPClassConstant(Type *Ty, const KnownFPClass &Known,
                                     bool IsCanonicalizing = false) {
-  FPClassTest Mask = Known.getKnownFPClasses();
-  if (Mask == fcNone)
+  if (Known == fcNone)
     return PoisonValue::get(Ty);
 
-  if (Mask == fcPosZero)
+  if (Known == fcPosZero)
     return Constant::getNullValue(Ty);
 
   // TODO: Support aggregate types that are allowed by FPMathOperator.
   if (Ty->isAggregateType())
     return nullptr;
 
-  // Turn any possible snans into quiet if we can.
-  if (Mask == fcNan && IsCanonicalizing)
+  if (Known.isKnownAlways(fcNan)) {
+    // Payload bits cannot be dropped for bitwise operations.
+    if (!IsCanonicalizing)
+      return nullptr;
+    // Canonicalize payload and sign bit to zero, and quiet sNaN.
     return ConstantFP::getQNaN(Ty);
-
-  switch (Mask) {
-  case fcNegZero:
-    return ConstantFP::getZero(Ty, true);
-  case fcPosInf:
-    return ConstantFP::getInfinity(Ty);
-  case fcNegInf:
-    return ConstantFP::getInfinity(Ty, true);
-  case fcQNan:
-    // Payload bits cannot be dropped for pure signbit operations.
-    return IsCanonicalizing ? ConstantFP::getQNaN(Ty) : nullptr;
-  default:
-    return nullptr;
   }
+
+  if (Known == fcNegZero)
+    return ConstantFP::getZero(Ty, true);
+  if (Known == fcPosInf)
+    return ConstantFP::getInfinity(Ty);
+  if (Known == fcNegInf)
+    return ConstantFP::getInfinity(Ty, true);
+  return nullptr;
 }
 
 /// Perform multiple-use aware simplfications for fabs(\p Src). Returns a
