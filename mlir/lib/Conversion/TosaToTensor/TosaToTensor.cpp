@@ -222,78 +222,93 @@ Value createExpand(OpBuilder &builder, Location loc, TensorType resultType,
                                                      reassociationMap);
 }
 
-// Returns true if 'reifyShape' can materialize the given TOSA shape value.
-// This only inspects the IR, so that a pattern can bail out before it has
-// created any operation.
-bool canReifyShape(Value shape) {
-  Operation *def = shape.getDefiningOp();
-  // A shape that is a block argument has no computation to rebuild.
-  if (!def)
-    return false;
-
-  if (isa<tosa::ConstShapeOp, tosa::DimOp>(def))
-    return true;
-
-  if (isa<tosa::ConcatShapeOp, tosa::AddShapeOp, tosa::SubShapeOp,
-          tosa::MulShapeOp>(def))
-    return llvm::all_of(def->getOperands(), canReifyShape);
-
-  return false;
+// Returns the extents of a shape that was converted to a tensor of index
+// values.
+SmallVector<Value> getExtents(OpBuilder &builder, Location loc, Value shape) {
+  int64_t rank = cast<RankedTensorType>(shape.getType()).getDimSize(0);
+  SmallVector<Value> extents;
+  for (int64_t i = 0; i < rank; ++i) {
+    Value index = arith::ConstantIndexOp::create(builder, loc, i);
+    extents.push_back(
+        builder.createOrFold<tensor::ExtractOp>(loc, shape, index));
+  }
+  return extents;
 }
 
-// Materializes the dimensions of a TOSA shape value as index values.
-//
-// A value of type '!tosa.shape' has no counterpart in the tensor dialect, so
-// shape operations are not lowered on their own. Instead, an operation that
-// consumes a shape rebuilds the shape computation with 'arith' and 'tensor'
-// operations. The shape operations are left without uses and can be removed
-// as dead code.
-//
-// Callers must check 'canReifyShape' first.
-SmallVector<Value> reifyShape(OpBuilder &builder, Location loc, Value shape) {
+// Creates the tensor of index values that represents a shape with the given
+// extents.
+Value createShapeTensor(OpBuilder &builder, Location loc,
+                        ArrayRef<Value> extents) {
+  auto type = RankedTensorType::get({static_cast<int64_t>(extents.size())},
+                                    builder.getIndexType());
+  return tensor::FromElementsOp::create(builder, loc, type, extents);
+}
+
+class DimConverter : public OpConversionPattern<tosa::DimOp> {
+public:
+  using OpConversionPattern<tosa::DimOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tosa::DimOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const final {
+    Location loc = op.getLoc();
+    Value extent = rewriter.createOrFold<tensor::DimOp>(
+        loc, adaptor.getInput1(), static_cast<int64_t>(op.getAxis()));
+    rewriter.replaceOp(op, createShapeTensor(rewriter, loc, extent));
+    return success();
+  }
+};
+
+class ConcatShapeConverter : public OpConversionPattern<tosa::ConcatShapeOp> {
+public:
+  using OpConversionPattern<tosa::ConcatShapeOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(tosa::ConcatShapeOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const final {
+    Location loc = op.getLoc();
+    SmallVector<Value> extents;
+    for (Value shape : adaptor.getInput())
+      llvm::append_range(extents, getExtents(rewriter, loc, shape));
+    rewriter.replaceOp(op, createShapeTensor(rewriter, loc, extents));
+    return success();
+  }
+};
+
+// Lowers an elementwise binary shape operation by applying 'ArithOp' to each
+// pair of extents. The arithmetic is emitted on index values rather than on the
+// shape tensors, because elementwise operations on tensors do not bufferize.
+template <typename ShapeOp, typename ArithOp>
+class BinaryShapeConverter : public OpConversionPattern<ShapeOp> {
+public:
+  using OpConversionPattern<ShapeOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(ShapeOp op, typename ShapeOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const final {
+    Location loc = op.getLoc();
+    SmallVector<Value> lhsExtents =
+        getExtents(rewriter, loc, adaptor.getInput1());
+    SmallVector<Value> rhsExtents =
+        getExtents(rewriter, loc, adaptor.getInput2());
+    SmallVector<Value> extents;
+    for (auto [lhs, rhs] : llvm::zip_equal(lhsExtents, rhsExtents))
+      extents.push_back(rewriter.createOrFold<ArithOp>(loc, lhs, rhs));
+    rewriter.replaceOp(op, createShapeTensor(rewriter, loc, extents));
+    return success();
+  }
+};
+
+// Returns true if one of the dimensions of the given shape is the placeholder
+// for a size that has to be inferred.
+bool hasInferableDim(Value shape) {
   Operation *def = shape.getDefiningOp();
-  assert(def && "expected shape to be defined by an operation");
-  SmallVector<Value> dims;
-
-  if (auto constShape = dyn_cast<tosa::ConstShapeOp>(def)) {
-    for (const APInt &dim : constShape.getValues().getValues<APInt>())
-      dims.push_back(
-          arith::ConstantIndexOp::create(builder, loc, dim.getSExtValue()));
-    return dims;
-  }
-
-  if (auto dimOp = dyn_cast<tosa::DimOp>(def)) {
-    Value input = dimOp.getInput1();
-    int64_t axis = dimOp.getAxis();
-    auto inputType = dyn_cast<RankedTensorType>(input.getType());
-    if (inputType && !inputType.isDynamicDim(axis))
-      dims.push_back(arith::ConstantIndexOp::create(
-          builder, loc, inputType.getDimSize(axis)));
-    else
-      dims.push_back(tensor::DimOp::create(builder, loc, input, axis));
-    return dims;
-  }
-
-  if (isa<tosa::ConcatShapeOp>(def)) {
-    for (Value operand : def->getOperands())
-      llvm::append_range(dims, reifyShape(builder, loc, operand));
-    return dims;
-  }
-
-  // Element-wise binary operations.
-  SmallVector<Value> lhs = reifyShape(builder, loc, def->getOperand(0));
-  SmallVector<Value> rhs = reifyShape(builder, loc, def->getOperand(1));
-  for (auto [l, r] : llvm::zip_equal(lhs, rhs)) {
-    if (isa<tosa::AddShapeOp>(def))
-      dims.push_back(builder.createOrFold<arith::AddIOp>(loc, l, r));
-    else if (isa<tosa::SubShapeOp>(def))
-      dims.push_back(builder.createOrFold<arith::SubIOp>(loc, l, r));
-    else if (isa<tosa::MulShapeOp>(def))
-      dims.push_back(builder.createOrFold<arith::MulIOp>(loc, l, r));
-    else
-      llvm_unreachable("unexpected shape operation");
-  }
-  return dims;
+  if (auto constShape = dyn_cast_if_present<tosa::ConstShapeOp>(def))
+    return llvm::is_contained(constShape.getValues().getValues<int64_t>(),
+                              tosa::kInferableDimSize);
+  if (auto concat = dyn_cast_if_present<tosa::ConcatShapeOp>(def))
+    return llvm::any_of(concat.getInput(), hasInferableDim);
+  return false;
 }
 
 class ReshapeConverter : public OpConversionPattern<tosa::ReshapeOp> {
@@ -319,27 +334,22 @@ public:
     llvm::SmallVector<int64_t> newShape;
     if (!tosa::getConstShapeValues(reshape.getShape().getDefiningOp(),
                                    newShape)) {
-      // The new shape is computed at runtime. Rebuild its dimensions as index
-      // values and reshape with 'tensor.reshape', which takes the new shape as
-      // an operand. The inferable dimension size (-1) is only supported for a
-      // constant shape.
-      Value shape = reshape.getShape();
-      if (!canReifyShape(shape))
+      // The new shape is only known at runtime.
+      if (hasInferableDim(reshape.getShape()))
         return rewriter.notifyMatchFailure(
-            reshape, "unsupported computation of the shape operand");
+            reshape, "cannot infer a dimension of a non-constant shape");
 
-      int64_t shapeRank = cast<tosa::shapeType>(shape.getType()).getRank();
-      if (resultType.hasRank() && resultType.getRank() != shapeRank)
+      auto shapeType = dyn_cast<RankedTensorType>(adaptor.getShape().getType());
+      if (!shapeType)
         return rewriter.notifyMatchFailure(
-            reshape, "rank of the shape operand differs from the result rank");
+            reshape, "expected shape to be converted to a tensor");
+      if (resultType.hasRank() &&
+          resultType.getRank() != shapeType.getDimSize(0))
+        return rewriter.notifyMatchFailure(
+            reshape, "rank of the new shape does not match the result rank");
 
-      SmallVector<Value> dims = reifyShape(rewriter, loc, shape);
-      auto shapeTensorType =
-          RankedTensorType::get({shapeRank}, rewriter.getIndexType());
-      Value shapeTensor =
-          tensor::FromElementsOp::create(rewriter, loc, shapeTensorType, dims);
       rewriter.replaceOpWithNewOp<tensor::ReshapeOp>(reshape, resultType, input,
-                                                     shapeTensor);
+                                                     adaptor.getShape());
       return success();
     }
 
@@ -517,9 +527,43 @@ struct ConcatConverter : public OpConversionPattern<tosa::ConcatOp> {
 
 } // namespace
 
+void mlir::tosa::populateTosaShapeToTensorTypeConversion(
+    TypeConverter &converter) {
+  converter.addConversion([](tosa::shapeType type) -> Type {
+    return RankedTensorType::get({type.getRank()},
+                                 IndexType::get(type.getContext()));
+  });
+
+  // A 'tosa.const_shape' can be shared with operations that still need a TOSA
+  // shape, so it is not converted. Create an equivalent constant instead.
+  converter.addTargetMaterialization(
+      [](OpBuilder &builder, RankedTensorType resultType, ValueRange inputs,
+         Location loc) -> Value {
+        if (inputs.size() != 1)
+          return Value();
+        auto constShape = inputs.front().getDefiningOp<tosa::ConstShapeOp>();
+        if (!constShape || constShape.getValues().getType() != resultType)
+          return Value();
+        return arith::ConstantOp::create(builder, loc, constShape.getValues());
+      });
+}
+
 void mlir::tosa::populateTosaToTensorConversionPatterns(
     const TypeConverter &converter, RewritePatternSet *patterns) {
   patterns
       ->add<ConcatConverter, PadConverter, ReshapeConverter, SliceConverter>(
           converter, patterns->getContext());
+
+  // The operands of the shape operations are not negative and divisors are
+  // positive, so a division that truncates also rounds down.
+  patterns->add<DimConverter, ConcatShapeConverter,
+                BinaryShapeConverter<tosa::AddShapeOp, arith::AddIOp>,
+                BinaryShapeConverter<tosa::SubShapeOp, arith::SubIOp>,
+                BinaryShapeConverter<tosa::MulShapeOp, arith::MulIOp>,
+                BinaryShapeConverter<tosa::DivFloorShapeOp, arith::DivSIOp>,
+                BinaryShapeConverter<tosa::DivCeilShapeOp, arith::CeilDivSIOp>,
+                BinaryShapeConverter<tosa::ModShapeOp, arith::RemSIOp>,
+                BinaryShapeConverter<tosa::MaxShapeOp, arith::MaxSIOp>,
+                BinaryShapeConverter<tosa::MinShapeOp, arith::MinSIOp>>(
+      converter, patterns->getContext());
 }

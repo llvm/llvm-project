@@ -28,6 +28,29 @@ namespace mlir {
 using namespace mlir;
 using namespace tosa;
 
+// Returns true if the given shape operation is only used, possibly through
+// other shape operations, to compute the shape of a 'tosa.reshape'. Any other
+// user needs a TOSA shape operand, so its shape must not be converted.
+static bool onlyComputesReshapeShape(Operation *shapeOp) {
+  bool usedByReshape = false;
+  SmallPtrSet<Operation *, 8> visited;
+  SmallVector<Operation *> worklist = {shapeOp};
+  while (!worklist.empty()) {
+    for (Operation *user : worklist.pop_back_val()->getUsers()) {
+      if (isa<tosa::ReshapeOp>(user)) {
+        usedByReshape = true;
+        continue;
+      }
+      if (!user->hasTrait<OpTrait::tosa::TosaShapeOperator>() ||
+          isa<tosa::AssertEqualShapeOp>(user))
+        return false;
+      if (visited.insert(user).second)
+        worklist.push_back(user);
+    }
+  }
+  return usedByReshape;
+}
+
 namespace {
 struct TosaToTensor : public impl::TosaToTensorPassBase<TosaToTensor> {
 public:
@@ -38,12 +61,20 @@ public:
     target.addIllegalOp<tosa::ReshapeOp>();
     target.addIllegalOp<tosa::SliceOp>();
     target.addIllegalOp<tosa::PadOp>();
+    target.addDynamicallyLegalOp<
+        tosa::AddShapeOp, tosa::ConcatShapeOp, tosa::DimOp,
+        tosa::DivCeilShapeOp, tosa::DivFloorShapeOp, tosa::Exp2ShapeOp,
+        tosa::Log2CeilShapeOp, tosa::Log2FloorShapeOp, tosa::MaxShapeOp,
+        tosa::MinShapeOp, tosa::ModShapeOp, tosa::MulShapeOp,
+        tosa::SliceShapeOp, tosa::SubShapeOp>(
+        [](Operation *op) { return !onlyComputesReshapeShape(op); });
     target.addLegalDialect<arith::ArithDialect>();
     target.addLegalDialect<cf::ControlFlowDialect>();
     target.addLegalDialect<tensor::TensorDialect>();
 
     TypeConverter converter;
     mlir::tosa::populateTosaTypeConversion(converter);
+    mlir::tosa::populateTosaShapeToTensorTypeConversion(converter);
 
     mlir::tosa::populateTosaToTensorConversionPatterns(converter, &patterns);
 
