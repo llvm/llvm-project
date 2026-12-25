@@ -477,44 +477,42 @@ define void @test_bitint_200_to_float(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    lw a7, 8(a0)
 ; RV32-NEXT:    lw s0, 0(a0)
 ; RV32-NEXT:    lw t3, 4(a0)
-; RV32-NEXT:    lw t1, 12(a0)
+; RV32-NEXT:    lw t2, 12(a0)
 ; RV32-NEXT:    or a0, a7, a2
 ; RV32-NEXT:    or a5, s0, a4
 ; RV32-NEXT:    or a6, t3, a3
 ; RV32-NEXT:    or a0, a5, a0
-; RV32-NEXT:    or a5, a6, t1
+; RV32-NEXT:    or a5, a6, t2
 ; RV32-NEXT:    or a0, a0, a5
 ; RV32-NEXT:    beqz a0, .LBB1_36
 ; RV32-NEXT:  # %bb.1: # %itofp-if-end
 ; RV32-NEXT:    slli a2, a2, 24
 ; RV32-NEXT:    srai a2, a2, 24
-; RV32-NEXT:    slli a0, a2, 24
-; RV32-NEXT:    srai s2, a0, 31
-; RV32-NEXT:    srai a0, a0, 24
+; RV32-NEXT:    srli a0, a2, 7
+; RV32-NEXT:    srai s2, a2, 31
 ; RV32-NEXT:    slli a6, s2, 25
-; RV32-NEXT:    srli a0, a0, 7
 ; RV32-NEXT:    xor a5, a7, s2
 ; RV32-NEXT:    or a0, a0, a6
 ; RV32-NEXT:    sltu a6, a5, s2
-; RV32-NEXT:    xor t0, t1, s2
+; RV32-NEXT:    xor t0, t2, s2
 ; RV32-NEXT:    mv t4, a6
-; RV32-NEXT:    beqz t1, .LBB1_3
+; RV32-NEXT:    beqz t2, .LBB1_3
 ; RV32-NEXT:  # %bb.2: # %itofp-if-end
 ; RV32-NEXT:    sltu t4, t0, s2
 ; RV32-NEXT:  .LBB1_3: # %itofp-if-end
 ; RV32-NEXT:    xor s0, s0, a0
 ; RV32-NEXT:    sltu t6, s0, a0
 ; RV32-NEXT:    xor s3, t3, s2
-; RV32-NEXT:    mv t2, t6
+; RV32-NEXT:    mv t1, t6
 ; RV32-NEXT:    beqz t3, .LBB1_5
 ; RV32-NEXT:  # %bb.4: # %itofp-if-end
-; RV32-NEXT:    sltu t2, s3, s2
+; RV32-NEXT:    sltu t1, s3, s2
 ; RV32-NEXT:  .LBB1_5: # %itofp-if-end
-; RV32-NEXT:    or a7, a7, t1
-; RV32-NEXT:    mv t1, t2
+; RV32-NEXT:    or a7, a7, t2
+; RV32-NEXT:    mv t2, t1
 ; RV32-NEXT:    beqz a7, .LBB1_7
 ; RV32-NEXT:  # %bb.6: # %itofp-if-end
-; RV32-NEXT:    mv t1, t4
+; RV32-NEXT:    mv t2, t4
 ; RV32-NEXT:  .LBB1_7: # %itofp-if-end
 ; RV32-NEXT:    xor a4, a4, s2
 ; RV32-NEXT:    xor t5, a3, s2
@@ -522,7 +520,7 @@ define void @test_bitint_200_to_float(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    sub t3, t5, s2
 ; RV32-NEXT:    sub a4, a4, s2
 ; RV32-NEXT:    sub t3, t3, a7
-; RV32-NEXT:    sltu t4, a4, t1
+; RV32-NEXT:    sltu t4, a4, t2
 ; RV32-NEXT:    seqz s1, t3
 ; RV32-NEXT:    and s1, s1, t4
 ; RV32-NEXT:    beqz a3, .LBB1_9
@@ -536,11 +534,11 @@ define void @test_bitint_200_to_float(ptr %in, ptr %out) nounwind {
 ; RV32-NEXT:    sub t5, a5, s2
 ; RV32-NEXT:    sub a7, a3, s1
 ; RV32-NEXT:    sub a3, t0, a6
-; RV32-NEXT:    sltu a5, t5, t2
+; RV32-NEXT:    sltu a5, t5, t1
 ; RV32-NEXT:    sub a5, a3, a5
 ; RV32-NEXT:    sub a3, t3, t4
-; RV32-NEXT:    sub a4, a4, t1
-; RV32-NEXT:    sub a6, t5, t2
+; RV32-NEXT:    sub a4, a4, t2
+; RV32-NEXT:    sub a6, t5, t1
 ; RV32-NEXT:    srli t0, a4, 8
 ; RV32-NEXT:    slli t1, a3, 24
 ; RV32-NEXT:    or t0, t0, t1
