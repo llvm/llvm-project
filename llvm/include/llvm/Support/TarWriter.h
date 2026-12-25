@@ -29,6 +29,14 @@ private:
   std::string BaseDir;
   StringSet<> Files;
 };
-}
+
+namespace tar {
+/// Writes the headers that precede the data of a file with the given path and
+/// size: a ustar header, preceded by a PAX header if the path or the size does
+/// not fit in the ustar header. The output is a multiple of 512 bytes. This is
+/// used by TarWriter::append() and exposed for unit testing.
+LLVM_ABI void writeFileHeaders(raw_ostream &OS, StringRef Path, uint64_t Size);
+} // namespace tar
+} // namespace llvm
 
 #endif

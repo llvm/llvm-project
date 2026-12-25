@@ -93,12 +93,12 @@ let Attributes = [Const, NoThrow, RequiredVectorWidth<128>] in {
   }
 }
 
-let Features = "mmx", Header = "mmintrin.h", Attributes = [NoThrow, Const] in {
+let Header = "mmintrin.h", Attributes = [NoThrow, Const] in {
   def _m_prefetch : X86LibBuiltin<"void(void *)">;
 }
 
 // PRFCHW
-let Features = "prfchw", Header = "intrin.h", Attributes = [NoThrow, Const] in {
+let Header = "intrin.h", Attributes = [NoThrow, Const] in {
   def _m_prefetchw : X86LibBuiltin<"void(void volatile const *)">;
 }
 
@@ -5336,6 +5336,18 @@ let Features = "avx10v2aux", Attributes = [NoThrow, Const, RequiredVectorWidth<5
   def vunpackb512 : X86Builtin<"_Vector<64, char>(_Vector<64, char>, _Constant unsigned char)">;
 }
 
+let Features = "avx10vpmldsabflydq", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+  def mldsabflydq128 : X86Builtin<"_Vector<4, int>(_Vector<4, int>, _Vector<4, int>, _Vector<4, int>, _Constant int)">;
+}
+
+let Features = "avx10vpmldsabflydq", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+  def mldsabflydq256 : X86Builtin<"_Vector<8, int>(_Vector<8, int>, _Vector<8, int>, _Vector<8, int>, _Constant int)">;
+}
+
+let Features = "avx10vpmldsabflydq", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
+  def mldsabflydq512 : X86Builtin<"_Vector<16, int>(_Vector<16, int>, _Vector<16, int>, _Vector<16, int>, _Constant int)">;
+}
+
 let Features = "avx512bmm", Attributes = [NoThrow, Const, Constexpr, RequiredVectorWidth<512>] in {
   def bmacor16x16x16_v32hi : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>, _Vector<32, short>)">;
   def bmacxor16x16x16_v32hi : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>, _Vector<32, short>)">;
@@ -5344,4 +5356,26 @@ let Features = "avx512bmm", Attributes = [NoThrow, Const, Constexpr, RequiredVec
 let Features = "avx512bmm,avx512vl", Attributes = [NoThrow, Const, Constexpr, RequiredVectorWidth<256>] in {
   def bmacor16x16x16_v16hi : X86Builtin<"_Vector<16, short>(_Vector<16, short>, _Vector<16, short>, _Vector<16, short>)">;
   def bmacxor16x16x16_v16hi : X86Builtin<"_Vector<16, short>(_Vector<16, short>, _Vector<16, short>, _Vector<16, short>)">;
+}
+
+// AVX10.3 VPINTERLEAVE
+let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
+  def vpinterleavehb128 : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<16, char>)">;
+  def vpinterleavelb128 : X86Builtin<"_Vector<16, char>(_Vector<16, char>, _Vector<16, char>)">;
+  def vpinterleavehw128 : X86Builtin<"_Vector<8, short>(_Vector<8, short>, _Vector<8, short>)">;
+  def vpinterleavelw128 : X86Builtin<"_Vector<8, short>(_Vector<8, short>, _Vector<8, short>)">;
+}
+
+let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<256>] in {
+  def vpinterleavehb256 : X86Builtin<"_Vector<32, char>(_Vector<32, char>, _Vector<32, char>)">;
+  def vpinterleavelb256 : X86Builtin<"_Vector<32, char>(_Vector<32, char>, _Vector<32, char>)">;
+  def vpinterleavehw256 : X86Builtin<"_Vector<16, short>(_Vector<16, short>, _Vector<16, short>)">;
+  def vpinterleavelw256 : X86Builtin<"_Vector<16, short>(_Vector<16, short>, _Vector<16, short>)">;
+}
+
+let Features = "avx10.3", Attributes = [NoThrow, Const, RequiredVectorWidth<512>] in {
+  def vpinterleavehb512 : X86Builtin<"_Vector<64, char>(_Vector<64, char>, _Vector<64, char>)">;
+  def vpinterleavelb512 : X86Builtin<"_Vector<64, char>(_Vector<64, char>, _Vector<64, char>)">;
+  def vpinterleavehw512 : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>)">;
+  def vpinterleavelw512 : X86Builtin<"_Vector<32, short>(_Vector<32, short>, _Vector<32, short>)">;
 }

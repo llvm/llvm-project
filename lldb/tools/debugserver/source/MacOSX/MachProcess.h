@@ -164,7 +164,7 @@ public:
   }
 
   bool Resume(const DNBThreadResumeActions &thread_actions);
-  bool Signal(int signal, const struct timespec *timeout_abstime = NULL);
+  bool Signal(int signal);
   bool Interrupt();
   bool SendEvent(const char *event, DNBError &send_err);
   bool Kill(const struct timespec *timeout_abstime = NULL);
@@ -257,6 +257,11 @@ public:
   };
   DeploymentInfo GetDeploymentInfo(const struct load_command &,
                                    uint64_t load_command_address,
+                                   bool is_executable);
+  // command_data contains the validated command prefix, or is null when that
+  // optional prefix could not be read from the inferior.
+  DeploymentInfo GetDeploymentInfo(const struct load_command &,
+                                   const uint8_t *command_data,
                                    bool is_executable);
   static std::optional<std::string> GetPlatformString(unsigned char platform);
   bool GetMachOInformationFromMemory(uint32_t platform,
@@ -400,6 +405,9 @@ private:
   uint32_t Flags() const { return m_flags; }
   nub_state_t DoSIGSTOP(bool clear_bps_and_wps, bool allow_running,
                         uint32_t *thread_idx_ptr);
+  // Returns true if the signal sent by Interrupt() is among the exception
+  // messages that have not been replied to.
+  bool ReceivedInterruptSignal();
 
   pid_t m_pid;           // Process ID of child process
   cpu_type_t m_cpu_type; // The CPU type of this process

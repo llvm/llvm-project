@@ -19,17 +19,15 @@
 namespace llvm {
 
 template <typename T> class ArrayRef;
-class AllocaInst;
+class Instruction;
 class DominatorTree;
 class AssumptionCache;
 
 /// Return true if this alloca is legal for promotion.
 ///
 /// This is true if there are only loads, stores, and lifetime markers
-/// (transitively) using this alloca. This also enforces that there is only
-/// ever one layer of bitcasts or GEPs between the alloca and the lifetime
-/// markers.
-LLVM_ABI bool isAllocaPromotable(const AllocaInst *AI);
+/// using this alloca.
+LLVM_ABI bool isAllocaPromotable(const Instruction *AI);
 
 /// Promote the specified list of alloca instructions into scalar
 /// registers, inserting PHI nodes as appropriate.
@@ -38,8 +36,8 @@ LLVM_ABI bool isAllocaPromotable(const AllocaInst *AI);
 /// does not modify the CFG of the function at all.  All allocas must be from
 /// the same function.
 ///
-LLVM_ABI void PromoteMemToReg(ArrayRef<AllocaInst *> Allocas, DominatorTree &DT,
-                              AssumptionCache *AC = nullptr);
+LLVM_ABI void PromoteMemToReg(ArrayRef<Instruction *> Allocas,
+                              DominatorTree &DT, AssumptionCache *AC = nullptr);
 
 } // End llvm namespace
 

@@ -315,15 +315,7 @@ public:
 /// This is the common base class for debug info intrinsics for variables.
 class DbgVariableIntrinsic : public DbgInfoIntrinsic {
 public:
-  /// Get the locations corresponding to the variable referenced by the debug
-  /// info intrinsic.  Depending on the intrinsic, this could be the
-  /// variable's value or its address.
-  LLVM_ABI iterator_range<location_op_iterator> location_ops() const;
-
   LLVM_ABI Value *getVariableLocationOp(unsigned OpIdx) const;
-
-  LLVM_ABI void replaceVariableLocationOp(Value *OldValue, Value *NewValue,
-                                          bool AllowEmpty = false);
 
   void setExpression(DIExpression *NewExpr) {
     setArgOperand(2, MetadataAsValue::get(NewExpr->getContext(), NewExpr));
@@ -439,7 +431,6 @@ class DbgAssignIntrinsic : public DbgValueInst {
   };
 
 public:
-  LLVM_ABI Value *getAddress() const;
   Metadata *getRawAddress() const {
     return cast<MetadataAsValue>(getArgOperand(OpAddress))->getMetadata();
   }
@@ -453,7 +444,6 @@ public:
   DIExpression *getAddressExpression() const {
     return cast<DIExpression>(getRawAddressExpression());
   }
-  LLVM_ABI void setAddress(Value *V);
   /// \name Casting methods
   /// @{
   static bool classof(const IntrinsicInst *I) {
@@ -1693,6 +1683,10 @@ public:
   Type *getAllocationType() const {
     return getRetAttr(Attribute::ElementType).getValueAsType();
   }
+
+  Align getAlign() const {
+    return getAttributes().getRetAttrs().getAlignment().valueOrOne();
+  }
 };
 
 class StructuredGEPInst : public IntrinsicInst {
@@ -1726,23 +1720,27 @@ public:
     return make_range(op_begin() + 1, op_begin() + 1 + getNumIndices());
   }
 
+  static Type *getTypeAtIndex(Type *Ty, const Value *Index) {
+    if (StructType *ST = dyn_cast<StructType>(Ty)) {
+      if (!ST->indexValid(Index))
+        return nullptr;
+      return ST->getTypeAtIndex(Index);
+    }
+    if (!Index->getType()->isIntOrIntVectorTy())
+      return nullptr;
+    if (ArrayType *AT = dyn_cast<ArrayType>(Ty))
+      return AT->getElementType();
+    if (VectorType *VT = dyn_cast<VectorType>(Ty))
+      return VT->getElementType();
+    return nullptr;
+  }
+
   Type *getResultElementType() const {
     Type *CurrentType = getBaseType();
     for (unsigned I = 0; I < getNumIndices(); I++) {
-      if (ArrayType *AT = dyn_cast<ArrayType>(CurrentType)) {
-        CurrentType = AT->getElementType();
-      } else if (VectorType *VT = dyn_cast<VectorType>(CurrentType)) {
-        CurrentType = VT->getElementType();
-      } else if (StructType *ST = dyn_cast<StructType>(CurrentType)) {
-        ConstantInt *CI = cast<ConstantInt>(getIndexOperand(I));
-        CurrentType = ST->getElementType(CI->getZExtValue());
-      } else {
-        // FIXME(Keenuts): add testing reaching those places once initial
-        // implementation has landed.
-        llvm_unreachable("unimplemented");
-      }
+      CurrentType = getTypeAtIndex(CurrentType, getIndexOperand(I));
+      assert(CurrentType && "SGEP has invalid index");
     }
-
     return CurrentType;
   }
 };

@@ -1,3 +1,4 @@
+; NOTE: Do not autogenerate. Check the ordered pass pipeline at each optimization level.
 ; RUN: llc -enable-new-pm -mtriple=amdgpu7.00--amdhsa -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck -check-prefix=GCN-O0 %s
 
@@ -45,7 +46,7 @@
 ; GCN-O0-NEXT:     amdgpu-unify-divergent-exit-nodes
 ; GCN-O0-NEXT:     fix-irreducible
 ; GCN-O0-NEXT:     unify-loop-exits
-; GCN-O0-NEXT:     StructurizeCFGPass
+; GCN-O0-NEXT:     structurizecfg<skip-uniform-regions>
 ; GCN-O0-NEXT:     amdgpu-annotate-uniform
 ; GCN-O0-NEXT:     si-annotate-control-flow
 ; GCN-O0-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -72,6 +73,7 @@
 ; GCN-O0-NEXT:       si-lower-control-flow
 ; GCN-O0-NEXT:       two-address-instruction
 ; GCN-O0-NEXT:       si-wqm
+; GCN-O0-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O0-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O0-NEXT:       regallocfast<filter=sgpr;no-clear-vregs>
 ; GCN-O0-NEXT:       si-lower-sgpr-spills
@@ -171,7 +173,8 @@
 ; GCN-O2-NEXT:     amdgpu-unify-divergent-exit-nodes
 ; GCN-O2-NEXT:     fix-irreducible
 ; GCN-O2-NEXT:     unify-loop-exits
-; GCN-O2-NEXT:     StructurizeCFGPass
+; GCN-O2-NEXT:     structurizecfg<skip-uniform-regions>
+; GCN-O2-NEXT:     hoist-zero-cost-conditional-values
 ; GCN-O2-NEXT:     amdgpu-annotate-uniform
 ; GCN-O2-NEXT:     si-annotate-control-flow
 ; GCN-O2-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -221,7 +224,6 @@
 ; GCN-O2-NEXT:       init-undef
 ; GCN-O2-NEXT:       process-implicit-defs
 ; GCN-O2-NEXT:       unreachable-mbb-elimination
-; GCN-O2-NEXT:       require<live-vars>
 ; GCN-O2-NEXT:       require<live-intervals>
 ; GCN-O2-NEXT:       require<machine-loops>
 ; GCN-O2-NEXT:       si-opt-vgpr-liverange
@@ -236,6 +238,7 @@
 ; GCN-O2-NEXT:       si-wqm
 ; GCN-O2-NEXT:       si-optimize-exec-masking-pre-ra
 ; GCN-O2-NEXT:       si-form-memory-clauses
+; GCN-O2-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O2-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O2-NEXT:       greedy<sgpr>
 ; GCN-O2-NEXT:       virt-reg-rewriter<no-clear-vregs>
@@ -250,6 +253,7 @@
 ; GCN-O2-NEXT:       amdgpu-nsa-reassign
 ; GCN-O2-NEXT:       amdgpu-rewrite-agpr-copy-mfma
 ; GCN-O2-NEXT:       virt-reg-rewriter
+; GCN-O2-NEXT:       regalloc-scoring
 ; GCN-O2-NEXT:       amdgpu-mark-last-scratch-load
 ; GCN-O2-NEXT:       stack-slot-coloring
 ; GCN-O2-NEXT:       machine-cp
@@ -268,7 +272,7 @@
 ; GCN-O2-NEXT:       post-ra-pseudos
 ; GCN-O2-NEXT:       si-shrink-instructions
 ; GCN-O2-NEXT:       si-post-ra-bundler
-; GCN-O2-NEXT:       postmisched
+; GCN-O2-NEXT:       post-mi-sched
 ; GCN-O2-NEXT:       block-placement
 ; GCN-O2-NEXT:       fentry-insert
 ; GCN-O2-NEXT:       xray-instrumentation
@@ -284,6 +288,7 @@
 ; GCN-O2-NEXT:       amdgpu-wait-sgpr-hazards
 ; GCN-O2-NEXT:       amdgpu-lower-vgpr-encoding
 ; GCN-O2-NEXT:       amdgpu-insert-delay-alu
+; GCN-O2-NEXT:       amdgpu-align-wide-valu-runs
 ; GCN-O2-NEXT:       branch-relaxation
 ; GCN-O2-NEXT:       reg-usage-collector
 ; GCN-O2-NEXT:       remove-loads-into-fake-uses
@@ -360,7 +365,8 @@
 ; GCN-O3-NEXT:     amdgpu-unify-divergent-exit-nodes
 ; GCN-O3-NEXT:     fix-irreducible
 ; GCN-O3-NEXT:     unify-loop-exits
-; GCN-O3-NEXT:     StructurizeCFGPass
+; GCN-O3-NEXT:     structurizecfg<skip-uniform-regions>
+; GCN-O3-NEXT:     hoist-zero-cost-conditional-values
 ; GCN-O3-NEXT:     amdgpu-annotate-uniform
 ; GCN-O3-NEXT:     si-annotate-control-flow
 ; GCN-O3-NEXT:     amdgpu-rewrite-undef-for-phi
@@ -410,7 +416,6 @@
 ; GCN-O3-NEXT:       init-undef
 ; GCN-O3-NEXT:       process-implicit-defs
 ; GCN-O3-NEXT:       unreachable-mbb-elimination
-; GCN-O3-NEXT:       require<live-vars>
 ; GCN-O3-NEXT:       require<live-intervals>
 ; GCN-O3-NEXT:       require<machine-loops>
 ; GCN-O3-NEXT:       si-opt-vgpr-liverange
@@ -425,6 +430,7 @@
 ; GCN-O3-NEXT:       si-wqm
 ; GCN-O3-NEXT:       si-optimize-exec-masking-pre-ra
 ; GCN-O3-NEXT:       si-form-memory-clauses
+; GCN-O3-NEXT:       amdgpu-pre-ra-hazard-recognizer
 ; GCN-O3-NEXT:       amdgpu-pre-ra-long-branch-reg
 ; GCN-O3-NEXT:       greedy<sgpr>
 ; GCN-O3-NEXT:       virt-reg-rewriter<no-clear-vregs>
@@ -439,6 +445,7 @@
 ; GCN-O3-NEXT:       amdgpu-nsa-reassign
 ; GCN-O3-NEXT:       amdgpu-rewrite-agpr-copy-mfma
 ; GCN-O3-NEXT:       virt-reg-rewriter
+; GCN-O3-NEXT:       regalloc-scoring
 ; GCN-O3-NEXT:       amdgpu-mark-last-scratch-load
 ; GCN-O3-NEXT:       stack-slot-coloring
 ; GCN-O3-NEXT:       machine-cp
@@ -457,7 +464,7 @@
 ; GCN-O3-NEXT:       post-ra-pseudos
 ; GCN-O3-NEXT:       si-shrink-instructions
 ; GCN-O3-NEXT:       si-post-ra-bundler
-; GCN-O3-NEXT:       postmisched
+; GCN-O3-NEXT:       post-mi-sched
 ; GCN-O3-NEXT:       block-placement
 ; GCN-O3-NEXT:       fentry-insert
 ; GCN-O3-NEXT:       xray-instrumentation
@@ -473,6 +480,7 @@
 ; GCN-O3-NEXT:       amdgpu-wait-sgpr-hazards
 ; GCN-O3-NEXT:       amdgpu-lower-vgpr-encoding
 ; GCN-O3-NEXT:       amdgpu-insert-delay-alu
+; GCN-O3-NEXT:       amdgpu-align-wide-valu-runs
 ; GCN-O3-NEXT:       branch-relaxation
 ; GCN-O3-NEXT:       reg-usage-collector
 ; GCN-O3-NEXT:       remove-loads-into-fake-uses

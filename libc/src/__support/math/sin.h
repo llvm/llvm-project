@@ -14,20 +14,23 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_SIN_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_SIN_H
 
-#include "range_reduction_double_common.h"
-#include "sincos_eval.h"
+#include "hdr/errno_macros.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
+#include "src/__support/FPUtil/except_value_utils.h"
+#include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"            // LIBC_UNLIKELY
 #include "src/__support/macros/properties/cpu_features.h" // LIBC_TARGET_CPU_HAS_FMA
+#include "src/__support/math/range_reduction_double_common.h"
+#include "src/__support/math/sincos_eval.h"
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-#include "range_reduction_double_fma.h"
+#include "src/__support/math/range_reduction_double_fma.h"
 #else
-#include "range_reduction_double_nofma.h"
+#include "src/__support/math/range_reduction_double_nofma.h"
 #endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
 
 namespace LIBC_NAMESPACE_DECL {
@@ -89,27 +92,9 @@ LIBC_INLINE double sin(double x) {
   if (LIBC_LIKELY(x_e < FPBits::EXP_BIAS + FAST_PASS_EXPONENT)) {
     // |x| < 2^-4
     if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 4)) {
-      // |x| < 2^-26, |sin(x) - x| < ulp(x)/2.
-      if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 26)) {
-        // Signed zeros.
-        if (LIBC_UNLIKELY(x == 0.0))
-          return x + x; // Make sure it works with FTZ/DAZ.
-
-#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-        return fputil::multiply_add(x, -0x1.0p-54, x);
-#else
-        if (LIBC_UNLIKELY(x_e < 4)) {
-#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-          int rounding_mode = fputil::quick_get_round();
-          if (rounding_mode == FE_TOWARDZERO ||
-              (xbits.sign() == Sign::POS && rounding_mode == FE_DOWNWARD) ||
-              (xbits.sign() == Sign::NEG && rounding_mode == FE_UPWARD))
-            return FPBits(xbits.uintval() - 1).get_val();
-#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-        }
-        return fputil::multiply_add(x, -0x1.0p-54, x);
-#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-      }
+      // |x| < 2^-26: 0 <= (|x| - |sin(x)|) / |x| ~ x^2 / 6 < 2^-54.
+      if (LIBC_UNLIKELY(x_e < FPBits::EXP_BIAS - 26))
+        return fputil::round_small_toward_zero(x);
       // No range reduction needed.
 
       // Use degree-9 polynomial approximation:
@@ -135,7 +120,7 @@ LIBC_INLINE double sin(double x) {
       // Overall errors <= ulp(x^3) + |x| * 2^-68.
       double err = fputil::multiply_add(x_sq, 0x1.0p-52, 0x1.0p-68);
       double r_lo_u = fputil::multiply_add(x, err, r_lo);
-      double r_lo_l = fputil::multiply_add(-x, err, r_lo);
+      double r_lo_l = fputil::sub_multiply(r_lo, x, err);
       double r_upper = x + r_lo_u;
       double r_lower = x + r_lo_l;
 

@@ -3,6 +3,7 @@ set(LLVM_LINK_COMPONENTS
   Core
   Demangle
   Support
+  TargetParser
   )
 
 add_clang_library(clangCodeGenUtils
@@ -13,9 +14,11 @@ add_clang_library(clangCodeGenUtils
   ExprUtils.cpp
   FunctionUtils.cpp
   ItaniumCXXABIUtils.cpp
+  LoopAttributes.cpp
   ModuleUtils.cpp
   RecordLayoutUtils.cpp
   StmtUtils.cpp
+  TBAAUtils.cpp
   TargetUtils.cpp
 
   LINK_LIBS

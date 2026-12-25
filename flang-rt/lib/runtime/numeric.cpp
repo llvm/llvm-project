@@ -88,8 +88,8 @@ inline RT_API_ATTRS T IntMod(T x, T p, const char *sourceFile, int sourceLine) {
 template <typename T> inline RT_API_ATTRS T Scale(T x, std::int64_t p) {
   auto ip{static_cast<int>(p)};
   if (ip != p) {
-    ip = p < 0 ? std::numeric_limits<int>::min()
-               : std::numeric_limits<int>::max();
+    ip = p < 0 ? common::numeric_limits<int>::min()
+               : common::numeric_limits<int>::max();
   }
   return std::ldexp(x, ip); // x*2**p
 }
@@ -153,7 +153,14 @@ inline RT_API_ATTRS CppTypeFor<TypeCategory::Integer, 4> SelectedRealKind(
 
   int error{0};
   int kind{0};
-  if (p <= 3 && (mask & (1 << 2))) {
+  // F'2023 16.9.183: when more than one kind satisfies the request, the kind
+  // with the smallest decimal precision is returned. bfloat16 (kind 3) has
+  // precision 2 and IEEE half precision (kind 2) has precision 3, so kind 3
+  // must be considered before kind 2. A request for precision 3 cannot be
+  // met by kind 3 and falls through to kind 2.
+  if (p <= 2 && (mask & (1 << 3))) {
+    kind = 3;
+  } else if (p <= 3 && (mask & (1 << 2))) {
     kind = 2;
   } else if (p <= 6 && (mask & (1 << 4))) {
     kind = 4;
@@ -190,24 +197,14 @@ inline RT_API_ATTRS CppTypeFor<TypeCategory::Integer, 4> SelectedRealKind(
 template <int PREC, typename T>
 inline RT_API_ATTRS T Nearest(T x, bool positive) {
   if (positive) {
-    return std::nextafter(x, std::numeric_limits<T>::infinity());
+    return std::nextafter(x, common::numeric_limits<T>::infinity());
   } else {
-    return std::nextafter(x, -std::numeric_limits<T>::infinity());
+    return std::nextafter(x, -common::numeric_limits<T>::infinity());
   }
 }
 
-// Exponentiation operator for (Real ** Integer) cases (10.1.5.2.1).
 template <typename BTy, typename ETy>
-RT_API_ATTRS BTy FPowI(BTy base, ETy exp) {
-  if (exp == ETy{0})
-    return BTy{1};
-  bool isNegativePower{exp < ETy{0}};
-  bool isMinPower{exp == std::numeric_limits<ETy>::min()};
-  if (isMinPower) {
-    exp = std::numeric_limits<ETy>::max();
-  } else if (isNegativePower) {
-    exp = -exp;
-  }
+RT_API_ATTRS BTy FPowIPositive(BTy base, ETy exp, bool isMinPower) {
   BTy result{1};
   BTy origBase{base};
   while (true) {
@@ -223,8 +220,27 @@ RT_API_ATTRS BTy FPowI(BTy base, ETy exp) {
   if (isMinPower) {
     result *= origBase;
   }
+  return result;
+}
+
+// Exponentiation operator for (Real ** Integer) cases (10.1.5.2.1).
+template <typename BTy, typename ETy>
+RT_API_ATTRS BTy FPowI(BTy base, ETy exp) {
+  if (exp == ETy{0})
+    return BTy{1};
+  bool isNegativePower{exp < ETy{0}};
+  bool isMinPower{exp == common::numeric_limits<ETy>::min()};
+  if (isMinPower) {
+    exp = common::numeric_limits<ETy>::max();
+  } else if (isNegativePower) {
+    exp = -exp;
+  }
+  BTy result{FPowIPositive(base, exp, isMinPower)};
   if (isNegativePower) {
     result = BTy{1} / result;
+    if (result == BTy{0} && base != BTy{0}) {
+      result = FPowIPositive(BTy{1} / base, exp, isMinPower);
+    }
   }
   return result;
 }
@@ -353,12 +369,6 @@ CppTypeFor<TypeCategory::Real, 8> RTDEF(ErfcScaled8)(
 #if HAS_FLOAT80
 CppTypeFor<TypeCategory::Real, 10> RTDEF(ErfcScaled10)(
     CppTypeFor<TypeCategory::Real, 10> x) {
-  return ErfcScaled(x);
-}
-#endif
-#if HAS_LDBL128
-CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcScaled16)(
-    CppTypeFor<TypeCategory::Real, 16> x) {
   return ErfcScaled(x);
 }
 #endif

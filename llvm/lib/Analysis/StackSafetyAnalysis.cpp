@@ -9,6 +9,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/StackSafetyAnalysis.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -26,8 +27,8 @@
 #include "llvm/IR/ModuleSummaryIndex.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <tuple>
@@ -57,15 +58,6 @@ STATISTIC(NumIndexCalleeUnhandled, "Number of index callee which are unhandled."
 STATISTIC(NumIndexCalleeMultipleWeak, "Number of index callee non-unique weak.");
 STATISTIC(NumIndexCalleeMultipleExternal, "Number of index callee non-unique external.");
 
-
-static cl::opt<int> StackSafetyMaxIterations("stack-safety-max-iterations",
-                                             cl::init(20), cl::Hidden);
-
-static cl::opt<bool> StackSafetyPrint("stack-safety-print", cl::init(false),
-                                      cl::Hidden);
-
-static cl::opt<bool> StackSafetyRun("stack-safety-run", cl::init(false),
-                                    cl::Hidden);
 
 namespace {
 
@@ -205,12 +197,10 @@ template <typename CalleeTy> struct FunctionInfo {
 
     O << "    allocas uses:\n";
     if (F) {
-      for (const auto &I : instructions(F)) {
-        if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
-          auto &AS = Allocas.find(AI)->second;
-          O << "      " << AI->getName() << "["
-            << getStaticAllocaSizeRange(*AI).getUpper() << "]: " << AS << "\n";
-        }
+      for (const auto &AI : make_isa_range<AllocaInst>(instructions(F))) {
+        auto &AS = Allocas.find(&AI)->second;
+        O << "      " << AI.getName() << "["
+          << getStaticAllocaSizeRange(AI).getUpper() << "]: " << AS << "\n";
       }
     } else {
       assert(Allocas.empty());
@@ -558,9 +548,8 @@ FunctionInfo<GlobalValue> StackSafetyLocalAnalysis::run() {
   LLVM_DEBUG(dbgs() << "[StackSafety] " << F.getName() << "\n");
 
   SmallVector<AllocaInst *, 64> Allocas;
-  for (auto &I : instructions(F))
-    if (auto *AI = dyn_cast<AllocaInst>(&I))
-      Allocas.push_back(AI);
+  for (auto &AI : make_isa_range<AllocaInst>(instructions(F)))
+    Allocas.push_back(&AI);
   StackLifetime SL(F, Allocas, StackLifetime::LivenessType::Must);
   SL.run();
 
@@ -588,6 +577,7 @@ template <typename CalleeTy> class StackSafetyDataFlowAnalysis {
 
   FunctionMap Functions;
   const ConstantRange UnknownRange;
+  const int MaxIterations;
 
   // Callee-to-Caller multimap.
   DenseMap<const CalleeTy *, SmallVector<const CalleeTy *, 4>> Callers;
@@ -608,9 +598,11 @@ template <typename CalleeTy> class StackSafetyDataFlowAnalysis {
 #endif
 
 public:
-  StackSafetyDataFlowAnalysis(uint32_t PointerBitWidth, FunctionMap Functions)
+  StackSafetyDataFlowAnalysis(uint32_t PointerBitWidth, FunctionMap Functions,
+                              int MaxIterations)
       : Functions(std::move(Functions)),
-        UnknownRange(ConstantRange::getFull(PointerBitWidth)) {}
+        UnknownRange(ConstantRange::getFull(PointerBitWidth)),
+        MaxIterations(MaxIterations) {}
 
   const FunctionMap &run();
 
@@ -662,7 +654,7 @@ bool StackSafetyDataFlowAnalysis<CalleeTy>::updateOneUse(UseInfo<CalleeTy> &US,
 template <typename CalleeTy>
 void StackSafetyDataFlowAnalysis<CalleeTy>::updateOneNode(
     const CalleeTy *Callee, FunctionInfo<CalleeTy> &FS) {
-  bool UpdateToFullSet = FS.UpdateCount > StackSafetyMaxIterations;
+  bool UpdateToFullSet = FS.UpdateCount > MaxIterations;
   bool Changed = false;
   for (auto &KV : FS.Params)
     Changed |= updateOneUse(KV.second, UpdateToFullSet);
@@ -774,9 +766,23 @@ FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
   return nullptr;
 }
 
+// Whether the parameter accesses of the callee GV can be used by the callers:
+// it has to be a definition that is not replaced with another one at link or
+// load time.
+bool isEligibleCallee(const GlobalValue *GV) {
+  if (getAnalysisOptions(GV->getContext()).stack_safety_use_exact_definition)
+    return GV->hasExactDefinition();
+  // Intentionally allow non-interposable ODR / available_externally
+  // definitions (same predicate as inlining). Unlike general IPO, StackSafety
+  // only elides sanitizer/tagging checks, so derefinement from a differently
+  // optimized copy cannot miscompile valid code, while rejecting ODR callees
+  // significantly reduces coverage on C++ code.
+  return !GV->isDeclaration() && !GV->isInterposable();
+}
+
 const Function *findCalleeInModule(const GlobalValue *GV) {
   while (GV) {
-    if (GV->isDeclaration() || GV->isInterposable() || !GV->isDSOLocal())
+    if (!isEligibleCallee(GV))
       return nullptr;
     if (const Function *F = dyn_cast<Function>(GV))
       return F;
@@ -852,7 +858,10 @@ GVToSSI createGlobalStackSafetyInfo(
 
   uint32_t PointerSize =
       Copy.begin()->first->getDataLayout().getPointerSizeInBits();
-  StackSafetyDataFlowAnalysis<GlobalValue> SSDFA(PointerSize, std::move(Copy));
+  int MaxIterations = getAnalysisOptions(Copy.begin()->first->getContext())
+                          .stack_safety_max_iterations;
+  StackSafetyDataFlowAnalysis<GlobalValue> SSDFA(PointerSize, std::move(Copy),
+                                                 MaxIterations);
 
   for (const auto &F : SSDFA.run()) {
     auto FI = F.second;
@@ -930,7 +939,7 @@ const StackSafetyGlobalInfo::InfoTy &StackSafetyGlobalInfo::getInfo() const {
       }
     }
 
-    if (StackSafetyPrint)
+    if (getAnalysisOptions(*M).stack_safety_print)
       print(errs());
   }
   return *Info;
@@ -982,7 +991,7 @@ StackSafetyGlobalInfo::StackSafetyGlobalInfo(
     Module *M, std::function<const StackSafetyInfo &(Function &F)> GetSSI,
     const ModuleSummaryIndex *Index)
     : M(M), GetSSI(GetSSI), Index(Index) {
-  if (StackSafetyRun)
+  if (getAnalysisOptions(*M).stack_safety_run)
     getInfo();
 }
 
@@ -1122,7 +1131,7 @@ bool StackSafetyGlobalInfoWrapperPass::runOnModule(Module &M) {
 }
 
 bool llvm::needsParamAccessSummary(const Module &M) {
-  if (StackSafetyRun)
+  if (getAnalysisOptions(M).stack_safety_run)
     return true;
   for (const auto &F : M.functions())
     if (F.hasFnAttribute(Attribute::SanitizeMemTag))
@@ -1130,7 +1139,9 @@ bool llvm::needsParamAccessSummary(const Module &M) {
   return false;
 }
 
-void llvm::generateParamAccessSummary(ModuleSummaryIndex &Index) {
+void llvm::generateParamAccessSummary(
+    const cl::LibraryOptionsContext *LibraryOptions,
+    ModuleSummaryIndex &Index) {
   if (!Index.hasParamAccess())
     return;
   const ConstantRange FullSet(FunctionSummary::ParamAccess::RangeWidth, true);
@@ -1187,7 +1198,9 @@ void llvm::generateParamAccessSummary(ModuleSummaryIndex &Index) {
   }
   NumCombinedDataFlowNodes += Functions.size();
   StackSafetyDataFlowAnalysis<FunctionSummary> SSDFA(
-      FunctionSummary::ParamAccess::RangeWidth, std::move(Functions));
+      FunctionSummary::ParamAccess::RangeWidth, std::move(Functions),
+      cl::LibraryOptionsContext::get<AnalysisOptions>(LibraryOptions)
+          .stack_safety_max_iterations);
   for (const auto &KV : SSDFA.run()) {
     std::vector<FunctionSummary::ParamAccess> NewParams;
     NewParams.reserve(KV.second.Params.size());

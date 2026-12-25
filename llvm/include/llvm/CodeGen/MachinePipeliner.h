@@ -57,10 +57,18 @@
 
 namespace llvm {
 
-class AAResults;
 class LiveIntervals;
 class NodeSet;
 class SMSchedule;
+
+/// Return true if BaseMI and OtherMI may access overlapping memory in a later
+/// iteration of the loop LoopBB. Returns true conservatively whenever overlap
+/// cannot be ruled out.
+LLVM_ABI bool mayOverlapInLaterIter(const MachineInstr *BaseMI,
+                                    const MachineInstr *OtherMI,
+                                    const MachineBasicBlock *LoopBB,
+                                    const MachineRegisterInfo &MRI,
+                                    const TargetInstrInfo &TII);
 
 /// Software pipelining policy for a loop, which a target can customize by
 /// implementing TargetSubtargetInfo::overridePipelinerPolicy.
@@ -297,8 +305,6 @@ class LLVM_ABI SwingSchedulerDAG : public ScheduleDAGInstrs {
   SetVector<SUnit *> NodeOrder;
 
   using NodeSetType = SmallVector<NodeSet, 8>;
-  using ValueMapTy = DenseMap<unsigned, unsigned>;
-  using MBBVectorTy = SmallVectorImpl<MachineBasicBlock *>;
   using InstrMapTy = DenseMap<MachineInstr *, MachineInstr *>;
 
   /// Instructions to change when emitting the final schedule.
@@ -317,6 +323,8 @@ class LLVM_ABI SwingSchedulerDAG : public ScheduleDAGInstrs {
   /// Used to compute loop-carried dependencies (i.e.,
   /// addLoopCarriedDependences).
   BatchAAResults BAA;
+
+  MachineDominatorTree *MDT = nullptr;
 
   /// Helper class to implement Johnson's circuit finding algorithm.
   class Circuits {
@@ -366,7 +374,7 @@ public:
                     MachineOptimizationRemarkEmitter *ORE, MachineLoop &L,
                     LiveIntervals &lis, const RegisterClassInfo &rci,
                     unsigned II, TargetInstrInfo::PipelinerLoopInfo *PLI,
-                    AliasAnalysis *AA);
+                    AliasAnalysis *AA, MachineDominatorTree *MDT = nullptr);
 
   void schedule() override;
   void finishBlock() override;
@@ -424,9 +432,6 @@ public:
 
   const SwingSchedulerDDG *getDDG() const { return DDG.get(); }
 
-  bool mayOverlapInLaterIter(const MachineInstr *BaseMI,
-                             const MachineInstr *OtherMI) const;
-
 private:
   /// Set the policy for this loop, allowing the target to override it.
   void initPolicy();
@@ -448,7 +453,6 @@ private:
   void computeNodeOrder(NodeSetType &NodeSets);
   void checkValidNodeOrder(const NodeSetType &Circuits) const;
   bool schedulePipeline(SMSchedule &Schedule);
-  bool computeDelta(const MachineInstr &MI, int &Delta) const;
   MachineInstr *findDefInLoop(Register Reg);
   bool canUseLastOffsetValue(MachineInstr *MI, unsigned &BasePos,
                              unsigned &OffsetPos, Register &NewBase,

@@ -24,9 +24,12 @@ defm label_followed_by_declaration : C23Compat<
   "label followed by a declaration is">;
 
 // C2y compatibility with C23 and earlier.
-defm decl_statement : C2yCompat<"'%select{if|switch}0' declaration statements are">;
+defm decl_statement : C2yCompat<"'%select{if|switch}0' declaration statements are",
+                                /*ext_warn=*/true>;
 defm generic_with_type_arg : C2yCompat<
   "passing a type argument as the first operand to '_Generic' is">;
+defm c_labeled_break_continue : C2yCompat<
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 // C++11 compatibility with C++98.
 defm cxx_enum_fixed_underlying_type : CXX11Compat<
@@ -101,6 +104,10 @@ defm attrs_on_binding : CXX26Compat<
 defm delete_with_message : CXX26Compat<"'= delete' with a message is", /*ext_warn*/false>;
 defm variadic_friends : CXX26Compat<"variadic 'friend' declarations are">;
 defm binding_pack : CXX26Compat<"structured binding packs are">;
+
+// C++29 compatibility with C++26 and earlier.
+defm cxx_labeled_break_continue : CXX29Compat<
+  "named %select{'break'|'continue'}0 statement is", /*ext_warn=*/true>;
 
 def err_asm_qualifier_ignored : Error<
   "expected 'volatile', 'inline', 'goto', or '('">, CatInlineAsm;
@@ -279,11 +286,11 @@ def warn_c23_compat_case_range : Warning<
   DefaultIgnore, InGroup<CPre2yCompat>;
 def ext_c2y_case_range : Extension<
   "case ranges are a C2y extension">, InGroup<C2y>;
-def err_c2y_labeled_break_continue : Error<
-  "named %select{'break'|'continue'}0 is only supported in C2y">;
 def err_c2y_first_condition_clause_is_not_declaration : Error<
   "first clause in condition must be a declaration">;
 def err_c2y_multiple_declarations : Error<"multiple declarations are not allowed">;
+def err_c_decl_in_while_statement : Error<
+  "ISO C does not allow a declaration in a 'while' statement">;
 
 // Generic errors.
 def err_expected_expression : Error<"expected expression">;
@@ -325,8 +332,7 @@ def warn_attribute_no_decl : Warning<
   "attribute %0 ignored, because it is not attached to a declaration">,
   InGroup<IgnoredAttributes>;
 def err_late_attribute_param_in_template : Error<
-  "%0 attribute in a template cannot name "
-  "%select{pointee function parameter|later parameter}1 %2">;
+  "%0 attribute in a template cannot name pointee function parameter %1">;
 def err_ms_attributes_not_enabled : Error<
   "'__declspec' attributes are not enabled; use '-fdeclspec' or "
   "'-fms-extensions' to enable support for __declspec attributes">;
@@ -458,6 +464,9 @@ def err_unexpected_typedef_ident : Error<
 def warn_cxx98_compat_decltype : Warning<
   "'decltype' type specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_decltype : ExtWarn<
+  "'decltype' type specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def err_unexpected_scope_on_base_decltype : Error<
   "unexpected namespace scope prior to decltype">;
 def err_expected_class_name : Error<"expected class name">;
@@ -515,6 +524,9 @@ def err_bool_redeclaration : Error<
 def warn_cxx98_compat_static_assert : Warning<
   "'static_assert' declarations are incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_static_assert : ExtWarn<
+  "'static_assert' declarations are an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def err_function_definition_not_allowed : Error<
   "function definition is not allowed here">;
 def err_expected_end_of_enumerator : Error<
@@ -1306,6 +1318,10 @@ def err_acc_unexpected_directive
 def err_acc_invalid_directive
     : Error<"invalid OpenACC directive %select{%1|'%1 %2'}0">;
 def err_acc_invalid_clause : Error<"invalid OpenACC clause %0">;
+def warn_acc_prefetch_unimplemented
+    : Warning<"OpenACC 'prefetch' directive not yet implemented, pragma "
+              "ignored">,
+      InGroup<SourceUsesOpenACC>;
 def warn_acc_unsupported_extension_clause
     : Warning<"unsupported OpenACC extension clause %0">,
       InGroup<DiagGroup<"unknown-acc-extension-clause">>;
@@ -1446,6 +1462,10 @@ def err_omp_unknown_adjust_args_op
     : Error<
           "incorrect 'adjust_args' type, expected 'need_device_ptr'%select{|, "
           "'need_device_addr',}0 or 'nothing'">;
+def err_omp_num_args_invalid_form
+    : Error<"'omp_num_args' %select{is only allowed as a bound of a parameter "
+            "range|may only be followed by '+' or '-' and a constant logical "
+            "offset}0">;
 def err_omp_declare_variant_wrong_clause : Error<
   "expected %select{'match'|'match', 'adjust_args', or 'append_args'}0 clause "
   "on 'omp declare variant' directive">;
@@ -1562,6 +1582,9 @@ def err_omp_expected_context_selector
     : Error<"expected valid context selector in %0">;
 def warn_omp_default_deprecated : Warning<"'default' clause for"
   " 'metadirective' is deprecated; use 'otherwise' instead">, InGroup<Deprecated>;
+def err_omp_metadirective_variant_ignored_clauses : Error<
+  "a 'metadirective' variant has ignored clauses that change whether it takes "
+  "the following statement">;
 def err_omp_requires_out_inout_depend_type : Error<
   "reserved locator 'omp_all_memory' requires 'out' or 'inout' "
   "dependency types">;
@@ -1615,11 +1638,6 @@ def err_pragma_pipeline_invalid_keyword : Error<
 
 // API notes.
 def err_type_unparsed : Error<"unparsed tokens following type">;
-
-// Pragma unroll support.
-def warn_pragma_unroll_cuda_value_in_parens : Warning<
-  "argument to '#pragma unroll' should not be in parentheses in CUDA C/C++">,
-  InGroup<CudaCompat>;
 
 def err_ptrauth_qualifier_bad_arg_count : Error<
   "'__ptrauth' qualifier must take between 1 and 3 arguments">;
@@ -1738,6 +1756,9 @@ def err_hlsl_separate_attr_arg_and_number : Error<"wrong argument format for hls
 def ext_hlsl_access_specifiers : ExtWarn<
   "access specifiers are a clang HLSL extension">,
   InGroup<HLSLExtension>;
+def ext_hlsl_static_cast : ExtWarn<
+  "'static_cast' is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def err_hlsl_unsupported_component : Error<"invalid component '%0' used; expected 'x', 'y', 'z', or 'w'">;
 def err_hlsl_packoffset_invalid_reg : Error<"invalid resource class specifier '%0' for packoffset, expected 'c'">;
 def err_hlsl_virtual_function

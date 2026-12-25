@@ -15,7 +15,6 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/BinaryFormat/COFF.h"
-#include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 
@@ -47,7 +46,9 @@ StringRef llvm::machineToStr(COFF::MachineTypes MT) {
     return "x64";
   case COFF::IMAGE_FILE_MACHINE_I386:
     return "x86";
+  case COFF::IMAGE_FILE_MACHINE_R4000:
+    return "mips";
   default:
-    llvm_unreachable("unknown machine type");
+    return "unknown";
   }
 }

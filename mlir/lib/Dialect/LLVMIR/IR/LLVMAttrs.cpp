@@ -11,15 +11,13 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/Ptr/IR/PtrEnums.h"
-#include "mlir/IR/Builders.h"
-#include "mlir/IR/DialectImplementation.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/TypeSwitch.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/LLVMContext.h"
@@ -54,18 +52,6 @@ static void printSourceLanguage(AsmPrinter &printer,
 #include "mlir/Dialect/LLVMIR/LLVMOpsEnums.cpp.inc"
 #define GET_ATTRDEF_CLASSES
 #include "mlir/Dialect/LLVMIR/LLVMOpsAttrDefs.cpp.inc"
-
-//===----------------------------------------------------------------------===//
-// LLVMDialect registration
-//===----------------------------------------------------------------------===//
-
-void LLVMDialect::registerAttributes() {
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/LLVMIR/LLVMOpsAttrDefs.cpp.inc"
-
-      >();
-}
 
 //===----------------------------------------------------------------------===//
 // AddressSpaceAttr
@@ -206,14 +192,14 @@ AliasScopeAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 //===----------------------------------------------------------------------===//
 
 bool DINodeAttr::classof(Attribute attr) {
-  return llvm::isa<
-      DIBasicTypeAttr, DICommonBlockAttr, DICompileUnitAttr,
-      DICompositeTypeAttr, DIDerivedTypeAttr, DIFileAttr, DIGenericSubrangeAttr,
-      DIGlobalVariableAttr, DIImportedEntityAttr, DILabelAttr,
-      DILexicalBlockAttr, DILexicalBlockFileAttr, DILocalVariableAttr,
-      DIModuleAttr, DINamespaceAttr, DINullTypeAttr, DIAnnotationAttr,
-      DIStringTypeAttr, DISubprogramAttr, DISubrangeAttr, DISubroutineTypeAttr>(
-      attr);
+  return llvm::isa<DIBasicTypeAttr, DICommonBlockAttr, DICompileUnitAttr,
+                   DICompositeTypeAttr, DIDerivedTypeAttr, DIEnumeratorAttr,
+                   DIFileAttr, DIGenericSubrangeAttr, DIGlobalVariableAttr,
+                   DIImportedEntityAttr, DILabelAttr, DILexicalBlockAttr,
+                   DILexicalBlockFileAttr, DILocalVariableAttr, DIModuleAttr,
+                   DINamespaceAttr, DINullTypeAttr, DIAnnotationAttr,
+                   DIStringTypeAttr, DISubprogramAttr, DISubrangeAttr,
+                   DISubroutineTypeAttr>(attr);
 }
 
 //===----------------------------------------------------------------------===//
@@ -277,6 +263,23 @@ bool TBAANodeAttr::classof(Attribute attr) {
 }
 
 //===----------------------------------------------------------------------===//
+// MemProfMIBAttr
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+MemProfMIBAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       DenseI64ArrayAttr callStack, StringAttr,
+                       ArrayRef<MemProfContextSizeAttr>) {
+  // The call stack feeds `Verifier::visitCallStackMetadata`, which needs at
+  // least one frame hash. The other parameters are typed, so an empty stack
+  // is the only bad shape that can get here.
+  if (callStack.empty())
+    return emitError() << "call stack of a memprof MemInfoBlock must not be "
+                          "empty";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // MemoryEffectsAttr
 //===----------------------------------------------------------------------===//
 
@@ -310,6 +313,75 @@ bool MemoryEffectsAttr::isReadWrite() {
   if (this->getTargetMem1() != ModRefInfo::ModRef)
     return false;
   return true;
+}
+
+//===----------------------------------------------------------------------===//
+// CapturesAttr
+//===----------------------------------------------------------------------===//
+
+Attribute CapturesAttr::parse(AsmParser &parser, Type odsType) {
+  using llvm::CaptureComponents;
+  CaptureComponents other = CaptureComponents::None;
+  std::optional<CaptureComponents> ret;
+  CaptureComponents *current = &other;
+  bool seenComponent = false;
+  if (parser.parseLess())
+    return {};
+  do {
+    if (succeeded(parser.parseOptionalKeyword("ret"))) {
+      if (ret) {
+        parser.emitError(parser.getCurrentLocation(),
+                         "duplicate 'ret' location");
+        return {};
+      }
+      if (parser.parseColon())
+        return {};
+      ret = CaptureComponents::None;
+      current = &*ret;
+      seenComponent = false;
+    }
+    llvm::SMLoc loc = parser.getCurrentLocation();
+    StringRef keyword;
+    if (parser.parseKeyword(&keyword))
+      return {};
+    std::optional<CaptureComponents> component =
+        llvm::StringSwitch<std::optional<CaptureComponents>>(keyword)
+            .Case("none", CaptureComponents::None)
+            .Case("address_is_null", CaptureComponents::AddressIsNull)
+            .Case("address", CaptureComponents::Address)
+            .Case("read_provenance", CaptureComponents::ReadProvenance)
+            .Case("provenance", CaptureComponents::Provenance)
+            .Default(std::nullopt);
+    if (!component) {
+      parser.emitError(loc, "expected one of 'none', 'address', "
+                            "'address_is_null', 'provenance' or "
+                            "'read_provenance'");
+      return {};
+    }
+    if (seenComponent && (llvm::capturesNothing(*component) ||
+                          llvm::capturesNothing(*current))) {
+      parser.emitError(loc, "cannot use 'none' with other component");
+      return {};
+    }
+    *current |= *component;
+    seenComponent = true;
+  } while (succeeded(parser.parseOptionalComma()));
+  if (parser.parseGreater())
+    return {};
+  return CapturesAttr::get(parser.getContext(), other, ret.value_or(other));
+}
+
+void CapturesAttr::print(AsmPrinter &printer) const {
+  llvm::CaptureComponents other = getOther();
+  llvm::CaptureComponents ret = getRet();
+  llvm::raw_ostream &os = printer.getStream();
+  llvm::ListSeparator ls;
+  os << '<';
+  if (!llvm::capturesNothing(other) || other == ret)
+    os << ls << other;
+  if (other != ret)
+    os << ls << "ret: " << ret;
+  os << '>';
 }
 
 //===----------------------------------------------------------------------===//
@@ -743,5 +815,17 @@ MDAddrSpaceCastAttr::verify(function_ref<InFlightDiagnostic()> emitError,
     return emitError() << "expected #llvm.md_global_value, #llvm.md_null, or "
                           "#llvm.md_addrspacecast operand, but got "
                        << arg;
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// DIEnumeratorAttr
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+DIEnumeratorAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                         StringAttr name, IntegerAttr value, bool isUnsigned) {
+  if (!value.getType().isSignlessInteger())
+    return emitError() << "expected signless integer type for 'value'";
   return success();
 }

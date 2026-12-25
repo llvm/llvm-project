@@ -49,6 +49,7 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatAdapters.h"
+#include "llvm/Support/ThreadPool.h"
 
 #if defined(_WIN32)
 #include "lldb/Host/windows/ConnectionGenericFileWindows.h"
@@ -189,6 +190,31 @@ private:
 };
 
 #if LLDB_USE_PYTHON_SET_INTERRUPT
+/// The thread in which Python handles signals, or zero if it is unknown.
+unsigned long g_signal_thread = 0;
+
+/// Returns the thread in which Python handles signals, or zero if it cannot
+/// tell. The caller must hold the GIL.
+unsigned long GetSignalThread() {
+  Expected<PythonModule> threading = PythonModule::Import("threading");
+  if (!threading) {
+    llvm::consumeError(threading.takeError());
+    return 0;
+  }
+  Expected<PythonObject> main_thread = threading->CallMethod("main_thread");
+  if (!main_thread) {
+    llvm::consumeError(main_thread.takeError());
+    return 0;
+  }
+  Expected<unsigned long long> ident =
+      As<unsigned long long>(main_thread->GetAttribute("ident"));
+  if (!ident) {
+    llvm::consumeError(ident.takeError());
+    return 0;
+  }
+  return *ident;
+}
+
 /// Saves the current signal handler for the specified signal and restores
 /// it at the end of the current scope.
 struct RestoreSignalHandlerScope {
@@ -690,11 +716,13 @@ void ScriptInterpreterPython::Initialize() {
   llvm::Expected<ScriptInterpreterRuntimeLoader &> loader =
       ScriptInterpreterRuntimeLoader::Get(lldb::eScriptLanguagePython);
   if (!loader) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Script), loader.takeError(), "{0}");
+    PluginManager::SetScriptInterpreterError(lldb::eScriptLanguagePython,
+                                             loader.takeError());
     return;
   }
   if (llvm::Error error = loader->Load()) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Script), std::move(error), "{0}");
+    PluginManager::SetScriptInterpreterError(lldb::eScriptLanguagePython,
+                                             std::move(error));
     return;
   }
 
@@ -718,7 +746,8 @@ void ScriptInterpreterPython::Initialize() {
   // GetScriptInterpreterForLanguage then hands out ScriptInterpreterNone and
   // the rest of lldb keeps working without scripting.
   if (llvm::Error error = ScriptInterpreterPythonImpl::Initialize()) {
-    LLDB_LOG_ERROR(GetLog(LLDBLog::Script), std::move(error), "{0}");
+    PluginManager::SetScriptInterpreterError(lldb::eScriptLanguagePython,
+                                             std::move(error));
     return;
   }
 
@@ -755,12 +784,6 @@ bool ScriptInterpreterPythonImpl::Locker::DoAcquireLock() {
                    "Ensured PyGILState. Previous state = {0}",
                    m_GILState == PyGILState_UNLOCKED ? "unlocked" : "locked");
 
-  // we need to save the thread state when we first start the command because
-  // we might decide to interrupt it while some action is taking place outside
-  // of Python (e.g. printing to screen, waiting for the network, ...) in that
-  // case, _PyThreadState_Current will be NULL - and we would be unable to set
-  // the asynchronous exception - not a desirable situation
-  m_python_interpreter->SetThreadState(PyThreadState_Get());
   m_python_interpreter->IncrementLockCount();
   return true;
 }
@@ -803,8 +826,7 @@ ScriptInterpreterPythonImpl::ScriptInterpreterPythonImpl(Debugger &debugger)
       m_run_one_line_str_global(),
       m_dictionary_name(m_debugger.GetInstanceName()),
       m_active_io_handler(eIOHandlerNone), m_session_is_active(false),
-      m_pty_secondary_is_open(false), m_valid_session(true), m_lock_count(0),
-      m_command_thread_state(nullptr) {
+      m_pty_secondary_is_open(false), m_valid_session(true) {
 
   m_dictionary_name.append("_dict");
   StreamString run_string;
@@ -1016,18 +1038,20 @@ void ScriptInterpreterPythonImpl::IOHandlerInputComplete(IOHandler &io_handler,
     auto data_up = std::make_unique<WatchpointOptions::CommandData>();
     data_up->user_source.SplitIntoLines(data);
 
-    if (GenerateWatchpointCommandCallbackData(data_up->user_source,
-                                              data_up->script_source,
-                                              /*is_callback=*/false)) {
+    if (llvm::Error error = GenerateWatchpointCommandCallbackData(
+            data_up->user_source, data_up->script_source,
+            /*is_callback=*/false)) {
+      if (LockableStreamFileSP error_sp = io_handler.GetErrorStreamFileSP()) {
+        LockedStreamFile locked_stream = error_sp->Lock();
+        locked_stream << "error: " << llvm::toString(std::move(error)) << "\n";
+      } else {
+        llvm::consumeError(std::move(error));
+      }
+    } else {
       auto baton_sp =
           std::make_shared<WatchpointOptions::CommandBaton>(std::move(data_up));
       wp_options->SetCallback(
           ScriptInterpreterPythonImpl::WatchpointCallbackFunction, baton_sp);
-    } else if (!batch_mode) {
-      if (LockableStreamFileSP error_sp = io_handler.GetErrorStreamFileSP()) {
-        LockedStreamFile locked_stream = error_sp->Lock();
-        locked_stream.Printf("Warning: No command attached to breakpoint.\n");
-      }
     }
     m_active_io_handler = eIOHandlerNone;
   } break;
@@ -1035,7 +1059,8 @@ void ScriptInterpreterPythonImpl::IOHandlerInputComplete(IOHandler &io_handler,
 }
 
 lldb::ScriptInterpreterSP
-ScriptInterpreterPythonImpl::CreateInstance(Debugger &debugger) {
+ScriptInterpreterPythonImpl::CreateInstance(Debugger &debugger,
+                                            lldb::ScriptLanguage) {
   return std::make_shared<ScriptInterpreterPythonImpl>(debugger);
 }
 
@@ -1480,7 +1505,7 @@ bool ScriptInterpreterPythonImpl::ExecuteOneLine(
   return false;
 }
 
-void ScriptInterpreterPythonImpl::ExecuteInterpreterLoop() {
+llvm::Error ScriptInterpreterPythonImpl::ExecuteInterpreterLoop() {
   LLDB_SCOPED_TIMER();
 
   Debugger &debugger = m_debugger;
@@ -1492,53 +1517,54 @@ void ScriptInterpreterPythonImpl::ExecuteInterpreterLoop() {
   // loop, so we won't do it.
 
   if (!debugger.GetInputFile().IsValid())
-    return;
+    return llvm::Error::success();
 
   IOHandlerSP io_handler_sp(new IOHandlerPythonInterpreter(debugger, this));
   if (io_handler_sp) {
     debugger.RunIOHandlerAsync(io_handler_sp);
   }
+  return llvm::Error::success();
 }
 
 bool ScriptInterpreterPythonImpl::Interrupt() {
-#if LLDB_USE_PYTHON_SET_INTERRUPT
   // If the interpreter isn't evaluating any Python at the moment then return
   // false to signal that this function didn't handle the interrupt and the
   // next component should try handling it.
-  if (!IsExecutingPython())
+  unsigned long thread = GetCommandThread();
+  if (!thread)
     return false;
 
+  // Python handles signals in one thread, where a signal also cuts a blocking
+  // call short. A script on any other thread gets the exception raised in it
+  // instead.
+  bool use_signal = false;
+#if LLDB_USE_PYTHON_SET_INTERRUPT
+  use_signal = thread == g_signal_thread;
   // Tell Python that it should pretend to have received a SIGINT.
-  PyErr_SetInterrupt();
   // PyErr_SetInterrupt has no way to return an error so we can only pretend the
   // signal got successfully handled and return true.
   // Python 3.10 introduces PyErr_SetInterruptEx that could return an error, but
   // the error handling is limited to checking the arguments which would be
   // just our (hardcoded) input signal code SIGINT, so that's not useful at all.
-  return true;
-#else
-  Log *log = GetLog(LLDBLog::Script);
-
-  if (IsExecutingPython()) {
-    PyThreadState *state = PyThreadState_Get();
-    if (!state)
-      state = GetThreadState();
-    if (state) {
-      long tid = PyThread_get_thread_ident();
-      PyThreadState_Swap(state);
-      int num_threads = PyThreadState_SetAsyncExc(tid, PyExc_KeyboardInterrupt);
-      LLDB_LOGF(log,
-                "ScriptInterpreterPythonImpl::Interrupt() sending "
-                "PyExc_KeyboardInterrupt (tid = %li, num_threads = %i)...",
-                tid, num_threads);
-      return true;
-    }
-  }
-  LLDB_LOGF(log,
-            "ScriptInterpreterPythonImpl::Interrupt() python code not running, "
-            "can't interrupt");
-  return false;
+  if (use_signal)
+    PyErr_SetInterrupt();
 #endif
+
+  // Do not wait for the GIL here: the caller can hold the IO handler lock,
+  // which a thread takes to print a script's error while it holds the GIL.
+  Debugger::GetThreadPool().async([thread, use_signal] {
+    // Before Python 3.13, a script that runs a loop only notices the signal
+    // once another thread asks for the GIL.
+    GIL gil;
+    if (use_signal)
+      return;
+    int thread_states =
+        PyThreadState_SetAsyncExc(thread, PyExc_KeyboardInterrupt);
+    LLDB_LOG(GetLog(LLDBLog::Script),
+             "raised KeyboardInterrupt in thread {0} ({1} thread states)",
+             thread, thread_states);
+  });
+  return true;
 }
 
 bool ScriptInterpreterPythonImpl::ExecuteOneLineWithReturn(
@@ -1731,21 +1757,17 @@ void ScriptInterpreterPythonImpl::CollectDataForWatchpointCommandCallback(
       "    ", *this, wp_options);
 }
 
-Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallbackFunction(
+llvm::Error ScriptInterpreterPythonImpl::SetBreakpointCommandCallbackFunction(
     BreakpointOptions &bp_options, const char *function_name,
     StructuredData::ObjectSP extra_args_sp) {
-  Status error;
   // For now just cons up a oneliner that calls the provided function.
   std::string function_signature = function_name;
 
   llvm::Expected<unsigned> maybe_args =
       GetMaxPositionalArgumentsForCallable(function_name);
-  if (!maybe_args) {
-    error = Status::FromErrorStringWithFormat(
-        "could not get num args: %s",
-        llvm::toString(maybe_args.takeError()).c_str());
-    return error;
-  }
+  if (!maybe_args)
+    return llvm::createStringErrorV("could not get num args: {0}",
+                                    llvm::fmt_consume(maybe_args.takeError()));
   size_t max_args = *maybe_args;
 
   bool uses_extra_args = false;
@@ -1753,45 +1775,39 @@ Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallbackFunction(
     uses_extra_args = true;
     function_signature += "(frame, bp_loc, extra_args, internal_dict)";
   } else if (max_args >= 3) {
-    if (extra_args_sp) {
-      error = Status::FromErrorStringWithFormat(
+    if (extra_args_sp)
+      return llvm::createStringError(
           "cannot pass extra_args to a three argument callback");
-      return error;
-    }
     uses_extra_args = false;
     function_signature += "(frame, bp_loc, internal_dict)";
   } else {
-    error = Status::FromErrorStringWithFormat("expected 3 or 4 argument "
-                                              "function, %s can only take %zu",
-                                              function_name, max_args);
-    return error;
+    return llvm::createStringErrorV(
+        "expected 3 or 4 argument function, {0} can only take {1}",
+        function_name, max_args);
   }
 
-  SetBreakpointCommandCallback(bp_options, function_signature.c_str(),
-                               extra_args_sp, uses_extra_args,
-                               /*is_callback=*/true);
-  return error;
+  return SetBreakpointCommandCallback(bp_options, function_signature.c_str(),
+                                      extra_args_sp, uses_extra_args,
+                                      /*is_callback=*/true);
 }
 
-Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
+llvm::Error ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
     BreakpointOptions &bp_options,
     std::unique_ptr<BreakpointOptions::CommandData> &cmd_data_up) {
-  Status error;
-  error = GenerateBreakpointCommandCallbackData(cmd_data_up->user_source,
-                                                cmd_data_up->script_source,
-                                                /*has_extra_args=*/false,
-                                                /*is_callback=*/false);
-  if (error.Fail()) {
-    return error;
-  }
+  Status error = GenerateBreakpointCommandCallbackData(
+      cmd_data_up->user_source, cmd_data_up->script_source,
+      /*has_extra_args=*/false,
+      /*is_callback=*/false);
+  if (error.Fail())
+    return error.takeError();
   auto baton_sp =
       std::make_shared<BreakpointOptions::CommandBaton>(std::move(cmd_data_up));
   bp_options.SetCallback(
       ScriptInterpreterPythonImpl::BreakpointCallbackFunction, baton_sp);
-  return error;
+  return llvm::Error::success();
 }
 
-Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
+llvm::Error ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
     BreakpointOptions &bp_options, const char *command_body_text,
     bool is_callback) {
   return SetBreakpointCommandCallback(bp_options, command_body_text, {},
@@ -1799,7 +1815,7 @@ Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
 }
 
 // Set a Python one-liner as the callback for the breakpoint.
-Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
+llvm::Error ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
     BreakpointOptions &bp_options, const char *command_body_text,
     StructuredData::ObjectSP extra_args_sp, bool uses_extra_args,
     bool is_callback) {
@@ -1813,18 +1829,17 @@ Status ScriptInterpreterPythonImpl::SetBreakpointCommandCallback(
   Status error = GenerateBreakpointCommandCallbackData(
       data_up->user_source, data_up->script_source, uses_extra_args,
       is_callback);
-  if (error.Success()) {
-    auto baton_sp =
-        std::make_shared<BreakpointOptions::CommandBaton>(std::move(data_up));
-    bp_options.SetCallback(
-        ScriptInterpreterPythonImpl::BreakpointCallbackFunction, baton_sp);
-    return error;
-  }
-  return error;
+  if (error.Fail())
+    return error.takeError();
+  auto baton_sp =
+      std::make_shared<BreakpointOptions::CommandBaton>(std::move(data_up));
+  bp_options.SetCallback(
+      ScriptInterpreterPythonImpl::BreakpointCallbackFunction, baton_sp);
+  return llvm::Error::success();
 }
 
 // Set a Python one-liner as the callback for the watchpoint.
-void ScriptInterpreterPythonImpl::SetWatchpointCommandCallback(
+llvm::Error ScriptInterpreterPythonImpl::SetWatchpointCommandCallback(
     WatchpointOptions *wp_options, const char *user_input, bool is_callback) {
   auto data_up = std::make_unique<WatchpointOptions::CommandData>();
 
@@ -1836,13 +1851,15 @@ void ScriptInterpreterPythonImpl::SetWatchpointCommandCallback(
   data_up->user_source.AppendString(user_input);
   data_up->script_source.assign(user_input);
 
-  if (GenerateWatchpointCommandCallbackData(
-          data_up->user_source, data_up->script_source, is_callback)) {
-    auto baton_sp =
-        std::make_shared<WatchpointOptions::CommandBaton>(std::move(data_up));
-    wp_options->SetCallback(
-        ScriptInterpreterPythonImpl::WatchpointCallbackFunction, baton_sp);
-  }
+  if (llvm::Error error = GenerateWatchpointCommandCallbackData(
+          data_up->user_source, data_up->script_source, is_callback))
+    return error;
+
+  auto baton_sp =
+      std::make_shared<WatchpointOptions::CommandBaton>(std::move(data_up));
+  wp_options->SetCallback(
+      ScriptInterpreterPythonImpl::WatchpointCallbackFunction, baton_sp);
+  return llvm::Error::success();
 }
 
 Status ScriptInterpreterPythonImpl::ExportFunctionDefinitionToInterpreter(
@@ -2198,26 +2215,27 @@ Status ScriptInterpreterPythonImpl::GenerateBreakpointCommandCallbackData(
   return error;
 }
 
-bool ScriptInterpreterPythonImpl::GenerateWatchpointCommandCallbackData(
+llvm::Error ScriptInterpreterPythonImpl::GenerateWatchpointCommandCallbackData(
     StringList &user_input, std::string &output, bool is_callback) {
   static uint32_t num_created_functions = 0;
   user_input.RemoveBlankLines();
   StreamString sstr;
 
   if (user_input.GetSize() == 0)
-    return false;
+    return llvm::createStringError("No input data.");
 
   std::string auto_generated_function_name(GenerateUniqueName(
       "lldb_autogen_python_wp_callback_func_", num_created_functions));
   sstr.Printf("def %s (frame, wp, internal_dict):",
               auto_generated_function_name.c_str());
 
-  if (!GenerateFunction(sstr.GetData(), user_input, is_callback).Success())
-    return false;
+  if (Status error = GenerateFunction(sstr.GetData(), user_input, is_callback);
+      error.Fail())
+    return error.takeError();
 
   // Store the name of the auto-generated function to be called.
   output.assign(auto_generated_function_name);
-  return true;
+  return llvm::Error::success();
 }
 
 bool ScriptInterpreterPythonImpl::GetScriptedSummary(
@@ -2708,10 +2726,17 @@ bool ScriptInterpreterPythonImpl::LoadScriptingModule(
   }
 
   // Finally, if we got a target passed in, then we should tell the new module
-  // about this target:
-  if (target_sp)
-    return SWIGBridge::LLDBSwigPythonCallModuleNewTarget(
+  // about this target. The target notes the stop hooks that
+  // __lldb_module_added_to_target adds, to run the ones added with
+  // --at-initial-stop once it returns (see
+  // Target::RunCollectedInitialStopHooks).
+  if (target_sp) {
+    const bool was_collecting = target_sp->SetCollectingHooks(true);
+    const bool success = SWIGBridge::LLDBSwigPythonCallModuleNewTarget(
         module_name.c_str(), m_dictionary_name.c_str(), target_sp);
+    target_sp->SetCollectingHooks(was_collecting);
+    return success;
+  }
 
   return true;
 }
@@ -2893,6 +2918,7 @@ llvm::Error ScriptInterpreterPythonImpl::Initialize() {
                   "  signal.signal(signal.SIGINT, signal_handler);\n"
                   "lldb_setup_sigint_handler();\n"
                   "del lldb_setup_sigint_handler\n");
+  g_signal_thread = GetSignalThread();
 #endif
   return llvm::Error::success();
 }

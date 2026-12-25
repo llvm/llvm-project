@@ -150,8 +150,8 @@ def : WriteRes<WriteBitTestSetImmLd, [SPRPort01]> {
   let Latency = 11;
 }
 defm : X86WriteRes<WriteBitTestSetRegLd, [SPRPort00_01_05_06_11, SPRPort00_06, SPRPort01, SPRPort01_05_11], 17, [3, 2, 1, 2], 8>;
-defm : SPRWriteResPair<WriteBlend, [SPRPort01_05], 1, [1], 1, 7>;
-defm : SPRWriteResPair<WriteBlendY, [SPRPort00_01_05], 1, [1], 1, 8>;
+defm : SPRWriteResPair<WritePBLENDDX, [SPRPort00_01_05], 1, [1], 1, 7>;
+defm : SPRWriteResPair<WritePBLENDDY, [SPRPort00_01_05], 1, [1], 1, 8>;
 defm : SPRWriteResPair<WriteCLMul, [SPRPort05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteCMOV, [SPRPort00_06], 1, [1], 1, 6>;
 defm : X86WriteRes<WriteCMPXCHG, [SPRPort00_01_05_06_11, SPRPort00_06], 3, [3, 2], 5>;
@@ -213,7 +213,10 @@ defm : X86WriteRes<WriteDiv8, [SPRPort01], 17, [3], 3>;
 defm : X86WriteRes<WriteDiv8Ld, [SPRPort01], 22, [3], 3>;
 defm : X86WriteRes<WriteEMMS, [SPRPort00, SPRPort00_05, SPRPort00_06], 10, [1, 8, 1], 10>;
 defm : SPRWriteResPair<WriteFAdd, [SPRPort01_05], 3, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFAdd64, [SPRPort01_05], 3, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16, [SPRPort00_01], 5, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16X, [SPRPort00_01], 5, [1], 1, 7>;
+defm : X86WriteRes<WriteFAdd16Y, [SPRPort00_01], 5, [1], 1>;
+defm : X86WriteRes<WriteFAdd16Z, [SPRPort00], 5, [1], 1>;
 defm : SPRWriteResPair<WriteFAdd64X, [SPRPort01_05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFAdd64Y, [SPRPort01_05], 3, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFAdd64Z, [SPRPort00_05], 4, [1], 1, 7>;
@@ -226,12 +229,11 @@ def : WriteRes<WriteFCMOV, [SPRPort01]> {
   let Latency = 3;
 }
 defm : SPRWriteResPair<WriteFCmp, [SPRPort00_01], 4, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFCmp64, [SPRPort00_01], 4, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFCmp64X, [SPRPort00_01], 4, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFCmp64Y, [SPRPort00_01], 4, [1], 1, 8>;
-defm : SPRWriteResPair<WriteFCmp64Z, [SPRPort00], 4, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFCmpX, [SPRPort00_01], 4, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFCmpY, [SPRPort00_01], 4, [1], 1, 8>;
+def : WriteRes<WriteFCmp64Z, [SPRPort00]> {
+  let Latency = 4;
+}
 def : WriteRes<WriteFCmpZ, [SPRPort05]> {
   let Latency = 3;
 }
@@ -280,10 +282,6 @@ defm : X86WriteRes<WriteFMoveX, [], 1, [], 0>;
 defm : X86WriteRes<WriteFMoveY, [], 1, [], 0>;
 def : WriteRes<WriteFMoveZ, [SPRPort00_05]>;
 defm : SPRWriteResPair<WriteFMul, [SPRPort00_01], 4, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFMul64, [SPRPort00_01], 4, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFMul64X, [SPRPort00_01], 4, [1], 1, 7>;
-defm : SPRWriteResPair<WriteFMul64Y, [SPRPort00_01], 4, [1], 1, 8>;
-defm : SPRWriteResPair<WriteFMul64Z, [SPRPort00], 4, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFMulX, [SPRPort00_01], 4, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFMulY, [SPRPort00_01], 4, [1], 1, 8>;
 defm : SPRWriteResPair<WriteFMulZ, [SPRPort00], 4, [1], 1, 8>;
@@ -379,6 +377,10 @@ def : WriteRes<WriteMove, [SPRPort00]> {
   let Latency = 3;
 }
 defm : X86WriteRes<WriteNop, [], 1, [], 0>;
+defm : SPRWriteResPair<WritePack, [SPRPort05], 4, [2], 2, 8>;
+defm : SPRWriteResPair<WritePackX, [SPRPort05], 3, [1], 1, 7>;
+defm : SPRWriteResPair<WritePackY, [SPRPort05], 3, [1], 1, 8>;
+defm : SPRWriteResPair<WritePackZ, [SPRPort05], 3, [1], 1, 8>;
 defm : X86WriteRes<WritePCmpEStrI, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort05], 16, [3, 2, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrILd, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort02_03_10, SPRPort05], 31, [3, 1, 1, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrM, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort05], 16, [3, 3, 1, 1, 1], 9>;
@@ -630,11 +632,8 @@ def : InstRW<[SPRWriteResGroup10], (instregex "^ADD_F(32|64)m$",
                                               "^VPOPCNT(B|D|Q|W)Z128rm$",
                                               "^VPOPCNT(D|Q)Z128rm(b|k|kz)$",
                                               "^VPOPCNT(D|Q)Z128rmbk(z?)$")>;
-def : InstRW<[SPRWriteResGroup10, ReadAfterVecXLd], (instregex "^(V?)PACK(S|U)S(DW|WB)rm$",
-                                                               "^(V?)PCMPGTQrm$",
+def : InstRW<[SPRWriteResGroup10, ReadAfterVecXLd], (instregex "^(V?)PCMPGTQrm$",
                                                                "^VFPCLASSP(D|H|S)Z128mbi$",
-                                                               "^VPACK(S|U)S(DW|WB)Z128rm$",
-                                                               "^VPACK(S|U)SDWZ128rmb$",
                                                                "^VPM(AX|IN)(S|U)QZ128rm((b|k|bk|kz)?)$",
                                                                "^VPM(AX|IN)(S|U)QZ128rmbkz$",
                                                                "^VPMULTISHIFTQBZ128rm(b?)$")>;
@@ -662,18 +661,14 @@ def SPRWriteResGroup12 : SchedWriteRes<[SPRPort05]> {
 }
 def : InstRW<[SPRWriteResGroup12], (instregex "^ADD_F(P?)rST0$",
                                               "^KMOV(B|D|W)kr$",
-                                              "^(V?)PACK(S|U)S(DW|WB)rr$",
                                               "^(V?)PCMPGTQrr$",
                                               "^SUB(R?)_F(P?)rST0$",
                                               "^SUB(R?)_FST0r$",
-                                              "^VALIGN(D|Q)Z256rri((k|kz)?)$",
                                               "^VCMPP(D|H|S)Z(128|256)rri(k?)$",
                                               "^VCMPS(D|H|S)Zrri$",
                                               "^VCMPS(D|H|S)Zrr(b?)i(k?)_Int$",
                                               "^VFPCLASSP(D|H|S)Z(128|256)ri(k?)$",
                                               "^VFPCLASSS(D|H|S)Zri(k?)$",
-                                              "^VPACK(S|U)S(DW|WB)Yrr$",
-                                              "^VPACK(S|U)S(DW|WB)Z(128|256)rr$",
                                               "^VPALIGNRZ(128|256)rrik(z?)$",
                                               "^VPBROADCAST(B|W)Z128rrk(z?)$",
                                               "^VPCMP(B|D|Q|W|UD|UQ|UW)Z(128|256)rri(k?)$",
@@ -782,8 +777,7 @@ def : InstRW<[SPRWriteResGroup23], (instregex "^C(DQ|WD)E$",
                                               "^VPMOVQDZ128rr((k|kz)?)$",
                                               "^VSHUFP(D|S)Yrri$",
                                               "^VSHUFP(D|S)Z(128|256)rri((k|kz)?)$")>;
-def : InstRW<[SPRWriteResGroup23], (instrs CBW,
-                                           VPBLENDWYrri)>;
+def : InstRW<[SPRWriteResGroup23], (instrs CBW)>;
 
 def SPRWriteResGroup24 : SchedWriteRes<[SPRPort00_06]>;
 def : InstRW<[SPRWriteResGroup24], (instregex "^C(DQ|QO)$",
@@ -1150,8 +1144,6 @@ def : InstRW<[SPRWriteResGroup73], (instregex "^VPLZCNT(D|Q)Z256rm((b|k|bk|kz)?)
                                               "^VPLZCNT(D|Q)Z256rmbkz$")>;
 def : InstRW<[SPRWriteResGroup73, ReadAfterVecXLd], (instregex "^(V?)GF2P8AFFINE((INV)?)QBrmi$",
                                                                "^(V?)GF2P8MULBrm$",
-                                                               "^V(ADD|SUB)PHZ128rm((b|k|bk|kz)?)$",
-                                                               "^V(ADD|SUB)PHZ128rmbkz$",
                                                                "^VGETEXPPHZ128m((b|k|bk|kz)?)$",
                                                                "^VGETEXPSHZm((k|kz)?)$",
                                                                "^VGETMANTPHZ128rm(bi|ik)$",
@@ -1165,9 +1157,7 @@ def : InstRW<[SPRWriteResGroup73, ReadAfterVecXLd], (instregex "^(V?)GF2P8AFFINE
                                                                "^VM(AX|IN|UL)PHZ128rmbkz$")>;
 def : InstRW<[SPRWriteResGroup73, ReadAfterVecXLd], (instrs VGETEXPPHZ128mbkz,
                                                             VGF2P8MULBZ128rm)>;
-def : InstRW<[SPRWriteResGroup73, ReadAfterVecLd], (instregex "^V(ADD|SUB)SHZrm$",
-                                                              "^V(ADD|SUB)SHZrm((k|kz)?)_Int$",
-                                                              "^VCVTSH2SSZrm((_Int)?)$",
+def : InstRW<[SPRWriteResGroup73, ReadAfterVecLd], (instregex "^VCVTSH2SSZrm((_Int)?)$",
                                                               "^VM(AX|IN)CSHZrm$",
                                                               "^VM(AX|IN|UL)SHZrm$",
                                                               "^VM(AX|IN|UL)SHZrm((k|kz)?)_Int$")>;
@@ -1189,9 +1179,6 @@ def SPRWriteResGroup74 : SchedWriteRes<[SPRPort00_01]> {
   let Latency = 5;
 }
 def : InstRW<[SPRWriteResGroup74], (instregex "^(V?)GF2P8MULBrr$",
-                                              "^V(ADD|SUB)PHZ(128|256)rr$",
-                                              "^V(ADD|SUB)SHZrr$",
-                                              "^V(ADD|SUB)SHZrr(b?)_Int$",
                                               "^VCVT(T?)PH2(U?)WZ(128|256)rr$",
                                               "^VCVTSH2SSZrr(b?)_Int$",
                                               "^VCVT(U?)W2PHZ(128|256)rr$",
@@ -1631,26 +1618,16 @@ def SPRWriteResGroup128 : SchedWriteRes<[SPRPort00, SPRPort00_01_05]> {
 }
 def : InstRW<[SPRWriteResGroup128], (instregex "^MMX_MOVQ2(DQ|FR64)rr$")>;
 
-def SPRWriteResGroup129 : SchedWriteRes<[SPRPort02_03_10, SPRPort05]> {
-  let ReleaseAtCycles = [1, 2];
-  let Latency = 12;
-  let NumMicroOps = 3;
-}
-def : InstRW<[SPRWriteResGroup129, ReadAfterVecLd], (instregex "^MMX_PACKSS(DW|WB)rm$")>;
-def : InstRW<[SPRWriteResGroup129, ReadAfterVecLd], (instrs MMX_PACKUSWBrm)>;
-
 def SPRWriteResGroup130 : SchedWriteRes<[SPRPort05]> {
   let ReleaseAtCycles = [2];
   let Latency = 4;
   let NumMicroOps = 2;
 }
-def : InstRW<[SPRWriteResGroup130], (instregex "^MMX_PACKSS(DW|WB)rr$",
-                                               "^VPMOV(D|Q|W|SQ|SW)BZrr$",
+def : InstRW<[SPRWriteResGroup130], (instregex "^VPMOV(D|Q|W|SQ|SW)BZrr$",
                                                "^VPMOV((S|US)?)(D|Q)WZrr$",
                                                "^VPMOV(U?)S(DB|QD)Zrr$",
                                                "^VPMOV(U?)SQDZrrk(z?)$",
                                                "^VPMOVUS(Q|W)BZrr$")>;
-def : InstRW<[SPRWriteResGroup130], (instrs MMX_PACKUSWBrr)>;
 def : InstRW<[SPRWriteResGroup130, ReadDefault, ReadInt2Fpu], (instrs MMX_PINSRWrri)>;
 
 def SPRWriteResGroup131 : SchedWriteRes<[SPRPort00_05, SPRPort02_03_10]> {
@@ -1874,7 +1851,6 @@ def : InstRW<[SPRWriteResGroup160], (instregex "^(V?)MOVS(D|S)rr((_REV)?)$",
                                                "^VP(ADD|SUB)(D|Q)Z(128|256)rrk(z?)$",
                                                "^VPMOVM2(D|Q)Z128rk$",
                                                "^VPTERNLOG(D|Q)Z(128|256)rri((k|kz)?)$")>;
-def : InstRW<[SPRWriteResGroup160], (instrs VPBLENDDrri)>;
 
 def SPRWriteResGroup161 : SchedWriteRes<[SPRPort00_01_05_06_11, SPRPort02_03_10, SPRPort04_09, SPRPort07_08]> {
   let ReleaseAtCycles = [4, 1, 1, 1];
@@ -2026,7 +2002,6 @@ def : InstRW<[SPRWriteResGroup178, ReadAfterVecXLd], (instregex "^(V?)P(ADD|SUB)
                                                                 "^VPTERNLOG(D|Q)Z128rm(bi|ik)$",
                                                                 "^VPTERNLOG(D|Q)Z128rmbik(z?)$",
                                                                 "^VPTERNLOG(D|Q)Z128rmi((kz)?)$")>;
-def : InstRW<[SPRWriteResGroup178, ReadAfterVecXLd], (instrs VPBLENDDrmi)>;
 
 def SPRWriteResGroup179 : SchedWriteRes<[SPRPort02_03_10, SPRPort05]> {
   let Latency = 8;
@@ -2565,8 +2540,7 @@ def : InstRW<[SPRWriteResGroup251], (instregex "^V(ADD|SUB)PHZ(128|256)rrk(z?)$"
 def SPRWriteResGroup252 : SchedWriteRes<[SPRPort00]> {
   let Latency = 5;
 }
-def : InstRW<[SPRWriteResGroup252], (instregex "^V(ADD|SUB)PHZrr(b?)$",
-                                               "^VAES(DE|EN)C((LAST)?)Zrr$",
+def : InstRW<[SPRWriteResGroup252], (instregex "^VAES(DE|EN)C((LAST)?)Zrr$",
                                                "^VCVT(T?)PH2(U?)WZrr(b?)$",
                                                "^VCVT(U?)W2PHZrr(b?)$",
                                                "^VF(N?)M(ADD|SUB)(132|213|231)PHZr(b?)$",
@@ -2656,13 +2630,7 @@ def : InstRW<[SPRWriteResGroup258], (instregex "^VPBROADCAST(B|W)Z128rmk(z?)$",
                                                "^VPOPCNT(D|Q)Z((256)?)rm(b|k|kz)$",
                                                "^VPOPCNT(D|Q)Z((256)?)rmbk(z?)$",
                                                "^VPSHUF(H|L)WZmik(z?)$")>;
-def : InstRW<[SPRWriteResGroup258, ReadAfterVecYLd], (instregex "^VALIGN(D|Q)Z((256)?)rm(bi|ik)$",
-                                                                "^VALIGN(D|Q)Z((256)?)rmbik(z?)$",
-                                                                "^VALIGN(D|Q)Z((256)?)rmi((kz)?)$",
-                                                                "^VFPCLASSP(D|H|S)Z((256)?)mbi$",
-                                                                "^VPACK(S|U)S(DW|WB)(Y|Z)rm$",
-                                                                "^VPACK(S|U)S(DW|WB)Z256rm$",
-                                                                "^VPACK(S|U)SDWZ((256)?)rmb$",
+def : InstRW<[SPRWriteResGroup258, ReadAfterVecYLd], (instregex "^VFPCLASSP(D|H|S)Z((256)?)mbi$",
                                                                 "^VPALIGNRZ((256)?)rmik(z?)$",
                                                                 "^VPM(AX|IN)(S|U)QZ((256)?)rm((b|k|bk|kz)?)$",
                                                                 "^VPM(AX|IN)(S|U)QZ((256)?)rmbkz$",
@@ -4177,7 +4145,6 @@ def : InstRW<[SPRWriteResGroup442, ReadAfterVecYLd], (instregex "^VSHUFP(D|S)Yrm
                                                                 "^VSHUFP(D|S)Z256rm(bi|ik)$",
                                                                 "^VSHUFP(D|S)Z256rmbik(z?)$",
                                                                 "^VSHUFP(D|S)Z256rmi((kz)?)$")>;
-def : InstRW<[SPRWriteResGroup442, ReadAfterVecYLd], (instrs VPBLENDWYrmi)>;
 
 def SPRWriteResGroup443 : SchedWriteRes<[SPRPort00, SPRPort05]> {
   let Latency = 6;

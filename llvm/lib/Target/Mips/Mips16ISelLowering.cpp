@@ -70,18 +70,12 @@ Mips16TargetLowering::Mips16TargetLowering(const MipsTargetMachine &TM,
   addRegisterClass(MVT::i32, &Mips::CPU16RegsRegClass);
 
   setOperationAction(ISD::ATOMIC_FENCE, MVT::Other, LibCall);
-  setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_SWAP, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_ADD, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_SUB, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_AND, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_OR, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_XOR, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_NAND, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_MIN, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_MAX, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_UMIN, MVT::i32, LibCall);
-  setOperationAction(ISD::ATOMIC_LOAD_UMAX, MVT::i32, LibCall);
+  setOperationAction(
+      {ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD_ADD,
+       ISD::ATOMIC_LOAD_SUB, ISD::ATOMIC_LOAD_AND, ISD::ATOMIC_LOAD_OR,
+       ISD::ATOMIC_LOAD_XOR, ISD::ATOMIC_LOAD_NAND, ISD::ATOMIC_LOAD_MIN,
+       ISD::ATOMIC_LOAD_MAX, ISD::ATOMIC_LOAD_UMIN, ISD::ATOMIC_LOAD_UMAX},
+      {MVT::i8, MVT::i16, MVT::i32}, LibCall);
 
   setOperationAction(ISD::ROTR, MVT::i32,  Expand);
   setOperationAction(ISD::ROTR, MVT::i64,  Expand);
@@ -418,7 +412,7 @@ void Mips16TargetLowering::getOpndList(
   // T9 should contain the address of the callee function if
   // -relocation-model=pic or it is an indirect call.
   if (IsPICCall || !GlobalOrExternal) {
-    unsigned V0Reg = Mips::V0;
+    unsigned V0Reg = Mips::R2;
     if (NeedMips16Helper) {
       RegsToPass.push_front(std::make_pair(V0Reg, Callee));
       JumpTarget = DAG.getExternalSymbol(Mips16HelperFunction,
@@ -428,7 +422,7 @@ void Mips16TargetLowering::getOpndList(
                                  MipsII::MO_GOT, Chain,
                                  FuncInfo->callPtrInfo(MF, S->getSymbol()));
     } else
-      RegsToPass.push_front(std::make_pair((unsigned)Mips::T9, Callee));
+      RegsToPass.push_front(std::make_pair((unsigned)Mips::R25, Callee));
   }
 
   Ops.push_back(JumpTarget);
@@ -464,6 +458,11 @@ Mips16TargetLowering::emitSel16(unsigned Opc, MachineInstr &MI,
   MachineBasicBlock *sinkMBB  = F->CreateMachineBasicBlock(LLVM_BB);
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
@@ -527,6 +526,11 @@ Mips16TargetLowering::emitSelT16(unsigned Opc1, unsigned Opc2, MachineInstr &MI,
   MachineBasicBlock *sinkMBB  = F->CreateMachineBasicBlock(LLVM_BB);
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
@@ -593,6 +597,11 @@ Mips16TargetLowering::emitSeliT16(unsigned Opc1, unsigned Opc2,
   MachineBasicBlock *sinkMBB  = F->CreateMachineBasicBlock(LLVM_BB);
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
@@ -696,7 +705,7 @@ Mips16TargetLowering::emitFEXT_CCRX16_ins(unsigned SltOpc, MachineInstr &MI,
       .addReg(regX)
       .addReg(regY);
   BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(Mips::MoveR3216), CC)
-      .addReg(Mips::T8);
+      .addReg(Mips::R24);
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;
 }
@@ -714,7 +723,7 @@ Mips16TargetLowering::emitFEXT_CCRXI16_ins(unsigned SltiOpc, unsigned SltiXOpc,
   unsigned SltOpc = Mips16WhichOp8uOr16simm(SltiOpc, SltiXOpc, Imm);
   BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(SltOpc)).addReg(regX).addImm(Imm);
   BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(Mips::MoveR3216), CC)
-      .addReg(Mips::T8);
+      .addReg(Mips::R24);
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;
 

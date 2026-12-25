@@ -2,7 +2,6 @@
 Tests that C++ member and static variables have correct layout and scope.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -10,9 +9,6 @@ from lldbsuite.test import lldbutil
 
 
 class TestCase(TestBase):
-    # We fail to lookup static members on Windows.
-    @expectedFailureAll(oslist=["windows"], debug_info=no_match(["pdb"]))
-    @expectedFailureAll(oslist=["windows"], archs=["aarch64"])
     @requireExpressionEvaluation
     def test_access_from_main(self):
         self.build()
@@ -24,9 +20,6 @@ class TestCase(TestBase):
         self.expect_expr("my_a.s_b", result_type="long", result_value="2")
         self.expect_expr("my_a.s_c", result_type="int", result_value="3")
 
-    # We fail to lookup static members on Windows.
-    @expectedFailureAll(oslist=["windows"], debug_info=no_match(["pdb"]))
-    @expectedFailureAll(oslist=["windows"], archs=["aarch64"])
     @requireExpressionEvaluation
     def test_access_from_member_function(self):
         self.build()
@@ -48,8 +41,6 @@ class TestCase(TestBase):
             startstr="error: use of undeclared identifier 's_d'",
         )
 
-    # We fail to lookup static members on Windows.
-    @expectedFailureAll(oslist=["windows"], debug_info=no_match(["pdb"]))
     @requireExpressionEvaluation
     def test_no_crash_in_IR_arithmetic(self):
         """

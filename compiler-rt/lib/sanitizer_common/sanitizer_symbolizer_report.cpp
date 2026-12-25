@@ -16,6 +16,7 @@
 #include "sanitizer_flags.h"
 #include "sanitizer_procmaps.h"
 #include "sanitizer_report_decorator.h"
+#include "sanitizer_report_receiver.h"
 #include "sanitizer_stacktrace.h"
 #include "sanitizer_stacktrace_printer.h"
 #include "sanitizer_symbolizer.h"
@@ -38,6 +39,12 @@ static bool FrameIsInternal(const SymbolizedStack *frame) {
   if (file && (internal_strstr(file, "/compiler-rt/lib/") ||
                internal_strstr(file, "/include/c++/") ||
                internal_strstr(file, "/include/g++")))
+    return true;
+  // Frames from the LLVM C++ runtime libraries themselves, e.g. libc++'s
+  // std::__new_at_least, which sits between the user and operator new when
+  // allocating through std::allocator.
+  if (file && (internal_strstr(file, "/libcxx/src/") ||
+               internal_strstr(file, "/libcxxabi/src/")))
     return true;
   if (file && internal_strstr(file, "\\compiler-rt\\lib\\"))
     return true;
@@ -296,6 +303,13 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
   StartReportDeadlySignal();
   ScopedErrorReportLock rl;
   SignalContext sig(siginfo, context);
+  {
+    ReportNotifier notifier(SanitizerToolName, sig.IsStackOverflow()
+                                                   ? "stack-overflow"
+                                                   : sig.Describe());
+    if (sig.is_memory_access && sig.is_true_faulting_addr)
+      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault);
+  }
   ReportDeadlySignal(sig, tid, unwind, unwind_context);
   Report("ABORTING\n");
   Die();

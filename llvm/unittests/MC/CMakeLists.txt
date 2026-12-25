@@ -21,7 +21,9 @@ add_llvm_unittest(MCTests
   DwarfLineTables.cpp
   DwarfLineTableHeaders.cpp
   DXContainerWriterTest.cpp
+  MCContextTest.cpp
   MCInstPrinter.cpp
+  MCPseudoProbeTest.cpp
   StringTableBuilderTest.cpp
   TargetRegistry.cpp
   MCDisassemblerTest.cpp

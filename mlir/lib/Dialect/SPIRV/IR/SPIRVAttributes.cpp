@@ -117,6 +117,26 @@ struct TargetEnvAttributeStorage : public AttributeStorage {
 } // namespace mlir
 
 //===----------------------------------------------------------------------===//
+// EntryPointABIAttr
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+spirv::EntryPointABIAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                                 DenseI32ArrayAttr workgroupSize,
+                                 std::optional<int> subgroupSize,
+                                 std::optional<int> targetWidth) {
+  if (!workgroupSize)
+    return success();
+  if (workgroupSize.size() != 3)
+    return emitError() << "expected 3 workgroup size values, but got "
+                       << workgroupSize.size();
+  if (llvm::any_of(workgroupSize.asArrayRef(),
+                   [](int32_t v) { return v <= 0; }))
+    return emitError() << "expected positive workgroup size values";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // InterfaceVarABIAttr
 //===----------------------------------------------------------------------===//
 
@@ -589,19 +609,24 @@ static Attribute parseTargetEnvAttr(DialectAsmParser &parser) {
 
 Attribute SPIRVDialect::parseAttribute(DialectAsmParser &parser,
                                        Type type) const {
-  // SPIR-V attributes are dictionaries so they do not have type.
-  if (type) {
-    parser.emitError(parser.getNameLoc(), "unexpected type");
-    return {};
-  }
-
   // Parse the kind keyword first.
   StringRef attrKind;
   Attribute attr;
   OptionalParseResult result =
       generatedAttributeParser(parser, &attrKind, type, attr);
-  if (result.has_value())
+  if (result.has_value()) {
+    if (type && attr && !isa<TypedAttr>(attr)) {
+      parser.emitError(parser.getNameLoc(), "unexpected type");
+      return {};
+    }
     return attr;
+  }
+
+  // The remaining SPIR-V attributes are dictionaries so they do not have type.
+  if (type) {
+    parser.emitError(parser.getNameLoc(), "unexpected type");
+    return {};
+  }
 
   if (attrKind == spirv::TargetEnvAttr::getKindName())
     return parseTargetEnvAttr(parser);
@@ -682,8 +707,27 @@ void SPIRVDialect::printAttribute(Attribute attr,
 
 void spirv::SPIRVDialect::registerAttributes() {
   addAttributes<InterfaceVarABIAttr, TargetEnvAttr, VerCapExtAttr>();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/SPIRV/IR/SPIRVAttributes.cpp.inc"
-      >();
+}
+
+Type spirv::getConstantValueType(Attribute attr, Type expectedType) {
+  // mxi8 constants store their encoded bits in i8 attributes.
+  if (isa_and_nonnull<::mlir::MXI8Type>(expectedType) &&
+      isa<IntegerAttr>(attr) &&
+      cast<IntegerAttr>(attr).getType().isSignlessInteger(8)) {
+    return expectedType;
+  }
+  if (auto typedAttr = dyn_cast<TypedAttr>(attr)) {
+    return typedAttr.getType();
+  }
+
+  if (auto arrayAttr = dyn_cast<ArrayAttr>(attr)) {
+    // Propagate the expected element type through nested arrays so raw i8
+    // attributes can represent mxi8 elements.
+    auto arrayType = dyn_cast_or_null<spirv::ArrayType>(expectedType);
+    Type elementType = arrayType ? arrayType.getElementType() : Type();
+    return spirv::ArrayType::get(
+        getConstantValueType(arrayAttr[0], elementType), arrayAttr.size());
+  }
+
+  return nullptr;
 }

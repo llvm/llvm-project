@@ -288,13 +288,14 @@ struct AvgPool2dIsNoOp : public OpRewritePattern<tosa::AvgPool2dOp> {
       return rewriter.notifyMatchFailure(op,
                                          "expected floating-point input type");
 
-    // For statically known zero points, the verifier ensures zero points are
-    // zero for floating-point types
-    if (!matchPattern(op.getInputZp(), m_Constant()) ||
-        !matchPattern(op.getOutputZp(), m_Constant()))
+    // Ensure zero points are statically known and zero for floating-point
+    // types.
+    FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
+    FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
+    if (failed(maybeIZp) || *maybeIZp != 0 || failed(maybeOZp) ||
+        *maybeOZp != 0)
       return rewriter.notifyMatchFailure(
-          op,
-          "expected input and output zero points to be statically verifiable");
+          op, "expected input and output zero points to be zero");
 
     if (!llvm::all_of(op.getKernel(), [](int64_t val) { return val == 1; }))
       return rewriter.notifyMatchFailure(op, "expected unit kernel");
@@ -1921,12 +1922,14 @@ OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
   // synthesize a zero shift for other data type.
   int32_t shift = 0;
   if (resultETy.isInteger(32)) {
-    ElementsAttr shift_elem;
+    ElementsAttr shiftElem;
     if (getShift().getImpl()) {
-      if (!matchPattern(getShift(), m_Constant(&shift_elem)))
+      if (!matchPattern(getShift(), m_Constant(&shiftElem)))
         // cannot be folded when the shift value is unknown.
         return {};
-      shift = shift_elem.getValues<IntegerAttr>()[0].getInt();
+      shift = shiftElem.getValues<IntegerAttr>()[0].getInt();
+      if (shift < 0 || shift > 63)
+        return {};
     }
   }
 
@@ -2063,10 +2066,12 @@ OpFoldResult CastOp::fold(FoldAdaptor adaptor) {
     }
 
     if (llvm::isa<FloatType>(inETy) && llvm::isa<IntegerType>(outETy)) {
+      auto floatVal = operand.getSplatValue<APFloat>();
+      if (outETy.isInteger(1))
+        return SplatElementsAttr::get(outTy, !floatVal.isZero());
       auto unsign = llvm::cast<IntegerType>(outETy).isUnsignedInteger();
       auto intVal = APSInt(
           llvm::cast<IntegerType>(outETy).getIntOrFloatBitWidth(), unsign);
-      auto floatVal = operand.getSplatValue<APFloat>();
       bool exact;
       floatVal.convertToInteger(intVal, llvm::RoundingMode::NearestTiesToEven,
                                 &exact);
@@ -2299,7 +2304,7 @@ OpFoldResult SliceOp::fold(FoldAdaptor adaptor) {
     }
 
     if (sizeMatchesInput)
-      return getInput1();
+      return foldToInputIfTypeMatches(getType(), getInput1());
   }
 
   // The following checks require the input to be a constant
@@ -2382,6 +2387,8 @@ static LogicalResult verifyTileIsBroadcast(tosa::TileOp tileOp) {
     return failure();
 
   for (const auto [index, multiple] : llvm::enumerate(multiples)) {
+    if (multiple <= 0 && multiple != -1)
+      return failure();
     if (multiple == 1)
       continue;
     if (outputType.isDynamicDim(index))

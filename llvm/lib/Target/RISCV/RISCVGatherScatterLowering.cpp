@@ -37,7 +37,8 @@ namespace {
 class RISCVGatherScatterLoweringImpl {
   const RISCVSubtarget *ST;
   const RISCVTargetLowering *TLI;
-  LoopInfo *LI;
+  function_ref<LoopInfo &()> GetLI;
+  LoopInfo *LI = nullptr;
   const DataLayout *DL;
 
   SmallVector<WeakTrackingVH> MaybeDeadPHIs;
@@ -48,9 +49,10 @@ class RISCVGatherScatterLoweringImpl {
   DenseMap<GetElementPtrInst *, std::pair<Value *, Value *>> StridedAddrs;
 
 public:
-  RISCVGatherScatterLoweringImpl(const RISCVSubtarget *ST, LoopInfo *LI,
+  RISCVGatherScatterLoweringImpl(const RISCVSubtarget *ST,
+                                 function_ref<LoopInfo &()> GetLI,
                                  const DataLayout *DL)
-      : ST(ST), TLI(ST->getTargetLowering()), LI(LI), DL(DL) {}
+      : ST(ST), TLI(ST->getTargetLowering()), GetLI(GetLI), DL(DL) {}
 
   bool run(Function &F);
 
@@ -467,6 +469,9 @@ RISCVGatherScatterLoweringImpl::determineBaseAndStride(Instruction *Ptr,
     return P;
   }
 
+  if (!LI)
+    LI = &GetLI();
+
   // Make sure we're in a loop and that has a pre-header and a single latch.
   Loop *L = LI->getLoopFor(GEP->getParent());
   if (!L || !L->getLoopPreheader() || !L->getLoopLatch())
@@ -522,9 +527,7 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
   case Intrinsic::vp_gather:
     DataType = cast<VectorType>(II->getType());
     Ptr = II->getArgOperand(0);
-    // FIXME: Falling back to ABI alignment is incorrect.
-    Alignment = II->getParamAlign(0).value_or(
-        DL->getABITypeAlign(DataType->getElementType()));
+    Alignment = II->getParamAlign(0).valueOrOne();
     Mask = II->getArgOperand(1);
     EVL = II->getArgOperand(2);
     break;
@@ -539,9 +542,7 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
     DataType = cast<VectorType>(II->getArgOperand(0)->getType());
     StoreVal = II->getArgOperand(0);
     Ptr = II->getArgOperand(1);
-    // FIXME: Falling back to ABI alignment is incorrect.
-    Alignment = II->getParamAlign(1).value_or(
-        DL->getABITypeAlign(DataType->getElementType()));
+    Alignment = II->getParamAlign(1).valueOrOne();
     Mask = II->getArgOperand(2);
     EVL = II->getArgOperand(3);
     break;
@@ -580,19 +581,26 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
   Value *Call;
 
   if (!StoreVal) {
-    Call = Builder.CreateIntrinsic(
+    CallInst *Load = Builder.CreateIntrinsicWithoutFolding(
         Intrinsic::experimental_vp_strided_load,
         {DataType, BasePtr->getType(), Stride->getType()},
         {BasePtr, Stride, Mask, EVL});
+    Load->addParamAttr(
+        0, Attribute::getWithAlignment(Load->getContext(), Alignment));
+    Call = Load;
 
     // Merge llvm.masked.gather's passthru
     if (II->getIntrinsicID() == Intrinsic::masked_gather)
       Call = Builder.CreateSelect(Mask, Call, II->getArgOperand(2));
-  } else
-    Call = Builder.CreateIntrinsic(
+  } else {
+    CallInst *Store = Builder.CreateIntrinsicWithoutFolding(
         Intrinsic::experimental_vp_strided_store,
         {DataType, BasePtr->getType(), Stride->getType()},
         {StoreVal, BasePtr, Stride, Mask, EVL});
+    Store->addParamAttr(
+        1, Attribute::getWithAlignment(Store->getContext(), Alignment));
+    Call = Store;
+  }
 
   Call->takeName(II);
   II->replaceAllUsesWith(Call);
@@ -650,16 +658,18 @@ bool RISCVGatherScatterLoweringLegacy::runOnFunction(Function &F) {
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<RISCVTargetMachine>();
   auto *ST = &TM.getSubtarget<RISCVSubtarget>(F);
-  auto *LI = &getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
-  return RISCVGatherScatterLoweringImpl(ST, LI, &F.getDataLayout()).run(F);
+  auto GetLI = [&]() -> LoopInfo & {
+    return getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+  };
+  return RISCVGatherScatterLoweringImpl(ST, GetLI, &F.getDataLayout()).run(F);
 }
 
 PreservedAnalyses
 RISCVGatherScatterLoweringPass::run(Function &F, FunctionAnalysisManager &FAM) {
   auto *ST = &TM->getSubtarget<RISCVSubtarget>(F);
-  auto *LI = &FAM.getResult<LoopAnalysis>(F);
+  auto GetLI = [&]() -> LoopInfo & { return FAM.getResult<LoopAnalysis>(F); };
   bool Changed =
-      RISCVGatherScatterLoweringImpl(ST, LI, &F.getDataLayout()).run(F);
+      RISCVGatherScatterLoweringImpl(ST, GetLI, &F.getDataLayout()).run(F);
   if (!Changed)
     return PreservedAnalyses::all();
 

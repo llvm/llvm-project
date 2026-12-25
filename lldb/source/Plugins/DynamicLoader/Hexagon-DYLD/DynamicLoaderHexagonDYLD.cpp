@@ -437,8 +437,8 @@ DynamicLoaderHexagonDYLD::GetStepThroughTrampolinePlan(Thread &thread,
 
     llvm::sort(start, end);
     addrs.erase(std::unique(start, end), end);
-    thread_plan_sp =
-        std::make_shared<ThreadPlanRunToAddress>(thread, addrs, stop);
+    thread_plan_sp = std::make_shared<ThreadPlanRunToAddress>(
+        thread, std::vector<ProcessAddress>(addrs.begin(), addrs.end()), stop);
   }
 
   return thread_plan_sp;
@@ -585,11 +585,11 @@ DynamicLoaderHexagonDYLD::GetThreadLocalData(const lldb::ModuleSP module,
 
   Module *mod = module.get();
   Log *log = GetLog(LLDBLog::DynamicLoader);
-  LLDB_LOGF(log,
-            "DynamicLoaderHexagonDYLD::Performed TLS lookup: "
-            "module=%s, link_map=0x%" PRIx64 ", tp=0x%" PRIx64
-            ", modid=%i, tls_block=0x%" PRIx64,
-            mod->GetObjectName().AsCString(""), link_map, tp, modid, tls_block);
+  LLDB_LOG(
+      log,
+      "DynamicLoaderHexagonDYLD::Performed TLS lookup: "
+      "module={0}, link_map=0x{1:x}, tp=0x{2:x}, modid={3}, tls_block=0x{4:x}",
+      mod->GetObjectName(), link_map, tp, modid, tls_block);
 
   if (tls_block == LLDB_INVALID_ADDRESS)
     return LLDB_INVALID_ADDRESS;

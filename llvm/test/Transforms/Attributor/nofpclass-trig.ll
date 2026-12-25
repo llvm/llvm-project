@@ -82,6 +82,60 @@ define float @ret_tan_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero p
   ret float %call
 }
 
+; tan(177.5) == -66347.418 which overflows for ieee_binary16.
+; tan(355.0) == +0.00003014 and tan(710.0) == +0.00006029 which are both
+; subnormal for ieee_binary16.
+define half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal(half nofpclass(nan inf zero sub nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan pinf) half @ret_tan_f16__pnorm__may_be_neg_inf_or_pos_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan pinf) half @llvm.tan.f16(half nofpclass(nan inf zero sub nnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal(half nofpclass(nan inf zero sub pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(nan ninf) half @ret_tan_f16__nnorm__may_be_pos_inf_or_neg_subnormal
+; CHECK-SAME: (half nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(nan ninf) half @llvm.tan.f16(half nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_tan_f16__no_pnorm(half nofpclass(pnorm) %arg) {
+; CHECK-LABEL: define nofpclass(ninf) half @ret_tan_f16__no_pnorm
+; CHECK-SAME: (half nofpclass(pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(ninf) half @llvm.tan.f16(half nofpclass(pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+define half @ret_tan_f16__no_nnorm(half nofpclass(nnorm) %arg) {
+; CHECK-LABEL: define nofpclass(pinf) half @ret_tan_f16__no_nnorm
+; CHECK-SAME: (half nofpclass(nnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(pinf) half @llvm.tan.f16(half nofpclass(nnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret half [[CALL]]
+;
+  %call = call half @llvm.tan.f16(half %arg)
+  ret half %call
+}
+
+; tan(x) never overflows to infinity for bfloat.
+define bfloat @ret_tan_bf16(bfloat %arg) {
+; CHECK-LABEL: define nofpclass(inf) bfloat @ret_tan_bf16
+; CHECK-SAME: (bfloat [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf) bfloat @llvm.tan.bf16(bfloat [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret bfloat [[CALL]]
+;
+  %call = call bfloat @llvm.tan.bf16(bfloat %arg)
+  ret bfloat %call
+}
+
 ; sinh is sign-preserving: sinh(x) >= 0 if x >= 0.
 define float @ret_sinh_nonneg(float nofpclass(ninf nzero nsub nnorm) %arg) {
 ; CHECK-LABEL: define nofpclass(ninf nzero nsub nnorm) float @ret_sinh_nonneg
@@ -441,6 +495,16 @@ define float @ret_asin_nonnegfinite(float nofpclass(nzero nsub nnorm) %arg) {
   ret float %call
 }
 
+define float @ret_asin_nonpos_nonzero(float nofpclass(psub pnorm) %arg){
+; CHECK-LABEL: define nofpclass(inf psub pnorm) float @ret_asin_nonpos_nonzero
+; CHECK-SAME: (float nofpclass(psub pnorm) [[ARG:%.*]]) #[[ATTR1]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf psub pnorm) float @llvm.asin.f32(float nofpclass(psub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret float [[CALL]]
+;
+  %call = call float @llvm.asin.f32(float %arg)
+  ret float %call
+}
+
 define float @ret_asin_nonan(float nofpclass(nan) %arg) {
 ; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_nonan
 ; CHECK-SAME: (float nofpclass(nan) [[ARG:%.*]]) #[[ATTR1]] {
@@ -452,9 +516,9 @@ define float @ret_asin_nonan(float nofpclass(nan) %arg) {
 }
 
 define float @ret_asin_negnormal_negsubnormal_mode_dynamic_dynamic(float nofpclass(nan inf zero psub pnorm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_negnormal_negsubnormal_mode_dynamic_dynamic
+; CHECK-LABEL: define nofpclass(snan inf psub pnorm) float @ret_asin_negnormal_negsubnormal_mode_dynamic_dynamic
 ; CHECK-SAME: (float nofpclass(nan inf zero psub pnorm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf) float @llvm.asin.f32(float nofpclass(nan inf zero psub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf psub pnorm) float @llvm.asin.f32(float nofpclass(nan inf zero psub pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.asin.f32(float %arg)
@@ -462,9 +526,9 @@ define float @ret_asin_negnormal_negsubnormal_mode_dynamic_dynamic(float nofpcla
 }
 
 define float @ret_asin_negnormal_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero psub pnorm) %arg) #1 {
-; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_negnormal_negsubnormal_mode_ftpz_dapz
+; CHECK-LABEL: define nofpclass(snan inf psub pnorm) float @ret_asin_negnormal_negsubnormal_mode_ftpz_dapz
 ; CHECK-SAME: (float nofpclass(nan inf zero psub pnorm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf) float @llvm.asin.f32(float nofpclass(nan inf zero psub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf psub pnorm) float @llvm.asin.f32(float nofpclass(nan inf zero psub pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.asin.f32(float %arg)
@@ -472,9 +536,9 @@ define float @ret_asin_negnormal_negsubnormal_mode_ftpz_dapz(float nofpclass(nan
 }
 
 define float @ret_asin_negnormal_mode_dynamic_dynamic(float nofpclass(nan inf zero sub pnorm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_negnormal_mode_dynamic_dynamic
+; CHECK-LABEL: define nofpclass(snan inf psub pnorm) float @ret_asin_negnormal_mode_dynamic_dynamic
 ; CHECK-SAME: (float nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf) float @llvm.asin.f32(float nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf psub pnorm) float @llvm.asin.f32(float nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.asin.f32(float %arg)
@@ -482,9 +546,9 @@ define float @ret_asin_negnormal_mode_dynamic_dynamic(float nofpclass(nan inf ze
 }
 
 define float @ret_asin_negnormal_mode_ftpz_dapz(float nofpclass(nan inf zero sub pnorm) %arg) #1 {
-; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_negnormal_mode_ftpz_dapz
+; CHECK-LABEL: define nofpclass(snan inf psub pnorm) float @ret_asin_negnormal_mode_ftpz_dapz
 ; CHECK-SAME: (float nofpclass(nan inf zero sub pnorm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf) float @llvm.asin.f32(float nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf psub pnorm) float @llvm.asin.f32(float nofpclass(nan inf zero sub pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.asin.f32(float %arg)
@@ -492,9 +556,9 @@ define float @ret_asin_negnormal_mode_ftpz_dapz(float nofpclass(nan inf zero sub
 }
 
 define float @ret_asin_negsubnormal_mode_dynamic_dynamic(float nofpclass(nan inf zero psub norm) %arg) #0 {
-; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_negsubnormal_mode_dynamic_dynamic
+; CHECK-LABEL: define nofpclass(snan inf psub pnorm) float @ret_asin_negsubnormal_mode_dynamic_dynamic
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf) float @llvm.asin.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf psub pnorm) float @llvm.asin.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.asin.f32(float %arg)
@@ -502,9 +566,29 @@ define float @ret_asin_negsubnormal_mode_dynamic_dynamic(float nofpclass(nan inf
 }
 
 define float @ret_asin_negsubnormal_mode_ftpz_dapz(float nofpclass(nan inf zero psub norm) %arg) #1 {
-; CHECK-LABEL: define nofpclass(snan inf) float @ret_asin_negsubnormal_mode_ftpz_dapz
+; CHECK-LABEL: define nofpclass(snan inf psub pnorm) float @ret_asin_negsubnormal_mode_ftpz_dapz
 ; CHECK-SAME: (float nofpclass(nan inf zero psub norm) [[ARG:%.*]]) #[[ATTR3]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf) float @llvm.asin.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(snan inf psub pnorm) float @llvm.asin.f32(float nofpclass(nan inf zero psub norm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret float [[CALL]]
+;
+  %call = call float @llvm.asin.f32(float %arg)
+  ret float %call
+}
+
+define float @ret_asin_nonpos_mode_dynamic_dynamic(float nofpclass(psub pnorm) %arg) #0 {
+; CHECK-LABEL: define nofpclass(inf psub pnorm) float @ret_asin_nonpos_mode_dynamic_dynamic
+; CHECK-SAME: (float nofpclass(psub pnorm) [[ARG:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf psub pnorm) float @llvm.asin.f32(float nofpclass(psub pnorm) [[ARG]]) #[[ATTR4]]
+; CHECK-NEXT:    ret float [[CALL]]
+;
+  %call = call float @llvm.asin.f32(float %arg)
+  ret float %call
+}
+
+define float @ret_asin_nonpos_ftpz_dapz(float nofpclass(psub pnorm) %arg) #1 {
+; CHECK-LABEL: define nofpclass(inf psub pnorm) float @ret_asin_nonpos_ftpz_dapz
+; CHECK-SAME: (float nofpclass(psub pnorm) [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[CALL:%.*]] = call nofpclass(inf psub pnorm) float @llvm.asin.f32(float nofpclass(psub pnorm) [[ARG]]) #[[ATTR4]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.asin.f32(float %arg)

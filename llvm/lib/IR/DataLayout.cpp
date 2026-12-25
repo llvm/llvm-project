@@ -244,6 +244,28 @@ bool DataLayout::operator==(const DataLayout &Other) const {
          StructPrefAlignment == Other.StructPrefAlignment;
 }
 
+StringRef DataLayout::getManglingMode() const {
+  switch (ManglingMode) {
+  case MM_None:
+    return {};
+  case MM_ELF:
+    return "e";
+  case MM_GOFF:
+    return "l";
+  case MM_MachO:
+    return "o";
+  case MM_Mips:
+    return "m";
+  case MM_WinCOFF:
+    return "w";
+  case MM_WinCOFFX86:
+    return "x";
+  case MM_XCOFF:
+    return "a";
+  }
+  llvm_unreachable("invalid mangling mode");
+}
+
 Expected<DataLayout> DataLayout::parse(StringRef LayoutString) {
   DataLayout Layout;
   if (Error Err = Layout.parseLayoutString(LayoutString))
@@ -949,6 +971,25 @@ Align DataLayout::getAlignment(Type *Ty, bool abi_or_pref) const {
 }
 
 TypeSize DataLayout::getTypeAllocSize(Type *Ty) const {
+  // Handle the common scalar types first
+  switch (Ty->getTypeID()) {
+  case Type::IntegerTyID: {
+    unsigned BitWidth = Ty->getIntegerBitWidth();
+    TypeSize Size = TypeSize::getFixed(divideCeil(BitWidth, 8));
+    Align A = getIntegerAlignment(BitWidth, /*ABI=*/true);
+    return alignTo(Size, A.value());
+  }
+  case Type::PointerTyID: {
+    const PointerSpec &PS = getPointerSpec(Ty->getPointerAddressSpace());
+    TypeSize Size = TypeSize::getFixed(divideCeil(PS.BitWidth, 8));
+    return alignTo(Size, PS.ABIAlign.value());
+  }
+  default:
+    return getAggregateOrOtherTypeAllocSize(Ty);
+  }
+}
+
+TypeSize DataLayout::getAggregateOrOtherTypeAllocSize(Type *Ty) const {
   switch (Ty->getTypeID()) {
   case Type::ArrayTyID: {
     // The alignment of the array is the alignment of the element, so there
@@ -965,17 +1006,6 @@ TypeSize DataLayout::getTypeAllocSize(Type *Ty) const {
 
     Align A = std::max(StructABIAlignment, Layout->getAlignment());
     return alignTo(Size, A.value());
-  }
-  case Type::IntegerTyID: {
-    unsigned BitWidth = Ty->getIntegerBitWidth();
-    TypeSize Size = TypeSize::getFixed(divideCeil(BitWidth, 8));
-    Align A = getIntegerAlignment(BitWidth, /*ABI=*/true);
-    return alignTo(Size, A.value());
-  }
-  case Type::PointerTyID: {
-    unsigned AS = Ty->getPointerAddressSpace();
-    TypeSize Size = TypeSize::getFixed(getPointerSize(AS));
-    return alignTo(Size, getPointerABIAlignment(AS).value());
   }
   case Type::TargetExtTyID: {
     Type *LayoutTy = cast<TargetExtType>(Ty)->getLayoutType();

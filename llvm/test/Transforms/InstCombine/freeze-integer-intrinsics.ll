@@ -330,9 +330,7 @@ define i32 @ushl_sat_i32_safe_constant(i32 %arg0) {
 
 define i32 @sshl_sat_i32_unsafe_constant(i32 %arg0) {
 ; CHECK-LABEL: @sshl_sat_i32_unsafe_constant(
-; CHECK-NEXT:    [[CALL:%.*]] = call i32 @llvm.sshl.sat.i32(i32 [[ARG0:%.*]], i32 32)
-; CHECK-NEXT:    [[FREEZE:%.*]] = freeze i32 [[CALL]]
-; CHECK-NEXT:    ret i32 [[FREEZE]]
+; CHECK-NEXT:    ret i32 0
 ;
   %call = call i32 @llvm.sshl.sat.i32(i32 %arg0, i32 32)
   %freeze = freeze i32 %call
@@ -341,9 +339,7 @@ define i32 @sshl_sat_i32_unsafe_constant(i32 %arg0) {
 
 define i32 @ushl_sat_i32_unsafe_constant(i32 %arg0) {
 ; CHECK-LABEL: @ushl_sat_i32_unsafe_constant(
-; CHECK-NEXT:    [[CALL:%.*]] = call i32 @llvm.ushl.sat.i32(i32 [[ARG0:%.*]], i32 32)
-; CHECK-NEXT:    [[FREEZE:%.*]] = freeze i32 [[CALL]]
-; CHECK-NEXT:    ret i32 [[FREEZE]]
+; CHECK-NEXT:    ret i32 0
 ;
   %call = call i32 @llvm.ushl.sat.i32(i32 %arg0, i32 32)
   %freeze = freeze i32 %call
@@ -394,10 +390,31 @@ define <2 x i32> @sshl_sat_v2i32_unsafe_constant_vector(<2 x i32> %arg0) {
   ret <2 x i32> %freeze
 }
 
+define <2 x i32> @ushl_sat_v2i32_unsafe_oob_vector(<2 x i32> %arg0) {
+; CHECK-LABEL: @ushl_sat_v2i32_unsafe_oob_vector(
+; CHECK-NEXT:    [[CALL:%.*]] = call <2 x i32> @llvm.ushl.sat.v2i32(<2 x i32> [[ARG0:%.*]], <2 x i32> <i32 32, i32 9>)
+; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <2 x i32> [[CALL]]
+; CHECK-NEXT:    ret <2 x i32> [[FREEZE]]
+;
+  %call = call <2 x i32> @llvm.ushl.sat.v2i32(<2 x i32> %arg0, <2 x i32> <i32 32, i32 9>)
+  %freeze = freeze <2 x i32> %call
+  ret <2 x i32> %freeze
+}
+
+define <2 x i32> @sshl_sat_v2i32_unsafe_oob_vector(<2 x i32> %arg0) {
+; CHECK-LABEL: @sshl_sat_v2i32_unsafe_oob_vector(
+; CHECK-NEXT:    [[CALL:%.*]] = call <2 x i32> @llvm.sshl.sat.v2i32(<2 x i32> [[ARG0:%.*]], <2 x i32> <i32 32, i32 9>)
+; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <2 x i32> [[CALL]]
+; CHECK-NEXT:    ret <2 x i32> [[FREEZE]]
+;
+  %call = call <2 x i32> @llvm.sshl.sat.v2i32(<2 x i32> %arg0, <2 x i32> <i32 32, i32 9>)
+  %freeze = freeze <2 x i32> %call
+  ret <2 x i32> %freeze
+}
+
 define <vscale x 2 x i32> @ushl_sat_v2i32_scalable_zeroinitializer(<vscale x 2 x i32> %arg0) {
 ; CHECK-LABEL: @ushl_sat_v2i32_scalable_zeroinitializer(
-; CHECK-NEXT:    [[CALL:%.*]] = call <vscale x 2 x i32> @llvm.ushl.sat.nxv2i32(<vscale x 2 x i32> [[ARG0:%.*]], <vscale x 2 x i32> zeroinitializer)
-; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <vscale x 2 x i32> [[CALL]]
+; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <vscale x 2 x i32> [[ARG0:%.*]]
 ; CHECK-NEXT:    ret <vscale x 2 x i32> [[FREEZE]]
 ;
   %call = call <vscale x 2 x i32> @llvm.ushl.sat.nxv2i32(<vscale x 2 x i32> %arg0, <vscale x 2 x i32> zeroinitializer)
@@ -407,11 +424,32 @@ define <vscale x 2 x i32> @ushl_sat_v2i32_scalable_zeroinitializer(<vscale x 2 x
 
 define <vscale x 2 x i32> @sshl_sat_v2i32_scalable_zeroinitializer(<vscale x 2 x i32> %arg0) {
 ; CHECK-LABEL: @sshl_sat_v2i32_scalable_zeroinitializer(
-; CHECK-NEXT:    [[CALL:%.*]] = call <vscale x 2 x i32> @llvm.sshl.sat.nxv2i32(<vscale x 2 x i32> [[ARG0:%.*]], <vscale x 2 x i32> zeroinitializer)
-; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <vscale x 2 x i32> [[CALL]]
+; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <vscale x 2 x i32> [[ARG0:%.*]]
 ; CHECK-NEXT:    ret <vscale x 2 x i32> [[FREEZE]]
 ;
   %call = call <vscale x 2 x i32> @llvm.sshl.sat.nxv2i32(<vscale x 2 x i32> %arg0, <vscale x 2 x i32> zeroinitializer)
+  %freeze = freeze <vscale x 2 x i32> %call
+  ret <vscale x 2 x i32> %freeze
+}
+
+define <vscale x 2 x i32> @ushl_sat_v2i32_scalable_splat(<vscale x 2 x i32> %arg0) {
+; CHECK-LABEL: @ushl_sat_v2i32_scalable_splat(
+; CHECK-NEXT:    [[CALL:%.*]] = call <vscale x 2 x i32> @llvm.ushl.sat.nxv2i32(<vscale x 2 x i32> [[ARG0:%.*]], <vscale x 2 x i32> splat (i32 8))
+; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <vscale x 2 x i32> [[CALL]]
+; CHECK-NEXT:    ret <vscale x 2 x i32> [[FREEZE]]
+;
+  %call = call <vscale x 2 x i32> @llvm.ushl.sat.nxv2i32(<vscale x 2 x i32> %arg0, <vscale x 2 x i32> splat (i32 8))
+  %freeze = freeze <vscale x 2 x i32> %call
+  ret <vscale x 2 x i32> %freeze
+}
+
+define <vscale x 2 x i32> @sshl_sat_v2i32_scalable_splat(<vscale x 2 x i32> %arg0) {
+; CHECK-LABEL: @sshl_sat_v2i32_scalable_splat(
+; CHECK-NEXT:    [[CALL:%.*]] = call <vscale x 2 x i32> @llvm.sshl.sat.nxv2i32(<vscale x 2 x i32> [[ARG0:%.*]], <vscale x 2 x i32> splat (i32 8))
+; CHECK-NEXT:    [[FREEZE:%.*]] = freeze <vscale x 2 x i32> [[CALL]]
+; CHECK-NEXT:    ret <vscale x 2 x i32> [[FREEZE]]
+;
+  %call = call <vscale x 2 x i32> @llvm.sshl.sat.nxv2i32(<vscale x 2 x i32> %arg0, <vscale x 2 x i32> splat (i32 8))
   %freeze = freeze <vscale x 2 x i32> %call
   ret <vscale x 2 x i32> %freeze
 }
@@ -450,6 +488,50 @@ define i32 @freeze_ucmp(i32 %a0) {
   %y = freeze i32 %x
   %z = call i32 @llvm.ucmp.i32(i32 %y, i32 1)
   ret i32 %z
+}
+
+define <vscale x 4 x i32> @stepvector_freeze() {
+; CHECK-LABEL: @stepvector_freeze(
+; CHECK-NEXT:    [[X:%.*]] = call <vscale x 4 x i32> @llvm.stepvector.nxv4i32()
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[X]]
+;
+  %x = call <vscale x 4 x i32> @llvm.stepvector()
+  %y = freeze <vscale x 4 x i32> %x
+  ret <vscale x 4 x i32> %y
+}
+
+define i64 @vscale_freeze() vscale_range(1,16) {
+; CHECK-LABEL: @vscale_freeze(
+; CHECK-NEXT:    [[X:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    ret i64 [[X]]
+;
+  %x = call i64 @llvm.vscale()
+  %y = freeze i64 %x
+  ret i64 %y
+}
+
+; Negative test: without vscale_range, vscale may not fit in i64, so the result may be poison.
+define i64 @vscale_freeze_no_vscale_range() {
+; CHECK-LABEL: @vscale_freeze_no_vscale_range(
+; CHECK-NEXT:    [[X:%.*]] = call i64 @llvm.vscale.i64()
+; CHECK-NEXT:    [[Y:%.*]] = freeze i64 [[X]]
+; CHECK-NEXT:    ret i64 [[Y]]
+;
+  %x = call i64 @llvm.vscale()
+  %y = freeze i64 %x
+  ret i64 %y
+}
+
+; Negative test: vscale may be 256, which doesn't fit in i8, so the result may be poison.
+define i8 @vscale_i8_freeze_too_narrow() vscale_range(1,256) {
+; CHECK-LABEL: @vscale_i8_freeze_too_narrow(
+; CHECK-NEXT:    [[X:%.*]] = call i8 @llvm.vscale.i8()
+; CHECK-NEXT:    [[Y:%.*]] = freeze i8 [[X]]
+; CHECK-NEXT:    ret i8 [[Y]]
+;
+  %x = call i8 @llvm.vscale()
+  %y = freeze i8 %x
+  ret i8 %y
 }
 
 declare i32 @llvm.ctlz.i32(i32, i1 immarg)

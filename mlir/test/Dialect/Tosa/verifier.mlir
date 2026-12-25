@@ -17,6 +17,50 @@ func.func @test_resize_mxfp_requires_nearest_neighbor(%arg0: tensor<1x32x32x32x!
 
 // -----
 
+func.func @resize_batch_mismatch(%input: tensor<1x7x5x9xf32>) -> tensor<7x99x37x9xf32> {
+  %scale = tosa.const_shape values(dense<[16, 1, 9, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[2, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected batch of output to match size 1, got 7}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x7x5x9xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<7x99x37x9xf32>
+  return %output : tensor<7x99x37x9xf32>
+}
+
+// -----
+
+func.func @resize_channel_mismatch(%input: tensor<1x6x8x5xf16>) -> tensor<1x46x113x14xf16> {
+  %scale = tosa.const_shape values(dense<[9, 1, 16, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected channels of output to match size 5, got 14}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x6x8x5xf16>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<1x46x113x14xf16>
+  return %output : tensor<1x46x113x14xf16>
+}
+
+// -----
+
+func.func @resize_batch_mismatch_dynamic_dims(%input: tensor<1x?x5x?xf32>) -> tensor<7x?x37x?xf32> {
+  %scale = tosa.const_shape values(dense<[16, 1, 9, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[2, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected batch of output to match size 1, got 7}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x?x5x?xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<7x?x37x?xf32>
+  return %output : tensor<7x?x37x?xf32>
+}
+
+// -----
+
+func.func @resize_channel_mismatch_dynamic_dims(%input: tensor<?x6x?x5xf16>) -> tensor<?x46x?x14xf16> {
+  %scale = tosa.const_shape values(dense<[9, 1, 16, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected channels of output to match size 5, got 14}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<?x6x?x5xf16>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x46x?x14xf16>
+  return %output : tensor<?x46x?x14xf16>
+}
+
+// -----
+
 func.func @test_transpose_io_rank_mismatch(%arg0: tensor<13x21x3xf32>, %arg1: tensor<3xi32>) -> tensor<3x13x21x1xf32> {
   // expected-error@+1 {{'tosa.transpose' op expected input tensor rank to equal result tensor rank}}
   %0 = tosa.transpose %arg0 perms([2, 1, 0]) : (tensor<13x21x3xf32>) -> tensor<3x13x21x1xf32>
@@ -201,56 +245,6 @@ func.func @test_scalar_slice(%arg0: tensor<f32>) -> tensor<f32> {
   // expected-error@+1 {{'tosa.slice' op operand #0 must be tosa-conformant tensor of at least rank 1 of number values, but got 'tensor<f32>'}}
   %2 = tosa.slice %arg0, %0, %1 : (tensor<f32>, !tosa.shape<0>, !tosa.shape<0>) -> tensor<f32>
   return %2 : tensor<f32>
-}
-
-// -----
-
-func.func @test_slice_invalid_start_values(%arg0: tensor<4x31x31xf32>) {
-  %start = tosa.const_shape values(dense<[-2, 0, 0]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  %size = tosa.const_shape values(dense<[1, 1, 1]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  // expected-error@+1 {{'tosa.slice' op start values must be non-negative, got [-2, 0, 0]}}
-  %1 = tosa.slice %arg0, %start, %size : (tensor<4x31x31xf32>, !tosa.shape<3>, !tosa.shape<3>) -> tensor<1x1x1xf32>
-  return
-}
-
-// -----
-
-func.func @test_slice_invalid_size_values(%arg0: tensor<4x31x31xf32>) {
-  %start = tosa.const_shape values(dense<[0, 0, 0]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  %size = tosa.const_shape values(dense<[1, 0, 1]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  // expected-error@+1 {{'tosa.slice' op size values must be > 0, got [1, 0, 1]}}
-  %1 = tosa.slice %arg0, %start, %size : (tensor<4x31x31xf32>, !tosa.shape<3>, !tosa.shape<3>) -> tensor<?x?x?xf32>
-  return
-}
-
-// -----
-
-func.func @test_slice_output_shape_mismatch(%arg0: tensor<4x5x6xf32>) {
-  %start = tosa.const_shape values(dense<[0, 0, 0]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  %size = tosa.const_shape values(dense<[1, 2, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  // expected-error@+1 {{'tosa.slice' op expected output shape to match size values, got 'tensor<1x2x4xf32>' vs [1, 2, 3]}}
-  %1 = tosa.slice %arg0, %start, %size : (tensor<4x5x6xf32>, !tosa.shape<3>, !tosa.shape<3>) -> tensor<1x2x4xf32>
-  return
-}
-
-// -----
-
-func.func @test_slice_invalid_start_plus_size(%arg0: tensor<?x2xf32>) {
-  %start = tosa.const_shape values(dense<[-1, 1]> : tensor<2xindex>) : () -> !tosa.shape<2>
-  %size = tosa.const_shape values(dense<[3, 2]> : tensor<2xindex>) : () -> !tosa.shape<2>
-  // expected-error@+1 {{'tosa.slice' op start + size must be less than or equal to input dimension size, got start=1, size=2 vs input dim size=2 at dimension 1}}
-  %1 = tosa.slice %arg0, %start, %size : (tensor<?x2xf32>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x2xf32>
-  return
-}
-
-// -----
-
-func.func @test_slice_output_shape_mismatch_dynamic(%arg0: tensor<?x5x6xf32>) {
-  %start = tosa.const_shape values(dense<[0, 0, 0]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  %size = tosa.const_shape values(dense<[1, 2, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  // expected-error@+1 {{'tosa.slice' op expected output shape to match size values, got 'tensor<?x2x4xf32>' vs [1, 2, 3]}}
-  %1 = tosa.slice %arg0, %start, %size : (tensor<?x5x6xf32>, !tosa.shape<3>, !tosa.shape<3>) -> tensor<?x2x4xf32>
-  return
 }
 
 // -----
@@ -688,19 +682,11 @@ func.func @test_pad_invalid_padding_rank(%arg0: tensor<13x21xf32>) {
 }
 
 // -----
-func.func @test_pad_output_mismatch(%arg0: tensor<13x21x3xi8>, %arg1: tensor<1xi8>) -> tensor<13x21x3xi8> {
-  %0 = tosa.const_shape values(dense<[0, 0, 0, 1, 0, 1]> : tensor<6xindex>) : () -> !tosa.shape<6>
-  // expected-error@+1 {{mismatch in output shape at dimension 1: expected 21 + 0 + 1 = 22, but got 21}}
-  %1 = tosa.pad %arg0, %0, %arg1 : (tensor<13x21x3xi8>, !tosa.shape<6>, tensor<1xi8>) -> tensor<13x21x3xi8>
-  return %1 : tensor<13x21x3xi8>
-}
-
-// -----
-func.func @test_pad_invalid_padding_value(%arg0: tensor<10xi8>, %arg1: tensor<1xi8>) -> tensor<10xi8> {
-  %0 = tosa.const_shape values(dense<[-2, 2]> : tensor<2xindex>) : () -> !tosa.shape<2>
-  // expected-error@+1 {{invalid padding values at dimension 0: values must be non-negative or -1 for dynamic padding, got [-2, 2]}}
-  %1 = tosa.pad %arg0, %0, %arg1 : (tensor<10xi8>, !tosa.shape<2>, tensor<1xi8>) -> tensor<10xi8>
-  return %1 : tensor<10xi8>
+func.func @test_pad_computed_padding_rank(%arg0: tensor<13x21x3xf32>, %arg1: tensor<1xf32>) {
+  %0 = tosa.dim %arg0 axis(0) : (tensor<13x21x3xf32>) -> !tosa.shape<1>
+  // expected-error@+1 {{'tosa.pad' op padding tensor must have 3 * 2 = 6 elements, but got 1}}
+  %1 = tosa.pad %arg0, %0, %arg1 : (tensor<13x21x3xf32>, !tosa.shape<1>, tensor<1xf32>) -> tensor<13x21x3xf32>
+  return
 }
 
 // -----
@@ -2443,18 +2429,18 @@ func.func @test_maxpool2d_adaptive_unexpected_output_width(%arg0: tensor<1x32x32
 
 // -----
 
-func.func @test_const_mxint8_uint8(%arg0 : index) -> tensor<2x!tosa.mxint8> {
+func.func @test_const_mxint8_uint8(%arg0 : index) -> tensor<2xmxi8> {
   // expected-error@+1 {{incompatible attribute for element type}}
-  %0 = "tosa.const"() <{values = dense<tensor<2x!tosa.mxint8> : [127: ui8, 245: ui8]>}> : () -> tensor<2x!tosa.mxint8>
-  return %0 : tensor<2x!tosa.mxint8>
+  %0 = "tosa.const"() <{values = dense<tensor<2xmxi8> : [127: ui8, 245: ui8]>}> : () -> tensor<2xmxi8>
+  return %0 : tensor<2xmxi8>
 }
 
 // -----
 
-func.func @test_const_mxint8_int64(%arg0 : index) -> tensor<2x!tosa.mxint8> {
+func.func @test_const_mxint8_int64(%arg0 : index) -> tensor<2xmxi8> {
   // expected-error@+1 {{incompatible attribute for element type}}
-  %0 = "tosa.const"() <{values = dense<tensor<2x!tosa.mxint8> : [127, 245]>}> : () -> tensor<2x!tosa.mxint8>
-  return %0 : tensor<2x!tosa.mxint8>
+  %0 = "tosa.const"() <{values = dense<tensor<2xmxi8> : [127, 245]>}> : () -> tensor<2xmxi8>
+  return %0 : tensor<2xmxi8>
 }
 
 // -----
@@ -2500,8 +2486,8 @@ func.func @test_block_scaled_const_scale_value_non_float_explicit_type() -> tens
 
 // -----
 
-!mxint8 = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>
-!mxint8_scale = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8, {1.0, 2.0, 4.0}>
+!mxint8 = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>
+!mxint8_scale = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8, {1.0, 2.0, 4.0}>
 
 func.func @test_block_scaled_const_invalid_num_scales() -> tensor<2x32x!mxint8> {
   // expected-error@+1 {{'tosa.const' op attribute block scaled type is invalid: block scaled tensor type with scale values must have scale values for each block, expected 2, got 3}}
@@ -2511,10 +2497,10 @@ func.func @test_block_scaled_const_invalid_num_scales() -> tensor<2x32x!mxint8> 
 
 // -----
 
-func.func @test_block_scaled_const_invalid_num_scales_wide_inner_dim() -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>> {
+func.func @test_block_scaled_const_invalid_num_scales_wide_inner_dim() -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>> {
   // expected-error@+1 {{'tosa.const' op attribute block scaled type is invalid: block scaled tensor type with scale values must have scale values for each block, expected 4, got 2}}
-  %0 = "tosa.const"() <{values = dense<tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8, {1.0, 2.0}>> : 0 : i8>}> : () -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
-  return %0 : tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>>
+  %0 = "tosa.const"() <{values = dense<tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8, {1.0, 2.0}>> : 0 : i8>}> : () -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>
+  return %0 : tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:mxi8>>
 }
 
 // -----
@@ -2538,16 +2524,6 @@ func.func @test_transpose_block_scaled_illegal_perms(%input: tensor<29x12x32x96x
   // expected-error@+1 {{expected no-op permutation on innermost dimension for block scaled input}}
   %transpose = tosa.transpose %input perms([3, 0, 1, 2]) : (tensor<29x12x32x96x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>) -> tensor<96x29x12x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>
   return %transpose : tensor<96x29x12x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f6E3M2FN>>
-}
-
-// -----
-
-func.func @test_slice_block_scaled_invalid_block_size(%arg0: tensor<4x4x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> tensor<1x1x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
-  %start = tosa.const_shape values(dense<[0, 0, 1]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  %size = tosa.const_shape values(dense<[1, 1, 32]> : tensor<3xindex>) : () -> !tosa.shape<3>
-  // expected-error@+1 {{'tosa.slice' op expected start innermost block size to match data type for block scaled input, got start block=1, scale block=32}}
-  %0 = tosa.slice %arg0, %start, %size {input_unsigned = false} : (tensor<4x4x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, !tosa.shape<3>, !tosa.shape<3>) -> tensor<1x1x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
-  return %0 : tensor<1x1x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
 }
 
 // -----
@@ -2580,4 +2556,352 @@ func.func @test_reverse_block_scaled_rank_zero(%arg0: tensor<!tosa.block_scaled<
   // expected-error@+1 {{'tosa.reverse' op operand #0 must be tosa-conformant tensor of at least rank 1}}
   %0 = tosa.reverse %arg0 axis(0) : (tensor<!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>) -> tensor<!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
   return %0 : tensor<!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f8E4M3FN>>
+}
+
+// -----
+
+func.func @test_reshape_rank_mismatch(%arg0 : tensor<?xf32>) -> () {
+  %s = tosa.const_shape values(dense<[2, 4]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.reshape' op new shape does not match result rank}}
+  %0 = "tosa.reshape"(%arg0, %s) : (tensor<?xf32>, !tosa.shape<2>) -> tensor<?xf32>
+  return
+}
+
+// -----
+
+func.func @test_legacy_const_mxint8_int64(%arg0 : index) -> tensor<2x!tosa.mxint8> {
+  // expected-error@+1 {{incompatible attribute for element type}}
+  %0 = "tosa.const"() <{values = dense<tensor<2x!tosa.mxint8> : [127, 245]>}> : () -> tensor<2x!tosa.mxint8>
+  return %0 : tensor<2x!tosa.mxint8>
+}
+
+// -----
+
+!mxint8 = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8>
+!mxint8_scale = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:!tosa.mxint8, {1.0, 2.0, 4.0}>
+
+func.func @test_legacy_block_scaled_const_invalid_num_scales() -> tensor<2x32x!mxint8> {
+  // expected-error@+1 {{'tosa.const' op attribute block scaled type is invalid: block scaled tensor type with scale values must have scale values for each block, expected 2, got 3}}
+  %0 = "tosa.const"() <{values = dense<tensor<2x32x!mxint8_scale> : 0 : i8>}> : () -> tensor<2x32x!mxint8>
+  return %0 : tensor<2x32x!mxint8>
+}
+
+// -----
+
+func.func @test_reduce_sum_invalid_scalar_output(%arg0: tensor<5x4xf32>) {
+  // expected-error @+1 {{non tensor type 'f32' is not allowed}}
+  %0 = "tosa.reduce_sum"(%arg0) {axis = 0 : i32}
+      : (tensor<5x4xf32>) -> f32
+  return
+}
+
+// -----
+
+// CHECK-LABEL: test_reshape_invalid_static_size
+func.func @test_reshape_invalid_static_size(%arg0: tensor<2x4xf32>) -> tensor<3x5xf32> {
+  %shape = tosa.const_shape values(dense<[3, 5]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.reshape' op cannot reshape 8 elements into 15}}
+  %0 = tosa.reshape %arg0, %shape : (tensor<2x4xf32>, !tosa.shape<2>) -> tensor<3x5xf32>
+  return %0 : tensor<3x5xf32>
+}
+
+// -----
+
+// CHECK-LABEL: test_reshape_non_const_invalid_static_size
+func.func @test_reshape_non_const_invalid_static_size(%arg0: tensor<2x4xf32>) -> tensor<3x5xf32> {
+  %dim1 = tosa.dim %arg0 axis(0) : (tensor<2x4xf32>) -> !tosa.shape<1>
+  %dim2 = tosa.dim %arg0 axis(1) : (tensor<2x4xf32>) -> !tosa.shape<1>
+  %concat_shape = tosa.concat_shape %dim1, %dim2 : (!tosa.shape<1>, !tosa.shape<1>) -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.reshape' op cannot reshape 8 elements into 15}}
+  %0 = tosa.reshape %arg0, %concat_shape : (tensor<2x4xf32>, !tosa.shape<2>) -> tensor<3x5xf32>
+  return %0 : tensor<3x5xf32>
+}
+
+
+// -----
+
+func.func @test_cast_unsigned_i8_input_unsigned_default(%arg0: tensor<1xui8>) -> tensor<1xf32> {
+  // expected-error@+1 {{'tosa.cast' op requires input_unsigned to be true for unsigned input type, got 'ui8'}}
+  %0 = tosa.cast %arg0 : (tensor<1xui8>) -> tensor<1xf32>
+  return %0 : tensor<1xf32>
+}
+
+// -----
+
+func.func @test_cast_unsigned_i8_input_unsigned_false(%arg0: tensor<1xui8>) -> tensor<1xf32> {
+  // expected-error@+1 {{'tosa.cast' op requires input_unsigned to be true for unsigned input type, got 'ui8'}}
+  %0 = tosa.cast %arg0 input_unsigned(false) : (tensor<1xui8>) -> tensor<1xf32>
+  return %0 : tensor<1xf32>
+}
+
+// -----
+
+func.func @test_cast_unsigned_i16_input_unsigned_false(%arg0: tensor<1xui16>) -> tensor<1xf32> {
+  // expected-error@+1 {{'tosa.cast' op requires input_unsigned to be true for unsigned input type, got 'ui16'}}
+  %0 = tosa.cast %arg0 input_unsigned(false) : (tensor<1xui16>) -> tensor<1xf32>
+  return %0 : tensor<1xf32>
+}
+
+// -----
+
+func.func @test_rescale_unsigned_i8_input_unsigned_false(%arg0: tensor<1xui8>, %multiplier: tensor<1xi16>, %shift: tensor<1xi8>, %input_zp: tensor<1xui8>, %output_zp: tensor<1xi8>) -> tensor<1xi8> {
+  // expected-error@+1 {{'tosa.rescale' op requires input_unsigned to be true for unsigned input type, got 'ui8'}}
+  %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<1xui8>, tensor<1xi16>, tensor<1xi8>, tensor<1xui8>, tensor<1xi8>) -> tensor<1xi8>
+  return %0 : tensor<1xi8>
+}
+
+// -----
+
+func.func @test_rescale_unsigned_i16_input_unsigned_false(%arg0: tensor<1xui16>, %multiplier: tensor<1xi16>, %shift: tensor<1xi8>, %input_zp: tensor<1xui16>, %output_zp: tensor<1xi8>) -> tensor<1xi8> {
+  // expected-error@+1 {{'tosa.rescale' op requires input_unsigned to be true for unsigned input type, got 'ui16'}}
+  %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<1xui16>, tensor<1xi16>, tensor<1xi8>, tensor<1xui16>, tensor<1xi8>) -> tensor<1xi8>
+  return %0 : tensor<1xi8>
+}
+
+// -----
+
+func.func @test_rescale_unsigned_i8_output_unsigned_false(%arg0: tensor<1xi8>, %multiplier: tensor<1xi16>, %shift: tensor<1xi8>, %input_zp: tensor<1xi8>, %output_zp: tensor<1xui8>) -> tensor<1xui8> {
+  // expected-error@+1 {{'tosa.rescale' op requires output_unsigned to be true for unsigned output type, got 'ui8'}}
+  %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<1xi8>, tensor<1xi16>, tensor<1xi8>, tensor<1xi8>, tensor<1xui8>) -> tensor<1xui8>
+  return %0 : tensor<1xui8>
+}
+
+// -----
+
+func.func @test_rescale_unsigned_i16_output_unsigned_false(%arg0: tensor<1xi8>, %multiplier: tensor<1xi16>, %shift: tensor<1xi8>, %input_zp: tensor<1xi8>, %output_zp: tensor<1xui16>) -> tensor<1xui16> {
+  // expected-error@+1 {{'tosa.rescale' op requires output_unsigned to be true for unsigned output type, got 'ui16'}}
+  %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(false) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<1xi8>, tensor<1xi16>, tensor<1xi8>, tensor<1xi8>, tensor<1xui16>) -> tensor<1xui16>
+  return %0 : tensor<1xui16>
+}
+
+// -----
+
+!block_scaled = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>
+
+func.func @test_decompose_block_scaled_invalid_scale_element_type(%packed: tensor<2x32x!block_scaled>) -> (tensor<2x32xf4E2M1FN>, tensor<2x1xf32>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale element type 'f8E8M0FNU', got 'f32'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x32x!block_scaled>) -> (tensor<2x32xf4E2M1FN>, tensor<2x1xf32>)
+  return %data, %scale : tensor<2x32xf4E2M1FN>, tensor<2x1xf32>
+}
+
+// -----
+
+!block_scaled = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>
+
+func.func @test_decompose_block_scaled_invalid_data_element_type(%packed: tensor<2x32x!block_scaled>) -> (tensor<2x32xi32>, tensor<2x1xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data element type 'f4E2M1FN', got 'i32'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x32x!block_scaled>) -> (tensor<2x32xi32>, tensor<2x1xf8E8M0FNU>)
+  return %data, %scale : tensor<2x32xi32>, tensor<2x1xf8E8M0FNU>
+}
+
+// -----
+
+!block_scaled = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>
+
+func.func @test_compose_block_scaled_invalid_scale_element_type(%data: tensor<2x32xf4E2M1FN>, %scale: tensor<2x1xf32>) -> tensor<2x32x!block_scaled> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires scale element type 'f8E8M0FNU', got 'f32'}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x32xf4E2M1FN>, tensor<2x1xf32>) -> tensor<2x32x!block_scaled>
+  return %packed : tensor<2x32x!block_scaled>
+}
+
+// -----
+
+!block_scaled = !tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>
+
+func.func @test_compose_block_scaled_invalid_data_element_type(%data: tensor<2x32xi32>, %scale: tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!block_scaled> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires data element type 'f4E2M1FN', got 'i32'}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x32xi32>, tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!block_scaled>
+  return %packed : tensor<2x32x!block_scaled>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_data_rank(%data: tensor<64xf4E2M1FN>, %scale: tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires data shape compatible with the composite tensor}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<64xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_data_outer_dimension(%data: tensor<3x32xf4E2M1FN>, %scale: tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires data shape compatible with the composite tensor}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<3x32xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_data_inner_dimension(%data: tensor<2x64xf4E2M1FN>, %scale: tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires data shape compatible with the composite tensor}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x64xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_scale_inner_dimension(%data: tensor<2x64xf4E2M1FN>, %scale: tensor<2x1xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires scale shape compatible with 'tensor<2x2xf8E8M0FNU>', got 'tensor<2x1xf8E8M0FNU>'}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x64xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) -> tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_scale_shape_unranked_data(%data: tensor<*xf4E2M1FN>, %scale: tensor<2x2xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires scale shape compatible with 'tensor<2x1xf8E8M0FNU>', got 'tensor<2x2xf8E8M0FNU>'}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<*xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) -> tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_component_rank_unranked_output(%data: tensor<2x64xf4E2M1FN>, %scale: tensor<4xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires scale shape compatible with 'tensor<2x2xf8E8M0FNU>', got 'tensor<4xf8E8M0FNU>'}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x64xf4E2M1FN>, tensor<4xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_component_scalar_data(%data: tensor<f4E2M1FN>, %scale: tensor<f8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires data tensor to have rank greater than zero}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<f4E2M1FN>, tensor<f8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_invalid_component_partial_block_unranked_scale(%data: tensor<2x33xf4E2M1FN>, %scale: tensor<*xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires last data dimension to be divisible by block size}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<2x33xf4E2M1FN>, tensor<*xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_rank0_data_unranked_output(%data: tensor<f4E2M1FN>, %scale: tensor<*xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires data tensor to have rank greater than zero}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<f4E2M1FN>, tensor<*xf8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_compose_block_scaled_rank0_scale_unranked_output(%data: tensor<*xf4E2M1FN>, %scale: tensor<f8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>> {
+  // expected-error@+1 {{'tosa.compose_block_scaled' op requires scale tensor to have rank greater than zero}}
+  %packed = tosa.compose_block_scaled %data, %scale block_shape<BLOCK_SHAPE_32> : (tensor<*xf4E2M1FN>, tensor<f8E8M0FNU>) -> tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+  return %packed : tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_data_rank(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<128xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data shape compatible with}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<128xf4E2M1FN>, tensor<2x2xf8E8M0FNU>)
+  return %data, %scale : tensor<128xf4E2M1FN>, tensor<2x2xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_data_outer_dimension(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<3x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data shape compatible with}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<3x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>)
+  return %data, %scale : tensor<3x64xf4E2M1FN>, tensor<2x2xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_data_inner_dimension(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x32xf4E2M1FN>, tensor<2x2xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data shape compatible with}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x32xf4E2M1FN>, tensor<2x2xf8E8M0FNU>)
+  return %data, %scale : tensor<2x32xf4E2M1FN>, tensor<2x2xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_data_scalar(%packed: tensor<32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<f4E2M1FN>, tensor<1xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data tensor to have rank greater than zero}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<f4E2M1FN>, tensor<1xf8E8M0FNU>)
+  return %data, %scale : tensor<f4E2M1FN>, tensor<1xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_rank(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<4xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale shape compatible with 'tensor<2x2xf8E8M0FNU>', got 'tensor<4xf8E8M0FNU>'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<4xf8E8M0FNU>)
+  return %data, %scale : tensor<2x64xf4E2M1FN>, tensor<4xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_outer_dimension(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<3x2xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale shape compatible with 'tensor<2x2xf8E8M0FNU>', got 'tensor<3x2xf8E8M0FNU>'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<3x2xf8E8M0FNU>)
+  return %data, %scale : tensor<2x64xf4E2M1FN>, tensor<3x2xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_inner_dimension(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale shape compatible with 'tensor<2x2xf8E8M0FNU>', got 'tensor<2x1xf8E8M0FNU>'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x64xf4E2M1FN>, tensor<2x1xf8E8M0FNU>)
+  return %data, %scale : tensor<2x64xf4E2M1FN>, tensor<2x1xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_scalar(%packed: tensor<32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<32xf4E2M1FN>, tensor<f8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale tensor to have rank greater than zero}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<32xf4E2M1FN>, tensor<f8E8M0FNU>)
+  return %data, %scale : tensor<32xf4E2M1FN>, tensor<f8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_shape_unranked_data(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<2x1xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale shape compatible with 'tensor<2x2xf8E8M0FNU>', got 'tensor<2x1xf8E8M0FNU>'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<2x1xf8E8M0FNU>)
+  return %data, %scale : tensor<*xf4E2M1FN>, tensor<2x1xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_data_shape_unranked_scale(%packed: tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x32xf4E2M1FN>, tensor<*xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data shape compatible with}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x32xf4E2M1FN>, tensor<*xf8E8M0FNU>)
+  return %data, %scale : tensor<2x32xf4E2M1FN>, tensor<*xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_dynamic_outer_dimension(%packed: tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<?x64xf4E2M1FN>, tensor<?x1xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale shape compatible with 'tensor<?x2xf8E8M0FNU>', got 'tensor<?x1xf8E8M0FNU>'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<?x64x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<?x64xf4E2M1FN>, tensor<?x1xf8E8M0FNU>)
+  return %data, %scale : tensor<?x64xf4E2M1FN>, tensor<?x1xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_invalid_scale_dynamic_inner_dimension(%packed: tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x?xf4E2M1FN>, tensor<3x?xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale shape compatible with 'tensor<2x?xf8E8M0FNU>', got 'tensor<3x?xf8E8M0FNU>'}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<2x?x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<2x?xf4E2M1FN>, tensor<3x?xf8E8M0FNU>)
+  return %data, %scale : tensor<2x?xf4E2M1FN>, tensor<3x?xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_rank0_data_unranked_input(%packed: tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<f4E2M1FN>, tensor<*xf8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires data tensor to have rank greater than zero}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<f4E2M1FN>, tensor<*xf8E8M0FNU>)
+  return %data, %scale : tensor<f4E2M1FN>, tensor<*xf8E8M0FNU>
+}
+
+// -----
+
+func.func @test_decompose_block_scaled_rank0_scale_unranked_input(%packed: tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<f8E8M0FNU>) {
+  // expected-error@+1 {{'tosa.decompose_block_scaled' op requires scale tensor to have rank greater than zero}}
+  %data, %scale = tosa.decompose_block_scaled %packed : (tensor<*x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>) -> (tensor<*xf4E2M1FN>, tensor<f8E8M0FNU>)
+  return %data, %scale : tensor<*xf4E2M1FN>, tensor<f8E8M0FNU>
 }

@@ -450,3 +450,26 @@ define void @strided_store_v32f64_allones_mask(<32 x double> %v, ptr %ptr, i32 s
   ret void
 }
 
+; With zero stride, lanes 0 and 16 write the same address. Only one lane is
+; active in each half, so the second store must write 12.
+define void @strided_store_v32i64_zero_stride(ptr %p) {
+; CHECK-LABEL: strided_store_v32i64_zero_stride:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 11
+; CHECK-NEXT:    vsetivli zero, 1, e16, mf4, ta, ma
+; CHECK-NEXT:    vmv.v.i v0, 1
+; CHECK-NEXT:    vsetivli zero, 16, e64, m8, ta, ma
+; CHECK-NEXT:    vsse64.v v8, (a0), zero, v0.t
+; CHECK-NEXT:    vmv.v.i v8, 12
+; CHECK-NEXT:    vsse64.v v8, (a0), zero, v0.t
+; CHECK-NEXT:    ret
+  %lo = insertelement <32 x i64> poison, i64 11, i32 0
+  %v = insertelement <32 x i64> %lo, i64 12, i32 16
+  %m = insertelement <32 x i1> zeroinitializer, i1 true, i32 0
+  %mask = insertelement <32 x i1> %m, i1 true, i32 16
+  call void @llvm.experimental.vp.strided.store.v32i64.p0.i64(
+      <32 x i64> %v, ptr align 8 %p, i64 0, <32 x i1> %mask, i32 32)
+  ret void
+}
+

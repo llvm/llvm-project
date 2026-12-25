@@ -342,9 +342,6 @@ def muladd : PatFrag<(ops node:$wd, node:$ws, node:$wt),
 def mulsub : PatFrag<(ops node:$wd, node:$ws, node:$wt),
                      (sub node:$wd, (mul node:$ws, node:$wt))>;
 
-def mul_fexp2 : PatFrag<(ops node:$ws, node:$wt),
-                        (fmul node:$ws, (fexp2 node:$wt))>;
-
 // Instruction encoding.
 class ADD_A_B_ENC : MSA_3R_FMT<0b000, 0b00, 0b010000>;
 class ADD_A_H_ENC : MSA_3R_FMT<0b000, 0b01, 0b010000>;
@@ -1311,7 +1308,7 @@ class MSA_CBRANCH_DESC_BASE<string instr_asm, RegisterOperand ROWD> {
   bit isBranch = 1;
   bit isTerminator = 1;
   bit hasDelaySlot = 1;
-  list<Register> Defs = [AT];
+  list<Register> Defs = [R1];
 }
 
 class MSA_INSERT_DESC_BASE<string instr_asm, SDPatternOperator OpNode,
@@ -1915,19 +1912,8 @@ class FEXDO_H_DESC : MSA_3RF_DESC_BASE<"fexdo.h", int_mips_fexdo_h,
 class FEXDO_W_DESC : MSA_3RF_DESC_BASE<"fexdo.w", int_mips_fexdo_w,
                                        MSA128WOpnd, MSA128DOpnd, MSA128DOpnd>;
 
-// The fexp2.df instruction multiplies the first operand by 2 to the power of
-// the second operand. We therefore need a pseudo-insn in order to invent the
-// 1.0 when we only need to match ISD::FEXP2.
-class FEXP2_W_DESC : MSA_3RF_DESC_BASE<"fexp2.w", mul_fexp2, MSA128WOpnd>;
-class FEXP2_D_DESC : MSA_3RF_DESC_BASE<"fexp2.d", mul_fexp2, MSA128DOpnd>;
-let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in {
-  class FEXP2_W_1_PSEUDO_DESC :
-      MSAPseudo<(outs MSA128W:$wd), (ins MSA128W:$ws),
-                [(set MSA128W:$wd, (fexp2 MSA128W:$ws))]>;
-  class FEXP2_D_1_PSEUDO_DESC :
-      MSAPseudo<(outs MSA128D:$wd), (ins MSA128D:$ws),
-                [(set MSA128D:$wd, (fexp2 MSA128D:$ws))]>;
-}
+class FEXP2_W_DESC : MSA_3RF_DESC_BASE<"fexp2.w", fldexp, MSA128WOpnd>;
+class FEXP2_D_DESC : MSA_3RF_DESC_BASE<"fexp2.d", fldexp, MSA128DOpnd>;
 
 class FEXUPL_W_DESC : MSA_2RF_DESC_BASE<"fexupl.w", int_mips_fexupl_w,
                                         MSA128WOpnd, MSA128HOpnd>;
@@ -1967,11 +1953,17 @@ class FILL_D_DESC : MSA_2R_FILL_DESC_BASE<"fill.d", v2i64, vsplati64,
 class FILL_FW_PSEUDO_DESC : MSA_2R_FILL_PSEUDO_BASE<vsplatf32, MSA128W, FGR32>;
 class FILL_FD_PSEUDO_DESC : MSA_2R_FILL_PSEUDO_BASE<vsplatf64, MSA128D, FGR64>;
 
-class FLOG2_W_DESC : MSA_2RF_DESC_BASE<"flog2.w", flog2, MSA128WOpnd>;
-class FLOG2_D_DESC : MSA_2RF_DESC_BASE<"flog2.d", flog2, MSA128DOpnd>;
+class FLOG2_W_DESC : MSA_2RF_DESC_BASE<"flog2.w", int_mips_flog2_w,
+                                       MSA128WOpnd>;
+class FLOG2_D_DESC : MSA_2RF_DESC_BASE<"flog2.d", int_mips_flog2_d,
+                                       MSA128DOpnd>;
 
-class FMADD_W_DESC : MSA_3RF_4RF_DESC_BASE<"fmadd.w", fma, MSA128WOpnd>;
-class FMADD_D_DESC : MSA_3RF_4RF_DESC_BASE<"fmadd.d", fma, MSA128DOpnd>;
+// fmadd computes `wd + ws*wt`, which is `fma(ws, wt, wd)`.
+def fmadd_frag : PatFrag<(ops node:$wd, node:$ws, node:$wt),
+                         (fma node:$ws, node:$wt, node:$wd)>;
+
+class FMADD_W_DESC : MSA_3RF_4RF_DESC_BASE<"fmadd.w", fmadd_frag, MSA128WOpnd>;
+class FMADD_D_DESC : MSA_3RF_4RF_DESC_BASE<"fmadd.d", fmadd_frag, MSA128DOpnd>;
 
 class FMAX_W_DESC : MSA_3RF_DESC_BASE<"fmax.w", int_mips_fmax_w, MSA128WOpnd>;
 class FMAX_D_DESC : MSA_3RF_DESC_BASE<"fmax.d", int_mips_fmax_d, MSA128DOpnd>;
@@ -2185,10 +2177,10 @@ class LD_DESC_BASE<string instr_asm, SDPatternOperator OpNode,
                    ValueType TyNode, RegisterOperand ROWD,
                    Operand MemOpnd, ComplexPattern Addr = addrimm10> {
   dag OutOperandList = (outs ROWD:$wd);
-  dag InOperandList = (ins MemOpnd:$addr);
-  string AsmString = !strconcat(instr_asm, "\t$wd, $addr");
-  list<dag> Pattern = [(set ROWD:$wd, (TyNode (OpNode Addr:$addr)))];
-  string DecoderMethod = "DecodeMSA128Mem";
+  dag InOperandList = (ins MemBase:$base, MemOpnd:$offset);
+  string AsmString = !strconcat(instr_asm, "\t$wd, ${offset}(${base})");
+  list<dag> Pattern =
+      [(set ROWD:$wd, (TyNode (OpNode (Addr MemBase:$base, iPTR:$offset))))];
 }
 
 class LD_B_DESC : LD_DESC_BASE<"ld.b", load, v16i8, MSA128BOpnd, mem_simm10>;
@@ -2527,10 +2519,10 @@ class ST_DESC_BASE<string instr_asm, SDPatternOperator OpNode,
                    ValueType TyNode, RegisterOperand ROWD,
                    Operand MemOpnd, ComplexPattern Addr = addrimm10> {
   dag OutOperandList = (outs);
-  dag InOperandList = (ins ROWD:$wd, MemOpnd:$addr);
-  string AsmString = !strconcat(instr_asm, "\t$wd, $addr");
-  list<dag> Pattern = [(OpNode (TyNode ROWD:$wd), Addr:$addr)];
-  string DecoderMethod = "DecodeMSA128Mem";
+  dag InOperandList = (ins ROWD:$wd, MemBase:$base, MemOpnd:$offset);
+  string AsmString = !strconcat(instr_asm, "\t$wd, ${offset}(${base})");
+  list<dag> Pattern = [(OpNode (TyNode ROWD:$wd),
+                               (Addr MemBase:$base, iPTR:$offset))];
 }
 
 class ST_B_DESC : ST_DESC_BASE<"st.b", store, v16i8, MSA128BOpnd, mem_simm10>;
@@ -2932,8 +2924,6 @@ def FEXDO_W : FEXDO_W_ENC, FEXDO_W_DESC;
 
 def FEXP2_W : FEXP2_W_ENC, FEXP2_W_DESC;
 def FEXP2_D : FEXP2_D_ENC, FEXP2_D_DESC;
-def FEXP2_W_1_PSEUDO : FEXP2_W_1_PSEUDO_DESC;
-def FEXP2_D_1_PSEUDO : FEXP2_D_1_PSEUDO_DESC;
 
 def FEXUPL_W : FEXUPL_W_ENC, FEXUPL_W_DESC;
 def FEXUPL_D : FEXUPL_D_ENC, FEXUPL_D_DESC;
@@ -3443,16 +3433,25 @@ class MSAPat<dag pattern, dag result, list<Predicate> pred = [HasMSA]> :
 def : MSAPat<(extractelt (v4i32 MSA128W:$ws), immZExt4:$idx),
              (COPY_S_W MSA128W:$ws, immZExt4:$idx)>;
 
-def : MSAPat<(v8f16 (load addrimm10lsl1:$addr)), (LD_H addrimm10lsl1:$addr)>;
-def : MSAPat<(v4f32 (load addrimm10lsl2:$addr)), (LD_W addrimm10lsl2:$addr)>;
-def : MSAPat<(v2f64 (load addrimm10lsl3:$addr)), (LD_D addrimm10lsl3:$addr)>;
+def : MSAPat<(v8f16 (load (addrimm10lsl1 MemBase:$addr_base,
+                                         iPTR:$addr_offset))),
+             (LD_H $addr_base, $addr_offset)>;
+def : MSAPat<(v4f32 (load (addrimm10lsl2 MemBase:$addr_base,
+                                         iPTR:$addr_offset))),
+             (LD_W $addr_base, $addr_offset)>;
+def : MSAPat<(v2f64 (load (addrimm10lsl3 MemBase:$addr_base,
+                                         iPTR:$addr_offset))),
+             (LD_D $addr_base, $addr_offset)>;
 
-def ST_FH : MSAPat<(store (v8f16 MSA128H:$ws), addrimm10lsl1:$addr),
-                   (ST_H MSA128H:$ws, addrimm10lsl1:$addr)>;
-def ST_FW : MSAPat<(store (v4f32 MSA128W:$ws), addrimm10lsl2:$addr),
-                   (ST_W MSA128W:$ws, addrimm10lsl2:$addr)>;
-def ST_FD : MSAPat<(store (v2f64 MSA128D:$ws), addrimm10lsl3:$addr),
-                   (ST_D MSA128D:$ws, addrimm10lsl3:$addr)>;
+def ST_FH : MSAPat<(store (v8f16 MSA128H:$ws),
+                          (addrimm10lsl1 MemBase:$addr_base, iPTR:$addr_offset)),
+                   (ST_H MSA128H:$ws, $addr_base, $addr_offset)>;
+def ST_FW : MSAPat<(store (v4f32 MSA128W:$ws),
+                          (addrimm10lsl2 MemBase:$addr_base, iPTR:$addr_offset)),
+                   (ST_W MSA128W:$ws, $addr_base, $addr_offset)>;
+def ST_FD : MSAPat<(store (v2f64 MSA128D:$ws),
+                          (addrimm10lsl3 MemBase:$addr_base, iPTR:$addr_offset)),
+                   (ST_D MSA128D:$ws, $addr_base, $addr_offset)>;
 
 class MSA_FABS_PSEUDO_DESC_BASE<RegisterOperand ROWD,
                                 RegisterOperand ROWS = ROWD> :

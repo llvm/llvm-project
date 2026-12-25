@@ -1,5 +1,28 @@
 // RUN: mlir-opt %s -convert-shard-to-mpi -canonicalize -split-input-file | FileCheck %s
 
+shard.grid @one_rank(shape = 1)
+
+// CHECK-LABEL: func.func @allgather_single_rank_identity(
+// CHECK-SAME: %[[ARG:.*]]: tensor<4x3xf32>
+// CHECK-NOT: mpi.
+// CHECK: return %[[ARG]] : tensor<4x3xf32>
+func.func @allgather_single_rank_identity(%arg: tensor<4x3xf32>) -> tensor<4x3xf32> {
+  %result = shard.all_gather %arg on @one_rank grid_axes = [0] gather_axis = 0
+      : tensor<4x3xf32> -> tensor<4x3xf32>
+  return %result : tensor<4x3xf32>
+}
+
+shard.grid @two_ranks_unit_input(shape = 2)
+
+// CHECK-LABEL: func.func @allgather_unit_input(
+// CHECK: mpi.allgather({{.*}}) : memref<1x3xf32>, memref<2x1x3xf32>
+// CHECK: memref.collapse_shape {{.*}} {{.*}} : memref<2x1x3xf32> into memref<2x3xf32>
+func.func @allgather_unit_input(%arg: tensor<1x3xf32>) -> tensor<2x3xf32> {
+  %result = shard.all_gather %arg on @two_ranks_unit_input grid_axes = [0] gather_axis = 0
+      : tensor<1x3xf32> -> tensor<2x3xf32>
+  return %result : tensor<2x3xf32>
+}
+
 // -----
 // CHECK: shard.grid @grid0
 shard.grid @grid0(shape = 3x4x5)
@@ -69,7 +92,7 @@ func.func @neighbors_dim2(%arg0 : tensor<120x120x120xi8>) -> (index, index) {
 
 // -----
 // CHECK: shard.grid @grid0
-module attributes { mpi.dlti = #dlti.map<"MPI:comm_world_rank" = 24> } {
+module <{dlti = #dlti.map<"MPI:comm_world_rank" = 24>}> {
   shard.grid @grid0(shape = 3x4x5)
   func.func @process_multi_index() -> (index, index, index) {
     // CHECK-DAG: %[[c4:.*]] = arith.constant 4 : index
@@ -107,7 +130,7 @@ module {
 }
 
 // -----
-module attributes { mpi.dlti = #dlti.map<"MPI:comm_world_rank" = 7> } {
+module <{dlti = #dlti.map<"MPI:comm_world_rank" = 7>}> {
   shard.grid @grid0(shape = 3x4x5)
   // CHECK-LABEL: func.func @allreduce_tensor(
   func.func @allreduce_tensor(
@@ -291,7 +314,7 @@ func.func @update_halo_1d_first(
 }
 
 // -----
-module attributes { mpi.dlti = #dlti.map<"MPI:comm_world_rank" = 1> } {
+module <{dlti = #dlti.map<"MPI:comm_world_rank" = 1>}> {
   shard.grid @grid0(shape = 4)
   // CHECK-LABEL: func @update_halo_1d_with_zero
   func.func @update_halo_1d_with_zero (
@@ -316,7 +339,7 @@ module attributes { mpi.dlti = #dlti.map<"MPI:comm_world_rank" = 1> } {
 }
 
 // -----
-module attributes { mpi.dlti = #dlti.map<"MPI:comm_world_rank" = 24> } {
+module <{dlti = #dlti.map<"MPI:comm_world_rank" = 24>}> {
   shard.grid @grid0(shape = 3x4x5)
   // CHECK-LABEL: func @update_halo_3d
   func.func @update_halo_3d(

@@ -28,7 +28,7 @@ public:
 
   lldb::ChildCacheState Update() override;
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override;
+  llvm::Expected<size_t> GetIndexOfChildWithName(llvm::StringRef name) override;
 
 private:
   ValueObject *m_map = nullptr;
@@ -88,9 +88,9 @@ lldb_private::formatters::MsvcStlDequeSyntheticFrontEnd::GetChildAtIndex(
 
   StreamString name;
   name.Printf("[%" PRIu64 "]", (uint64_t)idx);
-  return CreateChildValueObjectFromAddress(name.GetString(), second_address,
-                                           m_backend.GetExecutionContextRef(),
-                                           m_element_type);
+  return CreateChildValueObjectFromAddress(
+      name.GetString().str(), second_address,
+      m_backend.GetExecutionContextRef(), m_element_type);
 }
 
 lldb::ChildCacheState
@@ -163,10 +163,10 @@ lldb_private::formatters::MsvcStlDequeSyntheticFrontEnd::Update() {
 }
 
 llvm::Expected<size_t> lldb_private::formatters::MsvcStlDequeSyntheticFrontEnd::
-    GetIndexOfChildWithName(ConstString name) {
+    GetIndexOfChildWithName(llvm::StringRef name) {
   if (!m_map)
     return llvm::createStringErrorV("type has no child named '{0}'", name);
-  if (auto optional_idx = ExtractIndexFromString(name.GetCString()))
+  if (auto optional_idx = ExtractIndexFromString(name))
     return *optional_idx;
 
   return llvm::createStringErrorV("type has no child named '{0}'", name);

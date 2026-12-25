@@ -140,13 +140,10 @@ struct ArithmeticExtendedBinaryFold final : OpRewritePattern<Op> {
     Value lhs = op.getOperand1();
     Value rhs = op.getOperand2();
 
-    // iaddcarry  (x, 0) = <0, x>
-    // isubborrow (x, 0) = <x, 0>
+    // iaddcarry/isubborrow (x, 0) = <x, 0>
     if (matchPattern(rhs, m_Zero())) {
-      std::array<Value, 2> constituents =
-          IsSub ? std::array{lhs, rhs} : std::array{rhs, lhs};
-      rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(op, op.getType(),
-                                                               constituents);
+      rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(
+          op, op.getType(), ValueRange{lhs, rhs});
       return success();
     }
 
@@ -394,7 +391,7 @@ OpFoldResult spirv::CompositeExtractOp::fold(FoldAdaptor adaptor) {
   if (auto constructOp =
           compositeOp.getDefiningOp<spirv::CompositeConstructOp>()) {
     auto type = cast<spirv::CompositeType>(constructOp.getType());
-    if (getIndices().size() == 1 &&
+    if (getIndices().size() == 1 && type.hasCompileTimeKnownNumElements() &&
         constructOp.getConstituents().size() == type.getNumElements()) {
       auto i = cast<IntegerAttr>(*getIndices().begin());
       if (i.getValue().getSExtValue() <
@@ -1307,7 +1304,8 @@ private:
   // Checks that given blocks follow the following rules:
   // 1. Each conditional block consists of two operations, the first operation
   //    is a `spirv.Store` and the last operation is a `spirv.Branch`.
-  // 2. Each `spirv.Store` uses the same pointer and the same memory attributes.
+  // 2. Each `spirv.Store` uses the same pointer, value type and memory
+  //    attributes.
   // 3. A control flow goes into the given merge block from the given
   //    conditional blocks.
   LogicalResult canCanonicalizeSelection(Block *trueBlock, Block *falseBlock,
@@ -1366,8 +1364,11 @@ LogicalResult ConvertSelectionOpToSelect::canCanonicalizeSelection(
           .isScalarOrVector();
 
   // Check that each `spirv.Store` uses the same pointer, memory access
-  // attributes and a valid type of the value.
+  // attributes and a valid type of the value. Stores through an untyped
+  // pointer may differ in value type.
   if ((trueBrStoreOp.getPtr() != falseBrStoreOp.getPtr()) ||
+      trueBrStoreOp.getValue().getType() !=
+          falseBrStoreOp.getValue().getType() ||
       !isSameAttrList(trueBrStoreOp, falseBrStoreOp) || !isScalarOrVector) {
     return failure();
   }

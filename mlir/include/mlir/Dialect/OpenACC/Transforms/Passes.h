@@ -9,9 +9,12 @@
 #ifndef MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES_H
 #define MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES_H
 
+#include "mlir/Dialect/Affine/IR/AffineDialect.h"
 #include "mlir/Dialect/Arith/IR/ArithDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/OpenACC/OpenACCLaunchPlan.h"
+#include "mlir/Dialect/OpenACC/OpenACCParallelPlan.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Pass/Pass.h"
 #include "llvm/ADT/SetVector.h"
@@ -25,10 +28,14 @@ class FuncOp;
 namespace acc {
 
 class OpenACCSupport;
+} // namespace acc
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace acc {
 /// Holds information for which integers represent a device type in the runtime.
 using TypesForDevice = llvm::SmallSetVector<int64_t, 3>;
 
@@ -64,11 +71,26 @@ void populateACCHostFallbackPatterns(RewritePatternSet &patterns,
                                      OpenACCSupport &accSupport,
                                      bool enableLoopConversion = true);
 
+//===----------------------------------------------------------------------===//
+// Parallel Dimension Assignment helpers
+//===----------------------------------------------------------------------===//
+
+/// Assigns parallel dimensions (`acc.par_dims`) and launch widths
+/// (`acc.par_width`) for a single `acc.compute_region`. Returns failure if the
+/// parallel plan fails verification.
+LogicalResult
+assignParallelDims(ComputeRegionOp region, RewriterBase &rewriter,
+                   const ParallelPlanOptions &parallelOptions,
+                   const LaunchPlanOptions &launchOptions,
+                   OpenACCSupport &accSupport,
+                   llvm::ArrayRef<GPUParallelDimAttr> withheldDims = {},
+                   HostValueHoistFn hoistHostValues = {},
+                   LaunchSeedFn seedWidths = {}, bool verifyNesting = true);
+} // namespace acc
+} // namespace mlir
+
 /// Generate the code for registering conversion passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-
-} // namespace acc
-} // namespace mlir
 
 #endif // MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES_H
