@@ -41,6 +41,8 @@ public:
 private:
   bool selectImpl(MachineInstr &I, CodeGenCoverage &CoverageInfo) const;
   bool isRegInGprb(Register Reg, MachineRegisterInfo &MRI) const;
+  bool selectSelectR6(MachineInstr &I, MachineRegisterInfo &MRI) const;
+  bool selectFCmpR6(MachineInstr &I, MachineRegisterInfo &MRI) const;
   bool isRegInFprb(Register Reg, MachineRegisterInfo &MRI) const;
   bool materialize32BitImm(Register DestReg, APInt Imm,
                            MachineIRBuilder &B) const;
@@ -287,6 +289,152 @@ bool MipsInstructionSelector::buildUnalignedLoad(
   return true;
 }
 
+// MIPS32r6 removed movn and movz. Select with seleqz and selnez for GPRs, and
+// with sel.s and sel.d for FPRs, which read bit 0 of the condition from the
+// destination FPR.
+bool MipsInstructionSelector::selectSelectR6(MachineInstr &I,
+                                             MachineRegisterInfo &MRI) const {
+  MachineBasicBlock &MBB = *I.getParent();
+  const DebugLoc &DL = I.getDebugLoc();
+  Register Dst = I.getOperand(0).getReg();
+  Register Cond = I.getOperand(1).getReg();
+  Register TrueReg = I.getOperand(2).getReg();
+  Register FalseReg = I.getOperand(3).getReg();
+
+  if (isRegInGprb(Dst, MRI)) {
+    Register T = MRI.createVirtualRegister(&Mips::GPR32RegClass);
+    Register F = MRI.createVirtualRegister(&Mips::GPR32RegClass);
+    MachineInstr *SelT = BuildMI(MBB, I, DL, TII.get(Mips::SELNEZ))
+                             .addDef(T)
+                             .addUse(TrueReg)
+                             .addUse(Cond);
+    MachineInstr *SelF = BuildMI(MBB, I, DL, TII.get(Mips::SELEQZ))
+                             .addDef(F)
+                             .addUse(FalseReg)
+                             .addUse(Cond);
+    MachineInstr *Or =
+        BuildMI(MBB, I, DL, TII.get(Mips::OR)).addDef(Dst).addUse(T).addUse(F);
+    constrainSelectedInstRegOperands(*SelT, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(*SelF, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(*Or, TII, TRI, RBI);
+    I.eraseFromParent();
+    return true;
+  }
+
+  if (!isRegInFprb(Dst, MRI))
+    return false;
+
+  bool Is64 = MRI.getType(Dst).getSizeInBits() == 64;
+  const TargetRegisterClass *RC =
+      Is64 ? &Mips::FGR64RegClass : &Mips::FGR32RegClass;
+  Register FPCond = MRI.createVirtualRegister(RC);
+  MachineInstr *Move =
+      BuildMI(MBB, I, DL, TII.get(Is64 ? Mips::MTC1_D64 : Mips::MTC1))
+          .addDef(FPCond)
+          .addUse(Cond);
+  MachineInstr *Sel =
+      BuildMI(MBB, I, DL, TII.get(Is64 ? Mips::SEL_D : Mips::SEL_S))
+          .addDef(Dst)
+          .addUse(FPCond)
+          .addUse(FalseReg)
+          .addUse(TrueReg);
+  constrainSelectedInstRegOperands(*Move, TII, TRI, RBI);
+  constrainSelectedInstRegOperands(*Sel, TII, TRI, RBI);
+  I.eraseFromParent();
+  return true;
+}
+
+// MIPS32r6 removed c.cond.fmt and the FP condition codes. cmp.cond.fmt sets
+// an FPR to all ones or all zeros instead, which is moved to a GPR and masked
+// to 0 or 1. Greater-than predicates swap the operands; the ones without a
+// cmp.cond.fmt of their own invert the result of their complement.
+bool MipsInstructionSelector::selectFCmpR6(MachineInstr &I,
+                                           MachineRegisterInfo &MRI) const {
+  MachineBasicBlock &MBB = *I.getParent();
+  const DebugLoc &DL = I.getDebugLoc();
+  Register Dst = I.getOperand(0).getReg();
+  Register LHS = I.getOperand(2).getReg();
+  Register RHS = I.getOperand(3).getReg();
+  bool Is64 = MRI.getType(LHS).getSizeInBits() == 64;
+
+  unsigned Opc32, Opc64;
+  bool Swap = false, Invert = false;
+  switch (static_cast<CmpInst::Predicate>(I.getOperand(1).getPredicate())) {
+  case CmpInst::FCMP_UNO:
+    Opc32 = Mips::CMP_UN_S, Opc64 = Mips::CMP_UN_D;
+    break;
+  case CmpInst::FCMP_ORD:
+    Opc32 = Mips::CMP_UN_S, Opc64 = Mips::CMP_UN_D, Invert = true;
+    break;
+  case CmpInst::FCMP_OEQ:
+    Opc32 = Mips::CMP_EQ_S, Opc64 = Mips::CMP_EQ_D;
+    break;
+  case CmpInst::FCMP_UNE:
+    Opc32 = Mips::CMP_EQ_S, Opc64 = Mips::CMP_EQ_D, Invert = true;
+    break;
+  case CmpInst::FCMP_UEQ:
+    Opc32 = Mips::CMP_UEQ_S, Opc64 = Mips::CMP_UEQ_D;
+    break;
+  case CmpInst::FCMP_ONE:
+    Opc32 = Mips::CMP_UEQ_S, Opc64 = Mips::CMP_UEQ_D, Invert = true;
+    break;
+  case CmpInst::FCMP_OLT:
+    Opc32 = Mips::CMP_LT_S, Opc64 = Mips::CMP_LT_D;
+    break;
+  case CmpInst::FCMP_OGT:
+    Opc32 = Mips::CMP_LT_S, Opc64 = Mips::CMP_LT_D, Swap = true;
+    break;
+  case CmpInst::FCMP_ULT:
+    Opc32 = Mips::CMP_ULT_S, Opc64 = Mips::CMP_ULT_D;
+    break;
+  case CmpInst::FCMP_UGT:
+    Opc32 = Mips::CMP_ULT_S, Opc64 = Mips::CMP_ULT_D, Swap = true;
+    break;
+  case CmpInst::FCMP_OLE:
+    Opc32 = Mips::CMP_LE_S, Opc64 = Mips::CMP_LE_D;
+    break;
+  case CmpInst::FCMP_OGE:
+    Opc32 = Mips::CMP_LE_S, Opc64 = Mips::CMP_LE_D, Swap = true;
+    break;
+  case CmpInst::FCMP_ULE:
+    Opc32 = Mips::CMP_ULE_S, Opc64 = Mips::CMP_ULE_D;
+    break;
+  case CmpInst::FCMP_UGE:
+    Opc32 = Mips::CMP_ULE_S, Opc64 = Mips::CMP_ULE_D, Swap = true;
+    break;
+  default:
+    return false;
+  }
+  if (Swap)
+    std::swap(LHS, RHS);
+
+  Register Mask = MRI.createVirtualRegister(Is64 ? &Mips::FGR64RegClass
+                                                 : &Mips::FGR32RegClass);
+  Register GPRMask = MRI.createVirtualRegister(&Mips::GPR32RegClass);
+  Register Bit = Invert ? MRI.createVirtualRegister(&Mips::GPR32RegClass) : Dst;
+  SmallVector<MachineInstr *, 4> MIs;
+  MIs.push_back(BuildMI(MBB, I, DL, TII.get(Is64 ? Opc64 : Opc32))
+                    .addDef(Mask)
+                    .addUse(LHS)
+                    .addUse(RHS));
+  MIs.push_back(BuildMI(MBB, I, DL, TII.get(Is64 ? Mips::MFC1_D64 : Mips::MFC1))
+                    .addDef(GPRMask)
+                    .addUse(Mask));
+  MIs.push_back(BuildMI(MBB, I, DL, TII.get(Mips::ANDi))
+                    .addDef(Bit)
+                    .addUse(GPRMask)
+                    .addImm(1));
+  if (Invert)
+    MIs.push_back(BuildMI(MBB, I, DL, TII.get(Mips::XORi))
+                      .addDef(Dst)
+                      .addUse(Bit)
+                      .addImm(1));
+  for (MachineInstr *MI : MIs)
+    constrainSelectedInstRegOperands(*MI, TII, TRI, RBI);
+  I.eraseFromParent();
+  return true;
+}
+
 bool MipsInstructionSelector::select(MachineInstr &I) {
 
   MachineBasicBlock &MBB = *I.getParent();
@@ -526,6 +674,8 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     return true;
   }
   case G_SELECT: {
+    if (STI.hasMips32r6() && !STI.inMicroMipsMode())
+      return selectSelectR6(I, MRI);
     // Handle operands with pointer type.
     MI = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::MOVN_I_I))
              .add(I.getOperand(0))
@@ -801,6 +951,8 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     return true;
   }
   case G_FCMP: {
+    if (STI.hasMips32r6() && !STI.inMicroMipsMode())
+      return selectFCmpR6(I, MRI);
     unsigned MipsFCMPCondCode;
     bool isLogicallyNegated;
     switch (CmpInst::Predicate Cond = static_cast<CmpInst::Predicate>(
