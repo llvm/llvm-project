@@ -5293,10 +5293,25 @@ void CodeGenFunction::EmitCallArg(CallArgList &args, const Expr *E,
       type->castAsRecordDecl()->isParamDestroyedInCallee()) {
     // If we're using inalloca, use the argument memory.  Otherwise, use a
     // temporary.
-    AggValueSlot Slot = args.isUsingInAlloca()
-                            ? createPlaceholderSlot(*this, type)
-                            : CreateAggTemp(type, "agg.tmp", /*Alloca=*/nullptr,
-                                            GSObjectKind::ArgumentCopy);
+    // A bitwise copy of an existing object is filled by a memcpy, and passes
+    // such as SROA merge the copy with the source when the source dies at the
+    // call. Classify the copy like the source, so that a merge cannot leave a
+    // buffer unprotected. A copy that constructs a new object stays anonymous.
+    const Expr *Init = E->IgnoreParenImpCasts();
+    if (const auto *Ctor = dyn_cast<CXXConstructExpr>(Init))
+      if (Ctor->getNumArgs() == 1 && Ctor->getArg(0)->isGLValue())
+        Init = Ctor->getArg(0)->IgnoreParenImpCasts();
+    // Before C++17 a prvalue argument is first materialized and then copied by
+    // an elidable constructor. That copy is not of an existing object.
+    bool CopiesObject = Init->isGLValue() &&
+                        !isa<MaterializeTemporaryExpr>(Init) &&
+                        type.isTriviallyCopyableType(getContext());
+    AggValueSlot Slot =
+        args.isUsingInAlloca()
+            ? createPlaceholderSlot(*this, type)
+            : CreateAggTemp(type, "agg.tmp", /*Alloca=*/nullptr,
+                            CopiesObject ? GSObjectKind::Named
+                                         : GSObjectKind::ArgumentCopy);
 
     bool DestroyedInCallee = true, NeedsCleanup = true;
     if (const auto *RD = type->getAsCXXRecordDecl())
