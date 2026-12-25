@@ -687,6 +687,8 @@ void SchedulePostRATDList::EmitSchedule() {
       RegionBegin = std::prev(RegionEnd);
   }
 
+  orderDbgValues(RegionBegin, RegionEnd);
+
   // Reinsert any remaining debug_values.
   for (std::vector<std::pair<MachineInstr *, MachineInstr *> >::iterator
          DI = DbgValues.end(), DE = DbgValues.begin(); DI != DE; --DI) {

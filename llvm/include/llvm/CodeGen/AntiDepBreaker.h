@@ -65,8 +65,10 @@ public:
       if (MI.getOperand(0).isReg() &&
           MI.getOperand(0).getReg() == OldReg)
         MI.getOperand(0).setReg(NewReg);
+    } else if (MI.isDebugRef()) {
+      // DBG_INSTR_REFs refer to instructions, not registers.
     } else {
-      llvm_unreachable("MI is not DBG_VALUE / DBG_PHI!");
+      llvm_unreachable("MI is not DBG_VALUE / DBG_PHI / DBG_INSTR_REF!");
     }
   }
 
