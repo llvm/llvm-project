@@ -54,6 +54,11 @@ static cl::opt<bool> UnrollRuntimeMultiExit(
 static cl::opt<bool> UnrollRuntimeOtherExitPredictable(
     "unroll-runtime-other-exit-predictable", cl::init(false), cl::Hidden,
     cl::desc("Assume the non latch exit block to be predictable"));
+static cl::opt<unsigned> UnrollRuntimeMultiExitMinBodies(
+    "unroll-runtime-multi-exit-min-bodies", cl::init(2), cl::Hidden,
+    cl::desc("Minimum number of complete unrolled bodies a multi-exit loop is "
+             "expected to run before taking a non-latch exit, for runtime "
+             "unrolling to kick in"));
 
 // Probability that the loop trip count is so small that after the prolog
 // we do not enter the unrolled loop at all.
@@ -536,11 +541,48 @@ static Loop *CloneLoopBlocks(Loop *L, Value *NewIter,
   return NewLoop;
 }
 
-/// Returns true if we can profitably unroll the multi-exit loop L.
+/// Largest runtime unroll count letting multi-exit \p L run MinBodies unrolled
+/// bodies before its side exit. std::nullopt if this limit does not apply.
+/// A side exit below TTI->getPredictableBranchThreshold() has no limit.
+std::optional<unsigned>
+llvm::getRuntimeUnrollMultiExitMaxCount(Loop *L,
+                                        const TargetTransformInfo *TTI) {
+  unsigned MinBodies = UnrollRuntimeMultiExitMinBodies;
+  if (!MinBodies || UnrollRuntimeOtherExitPredictable ||
+      UnrollRuntimeMultiExit.getNumOccurrences())
+    return std::nullopt;
+
+  BasicBlock *Latch = L->getLoopLatch();
+  SmallVector<BasicBlock *, 4> ExitingBlocks;
+  L->getExitingBlocks(ExitingBlocks);
+  if (!Latch || ExitingBlocks.size() != 2 ||
+      !is_contained(ExitingBlocks, Latch))
+    return std::nullopt;
+
+  SmallVector<BasicBlock *, 4> OtherExits;
+  L->getUniqueNonLatchExitBlocks(OtherExits);
+  if (OtherExits.size() != 1)
+    return std::nullopt;
+
+  BasicBlock *NonLatchExitingBlock =
+      (ExitingBlocks[0] == Latch) ? ExitingBlocks[1] : ExitingBlocks[0];
+  BranchProbability BranchProb =
+      llvm::getBranchProbability(NonLatchExitingBlock, OtherExits[0]);
+  if (BranchProb.isUnknown())
+    return std::nullopt;
+  if (BranchProb.isZero() ||
+      (TTI && BranchProb < TTI->getPredictableBranchThreshold().getCompl()))
+    return std::numeric_limits<unsigned>::max();
+
+  // The largest Count with MinBodies * Count <= 1 / BranchProb.
+  return BranchProb.scaleByInverse(1) / MinBodies;
+}
+
+/// Returns true if we can profitably unroll the multi-exit loop L by \p Count.
 static bool canProfitablyRuntimeUnrollMultiExitLoop(
     Loop *L, const TargetTransformInfo *TTI,
     SmallVectorImpl<BasicBlock *> &OtherExits, BasicBlock *LatchExit,
-    bool UseEpilogRemainder) {
+    bool UseEpilogRemainder, unsigned Count) {
 
   // The main pain point with multi-exit loop unrolling is that once unrolled,
   // we will not be able to merge all blocks into a straight line code.
@@ -557,7 +599,7 @@ static bool canProfitablyRuntimeUnrollMultiExitLoop(
   // We avoid unrolling loops that have more than two exiting blocks. This
   // limits the total number of branches in the unrolled loop to be atmost
   // the unroll factor (since one of the exiting blocks is the latch block).
-  SmallVector<BasicBlock*, 4> ExitingBlocks;
+  SmallVector<BasicBlock *, 4> ExitingBlocks;
   L->getExitingBlocks(ExitingBlocks);
   if (ExitingBlocks.size() > 2)
     return false;
@@ -574,22 +616,13 @@ static bool canProfitablyRuntimeUnrollMultiExitLoop(
   if (UnrollRuntimeOtherExitPredictable)
     return true;
 
-  // The second heuristic is that L has one exit other than the latchexit and
-  // that exit is highly unlikely.
-  if (TTI) {
-    BasicBlock *LatchBB = L->getLoopLatch();
-    assert(LatchBB && "Expected loop to have a latch");
-    BasicBlock *NonLatchExitingBlock =
-        (ExitingBlocks[0] == LatchBB) ? ExitingBlocks[1] : ExitingBlocks[0];
-    auto BranchProb =
-        llvm::getBranchProbability(NonLatchExitingBlock, OtherExits[0]);
-    // If BranchProbability could not be extracted (returns unknown), then
-    // don't return and do the check for deopt block.
-    if (!BranchProb.isUnknown()) {
-      auto Threshold = TTI->getPredictableBranchThreshold().getCompl();
-      return BranchProb < Threshold;
-    }
-  }
+  // Require the loop to run at least MinBodies complete unrolled bodies before
+  // leaving through the non-latch exit.
+  // If UnrollRuntimeMultiExitMinBodies is set to 0, then fall through to the
+  // deopt block check.
+  if (std::optional<unsigned> MaxCount =
+          getRuntimeUnrollMultiExitMaxCount(L, TTI))
+    return Count <= *MaxCount;
 
   // We know that deoptimize blocks are rarely taken, which also implies the
   // branch leading to the deoptimize block is highly unlikely.
@@ -735,7 +768,7 @@ bool llvm::UnrollRuntimeLoopRemainder(
       // it is profitable or the general profitability heuristics apply.
       if (!RuntimeUnrollMultiExit &&
           !canProfitablyRuntimeUnrollMultiExitLoop(
-              L, TTI, OtherExits, LatchExit, UseEpilogRemainder)) {
+              L, TTI, OtherExits, LatchExit, UseEpilogRemainder, Count)) {
         LLVM_DEBUG(dbgs() << "Multiple exit/exiting blocks in loop and "
                              "multi-exit unrolling not enabled!\n");
         return false;
