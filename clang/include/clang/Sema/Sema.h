@@ -16478,7 +16478,27 @@ public:
   /// Safe C++ lifetime parameter lists of declarators being parsed, innermost
   /// last. Lifetimes of a function whose declaration exists are found through
   /// CurContext instead.
-  SmallVector<SmallVector<const IdentifierInfo *, 2>, 2> SafeCxxLifetimeScopes;
+  struct SafeCxxLifetimeScope {
+    SmallVector<const IdentifierInfo *, 2> Names;
+    /// Which of them a lifetime argument in the declarator has named.
+    llvm::SmallBitVector Used;
+  };
+  SmallVector<SafeCxxLifetimeScope, 2> SafeCxxLifetimeScopes;
+
+  /// The lifetime parameters of functions that nothing has used so far, by the
+  /// location of the function's name and the parameter's index.
+  struct SafeCxxUnusedLifetime {
+    const IdentifierInfo *Name;
+    SourceLocation Loc;
+    /// What to remove with it, if there is a fix.
+    CharSourceRange Remove;
+  };
+  llvm::MapVector<std::pair<SourceLocation, unsigned>, SafeCxxUnusedLifetime>
+      SafeCxxUnusedLifetimes;
+
+  /// Warns about the lifetime parameters left in SafeCxxUnusedLifetimes, at
+  /// the end of the translation unit.
+  void DiagnoseUnusedSafeCxxLifetimes();
 
   /// RAII object that makes the lifetime parameters of a declarator being
   /// parsed visible to the lifetime arguments inside it.
@@ -16490,9 +16510,15 @@ public:
     SafeCxxLifetimeScopeRAII(Sema &S) : S(S), Active(false) {}
     void enter(ArrayRef<const IdentifierInfo *> Names) {
       assert(!Active && "lifetime scope entered twice");
-      S.SafeCxxLifetimeScopes.emplace_back(Names.begin(), Names.end());
+      S.SafeCxxLifetimeScopes.push_back(
+          {{Names.begin(), Names.end()}, llvm::SmallBitVector(Names.size())});
       Active = true;
     }
+    /// Records the lifetime parameters \p Params, entered here, that the
+    /// declarator doesn't use. The body of the function named at
+    /// \p FunctionLoc, if any, may still use them.
+    void recordUnused(const ParsedLifetimeParams &Params,
+                      SourceLocation FunctionLoc);
     ~SafeCxxLifetimeScopeRAII() {
       if (Active)
         S.SafeCxxLifetimeScopes.pop_back();

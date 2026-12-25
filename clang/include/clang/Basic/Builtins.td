@@ -1270,6 +1270,34 @@ def SafeCxxSlicePointer : LangBuiltin<"CXX_LANG"> {
   let Prototype = "void(...)";
 }
 
+// [Safe C++] For a 'dyn I*' p, which must not be null: __dyn_destroy(p) destroys
+// the object p points to, without freeing its storage; __dyn_size(p) and
+// __dyn_align(p) are the size and alignment of the object's type, and
+// __dyn_address(p) is its address, a 'void*'.
+def SafeCxxDynDestroy : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__dyn_destroy"];
+  let Attributes = [CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def SafeCxxDynSize : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__dyn_size"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def SafeCxxDynAddress : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__dyn_address"];
+  let Attributes = [NoThrow, Const, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
+def SafeCxxDynAlign : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__dyn_align"];
+  let Attributes = [NoThrow, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
 def IsConstantEvaluated : LangBuiltin<"CXX_LANG"> {
   let Spellings = ["__builtin_is_constant_evaluated"];
   let Attributes = [NoThrow, Constexpr];

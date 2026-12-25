@@ -4286,6 +4286,9 @@ def warn_unused_unsafe : Warning<
   "unnecessary 'unsafe' %select{block|condition|mem-initializer|match arm}0: "
   "it contains no unsafe operation">,
   InGroup<UnusedUnsafe>;
+def warn_unused_lifetime_param : Warning<
+  "lifetime parameter '%0' of the function isn't used">,
+  InGroup<UnusedLifetime>;
 def err_borrow_invalid_pointee : Error<
   "%select{cannot form|'%1' declared as}0 a borrow of "
   "%select{reference|void|function}2 type %3">;
@@ -4508,6 +4511,8 @@ def err_safecxx_dyn_interface : Error<
 def err_safecxx_dyn_incomplete : Error<
   "the size of %0 isn't known when compiling; use it behind a borrow or a "
   "pointer">;
+def err_safecxx_dyn_pointer_arg : Error<
+  "argument to '%0' must be a pointer to a 'dyn' type (have %1)">;
 def err_safecxx_dyn_marker : Error<
   "only 'send' and 'sync' can follow '+' in a 'dyn' type, not %0">;
 def err_safecxx_not_implemented : Error<

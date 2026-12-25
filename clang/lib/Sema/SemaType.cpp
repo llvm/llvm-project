@@ -10050,7 +10050,10 @@ bool Sema::hasAcceptableDefinition(NamedDecl *D, NamedDecl **Suggested,
   };
 
   if (auto *RD = dyn_cast<CXXRecordDecl>(D)) {
-    if (auto *Pattern = RD->getTemplateInstantiationPattern())
+    // Safe C++: the impl of I for 'dyn I' is generated, not instantiated: the
+    // template it specializes may have no definition.
+    if (auto *Pattern = RD->getTemplateInstantiationPattern();
+        Pattern && !(isSafeCxxImplRecord(RD) && !Pattern->getDefinition()))
       RD = Pattern;
     D = RD->getDefinition();
   } else if (auto *ED = dyn_cast<EnumDecl>(D)) {

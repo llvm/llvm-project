@@ -6776,6 +6776,8 @@ bool Parser::ParseSafeCxxLifetimeParams(ParsedLifetimeParams &Params,
     SkipUntil(tok::r_paren, StopAtSemi | StopBeforeMatch);
   }
   T.consumeClose();
+  if (!Invalid)
+    Params.EndLoc = T.getCloseLocation();
   return !Invalid;
 }
 
@@ -7393,12 +7395,14 @@ void Parser::ParseDirectDeclarator(Declarator &D) {
   // abstract function declarator: 'f/(a, b)(...)', 'void/(a)(...)'. Its
   // lifetimes are visible in the parameters and trailing return type.
   Sema::SafeCxxLifetimeScopeRAII LifetimeScope(Actions);
+  bool EnteredLifetimes = false;
   if (!D.getLifetimeParams() && isSafeCxxLifetimeParamListStart()) {
     // An invalid list keeps its valid names, so their uses aren't diagnosed
     // a second time.
     ParsedLifetimeParams Params;
     ParseSafeCxxLifetimeParams(Params);
     LifetimeScope.enter(Params.Names);
+    EnteredLifetimes = true;
     D.setLifetimeParams(std::move(Params));
     if (Tok.isNot(tok::l_paren))
       Diag(Tok, diag::err_lifetime_params_not_function);
@@ -7490,6 +7494,8 @@ void Parser::ParseDirectDeclarator(Declarator &D) {
       break;
     }
   }
+  if (EnteredLifetimes && D.isFunctionDeclarator() && !D.isInvalidType())
+    LifetimeScope.recordUnused(*D.getLifetimeParams(), D.getIdentifierLoc());
 }
 
 void Parser::ParseDecompositionDeclarator(Declarator &D) {

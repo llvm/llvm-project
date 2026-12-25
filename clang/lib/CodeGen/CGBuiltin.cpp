@@ -5781,6 +5781,18 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     Value *Length = EmitScalarExpr(E->getArg(1));
     return RValue::get(EmitSafeCxxFatPointer(Ptr, Length, E->getType()));
   }
+  case Builtin::BI__dyn_destroy:
+    EmitSafeCxxDynDestroy(EmitScalarExpr(E->getArg(0)));
+    return RValue::get(nullptr);
+  case Builtin::BI__dyn_address:
+    return RValue::get(Builder.CreateExtractValue(EmitScalarExpr(E->getArg(0)),
+                                                  0, "dyn.ptr"));
+  case Builtin::BI__dyn_size:
+    return RValue::get(EmitSafeCxxDynTableEntry(EmitScalarExpr(E->getArg(0)),
+                                                SafeCxxDynTableSize));
+  case Builtin::BI__dyn_align:
+    return RValue::get(EmitSafeCxxDynTableEntry(EmitScalarExpr(E->getArg(0)),
+                                                SafeCxxDynTableAlign));
   case Builtin::BI__builtin_launder: {
     const Expr *Arg = E->getArg(0);
     QualType ArgTy = Arg->getType()->getPointeeType();

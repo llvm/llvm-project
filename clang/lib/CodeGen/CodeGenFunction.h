@@ -4779,6 +4779,19 @@ public:
   /// The method table with which an object of type \p T is used as the Safe C++
   /// type \p DynTy, `dyn I`, as a size_t.
   llvm::Value *EmitSafeCxxDynTable(QualType T, QualType DynTy);
+  /// The entries of a method table, each the size of a pointer.
+  enum SafeCxxDynTableIndex : unsigned {
+    SafeCxxDynTableSize,
+    SafeCxxDynTableAlign,
+    /// The function that destroys an object, or null if that does nothing.
+    SafeCxxDynTableDestroy,
+    /// The first of the interface's methods, in the order it declares them.
+    SafeCxxDynTableMethods
+  };
+  /// Entry \p Index of the method table of \p Fat, a pointer to a `dyn I`.
+  llvm::Value *EmitSafeCxxDynTableEntry(llvm::Value *Fat, unsigned Index);
+  /// Destroys the object that \p Fat, a pointer to a `dyn I`, points to.
+  void EmitSafeCxxDynDestroy(llvm::Value *Fat);
   /// The body of a method of `impl<dyn I, I>`: calls the method at \p Index in
   /// the table of the first parameter, with the same arguments.
   void EmitSafeCxxDynMethodBody(const FunctionDecl *FD, unsigned Index,

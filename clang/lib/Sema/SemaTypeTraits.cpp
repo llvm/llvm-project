@@ -370,6 +370,7 @@ static bool CheckUnaryTypeTraitTypeCompleteness(Sema &S, TypeTrait UTT,
   case UTT_IsSafeCxxImpl:
   case UTT_IsSafeCxxSend:
   case UTT_IsSafeCxxSync:
+  case UTT_HasSafeCxxLifetimes:
   case UTT_IsLambda:
   case UTT_IsReference:
   case UTT_IsArithmetic:
@@ -733,6 +734,11 @@ static bool EvaluateUnaryTypeTrait(Sema &Self, TypeTrait UTT,
   case UTT_IsSafeCxxSend:
   case UTT_IsSafeCxxSync:
     return Self.isSafeCxxSendOrSync(KeyLoc, T, UTT == UTT_IsSafeCxxSync);
+  case UTT_HasSafeCxxLifetimes: {
+    SmallVector<LifetimeArg, 4> Lifetimes;
+    C.collectLifetimeArgs(T.getCanonicalType(), Lifetimes);
+    return !Lifetimes.empty();
+  }
   case UTT_IsLambda:
     if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl())
       return RD->isLambda();

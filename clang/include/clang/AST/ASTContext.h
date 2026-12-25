@@ -1708,12 +1708,16 @@ public:
   /// \p SubstTypeParam applies the substitution that is rebuilding the
   /// signature to a type parameter named in a type-parameter constraint. It
   /// is needed when the new signature can still be dependent.
+  /// \p MemberOf is the class the signature is rebuilt for a member of, if any:
+  /// a constraint 'U : T' there, with T a template parameter of the class,
+  /// bounds U by the lifetimes of the class.
   const FunctionLifetimeInfo *normalizeFunctionLifetimeInfo(
       const FunctionLifetimeInfo *Info, QualType OldResultTy,
       ArrayRef<QualType> OldParamTys, QualType ResultTy,
       ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
       bool FirstParamIsSelf = false, bool SelfIsImplSubject = false,
-      llvm::function_ref<QualType(QualType)> SubstTypeParam = nullptr) const;
+      llvm::function_ref<QualType(QualType)> SubstTypeParam = nullptr,
+      const CXXRecordDecl *MemberOf = nullptr) const;
 
   /// Safe C++: the uniqued lifetime parameterization of a function type.
   /// \p Names is empty or has \p NumParams entries.

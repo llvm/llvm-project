@@ -2366,6 +2366,29 @@ static ExprResult BuiltinSafeCxxSlicePointer(Sema &S, CallExpr *TheCall) {
   return TheCall;
 }
 
+/// __dyn_destroy(p), __dyn_size(p), __dyn_align(p) and __dyn_address(p), whose
+/// type is \p ResultTy.
+static ExprResult BuiltinSafeCxxDyn(Sema &S, CallExpr *TheCall,
+                                    unsigned BuiltinID, QualType ResultTy) {
+  if (S.checkArgCount(TheCall, 1))
+    return ExprError();
+  ExprResult Ptr = S.DefaultFunctionArrayLvalueConversion(TheCall->getArg(0));
+  if (Ptr.isInvalid())
+    return ExprError();
+  QualType PtrTy = Ptr.get()->getType();
+  if (!PtrTy->isPointerType() ||
+      !PtrTy->getPointeeType()->isSafeCxxDynType()) {
+    S.Diag(TheCall->getArg(0)->getBeginLoc(),
+           diag::err_safecxx_dyn_pointer_arg)
+        << S.Context.BuiltinInfo.getName(BuiltinID) << PtrTy
+        << TheCall->getArg(0)->getSourceRange();
+    return ExprError();
+  }
+  TheCall->setArg(0, Ptr.get());
+  TheCall->setType(ResultTy);
+  return TheCall;
+}
+
 static ExprResult BuiltinLaunder(Sema &S, CallExpr *TheCall) {
   if (S.checkArgCount(TheCall, 1))
     return ExprError();
@@ -3648,6 +3671,13 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
                                     BuiltinID == Builtin::BI__rel_write);
   case Builtin::BI__slice_pointer:
     return BuiltinSafeCxxSlicePointer(*this, TheCall);
+  case Builtin::BI__dyn_destroy:
+    return BuiltinSafeCxxDyn(*this, TheCall, BuiltinID, Context.VoidTy);
+  case Builtin::BI__dyn_address:
+    return BuiltinSafeCxxDyn(*this, TheCall, BuiltinID, Context.VoidPtrTy);
+  case Builtin::BI__dyn_size:
+  case Builtin::BI__dyn_align:
+    return BuiltinSafeCxxDyn(*this, TheCall, BuiltinID, Context.getSizeType());
   case Builtin::BI__builtin_is_within_lifetime:
     return BuiltinIsWithinLifetime(*this, TheCall);
   case Builtin::BI__builtin_trivially_relocate:

@@ -1529,11 +1529,15 @@ static const CXXDestructorDecl *completeDestructor(Sema &S, QualType T,
   return Dtor;
 }
 
+static const CXXMethodDecl *
+getOverriddenSafeDestructor(const CXXMethodDecl *Dtor);
+
 /// Whether \p Dtor is virtual and an override of it need not be safe, because
-/// it is not declared safe itself.
+/// neither it nor a destructor it overrides is declared safe.
 static bool mayRunUnsafeOverride(const CXXDestructorDecl *Dtor) {
   return Dtor->isVirtual() && !Dtor->getParent()->isEffectivelyFinal() &&
-         !isSafeFunctionType(Dtor->getType()->getAs<FunctionProtoType>());
+         !isSafeFunctionType(Dtor->getType()->getAs<FunctionProtoType>()) &&
+         !getOverriddenSafeDestructor(Dtor);
 }
 
 /// Whether \p Dtor, the destructor of a container, destroys elements whose
@@ -5402,6 +5406,63 @@ Sema::findSafeCxxClassLifetime(const IdentifierInfo *Name) const {
   return Params ? findLifetimeParam(*Params, Name) : std::nullopt;
 }
 
+void Sema::SafeCxxLifetimeScopeRAII::recordUnused(
+    const ParsedLifetimeParams &Params, SourceLocation FunctionLoc) {
+  assert(Active && "no lifetime scope entered");
+  if (!Params.EndLoc.isValid())
+    return;
+  // A lifetime in an outlives-constraint is used, as in Rust.
+  llvm::SmallBitVector Used = S.SafeCxxLifetimeScopes.back().Used;
+  unsigned N = Params.Names.size();
+  auto Mark = [&](unsigned Index) {
+    if (Index < N)
+      Used.set(Index);
+  };
+  for (const LifetimeConstraint &C : Params.Constraints) {
+    Mark(C.Longer);
+    Mark(C.Shorter);
+  }
+  for (const LifetimeTypeConstraint &C : Params.TypeConstraints) {
+    if (!C.LongerType)
+      Mark(C.Longer);
+    if (!C.ShorterType)
+      Mark(C.Shorter);
+  }
+  unsigned NumUnused = N - Used.count();
+  for (unsigned I = 0; I != N; ++I) {
+    if (Used.test(I))
+      continue;
+    // Remove the name with a comma next to it, or the whole list with its
+    // only name.
+    CharSourceRange Remove;
+    if (N == 1 && Params.TypeConstraints.empty())
+      Remove = CharSourceRange::getTokenRange(Params.Loc, Params.EndLoc);
+    else if (NumUnused == 1 && I != 0)
+      Remove = CharSourceRange::getTokenRange(
+          S.getLocForEndOfToken(Params.NameLocs[I - 1]), Params.NameLocs[I]);
+    else if (NumUnused == 1 && N > 1)
+      Remove = CharSourceRange::getCharRange(Params.NameLocs[0],
+                                             Params.NameLocs[1]);
+    if (Params.Loc.isMacroID())
+      Remove = CharSourceRange();
+    // A type has no body that could use it, nor a location of its own.
+    if (FunctionLoc.isInvalid())
+      FunctionLoc = Params.NameLocs[I];
+    S.SafeCxxUnusedLifetimes.insert(
+        {{FunctionLoc, I}, {Params.Names[I], Params.NameLocs[I], Remove}});
+  }
+}
+
+void Sema::DiagnoseUnusedSafeCxxLifetimes() {
+  for (const auto &[Key, Unused] : SafeCxxUnusedLifetimes) {
+    auto D = Diag(Unused.Loc, diag::warn_unused_lifetime_param)
+             << Unused.Name->getName();
+    if (Unused.Remove.isValid())
+      D << FixItHint::CreateRemoval(Unused.Remove);
+  }
+  SafeCxxUnusedLifetimes.clear();
+}
+
 std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
                                                   SourceLocation Loc) {
   if (Name->isStr("_"))
@@ -5410,9 +5471,11 @@ std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
   // Lifetime parameter lists of declarators still being parsed. Each one is a
   // function type that binds lifetimes, so each adds a level of depth.
   unsigned Depth = 0;
-  for (const auto &Scope : llvm::reverse(SafeCxxLifetimeScopes)) {
-    if (auto Index = findLifetimeParam(Scope, Name))
+  for (SafeCxxLifetimeScope &Scope : llvm::reverse(SafeCxxLifetimeScopes)) {
+    if (auto Index = findLifetimeParam(Scope.Names, Name)) {
+      Scope.Used.set(*Index);
       return LifetimeArg::getFunctionParam(Depth, *Index, Name);
+    }
     ++Depth;
   }
 
@@ -5428,8 +5491,10 @@ std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
       const FunctionLifetimeInfo *Info =
           FPT ? FPT->getLifetimeInfo() : nullptr;
       if (Info && Info->getNumParams()) {
-        if (auto Index = findLifetimeParam(Info->getParamNames(), Name))
+        if (auto Index = findLifetimeParam(Info->getParamNames(), Name)) {
+          SafeCxxUnusedLifetimes.erase({FD->getLocation(), *Index});
           return LifetimeArg::getFunctionParam(Depth, *Index, Name);
+        }
         ++Depth;
       }
       continue;
@@ -7413,6 +7478,20 @@ public:
   SafeCxxSendSync(Sema &S, SourceLocation Loc)
       : S(S), Loc(Loc), InProgress(S.SafeCxxSendSyncInProgress) {}
 
+  /// Whether an object seen through a borrow of the class \p T may be of a
+  /// derived class that isn't send, or sync if \p Sync, while T doesn't say
+  /// that they all are: virtual functions reach the derived class's members.
+  bool mayHideDerived(QualType T, bool Sync) {
+    const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+    if (!RD || !S.isCompleteType(Loc, T))
+      return false;
+    RD = RD->getDefinition();
+    if (!RD->isPolymorphic() || RD->isEffectivelyFinal())
+      return false;
+    return !(Sync ? RD->hasAttr<SafeCxxSyncAttr>()
+                  : RD->hasAttr<SafeCxxSendAttr>());
+  }
+
   bool get(QualType T, bool Sync) {
     ASTContext &Context = S.Context;
     T = Context.getCanonicalType(T);
@@ -7423,7 +7502,8 @@ public:
     // it borrows may be sent.
     if (const auto *BT = T->getAs<BorrowType>()) {
       QualType Pointee = BT->getPointeeType();
-      return get(Pointee, Sync || Pointee.isConstQualified());
+      Sync |= Pointee.isConstQualified();
+      return !mayHideDerived(Pointee, Sync) && get(Pointee, Sync);
     }
     if (T->isPointerType() || T->isReferenceType())
       return T->getPointeeType()->isFunctionType();

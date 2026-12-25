@@ -73,6 +73,8 @@ struct ParsedLifetimeParams {
   SmallVector<LifetimeTypeConstraint, 1> TypeConstraints;
   /// The location of the '/'.
   SourceLocation Loc;
+  /// The location of the ')', invalid if the list is.
+  SourceLocation EndLoc;
 };
 
 /// Represents a C++ nested-name-specifier or a global scope specifier.

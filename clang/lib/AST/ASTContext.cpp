@@ -4712,7 +4712,8 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
     ArrayRef<QualType> OldParamTys, QualType ResultTy,
     ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
     bool FirstParamIsSelf, bool SelfIsImplSubject,
-    llvm::function_ref<QualType(QualType)> SubstTypeParam) const {
+    llvm::function_ref<QualType(QualType)> SubstTypeParam,
+    const CXXRecordDecl *MemberOf) const {
   ReturnElisionFailed = false;
 
   // Collect the arguments of each parameter type, then of the return type.
@@ -4917,8 +4918,35 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
         Args[I] = LifetimeArg::getFunctionParam(
             Args[I].getDepth() + 1, Args[I].getIndex(), Args[I].getName());
   };
+  // In a member of a class template specialization, the lifetimes that the
+  // argument for the class's template parameter Ty brings are the invented
+  // lifetimes of the class.
+  auto ClassLifetimes = [&](const Type *Ty, SmallVectorImpl<unsigned> &Out) {
+    const auto *Spec =
+        dyn_cast_or_null<ClassTemplateSpecializationDecl>(MemberOf);
+    const auto *TTP = Ty->getAs<TemplateTypeParmType>();
+    if (!Spec || !TTP || TTP->isParameterPack() || !SubstTypeParam ||
+        isSafeCxxImplRecord(Spec))
+      return;
+    if (TTP->getDepth() !=
+        Spec->getSpecializedTemplate()->getTemplateParameters()->getDepth())
+      return;
+    std::optional<unsigned> Base =
+        getInventedClassLifetimeBase(Spec, TTP->getIndex());
+    if (!Base)
+      return;
+    QualType Arg = SubstTypeParam(QualType(Ty, 0));
+    if (Arg.isNull() || Arg->isDependentType())
+      return;
+    SmallVector<LifetimeArg, 4> Scratch;
+    collectLifetimeArgs(Arg.getCanonicalType(), Scratch);
+    for (unsigned K = 0; K != Scratch.size(); ++K)
+      Out.push_back(LifetimeConstraint::forClassParam(*Base + K));
+  };
   // The lifetimes that one side of a type-parameter constraint stands for.
-  auto ConstraintLifetimes = [&](const Type *Ty, unsigned Index) {
+  // Only the shorter side can be a lifetime of the class.
+  auto ConstraintLifetimes = [&](const Type *Ty, unsigned Index,
+                                 bool IsShorter) {
     SmallVector<unsigned, 4> Result;
     if (!Ty) {
       Result.push_back(Index);
@@ -4929,6 +4957,8 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
     for (const SharedParam &P : SharedParams)
       if (P.Leaf == Leaf)
         Result.push_back(P.Param);
+    if (IsShorter && Result.empty())
+      ClassLifetimes(Ty, Result);
     return Result;
   };
 
@@ -4946,7 +4976,7 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
         const Type *Ty = nullptr;
         SmallVector<unsigned, 4> Lifetimes;
       };
-      auto SubstSide = [&](const Type *Ty, unsigned Index) {
+      auto SubstSide = [&](const Type *Ty, unsigned Index, bool IsShorter) {
         Side Result;
         if (Ty) {
           QualType NewTy = SubstTypeParam(QualType(Ty, 0));
@@ -4975,12 +5005,12 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
             Assigned.set(I);
           }
         }
-        Result.Lifetimes = ConstraintLifetimes(Ty, Index);
+        Result.Lifetimes = ConstraintLifetimes(Ty, Index, IsShorter);
         return Result;
       };
       for (const LifetimeTypeConstraint &C : TypeConstraints) {
-        Side Longer = SubstSide(C.LongerType, C.Longer);
-        Side Shorter = SubstSide(C.ShorterType, C.Shorter);
+        Side Longer = SubstSide(C.LongerType, C.Longer, /*IsShorter=*/false);
+        Side Shorter = SubstSide(C.ShorterType, C.Shorter, /*IsShorter=*/true);
         if (Longer.Ty && Shorter.Ty) {
           NewTypeConstraints.push_back({Longer.Ty, 0, Shorter.Ty, 0});
         } else if (Longer.Ty) {
@@ -5165,8 +5195,10 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
   // Expand each type-parameter constraint over the lifetimes its template
   // argument brought into the signature. A side with no lifetimes drops it.
   for (const LifetimeTypeConstraint &C : TypeConstraints)
-    for (unsigned L : ConstraintLifetimes(C.LongerType, C.Longer))
-      for (unsigned S : ConstraintLifetimes(C.ShorterType, C.Shorter))
+    for (unsigned L :
+         ConstraintLifetimes(C.LongerType, C.Longer, /*IsShorter=*/false))
+      for (unsigned S :
+           ConstraintLifetimes(C.ShorterType, C.Shorter, /*IsShorter=*/true))
         if (L != LifetimeConstraint::Static && L != S)
           Constraints.push_back({L, S});
 
@@ -5646,14 +5678,31 @@ std::optional<unsigned>
 ASTContext::getInventedClassLifetimeBase(const CXXRecordDecl *RD,
                                          unsigned Index,
                                          UnsignedOrNone PackIndex) const {
-  // A specialization instantiated from a partial specialization substitutes
-  // the partial specialization's parameters, which don't line up with the
-  // template arguments the invented parameters follow.
   const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
-  if (!Spec || isa<ClassTemplatePartialSpecializationDecl>(Spec) ||
-      isa<ClassTemplatePartialSpecializationDecl *>(
-          Spec->getSpecializedTemplateOrPartial()))
+  if (!Spec || isa<ClassTemplatePartialSpecializationDecl>(Spec))
     return std::nullopt;
+  // A specialization instantiated from a partial specialization substitutes
+  // the partial specialization's parameters. One that is itself an argument
+  // of the partial specialization (box<T>, as opposed to box<vector<T>>)
+  // stands for the template argument in the same place.
+  if (auto *Partial = dyn_cast<ClassTemplatePartialSpecializationDecl *>(
+          Spec->getSpecializedTemplateOrPartial())) {
+    if (PackIndex)
+      return std::nullopt;
+    unsigned Depth = Partial->getTemplateParameters()->getDepth();
+    ArrayRef<TemplateArgument> Written = Partial->getTemplateArgs().asArray();
+    const auto *It = llvm::find_if(Written, [&](const TemplateArgument &Arg) {
+      if (Arg.getKind() != TemplateArgument::Type)
+        return false;
+      QualType T = Arg.getAsType().getCanonicalType();
+      const auto *Parm = dyn_cast<TemplateTypeParmType>(T);
+      return Parm && !T.hasQualifiers() && !Parm->isParameterPack() &&
+             Parm->getDepth() == Depth && Parm->getIndex() == Index;
+    });
+    if (It == Written.end())
+      return std::nullopt;
+    Index = It - Written.begin();
+  }
   ArrayRef<TemplateArgument> TArgs = Spec->getTemplateArgs().asArray();
   if (Index >= TArgs.size())
     return std::nullopt;

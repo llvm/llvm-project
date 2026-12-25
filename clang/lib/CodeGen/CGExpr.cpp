@@ -8024,6 +8024,55 @@ llvm::Value *CodeGenFunction::EmitSafeCxxDynTable(QualType T, QualType DynTy) {
   return Builder.CreatePtrToInt(Table, SizeTy);
 }
 
+llvm::Value *CodeGenFunction::EmitSafeCxxDynTableEntry(llvm::Value *Fat,
+                                                       unsigned Index) {
+  llvm::Value *Table = Builder.CreateIntToPtr(
+      Builder.CreateExtractValue(Fat, 1, "dyn.table"), Int8PtrTy);
+  bool IsNumber =
+      Index == SafeCxxDynTableSize || Index == SafeCxxDynTableAlign;
+  Address Slot(Builder.CreateConstInBoundsGEP1_64(
+                   Int8Ty, Table, Index * CGM.getPointerSize().getQuantity()),
+               IsNumber ? static_cast<llvm::Type *>(SizeTy) : Int8PtrTy,
+               CGM.getPointerAlign());
+  llvm::LoadInst *Entry = Builder.CreateLoad(Slot, "dyn.entry");
+  Entry->setMetadata(llvm::LLVMContext::MD_invariant_load,
+                     llvm::MDNode::get(getLLVMContext(), {}));
+  return Entry;
+}
+
+/// Whether a complete object destructor returns 'this'
+/// (CGCXXABI::HasThisReturn, which asks for the destructor). The type of an
+/// indirect call must say so: WebAssembly checks it when running.
+static bool destructorReturnsThis(const TargetInfo &Target) {
+  switch (Target.getCXXABI().getKind()) {
+  case TargetCXXABI::GenericARM:
+  case TargetCXXABI::iOS:
+  case TargetCXXABI::AppleARM64:
+  case TargetCXXABI::WatchOS:
+  case TargetCXXABI::Fuchsia:
+  case TargetCXXABI::WebAssembly:
+    return true;
+  default:
+    return false;
+  }
+}
+
+void CodeGenFunction::EmitSafeCxxDynDestroy(llvm::Value *Fat) {
+  llvm::Value *Destroy = EmitSafeCxxDynTableEntry(Fat, SafeCxxDynTableDestroy);
+  llvm::BasicBlock *CallBB = createBasicBlock("dyn.destroy");
+  llvm::BasicBlock *DoneBB = createBasicBlock("dyn.destroyed");
+  Builder.CreateCondBr(Builder.CreateIsNotNull(Destroy), CallBB, DoneBB);
+  EmitBlock(CallBB);
+  llvm::Type *ResultTy = destructorReturnsThis(getTarget())
+                             ? static_cast<llvm::Type *>(Int8PtrTy)
+                             : VoidTy;
+  llvm::FunctionType *FnTy =
+      llvm::FunctionType::get(ResultTy, Int8PtrTy, /*isVarArg=*/false);
+  EmitRuntimeCallOrInvoke(llvm::FunctionCallee(FnTy, Destroy),
+                          Builder.CreateExtractValue(Fat, 0, "dyn.ptr"));
+  EmitBlock(DoneBB);
+}
+
 void CodeGenFunction::EmitSafeCxxDynMethodBody(const FunctionDecl *FD,
                                                unsigned Index,
                                                SourceLocation Loc) {
@@ -8031,17 +8080,8 @@ void CodeGenFunction::EmitSafeCxxDynMethodBody(const FunctionDecl *FD,
   llvm::Value *Self =
       Builder.CreateLoad(GetAddrOfLocalVar(FD->getParamDecl(0)), "self");
   llvm::Value *Object = Builder.CreateExtractValue(Self, 0, "dyn.ptr");
-  llvm::Value *Table = Builder.CreateIntToPtr(
-      Builder.CreateExtractValue(Self, 1, "dyn.table"), Int8PtrTy);
-
-  // The size, the alignment and the destroy function come first.
-  CharUnits WordSize = CGM.getPointerSize();
-  Address Slot(Builder.CreateConstInBoundsGEP1_64(
-                   Int8Ty, Table, (Index + 3) * WordSize.getQuantity()),
-               Int8PtrTy, CGM.getPointerAlign());
-  llvm::LoadInst *Callee = Builder.CreateLoad(Slot, "dyn.method");
-  Callee->setMetadata(llvm::LLVMContext::MD_invariant_load,
-                      llvm::MDNode::get(getLLVMContext(), {}));
+  llvm::Value *Callee =
+      EmitSafeCxxDynTableEntry(Self, SafeCxxDynTableMethods + Index);
 
   // The method takes the address of the object alone.
   const auto *FPT = FD->getType()->castAs<FunctionProtoType>();

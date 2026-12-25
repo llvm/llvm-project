@@ -159,6 +159,9 @@ Retry:
     return StmtError();
 
   case tok::identifier:
+    // Safe C++: a declaration that starts with the type 'dyn I'.
+    if (TryAnnotateSafeCxxDynType())
+      goto Retry;
     // Safe C++ unsafe-block: 'unsafe' '{' statement-seq? '}'
     if (isSafeCxxKeyword(Tok, Ident_unsafe) && NextToken().is(tok::l_brace))
       return ParseUnsafeBlock();

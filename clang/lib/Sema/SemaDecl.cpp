@@ -19880,9 +19880,10 @@ FieldDecl *Sema::CheckFieldDecl(DeclarationName Name, QualType T,
   }
 
   // Fields can not have abstract class types
-  if (!InvalidDecl && RequireNonAbstractType(Loc, T,
-                                             diag::err_abstract_type_in_decl,
-                                             AbstractFieldType))
+  // No object of a phantom data member's type exists, so it can be abstract.
+  if (!InvalidDecl && !IsPhantomData &&
+      RequireNonAbstractType(Loc, T, diag::err_abstract_type_in_decl,
+                             AbstractFieldType))
     InvalidDecl = true;
 
   if (InvalidDecl)

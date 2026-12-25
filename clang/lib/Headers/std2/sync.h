@@ -244,6 +244,17 @@ arc
   {
   }
 
+  template<class U+>
+  friend class arc;
+
+  // The address of the value, with this owner's strong count, for the arc of
+  // a dyn type that takes them over.
+  T* into_pointer(self) noexcept safe {
+    unsafe { T* p = const_cast<T*>(addr *self.p_->data_.get()); }
+    forget(rel self);
+    return p;
+  }
+
 public:
 
   // A reference that doesn't keep the value alive (Rust's sync::Weak). The
@@ -417,6 +428,182 @@ public:
   // How many weak references there are.
   std::size_t weak_count(self const^) noexcept safe {
     std::size_t weak = self->p_->weak_.load();
+    return weak == weak_locked ? 0 : weak - 1;
+  }
+};
+
+namespace detail {
+
+template<class U>
+inline constexpr bool is_arc = false;
+template<class U>
+inline constexpr bool is_arc<arc<U>> = true;
+
+} // namespace detail
+
+// An arc of an object used only through the interface I (Rust's Arc<dyn I>).
+// arc<U> converts to arc<dyn I> when U implements I, and still shares the
+// object and its counts with the other owners. It has no try_unwrap or
+// make_mut, which need the size of the object.
+template<class T+>
+requires(detail::is_dyn<T>)
+class
+[[unsafe::send(T~is_send && T~is_sync), unsafe::sync(T~is_send && T~is_sync)]]
+arc<T>
+{
+  using count = atomic<std::size_t>;
+
+  // The value of the weak count while get_mut is deciding.
+  static constexpr std::size_t weak_locked = ~std::size_t(0);
+
+  T* unsafe p_;
+
+  template<class U+>
+  friend class arc;
+
+  // Takes over a strong count that is already recorded.
+  explicit arc(T* p) noexcept
+    : p_(p)
+  {
+  }
+
+  T* into_pointer(self) noexcept safe {
+    auto p = self.p_;
+    forget(rel self);
+    return p;
+  }
+
+public:
+
+  // A reference that doesn't keep the object alive.
+  class
+  [[unsafe::send(T~is_send && T~is_sync), unsafe::sync(T~is_send && T~is_sync)]]
+  weak
+  {
+    friend class arc;
+
+    T* unsafe p_;
+
+    explicit weak(T* p) noexcept
+      : p_(p)
+    {
+    }
+
+  public:
+    weak(weak const^ rhs) safe
+      : p_(rhs->p_)
+    {
+      unsafe { ++detail::shared_dyn_counts<count>(p_)[1]; }
+    }
+
+    ~weak() safe
+    {
+      unsafe { detail::drop_shared_dyn_weak<count>(p_); }
+    }
+
+    // A new arc to the object, if it is still alive.
+    optional<arc> upgrade(self const^) noexcept safe {
+      unsafe {
+        count* strong = detail::shared_dyn_counts<count>(self->p_);
+        std::size_t n = strong->load();
+        while (n != 0) {
+          // Counts up only from a value that isn't zero, so an object whose
+          // destruction has begun is never handed out.
+          std::size_t more = n + 1;
+          if (strong->compare_exchange_weak(^n, more))
+            return .some(arc(self->p_));
+        }
+      }
+      return .none;
+    }
+  };
+
+  template<class U+>
+  requires(detail::used_as_dyn<U, T>)
+  arc/(where U: T)(arc<U> r) noexcept safe
+    : p_((rel r).into_pointer())
+  {
+  }
+
+  template<class U+>
+  requires(!detail::is_arc<U> && !detail::is_dyn<U> && detail::used_as_dyn<U, T>)
+  explicit
+  arc/(where U: T)(U t) safe
+    : p_(arc<U>(rel t).into_pointer())
+  {
+  }
+
+  arc(arc const^ rhs) safe
+    : p_(rhs->p_)
+  {
+    unsafe { ++detail::shared_dyn_counts<count>(p_)[0]; }
+  }
+
+  // Destroying the object may use what it borrows.
+  ~arc() safe
+  {
+    unsafe {
+      std::size_t s = --detail::shared_dyn_counts<count>(p_)[0];
+      if (s == 0) {
+        __dyn_destroy(p_);
+        detail::drop_shared_dyn_weak<count>(p_);
+      }
+    }
+  }
+
+  T const^ operator->(self const^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  T const^ operator*(self const^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  // A weak reference to the same object.
+  weak downgrade(self const^) noexcept safe {
+    // As in arc<T>: get_mut holds the count at its largest value while it
+    // decides whether this is the only reference.
+    unsafe {
+      count* refs = detail::shared_dyn_counts<count>(self->p_) + 1;
+      while (true) {
+        std::size_t current = refs->load();
+        if (current == weak_locked) {
+          std::this_thread::yield();
+          continue;
+        }
+        std::size_t more = current + 1;
+        if (refs->compare_exchange_weak(^current, more)) break;
+      }
+      return weak(self->p_);
+    }
+  }
+
+  // The object for writing, if this is the only arc and there are no weak
+  // references. The weak count is held as in arc<T>::get_mut.
+  optional<T^> get_mut(self^) noexcept safe {
+    unsafe {
+      count* counts = detail::shared_dyn_counts<count>(self->p_);
+      std::size_t one = 1;
+      if (!counts[1].compare_exchange_strong(^one, weak_locked))
+        return .none;
+      bool unique = counts[0].load() == 1;
+      counts[1].store(1);
+      if (!unique) return .none;
+    }
+    return .some(^*self->p_);
+  }
+
+  // Whether both refer to the same shared object.
+  bool ptr_eq(self const^, arc const^ other) noexcept safe {
+    return self->p_ == other->p_;
+  }
+
+  std::size_t strong_count(self const^) noexcept safe {
+    unsafe { return detail::shared_dyn_counts<count>(self->p_)[0].load(); }
+  }
+
+  std::size_t weak_count(self const^) noexcept safe {
+    unsafe { std::size_t weak = detail::shared_dyn_counts<count>(self->p_)[1].load(); }
     return weak == weak_locked ? 0 : weak - 1;
   }
 };

@@ -439,6 +439,13 @@ def IsSafeCxxSync : UnaryTrait {
   let Spelling = "__is_safecxx_sync";
 }
 
+// Safe C++: whether the type T has lifetime parameters or
+// borrows, so that an object of it may borrow something. How a type is written
+// makes no difference: `const int^/static` has one.
+def HasSafeCxxLifetimes : UnaryTrait {
+  let Spelling = "__has_safecxx_lifetimes";
+}
+
 // Circle's `__is_lambda(T)`: whether T is the closure type of a lambda
 // expression (std2::thread rejects lambdas with it).
 def IsLambda : UnaryTrait {

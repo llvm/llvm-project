@@ -1852,9 +1852,29 @@ impl [T; N] : make_iter {
 ////////////////////////////////////////////////////////////////////////////////
 // box.h
 
+namespace detail {
+
+// Whether a T* or a T^ may refer to the base of an object of another class
+// with virtual functions.
+template<class T>
+inline constexpr bool may_be_base = T~is_polymorphic && !T~is_final;
+
+// A class U derived from T whose objects a box<T> can destroy.
+template<class U, class T>
+concept owned_as_base =
+  std::is_class_v<U> && std::is_class_v<T> && !std::is_same_v<U, T> &&
+  std::is_base_of_v<T, U> && std::has_virtual_destructor_v<T> &&
+  std::is_convertible_v<U*, T*>;
+
+} // namespace detail
+
+// A box of a class with a virtual destructor can own an object of a derived
+// class. A box of a polymorphic class that isn't final is send or sync only if
+// the class says that it is, because it doesn't show what the object holds.
 template<class T+>
 class
-[[safety::niche_zero, unsafe::send(T~is_send), unsafe::sync(T~is_sync)]]
+[[safety::niche_zero, unsafe::send(__is_safecxx_send(T^)),
+  unsafe::sync(__is_safecxx_sync(T^))]]
 box
 {
   T* unsafe p_;
@@ -1882,16 +1902,39 @@ public:
   {
   }
 
+  // Takes over an object of a derived class. T doesn't show what the object
+  // borrows, so that must be static. A T with lifetimes of its own isn't
+  // supported.
+  template<class U+>
+  requires(detail::owned_as_base<U, T> && !__has_safecxx_lifetimes(T))
+  box/(where U: static)(box<U> b) noexcept safe
+    : p_((rel b).leak())
+  {
+  }
+
+  template<class U+>
+  requires(detail::owned_as_base<U, T> && !__has_safecxx_lifetimes(T))
+  explicit
+  box/(where U: static)(U t) safe
+    : p_(box<U>(rel t).leak())
+  {
+  }
+
   [[unsafe::drop_only(T)]]
   ~box() safe {
     delete p_;
   }
 
   // A new box holding a copy of the value (Rust's Box::clone). It exists
-  // only for a T that `cpy` can copy.
+  // only for a T that `cpy` can copy. T may be incomplete where the constraint
+  // is checked, so the body checks that T isn't the base of the object, of
+  // which this would copy a part.
   box(const box^ rhs) safe requires(is_clone_v<T>)
     : box(cpy *rhs.borrow())
   {
+    static_assert(!detail::may_be_base<T>,
+                  "a box of a base class can't be copied: the object may be of "
+                  "a derived class");
   }
   box(const box&) = delete;
 
@@ -1935,11 +1978,123 @@ public:
     return p;
   }
 
-  T into_inner(self) noexcept safe {
+  // The value, freeing the allocation. Not for a T that can be the base of the
+  // object, of which it would take a part.
+  T into_inner(self) noexcept safe requires(!detail::may_be_base<T>) {
     unsafe { T t = __rel_read(self.p_); }
     unsafe { free_array(self.p_, alignof(T)); }
     forget(rel self);
     return rel t;
+  }
+};
+
+namespace detail {
+
+// A 'dyn I', whose size is only known at run time.
+template<class T>
+concept is_dyn = requires(T* p) { __dyn_size(p); };
+
+// Whether an object of class U made by a new expression has storage from the
+// global allocation functions, which the owner of a 'dyn I' frees it with.
+template<class U>
+concept uses_global_new =
+  !requires { &U::operator new; } && !requires { &U::operator delete; } &&
+  !requires(void* p) { U::operator delete(p); };
+
+// A U that can be used as the dyn type T: it has an impl of the interface,
+// and is send and sync where T says so.
+template<class U, class T>
+concept used_as_dyn = !std::is_same_v<U, T> && std::is_convertible_v<U*, T*>;
+
+// A U whose box can become a box of the dyn type T.
+template<class U, class T>
+concept owned_as_dyn = used_as_dyn<U, T> && (is_dyn<U> || uses_global_new<U>);
+
+template<class U>
+inline constexpr bool is_box = false;
+template<class U>
+inline constexpr bool is_box<box<U>> = true;
+
+} // namespace detail
+
+// A box of an object used only through the interface I (Rust's Box<dyn I>).
+// box<U> converts to box<dyn I> when U implements I. What the object borrows
+// outlives the lifetime of the dyn type, which is /static where it is not
+// written in a member or a return type.
+template<class T+>
+requires(detail::is_dyn<T>)
+class
+[[safety::niche_zero, unsafe::send(T~is_send), unsafe::sync(T~is_sync)]]
+box<T>
+{
+  T* unsafe p_;
+
+public:
+  box(T* p) noexcept
+    : p_(p)
+  {
+  }
+
+  template<class U+>
+  requires(detail::owned_as_dyn<U, T>)
+  box/(where U: T)(box<U> b) noexcept safe
+    : p_((rel b).leak())
+  {
+  }
+
+  template<class U+>
+  requires(!detail::is_box<U> && !detail::is_dyn<U> && detail::owned_as_dyn<U, T>)
+  explicit
+  box/(where U: T)(U t) safe
+    : p_(box<U>(rel t).leak())
+  {
+  }
+
+  box(const box^) = delete;
+  box(const box&) = delete;
+
+  // Destroying the object may use what it borrows.
+  ~box() safe {
+    if (p_) unsafe {
+      std::size_t align = __dyn_align(p_);
+      void* storage = __dyn_address(p_);
+      __dyn_destroy(p_);
+      free_array(storage, align);
+    }
+  }
+
+  T^ borrow(self^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  T const^ borrow(self const^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  T^ operator*(self^) noexcept safe {
+    return self.borrow();
+  }
+
+  const T^ operator*(const self^) noexcept safe {
+    return self.borrow();
+  }
+
+  T^ operator->(self^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  const T^ operator->(self const^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  T* get(self const^) noexcept safe {
+    return self->p_;
+  }
+
+  T* leak(self) noexcept safe {
+    auto p = self.p_;
+    forget(rel self);
+    return p;
   }
 };
 
@@ -3190,6 +3345,17 @@ class [[unsafe::send(false)]] rc
   {
   }
 
+  template<class U+>
+  friend class rc;
+
+  // The address of the value, with this owner's strong count, for the rc of a
+  // dyn type that takes them over.
+  T* into_pointer(self) noexcept safe {
+    unsafe { T* p = const_cast<T*>(addr *self.p_->data_.get()); }
+    forget(rel self);
+    return p;
+  }
+
   public:
 
   // A reference that doesn't keep the value alive (Rust's rc::Weak). The
@@ -3324,6 +3490,166 @@ private:
   }
 };
 
+namespace detail {
+
+template<class U>
+inline constexpr bool is_rc = false;
+template<class U>
+inline constexpr bool is_rc<rc<U>> = true;
+
+// The strong count, followed by the weak count, of the object *p shared by an
+// rc (Count is size_t) or an arc (atomic<size_t>). rc_inner and arc_inner
+// have them after the object, at the first address aligned for a Count.
+template<class Count, class T>
+Count* shared_dyn_counts(T* p) noexcept {
+  std::size_t offset =
+    (__dyn_size(p) + alignof(Count) - 1) / alignof(Count) * alignof(Count);
+  return reinterpret_cast<Count*>(static_cast<char*>(__dyn_address(p)) + offset);
+}
+
+// Counts down the weak count of *p, and frees the allocation at zero.
+template<class Count, class T>
+void drop_shared_dyn_weak(T* p) noexcept {
+  std::size_t w = --shared_dyn_counts<Count>(p)[1];
+  if (w == 0) {
+    std::size_t align = __dyn_align(p);
+    free_array(__dyn_address(p), align > alignof(Count) ? align : alignof(Count));
+  }
+}
+
+} // namespace detail
+
+// An rc of an object used only through the interface I (Rust's Rc<dyn I>).
+// rc<U> converts to rc<dyn I> when U implements I, and still shares the object
+// and its counts with the other owners. It has no try_unwrap or make_mut,
+// which need the size of the object.
+template<class T+>
+requires(detail::is_dyn<T>)
+class [[unsafe::send(false)]] rc<T>
+{
+  T* unsafe p_;
+
+  template<class U+>
+  friend class rc;
+
+  // Takes over a strong count that is already recorded.
+  explicit rc(T* p) noexcept
+    : p_(p)
+  {
+  }
+
+  T* into_pointer(self) noexcept safe {
+    auto p = self.p_;
+    forget(rel self);
+    return p;
+  }
+
+public:
+
+  // A reference that doesn't keep the object alive.
+  class [[unsafe::send(false), unsafe::sync(false)]] weak
+  {
+    friend class rc;
+
+    T* unsafe p_;
+
+    explicit weak(T* p) noexcept
+      : p_(p)
+    {
+    }
+
+  public:
+    weak(weak const^ rhs) safe
+      : p_(rhs->p_)
+    {
+      unsafe { ++detail::shared_dyn_counts<std::size_t>(p_)[1]; }
+    }
+
+    ~weak() safe
+    {
+      unsafe { detail::drop_shared_dyn_weak<std::size_t>(p_); }
+    }
+
+    // A new rc to the object, if it is still alive.
+    optional<rc> upgrade(self const^) noexcept safe {
+      unsafe {
+        std::size_t* strong = detail::shared_dyn_counts<std::size_t>(self->p_);
+        if (*strong == 0) return .none;
+        ++*strong;
+        return .some(rc(self->p_));
+      }
+    }
+  };
+
+  template<class U+>
+  requires(detail::used_as_dyn<U, T>)
+  rc/(where U: T)(rc<U> r) noexcept safe
+    : p_((rel r).into_pointer())
+  {
+  }
+
+  template<class U+>
+  requires(!detail::is_rc<U> && !detail::is_dyn<U> && detail::used_as_dyn<U, T>)
+  explicit
+  rc/(where U: T)(U t) safe
+    : p_(rc<U>(rel t).into_pointer())
+  {
+  }
+
+  rc(rc const^ rhs) safe
+    : p_(rhs->p_)
+  {
+    unsafe { ++detail::shared_dyn_counts<std::size_t>(p_)[0]; }
+  }
+
+  // Destroying the object may use what it borrows.
+  ~rc() safe
+  {
+    unsafe {
+      std::size_t s = --detail::shared_dyn_counts<std::size_t>(p_)[0];
+      if (s == 0) {
+        __dyn_destroy(p_);
+        detail::drop_shared_dyn_weak<std::size_t>(p_);
+      }
+    }
+  }
+
+  T const^ operator->(self const^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  T const^ operator*(self const^) noexcept safe {
+    return ^*self->p_;
+  }
+
+  // A weak reference to the same object.
+  weak downgrade(self const^) noexcept safe {
+    unsafe {
+      ++detail::shared_dyn_counts<std::size_t>(self->p_)[1];
+      return weak(self->p_);
+    }
+  }
+
+  std::size_t strong_count(self const^) noexcept safe {
+    unsafe { return detail::shared_dyn_counts<std::size_t>(self->p_)[0]; }
+  }
+
+  std::size_t weak_count(self const^) noexcept safe {
+    unsafe { return detail::shared_dyn_counts<std::size_t>(self->p_)[1] - 1; }
+  }
+
+  // The object for writing, if this is the only rc and there are no weak
+  // references.
+  optional<T^> get_mut(self^) noexcept safe {
+    if (self.strong_count() != 1 || self.weak_count() != 0) return .none;
+    return .some(^*self->p_);
+  }
+
+  // Whether both refer to the same shared object.
+  bool ptr_eq(self const^, rc const^ other) noexcept safe {
+    return self->p_ == other->p_;
+  }
+};
 
 ////////////////////////////////////////////////////////////////////////////////
 // ref_cell.h
@@ -8041,6 +8367,9 @@ struct is_clone<queue<T>> { static constexpr bool value = is_clone_v<T>; };
 template<class T>
 struct is_clone<box<T>> { static constexpr bool value = is_clone_v<T>; };
 template<class T>
+requires(detail::is_dyn<T>)
+struct is_clone<box<T>> { static constexpr bool value = false; };
+template<class T>
 struct is_clone<vector<T>> { static constexpr bool value = is_clone_v<T>; };
 template<class K, class V>
 struct is_clone<map_entry<K, V>> {
@@ -8409,6 +8738,9 @@ impl basic_string<CharT> : default_value {
 template<cloneable T>
 impl box<T> : cloneable {
   box<T> clone(const self^) safe override {
+    static_assert(!detail::may_be_base<T>,
+                  "a box of a base class can't be cloned: the object may be of "
+                  "a derived class");
     return box<T>(impl<T, cloneable>::clone(^const **self));
   }
 };
