@@ -50,6 +50,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExplodedGraph.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopUnrolling.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/LoopWidening.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
@@ -422,9 +423,10 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
       break;
     case SubobjectAdjustment::MemberPointerAdjustment:
       // FIXME: Unimplemented.
-      State =
-          State->invalidateRegions(Reg, SF, true, nullptr, nullptr, nullptr);
-      return State;
+      return InvalidationRequest(SF)
+          .invalidate(Reg)
+          .notifyPointerEscape()
+          .apply(State);
     }
   }
 
@@ -3472,9 +3474,10 @@ void ExprEngine::VisitAtomicExpr(const AtomicExpr *AE, ExplodedNode *Pred,
     ValuesToInvalidate.push_back(SubExprVal);
   }
 
-  State = State->invalidateRegions(ValuesToInvalidate, SF,
-                                   /*CausedByPointerEscape*/ true,
-                                   /*Symbols=*/nullptr);
+  State = InvalidationRequest(SF)
+              .invalidate(ValuesToInvalidate)
+              .notifyPointerEscape()
+              .apply(State);
 
   Dst.insert(Engine.makeNodeWithBinding(Pred, AE, UnknownVal(), State));
 }
@@ -3800,14 +3803,19 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
   // outputs.
 
   ProgramStateRef state = Pred->getState();
+  auto Invalidate = [&](Loc LV) {
+    state = InvalidationRequest(Pred->getStackFrame())
+                .invalidate(LV)
+                .notifyPointerEscape()
+                .apply(state);
+  };
 
   for (const Expr *O : A->outputs()) {
     SVal X = state->getSVal(O, Pred->getStackFrame());
     assert(!isa<NonLoc>(X)); // Should be an Lval, or unknown, undef.
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
-      state = state->invalidateRegions(*LV, Pred->getStackFrame(),
-                                       /*CausedByPointerEscape=*/true);
+      Invalidate(*LV);
   }
 
   // Do not reason about locations passed inside inline assembly.
@@ -3815,8 +3823,7 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
     SVal X = state->getSVal(I, Pred->getStackFrame());
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
-      state = state->invalidateRegions(*LV, Pred->getStackFrame(),
-                                       /*CausedByPointerEscape=*/true);
+      Invalidate(*LV);
   }
 
   Dst.insert(Engine.makePostStmtNode(A, state, Pred));

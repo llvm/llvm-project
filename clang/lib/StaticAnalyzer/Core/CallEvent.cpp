@@ -41,6 +41,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerHelpers.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicTypeInfo.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationRequest.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
@@ -265,7 +266,8 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,
       return State;
 
   SmallVector<SVal, 8> ValuesToInvalidate;
-  RegionAndSymbolInvalidationTraits ETraits;
+  InvalidationRequest Req = InvalidationRequest::forCall(*this);
+  RegionAndSymbolInvalidationTraits &ETraits = Req.traits();
 
   getExtraInvalidatedValues(ValuesToInvalidate, &ETraits);
 
@@ -321,9 +323,12 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,
   // Invalidate designated regions using the batch invalidation API.
   // NOTE: Even if RegionsToInvalidate is empty, we may still invalidate
   //  global variables.
-  return State->invalidateRegions(ValuesToInvalidate, getStackFrame(),
-                                  /*CausedByPointerEscape*/ true,
-                                  /*Symbols=*/nullptr, this, &ETraits);
+  return Req.invalidate(ValuesToInvalidate)
+      .notifyPointerEscape()
+      .passCallToPointerEscape()
+      .invalidateGlobalsVisibleToCall()
+      .passCallToRegionChanges()
+      .apply(State);
 }
 
 ProgramPoint CallEvent::getProgramPoint(bool IsPreVisit,
