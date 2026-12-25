@@ -20930,6 +20930,78 @@ static int getAlignedAGPRClassID(unsigned UnalignedClassID) {
   }
 }
 
+// Returns true if the value of \p MO, which is to be placed in the read-only
+// register \p Reg, is the current value of \p Reg: it was read from \p Reg,
+// possibly through copies, and \p Reg is constant. The constant read-only
+// registers are src_flat_scratch_base and the aperture registers, which do not
+// change during the execution of the wave. src_scc, src_vccz, src_execz and
+// src_pops_exiting_wave_id reflect state that changes.
+static bool isCurrentValueOf(const MachineOperand &MO, Register Reg,
+                             const MachineRegisterInfo &MRI,
+                             const SIRegisterInfo &TRI) {
+  if (!TRI.isConstantPhysReg(Reg))
+    return false;
+  const MachineOperand *SrcMO = &MO;
+  while (SrcMO->getReg().isVirtual() && !SrcMO->getSubReg()) {
+    const MachineInstr *Def = MRI.getVRegDef(SrcMO->getReg());
+    if (!Def || !Def->isCopy())
+      break;
+    SrcMO = &Def->getOperand(1);
+  }
+  return SrcMO->getReg() == Reg && !SrcMO->getSubReg();
+}
+
+static void diagnoseReadOnlyRegWrite(const MachineInstr &MI, Register Reg,
+                                     const SIRegisterInfo &TRI) {
+  const Function &Fn = MI.getMF()->getFunction();
+  Fn.getContext().diagnose(DiagnosticInfoGenericWithLoc(
+      "cannot write to read-only register \"" +
+          StringRef(TRI.getName(Reg)).lower() + "\" for inline asm",
+      Fn, MI.getDebugLoc()));
+}
+
+// An inline asm input constrained to a read-only source register, such as
+// {src_scc}, has to be placed in that register, which cannot be encoded as a
+// destination. An untied input is passed by a COPY into the register; an
+// input tied to an output in that register is a tied use of a virtual
+// register. Inputs that hold the current value of a constant read-only
+// register leave it unchanged and need no write. Diagnose all other inputs.
+// In both cases, remove the COPY or rewrite the tied use to the register
+// itself, so that no write to it is emitted.
+static void lowerReadOnlyRegInlineAsmInputs(MachineFunction &MF,
+                                            const SIRegisterInfo &TRI) {
+  MachineRegisterInfo &MRI = MF.getRegInfo();
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : make_early_inc_range(MBB)) {
+      if (MI.isCopy()) {
+        Register DstReg = MI.getOperand(0).getReg();
+        if (!DstReg.isPhysical() || !TRI.isReadOnlySourceReg(DstReg))
+          continue;
+        if (!isCurrentValueOf(MI.getOperand(1), DstReg, MRI, TRI))
+          diagnoseReadOnlyRegWrite(MI, DstReg, TRI);
+        MI.eraseFromParent();
+        continue;
+      }
+
+      if (!MI.isInlineAsm())
+        continue;
+      for (unsigned I = 0, E = MI.getNumOperands(); I != E; ++I) {
+        MachineOperand &MO = MI.getOperand(I);
+        if (!MO.isReg() || !MO.isUse() || !MO.isTied())
+          continue;
+        Register DefReg = MI.getOperand(MI.findTiedOperandIdx(I)).getReg();
+        if (!DefReg.isPhysical() || !TRI.isReadOnlySourceReg(DefReg) ||
+            MO.getReg() == DefReg)
+          continue;
+        if (!isCurrentValueOf(MO, DefReg, MRI, TRI))
+          diagnoseReadOnlyRegWrite(MI, DefReg, TRI);
+        MO.setReg(DefReg);
+        MO.setSubReg(0);
+      }
+    }
+  }
+}
+
 // Figure out which registers should be reserved for stack access. Only after
 // the function is legalized do we know all of the non-spill stack objects or if
 // calls are present.
@@ -20968,6 +21040,9 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
     MRI.replaceRegWith(AMDGPU::FP_REG, Info->getFrameOffsetReg());
 
   Info->limitOccupancy(MF);
+
+  if (MF.hasInlineAsm())
+    lowerReadOnlyRegInlineAsmInputs(MF, *TRI);
 
   if (ST.isWave32() && !MF.empty()) {
     for (auto &MBB : MF) {

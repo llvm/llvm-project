@@ -10829,6 +10829,13 @@ AMDGPUAsmParser::validateTargetOperandClass(const MCParsedAsmOperand &Op,
                                             unsigned Kind) {
   const AMDGPUOperand &Operand = static_cast<const AMDGPUOperand &>(Op);
   switch (Kind) {
+  case MCK_SReg_64_Encodable:
+    // src_flat_scratch_base_lo names the 64-bit src_flat_scratch_base when used
+    // as a 64-bit operand.
+    if (Operand.isRegKind() &&
+        Operand.getReg() == AMDGPU::SRC_FLAT_SCRATCH_BASE_LO)
+      return Match_Success;
+    [[fallthrough]];
   // Null is defined as a 32-bit register but
   // it should also be enabled with 64-bit operands or larger.
   // The following code enables it for SReg_64 and larger operands

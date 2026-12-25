@@ -1,0 +1,36 @@
+# RUN: not llc -mtriple=amdgpu12.50 -mattr=+real-true16 -run-pass=post-ra-pseudos -verify-machineinstrs -o - %s 2>&1 | FileCheck %s
+
+# Read-only source registers cannot be the destination of a copy. Such copies
+# are diagnosed when they are expanded instead of being lowered to a move.
+
+# CHECK: error: <unknown>:0:0: in function copy_to_read_only void (): cannot write to read-only register "src_scc"
+# CHECK: error: <unknown>:0:0: in function copy_to_read_only void (): cannot write to read-only register "src_flat_scratch_base_lo"
+# CHECK: error: <unknown>:0:0: in function copy_to_read_only void (): cannot write to read-only register "src_flat_scratch_base"
+# CHECK: error: <unknown>:0:0: in function copy_to_read_only void (): cannot write to read-only register "src_shared_base_lo"
+# CHECK: error: <unknown>:0:0: in function copy_to_read_only void (): cannot write to read-only register "src_shared_base_lo_lo16"
+# CHECK: error: <unknown>:0:0: in function copy_to_read_only void (): cannot write to read-only register "src_pops_exiting_wave_id"
+# CHECK-NOT: error:
+
+# CHECK-LABEL: name: copy_to_read_only
+# CHECK: $src_scc = SI_ILLEGAL_COPY $sgpr0,
+# CHECK-NEXT: $src_flat_scratch_base_lo = SI_ILLEGAL_COPY $sgpr0,
+# CHECK-NEXT: $src_flat_scratch_base = SI_ILLEGAL_COPY $sgpr2_sgpr3,
+# CHECK-NEXT: $src_shared_base_lo = SI_ILLEGAL_COPY $sgpr0,
+# CHECK-NEXT: $src_shared_base_lo_lo16 = SI_ILLEGAL_COPY $sgpr1_lo16,
+# CHECK-NEXT: $src_pops_exiting_wave_id = SI_ILLEGAL_COPY $sgpr0,
+# CHECK-NEXT: S_ENDPGM 0
+---
+name: copy_to_read_only
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr1, $sgpr2_sgpr3
+
+    $src_scc = COPY $sgpr0
+    $src_flat_scratch_base_lo = COPY $sgpr0
+    $src_flat_scratch_base = COPY $sgpr2_sgpr3
+    $src_shared_base_lo = COPY $sgpr0
+    $src_shared_base_lo_lo16 = COPY $sgpr1_lo16
+    $src_pops_exiting_wave_id = COPY $sgpr0
+    S_ENDPGM 0
+...
