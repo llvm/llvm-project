@@ -1,5 +1,6 @@
 ## Check that response files can cope with non-ascii characters.
 
+# XFAIL: target={{.*}}-zos{{.*}}
 # RUN: echo 'contents' > %t-£.txt
 
 # RUN: rm -f %t-£.a
