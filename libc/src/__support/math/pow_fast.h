@@ -20,16 +20,19 @@
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/common.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
 #include "src/__support/macros/properties/cpu_features.h"
 #include "src/__support/math/common_constants.h"
 #include "src/__support/math/exp_constants.h"
 #include "src/__support/math/pow_utils.h"
+#include "src/__support/sign.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
 namespace math {
+namespace double_eval {
 
 LIBC_INLINE double pow(double x, double y) {
   using namespace common_constants_internal;
@@ -306,6 +309,7 @@ LIBC_INLINE double pow(double x, double y) {
   return tmp1 * scale;
 }
 
+} // namespace double_eval
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL
 
