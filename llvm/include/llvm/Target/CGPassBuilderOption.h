@@ -71,6 +71,7 @@ struct CGPassBuilderOption {
   bool DisableCGP = false;
   bool DisablePartialLibcallInlining = false;
   bool DisableConstantHoisting = false;
+  bool DisablePostRAScheduler = false;
   bool DisableSelectOptimize = true;
   bool DisableAtExitBasedGlobalDtorLowering = false;
   bool DisableExpandReductions = false;
