@@ -101,6 +101,33 @@ define i16 @store_v4i32_to_i16_straddle(<4 x i32> %v, ptr %p) {
   ret i16 %l
 }
 
+define <5 x i4> @store_v3i8_to_v5i4(<3 x i8> %v, ptr %p) {
+; CHECK-LABEL: define <5 x i4> @store_v3i8_to_v5i4(
+; CHECK-SAME: <3 x i8> [[V:%.*]], ptr [[P:%.*]]) {
+; CHECK-NEXT:    store <3 x i8> [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <3 x i8> [[V]] to b24
+; CHECK-NEXT:    [[TMP2:%.*]] = bitextract b20, b24 [[TMP1]], i32 0
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast b20 [[TMP2]] to <5 x i4>
+; CHECK-NEXT:    ret <5 x i4> [[TMP3]]
+;
+  store <3 x i8> %v, ptr %p
+  %l = load <5 x i4>, ptr %p
+  ret <5 x i4> %l
+}
+
+define i20 @store_v3i8_to_i20(<3 x i8> %v, ptr %p) {
+; CHECK-LABEL: define i20 @store_v3i8_to_i20(
+; CHECK-SAME: <3 x i8> [[V:%.*]], ptr [[P:%.*]]) {
+; CHECK-NEXT:    store <3 x i8> [[V]], ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <3 x i8> [[V]] to b24
+; CHECK-NEXT:    [[TMP2:%.*]] = bitextract i20, b24 [[TMP1]], i32 0
+; CHECK-NEXT:    ret i20 [[TMP2]]
+;
+  store <3 x i8> %v, ptr %p
+  %l = load i20, ptr %p
+  ret i20 %l
+}
+
 define <4 x float> @store_v4i32_to_v4f32(<4 x i32> %v, ptr %p) {
 ; CHECK-LABEL: define <4 x float> @store_v4i32_to_v4f32(
 ; CHECK-SAME: <4 x i32> [[V:%.*]], ptr [[P:%.*]]) {
