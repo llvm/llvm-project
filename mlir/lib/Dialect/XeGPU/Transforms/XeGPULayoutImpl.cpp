@@ -2076,6 +2076,35 @@ xegpu::setupDpasMxLayout(xegpu::LayoutKind layoutKind, VectorType aTy,
   return std::nullopt;
 }
 
+/// Build a Lane or InstData layout for a sub-byte 1D block read.
+/// Require rank at least two and unit leading dimensions.
+/// Element widths must divide eight.
+/// The row must give each lane one byte of consecutive elements.
+/// Boundary checks must be off because 1D block reads do not support them.
+/// Return null if any condition fails or the layout kind is Subgroup.
+static xegpu::DistributeLayoutAttr
+setupDefault1DBlockIOLayout(xegpu::LayoutKind layoutKind, VectorType vecTy,
+                            bool boundaryCheck, int64_t subgroupSize) {
+  if (boundaryCheck || (layoutKind != xegpu::LayoutKind::Lane &&
+                        layoutKind != xegpu::LayoutKind::InstData))
+    return nullptr;
+  ArrayRef<int64_t> shape = vecTy.getShape();
+  Type elemTy = vecTy.getElementType();
+  if (shape.size() < 2 || !elemTy.isIntOrFloat())
+    return nullptr;
+  int64_t bits = elemTy.getIntOrFloatBitWidth();
+  if (bits >= 8 || 8 % bits != 0 || shape.back() * bits != subgroupSize * 8 ||
+      !llvm::all_of(shape.drop_back(), [](int64_t d) { return d == 1; }))
+    return nullptr;
+  SmallVector<int64_t> laneLayout(shape.size(), 1), laneData(shape.size(), 1);
+  laneLayout.back() = subgroupSize;
+  laneData.back() = 8 / bits;
+  if (layoutKind == xegpu::LayoutKind::Lane)
+    return buildLaneLayout(vecTy.getContext(), laneLayout, laneData);
+  return buildInstDataLayoutWithLane(vecTy.getContext(), shape, laneLayout,
+                                     laneData);
+}
+
 /// Select a default 2D block IO layout without transpose or transform.
 /// `numSg` is needed only in Subgroup mode. There, if `lowLevelAnchorLayout`
 /// has inst_data, the subgroup layout is chosen to fit it and keeps its fields.
@@ -2173,16 +2202,30 @@ xegpu::DistributeLayoutAttr xegpu::setupPrefetchNdAnchorLayout(
       uArchInstruction, uArch, lowLevelAnchorLayout);
 }
 
-/// Sets up the anchor layout for a load_nd operation. LoadNd takes a
-/// consumer layout (from its result's downstream uses) and validates it
-/// against uArch constraints; if valid, the consumer's `inst_data` /
-/// `sg_layout` are honored. Otherwise the helper falls back to defaults
-/// derived from uArch block parameters.
+/// Set up the load_nd anchor layout.
+/// Validate the consumer layout from downstream uses against uArch constraints.
+/// Honor its inst_data and sg_layout when valid.
+/// Otherwise, use uArch block defaults.
+/// If no plain 2D block fits or 2D loads are unavailable, first try the
+/// restricted 1D layout for Lane or InstData.
 xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
-    xegpu::LayoutKind layoutKind, VectorType resVecTy,
+    xegpu::LayoutKind layoutKind, VectorType resVecTy, bool boundaryCheck,
     xegpu::DistributeLayoutAttr consumerLayout, int numSg,
     const xegpu::uArch::uArch *uArch,
     xegpu::DistributeLayoutAttr lowLevelAnchorLayout) {
+  // The untransformed, untransposed table only tests whether a 2D block fits.
+  // The consumer path below may still select transpose or VNNI.
+  const auto *blockLoad2D =
+      dyn_cast_or_null<xegpu::uArch::Subgroup2DBlockLoadInstruction>(
+          uArch->getInstruction(
+              xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
+  if (!blockLoad2D ||
+      !get2DBlockIOInstDataLayout(resVecTy.getShape(),
+                                  resVecTy.getElementType(), blockLoad2D)) {
+    if (auto layout = setupDefault1DBlockIOLayout(
+            layoutKind, resVecTy, boundaryCheck, uArch->getSubgroupSize()))
+      return layout;
+  }
   // Loads without a requested layout use the default block IO layout.
   if (!consumerLayout) {
     const auto *uArchInstruction =
