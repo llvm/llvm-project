@@ -1062,6 +1062,19 @@ func.func @fold_extract_shuffle(%a : vector<8xf32>, %b : vector<8xf32>)
 
 // -----
 
+// Folding through shuffles of 0-D vectors is not supported yet.
+
+// CHECK-LABEL: @no_fold_extract_shuffle_0d
+//       CHECK:   %[[S:.*]] = vector.shuffle %{{.*}}, %{{.*}} [1, 0] : vector<f32>, vector<f32>
+//       CHECK:   vector.extract %[[S]][1] : f32 from vector<2xf32>
+func.func @no_fold_extract_shuffle_0d(%a : vector<f32>, %b : vector<f32>) -> f32 {
+  %shuffle = vector.shuffle %a, %b [1, 0] : vector<f32>, vector<f32>
+  %e = vector.extract %shuffle[1] : f32 from vector<2xf32>
+  return %e : f32
+}
+
+// -----
+
 // CHECK-LABEL: func @fold_extract_shapecast
 //  CHECK-SAME: (%[[A0:.*]]: vector<5x1x3x2xf32>, %[[A1:.*]]: vector<8x4x2xf32>
 //       CHECK:   %[[R0:.*]] = vector.extract %[[A0]][1, 0, 1, 1] : f32 from vector<5x1x3x2xf32>
