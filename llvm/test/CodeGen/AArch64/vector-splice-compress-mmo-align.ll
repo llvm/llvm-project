@@ -99,55 +99,54 @@ define <8 x i32> @compress_v8i32(<8 x i32> %vec, <8 x i1> %mask, <8 x i32> %pass
 ; CHECK-NEXT:   [[INSERT_SUBREG5:%[0-9]+]]:gpr64 = INSERT_SUBREG [[DEF5]], [[UMOVvi8_2]], %subreg.sub_32
 ; CHECK-NEXT:   [[ANDXri3:%[0-9]+]]:gpr64common = ANDXri [[INSERT_SUBREG5]], 4096
 ; CHECK-NEXT:   [[ADDXrr2:%[0-9]+]]:gpr64 = ADDXrr [[ADDXrr1]], [[ANDXri3]]
-; CHECK-NEXT:   [[COPY8:%[0-9]+]]:gpr64 = COPY [[ADDXrr2]]
-; CHECK-NEXT:   [[ANDXri4:%[0-9]+]]:gpr64common = ANDXri [[COPY8]], 4098
-; CHECK-NEXT:   [[COPY9:%[0-9]+]]:gpr32all = COPY [[COPY3]].ssub
-; CHECK-NEXT:   [[COPY10:%[0-9]+]]:fpr32 = COPY [[COPY9]]
-; CHECK-NEXT:   STRSroX [[COPY10]], [[ADDXri]], [[ANDXri4]], 0, 1 :: (store (s32))
+; CHECK-NEXT:   [[ANDXri4:%[0-9]+]]:gpr64common = ANDXri [[ADDXrr2]], 4098
+; CHECK-NEXT:   [[COPY8:%[0-9]+]]:gpr32all = COPY [[COPY3]].ssub
+; CHECK-NEXT:   [[COPY9:%[0-9]+]]:fpr32 = COPY [[COPY8]]
+; CHECK-NEXT:   STRSroX [[COPY9]], [[ADDXri]], [[ANDXri4]], 0, 1 :: (store (s32))
 ; CHECK-NEXT:   [[UMOVvi8_3:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG]], 4
 ; CHECK-NEXT:   [[DEF6:%[0-9]+]]:gpr64all = IMPLICIT_DEF
-; CHECK-NEXT:   [[INSERT_SUBREG6:%[0-9]+]]:gpr64all = INSERT_SUBREG [[DEF6]], [[UMOVvi8_3]], %subreg.sub_32
-; CHECK-NEXT:   [[COPY11:%[0-9]+]]:gpr64 = COPY [[INSERT_SUBREG6]]
-; CHECK-NEXT:   [[ANDXri5:%[0-9]+]]:gpr64common = ANDXri [[COPY11]], 4096
-; CHECK-NEXT:   [[ADDXrr3:%[0-9]+]]:gpr64 = ADDXrr [[COPY8]], [[ANDXri5]]
-; CHECK-NEXT:   [[ANDXri6:%[0-9]+]]:gpr64common = ANDXri [[ADDXrr3]], 4098
+; CHECK-NEXT:   [[INSERT_SUBREG6:%[0-9]+]]:gpr64 = INSERT_SUBREG [[DEF6]], [[UMOVvi8_3]], %subreg.sub_32
+; CHECK-NEXT:   [[ANDXri5:%[0-9]+]]:gpr64common = ANDXri [[INSERT_SUBREG6]], 4096
+; CHECK-NEXT:   [[ADDXrr3:%[0-9]+]]:gpr64 = ADDXrr [[ADDXrr2]], [[ANDXri5]]
+; CHECK-NEXT:   [[COPY10:%[0-9]+]]:gpr64 = COPY [[ADDXrr3]]
+; CHECK-NEXT:   [[ANDXri6:%[0-9]+]]:gpr64common = ANDXri [[COPY10]], 4098
 ; CHECK-NEXT:   [[ADDXrs:%[0-9]+]]:gpr64common = ADDXrs [[ADDXri]], [[ANDXri6]], 2
 ; CHECK-NEXT:   ST1i32 [[COPY3]], 1, [[ADDXrs]] :: (store (s32))
 ; CHECK-NEXT:   [[UMOVvi8_4:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG]], 5
 ; CHECK-NEXT:   [[DEF7:%[0-9]+]]:gpr64all = IMPLICIT_DEF
 ; CHECK-NEXT:   [[INSERT_SUBREG7:%[0-9]+]]:gpr64all = INSERT_SUBREG [[DEF7]], [[UMOVvi8_4]], %subreg.sub_32
-; CHECK-NEXT:   [[COPY12:%[0-9]+]]:gpr64 = COPY [[INSERT_SUBREG7]]
-; CHECK-NEXT:   [[ANDXri7:%[0-9]+]]:gpr64common = ANDXri [[COPY12]], 4096
-; CHECK-NEXT:   [[ADDXrr4:%[0-9]+]]:gpr64 = ADDXrr [[ADDXrr3]], [[ANDXri7]]
+; CHECK-NEXT:   [[COPY11:%[0-9]+]]:gpr64 = COPY [[INSERT_SUBREG7]]
+; CHECK-NEXT:   [[ANDXri7:%[0-9]+]]:gpr64common = ANDXri [[COPY11]], 4096
+; CHECK-NEXT:   [[ADDXrr4:%[0-9]+]]:gpr64 = ADDXrr [[COPY10]], [[ANDXri7]]
 ; CHECK-NEXT:   [[ANDXri8:%[0-9]+]]:gpr64common = ANDXri [[ADDXrr4]], 4098
 ; CHECK-NEXT:   [[ADDXrs1:%[0-9]+]]:gpr64common = ADDXrs [[ADDXri]], [[ANDXri8]], 2
 ; CHECK-NEXT:   ST1i32 [[COPY3]], 2, [[ADDXrs1]] :: (store (s32))
-; CHECK-NEXT:   [[COPY13:%[0-9]+]]:gpr32 = COPY [[ADDXrr4]].sub_32
+; CHECK-NEXT:   [[COPY12:%[0-9]+]]:gpr32 = COPY [[ADDXrr4]].sub_32
 ; CHECK-NEXT:   [[UMOVvi8_5:%[0-9]+]]:gpr32 = UMOVvi8 [[INSERT_SUBREG]], 6
 ; CHECK-NEXT:   [[DEF8:%[0-9]+]]:gpr64all = IMPLICIT_DEF
 ; CHECK-NEXT:   [[INSERT_SUBREG8:%[0-9]+]]:gpr64all = INSERT_SUBREG [[DEF8]], [[UMOVvi8_5]], %subreg.sub_32
-; CHECK-NEXT:   [[COPY14:%[0-9]+]]:gpr64all = COPY [[INSERT_SUBREG8]]
-; CHECK-NEXT:   [[COPY15:%[0-9]+]]:gpr32 = COPY [[COPY14]].sub_32
-; CHECK-NEXT:   [[ANDWri:%[0-9]+]]:gpr32common = ANDWri [[COPY15]], 0
-; CHECK-NEXT:   [[ADDWrr:%[0-9]+]]:gpr32 = ADDWrr [[COPY13]], [[ANDWri]]
+; CHECK-NEXT:   [[COPY13:%[0-9]+]]:gpr64all = COPY [[INSERT_SUBREG8]]
+; CHECK-NEXT:   [[COPY14:%[0-9]+]]:gpr32 = COPY [[COPY13]].sub_32
+; CHECK-NEXT:   [[ANDWri:%[0-9]+]]:gpr32common = ANDWri [[COPY14]], 0
+; CHECK-NEXT:   [[ADDWrr:%[0-9]+]]:gpr32 = ADDWrr [[COPY12]], [[ANDWri]]
 ; CHECK-NEXT:   [[DEF9:%[0-9]+]]:gpr64all = IMPLICIT_DEF
 ; CHECK-NEXT:   [[INSERT_SUBREG9:%[0-9]+]]:gpr64 = INSERT_SUBREG [[DEF9]], [[ADDWrr]], %subreg.sub_32
 ; CHECK-NEXT:   [[ANDXri9:%[0-9]+]]:gpr64common = ANDXri [[INSERT_SUBREG9]], 4098
 ; CHECK-NEXT:   [[DUPi32_1:%[0-9]+]]:fpr32 = DUPi32 [[COPY3]], 3
 ; CHECK-NEXT:   [[DEF10:%[0-9]+]]:fpr128 = IMPLICIT_DEF
 ; CHECK-NEXT:   [[INSERT_SUBREG10:%[0-9]+]]:fpr128 = INSERT_SUBREG [[DEF10]], [[DUPi32_1]], %subreg.ssub
-; CHECK-NEXT:   [[COPY16:%[0-9]+]]:fpr32 = COPY [[INSERT_SUBREG10]].ssub
-; CHECK-NEXT:   STRSroX [[COPY16]], [[ADDXri]], [[ANDXri9]], 0, 1 :: (store (s32))
+; CHECK-NEXT:   [[COPY15:%[0-9]+]]:fpr32 = COPY [[INSERT_SUBREG10]].ssub
+; CHECK-NEXT:   STRSroX [[COPY15]], [[ADDXri]], [[ANDXri9]], 0, 1 :: (store (s32))
 ; CHECK-NEXT:   [[DEF11:%[0-9]+]]:fpr128 = IMPLICIT_DEF
 ; CHECK-NEXT:   [[ZIP1v16i8_:%[0-9]+]]:fpr128 = ZIP1v16i8 [[INSERT_SUBREG]], [[DEF11]]
 ; CHECK-NEXT:   [[MOVIv8i16_:%[0-9]+]]:fpr128 = MOVIv8i16 1, 0
 ; CHECK-NEXT:   [[ANDv16i8_:%[0-9]+]]:fpr128 = ANDv16i8 [[ZIP1v16i8_]], [[MOVIv8i16_]]
 ; CHECK-NEXT:   [[UADDLVv8i16v:%[0-9]+]]:fpr32 = UADDLVv8i16v [[ANDv16i8_]]
 ; CHECK-NEXT:   [[SUBREG_TO_REG:%[0-9]+]]:fpr128 = SUBREG_TO_REG [[UADDLVv8i16v]], %subreg.ssub
-; CHECK-NEXT:   [[COPY17:%[0-9]+]]:gpr32common = COPY [[SUBREG_TO_REG]].ssub
-; CHECK-NEXT:   [[SUBSWri:%[0-9]+]]:gpr32 = SUBSWri [[COPY17]], 255, 0, implicit-def $nzcv
+; CHECK-NEXT:   [[COPY16:%[0-9]+]]:gpr32common = COPY [[SUBREG_TO_REG]].ssub
+; CHECK-NEXT:   [[SUBSWri:%[0-9]+]]:gpr32 = SUBSWri [[COPY16]], 255, 0, implicit-def $nzcv
 ; CHECK-NEXT:   [[MOVi32imm:%[0-9]+]]:gpr32 = MOVi32imm 255
-; CHECK-NEXT:   [[CSELWr:%[0-9]+]]:gpr32 = CSELWr [[COPY17]], [[MOVi32imm]], 3, implicit $nzcv
+; CHECK-NEXT:   [[CSELWr:%[0-9]+]]:gpr32 = CSELWr [[COPY16]], [[MOVi32imm]], 3, implicit $nzcv
 ; CHECK-NEXT:   [[DUPv8i8gpr:%[0-9]+]]:fpr64 = DUPv8i8gpr [[CSELWr]]
 ; CHECK-NEXT:   [[ADRP:%[0-9]+]]:gpr64common = ADRP target-flags(aarch64-page) %const.0
 ; CHECK-NEXT:   [[LDRDui:%[0-9]+]]:fpr64 = LDRDui [[ADRP]], target-flags(aarch64-pageoff, aarch64-nc) %const.0 :: (load (s64) from constant-pool)

@@ -92,16 +92,16 @@ class StdLibraryFunctionsChecker
 
   /// The universal integral type to use in value range descriptions.
   /// Unsigned to make sure overflows are well-defined.
-  typedef uint64_t RangeInt;
+  using RangeInt = uint64_t;
 
   /// Describes a single range constraint. Eg. {{0, 1}, {3, 4}} is
   /// a non-negative integer, which less than 5 and not equal to 2.
-  typedef std::vector<std::pair<RangeInt, RangeInt>> IntRangeVector;
+  using IntRangeVector = std::vector<std::pair<RangeInt, RangeInt>>;
 
   /// A reference to an argument or return value by its number.
   /// ArgNo in CallExpr and CallEvent is defined as Unsigned, but
   /// obviously uint32_t should be enough for all practical purposes.
-  typedef uint32_t ArgNo;
+  using ArgNo = uint32_t;
   /// Special argument number for specifying the return value.
   static const ArgNo Ret;
 
@@ -581,9 +581,8 @@ class StdLibraryFunctionsChecker
                           const Summary &Summary,
                           CheckerContext &C) const override {
       SValBuilder &SVB = C.getSValBuilder();
-      NonLoc ErrnoSVal = SVB.conjureSymbolVal(Call, C.getASTContext().IntTy,
-                                              C.blockCount(), &Tag)
-                             .castAs<NonLoc>();
+      NonLoc ErrnoSVal =
+          SVB.conjureSymbolVal(C.getASTContext().IntTy, &Tag).castAs<NonLoc>();
       return errno_modeling::setErrnoForStdFailure(State, C, ErrnoSVal);
     }
   };
@@ -1475,7 +1474,7 @@ bool StdLibraryFunctionsChecker::evalCall(const CallEvent &Call,
   case EvalCallAsPure: {
     ProgramStateRef State = C.getState();
     const auto *CE = cast<CallExpr>(Call.getOriginExpr());
-    SVal V = C.getSValBuilder().conjureSymbolVal(Call, C.blockCount());
+    SVal V = C.getSValBuilder().conjureSymbolVal(Call.getResultType());
     State = State->BindExpr(CE, C.getStackFrame(), V);
 
     C.addTransition(State);

@@ -54,6 +54,7 @@
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/MemoryBuffer.h"
 
+#include "MachOLoadCommand.h"
 #include "MachOTrie.h"
 #include "ObjectFileMachO.h"
 
@@ -143,31 +144,6 @@ static constexpr llvm::StringLiteral g_loader_path = "@loader_path";
 static constexpr llvm::StringLiteral g_executable_path = "@executable_path";
 
 LLDB_PLUGIN_DEFINE(ObjectFileMachO)
-
-/// Read a Mach-O load-command header (cmd + cmdsize) from \p data at
-/// \p offset into \p cmd, advancing \p offset by 8 bytes.  \p T may be
-/// \c llvm::MachO::load_command or any of its richer variants
-/// (\c thread_command, \c dylib_command, \c encryption_info_command, ...);
-/// only the leading cmd/cmdsize fields are touched by this read.  Returns
-/// false on EOF or on a cmdsize smaller than sizeof(load_command), in which
-/// case callers should break out of their load-command loop to avoid spinning
-/// on malformed input.
-template <typename T>
-static bool ReadMachOCommand(const DataExtractor &data, lldb::offset_t &offset,
-                             T &cmd) {
-  static_assert(offsetof(T, cmd) == 0, "T::cmd must be the first field");
-  static_assert(offsetof(T, cmdsize) == sizeof(uint32_t),
-                "T::cmdsize must immediately follow T::cmd");
-  static_assert(std::is_same<decltype(T::cmd), uint32_t>::value,
-                "T::cmd must be uint32_t");
-  static_assert(std::is_same<decltype(T::cmdsize), uint32_t>::value,
-                "T::cmdsize must be uint32_t");
-  if (data.GetU32(&offset, &cmd, 2) == nullptr)
-    return false;
-  if (cmd.cmdsize < sizeof(load_command))
-    return false;
-  return true;
-}
 
 static void PrintRegisterValue(RegisterContext *reg_ctx, const char *name,
                                const char *alt_name, size_t reg_byte_size,
@@ -4318,8 +4294,8 @@ lldb_private::Address ObjectFileMachO::GetEntryPointAddress() {
       if (module_sp) {
         SymbolContextList contexts;
         SymbolContext context;
-        module_sp->FindSymbolsWithNameAndType(ConstString("start"),
-                                              eSymbolTypeCode, contexts);
+        module_sp->FindSymbolsWithNameAndType("start", eSymbolTypeCode,
+                                              contexts);
         if (contexts.GetSize()) {
           if (contexts.GetContextAtIndex(0, context))
             m_entry_point_address = context.symbol->GetAddress();
@@ -5941,25 +5917,27 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
     for (uint32_t i = 0; i < imgcount; i++) {
       // Read the struct image_entry.
       offset_t filepath_offset = m_data_nsp->GetU64(&payload_offset);
-      uuid_t uuid;
-      memcpy(&uuid, m_data_nsp->GetData(&payload_offset, sizeof(uuid_t)),
-             sizeof(uuid_t));
+      const void *uuid_bytes =
+          m_data_nsp->GetData(&payload_offset, sizeof(uuid_t));
+      if (!uuid_bytes)
+        return image_infos;
       uint64_t load_address = m_data_nsp->GetU64(&payload_offset);
       offset_t seg_addrs_offset = m_data_nsp->GetU64(&payload_offset);
       uint32_t segment_count = m_data_nsp->GetU32(&payload_offset);
       uint32_t currently_executing = m_data_nsp->GetU32(&payload_offset);
 
       MachOCorefileImageEntry image_entry;
-      image_entry.filename =
-          (const char *)m_data_nsp->GetCStr(&filepath_offset);
-      image_entry.uuid = UUID(uuid, sizeof(uuid_t));
+      if (const char *filepath = m_data_nsp->GetCStr(&filepath_offset))
+        image_entry.filename = filepath;
+      image_entry.uuid = UUID(uuid_bytes, sizeof(uuid_t));
       image_entry.load_address = load_address;
       image_entry.currently_executing = currently_executing;
 
       offset_t seg_vmaddrs_offset = seg_addrs_offset;
       for (uint32_t j = 0; j < segment_count; j++) {
         char segname[17];
-        m_data_nsp->CopyData(seg_vmaddrs_offset, 16, segname);
+        if (m_data_nsp->CopyData(seg_vmaddrs_offset, 16, segname) != 16)
+          break;
         segname[16] = '\0';
         seg_vmaddrs_offset += 16;
         uint64_t vmaddr = m_data_nsp->GetU64(&seg_vmaddrs_offset);
@@ -5983,16 +5961,18 @@ ObjectFileMachO::GetCorefileAllImageInfos() {
     offset_t payload_offset = std::get<0>(lc_note);
     uint32_t version = m_data_nsp->GetU32(&payload_offset);
     if (version == 1) {
-      uuid_t uuid;
-      memcpy(&uuid, m_data_nsp->GetData(&payload_offset, sizeof(uuid_t)),
-             sizeof(uuid_t));
+      const void *uuid_bytes =
+          m_data_nsp->GetData(&payload_offset, sizeof(uuid_t));
+      if (!uuid_bytes)
+        continue;
       uint64_t load_address = m_data_nsp->GetU64(&payload_offset);
       uint64_t slide = m_data_nsp->GetU64(&payload_offset);
-      std::string filename = m_data_nsp->GetCStr(&payload_offset);
+      const char *name = m_data_nsp->GetCStr(&payload_offset);
+      std::string filename = name ? name : "";
 
       MachOCorefileImageEntry image_entry;
       image_entry.filename = filename;
-      image_entry.uuid = UUID(uuid, sizeof(uuid_t));
+      image_entry.uuid = UUID(uuid_bytes, sizeof(uuid_t));
       image_entry.load_address = load_address;
       image_entry.slide = slide;
       image_entry.currently_executing = true;

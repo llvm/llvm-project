@@ -1274,8 +1274,23 @@ llvm.func @dereferenceableornullattr_decl(!llvm.ptr {llvm.dereferenceable_or_nul
 // CHECK-LABEL: declare void @inregattr_decl(ptr inreg)
 llvm.func @inregattr_decl(!llvm.ptr {llvm.inreg})
 
-// CHECK-LABEL: declare void @nocaptureattr_decl(ptr captures(none))
-llvm.func @nocaptureattr_decl(!llvm.ptr {llvm.nocapture})
+// CHECK-LABEL: declare void @legacy_nocapture(ptr captures(none))
+llvm.func @legacy_nocapture(!llvm.ptr {llvm.nocapture})
+
+// CHECK-LABEL: define void @call_legacy_nocapture(ptr captures(none)
+// CHECK: call void @legacy_nocapture(ptr captures(none)
+llvm.func @call_legacy_nocapture(%ptr: !llvm.ptr {llvm.nocapture}) {
+  llvm.call @legacy_nocapture(%ptr) : (!llvm.ptr {llvm.nocapture}) -> ()
+  llvm.return
+}
+
+// CHECK-LABEL: declare ptr @capturesattr_decl(ptr captures(none), ptr captures(address), ptr captures(address_is_null, read_provenance), ptr captures(ret: address, provenance), ptr captures(address_is_null, ret: address))
+llvm.func @capturesattr_decl(
+    !llvm.ptr {llvm.captures = #llvm.captures<none>},
+    !llvm.ptr {llvm.captures = #llvm.captures<address>},
+    !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, read_provenance>},
+    !llvm.ptr {llvm.captures = #llvm.captures<ret: address, provenance>},
+    !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address>}) -> !llvm.ptr
 
 // CHECK-LABEL: declare void @nofreeattr_decl(ptr nofree)
 llvm.func @nofreeattr_decl(!llvm.ptr {llvm.nofree})
@@ -1863,6 +1878,20 @@ llvm.func @gc_decl() attributes { garbageCollector = "statepoint-example" }
 llvm.func @section_func() attributes { section = ".section.name" } {
     llvm.return
 }
+
+// -----
+
+// CHECK: @partitioned_var = global i32 1, partition "part1"
+llvm.mlir.global external @partitioned_var(1 : i32) {partition = "part1"} : i32
+
+// CHECK-LABEL: define void @partitioned_func()
+// CHECK-SAME: partition "part2"
+llvm.func @partitioned_func() attributes {partition = "part2"} {
+    llvm.return
+}
+
+// CHECK: declare void @partitioned_decl() partition "part3"
+llvm.func @partitioned_decl() attributes {partition = "part3"}
 
 // -----
 
@@ -3875,4 +3904,22 @@ llvm.mlir.global external @absolute_symbol_full() {absolute_symbol = [-1 : i64, 
 // CHECK-LABEL: define b8 @byte_type(b8 %0)
 llvm.func @byte_type(%arg0: !llvm.byte<8>) -> !llvm.byte<8> {
   llvm.return %arg0 : !llvm.byte<8>
+}
+
+// -----
+
+// CHECK: @dll_imp_var = external dllimport global i32
+llvm.mlir.global external dllimport @dll_imp_var() : i32
+// CHECK: @dll_exp_var = dso_local dllexport global i32 42
+llvm.mlir.global external dllexport @dll_exp_var(42 : i32) {dso_local} : i32
+// CHECK: @dll_exp_alias = dso_local dllexport alias i32, ptr @dll_exp_var
+llvm.mlir.alias external dllexport @dll_exp_alias {dso_local} : i32 {
+  %0 = llvm.mlir.addressof @dll_exp_var : !llvm.ptr
+  llvm.return %0 : !llvm.ptr
+}
+// CHECK: declare dllimport void @dll_imp_fn()
+llvm.func dllimport @dll_imp_fn()
+// CHECK: define dso_local dllexport void @dll_exp_fn()
+llvm.func dllexport @dll_exp_fn() attributes {dso_local} {
+  llvm.return
 }

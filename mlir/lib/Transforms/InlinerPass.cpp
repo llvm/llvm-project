@@ -20,10 +20,8 @@
 #include "mlir/Transforms/Inliner.h"
 #include "llvm/Support/DebugLog.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_INLINERPASS
 #include "mlir/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "inliner-pass"
 

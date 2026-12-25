@@ -10,7 +10,6 @@
 #define LLDB_TOOLS_LLDB_DAP_DAP_H
 
 #include "DAPForward.h"
-#include "DAPSessionManager.h"
 #include "ExceptionBreakpoint.h"
 #include "FunctionBreakpoint.h"
 #include "InstructionBreakpoint.h"
@@ -26,6 +25,7 @@
 #include "lldb/API/SBCommandInterpreter.h"
 #include "lldb/API/SBDebugger.h"
 #include "lldb/API/SBError.h"
+#include "lldb/API/SBExecutionContext.h"
 #include "lldb/API/SBFile.h"
 #include "lldb/API/SBFormat.h"
 #include "lldb/API/SBFrame.h"
@@ -58,7 +58,8 @@ namespace lldb_dap {
 
 typedef std::map<std::pair<uint32_t, uint32_t>, SourceBreakpoint>
     SourceBreakpointMap;
-typedef llvm::StringMap<FunctionBreakpoint> FunctionBreakpointMap;
+typedef std::map<FunctionBreakpoint::Key, FunctionBreakpoint>
+    FunctionBreakpointMap;
 typedef llvm::DenseMap<lldb::addr_t, InstructionBreakpoint>
     InstructionBreakpointMap;
 typedef llvm::DenseMap<lldb::addr_t, Watchpoint> WatchpointMap;
@@ -93,8 +94,6 @@ struct SessionOptions {
 using DAPTransport = lldb_private::transport::JSONTransport<ProtocolDescriptor>;
 
 struct DAP final : public DAPTransport::MessageHandler {
-  friend class DAPSessionManager;
-
   /// Path to the lldb-dap binary itself.
   static llvm::StringRef debug_adapter_path;
 
@@ -145,7 +144,7 @@ struct DAP final : public DAPTransport::MessageHandler {
 
   /// Whether we have received the ConfigurationDone request, indicating that
   /// the client has finished initialization of the debug adapter.
-  bool configuration_done;
+  bool configuration_done = false;
 
   std::mutex call_mutex;
 
@@ -309,11 +308,15 @@ struct DAP final : public DAPTransport::MessageHandler {
   std::optional<protocol::Source>
   ResolveAssemblySource(lldb::SBAddress address);
 
+  /// Run a list of LLDB commands in the LLDB command interpreter using the
+  /// provided context.
+  ///
   /// \return
-  ///   \b false if a fatal error was found while executing these commands,
-  ///   according to the rules of \a LLDBUtils::RunLLDBCommands.
-  bool RunLLDBCommands(llvm::StringRef prefix,
-                       llvm::ArrayRef<protocol::String> commands);
+  ///   The error of the command that stopped the list, prefixed with \a name.
+  llvm::Error RunLLDBCommands(llvm::StringRef name,
+                              llvm::ArrayRef<protocol::String> commands,
+                              const lldb::SBExecutionContext &context,
+                              bool stop_on_error);
 
   llvm::Error
   RunAttachCommands(llvm::ArrayRef<protocol::String> attach_commands);
@@ -323,11 +326,16 @@ struct DAP final : public DAPTransport::MessageHandler {
   llvm::Error RunInitCommands();
   llvm::Error RunPreRunCommands();
   void RunPostRunCommands();
-  void RunStopCommands();
+  void RunStopCommands(lldb::SBThread &thread);
   void RunExitCommands();
   void RunTerminateCommands();
 
-  /// Create a new SBTarget object from the given request arguments.
+  /// Create a target for `program`, with the target triple and platform from
+  /// the configuration.
+  ///
+  /// \param[in] program
+  ///     The executable to create the target from. Empty creates an empty
+  ///     target.
   ///
   /// \param[out] error
   ///     An SBError object that will contain an error description if
@@ -335,7 +343,8 @@ struct DAP final : public DAPTransport::MessageHandler {
   ///
   /// \return
   ///     An SBTarget object.
-  lldb::SBTarget CreateTarget(lldb::SBError &error);
+  lldb::SBTarget CreateTarget(const protocol::String &program,
+                              lldb::SBError &error);
 
   /// Set given target object as a current target for lldb-dap and start
   /// listening for its breakpoint events.
@@ -434,13 +443,6 @@ struct DAP final : public DAPTransport::MessageHandler {
   /// Perform complete DAP initialization for a new debugger.
   llvm::Error InitializeDebugger();
 
-  /// Perform complete DAP initialization by reusing an existing debugger and
-  /// target.
-  ///
-  /// \param[in] session
-  ///     A session consisting of an existing debugger and target.
-  llvm::Error InitializeDebugger(const protocol::DAPSession &session);
-
   /// Start event handling threads based on client capabilities.
   void StartEventThreads();
 
@@ -512,9 +514,7 @@ private:
   /// @{
   void ProgressEventThread(lldb::SBListener listener);
 
-  /// Event thread is a shared pointer in case we have a multiple
-  /// DAP instances sharing the same event thread.
-  std::shared_ptr<ManagedEventThread> event_thread_sp;
+  std::thread event_thread;
   std::thread progress_event_thread;
   /// @}
 

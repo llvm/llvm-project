@@ -251,6 +251,8 @@ overloads = [
 
 An empty list signifies that the operation supports no overload types.
 
+Add `VectorTy` to an overload list to allow vectors of its scalar types.
+
 ### Stages Specification
 
 `stages` field of `class DXILOp` is used to represent valid operation

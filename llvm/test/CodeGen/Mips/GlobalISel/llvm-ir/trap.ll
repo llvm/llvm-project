@@ -18,7 +18,7 @@
   define void @debugtrap() {
 ; MIPS32-LABEL: debugtrap:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    break
+; MIPS32-NEXT:    teq $zero, $zero
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    nop
     call void @llvm.debugtrap()
@@ -28,7 +28,7 @@
   define void @ubsantrap() {
 ; MIPS32-LABEL: ubsantrap:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    break
+; MIPS32-NEXT:    teq $zero, $zero
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    nop
     call void @llvm.ubsantrap(i8 0)

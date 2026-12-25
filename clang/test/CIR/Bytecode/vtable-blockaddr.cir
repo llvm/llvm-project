@@ -32,6 +32,12 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!cir.vtable_entry = #cir.vtable_
   cir.global external @bad = #cir.block_addr_diff<@fn, "lbl", "lbl2"> : !s32i
 
   cir.func @fn() {
+    cir.br ^bb1
+  ^bb1:
+    cir.label "lbl"
+    cir.br ^bb2
+  ^bb2:
+    cir.label "lbl2"
     cir.return
   }
 }

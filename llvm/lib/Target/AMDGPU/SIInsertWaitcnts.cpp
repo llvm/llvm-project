@@ -241,6 +241,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
       WaitEventMaskForInstWithoutVscnt[AMDGPU::NUM_INST_CNTS] = {
           // LOAD_CNT
           HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_SAMPLER_READ_ACCESS |
+              HWEvents::VMEM_IMAGE_ACCESS | HWEvents::VMEM_FORMAT_ACCESS |
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS |
               HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
           // DS_CNT
@@ -259,6 +260,7 @@ class WaitcntGeneratorPreGFX12 final : public WaitcntGenerator {
       WaitEventMaskForInstWithVscnt[AMDGPU::NUM_INST_CNTS] = {
           // LOAD_CNT
           HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_SAMPLER_READ_ACCESS |
+              HWEvents::VMEM_IMAGE_ACCESS | HWEvents::VMEM_FORMAT_ACCESS |
               HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS,
           // DS_CNT
           HWEvents::SMEM_ACCESS | HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS |
@@ -298,13 +300,15 @@ protected:
   bool IsExpertMode;
   static constexpr const HWEvents
       WaitEventMaskForInstGFX12Plus[AMDGPU::NUM_INST_CNTS] = {
-          HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_INV_ACCESS,
+          HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_INV_ACCESS |
+              HWEvents::VMEM_IMAGE_ACCESS | HWEvents::VMEM_FORMAT_ACCESS,
           HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS,
           HWEvents::EXP_GPR_LOCK | HWEvents::GDS_GPR_LOCK |
               HWEvents::VMW_GPR_LOCK | HWEvents::EXP_PARAM_ACCESS |
               HWEvents::EXP_POS_ACCESS | HWEvents::EXP_LDS_ACCESS,
 
-          HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS,
+          HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS |
+              HWEvents::IMAGE_WRITE_ACCESS,
           HWEvents::VMEM_SAMPLER_READ_ACCESS,
           HWEvents::VMEM_BVH_READ_ACCESS,
 
@@ -653,6 +657,17 @@ public:
     for (MCRegUnit RU : regunits(Reg)) {
       if (auto It = VMem.find(toVMEMID(RU)); It != VMem.end()) {
         It->second.VGPRPendingEvents = HWEvents::NONE;
+        if (It->second.empty())
+          VMem.erase(It);
+      }
+    }
+  }
+
+  // Forget that the VGPR \p Reg is a source of a pending X_CNT operation.
+  void clearVGPRXcntScore(MCRegister Reg) {
+    for (MCRegUnit RU : regunits(Reg)) {
+      if (auto It = VMem.find(toVMEMID(RU)); It != VMem.end()) {
+        It->second.Scores[AMDGPU::X_CNT] = 0;
         if (It->second.empty())
           VMem.erase(It);
       }
@@ -1073,7 +1088,7 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
           // defs.
           assert(TRI.isVectorRegister(MRI, Op.getReg()));
           HWEvents VGPRContext =
-              AMDGPU::getSimplifiedVMEMEventsFor(Inst, Context->TII);
+              AMDGPU::getSimplifiedVMEMEventsFor(Inst, Context->ST);
           // If instruction can have Point Sample Accel applied, we have to flag
           // this with another potential dependency
           if (hasPointSampleAccel(Inst))
@@ -1697,10 +1712,12 @@ bool WaitcntBrackets::counterOutOfOrder(AMDGPU::InstCounterType T) const {
       Events |= HWEvents::VMEM_READ_ACCESS;
     }
 
-    // GLOBAL_INV/BUFFER_INV complete in-order with VMEM_READ_ACCESS, so mixing
-    // VMEM_INV_ACCESS with other LOAD_CNT events does not cause out-of-order
-    // completion.
-    Events -= HWEvents::VMEM_INV_ACCESS;
+    // GLOBAL_INV/BUFFER_INV complete in-order with VMEM_READ_ACCESS, so treat
+    // them as VMEM_READ_ACCESS when checking for a mix of LOAD_CNT events.
+    if (Events & HWEvents::VMEM_INV_ACCESS) {
+      Events -= HWEvents::VMEM_INV_ACCESS;
+      Events |= HWEvents::VMEM_READ_ACCESS;
+    }
 
     return Events.size() > 1;
   }
@@ -1832,7 +1849,7 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
       // the callee eventually calls createNewWaitcnt on it. We test this
       // possibility in an articial MIR test since such a situation cannot be
       // recreated by running the memory legalizer.
-      II.eraseFromParent();
+      DeferredErasures.insert(&II);
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       unsigned N = static_cast<unsigned>(II.getOperand(0).getImm());
       LLVM_DEBUG(dbgs() << "Processing WAIT_ASYNCMARK: " << II << '\n';);
@@ -2619,7 +2636,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
           // might be applied.
           if (Op.isUse() || !updateVMCntOnly(MI) ||
               ScoreBrackets.hasDifferentVGPRPendingEvents(
-                  Reg, AMDGPU::getSimplifiedVMEMEventsFor(MI, TII)) ||
+                  Reg, AMDGPU::getSimplifiedVMEMEventsFor(MI, ST)) ||
               ScoreBrackets.hasPointSamplePendingVmemTypes(MI, Reg) ||
               !ST.hasVmemWriteVgprInOrder()) {
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::LOAD_CNT, Reg, Wait,
@@ -2688,12 +2705,15 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     Wait.set(AMDGPU::VA_VDST_WR, ~0u);
   }
 
-  // Since the translation for VMEM addresses occur in-order, we can apply the
-  // XCnt if the current instruction is of VMEM type and has a memory
-  // dependency with another VMEM instruction in flight.
+  // A VMEM instruction writes its results only after its own address
+  // translation, and translation is in order, so it needs no X_CNT wait for
+  // its defs and they stop being sources that an older instruction may still
+  // replay from. Issuing it does not translate the older instructions, so the
+  // rest of the X_CNT bracket stays.
   if (Wait.get(AMDGPU::X_CNT) != ~0u && isVmemAccess(MI)) {
-    ScoreBrackets.applyWaitcnt(Wait, AMDGPU::X_CNT);
     Wait.set(AMDGPU::X_CNT, ~0u);
+    for (const MachineOperand &Op : MI.defs())
+      ScoreBrackets.clearVGPRXcntScore(Op.getReg().asMCReg());
   }
 
   // When forcing emit, we need to skip terminators because that would break the

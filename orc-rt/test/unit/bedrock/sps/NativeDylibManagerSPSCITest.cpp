@@ -52,7 +52,7 @@ static DirectCaller caller(orc_rt_WrapperFunction Fn) { return {nullptr, Fn}; }
 class NativeDylibManagerSPSCITest : public ::testing::Test {
 protected:
   void SetUp() override {
-    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch,
+    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch(),
                                   noErrors);
     NDM = std::make_unique<NativeDylibManager>(*S);
   }
@@ -242,7 +242,7 @@ TEST_F(NativeDylibManagerSPSCITest, LookupMixedRequiredAndWeak) {
 TEST(NativeDylibManagerSPSCICreateTest, CreatedInstanceIsUsable) {
   // Check that the create entrypoint returns a usable instance: one that can
   // load a dylib and look up symbols in it via the operation wrappers.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   std::future<Expected<Expected<void *>>> CreateResult;
   SPSWrapperFunction<SPSExpected<SPSExecutorAddr>()>::call(

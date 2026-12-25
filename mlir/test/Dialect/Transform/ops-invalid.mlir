@@ -339,6 +339,21 @@ transform.sequence failures(propagate) {
 
 // -----
 
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg0: !transform.any_op) {
+    // expected-error @below {{expected children ops to implement TransformOpInterface}}
+    transform.foreach %arg0 : !transform.any_op {
+    ^bb0(%arg1: !transform.any_op):
+      // expected-note @below {{op without interface}}
+      %c0 = arith.constant 0 : i32
+      transform.yield
+    }
+    transform.yield
+  }
+}
+
+// -----
+
 transform.sequence failures(suppress) {
 ^bb0(%arg0: !transform.any_op):
   // expected-error @below {{TransformOpInterface requires memory effects on operands to be specified}}
@@ -496,7 +511,7 @@ module {
 module attributes { transform.with_named_sequence} {
   transform.sequence failures(suppress) {
   ^bb0(%arg0: !transform.any_op):
-    // expected-error @below {{op symbol's parent must have the SymbolTable trai}}
+    // expected-error @below {{op symbol's parent must have the SymbolTable trait}}
     transform.named_sequence @nested() {
       transform.yield
     }
@@ -1021,6 +1036,25 @@ module attributes {transform.with_named_sequence} {
     "transform.apply_conversion_patterns"(%arg0) ({
     }, {
     }) : (!transform.any_op) -> ()
+    transform.yield
+  }
+}
+
+
+// -----
+
+// Passing more operands than the callee has arguments must produce a
+// verifier error instead of crashing in IncludeOp::getEffects.
+
+module attributes { transform.with_named_sequence } {
+  transform.named_sequence @foo(%arg0: !transform.any_op {transform.readonly}) -> () {
+    transform.yield
+  }
+
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %c3 = transform.param.constant 3 : i64 -> !transform.param<i64>
+    // expected-error @below {{incorrect number of operands for callee}}
+    transform.include @foo failures(propagate) (%root, %c3) : (!transform.any_op, !transform.param<i64>) -> ()
     transform.yield
   }
 }

@@ -221,12 +221,8 @@
 #include <string>
 #include <type_traits>
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCIMPLICITDATA
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-implicit-data"
 
@@ -397,25 +393,13 @@ acc::FirstprivateRecipeOp
 ACCImplicitData::generateFirstprivateRecipe(ModuleOp &module, Value var,
                                             Location loc, OpBuilder &builder,
                                             acc::OpenACCSupport &accSupport) {
-  auto type = var.getType();
-  std::string recipeName =
-      accSupport.getRecipeName(acc::RecipeKind::firstprivate_recipe, type, var);
-
-  // Check if recipe already exists
-  auto existingRecipe =
-      module.lookupSymbol<acc::FirstprivateRecipeOp>(recipeName);
-  if (existingRecipe)
-    return existingRecipe;
-
-  // Set insertion point to module body in a scoped way
-  OpBuilder::InsertionGuard guard(builder);
-  builder.setInsertionPointToStart(module.getBody());
-
-  auto recipe = acc::FirstprivateRecipeOp::createAndPopulate(builder, loc,
-                                                             recipeName, var);
-  if (!recipe.has_value())
+  std::string recipeName = accSupport.getRecipeName(
+      acc::RecipeKind::firstprivate_recipe, var.getType(), var);
+  auto recipe =
+      acc::getOrCreateFirstprivateRecipe(builder, loc, module, recipeName, var);
+  if (!recipe)
     return accSupport.emitNYI(loc, "implicit firstprivate"), nullptr;
-  return recipe.value();
+  return *recipe;
 }
 
 void ACCImplicitData::generateRecipes(ModuleOp &module, OpBuilder &builder,

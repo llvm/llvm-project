@@ -325,6 +325,8 @@ bool vector::isLinearizableVector(VectorType type) {
 ///   * All involved shapes (mask + destination tensor) are static.
 ///   * All indices are constant.
 ///   * All mask sizes are constant (including `arith.constant`).
+///   * The mask is fixed-width: a scalable dim can be longer than its static
+///     size.
 ///
 /// If the pre-conditions are met, the method checks for each destination
 /// dimension `d`:
@@ -359,7 +361,12 @@ bool vector::isLinearizableVector(VectorType type) {
 static bool isMaskTriviallyFoldable(SmallVector<OpFoldResult> &maskSizes,
                                     SmallVector<Value> &indices,
                                     ArrayRef<int64_t> baseShape,
-                                    ArrayRef<int64_t> maskShape) {
+                                    VectorType maskType) {
+  // The length of a scalable mask is not known statically.
+  if (maskType.isScalable())
+    return false;
+  ArrayRef<int64_t> maskShape = maskType.getShape();
+
   // Masking is unavoidable in the case of dynamic tensors.
   if (ShapedType::isDynamicShape(baseShape))
     return false;
@@ -487,8 +494,7 @@ static Value createTransferMask(OpBuilder &builder, Location loc,
   }
 
   VectorType maskType = vector::inferTransferOpMaskType(vecType, map);
-  if (isMaskTriviallyFoldable(maskSizes, maskedIndices, maskedShape,
-                              maskType.getShape()))
+  if (isMaskTriviallyFoldable(maskSizes, maskedIndices, maskedShape, maskType))
     return Value();
 
   return builder.createOrFold<vector::CreateMaskOp>(loc, maskType, maskSizes);
@@ -637,14 +643,6 @@ Operation *vector::createWriteOrMaskedWrite(OpBuilder &builder, Location loc,
                       ? permutationMap
                       : AffineMap::getMinorIdentityMap(destRank, vecToStoreRank,
                                                        builder.getContext());
-
-  // A write that starts at 0 and fills the dims it writes to needs no mask.
-  bool startsAtZero = llvm::all_of(map.getResults(), [&](AffineExpr expr) {
-    return isZeroInteger(writeIndices[cast<AffineDimExpr>(expr).getPosition()]);
-  });
-  if (startsAtZero &&
-      llvm::equal(vecToStoreShape, applyPermutationMap(map, destShape)))
-    return write;
 
   // Compute the mask and mask the write Op.
   Value maskForWrite =
