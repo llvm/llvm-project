@@ -1813,6 +1813,60 @@ define float @fsub__lhs_nzero__rhs_psub__mode_dynamic_dynamic(float nofpclass(na
 }
 
 ;-------------------------------------------------------------------------------
+; Non-finite arguments
+;-------------------------------------------------------------------------------
+
+define float @fadd__any__nan_inf(float %lhs, float nofpclass(zero sub norm) %rhs) {
+; CHECK-LABEL: define nofpclass(zero sub) float @fadd__any__nan_inf(
+; CHECK-SAME: float [[LHS:%.*]], float nofpclass(zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
+; CHECK-NEXT:    ret float [[ADD]]
+;
+  %add = fadd float %lhs, %rhs
+  ret float %add
+}
+
+define float @fadd__any__nan(float %lhs, float nofpclass(inf zero sub norm) %rhs) {
+; CHECK-LABEL: define nofpclass(zero sub) float @fadd__any__nan(
+; CHECK-SAME: float [[LHS:%.*]], float nofpclass(inf zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
+; CHECK-NEXT:    ret float [[ADD]]
+;
+  %add = fadd float %lhs, %rhs
+  ret float %add
+}
+
+define float @fadd__nan_pinf__nan_pinf(float nofpclass(ninf zero sub norm) %lhs, float nofpclass(ninf zero sub norm) %rhs) {
+; CHECK-LABEL: define nofpclass(ninf zero sub norm) float @fadd__nan_pinf__nan_pinf(
+; CHECK-SAME: float nofpclass(ninf zero sub norm) [[LHS:%.*]], float nofpclass(ninf zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
+; CHECK-NEXT:    ret float [[ADD]]
+;
+  %add = fadd float %lhs, %rhs
+  ret float %add
+}
+
+define float @fsub__nan_pinf__nan_pinf(float nofpclass(ninf zero sub norm) %lhs, float nofpclass(ninf zero sub norm) %rhs) {
+; CHECK-LABEL: define nofpclass(zero sub norm) float @fsub__nan_pinf__nan_pinf(
+; CHECK-SAME: float nofpclass(ninf zero sub norm) [[LHS:%.*]], float nofpclass(ninf zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[LHS]], [[RHS]]
+; CHECK-NEXT:    ret float [[SUB]]
+;
+  %sub = fsub float %lhs, %rhs
+  ret float %sub
+}
+
+define float @fadd__snan_ninf__snan_inf(float nofpclass(qnan pinf zero sub norm) %lhs, float nofpclass(qnan zero sub norm) %rhs) {
+; CHECK-LABEL: define nofpclass(zero sub norm) float @fadd__snan_ninf__snan_inf(
+; CHECK-SAME: float nofpclass(qnan pinf zero sub norm) [[LHS:%.*]], float nofpclass(qnan zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
+; CHECK-NEXT:    ret float [[ADD]]
+;
+  %add = fadd float %lhs, %rhs
+  ret float %add
+}
+
+;-------------------------------------------------------------------------------
 ; Rule out NaN.
 ;-------------------------------------------------------------------------------
 
