@@ -12905,6 +12905,9 @@ SDValue SITargetLowering::LowerINTRINSIC_VOID(SDValue Op,
     return lowerBufferIntrinsicVoid(Op, *BufInfo, DAG);
 
   switch (IntrinsicID) {
+  case Intrinsic::amdgcn_endpgm:
+    // In divergent control flow, the call can be followed by a branch.
+    return lowerTrapEndpgm(Op, DAG);
   case Intrinsic::amdgcn_cluster_load_async_to_lds_b8:
   case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
   case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
