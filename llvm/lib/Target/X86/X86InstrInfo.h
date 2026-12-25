@@ -118,6 +118,18 @@ bool isX87Instruction(MachineInstr &MI);
 /// real instructions (e.g., JMP64m).
 int getFirstAddrOperandIdx(const MachineInstr &MI);
 
+/// An EVEX prefix is 4 bytes, so an EVEX-encoded instruction with both a
+/// 4-byte displacement and a 4-byte immediate is already at the 15-byte
+/// instruction length limit once it needs a SIB byte: 4 (EVEX) + opcode +
+/// ModRM + SIB + disp32 + imm32 = 15. Only one of a SIB byte, a segment
+/// override prefix and an address-size prefix fits.
+/// \returns true if the instruction formed by the immediate \p ImmOp and the
+/// memory operands \p MOs (a frame index, or the five address operands) in
+/// \p MF may need two of them.
+bool isLongEVEXMemImmInstr(const MachineOperand &ImmOp,
+                           ArrayRef<MachineOperand> MOs,
+                           const MachineFunction &MF);
+
 /// Find any constant pool entry associated with a specific instruction operand.
 const Constant *getConstantFromPool(const MachineInstr &MI, unsigned OpNo);
 
