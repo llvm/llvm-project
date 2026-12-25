@@ -16,6 +16,7 @@
 
 #include <any>
 #include <cassert>
+#include <string>
 
 #include "test_macros.h"
 #include "any_helpers.h"
@@ -114,6 +115,42 @@ void test_self_swap() {
     assert(large::count == 0);
 }
 
+// std::string is commonly trivially relocatable: exercise it.
+const std::string short_string = "abc";
+const std::string long_string(100, 'x');
+
+void test_swap_string(const std::string& s1, const std::string& s2) {
+  { // two strings
+    std::any a1 = s1;
+    std::any a2 = s2;
+    a1.swap(a2);
+    assertContains<std::string>(a1, s2);
+    assertContains<std::string>(a2, s1);
+  }
+  { // with an empty any, in both directions
+    std::any a1 = s1;
+    std::any a2;
+    a1.swap(a2);
+    assertEmpty(a1);
+    assertContains<std::string>(a2, s1);
+    a1.swap(a2);
+    assertContains<std::string>(a1, s1);
+    assertEmpty(a2);
+  }
+  { // with another type
+    std::any a1 = s1;
+    std::any a2 = 42;
+    a1.swap(a2);
+    assertContains<int>(a1, 42);
+    assertContains<std::string>(a2, s1);
+  }
+  { // self swap
+    std::any a = s1;
+    a.swap(a);
+    assertContains<std::string>(a, s1);
+  }
+}
+
 int main(int, char**)
 {
     test_noexcept();
@@ -124,6 +161,10 @@ int main(int, char**)
     test_swap<small, large>();
     test_swap<large, small>();
     test_self_swap();
+    test_swap_string(short_string, long_string);
+    test_swap_string(long_string, short_string);
+    test_swap_string(short_string, short_string);
+    test_swap_string(long_string, long_string);
 
-  return 0;
+    return 0;
 }

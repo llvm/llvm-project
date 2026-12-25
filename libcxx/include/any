@@ -88,6 +88,7 @@ namespace std {
 #else
 #  include <__config>
 #  include <__memory/construct_at.h>
+#  include <__memory/relocate_at.h>
 #  include <__type_traits/add_cv_quals.h>
 #  include <__type_traits/add_pointer.h>
 #  include <__type_traits/conditional.h>
@@ -393,8 +394,9 @@ private:
   }
 
   static void __move(any& __this, any& __dest) {
-    _SmallHandler::__create(__dest, std::move(*static_cast<_Tp*>(static_cast<void*>(&__this.__s_.__buf))));
-    __destroy(__this);
+    std::__relocate_at(reinterpret_cast<_Tp*>(&__dest.__s_.__buf), reinterpret_cast<_Tp*>(&__this.__s_.__buf));
+    __dest.__h_ = &_SmallHandler::__handle;
+    __this.__h_ = nullptr;
   }
 
   static void* __get(any& __this, type_info const* __info, const void* __fallback_id) {
