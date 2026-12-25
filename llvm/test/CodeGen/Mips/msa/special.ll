@@ -343,3 +343,77 @@ define i32 @lsa_shift_5(i32 %a, i32 %b) nounwind {
   %sum = add i32 %a, %shift
   ret i32 %sum
 }
+
+; An addend that fits in a signed 16-bit immediate should use ADDIU or DADDIU.
+define i32 @lsa_simm16_addend(i32 %a) nounwind {
+; MSA32-LABEL: lsa_simm16_addend:
+; MSA32:       # %bb.0:
+; MSA32-NEXT:    addiu $1, $zero, 32767
+; MSA32-NEXT:    jr $ra
+; MSA32-NEXT:    lsa $2, $4, $1, 2
+;
+; MSA64-LABEL: lsa_simm16_addend:
+; MSA64:       # %bb.0:
+; MSA64-NEXT:    sll $1, $4, 0
+; MSA64-NEXT:    addiu $2, $zero, 32767
+; MSA64-NEXT:    jr $ra
+; MSA64-NEXT:    lsa $2, $1, $2, 2
+;
+; R6_32-LABEL: lsa_simm16_addend:
+; R6_32:       # %bb.0:
+; R6_32-NEXT:    sll $1, $4, 2
+; R6_32-NEXT:    jr $ra
+; R6_32-NEXT:    addiu $2, $1, 32767
+;
+; R6_64-LABEL: lsa_simm16_addend:
+; R6_64:       # %bb.0:
+; R6_64-NEXT:    sll $1, $4, 0
+; R6_64-NEXT:    sll $1, $1, 2
+; R6_64-NEXT:    jr $ra
+; R6_64-NEXT:    addiu $2, $1, 32767
+  %shift = shl i32 %a, 2
+  %sum = add i32 %shift, 32767
+  ret i32 %sum
+}
+
+define i64 @dlsa_simm16_addend(i64 %a) nounwind {
+; MSA32-LABEL: dlsa_simm16_addend:
+; MSA32:       # %bb.0:
+; MSA32-NEXT:    addiu $1, $zero, -32768
+; MSA32-NEXT:    lsa $3, $5, $1, 2
+; MSA32-NEXT:    sll $1, $5, 2
+; MSA32-NEXT:    sltu $1, $3, $1
+; MSA32-NEXT:    srl $2, $5, 30
+; MSA32-NEXT:    sll $4, $4, 2
+; MSA32-NEXT:    or $2, $4, $2
+; MSA32-NEXT:    addu $1, $2, $1
+; MSA32-NEXT:    jr $ra
+; MSA32-NEXT:    addiu $2, $1, -1
+;
+; MSA64-LABEL: dlsa_simm16_addend:
+; MSA64:       # %bb.0:
+; MSA64-NEXT:    daddiu $1, $zero, -32768
+; MSA64-NEXT:    jr $ra
+; MSA64-NEXT:    dlsa $2, $4, $1, 2
+;
+; R6_32-LABEL: dlsa_simm16_addend:
+; R6_32:       # %bb.0:
+; R6_32-NEXT:    srl $1, $5, 30
+; R6_32-NEXT:    sll $2, $4, 2
+; R6_32-NEXT:    or $1, $2, $1
+; R6_32-NEXT:    sll $2, $5, 2
+; R6_32-NEXT:    addiu $3, $2, -32768
+; R6_32-NEXT:    sltu $2, $3, $2
+; R6_32-NEXT:    addu $1, $1, $2
+; R6_32-NEXT:    jr $ra
+; R6_32-NEXT:    addiu $2, $1, -1
+;
+; R6_64-LABEL: dlsa_simm16_addend:
+; R6_64:       # %bb.0:
+; R6_64-NEXT:    dsll $1, $4, 2
+; R6_64-NEXT:    jr $ra
+; R6_64-NEXT:    daddiu $2, $1, -32768
+  %shift = shl i64 %a, 2
+  %sum = add i64 %shift, -32768
+  ret i64 %sum
+}
