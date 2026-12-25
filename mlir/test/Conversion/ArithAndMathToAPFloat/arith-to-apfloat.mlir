@@ -119,9 +119,9 @@ func.func @subf(%arg0: f4E2M1FN, %arg1: f4E2M1FN) {
 
 // -----
 
-// CHECK: func.func private @_mlir_apfloat_remainder(i32, i64, i64) -> i64
+// CHECK: func.func private @_mlir_apfloat_mod(i32, i64, i64) -> i64
 // CHECK: %[[sem:.*]] = arith.constant 19 : i32
-// CHECK: call @_mlir_apfloat_remainder(%[[sem]], %{{.*}}, %{{.*}}) : (i32, i64, i64) -> i64
+// CHECK: call @_mlir_apfloat_mod(%[[sem]], %{{.*}}, %{{.*}}) : (i32, i64, i64) -> i64
 func.func @remf(%arg0: f4E2M1FN, %arg1: f4E2M1FN) {
   %0 = arith.remf %arg0, %arg1 : f4E2M1FN
   return

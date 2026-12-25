@@ -521,8 +521,8 @@ void ArithToAPFloatConversionPass::runOnOperation() {
       context, "multiply", getOperation());
   patterns.add<BinaryArithOpToAPFloatConversion<arith::DivFOp>>(
       context, "divide", getOperation());
-  patterns.add<BinaryArithOpToAPFloatConversion<arith::RemFOp>>(
-      context, "remainder", getOperation());
+  patterns.add<BinaryArithOpToAPFloatConversion<arith::RemFOp>>(context, "mod",
+                                                                getOperation());
   patterns.add<BinaryArithOpToAPFloatConversion<arith::MinNumFOp>>(
       context, "minnum", getOperation());
   patterns.add<BinaryArithOpToAPFloatConversion<arith::MaxNumFOp>>(
