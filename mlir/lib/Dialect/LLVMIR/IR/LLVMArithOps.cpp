@@ -93,9 +93,11 @@ static Attribute getBoolAttribute(Type type, MLIRContext *ctx, bool value) {
 //===----------------------------------------------------------------------===//
 OpFoldResult LLVM::AddOp::fold(FoldAdaptor adaptor) {
   // x + (y - x) = y
-  if (auto rhsOp = getRhs().getDefiningOp<LLVM::SubOp>())
-    if (rhsOp.getRhs() == getLhs())
-      return rhsOp.getLhs();
+  Value y;
+  // x + (y - x) = y
+  if (matchPattern(getRhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
+                                               matchers::m_Val(getLhs()))))
+    return y;
 
   // (y - x) + x = y
   if (auto lhsOp = getLhs().getDefiningOp<LLVM::SubOp>())
