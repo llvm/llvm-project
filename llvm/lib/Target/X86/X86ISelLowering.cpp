@@ -52367,10 +52367,9 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   unsigned NumElts = VT.getVectorNumElements();
   // The lookups require ZMM registers even for narrower vectors.
-  bool HasLegalLookupTable =
-      Subtarget.hasVBMI() &&
-      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) &&
-      isPowerOf2_32(NumElts) && EltBits >= 8;
+  bool HasLegalLookupTable = Subtarget.hasVBMI() && Subtarget.useAVX512Regs() &&
+                             !Subtarget.useSoftFloat() &&
+                             isPowerOf2_32(NumElts) && EltBits >= 8;
   // Masked signed div/rem can have zero-extended unsigned byte operands.
   bool FitsUnsigned = HasLegalLookupTable && IsSigned && EltBits > 8 &&
                       FitsUnsignedBits(Dividend, 8) &&
