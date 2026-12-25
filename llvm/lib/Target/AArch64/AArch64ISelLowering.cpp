@@ -22276,8 +22276,8 @@ static SDValue performMulHiCombine(SDNode *N, SelectionDAG &DAG,
   if (DCI.isBeforeLegalizeOps()) {
     unsigned ShiftOpc = IsSigned ? ISD::SRA : ISD::SRL;
     EVT ShiftEltVT = DCI.isBeforeLegalize() ? VT.getScalarType() : MVT::i32;
-    SDValue One = DAG.getSplatBuildVector(VT, DL,
-                                          DAG.getConstant(1, DL, ShiftEltVT));
+    SDValue One =
+        DAG.getSplatBuildVector(VT, DL, DAG.getConstant(1, DL, ShiftEltVT));
     return DAG.getNode(ShiftOpc, DL, VT, Q, One);
   }
   unsigned ShiftOpc = IsSigned ? AArch64ISD::VASHR : AArch64ISD::VLSHR;
