@@ -40,6 +40,7 @@ namespace ento {
 class AnalysisManager;
 class CallEvent;
 class CallEventManager;
+class InvalidationRequest;
 
 using ConstraintManagerCreator =
     std::function<std::unique_ptr<ConstraintManager>(ProgramStateManager &,
@@ -315,6 +316,9 @@ public:
   /// \p Call is from a system header, then this is limited to globals declared
   /// in system headers).
   ///
+  /// Prefer InvalidationRequest, which names each of the behaviors this
+  /// function derives from \p Call and \p CausesPointerEscape.
+  ///
   /// This calls the lower-level method \c StoreManager::invalidateRegions to
   /// do the actual invalidation, then calls the checker callbacks which should
   /// be triggered by this event.
@@ -487,6 +491,14 @@ private:
 
   void retain() const { ++refCount; }
   void release() const;
+
+  friend class InvalidationRequest;
+
+  /// Performs \p Req, using \p ITraits in place of the traits of \p Req.
+  /// \param IS if non-null, filled with the invalidated symbols.
+  ProgramStateRef invalidate(const InvalidationRequest &Req,
+                             RegionAndSymbolInvalidationTraits &ITraits,
+                             InvalidatedSymbols *IS) const;
 
   SVal desugarReference(SVal Val) const;
   SVal wrapSymbolicRegion(SVal Base) const;
