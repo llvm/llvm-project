@@ -347,7 +347,10 @@ bool matchExtUaddvToUaddlv(MachineInstr &MI, MachineRegisterInfo &MRI,
   Register ExtSrcReg = ExtMI->getOperand(1).getReg();
   LLT ExtSrcTy = MRI.getType(ExtSrcReg);
   LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  if (ExtSrcTy.getScalarSizeInBits() * 2 > DstTy.getScalarSizeInBits())
+  unsigned SrcSize = ExtSrcTy.getScalarSizeInBits();
+  if (SrcSize != 8 && SrcSize != 16 && SrcSize != 32)
+    return false;
+  if (SrcSize * 2 > DstTy.getScalarSizeInBits())
     return false;
   if ((DstTy.getScalarSizeInBits() == 16 &&
        ExtSrcTy.getNumElements() % 8 == 0 && ExtSrcTy.getNumElements() < 256) ||
@@ -355,6 +358,12 @@ bool matchExtUaddvToUaddlv(MachineInstr &MI, MachineRegisterInfo &MRI,
        ExtSrcTy.getNumElements() % 4 == 0) ||
       (DstTy.getScalarSizeInBits() == 64 &&
        ExtSrcTy.getNumElements() % 4 == 0)) {
+    // The elements are added in twice their size, and the sum is then extended
+    // to DstTy. Make sure that the sum fits into twice the element size.
+    if (SrcSize * 2 < DstTy.getScalarSizeInBits() &&
+        Log2_32_Ceil(ExtSrcTy.getNumElements()) > SrcSize)
+      return false;
+
     std::get<0>(MatchInfo) = ExtSrcReg;
     return true;
   }
