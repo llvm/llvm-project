@@ -226,3 +226,14 @@ using AliasName = A<T, Ts...>;
 AliasName aa([](int){}, 0);
 
 }
+
+namespace GH104767 {
+template <a> long b(); // expected-error {{unknown type name 'a'}} \
+                       // expected-note {{candidate template ignored: template argument for non-type template parameter must be an expression for 1st template parameter}}
+template <typename f = int> struct g {
+  using h = decltype(b<f>()); // expected-error {{no matching function for call to 'b'}}
+  h m_fn1();
+};
+auto o = g(); // expected-note {{in instantiation of template class 'GH104767::g<>' requested here}}
+long a(o.m_fn1());
+} // namespace GH104767

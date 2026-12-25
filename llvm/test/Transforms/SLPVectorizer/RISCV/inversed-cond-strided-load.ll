@@ -62,3 +62,132 @@ entry:
   store i32 %r3, ptr %p3, align 4
   ret i32 %u
 }
+
+define void @gather_slice_bittest_or_i1(ptr %out, <8 x i32> %va, i1 %k0, i1 %k1, i1 %k2, <4 x i32> %vp, <4 x i32> %vq, <4 x i32> %vx, <4 x i32> %vy) {
+; CHECK-LABEL: define void @gather_slice_bittest_or_i1(
+; CHECK-SAME: ptr [[OUT:%.*]], <8 x i32> [[VA:%.*]], i1 [[K0:%.*]], i1 [[K1:%.*]], i1 [[K2:%.*]], <4 x i32> [[VP:%.*]], <4 x i32> [[VQ:%.*]], <4 x i32> [[VX:%.*]], <4 x i32> [[VY:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[PP2:%.*]] = extractelement <4 x i32> [[VP]], i64 2
+; CHECK-NEXT:    [[QQ2:%.*]] = extractelement <4 x i32> [[VQ]], i64 2
+; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[PP2]], [[QQ2]]
+; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <4 x i32> [[VP]], <4 x i32> [[VQ]], <2 x i32> <i32 0, i32 5>
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[VQ]], <4 x i32> [[VP]], <2 x i32> <i32 0, i32 5>
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt <2 x i32> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i1> poison, i1 [[K0]], i64 0
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x i1> [[TMP3]], i1 [[K1]], i64 1
+; CHECK-NEXT:    [[TMP5:%.*]] = or <2 x i1> [[TMP2]], [[TMP4]]
+; CHECK-NEXT:    [[Z2:%.*]] = or i1 [[C2]], [[K2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i32> [[VX]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[VY]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP8:%.*]] = icmp eq <2 x i32> [[TMP6]], [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = icmp ne <2 x i32> [[TMP6]], [[TMP7]]
+; CHECK-NEXT:    [[TMP10:%.*]] = shufflevector <2 x i1> [[TMP8]], <2 x i1> [[TMP9]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <4 x i32> [[VX]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i32> [[VY]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+; CHECK-NEXT:    [[TMP13:%.*]] = icmp slt <2 x i32> [[TMP11]], [[TMP12]]
+; CHECK-NEXT:    [[TMP14:%.*]] = icmp ugt <2 x i32> [[TMP11]], [[TMP12]]
+; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <2 x i1> [[TMP13]], <2 x i1> [[TMP14]], <2 x i32> <i32 0, i32 3>
+; CHECK-NEXT:    [[TMP16:%.*]] = and <8 x i32> [[VA]], splat (i32 1)
+; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq <8 x i32> [[TMP16]], zeroinitializer
+; CHECK-NEXT:    [[TMP18:%.*]] = select <8 x i1> [[TMP17]], <8 x i1> <i1 true, i1 true, i1 true, i1 false, i1 true, i1 true, i1 true, i1 true>, <8 x i1> splat (i1 true)
+; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <2 x i1> [[TMP5]], <2 x i1> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i1> [[TMP18]], <8 x i1> [[TMP19]], <8 x i32> <i32 8, i32 9, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <8 x i1> [[TMP20]], i1 [[Z2]], i64 2
+; CHECK-NEXT:    [[TMP22:%.*]] = shufflevector <2 x i1> [[TMP10]], <2 x i1> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i1> [[TMP21]], <8 x i1> [[TMP22]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 6, i32 7>
+; CHECK-NEXT:    [[TMP24:%.*]] = shufflevector <2 x i1> [[TMP15]], <2 x i1> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP25:%.*]] = shufflevector <8 x i1> [[TMP23]], <8 x i1> [[TMP24]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 8, i32 9>
+; CHECK-NEXT:    [[TMP26:%.*]] = xor <8 x i1> [[TMP18]], [[TMP25]]
+; CHECK-NEXT:    [[TMP27:%.*]] = zext <8 x i1> [[TMP26]] to <8 x i32>
+; CHECK-NEXT:    store <8 x i32> [[TMP27]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a0 = extractelement <8 x i32> %va, i64 0
+  %a1 = extractelement <8 x i32> %va, i64 1
+  %a2 = extractelement <8 x i32> %va, i64 2
+  %a3 = extractelement <8 x i32> %va, i64 3
+  %a4 = extractelement <8 x i32> %va, i64 4
+  %a5 = extractelement <8 x i32> %va, i64 5
+  %a6 = extractelement <8 x i32> %va, i64 6
+  %a7 = extractelement <8 x i32> %va, i64 7
+  %pp0 = extractelement <4 x i32> %vp, i64 0
+  %pp1 = extractelement <4 x i32> %vp, i64 1
+  %pp2 = extractelement <4 x i32> %vp, i64 2
+  %qq0 = extractelement <4 x i32> %vq, i64 0
+  %qq1 = extractelement <4 x i32> %vq, i64 1
+  %qq2 = extractelement <4 x i32> %vq, i64 2
+  %x0 = extractelement <4 x i32> %vx, i64 0
+  %x1 = extractelement <4 x i32> %vx, i64 1
+  %x2 = extractelement <4 x i32> %vx, i64 2
+  %x3 = extractelement <4 x i32> %vx, i64 3
+  %y0 = extractelement <4 x i32> %vy, i64 0
+  %y1 = extractelement <4 x i32> %vy, i64 1
+  %y2 = extractelement <4 x i32> %vy, i64 2
+  %y3 = extractelement <4 x i32> %vy, i64 3
+  %and0 = and i32 %a0, 1
+  %and1 = and i32 %a1, 1
+  %and2 = and i32 %a2, 1
+  %and4 = and i32 %a4, 1
+  %and5 = and i32 %a5, 1
+  %and6 = and i32 %a6, 1
+  %and7 = and i32 %a7, 1
+  %eq0 = icmp eq i32 %and0, 0
+  %eq1 = icmp eq i32 %and1, 0
+  %eq2 = icmp eq i32 %and2, 0
+  %tr3 = trunc i32 %a3 to i1
+  %eq4 = icmp eq i32 %and4, 0
+  %eq5 = icmp eq i32 %and5, 0
+  %eq6 = icmp eq i32 %and6, 0
+  %eq7 = icmp eq i32 %and7, 0
+  %s0 = select i1 %eq0, i1 true, i1 true
+  %s1 = select i1 %eq1, i1 true, i1 true
+  %s2 = select i1 %eq2, i1 true, i1 true
+  %u = or i1 %tr3, false
+  %s4 = select i1 %eq4, i1 true, i1 true
+  %s5 = select i1 %eq5, i1 true, i1 true
+  %s6 = select i1 %eq6, i1 true, i1 true
+  %s7 = select i1 %eq7, i1 true, i1 true
+  %c0 = icmp slt i32 %pp0, %qq0
+  %c1 = icmp sgt i32 %pp1, %qq1
+  %c2 = icmp ugt i32 %pp2, %qq2
+  %z0 = or i1 %c0, %k0
+  %z1 = or i1 %c1, %k1
+  %z2 = or i1 %c2, %k2
+  %k4 = icmp eq i32 %x0, %y0
+  %k5 = icmp ne i32 %x1, %y1
+  %k6 = icmp slt i32 %x2, %y2
+  %k7 = icmp ugt i32 %x3, %y3
+  %r0 = xor i1 %s0, %z0
+  %r1 = xor i1 %s1, %z1
+  %r2 = xor i1 %s2, %z2
+  %r3 = xor i1 %u, %u
+  %r4 = xor i1 %s4, %k4
+  %r5 = xor i1 %s5, %k5
+  %r6 = xor i1 %s6, %k6
+  %r7 = xor i1 %s7, %k7
+  %e0 = zext i1 %r0 to i32
+  %e1 = zext i1 %r1 to i32
+  %e2 = zext i1 %r2 to i32
+  %e3 = zext i1 %r3 to i32
+  %e4 = zext i1 %r4 to i32
+  %e5 = zext i1 %r5 to i32
+  %e6 = zext i1 %r6 to i32
+  %e7 = zext i1 %r7 to i32
+  %p1 = getelementptr inbounds i32, ptr %out, i64 1
+  %p2 = getelementptr inbounds i32, ptr %out, i64 2
+  %p3 = getelementptr inbounds i32, ptr %out, i64 3
+  %p4 = getelementptr inbounds i32, ptr %out, i64 4
+  %p5 = getelementptr inbounds i32, ptr %out, i64 5
+  %p6 = getelementptr inbounds i32, ptr %out, i64 6
+  %p7 = getelementptr inbounds i32, ptr %out, i64 7
+  store i32 %e0, ptr %out, align 4
+  store i32 %e1, ptr %p1, align 4
+  store i32 %e2, ptr %p2, align 4
+  store i32 %e3, ptr %p3, align 4
+  store i32 %e4, ptr %p4, align 4
+  store i32 %e5, ptr %p5, align 4
+  store i32 %e6, ptr %p6, align 4
+  store i32 %e7, ptr %p7, align 4
+  ret void
+}
