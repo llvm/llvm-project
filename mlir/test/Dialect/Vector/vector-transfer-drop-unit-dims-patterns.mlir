@@ -445,6 +445,20 @@ func.func @transfer_write_with_mask_memref_only_unit_dims(
 //       CHECK:   vector.transfer_write %[[VEC]], %[[SUBVIEW]]{{.*}}, %[[MASK]]
 //  CHECK-SAME:     vector<[4]x[4]xf32>, memref<?x?xf32, {{.*}}>
 
+func.func @transfer_read_dynamic_identity_rank_reducing(
+      %arg : memref<1x?x?x4xi8>) -> vector<1x[4]x[4]x4xi8> {
+    %c0 = arith.constant 0 : index
+    %pad = arith.constant 0 : i8
+    %v = vector.transfer_read %arg[%c0, %c0, %c0, %c0], %pad {in_bounds = [true, true, true, true]} :
+      memref<1x?x?x4xi8>, vector<1x[4]x[4]x4xi8>
+    return %v : vector<1x[4]x[4]x4xi8>
+}
+// CHECK-LABEL: func @transfer_read_dynamic_identity_rank_reducing
+//  CHECK-SAME:     %[[ARG:.+]]: memref<1x?x?x4xi8>
+//       CHECK:   %[[SUBVIEW:.+]] = memref.subview %[[ARG]][0, 0, 0, 0]
+//  CHECK-SAME:     memref<1x?x?x4xi8> to memref<?x?x4xi8, strided<[?, 4, 1]>>
+//       CHECK:   vector.transfer_read %[[SUBVIEW]]{{.*}} : memref<?x?x4xi8, strided<[?, 4, 1]>>, vector<[4]x[4]x4xi8>
+
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%root : !transform.any_op {transform.readonly}) {
