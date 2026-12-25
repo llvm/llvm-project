@@ -52359,21 +52359,23 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   };
 
   unsigned NumElts = VT.getVectorNumElements();
-  // The lookups require ZMM registers even for narrower vectors. Avoid the
-  // tables when optimizing for size.
-  bool CanUseLookupTable =
+  // The lookups require ZMM registers even for narrower vectors.
+  bool HasLegalLookupTable =
       Subtarget.hasVBMI() &&
-      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) && NumElts >= 16 &&
-      NumElts <= 64 && isPowerOf2_32(NumElts) && EltBits >= 8 &&
-      !DAG.shouldOptForSize();
+      DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) && NumElts <= 64 &&
+      isPowerOf2_32(NumElts) && EltBits >= 8;
   // Masked signed div/rem can have zero-extended unsigned byte operands.
-  bool UseUnsignedLookup = CanUseLookupTable && IsSigned && EltBits > 8 &&
-                           FitsUnsignedBits(Dividend, 8) &&
-                           FitsUnsignedBits(Divisor, 8);
-  IsSigned = IsSigned && !UseUnsignedLookup;
+  bool FitsUnsigned = HasLegalLookupTable && IsSigned && EltBits > 8 &&
+                      FitsUnsignedBits(Dividend, 8) &&
+                      FitsUnsignedBits(Divisor, 8);
+  bool CanUseLookupTable =
+      HasLegalLookupTable && (EltBits == 8 || FitsUnsigned ||
+                              (FitsBits(Dividend, 8) && FitsBits(Divisor, 8)));
+  // Use the lookup only for at least 16 lanes when optimizing for speed.
   bool UseLookupTableDiv =
-      CanUseLookupTable && (EltBits == 8 || UseUnsignedLookup ||
-                            (FitsBits(Dividend, 8) && FitsBits(Divisor, 8)));
+      CanUseLookupTable && NumElts >= 16 && !DAG.shouldOptForSize();
+  if (UseLookupTableDiv && FitsUnsigned)
+    IsSigned = false;
 
   // i64 needs the qq converts which is AVX512DQ only.
   bool NarrowI64 = EltBits == 64 && Subtarget.hasDQI() &&
