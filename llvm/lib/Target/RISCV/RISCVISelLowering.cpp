@@ -3780,11 +3780,12 @@ static SDValue lowerStrictFP_ROUND_F64ToBF16(SDValue Op, SelectionDAG &DAG,
       AbsSrc = DAG.getNode(ISD::FABS, DL, MVT::f64, Src);
       AbsNarrowAsWide = DAG.getNode(ISD::FABS, DL, MVT::f64, NarrowAsWide);
     }
-    // FIXME: this ordered compare selects to FLT.D, which raises FE_INVALID for
-    // a quiet NaN even though constrained.fptrunc of a qNaN should be quiet.
-    // Shared with the non-strict lowerFP_ROUND_F64ToBF16.
+    // Use a strict compare so the ordered FLT.D does not raise FE_INVALID for a
+    // quiet NaN; a STRICT_FSETCC selects to a quiet compare that saves/restores
+    // fflags.
     SDValue RoundedUp =
-        DAG.getSetCC(DL, XLenVT, AbsSrc, AbsNarrowAsWide, ISD::SETOLT);
+        DAG.getSetCC(DL, XLenVT, AbsSrc, AbsNarrowAsWide, ISD::SETOLT, Chain);
+    Chain = RoundedUp.getValue(1);
     SDValue Bits = IsRV64 ? DAG.getNode(RISCVISD::FMV_X_ANYEXTW_RV64, DL,
                                         XLenVT, NarrowVal)
                           : DAG.getBitcast(XLenVT, NarrowVal);
@@ -3810,8 +3811,7 @@ static SDValue clampToIntRangeForRoundToOdd(SDValue NarrowVal, bool IsSigned,
                                             SDLoc DL, SelectionDAG &DAG) {
   MVT FPValueVT = NarrowVal.getSimpleValueType();
   unsigned Exp = IsSigned ? BitWidth - 1 : BitWidth;
-  const fltSemantics &Sem =
-      FPValueVT == MVT::f32 ? APFloat::IEEEsingle() : APFloat::IEEEdouble();
+  const fltSemantics &Sem = FPValueVT.getFltSemantics();
   APFloat Bound(Sem);
   Bound.convertFromAPInt(APInt::getOneBitSet(Exp + 1, Exp), /*IsSigned=*/false,
                          APFloat::rmNearestTiesToEven);
