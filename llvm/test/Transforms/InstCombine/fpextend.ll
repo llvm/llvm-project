@@ -256,6 +256,53 @@ define float @test18(half %x, half %y) nounwind  {
   ret float %t56
 }
 
+; bfloat has a wider exponent range than half, so neither type is losslessly
+; convertible to the other - the frem must not be narrowed to half.
+define float @frem_fpext_bf16_half_to_f32(bfloat %x, half %y) {
+; CHECK-LABEL: @frem_fpext_bf16_half_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext bfloat [[X:%.*]] to double
+; CHECK-NEXT:    [[YE:%.*]] = fpext half [[Y:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], [[YE]]
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
+; CHECK-NEXT:    ret float [[T]]
+;
+  %xe = fpext bfloat %x to double
+  %ye = fpext half %y to double
+  %r = frem double %xe, %ye
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
+; Same as above with the operands swapped.
+define float @frem_fpext_half_bf16_to_f32(half %x, bfloat %y) {
+; CHECK-LABEL: @frem_fpext_half_bf16_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext half [[X:%.*]] to double
+; CHECK-NEXT:    [[YE:%.*]] = fpext bfloat [[Y:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], [[YE]]
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
+; CHECK-NEXT:    ret float [[T]]
+;
+  %xe = fpext half %x to double
+  %ye = fpext bfloat %y to double
+  %r = frem double %xe, %ye
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
+; bfloat is losslessly convertible to float - narrowing to float is still fine.
+define float @frem_fpext_bf16_f32_to_f32(bfloat %x, float %y) {
+; CHECK-LABEL: @frem_fpext_bf16_f32_to_f32(
+; CHECK-NEXT:    [[TMP1:%.*]] = fpext bfloat [[X:%.*]] to float
+; CHECK-NEXT:    [[TMP2:%.*]] = frem float [[TMP1]], [[Y:%.*]]
+; CHECK-NEXT:    ret float [[TMP2]]
+;
+  %xe = fpext bfloat %x to double
+  %ye = fpext float %y to double
+  %r = frem double %xe, %ye
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
 ; Convert from integer is exact, so convert directly to double.
 
 define double @ItoFtoF_s25_f32_f64(i25 %i) {
