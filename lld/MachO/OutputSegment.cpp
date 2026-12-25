@@ -79,6 +79,27 @@ template <typename T, typename F> static auto compareByOrder(F ord) {
 }
 
 static int segmentOrder(OutputSegment *seg) {
+  // -segment_order explicitly lists segments in their desired layout
+  // order. ld64 only honors it for -preload and static executables; we do
+  // the same. Listed segments are ranked by their position in the list,
+  // an unlisted __PAGEZERO stays first, and unlisted __TEXT / __DATA
+  // follow the listed ones. The Writer always lays out __LINKEDIT last,
+  // regardless of its position in the list.
+  if (config->staticLink && !config->segmentOrder.empty()) {
+    if (seg->name == segment_names::linkEdit)
+      return std::numeric_limits<int>::max();
+    auto it = llvm::find(config->segmentOrder, seg->name);
+    if (it != config->segmentOrder.end())
+      return 1 + (it - config->segmentOrder.begin());
+    if (seg->name == segment_names::pageZero)
+      return 0;
+    size_t numListed = config->segmentOrder.size();
+    if (seg->name == segment_names::text)
+      return numListed + 1;
+    if (seg->name == segment_names::data)
+      return numListed + 2;
+    return numListed + 100 + seg->inputOrder;
+  }
   return StringSwitch<int>(seg->name)
       .Case(segment_names::pageZero, -4)
       .Case(segment_names::text, -3)

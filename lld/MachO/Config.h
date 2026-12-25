@@ -276,6 +276,9 @@ struct Configuration {
   // Page size for a named segment (-seg_page_size): the segment's size is
   // rounded up to a multiple of its page size.
   std::vector<SegmentPageSize> segmentPageSizes;
+  // Explicit segment order (-segment_order); only honored for -static
+  // output, mirroring ld64.
+  std::vector<llvm::StringRef> segmentOrder;
 
   SymtabPresence localSymbolsPresence = SymtabPresence::All;
   SymbolPatterns localSymbolPatterns;

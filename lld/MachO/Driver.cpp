@@ -2472,6 +2472,16 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     config->segmentPageSizes.push_back({segName, size});
   }
 
+  for (const Arg *arg : args.filtered(OPT_segment_order)) {
+    if (!config->segmentOrder.empty()) {
+      error("-segment_order used more than once");
+      continue;
+    }
+    for (StringRef name : llvm::split(arg->getValue(), ':'))
+      if (!name.empty())
+        config->segmentOrder.push_back(saver().save(name));
+  }
+
   if (const Arg *arg =
           args.getLastArg(OPT_flat_namespace, OPT_twolevel_namespace))
     config->namespaceKind = arg->getOption().getID() == OPT_twolevel_namespace
