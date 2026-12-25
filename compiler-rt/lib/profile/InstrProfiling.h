@@ -183,6 +183,9 @@ int __llvm_profile_set_file_object(FILE *File, int EnableMerge);
 /*! \brief Register to write instrumentation data to file at exit. */
 int __llvm_profile_register_write_file_atexit(void);
 
+/*! \brief Register to complete continuous console mode at exit. */
+void __llvm_profile_register_continuous_console_atexit(void);
+
 /*! \brief Initialize the profile runtime. */
 void __llvm_profile_initialize(void);
 
@@ -324,5 +327,23 @@ extern char INSTR_PROF_PROFILE_NAME_VAR[1]; /* __llvm_profile_filename. */
 
 const __llvm_gcov_init_func_struct *__llvm_profile_begin_covinit();
 const __llvm_gcov_init_func_struct *__llvm_profile_end_covinit();
+
+/*!
+ * This structure is used to manage buffered profile data.
+ *
+ * The buffered data is printed to the serial console (stderr) instead of
+ * being written to a file. If the actual data size exceeds the maximum, the
+ * buffer is reallocated to twice the current maximum size.
+ */
+typedef struct ProfBufferSize {
+    uint32_t Max;
+    uint32_t Actual;
+} ProfBufferSize;
+
+/*! \brief Get current buffered profile data size. */
+ProfBufferSize __llvm_profile_get_prof_buffer_size();
+
+/*! \brief Init buffered profile data size with it max size. */
+void __llvm_profile_init_prof_buffer_size(uint32_t MaxSize);
 
 #endif /* PROFILE_INSTRPROFILING_H_ */
