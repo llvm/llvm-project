@@ -695,8 +695,8 @@ ItaniumMangleContextImpl::getEffectiveDeclContext(const Decl *D) {
   }
 
   const DeclContext *DC = D->getDeclContext();
-  if (isa<CapturedDecl>(DC) || isa<OMPDeclareReductionDecl>(DC) ||
-      isa<OMPDeclareMapperDecl>(DC)) {
+  if (isa<CapturedDecl, OMPDeclareReductionDecl, OMPDeclareMapperDecl,
+          RequiresExprBodyDecl>(DC)) {
     return getEffectiveDeclContext(cast<Decl>(DC));
   }
 
@@ -1104,9 +1104,6 @@ void CXXNameMangler::mangleNameWithAbiTags(
     mangleLocalName(GD, AdditionalAbiTags);
     return;
   }
-
-  while (DC->isRequiresExprBody())
-    DC = DC->getParent();
 
   if (DC->isTranslationUnit() || isStdNamespace(DC)) {
     // Check if we have a template.
