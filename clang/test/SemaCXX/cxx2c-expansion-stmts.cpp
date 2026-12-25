@@ -1818,6 +1818,24 @@ void default_arg_in_redecl() {
 
 } // namespace decl_context_issues
 
+namespace GH226738 {
+
+template <int... vals>
+void f(auto...)
+{
+  template for (constexpr int I : {vals...}) {
+    static_assert([I](int r) { return I + r; }(I) == 2 * I);
+    constexpr auto x = [](int r) { return r; }(I);
+    static_assert(x == I);
+  }
+}
+
+void foo() {
+  f<1>();
+}
+
+}
+
 template <> struct std::initializer_list<long> {}; // expected-error {{'std::initializer_list<long>' layout not recognized}}
 
 namespace gh245102 {
