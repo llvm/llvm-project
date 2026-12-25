@@ -4969,8 +4969,8 @@ _mm256_maskz_cvts_biasbf16_bf8(__mmask16 __U, __m256i __A, __m256bh __B) {
 ///    \a __B, using biases from \a __A.
 static __inline__ __m256i __DEFAULT_FN_ATTRS512
 _mm512_cvts_biasbf16_bf8(__m512i __A, __m512bh __B) {
-  return (__m256i)__builtin_ia32_vcvtbiasbf162bf8s_512(
-      (__v32hu)__A, (__v32bf)__B);
+  return (__m256i)__builtin_ia32_vcvtbiasbf162bf8s_512((__v32hu)__A,
+                                                       (__v32bf)__B);
 }
 
 /// Convert 512-bit vector \a __B containing packed BF16 floating-point elements
