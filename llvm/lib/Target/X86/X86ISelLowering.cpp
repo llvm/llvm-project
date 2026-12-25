@@ -52343,15 +52343,15 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   unsigned EltBits = VT.getScalarSizeInBits();
-  auto BothFitBits = [&](unsigned Bits, bool Signed) {
-    auto FitsBits = [&](SDValue V) {
-      return Signed ? DAG.ComputeNumSignBits(V) + Bits > EltBits
-                    : DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
-    };
-    return FitsBits(Dividend) && FitsBits(Divisor);
+  auto FitsBits = [&](SDValue V, unsigned Bits, bool Signed) {
+    return Signed ? DAG.ComputeNumSignBits(V) + Bits > EltBits
+                  : DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
+  };
+  auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
+    return FitsBits(V, APFloat::semanticsPrecision(Sem), IsSigned);
   };
   auto BothFitFP = [&](const fltSemantics &Sem) {
-    return BothFitBits(APFloat::semanticsPrecision(Sem), IsSigned);
+    return FitsFP(Dividend, Sem) && FitsFP(Divisor, Sem);
   };
 
   unsigned NumElts = VT.getVectorNumElements();
@@ -52366,9 +52366,12 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   bool IsSignedByteDiv = IsSigned;
   if (UseByteDiv && EltBits > 8) {
     // C and C++ also promote unsigned bytes to signed integers.
-    bool FitsUnsigned = BothFitBits(8, false);
+    bool FitsUnsigned = FitsBits(Dividend, 8, /*Signed=*/false) &&
+                        FitsBits(Divisor, 8, /*Signed=*/false);
     IsSignedByteDiv = IsSigned && !FitsUnsigned;
-    UseByteDiv = FitsUnsigned || (IsSignedByteDiv && BothFitBits(8, true));
+    UseByteDiv = FitsUnsigned ||
+                 (IsSignedByteDiv && FitsBits(Dividend, 8, /*Signed=*/true) &&
+                  FitsBits(Divisor, 8, /*Signed=*/true));
   }
 
   // i64 needs the qq converts which is AVX512DQ only.
