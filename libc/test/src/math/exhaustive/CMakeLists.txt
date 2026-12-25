@@ -71,6 +71,7 @@ add_fp_unittest(
   DEPENDS
     .exhaustive_test
     libc.src.math.sinf
+    libc.src.__support.macros.properties.cpu_features
     libc.src.__support.math.sinf_float_eval
     libc.src.__support.FPUtil.fp_bits
   LINK_LIBRARIES
@@ -117,6 +118,7 @@ add_fp_unittest(
   DEPENDS
     .exhaustive_test
     libc.src.math.cosf
+    libc.src.__support.macros.properties.cpu_features
     libc.src.__support.math.cosf_float_eval
     libc.src.__support.FPUtil.fp_bits
   LINK_LIBRARIES
@@ -178,6 +180,7 @@ add_fp_unittest(
   DEPENDS
     .exhaustive_test
     libc.src.math.tanf
+    libc.src.__support.macros.properties.cpu_features
     libc.src.__support.math.tanf_float_eval
     libc.src.__support.FPUtil.fp_bits
   LINK_LIBRARIES
@@ -696,6 +699,23 @@ add_fp_unittest(
   DEPENDS
     .exhaustive_test
     libc.src.math.cbrtf
+    libc.src.__support.FPUtil.fp_bits
+  LINK_LIBRARIES
+    -lpthread
+)
+
+add_fp_unittest(
+  float16_test
+  NO_RUN_POSTBUILD
+  NEED_MPFR
+  SUITE
+    libc-math-exhaustive-tests
+  SRCS
+    float16_test.cpp
+  DEPENDS
+    .exhaustive_test
+    libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
   LINK_LIBRARIES
     -lpthread

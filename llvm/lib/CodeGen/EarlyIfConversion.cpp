@@ -152,6 +152,11 @@ private:
   /// Return false if any dependency is incompatible with if conversion.
   bool InstrDependenciesAllowIfConv(MachineInstr *I);
 
+  /// If Reg is defined in Head, add its defining instruction to InsertAfter.
+  /// Returns false if the definition is a terminator, which cannot be
+  /// speculated below.
+  bool regDependencyAllowsIfConv(Register Reg, const MachineBasicBlock *User);
+
   /// Predicate all instructions of the basic block with current condition
   /// except for terminators. Reverse the condition if ReversePredicate is set.
   void PredicateBlock(MachineBasicBlock *MBB, bool ReversePredicate);
@@ -250,6 +255,22 @@ bool SSAIfConv::canSpeculateInstrs(MachineBasicBlock *MBB) {
   return true;
 }
 
+bool SSAIfConv::regDependencyAllowsIfConv(Register Reg,
+                                          const MachineBasicBlock *User) {
+  if (!Reg.isVirtual())
+    return true;
+  MachineInstr *DefMI = MRI->getVRegDef(Reg);
+  if (!DefMI || DefMI->getParent() != Head)
+    return true;
+  if (InsertAfter.insert(DefMI).second)
+    LLVM_DEBUG(dbgs() << printMBBReference(*User) << " depends on " << *DefMI);
+  if (DefMI->isTerminator()) {
+    LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
+    return false;
+  }
+  return true;
+}
+
 /// Check that there is no dependencies preventing if conversion.
 ///
 /// If instruction uses any values that are defined in the head basic block,
@@ -269,18 +290,10 @@ bool SSAIfConv::InstrDependenciesAllowIfConv(MachineInstr *I) {
       for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg()))
         ClobberedRegUnits.set(static_cast<unsigned>(Unit));
 
-    if (!MO.readsReg() || !Reg.isVirtual())
+    if (!MO.readsReg())
       continue;
-    MachineInstr *DefMI = MRI->getVRegDef(Reg);
-    if (!DefMI || DefMI->getParent() != Head)
-      continue;
-    if (InsertAfter.insert(DefMI).second)
-      LLVM_DEBUG(dbgs() << printMBBReference(*I->getParent()) << " depends on "
-                        << *DefMI);
-    if (DefMI->isTerminator()) {
-      LLVM_DEBUG(dbgs() << "Can't insert instructions below terminator.\n");
+    if (!regDependencyAllowsIfConv(Reg, I->getParent()))
       return false;
-    }
   }
   return true;
 }
@@ -792,8 +805,9 @@ private:
   bool tryConvertIf(MachineBasicBlock *);
   void invalidateTraces();
   bool shouldConvertIf();
-  bool isConditionDataDependent();
-  bool doOperandsComeFromMemory(const MachineInstr *ConditionDef);
+  bool isConditionDataDependent(MachineBasicBlock *BB);
+  bool doOperandsComeFromMemory(const MachineInstr *ConditionDef,
+                                MachineBasicBlock *BB);
   bool hasCallOrLoopInRange(const MachineInstr *From, const MachineInstr *To);
 };
 
@@ -993,9 +1007,10 @@ bool EarlyIfConverter::hasCallOrLoopInRange(const MachineInstr *From,
 /// depend on values loaded from memory (unless they are loop invariant,
 /// or come from a constant pool). The walk starts from the definition of
 /// ConditionDef's first operand, which is not ConditionDef itself for
-/// instructions such as FCMPSrr, where that operand is a use.
+/// instructions such as FCMPSrr, where that operand is a use. BB is the block
+/// whose terminator consumes the condition.
 bool EarlyIfConverter::doOperandsComeFromMemory(
-    const MachineInstr *ConditionDef) {
+    const MachineInstr *ConditionDef, MachineBasicBlock *BB) {
   Register Reg = ConditionDef->getOperand(0).getReg();
   if (!Reg.isVirtual())
     return false;
@@ -1003,10 +1018,10 @@ bool EarlyIfConverter::doOperandsComeFromMemory(
   LLVM_DEBUG(dbgs() << "  doOperandsComeFromMemory starting from reg "
                     << printReg(Reg) << "\n");
 
-  // The condition is consumed by the branch terminating Head, so this is the
+  // The condition is consumed by the branch terminating BB, so this is the
   // end of the interval a load has to survive without a call in between.
-  const MachineInstr *Br = &*IfConv.Head->getFirstTerminator();
-  MachineLoop *IfConvLoop = Loops->getLoopFor(IfConv.Head);
+  const MachineInstr *Br = &*BB->getFirstTerminator();
+  MachineLoop *IfConvLoop = Loops->getLoopFor(BB);
 
   // Walk the def-use chain.
   SmallPtrSet<const MachineInstr *, 8> VisitedInstrs;
@@ -1074,9 +1089,9 @@ bool EarlyIfConverter::doOperandsComeFromMemory(
 }
 
 /// Check if the branch condition is data-dependent (comes from memory loads).
-bool EarlyIfConverter::isConditionDataDependent() {
+bool EarlyIfConverter::isConditionDataDependent(MachineBasicBlock *BB) {
   TargetInstrInfo::MachineBranchPredicate MBP;
-  if (TII->analyzeBranchPredicate(*IfConv.Head, MBP, /*AllowModify=*/false))
+  if (TII->analyzeBranchPredicate(*BB, MBP, /*AllowModify=*/false))
     return false;
 
   if (!MBP.ConditionDef)
@@ -1085,8 +1100,9 @@ bool EarlyIfConverter::isConditionDataDependent() {
   // If the branch is biased (not 50/50), don't consider it data dependent.
   // This is to prevent converting unprofitable checks such as
   // `x[i] != 0;`
-  auto TBBProb = MBPI.getEdgeProbability(IfConv.Head, IfConv.TBB);
-  auto FBBProb = MBPI.getEdgeProbability(IfConv.Head, IfConv.FBB);
+  assert(MBP.TrueDest && MBP.FalseDest && "expected both destinations");
+  auto TBBProb = MBPI.getEdgeProbability(BB, MBP.TrueDest);
+  auto FBBProb = MBPI.getEdgeProbability(BB, MBP.FalseDest);
   if (TBBProb != FBBProb) {
     ++NumLikelyBiased;
     return false;
@@ -1095,7 +1111,7 @@ bool EarlyIfConverter::isConditionDataDependent() {
   // Check if operands used to compute the branch condition were loaded recently
   // from memory, starting by the ConditionDef itself and walking up the use-def
   // chain.
-  if (doOperandsComeFromMemory(MBP.ConditionDef)) {
+  if (doOperandsComeFromMemory(MBP.ConditionDef, BB)) {
     ++NumDataDependant;
     return true;
   }
@@ -1177,7 +1193,7 @@ bool EarlyIfConverter::shouldConvertIf() {
   // to recover the extra latency from if-conversion.
   bool DataDependent = false;
   if (Opts.enable_early_ifcvt_data_dependent)
-    DataDependent = isConditionDataDependent();
+    DataDependent = isConditionDataDependent(IfConv.Head);
 
   const unsigned MispredictPenalty = STI->getMispredictionPenalty();
   unsigned CritLimit =

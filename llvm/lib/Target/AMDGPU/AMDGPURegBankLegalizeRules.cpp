@@ -1839,7 +1839,6 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
                     amdgcn_s_nop,
                     amdgcn_s_sethalt,
                     amdgcn_s_setprio,
-                    amdgcn_s_setprio_inc_wg,
                     amdgcn_s_sleep,
                     amdgcn_s_ttracedata_imm,
                     amdgcn_s_wait_asynccnt,

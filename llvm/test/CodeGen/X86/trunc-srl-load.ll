@@ -12,11 +12,11 @@
 define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub64_16:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    andl $48, %ecx
-; X86-NEXT:    shrl $3, %ecx
-; X86-NEXT:    movzwl (%eax,%ecx), %eax
+; X86-NEXT:    andl $48, %eax
+; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    movzwl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub64_16:
@@ -38,11 +38,11 @@ define i16 @extractSub64_16(ptr %word, i32 %idx) nounwind {
 define i16 @extractSub128_16(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub128_16:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    andl $112, %ecx
-; X86-NEXT:    shrl $3, %ecx
-; X86-NEXT:    movzwl (%eax,%ecx), %eax
+; X86-NEXT:    andl $112, %eax
+; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    movzwl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub128_16:
@@ -64,11 +64,11 @@ define i16 @extractSub128_16(ptr %word, i32 %idx) nounwind {
 define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub128_32:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    andl $96, %ecx
-; X86-NEXT:    shrl $3, %ecx
-; X86-NEXT:    movl (%eax,%ecx), %eax
+; X86-NEXT:    andl $96, %eax
+; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    movl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub128_32:
@@ -90,12 +90,12 @@ define i32 @extractSub128_32(ptr %word, i32 %idx) nounwind {
 define i64 @extractSub128_64(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub128_64:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    andl $64, %edx
-; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%ecx,%edx), %eax
-; X86-NEXT:    movl 4(%ecx,%edx), %edx
+; X86-NEXT:    andl $64, %ecx
+; X86-NEXT:    shrl $3, %ecx
+; X86-NEXT:    movl (%edx,%ecx), %eax
+; X86-NEXT:    movl 4(%edx,%ecx), %edx
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub128_64:
@@ -119,9 +119,9 @@ define i8 @extractSub512_8(ptr %word, i32 %idx) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    shrl $3, %ecx
-; X86-NEXT:    andl $63, %ecx
-; X86-NEXT:    movzbl (%eax,%ecx), %eax
+; X86-NEXT:    shrl $3, %eax
+; X86-NEXT:    andl $63, %eax
+; X86-NEXT:    movzbl (%ecx,%eax), %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub512_8:
@@ -145,10 +145,10 @@ define i64 @extractSub512_64(ptr %word, i32 %idx) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    andl $56, %edx
-; X86-NEXT:    movl (%ecx,%edx), %eax
-; X86-NEXT:    movl 4(%ecx,%edx), %edx
+; X86-NEXT:    shrl $3, %ecx
+; X86-NEXT:    andl $56, %ecx
+; X86-NEXT:    movl (%edx,%ecx), %eax
+; X86-NEXT:    movl 4(%edx,%ecx), %edx
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub512_64:
@@ -173,15 +173,15 @@ define i128 @extractSub512_128(ptr %word, i32 %idx) nounwind {
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    andl $48, %edx
-; X86-NEXT:    movl (%ecx,%edx), %esi
-; X86-NEXT:    movl 4(%ecx,%edx), %edi
-; X86-NEXT:    movl 8(%ecx,%edx), %ebx
-; X86-NEXT:    movl 12(%ecx,%edx), %ecx
+; X86-NEXT:    shrl $3, %ecx
+; X86-NEXT:    andl $48, %ecx
+; X86-NEXT:    movl (%edx,%ecx), %esi
+; X86-NEXT:    movl 4(%edx,%ecx), %edi
+; X86-NEXT:    movl 8(%edx,%ecx), %ebx
+; X86-NEXT:    movl 12(%edx,%ecx), %ecx
 ; X86-NEXT:    movl %ecx, 12(%eax)
 ; X86-NEXT:    movl %ebx, 8(%eax)
 ; X86-NEXT:    movl %edi, 4(%eax)
@@ -212,11 +212,11 @@ define i64 @extractSub4096_64(ptr %word, i32 %idx) nounwind {
 ; X86-LABEL: extractSub4096_64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl $4032, %edx # imm = 0xFC0
-; X86-NEXT:    andl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%ecx,%edx), %eax
-; X86-NEXT:    movl 4(%ecx,%edx), %edx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    andl $4032, %ecx # imm = 0xFC0
+; X86-NEXT:    shrl $3, %ecx
+; X86-NEXT:    movl (%edx,%ecx), %eax
+; X86-NEXT:    movl 4(%edx,%ecx), %edx
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: extractSub4096_64:
@@ -233,4 +233,37 @@ define i64 @extractSub4096_64(ptr %word, i32 %idx) nounwind {
   %sub = lshr i4096 %ld, %sh
   %res = trunc i4096 %sub to i64
   ret i64 %res
+}
+
+; The shift amount is only known to be 0 or 32 because of the nuw flags. If it
+; is poison, the narrow load must still stay in bounds (#251652).
+define i32 @extractSub64_32_nuw_amt(ptr %word, i32 %idx) nounwind {
+; X86-LABEL: extractSub64_32_nuw_amt:
+; X86:       # %bb.0:
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    shlb $5, %al
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movb $32, %dl
+; X86-NEXT:    subb %al, %dl
+; X86-NEXT:    andl $32, %edx
+; X86-NEXT:    shrl $3, %edx
+; X86-NEXT:    movl (%ecx,%edx), %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: extractSub64_32_nuw_amt:
+; X64:       # %bb.0:
+; X64-NEXT:    shll $5, %esi
+; X64-NEXT:    movl $32, %eax
+; X64-NEXT:    subl %esi, %eax
+; X64-NEXT:    andl $32, %eax
+; X64-NEXT:    shrl $3, %eax
+; X64-NEXT:    movl (%rdi,%rax), %eax
+; X64-NEXT:    retq
+  %idx_shl = shl nuw nsw i32 %idx, 5
+  %idx_sub = sub nuw nsw i32 32, %idx_shl
+  %sh = zext nneg i32 %idx_sub to i64
+  %ld = load i64, ptr %word, align 8
+  %sub = lshr i64 %ld, %sh
+  %res = trunc i64 %sub to i32
+  ret i32 %res
 }
