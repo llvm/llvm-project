@@ -6539,21 +6539,86 @@ define <4 x float>@test_int_x86_avx512_mask_vfmadd_ss_rm(<4 x float> %x0, <4 x f
 }
 
 
+; FIXME: PR255632 - The load is the addend, not a multiplicand.
 define <4 x float>@test_int_x86_avx512_maskz_vfmadd_ss_rm(<4 x float> %x0, <4 x float> %x1,ptr%ptr_b ,i8 %x3,i32 %x4) {
-; CHECK-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_rm:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; CHECK-NEXT:    vmovss {{.*#+}} xmm0 = xmm1[0],xmm0[1,2,3]
-; CHECK-NEXT:    ret{{[l|q]}}
+; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_rm:
+; X64:       # %bb.0:
+; X64-NEXT:    kmovw %esi, %k1
+; X64-NEXT:    vfmadd132ss {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_rm:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    kmovw %ecx, %k1
+; X86-NEXT:    vfmadd132ss {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X86-NEXT:    retl
   %q = load float, ptr %ptr_b
   %vecinit.i = insertelement <4 x float> undef, float %q, i32 0
   %1 = extractelement <4 x float> %x0, i64 0
   %2 = extractelement <4 x float> %x1, i64 0
   %3 = extractelement <4 x float> %vecinit.i, i64 0
   %4 = call float @llvm.fma.f32(float %1, float %2, float %3)
-  %5 = select i1 false, float %4, float 0.000000e+00
-  %6 = insertelement <4 x float> %x0, float %5, i64 0
-  ret <4 x float> %6
+  %5 = bitcast i8 %x3 to <8 x i1>
+  %6 = extractelement <8 x i1> %5, i64 0
+  %7 = select i1 %6, float %4, float 0.000000e+00
+  %8 = insertelement <4 x float> %x0, float %7, i64 0
+  ret <4 x float> %8
+}
+
+; FIXME: PR255632 - The load is the addend, not a multiplicand.
+define <2 x double> @test_int_x86_avx512_maskz_vfmadd_sd_rm(<2 x double> %x0, <2 x double> %x1, ptr %ptr_b, i8 %x3) {
+; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_sd_rm:
+; X64:       # %bb.0:
+; X64-NEXT:    kmovw %esi, %k1
+; X64-NEXT:    vfmadd132sd {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_sd_rm:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    kmovw %ecx, %k1
+; X86-NEXT:    vfmadd132sd {{.*#+}} xmm0 {%k1} {z} = (xmm0 * mem) + xmm1
+; X86-NEXT:    retl
+  %a = extractelement <2 x double> %x0, i64 0
+  %b = extractelement <2 x double> %x1, i64 0
+  %c = load double, ptr %ptr_b
+  %fma = call double @llvm.fma.f64(double %a, double %b, double %c)
+  %mask = bitcast i8 %x3 to <8 x i1>
+  %bit = extractelement <8 x i1> %mask, i64 0
+  %sel = select i1 %bit, double %fma, double 0.000000e+00
+  %res = insertelement <2 x double> %x0, double %sel, i64 0
+  ret <2 x double> %res
+}
+
+; FIXME: PR255632 - The load should be folded.
+define <4 x float> @test_int_x86_avx512_maskz_vfmadd_ss_load1(<4 x float> %x0, ptr %ptr_b, <4 x float> %x1, i8 %x3) {
+; X64-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_load1:
+; X64:       # %bb.0:
+; X64-NEXT:    vmovss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; X64-NEXT:    kmovw %esi, %k1
+; X64-NEXT:    vfmadd213ss {{.*#+}} xmm0 {%k1} {z} = (xmm2 * xmm0) + xmm1
+; X64-NEXT:    retq
+;
+; X86-LABEL: test_int_x86_avx512_maskz_vfmadd_ss_load1:
+; X86:       # %bb.0:
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    vmovss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; X86-NEXT:    kmovw %eax, %k1
+; X86-NEXT:    vfmadd213ss {{.*#+}} xmm0 {%k1} {z} = (xmm2 * xmm0) + xmm1
+; X86-NEXT:    retl
+  %a = extractelement <4 x float> %x0, i64 0
+  %b = load float, ptr %ptr_b
+  %c = extractelement <4 x float> %x1, i64 0
+  %fma = call float @llvm.fma.f32(float %a, float %b, float %c)
+  %mask = bitcast i8 %x3 to <8 x i1>
+  %bit = extractelement <8 x i1> %mask, i64 0
+  %sel = select i1 %bit, float %fma, float 0.000000e+00
+  %res = insertelement <4 x float> %x0, float %sel, i64 0
+  ret <4 x float> %res
 }
 
 define <16 x i32> @test_x86_avx512_psll_d_512(<16 x i32> %a0, <4 x i32> %a1) {
