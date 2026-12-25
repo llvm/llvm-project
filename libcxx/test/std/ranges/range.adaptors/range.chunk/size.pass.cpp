@@ -17,8 +17,6 @@
 #include <ranges>
 #include <vector>
 
-#include "test_iterators.h"
-
 constexpr bool test() {
   std::vector<int> vector        = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
   std::vector<int> empty_vector  = {};
