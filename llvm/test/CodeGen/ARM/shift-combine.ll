@@ -677,14 +677,10 @@ define arm_aapcscc void @test_shift16_mask15(ptr nocapture %p) {
 ; CHECK-V6M-LABEL: test_shift16_mask15:
 ; CHECK-V6M:       @ %bb.0: @ %entry
 ; CHECK-V6M-NEXT:    ldrh r1, [r0, #2]
-; CHECK-V6M-NEXT:    ldr r2, .LCPI21_0
-; CHECK-V6M-NEXT:    ands r2, r1
-; CHECK-V6M-NEXT:    str r2, [r0]
+; CHECK-V6M-NEXT:    lsls r1, r1, #17
+; CHECK-V6M-NEXT:    lsrs r1, r1, #17
+; CHECK-V6M-NEXT:    str r1, [r0]
 ; CHECK-V6M-NEXT:    bx lr
-; CHECK-V6M-NEXT:    .p2align 2
-; CHECK-V6M-NEXT:  @ %bb.1:
-; CHECK-V6M-NEXT:  .LCPI21_0:
-; CHECK-V6M-NEXT:    .long 32767 @ 0x7fff
 entry:
   %0 = load i32, ptr %p, align 4
   %shl = lshr i32 %0, 16

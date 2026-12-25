@@ -2334,9 +2334,8 @@ define i32 @bzhi32_constant_mask32(i32 %val) nounwind {
 ;
 ; V6M-LABEL: bzhi32_constant_mask32:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    movs r1, #1
-; V6M-NEXT:    lsls r1, r1, #31
-; V6M-NEXT:    bics r0, r1
+; V6M-NEXT:    lsls r0, r0, #1
+; V6M-NEXT:    lsrs r0, r0, #1
 ; V6M-NEXT:    bx lr
   %masked = and i32 %val, 2147483647
   ret i32 %masked
@@ -2363,10 +2362,9 @@ define i32 @bzhi32_constant_mask32_load(ptr %val) nounwind {
 ;
 ; V6M-LABEL: bzhi32_constant_mask32_load:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    movs r1, #1
-; V6M-NEXT:    lsls r1, r1, #31
 ; V6M-NEXT:    ldr r0, [r0]
-; V6M-NEXT:    bics r0, r1
+; V6M-NEXT:    lsls r0, r0, #1
+; V6M-NEXT:    lsrs r0, r0, #1
 ; V6M-NEXT:    bx lr
   %val1 = load i32, ptr %val
   %masked = and i32 %val1, 2147483647
@@ -2391,13 +2389,9 @@ define i32 @bzhi32_constant_mask16(i32 %val) nounwind {
 ;
 ; V6M-LABEL: bzhi32_constant_mask16:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    ldr r1, .LCPI41_0
-; V6M-NEXT:    ands r0, r1
+; V6M-NEXT:    lsls r0, r0, #17
+; V6M-NEXT:    lsrs r0, r0, #17
 ; V6M-NEXT:    bx lr
-; V6M-NEXT:    .p2align 2
-; V6M-NEXT:  @ %bb.1:
-; V6M-NEXT:  .LCPI41_0:
-; V6M-NEXT:    .long 32767 @ 0x7fff
   %masked = and i32 %val, 32767
   ret i32 %masked
 }
@@ -2423,14 +2417,10 @@ define i32 @bzhi32_constant_mask16_load(ptr %val) nounwind {
 ;
 ; V6M-LABEL: bzhi32_constant_mask16_load:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    ldr r1, [r0]
-; V6M-NEXT:    ldr r0, .LCPI42_0
-; V6M-NEXT:    ands r0, r1
+; V6M-NEXT:    ldr r0, [r0]
+; V6M-NEXT:    lsls r0, r0, #17
+; V6M-NEXT:    lsrs r0, r0, #17
 ; V6M-NEXT:    bx lr
-; V6M-NEXT:    .p2align 2
-; V6M-NEXT:  @ %bb.1:
-; V6M-NEXT:  .LCPI42_0:
-; V6M-NEXT:    .long 32767 @ 0x7fff
   %val1 = load i32, ptr %val
   %masked = and i32 %val1, 32767
   ret i32 %masked
@@ -2511,9 +2501,8 @@ define i64 @bzhi64_constant_mask64(i64 %val) nounwind {
 ;
 ; V6M-LABEL: bzhi64_constant_mask64:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    movs r2, #3
-; V6M-NEXT:    lsls r2, r2, #30
-; V6M-NEXT:    bics r1, r2
+; V6M-NEXT:    lsls r1, r1, #2
+; V6M-NEXT:    lsrs r1, r1, #2
 ; V6M-NEXT:    bx lr
   %masked = and i64 %val, 4611686018427387903
   ret i64 %masked
@@ -2540,11 +2529,10 @@ define i64 @bzhi64_constant_mask64_load(ptr %val) nounwind {
 ;
 ; V6M-LABEL: bzhi64_constant_mask64_load:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    movs r1, #3
-; V6M-NEXT:    lsls r3, r1, #30
 ; V6M-NEXT:    ldr r2, [r0]
-; V6M-NEXT:    ldr r1, [r0, #4]
-; V6M-NEXT:    bics r1, r3
+; V6M-NEXT:    ldr r0, [r0, #4]
+; V6M-NEXT:    lsls r0, r0, #2
+; V6M-NEXT:    lsrs r1, r0, #2
 ; V6M-NEXT:    mov r0, r2
 ; V6M-NEXT:    bx lr
   %val1 = load i64, ptr %val
@@ -2573,9 +2561,8 @@ define i64 @bzhi64_constant_mask32(i64 %val) nounwind {
 ;
 ; V6M-LABEL: bzhi64_constant_mask32:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    movs r1, #1
-; V6M-NEXT:    lsls r1, r1, #31
-; V6M-NEXT:    bics r0, r1
+; V6M-NEXT:    lsls r0, r0, #1
+; V6M-NEXT:    lsrs r0, r0, #1
 ; V6M-NEXT:    movs r1, #0
 ; V6M-NEXT:    bx lr
   %masked = and i64 %val, 2147483647
@@ -2606,10 +2593,9 @@ define i64 @bzhi64_constant_mask32_load(ptr %val) nounwind {
 ;
 ; V6M-LABEL: bzhi64_constant_mask32_load:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    movs r1, #1
-; V6M-NEXT:    lsls r1, r1, #31
 ; V6M-NEXT:    ldr r0, [r0]
-; V6M-NEXT:    bics r0, r1
+; V6M-NEXT:    lsls r0, r0, #1
+; V6M-NEXT:    lsrs r0, r0, #1
 ; V6M-NEXT:    movs r1, #0
 ; V6M-NEXT:    bx lr
   %val1 = load i64, ptr %val
@@ -2638,14 +2624,10 @@ define i64 @bzhi64_constant_mask16(i64 %val) nounwind {
 ;
 ; V6M-LABEL: bzhi64_constant_mask16:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    ldr r1, .LCPI49_0
-; V6M-NEXT:    ands r0, r1
+; V6M-NEXT:    lsls r0, r0, #17
+; V6M-NEXT:    lsrs r0, r0, #17
 ; V6M-NEXT:    movs r1, #0
 ; V6M-NEXT:    bx lr
-; V6M-NEXT:    .p2align 2
-; V6M-NEXT:  @ %bb.1:
-; V6M-NEXT:  .LCPI49_0:
-; V6M-NEXT:    .long 32767 @ 0x7fff
   %masked = and i64 %val, 32767
   ret i64 %masked
 }
@@ -2674,15 +2656,11 @@ define i64 @bzhi64_constant_mask16_load(ptr %val) nounwind {
 ;
 ; V6M-LABEL: bzhi64_constant_mask16_load:
 ; V6M:       @ %bb.0:
-; V6M-NEXT:    ldr r1, [r0]
-; V6M-NEXT:    ldr r0, .LCPI50_0
-; V6M-NEXT:    ands r0, r1
+; V6M-NEXT:    ldr r0, [r0]
+; V6M-NEXT:    lsls r0, r0, #17
+; V6M-NEXT:    lsrs r0, r0, #17
 ; V6M-NEXT:    movs r1, #0
 ; V6M-NEXT:    bx lr
-; V6M-NEXT:    .p2align 2
-; V6M-NEXT:  @ %bb.1:
-; V6M-NEXT:  .LCPI50_0:
-; V6M-NEXT:    .long 32767 @ 0x7fff
   %val1 = load i64, ptr %val
   %masked = and i64 %val1, 32767
   ret i64 %masked
