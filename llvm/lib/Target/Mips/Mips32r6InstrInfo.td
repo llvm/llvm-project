@@ -699,11 +699,8 @@ class COP2ST_DESC_BASE<string instr_asm, RegisterOperand COPOpnd> {
 class SDC2_R6_DESC : COP2ST_DESC_BASE<"sdc2", COP2Opnd>;
 class SWC2_R6_DESC : COP2ST_DESC_BASE<"swc2", COP2Opnd>;
 
-// Keep using the MSA instructions when both encodings are available.
 class LSA_R6_DESC_BASE<string instr_asm, RegisterOperand RO>
-    : MipsR6Arch<instr_asm>, LSA_DESC_BASE<instr_asm, RO> {
-  list<Predicate> ASEPredicate = [NoMSA];
-}
+    : MipsR6Arch<instr_asm>, LSA_DESC_BASE<instr_asm, RO>;
 
 class LSA_R6_DESC : LSA_R6_DESC_BASE<"lsa", GPR32Opnd>;
 
@@ -863,7 +860,8 @@ let AdditionalPredicates = [NotInMicroMips] in {
   def LDC2_R6 : LDC2_R6_ENC, LDC2_R6_DESC, ISA_MIPS32R6;
   def LL_R6 : LL_R6_ENC, LL_R6_DESC, PTR_32, ISA_MIPS32R6;
 }
-def LSA_R6 : R6MMR6Rel, LSA_R6_ENC, LSA_R6_DESC, ISA_MIPS32R6;
+// LSA is also defined as an MSA instruction, which is used when MSA is enabled.
+def LSA_R6 : R6MMR6Rel, LSA_R6_ENC, LSA_R6_DESC, ISA_MIPS32R6, ASE_NOT_MSA;
 let AdditionalPredicates = [NotInMicroMips] in {
   def LWC2_R6 : LWC2_R6_ENC, LWC2_R6_DESC, ISA_MIPS32R6;
 }

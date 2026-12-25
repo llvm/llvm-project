@@ -256,7 +256,7 @@ def HasEVA       :    Predicate<"Subtarget->hasEVA()">,
                       AssemblerPredicate<(all_of FeatureEVA)>;
 def HasMSA : Predicate<"Subtarget->hasMSA()">,
              AssemblerPredicate<(all_of FeatureMSA)>;
-def NoMSA : Predicate<"!Subtarget->hasMSA()">;
+def NotMSA : Predicate<"!Subtarget->hasMSA()">;
 def HasMadd4 : Predicate<"!Subtarget->disableMadd4()">,
                AssemblerPredicate<(none_of FeatureNoMadd4)>;
 def HasMT  : Predicate<"Subtarget->hasMT()">,
@@ -518,6 +518,10 @@ class ASE_MIPS64_CNMIPS {
 
 class ASE_MSA {
   list<Predicate> ASEPredicate = [HasMSA];
+}
+
+class ASE_NOT_MSA {
+  list<Predicate> ASEPredicate = [NotMSA];
 }
 
 class ASE_MSA_NOT_MSA64 {
