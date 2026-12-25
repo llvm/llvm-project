@@ -305,13 +305,13 @@ Value va_value(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z8va_valueiz(
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_Value>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) {{.*}}return_slot : !cir.ptr<!rec_Value>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_Value>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:     %[[REGSLOT:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_Value>
 // CIR:     cir.copy %[[REGSLOT]] align(8) to %[[REG]] align(16) : !cir.ptr<!rec_Value>
 // CIR:   %[[RES:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_Value>
-// CIR:   cir.copy %[[RES]] align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_Value>
+// CIR:   cir.copy %[[RES]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_Value>
 
 // LLVM-LABEL: define dso_local { i64, i64 } @_Z8va_valueiz(i32 noundef %{{[^,)]+}}, ...)
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{[^,)]+}}, ptr align 8 %{{[^,)]+}}, i64 16, i1 false)
@@ -328,13 +328,13 @@ WideInt va_wide(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z7va_wideiz(
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_WideInt>
+// CIR:   %[[RETVAL:.+]] = cir.alloca "" align(16) {{.*}}return_slot : !cir.ptr<!rec_WideInt>
 // CIR:   %[[REG:.+]] = cir.alloca "vaarg.reg" align(16) : !cir.ptr<!rec_WideInt>
 // CIR:   %[[ADDR:.+]] = cir.ternary(
 // CIR:     %[[REGSLOT:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_WideInt>
 // CIR:     cir.copy %[[REGSLOT]] align(8) to %[[REG]] align(16) : !cir.ptr<!rec_WideInt>
 // CIR:   %[[RES:.+]] = cir.cast bitcast %[[ADDR]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_WideInt>
-// CIR:   cir.copy %[[RES]] align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_WideInt>
+// CIR:   cir.copy %[[RES]] align(16) to %[[RETVAL]] align(16) : !cir.ptr<!rec_WideInt>
 
 // LLVMCIR-LABEL: define dso_local i128 @_Z7va_wideiz(i32 noundef %{{[^,)]+}}, ...)
 // OGCG-LABEL:    define dso_local { i64, i64 } @_Z7va_wideiz(i32 noundef %{{[^,)]+}}, ...)
@@ -352,17 +352,12 @@ Arg va_arg_arg(int n, ...) {
 }
 
 // CIR-LABEL: cir.func {{.*}} @_Z10va_arg_argiz(%arg0: !cir.ptr<!rec_Arg> {llvm.align = 16 : i64, llvm.dead_on_unwind, llvm.noalias, llvm.sret = !rec_Arg, llvm.writable} loc({{[^)]+}}), %arg1: !s32i {llvm.noundef} loc({{[^)]+}}), ...)
-// CIR:   %[[TMP:.+]] = cir.alloca "vaarg.tmp" align(16) : !cir.ptr<!rec_Arg>
 // CIR:   %[[RES:.+]] = cir.cast bitcast %{{[^ ]+}} : !cir.ptr<!u8i> -> !cir.ptr<!rec_Arg>
-// CIR:   cir.copy %[[RES]] align(16) to %[[TMP]] align(16) : !cir.ptr<!rec_Arg>
-// CIR:   cir.copy %[[TMP]] align(16) to %arg0 align(16) : !cir.ptr<!rec_Arg>
+// CIR:   cir.copy %[[RES]] align(16) to %arg0 align(16) : !cir.ptr<!rec_Arg>
 
 // LLVM-LABEL: define dso_local void @_Z10va_arg_argiz(ptr dead_on_unwind noalias writable sret(%struct.Arg) align 16 %{{[^,)]+}}, i32 noundef %{{[^,)]+}}, ...)
-// LLVMCIR:   %[[TMP:.+]] = alloca %struct.Arg, align 16
-// LLVMCIR:   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %[[TMP]], ptr align 16 %{{[^,)]+}}, i64 32, i1 false)
-// LLVMCIR:   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{[^,)]+}}, ptr align 16 %[[TMP]], i64 32, i1 false)
-// OGCG:      %[[AREA:.+]] = call ptr @llvm.ptrmask.p0.i64(
-// OGCG:      call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{[^,)]+}}, ptr align 16 %[[AREA]], i64 32, i1 false)
+// LLVM:      %[[AREA:.+]] = call ptr @llvm.ptrmask.p0.i64(
+// LLVM:      call void @llvm.memcpy.p0.p0.i64(ptr align 16 %{{[^,)]+}}, ptr align 16 %[[AREA]], i64 32, i1 false)
 
 // NOMOVE-LABEL: define {{.*}}@_Z10va_arg_argiz(
 // NOMOVE-NOT: {{(load|store)( volatile| atomic)* (x86_fp80|<[0-9]+ x x86_fp80>|<?\{ ?x86_fp80|%struct\.|%union\.)}}
