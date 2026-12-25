@@ -462,6 +462,16 @@ struct WMMAOpcodeMappingInfo {
   unsigned Opcode3Addr;
 };
 
+// A conversion that saturates only with MODE.FP16_OVFL set, and the real
+// instruction SIModeRegister rewrites it to.
+struct FP16OvflSatMappingInfo {
+  unsigned SatOpcode;
+  unsigned RealOpcode;
+};
+
+LLVM_READONLY
+const FP16OvflSatMappingInfo *getFP16OvflSatMappingInfo(unsigned SatOpcode);
+
 LLVM_READONLY
 const MIMGMIPMappingInfo *getMIMGMIPMappingInfo(unsigned MIP);
 
