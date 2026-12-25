@@ -156,6 +156,45 @@ arith::CmpIPredicate arith::invertPredicate(arith::CmpIPredicate pred) {
   llvm_unreachable("unknown cmpi predicate kind");
 }
 
+/// Invert a floating-point comparison predicate.
+arith::CmpFPredicate arith::invertPredicate(arith::CmpFPredicate pred) {
+  switch (pred) {
+  case arith::CmpFPredicate::AlwaysFalse:
+    return arith::CmpFPredicate::AlwaysTrue;
+  case arith::CmpFPredicate::OEQ:
+    return arith::CmpFPredicate::UNE;
+  case arith::CmpFPredicate::OGT:
+    return arith::CmpFPredicate::ULE;
+  case arith::CmpFPredicate::OGE:
+    return arith::CmpFPredicate::ULT;
+  case arith::CmpFPredicate::OLT:
+    return arith::CmpFPredicate::UGE;
+  case arith::CmpFPredicate::OLE:
+    return arith::CmpFPredicate::UGT;
+  case arith::CmpFPredicate::ONE:
+    return arith::CmpFPredicate::UEQ;
+  case arith::CmpFPredicate::ORD:
+    return arith::CmpFPredicate::UNO;
+  case arith::CmpFPredicate::UEQ:
+    return arith::CmpFPredicate::ONE;
+  case arith::CmpFPredicate::UGT:
+    return arith::CmpFPredicate::OLE;
+  case arith::CmpFPredicate::UGE:
+    return arith::CmpFPredicate::OLT;
+  case arith::CmpFPredicate::ULT:
+    return arith::CmpFPredicate::OGE;
+  case arith::CmpFPredicate::ULE:
+    return arith::CmpFPredicate::OGT;
+  case arith::CmpFPredicate::UNE:
+    return arith::CmpFPredicate::OEQ;
+  case arith::CmpFPredicate::UNO:
+    return arith::CmpFPredicate::ORD;
+  case arith::CmpFPredicate::AlwaysTrue:
+    return arith::CmpFPredicate::AlwaysFalse;
+  }
+  llvm_unreachable("unknown cmpf predicate kind");
+}
+
 /// Equivalent to
 /// convertRoundingModeToLLVM(convertArithRoundingModeToLLVM(roundingMode)).
 ///
@@ -183,6 +222,11 @@ convertArithRoundingModeToLLVMIR(std::optional<RoundingMode> roundingMode) {
 
 static arith::CmpIPredicateAttr invertPredicate(arith::CmpIPredicateAttr pred) {
   return arith::CmpIPredicateAttr::get(pred.getContext(),
+                                       invertPredicate(pred.getValue()));
+}
+
+static arith::CmpFPredicateAttr invertPredicate(arith::CmpFPredicateAttr pred) {
+  return arith::CmpFPredicateAttr::get(pred.getContext(),
                                        invertPredicate(pred.getValue()));
 }
 
@@ -1321,8 +1365,8 @@ OpFoldResult arith::XOrIOp::fold(FoldAdaptor adaptor) {
 
 void arith::XOrIOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
                                                 MLIRContext *context) {
-  patterns.add<XOrIXOrIConstant, XOrINotCmpI, XOrIOfExtUI, XOrIOfExtSI>(
-      context);
+  patterns.add<XOrIXOrIConstant, XOrINotCmpI, XOrINotCmpF, XOrIOfExtUI,
+               XOrIOfExtSI>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1368,14 +1412,15 @@ OpFoldResult arith::FlushDenormalsOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult arith::AddFOp::fold(FoldAdaptor adaptor) {
-  // addf(x, -0) -> x
-  if (matchPattern(adaptor.getRhs(), m_NegZeroFloat()))
+  auto rm = getRoundingmode();
+  // Under downward rounding, +0 + -0 is -0.
+  if (rm != RoundingMode::downward &&
+      matchPattern(adaptor.getRhs(), m_NegZeroFloat()))
     return getLhs();
-  if (matchPattern(adaptor.getRhs(), m_PosZeroFloat()) &&
-      bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz))
+  if (bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz) &&
+      matchPattern(adaptor.getRhs(), m_AnyZeroFloat()))
     return getLhs();
 
-  auto rm = getRoundingmode();
   return constFoldBinaryOp<FloatAttr>(
       adaptor.getOperands(), [rm](const APFloat &a, const APFloat &b) {
         APFloat result(a);
@@ -1394,14 +1439,15 @@ void arith::AddFOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
 //===----------------------------------------------------------------------===//
 
 OpFoldResult arith::SubFOp::fold(FoldAdaptor adaptor) {
-  // subf(x, +0) -> x
-  if (matchPattern(adaptor.getRhs(), m_PosZeroFloat()))
+  auto rm = getRoundingmode();
+  // Under downward rounding, +0 - +0 is -0.
+  if (rm != RoundingMode::downward &&
+      matchPattern(adaptor.getRhs(), m_PosZeroFloat()))
     return getLhs();
-  if (matchPattern(adaptor.getRhs(), m_NegZeroFloat()) &&
-      bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz))
+  if (bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz) &&
+      matchPattern(adaptor.getRhs(), m_AnyZeroFloat()))
     return getLhs();
 
-  auto rm = getRoundingmode();
   return constFoldBinaryOpConditional<FloatAttr>(
       adaptor.getOperands(),
       [rm](const APFloat &a, const APFloat &b) -> std::optional<APFloat> {
@@ -2787,6 +2833,46 @@ bool mlir::arith::applyCmpPredicate(arith::CmpFPredicate predicate,
   llvm_unreachable("unknown cmpf predicate kind");
 }
 
+/// Folds a comparison whose result is implied by its `nnan` and `ninf`
+/// fast-math flags e.g. cmpf oeq, %x, %inf fastmath<ninf> -> false
+static std::optional<bool> foldCmpFUsingFastMathFlags(CmpFPredicate predicate,
+                                                      FastMathFlags fmf,
+                                                      Attribute lhsAttr,
+                                                      Attribute rhsAttr) {
+  bool noNaNs = bitEnumContainsAll(fmf, FastMathFlags::nnan);
+  bool noInfs = bitEnumContainsAll(fmf, FastMathFlags::ninf);
+
+  // ord and uno only test whether either operand is NaN.
+  if (noNaNs && predicate == CmpFPredicate::ORD)
+    return true;
+  if (noNaNs && predicate == CmpFPredicate::UNO)
+    return false;
+
+  if (!noInfs)
+    return std::nullopt;
+
+  // Look for a comparison against an infinity.
+  APFloat inf(0.0);
+  bool infIsRhs =
+      matchPattern(rhsAttr, m_ConstantFloat(&inf)) && inf.isInfinity();
+  if (!infIsRhs &&
+      !(matchPattern(lhsAttr, m_ConstantFloat(&inf)) && inf.isInfinity()))
+    return std::nullopt;
+
+  // With ninf, the other operand is either finite or NaN.
+  APFloat finite = APFloat::getZero(inf.getSemantics());
+  bool finiteResult = infIsRhs ? applyCmpPredicate(predicate, finite, inf)
+                               : applyCmpPredicate(predicate, inf, finite);
+  if (noNaNs)
+    return finiteResult;
+
+  // Only fold if the result is the same for finite and NaN.
+  APFloat nan = APFloat::getNaN(inf.getSemantics());
+  if (applyCmpPredicate(predicate, nan, inf) != finiteResult)
+    return std::nullopt;
+  return finiteResult;
+}
+
 OpFoldResult arith::CmpFOp::fold(FoldAdaptor adaptor) {
   auto lhs = dyn_cast_if_present<FloatAttr>(adaptor.getLhs());
   auto rhs = dyn_cast_if_present<FloatAttr>(adaptor.getRhs());
@@ -2797,8 +2883,12 @@ OpFoldResult arith::CmpFOp::fold(FoldAdaptor adaptor) {
   if (rhs && rhs.getValue().isNaN())
     lhs = rhs;
 
-  if (!lhs || !rhs)
+  if (!lhs || !rhs) {
+    if (std::optional<bool> val = foldCmpFUsingFastMathFlags(
+            getPredicate(), getFastmath(), adaptor.getLhs(), adaptor.getRhs()))
+      return getBoolAttribute(getType(), *val);
     return {};
+  }
 
   auto val = applyCmpPredicate(getPredicate(), lhs.getValue(), rhs.getValue());
   return BoolAttr::get(getContext(), val);
@@ -3532,26 +3622,44 @@ OpFoldResult arith::ShRSIOp::fold(FoldAdaptor adaptor) {
 // Atomic Enum
 //===----------------------------------------------------------------------===//
 
+/// Returns the float min/max reduction identity representable in `semantics`.
+static APFloat getMinMaxReductionIdentity(const llvm::fltSemantics &semantics,
+                                          bool isMax, bool ignoresNaN,
+                                          bool useOnlyFiniteValue) {
+  bool isSigned = APFloat::semanticsHasSignedRepr(semantics);
+  // NaN is the identity of the kinds that ignore NaN operands.
+  if (ignoresNaN && !useOnlyFiniteValue && APFloat::semanticsHasNaN(semantics))
+    return APFloat::getNaN(semantics, /*Negative=*/isMax && isSigned);
+  bool useInf = !useOnlyFiniteValue && APFloat::semanticsHasInf(semantics);
+  if (!isMax)
+    return useInf ? APFloat::getInf(semantics) : APFloat::getLargest(semantics);
+  // The lowest value of an unsigned format is zero or its smallest value.
+  if (!isSigned)
+    return APFloat::semanticsHasZero(semantics)
+               ? APFloat::getZero(semantics)
+               : APFloat::getSmallest(semantics);
+  return useInf ? APFloat::getInf(semantics, /*Negative=*/true)
+                : APFloat::getLargest(semantics, /*Negative=*/true);
+}
+
 /// Returns the identity value attribute associated with an AtomicRMWKind op.
 TypedAttr mlir::arith::getIdentityValueAttr(AtomicRMWKind kind, Type resultType,
                                             OpBuilder &builder, Location loc,
                                             bool useOnlyFiniteValue) {
   switch (kind) {
-  case AtomicRMWKind::maximumf: {
-    const llvm::fltSemantics &semantic =
+  case AtomicRMWKind::maximumf:
+  case AtomicRMWKind::maxnumf:
+  case AtomicRMWKind::minimumf:
+  case AtomicRMWKind::minnumf: {
+    const llvm::fltSemantics &semantics =
         llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/true)
-                           : APFloat::getInf(semantic, /*Negative=*/true);
-    return builder.getFloatAttr(resultType, identity);
-  }
-  case AtomicRMWKind::maxnumf: {
-    const llvm::fltSemantics &semantic =
-        llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/true)
-                           : APFloat::getNaN(semantic, /*Negative=*/true);
-    return builder.getFloatAttr(resultType, identity);
+    bool isMax =
+        kind == AtomicRMWKind::maximumf || kind == AtomicRMWKind::maxnumf;
+    bool ignoresNaN =
+        kind == AtomicRMWKind::maxnumf || kind == AtomicRMWKind::minnumf;
+    return builder.getFloatAttr(
+        resultType, getMinMaxReductionIdentity(semantics, isMax, ignoresNaN,
+                                               useOnlyFiniteValue));
   }
   case AtomicRMWKind::addf:
   case AtomicRMWKind::addi:
@@ -3567,23 +3675,6 @@ TypedAttr mlir::arith::getIdentityValueAttr(AtomicRMWKind kind, Type resultType,
     return builder.getIntegerAttr(
         resultType, APInt::getSignedMinValue(
                         llvm::cast<IntegerType>(resultType).getWidth()));
-  case AtomicRMWKind::minimumf: {
-    const llvm::fltSemantics &semantic =
-        llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/false)
-                           : APFloat::getInf(semantic, /*Negative=*/false);
-
-    return builder.getFloatAttr(resultType, identity);
-  }
-  case AtomicRMWKind::minnumf: {
-    const llvm::fltSemantics &semantic =
-        llvm::cast<FloatType>(resultType).getFloatSemantics();
-    APFloat identity = useOnlyFiniteValue
-                           ? APFloat::getLargest(semantic, /*Negative=*/false)
-                           : APFloat::getNaN(semantic, /*Negative=*/false);
-    return builder.getFloatAttr(resultType, identity);
-  }
   case AtomicRMWKind::mins:
     return builder.getIntegerAttr(
         resultType, APInt::getSignedMaxValue(

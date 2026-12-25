@@ -27,7 +27,6 @@ cc_library(
         "LanguageRuntime/ObjC/AppleObjCRuntime/*.cpp",
         "SymbolFile/DWARF/*.cpp",
         "SymbolFile/NativePDB/*.cpp",
-        "SymbolFile/PDB/*.cpp",
         "TypeSystem/Clang/*.cpp",
         "TypeSystem/Fortran/*.cpp",
     ]),
@@ -40,7 +39,6 @@ cc_library(
         "LanguageRuntime/ObjC/AppleObjCRuntime/*.h",
         "SymbolFile/DWARF/*.h",
         "SymbolFile/NativePDB/*.h",
-        "SymbolFile/PDB/*.h",
         "TypeSystem/Clang/*.h",
         "TypeSystem/Fortran/*.h",
     ]),
@@ -52,7 +50,6 @@ cc_library(
         ":PluginObjectFilePECOFF",
         ":PluginProcessUtility",
         ":SymbolFileDWARFProperties",
-        ":SymbolFilePDBProperties",
         "//clang:ast",
         "//clang:basic",
         "//clang:codegen",
@@ -176,6 +173,22 @@ cc_library(
         "//lldb:Utility",
         "//llvm:Support",
         "//llvm:TargetParser",
+    ],
+)
+
+cc_library(
+    name = "PluginTypeSystemCommon",
+    srcs = glob(["TypeSystem/common/*.cpp"]),
+    hdrs = glob(["TypeSystem/common/*.h"]),
+    includes = [".."],
+    deps = [
+        ":PluginsClang",
+        "//clang:basic",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Symbol",
+        "//lldb:Utility",
+        "//llvm:Support",
     ],
 )
 
@@ -344,23 +357,6 @@ alias(
 )
 
 gentbl_cc_library(
-    name = "SymbolFilePDBProperties",
-    strip_include_prefix = "SymbolFile/PDB",
-    tbl_outs = {
-        "SymbolFile/PDB/SymbolFilePDBProperties.inc": ["-gen-lldb-property-defs"],
-        "SymbolFile/PDB/SymbolFilePDBPropertiesEnum.inc": ["-gen-lldb-property-enum-defs"],
-    },
-    tblgen = "//lldb:lldb-tblgen",
-    td_file = "SymbolFile/PDB/SymbolFilePDBProperties.td",
-    deps = ["//lldb:CoreTdFiles"],
-)
-
-alias(
-    name = "PluginSymbolFilePDB",
-    actual = ":PluginsClang",
-)
-
-gentbl_cc_library(
     name = "ProcessGDBRemoteProperties",
     strip_include_prefix = "Process/gdb-remote",
     tbl_outs = {
@@ -375,10 +371,9 @@ gentbl_cc_library(
 cc_library(
     name = "PluginProcessGDBRemote",
     srcs = glob(["Process/gdb-remote/*.cpp"]),
-    hdrs = glob(["Process/gdb-remote/*.h"]) + [
-        "Process/gdb-remote/GDBRemoteErrno.def",
-    ],
+    hdrs = glob(["Process/gdb-remote/*.h"]),
     includes = [".."],
+    textual_hdrs = ["Process/gdb-remote/GDBRemoteErrno.def"],
     deps = [
         ":PluginProcessUtility",
         ":ProcessGDBRemoteProperties",
@@ -459,6 +454,7 @@ cc_library(
     hdrs = glob(["ObjectContainer/Mach-O-Fileset/*.h"]),
     includes = [".."],
     deps = [
+        ":PluginObjectFileMachO",
         "//lldb:Core",
         "//lldb:Headers",
         "//lldb:Host",
@@ -716,6 +712,7 @@ cc_library(
     includes = [".."],
     deps = [
         ":PluginPlatformPOSIX",
+        ":PluginProcessUtility",
         "//lldb:Breakpoint",
         "//lldb:Core",
         "//lldb:Headers",
@@ -1960,6 +1957,7 @@ cc_library(
     includes = [".."],
     deps = [
         ":PluginProcessUtility",
+        ":PluginTypeSystemCommon",
         ":PluginsClang",
         "//lldb:Breakpoint",
         "//lldb:Core",
@@ -2238,6 +2236,8 @@ cc_library(
 cc_library(
     name = "PluginProcessLinuxPrivateHeaders",
     hdrs = glob(["Process/Linux/*.h"]),
+    # Shares `Process/Linux/*.h` with :PluginProcessLinux.
+    features = ["-header_modules"],
     includes = ["Process/Linux"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
@@ -2571,6 +2571,6 @@ LLDB_PLUGIN(SymbolVendorMacOSX)
 
 cc_library(
     name = "PluginsConfig",
-    hdrs = [":plugins_config_gen"],
     includes = [".."],
+    textual_hdrs = [":plugins_config_gen"],
 )

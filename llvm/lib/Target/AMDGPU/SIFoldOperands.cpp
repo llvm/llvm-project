@@ -16,6 +16,7 @@
 #include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
 #include "llvm/ADT/DepthFirstIterator.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -269,7 +270,7 @@ public:
   bool tryFoldCndMask(MachineInstr &MI) const;
   bool tryFoldRedundantAND(MachineInstr &ChildMI) const;
   bool tryFoldAndExec(MachineInstr &MI) const;
-  bool tryFoldAndCSelectExec(MachineInstr &MI) const;
+  bool tryFoldLogicCSelectExec(MachineInstr &MI) const;
   bool foldInstOperand(MachineInstr &MI, const FoldableDef &OpToFold) const;
 
   bool foldCopyToAGPRRegSequence(MachineInstr *CopyMI) const;
@@ -1718,7 +1719,8 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
   }
 
   int32_t Src1Val = static_cast<int32_t>(*Src1Imm);
-  if (Opc == AMDGPU::S_ADD_I32 || Opc == AMDGPU::S_ADD_U32) {
+  if (Opc == AMDGPU::S_ADD_I32 || Opc == AMDGPU::S_ADD_U32 ||
+      Opc == AMDGPU::V_ADD_U32_e64 || Opc == AMDGPU::V_ADD_U32_e32) {
     if (Src1Val == 0) {
       // y = add x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
@@ -2011,19 +2013,21 @@ bool SIFoldOperandsImpl::tryFoldAndExec(MachineInstr &MI) const {
   return true;
 }
 
-/// Fold S_AND (S_CSELECT EXEC|-1, 0), %mask -> S_CSELECT %mask, 0, rewriting
-/// the S_CSELECT in place. The EXEC form requires %mask to be masked by EXEC.
-/// Also handles S_CSELECT 0, EXEC|-1.
-bool SIFoldOperandsImpl::tryFoldAndCSelectExec(MachineInstr &MI) const {
+/// Fold S_AND (S_CSELECT EXEC|-1, 0), %mask -> S_CSELECT %mask, 0
+/// and  S_OR  (S_CSELECT EXEC|-1, 0), %mask -> S_CSELECT EXEC|-1, %mask,
+/// rewriting the S_CSELECT in place. The EXEC form requires %mask to be masked
+/// by EXEC. Also handles S_CSELECT 0, EXEC|-1.
+bool SIFoldOperandsImpl::tryFoldLogicCSelectExec(MachineInstr &MI) const {
   const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(*ST);
-  // The AND is erased, so its SCC def must be dead.
-  if (MI.getOpcode() != LMC.AndOpc || !MI.allImplicitDefsAreDead())
+  const bool IsOr = MI.getOpcode() == LMC.OrOpc;
+  // The AND/OR is erased, so its SCC def must be dead.
+  if ((MI.getOpcode() != LMC.AndOpc && !IsOr) || !MI.allImplicitDefsAreDead())
     return false;
 
   for (unsigned SelIdx : {1u, 2u}) {
     const MachineOperand &SelMO = MI.getOperand(SelIdx);
     const MachineOperand &MaskMO = MI.getOperand(3 - SelIdx);
-    // The S_CSELECT is rewritten in place, so the AND must be its only user.
+    // The S_CSELECT is rewritten in place, so MI must be its only user.
     // %mask is then read at the S_CSELECT; EXEC is the only physical register
     // known not to change in between.
     if (!SelMO.isReg() || !SelMO.getReg().isVirtual() || SelMO.getSubReg() ||
@@ -2054,7 +2058,7 @@ bool SIFoldOperandsImpl::tryFoldAndCSelectExec(MachineInstr &MI) const {
       continue;
 
     // A def of %mask in another block dominates the S_CSELECT; in the same
-    // block it must not lie between the S_CSELECT and the AND.
+    // block it must not lie between the S_CSELECT and MI.
     if (MaskReg.isVirtual()) {
       const MachineInstr *MaskDef = MRI->getVRegDef(MaskReg);
       if (!MaskDef)
@@ -2077,11 +2081,15 @@ bool SIFoldOperandsImpl::tryFoldAndCSelectExec(MachineInstr &MI) const {
         !MRI->constrainRegClass(SelReg, MRI->getRegClass(DstReg)))
       continue;
 
-    LLVM_DEBUG(dbgs() << "Folding AND of S_CSELECT into S_CSELECT: " << MI);
+    LLVM_DEBUG(dbgs() << "Folding " << (IsOr ? "OR" : "AND")
+                      << " of S_CSELECT into S_CSELECT: " << MI);
 
     // Debug uses of the S_CSELECT refer to its old value.
     MRI->markUsesInDebugValueAsUndef(SelReg);
-    Arm.ChangeToRegister(MaskReg, /*isDef=*/false);
+    // EXEC|-1 is the identity for AND and 0 is the identity for OR, so that is
+    // the arm that takes the value of %mask.
+    MachineOperand &IdentityArm = IsOr ? Sel->getOperand(3 - ArmIdx) : Arm;
+    IdentityArm.ChangeToRegister(MaskReg, /*isDef=*/false);
 
     if (DstReg.isVirtual()) {
       MRI->replaceRegWith(DstReg, SelReg);
@@ -3322,7 +3330,7 @@ bool SIFoldOperandsImpl::run(MachineFunction &MF, const MachineLoopInfo *MLI) {
         continue;
       }
 
-      if (tryFoldAndCSelectExec(MI)) {
+      if (tryFoldLogicCSelectExec(MI)) {
         Changed = true;
         continue;
       }

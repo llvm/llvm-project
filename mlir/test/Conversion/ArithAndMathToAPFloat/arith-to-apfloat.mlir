@@ -353,3 +353,57 @@ func.func @addf_vector(%arg0: vector<4xf4E2M1FN>, %arg1: vector<4xf4E2M1FN>) {
   %0 = arith.addf %arg0, %arg1 : vector<4xf4E2M1FN>
   return
 }
+
+// -----
+
+// f64 already has the width of the runtime's i64 bits: no extui / trunci.
+// CHECK-LABEL: func.func @addf_f64(
+//  CHECK-SAME:     %[[ARG0:.*]]: f64, %[[ARG1:.*]]: f64)
+//       CHECK:   %[[LHS:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   %[[RHS:.*]] = arith.bitcast %[[ARG1]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   %[[SEM:.*]] = arith.constant 3 : i32
+//       CHECK:   %[[RES:.*]] = call @_mlir_apfloat_add(%[[SEM]], %[[LHS]], %[[RHS]]) : (i32, i64, i64) -> i64
+//   CHECK-NOT:   arith.trunci
+//       CHECK:   %[[OUT:.*]] = arith.bitcast %[[RES]] : i64 to f64
+//       CHECK:   return %[[OUT]] : f64
+func.func @addf_f64(%arg0: f64, %arg1: f64) -> f64 {
+  %0 = arith.addf %arg0, %arg1 : f64
+  return %0 : f64
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extf_to_f64(
+//       CHECK:   %[[RES:.*]] = call @_mlir_apfloat_convert(%{{.*}}, %{{.*}}, %{{.*}}) : (i32, i32, i64) -> i64
+//   CHECK-NOT:   arith.trunci
+//       CHECK:   %[[OUT:.*]] = arith.bitcast %[[RES]] : i64 to f64
+//       CHECK:   return %[[OUT]] : f64
+func.func @extf_to_f64(%arg0: f32) -> f64 {
+  %0 = arith.extf %arg0 : f32 to f64
+  return %0 : f64
+}
+
+// -----
+
+// CHECK-LABEL: func.func @truncf_from_f64(
+//  CHECK-SAME:     %[[ARG0:.*]]: f64)
+//       CHECK:   %[[BITS:.*]] = arith.bitcast %[[ARG0]] : f64 to i64
+//   CHECK-NOT:   arith.extui
+//       CHECK:   call @_mlir_apfloat_convert(%{{.*}}, %{{.*}}, %[[BITS]]) : (i32, i32, i64) -> i64
+func.func @truncf_from_f64(%arg0: f64) -> f32 {
+  %0 = arith.truncf %arg0 : f64 to f32
+  return %0 : f32
+}
+
+// -----
+
+// CHECK-LABEL: func.func @fptosi_to_i64(
+//       CHECK:   %[[RES:.*]] = call @_mlir_apfloat_convert_to_int(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (i32, i32, i1, i64) -> i64
+//   CHECK-NOT:   arith.trunci
+//       CHECK:   return %[[RES]] : i64
+func.func @fptosi_to_i64(%arg0: f16) -> i64 {
+  %0 = arith.fptosi %arg0 : f16 to i64
+  return %0 : i64
+}

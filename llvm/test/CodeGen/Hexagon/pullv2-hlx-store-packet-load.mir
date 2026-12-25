@@ -1,0 +1,45 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mcpu=hexagonv85 -mattr=+hlx \
+# RUN:   -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
+#
+# Local pullup moves a .new HLX store into the packet that defines its source.
+# A load in the store's packet reads the memory before the store, so the store
+# must not move above it. Without the load, the store moves.
+# CHECK-LABEL: name: load_in_store_packet
+# CHECK: $r3 = L2_loadri_io
+# CHECK-NEXT: LX_assign
+# CHECK-NEXT: LX_S16b_new
+# CHECK-LABEL: name: no_load_in_store_packet
+# CHECK: $l2 = LX_assign_s 3
+# CHECK-NEXT: LX_S16b_new
+---
+name: load_in_store_packet
+body: |
+  bb.0:
+    liveins: $r2, $r31
+    BUNDLE implicit-def $l2, implicit-def $r4 {
+      $l2 = LX_assign_s 3
+      $r4 = A2_tfrsi 1
+    }
+    BUNDLE implicit-def $r3, implicit-def $l2, implicit $r2, implicit $l2 {
+      $r3 = L2_loadri_io $r2, 0 :: (load (s32))
+      $l2 = LX_assign $l2
+      LX_S16b_new $r2, internal $l2 :: (store (s16384))
+    }
+    PS_jmpret $r31, implicit-def $pc, implicit $r3, implicit $r4
+...
+---
+name: no_load_in_store_packet
+body: |
+  bb.0:
+    liveins: $r2, $r31
+    BUNDLE implicit-def $l2, implicit-def $r4 {
+      $l2 = LX_assign_s 3
+      $r4 = A2_tfrsi 1
+    }
+    BUNDLE implicit-def $r3, implicit-def $l2, implicit $r2, implicit $l2 {
+      $r3 = A2_tfrsi 2
+      $l2 = LX_assign $l2
+      LX_S16b_new $r2, internal $l2 :: (store (s16384))
+    }
+    PS_jmpret $r31, implicit-def $pc, implicit $r3, implicit $r4
+...

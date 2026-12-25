@@ -487,6 +487,22 @@ template KernelEnvironmentOp
 KernelEnvironmentOp::createAndPopulate<SerialOp>(SerialOp, DeviceType,
                                                  OpBuilder &);
 
+LogicalResult AllocOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
+  return success();
+}
+
+LogicalResult FreeOp::verify() {
+  if (getAsyncOnly() && getAsyncOperand())
+    return emitError("async-only cannot appear with async operand");
+  if ((*this)->getParentOfType<ComputeRegionOp>())
+    return emitError("must not be nested within an acc.compute_region");
+  return success();
+}
+
 LogicalResult KernelEnvironmentOp::verify() {
   if (getAsyncOnly() && getAsyncOperand())
     return emitError("async-only cannot appear with async operand");
@@ -582,6 +598,36 @@ ReductionCombineRegionOp::getSuccessorInputs(RegionSuccessor successor) {
 }
 
 LogicalResult ReductionCombineRegionOp::verify() {
+  Block &block = getRegion().front();
+  if (auto yieldOp = dyn_cast<acc::YieldOp>(block.getTerminator())) {
+    if (yieldOp.getNumOperands() != 0)
+      return emitOpError("region must be terminated by acc.yield with no "
+                         "operands");
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// ReductionDestroyOp
+//===----------------------------------------------------------------------===//
+
+void ReductionDestroyOp::getSuccessorRegions(
+    RegionBranchPoint point, SmallVectorImpl<RegionSuccessor> &regions) {
+  getSingleRegionOpSuccessorRegions(getOperation(), getRegion(), point,
+                                    regions);
+}
+
+void ReductionDestroyOp::getRegionInvocationBounds(
+    ArrayRef<Attribute> operands,
+    SmallVectorImpl<InvocationBounds> &invocationBounds) {
+  invocationBounds.emplace_back(1, 1);
+}
+
+ValueRange ReductionDestroyOp::getSuccessorInputs(RegionSuccessor successor) {
+  return getSingleRegionSuccessorInputs(getOperation(), successor);
+}
+
+LogicalResult ReductionDestroyOp::verify() {
   Block &block = getRegion().front();
   if (auto yieldOp = dyn_cast<acc::YieldOp>(block.getTerminator())) {
     if (yieldOp.getNumOperands() != 0)
@@ -846,8 +892,11 @@ void ComputeRegionOp::print(OpAsmPrinter &p) {
   p.printOptionalArrowTypeList(getResultTypes());
   p << " ";
   p.printRegion(getRegion(), /*printEntryBlockArgs=*/false);
+  SmallVector<StringRef, 2> elidedProps = {getOperandSegmentSizeAttr()};
+  if (getParMapping() == ParMapping::prescriptive)
+    elidedProps.push_back(getParMappingAttrName());
   ComputeRegionOp::printProperties(getContext(), p, getProperties(),
-                                   /*elidedProps=*/getOperandSegmentSizeAttr());
+                                   elidedProps);
   p.printOptionalAttrDict((*this)->getDiscardableAttrDictionary().getValue());
 }
 

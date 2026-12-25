@@ -32,8 +32,8 @@ namespace cir {
 LLVM_ENABLE_BITMASK_ENUMS_IN_NAMESPACE();
 
 /// No-wrap flags of a pointer offset computation: the subset of
-/// llvm::GEPNoWrapFlags that `cir.get_element` carries as its `in_bounds` and
-/// `no_unsigned_wrap` properties.
+/// llvm::GEPNoWrapFlags that `cir.get_element` and `cir.ptr_stride` carry as
+/// their `in_bounds` and `no_unsigned_wrap` properties.
 enum class PtrOffsetFlags {
   None = 0,
   InBounds = 1 << 0,
@@ -47,6 +47,11 @@ public:
   CIRBaseBuilderTy(mlir::MLIRContext &mlirContext)
       : mlir::OpBuilder(&mlirContext) {}
   CIRBaseBuilderTy(mlir::OpBuilder &builder) : mlir::OpBuilder(builder) {}
+
+  /// Add the unit attribute \p attr to \p attrs.
+  void setUnitAttr(mlir::NamedAttrList &attrs, cir::UnitAttrKind attr) {
+    cir::setUnitAttr(attrs, getContext(), attr);
+  }
 
   // mlir::Builder's float getters return builtin types, which CIR types don't
   // accept as elements. Use CIR float types, such as cir::SingleType.
@@ -123,6 +128,8 @@ public:
       return cir::ZeroAttr::get(arrTy);
     if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
       return cir::ZeroAttr::get(vecTy);
+    if (auto tupleTy = mlir::dyn_cast<cir::SveTupleType>(ty))
+      return cir::ZeroAttr::get(tupleTy);
     if (auto matrixTy = mlir::dyn_cast<cir::MatrixType>(ty))
       return cir::ZeroAttr::get(matrixTy);
     if (auto ptrTy = mlir::dyn_cast<cir::PointerType>(ty))
@@ -309,7 +316,7 @@ public:
     }
 
     return cir::FenvAttr::get(getContext(), roundingMode, exceptMode,
-                              mlir::BoolAttr::get(getContext(), strictExcept));
+                              strictExcept);
   }
 
   mlir::Value createComplexCreate(mlir::Location loc, mlir::Value real,
@@ -610,22 +617,26 @@ public:
                                /*invariant=*/false, /*tbaa=*/{});
   }
 
-  cir::PtrStrideOp createPtrStride(mlir::Location loc, mlir::Value base,
-                                   mlir::Value stride) {
-    return cir::PtrStrideOp::create(*this, loc, base.getType(), base, stride);
+  cir::PtrStrideOp
+  createPtrStride(mlir::Location loc, mlir::Value base, mlir::Value stride,
+                  cir::PtrOffsetFlags flags = cir::PtrOffsetFlags::None) {
+    return cir::PtrStrideOp::create(
+        *this, loc, base.getType(), base, stride,
+        any(flags & cir::PtrOffsetFlags::InBounds),
+        any(flags & cir::PtrOffsetFlags::NoUnsignedWrap));
   }
 
   //===--------------------------------------------------------------------===//
   // Call operators
   //===--------------------------------------------------------------------===//
 
-  cir::CallOp createCallOp(mlir::Location loc, mlir::SymbolRefAttr callee,
-                           mlir::Type returnType, mlir::ValueRange operands,
-                           llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
-                           llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
-                           llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
-                           cir::CallingConv callingConv = cir::CallingConv::C) {
-    auto op = cir::CallOp::create(*this, loc, callee, returnType, operands);
+  /// Set the attributes of a call to a function on \p op, which is a call or
+  /// something that is lowered to one.
+  template <typename OpTy>
+  void setCallAttrs(OpTy op, llvm::ArrayRef<mlir::NamedAttribute> attrs,
+                    llvm::ArrayRef<mlir::NamedAttrList> argAttrs,
+                    llvm::ArrayRef<mlir::NamedAttribute> resAttrs,
+                    cir::CallingConv callingConv) {
     op->setAttrs(attrs);
     if (callingConv != cir::CallingConv::C)
       op.setCallingConv(callingConv);
@@ -647,6 +658,35 @@ public:
       auto resultDictAttr = mlir::DictionaryAttr::get(getContext(), resAttrs);
       op.setResAttrsAttr(mlir::ArrayAttr::get(getContext(), resultDictAttr));
     }
+  }
+
+  cir::CallOp createCallOp(mlir::Location loc, mlir::SymbolRefAttr callee,
+                           mlir::Type returnType, mlir::ValueRange operands,
+                           llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
+                           llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
+                           llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
+                           cir::CallingConv callingConv = cir::CallingConv::C) {
+    auto op = cir::CallOp::create(*this, loc, callee, returnType, operands);
+    setCallAttrs(op, attrs, argAttrs, resAttrs, callingConv);
+    return op;
+  }
+
+  /// Create the allocation of an array, which is made by a call to the
+  /// allocation function \p callee.
+  cir::NewArrayOp
+  createNewArrayOp(mlir::Location loc, cir::FuncOp callee,
+                   mlir::ValueRange operands,
+                   llvm::ArrayRef<mlir::NamedAttribute> attrs = {},
+                   llvm::ArrayRef<mlir::NamedAttrList> argAttrs = {},
+                   llvm::ArrayRef<mlir::NamedAttribute> resAttrs = {},
+                   cir::CallingConv callingConv = cir::CallingConv::C) {
+    auto op = cir::NewArrayOp::create(
+        *this, loc, callee.getFunctionType().getReturnType(),
+        mlir::FlatSymbolRefAttr::get(callee), operands, /*nothrow=*/nullptr,
+        /*nounwind=*/nullptr, /*willreturn=*/nullptr, /*inline_kind=*/nullptr,
+        /*memory_effects=*/nullptr, /*arg_attrs=*/nullptr,
+        /*res_attrs=*/nullptr);
+    setCallAttrs(op, attrs, argAttrs, resAttrs, callingConv);
     return op;
   }
 
@@ -1132,7 +1172,7 @@ public:
     return getAlignmentAttr(alignment.value());
   }
 
-  mlir::IntegerAttr getAlignmentAttr(int64_t alignment) {
+  mlir::IntegerAttr getAlignmentAttr(uint64_t alignment) {
     return alignment ? getI64IntegerAttr(alignment) : mlir::IntegerAttr();
   }
 
@@ -1192,7 +1232,8 @@ public:
     cir::PointerType calleeTy = getPointerTo(calleeFuncTy);
 
     auto op = cir::GetMethodOp::create(*this, loc, calleeTy, adjustedThisTy,
-                                       method, objectPtr);
+                                       method, objectPtr,
+                                       /*tbaa=*/cir::TBAATagAttr());
     return {op.getCallee(), op.getAdjustedThis()};
   }
 };

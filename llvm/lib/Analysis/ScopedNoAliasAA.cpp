@@ -48,6 +48,7 @@
 
 #include "llvm/Analysis/ScopedNoAliasAA.h"
 #include "AnalysisOptions.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/MemoryLocation.h"
@@ -159,10 +160,9 @@ ModRefInfo ScopedNoAliasAAResult::getModRefInfo(const CallBase *Call1,
 
 static void collectMDInDomain(const MDNode *List, const MDNode *Domain,
                               SmallPtrSetImpl<const MDNode *> &Nodes) {
-  for (const MDOperand &MDOp : List->operands())
-    if (const MDNode *MD = dyn_cast<MDNode>(MDOp))
-      if (AliasScopeNode(MD).getDomain() == Domain)
-        Nodes.insert(MD);
+  for (const auto *MD : make_isa_range<MDNode>(List->operands()))
+    if (AliasScopeNode(MD).getDomain() == Domain)
+      Nodes.insert(MD);
 }
 
 /// Collect the set of scoped domains relevant to the noalias scopes.
@@ -172,17 +172,26 @@ void ScopedNoAliasAAResult::collectScopedDomains(
   if (!NoAlias)
     return;
   assert(Domains.empty() && "Domains should be empty");
-  for (const MDOperand &MDOp : NoAlias->operands())
-    if (const MDNode *NAMD = dyn_cast<MDNode>(MDOp))
-      if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
-        if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
-          Domains.insert(Domain);
+  for (const auto *NAMD : make_isa_range<MDNode>(NoAlias->operands()))
+    if (const MDNode *Domain = AliasScopeNode(NAMD).getDomain())
+      if (!DisjointOnly || AliasScopeDomainNode(Domain).hasDisjointScopes())
+        Domains.insert(Domain);
 }
 
 bool ScopedNoAliasAAResult::mayAliasInScopes(const MDNode *Scopes,
                                              const MDNode *NoAlias) {
   if (!Scopes || !NoAlias)
     return true;
+
+  // Fast path for a single alias scope: the noalias scopes of its domain are a
+  // superset exactly if they contain the scope itself.
+  if (Scopes->getNumOperands() == 1) {
+    const auto *Scope = dyn_cast<MDNode>(Scopes->getOperand(0));
+    return !Scope || !AliasScopeNode(Scope).getDomain() ||
+           llvm::none_of(NoAlias->operands(), [Scope](const MDOperand &Op) {
+             return Op.get() == Scope;
+           });
+  }
 
   // Collect the set of scope domains relevant to the noalias scopes.
   SmallPtrSet<const MDNode *, 16> Domains;
@@ -209,7 +218,8 @@ bool ScopedNoAliasAAResult::mayAliasInScopes(const MDNode *Scopes,
 
 bool ScopedNoAliasAAResult::mayAliasInDisjointDomains(const MDNode *Scopes1,
                                                       const MDNode *Scopes2) {
-  if (!Scopes1 || !Scopes2)
+  // Accesses with the same scope list have all of their scopes in common.
+  if (!Scopes1 || !Scopes2 || Scopes1 == Scopes2)
     return true;
 
   // Collect the domains with disjoint scopes that the first access is in.

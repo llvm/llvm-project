@@ -1083,14 +1083,16 @@ void AArch64AsmPrinter::emitEndOfAsmFile(Module &M) {
   }
 
   if (TT.isOSBinFormatELF()) {
-    // Output authenticated pointers as indirect symbols, if we have any.
+    // Output authenticated pointers as indirect symbols, if we have any. Each
+    // stub slot is only ever written by the dynamic linker's R_AARCH64_AUTH_*
+    // relocation, so it can be read-only after relocation.
     MachineModuleInfoELF &MMIELF = MMI->getObjFileInfo<MachineModuleInfoELF>();
 
     auto Stubs = MMIELF.getAuthGVStubList();
 
     if (!Stubs.empty()) {
       const TargetLoweringObjectFile &TLOF = getObjFileLowering();
-      OutStreamer->switchSection(TLOF.getDataSection());
+      OutStreamer->switchSection(TLOF.getDataRelROSection());
       emitAlignment(Align(8));
 
       for (const auto &Stub : Stubs)
@@ -1168,23 +1170,27 @@ void AArch64AsmPrinter::emitLOHs() {
   }
 }
 
-// Unwinding can get confused if the last instruction in an exception-handling
-// region (function, funclet, try block, etc.) is a call, because the return
-// address then points to the *next* region (see
-// X86AsmPrinter::maybeEmitNopAfterCallForWindowsEH for the X86 equivalent).
-// Trap after a noreturn call that would end a function or funclet, and elide
-// the trap when the next instruction is in the same function.
+// The return address of a call must not point outside its Windows unwind
+// region, even when an invoke has EH successors and an empty normal successor.
 void AArch64AsmPrinter::emitBasicBlockEnd(const MachineBasicBlock &MBB) {
-  if (MBB.succ_empty() && MF->usesWindowsUnwindInfo()) {
-    auto Next = std::next(MBB.getIterator());
-    if (Next == MF->end() || Next->isEHFuncletEntry()) {
-      for (const MachineInstr &MI : reverse(MBB)) {
-        if (MI.isMetaInstruction() || AArch64InstrInfo::isSEHInstruction(MI))
-          continue;
-        if (MI.isCall() && !MI.isReturn())
+  if (MF->usesWindowsUnwindInfo()) {
+    auto IsRealInstruction = [](const MachineInstr &MI) {
+      return !MI.isMetaInstruction() && !AArch64InstrInfo::isSEHInstruction(MI);
+    };
+    for (const MachineInstr &MI : reverse(MBB)) {
+      if (!IsRealInstruction(MI))
+        continue;
+      if (MI.isCall() && !MI.isReturn()) {
+        auto Next = std::next(MBB.getIterator());
+        while (Next != MF->end() && !Next->isEHFuncletEntry() &&
+               !Next->isBeginSection() &&
+               llvm::none_of(*Next, IsRealInstruction))
+          ++Next;
+        if (Next == MF->end() || Next->isEHFuncletEntry() ||
+            Next->isBeginSection())
           EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::BRK).addImm(1));
-        break;
       }
+      break;
     }
   }
 
@@ -2895,7 +2901,7 @@ AArch64AsmPrinter::lowerConstantPtrAuth(const ConstantPtrAuth &CPA) {
   // Check if we can represent this with an IRELATIVE and emit it if so.
   if (auto *IFuncSym = emitPAuthRelocationAsIRelative(
           Sym, Disc, AArch64PACKey::ID(KeyID), CPA.hasAddressDiscriminator(),
-          BaseGVB && BaseGVB->isDSOLocal(), DSExpr))
+          BaseGVB && TM.shouldAssumeDSOLocal(BaseGVB), DSExpr))
     return IFuncSym;
 
   if (!isUInt<16>(Disc)) {

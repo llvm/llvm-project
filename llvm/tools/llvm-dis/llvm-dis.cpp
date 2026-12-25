@@ -191,8 +191,7 @@ int main(int argc, char **argv) {
   for (const auto &InputFilename : InputFilenames) {
     // Use a fresh context for each input to avoid state
     // cross-contamination across inputs (e.g. type name collisions).
-    LLVMContext Context;
-    Context.getLibraryOptions().assign(LibraryOptions);
+    LLVMContext Context(&LibraryOptions);
     Context.setDiagnosticHandler(
         std::make_unique<LLVMDisDiagnosticHandler>(argv[0]));
 

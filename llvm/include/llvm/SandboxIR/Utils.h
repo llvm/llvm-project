@@ -22,7 +22,6 @@
 #include "llvm/IR/Verifier.h"
 #include "llvm/SandboxIR/Function.h"
 #include "llvm/SandboxIR/Instruction.h"
-#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <optional>
 
 namespace llvm::sandboxir {
@@ -92,9 +91,9 @@ public:
   /// \Returns the gap between the memory locations accessed by \p I0 and
   /// \p I1 in bytes. Returns nullopt if the gap can't be determined.
   template <typename LoadOrStoreT>
-  static std::optional<int> getPointerDiffInBytes(LoadOrStoreT *I0,
-                                                  LoadOrStoreT *I1,
-                                                  ScalarEvolution &SE) {
+  static std::optional<int64_t> getPointerDiffInBytes(LoadOrStoreT *I0,
+                                                      LoadOrStoreT *I1,
+                                                      ScalarEvolution &SE) {
     static_assert(std::is_same_v<LoadOrStoreT, LoadInst> ||
                       std::is_same_v<LoadOrStoreT, StoreInst>,
                   "Expected sandboxir::Load or sandboxir::Store!");
@@ -143,17 +142,6 @@ public:
                                                 unsigned *Fast = nullptr) {
     return TTI.allowsMisalignedMemoryAccesses(Ctx.LLVMCtx, BitWidth,
                                               AddressSpace, Alignment, Fast);
-  }
-
-  template <typename ValueRangeT>
-  static void propagateMetadataForVectorization(Instruction *I,
-                                                const ValueRangeT &VL) {
-    auto *LLVM_I = cast<llvm::Instruction>(I->Val);
-    SmallVector<llvm::Value *> LLVM_VL;
-    LLVM_VL.reserve(VL.size());
-    for (Value *V : VL)
-      LLVM_VL.push_back(V->Val);
-    llvm::propagateMetadataForVectorization(LLVM_I, LLVM_VL);
   }
 };
 

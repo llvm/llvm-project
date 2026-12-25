@@ -8,6 +8,7 @@ add_flang_library(FIRDialect
   FIRAttr.cpp
   FIRBoxUtils.cpp
   FIRDialect.cpp
+  FIRLLVMOpsInterfaces.cpp
   FIRMemRefOpsInterfaces.cpp
   FIROperationMoveOpInterface.cpp
   FIROps.cpp
@@ -23,8 +24,6 @@ add_flang_library(FIRDialect
   FIROperationMoveOpInterfaceIncGen
   FIROpsIncGen
   FIRSafeTempArrayCopyAttrInterfaceIncGen
-  CUFAttrsIncGen
-  intrinsics_gen
 
   LINK_LIBS
   CUFAttrs
@@ -35,12 +34,10 @@ add_flang_library(FIRDialect
   AsmPrinter
   Remarks
 
-  MLIR_DEPS
-  MLIRIR
-
   MLIR_LIBS
   MLIRArithDialect
   MLIRGPUDialect
+  MLIRLLVMDialect
   MLIRMemRefDialect
   MLIROpenACCDialect
   MLIROpenACCUtils

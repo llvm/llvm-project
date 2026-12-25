@@ -1,9 +1,9 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[#IMAGE:]] = OpTypeImage %2 2D 0 0 0 0 Unknown ReadOnly
+; CHECK-DAG: %[[#IMAGE:]] = OpTypeImage %[[#]] 2D 0 0 0 0 Unknown ReadOnly
 
-; CHECK: %[[#PARAM:]] = OpFunctionParameter %[[#IMAGE:]]
+; CHECK: %[[#PARAM:]] = OpFunctionParameter %[[#IMAGE]]
 ; CHECK-NOT: OpBitcast
 ; CHECK: %[[#]] = OpImageQuerySizeLod %[[#]] %[[#PARAM]] %[[#]]
 

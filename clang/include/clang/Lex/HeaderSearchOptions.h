@@ -110,6 +110,10 @@ public:
   /// The directory used for the module cache.
   std::string ModuleCachePath;
 
+  /// Opaque keys that an implicitly built module records and is validated
+  /// against, in order.
+  std::vector<std::string> ImplicitModulesValidationKeys;
+
   /// The directory used for a user build.
   std::string ModuleUserBuildPath;
 
@@ -118,6 +122,13 @@ public:
 
   /// The directories used to load prebuilt module files.
   std::vector<std::string> PrebuiltModulePaths;
+
+  /// Path prefix remappings (from -fmodule-serialization-prefix-map, which the
+  /// driver derives from -ffile-prefix-map) applied to absolute paths
+  /// written into the BMIs of C++20 named modules. Other AST files
+  /// (precompiled headers, header units and Clang modules) are not affected.
+  /// If multiple entries match a path, the last one wins.
+  std::vector<std::pair<std::string, std::string>> ModuleSerializationPrefixMap;
 
   /// The module/pch container format.
   std::string ModuleFormat;

@@ -61,7 +61,7 @@ getMatchingBundle(ArrayRef<Value *> Bndl, const InstrMaps &IMaps, Value *Seed,
 }
 
 SmallVector<BundleTy>
-VecUtils::getNextUserBundles(ArrayRef<Value *> Bndl, const InstrMaps &IMaps,
+VecUtils::getNextUserBundles(BndlRef<Value *> Bndl, const InstrMaps &IMaps,
                              SmallPtrSet<Instruction *, 4> &Claimed) {
   SmallVector<BundleTy> Bundles;
   if (Bndl.empty())
@@ -100,36 +100,105 @@ unsigned VecUtils::getFloorPowerOf2(unsigned Num) {
   return Num & ~Mask;
 }
 
+Value *VecUtils::createPack(BndlRef<Value *> ToPack, BasicBlock *UserBB,
+                            const InstrMaps &IMaps) {
+  // If any of the instrs in ToPack are being vectorized, then we have to make
+  // sure we place the pack after the originals or the vector instruction, if
+  // available. Because in this case the packed value will need to come from an
+  // unpack of the vectorized instruction.
+  SmallVector<Value *, 8> ToPackAfter;
+  for (Value *V : ToPack) {
+    if (Action *Actn = IMaps.getVectorForOrig(V)) {
+      if (Actn->Vec)
+        ToPackAfter.push_back(Actn->Vec);
+      else
+        ToPackAfter.insert(ToPackAfter.end(), Actn->Bndl.begin(),
+                           Actn->Bndl.end());
+    }
+  }
+  BasicBlock::iterator WhereIt = VecUtils::getInsertPointAfterInstrs(
+      ToPackAfter.empty() ? ToPack : ToPackAfter, UserBB);
+
+  Type *ScalarTy = VecUtils::getCommonScalarType(ToPack);
+  unsigned Lanes = VecUtils::getNumLanes(ToPack);
+  Type *VecTy = VecUtils::getWideType(ScalarTy, Lanes);
+
+  // Create a series of pack instructions.
+  Value *LastInsert = PoisonValue::get(VecTy);
+
+  Context &Ctx = ToPack[0]->getContext();
+
+  unsigned InsertIdx = 0;
+  for (Value *Elm : ToPack) {
+    // An element can be either scalar or vector. We need to generate different
+    // IR for each case.
+    if (Elm->getType()->isVectorTy()) {
+      unsigned NumElms =
+          cast<FixedVectorType>(Elm->getType())->getNumElements();
+      for (auto ExtrLane : seq<int>(0, NumElms)) {
+        // We generate extract-insert pairs, for each lane in `Elm`.
+        Constant *ExtrLaneC =
+            ConstantInt::getSigned(Type::getInt32Ty(Ctx), ExtrLane);
+        // This may return a Constant if Elm is a Constant.
+        auto *ExtrI =
+            ExtractElementInst::create(Elm, ExtrLaneC, WhereIt, Ctx, "VPack");
+        if (!isa<Constant>(ExtrI))
+          WhereIt = std::next(cast<Instruction>(ExtrI)->getIterator());
+        Constant *InsertLaneC =
+            ConstantInt::getSigned(Type::getInt32Ty(Ctx), InsertIdx++);
+        // This may also return a Constant if ExtrI is a Constant.
+        auto *InsertI = InsertElementInst::create(
+            LastInsert, ExtrI, InsertLaneC, WhereIt, Ctx, "VPack");
+        LastInsert = InsertI;
+        if (!isa<Constant>(InsertI))
+          WhereIt = std::next(cast<Instruction>(LastInsert)->getIterator());
+      }
+    } else {
+      Constant *InsertLaneC =
+          ConstantInt::getSigned(Type::getInt32Ty(Ctx), InsertIdx++);
+      // This may be folded into a Constant if LastInsert is a Constant. In
+      // that case we only collect the last constant.
+      LastInsert = InsertElementInst::create(LastInsert, Elm, InsertLaneC,
+                                             WhereIt, Ctx, "Pack");
+      if (auto *NewI = dyn_cast<Instruction>(LastInsert))
+        WhereIt = std::next(NewI->getIterator());
+    }
+  }
+  return LastInsert;
+}
+
 template <typename T>
 void VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs(
     BndlRef<T *> Bndl) {
   for (T *V : Bndl) {
-    assert(isa<Instruction>(V) && "Only works with instructions");
-    DeadInstrCandidates.insert(cast<Instruction>(V));
+    if (isa<Instruction>(V))
+      DeadInstrCandidates.insert(cast<Instruction>(V));
   }
   // Also collect the GEPs of vectorized loads and stores.
-  auto Opcode = cast<Instruction>(Bndl[0])->getOpcode();
-  switch (Opcode) {
-  case Instruction::Opcode::Load: {
-    for (T *V : drop_begin(Bndl))
-      if (auto *Ptr =
-              dyn_cast<Instruction>(cast<LoadInst>(V)->getPointerOperand()))
-        DeadInstrCandidates.insert(Ptr);
-    break;
-  }
-  case Instruction::Opcode::Store: {
-    for (T *V : drop_begin(Bndl))
-      if (auto *Ptr =
-              dyn_cast<Instruction>(cast<StoreInst>(V)->getPointerOperand()))
-        DeadInstrCandidates.insert(Ptr);
-    break;
-  }
-  default:
-    break;
+  for (auto *BndlV : drop_begin(Bndl)) {
+    if (auto *BndlI = dyn_cast<Instruction>(BndlV)) {
+      auto Opcode = BndlI->getOpcode();
+      switch (Opcode) {
+      case Instruction::Opcode::Load: {
+        if (auto *Ptr = dyn_cast<Instruction>(
+                cast<LoadInst>(BndlI)->getPointerOperand()))
+          DeadInstrCandidates.insert(Ptr);
+        break;
+      }
+      case Instruction::Opcode::Store: {
+        if (auto *Ptr = dyn_cast<Instruction>(
+                cast<StoreInst>(BndlI)->getPointerOperand()))
+          DeadInstrCandidates.insert(Ptr);
+        break;
+      }
+      default:
+        break;
+      }
+    }
   }
 }
 
-template void
+template LLVM_EXPORT_TEMPLATE void
     VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Value>(
         BndlRef<Value *>);
 template LLVM_EXPORT_TEMPLATE void

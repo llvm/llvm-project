@@ -627,11 +627,10 @@ static bool isThreadID(const GCNSubtarget &ST, Value *V) {
   // Case 1:
   //   wave32: mbcnt_lo(-1, 0)
   //   wave64: mbcnt_hi(-1, mbcnt_lo(-1, 0))
-  auto W32Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_ConstantInt<-1>(),
-                                                         m_ConstantInt<0>());
+  auto W32Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_AllOnes(), m_Zero());
   auto W64Pred = m_Intrinsic<Intrinsic::amdgcn_mbcnt_hi>(
-      m_ConstantInt<-1>(), m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(
-                               m_ConstantInt<-1>(), m_ConstantInt<0>()));
+      m_AllOnes(),
+      m_Intrinsic<Intrinsic::amdgcn_mbcnt_lo>(m_AllOnes(), m_Zero()));
   if (ST.isWave32() && match(V, W32Pred))
     return true;
   if (ST.isWave64() && match(V, W64Pred))
@@ -758,6 +757,32 @@ static std::optional<uint64_t> evalLaneExpr(Value *V, unsigned Lane,
   if (isThreadID(ST, V))
     return Lane;
 
+  // Lane bounds checks, e.g. the "stay in my group" select a gpu.shuffle
+  // lowering emits.
+  if (auto *Sel = dyn_cast<SelectInst>(V)) {
+    std::optional<uint64_t> Cond =
+        evalLaneExpr(Sel->getCondition(), Lane, ST, DL, Depth + 1);
+    if (!Cond)
+      return std::nullopt;
+    return evalLaneExpr(*Cond ? Sel->getTrueValue() : Sel->getFalseValue(),
+                        Lane, ST, DL, Depth + 1);
+  }
+
+  if (auto *Cmp = dyn_cast<ICmpInst>(V)) {
+    std::optional<uint64_t> LHS =
+        evalLaneExpr(Cmp->getOperand(0), Lane, ST, DL, Depth + 1);
+    std::optional<uint64_t> RHS =
+        evalLaneExpr(Cmp->getOperand(1), Lane, ST, DL, Depth + 1);
+    if (!LHS || !RHS)
+      return std::nullopt;
+    Type *Ty = Cmp->getOperand(0)->getType();
+    Constant *Res = ConstantFoldCompareInstOperands(
+        Cmp->getPredicate(), ConstantInt::get(Ty, *LHS),
+        ConstantInt::get(Ty, *RHS), DL);
+    auto *CI = dyn_cast_or_null<ConstantInt>(Res);
+    return CI ? std::optional<uint64_t>(CI->getZExtValue()) : std::nullopt;
+  }
+
   const BinaryOperator *BO = dyn_cast<BinaryOperator>(V);
   if (!BO)
     return std::nullopt;
@@ -779,7 +804,8 @@ static std::optional<uint64_t> evalLaneExpr(Value *V, unsigned Lane,
 }
 
 /// Build the per-lane shuffle map by evaluating Index for every lane in the
-/// wave. Returns false if any lane index is non-constant or out of range.
+/// wave. Returns false if any lane index is non-constant. Out-of-range indices
+/// wrap around the wave, as defined for llvm.amdgcn.wave.shuffle.
 static bool tryBuildShuffleMap(Value *Index, const GCNSubtarget &ST,
                                SmallVectorImpl<uint8_t> &Ids,
                                const DataLayout &DL) {
@@ -787,9 +813,9 @@ static bool tryBuildShuffleMap(Value *Index, const GCNSubtarget &ST,
   Ids.resize(WaveSize);
   for (unsigned Lane : seq(WaveSize)) {
     std::optional<uint64_t> Val = evalLaneExpr(Index, Lane, ST, DL);
-    if (!Val || *Val >= WaveSize)
+    if (!Val)
       return false;
-    Ids[Lane] = static_cast<uint8_t>(*Val);
+    Ids[Lane] = static_cast<uint8_t>(*Val & (WaveSize - 1));
   }
   return true;
 }
@@ -1017,6 +1043,36 @@ static Value *createPermlaneX16(IRBuilderBase &B, Value *Val, uint32_t Lo,
                             B.getInt32(Hi), B.getFalse(), B.getFalse()});
 }
 
+/// Match the v_permlane_xor permutation: lane L reads lane L ^ Mask if that
+/// lane is below the end of L's group of Width lanes, and keeps its own value
+/// otherwise. Returns {Mask, Width}, preferring the widest group.
+static std::optional<std::pair<unsigned, unsigned>>
+matchPermlaneXorPattern(ArrayRef<uint8_t> Ids) {
+  unsigned NumLanes = Ids.size();
+  // Any lane that does not read itself determines the mask.
+  unsigned Mask = 0;
+  for (unsigned L = 0; L != NumLanes && !Mask; ++L)
+    Mask = L ^ Ids[L];
+  if (!Mask)
+    return std::nullopt;
+  for (unsigned Width = NumLanes; Width >= 2; Width /= 2) {
+    if (all_of(seq(NumLanes), [&](unsigned L) {
+          unsigned Src = L ^ Mask;
+          unsigned GroupEnd = (L & ~(Width - 1)) + Width;
+          return Ids[L] == (Src < GroupEnd ? Src : L);
+        }))
+      return std::make_pair(Mask, Width);
+  }
+  return std::nullopt;
+}
+
+/// Emit v_permlane_xor.
+static Value *createPermlaneXor(IRBuilderBase &B, Value *Val, unsigned Mask,
+                                unsigned Width) {
+  return B.CreateIntrinsic(Intrinsic::amdgcn_permlane_xor, {Val->getType()},
+                           {Val, B.getInt32(Mask), B.getInt32(Width)});
+}
+
 /// Emit ds_swizzle with the given immediate, bitcasting/converting between
 /// pointer/float types and i32 as required by the intrinsic signature.
 static Value *createDsSwizzle(IRBuilderBase &B, Value *Val, unsigned Offset,
@@ -1091,6 +1147,13 @@ static Value *matchShuffleToHWIntrinsic(IRBuilderBase &B, Value *Src,
       return createMovDpp8(B, Src, *Sel);
   }
 
+  // Unlike permlanex16, v_permlane_xor takes the mask and the lane-group size
+  // as inline constants, so it needs no SGPR for the lane selects.
+  if (ST.hasGFX1250Insts() && ST.isWave32()) {
+    if (auto MaskWidth = matchPermlaneXorPattern(Ids))
+      return createPermlaneXor(B, Src, MaskWidth->first, MaskWidth->second);
+  }
+
   if (ST.hasPermlane16Insts()) {
     if (isFullRowPattern(Ids)) {
       uint64_t Sel = computePermlane16Masks(Ids);
@@ -1161,10 +1224,9 @@ tryOptimizeShufflePattern(InstCombiner &IC, IntrinsicInst &II,
 }
 
 /// Try to fold an addition into the accumulator when saturation is disabled.
-static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
-                                              unsigned AccIdx,
-                                              unsigned ClampIdx,
-                                              InstCombiner &IC) {
+static Instruction *foldAddIntoAccumulator(IntrinsicInst &II, unsigned AccIdx,
+                                           unsigned ClampIdx,
+                                           InstCombiner &IC) {
   // Reassociating across a saturating accumulation is not valid.
   if (!match(II.getArgOperand(ClampIdx), m_Zero()) || !II.hasOneUse())
     return nullptr;
@@ -1175,6 +1237,11 @@ static Instruction *foldAddIntoDotAccumulator(IntrinsicInst &II,
 
   auto *AccumUser = dyn_cast<BinaryOperator>(II.user_back());
   if (!AccumUser)
+    return nullptr;
+
+  // The new call is inserted at the user, which must not change the control
+  // dependence of a convergent call.
+  if (II.isConvergent() && AccumUser->getParent() != II.getParent())
     return nullptr;
 
   Value *AccumDelta = nullptr;
@@ -2101,7 +2168,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(2));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 2, 3, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 2, 3, IC))
       return I;
 
     break;
@@ -2126,7 +2193,7 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(Src1, m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
 
-    if (Instruction *I = foldAddIntoDotAccumulator(II, 4, 5, IC))
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, 5, IC))
       return I;
 
     break;
@@ -2144,6 +2211,10 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     if (match(II.getArgOperand(1), m_Zero()) ||
         match(II.getArgOperand(3), m_Zero()))
       return IC.replaceInstUsesWith(II, II.getArgOperand(4));
+
+    if (Instruction *I = foldAddIntoAccumulator(II, 4, II.arg_size() - 1, IC))
+      return I;
+
     break;
   }
   case Intrinsic::amdgcn_fmul_legacy: {

@@ -120,6 +120,21 @@ let TargetPrefix = "spv" in {
       : Intrinsic<[], [llvm_any_ty, llvm_any_ty, llvm_i32_ty, llvm_any_ty],
                   [IntrWriteMem, IntrWillReturn, ImmArg<ArgIndex<2>>]>;
 
+  // Conversions to and from an encoded floating-point type (e.g.
+  // SPV_EXT_float8). The integer operand or result carries the bits of the
+  // encoded value. Immediate operands: FPEncoding, FPRoundingMode, saturation.
+  def int_spv_convert_to_arbitrary_fp
+      : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                              [llvm_anyfloat_ty, llvm_i32_ty, llvm_i32_ty,
+                               llvm_i1_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<1>>,
+                               ImmArg<ArgIndex<2>>, ImmArg<ArgIndex<3>>]>;
+
+  def int_spv_convert_from_arbitrary_fp
+      : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
+                              [llvm_anyint_ty, llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<1>>]>;
+
   // Expect, Assume Intrinsics
   def int_spv_assume : Intrinsic<[], [llvm_i1_ty]>;
 

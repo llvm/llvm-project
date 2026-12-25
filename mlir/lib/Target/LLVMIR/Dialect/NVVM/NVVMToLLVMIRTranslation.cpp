@@ -666,6 +666,31 @@ void NVVM::SparseDecompressOp::lowerToLLVMIR(Operation &op,
        builder.getInt32(thisOp.getNumTgt())});
 }
 
+template <typename WaitOp>
+static llvm::Value *lowerMBarrierWait(WaitOp op, llvm::IRBuilderBase &builder,
+                                      LLVM::ModuleTranslation &mt) {
+  auto [id, args] = WaitOp::getIntrinsicIDAndArgs(*op, mt, builder);
+  llvm::Value *result = createIntrinsicCall(builder, id, args);
+  if (op.getMbarrierPhase() != NVVM::MBarrierPhase::PRIMARY)
+    return result;
+
+  Type resType = op.getRes().getType();
+  if (resType.isSignlessInteger(1))
+    return builder.CreateExtractValue(result, 0);
+
+  auto structType = cast<LLVM::LLVMStructType>(resType);
+  ArrayRef<Type> body = structType.getBody();
+  // The {i1, i1, i32} struct return type doesn't need any special handling.
+  if (body.size() == 3)
+    return result;
+
+  llvm::Value *pair = llvm::PoisonValue::get(mt.convertType(resType));
+  for (unsigned i = 0; i < 2; ++i)
+    pair = builder.CreateInsertValue(pair,
+                                     builder.CreateExtractValue(result, i), i);
+  return pair;
+}
+
 namespace {
 /// Implementation of the dialect interface that converts operations belonging
 /// to the NVVM dialect to LLVM IR.

@@ -188,10 +188,15 @@ error:
 
 /* Check if constraint "c" imposes any stride on dimension data->pos
  * and, if so, update the stride information in "data".
+ * The constraint may be equality constraint or it may be one
+ * of a pair of constraints with opposite coefficients.
+ * If "c" is an equality constraint, then "round" is 0 and "gap"
+ * is not used (it is effectively considered to be equal to 0).
+ * If "c" is an inequality constraint, then "round" is set to 1, while "gap"
+ * is the sum of the constant terms of the two constraints.
  *
- * In order to impose a stride on the dimension, "c" needs to be an equality
- * and it needs to involve the dimension.  Note that "c" may also be
- * a div constraint and thus an inequality that we cannot use.
+ * In order to impose a stride on the dimension,
+ * "c" needs to involve the dimension.
  *
  * Let c be of the form
  *
@@ -200,6 +205,27 @@ error:
  * with h(p) an expression in terms of the parameters and other dimensions
  * and f(alpha) an expression in terms of the existentially quantified
  * variables.
+ * If "c" is an inequality constraint, then it forms the pair
+ *
+ *	0 <= h(p) + g * v * i + g * stride * f(alpha) <= gap
+ *
+ *
+ * In the case of an equality constraint,
+ *
+ *	v i = -h(p)/g - stride f(alpha)
+ *
+ * while in the case of an inequality constraint (pair),
+ *
+ *	v i = ceil(-h(p)/g) - stride f(alpha)
+ *
+ * provided gap < g.  A ceil is required since in this case, "-h(p)"
+ * can no longer be assumed to be a multiple of g.
+ * In either case,
+ *
+ *	v i = C(-h(p)/g) - stride f(alpha)
+ *
+ * with C either ceil or an identity function.
+ *
  *
  * If "stride" is not zero and not one, then it represents a non-trivial stride
  * on "i".  We compute a and b such that
@@ -208,36 +234,31 @@ error:
  *
  * We have
  *
- *	g v i = -h(p) + g stride f(alpha)
+ *	v i = C(-h(p)/g) - stride f(alpha)
  *
- *	a g v i = -a h(p) + g stride f(alpha)
+ *	a v i = a C(-h(p)/g) - a stride f(alpha)
  *
- *	a g v i + b g stride i = -a h(p) + g stride * (...)
+ *	a v i + b stride i = a C(-h(p)/g) + stride * (...)
  *
- *	g i = -a h(p) + g stride * (...)
+ *	i = a C(-h(p)/g) + stride * (...)
  *
- *	i = -a h(p)/g + stride * (...)
- *
- * The expression "-a h(p)/g" can therefore be used as offset.
+ * The expression "a C(-h(p)/g)" can therefore be used as offset.
  */
-static isl_stat detect_stride(__isl_take isl_constraint *c, void *user)
+static isl_stat detect_stride(struct isl_detect_stride_data *data,
+	__isl_take isl_constraint *c, int round, __isl_keep isl_val *gap)
 {
-	struct isl_detect_stride_data *data = user;
 	int i;
 	isl_size n_div;
 	isl_ctx *ctx;
 	isl_stat r = isl_stat_ok;
 	isl_val *v, *stride, *m;
-	isl_bool is_eq, relevant, has_stride;
+	isl_bool relevant, valid, has_stride;
 
-	is_eq = isl_constraint_is_equality(c);
 	relevant = isl_constraint_involves_dims(c, isl_dim_set, data->pos, 1);
-	if (is_eq < 0 || relevant < 0)
+	if (relevant < 0)
 		goto error;
-	if (!is_eq || !relevant) {
-		isl_constraint_free(c);
-		return isl_stat_ok;
-	}
+	if (!relevant)
+		goto done;
 
 	n_div = isl_constraint_dim(c, isl_dim_div);
 	if (n_div < 0)
@@ -254,8 +275,9 @@ static isl_stat detect_stride(__isl_take isl_constraint *c, void *user)
 	stride = isl_val_div(stride, isl_val_copy(m));
 	v = isl_val_div(v, isl_val_copy(m));
 
+	valid = round ? isl_val_lt(gap, m) : isl_bool_true;
 	has_stride = isl_val_gt_si(stride, 1);
-	if (has_stride >= 0 && has_stride) {
+	if (has_stride >= 0 && has_stride && valid >= 0 && valid) {
 		isl_aff *aff;
 		isl_val *gcd, *a, *b;
 
@@ -263,15 +285,14 @@ static isl_stat detect_stride(__isl_take isl_constraint *c, void *user)
 		isl_val_free(gcd);
 		isl_val_free(b);
 
+		c = isl_constraint_drop_all_locals(c);
 		aff = isl_constraint_get_aff(c);
-		for (i = 0; i < n_div; ++i)
-			aff = isl_aff_set_coefficient_si(aff,
-							 isl_dim_div, i, 0);
 		aff = isl_aff_set_coefficient_si(aff, isl_dim_in, data->pos, 0);
-		aff = isl_aff_remove_unused_divs(aff);
-		a = isl_val_neg(a);
-		aff = isl_aff_scale_val(aff, a);
+		aff = isl_aff_neg(aff);
 		aff = isl_aff_scale_down_val(aff, m);
+		if (round)
+			aff = isl_aff_ceil(aff);
+		aff = isl_aff_scale_val(aff, a);
 		r = set_stride(data, stride, aff);
 	} else {
 		isl_val_free(stride);
@@ -279,35 +300,124 @@ static isl_stat detect_stride(__isl_take isl_constraint *c, void *user)
 		isl_val_free(v);
 	}
 
-	isl_constraint_free(c);
-	if (has_stride < 0)
-		return isl_stat_error;
+	if (has_stride < 0 || valid < 0)
+error:		r = isl_stat_error;
+done:	isl_constraint_free(c);
 	return r;
-error:
-	isl_constraint_free(c);
-	return isl_stat_error;
+}
+
+/* Check if constraint "c" imposes any stride on dimension data->pos
+ * and, if so, update the stride information in "data".
+ *
+ * In order to impose a stride on the dimension, "c" needs to be an equality.
+ * Note that "c" may also be
+ * a div constraint and thus an inequality that we cannot use.
+ */
+static isl_stat detect_stride_eq(__isl_take isl_constraint *c, void *user)
+{
+	struct isl_detect_stride_data *data = user;
+	isl_bool is_eq;
+
+	is_eq = isl_constraint_is_equality(c);
+	if (is_eq < 0 || !is_eq) {
+		isl_constraint_free(c);
+		return isl_stat_non_error_bool(is_eq);
+	}
+
+	return detect_stride(data, c, 0, NULL);
+}
+
+/* Check if the equality constraints implied by "set" impose any stride
+ * on set dimension "pos" and store the results in data->stride and
+ * data->offset.
+ *
+ * In particular, compute the affine hull and then check if
+ * any of the constraints in the hull impose any stride on the dimension.
+ */
+static isl_stat set_detect_stride_eq(__isl_keep isl_set *set, int pos,
+	struct isl_detect_stride_data *data)
+{
+	isl_basic_set *hull;
+	isl_stat res;
+
+	hull = isl_set_affine_hull(isl_set_copy(set));
+
+	res = isl_basic_set_foreach_constraint(hull, &detect_stride_eq, data);
+
+	isl_basic_set_free(hull);
+
+	return res;
+}
+
+/* Check if constraint "c", say
+ *
+ *	f >= 0
+ *
+ * together with the opposite constraint
+ *
+ *	f <= gap
+ *
+ * impose any stride on dimension data->pos and, if so,
+ * update the stride information in "data".
+ */
+static isl_stat detect_stride_ineq(__isl_take isl_constraint *c,
+	__isl_take isl_val *gap, void *user)
+{
+	struct isl_detect_stride_data *data = user;
+	isl_stat res;
+
+	res = detect_stride(data, c, 1, gap);
+
+	isl_val_free(gap);
+
+	return res;
+}
+
+/* Check if any pair of opposite inequality constraints in "set"
+ * impose any stride on set dimension "pos" and store/update
+ * the results in data->stride and data->offset.
+ *
+ * In particular, collect the inequality constraints in the description of "set"
+ * that are valid for the entire set and then check if
+ * that includes any pair of opposite inequality constraints
+ * that impose a stride on the dimension.
+ */
+static isl_stat set_detect_stride_ineq(__isl_keep isl_set *set, int pos,
+	struct isl_detect_stride_data *data)
+{
+	isl_basic_set *hull;
+	isl_stat res;
+
+	hull = isl_set_plain_unshifted_simple_hull(isl_set_copy(set));
+
+	res = isl_basic_set_foreach_opposite_constraint_pair(hull,
+						&detect_stride_ineq, data);
+
+	isl_basic_set_free(hull);
+
+	return res;
 }
 
 /* Check if the constraints in "set" imply any stride on set dimension "pos" and
  * store the results in data->stride and data->offset.
  *
- * In particular, compute the affine hull and then check if
- * any of the constraints in the hull impose any stride on the dimension.
+ * In particular, check if any equality constraints implied by "set"
+ * or any pair of opposite inequality constraints in "set"
+ * impose any stride on the dimension.
  * If no such constraint can be found, then the offset is taken
  * to be the zero expression and the stride is taken to be one.
  */
 static void set_detect_stride(__isl_keep isl_set *set, int pos,
 	struct isl_detect_stride_data *data)
 {
-	isl_basic_set *hull;
-
-	hull = isl_set_affine_hull(isl_set_copy(set));
-
 	data->pos = pos;
 	data->found = 0;
 	data->stride = NULL;
 	data->offset = NULL;
-	if (isl_basic_set_foreach_constraint(hull, &detect_stride, data) < 0)
+
+	if (set_detect_stride_eq(set, pos, data) < 0)
+		goto error;
+	if (set_detect_stride_ineq(set, pos, data) < 0)
 		goto error;
 
 	if (!data->found) {
@@ -321,10 +431,8 @@ static void set_detect_stride(__isl_keep isl_set *set, int pos,
 			data->offset = isl_aff_zero_on_domain(ls);
 		}
 	}
-	isl_basic_set_free(hull);
 	return;
 error:
-	isl_basic_set_free(hull);
 	data->stride = isl_val_free(data->stride);
 	data->offset = isl_aff_free(data->offset);
 }

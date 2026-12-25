@@ -1,10 +1,10 @@
 import io
 import json
-from typing import List, Optional
+from typing import IO, List, Optional
 
 from lldbsuite.test.tools.lldb_dap.types import RawMessage
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
-from lldbsuite.test.tools.lldb_dap.utils import DAPConnection, MessageHandler, Transport
+from lldbsuite.test.tools.lldb_dap.utils import DAPConnection, MessageHandler
 
 
 class EchoClient:
@@ -15,45 +15,22 @@ class EchoClient:
         self.seen_messages.append(msg)
 
 
-class _BytesTransport:
-    """A transport reading from `data`.
+class _FailingReader(io.BytesIO):
+    """A reader whose reads raise `error`."""
 
-    `read_error` if set is raised by read and readline instead of returning data.
-    `reader_closed` makes `is_alive` report False, as if the peer had already
-    closed the connection.
-    """
+    def __init__(self, error: Exception):
+        super().__init__()
+        self._error = error
 
-    def __init__(
-        self,
-        data: bytes,
-        read_error: Optional[Exception] = None,
-        reader_closed: bool = False,
-    ):
-        self._in = io.BytesIO(data)
-        self._read_error = read_error
-        self._reader_closed = reader_closed
-        self._closed = False
-        self._out: List[str] = []
+    def read(self, size: Optional[int] = -1) -> bytes:
+        raise self._error
 
-    def write(self, data: bytes):
-        self._out.append(data.decode("utf-8"))
+    def readline(self, size: Optional[int] = -1) -> bytes:
+        raise self._error
 
-    def readline(self) -> bytes:
-        if self._read_error:
-            raise self._read_error
-        return self._in.readline()
 
-    def read(self, n: int) -> bytes:
-        if self._read_error:
-            raise self._read_error
-        return self._in.read(n)
-
-    def close(self):
-        self._closed = True
-
-    @property
-    def is_alive(self) -> bool:
-        return not self._closed and not self._reader_closed
+def encode(messages: List[RawMessage]) -> bytes:
+    return b"".join(DAPConnection.encode_message(m) for m in messages)
 
 
 class TestDAPUtils_DAPConnection(DAPTestCaseBase):
@@ -61,8 +38,8 @@ class TestDAPUtils_DAPConnection(DAPTestCaseBase):
 
     def test_round_trip(self):
         expected_messages = self.get_sample_dap_log()
-        transport = self.create_transport(expected_messages)
-        connection = DAPConnection("conn0", transport)
+        reader = io.BytesIO(encode(expected_messages))
+        connection = self.create_connection(reader)
 
         client = EchoClient()
         handler = MessageHandler(
@@ -81,9 +58,9 @@ class TestDAPUtils_DAPConnection(DAPTestCaseBase):
 
     def test_data_sent_before_the_adapter_closed_is_received(self):
         messages = self.get_sample_dap_log()
-        encoded = b"".join(DAPConnection.encode_message(m) for m in messages)
-        transport = _BytesTransport(encoded, reader_closed=True)
-        connection = DAPConnection("conn0", transport)
+        reader = io.BytesIO(encode(messages))
+        connection = self.create_connection(reader)
+        connection.stop()
         self.assertFalse(connection.is_alive())
 
         client = EchoClient()
@@ -98,7 +75,7 @@ class TestDAPUtils_DAPConnection(DAPTestCaseBase):
 
     def test_read_error_is_reported_to_on_close(self):
         error = ConnectionResetError("reset by peer")
-        connection = DAPConnection("conn0", self.create_failing_transport(error))
+        connection = self.create_connection(_FailingReader(error))
 
         closed_errors: List[Optional[Exception]] = []
         handler = MessageHandler(
@@ -117,7 +94,7 @@ class TestDAPUtils_DAPConnection(DAPTestCaseBase):
             {"type": "event", "seq": 1, "event": "initialized"}
         )
         # Cut the message in the middle of its body.
-        connection = DAPConnection("conn0", _BytesTransport(encoded[:-5]))
+        connection = self.create_connection(io.BytesIO(encoded[:-5]))
 
         client = EchoClient()
         closed_errors: List[Optional[Exception]] = []
@@ -148,13 +125,8 @@ class TestDAPUtils_DAPConnection(DAPTestCaseBase):
         self.assertEqual(json.loads(body), payload)
 
     @staticmethod
-    def create_transport(data: List[RawMessage]) -> Transport:
-        encoded_data = b"".join(DAPConnection.encode_message(m) for m in data)
-        return _BytesTransport(encoded_data)
-
-    @staticmethod
-    def create_failing_transport(error: Exception) -> Transport:
-        return _BytesTransport(b"", read_error=error)
+    def create_connection(reader: IO[bytes]) -> DAPConnection:
+        return DAPConnection("conn0", reader, io.BytesIO())
 
     def get_sample_dap_log(self) -> List[dict]:
         message_log = self.getSourcePath("sample_dap_log.json")

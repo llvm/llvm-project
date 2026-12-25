@@ -46,6 +46,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/InitLLVM.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/PGOOptions.h"
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/TargetSelect.h"
@@ -166,16 +167,6 @@ static cl::opt<bool> DiscardValueNames(
     "discard-value-names",
     cl::desc("Discard names from Value (other than GlobalValue)."),
     cl::init(false), cl::Hidden);
-
-static cl::opt<bool>
-    PrintMIR2VecVocab("print-mir2vec-vocab", cl::Hidden,
-                      cl::desc("Print MIR2Vec vocabulary contents"),
-                      cl::init(false));
-
-static cl::opt<bool>
-    PrintMIR2Vec("print-mir2vec", cl::Hidden,
-                 cl::desc("Print MIR2Vec embeddings for functions"),
-                 cl::init(false));
 
 static cl::list<std::string> IncludeDirs("I", cl::desc("include search path"));
 
@@ -393,15 +384,14 @@ int main(int argc, char **argv) {
   // Initialize debugging passes.
   initializeScavengerTestPass(*Registry);
 
+  cl::LibraryOptionsContext Options;
   // Register the Target and CPU printer for --version.
   cl::AddExtraVersionPrinter(sys::printDefaultTargetAndDetectedCPU);
   // Register the target printer for --version.
   cl::AddExtraVersionPrinter(TargetRegistry::printRegisteredTargetsForVersion);
 
-  LLVMContext Context;
-  cl::parseCommandLineOptions(Context.getLibraryOptions(),
-                              codegen::getToolOptions(), ArrayRef(argv, argc),
-                              "llvm system compiler\n");
+  cl::parseCommandLineOptions(Options, codegen::getToolOptions(),
+                              ArrayRef(argv, argc), "llvm system compiler\n");
 
   SmallVector<PassPlugin, 1> PluginList;
   for (const std::string &Path : PassPlugins) {
@@ -437,6 +427,7 @@ int main(int argc, char **argv) {
     }
   });
 
+  LLVMContext Context(&Options);
   Context.setDiscardValueNames(DiscardValueNames);
 
   // Set a diagnostic handler that doesn't exit on the first error
@@ -833,17 +824,7 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
       if (TPC.getMachineVerifierMode() == MachineVerifierMode::End)
         PM.add(createMachineVerifierPass("At end of pipeline"));
       PM.add(createPrintMIRPass(*OS));
-
-      // Add MIR2Vec vocabulary printer if requested
-      if (PrintMIR2VecVocab) {
-        PM.add(createMIR2VecVocabPrinterLegacyPass(errs()));
-      }
-
-      // Add MIR2Vec printer if requested
-      if (PrintMIR2Vec) {
-        PM.add(createMIR2VecPrinterLegacyPass(errs()));
-      }
-
+      TPC.addMIR2VecPrinters();
       PM.add(createFreeMachineFunctionPass());
     } else {
       if (Target->addPassesToEmitFile(
@@ -852,16 +833,6 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
               MMIWP)) {
         if (!HasMCErrors)
           reportError("target does not support generation of this file type");
-      }
-
-      // Add MIR2Vec vocabulary printer if requested
-      if (PrintMIR2VecVocab) {
-        PM.add(createMIR2VecVocabPrinterLegacyPass(errs()));
-      }
-
-      // Add MIR2Vec printer if requested
-      if (PrintMIR2Vec) {
-        PM.add(createMIR2VecPrinterLegacyPass(errs()));
       }
     }
 

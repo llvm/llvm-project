@@ -16,6 +16,7 @@ add_llvm_component_library(LLVMOrcJIT
   CompileOnDemandLayer.cpp
   CompileUtils.cpp
   Core.cpp
+  DarwinPlatform.cpp
   DebugUtils.cpp
   EHFrameRegistrationPlugin.cpp
   EPCDynamicLibrarySearchGenerator.cpp
@@ -72,6 +73,7 @@ add_llvm_component_library(LLVMOrcJIT
   ThreadSafeModule.cpp
   UnwindInfoRegistrationPlugin.cpp
   RedirectionManager.cpp
+  Reexports.cpp
   JITLinkRedirectableSymbolManager.cpp
   ReOptimizeLayer.cpp
   ADDITIONAL_HEADER_DIRS

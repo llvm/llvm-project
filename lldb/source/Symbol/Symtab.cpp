@@ -1120,7 +1120,7 @@ void Symtab::FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
        {lldb::eFunctionNameTypeBase, lldb::eFunctionNameTypeMethod,
         lldb::eFunctionNameTypeSelector}) {
     if (name_type_mask & type) {
-      auto map = GetNameToSymbolIndexMap(type);
+      const auto &map = GetNameToSymbolIndexMap(type);
 
       const UniqueCStringMap<uint32_t>::Entry *match;
       for (match = map.FindFirstValueForName(name); match != nullptr;

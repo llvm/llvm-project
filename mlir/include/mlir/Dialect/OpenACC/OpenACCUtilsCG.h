@@ -19,7 +19,9 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Value.h"
+#include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Support/LogicalResult.h"
 #include "llvm/ADT/SmallVector.h"
 #include <optional>
@@ -43,12 +45,12 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 
 /// Build an `acc.compute_region` operation by cloning a source region.
 ///
-/// Creates a new `acc.compute_region` with the given launch arguments and
-/// origin string, then clones the operations from `regionToClone` into its
-/// body. Launch operands should be `acc.par_width` results (`index`); the
-/// region entry block gets matching `index` block arguments first, then
-/// arguments for each `ins` operand. Multi-block regions are wrapped with
-/// `scf.execute_region`.
+/// Creates a new `acc.compute_region` with the given launch arguments, origin
+/// string, and parallel mapping mode, then clones the operations from
+/// `regionToClone` into its body. Launch operands should be `acc.par_width`
+/// results (`index`); the region entry block gets matching `index` block
+/// arguments first, then arguments for each `ins` operand. Multi-block regions
+/// are wrapped with `scf.execute_region`.
 ///
 /// The `mapping` is used and updated during cloning, allowing callers to
 /// track value correspondences. Optional `output`, `kernelFuncName`,
@@ -61,7 +63,7 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 /// `inputArgsToMap` must have the same size as `inputArgs` when provided.
 ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
                                    ValueRange inputArgs, llvm::StringRef origin,
-                                   Region &regionToClone,
+                                   ParMapping parMapping, Region &regionToClone,
                                    RewriterBase &rewriter, IRMapping &mapping,
                                    ValueRange output = {},
                                    FlatSymbolRefAttr kernelFuncName = {},
@@ -133,6 +135,18 @@ void setChunkSizeAttr(Operation *op, int64_t chunkSize);
 /// Return the chunk size carried by \p op, if any.
 std::optional<int64_t> getChunkSize(Operation *op);
 
+/// Set the `acc.vector_chunk_size` attribute on \p op.
+void setVectorChunkSizeAttr(Operation *op, int64_t chunkSize);
+
+/// Return the vector chunk size carried by \p op, if any.
+std::optional<int64_t> getVectorChunkSize(Operation *op);
+
+/// Set the `acc.vector_unroll` attribute on \p op.
+void setVectorUnrollAttr(Operation *op, int64_t factor);
+
+/// Return the vector unroll factor carried by \p op, if any.
+std::optional<int64_t> getVectorUnroll(Operation *op);
+
 /// Return whether this loop's trip count sized its grid dimension.
 ///
 /// When set, a grid-stride loop runs at most one iteration per lane while
@@ -141,6 +155,22 @@ bool hasGridCoversTripCountAttr(Operation *op);
 
 /// Record that this loop's trip count sized its grid dimension.
 void setGridCoversTripCountAttr(Operation *op);
+
+/// True when \p op is inside a specialized acc routine function.
+bool isInsideACCSpecializedRoutine(Operation *op);
+
+/// Returns the parallelism dimension of a specialized acc routine function.
+GPUParallelDimAttr
+getSpecializedRoutineDim(FunctionOpInterface funcOp,
+                         const ACCToGPUMappingPolicy &policy);
+
+/// Maps an acc.routine's parallelism clauses to a GPU parallel dimension.
+GPUParallelDimAttr getAccRoutineParDim(RoutineOp routineOp, MLIRContext *ctx,
+                                       const ACCToGPUMappingPolicy &policy);
+
+/// Returns the parallelism dimension of a callee acc routine, if any.
+GPUParallelDimAttr getAccRoutineCallParDim(CallOpInterface callOp,
+                                           const ACCToGPUMappingPolicy &policy);
 
 /// Clear the record that this loop's trip count sized its grid dimension.
 void removeGridCoversTripCountAttr(Operation *op);

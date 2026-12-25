@@ -13,6 +13,8 @@
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "hdr/math_macros.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/math/log1pf_double_eval.h"
 #include "src/math/log1pf.h"
@@ -71,6 +73,38 @@ public:
     EXPECT_FP_EQ(neg_zero, func(-0.0f));
   }
 
+  void test_underflow_boundary(float (*func)(float)) {
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    constexpr int IEEE_EXCEPT =
+        FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    volatile float neg_min = -min_normal;
+    EXPECT_FP_EQ(-min_normal, func(neg_min));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), FE_INEXACT);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    EXPECT_MATH_ERRNO(0);
+
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    volatile float pos_min = min_normal;
+    EXPECT_FP_EQ(min_normal, func(pos_min));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                             ? FE_INEXACT
+                             : (FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    EXPECT_MATH_ERRNO(
+        LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE);
+  }
+
 #ifdef LIBC_TEST_FTZ_DAZ
   void test_ftz(float (*func)(float), bool uses_fpu) {
     LIBC_NAMESPACE::testing::ModifyMXCSR mxcsr(LIBC_NAMESPACE::testing::FTZ);
@@ -110,6 +144,9 @@ public:
   TEST_F(LlvmLibcLog1pfTest##suffix, SpecialNumbers) {                         \
     test_special_numbers(&func, check_snan_invalid, check_exception_and_errno, \
                          check_errno);                                         \
+  }                                                                            \
+  TEST_F(LlvmLibcLog1pfTest##suffix, UnderflowBoundary) {                      \
+    test_underflow_boundary(&func);                                            \
   }                                                                            \
   LIST_LOG1PF_FTZ_DAZ_TESTS(suffix, func, uses_fpu)
 

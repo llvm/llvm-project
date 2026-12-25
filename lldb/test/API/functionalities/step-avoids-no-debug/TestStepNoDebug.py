@@ -2,7 +2,6 @@
 Test thread step-in, step-over and step-out work with the "Avoid no debug" option.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -103,7 +102,12 @@ class StepAvoidsNoDebugTestCase(TestBase):
         )
 
     def do_step_over_past_nodebug(self):
-        self.thread.StepOver()
+        # You can't be guaranteed that there won't be a line table entry for the concluding
+        # } of called_from_nodebug_actual, so we have to just keep stepping till we AREN'T
+        # in this function anymore.
+        func_name = self.thread.frames[0].name
+        while self.thread.frames[0].name == func_name:
+            self.thread.StepOver()
         self.hit_correct_line(
             "intermediate_return_value = called_from_nodebug_actual(some_value)"
         )
@@ -119,7 +123,12 @@ class StepAvoidsNoDebugTestCase(TestBase):
         )
 
     def do_step_in_past_nodebug(self):
-        self.thread.StepInto()
+        # You can't be guaranteed that there won't be a line table entry for the concluding
+        # } of called_from_nodebug_actual, so we have to just keep stepping till we AREN'T
+        # in this function anymore.
+        func_name = self.thread.frames[0].name
+        while self.thread.frames[0].name == func_name:
+            self.thread.StepInto()
         self.hit_correct_line(
             "intermediate_return_value = called_from_nodebug_actual(some_value)"
         )
