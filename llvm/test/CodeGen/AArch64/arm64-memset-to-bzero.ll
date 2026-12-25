@@ -81,3 +81,12 @@ define void @fct9(ptr %ptr, i32 %unknown) minsize {
   %call = tail call ptr @__memset_chk(ptr %ptr, i32 1, i64 %conv, i64 %tmp)
   ret void
 }
+
+; CHECK-LABEL: volatile_memset:
+; Volatile memset to zero, no change.
+; DARWIN: {{b|bl}} _memset
+; LINUX: {{b|bl}} memset
+define void @volatile_memset(ptr %ptr, i64 %size) minsize {
+  tail call void @llvm.memset.p0.i64(ptr %ptr, i8 0, i64 %size, i1 true)
+  ret void
+}
