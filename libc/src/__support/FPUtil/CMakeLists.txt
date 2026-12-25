@@ -139,6 +139,7 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.CPP.type_traits
     libc.src.__support.FPUtil.generic.sqrt
+    libc.src.__support.macros.properties.architectures
     libc.src.__support.macros.properties.cpu_features
 )
 

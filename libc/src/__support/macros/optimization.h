@@ -51,17 +51,24 @@ LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED float &val) {
   asm("" : "+x"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
   asm("" : "+t"(val));
-#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_FLOAT)
+#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_FLOAT) ||                          \
+    defined(LIBC_TARGET_ARCH_IS_NVPTX) ||                                      \
+    ((defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                              \
+      defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                            \
+      defined(LIBC_TARGET_ARCH_IS_S390X)) &&                                   \
+     defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT))
   asm("" : "+f"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_AMDGPU)
   asm("" : "+v"(val));
-#elif defined(LIBC_TARGET_ARCH_IS_NVPTX)
-  asm("" : "+f"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_ARM) ||                                      \
     defined(LIBC_TARGET_ARCH_IS_ANY_RISCV) ||                                  \
-    defined(LIBC_TARGET_ARCH_IS_WASM) || defined(LIBC_TARGET_ARCH_IS_HEXAGON)
+    defined(LIBC_TARGET_ARCH_IS_WASM) ||                                       \
+    defined(LIBC_TARGET_ARCH_IS_HEXAGON) ||                                    \
+    defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                                \
+    defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                              \
+    defined(LIBC_TARGET_ARCH_IS_S390X)
   asm("" : "+r"(val));
-#endif
+#endif // target arch
 #endif // !LIBC_COMPILER_IS_MSVC
 }
 
@@ -73,15 +80,24 @@ LIBC_ALWAYS_INLINE void do_not_optimize_impl(LIBC_UNUSED double &val) {
   asm("" : "+x"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_X86)
   asm("" : "+t"(val));
-#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_DOUBLE)
+#elif defined(LIBC_TARGET_CPU_HAS_RISCV_FPU_DOUBLE) ||                         \
+    ((defined(LIBC_TARGET_ARCH_IS_ANY_POWERPC) ||                              \
+      defined(LIBC_TARGET_ARCH_IS_ANY_LOONGARCH) ||                            \
+      defined(LIBC_TARGET_ARCH_IS_S390X)) &&                                   \
+     defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE))
   asm("" : "+f"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_AMDGPU)
   asm("" : "+v"(val));
 #elif defined(LIBC_TARGET_ARCH_IS_NVPTX)
   asm("" : "+d"(val));
-#elif defined(LIBC_TARGET_ARCH_IS_RISCV64) || defined(LIBC_TARGET_ARCH_IS_WASM)
+#elif defined(LIBC_TARGET_ARCH_IS_RISCV64) ||                                  \
+    defined(LIBC_TARGET_ARCH_IS_WASM) ||                                       \
+    defined(LIBC_TARGET_ARCH_IS_HEXAGON) ||                                    \
+    defined(LIBC_TARGET_ARCH_IS_POWERPC64) ||                                  \
+    defined(LIBC_TARGET_ARCH_IS_LOONGARCH64) ||                                \
+    defined(LIBC_TARGET_ARCH_IS_S390X)
   asm("" : "+r"(val));
-#endif
+#endif // target arch
 #endif // !LIBC_COMPILER_IS_MSVC
 }
 
