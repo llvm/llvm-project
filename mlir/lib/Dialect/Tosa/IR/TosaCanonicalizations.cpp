@@ -1728,6 +1728,24 @@ static bool isSplatOne(Type elemType, DenseElementsAttr val, int64_t shift) {
   return false;
 }
 
+// Returns true if `val` is a splat additive identity: 0 for integers and
+// -0.0 for floats (-0.0 + +0.0 == +0.0, so +0.0 is not an identity). Float
+// types without a negative zero (e.g. FNUZ types) use +0.0 instead.
+static bool isSplatAddIdentity(Type elemType, DenseElementsAttr val) {
+  if (auto floatTy = llvm::dyn_cast<FloatType>(elemType)) {
+    if (!val || !val.isSplat())
+      return false;
+    APFloat v = val.getSplatValue<APFloat>();
+    bool hasNegZero =
+        APFloat::getZero(floatTy.getFloatSemantics(), /*Negative=*/true)
+            .isNegative();
+    return v.isNegZero() || (v.isZero() && !hasNegZero);
+  }
+  if (llvm::isa<IntegerType>(elemType))
+    return val && val.isSplat() && val.getSplatValue<APInt>().isZero();
+  return false;
+}
+
 OpFoldResult AddOp::fold(FoldAdaptor adaptor) {
   auto lhsTy = llvm::dyn_cast<RankedTensorType>(getInput1().getType());
   auto rhsTy = llvm::dyn_cast<RankedTensorType>(getInput2().getType());
@@ -1748,9 +1766,11 @@ OpFoldResult AddOp::fold(FoldAdaptor adaptor) {
 
   const bool isBroadcastable = OpTrait::util::staticallyKnownBroadcastable(
       lhsTy.getShape(), rhsTy.getShape());
-  if (isBroadcastable && lhsTy == resultTy && isSplatZero(resultETy, rhsAttr))
+  if (isBroadcastable && lhsTy == resultTy &&
+      isSplatAddIdentity(resultETy, rhsAttr))
     return getInput1();
-  if (isBroadcastable && rhsTy == resultTy && isSplatZero(resultETy, lhsAttr))
+  if (isBroadcastable && rhsTy == resultTy &&
+      isSplatAddIdentity(resultETy, lhsAttr))
     return getInput2();
 
   if (!lhsAttr || !rhsAttr)
