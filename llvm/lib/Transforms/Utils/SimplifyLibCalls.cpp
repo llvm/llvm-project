@@ -742,10 +742,14 @@ Value *LibCallSimplifier::optimizeStrNCmp(CallInst *CI, IRBuilderBase &B) {
 Value *LibCallSimplifier::optimizeStrNDup(CallInst *CI, IRBuilderBase &B) {
   Value *Src = CI->getArgOperand(0);
   ConstantInt *Size = dyn_cast<ConstantInt>(CI->getArgOperand(1));
-  uint64_t SrcLen = GetStringLength(Src);
-  if (SrcLen && Size) {
+  if (!Size)
+    return nullptr;
+
+  uint64_t SrcLen =
+      GetStringLength(Src, /*CharSize=*/8, /*RequireNullTerminator=*/true);
+  if (SrcLen) {
     annotateDereferenceableBytes(CI, 0, SrcLen);
-    if (SrcLen <= Size->getZExtValue() + 1)
+    if (SrcLen - 1 <= Size->getLimitedValue())
       return copyFlags(*CI, emitStrDup(Src, B, TLI));
   }
 
