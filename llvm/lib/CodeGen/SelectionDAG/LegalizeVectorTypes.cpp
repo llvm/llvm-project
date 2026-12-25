@@ -3032,8 +3032,8 @@ void DAGTypeLegalizer::SplitVecRes_VECTOR_COMPRESS(SDNode *N, SDValue &Lo,
   Lo = DAG.getNode(ISD::VECTOR_COMPRESS, DL, LoVT, Lo, LoMask, UndefPassthru);
   Hi = DAG.getNode(ISD::VECTOR_COMPRESS, DL, HiVT, Hi, HiMask, UndefPassthru);
 
-  SDValue StackPtr = DAG.CreateStackTemporary(
-      VecVT.getStoreSize(), DAG.getReducedAlign(VecVT, /*UseABI=*/false));
+  Align Alignment = DAG.getReducedAlign(VecVT, /*UseABI=*/false);
+  SDValue StackPtr = DAG.CreateStackTemporary(VecVT.getStoreSize(), Alignment);
   MachineFunction &MF = DAG.getMachineFunction();
   MachinePointerInfo PtrInfo = MachinePointerInfo::getFixedStack(
       MF, cast<FrameIndexSDNode>(StackPtr.getNode())->getIndex());
@@ -3049,11 +3049,13 @@ void DAGTypeLegalizer::SplitVecRes_VECTOR_COMPRESS(SDNode *N, SDValue &Lo,
   Offset = TLI.getVectorElementPointer(DAG, StackPtr, VecVT, Offset);
 
   SDValue Chain = DAG.getEntryNode();
-  Chain = DAG.getStore(Chain, DL, Lo, StackPtr, PtrInfo);
+  Chain = DAG.getStore(Chain, DL, Lo, StackPtr, PtrInfo, Alignment);
   Chain = DAG.getStore(Chain, DL, Hi, Offset,
-                       MachinePointerInfo::getUnknownStack(MF));
+                       MachinePointerInfo::getUnknownStack(MF),
+                       commonAlignment(Alignment, VecVT.getScalarStoreSize()));
 
-  SDValue Compressed = DAG.getLoad(VecVT, DL, Chain, StackPtr, PtrInfo);
+  SDValue Compressed =
+      DAG.getLoad(VecVT, DL, Chain, StackPtr, PtrInfo, Alignment);
   if (!Passthru.isUndef()) {
     // Compress the input mask so only inactive lanes of the result are replaced
     // by their passthrough value.
