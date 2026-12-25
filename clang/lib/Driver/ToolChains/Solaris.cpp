@@ -40,7 +40,23 @@ bool solaris::isLinkerGnuLd(const ToolChain &TC, const ArgList &Args) {
   // Only used if targetting Solaris.
   const Arg *A = Args.getLastArg(options::OPT_fuse_ld_EQ);
   StringRef UseLinker = A ? A->getValue() : TC.getDriver().getPreferredLinker();
-  return UseLinker == "bfd" || UseLinker == "gld";
+  return UseLinker == "bfd" || UseLinker == "gld" || UseLinker == "lld";
+}
+
+static bool isLinkerLLD(const ToolChain &TC, const ArgList &Args) {
+  const Arg *A = Args.getLastArg(options::OPT_fuse_ld_EQ);
+  return (A ? A->getValue() : TC.getDriver().getPreferredLinker()) == "lld";
+}
+
+static const char *getDynamicLinker(llvm::Triple::ArchType Arch) {
+  switch (Arch) {
+  case llvm::Triple::x86_64:
+    return "/lib/amd64/ld.so.1";
+  case llvm::Triple::sparcv9:
+    return "/lib/sparcv9/ld.so.1";
+  default:
+    return "/lib/ld.so.1";
+  }
 }
 
 static bool getPIE(const ArgList &Args, const ToolChain &TC) {
@@ -55,6 +71,12 @@ static bool getPIE(const ArgList &Args, const ToolChain &TC) {
 // FIXME: Need to handle PreferredLinker here?
 std::string solaris::Linker::getLinkerPath(const ArgList &Args) const {
   const ToolChain &ToolChain = getToolChain();
+  if (isLinkerLLD(ToolChain, Args)) {
+    std::string Path = ToolChain.GetProgramPath("ld.lld");
+    if (llvm::sys::fs::can_execute(Path))
+      return Path;
+  }
+
   if (const Arg *A = Args.getLastArg(options::OPT_fuse_ld_EQ)) {
     StringRef UseLinker = A->getValue();
     if (!UseLinker.empty()) {
@@ -120,6 +142,13 @@ void solaris::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     // anything for pthreads. Claim argument to avoid warning.
     Args.ClaimAllArgs(options::OPT_pthread);
     Args.ClaimAllArgs(options::OPT_pthreads);
+
+    // Unlike Solaris ld and GNU ld, lld has no default dynamic linker.
+    if (isLinkerLLD(ToolChain, Args) &&
+        !Args.hasArg(options::OPT_shared, options::OPT_r)) {
+      CmdArgs.push_back("-dynamic-linker");
+      CmdArgs.push_back(getDynamicLinker(Arch));
+    }
   }
 
   if (LinkerIsGnuLd) {
@@ -231,9 +260,12 @@ void solaris::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     if (Args.hasArg(options::OPT_fstack_protector) ||
         Args.hasArg(options::OPT_fstack_protector_strong) ||
         Args.hasArg(options::OPT_fstack_protector_all)) {
-      // Explicitly link ssp libraries, not folded into Solaris libc.
-      CmdArgs.push_back("-lssp_nonshared");
-      CmdArgs.push_back("-lssp");
+      // Link GCC's ssp libraries if they exist. The illumos libc provides the
+      // stack protector support itself.
+      if (ToolChain.GetFilePathIfExists("libssp_nonshared.a"))
+        CmdArgs.push_back("-lssp_nonshared");
+      if (ToolChain.GetFilePathIfExists("libssp.so"))
+        CmdArgs.push_back("-lssp");
     }
     // LLVM support for atomics on 32-bit SPARC V8+ is incomplete, so
     // forcibly link with libatomic as a workaround.

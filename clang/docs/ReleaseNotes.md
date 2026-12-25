@@ -611,6 +611,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   units, precompiled headers and Clang modules (built from a module map) are
   not affected.
 
+- `-fuse-ld=lld` is now supported when targeting Solaris and illumos.
+
 ### Removed Compiler Flags
 
 ### Attribute Changes in Clang

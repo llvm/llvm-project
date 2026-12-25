@@ -844,6 +844,10 @@ static int64_t getTlsTpOffset(Ctx &ctx, const Symbol &s) {
   case EM_SPARCV9:
   case EM_386:
   case EM_X86_64:
+    // The Solaris runtime linker rounds p_memsz up to a fixed alignment and
+    // ignores p_align.
+    if (ctx.arg.osabi == ELFOSABI_SOLARIS)
+      return s.getVA(ctx, 0) - alignTo(tls->p_memsz, ctx.arg.wordsize * 2);
     return s.getVA(ctx, 0) - tls->p_memsz -
            ((-tls->p_vaddr - tls->p_memsz) & (tls->p_align - 1));
   default:

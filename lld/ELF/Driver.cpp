@@ -155,6 +155,9 @@ static std::tuple<ELFKind, uint16_t, uint8_t> parseEmulation(Ctx &ctx,
   if (s.ends_with("_fbsd")) {
     s = s.drop_back(5);
     osabi = ELFOSABI_FREEBSD;
+  } else if (s.ends_with("_sol2")) {
+    s = s.drop_back(5);
+    osabi = ELFOSABI_SOLARIS;
   }
 
   std::pair<ELFKind, uint16_t> ret =

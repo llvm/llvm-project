@@ -39,6 +39,9 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 * With `--gc-sections`, `KEEP` now honors `EXCLUDE_FILE` whether it appears
   before the filename pattern or inside the section list. Sections excluded
   from a `KEEP` rule remain eligible for garbage collection.
+* Added the Solaris emulations `elf_i386_sol2`, `elf_x86_64_sol2` and
+  `elf64_sparc_sol2`. Local-exec and initial-exec TLS offsets now match the
+  Solaris runtime linker when the output OS/ABI is Solaris.
 
 ### Breaking changes
 

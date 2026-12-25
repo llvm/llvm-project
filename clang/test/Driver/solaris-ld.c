@@ -275,3 +275,43 @@
 // CHECK-CRTFASTMATH-X64: "-isysroot" "[[SYSROOT:[^"]+]]"
 // CHECK-CRTFASTMATH-X64: "[[SYSROOT]]/usr/gcc/4.9/lib/gcc/i386-pc-solaris2.11/4.9.4/amd64{{/|\\\\}}crtfastmath.o"
 // CHECK-NOCRTFASTMATH-X64-NOT: crtfastmath.o
+
+// Check that lld is invoked with GNU ld options and a dynamic linker.
+// RUN: %clang -### %s --target=x86_64-pc-solaris2.11 -fuse-ld=lld \
+// RUN:     -B%S/Inputs/lld -rtlib=platform --unwindlib=platform \
+// RUN:     --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefixes=CHECK-LLD,CHECK-LLD-X64 %s
+// RUN: %clang -### %s --target=i386-pc-solaris2.11 -fuse-ld=lld \
+// RUN:     -B%S/Inputs/lld -rtlib=platform --unwindlib=platform \
+// RUN:     --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefixes=CHECK-LLD,CHECK-LLD-X86 %s
+// CHECK-LLD-NOT:      error:
+// CHECK-LLD:          Inputs{{/|\\\\}}lld{{/|\\\\}}ld.lld"
+// CHECK-LLD-NOT:      "-C"
+// CHECK-LLD-X64-SAME: "-dynamic-linker" "/lib/amd64/ld.so.1" "-m" "elf_x86_64_sol2"
+// CHECK-LLD-X86-SAME: "-dynamic-linker" "/lib/ld.so.1" "-m" "elf_i386_sol2"
+// CHECK-LLD-SAME:     "--as-needed" "-lgcc_s" "--no-as-needed"
+
+// RUN: %clang -### %s --target=x86_64-pc-solaris2.11 -fuse-ld=lld -pie \
+// RUN:     -B%S/Inputs/lld --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-LLD-PIE %s
+// CHECK-LLD-PIE: "-pie" "-dynamic-linker" "/lib/amd64/ld.so.1"
+
+// RUN: %clang -### %s --target=x86_64-pc-solaris2.11 -fuse-ld=lld -shared \
+// RUN:     -B%S/Inputs/lld --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-LLD-NO-INTERP %s
+// RUN: %clang -### %s --target=x86_64-pc-solaris2.11 -fuse-ld=lld -static \
+// RUN:     -B%S/Inputs/lld --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-LLD-NO-INTERP %s
+// CHECK-LLD-NO-INTERP:     ld.lld"
+// CHECK-LLD-NO-INTERP-NOT: "-dynamic-linker"
+
+// Check that the ssp libraries are only linked if they exist.
+// RUN: %clang -### %s --target=x86_64-pc-solaris2.11 -fstack-protector-strong \
+// RUN:     --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-SSP %s
+// RUN: %clang -### %s --target=i386-pc-solaris2.11 -fstack-protector-strong \
+// RUN:     --sysroot=%S/Inputs/solaris_x86_tree 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-NO-SSP %s
+// CHECK-SSP:        "-lssp_nonshared" "-lssp"
+// CHECK-NO-SSP-NOT: "-lssp

@@ -31,6 +31,7 @@ public:
                     const char *LinkingOutput) const override;
 };
 
+/// Whether the linker takes GNU ld options, i.e. it is GNU ld or lld.
 bool isLinkerGnuLd(const ToolChain &TC, const llvm::opt::ArgList &Args);
 
 class LLVM_LIBRARY_VISIBILITY Linker final : public Tool {
