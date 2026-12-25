@@ -689,7 +689,6 @@ def : WriteRes<WritePHMINPOSLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
 defm : LNLPWriteResPair<WritePack, [LNLPPort01_03_05], 4, [2], 2, 8>;
 defm : LNLPWriteResPair<WritePackX, [LNLPVPort02_03], 3, [3], 1, 6, 0, 6>;
 defm : LNLPWriteResPair<WritePackY, [LNLPVPort02_03], 3, [3], 1, 7, 0, 7>;
-defm : X86WriteResPairUnsupported<WritePackZ>;
 // FIXME : uops info is incorrect 
 defm : LNLPWriteResPair<WritePMULLD, [LNLPVPort00_01_02_03], 10, [2], 2, 8>;
 defm : LNLPWriteResPair<WritePMULLDY, [LNLPVPort00_01_02_03], 10, [2], 2, 8>; 

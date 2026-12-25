@@ -380,7 +380,11 @@ defm : X86WriteRes<WriteNop, [], 1, [], 0>;
 defm : SPRWriteResPair<WritePack, [SPRPort05], 4, [2], 2, 8>;
 defm : SPRWriteResPair<WritePackX, [SPRPort05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WritePackY, [SPRPort05], 3, [1], 1, 8>;
-defm : SPRWriteResPair<WritePackZ, [SPRPort05], 3, [1], 1, 8>;
+def : WriteRes<WritePackZ.Folded, [SPRPort02_03_10, SPRPort05]> {
+  let Latency = 11;
+  let ReleaseAtCycles = [1, 1];
+  let NumMicroOps = 2;
+}
 defm : X86WriteRes<WritePCmpEStrI, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort05], 16, [3, 2, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrILd, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort02_03_10, SPRPort05], 31, [3, 1, 1, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrM, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort05], 16, [3, 3, 1, 1, 1], 9>;
