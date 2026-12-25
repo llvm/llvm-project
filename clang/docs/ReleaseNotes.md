@@ -2044,83 +2044,98 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Static Analyzer
 
-#### Crash and bug fixes
-- `unix.BlockInCriticalSection` checker now recognizes `mtx_timedlock`
-  calls with 2 arguments as a locking call. This fixes false negatives.
-  (#GH237154)
-
-- Fixed an issue where predefined library builtins containing `_` (such as
-  `objc_read_weak`) could falsely match unrelated C library function names
-  (such as `read`) via fuzzy builtin matching, and added explicit
-  `CStringChecker` modeling for C23 `memset_explicit`.
-
-- Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or
-  `O_NONBLOCK`, is defined as empty or as an integer that does not fit into
-  `int64_t`. (#GH246164)
-
-- Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in
-  Clang 11, where a zero return value of the XNU try-lock functions
-  (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and
-  `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of
-  a non-zero one. (#GH246175)
-
-- Fixed a false positive in the `deadcode.DeadStores` checker where dead
-  stores to the placeholder variable `_` were reported. (#GH250237)
-
 % comment:
 % This is for the Static Analyzer.
-% Use `####` headings for subsections:
-%   - Crash and bug fixes
+% Subsections (using `####`), in this order, only when they have content:
 %   - New checkers and features
+%   - Crash and bug fixes
 %   - Improvements
 %   - Moved checkers
+%   - Removed checkers
 %   - Diagnostic changes
+
+#### New checkers and features
+
+- Introduced the `core.StackUseAfterScope` checker to detect uses of pointers to local variables after their scope has ended, including passing such dangling pointers to functions. See the {ref}`documentation <core-stackuseafterscope>`. (#GH209278, #GH211045, #GH211552, #GH211818, #GH215409, #GH216688, #GH233889)
+- The `unix.Stream` checker now reports alternating reads and writes on a stream without an intervening flush or positioning call (SEI-CERT FIO39-C). See the {ref}`documentation <unix-stream>`. (#GH229134)
+- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the named checker or checker package (for example `"core"` or `"core.NullDereference"`). Previously, string arguments were ignored and had no effect. Code that already passes a string that happens to match a Static Analyzer checker name will now have those reports suppressed. Bare `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged. See the [documentation](AttributeReference.md#suppress). (#GH247788)
+- Added the {ref}`unitybuild-file-extensions <analyzer-option-unitybuild-file-extensions>` analyzer config option to opt in to analyzing functions from files `#include`d into unity (jumbo) build TUs. It takes semicolon-separated extensions with leading dots, for example `-analyzer-config 'unitybuild-file-extensions=.cpp;.cc'`. It is empty by default, preserving the previous behavior. (#GH242339)
+- The `ownership_takes` and `ownership_holds` attributes can now name the implicit C++ `this` parameter. With `-analyzer-config unix.DynamicMemoryModeling:Optimistic=true`, the {ref}`unix.Malloc <unix-malloc>` checker models them, catching use-after-free and double-free bugs of objects released by their own methods. See the [documentation](AttributeReference.md#ownership-holds-ownership-returns-ownership-takes-clang-static-analyzer). (#GH251709, #GH251710)
+
+#### Crash and bug fixes
+
+- Fixed crashes when a macro whose value the analyzer reads, such as `EOF` or `O_NONBLOCK`, is defined as empty or as an integer that does not fit into `int64_t`. (#GH246164)
+- Fixed a crash when analyzing a call to `pthread_mutex_lock` or `pthread_mutex_trylock` on a path guarded by contradictory bitwise conditions, such as `if ((x & 137) == 2 && ((x & 137) & 8))`. It was first observed in CTU mode on ZFS. (#GH210912)
+- Fixed a crash when analyzing code that accesses elements of matrix types (declared with `__attribute__((matrix_type(...)))`), such as `m[0][0]`. (#GH237351)
+- Fixed a crash when analyzing code that uses the `__builtin_mangled_name` builtin. (#GH251841)
+- Fixed a crash when analyzing code that converts a pointer to `std::nullptr_t`, for example with `__builtin_bit_cast(std::nullptr_t, ptr)`. (#GH251993)
+- Fixed a crash when destroying a multidimensional array of objects whose inner dimension is declared through a `typedef` or `using` alias, such as `typedef T Row[2]; Row arr[2];`. (#GH221220)
+- Fixed a crash in `unix.StdCLibraryFunctions` when the code defines `ssize_t` as a floating-point or other non-integer type. (#GH209436)
+- Fixed a crash in `core.BitwiseShift` when shifting by an amount the analyzer knows to be at least 2^63, for example `x >> t` after a check like `if (t < 18000000000000000000ULL) return;`. (#GH218867)
+- Fixed a crash in `security.ArrayBound` when a pointer is cast to and dereferenced as a forward-declared (incomplete) type, such as `use(*static_cast<Incomplete *>(p))`. (#GH231925)
+- Fixed a crash in the `unix.cstring` checkers when the code declares its own function named `memset` whose parameters differ from the standard one, for example with a reference as its last parameter. (#GH228865)
+- Fixed a crash in `optin.performance.Padding` on a lambda inside the `noexcept` specifier of a function with an `auto` parameter, such as `void f(auto &&fn) noexcept(noexcept([_ = fn] {}))`. (#GH232874)
+- Fixed a crash in the alpha iterator checkers when incrementing or decrementing an iterator whose position the analyzer knows exactly. (#GH232622)
+- Fixed a potential crash in `unix.Malloc` when a system header declares a nonstandard `funopen` with only 4 parameters. (#GH237447)
+- Fixed a crash in `optin.mpi.MPI-Checker` when `MPI_Wait` is called on a request in a recursive function, or on a path the analyzer explores more than once. (#GH64647)
+- Hardened the `nullability.*`, `core.DynamicTypePropagation`, `alpha.core.DynamicTypeChecker` and `security.PutenvStackArray` checkers against rare potential crashes when two paths of the analysis reach the same program state. (#GH238414)
+- Fixed a crash with `-analyzer-output=sarif` when a bug path ends inside a macro expansion, which aborted writing the whole SARIF file. (#GH214462)
+- Fixed a crash with `-analyzer-output=html` on reports involving implicit copy constructors, such as `auto [a] = arr;` on an array of structs, or highlighted ranges ending inside macros. (#GH214463)
+- Fixed several crashes of the unsupported Z3 constraint manager (`-analyzer-constraints=unsupported-z3`) on code using `_BitInt(N)` or `_Atomic` integers, and a bug that dropped constraints that were still needed. (#GH210525, #GH212050, #GH215240, #GH253371)
+- Fixed a false positive in `core.NullDereference` for reversed ("Yoda") null checks like `nullptr == &p->field`. (#GH206798)
+- Fixed a false negative in `core.builtin.BuiltinFunctions` for `__builtin_*_overflow` when an operand is wider than twice the result type. (#GH214553)
+- Fixed a false positive in `security.ArrayBound` when indexing arrays of zero-sized elements. (#GH218712)
+- Fixed a false positive in `unix.StdCLibraryFunctions` for `mmap` with `MAP_ANON` and a Mach VM tag on Darwin; the `fd` argument of `mmap` is no longer constrained on Darwin. (#GH219568)
+- Fixed a false positive in `alpha.deadcode.UnreachableCode` in CTU mode when the analysis budget is exhausted. (#GH219225)
+- Fixed a false negative for lambdas with explicit object parameters (`this auto self`), where captured variables were not resolved, so for example `core.DivideZero` did not report. (#GH218708)
+- Fixed a false negative in `deadcode.DeadStores` when the assigned variable is parenthesized, like `(value) = input;`. (#GH227176)
+- Fixed a false positive in the `deadcode.DeadStores` checker where dead stores to the placeholder variable `_` were reported. (#GH250237)
+- Fixed a false negative in `optin.cplusplus.UninitializedObject` where reports were suppressed for objects constructed in later loop iterations. (#GH244849)
+- Fixed false negatives in `unix.BlockInCriticalSection` for `mtx_timedlock`, which was recognized with the wrong number of arguments. (#GH237154)
+- Fixed a false positive in `unix.BlockInCriticalSection` that treated `std::weak_ptr::lock` as locking a mutex. (#GH233953)
+- Fixed a regression in the `alpha.unix.PthreadLock` checker, introduced in Clang 11, where a zero return value of the XNU try-lock functions (`lck_mtx_try_lock`, `lck_rw_try_lock_exclusive` and `lck_rw_try_lock_shared`) was treated as a successful acquisition instead of a non-zero one. (#GH246175)
+- Fixed a false positive in `optin.mpi.MPI-Checker` for nonblocking collectives it did not recognize. (#GH208107)
+- Fixed the prefix increment and decrement of iterators whose operators are free functions in the alpha iterator checkers. (#GH240764)
+- Fixed predefined library functions containing `_` (such as `objc_read_weak`) falsely matching unrelated C library functions (such as `read`). The C23 `memset_explicit` is now modeled explicitly by the `unix.cstring` checkers. (#GH244425)
+- Fixed the off-by-default {ref}`aggressive-binary-operation-simplification <analyzer-option-aggressive-binary-operation-simplification>` analyzer config option wrongly cancelling out symbols in additions (for example folding `x + x` to `0`), and made it respect the symbol complexity limit. (#GH237160, #GH227367)
 
 #### Improvements
 
-- The analyzer is faster and uses less memory. On a random sample of 20 LLVM
-  and Clang source files, analyzed with the default checkers of
-  `clang --analyze` on an Apple M2 Max, analysis takes 25% less time and 7%
-  less peak memory on average (geometric mean; 9-40% less time and 2-14% less
-  memory per file), with unchanged results. (#GH244626, #GH244655, #GH244659,
-  #GH244748, #GH244771, #GH244841, #GH244843, #GH244845, #GH244848, #GH244849,
-  #GH244863, #GH244865, #GH244866, #GH245070, #GH245071, #GH245166, #GH245167,
-  #GH245630, #GH245674, #GH245795, #GH245798, #GH246072, #GH246313, #GH246433,
-  #GH246441, #GH246446, #GH246458)
-
-- The user can opt in to analyze functions coming from files participating in
-  unity or jumbo builds as analysis entry points with
-  `-analyzer-config unitybuild-file-extensions=<file-extensions>`.
-  The default behavior is unchanged.
-
-- `[[clang::suppress("checker.Name")]]` now suppresses only reports from the
-  named checker or checker package (for example `"core"` or
-  `"core.NullDereference"`). Previously, string arguments were ignored and had
-  no effect. Code that already passes a string that happens to match a Static
-  Analyzer checker name will now have those reports suppressed. Bare
-  `[[clang::suppress]]` and `[[gsl::suppress]]` are unchanged.
-
-- `unix.StdCLibraryFunctions` now ignores `restrict` qualifiers in C library
-  declarations such as `fopen` when targeting MSVC to avoid false negatives in
-  C99 and later C standards.
-
-- The lock-order-reversal check in ``alpha.unix.PthreadLock`` is now disabled by default.
-  It can be re-enabled with the ``WarnOnLockOrderReversal`` option.
-
-- The CFG lifetime-end elements are now enabled by default. The analyzer models the end of
-  an object's lifetime without explicitly needing the `cfg-lifetime=true` flag. (#GH228228)
+- The analyzer is faster and uses less memory. On a random sample of 20 LLVM and Clang source files, analyzed with the default checkers of `clang --analyze` on an Apple M2 Max, analysis takes 25% less time and 7% less peak memory on average (geometric mean; 9-40% less time and 2-14% less memory per file), with unchanged results. (#GH244626, #GH244655, #GH244659, #GH244748, #GH244771, #GH244841, #GH244843, #GH244845, #GH244848, #GH244849, #GH244863, #GH244865, #GH244866, #GH245070, #GH245071, #GH245166, #GH245167, #GH245630, #GH245674, #GH245795, #GH245798, #GH246072, #GH246313, #GH246433, #GH246441, #GH246446, #GH246458)
+- Bug report construction is faster, because equivalent bug report visitors are now deduplicated. (#GH249927)
+- The CFG lifetime-end elements are now enabled by default, so the analyzer models the end of an object's lifetime without explicitly passing `-analyzer-config cfg-lifetime=true`. See the {ref}`documentation <analyzer-option-cfg-lifetime>`. (#GH228228)
+- Calls to `final` virtual methods, or to virtual methods of `final` classes, are now inlined without also splitting a path for an unknown override. (#GH222960)
+- Function addresses in constant initializers are now modeled, so calls through `const` function pointers can be resolved and inlined. (#GH216983)
+- The `unix.cstring` checkers now model `strchr`, `strrchr`, `strchrnul`, `memchr`, `strstr` and `strpbrk`, and evaluate them precisely when all arguments are constants. (#GH203260, #GH209905, #GH213281)
+- The `security.ArrayBound` checker now also reports potential underflows with tainted offsets. See the {ref}`documentation <security-arraybound>`. (#GH216077)
+- The `security.ArrayBound` checker now suppresses reports on the idiomatic past-the-end pointer expression `&array[size]` only when `size` is known to equal the element count. Previously, it was also suppressed when `size` could be either negative or the element count. (#GH214540)
+- `unix.StdCLibraryFunctions` now matches C library functions regardless of `restrict` qualifiers. This fixes false negatives with C libraries that omit them, such as the MSVC UCRT `fopen`. (#GH236747, #GH238383)
+- The lock-order-reversal check in `alpha.unix.PthreadLock` is now disabled by default. It can be re-enabled with the `alpha.unix.PthreadLock:WarnOnLockOrderReversal` checker option. See the {ref}`documentation <alpha-unix-pthreadlock>`. (#GH202452)
+- The reports of `core.NullPointerArithm` no longer stop the analysis on the path. (#GH246710)
+- The escape heuristics of `CallEvent::argumentsMayEscape` (for example, a pointer-to-const passed together with a callback, or to `pthread_setspecific` or `funopen`) now only affect the `MallocChecker`-based checkers such as `unix.Malloc`, and no longer invalidate the pointee's contents for other checkers. (#GH222438)
+- The `alpha.core.UseAfterLifetimeEnd` checker is now documented, no longer reports false positives during destruction or for stack frames that are no longer live, and its reports explain which `[[clang::lifetimebound]]` parameter the value is bound to. See the {ref}`documentation <alpha-core-useafterlifetimeend>`. (#GH207052, #GH210801, #GH212158, #GH213779, #GH215651, #GH215905, #GH218272)
+- Checker callbacks now run in a more regular order, which may affect out-of-tree checkers: `check::EndFunction` callbacks are chained like other callbacks instead of each forking a path; `PostStmt<CXXDeleteExpr>` now runs after the delete is modeled; `PostStmt` of unary and binary operators now sees the effect of eager assumptions; and `PreStmt<DeclStmt>`/`PostStmt<DeclStmt>` are now invoked for every `DeclStmt`. (#GH220970, #GH215828, #GH239123, #GH250134)
+- `CheckerContext::addTransition` and the node creation functions got more consistent in how they choose the predecessor state and how they report failures, returning null instead of a sink for infeasible states. (#GH218472, #GH218970, #GH234123, #GH241415)
+- About 100 NFC changes simplified and modernized the engine and the checkers. Most notably, the `NodeBuilder` machinery was removed in favor of creating exploded nodes directly, sink and error nodes are now created through `CheckerContext::addSink`, and the bounds checking logic of `security.ArrayBound` became a reusable library. Others reduced header dependencies and adopted the LLVM range helpers.
 
 #### Moved checkers
 
-The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`.
+- The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`. See the {ref}`documentation <alpha-core-useafterlifetimeend>`. (#GH216739)
 
-- The `alpha.core.DanglingPtrDeref` checker is now a core checker and carries a new name `core.StackUseAfterScope` (#GH233889).
+#### Removed checkers
+
+- The `alpha.unix.SimpleStream` demo checker was removed. The {ref}`unix.Stream <unix-stream>` checker covers its functionality. (#GH238415)
 
 #### Diagnostic changes
 
 - For self-assignments during initialization (`T v = v;`), `core.uninitialized.Assign` will not report them as uninitialized accesses (except C++ reference types), and the checks will be delayed until the first accesses of these variables; `deadcode.DeadStores` will not report them as dead stores. (#GH187530)
-- The diagnostics of the Clang Static Analyzer no longer have two spaces after a sentence ending (#GH228777) and the diagnostics that contained multiple sentences got turned into single sentences using `;` (#GH236804, #GH237410).
-  The RFC for these changes can be found here: https://discourse.llvm.org/t/rfc-standardization-of-reports-sentence-spacing/92428
+- The diagnostics of the Clang Static Analyzer no longer have two spaces after a sentence ending, and the diagnostics that contained multiple sentences got turned into single sentences using `;`. The RFC for these changes can be found [here](https://discourse.llvm.org/t/rfc-standardization-of-reports-sentence-spacing/92428). (#GH228777, #GH236804, #GH237410)
+- `core.CallAndMessage` now explains why an uninitialized argument is a problem. (#GH211038)
+- `core.uninitialized.Assign` now names the field in default and implicit assignment operators. (#GH208173)
+- Path notes now print the literals of comparisons with the signedness of the compared value, so an unsigned variable is no longer described as being equal to `-1`. (#GH219136)
+- The notes of `optin.cplusplus.UninitializedObject` are now emitted in source order, instead of a nondeterministic one. (#GH214208)
+- The bug types of the `unix.cstring` checkers got more descriptive names, which may change the bug type field of plist and SARIF outputs; the categories are unchanged. (#GH219699)
+- `security.ArrayBound` now describes a symbolic memory region that was later deduced to be on the heap as "the region" instead of "the heap area" in its warnings. (#GH213991)
 
 (release-notes-sanitizers)=
 
