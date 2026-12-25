@@ -88,6 +88,9 @@ static bool canBeOptimizedForTranspose(xegpu::TensorDescType tdescType) {
   int elementTyBitwidth = tdescType.getElementType().getIntOrFloatBitWidth();
   if (elementTyBitwidth >= 32)
     return false;
+  if (tdescType.getRank() >= 3 && (32 % elementTyBitwidth == 0) &&
+      tdescType.getDimSize(tdescType.getRank() - 1) == 32 / elementTyBitwidth)
+    return false;
   auto maybeLaneLayout = getMaybeLaneLayout(tdescType);
   auto maybeLaneData = getMaybeLaneData(tdescType);
   if (!maybeLaneData || !maybeLaneLayout)

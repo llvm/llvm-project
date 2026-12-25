@@ -446,9 +446,17 @@ LogicalResult LoadNdOp::verify() {
 
   int64_t tDescRank = tdescTy.getRank();
   int64_t offsetSize = getMixedOffsets().size();
-  if (offsetSize != tDescRank)
+  if (auto createOp = getTensorDesc().getDefiningOp<xegpu::CreateNdDescOp>()) {
+    int64_t srcRank = isa<MemRefType>(createOp.getSourceType())
+                          ? cast<MemRefType>(createOp.getSourceType()).getRank()
+                          : static_cast<int64_t>(createOp.getMixedSizes().size());
+    if (offsetSize != tDescRank && offsetSize != srcRank)
+      return emitOpError(
+          "Mismatched ranks between offsets and tensor descriptor");
+  } else if (offsetSize < tDescRank) {
     return emitOpError(
         "Mismatched ranks between offsets and tensor descriptor");
+  }
 
   if (auto layout = getAnchorLayout()) {
     if (!layout.isDistributable(getShapeOf(tdescTy)))
