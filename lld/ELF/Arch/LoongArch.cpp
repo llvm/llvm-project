@@ -1586,7 +1586,8 @@ void LoongArch::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   const bool isPairForGotRels = pairForGotRels(relocs);
   for (size_t i = 0, size = relocs.size(); i != size; ++i) {
     Relocation &rel = relocs[i];
-    if (rel.expr == R_RELAX_HINT)
+    // See TargetInfo::relocateAlloc.
+    if (rel.expr == R_NONE || rel.expr == R_RELAX_HINT)
       continue;
     uint8_t *loc = buf + rel.offset;
     uint64_t val = SignExtend64(

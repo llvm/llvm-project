@@ -766,6 +766,8 @@ void RISCV::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   const ArrayRef<Relocation> relocs = sec.relocs();
   for (size_t i = 0, size = relocs.size(); i != size; ++i) {
     const Relocation &rel = relocs[i];
+    if (rel.expr == R_NONE) // See TargetInfo::relocateAlloc.
+      continue;
     uint8_t *loc = buf + rel.offset;
     uint64_t val = sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset);
 
