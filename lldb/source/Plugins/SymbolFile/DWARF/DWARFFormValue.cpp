@@ -514,6 +514,57 @@ dw_addr_t DWARFFormValue::Address() const {
       &offset, index_size);
 }
 
+std::optional<llvm::APInt> DWARFFormValue::AsAPInt() const {
+  switch (m_form) {
+  case DW_FORM_data1:
+  case DW_FORM_flag:
+    return llvm::APInt(8, m_value.uval, /*isSigned=*/false,
+                       /*implicitTrunc=*/true);
+
+  case DW_FORM_flag_present:
+    return llvm::APInt(8, 1);
+
+  case DW_FORM_data2:
+    return llvm::APInt(16, m_value.uval, /*isSigned=*/false,
+                       /*implicitTrunc=*/true);
+
+  case DW_FORM_data4:
+    return llvm::APInt(32, m_value.uval, /*isSigned=*/false,
+                       /*implicitTrunc=*/true);
+
+  case DW_FORM_data8:
+  case DW_FORM_implicit_const:
+  // FIXME: These are LEB128 encoded, so `uval` truncates them.
+  case DW_FORM_udata:
+  case DW_FORM_sdata:
+    return llvm::APInt(sizeof(m_value.uval) * 8, m_value.uval);
+
+  case DW_FORM_block1:
+  case DW_FORM_block2:
+  case DW_FORM_block4:
+  case DW_FORM_block: {
+    if (!m_value.data || !m_unit)
+      return std::nullopt;
+    lldb::offset_t offset = 0;
+    return DataExtractor(m_value.data, m_value.uval, m_unit->GetByteOrder(),
+                         m_unit->GetAddressByteSize())
+        .GetAPInt(&offset, m_value.uval);
+  }
+
+  case DW_FORM_data16: {
+    if (!m_value.data || !m_unit)
+      return std::nullopt;
+    lldb::offset_t offset = 0;
+    return DataExtractor(m_value.data, 16, m_unit->GetByteOrder(),
+                         m_unit->GetAddressByteSize())
+        .GetAPInt(&offset, 16);
+  }
+
+  default:
+    return std::nullopt;
+  }
+}
+
 std::pair<DWARFUnit *, uint64_t>
 DWARFFormValue::ReferencedUnitAndOffset() const {
   uint64_t value = m_value.uval;

@@ -50,55 +50,10 @@ using namespace lldb;
 
 #define NON_PRINTABLE_CHAR '.'
 
-static std::optional<llvm::APInt> GetAPInt(const DataExtractor &data,
-                                           lldb::offset_t *offset_ptr,
-                                           lldb::offset_t byte_size) {
-  if (byte_size == 0)
-    return std::nullopt;
-
-  llvm::SmallVector<uint64_t, 2> uint64_array;
-  lldb::offset_t bytes_left = byte_size;
-  uint64_t u64;
-  const lldb::ByteOrder byte_order = data.GetByteOrder();
-  if (byte_order == lldb::eByteOrderLittle) {
-    while (bytes_left > 0) {
-      if (bytes_left >= 8) {
-        u64 = data.GetU64(offset_ptr);
-        bytes_left -= 8;
-      } else {
-        u64 = data.GetMaxU64(offset_ptr, (uint32_t)bytes_left);
-        bytes_left = 0;
-      }
-      uint64_array.push_back(u64);
-    }
-    return llvm::APInt(byte_size * 8, llvm::ArrayRef<uint64_t>(uint64_array));
-  } else if (byte_order == lldb::eByteOrderBig) {
-    lldb::offset_t be_offset = *offset_ptr + byte_size;
-    lldb::offset_t temp_offset;
-    while (bytes_left > 0) {
-      if (bytes_left >= 8) {
-        be_offset -= 8;
-        temp_offset = be_offset;
-        u64 = data.GetU64(&temp_offset);
-        bytes_left -= 8;
-      } else {
-        be_offset -= bytes_left;
-        temp_offset = be_offset;
-        u64 = data.GetMaxU64(&temp_offset, (uint32_t)bytes_left);
-        bytes_left = 0;
-      }
-      uint64_array.push_back(u64);
-    }
-    *offset_ptr += byte_size;
-    return llvm::APInt(byte_size * 8, llvm::ArrayRef<uint64_t>(uint64_array));
-  }
-  return std::nullopt;
-}
-
 static lldb::offset_t DumpAPInt(Stream *s, const DataExtractor &data,
                                 lldb::offset_t offset, lldb::offset_t byte_size,
                                 bool is_signed, unsigned radix) {
-  std::optional<llvm::APInt> apint = GetAPInt(data, &offset, byte_size);
+  std::optional<llvm::APInt> apint = data.GetAPInt(&offset, byte_size);
   if (apint) {
     std::string apint_str = toString(*apint, radix, is_signed);
     switch (radix) {
@@ -681,7 +636,7 @@ lldb::offset_t lldb_private::DumpDataExtractor(
       const size_t semantics_byte_size =
           (llvm::APFloat::getSizeInBits(semantics) + 7) / 8;
       std::optional<llvm::APInt> apint =
-          GetAPInt(DE, &offset, semantics_byte_size);
+          DE.GetAPInt(&offset, semantics_byte_size);
       if (apint) {
         llvm::APFloat apfloat(semantics, *apint);
         llvm::SmallVector<char, 256> sv;

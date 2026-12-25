@@ -118,6 +118,10 @@ public:
       const lldb_private::CompilerType &int_type,
       const lldb_private::plugin::dwarf::DWARFFormValue &form_value) const;
 
+  llvm::Expected<llvm::APSInt> ExtractIntFromFormValue(
+      size_t bit_width, bool is_unsigned,
+      const lldb_private::plugin::dwarf::DWARFFormValue &form_value) const;
+
   /// Returns the template parameters of a class DWARFDIE as a string.
   ///
   /// This is mostly useful for -gsimple-template-names which omits template

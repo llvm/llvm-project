@@ -560,32 +560,108 @@ struct ExtractIntFromFormValueTest : public testing::Test {
   /// DWARFASTParserClang::ExtractIntFromFormValue.
   /// Returns the string representation of the extracted value or the error
   /// that was returned from ExtractIntFromFormValue.
-  llvm::Expected<std::string> Extract(clang::QualType qt, uint64_t value) {
+  llvm::Expected<std::string> Extract(clang::QualType qt, uint64_t value,
+                                      dw_form_t form = DW_FORM_udata) {
     DWARFFormValue form_value;
+    form_value.SetForm(form);
     form_value.SetUnsigned(value);
     llvm::Expected<llvm::APInt> result =
         parser.ExtractIntFromFormValue(ts.GetType(qt), form_value);
     if (!result)
       return result.takeError();
-    llvm::SmallString<16> result_str;
+    llvm::SmallString<40> result_str;
     result->toStringUnsigned(result_str);
     return std::string(result_str.str());
   }
 
   /// Same as ExtractIntFromFormValueTest::Extract but takes a signed integer
   /// and treats the result as a signed integer.
-  llvm::Expected<std::string> ExtractS(clang::QualType qt, int64_t value) {
+  llvm::Expected<std::string> ExtractS(clang::QualType qt, int64_t value,
+                                       dw_form_t form = DW_FORM_sdata) {
     DWARFFormValue form_value;
+    form_value.SetForm(form);
     form_value.SetSigned(value);
     llvm::Expected<llvm::APInt> result =
         parser.ExtractIntFromFormValue(ts.GetType(qt), form_value);
     if (!result)
       return result.takeError();
-    llvm::SmallString<16> result_str;
+    llvm::SmallString<40> result_str;
     result->toStringSigned(result_str);
     return std::string(result_str.str());
   }
+
+  llvm::Expected<std::string> ExtractForm(size_t bit_width, bool is_unsigned,
+                                          const DWARFFormValue &form_value) {
+    llvm::Expected<llvm::APSInt> result =
+        parser.ExtractIntFromFormValue(bit_width, is_unsigned, form_value);
+    if (!result)
+      return result.takeError();
+    EXPECT_EQ(result->getBitWidth(), bit_width);
+    EXPECT_EQ(result->isUnsigned(), is_unsigned);
+    llvm::SmallString<48> result_str;
+    result->toString(result_str, 10);
+    return std::string(result_str.str());
+  }
+
+  llvm::Expected<std::string> Extract(uint32_t bit_width, bool is_unsigned,
+                                      int64_t value,
+                                      dw_form_t form = DW_FORM_sdata) {
+    DWARFFormValue form_value;
+    form_value.SetForm(form);
+    if (is_unsigned)
+      form_value.SetUnsigned(value);
+    else
+      form_value.SetSigned(value);
+    return ExtractForm(bit_width, is_unsigned, form_value);
+  }
 };
+
+static DWARFFormValue MakeBytesForm(const DWARFUnit *unit, dw_form_t form,
+                                    llvm::ArrayRef<uint8_t> bytes) {
+  DWARFFormValue form_value(unit, form);
+  form_value.ValueRef().data = bytes.data();
+  form_value.ValueRef().uval = bytes.size();
+  return form_value;
+}
+
+static llvm::Expected<std::string>
+ExtractFormWithParser(const DWARFASTParserClang &parser, size_t bit_width,
+                      bool is_unsigned, const DWARFFormValue &form_value) {
+  llvm::Expected<llvm::APSInt> result =
+      parser.ExtractIntFromFormValue(bit_width, is_unsigned, form_value);
+  if (!result)
+    return result.takeError();
+  EXPECT_EQ(result->getBitWidth(), bit_width);
+  EXPECT_EQ(result->isUnsigned(), is_unsigned);
+  llvm::SmallString<48> result_str;
+  result->toString(result_str, 10);
+  return std::string(result_str.str());
+}
+
+static std::string MakeMinimalDWARFYAML(bool little_endian) {
+  return llvm::formatv(R"(
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    {0}
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code:            0x00000001
+          Tag:             DW_TAG_compile_unit
+          Children:        DW_CHILDREN_no
+  debug_info:
+    - Version:         5
+      UnitType:        DW_UT_compile
+      Entries:
+        - AbbrCode:        0x00000001
+...
+)",
+                       little_endian ? "ELFDATA2LSB" : "ELFDATA2MSB")
+      .str();
+}
 
 TEST_F(ExtractIntFromFormValueTest, TestBool) {
   using namespace llvm;
@@ -671,6 +747,298 @@ TEST_F(ExtractIntFromFormValueTest, TestUnsignedInt) {
                        llvm::Failed());
   EXPECT_THAT_EXPECTED(Extract(ast.UnsignedIntTy, uint_max + 2),
                        llvm::Failed());
+}
+
+TEST_F(ExtractIntFromFormValueTest, TestFixedSizeDataForms) {
+  using llvm::Failed;
+  using llvm::HasValue;
+  clang::ASTContext &ast = ts.getASTContext();
+
+  // DW_FORM_data1: 0xff is -1 only for signed types <= 8 bits, 255 otherwise.
+  EXPECT_THAT_EXPECTED(ExtractS(ast.SignedCharTy, 0xff, DW_FORM_data1),
+                       HasValue("-1"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.ShortTy, 0xff, DW_FORM_data1),
+                       HasValue("255"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.IntTy, 0xff, DW_FORM_data1),
+                       HasValue("255"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.Int128Ty, 0xff, DW_FORM_data1),
+                       HasValue("255"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedCharTy, 0xff, DW_FORM_data1),
+                       HasValue("255"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedIntTy, 0xff, DW_FORM_data1),
+                       HasValue("255"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedInt128Ty, 0xff, DW_FORM_data1),
+                       HasValue("255"));
+
+  // DW_FORM_data2: 0xfc18 is -1000 only for signed types with 11..=16 bits,
+  // 64536 otherwise.
+  EXPECT_THAT_EXPECTED(ExtractS(ast.ShortTy, 0xfc18, DW_FORM_data2),
+                       HasValue("-1000"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.IntTy, 0xfc18, DW_FORM_data2),
+                       HasValue("64536"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedIntTy, 0xfc18, DW_FORM_data2),
+                       HasValue("64536"));
+  EXPECT_THAT_EXPECTED(
+      Extract(15, /*is_unsigned=*/false, 0xfc18, DW_FORM_data2),
+      HasValue("-1000"));
+  EXPECT_THAT_EXPECTED(
+      Extract(11, /*is_unsigned=*/false, 0xfc18, DW_FORM_data2),
+      HasValue("-1000"));
+  EXPECT_THAT_EXPECTED(Extract(15, /*is_unsigned=*/true, 0xfc18, DW_FORM_data2),
+                       Failed());
+  EXPECT_THAT_EXPECTED(
+      Extract(10, /*is_unsigned=*/false, 0xfc18, DW_FORM_data2), Failed());
+  EXPECT_THAT_EXPECTED(ExtractS(ast.SignedCharTy, 0xfc18, DW_FORM_data2),
+                       Failed());
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedCharTy, 0xfc18, DW_FORM_data2),
+                       Failed());
+
+  // DW_FORM_data4: 0xffffffff is -1 signed, 4294967295
+  // unsigned.
+  EXPECT_THAT_EXPECTED(ExtractS(ast.IntTy, 0xffffffff, DW_FORM_data4),
+                       HasValue("-1"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.LongLongTy, 0xffffffff, DW_FORM_data4),
+                       HasValue("4294967295"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedIntTy, 0xffffffff, DW_FORM_data4),
+                       HasValue("4294967295"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.ShortTy, 0xffffffff, DW_FORM_data4),
+                       HasValue("-1"));
+
+  // DW_FORM_data8: 0xffffffffffffffff is -1 only for signed types <= 64 bits,
+  // UINT64_MAX otherwise.
+  EXPECT_THAT_EXPECTED(ExtractS(ast.LongLongTy, -1, DW_FORM_data8),
+                       HasValue("-1"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.Int128Ty, -1, DW_FORM_data8),
+                       HasValue("18446744073709551615"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedInt128Ty, UINT64_MAX, DW_FORM_data8),
+                       HasValue("18446744073709551615"));
+
+  // DW_FORM_flag, DW_FORM_flag_present, and
+  // DW_FORM_implicit_const.
+  EXPECT_THAT_EXPECTED(Extract(ast.BoolTy, 0, DW_FORM_flag), HasValue("0"));
+  EXPECT_THAT_EXPECTED(Extract(ast.BoolTy, 1, DW_FORM_flag), HasValue("1"));
+  EXPECT_THAT_EXPECTED(Extract(ast.BoolTy, 2, DW_FORM_flag), Failed());
+
+  DWARFFormValue flag_present(nullptr, DW_FORM_flag_present);
+  EXPECT_THAT_EXPECTED(ExtractForm(1, /*is_unsigned=*/true, flag_present),
+                       HasValue("1"));
+  EXPECT_THAT_EXPECTED(ExtractForm(32,
+                                   /*is_unsigned=*/false, flag_present),
+                       HasValue("1"));
+
+  EXPECT_THAT_EXPECTED(ExtractS(ast.Int128Ty, -42, DW_FORM_implicit_const),
+                       HasValue("-42"));
+  EXPECT_THAT_EXPECTED(
+      Extract(ast.UnsignedInt128Ty, 42, DW_FORM_implicit_const),
+      HasValue("42"));
+}
+
+TEST_F(ExtractIntFromFormValueTest, TestScalar128AndErrors) {
+  using llvm::Failed;
+  using llvm::HasValue;
+  clang::ASTContext &ast = ts.getASTContext();
+
+  // Small scalar forms widened to 128-bit.
+  EXPECT_THAT_EXPECTED(ExtractS(ast.Int128Ty, -1, DW_FORM_sdata),
+                       HasValue("-1"));
+  EXPECT_THAT_EXPECTED(ExtractS(ast.Int128Ty,
+                                std::numeric_limits<int64_t>::min(),
+                                DW_FORM_sdata),
+                       HasValue("-9223372036854775808"));
+  EXPECT_THAT_EXPECTED(Extract(ast.UnsignedInt128Ty, UINT64_MAX, DW_FORM_udata),
+                       HasValue("18446744073709551615"));
+
+  // DW_FORM_udata with MSB set is positive: fits in signed 128-bit, not 64-bit.
+  DWARFFormValue umax_form(nullptr, DW_FORM_udata);
+  umax_form.SetUnsigned(UINT64_MAX);
+  EXPECT_THAT_EXPECTED(ExtractForm(128, /*is_unsigned=*/false, umax_form),
+                       HasValue("18446744073709551615"));
+  EXPECT_THAT_EXPECTED(ExtractForm(64, /*is_unsigned=*/false, umax_form),
+                       Failed());
+
+  // Unsupported forms return errors.
+  for (dw_form_t form : {dw_form_t(0), DW_FORM_string, DW_FORM_strp,
+                         DW_FORM_ref4, DW_FORM_exprloc, DW_FORM_sec_offset}) {
+    DWARFFormValue fv(nullptr, form);
+    fv.SetUnsigned(42);
+    EXPECT_THAT_EXPECTED(ExtractForm(64, /*is_unsigned=*/true, fv), Failed());
+  }
+
+  // Null unit on block/data16 forms returns an error without crashing.
+  uint8_t bytes[16] = {1};
+  for (dw_form_t form : {DW_FORM_data16, DW_FORM_block1}) {
+    DWARFFormValue null_unit(nullptr, form);
+    null_unit.ValueRef().data = bytes;
+    null_unit.ValueRef().uval = sizeof(bytes);
+    EXPECT_THAT_EXPECTED(ExtractForm(128, /*is_unsigned=*/true, null_unit),
+                         Failed());
+  }
+
+  // Zero bit width fails cleanly.
+  DWARFFormValue zero_val(nullptr, DW_FORM_udata);
+  zero_val.SetUnsigned(0);
+  EXPECT_THAT_EXPECTED(ExtractForm(0, /*is_unsigned=*/true, zero_val),
+                       Failed());
+
+  // Negative signed forms cannot be extracted into unsigned integers.
+  for (dw_form_t form : {DW_FORM_sdata, DW_FORM_implicit_const}) {
+    DWARFFormValue neg(nullptr, form);
+    neg.SetSigned(-1);
+    EXPECT_THAT_EXPECTED(ExtractForm(32, /*is_unsigned=*/true, neg), Failed());
+    EXPECT_THAT_EXPECTED(ExtractForm(128, /*is_unsigned=*/true, neg), Failed());
+  }
+}
+
+TEST_F(DWARFASTParserClangTests, TestExtractInt128Data16AndBlockForms) {
+  using llvm::Failed;
+  using llvm::HasValue;
+  using llvm::Succeeded;
+
+  uint8_t min_le[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80};
+  uint8_t min_be[16] = {0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+  uint8_t all_ones[16];
+  memset(all_ones, 0xff, sizeof(all_ones));
+
+  // 1 << 100 in LE (byte 12 = 0x10) and BE (byte 3 = 0x10).
+  uint8_t bit100_le[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0};
+  uint8_t bit100_be[16] = {0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+  // 10-byte (80-bit) negative value (-2 = 0xff...fffe) widened to 128 bits.
+  uint8_t neg2_80_le[10] = {0xfe, 0xff, 0xff, 0xff, 0xff,
+                            0xff, 0xff, 0xff, 0xff, 0xff};
+  uint8_t neg2_80_be[10] = {0xff, 0xff, 0xff, 0xff, 0xff,
+                            0xff, 0xff, 0xff, 0xff, 0xfe};
+
+  // 24-byte (192-bit) blocks: fitting (42) and overflowing (1 << 128).
+  uint8_t wide_fit_le[24] = {0x2a};
+  uint8_t wide_fit_be[24] = {};
+  wide_fit_be[23] = 0x2a;
+  uint8_t wide_overflow_le[24] = {};
+  wide_overflow_le[16] = 0x01;
+  uint8_t wide_overflow_be[24] = {};
+  wide_overflow_be[7] = 0x01;
+
+  for (bool little_endian : {true, false}) {
+    DWARFASTParserClangYAMLTester tester(MakeMinimalDWARFYAML(little_endian));
+    const DWARFUnit *unit = tester.GetCUDIE().GetCU();
+    ASSERT_NE(unit, nullptr);
+    DWARFASTParserClang &parser = tester.GetParser();
+    TypeSystemClang &ts = tester.GetTypeSystem();
+    clang::ASTContext &ast = ts.getASTContext();
+
+    // INT128_MIN (0x8000...0000) via DW_FORM_data16.
+    auto min_fv =
+        MakeBytesForm(unit, DW_FORM_data16,
+                      little_endian ? llvm::ArrayRef<uint8_t>(min_le)
+                                    : llvm::ArrayRef<uint8_t>(min_be));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/false, min_fv),
+        HasValue("-170141183460469231731687303715884105728"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, min_fv),
+        HasValue("170141183460469231731687303715884105728"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 64, /*is_unsigned=*/false, min_fv),
+        Failed());
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 64, /*is_unsigned=*/true, min_fv),
+        Failed());
+    auto ct_res =
+        parser.ExtractIntFromFormValue(ts.GetType(ast.Int128Ty), min_fv);
+    ASSERT_THAT_EXPECTED(ct_res, Succeeded());
+    EXPECT_EQ(*ct_res, llvm::APInt::getSignedMinValue(128));
+
+    // All ones: -1 signed, UINT128_MAX unsigned; -1 also fits in 32-bit signed.
+    auto ones_fv = MakeBytesForm(unit, DW_FORM_data16, all_ones);
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/false, ones_fv),
+        HasValue("-1"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, ones_fv),
+        HasValue("340282366920938463463374607431768211455"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 32, /*is_unsigned=*/false, ones_fv),
+        HasValue("-1"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 32, /*is_unsigned=*/true, ones_fv),
+        Failed());
+
+    // 1 << 100 via DW_FORM_data16.
+    auto bit100_fv =
+        MakeBytesForm(unit, DW_FORM_data16,
+                      little_endian ? llvm::ArrayRef<uint8_t>(bit100_le)
+                                    : llvm::ArrayRef<uint8_t>(bit100_be));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/false, bit100_fv),
+        HasValue("1267650600228229401496703205376"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, bit100_fv),
+        HasValue("1267650600228229401496703205376"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 101, /*is_unsigned=*/true, bit100_fv),
+        HasValue("1267650600228229401496703205376"));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 100, /*is_unsigned=*/true, bit100_fv),
+        Failed());
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 101, /*is_unsigned=*/false, bit100_fv),
+        Failed());
+
+    // 10-byte (80-bit) block forms widened to 128 bits.
+    for (dw_form_t form :
+         {DW_FORM_block1, DW_FORM_block2, DW_FORM_block4, DW_FORM_block}) {
+      auto fv =
+          MakeBytesForm(unit, form,
+                        little_endian ? llvm::ArrayRef<uint8_t>(neg2_80_le)
+                                      : llvm::ArrayRef<uint8_t>(neg2_80_be));
+      EXPECT_THAT_EXPECTED(
+          ExtractFormWithParser(parser, 128, /*is_unsigned=*/false, fv),
+          HasValue("-2"));
+      // Unsigned: 2^80 - 2 = 1208925819614629174706174.
+      EXPECT_THAT_EXPECTED(
+          ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, fv),
+          HasValue("1208925819614629174706174"));
+    }
+
+    // 24-byte (192-bit) block: fits in 128 bits when top bytes are zero, fails
+    // when bit 128 is set.
+    auto fit_fv =
+        MakeBytesForm(unit, DW_FORM_block1,
+                      little_endian ? llvm::ArrayRef<uint8_t>(wide_fit_le)
+                                    : llvm::ArrayRef<uint8_t>(wide_fit_be));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, fit_fv),
+        HasValue("42"));
+
+    auto overflow_fv = MakeBytesForm(
+        unit, DW_FORM_block1,
+        little_endian ? llvm::ArrayRef<uint8_t>(wide_overflow_le)
+                      : llvm::ArrayRef<uint8_t>(wide_overflow_be));
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, overflow_fv),
+        Failed());
+
+    // Empty block and null data with a valid unit fail cleanly without
+    // crashing.
+    DWARFFormValue empty_block(unit, DW_FORM_block1);
+    empty_block.ValueRef().data = wide_fit_le;
+    empty_block.ValueRef().uval = 0;
+    EXPECT_THAT_EXPECTED(
+        ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, empty_block),
+        Failed());
+
+    for (dw_form_t form : {DW_FORM_data16, DW_FORM_block1}) {
+      DWARFFormValue null_data(unit, form);
+      null_data.ValueRef().data = nullptr;
+      null_data.ValueRef().uval = 16;
+      EXPECT_THAT_EXPECTED(
+          ExtractFormWithParser(parser, 128, /*is_unsigned=*/true, null_data),
+          Failed());
+    }
+  }
 }
 
 TEST_F(DWARFASTParserClangTests, TestDefaultTemplateParamParsing) {
