@@ -58,6 +58,7 @@
 #include "llvm/Support/YAMLParser.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 #include "llvm/TargetParser/PPCTargetParser.h"
 #include <optional>
 
@@ -876,6 +877,16 @@ std::string tools::getCPUName(const Driver &D, const ArgList &Args,
 
   case llvm::Triple::amdgpu:
     return getAMDGPUTargetGPU(T, Args).str();
+
+  case llvm::Triple::spirv32:
+  case llvm::Triple::spirv64:
+    // An IGCA target, e.g. -march=igca_20c set by the SYCL toolchain for
+    // --offload-arch=igca_20c, is the target CPU. Other -march values are not
+    // SPIR-V CPUs, so pass nothing on for them.
+    if (const Arg *A = Args.getLastArg(options::OPT_march_EQ))
+      if (llvm::IntelGPU::parseIGCATarget(A->getValue()).isValid())
+        return A->getValue();
+    return "";
 
   case llvm::Triple::wasm32:
   case llvm::Triple::wasm64:
