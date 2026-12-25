@@ -20,17 +20,11 @@ define i32 @split_eq_global_maybe_different_provenance(ptr %p, i32 %i, i1 %c) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], @g
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[ENTRY_SPLIT:.*]], label %[[NEXT:.*]]
-; CHECK:       [[ENTRY_SPLIT]]:
-; CHECK-NEXT:    [[R1:%.*]] = call i32 @callee(ptr @g, i32 [[I]])
-; CHECK-NEXT:    br label %[[CALL:.*]]
 ; CHECK:       [[NEXT]]:
-; CHECK-NEXT:    br i1 [[C]], label %[[NEXT_SPLIT:.*]], label %[[EXIT:.*]]
-; CHECK:       [[NEXT_SPLIT]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[ENTRY_SPLIT]], label %[[EXIT:.*]]
+; CHECK:       [[ENTRY_SPLIT]]:
 ; CHECK-NEXT:    [[R2:%.*]] = call i32 @callee(ptr [[P]], i32 [[I]])
-; CHECK-NEXT:    br label %[[CALL]]
-; CHECK:       [[CALL]]:
-; CHECK-NEXT:    [[PHI_CALL:%.*]] = phi i32 [ [[R1]], %[[ENTRY_SPLIT]] ], [ [[R2]], %[[NEXT_SPLIT]] ]
-; CHECK-NEXT:    ret i32 [[PHI_CALL]]
+; CHECK-NEXT:    ret i32 [[R2]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 -1
 ;
@@ -55,17 +49,11 @@ define i32 @split_eq_inttoptr_maybe_different_provenance(ptr %p, i32 %i, i1 %c) 
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[P]], inttoptr (i64 4096 to ptr)
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[ENTRY_SPLIT:.*]], label %[[NEXT:.*]]
-; CHECK:       [[ENTRY_SPLIT]]:
-; CHECK-NEXT:    [[R1:%.*]] = call i32 @callee(ptr inttoptr (i64 4096 to ptr), i32 [[I]])
-; CHECK-NEXT:    br label %[[CALL:.*]]
 ; CHECK:       [[NEXT]]:
-; CHECK-NEXT:    br i1 [[C]], label %[[NEXT_SPLIT:.*]], label %[[EXIT:.*]]
-; CHECK:       [[NEXT_SPLIT]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[ENTRY_SPLIT]], label %[[EXIT:.*]]
+; CHECK:       [[ENTRY_SPLIT]]:
 ; CHECK-NEXT:    [[R2:%.*]] = call i32 @callee(ptr [[P]], i32 [[I]])
-; CHECK-NEXT:    br label %[[CALL]]
-; CHECK:       [[CALL]]:
-; CHECK-NEXT:    [[PHI_CALL:%.*]] = phi i32 [ [[R1]], %[[ENTRY_SPLIT]] ], [ [[R2]], %[[NEXT_SPLIT]] ]
-; CHECK-NEXT:    ret i32 [[PHI_CALL]]
+; CHECK-NEXT:    ret i32 [[R2]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret i32 -1
 ;
