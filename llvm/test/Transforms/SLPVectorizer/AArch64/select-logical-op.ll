@@ -7,21 +7,10 @@ define void @mixed_bitwise_and_logical_and_i1(ptr %p, ptr %q, ptr %x, ptr %out) 
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[P]], align 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> poison, <2 x i32> <i32 0, i32 2>
-; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq <2 x i8> [[TMP2]], zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i8> [[TMP0]], <4 x i8> poison, <2 x i32> <i32 1, i32 3>
-; CHECK-NEXT:    [[TMP16:%.*]] = icmp eq <2 x i8> [[TMP12]], zeroinitializer
-; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <2 x i32> <i32 0, i32 2>
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp slt <2 x i32> [[TMP17]], splat (i32 10)
-; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP1]], <4 x i32> poison, <2 x i32> <i32 1, i32 3>
-; CHECK-NEXT:    [[TMP9:%.*]] = icmp slt <2 x i32> [[TMP8]], splat (i32 10)
-; CHECK-NEXT:    [[TMP10:%.*]] = and <2 x i1> [[TMP7]], [[TMP3]]
-; CHECK-NEXT:    [[TMP11:%.*]] = select <2 x i1> [[TMP16]], <2 x i1> [[TMP9]], <2 x i1> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i8> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp slt <4 x i32> [[TMP1]], splat (i32 10)
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i1> [[TMP3]], <4 x i1> zeroinitializer
 ; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr [[X]], align 4
-; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <2 x i1> [[TMP10]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <2 x i1> [[TMP11]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <2 x i1> [[TMP10]], <2 x i1> [[TMP11]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i1> [[TMP15]], <4 x i1> poison, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; CHECK-NEXT:    [[TMP6:%.*]] = select <4 x i1> [[TMP4]], <4 x float> [[TMP5]], <4 x float> zeroinitializer
 ; CHECK-NEXT:    store <4 x float> [[TMP6]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
@@ -78,43 +67,13 @@ define void @mixed_bitwise_or_disjoint_logical_or_i1(ptr %p, ptr %q, ptr %out) {
 ; CHECK-LABEL: define void @mixed_bitwise_or_disjoint_logical_or_i1(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P0:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[P1P:%.*]] = getelementptr i32, ptr [[P]], i64 1
-; CHECK-NEXT:    [[P1:%.*]] = load i32, ptr [[P1P]], align 4
-; CHECK-NEXT:    [[P2P:%.*]] = getelementptr i32, ptr [[P]], i64 2
-; CHECK-NEXT:    [[P2:%.*]] = load i32, ptr [[P2P]], align 4
-; CHECK-NEXT:    [[P3P:%.*]] = getelementptr i32, ptr [[P]], i64 3
-; CHECK-NEXT:    [[P3:%.*]] = load i32, ptr [[P3P]], align 4
-; CHECK-NEXT:    [[Q0:%.*]] = load i32, ptr [[Q]], align 4
-; CHECK-NEXT:    [[Q1P:%.*]] = getelementptr i32, ptr [[Q]], i64 1
-; CHECK-NEXT:    [[Q1:%.*]] = load i32, ptr [[Q1P]], align 4
-; CHECK-NEXT:    [[Q2P:%.*]] = getelementptr i32, ptr [[Q]], i64 2
-; CHECK-NEXT:    [[Q2:%.*]] = load i32, ptr [[Q2P]], align 4
-; CHECK-NEXT:    [[Q3P:%.*]] = getelementptr i32, ptr [[Q]], i64 3
-; CHECK-NEXT:    [[Q3:%.*]] = load i32, ptr [[Q3P]], align 4
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P0]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P1]], 0
-; CHECK-NEXT:    [[C2:%.*]] = icmp eq i32 [[P2]], 0
-; CHECK-NEXT:    [[C3:%.*]] = icmp eq i32 [[P3]], 0
-; CHECK-NEXT:    [[D0:%.*]] = icmp ne i32 [[Q0]], 5
-; CHECK-NEXT:    [[D1:%.*]] = icmp ne i32 [[Q1]], 5
-; CHECK-NEXT:    [[D2:%.*]] = icmp ne i32 [[Q2]], 5
-; CHECK-NEXT:    [[D3:%.*]] = icmp ne i32 [[Q3]], 5
-; CHECK-NEXT:    [[M0:%.*]] = select i1 [[C0]], i1 true, i1 [[D0]]
-; CHECK-NEXT:    [[M1:%.*]] = or disjoint i1 [[D1]], [[C1]]
-; CHECK-NEXT:    [[M2:%.*]] = select i1 [[C2]], i1 true, i1 [[D2]]
-; CHECK-NEXT:    [[M3:%.*]] = or disjoint i1 [[C3]], [[D3]]
-; CHECK-NEXT:    [[R0:%.*]] = select i1 [[M0]], i32 10, i32 20
-; CHECK-NEXT:    [[R1:%.*]] = select i1 [[M1]], i32 11, i32 21
-; CHECK-NEXT:    [[R2:%.*]] = select i1 [[M2]], i32 12, i32 22
-; CHECK-NEXT:    [[R3:%.*]] = select i1 [[M3]], i32 13, i32 23
-; CHECK-NEXT:    store i32 [[R0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr i32, ptr [[OUT]], i64 1
-; CHECK-NEXT:    store i32 [[R1]], ptr [[O1]], align 4
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr i32, ptr [[OUT]], i64 2
-; CHECK-NEXT:    store i32 [[R2]], ptr [[O2]], align 4
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr i32, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i32 [[R3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[Q]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp ne <4 x i32> [[TMP1]], splat (i32 5)
+; CHECK-NEXT:    [[TMP4:%.*]] = select <4 x i1> [[TMP2]], <4 x i1> splat (i1 true), <4 x i1> [[TMP3]]
+; CHECK-NEXT:    [[TMP5:%.*]] = select <4 x i1> [[TMP4]], <4 x i32> <i32 10, i32 11, i32 12, i32 13>, <4 x i32> <i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    store <4 x i32> [[TMP5]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -162,32 +121,21 @@ define void @mixed_logical_or_same_op_copyable(ptr %p, ptr %q, ptr %out) {
 ; CHECK-LABEL: define void @mixed_logical_or_same_op_copyable(
 ; CHECK-SAME: ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[OUT:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[P0:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[P1P:%.*]] = getelementptr i32, ptr [[P]], i64 1
-; CHECK-NEXT:    [[P1:%.*]] = load i32, ptr [[P1P]], align 4
-; CHECK-NEXT:    [[P2P:%.*]] = getelementptr i32, ptr [[P]], i64 2
 ; CHECK-NEXT:    [[Q0:%.*]] = load i32, ptr [[Q]], align 4
 ; CHECK-NEXT:    [[Q2P:%.*]] = getelementptr i32, ptr [[Q]], i64 2
-; CHECK-NEXT:    [[C0:%.*]] = icmp eq i32 [[P0]], 0
-; CHECK-NEXT:    [[C1:%.*]] = icmp eq i32 [[P1]], 0
 ; CHECK-NEXT:    [[X0:%.*]] = icmp ne i32 [[Q0]], 5
-; CHECK-NEXT:    [[D0:%.*]] = xor i1 [[X0]], true
-; CHECK-NEXT:    [[M0:%.*]] = select i1 [[C0]], i1 true, i1 [[D0]]
-; CHECK-NEXT:    [[M1:%.*]] = or i1 [[C1]], [[C1]]
-; CHECK-NEXT:    [[R0:%.*]] = select i1 [[M0]], i32 10, i32 20
-; CHECK-NEXT:    [[R1:%.*]] = select i1 [[M1]], i32 11, i32 21
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr i32, ptr [[OUT]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr i32, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[P2P]], align 4
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[P]], align 4
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[Q2P]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <2 x i32> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[TMP0]], zeroinitializer
 ; CHECK-NEXT:    [[TMP3:%.*]] = icmp ne <2 x i32> [[TMP1]], splat (i32 5)
-; CHECK-NEXT:    [[TMP4:%.*]] = xor <2 x i1> [[TMP3]], splat (i1 true)
-; CHECK-NEXT:    [[TMP5:%.*]] = select <2 x i1> [[TMP2]], <2 x i1> splat (i1 true), <2 x i1> [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = select <2 x i1> [[TMP5]], <2 x i32> <i32 12, i32 13>, <2 x i32> <i32 22, i32 23>
-; CHECK-NEXT:    store i32 [[R0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    store i32 [[R1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store <2 x i32> [[TMP6]], ptr [[O2]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i1> poison, i1 [[X0]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i1> [[TMP2]], <4 x i1> [[TMP4]], <4 x i32> <i32 4, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i1> [[TMP3]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> [[TMP6]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP8:%.*]] = xor <4 x i1> [[TMP7]], <i1 true, i1 false, i1 true, i1 true>
+; CHECK-NEXT:    [[TMP9:%.*]] = select <4 x i1> [[TMP2]], <4 x i1> splat (i1 true), <4 x i1> [[TMP8]]
+; CHECK-NEXT:    [[TMP10:%.*]] = select <4 x i1> [[TMP9]], <4 x i32> <i32 10, i32 11, i32 12, i32 13>, <4 x i32> <i32 20, i32 21, i32 22, i32 23>
+; CHECK-NEXT:    store <4 x i32> [[TMP10]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;
 entry:
