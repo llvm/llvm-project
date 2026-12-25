@@ -52191,7 +52191,7 @@ bool X86TargetLowering::shouldUseVBMIForByteDiv(MVT VT) const {
 }
 
 static SDValue combineByteDivRemViaVBMI(SDValue Dividend, SDValue Divisor,
-                                        bool IsSigned, bool IsRem,
+                                        EVT ResultVT, bool IsSigned, bool IsRem,
                                         SelectionDAG &DAG, const SDLoc &DL) {
   MVT VT = Dividend.getSimpleValueType();
   MVT TableVT = MVT::v64i8;
@@ -52283,8 +52283,13 @@ static SDValue combineByteDivRemViaVBMI(SDValue Dividend, SDValue Divisor,
   if (IsSigned) {
     SDValue Sign =
         IsRem ? Dividend : DAG.getNode(ISD::XOR, DL, VT, Dividend, Divisor);
-    SDValue Neg = DAG.getNode(ISD::SUB, DL, VT, Zero, Result);
-    return getVSelectCC(DAG, DL, Sign, Zero, Neg, Result, ISD::SETLT);
+    // Widen the magnitude before restoring the sign so promoted -128 / -1
+    // can produce +128.
+    Result = DAG.getZExtOrTrunc(Result, DL, ResultVT);
+    Sign = DAG.getSExtOrTrunc(Sign, DL, ResultVT);
+    SDValue ResultZero = DAG.getConstant(0, DL, ResultVT);
+    SDValue Neg = DAG.getNode(ISD::SUB, DL, ResultVT, ResultZero, Result);
+    return getVSelectCC(DAG, DL, Sign, ResultZero, Neg, Result, ISD::SETLT);
   }
 
   // An unsigned divisor above 128 fits at most once in the dividend.
@@ -52292,7 +52297,8 @@ static SDValue combineByteDivRemViaVBMI(SDValue Dividend, SDValue Divisor,
       IsRem ? DAG.getNode(ISD::SUB, DL, VT, X, Y) : DAG.getConstant(1, DL, VT);
   SDValue Large =
       getVSelectCC(DAG, DL, X, Y, Once, IsRem ? X : Zero, ISD::SETUGE);
-  return getVSelectCC(DAG, DL, Index, Zero, Large, Result, ISD::SETLT);
+  Result = getVSelectCC(DAG, DL, Index, Zero, Large, Result, ISD::SETLT);
+  return DAG.getZExtOrTrunc(Result, DL, ResultVT);
 }
 
 // Lower vector integer division and remainder without scalarizing all lanes.
@@ -52343,14 +52349,31 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   unsigned EltBits = VT.getScalarSizeInBits();
-  auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
-    unsigned Precision = APFloat::semanticsPrecision(Sem);
-    return IsSigned ? DAG.ComputeNumSignBits(V) + Precision > EltBits
-                    : DAG.computeKnownBits(V).countMaxActiveBits() <= Precision;
+  auto BothFitBits = [&](unsigned Bits, bool Signed) {
+    auto FitsBits = [&](SDValue V) {
+      return Signed ? DAG.ComputeNumSignBits(V) + Bits > EltBits
+                    : DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
+    };
+    return FitsBits(Dividend) && FitsBits(Divisor);
   };
   auto BothFitFP = [&](const fltSemantics &Sem) {
-    return FitsFP(Dividend, Sem) && FitsFP(Divisor, Sem);
+    return BothFitBits(APFloat::semanticsPrecision(Sem), IsSigned);
   };
+
+  unsigned NumElts = VT.getVectorNumElements();
+  MVT ByteVT = MVT::getVectorVT(MVT::i8, NumElts);
+  // Avoid the lookup tables when optimizing for size.
+  bool UseByteDiv =
+      EltBits >= 8 &&
+      Subtarget.getTargetLowering()->shouldUseVBMIForByteDiv(ByteVT) &&
+      !DAG.shouldOptForSize();
+  bool IsSignedByteDiv = IsSigned;
+  if (UseByteDiv && EltBits > 8) {
+    // C and C++ also promote unsigned bytes to signed integers.
+    bool FitsUnsigned = BothFitBits(8, false);
+    IsSignedByteDiv = IsSigned && !FitsUnsigned;
+    UseByteDiv = FitsUnsigned || (IsSignedByteDiv && BothFitBits(8, true));
+  }
 
   // i64 needs the qq converts which is AVX512DQ only.
   bool NarrowI64 = EltBits == 64 && Subtarget.hasDQI() &&
@@ -52358,7 +52381,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   // i8/i16/i32 and narrow value i64 take one exact float divide.
   bool UseExactFPDiv = EltBits <= 32 || NarrowI64;
-  if (!UseExactFPDiv && EltBits != 64)
+  if (!UseExactFPDiv && !UseByteDiv &&
+      (EltBits != 64 || !Subtarget.hasDQI() || !Subtarget.useAVX512Regs()))
     return SDValue();
 
   // f32 recovers the quotient exactly when both operands fit in 24 bits
@@ -52374,12 +52398,8 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   if (IsStrict && !Subtarget.useAVX512Regs())
     return SDValue();
 
-  if (!UseExactFPDiv && (!Subtarget.hasDQI() || !Subtarget.useAVX512Regs()))
-    return SDValue();
-
   // Widen a non-power-of-two lane count to get a machine type, but only
   // while it still fits one divide. Two chains lose to a chain plus a scalar.
-  unsigned NumElts = VT.getVectorNumElements();
   bool Needs512 = IsStrict || !UseExactFPDiv;
   if (Needs512 && !isPowerOf2_32(NumElts)) {
     if (NextPowerOf2(NumElts) * FPSclVT.getSizeInBits() > 512)
@@ -52393,13 +52413,10 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     N = DAG.getNode(Opc, DL, WideVT, Dividend, Divisor).getNode();
   }
 
-  // Avoid the lookup tables when optimizing for size.
-  if (VT.isSimple() &&
-      Subtarget.getTargetLowering()->shouldUseVBMIForByteDiv(
-          VT.getSimpleVT()) &&
-      !DAG.shouldOptForSize())
-    return combineByteDivRemViaVBMI(Dividend, Divisor, IsSigned, IsRem, DAG,
-                                    DL);
+  if (UseByteDiv)
+    return combineByteDivRemViaVBMI(DAG.getZExtOrTrunc(Dividend, DL, ByteVT),
+                                    DAG.getZExtOrTrunc(Divisor, DL, ByteVT), VT,
+                                    IsSignedByteDiv, IsRem, DAG, DL);
 
   SDValue Res =
       UseExactFPDiv

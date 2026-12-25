@@ -458,3 +458,138 @@ loop:
 exit:
   ret void
 }
+
+; Keep the quotient wide so -128 / -1 can produce +128.
+define <16 x i32> @sdiv_promoted_signed_bytes(<16 x i8> %x, <16 x i8> %y) {
+; BW-LABEL: sdiv_promoted_signed_bytes:
+; BW:       # %bb.0:
+; BW-NEXT:    vpmovsxbd %xmm0, %zmm0
+; BW-NEXT:    vpmovsxbd %xmm1, %zmm1
+; BW-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; BW-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; BW-NEXT:    vdivps %zmm1, %zmm0, %zmm0
+; BW-NEXT:    vcvttps2dq %zmm0, %zmm0
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: sdiv_promoted_signed_bytes:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vpabsb %xmm1, %xmm2
+; VBMI-NEXT:    vpcmpeqd %xmm3, %xmm3, %xmm3
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm4 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa {{.*#+}} ymm5 = [0,32,1,33,2,34,3,35,4,36,5,37,6,38,7,39,8,40,9,41,10,42,11,43,12,44,13,45,14,46,15,47]
+; VBMI-NEXT:    vpabsb %xmm0, %xmm6
+; VBMI-NEXT:    vpxor %xmm1, %xmm0, %xmm0
+; VBMI-NEXT:    vpmovsxbd %xmm0, %zmm0
+; VBMI-NEXT:    vpaddb %xmm3, %xmm2, %xmm2
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm3 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm3
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm4
+; VBMI-NEXT:    vptestnmb %xmm2, %xmm2, %k1
+; VBMI-NEXT:    vpermi2b %ymm3, %ymm4, %ymm5
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} ymm4 = xmm6[0],zero,xmm6[1],zero,xmm6[2],zero,xmm6[3],zero,xmm6[4],zero,xmm6[5],zero,xmm6[6],zero,xmm6[7],zero,xmm6[8],zero,xmm6[9],zero,xmm6[10],zero,xmm6[11],zero,xmm6[12],zero,xmm6[13],zero,xmm6[14],zero,xmm6[15],zero
+; VBMI-NEXT:    vpmulhuw %ymm5, %ymm4, %ymm4
+; VBMI-NEXT:    vpmovwb %ymm4, %xmm4
+; VBMI-NEXT:    vmovdqu8 %xmm6, %xmm4 {%k1}
+; VBMI-NEXT:    vpmovzxbd {{.*#+}} zmm2 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero,xmm4[4],zero,zero,zero,xmm4[5],zero,zero,zero,xmm4[6],zero,zero,zero,xmm4[7],zero,zero,zero,xmm4[8],zero,zero,zero,xmm4[9],zero,zero,zero,xmm4[10],zero,zero,zero,xmm4[11],zero,zero,zero,xmm4[12],zero,zero,zero,xmm4[13],zero,zero,zero,xmm4[14],zero,zero,zero,xmm4[15],zero,zero,zero
+; VBMI-NEXT:    vpmovd2m %zmm0, %k1
+; VBMI-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; VBMI-NEXT:    vpsubd %zmm2, %zmm0, %zmm2 {%k1}
+; VBMI-NEXT:    vmovdqa64 %zmm2, %zmm0
+; VBMI-NEXT:    retq
+  %wide.x = sext <16 x i8> %x to <16 x i32>
+  %wide.y = sext <16 x i8> %y to <16 x i32>
+  %q = sdiv <16 x i32> %wide.x, %wide.y
+  ret <16 x i32> %q
+}
+
+; A signed opcode can operate on two zero-extended unsigned bytes.
+define <32 x i16> @srem_promoted_unsigned_bytes(<32 x i8> %x, <32 x i8> %y) {
+; BW-LABEL: srem_promoted_unsigned_bytes:
+; BW:       # %bb.0:
+; BW-NEXT:    vpmovzxbw {{.*#+}} zmm2 = ymm0[0],zero,ymm0[1],zero,ymm0[2],zero,ymm0[3],zero,ymm0[4],zero,ymm0[5],zero,ymm0[6],zero,ymm0[7],zero,ymm0[8],zero,ymm0[9],zero,ymm0[10],zero,ymm0[11],zero,ymm0[12],zero,ymm0[13],zero,ymm0[14],zero,ymm0[15],zero,ymm0[16],zero,ymm0[17],zero,ymm0[18],zero,ymm0[19],zero,ymm0[20],zero,ymm0[21],zero,ymm0[22],zero,ymm0[23],zero,ymm0[24],zero,ymm0[25],zero,ymm0[26],zero,ymm0[27],zero,ymm0[28],zero,ymm0[29],zero,ymm0[30],zero,ymm0[31],zero
+; BW-NEXT:    vpmovzxbw {{.*#+}} zmm3 = ymm1[0],zero,ymm1[1],zero,ymm1[2],zero,ymm1[3],zero,ymm1[4],zero,ymm1[5],zero,ymm1[6],zero,ymm1[7],zero,ymm1[8],zero,ymm1[9],zero,ymm1[10],zero,ymm1[11],zero,ymm1[12],zero,ymm1[13],zero,ymm1[14],zero,ymm1[15],zero,ymm1[16],zero,ymm1[17],zero,ymm1[18],zero,ymm1[19],zero,ymm1[20],zero,ymm1[21],zero,ymm1[22],zero,ymm1[23],zero,ymm1[24],zero,ymm1[25],zero,ymm1[26],zero,ymm1[27],zero,ymm1[28],zero,ymm1[29],zero,ymm1[30],zero,ymm1[31],zero
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm4 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm4, %zmm4
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm5 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm5, %zmm5
+; BW-NEXT:    vdivps %zmm4, %zmm5, %zmm4
+; BW-NEXT:    vcvttps2udq %zmm4, %zmm4
+; BW-NEXT:    vpmovdw %zmm4, %ymm4
+; BW-NEXT:    vextracti128 $1, %ymm1, %xmm1
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm1 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero,xmm1[4],zero,zero,zero,xmm1[5],zero,zero,zero,xmm1[6],zero,zero,zero,xmm1[7],zero,zero,zero,xmm1[8],zero,zero,zero,xmm1[9],zero,zero,zero,xmm1[10],zero,zero,zero,xmm1[11],zero,zero,zero,xmm1[12],zero,zero,zero,xmm1[13],zero,zero,zero,xmm1[14],zero,zero,zero,xmm1[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm1, %zmm1
+; BW-NEXT:    vextracti128 $1, %ymm0, %xmm0
+; BW-NEXT:    vpmovzxbd {{.*#+}} zmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero,xmm0[4],zero,zero,zero,xmm0[5],zero,zero,zero,xmm0[6],zero,zero,zero,xmm0[7],zero,zero,zero,xmm0[8],zero,zero,zero,xmm0[9],zero,zero,zero,xmm0[10],zero,zero,zero,xmm0[11],zero,zero,zero,xmm0[12],zero,zero,zero,xmm0[13],zero,zero,zero,xmm0[14],zero,zero,zero,xmm0[15],zero,zero,zero
+; BW-NEXT:    vcvtdq2ps %zmm0, %zmm0
+; BW-NEXT:    vdivps %zmm1, %zmm0, %zmm0
+; BW-NEXT:    vcvttps2udq %zmm0, %zmm0
+; BW-NEXT:    vpmovdw %zmm0, %ymm0
+; BW-NEXT:    vinserti64x4 $1, %ymm0, %zmm4, %zmm0
+; BW-NEXT:    vpmullw %zmm3, %zmm0, %zmm0
+; BW-NEXT:    vpsubw %zmm0, %zmm2, %zmm0
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: srem_promoted_unsigned_bytes:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vpcmpeqd %ymm4, %ymm4, %ymm4
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm5 = [0,128,85,64,51,42,36,32,28,25,23,21,19,18,17,16,15,14,13,12,12,11,11,10,10,9,9,9,8,8,8,8,7,7,7,7,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm6 = [0,0,86,0,52,171,147,0,114,154,70,86,178,74,18,0,16,57,122,205,49,163,34,171,62,217,124,37,212,137,67,0,194,136,81,29,236,189,145,103,63,25,245,210,177,145,115,86,58,31,6,237,213,190,168,147,126,106,87,69,51,34,17,0]
+; VBMI-NEXT:    vmovdqa64 {{.*#+}} zmm7 = [0,64,1,65,2,66,3,67,4,68,5,69,6,70,7,71,8,72,9,73,10,74,11,75,12,76,13,77,14,78,15,79,16,80,17,81,18,82,19,83,20,84,21,85,22,86,23,87,24,88,25,89,26,90,27,91,28,92,29,93,30,94,31,95]
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm2 = ymm0[0],zero,ymm0[1],zero,ymm0[2],zero,ymm0[3],zero,ymm0[4],zero,ymm0[5],zero,ymm0[6],zero,ymm0[7],zero,ymm0[8],zero,ymm0[9],zero,ymm0[10],zero,ymm0[11],zero,ymm0[12],zero,ymm0[13],zero,ymm0[14],zero,ymm0[15],zero,ymm0[16],zero,ymm0[17],zero,ymm0[18],zero,ymm0[19],zero,ymm0[20],zero,ymm0[21],zero,ymm0[22],zero,ymm0[23],zero,ymm0[24],zero,ymm0[25],zero,ymm0[26],zero,ymm0[27],zero,ymm0[28],zero,ymm0[29],zero,ymm0[30],zero,ymm0[31],zero
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm3 = ymm1[0],zero,ymm1[1],zero,ymm1[2],zero,ymm1[3],zero,ymm1[4],zero,ymm1[5],zero,ymm1[6],zero,ymm1[7],zero,ymm1[8],zero,ymm1[9],zero,ymm1[10],zero,ymm1[11],zero,ymm1[12],zero,ymm1[13],zero,ymm1[14],zero,ymm1[15],zero,ymm1[16],zero,ymm1[17],zero,ymm1[18],zero,ymm1[19],zero,ymm1[20],zero,ymm1[21],zero,ymm1[22],zero,ymm1[23],zero,ymm1[24],zero,ymm1[25],zero,ymm1[26],zero,ymm1[27],zero,ymm1[28],zero,ymm1[29],zero,ymm1[30],zero,ymm1[31],zero
+; VBMI-NEXT:    vpaddb %ymm4, %ymm1, %ymm4
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm4, %zmm5
+; VBMI-NEXT:    vpermt2b {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm4, %zmm6
+; VBMI-NEXT:    vptestmb %ymm4, %ymm4, %k1
+; VBMI-NEXT:    vpermi2b %zmm5, %zmm6, %zmm7
+; VBMI-NEXT:    vpmulhuw %zmm7, %zmm2, %zmm2
+; VBMI-NEXT:    vpmullw %zmm3, %zmm2, %zmm2
+; VBMI-NEXT:    vpmovwb %zmm2, %ymm2
+; VBMI-NEXT:    vpsubb %ymm2, %ymm0, %ymm2 {%k1} {z}
+; VBMI-NEXT:    vpcmpnltub %ymm1, %ymm0, %k1
+; VBMI-NEXT:    vpsubb %ymm1, %ymm0, %ymm0 {%k1}
+; VBMI-NEXT:    vpblendvb %ymm4, %ymm0, %ymm2, %ymm2
+; VBMI-NEXT:    vpmovzxbw {{.*#+}} zmm0 = ymm2[0],zero,ymm2[1],zero,ymm2[2],zero,ymm2[3],zero,ymm2[4],zero,ymm2[5],zero,ymm2[6],zero,ymm2[7],zero,ymm2[8],zero,ymm2[9],zero,ymm2[10],zero,ymm2[11],zero,ymm2[12],zero,ymm2[13],zero,ymm2[14],zero,ymm2[15],zero,ymm2[16],zero,ymm2[17],zero,ymm2[18],zero,ymm2[19],zero,ymm2[20],zero,ymm2[21],zero,ymm2[22],zero,ymm2[23],zero,ymm2[24],zero,ymm2[25],zero,ymm2[26],zero,ymm2[27],zero,ymm2[28],zero,ymm2[29],zero,ymm2[30],zero,ymm2[31],zero
+; VBMI-NEXT:    retq
+  %wide.x = zext <32 x i8> %x to <32 x i16>
+  %wide.y = zext <32 x i8> %y to <32 x i16>
+  %r = srem <32 x i16> %wide.x, %wide.y
+  ret <32 x i16> %r
+}
+
+define <16 x i32> @sdiv_wide_divisor(<16 x i8> %x, <16 x i32> %y) {
+; BW-LABEL: sdiv_wide_divisor:
+; BW:       # %bb.0:
+; BW-NEXT:    vpmovsxbd %xmm0, %zmm0
+; BW-NEXT:    vcvtdq2pd %ymm1, %zmm2
+; BW-NEXT:    vcvtdq2pd %ymm0, %zmm3
+; BW-NEXT:    vdivpd %zmm2, %zmm3, %zmm2
+; BW-NEXT:    vcvttpd2dq %zmm2, %ymm2
+; BW-NEXT:    vextractf64x4 $1, %zmm1, %ymm1
+; BW-NEXT:    vcvtdq2pd %ymm1, %zmm1
+; BW-NEXT:    vextracti64x4 $1, %zmm0, %ymm0
+; BW-NEXT:    vcvtdq2pd %ymm0, %zmm0
+; BW-NEXT:    vdivpd %zmm1, %zmm0, %zmm0
+; BW-NEXT:    vcvttpd2dq %zmm0, %ymm0
+; BW-NEXT:    vinsertf64x4 $1, %ymm0, %zmm2, %zmm0
+; BW-NEXT:    retq
+;
+; VBMI-LABEL: sdiv_wide_divisor:
+; VBMI:       # %bb.0:
+; VBMI-NEXT:    vpmovsxbd %xmm0, %zmm0
+; VBMI-NEXT:    vcvtdq2pd %ymm1, %zmm2
+; VBMI-NEXT:    vextractf64x4 $1, %zmm1, %ymm1
+; VBMI-NEXT:    vcvtdq2pd %ymm1, %zmm1
+; VBMI-NEXT:    vcvtdq2pd %ymm0, %zmm3
+; VBMI-NEXT:    vextracti64x4 $1, %zmm0, %ymm0
+; VBMI-NEXT:    vcvtdq2pd %ymm0, %zmm0
+; VBMI-NEXT:    vdivpd %zmm2, %zmm3, %zmm2
+; VBMI-NEXT:    vdivpd %zmm1, %zmm0, %zmm0
+; VBMI-NEXT:    vcvttpd2dq %zmm2, %ymm2
+; VBMI-NEXT:    vcvttpd2dq %zmm0, %ymm0
+; VBMI-NEXT:    vinsertf64x4 $1, %ymm0, %zmm2, %zmm0
+; VBMI-NEXT:    retq
+  %wide.x = sext <16 x i8> %x to <16 x i32>
+  %q = sdiv <16 x i32> %wide.x, %y
+  ret <16 x i32> %q
+}
