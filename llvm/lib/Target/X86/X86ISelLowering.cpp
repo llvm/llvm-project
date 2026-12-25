@@ -52184,9 +52184,10 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
                        Mag);
 }
 
-static SDValue combineByteDivRemViaVBMI(SDValue Dividend, SDValue Divisor,
-                                        EVT ResultVT, bool IsSigned, bool IsRem,
-                                        SelectionDAG &DAG, const SDLoc &DL) {
+static SDValue combineIntDivRemViaLookupTable(SDValue Dividend, SDValue Divisor,
+                                              EVT ResultVT, bool IsSigned,
+                                              bool IsRem, SelectionDAG &DAG,
+                                              const SDLoc &DL) {
   MVT VT = Dividend.getSimpleValueType();
   MVT TableVT = MVT::v64i8;
   unsigned ByteBits = VT.getScalarSizeInBits();
@@ -52347,7 +52348,7 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     return Signed ? DAG.ComputeNumSignBits(V) + Bits > EltBits
                   : DAG.computeKnownBits(V).countMaxActiveBits() <= Bits;
   };
-  auto FitsFP = [&](SDValue V, const fltSemantics &Sem) {
+  auto FitsFP = [&, IsSigned](SDValue V, const fltSemantics &Sem) {
     return FitsBits(V, APFloat::semanticsPrecision(Sem), IsSigned);
   };
   auto BothFitFP = [&](const fltSemantics &Sem) {
@@ -52358,20 +52359,19 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   MVT ByteVT = MVT::getVectorVT(MVT::i8, NumElts);
   // The lookups require ZMM registers even for narrower vectors. Avoid the
   // tables when optimizing for size.
-  bool UseByteDiv =
+  bool UseLookupTableDiv =
       EltBits >= 8 && Subtarget.hasVBMI() &&
       DAG.getTargetLoweringInfo().isTypeLegal(MVT::v64i8) &&
       (ByteVT == MVT::v16i8 || ByteVT == MVT::v32i8 || ByteVT == MVT::v64i8) &&
       !DAG.shouldOptForSize();
-  bool IsSignedByteDiv = IsSigned;
-  if (UseByteDiv && EltBits > 8) {
+  if (UseLookupTableDiv && EltBits > 8) {
     // C and C++ also promote unsigned bytes to signed integers.
     bool FitsUnsigned = FitsBits(Dividend, 8, /*Signed=*/false) &&
                         FitsBits(Divisor, 8, /*Signed=*/false);
-    IsSignedByteDiv = IsSigned && !FitsUnsigned;
-    UseByteDiv = FitsUnsigned ||
-                 (IsSignedByteDiv && FitsBits(Dividend, 8, /*Signed=*/true) &&
-                  FitsBits(Divisor, 8, /*Signed=*/true));
+    IsSigned = IsSigned && !FitsUnsigned;
+    UseLookupTableDiv =
+        FitsUnsigned || (IsSigned && FitsBits(Dividend, 8, /*Signed=*/true) &&
+                         FitsBits(Divisor, 8, /*Signed=*/true));
   }
 
   // i64 needs the qq converts which is AVX512DQ only.
@@ -52380,7 +52380,7 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 
   // i8/i16/i32 and narrow value i64 take one exact float divide.
   bool UseExactFPDiv = EltBits <= 32 || NarrowI64;
-  if (!UseExactFPDiv && !UseByteDiv &&
+  if (!UseExactFPDiv && !UseLookupTableDiv &&
       (EltBits != 64 || !Subtarget.hasDQI() || !Subtarget.useAVX512Regs()))
     return SDValue();
 
@@ -52412,13 +52412,12 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
     N = DAG.getNode(Opc, DL, WideVT, Dividend, Divisor).getNode();
   }
 
-  if (UseByteDiv)
-    return combineByteDivRemViaVBMI(DAG.getZExtOrTrunc(Dividend, DL, ByteVT),
-                                    DAG.getZExtOrTrunc(Divisor, DL, ByteVT), VT,
-                                    IsSignedByteDiv, IsRem, DAG, DL);
-
   SDValue Res =
-      UseExactFPDiv
+      UseLookupTableDiv ? combineIntDivRemViaLookupTable(
+                              DAG.getZExtOrTrunc(Dividend, DL, ByteVT),
+                              DAG.getZExtOrTrunc(Divisor, DL, ByteVT), VT,
+                              IsSigned, IsRem, DAG, DL)
+      : UseExactFPDiv
           ? combineIntDivRemViaExactFPDiv(N, FPSclVT, IsSigned, IsRem, IsStrict,
                                           DAG, DCI, Subtarget, DL)
           : combineInt64DivRemViaFPReciprocal(N, IsSigned, IsRem, DAG,
