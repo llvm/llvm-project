@@ -7,22 +7,13 @@
 define i8 @reduce_add_v4i8(<4 x i8> %a) {
 ; RV32-LABEL: reduce_add_v4i8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a1, a0, 24
-; RV32-NEXT:    srli a2, a0, 16
-; RV32-NEXT:    srli a3, a0, 8
-; RV32-NEXT:    add a0, a0, a3
-; RV32-NEXT:    add a1, a2, a1
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    predsum.bs a0, a0, zero
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_v4i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a1, a0, 8
-; RV64-NEXT:    srli a2, a0, 16
-; RV64-NEXT:    srli a3, a0, 24
-; RV64-NEXT:    add a0, a0, a1
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    add a0, a0, a2
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    predsum.bs a0, a0, zero
 ; RV64-NEXT:    ret
   %r = call i8 @llvm.vector.reduce.add.v4i8(<4 x i8> %a)
   ret i8 %r
@@ -31,24 +22,13 @@ define i8 @reduce_add_v4i8(<4 x i8> %a) {
 define i8 @reduce_add_acc_v4i8(<4 x i8> %a, i8 %b) {
 ; RV32-LABEL: reduce_add_acc_v4i8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a2, a0, 24
-; RV32-NEXT:    srli a3, a0, 16
-; RV32-NEXT:    srli a4, a0, 8
-; RV32-NEXT:    add a0, a0, a4
-; RV32-NEXT:    add a2, a3, a2
-; RV32-NEXT:    add a0, a0, a2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    predsum.bs a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_acc_v4i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a0, 8
-; RV64-NEXT:    srli a3, a0, 16
-; RV64-NEXT:    srli a4, a0, 24
-; RV64-NEXT:    add a0, a0, a2
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    add a0, a0, a3
-; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    predsum.bs a0, a0, a1
 ; RV64-NEXT:    ret
   %r = call i8 @llvm.vector.reduce.add.v4i8(<4 x i8> %a)
   %s = add i8 %r, %b
@@ -58,14 +38,13 @@ define i8 @reduce_add_acc_v4i8(<4 x i8> %a, i8 %b) {
 define i16 @reduce_add_v2i16(<2 x i16> %a) {
 ; RV32-LABEL: reduce_add_v2i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a1, a0, 16
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    predsum.hs a0, a0, zero
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_v2i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a1, a0, 16
-; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    predsum.hs a0, a0, zero
 ; RV64-NEXT:    ret
   %r = call i16 @llvm.vector.reduce.add.v2i16(<2 x i16> %a)
   ret i16 %r
@@ -74,16 +53,13 @@ define i16 @reduce_add_v2i16(<2 x i16> %a) {
 define i16 @reduce_add_acc_v2i16(<2 x i16> %a, i16 %b) {
 ; RV32-LABEL: reduce_add_acc_v2i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    srli a2, a0, 16
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a0, a0, a2
+; RV32-NEXT:    predsum.hs a0, a0, a1
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_acc_v2i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a0, 16
-; RV64-NEXT:    add a0, a0, a1
-; RV64-NEXT:    add a0, a0, a2
+; RV64-NEXT:    pack a0, a0, zero
+; RV64-NEXT:    predsum.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %r = call i16 @llvm.vector.reduce.add.v2i16(<2 x i16> %a)
   %s = add i16 %r, %b
@@ -93,31 +69,12 @@ define i16 @reduce_add_acc_v2i16(<2 x i16> %a, i16 %b) {
 define i8 @reduce_add_v8i8(<8 x i8> %a) {
 ; RV32-LABEL: reduce_add_v8i8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    padd.b a0, a0, a1
-; RV32-NEXT:    srli a1, a0, 8
-; RV32-NEXT:    srli a2, a0, 16
-; RV32-NEXT:    srli a3, a0, 24
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a2, a2, a3
-; RV32-NEXT:    add a0, a0, a2
+; RV32-NEXT:    predsum.dbs a0, a0, zero
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_v8i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a1, a0, 56
-; RV64-NEXT:    srli a2, a0, 48
-; RV64-NEXT:    srli a3, a0, 40
-; RV64-NEXT:    srli a4, a0, 32
-; RV64-NEXT:    ppaire.b a1, a2, a1
-; RV64-NEXT:    ppaire.b a2, a4, a3
-; RV64-NEXT:    ppaire.h a1, a2, a1
-; RV64-NEXT:    padd.b a0, a0, a1
-; RV64-NEXT:    srli a1, a0, 8
-; RV64-NEXT:    srli a2, a0, 16
-; RV64-NEXT:    srli a3, a0, 24
-; RV64-NEXT:    add a0, a0, a1
-; RV64-NEXT:    add a2, a2, a3
-; RV64-NEXT:    add a0, a0, a2
+; RV64-NEXT:    predsum.bs a0, a0, zero
 ; RV64-NEXT:    ret
   %r = call i8 @llvm.vector.reduce.add.v8i8(<8 x i8> %a)
   ret i8 %r
@@ -126,33 +83,12 @@ define i8 @reduce_add_v8i8(<8 x i8> %a) {
 define i8 @reduce_add_acc_v8i8(<8 x i8> %a, i8 %b) {
 ; RV32-LABEL: reduce_add_acc_v8i8:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    padd.b a0, a0, a1
-; RV32-NEXT:    srli a1, a0, 8
-; RV32-NEXT:    srli a3, a0, 16
-; RV32-NEXT:    srli a4, a0, 24
-; RV32-NEXT:    add a0, a0, a1
-; RV32-NEXT:    add a3, a3, a4
-; RV32-NEXT:    add a0, a0, a3
-; RV32-NEXT:    add a0, a0, a2
+; RV32-NEXT:    predsum.dbs a0, a0, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_acc_v8i8:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a0, 56
-; RV64-NEXT:    srli a3, a0, 48
-; RV64-NEXT:    srli a4, a0, 40
-; RV64-NEXT:    srli a5, a0, 32
-; RV64-NEXT:    ppaire.b a2, a3, a2
-; RV64-NEXT:    ppaire.b a3, a5, a4
-; RV64-NEXT:    ppaire.h a2, a3, a2
-; RV64-NEXT:    padd.b a0, a0, a2
-; RV64-NEXT:    srli a2, a0, 8
-; RV64-NEXT:    srli a3, a0, 16
-; RV64-NEXT:    srli a4, a0, 24
-; RV64-NEXT:    add a0, a0, a2
-; RV64-NEXT:    add a3, a3, a4
-; RV64-NEXT:    add a0, a0, a3
-; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    predsum.bs a0, a0, a1
 ; RV64-NEXT:    ret
   %r = call i8 @llvm.vector.reduce.add.v8i8(<8 x i8> %a)
   %s = add i8 %r, %b
@@ -162,19 +98,12 @@ define i8 @reduce_add_acc_v8i8(<8 x i8> %a, i8 %b) {
 define i16 @reduce_add_v4i16(<4 x i16> %a) {
 ; RV32-LABEL: reduce_add_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    padd.h a0, a0, a1
-; RV32-NEXT:    srli a1, a0, 16
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    predsum.dhs a0, a0, zero
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_v4i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a1, a0, 48
-; RV64-NEXT:    srli a2, a0, 32
-; RV64-NEXT:    ppaire.h a1, a2, a1
-; RV64-NEXT:    padd.h a0, a0, a1
-; RV64-NEXT:    srli a1, a0, 16
-; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    predsum.hs a0, a0, zero
 ; RV64-NEXT:    ret
   %r = call i16 @llvm.vector.reduce.add.v4i16(<4 x i16> %a)
   ret i16 %r
@@ -183,21 +112,12 @@ define i16 @reduce_add_v4i16(<4 x i16> %a) {
 define i16 @reduce_add_acc_v4i16(<4 x i16> %a, i16 %b) {
 ; RV32-LABEL: reduce_add_acc_v4i16:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    padd.h a0, a0, a1
-; RV32-NEXT:    srli a1, a0, 16
-; RV32-NEXT:    add a0, a0, a2
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    predsum.dhs a0, a0, a2
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_acc_v4i16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a0, 48
-; RV64-NEXT:    srli a3, a0, 32
-; RV64-NEXT:    ppaire.h a2, a3, a2
-; RV64-NEXT:    padd.h a0, a0, a2
-; RV64-NEXT:    srli a2, a0, 16
-; RV64-NEXT:    add a0, a0, a1
-; RV64-NEXT:    add a0, a0, a2
+; RV64-NEXT:    predsum.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %r = call i16 @llvm.vector.reduce.add.v4i16(<4 x i16> %a)
   %s = add i16 %r, %b
@@ -212,8 +132,7 @@ define i32 @reduce_add_v2i32(<2 x i32> %a) {
 ;
 ; RV64-LABEL: reduce_add_v2i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a1, a0, 32
-; RV64-NEXT:    addw a0, a0, a1
+; RV64-NEXT:    predsum.ws a0, a0, zero
 ; RV64-NEXT:    ret
   %r = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> %a)
   ret i32 %r
@@ -228,9 +147,8 @@ define i32 @reduce_add_acc_v2i32(<2 x i32> %a, i32 %b) {
 ;
 ; RV64-LABEL: reduce_add_acc_v2i32:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a2, a0, 32
-; RV64-NEXT:    add a0, a0, a1
-; RV64-NEXT:    addw a0, a0, a2
+; RV64-NEXT:    predsum.ws a0, a0, a1
+; RV64-NEXT:    sext.w a0, a0
 ; RV64-NEXT:    ret
   %r = call i32 @llvm.vector.reduce.add.v2i32(<2 x i32> %a)
   %s = add i32 %r, %b
@@ -240,20 +158,13 @@ define i32 @reduce_add_acc_v2i32(<2 x i32> %a, i32 %b) {
 define zeroext i16 @reduce_add_v4i16_zeroext(<4 x i16> %a) {
 ; RV32-LABEL: reduce_add_v4i16_zeroext:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    padd.h a0, a0, a1
-; RV32-NEXT:    srli a1, a0, 16
-; RV32-NEXT:    add a0, a0, a1
+; RV32-NEXT:    predsum.dhs a0, a0, zero
 ; RV32-NEXT:    zext.h a0, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_v4i16_zeroext:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a1, a0, 48
-; RV64-NEXT:    srli a2, a0, 32
-; RV64-NEXT:    ppaire.h a1, a2, a1
-; RV64-NEXT:    padd.h a0, a0, a1
-; RV64-NEXT:    srli a1, a0, 16
-; RV64-NEXT:    add a0, a0, a1
+; RV64-NEXT:    predsum.hs a0, a0, zero
 ; RV64-NEXT:    zext.h a0, a0
 ; RV64-NEXT:    ret
   %r = call i16 @llvm.vector.reduce.add.v4i16(<4 x i16> %a)
@@ -263,21 +174,14 @@ define zeroext i16 @reduce_add_v4i16_zeroext(<4 x i16> %a) {
 define i16 @reduce_add_acc_v4i16_multiuse(<4 x i16> %a, i16 %b, ptr %p) {
 ; RV32-LABEL: reduce_add_acc_v4i16_multiuse:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    padd.h a0, a0, a1
-; RV32-NEXT:    srli a1, a0, 16
-; RV32-NEXT:    add a1, a0, a1
+; RV32-NEXT:    predsum.dhs a1, a0, zero
 ; RV32-NEXT:    add a0, a1, a2
 ; RV32-NEXT:    sh a1, 0(a3)
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: reduce_add_acc_v4i16_multiuse:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    srli a3, a0, 48
-; RV64-NEXT:    srli a4, a0, 32
-; RV64-NEXT:    ppaire.h a3, a4, a3
-; RV64-NEXT:    padd.h a0, a0, a3
-; RV64-NEXT:    srli a3, a0, 16
-; RV64-NEXT:    add a3, a0, a3
+; RV64-NEXT:    predsum.hs a3, a0, zero
 ; RV64-NEXT:    add a0, a3, a1
 ; RV64-NEXT:    sh a3, 0(a2)
 ; RV64-NEXT:    ret
