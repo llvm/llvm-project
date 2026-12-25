@@ -83,6 +83,29 @@ OpFoldResult LLVM::ZExtOp::fold(FoldAdaptor adaptor) {
 LogicalResult SExtOp::verify() { return verifyExtOp<SExtOp>(*this); }
 
 //===----------------------------------------------------------------------===//
+// TruncOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::TruncOp::fold(FoldAdaptor adaptor) {
+  // Constant folding:
+  if (auto arg = dyn_cast_or_null<IntegerAttr>(adaptor.getArg())) {
+    size_t targetSize = cast<IntegerType>(getType()).getWidth();
+    return IntegerAttr::get(getType(), arg.getValue().trunc(targetSize));
+  }
+
+  // trunc(zext(x : T0 -> T1) -> T0) -> x
+  Value arg = getArg();
+  if (auto ext = arg.getDefiningOp<ZExtOp>())
+    if (ext.getArg().getType() == getType())
+      return ext.getArg();
+
+  // trunc(sext(x : T0 -> T1) -> T0) -> x (similar to zext)
+  if (auto ext = arg.getDefiningOp<SExtOp>())
+    if (ext.getArg().getType() == getType())
+      return ext.getArg();
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
 // Folder and verifier for LLVM::BitcastOp
 //===----------------------------------------------------------------------===//
 
