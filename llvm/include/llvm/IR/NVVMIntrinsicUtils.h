@@ -15,6 +15,7 @@
 #ifndef LLVM_IR_NVVMINTRINSICUTILS_H
 #define LLVM_IR_NVVMINTRINSICUTILS_H
 
+#include <optional>
 #include <stdint.h>
 
 #include "llvm/ADT/APFloat.h"
@@ -31,41 +32,13 @@ enum class FPOp;
 
 namespace nvvm {
 
-// Reduction Ops supported with TMA Copy from Shared
-// to Global Memory for the "cp.reduce.async.bulk.tensor.*"
-// family of PTX instructions.
-enum class TMAReductionOp : uint8_t {
-  ADD = 0,
-  MIN = 1,
-  MAX = 2,
-  INC = 3,
-  DEC = 4,
-  AND = 5,
-  OR = 6,
-  XOR = 7,
-};
+#define GET_TMAReductionOp_DECL
+#include "llvm/IR/NVVMEnums.inc"
 
-inline StringRef getTMATensorReductionOpName(TMAReductionOp Op) {
-  switch (Op) {
-  case TMAReductionOp::ADD:
-    return "add";
-  case TMAReductionOp::MIN:
-    return "min";
-  case TMAReductionOp::MAX:
-    return "max";
-  case TMAReductionOp::INC:
-    return "inc";
-  case TMAReductionOp::DEC:
-    return "dec";
-  case TMAReductionOp::AND:
-    return "and";
-  case TMAReductionOp::OR:
-    return "or";
-  case TMAReductionOp::XOR:
-    return "xor";
-  }
-  llvm_unreachable("invalid TMA tensorreduction operation");
-}
+LLVM_ABI StringRef getTMAReductionOpName(TMAReductionOp Op);
+
+// Return the operation for an exact assembly spelling, or nullopt if unknown.
+LLVM_ABI std::optional<TMAReductionOp> getTMAReductionOp(StringRef Name);
 
 // Enum to represent the cta_group::1 and
 // cta_group::2 variants in TMA/TCGEN05 family of

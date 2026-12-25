@@ -5,6 +5,7 @@ add_llvm_component_library(LLVMNVPTXDesc
   NVPTXTargetStreamer.cpp
 
   LINK_COMPONENTS
+  Core
   MC
   NVPTXInfo
   Support
@@ -12,4 +13,7 @@ add_llvm_component_library(LLVMNVPTXDesc
 
   ADD_TO_COMPONENT
   NVPTX
+
+  DEPENDS
+  llvm_enums_gen
   )

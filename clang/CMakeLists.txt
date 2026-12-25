@@ -582,7 +582,7 @@ list(APPEND LLVM_COMMON_DEPENDS clang-tablegen-targets)
 # header-wise on it as they ship all headers from the umbrella folders. Building
 # an entire module might include header, which depends on intrinsics_gen.
 if(LLVM_ENABLE_MODULES)
-  list(APPEND LLVM_COMMON_DEPENDS intrinsics_gen)
+  list(APPEND LLVM_COMMON_DEPENDS intrinsics_gen llvm_enums_gen)
 endif()
 
 add_subdirectory(lib)
