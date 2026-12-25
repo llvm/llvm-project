@@ -1427,17 +1427,18 @@ bool clang::driver::findMIPSMultilibs(const Driver &D,
   addMultilibFlag(TargetTriple.isMIPS32(), "-m32", Flags);
   addMultilibFlag(TargetTriple.isMIPS64(), "-m64", Flags);
   addMultilibFlag(isMips16(Args), "-mips16", Flags);
-  addMultilibFlag(CPUName == "mips32", "-march=mips32", Flags);
-  addMultilibFlag(CPUName == "mips32r2" || CPUName == "mips32r3" ||
-                      CPUName == "mips32r5" || CPUName == "p5600",
+  StringRef ISAName = tools::mips::getISAForCPU(CPUName);
+  addMultilibFlag(ISAName == "mips32", "-march=mips32", Flags);
+  addMultilibFlag(ISAName == "mips32r2" || ISAName == "mips32r3" ||
+                      ISAName == "mips32r5" || CPUName == "p5600",
                   "-march=mips32r2", Flags);
-  addMultilibFlag(CPUName == "mips32r6", "-march=mips32r6", Flags);
-  addMultilibFlag(CPUName == "mips64", "-march=mips64", Flags);
-  addMultilibFlag(CPUName == "mips64r2" || CPUName == "mips64r3" ||
-                      CPUName == "mips64r5" || CPUName == "octeon" ||
+  addMultilibFlag(ISAName == "mips32r6", "-march=mips32r6", Flags);
+  addMultilibFlag(ISAName == "mips64", "-march=mips64", Flags);
+  addMultilibFlag(ISAName == "mips64r2" || ISAName == "mips64r3" ||
+                      ISAName == "mips64r5" || CPUName == "octeon" ||
                       CPUName == "octeon+",
                   "-march=mips64r2", Flags);
-  addMultilibFlag(CPUName == "mips64r6" || CPUName == "i6400" ||
+  addMultilibFlag(ISAName == "mips64r6" || CPUName == "i6400" ||
                       CPUName == "i6500",
                   "-march=mips64r6", Flags);
   addMultilibFlag(isMicroMips(Args), "-mmicromips", Flags);
@@ -3272,6 +3273,56 @@ void Generic_GCC::AddClangCXXStdlibIncludeArgs(const ArgList &DriverArgs,
 void Generic_GCC::addSYCLIncludeArgs(const ArgList &DriverArgs,
                                      ArgStringList &CC1Args) const {
   SYCLInstallation->addSYCLIncludeArgs(DriverArgs, CC1Args);
+}
+
+void Generic_GCC::addGenericOffloadRTLibs(unsigned ActiveKinds,
+                                          const ArgList &Args,
+                                          ArgStringList &CmdArgs) const {
+  if (!Args.hasFlag(options::OPT_offloadlib, options::OPT_no_offloadlib,
+                    true) ||
+      Args.hasArg(options::OPT_nostdlib) ||
+      Args.hasArg(options::OPT_no_hip_rt) || Args.hasArg(options::OPT_r) ||
+      Args.hasFlag(options::OPT_foffload_via_llvm,
+                   options::OPT_fno_offload_via_llvm, false))
+    return;
+
+  llvm::SmallVector<std::pair<StringRef, StringRef>> Libraries;
+  if (ActiveKinds & Action::OFK_HIP)
+    Libraries.emplace_back(RocmInstallation->getLibPath(), "libamdhip64.so");
+  else if ((ActiveKinds & Action::OFK_SYCL) &&
+           !Args.hasArg(options::OPT_nolibsycl))
+    Libraries.emplace_back(SYCLInstallation->getSYCLRTLibPath(),
+                           "libLLVMSYCL.so");
+
+  for (auto [Path, Library] : Libraries) {
+    if (Args.hasFlag(options::OPT_frtlib_add_rpath,
+                     options::OPT_fno_rtlib_add_rpath, false)) {
+      SmallString<0> p = Path;
+      llvm::sys::path::remove_dots(p, true);
+      CmdArgs.append({"-rpath", Args.MakeArgString(p)});
+    }
+
+    SmallString<0> p = Path;
+    llvm::sys::path::append(p, Library);
+    CmdArgs.push_back(Args.MakeArgString(p));
+  }
+
+  // FIXME: The ROCm builds implicitly depends on this being present.
+  if (ActiveKinds & Action::OFK_HIP)
+    CmdArgs.push_back(
+        Args.MakeArgString(StringRef("-L") + RocmInstallation->getLibPath()));
+
+  // For HIP device PGO, link clang_rt.profile_rocm when available. It is a
+  // self-contained superset of clang_rt.profile, emitted first so the base
+  // archive stays inert.
+  if ((ActiveKinds & Action::OFK_HIP) && needsProfileRT(Args) &&
+      getVFS().exists(getCompilerRT(Args, "profile_rocm", FT_Static))) {
+    CmdArgs.push_back(getCompilerRTArgString(Args, "profile_rocm"));
+    // Force-retain the constructor-only hipModuleLoad* interceptor object; its
+    // constructor self-skips when the program does not use hipModuleLoad.
+    CmdArgs.push_back("-u");
+    CmdArgs.push_back("__llvm_profile_offload_register_dynamic_module");
+  }
 }
 
 void
