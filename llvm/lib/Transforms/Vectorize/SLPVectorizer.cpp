@@ -4975,7 +4975,9 @@ private:
                 continue;
               return false;
             }
-            EdgeInfo EI(TE, U.getOperandNo());
+            EdgeInfo EI(TE, mapInstToTreeOperandIdx(TE->getOpcode(),
+                                                    User->getOpcode(),
+                                                    U.getOperandNo()));
             if (getScheduleCopyableData(EI, Op))
               continue;
             return false;
@@ -5284,6 +5286,14 @@ private:
             It->second[Scalar].push_back(Lane);
         return It->second.lookup(V);
       };
+      auto HasMatchingTreeOperands = [](const Instruction *In,
+                                        const TreeEntry *TE) {
+        return isa<ExtractValueInst, ExtractElementInst, CallBase>(In) ||
+               In->getNumOperands() == TE->getNumOperands() ||
+               (TE->getOpcode() == Instruction::Select &&
+                (isa<ZExtInst>(In) || match(In, m_LogicalOp()))) ||
+               TE->hasReassocScalars();
+      };
       auto ProcessBundleMember = [&](ScheduleEntity *BundleMember,
                                      ArrayRef<ScheduleBundle *> Bundles) {
         // Handle the def-use chain dependencies.
@@ -5415,8 +5425,11 @@ private:
                 }
                 if (It->second > 0) {
                   if (ScheduleData *OpSD = getScheduleData(I)) {
+                    unsigned CheckedOpIdx = mapTreeToInstOperandIdx(
+                        UserTE->getOpcode(), In->getOpcode(), OpIdx);
                     if (!IsExpandedOperand &&
-                        !Checked.insert(std::make_pair(OpSD, OpIdx)).second)
+                        !Checked.insert(std::make_pair(OpSD, CheckedOpIdx))
+                             .second)
                       return;
                     --It->getSecond();
                     assert(TotalOpCount > 0 && "No more operands to decrement");
@@ -5462,16 +5475,10 @@ private:
               // moment are extracts where their second (immediate) operand is
               // not added. Since immediates do not affect scheduler behavior
               // this is considered okay.
-              assert(
-                  In &&
-                  (isa<ExtractValueInst, ExtractElementInst, CallBase>(In) ||
-                   In->getNumOperands() ==
-                       Bundle->getTreeEntry()->getNumOperands() ||
-                   (isa<ZExtInst>(In) && Bundle->getTreeEntry()->getOpcode() ==
-                                             Instruction::Select) ||
-                   Bundle->getTreeEntry()->isCopyableElement(In) ||
-                   Bundle->getTreeEntry()->hasReassocScalars()) &&
-                  "Missed TreeEntry operands?");
+              assert(In &&
+                     (HasMatchingTreeOperands(In, Bundle->getTreeEntry()) ||
+                      Bundle->getTreeEntry()->isCopyableElement(In)) &&
+                     "Missed TreeEntry operands?");
 
               // Count the number of unique phi nodes, which are the parent
               // entry, and handle the non-copyable deps only on the first lane
@@ -5660,12 +5667,9 @@ private:
         Instruction *In = SD->getInst();
         ArrayRef<TreeEntry *> Entries = R.getTreeEntries(In);
         if (!Entries.empty()) {
-          for (TreeEntry *TE : make_filter_range(Entries, [&](TreeEntry *TE) {
-                 return isa<ExtractValueInst, ExtractElementInst, CallBase>(
-                            In) ||
-                        In->getNumOperands() == TE->getNumOperands() ||
-                        TE->hasReassocScalars();
-               })) {
+          for (TreeEntry *TE : Entries) {
+            if (!HasMatchingTreeOperands(In, TE))
+              continue;
             auto &BundlePtr =
                 PseudoBundles.emplace_back(std::make_unique<ScheduleBundle>());
             BundlePtr->setTreeEntry(TE);
@@ -5724,9 +5728,7 @@ private:
                make_filter_range(R.getTreeEntries(In), [&](TreeEntry *TE) {
                  return !TE->isCopyableElement(In);
                })) {
-            if (!isa<ExtractValueInst, ExtractElementInst, CallBase>(In) &&
-                In->getNumOperands() != TE->getNumOperands() &&
-                !TE->hasReassocScalars())
+            if (!HasMatchingTreeOperands(In, TE))
               continue;
             if (any_of(SDBundles, [&](const ScheduleBundle *SDBundle) {
                   return SDBundle->getTreeEntry() == TE;
@@ -12846,9 +12848,10 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
                    }) &&
            "Cannot reuse inversed condition lane.");
     if (any_of(make_isa_range<Instruction>(VL), [&](Instruction *I) {
-          return isa<SelectInst, ZExtInst>(I) &&
-                 Candidate.InversedConditions.contains(I->getOperand(0)) &&
-                 !S.isCopyableElement(I);
+          return !S.isCopyableElement(I) &&
+                 any_of(I->operands(), [&](Value *Op) {
+                   return Candidate.InversedConditions.contains(Op);
+                 });
         })) {
       LLVM_DEBUG(dbgs() << "SLP: Gathering due to inversed condition.\n");
       return ScalarsVectorizationLegality(S, /*IsLegal=*/false);
@@ -18757,6 +18760,13 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
           return TTI->getCastInstrCost(Instruction::ZExt, I->getType(),
                                        I->getOperand(0)->getType(),
                                        TTI::getCastContextHint(I), CostKind, I);
+        // Bitwise or/and i1 lanes are modeled as logical selects.
+        if (match(I, m_LogicalOp()))
+          return TTI->getArithmeticInstrCost(
+              I->getOpcode(), I->getType(), CostKind,
+              TTI::getOperandInfo(I->getOperand(0)),
+              TTI::getOperandInfo(I->getOperand(1)),
+              {I->getOperand(0), I->getOperand(1)}, I, TLI);
         // The trunc X to i1 lanes are lowered to the bit test compares (e.g.
         // test on X86), not to the free truncates.
         auto *Cmp = dyn_cast<CmpInst>(I);
