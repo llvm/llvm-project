@@ -54,7 +54,7 @@ _LIBCPP_HIDE_FROM_ABI int __get_up_to_n_digits(
   return __r;
 }
 
-class _LIBCPP_EXPORTED_FROM_ABI time_base {
+class time_base {
 public:
   enum dateorder { no_order, dmy, mdy, ymd, ydm };
 };

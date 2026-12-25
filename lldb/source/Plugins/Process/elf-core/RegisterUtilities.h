@@ -11,6 +11,7 @@
 
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "lldb/Utility/DataExtractor.h"
+#include "lldb/Utility/RegisterInfo.h"
 #include "llvm/BinaryFormat/ELF.h"
 
 namespace lldb_private {
@@ -211,6 +212,15 @@ DataExtractor getRegset(llvm::ArrayRef<CoreNote> Notes,
                         const llvm::Triple &Triple,
                         llvm::ArrayRef<RegsetDesc> RegsetDescs);
 
+/// Read a register from \p size little-endian bytes at \p offset in \p note.
+/// Returns false if the note is too short. The format does not tie the size of
+/// a note to the register layout, so a malformed core file can fall short. So
+/// does a valid one: Linux 5.19 and 6.0 support SME but leave tpidr2 out of
+/// NT_ARM_TLS.
+bool ReadRegisterFromNote(const DataExtractor &note, lldb::offset_t offset,
+                          uint32_t size, const RegisterInfo &reg_info,
+                          RegisterValue &value);
+
 constexpr RegsetDesc FPR_Desc[] = {
     // FreeBSD/i386 core NT_FPREGSET is x87 FSAVE result but the XSAVE dump
     // starts with FXSAVE struct, so use that instead if available.
@@ -274,6 +284,7 @@ constexpr RegsetDesc AARCH64_POE_Desc[] = {
 constexpr RegsetDesc ARM_VFP_Desc[] = {
     {llvm::Triple::FreeBSD, llvm::Triple::arm, llvm::ELF::NT_ARM_VFP},
     {llvm::Triple::Linux, llvm::Triple::arm, llvm::ELF::NT_ARM_VFP},
+    {llvm::Triple::OpenBSD, llvm::Triple::arm, OPENBSD::NT_FPREGS},
 };
 
 constexpr RegsetDesc PPC_VMX_Desc[] = {

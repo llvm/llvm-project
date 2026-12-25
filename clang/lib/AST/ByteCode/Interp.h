@@ -259,11 +259,9 @@ bool InvalidDeclRef(InterpState &S, CodePtr OpPC, const DeclRefExpr *DR,
                     bool InitializerFailed);
 
 /// DerivedToBaseMemberPointer
-bool CastMemberPtrBasePop(InterpState &S, int32_t Off,
-                          const RecordDecl *BaseDecl);
+bool CastMemberPtrBasePop(InterpState &S, const RecordDecl *BaseDecl);
 /// BaseToDerivedMemberPointer
-bool CastMemberPtrDerivedPop(InterpState &S, int32_t Off,
-                             const RecordDecl *BaseDecl);
+bool CastMemberPtrDerivedPop(InterpState &S, const RecordDecl *BaseDecl);
 enum class ArithOp { Add, Sub };
 
 //===----------------------------------------------------------------------===//
@@ -1278,8 +1276,11 @@ inline bool CmpHelper<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   return true;
 }
 
-bool arePotentiallyOverlappingStringLiterals(const Pointer &LHS,
-                                             const Pointer &RHS);
+bool maybeDiagnosePotentiallyOverlappingStringLiterals(InterpState &S,
+                                                       CodePtr OpPC,
+                                                       const Pointer &LHS,
+                                                       const Pointer &RHS,
+                                                       unsigned DiagID);
 
 template <>
 inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
@@ -1325,8 +1326,8 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   }
 
   if (Pointer::hasSameBase(LHS, RHS)) {
-    std::optional<size_t> A = LHS.computeOffsetForComparison(S.getASTContext());
-    std::optional<size_t> B = RHS.computeOffsetForComparison(S.getASTContext());
+    std::optional<size_t> A = LHS.computeLayoutOffset(S.getASTContext());
+    std::optional<size_t> B = RHS.computeLayoutOffset(S.getASTContext());
     if (!A || !B)
       return false;
 
@@ -1335,14 +1336,9 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   }
   // Otherwise we need to do a bunch of extra checks before returning Unordered.
 
-  if (LHS.isStringPointer() && RHS.isStringPointer() &&
-      arePotentiallyOverlappingStringLiterals(LHS, RHS)) {
-    S.FFDiag(S.Current->getSource(OpPC),
-             diag::note_constexpr_literal_comparison)
-        << LHS.toDiagnosticString(S.getASTContext())
-        << RHS.toDiagnosticString(S.getASTContext());
+  if (!maybeDiagnosePotentiallyOverlappingStringLiterals(
+          S, OpPC, LHS, RHS, diag::note_constexpr_literal_comparison))
     return false;
-  }
 
   if (LHS.isOnePastEnd() && !RHS.isOnePastEnd()) {
     const SourceInfo &Loc = S.Current->getSource(OpPC);
@@ -2698,7 +2694,7 @@ static inline bool IncDecPtrHelper(InterpState &S, CodePtr OpPC,
 
   using OneT = Char<false>;
 
-  const Pointer &P = Ptr.deref<Pointer>();
+  Pointer P = Ptr.deref<Pointer>().expand();
   if (!CheckNull(S, OpPC, P, CSK_ArrayIndex))
     return false;
 
@@ -2774,6 +2770,10 @@ inline bool SubPtr(InterpState &S, CodePtr OpPC, uint32_t ElemSize) {
   }
 
   if (!Pointer::hasSameBase(LHS, RHS)) {
+    if (!maybeDiagnosePotentiallyOverlappingStringLiterals(
+            S, OpPC, LHS, RHS, diag::note_constexpr_literal_arith))
+      return false;
+
     S.FFDiag(S.Current->getSource(OpPC),
              diag::note_constexpr_pointer_arith_unspecified)
         << LHS.toDiagnosticString(S.getASTContext())
@@ -3661,7 +3661,7 @@ inline bool GetIntPtr(InterpState &S, CodePtr OpPC, const Type *Ty) {
 }
 
 inline bool GetStringPtr(InterpState &S, const Expr *Base) {
-  S.Stk.push<Pointer>(Base, S.newStringID());
+  S.Stk.push<Pointer>(Base, S.getContext().newStringID());
   return true;
 }
 

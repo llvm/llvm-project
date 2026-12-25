@@ -65,7 +65,6 @@ define half @bitcast_v2i8_half(<2 x i8> %x) {
 ; NEON-NEXT:    str b0, [sp, #12]
 ; NEON-NEXT:    stur b1, [sp, #13]
 ; NEON-NEXT:    ldr h0, [sp, #12]
-; NEON-NEXT:    // kill: def $h0 killed $h0 killed $q0
 ; NEON-NEXT:    add sp, sp, #16
 ; NEON-NEXT:    ret
   %h = bitcast <2 x i8> %x to half

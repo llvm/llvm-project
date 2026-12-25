@@ -1,4 +1,5 @@
 ; UNSUPPORTED:  target={{.*}}-aix{{.*}}
+; XFAIL: padded-dwarf-in-goff
 ;
 ; RUN: llc -filetype=obj -o - %s | llvm-dwarfdump --debug-info - | FileCheck %s
 

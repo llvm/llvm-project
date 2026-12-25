@@ -112,7 +112,7 @@ public:
   /// \param symbol_mangling controls whether the symbol name should be
   /// compared to the mangled or demangled name.
   void AddRecognizer(lldb::StackFrameRecognizerSP recognizer,
-                     std::string module, std::vector<ConstString> symbols,
+                     std::string module, std::vector<std::string> symbols,
                      Mangled::NamePreference symbol_mangling,
                      bool first_instruction_only = true);
 
@@ -129,7 +129,7 @@ public:
   void
   ForEach(std::function<void(uint32_t recognizer_id, bool enabled,
                              std::string recognizer_name, std::string module,
-                             llvm::ArrayRef<ConstString> symbols,
+                             llvm::ArrayRef<std::string> symbols,
                              Mangled::NamePreference name_preference,
                              bool regexp)> const &callback);
 
@@ -155,7 +155,7 @@ private:
     bool is_regexp;
     std::string module;
     lldb::RegularExpressionSP module_regexp;
-    std::vector<ConstString> symbols;
+    std::vector<std::string> symbols;
     lldb::RegularExpressionSP symbol_regexp;
     Mangled::NamePreference symbol_mangling;
     bool first_instruction_only;

@@ -8,10 +8,19 @@ add_fp_unittest(
   SRCS
     dyadic_float_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.big_int
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
     libc.src.__support.macros.properties.types
+    libc.src.__support.sign
   COMPILE_OPTIONS
     # Prevent constant folding with a default rounding mode.
     "-frounding-math"
@@ -42,9 +51,11 @@ add_fp_unittest(
     libc.hdr.fenv_macros
     libc.hdr.math_macros
     libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.hypot
     libc.src.__support.libc_errno
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
@@ -147,6 +158,21 @@ if(LLVM_LIBC_FULL_BUILD)
 endif()
 
 add_fp_unittest(
+  float16_test
+  NEED_MPFR
+  SUITE
+    libc-fputil-tests
+  SRCS
+    float16_test.cpp
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.limits
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float16
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   bfloat16_test
   NEED_MPFR
   SUITE
@@ -158,6 +184,19 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  float16_mpfr_test
+  NEED_MPFR
+  SUITE
+    libc-fputil-tests
+  SRCS
+    float16_mpfr_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.float16
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
+)
+
+add_fp_unittest(
   comparison_operations_test
   SUITE
     libc-fputil-tests
@@ -166,6 +205,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.comparison_operations
+    libc.src.__support.FPUtil.float16
     libc.src.__support.macros.properties.types
 )
 

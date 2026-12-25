@@ -40,11 +40,11 @@ defm : BoolField<"bpf-core-optimization", "true",
 def : AliasOf<"disable-bpf-core-optimization", "bpf-core-optimization=false">;
 
 // BPFRegisterInfo.cpp
-defm : ValueField<"bpf-stack-size", "int", "512",
+defm : ValueField<"bpf-stack-size", "int", "2048",
   "Specify the BPF stack size limit">;
 
 // BPFSelectionDAGInfo.cpp
-defm : ValueField<"bpf-max-stores-per-memfunc", "unsigned", "192",
+defm : ValueField<"bpf-max-stores-per-memfunc", "unsigned", "256",
   "Set the maximum number of stores for inlined BPF memory intrinsics">;
 
 // BPFSubtarget.cpp

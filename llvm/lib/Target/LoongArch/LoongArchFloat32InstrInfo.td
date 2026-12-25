@@ -41,6 +41,14 @@ def loongarch_movfr2gr_s_la64
     : SDNode<"LoongArchISD::MOVFR2GR_S_LA64", SDT_LoongArchMOVFR2GR_S_LA64>;
 
 def loongarch_ftint : SDNode<"LoongArchISD::FTINT", SDT_LoongArchFTINT>;
+def loongarch_ftintrm : SDNode<"LoongArchISD::FTINTRM", SDT_LoongArchFTINT>;
+def loongarch_ftintrp : SDNode<"LoongArchISD::FTINTRP", SDT_LoongArchFTINT>;
+def loongarch_ftintrne : SDNode<"LoongArchISD::FTINTRNE", SDT_LoongArchFTINT>;
+// Convert to an integer using the current rounding mode in FCSR.
+def loongarch_ftint_current
+    : SDNode<"LoongArchISD::FTINT_CURRENT", SDT_LoongArchFTINT>;
+
+def loongarch_fscaleb : SDNode<"LoongArchISD::FSCALEB", SDTFPBinOp>;
 
 // Floating point approximate reciprocal operation
 def loongarch_frecipe : SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchFRECIPE>;
@@ -167,6 +175,7 @@ def FRINT_S      : FP_CONV<0x011e4400>,
 // Move Instructions
 def FSEL_xS    : FP_SEL<0x0d000000>,
                  Sched<[WriteFSEL, ReadFSEL, ReadFSEL, ReadFSEL]>;
+let isMoveReg = 1 in
 def FMOV_S     : FP_MOV<0x01149400>,
                  Sched<[WriteFMovS, ReadFMovS]>;
 def MOVGR2FR_W : FP_MOV<0x0114a400, FPR32, GPR>,
@@ -391,6 +400,10 @@ def : Pat<(f32 fpimm1), (FFINT_S_W (MOVGR2FR_W (ADDI_W R0, 1)))>;
 
 // FP Conversion
 def : Pat<(loongarch_ftint FPR32:$src), (FTINTRZ_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrm FPR32:$src), (FTINTRM_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrp FPR32:$src), (FTINTRP_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftintrne FPR32:$src), (FTINTRNE_W_S FPR32:$src)>;
+def : Pat<(loongarch_ftint_current FPR32:$src), (FTINT_W_S FPR32:$src)>;
 
 // FP reciprocal operation
 def : Pat<(fdiv fpimm1, FPR32:$src), (FRECIP_S $src)>;
@@ -452,9 +465,10 @@ def : Pat<(f32 (uint_to_fp (i64 (sexti32 (i64 GPR:$src))))),
           (FFINT_S_W (MOVGR2FR_W GPR:$src))>;
 } // Predicates = [HasBasicF, IsLA64]
 
-// FP Rounding
+// FP Rounding and Scaling
 let Predicates = [HasBasicF, IsLA64] in {
 def : PatFpr<frint, FRINT_S, FPR32>;
+def : PatFprFpr<loongarch_fscaleb, FSCALEB_S, FPR32>;
 } // Predicates = [HasBasicF, IsLA64]
 
 let Predicates = [HasBasicF, IsLA32] in {

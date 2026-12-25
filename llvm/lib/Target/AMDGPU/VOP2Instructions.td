@@ -562,7 +562,7 @@ def VOP_MAC_F16_t16 : VOP_MAC <f16> {
   let IsTrue16 = 1;
   let IsRealTrue16 = 1;
   let HasOpSel = 1;
-  let DstRC = VOPDstOperand_t16Lo128;
+  let DstRC = VOPDstOperand_t16Lo128<f16>;
   let Src0RC32 = getVOPSrc0ForVT<Src0VT, 1/*IsTrue16*/, 0/*IsFake16*/>.ret;
   let Src1RC32 = getVregSrcForVT<Src1VT, 1/*IsTrue16*/, 0/*IsFake16*/>.ret;
   let Ins32 = (ins Src0RC32:$src0, Src1RC32:$src1, getVregSrcForVT<Src2VT, 1/*IsTrue16*/, 0/*IsFake16*/>.ret:$src2);
@@ -1283,15 +1283,23 @@ let SubtargetPredicate = HasDLInsts in {
 let isReMaterializable = 1 in
 defm V_XNOR_B32 : VOP2Inst <"v_xnor_b32", VOP_I32_I32_I32, xnor>;
 
-def : GCNPat<
-  (i32 (DivergentUnaryFrag<not> (xor_oneuse i32:$src0, i32:$src1))),
-  (i32 (V_XNOR_B32_e64 $src0, $src1))
->;
+multiclass XNor_Pats<ValueType vt, SDPatternOperator not_op> {
+  def : GCNPat<
+    (vt (DivergentUnaryFrag<not_op> (xor_oneuse vt:$src0, vt:$src1))),
+    (V_XNOR_B32_e64 VSrc_b32:$src0, VSrc_b32:$src1)
+  >;
 
-def : GCNPat<
-  (i32 (DivergentBinFrag<xor_oneuse> (not i32:$src0), i32:$src1)),
-  (i32 (V_XNOR_B32_e64 $src0, $src1))
->;
+  def : GCNPat<
+    (vt (DivergentBinFrag<xor_oneuse> (not_op vt:$src0), vt:$src1)),
+    (V_XNOR_B32_e64 VSrc_b32:$src0, VSrc_b32:$src1)
+  >;
+}
+
+defm : XNor_Pats<i32, not>;
+
+// vnot looks through the bitcast of the constant in a promoted v2i16 operation.
+foreach vt = [i32, v2i16] in
+  defm : XNor_Pats<vt, vnot>;
 
 def : GCNPat<
   (i64 (DivergentUnaryFrag<not> (xor_oneuse i64:$src0, i64:$src1))),

@@ -6,14 +6,14 @@ define void @switch_4_xtensa(i32 %in, ptr %out) nounwind {
 ; CHECK-NEXT:  .LCPI0_0, .LJTI0_0
 ; CHECK-LABEL: switch_4_xtensa:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:  addi a9, a2, -1
-; CHECK-NEXT:  movi a8, 3
-; CHECK-NEXT:  bltu a8, a9, .LBB0_6
+; CHECK-NEXT:  addi a8, a2, -1
+; CHECK-NEXT:  movi a9, 3
+; CHECK-NEXT:  bltu a9, a8, .LBB0_7
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:  l32r a10, .LCPI0_0
-; CHECK-NEXT:  addx4 a9, a9, a10
-; CHECK-NEXT:  l32i a9, a9, 0
-; CHECK-NEXT:  jx a9
+; CHECK-NEXT:  l32r a9, .LCPI0_0
+; CHECK-NEXT:  addx4 a8, a8, a9
+; CHECK-NEXT:  l32i a8, a8, 0
+; CHECK-NEXT:  jx a8
 ; CHECK:       ret
 
 entry:

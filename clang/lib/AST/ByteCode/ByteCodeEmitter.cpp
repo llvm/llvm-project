@@ -95,7 +95,7 @@ Scope::Local ByteCodeEmitter::createLocal(const Descriptor *D, bool) {
   return {D, Location};
 }
 
-void ByteCodeEmitter::emitLabel(LabelTy Label) {
+void ByteCodeEmitter::emitLabel(uint32_t Label) {
   const size_t Target = Code.size();
   LabelOffsets.insert({Label, Target});
 
@@ -113,7 +113,7 @@ void ByteCodeEmitter::emitLabel(LabelTy Label) {
   }
 }
 
-int32_t ByteCodeEmitter::getOffset(LabelTy Label) {
+int32_t ByteCodeEmitter::getOffset(uint32_t Label) {
   // Compute the PC offset which the jump is relative to.
   const int64_t Position =
       Code.size() + align(sizeof(Opcode)) + align(sizeof(int32_t));
@@ -208,24 +208,24 @@ bool ByteCodeEmitter::emitOp(Opcode Op, const Tys &...Args, SourceInfo SI) {
   return (emit(Code, Args) && ...);
 }
 
-bool ByteCodeEmitter::jumpTrue(const LabelTy &Label, SourceInfo SI) {
+bool ByteCodeEmitter::jumpTrue(uint32_t Label, SourceInfo SI) {
   return emitJt(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::jumpFalse(const LabelTy &Label, SourceInfo SI) {
+bool ByteCodeEmitter::jumpFalse(uint32_t Label, SourceInfo SI) {
   return emitJf(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::jump(const LabelTy &Label, SourceInfo SI) {
+bool ByteCodeEmitter::jump(uint32_t Label, SourceInfo SI) {
   return emitJmp(getOffset(Label), SI);
 }
 
-bool ByteCodeEmitter::fallthrough(const LabelTy &Label) {
+bool ByteCodeEmitter::fallthrough(uint32_t Label) {
   emitLabel(Label);
   return true;
 }
 
-bool ByteCodeEmitter::speculate(const CallExpr *E, const LabelTy &EndLabel) {
+bool ByteCodeEmitter::speculate(const CallExpr *E, uint32_t EndLabel) {
   const Expr *Arg = E->getArg(0);
   PrimType T = Ctx.classify(Arg->getType()).value_or(PT_Ptr);
   if (!this->emitBCP(getOffset(EndLabel), T, E))

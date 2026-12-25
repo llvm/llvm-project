@@ -621,6 +621,174 @@ TEST(MachineInstrTest, SpliceOperands) {
   EXPECT_EQ(MI->getNumOperands(), 10U);
 }
 
+TEST(MachineInstrTest, SwapOperands) {
+  LLVMContext Ctx;
+  Module Mod("Module", Ctx);
+  std::unique_ptr<MachineFunction> MF = createMachineFunction(Ctx, Mod);
+  MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
+  MCInstrDesc MCID = {TargetOpcode::INLINEASM,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      0,
+                      (1ULL << MCID::Pseudo) | (1ULL << MCID::Variadic),
+                      0};
+  MachineInstr *MI = MF->CreateMachineInstr(MCID, DebugLoc());
+  MBB->insert(MBB->begin(), MI);
+
+  // clang-format off
+  MCRegisterClass RC{
+      0, 0, 0, 0, 0, 0, 0, 0, 0, /*Allocatable=*/true, /*BaseClass=*/true,
+      0, 0, 0, {}, 0, 0, 0, 0, 0, 0, 0, 0};
+  // clang-format on
+  MachineRegisterInfo &MRI = MF->getRegInfo();
+  Register A = MRI.createVirtualRegister(&RC);
+  Register B = MRI.createVirtualRegister(&RC);
+  Register C = MRI.createVirtualRegister(&RC);
+
+  MI->addOperand(MachineOperand::CreateReg(A, /*isDef=*/true));
+  MI->addOperand(MachineOperand::CreateReg(A, /*isDef=*/false));
+  MI->addOperand(MachineOperand::CreateReg(B, /*isDef=*/false));
+  MI->addOperand(MachineOperand::CreateImm(7));
+  MI->addOperand(MachineOperand::CreateReg(A, /*isDef=*/false));
+  MI->tieOperands(0, 2);
+
+  auto RegOps = [&](Register Reg) {
+    SmallVector<MachineOperand *> Ops;
+    for (MachineOperand &MO : MRI.reg_operands(Reg))
+      Ops.push_back(&MO);
+    return Ops;
+  };
+  auto Op = [&](unsigned Idx) { return &MI->getOperand(Idx); };
+
+  // reg_operands and verifyUseList only follow the forward links of a use-def
+  // list. Check the backward links too by removing and reinserting each
+  // operand. Defs are reinserted at the front and uses at the back, and Ops is
+  // updated the same way, so the expected order is tracked even where it
+  // changes (e.g. two defs end up reversed).
+  auto CheckBackLinks = [&](Register Reg) {
+    SmallVector<MachineOperand *> Ops = RegOps(Reg);
+    for (MachineOperand *MO : RegOps(Reg)) {
+      Ops.erase(find(Ops, MO));
+      MRI.removeRegOperandFromUseList(MO);
+      EXPECT_EQ(RegOps(Reg), Ops);
+      Ops.insert(MO->isDef() ? Ops.begin() : Ops.end(), MO);
+      MRI.addRegOperandToUseList(MO);
+      EXPECT_EQ(RegOps(Reg), Ops);
+    }
+  };
+
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(Op(0), Op(1), Op(4)));
+  EXPECT_THAT(RegOps(B), testing::ElementsAre(Op(2)));
+
+  // Swap registers. Tied status stays with the operand position.
+  MRI.swapOperands(&MI->getOperand(1), &MI->getOperand(2));
+  EXPECT_EQ(MI->getOperand(1).getReg(), B);
+  EXPECT_EQ(MI->getOperand(2).getReg(), A);
+  EXPECT_FALSE(MI->getOperand(1).isTied());
+  EXPECT_TRUE(MI->getOperand(2).isTied());
+  EXPECT_EQ(MI->findTiedOperandIdx(0), 2U);
+  EXPECT_EQ(MI->findTiedOperandIdx(2), 0U);
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(Op(0), Op(2), Op(4)));
+  EXPECT_THAT(RegOps(B), testing::ElementsAre(Op(1)));
+  CheckBackLinks(A);
+  CheckBackLinks(B);
+
+  // Swap a register with an immediate.
+  MI->swapOperands(4, 3, &MRI);
+  EXPECT_EQ(MI->getOperand(3).getReg(), A);
+  EXPECT_TRUE(MI->getOperand(4).isImm());
+  EXPECT_EQ(MI->getOperand(4).getImm(), 7);
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(Op(0), Op(2), Op(3)));
+  CheckBackLinks(A);
+
+  // Swap two operands that are adjacent on the same use-def list.
+  MI->getOperand(3).setIsKill();
+  MRI.swapOperands(&MI->getOperand(2), &MI->getOperand(3));
+  EXPECT_TRUE(MI->getOperand(2).isKill());
+  EXPECT_FALSE(MI->getOperand(3).isKill());
+  EXPECT_TRUE(MI->getOperand(2).isTied());
+  EXPECT_FALSE(MI->getOperand(3).isTied());
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(Op(0), Op(3), Op(2)));
+  CheckBackLinks(A);
+
+  // Swap the head of a use-def list with the next operand on the same list.
+  MI->addOperand(MachineOperand::CreateReg(C, /*isDef=*/false));
+  MI->addOperand(MachineOperand::CreateReg(C, /*isDef=*/false));
+  MI->addOperand(MachineOperand::CreateReg(C, /*isDef=*/false));
+  MI->getOperand(5).setIsKill();
+  EXPECT_THAT(RegOps(C), testing::ElementsAre(Op(5), Op(6), Op(7)));
+  MRI.swapOperands(&MI->getOperand(5), &MI->getOperand(6));
+  EXPECT_FALSE(MI->getOperand(5).isKill());
+  EXPECT_TRUE(MI->getOperand(6).isKill());
+  EXPECT_THAT(RegOps(C), testing::ElementsAre(Op(6), Op(5), Op(7)));
+  CheckBackLinks(C);
+
+  // Swap the head of a use-def list with the tail of the same list.
+  MI->swapOperands(7, 6, &MRI);
+  EXPECT_FALSE(MI->getOperand(6).isKill());
+  EXPECT_TRUE(MI->getOperand(7).isKill());
+  EXPECT_THAT(RegOps(C), testing::ElementsAre(Op(7), Op(5), Op(6)));
+  CheckBackLinks(C);
+
+  for (const MachineOperand &MO : MI->operands())
+    EXPECT_EQ(MO.getParent(), MI);
+#ifndef NDEBUG
+  MRI.verifyUseList(A);
+  MRI.verifyUseList(B);
+  MRI.verifyUseList(C);
+#endif
+
+  // Swap operands of an instruction that is not in a function.
+  MachineInstr *Clone = MF->CloneMachineInstr(MI);
+  Clone->swapOperands(1, 2, /*MRI=*/nullptr);
+  EXPECT_EQ(Clone->getOperand(1).getReg(), A);
+  EXPECT_EQ(Clone->getOperand(2).getReg(), B);
+  EXPECT_FALSE(Clone->getOperand(1).isTied());
+  EXPECT_TRUE(Clone->getOperand(2).isTied());
+  EXPECT_EQ(Clone->findTiedOperandIdx(0), 2U);
+  EXPECT_EQ(Clone->getOperand(1).getParent(), Clone);
+  EXPECT_EQ(Clone->getOperand(2).getParent(), Clone);
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(Op(0), Op(3), Op(2)));
+  EXPECT_THAT(RegOps(B), testing::ElementsAre(Op(1)));
+
+  // Swap them again using MachineRegisterInfo. The operands are not on a
+  // use-def list, so the existing use-def lists must not change.
+  MRI.swapOperands(&Clone->getOperand(2), &Clone->getOperand(3));
+  EXPECT_EQ(Clone->getOperand(2).getReg(), A);
+  EXPECT_EQ(Clone->getOperand(3).getReg(), B);
+  EXPECT_TRUE(Clone->getOperand(2).isTied());
+  EXPECT_FALSE(Clone->getOperand(3).isTied());
+  EXPECT_EQ(Clone->findTiedOperandIdx(0), 2U);
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(Op(0), Op(3), Op(2)));
+  EXPECT_THAT(RegOps(B), testing::ElementsAre(Op(1)));
+  EXPECT_THAT(RegOps(C), testing::ElementsAre(Op(7), Op(5), Op(6)));
+
+  // Inserting the instruction adds its register operands to the use-def lists,
+  // which asserts that they are not already on one.
+  MBB->insert(MBB->end(), Clone);
+  auto CloneOp = [&](unsigned Idx) { return &Clone->getOperand(Idx); };
+  EXPECT_THAT(RegOps(A), testing::ElementsAre(CloneOp(0), Op(0), Op(3), Op(2),
+                                              CloneOp(1), CloneOp(2)));
+  EXPECT_THAT(RegOps(B), testing::ElementsAre(Op(1), CloneOp(3)));
+  EXPECT_THAT(RegOps(C), testing::ElementsAre(Op(7), Op(5), Op(6), CloneOp(5),
+                                              CloneOp(6), CloneOp(7)));
+  for (const MachineOperand &MO : Clone->operands())
+    EXPECT_EQ(MO.getParent(), Clone);
+#ifndef NDEBUG
+  MRI.verifyUseList(A);
+  MRI.verifyUseList(B);
+  MRI.verifyUseList(C);
+#endif
+  CheckBackLinks(A);
+  CheckBackLinks(B);
+  CheckBackLinks(C);
+}
+
 // Checks the iterator returned by MacineInstr::eraseFromParent().
 TEST(MachineInstr, EraseFromParentReturnedIterator) {
   LLVMContext Ctx;

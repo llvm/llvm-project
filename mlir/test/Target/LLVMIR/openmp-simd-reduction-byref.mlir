@@ -1,12 +1,12 @@
 // RUN: mlir-translate --mlir-to-llvmir %s | FileCheck %s
 
-llvm.func @init(%arg0: !llvm.ptr {llvm.nocapture}, %arg1: !llvm.ptr {llvm.nocapture}) {
+llvm.func @init(%arg0: !llvm.ptr {llvm.captures = #llvm.captures<none>}, %arg1: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   llvm.return
 }
-llvm.func @combine(%arg0: !llvm.ptr {llvm.nocapture}, %arg1: !llvm.ptr {llvm.nocapture}) {
+llvm.func @combine(%arg0: !llvm.ptr {llvm.captures = #llvm.captures<none>}, %arg1: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   llvm.return
 }
-llvm.func @cleanup(%arg0: !llvm.ptr {llvm.nocapture}) {
+llvm.func @cleanup(%arg0: !llvm.ptr {llvm.captures = #llvm.captures<none>}) {
   llvm.return
 }
 omp.private {type = private} @_QFsimd_reductionEi_private_i32 : i32
@@ -27,7 +27,7 @@ omp.declare_reduction @add_reduction_byref_box_2xf32 : !llvm.ptr alloc {
   llvm.call @cleanup(%arg0) : (!llvm.ptr) -> ()
   omp.yield
 }
-llvm.func @_QPsimd_reduction(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.nocapture}, %arg1: !llvm.ptr {fir.bindc_name = "sum", llvm.nocapture}) {
+llvm.func @_QPsimd_reduction(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.captures = #llvm.captures<none>}, %arg1: !llvm.ptr {fir.bindc_name = "sum", llvm.captures = #llvm.captures<none>}) {
   %0 = llvm.mlir.constant(1024 : i32) : i32
   %1 = llvm.mlir.constant(1 : i32) : i32
   %2 = llvm.mlir.constant(1 : i64) : i64

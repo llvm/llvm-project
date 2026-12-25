@@ -74,6 +74,83 @@ spirv.module Logical GLSL450 {
 
 // -----
 
+// Test that the new name of a renamed funcOp does not collide with an existing
+// symbol in the combined module.
+
+// CHECK:      module {
+// CHECK-NEXT:   spirv.module Logical GLSL450 {
+// CHECK-NEXT:     spirv.func @foo
+// CHECK-NEXT:       spirv.ReturnValue
+// CHECK-NEXT:     }
+
+// CHECK-NEXT:     spirv.func @foo_1
+// CHECK-NEXT:       spirv.IAdd
+// CHECK-NEXT:       spirv.ReturnValue
+// CHECK-NEXT:     }
+
+// CHECK-NEXT:     spirv.func @foo_2
+// CHECK-NEXT:       spirv.ReturnValue
+// CHECK-NEXT:     }
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
+
+module {
+spirv.module Logical GLSL450 {
+  spirv.func @foo(%arg0 : i32) -> i32 "None" {
+    spirv.ReturnValue %arg0 : i32
+  }
+
+  spirv.func @foo_1(%arg0 : i32) -> i32 "None" {
+    %0 = spirv.IAdd %arg0, %arg0 : i32
+    spirv.ReturnValue %0 : i32
+  }
+}
+
+spirv.module Logical GLSL450 {
+  spirv.func @foo(%arg0 : f32) -> f32 "None" {
+    spirv.ReturnValue %arg0 : f32
+  }
+}
+}
+
+// -----
+
+// Test that renaming a globalVariableOp in the combined module does not force
+// renaming an unrelated symbol in the input module.
+
+// CHECK:      module {
+// CHECK-NEXT:   spirv.module Logical GLSL450 {
+// CHECK-NEXT:     spirv.GlobalVariable @foo_2
+// CHECK-NEXT:     spirv.func @foo
+// CHECK-NEXT:       spirv.ReturnValue
+// CHECK-NEXT:     }
+
+// CHECK-NEXT:     spirv.func @foo_1
+// CHECK-NEXT:       spirv.IAdd
+// CHECK-NEXT:       spirv.ReturnValue
+// CHECK-NEXT:     }
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
+
+module {
+spirv.module Logical GLSL450 {
+  spirv.GlobalVariable @foo bind(1, 0) : !spirv.ptr<f32, Input>
+}
+
+spirv.module Logical GLSL450 {
+  spirv.func @foo(%arg0 : i32) -> i32 "None" {
+    spirv.ReturnValue %arg0 : i32
+  }
+
+  spirv.func @foo_1(%arg0 : i32) -> i32 "None" {
+    %0 = spirv.IAdd %arg0, %arg0 : i32
+    spirv.ReturnValue %0 : i32
+  }
+}
+}
+
+// -----
+
 // Test properly updating references to a renamed funcOp.
 
 // CHECK:      module {

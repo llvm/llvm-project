@@ -15,6 +15,7 @@
 #include "AMDGPULaneMaskUtils.h"
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -69,6 +70,10 @@ public:
     AU.addPreserved<MachineDominatorTreeWrapperPass>();
     AU.addPreserved<MachineLoopInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -138,6 +143,18 @@ static void splitBlock(MachineBasicBlock &MBB, MachineInstr &MI,
   if (MLI) {
     if (MachineLoop *Loop = MLI->getLoopFor(&MBB))
       Loop->addBasicBlockToLoop(SplitBB, *MLI);
+  }
+}
+
+/// Replace the undef operands of the return \p MI with IMPLICIT_DEFs.
+static void defineUndefUses(MachineInstr &MI, const SIInstrInfo &TII) {
+  for (MachineOperand &MO : MI.all_uses()) {
+    if (!MO.isUndef())
+      continue;
+
+    BuildMI(*MI.getParent(), MI, DebugLoc(),
+            TII.get(TargetOpcode::IMPLICIT_DEF), MO.getReg());
+    MO.setIsUndef(false);
   }
 }
 
@@ -225,6 +242,7 @@ void SILateBranchLowering::earlyTerm(MachineInstr &MI,
 PreservedAnalyses
 llvm::SILateBranchLoweringPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   auto *MDT = &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   auto *MLI = MFAM.getCachedResult<MachineLoopAnalysis>(MF);
@@ -245,16 +263,6 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       switch (MI.getOpcode()) {
-      case AMDGPU::S_BRANCH:
-        // Optimize out branches to the next block.
-        // This only occurs in -O0 when BranchFolding is not executed.
-        if (MBB.isLayoutSuccessor(MI.getOperand(0).getMBB())) {
-          assert(&MI == &MBB.back());
-          MI.eraseFromParent();
-          MadeChange = true;
-        }
-        break;
-
       case AMDGPU::SI_CS_CHAIN_TC_W32:
       case AMDGPU::SI_CS_CHAIN_TC_W64:
         expandChainCall(MI, ST, /*DynamicVGPR=*/false);
@@ -304,14 +312,14 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
 
   // Now check return to epilog instructions occur at function end
   if (!EpilogInstrs.empty()) {
-    MachineBasicBlock *EmptyMBBAtEnd = nullptr;
+    MachineBasicBlock *EndMBB = nullptr;
     assert(!MF.getInfo<SIMachineFunctionInfo>()->returnsVoid());
 
     // If there are multiple returns to epilog then all will
-    // become jumps to new empty end block.
+    // become jumps to a new end block.
     if (EpilogInstrs.size() > 1) {
-      EmptyMBBAtEnd = MF.CreateMachineBasicBlock();
-      MF.insert(MF.end(), EmptyMBBAtEnd);
+      EndMBB = MF.CreateMachineBasicBlock();
+      MF.insert(MF.end(), EndMBB);
     }
 
     for (auto *MI : EpilogInstrs) {
@@ -320,18 +328,35 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
         continue;
 
       // SI_RETURN_TO_EPILOG is not the last instruction.
-      // Jump to empty block at function end.
-      if (!EmptyMBBAtEnd) {
-        EmptyMBBAtEnd = MF.CreateMachineBasicBlock();
-        MF.insert(MF.end(), EmptyMBBAtEnd);
+      // Jump to a block at function end that keeps the return.
+      if (!EndMBB) {
+        EndMBB = MF.CreateMachineBasicBlock();
+        MF.insert(MF.end(), EndMBB);
       }
 
-      MBB->addSuccessor(EmptyMBBAtEnd);
-      MDT->insertEdge(MBB, EmptyMBBAtEnd);
+      MBB->addSuccessor(EndMBB);
+      MDT->insertEdge(MBB, EndMBB);
+      defineUndefUses(*MI, *TII);
       BuildMI(*MBB, MI, MI->getDebugLoc(), TII->get(AMDGPU::S_BRANCH))
-          .addMBB(EmptyMBBAtEnd);
-      MI->eraseFromParent();
+          .addMBB(EndMBB);
+      if (EndMBB->empty()) {
+        EndMBB->splice(EndMBB->end(), MBB, MI);
+      } else {
+        MachineInstr &KeptMI = EndMBB->front();
+        assert(KeptMI.isIdenticalTo(*MI));
+        KeptMI.setDebugLoc(DebugLoc::getMergedLocation(KeptMI.getDebugLoc(),
+                                                       MI->getDebugLoc()));
+        MI->eraseFromParent();
+      }
+
       MadeChange = true;
+    }
+
+    if (EndMBB) {
+      for (const MachineOperand &MO : EndMBB->front().all_uses())
+        EndMBB->addLiveIn(MO.getReg());
+
+      EndMBB->sortUniqueLiveIns();
     }
 
     EpilogInstrs.clear();

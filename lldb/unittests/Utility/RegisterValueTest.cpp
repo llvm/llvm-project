@@ -461,3 +461,20 @@ TEST(RegisterValueTest, SetValueFromDataRejectsOversizedRegister) {
     EXPECT_EQ(value.GetType(), RegisterValue::eTypeInvalid);
   }
 }
+
+TEST(RegisterValueTest, SetValueFromDataOffsetPastEnd) {
+  uint8_t src[16] = {};
+  DataExtractor data(src, sizeof(src), lldb::eByteOrderLittle, 8);
+  RegisterInfo reg_info{"test",
+                        nullptr,
+                        16,
+                        0,
+                        lldb::eEncodingVector,
+                        lldb::eFormatVectorOfUInt8,
+                        {0, 0, 0, LLDB_INVALID_REGNUM, 0},
+                        nullptr,
+                        nullptr,
+                        nullptr};
+  RegisterValue value;
+  EXPECT_TRUE(value.SetValueFromData(reg_info, data, 4294967280, false).Fail());
+}

@@ -108,7 +108,7 @@ LogicalResult transform::smt::ConstrainParamsOp::verify() {
   }
 
   for (auto &op : getBody().getOps()) {
-    if (!isa<mlir::smt::SMTDialect>(op.getDialect()))
+    if (!isa_and_present<mlir::smt::SMTDialect>(op.getDialect()))
       return emitOpError(
           "ops contained in region should belong to SMT-dialect");
   }
