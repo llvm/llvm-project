@@ -15,7 +15,12 @@
 #include "clang/AST/CommentParser.h"
 #include "clang/AST/CommentSema.h"
 #include "clang/Basic/CharInfo.h"
+#include "clang/Basic/Diagnostic.h"
+#include "clang/Basic/DiagnosticIDs.h"
+#include "clang/Basic/DiagnosticOptions.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/Allocator.h"
+#include <optional>
 
 using namespace clang;
 
@@ -103,6 +108,29 @@ static bool onlyWhitespaceOnLineBefore(const char *Buffer, unsigned P) {
 static bool isOrdinaryKind(RawComment::CommentKind K) {
   return (K == RawComment::RCK_OrdinaryBCPL) ||
          (K == RawComment::RCK_OrdinaryC);
+}
+
+/// If `Text`, the raw text of a comment, contains nothing but a Doxygen group
+/// marker ("@{" or "@}", optionally surrounded by whitespace), returns the
+/// offset of the "@" in `Text`.
+static std::optional<size_t> findDocGroupMarker(StringRef Text) {
+  StringRef Body;
+  if (Text.starts_with("//"))
+    Body = Text.drop_front(2);
+  else if (Text.size() >= 4 && Text.starts_with("/*") && Text.ends_with("*/"))
+    Body = Text.drop_front(2).drop_back(2);
+  else
+    return std::nullopt;
+
+  StringRef Marker = Body.trim();
+  if (Marker != "@{" && Marker != "@}")
+    return std::nullopt;
+  return Marker.data() - Text.data();
+}
+
+bool RawComment::isOrdinaryDocGroupMarker(
+    const SourceManager &SourceMgr) const {
+  return isOrdinary() && findDocGroupMarker(getRawText(SourceMgr));
 }
 
 RawComment::RawComment(const SourceManager &SourceMgr, SourceRange SR,
@@ -278,8 +306,10 @@ void RawCommentList::addComment(const RawComment &RC,
   if (RC.isInvalid())
     return;
 
-  // Ordinary comments are not interesting for us.
-  if (RC.isOrdinary() && !CommentOpts.ParseAllComments)
+  // Ordinary comments are not interesting for us, except for Doxygen group
+  // markers such as //@{, which Doxygen also accepts in ordinary comments.
+  const bool IsGroupMarker = RC.isOrdinaryDocGroupMarker(SourceMgr);
+  if (RC.isOrdinary() && !CommentOpts.ParseAllComments && !IsGroupMarker)
     return;
 
   FileIDAndOffset Loc = SourceMgr.getDecomposedLoc(RC.getBeginLoc());
@@ -311,7 +341,10 @@ void RawCommentList::addComment(const RawComment &RC,
   //   // documents y
   //   int y;
   // Merge comments if they are on same or consecutive lines.
-  if ((C1.isTrailingComment() == C2.isTrailingComment() ||
+  // Group markers in ordinary comments are never merged: a merged comment is a
+  // documentation comment and would document the next declaration.
+  if (!IsGroupMarker && !C1.isOrdinaryDocGroupMarker(SourceMgr) &&
+      (C1.isTrailingComment() == C2.isTrailingComment() ||
        (C1.isTrailingComment() && !C2.isTrailingComment() &&
         isOrdinaryKind(C2.getKind()) &&
         commentsStartOnSameColumn(SourceMgr, C1, C2))) &&
@@ -355,6 +388,186 @@ unsigned RawCommentList::getCommentEndOffset(RawComment *C) const {
       SourceMgr.getDecomposedLoc(C->getSourceRange().getEnd()).second;
   CommentEndOffset[C] = Offset;
   return Offset;
+}
+
+StringRef DocCommentGroup::getKindName() const {
+  switch (Kind) {
+  case GK_Unnamed:
+    return "unnamed";
+  case GK_Member:
+    return "name";
+  case GK_DefGroup:
+    return "defgroup";
+  case GK_AddToGroup:
+    return "addtogroup";
+  case GK_WeakGroup:
+    return "weakgroup";
+  }
+  llvm_unreachable("unknown DocCommentGroup kind");
+}
+
+/// Maps a grouping command to the kind of group an opening marker after it
+/// creates.
+static std::optional<DocCommentGroup::GroupKind>
+getGroupKindForCommand(StringRef CommandName) {
+  return llvm::StringSwitch<std::optional<DocCommentGroup::GroupKind>>(
+             CommandName)
+      .Case("name", DocCommentGroup::GK_Member)
+      .Case("defgroup", DocCommentGroup::GK_DefGroup)
+      .Case("addtogroup", DocCommentGroup::GK_AddToGroup)
+      .Case("weakgroup", DocCommentGroup::GK_WeakGroup)
+      .Default(std::nullopt);
+}
+
+SmallVector<const DocCommentGroup *, 0> RawCommentList::computeDocCommentGroups(
+    FileID File, const comments::CommandTraits &Traits,
+    llvm::BumpPtrAllocator &Allocator) const {
+  SmallVector<const DocCommentGroup *, 0> Groups;
+  const std::map<unsigned, RawComment *> *CommentsInFile =
+      getCommentsInFile(File);
+  if (!CommentsInFile)
+    return Groups;
+
+  // The scan lexes comments that are not attached to any declaration, so
+  // their diagnostics (for example, unknown commands) would be new. Send them
+  // to a private engine that drops them.
+  DiagnosticOptions DiagOpts;
+  DiagnosticsEngine Diags(DiagnosticIDs::create(), DiagOpts,
+                          new IgnoringDiagConsumer());
+  llvm::BumpPtrAllocator ScratchAllocator;
+
+  SmallVector<DocCommentGroup *, 4> OpenGroups;
+
+  // Opens a group at the marker at Loc, named by a pending grouping command.
+  auto OpenGroup = [&](SourceLocation Loc,
+                       std::optional<DocCommentGroup::GroupKind> PendingKind,
+                       StringRef PendingText) {
+    DocCommentGroup::GroupKind Kind = DocCommentGroup::GK_Unnamed;
+    StringRef Name, Title;
+    if (PendingKind) {
+      Kind = *PendingKind;
+      if (Kind == DocCommentGroup::GK_Member) {
+        Name = PendingText;
+      } else {
+        size_t IdEnd = PendingText.find_first_of(" \t");
+        Name = PendingText.substr(0, IdEnd);
+        Title = PendingText.substr(Name.size()).trim();
+      }
+    }
+    auto *G = new (Allocator)
+        DocCommentGroup(Kind, Name.copy(Allocator), Title.copy(Allocator), Loc,
+                        OpenGroups.empty() ? nullptr : OpenGroups.back());
+    Groups.push_back(G);
+    OpenGroups.push_back(G);
+  };
+
+  // A grouping command that a comment ends with, without an opening marker
+  // after it. Doxygen applies it to an opening marker in the next comment, as
+  // in "/// \name Accessors" followed by "//@{" on the next line.
+  std::optional<DocCommentGroup::GroupKind> CarriedKind;
+  StringRef CarriedText;
+  SourceLocation PrevCommentEnd;
+
+  for (const auto &[Offset, RC] : *CommentsInFile) {
+    // The most recent grouping command that no opening marker used yet.
+    std::optional<DocCommentGroup::GroupKind> PendingKind;
+    StringRef PendingText;
+    if (CarriedKind && PrevCommentEnd.isValid() &&
+        onlyWhitespaceBetween(SourceMgr, PrevCommentEnd, RC->getBeginLoc(),
+                              /*MaxNewlinesAllowed=*/~0U)) {
+      PendingKind = CarriedKind;
+      PendingText = CarriedText;
+    }
+    CarriedKind.reset();
+    PrevCommentEnd = RC->getEndLoc();
+
+    StringRef RawText = RC->getRawText(SourceMgr);
+
+    // A group marker in an ordinary comment, such as //@{.
+    if (!RC->isDocumentation()) {
+      if (!RC->isOrdinary())
+        continue;
+      std::optional<size_t> MarkerOffset = findDocGroupMarker(RawText);
+      if (!MarkerOffset)
+        continue;
+      SourceLocation Loc = RC->getBeginLoc().getLocWithOffset(*MarkerOffset);
+      if (RawText[*MarkerOffset + 1] == '{')
+        OpenGroup(Loc, PendingKind, PendingText);
+      else if (!OpenGroups.empty())
+        OpenGroups.pop_back_val()->setCloseLoc(Loc);
+      continue;
+    }
+
+    // Skip comments without markers and grouping commands.
+    if (RawText.find_first_of("{}") == StringRef::npos &&
+        !RawText.contains("name") && !RawText.contains("group"))
+      continue;
+
+    comments::Lexer L(ScratchAllocator, Diags, Traits, RC->getBeginLoc(),
+                      RawText.begin(), RawText.end());
+
+    bool ExpectGroupText = false;
+
+    // A one-character "\" or "@" text token directly before the current
+    // token. The lexer produces one when a backslash or at sign is not
+    // followed by a command name, as in "\{" and "@}". Escaped backslashes
+    // ("\\") produce a two-character token and are not markers.
+    std::optional<SourceLocation> MarkerLoc;
+
+    comments::Token Tok;
+    do {
+      L.lex(Tok);
+      std::optional<SourceLocation> PrevMarkerLoc = MarkerLoc;
+      MarkerLoc.reset();
+
+      switch (Tok.getKind()) {
+      case comments::tok::verbatim_line_name:
+        // Other verbatim line commands, such as \ingroup, leave a pending
+        // grouping command in place.
+        ExpectGroupText = false;
+        if (auto Kind = getGroupKindForCommand(
+                Traits.getCommandInfo(Tok.getVerbatimLineID())->Name)) {
+          PendingKind = Kind;
+          PendingText = StringRef();
+          ExpectGroupText = true;
+        }
+        continue;
+
+      case comments::tok::verbatim_line_text:
+        if (ExpectGroupText)
+          PendingText = Tok.getVerbatimLineText().trim();
+        ExpectGroupText = false;
+        continue;
+
+      case comments::tok::text: {
+        StringRef Text = Tok.getText();
+        if (Tok.getLength() == 1 && (Text == "\\" || Text == "@")) {
+          MarkerLoc = Tok.getLocation();
+          continue;
+        }
+        if (!PrevMarkerLoc || Text.empty())
+          continue;
+
+        if (Text.front() == '{') {
+          OpenGroup(*PrevMarkerLoc, PendingKind, PendingText);
+          PendingKind.reset();
+        } else if (Text.front() == '}' && !OpenGroups.empty()) {
+          OpenGroups.pop_back_val()->setCloseLoc(*PrevMarkerLoc);
+        }
+        continue;
+      }
+
+      default:
+        ExpectGroupText = false;
+        continue;
+      }
+    } while (Tok.isNot(comments::tok::eof));
+
+    CarriedKind = PendingKind;
+    CarriedText = PendingText;
+  }
+
+  return Groups;
 }
 
 std::string RawComment::getFormattedText(const SourceManager &SourceMgr,
