@@ -92,7 +92,7 @@ static std::string explainPredicates(const TreePatternNode &N) {
   for (const TreePredicateCall &Call : N.getPredicateCalls()) {
     const TreePredicateFn &P = Call.Fn;
     Explanation +=
-        (Separator + P.getOrigPatFragRecord()->getRecord()->getName()).str();
+        concat(Separator, P.getOrigPatFragRecord()->getRecord()->getName());
     Separator = ", ";
 
     if (P.isAlwaysTrue())
@@ -118,9 +118,9 @@ static std::string explainPredicates(const TreePatternNode &N) {
       Explanation += " truncstore";
 
     if (const Record *VT = P.getMemoryVT())
-      Explanation += (" MemVT=" + VT->getName()).str();
+      Explanation += concat(" MemVT=", VT->getName());
     if (const Record *VT = P.getScalarMemoryVT())
-      Explanation += (" ScalarVT(MemVT)=" + VT->getName()).str();
+      Explanation += concat(" ScalarVT(MemVT)=", VT->getName());
 
     if (const ListInit *AddrSpaces = P.getAddressSpaces()) {
       raw_string_ostream OS(Explanation);
@@ -167,22 +167,20 @@ static std::string explainPredicates(const TreePatternNode &N) {
 
 static std::string explainOperator(const Record *Operator) {
   if (Operator->isSubClassOf("SDNode"))
-    return (" (" + Operator->getValueAsString("Opcode") + ")").str();
+    return concat(" (", Operator->getValueAsString("Opcode"), ")");
 
   if (Operator->isSubClassOf("Intrinsic"))
-    return (" (Operator is an Intrinsic, " + Operator->getName() + ")").str();
+    return concat(" (Operator is an Intrinsic, ", Operator->getName(), ")");
 
   if (Operator->isSubClassOf("ComplexPattern"))
-    return (" (Operator is an unmapped ComplexPattern, " + Operator->getName() +
-            ")")
-        .str();
+    return concat(" (Operator is an unmapped ComplexPattern, ",
+                  Operator->getName(), ")");
 
   if (Operator->isSubClassOf("SDNodeXForm"))
-    return (" (Operator is an unmapped SDNodeXForm, " + Operator->getName() +
-            ")")
-        .str();
+    return concat(" (Operator is an unmapped SDNodeXForm, ",
+                  Operator->getName(), ")");
 
-  return (" (Operator " + Operator->getName() + " not understood)").str();
+  return concat(" (Operator ", Operator->getName(), " not understood)");
 }
 
 /// Helper function to let the emitter report skip reason error messages.
@@ -255,9 +253,9 @@ static Error isTrivialOperatorNode(const TreePatternNode &N) {
     HasUnsupportedPredicate = true;
     Explanation = Separator + "Has a predicate (" + explainPredicates(N) + ")";
     Separator = ", ";
-    Explanation += (Separator + "first-failing:" +
-                    Predicate.getOrigPatFragRecord()->getRecord()->getName())
-                       .str();
+    Explanation +=
+        concat(Separator, "first-failing:",
+               Predicate.getOrigPatFragRecord()->getRecord()->getName());
     break;
   }
 
@@ -272,7 +270,7 @@ static std::string getScopedName(unsigned Scope, const std::string &Name) {
 }
 
 static std::string getMangledRootDefName(StringRef DefOperandName) {
-  return ("DstI[" + DefOperandName + "]").str();
+  return concat("DstI[", DefOperandName, "]");
 }
 
 static bool shouldUseGenericTypeForInstruction(const CodeGenInstruction *GI) {
@@ -2692,8 +2690,8 @@ void GlobalISelEmitter::run(raw_ostream &OS) {
   AllPatFrags = RK.getAllDerivedDefinitions("PatFrags");
 
   emitSourceFileHeader(
-      ("Global Instruction Selector for the " + Target.getName() + " target")
-          .str(),
+      concat("Global Instruction Selector for the ", Target.getName(),
+             " target"),
       OS);
   std::vector<RuleMatcher> Rules;
   // Look through the SelectionDAG patterns we found, possibly emitting some.
