@@ -928,25 +928,14 @@ define i32 @bitcast.v2i.half(<2 x half> %v) {
 ; The phi and select let InstCombine visit the bitcast after the shift amount
 ; becomes constant but before the shifts themselves are folded.
 define <4 x i8> @int2vec_shifts_before_zext(i8 %x, i1 %cond) {
-; CHECK-BE-LABEL: define <4 x i8> @int2vec_shifts_before_zext(
-; CHECK-BE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
-; CHECK-BE-NEXT:  [[ENTRY:.*:]]
-; CHECK-BE-NEXT:    br label %[[LOOP:.*]]
-; CHECK-BE:       [[LOOP]]:
-; CHECK-BE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
-; CHECK-BE:       [[EXIT]]:
-; CHECK-BE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 poison, i8 0, i8 0>, i8 [[X]], i64 1
-; CHECK-BE-NEXT:    ret <4 x i8> [[VEC]]
-;
-; CHECK-LE-LABEL: define <4 x i8> @int2vec_shifts_before_zext(
-; CHECK-LE-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
-; CHECK-LE-NEXT:  [[ENTRY:.*:]]
-; CHECK-LE-NEXT:    br label %[[LOOP:.*]]
-; CHECK-LE:       [[LOOP]]:
-; CHECK-LE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
-; CHECK-LE:       [[EXIT]]:
-; CHECK-LE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 0, i8 poison, i8 0>, i8 [[X]], i64 2
-; CHECK-LE-NEXT:    ret <4 x i8> [[VEC]]
+; CHECK-LABEL: define <4 x i8> @int2vec_shifts_before_zext(
+; CHECK-SAME: i8 [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret <4 x i8> zeroinitializer
 ;
 entry:
   br label %loop
@@ -1015,7 +1004,7 @@ define <4 x i8> @int2vec_shifted_or_constant(i8 %x, i1 %cond) {
 ; CHECK-BE:       [[LOOP]]:
 ; CHECK-BE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK-BE:       [[EXIT]]:
-; CHECK-BE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 1, i8 poison, i8 0>, i8 [[X]], i64 2
+; CHECK-BE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 0, i8 poison, i8 0>, i8 [[X]], i64 2
 ; CHECK-BE-NEXT:    ret <4 x i8> [[VEC]]
 ;
 ; CHECK-LE-LABEL: define <4 x i8> @int2vec_shifted_or_constant(
@@ -1025,7 +1014,7 @@ define <4 x i8> @int2vec_shifted_or_constant(i8 %x, i1 %cond) {
 ; CHECK-LE:       [[LOOP]]:
 ; CHECK-LE-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK-LE:       [[EXIT]]:
-; CHECK-LE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 poison, i8 1, i8 0>, i8 [[X]], i64 1
+; CHECK-LE-NEXT:    [[VEC:%.*]] = insertelement <4 x i8> <i8 0, i8 poison, i8 0, i8 0>, i8 [[X]], i64 1
 ; CHECK-LE-NEXT:    ret <4 x i8> [[VEC]]
 ;
 entry:

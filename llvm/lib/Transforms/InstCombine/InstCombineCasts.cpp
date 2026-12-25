@@ -2971,18 +2971,22 @@ static unsigned getTypeSizeIndex(unsigned Value, Type *Ty) {
 /// V is a value which is inserted into a vector of VecEltTy.
 /// Look through the value to see if we can decompose it into
 /// insertions into the vector.  See the example in the comment for
-/// OptimizeIntegerToVectorInsertions for the pattern this handles.
+/// optimizeIntegerToVectorInsertions for the pattern this handles.
 /// The type of V is always a non-zero multiple of VecEltTy's size.
-/// Shift is the number of bits between the lsb of V and the lsb of
-/// the vector.
+/// Shift is the position of V's low bit in the integer being bitcast.
+/// Only bits in [Shift, EndBit) can contribute to the result.
 ///
 /// This returns false if the pattern can't be matched or true if it can,
 /// filling in Elements with the elements found here.
-static bool collectInsertionElements(Value *V, unsigned Shift,
+static bool collectInsertionElements(Value *V, unsigned Shift, unsigned EndBit,
                                      SmallVectorImpl<Value *> &Elements,
                                      Type *VecEltTy, bool isBigEndian) {
   assert(isMultipleOfTypeSize(Shift, VecEltTy) &&
          "Shift should be a multiple of the element type size");
+
+  // Ignore bits shifted out before a zero extension or the final bitcast.
+  if (Shift >= EndBit)
+    return true;
 
   // Poison values never contribute useful bits to the result.
   if (match(V, m_Poison()))
@@ -3017,7 +3021,8 @@ static bool collectInsertionElements(Value *V, unsigned Shift,
     // it to the right type so it gets properly inserted.
     if (NumElts == 1)
       return collectInsertionElements(ConstantExpr::getBitCast(C, VecEltTy),
-                                      Shift, Elements, VecEltTy, isBigEndian);
+                                      Shift, EndBit, Elements, VecEltTy,
+                                      isBigEndian);
 
     // Okay, this is a constant that covers multiple elements.  Slice it up into
     // pieces and insert each element-sized piece into the vector.
@@ -3035,8 +3040,8 @@ static bool collectInsertionElements(Value *V, unsigned Shift,
         return false;
 
       Piece = ConstantExpr::getTrunc(Piece, ElementIntTy);
-      if (!collectInsertionElements(Piece, ShiftI + Shift, Elements, VecEltTy,
-                                    isBigEndian))
+      if (!collectInsertionElements(Piece, ShiftI + Shift, EndBit, Elements,
+                                    VecEltTy, isBigEndian))
         return false;
     }
     return true;
@@ -3051,33 +3056,35 @@ static bool collectInsertionElements(Value *V, unsigned Shift,
   case Instruction::BitCast:
     if (I->getOperand(0)->getType()->isVectorTy())
       return false;
-    return collectInsertionElements(I->getOperand(0), Shift, Elements, VecEltTy,
-                                    isBigEndian);
-  case Instruction::ZExt:
-    if (!isMultipleOfTypeSize(
-                          I->getOperand(0)->getType()->getPrimitiveSizeInBits(),
-                              VecEltTy))
+    return collectInsertionElements(I->getOperand(0), Shift, EndBit, Elements,
+                                    VecEltTy, isBigEndian);
+  case Instruction::ZExt: {
+    Value *Src = I->getOperand(0);
+    unsigned SrcBits = Src->getType()->getIntegerBitWidth();
+    if (!isMultipleOfTypeSize(SrcBits, VecEltTy))
       return false;
-    return collectInsertionElements(I->getOperand(0), Shift, Elements, VecEltTy,
+    EndBit = std::min(EndBit, Shift + SrcBits);
+    return collectInsertionElements(Src, Shift, EndBit, Elements, VecEltTy,
                                     isBigEndian);
+  }
   case Instruction::Or:
-    return collectInsertionElements(I->getOperand(0), Shift, Elements, VecEltTy,
-                                    isBigEndian) &&
-           collectInsertionElements(I->getOperand(1), Shift, Elements, VecEltTy,
-                                    isBigEndian);
+    return collectInsertionElements(I->getOperand(0), Shift, EndBit, Elements,
+                                    VecEltTy, isBigEndian) &&
+           collectInsertionElements(I->getOperand(1), Shift, EndBit, Elements,
+                                    VecEltTy, isBigEndian);
   case Instruction::Shl: {
     // Must be shifting by a constant that is a multiple of the element size.
     ConstantInt *CI = dyn_cast<ConstantInt>(I->getOperand(1));
-    if (!CI) return false;
+    if (!CI || CI->uge(I->getType()->getIntegerBitWidth()))
+      return false;
     Shift += CI->getZExtValue();
     if (!isMultipleOfTypeSize(Shift, VecEltTy)) return false;
-    return collectInsertionElements(I->getOperand(0), Shift, Elements, VecEltTy,
-                                    isBigEndian);
+    return collectInsertionElements(I->getOperand(0), Shift, EndBit, Elements,
+                                    VecEltTy, isBigEndian);
   }
 
   }
 }
-
 
 /// If the input is an 'or' instruction, we may be doing shifts and ors to
 /// assemble the elements of the vector manually.
@@ -3104,7 +3111,8 @@ static Value *optimizeIntegerToVectorInsertions(BitCastInst &CI,
     return nullptr;
 
   SmallVector<Value*, 8> Elements(DestVecTy->getNumElements());
-  if (!collectInsertionElements(IntInput, 0, Elements,
+  unsigned EndBit = IntInput->getType()->getIntegerBitWidth();
+  if (!collectInsertionElements(IntInput, 0, EndBit, Elements,
                                 DestVecTy->getElementType(),
                                 IC.getDataLayout().isBigEndian()))
     return nullptr;
