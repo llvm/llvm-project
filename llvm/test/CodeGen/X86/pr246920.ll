@@ -11,13 +11,13 @@ define i32 @PR246920(i8 %a0) nounwind {
 ; CHECK-NEXT:    movzbl %cl, %ecx
 ; CHECK-NEXT:    movd %ecx, %xmm0
 ; CHECK-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; CHECK-NEXT:    movd %xmm0, %ecx
-; CHECK-NEXT:    xorl %edx, %edx
+; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    cmpb $42, %al
-; CHECK-NEXT:    cmovel %ecx, %edx
-; CHECK-NEXT:    movb %dl, 0
-; CHECK-NEXT:    shrl $8, %ecx
-; CHECK-NEXT:    cmpb $5, %cl
+; CHECK-NEXT:    movd %xmm0, %eax
+; CHECK-NEXT:    cmovel %eax, %ecx
+; CHECK-NEXT:    movb %cl, 0
+; CHECK-NEXT:    shrl $8, %eax
+; CHECK-NEXT:    cmpb $5, %al
 ; CHECK-NEXT:    jne .LBB0_1
 ; CHECK-NEXT:  # %bb.2: # %if.end
 ; CHECK-NEXT:    xorl %eax, %eax
