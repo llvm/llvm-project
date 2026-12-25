@@ -685,7 +685,7 @@ define float @fadd_nsub(float noundef %arg) {
 }
 
 define float @fadd_pinf(float noundef %arg) {
-; CHECK-LABEL: define noundef nofpclass(zero sub) float @fadd_pinf(
+; CHECK-LABEL: define noundef nofpclass(ninf zero sub norm) float @fadd_pinf(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[ARG]], +inf
 ; CHECK-NEXT:    ret float [[ADD]]
@@ -695,7 +695,7 @@ define float @fadd_pinf(float noundef %arg) {
 }
 
 define float @fadd_ninf(float noundef %arg) {
-; CHECK-LABEL: define noundef nofpclass(zero sub) float @fadd_ninf(
+; CHECK-LABEL: define noundef nofpclass(pinf zero sub norm) float @fadd_ninf(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[ARG]], -inf
 ; CHECK-NEXT:    ret float [[ADD]]
@@ -899,7 +899,7 @@ define float @fsub_nsub(float noundef %arg) {
 }
 
 define float @fsub_pinf(float noundef %arg) {
-; CHECK-LABEL: define noundef nofpclass(zero sub) float @fsub_pinf(
+; CHECK-LABEL: define noundef nofpclass(ninf zero sub norm) float @fsub_pinf(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float +inf, [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -909,7 +909,7 @@ define float @fsub_pinf(float noundef %arg) {
 }
 
 define float @fsub_ninf(float noundef %arg) {
-; CHECK-LABEL: define noundef nofpclass(zero sub) float @fsub_ninf(
+; CHECK-LABEL: define noundef nofpclass(pinf zero sub norm) float @fsub_ninf(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float -inf, [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -1817,7 +1817,7 @@ define float @fsub__lhs_nzero__rhs_psub__mode_dynamic_dynamic(float nofpclass(na
 ;-------------------------------------------------------------------------------
 
 define float @fadd__any__nan_inf(float %lhs, float nofpclass(zero sub norm) %rhs) {
-; CHECK-LABEL: define nofpclass(zero sub) float @fadd__any__nan_inf(
+; CHECK-LABEL: define nofpclass(zero sub norm) float @fadd__any__nan_inf(
 ; CHECK-SAME: float [[LHS:%.*]], float nofpclass(zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
 ; CHECK-NEXT:    ret float [[ADD]]
@@ -1827,7 +1827,7 @@ define float @fadd__any__nan_inf(float %lhs, float nofpclass(zero sub norm) %rhs
 }
 
 define float @fadd__any__nan(float %lhs, float nofpclass(inf zero sub norm) %rhs) {
-; CHECK-LABEL: define nofpclass(zero sub) float @fadd__any__nan(
+; CHECK-LABEL: define nofpclass(inf zero sub norm) float @fadd__any__nan(
 ; CHECK-SAME: float [[LHS:%.*]], float nofpclass(inf zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
 ; CHECK-NEXT:    ret float [[ADD]]
@@ -1847,7 +1847,7 @@ define float @fadd__nan_pinf__nan_pinf(float nofpclass(ninf zero sub norm) %lhs,
 }
 
 define float @fsub__nan_pinf__nan_pinf(float nofpclass(ninf zero sub norm) %lhs, float nofpclass(ninf zero sub norm) %rhs) {
-; CHECK-LABEL: define nofpclass(zero sub norm) float @fsub__nan_pinf__nan_pinf(
+; CHECK-LABEL: define nofpclass(inf zero sub norm) float @fsub__nan_pinf__nan_pinf(
 ; CHECK-SAME: float nofpclass(ninf zero sub norm) [[LHS:%.*]], float nofpclass(ninf zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[LHS]], [[RHS]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -1857,7 +1857,7 @@ define float @fsub__nan_pinf__nan_pinf(float nofpclass(ninf zero sub norm) %lhs,
 }
 
 define float @fadd__snan_ninf__snan_inf(float nofpclass(qnan pinf zero sub norm) %lhs, float nofpclass(qnan zero sub norm) %rhs) {
-; CHECK-LABEL: define nofpclass(zero sub norm) float @fadd__snan_ninf__snan_inf(
+; CHECK-LABEL: define nofpclass(pinf zero sub norm) float @fadd__snan_ninf__snan_inf(
 ; CHECK-SAME: float nofpclass(qnan pinf zero sub norm) [[LHS:%.*]], float nofpclass(qnan zero sub norm) [[RHS:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[LHS]], [[RHS]]
 ; CHECK-NEXT:    ret float [[ADD]]
