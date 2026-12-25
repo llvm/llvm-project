@@ -5667,9 +5667,9 @@ private:
         Instruction *In = SD->getInst();
         ArrayRef<TreeEntry *> Entries = R.getTreeEntries(In);
         if (!Entries.empty()) {
-          for (TreeEntry *TE : make_filter_range(Entries, [&](TreeEntry *TE) {
-                 return HasMatchingTreeOperands(In, TE);
-               })) {
+          for (TreeEntry *TE : Entries) {
+            if (!HasMatchingTreeOperands(In, TE))
+              continue;
             auto &BundlePtr =
                 PseudoBundles.emplace_back(std::make_unique<ScheduleBundle>());
             BundlePtr->setTreeEntry(TE);
