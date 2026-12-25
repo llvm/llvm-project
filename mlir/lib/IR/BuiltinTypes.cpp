@@ -826,41 +826,42 @@ int64_t MemRefType::getNumContiguousTrailingDims() {
 }
 
 MemRefType MemRefType::canonicalizeStridedLayout() {
-  AffineMap m = getLayout().getAffineMap();
+  MemRefLayoutAttrInterface layout = getLayout();
 
-  // Already in canonical form.
-  if (m.isIdentity())
+  // Already in canonical empty identity form (or an identity map with unused
+  // symbols, which we keep unchanged).
+  if (llvm::isa<AffineMapAttr>(layout) && layout.isIdentity())
     return *this;
 
-  // Can't reduce to canonical identity form, return in canonical form.
-  if (m.getNumResults() > 1)
-    return *this;
-
-  // Corner-case for 0-D affine maps.
-  if (m.getNumDims() == 0 && m.getNumSymbols() == 0) {
-    if (auto cst = llvm::dyn_cast<AffineConstantExpr>(m.getResult(0)))
-      if (cst.getValue() == 0)
-        return MemRefType::Builder(*this).setLayout({});
+  // A dynamic identity stride (outside a dynamic, zero, or overflowing inner
+  // dimension) does not constrain the runtime stride, so collapse to identity
+  // only when every identity stride is static and matches.
+  if (auto strided = llvm::dyn_cast<StridedLayoutAttr>(layout)) {
+    MemRefType identityType = MemRefType::Builder(*this).setLayout({});
+    auto [identityStrides, identityOffset] = identityType.getStridesAndOffset();
+    if (strided.getOffset() == identityOffset &&
+        llvm::equal(strided.getStrides(), identityStrides) &&
+        !llvm::is_contained(identityStrides, ShapedType::kDynamic))
+      return identityType;
     return *this;
   }
 
-  // 0-D corner case for empty shape that still have an affine map. Example:
-  // `memref<f32, affine_map<()[s0] -> (s0)>>`. This is a 1 element memref whose
-  // offset needs to remain, just return t.
-  if (getShape().empty())
+  // Custom layouts may encode more than strides, so we leave them alone.
+  auto mapAttr = llvm::dyn_cast<AffineMapAttr>(layout);
+  if (!mapAttr || mapAttr.getValue().getNumResults() != 1)
     return *this;
 
-  // If the canonical strided layout for the sizes of `t` is equal to the
-  // simplified layout of `t` we can just return an empty layout. Otherwise,
-  // just simplify the existing layout.
-  AffineExpr expr = makeCanonicalStridedLayoutExpr(getShape(), getContext());
-  auto simplifiedLayoutExpr =
+  AffineMap m = mapAttr.getValue();
+  AffineExpr simplified =
       simplifyAffineExpr(m.getResult(0), m.getNumDims(), m.getNumSymbols());
-  if (expr != simplifiedLayoutExpr)
-    return MemRefType::Builder(*this).setLayout(
-        AffineMapAttr::get(AffineMap::get(m.getNumDims(), m.getNumSymbols(),
-                                          simplifiedLayoutExpr)));
-  return MemRefType::Builder(*this).setLayout({});
+  if (m.getNumSymbols() == 0) {
+    AffineExpr canonicalExpr =
+        makeCanonicalStridedLayoutExpr(getShape(), getContext());
+    if (simplified == canonicalExpr)
+      return MemRefType::Builder(*this).setLayout({});
+  }
+  return MemRefType::Builder(*this).setLayout(AffineMapAttr::get(
+      AffineMap::get(m.getNumDims(), m.getNumSymbols(), simplified)));
 }
 
 LogicalResult MemRefType::getStridesAndOffset(SmallVectorImpl<int64_t> &strides,

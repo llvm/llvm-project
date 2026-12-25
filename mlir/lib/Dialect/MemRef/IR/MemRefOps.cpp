@@ -3840,9 +3840,33 @@ void TransposeOp::getAsmResultNames(
   setNameFn(getResult(), "transpose");
 }
 
+/// Returns true if `permutation` only reorders contiguous runs of unit
+/// dimensions in `shape`. Such permutations keep the shape and canonical
+/// strides unchanged.
+static bool preservesIdentityLayout(ArrayRef<int64_t> shape,
+                                    AffineMap permutation) {
+  for (auto [idx, expr] : llvm::enumerate(permutation.getResults())) {
+    unsigned srcDim = llvm::cast<AffineDimExpr>(expr).getPosition();
+    if (srcDim == idx)
+      continue;
+    auto [lo, hi] = std::minmax<size_t>(idx, srcDim);
+    for (size_t i = lo; i <= hi; ++i)
+      if (shape[i] != 1)
+        return false;
+  }
+  return true;
+}
+
 /// Build a strided memref type by applying `permutationMap` to `memRefType`.
 static MemRefType inferTransposeResultType(MemRefType memRefType,
                                            AffineMap permutationMap) {
+  if (permutationMap.isIdentity())
+    return memRefType;
+  if (llvm::isa<AffineMapAttr>(memRefType.getLayout()) &&
+      memRefType.getLayout().isIdentity() &&
+      preservesIdentityLayout(memRefType.getShape(), permutationMap))
+    return memRefType;
+
   auto originalSizes = memRefType.getShape();
   auto [originalStrides, offset] = memRefType.getStridesAndOffset();
   assert(originalStrides.size() == static_cast<unsigned>(memRefType.getRank()));
@@ -3900,6 +3924,34 @@ ParseResult TransposeOp::parse(OpAsmParser &parser, OperationState &result) {
   return success();
 }
 
+/// Returns true if `lhs` and `rhs` (assumed to have canonicalized strided
+/// layouts) represent the same memref type, allowing a `StridedLayoutAttr` to
+/// match a single-result `AffineMapAttr` with the exact same affine map.
+static bool hasEquivalentTransposeLayout(MemRefType lhs, MemRefType rhs) {
+  if (lhs == rhs)
+    return true;
+  if (lhs.getShape() != rhs.getShape() ||
+      lhs.getElementType() != rhs.getElementType() ||
+      lhs.getMemorySpace() != rhs.getMemorySpace())
+    return false;
+  bool lhsIsStrided = llvm::isa<StridedLayoutAttr>(lhs.getLayout());
+  bool rhsIsStrided = llvm::isa<StridedLayoutAttr>(rhs.getLayout());
+  if (lhsIsStrided == rhsIsStrided)
+    return false;
+  auto mapAttr = llvm::dyn_cast<AffineMapAttr>(lhsIsStrided ? rhs.getLayout()
+                                                            : lhs.getLayout());
+  if (!mapAttr || mapAttr.getValue().getNumResults() != 1)
+    return false;
+  AffineMap m = mapAttr.getValue();
+  AffineMap stridedMap =
+      (lhsIsStrided ? lhs.getLayout() : rhs.getLayout()).getAffineMap();
+  if (m.getNumSymbols() != stridedMap.getNumSymbols())
+    return false;
+  return simplifyAffineExpr(m.getResult(0) - stridedMap.getResult(0),
+                            m.getNumDims(), m.getNumSymbols()) ==
+         getAffineConstantExpr(0, lhs.getContext());
+}
+
 LogicalResult TransposeOp::verify() {
   if (!getPermutation().isPermutation())
     return emitOpError("expected a permutation map");
@@ -3911,7 +3963,8 @@ LogicalResult TransposeOp::verify() {
   auto canonicalResultType = inferTransposeResultType(srcType, getPermutation())
                                  .canonicalizeStridedLayout();
 
-  if (resultType.canonicalizeStridedLayout() != canonicalResultType)
+  if (!hasEquivalentTransposeLayout(resultType.canonicalizeStridedLayout(),
+                                    canonicalResultType))
     return emitOpError("result type ")
            << resultType
            << " is not equivalent to the canonical transposed input type "
@@ -3929,6 +3982,13 @@ OpFoldResult TransposeOp::fold(FoldAdaptor) {
   if (auto otherTransposeOp = getIn().getDefiningOp<memref::TransposeOp>()) {
     AffineMap composedPermutation =
         getPermutation().compose(otherTransposeOp.getPermutation());
+    auto inferredType = inferTransposeResultType(
+        llvm::cast<MemRefType>(otherTransposeOp.getIn().getType()),
+        composedPermutation);
+    if (!hasEquivalentTransposeLayout(
+            inferredType.canonicalizeStridedLayout(),
+            llvm::cast<MemRefType>(getType()).canonicalizeStridedLayout()))
+      return {};
     getInMutable().assign(otherTransposeOp.getIn());
     setPermutation(composedPermutation);
     return getResult();
