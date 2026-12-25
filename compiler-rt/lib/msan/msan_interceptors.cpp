@@ -43,7 +43,6 @@
 #if SANITIZER_NETBSD
 #define fstat __fstat50
 #define gettimeofday __gettimeofday50
-#define getrusage __getrusage50
 #define tzset __tzset50
 #endif
 
@@ -1104,15 +1103,6 @@ static void *mmap_interceptor(Mmap real_mmap, void *addr, SIZE_T length,
   return res;
 }
 
-INTERCEPTOR(int, getrusage, int who, void *usage) {
-  ENSURE_MSAN_INITED();
-  int res = REAL(getrusage)(who, usage);
-  if (res == 0) {
-    __msan_unpoison(usage, __sanitizer::struct_rusage_sz);
-  }
-  return res;
-}
-
 class SignalHandlerScope {
  public:
   SignalHandlerScope() {
@@ -1914,7 +1904,6 @@ void InitializeInterceptors() {
   MSAN_MAYBE_INTERCEPT_DLADDR1;
   INTERCEPT_FUNCTION(dlerror);
   INTERCEPT_FUNCTION(dl_iterate_phdr);
-  INTERCEPT_FUNCTION(getrusage);
 #if defined(__mips__)
   INTERCEPT_FUNCTION_VER(pthread_create, "GLIBC_2.2");
 #else

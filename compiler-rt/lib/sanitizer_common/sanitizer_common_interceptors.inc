@@ -83,6 +83,7 @@
 #define fts_open __fts_open60
 #define fts_read __fts_read60
 #define fts_set __fts_set60
+#define getrusage __getrusage50
 #define getitimer __getitimer50
 #define getmntinfo __getmntinfo90
 #define getpwent __getpwent50
@@ -2517,6 +2518,20 @@ INTERCEPTOR(int, setitimer, int which, const void *new_value, void *old_value) {
   COMMON_INTERCEPT_FUNCTION(setitimer);
 #else
 #define INIT_GETITIMER
+#endif
+
+#if SANITIZER_INTERCEPT_GETRUSAGE
+INTERCEPTOR(int, getrusage, int who, void *usage) {
+  void *ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, getrusage, who, usage);
+  int res = REAL(getrusage)(who, usage);
+  if (!res && usage)
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, usage, struct_rusage_sz);
+  return res;
+}
+#define INIT_GETRUSAGE COMMON_INTERCEPT_FUNCTION(getrusage);
+#else
+#define INIT_GETRUSAGE
 #endif
 
 #if SANITIZER_INTERCEPT_TIMESPEC_GET
@@ -10863,6 +10878,7 @@ static void InitializeCommonInterceptors() {
   INIT_CLOCK_GETCPUCLOCKID;
   INIT_TIMER_CREATE;
   INIT_GETITIMER;
+  INIT_GETRUSAGE;
   INIT_TIME;
   INIT_TIMESPEC_GET;
   INIT_GLOB;
