@@ -2173,12 +2173,11 @@ public:
   void addDef(std::unique_ptr<Record> R) {
     for (const Record *SC : make_first_range(R->getDirectSuperClasses()))
       DefsByDirectSuperClass[SC].push_back(R.get());
+    DerivedDefs.remove_if(
+        [&](const auto &Entry) { return R->isSubClassOf(Entry.first); });
     bool Ins = Defs.try_emplace(R->getName(), std::move(R)).second;
     (void)Ins;
     assert(Ins && "Record already exists");
-    // Clear cache
-    if (!Cache.empty())
-      Cache.clear();
   }
 
   void addExtraGlobal(StringRef Name, const Init *I) {
@@ -2223,7 +2222,8 @@ private:
   RecordMap Classes, Defs;
   // Classes and Defs sorted by name, built on demand.
   mutable std::vector<const Record *> SortedClasses, SortedDefs;
-  mutable std::map<std::string, std::vector<const Record *>> Cache;
+  // The sorted defs derived from a class, built on demand.
+  mutable DenseMap<const Record *, std::vector<const Record *>> DerivedDefs;
   // The defs that each class is a direct superclass of.
   DenseMap<const Record *, SmallVector<const Record *, 0>>
       DefsByDirectSuperClass;
