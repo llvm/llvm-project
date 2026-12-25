@@ -112,6 +112,17 @@ LIBC_INLINE void report_assertion_failure(const char *assertion,
 // Hardening runtime check
 //===----------------------------------------------------------------------===//
 
+// LIBC_HEAP_POINTER_CHECK(COND, MSG) checks the pointers that are passed to the
+// allocator and the headers of the blocks that they point to. It is only used
+// for checks that take constant time and catch an error before it corrupts the
+// heap, so it is enabled in every hardening mode.
+#if LIBC_COPT_HARDENING_MODE == LIBC_HARDENING_MODE_NONE
+#define LIBC_HEAP_POINTER_CHECK(COND, MSG) LIBC_ASSERT((COND) && MSG)
+#else
+#define LIBC_HEAP_POINTER_CHECK(COND, MSG) LIBC_REQUIRE(COND, MSG)
+#endif
+
+// LIBC_HEAP_INTEGRITY_CHECK(COND, MSG) checks the links between free blocks.
 #if LIBC_COPT_HARDENING_MODE == LIBC_HARDENING_MODE_NONE
 #define LIBC_HEAP_INTEGRITY_CHECK(COND, MSG) ((void)0)
 #elif LIBC_COPT_HARDENING_MODE == LIBC_HARDENING_MODE_FAST
