@@ -503,6 +503,7 @@ static void lowerFloatBinaryOpToLLVMIR(const llvm::Intrinsic::ID (&ids)[2][2],
                                        llvm::Value *argLHS, llvm::Value *argRHS,
                                        Value res, NVVM::FPRoundingMode rndMode,
                                        NVVM::SaturationMode satMode, bool isFTZ,
+                                       bool isContractable,
                                        LLVM::ModuleTranslation &mt,
                                        llvm::IRBuilderBase &builder) {
   llvm::Type *opTypeLLVM = argLHS->getType();
@@ -511,7 +512,16 @@ static void lowerFloatBinaryOpToLLVMIR(const llvm::Intrinsic::ID (&ids)[2][2],
   llvm::Intrinsic::ID id = ids[isFTZ][isSat];
   llvm::Value *rnd = builder.getInt32(
       static_cast<int>(getLLVMRoundingModeForFPArith(rndMode)));
-  llvm::Value *contractable = builder.getFalse();
+  llvm::Value *contractable = builder.getInt1(isContractable);
+
+  // The ops carry no fast-math flags, so a contractable op is also given the
+  // contract flag: the attribute alone permits contraction.
+  llvm::IRBuilderBase::FastMathFlagGuard fmfGuard(builder);
+  if (isContractable) {
+    llvm::FastMathFlags fmf;
+    fmf.setAllowContract();
+    builder.setFastMathFlags(fmf);
+  }
 
   // For f64 vectors, and f32 vectors with saturation, we need to scalarize
   // the intrinsic call.
@@ -531,25 +541,27 @@ static void lowerFloatBinaryOpToLLVMIR(const llvm::Intrinsic::ID (&ids)[2][2],
 void NVVM::AddFOp::lowerAddFToLLVMIR(llvm::Value *argLHS, llvm::Value *argRHS,
                                      Value res, NVVM::FPRoundingMode rndMode,
                                      NVVM::SaturationMode satMode, bool isFTZ,
+                                     bool isContractable,
                                      LLVM::ModuleTranslation &mt,
                                      llvm::IRBuilderBase &builder) {
   static constexpr llvm::Intrinsic::ID addIDs[2][2] = {
       {llvm::Intrinsic::nvvm_fadd, llvm::Intrinsic::nvvm_fadd_sat},
       {llvm::Intrinsic::nvvm_fadd_ftz, llvm::Intrinsic::nvvm_fadd_ftz_sat}};
   lowerFloatBinaryOpToLLVMIR(addIDs, argLHS, argRHS, res, rndMode, satMode,
-                             isFTZ, mt, builder);
+                             isFTZ, isContractable, mt, builder);
 }
 
 void NVVM::MulFOp::lowerMulFToLLVMIR(llvm::Value *argLHS, llvm::Value *argRHS,
                                      Value res, NVVM::FPRoundingMode rndMode,
                                      NVVM::SaturationMode satMode, bool isFTZ,
+                                     bool isContractable,
                                      LLVM::ModuleTranslation &mt,
                                      llvm::IRBuilderBase &builder) {
   static constexpr llvm::Intrinsic::ID mulIDs[2][2] = {
       {llvm::Intrinsic::nvvm_fmul, llvm::Intrinsic::nvvm_fmul_sat},
       {llvm::Intrinsic::nvvm_fmul_ftz, llvm::Intrinsic::nvvm_fmul_ftz_sat}};
   lowerFloatBinaryOpToLLVMIR(mulIDs, argLHS, argRHS, res, rndMode, satMode,
-                             isFTZ, mt, builder);
+                             isFTZ, isContractable, mt, builder);
 }
 
 void NVVM::FmaOp::lowerFmaToLLVMIR(Operation &op, LLVM::ModuleTranslation &mt,
