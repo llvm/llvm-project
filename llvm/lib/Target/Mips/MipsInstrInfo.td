@@ -2587,11 +2587,29 @@ let AdditionalPredicates = [NotInMicroMips] in {
               ISA_MIPS32R2;
 }
 
+// Match an add unless the second operand is a constant that fits in the
+// immediate field of ADDiu or DADDiu.
+def add_non_imm16 : PatFrag<(ops node:$x, node:$y), (add node:$x, node:$y), [{
+  auto *C = dyn_cast<ConstantSDNode>(Operands[1]);
+  return !C || !isInt<16>(C->getSExtValue());
+}]> {
+  let PredicateCodeUsesOperands = 1;
+  let GISelPredicateCode = [{
+    const MachineOperand &ImmOp = *Operands[1];
+    if (ImmOp.isReg() && ImmOp.getReg())
+      if (auto Val = getIConstantVRegValWithLookThrough(ImmOp.getReg(), MRI))
+        return !isInt<16>(Val->Value.getSExtValue());
+    return true;
+  }];
+}
+
 class LSA_DESC_BASE<string instr_asm, RegisterOperand RO> {
   dag OutOperandList = (outs RO:$rd);
   dag InOperandList = (ins RO:$rs, RO:$rt, uimm2_plus1:$sa);
   string AsmString = !strconcat(instr_asm, "\t$rd, $rs, $rt, $sa");
-  list<dag> Pattern = [(set RO:$rd, (add RO:$rt, (shl RO:$rs, immZExt2Lsa:$sa)))];
+  list<dag> Pattern = [(set RO:$rd,
+                            (add_non_imm16 (shl RO:$rs, immZExt2Lsa:$sa),
+                                           RO:$rt))];
 }
 
 // JR_HB and JALR_HB are defined here using the new style naming

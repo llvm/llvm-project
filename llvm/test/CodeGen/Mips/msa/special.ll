@@ -220,16 +220,16 @@ define i32 @lsa_shift_5(i32 %a, i32 %b) nounwind {
 define i32 @lsa_simm16_addend(i32 %a) nounwind {
 ; MIPS32-LABEL: lsa_simm16_addend:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    addiu $1, $zero, 32767
+; MIPS32-NEXT:    sll $1, $4, 2
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    lsa $2, $4, $1, 2
+; MIPS32-NEXT:    addiu $2, $1, 32767
 ;
 ; MIPS64-LABEL: lsa_simm16_addend:
 ; MIPS64:       # %bb.0:
 ; MIPS64-NEXT:    sll $1, $4, 0
-; MIPS64-NEXT:    addiu $2, $zero, 32767
+; MIPS64-NEXT:    sll $1, $1, 2
 ; MIPS64-NEXT:    jr $ra
-; MIPS64-NEXT:    lsa $2, $1, $2, 2
+; MIPS64-NEXT:    addiu $2, $1, 32767
   %shift = shl i32 %a, 2
   %sum = add i32 %shift, 32767
   ret i32 %sum
@@ -238,22 +238,21 @@ define i32 @lsa_simm16_addend(i32 %a) nounwind {
 define i64 @dlsa_simm16_addend(i64 %a) nounwind {
 ; MIPS32-LABEL: dlsa_simm16_addend:
 ; MIPS32:       # %bb.0:
-; MIPS32-NEXT:    addiu $1, $zero, -32768
-; MIPS32-NEXT:    lsa $3, $5, $1, 2
-; MIPS32-NEXT:    sll $1, $5, 2
-; MIPS32-NEXT:    sltu $1, $3, $1
-; MIPS32-NEXT:    srl $2, $5, 30
-; MIPS32-NEXT:    sll $4, $4, 2
-; MIPS32-NEXT:    or $2, $4, $2
-; MIPS32-NEXT:    addu $1, $2, $1
+; MIPS32-NEXT:    srl $1, $5, 30
+; MIPS32-NEXT:    sll $2, $4, 2
+; MIPS32-NEXT:    or $1, $2, $1
+; MIPS32-NEXT:    sll $2, $5, 2
+; MIPS32-NEXT:    addiu $3, $2, -32768
+; MIPS32-NEXT:    sltu $2, $3, $2
+; MIPS32-NEXT:    addu $1, $1, $2
 ; MIPS32-NEXT:    jr $ra
 ; MIPS32-NEXT:    addiu $2, $1, -1
 ;
 ; MIPS64-LABEL: dlsa_simm16_addend:
 ; MIPS64:       # %bb.0:
-; MIPS64-NEXT:    daddiu $1, $zero, -32768
+; MIPS64-NEXT:    dsll $1, $4, 2
 ; MIPS64-NEXT:    jr $ra
-; MIPS64-NEXT:    dlsa $2, $4, $1, 2
+; MIPS64-NEXT:    daddiu $2, $1, -32768
   %shift = shl i64 %a, 2
   %sum = add i64 %shift, -32768
   ret i64 %sum
