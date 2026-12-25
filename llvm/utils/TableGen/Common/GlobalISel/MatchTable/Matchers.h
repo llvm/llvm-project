@@ -2205,6 +2205,7 @@ public:
     AK_DebugComment,
     AK_BuildMI,
     AK_BuildConstantMI,
+    AK_BuildConstantInPlace,
     AK_EraseInst,
     AK_ReplaceReg,
     AK_ConstraintOpsToDef,
@@ -2329,6 +2330,34 @@ public:
 
   static bool classof(const MatchAction *A) {
     return A->getKind() == AK_BuildConstantMI;
+  }
+
+  void emitActionOpcodes(MatchTable &Table) const override;
+};
+
+/// Generates code to create a constant that defines an existing register
+/// operand of a matched instruction, which must be erased afterwards.
+///
+/// The instruction created is usually a G_CONSTANT, or a G_FCONSTANT if IsFP is
+/// set, but it could also be a G_BUILD_VECTOR for vector types.
+///
+/// For an FP constant, Val is the bit pattern of the register's scalar FP type,
+/// truncated to that width. A non-zero Val is a fatal error at runtime if that
+/// type is wider than 64 bits, or is s16, which could be either half or bfloat.
+class BuildConstantInPlaceAction : public MatchAction {
+  unsigned InsnID;
+  unsigned OpIdx;
+  int64_t Val;
+  bool IsFP;
+
+public:
+  BuildConstantInPlaceAction(unsigned InsnID, unsigned OpIdx, int64_t Val,
+                             bool IsFP)
+      : MatchAction(AK_BuildConstantInPlace), InsnID(InsnID), OpIdx(OpIdx),
+        Val(Val), IsFP(IsFP) {}
+
+  static bool classof(const MatchAction *A) {
+    return A->getKind() == AK_BuildConstantInPlace;
   }
 
   void emitActionOpcodes(MatchTable &Table) const override;

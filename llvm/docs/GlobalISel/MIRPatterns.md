@@ -473,6 +473,21 @@ Since the pattern grammar has no fp literals, the integer is the IEEE bit
 pattern of that type (`0` is `+0.0` for every FP width; `0x3f800000` is `1.0`
 as `f32`).
 
+To replace a def of the match root with a constant of its own type, use
+`GITypeOf` with that def as the type of the immediate. The constant is then
+built in place, using `MachineIRBuilder::buildConstant` or `buildFConstant`. If
+the def is a fixed vector, the scalar constant is splatted with a
+`G_BUILD_VECTOR`. In this form:
+
+- `MIFlags` are not allowed.
+- A `G_FCONSTANT` immediate is truncated to the scalar width of the def. A
+  non-zero immediate is a fatal error at runtime if that width is above 64 bits,
+  or if the scalar type is `s16`, which could be either `f16` or `bf16`.
+
+In all other cases, `G_CONSTANT` and `G_FCONSTANT` are not splatted and must
+define a scalar. This includes immediates with an explicit type, such as
+`(i32 0)`, and constants that define a new register.
+
 ```{code-block} text
 :caption: 'Constant Emission Examples:'
 
@@ -510,8 +525,11 @@ def Baz : GICombineRule<
 // GITypeOf can be combined with this to reuse an already-matched register's
 // type instead of hardcoding one, which is handy when replacing the root:
 //
-// Example output:
+// Example output, if $dst is a scalar:
 //    %dst = G_FCONSTANT float 0.0
+// Example output, if $dst is a fixed vector:
+//    %0 = G_FCONSTANT float 0.0
+//    %dst = G_BUILD_VECTOR %0, %0
 def Qux : GICombineRule<
   (defs root:$dst),
   (match (G_FOO $dst, $src)),
