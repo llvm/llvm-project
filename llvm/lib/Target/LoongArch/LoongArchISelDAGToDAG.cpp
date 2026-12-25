@@ -82,6 +82,17 @@ static bool isAlslAlslImm(uint64_t Imm) {
   return false;
 }
 
+// Return true if (mul X, N) is selected as ALSL + SLLI or ALSL + ALSL by the
+// patterns in LoongArchInstrInfo.td.
+bool LoongArchDAGToDAGISel::isMulImmSelectedAsAlsl(SDValue N) const {
+  auto *C = dyn_cast<ConstantSDNode>(N);
+  if (!C || !C->hasOneUse() || C->isZero())
+    return false;
+  uint64_t Imm = C->getZExtValue();
+  uint64_t Rem = Imm >> llvm::countr_zero(Imm);
+  return Rem == 3 || Rem == 5 || Rem == 9 || Rem == 17 || isAlslAlslImm(Imm);
+}
+
 void LoongArchDAGToDAGISel::Select(SDNode *Node) {
   // If we have a custom node, we have already selected.
   if (Node->isMachineOpcode()) {
@@ -552,7 +563,27 @@ bool LoongArchDAGToDAGISel::selectSExti32(SDValue N, SDValue &Val) {
   return false;
 }
 
+// The users of this only read the low 32 bits of Val.
 bool LoongArchDAGToDAGISel::selectZExti32(SDValue N, SDValue &Val) {
+  // If bit 31 of a 32-bit unsigned constant is set, materialize it
+  // sign-extended to avoid LU32I_D. Reuse the zero-extended constant if it has
+  // other users.
+  if (auto *C = dyn_cast<ConstantSDNode>(N)) {
+    uint64_t Imm = C->getZExtValue();
+    if (!isUInt<32>(Imm))
+      return false;
+    Val = N;
+    if (!isInt<32>(Imm) && C->hasOneUse())
+      Val = SDValue(selectImm(CurDAG, SDLoc(N), N.getSimpleValueType(),
+                              SignExtend64<32>(Imm)),
+                    0);
+    return true;
+  }
+  if (N.getOpcode() == LoongArchISD::BSTRPICK &&
+      N.getConstantOperandVal(1) == 31 && N.getConstantOperandVal(2) == 0) {
+    Val = N.getOperand(0);
+    return true;
+  }
   if (N.getOpcode() == ISD::AND) {
     auto *C = dyn_cast<ConstantSDNode>(N.getOperand(1));
     if (C && C->getZExtValue() == UINT64_C(0xFFFFFFFF)) {

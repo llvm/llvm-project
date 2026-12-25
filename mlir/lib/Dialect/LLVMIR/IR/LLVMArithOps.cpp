@@ -88,6 +88,42 @@ static Attribute getBoolAttribute(Type type, MLIRContext *ctx, bool value) {
   return DenseElementsAttr::get(shapedType, boolAttr);
 }
 
+//===----------------------------------------------------------------------===//
+// AddOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::AddOp::fold(FoldAdaptor adaptor) {
+  // x + (y - x) = y
+  Value y;
+  if (matchPattern(getRhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
+                                               matchers::m_Val(getLhs()))))
+    return y;
+
+  // (y - x) + x = y
+  if (matchPattern(getLhs(), m_Op<LLVM::SubOp>(matchers::m_Any(&y),
+                                               matchers::m_Val(getRhs()))))
+    return y;
+
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
+  // (x + y) - y = x
+  Value x;
+  if (matchPattern(getLhs(), m_Op<LLVM::AddOp>(matchers::m_Any(&x),
+                                               matchers::m_Val(getRhs()))))
+    return x;
+
+  // (y + x) - y = x
+  if (matchPattern(getLhs(), m_Op<LLVM::AddOp>(matchers::m_Val(getRhs()),
+                                               matchers::m_Any(&x))))
+    return x;
+
+  return {};
+}
+
 OpFoldResult ICmpOp::fold(FoldAdaptor adaptor) {
   if (getPredicate() != ICmpPredicate::eq &&
       getPredicate() != ICmpPredicate::ne)

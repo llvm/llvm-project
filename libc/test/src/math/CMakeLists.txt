@@ -341,8 +341,9 @@ add_fp_unittest(
   HDRS
     FAbsTest.h
   DEPENDS
-    libc.src.math.fabsf16
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
+    libc.src.math.fabsf16
 )
 
 add_fp_unittest(
@@ -3337,7 +3338,13 @@ add_fp_unittest(
   SRCS
     pow_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.math.pow
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.pow_double_eval
+    libc.src.__support.math.pow_double_eval_fast
 )
 
 add_fp_unittest(

@@ -662,6 +662,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   // vfwcvt.f.f.v and vfncvt.f.f.w convert between FP elements where one is
   // twice the width of the other. f16 and f64 are converted through f32.
+  // vfwcvtbf16.f.f.v and vfncvtbf16.f.f.w convert between bf16 and f32.
   LegalityPredicate FPExtTruncVecPred = [=, &ST](const LegalityQuery &Query) {
     LLT WideEltTy = Query.Types[0].getElementType();
     LLT NarrowEltTy = Query.Types[1].getElementType();
@@ -672,7 +673,9 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (NarrowEltTy == f32 && WideEltTy == f64 &&
             ST.hasVInstructionsF64()) ||
            (NarrowEltTy == f16 && WideEltTy == f64 &&
-            ST.hasVInstructionsF16Minimal() && ST.hasVInstructionsF64());
+            ST.hasVInstructionsF16Minimal() && ST.hasVInstructionsF64()) ||
+           (NarrowEltTy == bf16 && WideEltTy == f32 &&
+            ST.hasVInstructionsBF16Minimal());
   };
 
   getActionDefinitionsBuilder(G_FPTRUNC)
@@ -709,10 +712,24 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
            (EltTy == f64 && ST.hasVInstructionsF64());
   };
 
+  // With only Zvfhmin, f16 vectors are compared in f32 when the f32 vector is
+  // legal, up to LMUL 8.
+  // FIXME: Split nxv32f16, which would need LMUL 16 in f32.
+  LegalityPredicate FCmpZvfhminPred = [=, &ST](const LegalityQuery &Query) {
+    LLT VecTy = Query.Types[1];
+    return VecTy.getElementType() == f16 && !ST.hasVInstructionsF16() &&
+           ST.hasVInstructionsF16Minimal() &&
+           VecTy.getElementCount().getKnownMinValue() <= 16;
+  };
+
   getActionDefinitionsBuilder(G_FCMP)
       // Vector predicates without an instruction are rewritten.
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
+      .widenScalarIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         FCmpZvfhminPred),
+                     changeElementTo(1, f32))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})

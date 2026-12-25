@@ -101,6 +101,21 @@ LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
   (static_cast<void>(first), ..., static_cast<void>(rest));
 }
 
+// Hide the base pointer of a constant table from the optimizer on targets
+// where loading paired constants from memory (such as AArch64 ldp) is cheaper
+// than materializing each floating-point constant individually.
+// Intentionally not `constexpr`: its argument is typically a constant address
+// `&TABLE`, so a `constexpr` wrapper guarded by `is_constant_evaluated()`
+// would be constant-evaluated by the front-end for `const T &c = *...`,
+// dropping the barrier.
+template <typename T>
+LIBC_ALWAYS_INLINE const T *load_constants_from(const T *table) {
+#if defined(LIBC_TARGET_ARCH_IS_AARCH64) && !defined(LIBC_COMPILER_IS_MSVC)
+  asm("" : "+r"(table));
+#endif // LIBC_TARGET_ARCH_IS_AARCH64 && !LIBC_COMPILER_IS_MSVC
+  return table;
+}
+
 } // namespace details
 } // namespace LIBC_NAMESPACE_DECL
 
@@ -182,9 +197,12 @@ LIBC_ALWAYS_INLINE constexpr auto do_not_optimize_noop(T &first, Ts &...rest)
 // Helper macros to compare math implementation namespace tokens in #if
 // directives (e.g. when LIBC_MATH_<FUNC>_IMPL is overridden via -D).
 #define LIBC_MATH_IMPL_ID_double_eval 1
-#define LIBC_MATH_IMPL_ID_float_eval 2
-#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 3
-#define LIBC_MATH_IMPL_ID_integer_eval 4
+#define LIBC_MATH_IMPL_ID_double_eval_fast 2
+#define LIBC_MATH_IMPL_ID_double_eval_small 3
+#define LIBC_MATH_IMPL_ID_float_eval 4
+#define LIBC_MATH_IMPL_ID_float_eval_cr_rn 5
+#define LIBC_MATH_IMPL_ID_integer_eval 6
+
 #define LIBC_MATH_IMPL_CONCAT_INNER(a, b) a##b
 #define LIBC_MATH_IMPL_CONCAT(a, b) LIBC_MATH_IMPL_CONCAT_INNER(a, b)
 #define LIBC_MATH_IMPL_IS(impl, target)                                        \

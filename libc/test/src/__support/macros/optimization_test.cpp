@@ -49,6 +49,13 @@ static_assert(constexpr_do_not_optimize_multi_check(1.5f, 2.5) == 4.0);
 static_assert(constexpr_do_not_optimize_rounding_multi_check(1.5f, 2.5) == 4.0);
 #endif // LIBC_HAS_CONSTANT_EVALUATION
 
+struct TestConsts {
+  double a;
+  double b;
+};
+
+constexpr TestConsts TEST_CONSTS = {1.5, -2.25};
+
 } // namespace
 
 class LlvmLibcOptimizationTest : public LIBC_NAMESPACE::testing::FEnvSafeTest {
@@ -106,6 +113,14 @@ TEST_F(LlvmLibcOptimizationTest, DoNotOptimizeFloatAndDouble) {
   EXPECT_FP_EQ(md1, -7.25);
   EXPECT_FP_EQ(mf2, 8.5f);
   EXPECT_FP_EQ(md2, -8.25);
+}
+
+TEST_F(LlvmLibcOptimizationTest, LoadConstantsFrom) {
+  const TestConsts *p =
+      LIBC_NAMESPACE::details::load_constants_from(&TEST_CONSTS);
+  EXPECT_EQ(p, &TEST_CONSTS);
+  EXPECT_FP_EQ(p->a, 1.5);
+  EXPECT_FP_EQ(p->b, -2.25);
 }
 
 #if !defined(LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY) &&                       \
