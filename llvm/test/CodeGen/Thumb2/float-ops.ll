@@ -155,7 +155,8 @@ define double @f_to_d(float %a) {
 
 define float @d_to_f(double %a) {
 ; CHECK-LABEL: d_to_f:
-; NONE: bl __aeabi_d2f
+; NOREGS: b __aeabi_d2f
+; ONLYREGS: bl __aeabi_d2f
 ; SP: bl __aeabi_d2f
 ; DP: vcvt.f32.f64 s0, d0
   %1 = fptrunc double %a to float
@@ -204,7 +205,8 @@ define i32 @d_to_ui(double %a) {
 
 define float @si_to_f(i32 %a) {
 ; CHECK-LABEL: si_to_f:
-; NONE: bl __aeabi_i2f
+; NOREGS: b __aeabi_i2f
+; ONLYREGS: bl __aeabi_i2f
 ; HARD: vcvt.f32.s32 s0, s0
   %1 = sitofp i32 %a to float
   ret float %1
@@ -221,7 +223,8 @@ define double @si_to_d(i32 %a) {
 
 define float @ui_to_f(i32 %a) {
 ; CHECK-LABEL: ui_to_f:
-; NONE: bl __aeabi_ui2f
+; NOREGS: b __aeabi_ui2f
+; ONLYREGS: bl __aeabi_ui2f
 ; HARD: vcvt.f32.u32 s0, s0
   %1 = uitofp i32 %a to float
   ret float %1

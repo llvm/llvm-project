@@ -31,12 +31,7 @@ define float @frem_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: frem_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmodf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmodf
 ;
 ; RV64I-LABEL: frem_f32:
 ; RV64I:       # %bb.0:

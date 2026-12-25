@@ -1750,13 +1750,8 @@ define double @fcvt_d_bf16(bfloat %a) nounwind {
 ;
 ; RV64IZFBFMIN-LABEL: fcvt_d_bf16:
 ; RV64IZFBFMIN:       # %bb.0:
-; RV64IZFBFMIN-NEXT:    addi sp, sp, -16
-; RV64IZFBFMIN-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64IZFBFMIN-NEXT:    fcvt.s.bf16 fa0, fa0
-; RV64IZFBFMIN-NEXT:    call __extendsfdf2
-; RV64IZFBFMIN-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; RV64IZFBFMIN-NEXT:    addi sp, sp, 16
-; RV64IZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-NEXT:    tail __extendsfdf2
 ;
 ; RV64IDZFBFMIN-LABEL: fcvt_d_bf16:
 ; RV64IDZFBFMIN:       # %bb.0:

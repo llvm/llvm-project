@@ -50,12 +50,7 @@ define float @sqrt_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: sqrt_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call sqrtf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail sqrtf
 ;
 ; RV64I-LABEL: sqrt_f32:
 ; RV64I:       # %bb.0:
@@ -110,12 +105,7 @@ define float @powi_f32(float %a, i32 %b) nounwind {
 ;
 ; RV32I-LABEL: powi_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call __powisf2
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __powisf2
 ;
 ; RV64I-LABEL: powi_f32:
 ; RV64I:       # %bb.0:
@@ -153,12 +143,7 @@ define float @sin_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: sin_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call sinf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail sinf
 ;
 ; RV64I-LABEL: sin_f32:
 ; RV64I:       # %bb.0:
@@ -195,12 +180,7 @@ define float @cos_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: cos_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call cosf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail cosf
 ;
 ; RV64I-LABEL: cos_f32:
 ; RV64I:       # %bb.0:
@@ -319,12 +299,11 @@ define float @sincos_f32(float %a) nounwind {
 ; RV32I-NEXT:    call cosf
 ; RV32I-NEXT:    mv a1, a0
 ; RV32I-NEXT:    mv a0, s1
-; RV32I-NEXT:    call __addsf3
 ; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __addsf3
 ;
 ; RV64I-LABEL: sincos_f32:
 ; RV64I:       # %bb.0:
@@ -374,12 +353,7 @@ define float @pow_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: pow_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call powf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail powf
 ;
 ; RV64I-LABEL: pow_f32:
 ; RV64I:       # %bb.0:
@@ -416,12 +390,7 @@ define float @exp_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: exp_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call expf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail expf
 ;
 ; RV64I-LABEL: exp_f32:
 ; RV64I:       # %bb.0:
@@ -458,12 +427,7 @@ define float @exp2_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: exp2_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call exp2f
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail exp2f
 ;
 ; RV64I-LABEL: exp2_f32:
 ; RV64I:       # %bb.0:
@@ -500,12 +464,7 @@ define float @exp10_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: exp10_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call exp10f
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail exp10f
 ;
 ; RV64I-LABEL: exp10_f32:
 ; RV64I:       # %bb.0:
@@ -542,12 +501,7 @@ define float @log_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: log_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call logf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail logf
 ;
 ; RV64I-LABEL: log_f32:
 ; RV64I:       # %bb.0:
@@ -584,12 +538,7 @@ define float @log10_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: log10_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call log10f
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail log10f
 ;
 ; RV64I-LABEL: log10_f32:
 ; RV64I:       # %bb.0:
@@ -626,12 +575,7 @@ define float @log2_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: log2_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call log2f
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail log2f
 ;
 ; RV64I-LABEL: log2_f32:
 ; RV64I:       # %bb.0:
@@ -673,12 +617,7 @@ define float @fma_f32(float %a, float %b, float %c) nounwind {
 ;
 ; RV32I-LABEL: fma_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmaf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaf
 ;
 ; RV64I-LABEL: fma_f32:
 ; RV64I:       # %bb.0:
@@ -726,11 +665,10 @@ define float @fmuladd_f32(float %a, float %b, float %c) nounwind {
 ; RV32I-NEXT:    mv s0, a2
 ; RV32I-NEXT:    call __mulsf3
 ; RV32I-NEXT:    mv a1, s0
-; RV32I-NEXT:    call __addsf3
 ; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __addsf3
 ;
 ; RV64I-LABEL: fmuladd_f32:
 ; RV64I:       # %bb.0:
@@ -992,12 +930,7 @@ define float @floor_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: floor_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call floorf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail floorf
 ;
 ; RV64I-LABEL: floor_f32:
 ; RV64I:       # %bb.0:
@@ -1082,12 +1015,7 @@ define float @ceil_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: ceil_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call ceilf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail ceilf
 ;
 ; RV64I-LABEL: ceil_f32:
 ; RV64I:       # %bb.0:
@@ -1172,12 +1100,7 @@ define float @trunc_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: trunc_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call truncf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail truncf
 ;
 ; RV64I-LABEL: trunc_f32:
 ; RV64I:       # %bb.0:
@@ -1262,12 +1185,7 @@ define float @rint_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: rint_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call rintf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail rintf
 ;
 ; RV64I-LABEL: rint_f32:
 ; RV64I:       # %bb.0:
@@ -1304,12 +1222,7 @@ define float @nearbyint_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: nearbyint_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call nearbyintf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail nearbyintf
 ;
 ; RV64I-LABEL: nearbyint_f32:
 ; RV64I:       # %bb.0:
@@ -1394,12 +1307,7 @@ define float @round_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: round_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call roundf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail roundf
 ;
 ; RV64I-LABEL: round_f32:
 ; RV64I:       # %bb.0:
@@ -1484,12 +1392,7 @@ define float @roundeven_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: roundeven_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call roundevenf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail roundevenf
 ;
 ; RV64I-LABEL: roundeven_f32:
 ; RV64I:       # %bb.0:
@@ -2416,12 +2319,7 @@ define float @tan_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: tan_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call tanf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail tanf
 ;
 ; RV64I-LABEL: tan_f32:
 ; RV64I:       # %bb.0:
@@ -2463,16 +2361,7 @@ define float @maximumnum_float(float %x, float %y) {
 ;
 ; RV32I-LABEL: maximumnum_float:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    .cfi_def_cfa_offset 16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    .cfi_offset ra, -4
-; RV32I-NEXT:    call fmaximum_numf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    .cfi_restore ra
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    .cfi_def_cfa_offset 0
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaximum_numf
 ;
 ; RV64I-LABEL: maximumnum_float:
 ; RV64I:       # %bb.0:
@@ -2518,16 +2407,7 @@ define float @minimumnum_float(float %x, float %y) {
 ;
 ; RV32I-LABEL: minimumnum_float:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    .cfi_def_cfa_offset 16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    .cfi_offset ra, -4
-; RV32I-NEXT:    call fminimum_numf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    .cfi_restore ra
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    .cfi_def_cfa_offset 0
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminimum_numf
 ;
 ; RV64I-LABEL: minimumnum_float:
 ; RV64I:       # %bb.0:
@@ -2583,12 +2463,7 @@ define float @ldexp_float(float %x, i32 signext %y) nounwind {
 ;
 ; RV32I-LABEL: ldexp_float:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call ldexpf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail ldexpf
 ;
 ; RV64I-LABEL: ldexp_float:
 ; RV64I:       # %bb.0:
@@ -2706,12 +2581,7 @@ define float @asin_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: asin_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call asinf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail asinf
 ;
 ; RV64I-LABEL: asin_f32:
 ; RV64I:       # %bb.0:
@@ -2748,12 +2618,7 @@ define float @acos_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: acos_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call acosf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail acosf
 ;
 ; RV64I-LABEL: acos_f32:
 ; RV64I:       # %bb.0:
@@ -2790,12 +2655,7 @@ define float @atan_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: atan_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call atanf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail atanf
 ;
 ; RV64I-LABEL: atan_f32:
 ; RV64I:       # %bb.0:
@@ -2832,12 +2692,7 @@ define float @atan2_f32(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: atan2_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call atan2f
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail atan2f
 ;
 ; RV64I-LABEL: atan2_f32:
 ; RV64I:       # %bb.0:
@@ -2874,12 +2729,7 @@ define float @sinh_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: sinh_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call sinhf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail sinhf
 ;
 ; RV64I-LABEL: sinh_f32:
 ; RV64I:       # %bb.0:
@@ -2916,12 +2766,7 @@ define float @cosh_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: cosh_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call coshf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail coshf
 ;
 ; RV64I-LABEL: cosh_f32:
 ; RV64I:       # %bb.0:
@@ -2958,12 +2803,7 @@ define float @tanh_f32(float %a) nounwind {
 ;
 ; RV32I-LABEL: tanh_f32:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call tanhf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail tanhf
 ;
 ; RV64I-LABEL: tanh_f32:
 ; RV64I:       # %bb.0:

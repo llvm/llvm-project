@@ -6,11 +6,8 @@
 define float @frem4(float %x) {
 ; CHECK-SOFT-LABEL: frem4:
 ; CHECK-SOFT:       @ %bb.0: @ %entry
-; CHECK-SOFT-NEXT:    .save {r7, lr}
-; CHECK-SOFT-NEXT:    push {r7, lr}
 ; CHECK-SOFT-NEXT:    mov.w r1, #1082130432
-; CHECK-SOFT-NEXT:    bl fmodf
-; CHECK-SOFT-NEXT:    pop {r7, pc}
+; CHECK-SOFT-NEXT:    b fmodf
 ;
 ; CHECK-FP-LABEL: frem4:
 ; CHECK-FP:       @ %bb.0: @ %entry
@@ -47,11 +44,8 @@ entry:
 define float @frem4_nsz(float %x) {
 ; CHECK-SOFT-LABEL: frem4_nsz:
 ; CHECK-SOFT:       @ %bb.0: @ %entry
-; CHECK-SOFT-NEXT:    .save {r7, lr}
-; CHECK-SOFT-NEXT:    push {r7, lr}
 ; CHECK-SOFT-NEXT:    mov.w r1, #1082130432
-; CHECK-SOFT-NEXT:    bl fmodf
-; CHECK-SOFT-NEXT:    pop {r7, pc}
+; CHECK-SOFT-NEXT:    b fmodf
 ;
 ; CHECK-FP-LABEL: frem4_nsz:
 ; CHECK-FP:       @ %bb.0: @ %entry

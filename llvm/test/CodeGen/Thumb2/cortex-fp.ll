@@ -7,7 +7,7 @@
 define float @foo(float %a, float %b) {
 entry:
 ; CHECK-LABEL: foo:
-; CORTEXM3: bl ___mulsf3
+; CORTEXM3: b.w ___mulsf3
 ; CORTEXM4: vmul.f32  s
 ; CORTEXM7: vmul.f32  s
 ; CORTEXA8: vmul.f32  d

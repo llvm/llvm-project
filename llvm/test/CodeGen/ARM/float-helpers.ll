@@ -39,11 +39,7 @@ target triple = "arm-eabi"
 
 define float @fadd(float %a, float %b) #0 {
 ; CHECK-SOFT-LABEL: fadd:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_fadd
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_fadd
 ;
 ; CHECK-SOFTFP-LABEL: fadd:
 ; CHECK-SOFTFP:         vmov s0, r1
@@ -62,11 +58,7 @@ entry:
 
 define float @fdiv(float %a, float %b) #0 {
 ; CHECK-SOFT-LABEL: fdiv:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_fdiv
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_fdiv
 ;
 ; CHECK-SOFTFP-LABEL: fdiv:
 ; CHECK-SOFTFP:         vmov s0, r1
@@ -85,11 +77,7 @@ entry:
 
 define float @fmul(float %a, float %b) #0 {
 ; CHECK-SOFT-LABEL: fmul:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_fmul
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_fmul
 ;
 ; CHECK-SOFTFP-LABEL: fmul:
 ; CHECK-SOFTFP:         vmov s0, r1
@@ -108,11 +96,7 @@ entry:
 
 define float @fsub(float %a, float %b) #0 {
 ; CHECK-SOFT-LABEL: fsub:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_fsub
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_fsub
 ;
 ; CHECK-SOFTFP-LABEL: fsub:
 ; CHECK-SOFTFP:         vmov s0, r1
@@ -917,11 +901,7 @@ entry:
 
 define float @d2f(double %a) #0 {
 ; CHECK-SOFT-LABEL: d2f:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_d2f
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_d2f
 ;
 ; CHECK-SOFTFP-LABEL: d2f:
 ; CHECK-SOFTFP:         vmov d16, r0, r1
@@ -1095,11 +1075,7 @@ entry:
 
 define float @i2f(i32 %a) #0 {
 ; CHECK-SOFT-LABEL: i2f:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_i2f
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_i2f
 ;
 ; CHECK-SOFTFP-LABEL: i2f:
 ; CHECK-SOFTFP:         vmov s0, r0
@@ -1118,11 +1094,7 @@ entry:
 
 define float @ui2f(i32 %a) #0 {
 ; CHECK-SOFT-LABEL: ui2f:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_ui2f
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_ui2f
 ;
 ; CHECK-SOFTFP-LABEL: ui2f:
 ; CHECK-SOFTFP:         vmov s0, r0
@@ -1141,11 +1113,7 @@ entry:
 
 define float @l2f(i64 %a) #0 {
 ; CHECK-SOFT-LABEL: l2f:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_l2f
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_l2f
 ;
 ; CHECK-SOFTFP-LABEL: l2f:
 ; CHECK-SOFTFP:         .save {r11, lr}
@@ -1168,11 +1136,7 @@ entry:
 
 define float @ul2f(i64 %a) #0 {
 ; CHECK-SOFT-LABEL: ul2f:
-; CHECK-SOFT:         .save {r11, lr}
-; CHECK-SOFT-NEXT:    push {r11, lr}
-; CHECK-SOFT-NEXT:    bl __aeabi_ul2f
-; CHECK-SOFT-NEXT:    pop {r11, lr}
-; CHECK-SOFT-NEXT:    mov pc, lr
+; CHECK-SOFT:         b __aeabi_ul2f
 ;
 ; CHECK-SOFTFP-LABEL: ul2f:
 ; CHECK-SOFTFP:         .save {r11, lr}
