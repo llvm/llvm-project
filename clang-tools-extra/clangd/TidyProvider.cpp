@@ -220,6 +220,7 @@ TidyProvider disableUnusableChecks(llvm::ArrayRef<std::string> ExtraBadChecks) {
       "-bugprone-use-after-move",
       // Check uses dataflow analysis, which might hang/crash unexpectedly on
       // incomplete code.
+      "-bugprone-unchecked-expected-access",
       "-bugprone-unchecked-optional-access",
       "-abseil-unchecked-statusor-access");
 

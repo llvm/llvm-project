@@ -304,9 +304,6 @@ void ARMSubtarget::initSubtargetFeatures(StringRef CPU, StringRef FS) {
       report_fatal_error("Cannot generate execute-only code for this target");
   }
 
-  // Keep a pointer to static instruction cost data for the specified CPU.
-  SchedModel = getSchedModelForCPU(CPUString);
-
   // Initialize scheduling itinerary for the specified CPU.
   InstrItins = getInstrItineraryForCPU(CPUString);
 

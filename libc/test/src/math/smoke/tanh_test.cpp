@@ -15,6 +15,7 @@
 #include "hdr/fenv_macros.h"
 #include "hdr/math_macros.h"
 #include "hdr/stdint_proxy.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/optimization.h"
@@ -38,42 +39,48 @@ public:
     }
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(aNaN, func(aNaN));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(aNaN, func(aNaN), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(1.0, func(inf));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(1.0, func(inf), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(-1.0, func(neg_inf));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(-1.0, func(neg_inf), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(0.0, func(0.0));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(0.0, func(0.0), 0);
     EXPECT_MATH_ERRNO(0);
 
-    EXPECT_FP_EQ_ALL_ROUNDING(-0.0, func(-0.0));
+    EXPECT_FP_EQ_WITH_EXCEPTION_ALL_ROUNDING(-0.0, func(-0.0), 0);
     EXPECT_MATH_ERRNO(0);
   }
 
   void test_saturation(double (*func)(double)) {
-    // x = 0x1.fffffffffffffp+1023 (max_normal)
-    EXPECT_FP_EQ_ALL_ROUNDING(
-        1.0, 1.0, 0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1,
-        func(FPBits(uint64_t(0x7fef'ffff'ffff'ffff)).get_val()));
-    EXPECT_MATH_ERRNO(0);
+    [[maybe_unused]] constexpr double ONE_MINUS_HALF_ULP = 0x1.fffffffffffffp-1;
+    const double pos_inputs[2] = {
+        // x = 0x1.fffffffffffffp+1023 (max_normal)
+        FPBits(uint64_t(0x7fef'ffff'ffff'ffff)).get_val(),
+        // x = 0x1.30fc1931f09cap+4 (smallest positive input that saturates to
+        // 1.0 in FE_TONEAREST)
+        FPBits(uint64_t(0x4033'0fc1'931f'09ca)).get_val(),
+    };
+    for (double x : pos_inputs) {
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_NEAREST(1.0, func(x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_UPWARD(1.0, func(x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_DOWNWARD(ONE_MINUS_HALF_ULP, func(x),
+                                                    FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_TOWARD_ZERO(ONE_MINUS_HALF_ULP,
+                                                       func(x), FE_INEXACT);
+      EXPECT_MATH_ERRNO(0);
 
-    // x = 0x1.30fc1931f09cap+4 (smallest positive input that saturates to 1.0
-    // in FE_TONEAREST)
-    EXPECT_FP_EQ_ALL_ROUNDING(
-        1.0, 1.0, 0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1,
-        func(FPBits(uint64_t(0x4033'0fc1'931f'09ca)).get_val()));
-    EXPECT_MATH_ERRNO(0);
-
-    // x = -0x1.30fc1931f09cap+4 (largest negative input that saturates to -1.0
-    // in FE_TONEAREST)
-    EXPECT_FP_EQ_ALL_ROUNDING(
-        -1.0, -0x1.fffffffffffffp-1, -1.0, -0x1.fffffffffffffp-1,
-        func(FPBits(uint64_t(0xc033'0fc1'931f'09ca)).get_val()));
-    EXPECT_MATH_ERRNO(0);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_NEAREST(-1.0, func(-x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_UPWARD(-ONE_MINUS_HALF_ULP, func(-x),
+                                                  FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_DOWNWARD(-1.0, func(-x), FE_INEXACT);
+      EXPECT_FP_EQ_WITH_EXCEPTION_ROUNDING_TOWARD_ZERO(-ONE_MINUS_HALF_ULP,
+                                                       func(-x), FE_INEXACT);
+      EXPECT_MATH_ERRNO(0);
+    }
   }
 
   void test_underflow(double (*func)(double)) {
@@ -83,6 +90,41 @@ public:
     EXPECT_FP_EQ_WITH_EXCEPTION(-min_denormal, func(-min_denormal),
                                 FE_UNDERFLOW);
     EXPECT_MATH_ERRNO(ERANGE);
+
+    // |tanh(+/-min_normal)| < min_normal, but rounds to +/-min_normal in
+    // FE_TONEAREST.
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    constexpr int IEEE_EXCEPT =
+        FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    [[maybe_unused]] int expected_exc =
+        LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+            ? FE_INEXACT
+            : (FE_UNDERFLOW | FE_INEXACT);
+    [[maybe_unused]] int expected_err =
+        LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE;
+
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    volatile double pos_min = min_normal;
+    EXPECT_FP_EQ(min_normal, func(pos_min));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    EXPECT_MATH_ERRNO(expected_err);
+
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    volatile double neg_min = -min_normal;
+    EXPECT_FP_EQ(-min_normal, func(neg_min));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), expected_exc);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+    EXPECT_MATH_ERRNO(expected_err);
   }
 
   void test_accurate_pass(double (*func)(double)) {

@@ -171,9 +171,9 @@ static unsigned getRelaxedOpcode(unsigned Opcode, ArrayRef<MCOperand> Operands,
 
     // And only if it is using X0 or X1 for rd.
     MCRegister Reg = Operands[0].getReg();
-    if (Reg == RISCV::X0)
+    if (Reg == RISCV::X0 || Reg == RISCV::X0_Y)
       return RISCV::QC_E_J;
-    if (Reg == RISCV::X1)
+    if (Reg == RISCV::X1 || Reg == RISCV::X1_Y)
       return RISCV::QC_E_JAL;
 
     break;
@@ -259,8 +259,9 @@ void RISCVAsmBackend::relaxInstruction(MCInst &Inst,
     // compression-only, so that it is not used when printing disassembly.
     assert(STI.hasFeature(RISCV::FeatureVendorXqcilb) &&
            "JAL is only relaxable with Xqcilb");
-    assert((Inst.getOperand(0).getReg() == RISCV::X0 ||
-            Inst.getOperand(0).getReg() == RISCV::X1) &&
+    [[maybe_unused]] MCRegister Reg = Inst.getOperand(0).getReg();
+    assert((Reg == RISCV::X0 || Reg == RISCV::X0_Y || Reg == RISCV::X1 ||
+            Reg == RISCV::X1_Y) &&
            "JAL only relaxable with rd=x0 or rd=x1");
     Res.setOpcode(getRelaxedOpcode(Inst.getOpcode(), Inst.getOperands(), STI));
     Res.addOperand(Inst.getOperand(1));
@@ -893,6 +894,22 @@ static bool relaxableFixupNeedsRelocation(const MCFixupKind Kind) {
 bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
                                const MCValue &Target, uint64_t &FixedValue,
                                bool IsResolved) {
+  // A PC-relative symbol difference is not an address, even if it folds. Only
+  // re-evaluate a target that is not `sym + C`.
+  if (Fixup.isPCRel() && (!Target.getAddSym() || Target.getSubSym())) {
+    const MCExpr *Expr = Fixup.getValue();
+    if (auto *SE = dyn_cast<MCSpecifierExpr>(Expr))
+      Expr = SE->getSubExpr();
+    MCValue Raw;
+    if (Expr->evaluateAsRelocatable(Raw, nullptr) && Raw.getSubSym()) {
+      getContext().reportError(
+          Fixup.getLoc(),
+          "unsupported symbol difference in PC-relative operand");
+      FixedValue = 0;
+      return false;
+    }
+  }
+
   uint64_t FixedValueA, FixedValueB;
   if (Target.getSubSym()) {
     assert(Target.getSpecifier() == 0 &&
@@ -920,7 +937,11 @@ bool RISCVAsmBackend::addReloc(const MCFragment &F, const MCFixup &Fixup,
       TB = ELF::R_RISCV_SUB_ULEB128;
       break;
     default:
-      llvm_unreachable("unsupported fixup size");
+      // Instruction fields have no ADD/SUB relocation pair.
+      getContext().reportError(Fixup.getLoc(),
+                               "unsupported symbol difference in instruction");
+      FixedValue = 0;
+      return false;
     }
     MCValue A = MCValue::get(Target.getAddSym(), nullptr, Target.getConstant());
     MCValue B = MCValue::get(Target.getSubSym());

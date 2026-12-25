@@ -148,11 +148,11 @@ add_entrypoint_object(
   DEPENDS
     libc.hdr.fcntl_macros
     libc.hdr.types.FILE
-    libc.src.__support.common
     libc.src.__support.File.platform_file
     libc.src.__support.libc_errno
-    libc.src.__support.macros.config
+    libc.src.__support.OSUtil.linux.syscall_wrappers.close
     libc.src.__support.OSUtil.linux.syscall_wrappers.open
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(

@@ -1197,8 +1197,8 @@ NewGVN::ExprResult NewGVN::createExpression(Instruction *I) const {
     if (auto Simplified = checkExprResults(E, I, V))
       return Simplified;
   } else if (auto *CI = dyn_cast<CastInst>(I)) {
-    Value *V =
-        simplifyCastInst(CI->getOpcode(), E->getOperand(0), CI->getType(), Q);
+    Value *V = simplifyCastInst(CI->getOpcode(), E->getOperand(0),
+                                CI->getType(), /*IsNonNeg=*/false, Q);
     if (auto Simplified = checkExprResults(E, I, V))
       return Simplified;
   } else if (auto *GEPI = dyn_cast<GetElementPtrInst>(I)) {

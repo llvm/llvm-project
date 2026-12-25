@@ -457,6 +457,15 @@ def SimplifyAffineWithBounds : AffinePass<"affine-simplify-with-bounds"> {
 def AffineExpandIndexOps : AffinePass<"affine-expand-index-ops"> {
   let summary = "Lower affine operations operating on indices into more fundamental operations";
   let constructor = "mlir::affine::createAffineExpandIndexOpsPass()";
+  let options = [
+    Option<"useIntRangeAnalysis", "use-int-range-analysis", "bool",
+           /*default=*/"false",
+           "Run integer range analysis to lower provably non-negative scalar "
+           "`affine.delinearize_index` ops using unsigned division and "
+           "remainder operations. If the pass input contains a scalar "
+           "`affine.delinearize_index`, this also disables folding and region "
+           "simplification in the pass's greedy rewrite.">
+  ];
   let dependentDialects = ["vector::VectorDialect"];
 }
 

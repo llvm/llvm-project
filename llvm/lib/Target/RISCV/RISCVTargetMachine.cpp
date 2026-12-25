@@ -87,10 +87,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRISCVTarget() {
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
                                            std::optional<Reloc::Model> RM) {
-  if (TT.isOSBinFormatMachO())
-    return RM.value_or(Reloc::PIC_);
-
-  return RM.value_or(Reloc::Static);
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {

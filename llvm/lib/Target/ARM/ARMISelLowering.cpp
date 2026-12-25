@@ -753,6 +753,23 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction(ISD::FP_TO_SINT, MVT::v4i16, Custom);
     setOperationAction(ISD::FP_TO_SINT, MVT::v8i16, Custom);
 
+    // VCVT to integer saturates and converts NaN to 0, matching
+    // FP_TO_[SU]INT_SAT at the element width.
+    for (MVT VT : {MVT::v2i32, MVT::v4i32}) {
+      setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
+      setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
+    }
+    // A saturation width half the source width converts at the source width,
+    // then narrows with VQMOVN.
+    setOperationAction(ISD::FP_TO_SINT_SAT, MVT::v4i16, Custom);
+    setOperationAction(ISD::FP_TO_UINT_SAT, MVT::v4i16, Custom);
+    if (Subtarget->hasFullFP16()) {
+      for (MVT VT : {MVT::v8i8, MVT::v8i16}) {
+        setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
+        setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
+      }
+    }
+
     // VQMOVN / VQMOVUN. As on AArch64, the action is keyed on the source type.
     for (MVT VT : {MVT::v8i16, MVT::v4i32, MVT::v2i64}) {
       setOperationAction(ISD::TRUNCATE_SSAT_S, VT, Legal);
@@ -1147,6 +1164,8 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction({ISD::ATOMIC_LOAD, ISD::ATOMIC_STORE}, MVT::i64,
                        LibCall);
   }
+
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
 
   // Compute supported atomic widths.
   if (TT.isOSLinux() || (!Subtarget->isMClass() && Subtarget->hasV6Ops())) {
@@ -5882,20 +5901,55 @@ static SDValue LowerFP_TO_INT_SAT(SDValue Op, SelectionDAG &DAG,
   if (VT == MVT::v8i16 && ToVT == MVT::i16 && FromVT == MVT::v8f16 &&
       Subtarget->hasMVEFloatOps())
     return Op;
+  if (Subtarget->hasNEON() && VT.getScalarType() == ToVT) {
+    if ((VT == MVT::v2i32 && FromVT == MVT::v2f32) ||
+        (VT == MVT::v4i32 && FromVT == MVT::v4f32))
+      return Op;
+    if (Subtarget->hasFullFP16() &&
+        ((VT == MVT::v4i16 && FromVT == MVT::v4f16) ||
+         (VT == MVT::v8i16 && FromVT == MVT::v8f16)))
+      return Op;
+  }
 
-  if (FromVT != MVT::v4f32 && FromVT != MVT::v8f16)
+  // A source twice as wide as the result, saturating at the result width:
+  // convert at the source width, then narrow with VQMOVN.
+  if (Subtarget->hasNEON() && VT.getScalarType() == ToVT &&
+      ((VT == MVT::v4i16 && FromVT == MVT::v4f32) ||
+       (VT == MVT::v8i8 && FromVT == MVT::v8f16 && Subtarget->hasFullFP16()))) {
+    SDLoc DL(Op);
+    EVT WideVT = VT.widenIntegerVectorElementType(*DAG.getContext());
+    SDValue CVT = DAG.getNode(Op.getOpcode(), DL, WideVT, Op.getOperand(0),
+                              DAG.getValueType(WideVT.getScalarType()));
+    return DAG.getNode(Op.getOpcode() == ISD::FP_TO_SINT_SAT
+                           ? ISD::TRUNCATE_SSAT_S
+                           : ISD::TRUNCATE_USAT_U,
+                       DL, VT, CVT);
+  }
+
+  // Otherwise convert at the full element width and clamp. That needs a
+  // source supported above whose element width matches the result's.
+  bool ClampableSrc = FromVT == MVT::v4f32 || FromVT == MVT::v8f16 ||
+                      (Subtarget->hasNEON() &&
+                       (FromVT == MVT::v2f32 ||
+                        (FromVT == MVT::v4f16 && Subtarget->hasFullFP16())));
+  if (!ClampableSrc || VT.getScalarSizeInBits() != FromVT.getScalarSizeInBits())
     return SDValue();
 
   SDLoc DL(Op);
   bool IsSigned = Op.getOpcode() == ISD::FP_TO_SINT_SAT;
-  unsigned BW = ToVT.getScalarSizeInBits() - IsSigned;
+  unsigned EltBits = VT.getScalarSizeInBits();
+  unsigned SatBits = ToVT.getScalarSizeInBits();
+  APInt MaxVal = IsSigned ? APInt::getSignedMaxValue(SatBits).sext(EltBits)
+                          : APInt::getMaxValue(SatBits).zext(EltBits);
   SDValue CVT = DAG.getNode(Op.getOpcode(), DL, VT, Op.getOperand(0),
                             DAG.getValueType(VT.getScalarType()));
   SDValue Max = DAG.getNode(IsSigned ? ISD::SMIN : ISD::UMIN, DL, VT, CVT,
-                            DAG.getConstant((1 << BW) - 1, DL, VT));
+                            DAG.getConstant(MaxVal, DL, VT));
   if (IsSigned)
-    Max = DAG.getNode(ISD::SMAX, DL, VT, Max,
-                      DAG.getSignedConstant(-(1 << BW), DL, VT));
+    Max = DAG.getNode(
+        ISD::SMAX, DL, VT, Max,
+        DAG.getConstant(APInt::getSignedMinValue(SatBits).sext(EltBits), DL,
+                        VT));
   return Max;
 }
 

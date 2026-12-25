@@ -197,6 +197,8 @@ public:
   }
 
   LLVM_ABI void print(raw_ostream &OS, const MCContext *Ctx = nullptr) const;
+  LLVM_ABI void printCompact(raw_ostream &OS, const MCContext *Ctx = nullptr,
+                             const MCInstPrinter *Printer = nullptr) const;
   LLVM_ABI void dump() const;
   LLVM_ABI bool isBareSymbolRef() const;
   LLVM_ABI bool evaluateAsConstantImm(int64_t &Imm) const;
@@ -265,6 +267,9 @@ public:
   LLVM_ABI void dump_pretty(raw_ostream &OS, StringRef Name,
                             StringRef Separator = " ",
                             const MCContext *Ctx = nullptr) const;
+  LLVM_ABI void printCompact(raw_ostream &OS,
+                             const MCInstPrinter *Printer = nullptr,
+                             const MCContext *Ctx = nullptr) const;
 };
 
 inline raw_ostream& operator<<(raw_ostream &OS, const MCOperand &MO) {

@@ -645,6 +645,8 @@ constexpr FeatureBitset ImpliedFeaturesHRESET = {};
 
 // ACE v1 Features
 constexpr FeatureBitset ImpliedFeaturesACEV1 = FeatureAVX10_1;
+constexpr FeatureBitset ImpliedFeaturesACE_OP_FP16 = FeatureACEV1;
+constexpr FeatureBitset ImpliedFeaturesACE_OP_FP32 = FeatureACEV1;
 
 constexpr FeatureBitset ImpliedFeaturesPREFETCHI = {};
 constexpr FeatureBitset ImpliedFeaturesCMPCCXADD = {};
@@ -670,6 +672,9 @@ constexpr FeatureBitset ImpliedFeaturesAVX10_1 =
     FeatureAVX512DQ | FeatureAVX512VL;
 constexpr FeatureBitset ImpliedFeaturesAVX10_2 = FeatureAVX10_1;
 constexpr FeatureBitset ImpliedFeaturesAVX10_V2_AUX = FeatureAVX10_1;
+constexpr FeatureBitset ImpliedFeaturesAVX10_3 =
+    FeatureAVX10_2 | FeatureAVX10_V2_AUX;
+constexpr FeatureBitset ImpliedFeaturesAVX10VPMLDSABFLYDQ = FeatureAVX10_1;
 
 // APX Features
 constexpr FeatureBitset ImpliedFeaturesEGPR = {};

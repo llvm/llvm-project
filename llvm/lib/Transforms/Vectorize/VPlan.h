@@ -234,11 +234,6 @@ public:
   /// have no successors.
   VPBlockBase *getEnclosingBlockWithSuccessors();
 
-  /// \return the closest enclosing block starting from "this", which has
-  /// predecessors. \return the root enclosing block if all enclosing blocks
-  /// have no predecessors.
-  VPBlockBase *getEnclosingBlockWithPredecessors();
-
   /// \return the successors either attached directly to this VPBlockBase or, if
   /// this VPBlockBase is the exit block of a VPRegionBlock and has no
   /// successors of its own, search recursively for the first enclosing
@@ -247,12 +242,6 @@ public:
   /// VPBlockBase reached.
   const VPBlocksTy &getHierarchicalSuccessors() {
     return getEnclosingBlockWithSuccessors()->getSuccessors();
-  }
-
-  /// \return the hierarchical predecessor of this VPBlockBase if it has a
-  /// single hierarchical predecessor. Otherwise return a null pointer.
-  VPBlockBase *getSingleHierarchicalPredecessor() {
-    return getEnclosingBlockWithPredecessors()->getSinglePredecessor();
   }
 
   /// Set a given VPBlockBase \p Successor as the single successor of this
@@ -1523,11 +1512,6 @@ public:
   /// Return the cost of this VPInstruction.
   InstructionCost computeCost(ElementCount VF,
                               VPCostContext &Ctx) const override;
-
-#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-  /// Print the VPInstruction to dbgs() (for debugging).
-  LLVM_DUMP_METHOD void dump() const;
-#endif
 
   bool hasResult() const { return !getScalarType()->isVoidTy(); }
 
@@ -3063,6 +3047,12 @@ public:
     return Idx == 0 ? getOperand(0) : getOperand(Idx * 2 - isNormalized());
   }
 
+  /// Returns an iterator range over the incoming values.
+  auto incoming_values() const {
+    return map_range(index_range(0, getNumIncomingValues()),
+                     [this](size_t Idx) { return getIncomingValue(Idx); });
+  }
+
   /// Return mask number \p Idx.
   VPValue *getMask(unsigned Idx) const {
     assert((Idx > 0 || !isNormalized()) && "First index has no mask!");
@@ -3074,6 +3064,18 @@ public:
     assert((Idx > 0 || !isNormalized()) && "First index has no mask!");
     assert(V->getScalarType()->isIntegerTy(1) && "Mask must be an i1 (vector)");
     Idx == 0 ? setOperand(1, V) : setOperand(Idx * 2 + !isNormalized(), V);
+  }
+
+  /// Returns an iterator range over the masks.
+  auto masks() const {
+    return map_range(index_range(0, getNumIncomingValues()),
+                     [this](size_t Idx) { return getMask(Idx); });
+  }
+
+  /// Returns an iterator range over pairs of incoming values and corresponding
+  /// masks. Only works on non-normalized blends.
+  auto incoming_values_and_masks() const {
+    return zip_equal(incoming_values(), masks());
   }
 
   void execute(VPTransformState &State) override {
