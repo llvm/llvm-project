@@ -587,7 +587,6 @@ void GotSection::writeTo(uint8_t *buf) {
   if (size == 0)
     return;
   ctx.target->writeGotHeader(buf);
-  ctx.target->relocateAlloc(*this, buf);
   for (const AuthEntryInfo &authEntry : authEntries) {
     uint8_t *dest = buf + authEntry.offset;
 
@@ -608,6 +607,7 @@ void GotSection::writeTo(uint8_t *buf) {
     uint64_t addrDiversity = 1;
     write64(ctx, dest, (addrDiversity << 63) | (key << 60));
   }
+  ctx.target->relocateAlloc(*this, buf);
 }
 
 static uint64_t getMipsPageCount(uint64_t size) {
@@ -1511,6 +1511,26 @@ void RelocationSection::addAddendOnlyRelocIfNonPreemptible(
     addReloc({dynType, &isec, offsetInSec, true, sym, 0, R_ADDEND});
   else
     addReloc(false, dynType, isec, offsetInSec, sym, 0, R_ABS, addendRelType);
+}
+
+void RelocationSection::addAArch64AuthAddend(InputSection &sec,
+                                             uint64_t offsetInSec, Symbol &sym,
+                                             int64_t addend, RelExpr expr,
+                                             RelType addendRelType) const {
+  // Per the AArch64 PAuth ABI (pauthabielf64), bits [63:32] hold the signing
+  // schema and bits [31:0] must be 0 when not holding an implicit addend (or
+  // MemtagABI addend correction). GotSection::writeTo already zeroes bits
+  // [31:0]; for input sections, zero bits [31:0] in RELA output (even without
+  // --apply-dynamic-relocs) and always write the implicit addend in REL output
+  // so non-zero input low bits (e.g. from SHT_REL inputs) cannot remain in the
+  // output.
+  if (ctx.arg.isRela) {
+    if (&sec != ctx.in.got.get())
+      sec.addReloc({R_ADDEND, addendRelType, offsetInSec, 0, &sym});
+    return;
+  }
+  if (expr != R_ADDEND || addend != 0 || &sec != ctx.in.got.get())
+    sec.addReloc({expr, addendRelType, offsetInSec, addend, &sym});
 }
 
 void RelocationSection::mergeRels() {

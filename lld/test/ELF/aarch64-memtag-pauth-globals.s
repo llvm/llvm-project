@@ -3,6 +3,9 @@
 # RUN: ld.lld --shared -z memtag-mode=sync --android-memtag-note %t.o -o %t
 # RUN: llvm-readobj -r %t | FileCheck %s --check-prefix=RELA
 # RUN: llvm-readelf -x.data %t | FileCheck %s --check-prefix=DATA
+# RUN: ld.lld --shared --apply-dynamic-relocs --check-dynamic-relocations -z memtag-mode=sync --android-memtag-note %t.o -o %t.apply
+# RUN: llvm-readobj -r %t.apply | FileCheck %s --check-prefix=RELA
+# RUN: llvm-readelf -x.data %t.apply | FileCheck %s --check-prefix=DATA
 
 ## Verify that, when composing PAuth and Memtag ABIs, R_AARCH64_AUTH_RELATIVE
 ## relocations follow R_AARCH64_RELATIVE in emitting the (negated) original

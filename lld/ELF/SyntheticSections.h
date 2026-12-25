@@ -466,6 +466,15 @@ private:
   std::vector<std::pair<int32_t, uint64_t>> computeContents();
 };
 
+// True if type is an AArch64 PAuth dynamic relocation.
+inline bool isAArch64AuthDynRel(const Ctx &ctx, RelType type) {
+  return ctx.arg.emachine == llvm::ELF::EM_AARCH64 &&
+         (type == llvm::ELF::R_AARCH64_AUTH_ABS64 ||
+          type == llvm::ELF::R_AARCH64_AUTH_RELATIVE ||
+          type == llvm::ELF::R_AARCH64_AUTH_GLOB_DAT ||
+          type == llvm::ELF::R_AARCH64_AUTH_TLSDESC);
+}
+
 class RelocationSection : public SyntheticSection {
 public:
   RelocationSection(Ctx &, StringRef name, bool combreloc,
@@ -510,10 +519,13 @@ public:
   void addReloc(bool isAgainstSymbol, RelType dynType, InputSection &sec,
                 uint64_t offsetInSec, Symbol &sym, int64_t addend, RelExpr expr,
                 RelType addendRelType, unsigned shard = 0) {
-    // Write the addends to the relocated address if required. We skip
-    // it if the written value would be zero.
-    if (ctx.arg.writeAddends && (expr != R_ADDEND || addend != 0))
+    if (isAArch64AuthDynRel(ctx, dynType)) {
+      addAArch64AuthAddend(sec, offsetInSec, sym, addend, expr, addendRelType);
+    } else if (ctx.arg.writeAddends && (expr != R_ADDEND || addend != 0)) {
+      // Write the addends to the relocated address if required. We skip
+      // it if the written value would be zero.
       sec.addReloc({expr, addendRelType, offsetInSec, addend, &sym});
+    }
     addReloc<concurrent>(
         {dynType, &sec, offsetInSec, isAgainstSymbol, sym, addend, expr},
         shard);
@@ -536,6 +548,9 @@ public:
   SmallVector<DynamicReloc, 0> relocs, relativeRelocs;
 
 private:
+  void addAArch64AuthAddend(InputSection &sec, uint64_t offsetInSec,
+                            Symbol &sym, int64_t addend, RelExpr expr,
+                            RelType addendRelType) const;
   void mergeRels();
   void computeRels();
   template <class ELFT> void writeToImpl(uint8_t *buf);
