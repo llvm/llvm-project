@@ -1180,3 +1180,72 @@ define <4 x float> @freeze_fadd_nnan_zero_elt(<4 x float> %x, <4 x float> %y) {
   %r = shufflevector <4 x float> %f, <4 x float> %y, <4 x i32> <i32 1, i32 5, i32 6, i32 7>
   ret <4 x float> %r
 }
+
+; The shift lowering freezes its operand. Only the low half of the source is
+; extended, so its undef upper half must not keep the freeze.
+define <16 x i8> @freeze_zext_vector_inreg(<2 x i64> %a) {
+; CHECK-LABEL: freeze_zext_vector_inreg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; CHECK-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpxor %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[0],zero,xmm0[2],zero,zero,zero,zero,zero,xmm0[4],zero,xmm0[6],zero,zero,zero,zero,zero
+; CHECK-NEXT:    vpaddb %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %bc = bitcast <2 x i64> %a to <4 x i32>
+  %hi = shufflevector <4 x i32> %bc, <4 x i32> poison, <2 x i32> <i32 2, i32 3>
+  %not = xor <2 x i32> %hi, splat (i32 -1)
+  %ext = zext <2 x i32> %not to <2 x i64>
+  %cast = bitcast <2 x i64> %ext to <16 x i8>
+  %and = and <16 x i8> %cast, <i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0, i8 -1, i8 0>
+  %shl = shl <16 x i8> %and, splat (i8 1)
+  ret <16 x i8> %shl
+}
+
+; PSEUDO_FMIN/FMAX don't create poison, so the freeze can be pushed through to
+; the non-constant operand, allowing the extract to scalarize the min/max.
+define float @freeze_pseudo_fmin_extract(<4 x float> %x) nounwind {
+; X86-LABEL: freeze_pseudo_fmin_extract:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %eax
+; X86-NEXT:    vminss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vmovss %xmm0, (%esp)
+; X86-NEXT:    flds (%esp)
+; X86-NEXT:    popl %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_pseudo_fmin_extract:
+; X64:       # %bb.0:
+; X64-NEXT:    vminss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    retq
+  %m = call <4 x float> @llvm.x86.sse.min.ps(<4 x float> %x, <4 x float> <float 1.0, float 2.0, float 3.0, float 4.0>)
+  %f = freeze <4 x float> %m
+  %r = extractelement <4 x float> %f, i32 0
+  ret float %r
+}
+
+define double @freeze_pseudo_fmax_extract(<2 x double> %x) nounwind {
+; X86-LABEL: freeze_pseudo_fmax_extract:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebp
+; X86-NEXT:    movl %esp, %ebp
+; X86-NEXT:    andl $-8, %esp
+; X86-NEXT:    subl $8, %esp
+; X86-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; X86-NEXT:    vmaxsd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vmovsd %xmm0, (%esp)
+; X86-NEXT:    fldl (%esp)
+; X86-NEXT:    movl %ebp, %esp
+; X86-NEXT:    popl %ebp
+; X86-NEXT:    retl
+;
+; X64-LABEL: freeze_pseudo_fmax_extract:
+; X64:       # %bb.0:
+; X64-NEXT:    vshufpd {{.*#+}} xmm0 = xmm0[1,0]
+; X64-NEXT:    vmaxsd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    retq
+  %m = call <2 x double> @llvm.x86.sse2.max.pd(<2 x double> %x, <2 x double> <double 1.0, double 2.0>)
+  %f = freeze <2 x double> %m
+  %r = extractelement <2 x double> %f, i32 1
+  ret double %r
+}

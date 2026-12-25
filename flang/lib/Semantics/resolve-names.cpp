@@ -141,20 +141,35 @@ private:
 };
 
 // Inheritance graph for the parse tree visitation classes that follow:
-//   BaseVisitor
-//   + AttrsVisitor
-//   | + DeclTypeSpecVisitor
-//   |   + ImplicitRulesVisitor
-//   |     + ScopeHandler ------------------+
-//   |       + ModuleVisitor -------------+ |
-//   |       + GenericHandler -------+    | |
-//   |       | + InterfaceVisitor    |    | |
-//   |       +-+ SubprogramVisitor ==|==+ | |
-//   + ArraySpecVisitor              |  | | |
-//     + DeclarationVisitor <--------+  | | |
-//       + ConstructVisitor             | | |
-//         + ResolveNamesVisitor <------+-+-+
-
+//
+//                         BaseVisitor
+//                        ╱           ╲
+//                       ╱             ╲
+//             AttrsVisitor         ArraySpecVisitor
+//                  │                      │
+//          DeclTypeSpecVisitor            │
+//                  │                      │
+//         ImplicitRulesVisitor            │
+//                  │                      │
+//             ScopeHandler                │
+//              ╱        ╲                 │
+//             ╱          ╲                │
+//    ModuleVisitor    GenericHandler      │
+//         │            ╱        ╲         │
+//         │           ╱          ╲        │
+//         │  InterfaceVisitor     ╲       │
+//         │          │             ╲      │
+//         │          │              ╲     │
+//         │  SubprogramVisitor   DeclarationVisitor
+//         │          │             ╱     │    ╲
+//         │          │            ╱      │     ╲
+//         │          │  ConstructVisitor │   AccVisitor
+//         │          │        │     OmpVisitor    │
+//         │          │        │          │        │
+//         └──────────┴────────┼──────────┴────────┘
+//                             │
+//                    ResolveNamesVisitor
+//
 class BaseVisitor {
 public:
   BaseVisitor() { DIE("BaseVisitor: default-constructed"); }

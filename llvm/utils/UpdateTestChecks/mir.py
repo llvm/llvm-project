@@ -66,7 +66,7 @@ MIR_VREG_VAR_RE = re.compile(r"\[\[(?P<name>[A-Za-z0-9_]+)(?P<def>:%\[0-9\]\+)?\
 def filter_mir_body(body, filters):
     """Filter a MIR function body while keeping the generated checks correct.
 
-    Behaves like common.do_filter, with two MIR-specific adjustments that make
+    Behaves like common.do_filter, with three MIR-specific adjustments that make
     --filter usable for tests whose interesting instructions are scattered
     through the function:
 
@@ -77,6 +77,9 @@ def filter_mir_body(body, filters):
         between two retained lines.  add_mir_check_lines turns the retained line
         after a marker into a CHECK instead of a CHECK-NEXT, since filtered-out
         instructions may sit between the two matches in the tool output.
+      * A blank line right after removed lines is removed too.  Blank lines
+        are always checked with CHECK-NEXT, which would be wrong there, and a
+        CHECK for one would match any blank line.
     """
     if not filters:
         return body
@@ -90,7 +93,7 @@ def filter_mir_body(body, filters):
         keep = common.apply_filters(line, filters) or bool(
             MIR_BASIC_BLOCK_RE.match(line)
         )
-        if not keep:
+        if not keep or (have_gap and not line.strip()):
             have_gap = True
             continue
         if have_gap and result:

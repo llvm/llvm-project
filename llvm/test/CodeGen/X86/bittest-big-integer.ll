@@ -181,11 +181,11 @@ define i1 @test_ne_i64(ptr %word, i32 %position) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $32, %edx
 ; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%eax,%edx), %eax
-; X86-NEXT:    btl %ecx, %eax
+; X86-NEXT:    movl (%ecx,%edx), %ecx
+; X86-NEXT:    btl %eax, %ecx
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    retl
 ;
@@ -209,8 +209,8 @@ define i1 @complement_ne_i64(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: complement_ne_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $32, %edx
 ; X86-NEXT:    shrl $3, %edx
@@ -244,8 +244,8 @@ define i1 @reset_eq_i64(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: reset_eq_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $32, %edx
 ; X86-NEXT:    shrl $3, %edx
@@ -280,8 +280,8 @@ define i1 @set_ne_i64(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: set_ne_i64:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $32, %edx
 ; X86-NEXT:    shrl $3, %edx
@@ -317,8 +317,8 @@ define i1 @init_eq_i64(ptr %word, i32 %position, i1 zeroext %value) nounwind {
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl %ecx, %esi
 ; X86-NEXT:    andl $32, %esi
 ; X86-NEXT:    shrl $3, %esi
@@ -382,11 +382,11 @@ define i1 @test_ne_i128(ptr %word, i32 %position) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $96, %edx
 ; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%eax,%edx), %eax
-; X86-NEXT:    btl %ecx, %eax
+; X86-NEXT:    movl (%ecx,%edx), %ecx
+; X86-NEXT:    btl %eax, %ecx
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    retl
 ;
@@ -412,8 +412,8 @@ define i1 @complement_ne_i128(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: complement_ne_i128:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $96, %edx
 ; X86-NEXT:    shrl $3, %edx
@@ -449,8 +449,8 @@ define i1 @reset_eq_i128(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: reset_eq_i128:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $96, %edx
 ; X86-NEXT:    shrl $3, %edx
@@ -487,8 +487,8 @@ define i1 @set_ne_i128(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: set_ne_i128:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $96, %edx
 ; X86-NEXT:    shrl $3, %edx
@@ -526,8 +526,8 @@ define i1 @init_eq_i128(ptr %word, i32 %position, i1 zeroext %value) nounwind {
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl %ecx, %esi
 ; X86-NEXT:    andl $96, %esi
 ; X86-NEXT:    shrl $3, %esi
@@ -592,11 +592,11 @@ define i1 @test_ne_i512(ptr %word, i32 %position) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    shrl $3, %edx
 ; X86-NEXT:    andl $60, %edx
-; X86-NEXT:    movl (%eax,%edx), %eax
-; X86-NEXT:    btl %ecx, %eax
+; X86-NEXT:    movl (%ecx,%edx), %ecx
+; X86-NEXT:    btl %eax, %ecx
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    retl
 ;
@@ -622,8 +622,8 @@ define i1 @complement_ne_i512(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: complement_ne_i512:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    shrl $3, %edx
 ; X86-NEXT:    andl $60, %edx
@@ -659,8 +659,8 @@ define i1 @reset_eq_i512(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: reset_eq_i512:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    shrl $3, %edx
 ; X86-NEXT:    andl $60, %edx
@@ -697,8 +697,8 @@ define i1 @set_ne_i512(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: set_ne_i512:
 ; X86:       # %bb.0:
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    shrl $3, %edx
 ; X86-NEXT:    andl $60, %edx
@@ -736,8 +736,8 @@ define i1 @init_eq_i512(ptr %word, i32 %position, i1 zeroext %value) nounwind {
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl %ecx, %esi
 ; X86-NEXT:    shrl $3, %esi
 ; X86-NEXT:    andl $60, %esi
@@ -802,11 +802,11 @@ define i1 @test_ne_i4096(ptr %word, i32 %position) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movl %ecx, %edx
+; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    andl $4064, %edx # imm = 0xFE0
 ; X86-NEXT:    shrl $3, %edx
-; X86-NEXT:    movl (%eax,%edx), %eax
-; X86-NEXT:    btl %ecx, %eax
+; X86-NEXT:    movl (%ecx,%edx), %ecx
+; X86-NEXT:    btl %eax, %ecx
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    retl
 ;
@@ -834,8 +834,8 @@ define i1 @test_ne_i4096(ptr %word, i32 %position) nounwind {
 define i1 @complement_cmpz_i128(ptr %word, i32 %position) nounwind {
 ; X86-LABEL: complement_cmpz_i128:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl $1, %edx
 ; X86-NEXT:    shll %cl, %edx
 ; X86-NEXT:    andl $96, %ecx
@@ -1035,12 +1035,12 @@ define i32 @reset_multiload_i128(ptr %word, i32 %position, ptr %p) nounwind {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl (%eax), %eax
-; X86-NEXT:    movl %edx, %esi
+; X86-NEXT:    movl %ecx, %esi
 ; X86-NEXT:    andl $96, %esi
 ; X86-NEXT:    shrl $3, %esi
-; X86-NEXT:    movl (%ecx,%esi), %edi
-; X86-NEXT:    btrl %edx, %edi
-; X86-NEXT:    movl %edi, (%ecx,%esi)
+; X86-NEXT:    movl (%edx,%esi), %edi
+; X86-NEXT:    btrl %ecx, %edi
+; X86-NEXT:    movl %edi, (%edx,%esi)
 ; X86-NEXT:    jae .LBB23_2
 ; X86-NEXT:  # %bb.1:
 ; X86-NEXT:    xorl %eax, %eax
@@ -1085,10 +1085,10 @@ define i32 @chain_reset_i256(ptr %p0, ptr %p1, ptr %p2, i32 %position) nounwind 
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl $-2, %edi
 ; X86-NEXT:    roll %cl, %edi
 ; X86-NEXT:    shrl $3, %ecx
@@ -1808,157 +1808,116 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ; X86-NEXT:    popl %ebp
 ; X86-NEXT:    retl
 ;
-; SSE2-LABEL: blsr_u512:
-; SSE2:       # %bb.0:
-; SSE2-NEXT:    pushq %rbx
-; SSE2-NEXT:    movdqa (%rdi), %xmm0
-; SSE2-NEXT:    movq 48(%rdi), %rcx
-; SSE2-NEXT:    movq 40(%rdi), %rdx
-; SSE2-NEXT:    movq 32(%rdi), %rsi
-; SSE2-NEXT:    movq (%rdi), %rax
-; SSE2-NEXT:    movq 8(%rdi), %r8
-; SSE2-NEXT:    rep bsfq %rax, %r9
-; SSE2-NEXT:    rep bsfq %r8, %r10
-; SSE2-NEXT:    addq $64, %r10
-; SSE2-NEXT:    testq %rax, %rax
-; SSE2-NEXT:    cmovneq %r9, %r10
-; SSE2-NEXT:    movq 16(%rdi), %r9
-; SSE2-NEXT:    rep bsfq %r9, %r11
-; SSE2-NEXT:    rep bsfq 24(%rdi), %rbx
-; SSE2-NEXT:    addq $64, %rbx
-; SSE2-NEXT:    testq %r9, %r9
-; SSE2-NEXT:    cmovneq %r11, %rbx
-; SSE2-NEXT:    subq $-128, %rbx
-; SSE2-NEXT:    orq %r8, %rax
-; SSE2-NEXT:    cmovneq %r10, %rbx
-; SSE2-NEXT:    rep bsfq %rsi, %rax
-; SSE2-NEXT:    rep bsfq %rdx, %r8
-; SSE2-NEXT:    addq $64, %r8
-; SSE2-NEXT:    testq %rsi, %rsi
-; SSE2-NEXT:    cmovneq %rax, %r8
-; SSE2-NEXT:    rep bsfq %rcx, %r9
-; SSE2-NEXT:    movl $64, %eax
-; SSE2-NEXT:    rep bsfq 56(%rdi), %rax
-; SSE2-NEXT:    addq $64, %rax
-; SSE2-NEXT:    testq %rcx, %rcx
-; SSE2-NEXT:    cmovneq %r9, %rax
-; SSE2-NEXT:    subq $-128, %rax
-; SSE2-NEXT:    orq %rdx, %rsi
-; SSE2-NEXT:    cmovneq %r8, %rax
-; SSE2-NEXT:    por 16(%rdi), %xmm0
-; SSE2-NEXT:    addq $256, %rax # imm = 0x100
-; SSE2-NEXT:    pxor %xmm1, %xmm1
-; SSE2-NEXT:    pcmpeqd %xmm0, %xmm1
-; SSE2-NEXT:    movmskps %xmm1, %ecx
-; SSE2-NEXT:    xorl $15, %ecx
-; SSE2-NEXT:    cmovneq %rbx, %rax
-; SSE2-NEXT:    movl $-2, %edx
-; SSE2-NEXT:    movl %eax, %ecx
-; SSE2-NEXT:    roll %cl, %edx
-; SSE2-NEXT:    movl %eax, %ecx
-; SSE2-NEXT:    shrl $3, %ecx
-; SSE2-NEXT:    andl $60, %ecx
-; SSE2-NEXT:    andl %edx, (%rdi,%rcx)
-; SSE2-NEXT:    # kill: def $eax killed $eax killed $rax
-; SSE2-NEXT:    popq %rbx
-; SSE2-NEXT:    retq
-;
-; SSE4-LABEL: blsr_u512:
-; SSE4:       # %bb.0:
-; SSE4-NEXT:    movdqa (%rdi), %xmm0
-; SSE4-NEXT:    movq 48(%rdi), %rcx
-; SSE4-NEXT:    movq 40(%rdi), %rdx
-; SSE4-NEXT:    movq (%rdi), %rax
-; SSE4-NEXT:    movq 8(%rdi), %rsi
-; SSE4-NEXT:    rep bsfq %rax, %r8
-; SSE4-NEXT:    rep bsfq %rsi, %r9
-; SSE4-NEXT:    addq $64, %r9
-; SSE4-NEXT:    testq %rax, %rax
-; SSE4-NEXT:    cmovneq %r8, %r9
-; SSE4-NEXT:    movq 16(%rdi), %r8
-; SSE4-NEXT:    rep bsfq %r8, %r10
-; SSE4-NEXT:    rep bsfq 24(%rdi), %r11
-; SSE4-NEXT:    addq $64, %r11
-; SSE4-NEXT:    testq %r8, %r8
-; SSE4-NEXT:    cmovneq %r10, %r11
-; SSE4-NEXT:    subq $-128, %r11
-; SSE4-NEXT:    orq %rsi, %rax
-; SSE4-NEXT:    cmovneq %r9, %r11
-; SSE4-NEXT:    movq 32(%rdi), %rsi
-; SSE4-NEXT:    rep bsfq %rsi, %rax
-; SSE4-NEXT:    rep bsfq %rdx, %r8
-; SSE4-NEXT:    addq $64, %r8
-; SSE4-NEXT:    testq %rsi, %rsi
-; SSE4-NEXT:    cmovneq %rax, %r8
-; SSE4-NEXT:    rep bsfq %rcx, %r9
-; SSE4-NEXT:    movl $64, %eax
-; SSE4-NEXT:    rep bsfq 56(%rdi), %rax
-; SSE4-NEXT:    addq $64, %rax
-; SSE4-NEXT:    testq %rcx, %rcx
-; SSE4-NEXT:    cmovneq %r9, %rax
-; SSE4-NEXT:    subq $-128, %rax
-; SSE4-NEXT:    orq %rdx, %rsi
-; SSE4-NEXT:    cmovneq %r8, %rax
-; SSE4-NEXT:    addq $256, %rax # imm = 0x100
-; SSE4-NEXT:    por 16(%rdi), %xmm0
-; SSE4-NEXT:    ptest %xmm0, %xmm0
-; SSE4-NEXT:    cmovneq %r11, %rax
-; SSE4-NEXT:    movl $-2, %edx
-; SSE4-NEXT:    movl %eax, %ecx
-; SSE4-NEXT:    roll %cl, %edx
-; SSE4-NEXT:    movl %eax, %ecx
-; SSE4-NEXT:    shrl $3, %ecx
-; SSE4-NEXT:    andl $60, %ecx
-; SSE4-NEXT:    andl %edx, (%rdi,%rcx)
-; SSE4-NEXT:    # kill: def $eax killed $eax killed $rax
-; SSE4-NEXT:    retq
+; SSE-LABEL: blsr_u512:
+; SSE:       # %bb.0:
+; SSE-NEXT:    pushq %r15
+; SSE-NEXT:    pushq %r14
+; SSE-NEXT:    pushq %rbx
+; SSE-NEXT:    movq 48(%rdi), %r10
+; SSE-NEXT:    movq 40(%rdi), %r9
+; SSE-NEXT:    movq 24(%rdi), %rdx
+; SSE-NEXT:    movq 16(%rdi), %rsi
+; SSE-NEXT:    movq (%rdi), %rcx
+; SSE-NEXT:    movq 8(%rdi), %r8
+; SSE-NEXT:    rep bsfq %rcx, %rax
+; SSE-NEXT:    rep bsfq %r8, %r11
+; SSE-NEXT:    addq $64, %r11
+; SSE-NEXT:    testq %rcx, %rcx
+; SSE-NEXT:    cmovneq %rax, %r11
+; SSE-NEXT:    rep bsfq %rsi, %rax
+; SSE-NEXT:    rep bsfq %rdx, %rbx
+; SSE-NEXT:    addq $64, %rbx
+; SSE-NEXT:    testq %rsi, %rsi
+; SSE-NEXT:    cmovneq %rax, %rbx
+; SSE-NEXT:    movq 32(%rdi), %r14
+; SSE-NEXT:    subq $-128, %rbx
+; SSE-NEXT:    movq %rcx, %rax
+; SSE-NEXT:    orq %r8, %rax
+; SSE-NEXT:    cmovneq %r11, %rbx
+; SSE-NEXT:    rep bsfq %r14, %rax
+; SSE-NEXT:    rep bsfq %r9, %r11
+; SSE-NEXT:    addq $64, %r11
+; SSE-NEXT:    testq %r14, %r14
+; SSE-NEXT:    cmovneq %rax, %r11
+; SSE-NEXT:    rep bsfq %r10, %r15
+; SSE-NEXT:    movl $64, %eax
+; SSE-NEXT:    rep bsfq 56(%rdi), %rax
+; SSE-NEXT:    addq $64, %rax
+; SSE-NEXT:    testq %r10, %r10
+; SSE-NEXT:    cmovneq %r15, %rax
+; SSE-NEXT:    subq $-128, %rax
+; SSE-NEXT:    orq %r9, %r14
+; SSE-NEXT:    cmovneq %r11, %rax
+; SSE-NEXT:    addq $256, %rax # imm = 0x100
+; SSE-NEXT:    orq %rdx, %r8
+; SSE-NEXT:    orq %rsi, %rcx
+; SSE-NEXT:    orq %r8, %rcx
+; SSE-NEXT:    cmovneq %rbx, %rax
+; SSE-NEXT:    movl $-2, %edx
+; SSE-NEXT:    movl %eax, %ecx
+; SSE-NEXT:    roll %cl, %edx
+; SSE-NEXT:    movl %eax, %ecx
+; SSE-NEXT:    shrl $3, %ecx
+; SSE-NEXT:    andl $60, %ecx
+; SSE-NEXT:    andl %edx, (%rdi,%rcx)
+; SSE-NEXT:    # kill: def $eax killed $eax killed $rax
+; SSE-NEXT:    popq %rbx
+; SSE-NEXT:    popq %r14
+; SSE-NEXT:    popq %r15
+; SSE-NEXT:    retq
 ;
 ; AVX2-LABEL: blsr_u512:
 ; AVX2:       # %bb.0:
+; AVX2-NEXT:    pushq %r15
+; AVX2-NEXT:    pushq %r14
 ; AVX2-NEXT:    pushq %rbx
-; AVX2-NEXT:    vmovdqa (%rdi), %xmm0
-; AVX2-NEXT:    movq 48(%rdi), %rcx
-; AVX2-NEXT:    movq 40(%rdi), %rdx
-; AVX2-NEXT:    movq 32(%rdi), %rsi
-; AVX2-NEXT:    movq 16(%rdi), %rax
-; AVX2-NEXT:    movq (%rdi), %r8
+; AVX2-NEXT:    movq 56(%rdi), %rax
+; AVX2-NEXT:    movq 48(%rdi), %r10
+; AVX2-NEXT:    movq 40(%rdi), %r8
+; AVX2-NEXT:    movq 32(%rdi), %r11
+; AVX2-NEXT:    movq 24(%rdi), %rdx
+; AVX2-NEXT:    movq 16(%rdi), %rsi
+; AVX2-NEXT:    movq (%rdi), %rcx
 ; AVX2-NEXT:    movq 8(%rdi), %r9
-; AVX2-NEXT:    tzcntq %r8, %r10
-; AVX2-NEXT:    tzcntq %r9, %r11
-; AVX2-NEXT:    addq $64, %r11
-; AVX2-NEXT:    testq %r8, %r8
-; AVX2-NEXT:    cmovneq %r10, %r11
-; AVX2-NEXT:    xorl %r10d, %r10d
-; AVX2-NEXT:    tzcntq %rax, %r10
 ; AVX2-NEXT:    xorl %ebx, %ebx
-; AVX2-NEXT:    tzcntq 24(%rdi), %rbx
-; AVX2-NEXT:    addq $64, %rbx
-; AVX2-NEXT:    testq %rax, %rax
-; AVX2-NEXT:    cmovneq %r10, %rbx
-; AVX2-NEXT:    subq $-128, %rbx
-; AVX2-NEXT:    orq %r9, %r8
-; AVX2-NEXT:    cmovneq %r11, %rbx
-; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    tzcntq %rsi, %rax
-; AVX2-NEXT:    xorl %r8d, %r8d
-; AVX2-NEXT:    tzcntq %rdx, %r8
-; AVX2-NEXT:    addq $64, %r8
-; AVX2-NEXT:    testq %rsi, %rsi
-; AVX2-NEXT:    cmovneq %rax, %r8
-; AVX2-NEXT:    xorl %r9d, %r9d
-; AVX2-NEXT:    tzcntq %rcx, %r9
-; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    tzcntq 56(%rdi), %rax
-; AVX2-NEXT:    addq $64, %rax
+; AVX2-NEXT:    tzcntq %rcx, %rbx
+; AVX2-NEXT:    xorl %r14d, %r14d
+; AVX2-NEXT:    tzcntq %r9, %r14
+; AVX2-NEXT:    addq $64, %r14
 ; AVX2-NEXT:    testq %rcx, %rcx
-; AVX2-NEXT:    cmovneq %r9, %rax
-; AVX2-NEXT:    subq $-128, %rax
-; AVX2-NEXT:    orq %rdx, %rsi
-; AVX2-NEXT:    cmovneq %r8, %rax
-; AVX2-NEXT:    addq $256, %rax # imm = 0x100
-; AVX2-NEXT:    vpor 16(%rdi), %xmm0, %xmm0
-; AVX2-NEXT:    vptest %xmm0, %xmm0
+; AVX2-NEXT:    cmovneq %rbx, %r14
+; AVX2-NEXT:    xorl %ebx, %ebx
+; AVX2-NEXT:    tzcntq %rsi, %rbx
+; AVX2-NEXT:    xorl %r15d, %r15d
+; AVX2-NEXT:    tzcntq %rdx, %r15
+; AVX2-NEXT:    addq $64, %r15
+; AVX2-NEXT:    testq %rsi, %rsi
+; AVX2-NEXT:    cmovneq %rbx, %r15
+; AVX2-NEXT:    subq $-128, %r15
+; AVX2-NEXT:    movq %rcx, %rbx
+; AVX2-NEXT:    orq %r9, %rbx
+; AVX2-NEXT:    cmovneq %r14, %r15
+; AVX2-NEXT:    xorl %ebx, %ebx
+; AVX2-NEXT:    tzcntq %r11, %rbx
+; AVX2-NEXT:    xorl %r14d, %r14d
+; AVX2-NEXT:    tzcntq %r8, %r14
+; AVX2-NEXT:    addq $64, %r14
+; AVX2-NEXT:    testq %r11, %r11
+; AVX2-NEXT:    cmovneq %rbx, %r14
+; AVX2-NEXT:    xorl %ebx, %ebx
+; AVX2-NEXT:    tzcntq %r10, %rbx
+; AVX2-NEXT:    tzcntq %rax, %rax
+; AVX2-NEXT:    addq $64, %rax
+; AVX2-NEXT:    testq %r10, %r10
 ; AVX2-NEXT:    cmovneq %rbx, %rax
+; AVX2-NEXT:    subq $-128, %rax
+; AVX2-NEXT:    orq %r8, %r11
+; AVX2-NEXT:    cmovneq %r14, %rax
+; AVX2-NEXT:    addq $256, %rax # imm = 0x100
+; AVX2-NEXT:    orq %rdx, %r9
+; AVX2-NEXT:    orq %rsi, %rcx
+; AVX2-NEXT:    orq %r9, %rcx
+; AVX2-NEXT:    cmovneq %r15, %rax
 ; AVX2-NEXT:    movl $-2, %edx
 ; AVX2-NEXT:    movl %eax, %ecx
 ; AVX2-NEXT:    roll %cl, %edx
@@ -1968,11 +1927,15 @@ define i32 @blsr_u512(ptr %word) nounwind {
 ; AVX2-NEXT:    andl %edx, (%rdi,%rcx)
 ; AVX2-NEXT:    # kill: def $eax killed $eax killed $rax
 ; AVX2-NEXT:    popq %rbx
+; AVX2-NEXT:    popq %r14
+; AVX2-NEXT:    popq %r15
 ; AVX2-NEXT:    retq
 ;
 ; AVX512-LABEL: blsr_u512:
 ; AVX512:       # %bb.0:
-; AVX512-NEXT:    vmovdqu64 (%rdi), %zmm0
+; AVX512-NEXT:    vmovdqa (%rdi), %xmm0
+; AVX512-NEXT:    vinserti128 $1, 16(%rdi), %ymm0, %ymm0
+; AVX512-NEXT:    vinserti64x4 $1, 32(%rdi), %zmm0, %zmm0
 ; AVX512-NEXT:    vpternlogd {{.*#+}} zmm1 = -1
 ; AVX512-NEXT:    vpaddq %zmm1, %zmm0, %zmm1
 ; AVX512-NEXT:    vpandnq %zmm1, %zmm0, %zmm1

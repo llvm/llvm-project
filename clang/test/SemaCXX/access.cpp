@@ -216,3 +216,25 @@ namespace OverloadedMemberFunctionPointer {
     }
   };
 }
+
+namespace GH28891 {
+  struct B1 {
+  protected:
+    static void F(int);
+  };
+
+  struct B2 : B1 {
+  protected:
+    using B1::F;
+    static void F();
+  };
+
+  struct D : B2 {
+    template <class T>
+    using Void = decltype(D::F(T()));
+  };
+
+  void test() {
+    using Void = D::Void<int>;
+  }
+} // namespace GH28891

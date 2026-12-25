@@ -338,6 +338,10 @@ defm VmemPrefInsts : AMDGPUSubtargetFeature<"vmem-pref-insts",
   "Has flat_prefect_b8 and global_prefetch_b8 instructions"
 >;
 
+defm VMEMPrefetch512B : AMDGPUSubtargetFeature<"vmem-prefetch-512b",
+  "Has 512B GL2 prefetch size hint for vmem prefetch instructions"
+>;
+
 defm SmemPrefetchInsts : AMDGPUSubtargetFeature<"smem-prefetch-insts",
   "Has s_prefetch_inst, s_prefetch_inst_pc_rel, s_prefetch_data and s_prefetch_data_pc_rel instructions"
 >;
@@ -1435,6 +1439,10 @@ defm TanhInsts : AMDGPUSubtargetFeature<"tanh-insts",
   "Has v_tanh_f32/f16 instructions"
 >;
 
+defm HalfPrecisionExpInsts : AMDGPUSubtargetFeature<"half-precision-exp-insts",
+  "Has v_exp_f16_f32/v_exp_bf16_f32 instructions"
+>;
+
 defm TensorCvtLutInsts : AMDGPUSubtargetFeature<"tensor-cvt-lut-insts",
   "Has v_perm_pk16* instructions"
 >;
@@ -1475,10 +1483,6 @@ defm SetregVGPRMSBFixup : AMDGPUGenericAnySubtargetFeature<"setreg-vgpr-msb-fixu
 
 defm WaitXcnt : AMDGPUSubtargetFeature<"wait-xcnt",
   "Has s_wait_xcnt instruction"
->;
-
-defm SetPrioIncWgInst : AMDGPUSubtargetFeature<"setprio-inc-wg-inst",
-  "Has s_setprio_inc_wg instruction."
 >;
 
 defm SWakeupBarrier : AMDGPUSubtargetFeature<"s-wakeup-barrier-inst",
@@ -2681,7 +2685,6 @@ def FeatureISAVersion12_50_Common : FeatureSet<
    FeaturePkMinMax3Insts,
    FeatureLdsBarrierArriveAtomic,
    FeatureLdsAtomicAddF64,
-   FeatureSetPrioIncWgInst,
    FeatureSWakeupBarrier,
    Feature45BitNumRecordsBufferResource,
    FeatureClusters,
@@ -2867,7 +2870,9 @@ def FeatureISAVersion12_5_Generic : FeatureSet<
 
 def FeatureISAVersion12_60 : FeatureSet<
   !listconcat(FeatureISAVersion12_5_Generic_Common.Features,
-    [FeatureGFX1260Insts])>;
+    [FeatureGFX1260Insts,
+     FeatureVMEMPrefetch512B,
+     FeatureHalfPrecisionExpInsts])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
@@ -2993,9 +2998,10 @@ def AMDGPUFrontendVisibleFeatures {
   FeaturePermlane32Swap, FeaturePkAddMinMaxInsts, FeaturePrngInst,
   FeatureQsadInsts, FeatureSMemRealTime, FeatureSMemTimeInst,
   FeatureSWMMACGfx1200Insts, FeatureSWMMACGfx1250Insts, FeatureSWakeupBarrier,
-  FeatureSadInsts, FeatureSetPrioIncWgInst, FeatureSmemPrefetchInsts,
+  FeatureSadInsts, FeatureSmemPrefetchInsts,
   FeatureTDMInsts, FeatureTanhInsts, FeatureTensorCvtLutInsts,
-  FeatureTransposeLoadF4F6Insts, FeatureVMemToLDSLoad, FeatureVmemPrefInsts,
+  FeatureTransposeLoadF4F6Insts, FeatureVMEMPrefetch512B, FeatureVMemToLDSLoad,
+  FeatureVmemPrefInsts,
   FeatureWaveMatchInsts, FeatureWMMA128bInsts, FeatureWMMA256bInsts,
   FeatureWMMAN16Insts, FeatureWMMA16x16x4F32Insts, FeatureWMMAF4Insts,
   FeatureWMMA16x16x128FP8Insts, FeatureXF32Insts,
