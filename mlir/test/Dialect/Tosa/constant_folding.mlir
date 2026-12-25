@@ -401,6 +401,19 @@ func.func @no_fold_mul_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
 
 // -----
 
+// f4E2M1FN has no NaN or Inf, but it has signed zero, so x * 0 must not fold.
+// CHECK-LABEL: @no_fold_mul_zero_rhs_f4E2M1FN
+func.func @no_fold_mul_zero_rhs_f4E2M1FN(%arg0: tensor<f4E2M1FN>) -> tensor<f4E2M1FN> {
+  %zero = "tosa.const"() <{values = dense<0.0> : tensor<f4E2M1FN>}> : () -> tensor<f4E2M1FN>
+  // CHECK: %[[MUL:.+]] = tosa.mul
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %mul = tosa.mul %arg0, %zero, %shift : (tensor<f4E2M1FN>, tensor<f4E2M1FN>, tensor<1xi8>) -> tensor<f4E2M1FN>
+  // CHECK: return %[[MUL]]
+  return %mul : tensor<f4E2M1FN>
+}
+
+// -----
+
 // CHECK-LABEL: @no_fold_mul_zero_lhs_f32
 func.func @no_fold_mul_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
   %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>

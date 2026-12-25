@@ -1903,6 +1903,20 @@ DenseElementsAttr mulBinaryFolder(DenseElementsAttr lhs, DenseElementsAttr rhs,
 }
 } // namespace
 
+// Returns true if folding x * 0 -> 0 is always correct for `elemType`.
+// For floats this needs no NaN (NaN * 0 = NaN), no Inf (Inf * 0 = NaN)
+// and no signed zero (-1.0 * 0.0 = -0.0, not +0.0).
+static bool isMulByZeroFoldable(Type elemType) {
+  if (llvm::isa<IntegerType>(elemType))
+    return true;
+  if (auto floatTy = llvm::dyn_cast<FloatType>(elemType)) {
+    const llvm::fltSemantics &sem = floatTy.getFloatSemantics();
+    return !APFloat::semanticsHasNaN(sem) && !APFloat::semanticsHasInf(sem) &&
+           !APFloat::semanticsHasSignedRepr(sem);
+  }
+  return false;
+}
+
 OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
   auto lhs = getInput1();
   auto rhs = getInput2();
@@ -1933,15 +1947,15 @@ OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
     }
   }
 
-  // x * 0 -> 0 is only valid for integers: for floats, NaN * 0 and
-  // inf * 0 are NaN.
-  const bool isIntResult = llvm::isa<IntegerType>(resultETy);
-  if (isIntResult && rhsTy == resultTy && isSplatZero(resultETy, lhsAttr) &&
-      resultTy.hasStaticShape())
+  // x * 0 -> 0 is only valid when the element type has no NaN, Inf or
+  // signed zero.
+  const bool canFoldMulByZero = isMulByZeroFoldable(resultETy);
+  if (canFoldMulByZero && rhsTy == resultTy &&
+      isSplatZero(resultETy, lhsAttr) && resultTy.hasStaticShape())
     // constant values can only be resized if resulting type is static
     return lhsAttr.resizeSplat(resultTy);
-  if (isIntResult && lhsTy == resultTy && isSplatZero(resultETy, rhsAttr) &&
-      resultTy.hasStaticShape())
+  if (canFoldMulByZero && lhsTy == resultTy &&
+      isSplatZero(resultETy, rhsAttr) && resultTy.hasStaticShape())
     return rhsAttr.resizeSplat(resultTy);
 
   const bool isBroadcastable = OpTrait::util::staticallyKnownBroadcastable(
