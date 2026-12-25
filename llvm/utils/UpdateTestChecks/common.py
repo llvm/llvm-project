@@ -1096,6 +1096,28 @@ class function_body(object):
         return self.scrub
 
 
+def warn_on_conflicting_output(run_list, func_dict, path):
+    # Only an explicit None indicates a conflict. A function may be absent.
+    conflicts = collections.defaultdict(set)
+    for prefix, funcs in func_dict.items():
+        for func, body in funcs.items():
+            if body is None:
+                conflicts[func].add(prefix)
+
+    for func, conflicting_prefixes in sorted(conflicts.items()):
+        runs = []
+        for i, run in enumerate(run_list, 1):
+            prefixes = run[0]
+            if prefixes and conflicting_prefixes.issuperset(prefixes):
+                runs.append(f"RUN #{i} (prefixes: {', '.join(prefixes)})")
+        if runs:
+            warn(
+                f"For function '{func}', the following RUN lines will not "
+                f"generate checks due to conflicting output: {', '.join(runs)}",
+                test_file=path,
+            )
+
+
 class FunctionTestBuilder:
     def __init__(self, run_list, flags, scrubber_args, path, ginfo):
         self._run_list = run_list
@@ -1134,53 +1156,8 @@ class FunctionTestBuilder:
                 self._func_order.update({prefix: []})
                 self._global_var_dict.update({prefix: dict()})
 
-    # Return true if there is conflicting output for different runs for the
-    # given prefix and function name.
-    def has_conflicting_output(self, prefix, func):
-        # There was conflicting output if the func_dict is None for this
-        # prefix and function.
-        return self._func_dict[prefix].get(func) is None
-
     def finish_and_get_func_dict(self):
-        all_funcs = set()
-        for prefix in self._func_dict:
-            all_funcs.update(self._func_dict[prefix].keys())
-
-        warnings_to_print = collections.defaultdict(list)
-        for func in sorted(list(all_funcs)):
-            for i, run_info in enumerate(self._run_list):
-                prefixes = run_info[0]
-                if not prefixes:
-                    continue
-
-                # Check if this RUN line produces this function at all. If
-                # not, we can skip analysing this function for this RUN.
-                run_contains_func = all(
-                    func in self._func_dict.get(p, {}) for p in prefixes
-                )
-                if not run_contains_func:
-                    continue
-
-                # Check if this RUN line can print any checks for this
-                # function. It can't if all of its prefixes have conflicting
-                # (None) output.
-                cannot_print_for_this_run = all(
-                    self.has_conflicting_output(p, func) for p in prefixes
-                )
-                if cannot_print_for_this_run:
-                    warnings_to_print[func].append((i, prefixes))
-
-        for func, warning_info in warnings_to_print.items():
-            conflict_strs = []
-            for run_index, prefixes in warning_info:
-                conflict_strs.append(
-                    f"RUN #{run_index + 1} (prefixes: {', '.join(prefixes)})"
-                )
-            warn(
-                f"For function '{func}', the following RUN lines will not generate checks due to conflicting output: {', '.join(conflict_strs)}",
-                test_file=self._path,
-            )
-
+        warn_on_conflicting_output(self._run_list, self._func_dict, self._path)
         return self._func_dict
 
     def func_order(self):
@@ -2308,6 +2285,15 @@ def generalize_check_lines(
     return lines
 
 
+def compute_prefix_overlaps(prefix_list):
+    overlaps = collections.defaultdict(set)
+    for run in prefix_list:
+        prefixes = run[0]
+        for prefix in prefixes:
+            overlaps[prefix].update(prefixes)
+    return overlaps
+
+
 def add_checks(
     output_lines,
     comment_marker,
@@ -2323,7 +2309,9 @@ def add_checks(
     original_check_lines: Mapping[str, List[str]] = {},
     check_inst_comments=True,
 ):
+    prefix_overlaps = compute_prefix_overlaps(prefix_list)
     # prefix_exclusions are prefixes we cannot use to print the function because it doesn't exist in run lines that use these prefixes as well.
+    # Also exclude prefixes that would check this function again in a covered RUN.
     prefix_exclusions = set()
     printed_prefixes = []
     for p in prefix_list:
@@ -2381,6 +2369,9 @@ def add_checks(
 
             vars_seen = {}
             printed_prefixes.append(checkprefix)
+            # We've skipped invalid and conflicting prefixes. Every RUN using
+            # this prefix now checks the function, so exclude its other prefixes.
+            prefix_exclusions.update(prefix_overlaps[checkprefix])
             attrs = str(func_dict[checkprefix][func_name].attrs)
             attrs = "" if attrs == "None" else attrs
             if ginfo.get_version() > 1:
@@ -2991,7 +2982,7 @@ def find_arg_in_test(test_info, get_arg_to_check, arg_string, is_global):
         saw_line = False
         for line_info in test_info.ro_iterlines():
             line = line_info.line
-            if not line.startswith(";") and line.strip() != "":
+            if line.strip() and not line.lstrip().startswith(test_info.comment_prefix):
                 saw_line = True
             result = get_arg_to_check(line_info.args)
             if result:
@@ -3031,6 +3022,7 @@ def dump_input_lines(output_lines, test_info, prefix_set, comment_string):
 def add_checks_at_end(
     output_lines, prefix_list, func_order, comment_string, check_generator
 ):
+    prefix_overlaps = compute_prefix_overlaps(prefix_list)
     added = set()
     generated_prefixes = set()
     for prefix in prefix_list:
@@ -3038,8 +3030,7 @@ def add_checks_at_end(
         tool_args = prefix[1]
         for prefix in prefixes:
             for func in func_order[prefix]:
-                # The func order can contain the same functions multiple times.
-                # If we see one again we are done.
+                # Skip functions already checked by this or an overlapping prefix.
                 if (func, prefix) in added:
                     continue
                 if added:
@@ -3062,6 +3053,6 @@ def add_checks_at_end(
                 for generated_prefix in check_generator(
                     output_lines, [([prefix], tool_args)], func
                 ):
-                    added.add((func, generated_prefix))
+                    added.update((func, p) for p in prefix_overlaps[generated_prefix])
                     generated_prefixes.add(generated_prefix)
     return generated_prefixes

@@ -127,10 +127,26 @@ def define_vregs_of_removed_defs(lines):
 
 
 def build_function_info_dictionary(
-    test, raw_tool_output, triple, prefixes, func_dict, verbose, filters=None
+    test,
+    raw_tool_output,
+    triple,
+    prefixes,
+    func_dict,
+    verbose,
+    filters=None,
+    *,
+    common_only=False,
 ):
+    # For a shared prefix, keep only functions emitted by every RUN using it.
+    shared = func_dict.keys() & prefixes if common_only else set()
+    missing = {f for p in shared for f in func_dict[p]}
+    for prefix in prefixes:
+        func_dict.setdefault(prefix, {})
+
     for m in MIR_FUNC_RE.finditer(raw_tool_output):
         func = m.group("func")
+        if missing:
+            missing.discard(func)
         fixedStack = m.group("fixedStack")
         body = m.group("body")
         if verbose:
@@ -172,8 +188,12 @@ def build_function_info_dictionary(
                     or func_dict[prefix][func].extrascrub != info.extrascrub
                 ):
                     func_dict[prefix][func] = None
-            else:
+            elif prefix not in shared:
                 func_dict[prefix][func] = info
+
+    for func in missing:
+        for prefix in shared:
+            func_dict[prefix].pop(func, None)
 
 
 def mangle_vreg(opcode, current_names):
@@ -284,6 +304,7 @@ def add_mir_check_lines(
     print_fixed_stack,
     first_check_is_next,
     check_indent=None,
+    comment_prefix=";",
 ):
     func_body = str(func_info).splitlines()
     if single_bb:
@@ -306,10 +327,9 @@ def add_mir_check_lines(
     first_line = func_body[0]
     indent = len(first_line) - len(first_line.lstrip(" "))
     # A check comment, indented the appropriate amount
-    if check_indent is not None:
-        check = "{}; {}".format(check_indent, prefix)
-    else:
-        check = "{:>{}}; {}".format("", indent, prefix)
+    if check_indent is None:
+        check_indent = first_line[:indent]
+    check = f"{check_indent}{comment_prefix} {prefix}"
 
     output_lines.append("{}-LABEL: name: {}".format(check, func_name))
 
